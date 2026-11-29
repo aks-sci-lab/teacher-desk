@@ -228,6 +228,18 @@ def idle_seconds():
     return ((now - info.dwTime) & 0xFFFFFFFF) / 1000.0   # 49일마다 0 으로 돌아가는 값이라 차이만 씀
 
 
+def wake_screen():
+    """모니터가 꺼졌거나 화면 보호기가 돌면 깨움 (화면 켜기 알림 + 마우스를 0칸 움직임). 잠금을 풀지는 않음 —
+    암호를 거는 화면 보호기였으면 깨운 뒤 잠금 화면이 되므로, 부르는 쪽이 screen_locked() 를 다시 봄 (0.6.28)."""
+    if not IS_WINDOWS:
+        return
+    try:
+        kernel32.SetThreadExecutionState(0x00000002 | 0x00000001)   # ES_DISPLAY_REQUIRED | ES_SYSTEM_REQUIRED (한 번만)
+    except (AttributeError, OSError):
+        pass
+    _send([_mouse(MOUSEEVENTF_MOVE, 0, 0)])
+
+
 # ---- 앞으로 가져오기·입력 ----
 def bring_front(hwnd, wait=0.3):
     if user32.IsIconic(hwnd) or not user32.IsWindowVisible(hwnd):
@@ -239,7 +251,9 @@ def bring_front(hwnd, wait=0.3):
     time.sleep(wait)
     if user32.GetForegroundWindow() != hwnd:   # 안 되면 맨 앞 창의 입력에 잠깐 붙어서 다시
         me = kernel32.GetCurrentThreadId()
-        other = user32.GetWindowThreadProcessId(user32.GetForegroundWindow(), None)
+        fg = user32.GetForegroundWindow()
+        # 맨 앞 창이 없을 때(모니터 꺼짐·화면 보호기 뒤에 흔함)는 쿨메신저 창 자신의 입력에 붙음 (0.6.28)
+        other = user32.GetWindowThreadProcessId(fg if fg else hwnd, None)
         if other and other != me and user32.AttachThreadInput(me, other, True):
             try:
                 user32.BringWindowToTop(hwnd)
@@ -247,6 +261,12 @@ def bring_front(hwnd, wait=0.3):
             finally:
                 user32.AttachThreadInput(me, other, False)
             time.sleep(wait)
+    if user32.GetForegroundWindow() != hwnd:   # 마지막 방법: 작업 전환(Alt+Tab)과 같은 길
+        try:
+            user32.SwitchToThisWindow(hwnd, True)
+        except AttributeError:
+            pass
+        time.sleep(wait)
     return user32.GetForegroundWindow() == hwnd
 
 

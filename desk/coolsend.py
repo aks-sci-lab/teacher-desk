@@ -60,6 +60,11 @@ class Locked(SendError):
     """PC 화면이 잠겨 있어 시작하지 않음 (아무것도 누르지 않음). 잠금이 풀리면 다시 하면 됨."""
 
 
+class Away(SendError):
+    """쿨메신저 창을 맨 앞으로 올리지 못해 시작하지 않음 (아무것도 누르지 않음). 모니터 꺼짐·화면 보호기·다른 창 때문일 수 있어
+    텔레그램이 대기해 두었다가 1분마다 다시 해 봄 (0.6.28)."""
+
+
 class Busy(SendError):
     """다른 쪽지 보내기·첨부 받기가 쿨메신저 창을 쓰는 중 (아무것도 누르지 않음)."""
 
@@ -102,6 +107,13 @@ class WinUI:
     def is_locked(self):
         return winui.IS_WINDOWS and winui.screen_locked()
 
+    def wake(self):
+        """누르기 전에 화면을 깨움. 오래 손을 안 댔으면(모니터가 꺼졌을 수 있음) 켜질 때까지 잠깐 기다림."""
+        idle = winui.idle_seconds()
+        winui.wake_screen()
+        if idle >= 30:
+            time.sleep(1.5)
+
     def ready(self):
         """대기 쪽지를 보내도 될 때: 잠금이 풀렸고 선생님이 잠깐(IDLE_BEFORE_SEND) 마우스·키보드를 쓰지 않음."""
         return not self.is_locked() and winui.idle_seconds() >= IDLE_BEFORE_SEND
@@ -133,7 +145,7 @@ class WinUI:
         tree = winui.item(main, ID_TREE)
         before = set(self.compose_windows())
         if not winui.bring_front(main):
-            raise SendError("쿨메신저 창을 앞으로 가져오지 못했습니다.")
+            raise Away("쿨메신저 창을 앞으로 가져오지 못했습니다 (모니터가 꺼졌거나 다른 창이 막고 있었을 수 있음).")
         pt = winui.tree_item_center(tree, handle)
         if not pt or not winui.tree_hit(tree, pt, handle) or not winui.window_at(pt, tree):
             raise SendError("조직도에서 받는 사람 자리를 확인하지 못해 멈췄습니다.")
@@ -369,6 +381,8 @@ def fetch_attachments(title, received_at, sender="", ui=None, log=None, names=()
         raise Busy("쿨메신저 창을 다른 일로 쓰는 중입니다. 끝나면 다시 보내 주세요.")
     try:
         ui.require()
+        ui.wake()
+        ui.require()   # 암호 건 화면 보호기였으면 깨운 뒤 잠금 화면
         folder = ui.download_dir()
         if not folder or not Path(folder).is_dir():
             raise SendError("쿨메신저의 받은 파일 저장 폴더를 찾지 못했습니다 (쿨메신저 설정 → 파일 받기).")
@@ -455,6 +469,8 @@ def send(person, title, body, ui=None, log=None):
         raise Busy("다른 쪽지를 보내는 중입니다. 끝나면 다시 보내 주세요.")
     try:
         ui.require()
+        ui.wake()
+        ui.require()   # 암호 건 화면 보호기였으면 깨운 뒤 잠금 화면
         main = ui.main_window()
         matches = [(h, label, dept) for h, label, dept in ui.people(main)
                    if label == person["label"] and dept == person["dept"]]

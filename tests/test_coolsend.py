@@ -33,6 +33,9 @@ class FakeUI:
     def is_locked(self):
         return self.locked
 
+    def wake(self):
+        self.calls.append("wake")
+
     def ready(self):
         return not self.locked and not getattr(self, "busy_hands", False)
 
@@ -47,6 +50,8 @@ class FakeUI:
 
     def open_compose(self, main, handle, label):
         self.calls.append(("open", handle))
+        if "front" in self.fail:
+            raise coolsend.Away("쿨메신저 창을 앞으로 가져오지 못했습니다.")
         h = 100 + len(self.calls)
         self.open.append(h)
         self.chips[h] = [] if "chips" in self.fail else [coolsend.label_name(label) + " 선생님"]
@@ -145,7 +150,7 @@ class CoolSendTests(unittest.TestCase):
         ui = FakeUI()
         ui.open.append(99)   # 열려 있던 쪽지 창은 닫고 보냄 (선생님 결정)
         coolsend.send(person, "t", "b", ui=ui)
-        self.assertEqual(ui.calls[1:3], [("close", 99), ("open", 12)])
+        self.assertEqual(ui.calls[3:5], [("close", 99), ("open", 12)])   # require·wake·require 다음
         self.assertEqual(len(ui.sent), 1)
         ui = FakeUI()
         ui.open.append(99)
@@ -425,6 +430,35 @@ class CoolQueueTests(TelegramBase):
             time.sleep(0.05)
         self.assertEqual(len(self.ui.sent), 1)
         self.assertIsNone(self.bot.cool_queue_thread)   # 대기가 비면 스레드도 끝
+
+    def test_window_not_brought_front_retries_every_minute(self):
+        from desk import telegram
+        self.ui.fail.add("front")
+        self.bot.handle_update(msg("쪽지 이영희 내일 회의 3시"))
+        self.bot.handle_update(press(self.buttons()[0]["callback_data"]))
+        self.assertIn("앞으로 가져오지 못해", self.fake.sent[-1]["text"])
+        self.assertIn("wake", self.ui.calls)                      # 누르기 전에 화면을 깨움
+        self.assertEqual(self.bot.flush_cool_queue(), 1)          # 1분이 안 지났으면 다시 하지 않음
+        self.assertEqual(self.ui.calls.count(("open", 12)), 1)
+        self.bot.cool_queue[0]["retry_at"] = 0
+        self.assertEqual(self.bot.flush_cool_queue(), 1)          # 또 실패: 대기 그대로
+        self.assertEqual(self.ui.calls.count(("open", 12)), 2)
+        self.ui.fail.discard("front")
+        self.bot.cool_queue[0]["retry_at"] = 0
+        self.assertEqual(self.bot.flush_cool_queue(), 0)
+        self.assertEqual(self.ui.sent[0]["body"], "내일 회의 3시")
+        self.assertIn("보냈습니다", self.fake.sent[-1]["text"])
+        self.ui.fail.add("front")                                 # 정한 횟수를 넘으면 그만두고 알림
+        self.bot.handle_update(msg("쪽지 이영희 두 번째"))
+        self.bot.handle_update(press(self.buttons()[0]["callback_data"]))
+        for _ in range(telegram.COOL_AWAY_TRIES):
+            if not self.bot.cool_queue:
+                break
+            self.bot.cool_queue[0]["retry_at"] = 0
+            self.bot.flush_cool_queue()
+        self.assertEqual(self.bot.cool_queue, [])
+        self.assertIn("그만두었습니다", self.fake.sent[-1]["text"])
+        self.assertEqual(len(self.ui.sent), 1)
 
     def test_old_day_is_dropped(self):
         self.queue_one()

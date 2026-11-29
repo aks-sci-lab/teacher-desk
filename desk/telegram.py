@@ -248,6 +248,7 @@ P_COOL_SENDER = re.compile(r"\(보낸 사람:\s*([^\n]+?)\)\s*$")
 COOL_PREVIEW = 600
 COOL_QUEUE_LIMIT = 5      # 화면 잠금 중 [보내기]를 누른 쪽지: 보낼 대기 최대 통수 (0.6.28)
 COOL_QUEUE_EVERY = 5      # 대기 쪽지가 있을 때 잠금이 풀렸는지 보는 간격 (초)
+COOL_AWAY_RETRY, COOL_AWAY_TRIES = 60, 10   # 쿨메신저 창을 앞으로 못 올린 쪽지: 1분마다, 10번까지 다시 (0.6.28)
 EVENT_WEEK_HEAD = ("🔴일", "월", "화", "수", "목", "금", "🔵토")   # 일정 추가 달력의 요일 머리줄 (주말 색은 여기만)
 
 
@@ -2909,6 +2910,8 @@ class Bot:
             text = coolsend.send(person, dialog["title"], dialog["body"], ui=self.cool_ui, log=self.db.log)
         except coolsend.Locked:   # 아무것도 누르지 않았음 → 잠금이 풀리면 보냄 (0.6.28)
             return self.queue_cool(cid, person, dialog)
+        except coolsend.Away:     # 창을 앞으로 못 올림(아무것도 누르지 않음) → 1분마다 다시
+            return self.queue_cool(cid, person, dialog, away=True)
         except coolsend.SendError as e:
             text = f"⚠ 보내지 못했습니다: {e}"
             if e.left_open:
@@ -2927,7 +2930,7 @@ class Bot:
         except Exception:
             return False
 
-    def queue_cool(self, cid, person, dialog):
+    def queue_cool(self, cid, person, dialog, away=False):
         """잠금 때문에 시작하지 못한 쪽지를 대기로. 잠금이 풀리고 선생님 손이 잠깐 쉬면 보냄, 오늘이 지나면 버림."""
         today = date.today().isoformat()
         with self.cool_queue_lock:
@@ -2937,13 +2940,18 @@ class Bot:
                 self.reply(cid, text)
                 return text
             q = {"id": secrets.token_hex(6), "cid": cid, "person": person, "title": dialog["title"],
-                 "body": dialog["body"], "day": today, "at": datetime.now().strftime("%H:%M"), "sending": False}
+                 "body": dialog["body"], "day": today, "at": datetime.now().strftime("%H:%M"), "sending": False,
+                 "tries": 1 if away else 0, "retry_at": time.monotonic() + (COOL_AWAY_RETRY if away else 0)}
             self.cool_queue.append(q)
             n = len(self.cool_queue)
-        self.db.log("쿨메신저 쪽지를 보낼 대기로 두었습니다 (PC 화면 잠금)")
-        text = ("🔒 PC 화면이 잠겨 있어 지금은 보내지 않고 대기해 두었습니다.\n"
-                "PC 의 잠금이 풀리면(잠금을 풀고 잠깐 마우스·키보드를 쉬면) 자동으로 보내고 알려 드립니다. "
-                "오늘 안에 풀리지 않으면 보내지 않고 버립니다." + (f"\n(보낼 대기 {n}통)" if n > 1 else ""))
+        self.db.log("쿨메신저 쪽지를 보낼 대기로 두었습니다 (" + ("창을 앞으로 못 올림" if away else "PC 화면 잠금") + ")")
+        if away:
+            text = ("🕒 PC 의 쿨메신저 창을 앞으로 가져오지 못해(모니터가 꺼졌거나 다른 창이 막는 중일 수 있음) 아직 보내지 않고 "
+                    f"대기해 두었습니다.\n1분마다 다시 해 보고({COOL_AWAY_TRIES}번까지) 보내면 알려 드립니다.")
+        else:
+            text = ("🔒 PC 화면이 잠겨 있어 지금은 보내지 않고 대기해 두었습니다.\n"
+                    "PC 의 잠금이 풀리면(잠금을 풀고 잠깐 마우스·키보드를 쉬면) 자동으로 보내고 알려 드립니다.")
+        text += " 오늘 안에 보내지 못하면 버립니다." + (f"\n(보낼 대기 {n}통)" if n > 1 else "")
         self.send(text, cid, [[{"text": "✖ 대기 취소", "callback_data": f"cq:{q['id']}"}]])
         self.start_cool_queue()
         return text
@@ -2998,7 +3006,8 @@ class Bot:
         if not ready:
             return len(self.cool_queue)
         with self.cool_queue_lock:
-            q = next((q for q in self.cool_queue if not q["sending"]), None)
+            now = time.monotonic()
+            q = next((q for q in self.cool_queue if not q["sending"] and q.get("retry_at", 0) <= now), None)
             if not q:
                 return len(self.cool_queue)
             q["sending"] = True
@@ -3010,6 +3019,14 @@ class Bot:
             with self.cool_queue_lock:
                 q["sending"] = False
             return len(self.cool_queue)
+        except coolsend.Away as e:   # 또 창을 못 올림: 1분 뒤 다시, 정한 횟수를 넘으면 그만
+            q["tries"] = q.get("tries", 0) + 1
+            if q["tries"] < COOL_AWAY_TRIES:
+                with self.cool_queue_lock:
+                    q["sending"], q["retry_at"] = False, time.monotonic() + COOL_AWAY_RETRY
+                return len(self.cool_queue)
+            text = (f"⚠ {q['at']} 에 대기해 둔 쪽지({who} 님께)를 {q['tries']}번 해 봐도 보내지 못해 그만두었습니다: {e}\n"
+                    "PC 앞에서 쿨메신저 창이 보이는지 확인한 뒤 다시 보내 주세요.")
         except coolsend.SendError as e:
             text = f"⚠ {q['at']} 에 대기해 둔 쪽지({who} 님께)를 보내지 못했습니다: {e}"
             if e.left_open:
