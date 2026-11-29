@@ -1228,6 +1228,10 @@ ul.todo-list { list-style: none; margin: 0 0 6px; padding: 0; }
 .set-err { color: var(--danger); font-size: var(--t-sm); font-weight: 600; margin: -4px 0 8px; }
 .set-err:empty { display: none; }
 .set-good { color: var(--ok); font-weight: 700; }
+.set-cli { padding: 8px 0; border-top: 1px solid var(--line); }
+.set-cli .row { align-items: center; gap: 8px; }
+.set-cli .row strong { min-width: 9em; }
+.set-cli .pill:not(.ok):not(.warn) { background: var(--line); color: var(--muted); }
 .set-bad { color: var(--danger); }
 .set-badge { display: inline-block; margin-left: 6px; padding: 0 8px; border-radius: 999px; background: var(--surface-2); color: var(--muted); font-size: var(--t-sm); font-weight: 600; vertical-align: middle; }
 .set-code { font-size: var(--t-xl); font-weight: 800; user-select: all; }

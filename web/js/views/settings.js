@@ -20,6 +20,87 @@ import {
 } from './setfields.js';
 import { matches } from '../setup-rules.js';
 
+// 0.6.26 CLI AI [연결] 단추 하나: 없으면 설치 → 로그인 창 → 시험 질문 → (원하면) 이 CLI 로 쓰기
+const wait = ms => new Promise(r => setTimeout(r, ms));
+const cliStatus = async provider => {
+    const r = await api.get('/api/cli/status');
+    return { ...r, tool: r.tools.find(t => t.provider === provider) };
+};
+
+function cliRow(tool, pane) {
+    const pill = el('span.pill');
+    const msg = el('div.small');
+    const btn = el('button.btn.small.primary', { type: 'button' }, '연결');
+    const paint = (t, ok = false) => {
+        pill.className = 'pill' + (ok ? ' ok' : t.installed ? ' warn' : '');
+        pill.textContent = ok ? '연결됨' : !t.installed ? '설치 안 됨' : t.logged_in ? '로그인 기록 있음' : '로그인 필요';
+    };
+    paint(tool);
+    const say = (...parts) => clear(msg, ...parts);
+    const alive = () => btn.isConnected;
+    const useBtn = provider => el('button.btn.small', { type: 'button', onclick: guarded(async () => {
+        await saveSettings({ ai_work_provider: provider, ai_provider: provider });
+        const sel = pane.querySelector('[data-key="ai_work_provider"]');
+        if (sel) sel.value = provider;
+        toast(`${tool.label} 를 업무자료 AI 와 일반 질문에 씁니다`);
+    }) }, '업무자료 AI·일반 질문에 이 CLI 쓰기');
+
+    btn.onclick = guarded(async () => {
+        btn.disabled = true;
+        try {
+            let { tool: t, job } = await cliStatus(tool.provider);
+            // 1) 설치
+            if (!t.installed) {
+                job = (await api.post('/api/cli/install', { provider: tool.provider })).job;
+                while (job.running && alive()) {
+                    say(el('p.muted', `${job.step}…`), job.log.length ? el('p.small.muted', job.log[job.log.length - 1]) : null);
+                    await wait(2000);
+                    ({ tool: t, job } = await cliStatus(tool.provider));
+                }
+                if (job.error) { say(el('p.set-bad', job.error)); return; }
+                paint(t);
+            }
+            // 2) 로그인 (로그인 기록 파일이 생길 때까지 기다림, 못 알아채면 단추로 넘어가기)
+            if (!t.logged_in) {
+                const r = await api.post('/api/cli/login', { provider: tool.provider });
+                let skip = false;
+                say(el('p', '검은 창(로그인 창)을 열었습니다. 작업 표시줄에서 창을 확인하세요.'), el('p.small', r.guide),
+                    el('div.row', el('button.btn.small', { type: 'button', onclick: () => { skip = true; } }, '로그인 끝났어요')));
+                for (let i = 0; i < 300 && !skip && alive(); i++) {   // 최대 10분
+                    await wait(2000);
+                    ({ tool: t } = await cliStatus(tool.provider));
+                    if (t.logged_in) break;
+                }
+                if (!t.logged_in && !skip) { say(el('p.set-bad', '로그인을 기다리다 멈췄습니다. 다시 [연결]을 누르세요.')); return; }
+            }
+            // 3) 시험 질문
+            say(el('p.muted', '짧은 시험 질문으로 확인하는 중… (학교 자료는 보내지 않습니다, 1분 안팎)'));
+            try {
+                await api.post('/api/cli/verify', { provider: tool.provider });
+            } catch (e) {
+                say(el('p.set-bad', e.message), el('p.small', '로그인이 덜 끝났으면 [연결]을 다시 누르세요.'));
+                return;
+            }
+            paint(t, true);
+            say(el('p.set-good', `${tool.label} 연결됨`), el('div.row', useBtn(tool.provider)),
+                el('p.small.muted', '이 CLI 로 쓰면 쪽지·공문 내용(학생 이름은 가림)이 그 회사로 전송됩니다.'));
+        } catch (e) {
+            say(el('p.set-bad', e.message));
+        } finally {
+            btn.disabled = false;
+        }
+    });
+    return el('div.set-cli', el('div.row', el('strong', tool.label), pill, btn), msg);
+}
+
+function cliConnect(pane) {
+    const box = el('div', el('p.small.muted', 'CLI 확인 중…'));
+    api.get('/api/cli/status').then(r => clear(box,
+        el('p.small', '[연결]을 누르면 없을 때 설치하고, 로그인 창을 띄우고, 짧은 질문으로 확인까지 합니다. 선생님은 브라우저에서 로그인만 하시면 됩니다.'),
+        ...r.tools.map(t => cliRow(t, pane)))).catch(e => clear(box, el('p.set-bad', e.message)));
+    return box;
+}
+
 function aiSetup(pane) {
     const result = el('div');
     const check = el('button.btn', { onclick: guarded(async () => {
@@ -389,6 +470,7 @@ const GROUPS = [
                 [['local', 'LM Studio — 이 PC 안에서만 (기본)'], ['claude_cli', 'Claude Code CLI — 이 PC 에 설치·로그인, 내용이 외부로 나감'],
                     ['gemini_cli', 'Gemini CLI — 이 PC 에 설치·로그인, 내용이 외부로 나감'], ['codex_cli', 'Codex CLI — 이 PC 에 설치·로그인, 내용이 외부로 나감']],
                 'CLI 를 고르면 쪽지·공문 내용(학생 이름은 가림)이 그 회사로 전송되고 구독 이용 한도를 씁니다. CLI 모델 이름은 \'AI 질문\' 화면에서 고른 것을 같이 씁니다. 사진 읽기는 LM Studio 만 됩니다.', 'local'),
+            item('CLI 연결 설치 로그인 Claude Code Gemini Codex 한 번에', cliConnect(pane)),
             checkField('ai_enabled', 'AI 요약 쓰기', '브리핑의 요약과 수신함 항목 요약을 만듭니다. LM Studio 서버가 켜져 있어야 합니다.'),
             checkField('ai_auto_item', '새 수신 항목을 자동으로 AI 요약 (권장)',
                 '최근 7일 안에 받은 쪽지·공문을 뒤에서 한 건씩 요약합니다 (한 건에 20~30초). 끄면 [AI 로 요약하기]를 눌렀을 때만.'),

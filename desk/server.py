@@ -25,7 +25,7 @@ import socket
 import urllib.error
 import urllib.request
 
-from . import VERSION, applog, aiclass, folderdoc, register, cloudcrypt, cloudsync, gdrive, schoolshare, gcal, calllog, classrecords, classroom, classvote, visits, neisfill, capture as capture_mod, updater, window as window_mod, absence, ai, bell, coolmsg, extract, holidays, localai, neis, picker, printing, preview, providers, queries, schoolcal, timetable, weekplan
+from . import VERSION, applog, aiclass, cliconnect, folderdoc, register, cloudcrypt, cloudsync, gdrive, schoolshare, gcal, calllog, classrecords, classroom, classvote, visits, neisfill, capture as capture_mod, updater, window as window_mod, absence, ai, bell, coolmsg, extract, holidays, localai, neis, picker, printing, preview, providers, queries, schoolcal, timetable, weekplan
 from .collect import SOURCES, add_text_item, cool_me, diagnose, item_file
 from .config import APP_DIR
 from .db import now_str
@@ -1915,6 +1915,47 @@ def ai_models(app, q, body):
         key = text_field(body.get("key"), "API 키", 512)
         return {"models": providers.list_models(app.config, provider, key),
                 "current": app.config[f"ai_{provider}_model"] if provider in providers.EXTERNAL | providers.CLI else ""}
+    except ai.AIError as e:
+        raise ApiError(400, str(e)) from e
+
+
+# 0.6.26 CLI AI [연결] 단추: 상태 → 설치(뒤에서) → 로그인 창 → 시험 질문
+CLI_JOB = cliconnect.Job()
+
+
+def cli_provider(body):
+    provider = text_field(body.get("provider"), "CLI", 20, True)
+    need(provider in providers.CLI, "모르는 CLI 입니다")
+    return provider
+
+
+@api("GET", "/api/cli/status")
+def cli_status(app, q, body):
+    return {"tools": cliconnect.status(), "job": CLI_JOB.snapshot(),
+            "work": app.config["ai_work_provider"], "general": app.config["ai_provider"]}
+
+
+@api("POST", "/api/cli/install")
+def cli_install(app, q, body):
+    try:
+        return {"job": CLI_JOB.start(cli_provider(body))}
+    except ai.AIError as e:
+        raise ApiError(400, str(e)) from e
+
+
+@api("POST", "/api/cli/login")
+def cli_login(app, q, body):
+    try:
+        return cliconnect.open_login(cli_provider(body))
+    except ai.AIError as e:
+        raise ApiError(400, str(e)) from e
+
+
+@api("POST", "/api/cli/verify")
+def cli_verify(app, q, body):
+    provider = cli_provider(body)
+    try:
+        return cliconnect.verify(provider, app.config[f"ai_{provider}_model"])
     except ai.AIError as e:
         raise ApiError(400, str(e)) from e
 
