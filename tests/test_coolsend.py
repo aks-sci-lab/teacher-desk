@@ -284,7 +284,7 @@ class TelegramCoolSendTests(TelegramBase):
 
 
 class CoolQueueTests(TelegramBase):
-    """화면 잠금 중 [보내기]: 대기해 두었다가 잠금이 풀리면 보냄 (0.6.25)."""
+    """화면 잠금 중 [보내기]: 대기해 두었다가 잠금이 풀리면 보냄 (0.6.28)."""
 
     def queue_one(self, text="쪽지 이영희 내일 회의 3시"):
         self.ui.locked = True

@@ -246,7 +246,7 @@ LOG_DAYS = 3
 # 0.6.16: 쿨메신저 이름은 '민은영(민은영)' 처럼 괄호가 붙어 와서 예전 식([^)]+)으로는 못 읽어 [↩ 답장] 단추가 안 나왔음
 P_COOL_SENDER = re.compile(r"\(보낸 사람:\s*([^\n]+?)\)\s*$")
 COOL_PREVIEW = 600
-COOL_QUEUE_LIMIT = 5      # 화면 잠금 중 [보내기]를 누른 쪽지: 보낼 대기 최대 통수 (0.6.25)
+COOL_QUEUE_LIMIT = 5      # 화면 잠금 중 [보내기]를 누른 쪽지: 보낼 대기 최대 통수 (0.6.28)
 COOL_QUEUE_EVERY = 5      # 대기 쪽지가 있을 때 잠금이 풀렸는지 보는 간격 (초)
 EVENT_WEEK_HEAD = ("🔴일", "월", "화", "수", "목", "금", "🔵토")   # 일정 추가 달력의 요일 머리줄 (주말 색은 여기만)
 
@@ -391,7 +391,7 @@ class Bot:
         self.direct_cache = {}
         self.cool_ui = None     # 시험: 쿨메신저 창 조작을 가짜로 (None 이면 실제 윈도우)
         self.cool_attach_ui = None
-        self.cool_queue = []    # 화면 잠금 중 [보내기]를 누른 쪽지 (이 PC 메모리에만, 오늘 안에 보내거나 버림, 0.6.25)
+        self.cool_queue = []    # 화면 잠금 중 [보내기]를 누른 쪽지 (이 PC 메모리에만, 오늘 안에 보내거나 버림, 0.6.28)
         self.cool_queue_lock = threading.Lock()
         self.cool_queue_thread = None
         self.to_pdf = preview.pdf_bytes   # 시험: PDF 바꾸기를 가짜로 (실제는 이 PC 의 한글·엑셀)
@@ -2902,7 +2902,7 @@ class Bot:
     def _cool_send(self, cid, person, dialog):
         try:
             text = coolsend.send(person, dialog["title"], dialog["body"], ui=self.cool_ui, log=self.db.log)
-        except coolsend.Locked:   # 아무것도 누르지 않았음 → 잠금이 풀리면 보냄 (0.6.25)
+        except coolsend.Locked:   # 아무것도 누르지 않았음 → 잠금이 풀리면 보냄 (0.6.28)
             return self.queue_cool(cid, person, dialog)
         except coolsend.SendError as e:
             text = f"⚠ 보내지 못했습니다: {e}"
@@ -2915,7 +2915,7 @@ class Bot:
         self.reply(cid, text)
         return text
 
-    # ---- 화면 잠금 중 쪽지: 보낼 대기 (0.6.25, 선생님 결정 2026-11-27) ----
+    # ---- 화면 잠금 중 쪽지: 보낼 대기 (0.6.28, 선생님 결정 2026-11-27) ----
     def cool_locked(self):
         try:
             return bool((self.cool_ui or coolsend.WinUI()).is_locked())

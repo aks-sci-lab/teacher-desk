@@ -43,7 +43,9 @@ def _candidates(name):
     home = os.path.expanduser("~")
     appdata = os.environ.get("APPDATA") or os.path.join(home, "AppData", "Roaming")
     local = os.environ.get("LOCALAPPDATA") or os.path.join(home, "AppData", "Local")
+    from . import cliconnect   # 0.6.26 [연결] 단추가 받아 둔 자리 (%LOCALAPPDATA%\TeacherDesk\cli\npm)
     return [os.path.join(appdata, "npm", name + ".cmd"),
+            str(cliconnect.npm_prefix() / (name + ".cmd")),
             os.path.join(home, ".local", "bin", name + ".exe"),
             os.path.join(home, ".local", "bin", name),
             os.path.join(local, "Programs", name, name + ".exe")]
@@ -93,7 +95,8 @@ def ask(provider, model, question, system, timeout=TIMEOUT):
     path = need(provider)
     cmd = command(provider, path, model)
     prompt = f"{system}\n\n{question}\n"
-    env = {**os.environ, "NO_COLOR": "1", "TERM": "dumb"}
+    from . import cliconnect
+    env = {**cliconnect.env(), "TERM": "dumb"}   # 업무 데스크가 받아 둔 Node 도 찾게
     flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
     label = TOOLS[provider][1]
     with applog.timed("ai", "CLI AI 질문", cli=TOOLS[provider][0], model=model or "기본"):

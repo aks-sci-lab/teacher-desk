@@ -14,7 +14,7 @@
 - 먼저 열려 있던 쪽지 창은 [닫기]로 닫고 시작 (선생님 결정, 그 창의 글은 보내지 않고 버려짐)
 - 중간에 멈추면 이번에 쓰던 쪽지 창은 열어 둠(보내지 않음) — 선생님이 PC 에서 마저 보내거나 닫음
 - 화면이 잠겨 있으면 시작하지 않음 (윈도우가 잠금 화면에서 클릭·입력을 막음) → Locked.
-  텔레그램은 이 쪽지를 '보낼 대기'로 두었다가 잠금이 풀리고 선생님 손이 잠깐 쉴 때 보냄 (0.6.25, ready())
+  텔레그램은 이 쪽지를 '보낼 대기'로 두었다가 잠금이 풀리고 선생님 손이 잠깐 쉴 때 보냄 (0.6.28, ready())
 - 한 번에 한 통만 (다른 보내기가 진행 중이면 기다리지 않고 거절)
 - 기록(db.log)에는 받는 사람 이름·내용을 남기지 않음
 """
@@ -366,7 +366,7 @@ def fetch_attachments(title, received_at, sender="", ui=None, log=None):
 def find_people(name, ui=None):
     """조직도에서 이름이 같은 사람들 [{'label', 'dept', 'name'}] (부서로 구분)."""
     ui = ui or WinUI()
-    ui.require(allow_locked=True)   # 잠금 중에도 받는 사람은 찾아 둠 (보내기는 잠금이 풀린 뒤, 0.6.25)
+    ui.require(allow_locked=True)   # 잠금 중에도 받는 사람은 찾아 둠 (보내기는 잠금이 풀린 뒤, 0.6.28)
     want = clean_name(name)
     if not want:
         return []
