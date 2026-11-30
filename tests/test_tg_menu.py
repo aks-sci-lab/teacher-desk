@@ -54,7 +54,7 @@ class TelegramMenuTests(unittest.TestCase):
                 self.assertLessEqual(len(f"mn:{action}".encode()), 64)
         for text in MENU_ACTIONS.values():
             self.assertTrue(text in COMMANDS or text.split()[0] in ARG_COMMANDS or text == "일정 추가"
-                            or P_DOC.match(text) or P_INDEX.match(text) or P_AI_SEARCH.match(text) or P_LOG.match(text), text)
+                            or P_DOC.match(text) or P_INDEX.match(text) or P_AI_SEARCH.match(text) or P_LOG.match(text) or P_TIDY.match(text), text)
         self.assertIsNone(self.bot.handle_update(press("mn:g:없는묶음")))
         self.assertIsNone(self.bot.handle_update(press("mn:위험한명령")))
         self.assertIsNone(self.bot.handle_update(press("mn:early", chat=6)))   # 연결 안 된 사람
