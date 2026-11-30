@@ -199,9 +199,11 @@ function renderMonthlyReport(pane) {
         disabled: !latestReport,
         onclick: () => latestReport && downloadCsv(latestReport),
     }, 'CSV 내려받기');
+    const checkBox = el('div');
     const reload = guarded(async () => {
         const selectedMonth = passesMonth();
         const request = ++reportRequest;
+        clear(checkBox);
         exportButton.disabled = true;
         latestReport = null;
         clear(reportBox, el('p.muted', `${selectedMonth} 출결을 불러오는 중…`));
@@ -213,28 +215,49 @@ function renderMonthlyReport(pane) {
             el('p.sub', `${selectedMonth} · 결석은 주말·학사일정 공휴일·휴업일을 제외합니다. 취소된 증은 집계하지 않습니다. 숫자를 누르면 날짜·사유가 나옵니다.`),
             earlyNote(latestReport.totals),
             latestReport.rows.length ? renderReportRows(latestReport) : el('p.empty', '집계할 출결 기록이 없습니다.'));
+        autoCheck(checkBox, selectedMonth);
     });
-    // 실제 자료 점검 (0.6.29): 이 PC 에 저장된 기록을 다시 세어 통계·목록·출석부와 맞춰 봄 (이름 없이 번호만)
-    const checkBox = el('div');
-    const runCheck = guarded(async () => {
-        const selectedMonth = passesMonth();
-        clear(checkBox, el('p.muted', `${selectedMonth} 자료를 점검하는 중…`));
-        const r = await api.get(`/api/attendance/check?month=${encodeURIComponent(selectedMonth)}`);
-        clear(checkBox, el('div.card', { style: 'margin: 8px 0; padding: 10px 14px' },
-            el('b', r.ok ? `✅ ${r.month} 통계가 저장된 기록과 모두 맞습니다` : `❌ ${r.month} 통계가 저장된 기록과 어긋난 곳이 있습니다`),
-            el('p.small.muted', `이 PC 의 기록: 증 ${r.counts.passes}건(취소 ${r.counts.cancelled}건) · 출석부 기록 ${r.counts.marks}개 · 결석계 ${r.counts.absences}건`),
-            el('table.tbl', el('thead', el('tr', ['', '점검', '기록', '화면', '무엇을'].map(t => el('th', t)))),
-                el('tbody', r.checks.map(c => el('tr', el('td', c.ok ? '✅' : '❌'), el('td', c.name),
-                    el('td.num', String(c.expected)), el('td.num', String(c.got)), el('td.small.muted', c.how))))),
-            r.notes.length ? el('div', el('p', { style: 'margin: 10px 0 4px' }, el('b', '살펴볼 것')),
-                el('ul.small', r.notes.map(n => el('li', n)))) : el('p.small.muted', '살펴볼 자료도 없습니다.'),
-            el('button.btn', { onclick: () => clear(checkBox) }, '닫기')));
-    });
-    pane.append(
-        el('div.row', el('button.btn', { onclick: reload }, '새로 고침'), exportButton,
-            el('button.btn', { onclick: runCheck, title: '이 PC 에 저장된 기록을 다시 세어 통계·목록·출석부와 맞는지 봅니다' }, '자료 점검')),
-        checkBox, reportBox);
+    pane.append(el('div.row', el('button.btn', { onclick: reload }, '새로 고침'), exportButton), checkBox, reportBox);
     reload();
+}
+
+// 실제 자료 점검 (0.6.29): 통계·출석부를 열 때마다 자동으로, 이 PC 에 저장된 기록을 다시 세어 맞춰 봄
+// (선생님 "자료 점검은 자동으로 하게해"). 모두 맞으면 한 줄, 살펴볼 것이 있으면 접어 두고, 어긋나면 펼쳐서 빨갛게.
+let checkRequest = 0;
+async function autoCheck(box, month, compact = false) {
+    const request = ++checkRequest;
+    let r;
+    try {
+        r = await api.get(`/api/attendance/check?month=${encodeURIComponent(month)}`);
+    } catch (e) {
+        return clear(box, el('p.small.muted', `자동 자료 점검을 하지 못했습니다: ${e.message}`));
+    }
+    if (request !== checkRequest || month !== passesMonth()) return;
+    const bad = r.checks.filter(c => !c.ok);
+    const detail = () => el('div',
+        el('p.small.muted', `이 PC 의 기록: 증 ${r.counts.passes}건(취소 ${r.counts.cancelled}건) · 출석부 기록 ${r.counts.marks}개 · 결석계 ${r.counts.absences}건`),
+        el('table.tbl', el('thead', el('tr', ['', '점검', '기록', '화면', '무엇을'].map(t => el('th', t)))),
+            el('tbody', r.checks.map(c => el('tr', el('td', c.ok ? '✅' : '❌'), el('td', c.name),
+                el('td.num', String(c.expected)), el('td.num', String(c.got)), el('td.small.muted', c.how))))),
+        r.notes.length ? el('div', el('p', { style: 'margin: 10px 0 4px' }, el('b', '살펴볼 것')),
+            el('ul.small', r.notes.map(n => el('li', n)))) : null);
+    if (!r.ok) {
+        const msg = `❌ 자동 자료 점검: ${r.month} 통계가 저장된 기록과 ${bad.length}곳 어긋납니다 (${bad.map(c => c.name).join(', ')})`;
+        return clear(box, el('div.card', { style: 'margin: 8px 0; padding: 10px 14px; border: 1px solid var(--danger)' },
+            el('b', { style: 'color: var(--danger)' }, msg), compact ? null : detail()));
+    }
+    if (compact && !r.notes.length) return clear(box);
+    const more = el('div');
+    const toggle = el('button.btn.small', { onclick: () => {
+        const open = !more.firstChild;
+        clear(more, open ? detail() : null);
+        toggle.textContent = open ? '접기' : (r.notes.length ? `살펴볼 것 ${r.notes.length}개 보기` : '자세히');
+    } }, r.notes.length ? `살펴볼 것 ${r.notes.length}개 보기` : '자세히');
+    clear(box, el('div', { style: 'margin: 6px 0' },
+        el('p.small', { style: 'margin: 0; display: flex; gap: 8px; align-items: center; flex-wrap: wrap' },
+            `✅ 자동 자료 점검: ${r.month} 통계가 저장된 기록과 모두 맞습니다` + (r.notes.length ? ' · 다만 살펴볼 자료가 있습니다' : ''),
+            toggle),
+        more));
 }
 
 // ---------------------------------------------------------------- 출석부 (0.5.95)
@@ -341,12 +364,14 @@ function renderRegister(pane) {
         chip('absent', '결', '결석'), chip('late', '지', '지각'), chip('early', '조', '조퇴'), chip('result', '과', '결과'), chip('out', '외', '외출'),
         el('span.reg-key', el('span.reg-mark.k-absent.draft', '결'), '점선 = 결석계 작성 필요'),
         el('span.reg-key.muted', '작은 글자: 질 질병 · 인 인정 · 기 기타 · 미 미인정 · ? 미정'));
-    pane.append(el('p.sub', '수업일만 보입니다 (주말·학사일정 공휴일·휴업일 제외). 칸을 눌러 체크하고, 결석은 결석계와, 조퇴는 조퇴증과 이어집니다.'), legend, box);
+    const checkBox = el('div');   // 자동 자료 점검: 어긋나거나 살펴볼 것이 있을 때만 한 줄 (0.6.29)
+    pane.append(el('p.sub', '수업일만 보입니다 (주말·학사일정 공휴일·휴업일 제외). 칸을 눌러 체크하고, 결석은 결석계와, 조퇴는 조퇴증과 이어집니다.'), legend, checkBox, box);
     const selectedMonth = passesMonth();
     const request = ++registerRequest;
     guarded(async () => {
         const data = await api.get(`/api/attendance/register?month=${encodeURIComponent(selectedMonth)}`);
         if (request !== registerRequest) return;
+        autoCheck(checkBox, selectedMonth, true);
         if (!data.students.length) return clear(box, el('p.empty', '학생 명단이 없습니다. 조퇴·외출 → 위의 [학생 명단] 단추에서 넣으세요.'));
         if (!data.days.length) return clear(box, el('p.empty', '이 달에는 수업일이 없습니다.'));
         const today = todayIso();
