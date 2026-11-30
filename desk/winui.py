@@ -213,6 +213,33 @@ def screen_locked():
         user32.CloseDesktop(h)
 
 
+def idle_seconds():
+    """선생님이 마지막으로 마우스·키보드를 쓴 뒤 지난 초 (윈도우가 아니면 아주 큰 값)."""
+    if not IS_WINDOWS:
+        return 1e9
+
+    class LASTINPUTINFO(ctypes.Structure):
+        _fields_ = [("cbSize", wintypes.UINT), ("dwTime", wintypes.DWORD)]
+
+    info = LASTINPUTINFO(ctypes.sizeof(LASTINPUTINFO), 0)
+    if not user32.GetLastInputInfo(ctypes.byref(info)):
+        return 0.0
+    now = kernel32.GetTickCount() & 0xFFFFFFFF
+    return ((now - info.dwTime) & 0xFFFFFFFF) / 1000.0   # 49일마다 0 으로 돌아가는 값이라 차이만 씀
+
+
+def wake_screen():
+    """모니터가 꺼졌거나 화면 보호기가 돌면 깨움 (화면 켜기 알림 + 마우스를 0칸 움직임). 잠금을 풀지는 않음 —
+    암호를 거는 화면 보호기였으면 깨운 뒤 잠금 화면이 되므로, 부르는 쪽이 screen_locked() 를 다시 봄 (0.6.28)."""
+    if not IS_WINDOWS:
+        return
+    try:
+        kernel32.SetThreadExecutionState(0x00000002 | 0x00000001)   # ES_DISPLAY_REQUIRED | ES_SYSTEM_REQUIRED (한 번만)
+    except (AttributeError, OSError):
+        pass
+    _send([_mouse(MOUSEEVENTF_MOVE, 0, 0)])
+
+
 # ---- 앞으로 가져오기·입력 ----
 def bring_front(hwnd, wait=0.3):
     if user32.IsIconic(hwnd) or not user32.IsWindowVisible(hwnd):
@@ -224,7 +251,9 @@ def bring_front(hwnd, wait=0.3):
     time.sleep(wait)
     if user32.GetForegroundWindow() != hwnd:   # 안 되면 맨 앞 창의 입력에 잠깐 붙어서 다시
         me = kernel32.GetCurrentThreadId()
-        other = user32.GetWindowThreadProcessId(user32.GetForegroundWindow(), None)
+        fg = user32.GetForegroundWindow()
+        # 맨 앞 창이 없을 때(모니터 꺼짐·화면 보호기 뒤에 흔함)는 쿨메신저 창 자신의 입력에 붙음 (0.6.28)
+        other = user32.GetWindowThreadProcessId(fg if fg else hwnd, None)
         if other and other != me and user32.AttachThreadInput(me, other, True):
             try:
                 user32.BringWindowToTop(hwnd)
@@ -232,6 +261,57 @@ def bring_front(hwnd, wait=0.3):
             finally:
                 user32.AttachThreadInput(me, other, False)
             time.sleep(wait)
+    if user32.GetForegroundWindow() != hwnd:   # 작업 전환(Alt+Tab)과 같은 길
+        try:
+            user32.SwitchToThisWindow(hwnd, True)
+        except AttributeError:
+            pass
+        time.sleep(wait)
+    if user32.GetForegroundWindow() != hwnd:   # 마지막 방법: 맨 위로 올린 뒤 빈 곳을 진짜로 한 번 클릭 (0.6.28)
+        raise_and_click(hwnd, wait)
+    return user32.GetForegroundWindow() == hwnd
+
+
+WM_NCHITTEST, HTCLIENT, HTCAPTION = 0x0084, 1, 2
+HWND_TOPMOST, HWND_NOTOPMOST = -1, -2
+SWP_NOSIZE, SWP_NOMOVE, SWP_SHOWWINDOW = 0x0001, 0x0002, 0x0040
+
+
+def safe_spot(hwnd):
+    """창 안에서 눌러도 아무 일 없는 점: 제목 줄(HTCAPTION)을 먼저, 없으면 단추·글칸이 없는 빈 바탕(그 창 자신, HTCLIENT).
+    그 점에 다른 창이 덮여 있으면 고르지 않음."""
+    left, top, right, bottom = rect(hwnd)
+    w, h = right - left, bottom - top
+    if w < 40 or h < 40:
+        return None
+    user32.WindowFromPoint.restype = wintypes.HWND
+    user32.WindowFromPoint.argtypes = [wintypes.POINT]
+    caption = [(left + int(w * fx), top + dy) for dy in (6, 12, 20) for fx in (0.35, 0.5, 0.65, 0.2, 0.8)]
+    grid = [(left + int(w * fx), top + int(h * fy)) for fy in (0.95, 0.5, 0.75, 0.25) for fx in (0.5, 0.25, 0.75, 0.05, 0.95)]
+    for points, want in ((caption, HTCAPTION), (grid, HTCLIENT)):
+        for x, y in points:
+            if user32.WindowFromPoint(wintypes.POINT(x, y)) != hwnd:
+                continue
+            hit = user32.SendMessageW(hwnd, WM_NCHITTEST, 0, ((y & 0xFFFF) << 16) | (x & 0xFFFF))
+            if hit == want:
+                return x, y
+    return None
+
+
+def raise_and_click(hwnd, wait=0.3):
+    """윈도우가 다른 프로그램의 '앞으로 가져오기'를 막을 때(선생님이 다른 창을 쓰는 중 등): 창을 맨 위 층으로 올렸다 되돌려
+    화면 맨 위에 보이게 하고, 눌러도 아무 일 없는 곳을 진짜 마우스로 한 번 눌러 활성화. 사람이 누른 것과 같아 윈도우가 허락함."""
+    flags = SWP_NOSIZE | SWP_NOMOVE | SWP_SHOWWINDOW
+    user32.SetWindowPos.argtypes = [wintypes.HWND, wintypes.HWND, ctypes.c_int, ctypes.c_int, ctypes.c_int,
+                                    ctypes.c_int, wintypes.UINT]
+    user32.SetWindowPos(hwnd, HWND_TOPMOST, 0, 0, 0, 0, flags)
+    user32.SetWindowPos(hwnd, HWND_NOTOPMOST, 0, 0, 0, 0, flags)   # 늘 맨 위 창으로 남기지 않음 (보통 창 중 맨 위)
+    time.sleep(wait)
+    spot = safe_spot(hwnd)
+    if not spot:
+        return False
+    click_at(*spot)
+    time.sleep(wait)
     return user32.GetForegroundWindow() == hwnd
 
 
