@@ -800,7 +800,7 @@ def attendance_month(app, q, body):
 
 @api("GET", "/api/attendance/check")
 def attendance_check(app, q, body):
-    """이 PC 의 실제 자료로 월별 통계·목록·출석부가 서로 맞는지 점검 (읽기만, 이름 없이, 0.6.29)."""
+    """이 PC 의 실제 자료로 월별 통계·목록·출석부가 서로 맞는지 점검 (읽기만, 이름 없이, 0.6.30)."""
     first, last = month_range(q.get("month") or date.today().strftime("%Y-%m"))
     return attcheck.audit(app.db, date.fromisoformat(first), date.fromisoformat(last), app.config["grade"])
 

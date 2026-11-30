@@ -221,7 +221,7 @@ function renderMonthlyReport(pane) {
     reload();
 }
 
-// 실제 자료 점검 (0.6.29): 통계·출석부를 열 때마다 자동으로, 이 PC 에 저장된 기록을 다시 세어 맞춰 봄
+// 실제 자료 점검 (0.6.30): 통계·출석부를 열 때마다 자동으로, 이 PC 에 저장된 기록을 다시 세어 맞춰 봄
 // (선생님 "자료 점검은 자동으로 하게해"). 모두 맞으면 한 줄, 살펴볼 것이 있으면 접어 두고, 어긋나면 펼쳐서 빨갛게.
 let checkRequest = 0;
 async function autoCheck(box, month, compact = false) {
@@ -358,7 +358,7 @@ function openCell(student, day, entries) {
                 if (await sendRegister({ ...base, kind: 'clear' })) dlg.close();
             }) }, '지우기'),
             absence && el('button.btn', { onclick: guarded(async () => { dlg.close(); await openAbsenceById(absence.id); }) }, '결석계 열기'),
-            // 증이 있는 날: 출석부에서도 증을 취소할 수 있게 ([지우기]는 체크만 풀고 증은 남기므로, 0.6.29)
+            // 증이 있는 날: 출석부에서도 증을 취소할 수 있게 ([지우기]는 체크만 풀고 증은 남기므로, 0.6.30)
             pass && el('button.btn.danger', { onclick: guarded(async () => {
                 if (!window.confirm(`조퇴증 ${pass.serial} 의 발급을 취소할까요?\n통계·출석부에서 빠집니다 (기록은 '취소'로 남습니다).`)) return;
                 await api.patch(`/api/passes/${pass.id}`, { status: 'cancelled' });
@@ -382,7 +382,7 @@ function renderRegister(pane) {
         chip('absent', '결', '결석'), chip('late', '지', '지각'), chip('early', '조', '조퇴'), chip('result', '과', '결과'), chip('out', '외', '외출'),
         el('span.reg-key', el('span.reg-mark.k-absent.draft', '결'), '점선 = 결석계 작성 필요'),
         el('span.reg-key.muted', '작은 글자: 질 질병 · 인 인정 · 기 기타 · 미 미인정 · ? 미정'));
-    const checkBox = el('div');   // 자동 자료 점검: 어긋나거나 살펴볼 것이 있을 때만 한 줄 (0.6.29)
+    const checkBox = el('div');   // 자동 자료 점검: 어긋나거나 살펴볼 것이 있을 때만 한 줄 (0.6.30)
     pane.append(el('p.sub', '수업일만 보입니다 (주말·학사일정 공휴일·휴업일 제외). 칸을 눌러 체크하고, 결석은 결석계와, 조퇴는 조퇴증과 이어집니다.'), legend, checkBox, box);
     const selectedMonth = passesMonth();
     const request = ++registerRequest;

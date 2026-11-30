@@ -70,7 +70,7 @@ export function renderAbsenceSide(body, actions) {
     const pick = guarded(async iso => { selectedDate = iso; await loadDay(); refreshSide(); });
     const first = `${monthKey(selectedDate)}-01`;
     const monthNo = Number(monthKey(selectedDate).slice(5));
-    // 결석 일수 (0.6.29, 선생님 "결석계에는 결석 일수를 표시하게"): 결석계마다 수업일 수, 달을 넘으면 이 달 몫도
+    // 결석 일수 (0.6.30, 선생님 "결석계에는 결석 일수를 표시하게"): 결석계마다 수업일 수, 달을 넘으면 이 달 몫도
     const inMonth = a => (a.dates || []).filter(d => d.startsWith(monthKey(selectedDate))).length;
     const monthDays = new Set(absences.flatMap(a => (a.dates || []).filter(d => d.startsWith(monthKey(selectedDate)))
         .map(d => `${a.student_number ?? ''}|${a.student_name}|${d}`))).size;

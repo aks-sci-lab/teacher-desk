@@ -1,4 +1,4 @@
-"""출결 자료 점검: 이 PC 의 실제 자료(data/desk.db)로 월별 통계가 맞는지 대조 (0.6.29).
+"""출결 자료 점검: 이 PC 의 실제 자료(data/desk.db)로 월별 통계가 맞는지 대조 (0.6.30).
 
 학교 PC 에서:  py -I -X utf8 tools\\attendance_check.py 2026-11
   (달을 안 쓰면 이번 달, 다른 폴더에 두었으면 DESK_ROOT 에 앱 폴더)
@@ -61,7 +61,11 @@ def main(argv):
     year, number = map(int, month.split("-"))
     first = date(year, number, 1)
     last = (first + timedelta(days=32)).replace(day=1) - timedelta(days=1)
-    result = attcheck.audit(ReadOnlyDB(db_path), first, last, str(conf.get("grade") or ""))
+    db = ReadOnlyDB(db_path)
+    try:
+        result = attcheck.audit(db, first, last, str(conf.get("grade") or ""))
+    finally:
+        db.conn.close()   # 윈도우에서는 열린 DB 파일을 다른 프로그램이 지우거나 옮기지 못하므로 바로 닫음
     print(attcheck.text(result))
     return 0 if result["ok"] else 1
 
