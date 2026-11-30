@@ -1513,13 +1513,25 @@ label.check.share-row > span { display: flex; flex-direction: column; }
 .reg-cell button { width: 100%; min-width: 36px; height: 34px; border: 0; background: transparent; cursor: pointer; font: inherit; color: var(--ink); display: flex; gap: 1px; align-items: center; justify-content: center; }
 .reg-cell button:hover { background: var(--accent-soft); }
 .reg-cell button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
-.reg-mark { display: inline-flex; align-items: baseline; padding: 0 2px; border-radius: 4px; font-weight: 700; border: 1px solid transparent; }
-.reg-mark sup { font-size: var(--t-xs); font-weight: 400; margin-left: 1px; }
-.reg-mark.k-absent { color: var(--danger); background: var(--danger-soft); }
-.reg-mark.k-absent.draft { border: 1px dashed var(--danger); }
-.reg-mark.k-late, .reg-mark.k-result { color: var(--warn); }
-.reg-mark.k-early, .reg-mark.k-out { color: var(--accent); }
-.reg-mark.no-pass sup:last-child { color: var(--danger); }
+/* 출석부 칸 (0.6.31, 선생님 "결석인 것과 조퇴, 외출인것을 구별해서 잘 인지되도록"):
+   종류마다 색을 채운 칸 — 결석 빨강, 조퇴 주황, 외출 초록, 지각 노랑, 결과 보라. 초안 결석은 점선·연한 빨강 */
+:root { --reg-absent: #d93a32; --reg-early: #e8730c; --reg-out: #1f9d55; --reg-late-bg: #fde68a; --reg-late-ink: #7a4b00;
+    --reg-result-bg: #e4d7fb; --reg-result-ink: #5b3aa6; --reg-on: #fff; }
+:root[data-theme="dark"] { --reg-absent: #e5534b; --reg-early: #f08a2c; --reg-out: #2fb36b; --reg-late-bg: #6b5410; --reg-late-ink: #fde68a;
+    --reg-result-bg: #43336b; --reg-result-ink: #dccbff; --reg-on: #fff; }
+.reg-mark { display: inline-flex; align-items: baseline; justify-content: center; min-width: 24px; padding: 2px 4px; border-radius: 5px; font-weight: 700; border: 1px solid transparent; line-height: 1.2; }
+.reg-mark sup { font-size: var(--t-xs); font-weight: 500; margin-left: 1px; opacity: .9; }
+.reg-mark.k-absent { color: var(--reg-on); background: var(--reg-absent); }
+.reg-mark.k-absent.draft { color: var(--reg-absent); background: var(--danger-soft); border: 1px dashed var(--reg-absent); }
+.reg-mark.k-early { color: var(--reg-on); background: var(--reg-early); }
+.reg-mark.k-out { color: var(--reg-on); background: var(--reg-out); }
+.reg-mark.k-late { color: var(--reg-late-ink); background: var(--reg-late-bg); }
+.reg-mark.k-result { color: var(--reg-result-ink); background: var(--reg-result-bg); }
+.reg-mark.no-pass { box-shadow: inset 0 0 0 2px var(--reg-on); }
+.reg-mark.no-pass sup:last-child { color: inherit; }
+.reg-cell.has-absent { background: color-mix(in srgb, var(--reg-absent) 10%, transparent); }
+.reg-cell.has-early { background: color-mix(in srgb, var(--reg-early) 10%, transparent); }
+.reg-cell.has-out { background: color-mix(in srgb, var(--reg-out) 10%, transparent); }
 .reg-pop { padding: 4px 18px 14px; }
 .reg-pop .seg { flex-wrap: wrap; }
 .reg-now { margin: 0 0 10px; padding-left: 18px; }
