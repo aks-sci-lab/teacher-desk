@@ -25,7 +25,7 @@ import socket
 import urllib.error
 import urllib.request
 
-from . import VERSION, applog, aiclass, cliconnect, folderdoc, register, cloudcrypt, cloudsync, gdrive, schoolshare, gcal, calllog, classrecords, classroom, classvote, visits, neisfill, capture as capture_mod, updater, window as window_mod, absence, ai, bell, coolmsg, extract, holidays, localai, neis, picker, printing, preview, providers, queries, schoolcal, timetable, weekplan
+from . import VERSION, applog, aiclass, attcheck, cliconnect, folderdoc, register, cloudcrypt, cloudsync, gdrive, schoolshare, gcal, calllog, classrecords, classroom, classvote, visits, neisfill, capture as capture_mod, updater, window as window_mod, absence, ai, bell, coolmsg, extract, holidays, localai, neis, picker, printing, preview, providers, queries, schoolcal, timetable, weekplan
 from .collect import SOURCES, add_text_item, cool_me, diagnose, item_file
 from .config import APP_DIR
 from .db import now_str
@@ -796,6 +796,22 @@ def attendance_month(app, q, body):
         raise ApiError(400, "월 형식이 잘못되었습니다 (예: 2026-10)")
     month_end = next_month - timedelta(days=1)
     return register.month_report(app.db, month_start, month_end, app.config["grade"])
+
+
+@api("GET", "/api/attendance/check")
+def attendance_check(app, q, body):
+    """이 PC 의 실제 자료로 월별 통계·목록·출석부가 서로 맞는지 점검 (읽기만, 이름 없이, 0.6.30)."""
+    first, last = month_range(q.get("month") or date.today().strftime("%Y-%m"))
+    return attcheck.audit(app.db, date.fromisoformat(first), date.fromisoformat(last), app.config["grade"])
+
+
+@api("POST", "/api/attendance/check/fix")
+def attendance_check_fix(app, q, body):
+    """자료 점검의 [정리하기] (화면에서 확인한 뒤). 지금은 '결석인 날에 남은 출석부 기록'만."""
+    need(body.get("fix") == "absent_marks", "고칠 수 없는 항목입니다")
+    first, last = month_range(body.get("month") or "")
+    return {"removed": attcheck.fix_absent_marks(app.db, date.fromisoformat(first), date.fromisoformat(last),
+                                                 app.config["grade"])}
 
 
 @api("POST", "/api/absences")

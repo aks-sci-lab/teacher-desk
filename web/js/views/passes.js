@@ -13,6 +13,7 @@ const REASONS = {
 };
 let sideDate = todayIso();
 let dayPasses = [];
+let showCancelled = false;   // 발급 취소한 증도 목록에 보일지 (0.6.30)
 
 // ---------------------------------------------------------------- QR (jsdelivr 에서 필요할 때만 불러옴)
 let qrLoading;
@@ -132,12 +133,15 @@ export function renderPassesSide(body, actions) {
         body.append(el('div.empty', '학생 명단이 없습니다. ', el('a', { href: '#', onclick: e => { e.preventDefault(); openRoster(); } }, '명단 붙여넣기')));
     }
     const list = el('ul.list');
-    if (!dayPasses.length) list.append(el('li.empty', `${Number(monthKey(sideDate).slice(5))}월 발급 기록이 없습니다`));
+    // 발급 취소한 증은 선생님께는 '지운 것' (0.6.30): 목록·날짜별 건수에서 빼고, 아래 [취소한 증 n건 보기]로만
+    const cancelledCount = dayPasses.length - alive.length;
+    const shown = showCancelled ? dayPasses : alive;
+    if (!shown.length) list.append(el('li.empty', `${Number(monthKey(sideDate).slice(5))}월 발급 기록이 없습니다`));
     let lastDay = null;
-    for (const p of dayPasses) {
+    for (const p of shown) {
         if (p.date !== lastDay) {
             lastDay = p.date;
-            list.append(dayHead(dayLabel(p.date, false), dayPasses.filter(x => x.date === p.date).length));
+            list.append(dayHead(dayLabel(p.date, false), alive.filter(x => x.date === p.date).length));
         }
         const st = { issued: '발급', returned: '복귀', cancelled: '취소' }[p.status];
         list.append(el('li', { onclick: () => openPass(p), className: popupOpen(`pass-${p.id}`) ? 'on' : '' },
@@ -147,6 +151,11 @@ export function renderPassesSide(body, actions) {
                 el('span.badge', { style: p.status === 'cancelled' ? 'text-decoration: line-through' : '' }, st))));
     }
     body.append(list);
+    if (cancelledCount) {
+        body.append(el('p.small', { style: 'padding: 4px 12px' }, el('button.btn.small', {
+            onclick: () => { showCancelled = !showCancelled; refreshSide(); },
+        }, showCancelled ? `취소한 증 ${cancelledCount}건 숨기기` : `취소한 증 ${cancelledCount}건 보기 (통계에는 세지 않음)`)));
+    }
 }
 
 // ---------------------------------------------------------------- 작성 화면
