@@ -6,7 +6,7 @@ from unittest.mock import patch
 
 from desk import absence, queries
 from desk.collect import add_text_item
-from desk.telegram import (ARG_COMMANDS, P_AI_SEARCH, P_DOC, P_LOG, P_INDEX, BOT_MENU, COMMANDS, KEY_TEXT, KEYBOARD, MAIN_MENU, MENU_ACTIONS,
+from desk.telegram import (ARG_COMMANDS, P_AI_SEARCH, P_DOC, P_LOG, P_INDEX, P_TIDY, BOT_MENU, COMMANDS, KEY_TEXT, KEYBOARD, MAIN_MENU, MENU_ACTIONS,
                            SUBMENUS, TEXT_LIMIT, Bot)
 from tests.fake_telegram import FakeTelegram
 from tests.test_collect import Env
@@ -45,7 +45,7 @@ class TelegramMenuTests(unittest.TestCase):
         for c in BOT_MENU:   # '/' 메뉴의 명령은 모두 알아들음
             slash = "/" + c["command"]
             self.assertTrue(slash in COMMANDS or slash in ARG_COMMANDS or c["command"] == "addevent"
-                            or P_DOC.match(slash) or P_INDEX.match(slash) or P_AI_SEARCH.match(slash) or P_LOG.match(slash), slash)
+                            or P_DOC.match(slash) or P_INDEX.match(slash) or P_AI_SEARCH.match(slash) or P_LOG.match(slash) or P_TIDY.match(slash), slash)
             self.assertLessEqual(len(c["description"]), 256)
         rows = MAIN_MENU + [r for _, rs in SUBMENUS.values() for r in rs]
         for row in rows:
