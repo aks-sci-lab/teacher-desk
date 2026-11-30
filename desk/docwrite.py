@@ -16,6 +16,8 @@ import zipfile
 import xml.etree.ElementTree as ET
 from xml.sax.saxutils import escape
 
+from . import safezip
+
 
 def parse_blocks(text):
     """초안 글 → [(종류, 내용)] 종류: h1 h2 li p table."""
@@ -136,7 +138,7 @@ def docx_bytes(text):
 def docx_text(data):
     """.docx 의 글 (문단은 줄바꿈, 표 칸은 탭)."""
     z = zipfile.ZipFile(io.BytesIO(data))
-    root = ET.fromstring(z.read("word/document.xml"))
+    root = ET.fromstring(safezip.read(z, "word/document.xml"))
     out = []
 
     def walk(el):

@@ -9,11 +9,11 @@ import base64
 from pathlib import Path
 
 DESK = Path(__file__).resolve().parents[1]
-# 새 전용 저장소(aks-sci-lab/teacher-desk)를 먼저, 없으면 예전 저장소에서 받음 (저장소를 옮기는 동안 끊기지 않게)
+# 0.6.29 보안: 예전 저장소(arduino_experiments) 예비 주소는 옛 버전이 남아 있어 뺌. 받은 ZIP 은 latest.json 의 sha256 과 맞을 때만 설치
 RELEASE_ZIPS = [
     "https://github.com/aks-sci-lab/teacher-desk/releases/download/desk-latest/teacher-desk-windows.zip",
-    "https://github.com/aks-sci-lab/arduino_experiments/releases/download/desk-latest/teacher-desk-windows.zip",
 ]
+LATEST_JSON = "https://github.com/aks-sci-lab/teacher-desk/releases/download/desk-latest/latest.json"
 
 # WScript.Shell 은 윈도우 기본 문자표에 없는 글자(영어판 윈도우의 한글 등)로는 저장하지 못하므로
 # 영문 이름으로 만든 뒤 한글 이름으로 바꿉니다.
@@ -46,6 +46,13 @@ UPDATE_PS = (
     "  $got = $false; "
     "  foreach ($url in $urls) { try { Invoke-WebRequest -UseBasicParsing -Uri $url -OutFile (Join-Path $tmp 'desk.zip'); $got = $true; break } catch { Write-Host (' 받지 못함: ' + $url) } }; "
     "  if (-not $got) { throw '최신 버전을 내려받지 못했습니다' }; "
+    "  if (-not $env:DESK_UPDATE_URL) { "
+    "    Invoke-WebRequest -UseBasicParsing -Uri '" + LATEST_JSON + "' -OutFile (Join-Path $tmp 'latest.json'); "
+    # Get-FileHash·ConvertFrom-Json 대신 .NET (PowerShell 7 에서 불리면 모듈이 섞여 못 찾음, CI 0.6.29)
+    "    $want = ''; if ([IO.File]::ReadAllText((Join-Path $tmp 'latest.json')) -match '\"sha256\"\\s*:\\s*\"([0-9a-fA-F]{64})\"') { $want = $Matches[1] }; "
+    "    $fs = [IO.File]::OpenRead((Join-Path $tmp 'desk.zip')); try { $have = [BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash($fs)).Replace('-', '') } finally { $fs.Close() }; "
+    "    if (-not $want -or $have -ne $want) { throw '받은 파일의 확인값이 배포 정보와 달라 설치하지 않았습니다. 잠시 뒤 다시 해 보세요' } "
+    "  }; "
     # Expand-Archive 대신 .NET 을 바로 씀: 다른 PowerShell(7)에서 불리면 Archive 모듈이 섞여 'ExtractToDirectory' 오류가 남 (0.6.14, CI)
     "  Add-Type -AssemblyName System.IO.Compression.FileSystem; "
     "  [IO.Compression.ZipFile]::ExtractToDirectory((Join-Path $tmp 'desk.zip'), $tmp); "

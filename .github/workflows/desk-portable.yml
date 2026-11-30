@@ -131,7 +131,8 @@ jobs:
         shell: pwsh
         run: |
           $zip = Resolve-Path ../../../dist/teacher-desk-windows.zip
-          Set-Content $env:RUNNER_TEMP\newer.json '{"version": "99.0.0"}'
+          $sha = (Get-FileHash -Algorithm SHA256 -LiteralPath $zip.Path).Hash   # 0.6.29: 확인값이 맞을 때만 설치
+          Set-Content $env:RUNNER_TEMP\newer.json ('{"version": "99.0.0", "sha256": "' + $sha + '"}')
           Set-Content data\keep2.txt 'keep'
           Remove-Item tests\test_bats.py
           $env:DESK_UPDATE_JSON = ([uri]"$env:RUNNER_TEMP\newer.json").AbsoluteUri
@@ -171,7 +172,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           version=$(python -c "import desk; print(desk.VERSION)")
-          printf '{"version": "%s", "commit": "%s"}\n' "$version" "${GITHUB_SHA::7}" > dist/latest.json
+          # sha256: 업데이트 창이 받은 ZIP 이 이 배포의 것인지 확인하는 값 (0.6.29)
+          sha=$(sha256sum dist/teacher-desk-windows.zip | cut -d' ' -f1)
+          printf '{"version": "%s", "commit": "%s", "sha256": "%s"}\n' "$version" "${GITHUB_SHA::7}" "$sha" > dist/latest.json
           notes="교사 업무 데스크 ${version} 윈도우용 (Python 설치 없이 사용). 커밋 ${GITHUB_SHA::7}. 압축을 풀고 TeacherDesk/START-HERE.txt 를 보세요."
           if ! gh release view desk-latest > /dev/null 2>&1; then
             gh release create desk-latest --title "교사 업무 데스크 (윈도우용)" --notes "$notes" --target "$GITHUB_SHA"

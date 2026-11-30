@@ -5,6 +5,8 @@ import re
 import zipfile
 import xml.etree.ElementTree as ET
 
+from . import safezip
+
 NS = {"m": "http://schemas.openxmlformats.org/spreadsheetml/2006/main",
       "r": "http://schemas.openxmlformats.org/officeDocument/2006/relationships",
       "rel": "http://schemas.openxmlformats.org/package/2006/relationships"}
@@ -56,7 +58,7 @@ def _fill_colors(z, names):
     """칸 서식 번호(s) → 배경색 '#RRGGBB' (흰색·채우기 없음은 None)."""
     if "xl/styles.xml" not in names:
         return []
-    root = ET.fromstring(z.read("xl/styles.xml"))
+    root = ET.fromstring(safezip.read(z, "xl/styles.xml", XlsxError))
     fills = []
     for f in root.findall("m:fills/m:fill", NS):
         pf = f.find("m:patternFill", NS)
@@ -92,12 +94,12 @@ def read(data):
     names = set(z.namelist())
     shared = []
     if "xl/sharedStrings.xml" in names:
-        root = ET.fromstring(z.read("xl/sharedStrings.xml"))
+        root = ET.fromstring(safezip.read(z, "xl/sharedStrings.xml", XlsxError))
         shared = [_text(si) for si in root.findall("m:si", NS)]
-    wb = ET.fromstring(z.read("xl/workbook.xml"))
+    wb = ET.fromstring(safezip.read(z, "xl/workbook.xml", XlsxError))
     rels = {}
     if "xl/_rels/workbook.xml.rels" in names:
-        for r in ET.fromstring(z.read("xl/_rels/workbook.xml.rels")).findall("rel:Relationship", NS):
+        for r in ET.fromstring(safezip.read(z, "xl/_rels/workbook.xml.rels", XlsxError)).findall("rel:Relationship", NS):
             target = r.get("Target").lstrip("/")
             rels[r.get("Id")] = target if target.startswith("xl/") else "xl/" + target
     styles = _fill_colors(z, names)
@@ -106,7 +108,7 @@ def read(data):
         path = rels.get(sh.get(f"{{{NS['r']}}}id"), f"xl/worksheets/sheet{i + 1}.xml")
         if path not in names:
             continue
-        root = ET.fromstring(z.read(path))
+        root = ET.fromstring(safezip.read(z, path, XlsxError))
         grid, fills = {}, {}
         for c in root.iter(f"{{{NS['m']}}}c"):
             cells += 1

@@ -263,6 +263,7 @@ export function telegramStatus() {
                 tg.linked ? ' · ✅ 연결됨' : ''),
             !tg.linked && s.telegram_token_set && tg.pair_code && el('p', '만든 봇에게 이 글을 보내세요: ',
                 el('code.set-code', `/start ${tg.pair_code}`)),
+            tg.linked && el('p.small.muted', '휴대폰이나 텔레그램 계정을 바꿨다면 [연결 끊기]를 누른 뒤 새 코드로 다시 연결하세요. 연결된 동안에는 다른 계정의 연결 코드를 받지 않습니다.'),
             tg.last_error ? el('p.small.muted', `최근 오류: ${tg.last_error}`) : null,
             el('div.row',
                 tg.linked && el('button.btn.small', { type: 'button', onclick: act('test') }, '시험 알림'),
