@@ -380,6 +380,8 @@ export const DEFAULT_LAYOUT = {
     menuLabels: {},
     viewOrder: [],
     menuHidden: [],   // 설정에서 끈 메뉴 (활동 막대에서 숨김, 설정은 항상 보임)
+    dockOpen: true,   // 오른쪽 AI 채팅창 펴기/접기 (0.6.33)
+    dockWidth: 340,
 };
 let layout = { ...DEFAULT_LAYOUT };
 let saveTimer;
@@ -399,6 +401,9 @@ export function applyLayout(next, save = true) {
     root.classList.toggle('compact', !!layout.compact);
     root.style.setProperty('--side-w', `${layout.sideWidth}px`);
     root.style.setProperty('--bottom-h', `${layout.bottomHeight}px`);
+    app.classList.toggle('dock-closed', !layout.dockOpen);
+    layout.dockWidth = Math.min(900, Math.max(260, Number(layout.dockWidth) || DEFAULT_LAYOUT.dockWidth));
+    root.style.setProperty('--dock-w', `${layout.dockWidth}px`);
     root.style.setProperty('--font-scale', layout.fontScale);
     applyMenuLabels();
     applyViewOrder(layout.viewOrder);
@@ -446,6 +451,10 @@ dragSplitter($('split-side'), ev => {
     layout.sideWidth = Math.round(Math.min(Math.max(w, 200), window.innerWidth * 0.6));
     document.documentElement.style.setProperty('--side-w', `${layout.sideWidth}px`);
 });
+dragSplitter($('split-dock'), ev => {
+    layout.dockWidth = Math.round(Math.min(Math.max(window.innerWidth - ev.clientX, 260), window.innerWidth * 0.45));
+    document.documentElement.style.setProperty('--dock-w', `${layout.dockWidth}px`);
+});
 dragSplitter($('split-bottom'), ev => {
     const rect = $('main').getBoundingClientRect();
     layout.bottomHeight = Math.round(Math.min(Math.max(rect.bottom - ev.clientY, 60), rect.height * 0.7));
@@ -458,6 +467,7 @@ export function describeLayout(l = layout) {
         '[업무 데스크 화면 배치]',
         `② 목록 패널: ${l.sidePosition === 'right' ? '오른쪽' : '왼쪽'}, 너비 ${l.sideWidth}px`,
         `⑤ 하단 패널: ${l.bottomVisible ? `보임, 높이 ${l.bottomHeight}px` : '숨김'}`,
+        `⑦ AI 채팅: ${l.dockOpen ? `펼침, 너비 ${l.dockWidth}px` : '접힘'}`,
         `① 활동 막대 글자: ${l.labels ? '보임' : '숨김'}`,
         `글자 크기: ${Math.round(l.fontScale * 100)}%, 간격: ${l.compact ? '촘촘하게' : '넉넉하게'}`,
         `메뉴 순서: ${normalizedViewOrder(l.viewOrder).map(id => menuLabel(views.get(id))).join(' → ')}`,

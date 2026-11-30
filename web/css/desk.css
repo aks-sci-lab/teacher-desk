@@ -19,6 +19,7 @@
     --status-h: calc(var(--fs) * 1.8);
     --side-w: 300px;
     --bottom-h: 150px;
+    --dock-w: 340px;
     --pad: 12px;
     --radius: 8px;
 
@@ -652,6 +653,58 @@ body.layout-edit [data-region]::after {
 .layout-menu-name input { width: 100%; }
 .layout-menu-row .icon-btn:disabled { opacity: 0.35; cursor: default; }
 
+/* ---------- ⑦ 오른쪽 AI 채팅창 (0.6.33) ---------- */
+#split-dock { order: 7; width: 4px; cursor: col-resize; margin-left: -2px; margin-right: -2px; z-index: 2; }
+#dock {
+    order: 8;
+    flex: none;
+    /* 작은 화면(노트북 150%)에서는 창 폭의 30% 까지만 차지 → 작업 영역이 너무 좁아지지 않게 */
+    width: min(var(--dock-w), 30vw);
+    min-width: 240px;
+    background: var(--surface);
+    border-left: 1px solid var(--line);
+    display: flex;
+    min-height: 0;
+}
+#app.dock-closed #dock { width: auto; min-width: 0; }
+#app.dock-closed #split-dock, #app.dock-closed .dock-inner { display: none; }
+#app:not(.dock-closed) .dock-open { display: none; }
+.dock-open {
+    width: calc(var(--fs) * 2.4);
+    border: 0; background: none; cursor: pointer; color: var(--muted);
+    display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 12px 0;
+}
+.dock-open:hover { background: var(--surface-2); color: var(--accent); }
+.dock-open-ico { display: grid; place-items: center; width: 1.8em; height: 1.8em; border-radius: 6px; background: var(--accent-soft); color: var(--accent); font-weight: 700; }
+.dock-open-lbl { writing-mode: vertical-rl; text-orientation: upright; font-size: var(--t-sm); font-weight: 600; letter-spacing: .05em; }
+/* 알림이 펼친 AI 채팅창을 가리지 않게 왼쪽으로 */
+body:has(#app:not(.dock-closed) #dock) #toasts { right: calc(min(var(--dock-w), 30vw) + 16px); }
+.dock-inner { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.dock-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 8px 8px 8px var(--pad); border-bottom: 1px solid var(--line); }
+.dock-head h2 { font-size: var(--t-md); }
+.dock-actions { display: flex; gap: 2px; }
+.dock-log { flex: 1; min-height: 0; overflow: auto; padding: 10px var(--pad); display: flex; flex-direction: column; gap: 10px; }
+.dock-empty p { margin: 0 0 8px; }
+.dock-examples { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
+.dock-examples .btn { white-space: normal; text-align: left; }
+.dock-msg { max-width: 92%; padding: 7px 10px; border-radius: 10px; line-height: 1.5; }
+.dock-msg.me { align-self: flex-end; background: var(--accent-soft); }
+.dock-msg.ai { align-self: flex-start; background: var(--surface-2); }
+.dock-msg.wait .dock-text { color: var(--muted); }
+.dock-msg.err { background: var(--danger-soft); color: var(--danger); }
+.dock-text { white-space: pre-wrap; overflow-wrap: anywhere; }
+.dock-note { margin-top: 4px; font-size: var(--t-xs); color: var(--muted); display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.dock-copy { border: 0; background: none; padding: 0; color: var(--accent); cursor: pointer; font-size: inherit; }
+.dock-input { border-top: 1px solid var(--line); padding: 8px var(--pad) 10px; display: flex; flex-direction: column; gap: 6px; }
+.dock-opts { display: flex; flex-direction: column; gap: 2px; }
+.dock-opts label.check { margin: 0; font-size: var(--t-sm); }
+.dock-opts label.check.flash { color: var(--danger); font-weight: 700; }
+.dock-where { margin: 0; font-size: var(--t-xs); color: var(--muted); }
+.dock-where.warn { color: var(--danger); }
+.dock-input textarea { width: 100%; resize: vertical; min-height: 3.4em; max-height: 40vh; }
+.dock-send { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.dock-status { flex: 1; min-width: 0; }
+
 /* ---------- 좁은 화면 (휴대폰·작은 창) ---------- */
 @media (max-width: 760px) {
     body { overflow: hidden; }
@@ -669,7 +722,7 @@ body.layout-edit [data-region]::after {
     .act { flex: 1; min-width: 0; padding: 6px 0; font-size: 10px; }
     .act.on::before { left: 20%; right: 20%; top: 0; bottom: auto; width: auto; height: 3px; border-radius: 0 0 3px 3px; }
     #side { width: 100%; max-width: none; flex: 1; border: 0; }
-    .splitter, #bottom { display: none !important; }
+    .splitter, #bottom, #dock { display: none !important; }
     #main { display: none; }
     #app.show-main #side { display: none; }
     #app.show-main #main { display: flex; }

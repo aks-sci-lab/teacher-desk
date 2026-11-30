@@ -2007,6 +2007,28 @@ def ai_question(app, q, body):
     return {"text": text, "provider": provider}
 
 
+_AI_CHAT_LOCK = threading.Lock()
+
+
+@api("POST", "/api/ai/chat")
+def ai_chat(app, q, body):
+    """오른쪽 AI 채팅창의 '지금 화면 같이 보내기' (0.6.33): 업무자료 AI 로만, 학생 이름 가림, 저장 안 함."""
+    from . import sidechat
+    question = text_field(body.get("question"), "질문", sidechat.MAX_QUESTION, True)
+    screen = body.get("screen") if isinstance(body.get("screen"), str) else ""
+    view = body.get("view") if isinstance(body.get("view"), str) else ""
+    history = body.get("history") if isinstance(body.get("history"), list) else []
+    need(len(screen) <= 50000 and len(history) <= 20, "보낼 화면 글이 너무 깁니다.")
+    need(_AI_CHAT_LOCK.acquire(blocking=False), "앞의 AI 답을 아직 만드는 중입니다. 끝나면 다시 보내 주세요.", 409)
+    try:
+        text, model = sidechat.ask(app.db, app.config, question, screen, view, history)
+    except ai.AIError as e:
+        raise ApiError(400, str(e)) from e
+    finally:
+        _AI_CHAT_LOCK.release()
+    return {"text": text, "model": model}
+
+
 _AI_SEARCH_LOCK = threading.Lock()
 
 
