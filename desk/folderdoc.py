@@ -153,6 +153,7 @@ def index_folder(db, folder, summarize=None, progress=None, stop=None):
     st = {"files": len(files), "skipped": skipped, "new": 0, "unchanged": 0, "errors": 0, "summarized": 0,
           "removed": 0, "limit": len(files) >= MAX_FILES}
     seen = set()
+    present = {p.relative_to(folder).as_posix() for p in files}
     for n, p in enumerate(files):
         if stop and stop():
             st["stopped"] = True
@@ -172,6 +173,13 @@ def index_folder(db, folder, summarize=None, progress=None, stop=None):
                 h = old["hash"]
         except OSError:
             continue
+        if not old:
+            moved = _moved_row(db, h, rel, present)
+            if moved:   # 0.6.32 옮기거나 이름만 바꾼 파일: 다시 읽거나 AI 로 다시 요약하지 않고 자리만 바꿈
+                db.execute("UPDATE folder_files SET path = ?, size = ?, mtime = ? WHERE path = ?",
+                           (rel, stat.st_size, stat.st_mtime, moved))
+                st["moved"] = st.get("moved", 0) + 1
+                continue
         need_summary = summarize and not (old and old["summary"]) and not (old and old["error"])
         if same and not need_summary:
             if old and (old["size"], old["mtime"]) != (stat.st_size, stat.st_mtime):
@@ -212,6 +220,33 @@ def index_folder(db, folder, summarize=None, progress=None, stop=None):
                 db.execute("DELETE FROM folder_files WHERE path = ?", (row["path"],))
                 st["removed"] += 1
     return st
+
+
+def _moved_row(db, h, rel, present):
+    """같은 내용(해시)인데 폴더에서 사라진 예전 경로가 있으면 그 경로."""
+    for r in db.query("SELECT path FROM folder_files WHERE hash = ? AND path != ?", (h, rel)):
+        if r["path"] not in present:
+            return r["path"]
+    return None
+
+
+def move_paths(db, folder, pairs):
+    """0.6.32 파일 정리로 옮긴 파일: 색인의 경로만 바꿈 (다시 읽거나 AI 로 다시 요약하지 않게). pairs = [(옛 절대 경로, 새 절대 경로)]."""
+    if not folder:
+        return 0
+    ensure_schema(db)
+    base = Path(folder).resolve()
+    n = 0
+    for old, new in pairs:
+        try:
+            a = Path(old).resolve().relative_to(base).as_posix()
+            b = Path(new).resolve().relative_to(base).as_posix()
+        except ValueError:
+            continue
+        db.execute("DELETE FROM folder_files WHERE path = ?", (b,))
+        db.execute("UPDATE folder_files SET path = ? WHERE path = ?", (b, a))
+        n += 1
+    return n
 
 
 def counts(db):

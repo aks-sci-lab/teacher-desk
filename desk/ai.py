@@ -614,8 +614,13 @@ MERGE_INSTRUCTION = """아래는 긴 자료 한 건을 나눠 읽고 적은 메�
 FINAL_HEAD = "자료가 길어 {n}조각으로 나눠 읽은 메모를 대신 보낸다. 자료 제목: {title}\n"
 
 
+CLI_CHUNK_CHARS = 24000   # 0.6.32 CLI 는 한 번에 긴 글을 읽음 → 조각을 크게 (질문 수를 줄여 PC 부담을 줄임)
+
+
 def chunk_size(config):
-    """설정의 '보내는 양'에 맞는 한 조각 글자 수."""
+    """설정의 '보내는 양'에 맞는 한 조각 글자 수. 업무자료 AI 가 CLI 면 크게 (CLI 는 부를 때마다 프로그램을 새로 띄움)."""
+    if work_provider(config) != "local":
+        return CLI_CHUNK_CHARS
     return CHUNK_CHARS.get(config.get("ai_input_size"), ITEM_CHARS)
 
 

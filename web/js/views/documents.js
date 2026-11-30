@@ -122,6 +122,53 @@ export function openDocuments() {
             const resultBox = el('div');
             const outputs = el('div');
 
+            // ⑤ 파일 정리 (0.6.32): 미리보기 → [옮기기] → [되돌리기]. 업무 폴더 안에서 옮기기만 (지우기·덮어쓰기 없음)
+            let plan = null;
+            const orgMode = el('select',
+                el('option', { value: 'type' }, '종류별 (한글 문서·엑셀·PDF·그림…)'),
+                el('option', { value: 'month' }, '연월별 (파일을 마지막으로 고친 달: 2026-11…)'),
+                el('option', { value: 'keyword' }, '주제별 (파일 이름의 낱말로)'));
+            const orgRecursive = el('input', { type: 'checkbox' });
+            const orgRules = el('textarea', { rows: 4, maxLength: 3000, hidden: true,
+                placeholder: '한 줄에 하나: 폴더이름: 낱말, 낱말\n예: 협의회: 협의회, 회의록' });
+            orgMode.addEventListener('change', () => { orgRules.hidden = orgMode.value !== 'keyword'; });
+            const orgBox = el('div');
+            const orgHistory = el('div');
+            const renderHistory = async () => {
+                const r = await api.get('/api/fileorg');
+                if (!orgRules.value) orgRules.value = r.rules || r.example;
+                clear(orgHistory, r.history.length ? el('ul.list', r.history.map(h => el('li',
+                    el('span.ttl', `${h.at} · ${h.mode} · ${h.moved}개`),
+                    el('span.meta', h.undone ? '되돌림' : el('button.btn.small', { onclick: guarded(async () => {
+                        const u = await api.post('/api/fileorg/undo', { id: h.id });
+                        toast(`파일 ${u.restored}개를 제자리로 돌려놓았습니다` + (u.skipped_count ? ` (건너뜀 ${u.skipped_count}개)` : ''));
+                        await renderHistory(); await refresh();
+                    }) }, '되돌리기'))))) : el('p.small', '아직 정리한 기록이 없습니다.'));
+            };
+            const orgPreviewBtn = el('button.btn', { onclick: guarded(async () => {
+                plan = await api.post('/api/fileorg/preview', { mode: orgMode.value, recursive: orgRecursive.checked,
+                    rules: orgMode.value === 'keyword' ? orgRules.value : undefined });
+                if (!plan.count) return clear(orgBox, el('div.empty', `옮길 파일이 없습니다 (그대로 둘 파일 ${plan.kept}개).`));
+                const applyBtn = el('button.btn.primary', { onclick: guarded(async () => {
+                    applyBtn.disabled = true;
+                    toast('파일을 옮기는 중입니다…');
+                    const r = await api.post('/api/fileorg/apply', { id: plan.id });
+                    plan = null;
+                    clear(orgBox, el('p', `✅ 파일 ${r.moved}개를 옮겼습니다.`),
+                        r.skipped_count > 0 && el('p.small', `건너뜀 ${r.skipped_count}개 (열려 있거나 미리보기 뒤 바뀐 파일): `
+                            + r.skipped.slice(0, 5).map(x => `${x.file} — ${x.why}`).join(' · ')));
+                    await renderHistory(); await refresh();
+                }) }, `${plan.count}개 옮기기`);
+                clear(orgBox,
+                    el('p', el('b', `${plan.mode_name}: 파일 ${plan.count}개를 옮깁니다`), ` (그대로 둘 파일 ${plan.kept}개) · `,
+                        plan.groups.map(([g, n]) => `📁 ${g} ${n}개`).join(' · ')),
+                    plan.limit && el('p.small', '파일이 많아 한 번에 2,000개까지만 옮깁니다. 끝나면 다시 하세요.'),
+                    el('ul.list', { style: 'max-height: 260px; overflow: auto' }, plan.moves.map(m => el('li',
+                        el('span.ttl', m.src), el('span.meta', `→ ${m.dst}`)))),
+                    plan.count > plan.moves.length && el('p.small', `… 외 ${plan.count - plan.moves.length}개`),
+                    el('div.row', applyBtn, el('button.btn', { onclick: () => { plan = null; clear(orgBox); } }, '취소')));
+            }) }, '미리보기');
+
             const renderJob = () => {
                 const j = state.job;
                 const running = !!j.running;
@@ -169,7 +216,7 @@ export function openDocuments() {
             pane.append(el('div', { style: 'padding: 16px; max-width: 860px' },
                 el('h2', '문서 작성'),
                 el('p.small', '업무 폴더의 한글·PDF·워드·엑셀 파일을 읽어 두고, 할 작업을 적으면 관련 파일을 찾아 문서를 만듭니다. '
-                    + '파일 내용은 이 PC 밖으로 나가지 않고, AI 는 이 PC 의 LM Studio 만 씁니다 (학생 이름은 가려서 보냄).'),
+                    + 'AI 는 설정 → AI 의 \'업무자료 AI\' 가 맡습니다 (기본은 이 PC 의 LM Studio, 학생 이름은 가려서 보냄).'),
                 el('div.card', el('h3', '① 업무 폴더'),
                     el('div.field', el('span', '색인할 폴더'), el('div.row', folder, browse)),
                     el('label.check', withAI, el('span', 'AI 요약도 함께 만들기'),
@@ -179,8 +226,18 @@ export function openDocuments() {
                 el('div.card', el('h3', '③ 학교 서식 (선택)'),
                     el('p.small', '학교에서 쓰는 서식(.hwp · .hwpx · .docx)을 올리면 그 서식 그대로 칸만 채웁니다.'), formInput, formInfo),
                 el('div.card', el('h3', '④ 문서 만들기'), makeBtn, resultBox),
-                el('div.card', el('h3', '만든 문서'), outputs)));
+                el('div.card', el('h3', '만든 문서'), outputs),
+                el('div.card', el('h3', '📂 파일 정리'),
+                    el('p.small', '위 업무 폴더의 파일을 하위 폴더로 나눠 옮깁니다. [미리보기]로 목록을 먼저 보고 [옮기기]를 눌러야 옮깁니다. '
+                        + '지우거나 덮어쓰지 않고(같은 이름이면 \'이름 (2)\'), AI 를 쓰지 않으며, 언제든 [되돌리기]로 제자리에 돌려놓을 수 있습니다.'),
+                    el('div.field', el('span', '정리 방식'), orgMode),
+                    orgRules,
+                    el('label.check', orgRecursive, el('span', '하위 폴더 안 파일도'),
+                        el('span.hint', '끄면 폴더 바로 아래 흩어진 파일만 옮깁니다 (지금 있는 하위 폴더 구조는 그대로)')),
+                    el('div.row', { style: 'margin: 8px 0' }, orgPreviewBtn), orgBox,
+                    el('h4', '정리 기록'), orgHistory)));
             guarded(refresh)();
+            guarded(renderHistory)();
             renderResults();
         } });
 }

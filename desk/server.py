@@ -25,7 +25,7 @@ import socket
 import urllib.error
 import urllib.request
 
-from . import VERSION, applog, aiclass, attcheck, cliconnect, folderdoc, register, cloudcrypt, cloudsync, gdrive, schoolshare, gcal, calllog, classrecords, classroom, classvote, visits, neisfill, capture as capture_mod, updater, window as window_mod, absence, ai, bell, coolmsg, extract, holidays, localai, neis, picker, printing, preview, providers, queries, schoolcal, timetable, weekplan
+from . import VERSION, applog, aiclass, attcheck, cliconnect, fileorg, folderdoc, register, cloudcrypt, cloudsync, gdrive, schoolshare, gcal, calllog, classrecords, classroom, classvote, visits, neisfill, capture as capture_mod, updater, window as window_mod, absence, ai, bell, coolmsg, extract, holidays, localai, neis, picker, printing, preview, providers, queries, schoolcal, timetable, weekplan
 from .collect import SOURCES, add_text_item, cool_me, diagnose, item_file
 from .config import APP_DIR
 from .db import now_str
@@ -170,6 +170,11 @@ class App:
         self.cloud = cloudsync.Sync(db, config)   # 여러 PC 이어 쓰기·구글 드라이브 (desk.py 가 켤 때 받고 끌 때 올림)
         # 0.6.0 문서 작성: 폴더 색인·문서 만들기는 선생님이 눌렀을 때만 뒤에서 하나씩
         self.folderdoc = folderdoc.Job(db, config, Path(config.data_dir) / "documents")
+        # 0.6.32 파일 정리: 미리보기 → 확인 → 옮기기, 되돌리기 기록은 data/fileorg/
+        self.fileorg = fileorg.Organizer(db, config, Path(config.data_dir) / "fileorg",
+                                         app_dir=Path(__file__).resolve().parent.parent,
+                                         on_moved=lambda root, pairs: fileorg_moved(db, config, root, pairs),
+                                         busy=self.folderdoc.busy)
         try:   # 예전에 같은 날이 결석계 두 장(초안+작성 완료)에 들어간 것 정리 (0.6.22)
             register.absorb_all(db, config["grade"])
         except Exception as e:   # 정리가 안 돼도 통계는 겹친 날을 한 번만 셈
@@ -2161,6 +2166,57 @@ def post_folderdoc_index(app, q, body):
 def post_folderdoc_stop(app, q, body):
     app.folderdoc.stop()
     return {"ok": True}
+
+
+def fileorg_moved(db, config, root, pairs):
+    """파일 정리로 옮긴 파일의 경로를 수집 기록·문서 작성 색인에서도 바꿈 (옮긴 파일을 다시 읽지 않게)."""
+    from .collect import move_seen_path
+    full = [(Path(root) / a, Path(root) / b) for a, b in pairs]
+    folderdoc.move_paths(db, config["folderdoc_folder"], full)
+    for key in ("edufine_folder", "coolmessenger_folder"):
+        if not config[key]:
+            continue
+        base = Path(config[key])
+        rb = base.resolve()
+        for a, b in full:
+            try:
+                ra, rbb = a.resolve().relative_to(rb), b.resolve().relative_to(rb)
+            except ValueError:
+                continue
+            move_seen_path(db, str(base / ra), str(base / rbb))
+
+
+@api("GET", "/api/fileorg")
+def get_fileorg(app, q, body):
+    return {"folder": app.config["folderdoc_folder"], "rules": app.fileorg.rules() or "",
+            "example": fileorg.EXAMPLE_RULES, "modes": fileorg.MODES, "history": app.fileorg.history()}
+
+
+@api("POST", "/api/fileorg/preview")
+def post_fileorg_preview(app, q, body):
+    try:
+        plan = app.fileorg.preview(body.get("mode", ""), body.get("folder") or None, bool(body.get("recursive")),
+                                   body.get("rules"))
+    except fileorg.OrgError as e:
+        raise ApiError(400, str(e))
+    return {**{k: plan[k] for k in ("id", "folder", "mode_name", "kept", "limit", "groups", "recursive")},
+            "count": len(plan["moves"]), "moves": plan["moves"][:300]}
+
+
+@api("POST", "/api/fileorg/apply")
+def post_fileorg_apply(app, q, body):
+    try:
+        return app.fileorg.apply(str(body.get("id", "")))
+    except fileorg.OrgError as e:
+        raise ApiError(400, str(e))
+
+
+@api("POST", "/api/fileorg/undo")
+def post_fileorg_undo(app, q, body):
+    try:
+        return app.fileorg.undo(body.get("id") or None)
+    except fileorg.OrgError as e:
+        raise ApiError(400, str(e))
 
 
 @api("GET", "/api/folderdoc/search")
