@@ -214,9 +214,26 @@ function renderMonthlyReport(pane) {
             earlyNote(latestReport.totals),
             latestReport.rows.length ? renderReportRows(latestReport) : el('p.empty', '집계할 출결 기록이 없습니다.'));
     });
+    // 실제 자료 점검 (0.6.29): 이 PC 에 저장된 기록을 다시 세어 통계·목록·출석부와 맞춰 봄 (이름 없이 번호만)
+    const checkBox = el('div');
+    const runCheck = guarded(async () => {
+        const selectedMonth = passesMonth();
+        clear(checkBox, el('p.muted', `${selectedMonth} 자료를 점검하는 중…`));
+        const r = await api.get(`/api/attendance/check?month=${encodeURIComponent(selectedMonth)}`);
+        clear(checkBox, el('div.card', { style: 'margin: 8px 0; padding: 10px 14px' },
+            el('b', r.ok ? `✅ ${r.month} 통계가 저장된 기록과 모두 맞습니다` : `❌ ${r.month} 통계가 저장된 기록과 어긋난 곳이 있습니다`),
+            el('p.small.muted', `이 PC 의 기록: 증 ${r.counts.passes}건(취소 ${r.counts.cancelled}건) · 출석부 기록 ${r.counts.marks}개 · 결석계 ${r.counts.absences}건`),
+            el('table.tbl', el('thead', el('tr', ['', '점검', '기록', '화면', '무엇을'].map(t => el('th', t)))),
+                el('tbody', r.checks.map(c => el('tr', el('td', c.ok ? '✅' : '❌'), el('td', c.name),
+                    el('td.num', String(c.expected)), el('td.num', String(c.got)), el('td.small.muted', c.how))))),
+            r.notes.length ? el('div', el('p', { style: 'margin: 10px 0 4px' }, el('b', '살펴볼 것')),
+                el('ul.small', r.notes.map(n => el('li', n)))) : el('p.small.muted', '살펴볼 자료도 없습니다.'),
+            el('button.btn', { onclick: () => clear(checkBox) }, '닫기')));
+    });
     pane.append(
-        el('div.row', el('button.btn', { onclick: reload }, '새로 고침'), exportButton),
-        reportBox);
+        el('div.row', el('button.btn', { onclick: reload }, '새로 고침'), exportButton,
+            el('button.btn', { onclick: runCheck, title: '이 PC 에 저장된 기록을 다시 세어 통계·목록·출석부와 맞는지 봅니다' }, '자료 점검')),
+        checkBox, reportBox);
     reload();
 }
 
@@ -300,6 +317,14 @@ function openCell(student, day, entries) {
                 if (await sendRegister({ ...base, kind: 'clear' })) dlg.close();
             }) }, '지우기'),
             absence && el('button.btn', { onclick: guarded(async () => { dlg.close(); await openAbsenceById(absence.id); }) }, '결석계 열기'),
+            // 증이 있는 날: 출석부에서도 증을 취소할 수 있게 ([지우기]는 체크만 풀고 증은 남기므로, 0.6.29)
+            pass && el('button.btn.danger', { onclick: guarded(async () => {
+                if (!window.confirm(`조퇴증 ${pass.serial} 의 발급을 취소할까요?\n통계·출석부에서 빠집니다 (기록은 '취소'로 남습니다).`)) return;
+                await api.patch(`/api/passes/${pass.id}`, { status: 'cancelled' });
+                dlg.close();
+                emit('data-changed');
+                emit('passes-changed');
+            }) }, '조퇴증 취소'),
             !pass && el('button.btn', { onclick: () => {
                 dlg.close();
                 openForm({ kind: 'early', student_name: student.student_name, student_number: student.student_number, date: day });
