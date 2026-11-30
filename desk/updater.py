@@ -16,9 +16,9 @@ from datetime import datetime
 from pathlib import Path
 
 LATEST_JSON = "https://github.com/aks-sci-lab/teacher-desk/releases/download/desk-latest/latest.json"
+# 0.6.29 보안: 예전 예비 주소(실험실 저장소)는 옛 버전이 남아 있어 뺌. 받은 ZIP 은 latest.json 의 sha256 과 맞을 때만 설치.
 ZIP_URLS = [
     "https://github.com/aks-sci-lab/teacher-desk/releases/download/desk-latest/teacher-desk-windows.zip",
-    "https://github.com/aks-sci-lab/arduino_experiments/releases/download/desk-latest/teacher-desk-windows.zip",
 ]
 EXIT_UPDATING = 20  # start-desk.bat 은 이 값이면 '오류' 안내 없이 창을 닫음
 
@@ -114,9 +114,17 @@ def _q(s):
     return "'" + str(s).replace("'", "''") + "'"
 
 
-def build_script(app_dir, pid, zip_urls, relaunch=True, open_browser=True):
-    """업데이트 창이 실행할 PowerShell (업무 데스크가 끝나길 기다렸다가 파일을 바꾸고 다시 켬)."""
+def build_script(app_dir, pid, zip_urls, relaunch=True, open_browser=True, sha_url=None):
+    """업데이트 창이 실행할 PowerShell (업무 데스크가 끝나길 기다렸다가 파일을 바꾸고 다시 켬).
+    sha_url(latest.json)이 있으면 그 안의 sha256 과 받은 ZIP 이 같을 때만 바꿈 (0.6.29)."""
     app = str(Path(app_dir))
+    verify = ("" if not sha_url else f"""
+  Invoke-WebRequest -UseBasicParsing -Uri {_q(sha_url)} -OutFile (Join-Path $tmp 'latest.json')
+  $want = [string](Get-Content -Raw -Encoding UTF8 -LiteralPath (Join-Path $tmp 'latest.json') | ConvertFrom-Json).sha256
+  if (-not $want) {{ throw '배포 정보에 확인값(sha256)이 없어 설치하지 않았습니다' }}
+  $have = (Get-FileHash -Algorithm SHA256 -LiteralPath (Join-Path $tmp 'desk.zip')).Hash
+  if ($have -ne $want.Trim()) {{ throw '받은 파일의 확인값이 배포 정보와 달라 설치하지 않았습니다 (잠시 뒤 다시 해 보세요)' }}
+  Log '받은 파일 확인값이 맞습니다.'""")
     urls = ", ".join(_q(u) for u in zip_urls)
     args = "--no-update-check" + ("" if open_browser else " --no-browser")   # 화면에서 업데이트하면 열려 있던 화면이 스스로 새로 고침
     restart = (f"Start-Process -FilePath (Join-Path $dir 'start-desk.bat') -ArgumentList '{args}' "
@@ -137,7 +145,7 @@ New-Item -ItemType Directory -Path $tmp | Out-Null
 try {{
   $got = $false
   foreach ($url in @({urls})) {{ try {{ Invoke-WebRequest -UseBasicParsing -Uri $url -OutFile (Join-Path $tmp 'desk.zip'); $got = $true; break }} catch {{ Log ('받지 못함: ' + $url) }} }}
-  if (-not $got) {{ throw '새 버전을 내려받지 못했습니다' }}
+  if (-not $got) {{ throw '새 버전을 내려받지 못했습니다' }}{verify}
   Add-Type -AssemblyName System.IO.Compression.FileSystem   # Expand-Archive 는 PowerShell 7 모듈이 섞이면 실패 (0.6.14)
   [IO.Compression.ZipFile]::ExtractToDirectory((Join-Path $tmp 'desk.zip'), $tmp)
   $new = Join-Path $tmp 'TeacherDesk'
@@ -159,10 +167,12 @@ try {{
 
 def start_update(app_dir, pid=None, zip_urls=None, open_browser=True):
     """업데이트 창을 따로 띄움 (이 프로그램은 곧바로 끝나야 함)."""
-    if os.environ.get("DESK_UPDATE_URL"):
+    sha_url = os.environ.get("DESK_UPDATE_JSON") or LATEST_JSON
+    if os.environ.get("DESK_UPDATE_URL"):   # 개발용 시험: 다른 ZIP (확인값은 DESK_UPDATE_JSON 이 있을 때만)
         zip_urls = [os.environ["DESK_UPDATE_URL"]]
+        sha_url = os.environ.get("DESK_UPDATE_JSON")
     script = build_script(app_dir, pid or os.getpid(), zip_urls or ZIP_URLS,
-                          relaunch=not os.environ.get("DESK_NO_RELAUNCH"), open_browser=open_browser)
+                          relaunch=not os.environ.get("DESK_NO_RELAUNCH"), open_browser=open_browser, sha_url=sha_url)
     fd, path = tempfile.mkstemp(prefix="desk-update-", suffix=".ps1")
     with os.fdopen(fd, "w", encoding="utf-8-sig") as f:  # BOM: 윈도우 PowerShell 5 가 한글을 바로 읽게
         f.write(script)

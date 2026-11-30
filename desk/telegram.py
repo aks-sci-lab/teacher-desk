@@ -258,6 +258,7 @@ WATCH_EVERY = 30     # 폴링 스레드가 죽었는지 살펴 되살리는 간�
 # 다시 쓴 연결이 이미 닫혀 있을 때 나는 오류 (RemoteDisconnected 는 ConnectionResetError 의 한 종류)
 STALE_ERRORS = (ConnectionError, http.client.RemoteDisconnected, http.client.CannotSendRequest)
 SAFE_ERRORS = (OSError, http.client.IncompleteRead, http.client.RemoteDisconnected)
+PAIR_LOCK_MIN = 10   # 연결 코드를 5번 틀리면 이만큼(분) 연결을 받지 않음 (0.6.29)
 P_BOT_TOKEN = re.compile(r"/bot[^/\s]*")          # URL 속 '/bot<번호>:<토큰>'
 P_TOKEN_LIKE = re.compile(r"\d{5,}:[A-Za-z0-9_-]{10,}")   # 토큰 모양 (번호:글자)
 SEND_WRAPPERS = {"api", "_api", "send", "reply", "show", "send_file", "<lambda>", "<genexpr>", "<listcomp>"}   # 0.6.15 기록의 from=
@@ -543,6 +544,8 @@ class Bot:
         self.db.set_meta("telegram_pending", {})
         self.choice_requests.clear()
         self.dialog = None
+        self.db.set_meta("telegram_pair_fails", 0)
+        self.db.set_meta("telegram_pair_lock_until", 0)
         self.pair_code(renew=True)
 
     # ---- 명령 처리 ----
@@ -567,7 +570,16 @@ class Bot:
         cid = chat.get("id")
         words = text.split()
         if words[0] in ("/start", "연결") and len(words) > 1:
-            if words[1] == self.pair_code():
+            # 0.6.29 보안: 이미 연결되어 있으면 코드를 받지 않음 (다른 사람이 코드를 맞혀 연결을 빼앗지 못하게).
+            # 휴대폰을 바꿨으면 업무 데스크 ⚙ 설정에서 [연결 끊기]를 누른 뒤 새 코드로 연결.
+            if self.chat_id is not None:
+                if cid == self.chat_id:
+                    return self.reply(cid, "이미 업무 데스크와 연결되어 있습니다. '도움말' 을 보내면 쓸 수 있는 명령이 나옵니다.")
+                return None   # 연결되지 않은 사람에게는 답하지 않음
+            locked = self.db.get_meta("telegram_pair_lock_until") or 0
+            if time.time() < locked:   # 여러 번 틀린 뒤 잠시 쉼 (코드를 마구 넣어 보는 것을 막음)
+                return self.reply(cid, f"연결 코드를 여러 번 틀려 {PAIR_LOCK_MIN}분 동안 연결을 받지 않습니다. 잠시 뒤 다시 보내세요.")
+            if secrets.compare_digest(words[1], self.pair_code()):
                 self.db.set_meta("telegram_chat_id", cid)
                 self.pair_code(renew=True)  # 한 번 쓴 코드는 버림
                 self.db.log("텔레그램 연결됨")
@@ -582,7 +594,8 @@ class Bot:
             fails = (self.db.get_meta("telegram_pair_fails") or 0) + 1
             if fails >= 5:
                 self.pair_code(renew=True)
-                self.db.log("텔레그램 연결 코드가 5번 틀려 새 코드로 바꿨습니다", "warn")
+                self.db.set_meta("telegram_pair_lock_until", time.time() + PAIR_LOCK_MIN * 60)
+                self.db.log(f"텔레그램 연결 코드가 5번 틀려 새 코드로 바꾸고 {PAIR_LOCK_MIN}분 동안 연결을 받지 않습니다", "warn")
                 fails = 0
             self.db.set_meta("telegram_pair_fails", fails)
             return self.reply(cid, "연결 코드가 맞지 않습니다. 업무 데스크 ⚙ 설정의 코드를 확인하세요.")

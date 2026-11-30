@@ -1064,9 +1064,20 @@ def _image_roots(app):
     return udb, roots
 
 
+def _is_network_path(src):
+    """다른 PC 의 공유 폴더를 가리키는 경로인지 (역슬래시 두 개로 시작, file://PC이름/…, file:////PC이름/…)."""
+    s = (src or "").strip().replace("/", "\\")
+    if s.lower().startswith("file:"):
+        n = len(s[5:]) - len(s[5:].lstrip("\\"))
+        return n == 2 or n >= 4   # file://PC/… · file:////PC/… (file:///C:/… 는 이 PC)
+    return s.startswith("\\\\")
+
+
 def _local_image(app, src):
     """사진 주소 → 읽어도 되는 PC 파일 (허용한 폴더 안의 그림 파일만), 없으면 None."""
     udb, roots = _image_roots(app)
+    if _is_network_path(src):
+        return None   # 0.6.29 보안: 다른 PC 의 공유 폴더(\\PC\공유)는 열지 않음 (열려고만 해도 윈도우가 로그인 정보를 넘길 수 있음)
     if src.lower().startswith("file:"):
         cands = [Path(url2pathname(urlparse(src).path))]
     elif os.path.isabs(src) or re.match(r"^[A-Za-z]:[\\/]", src):
@@ -1091,7 +1102,9 @@ WEB_IMAGE_MAX = 10 * 1024 * 1024   # 인터넷 주소 사진 하나의 최대 �
 
 
 def _is_loopback(host):
-    """이 PC 자신(127.0.0.1 등)을 가리키는 주소인지. 업무 데스크·LM Studio 같은 이 PC 프로그램은 읽지 않으려고."""
+    """인터넷이 아닌 곳을 가리키는 주소인지: 이 PC 자신(127.0.0.1 등, 업무 데스크·LM Studio)과
+    0.6.29 부터 학교 안 네트워크(192.168.·10.·172.16~31. 공유기·프린터 같은 장비)·특수 주소도.
+    쪽지를 보낸 사람이 그림 주소로 학교 안 장비를 대신 읽게 만들지 못하게."""
     host = (host or "").strip("[]").lower()
     if not host or host == "localhost" or host.endswith(".localhost"):
         return True
@@ -1104,7 +1117,9 @@ def _is_loopback(host):
             ip = ipaddress.ip_address(info[4][0].split("%", 1)[0])
         except ValueError:
             continue
-        if ip.is_loopback or ip.is_unspecified:
+        if getattr(ip, "ipv4_mapped", None):
+            ip = ip.ipv4_mapped
+        if not ip.is_global or ip.is_multicast:   # 사설·링크로컬·예약·이 PC 자신 등 인터넷 주소가 아닌 것
             return True
     return False
 

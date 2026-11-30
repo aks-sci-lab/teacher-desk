@@ -17,6 +17,7 @@ import zlib
 import xml.parsers.expat
 from xml.sax.saxutils import escape
 
+from . import safezip
 from .cfb import CompoundFile, CFBError, ENDOFCHAIN, FREESECT
 
 SUPPORTED = (".hwp", ".hwpx", ".docx")
@@ -113,7 +114,7 @@ class ZipForm:
         self.parts = {}   # 이름 → [원본 바이트, 뿌리, 바꿀 곳 목록]
         for info in self.zip.infolist():
             if self.k["parts"].search(info.filename):
-                data = self.zip.read(info.filename)
+                data = safezip.read(self.zip, info, FormError)
                 try:
                     self.parts[info.filename] = [data, parse(data), []]
                 except xml.parsers.expat.ExpatError:
@@ -248,7 +249,7 @@ class ZipForm:
         out = io.BytesIO()
         with zipfile.ZipFile(out, "w") as z:
             for info in self.zip.infolist():
-                data = self.zip.read(info.filename)
+                data = safezip.read(self.zip, info, FormError)
                 if info.filename in self.parts and self.parts[info.filename][2]:
                     buf, pos = bytearray(), 0
                     for s, e, new in sorted(self.parts[info.filename][2]):
@@ -378,7 +379,7 @@ class HwpForm:
             raw = self.cf.read(name)
             try:
                 if self.compressed:
-                    raw = zlib.decompress(raw, -15)
+                    raw = safezip.inflate(raw, FormError)
             except zlib.error:
                 raise FormError("한글 문서 본문을 풀 수 없습니다")
             self.sections[name] = read_records(raw)
