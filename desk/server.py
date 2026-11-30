@@ -805,6 +805,15 @@ def attendance_check(app, q, body):
     return attcheck.audit(app.db, date.fromisoformat(first), date.fromisoformat(last), app.config["grade"])
 
 
+@api("POST", "/api/attendance/check/fix")
+def attendance_check_fix(app, q, body):
+    """자료 점검의 [정리하기] (화면에서 확인한 뒤). 지금은 '결석인 날에 남은 출석부 기록'만."""
+    need(body.get("fix") == "absent_marks", "고칠 수 없는 항목입니다")
+    first, last = month_range(body.get("month") or "")
+    return {"removed": attcheck.fix_absent_marks(app.db, date.fromisoformat(first), date.fromisoformat(last),
+                                                 app.config["grade"])}
+
+
 @api("POST", "/api/absences")
 def create_absence(app, q, body):
     fields = {**absence_fields(body), "status": "done"}   # 양식으로 종류·사유를 채워 저장 = 작성 완료

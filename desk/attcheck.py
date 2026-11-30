@@ -38,6 +38,16 @@ def audit(db, month_start, month_end, grade=""):
         roster_names.setdefault(s["name"], []).append(s["number"])
     checks, notes = [], []
 
+    def note(text, opens=(), fix=None):
+        """살펴볼 것 한 줄 + 바로 고칠 수 있게 여는 단추(증·결석계)·정리 단추."""
+        notes.append({"text": text, "open": list(opens), "fix": fix})
+
+    def open_pass(p):
+        return {"kind": "pass", "id": p["id"], "label": f"{'조퇴증' if p['kind'] == 'early' else '외출증'} {p['serial']} 열기"}
+
+    def open_form(f):
+        return {"kind": "absence", "id": f["id"], "label": f"결석계 {f['serial']} 열기"}
+
     def check(name, expected, got, how):
         checks.append({"name": name, "ok": expected == got, "expected": expected, "got": got, "how": how})
 
@@ -72,7 +82,7 @@ def audit(db, month_start, month_end, grade=""):
     counted = _counted_forms(forms, per_form)
     check("결석계 건수", len(counted), totals["absence_forms"], "결석일을 하루라도 센 결석계 수와 월별 통계 결석계 칸")
     if len(forms) != len(counted):
-        notes.append(f"결석계 탭에는 {len(forms)}건, 월별 통계에는 {len(counted)}건입니다. "
+        note(f"결석계 탭에는 {len(forms)}건, 월별 통계에는 {len(counted)}건입니다. "
                      f"날이 모두 다른 결석계와 겹친 {len(forms) - len(counted)}건은 통계에서 뺐습니다.")
 
     # ---- 4. 출석부 표 = 통계 ----
@@ -105,37 +115,40 @@ def audit(db, month_start, month_end, grade=""):
     for p in alive:
         what = "조퇴증" if p["kind"] == "early" else "외출증"
         if p["date"] not in school_days:
-            notes.append(f"{p['date']} {_who(p['student_number'])} {what}: 수업일이 아닌 날(주말·휴업일)입니다. 날짜를 잘못 넣었는지 보세요.")
+            note(f"{p['date']} {_who(p['student_number'])} {what}: 수업일이 아닌 날(주말·휴업일)입니다. 날짜를 잘못 넣었는지 보세요.", [open_pass(p)])
         t = p["time_out"] or ""
         if t and (t < ODD_BEFORE or t > ODD_AFTER):
-            notes.append(f"{p['date']} {_who(p['student_number'])} {what} {t}: 수업 시간 밖의 시각입니다. 시각을 잘못 넣었는지 보세요.")
+            note(f"{p['date']} {_who(p['student_number'])} {what} {t}: 수업 시간 밖의 시각입니다. 시각을 잘못 넣었는지 보세요.", [open_pass(p)])
         if (p["student_name"], p["date"]) in covered:
-            notes.append(f"{p['date']} {_who(p['student_number'])}: 결석인 날에 {what}을 발급했습니다 (통계에는 둘 다 셉니다).")
+            note(f"{p['date']} {_who(p['student_number'])}: 결석인 날에 {what}을 발급했습니다 (통계에는 둘 다 셉니다).",
+                 [open_pass(p), *[open_form(f) for f in covered[(p["student_name"], p["date"])]]])
     cancelled = len(passes) - len(alive)
     if cancelled:
-        notes.append(f"발급 취소한 증 {cancelled}건은 통계에 세지 않습니다 (조퇴·외출 목록에서는 [취소한 증 보기]로만 보임).")
+        note(f"발급 취소한 증 {cancelled}건은 통계에 세지 않습니다 (조퇴·외출 목록에서는 [취소한 증 보기]로만 보임).")
     for (name, d), fs in sorted(covered.items(), key=lambda kv: kv[0][1]):
         if len(fs) > 1:
-            notes.append(f"{d} {_who(fs[0]['student_number'])}: 한 날이 결석계 {len(fs)}장"
-                         f"({', '.join(f['serial'] for f in fs)})에 들어 있습니다. 하나만 남기세요 (통계는 한 번만 셈).")
+            note(f"{d} {_who(fs[0]['student_number'])}: 한 날이 결석계 {len(fs)}장"
+                         f"({', '.join(f['serial'] for f in fs)})에 들어 있습니다. 하나만 남기세요 (통계는 한 번만 셈).",
+                 [open_form(f) for f in fs])
     for f in forms:
         if (f.get("status") or "done") == "draft" and f["absence_type"] == "미정":
-            notes.append(f"결석계 {f['serial']} ({_who(f['student_number'])}): 출석부에서 만든 초안이라 종류가 '미정'입니다.")
+            note(f"결석계 {f['serial']} ({_who(f['student_number'])}): 출석부에서 만든 초안이라 종류가 '미정'입니다. 종류·사유를 채워 주세요.", [open_form(f)])
         whole = absence.school_dates(db, date.fromisoformat(f["start_date"]), date.fromisoformat(f["end_date"]), grade)
         if len(whole) != len(per_form[f["id"]]):
-            notes.append(f"결석계 {f['serial']}: 달을 넘어 결석계 탭에는 '총 {len(whole)}일', 이 달 통계에는 {len(per_form[f['id']])}일로 셉니다.")
+            note(f"결석계 {f['serial']}: 달을 넘어 결석계 탭에는 '총 {len(whole)}일', 이 달 통계에는 {len(per_form[f['id']])}일로 셉니다.", [open_form(f)])
         if not per_form[f["id"]]:
-            notes.append(f"결석계 {f['serial']}: 이 달에 수업일이 없어 결석일 0일입니다 (휴업일·주말만 덮음).")
+            note(f"결석계 {f['serial']}: 이 달에 수업일이 없어 결석일 0일입니다 (휴업일·주말만 덮음).", [open_form(f)])
     strangers = set()
     for r in [*alive, *marks, *forms]:
         k = _key(r["student_number"], r["student_name"])
         if k not in roster and not (r["student_number"] is None and len(roster_names.get(r["student_name"], [])) == 1):
             strangers.add(k)
     if strangers:
-        notes.append(f"지금 명단에 없는 학생(전학·번호 변경 전 이름) 기록이 {len(strangers)}명 있습니다. 통계에 따로 줄이 생깁니다.")
+        note(f"지금 명단에 없는 학생(전학·번호 변경 전 이름) 기록이 {len(strangers)}명 있습니다. 통계에 따로 줄이 생깁니다.")
     absent_marks = [m for m in marks if (m["student_name"], m["date"]) in covered]
     if absent_marks:
-        notes.append(f"결석인 날에 지각·조퇴·결과 기록이 {len(absent_marks)}개 남아 있습니다 (출석부에서 그 칸을 다시 저장하면 정리됩니다).")
+        note(f"결석인 날에 지각·조퇴·결과 기록이 {len(absent_marks)}개 남아 있습니다 (결석인 날인데 통계에 지각·조퇴·결과로도 세어집니다).",
+             fix="absent_marks")
     return {"month": report["month"], "ok": all(c["ok"] for c in checks), "checks": checks, "notes": notes,
             "counts": {"passes": len(passes), "cancelled": cancelled, "marks": len(marks), "absences": len(forms)}}
 
@@ -163,5 +176,20 @@ def text(result):
     if result["notes"]:
         lines.append("")
         lines.append("살펴볼 것:")
-        lines += [f"• {n}" for n in result["notes"]]
+        lines += [f"• {n['text']}" for n in result["notes"]]
     return "\n".join(lines)
+
+
+def fix_absent_marks(db, month_start, month_end, grade=""):
+    """[정리하기]: 결석인 날에 남은 지각·조퇴·결과 기록을 지움 (출석부 규칙 '결석이 우선'과 같게). 지운 수."""
+    removed = 0
+    marks = db.query("SELECT * FROM attendance_marks WHERE date >= ? AND date <= ?",
+                     (month_start.isoformat(), month_end.isoformat()))
+    for m in marks:
+        if register.absence_on(db, m["student_number"], m["student_name"], date.fromisoformat(m["date"]), grade):
+            db.execute("DELETE FROM attendance_marks WHERE id = ?", (m["id"],))
+            removed += 1
+    if removed:
+        register.bump_attendance_rev(db)
+        db.log(f"출결 자료 점검: 결석인 날의 출석부 기록 {removed}개 정리")
+    return removed

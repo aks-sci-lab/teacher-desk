@@ -64,7 +64,7 @@ class AttendanceCheckTests(ApiBase):
         self.assertEqual(got["조퇴증 (조퇴·외출 목록, 취소 제외)"], 2)
         self.assertEqual(got["조퇴 합계 = 조퇴증 + 증 없는 체크"], 3)
         self.assertEqual(got["결석일 (한 날은 한 번만)"], 4)
-        notes = "\n".join(r["notes"])
+        notes = "\n".join(n["text"] for n in r["notes"])
         self.assertIn("2099-03-07 2번 조퇴증: 수업일이 아닌 날", notes)
         self.assertIn("00:15", notes)
         self.assertIn("발급 취소한 증 1건", notes)
@@ -117,7 +117,7 @@ class AttendanceCheckTests(ApiBase):
         self.issue("early", 2, "가짜둘", "2099-03-05")                 # 휴업일 증 → 따로 알림
         r = self.check()
         self.assertTrue(r["ok"])
-        self.assertTrue(any("2099-03-05 2번 조퇴증" in n for n in r["notes"]))
+        self.assertTrue(any("2099-03-05 2번 조퇴증" in n["text"] for n in r["notes"]))
 
     def test_form_across_months(self):
         """빠졌던 시험 2: 두 달에 걸친 결석계 — 결석계 탭은 총 일수, 통계는 그 달 몫만."""
@@ -129,7 +129,7 @@ class AttendanceCheckTests(ApiBase):
             self.assertEqual(report["totals"]["absence_forms"], 1)
             r = self.check(month)
             self.assertTrue(r["ok"])
-            self.assertTrue(any("총 4일" in n and "2일" in n for n in r["notes"]), r["notes"])
+            self.assertTrue(any("총 4일" in n["text"] and "2일" in n["text"] for n in r["notes"]), r["notes"])
 
     def test_tool_reads_real_db_file_without_changing_it(self):
         self.fill()
@@ -148,3 +148,19 @@ class AttendanceCheckTests(ApiBase):
             self.assertEqual((root / "data" / "desk.db").read_bytes(), before)
         finally:
             shutil.rmtree(root)
+
+    def test_notes_open_records_and_fix_absent_marks(self):
+        """맞지 않는 것 고치기: 항목마다 그 증·결석계를 여는 단추, 결석인 날 남은 기록은 [정리하기]."""
+        sat = self.issue("early", 2, "가짜둘", "2099-03-07")
+        self.mark("2099-03-16", "late")
+        self.form("2099-03-16", "2099-03-16")                        # 지각 기록이 있는 날을 결석계로 → 기록이 남음
+        r = self.check()
+        sat_note = next(n for n in r["notes"] if "2099-03-07" in n["text"])
+        self.assertEqual(sat_note["open"], [{"kind": "pass", "id": sat["id"], "label": f"조퇴증 {sat['serial']} 열기"}])
+        fix_note = next(n for n in r["notes"] if n["fix"])
+        self.assertEqual(fix_note["fix"], "absent_marks")
+        st, res = self.req("POST", "/api/attendance/check/fix", {"month": "2099-03", "fix": "absent_marks"})
+        self.assertEqual((st, res["removed"]), (200, 1))
+        self.assertFalse(any(n["fix"] for n in self.check()["notes"]))
+        st, _ = self.req("POST", "/api/attendance/check/fix", {"month": "2099-03", "fix": "아무거나"})
+        self.assertEqual(st, 400)

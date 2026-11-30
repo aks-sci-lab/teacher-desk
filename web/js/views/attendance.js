@@ -240,11 +240,29 @@ async function autoCheck(box, month, compact = false) {
             el('tbody', r.checks.map(c => el('tr', el('td', c.ok ? '✅' : '❌'), el('td', c.name),
                 el('td.num', String(c.expected)), el('td.num', String(c.got)), el('td.small.muted', c.how))))),
         r.notes.length ? el('div', el('p', { style: 'margin: 10px 0 4px' }, el('b', '살펴볼 것')),
-            el('ul.small', r.notes.map(n => el('li', n)))) : null);
+            el('ul.small', r.notes.map(n => el('li', { style: 'margin: 4px 0' }, n.text, ' ',
+                n.open.map(o => el('button.btn.small', { style: 'margin: 2px 4px 2px 0', onclick: guarded(async () => {
+                    if (o.kind === 'pass') openPass(await api.get(`/api/passes/${o.id}`));
+                    else await openAbsenceById(o.id);
+                }) }, o.label)),
+                n.fix && el('button.btn.small', { onclick: guarded(async () => {
+                    if (!window.confirm('결석인 날에 남은 지각·조퇴·결과 기록을 지울까요?\n(결석 기록과 결석계는 그대로 둡니다)')) return;
+                    const res = await api.post('/api/attendance/check/fix', { month, fix: n.fix });
+                    toast(`출석부 기록 ${res.removed}개를 정리했습니다`);
+                    emit('absences-changed');   // 통계·출석부를 다시 그리며 점검도 다시 돎
+                }) }, '정리하기'))))) : null);
     if (!r.ok) {
         const msg = `❌ 자동 자료 점검: ${r.month} 통계가 저장된 기록과 ${bad.length}곳 어긋납니다 (${bad.map(c => c.name).join(', ')})`;
+        // 통계 셈과 저장된 기록이 다르면 앱(코드) 문제 → 이름 없는 숫자만 복사해 알려 주면 고침
+        const report = `${msg}\n` + r.checks.map(c => `${c.ok ? '✅' : '❌'} ${c.name}: 기록 ${c.expected} / 화면 ${c.got}`).join('\n');
         return clear(box, el('div.card', { style: 'margin: 8px 0; padding: 10px 14px; border: 1px solid var(--danger)' },
-            el('b', { style: 'color: var(--danger)' }, msg), compact ? null : detail()));
+            el('b', { style: 'color: var(--danger)' }, msg),
+            el('p.small', '저장된 기록이 아니라 앱의 셈이 틀린 것입니다. [결과 복사]를 눌러 Claude 에게 붙여 주시면 고칩니다 (이름 없이 숫자만 복사됩니다).',
+                ' ', el('button.btn.small', { onclick: guarded(async () => {
+                    await navigator.clipboard.writeText(report);
+                    toast('점검 결과를 복사했습니다');
+                }) }, '결과 복사')),
+            compact ? null : detail()));
     }
     if (compact && !r.notes.length) return clear(box);
     const more = el('div');
