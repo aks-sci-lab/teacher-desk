@@ -15,7 +15,7 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 
 from .cfb import CompoundFile, CFBError
-from . import xlsx
+from . import safezip, xlsx
 
 SUPPORTED = (".hwp", ".hwpx", ".pdf", ".xlsx", ".txt", ".html", ".htm")
 MAX_BYTES = 50 * 1024 * 1024
@@ -138,7 +138,7 @@ def hwp_text(data):
         raw = cf.read(p)
         if compressed:
             try:
-                raw = zlib.decompress(raw, -15)
+                raw = safezip.inflate(raw, DocError)
             except zlib.error:
                 raise DocError(f"{p} 압축을 풀 수 없습니다")
         parts.append(hwp_section_text(raw))
@@ -202,7 +202,7 @@ def hwpx_text(data):
         if info.file_size > MAX_BYTES:
             raise DocError("hwpx 본문이 너무 큽니다")
         buf = []
-        for event, el in ET.iterparse(io.BytesIO(z.read(name)), events=("end",)):
+        for event, el in ET.iterparse(io.BytesIO(safezip.read(z, name, DocError)), events=("end",)):
             local = el.tag.rsplit("}", 1)[-1]
             if local == "t":
                 # <hp:t>앞<hp:tab/>뒤</hp:t> 처럼 글자 사이에 탭·줄바꿈 요소가 끼어 있음
