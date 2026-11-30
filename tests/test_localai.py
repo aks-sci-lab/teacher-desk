@@ -98,7 +98,7 @@ class LocalAISetupTests(unittest.TestCase):
                       "[void][Management.Automation.Language.Parser]::ParseInput("
                       "[Text.Encoding]::Unicode.GetString([Convert]::FromBase64String('" + source
                       + "')), [ref]$tokens, [ref]$errors); if ($errors.Count) { exit 1 }")
-            result = subprocess.run(localai._powershell(parser), capture_output=True, timeout=20)
+            result = subprocess.run(localai._powershell(parser), capture_output=True, timeout=120)  # 윈도우 PowerShell 첫 실행이 CI 에서 20초를 넘기도 함 (2026-11-30 main 두 번)
             self.assertEqual(result.returncode, 0, result.stderr)
 
     @unittest.skipUnless(os.name == "nt", "Windows 배치 명령 흐름 검사")
