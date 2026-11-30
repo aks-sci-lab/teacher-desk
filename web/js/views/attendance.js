@@ -439,7 +439,10 @@ function renderRegister(pane) {
                     el('td.col-no', s.student_number ?? '—'), el('td.col-name', s.student_name),
                     data.days.map(day => {
                         const entries = row[day] || [];
-                        return el('td', { className: `reg-cell${day === today ? ' today' : ''}` }, el('button', {
+                        // 칸 바탕도 종류 색으로 옅게 (결석 > 조퇴 > 외출 순, 0.6.31)
+                        const main = ['absent', 'early', 'out'].find(k => entries.some(e => e.kind === k
+                            && !(e.src === 'mark' && e.kind === 'early' && !e.no_pass)));
+                        return el('td', { className: `reg-cell${day === today ? ' today' : ''}${main ? ' has-' + main : ''}` }, el('button', {
                             type: 'button', title: `${s.student_name} ${day}${entries.length ? ' · ' + entries.map(entryText).join(' / ') : ''}`,
                             onclick: () => openCell(s, day, entries),
                         }, cellNode(entries)));
