@@ -96,6 +96,12 @@ const typeLabel = type => type;
 const TYPE_ORDER = ['질병', '미인정', '기타', '출석인정', '미정'];
 const orderedTypes = report => TYPE_ORDER.filter(t => t in report.totals.absence_days)
     .concat(Object.keys(report.totals.absence_days).filter(t => !TYPE_ORDER.includes(t)));
+// 결석 합계에 출석인정을 넣을지 (0.6.31, 선생님 "체크박스에서 표시하거나 표시하지 않거나"). 기본은 나이스처럼 뺌, 이 PC 에 기억
+const SUM_KEY = 'desk.attendance.sumWithRecognized';
+let sumWithRecognized = false;
+try { sumWithRecognized = localStorage.getItem(SUM_KEY) === '1'; } catch { /* 저장소를 못 쓰면 기본값 */ }
+const sumTypes = types => types.filter(t => sumWithRecognized || t !== '출석인정');
+const absenceSum = (row, types) => sumTypes(types).reduce((n, t) => n + (row.absence_days[t] || 0), 0);
 const TYPE_TIP = { '미정': '종류를 아직 정하지 않은 결석 (출석부에서 체크해 만든 결석계 초안)', '출석인정': '출석으로 인정하는 결석' };
 
 function csvCell(value) {
@@ -105,19 +111,19 @@ function csvCell(value) {
 function downloadCsv(report) {
     const types = orderedTypes(report);
     const header = ['번호', '이름', ...types.map(type => `결석 ${typeLabel(type)}(일)`),
-        '결석 합계(일)', '지각(회)', '조퇴(회)', '결과(회)', '외출(회)', '결석계(장)'];
+        sumWithRecognized ? '결석 합계(일, 출석인정 포함)' : '결석 합계(일, 출석인정 뺌)', '지각(회)', '조퇴(회)', '결과(회)', '외출(회)', '결석계(장)'];
     const lines = [
         header,
         ...report.rows.map(row => [
             row.student_number ?? '', row.student_name,
             ...types.map(type => row.absence_days[type]),
-            row.total_absence_days, row.late_count, row.early_count, row.result_count,
+            absenceSum(row, types), row.late_count, row.early_count, row.result_count,
             row.out_count, row.absence_forms,
         ]),
         [
             '합계', '',
             ...types.map(type => report.totals.absence_days[type]),
-            report.totals.total_absence_days, report.totals.late_count,
+            absenceSum(report.totals, types), report.totals.late_count,
             report.totals.early_count, report.totals.result_count,
             report.totals.out_count, report.totals.absence_forms,
         ],
@@ -150,7 +156,7 @@ function renderReportRows(report) {
     // 머리줄 (0.6.31): 결석(일) | 지각·조퇴·결과(회, 나이스 순서) | 외출(회)·결석계(장)
     const cells = (tag, row, students) => [
         ...types.map(type => numberCell(tag, row.absence_days[type], students, 'absence_days', `${type} 결석`, type)),
-        numberCell(tag, row.total_absence_days, students, 'absence_days', '결석 합계', null, 'sum-col'),
+        numberCell(tag, absenceSum(row, types), students, 'absence_days', '결석 합계', sumTypes(types), 'sum-col'),
         numberCell(tag, row.late_count, students, 'late_count', '지각', null, 'group-start'),
         numberCell(tag, row.early_count, students, 'early_count', '조퇴'),
         numberCell(tag, row.result_count, students, 'result_count', '결과'),
@@ -166,7 +172,8 @@ function renderReportRows(report) {
                 el('th', { colSpan: 2, className: 'group group-start' }, '기타')),
             el('tr',
                 types.map(type => el('th.num', { title: TYPE_TIP[type] || '' }, typeLabel(type))),
-                el('th.num.sum-col', '합계'),
+                el('th.num.sum-col', { title: sumWithRecognized ? '출석인정 결석도 더한 합계' : '출석인정 결석은 뺀 합계 (나이스와 같음)' },
+                    sumWithRecognized ? '합계' : '합계*'),
                 el('th.num.group-start', '지각'), el('th.num', '조퇴'),
                 el('th.num', { title: '수업 일부에 빠진 것 (결과)' }, '결과'),
                 el('th.num.group-start', { title: '외출증을 발급한 횟수' }, '외출(회)'),
@@ -182,7 +189,7 @@ function renderReportRows(report) {
 
 function openDetails(month, students, metric, label, type) {
     const details = students.flatMap(student => student.details[metric]
-        .filter(detail => !type || detail.kind === type)
+        .filter(detail => !type || (Array.isArray(type) ? type.includes(detail.kind) : detail.kind === type))
         .map(detail => ({ ...detail, number: student.student_number, name: student.student_name })))
         .sort((a, b) => a.date.localeCompare(b.date) || (a.number ?? 1000) - (b.number ?? 1000));
     const who = students.length === 1 ? students[0].student_name : '전체';
@@ -220,13 +227,24 @@ function renderMonthlyReport(pane) {
         if (request !== reportRequest || selectedMonth !== passesMonth()) return;
         latestReport = report;
         exportButton.disabled = false;
-        clear(reportBox,
-            el('p.sub', `${selectedMonth} · 결석은 주말·학사일정 공휴일·휴업일을 제외합니다. 취소된 증은 집계하지 않습니다. 숫자를 누르면 날짜·사유가 나옵니다.`),
-            earlyNote(latestReport.totals),
-            latestReport.rows.length ? renderReportRows(latestReport) : el('p.empty', '집계할 출결 기록이 없습니다.'));
+        drawReport();
         autoCheck(checkBox, selectedMonth);
     });
-    pane.append(el('div.row', el('button.btn', { onclick: reload }, '새로 고침'), exportButton), checkBox, reportBox);
+    const sumToggle = el('label.small', { style: 'display: inline-flex; gap: 6px; align-items: center; margin-left: 8px' },
+        el('input', { type: 'checkbox', checked: sumWithRecognized, onchange: e => {
+            sumWithRecognized = e.target.checked;
+            try { localStorage.setItem(SUM_KEY, sumWithRecognized ? '1' : '0'); } catch { /* 기억만 못 함 */ }
+            drawReport();
+        } }), '결석 합계에 출석인정 넣기');
+    const drawReport = () => {
+        if (!latestReport) return;
+        clear(reportBox,
+            el('p.sub', `${latestReport.month} · 결석은 주말·학사일정 공휴일·휴업일을 제외합니다. 취소된 증은 집계하지 않습니다. 숫자를 누르면 날짜·사유가 나옵니다.`
+                + (sumWithRecognized ? '' : ' 합계*는 출석인정을 뺀 결석일입니다 (나이스와 같음).')),
+            earlyNote(latestReport.totals),
+            latestReport.rows.length ? renderReportRows(latestReport) : el('p.empty', '집계할 출결 기록이 없습니다.'));
+    };
+    pane.append(el('div.row', el('button.btn', { onclick: reload }, '새로 고침'), exportButton, sumToggle), checkBox, reportBox);
     reload();
 }
 
