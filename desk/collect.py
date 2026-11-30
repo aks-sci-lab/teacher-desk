@@ -166,6 +166,44 @@ def drop_admin_events(db):
     return len(gone)
 
 
+CLOUD_READS_PER_RUN = 5     # 0.6.32 수집 한 번에 내려받게 하는 '이름만 있는 파일' 수 (나머지는 다음 수집에)
+
+
+def cloud_only(st):
+    """윈도우 파일 특성: 내용이 아직 이 PC 에 없는(열면 내려받는) 동기화 파일."""
+    return bool(getattr(st, "st_file_attributes", 0) & CLOUD_ATTRS)
+
+
+def _moved_candidates(seen_rows, present, folder):
+    """폴더 안에서 사라진 예전 경로 → (크기, 바뀐 시각) 별로. 같은 크기·시각의 새 경로는 '옮긴 파일'로 봄.
+    파일을 옮기거나 이름만 바꾸면 바뀐 시각·크기는 그대로라, 다시 읽지 않아도 됨 (파일 정리·탐색기에서 옮기기)."""
+    root = str(folder)
+    out = {}
+    for path, r in seen_rows.items():
+        if path in present or not path.startswith(root) or r["error"]:
+            continue
+        out.setdefault((r["size"], r["mtime"]), []).append(r)
+    return out
+
+
+def _take_moved(db, moved_from, key, st):
+    rows = moved_from.get((st.st_size, st.st_mtime))
+    if not rows or len(rows) != 1:      # 같은 모양 파일이 둘 이상이면 어느 것인지 몰라 그냥 읽음
+        return False
+    old = rows.pop()
+    if os.path.exists(old["path"]):
+        return False
+    move_seen_path(db, old["path"], key)
+    return True
+
+
+def move_seen_path(db, old, new):
+    """수집 기록과 수신함 항목의 파일 경로를 새 자리로 (내용은 그대로)."""
+    db.execute("DELETE FROM files_seen WHERE path = ?", (new,))
+    db.execute("UPDATE files_seen SET path = ? WHERE path = ?", (new, old))
+    db.execute("UPDATE items SET file_path = ? WHERE file_path = ?", (new, old))
+
+
 def scan_folder(db, source, folder, stats, retry_failed=False):
     folder = Path(folder)
     if not folder.is_dir():
@@ -184,14 +222,25 @@ def scan_folder(db, source, folder, stats, retry_failed=False):
                 continue
     files.sort(key=lambda f: f[0].st_mtime)
     # 파일마다 묻지 않고 한 번에 읽어 둠
-    seen_rows = {r["path"]: r for r in db.query("SELECT path, mtime, size, error FROM files_seen")}
+    seen_rows = {r["path"]: r for r in db.query("SELECT path, mtime, size, error, item_id FROM files_seen")}
+    moved_from = _moved_candidates(seen_rows, {str(p) for _, p in files}, folder)
     failed = {}
+    cloud_reads = 0
     for st, path in files[-MAX_FILES_PER_RUN:]:
         key = str(path)
         seen = seen_rows.get(key)
         if seen and seen["mtime"] == st.st_mtime and seen["size"] == st.st_size \
                 and not (seen["error"] and retry_failed):
             continue
+        if not seen and _take_moved(db, moved_from, key, st):
+            stats["moved"] = stats.get("moved", 0) + 1   # 0.6.32 옮긴 파일: 다시 읽지 않고 경로만 바꿈
+            continue
+        if cloud_only(st):
+            # 0.6.32 '이름만 있는 파일'을 열면 동기화 프로그램이 내려받기를 시작해 PC 가 무거워짐 → 한 번에 조금씩만
+            cloud_reads += 1
+            if cloud_reads > CLOUD_READS_PER_RUN:
+                stats["cloud_later"] = stats.get("cloud_later", 0) + 1
+                continue
         item_id, error = None, None
         try:
             text = read_document(long_path(path))

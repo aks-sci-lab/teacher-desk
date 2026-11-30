@@ -127,6 +127,7 @@ def run(args, config, db):
     bot.read_image = lambda src: read_item_image(app, src)   # 새 쿨메신저 사진을 텔레그램으로 보낼 때
     bot.item_ai = app.item_ai   # 0.6.8 새 쿨메신저 쪽지 AI 요약도 화면과 같은 대기열로 (LM Studio 는 한 번에 한 건)
     bot.folderdoc = app.folderdoc   # 텔레그램 '/문서'·'/색인' 도 화면과 같은 작업(한 번에 하나)으로
+    bot.fileorg = app.fileorg       # 0.6.32 텔레그램 '/정리' 도 화면과 같은 미리보기·되돌리기 기록
     try:
         httpd = serve(app, open_browser=not args.no_browser)
     except OSError:

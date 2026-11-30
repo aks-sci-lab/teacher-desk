@@ -31,7 +31,7 @@ class CliTests(unittest.TestCase):
         add_text_item(self.env.db, "cool", "내부 공문 내용", title="비공개 학교 자료")
         self.env.config.values["ai_claude_cli_model"] = "sonnet"
         with patch("desk.cliai.find", return_value="/usr/bin/claude"), \
-                patch("desk.cliai.subprocess.run", return_value=done("\x1b[1m공개 답\x1b[0m\n")) as run:
+                patch("desk.cliai._run", return_value=done("\x1b[1m공개 답\x1b[0m\n")) as run:
             self.assertEqual(self.ask(), "공개 답")
         cmd = run.call_args.args[0]
         self.assertEqual(cmd, ["/usr/bin/claude", "-p", "--output-format", "text", "--model", "sonnet"])
@@ -54,7 +54,7 @@ class CliTests(unittest.TestCase):
             cliai.command("claude_cli", "c", "sonnet; del *")
 
     def test_consent_and_privacy_checks_before_running(self):
-        with patch("desk.cliai.find", return_value="claude"), patch("desk.cliai.subprocess.run") as run:
+        with patch("desk.cliai.find", return_value="claude"), patch("desk.cliai._run") as run:
             for question in ("최별빛의 성적", "010-1234-5678"):
                 with self.assertRaises(ai.AIError):
                     self.ask(question=question)
@@ -69,10 +69,10 @@ class CliTests(unittest.TestCase):
             with self.assertRaises(ai.AIError):
                 providers.list_models(self.env.config, "gemini_cli")
         with patch("desk.cliai.find", return_value="claude"):
-            with patch("desk.cliai.subprocess.run", return_value=done("", 1, "Please run /login")):
+            with patch("desk.cliai._run", return_value=done("", 1, "Please run /login")):
                 with self.assertRaisesRegex(ai.AIError, "로그인"):
                     self.ask()
-            with patch("desk.cliai.subprocess.run", side_effect=subprocess.TimeoutExpired("claude", 1)):
+            with patch("desk.cliai._run", side_effect=subprocess.TimeoutExpired("claude", 1)):
                 with self.assertRaisesRegex(ai.AIError, "오지 않아"):
                     self.ask()
             self.assertEqual(providers.list_models(self.env.config, "claude_cli"), ["sonnet", "opus", "haiku"])
@@ -104,7 +104,7 @@ class CliWorkTests(unittest.TestCase):
         self.assertEqual(model, "cli:claude_cli:opus")
         self.assertEqual(ai.model_label(model), "Claude Code CLI · opus")
         with patch("desk.cliai.find", return_value="claude"), \
-                patch("desk.cliai.subprocess.run", return_value=done("요약")) as run, \
+                patch("desk.cliai._run", return_value=done("요약")) as run, \
                 patch("desk.ai._call") as lm:
             self.assertEqual(ai.ask(self.env.config["ai_base"], model, "최별빛 학생 결석 안내", db=self.env.db), "요약")
             lm.assert_not_called()
@@ -117,7 +117,7 @@ class CliWorkTests(unittest.TestCase):
         self.env.config.update({"ai_work_provider": "gemini_cli"})
         it = {"source": "cool", "title": "회의 안내", "id": 1}
         with patch("desk.cliai.find", return_value="gemini"), \
-                patch("desk.cliai.subprocess.run", return_value=done("- 11/30(월) · 회의")) as run:
+                patch("desk.cliai._run", return_value=done("- 11/30(월) · 회의")) as run:
             text = ai.summarize_item("http://127.0.0.1:1234/v1", ai.pick_model(self.env.config), it,
                                      "최별빛 관련 회의", ["최별빛"], db=self.env.db)
         self.assertTrue(text)

@@ -25,7 +25,7 @@ import urllib.request
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
-from . import VERSION, absence, ai, register, applog, calllog, assist, coolmsg, coolsend, docs, folderdoc, formfill, holidays, passlink, preview, printing, providers, queries, timetable, weekplan
+from . import VERSION, absence, ai, register, applog, calllog, assist, coolmsg, coolsend, docs, fileorg, folderdoc, formfill, holidays, passlink, preview, printing, providers, queries, timetable, weekplan
 from .collect import SOURCE_NAMES, item_file
 
 HELP = (
@@ -58,6 +58,8 @@ HELP = (
     "📝 문서 작성 — /문서 2학기 과학과 협의회 회의록 → 관련 파일 고르기 → 새 docx, 또는 서식(hwp·hwpx·docx)을 보내면 그 칸에 채움\n"
     "   참고자료 — 문서 작성 중에 파일(hwp·hwpx·docx·pdf·xlsx·txt)·사진을 보내거나 '참고 내용' 을 보내면 함께 참고\n"
     "   /색인 — 업무 폴더 색인을 지금 만들기 (보낼 때만 돎, '/색인 AI' 는 AI 요약도)\n"
+    "📂 파일 정리 — /정리 → 종류별·연월별·주제별 고르기 → 미리보기 → [옮기기] (업무 폴더 안에서 옮기기만, 지우지 않음)\n"
+    "   /정리 되돌리기 — 마지막 정리를 제자리로\n"
     "📎 파일 보내기 — 문서 작성 중이면 서식(칸 채우기) 또는 참고자료 · 통화·문자 기록 파일은 업무 데스크에 저장 (설정에서 켠 경우)\n"
     "\n⚙ 기타: 메뉴 · 도움말 · 취소 · 상태 · 업데이트(새 버전 확인·바꾸기)\n"
     "로그 — 사용 기록 파일 받기 (최근 3일, '로그 7'·'로그 전체'). 이름·내용 없이 동작만 담겨 점검을 맡길 때 씀\n"
@@ -141,6 +143,7 @@ BOT_MENU = [
     {"command": "pdf", "description": "📄 자료·쪽지 첨부를 PDF 로 보기: /pdf 번호"},
     {"command": "refresh", "description": "지금 수집"},
     {"command": "index", "description": "문서 작성용 폴더 색인 만들기"},
+    {"command": "tidy", "description": "📂 업무 폴더 파일 정리 (미리보기 뒤 옮기기·되돌리기)"},
     {"command": "status", "description": "준비 상태"},
     {"command": "log", "description": "🧾 사용 기록 파일 받기 (/log 7 = 최근 7일)"},
     {"command": "update", "description": "새 버전 확인·업데이트"},
@@ -170,7 +173,7 @@ MENU_ACTIONS = {
     "lessons": "내 수업", "tomorrow": "내일 수업", "myclass": "우리 반 시간표",
     "early": "조퇴증", "out": "외출증", "absence": "결석계", "stats": "통계",
     "search": "자료 검색", "aisearch": "AI 검색", "ai": "AI 질문",
-    "cool": "쪽지", "memo": "쪽지 보내기", "free": "빈 시간", "doc": "/문서", "index": "/색인", "log": "로그", "status": "상태", "update": "업데이트", "help": "도움말", "cancel": "취소",
+    "cool": "쪽지", "memo": "쪽지 보내기", "free": "빈 시간", "doc": "/문서", "index": "/색인", "tidy": "/정리", "log": "로그", "status": "상태", "update": "업데이트", "help": "도움말", "cancel": "취소",
 }
 MAIN_MENU = [[("📋 브리핑", "brief"), ("🗓 주간", "week"), ("📥 수신함", "g:inbox")],
              [("📅 달력", "g:calendar"), ("▦ 시간표", "g:timetable"), ("☑ 출결", "g:attendance")],
@@ -182,7 +185,8 @@ SUBMENUS = {
     "timetable": ("▦ 시간표", [[("📚 오늘 내 수업", "lessons"), ("📚 내일 수업", "tomorrow")], [("🏫 우리 반 시간표", "myclass"), ("👥 같이 비는 시간", "free")]]),
     "attendance": ("☑ 출결", [[("🏃 조퇴증", "early"), ("🚶 외출증", "out")], [("📝 결석계", "absence"), ("📊 이번 달 통계", "stats")]]),
     "search": ("🔍 검색", [[("🔍 자료 검색 (AI 없이)", "search")], [("🧠 AI 검색 (이 PC 자료로 답)", "aisearch")]]),
-    "more": ("⚙ 기타", [[("📝 문서 작성", "doc"), ("📚 색인 만들기", "index")], [("⚙ 상태", "status"), ("⬆ 업데이트", "update")],
+    "more": ("⚙ 기타", [[("📝 문서 작성", "doc"), ("📚 색인 만들기", "index")], [("📂 파일 정리", "tidy")],
+                       [("⚙ 상태", "status"), ("⬆ 업데이트", "update")],
                        [("🧾 사용 기록 받기", "log")], [("❓ 도움말", "help"), ("✖ 취소", "cancel")]]),
 }
 GROUP_HINT = {
@@ -216,6 +220,8 @@ P_EVENT_QUESTION = re.compile(r"[?？]\s*$|방법|어떻게|언제|어디|뭐야
 EVENT_TEXT_LIMIT = 100
 # 문서 작성 (0.6.3): '/문서 할 작업'·'/doc'·'문서 작성 …'·'문서 만들기 …', 색인은 '/색인'·'/index'·'색인 만들기' (보낼 때만 돎)
 P_DOC = re.compile(r"^(?:/doc(?:@\S+)?|/문서(?:\s*작성)?|문서\s*(?:작성|만들기)(?:\s*(?:하기|해\s*줘|해\s*주세요))?)(?:\s+(.*))?$", re.S)
+# 0.6.32 파일 정리: '/정리'·'/tidy'·'파일 정리', 뒤에 '되돌리기'·'취소' 면 마지막 정리를 되돌림
+P_TIDY = re.compile(r"^(?:/tidy(?:@\S+)?|/정리|파일\s*정리(?:\s*해\s*줘)?)(?:\s+(.*))?$", re.S)
 P_INDEX = re.compile(r"^(?:/index(?:@\S+)?|/색인|색인\s*(?:만들기|다시\s*만들기|해\s*줘))(?:\s+(.*))?$", re.S)
 DOC_CANDIDATES = 5     # 후보 파일 (폰 한 화면)
 DOC_PICK = 3           # 처음에 골라 두는 파일 (점수가 너무 낮은 것은 빼고)
@@ -384,6 +390,7 @@ class Bot:
         self.monitor = None
         self.asking = None      # 지금 답을 만드는 질문 (한 번에 하나)
         self.read_image = None  # desk.py 가 연결: 쿨메신저 사진 주소 → (바이트, 종류) 또는 None
+        self.fileorg = None     # desk.py 가 연결: 화면과 같은 fileorg.Organizer (0.6.32 파일 정리)
         self.folderdoc = None   # desk.py 가 연결: 화면 '문서 작성'과 같은 folderdoc.Job (한 번에 하나)
         self.updates = None     # desk.py 가 연결: state()·check()·apply(force) — 텔레그램에서 업데이트
         self.sync = False       # 시험: 질문의 답을 기다렸다가 돌려줌
@@ -630,6 +637,10 @@ class Bot:
             if not m.group(1):
                 return self.begin_dialog(cid, "aisearch")
             return self.ask(cid, m.group(1).strip())
+        m = P_TIDY.match(text)
+        if m and not (m.group(1) and P_EVENT_QUESTION.search(m.group(1))):
+            self.dialog = None
+            return self.tidy_command(cid, (m.group(1) or "").strip())
         m = P_DOC.match(text) or P_INDEX.match(text)
         if m and not (m.group(1) and P_EVENT_QUESTION.search(m.group(1))):   # '문서 작성 어떻게 해?' 는 질문으로
             self.dialog = None
@@ -1919,6 +1930,8 @@ class Bot:
             return self.show(cid, msg.get("message_id"),
                              f"🎫 {p['number']}번 {self.student_name(students[0]['name'])} {KIND[p['kind']]}증 {self.pass_when(p)}\n"
                              "사유를 고르면 발급합니다.", buttons)
+        if kind == "fo":
+            return self.tidy_button(cid, rest, msg.get("message_id"))
         if kind == "evu":
             eid, _, token = rest.partition(":")
             if eid.isdigit():
@@ -2611,6 +2624,69 @@ class Bot:
         self.reply(cid, text)
         self.wait_job()
         return text
+
+    # ---- 파일 정리 (0.6.32): 미리보기 → [옮기기] → [되돌리기]
+    def tidy_command(self, cid, arg):
+        if not self.fileorg:
+            return self.reply(cid, "파일 정리는 업무 데스크 앱이 켜져 있을 때만 됩니다.")
+        if arg in ("되돌리기", "되돌려", "되돌려줘", "취소", "undo"):
+            hist = [h for h in self.fileorg.history(5) if not h["undone"]]
+            if not hist:
+                return self.reply(cid, "되돌릴 파일 정리 기록이 없습니다.")
+            h = hist[0]
+            text = f"↩ {h['at']} {h['mode']} 정리 ({h['moved']}개)를 제자리로 되돌릴까요?"
+            self.send(text, cid, [[{"text": "↩ 되돌리기", "callback_data": f"fo:u:{h['id']}"},
+                               {"text": "취소", "callback_data": "fo:x"}]])
+            return text
+        mode = {"종류": "type", "종류별": "type", "연월": "month", "연월별": "month", "월별": "month",
+                "주제": "keyword", "주제별": "keyword", "낱말": "keyword"}.get(arg)
+        if mode:
+            return self.tidy_preview(cid, mode)
+        folder = self.config["folderdoc_folder"] or "(아직 없음 — 앱의 문서 작성에서 업무 폴더를 고르세요)"
+        rules = "있음" if self.fileorg.rules() else "없음 (앱의 문서 작성 → 파일 정리에서 적습니다)"
+        text = (f"📂 파일 정리 — 업무 폴더: {folder}\n어떻게 정리할까요? 먼저 미리보기만 보여 드리고, "
+                f"[옮기기]를 눌러야 옮깁니다. 지우거나 덮어쓰지 않습니다.\n주제별 규칙: {rules}")
+        self.send(text, cid, [[{"text": "📑 종류별", "callback_data": "fo:p:type"}, {"text": "📅 연월별", "callback_data": "fo:p:month"},
+                           {"text": "🏷 주제별", "callback_data": "fo:p:keyword"}],
+                          [{"text": "↩ 마지막 정리 되돌리기", "callback_data": "fo:ul"}, {"text": "취소", "callback_data": "fo:x"}]])
+        return text
+
+    def tidy_preview(self, cid, mode, message_id=None):
+        try:
+            plan = self.fileorg.preview(mode)
+        except fileorg.OrgError as e:
+            return self.reply(cid, f"정리 미리보기를 만들지 못했습니다: {e}")
+        text = self.mask(fileorg.summary_text(plan))
+        if not plan["moves"]:
+            return self.show(cid, message_id, text, [])
+        return self.show(cid, message_id, text + "\n\n옮길까요? (30분 안에)",
+                         [[{"text": f"✅ {len(plan['moves'])}개 옮기기", "callback_data": f"fo:a:{plan['id']}"},
+                           {"text": "취소", "callback_data": "fo:x"}]])
+
+    def tidy_button(self, cid, rest, message_id):
+        if not self.fileorg:
+            return self.reply(cid, "파일 정리는 업무 데스크 앱이 켜져 있을 때만 됩니다.")
+        action, _, arg = rest.partition(":")
+        try:
+            if action == "p" and arg in fileorg.MODES:
+                return self.tidy_preview(cid, arg, message_id)
+            if action == "a":
+                r = self.fileorg.apply(arg)
+                text = f"✅ 파일 {r['moved']}개를 옮겼습니다." + (f" 건너뜀 {r['skipped_count']}개 (열려 있거나 그사이 바뀐 파일)."
+                                                              if r["skipped_count"] else "")
+                buttons = [[{"text": "↩ 되돌리기", "callback_data": f"fo:u:{r['record']}"}]] if r["record"] else None
+                return self.show(cid, message_id, text, buttons)
+            if action == "ul":
+                return self.tidy_command(cid, "되돌리기")
+            if action == "u":
+                r = self.fileorg.undo(arg or None)
+                return self.show(cid, message_id, f"↩ 파일 {r['restored']}개를 제자리로 돌려놓았습니다."
+                                 + (f" 건너뜀 {r['skipped_count']}개." if r["skipped_count"] else ""), [])
+            if action == "x":
+                return self.show(cid, message_id, "파일 정리를 취소했습니다. 아무 파일도 옮기지 않았습니다.", [])
+        except fileorg.OrgError as e:
+            return self.reply(cid, f"⚠ {e}")
+        return self.reply(cid, "알 수 없는 선택입니다.")
 
     def index_done(self, cid, st, err):
         if err:
@@ -3762,7 +3838,7 @@ class Bot:
             return f"명령 {text}", fields
         if head in ("/start", "연결"):
             return "명령 연결", fields
-        for rx, label in ((P_AI_SEARCH, "AI 검색"), (P_DOC, "문서"), (P_INDEX, "색인"), (P_COOL_REPLY, "답장"), (P_COOL_MEMO, "쪽지"),
+        for rx, label in ((P_AI_SEARCH, "AI 검색"), (P_DOC, "문서"), (P_INDEX, "색인"), (P_TIDY, "정리"), (P_COOL_REPLY, "답장"), (P_COOL_MEMO, "쪽지"),
                           (P_ADD_EVENT, "일정 추가"), (P_LOG, "로그")):
             if rx.match(text):
                 return f"명령 {label} (+낱말)", fields

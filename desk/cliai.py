@@ -16,10 +16,19 @@ import re
 import shutil
 import subprocess
 import tempfile
+import threading
+import time
 
 from . import ai, applog
 
 TIMEOUT = 300
+# 0.6.32 과부하 막기: CLI 는 프로그램(Node)을 통째로 새로 띄워 무거움 → 앱 전체에서 한 번에 하나만,
+# 끝난 뒤 조금 쉬고, 윈도우에서는 '낮은 우선순위'로 돌려 선생님이 쓰는 다른 프로그램이 먼저 돌게 함.
+_RUN_LOCK = threading.Lock()
+GAP_SECONDS = 1.0                 # 앞 질문이 끝나고 다음 질문까지 쉬는 시간
+WAIT_LIMIT = 600                  # 다른 CLI 질문이 끝나길 기다리는 최대 시간
+BELOW_NORMAL = 0x00004000         # BELOW_NORMAL_PRIORITY_CLASS
+_last_end = 0.0
 MAX_OUTPUT = 200_000
 MODEL_NAME = re.compile(r"[A-Za-z0-9._:-]{1,120}")
 ANSI = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
@@ -91,23 +100,62 @@ def models(provider):
     return list(PRESETS[provider])
 
 
+def _kill_tree(proc):
+    """시간이 넘은 CLI 를 딸린 프로그램까지 끔. 윈도우의 claude.cmd 는 cmd.exe → node.exe 로 이어져
+    proc.kill() 만 하면 cmd.exe 만 꺼지고 node.exe 가 남아 메모리를 계속 씀."""
+    if os.name == "nt":
+        try:
+            subprocess.run(["taskkill", "/PID", str(proc.pid), "/T", "/F"], capture_output=True, timeout=30,
+                           creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        except (OSError, subprocess.SubprocessError):
+            pass
+    try:
+        proc.kill()
+    except OSError:
+        pass
+
+
+def _run(cmd, *, input, timeout, cwd, env):  # noqa: A002 (subprocess.run 과 같은 이름)
+    flags = getattr(subprocess, "CREATE_NO_WINDOW", 0) | (BELOW_NORMAL if os.name == "nt" else 0)
+    proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+                            encoding="utf-8", errors="replace", cwd=cwd, env=env, creationflags=flags)
+    try:
+        out, err = proc.communicate(input, timeout=timeout)
+    except subprocess.TimeoutExpired:
+        _kill_tree(proc)
+        try:
+            proc.communicate(timeout=10)
+        except (subprocess.SubprocessError, OSError, ValueError):
+            pass
+        raise
+    return subprocess.CompletedProcess(cmd, proc.returncode, out, err)
+
+
 def ask(provider, model, question, system, timeout=TIMEOUT):
+    global _last_end
     path = need(provider)
     cmd = command(provider, path, model)
     prompt = f"{system}\n\n{question}\n"
     from . import cliconnect
     env = {**cliconnect.env(), "TERM": "dumb"}   # 업무 데스크가 받아 둔 Node 도 찾게
-    flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
     label = TOOLS[provider][1]
-    with applog.timed("ai", "CLI AI 질문", cli=TOOLS[provider][0], model=model or "기본"):
-        with tempfile.TemporaryDirectory(prefix="desk-cli-") as cwd:
-            try:
-                r = subprocess.run(cmd, input=prompt, capture_output=True, text=True, encoding="utf-8",
-                                   errors="replace", timeout=timeout, cwd=cwd, env=env, creationflags=flags)
-            except subprocess.TimeoutExpired:
-                raise ai.AIError(f"{label} 의 답이 {max(1, timeout // 60)}분 안에 오지 않아 멈췄습니다.") from None
-            except OSError:
-                raise ai.AIError(f"{label} 를 실행하지 못했습니다. 설치가 끝났는지 확인하세요.") from None
+    if not _RUN_LOCK.acquire(timeout=WAIT_LIMIT):
+        raise ai.AIError(f"다른 {label} 질문이 오래 걸려 이 질문은 멈췄습니다. 잠시 뒤 다시 해 보세요.")
+    try:
+        rest = GAP_SECONDS - (time.monotonic() - _last_end)
+        if rest > 0:
+            time.sleep(rest)
+        with applog.timed("ai", "CLI AI 질문", cli=TOOLS[provider][0], model=model or "기본"):
+            with tempfile.TemporaryDirectory(prefix="desk-cli-") as cwd:
+                try:
+                    r = _run(cmd, input=prompt, timeout=timeout, cwd=cwd, env=env)
+                except subprocess.TimeoutExpired:
+                    raise ai.AIError(f"{label} 의 답이 {max(1, timeout // 60)}분 안에 오지 않아 멈췄습니다.") from None
+                except OSError:
+                    raise ai.AIError(f"{label} 를 실행하지 못했습니다. 설치가 끝났는지 확인하세요.") from None
+    finally:
+        _last_end = time.monotonic()
+        _RUN_LOCK.release()
     out = ANSI.sub("", (r.stdout or "")[:MAX_OUTPUT]).strip()
     if r.returncode != 0 or not out:
         err = ANSI.sub("", (r.stderr or "") + "\n" + (r.stdout or "")).strip()
