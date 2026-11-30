@@ -56,14 +56,26 @@ def check_folder(folder, app_dir=None):
     home = Path.home().resolve()
     if len(p.parts) <= 2 or p == home or p in home.parents:   # C:\ · C:\Users · 사용자 폴더 전체
         raise OrgError("드라이브 전체나 사용자 폴더 전체는 정리하지 않습니다. 업무 폴더 하나를 고르세요")
-    low = str(p).lower()
-    if any(x in low for x in ("\\windows", "\\program files", "\\appdata", "/usr", "/etc")):
-        raise OrgError("프로그램·시스템 폴더는 정리하지 않습니다")
+    for sysdir in _system_dirs():
+        if p == sysdir or sysdir in p.parents:
+            raise OrgError("프로그램·시스템 폴더는 정리하지 않습니다")
     if app_dir:
         a = Path(app_dir).resolve()
         if p == a or a in p.parents or p in a.parents:
             raise OrgError("업무 데스크 프로그램 폴더는 정리하지 않습니다")
     return p
+
+
+def _system_dirs():
+    """윈도우·프로그램·프로그램 설정 폴더 (임시 폴더가 있는 LOCALAPPDATA 는 빼고 Roaming 만)."""
+    out = []
+    for key in ("SystemRoot", "ProgramFiles", "ProgramFiles(x86)", "ProgramData", "APPDATA"):
+        v = os.environ.get(key)
+        if v:
+            out.append(Path(v).resolve())
+    if os.name != "nt":
+        out += [Path(x) for x in ("/usr", "/etc", "/bin", "/sbin", "/var", "/opt")]
+    return out
 
 
 def parse_rules(text):

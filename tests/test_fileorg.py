@@ -90,6 +90,9 @@ class FileOrgTests(unittest.TestCase):
             fileorg.check_folder(Path.home())
         with self.assertRaises(fileorg.OrgError):
             fileorg.check_folder(self.root, app_dir=self.root / "기존")
+        with patch.dict(os.environ, {"ProgramFiles": str(self.root / "기존")}):
+            with self.assertRaisesRegex(fileorg.OrgError, "시스템"):
+                fileorg.check_folder(self.root / "기존")
         busy = fileorg.Organizer(self.env.db, self.env.config, Path(self.env.tmp.name) / "x", busy=lambda: "index")
         plan = busy.preview("type")
         with self.assertRaisesRegex(fileorg.OrgError, "색인"):
