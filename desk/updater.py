@@ -118,12 +118,16 @@ def build_script(app_dir, pid, zip_urls, relaunch=True, open_browser=True, sha_u
     """업데이트 창이 실행할 PowerShell (업무 데스크가 끝나길 기다렸다가 파일을 바꾸고 다시 켬).
     sha_url(latest.json)이 있으면 그 안의 sha256 과 받은 ZIP 이 같을 때만 바꿈 (0.6.29)."""
     app = str(Path(app_dir))
+    # 확인값 계산·JSON 읽기는 Get-FileHash·ConvertFrom-Json 대신 .NET 을 바로 씀:
+    # PowerShell 7 에서 불리면 모듈이 섞여 그 명령을 못 찾음 (Expand-Archive 와 같은 문제, CI 0.6.29)
     verify = ("" if not sha_url else f"""
   Invoke-WebRequest -UseBasicParsing -Uri {_q(sha_url)} -OutFile (Join-Path $tmp 'latest.json')
-  $want = [string](Get-Content -Raw -Encoding UTF8 -LiteralPath (Join-Path $tmp 'latest.json') | ConvertFrom-Json).sha256
+  $want = ''
+  if ([IO.File]::ReadAllText((Join-Path $tmp 'latest.json')) -match '"sha256"\\s*:\\s*"([0-9a-fA-F]{{64}})"') {{ $want = $Matches[1] }}
   if (-not $want) {{ throw '배포 정보에 확인값(sha256)이 없어 설치하지 않았습니다' }}
-  $have = (Get-FileHash -Algorithm SHA256 -LiteralPath (Join-Path $tmp 'desk.zip')).Hash
-  if ($have -ne $want.Trim()) {{ throw '받은 파일의 확인값이 배포 정보와 달라 설치하지 않았습니다 (잠시 뒤 다시 해 보세요)' }}
+  $fs = [IO.File]::OpenRead((Join-Path $tmp 'desk.zip'))
+  try {{ $have = [BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash($fs)).Replace('-', '') }} finally {{ $fs.Close() }}
+  if ($have -ne $want) {{ throw '받은 파일의 확인값이 배포 정보와 달라 설치하지 않았습니다 (잠시 뒤 다시 해 보세요)' }}
   Log '받은 파일 확인값이 맞습니다.'""")
     urls = ", ".join(_q(u) for u in zip_urls)
     args = "--no-update-check" + ("" if open_browser else " --no-browser")   # 화면에서 업데이트하면 열려 있던 화면이 스스로 새로 고침

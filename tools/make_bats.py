@@ -48,9 +48,10 @@ UPDATE_PS = (
     "  if (-not $got) { throw '최신 버전을 내려받지 못했습니다' }; "
     "  if (-not $env:DESK_UPDATE_URL) { "
     "    Invoke-WebRequest -UseBasicParsing -Uri '" + LATEST_JSON + "' -OutFile (Join-Path $tmp 'latest.json'); "
-    "    $want = [string](Get-Content -Raw -Encoding UTF8 -LiteralPath (Join-Path $tmp 'latest.json') | ConvertFrom-Json).sha256; "
-    "    $have = (Get-FileHash -Algorithm SHA256 -LiteralPath (Join-Path $tmp 'desk.zip')).Hash; "
-    "    if (-not $want -or $have -ne $want.Trim()) { throw '받은 파일의 확인값이 배포 정보와 달라 설치하지 않았습니다. 잠시 뒤 다시 해 보세요' } "
+    # Get-FileHash·ConvertFrom-Json 대신 .NET (PowerShell 7 에서 불리면 모듈이 섞여 못 찾음, CI 0.6.29)
+    "    $want = ''; if ([IO.File]::ReadAllText((Join-Path $tmp 'latest.json')) -match '\"sha256\"\\s*:\\s*\"([0-9a-fA-F]{64})\"') { $want = $Matches[1] }; "
+    "    $fs = [IO.File]::OpenRead((Join-Path $tmp 'desk.zip')); try { $have = [BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash($fs)).Replace('-', '') } finally { $fs.Close() }; "
+    "    if (-not $want -or $have -ne $want) { throw '받은 파일의 확인값이 배포 정보와 달라 설치하지 않았습니다. 잠시 뒤 다시 해 보세요' } "
     "  }; "
     # Expand-Archive 대신 .NET 을 바로 씀: 다른 PowerShell(7)에서 불리면 Archive 모듈이 섞여 'ExtractToDirectory' 오류가 남 (0.6.14, CI)
     "  Add-Type -AssemblyName System.IO.Compression.FileSystem; "

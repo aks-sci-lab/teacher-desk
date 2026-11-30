@@ -95,12 +95,13 @@ class UnpackLimitTests(unittest.TestCase):
 class UpdateHashTests(unittest.TestCase):
     def test_script_checks_sha256_and_has_no_old_mirror(self):
         s = updater.build_script("C:/d", 1, updater.ZIP_URLS, sha_url=updater.LATEST_JSON)
-        self.assertIn("Get-FileHash -Algorithm SHA256", s)
+        self.assertIn("SHA256]::Create()", s)
+        self.assertNotIn("Get-FileHash", s)   # PowerShell 7 에서 불리면 못 찾음 (CI)
         self.assertIn(updater.LATEST_JSON, s)
         self.assertNotIn("arduino_experiments", s)
-        self.assertNotIn("Get-FileHash", updater.build_script("C:/d", 1, ["u"]))   # 개발용 시험 ZIP 은 확인 없이
+        self.assertNotIn("SHA256", updater.build_script("C:/d", 1, ["u"]))   # 개발용 시험 ZIP 은 확인 없이
         from tools import make_bats   # update-desk.bat 안의 PowerShell (인코딩되어 들어감)
-        self.assertIn("Get-FileHash", make_bats.UPDATE_PS)
+        self.assertIn("SHA256]::Create()", make_bats.UPDATE_PS)
         self.assertNotIn("arduino_experiments", make_bats.UPDATE_PS)
 
 
