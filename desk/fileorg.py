@@ -34,7 +34,9 @@ MAX_MOVES = 2000
 PLAN_TTL = 30 * 60           # 미리보기는 30분 안에 옮겨야 함 (그 사이 폴더가 바뀌었을 수 있음)
 KEEP_LOGS = 20
 PAUSE_EVERY, PAUSE_SECONDS = 50, 0.5   # 50개마다 잠깐 쉼 (동기화 프로그램이 따라올 틈)
-MODES = {"type": "종류별", "month": "연월별", "keyword": "주제(낱말)별", "ai": "AI 분류"}
+MODES = {"type": "종류별", "month": "연월별", "keyword": "주제(낱말)별", "ai": "AI 분류",
+         # 0.6.43 정리 도우미 (desk/tidy.py)
+         "versions": "같은 문서 여러 판", "source": "받은 파일 출처로", "folder": "이 폴더 정리"}
 TYPE_FOLDERS = [
     ("한글 문서", {".hwp", ".hwpx", ".hwt", ".hml"}),
     ("엑셀", {".xls", ".xlsx", ".xlsm", ".csv", ".cell"}),
@@ -244,7 +246,7 @@ def make_plan(folder, mode, rules_text="", recursive=False, app_dir=None, ai_opt
     ai_opts (mode 'ai'): {"folders": 규칙 글, "by_year": bool, "ask": ask(prompt, system, max_tokens),
                           "hints": {상대 경로: 요약 한 줄}, "names": 학생 이름, "stop", "progress", "now"}."""
     root = check_folder(folder, app_dir)
-    if mode not in MODES:
+    if mode not in ("type", "month", "keyword", "ai"):   # 정리 도우미 방식은 desk/tidy.py 가 따로 만듦
         raise OrgError("정리 방식을 고르세요 (종류별·연월별·주제별·AI 분류)")
     rules = parse_rules(rules_text) if mode == "keyword" else []
     if mode == "keyword" and not rules:
@@ -359,6 +361,18 @@ def _ai_notes(plan):
     return ["(" + " · ".join(notes) + ")"] if notes else []
 
 
+def _inside(real_root, p):
+    """p(없으면 있는 데까지 위 폴더)를 실제 경로로 풀어도 업무 폴더 안인지 (바로가기·링크로 밖에 닿지 않게)."""
+    q = p
+    while not q.exists() and q != q.parent:
+        q = q.parent
+    try:
+        q.resolve().relative_to(real_root)
+        return True
+    except (ValueError, OSError):
+        return False
+
+
 class Organizer:
     """미리보기 하나를 기억했다가 확인하면 옮김. 한 번에 하나만."""
 
@@ -439,6 +453,13 @@ class Organizer:
                 plan = make_plan(root, "ai", recursive=recursive, app_dir=self.app_dir, ai_opts={
                     "folders": settings["folders"], "by_year": settings["by_year"], "ask": ask,
                     "hints": self.hints(root), "names": names, "stop": self.stop_event.is_set, "progress": progress})
+                try:   # 0.6.43 새 파일 자동 정리에서 선생님이 되돌린 파일은 다시 옮기자고 하지 않음
+                    from .tidy import kept_paths
+                    keep = kept_paths(self.db, root)
+                    if keep:
+                        plan["moves"] = [m for m in plan["moves"] if m["src"] not in keep]
+                except Exception:
+                    pass
                 if auto:
                     plan["ttl"] = WEEKLY_PLAN_TTL
                     plan["auto"] = True
@@ -536,10 +557,14 @@ class Organizer:
 
     def _apply(self, plan):
         root = check_folder(plan["folder"], self.app_dir)
+        real_root = root.resolve()
         done, skipped, made = [], [], []
         for n, m in enumerate(plan["moves"], 1):
             src, dst = root / m["src"], root / m["dst"]
             try:
+                if src.is_symlink() or not _inside(real_root, src) or not _inside(real_root, dst):
+                    skipped.append((m["src"], "업무 폴더 밖으로 이어진 바로가기"))   # 바로가기(링크) 폴더로 밖에 옮기지 않게
+                    continue
                 st = src.stat()
                 if st.st_size != m["size"] or st.st_mtime != m["mtime"]:
                     skipped.append((m["src"], "미리보기 뒤에 바뀜"))

@@ -105,9 +105,35 @@ class TagTests(unittest.TestCase):
         r = filetags.files(self.db, ["과학과·협의회", "2025학년도"])
         self.assertEqual([f["name"] for f in r["files"]], ["협의회 회의록.txt"])
         self.assertEqual(filetags.files(self.db, [], q="계획서")["total"], 1)
-        self.assertTrue(any(n["tag"] == "2026학년도" for n in filetags.files(self.db, ["과학과·협의회"])["near"]))
+        near = [n["tag"] for n in filetags.files(self.db, ["과학과·협의회"])["near"]]
+        self.assertIn("수행평가", near)
+        self.assertNotIn("2026학년도", near)   # 학년도·분류는 왼쪽 폴더 나무로 (0.6.41)
         tl = {t["tag"]: t for t in filetags.tag_list(self.db)}
         self.assertEqual(tl["2026학년도"]["n"], 4)
+
+    def test_folder_tree_and_folder_files(self):
+        filetags.retag(self.db)
+        t = filetags.folder_tree(self.db)
+        self.assertEqual(t["total"], 5)
+        self.assertEqual(t["loose"], 1)   # 메모.txt
+        self.assertEqual([f["name"] for f in t["folders"]], ["2026학년도", "2025학년도", "양식"])
+        y26 = t["folders"][0]
+        self.assertEqual(y26["n"], 2)
+        self.assertEqual({c["name"] for c in y26["children"]}, {"과학과·협의회", "행사·체험학습"})
+        r = filetags.files(self.db, folder="2026학년도/과학과·협의회")
+        self.assertEqual([f["name"] for f in r["files"]], ["2학기 협의회 회의록.txt"])
+        self.assertEqual(r["past"]["folder"], "2025학년도/과학과·협의회")   # 작년 같은 폴더
+        self.assertEqual([f["name"] for f in r["past"]["files"]], ["협의회 회의록.txt"])
+        self.assertIn("수행평가", [x["tag"] for x in r["top_tags"]])
+        self.assertIsNone(filetags.files(self.db, folder="양식")["past"])
+        self.assertEqual(filetags.files(self.db, folder="2026학년도")["total"], 2)
+        self.assertEqual(filetags.files(self.db, folder="2026")["total"], 0)   # 폴더 이름 앞부분만 같은 것은 아님
+        # 내용으로 찾기 (이름·요약에 없는 말)
+        self.assertEqual([f["name"] for f in filetags.files(self.db, q="버스")["files"]], ["현장체험학습 계획서.txt"])
+        self.assertEqual(filetags.files(self.db, q="TXT")["total"], 5)          # 대소문자 무시
+        r = filetags.files(self.db, limit=1, include="메모.txt")   # 고른 파일은 개수 밖이어도 포함
+        self.assertIn("메모.txt", [f["path"] for f in r["files"]])
+        self.assertEqual(filetags.files(self.db, q="수행 평가 기준")["total"], 1)  # 띄어쓰기 무시
 
     def test_moved_file_keeps_tags_and_deleted_file_drops(self):
         filetags.retag(self.db)
@@ -211,6 +237,10 @@ class FileTagsApiTests(ApiBase):
         self.assertEqual(st, 200)
         self.assertTrue(any(t["tag"] == "2026학년도" for t in r["tags"]))
         self.assertFalse(r["folder_changed"])
+        st, r = self.req("GET", "/api/filetags/folders")
+        self.assertEqual(r["total"], 5)
+        st, r = self.req("GET", "/api/filetags/files?folder=" + quote("2026학년도"))
+        self.assertEqual(r["total"], 2)
         st, r = self.req("GET", "/api/filetags/files?tags=" + quote("과학과·협의회"))
         self.assertEqual(r["total"], 2)
         rel = "메모.txt"
