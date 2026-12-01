@@ -149,6 +149,8 @@ class Filer:
             year = fileorg.school_year(time.time())
             out = []
             for p in files:
+                if cloudsync.paused():   # AI 에 묻는 사이 다른 PC 가 쓰기 시작함: 남은 파일은 다음에
+                    break
                 cat, how = target.get(p, ("", "받은 파일"))
                 sub = cat or INBOX_DIR
                 dst_dir = root / (f"{year}학년도/{sub}" if by_year else sub)
