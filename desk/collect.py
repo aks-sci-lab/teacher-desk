@@ -12,7 +12,7 @@ import re
 import sqlite3
 import threading
 import time
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 
 from . import coolmsg, extract
@@ -204,6 +204,73 @@ def move_seen_path(db, old, new):
     db.execute("UPDATE items SET file_path = ? WHERE file_path = ?", (new, old))
 
 
+# 수집 폴더 안의 '파일 정리 도구' 작업 폴더와 이동 기록 파일은 업무 자료가 아님
+# (학교 PC: 쿨메신저 폴더 안 '_파일정리도구\이동기록_….txt' 가 '이동 1718 / 건너뜀 0 / 실패 1' 쪽지처럼 수신함에 들어옴, 0.6.34)
+TOOL_DIR_WORDS = ("파일정리",)
+TOOL_FILE_PREFIXES = ("이동기록", "정리기록")
+
+
+def is_tool_dir(name):
+    return any(w in name.replace(" ", "") for w in TOOL_DIR_WORDS)
+
+
+def is_tool_file(path, folder=None):
+    p = Path(path)
+    if p.stem.startswith(TOOL_FILE_PREFIXES):
+        return True
+    parts = p.parent.parts
+    if folder:
+        try:
+            parts = p.parent.relative_to(folder).parts
+        except ValueError:
+            pass
+    return any(is_tool_dir(d) for d in parts)
+
+
+def archive_tool_items(db):
+    """예전에 들어온 파일 정리 기록을 한 번 보관으로 (지우지 않음: 보관 목록에서 볼 수 있음)."""
+    if db.get_meta("tool_files") == 1:
+        return 0
+    n = 0
+    for r in db.query("SELECT id, file_path FROM items WHERE source IN ('cool', 'edufine') AND file_path IS NOT NULL "
+                      "AND status != 'archived'"):
+        if "#" not in Path(r["file_path"]).name and is_tool_file(r["file_path"].replace("\\", "/")):
+            db.execute("UPDATE items SET status = 'archived' WHERE id = ?", (r["id"],))
+            n += 1
+    db.set_meta("tool_files", 1)
+    if n:
+        db.log(f"수신함: 파일 정리 도구의 이동 기록 {n}건을 보관으로 옮겼습니다")
+    return n
+
+
+def folder_title(text, path):
+    """쿨메신저 폴더 파일의 제목: '제목' 줄, 첫 줄이 너무 짧으면('2027년 울산과학관') 파일 이름."""
+    title = extract.subject_line(text)
+    if title:
+        return title
+    first = extract.make_title(text, "")
+    stem = P_EDU_PREFIX.sub("", path.stem).strip()
+    if len(first) < 12 and len(stem) > len(first):
+        return stem[:120]
+    return first or stem
+
+
+def retitle_cool_files(db):
+    """예전에 첫 줄을 그대로 제목으로 넣은 쿨메신저 폴더 파일을 한 번 folder_title 로 (손으로 고친 제목은 그대로)."""
+    if db.get_meta("cool_file_title") == 1:
+        return 0
+    n = 0
+    for r in db.query("SELECT id, title, body, file_path FROM items WHERE source = 'cool' AND file_path IS NOT NULL"):
+        if "#" in Path(r["file_path"]).name or r["title"] != extract.make_title(r["body"] or ""):
+            continue
+        new = folder_title(r["body"] or "", Path(r["file_path"].replace("\\", "/")))[:200]
+        if new and new != r["title"]:
+            db.execute("UPDATE items SET title = ? WHERE id = ?", (new, r["id"]))
+            n += 1
+    db.set_meta("cool_file_title", 1)
+    return n
+
+
 def scan_folder(db, source, folder, stats, retry_failed=False):
     folder = Path(folder)
     if not folder.is_dir():
@@ -211,9 +278,10 @@ def scan_folder(db, source, folder, stats, retry_failed=False):
         return
     files = []
     for root, dirs, names in os.walk(folder):
-        dirs[:] = [d for d in dirs if not d.startswith(".")]
+        dirs[:] = [d for d in dirs if not d.startswith(".") and not is_tool_dir(d)]
         for name in names:
-            if name.startswith(("~$", ".")) or Path(name).suffix.lower() not in SUPPORTED:
+            if name.startswith(("~$", ".")) or Path(name).suffix.lower() not in SUPPORTED \
+                    or Path(name).stem.startswith(TOOL_FILE_PREFIXES):
                 continue
             path = Path(root) / name
             try:  # 살펴보는 사이 지워졌거나 열 수 없는 파일은 건너뜀 (수집 전체가 멈추지 않게)
@@ -245,7 +313,7 @@ def scan_folder(db, source, folder, stats, retry_failed=False):
         try:
             text = read_document(long_path(path))
             received = datetime.fromtimestamp(st.st_mtime).strftime("%Y-%m-%d %H:%M:%S")
-            title = edufine_title(text, path.stem) if source == "edufine" else None
+            title = edufine_title(text, path.stem) if source == "edufine" else folder_title(text, path)
             res = add_text_item(db, source, text, title=title, received_at=received, file_path=key)
             if res:
                 item_id = res["id"]
@@ -309,7 +377,28 @@ def squash(s):
 
 
 def cool_title(title, body):
-    """쿨메신저 제목은 앞 몇 글자에서 잘려 있음 ('… 표창 관련 공') → 본문 첫 줄이 그 제목으로 시작하면 첫 줄로."""
+    """쿨메신저 쪽지 제목.
+    쿨메신저는 제목을 따로 안 쓰면 본문 앞 30글자 정도를 줄바꿈 없이 이어 제목으로 둠
+    ('2027년 인사자문위원 선출 안내 안녕하세요~ 안내드립', '안광수님이 보낸글 >>2026/11/30 15:35:4').
+    그런 제목이면 본문 첫머리 줄로 (답장 머리줄은 빼고, 새로 쓴 글이 없으면 '답장: 예전 글 첫 줄'). 0.6.34
+    보낸 사람이 직접 쓴 제목('[협조] …', '설문')은 그대로 두되, 본문 첫 줄이 그 제목으로 시작하면 첫 줄로."""
+    if not title:
+        return None
+    if squash(body).startswith(squash(title)) or extract.is_cool_head(title):
+        own, quoted = extract.split_reply(body)
+        lead = extract.lead_title(own)
+        if lead:
+            return lead
+        quoted_lead = extract.lead_title(quoted, short=2)
+        return f"답장: {quoted_lead}" if quoted_lead else title
+    first = extract.make_title(body)
+    if len(squash(first)) > len(squash(title)) and squash(first).startswith(squash(title)):
+        return first
+    return title
+
+
+def _old_cool_title(title, body):
+    """0.6.33 까지의 제목 규칙 (다시 정리할 때 손으로 고친 제목인지 가리는 데만 씀)."""
     if not title:
         return None
     first = extract.make_title(body)
@@ -318,7 +407,7 @@ def cool_title(title, body):
     return title
 
 
-CLEAN_VERSION = 2   # 0.5.10: 글자 꾸밈 태그 사이 빈칸 없애기·관련 공문 날짜 빼기·잘린 제목
+CLEAN_VERSION = 3   # 0.6.34: 본문 앞부분을 잘라 만든 제목·답장 머리줄 제목을 첫머리 줄로 / 0.5.10: 글자 꾸밈 태그 사이 빈칸 없애기·관련 공문 날짜 빼기·잘린 제목
 
 
 def cool_text(m):
@@ -396,7 +485,7 @@ def reclean_cool_items(db, path):
     key = f"cool_clean:{path}"
     if (db.get_meta(key) or 0) >= CLEAN_VERSION:
         return
-    rows = db.query("SELECT id, title, body, registered, received_at, file_path FROM items "
+    rows = db.query("SELECT id, title, body, summary, registered, received_at, file_path FROM items "
                     "WHERE source = 'cool' AND file_path LIKE ?", (f"{path}#%",))
     ids = {}
     for r in rows:
@@ -412,19 +501,109 @@ def reclean_cool_items(db, path):
             continue
         text = fix_surrogates(cool_text(m)).strip()
         title = cool_title(m["title"], m["body"]) or it["title"]
-        if text == it["body"] and title == it["title"]:
-            continue
+        if not (it["title"] in (m["title"], _old_cool_title(m["title"], m["body"]))
+                or extract.is_cool_head(it["title"]) or squash(m["body"]).startswith(squash(it["title"]))):
+            title = it["title"]   # 선생님이 손으로 고친 제목은 그대로
         ref = datetime.strptime(it["received_at"][:10], "%Y-%m-%d").date()
         a = extract.analyze(text, ref=ref, title=title)
+        if text == it["body"]:   # 본문 그대로: 제목·기본 요약만 (일정 후보는 손으로 고쳤을 수 있어 그대로)
+            summary = json.dumps(a["summary"], ensure_ascii=False)
+            if title != it["title"] or summary != it["summary"]:
+                db.execute("UPDATE items SET title = ?, summary = ? WHERE id = ?", (title, summary, item_id))
+                changed += 1
+            continue
         db.execute("UPDATE items SET title = ?, body = ?, summary = ?, doc_numbers = ?, content_hash = ? WHERE id = ?",
                    (a["title"], text, json.dumps(a["summary"], ensure_ascii=False),
                     json.dumps(a["doc_numbers"], ensure_ascii=False), content_hash(text), item_id))
         if not it["registered"]:  # 아직 달력에 넣지 않은 일정 후보만 새로 찾은 것으로
             db.replace_events(item_id, a["events"])
         changed += 1
+    drop_head_events(db)
     db.set_meta(key, CLEAN_VERSION)
     if changed:
         db.log(f"쿨메신저: 받은 쪽지 {changed}건을 읽기 쉽게 다시 정리했습니다")
+
+
+def drop_head_events(db):
+    """답장·전달 머리줄('…님이 보낸글 >>날짜')에서 잘못 뽑은 일정 후보를 지움 (0.6.34).
+    달력에 넣지 않았고, 끝냄·손으로 더함·고침이 없는 후보 가운데 내용이 머리줄인 것만."""
+    n = 0
+    for e in db.query("SELECT e.id, e.text, e.date, e.end_date, e.time, i.received_at FROM events e JOIN items i ON i.id = e.item_id "
+                      "WHERE i.source = 'cool' AND i.registered = 0 AND e.done = 0 AND e.source IS NULL "
+                      "AND (e.text LIKE '%보낸글%' OR e.text LIKE '%보낸 글%' OR e.text LIKE '%보낸 메시지%')"):
+        if not extract.is_cool_head(e["text"]) or e["end_date"]:
+            continue
+        try:   # 날짜·시각을 손으로 고쳤으면(머리줄에 없는 날짜·시각) 그대로 둠
+            ref = datetime.strptime(e["received_at"][:10], "%Y-%m-%d").date()
+        except (TypeError, ValueError):
+            continue
+        if e["date"] in {d.isoformat() for _, _, d, _ in extract.find_dates(e["text"], ref)} \
+                and (not e["time"] or e["time"][:5] in e["text"]):
+            db.execute("DELETE FROM events WHERE id = ?", (e["id"],))
+            n += 1
+    return n
+
+
+RESEND_MINUTES = 10   # 같은 사람이 이 시간 안에 앞 쪽지 내용을 담아 다시 보내면 앞 쪽지는 보관으로
+
+
+def memo_core(body):
+    """수신함 쪽지 글에서 새로 쓴 본문만 (끝의 보낸 사람 줄·첨부 이름 줄·답장 아래 인용한 예전 글을 뺌), 빈칸 없이."""
+    body = re.sub(r"\n*\(보낸 사람: [^\n]*\)\s*$", "", body or "")
+    body = body.split("\n\n" + coolmsg.FILES_LABEL)[0]
+    return squash(extract.split_reply(body)[0])
+
+
+def memo_files(body):
+    """수신함 쪽지 글의 첨부 파일 이름들."""
+    m = re.search(re.escape(coolmsg.FILES_LABEL) + r" ([^\n]*)\)", body or "")
+    return {f.strip() for f in m.group(1).split(", ")} if m else set()
+
+
+def sender_of(body):
+    m = re.search(r"\(보낸 사람: ([^\n]*)\)\s*$", body or "")
+    return m.group(1) if m else ""
+
+
+def archive_resent(db, item_id, body, received_at):
+    """같은 사람이 곧바로 다시 보낸 쪽지 ('설문' 09:08 → '설문부탁드립니다~~ [설문] …' 09:09): 새 쪽지가 앞 쪽지
+    내용을 그대로 담고 있으면 앞 쪽지를 '보관'으로 옮겨 수신함에 한 줄만 보이게 (0.6.34). 지우지 않음."""
+    sender, core, files = sender_of(body), memo_core(body), memo_files(body)
+    if not sender or len(core) < 4:
+        return 0
+    try:
+        t = datetime.strptime(received_at[:19], "%Y-%m-%d %H:%M:%S")
+    except (TypeError, ValueError):
+        return 0
+    since = (t - timedelta(minutes=RESEND_MINUTES)).strftime("%Y-%m-%d %H:%M:%S")
+    n = 0
+    # 달력에 넣은 쪽지는 보관하면 일정이 달력·브리핑에서 빠지므로 그대로 둠
+    # 사진이 든 쪽지는 사진을 비교할 수 없어 그대로, 받은 시각이 같으면 먼저 저장된 것만 '앞 쪽지'
+    for r in db.query("SELECT id, body FROM items WHERE source = 'cool' AND id != ? AND status IN ('new', 'read') "
+                      "AND registered = 0 AND (images IS NULL OR images IN ('', '[]')) AND received_at >= ? "
+                      "AND (received_at < ? OR (received_at = ? AND id < ?))",
+                      (item_id, since, received_at[:19], received_at[:19], item_id)):
+        old = memo_core(r["body"])
+        if sender_of(r["body"]) == sender and len(old) >= 4 and old in core \
+                and memo_files(r["body"]) <= files:   # 앞 쪽지 첨부가 새 쪽지에 다 있어야 같은 자료
+            db.execute("UPDATE items SET status = 'archived' WHERE id = ?", (r["id"],))
+            n += 1
+    return n
+
+
+def archive_resent_all(db):
+    """예전에 받은 쪽지에도 한 번 (최근 60일)."""
+    if db.get_meta("cool_resent") == 1:
+        return 0
+    since = (datetime.now() - timedelta(days=60)).strftime("%Y-%m-%d")
+    n = 0
+    for r in db.query("SELECT id, body, received_at FROM items WHERE source = 'cool' AND status IN ('new', 'read') "
+                      "AND received_at >= ? ORDER BY received_at DESC", (since,)):
+        n += archive_resent(db, r["id"], r["body"], r["received_at"])
+    db.set_meta("cool_resent", 1)
+    if n:
+        db.log(f"쿨메신저: 곧바로 다시 보낸 쪽지의 앞 쪽지 {n}건을 보관으로 옮겼습니다")
+    return n
 
 
 def cool_me(name, path):
@@ -456,11 +635,16 @@ def scan_cool_memo(db, name, stats, path=""):
         res = add_text_item(db, "cool_sent" if sent else "cool", text, title=cool_title(m["title"], m["body"]), received_at=received,
                             file_path=f"{path}#{m['rowid']}", images=m.get("images") or [])
         if res and not sent:   # 내가 보낸 쪽지는 새 자료 수·알림에 세지 않음
+            archive_resent(db, res["id"], text, received)
             stats["items"] += 1
             stats["events"] += res["events"]
             stats["deadlines"] += res["deadlines"]
             stats["new_ids"].append(res["id"])
     db.set_meta(key, top)
+    try:
+        archive_resent_all(db)
+    except Exception as e:
+        stats["errors"].append(f"쿨메신저: 다시 보낸 쪽지 정리 실패 ({type(e).__name__}: {e})")
     try:
         scan_cool_sent(db, path, stats)
     except Exception as e:   # 보낸 쪽지를 못 읽어도 받은 쪽지는 그대로 (다음 수집 때 다시 시도)
@@ -494,6 +678,8 @@ class Collector:
                                    self.config["coolmessenger_path"])
                 try:
                     retitle_edufine(self.db)
+                    archive_tool_items(self.db)
+                    retitle_cool_files(self.db)
                     drop_admin_events(self.db)
                     rescan_events(self.db)
                 except Exception as e:  # 예전 자료 정리가 실패해도 수집은 계속

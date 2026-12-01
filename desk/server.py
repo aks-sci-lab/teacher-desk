@@ -963,6 +963,8 @@ def list_items(app, q, body):
     if q.get("source"):
         sql += " AND i.source = ?"
         args.append(q["source"])
+    else:   # 0.6.34 '받은 자료 전체'에는 내가 보낸 쪽지를 섞지 않음 ('쿨메신저 보냄'을 누르면 보임)
+        sql += " AND i.source != 'cool_sent'"
     status = q.get("status") or "active"
     if status == "active":
         sql += " AND i.status IN ('new', 'read')"
