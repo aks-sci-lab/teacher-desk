@@ -148,6 +148,7 @@ def read_bytes(name, data):
 STREAM_READS_PER_INDEX = 100       # 0.6.36 동기화 폴더(구글 드라이브 스트리밍·이름만 있는 파일): 한 번 누를 때 새로 읽는 수
 STREAM_MAX_BYTES = 30 * 1024 * 1024  # 동기화 폴더에서 이보다 큰 파일은 읽지 않음 (내려받기가 큼)
 STREAM_PAUSE = 0.2                   # 동기화 폴더 파일을 읽을 때마다 잠깐 쉼
+ERROR_FILES_SHOWN = 20   # 0.6.49 색인 결과에 읽지 못한 파일 이름을 이만큼 보여 줌
 RESUMMARY_MAX = 100   # 0.6.35 예전 모양 요약을 새 모양으로 다시 만드는 것은 한 번에 이만큼 (PC 부담)
 
 
@@ -163,7 +164,7 @@ def index_folder(db, folder, summarize=None, progress=None, stop=None, resummari
         filetags.clear_all(db)
     files, skipped = scan(folder)
     st = {"files": len(files), "skipped": skipped, "new": 0, "unchanged": 0, "errors": 0, "summarized": 0,
-          "removed": 0, "limit": len(files) >= MAX_FILES, "resummarized": 0, "old_left": 0}
+          "removed": 0, "limit": len(files) >= MAX_FILES, "resummarized": 0, "old_left": 0, "error_files": []}
     seen = set()
     present = {p.relative_to(folder).as_posix() for p in files}
     from .cloudfs import is_stream, needs_download
@@ -177,7 +178,7 @@ def index_folder(db, folder, summarize=None, progress=None, stop=None, resummari
         rel = p.relative_to(folder).as_posix()
         seen.add(rel)
         if progress:
-            progress(n, len(files), rel)
+            progress(n, len(files), rel, st["new"])
         stat = None
         try:
             stat = p.stat()
@@ -246,17 +247,27 @@ def index_folder(db, folder, summarize=None, progress=None, stop=None, resummari
                     error = "글자가 없음 (스캔한 그림 pdf 이면 글을 읽을 수 없음)"
             except docs.DocError as e:
                 error = str(e)
+            except Exception as e:  # 0.6.49 예상 못 한 오류도 이 파일만 건너뜀 (전체 색인은 계속)
+                error = f"읽을 수 없음 ({type(e).__name__})"
+                applog.exception("folderdoc", "색인 파일 읽기", e)
             st["new"] += 1
         summary_at = None
         if summarize and text.strip() and not error:
             if stop and stop():
                 st["stopped"] = True
             else:
-                summary = summarize(rel, text) or summary   # 다시 요약이 실패하면 예전 요약을 그대로
-                summary_at = datetime.now().strftime("%Y-%m-%d %H:%M")
-                st["summarized"] += 1
+                try:
+                    summary = summarize(rel, text) or summary   # 다시 요약이 실패하면 예전 요약을 그대로
+                    summary_at = datetime.now().strftime("%Y-%m-%d %H:%M")
+                    st["summarized"] += 1
+                except ai.AIError:
+                    raise   # AI 가 꺼짐·연결 안 됨: 남은 파일도 안 되므로 멈춤 (읽은 것은 저장됨)
+                except Exception as e:  # 0.6.49 이 파일 요약만 건너뜀
+                    applog.exception("folderdoc", "색인 AI 요약", e)
         if error:
             st["errors"] += 1
+            if len(st["error_files"]) < ERROR_FILES_SHOWN:
+                st["error_files"].append({"path": rel, "error": error})
         db.execute("INSERT INTO folder_files(path, folder, size, mtime, hash, text, summary, error, chars, indexed_at, "
                    "summary_at) VALUES(?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(path) DO UPDATE SET folder = excluded.folder, "
                    "size = excluded.size, mtime = excluded.mtime, hash = excluded.hash, text = excluded.text, "
@@ -762,14 +773,25 @@ class Job:
                         raise
                     return None   # 이 파일만 건너뜀
 
-        def progress(done, total, rel):
+        def progress(done, total, rel, fresh=0):
             with self.lock:
-                self.progress = {"done": done, "total": total, "file": rel}
+                self.progress = {"done": done, "total": total, "file": rel, "fresh": fresh}
 
         def fn():
             t0 = time.monotonic()
             with low_priority():
-                st = index_folder(self.db, folder, summarize, progress, self.stop_event.is_set, resummarize=resummarize)
+                try:
+                    st = index_folder(self.db, folder, summarize, progress, self.stop_event.is_set, resummarize=resummarize)
+                except Exception as e:
+                    # 0.6.49 멈춘 자리(파일 이름)를 오류 문구에. 그 앞까지 읽은 파일은 저장되어 있어 다시 누르면 이어서 읽음
+                    with self.lock:
+                        at = (self.progress or {}).get("file") or ""
+                    if isinstance(e, (FolderDocError, ai.AIError)):
+                        raise
+                    applog.exception("folderdoc", "색인", e)
+                    self.db.log(f"문서 작성 index 오류: {type(e).__name__}: {e}", "error")
+                    raise FolderDocError(f"색인 중 오류: {type(e).__name__}" + (f" ({at} 읽던 중)" if at else "")
+                                         + " · 그 앞까지 읽은 파일은 저장됨, [다시 읽기]로 이어서") from e
                 with self.lock:
                     self.progress = {"done": st["files"], "total": st["files"], "file": "태그 붙이는 중"}
                 from . import filetags   # 0.6.37 읽어 둔 내용으로 파일 태그 (파일을 새로 열지 않음)

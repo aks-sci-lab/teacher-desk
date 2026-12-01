@@ -415,7 +415,7 @@ function build() {
     };
     const historyBtn = el('button.icon-btn', { type: 'button', title: '저장한 대화 보기', 'aria-label': '저장한 대화', onclick: openHistory }, '🕘');
     const gear = el('button.icon-btn', { type: 'button', title: 'AI 사용 방식 바꾸기 (AI 질문 화면)', 'aria-label': 'AI 설정', onclick: () => showView('ai') }, '⚙');
-    // 📌 고정: 켜면 예전처럼 오른쪽에 늘 붙어 있고, 끄면 오른쪽 끝에서 밀려나오는 창 (0.6.48)
+    // 📌 고정: 켜면 예전처럼 오른쪽에 늘 붙어 있고, 끄면 오른쪽 끝에서 밀려나오는 창 (0.6.50)
     const pin = el('button.icon-btn.dock-pin', { type: 'button', onclick: () => {
         const pinned = !getLayout().dockPinned;
         setLayout({ dockPinned: pinned });
@@ -466,7 +466,7 @@ function build() {
 build();
 helperRender?.();
 
-// ---------------------------------------------------------------- 밀려나오는 창 (0.6.48)
+// ---------------------------------------------------------------- 밀려나오는 창 (0.6.50)
 // 선생님 제안: 마우스가 오른쪽 끝에 가면 옆에서 밀려나오는 창.
 // - 오른쪽 끝 얇은 'AI' 띠에 마우스를 1초 올려 두면 밀려나옴 → 5초 동안 누르거나 쓰지 않으면 다시 들어감
 //   (창 위에 마우스가 있는 동안은 읽는 중으로 보고 기다렸다가, 창 밖으로 나간 뒤 5초)

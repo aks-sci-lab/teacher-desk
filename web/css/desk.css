@@ -633,7 +633,7 @@ body.layout-edit [data-region]::after {
     display: flex;
     min-height: 0;
 }
-/* 0.6.48 밀려나오는 창 (📌 고정을 끈 기본 모양): 오른쪽 끝 얇은 'AI' 띠 + 그 위로 밀려나오는 채팅창
+/* 0.6.50 밀려나오는 창 (📌 고정을 끈 기본 모양): 오른쪽 끝 얇은 'AI' 띠 + 그 위로 밀려나오는 채팅창
    띠가 작업 영역 오른쪽에 자리를 차지하므로 화면의 스크롤 막대와 겹치지 않음 */
 #dock-rail { display: none; }
 #app.dock-float #split-dock { display: none; }
