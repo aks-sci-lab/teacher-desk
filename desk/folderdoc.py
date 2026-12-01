@@ -157,7 +157,10 @@ def index_folder(db, folder, summarize=None, progress=None, stop=None, resummari
     ensure_schema(db)
     folder = check_folder(folder)
     key = str(folder)
-    db.execute("DELETE FROM folder_files WHERE folder != ?", (key,))   # 다른 폴더의 옛 색인
+    if db.one("SELECT 1 FROM folder_files WHERE folder != ? LIMIT 1", (key,)):
+        db.execute("DELETE FROM folder_files WHERE folder != ?", (key,))   # 다른 폴더의 옛 색인
+        from . import filetags   # 0.6.37 옛 폴더의 태그도 (같은 상대 경로의 새 파일에 넘어가지 않게)
+        filetags.clear_all(db)
     files, skipped = scan(folder)
     st = {"files": len(files), "skipped": skipped, "new": 0, "unchanged": 0, "errors": 0, "summarized": 0,
           "removed": 0, "limit": len(files) >= MAX_FILES, "resummarized": 0, "old_left": 0}

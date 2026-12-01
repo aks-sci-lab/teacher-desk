@@ -208,6 +208,15 @@ def retag(db, stop=None):
         _retag_lock.release()
 
 
+def clear_all(db):
+    """업무 폴더를 바꿔 옛 색인을 지울 때: 태그·계산 상태도 모두 지움."""
+    ensure_schema(db)
+    with db.lock:
+        db.conn.execute("DELETE FROM file_tags")
+        db.conn.execute("DELETE FROM file_tag_state")
+        db.conn.commit()
+
+
 def rename_path(db, old, new):
     """색인이 옮긴 파일을 알아봤을 때(folderdoc): 태그도 따라가게."""
     ensure_schema(db)

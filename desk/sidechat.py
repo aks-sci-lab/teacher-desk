@@ -35,9 +35,15 @@ def _clip(text, limit):
     return text if len(text) <= limit else text[:limit] + " …(이하 생략)"
 
 
-def folder_context(db, question):
-    """업무 폴더 색인에서 질문과 관계있는 파일 → (붙일 글, [경로]). 색인이 없거나 맞는 파일이 없으면 ('', [])."""
+def folder_context(db, question, folder=None):
+    """업무 폴더 색인에서 질문과 관계있는 파일 → (붙일 글, [경로]). 색인이 없거나 맞는 파일이 없으면 ('', []).
+    folder: 지금 설정의 업무 폴더. 비었거나 색인이 다른(바꾸기 전) 폴더 것이면 보내지 않음."""
     from . import folderdoc
+    if not folder:
+        return "", []
+    folderdoc.ensure_schema(db)
+    if db.one("SELECT 1 FROM folder_files WHERE folder != ? LIMIT 1", (folderdoc.index_key(folder),)):
+        return "", []
     try:
         found = folderdoc.search(db, question, limit=FOLDER_FILES)
     except Exception:  # 색인이 아직 없어도 채팅은 그대로
@@ -83,7 +89,7 @@ def ask(db, config, question, screen="", view="", history=(), today=None, use_fo
     if ai.work_provider(config) == "local":
         ai.check_local(base)
     names = [s["name"] for s in db.students()]
-    folder, paths = folder_context(db, question) if use_folder else ("", [])
+    folder, paths = folder_context(db, question, config["folderdoc_folder"]) if use_folder else ("", [])
     prompt = ai.mask_names(build_prompt(question, screen, view, history, today, folder), names)
     model = ai.pick_model(config)
     text = ai.ask(base, model, prompt, timeout=TIMEOUT, system=SYSTEM_CHAT, max_tokens=1200, db=db)

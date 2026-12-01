@@ -122,6 +122,15 @@ class TagTests(unittest.TestCase):
         filetags.retag(self.db)
         self.assertEqual(self.tags("옮긴 메모.txt"), {})
 
+    def test_folder_change_clears_tags(self):
+        filetags.retag(self.db)
+        filetags.add_tag(self.db, "메모.txt", "내꺼")
+        other = Path(self.env.tmp.name) / "다른업무"
+        put(other, "메모.txt", "다른 폴더 메모", Y2026)
+        folderdoc.index_folder(self.db, other)
+        filetags.retag(self.db)
+        self.assertNotIn("내꺼", self.tags("메모.txt"))
+
     def test_file_path_stays_in_folder(self):
         filetags.retag(self.db)
         p = filetags.file_path(self.db, str(self.root), "메모.txt")
@@ -148,7 +157,9 @@ class TagTests(unittest.TestCase):
         self.assertEqual([f["path"] for f in r["files"]], ["양식/협의회 회의록 서식.txt"])
 
     def test_chat_folder_context(self):
-        text, paths = sidechat.folder_context(self.db, "현장체험학습 안전교육 준비")
+        self.assertEqual(sidechat.folder_context(self.db, "현장체험학습 안전교육 준비"), ("", []))   # 폴더 설정 없음
+        self.assertEqual(sidechat.folder_context(self.db, "현장체험학습 안전교육 준비", str(self.root / "다른")), ("", []))
+        text, paths = sidechat.folder_context(self.db, "현장체험학습 안전교육 준비", str(self.root))
         self.assertIn("2026학년도/행사·체험학습/현장체험학습 계획서.txt", paths)
         self.assertIn("안전교육", text)
         self.assertLessEqual(len(text), sidechat.FOLDER_CHARS + 200)
@@ -168,7 +179,8 @@ class ChatFolderAskTests(unittest.TestCase):
             root = Path(env.tmp.name) / "업무"
             put(root, "상담 기록.txt", "가짜하나 학생 상담 기록\n진로 상담 진로 희망 조사", Y2026)
             folderdoc.index_folder(env.db, root)
-            cfg = {"ai_enabled": True, "ai_base": "http://127.0.0.1:1234/v1", "ai_work_provider": "local"}
+            cfg = {"ai_enabled": True, "ai_base": "http://127.0.0.1:1234/v1", "ai_work_provider": "local",
+                   "folderdoc_folder": str(root)}
             sent = {}
 
             def fake_ask(base, model, prompt, **kw):
