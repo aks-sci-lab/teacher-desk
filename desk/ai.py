@@ -524,6 +524,20 @@ ITEM_INSTRUCTION = """아래 자료 한 건을 이 형식으로만 요약해 줘
 """
 ITEM_CHARS = 3500
 
+# 0.6.35 업무 폴더 파일(문서 작성 색인)은 정해진 모양으로: 검색·문서 작성·파일 정리에 바로 쓰기 좋게
+FOLDER_INSTRUCTION = """아래 업무 파일 한 건을 이 형식으로만 요약해 줘 (앞뒤 인사말 없이, 여섯 줄 모두 쓰기, 모르면 '없음').
+
+한 줄 요약: (40자 안쪽)
+업무 이름: (예: 2학기 교과협의회, 현장체험학습 결과 보고)
+날짜·기한: (원문 그대로)
+대상: (누구를 위한·누가 하는 일인지)
+제출처: (어디에·누구에게 내는지)
+할 일: (교사가 할 일 한두 가지)
+
+자료:
+"""
+FOLDER_KEYS = ("한 줄 요약", "업무 이름", "날짜·기한", "대상", "제출처", "할 일")
+
 # 0.6.8 쿨메신저 쪽지는 선생님이 정한 다섯 칸으로 요약 (선생님 요청 2026-11-17, 텔레그램에도 이 모양으로 보냄)
 COOL_INSTRUCTION = """아래 쿨메신저 쪽지 한 건을 이 다섯 줄 형식으로만 요약해 줘 (앞뒤 인사말 없이, 다섯 줄 모두 쓰기).
 
@@ -660,6 +674,20 @@ def item_ai(db, it, job=None):
     return {"text": it.get("ai_summary") or "", "at": it.get("ai_summary_at"), "model": it.get("ai_summary_model"),
             "stale": bool(it.get("ai_summary")) and not fresh, "running": bool(st.get("running")),
             "queued": st.get("queued", 0), "error": st.get("error"), "part": st.get("part")}
+
+
+def folder_field(text, key):
+    """정해진 모양 요약(0.6.35)에서 한 칸의 글 ('없음'이면 빈 글)."""
+    for line in (text or "").splitlines():
+        m = re.match(r"\s*[-*•·]?\s*\**\s*" + re.escape(key).replace("\\ ", r"\s*") + r"\s*\**\s*[:：]\s*(.*)", line)
+        if m:
+            v = m.group(1).strip()
+            return "" if v in NONE_WORDS or v in ("없음.", "모름.") else v
+    return ""
+
+
+def is_folder_format(text):
+    return bool(folder_field(text, "업무 이름") or re.search(r"업무\s*이름\s*[:：]", text or ""))
 
 
 def summary_line(text):
@@ -910,7 +938,8 @@ def summarize_item(base, model, it, body, names, size=ITEM_CHARS, db=None, progr
     """
     source = SOURCE_NAMES.get(it["source"], it["source"])
     title = it["title"] or ""
-    instruction = COOL_INSTRUCTION if it["source"] == "cool" else ITEM_INSTRUCTION
+    instruction = (COOL_INSTRUCTION if it["source"] == "cool" else FOLDER_INSTRUCTION if it["source"] == "folder"
+                   else ITEM_INSTRUCTION)
     chunks = split_chunks(body, size)
     if len(chunks) <= 1:
         prompt = mask_names(f"{instruction}[{source}] {title}\n{body}", names)

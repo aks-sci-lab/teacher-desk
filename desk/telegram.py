@@ -58,7 +58,8 @@ HELP = (
     "📝 문서 작성 — /문서 2학기 과학과 협의회 회의록 → 관련 파일 고르기 → 새 docx, 또는 서식(hwp·hwpx·docx)을 보내면 그 칸에 채움\n"
     "   참고자료 — 문서 작성 중에 파일(hwp·hwpx·docx·pdf·xlsx·txt)·사진을 보내거나 '참고 내용' 을 보내면 함께 참고\n"
     "   /색인 — 업무 폴더 색인을 지금 만들기 (보낼 때만 돎, '/색인 AI' 는 AI 요약도)\n"
-    "📂 파일 정리 — /정리 → 종류별·연월별·주제별 고르기 → 미리보기 → [옮기기] (업무 폴더 안에서 옮기기만, 지우지 않음)\n"
+    "📂 파일 정리 — /정리 → 종류별·연월별·주제별·🤖 AI 분류 고르기 → 미리보기 → [옮기기] (업무 폴더 안에서 옮기기만, 지우지 않음)\n"
+    "   매주 금요일 방과 후 AI 분류 미리보기가 옵니다 ([옮기기]를 눌러야 옮김, 설정에서 끔)\n"
     "   /정리 되돌리기 — 마지막 정리를 제자리로\n"
     "📎 파일 보내기 — 문서 작성 중이면 서식(칸 채우기) 또는 참고자료 · 통화·문자 기록 파일은 업무 데스크에 저장 (설정에서 켠 경우)\n"
     "\n⚙ 기타: 메뉴 · 도움말 · 취소 · 상태 · 업데이트(새 버전 확인·바꾸기)\n"
@@ -2639,29 +2640,55 @@ class Bot:
                                {"text": "취소", "callback_data": "fo:x"}]])
             return text
         mode = {"종류": "type", "종류별": "type", "연월": "month", "연월별": "month", "월별": "month",
-                "주제": "keyword", "주제별": "keyword", "낱말": "keyword"}.get(arg)
+                "주제": "keyword", "주제별": "keyword", "낱말": "keyword",
+                "ai": "ai", "AI": "ai", "에이아이": "ai", "AI 분류": "ai", "자동": "ai"}.get(arg)
         if mode:
             return self.tidy_preview(cid, mode)
         folder = self.config["folderdoc_folder"] or "(아직 없음 — 앱의 문서 작성에서 업무 폴더를 고르세요)"
         rules = "있음" if self.fileorg.rules() else "없음 (앱의 문서 작성 → 파일 정리에서 적습니다)"
         text = (f"📂 파일 정리 — 업무 폴더: {folder}\n어떻게 정리할까요? 먼저 미리보기만 보여 드리고, "
-                f"[옮기기]를 눌러야 옮깁니다. 지우거나 덮어쓰지 않습니다.\n주제별 규칙: {rules}")
+                f"[옮기기]를 눌러야 옮깁니다. 지우거나 덮어쓰지 않습니다.\n주제별 규칙: {rules}\n"
+                "🤖 AI 분류는 파일 이름과 색인 요약만 보고 정한 폴더 안에서만 나눕니다 (폴더 목록은 앱의 문서 작성 → 파일 정리).")
         self.send(text, cid, [[{"text": "📑 종류별", "callback_data": "fo:p:type"}, {"text": "📅 연월별", "callback_data": "fo:p:month"},
                            {"text": "🏷 주제별", "callback_data": "fo:p:keyword"}],
+                          [{"text": "🤖 AI 분류 (정한 폴더 안에서만)", "callback_data": "fo:p:ai"}],
                           [{"text": "↩ 마지막 정리 되돌리기", "callback_data": "fo:ul"}, {"text": "취소", "callback_data": "fo:x"}]])
         return text
 
     def tidy_preview(self, cid, mode, message_id=None):
+        if mode == "ai":   # 0.6.35 AI 를 여러 번 부르므로 뒤에서 만들고, 끝나면 미리보기를 보냄
+            try:
+                self.fileorg.start_ai_preview(on_done=lambda plan, err: self.tidy_ai_done(cid, plan, err))
+            except Exception as e:   # OrgError · AI 가 꺼져 있음 등
+                return self.reply(cid, f"AI 분류 미리보기를 만들지 못했습니다: {self.mask_always(str(e))}")
+            return self.show(cid, message_id, "🤖 AI 가 파일 이름과 색인 요약만 보고 나누는 중입니다 (파일은 열지 않음). "
+                             "끝나면 미리보기를 보내 드립니다.", [])
         try:
             plan = self.fileorg.preview(mode)
         except fileorg.OrgError as e:
             return self.reply(cid, f"정리 미리보기를 만들지 못했습니다: {e}")
+        return self.tidy_send_plan(cid, plan, message_id)
+
+    def tidy_ai_done(self, cid, plan, err):
+        if err:
+            return self.reply(cid, f"⚠ AI 분류 미리보기를 만들지 못했습니다: {self.mask_always(err)}")
+        return self.tidy_send_plan(cid, plan)
+
+    def tidy_send_plan(self, cid, plan, message_id=None, weekly=False):
+        """미리보기와 [옮기기] 단추 (금요일 자동 미리보기도, 0.6.35)."""
         text = self.mask(fileorg.summary_text(plan))
+        if weekly:
+            text = "🗓 금요일 업무 폴더 정리 제안 (아직 아무것도 옮기지 않았습니다)\n" + text
         if not plan["moves"]:
-            return self.show(cid, message_id, text, [])
-        return self.show(cid, message_id, text + "\n\n옮길까요? (30분 안에)",
-                         [[{"text": f"✅ {len(plan['moves'])}개 옮기기", "callback_data": f"fo:a:{plan['id']}"},
-                           {"text": "취소", "callback_data": "fo:x"}]])
+            return self.show(cid, message_id, text, []) if cid else None
+        ttl = plan.get("ttl", fileorg.PLAN_TTL)
+        when = "30분 안에" if ttl <= fileorg.PLAN_TTL else "하루 안에" if ttl <= fileorg.AI_PLAN_TTL else "월요일까지"
+        buttons = [[{"text": f"✅ {len(plan['moves'])}개 옮기기", "callback_data": f"fo:a:{plan['id']}"},
+                    {"text": "취소", "callback_data": "fo:x"}]]
+        text += f"\n\n옮길까요? ({when}, 그사이 바뀐 파일은 건너뜀)"
+        if cid is None:
+            return self.send(text, None, buttons)
+        return self.show(cid, message_id, text, buttons)
 
     def tidy_button(self, cid, rest, message_id):
         if not self.fileorg:

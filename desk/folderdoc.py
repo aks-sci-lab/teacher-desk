@@ -143,15 +143,19 @@ def read_bytes(name, data):
     return docs.read_bytes(name, data)
 
 
-def index_folder(db, folder, summarize=None, progress=None, stop=None):
-    """폴더를 색인. summarize(rel, text) 가 있으면 AI 요약도 (요약이 이미 있고 파일이 그대로면 건너뜀)."""
+RESUMMARY_MAX = 100   # 0.6.35 예전 모양 요약을 새 모양으로 다시 만드는 것은 한 번에 이만큼 (PC 부담)
+
+
+def index_folder(db, folder, summarize=None, progress=None, stop=None, resummarize=False):
+    """폴더를 색인. summarize(rel, text) 가 있으면 AI 요약도 (요약이 이미 있고 파일이 그대로면 건너뜀).
+    resummarize: 예전 모양(업무 이름 칸 없음) 요약도 새 모양으로 다시 (한 번에 RESUMMARY_MAX 개)."""
     ensure_schema(db)
     folder = check_folder(folder)
     key = str(folder)
     db.execute("DELETE FROM folder_files WHERE folder != ?", (key,))   # 다른 폴더의 옛 색인
     files, skipped = scan(folder)
     st = {"files": len(files), "skipped": skipped, "new": 0, "unchanged": 0, "errors": 0, "summarized": 0,
-          "removed": 0, "limit": len(files) >= MAX_FILES}
+          "removed": 0, "limit": len(files) >= MAX_FILES, "resummarized": 0, "old_left": 0}
     seen = set()
     present = {p.relative_to(folder).as_posix() for p in files}
     for n, p in enumerate(files):
@@ -181,6 +185,12 @@ def index_folder(db, folder, summarize=None, progress=None, stop=None):
                 st["moved"] = st.get("moved", 0) + 1
                 continue
         need_summary = summarize and not (old and old["summary"]) and not (old and old["error"])
+        if summarize and old and old["summary"] and not old["error"] and not ai.is_folder_format(old["summary"]):
+            if resummarize and st["resummarized"] < RESUMMARY_MAX:
+                need_summary = True
+                st["resummarized"] += 1
+            else:
+                st["old_left"] += 1
         if same and not need_summary:
             if old and (old["size"], old["mtime"]) != (stat.st_size, stat.st_mtime):
                 db.execute("UPDATE folder_files SET size = ?, mtime = ? WHERE path = ?", (stat.st_size, stat.st_mtime, rel))
@@ -202,7 +212,7 @@ def index_folder(db, folder, summarize=None, progress=None, stop=None):
             if stop and stop():
                 st["stopped"] = True
             else:
-                summary = summarize(rel, text)
+                summary = summarize(rel, text) or summary   # 다시 요약이 실패하면 예전 요약을 그대로
                 summary_at = datetime.now().strftime("%Y-%m-%d %H:%M")
                 st["summarized"] += 1
         if error:
@@ -257,16 +267,64 @@ def counts(db):
 
 
 # ---------------- 찾기 ----------------
-def search(db, task, limit=8):
-    """작업 내용과 관계있는 파일 (점수 높은 순)."""
+YEAR_DIR = re.compile(r"^(20\d\d)학년도$")
+EDITABLE_FORMS = (".hwp", ".hwpx", ".docx")
+SAME_CATEGORY_BOOST = 1.2
+
+
+def school_year(ts=None):
+    d = datetime.fromtimestamp(ts) if ts else datetime.now()
+    return d.year if d.month >= 3 else d.year - 1
+
+
+def category_of(path):
+    """정리된 폴더 이름 = 분류 (0.6.35). '2026학년도/과학과·협의회/회의록.hwp' → '과학과·협의회'."""
+    parts = [x for x in Path(path).parts[:-1] if not YEAR_DIR.match(x)]
+    return parts[0] if parts else ""
+
+
+def year_of(path, mtime):
+    """학년도: 경로에 'NNNN학년도' 폴더가 있으면 그것, 없으면 파일을 고친 날로 (3월 시작)."""
+    for x in Path(path).parts[:-1]:
+        m = YEAR_DIR.match(x)
+        if m:
+            return int(m.group(1))
+    return school_year(mtime) if mtime else None
+
+
+def index_key(folder):
+    """색인할 때 folder_files.folder 에 적는 값 (index_folder 와 같게)."""
+    return str(Path(folder))
+
+
+def hint_rows(db, folder):
+    """파일 정리 AI 분류에 줄 (경로, 요약 한 줄 + 업무 이름). 지금 업무 폴더의 색인만 — 파일을 새로 열지 않음."""
+    ensure_schema(db)
+    out = []
+    for r in db.query("SELECT path, summary FROM folder_files WHERE folder = ? AND summary IS NOT NULL AND summary != ''",
+                      (index_key(folder),)):
+        line = ai.summary_line(r["summary"])
+        work = ai.folder_field(r["summary"], "업무 이름")
+        out.append((r["path"], " / ".join(x for x in (work, line) if x)))
+    return out
+
+
+def _path_words(path):
+    """찾기 점수용 경로 글: 폴더 이름(=분류)까지 함께, 학년도 폴더·확장자는 빼고."""
+    parts = [x for x in Path(path).parts[:-1] if not YEAR_DIR.match(x)] + [Path(path).stem]
+    return " ".join(parts).replace("_", " ")
+
+
+def search(db, task, limit=8, detail=False):
+    """작업 내용과 관계있는 파일 (점수 높은 순). detail=True 면 분류·서식 추천도 함께 (0.6.35)."""
     ensure_schema(db)
     terms = query_terms(task)
-    rows = db.query("SELECT path, text, summary FROM folder_files WHERE error IS NULL")
+    rows = db.query("SELECT path, text, summary, mtime FROM folder_files WHERE error IS NULL")
     if not rows or not terms:
-        return []
+        return {"files": [], "category": "", "form_suggest": None} if detail else []
     docs_bg = []
     for r in rows:
-        d = {"path": Counter(bigrams(Path(r["path"]).stem.replace("_", " "))),
+        d = {"path": Counter(bigrams(_path_words(r["path"]))),
              "text": Counter(bigrams(r["text"])), "summary": Counter(bigrams(r["summary"]))}
         docs_bg.append((r, d))
     n = len(docs_bg)
@@ -297,9 +355,41 @@ def search(db, task, limit=8):
         if s > 0:
             scored.append((s, r))
     scored.sort(key=lambda x: -x[0])
+    # 0.6.35 분류: 위쪽 파일들이 가장 많이 든 정리 폴더 → 같은 분류 파일을 조금 앞으로
+    category = guess_category([(s, r["path"]) for s, r in scored[:8]])
+    if category:
+        scored = sorted(((s * (SAME_CATEGORY_BOOST if category_of(r["path"]) == category else 1), r) for s, r in scored),
+                        key=lambda x: -x[0])
     top = scored[0][0] if scored else 1
-    return [{"path": r["path"], "score": round(s / top, 2), "summary": ai.summary_line(r["summary"]),
-             "snippet": _snippet(r["text"], terms)} for s, r in scored[:limit]]
+    files = [{"path": r["path"], "score": round(s / top, 2), "summary": ai.summary_line(r["summary"]),
+              "snippet": _snippet(r["text"], terms), "category": category_of(r["path"]),
+              "year": year_of(r["path"], r["mtime"]),
+              "form_ok": Path(r["path"]).suffix.lower() in EDITABLE_FORMS} for s, r in scored[:limit]]
+    if not detail:
+        return files
+    return {"files": files, "category": category, "form_suggest": form_suggest(files, category)}
+
+
+def guess_category(scored_paths):
+    """[(점수, 경로)] → 점수 합이 가장 큰 분류 (분류 폴더가 없으면 '')."""
+    total = Counter()
+    for s, path in scored_paths:
+        c = category_of(path)
+        if c:
+            total[c] += s
+    if not total:
+        return ""
+    best, val = total.most_common(1)[0]
+    return best if val >= 0.4 * sum(s for s, _ in scored_paths) else ""
+
+
+def form_suggest(files, category, this_year=None):
+    """서식 후보 (0.6.35): 같은 분류의 지난 학년도 한글·워드 문서 중 점수가 가장 높은 것 (없으면 같은 분류 아무 해)."""
+    this_year = this_year or school_year()
+    pool = [f for f in files if f["form_ok"] and f["score"] >= 0.3 and (not category or f["category"] == category)]
+    past = [f for f in pool if f["year"] and f["year"] < this_year]
+    pick = (past or pool or [None])[0]
+    return {"path": pick["path"], "year": pick["year"], "past": pick in past} if pick else None
 
 
 def _snippet(text, terms, size=80):
@@ -488,6 +578,10 @@ class Job:
             return {"running": self.kind, "progress": self.progress, "result": self.result, "error": self.error,
                     "failed": self.failed, "started": self.started}
 
+    def ask_factory(self):
+        """파일 정리 AI 분류도 같은 업무자료 AI 로 (0.6.35). ask(prompt, system, max_tokens)."""
+        return self._ask_factory()[0]
+
     def _ask_factory(self):
         if not self.config["ai_enabled"]:
             raise FolderDocError("⚙ 설정에서 AI 요약을 먼저 켜세요")
@@ -541,7 +635,7 @@ class Job:
         with self.lock:
             return self.kind
 
-    def start_index(self, with_ai=False, on_done=None):
+    def start_index(self, with_ai=False, on_done=None, resummarize=False):
         folder = str(check_folder(self.config["folderdoc_folder"]))
         summarize = None
         if with_ai:
@@ -565,7 +659,7 @@ class Job:
 
         def fn():
             t0 = time.monotonic()
-            st = index_folder(self.db, folder, summarize, progress, self.stop_event.is_set)
+            st = index_folder(self.db, folder, summarize, progress, self.stop_event.is_set, resummarize=resummarize)
             st["seconds"] = round(time.monotonic() - t0, 1)
             self.db.log(f"문서 작성 폴더 색인: 파일 {st['files']}개 (새로 읽음 {st['new']}, AI 요약 {st['summarized']})")
             return st

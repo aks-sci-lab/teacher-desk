@@ -15,7 +15,7 @@ import sys
 import types
 from contextlib import nullcontext
 
-from desk import VERSION, applog, background, updater, visits
+from desk import VERSION, applog, background, fileorg, updater, visits
 from desk.collect import SOURCES, Collector, diagnose
 from desk.config import APP_DIR, Config
 from desk.db import DB
@@ -148,6 +148,8 @@ def run(args, config, db):
     bot.start()
     bell = LessonBell(db, config, bot)   # 수업 시작 알림 (시간표의 교시 시간)
     bell.start()
+    weekly_tidy = fileorg.WeeklyTidy(db, config, app.fileorg, bot)   # 0.6.35 금요일 방과 후 정리 미리보기 → 텔레그램
+    weekly_tidy.start()
     app.gcal.start()   # 선생님 구글 캘린더 가져오기·올리기 (설정에서 켠 경우만 실제로 보냄)
     cloud.start()      # 드라이브: 5분마다 잠금 표시·10분마다 바뀐 것 올림 (켠 경우만)
     awake = KeepAwake(config)   # 앱이 켜진 동안 PC 가 저절로 절전에 들어가지 않게 (설정 keep_awake, 0.6.28)
@@ -164,6 +166,8 @@ def run(args, config, db):
         watcher.stop()
         bot.stop()
         bell.stop()
+        weekly_tidy.stop()
+        app.fileorg.stop()
         app.gcal.stop()
         app.update_checker.stop()
         httpd.server_close()

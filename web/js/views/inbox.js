@@ -4,6 +4,7 @@ import { el, clear, toast, guarded, dayLabel, debounce, catBadge, srcBadge, toda
 import { icon } from '../icons.js';
 import { registerView, openTab, pinTab, refreshSide, findTab, setBadge, emit, on, openPopup, showTabWhere } from '../shell.js';
 import { loadState, store } from '../store.js';
+import { openDocuments } from './documents.js';
 
 let filter = { status: 'active', source: '' };
 let items = [];
@@ -190,6 +191,18 @@ export function openItem(id) {
     return openTab(spec);
 }
 
+// 보고서 초안의 할 작업: 「제목」 보고서 작성 (기한: AI 요약의 마감, 없으면 일정의 마감 날짜)
+function reportTask(it) {
+    const text = (it.ai && it.ai.text) || '';
+    const m = text.match(/(?:마감\s*기한|날짜·기한)\s*[:：]\s*(.+)/);
+    let due = m && !/^(없음|모름|-)\.?$/.test(m[1].trim()) ? m[1].trim() : '';
+    if (!due) {
+        const d = (it.events || []).find(e => e.kind === 'deadline' && !e.done);
+        if (d) due = d.date;
+    }
+    return `「${it.title}」 보고서 작성${due ? ` (기한: ${due})` : ''}`.slice(0, 300);
+}
+
 function closeItemTabs(id) {
     const itemTabId = `item-${id}`;
     const pinned = findTab(itemTabId);
@@ -234,6 +247,9 @@ function renderItem(pane, tab, it) {
             ? el('button.btn', { onclick: () => patch({ status: 'done' }) }, icon('check'), '처리 완료')
             : el('button.btn', { onclick: () => patch({ status: 'read' }) }, '↺ 다시 진행 중으로'),
         it.status !== 'archived' && el('button.btn', { onclick: () => patch({ status: 'archived' }) }, icon('archive'), '보관'),
+        // 0.6.35 공문으로 보고서 초안: 문서 작성 화면에 할 작업을 채우고 이 공문의 요약·본문을 참고자료로
+        ['edufine', 'cool', 'paste'].includes(it.source) && el('button.btn', { title: '이 공문의 요약과 업무 폴더의 예전 문서로 보고서 초안을 만듭니다',
+            onclick: () => openDocuments({ task: reportTask(it), itemId: it.id, itemTitle: it.title }) }, '📝 보고서 초안'),
         el('button.btn.danger', { title: '이 항목과 일정 지우기', onclick: guarded(async () => {
             if (!confirm('이 항목과 일정을 지울까요?')) return;
             await api.del(`/api/items/${it.id}`);
