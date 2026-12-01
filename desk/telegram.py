@@ -401,7 +401,7 @@ class Bot:
         self.direct_cache = {}
         self.cool_ui = None     # 시험: 쿨메신저 창 조작을 가짜로 (None 이면 실제 윈도우)
         self.cool_attach_ui = None
-        self.attach_filer = None   # 0.6.37 받은 첨부를 업무 폴더로 분류 (desk.py 가 연결)
+        self.attach_filer = None   # 0.6.36 받은 첨부를 업무 폴더로 분류 (desk.py 가 연결)
         self.cool_queue = []    # 화면 잠금 중 [보내기]를 누른 쪽지 (이 PC 메모리에만, 오늘 안에 보내거나 버림, 0.6.28)
         self.cool_queue_lock = threading.Lock()
         self.cool_queue_thread = None
@@ -2988,7 +2988,7 @@ class Bot:
         return self.reply(cid, text + where)
 
     def sort_attachments(self, files, it):
-        """0.6.37 받은 첨부를 업무 폴더/학년도/분류 로 옮기고 (새 경로들, '📁 저장 위치' 글)."""
+        """0.6.36 받은 첨부를 업무 폴더/학년도/분류 로 옮기고 (새 경로들, '📁 저장 위치' 글)."""
         if not self.attach_filer or not files:
             return files, ""
         try:

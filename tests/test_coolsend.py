@@ -347,7 +347,7 @@ class TelegramCoolSendTests(TelegramBase):
         self.assertEqual((Path(tmp.name) / "안내문.pdf").read_bytes(), b"old")
 
     def test_attach_is_sorted_into_work_folder_and_where_is_told(self):
-        """0.6.37 받은 첨부를 업무 폴더/학년도/분류 로 옮기고, 텔레그램에 옮긴 곳을 알림."""
+        """0.6.36 받은 첨부를 업무 폴더/학년도/분류 로 옮기고, 텔레그램에 옮긴 곳을 알림."""
         from desk import attachfile, fileorg
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)

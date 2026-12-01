@@ -306,7 +306,7 @@ def counts(db):
 # ---------------- 찾기 ----------------
 YEAR_DIR = re.compile(r"^(20\d\d)학년도$")
 EDITABLE_FORMS = (".hwp", ".hwpx", ".docx")
-FORM_CATEGORY = "양식"   # 0.6.37 파일 정리의 '양식' 폴더 = 빈 서식 모음
+FORM_CATEGORY = "양식"   # 0.6.36 파일 정리의 '양식' 폴더 = 빈 서식 모음
 SAME_CATEGORY_BOOST = 1.2
 
 
@@ -422,7 +422,7 @@ def guess_category(scored_paths):
 
 
 def form_suggest(files, category, this_year=None):
-    """서식 후보: '양식' 폴더에 맞는 빈 서식이 있으면 그것(0.6.37), 없으면 같은 분류의 지난 학년도 한글·워드 문서 중
+    """서식 후보: '양식' 폴더에 맞는 빈 서식이 있으면 그것(0.6.36), 없으면 같은 분류의 지난 학년도 한글·워드 문서 중
     점수가 가장 높은 것 (없으면 같은 분류 아무 해, 0.6.35)."""
     this_year = this_year or school_year()
     forms = [f for f in files if f["form_ok"] and f["category"] == FORM_CATEGORY and f["score"] >= 0.3]

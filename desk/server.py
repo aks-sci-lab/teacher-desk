@@ -175,7 +175,7 @@ class App:
                                          app_dir=Path(__file__).resolve().parent.parent,
                                          on_moved=lambda root, pairs: fileorg_moved(db, config, root, pairs),
                                          busy=self.folderdoc.busy, ask_factory=self.folderdoc.ask_factory)
-        # 0.6.37 쿨메신저 첨부 자동 분류: 받은 파일을 업무 폴더/학년도/분류 로 (desk.py 가 1분마다 살펴봄)
+        # 0.6.36 쿨메신저 첨부 자동 분류: 받은 파일을 업무 폴더/학년도/분류 로 (desk.py 가 1분마다 살펴봄)
         from . import attachfile, coolsend
         self.attach_filer = attachfile.Filer(db, config, self.fileorg, ask_factory=self.folderdoc.ask_factory,
                                              download_dir=lambda: coolsend.WinAttachUI().download_dir())
@@ -1022,7 +1022,7 @@ def get_item(app, q, body, item_id):
     it["file"] = {"name": p.name, "ext": p.suffix.lower(), "pdf": p.suffix.lower() == ".pdf",
                   "preview": p.suffix.lower() == ".pdf" or (os.name == "nt" and p.suffix.lower() in preview.EXTENSIONS),
                   "can_open": hasattr(os, "startfile")} if p else None
-    # 0.6.37 받은 첨부가 업무 폴더 어디로 갔는지
+    # 0.6.36 받은 첨부가 업무 폴더 어디로 갔는지
     from . import attachfile
     root = app.config["folderdoc_folder"]
     it["attach_files"] = [{**r, "where": attachfile.where_text(r, root), "exists": Path(r["path"]).exists()}
