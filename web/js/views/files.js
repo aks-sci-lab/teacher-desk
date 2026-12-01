@@ -5,6 +5,7 @@
 import { api } from '../api.js';
 import { el, clear, guarded, toast } from '../ui.js';
 import { registerView, openTab, showView } from '../shell.js';
+import { renderTidy } from './tidy.js';
 
 const KIND_LABEL = { year: '학년도', category: '폴더', work: '업무', user: '내 태그', word: '낱말' };
 const SHOW_TAGS = 8;
@@ -39,7 +40,30 @@ export function openFiles(opts = {}) {
             let openPath = null;         // [자세히] 펼친 파일
             let moreTags = false;
             let wrap = null;             // 만든 화면 (다른 메뉴에 갔다 오면 pane 이 비므로 붙어 있는지로 확인)
-            const built = () => !!wrap && pane.contains(wrap);
+            const built = () => !!wrap && pane.contains(wrap) && inner.contains(wrap);
+            // 0.6.43 위쪽 두 탭: 📁 폴더와 태그 | 🧹 정리 도우미 (정리 도우미는 색인 없이도 됨)
+            let view = opts.tidy ? 'tidy' : 'browse';
+            let tidyFolder = opts.tidyFolder || '';
+            const inner = el('div.fx-inner');
+            const segBar = el('div.fx-seg');
+            const drawSeg = () => clear(segBar, el('div.seg.fx-tabs', { role: 'tablist' },
+                el(`button${view === 'browse' ? '.on' : ''}`, { type: 'button', role: 'tab', 'aria-selected': String(view === 'browse'), onclick: () => switchView('browse') }, '📁 폴더와 태그'),
+                el(`button${view === 'tidy' ? '.on' : ''}`, { type: 'button', role: 'tab', 'aria-selected': String(view === 'tidy'), onclick: () => switchView('tidy', '') }, '🧹 정리 도우미')),
+                el('span.muted.small', view === 'tidy' ? '파일을 지우지 않고 옮기기만 · 옮긴 것은 되돌릴 수 있음' : ''));
+            const switchView = (v, f = tidyFolder) => {
+                view = v; tidyFolder = f;
+                drawSeg();
+                if (v === 'tidy') {
+                    clearInterval(poll); poll = null; wrap = null;
+                    const tb = el('div');
+                    clear(inner, tb);
+                    renderTidy(tb, { folder: tidyFolder, canOpen: state ? state.can_open : false });
+                } else {
+                    guarded(refresh)();
+                }
+            };
+            clear(pane, el('div.fx-outer', segBar, inner));
+            drawSeg();
             const expanded = new Set();
 
             const treeBox = el('div.fx-tree');
@@ -48,6 +72,8 @@ export function openFiles(opts = {}) {
             const crumb = el('div.fx-crumb');
             const search = el('input', { type: 'search', placeholder: '이 폴더에서 찾기 (이름·내용)', 'aria-label': '이 폴더에서 찾기' });
             const listBox = el('div.fx-list');
+            const tidyBtn = el('button.btn.small', { type: 'button', hidden: true, title: '이 폴더 안의 여러 판·들어갈 곳을 미리보기로',
+                onclick: () => switchView('tidy', folder) }, '🧹 이 폴더 정리');
             let timer = null;
             search.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(guarded(loadFiles), 300); });
 
@@ -154,6 +180,7 @@ export function openFiles(opts = {}) {
             };
 
             const renderCrumb = r => {
+                tidyBtn.hidden = !folder;
                 const parts = folder ? folder.split('/') : [];
                 const items = [el('button.fx-link', { type: 'button', onclick: () => pick('') }, '전체')];
                 parts.forEach((p, i) => {
@@ -215,10 +242,11 @@ export function openFiles(opts = {}) {
                 const st = await api.get('/api/filetags');
                 if (!alive()) return;
                 state = st;
+                if (view === 'tidy') { if (!inner.firstChild) switchView('tidy'); return; }
                 if (!state.folder || !state.index.files) {
                     clearInterval(poll); poll = null;
                     const running = state.job.running === 'index';
-                    clear(pane, el('div.fx-empty.card',
+                    clear(inner, el('div.fx-empty.card',
                         el('h2', '업무 폴더 파일 찾기'),
                         el('p', '업무 폴더의 파일을 학년도·폴더·태그로 찾고, 작년 같은 업무 파일도 함께 봅니다.'),
                         !state.folder
@@ -250,8 +278,8 @@ export function openFiles(opts = {}) {
             const build = () => {
                 wrap = el('div.fx-wrap',
                     el('aside.card.fx-side', el('h3', '업무 폴더'), treeBox, tagBox, statusBox),
-                    el('section.fx-center', el('div.fx-top', crumb, search), listBox));
-                clear(pane, wrap);
+                    el('section.fx-center', el('div.fx-top', crumb, tidyBtn, search), listBox));
+                clear(inner, wrap);
             };
 
             guarded(refresh)();

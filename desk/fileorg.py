@@ -34,7 +34,9 @@ MAX_MOVES = 2000
 PLAN_TTL = 30 * 60           # 미리보기는 30분 안에 옮겨야 함 (그 사이 폴더가 바뀌었을 수 있음)
 KEEP_LOGS = 20
 PAUSE_EVERY, PAUSE_SECONDS = 50, 0.5   # 50개마다 잠깐 쉼 (동기화 프로그램이 따라올 틈)
-MODES = {"type": "종류별", "month": "연월별", "keyword": "주제(낱말)별", "ai": "AI 분류"}
+MODES = {"type": "종류별", "month": "연월별", "keyword": "주제(낱말)별", "ai": "AI 분류",
+         # 0.6.43 정리 도우미 (desk/tidy.py)
+         "versions": "같은 문서 여러 판", "source": "받은 파일 출처로", "folder": "이 폴더 정리"}
 TYPE_FOLDERS = [
     ("한글 문서", {".hwp", ".hwpx", ".hwt", ".hml"}),
     ("엑셀", {".xls", ".xlsx", ".xlsm", ".csv", ".cell"}),
@@ -244,7 +246,7 @@ def make_plan(folder, mode, rules_text="", recursive=False, app_dir=None, ai_opt
     ai_opts (mode 'ai'): {"folders": 규칙 글, "by_year": bool, "ask": ask(prompt, system, max_tokens),
                           "hints": {상대 경로: 요약 한 줄}, "names": 학생 이름, "stop", "progress", "now"}."""
     root = check_folder(folder, app_dir)
-    if mode not in MODES:
+    if mode not in ("type", "month", "keyword", "ai"):   # 정리 도우미 방식은 desk/tidy.py 가 따로 만듦
         raise OrgError("정리 방식을 고르세요 (종류별·연월별·주제별·AI 분류)")
     rules = parse_rules(rules_text) if mode == "keyword" else []
     if mode == "keyword" and not rules:

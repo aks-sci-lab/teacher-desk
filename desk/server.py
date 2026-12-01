@@ -180,6 +180,9 @@ class App:
         from . import attachfile, coolsend
         self.attach_filer = attachfile.Filer(db, config, self.fileorg, ask_factory=self.folderdoc.ask_factory,
                                              download_dir=lambda: coolsend.WinAttachUI().download_dir())
+        # 0.6.43 새 파일 자동 정리: 업무 폴더 맨 위(+ 고른 하위 폴더)의 새 파일을 1분 안에 (desk.py 가 켬)
+        from . import tidy
+        self.auto_tidy = tidy.AutoTidy(db, config, self.fileorg, ask_factory=self.folderdoc.ask_factory)
         try:   # 예전에 같은 날이 결석계 두 장(초안+작성 완료)에 들어간 것 정리 (0.6.22)
             register.absorb_all(db, config["grade"])
         except Exception as e:   # 정리가 안 돼도 통계는 겹친 날을 한 번만 셈

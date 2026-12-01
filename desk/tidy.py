@@ -1,0 +1,735 @@
+"""정리 도우미·새 파일 자동 정리 (0.6.43).
+
+선생님 2026-12-01 "파일 정리 기능을 좀 더 고도화, 태그 말고 다른 방법도" → 시안 중 '정리 도우미' 고름,
+"새로 파일을 추가할 때 자동으로 정리", "하위 폴더 정리도 필요할 때는?" → "넣어서 폴더 기능이랑 같이 작업해".
+
+- 같은 문서 여러 판: '회의록_최종', '회의록_최종2', '회의록(수정)', '회의록_2026-03-06' 처럼 이름 끝만 다른 파일을
+  한 묶음으로. 가장 최근에 고친 판은 그대로, 옛 판은 같은 폴더 안 '이전 판' 폴더로 (지우지 않음).
+  내용이 똑같은 파일(색인의 해시가 같음)도 함께.
+- 받은 파일 출처로 분류: '받은 파일' 폴더·업무 폴더 맨 위에 있는 파일을 같은 쪽지·같은 공문 번호끼리 묶고,
+  같은 출처(작년 같은 공문 포함) 파일이 이미 들어간 폴더를 먼저 제안.
+- 이 폴더 정리: 탐색기에서 고른 폴더 하나만 (여러 판 정리 + 분류 폴더가 아니면 들어갈 곳 제안).
+- 새 파일 자동 정리: 업무 폴더 맨 위(+ 선생님이 고른 하위 폴더)에 새로 생긴 파일을 1분 안에 학년도/분류 폴더로.
+  이미 있던 파일은 건드리지 않음 (켠 뒤 생긴 파일만). 한 파일씩 [되돌리기]·[다른 폴더로].
+- 들어갈 곳 정하는 순서 (`decide`): ① 같은 문서의 다른 판이 있는 분류 폴더 ② 출처(쪽지·공문 번호)
+  ③ 폴더 목록 낱말 ④ AI 에 파일 이름(+ 요약 한 줄)만 한 번 ⑤ 모르면 '받은 파일'.
+- 모두 파일 이름·크기·시각과 이미 만든 색인(내용·해시)만 씀 — 드라이브 파일을 새로 열지 않음.
+  옮기기는 fileorg.Organizer 와 같은 길(미리보기 → 옮기기 → 되돌리기 기록). 자동 정리만 바로 옮김.
+"""
+
+import json
+import os
+import re
+import threading
+import time
+import uuid
+from datetime import datetime
+from pathlib import Path
+
+from . import cloudsync, fileorg
+
+PREV_DIR = "이전 판"
+INBOX_DIR = "받은 파일"
+MAX_LIST = 20000                  # 폴더를 훑을 때 최대 파일 수 (이름·크기·시각만)
+SIM_CHARS = 20000                 # 내용 비교는 앞쪽 이만큼만
+SIM_PICK = 0.8                    # 이보다 비슷하면 기본으로 고름
+SUMMARY_TTL = 60                  # 정리 도우미 첫 화면 숫자는 1분 동안 다시 쓰기
+SKIP_EXT = (".tmp", ".crdownload", ".part", ".download", ".partial", ".lnk", ".ini")
+
+AUTO_META_DIRS = "fileorg_auto_dirs"       # 자동 정리에 넣을 하위 폴더 (업무 폴더 기준 상대 경로 목록)
+AUTO_META_SINCE = "fileorg_auto_since"     # 켠 시각 (그 뒤에 생긴 파일만)
+AUTO_SETTLE = 120                          # 만든 지 2분 안 된 파일은 아직 받는·올리는 중일 수 있어 기다림
+AUTO_SCAN = 60
+AUTO_BATCH = 20                            # 한 번에 옮기는 최대 수 (남은 것은 다음 1분에)
+AUTO_KEEP_DAYS = 30
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS auto_tidy (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    src TEXT NOT NULL,               -- 처음 있던 곳 (업무 폴더 기준 상대 경로)
+    dst TEXT NOT NULL,               -- 지금 있는 곳 (옮기지 않았으면 src 와 같음)
+    size INTEGER, mtime REAL,        -- 처음 본 파일의 크기·시각 (같은 이름 새 파일과 구별)
+    how TEXT,                        -- 같은 문서 · 출처 · 낱말 · AI · 모름 · 직접
+    state TEXT NOT NULL,             -- moved · kept · undone · failed
+    at TEXT
+);
+CREATE INDEX IF NOT EXISTS auto_tidy_src ON auto_tidy(src);
+"""
+
+# 이름 끝의 '판' 표시: 최종·최종2·최최종·진짜최종·수정·수정본·v2·(1)·[2]·사본·날짜(0.6.27 첨부 날짜 포함)
+_TAIL = re.compile(
+    r"(?:[\s_\-.]*(?:\((?:최+종|수정|수정본|수정안|사본|복사본)\s*\d*\)|\(\d{1,2}\)|\[\d{1,2}\]"
+    r"|진짜\s*최+종\d*|최+종(?:본|안)?\s*\d*|수정(?:본|안)?\s*\d*|v(?:er)?\.?\s*\d+(?:\.\d+)?|final\d*|사본|복사본|copy"
+    r"|\d{4}[-.]\d{1,2}[-.]\d{1,2}(?:_\d+)?|20\d{6}|\d{6}))$", re.I)
+_HEAD = re.compile(r"^(?:복사본\s*-\s*|사본\s*-\s*|copy\s*of\s*)", re.I)
+_STRONG = re.compile(r"최+종|수정|v(?:er)?\.?\s*\d|final|\d{4}[-.]\d{1,2}[-.]\d{1,2}|20\d{6}", re.I)
+
+
+class TidyError(fileorg.OrgError):
+    """화면·텔레그램에 그대로 보여 줄 한국어 메시지."""
+
+
+def ensure_schema(db):
+    with db.lock, db.conn:
+        db.conn.executescript(SCHEMA)
+
+
+def base_name(stem):
+    """판 표시를 뗀 이름: '회의록_최종2' → '회의록', '평가계획_2026-03-06' → '평가계획'."""
+    s = _HEAD.sub("", stem.strip())
+    for _ in range(5):
+        t = _TAIL.sub("", s).strip(" _-.")
+        if t == s or not t:
+            break
+        s = t
+    return re.sub(r"\s+", "", s).lower()
+
+
+def has_mark(stem):
+    """'최종·수정·v2·날짜' 처럼 분명한 판 표시가 있는지 ('(1)' 만 있으면 다른 붙임일 수도 있어 약하게 봄)."""
+    return bool(_STRONG.search(stem))
+
+
+def _grams(text):
+    s = re.sub(r"\s+", "", (text or "")[:SIM_CHARS])
+    return {s[i:i + 2] for i in range(len(s) - 1)}
+
+
+def similarity(a, b):
+    """내용이 얼마나 같은지 (0~1, 글자 두 개씩 겹침). 한쪽이라도 글이 없으면 None."""
+    ga, gb = _grams(a), _grams(b)
+    if not ga or not gb:
+        return None
+    return len(ga & gb) / len(ga | gb)
+
+
+def _skip_dir(name):
+    return name.startswith(".") or name == PREV_DIR or "파일정리" in name
+
+
+def _skip_file(name):
+    low = name.lower()
+    return low.startswith(fileorg.SKIP_PREFIX) or low.endswith(SKIP_EXT) or low.startswith(("이동기록", "정리기록"))
+
+
+def listing(root, sub="", recursive=True):
+    """[(상대 경로, 크기, 시각)] — 이름·크기·시각만 (파일을 열지 않으므로 드라이브 스트리밍에서도 내려받지 않음)."""
+    base = Path(root) / sub if sub else Path(root)
+    out = []
+    if not base.is_dir():
+        return out
+    walker = os.walk(base) if recursive else [(str(base), [], [p.name for p in base.iterdir()])]
+    for dirpath, dirs, names in walker:
+        dirs[:] = sorted(d for d in dirs if not _skip_dir(d))
+        for n in sorted(names):
+            if _skip_file(n):
+                continue
+            p = Path(dirpath) / n
+            try:
+                if not p.is_file() or p.is_symlink():
+                    continue
+                st = p.stat()
+            except OSError:
+                continue
+            out.append((p.relative_to(root).as_posix(), st.st_size, st.st_mtime))
+            if len(out) >= MAX_LIST:
+                return out
+    return out
+
+
+def _dir(rel):
+    return rel.rsplit("/", 1)[0] if "/" in rel else ""
+
+
+def _name(rel):
+    return rel.rsplit("/", 1)[-1]
+
+
+def _split(rel):
+    n = _name(rel)
+    stem, dot, ext = n.rpartition(".")
+    return (stem, "." + ext.lower()) if dot and stem else (n, "")
+
+
+def _index(db, root, paths=None):
+    """색인에 있는 {상대 경로: (해시, 글)} (지금 업무 폴더 것만)."""
+    from . import folderdoc
+    folderdoc.ensure_schema(db)
+    key = folderdoc.index_key(root)
+    rows = db.query("SELECT path, hash, text FROM folder_files WHERE folder = ? AND error IS NULL", (key,))
+    return {r["path"]: (r["hash"], r["text"] or "") for r in rows if paths is None or r["path"] in paths}
+
+
+def _free(root, dst_rel, taken):
+    dst = fileorg._free_name(Path(root) / dst_rel, taken)
+    taken.add(str(dst).lower())
+    return dst.relative_to(root).as_posix()
+
+
+# ---------------- 같은 문서 여러 판 ----------------
+def find_versions(db, root, sub="", files=None):
+    """[{kind: 'versions'|'same', title, dir, sim, selected, why, files:[{path, name, size, mtime, keep}]}]."""
+    files = files if files is not None else listing(root, sub)
+    by_key = {}
+    for rel, size, mtime in files:
+        stem, ext = _split(rel)
+        b = base_name(stem)
+        if b:
+            by_key.setdefault((_dir(rel), b, ext), []).append((rel, size, mtime))
+    groups = [v for v in by_key.values() if len(v) >= 2]
+    used = {rel for g in groups for rel, _, _ in g}
+    index = _index(db, root, {rel for rel, _, _ in files})
+    out = []
+    for g in groups:
+        g.sort(key=lambda x: -x[2])
+        keep = g[0][0]
+        sims = [similarity(index.get(keep, (None, ""))[1], index.get(rel, (None, ""))[1]) for rel, _, _ in g[1:]]
+        if len(g) >= 3:   # 셋 이상이면 내용이 아주 다른 파일은 묶음에서 뺌 (이름만 같은 다른 문서)
+            pairs = [(x, s) for x, s in zip(g[1:], sims) if s is None or s >= 0.5]
+            if len(pairs) < len(g) - 1:
+                g = [g[0]] + [x for x, _ in pairs]
+                sims = [s for _, s in pairs]
+                if len(g) < 2:
+                    continue
+        same_hash = all(index.get(rel, (None,))[0] and index.get(rel)[0] == index.get(keep, (None,))[0] for rel, _, _ in g[1:])
+        known = [s for s in sims if s is not None]
+        sim = 1.0 if same_hash else (min(known) if len(known) == len(sims) else None)
+        strong = any(has_mark(_split(rel)[0]) for rel, _, _ in g)
+        if sim is None:
+            selected, why = strong, "내용은 아직 읽지 않아 이름으로만 묶음"
+        elif sim >= SIM_PICK:
+            selected, why = True, ""
+        else:
+            selected, why = False, "내용이 꽤 달라 다른 문서일 수 있어 기본으로 고르지 않음"
+        out.append({"kind": "versions", "title": _split(g[0][0])[0], "dir": _dir(keep), "sim": sim,
+                    "selected": selected, "why": why,
+                    "files": [{"path": rel, "name": _name(rel), "size": s, "mtime": m, "keep": rel == keep} for rel, s, m in g]})
+    # 내용이 똑같은 파일 (이름이 달라도, 다른 폴더여도) — 색인의 해시로
+    stat = {rel: (s, m) for rel, s, m in files}
+    by_hash = {}
+    for rel, (h, _) in index.items():
+        if h and rel in stat and rel not in used and stat[rel][0] > 0:
+            by_hash.setdefault(h, []).append(rel)
+    for rels in by_hash.values():
+        if len(rels) < 2:
+            continue
+        # 남길 것: '받은 파일'·맨 위가 아닌 분류된 곳에 있는 것 먼저, 그다음 최근에 고친 것
+        rels.sort(key=lambda r: (INBOX_DIR in r.split("/")[:-1] or "/" not in r, -stat[r][1]))
+        keep = rels[0]
+        out.append({"kind": "same", "title": _split(keep)[0], "dir": _dir(keep), "sim": 1.0, "selected": True, "why": "",
+                    "files": [{"path": r, "name": _name(r), "size": stat[r][0], "mtime": stat[r][1], "keep": r == keep}
+                              for r in rels]})
+    out.sort(key=lambda g: (not g["selected"], -max(f["mtime"] for f in g["files"])))
+    return out
+
+
+def version_moves(root, groups, picks=None):
+    """고른 묶음의 옛 판을 같은 폴더 '이전 판' 으로. picks = {묶음 번호: 남길 경로 또는 None(빼기)}."""
+    moves, taken = [], set()
+    for i, g in enumerate(groups):
+        if picks is not None:
+            if str(i) not in picks or not picks[str(i)]:
+                continue
+            keep = picks[str(i)]
+            if keep not in {f["path"] for f in g["files"]}:
+                raise TidyError("남길 판이 묶음에 없습니다. 다시 미리보기를 누르세요")
+        else:
+            if not g["selected"]:
+                continue
+            keep = next(f["path"] for f in g["files"] if f["keep"])
+        for f in g["files"]:
+            if f["path"] == keep:
+                continue
+            d = _dir(f["path"])
+            dst = _free(root, (f"{d}/" if d else "") + f"{PREV_DIR}/{f['name']}", taken)
+            moves.append({"src": f["path"], "dst": dst, "size": f["size"], "mtime": f["mtime"],
+                          "renamed": _name(dst) != f["name"], "why": "같은 파일" if g["kind"] == "same" else "이전 판"})
+    return moves
+
+
+# ---------------- 들어갈 곳 정하기 (출처·낱말·AI) ----------------
+def _title_key(title):
+    """작년 같은 공문을 알아보려고: 숫자·연도·괄호·띄어쓰기를 뺀 제목."""
+    t = re.sub(r"\[[^\]]*\]|\([^)]*\)|20\d\d\s*학년도|20\d\d|\d+", "", title or "")
+    return re.sub(r"[\s·,.\-_'\"「」『』<>]+", "", t)[:40]
+
+
+class Decider:
+    """한 번 정리할 때 쓰는 재료(폴더 목록·첨부 기록·색인 요약)를 모아 두고 파일마다 들어갈 곳을 정함."""
+
+    def __init__(self, db, config, org, root, files=None):
+        from . import attachfile, folderdoc
+        self.db, self.config, self.org, self.root = db, config, org, Path(root)
+        attachfile.ensure_schema(db)
+        settings = org.ai_settings()
+        self.folders = fileorg.parse_rules(settings["folders"])
+        self.by_year = settings["by_year"]
+        self.cats = {fileorg._norm(n): n for n, _ in self.folders}
+        self.cats.setdefault(fileorg._norm(INBOX_DIR), INBOX_DIR)
+        self.files = files if files is not None else listing(root)
+        # 같은 문서(판 표시를 뗀 이름)가 이미 들어간 분류 폴더
+        self.base_dirs = {}
+        for rel, _, mtime in self.files:
+            cat = self.category_of(_dir(rel))
+            if cat and cat != INBOX_DIR:
+                self.base_dirs.setdefault((base_name(_split(rel)[0]), _split(rel)[1]), (_dir(rel), mtime))
+        self.hints = dict(folderdoc.hint_rows(db, str(root))) if config["folderdoc_folder"] else {}
+        # 첨부 기록: 지금 경로 → 쪽지, 쪽지 → 들어간 분류
+        self.attach_by_path, self.item_cats = {}, {}
+        for r in db.query("SELECT item_id, path, category FROM attach_files WHERE item_id IS NOT NULL"):
+            try:
+                rel = Path(r["path"]).resolve().relative_to(self.root.resolve()).as_posix()
+            except (ValueError, OSError):
+                continue
+            self.attach_by_path[rel] = r["item_id"]
+        for rel, iid in self.attach_by_path.items():
+            cat = self.category_of(_dir(rel))
+            if cat and cat != INBOX_DIR and Path(self.root / rel).exists():
+                self.item_cats.setdefault(iid, {}).setdefault(cat, 0)
+                self.item_cats[iid][cat] += 1
+        self._items = {}
+
+    def category_of(self, rel_dir):
+        """폴더 경로 안에서 분류 폴더 이름 (학년도 폴더는 건너뜀). 없으면 ''."""
+        for part in reversed([p for p in rel_dir.split("/") if p]):
+            name = self.cats.get(fileorg._norm(part))
+            if name:
+                return name
+        return ""
+
+    def item(self, iid):
+        if iid not in self._items:
+            r = self.db.one("SELECT id, source, title, doc_numbers, received_at, ai_summary FROM items WHERE id = ?", (iid,))
+            self._items[iid] = dict(r) if r else None
+        return self._items[iid]
+
+    def source_of(self, rel):
+        """(쪽지 id, 공문 번호 목록, 제목) 또는 None."""
+        iid = self.attach_by_path.get(rel)
+        it = self.item(iid) if iid else None
+        if not it:
+            return None
+        try:
+            docs = [d for d in json.loads(it.get("doc_numbers") or "[]") if isinstance(d, str)]
+        except ValueError:
+            docs = []
+        return {"item_id": iid, "docs": docs[:3], "title": it["title"], "source": it["source"],
+                "at": (it.get("received_at") or "")[:10]}
+
+    def _best(self, counts):
+        return max(counts.items(), key=lambda x: x[1])[0] if counts else ""
+
+    def by_source(self, rel):
+        src = self.source_of(rel)
+        if not src:
+            return ""
+        own = self.item_cats.get(src["item_id"])
+        if own:
+            return self._best(own)
+        counts = {}
+        key = _title_key(src["title"])
+        for iid, cats in self.item_cats.items():
+            other = self.item(iid)
+            if not other or iid == src["item_id"]:
+                continue
+            same_doc = src["docs"] and any(d in (other.get("doc_numbers") or "") for d in src["docs"])
+            same_title = len(key) >= 4 and _title_key(other["title"]) == key   # 작년 같은 공문
+            if same_doc or same_title:
+                for c, n in cats.items():
+                    counts[c] = counts.get(c, 0) + n
+        return self._best(counts)
+
+    def target(self, cat, ts):
+        return f"{fileorg.school_year(ts)}학년도/{cat}" if self.by_year else cat
+
+    def decide(self, rels, ask=None, max_calls=1, now=None):
+        """{상대 경로: (들어갈 폴더 상대 경로, 어떻게)} — 못 정한 파일은 빠짐. ts 는 학년도 계산용 (새 파일은 지금)."""
+        stat = {rel: m for rel, _, m in self.files}
+        out, left = {}, []
+        for rel in rels:
+            ts = now or stat.get(rel) or time.time()
+            stem, ext = _split(rel)
+            hit = self.base_dirs.get((base_name(stem), ext))
+            if hit and hit[0] != _dir(rel):
+                d = hit[0]
+                if self.by_year:   # 다른 학년도의 같은 문서면 이 파일 학년도의 같은 분류로
+                    d = self.target(self.category_of(d), ts)
+                out[rel] = (d, "같은 문서")
+                continue
+            form = fileorg.match_folder(stem, [f for f in self.folders if f[0] == fileorg.FORM_FOLDER])
+            if form:   # '양식' 은 출처보다 먼저 (빈 서식은 따로 모으기로 함, 0.6.36)
+                out[rel] = (self.target(form, ts), "낱말")
+                continue
+            cat = self.by_source(rel)
+            if cat:
+                out[rel] = (self.target(cat, ts), "출처")
+                continue
+            src = self.source_of(rel)
+            hint = " ".join(x for x in (self.hints.get(rel, ""), (src or {}).get("title", "")) if x)
+            cat = fileorg.match_folder(stem, self.folders) or (fileorg.match_folder(hint, self.folders) if hint else None)
+            if cat:
+                out[rel] = (self.target(cat, ts), "낱말")
+            else:
+                left.append((rel, hint, ts))
+        if left and ask:
+            names = [s["name"] for s in self.db.students()]
+            cands = [{"i": i, "name": _name(rel), "hint": hint} for i, (rel, hint, _) in enumerate(left)]
+            try:
+                got, _ = fileorg.classify_with_ai(cands, self.folders, ask, names, max_calls=max_calls)
+            except Exception as e:   # AI 가 꺼져 있거나 늦음: 낱말로 정한 것만
+                self.db.log(f"정리 도우미 AI 분류 건너뜀: {type(e).__name__}", "warn")
+                got = {}
+            for i, cat in got.items():
+                rel, _, ts = left[i]
+                out[rel] = (self.target(cat, ts), "AI")
+        return out
+
+    def options(self, ts=None):
+        """[다른 폴더로] 고를 수 있는 곳 (폴더 목록 + 받은 파일)."""
+        ts = ts or time.time()
+        return [self.target(n, ts) for n, _ in self.folders] + [self.target(INBOX_DIR, ts)]
+
+
+def _allowed_dst(dec, rel, dst_dir):
+    """선생님이 고른 곳이 폴더 목록 안인지 (아무 경로로나 옮기지 않게)."""
+    if not dst_dir or ".." in dst_dir.split("/") or dst_dir.startswith("/") or "\\" in dst_dir or ":" in dst_dir:
+        return False
+    parts = dst_dir.split("/")
+    names = {fileorg._norm(n) for n, _ in dec.folders} | {fileorg._norm(INBOX_DIR)}
+    if len(parts) == 2:
+        return bool(fileorg.YEAR_DIR.match(parts[0])) and fileorg._norm(parts[1]) in names
+    return len(parts) == 1 and fileorg._norm(parts[0]) in names
+
+
+# ---------------- 받은 파일 출처로 분류 ----------------
+def inbox_files(root, files):
+    """'받은 파일' 폴더 안과 업무 폴더 맨 위에 있는 파일."""
+    return [(rel, s, m) for rel, s, m in files
+            if "/" not in rel or INBOX_DIR in rel.split("/")[:-1]]
+
+
+def source_entries(dec, ask=None, max_calls=2):
+    """[{path, name, mtime, group, label, docs, target, how}] — 같은 쪽지·공문 번호끼리 묶어서."""
+    todo = inbox_files(dec.root, dec.files)
+    got = dec.decide([rel for rel, _, _ in todo], ask=ask, max_calls=max_calls)
+    out = []
+    for rel, size, mtime in todo:
+        src = dec.source_of(rel)
+        tgt, how = got.get(rel, (None, "모름"))
+        if tgt == _dir(rel):
+            continue
+        if src:
+            kind = "📨 쪽지" if src["source"] == "cool" else "🗂 공문"
+            label = f"{kind} {src['at'][5:].replace('-', '/')} 「{src['title'][:40]}」"
+            group = f"i{src['item_id']}"
+        else:
+            label, group = "출처를 모르는 파일", "none"
+        out.append({"path": rel, "name": _name(rel), "size": size, "mtime": mtime, "group": group, "label": label,
+                    "docs": (src or {}).get("docs", []), "target": tgt, "how": how})
+    out.sort(key=lambda e: (e["group"] == "none", e["group"], e["name"]))
+    return out
+
+
+def source_moves(dec, entries, picks=None):
+    """picks = {경로: 들어갈 폴더 또는 ''(그대로)}. 없으면 제안대로."""
+    moves, taken = [], set()
+    for e in entries:
+        tgt = e["target"]
+        if picks is not None:
+            if e["path"] not in picks:
+                continue
+            tgt = picks[e["path"]]
+            if tgt and not _allowed_dst(dec, e["path"], tgt):
+                raise TidyError("고를 수 있는 폴더가 아닙니다. 폴더 목록에 있는 곳만 고르세요")
+        if not tgt or tgt == _dir(e["path"]):
+            continue
+        dst = _free(dec.root, f"{tgt}/{e['name']}", taken)
+        moves.append({"src": e["path"], "dst": dst, "size": e["size"], "mtime": e["mtime"],
+                      "renamed": _name(dst) != e["name"], "why": e["how"]})
+    return moves
+
+
+# ---------------- 미리보기 (fileorg.Organizer 의 미리보기 자리에 넣어 같은 [옮기기]·[되돌리기]) ----------------
+def _plan(root, mode, moves, **extra):
+    groups = {}
+    for m in moves:
+        g = _dir(m["dst"])
+        groups[g] = groups.get(g, 0) + 1
+    return {"id": uuid.uuid4().hex[:10], "folder": str(root), "mode": mode, "mode_name": fileorg.MODES[mode],
+            "recursive": True, "moves": moves, "kept": 0, "limit": False, "max": fileorg.MAX_MOVES,
+            "groups": sorted(groups.items(), key=lambda x: -x[1]), "created": time.time(),
+            "recent": 0, "unsure": 0, "ai_calls": 0, "ttl": fileorg.PLAN_TTL, **extra}
+
+
+def _root(org, app_dir=None):
+    return fileorg.check_folder(org.config["folderdoc_folder"], app_dir or org.app_dir)
+
+
+def _set_plan(org, plan):
+    with org.lock:
+        if org.running or org.ai_job["running"]:
+            raise TidyError("파일 정리가 진행 중입니다. 끝난 뒤 다시 하세요")
+        org.plan = plan
+    return plan
+
+
+def preview_versions(db, org):
+    root = _root(org)
+    groups = find_versions(db, root)
+    return _set_plan(org, _plan(root, "versions", version_moves(root, groups), vgroups=groups))
+
+
+def preview_source(db, org, ask=None):
+    root = _root(org)
+    dec = Decider(db, org.config, org, root)
+    entries = source_entries(dec, ask=ask)
+    return _set_plan(org, _plan(root, "source", source_moves(dec, entries), entries=entries,
+                                options=dec.options()))
+
+
+def preview_folder(db, org, sub, ask=None):
+    """탐색기에서 고른 폴더 하나: 그 안의 여러 판 + (분류 폴더가 아니면) 들어갈 곳."""
+    root = _root(org)
+    sub = (sub or "").strip("/")
+    if not sub or ".." in sub.split("/") or not (root / sub).is_dir():
+        raise TidyError("정리할 폴더를 찾을 수 없습니다")
+    files = listing(root)
+    inside = [f for f in files if f[0].startswith(sub + "/")]
+    groups = find_versions(db, root, files=inside)
+    moves = version_moves(root, groups)
+    moving = {m["src"] for m in moves}
+    dec = Decider(db, org.config, org, root, files=files)
+    entries = []
+    if not dec.category_of(sub) or dec.category_of(sub) == INBOX_DIR:
+        direct = [rel for rel, _, _ in inside if _dir(rel) == sub and rel not in moving]
+        got = dec.decide(direct, ask=ask, max_calls=2)
+        stat = {rel: (s, m) for rel, s, m in inside}
+        for rel in direct:
+            tgt, how = got.get(rel, (None, "모름"))
+            if tgt and tgt != sub:
+                entries.append({"path": rel, "name": _name(rel), "size": stat[rel][0], "mtime": stat[rel][1],
+                                "target": tgt, "how": how})
+        moves += source_moves(dec, entries)
+    return _set_plan(org, _plan(root, "folder", moves, vgroups=groups, entries=entries, sub=sub,
+                                options=dec.options()))
+
+
+def apply(db, org, plan_id, picks=None):
+    """미리보기에서 선생님이 고친 대로(picks) 옮길 목록을 다시 만들고 fileorg 와 같은 [옮기기]."""
+    with org.lock:
+        plan = org.plan
+        if not plan or plan.get("id") != plan_id:
+            raise TidyError("미리보기가 바뀌었거나 없습니다. [미리보기]를 다시 누르세요")
+        if picks is not None:
+            root = Path(plan["folder"])
+            if plan["mode"] == "versions":
+                plan["moves"] = version_moves(root, plan["vgroups"], picks)
+            elif plan["mode"] == "source":
+                dec = Decider(db, org.config, org, root, files=[])
+                plan["moves"] = source_moves(dec, plan["entries"], picks)
+    return org.apply(plan_id)
+
+
+# ---------------- 정리 도우미 첫 화면 숫자 ----------------
+_summary_cache = {}
+
+
+def summary(db, org, fresh=False):
+    """{versions, versions_old, same, inbox, last_year} — 폴더 이름·크기·시각과 색인만 (AI 없음)."""
+    folder = org.config["folderdoc_folder"]
+    if not folder:
+        return None
+    hit = _summary_cache.get(folder)
+    if hit and not fresh and time.time() - hit[0] < SUMMARY_TTL:
+        return hit[1]
+    try:
+        root = _root(org)
+    except fileorg.OrgError:
+        return None
+    files = listing(root)
+    groups = find_versions(db, root, files=files)
+    year = fileorg.school_year(time.time())
+    out = {"versions": sum(1 for g in groups if g["kind"] == "versions"),
+           "same": sum(1 for g in groups if g["kind"] == "same"),
+           "old_files": sum(len(g["files"]) - 1 for g in groups if g["selected"]),
+           "inbox": len(inbox_files(root, files)),
+           "files": len(files),
+           "last_year": sum(1 for rel, _, _ in files if rel.startswith(f"{year - 1}학년도/"))}
+    _summary_cache[folder] = (time.time(), out)
+    return out
+
+
+# ---------------- 새 파일 자동 정리 ----------------
+class AutoTidy:
+    """업무 폴더 맨 위(+ 고른 하위 폴더)에 새로 생긴 파일을 1분 안에 학년도/분류 폴더로 (설정 fileorg_auto).
+    켠 뒤 생긴 파일만, 만든 지 2분 지난 파일만, 한 번에 20개·AI 는 한 번만. 기록은 auto_tidy 표 (한 파일씩 되돌리기)."""
+
+    def __init__(self, db, config, org, ask_factory=None):
+        self.db, self.config, self.org, self.ask_factory = db, config, org, ask_factory
+        self.lock = threading.Lock()
+        self.stop_event = threading.Event()
+        self.thread = None
+        ensure_schema(db)
+
+    def dirs(self):
+        v = self.db.get_meta(AUTO_META_DIRS) or []
+        return [d for d in v if isinstance(d, str)][:20]
+
+    def set_dirs(self, dirs):
+        root = _root(self.org)
+        clean = []
+        for d in dirs or []:
+            d = str(d).strip().strip("/")
+            if not d or ".." in d.split("/") or not (root / d).is_dir():
+                continue
+            clean.append(d)
+        self.db.set_meta(AUTO_META_DIRS, sorted(set(clean))[:20])
+
+    def enabled(self):
+        return bool(self.config["fileorg_auto"] and self.config["folderdoc_folder"]) and not cloudsync.paused()
+
+    def _seen(self):
+        return {(r["src"], r["size"], r["mtime"]) for r in self.db.query("SELECT src, size, mtime FROM auto_tidy")} | \
+               {(r["dst"], r["size"], r["mtime"]) for r in self.db.query("SELECT dst, size, mtime FROM auto_tidy")}
+
+    def candidates(self, root, now):
+        since = self.db.get_meta(AUTO_META_SINCE)
+        seen = self._seen()
+        out = []
+        for sub in [""] + self.dirs():
+            for rel, size, mtime in listing(root, sub, recursive=False):
+                if mtime < since or now - mtime < AUTO_SETTLE or (rel, size, mtime) in seen:
+                    continue
+                out.append((rel, size, mtime))
+        return out[:AUTO_BATCH]
+
+    def scan(self, now=None):
+        """옮긴 파일 수. 꺼져 있거나 다른 정리·색인 중이면 0."""
+        if not self.config["fileorg_auto"]:
+            if self.db.get_meta(AUTO_META_SINCE) is not None:   # 끄면 기준 시각을 지워, 다시 켤 때 그 뒤 파일만
+                self.db.execute("DELETE FROM meta WHERE key = ?", (AUTO_META_SINCE,))
+            return 0
+        if not self.enabled():
+            return 0
+        now = now or time.time()
+        if self.db.get_meta(AUTO_META_SINCE) is None:   # 처음 켰을 때: 그 전에 있던 파일은 건드리지 않음
+            self.db.set_meta(AUTO_META_SINCE, now)
+            return 0
+        if self.org.running or self.org.ai_job["running"] or (self.org.busy and self.org.busy()):
+            return 0
+        try:
+            root = _root(self.org)
+        except fileorg.OrgError:
+            return 0
+        with self.lock:
+            todo = self.candidates(root, now)
+            if not todo:
+                return 0
+            dec = Decider(self.db, self.config, self.org, root)
+            ask = None
+            if self.ask_factory and self.config["ai_enabled"]:
+                try:
+                    ask = self.ask_factory()
+                except Exception:
+                    ask = None
+            got = dec.decide([rel for rel, _, _ in todo], ask=ask, max_calls=1, now=now)
+            moved, taken = [], set()
+            at = datetime.now().strftime("%Y-%m-%d %H:%M")
+            for rel, size, mtime in todo:
+                tgt, how = got.get(rel, (None, "모름"))
+                if not tgt and "/" not in rel:          # 맨 위 파일은 모르면 '받은 파일' 로
+                    tgt = dec.target(INBOX_DIR, now)
+                if not tgt or tgt == _dir(rel):         # 고른 하위 폴더에서 모르는 파일·이미 제자리는 그대로
+                    self._record(rel, rel, size, mtime, how, "kept", at)
+                    continue
+                dst = _free(root, f"{tgt}/{_name(rel)}", taken)
+                try:
+                    (root / dst).parent.mkdir(parents=True, exist_ok=True)
+                    os.rename(root / rel, root / dst)
+                except FileNotFoundError:
+                    continue
+                except PermissionError:                 # 열려 있는 파일: 다음 1분에 다시
+                    continue
+                except OSError:
+                    self._record(rel, rel, size, mtime, how, "failed", at)
+                    continue
+                self._record(rel, dst, size, mtime, how, "moved", at)
+                moved.append((rel, dst))
+            if moved:
+                self.org._moved(root, moved)
+                self.db.log(f"새 파일 자동 정리: {len(moved)}개 옮김")
+                _summary_cache.clear()
+            self._trim()
+            return len(moved)
+
+    def _record(self, src, dst, size, mtime, how, state, at):
+        self.db.execute("INSERT INTO auto_tidy(src, dst, size, mtime, how, state, at) VALUES(?,?,?,?,?,?,?)",
+                        (src, dst, size, mtime, how, state, at))
+
+    def _trim(self):
+        cut = datetime.fromtimestamp(time.time() - AUTO_KEEP_DAYS * 86400).strftime("%Y-%m-%d")
+        self.db.execute("DELETE FROM auto_tidy WHERE at < ? AND state != 'kept'", (cut,))
+
+    def recent(self, days=7, limit=50):
+        cut = datetime.fromtimestamp(time.time() - days * 86400).strftime("%Y-%m-%d")
+        rows = self.db.query("SELECT * FROM auto_tidy WHERE at >= ? AND state IN ('moved', 'undone') "
+                             "ORDER BY id DESC LIMIT ?", (cut, limit))
+        return [dict(r) for r in rows]
+
+    def _row(self, rid):
+        r = self.db.one("SELECT * FROM auto_tidy WHERE id = ?", (int(rid),))
+        if not r or r["state"] != "moved":
+            raise TidyError("이 파일은 이미 되돌렸거나 기록이 없습니다")
+        return dict(r)
+
+    def _rename(self, root, a, b):
+        src, dst = root / a, root / b
+        if not src.exists():
+            raise TidyError("파일이 지금 그 자리에 없습니다 (다른 곳으로 옮기셨나요?)")
+        if dst.exists():
+            raise TidyError("옮길 자리에 같은 이름 파일이 있습니다")
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        try:
+            os.rename(src, dst)
+        except PermissionError:
+            raise TidyError("파일이 열려 있습니다. 닫은 뒤 다시 누르세요")
+        except OSError as e:
+            raise TidyError(f"옮기지 못했습니다 ({e.strerror or type(e).__name__})")
+        self.org._moved(root, [(a, b)])
+        _summary_cache.clear()
+
+    def undo(self, rid):
+        root = _root(self.org)
+        with self.lock:
+            r = self._row(rid)
+            self._rename(root, r["dst"], r["src"])
+            self.db.execute("UPDATE auto_tidy SET state = 'undone', dst = ? WHERE id = ?", (r["src"], r["id"]))
+            # 되돌린 파일은 다시 자동으로 옮기지 않게 '그대로' 기록을 하나 더
+            self._record(r["src"], r["src"], r["size"], r["mtime"], "되돌림", "kept", datetime.now().strftime("%Y-%m-%d %H:%M"))
+        return {"ok": True, "path": r["src"]}
+
+    def move(self, rid, dst_dir):
+        root = _root(self.org)
+        with self.lock:
+            r = self._row(rid)
+            dec = Decider(self.db, self.config, self.org, root, files=[])
+            if not _allowed_dst(dec, r["dst"], dst_dir):
+                raise TidyError("고를 수 있는 폴더가 아닙니다. 폴더 목록에 있는 곳만 고르세요")
+            new = _free(root, f"{dst_dir}/{_name(r['dst'])}", set())
+            self._rename(root, r["dst"], new)
+            self.db.execute("UPDATE auto_tidy SET dst = ?, how = '직접' WHERE id = ?", (new, r["id"]))
+        return {"ok": True, "path": new}
+
+    def loop(self):
+        while not self.stop_event.wait(AUTO_SCAN):
+            try:
+                self.scan()
+            except Exception as e:
+                self.db.log(f"새 파일 자동 정리 오류: {type(e).__name__}", "warn")
+
+    def start(self):
+        self.thread = threading.Thread(target=self.loop, name="auto-tidy", daemon=True)
+        self.thread.start()
+
+    def stop(self):
+        self.stop_event.set()
