@@ -32,8 +32,8 @@ class SideChatTests(unittest.TestCase):
     def test_limits(self):
         prompt = sidechat.build_prompt("질문", screen="가" * 10000, history=[{"q": str(i), "a": ""} for i in range(9)])
         self.assertLess(len(prompt), sidechat.MAX_SCREEN + 1000)
-        self.assertNotIn("교사: 5", prompt)   # 최근 3번만
-        self.assertIn("교사: 8", prompt)
+        self.assertNotIn("교사: 2", prompt)   # LM Studio 는 최근 6번만 (0.6.38 3 → 6)
+        self.assertIn("교사: 3", prompt)
 
     def test_off_and_remote_blocked(self):
         with self.assertRaises(ai.AIError):

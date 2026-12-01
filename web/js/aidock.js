@@ -1,14 +1,18 @@
 // 오른쪽 AI 채팅창 (0.6.33): 모든 화면 옆에 늘 떠 있는 AI 대화창. 접기·펴기·너비 조절은 화면 배치(layout)에 저장.
 // - '지금 화면 같이 보내기' 를 켜면 작업 영역의 글을 함께 보냄 → 업무자료 AI(설정, 기본 이 PC 의 LM Studio)로만, 학생 이름 가림.
 // - 끄면 일반 질문(AI 질문 화면에서 고른 방식). 외부 AI 면 지금처럼 매번 확인 체크.
-// - 대화는 이 창에만 잠깐 두고 저장하지 않음 (새로 고치면 사라짐).
+// - 0.6.38 대화(질문·답)는 이 PC(desk.db)에 저장해 새로 고쳐도 이어짐 (설정 → AI 에서 끄기, 🕘 기록에서 지우기).
+//   화면 글·업무 폴더 글은 저장하지 않음.
+// - 0.6.38 "○○에게 쪽지 보내 줘"·"내일 협의회 일정 넣어 줘"·"7번 병결 결석계 써 줘"·"파일 정리해 줘" 같은 일 시키기는
+//   AI 없이 규칙으로 알아듣고 미리 채운 카드(aidock-actions.js)로 → 선생님이 확인 단추를 눌러야 실행.
 // - 0.6.37 "○○ 양식 찾아줘" 같은 파일 찾기는 AI 없이 업무 폴더 색인·태그로 바로 찾아 [열기]·[폴더에서 보기].
 //   '업무 폴더도 참고' 를 켜면 질문과 관계있는 업무 폴더 파일의 관계있는 줄을 함께 보냄 (업무자료 AI 로만, 이름 가림).
 import { api } from './api.js';
 import { askBrowser } from './browser-ai.js';
 import { el, clear } from './ui.js';
-import { on, showView, getLayout, setLayout } from './shell.js';
+import { on, showView, getLayout, setLayout, activeTabInfo } from './shell.js';
 import { store } from './store.js';
+import { actionCard } from './aidock-actions.js';
 
 const $ = id => document.getElementById(id);
 const WORK = { local: '이 PC의 LM Studio', claude_cli: 'Claude Code CLI', gemini_cli: 'Gemini CLI', codex_cli: 'Codex CLI' };
@@ -17,10 +21,21 @@ const GENERAL = { local: '이 PC의 LM Studio', browser: '브라우저 내장 AI
 const EXTERNAL = new Set(['openai', 'anthropic', 'gemini', 'claude_cli', 'gemini_cli', 'codex_cli']);
 const SCREEN_KEY = 'desk.dock.screen';
 const FOLDER_KEY = 'desk.dock.folder';
-const SCREEN_LIMIT = 6000;
+const SCREEN_LIMIT = 12000;   // 서버가 업무자료 AI 에 맞춰 다시 자름 (LM Studio 6,000자 · CLI 12,000자)
+const CONV_KEY = 'desk.dock.conv';
 
-const turns = [];   // { q, a, screen: true/false } — 화면을 같이 보낸 대화만 다음 질문에 붙임
+const turns = [];   // { q, a, screen: true/false } — 화면을 같이 보낸 대화는 화면 질문에만, 일반 질문은 일반 질문에만 붙임
 let busy = false;
+const newConv = () => `c${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
+let conv = (() => { try { return localStorage.getItem(CONV_KEY) || ''; } catch { return ''; } })();
+function setConv(id) { conv = id; try { localStorage.setItem(CONV_KEY, id); } catch { /* 저장 못 해도 됨 */ } }
+
+// 대화 한 번을 이 PC 에 저장 (설정에서 끄면 서버가 저장하지 않음). 실패해도 채팅은 그대로
+function saveTurn(q, a, opts = {}) {
+    if (!conv) setConv(newConv());
+    api.post('/api/ai/chat/log', { conv, q, a: String(a || '').slice(0, 20000), screen: !!opts.screen, note: opts.note || '', kind: opts.kind || 'ai' })
+        .catch(() => {});
+}
 
 // 보이는 글만 (단추·고르기 칸 글자는 빼서 AI 가 읽기 쉽게)
 function visibleText(root) {
@@ -91,7 +106,9 @@ function build() {
     const empty = el('div.dock-empty',
         el('p', '무엇이든 물어보세요.'),
         el('p.small.muted', "'지금 화면 같이 보내기' 를 켜 두면 보고 있는 화면(브리핑·수신함 자료·시간표 등)을 함께 읽고 답합니다."),
-        el('div.dock-examples', ['이 화면 세 줄로 요약해 줘', '이번 주 마감 일정만 뽑아 줘', '이 공문에서 내가 할 일은?', '협의회 회의록 양식 찾아줘']
+        el('p.small.muted', '일정·할 일 넣기, 쿨메신저 쪽지·답장, 결석계·조퇴증, 파일 정리, 문서 초안도 시킬 수 있어요. 실행 전에 꼭 확인 단추가 나옵니다.'),
+        el('div.dock-examples', ['이 화면 세 줄로 요약해 줘', '이 공문에서 내가 할 일은?', '협의회 회의록 양식 찾아줘', '내일 3시 학년 협의회 일정 넣어 줘',
+            '김철수 선생님께 "회의 자료 보냈습니다" 쪽지 보내 줘', '7번 병결 결석계 써 줘 12/1', '업무 폴더 파일 정리해 줘']
             .map(t => el('button.btn.small', { type: 'button', onclick: () => { question.value = t; question.focus(); } }, t))));
     const withScreen = el('input', { type: 'checkbox' });
     const screenLabel = el('label.check.dock-opt', withScreen, el('span', '지금 화면 같이 보내기'));
@@ -150,7 +167,45 @@ function build() {
             m.node.append(el('div.dock-note', el('span', 'AI 없이 이 PC 의 색인·태그로 찾았어요 · '),
                 el('button.dock-copy', { type: 'button', onclick: () => showView('files') }, '파일 탐색기 열기')));
         }
-        turns.push({ q: text, a: head, screen: false });
+        turns.push({ q: text, a: head, screen: true });   // 업무 폴더 파일 이름이라 업무자료 AI 질문에만 이어 붙임
+        saveTurn(text, head + (r.files.length ? '\n' + r.files.map(f => `- ${f.name || f.path}`).join('\n') : ''), { kind: 'find' });
+        log.scrollTop = log.scrollHeight;
+        return true;
+    };
+
+    // 일 시키기·읽기 명령: AI 없이 규칙으로 (0.6.38). 알아들으면 카드·답을 보여 주고 true
+    const tryAction = async text => {
+        let r;
+        const tab = activeTabInfo();
+        try {
+            r = await api.post('/api/ai/chat/plan', { question: text, item_id: Number.isInteger(tab?.itemId) ? tab.itemId : undefined });
+        } catch { return false; }
+        if (!r.match) return false;
+        bubble('me', text);
+        question.value = '';
+        if (r.answer) {
+            const m = bubble('ai', r.answer);
+            m.node.append(el('div.dock-note', 'AI 없이 이 PC 의 자료로 바로 답했어요'));
+            turns.push({ q: text, a: r.answer, screen: true });   // 이 PC 자료라 업무자료 AI 질문에만 이어 붙임
+            saveTurn(text, r.answer, { kind: 'answer' });
+            return true;
+        }
+        const plan = { ...r.plan, cool_ready: r.cool_ready };
+        if (plan.kind === 'open') {
+            showView(plan.view);
+            const msg = `📂 ${plan.label} 화면을 열었습니다.`;
+            bubble('ai', msg);
+            saveTurn(text, msg, { kind: 'act' });
+            return true;
+        }
+        empty.hidden = true;
+        let saved = false;
+        const node = actionCard(plan, {
+            scroll: () => { log.scrollTop = log.scrollHeight; },
+            done: msg => { saveTurn(saved ? '' : text, msg, { kind: 'act' }); saved = true; },
+        });
+        if (!node) return false;
+        log.append(el('div.dock-msg.ai.dock-msg-card', node));
         log.scrollTop = log.scrollHeight;
         return true;
     };
@@ -160,7 +215,7 @@ function build() {
         if (!text || busy) return;
         busy = true;
         let found = false;
-        try { found = await tryFind(text); } finally { busy = false; }
+        try { found = await tryAction(text) || await tryFind(text); } finally { busy = false; }
         if (found) return;
         const screen = withScreen.checked || withFolder.checked;
         const g = generalProvider();
@@ -185,7 +240,7 @@ function build() {
         try {
             let answer, model = '', sources = [];
             if (screen) {
-                const history = turns.filter(t => t.screen).slice(-3).map(({ q, a }) => ({ q, a }));
+                const history = turns.filter(t => t.screen).slice(-10).map(({ q, a }) => ({ q, a }));
                 const r = await api.post('/api/ai/chat', { question: text, screen: shot ? shot.text : '', view: shot ? shot.title : '',
                     history, folder: withFolder.checked });
                 answer = r.text;
@@ -194,9 +249,11 @@ function build() {
             } else if (g === 'browser') {
                 answer = await askBrowser(text, { progress: m => { pending.body.textContent = m; } });
             } else {
-                answer = (await api.post('/api/ai/question', { provider: g, question: text, confirmed })).text;
+                const history = turns.filter(t => !t.screen).slice(-4).map(({ q, a }) => ({ q, a }));
+                answer = (await api.post('/api/ai/question', { provider: g, question: text, confirmed, history })).text;
             }
             turns.push({ q: text, a: answer, screen });
+            saveTurn(text, answer, { screen, note: [model, notes].filter(Boolean).join(' · ') });
             pending.node.classList.remove('wait');
             pending.body.textContent = answer;
             if (sources.length) {
@@ -223,12 +280,56 @@ function build() {
         if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); ask(); }
     });
 
-    const reset = el('button.icon-btn', { type: 'button', title: '새 대화 (지금 대화 지우기)', 'aria-label': '새 대화', onclick: () => {
+    const showTurns = rows => {
         turns.length = 0;
         clear(log, empty);
-        empty.hidden = false;
+        empty.hidden = rows.length > 0;
+        for (const t of rows) {
+            if (t.q) bubble('me', t.q, t.kind === 'ai' && t.screen ? '📄 화면·업무 폴더를 함께 보냈던 질문 (저장한 기록)' : null);
+            if (t.a) bubble('ai', t.a);
+            // 일반 질문(외부 AI 일 수 있음)에는 일반 질문끼리만 이어 붙임. 이 PC 자료로 답한 것은 업무자료 AI 쪽으로만
+            if (t.q && t.a && t.kind !== 'act') turns.push({ q: t.q, a: t.a, screen: t.kind === 'ai' ? !!t.screen : true });
+        }
+        log.scrollTop = log.scrollHeight;
+    };
+    const reset = el('button.icon-btn', { type: 'button', title: '새 대화 (지금 대화는 🕘 기록에 남음)', 'aria-label': '새 대화', onclick: () => {
+        setConv(newConv());
+        showTurns([]);
         status.textContent = '';
     } }, '⟲');
+    // 🕘 저장한 대화 목록: 누르면 이어서, 하나씩·모두 지우기
+    const historyBox = el('div.dock-history', { hidden: true });
+    const openHistory = async () => {
+        if (!historyBox.hidden) { historyBox.hidden = true; return; }
+        let r;
+        try { r = await api.get('/api/ai/chat/log'); } catch (e) { status.textContent = e.message || String(e); return; }
+        const close = () => { historyBox.hidden = true; };
+        clear(historyBox,
+            el('div.dock-history-head', el('b', '저장한 대화'), el('button.icon-btn', { type: 'button', title: '닫기', onclick: close }, '✕')),
+            !r.save && el('p.small.muted', '대화 저장이 꺼져 있습니다 (설정 → AI → \'AI 채팅 대화 저장\').'),
+            r.convs.length ? el('ul.dock-history-list', r.convs.map(c => el('li',
+                el('button.dock-history-open', { type: 'button', onclick: async () => {
+                    const t = await api.get(`/api/ai/chat/log?conv=${encodeURIComponent(c.conv)}`);
+                    setConv(c.conv);
+                    showTurns(t.turns);
+                    close();
+                } }, el('span', c.title || '(제목 없음)'), el('span.small.muted', `${c.at.slice(5, 16)} · ${c.n}번`)),
+                el('button.icon-btn', { type: 'button', title: '이 대화 지우기', onclick: async e => {
+                    await api.del(`/api/ai/chat/log?conv=${encodeURIComponent(c.conv)}`);
+                    e.target.closest('li').remove();
+                    if (c.conv === conv) { setConv(newConv()); showTurns([]); }
+                } }, '🗑'))))
+                : el('p.small.muted', '저장한 대화가 없습니다.'),
+            r.convs.length > 0 && el('button.btn.small', { type: 'button', onclick: async () => {
+                await api.del('/api/ai/chat/log');
+                setConv(newConv());
+                showTurns([]);
+                close();
+            } }, '모두 지우기'),
+            el('p.small.muted', '질문과 답만 이 PC 에 60일 동안 저장합니다. 함께 보낸 화면 글·업무 폴더 글은 저장하지 않습니다.'));
+        historyBox.hidden = false;
+    };
+    const historyBtn = el('button.icon-btn', { type: 'button', title: '저장한 대화 보기', 'aria-label': '저장한 대화', onclick: openHistory }, '🕘');
     const gear = el('button.icon-btn', { type: 'button', title: 'AI 사용 방식 바꾸기 (AI 질문 화면)', 'aria-label': 'AI 설정', onclick: () => showView('ai') }, '⚙');
     const fold = el('button.icon-btn', { type: 'button', title: 'AI 채팅 접기', 'aria-label': 'AI 채팅 접기', onclick: () => setLayout({ dockOpen: false }) }, '»');
     const opener = el('button.dock-open', { type: 'button', title: 'AI 채팅 펴기', 'aria-label': 'AI 채팅 펴기',
@@ -239,7 +340,8 @@ function build() {
     clear(dock,
         opener,
         el('div.dock-inner',
-            el('header.dock-head', el('h2', 'AI 채팅'), el('div.dock-actions', reset, gear, fold)),
+            el('header.dock-head', el('h2', 'AI 채팅'), el('div.dock-actions', reset, historyBtn, gear, fold)),
+            historyBox,
             log,
             el('div.dock-input', el('div.dock-opts', screenLabel, folderLabel, consentLabel), where, question,
                 el('div.dock-send', status, send))));
@@ -256,6 +358,12 @@ function build() {
     });
     on('settings', refresh);
     refresh();
+    // 새로 고쳐도 마지막 대화를 이어서 (저장이 꺼져 있으면 빈 채로)
+    api.get(conv ? `/api/ai/chat/log?conv=${encodeURIComponent(conv)}` : '/api/ai/chat/log').then(r => {
+        if (!r.save || !r.conv) return;
+        setConv(r.conv);
+        if (r.turns.length && !turns.length && !log.querySelector('.dock-msg')) showTurns(r.turns);
+    }).catch(() => {});
 }
 
 build();
@@ -265,6 +373,6 @@ window.addEventListener('keydown', e => {
     if (e.ctrlKey && e.shiftKey && e.code === 'Space') {
         e.preventDefault();
         if (!getLayout().dockOpen) setLayout({ dockOpen: true });
-        setTimeout(() => document.querySelector('#dock textarea')?.focus(), 0);
+        setTimeout(() => document.querySelector('#dock .dock-input textarea')?.focus(), 0);
     }
 });
