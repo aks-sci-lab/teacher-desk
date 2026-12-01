@@ -67,6 +67,7 @@ if IS_WINDOWS:
     WNDENUMPROC = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
     user32.SendMessageW.restype = ctypes.c_ssize_t
     user32.SendMessageW.argtypes = [wintypes.HWND, wintypes.UINT, ctypes.c_size_t, ctypes.c_ssize_t]
+    user32.PostMessageW.argtypes = [wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM]
     user32.GetDlgItem.restype = wintypes.HWND
     user32.GetDlgItem.argtypes = [wintypes.HWND, ctypes.c_int]
     user32.GetWindow.restype = wintypes.HWND
@@ -184,6 +185,14 @@ def item(hwnd, ctrl_id):
 
 def is_visible(hwnd):
     return bool(hwnd) and bool(user32.IsWindowVisible(hwnd))
+
+
+WM_CLOSE = 0x0010
+
+
+def close_window(hwnd):
+    """창의 X 를 누른 것과 같음 (WM_CLOSE 를 보내기만 하고 기다리지 않음)."""
+    return bool(hwnd) and bool(user32.PostMessageW(hwnd, WM_CLOSE, 0, 0))
 
 
 def is_window(hwnd):

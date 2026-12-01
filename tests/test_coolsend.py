@@ -188,6 +188,35 @@ class CoolAttachTests(unittest.TestCase):
         self.assertEqual(ui.picked, [1])
         self.assertEqual(ui.picked, [1])
 
+    def test_empty_manager_closed_and_reopened(self):
+        """0.6.40 빈 목록 메시지관리함(억지로 띄운 숨은 창)이면 닫고 쿨메신저가 새로 연 창에서 받음."""
+        ui = FakeAttachUI(self.tmp.name, [])
+        full = self.ROWS
+        closed = []
+
+        def close_manager(m):
+            closed.append(m)
+            ui.list = full
+            return True
+        ui.close_manager = close_manager
+        files = coolsend.fetch_attachments("협의회 안내 자료입니다", "2026-11-17 13:45:00", "이영희", ui=ui)
+        self.assertEqual(closed, [2])
+        self.assertEqual([p.name for p in files], ["안내문.pdf"])
+
+    def test_stop_reason_logged(self):
+        ui = FakeAttachUI(self.tmp.name, [])
+        ui.close_manager = lambda m: True   # 다시 열어도 비어 있음
+        ui.state = lambda: "관리함 보임 1·숨음 0, 목록 0줄"
+        logs = []
+        with self.assertRaises(coolsend.SendError) as e:
+            coolsend.fetch_attachments("협의회 안내 자료입니다", "2026-11-17 13:45:00", "이영희", ui=ui,
+                                       log=lambda m, level="info": logs.append((m, level)))
+        self.assertIn("비어 있습니다", str(e.exception))
+        self.assertEqual(len(logs), 1)
+        self.assertIn("쿨메신저 첨부 받기 멈춤", logs[0][0])
+        self.assertIn("목록 0줄", logs[0][0])
+        self.assertEqual(logs[0][1], "warn")
+
     def test_same_name_saved_with_today(self):
         """같은 이름이 이미 있으면 예전 파일은 그대로, 새 파일은 '이름_오늘날짜' (선생님 요청 2026-11-23)."""
         folder = Path(self.tmp.name)
