@@ -88,6 +88,22 @@ class HwpEditApiTests(ApiBase):
         st, r = self.req("POST", "/api/hwpedit/save", {"name": "a.docx", "data": base64.b64encode(self.form).decode()})
         self.assertEqual(st, 400)
 
+    def test_saves_at_once_get_different_names(self):
+        import threading
+        body = {"name": "동시.hwp", "data": base64.b64encode(HWP).decode()}
+        names, errs = [], []
+
+        def go():
+            st, r = self.req("POST", "/api/hwpedit/save", body)
+            (names if st == 200 else errs).append(r.get("name") if st == 200 else r)
+        ts = [threading.Thread(target=go) for _ in range(4)]
+        for t in ts:
+            t.start()
+        for t in ts:
+            t.join()
+        self.assertEqual(errs, [])
+        self.assertEqual(sorted(names), ["동시_고침.hwp", "동시_고침2.hwp", "동시_고침3.hwp", "동시_고침4.hwp"])
+
 
 if __name__ == "__main__":
     import unittest

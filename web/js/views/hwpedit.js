@@ -12,6 +12,7 @@ import { loadRhwp, pageSlots, readSlot, writeSlot, slotLabel, charProps, paraPro
 const COLORS = [['#000000', '검정'], ['#c0392b', '빨강'], ['#1f4e79', '파랑'], ['#00875a', '초록'], ['#7f7f7f', '회색']];
 const editors = new Map();   // 탭 id → 편집기 (AI 채팅창이 지금 탭의 고른 칸을 알게)
 let seq = 0;
+const openIds = new Map();   // 파일 → 탭 id
 // 편집 막대 자리: 'left'(문서 왼쪽, 기본 — 선생님 "왼쪽 배치가 더 나은 것 같다") | 'top'(문서 위, 한글 리본처럼) | 'right'
 const BAR_KEY = 'desk.hwp.bar';
 const PLACES = [['left', '왼쪽'], ['top', '위'], ['right', '오른쪽']];
@@ -58,8 +59,11 @@ function toBase64(bytes) {
 // 업무 폴더 파일(path)·만든 문서(output)·이미 가진 바이트(bytes) 중 하나로 열기
 export async function openHwpEditor(src) {
     const name = src.name || (src.path || src.output || '').split('/').pop();
-    const id = src.path ? `hwpedit-p-${src.path}` : src.output ? `hwpedit-o-${src.output}` : `hwpedit-${++seq}`;
-    return openTab({ id, title: `✎ ${name}`, wide: true, onClose: () => { editors.get(id)?.dispose(); editors.delete(id); syncDock(); },
+    // 탭 id 에는 파일 이름·경로를 넣지 않음 (사용 기록에 남지 않게, 리뷰 반영). 같은 파일은 열린 탭을 다시 씀
+    const srcKey = src.path ? `p:${src.path}:${!!src.copy}` : src.output ? `o:${src.output}` : null;
+    const id = (srcKey && openIds.get(srcKey)) || `hwpedit-${++seq}`;
+    if (srcKey) openIds.set(srcKey, id);
+    return openTab({ id, title: `✎ ${name}`, wide: true, onClose: () => { editors.get(id)?.dispose(); editors.delete(id); if (srcKey) openIds.delete(srcKey); syncDock(); },
         render(pane, tab) { pane.classList.add('hwp-pane'); editors.get(id)?.dispose(); editors.set(id, new Editor(pane, tab, { ...src, name, id })); } });
 }
 
@@ -103,12 +107,14 @@ class Editor {
     constructor(pane, tab, src) {
         this.pane = pane; this.tab = tab; this.src = src;
         this.ext = src.name.toLowerCase().endsWith('.hwp') ? 'hwp' : 'hwpx';
-        this.scale = 1; this.cur = null; this.slots = []; this.history = []; this.future = []; this.dirty = 0;
+        this.scale = 1; this.cur = null; this.slots = []; this.history = []; this.future = []; this.rev = 0; this.revSeq = 0; this.savedRev = 0;
         this.build();
         this.load().catch(e => { clear(this.desk, el('div.hwp-empty.err', e.message || String(e))); });
     }
 
-    dispose() { for (const h of [...this.history, ...this.future]) try { this.doc?.discardSnapshot(h); } catch { /* 이미 닫힘 */ } this.doc?.free?.(); this.doc = null; }
+    get dirty() { return this.rev !== this.savedRev; }
+
+    dispose() { for (const h of [...this.history, ...this.future]) try { this.doc?.discardSnapshot(h.snap); } catch { /* 이미 닫힘 */ } this.doc?.free?.(); this.doc = null; }
 
     // 한글처럼: 그림 단추 + 아래 이름, 묶음(파일·고른 곳·글자 모양·문단 모양·표) 이름을 늘 보이게. 못 쓰는 단추는 흐리게 + 까닭 풍선말
     build() {
@@ -438,7 +444,7 @@ class Editor {
     }
 
     status() {
-        this.state.textContent = this.dirty ? `고침 ${this.dirty}번 · 저장 전` : `${this.doc.pageCount()}쪽 · ${this.ext.toUpperCase()}`;
+        this.state.textContent = this.dirty ? '고친 것 있음 · 저장 전' : `${this.doc.pageCount()}쪽 · ${this.ext.toUpperCase()}`;
         this.state.classList.toggle('dirty', !!this.dirty);
         this.refreshTools();
         this.tab.setTitle(`${this.dirty ? '● ' : '✎ '}${this.src.name}`);
@@ -458,7 +464,7 @@ class Editor {
         syncDock();
     }
 
-    closeBox() { this.pane.querySelector('.hwp-box')?.remove(); }
+    closeBox() { this.pendingApply = null; this.pane.querySelector('.hwp-box')?.remove(); }
 
     // 그 자리에 글 고치는 칸
     edit(s) {
@@ -471,6 +477,7 @@ class Editor {
         const ta = el('textarea', { rows: Math.min(12, Math.max(2, s.text.split('\n').length + 1)) });
         ta.value = s.text;
         const apply = () => { this.closeBox(); this.setText(s.key, ta.value); };
+        this.pendingApply = apply;
         const boxEl = el('div.hwp-box', { style: `left:${Math.max(0, s.x1 - 4)}px;top:${s.y1 - 4}px;width:${w}px` },
             ta, el('div.hwp-box-row', el('span.small.muted', multi ? 'Enter 줄바꿈 · Ctrl+Enter 적용 · Esc 취소' : 'Enter 적용 · Esc 취소'),
                 el('button.btn.small', { type: 'button', onclick: () => this.closeBox() }, '취소'),
@@ -494,14 +501,26 @@ class Editor {
             this.doc.discardSnapshot(snap);
             throw e;
         }
-        this.history.push(snap);
-        if (this.history.length > 50) this.doc.discardSnapshot(this.history.shift());
-        for (const f of this.future.splice(0)) this.doc.discardSnapshot(f);
-        this.dirty++;
+        // 문서 상태마다 번호: 저장한 번호와 다르면 '저장 전' (저장 중에 고친 것도 바르게, 리뷰 반영)
+        this.history.push({ snap, rev: this.rev });
+        if (this.history.length > 50) this.doc.discardSnapshot(this.history.shift().snap);
+        for (const f of this.future.splice(0)) this.doc.discardSnapshot(f.snap);
+        this.rev = ++this.revSeq;
+        this.redraw();
+    }
+
+    // 다시 그린 뒤 고른 칸을 새 내용으로 (없어졌으면 고르기 풂) → AI 채팅창도 새 글을 봄
+    redraw() {
         const keep = this.cur;
         this.render();
         this.renderList();
         if (keep && this.slots.some(x => x.key === keep)) this.select(keep);
+        else if (keep) {
+            this.cur = null;
+            clear(this.picked, el('span.small.muted', '문서에서 글이나 표 칸을 누르세요.'));
+            this.refreshTools();
+            syncDock();
+        }
         this.status();
     }
 
@@ -519,30 +538,32 @@ class Editor {
     }
 
     // 되돌리기·다시 실행: 지금 모양을 반대쪽 더미에 찍어 두고 스냅숏으로 돌아감
-    undo() { this.step(this.history, this.future, -1); }
-    redo() { this.step(this.future, this.history, 1); }
-    step(from, to, d) {
+    undo() { this.step(this.history, this.future); }
+    redo() { this.step(this.future, this.history); }
+    step(from, to) {
         const h = from.pop();
         if (h == null) return;
-        to.push(this.doc.saveSnapshot());
-        this.doc.restoreSnapshot(h);
-        this.doc.discardSnapshot(h);
-        this.dirty = Math.max(0, this.dirty + d);
-        const keep = this.cur;
-        this.render();
-        this.renderList();
-        if (keep && this.slots.some(x => x.key === keep)) this.select(keep);
-        this.status();
+        to.push({ snap: this.doc.saveSnapshot(), rev: this.rev });
+        this.doc.restoreSnapshot(h.snap);
+        this.doc.discardSnapshot(h.snap);
+        this.rev = h.rev;
+        this.redraw();
     }
 
     zoom(d) { this.scale = Math.min(2, Math.max(0.5, Math.round((this.scale + d) * 100) / 100)); this.render(); this.refreshTools(); }
 
-    bytes() { return this.ext === 'hwp' ? this.doc.exportHwp() : this.doc.exportHwpx(); }
+    // 고치는 상자가 열려 있으면 그 글을 먼저 넣고 내보냄 (적용을 안 눌러도 빠지지 않게, 리뷰 반영)
+    bytes() {
+        this.pendingApply?.();
+        return this.ext === 'hwp' ? this.doc.exportHwp() : this.doc.exportHwpx();
+    }
 
     async save() {
-        const r = await api.post('/api/hwpedit/save', { name: this.src.name, data: toBase64(this.bytes()),
+        const data = toBase64(this.bytes());
+        const rev = this.rev;   // 이 내용이 저장됨 — 응답 오기 전에 고친 것은 계속 '저장 전'
+        const r = await api.post('/api/hwpedit/save', { name: this.src.name, data,
             path: this.src.path && !this.src.copy ? this.src.path : undefined });
-        this.dirty = 0;
+        this.savedRev = rev;
         this.status();
         toast(r.where === 'folder' ? `업무 폴더에 '${r.name}' 로 저장했습니다 (원본은 그대로).`
             : `'${r.name}' 로 저장했습니다. 문서 작성 → 만든 문서에서 받을 수 있어요.`, 'ok', 6000);
@@ -563,7 +584,7 @@ class Editor {
             context: `[문서] ${this.src.name}\n[고른 칸] ${slotLabel(s)}\n[고른 칸 지금 글]\n${s.text || '(빈칸)'}\n[문서의 칸들 (▶ 가 고른 칸)]\n${lines.join('\n')}`,
             insert: (text, key = s.key) => { const ok = this.setText(key, text); if (ok) this.select(key, true); return ok; },
             insertByLabel: (label, text) => {
-                const t = this.slots.find(x => x.label === label);
+                const t = this.slots.find(x => x.label === label && !x.text.trim());   // 같은 이름이어도 빈칸만 (채운 칸 덮지 않게)
                 return t ? this.setText(t.key, text) : false;
             },
         };

@@ -307,6 +307,7 @@ function build() {
         question.value = '';
         const confirmed = consent.checked;
         consent.checked = false;
+        const target = screen ? helper : null;   // 보낼 때의 칸 — 답 기다리는 동안 다른 칸으로 옮겨도 이 칸에 넣음 (리뷰 반영)
         const pending = bubble('ai', '답을 만드는 중…');
         pending.node.classList.add('wait');
         busy = true;
@@ -332,7 +333,7 @@ function build() {
             saveTurn(text, answer, { screen, note: [model, notes].filter(Boolean).join(' · ') });
             pending.node.classList.remove('wait');
             pending.body.textContent = answer;
-            const h = screen && helper;
+            const h = target;
             if (h) {
                 const put = el('button.btn.small', { type: 'button', onclick: () => {
                     if (h.insert(cleanAnswer(answer), h.key)) { put.disabled = true; put.textContent = '넣었음'; }

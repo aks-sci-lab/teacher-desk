@@ -7,6 +7,8 @@
 """
 
 from ..server import *  # noqa: F401,F403  공통 도우미(need·text_field·api 등)와 기능 모듈
+import threading
+
 from .files import _folderdoc_dir
 
 EDIT_EXTS = (".hwp", ".hwpx")
@@ -14,6 +16,7 @@ MAX_EDIT_BYTES = 15 * 1024 * 1024   # 서버가 받는 요청 20MB(base64) 안�
 FORM_LIMIT = 200
 BAD_NAME = re.compile(r'[\\/:*?"<>|\x00-\x1f]')
 HWP_MAGIC = b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"   # hwp 5.x = 복합 문서
+_SAVE_LOCK = threading.Lock()
 ZIP_MAGIC = b"PK\x03\x04"                       # hwpx = zip
 
 
@@ -92,6 +95,11 @@ def post_hwpedit_save(app, q, body):
         raise ApiError(400, "저장할 내용을 읽을 수 없습니다")
     need(0 < len(data) <= MAX_EDIT_BYTES, "저장할 파일이 비었거나 너무 큽니다 (15MB 초과)")
     need(data[:8] == HWP_MAGIC if ext == ".hwp" else data[:4] == ZIP_MAGIC, "한글 파일 모양이 아닙니다")
+    with _SAVE_LOCK:   # 이름 고르기~파일 쓰기를 한 번에 하나씩 (연달아 저장해도 같은 이름·임시 파일이 겹치지 않게, 리뷰 반영)
+        return _save_locked(app, body, name, ext, data)
+
+
+def _save_locked(app, body, name, ext, data):
     src = body.get("path")
     if src:
         p = _folder_file(app, text_field(src, "파일", 500, required=True))
