@@ -4,7 +4,7 @@ from datetime import date
 from types import SimpleNamespace
 
 from desk import extract, server
-from desk.collect import (add_text_item, archive_resent, archive_resent_all, archive_tool_items, cool_text,
+from desk.collect import (add_text_item, drop_head_events, retitle_cool_files, archive_resent, archive_resent_all, archive_tool_items, cool_text,
                           cool_title, folder_title, is_tool_file, scan_folder)
 from tests.test_collect import Env
 
@@ -176,6 +176,36 @@ class ToolFileTests(unittest.TestCase):
                                       Path("(붙임) 2027년 울산과학관 열린과학실험교실 연구회 모집 계획.hwp")),
                          "(붙임) 2027년 울산과학관 열린과학실험교실 연구회 모집 계획")
         self.assertEqual(folder_title("교과 협의회 개최 안내 드립니다\n본문", Path("a.hwp")), "교과 협의회 개최 안내 드립니다")
+
+
+class OldItemsTests(unittest.TestCase):
+    def setUp(self):
+        self.env = Env()
+
+    def tearDown(self):
+        self.env.close()
+
+    def test_head_events_dropped_but_edited_kept(self):
+        db = self.env.db
+        it = add_text_item(db, "cool", memo("공람 했어요"), received_at="2026-11-30 15:44:00")
+        db.replace_events(it["id"], [
+            {"date": "2026-11-30", "end_date": None, "time": None, "kind": "event", "category": "참고",
+             "text": "나교사님이 보낸글 >> 2026/11/30 15:35:"},
+            {"date": "2026-12-03", "end_date": None, "time": None, "kind": "deadline", "category": "제출·마감",
+             "text": "12월 3일까지 제출"}])
+        self.assertEqual(drop_head_events(db), 1)
+        left = [e["text"] for e in db.query("SELECT text FROM events WHERE item_id = ?", (it["id"],))]
+        self.assertEqual(left, ["12월 3일까지 제출"])
+
+    def test_cool_file_titles_once(self):
+        db = self.env.db
+        body = "2027년 울산과학관\n열린과학실험교실 연구회 모집"
+        a = add_text_item(db, "cool", body, file_path="C:/cool/2027 열린과학실험교실 연구회 모집 계획.hwp")
+        b = add_text_item(db, "cool", "짧음\n다른 글", file_path="C:/cool/긴 파일 이름 손으로 고친 제목.hwp")
+        db.execute("UPDATE items SET title = '손으로 고침' WHERE id = ?", (b["id"],))
+        self.assertEqual(retitle_cool_files(db), 1)
+        self.assertEqual(db.one("SELECT title FROM items WHERE id = ?", (a["id"],))["title"], "2027 열린과학실험교실 연구회 모집 계획")
+        self.assertEqual(db.one("SELECT title FROM items WHERE id = ?", (b["id"],))["title"], "손으로 고침")
 
 
 class InboxListTests(unittest.TestCase):

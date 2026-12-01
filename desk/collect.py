@@ -255,6 +255,22 @@ def folder_title(text, path):
     return first or stem
 
 
+def retitle_cool_files(db):
+    """예전에 첫 줄을 그대로 제목으로 넣은 쿨메신저 폴더 파일을 한 번 folder_title 로 (손으로 고친 제목은 그대로)."""
+    if db.get_meta("cool_file_title") == 1:
+        return 0
+    n = 0
+    for r in db.query("SELECT id, title, body, file_path FROM items WHERE source = 'cool' AND file_path IS NOT NULL"):
+        if "#" in Path(r["file_path"]).name or r["title"] != extract.make_title(r["body"] or ""):
+            continue
+        new = folder_title(r["body"] or "", Path(r["file_path"].replace("\\", "/")))[:200]
+        if new and new != r["title"]:
+            db.execute("UPDATE items SET title = ? WHERE id = ?", (new, r["id"]))
+            n += 1
+    db.set_meta("cool_file_title", 1)
+    return n
+
+
 def scan_folder(db, source, folder, stats, retry_failed=False):
     folder = Path(folder)
     if not folder.is_dir():
@@ -426,7 +442,7 @@ def scan_cool_sent(db, path, stats):
         db.set_meta(key, top)
 
 
-EVENT_RULES = 3   # 0.6.34: 쿨메신저 답장 머리줄·인용한 예전 글은 일정 아님 / 일정 찾기 규칙이 바뀌면 올림 (0.5.21: 시각이 끼인 기간 하나로, 이름표 줄은 행사명으로 / 0.5.39: '…일자' 기준일은 일정 아님)
+EVENT_RULES = 2   # 일정 찾기 규칙이 바뀌면 올림 (0.5.21: 시각이 끼인 기간 하나로, 이름표 줄은 행사명으로 / 0.5.39: '…일자' 기준일은 일정 아님)
 
 
 def rescan_events(db):
@@ -469,7 +485,7 @@ def reclean_cool_items(db, path):
     key = f"cool_clean:{path}"
     if (db.get_meta(key) or 0) >= CLEAN_VERSION:
         return
-    rows = db.query("SELECT id, title, body, registered, received_at, file_path FROM items "
+    rows = db.query("SELECT id, title, body, summary, registered, received_at, file_path FROM items "
                     "WHERE source = 'cool' AND file_path LIKE ?", (f"{path}#%",))
     ids = {}
     for r in rows:
@@ -488,23 +504,37 @@ def reclean_cool_items(db, path):
         if not (it["title"] in (m["title"], _old_cool_title(m["title"], m["body"]))
                 or extract.is_cool_head(it["title"]) or squash(m["body"]).startswith(squash(it["title"]))):
             title = it["title"]   # 선생님이 손으로 고친 제목은 그대로
-        if text == it["body"] and title == it["title"]:
-            continue
-        if text == it["body"]:   # 제목만 바뀜: 일정 후보는 그대로 (손으로 고친 일정은 rescan_events 가 가려서 다시 찾음)
-            db.execute("UPDATE items SET title = ? WHERE id = ?", (title, item_id))
-            changed += 1
-            continue
         ref = datetime.strptime(it["received_at"][:10], "%Y-%m-%d").date()
         a = extract.analyze(text, ref=ref, title=title)
+        if text == it["body"]:   # 본문 그대로: 제목·기본 요약만 (일정 후보는 손으로 고쳤을 수 있어 그대로)
+            summary = json.dumps(a["summary"], ensure_ascii=False)
+            if title != it["title"] or summary != it["summary"]:
+                db.execute("UPDATE items SET title = ?, summary = ? WHERE id = ?", (title, summary, item_id))
+                changed += 1
+            continue
         db.execute("UPDATE items SET title = ?, body = ?, summary = ?, doc_numbers = ?, content_hash = ? WHERE id = ?",
                    (a["title"], text, json.dumps(a["summary"], ensure_ascii=False),
                     json.dumps(a["doc_numbers"], ensure_ascii=False), content_hash(text), item_id))
         if not it["registered"]:  # 아직 달력에 넣지 않은 일정 후보만 새로 찾은 것으로
             db.replace_events(item_id, a["events"])
         changed += 1
+    drop_head_events(db)
     db.set_meta(key, CLEAN_VERSION)
     if changed:
         db.log(f"쿨메신저: 받은 쪽지 {changed}건을 읽기 쉽게 다시 정리했습니다")
+
+
+def drop_head_events(db):
+    """답장·전달 머리줄('…님이 보낸글 >>날짜')에서 잘못 뽑은 일정 후보를 지움 (0.6.34).
+    달력에 넣지 않았고, 끝냄·손으로 더함·고침이 없는 후보 가운데 내용이 머리줄인 것만."""
+    n = 0
+    for e in db.query("SELECT e.id, e.text FROM events e JOIN items i ON i.id = e.item_id "
+                      "WHERE i.source = 'cool' AND i.registered = 0 AND e.done = 0 AND e.source IS NULL "
+                      "AND (e.text LIKE '%보낸글%' OR e.text LIKE '%보낸 글%' OR e.text LIKE '%보낸 메시지%')"):
+        if extract.is_cool_head(e["text"]):
+            db.execute("DELETE FROM events WHERE id = ?", (e["id"],))
+            n += 1
+    return n
 
 
 RESEND_MINUTES = 10   # 같은 사람이 이 시간 안에 앞 쪽지 내용을 담아 다시 보내면 앞 쪽지는 보관으로
@@ -642,6 +672,7 @@ class Collector:
                 try:
                     retitle_edufine(self.db)
                     archive_tool_items(self.db)
+                    retitle_cool_files(self.db)
                     drop_admin_events(self.db)
                     rescan_events(self.db)
                 except Exception as e:  # 예전 자료 정리가 실패해도 수집은 계속
