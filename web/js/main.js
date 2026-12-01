@@ -26,23 +26,26 @@ import './aidock.js';
 
 orderViews(['today', 'week', 'inbox', 'calendar', 'timetable', 'attendance', 'classroom', 'search', 'documents', 'files', 'ai', 'neis-fill', 'settings']);
 
-statusItem('conn', { title: '업무 데스크 프로그램 연결 상태' });
+const connItem = statusItem('conn', { title: '업무 데스크 프로그램 연결 상태' });
 statusItem('collect', { title: '누르면 지금 수집', onclick: collectNow });
-statusItem('telegram', { title: '텔레그램 설정', onclick: () => { showView('settings'); openSettings('telegram'); } });
-statusItem('cloud', { title: '드라이브 여러 PC 이어 쓰기', onclick: () => { showView('settings'); openSettings('cloud'); } });
+// 0.6.42 위쪽 막대에는 연결·수집·업데이트만. 나머지(텔레그램·드라이브·새 자료·기록·화면 배치)는 개발자 모드에서만
+statusItem('telegram', { dev: true, title: '텔레그램 설정', onclick: () => { showView('settings'); openSettings('telegram'); } });
+statusItem('cloud', { dev: true, title: '드라이브 여러 PC 이어 쓰기', onclick: () => { showView('settings'); openSettings('cloud'); } });
 statusItem('update', { title: '새 버전이 있습니다. 누르면 업데이트합니다', onclick: startUpdate });
-statusItem('new', { title: '새로 받은 자료', onclick: () => showView('inbox') });
-statusItem('log', { right: true, title: '수집·오류 기록 보기/숨기기', onclick: () => setLayout({ bottomVisible: !getLayout().bottomVisible }) });
+statusItem('new', { dev: true, title: '새로 받은 자료', onclick: () => showView('inbox') });
+statusItem('log', { dev: true, title: '수집·오류 기록 보기/숨기기', onclick: () => setLayout({ bottomVisible: !getLayout().bottomVisible }) });
 setStatus('log', '기록');
-statusItem('layout', { title: '화면 배치 바꾸기 (영역 번호 보기)', onclick: toggleLayoutMode });
+statusItem('layout', { dev: true, title: '화면 배치 바꾸기 (영역 번호 보기)', onclick: toggleLayoutMode });
 setStatus('layout', '화면 배치');
 
 let notifiedVersion = null;
 function updateStatus(s) {
-    setStatus('conn', '● 연결됨');
+    setStatus('conn', '●', '업무 데스크 프로그램 연결됨');
+    connItem.classList.remove('bad');
+    document.body.classList.toggle('dev', !!s.settings.dev_mode);   // 0.6.42 개발자 모드 (설정 > 업데이트·고급 의 버전 글자를 7번)
     const last = s.last_run ? s.last_run.finished_at.slice(11, 16) : '없음';
     const watch = s.watch && s.watch.enabled && s.watch.running ? '실시간 감시 · ' : '';
-    setStatus('collect', `${watch}마지막 수집 ${last} · 다음 ${s.next_collect || '-'}`);
+    setStatus('collect', `수집 ${last}`, `${watch}마지막 수집 ${last} · 다음 ${s.next_collect || '-'} · 누르면 지금 수집`);
     setStatus('telegram', `텔레그램 ${s.telegram.linked ? '연결됨' : s.settings.telegram_token_set ? '연결 대기' : '꺼짐'}`, s.telegram.status);
     const up = s.update;   // 새 배포가 있으면 아래 막대에 알림 (누르면 업데이트)
     setStatus('update', up && up.available ? `⬆ 새 버전 ${up.latest} · 업데이트` : '');
@@ -102,7 +105,8 @@ const tick = async () => {
         lastAbsence = s.counts.absences;
         lastManualEvents = s.counts.manual_events;
     } catch (e) {
-        setStatus('conn', '○ 연결 끊김 — start-desk.bat 실행');
+        setStatus('conn', '○ 연결 끊김 — start-desk.bat 실행', '업무 데스크 프로그램이 꺼져 있습니다');
+        connItem.classList.add('bad');
     }
     pollLogs();
 };
@@ -138,6 +142,8 @@ guarded(async () => {
 
 // 안내가 덮였던 창에서 [이 창에서 쓰기]를 누르면 그동안 바뀐 자료를 다시 불러옴
 window.addEventListener('desk-reclaimed', () => { emit('data-changed'); emit('passes-changed'); emit('absences-changed'); });
+
+document.getElementById('find').addEventListener('click', () => showView('search'));   // 0.6.42 위쪽 '찾기'
 
 window.addEventListener('keydown', e => {
     // Ctrl+K: 검색

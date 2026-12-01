@@ -56,37 +56,6 @@
     --c-family: #7c5e52;
 }
 
-:root[data-theme="dark"] {
-    --bg: #14171c;
-    --surface: #1b1f26;
-    --surface-2: #232831;
-    --activity: #171a20;
-    --activity-ink: #8a93a3;
-    --activity-on: #dbe5f5;
-    --ink: #e5e8ee;
-    --muted: #9aa2b1;
-    --line: #2d333d;
-    --line-strong: #3b424e;
-    --accent: #7ea3e6;
-    --accent-soft: #233149;
-    --accent-ink: #10141a;
-    --danger: #f08a80;
-    --danger-soft: #3a2020;
-    --ok: #6fcf98;
-    --ok-soft: #17301f;
-    --warn: #e9b562;
-    --warn-soft: #3a2d16;
-    --status: #171a20;
-    --status-ink: #9aa2b1;
-    --c-deadline: #f08a80;
-    --c-meeting: #b69cf0;
-    --c-training: #5fc4d6;
-    --c-event: #e9b562;
-    --c-class: #8fb2f7;
-    --c-school: #5fd0bf;
-    --c-ref: #9aa2b1;
-    --c-family: #cfb1a5;
-}
 
 :root.compact { --pad: 8px; }
 
@@ -418,8 +387,6 @@ dl.kvs dd { margin: 0; }
 .src-edufine { background: transparent; color: #5b3fa8; box-shadow: inset 0 0 0 1px #d6ccf2; }
 .src-paste { background: var(--surface-2); color: var(--muted); }
 .src-school { background: #ccfbf1; color: #0f766e; }
-:root[data-theme="dark"] .src-cool { color: #7cc7f5; box-shadow: inset 0 0 0 1px #24506b; }
-:root[data-theme="dark"] .src-edufine { color: #c4b5fd; box-shadow: inset 0 0 0 1px #463a73; }
 
 /* 목록 */
 .list { list-style: none; margin: 0; padding: 0; }
@@ -1018,7 +985,6 @@ ul.todo-list { list-style: none; margin: 0 0 6px; padding: 0; }
 
 .lesson-note.off { background: var(--danger-soft); color: var(--danger); }
 .lesson-note.maybe { background: #fef3c7; color: #92400e; }
-:root[data-theme="dark"] .lesson-note.maybe { background: #3b2f12; color: #fcd34d; }
 
 .todo-memo { flex: none; border: 0; background: none; padding: 0 4px; font-size: var(--t-sm); color: var(--muted); cursor: pointer; }
 .todo-memo:hover { color: var(--ink); }
@@ -1570,8 +1536,6 @@ label.check.share-row > span { display: flex; flex-direction: column; }
    종류마다 색을 채운 칸 — 결석 빨강, 조퇴 주황, 외출 초록, 지각 노랑, 결과 보라. 초안 결석은 점선·연한 빨강 */
 :root { --reg-absent: #d93a32; --reg-early: #e8730c; --reg-out: #1f9d55; --reg-late-bg: #fde68a; --reg-late-ink: #7a4b00;
     --reg-result-bg: #e4d7fb; --reg-result-ink: #5b3aa6; --reg-on: #fff; }
-:root[data-theme="dark"] { --reg-absent: #e5534b; --reg-early: #f08a2c; --reg-out: #2fb36b; --reg-late-bg: #6b5410; --reg-late-ink: #fde68a;
-    --reg-result-bg: #43336b; --reg-result-ink: #dccbff; --reg-on: #fff; }
 .reg-mark { display: inline-flex; align-items: baseline; justify-content: center; min-width: 24px; padding: 2px 4px; border-radius: 5px; font-weight: 700; border: 1px solid transparent; line-height: 1.2; }
 .reg-mark sup { font-size: var(--t-xs); font-weight: 500; margin-left: 1px; opacity: .9; }
 .reg-mark.k-absent { color: var(--reg-on); background: var(--reg-absent); }
@@ -1619,12 +1583,10 @@ label.check.share-row > span { display: flex; flex-direction: column; }
 /* ---------- 디자인 다듬기 (0.6.20, 선생님 요청 "디자인은 어떻게 개선할 수 있어?") ----------
    카드는 테두리 대신 옅은 그림자, 제목 앞 색 점으로 칸 종류(할 일 빨강·자료 파랑·학급 초록),
    고른 메뉴는 왼쪽 파란 띠, 브리핑 숫자는 큰 칸, 목록 줄은 마우스를 올리면 옅은 파랑 */
-:root:not([data-theme="dark"]) { --bg: #f3f5f9; --line: #e4e8ee; }
+:root { --bg: #f3f5f9; --line: #e4e8ee; }
 :root { --shadow-card: 0 1px 3px rgba(16, 24, 40, .07), 0 1px 2px rgba(16, 24, 40, .04); }
-:root[data-theme="dark"] { --shadow-card: 0 1px 3px rgba(0, 0, 0, .45); }
 .act.on::before { content: ""; position: absolute; left: 0; top: 8px; bottom: 8px; width: 3px; border-radius: 0 3px 3px 0; background: var(--accent); }
 .card { border-radius: 14px; border-color: transparent; box-shadow: var(--shadow-card); }
-:root[data-theme="dark"] .card { border-color: var(--line); }
 .card.alert { border-color: var(--danger); }
 .card h3 > span:first-child { display: inline-flex; align-items: center; gap: 8px; }
 .pane .card > h3 > span:first-child::before { content: ""; flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
@@ -1676,7 +1638,6 @@ details.tt-periods > summary { cursor: pointer; } details.tt-periods[open] > sum
 .sr-results > .empty { grid-column: 1 / -1; }
 .sr-group .meta span { overflow-wrap: anywhere; }
 mark { background: #fff1a8; color: inherit; border-radius: 3px; padding: 0 1px; }
-:root[data-theme="dark"] mark { background: #5c4d10; }
 
 /* 🏷 파일 탐색기 (0.6.37) */
 .ft-grid { display: grid; grid-template-columns: 260px minmax(0, 1fr) minmax(300px, 400px); gap: 12px; align-items: start; margin-top: 12px; }

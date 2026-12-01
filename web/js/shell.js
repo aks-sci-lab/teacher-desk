@@ -358,9 +358,8 @@ $('bottom-close').addEventListener('click', () => setLayout({ bottomVisible: fal
 const status = {};
 export function statusItem(id, opts = {}) {
     const node = el(opts.onclick ? 'button.sb' : 'span.sb', { title: opts.title || '', onclick: opts.onclick });
-    if (opts.right) {
-        if (!$('statusbar').querySelector('.grow')) $('statusbar').append(el('span.grow'));
-    }
+    node.dataset.id = id;
+    if (opts.dev) node.classList.add('dev-only');   // 0.6.42 개발자 모드에서만 보임 (선생님 "개발자용 기능은 나만 보이게")
     $('statusbar').append(node);
     status[id] = node;
     return node;
@@ -381,7 +380,6 @@ export const DEFAULT_LAYOUT = {
     bottomHeight: 150,
     fontScale: 1,
     compact: false,
-    theme: 'auto',
     labels: true,
     menuLabels: {},
     viewOrder: [],
@@ -414,8 +412,7 @@ export function applyLayout(next, save = true) {
     applyMenuLabels();
     applyViewOrder(layout.viewOrder);
     applyMenuVisibility();
-    const dark = layout.theme === 'dark' || (layout.theme === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches);
-    root.dataset.theme = dark ? 'dark' : 'light';
+    root.dataset.theme = 'light';   // 0.6.42 어두운 화면은 없앰 (선생님 "다크모드는 필요없어")
     if (save) {
         clearTimeout(saveTimer);
         saveTimer = setTimeout(guarded(() => api.put('/api/settings', { layout })), 500);
@@ -427,9 +424,8 @@ export function setLayout(change) {
     applyLayout({ ...layout, ...change });
 }
 
-matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => applyLayout(layout, false));
-// 왼쪽 메뉴가 높이 안에 다 들어가면 아래 흐림(더 있음 표시)을 끔 (0.6.20)
-const menuFits = () => { const t = $('activity-top'); if (t) t.classList.toggle('fits', t.scrollHeight <= t.clientHeight + 1); };
+// 위쪽 메뉴가 폭 안에 다 들어가면 오른쪽 흐림(더 있음 표시)을 끔 (0.6.20 → 0.6.42 위 메뉴)
+const menuFits = () => { const t = $('activity-top'); if (t) t.classList.toggle('fits', t.scrollWidth <= t.clientWidth + 1); };
 window.addEventListener('resize', menuFits);
 setTimeout(menuFits, 0);
 new MutationObserver(menuFits).observe($('activity-top'), { childList: true, subtree: true, attributes: true, attributeFilter: ['class'] });
@@ -452,8 +448,7 @@ function dragSplitter(splitter, onMove) {
     });
 }
 dragSplitter($('split-side'), ev => {
-    const actW = $('activity').offsetWidth;
-    const w = layout.sidePosition === 'right' ? window.innerWidth - ev.clientX : ev.clientX - actW;
+    const w = layout.sidePosition === 'right' ? window.innerWidth - ev.clientX : ev.clientX;   // 0.6.42 메뉴가 위로 가서 목록이 맨 왼쪽부터
     layout.sideWidth = Math.round(Math.min(Math.max(w, 200), window.innerWidth * 0.6));
     document.documentElement.style.setProperty('--side-w', `${layout.sideWidth}px`);
 });
@@ -477,7 +472,6 @@ export function describeLayout(l = layout) {
         `① 활동 막대 글자: ${l.labels ? '보임' : '숨김'}`,
         `글자 크기: ${Math.round(l.fontScale * 100)}%, 간격: ${l.compact ? '촘촘하게' : '넉넉하게'}`,
         `메뉴 순서: ${normalizedViewOrder(l.viewOrder).map(id => menuLabel(views.get(id))).join(' → ')}`,
-        `색상: ${{ auto: '시스템 따라', light: '밝게', dark: '어둡게' }[l.theme]}`,
         `창 크기: ${window.innerWidth}×${window.innerHeight}`,
         '바라는 점: (여기에 적어 주세요. 예: ④ 작업 영역의 오늘 카드를 2줄로)',
     ].join('\n');
@@ -530,7 +524,6 @@ export function toggleLayoutMode() {
                     },
                 })),
             el('div.field', el('span', '간격'), seg('compact', [[false, '넉넉하게'], [true, '촘촘하게']])),
-            el('div.field', el('span', '색상'), seg('theme', [['auto', '자동'], ['light', '밝게'], ['dark', '어둡게']])),
             el('div.field.layout-menus', el('span', '메뉴 이름과 순서'),
                 el('p.small.muted', '메뉴 순서는 왼쪽 메뉴를 같은 묶음 안에서 끌어 바꾸세요. 이름을 비우면 원래대로 돌아옵니다.'),
                 ...menuRows),

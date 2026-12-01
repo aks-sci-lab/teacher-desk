@@ -106,6 +106,8 @@ DEFAULTS = {
     "layout": {},
     # 첫 실행 설정 도우미 (0.5.79): '' 처음 · later 나중에 · done 마침 · notified 기존 사용자에게 한 번 안내함
     "setup_wizard": "",
+    # 0.6.42 개발자 모드: 텔레그램·드라이브 상태, 아래 기록 칸, 화면 배치를 보임 (선생님 PC 에서만 켬, 화면에서는 버전 글자 7번)
+    "dev_mode": False,
 }
 
 # 화면에 그대로 돌려주면 안 되는 값
@@ -120,10 +122,10 @@ EDITABLE_KEYS = {
     "ai_claude_cli_model", "ai_gemini_cli_model", "ai_codex_cli_model", "ai_work_provider", "ai_chat_save",
     "ai_openai_key", "ai_anthropic_key", "ai_gemini_key", "setup_wizard",
     "gcal_import", "gcal_ical_url", "gcal_push", "gcal_push_url", "gcal_push_types", "gcal_mask",
-    "gdrive_enabled", "gdrive_client_id", "gdrive_client_secret", "gdrive_pc_name", "usage_log", "keep_awake",
+    "gdrive_enabled", "gdrive_client_id", "gdrive_client_secret", "gdrive_pc_name", "usage_log", "keep_awake", "dev_mode",
 }
 SETUP_WIZARD_STATES = ("", "later", "done", "notified")
-BOOL_KEYS = {"fileorg_weekly", "cool_attach_sort", "usage_log", "keep_awake", "gdrive_enabled", "gcal_import", "gcal_push", "gcal_mask", "telegram_photos", "telegram_cool_photo_fetch", "telegram_cool_text", "telegram_cool_summary", "telegram_calllog", "telegram_mask_names", "telegram_docwrite", "telegram_cool_send", "watch_enabled", "auto_update", "app_window", "ai_enabled", "ai_auto_item", "ai_auto_class_only", "ai_chat_save"}
+BOOL_KEYS = {"fileorg_weekly", "cool_attach_sort", "usage_log", "keep_awake", "gdrive_enabled", "gcal_import", "gcal_push", "gcal_mask", "telegram_photos", "telegram_cool_photo_fetch", "telegram_cool_text", "telegram_cool_summary", "telegram_calllog", "telegram_mask_names", "telegram_docwrite", "telegram_cool_send", "watch_enabled", "auto_update", "app_window", "ai_enabled", "ai_auto_item", "ai_auto_class_only", "ai_chat_save", "dev_mode"}
 
 
 # 예전 기본값을 그대로 쓰던 설정은 새 기본값으로 (저장소를 옮기면서 주소가 바뀜)

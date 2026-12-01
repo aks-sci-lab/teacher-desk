@@ -7,16 +7,23 @@
 <title>교사 업무 데스크</title>
 <link rel="icon" href="/icons/favicon.svg" type="image/svg+xml">
 <link rel="icon" href="/icons/favicon-32.png" type="image/png" sizes="32x32">
-<!-- 글꼴: Pretendard (인터넷이 안 되면 맑은 고딕으로 보임) -->
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
 <link rel="stylesheet" href="/css/desk.css">
+<!-- 0.6.42 새 디자인(밝은 카드형·위쪽 메뉴): 글꼴은 ZIP 안 web/fonts 의 Pretendard -->
+<link rel="stylesheet" href="/css/frame.css">
 </head>
 <body>
-<div id="app" class="side-left">
-    <nav id="activity" aria-label="기능" data-region="① 활동 막대">
+<header id="topbar">
+    <div id="brand" title="교사 업무 데스크"><span class="brand-mark" aria-hidden="true"></span><span class="brand-name">교사 업무 데스크</span></div>
+    <nav id="activity" aria-label="기능" data-region="① 메뉴">
         <div id="activity-top"></div>
-        <div id="activity-bottom"></div>
     </nav>
+    <div id="topbar-right">
+        <button id="find" type="button" title="공문·쪽지·파일 찾기 (Ctrl+K)"><span class="find-ico" aria-hidden="true">⌕</span><span class="find-lbl">찾기</span><kbd>Ctrl K</kbd></button>
+        <div id="statusbar" data-region="⑥ 상태"></div>
+        <div id="activity-bottom"></div>
+    </div>
+</header>
+<div id="app" class="side-left">
     <aside id="side" data-region="② 목록 패널">
         <header id="side-head">
             <h2 id="side-title"></h2>
@@ -40,7 +47,6 @@
     <div class="splitter" id="split-dock" title="끌어서 AI 채팅 너비 조절"></div>
     <aside id="dock" data-region="⑦ AI 채팅" aria-label="AI 채팅"></aside>
 </div>
-<footer id="statusbar" data-region="⑥ 상태 표시줄"></footer>
 <div id="toasts" aria-live="polite"></div>
 <div id="print-area" aria-hidden="true"></div>
 <script src="/pass/pass-codec.js"></script>

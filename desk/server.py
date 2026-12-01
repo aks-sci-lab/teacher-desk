@@ -32,6 +32,7 @@ from .db import now_str
 from .ics import to_ics
 from .scheduler import next_slot
 
+mimetypes.add_type("font/woff2", ".woff2")   # 0.6.42 ZIP 안 글꼴 (윈도우 Python 은 모르는 확장자)
 WEB_DIR = APP_DIR / "web"
 # 저장소에서는 teacher-desk/pass, 윈도우용 ZIP 에서는 TeacherDesk/pass (teacher-desk 옆)
 PASS_DIR = APP_DIR / "pass" if (APP_DIR / "pass").is_dir() else APP_DIR.parent / "pass"

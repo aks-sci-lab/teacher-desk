@@ -283,3 +283,9 @@
 - 텔레그램: `Bot` 은 `desk/telegram.py`(연결·폴링·명령 나누기·단추)에 두고, 기능별 부분은 `desk/tg/*.py` 의 Mixin 클래스로 물려받음. 명령 낱말·한도·도우미 함수는 `desk/tg/common.py`, `desk.telegram` 에서도 예전 이름 그대로 보임(별 가져오기). 시험에서 값을 바꿔 끼우려면 그 값을 쓰는 파일(예: `desk.tg.cool.COOL_QUEUE_EVERY`)을 고쳐야 함.
 - 서버: 공통 도우미(`need`·`check_date`·`api`·`ROUTES`)와 수신함·그림·설정·학생은 `desk/server.py`, 기능별 API 는 `desk/api/*.py`. `server.py` 맨 아래에서 불러 등록하므로 새 API 파일은 `from ..server import *` 로 시작하고, 거기 마지막 줄에 이름을 더함.
 - 새 기능은 가장 가까운 `tg/`·`api/` 파일에 넣고, 그 파일이 600줄을 넘으면 다시 나눔.
+
+## 디자인 1단계 (0.6.42, 선생님 2026-12-01 "A 모양 + B 타임라인 섞기")
+- 바깥 틀만 바꿈: 위쪽 메뉴 막대(`#topbar`) + 새 색·카드 모양은 `web/css/frame.css` 에서 `desk.css` 위에 덮어씀. 화면 안쪽(브리핑 타임라인 등)은 2단계.
+- 다크 모드 없앰(선생님 "필요없어"): `data-theme` 는 늘 light.
+- 개발자 모드: `config.dev_mode`(이 PC 에만, 기본 끔). 설정 → '지금 버전' 글자를 3초 안에 7번 누르면 켜고 끔. 꺼져 있으면 `.dev-only`(텔레그램·드라이브·새 자료·기록 상태 칩, 아래 기록 창, 화면 배치 모드)를 숨김. 기능은 그대로 돌아가고 보이지만 않음.
+- 글꼴: Pretendard 가변 woff2(OFL, `web/fonts/`)를 ZIP 에 넣음. 학교망에서 jsdelivr 가 막힐 수 있어서.
