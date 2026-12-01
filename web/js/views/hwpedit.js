@@ -77,7 +77,7 @@ export async function openHwpEditor(src) {
 // 빈 문서 (제목·내용 한 줄씩, 한글 글꼴이 든 hwpx — 저장은 만든 문서로)
 export function openBlank() { return openHwpEditor({ blank: true, name: '새 문서.hwpx' }); }
 
-// [양식에서 시작] (0.6.52 다시 짬, 선생님 "양식 폴더에 없다고만 나와 직관적이지 않음"):
+// [양식에서 시작] (0.6.54 다시 짬, 선생님 "양식 폴더에 없다고만 나와 직관적이지 않음"):
 // 빈 문서·내 PC 파일은 늘, '양식' 폴더(색인 없이 바로 읽음)·업무 폴더의 한글 파일(찾기)·만든 문서. 모두 복사본으로 엶
 export async function pickForm(anchor) {
     const r = await api.get('/api/hwpedit/forms');
@@ -733,7 +733,7 @@ class Editor {
         this.closeBox();
         const inner = this.pane.querySelectorAll('.hwp-inner')[s.page];
         const multi = s.kind === 'cell';
-        const paras = s.kind === 'para';   // 본문: Shift+Enter = 아래에 새 문단 (0.6.52 빈 문서에 여러 줄 쓰기)
+        const paras = s.kind === 'para';   // 본문: Shift+Enter = 아래에 새 문단 (0.6.54 빈 문서에 여러 줄 쓰기)
         const w = Math.max(s.x2 - s.x1 + 8, 280);
         const ta = el('textarea', { rows: Math.min(12, Math.max(2, s.text.split('\n').length + 1)) });
         ta.value = s.text;

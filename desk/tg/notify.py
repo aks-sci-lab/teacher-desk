@@ -16,7 +16,7 @@ class NotifyMixin:
 
     def mask_always(self, text):
         """설정과 관계없이 가림 — 기록(db.log)·오류 문구처럼 텔레그램 밖에도 남는 글."""
-        return ai.mask_names(text or "", [s["name"] for s in self.db.students()])
+        return ai.blank_names(text or "", [s["name"] for s in self.db.students()])
 
     def student_name(self, name):
         """증 발급 답장의 학생 이름 (설정을 켜면 '김○○')."""

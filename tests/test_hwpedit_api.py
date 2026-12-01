@@ -1,4 +1,4 @@
-"""0.6.46·0.6.52 한글 편집기 서버 쪽 시험 (가짜 자료만): 파일 주기·양식 목록·새 이름으로만 저장."""
+"""0.6.46·0.6.54 한글 편집기 서버 쪽 시험 (가짜 자료만): 파일 주기·양식 목록·새 이름으로만 저장."""
 
 import base64
 import http.client
@@ -51,7 +51,7 @@ class HwpEditApiTests(ApiBase):
         self.assertEqual([(f["name"], f["dir"]) for f in r["recent"]], [("2학기 협의회 회의록.hwpx", "2026학년도/과학과·협의회")])
 
     def test_form_folder_read_without_reindex(self):
-        """0.6.52: '양식' 폴더에 막 넣은 서식도 색인을 다시 만들지 않고 바로 목록·열기."""
+        """0.6.54: '양식' 폴더에 막 넣은 서식도 색인을 다시 만들지 않고 바로 목록·열기."""
         put(self.root, "양식/새로 넣은 서식.hwp", HWP)
         st, r = self.req("GET", "/api/hwpedit/forms")
         self.assertIn("새로 넣은 서식.hwp", [f["name"] for f in r["forms"]])

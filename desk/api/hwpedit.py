@@ -25,7 +25,7 @@ def _ext_ok(name):
 
 
 def _form_disk_file(app, rel):
-    """'양식' 폴더 파일은 색인을 다시 만들기 전이라도 바로 열기 (0.6.52, 선생님: 넣었는데 안 보이면 헷갈림)."""
+    """'양식' 폴더 파일은 색인을 다시 만들기 전이라도 바로 열기 (0.6.54, 선생님: 넣었는데 안 보이면 헷갈림)."""
     base = app.config["folderdoc_folder"]
     if not base or folderdoc.category_of(rel) != folderdoc.FORM_CATEGORY:
         return None
@@ -90,7 +90,7 @@ def _form_dirs(base):
 
 @api("GET", "/api/hwpedit/forms")
 def get_hwpedit_forms(app, q, body):
-    """'양식에서 시작' 목록 (0.6.52 다시 짬):
+    """'양식에서 시작' 목록 (0.6.54 다시 짬):
     - forms: '양식' 폴더의 한글 서식 — 색인을 기다리지 않고 폴더를 바로 읽음
     - recent: 업무 폴더(색인)의 최근 한글 파일 — 어떤 파일이든 복사본으로 열어 서식처럼 씀
     - outputs: 문서 작성에서 만든 한글 문서"""
@@ -190,7 +190,7 @@ def _form_name(folder, stem, ext):
 
 def _save_locked(app, body, name, ext, data):
     src = body.get("path")
-    if body.get("as_form"):   # 0.6.52 '양식으로 보관': 업무 폴더 '양식' 폴더에 (다음부터 [양식에서 시작] 맨 위에)
+    if body.get("as_form"):   # 0.6.54 '양식으로 보관': 업무 폴더 '양식' 폴더에 (다음부터 [양식에서 시작] 맨 위에)
         base = app.config["folderdoc_folder"]
         need(base, "업무 폴더를 먼저 정하세요 (문서 작성 → ① 업무 폴더)")
         d = Path(base) / folderdoc.FORM_CATEGORY

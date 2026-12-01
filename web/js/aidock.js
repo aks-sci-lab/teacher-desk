@@ -15,10 +15,11 @@ import { store } from './store.js';
 import { actionCard } from './aidock-actions.js';
 
 const $ = id => document.getElementById(id);
-const WORK = { local: '이 PC의 LM Studio', claude_cli: 'Claude Code CLI', gemini_cli: 'Gemini CLI', codex_cli: 'Codex CLI' };
+const WORK = { local: '이 PC의 LM Studio', claude_cli: 'Claude Code CLI', gemini_cli: 'Gemini CLI', codex_cli: 'Codex CLI',
+    openai: 'OpenAI API', anthropic: 'Claude API', gemini: 'Gemini API', compat: 'OpenAI 호환 API' };
 const GENERAL = { local: '이 PC의 LM Studio', browser: '브라우저 내장 AI', openai: 'OpenAI (외부)', anthropic: 'Claude API (외부)',
-    gemini: 'Gemini API (외부)', claude_cli: 'Claude Code CLI (외부)', gemini_cli: 'Gemini CLI (외부)', codex_cli: 'Codex CLI (외부)' };
-const EXTERNAL = new Set(['openai', 'anthropic', 'gemini', 'claude_cli', 'gemini_cli', 'codex_cli']);
+    gemini: 'Gemini API (외부)', compat: 'OpenAI 호환 API (외부)', claude_cli: 'Claude Code CLI (외부)', gemini_cli: 'Gemini CLI (외부)', codex_cli: 'Codex CLI (외부)' };
+const EXTERNAL = new Set(['openai', 'anthropic', 'gemini', 'compat', 'claude_cli', 'gemini_cli', 'codex_cli']);
 const SCREEN_KEY = 'desk.dock.screen';
 const FOLDER_KEY = 'desk.dock.folder';
 const SCREEN_LIMIT = 12000;   // 서버가 업무자료 AI 에 맞춰 다시 자름 (LM Studio 6,000자 · CLI 12,000자)
@@ -142,14 +143,14 @@ function build() {
     const helperBox = el('div.dock-helper', { hidden: true });
     const status = el('span.dock-status.small.muted', { role: 'status' });
 
-    const generalProvider = () => store.settings.ai_provider || 'local';
+    const generalProvider = () => store.settings.ai_provider || 'claude_cli';
     const refresh = () => {
         const s = store.settings || {};
         const screen = withScreen.checked || withFolder.checked;   // 업무자료(화면·업무 폴더)는 업무자료 AI 로만
         const g = generalProvider();
         if (screen) {
-            const w = s.ai_work_provider || 'local';
-            where.textContent = `보낼 곳: ${WORK[w] || w} · 학생 이름 가림` + (s.ai_enabled ? '' : ' · ⚠ 설정 → AI 에서 AI 쓰기가 꺼져 있음');
+            const w = s.ai_work_provider || 'claude_cli';
+            where.textContent = `보낼 곳: ${WORK[w] || w} · ${w === 'local' ? '학생 이름 가림' : '개인정보 가려서 보냄'}` + (s.ai_enabled ? '' : ' · ⚠ 설정 → AI 에서 AI 쓰기가 꺼져 있음');
         } else {
             where.textContent = `보낼 곳: ${GENERAL[g] || g} · 일반 질문 (화면·업무 폴더·앞 대화 안 보냄)`;
         }
@@ -415,16 +416,29 @@ function build() {
     };
     const historyBtn = el('button.icon-btn', { type: 'button', title: '저장한 대화 보기', 'aria-label': '저장한 대화', onclick: openHistory }, '🕘');
     const gear = el('button.icon-btn', { type: 'button', title: 'AI 사용 방식 바꾸기 (AI 질문 화면)', 'aria-label': 'AI 설정', onclick: () => showView('ai') }, '⚙');
-    const fold = el('button.icon-btn', { type: 'button', title: 'AI 채팅 접기', 'aria-label': 'AI 채팅 접기', onclick: () => setLayout({ dockOpen: false }) }, '»');
-    const opener = el('button.dock-open', { type: 'button', title: 'AI 채팅 펴기', 'aria-label': 'AI 채팅 펴기',
-        onclick: () => { setLayout({ dockOpen: true }); setTimeout(() => question.focus(), 0); } },
-        el('span.dock-open-ico', '✦'), el('span.dock-open-lbl', 'AI 에게 묻기'));   // 0.6.42 접으면 오른쪽 아래 둥근 단추
+    // 📌 고정: 켜면 예전처럼 오른쪽에 늘 붙어 있고, 끄면 오른쪽 끝에서 밀려나오는 창 (0.6.51)
+    const pin = el('button.icon-btn.dock-pin', { type: 'button', onclick: () => {
+        const pinned = !getLayout().dockPinned;
+        setLayout({ dockPinned: pinned });
+        if (pinned) { slide.close(); } else { slide.open({ hover: false }); }
+    } }, '📌');
+    const fold = el('button.icon-btn', { type: 'button', title: 'AI 채팅 닫기 (Esc)', 'aria-label': 'AI 채팅 닫기', onclick: () => {
+        if (getLayout().dockPinned) setLayout({ dockPinned: false });
+        slide.close();
+    } }, '»');
+    const showPin = () => {
+        const on = !!getLayout().dockPinned;
+        pin.classList.toggle('on', on);
+        pin.setAttribute('aria-pressed', String(on));
+        pin.title = on ? '고정 풀기: 오른쪽 끝에 마우스를 올리면 밀려나오는 창으로' : '고정: 오른쪽에 늘 붙여 두기';
+    };
+    on('layout', showPin);
+    showPin();
 
     log.append(empty);
     clear(dock,
-        opener,
         el('div.dock-inner',
-            el('header.dock-head', el('h2', 'AI 채팅'), el('div.dock-actions', reset, historyBtn, gear, fold)),
+            el('header.dock-head', el('h2', 'AI 채팅'), el('div.dock-actions', reset, historyBtn, gear, pin, fold)),
             historyBox,
             log,
             el('div.dock-input', helperBox, el('div.dock-opts', screenLabel, folderLabel, consentLabel), where, question,
@@ -453,11 +467,109 @@ function build() {
 build();
 helperRender?.();
 
-// 접힌 상태에서도 Ctrl+Shift+Space 로 펴고 입력 칸으로
-window.addEventListener('keydown', e => {
-    if (e.ctrlKey && e.shiftKey && e.code === 'Space') {
-        e.preventDefault();
-        if (!getLayout().dockOpen) setLayout({ dockOpen: true });
-        setTimeout(() => document.querySelector('#dock .dock-input textarea')?.focus(), 0);
+// ---------------------------------------------------------------- 밀려나오는 창 (0.6.51)
+// 선생님 제안: 마우스가 오른쪽 끝에 가면 옆에서 밀려나오는 창.
+// - 오른쪽 끝 얇은 'AI' 띠에 마우스를 1초 올려 두면 밀려나옴 → 5초 동안 누르거나 쓰지 않으면 다시 들어감
+//   (창 위에 마우스가 있는 동안은 읽는 중으로 보고 기다렸다가, 창 밖으로 나간 뒤 5초)
+// - 창 안을 누르거나 글을 쓰기 시작하면 저절로 닫히지 않음 → 바깥을 누르거나 Esc·» 로 닫기
+// - 띠를 누르거나 Ctrl+J (또는 Ctrl+Shift+Space) 로도 바로 열고 입력 칸으로
+// - 📌 고정을 켜면 예전처럼 오른쪽에 늘 붙어 있음 (화면 배치에 저장)
+const OPEN_DELAY = 1000;
+const IDLE_CLOSE = 5000;
+const slide = (() => {
+    const app = $('app');
+    const dock = $('dock');
+    const rail = el('div#dock-rail', { title: 'AI 채팅 (마우스를 올려 두거나 누르기 · Ctrl+J)', onclick: () => open({ hover: false, focus: true }) },
+        el('button.dock-rail-tab', { type: 'button', 'aria-label': 'AI 채팅 열기 (Ctrl+J)' },
+            el('span.dock-rail-ico', '✦'), el('span.dock-rail-lbl', 'AI')));
+    app.append(rail);
+    let shown = false;
+    let engaged = false;   // 누르거나 썼으면 저절로 닫히지 않음
+    let over = false;
+    let openTimer = 0;
+    let closeTimer = 0;
+    const floating = () => !getLayout().dockPinned && app.classList.contains('dock-float');
+    const textarea = () => dock.querySelector('.dock-input textarea');
+
+    function setShown(v) {
+        shown = v;
+        dock.classList.toggle('slid', v);
+        app.classList.toggle('dock-slid', v);
+        rail.querySelector('button').setAttribute('aria-expanded', String(v));
     }
-});
+    function armClose() {
+        clearTimeout(closeTimer);
+        if (!shown || engaged || over || !floating()) return;
+        closeTimer = setTimeout(() => {
+            if (engaged || over || busy || textarea()?.value.trim()) return;   // 쓰는 중·답 기다리는 중이면 그대로
+            close();
+        }, IDLE_CLOSE);
+    }
+    function open({ hover = false, focus = false } = {}) {
+        clearTimeout(openTimer);
+        if (!floating()) { if (focus) setTimeout(() => textarea()?.focus(), 0); return; }
+        if (!shown) setShown(true);
+        if (!hover) engaged = true;
+        armClose();
+        if (focus) setTimeout(() => textarea()?.focus(), 0);
+    }
+    function close() {
+        clearTimeout(openTimer);
+        clearTimeout(closeTimer);
+        engaged = false;
+        if (!shown) return;
+        if (dock.contains(document.activeElement)) document.activeElement.blur();
+        setShown(false);
+    }
+    function engage() {
+        if (!shown || !floating()) return;
+        engaged = true;
+        clearTimeout(closeTimer);
+    }
+
+    // 오른쪽 끝 띠: 1초 머물면 열림
+    rail.addEventListener('pointerenter', e => {
+        if (e.pointerType === 'touch' || shown) return;
+        clearTimeout(openTimer);
+        openTimer = setTimeout(() => open({ hover: true }), OPEN_DELAY);
+    });
+    rail.addEventListener('pointerleave', () => clearTimeout(openTimer));
+    // 창 위에 있는 동안은 기다리고, 나가면 다시 5초
+    dock.addEventListener('pointerenter', () => { over = true; clearTimeout(closeTimer); });
+    dock.addEventListener('pointerleave', () => { over = false; armClose(); });
+    dock.addEventListener('pointerdown', engage);
+    dock.addEventListener('keydown', engage);
+    dock.addEventListener('input', engage);
+    // 단추·칸으로 들어오면(Tab, 한글 편집기 'AI 도움') 열어 둠
+    dock.addEventListener('focusin', () => { if (floating() && !shown) setShown(true); engage(); });
+
+    // 바깥을 누르면 닫힘 (AI 채팅창에서 띄운 확인 창 안을 누를 때는 그대로)
+    document.addEventListener('pointerdown', e => {
+        if (!shown || !floating()) return;
+        const t = e.target;
+        if (dock.contains(t) || rail.contains(t) || t.closest?.('.modal-back, #toasts')) return;
+        close();
+    }, true);
+    window.addEventListener('keydown', e => {
+        // Ctrl+J: 열고 입력 칸으로 (열려 있고 입력 칸에 있으면 닫기). 한글 편집기 단축키와 겹치지 않음
+        const ctrlJ = (e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.code === 'KeyJ';
+        const ctrlSpace = e.ctrlKey && e.shiftKey && e.code === 'Space';
+        if (ctrlJ || ctrlSpace) {
+            e.preventDefault();
+            if (ctrlJ && shown && engaged && dock.contains(document.activeElement)) close();
+            else open({ focus: true });
+            return;
+        }
+        if (e.key === 'Escape' && shown && floating() && !e.isComposing) {
+            const inDock = dock.contains(e.target);
+            if (!inDock && document.querySelector('.modal-back')) return;   // 확인 창이 떠 있으면 그 창부터
+            if (inDock) e.preventDefault();
+            close();
+        }
+    });
+    // 고정을 켜고 끌 때
+    on('layout', () => { if (!floating()) { clearTimeout(closeTimer); setShown(false); engaged = false; } });
+    return { open, close };
+})();
+
+export function openDock(opts = { focus: true }) { slide.open(opts); }

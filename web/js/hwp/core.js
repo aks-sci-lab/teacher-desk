@@ -143,10 +143,10 @@ export function readSlot(doc, s) {
 
 const oneLine = t => t.replace(/\s*\n\s*/g, ' ');
 
-// 칸 글을 새 글로. 본문 문단은 줄마다 새 문단(0.6.52), '문단 n' 은 한 줄(줄바꿈은 띄어쓰기로), 표 칸은 줄마다 문단
+// 칸 글을 새 글로. 본문 문단은 줄마다 새 문단(0.6.54), '문단 n' 은 한 줄(줄바꿈은 띄어쓰기로), 표 칸은 줄마다 문단
 export function writeSlot(doc, s, text) {
     if (s.kind === 'para') {
-        // 0.6.52 여러 줄이면 첫 줄은 이 문단, 나머지는 바로 아래 새 문단으로 (빈 문서에 글 쓰기, Shift+Enter)
+        // 0.6.54 여러 줄이면 첫 줄은 이 문단, 나머지는 바로 아래 새 문단으로 (빈 문서에 글 쓰기, Shift+Enter)
         const [first, ...more] = text.replace(/\r/g, '').split('\n');
         const d = diff(readSlot(doc, s), first);
         if (d.del) check(doc.deleteText(s.sec, s.para, d.off, d.del));

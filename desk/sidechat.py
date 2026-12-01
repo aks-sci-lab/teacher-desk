@@ -114,7 +114,7 @@ def ask(db, config, question, screen="", view="", history=(), today=None, use_fo
     prompt = ai.mask_names(build_prompt(question, screen, view, history, today, folder, lim), names)
     model = ai.pick_model(config)
     text = ai.ask(base, model, prompt, timeout=TIMEOUT, system=SYSTEM_CHAT, max_tokens=1200, db=db)
-    return ai.mask_names(text, names), ai.model_label(model), paths
+    return ai.unmask_names(text, names), ai.model_label(model), paths
 
 
 # ---------------------------------------------------------------- 대화 기록 (0.6.38, 이 PC 의 desk.db 에만)
