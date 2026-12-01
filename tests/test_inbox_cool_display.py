@@ -192,10 +192,12 @@ class OldItemsTests(unittest.TestCase):
             {"date": "2026-11-30", "end_date": None, "time": None, "kind": "event", "category": "참고",
              "text": "나교사님이 보낸글 >> 2026/11/30 15:35:"},
             {"date": "2026-12-03", "end_date": None, "time": None, "kind": "deadline", "category": "제출·마감",
-             "text": "12월 3일까지 제출"}])
+             "text": "12월 3일까지 제출"},
+            {"date": "2026-12-05", "end_date": None, "time": None, "kind": "event", "category": "참고",
+             "text": "다교사님이 보낸글 >> 2026/11/29 10:00:"}])   # 날짜를 손으로 고친 후보
         self.assertEqual(drop_head_events(db), 1)
         left = [e["text"] for e in db.query("SELECT text FROM events WHERE item_id = ?", (it["id"],))]
-        self.assertEqual(left, ["12월 3일까지 제출"])
+        self.assertEqual(left, ["12월 3일까지 제출", "다교사님이 보낸글 >> 2026/11/29 10:00:"])
 
     def test_cool_file_titles_once(self):
         db = self.env.db

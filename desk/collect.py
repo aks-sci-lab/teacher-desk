@@ -528,10 +528,17 @@ def drop_head_events(db):
     """답장·전달 머리줄('…님이 보낸글 >>날짜')에서 잘못 뽑은 일정 후보를 지움 (0.6.34).
     달력에 넣지 않았고, 끝냄·손으로 더함·고침이 없는 후보 가운데 내용이 머리줄인 것만."""
     n = 0
-    for e in db.query("SELECT e.id, e.text FROM events e JOIN items i ON i.id = e.item_id "
+    for e in db.query("SELECT e.id, e.text, e.date, e.end_date, e.time, i.received_at FROM events e JOIN items i ON i.id = e.item_id "
                       "WHERE i.source = 'cool' AND i.registered = 0 AND e.done = 0 AND e.source IS NULL "
                       "AND (e.text LIKE '%보낸글%' OR e.text LIKE '%보낸 글%' OR e.text LIKE '%보낸 메시지%')"):
-        if extract.is_cool_head(e["text"]):
+        if not extract.is_cool_head(e["text"]) or e["end_date"]:
+            continue
+        try:   # 날짜·시각을 손으로 고쳤으면(머리줄에 없는 날짜·시각) 그대로 둠
+            ref = datetime.strptime(e["received_at"][:10], "%Y-%m-%d").date()
+        except (TypeError, ValueError):
+            continue
+        if e["date"] in {d.isoformat() for _, _, d, _ in extract.find_dates(e["text"], ref)} \
+                and (not e["time"] or e["time"][:5] in e["text"]):
             db.execute("DELETE FROM events WHERE id = ?", (e["id"],))
             n += 1
     return n
