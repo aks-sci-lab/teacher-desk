@@ -131,6 +131,8 @@ class TagTests(unittest.TestCase):
         # 내용으로 찾기 (이름·요약에 없는 말)
         self.assertEqual([f["name"] for f in filetags.files(self.db, q="버스")["files"]], ["현장체험학습 계획서.txt"])
         self.assertEqual(filetags.files(self.db, q="TXT")["total"], 5)          # 대소문자 무시
+        r = filetags.files(self.db, limit=1, include="메모.txt")   # 고른 파일은 개수 밖이어도 포함
+        self.assertIn("메모.txt", [f["path"] for f in r["files"]])
         self.assertEqual(filetags.files(self.db, q="수행 평가 기준")["total"], 1)  # 띄어쓰기 무시
 
     def test_moved_file_keeps_tags_and_deleted_file_drops(self):

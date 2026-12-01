@@ -352,7 +352,7 @@ def _query_rows(db, tags, d, q):
     return rows
 
 
-def files(db, tags=(), q="", limit=300, folder=""):
+def files(db, tags=(), q="", limit=300, folder="", include=""):
     """폴더(그 아래 모두)·태그(모두 가진 것)·찾을 말로 거른 파일, 최근에 고친 것부터.
     + 이 파일들에 많이 붙은 태그(좁히기 칩) + 학년도 폴더 안이면 작년 같은 폴더의 같은 조건 파일."""
     ensure_schema(db)
@@ -370,7 +370,10 @@ def files(db, tags=(), q="", limit=300, folder=""):
                 if r["tag"] not in tags:
                     counts[r["tag"]] = counts.get(r["tag"], 0) + 1
     top = sorted(counts.items(), key=lambda x: (-x[1], x[0]))[:30]
-    rows = rows[:limit]
+    keep = rows[:limit]
+    if include and include not in {r["path"] for r in keep}:   # [비슷한 파일]로 고른 파일은 최근 limit 개 밖이어도 보이게
+        keep += [r for r in rows[limit:] if r["path"] == include]
+    rows = keep
     tg = _tags_of(db, [r["path"] for r in rows])
     past = None
     pd = _past_dir(d)

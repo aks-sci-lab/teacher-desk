@@ -1768,7 +1768,7 @@ mark { background: #fff1a8; color: inherit; border-radius: 3px; padding: 0 1px; 
 .fx-tag.edit button:hover { color: var(--danger); }
 .fx-acts { display: flex; gap: 6px; flex: none; }
 .fx-detail { padding: 4px 16px 14px 68px; display: flex; flex-direction: column; gap: 8px; }
-.fx-sum { margin: 0; line-height: 1.6; }
+.fx-sum { margin: 0; line-height: 1.6; white-space: pre-wrap; font: inherit; }
 .fx-dline { display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
 .fx-dline > b { flex: none; font-size: var(--t-sm); }
 .fx-dline .fx-chips { padding: 0; }

@@ -9,6 +9,7 @@ import { registerView, openTab, showView } from '../shell.js';
 const KIND_LABEL = { year: '학년도', category: '폴더', work: '업무', user: '내 태그', word: '낱말' };
 const SHOW_TAGS = 8;
 let poll = null;
+let gen = 0;   // 탭을 닫거나 다시 그리면 늘어남: 늦게 온 답이 다른 화면을 덮지 않게
 
 function fileIcon(ext) {
     const m = { '.hwp': ['한글', 'h'], '.hwpx': ['한글', 'h'], '.pdf': ['PDF', 'p'], '.xlsx': ['엑셀', 'x'], '.docx': ['워드', 'w'] }[ext]
@@ -25,8 +26,11 @@ function dateText(ts) {
 
 export function openFiles(opts = {}) {
     return openTab({ id: 'files', title: '파일 탐색기', menu: true, wide: true,
-        onClose: () => { clearInterval(poll); poll = null; },
+        onClose: () => { clearInterval(poll); poll = null; gen++; },
         render(pane) {
+            const myGen = ++gen;
+            const alive = () => myGen === gen;
+            let seq = 0;   // 파일 목록 요청 번호 (마지막 요청의 답만 씀)
             clearInterval(poll); poll = null;
             let state = null;            // /api/filetags (색인 상태)
             let tree = null;             // /api/filetags/folders
@@ -53,8 +57,8 @@ export function openFiles(opts = {}) {
             });
 
             // ---------- 왼쪽: 폴더 나무 ----------
-            const pick = f => {
-                folder = f; openPath = null;
+            const pick = (f, open = null) => {
+                folder = f; openPath = open;
                 const parts = f ? f.split('/') : [];   // 고른 폴더까지 위 폴더를 펴 둠 (펴고 접기는 그 뒤 선생님 마음대로)
                 parts.forEach((_, i) => expanded.add(parts.slice(0, i + 1).join('/')));
                 renderTree();
@@ -132,7 +136,7 @@ export function openFiles(opts = {}) {
                     add.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); addTag(); } });
                     const sum = d.summary || '';
                     clear(box,
-                        sum ? el('p.fx-sum', '✨ ', sum) : el('p.small.muted', 'AI 요약이 없습니다 (왼쪽 아래 [다시 읽기]에서 AI 요약을 켜면 생김)'),
+                        d.summary_full ? el('pre.fx-sum', '✨ ', d.summary_full) : sum ? el('p.fx-sum', '✨ ', sum) : el('p.small.muted', 'AI 요약이 없습니다 (왼쪽 아래 [다시 읽기]에서 AI 요약을 켜면 생김)'),
                         el('div.fx-dline', el('b', '태그'),
                             el('span.fx-chips', d.tags.map(t => el('span.fx-tag.edit', { title: KIND_LABEL[t.kind] || '' }, `#${t.tag}`,
                                 el('button', { type: 'button', title: '이 파일에서 태그 빼기', 'aria-label': `${t.tag} 빼기`, onclick: guarded(async () => {
@@ -142,7 +146,8 @@ export function openFiles(opts = {}) {
                         d.hidden.length > 0 && el('p.small.muted', `뺀 태그: ${d.hidden.join(', ')} (다시 적으면 되살아남)`),
                         d.related.length > 0 && el('div.fx-dline', el('b', '비슷한 파일'),
                             el('span', d.related.slice(0, 5).map(r => el('button.fx-link', { type: 'button', title: r.path, onclick: () => {
-                                pick(r.dir || ''); openPath = r.path; tags = []; search.value = ''; guarded(loadFiles)();
+                                tags = []; search.value = '';
+                                pick(r.dir || '', r.path);
                             } }, r.past_same_work ? `📅 ${r.name} (${r.year})` : r.name)))));
                 })();
                 return box;
@@ -162,8 +167,10 @@ export function openFiles(opts = {}) {
 
             const loadFiles = async () => {
                 if (!state?.index?.files) return;
-                const qs = new URLSearchParams({ folder, tags: tags.join('\n'), q: search.value.trim() });
+                const qs = new URLSearchParams({ folder, tags: tags.join('\n'), q: search.value.trim(), include: openPath || '' });
+                const mine = ++seq;
                 const r = await api.get(`/api/filetags/files?${qs}`);
+                if (!alive() || mine !== seq) return;   // 닫은 화면이거나 더 새 요청이 있음
                 renderCrumb(r);
                 renderTags(r.top_tags || []);
                 clear(listBox,
@@ -205,7 +212,9 @@ export function openFiles(opts = {}) {
             };
 
             const refresh = async () => {
-                state = await api.get('/api/filetags');
+                const st = await api.get('/api/filetags');
+                if (!alive()) return;
+                state = st;
                 if (!state.folder || !state.index.files) {
                     clearInterval(poll); poll = null;
                     const running = state.job.running === 'index';
@@ -221,15 +230,18 @@ export function openFiles(opts = {}) {
                     wrap = null;
                     return;
                 }
-                if (!built()) build();
+                const fresh = !built();
+                if (fresh) build();
                 renderStatus();
                 const running = !!state.job.running;
                 if (running && !poll) poll = setInterval(guarded(refresh), 3000);
-                if (!running && poll) { clearInterval(poll); poll = null; await reload(); }
+                if (!running && poll) { clearInterval(poll); poll = null; await reload(); } else if (fresh) await reload();
             };
 
             const reload = async () => {
-                tree = await api.get('/api/filetags/folders');
+                const t = await api.get('/api/filetags/folders');
+                if (!alive()) return;
+                tree = t;
                 if (!tree.folders.some(n => expanded.has(n.path)) && tree.folders[0]) expanded.add(tree.folders[0].path);   // 맨 위(올해) 폴더는 펴 둠
                 renderTree();
                 await loadFiles();
@@ -242,7 +254,7 @@ export function openFiles(opts = {}) {
                 clear(pane, wrap);
             };
 
-            guarded(async () => { await refresh(); if (built()) await reload(); })();
+            guarded(refresh)();
         } });
 }
 
