@@ -59,6 +59,36 @@ class FolderDocTests(unittest.TestCase):
         st = folderdoc.index_folder(self.env.db, self.folder, stop=lambda: True)
         self.assertTrue(st["stopped"])
 
+    def test_broken_file_skipped_and_resume(self):
+        """0.6.49 깨진 hwpx(ParseError)·암호 hwpx·빈 파일 하나 때문에 색인 전체가 멈추지 않고, 다시 누르면 이어서."""
+        import io, zipfile
+        def hwpx(section, manifest=None):
+            buf = io.BytesIO()
+            with zipfile.ZipFile(buf, "w") as z:
+                z.writestr("Contents/section0.xml", section)
+                if manifest:
+                    z.writestr("META-INF/manifest.xml", manifest)
+            return buf.getvalue()
+        (self.folder / "가_깨진.hwpx").write_bytes(hwpx("<s><p><t>열린 태그만"))
+        (self.folder / "나_암호.hwpx").write_bytes(hwpx(b"\x93\x11garbage", "<m><encryption-data/></m>"))
+        (self.folder / "다_빈파일.hwpx").write_bytes(b"")
+        calls = []
+        st = folderdoc.index_folder(self.env.db, self.folder, summarize=lambda rel, t: calls.append(rel) or "요약")
+        self.assertEqual(st["files"], 7)
+        self.assertEqual(st["errors"], 4)          # 원래 못 읽는 파일 1 + 새 3
+        errs = {f["path"]: f["error"] for f in st["error_files"]}
+        self.assertIn("ParseError", errs["가_깨진.hwpx"])
+        self.assertIn("암호", errs["나_암호.hwpx"])
+        self.assertIn("비어", errs["다_빈파일.hwpx"])
+        self.assertEqual(len(calls), 3)            # 뒤의 정상 파일도 요약됨
+        # 요약하다 예상 못 한 오류가 나도 그 파일만 건너뜀
+        self.env.db.execute("UPDATE folder_files SET summary = NULL")
+        st = folderdoc.index_folder(self.env.db, self.folder, summarize=lambda rel, t: 1 / 0)
+        self.assertEqual(st["summarized"], 0)
+        # 다시 누르면 이미 읽은 파일은 다시 읽지 않음
+        st = folderdoc.index_folder(self.env.db, self.folder)
+        self.assertEqual((st["new"], st["unchanged"]), (0, 7))
+
     def test_search_ranks_related_files(self):
         folderdoc.index_folder(self.env.db, self.folder)
         found = folderdoc.search(self.env.db, "2학기 과학과 협의회 회의록 작성")

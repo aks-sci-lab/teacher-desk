@@ -35,11 +35,28 @@ def read_document(path):
     return read_bytes(path.name, path.read_bytes())
 
 
+KIND = {".hwp": "한글", ".hwpx": "한글", ".pdf": "PDF", ".xlsx": "엑셀", ".txt": "글", ".html": "웹", ".htm": "웹"}
+
+
 def read_bytes(name, data):
-    """파일 이름(확장자)과 내용 바이트로 글 뽑기. 디스크에 쓰지 않음 (텔레그램 참고자료, 0.6.11)."""
+    """파일 이름(확장자)과 내용 바이트로 글 뽑기. 디스크에 쓰지 않음 (텔레그램 참고자료, 0.6.11).
+
+    0.6.49 깨진 파일(XML 이 망가진 hwpx·덜 내려받은 파일 등)에서 나는 예상 못 한 오류(ParseError 등)도
+    DocError 로 바꿈: 파일 하나 때문에 색인 전체가 멈추지 않게."""
     ext = Path(name).suffix.lower()
     if ext not in SUPPORTED:
         raise DocError(f"지원하지 않는 형식입니다: {ext}")
+    if ext in (".hwp", ".hwpx", ".pdf", ".xlsx") and not data.strip(b"\0"):
+        raise DocError("내용이 비어 있습니다 (아직 내려받지 않았거나 덜 저장된 파일)")
+    try:
+        return _read_bytes(ext, data)
+    except DocError:
+        raise
+    except Exception as e:  # zip·xml·압축 오류 종류가 많음
+        raise DocError(f"{KIND.get(ext, '')} 파일이 깨졌거나 읽을 수 없는 모양입니다 ({type(e).__name__})") from e
+
+
+def _read_bytes(ext, data):
     if ext == ".hwp":
         text = hwp_text(data)
     elif ext == ".hwpx":
@@ -192,6 +209,8 @@ def hwpx_text(data):
         z = zipfile.ZipFile(io.BytesIO(data))
     except zipfile.BadZipFile:
         raise DocError("hwpx 파일을 열 수 없습니다")
+    if _hwpx_encrypted(z):
+        raise DocError("암호가 걸린 한글 문서입니다")
     names = sorted((n for n in z.namelist() if re.match(r"Contents/section\d+\.xml$", n, re.I)),
                    key=lambda n: int(re.sub(r"\D", "", n) or 0))
     if not names:
@@ -215,6 +234,21 @@ def hwpx_text(data):
                 buf.append("\n")
         parts.append("".join(buf))
     return "\n".join(parts)
+
+
+def _hwpx_encrypted(z):
+    """암호 건 hwpx: 본문 XML 이 암호화되어 있고 META-INF/manifest.xml 에 암호 정보(encryption-data)가 있음.
+    그냥 읽으면 ParseError 가 남 (0.6.49)."""
+    try:
+        info = z.getinfo("META-INF/manifest.xml")
+    except KeyError:
+        return False
+    if info.file_size > 1024 * 1024:
+        return False
+    try:
+        return b"encryption-data" in z.read(info)
+    except Exception:  # 매니페스트를 못 읽으면 본문 읽기에서 판단
+        return False
 
 
 # ---- PDF ----

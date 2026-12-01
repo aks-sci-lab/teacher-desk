@@ -108,7 +108,7 @@ function renderSide(body, actions) {
             emit('data-changed');
         }) }, icon('trash')),
         el('div.body',
-            // 0.6.46 맨 위 줄: 어디서(출처) · 누가(보낸 사람) · 언제 — 메일 프로그램처럼 보낸 사람을 먼저
+            // 0.6.50 맨 위 줄: 어디서(출처) · 누가(보낸 사람) · 언제 — 메일 프로그램처럼 보낸 사람을 먼저
             el('div.from-row', srcBadge(it.source), whoInline(it.who, it.source === 'edufine'), el('span.when', it.received_at.slice(5, 16))),
             el('span.ttl', it.title),
             (it.ai_line || it.preview) && el('span', { className: it.ai_line ? 'ai-line' : 'ai-line preview' }, it.ai_line || it.preview),

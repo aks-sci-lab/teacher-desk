@@ -698,7 +698,7 @@ P_DOC_HEAD_LINE = re.compile(r"^(?:수\s*신|\(?경\s*유\)?|제\s*목)(?:\s|$|[
 
 def body_preview(head, title, limit=70, who=None):
     """목록에 보일 원문 첫머리: 제목과 같은 첫 줄은 건너뛰고 공백을 줄여 한 줄로.
-    공문 머리(기관 이름 줄·'수신 …'·'(경유)'·'제목 …')는 보낸 사람·제목 줄에 이미 있으므로 건너뜀 (0.6.46)."""
+    공문 머리(기관 이름 줄·'수신 …'·'(경유)'·'제목 …')는 보낸 사람·제목 줄에 이미 있으므로 건너뜀 (0.6.50)."""
     lines = [ln.strip() for ln in (head or "").splitlines() if ln.strip()]
     if lines and title and lines[0].replace(" ", "") == (title or "").replace(" ", ""):
         lines = lines[1:]
@@ -739,7 +739,7 @@ def list_items(app, q, body):
         summary = r.pop("ai_summary")
         r["ai_line"] = ai.summary_line(summary) if show_ai else ""
         head, tail = r.pop("body_head"), r.pop("body_tail")
-        # 0.6.46 보낸 사람(보낸 쪽지는 받는 사람)을 목록 맨 위 줄에 크게
+        # 0.6.50 보낸 사람(보낸 쪽지는 받는 사람)을 목록 맨 위 줄에 크게
         r["who"] = extract.sender_info(r["source"], head, r.pop("file_path"), tail=tail)
         r["preview"] = body_preview(extract.strip_who_line(head), r["title"], who=r["who"])
     return rows

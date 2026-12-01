@@ -407,7 +407,7 @@ dl.kvs dd { margin: 0; }
 .list .ttl { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .list .meta .dl { color: var(--c-deadline); font-weight: 700; }
 .list .meta { display: flex; gap: 8px; align-items: center; font-size: var(--t-sm); color: var(--muted); margin-top: 2px; flex-wrap: wrap; }
-/* 0.6.46 수신함 목록 맨 위 줄: 출처 · 보낸 사람(굵게) · 부서 …… 받은 때(오른쪽) */
+/* 0.6.50 수신함 목록 맨 위 줄: 출처 · 보낸 사람(굵게) · 부서 …… 받은 때(오른쪽) */
 .list .from-row { display: flex; gap: 6px; align-items: center; min-width: 0; margin-bottom: 2px; font-size: var(--t-sm); }
 .list .from-row .badge { flex: none; }
 .list .from-row .who { display: flex; gap: 5px; align-items: baseline; min-width: 0; overflow: hidden; white-space: nowrap; }
@@ -778,7 +778,7 @@ section.card + .cards, .cards { margin-top: 12px; }
 .item-title h1 { font-size: var(--t-xl); line-height: 1.35; margin: 0; word-break: keep-all; overflow-wrap: anywhere; }
 .item-title .icon-btn { margin-top: 3px; color: var(--muted); }
 .item-title input { width: 100%; font-size: var(--t-xl); font-weight: 700; }
-/* 0.6.46 열어 본 화면: 제목 아래 보낸 사람 줄 (이름 첫 글자 동그라미 + 굵은 이름 + 부서) */
+/* 0.6.50 열어 본 화면: 제목 아래 보낸 사람 줄 (이름 첫 글자 동그라미 + 굵은 이름 + 부서) */
 .item-from { display: flex; gap: 10px; align-items: center; margin: -4px 0 14px; }
 .item-from .who-avatar { flex: none; width: 36px; height: 36px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center;
     background: var(--accent-soft); color: var(--accent); font-weight: 800; font-size: 1.05em; }
