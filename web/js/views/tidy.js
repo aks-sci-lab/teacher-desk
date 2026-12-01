@@ -43,7 +43,8 @@ export function renderTidy(box, opts = {}) {
         await api.post('/api/tidy/open', { path, select });
     }) }, select ? '폴더' : '열기');
 
-    const card = (key, label, big, small) => el(`button.card.td-stat${section === key ? '.on' : ''}`, { type: 'button', onclick: () => {
+    const card = (key, label, big, small) => el(`button.card.td-stat${section === key ? '.on' : ''}`, { type: 'button', disabled: busy, onclick: () => {
+        if (busy) return;   // 미리보기를 만드는 중에는 다른 칸으로 가지 않음 (늦게 온 답이 다른 칸에 섞이지 않게)
         section = key; plan = null; result = null; draw();
     } }, el('span.td-lbl', label), el('b', big), el('span.td-small', small));
 
@@ -63,8 +64,10 @@ export function renderTidy(box, opts = {}) {
     const preview = guarded(async (kind) => {
         if (busy) return;
         busy = true; result = null; draw();
+        const asked = section;
         try {
-            plan = await api.post('/api/tidy/preview', { kind, folder: opts.folder });
+            const p = await api.post('/api/tidy/preview', { kind, folder: opts.folder });
+            if (section === asked) plan = p;
         } finally { busy = false; draw(); }
     });
 
@@ -190,7 +193,8 @@ export function renderTidy(box, opts = {}) {
         }) });
         const chosen = new Set(a.dirs);
         const saveDirs = guarded(async () => {
-            await api.post('/api/tidy/auto', { dirs: [...chosen] });
+            const r = await api.post('/api/tidy/auto', { dirs: [...chosen] });
+            a.dirs = r.dirs;   // 다른 칸에 갔다 와도 체크가 남게
             toast('자동 정리할 하위 폴더를 저장했습니다');
         });
         const moved = a.recent;

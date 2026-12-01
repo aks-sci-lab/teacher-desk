@@ -115,6 +115,13 @@ class VersionTests(Base):
         keep = [f["path"] for f in same[0]["files"] if f["keep"]]
         self.assertEqual(keep, [f"{self.year}학년도/평가/평가계획.pdf"])   # 분류된 곳에 있는 것을 남김
 
+    def test_stale_index_not_trusted(self):
+        a = self.put("평가표.hwp", data=b"one", h="H")
+        self.put("붙임 평가표 사본본.hwp", data=b"one", age=86400, h="H")
+        a.write_bytes(b"changed")                           # 색인한 뒤 고침 (다시 읽지 않음)
+        same = [g for g in tidy.find_versions(self.env.db, self.work) if g["kind"] == "same"]
+        self.assertEqual(same, [])
+
     def test_name_only_groups_select_only_strong_marks(self):
         self.put("붙임 (1).hwp")
         self.put("붙임 (2).hwp", age=86400)
@@ -270,11 +277,69 @@ class AutoTests(Base):
         self.assertEqual(self.auto.scan(), 0)
         self.assertIsNone(self.env.db.get_meta(tidy.AUTO_META_SINCE))
         self.env.config.values["fileorg_auto"] = True
-        self.auto.scan(time.time() - 3600)
+        self.auto.sync()                                      # 다시 켬: 꺼진 동안 생긴 파일은 '이미 있던 파일'
+        self.put("수행평가 안내.hwp", age=600)
         self.org.running = True
         self.assertEqual(self.auto.scan(), 0)
         self.org.running = False
         self.assertEqual(self.auto.scan(), 1)
+        self.assertTrue((self.work / "평가 계획.hwp").exists())
+
+    def test_new_means_not_in_list_not_mtime(self):
+        self.put("예전 평가 계획.hwp", age=86400)
+        self.auto.sync()
+        p = self.work / "예전 평가 계획.hwp"                   # 켜기 전 파일을 고쳐도 옮기지 않음
+        t = time.time() - 600
+        os.utime(p, (t, t))
+        self.put("복사해 온 평가표.hwp", age=400 * 86400)       # 옛 시각 그대로 복사해 온 파일은 새 파일
+        self.assertEqual(self.auto.scan(), 1)
+        self.assertTrue(p.exists())
+        self.assertTrue((self.work / f"{self.year}학년도/평가/복사해 온 평가표.hwp").exists())
+
+    def test_file_changed_while_waiting_is_left_for_next_time(self):
+        self.auto.sync()
+        p = self.put("평가 계획.hwp", age=600)
+        real = tidy.Decider.decide
+
+        def touch_then_decide(dec, rels, **kw):
+            os.utime(p, None)                                   # AI 를 기다리는 사이 다시 저장됨
+            return real(dec, rels, **kw)
+        tidy.Decider.decide = touch_then_decide
+        try:
+            self.assertEqual(self.auto.scan(), 0)
+        finally:
+            tidy.Decider.decide = real
+        self.assertTrue(p.exists())
+
+    def test_subfolder_outside_work_folder_rejected(self):
+        outside = Path(self.env.tmp.name) / "밖"
+        outside.mkdir()
+        try:
+            (self.work / "연결").symlink_to(outside, target_is_directory=True)
+        except (OSError, NotImplementedError):
+            self.skipTest("연결 폴더를 만들 수 없음")
+        self.auto.set_dirs(["연결", "..\\밖", "../밖"])
+        self.assertEqual(self.auto.dirs(), [])
+
+    def test_undone_file_left_out_of_friday_ai_plan(self):
+        self.auto.sync()
+        self.put("평가 계획.hwp", age=600)
+        self.auto.scan()
+        self.auto.undo(self.auto.recent()[0]["id"])
+        self.assertIn("평가 계획.hwp", tidy.kept_paths(self.env.db, tidy._root(self.org)))
+        self.assertFalse(self.org.running)                     # 옮기는 중 표시는 끝나면 풀림
+
+    def test_records_belong_to_their_work_folder(self):
+        self.auto.sync()
+        self.put("평가 계획.hwp", age=600)
+        self.auto.scan()
+        rid = self.auto.recent()[0]["id"]
+        other = Path(self.env.tmp.name) / "다른업무"
+        other.mkdir()
+        self.env.config.values["folderdoc_folder"] = str(other)
+        self.assertEqual(self.auto.recent(), [])
+        with self.assertRaises(fileorg.OrgError):
+            self.auto.undo(rid)
 
     def test_same_document_goes_to_existing_version_folder(self):
         self.put(f"{self.year}학년도/과학과·협의회/회의록_최종.hwp", age=86400)
@@ -337,3 +402,21 @@ class TidyApiTests(ApiBase):
         self.assertEqual(self.req("POST", "/api/tidy/preview", {"kind": "이상한것"})[0], 400)
         self.assertEqual(self.req("POST", "/api/tidy/open", {"path": "../../etc/passwd"})[0], 400)
         self.assertEqual(self.req("POST", "/api/tidy/auto/undo", {"id": 999})[0], 400)
+
+    def test_moving_attachment_updates_inbox_record(self):
+        attachfile.ensure_schema(self.env.db)
+        p = self.work / "받은 파일" / "수행평가 기준.hwp"
+        p.parent.mkdir()
+        p.write_bytes(b"x")
+        t = time.time() - 86400
+        os.utime(p, (t, t))
+        iid = self.env.db.add_item("cool", "평가 안내", "본문", "2026-11-30 10:00:00", analyze("본문"))
+        self.env.db.execute("INSERT INTO attach_files(item_id, name, src, path, category, how, at) VALUES(?,?,?,?,?,?,?)",
+                            (iid, p.name, "x", str(p), "", "받은 파일", "2026-11-30 10:00"))
+        code, plan = self.req("POST", "/api/tidy/preview", {"kind": "source"})
+        self.assertEqual(code, 200)
+        code, done = self.req("POST", "/api/tidy/apply", {"id": plan["id"]})
+        self.assertEqual(done["moved"], plan["count"])
+        row = self.env.db.one("SELECT path, category FROM attach_files WHERE item_id = ?", (iid,))
+        self.assertTrue(Path(row["path"]).exists())
+        self.assertEqual(row["category"], "평가")

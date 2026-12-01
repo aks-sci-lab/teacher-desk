@@ -46,14 +46,15 @@ AUTO_KEEP_DAYS = 30
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS auto_tidy (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
+    root TEXT NOT NULL DEFAULT '',   -- 정리할 때의 업무 폴더 (업무 폴더를 바꾸면 예전 기록은 그 폴더 기준으로만)
     src TEXT NOT NULL,               -- 처음 있던 곳 (업무 폴더 기준 상대 경로)
     dst TEXT NOT NULL,               -- 지금 있는 곳 (옮기지 않았으면 src 와 같음)
-    size INTEGER, mtime REAL,        -- 처음 본 파일의 크기·시각 (같은 이름 새 파일과 구별)
-    how TEXT,                        -- 같은 문서 · 출처 · 낱말 · AI · 모름 · 직접
-    state TEXT NOT NULL,             -- moved · kept · undone · failed
+    size INTEGER, mtime REAL,        -- 기록할 때 파일의 크기·시각
+    how TEXT,                        -- 같은 문서 · 출처 · 낱말 · AI · 모름 · 직접 · 되돌림
+    state TEXT NOT NULL,             -- moved · kept · undone · failed · base(켤 때 이미 있던 파일)
     at TEXT
 );
-CREATE INDEX IF NOT EXISTS auto_tidy_src ON auto_tidy(src);
+CREATE INDEX IF NOT EXISTS auto_tidy_src ON auto_tidy(root, src);
 """
 
 # 이름 끝의 '판' 표시: 최종·최종2·최최종·진짜최종·수정·수정본·v2·(1)·[2]·사본·날짜(0.6.27 첨부 날짜 포함)
@@ -151,13 +152,21 @@ def _split(rel):
     return (stem, "." + ext.lower()) if dot and stem else (n, "")
 
 
-def _index(db, root, paths=None):
-    """색인에 있는 {상대 경로: (해시, 글)} (지금 업무 폴더 것만)."""
+def _index(db, root, files=None):
+    """색인에 있는 {상대 경로: (해시, 글)} (지금 업무 폴더 것만).
+    files=[(경로, 크기, 시각)] 를 주면 색인한 뒤 바뀌지 않은 파일만 (바뀐 파일의 옛 해시·글로 같다고 오판하지 않게)."""
     from . import folderdoc
     folderdoc.ensure_schema(db)
     key = folderdoc.index_key(root)
-    rows = db.query("SELECT path, hash, text FROM folder_files WHERE folder = ? AND error IS NULL", (key,))
-    return {r["path"]: (r["hash"], r["text"] or "") for r in rows if paths is None or r["path"] in paths}
+    now = {rel: (size, mtime) for rel, size, mtime in files} if files is not None else None
+    out = {}
+    for r in db.query("SELECT path, size, mtime, hash, text FROM folder_files WHERE folder = ? AND error IS NULL", (key,)):
+        if now is not None:
+            st = now.get(r["path"])
+            if not st or r["size"] != st[0] or r["mtime"] is None or abs(r["mtime"] - st[1]) > 2:
+                continue
+        out[r["path"]] = (r["hash"], r["text"] or "")
+    return out
 
 
 def _free(root, dst_rel, taken):
@@ -178,7 +187,7 @@ def find_versions(db, root, sub="", files=None):
             by_key.setdefault((_dir(rel), b, ext), []).append((rel, size, mtime))
     groups = [v for v in by_key.values() if len(v) >= 2]
     used = {rel for g in groups for rel, _, _ in g}
-    index = _index(db, root, {rel for rel, _, _ in files})
+    index = _index(db, root, files)
     out = []
     for g in groups:
         g.sort(key=lambda x: -x[2])
@@ -534,6 +543,16 @@ def apply(db, org, plan_id, picks=None):
 _summary_cache = {}
 
 
+def kept_paths(db, root):
+    """선생님이 [되돌리기]로 제자리에 둔 파일 (금요일 AI 정리 미리보기에서도 빼서 다시 옮기자고 하지 않게)."""
+    try:
+        ensure_schema(db)
+        rows = db.query("SELECT dst FROM auto_tidy WHERE root = ? AND state = 'kept' AND how = '되돌림'", (str(root),))
+    except Exception:
+        return set()
+    return {r["dst"] for r in rows}
+
+
 def summary(db, org, fresh=False):
     """{versions, versions_old, same, inbox, last_year} — 폴더 이름·크기·시각과 색인만 (AI 없음)."""
     folder = org.config["folderdoc_folder"]
@@ -562,7 +581,9 @@ def summary(db, org, fresh=False):
 # ---------------- 새 파일 자동 정리 ----------------
 class AutoTidy:
     """업무 폴더 맨 위(+ 고른 하위 폴더)에 새로 생긴 파일을 1분 안에 학년도/분류 폴더로 (설정 fileorg_auto).
-    켠 뒤 생긴 파일만, 만든 지 2분 지난 파일만, 한 번에 20개·AI 는 한 번만. 기록은 auto_tidy 표 (한 파일씩 되돌리기)."""
+    '새 파일' = 켤 때(·하위 폴더를 고를 때) 적어 둔 목록에 없던 파일 (고친 시각으로 판단하지 않음: 예전 파일을 고쳐도 옮기지 않고,
+    예전 시각 그대로 복사해 온 파일도 새 파일로 봄). 고친 지 2분 안 된 파일은 다 받을 때까지 기다림.
+    한 번에 20개·AI 는 한 번만. 기록은 auto_tidy 표 (업무 폴더별, 한 파일씩 되돌리기)."""
 
     def __init__(self, db, config, org, ask_factory=None):
         self.db, self.config, self.org, self.ask_factory = db, config, org, ask_factory
@@ -570,51 +591,101 @@ class AutoTidy:
         self.stop_event = threading.Event()
         self.thread = None
         ensure_schema(db)
+        try:   # 0.6.43 처음 시험판에는 root 칸이 없었음
+            cols = {r["name"] for r in db.query("PRAGMA table_info(auto_tidy)")}
+            if "root" not in cols:
+                db.execute("ALTER TABLE auto_tidy ADD COLUMN root TEXT NOT NULL DEFAULT ''")
+        except Exception:
+            pass
 
+    # ---- 감시할 폴더
     def dirs(self):
         v = self.db.get_meta(AUTO_META_DIRS) or []
         return [d for d in v if isinstance(d, str)][:20]
 
+    def _safe_sub(self, root, d):
+        """업무 폴더 안의 실제 하위 폴더면 '/' 로 쓴 상대 경로, 아니면 None (..·연결 폴더로 밖을 가리키면 거절)."""
+        d = str(d).replace("\\", "/").strip().strip("/")
+        if not d or any(x in ("..", ".") for x in d.split("/")) or ":" in d:
+            return None
+        base = Path(root).resolve()
+        try:
+            real = (base / d).resolve()
+            real.relative_to(base)
+        except (ValueError, OSError):
+            return None
+        if real == base or not real.is_dir() or (base / d).is_symlink():
+            return None
+        return real.relative_to(base).as_posix()
+
     def set_dirs(self, dirs):
         root = _root(self.org)
-        clean = []
-        for d in dirs or []:
-            d = str(d).strip().strip("/")
-            if not d or ".." in d.split("/") or not (root / d).is_dir():
-                continue
-            clean.append(d)
-        self.db.set_meta(AUTO_META_DIRS, sorted(set(clean))[:20])
+        clean = sorted({x for x in (self._safe_sub(root, d) for d in (dirs or [])) if x})[:20]
+        added = [d for d in clean if d not in self.dirs()]
+        self.db.set_meta(AUTO_META_DIRS, clean)
+        if self.config["fileorg_auto"] and self.db.get_meta(AUTO_META_SINCE) is not None:
+            for d in added:              # 새로 고른 폴더에 이미 있던 파일은 건드리지 않음
+                self._baseline(root, [d])
+
+    def _watch(self, root):
+        out = [""]
+        for d in self.dirs():
+            safe = self._safe_sub(root, d)
+            if safe:
+                out.append(safe)
+        return out
+
+    # ---- 켜기·끄기 (앱 시작·정리 도우미·설정 화면에서 바로 부름)
+    def _baseline(self, root, subs):
+        at = datetime.now().strftime("%Y-%m-%d %H:%M")
+        known = self._known(root)
+        for sub in subs:
+            for rel, size, mtime in listing(root, sub, recursive=False):
+                if rel not in known:
+                    self._record(root, rel, rel, size, mtime, "", "base", at)
+
+    def sync(self):
+        """설정에 맞춰 기준 목록을 만들거나 지움. 켜져 있고 목록이 없으면 지금 있는 파일을 적어 둠."""
+        with self.lock:
+            if not self.config["fileorg_auto"] or not self.config["folderdoc_folder"]:
+                if self.db.get_meta(AUTO_META_SINCE) is not None:   # 끄면 기준을 지워, 다시 켤 때 그때 있던 파일을 새로 적음
+                    self.db.execute("DELETE FROM meta WHERE key = ?", (AUTO_META_SINCE,))
+                    self.db.execute("DELETE FROM auto_tidy WHERE state = 'base'")
+                return False
+            try:
+                root = _root(self.org)
+            except fileorg.OrgError:
+                return False
+            mark = self.db.get_meta(AUTO_META_SINCE)
+            if mark is None or (isinstance(mark, dict) and mark.get("root") != str(root)) or not isinstance(mark, dict):
+                self.db.execute("DELETE FROM auto_tidy WHERE state = 'base'")
+                self._baseline(root, self._watch(root))
+                self.db.set_meta(AUTO_META_SINCE, {"root": str(root), "at": time.time()})
+            return True
 
     def enabled(self):
         return bool(self.config["fileorg_auto"] and self.config["folderdoc_folder"]) and not cloudsync.paused()
 
-    def _seen(self):
-        return {(r["src"], r["size"], r["mtime"]) for r in self.db.query("SELECT src, size, mtime FROM auto_tidy")} | \
-               {(r["dst"], r["size"], r["mtime"]) for r in self.db.query("SELECT dst, size, mtime FROM auto_tidy")}
+    def _known(self, root):
+        """이미 다룬 파일 (켤 때 있던 것·그대로 둔 것·되돌린 것). 옮긴 파일의 원래 자리는 비었으니 새 파일이 오면 다시 봄."""
+        rows = self.db.query("SELECT dst FROM auto_tidy WHERE root = ? AND state IN ('base', 'kept', 'failed')", (str(root),))
+        return {r["dst"] for r in rows}
 
     def candidates(self, root, now):
-        since = self.db.get_meta(AUTO_META_SINCE)
-        seen = self._seen()
+        known = self._known(root)
         out = []
-        for sub in [""] + self.dirs():
+        for sub in self._watch(root):
             for rel, size, mtime in listing(root, sub, recursive=False):
-                if mtime < since or now - mtime < AUTO_SETTLE or (rel, size, mtime) in seen:
+                if rel in known or now - mtime < AUTO_SETTLE:
                     continue
                 out.append((rel, size, mtime))
         return out[:AUTO_BATCH]
 
     def scan(self, now=None):
         """옮긴 파일 수. 꺼져 있거나 다른 정리·색인 중이면 0."""
-        if not self.config["fileorg_auto"]:
-            if self.db.get_meta(AUTO_META_SINCE) is not None:   # 끄면 기준 시각을 지워, 다시 켤 때 그 뒤 파일만
-                self.db.execute("DELETE FROM meta WHERE key = ?", (AUTO_META_SINCE,))
-            return 0
-        if not self.enabled():
+        if not self.sync() or not self.enabled():
             return 0
         now = now or time.time()
-        if self.db.get_meta(AUTO_META_SINCE) is None:   # 처음 켰을 때: 그 전에 있던 파일은 건드리지 않음
-            self.db.set_meta(AUTO_META_SINCE, now)
-            return 0
         if self.org.running or self.org.ai_job["running"] or (self.org.busy and self.org.busy()):
             return 0
         try:
@@ -633,54 +704,82 @@ class AutoTidy:
                 except Exception:
                     ask = None
             got = dec.decide([rel for rel, _, _ in todo], ask=ask, max_calls=1, now=now)
-            moved, taken = [], set()
-            at = datetime.now().strftime("%Y-%m-%d %H:%M")
-            for rel, size, mtime in todo:
-                tgt, how = got.get(rel, (None, "모름"))
-                if not tgt and "/" not in rel:          # 맨 위 파일은 모르면 '받은 파일' 로
-                    tgt = dec.target(INBOX_DIR, now)
-                if not tgt or tgt == _dir(rel):         # 고른 하위 폴더에서 모르는 파일·이미 제자리는 그대로
-                    self._record(rel, rel, size, mtime, how, "kept", at)
-                    continue
-                dst = _free(root, f"{tgt}/{_name(rel)}", taken)
-                try:
-                    (root / dst).parent.mkdir(parents=True, exist_ok=True)
-                    os.rename(root / rel, root / dst)
-                except FileNotFoundError:
-                    continue
-                except PermissionError:                 # 열려 있는 파일: 다음 1분에 다시
-                    continue
-                except OSError:
-                    self._record(rel, rel, size, mtime, how, "failed", at)
-                    continue
-                self._record(rel, dst, size, mtime, how, "moved", at)
-                moved.append((rel, dst))
-            if moved:
-                self.org._moved(root, moved)
-                self.db.log(f"새 파일 자동 정리: {len(moved)}개 옮김")
-                _summary_cache.clear()
-            self._trim()
-            return len(moved)
+            # 옮기는 동안은 파일 정리와 같은 '옮기는 중' 표시: 정리 도우미·금요일 정리의 [옮기기]·되돌리기와 동시에 돌지 않게
+            with self.org.lock:
+                if self.org.running or self.org.ai_job["running"]:
+                    return 0
+                self.org.running = True
+            try:
+                return self._move_all(root, dec, todo, got, now)
+            finally:
+                with self.org.lock:
+                    self.org.running = False
 
-    def _record(self, src, dst, size, mtime, how, state, at):
-        self.db.execute("INSERT INTO auto_tidy(src, dst, size, mtime, how, state, at) VALUES(?,?,?,?,?,?,?)",
-                        (src, dst, size, mtime, how, state, at))
+    def _move_all(self, root, dec, todo, got, now):
+        moved, taken = [], set()
+        at = datetime.now().strftime("%Y-%m-%d %H:%M")
+        for rel, size, mtime in todo:
+            if not self.enabled():                  # AI 를 기다리는 사이 다른 PC 가 쓰기 시작했거나 껐음: 남은 것은 다음에
+                break
+            try:                                    # AI 를 기다리는 사이 다시 저장·바뀐 파일은 다음 1분에
+                st = (root / rel).stat()
+            except OSError:
+                continue
+            if st.st_size != size or st.st_mtime != mtime or time.time() - st.st_mtime < AUTO_SETTLE:
+                continue
+            tgt, how = got.get(rel, (None, "모름"))
+            if not tgt and "/" not in rel:          # 맨 위 파일은 모르면 '받은 파일' 로
+                tgt = dec.target(INBOX_DIR, now)
+            if not tgt or tgt == _dir(rel):         # 고른 하위 폴더에서 모르는 파일·이미 제자리는 그대로
+                self._record(root, rel, rel, size, mtime, how, "kept", at)
+                continue
+            dst = _free(root, f"{tgt}/{_name(rel)}", taken)
+            try:
+                (root / dst).parent.mkdir(parents=True, exist_ok=True)
+                os.rename(root / rel, root / dst)
+            except FileNotFoundError:
+                continue
+            except PermissionError:                 # 열려 있는 파일: 다음 1분에 다시
+                continue
+            except OSError:
+                self._record(root, rel, rel, size, mtime, how, "failed", at)
+                continue
+            self._record(root, rel, dst, size, mtime, how, "moved", at)
+            moved.append((rel, dst))
+        if moved:
+            self.org._moved(root, moved)
+            self.db.log(f"새 파일 자동 정리: {len(moved)}개 옮김")
+            _summary_cache.clear()
+        self._trim()
+        return len(moved)
+
+    def _record(self, root, src, dst, size, mtime, how, state, at):
+        self.db.execute("INSERT INTO auto_tidy(root, src, dst, size, mtime, how, state, at) VALUES(?,?,?,?,?,?,?,?)",
+                        (str(root), src, dst, size, mtime, how, state, at))
 
     def _trim(self):
         cut = datetime.fromtimestamp(time.time() - AUTO_KEEP_DAYS * 86400).strftime("%Y-%m-%d")
-        self.db.execute("DELETE FROM auto_tidy WHERE at < ? AND state != 'kept'", (cut,))
+        self.db.execute("DELETE FROM auto_tidy WHERE at < ? AND state IN ('moved', 'undone')", (cut,))
 
     def recent(self, days=7, limit=50):
+        try:
+            root = str(_root(self.org))
+        except fileorg.OrgError:
+            return []
         cut = datetime.fromtimestamp(time.time() - days * 86400).strftime("%Y-%m-%d")
-        rows = self.db.query("SELECT * FROM auto_tidy WHERE at >= ? AND state IN ('moved', 'undone') "
-                             "ORDER BY id DESC LIMIT ?", (cut, limit))
+        rows = self.db.query("SELECT * FROM auto_tidy WHERE root = ? AND at >= ? AND state IN ('moved', 'undone') "
+                             "ORDER BY id DESC LIMIT ?", (root, cut, limit))
         return [dict(r) for r in rows]
 
     def _row(self, rid):
         r = self.db.one("SELECT * FROM auto_tidy WHERE id = ?", (int(rid),))
         if not r or r["state"] != "moved":
             raise TidyError("이 파일은 이미 되돌렸거나 기록이 없습니다")
-        return dict(r)
+        r = dict(r)
+        # 정리했던 업무 폴더 기준으로 (업무 폴더를 바꾼 뒤 새 폴더의 같은 경로 파일을 건드리지 않게)
+        if r["root"] != str(_root(self.org)):
+            raise TidyError("업무 폴더가 바뀌어 이 기록은 되돌릴 수 없습니다")
+        return r, Path(r["root"])
 
     def _rename(self, root, a, b):
         src, dst = root / a, root / b
@@ -699,19 +798,21 @@ class AutoTidy:
         _summary_cache.clear()
 
     def undo(self, rid):
-        root = _root(self.org)
         with self.lock:
-            r = self._row(rid)
+            r, root = self._row(rid)
             self._rename(root, r["dst"], r["src"])
             self.db.execute("UPDATE auto_tidy SET state = 'undone', dst = ? WHERE id = ?", (r["src"], r["id"]))
-            # 되돌린 파일은 다시 자동으로 옮기지 않게 '그대로' 기록을 하나 더
-            self._record(r["src"], r["src"], r["size"], r["mtime"], "되돌림", "kept", datetime.now().strftime("%Y-%m-%d %H:%M"))
+            try:   # 되돌린 파일은 다시 자동으로 옮기지 않게 '그대로' 기록 (지금 크기·시각으로)
+                st = (root / r["src"]).stat()
+                size, mtime = st.st_size, st.st_mtime
+            except OSError:
+                size, mtime = r["size"], r["mtime"]
+            self._record(root, r["src"], r["src"], size, mtime, "되돌림", "kept", datetime.now().strftime("%Y-%m-%d %H:%M"))
         return {"ok": True, "path": r["src"]}
 
     def move(self, rid, dst_dir):
-        root = _root(self.org)
         with self.lock:
-            r = self._row(rid)
+            r, root = self._row(rid)
             dec = Decider(self.db, self.config, self.org, root, files=[])
             if not _allowed_dst(dec, r["dst"], dst_dir):
                 raise TidyError("고를 수 있는 폴더가 아닙니다. 폴더 목록에 있는 곳만 고르세요")
@@ -728,6 +829,10 @@ class AutoTidy:
                 self.db.log(f"새 파일 자동 정리 오류: {type(e).__name__}", "warn")
 
     def start(self):
+        try:
+            self.sync()          # 켤 때 바로 기준 목록 (첫 1분 사이 저장한 파일도 새 파일로)
+        except Exception as e:
+            self.db.log(f"새 파일 자동 정리 준비 오류: {type(e).__name__}", "warn")
         self.thread = threading.Thread(target=self.loop, name="auto-tidy", daemon=True)
         self.thread.start()
 

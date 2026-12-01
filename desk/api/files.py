@@ -51,6 +51,7 @@ def fileorg_moved(db, config, root, pairs):
     from ..collect import move_seen_path
     full = [(Path(root) / a, Path(root) / b) for a, b in pairs]
     folderdoc.move_paths(db, config["folderdoc_folder"], full)
+    _attach_moved(db, root, full)
     for key in ("edufine_folder", "coolmessenger_folder"):
         if not config[key]:
             continue
@@ -62,6 +63,36 @@ def fileorg_moved(db, config, root, pairs):
             except ValueError:
                 continue
             move_seen_path(db, str(base / ra), str(base / rbb))
+
+
+def _attach_moved(db, root, full):
+    """쿨메신저 첨부 기록(attach_files)의 지금 위치·분류도 바꿈 (수신함 [폴더]·출처 분류가 옮긴 파일을 찾게, 0.6.43)."""
+    from .. import attachfile
+    attachfile.ensure_schema(db)
+    rows = db.query("SELECT id, path FROM attach_files")
+    if not rows:
+        return
+
+    def key(p):
+        try:
+            return str(Path(p).resolve()).lower()
+        except OSError:
+            return str(p).lower()
+    by_path = {}
+    for r in rows:
+        by_path.setdefault(key(r["path"]), []).append(r["id"])
+    base = Path(root).resolve()
+    for a, b in full:
+        ids = by_path.get(key(a))
+        if not ids:
+            continue
+        try:
+            cat = folderdoc.category_of(Path(b).resolve().relative_to(base).as_posix())
+            cat = "" if cat == "받은 파일" else cat
+        except (ValueError, OSError):
+            cat = ""
+        for i in ids:
+            db.execute("UPDATE attach_files SET path = ?, category = ? WHERE id = ?", (str(b), cat, i))
 
 
 def _plan_view(plan):
@@ -393,6 +424,7 @@ def post_tidy_auto(app, q, body):
     from .. import tidy
     if "on" in body:
         app.config.update({"fileorg_auto": bool(body["on"])})
+        app.auto_tidy.sync()   # 켤 때 그때 있던 파일을 바로 적어 둠, 끄면 지움
     if "dirs" in body:
         if not isinstance(body["dirs"], list):
             raise ApiError(400, "폴더 목록이 잘못되었습니다")

@@ -441,6 +441,13 @@ class Organizer:
                 plan = make_plan(root, "ai", recursive=recursive, app_dir=self.app_dir, ai_opts={
                     "folders": settings["folders"], "by_year": settings["by_year"], "ask": ask,
                     "hints": self.hints(root), "names": names, "stop": self.stop_event.is_set, "progress": progress})
+                try:   # 0.6.43 새 파일 자동 정리에서 선생님이 되돌린 파일은 다시 옮기자고 하지 않음
+                    from .tidy import kept_paths
+                    keep = kept_paths(self.db, root)
+                    if keep:
+                        plan["moves"] = [m for m in plan["moves"] if m["src"] not in keep]
+                except Exception:
+                    pass
                 if auto:
                     plan["ttl"] = WEEKLY_PLAN_TTL
                     plan["auto"] = True
