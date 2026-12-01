@@ -68,6 +68,26 @@ class StreamReadTests(unittest.TestCase):
             self.assertEqual(st["moved"], 1)
             self.assertIsNotNone(self.env.db.one("SELECT 1 FROM folder_files WHERE path = '옮김/문서0.txt'"))
 
+    def test_failed_reads_do_not_block_later_files_and_ambiguous_moves_are_read(self):
+        folder = Path(self.env.tmp.name) / "drive2"
+        folder.mkdir()
+        for i in range(4):
+            (folder / f"{i}.txt").write_text(f"문서 {i}", encoding="utf-8")
+        real = Path.read_bytes
+        bad = lambda self: (_ for _ in ()).throw(PermissionError(13, "막힘")) if self.name in ("0.txt", "1.txt") else real(self)
+        with patch.object(cloudfs, "is_stream", return_value=True), patch.object(folderdoc, "STREAM_PAUSE", 0), \
+                patch.object(folderdoc, "STREAM_READS_PER_INDEX", 2), patch.object(Path, "read_bytes", bad):
+            st = folderdoc.index_folder(self.env.db, folder)
+            self.assertEqual((st["new"], st["errors"]), (0, 2))       # 앞 두 개가 막힘 → 기록
+            st = folderdoc.index_folder(self.env.db, folder)
+            self.assertEqual(st["new"], 2)                            # 다음엔 뒤의 정상 파일을 읽음
+        # 크기·시각이 같은 후보가 둘이면 크기·시각만으로 정하지 않음
+        rows = self.env.db.query("SELECT size, mtime FROM folder_files WHERE path IN ('2.txt', '3.txt')")
+        class S:
+            st_size, st_mtime = rows[0]["size"], rows[0]["mtime"]
+        self.env.db.execute("UPDATE folder_files SET size = ?, mtime = ?", (S.st_size, S.st_mtime))
+        self.assertIsNone(folderdoc._moved_by_stat(self.env.db, S, "new.txt", set()))
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -173,6 +173,7 @@ def index_folder(db, folder, summarize=None, progress=None, stop=None, resummari
         seen.add(rel)
         if progress:
             progress(n, len(files), rel)
+        stat = None
         try:
             stat = p.stat()
             old = db.one("SELECT size, mtime, hash, summary, error, text FROM folder_files WHERE path = ?", (rel,))
@@ -196,7 +197,15 @@ def index_folder(db, folder, summarize=None, progress=None, stop=None, resummari
                 same = old and old["hash"] == h
             else:
                 h = old["hash"]
-        except OSError:
+        except OSError as e:
+            if stat is not None and needs_download(stat, stream):
+                # 0.6.36 동기화 파일을 열지 못함: 기록해 두어 다음에 같은 파일로 한도를 다 쓰지 않게 (파일이 바뀌면 다시)
+                db.execute("INSERT INTO folder_files(path, folder, size, mtime, error, indexed_at) VALUES(?,?,?,?,?,?) "
+                           "ON CONFLICT(path) DO UPDATE SET size = excluded.size, mtime = excluded.mtime, "
+                           "error = excluded.error, indexed_at = excluded.indexed_at",
+                           (rel, key, stat.st_size, stat.st_mtime, f"열지 못함 ({e.strerror or type(e).__name__})",
+                            datetime.now().strftime("%Y-%m-%d %H:%M")))
+                st["errors"] += 1
             continue
         if not old:
             moved = _moved_row(db, h, rel, present)
@@ -255,11 +264,9 @@ def index_folder(db, folder, summarize=None, progress=None, stop=None, resummari
 
 def _moved_by_stat(db, stat, rel, present):
     """크기·바뀐 시각이 같은데 폴더에서 사라진 예전 경로 (동기화 폴더에서 파일을 열지 않고 옮긴 것을 알아봄, 0.6.36)."""
-    for r in db.query("SELECT path FROM folder_files WHERE size = ? AND mtime = ? AND path != ?",
-                      (stat.st_size, stat.st_mtime, rel)):
-        if r["path"] not in present:
-            return r["path"]
-    return None
+    gone = [r["path"] for r in db.query("SELECT path FROM folder_files WHERE size = ? AND mtime = ? AND path != ?",
+                                        (stat.st_size, stat.st_mtime, rel)) if r["path"] not in present]
+    return gone[0] if len(gone) == 1 else None   # 같은 크기·시각 후보가 여럿이면 알 수 없으니 읽어서 확인
 
 
 def _moved_row(db, h, rel, present):
