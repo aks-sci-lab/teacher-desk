@@ -87,6 +87,9 @@ class OrgError(Exception):
 def check_folder(folder, app_dir=None):
     if not folder:
         raise OrgError("정리할 폴더를 먼저 고르세요 (문서 작성의 업무 폴더를 씁니다)")
+    from .cloudfs import is_drive_top
+    if is_drive_top(folder):
+        raise OrgError("구글 드라이브 전체('내 드라이브')는 정리하지 않습니다. 그 안의 업무 폴더 하나를 고르세요")
     p = Path(folder)
     if not p.is_dir():
         raise OrgError("폴더를 찾을 수 없습니다. 경로를 확인하세요")

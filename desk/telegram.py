@@ -2724,6 +2724,8 @@ class Bot:
             text += "\n중간에 멈췄습니다. 다시 보내면 이어서 합니다."
         if st.get("limit"):
             text += f"\n파일이 많아 {folderdoc.MAX_FILES}개까지만 했습니다."
+        if st.get("cloud_later"):
+            text += f"\n동기화 폴더라 {st['cloud_later']}개는 다음에 읽습니다 (한 번에 {folderdoc.STREAM_READS_PER_INDEX}개씩, 다시 보내면 이어서)."
         return self.reply(cid, text + "\n이제 '/문서 할 작업' 을 보내세요.")
 
     # ---- 통화·문자 기록 파일 받기 (0.5.84, 사용자 결정 2026-11-10 예외: 기본 끔, 선생님 채팅만, 처리 후 삭제, 답은 건수만) ----

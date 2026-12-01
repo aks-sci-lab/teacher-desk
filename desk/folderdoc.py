@@ -143,6 +143,9 @@ def read_bytes(name, data):
     return docs.read_bytes(name, data)
 
 
+STREAM_READS_PER_INDEX = 100       # 0.6.36 동기화 폴더(구글 드라이브 스트리밍·이름만 있는 파일): 한 번 누를 때 새로 읽는 수
+STREAM_MAX_BYTES = 30 * 1024 * 1024  # 동기화 폴더에서 이보다 큰 파일은 읽지 않음 (내려받기가 큼)
+STREAM_PAUSE = 0.2                   # 동기화 폴더 파일을 읽을 때마다 잠깐 쉼
 RESUMMARY_MAX = 100   # 0.6.35 예전 모양 요약을 새 모양으로 다시 만드는 것은 한 번에 이만큼 (PC 부담)
 
 
@@ -158,6 +161,10 @@ def index_folder(db, folder, summarize=None, progress=None, stop=None, resummari
           "removed": 0, "limit": len(files) >= MAX_FILES, "resummarized": 0, "old_left": 0}
     seen = set()
     present = {p.relative_to(folder).as_posix() for p in files}
+    from .cloudfs import is_stream, needs_download
+    stream = is_stream(folder)
+    st["stream"] = stream
+    remote_reads = 0
     for n, p in enumerate(files):
         if stop and stop():
             st["stopped"] = True
@@ -170,6 +177,20 @@ def index_folder(db, folder, summarize=None, progress=None, stop=None, resummari
             stat = p.stat()
             old = db.one("SELECT size, mtime, hash, summary, error, text FROM folder_files WHERE path = ?", (rel,))
             same = old and old["size"] == stat.st_size and old["mtime"] == stat.st_mtime
+            if not same and needs_download(stat, stream):
+                # 0.6.36 열면 내려받는 파일: 옮긴 파일은 크기·시각으로 알아보고(열지 않음), 큰 파일은 건너뛰고,
+                # 한 번에 STREAM_READS_PER_INDEX 개까지 (다시 누르면 이어서)
+                if not old:
+                    moved = _moved_by_stat(db, stat, rel, present)
+                    if moved:
+                        db.execute("UPDATE folder_files SET path = ? WHERE path = ?", (rel, moved))
+                        st["moved"] = st.get("moved", 0) + 1
+                        continue
+                if stat.st_size > STREAM_MAX_BYTES or remote_reads >= STREAM_READS_PER_INDEX:
+                    st["cloud_later"] = st.get("cloud_later", 0) + 1
+                    continue
+                remote_reads += 1
+                time.sleep(STREAM_PAUSE)
             if not same:
                 h = hashlib.sha256(p.read_bytes()).hexdigest()
                 same = old and old["hash"] == h
@@ -230,6 +251,15 @@ def index_folder(db, folder, summarize=None, progress=None, stop=None, resummari
                 db.execute("DELETE FROM folder_files WHERE path = ?", (row["path"],))
                 st["removed"] += 1
     return st
+
+
+def _moved_by_stat(db, stat, rel, present):
+    """크기·바뀐 시각이 같은데 폴더에서 사라진 예전 경로 (동기화 폴더에서 파일을 열지 않고 옮긴 것을 알아봄, 0.6.36)."""
+    for r in db.query("SELECT path FROM folder_files WHERE size = ? AND mtime = ? AND path != ?",
+                      (stat.st_size, stat.st_mtime, rel)):
+        if r["path"] not in present:
+            return r["path"]
+    return None
 
 
 def _moved_row(db, h, rel, present):

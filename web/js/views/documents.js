@@ -280,6 +280,7 @@ export function openDocuments(opts = {}) {
                     clear(resultBox, el('p.small', `색인 끝: 파일 ${r.files}개 (새로 읽음 ${r.new}, 그대로 ${r.unchanged}, AI 요약 ${r.summarized}, 못 읽음 ${r.errors})`
                         + (r.limit ? ' · 파일이 너무 많아 앞 3,000개만 읽었습니다' : '') + (r.stopped ? ' · 중간에 멈춤' : '')
                         + (r.resummarized ? ` · 새 모양으로 다시 요약 ${r.resummarized}` : '')
+                        + (r.cloud_later ? ` · 동기화 폴더라 ${r.cloud_later}개는 다음에 (PC 부담을 줄이려 한 번에 100개씩, 30MB 넘는 파일은 읽지 않음 — 다시 누르면 이어서)` : '')
                         + (r.old_left ? ` · 예전 모양 요약 ${r.old_left}개 남음 (아래 체크 후 다시 누르면 100개씩)` : '')));
                 }
                 if (running && !poll) poll = setInterval(guarded(refresh), 2000);
