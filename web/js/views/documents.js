@@ -262,7 +262,7 @@ export function openDocuments(opts = {}) {
                 stopBtn.hidden = j.running !== 'index';
                 const p = j.progress;
                 jobLine.textContent = running
-                    ? (j.running === 'index' ? `색인 중… ${p && p.total ? `${p.done}/${p.total} ${p.file}` : ''}` : '문서를 만드는 중… (AI 가 쓰는 중)')
+                    ? (j.running === 'index' ? `색인 중… ${p && p.total ? `${p.done}/${p.total} (새로 읽음 ${p.fresh || 0}) ${p.file}` : ''}` : '문서를 만드는 중… (AI 가 쓰는 중)')
                     : j.error ? `⚠ ${j.error}` : '';
                 const r = j.result;
                 if (r && r.kind === 'draft' && !running) {
