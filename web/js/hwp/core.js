@@ -184,6 +184,12 @@ export function charProps(doc, s) {
     return JSON.parse(r);
 }
 
+export function paraProps(doc, s) {
+    const r = s.kind === 'para' ? doc.getParaPropertiesAt(s.sec, s.para)
+        : doc.getCellParaPropertiesAtByPath(s.sec, s.para, cellParas(doc, s)[0][0]);
+    return JSON.parse(r);
+}
+
 export function applyChar(doc, s, props) {
     if (s.kind === 'para') return check(doc.applyCharFormat(s.sec, s.para, 0, doc.getParagraphLength(s.sec, s.para), J(props)));
     for (const [p, n] of cellParas(doc, s)) check(doc.applyCharFormatInCellByPath(s.sec, s.para, p, 0, n, J(props)));
@@ -238,6 +244,8 @@ export const TABLE = {
     mergeRight(doc, s) {
         const [a, b, c] = needTable(s);
         const end = s.col + (s.colSpan || 1);
+        const cols = Math.max(...JSON.parse(doc.getTableCellBboxes(a, b, c, 0)).map(x => x.col + x.colSpan));
+        if (end >= cols) throw new Error('맨 오른쪽 칸이라 합칠 오른쪽 칸이 없습니다');
         return check(doc.mergeTableCells(a, b, c, s.row, s.col, s.row, end));
     },
     newTable(doc, s, rows = 3, cols = 3) {
