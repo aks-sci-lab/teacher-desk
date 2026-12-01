@@ -164,6 +164,28 @@ class CoolSendTests(unittest.TestCase):
             coolsend.send(person, "t", "  ", ui=FakeUI())
 
 
+class MainWindowTests(unittest.TestCase):
+    def test_skips_hidden_manager_with_tree(self):
+        """0.6.40 숨은 메시지관리함(조직도 3013 + 쪽지 목록 3195)을 메인 창으로 고르지 않음, 보이는 창을 먼저."""
+        kids = {1: {3013: "SysTreeView32", 3195: "SysListView32"},   # 숨은 메시지관리함 (z 순서상 먼저)
+                2: {3013: "SysTreeView32"},                          # 숨은 다른 창
+                3: {3013: "SysTreeView32"}}                          # 보이는 메인 창
+        visible = {3}
+        from unittest import mock
+        w = coolsend.winui
+        with mock.patch.object(w, "top_windows", lambda exe, visible_only=True: [1, 2, 3]), \
+                mock.patch.object(w, "item", lambda h, i: (h, i) if i in kids[h] else None), \
+                mock.patch.object(w, "class_name", lambda c: kids[c[0]][c[1]]), \
+                mock.patch.object(w, "is_visible", lambda h: h in visible):
+            self.assertEqual(coolsend.WinUI().main_window(), 3)
+            visible.clear()   # 메인 창이 트레이로 숨어 있으면 숨은 메인 창 (관리함은 아님)
+            self.assertEqual(coolsend.WinUI().main_window(), 2)
+            del kids[2], kids[3]
+            with mock.patch.object(w, "top_windows", lambda exe, visible_only=True: [1]):
+                with self.assertRaises(coolsend.SendError):
+                    coolsend.WinUI().main_window()
+
+
 class CoolAttachTests(unittest.TestCase):
     ROWS = [["(박민수)", "다른 쪽지", "2026/11/17 09:00:00 (화)", ""],
             ["(이영희)", "협의회 안내 자료입니다", "2026/11/17 13:45:10 (화)", "안내문.pdf"]]

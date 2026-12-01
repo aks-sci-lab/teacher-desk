@@ -120,10 +120,22 @@ class WinUI:
         return not self.is_locked() and winui.idle_seconds() >= IDLE_BEFORE_SEND
 
     def main_window(self):
-        for h in winui.top_windows(EXE, visible_only=False):   # 트레이로 숨긴 메인 창도
+        """쿨메신저 메인 창 (조직도 SysTreeView32 3013 이 있는 창). 트레이로 숨긴 메인 창도 찾음.
+        0.6.40: 미리 숨겨 만들어 둔 메시지관리함에도 같은 번호의 조직도가 들어 있는 것으로 보여, 예전에는 그 숨은 관리함을
+        메인 창으로 알고 앞으로 띄웠음 → 답장 보낼 때도 빈 메시지관리함만 뜨고 "앞으로 가져오지 못했습니다"로 멈춤 (학교 PC).
+        메시지관리함(쪽지 목록 3195 가 있는 창)은 빼고, 보이는 창을 먼저 고름."""
+        found = []
+        for h in winui.top_windows(EXE, visible_only=False):
             tree = winui.item(h, ID_TREE)
-            if tree and winui.class_name(tree) == "SysTreeView32":
-                return h
+            if not tree or winui.class_name(tree) != "SysTreeView32":
+                continue
+            lv = winui.item(h, ID_LIST)
+            if lv and winui.class_name(lv) == "SysListView32":
+                continue
+            found.append(h)
+        found.sort(key=lambda h: not winui.is_visible(h))
+        if found:
+            return found[0]
         raise SendError("쿨메신저가 켜져 있지 않거나 로그인 전입니다. 쿨메신저를 켜고 로그인해 주세요.")
 
     def compose_windows(self):
@@ -448,12 +460,12 @@ def fetch_attachments(title, received_at, sender="", ui=None, log=None, names=()
             log(f"쿨메신저 첨부 {len(new)}개를 받았습니다 (텔레그램 요청)"
                 + (f", 같은 이름이 있어 {len(renamed)}개는 날짜를 붙여 저장" if renamed else ""))
         return new[:ATTACH_LIMIT]
-    except winui.Unsupported as e:
-        raise SendError(str(e))
-    except SendError as e:   # 0.6.40 어디서 멈췄는지 기록에 (예전에는 텔레그램 답에만 있어 사용 기록으로 알 수 없었음)
+    except (SendError, winui.Unsupported) as e:   # 0.6.40 어디서 멈췄는지 기록에 (예전에는 텔레그램 답에만 있어 사용 기록으로 알 수 없었음)
         if log and not isinstance(e, Busy):
             info = getattr(ui, "state", lambda: "")()
             log(f"쿨메신저 첨부 받기 멈춤: {e}" + (f" ({info})" if info else ""), "warn")
+        if isinstance(e, winui.Unsupported):
+            raise SendError(str(e))
         raise
     finally:
         _lock.release()
