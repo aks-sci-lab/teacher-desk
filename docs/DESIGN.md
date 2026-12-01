@@ -320,6 +320,7 @@
 - 한글 기본 단축키(`e.code` 로 봐서 한글 입력 상태에서도): Alt+S·Ctrl+S 저장, Alt+V 받기, Alt+O 불러오기, Ctrl+Z / Ctrl+Shift+Z, Alt+L 글자 모양·Alt+T 문단 모양 창, Ctrl+B/I/U, Alt+Shift+E/R·Ctrl+]/[ 크기, Ctrl+Shift+M/L/C/R 정렬, 표 Alt+Insert/Alt+Delete·Ctrl+Enter 줄 추가·F5→M 합치기, Ctrl+M 표 만들기(선생님 한글 환경), 첫 줄 들여쓰기 Ctrl+F6·내어쓰기 Ctrl+F5·왼쪽 여백 늘리기 Ctrl+Alt+F6·줄이기 Ctrl+Alt+F5(10pt씩, 문단 모양 창에서 값 직접), Enter·F2 고치기, Tab·방향키 칸 옮기기, Ctrl+F 칸 찾기. Ctrl+Y 는 한글에서 '줄 지우기'라 다시 실행에 쓰지 않음. rhwp 문단 여백은 읽을 때 px, 넣을 때 1pt=200.
 - AI: 오른쪽 AI 채팅창에 '고른 칸' 줄(다듬기·빈칸 채우기·짧게·공문체로·빈칸 전부). 고른 칸 글 + 문서 칸 목록을 업무자료 AI 로만 보냄(이름 가림), 답은 [칸에 넣기]를 눌러야 들어가고 되돌리기 됨. 화면 같이 보내기 질문의 답에도 [고른 칸에 넣기].
 - 다음 단계(선생님 선택 대기): 글 일부만 골라 서식, 글머리표 단추, 합친 표 줄 추가(rhwp 고쳐지면), xlsx 표 값 고치기(한셀 .cell 은 오픈소스 없음 → xlsx 로 저장해 씀).
+
 ## 색인 오류는 파일 하나만 건너뜀 (0.6.49, 선생님 2026-12-01 "색인 중 오류: ParseError")
 - `docs.read_bytes` 는 형식별 읽기에서 난 예상 못 한 오류(ParseError·KeyError·압축 오류 등)를 모두 `DocError`(한국어, 오류 종류만)로 바꾼다. hwp·hwpx·pdf·xlsx 가 0바이트면 '비어 있음(아직 내려받지 않음)', hwpx 매니페스트에 `encryption-data` 가 있으면 '암호'.
 - `folderdoc.index_folder` 는 파일 읽기·AI 요약에서 난 오류를 그 파일 기록(`error`)으로만 남기고 계속한다. AI 연결 안 됨(`AIError`)만 전체를 멈춘다. 결과 `error_files` 에 앞 20개(경로·까닭)를 담아 파일 탐색기 왼쪽 아래 '읽지 못한 파일' 에 보인다.
