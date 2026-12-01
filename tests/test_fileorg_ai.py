@@ -98,6 +98,11 @@ class AiPlanTests(unittest.TestCase):
         calls = []
         _, n = fileorg.classify_with_ai(cands, [("평가", ["수행"])], lambda p, s, t: calls.append(p) or "")
         self.assertEqual(n, fileorg.AI_MAX_CALLS)        # AI 는 최대 20번
+        # 앞쪽이 모두 '모름'이어도 뒤쪽 파일까지 묻고, 충분히 나뉘면 그만 물음
+        cands = [{"i": i, "name": f"파일{i}.hwp", "hint": ""} for i in range(fileorg.AI_BATCH * 3)]
+        last = lambda p, s, t: "50: 평가" if "파일149" in p else ""
+        got, n = fileorg.classify_with_ai(cands, [("평가", ["수행"])], last, enough=1)
+        self.assertEqual((got, n), ({149: "평가"}, 3))
 
     def test_hints_from_index_without_opening_files(self):
         folderdoc.ensure_schema(self.env.db)

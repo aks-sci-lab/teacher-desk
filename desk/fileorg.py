@@ -203,14 +203,14 @@ def parse_answer(text, names):
     return out
 
 
-def classify_with_ai(cands, folders, ask, names=(), max_calls=AI_MAX_CALLS, stop=None, progress=None):
+def classify_with_ai(cands, folders, ask, names=(), max_calls=AI_MAX_CALLS, stop=None, progress=None, enough=None):
     """cands = [{"i", "name", "hint"}] → ({i: 폴더이름}, 부른 횟수). 50개씩 묶어 한 번에 묻고, 최대 max_calls 번."""
     from .ai import mask_names
     folder_lines = "\n".join(f"- {n}" + (f" (예: {', '.join(w)})" if w else "") for n, w in folders)
     out, calls = {}, 0
     batches = [cands[i:i + AI_BATCH] for i in range(0, len(cands), AI_BATCH)][:max_calls]
     for b in batches:
-        if stop and stop():
+        if (stop and stop()) or (enough and len(out) >= enough):
             break
         if progress:
             progress(calls, len(batches))
@@ -280,13 +280,13 @@ def make_plan(folder, mode, rules_text="", recursive=False, app_dir=None, ai_opt
             else:
                 cands.append({"i": i, "name": p.name, "hint": hint})
         ask = ai_opts.get("ask")
-        if cands and ask:
-            need = max(0, max_moves - len(target))
-            cands = cands[:min(len(cands), max(need, 0) + AI_BATCH)] if need else []
-            got, ai_calls = classify_with_ai(cands, folders, ask, ai_opts.get("names", ()),
+        need = max(0, max_moves - len(target))
+        if cands and ask and need:
+            # 후보는 AI 한도(20묶음)까지 보되, 옮길 만큼 나뉘면 그만 묻기 ('모름'이 많아도 뒤쪽 파일이 기회를 잃지 않게)
+            got, ai_calls = classify_with_ai(cands, folders, ask, ai_opts.get("names", ()), enough=need,
                                              stop=ai_opts.get("stop"), progress=ai_opts.get("progress"))
             target.update(got)
-            unsure = len(cands) - len(got)
+            unsure = sum(1 for c in cands[:ai_calls * AI_BATCH] if c["i"] not in got)
     moves, taken = [], set()
     limit = False
     for i, (p, st) in enumerate(found):
