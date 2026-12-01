@@ -221,3 +221,10 @@ input:focus, select:focus, textarea:focus, button:focus-visible { outline: 2px s
 @media (min-width: 761px) {
   #tabs:has(#tab-list > .tab:only-child) { display: none; }
 }
+
+/* 15.6인치 노트북(FHD 125~150%, 화면 폭 1280~1536): 왼쪽 목록·AI 채팅창을 조금 좁혀 가운데 작업 칸을 넓게 */
+@media (max-width: 1560px) {
+  #side { width: min(var(--side-w), 21vw); min-width: 240px; }
+  #dock { width: min(var(--dock-w), 25vw); min-width: 280px; }
+  body:has(#app:not(.dock-closed) #dock) #toasts { right: calc(min(var(--dock-w), 25vw) + 16px); }
+}
