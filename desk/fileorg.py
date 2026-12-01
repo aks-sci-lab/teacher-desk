@@ -10,6 +10,15 @@
   미리보기 뒤에 바뀐 파일(크기·시각이 다름)은 건너뜁니다.
 - AI 를 쓰지 않습니다 (규칙만). 파일 내용도 읽지 않고 이름·종류·바뀐 날짜만 봅니다.
 - 옮긴 뒤 업무 데스크의 수집 기록·문서 작성 색인의 경로도 함께 바꿔, 옮긴 파일을 다시 읽지 않게 합니다.
+
+0.6.35 AI 분류 (선생님 2026-12-01 추천 묶음 승인: 1A 2A 3A 4B + 안전장치):
+- AI 는 **파일 이름과 이미 만든 색인 요약만** 봅니다. 파일을 새로 열지 않아 Synology 내려받기가 생기지 않습니다.
+  폴더 목록의 낱말에 맞는 파일은 AI 없이 먼저 나누고, 남은 파일만 50개씩 묶어 한 번에 묻습니다.
+- **선생님이 정한 폴더 목록 안에서만** 고릅니다 (AI 가 지어낸 이름·'모름'이면 그대로 둠). 학년도(3월 시작) 폴더 아래로.
+- 이름은 바꾸지 않습니다 (같은 이름이면 '(2)' 만).
+- 매주 금요일 방과 후 미리보기만 만들어 텔레그램으로 보내고, [옮기기]를 눌러야 옮깁니다 (WeeklyTidy).
+- 안전장치: 동기화 중(최근 2분 안에 바뀐 파일)이면 미룸, AI 최대 20번·한 번에 300개, 최근 7일 안에 고친 파일은
+  그대로, 학생 이름은 가려서 보냄, AI 는 앱 전체에서 한 번에 하나(cliai).
 """
 
 import json
@@ -18,14 +27,14 @@ import re
 import threading
 import time
 import uuid
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 
 MAX_MOVES = 2000
 PLAN_TTL = 30 * 60           # 미리보기는 30분 안에 옮겨야 함 (그 사이 폴더가 바뀌었을 수 있음)
 KEEP_LOGS = 20
 PAUSE_EVERY, PAUSE_SECONDS = 50, 0.5   # 50개마다 잠깐 쉼 (동기화 프로그램이 따라올 틈)
-MODES = {"type": "종류별", "month": "연월별", "keyword": "주제(낱말)별"}
+MODES = {"type": "종류별", "month": "연월별", "keyword": "주제(낱말)별", "ai": "AI 분류"}
 TYPE_FOLDERS = [
     ("한글 문서", {".hwp", ".hwpx", ".hwt", ".hml"}),
     ("엑셀", {".xls", ".xlsx", ".xlsm", ".csv", ".cell"}),
@@ -40,6 +49,35 @@ SKIP_PREFIX = ("~$", ".", "desktop.ini", "thumbs.db")
 BAD_NAME = re.compile(r'[\\/:*?"<>|\x00-\x1f]')
 RULES_META = "fileorg_rules"
 EXAMPLE_RULES = "협의회: 협의회, 회의록\n출결: 출결, 결석, 조퇴\n평가: 평가, 수행, 채점, 고사\n가정통신문: 가정통신문, 안내문"
+
+# ---- 0.6.35 AI 분류
+AI_META = "fileorg_ai"          # {"folders": "폴더이름: 낱말, 낱말" 줄들, "by_year": True}
+EXAMPLE_AI_FOLDERS = ("담임·학급: 학급, 담임, 상담, 학부모, 생활기록\n"
+                      "과학과·협의회: 협의회, 협의록, 회의록, 과학과, 교과\n"
+                      "평가: 평가, 수행, 채점, 고사, 성적\n"
+                      "출결: 출결, 결석, 조퇴, 지각, 외출\n"
+                      "행사·체험학습: 체험학습, 행사, 축제, 수학여행\n"
+                      "공문·안내: 공문, 안내, 가정통신문, 협조, 알림")
+AI_BATCH = 50                   # 한 번에 묻는 파일 수
+AI_MAX_CALLS = 20               # 한 번 정리에 AI 를 부르는 최대 횟수
+AI_MAX_MOVES = 300              # 한 번에 옮기는 최대 파일 수 (나머지는 다음 번에)
+RECENT_DAYS = 7                 # 최근 이만큼 안에 고친 파일은 작업 중으로 보고 그대로
+SYNC_QUIET = 120                # 최근 2분 안에 바뀐 파일이 있으면 동기화 중으로 보고 미룸
+AI_PLAN_TTL = 24 * 3600         # AI 미리보기는 하루 (파일마다 크기·시각을 다시 보고 옮기므로 안전)
+WEEKLY_PLAN_TTL = 4 * 24 * 3600  # 금요일 미리보기는 월요일까지
+YEAR_DIR = re.compile(r"^(20\d\d)학년도$")
+CLASSIFY_SYSTEM = ("너는 한국 중·고등학교 교사의 업무 파일 정리 비서다. 파일 이름과 짧은 요약만 보고 "
+                   "정해진 폴더 중 하나를 고른다. 확실하지 않으면 '모름'이라고 답한다.")
+CLASSIFY_INSTRUCTION = """아래 파일마다 들어갈 폴더를 [폴더 목록]에서 하나만 골라 '번호: 폴더이름' 한 줄씩 답해 줘 (앞뒤 인사말 없이).
+목록에 없는 이름을 지어내지 말고, 확실하지 않으면 '번호: 모름'.
+
+[폴더 목록]
+{folders}
+
+[파일] (번호. 파일 이름 | 내용 요약)
+{files}
+"""
+P_ANSWER = re.compile(r"^\s*[-*]?\s*(\d+)\s*[:.)\]]\s*(.+?)\s*$")
 
 
 class OrgError(Exception):
@@ -131,16 +169,83 @@ def _free_name(dst, taken):
     raise OrgError(f"같은 이름 파일이 너무 많습니다: {dst.name}")
 
 
-def make_plan(folder, mode, rules_text="", recursive=False, app_dir=None):
-    """옮길 목록만 만듦 (파일은 건드리지 않음)."""
+def school_year(ts):
+    """학년도 (3월 시작): 2027년 2월에 고친 파일은 2026학년도."""
+    d = datetime.fromtimestamp(ts)
+    return d.year if d.month >= 3 else d.year - 1
+
+
+def _norm(text):
+    return re.sub(r"\s+", "", (text or "").lower())
+
+
+def match_folder(text, folders):
+    """폴더 목록의 낱말이 이름·요약에 있으면 그 폴더 (AI 없이)."""
+    key = _norm(text)
+    for name, words in folders:
+        if any(w and w in key for w in words) or _norm(name) in key:
+            return name
+    return None
+
+
+def parse_answer(text, names):
+    """AI 답 '번호: 폴더이름' → {번호: 폴더이름}. 목록에 없는 이름·'모름'은 버림."""
+    by_norm = {_norm(n): n for n in names}
+    out = {}
+    for line in (text or "").splitlines():
+        m = P_ANSWER.match(line)
+        if not m:
+            continue
+        val = m.group(2).strip().strip("'\"`[]「」*").strip()
+        name = by_norm.get(_norm(val))
+        if name:
+            out[int(m.group(1))] = name
+    return out
+
+
+def classify_with_ai(cands, folders, ask, names=(), max_calls=AI_MAX_CALLS, stop=None, progress=None):
+    """cands = [{"i", "name", "hint"}] → ({i: 폴더이름}, 부른 횟수). 50개씩 묶어 한 번에 묻고, 최대 max_calls 번."""
+    from .ai import mask_names
+    folder_lines = "\n".join(f"- {n}" + (f" (예: {', '.join(w)})" if w else "") for n, w in folders)
+    out, calls = {}, 0
+    batches = [cands[i:i + AI_BATCH] for i in range(0, len(cands), AI_BATCH)][:max_calls]
+    for b in batches:
+        if stop and stop():
+            break
+        if progress:
+            progress(calls, len(batches))
+        lines = []
+        for k, c in enumerate(b, 1):
+            hint = f" | {c['hint'][:80]}" if c.get("hint") else ""
+            lines.append(f"{k}. {c['name'][:80]}{hint}")
+        prompt = CLASSIFY_INSTRUCTION.format(folders=folder_lines, files="\n".join(lines))
+        answer = ask(mask_names(prompt, names), CLASSIFY_SYSTEM, 40 + 20 * len(b))
+        calls += 1
+        for k, name in parse_answer(answer, [n for n, _ in folders]).items():
+            if 1 <= k <= len(b):
+                out[b[k - 1]["i"]] = name
+    return out, calls
+
+
+def make_plan(folder, mode, rules_text="", recursive=False, app_dir=None, ai_opts=None):
+    """옮길 목록만 만듦 (파일은 건드리지 않음).
+    ai_opts (mode 'ai'): {"folders": 규칙 글, "by_year": bool, "ask": ask(prompt, system, max_tokens),
+                          "hints": {상대 경로: 요약 한 줄}, "names": 학생 이름, "stop", "progress", "now"}."""
     root = check_folder(folder, app_dir)
     if mode not in MODES:
-        raise OrgError("정리 방식을 고르세요 (종류별·연월별·주제별)")
+        raise OrgError("정리 방식을 고르세요 (종류별·연월별·주제별·AI 분류)")
     rules = parse_rules(rules_text) if mode == "keyword" else []
     if mode == "keyword" and not rules:
         raise OrgError("주제별 정리는 '폴더이름: 낱말, 낱말' 규칙을 한 줄 이상 적어야 합니다")
-    moves, kept, taken = [], 0, set()
-    limit = False
+    ai_opts = ai_opts or {}
+    folders = parse_rules(ai_opts.get("folders", "")) if mode == "ai" else []
+    if mode == "ai" and not folders:
+        raise OrgError("AI 분류는 들어갈 폴더 목록('폴더이름: 낱말, 낱말')을 한 줄 이상 적어야 합니다")
+    now = ai_opts.get("now") or time.time()
+    by_year = ai_opts.get("by_year", True)
+    max_moves = AI_MAX_MOVES if mode == "ai" else MAX_MOVES
+    folder_names = {_norm(n) for n, _ in folders}
+    found, kept, recent = [], 0, 0
     for p in _files(root, recursive):
         if p.name.lower().startswith(SKIP_PREFIX):
             continue
@@ -150,7 +255,47 @@ def make_plan(folder, mode, rules_text="", recursive=False, app_dir=None):
             st = p.stat()
         except OSError:
             continue
-        sub = target_dir(p, st, mode, rules)
+        if mode == "ai":
+            if now - st.st_mtime < SYNC_QUIET:
+                raise OrgError("방금 바뀐 파일이 있어 동기화 중으로 보입니다. 몇 분 뒤 다시 하세요")
+            if now - st.st_mtime < RECENT_DAYS * 86400:
+                recent += 1          # 작업 중인 파일
+                continue
+            rel_parts = p.relative_to(root).parts[:-1]
+            if any(_norm(x) in folder_names for x in rel_parts):
+                kept += 1            # 이미 분류 폴더 안
+                continue
+        found.append((p, st))
+    # 들어갈 폴더 정하기
+    target, ai_calls, unsure = {}, 0, 0
+    if mode == "ai":
+        hints = ai_opts.get("hints") or {}
+        cands = []
+        for i, (p, st) in enumerate(found):
+            rel = p.relative_to(root).as_posix()
+            hint = hints.get(rel, "")
+            name = match_folder(p.stem, folders) or (match_folder(hint, folders) if hint else None)
+            if name:
+                target[i] = name
+            else:
+                cands.append({"i": i, "name": p.name, "hint": hint})
+        ask = ai_opts.get("ask")
+        if cands and ask:
+            need = max(0, max_moves - len(target))
+            cands = cands[:min(len(cands), max(need, 0) + AI_BATCH)] if need else []
+            got, ai_calls = classify_with_ai(cands, folders, ask, ai_opts.get("names", ()),
+                                             stop=ai_opts.get("stop"), progress=ai_opts.get("progress"))
+            target.update(got)
+            unsure = len(cands) - len(got)
+    moves, taken = [], set()
+    limit = False
+    for i, (p, st) in enumerate(found):
+        if mode == "ai":
+            sub = target.get(i)
+            if sub and by_year:
+                sub = f"{school_year(st.st_mtime)}학년도/{sub}"
+        else:
+            sub = target_dir(p, st, mode, rules)
         if not sub:
             kept += 1
             continue
@@ -158,26 +303,29 @@ def make_plan(folder, mode, rules_text="", recursive=False, app_dir=None):
         if p.parent == dst_dir:
             kept += 1          # 이미 제자리
             continue
+        if len(moves) >= max_moves:
+            limit = True
+            break
         dst = _free_name(dst_dir / p.name, taken)
         taken.add(str(dst).lower())
         moves.append({"src": p.relative_to(root).as_posix(), "dst": dst.relative_to(root).as_posix(),
                       "size": st.st_size, "mtime": st.st_mtime, "renamed": dst.name != p.name})
-        if len(moves) >= MAX_MOVES:
-            limit = True
-            break
     groups = {}
     for m in moves:
-        g = m["dst"].split("/", 1)[0]
+        g = m["dst"].rsplit("/", 1)[0]
         groups[g] = groups.get(g, 0) + 1
     return {"id": uuid.uuid4().hex[:10], "folder": str(root), "mode": mode, "mode_name": MODES[mode],
-            "recursive": bool(recursive), "moves": moves, "kept": kept, "limit": limit,
-            "groups": sorted(groups.items(), key=lambda x: -x[1]), "created": time.time()}
+            "recursive": bool(recursive), "moves": moves, "kept": kept, "limit": limit, "max": max_moves,
+            "groups": sorted(groups.items(), key=lambda x: -x[1]), "created": time.time(),
+            "recent": recent, "unsure": unsure, "ai_calls": ai_calls,
+            "ttl": AI_PLAN_TTL if mode == "ai" else PLAN_TTL}
 
 
 def summary_text(plan, lines=15):
     """텔레그램·기록용 짧은 설명."""
     if not plan["moves"]:
-        return f"📂 {plan['mode_name']} 정리: 옮길 파일이 없습니다 (그대로 둘 파일 {plan['kept']}개)."
+        return "\n".join([f"📂 {plan['mode_name']} 정리: 옮길 파일이 없습니다 (그대로 둘 파일 {plan['kept']}개)."]
+                         + _ai_notes(plan))
     out = [f"📂 {plan['mode_name']} 정리 미리보기: 파일 {len(plan['moves'])}개를 옮깁니다 (그대로 {plan['kept']}개)"]
     out += [f"  📁 {g} ← {n}개" for g, n in plan["groups"][:10]]
     out.append("")
@@ -185,20 +333,147 @@ def summary_text(plan, lines=15):
     if len(plan["moves"]) > lines:
         out.append(f"  … 외 {len(plan['moves']) - lines}개")
     if plan["limit"]:
-        out.append(f"파일이 많아 한 번에 {MAX_MOVES}개까지만 옮깁니다. 끝나면 다시 하세요.")
+        out.append(f"파일이 많아 한 번에 {plan.get('max', MAX_MOVES)}개까지만 옮깁니다. 끝나면 다시 하세요.")
+    out += _ai_notes(plan)
     return "\n".join(out)
+
+
+def _ai_notes(plan):
+    notes = []
+    if plan.get("unsure"):
+        notes.append(f"AI 가 자신 없어 그대로 둔 파일 {plan['unsure']}개")
+    if plan.get("recent"):
+        notes.append(f"최근 {RECENT_DAYS}일 안에 고친 파일 {plan['recent']}개는 그대로")
+    return ["(" + " · ".join(notes) + ")"] if notes else []
 
 
 class Organizer:
     """미리보기 하나를 기억했다가 확인하면 옮김. 한 번에 하나만."""
 
-    def __init__(self, db, config, log_dir, app_dir=None, on_moved=None, busy=None):
+    def __init__(self, db, config, log_dir, app_dir=None, on_moved=None, busy=None, ask_factory=None):
         self.db, self.config, self.log_dir, self.app_dir = db, config, Path(log_dir), app_dir
         self.busy = busy                # 문서 작성 색인이 도는 중이면 옮기지 않음
         self.on_moved = on_moved        # on_moved(root, [(옛 상대 경로, 새 상대 경로)]) — 수집·색인 경로 바꾸기
+        self.ask_factory = ask_factory  # 0.6.35 AI 분류: () → ask(prompt, system, max_tokens) (업무자료 AI)
         self.lock = threading.Lock()
         self.plan = None
         self.running = False
+        self.ai_job = {"running": False, "progress": None, "error": None, "auto": False}
+        self.stop_event = threading.Event()
+
+    # ---- 0.6.35 AI 분류 설정 (폴더 목록·학년도 폴더)
+    def ai_settings(self):
+        v = self.db.get_meta(AI_META) or {}
+        return {"folders": v.get("folders") or EXAMPLE_AI_FOLDERS, "by_year": v.get("by_year", True),
+                "saved": bool(v.get("folders"))}
+
+    def set_ai_settings(self, folders=None, by_year=None):
+        v = self.db.get_meta(AI_META) or {}
+        if folders is not None:
+            if not parse_rules(folders):        # 잘못된 이름이면 여기서 막음
+                raise OrgError("들어갈 폴더를 한 줄에 하나씩 '폴더이름: 낱말, 낱말' 으로 적어 주세요")
+            v["folders"] = folders[:3000]
+        if by_year is not None:
+            v["by_year"] = bool(by_year)
+        self.db.set_meta(AI_META, v)
+
+    def hints(self, root):
+        """색인(문서 작성)에 이미 있는 요약 한 줄 {정리 폴더 기준 상대 경로: 글}. 파일을 새로 읽지 않음."""
+        from . import folderdoc
+        base = self.config["folderdoc_folder"]
+        if not base:
+            return {}
+        try:
+            prefix = Path(root).resolve().relative_to(Path(base).resolve()).as_posix()
+        except (ValueError, OSError):
+            return {}
+        prefix = "" if prefix == "." else prefix + "/"
+        out = {}
+        for path, hint in folderdoc.hint_rows(self.db):
+            if path.startswith(prefix) and hint:
+                out[path[len(prefix):]] = hint
+        return out
+
+    def ai_status(self):
+        with self.lock:
+            return dict(self.ai_job)
+
+    def start_ai_preview(self, folder=None, recursive=False, on_done=None, auto=False):
+        """AI 분류 미리보기를 뒤에서 만듦 (AI 를 여러 번 부르므로). 끝나면 self.plan, on_done(plan, 오류 글)."""
+        if not self.ask_factory:
+            raise OrgError("AI 를 쓸 수 없습니다")
+        with self.lock:
+            if self.running or self.ai_job["running"]:
+                raise OrgError("파일 정리가 진행 중입니다. 끝난 뒤 다시 하세요")
+        if self.busy and self.busy():
+            raise OrgError("문서 작성 색인·문서 만들기가 도는 중입니다. 끝난 뒤 다시 하세요")
+        root = check_folder(self.folder(folder), self.app_dir)
+        ask = self.ask_factory()        # AI 가 꺼져 있으면 여기서 오류 (뒤로 넘기지 않음)
+        settings = self.ai_settings()
+        names = [s["name"] for s in self.db.students()]
+        with self.lock:
+            self.ai_job = {"running": True, "progress": None, "error": None, "auto": auto}
+        self.stop_event.clear()
+
+        def progress(done, total):
+            with self.lock:
+                self.ai_job["progress"] = {"done": done, "total": total}
+
+        def run():
+            plan = err = None
+            try:
+                plan = make_plan(root, "ai", recursive=recursive, app_dir=self.app_dir, ai_opts={
+                    "folders": settings["folders"], "by_year": settings["by_year"], "ask": ask,
+                    "hints": self.hints(root), "names": names, "stop": self.stop_event.is_set, "progress": progress})
+                if auto:
+                    plan["ttl"] = WEEKLY_PLAN_TTL
+                    plan["auto"] = True
+                with self.lock:
+                    self.plan = plan
+                self._save_pending(plan)
+                self.db.log(f"파일 정리 AI 분류 미리보기: 옮길 파일 {len(plan['moves'])}개, AI {plan['ai_calls']}번"
+                            + (" (금요일 자동)" if auto else ""))
+            except OrgError as e:
+                err = str(e)
+            except Exception as e:      # AI 오류 등: 화면·텔레그램에 짧게
+                err = f"AI 분류 중 오류: {str(e)[:120] or type(e).__name__}"
+                self.db.log(f"파일 정리 AI 분류 오류: {type(e).__name__}", "warn")
+            with self.lock:
+                self.ai_job = {"running": False, "progress": None, "error": err, "auto": auto}
+            if on_done:
+                try:
+                    on_done(plan, err)
+                except Exception as e:
+                    self.db.log(f"파일 정리 AI 분류 알림 오류: {type(e).__name__}", "warn")
+
+        threading.Thread(target=run, name="fileorg-ai", daemon=True).start()
+
+    def stop(self):
+        self.stop_event.set()
+
+    # ---- 미리보기 보관 (앱을 다시 켜도 금요일 미리보기의 [옮기기]가 되게)
+    def _pending_path(self):
+        return self.log_dir / "pending.plan"   # .json 이 아니어야 정리 기록 목록에 섞이지 않음
+
+    def _save_pending(self, plan):
+        try:
+            self.log_dir.mkdir(parents=True, exist_ok=True)
+            self._pending_path().write_text(json.dumps(plan, ensure_ascii=False), encoding="utf-8")
+        except OSError:
+            pass
+
+    def _load_pending(self, plan_id):
+        try:
+            plan = json.loads(self._pending_path().read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return None
+        return plan if plan.get("id") == plan_id else None
+
+    def _drop_pending(self):
+        try:
+            self._pending_path().unlink(missing_ok=True)
+        except OSError:
+            pass
 
     def folder(self, folder=None):
         return folder or self.config["folderdoc_folder"]
@@ -211,6 +486,8 @@ class Organizer:
         self.db.set_meta(RULES_META, (text or "")[:3000])
 
     def preview(self, mode, folder=None, recursive=False, rules_text=None):
+        if mode == "ai":
+            raise OrgError("AI 분류는 뒤에서 만듭니다 (start_ai_preview)")
         if rules_text is not None:
             self.set_rules(rules_text)
         plan = make_plan(self.folder(folder), mode, self.rules(), recursive, self.app_dir)
@@ -226,11 +503,17 @@ class Organizer:
             if self.busy and self.busy():
                 raise OrgError("문서 작성 색인·문서 만들기가 도는 중입니다. 끝난 뒤 옮기세요")
             if not plan or plan["id"] != plan_id:
+                plan = self._load_pending(plan_id)
+            if not plan or plan["id"] != plan_id:
                 raise OrgError("미리보기가 바뀌었거나 없습니다. [미리보기]를 다시 누르세요")
-            if time.time() - plan["created"] > PLAN_TTL:
+            ttl = plan.get("ttl", PLAN_TTL)
+            if time.time() - plan["created"] > ttl:
                 self.plan = None
-                raise OrgError("미리보기를 만든 지 30분이 지났습니다. [미리보기]를 다시 누르세요")
+                self._drop_pending()
+                when = "30분" if ttl <= PLAN_TTL else "하루" if ttl <= AI_PLAN_TTL else "며칠"
+                raise OrgError(f"미리보기를 만든 지 {when}이 지났습니다. [미리보기]를 다시 누르세요")
             self.plan, self.running = None, True
+            self._drop_pending()
         try:
             return self._apply(plan)
         finally:
@@ -251,8 +534,9 @@ class Organizer:
                     skipped.append((m["src"], "옮길 자리에 같은 이름 파일이 생김"))
                     continue
                 if not dst.parent.exists():
+                    new_dirs = [d for d in [dst.parent, *dst.parent.parents] if root in d.parents and not d.exists()]
                     dst.parent.mkdir(parents=True)
-                    made.append(dst.parent.relative_to(root).as_posix())
+                    made += [d.relative_to(root).as_posix() for d in new_dirs]   # 학년도 폴더까지 (되돌릴 때 지움)
                 os.rename(src, dst)       # 같은 폴더 안 이름 바꾸기 (복사·덮어쓰기 없음)
                 done.append({"src": m["src"], "dst": m["dst"]})
             except FileNotFoundError:
@@ -354,3 +638,76 @@ class Organizer:
         finally:
             with self.lock:
                 self.running = False
+
+
+# ---------------- 0.6.35 매주 금요일 방과 후 미리보기 → 텔레그램 ----------------
+WEEKLY_DAY = 4                    # 금요일
+WEEKLY_FROM, WEEKLY_UNTIL = (16, 40), (21, 0)
+WEEKLY_META = "fileorg_weekly_last"
+WEEKLY_RETRY = 30 * 60            # 동기화 중·다른 작업 중이면 30분 뒤 다시
+
+
+class WeeklyTidy:
+    """금요일 방과 후 한 번: AI 분류 미리보기만 만들어 텔레그램으로 (옮기기는 선생님이 [옮기기]를 눌러야).
+    설정 fileorg_weekly 를 끄거나, 업무 폴더·텔레그램 연결·AI 가 없으면 조용히 건너뜀."""
+
+    def __init__(self, db, config, org, bot, interval=60):
+        self.db, self.config, self.org, self.bot, self.interval = db, config, org, bot, interval
+        self.stop_event = threading.Event()
+        self.next_try = 0
+        self.thread = None
+
+    def due(self, now):
+        if not self.config["fileorg_weekly"] or now.weekday() != WEEKLY_DAY:
+            return False
+        if not (WEEKLY_FROM <= (now.hour, now.minute) < WEEKLY_UNTIL):
+            return False
+        return self.db.get_meta(WEEKLY_META) != now.date().isoformat()
+
+    def tick(self, now=None):
+        """돌렸으면 'started', 미뤘으면 이유, 할 때가 아니면 None."""
+        now = now or datetime.now()
+        if not self.due(now) or time.time() < self.next_try:
+            return None
+        if not (self.bot and self.bot.token and self.bot.chat_id):
+            return None                       # 텔레그램을 연결하면 그때 (방과 후 시간 안에서)
+        if not self.config["folderdoc_folder"] or not self.config["ai_enabled"]:
+            self.db.set_meta(WEEKLY_META, now.date().isoformat())
+            return "설정 없음"
+        try:
+            self.org.start_ai_preview(on_done=self.done, auto=True)
+        except OrgError as e:
+            self.next_try = time.time() + WEEKLY_RETRY
+            return str(e)
+        except Exception as e:                # AI 가 꺼져 있음 등: 이번 주는 넘김
+            self.db.set_meta(WEEKLY_META, now.date().isoformat())
+            self.db.log(f"금요일 파일 정리 미리보기를 만들지 못함: {type(e).__name__}", "warn")
+            return "AI 없음"
+        self.db.set_meta(WEEKLY_META, now.date().isoformat())
+        return "started"
+
+    def done(self, plan, err):
+        if err:
+            if "동기화" in err:   # 이번 금요일 안에 다시
+                self.db.set_meta(WEEKLY_META, None)
+                self.next_try = time.time() + WEEKLY_RETRY
+            return
+        if plan and plan["moves"] and self.bot:
+            self.bot.tidy_send_plan(None, plan, weekly=True)
+
+    def loop(self):
+        from .cloudsync import paused
+        while not self.stop_event.is_set():
+            try:
+                if not paused():
+                    self.tick()
+            except Exception as e:
+                self.db.log(f"금요일 파일 정리 오류: {type(e).__name__}", "warn")
+            self.stop_event.wait(self.interval)
+
+    def start(self):
+        self.thread = threading.Thread(target=self.loop, name="fileorg-weekly", daemon=True)
+        self.thread.start()
+
+    def stop(self):
+        self.stop_event.set()

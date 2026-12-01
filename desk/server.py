@@ -174,7 +174,7 @@ class App:
         self.fileorg = fileorg.Organizer(db, config, Path(config.data_dir) / "fileorg",
                                          app_dir=Path(__file__).resolve().parent.parent,
                                          on_moved=lambda root, pairs: fileorg_moved(db, config, root, pairs),
-                                         busy=self.folderdoc.busy)
+                                         busy=self.folderdoc.busy, ask_factory=self.folderdoc.ask_factory)
         try:   # 예전에 같은 날이 결석계 두 장(초안+작성 완료)에 들어간 것 정리 (0.6.22)
             register.absorb_all(db, config["grade"])
         except Exception as e:   # 정리가 안 돼도 통계는 겹친 날을 한 번만 셈
@@ -2130,6 +2130,7 @@ def post_pick(app, q, body):
 
 # ---- 문서 작성: 폴더 색인 → 관련 파일 찾기 → 문서·서식 채우기 (0.6.0) ----
 FORM_META = folderdoc.FORM_META
+ITEM_EXTRA_CHARS = 6000   # 공문 한 건을 참고자료로 보낼 때 (요약 + 본문 앞부분)
 
 
 def _folderdoc_dir(app):
@@ -2156,7 +2157,7 @@ def get_folderdoc(app, q, body):
 def post_folderdoc_index(app, q, body):
     """[색인 만들기]를 눌렀을 때만 (자동으로 돌지 않음)."""
     try:
-        app.folderdoc.start_index(with_ai=bool(body.get("ai")))
+        app.folderdoc.start_index(with_ai=bool(body.get("ai")), resummarize=bool(body.get("resummarize")))
     except (folderdoc.FolderDocError, ai.AIError) as e:
         raise ApiError(400, str(e))
     return {"ok": True}
@@ -2186,21 +2187,38 @@ def fileorg_moved(db, config, root, pairs):
             move_seen_path(db, str(base / ra), str(base / rbb))
 
 
+def _plan_view(plan):
+    if not plan:
+        return None
+    return {**{k: plan[k] for k in ("id", "folder", "mode_name", "kept", "limit", "groups", "recursive")},
+            "count": len(plan["moves"]), "moves": plan["moves"][:300], "max": plan.get("max", fileorg.MAX_MOVES),
+            "recent": plan.get("recent", 0), "unsure": plan.get("unsure", 0), "ai_calls": plan.get("ai_calls", 0)}
+
+
 @api("GET", "/api/fileorg")
 def get_fileorg(app, q, body):
     return {"folder": app.config["folderdoc_folder"], "rules": app.fileorg.rules() or "",
-            "example": fileorg.EXAMPLE_RULES, "modes": fileorg.MODES, "history": app.fileorg.history()}
+            "example": fileorg.EXAMPLE_RULES, "modes": fileorg.MODES, "history": app.fileorg.history(),
+            "ai": app.fileorg.ai_settings(), "ai_job": app.fileorg.ai_status(),
+            "plan": _plan_view(app.fileorg.plan), "weekly": bool(app.config["fileorg_weekly"]),
+            "ai_enabled": bool(app.config["ai_enabled"]),
+            "limits": {"moves": fileorg.AI_MAX_MOVES, "calls": fileorg.AI_MAX_CALLS, "recent_days": fileorg.RECENT_DAYS}}
 
 
 @api("POST", "/api/fileorg/preview")
 def post_fileorg_preview(app, q, body):
+    mode = body.get("mode", "")
     try:
-        plan = app.fileorg.preview(body.get("mode", ""), body.get("folder") or None, bool(body.get("recursive")),
-                                   body.get("rules"))
+        if mode == "ai":   # 0.6.35 AI 분류: 폴더 목록을 저장하고 뒤에서 미리보기 (끝나면 GET /api/fileorg 의 plan)
+            app.fileorg.set_ai_settings(body.get("folders"), body.get("by_year"))
+            app.fileorg.start_ai_preview(body.get("folder") or None, bool(body.get("recursive")))
+            return {"started": True}
+        plan = app.fileorg.preview(mode, body.get("folder") or None, bool(body.get("recursive")), body.get("rules"))
     except fileorg.OrgError as e:
         raise ApiError(400, str(e))
-    return {**{k: plan[k] for k in ("id", "folder", "mode_name", "kept", "limit", "groups", "recursive")},
-            "count": len(plan["moves"]), "moves": plan["moves"][:300]}
+    except (folderdoc.FolderDocError, ai.AIError) as e:
+        raise ApiError(400, str(e))
+    return _plan_view(plan)
 
 
 @api("POST", "/api/fileorg/apply")
@@ -2222,7 +2240,21 @@ def post_fileorg_undo(app, q, body):
 @api("GET", "/api/folderdoc/search")
 def get_folderdoc_search(app, q, body):
     task = text_field(q.get("q"), "작업 내용", 300)
-    return {"files": folderdoc.search(app.db, task, limit=10)}
+    return folderdoc.search(app.db, task, limit=10, detail=True)   # 0.6.35 분류·서식 후보도
+
+
+@api("POST", "/api/folderdoc/form-from-file")
+def post_folderdoc_form_from_file(app, q, body):
+    """색인된 업무 폴더 파일(예: 작년 회의록)을 서식으로 (0.6.35). 색인에 있는 경로만, 10MB 까지."""
+    rel = text_field(body.get("path"), "파일", 500, required=True)
+    base = app.config["folderdoc_folder"]
+    need(base, "업무 폴더를 먼저 고르세요")
+    need(app.db.one("SELECT path FROM folder_files WHERE path = ?", (rel,)), "색인에 없는 파일입니다", 404)
+    root = Path(base).resolve()
+    p = (root / rel).resolve()
+    need(root in p.parents and p.is_file(), "파일을 찾을 수 없습니다", 404)
+    need(p.stat().st_size <= 10 * 1024 * 1024, "서식 파일이 너무 큽니다 (10MB 초과)")
+    return post_folderdoc_form(app, q, {"name": p.name, "data": base64.b64encode(p.read_bytes()).decode()})
 
 
 @api("POST", "/api/folderdoc/form")
@@ -2271,8 +2303,15 @@ def get_folderdoc_form_preview(app, q, body):
 def post_folderdoc_draft(app, q, body):
     task = text_field(body.get("task"), "작업 내용", 300, required=True)
     paths = body.get("files") or []
-    need(isinstance(paths, list) and all(isinstance(x, str) for x in paths) and 0 < len(paths) <= 8,
-         "참고할 파일을 1~8개 고르세요")
+    extras = []
+    if body.get("item_id"):   # 0.6.35 수신함 공문의 [보고서 초안]: 그 공문의 요약·본문을 참고자료로
+        need(str(body["item_id"]).isdigit(), "공문 번호가 잘못되었습니다")
+        it = app.db.one("SELECT title, body, ai_summary FROM items WHERE id = ?", (int(body["item_id"]),))
+        need(it, "공문을 찾을 수 없습니다", 404)
+        text = "\n".join(x for x in (it["ai_summary"] or "", it["body"] or "") if x)
+        extras.append({"name": f"공문 {it['title'] or ''}"[:40], "text": text[:ITEM_EXTRA_CHARS]})
+    need(isinstance(paths, list) and all(isinstance(x, str) for x in paths) and len(paths) <= 8
+         and (paths or extras), "참고할 파일을 1~8개 고르세요")
     form = None
     if body.get("use_form"):
         meta, p = _form_file(app)
@@ -2280,7 +2319,7 @@ def post_folderdoc_draft(app, q, body):
         form = (meta["name"], p.read_bytes())
     fmt = body.get("format") if body.get("format") in ("docx", "hwpx") else "docx"
     try:
-        app.folderdoc.start_draft(task, paths, form, fmt)
+        app.folderdoc.start_draft(task, paths, form, fmt, extras=extras)
     except (folderdoc.FolderDocError, ai.AIError) as e:
         raise ApiError(400, str(e))
     return {"ok": True}
