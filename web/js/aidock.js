@@ -133,7 +133,7 @@ function build() {
     const withScreen = el('input', { type: 'checkbox' });
     const screenLabel = el('label.check.dock-opt', withScreen, el('span', '지금 화면 같이 보내기'));
     const withFolder = el('input', { type: 'checkbox' });
-    const folderLabel = el('label.check.dock-opt', { title: '문서 작성에서 색인한 업무 폴더 파일 중 질문과 관계있는 것을 함께 읽고 답합니다' },
+    const folderLabel = el('label.check.dock-opt', { title: '파일 탐색기에서 읽어 둔 업무 폴더 파일 중 질문과 관계있는 것을 함께 읽고 답합니다' },
         withFolder, el('span', '업무 폴더도 참고'));
     const where = el('p.dock-where');
     const consent = el('input', { type: 'checkbox' });
@@ -180,7 +180,7 @@ function build() {
         const what = [r.year ? `${r.year}학년도` : '', r.form ? '양식' : ''].filter(Boolean).join(' · ');
         const head = r.files.length
             ? `업무 폴더에서 찾은 파일 ${r.files.length}개${what ? ` (${what})` : ''}`
-            : !r.indexed ? '업무 폴더 색인이 아직 없습니다. 문서 작성 화면에서 폴더를 고르고 [색인 만들기]를 눌러 주세요.'
+            : !r.indexed ? '업무 폴더 파일을 아직 읽지 않았습니다. 📁 파일 탐색기에서 업무 폴더를 고르고 [읽기 시작]을 눌러 주세요.'
                 : `업무 폴더에서 맞는 파일을 못 찾았습니다${what ? ` (${what})` : ''}. 다른 낱말로 적어 보거나 🏷 파일 탐색기에서 태그로 찾아 보세요.`;
         const m = bubble('ai', head);
         if (r.files.length) {

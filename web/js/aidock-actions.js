@@ -10,6 +10,7 @@ import { openEventForm } from './views/calendar.js';
 import { openForm as openPassForm } from './views/passes.js';
 import { openAbsenceForm, openAbsence } from './views/absence.js';
 import { openDocuments } from './views/documents.js';
+import { openFiles } from './views/files.js';
 
 const TYPES = ['질병', '출석인정', '기타', '미인정'];
 const REASON = { 질병: '질병(병결)', 출석인정: '출석인정', 기타: '기타', 미인정: '미인정' };
@@ -240,7 +241,7 @@ function fileorgCard(plan, ctx) {
     const list = el('div');
     const c = card('🗂 업무 폴더 파일 정리', field('정리 방법', mode),
         el('p.dock-card-hint', '먼저 옮길 목록만 보여 드립니다. [옮기기]를 눌러야 옮기고, 옮긴 뒤에도 [되돌리기]로 되돌릴 수 있습니다. 지우거나 덮어쓰지 않습니다.'),
-        el('div.dock-card-btns', look, el('button.btn.small', { type: 'button', onclick: () => openDocuments() }, '파일 정리 화면')), list);
+        el('div.dock-card-btns', look, el('button.btn.small', { type: 'button', onclick: () => openFiles({ tidy: true, tidySection: 'split' }) }, '파일 정리 화면')), list);
     const run = runner(c.status, ctx);
     const show = p => {
         if (!p.count) { clear(list); c.status.textContent = '옮길 파일이 없습니다. 이미 정리되어 있어요.'; return; }

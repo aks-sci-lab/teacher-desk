@@ -234,7 +234,7 @@ def rename_path(db, old, new):
 def _need_file(db, path):
     r = db.one("SELECT path FROM folder_files WHERE path = ?", (path or "",))
     if not r:
-        raise TagError("색인에 없는 파일입니다. 문서 작성에서 [색인 만들기]를 다시 눌러 보세요")
+        raise TagError("색인에 없는 파일입니다. 파일 탐색기에서 [다시 읽기]를 눌러 보세요")
     return r["path"]
 
 

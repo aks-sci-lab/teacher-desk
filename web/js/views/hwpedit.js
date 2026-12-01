@@ -79,10 +79,16 @@ export function openBlank() { return openHwpEditor({ blank: true, name: '새 문
 
 // [양식에서 시작] (0.6.54 다시 짬, 선생님 "양식 폴더에 없다고만 나와 직관적이지 않음"):
 // 빈 문서·내 PC 파일은 늘, '양식' 폴더(색인 없이 바로 읽음)·업무 폴더의 한글 파일(찾기)·만든 문서. 모두 복사본으로 엶
-export async function pickForm(anchor) {
+// 0.6.55 onPick(f) 을 주면 편집기 대신 그 함수로 (문서 작성 'AI 로 채울 서식' 도 같은 목록에서 고름: 빈 문서·만든 문서는 빼고)
+export async function pickForm(anchor, { onPick, title } = {}) {
     const r = await api.get('/api/hwpedit/forms');
+    if (onPick && !r.forms.length && !(r.recent || []).length) {
+        toast(r.folder ? "업무 폴더에 서식으로 쓸 한글 파일이 아직 없어요. [내 PC 파일 올리기]로 골라 주세요."
+            : '파일 탐색기에서 업무 폴더를 먼저 고르거나 [내 PC 파일 올리기]로 골라 주세요.', 'error', 6000);
+        return;
+    }
     // 양식 폴더가 비었으면 고를 것 없이 바로 빈 문서에서 쓰기 시작 (선생님 "선택하면 빈 문서에 바로 작성할 수 있게")
-    if (!r.forms.length) {
+    if (!onPick && !r.forms.length) {
         openBlank();
         toast("'양식' 폴더가 비어 있어 빈 문서로 시작했어요. 다 쓴 뒤 왼쪽 [★ 양식으로]를 누르면 다음부터 양식 목록에 나와요.", 'ok', 7000);
         return;
@@ -91,7 +97,8 @@ export async function pickForm(anchor) {
     const outside = e => { if (!pop.contains(e.target)) close(); };
     const esc = e => { if (e.key === 'Escape') close(); };
     const open = src => { close(); openHwpEditor(src); };
-    const item = (f, sub) => el('button.hwp-form', { type: 'button', title: f.path, onclick: () => open({ path: f.path, name: f.name, copy: true }) },
+    const item = (f, sub) => el('button.hwp-form', { type: 'button', title: f.path,
+        onclick: () => { if (onPick) { close(); onPick(f); } else open({ path: f.path, name: f.name, copy: true }); } },
         el('b', f.name), sub ? el('span.small.muted', sub) : null);
     const formDirBtn = () => el('button.btn.small', { type: 'button', onclick: guarded(async () => {
         const x = await api.post('/api/hwpedit/form-dir', {});
@@ -104,7 +111,7 @@ export async function pickForm(anchor) {
         const hit = f => !q || `${f.name} ${f.dir || ''}`.includes(q);
         const forms = r.forms.filter(hit), recent = r.recent.filter(hit);
         const kids = [];
-        if (!r.folder) kids.push(el('p.small.muted', '업무 폴더를 정하면(아래 ① 업무 폴더) 그 안의 한글 파일도 여기서 바로 고를 수 있어요.'));
+        if (!r.folder) kids.push(el('p.small.muted', '파일 탐색기에서 업무 폴더를 정하면 그 안의 한글 파일도 여기서 바로 고를 수 있어요.'));
         else {
             kids.push(el('h4', `📁 양식 폴더 ${r.forms.length ? `(${r.forms.length})` : ''}`));
             if (forms.length) kids.push(...forms.slice(0, q ? 50 : 20).map(f => item(f, f.year ? `${f.year}학년도` : '')));
@@ -113,10 +120,10 @@ export async function pickForm(anchor) {
                 kids.push(el('h4', q ? `업무 폴더의 한글 파일 — '${q}' ${recent.length}개` : '업무 폴더의 한글 파일 (최근 고친 순)'));
                 kids.push(...recent.slice(0, q ? 50 : 12).map(f => item(f, [f.dir, f.year ? `${f.year}학년도` : ''].filter(Boolean).join(' · '))));
                 if (!q && r.recent.length > 12) kids.push(el('p.small.muted', `… ${r.recent.length - 12}개 더 — 위 찾기 칸에 이름을 적어 보세요`));
-            } else if (!q) kids.push(el('p.small.muted', '업무 폴더 색인에 한글 파일이 아직 없어요. 아래 ① 업무 폴더에서 [색인 만들기]를 누르면 나와요.'));
+            } else if (!q) kids.push(el('p.small.muted', '업무 폴더에서 읽어 둔 한글 파일이 아직 없어요. 파일 탐색기에서 [읽기 시작]을 누르면 나와요.'));
             if (q && !forms.length && !recent.length) kids.push(el('p.small.muted', `'${q}' 이(가) 이름에 든 한글 파일이 없어요.`));
         }
-        if (r.outputs.length && !q) {
+        if (r.outputs.length && !q && !onPick) {
             kids.push(el('h4', '만든 문서'));
             kids.push(...r.outputs.slice(0, 8).map(o => el('button.hwp-form', { type: 'button', onclick: () => open({ output: o.name }) }, el('b', o.name), el('span.small.muted', o.at))));
         }
@@ -124,8 +131,8 @@ export async function pickForm(anchor) {
     };
     find.addEventListener('input', draw);
     const pop = el('div.hwp-pop',
-        el('h4', '무엇으로 시작할까요? (고른 파일은 복사본으로 열려 원본은 그대로)'),
-        el('div.hwp-start',
+        el('h4', title || '무엇으로 시작할까요? (고른 파일은 복사본으로 열려 원본은 그대로)'),
+        !onPick && el('div.hwp-start',
             el('button.btn.small.primary', { type: 'button', onclick: () => { close(); openBlank(); } }, '📄 빈 문서'),
             el('button.btn.small', { type: 'button', onclick: () => { close(); pickLocal(); } }, '💻 내 PC 파일')),
         r.folder && (r.forms.length + r.recent.length) > 8 ? find : null, body);

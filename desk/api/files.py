@@ -34,7 +34,9 @@ def get_folderdoc(app, q, body):
 def post_folderdoc_index(app, q, body):
     """[색인 만들기]를 눌렀을 때만 (자동으로 돌지 않음)."""
     try:
-        app.folderdoc.start_index(with_ai=bool(body.get("ai")), resummarize=bool(body.get("resummarize")))
+        # 0.6.55 AI 요약을 켜면 예전 모양 요약도 한 번에 100개씩 새 모양으로 (따로 고르는 체크 칸은 없앰)
+        with_ai = bool(body.get("ai"))
+        app.folderdoc.start_index(with_ai=with_ai, resummarize=with_ai)
     except (folderdoc.FolderDocError, ai.AIError) as e:
         raise ApiError(400, str(e))
     return {"ok": True}
@@ -127,6 +129,19 @@ def post_fileorg_preview(app, q, body):
     except (folderdoc.FolderDocError, ai.AIError) as e:
         raise ApiError(400, str(e))
     return _plan_view(plan)
+
+
+@api("POST", "/api/fileorg/ai-settings")
+def post_fileorg_ai_settings(app, q, body):
+    """0.6.55 분류 폴더 목록·학년도 폴더를 미리보기 없이 저장 (정리 도우미 '한꺼번에 나누기' 의 [목록 저장])."""
+    folders = body.get("folders")
+    if folders is not None and not isinstance(folders, str):
+        raise ApiError(400, "폴더 목록이 잘못되었습니다")
+    try:
+        app.fileorg.set_ai_settings(folders, body.get("by_year"))
+    except fileorg.OrgError as e:
+        raise ApiError(400, str(e))
+    return app.fileorg.ai_settings()
 
 
 @api("POST", "/api/fileorg/apply")
@@ -242,15 +257,16 @@ def post_filetags_open(app, q, body):
 
 @api("POST", "/api/folderdoc/form-from-file")
 def post_folderdoc_form_from_file(app, q, body):
-    """색인된 업무 폴더 파일(예: 작년 회의록)을 서식으로 (0.6.35). 색인에 있는 경로만, 10MB 까지."""
+    """업무 폴더 파일(예: 작년 회의록, '양식' 폴더 서식)을 서식으로 (0.6.35). 10MB 까지.
+    0.6.55 '양식' 폴더는 색인 없이 바로 읽어 목록에 나오므로(한글 편집기 [양식에서 시작]과 같은 목록), 색인에 없어도
+    업무 폴더 안의 .hwp·.hwpx·.docx 면 받음 (폴더 밖 경로는 막음)."""
     rel = text_field(body.get("path"), "파일", 500, required=True)
     base = app.config["folderdoc_folder"]
     need(base, "업무 폴더를 먼저 고르세요")
-    need(app.db.one("SELECT path FROM folder_files WHERE path = ? AND folder = ?", (rel, folderdoc.index_key(base))),
-         "색인에 없는 파일입니다 (업무 폴더를 바꿨으면 [색인 만들기]를 다시 누르세요)", 404)
     root = Path(base).resolve()
     p = (root / rel).resolve()
     need(root in p.parents and p.is_file(), "파일을 찾을 수 없습니다", 404)
+    need(p.suffix.lower() in (".hwp", ".hwpx", ".docx"), "서식은 .hwp · .hwpx · .docx 만 됩니다")
     need(p.stat().st_size <= 10 * 1024 * 1024, "서식 파일이 너무 큽니다 (10MB 초과)")
     return post_folderdoc_form(app, q, {"name": p.name, "data": base64.b64encode(p.read_bytes()).decode()})
 
