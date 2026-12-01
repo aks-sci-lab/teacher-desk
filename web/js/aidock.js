@@ -2,6 +2,8 @@
 // - '지금 화면 같이 보내기' 를 켜면 작업 영역의 글을 함께 보냄 → 업무자료 AI(설정, 기본 이 PC 의 LM Studio)로만, 학생 이름 가림.
 // - 끄면 일반 질문(AI 질문 화면에서 고른 방식). 외부 AI 면 지금처럼 매번 확인 체크.
 // - 대화는 이 창에만 잠깐 두고 저장하지 않음 (새로 고치면 사라짐).
+// - 0.6.37 "○○ 양식 찾아줘" 같은 파일 찾기는 AI 없이 업무 폴더 색인·태그로 바로 찾아 [열기]·[폴더에서 보기].
+//   '업무 폴더도 참고' 를 켜면 질문과 관계있는 업무 폴더 파일의 관계있는 줄을 함께 보냄 (업무자료 AI 로만, 이름 가림).
 import { api } from './api.js';
 import { askBrowser } from './browser-ai.js';
 import { el, clear } from './ui.js';
@@ -14,6 +16,7 @@ const GENERAL = { local: '이 PC의 LM Studio', browser: '브라우저 내장 AI
     gemini: 'Gemini API (외부)', claude_cli: 'Claude Code CLI (외부)', gemini_cli: 'Gemini CLI (외부)', codex_cli: 'Codex CLI (외부)' };
 const EXTERNAL = new Set(['openai', 'anthropic', 'gemini', 'claude_cli', 'gemini_cli', 'codex_cli']);
 const SCREEN_KEY = 'desk.dock.screen';
+const FOLDER_KEY = 'desk.dock.folder';
 const SCREEN_LIMIT = 6000;
 
 const turns = [];   // { q, a, screen: true/false } — 화면을 같이 보낸 대화만 다음 질문에 붙임
@@ -56,10 +59,31 @@ export function screenText() {
     return { title: title.trim(), text: text.length > SCREEN_LIMIT ? text.slice(0, SCREEN_LIMIT) : text, full: text.length };
 }
 
-function remembered() {
-    try { const v = localStorage.getItem(SCREEN_KEY); return v === null ? null : v === '1'; } catch { return null; }
+function remembered(key = SCREEN_KEY) {
+    try { const v = localStorage.getItem(key); return v === null ? null : v === '1'; } catch { return null; }
 }
-function remember(v) { try { localStorage.setItem(SCREEN_KEY, v ? '1' : '0'); } catch { /* 저장 못 해도 됨 */ } }
+function remember(v, key = SCREEN_KEY) { try { localStorage.setItem(key, v ? '1' : '0'); } catch { /* 저장 못 해도 됨 */ } }
+
+// 업무 폴더 파일 한 줄 + [열기]·[폴더에서 보기] (0.6.37)
+async function openFile(path, select, btn) {
+    try {
+        await api.post('/api/filetags/open', { path, select });
+    } catch (e) {
+        btn.textContent = '⚠';
+        btn.title = e.message || String(e);
+    }
+}
+export function fileRow(f, canOpen = true) {
+    const meta = [f.year ? `${f.year}학년도` : '', f.dir || ''].filter(Boolean).join(' · ');
+    return el('li.dock-file',
+        el('div.dock-file-name', { title: f.path }, f.name || f.path),
+        meta && el('div.dock-file-meta', meta),
+        f.summary && el('div.dock-file-meta', f.summary),
+        f.tags && f.tags.length > 0 && el('div.dock-file-tags', f.tags.filter(t => t.kind !== 'year').slice(0, 5).map(t => el('span.tag-chip', `#${t.tag}`))),
+        canOpen && el('div.dock-file-btns',
+            el('button.btn.small', { type: 'button', onclick: e => openFile(f.path, false, e.target) }, '열기'),
+            el('button.btn.small', { type: 'button', onclick: e => openFile(f.path, true, e.target) }, '폴더에서 보기')));
+}
 
 function build() {
     const dock = $('dock');
@@ -67,10 +91,13 @@ function build() {
     const empty = el('div.dock-empty',
         el('p', '무엇이든 물어보세요.'),
         el('p.small.muted', "'지금 화면 같이 보내기' 를 켜 두면 보고 있는 화면(브리핑·수신함 자료·시간표 등)을 함께 읽고 답합니다."),
-        el('div.dock-examples', ['이 화면 세 줄로 요약해 줘', '이번 주 마감 일정만 뽑아 줘', '이 공문에서 내가 할 일은?']
+        el('div.dock-examples', ['이 화면 세 줄로 요약해 줘', '이번 주 마감 일정만 뽑아 줘', '이 공문에서 내가 할 일은?', '협의회 회의록 양식 찾아줘']
             .map(t => el('button.btn.small', { type: 'button', onclick: () => { question.value = t; question.focus(); } }, t))));
     const withScreen = el('input', { type: 'checkbox' });
     const screenLabel = el('label.check.dock-opt', withScreen, el('span', '지금 화면 같이 보내기'));
+    const withFolder = el('input', { type: 'checkbox' });
+    const folderLabel = el('label.check.dock-opt', { title: '문서 작성에서 색인한 업무 폴더 파일 중 질문과 관계있는 것을 함께 읽고 답합니다' },
+        withFolder, el('span', '업무 폴더도 참고'));
     const where = el('p.dock-where');
     const consent = el('input', { type: 'checkbox' });
     const consentLabel = el('label.check.dock-opt', consent, el('span', '공개 질문이며 외부 전송을 확인했습니다 (매번)'));
@@ -81,18 +108,19 @@ function build() {
     const generalProvider = () => store.settings.ai_provider || 'local';
     const refresh = () => {
         const s = store.settings || {};
-        const screen = withScreen.checked;
+        const screen = withScreen.checked || withFolder.checked;   // 업무자료(화면·업무 폴더)는 업무자료 AI 로만
         const g = generalProvider();
         if (screen) {
             const w = s.ai_work_provider || 'local';
             where.textContent = `보낼 곳: ${WORK[w] || w} · 학생 이름 가림` + (s.ai_enabled ? '' : ' · ⚠ 설정 → AI 에서 AI 요약이 꺼져 있음');
         } else {
-            where.textContent = `보낼 곳: ${GENERAL[g] || g} · 일반 질문 (화면·앞 대화 안 보냄)`;
+            where.textContent = `보낼 곳: ${GENERAL[g] || g} · 일반 질문 (화면·업무 폴더·앞 대화 안 보냄)`;
         }
         where.classList.toggle('warn', screen && !s.ai_enabled);
         consentLabel.hidden = screen || !EXTERNAL.has(g);
     };
     withScreen.onchange = () => { remember(withScreen.checked); consent.checked = false; refresh(); };
+    withFolder.onchange = () => { remember(withFolder.checked, FOLDER_KEY); consent.checked = false; refresh(); };
     question.addEventListener('input', () => { consent.checked = false; });
 
     const bubble = (who, text, note) => {
@@ -104,10 +132,37 @@ function build() {
         return { node, body };
     };
 
+    // "○○ 양식 찾아줘": AI 없이 업무 폴더에서 바로 (파일 찾기 말이 아니면 false)
+    const tryFind = async text => {
+        let r;
+        try { r = await api.post('/api/filetags/find', { question: text }); } catch { return false; }
+        if (!r.match) return false;
+        bubble('me', text);
+        question.value = '';
+        const what = [r.year ? `${r.year}학년도` : '', r.form ? '양식' : ''].filter(Boolean).join(' · ');
+        const head = r.files.length
+            ? `업무 폴더에서 찾은 파일 ${r.files.length}개${what ? ` (${what})` : ''}`
+            : !r.indexed ? '업무 폴더 색인이 아직 없습니다. 문서 작성 화면에서 폴더를 고르고 [색인 만들기]를 눌러 주세요.'
+                : `업무 폴더에서 맞는 파일을 못 찾았습니다${what ? ` (${what})` : ''}. 다른 낱말로 적어 보거나 🏷 파일 탐색기에서 태그로 찾아 보세요.`;
+        const m = bubble('ai', head);
+        if (r.files.length) {
+            m.node.append(el('ul.dock-files', r.files.map(f => fileRow(f, r.can_open))));
+            m.node.append(el('div.dock-note', el('span', 'AI 없이 이 PC 의 색인·태그로 찾았어요 · '),
+                el('button.dock-copy', { type: 'button', onclick: () => showView('files') }, '파일 탐색기 열기')));
+        }
+        turns.push({ q: text, a: head, screen: false });
+        log.scrollTop = log.scrollHeight;
+        return true;
+    };
+
     const ask = async () => {
         const text = question.value.trim();
         if (!text || busy) return;
-        const screen = withScreen.checked;
+        busy = true;
+        let found = false;
+        try { found = await tryFind(text); } finally { busy = false; }
+        if (found) return;
+        const screen = withScreen.checked || withFolder.checked;
         const g = generalProvider();
         if (!screen && EXTERNAL.has(g) && !consent.checked) {
             status.textContent = '외부 AI 로 보내기 전에 확인 칸을 체크하세요.';
@@ -115,8 +170,10 @@ function build() {
             setTimeout(() => consentLabel.classList.remove('flash'), 1200);
             return;
         }
-        const shot = screen ? screenText() : null;
-        bubble('me', text, shot ? `📄 ${shot.title || '지금 화면'} 함께 보냄 (${shot.text.length.toLocaleString()}자${shot.full > shot.text.length ? ', 앞부분만' : ''})` : null);
+        const shot = withScreen.checked ? screenText() : null;
+        const notes = [shot ? `📄 ${shot.title || '지금 화면'} 함께 보냄 (${shot.text.length.toLocaleString()}자${shot.full > shot.text.length ? ', 앞부분만' : ''})` : '',
+            withFolder.checked ? '📁 업무 폴더 참고' : ''].filter(Boolean).join(' · ');
+        bubble('me', text, notes || null);
         question.value = '';
         const confirmed = consent.checked;
         consent.checked = false;
@@ -126,12 +183,14 @@ function build() {
         send.disabled = true;
         status.textContent = '';
         try {
-            let answer, model = '';
+            let answer, model = '', sources = [];
             if (screen) {
                 const history = turns.filter(t => t.screen).slice(-3).map(({ q, a }) => ({ q, a }));
-                const r = await api.post('/api/ai/chat', { question: text, screen: shot.text, view: shot.title, history });
+                const r = await api.post('/api/ai/chat', { question: text, screen: shot ? shot.text : '', view: shot ? shot.title : '',
+                    history, folder: withFolder.checked });
                 answer = r.text;
                 model = r.model;
+                sources = r.sources || [];
             } else if (g === 'browser') {
                 answer = await askBrowser(text, { progress: m => { pending.body.textContent = m; } });
             } else {
@@ -140,6 +199,10 @@ function build() {
             turns.push({ q: text, a: answer, screen });
             pending.node.classList.remove('wait');
             pending.body.textContent = answer;
+            if (sources.length) {
+                pending.node.append(el('div.dock-note', '📁 함께 읽은 업무 폴더 파일'),
+                    el('ul.dock-files', sources.map(f => fileRow(f, true))));
+            }
             pending.node.append(el('div.dock-note',
                 el('span', model ? `${model} · ` : '', 'AI 답은 틀릴 수 있어요'),
                 el('button.dock-copy', { type: 'button', title: '답 복사', onclick: async e => {
@@ -178,7 +241,7 @@ function build() {
         el('div.dock-inner',
             el('header.dock-head', el('h2', 'AI 채팅'), el('div.dock-actions', reset, gear, fold)),
             log,
-            el('div.dock-input', el('div.dock-opts', screenLabel, consentLabel), where, question,
+            el('div.dock-input', el('div.dock-opts', screenLabel, folderLabel, consentLabel), where, question,
                 el('div.dock-send', status, send))));
 
     on('state', () => {
@@ -186,6 +249,8 @@ function build() {
             const saved = remembered();
             withScreen.checked = saved === null ? !!store.settings.ai_enabled : saved;
             withScreen.dataset.set = '1';
+            const f = remembered(FOLDER_KEY);
+            withFolder.checked = f === null ? !!store.settings.ai_enabled : f;
         }
         refresh();
     });

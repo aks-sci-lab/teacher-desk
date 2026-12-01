@@ -2047,12 +2047,13 @@ def ai_chat(app, q, body):
     need(len(screen) <= 50000 and len(history) <= 20, "보낼 화면 글이 너무 깁니다.")
     need(_AI_CHAT_LOCK.acquire(blocking=False), "앞의 AI 답을 아직 만드는 중입니다. 끝나면 다시 보내 주세요.", 409)
     try:
-        text, model = sidechat.ask(app.db, app.config, question, screen, view, history)
+        text, model, paths = sidechat.ask(app.db, app.config, question, screen, view, history,
+                                          use_folder=body.get("folder") is True)   # 0.6.37 업무 폴더도 참고
     except ai.AIError as e:
         raise ApiError(400, str(e)) from e
     finally:
         _AI_CHAT_LOCK.release()
-    return {"text": text, "model": model}
+    return {"text": text, "model": model, "sources": [{"path": p, "name": Path(p).name} for p in paths]}
 
 
 _AI_SEARCH_LOCK = threading.Lock()
@@ -2289,6 +2290,86 @@ def post_fileorg_undo(app, q, body):
 def get_folderdoc_search(app, q, body):
     task = text_field(q.get("q"), "작업 내용", 300)
     return folderdoc.search(app.db, task, limit=10, detail=True)   # 0.6.35 분류·서식 후보도
+
+
+# ---------------- 🏷 파일 탐색기 (0.6.37): 태그로 업무 폴더 파일 찾기 ----------------
+@api("GET", "/api/filetags")
+def get_filetags(app, q, body):
+    """태그 목록. 색인 중이 아니면 바뀐 파일만 자동 태그를 맞춤 (파일을 새로 열지 않음)."""
+    from . import filetags
+    filetags.ensure_schema(app.db)
+    if not app.folderdoc.busy():
+        filetags.retag(app.db)
+    folder = app.config["folderdoc_folder"]
+    other = folder and app.db.one("SELECT 1 FROM folder_files WHERE folder != ? LIMIT 1", (folderdoc.index_key(folder),))
+    return {"folder": folder, "ai_enabled": bool(app.config["ai_enabled"]), "index": folderdoc.counts(app.db),
+            "job": app.folderdoc.status(), "tags": filetags.tag_list(app.db), "folder_changed": bool(other),
+            "can_open": hasattr(os, "startfile")}
+
+
+@api("GET", "/api/filetags/files")
+def get_filetags_files(app, q, body):
+    from . import filetags
+    tags = [t for t in (q.get("tags") or "").split("\n") if t.strip()][:8]
+    return filetags.files(app.db, tags, text_field(q.get("q"), "찾을 말", 100) or "")
+
+
+@api("GET", "/api/filetags/file")
+def get_filetags_file(app, q, body):
+    from . import filetags
+    try:
+        return filetags.detail(app.db, text_field(q.get("path"), "파일", 500, required=True))
+    except filetags.TagError as e:
+        raise ApiError(404, str(e))
+
+
+@api("POST", "/api/filetags/tag")
+def post_filetags_tag(app, q, body):
+    from . import filetags
+    try:
+        tag = filetags.add_tag(app.db, text_field(body.get("path"), "파일", 500, required=True),
+                               text_field(body.get("tag"), "태그", 40, required=True))
+    except filetags.TagError as e:
+        raise ApiError(400, str(e))
+    return {"ok": True, "tag": tag}
+
+
+@api("POST", "/api/filetags/untag")
+def delete_filetags_tag(app, q, body):
+    from . import filetags
+    ok = filetags.remove_tag(app.db, text_field(body.get("path"), "파일", 500, required=True),
+                             text_field(body.get("tag"), "태그", 40, required=True))
+    need(ok, "그 태그가 없습니다", 404)
+    return {"ok": True}
+
+
+@api("POST", "/api/filetags/find")
+def post_filetags_find(app, q, body):
+    """AI 채팅창의 '○○ 양식 찾아줘' (0.6.37): 파일 찾기 말이면 AI 없이 색인·태그로 찾아 목록. 아니면 {'match': False}."""
+    from . import filetags
+    question = text_field(body.get("question"), "질문", 2000, True)
+    if not filetags.is_find(question):
+        return {"match": False}
+    r = filetags.find(app.db, question)
+    return {"match": True, **r, "indexed": folderdoc.counts(app.db)["files"], "can_open": hasattr(os, "startfile")}
+
+
+@api("POST", "/api/filetags/open")
+def post_filetags_open(app, q, body):
+    """[열기]: 기본 프로그램으로 / [폴더에서 보기]: 탐색기에서 그 파일을 골라 둠 (윈도우, 색인에 있는 업무 폴더 파일만)."""
+    from . import filetags
+    try:
+        p = filetags.file_path(app.db, app.config["folderdoc_folder"],
+                               text_field(body.get("path"), "파일", 500, required=True))
+    except filetags.TagError as e:
+        raise ApiError(400, str(e))
+    need(os.name == "nt", "파일 열기는 윈도우에서만 됩니다")
+    if body.get("select"):
+        import subprocess
+        subprocess.Popen(["explorer", "/select,", str(p)])   # noqa: S603 S607 — 색인된 업무 폴더 파일만
+    else:
+        os.startfile(str(p))  # noqa: S606 — 색인된 업무 폴더 파일만
+    return {"ok": True}
 
 
 @api("POST", "/api/folderdoc/form-from-file")

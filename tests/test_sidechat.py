@@ -18,7 +18,7 @@ class SideChatTests(unittest.TestCase):
 
     def test_prompt_has_screen_history_and_masks(self):
         with patch("desk.ai.ask", return_value="김민준 학생 상담 12/3(목)") as m:
-            text, model = sidechat.ask(FakeDB(), self.config, "할 일은?", screen="김민준 보호자 상담 요청", view="수신함",
+            text, model, _ = sidechat.ask(FakeDB(), self.config, "할 일은?", screen="김민준 보호자 상담 요청", view="수신함",
                                        history=[{"q": "앞 질문", "a": "이서연 답"}], today=date(2026, 11, 30))
         prompt = m.call_args[0][2]
         self.assertIn("[지금 화면: 수신함]", prompt)
@@ -46,7 +46,7 @@ class SideChatTests(unittest.TestCase):
     def test_cli_work_provider(self):
         cfg = {**self.config, "ai_work_provider": "claude_cli", "ai_claude_cli_model": "sonnet"}
         with patch("desk.ai.ask", return_value="답") as m:
-            _, model = sidechat.ask(FakeDB(), cfg, "질문", screen="화면")
+            _, model, _ = sidechat.ask(FakeDB(), cfg, "질문", screen="화면")
         self.assertEqual(m.call_args[0][1], "cli:claude_cli:sonnet")
         self.assertEqual(model, "Claude Code CLI · sonnet")
 
@@ -62,11 +62,11 @@ class SideChatApiTests(unittest.TestCase):
         status, r = self.req("POST", "/api/ai/chat", {"question": "요약", "screen": "화면"})
         self.assertEqual(status, 400)
         self.assertIn("꺼져", r["error"])
-        with patch("desk.sidechat.ask", return_value=("요약 답", "gemma")) as m:
+        with patch("desk.sidechat.ask", return_value=("요약 답", "gemma", [])) as m:
             status, r = self.req("POST", "/api/ai/chat", {"question": "요약", "screen": "화면 글", "view": "브리핑",
                                                          "history": [{"q": "a", "a": "b"}]})
         self.assertEqual(status, 200)
-        self.assertEqual(r, {"text": "요약 답", "model": "gemma"})
+        self.assertEqual(r, {"text": "요약 답", "model": "gemma", "sources": []})
         self.assertEqual(m.call_args[0][3:], ("화면 글", "브리핑", [{"q": "a", "a": "b"}]))
         self.assertEqual(self.req("POST", "/api/ai/chat", {"question": "x", "screen": "가" * 60000})[0], 400)
 

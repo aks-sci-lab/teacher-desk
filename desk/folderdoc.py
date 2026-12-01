@@ -14,10 +14,12 @@
 
 import hashlib
 import math
+import os
 import re
 import threading
 import time
 from collections import Counter
+from contextlib import contextmanager
 from datetime import date, datetime
 from pathlib import Path
 
@@ -185,6 +187,7 @@ def index_folder(db, folder, summarize=None, progress=None, stop=None, resummari
                     moved = _moved_by_stat(db, stat, rel, present)
                     if moved:
                         db.execute("UPDATE folder_files SET path = ? WHERE path = ?", (rel, moved))
+                        _tags_follow(db, moved, rel)
                         st["moved"] = st.get("moved", 0) + 1
                         continue
                 if stat.st_size > STREAM_MAX_BYTES or remote_reads >= STREAM_READS_PER_INDEX:
@@ -212,6 +215,7 @@ def index_folder(db, folder, summarize=None, progress=None, stop=None, resummari
             if moved:   # 0.6.32 옮기거나 이름만 바꾼 파일: 다시 읽거나 AI 로 다시 요약하지 않고 자리만 바꿈
                 db.execute("UPDATE folder_files SET path = ?, size = ?, mtime = ? WHERE path = ?",
                            (rel, stat.st_size, stat.st_mtime, moved))
+                _tags_follow(db, moved, rel)
                 st["moved"] = st.get("moved", 0) + 1
                 continue
         need_summary = summarize and not (old and old["summary"]) and not (old and old["error"])
@@ -262,6 +266,40 @@ def index_folder(db, folder, summarize=None, progress=None, stop=None, resummari
     return st
 
 
+def _tags_follow(db, old, new):
+    """옮긴 파일의 태그(0.6.37)도 새 자리로."""
+    from . import filetags
+    filetags.rename_path(db, old, new)
+
+
+@contextmanager
+def low_priority():
+    """윈도우: 이 스레드를 '뒤에서 하는 일' 모드로 (CPU·디스크 읽기 우선순위를 낮춰 다른 프로그램이 느려지지 않게, 0.6.37)."""
+    k = None
+    if os.name == "nt":
+        try:
+            import ctypes
+            k = ctypes.windll.kernel32
+            k.GetCurrentThread.restype = ctypes.c_void_p
+            k.SetThreadPriority.argtypes = (ctypes.c_void_p, ctypes.c_int)
+            if not k.SetThreadPriority(k.GetCurrentThread(), THREAD_MODE_BACKGROUND_BEGIN):
+                k = None
+        except Exception:  # 우선순위를 못 바꿔도 색인은 그대로
+            k = None
+    try:
+        yield
+    finally:
+        if k is not None:
+            try:
+                k.SetThreadPriority(k.GetCurrentThread(), THREAD_MODE_BACKGROUND_END)
+            except Exception:
+                pass
+
+
+THREAD_MODE_BACKGROUND_BEGIN = 0x00010000
+THREAD_MODE_BACKGROUND_END = 0x00020000
+
+
 def _moved_by_stat(db, stat, rel, present):
     """크기·바뀐 시각이 같은데 폴더에서 사라진 예전 경로 (동기화 폴더에서 파일을 열지 않고 옮긴 것을 알아봄, 0.6.36)."""
     gone = [r["path"] for r in db.query("SELECT path FROM folder_files WHERE size = ? AND mtime = ? AND path != ?",
@@ -292,6 +330,7 @@ def move_paths(db, folder, pairs):
             continue
         db.execute("DELETE FROM folder_files WHERE path = ?", (b,))
         db.execute("UPDATE folder_files SET path = ? WHERE path = ?", (b, a))
+        _tags_follow(db, a, b)
         n += 1
     return n
 
@@ -701,7 +740,12 @@ class Job:
 
         def fn():
             t0 = time.monotonic()
-            st = index_folder(self.db, folder, summarize, progress, self.stop_event.is_set, resummarize=resummarize)
+            with low_priority():
+                st = index_folder(self.db, folder, summarize, progress, self.stop_event.is_set, resummarize=resummarize)
+                with self.lock:
+                    self.progress = {"done": st["files"], "total": st["files"], "file": "태그 붙이는 중"}
+                from . import filetags   # 0.6.37 읽어 둔 내용으로 파일 태그 (파일을 새로 열지 않음)
+                st["tags"] = filetags.retag(self.db, self.stop_event.is_set)
             st["seconds"] = round(time.monotonic() - t0, 1)
             self.db.log(f"문서 작성 폴더 색인: 파일 {st['files']}개 (새로 읽음 {st['new']}, AI 요약 {st['summarized']})")
             return st
