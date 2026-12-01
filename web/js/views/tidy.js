@@ -72,6 +72,7 @@ export function renderTidy(box, opts = {}) {
     });
 
     const applyPlan = guarded(async (picks) => {
+        if (busy || !plan) return;   // 두 번 눌러도 한 번만 (남길 판 고른 것이 기본값으로 돌아가지 않게)
         busy = true; draw();
         try {
             result = await api.post('/api/tidy/apply', { id: plan.id, picks });
@@ -103,7 +104,7 @@ export function renderTidy(box, opts = {}) {
         const groups = plan.vgroups;
         if (!groups.length) return [intro, el('div.empty', '이름 끝만 다른 같은 문서가 없습니다 👍')];
         const pick = groups.map(g => ({ on: g.selected, keep: g.files.find(f => f.keep).path }));
-        const go = el('button.btn.primary');
+        const go = el('button.btn.primary', { disabled: busy });
         const count = () => { go.textContent = `고른 ${pick.filter(p => p.on).length}묶음 정리하기`; };
         count();
         go.onclick = () => applyPlan(Object.fromEntries(pick.map((p, i) => [String(i), p.on ? p.keep : null])));

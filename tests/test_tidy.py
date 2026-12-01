@@ -180,6 +180,21 @@ class SourceTests(Base):
         self.assertTrue((self.work / f"{self.year}학년도/과학과·협의회/참석 명단.xlsx").exists())
         self.assertTrue((self.work / "메모.txt").exists())   # 선생님이 '그대로' 고름
 
+    def test_doc_number_must_match_exactly(self):
+        db = self.env.db
+        a = db.add_item("edufine", "가 안내", "가", "2026-11-01 10:00:00", analyze("가"))
+        db.execute("UPDATE items SET doc_numbers = ? WHERE id = ?", (json.dumps(["학교혁신과-1234"]), a))
+        p = self.put(f"{self.year}학년도/평가/가 붙임.hwp")
+        db.execute("INSERT INTO attach_files(item_id, name, src, path, category, how, at) VALUES(?,?,?,?,?,?,?)",
+                   (a, p.name, "x", str(p), "평가", "낱말", "2026-11-01 10:00"))
+        b = db.add_item("edufine", "나 알림", "나", "2026-11-02 10:00:00", analyze("나"))
+        db.execute("UPDATE items SET doc_numbers = ? WHERE id = ?", (json.dumps(["학교혁신과-123"]), b))
+        q = self.put("나 붙임.dat")
+        db.execute("INSERT INTO attach_files(item_id, name, src, path, category, how, at) VALUES(?,?,?,?,?,?,?)",
+                   (b, q.name, "x", str(q), "", "받은 파일", "2026-11-02 10:00"))
+        dec = tidy.Decider(db, self.env.config, self.org, self.work)
+        self.assertEqual(dec.by_source("나 붙임.dat"), "")
+
     def test_pick_outside_folder_list_rejected(self):
         plan = tidy.preview_source(self.env.db, self.org)
         path = plan["entries"][0]["path"]
@@ -347,6 +362,18 @@ class AutoTests(Base):
         self.auto.undo(self.auto.recent()[0]["id"])
         self.assertIn("평가 계획.hwp", tidy.kept_paths(self.env.db, tidy._root(self.org)))
         self.assertFalse(self.org.running)                     # 옮기는 중 표시는 끝나면 풀림
+
+    def test_undo_waits_for_other_tidy(self):
+        self.auto.sync()
+        self.put("평가 계획.hwp", age=600)
+        self.auto.scan()
+        rid = self.auto.recent()[0]["id"]
+        self.org.running = True
+        with self.assertRaises(fileorg.OrgError):
+            self.auto.undo(rid)
+        self.org.running = False
+        self.auto.undo(rid)
+        self.assertFalse(self.org.running)
 
     def test_records_belong_to_their_work_folder(self):
         self.auto.sync()
