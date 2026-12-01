@@ -69,7 +69,7 @@ export function openDocuments(opts = {}) {
             }) }, '관련 파일 찾기');
             const useAsForm = path => guarded(async () => {
                 await api.post('/api/folderdoc/form-from-file', { path });
-                toast('이 파일을 서식으로 올렸습니다. 아래 ③ 에서 채울 자리를 확인하세요.');
+                toast('이 파일을 서식으로 올렸습니다. 아래 ② 학교 서식에서 채울 자리를 확인하세요.');
                 await refresh();
                 renderResults();
             });
