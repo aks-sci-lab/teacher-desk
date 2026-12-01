@@ -15,10 +15,11 @@ import { store } from './store.js';
 import { actionCard } from './aidock-actions.js';
 
 const $ = id => document.getElementById(id);
-const WORK = { local: '이 PC의 LM Studio', claude_cli: 'Claude Code CLI', gemini_cli: 'Gemini CLI', codex_cli: 'Codex CLI' };
+const WORK = { local: '이 PC의 LM Studio', claude_cli: 'Claude Code CLI', gemini_cli: 'Gemini CLI', codex_cli: 'Codex CLI',
+    openai: 'OpenAI API', anthropic: 'Claude API', gemini: 'Gemini API', compat: 'OpenAI 호환 API' };
 const GENERAL = { local: '이 PC의 LM Studio', browser: '브라우저 내장 AI', openai: 'OpenAI (외부)', anthropic: 'Claude API (외부)',
-    gemini: 'Gemini API (외부)', claude_cli: 'Claude Code CLI (외부)', gemini_cli: 'Gemini CLI (외부)', codex_cli: 'Codex CLI (외부)' };
-const EXTERNAL = new Set(['openai', 'anthropic', 'gemini', 'claude_cli', 'gemini_cli', 'codex_cli']);
+    gemini: 'Gemini API (외부)', compat: 'OpenAI 호환 API (외부)', claude_cli: 'Claude Code CLI (외부)', gemini_cli: 'Gemini CLI (외부)', codex_cli: 'Codex CLI (외부)' };
+const EXTERNAL = new Set(['openai', 'anthropic', 'gemini', 'compat', 'claude_cli', 'gemini_cli', 'codex_cli']);
 const SCREEN_KEY = 'desk.dock.screen';
 const FOLDER_KEY = 'desk.dock.folder';
 const SCREEN_LIMIT = 12000;   // 서버가 업무자료 AI 에 맞춰 다시 자름 (LM Studio 6,000자 · CLI 12,000자)
@@ -142,14 +143,14 @@ function build() {
     const helperBox = el('div.dock-helper', { hidden: true });
     const status = el('span.dock-status.small.muted', { role: 'status' });
 
-    const generalProvider = () => store.settings.ai_provider || 'local';
+    const generalProvider = () => store.settings.ai_provider || 'claude_cli';
     const refresh = () => {
         const s = store.settings || {};
         const screen = withScreen.checked || withFolder.checked;   // 업무자료(화면·업무 폴더)는 업무자료 AI 로만
         const g = generalProvider();
         if (screen) {
-            const w = s.ai_work_provider || 'local';
-            where.textContent = `보낼 곳: ${WORK[w] || w} · 학생 이름 가림` + (s.ai_enabled ? '' : ' · ⚠ 설정 → AI 에서 AI 쓰기가 꺼져 있음');
+            const w = s.ai_work_provider || 'claude_cli';
+            where.textContent = `보낼 곳: ${WORK[w] || w} · ${w === 'local' ? '학생 이름 가림' : '개인정보 가려서 보냄'}` + (s.ai_enabled ? '' : ' · ⚠ 설정 → AI 에서 AI 쓰기가 꺼져 있음');
         } else {
             where.textContent = `보낼 곳: ${GENERAL[g] || g} · 일반 질문 (화면·업무 폴더·앞 대화 안 보냄)`;
         }

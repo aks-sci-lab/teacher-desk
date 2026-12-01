@@ -9,9 +9,9 @@ import urllib.request
 from . import ai, applog, cliai
 
 PROVIDERS = {"local": "로컬", "browser": "브라우저 내장", "openai": "OpenAI",
-             "anthropic": "Claude", "gemini": "Gemini",
+             "anthropic": "Claude", "gemini": "Gemini", "compat": "OpenAI 호환",
              "claude_cli": "Claude Code CLI", "gemini_cli": "Gemini CLI", "codex_cli": "Codex CLI"}
-EXTERNAL = {"openai", "anthropic", "gemini"}   # API 키로 부르는 외부 AI
+EXTERNAL = {"openai", "anthropic", "gemini", "compat"}   # API 키로 부르는 외부 AI (compat = OpenAI 호환 주소, 0.6.50)
 CLI = set(cliai.TOOLS)                         # 0.6.24 이 PC 에 설치·로그인한 명령줄 AI (이것도 외부로 나감)
 
 
@@ -83,6 +83,7 @@ def _send(opener, req, timeout):
 
 
 MODEL_NAME = re.compile(r"[A-Za-z0-9._:-]{1,120}")
+COMPAT_MODEL = re.compile(r"[A-Za-z0-9._:/@-]{1,120}")   # OpenRouter 'openai/gpt-5-mini' 처럼 / 가 들어감 (주소에는 안 넣음)
 # OpenAI 목록에는 그림·음성·검색 전용 모델도 섞여 있어 글 대화용만 남김
 OPENAI_CHAT = re.compile(r"^(gpt-|o\d|chatgpt-)")
 OPENAI_SKIP = ("audio", "realtime", "tts", "transcribe", "image", "search", "embedding", "moderation", "instruct", "codex")
@@ -98,14 +99,17 @@ def list_models(config, provider, key=None):
     if provider in CLI:
         return cliai.models(provider)
     if provider not in EXTERNAL:
-        raise ai.AIError("모델 목록은 외부 API(OpenAI·Claude·Gemini)와 CLI 만 불러올 수 있습니다.")
+        raise ai.AIError("모델 목록은 외부 API(OpenAI·Claude·Gemini·OpenAI 호환)와 CLI 만 불러올 수 있습니다.")
     key = (key or "").strip() or config[f"ai_{provider}_key"]
     if not key:
         raise ai.AIError("API 키를 먼저 입력하거나 저장하세요.")
     if not _key_ok(key):
         raise ai.AIError("API 키 형식이 잘못되었습니다.")
     try:
-        if provider == "openai":
+        if provider == "compat":
+            data = _request(compat_base(config) + "/models", {"Authorization": f"Bearer {key}"}, None, timeout=20)
+            names = [m["id"] for m in data["data"]]
+        elif provider == "openai":
             data = _request("https://api.openai.com/v1/models", {"Authorization": f"Bearer {key}"}, None, timeout=20)
             names = [m["id"] for m in data["data"] if OPENAI_CHAT.match(m["id"])
                      and not any(word in m["id"] for word in OPENAI_SKIP)]
@@ -121,7 +125,8 @@ def list_models(config, provider, key=None):
                      and not any(word in m["name"] for word in ("embedding", "image", "tts", "aqa"))]
     except (KeyError, TypeError, AttributeError):
         raise ai.AIError("외부 AI의 모델 목록을 읽을 수 없습니다. 모델 이름을 직접 입력하세요.") from None
-    names = sorted({n for n in names if isinstance(n, str) and MODEL_NAME.fullmatch(n)},
+    pattern = COMPAT_MODEL if provider == "compat" else MODEL_NAME
+    names = sorted({n for n in names if isinstance(n, str) and pattern.fullmatch(n)},
                    reverse=provider != "gemini")
     if not names:
         raise ai.AIError("쓸 수 있는 모델을 찾지 못했습니다. 모델 이름을 직접 입력하세요.")
@@ -145,26 +150,58 @@ def ask(db, config, question, *, provider=None, confirmed=False):
     check_public(db, config, question)
     if provider in CLI:
         return cliai.ask(provider, config[f"ai_{provider}_model"], "질문:\n" + question, SYSTEM)
-    key, model = config[f"ai_{provider}_key"], config[f"ai_{provider}_model"]
+    return api_chat(config, provider, config[f"ai_{provider}_model"], SYSTEM, question, 1600, 90)
+
+
+def compat_base(config):
+    """0.6.50 OpenAI 호환 주소 (OpenRouter 등). https 만, 끝의 / 는 뺌."""
+    base = (config["ai_compat_base"] or "").strip().rstrip("/")
+    check_compat_base(base)
+    return base
+
+
+def check_compat_base(base):
+    parts = urllib.parse.urlsplit(base)
+    if parts.scheme != "https" or not parts.hostname or parts.username or parts.password or parts.query or parts.fragment:
+        raise ai.AIError("OpenAI 호환 주소는 https:// 로 시작하는 주소만 됩니다 (예: https://openrouter.ai/api/v1).")
+
+
+def api_chat(config, provider, model, system, prompt, max_tokens=1600, timeout=90):
+    """API 키로 외부 AI 에 한 번 묻고 글만 돌려줌. 일반 질문과 업무자료 AI(0.6.50, 가린 뒤)가 같이 씀."""
+    if provider not in EXTERNAL:
+        raise ai.AIError("AI 사용 방식이 잘못되었습니다.")
+    key = config[f"ai_{provider}_key"]
     if not key or not model:
-        raise ai.AIError("AI 질문 화면에서 해당 서비스의 API 키와 모델 이름을 저장하세요.")
-    if not re.fullmatch(r"[A-Za-z0-9._:-]{1,120}", model) or any(not 33 <= ord(c) <= 126 for c in key):
-        raise ai.AIError("API 키 또는 모델 이름 형식이 잘못되었습니다. AI 질문 화면에서 다시 저장하세요.")
+        raise ai.AIError("설정 → AI 에서 해당 서비스의 API 키와 모델 이름을 저장하세요.")
+    if not (COMPAT_MODEL if provider == "compat" else MODEL_NAME).fullmatch(model) or any(not 33 <= ord(c) <= 126 for c in key):
+        raise ai.AIError("API 키 또는 모델 이름 형식이 잘못되었습니다. 설정 → AI 에서 다시 저장하세요.")
+    question, sys_text = prompt, system or ""
     messages = [{"role": "user", "content": question}]
+    if provider == "compat":
+        data = _request(compat_base(config) + "/chat/completions", {"Authorization": f"Bearer {key}"},
+                        {"model": model, "max_tokens": max_tokens, "stream": False,
+                         "messages": ([{"role": "system", "content": sys_text}] if sys_text else []) + messages}, timeout=timeout)
+        try:
+            text = data["choices"][0]["message"]["content"]
+            if not isinstance(text, str) or not text.strip():
+                raise ValueError
+        except (KeyError, IndexError, TypeError, ValueError):
+            raise ai.AIError("외부 AI가 완성된 글 답변을 반환하지 않았습니다. 모델 설정을 확인하세요.") from None
+        return re.sub(r"(?is)<think>.*?(</think>|$)", "", text).strip()
     if provider == "openai":
         data = _request("https://api.openai.com/v1/responses", {"Authorization": f"Bearer {key}"},
-                        {"model": model, "instructions": SYSTEM, "input": question,
-                         "max_output_tokens": 1600, "store": False})
+                        {"model": model, "instructions": sys_text, "input": question,
+                         "max_output_tokens": max_tokens, "store": False}, timeout=timeout)
     elif provider == "anthropic":
         data = _request("https://api.anthropic.com/v1/messages",
                         {"x-api-key": key, "anthropic-version": "2023-06-01"},
-                        {"model": model, "system": SYSTEM, "messages": messages, "max_tokens": 1600})
+                        {"model": model, "system": sys_text, "messages": messages, "max_tokens": max_tokens}, timeout=timeout)
     else:
         data = _request(f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
                         {"x-goog-api-key": key},
-                        {"systemInstruction": {"parts": [{"text": SYSTEM}]},
+                        {"systemInstruction": {"parts": [{"text": sys_text}]},
                          "contents": [{"role": "user", "parts": [{"text": question}]}],
-                         "generationConfig": {"maxOutputTokens": 1600}})
+                         "generationConfig": {"maxOutputTokens": max_tokens}}, timeout=timeout)
     try:
         if provider == "openai":
             if data.get("status") != "completed":

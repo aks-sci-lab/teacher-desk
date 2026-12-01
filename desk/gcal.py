@@ -363,8 +363,8 @@ def payload(e, names=None):
     if e.get("category"):
         desc.append(f"분류: {e['category']}")
     if names:
-        title = ai.mask_names(title, names)
-        desc = [ai.mask_names(x, names) for x in desc]
+        title = ai.blank_names(title, names)
+        desc = [ai.blank_names(x, names) for x in desc]
     desc.append(MARK)
     p = {"ref": f"desk-{e['id']}", "title": title[:200], "description": "\n".join(desc)[:2000]}
     if e.get("time") and not e.get("end_date"):

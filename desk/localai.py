@@ -188,5 +188,6 @@ def apply(config, model_id: str, port: int) -> dict:
     model_key = keys[0]
     ai.ask(base, model_key, "연결 시험입니다. '준비됐습니다'라고 한 문장으로 답하세요.",
            timeout=60, system="한국어로 짧게 답하세요.", max_tokens=64)
-    config.update({"ai_enabled": True, "ai_base": base, "ai_model": model_key, "ai_input_size": "short"})
+    config.update({"ai_enabled": True, "ai_base": base, "ai_model": model_key, "ai_input_size": "short",
+                   "ai_work_provider": "local"})   # 0.6.50 설치 도우미로 깐 LM Studio 를 업무자료 AI 로 (고급)
     return {"ok": True, "settings": config.public()}
