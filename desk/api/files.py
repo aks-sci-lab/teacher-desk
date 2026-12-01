@@ -1,0 +1,296 @@
+"""서버 API: 업무 폴더 색인·문서 작성(서식)·파일 정리·태그 파일 탐색기.
+
+desk/server.py 맨 아래에서 불러 길(@api)을 등록합니다.
+"""
+
+from ..server import *  # noqa: F401,F403  공통 도우미(need·check_date·api 등)와 기능 모듈
+
+# ---- 문서 작성: 폴더 색인 → 관련 파일 찾기 → 문서·서식 채우기 (0.6.0) ----
+FORM_META = folderdoc.FORM_META
+ITEM_EXTRA_CHARS = 6000   # 공문 한 건을 참고자료로 보낼 때 (요약 + 본문 앞부분)
+
+
+def _folderdoc_dir(app):
+    return Path(app.config.data_dir) / "documents"
+
+
+def _form_file(app):
+    meta = app.db.get_meta(FORM_META)
+    if not meta:
+        return None, None
+    p = _folderdoc_dir(app) / "forms" / ("current" + Path(meta["name"]).suffix.lower())
+    return (meta, p) if p.is_file() else (None, None)
+
+
+@api("GET", "/api/folderdoc")
+def get_folderdoc(app, q, body):
+    meta, _ = _form_file(app)
+    return {"folder": app.config["folderdoc_folder"], "ai_enabled": bool(app.config["ai_enabled"]),
+            "index": folderdoc.counts(app.db), "job": app.folderdoc.status(), "form": meta,
+            "outputs": folderdoc.list_outputs(_folderdoc_dir(app))}
+
+
+@api("POST", "/api/folderdoc/index")
+def post_folderdoc_index(app, q, body):
+    """[색인 만들기]를 눌렀을 때만 (자동으로 돌지 않음)."""
+    try:
+        app.folderdoc.start_index(with_ai=bool(body.get("ai")), resummarize=bool(body.get("resummarize")))
+    except (folderdoc.FolderDocError, ai.AIError) as e:
+        raise ApiError(400, str(e))
+    return {"ok": True}
+
+
+@api("POST", "/api/folderdoc/stop")
+def post_folderdoc_stop(app, q, body):
+    app.folderdoc.stop()
+    return {"ok": True}
+
+
+def fileorg_moved(db, config, root, pairs):
+    """파일 정리로 옮긴 파일의 경로를 수집 기록·문서 작성 색인에서도 바꿈 (옮긴 파일을 다시 읽지 않게)."""
+    from ..collect import move_seen_path
+    full = [(Path(root) / a, Path(root) / b) for a, b in pairs]
+    folderdoc.move_paths(db, config["folderdoc_folder"], full)
+    for key in ("edufine_folder", "coolmessenger_folder"):
+        if not config[key]:
+            continue
+        base = Path(config[key])
+        rb = base.resolve()
+        for a, b in full:
+            try:
+                ra, rbb = a.resolve().relative_to(rb), b.resolve().relative_to(rb)
+            except ValueError:
+                continue
+            move_seen_path(db, str(base / ra), str(base / rbb))
+
+
+def _plan_view(plan):
+    if not plan:
+        return None
+    return {**{k: plan[k] for k in ("id", "folder", "mode_name", "kept", "limit", "groups", "recursive")},
+            "count": len(plan["moves"]), "moves": plan["moves"][:300], "max": plan.get("max", fileorg.MAX_MOVES),
+            "recent": plan.get("recent", 0), "unsure": plan.get("unsure", 0), "ai_calls": plan.get("ai_calls", 0)}
+
+
+@api("GET", "/api/fileorg")
+def get_fileorg(app, q, body):
+    return {"folder": app.config["folderdoc_folder"], "rules": app.fileorg.rules() or "",
+            "example": fileorg.EXAMPLE_RULES, "modes": fileorg.MODES, "history": app.fileorg.history(),
+            "ai": app.fileorg.ai_settings(), "ai_job": app.fileorg.ai_status(),
+            "plan": _plan_view(app.fileorg.plan), "weekly": bool(app.config["fileorg_weekly"]),
+            "ai_enabled": bool(app.config["ai_enabled"]),
+            "limits": {"moves": fileorg.AI_MAX_MOVES, "calls": fileorg.AI_MAX_CALLS, "recent_days": fileorg.RECENT_DAYS}}
+
+
+@api("POST", "/api/fileorg/preview")
+def post_fileorg_preview(app, q, body):
+    mode = body.get("mode", "")
+    try:
+        if mode == "ai":   # 0.6.35 AI 분류: 폴더 목록을 저장하고 뒤에서 미리보기 (끝나면 GET /api/fileorg 의 plan)
+            app.fileorg.set_ai_settings(body.get("folders"), body.get("by_year"))
+            app.fileorg.start_ai_preview(body.get("folder") or None, bool(body.get("recursive")))
+            return {"started": True}
+        plan = app.fileorg.preview(mode, body.get("folder") or None, bool(body.get("recursive")), body.get("rules"))
+    except fileorg.OrgError as e:
+        raise ApiError(400, str(e))
+    except (folderdoc.FolderDocError, ai.AIError) as e:
+        raise ApiError(400, str(e))
+    return _plan_view(plan)
+
+
+@api("POST", "/api/fileorg/apply")
+def post_fileorg_apply(app, q, body):
+    try:
+        return app.fileorg.apply(str(body.get("id", "")))
+    except fileorg.OrgError as e:
+        raise ApiError(400, str(e))
+
+
+@api("POST", "/api/fileorg/undo")
+def post_fileorg_undo(app, q, body):
+    try:
+        return app.fileorg.undo(body.get("id") or None)
+    except fileorg.OrgError as e:
+        raise ApiError(400, str(e))
+
+
+@api("GET", "/api/folderdoc/search")
+def get_folderdoc_search(app, q, body):
+    task = text_field(q.get("q"), "작업 내용", 300)
+    return folderdoc.search(app.db, task, limit=10, detail=True)   # 0.6.35 분류·서식 후보도
+
+
+# ---------------- 🏷 파일 탐색기 (0.6.37): 태그로 업무 폴더 파일 찾기 ----------------
+@api("GET", "/api/filetags")
+def get_filetags(app, q, body):
+    """태그 목록. 색인 중이 아니면 바뀐 파일만 자동 태그를 맞춤 (파일을 새로 열지 않음)."""
+    from .. import filetags
+    filetags.ensure_schema(app.db)
+    if not app.folderdoc.busy():
+        filetags.retag(app.db)
+    folder = app.config["folderdoc_folder"]
+    other = folder and app.db.one("SELECT 1 FROM folder_files WHERE folder != ? LIMIT 1", (folderdoc.index_key(folder),))
+    return {"folder": folder, "ai_enabled": bool(app.config["ai_enabled"]), "index": folderdoc.counts(app.db),
+            "job": app.folderdoc.status(), "tags": filetags.tag_list(app.db), "folder_changed": bool(other),
+            "can_open": hasattr(os, "startfile")}
+
+
+@api("GET", "/api/filetags/files")
+def get_filetags_files(app, q, body):
+    from .. import filetags
+    tags = [t for t in (q.get("tags") or "").split("\n") if t.strip()][:8]
+    return filetags.files(app.db, tags, text_field(q.get("q"), "찾을 말", 100) or "")
+
+
+@api("GET", "/api/filetags/file")
+def get_filetags_file(app, q, body):
+    from .. import filetags
+    try:
+        return filetags.detail(app.db, text_field(q.get("path"), "파일", 500, required=True))
+    except filetags.TagError as e:
+        raise ApiError(404, str(e))
+
+
+@api("POST", "/api/filetags/tag")
+def post_filetags_tag(app, q, body):
+    from .. import filetags
+    try:
+        tag = filetags.add_tag(app.db, text_field(body.get("path"), "파일", 500, required=True),
+                               text_field(body.get("tag"), "태그", 40, required=True))
+    except filetags.TagError as e:
+        raise ApiError(400, str(e))
+    return {"ok": True, "tag": tag}
+
+
+@api("POST", "/api/filetags/untag")
+def delete_filetags_tag(app, q, body):
+    from .. import filetags
+    ok = filetags.remove_tag(app.db, text_field(body.get("path"), "파일", 500, required=True),
+                             text_field(body.get("tag"), "태그", 40, required=True))
+    need(ok, "그 태그가 없습니다", 404)
+    return {"ok": True}
+
+
+@api("POST", "/api/filetags/find")
+def post_filetags_find(app, q, body):
+    """AI 채팅창의 '○○ 양식 찾아줘' (0.6.37): 파일 찾기 말이면 AI 없이 색인·태그로 찾아 목록. 아니면 {'match': False}."""
+    from .. import filetags
+    question = text_field(body.get("question"), "질문", 2000, True)
+    if not filetags.is_find(question):
+        return {"match": False}
+    r = filetags.find(app.db, question)
+    return {"match": True, **r, "indexed": folderdoc.counts(app.db)["files"], "can_open": hasattr(os, "startfile")}
+
+
+@api("POST", "/api/filetags/open")
+def post_filetags_open(app, q, body):
+    """[열기]: 기본 프로그램으로 / [폴더에서 보기]: 탐색기에서 그 파일을 골라 둠 (윈도우, 색인에 있는 업무 폴더 파일만)."""
+    from .. import filetags
+    try:
+        p = filetags.file_path(app.db, app.config["folderdoc_folder"],
+                               text_field(body.get("path"), "파일", 500, required=True))
+    except filetags.TagError as e:
+        raise ApiError(400, str(e))
+    need(os.name == "nt", "파일 열기는 윈도우에서만 됩니다")
+    if body.get("select"):
+        import subprocess
+        subprocess.Popen(["explorer", "/select,", str(p)])   # noqa: S603 S607 — 색인된 업무 폴더 파일만
+    else:
+        os.startfile(str(p))  # noqa: S606 — 색인된 업무 폴더 파일만
+    return {"ok": True}
+
+
+@api("POST", "/api/folderdoc/form-from-file")
+def post_folderdoc_form_from_file(app, q, body):
+    """색인된 업무 폴더 파일(예: 작년 회의록)을 서식으로 (0.6.35). 색인에 있는 경로만, 10MB 까지."""
+    rel = text_field(body.get("path"), "파일", 500, required=True)
+    base = app.config["folderdoc_folder"]
+    need(base, "업무 폴더를 먼저 고르세요")
+    need(app.db.one("SELECT path FROM folder_files WHERE path = ? AND folder = ?", (rel, folderdoc.index_key(base))),
+         "색인에 없는 파일입니다 (업무 폴더를 바꿨으면 [색인 만들기]를 다시 누르세요)", 404)
+    root = Path(base).resolve()
+    p = (root / rel).resolve()
+    need(root in p.parents and p.is_file(), "파일을 찾을 수 없습니다", 404)
+    need(p.stat().st_size <= 10 * 1024 * 1024, "서식 파일이 너무 큽니다 (10MB 초과)")
+    return post_folderdoc_form(app, q, {"name": p.name, "data": base64.b64encode(p.read_bytes()).decode()})
+
+
+@api("POST", "/api/folderdoc/form")
+def post_folderdoc_form(app, q, body):
+    """서식 파일 올리기 (base64). 채울 칸과 미리보기 그림이 있는지 돌려줌."""
+    from .. import formfill
+    name = text_field(body.get("name"), "파일 이름", 200, required=True)
+    try:
+        data = base64.b64decode(body.get("data") or "", validate=True)
+    except (binascii.Error, ValueError):
+        raise ApiError(400, "서식 파일을 읽을 수 없습니다")
+    try:
+        form = formfill.Form(name, data)
+        fields = form.fields()
+    except formfill.FormError as e:
+        raise ApiError(400, str(e))
+    d = _folderdoc_dir(app) / "forms"
+    d.mkdir(parents=True, exist_ok=True)
+    for old in d.glob("current.*"):
+        old.unlink()
+    (d / ("current" + form.ext)).write_bytes(data)
+    meta = {"name": Path(name).name, "kind": form.kind, "fields": fields, "preview": bool(form.preview_png())}
+    app.db.set_meta(FORM_META, meta)
+    return meta
+
+
+@api("DELETE", "/api/folderdoc/form")
+def delete_folderdoc_form(app, q, body):
+    for old in (_folderdoc_dir(app) / "forms").glob("current.*"):
+        old.unlink()
+    app.db.set_meta(FORM_META, None)
+    return {"ok": True}
+
+
+@api("GET", "/api/folderdoc/form/preview")
+def get_folderdoc_form_preview(app, q, body):
+    from .. import formfill
+    meta, p = _form_file(app)
+    need(meta, "올린 서식이 없습니다", 404)
+    png = formfill.Form(meta["name"], p.read_bytes()).preview_png()
+    need(png, "이 서식에는 미리보기 그림이 없습니다", 404)
+    return (200, png, "image/png", {"Cache-Control": "no-store"})
+
+
+@api("POST", "/api/folderdoc/draft")
+def post_folderdoc_draft(app, q, body):
+    task = text_field(body.get("task"), "작업 내용", 300, required=True)
+    paths = body.get("files") or []
+    extras = []
+    if body.get("item_id"):   # 0.6.35 수신함 공문의 [보고서 초안]: 그 공문의 요약·본문을 참고자료로
+        need(str(body["item_id"]).isdigit(), "공문 번호가 잘못되었습니다")
+        it = app.db.one("SELECT title, body, ai_summary FROM items WHERE id = ?", (int(body["item_id"]),))
+        need(it, "공문을 찾을 수 없습니다", 404)
+        text = "\n".join(x for x in (it["ai_summary"] or "", it["body"] or "") if x)
+        extras.append({"name": f"공문 {it['title'] or ''}"[:40], "text": text[:ITEM_EXTRA_CHARS]})
+    need(isinstance(paths, list) and all(isinstance(x, str) for x in paths) and len(paths) <= 8
+         and (paths or extras), "참고할 파일을 1~8개 고르세요")
+    form = None
+    if body.get("use_form"):
+        meta, p = _form_file(app)
+        need(meta, "올린 서식이 없습니다")
+        form = (meta["name"], p.read_bytes())
+    fmt = body.get("format") if body.get("format") in ("docx", "hwpx") else "docx"
+    try:
+        app.folderdoc.start_draft(task, paths, form, fmt, extras=extras)
+    except (folderdoc.FolderDocError, ai.AIError) as e:
+        raise ApiError(400, str(e))
+    return {"ok": True}
+
+
+@api("GET", "/api/folderdoc/output")
+def get_folderdoc_output(app, q, body):
+    try:
+        p = folderdoc.output_path(_folderdoc_dir(app), q.get("name", ""))
+    except folderdoc.FolderDocError as e:
+        raise ApiError(404, str(e))
+    ctype = {".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+             ".hwpx": "application/hwp+zip", ".hwp": "application/x-hwp"}[p.suffix.lower()]
+    from urllib.parse import quote
+    return (200, p.read_bytes(), ctype, {"Cache-Control": "no-store",
+            "Content-Disposition": f"attachment; filename*=UTF-8''{quote(p.name)}"})

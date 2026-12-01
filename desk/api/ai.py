@@ -1,0 +1,330 @@
+"""서버 API: AI 요약·질문·오른쪽 채팅창·CLI 연결·AI 검색·쿨메신저 보내기(채팅창).
+
+desk/server.py 맨 아래에서 불러 길(@api)을 등록합니다.
+"""
+
+from ..server import *  # noqa: F401,F403  공통 도우미(need·check_date·api 등)와 기능 모듈
+
+@api("GET", "/api/ai/weekly")
+def ai_weekly_get(app, q, body):
+    return {**app.ai_job.state(), "auto_window": aiclass.window(app.db, app.config)}
+
+
+@api("GET", "/api/ai/auto-window")
+def ai_auto_window(app, q, body):
+    """자동 요약을 지금 돌려도 되는지 (내 수업 시간) · 설정 화면의 '다음 자동 요약' 표시."""
+    return {**aiclass.window(app.db, app.config), "queue": app.item_ai.summary(), "pending": app.item_ai.pending()}
+
+
+@api("POST", "/api/ai/weekly")
+def ai_weekly_run(app, q, body):
+    """요약 시작 (이미 하는 중이면 그대로). 결과는 GET 으로 확인."""
+    need(app.config["ai_enabled"], "⚙ 설정에서 AI 요약을 먼저 켜세요")
+    try:
+        ai.check_local(app.config["ai_base"])
+    except ai.AIError as e:
+        raise ApiError(400, str(e))
+    kind = "new" if body.get("kind") == "new" else "full"
+    # 범위: visit(마지막으로 닫은 이후, 기본) / week(지난 1주일)
+    since = visits.since(app.db) if body.get("range", "visit") == "visit" else None
+    win = aiclass.window(app.db, app.config)
+    if body.get("auto") is True and not win["allowed"]:   # 브리핑을 열 때 저절로: 수업 시간이 아니면 시작하지 않음
+        return {**app.ai_job.state(), "auto_window": win}
+    app.ai_job.start(kind, since=since)
+    return {**app.ai_job.state(), "auto_window": win}
+
+
+@api("POST", "/api/ai/hidden")
+def ai_hidden(app, q, body):
+    """요약 줄 지우기·되돌리기."""
+    key = text_field(body.get("key"), "지울 줄", 400, True)
+    return {"hidden": ai.set_hidden(app.db, key, body.get("hide", True) is not False)}
+
+
+@api("POST", "/api/ai/check")
+def ai_check(app, q, body):
+    base = text_field(body.get("base"), "AI 주소", 200) or app.config["ai_base"]
+    try:
+        return ai.check(base, app.db)
+    except ai.AIError as e:
+        raise ApiError(400, str(e))
+
+
+@api("POST", "/api/ai/models")
+def ai_models(app, q, body):
+    """AI 모델 목록: local 은 이 PC 의 LM Studio, 그 밖은 외부 API (누를 때만, 질문·자료는 보내지 않음)."""
+    provider = text_field(body.get("provider"), "AI 사용 방식", 20) or "local"
+    try:
+        if provider == "local":
+            base = text_field(body.get("base"), "AI 주소", 200) or app.config["ai_base"]
+            return {"models": ai.models(base), "current": app.config["ai_model"]}
+        key = text_field(body.get("key"), "API 키", 512)
+        return {"models": providers.list_models(app.config, provider, key),
+                "current": app.config[f"ai_{provider}_model"] if provider in providers.EXTERNAL | providers.CLI else ""}
+    except ai.AIError as e:
+        raise ApiError(400, str(e)) from e
+
+
+# 0.6.26 CLI AI [연결] 단추: 상태 → 설치(뒤에서) → 로그인 창 → 시험 질문
+CLI_JOB = cliconnect.Job()
+
+
+def cli_provider(body):
+    provider = text_field(body.get("provider"), "CLI", 20, True)
+    need(provider in providers.CLI, "모르는 CLI 입니다")
+    return provider
+
+
+@api("GET", "/api/cli/status")
+def cli_status(app, q, body):
+    return {"tools": cliconnect.status(), "job": CLI_JOB.snapshot(),
+            "work": app.config["ai_work_provider"], "general": app.config["ai_provider"]}
+
+
+@api("POST", "/api/cli/install")
+def cli_install(app, q, body):
+    try:
+        return {"job": CLI_JOB.start(cli_provider(body))}
+    except ai.AIError as e:
+        raise ApiError(400, str(e)) from e
+
+
+@api("POST", "/api/cli/login")
+def cli_login(app, q, body):
+    try:
+        return cliconnect.open_login(cli_provider(body))
+    except ai.AIError as e:
+        raise ApiError(400, str(e)) from e
+
+
+@api("POST", "/api/cli/verify")
+def cli_verify(app, q, body):
+    provider = cli_provider(body)
+    try:
+        return cliconnect.verify(provider, app.config[f"ai_{provider}_model"])
+    except ai.AIError as e:
+        raise ApiError(400, str(e)) from e
+
+
+@api("POST", "/api/ai/question")
+def ai_question(app, q, body):
+    provider = text_field(body.get("provider"), "AI 사용 방식", 20, True)
+    question = text_field(body.get("question"), "일반 질문", providers.MAX_QUESTION, True)
+    # 0.6.38 채팅창의 일반 질문도 앞 대화(일반 질문끼리만, 화면·업무 폴더를 보낸 대화는 화면이 빼고 보냄)를 이어서
+    history = [t for t in (body.get("history") or []) if isinstance(t, dict)][-4:] if isinstance(body.get("history"), list) else []
+    lines = []
+    for t in history:
+        qq, aa = (t.get("q") or "") if isinstance(t.get("q"), str) else "", (t.get("a") or "") if isinstance(t.get("a"), str) else ""
+        lines += [f"나: {qq[:400]}" if qq else "", f"AI: {aa[:400]}" if aa else ""]
+    lines = [x for x in lines if x]
+    if lines and provider != "local":
+        # 리뷰 반영: 앞 대화를 붙이면 복사한 쪽지·공문이 '자료 복사' 검사를 빠져나갈 수 있음 → 합치기 전에 하나씩 검사
+        try:
+            for piece in [question] + [x.split(": ", 1)[1] for x in lines]:
+                providers.check_public(app.db, app.config, piece)
+        except ai.AIError as e:
+            raise ApiError(400, str(e)) from e
+    if lines:
+        question = ("[앞 대화]\n" + "\n".join(lines) + "\n\n[이번 질문]\n" + question)[-providers.MAX_QUESTION:]
+    try:
+        text = providers.ask(app.db, app.config, question, provider=provider, confirmed=body.get("confirmed"))
+    except ai.AIError as e:
+        raise ApiError(400, str(e)) from e
+    return {"text": text, "provider": provider}
+
+
+_AI_CHAT_LOCK = threading.Lock()
+
+
+@api("POST", "/api/ai/chat")
+def ai_chat(app, q, body):
+    """오른쪽 AI 채팅창의 '지금 화면 같이 보내기' (0.6.33): 업무자료 AI 로만, 학생 이름 가림, 저장 안 함."""
+    from .. import sidechat
+    question = text_field(body.get("question"), "질문", sidechat.MAX_QUESTION, True)
+    screen = body.get("screen") if isinstance(body.get("screen"), str) else ""
+    view = body.get("view") if isinstance(body.get("view"), str) else ""
+    history = body.get("history") if isinstance(body.get("history"), list) else []
+    need(len(screen) <= 50000 and len(history) <= 20, "보낼 화면 글이 너무 깁니다.")
+    need(_AI_CHAT_LOCK.acquire(blocking=False), "앞의 AI 답을 아직 만드는 중입니다. 끝나면 다시 보내 주세요.", 409)
+    try:
+        text, model, paths = sidechat.ask(app.db, app.config, question, screen, view, history,
+                                          use_folder=body.get("folder") is True)   # 0.6.37 업무 폴더도 참고
+    except ai.AIError as e:
+        raise ApiError(400, str(e)) from e
+    finally:
+        _AI_CHAT_LOCK.release()
+    return {"text": text, "model": model, "sources": [{"path": p, "name": Path(p).name} for p in paths]}
+
+
+# ---------------- AI 채팅창에서 앱 기능 실행 (0.6.38) ----------------
+_COOL_PICKS = None
+_CHAT_BOT = None
+
+
+def _cool_picks():
+    global _COOL_PICKS
+    if _COOL_PICKS is None:
+        from .. import chatact
+        _COOL_PICKS = chatact.CoolPicks()
+    return _COOL_PICKS
+
+
+def _chat_bot(app):
+    """텔레그램 읽기 명령의 글(시간표·오늘 업무)을 그대로 쓰려고. 텔레그램이 꺼져 있어도 글 만들기만은 됨."""
+    global _CHAT_BOT
+    if app.bot:
+        return app.bot
+    if _CHAT_BOT is None or _CHAT_BOT.db is not app.db:
+        from .. import telegram
+        _CHAT_BOT = telegram.Bot(app.db, app.config)
+    return _CHAT_BOT
+
+
+@api("POST", "/api/ai/chat/plan")
+def ai_chat_plan(app, q, body):
+    """채팅창 글이 일 시키기('○○에게 쪽지 보내 줘'·'내일 협의회 일정 넣어 줘')면 미리 채운 카드, 읽기 명령이면 바로 답.
+    AI 없이 규칙으로, 아무것도 바꾸지 않음 (실행은 카드의 단추 → 원래 화면과 같은 API)."""
+    from .. import chatact
+    question = text_field(body.get("question"), "질문", 2000, True)
+    item = None
+    if body.get("item_id") is not None:
+        need(isinstance(body["item_id"], int), "항목 번호가 잘못되었습니다")
+        item = app.db.one("SELECT id, source, title, body FROM items WHERE id = ?", (body["item_id"],))
+    plan = chatact.plan(app.db, app.config, question, item=item)
+    if plan:
+        return {"match": True, "plan": plan, "cool_ready": os.name == "nt"}
+    try:
+        answer = chatact.quick_answer(app.db, app.config, question, _chat_bot(app))
+    except Exception as e:   # 읽기 명령 글을 못 만들어도 채팅은 AI 로
+        applog.exception("server", "채팅 읽기 명령", e)
+        answer = None
+    if answer:
+        return {"match": True, "answer": answer}
+    return {"match": False}
+
+
+@api("POST", "/api/cool/people")
+def cool_people(app, q, body):
+    """쿨메신저 조직도에서 받는 사람 찾기 (누르지 않음, 읽기만). 찾은 사람은 서버가 맡아 두고 화면에는 번호만."""
+    from .. import coolsend
+    name = text_field(body.get("name"), "받는 사람", 30, True)
+    need(os.name == "nt", "쿨메신저 쪽지 보내기는 학교 PC(윈도우)에서만 됩니다")
+    try:
+        people = coolsend.find_people(name)
+    except coolsend.SendError as e:
+        raise ApiError(400, str(e)) from e
+    except Exception as e:   # 창 읽기 실패는 종류만
+        applog.exception("server", "쿨메신저 조직도 읽기 실패", e)
+        raise ApiError(400, "쿨메신저 조직도를 읽지 못했습니다. 쿨메신저가 켜져 있는지 확인해 주세요.") from e
+    if not people:
+        return {"token": None, "people": []}
+    people = people[:8]
+    return {"token": _cool_picks().put(people), "people": [{"name": p["name"], "dept": p["dept"]} for p in people]}
+
+
+@api("POST", "/api/cool/send")
+def cool_send(app, q, body):
+    """채팅창 카드의 [📨 보내기]: 선생님이 확인한 받는 사람·제목·내용으로 한 통. 같은 카드로 두 번 보내지 않음."""
+    from .. import coolsend
+    title = text_field(body.get("title"), "제목", coolsend.TITLE_LIMIT)
+    text = text_field(body.get("body"), "내용", coolsend.BODY_LIMIT, True)
+    token = body.get("token")
+    person, got = _cool_picks().take(token, body.get("person"))
+    need(person, "받는 사람 확인이 오래되었거나 이미 보냈습니다. [받는 사람 찾기]를 다시 눌러 주세요.", 409)
+    try:
+        sent = coolsend.send(person, title, text, log=app.db.log, via="AI 채팅창")
+    except (coolsend.Locked, coolsend.Away, coolsend.Busy) as e:   # 아무것도 누르지 않았음 → 다시 누를 수 있게
+        _cool_picks().give_back(token, got)
+        raise ApiError(409, f"{e} (아무것도 보내지 않았습니다. 잠시 뒤 다시 눌러 주세요.)") from e
+    except coolsend.SendError as e:
+        raise ApiError(400, str(e) + ("\n쓰던 쪽지 창은 PC 에 열어 두었습니다. 보내지는 않았습니다." if e.left_open else "")) from e
+    return {"text": sent}
+
+
+@api("GET", "/api/ai/chat/log")
+def ai_chat_log(app, q, body):
+    """저장한 대화 (0.6.38): conv 를 주면 그 대화, 아니면 최근 대화 목록과 마지막 대화."""
+    from .. import sidechat
+    convs = sidechat.conversations(app.db)
+    conv = q.get("conv") or (convs[0]["conv"] if convs else "")
+    need(len(conv) <= 40, "대화 번호가 잘못되었습니다")
+    return {"save": bool(app.config["ai_chat_save"]), "convs": convs, "conv": conv,
+            "turns": sidechat.turns_of(app.db, conv) if conv else []}
+
+
+@api("POST", "/api/ai/chat/log")
+def ai_chat_log_add(app, q, body):
+    from .. import sidechat
+    if not app.config["ai_chat_save"]:
+        return {"saved": False}
+    conv = text_field(body.get("conv"), "대화 번호", 40, True)
+    need(re.fullmatch(r"[A-Za-z0-9_-]{4,40}", conv), "대화 번호가 잘못되었습니다")
+    kind = body.get("kind") if body.get("kind") in ("ai", "act", "find", "answer") else "ai"
+    sidechat.save_turn(app.db, conv, text_field(body.get("q"), "질문", 4000), text_field(body.get("a"), "답", 20000),
+                       body.get("screen") is True, text_field(body.get("note"), "메모", 300), kind)
+    return {"saved": True}
+
+
+@api("DELETE", "/api/ai/chat/log")
+def ai_chat_log_clear(app, q, body):
+    from .. import sidechat
+    conv = q.get("conv") or None
+    need(conv is None or len(conv) <= 40, "대화 번호가 잘못되었습니다")
+    sidechat.clear_log(app.db, conv)
+    app.db.log("AI 채팅 기록 지움" + ("" if conv else " (모두)"))
+    return {"ok": True}
+
+
+_AI_SEARCH_LOCK = threading.Lock()
+
+
+@api("POST", "/api/ai/search")
+def ai_search(app, q, body):
+    """화면의 'AI 로 찾기' (0.6.20): 텔레그램 AI 검색과 같은 길(assist.answer, 이 PC 의 LM Studio 만, 학생 이름 가림)."""
+    from .. import assist
+    question = text_field(body.get("q"), "찾을 내용", 300, True)
+    need(app.config["ai_enabled"], "AI 가 꺼져 있습니다. 설정 → AI 에서 LM Studio 를 켜면 쓸 수 있습니다.")
+    need(_AI_SEARCH_LOCK.acquire(blocking=False), "앞의 AI 찾기가 아직 끝나지 않았습니다. 끝나면 다시 눌러 주세요.", 409)
+    try:
+        text, ids, _cited = assist.answer(app.db, app.config, question)
+    except ai.AIError as e:
+        raise ApiError(400, f"AI 답을 만들지 못했습니다: {e}") from e
+    finally:
+        _AI_SEARCH_LOCK.release()
+    items = []
+    for n, iid in enumerate(ids, 1):
+        row = app.db.one("SELECT id, title, source FROM items WHERE id = ?", (iid,))
+        if row:
+            items.append({"n": n, "id": row["id"], "title": row["title"], "source": row["source"]})
+    return {"text": text, "items": items}
+
+
+@api("POST", "/api/ai/setup/spec")
+def ai_setup_spec(app, q, body):
+    try:
+        return localai.hardware(app.config.data_dir)
+    except localai.SetupError as e:
+        raise ApiError(400, str(e)) from e
+
+
+@api("POST", "/api/ai/setup/batch")
+def ai_setup_batch(app, q, body):
+    model = text_field(body.get("model"), "모델", 40, True)
+    port = body.get("port", 1234)
+    try:
+        localai.validate_port(port)
+        need(port != app.config["port"], "AI 포트와 업무 데스크 포트는 달라야 합니다.")
+        data = localai.setup_batch(model, port)
+    except localai.SetupError as e:
+        raise ApiError(400, str(e)) from e
+    return 200, data, "application/octet-stream", {
+        "Content-Disposition": 'attachment; filename="setup-local-ai.bat"', "Cache-Control": "no-store"}
+
+
+@api("POST", "/api/ai/setup/apply")
+def ai_setup_apply(app, q, body):
+    model = text_field(body.get("model"), "모델", 40, True)
+    try:
+        return localai.apply(app.config, model, body.get("port", 1234))
+    except (localai.SetupError, ai.AIError, ValueError) as e:
+        raise ApiError(400, str(e)) from e

@@ -8,7 +8,7 @@
 
 | 경로 | 내용 |
 |---|---|
-| `desk.py`, `desk/` | 로컬 서버(Python 표준 라이브러리). API `server.py`, 설정 `config.py`, 저장 `db.py`, 수집 `collect.py`, 텔레그램 `telegram.py`, AI `ai.py` |
+| `desk.py`, `desk/` | 로컬 서버(Python 표준 라이브러리). API `server.py`(공통·수신함) + 기능별 `api/*.py`, 설정 `config.py`, 저장 `db.py`, 수집 `collect.py`, 텔레그램 `telegram.py`(연결·폴링) + 기능별 `tg/*.py`, AI `ai.py` |
 | `web/` | 화면 (순수 HTML/CSS/JS ES 모듈, `js/views/*.js`) |
 | `pass/` | 학생 폰용 조퇴증·외출증 페이지 (공개, 내용은 주소 `#` 뒤에만) |
 | `browser-extension/` | 에듀파인·나이스 화면 보내기 확장 프로그램. 나이스 입력 칸 채우기는 **저장·제출 단추를 절대 누르지 않는다** |

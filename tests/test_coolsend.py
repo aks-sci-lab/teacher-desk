@@ -493,10 +493,10 @@ class CoolQueueTests(TelegramBase):
 
     def test_background_loop_sends_and_ends(self):
         import time
-        from desk import telegram
-        old = telegram.COOL_QUEUE_EVERY
-        telegram.COOL_QUEUE_EVERY = 0.05
-        self.addCleanup(setattr, telegram, "COOL_QUEUE_EVERY", old)
+        from desk.tg import cool   # 0.6.41: 쪽지 대기 처리는 desk/tg/cool.py 로 옮김
+        old = cool.COOL_QUEUE_EVERY
+        cool.COOL_QUEUE_EVERY = 0.05
+        self.addCleanup(setattr, cool, "COOL_QUEUE_EVERY", old)
         self.queue_one()
         self.bot.sync = False
         self.bot.start_cool_queue()

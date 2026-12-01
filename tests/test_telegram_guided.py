@@ -286,7 +286,7 @@ class TelegramGuidedTests(unittest.TestCase):
         button = self.last_button()
         self.assertIsNone(self.bot.handle_update(press(button, chat=6)))
         self.assertEqual(self.bot.dialog["step"], "time")
-        with patch("desk.telegram.rounded_now", return_value="14:05"):
+        with patch("desk.tg.dialog.rounded_now", return_value="14:05"):
             self.bot.handle_update(press(button))
         self.assertIn("14:05", self.fake.sent[-1]["text"])
         self.assertIn("오래된", self.bot.handle_update(press(button)))
