@@ -190,6 +190,19 @@ export function paraProps(doc, s) {
     return JSON.parse(r);
 }
 
+// 문단 여백·첫 줄: rhwp 는 읽을 때 화면 px, 넣을 때 1pt = 200 (한글 문단 여백은 HWPUNIT 의 2배로 저장)
+export const PARA_UNIT_PER_PT = 200;
+export const pxToPt = px => Math.round(px * 0.75 * 10) / 10;
+export function indentProps(doc, s, what, stepPt = 10) {
+    const p = paraProps(doc, s);
+    const left = Math.round(pxToPt(p.marginLeft) * PARA_UNIT_PER_PT), first = Math.round(pxToPt(p.indent) * PARA_UNIT_PER_PT);
+    const st = stepPt * PARA_UNIT_PER_PT;
+    if (what === 'in') return { indent: first + st };                 // 첫 줄 들여쓰기
+    if (what === 'out') return { indent: first - st };                // 첫 줄 내어쓰기 (나머지 줄이 들어감)
+    if (what === 'more') return { marginLeft: left + st };            // 왼쪽 여백 늘리기
+    return { marginLeft: Math.max(0, left - st) };                    // 왼쪽 여백 줄이기
+}
+
 export function applyChar(doc, s, props) {
     if (s.kind === 'para') return check(doc.applyCharFormat(s.sec, s.para, 0, doc.getParagraphLength(s.sec, s.para), J(props)));
     for (const [p, n] of cellParas(doc, s)) check(doc.applyCharFormatInCellByPath(s.sec, s.para, p, 0, n, J(props)));
