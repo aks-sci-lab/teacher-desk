@@ -1,0 +1,337 @@
+// 한글 편집기 (0.6.46) 핵심: rhwp(MIT, 브라우저 안 WASM) 의 HwpDocument 위에서 '칸' 단위로 읽고 고치기.
+// 칸 = 본문 문단 하나, 또는 표 칸 하나(칸 안 문단 여러 개). 안쪽에 표가 든 칸은 글 문단 하나씩.
+// 화면(DOM)을 쓰지 않아 node 로도 시험합니다 (tests/hwpedit-core.test.mjs).
+
+const J = JSON.stringify;
+export const PX_TO_HWPUNIT = 75;   // 96dpi 화면 1px = 7200/96 HWPUNIT
+
+// 두 글의 같은 앞·뒤는 두고 가운데만 바꿈 → 손대지 않은 글자의 모양(굵게·색)이 그대로 남음
+export function diff(a, b) {
+    const A = [...a], B = [...b];
+    let s = 0;
+    while (s < A.length && s < B.length && A[s] === B[s]) s++;
+    let e = 0;
+    while (e < A.length - s && e < B.length - s && A[A.length - 1 - e] === B[B.length - 1 - e]) e++;
+    return { off: s, del: A.length - s - e, ins: B.slice(s, B.length - e).join('') };
+}
+
+function check(res) {
+    const r = typeof res === 'string' ? JSON.parse(res) : res;
+    if (r && r.ok === false) throw new Error(r.error || r.reason || '이 칸은 고칠 수 없습니다');
+    return r;
+}
+
+function cellParaPath(s, i) {
+    const p = s.path.map(c => ({ ...c }));
+    p[p.length - 1].cellParaIndex = i;
+    return p;
+}
+
+function cellParaCount(doc, s) {
+    return doc.getCellParagraphCountByPath(s.sec, s.para, J(cellParaPath(s, 0)));
+}
+
+const grow = (b, x1, y1, x2, y2) => {
+    b.x1 = Math.min(b.x1, x1); b.y1 = Math.min(b.y1, y1);
+    b.x2 = Math.max(b.x2, x2); b.y2 = Math.max(b.y2, y2);
+};
+const box = () => ({ x1: 1e9, y1: 1e9, x2: 0, y2: 0 });
+
+// 한 쪽 안의 고칠 수 있는 칸 목록 (화면 좌표 x1·y1·x2·y2 는 쪽 SVG 와 같은 px)
+export function pageSlots(doc, page) {
+    const lay = JSON.parse(doc.getPageTextLayout(page));
+    const slots = new Map();
+    const bboxCache = new Map();
+    for (const r of lay.runs) {
+        if (r.charStart == null) continue;   // 글머리표·번호 같은 표시용 글자
+        let slot;
+        if (r.cellPath) {
+            const cell = cellParaPath({ path: r.cellPath }, 0);
+            const key = `c|${r.secIdx}|${r.parentParaIdx}|${J(cell)}`;
+            slot = slots.get(key);
+            if (!slot) {
+                slot = { key, kind: 'cell', sec: r.secIdx, para: r.parentParaIdx, path: cell, ...box(), paras: {} };
+                if (r.cellPath.length === 1) {   // 겉 표만 칸 테두리·줄·칸 번호를 알아 옴
+                    const tk = `${r.secIdx}|${r.parentParaIdx}|${r.controlIdx}`;
+                    if (!bboxCache.has(tk)) {
+                        try { bboxCache.set(tk, JSON.parse(doc.getTableCellBboxesAtPage(r.secIdx, r.parentParaIdx, r.controlIdx, page))); }
+                        catch { bboxCache.set(tk, []); }
+                    }
+                    const b = bboxCache.get(tk).find(c => c.cellIdx === r.cellIdx);
+                    if (b) Object.assign(slot, { cellBox: b, row: b.row, col: b.col, colSpan: b.colSpan, table: tk, ctrl: r.controlIdx });
+                }
+                slots.set(key, slot);
+            }
+            const i = r.cellPath[r.cellPath.length - 1].cellParaIndex;
+            grow(slot.paras[i] ||= box(), r.x, r.y, r.x + Math.max(r.w, 4), r.y + Math.max(r.h, 10));
+        } else {
+            const key = `p|${r.secIdx}|${r.paraIdx}`;
+            slot = slots.get(key);
+            if (!slot) slots.set(key, slot = { key, kind: 'para', sec: r.secIdx, para: r.paraIdx, ...box() });
+        }
+        grow(slot, r.x, r.y, r.x + Math.max(r.w, 4), r.y + Math.max(r.h, 10));
+    }
+    const all = [...slots.values()];
+    const out = [];
+    for (const s of all) {
+        if (s.kind !== 'cell') { out.push(s); continue; }
+        // 안쪽에 표가 든 칸(예: '협의 내용' 칸 속 평가표): 칸 통째로 바꾸면 표가 지워지므로 글 문단만 하나씩
+        const inner = all.filter(o => o !== s && o.kind === 'cell' && o.sec === s.sec && o.para === s.para && o.path.length > s.path.length
+            && s.path.every((c, i) => i === s.path.length - 1
+                ? o.path[i].controlIndex === c.controlIndex && o.path[i].cellIndex === c.cellIndex
+                : J(o.path[i]) === J(c)));
+        if (!inner.length) { out.push(s); continue; }
+        const holders = new Set(inner.map(o => o.path[s.path.length - 1].cellParaIndex));
+        for (const [i, b] of Object.entries(s.paras)) {
+            if (!holders.has(+i)) out.push({ ...s, key: `${s.key}|${i}`, kind: 'cellpara', idx: +i, cellBox: null, colBox: s.cellBox, ...b });
+        }
+        out.push({ ...s, kind: 'frame' });   // 이름 찾기용 (목록·화면에는 안 나옴)
+    }
+    // 글이 놓이는 폭(눈금줄 기준): 본문은 쪽 단, 표 칸은 칸 테두리
+    let cols = [];
+    try { cols = JSON.parse(doc.getPageInfo(page)).columns || []; } catch { /* 모름 */ }
+    for (const s of out) {
+        const cb = s.cellBox || s.colBox;
+        if (cb) { s.colX1 = cb.x; s.colX2 = cb.x + cb.w; }
+        else if (s.kind === 'para' && cols.length) {
+            const c = cols.find(c => s.x1 >= c.x - 2 && s.x1 <= c.x + c.width) || cols[0];
+            s.colX1 = c.x; s.colX2 = c.x + c.width;
+        }
+        if (s.cellBox) {
+            const b = s.cellBox;
+            Object.assign(s, { x1: b.x, y1: b.y, x2: b.x + b.w, y2: b.y + b.h });
+        }
+        s.page = page;
+        s.text = s.kind === 'frame' ? '' : readSlot(doc, s);
+    }
+    // 표 칸 이름 = 같은 줄 왼쪽의 짧은 글 칸 (예: '일 시' 옆 빈칸 → '일시')
+    for (const s of out) {
+        if (s.table == null || s.kind === 'para') continue;
+        const left = out.filter(o => o.kind === 'cell' && o.table === s.table && o.row === s.row && o.col < s.col && o.text.trim())
+            .sort((a, b) => b.col - a.col)[0];
+        if (left && left.text.trim().length <= 12) {
+            left.isLabel = true;
+            const words = left.text.trim().split(/\s+/);
+            s.label = words.every(w => [...w].length === 1) ? words.join('') : words.join(' ');   // '협 의 내 용' → '협의내용'
+        }
+        if (s.kind === 'cellpara' && s.label) s.label += ` · 문단 ${s.idx + 1}`;
+    }
+    return out.filter(s => s.kind !== 'frame');
+}
+
+export function slotLabel(s) {
+    if (s.label) return s.label;
+    if (s.kind === 'para') return s.text.trim() ? '본문' : '본문 (빈 줄)';
+    return s.path?.length > 1 ? '안쪽 표 칸' : '표 칸';
+}
+
+export function readSlot(doc, s) {
+    if (s.kind === 'para') {
+        const n = doc.getParagraphLength(s.sec, s.para);
+        return n ? doc.getTextRange(s.sec, s.para, 0, n) : '';
+    }
+    const one = i => {
+        const path = J(cellParaPath(s, i));
+        const n = doc.getCellParagraphLengthByPath(s.sec, s.para, path);
+        return n ? doc.getTextInCellByPath(s.sec, s.para, path, 0, n) : '';
+    };
+    if (s.kind === 'cellpara') return one(s.idx);
+    const out = [];
+    for (let i = 0, n = cellParaCount(doc, s); i < n; i++) out.push(one(i));
+    return out.join('\n');
+}
+
+const oneLine = t => t.replace(/\s*\n\s*/g, ' ');
+
+// 칸 글을 새 글로. 본문 문단·'문단 n' 은 한 줄(줄바꿈은 띄어쓰기로), 표 칸은 줄마다 문단
+export function writeSlot(doc, s, text) {
+    if (s.kind === 'para') {
+        const d = diff(readSlot(doc, s), oneLine(text));
+        if (d.del) check(doc.deleteText(s.sec, s.para, d.off, d.del));
+        if (d.ins) check(doc.insertText(s.sec, s.para, d.off, d.ins));
+        return;
+    }
+    if (s.kind === 'cellpara') {
+        const d = diff(readSlot(doc, s), oneLine(text));
+        const path = J(cellParaPath(s, s.idx));
+        if (d.del) check(doc.deleteTextInCellByPath(s.sec, s.para, path, d.off, d.del));
+        if (d.ins) check(doc.insertTextInCellByPath(s.sec, s.para, path, d.off, d.ins));
+        return;
+    }
+    const lines = text.split('\n');
+    let n = cellParaCount(doc, s);
+    while (n < lines.length) {   // 문단이 모자라면 마지막 문단 끝에서 나눔 (같은 문단 모양을 이어 씀)
+        const path = J(cellParaPath(s, n - 1));
+        check(doc.splitParagraphInCellByPath(s.sec, s.para, path, doc.getCellParagraphLengthByPath(s.sec, s.para, path)));
+        n++;
+    }
+    while (n > lines.length) {   // 남으면 마지막 문단을 앞 문단에 붙임
+        check(doc.mergeParagraphInCellByPath(s.sec, s.para, J(cellParaPath(s, n - 1))));
+        n--;
+    }
+    const old = readSlot(doc, s).split('\n');
+    for (let i = 0; i < lines.length; i++) {
+        const d = diff(old[i] || '', lines[i]);
+        const path = J(cellParaPath(s, i));
+        if (d.del) check(doc.deleteTextInCellByPath(s.sec, s.para, path, d.off, d.del));
+        if (d.ins) check(doc.insertTextInCellByPath(s.sec, s.para, path, d.off, d.ins));
+    }
+}
+
+// ---- 자주 쓰는 편집: 고른 칸 전체에 ----
+function cellParas(doc, s) {   // [[path 글, 글자 수]]
+    const idx = s.kind === 'cellpara' ? [s.idx] : [...Array(cellParaCount(doc, s)).keys()];
+    return idx.map(i => {
+        const path = J(cellParaPath(s, i));
+        return [path, doc.getCellParagraphLengthByPath(s.sec, s.para, path)];
+    });
+}
+
+export function charProps(doc, s) {
+    const r = s.kind === 'para' ? doc.getCharPropertiesAt(s.sec, s.para, 0)
+        : doc.getCellCharPropertiesAtByPath(s.sec, s.para, cellParas(doc, s)[0][0], 0);
+    return JSON.parse(r);
+}
+
+export function paraProps(doc, s) {
+    const r = s.kind === 'para' ? doc.getParaPropertiesAt(s.sec, s.para)
+        : doc.getCellParaPropertiesAtByPath(s.sec, s.para, cellParas(doc, s)[0][0]);
+    return JSON.parse(r);
+}
+
+// 문단 여백·첫 줄: rhwp 는 읽을 때 화면 px, 넣을 때 1pt = 200 (한글 문단 여백은 HWPUNIT 의 2배로 저장)
+export const PARA_UNIT_PER_PT = 200;
+export const pxToPt = px => Math.round(px * 0.75 * 10) / 10;
+// 눈금줄에서 끈 자리(쪽 px, 단 왼쪽 기준) → 문단 모양 값. first = 첫 줄 시작, rest = 둘째 줄부터 시작, right = 오른쪽 여백
+// rhwp: 들여쓰기(indent>0) 면 첫 줄 = 왼쪽 여백 + indent, 내어쓰기(indent<0) 면 둘째 줄부터 = 왼쪽 여백 + |indent|
+export function rulerMarks(p) {
+    return { first: p.marginLeft + Math.max(p.indent, 0), rest: p.marginLeft + Math.max(-p.indent, 0), right: p.marginRight };
+}
+export function rulerProps(m) {
+    const u = px => Math.round(Math.max(0, px) * 0.75) * PARA_UNIT_PER_PT;   // 1pt 단위로 맞춤
+    const left = Math.min(m.first, m.rest);
+    return { marginLeft: u(left), indent: u(m.first - left) - u(m.rest - left), marginRight: u(m.right) };
+}
+
+export function indentProps(doc, s, what, stepPt = 10) {
+    const p = paraProps(doc, s);
+    const left = Math.round(pxToPt(p.marginLeft) * PARA_UNIT_PER_PT), first = Math.round(pxToPt(p.indent) * PARA_UNIT_PER_PT);
+    const st = stepPt * PARA_UNIT_PER_PT;
+    if (what === 'in') return { indent: first + st };                 // 첫 줄 들여쓰기
+    if (what === 'out') return { indent: first - st };                // 첫 줄 내어쓰기 (나머지 줄이 들어감)
+    if (what === 'more') return { marginLeft: left + st };            // 왼쪽 여백 늘리기
+    return { marginLeft: Math.max(0, left - st) };                    // 왼쪽 여백 줄이기
+}
+
+export function applyChar(doc, s, props) {
+    if (s.kind === 'para') return check(doc.applyCharFormat(s.sec, s.para, 0, doc.getParagraphLength(s.sec, s.para), J(props)));
+    for (const [p, n] of cellParas(doc, s)) check(doc.applyCharFormatInCellByPath(s.sec, s.para, p, 0, n, J(props)));
+}
+
+export function applyPara(doc, s, props) {
+    if (s.kind === 'para') return check(doc.applyParaFormat(s.sec, s.para, J(props)));
+    for (const [p] of cellParas(doc, s)) check(doc.applyParaFormatInCellByPath(s.sec, s.para, p, J(props)));
+}
+
+function needTable(s) {
+    if (s.table == null) throw new Error('표 칸을 먼저 누르세요 (안쪽 표는 아직 안 됩니다)');
+    return s.table.split('|').map(Number);
+}
+
+function tableWidth(doc, sec, para, ctrl) {
+    const cells = JSON.parse(doc.getTableCellBboxes(sec, para, ctrl, 0));
+    const x1 = Math.min(...cells.map(c => c.x)), x2 = Math.max(...cells.map(c => c.x + c.w));
+    return { cells, w: x2 - x1 };
+}
+
+// 칸을 더해도 표 너비는 그대로 (한글처럼 쪽 밖으로 넘치지 않게): 모든 칸 너비를 같은 비율로 줄임
+function keepWidth(doc, sec, para, ctrl, before) {
+    const { cells, w } = tableWidth(doc, sec, para, ctrl);
+    if (!(w > before + 1)) return;
+    const k = before / w;
+    // 모든 칸을 같은 비율로 (합친 칸이 없는 표만 여기 옴 — plainTable)
+    const deltas = cells.map(c => ({ cellIdx: c.cellIdx, widthDelta: Math.round((c.w * k - c.w) * PX_TO_HWPUNIT) }));
+    if (deltas.length) check(doc.resizeTableCells(sec, para, ctrl, J(deltas)));
+}
+
+// rhwp 0.9.1 은 칸이 합쳐진 표에 줄·칸을 더하거나 지우면 열 너비가 틀어짐 (학교 교과협의록 서식으로 확인) → 그런 표는 막음
+export function hasMerged(doc, sec, para, ctrl) {
+    return JSON.parse(doc.getTableCellBboxes(sec, para, ctrl, 0)).some(c => c.colSpan > 1 || c.rowSpan > 1);
+}
+function plainTable(doc, s) {
+    const t = needTable(s);
+    if (hasMerged(doc, ...t)) throw new Error('칸이 합쳐진 표는 줄·칸 추가/지우기를 아직 막아 두었습니다 (표 모양이 틀어짐). 이 표는 한글에서 고쳐 주세요.');
+    return t;
+}
+
+export const TABLE = {
+    rowBelow(doc, s) { const [a, b, c] = plainTable(doc, s); return check(doc.insertTableRow(a, b, c, s.row, true)); },
+    deleteRow(doc, s) { const [a, b, c] = plainTable(doc, s); return check(doc.deleteTableRow(a, b, c, s.row)); },
+    colRight(doc, s) {
+        const [a, b, c] = plainTable(doc, s);
+        const before = tableWidth(doc, a, b, c).w;
+        check(doc.insertTableColumn(a, b, c, s.col + (s.colSpan || 1) - 1, true));
+        keepWidth(doc, a, b, c, before);
+    },
+    deleteCol(doc, s) { const [a, b, c] = plainTable(doc, s); return check(doc.deleteTableColumn(a, b, c, s.col)); },
+    mergeRight(doc, s) {
+        const [a, b, c] = needTable(s);
+        const end = s.col + (s.colSpan || 1);
+        const cols = Math.max(...JSON.parse(doc.getTableCellBboxes(a, b, c, 0)).map(x => x.col + x.colSpan));
+        if (end >= cols) throw new Error('맨 오른쪽 칸이라 합칠 오른쪽 칸이 없습니다');
+        return check(doc.mergeTableCells(a, b, c, s.row, s.col, s.row, end));
+    },
+    // 칸 경계 끌기 (한글처럼 세로 선을 끌어 너비 바꾸기): 경계 x 의 왼쪽 칸들은 dx 만큼 넓게, 오른쪽 칸들은 좁게.
+    // 맨 오른쪽 선이면 표 너비가 바뀜. 칸이 합쳐진 표도 됨 (rhwp resizeTableCells 로 확인)
+    resizeBorder(doc, table, x, dx) {
+        const [a, b, c] = table.split('|').map(Number);
+        const cells = JSON.parse(doc.getTableCellBboxes(a, b, c, 0));
+        const left = cells.filter(k => Math.abs(k.x + k.w - x) < 1.5), right = cells.filter(k => Math.abs(k.x - x) < 1.5);
+        if (!left.length) throw new Error('칸 경계를 찾지 못했습니다');
+        const MIN = 12;   // 칸이 너무 좁아지지 않게 (px)
+        dx = Math.max(dx, MIN - Math.min(...left.map(k => k.w)));
+        if (right.length) dx = Math.min(dx, Math.min(...right.map(k => k.w)) - MIN);
+        const d = Math.round(dx * PX_TO_HWPUNIT);
+        if (!d) return;
+        return check(doc.resizeTableCells(a, b, c, J([...left.map(k => ({ cellIdx: k.cellIdx, widthDelta: d })),
+            ...right.map(k => ({ cellIdx: k.cellIdx, widthDelta: -d }))])));
+    },
+    newTable(doc, s, rows = 3, cols = 3) {
+        if (s.kind !== 'para') throw new Error('본문 줄을 누른 뒤 표를 넣으세요 (그 줄 끝에 생깁니다)');
+        return check(doc.createTable(s.sec, s.para, doc.getParagraphLength(s.sec, s.para), rows, cols));
+    },
+};
+
+// ---- rhwp 불러오기: 글루(rhwp.js)는 앱 안 web/vendor, 28MB WASM 은 jsdelivr 에서 받아 지문(SHA-256) 확인 뒤 씀 ----
+export const RHWP_VERSION = '0.9.1';
+export const RHWP_WASM_URL = `https://cdn.jsdelivr.net/npm/@rhwp/core@${RHWP_VERSION}/rhwp_bg.wasm`;
+export const RHWP_WASM_SHA256 = 'e2e56dfd387ffee5b0995d23e4a0086001407f12a045820eb61bd6a506c9abc1';
+
+let loading = null;
+export function loadRhwp(progress = () => {}) {
+    loading ||= (async () => {
+        const mod = await import('../../vendor/rhwp/rhwp.js');
+        let ctx = null, last = '';
+        globalThis.measureTextWidth ||= (font, text) => {   // 예전 판 rhwp 가 찾는 글자 폭 재기
+            ctx ||= document.createElement('canvas').getContext('2d');
+            if (font !== last) { ctx.font = font; last = font; }
+            return ctx.measureText(text).width;
+        };
+        progress('한글 엔진 받는 중… (처음 한 번 28MB)');
+        let res;
+        try {
+            res = await fetch(RHWP_WASM_URL, { cache: 'force-cache' });
+        } catch {
+            throw new Error('한글 엔진을 받지 못했습니다. 인터넷 연결(cdn.jsdelivr.net)을 확인하세요.');
+        }
+        if (!res.ok) throw new Error(`한글 엔진을 받지 못했습니다 (${res.status})`);
+        const bytes = new Uint8Array(await res.arrayBuffer());
+        const hash = [...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))].map(b => b.toString(16).padStart(2, '0')).join('');
+        if (hash !== RHWP_WASM_SHA256) throw new Error('받은 한글 엔진 파일이 예상과 달라 쓰지 않았습니다 (지문 불일치).');
+        progress('한글 엔진 준비 중…');
+        await mod.default({ module_or_path: bytes });
+        return mod;
+    })();
+    loading.catch(() => { loading = null; });
+    return loading;
+}
