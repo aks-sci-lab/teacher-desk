@@ -156,7 +156,6 @@ class Editor {
         this.saveBtn = tile('save', '저장', 'Alt+S', () => this.save(), { cls: '.main', tip: '저장 — 원본은 그대로 두고 새 파일(_고침)로' });
         this.undoBtn = tile('undo', '되돌리기', 'Ctrl+Z', () => this.undo(), { need: () => this.history.length > 0 || '되돌릴 것이 없어요' });
         this.redoBtn = tile('redo', '다시 실행', 'Ctrl+Shift+Z', () => this.redo(), { need: () => this.future.length > 0 || '다시 할 것이 없어요' });
-        this.zoomText = el('span.hwp-zoom-val');
         const placeSel = el('div.hwp-seg', { role: 'group', 'aria-label': '막대 자리' }, ...PLACES.map(([v, n]) =>
             el('button', { type: 'button', dataset: { place: v }, title: `편집 막대를 문서 ${n}에`, onclick: () => this.place(v) }, n)));
         this.picked = el('div.hwp-picked', el('span.small.muted', '문서에서 글이나 표 칸을 누르세요.'));
@@ -174,8 +173,6 @@ class Editor {
                 tile('down', '받기', 'Alt+V', () => this.downloadCopy(), { tip: '지금 모양 그대로 내 PC 로 받기' }),
                 tile('open', '불러오기', 'Alt+O', () => pickLocal(), { tip: '내 PC 의 다른 한글 파일 열기' }),
                 this.undoBtn, this.redoBtn),
-                el('div.hwp-line', el('span.muted', '쪽 크기'), el('button.hwp-mini', { type: 'button', title: '작게 보기', onclick: () => this.zoom(-0.1) }, '－'),
-                    this.zoomText, el('button.hwp-mini', { type: 'button', title: '크게 보기', onclick: () => this.zoom(0.1) }, '＋')),
                 el('div.hwp-line', el('span.muted', '막대 자리'), placeSel)),
             grp('고른 곳', '', this.picked, el('div.hwp-tools',
                 tile('edit', '글 고치기', 'Enter', () => this.cur && this.edit(this.curSlot()), { need: needSlot, tip: '고른 칸 글 고치기 (칸을 두 번 눌러도 됨)' }),
@@ -213,6 +210,13 @@ class Editor {
         clear(this.pane, this.wrap);
         this.place(barPlace(), true);
         this.desk.addEventListener('click', e => { if (e.target === this.desk) this.closeBox(); });
+        // Ctrl+마우스 휠 = 문서만 확대·축소 (브라우저 전체 확대는 막음)
+        this.desk.addEventListener('wheel', e => {
+            if (!(e.ctrlKey || e.metaKey) || !this.doc) return;
+            e.preventDefault();
+            this.wheelAcc = (this.wheelAcc || 0) + e.deltaY;
+            if (Math.abs(this.wheelAcc) >= 60) { this.zoom(this.wheelAcc < 0 ? 0.1 : -0.1); this.wheelAcc = 0; }
+        }, { passive: false });
         let spyQueued = false;
         this.desk.addEventListener('scroll', () => { if (!spyQueued) { spyQueued = true; requestAnimationFrame(() => { spyQueued = false; this.spy(); }); } }, { passive: true });
         this.pane.addEventListener('keydown', e => this.key(e));
@@ -344,7 +348,6 @@ class Editor {
         let size = '–';
         if (s) try { size = `${(charProps(this.doc, s).fontSize / 100).toFixed(1).replace(/\.0$/, '')}pt`; } catch { /* 모름 */ }
         this.size.textContent = size;
-        this.zoomText.textContent = `${Math.round(this.scale * 100)}%`;
         this.tableNote.textContent = s && s.table != null && this.merged(s) ? '이 표는 합쳐진 칸이 있어 줄·칸 추가/지우기를 막았어요. 셀 합치기·글 고치기는 됩니다.' : '';
     }
 
@@ -560,6 +563,15 @@ class Editor {
             if (!this.ruler) this.desk.append(this.ruler = el('div.hwp-ruler', { style: `width:${info.width * this.scale}px` }));
             this.desk.append(el('div.hwp-page', { style: `width:${info.width * this.scale}px;height:${info.height * this.scale}px` }, inner));
         }
+        // 아래쪽 배율 막대 (문서 오른쪽 아래에 늘 보임)
+        this.zoomBar = el('div.hwp-zoombar',
+            el('button', { type: 'button', title: '쪽 맞춤 — 한 쪽이 화면에 다 보이게', onclick: () => this.fit('page') }, '쪽 맞춤'),
+            el('button', { type: 'button', title: '폭 맞춤 — 쪽 너비를 화면 폭에', onclick: () => this.fit('width') }, '폭 맞춤'),
+            el('span.sep'),
+            el('button', { type: 'button', title: '작게 (Ctrl+마우스 휠 아래)', 'aria-label': '작게', onclick: () => this.zoom(-0.1) }, '－'),
+            el('button.pct', { type: 'button', title: '100% 로', onclick: () => this.zoomTo(1) }, `${Math.round(this.scale * 100)}%`),
+            el('button', { type: 'button', title: '크게 (Ctrl+마우스 휠 위)', 'aria-label': '크게', onclick: () => this.zoom(0.1) }, '＋'));
+        this.desk.append(this.zoomBar);
         this.desk.scrollTop = y;
         this.mark();
     }
@@ -757,7 +769,24 @@ class Editor {
         this.redraw();
     }
 
-    zoom(d) { this.scale = Math.min(2, Math.max(0.5, Math.round((this.scale + d) * 100) / 100)); this.render(); this.refreshTools(); }
+    // 화면 배율 (한글처럼): −/+ 는 10%씩, Ctrl+마우스 휠, 폭 맞춤·쪽 맞춤. 보던 자리가 화면 가운데에 남게
+    zoom(d) { this.zoomTo(Math.round((this.scale + d) * 10) / 10); }
+    zoomTo(v) {
+        v = Math.min(3, Math.max(0.3, Math.round(v * 100) / 100));
+        if (v === this.scale || !this.doc) return;
+        const dk = this.desk;
+        const fy = (dk.scrollTop + dk.clientHeight / 2) / Math.max(1, dk.scrollHeight), fx = (dk.scrollLeft + dk.clientWidth / 2) / Math.max(1, dk.scrollWidth);
+        this.scale = v;
+        this.render();
+        dk.scrollTop = fy * dk.scrollHeight - dk.clientHeight / 2;
+        dk.scrollLeft = fx * dk.scrollWidth - dk.clientWidth / 2;
+        this.refreshTools();
+    }
+    fit(kind) {
+        const info = JSON.parse(this.doc.getPageInfo(this.curSlot()?.page || 0));
+        const w = (this.desk.clientWidth - 32) / info.width, h = (this.desk.clientHeight - 60) / info.height;
+        this.zoomTo(kind === 'page' ? Math.min(w, h) : w);
+    }
 
     // 고치는 상자가 열려 있으면 그 글을 먼저 넣고 내보냄 (적용을 안 눌러도 빠지지 않게, 리뷰 반영)
     bytes() {

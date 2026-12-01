@@ -1829,3 +1829,9 @@ mark { background: #fff1a8; color: inherit; border-radius: 3px; padding: 0 1px; 
 .hwp-colgrip { position: absolute; width: 8px; cursor: col-resize; z-index: 3; }
 .hwp-colgrip::after { content: ''; position: absolute; left: 3px; top: 0; bottom: 0; width: 2px; background: transparent; }
 .hwp-colgrip:hover::after, .hwp-colgrip.drag::after { background: var(--accent); }
+/* 배율 막대: 문서 오른쪽 아래에 붙어 있음 (한글 상태 표시줄의 배율처럼) */
+.hwp-zoombar { position: sticky; bottom: 8px; z-index: 7; margin: 0 4px 0 auto; width: max-content; display: flex; align-items: center; gap: 2px; padding: 3px 4px; background: var(--surface); border: 1px solid var(--line-strong); border-radius: 8px; box-shadow: 0 2px 8px rgba(0,0,0,.12); font-size: var(--t-xs); }
+.hwp-zoombar button { border: 0; background: none; padding: 3px 8px; border-radius: 5px; font: inherit; color: var(--ink); cursor: pointer; }
+.hwp-zoombar button:hover { background: var(--surface-2); }
+.hwp-zoombar .pct { min-width: 4.2em; font-weight: 700; font-variant-numeric: tabular-nums; }
+.hwp-zoombar .sep { width: 1px; height: 16px; background: var(--line); margin: 0 2px; }
