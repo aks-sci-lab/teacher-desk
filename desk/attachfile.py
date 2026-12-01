@@ -20,7 +20,7 @@ import time
 from datetime import datetime
 from pathlib import Path
 
-from . import fileorg
+from . import cloudsync, fileorg
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS attach_files (
@@ -28,6 +28,7 @@ CREATE TABLE IF NOT EXISTS attach_files (
     item_id INTEGER,                 -- 그 첨부가 붙어 온 쪽지 (못 찾으면 NULL)
     name TEXT NOT NULL,              -- 파일 이름
     src TEXT,                        -- 받은 곳 (쿨메신저 저장 폴더)
+    src_size INTEGER, src_mtime REAL, -- 받은 파일의 크기·시각 (같은 이름으로 새로 받은 파일과 구별)
     path TEXT NOT NULL,              -- 지금 있는 곳
     category TEXT,                   -- 분류 폴더 이름 ('' = 받은 파일)
     how TEXT,                        -- 낱말 · AI · 받은 파일
@@ -36,6 +37,7 @@ CREATE TABLE IF NOT EXISTS attach_files (
 CREATE INDEX IF NOT EXISTS attach_files_item ON attach_files(item_id);
 """
 START_META = "cool_attach_sort_since"   # 이 시각 뒤에 생긴 파일만 (켠 시각)
+FAILED = "옮기지 못함"
 INBOX_DIR = "받은 파일"                  # 분류를 못 정한 파일
 SETTLE_SECONDS = 120                     # 아직 받는 중일 수 있는 파일은 기다림
 SCAN_SECONDS = 60
@@ -82,7 +84,8 @@ class Filer:
         ensure_schema(db)
 
     def enabled(self):
-        return bool(self.config["cool_attach_sort"] and self.config["folderdoc_folder"])
+        # 다른 PC 가 쓰는 중(드라이브 읽기 전용)이면 기록이 버려지므로 옮기지 않음 (수집·금요일 정리와 같음)
+        return bool(self.config["cool_attach_sort"] and self.config["folderdoc_folder"]) and not cloudsync.paused()
 
     # ---- 들어갈 곳 정하기
     def _target(self, files, it):
@@ -122,8 +125,24 @@ class Filer:
         if not root.is_dir():
             return []
         with self.lock:
-            done = {r["src"] for r in self.db.query("SELECT src FROM attach_files WHERE src IS NOT NULL")}
-            files = [Path(p) for p in files if str(p) not in done and Path(p).is_file()]
+            # 이미 다룬 파일 (같은 자리·크기·시각): 옮기지 못한 파일을 1분마다 다시 기록하지 않게.
+            # 옮긴 뒤 같은 이름으로 새로 받은 파일은 크기·시각이 달라 다시 다룸
+            # 옮기지 못한 파일은 다음에 다시 해 봄 (기록은 한 줄만, 실패 알림도 처음 한 번만)
+            rows = self.db.query("SELECT src, src_size, src_mtime, how FROM attach_files WHERE src IS NOT NULL")
+            done = {(r["src"], r["src_size"], r["src_mtime"]) for r in rows if r["how"] != FAILED}
+            failed = {(r["src"], r["src_size"], r["src_mtime"]) for r in rows if r["how"] == FAILED}
+            stats, todo = {}, []
+            for p in map(Path, files):
+                try:
+                    if not p.is_file():
+                        continue
+                    s = p.stat()
+                except OSError:
+                    continue
+                if (str(p), s.st_size, s.st_mtime) not in done:
+                    stats[p] = s
+                    todo.append(p)
+            files = todo
             if not files:
                 return []
             target, by_year = self._target(files, item)
@@ -138,12 +157,19 @@ class Filer:
                     dst = fileorg._free_name(dst_dir / p.name, set())
                     shutil.move(str(p), str(dst))       # 다른 드라이브(구글 드라이브 등)면 복사 뒤 원본 지움
                 except (OSError, fileorg.OrgError) as e:
+                    key = (str(p), stats[p].st_size, stats[p].st_mtime)
+                    if key in failed:
+                        continue
                     self.db.log(f"쿨메신저 첨부를 업무 폴더로 옮기지 못함: {type(e).__name__}", "warn")
-                    dst, cat, how = p, "", "옮기지 못함"
+                    dst, cat, how = p, "", FAILED
+                if how != FAILED:   # 다시 해 봐서 옮김: 예전 실패 기록은 지움
+                    self.db.execute("DELETE FROM attach_files WHERE src = ? AND src_size = ? AND src_mtime = ? AND how = ?",
+                                    (str(p), stats[p].st_size, stats[p].st_mtime, FAILED))
                 rec = {"item_id": (item or {}).get("id"), "name": dst.name, "src": str(p), "path": str(dst),
+                       "src_size": stats[p].st_size, "src_mtime": stats[p].st_mtime,
                        "category": cat, "how": how, "at": datetime.now().strftime("%Y-%m-%d %H:%M")}
-                self.db.execute("INSERT INTO attach_files(item_id, name, src, path, category, how, at) "
-                                "VALUES(:item_id, :name, :src, :path, :category, :how, :at)", rec)
+                self.db.execute("INSERT INTO attach_files(item_id, name, src, src_size, src_mtime, path, category, how, at) "
+                                "VALUES(:item_id, :name, :src, :src_size, :src_mtime, :path, :category, :how, :at)", rec)
                 out.append({**rec, "where": where_text(rec, root)})
             if out:
                 self.db.log(f"쿨메신저 첨부 {len(out)}개를 업무 폴더로 분류함")
@@ -153,13 +179,18 @@ class Filer:
     def find_item(self, name):
         """파일 이름이 글에 적힌 가장 최근 쿨메신저 쪽지."""
         base = original_name(name)
+        # 파일 이름의 _ · % 가 아무 글자로 읽히지 않게 (예: '안내_1.hwp' 가 '안내A1.hwp' 쪽지에 붙지 않게)
         for it in self.db.query("SELECT id, title, body, ai_summary FROM items WHERE source = 'cool' "
-                                "AND (body LIKE ? OR body LIKE ?) ORDER BY id DESC LIMIT 1",
-                                (f"%{name}%", f"%{base}%")):
+                                "AND (instr(body, ?) > 0 OR instr(body, ?) > 0) ORDER BY id DESC LIMIT 1",
+                                (name, base)):
             return dict(it)
         return None
 
     def scan(self, now=None):
+        if not self.config["cool_attach_sort"]:
+            if self.db.get_meta(START_META) is not None:   # 끄면 기준 시각을 지워, 다시 켤 때 그 뒤 파일만
+                self.db.execute("DELETE FROM meta WHERE key = ?", (START_META,))
+            return 0
         if not self.enabled() or not self.download_dir:
             return 0
         folder = self.download_dir()

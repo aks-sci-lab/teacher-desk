@@ -3396,10 +3396,12 @@ class Bot:
         notes = []
         if sent < len(pics):
             notes.append(f"그림 {len(pics) - sent}장은 보내지 못했습니다")
-        if others:
+        if others and not where:
             notes.append(f"다른 첨부 {others}개는 PC 의 받은 파일 폴더에 받아 두었습니다")
-        if notes:
-            self.send(f"📷 {label}: " + ", ".join(notes) + ".", buttons=[[{"text": "📄 첨부 PDF 로 보기", "callback_data": f"pdf:{item_id}"},
+        elif others:
+            notes.append(f"다른 첨부 {others}개도 받았습니다")
+        if notes or where:
+            self.send(f"📷 {label}: " + (", ".join(notes) + "." if notes else "그림을 보냈습니다.") + where, buttons=[[{"text": "📄 첨부 PDF 로 보기", "callback_data": f"pdf:{item_id}"},
                                 {"text": "📎 첨부 받기", "callback_data": f"ca:{item_id}"}]] if others else None)
         return sent
 

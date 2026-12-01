@@ -25,8 +25,8 @@ DEFAULTS = {
     "coolmessenger_folder": "",    # (선택) 쿨메신저가 받은 파일을 저장하는 폴더
     "edufine_folder": "",
     "folderdoc_folder": "",        # 0.6.0 문서 작성: 색인할 업무 폴더 (누를 때만 색인)
-    "fileorg_weekly": True,
-    "cool_attach_sort": True,      # 0.6.36 쿨메신저 첨부를 받으면 업무 폴더의 학년도/분류 폴더로 옮김        # 0.6.35 매주 금요일 방과 후 AI 분류 미리보기를 텔레그램으로 (옮기기는 누를 때만)
+    "fileorg_weekly": True,        # 0.6.35 매주 금요일 방과 후 AI 분류 미리보기를 텔레그램으로 (옮기기는 누를 때만)
+    "cool_attach_sort": True,      # 0.6.36 쿨메신저 첨부를 받으면 업무 폴더의 학년도/분류 폴더로 옮김
     # 실시간 감시 (쿨메신저 쪽지 파일·폴더가 바뀌면 바로 수집), 몇 초마다 살펴볼지
     "watch_enabled": True,
     "watch_interval": 20,

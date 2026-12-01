@@ -181,8 +181,10 @@ def index_folder(db, folder, summarize=None, progress=None, stop=None, resummari
         stat = None
         try:
             stat = p.stat()
-            old = db.one("SELECT size, mtime, hash, summary, error, text FROM folder_files WHERE path = ?", (rel,))
+            old = db.one("SELECT size, mtime, hash, summary, error, text, indexed_at FROM folder_files WHERE path = ?", (rel,))
             same = old and old["size"] == stat.st_size and old["mtime"] == stat.st_mtime
+            if same and _retry_failed(old):
+                same = False   # 0.6.36 예전에 열지 못한 동기화 파일: 시간이 지나면 다시 읽어 봄
             if not same and needs_download(stat, stream):
                 # 0.6.36 열면 내려받는 파일: 옮긴 파일은 크기·시각으로 알아보고(열지 않음), 큰 파일은 건너뛰고,
                 # 한 번에 STREAM_READS_PER_INDEX 개까지 (다시 누르면 이어서)
@@ -193,6 +195,11 @@ def index_folder(db, folder, summarize=None, progress=None, stop=None, resummari
                         _tags_follow(db, moved, rel)
                         st["moved"] = st.get("moved", 0) + 1
                         continue
+                if stat.st_size > STREAM_MAX_BYTES and old:
+                    # 이미 색인한 문서가 커짐: 예전 본문·요약이 검색·초안에 쓰이지 않게 비움
+                    _mark_failed(db, rel, key, stat, f"{STREAM_MAX_BYTES // (1024 * 1024)}MB 넘는 동기화 파일이라 읽지 않음")
+                    st["errors"] += 1
+                    continue
                 if stat.st_size > STREAM_MAX_BYTES or remote_reads >= STREAM_READS_PER_INDEX:
                     st["cloud_later"] = st.get("cloud_later", 0) + 1
                     continue
@@ -206,11 +213,7 @@ def index_folder(db, folder, summarize=None, progress=None, stop=None, resummari
         except OSError as e:
             if stat is not None and needs_download(stat, stream):
                 # 0.6.36 동기화 파일을 열지 못함: 기록해 두어 다음에 같은 파일로 한도를 다 쓰지 않게 (파일이 바뀌면 다시)
-                db.execute("INSERT INTO folder_files(path, folder, size, mtime, error, indexed_at) VALUES(?,?,?,?,?,?) "
-                           "ON CONFLICT(path) DO UPDATE SET size = excluded.size, mtime = excluded.mtime, "
-                           "error = excluded.error, indexed_at = excluded.indexed_at",
-                           (rel, key, stat.st_size, stat.st_mtime, f"열지 못함 ({e.strerror or type(e).__name__})",
-                            datetime.now().strftime("%Y-%m-%d %H:%M")))
+                _mark_failed(db, rel, key, stat, f"열지 못함 ({e.strerror or type(e).__name__})")
                 st["errors"] += 1
             continue
         if not old:
@@ -301,6 +304,28 @@ def low_priority():
 
 THREAD_MODE_BACKGROUND_BEGIN = 0x00010000
 THREAD_MODE_BACKGROUND_END = 0x00020000
+
+
+RETRY_FAILED_HOURS = 6   # 열지 못한 동기화 파일을 다시 읽어 볼 간격
+
+
+def _retry_failed(old):
+    if not (old["error"] or "").startswith("열지 못함"):
+        return False
+    try:
+        at = datetime.strptime(old["indexed_at"] or "", "%Y-%m-%d %H:%M")
+    except ValueError:
+        return True
+    return (datetime.now() - at).total_seconds() >= RETRY_FAILED_HOURS * 3600
+
+
+def _mark_failed(db, rel, key, stat, error):
+    """0.6.36 동기화 파일을 읽지 않거나 못 읽음: 오류만 남기고 예전 해시·본문·요약은 비움
+    (바뀐 뒤 읽기에 성공하면 새로 색인되고, 예전 내용이 검색·초안에 쓰이지 않게)."""
+    db.execute("INSERT INTO folder_files(path, folder, size, mtime, error, indexed_at) VALUES(?,?,?,?,?,?) "
+               "ON CONFLICT(path) DO UPDATE SET size = excluded.size, mtime = excluded.mtime, hash = NULL, text = '', "
+               "summary = NULL, chars = 0, error = excluded.error, indexed_at = excluded.indexed_at",
+               (rel, key, stat.st_size, stat.st_mtime, error, datetime.now().strftime("%Y-%m-%d %H:%M")))
 
 
 def _moved_by_stat(db, stat, rel, present):
