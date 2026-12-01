@@ -37,6 +37,7 @@ ID_MANAGER_OPEN = 3016                     # 메인 창: 메시지관리함 열�
 ID_LIST, ID_INBOX, ID_SAVE_ALL = 3195, 4337, 3320   # 메시지관리함: 쪽지 목록, 받은메시지, 모든파일 저장
 DOWNLOAD_KEY = r"Software\Jiransoft\CoolMsg50\Option\GetFile"   # DownPath: 쿨메신저가 받은 파일을 두는 폴더
 SAVE_WAIT, SETTLE = 60.0, 2.0
+LIST_WAIT = 6.0
 ATTACH_LIMIT = 10
 BODY_CLASS = "Chrome_RenderWidgetHostHWND"
 OPEN_WAIT, CLOSE_WAIT = 6.0, 10.0
@@ -119,10 +120,22 @@ class WinUI:
         return not self.is_locked() and winui.idle_seconds() >= IDLE_BEFORE_SEND
 
     def main_window(self):
-        for h in winui.top_windows(EXE, visible_only=False):   # 트레이로 숨긴 메인 창도
+        """쿨메신저 메인 창 (조직도 SysTreeView32 3013 이 있는 창). 트레이로 숨긴 메인 창도 찾음.
+        0.6.40: 미리 숨겨 만들어 둔 메시지관리함에도 같은 번호의 조직도가 들어 있는 것으로 보여, 예전에는 그 숨은 관리함을
+        메인 창으로 알고 앞으로 띄웠음 → 답장 보낼 때도 빈 메시지관리함만 뜨고 "앞으로 가져오지 못했습니다"로 멈춤 (학교 PC).
+        메시지관리함(쪽지 목록 3195 가 있는 창)은 빼고, 보이는 창을 먼저 고름."""
+        found = []
+        for h in winui.top_windows(EXE, visible_only=False):
             tree = winui.item(h, ID_TREE)
-            if tree and winui.class_name(tree) == "SysTreeView32":
-                return h
+            if not tree or winui.class_name(tree) != "SysTreeView32":
+                continue
+            lv = winui.item(h, ID_LIST)
+            if lv and winui.class_name(lv) == "SysListView32":
+                continue
+            found.append(h)
+        found.sort(key=lambda h: not winui.is_visible(h))
+        if found:
+            return found[0]
         raise SendError("쿨메신저가 켜져 있지 않거나 로그인 전입니다. 쿨메신저를 켜고 로그인해 주세요.")
 
     def compose_windows(self):
@@ -231,33 +244,63 @@ class WinUI:
 class WinAttachUI(WinUI):
     """첨부 받기: 메시지관리함에서 그 쪽지를 골라 [모든파일 저장]."""
 
+    def managers(self, visible_only=True):
+        """메시지관리함 창들 (쪽지 목록 SysListView32 3195 가 있는 쿨메신저 최상위 창)."""
+        out = []
+        for h in winui.top_windows(EXE, visible_only=visible_only):
+            lv = winui.item(h, ID_LIST)
+            if lv and winui.class_name(lv) == "SysListView32":
+                out.append(h)
+        return out
+
     def manager_window(self, main):
-        def find():
-            for h in winui.top_windows(EXE, visible_only=False):
-                lv = winui.item(h, ID_LIST)
-                if lv and winui.class_name(lv) == "SysListView32":
-                    return h
-            return None
-        h = find()
-        if h:
-            return h
+        """보이는 메시지관리함을 쓰고, 없으면 메인 창의 [메시지관리함] 단추로 엶.
+        0.6.40: 쿨메신저는 메시지관리함 창을 미리 숨겨 만들어 두는데, 예전에는 그 숨은 창을 찾아 억지로 보이게(ShowWindow) 해서
+        목록·내용이 빈 메시지관리함만 뜨고 멈췄음 (학교 PC 2026-12-01). 숨은 창은 건드리지 않고 쿨메신저가 직접 열게 함."""
+        found = self.managers()
+        if found:
+            return found[0]
         if not winui.click_checked(winui.item(main, ID_MANAGER_OPEN), main):
             raise SendError("쿨메신저 메시지관리함을 열지 못했습니다.")
         end = time.monotonic() + OPEN_WAIT
         while time.monotonic() < end:
             time.sleep(0.3)
-            h = find()
-            if h:
+            found = self.managers()
+            if found:
                 time.sleep(0.8)
-                return h
+                return found[0]
         raise SendError("쿨메신저 메시지관리함이 열리지 않았습니다.")
+
+    def close_manager(self, manager):
+        """빈 목록으로 열린 메시지관리함을 닫음 (쓰는 글이 없는 창이라 닫아도 잃는 것 없음). 닫혔으면 True."""
+        winui.close_window(manager)
+        end = time.monotonic() + 3
+        while time.monotonic() < end:
+            if not winui.is_window(manager) or not winui.is_visible(manager):
+                return True
+            time.sleep(0.2)
+        return False
 
     def show_inbox(self, manager):
         if not winui.bring_front(manager):
             raise SendError("메시지관리함을 앞으로 가져오지 못했습니다.")
         if not winui.click_checked(winui.item(manager, ID_INBOX), manager):
             raise SendError("메시지관리함의 [받은메시지]를 누르지 못했습니다.")
+        end = time.monotonic() + LIST_WAIT   # 목록이 채워질 때까지 (쪽지가 많으면 늦게 채워짐)
         time.sleep(1.0)
+        while time.monotonic() < end and not self.rows(manager):
+            time.sleep(0.5)
+
+    def state(self):
+        """멈췄을 때 기록에 남길 창 모습 (내용 없이 개수만)."""
+        try:
+            shown, every = self.managers(), self.managers(visible_only=False)
+            rows = len(self.rows(shown[0])) if shown else 0
+            fg = winui.foreground()
+            mine = fg in winui.top_windows(EXE, visible_only=False)
+            return f"관리함 보임 {len(shown)}·숨음 {len(every) - len(shown)}, 목록 {rows}줄, 맨 앞 창 쿨메신저 {'예' if mine else '아니오'}"
+        except Exception:
+            return ""
 
     def rows(self, manager):
         return winui.list_rows(winui.item(manager, ID_LIST), columns=4, limit=1000)
@@ -390,6 +433,14 @@ def fetch_attachments(title, received_at, sender="", ui=None, log=None, names=()
         manager = ui.manager_window(main)
         ui.show_inbox(manager)
         rows = ui.rows(manager)
+        if not rows:   # 목록이 비어 있으면 (예전에 억지로 띄운 빈 창이 남아 있을 때 등) 닫고 쿨메신저가 새로 열게 한 번 더
+            if not ui.close_manager(manager):
+                raise SendError("메시지관리함 목록이 비어 있습니다. PC 의 메시지관리함 창을 닫은 뒤 다시 해 주세요.")
+            manager = ui.manager_window(main)
+            ui.show_inbox(manager)
+            rows = ui.rows(manager)
+        if not rows:
+            raise SendError("메시지관리함 받은메시지 목록이 비어 있습니다. PC 의 메시지관리함 창을 닫은 뒤 다시 해 주세요.")
         found = match_rows(rows, title, received_at, sender)
         if not found:
             raise SendError("메시지관리함 받은메시지에서 그 쪽지를 찾지 못했습니다 (오래되어 목록에 없거나 지워졌을 수 있음).")
@@ -409,8 +460,13 @@ def fetch_attachments(title, received_at, sender="", ui=None, log=None, names=()
             log(f"쿨메신저 첨부 {len(new)}개를 받았습니다 (텔레그램 요청)"
                 + (f", 같은 이름이 있어 {len(renamed)}개는 날짜를 붙여 저장" if renamed else ""))
         return new[:ATTACH_LIMIT]
-    except winui.Unsupported as e:
-        raise SendError(str(e))
+    except (SendError, winui.Unsupported) as e:   # 0.6.40 어디서 멈췄는지 기록에 (예전에는 텔레그램 답에만 있어 사용 기록으로 알 수 없었음)
+        if log and not isinstance(e, Busy):
+            info = getattr(ui, "state", lambda: "")()
+            log(f"쿨메신저 첨부 받기 멈춤: {e}" + (f" ({info})" if info else ""), "warn")
+        if isinstance(e, winui.Unsupported):
+            raise SendError(str(e))
+        raise
     finally:
         _lock.release()
 
