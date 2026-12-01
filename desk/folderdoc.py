@@ -521,7 +521,7 @@ def _line_score(line, qgrams):
     return s
 
 
-def compact_materials(db, paths, task, names=(), budget=COMPACT_CHARS, extras=()):
+def compact_materials(db, paths, task, names=(), budget=COMPACT_CHARS, extras=(), cap=COMPACT_MAX):
     """파일마다 작업과 관계있는 줄(작업 낱말이 겹치거나 날짜·숫자·'제출' 같은 말이 든 줄)만 골라 짧게.
     AI 요약이 있으면 요약 줄도 후보. 원래 순서는 지키고, 같은 줄은 한 번만. 학생 이름은 가림.
     extras: 선생님이 텔레그램으로 보낸 참고자료 [{"name", "text"}] (0.6.11). 선생님이 직접 고른 자료라
@@ -534,7 +534,7 @@ def compact_materials(db, paths, task, names=(), budget=COMPACT_CHARS, extras=()
     rows += [{"name": e["name"], "text": e["text"], "summary": "", "whole": True} for e in extras if e.get("text")]
     if not rows:
         return ""
-    budget = min(COMPACT_MAX, budget + EXTRA_CHARS * sum(r["whole"] for r in rows))
+    budget = min(cap, budget + EXTRA_CHARS * sum(r["whole"] for r in rows))
     each = budget // len(rows)
     parts, seen = [], set()
     for i, r in enumerate(rows, 1):

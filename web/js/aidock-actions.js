@@ -5,7 +5,7 @@
 // - 결석계: [저장] 또는 양식으로 열기 / 조퇴·외출증: 학부모 확인·사유가 필요해 발급 양식을 채워서 엶
 import { api } from './api.js';
 import { el, clear, download } from './ui.js';
-import { showView } from './shell.js';
+import { showView, emit } from './shell.js';
 import { openEventForm } from './views/calendar.js';
 import { openForm as openPassForm } from './views/passes.js';
 import { openAbsenceForm, openAbsence } from './views/absence.js';
@@ -79,15 +79,17 @@ function undoButton(label, fn, status, ctx) {
 // ---------------------------------------------------------------- 📅 일정·마감
 function eventCard(plan, ctx) {
     const date = el('input', { type: 'date', value: plan.date || '' });
+    const end = el('input', { type: 'date', value: plan.end_date || '' });   // 리뷰 반영: '12/7~12/9' 같은 기간 일정
     const time = el('input', { type: 'time', value: plan.time || '' });
     const kind = el('select', el('option', { value: 'event', selected: plan.event_kind !== 'deadline' }, '일정'),
         el('option', { value: 'deadline', selected: plan.event_kind === 'deadline' }, '마감'));
     const text = input(plan.text, { maxLength: 300, placeholder: '예: 학년 협의회' });
     const go = el('button.btn.primary.small', { type: 'button' }, '달력에 등록');
-    const more = el('button.btn.small', { type: 'button', onclick: () => openEventForm({ date: date.value, time: time.value,
+    const more = el('button.btn.small', { type: 'button', onclick: () => openEventForm({ date: date.value, end_date: end.value, time: time.value,
         kind: kind.value, category: plan.category, text: text.value }) }, '일정 양식으로');
     const c = card('📅 달력에 일정 넣기', warnList(plan),
-        el('div.dock-card-row', field('날짜', date), field('시각', time), field('종류', kind)), field('내용', text),
+        el('div.dock-card-row', field('날짜', date), field('끝 날짜 (없어도 됨)', end), field('시각', time), field('종류', kind)),
+        field('내용', text),
         el('div.dock-card-btns', go, more));
     go.onclick = runner(c.status, ctx)(go, async () => {
         if (!date.value) throw new Error('날짜를 골라 주세요.');
@@ -95,10 +97,12 @@ function eventCard(plan, ctx) {
         const body = { date: date.value, kind: kind.value, text: text.value.trim(),
             category: kind.value === 'deadline' ? '제출·마감' : (plan.category === '제출·마감' ? '참고' : plan.category || '참고') };
         if (time.value) body.time = time.value;
+        if (end.value && end.value > date.value) body.end_date = end.value;
         const ev = await api.post('/api/events', body);
+        emit('data-changed');
         go.remove();
-        done(c.status, ctx, `✅ ${day(ev.date)}${ev.time ? ' ' + ev.time : ''} ${ev.text} — ${ev.kind === 'deadline' ? '마감' : '일정'}으로 등록했습니다.`,
-            undoButton('되돌리기', () => api.del(`/api/events/${ev.id}`), c.status, ctx),
+        done(c.status, ctx, `✅ ${day(ev.date)}${ev.end_date ? `~${day(ev.end_date)}` : ''}${ev.time ? ' ' + ev.time : ''} ${ev.text} — ${ev.kind === 'deadline' ? '마감' : '일정'}으로 등록했습니다.`,
+            undoButton('되돌리기', async () => { await api.del(`/api/events/${ev.id}`); emit('data-changed'); }, c.status, ctx),
             el('button.btn.small', { type: 'button', onclick: () => showView('calendar') }, '달력 열기'));
     });
     return c.node;
@@ -113,9 +117,10 @@ function todoCard(plan, ctx) {
     go.onclick = runner(c.status, ctx)(go, async () => {
         if (!text.value.trim()) throw new Error('할 일 내용을 적어 주세요.');
         const t = await api.post('/api/todos', { text: text.value.trim(), date: date.value || null });
+        emit('data-changed');   // 리뷰 반영: 열린 브리핑의 할 일 목록도 바로
         go.remove();
         done(c.status, ctx, `✅ 할 일에 넣었습니다: ${t.text}${t.date ? ` (${day(t.date)})` : ''}`,
-            undoButton('되돌리기', () => api.del(`/api/todos/${t.id}`), c.status, ctx),
+            undoButton('되돌리기', async () => { await api.del(`/api/todos/${t.id}`); emit('data-changed'); }, c.status, ctx),
             el('button.btn.small', { type: 'button', onclick: () => showView('today') }, '브리핑 열기'));
     });
     return c.node;

@@ -68,7 +68,8 @@ def folder_context(db, question, folder=None, files=FOLDER_FILES, budget=FOLDER_
     paths = [f["path"] for f in found if f["score"] >= FOLDER_MIN]
     if not paths:
         return "", []
-    return folderdoc.compact_materials(db, paths, question, budget=budget), paths
+    # 리뷰 반영: 문서 작성의 상한(COMPACT_MAX)에 막혀 채팅에서 늘린 참고량이 그대로였음 → 채팅은 정한 만큼
+    return folderdoc.compact_materials(db, paths, question, budget=budget, cap=budget), paths
 
 
 def build_prompt(question, screen="", view="", history=(), today=None, folder="", lim=None):
@@ -145,6 +146,7 @@ def prune(db, now=None):
 def conversations(db, limit=30):
     """최근 대화 목록: 첫 질문·마지막 때·몇 번."""
     ensure_log(db)
+    prune(db)   # 리뷰 반영: 새로 저장하지 않아도 60일 지난 대화는 읽을 때 정리
     rows = db.query("SELECT conv, MIN(id) AS first, MAX(at) AS at, COUNT(*) AS n FROM chat_log "
                     "GROUP BY conv ORDER BY MAX(id) DESC LIMIT ?", (limit,))
     out = []
@@ -156,6 +158,7 @@ def conversations(db, limit=30):
 
 def turns_of(db, conv, limit=200):
     ensure_log(db)
+    prune(db)
     rows = db.query("SELECT id, at, q, a, screen, note, kind FROM chat_log WHERE conv = ? ORDER BY id DESC LIMIT ?",
                     (conv, limit))
     return [{**r, "screen": bool(r["screen"])} for r in reversed(rows)]

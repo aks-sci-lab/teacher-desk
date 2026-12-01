@@ -43,6 +43,15 @@ class PlanTests(unittest.TestCase):
         self.assertIn("토요일입니다.", p["warn"])
         self.assertIn("날짜", plan("학년 협의회 일정 넣어줘")["warn"][0])
 
+    def test_time_colon_and_missing_date(self):
+        """리뷰 반영: '15:00' 의 ':' 를 내용 구분으로 자르지 않음, 날짜 없는 결석계도 카드로."""
+        p = plan("내일 15:00 협의회 일정 넣어 줘")
+        self.assertEqual((p["kind"], p["date"], p["time"]), ("event", "2026-12-02", "15:00"))
+        self.assertEqual(plan("내일 할 일 추가: 15:30 상담")["text"], "15:30 상담")
+        p = plan("7번 병결 결석계 써줘")
+        self.assertEqual((p["kind"], p["start_date"], p["end_date"]), ("absence", "2026-12-01", "2026-12-01"))
+        self.assertIn("날짜를 말하지 않아 오늘로 넣었습니다.", p["warn"])
+
     def test_todo(self):
         self.assertEqual(plan("할 일에 생기부 점검 추가해줘")["text"], "생기부 점검")
         p = plan("내일 할 일 추가: 상담 일지 정리")
@@ -173,6 +182,17 @@ class ChatApiTests(unittest.TestCase):
         self.assertIn("나: 오늘 날씨", sent)
         self.assertTrue(sent.endswith("그럼 내일은?"))
 
+    def test_external_history_checked_piece_by_piece(self):
+        """리뷰 반영: 외부 AI 로 앞 대화를 붙일 때 받은 쪽지를 그대로 붙여 넣으면 막음."""
+        from desk.collect import add_text_item
+        add_text_item(self.env.db, "cool", "2학년 수행평가 성적은 12월 5일까지 교무실로 제출해 주세요", title="성적 제출 안내")
+        with patch("desk.cliai.ask", return_value="답") as m:
+            status, body = self.req("POST", "/api/ai/question", {
+                "provider": "claude_cli", "question": "그럼 내일은?", "confirmed": True,
+                "history": [{"q": "2학년 수행평가 성적은 12월 5일까지 교무실로 제출해 주세요", "a": "네"}]})
+        self.assertEqual(status, 400)
+        self.assertFalse(m.called)
+
 
 class PruneTests(unittest.TestCase):
     def test_old_turns_removed(self):
@@ -181,6 +201,10 @@ class PruneTests(unittest.TestCase):
             sidechat.save_turn(env.db, "old", "q", "a", now=datetime(2026, 8, 1))
             sidechat.save_turn(env.db, "new", "q", "a", now=datetime(2026, 12, 1))
             self.assertEqual([c["conv"] for c in sidechat.conversations(env.db)], ["new"])
+            sidechat.save_turn(env.db, "stale", "q", "a", now=datetime(2026, 8, 1))   # 리뷰 반영: 읽을 때도 정리
+            with patch("desk.sidechat.prune", wraps=sidechat.prune) as pr:
+                self.assertEqual([c["conv"] for c in sidechat.conversations(env.db)], ["new"])
+                self.assertTrue(pr.called)
         finally:
             env.close()
 

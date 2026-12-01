@@ -249,10 +249,11 @@ function build() {
             } else if (g === 'browser') {
                 answer = await askBrowser(text, { progress: m => { pending.body.textContent = m; } });
             } else {
-                const history = turns.filter(t => !t.screen).slice(-4).map(({ q, a }) => ({ q, a }));
+                // 리뷰 반영: 같은 AI 로 나눈 일반 질문만 이어 붙임 (로컬 AI 대화가 외부로 자동으로 가지 않게)
+                const history = turns.filter(t => !t.screen && t.provider === g).slice(-4).map(({ q, a }) => ({ q, a }));
                 answer = (await api.post('/api/ai/question', { provider: g, question: text, confirmed, history })).text;
             }
-            turns.push({ q: text, a: answer, screen });
+            turns.push({ q: text, a: answer, screen, provider: screen ? '' : g });
             saveTurn(text, answer, { screen, note: [model, notes].filter(Boolean).join(' · ') });
             pending.node.classList.remove('wait');
             pending.body.textContent = answer;

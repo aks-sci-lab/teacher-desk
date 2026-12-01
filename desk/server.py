@@ -2033,6 +2033,13 @@ def ai_question(app, q, body):
         qq, aa = (t.get("q") or "") if isinstance(t.get("q"), str) else "", (t.get("a") or "") if isinstance(t.get("a"), str) else ""
         lines += [f"나: {qq[:400]}" if qq else "", f"AI: {aa[:400]}" if aa else ""]
     lines = [x for x in lines if x]
+    if lines and provider != "local":
+        # 리뷰 반영: 앞 대화를 붙이면 복사한 쪽지·공문이 '자료 복사' 검사를 빠져나갈 수 있음 → 합치기 전에 하나씩 검사
+        try:
+            for piece in [question] + [x.split(": ", 1)[1] for x in lines]:
+                providers.check_public(app.db, app.config, piece)
+        except ai.AIError as e:
+            raise ApiError(400, str(e)) from e
     if lines:
         question = ("[앞 대화]\n" + "\n".join(lines) + "\n\n[이번 질문]\n" + question)[-providers.MAX_QUESTION:]
     try:

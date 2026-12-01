@@ -66,12 +66,15 @@ def _today(today):
 P_DO_MID = re.compile(r"(?:넣어|추가해|등록해|잡아|적어|기록해|저장해|만들어|써|작성해|보내|전해|전달해|발급해|끊어|정리해)\s*(?:줘|주세요|줄래)")
 
 
+P_SPLIT = re.compile(r"(?<!\d)[:：]|[:：](?!\d)")   # 내용 구분 ':' (리뷰 반영: '15:00' 같은 시각의 ':' 는 빼고)
+
+
 def is_command(text):
     """시키는 말인가 (묻는 말·설명 요청은 아님). 따옴표 안·':' 뒤의 내용은 보지 않음."""
     t = (text or "").strip()
     if not t or len(t) > 2000:
         return False
-    head = re.split(r"[:：]", P_QUOTE.sub(" ", t), maxsplit=1)[0].strip().splitlines()[0] if t else ""
+    head = P_SPLIT.split(P_QUOTE.sub(" ", t), maxsplit=1)[0].strip().splitlines()[0] if t else ""
     if P_ASK.search(head):
         return False
     return bool(P_DO.search(head) or P_DO_MID.search(head))
@@ -143,7 +146,7 @@ def plan_event(text, today):
 def plan_todo(text, today):
     if not P_TODO.search(text):
         return None
-    head, colon, after = re.split(r"([:：])", text, maxsplit=1) if re.search(r"[:：]", text) else (text, "", "")
+    head, colon, after = re.split(f"({P_SPLIT.pattern})", text, maxsplit=1) if P_SPLIT.search(text) else (text, "", "")
     start, _, time, rest = _cut_dates_times(head, today)
     rest = after if colon and after.strip() else rest
     rest = _josa_end(_strip_tail(P_TODO_WORDS.sub(" ", _strip_tail(rest))))
@@ -206,7 +209,7 @@ def plan_absence(db, text, today, config):
     if re.search(r"어제", text) and not found:
         found = [(0, 0, today - timedelta(days=1), None)]
     start = found[0][2] if found else today
-    end = found[0][3] or (found[1][2] if len(found) > 1 else None) or start
+    end = (found[0][3] if found else None) or (found[1][2] if len(found) > 1 else None) or start
     kind = next((k for k, rx in P_ABS_TYPE if rx.search(text)), "")
     warn = []
     if not who["name"]:
