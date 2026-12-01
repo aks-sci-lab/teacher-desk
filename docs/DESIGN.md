@@ -271,3 +271,9 @@
 - 종류: year(학년도 폴더 또는 고친 날), category(정리 폴더), work(AI '업무 이름', 앞 학년도 빼서 해마다 같은 태그), word(기본 낱말 목록·선생님 태그가 이름에 있거나 내용 앞 2만 자에 2번 이상(두 글자는 3번), AI 핵심어, 최대 6개, 겹치는 낱말은 긴 쪽만), user. 뺀 자동 태그는 hidden=1 로 남겨 다시 붙이지 않음. 재료 지문(`file_tag_state`)이 같으면 건너뜀.
 - 관련 파일: 같은 태그 가중치 합(업무 3·분류 2·내 태그 2·낱말 1, 학년도 제외). 더 이른 학년도이면서 업무·분류가 같으면 '지난 학년도 같은 업무'.
 - AI 채팅창 파일 찾기(`/api/filetags/find`): 찾아 달라는 말 + 파일 낱말이면 AI 를 부르지 않고 규칙으로(색인 BM25 + 태그 일치, '양식'이면 양식 폴더·한글·워드 먼저, '작년·재작년·올해·NNNN학년도' 학년도 거르기). '업무 폴더도 참고'는 업무자료 AI 로만(일반 질문 길로는 업무 폴더 글을 보내지 않음).
+
+## 사용량 줄이기 (0.6.39, 선생님 2026-12-01 "Pc 사용량과 개발을 위한 클로드 사용량 점검")
+- 실측(학교 PC desk.log 11/20~12/01): CLI 호출 평소 하루 7~36번, 12/01 70번(파일 정리 AI 상한 20번 지킴). 11/30 1,664번은 0.6.32 뒤 재발 없음.
+- Claude CLI(`cliai.CLAUDE_LIGHT`): `--tools "" --strict-mcp-config --disable-slash-commands --no-session-persistence --system-prompt <짧은 영어>`. 진짜 안내문(한국어)은 표준 입력 그대로(윈도우 cmd 가 명령 줄의 긴 한국어·줄바꿈을 깨뜨릴 수 있음). 'unknown option' 이면 옵션 없이 한 번 더, 앱을 끌 때까지 그대로. 모델은 선생님 설정 그대로(요약·분류는 haiku 를 추천만).
+- 전용 창·인쇄 창(`window.LIGHT_FLAGS`): `--disable-extensions --disable-sync --disable-component-update --disable-background-networking --disable-default-apps`. 이미 받아진 폴더(data/app-window)는 지우지 않음.
+- 실시간 감시(`Watcher(hold=)`): 파일 정리가 옮기는 동안(`fileorg.running`) 쉼. 끝난 뒤 평소처럼 한 번 기다렸다 수집하므로 그 사이 온 쪽지도 놓치지 않음.

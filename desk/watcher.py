@@ -54,8 +54,9 @@ def signature(config):
 
 
 class Watcher:
-    def __init__(self, db, config, collector, interval=None):
+    def __init__(self, db, config, collector, interval=None, hold=None):
         self.db, self.config, self.collector = db, config, collector
+        self.hold = hold      # 0.6.39 참이면 쉼: 파일 정리가 파일을 옮기는 중 (반쯤 옮긴 모습을 수집하지 않게)
         self.interval = interval or max(5, int(config.get("watch_interval", 15) or 15))
         self.stop_event = threading.Event()
         self.thread = None
@@ -71,6 +72,11 @@ class Watcher:
         """한 번 살펴보기. 수집했으면 그 결과, 아니면 None."""
         if not self.enabled:
             self.last = self.pending = None
+            return None
+        if self.hold and self.hold():
+            # 학교 PC 에서 1,100여 개를 옮기는 사이 감시가 수집을 시작해 55초 걸렸음.
+            # 옮기기가 끝나면 경로를 바꿔 두므로, 끝난 뒤 한 번 수집하면 다시 읽을 것이 거의 없음.
+            self.pending = None
             return None
         sig = signature(self.config)
         if self.last is None:          # 켠 직후에는 지금 모습을 기준으로 (밀린 것은 예약 수집이 처리)

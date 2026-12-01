@@ -142,7 +142,7 @@ def run(args, config, db):
     app.item_ai.start_auto()   # AI 가 켜져 있으면 새 수신 항목을 뒤에서 자동 요약
     scheduler = Scheduler(db, config, collector)
     scheduler.start()
-    watcher = Watcher(db, config, collector)
+    watcher = Watcher(db, config, collector, hold=lambda: app.fileorg.running)   # 0.6.39 파일 옮기는 동안 쉼
     watcher.start()
     app.watcher = watcher
     bot.start()
