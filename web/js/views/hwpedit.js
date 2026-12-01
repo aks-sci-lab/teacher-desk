@@ -7,7 +7,7 @@ import { api } from '../api.js';
 import { el, clear, toast, guarded, download } from '../ui.js';
 import { openTab, on, activeTabInfo } from '../shell.js';
 import { setDockHelper } from '../aidock.js';
-import { loadRhwp, pageSlots, readSlot, writeSlot, slotLabel, charProps, paraProps, indentProps, pxToPt, PARA_UNIT_PER_PT, applyChar, applyPara, hasMerged, TABLE } from '../hwp/core.js';
+import { loadRhwp, pageSlots, readSlot, writeSlot, slotLabel, charProps, paraProps, indentProps, rulerMarks, rulerProps, pxToPt, PARA_UNIT_PER_PT, applyChar, applyPara, hasMerged, TABLE } from '../hwp/core.js';
 
 const COLORS = [['#000000', '검정'], ['#c0392b', '빨강'], ['#1f4e79', '파랑'], ['#00875a', '초록'], ['#7f7f7f', '회색']];
 const editors = new Map();   // 탭 id → 편집기 (AI 채팅창이 지금 탭의 고른 칸을 알게)
@@ -127,6 +127,15 @@ class Editor {
     build() {
         this.desk = el('div.hwp-desk', { tabIndex: 0, 'aria-label': '문서' }, el('div.hwp-empty', '한글 엔진을 준비하는 중…'));
         this.state = el('span.hwp-state');
+        this.pages = el('span');
+        // 한글 제목 표시줄처럼: 문서 그림 + 이름(확장자는 꼬리표) / 어디 파일인지 · 쪽 수 / 저장 상태
+        const stem = this.src.name.replace(/\.hwpx?$/i, '');
+        const dir = this.src.path ? this.src.path.split('/').slice(0, -1).join(' › ') : '';
+        const where = this.src.copy ? '양식 — 복사본으로 열림 (원본 그대로)' : this.src.path ? `업무 폴더${dir ? ` › ${dir}` : ''}`
+            : this.src.output ? '만든 문서' : '내 PC 에서 연 파일';
+        this.fileHead = el('div.hwp-file', { title: this.src.path || this.src.name },
+            el('span.hwp-file-ico', this.ext.toUpperCase()),
+            el('div.hwp-file-text', el('b', stem), el('span.hwp-file-where', where, ' · ', this.pages), this.state));
         this.tools = [];   // [단추, 쓸 수 있는지(slot) → true | '까닭', 눌림 상태(slot) → bool]
         const tile = (ico, label, keys, fn, opt = {}) => {
             const btn = el(`button.hwp-tool${opt.cls || ''}`, { type: 'button', 'aria-label': label, onclick: guarded(fn) },
@@ -159,7 +168,7 @@ class Editor {
         this.list = el('div.hwp-list');
         const grp = (name, keys, ...kids) => el('section.hwp-grp', el('h4', name, keys ? el('kbd', keys) : null), el('div.hwp-grp-body', ...kids));
         const panel = el('aside.hwp-panel',
-            el('div.hwp-file', el('b', { title: this.src.name }, this.src.name), this.state),
+            this.fileHead,
             grp('파일', '', el('div.hwp-tools',
                 this.saveBtn,
                 tile('down', '받기', 'Alt+V', () => this.downloadCopy(), { tip: '지금 모양 그대로 내 PC 로 받기' }),
@@ -220,7 +229,76 @@ class Editor {
     }
 
     // 단추를 지금 고른 곳에 맞게: 못 쓰면 흐리게(풍선말에 까닭), 켜진 서식은 눌린 모양
+    // ---- 눈금줄 (한글 위쪽 눈금자처럼): 고른 문단의 첫 줄 ▽ · 왼쪽 △ · 오른쪽 ◁ 를 끌어 여백·들여쓰기 (선생님 "눈금줄로 정렬") ----
+    drawRuler() {
+        const r = this.ruler;
+        if (!r || !this.doc) return;
+        const s = this.curSlot();
+        const page = s ? s.page : 0;
+        const info = JSON.parse(this.doc.getPageInfo(page));
+        const k = this.scale;
+        const x1 = s?.colX1 ?? info.bodyLeft, x2 = s?.colX2 ?? info.bodyRight;
+        clear(r);
+        r.append(el('div.hwp-ruler-in', { style: `left:${x1 * k}px;width:${(x2 - x1) * k}px` }));
+        // 1cm 마다 눈금·숫자, 0.5cm 짧은 눈금 (글 폭 왼쪽이 0)
+        const cm = 96 / 2.54;
+        for (let i = -Math.floor(x1 / cm * 2); x1 + i * cm / 2 <= info.width; i++) {
+            const x = (x1 + i * cm / 2) * k;
+            if (x < 0) continue;
+            const whole = i % 2 === 0;
+            r.append(el(`span.hwp-tick${whole ? '.cm' : ''}`, { style: `left:${x}px` }, whole && i > 0 ? el('small', String(i / 2)) : null));
+        }
+        if (!s) { r.title = '문서에서 문단이나 칸을 누르면 여백·들여쓰기 표시가 나와요'; return; }
+        r.title = '';
+        let p;
+        try { p = paraProps(this.doc, s); } catch { return; }
+        const m = rulerMarks(p);
+        const tip = el('span.hwp-ruler-tip');
+        const mark = (kind, label) => {
+            const pos = () => (kind === 'right' ? x2 - m.right : x1 + m[kind]) * k;
+            const h = el(`span.hwp-mark-${kind}`, { title: `${label} — 끌어서 맞추기`, role: 'slider', 'aria-label': label, style: `left:${pos()}px` });
+            h.addEventListener('pointerdown', e => {
+                e.preventDefault();
+                h.setPointerCapture(e.pointerId);
+                const base = r.getBoundingClientRect().left;
+                const move = ev => {
+                    const x = Math.min(x2, Math.max(x1, (ev.clientX - base) / k));
+                    if (kind === 'right') m.right = Math.max(0, x2 - x); else m[kind] = x - x1;
+                    if (kind !== 'right' && m[kind] > x2 - x1 - m.right - 20) m[kind] = x2 - x1 - m.right - 20;   // 오른쪽 여백을 넘지 않게
+                    h.style.left = `${pos()}px`;
+                    tip.style.left = h.style.left;
+                    tip.textContent = `${label} ${pxToPt(kind === 'right' ? m.right : m[kind]).toFixed(0)}pt`;
+                    this.guide(ev.clientX);
+                };
+                const up = () => {
+                    h.removeEventListener('pointermove', move);
+                    h.removeEventListener('pointerup', up);
+                    this.guide(null);
+                    tip.textContent = '';
+                    const props = rulerProps(m), now = rulerProps(rulerMarks(p));
+                    const diff = Object.fromEntries(Object.entries(props).filter(([kk, v]) => v !== now[kk]));
+                    if (Object.keys(diff).length) guarded(() => this.tool(x => applyPara(this.doc, x, diff)))();
+                };
+                h.addEventListener('pointermove', move);
+                h.addEventListener('pointerup', up);
+            });
+            return h;
+        };
+        r.append(mark('first', '첫 줄 시작'), mark('rest', '왼쪽 여백(둘째 줄부터)'), mark('right', '오른쪽 여백'), tip);
+    }
+
+    // 끄는 동안 문서 위에 세로 안내선
+    guide(clientX) {
+        this.guideEl?.remove();
+        this.guideEl = null;
+        if (clientX == null) return;
+        const d = this.desk.getBoundingClientRect();
+        this.guideEl = el('div.hwp-guide', { style: `left:${clientX - d.left + this.desk.scrollLeft}px;top:${this.desk.scrollTop}px;height:${this.desk.clientHeight}px` });
+        this.desk.append(this.guideEl);
+    }
+
     refreshTools() {
+        this.drawRuler();
         const s = this.doc ? this.curSlot() : null;
         for (const [btn, need, on] of this.tools) {
             const ok = this.doc ? need(s) : '문서를 여는 중';
@@ -430,6 +508,7 @@ class Editor {
         const y = this.desk.scrollTop;
         clear(this.desk);
         this.slots = [];
+        this.ruler = null;
         for (let p = 0; p < this.doc.pageCount(); p++) {
             const info = JSON.parse(this.doc.getPageInfo(p));
             const inner = el('div.hwp-inner', { style: `width:${info.width}px;height:${info.height}px;transform:scale(${this.scale})` });
@@ -443,6 +522,7 @@ class Editor {
                     ondblclick: e => { e.stopPropagation(); this.edit(s); },
                 }));
             }
+            if (!this.ruler) this.desk.append(this.ruler = el('div.hwp-ruler', { style: `width:${info.width * this.scale}px` }));
             this.desk.append(el('div.hwp-page', { style: `width:${info.width * this.scale}px;height:${info.height * this.scale}px` }, inner));
         }
         this.desk.scrollTop = y;
@@ -472,7 +552,8 @@ class Editor {
     }
 
     status() {
-        this.state.textContent = this.dirty ? '고친 것 있음 · 저장 전' : `${this.doc.pageCount()}쪽 · ${this.ext.toUpperCase()}`;
+        this.state.textContent = this.dirty ? '● 저장하지 않은 고침' : this.savedRev ? '✓ 저장됨' : '고친 것 없음';
+        this.pages.textContent = `${this.doc.pageCount()}쪽`;
         this.state.classList.toggle('dirty', !!this.dirty);
         this.refreshTools();
         this.tab.setTitle(`${this.dirty ? '● ' : '✎ '}${this.src.name}`);

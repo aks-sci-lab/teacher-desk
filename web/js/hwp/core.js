@@ -83,11 +83,20 @@ export function pageSlots(doc, page) {
         if (!inner.length) { out.push(s); continue; }
         const holders = new Set(inner.map(o => o.path[s.path.length - 1].cellParaIndex));
         for (const [i, b] of Object.entries(s.paras)) {
-            if (!holders.has(+i)) out.push({ ...s, key: `${s.key}|${i}`, kind: 'cellpara', idx: +i, cellBox: null, ...b });
+            if (!holders.has(+i)) out.push({ ...s, key: `${s.key}|${i}`, kind: 'cellpara', idx: +i, cellBox: null, colBox: s.cellBox, ...b });
         }
         out.push({ ...s, kind: 'frame' });   // 이름 찾기용 (목록·화면에는 안 나옴)
     }
+    // 글이 놓이는 폭(눈금줄 기준): 본문은 쪽 단, 표 칸은 칸 테두리
+    let cols = [];
+    try { cols = JSON.parse(doc.getPageInfo(page)).columns || []; } catch { /* 모름 */ }
     for (const s of out) {
+        const cb = s.cellBox || s.colBox;
+        if (cb) { s.colX1 = cb.x; s.colX2 = cb.x + cb.w; }
+        else if (s.kind === 'para' && cols.length) {
+            const c = cols.find(c => s.x1 >= c.x - 2 && s.x1 <= c.x + c.width) || cols[0];
+            s.colX1 = c.x; s.colX2 = c.x + c.width;
+        }
         if (s.cellBox) {
             const b = s.cellBox;
             Object.assign(s, { x1: b.x, y1: b.y, x2: b.x + b.w, y2: b.y + b.h });
@@ -193,6 +202,17 @@ export function paraProps(doc, s) {
 // 문단 여백·첫 줄: rhwp 는 읽을 때 화면 px, 넣을 때 1pt = 200 (한글 문단 여백은 HWPUNIT 의 2배로 저장)
 export const PARA_UNIT_PER_PT = 200;
 export const pxToPt = px => Math.round(px * 0.75 * 10) / 10;
+// 눈금줄에서 끈 자리(쪽 px, 단 왼쪽 기준) → 문단 모양 값. first = 첫 줄 시작, rest = 둘째 줄부터 시작, right = 오른쪽 여백
+// rhwp: 들여쓰기(indent>0) 면 첫 줄 = 왼쪽 여백 + indent, 내어쓰기(indent<0) 면 둘째 줄부터 = 왼쪽 여백 + |indent|
+export function rulerMarks(p) {
+    return { first: p.marginLeft + Math.max(p.indent, 0), rest: p.marginLeft + Math.max(-p.indent, 0), right: p.marginRight };
+}
+export function rulerProps(m) {
+    const u = px => Math.round(Math.max(0, px) * 0.75) * PARA_UNIT_PER_PT;   // 1pt 단위로 맞춤
+    const left = Math.min(m.first, m.rest);
+    return { marginLeft: u(left), indent: u(m.first - left) - u(m.rest - left), marginRight: u(m.right) };
+}
+
 export function indentProps(doc, s, what, stepPt = 10) {
     const p = paraProps(doc, s);
     const left = Math.round(pxToPt(p.marginLeft) * PARA_UNIT_PER_PT), first = Math.round(pxToPt(p.indent) * PARA_UNIT_PER_PT);
