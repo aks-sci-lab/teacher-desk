@@ -124,6 +124,18 @@ class FilerTests(unittest.TestCase):
         self.filer.scan(now=3000)
         self.assertEqual(self.env.db.get_meta(attachfile.START_META), 3000)
 
+    def test_failed_move_is_retried_once_recorded(self):
+        a = self.down / "평가 계획.hwp"
+        a.write_bytes(b"x")
+        real = attachfile.shutil.move
+        with patch.object(attachfile.shutil, "move", side_effect=PermissionError(13, "쓰는 중")):
+            self.assertEqual(self.filer.file([a], None)[0]["how"], attachfile.FAILED)
+            self.assertEqual(self.filer.file([a], None), [])         # 같은 실패는 다시 기록하지 않음
+        rec = self.filer.file([a], None)                               # 다음엔 옮김
+        self.assertEqual(rec[0]["how"], "낱말")
+        self.assertEqual(self.env.db.one("SELECT COUNT(*) n FROM attach_files")["n"], 1)
+        self.assertIs(attachfile.shutil.move, real)
+
 
 class FormSuggestTests(unittest.TestCase):
     def setUp(self):

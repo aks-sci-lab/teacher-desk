@@ -37,6 +37,7 @@ CREATE TABLE IF NOT EXISTS attach_files (
 CREATE INDEX IF NOT EXISTS attach_files_item ON attach_files(item_id);
 """
 START_META = "cool_attach_sort_since"   # 이 시각 뒤에 생긴 파일만 (켠 시각)
+FAILED = "옮기지 못함"
 INBOX_DIR = "받은 파일"                  # 분류를 못 정한 파일
 SETTLE_SECONDS = 120                     # 아직 받는 중일 수 있는 파일은 기다림
 SCAN_SECONDS = 60
@@ -126,8 +127,10 @@ class Filer:
         with self.lock:
             # 이미 다룬 파일 (같은 자리·크기·시각): 옮기지 못한 파일을 1분마다 다시 기록하지 않게.
             # 옮긴 뒤 같은 이름으로 새로 받은 파일은 크기·시각이 달라 다시 다룸
-            done = {(r["src"], r["src_size"], r["src_mtime"]) for r in
-                    self.db.query("SELECT src, src_size, src_mtime FROM attach_files WHERE src IS NOT NULL")}
+            # 옮기지 못한 파일은 다음에 다시 해 봄 (기록은 한 줄만, 실패 알림도 처음 한 번만)
+            rows = self.db.query("SELECT src, src_size, src_mtime, how FROM attach_files WHERE src IS NOT NULL")
+            done = {(r["src"], r["src_size"], r["src_mtime"]) for r in rows if r["how"] != FAILED}
+            failed = {(r["src"], r["src_size"], r["src_mtime"]) for r in rows if r["how"] == FAILED}
             stats, todo = {}, []
             for p in map(Path, files):
                 try:
@@ -154,8 +157,14 @@ class Filer:
                     dst = fileorg._free_name(dst_dir / p.name, set())
                     shutil.move(str(p), str(dst))       # 다른 드라이브(구글 드라이브 등)면 복사 뒤 원본 지움
                 except (OSError, fileorg.OrgError) as e:
+                    key = (str(p), stats[p].st_size, stats[p].st_mtime)
+                    if key in failed:
+                        continue
                     self.db.log(f"쿨메신저 첨부를 업무 폴더로 옮기지 못함: {type(e).__name__}", "warn")
-                    dst, cat, how = p, "", "옮기지 못함"
+                    dst, cat, how = p, "", FAILED
+                if how != FAILED:   # 다시 해 봐서 옮김: 예전 실패 기록은 지움
+                    self.db.execute("DELETE FROM attach_files WHERE src = ? AND src_size = ? AND src_mtime = ? AND how = ?",
+                                    (str(p), stats[p].st_size, stats[p].st_mtime, FAILED))
                 rec = {"item_id": (item or {}).get("id"), "name": dst.name, "src": str(p), "path": str(dst),
                        "src_size": stats[p].st_size, "src_mtime": stats[p].st_mtime,
                        "category": cat, "how": how, "at": datetime.now().strftime("%Y-%m-%d %H:%M")}

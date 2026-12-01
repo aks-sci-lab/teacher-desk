@@ -113,6 +113,17 @@ class StreamReadTests(unittest.TestCase):
             self.assertEqual(row["text"], "")
             self.assertIn("MB", row["error"])
 
+    def test_unreadable_file_is_tried_again_later(self):
+        folder = Path(self.env.tmp.name) / "drive4"
+        folder.mkdir()
+        (folder / "a.txt").write_text("협의회 문서", encoding="utf-8")
+        with patch.object(cloudfs, "is_stream", return_value=True), patch.object(folderdoc, "STREAM_PAUSE", 0):
+            with patch.object(Path, "read_bytes", side_effect=PermissionError(13, "막힘")):
+                folderdoc.index_folder(self.env.db, folder)
+            self.assertEqual(folderdoc.index_folder(self.env.db, folder)["new"], 0)   # 바로는 다시 열지 않음
+            self.env.db.execute("UPDATE folder_files SET indexed_at = '2000-01-01 00:00'")
+            self.assertEqual(folderdoc.index_folder(self.env.db, folder)["new"], 1)   # 시간이 지나면 다시 읽음
+
 
 if __name__ == "__main__":
     unittest.main()

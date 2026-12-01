@@ -176,8 +176,10 @@ def index_folder(db, folder, summarize=None, progress=None, stop=None, resummari
         stat = None
         try:
             stat = p.stat()
-            old = db.one("SELECT size, mtime, hash, summary, error, text FROM folder_files WHERE path = ?", (rel,))
+            old = db.one("SELECT size, mtime, hash, summary, error, text, indexed_at FROM folder_files WHERE path = ?", (rel,))
             same = old and old["size"] == stat.st_size and old["mtime"] == stat.st_mtime
+            if same and _retry_failed(old):
+                same = False   # 0.6.36 예전에 열지 못한 동기화 파일: 시간이 지나면 다시 읽어 봄
             if not same and needs_download(stat, stream):
                 # 0.6.36 열면 내려받는 파일: 옮긴 파일은 크기·시각으로 알아보고(열지 않음), 큰 파일은 건너뛰고,
                 # 한 번에 STREAM_READS_PER_INDEX 개까지 (다시 누르면 이어서)
@@ -261,6 +263,19 @@ def index_folder(db, folder, summarize=None, progress=None, stop=None, resummari
                 db.execute("DELETE FROM folder_files WHERE path = ?", (row["path"],))
                 st["removed"] += 1
     return st
+
+
+RETRY_FAILED_HOURS = 6   # 열지 못한 동기화 파일을 다시 읽어 볼 간격
+
+
+def _retry_failed(old):
+    if not (old["error"] or "").startswith("열지 못함"):
+        return False
+    try:
+        at = datetime.strptime(old["indexed_at"] or "", "%Y-%m-%d %H:%M")
+    except ValueError:
+        return True
+    return (datetime.now() - at).total_seconds() >= RETRY_FAILED_HOURS * 3600
 
 
 def _mark_failed(db, rel, key, stat, error):
