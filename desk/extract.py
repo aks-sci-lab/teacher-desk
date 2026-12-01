@@ -202,8 +202,8 @@ def _lines(text):
 
 # 쿨메신저 답장·전달 머리줄 ('안광수님이 보낸글 >>2026/11/30 15:35:49 (월)', '오수민님의 보낸 메시지 전달 >> 2026/11/24 …')
 # 이 줄의 날짜는 예전 쪽지를 보낸 때라 일정이 아니고, 제목·요약으로도 쓰지 않음 (0.6.34)
-P_COOL_HEAD = re.compile(r"\S+\s*님(?:이|의)\s*보낸\s*(?:글|메시지)(?:\s*전달)?\s*>>")
-P_REPLY_HEAD = re.compile(r"\S+\s*님이\s*보낸\s*글\s*>>")
+P_COOL_HEAD = re.compile(r"님(?:이|의)\s*보낸\s*(?:글|메시지)(?:\s*전달)?\s*>>")
+P_REPLY_HEAD = re.compile(r"님이\s*보낸\s*글\s*>>")
 
 
 def is_cool_head(line):
