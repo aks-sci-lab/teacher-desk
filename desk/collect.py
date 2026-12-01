@@ -490,6 +490,10 @@ def reclean_cool_items(db, path):
             title = it["title"]   # 선생님이 손으로 고친 제목은 그대로
         if text == it["body"] and title == it["title"]:
             continue
+        if text == it["body"]:   # 제목만 바뀜: 일정 후보는 그대로 (손으로 고친 일정은 rescan_events 가 가려서 다시 찾음)
+            db.execute("UPDATE items SET title = ? WHERE id = ?", (title, item_id))
+            changed += 1
+            continue
         ref = datetime.strptime(it["received_at"][:10], "%Y-%m-%d").date()
         a = extract.analyze(text, ref=ref, title=title)
         db.execute("UPDATE items SET title = ?, body = ?, summary = ?, doc_numbers = ?, content_hash = ? WHERE id = ?",
@@ -537,8 +541,11 @@ def archive_resent(db, item_id, body, received_at):
     since = (t - timedelta(minutes=RESEND_MINUTES)).strftime("%Y-%m-%d %H:%M:%S")
     n = 0
     # 달력에 넣은 쪽지는 보관하면 일정이 달력·브리핑에서 빠지므로 그대로 둠
+    # 사진이 든 쪽지는 사진을 비교할 수 없어 그대로, 받은 시각이 같으면 먼저 저장된 것만 '앞 쪽지'
     for r in db.query("SELECT id, body FROM items WHERE source = 'cool' AND id != ? AND status IN ('new', 'read') "
-                      "AND registered = 0 AND received_at >= ? AND received_at <= ?", (item_id, since, received_at[:19])):
+                      "AND registered = 0 AND (images IS NULL OR images IN ('', '[]')) AND received_at >= ? "
+                      "AND (received_at < ? OR (received_at = ? AND id < ?))",
+                      (item_id, since, received_at[:19], received_at[:19], item_id)):
         old = memo_core(r["body"])
         if sender_of(r["body"]) == sender and len(old) >= 4 and old in core \
                 and memo_files(r["body"]) <= files:   # 앞 쪽지 첨부가 새 쪽지에 다 있어야 같은 자료

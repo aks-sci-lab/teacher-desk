@@ -115,6 +115,20 @@ class ResentTests(unittest.TestCase):
         self.assertEqual(self.status(reg["id"]), "new")   # 달력에 넣은 쪽지
         self.assertEqual(self.status(one["id"]), "new")   # 첨부가 다름
 
+    def test_same_time_keeps_one_and_photo_kept(self):
+        db = self.env.db
+        a = add_text_item(db, "cool", memo("설문 부탁드립니다 인사자문위원"), received_at="2026-12-01 09:00:00")
+        b = add_text_item(db, "cool", memo("설문부탁드립니다 인사자문위원"), received_at="2026-12-01 09:00:00")
+        archive_resent(db, a["id"], memo("설문 부탁드립니다 인사자문위원"), "2026-12-01 09:00:00")
+        archive_resent(db, b["id"], memo("설문부탁드립니다 인사자문위원"), "2026-12-01 09:00:00")
+        self.assertEqual(sorted([self.status(a["id"]), self.status(b["id"])]), ["archived", "new"])
+        pic = add_text_item(db, "cool", memo("사진 보내드립니다 확인해주세요"), received_at="2026-12-01 10:00:00",
+                            images=[{"src": "a.png"}])
+        new = memo("사진 보내드립니다 확인해주세요 하나 더")
+        c = add_text_item(db, "cool", new, received_at="2026-12-01 10:01:00")
+        self.assertEqual(archive_resent(db, c["id"], new, "2026-12-01 10:01:00"), 0)
+        self.assertEqual(self.status(pic["id"]), "new")
+
     def test_existing_items_once(self):
         db = self.env.db
         from datetime import datetime
