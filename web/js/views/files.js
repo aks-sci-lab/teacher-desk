@@ -34,6 +34,8 @@ export function openFiles(opts = {}) {
             let tags = opts.tag ? [opts.tag] : [];
             let openPath = null;         // [자세히] 펼친 파일
             let moreTags = false;
+            let wrap = null;             // 만든 화면 (다른 메뉴에 갔다 오면 pane 이 비므로 붙어 있는지로 확인)
+            const built = () => !!wrap && pane.contains(wrap);
             const expanded = new Set();
 
             const treeBox = el('div.fx-tree');
@@ -42,6 +44,8 @@ export function openFiles(opts = {}) {
             const crumb = el('div.fx-crumb');
             const search = el('input', { type: 'search', placeholder: '이 폴더에서 찾기 (이름·내용)', 'aria-label': '이 폴더에서 찾기' });
             const listBox = el('div.fx-list');
+            let timer = null;
+            search.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(guarded(loadFiles), 300); });
 
             const openFile = (path, select) => guarded(async e => {
                 e.stopPropagation();
@@ -51,6 +55,8 @@ export function openFiles(opts = {}) {
             // ---------- 왼쪽: 폴더 나무 ----------
             const pick = f => {
                 folder = f; openPath = null;
+                const parts = f ? f.split('/') : [];   // 고른 폴더까지 위 폴더를 펴 둠 (펴고 접기는 그 뒤 선생님 마음대로)
+                parts.forEach((_, i) => expanded.add(parts.slice(0, i + 1).join('/')));
                 renderTree();
                 guarded(loadFiles)();
             };
@@ -60,11 +66,11 @@ export function openFiles(opts = {}) {
                     el('span.fx-name', '📚 전체'), el('span.fx-n', tree.total.toLocaleString()))];
                 const walk = (nodes, depth) => {
                     for (const n of nodes) {
-                        const open = expanded.has(n.path) || folder === n.path || folder.startsWith(n.path + '/');
+                        const open = expanded.has(n.path);
                         const has = n.children.length > 0;
                         rows.push(el(`div.fx-row${folder === n.path ? '.on' : ''}`, { style: `padding-left: ${8 + depth * 16}px` },
                             has ? el('button.fx-tw', { type: 'button', 'aria-label': open ? '접기' : '펴기', onclick: () => {
-                                if (open) { expanded.delete(n.path); if (folder.startsWith(n.path + '/')) folder = n.path; } else expanded.add(n.path);
+                                if (open) expanded.delete(n.path); else expanded.add(n.path);
                                 renderTree();
                             } }, open ? '▾' : '▸') : el('span.fx-tw'),
                             el('button.fx-node', { type: 'button', onclick: () => pick(n.path), title: n.path },
@@ -136,7 +142,7 @@ export function openFiles(opts = {}) {
                         d.hidden.length > 0 && el('p.small.muted', `뺀 태그: ${d.hidden.join(', ')} (다시 적으면 되살아남)`),
                         d.related.length > 0 && el('div.fx-dline', el('b', '비슷한 파일'),
                             el('span', d.related.slice(0, 5).map(r => el('button.fx-link', { type: 'button', title: r.path, onclick: () => {
-                                folder = r.dir || ''; openPath = r.path; tags = []; renderTree(); guarded(loadFiles)();
+                                pick(r.dir || ''); openPath = r.path; tags = []; search.value = ''; guarded(loadFiles)();
                             } }, r.past_same_work ? `📅 ${r.name} (${r.year})` : r.name)))));
                 })();
                 return box;
@@ -212,10 +218,10 @@ export function openFiles(opts = {}) {
                                 running ? el('p', `읽는 중… ${state.job.progress?.total ? `${state.job.progress.done}/${state.job.progress.total}` : ''}`)
                                     : el('button.btn.primary', { onclick: guarded(async () => { await api.post('/api/folderdoc/index', {}); await refresh(); }) }, '업무 폴더 읽기 시작')]));
                     if (running && !poll) poll = setInterval(guarded(refresh), 3000);
-                    if (!running && pane.dataset.built) delete pane.dataset.built;
+                    wrap = null;
                     return;
                 }
-                if (!pane.dataset.built) build();
+                if (!built()) build();
                 renderStatus();
                 const running = !!state.job.running;
                 if (running && !poll) poll = setInterval(guarded(refresh), 3000);
@@ -230,15 +236,13 @@ export function openFiles(opts = {}) {
             };
 
             const build = () => {
-                pane.dataset.built = '1';
-                let timer = null;
-                search.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(guarded(loadFiles), 300); });
-                clear(pane, el('div.fx-wrap',
+                wrap = el('div.fx-wrap',
                     el('aside.card.fx-side', el('h3', '업무 폴더'), treeBox, tagBox, statusBox),
-                    el('section.fx-center', el('div.fx-top', crumb, search), listBox)));
+                    el('section.fx-center', el('div.fx-top', crumb, search), listBox));
+                clear(pane, wrap);
             };
 
-            guarded(async () => { await refresh(); if (pane.dataset.built) await reload(); })();
+            guarded(async () => { await refresh(); if (built()) await reload(); })();
         } });
 }
 

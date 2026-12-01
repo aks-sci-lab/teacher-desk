@@ -335,7 +335,9 @@ def _past_dir(d):
 
 
 def _query_rows(db, tags, d, q):
-    sql = "SELECT path, mtime, summary, error FROM folder_files f"
+    nq = folderdoc.norm(q)
+    sql = ("SELECT path, mtime, summary, error" + (", substr(COALESCE(text, ''), 1, %d) AS head" % CONTENT_CHARS if nq else "")
+           + " FROM folder_files f")
     args, where = [], []
     if d:
         where.append("substr(f.path, 1, ?) = ?")
@@ -343,11 +345,11 @@ def _query_rows(db, tags, d, q):
     for t in tags:
         where.append("EXISTS (SELECT 1 FROM file_tags x WHERE x.path = f.path AND x.tag = ? AND x.hidden = 0)")
         args.append(t)
-    q = (q or "").strip()
-    if q:   # 이름·요약·내용 (내용은 앞쪽만)
-        where.append("(instr(f.path, ?) > 0 OR instr(COALESCE(f.summary, ''), ?) > 0 OR instr(substr(COALESCE(f.text, ''), 1, ?), ?) > 0)")
-        args += [q, q, CONTENT_CHARS, q]
-    return db.query(sql + (" WHERE " + " AND ".join(where) if where else "") + " ORDER BY mtime DESC", args)
+    rows = db.query(sql + (" WHERE " + " AND ".join(where) if where else "") + " ORDER BY mtime DESC", args)
+    if nq:   # 이름·요약·내용(앞쪽만): 대소문자·띄어쓰기 무시 ('2학기' 로 '2 학기' 도)
+        rows = [r for r in rows if nq in folderdoc.norm(r["path"]) or nq in folderdoc.norm(r["summary"])
+                or nq in folderdoc.norm(r["head"])]
+    return rows
 
 
 def files(db, tags=(), q="", limit=300, folder=""):

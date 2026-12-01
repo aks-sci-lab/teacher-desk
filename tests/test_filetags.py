@@ -130,6 +130,8 @@ class TagTests(unittest.TestCase):
         self.assertEqual(filetags.files(self.db, folder="2026")["total"], 0)   # 폴더 이름 앞부분만 같은 것은 아님
         # 내용으로 찾기 (이름·요약에 없는 말)
         self.assertEqual([f["name"] for f in filetags.files(self.db, q="버스")["files"]], ["현장체험학습 계획서.txt"])
+        self.assertEqual(filetags.files(self.db, q="TXT")["total"], 5)          # 대소문자 무시
+        self.assertEqual(filetags.files(self.db, q="수행 평가 기준")["total"], 1)  # 띄어쓰기 무시
 
     def test_moved_file_keeps_tags_and_deleted_file_drops(self):
         filetags.retag(self.db)
