@@ -75,23 +75,24 @@ export async function openHwpEditor(src) {
 }
 
 // 업무 폴더 '양식' 폴더 서식 고르기 (복사본으로 엶 — 저장은 만든 문서로, 원본 서식은 그대로)
-export async function pickForm(anchor) {
+// 0.6.52 onPick(f) 을 주면 편집기 대신 그 함수로 (문서 작성 'AI 로 채울 서식' 도 같은 목록에서 고름)
+export async function pickForm(anchor, { onPick, title } = {}) {
     const r = await api.get('/api/hwpedit/forms');
     const list = el('div.hwp-forms');
-    if (!r.folder) list.append(el('p.small.muted', '업무 폴더를 먼저 정하고 [색인 만들기]를 누르세요.'));
-    else if (!r.forms.length) list.append(el('p.small.muted', "업무 폴더의 '양식' 폴더에 한글 서식(.hwp · .hwpx)이 없습니다. 색인을 다시 만들면 나타납니다."));
+    if (!r.folder) list.append(el('p.small.muted', '파일 탐색기에서 업무 폴더를 먼저 고르고 [읽기 시작]을 누르세요.'));
+    else if (!r.forms.length) list.append(el('p.small.muted', "업무 폴더의 '양식' 폴더에 한글 서식(.hwp · .hwpx)이 없습니다. 파일 탐색기에서 [다시 읽기]를 누르면 나타납니다."));
     for (const f of r.forms) {
-        list.append(el('button.hwp-form', { type: 'button', title: f.path, onclick: () => { close(); openHwpEditor({ path: f.path, name: f.name, copy: true }); } },
+        list.append(el('button.hwp-form', { type: 'button', title: f.path, onclick: () => { close(); onPick ? onPick(f) : openHwpEditor({ path: f.path, name: f.name, copy: true }); } },
             el('b', f.name), el('span.small.muted', [f.year ? `${f.year}학년도` : '', f.summary].filter(Boolean).join(' · '))));
     }
-    if (r.outputs.length) {
+    if (r.outputs.length && !onPick) {
         list.append(el('h4', '만든 문서'));
         for (const o of r.outputs.slice(0, 8)) {
             list.append(el('button.hwp-form', { type: 'button', onclick: () => { close(); openHwpEditor({ output: o.name }); } },
                 el('b', o.name), el('span.small.muted', o.at)));
         }
     }
-    const pop = el('div.hwp-pop', el('h4', "양식에서 시작 (복사본으로 엽니다)"), list);
+    const pop = el('div.hwp-pop', el('h4', title || "양식에서 시작 (복사본으로 엽니다)"), list);
     const close = () => { pop.remove(); document.removeEventListener('mousedown', outside, true); };
     const outside = e => { if (!pop.contains(e.target)) close(); };
     (anchor?.parentElement || document.body).append(pop);

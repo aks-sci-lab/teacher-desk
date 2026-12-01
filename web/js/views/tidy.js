@@ -5,8 +5,11 @@
 // - 받은 파일 출처로: 같은 쪽지·공문 번호끼리, 같은 출처 파일이 있는 폴더를 먼저 제안
 // - 새 파일 자동 정리: 업무 폴더 맨 위(+ 고른 하위 폴더), 오늘 옮긴 파일 [다른 폴더로]·[되돌리기]
 // - 이 폴더 정리: 탐색기에서 고른 폴더 하나 (미리보기 → 옮기기 → 되돌리기)
+// - 0.6.52 한꺼번에 나누기: 문서 작성 화면에 따로 있던 '📂 파일 정리'(종류·연월·주제·AI 분류, 분류 폴더 목록, 금요일 미리보기)를 여기로
+//   (선생님 2026-12-01 문서 작성 정리안 "제안 1~4 모두": 같은 일이 두 곳에 있지 않게)
 import { api } from '../api.js';
 import { el, clear, guarded, toast } from '../ui.js';
+import { saveSettings } from '../store.js';
 
 function dateText(ts) {
     if (!ts) return '';
@@ -28,10 +31,10 @@ function icon(name) {
 
 const where = path => (path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : '업무 폴더 맨 위').replace(/\//g, ' › ');
 
-// opts: { folder: 고른 폴더(이 폴더 정리), canOpen }
+// opts: { folder: 고른 폴더(이 폴더 정리), canOpen, section: 처음 열 칸 }
 export function renderTidy(box, opts = {}) {
     let info = null;            // /api/tidy
-    let section = opts.folder ? 'folder' : 'versions';
+    let section = opts.folder ? 'folder' : opts.section || 'versions';
     let plan = null;            // 지금 미리보기
     let result = null;          // 옮긴 결과 {moved, record, ...}
     let busy = false;
@@ -57,7 +60,8 @@ export function renderTidy(box, opts = {}) {
                 s ? (s.old_files ? `옛 판 ${s.old_files}개를 '이전 판' 으로` : '정리할 옛 판이 없습니다') : ''),
             card('source', '받은 파일·맨 위 파일', s ? `${s.inbox}개` : '…', '쪽지·공문 번호로 들어갈 곳 제안'),
             card('auto', '새 파일 자동 정리', a ? (a.on ? '켜짐' : '꺼짐') : '…',
-                a ? `최근 7일 ${a.recent.filter(r => r.state === 'moved').length}개 옮김` : ''));
+                a ? `최근 7일 ${a.recent.filter(r => r.state === 'moved').length}개 옮김` : ''),
+            card('split', '한꺼번에 나누기·분류 폴더 목록', '종류·달·주제·AI', '하위 폴더로 나눠 옮기기'));
     };
 
     // ---------- 미리보기 만들기·옮기기 ----------
@@ -245,13 +249,15 @@ export function renderTidy(box, opts = {}) {
     const draw = () => {
         drawHead();
         if (!info) { clear(body, el('p.muted', '불러오는 중…')); return; }
-        if (!info.folder) { clear(body, el('div.empty', '먼저 문서 작성 화면에서 업무 폴더를 고르세요')); return; }
+        if (!info.folder) { clear(body, el('div.empty', "먼저 위 '📁 폴더와 태그' 에서 업무 폴더를 고르세요")); return; }
         const parts = section === 'versions' ? drawVersions() : section === 'source' ? drawSource()
-            : section === 'folder' ? drawFolder() : drawAuto();
+            : section === 'folder' ? drawFolder() : section === 'split' ? (split ||= splitPanel(() => refreshInfo())) : drawAuto();
         clear(body, parts);
         hist.replaceWith(hist = drawHistory() || el('span'));
     };
     let hist = el('span');
+    let split = null;   // 한꺼번에 나누기 칸 (고친 폴더 목록·고른 방식이 다른 칸에 갔다 와도 남게 한 번만 만듦)
+    const refreshInfo = guarded(async () => { info = await api.get('/api/tidy?fresh=1'); draw(); });
 
     clear(box, el('div.td-wrap', head, body, hist));
     draw();
@@ -260,4 +266,119 @@ export function renderTidy(box, opts = {}) {
         draw();
         if (opts.folder) preview('folder');
     })();
+}
+
+// ---------- 한꺼번에 나누기 (0.6.32 파일 정리, 0.6.52 문서 작성에서 옮겨 옴) ----------
+// 미리보기 → [옮기기] → [되돌리기]. 업무 폴더 안에서 옮기기만 (지우기·덮어쓰기 없음). onMoved: 옮기거나 되돌린 뒤
+function splitPanel(onMoved) {
+    let plan = null;
+    let poll = null;
+    let aiWaiting = false;   // AI 분류를 시작했음 (진행 중 상태를 한 번도 못 보고 끝났어도 결과를 보이게)
+    const orgMode = el('select',
+        el('option', { value: 'type' }, '종류별 (한글 문서·엑셀·PDF·그림…)'),
+        el('option', { value: 'month' }, '연월별 (파일을 마지막으로 고친 달: 2026-11…)'),
+        el('option', { value: 'keyword' }, '주제별 (파일 이름의 낱말로)'),
+        el('option', { value: 'ai' }, '🤖 AI 분류 (분류 폴더 목록 안에서만, 학년도별)'));
+    const orgRecursive = el('input', { type: 'checkbox' });
+    const orgRules = el('textarea', { rows: 4, maxLength: 3000, hidden: true,
+        placeholder: '한 줄에 하나: 폴더이름: 낱말, 낱말\n예: 협의회: 협의회, 회의록' });
+    const aiFolders = el('textarea', { rows: 6, maxLength: 3000,
+        placeholder: '한 줄에 하나: 폴더이름: 낱말, 낱말\n예: 과학과·협의회: 협의회, 회의록' });
+    const byYear = el('input', { type: 'checkbox', checked: true });
+    const weekly = el('input', { type: 'checkbox', onchange: guarded(async e => {
+        await saveSettings({ fileorg_weekly: e.target.checked });
+        toast(e.target.checked ? '매주 금요일 방과 후 정리 미리보기를 텔레그램으로 보냅니다' : '금요일 미리보기를 껐습니다');
+    }) });
+    const saveFolders = el('button.btn.small', { type: 'button', onclick: guarded(async () => {
+        await api.post('/api/fileorg/ai-settings', { folders: aiFolders.value, by_year: byYear.checked });
+        toast('분류 폴더 목록을 저장했습니다');
+    }) }, '목록 저장');
+    const aiLimits = el('p.small.muted');
+    const ruleBox = el('div', { hidden: true }, el('div.field', el('span', '주제 낱말 (이 방식에서만)'), orgRules));
+    const aiBox = el('div', { hidden: true },
+        el('label.check', weekly, el('span', '매주 금요일 방과 후 미리보기를 텔레그램으로'),
+            el('span.hint', '옮기지는 않고 미리보기만 보냅니다. [옮기기]를 눌러야 옮깁니다')),
+        aiLimits);
+    orgMode.addEventListener('change', () => {
+        ruleBox.hidden = orgMode.value !== 'keyword';
+        aiBox.hidden = orgMode.value !== 'ai';
+    });
+    const orgBox = el('div');
+    const load = async () => {
+        const r = await api.get('/api/fileorg');
+        if (!orgRules.value) orgRules.value = r.rules || r.example;
+        if (!aiFolders.value) aiFolders.value = r.ai.folders;
+        byYear.checked = r.ai.by_year;
+        weekly.checked = r.weekly;
+        aiLimits.textContent = `AI 는 파일 이름과 읽어 둔 요약만 봅니다 (파일을 열지 않음). 한 번에 AI 최대 ${r.limits.calls}번·파일 ${r.limits.moves}개, `
+            + `최근 ${r.limits.recent_days}일 안에 고친 파일·자신 없는 파일은 그대로 둡니다.` + (r.ai_enabled ? '' : ' ⚠ 설정 → AI 를 먼저 켜세요.');
+        const j = r.ai_job;
+        if (j.running) {
+            const p = j.progress;
+            clear(orgBox, el('p', el('span.spin'), ` AI 가 나누는 중… ${p && p.total ? `(${p.done + 1}/${p.total}번째 묶음)` : ''} 끝나면 미리보기가 나옵니다.`));
+            if (!poll) poll = setInterval(guarded(async () => {
+                if (!wrap.isConnected) { clearInterval(poll); poll = null; return; }   // 다른 칸·화면으로 가면 멈춤
+                await load();
+            }), 3000);
+            return;
+        }
+        if (poll || aiWaiting) {
+            clearInterval(poll); poll = null; aiWaiting = false;
+            if (j.error) clear(orgBox, el('p.small', { style: 'color: var(--danger)' }, `⚠ ${j.error}`));
+            else if (r.plan) renderPlan(r.plan);
+        }
+    };
+    const previewBtn = el('button.btn.primary', { onclick: guarded(async () => {
+        if (orgMode.value === 'ai') {
+            await api.post('/api/fileorg/preview', { mode: 'ai', recursive: orgRecursive.checked,
+                folders: aiFolders.value, by_year: byYear.checked });
+            aiWaiting = true;
+            toast('AI 분류를 시작했습니다. 파일 수에 따라 몇 분 걸립니다.');
+            return load();
+        }
+        renderPlan(await api.post('/api/fileorg/preview', { mode: orgMode.value, recursive: orgRecursive.checked,
+            rules: orgMode.value === 'keyword' ? orgRules.value : undefined }));
+    }) }, '미리보기');
+    const renderPlan = p => {
+        plan = p;
+        const notes = [plan.unsure ? `AI 가 자신 없어 그대로 둔 파일 ${plan.unsure}개` : '',
+            plan.recent ? `최근 고친 파일 ${plan.recent}개는 그대로` : ''].filter(Boolean).join(' · ');
+        if (!plan.count) return clear(orgBox, el('div.empty', `옮길 파일이 없습니다 (그대로 둘 파일 ${plan.kept}개).` + (notes ? ` ${notes}` : '')));
+        const applyBtn = el('button.btn.primary', { onclick: guarded(async () => {
+            applyBtn.disabled = true;
+            toast('파일을 옮기는 중입니다…');
+            const r = await api.post('/api/fileorg/apply', { id: plan.id });
+            plan = null;
+            clear(orgBox, el('p', `✅ 파일 ${r.moved}개를 옮겼습니다. 아래 '최근 정리 기록' 에서 되돌릴 수 있습니다.`),
+                r.skipped_count > 0 && el('p.small', `건너뜀 ${r.skipped_count}개 (열려 있거나 미리보기 뒤 바뀐 파일): `
+                    + r.skipped.slice(0, 5).map(x => `${x.file} — ${x.why}`).join(' · ')));
+            await onMoved();
+        }) }, `${plan.count}개 옮기기`);
+        clear(orgBox,
+            el('p', el('b', `${plan.mode_name}: 파일 ${plan.count}개를 옮깁니다`), ` (그대로 둘 파일 ${plan.kept}개) · `,
+                plan.groups.map(([g, n]) => `📁 ${g} ${n}개`).join(' · ')),
+            plan.limit && el('p.small', `파일이 많아 한 번에 ${plan.max.toLocaleString()}개까지만 옮깁니다. 끝나면 다시 하세요.`),
+            notes && el('p.small', notes),
+            el('ul.list', { style: 'max-height: 260px; overflow: auto' }, plan.moves.map(m => el('li',
+                el('span.ttl', m.src), el('span.meta', `→ ${m.dst}`)))),
+            plan.count > plan.moves.length && el('p.small', `… 외 ${plan.count - plan.moves.length}개`),
+            el('div.row', applyBtn, el('button.btn', { onclick: () => { plan = null; clear(orgBox); } }, '취소')));
+    };
+    const wrap = el('div',
+        el('div.td-head', el('h3', '한꺼번에 나누기'),
+            el('span.muted', "업무 폴더의 파일을 하위 폴더로 나눠 옮깁니다. [미리보기]로 먼저 보고 [옮기기]를 눌러야 옮깁니다. 지우거나 덮어쓰지 않습니다.")),
+        el('div.field', el('span', '나누는 방식'), orgMode),
+        ruleBox,
+        el('label.check', orgRecursive, el('span', '하위 폴더 안 파일도'),
+            el('span.hint', '끄면 폴더 바로 아래 흩어진 파일만 옮깁니다 (지금 있는 하위 폴더 구조는 그대로)')),
+        aiBox,
+        el('div.row', { style: 'margin: 8px 0' }, previewBtn), orgBox,
+        el('h4.td-h4', '분류 폴더 목록'),
+        el('p.small.muted', '새 파일 자동 정리·받은 파일 제안·AI 분류가 모두 이 목록 안에서만 들어갈 곳을 고릅니다. 실제 쓰는 폴더 이름으로 고쳐 주세요.'),
+        aiFolders,
+        el('div.row', { style: 'gap: 8px; align-items: center; margin-top: 6px' },
+            el('label.check', byYear, el('span', '학년도 폴더 아래로'), el('span.hint', '예: 2026학년도/과학과·협의회 (3월 시작)')),
+            saveFolders));
+    guarded(load)();
+    return wrap;
 }

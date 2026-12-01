@@ -34,7 +34,9 @@ def get_folderdoc(app, q, body):
 def post_folderdoc_index(app, q, body):
     """[색인 만들기]를 눌렀을 때만 (자동으로 돌지 않음)."""
     try:
-        app.folderdoc.start_index(with_ai=bool(body.get("ai")), resummarize=bool(body.get("resummarize")))
+        # 0.6.52 AI 요약을 켜면 예전 모양 요약도 한 번에 100개씩 새 모양으로 (따로 고르는 체크 칸은 없앰)
+        with_ai = bool(body.get("ai"))
+        app.folderdoc.start_index(with_ai=with_ai, resummarize=with_ai)
     except (folderdoc.FolderDocError, ai.AIError) as e:
         raise ApiError(400, str(e))
     return {"ok": True}
@@ -127,6 +129,19 @@ def post_fileorg_preview(app, q, body):
     except (folderdoc.FolderDocError, ai.AIError) as e:
         raise ApiError(400, str(e))
     return _plan_view(plan)
+
+
+@api("POST", "/api/fileorg/ai-settings")
+def post_fileorg_ai_settings(app, q, body):
+    """0.6.52 분류 폴더 목록·학년도 폴더를 미리보기 없이 저장 (정리 도우미 '한꺼번에 나누기' 의 [목록 저장])."""
+    folders = body.get("folders")
+    if folders is not None and not isinstance(folders, str):
+        raise ApiError(400, "폴더 목록이 잘못되었습니다")
+    try:
+        app.fileorg.set_ai_settings(folders, body.get("by_year"))
+    except fileorg.OrgError as e:
+        raise ApiError(400, str(e))
+    return app.fileorg.ai_settings()
 
 
 @api("POST", "/api/fileorg/apply")
@@ -247,7 +262,7 @@ def post_folderdoc_form_from_file(app, q, body):
     base = app.config["folderdoc_folder"]
     need(base, "업무 폴더를 먼저 고르세요")
     need(app.db.one("SELECT path FROM folder_files WHERE path = ? AND folder = ?", (rel, folderdoc.index_key(base))),
-         "색인에 없는 파일입니다 (업무 폴더를 바꿨으면 [색인 만들기]를 다시 누르세요)", 404)
+         "색인에 없는 파일입니다 (업무 폴더를 바꿨으면 파일 탐색기에서 [다시 읽기]를 누르세요)", 404)
     root = Path(base).resolve()
     p = (root / rel).resolve()
     need(root in p.parents and p.is_file(), "파일을 찾을 수 없습니다", 404)

@@ -59,6 +59,33 @@ class FolderDocTests(unittest.TestCase):
         st = folderdoc.index_folder(self.env.db, self.folder, stop=lambda: True)
         self.assertTrue(st["stopped"])
 
+    def test_failed_summary_not_counted(self):
+        st = folderdoc.index_folder(self.env.db, self.folder, summarize=lambda rel, t: None)
+        self.assertEqual(st["summarized"], 0)      # 0.6.52 실패한(빈) 요약은 요약 수에 넣지 않음
+
+    def test_index_ai_stops_after_repeated_failures_with_external_ai(self):
+        """0.6.52 CLI 로그인 풀림처럼 모든 파일 요약이 실패하면 조용히 건너뛰지 않고 까닭을 보이며 멈춤.
+        외부(CLI)일 때는 LM Studio 주소 검사를 하지 않음 (채팅창과 같게)."""
+        from unittest import mock
+        from desk import ai
+        self.env.config.values.update({"folderdoc_folder": str(self.folder), "ai_enabled": True,
+                                       "ai_work_provider": "claude_cli"})
+        job = folderdoc.Job(self.env.db, self.env.config, self.out)
+        calls = []
+
+        def fail(*a, **k):
+            calls.append(1)
+            raise ai.AIError("Claude Code CLI 가 답하지 못했습니다 (종료 코드 1). 로그인을 확인하세요.")
+        with mock.patch.object(ai, "summarize_item", fail), mock.patch.object(ai, "check_local") as local:
+            job.start_index(with_ai=True)
+            job.thread.join(10)
+            local.assert_not_called()
+        st = job.status()
+        self.assertEqual(len(calls), folderdoc.SUMMARY_FAIL_STOP)
+        self.assertEqual(st["failed"], "index")
+        self.assertIn("잇달아 실패", st["error"])
+        self.assertIn("로그인을 확인", st["error"])
+
     def test_broken_file_skipped_and_resume(self):
         """0.6.49 깨진 hwpx(ParseError)·암호 hwpx·빈 파일 하나 때문에 색인 전체가 멈추지 않고, 다시 누르면 이어서."""
         import io, zipfile
@@ -159,6 +186,24 @@ class FolderDocApiTests(ApiBase):
                 return st
             time.sleep(0.05)
         self.fail("작업이 끝나지 않음")
+
+    def test_index_with_ai_also_resummarizes_old(self):
+        """0.6.52 '예전 모양 요약도 다시' 체크 칸을 없애고, AI 요약을 켜면 함께."""
+        seen = []
+        self.app.folderdoc.start_index = lambda with_ai=False, on_done=None, resummarize=False: seen.append((with_ai, resummarize))
+        self.env.config.values["folderdoc_folder"] = self.env.tmp.name
+        self.assertEqual(self.req("POST", "/api/folderdoc/index", {"ai": True})[0], 200)
+        self.assertEqual(self.req("POST", "/api/folderdoc/index", {})[0], 200)
+        self.assertEqual(seen, [(True, True), (False, False)])
+
+    def test_fileorg_folder_list_saved_without_preview(self):
+        code, r = self.req("POST", "/api/fileorg/ai-settings", {"folders": "협의회: 협의회, 회의록\n행사: 체험", "by_year": False})
+        self.assertEqual(code, 200, r)
+        self.assertTrue(r["saved"])
+        self.assertFalse(r["by_year"])
+        self.assertIn("행사: 체험", self.req("GET", "/api/fileorg")[1]["ai"]["folders"])
+        self.assertEqual(self.req("POST", "/api/fileorg/ai-settings", {"folders": "   "})[0], 400)
+        self.assertEqual(self.req("POST", "/api/fileorg/ai-settings", {"folders": 3})[0], 400)
 
     def test_index_only_when_pressed_then_search_and_form(self):
         folder = Path(self.env.tmp.name) / "work"
