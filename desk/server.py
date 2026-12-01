@@ -691,17 +691,24 @@ def create_item(app, q, body):
     return app.db.item(res["id"])
 
 
-def body_preview(head, title, limit=70):
-    """목록에 보일 원문 첫머리: 제목과 같은 첫 줄은 건너뛰고 공백을 줄여 한 줄로."""
+P_DOC_HEAD_LINE = re.compile(r"^(?:수\s*신|\(?경\s*유\)?|제\s*목)(?:\s|$|[:：(])")
+
+
+def body_preview(head, title, limit=70, who=None):
+    """목록에 보일 원문 첫머리: 제목과 같은 첫 줄은 건너뛰고 공백을 줄여 한 줄로.
+    공문 머리(기관 이름 줄·'수신 …'·'(경유)'·'제목 …')는 보낸 사람·제목 줄에 이미 있으므로 건너뜀 (0.6.46)."""
     lines = [ln.strip() for ln in (head or "").splitlines() if ln.strip()]
     if lines and title and lines[0].replace(" ", "") == (title or "").replace(" ", ""):
+        lines = lines[1:]
+    org = (who or {}).get("name") if (who or {}).get("role") == "from" else None
+    while lines and ((org and lines[0] == org) or P_DOC_HEAD_LINE.match(lines[0])):
         lines = lines[1:]
     return " ".join(" ".join(lines).split())[:limit]
 
 
 ITEM_LIST_SQL = """
 SELECT i.id, i.source, i.title, i.received_at, i.category, i.status, i.registered, i.ai_summary,
-       substr(i.body, 1, 300) AS body_head,
+       substr(i.body, 1, 300) AS body_head, substr(i.body, -400) AS body_tail, i.file_path,
        (SELECT MIN(e.date) FROM events e WHERE e.item_id = i.id AND e.kind = 'deadline' AND e.done = 0
           AND e.date >= ?) AS next_deadline,
        (SELECT COUNT(*) FROM events e WHERE e.item_id = i.id) AS event_count
@@ -729,7 +736,10 @@ def list_items(app, q, body):
     for r in rows:   # 목록에는 AI 가 만든 '한 줄 요약'만 (전체 요약은 항목을 열면), 없으면 원문 첫머리
         summary = r.pop("ai_summary")
         r["ai_line"] = ai.summary_line(summary) if show_ai else ""
-        r["preview"] = body_preview(r.pop("body_head"), r["title"])
+        head, tail = r.pop("body_head"), r.pop("body_tail")
+        # 0.6.46 보낸 사람(보낸 쪽지는 받는 사람)을 목록 맨 위 줄에 크게
+        r["who"] = extract.sender_info(r["source"], head, r.pop("file_path"), tail=tail)
+        r["preview"] = body_preview(extract.strip_who_line(head), r["title"], who=r["who"])
     return rows
 
 
@@ -764,6 +774,7 @@ def get_item(app, q, body, item_id):
     for e in it.get("events") or []:
         e["context"] = extract.event_context(it.get("body") or "", e["date"], ref)
     it["ai"] = ai.item_ai(app.db, it, app.item_ai)
+    it["who"] = extract.sender_info(it["source"], it.get("body") or "", it.get("file_path"))
     for k in ("ai_summary", "ai_summary_hash", "ai_summary_at", "ai_summary_model"):
         it.pop(k, None)
     p = _item_file(app, it)

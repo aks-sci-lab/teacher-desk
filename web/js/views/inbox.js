@@ -108,19 +108,44 @@ function renderSide(body, actions) {
             emit('data-changed');
         }) }, icon('trash')),
         el('div.body',
+            // 0.6.46 맨 위 줄: 어디서(출처) · 누가(보낸 사람) · 언제 — 메일 프로그램처럼 보낸 사람을 먼저
+            el('div.from-row', srcBadge(it.source), whoInline(it.who, it.source === 'edufine'), el('span.when', it.received_at.slice(5, 16))),
             el('span.ttl', it.title),
             (it.ai_line || it.preview) && el('span', { className: it.ai_line ? 'ai-line' : 'ai-line preview' }, it.ai_line || it.preview),
-            el('span.meta', srcBadge(it.source), catBadge(it.category),
+            el('span.meta', catBadge(it.category),
                 // 달력에 넣기: 예전 체크 칸은 '고르기'로 헷갈려서 글자 단추로 (0.6.20). 일정이 있는 자료에만
                 !pickMode && (it.event_count || it.registered) ? el('button', {
                     className: `cal-chip${it.registered ? ' on' : ''}`, 'aria-pressed': it.registered ? 'true' : 'false',
                     title: it.registered ? '달력·브리핑에 들어가 있습니다. 누르면 뺍니다' : `누르면 일정 ${it.event_count}건을 달력·브리핑에 넣습니다 (자료는 그대로)`,
                     onclick: e => { e.stopPropagation(); setRegistered(it.id, !it.registered); },
                 }, icon('calendar'), it.registered ? `달력에 있음 ${it.event_count || ''}`.trim() : `달력에 넣기 ${it.event_count}`) : null,
-                it.next_deadline && el('span.dl', `마감 ${dayLabel(it.next_deadline)}`),
-                el('span', it.received_at.slice(5, 16))))));
+                it.next_deadline && el('span.dl', `마감 ${dayLabel(it.next_deadline)}`)))));
     }
     body.append(el('p.small.muted', { style: 'margin: 6px var(--pad)' }, '[달력에 넣기]를 누른 자료의 일정만 달력·브리핑에 들어갑니다.'), list);
+}
+
+// 보낸 사람 (보낸 쪽지는 받는 사람): 목록 한 줄용. '이창헌(이창헌)' 은 서버에서 한 번만으로 정리됨
+function whoInline(who, compact = false) {
+    if (!who) return null;   // 직접 입력·보낸 사람 칸이 없는 자료는 출처만
+    return el('span.who', { title: `${who.role === 'to' ? '받는 사람' : '보낸 사람'}: ${who.name}${who.detail ? ` (${who.detail})` : ''}` },
+        who.role === 'to' && el('span.who-lbl', { 'aria-label': '받는 사람' }, '→'),   // 좁은 목록이라 화살표만 (마우스를 올리면 '받는 사람')
+        el('b.who-name', who.name),
+        // 공문은 기관 이름이 길어 목록에서는 기관만 (부서는 마우스를 올리면·열어 보면)
+        who.detail && !compact && el('span.who-detail', who.detail));
+}
+
+// 열어 본 화면의 보낸 사람 줄: 이름 첫 글자 동그라미 + 이름(굵게) + 부서·직위
+const stripWhoLine = body => (body || '').replace(/\n*\((?:보낸|받는) 사람:\s*[^\n]*\)\s*$/, '');
+
+function whoBlock(it) {
+    const who = it.who;
+    if (!who) return null;
+    const to = who.role === 'to';
+    return el('div.item-from',
+        el('span', { className: `who-avatar${to ? ' to' : ''}${it.source === 'edufine' ? ' org' : ''}`, 'aria-hidden': 'true' }, to ? '→' : who.name.slice(0, 1)),
+        el('div.who-text',
+            el('span.who-lbl', to ? '받는 사람 (내가 보낸 쪽지)' : '보낸 사람'),
+            el('span.who-line', el('b.who-name', who.name), who.detail && el('span.who-detail', who.detail))));
 }
 
 // ---------------------------------------------------------------- 분석 결과 미리보기 (붙여넣기 화면)
@@ -259,7 +284,7 @@ function renderItem(pane, tab, it) {
 
     const head = el('header.item-head',
         el('div.item-kicker', srcBadge(it.source), catSel, el('span', `받은 때 ${it.received_at.slice(0, 16)}`)),
-        titleBox, actions);
+        titleBox, whoBlock(it), actions);
 
     // ---- 일정 후보 (내용 아래)
     const open = it.events.filter(e => !e.done).length;
@@ -289,7 +314,8 @@ function renderItem(pane, tab, it) {
     const aiFirst = store.settings.ai_enabled && a.text && !a.stale && !a.error && !a.running;
     // ---- 내용 (맨 위, 이 화면의 중심): AI 요약 → 원문 글 → (접어 둔) 규칙 요약
     const BODY_PREVIEW = 1500;
-    const bodyText = (it.body || '').trim();
+    // 끝의 '(보낸 사람: …)' 줄은 위 보낸 사람 줄에 크게 나오므로 본문에서는 뺌 (원문 보기에는 그대로)
+    const bodyText = (it.who ? stripWhoLine(it.body) : it.body || '').trim();
     const bodyBox = el('div.item-body');
     const showBody = full => clear(bodyBox, markDates(full ? bodyText : bodyText.slice(0, BODY_PREVIEW)),
         bodyText.length > BODY_PREVIEW && el('button.btn.small.link', { onclick: () => showBody(!full) },

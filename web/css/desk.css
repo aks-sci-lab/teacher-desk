@@ -407,6 +407,16 @@ dl.kvs dd { margin: 0; }
 .list .ttl { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .list .meta .dl { color: var(--c-deadline); font-weight: 700; }
 .list .meta { display: flex; gap: 8px; align-items: center; font-size: var(--t-sm); color: var(--muted); margin-top: 2px; flex-wrap: wrap; }
+/* 0.6.46 수신함 목록 맨 위 줄: 출처 · 보낸 사람(굵게) · 부서 …… 받은 때(오른쪽) */
+.list .from-row { display: flex; gap: 6px; align-items: center; min-width: 0; margin-bottom: 2px; font-size: var(--t-sm); }
+.list .from-row .badge { flex: none; }
+.list .from-row .who { display: flex; gap: 5px; align-items: baseline; min-width: 0; overflow: hidden; white-space: nowrap; }
+.list .from-row .who-name { color: var(--ink); font-weight: 700; font-size: 1.07em; flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; }
+.list .from-row .who-lbl { color: var(--muted); flex: none; }
+.list .from-row .who-detail { color: var(--muted); flex: 0 100 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }   /* 좁으면 부서부터 줄임 */
+.list .from-row .who-detail::before { content: "· "; }
+#side .list li.reg .row-del { top: auto; bottom: 6px; }   /* 지우기 단추가 받은 때를 가리지 않게 아래쪽에 */
+.list .from-row .when { margin-left: auto; flex: none; color: var(--muted); font-variant-numeric: tabular-nums; }
 .list .group { padding: 8px var(--pad) 4px; font-size: var(--t-sm); font-weight: 700; color: var(--muted); cursor: default; background: var(--surface-2); }
 .list .group:hover { background: var(--surface-2); }
 .empty { padding: 24px var(--pad); text-align: center; color: var(--muted); }
@@ -768,6 +778,17 @@ section.card + .cards, .cards { margin-top: 12px; }
 .item-title h1 { font-size: var(--t-xl); line-height: 1.35; margin: 0; word-break: keep-all; overflow-wrap: anywhere; }
 .item-title .icon-btn { margin-top: 3px; color: var(--muted); }
 .item-title input { width: 100%; font-size: var(--t-xl); font-weight: 700; }
+/* 0.6.46 열어 본 화면: 제목 아래 보낸 사람 줄 (이름 첫 글자 동그라미 + 굵은 이름 + 부서) */
+.item-from { display: flex; gap: 10px; align-items: center; margin: -4px 0 14px; }
+.item-from .who-avatar { flex: none; width: 36px; height: 36px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center;
+    background: var(--accent-soft); color: var(--accent); font-weight: 800; font-size: 1.05em; }
+.item-from .who-avatar.org { border-radius: 9px; }
+.item-from .who-avatar.to { background: var(--surface-2); color: var(--muted); }
+.item-from .who-text { display: flex; flex-direction: column; min-width: 0; line-height: 1.3; }
+.item-from .who-lbl { font-size: var(--t-xs); color: var(--muted); }
+.item-from .who-line { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+.item-from .who-name { font-size: var(--t-lg); color: var(--ink); overflow-wrap: anywhere; }
+.item-from .who-detail { color: var(--muted); font-size: var(--t-sm); }
 .item-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .item-actions .btn.danger { margin-left: auto; }
 .item-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; align-items: start; }

@@ -495,3 +495,97 @@ def analyze(text, ref=None, title=None):
         "category": category,
         "doc_numbers": find_doc_numbers(text),
     }
+
+
+# ---- 보낸 사람 (수신함 목록·열어 본 화면에 크게 보이게, 0.6.46) ----
+
+P_MEMO_FROM = re.compile(r"\(보낸 사람:\s*([^\n]*?)\)\s*$")
+P_MEMO_TO = re.compile(r"\(받는 사람:\s*([^\n]*?)\)\s*$")
+P_MEMO_WHO_LINE = re.compile(r"\n*\((?:보낸|받는) 사람:\s*[^\n]*\)\s*$")
+# 에듀파인 파일 이름 앞 묶음 '(천상고등학교-13551 (본문) 울산광역시교육청 중등교육과) 제목'
+P_EDU_STEM_FROM = re.compile(r"^\([^()]*\((?:본문|붙임\d*)\)\s*([^()]*?)\s*\)")
+# 공문 첫 줄의 기관 이름 ('울산광역시교육청', '○○교육지원청', '천상고등학교', '한국교육학술정보원')
+P_ORG_LINE = re.compile(r"^[가-힣A-Za-z0-9·\s]{2,30}?(?:교육청|교육지원청|학교|교육원|연구원|진흥원|센터|위원회|재단|협회|공단|청|부|처)$")
+# 공문 끝 '시행 중등교육과-21035 (2026. 10. 28.)' 의 부서
+P_ISSUE_DEPT = re.compile(r"^\s*시행\s+([가-힣A-Za-z·]+?)\s*-\s*\d")
+
+
+def person_parts(raw):
+    """쿨메신저 보낸 사람 칸 → (이름, 덧붙은 말).
+    학교 쿨메신저는 '이창헌(이창헌)' 처럼 이름이 두 번 와서 한 번만, '김선생(교무부)' 면 괄호 안을 부서·직위로."""
+    raw = " ".join((raw or "").split())
+    m = re.fullmatch(r"(.+?)\s*\(\s*(.*?)\s*\)", raw)
+    if not m:
+        return raw[:30], ""
+    name, inner = m.group(1).strip(), m.group(2).strip()
+    if inner == name:
+        return name[:30], ""
+    if name in inner:   # '이창헌(교무부 이창헌)'
+        inner = " ".join(inner.replace(name, " ").split())
+    return name[:30], inner[:30]
+
+
+def receiver_names(raw):
+    """'김교사(김교사);' · '김교사(김교사), 나교사(나교사) 외 3명' → '김교사' · '김교사, 나교사 외 3명'."""
+    raw = raw.strip()
+    more = re.search(r"\s*외\s*\d+\s*명\s*$", raw)
+    if more:
+        raw = raw[:more.start()]
+    names = [person_parts(n)[0] for n in re.split(r"\s*[,;]\s*", raw) if n.strip()]
+    return ", ".join(names) + (f" 외 {re.sub(r'[^0-9]', '', more.group(0))}명" if more else "")
+
+
+def _org_parts(text):
+    """'울산광역시교육청 중등교육과' → ('울산광역시교육청', '중등교육과'), 한 낱말이면 그대로."""
+    words = text.split()
+    if len(words) >= 2:
+        return " ".join(words[:-1])[:30], words[-1][:20]
+    return text[:30], ""
+
+
+def sender_info(source, body, file_path=None, tail=None):
+    """수신함 자료의 보낸 사람 → {'role': 'from'|'to', 'name', 'detail'} 또는 None.
+    쿨메신저 받은 쪽지: 끝의 '(보낸 사람: …)', 보낸 쪽지: 끝의 '(받는 사람: …)',
+    공문: 파일 이름 앞 묶음의 기관·부서, 없으면 본문 첫 줄 기관 이름 + '시행 부서-번호' 의 부서.
+    tail 은 본문 끝부분만 따로 줄 때 (목록은 앞 300자·끝 400자만 읽음)."""
+    body = body or ""
+    end = (tail if tail is not None else body).rstrip()
+    if source in ("cool", "paste"):
+        m = P_MEMO_FROM.search(end)
+        if m and m.group(1).strip():
+            name, detail = person_parts(m.group(1))
+            return {"role": "from", "name": name, "detail": detail}
+    if source == "cool_sent":
+        m = P_MEMO_TO.search(end)
+        if m and m.group(1).strip():
+            return {"role": "to", "name": receiver_names(m.group(1))[:60], "detail": ""}
+        return None
+    if source not in ("edufine", "paste"):
+        return None
+    if file_path:
+        stem = re.split(r"[\\/]", file_path)[-1].rsplit(".", 1)[0]
+        m = P_EDU_STEM_FROM.match(stem)
+        if m and m.group(1).strip():
+            name, detail = _org_parts(m.group(1).strip())
+            return {"role": "from", "name": name, "detail": detail}
+    org = ""
+    for i, line in enumerate(_lines(body)):
+        if i >= 3:
+            break
+        if P_ORG_LINE.match(line.strip()):
+            org = line.strip()
+            break
+    dept = ""
+    for line in reversed(list(_lines(end))[-15:]):
+        m = P_ISSUE_DEPT.match(line)
+        if m:
+            dept = m.group(1)
+            break
+    if org or dept:
+        return {"role": "from", "name": (org or dept)[:30], "detail": dept if org else ""}
+    return None
+
+
+def strip_who_line(body):
+    """화면에 보일 본문: 끝의 '(보낸 사람: …)'·'(받는 사람: …)' 줄은 머리에 따로 크게 보이므로 뺌."""
+    return P_MEMO_WHO_LINE.sub("", body or "")
