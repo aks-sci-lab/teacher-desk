@@ -25,7 +25,8 @@ DEFAULTS = {
     "coolmessenger_folder": "",    # (선택) 쿨메신저가 받은 파일을 저장하는 폴더
     "edufine_folder": "",
     "folderdoc_folder": "",        # 0.6.0 문서 작성: 색인할 업무 폴더 (누를 때만 색인)
-    "fileorg_weekly": True,        # 0.6.35 매주 금요일 방과 후 AI 분류 미리보기를 텔레그램으로 (옮기기는 누를 때만)
+    "fileorg_weekly": True,
+    "cool_attach_sort": True,      # 0.6.37 쿨메신저 첨부를 받으면 업무 폴더의 학년도/분류 폴더로 옮김        # 0.6.35 매주 금요일 방과 후 AI 분류 미리보기를 텔레그램으로 (옮기기는 누를 때만)
     # 실시간 감시 (쿨메신저 쪽지 파일·폴더가 바뀌면 바로 수집), 몇 초마다 살펴볼지
     "watch_enabled": True,
     "watch_interval": 20,
@@ -111,7 +112,7 @@ SECRET_KEYS = {"gdrive_token", "gdrive_passphrase", "gdrive_client_secret", "gca
 # 화면에서 바꿀 수 있는 값 (port, data_dir, api_base 는 파일에서만)
 EDITABLE_KEYS = {
     "school_name", "grade", "class_no", "teacher_name",
-    "coolmessenger_name", "coolmessenger_path", "coolmessenger_folder", "edufine_folder", "folderdoc_folder", "fileorg_weekly", "collect_times",
+    "coolmessenger_name", "coolmessenger_path", "coolmessenger_folder", "edufine_folder", "folderdoc_folder", "fileorg_weekly", "cool_attach_sort", "collect_times",
     "pass_page_url", "telegram_token", "telegram_detail", "telegram_photos", "telegram_cool_photo_fetch", "telegram_cool_text", "telegram_cool_summary", "telegram_calllog", "telegram_mask_names", "telegram_docwrite", "telegram_cool_send", "layout", "neis_key", "neis_school",
     "watch_enabled", "auto_update", "app_window", "ai_enabled", "ai_auto_item", "ai_auto_class_only", "ai_base", "ai_model", "ai_input_size",
     "ai_provider", "ai_openai_model", "ai_anthropic_model", "ai_gemini_model",
@@ -121,7 +122,7 @@ EDITABLE_KEYS = {
     "gdrive_enabled", "gdrive_client_id", "gdrive_client_secret", "gdrive_pc_name", "usage_log", "keep_awake",
 }
 SETUP_WIZARD_STATES = ("", "later", "done", "notified")
-BOOL_KEYS = {"fileorg_weekly", "usage_log", "keep_awake", "gdrive_enabled", "gcal_import", "gcal_push", "gcal_mask", "telegram_photos", "telegram_cool_photo_fetch", "telegram_cool_text", "telegram_cool_summary", "telegram_calllog", "telegram_mask_names", "telegram_docwrite", "telegram_cool_send", "watch_enabled", "auto_update", "app_window", "ai_enabled", "ai_auto_item", "ai_auto_class_only"}
+BOOL_KEYS = {"fileorg_weekly", "cool_attach_sort", "usage_log", "keep_awake", "gdrive_enabled", "gcal_import", "gcal_push", "gcal_mask", "telegram_photos", "telegram_cool_photo_fetch", "telegram_cool_text", "telegram_cool_summary", "telegram_calllog", "telegram_mask_names", "telegram_docwrite", "telegram_cool_send", "watch_enabled", "auto_update", "app_window", "ai_enabled", "ai_auto_item", "ai_auto_class_only"}
 
 
 # 예전 기본값을 그대로 쓰던 설정은 새 기본값으로 (저장소를 옮기면서 주소가 바뀜)

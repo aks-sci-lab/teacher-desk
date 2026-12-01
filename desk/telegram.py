@@ -401,6 +401,7 @@ class Bot:
         self.direct_cache = {}
         self.cool_ui = None     # 시험: 쿨메신저 창 조작을 가짜로 (None 이면 실제 윈도우)
         self.cool_attach_ui = None
+        self.attach_filer = None   # 0.6.37 받은 첨부를 업무 폴더로 분류 (desk.py 가 연결)
         self.cool_queue = []    # 화면 잠금 중 [보내기]를 누른 쪽지 (이 PC 메모리에만, 오늘 안에 보내거나 버림, 0.6.28)
         self.cool_queue_lock = threading.Lock()
         self.cool_queue_thread = None
@@ -2960,6 +2961,7 @@ class Bot:
             applog.exception("telegram", "쿨메신저 첨부 받기", e)
             self.db.log(f"쿨메신저 첨부 받기 오류: {type(e).__name__}", "warn")
             return self.reply(cid, "⚠ 첨부를 받는 중 오류가 나서 멈췄습니다. PC 의 쿨메신저 창을 확인해 주세요.")
+        files, where = self.sort_attachments(files, it)
         sent, big, notes = [], [], []
         for p in files:
             try:
@@ -2983,7 +2985,23 @@ class Bot:
                 f"{a.name} → {b.name}" for a, b in renamed.items())
         if notes:
             text += "\n" + "\n".join(dict.fromkeys(notes))
-        return self.reply(cid, text)
+        return self.reply(cid, text + where)
+
+    def sort_attachments(self, files, it):
+        """0.6.37 받은 첨부를 업무 폴더/학년도/분류 로 옮기고 (새 경로들, '📁 저장 위치' 글)."""
+        if not self.attach_filer or not files:
+            return files, ""
+        try:
+            item = self.db.one("SELECT id, title, ai_summary FROM items WHERE id = ?", (it["id"],))
+            recs = self.attach_filer.file(files, item)
+        except Exception as e:   # 분류가 안 돼도 받은 파일은 그대로 보냄
+            self.note_error(e, "첨부 분류")
+            return files, ""
+        if not recs:
+            return files, ""
+        moved = {Path(r["src"]): Path(r["path"]) for r in recs}
+        lines = [f"  {self.mask(r['where'])}" + (f" ({r['how']})" if r["how"] in ("AI", "받은 파일") else "") for r in recs]
+        return [moved.get(Path(p), p) for p in files], "\n📁 업무 폴더에 분류해 두었습니다:\n" + "\n".join(lines)
 
     def cool_view(self, dialog):
         people = dialog["people"]
@@ -3351,6 +3369,7 @@ class Bot:
                 return 0
         if files is None:
             return 0
+        files, where = self.sort_attachments(files, it)
         pics = [p for p in files if p.suffix.lower() in coolmsg.IMAGE_EXTS]
         others = len(files) - len(pics)
         sent = 0

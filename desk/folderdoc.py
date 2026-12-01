@@ -306,6 +306,7 @@ def counts(db):
 # ---------------- 찾기 ----------------
 YEAR_DIR = re.compile(r"^(20\d\d)학년도$")
 EDITABLE_FORMS = (".hwp", ".hwpx", ".docx")
+FORM_CATEGORY = "양식"   # 0.6.37 파일 정리의 '양식' 폴더 = 빈 서식 모음
 SAME_CATEGORY_BOOST = 1.2
 
 
@@ -412,7 +413,7 @@ def guess_category(scored_paths):
     total = Counter()
     for s, path in scored_paths:
         c = category_of(path)
-        if c:
+        if c and c != FORM_CATEGORY:   # 양식 폴더는 업무 분류가 아님 (서식 추천에만)
             total[c] += s
     if not total:
         return ""
@@ -421,12 +422,16 @@ def guess_category(scored_paths):
 
 
 def form_suggest(files, category, this_year=None):
-    """서식 후보 (0.6.35): 같은 분류의 지난 학년도 한글·워드 문서 중 점수가 가장 높은 것 (없으면 같은 분류 아무 해)."""
+    """서식 후보: '양식' 폴더에 맞는 빈 서식이 있으면 그것(0.6.37), 없으면 같은 분류의 지난 학년도 한글·워드 문서 중
+    점수가 가장 높은 것 (없으면 같은 분류 아무 해, 0.6.35)."""
     this_year = this_year or school_year()
+    forms = [f for f in files if f["form_ok"] and f["category"] == FORM_CATEGORY and f["score"] >= 0.3]
+    if forms:
+        return {"path": forms[0]["path"], "year": forms[0]["year"], "past": False, "form": True}
     pool = [f for f in files if f["form_ok"] and f["score"] >= 0.3 and (not category or f["category"] == category)]
     past = [f for f in pool if f["year"] and f["year"] < this_year]
     pick = (past or pool or [None])[0]
-    return {"path": pick["path"], "year": pick["year"], "past": pick in past} if pick else None
+    return {"path": pick["path"], "year": pick["year"], "past": pick in past, "form": False} if pick else None
 
 
 def _snippet(text, terms, size=80):

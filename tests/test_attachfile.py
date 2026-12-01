@@ -1,0 +1,141 @@
+"""0.6.37 쿨메신저 첨부 자동 분류(업무 폴더/학년도/분류)·위치 표시·'양식' 폴더와 서식 추천 시험."""
+
+import os
+import time
+import unittest
+from pathlib import Path
+
+from desk import attachfile, fileorg, folderdoc
+from desk.extract import analyze
+from tests.test_classroom_api import ApiBase
+from tests.test_collect import Env
+
+
+class FakeAI:
+    def __init__(self, answer):
+        self.answer, self.prompts = answer, []
+
+    def __call__(self, prompt, system, max_tokens):
+        self.prompts.append(prompt)
+        return self.answer
+
+
+class FilerTests(unittest.TestCase):
+    def setUp(self):
+        self.env = Env()
+        self.env.db.replace_students([{"number": 1, "name": "가짜하나"}])
+        tmp = Path(self.env.tmp.name)
+        self.down, self.work = tmp / "받은파일", tmp / "업무"
+        self.down.mkdir()
+        self.work.mkdir()
+        self.env.config.values.update(folderdoc_folder=str(self.work), ai_enabled=True)
+        self.org = fileorg.Organizer(self.env.db, self.env.config, tmp / "fo")
+        self.ai = FakeAI("1: 행사·체험학습")
+        self.filer = attachfile.Filer(self.env.db, self.env.config, self.org, ask_factory=lambda: self.ai,
+                                      download_dir=lambda: self.down)
+        body = "가짜하나 학생 체험학습 안내입니다 (첨부 파일: 수행평가 기준.hwp, 일정표.pdf)"
+        self.iid = self.env.db.add_item("cool", "11월 일정", body, "2026-11-30 10:00:00", analyze(body))
+        self.year = fileorg.school_year(time.time())
+
+    def tearDown(self):
+        self.env.close()
+
+    def item(self):
+        return self.env.db.one("SELECT id, title, ai_summary FROM items WHERE id = ?", (self.iid,))
+
+    def test_files_by_word_then_ai_and_records_where(self):
+        a, b, c = self.down / "수행평가 기준.hwp", self.down / "일정표.pdf", self.down / "신청서 양식.hwp"
+        for p in (a, b, c):
+            p.write_bytes(b"x")
+        recs = self.filer.file([a, b, c], self.item())
+        where = {r["name"]: (r["where"], r["how"]) for r in recs}
+        self.assertEqual(where["수행평가 기준.hwp"], (f"{self.year}학년도/평가/수행평가 기준.hwp", "낱말"))
+        self.assertEqual(where["신청서 양식.hwp"], (f"{self.year}학년도/양식/신청서 양식.hwp", "낱말"))
+        self.assertEqual(where["일정표.pdf"], (f"{self.year}학년도/행사·체험학습/일정표.pdf", "AI"))
+        self.assertFalse(a.exists())
+        self.assertTrue((self.work / f"{self.year}학년도" / "평가" / "수행평가 기준.hwp").exists())
+        self.assertEqual(len(self.ai.prompts), 1)                 # 낱말로 정한 것은 AI 에 묻지 않음
+        self.assertIn("일정표.pdf", self.ai.prompts[0])
+        self.assertNotIn("수행평가 기준", self.ai.prompts[0])
+        self.assertEqual(len(attachfile.for_item(self.env.db, self.iid)), 3)
+        self.assertEqual(self.filer.file([a], self.item()), [])  # 같은 파일은 두 번 옮기지 않음
+
+    def test_unknown_goes_to_inbox_folder_and_never_overwrites(self):
+        self.ai.answer = "1: 모름"
+        (self.work / f"{self.year}학년도" / "받은 파일").mkdir(parents=True)
+        (self.work / f"{self.year}학년도" / "받은 파일" / "메모.txt").write_bytes(b"old")
+        p = self.down / "메모.txt"
+        p.write_bytes(b"new")
+        rec = self.filer.file([p], None)[0]
+        self.assertEqual(rec["where"], f"{self.year}학년도/받은 파일/메모 (2).txt")
+        self.assertEqual((self.work / f"{self.year}학년도" / "받은 파일" / "메모.txt").read_bytes(), b"old")
+        self.env.config.values["cool_attach_sort"] = False
+        q = self.down / "다른.txt"
+        q.write_bytes(b"x")
+        self.assertEqual(self.filer.file([q], None), [])          # 끄면 옮기지 않음
+        self.assertTrue(q.exists())
+
+    def test_scan_only_new_settled_files_and_links_item(self):
+        old = self.down / "예전 파일.hwp"
+        old.write_bytes(b"x")
+        self.assertEqual(self.filer.scan(), 0)                   # 처음: 켠 시각만 기록 (예전 파일은 그대로)
+        since = self.env.db.get_meta(attachfile.START_META)
+        os.utime(old, (since - 10, since - 10))
+        new = self.down / "수행평가 기준_2026-12-01.hwp"          # 같은 이름이 있어 날짜가 붙은 파일
+        new.write_bytes(b"y")
+        busy = self.down / "받는중.hwp"
+        busy.write_bytes(b"z")
+        os.utime(new, (since + 5, since + 5))
+        os.utime(busy, (since + 200, since + 200))
+        self.assertEqual(self.filer.scan(now=since + 210), 1)    # 받는 중(2분 안)인 파일은 기다림
+        self.assertTrue(old.exists() and busy.exists())
+        rec = attachfile.for_item(self.env.db, self.iid)          # 쪽지 글의 첨부 이름으로 그 쪽지에 연결
+        self.assertEqual(rec[0]["name"], "수행평가 기준_2026-12-01.hwp")
+
+    def test_form_folder_first_and_old_default_upgraded(self):
+        self.env.db.set_meta(fileorg.AI_META, {"folders": fileorg.OLD_EXAMPLE_AI_FOLDERS})
+        self.assertTrue(self.org.ai_settings()["folders"].startswith("양식:"))
+        folders = fileorg.parse_rules(fileorg.EXAMPLE_AI_FOLDERS)
+        self.assertEqual(fileorg.match_folder("협의회 회의록 양식", folders), "양식")
+
+
+class FormSuggestTests(unittest.TestCase):
+    def setUp(self):
+        self.env = Env()
+        folderdoc.ensure_schema(self.env.db)
+        old = time.mktime((2025, 10, 1, 0, 0, 0, 0, 0, -1))
+        for path, text in (("2026학년도/양식/협의회 회의록 양식.hwp", "협의회 회의록 일시 장소 참석자"),
+                           ("2025학년도/과학과·협의회/2학기 협의회 회의록.hwp", "협의회 회의록 수행평가"),
+                           ("2025학년도/과학과·협의회/1학기 협의회 회의록.hwp", "협의회 회의록 실험")):
+            self.env.db.execute("INSERT INTO folder_files(path, folder, text, mtime) VALUES(?,?,?,?)", (path, "x", text, old))
+
+    def tearDown(self):
+        self.env.close()
+
+    def test_form_folder_is_suggested_but_not_the_work_category(self):
+        r = folderdoc.search(self.env.db, "협의회 회의록 작성", detail=True)
+        self.assertEqual(r["category"], "과학과·협의회")            # 양식 폴더는 업무 분류로 보지 않음
+        self.assertEqual(r["form_suggest"]["path"], "2026학년도/양식/협의회 회의록 양식.hwp")
+        self.assertTrue(r["form_suggest"]["form"])
+
+
+class ItemApiTests(ApiBase):
+    def test_item_shows_where_attachments_went(self):
+        work = Path(self.env.tmp.name) / "업무"
+        down = Path(self.env.tmp.name) / "받은파일"
+        work.mkdir()
+        down.mkdir()
+        self.env.config.values["folderdoc_folder"] = str(work)
+        iid = self.env.db.add_item("cool", "평가 안내", "본문 (첨부 파일: 수행평가.hwp)", "2026-11-30 10:00:00", analyze("본문"))
+        (down / "수행평가.hwp").write_bytes(b"x")
+        self.app.attach_filer.file([down / "수행평가.hwp"], {"id": iid, "title": "평가 안내"})
+        code, it = self.req("GET", f"/api/items/{iid}")
+        self.assertEqual(code, 200)
+        f = it["attach_files"][0]
+        self.assertTrue(f["where"].endswith("/평가/수행평가.hwp"))
+        self.assertTrue(f["exists"])
+        self.assertEqual(self.req("POST", "/api/attach-files/999/open")[0], 404)
+
+
+if __name__ == "__main__":
+    unittest.main()

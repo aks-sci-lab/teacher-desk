@@ -175,6 +175,10 @@ class App:
                                          app_dir=Path(__file__).resolve().parent.parent,
                                          on_moved=lambda root, pairs: fileorg_moved(db, config, root, pairs),
                                          busy=self.folderdoc.busy, ask_factory=self.folderdoc.ask_factory)
+        # 0.6.37 쿨메신저 첨부 자동 분류: 받은 파일을 업무 폴더/학년도/분류 로 (desk.py 가 1분마다 살펴봄)
+        from . import attachfile, coolsend
+        self.attach_filer = attachfile.Filer(db, config, self.fileorg, ask_factory=self.folderdoc.ask_factory,
+                                             download_dir=lambda: coolsend.WinAttachUI().download_dir())
         try:   # 예전에 같은 날이 결석계 두 장(초안+작성 완료)에 들어간 것 정리 (0.6.22)
             register.absorb_all(db, config["grade"])
         except Exception as e:   # 정리가 안 돼도 통계는 겹친 날을 한 번만 셈
@@ -1018,7 +1022,27 @@ def get_item(app, q, body, item_id):
     it["file"] = {"name": p.name, "ext": p.suffix.lower(), "pdf": p.suffix.lower() == ".pdf",
                   "preview": p.suffix.lower() == ".pdf" or (os.name == "nt" and p.suffix.lower() in preview.EXTENSIONS),
                   "can_open": hasattr(os, "startfile")} if p else None
+    # 0.6.37 받은 첨부가 업무 폴더 어디로 갔는지
+    from . import attachfile
+    root = app.config["folderdoc_folder"]
+    it["attach_files"] = [{**r, "where": attachfile.where_text(r, root), "exists": Path(r["path"]).exists()}
+                          for r in attachfile.for_item(app.db, it["id"])]
     return it
+
+
+@api("POST", r"/api/attach-files/(\d+)/open")
+def open_attach_folder(app, q, body, rec_id):
+    """분류된 첨부가 있는 폴더를 탐색기로 열고 그 파일을 골라 둠 (윈도우)."""
+    from . import attachfile
+    attachfile.ensure_schema(app.db)
+    r = app.db.one("SELECT path FROM attach_files WHERE id = ?", (int(rec_id),))
+    need(r, "기록이 없습니다", 404)
+    p = Path(r["path"])
+    need(p.exists(), "파일이 그 자리에 없습니다 (옮겼거나 지웠을 수 있음)", 404)
+    need(os.name == "nt", "폴더 열기는 윈도우에서만 됩니다")
+    import subprocess
+    subprocess.Popen(["explorer", "/select,", str(p)])   # noqa: S603 S607 — 기록된 첨부 경로만
+    return {"ok": True}
 
 
 @api("POST", r"/api/items/(\d+)/ai-summary")

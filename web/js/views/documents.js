@@ -102,7 +102,7 @@ export function openDocuments(opts = {}) {
                     : '아직 색인이 없습니다. 위에서 [색인 만들기]를 먼저 누르세요.'),
                 guess.category && el('p.small', `분류: 📁 ${guess.category} (같은 분류의 예전 문서를 먼저 체크했습니다)`),
                 guess.form_suggest && !(state && state.form && state.form.name === guess.form_suggest.path.split('/').pop()) && el('p',
-                    `📄 ${guess.form_suggest.past ? `${guess.form_suggest.year}학년도 ` : ''}「${guess.form_suggest.path.split('/').pop()}」 를 서식으로 쓸까요? `,
+                    `📄 ${guess.form_suggest.form ? '양식 폴더의 ' : guess.form_suggest.past ? `${guess.form_suggest.year}학년도 ` : ''}「${guess.form_suggest.path.split('/').pop()}」 를 서식으로 쓸까요? `,
                     el('button.btn.small.primary', { onclick: useAsForm(guess.form_suggest.path) }, '서식으로 쓰기')),
                 found.length > 0 && el('p.small', '체크한 파일만 참고합니다 (최대 8개). 파일에서 작업과 관계있는 줄만 골라 AI 에 보냅니다.'),
                 found.length > 0 && el('ul.list', found.map(f => {

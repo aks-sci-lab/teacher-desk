@@ -317,7 +317,16 @@ function renderItem(pane, tab, it) {
             el('h3', '관련 항목 (같은 문서번호)'),
             el('ul.list.compact', it.related.map(r => el('li', { onclick: () => openItem(r.id) },
                 el('span.ttl', r.title), el('span.meta', srcBadge(r.source), r.received_at.slice(0, 16)))))),
-        it.images && it.images.length > 0 && el('section.card.info', el('h3', `사진 ${it.images.length}장`), imageGrid(it)));
+        it.images && it.images.length > 0 && el('section.card.info', el('h3', `사진 ${it.images.length}장`), imageGrid(it)),
+        // 0.6.37 받은 첨부가 업무 폴더 어디로 분류됐는지
+        it.attach_files && it.attach_files.length > 0 && el('section.card.info',
+            el('h3', `받은 첨부 ${it.attach_files.length}개 · 업무 폴더`),
+            el('ul.list.compact', it.attach_files.map(f => el('li',
+                el('span.ttl', { title: f.path }, `📁 ${f.where}`),
+                el('span.meta', f.how === 'AI' ? 'AI 분류' : f.how === '낱말' ? '낱말로 분류' : f.how,
+                    ' ', f.exists ? el('button.btn.small', { onclick: guarded(async () => {
+                        await api.post(`/api/attach-files/${f.id}/open`);
+                    }) }, '폴더 열기') : el('span.muted', '(그 자리에 없음)')))))));
 
     pane.append(el('div.item-view', head, el('div.item-grid', el('div.item-main', sumSec, evSec), side)));
 }
