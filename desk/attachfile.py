@@ -73,6 +73,14 @@ def where_text(rec, root=None):
     return str(p)
 
 
+def _copied(src, dst, size):
+    """shutil.move 가 복사는 끝냈는지 (대상이 원본과 같은 크기)."""
+    try:
+        return dst.is_file() and dst.stat().st_size == size
+    except OSError:
+        return False
+
+
 class Filer:
     def __init__(self, db, config, org, ask_factory=None, download_dir=None):
         self.db, self.config, self.org = db, config, org
@@ -154,15 +162,27 @@ class Filer:
                 cat, how = target.get(p, ("", "받은 파일"))
                 sub = cat or INBOX_DIR
                 dst_dir = root / (f"{year}학년도/{sub}" if by_year else sub)
+                dst = None
                 try:
                     dst_dir.mkdir(parents=True, exist_ok=True)
                     dst = fileorg._free_name(dst_dir / p.name, set())
                     shutil.move(str(p), str(dst))       # 다른 드라이브(구글 드라이브 등)면 복사 뒤 원본 지움
                 except (OSError, fileorg.OrgError) as e:
+                    if dst is not None and _copied(p, dst, stats[p].st_size):
+                        # 복사는 됐는데 원본을 못 지움 (쿨메신저가 잡고 있는 등): 복사본을 쓰고 다시 옮기지 않음
+                        self.db.log("쿨메신저 첨부를 업무 폴더에 복사함 (받은 파일 폴더의 원본은 남음)", "warn")
+                    else:
+                        if dst is not None and dst.exists() and p.exists():
+                            try:   # 이번에 만들다 만 복사본은 지움 (다시 해 볼 때 '(2)' 가 쌓이지 않게)
+                                dst.unlink()
+                            except OSError:
+                                pass
+                        dst = None
+                if dst is None:
                     key = (str(p), stats[p].st_size, stats[p].st_mtime)
                     if key in failed:
                         continue
-                    self.db.log(f"쿨메신저 첨부를 업무 폴더로 옮기지 못함: {type(e).__name__}", "warn")
+                    self.db.log("쿨메신저 첨부를 업무 폴더로 옮기지 못함", "warn")
                     dst, cat, how = p, "", FAILED
                 if how != FAILED:   # 다시 해 봐서 옮김: 예전 실패 기록은 지움
                     self.db.execute("DELETE FROM attach_files WHERE src = ? AND src_size = ? AND src_mtime = ? AND how = ?",

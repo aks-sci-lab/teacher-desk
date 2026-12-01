@@ -136,6 +136,18 @@ class FilerTests(unittest.TestCase):
         self.assertEqual(self.env.db.one("SELECT COUNT(*) n FROM attach_files")["n"], 1)
         self.assertIs(attachfile.shutil.move, real)
 
+    def test_copy_done_but_source_locked_is_kept_once(self):
+        a = self.down / "평가 기준표.hwp"
+        a.write_bytes(b"abc")
+        def copy_then_fail(src, dst):
+            Path(dst).write_bytes(Path(src).read_bytes())
+            raise PermissionError(13, "원본을 쓰는 중")
+        with patch.object(attachfile.shutil, "move", side_effect=copy_then_fail):
+            rec = self.filer.file([a], None)
+            self.assertEqual(rec[0]["where"], f"{self.year}학년도/평가/평가 기준표.hwp")
+            self.assertEqual(self.filer.file([a], None), [])          # 다시 복사하지 않음 ('(2)' 안 생김)
+        self.assertEqual(len(list((self.work / f"{self.year}학년도" / "평가").iterdir())), 1)
+
 
 class FormSuggestTests(unittest.TestCase):
     def setUp(self):
