@@ -297,37 +297,93 @@ def _file_info(r, tags):
     return {"path": r["path"], "name": p.name, "dir": p.parent.as_posix() if str(p.parent) != "." else "",
             "ext": p.suffix.lower(), "year": folderdoc.year_of(r["path"], r["mtime"]),
             "summary": ai.summary_line(r["summary"]) if r["summary"] else "",
-            "error": r["error"], "tags": tags}
+            "error": r["error"], "tags": tags, "mtime": r["mtime"]}
 
 
-def files(db, tags=(), q="", limit=300):
-    """태그를 모두 가진 파일 (여러 개 고르면 모두 가진 것만) + 이름 찾기. 최근에 고친 것부터."""
+def folder_tree(db):
+    """업무 폴더 나무 (0.6.41 안 2 '폴더와 태그'): [{'path', 'name', 'n', 'children': [...]}]. 'n' 은 안의 모든 파일 수.
+    학년도 폴더는 최근 것부터, 나머지는 이름 순. 색인에 있는 파일 경로로만 만듦 (폴더를 새로 열지 않음)."""
     ensure_schema(db)
-    tags = [t for t in tags if t]
-    sql = "SELECT path, mtime, summary, error FROM folder_files f"
-    args = []
-    where = []
+    root = {"path": "", "name": "", "n": 0, "children": {}}
+    for r in db.query("SELECT path FROM folder_files"):
+        parts = Path(r["path"]).parts[:-1]
+        node = root
+        root["n"] += 1
+        acc = []
+        for x in parts:
+            acc.append(x)
+            node = node["children"].setdefault(x, {"path": "/".join(acc), "name": x, "n": 0, "children": {}})
+            node["n"] += 1
+
+    def out(node):
+        kids = list(node["children"].values())
+        years = sorted((k for k in kids if folderdoc.YEAR_DIR.match(k["name"])), key=lambda k: k["name"], reverse=True)
+        rest = sorted((k for k in kids if not folderdoc.YEAR_DIR.match(k["name"])), key=lambda k: k["name"])
+        return [{"path": k["path"], "name": k["name"], "n": k["n"], "children": out(k)} for k in years + rest]
+    return {"total": root["n"], "loose": root["n"] - sum(k["n"] for k in root["children"].values()), "folders": out(root)}
+
+
+def _past_dir(d):
+    """'2026학년도/과학과·협의회' → '2025학년도/과학과·협의회' (학년도 폴더가 없으면 None)."""
+    parts = list(Path(d).parts) if d else []
+    for i, x in enumerate(parts):
+        m = folderdoc.YEAR_DIR.match(x)
+        if m:
+            parts[i] = f"{int(m.group(1)) - 1}학년도"
+            return "/".join(parts)
+    return None
+
+
+def _query_rows(db, tags, d, q):
+    nq = folderdoc.norm(q)
+    sql = ("SELECT path, mtime, summary, error" + (", substr(COALESCE(text, ''), 1, %d) AS head" % CONTENT_CHARS if nq else "")
+           + " FROM folder_files f")
+    args, where = [], []
+    if d:
+        where.append("substr(f.path, 1, ?) = ?")
+        args += [len(d) + 1, d + "/"]
     for t in tags:
         where.append("EXISTS (SELECT 1 FROM file_tags x WHERE x.path = f.path AND x.tag = ? AND x.hidden = 0)")
         args.append(t)
     rows = db.query(sql + (" WHERE " + " AND ".join(where) if where else "") + " ORDER BY mtime DESC", args)
-    nq = folderdoc.norm(q)
-    if nq:
-        rows = [r for r in rows if nq in folderdoc.norm(r["path"])
-                or nq in folderdoc.norm(ai.summary_line(r["summary"]) if r["summary"] else "")]
+    if nq:   # 이름·요약·내용(앞쪽만): 대소문자·띄어쓰기 무시 ('2학기' 로 '2 학기' 도)
+        rows = [r for r in rows if nq in folderdoc.norm(r["path"]) or nq in folderdoc.norm(r["summary"])
+                or nq in folderdoc.norm(r["head"])]
+    return rows
+
+
+def files(db, tags=(), q="", limit=300, folder="", include=""):
+    """폴더(그 아래 모두)·태그(모두 가진 것)·찾을 말로 거른 파일, 최근에 고친 것부터.
+    + 이 파일들에 많이 붙은 태그(좁히기 칩) + 학년도 폴더 안이면 작년 같은 폴더의 같은 조건 파일."""
+    ensure_schema(db)
+    tags = [t for t in tags if t]
+    d = (folder or "").strip("/")
+    rows = _query_rows(db, tags, d, q)
     total = len(rows)
-    rows = rows[:limit]
+    counts = {}
+    if rows:
+        allp = [r["path"] for r in rows]
+        for i in range(0, len(allp), 500):
+            part = allp[i:i + 500]
+            for r in db.query("SELECT tag, kind FROM file_tags WHERE hidden = 0 AND kind NOT IN ('year', 'category') "
+                              f"AND path IN ({','.join('?' * len(part))})", part):
+                if r["tag"] not in tags:
+                    counts[r["tag"]] = counts.get(r["tag"], 0) + 1
+    top = sorted(counts.items(), key=lambda x: (-x[1], x[0]))[:30]
+    keep = rows[:limit]
+    if include and include not in {r["path"] for r in keep}:   # [비슷한 파일]로 고른 파일은 최근 limit 개 밖이어도 보이게
+        keep += [r for r in rows[limit:] if r["path"] == include]
+    rows = keep
     tg = _tags_of(db, [r["path"] for r in rows])
-    # 지금 고른 파일들이 함께 가진 다른 태그 (좁혀 가기)
-    near = {}
-    if tags:
-        for r in rows:
-            for t in tg[r["path"]]:
-                if t["tag"] not in tags:
-                    near[t["tag"]] = near.get(t["tag"], 0) + 1
-    near = sorted(near.items(), key=lambda x: -x[1])[:15]
+    past = None
+    pd = _past_dir(d)
+    if pd and (tags or d):
+        prow = _query_rows(db, tags, pd, q)[:10]
+        ptg = _tags_of(db, [r["path"] for r in prow])
+        past = {"folder": pd, "files": [_file_info(r, ptg[r["path"]]) for r in prow]}
     return {"total": total, "files": [_file_info(r, tg[r["path"]]) for r in rows],
-            "near": [{"tag": k, "n": n} for k, n in near]}
+            "top_tags": [{"tag": k, "n": n} for k, n in top],
+            "near": [{"tag": k, "n": n} for k, n in top[:15]] if tags else [], "past": past}
 
 
 def detail(db, path, limit=12):

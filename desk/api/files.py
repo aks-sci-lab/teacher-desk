@@ -51,6 +51,7 @@ def fileorg_moved(db, config, root, pairs):
     from ..collect import move_seen_path
     full = [(Path(root) / a, Path(root) / b) for a, b in pairs]
     folderdoc.move_paths(db, config["folderdoc_folder"], full)
+    _attach_moved(db, root, full)
     for key in ("edufine_folder", "coolmessenger_folder"):
         if not config[key]:
             continue
@@ -62,6 +63,36 @@ def fileorg_moved(db, config, root, pairs):
             except ValueError:
                 continue
             move_seen_path(db, str(base / ra), str(base / rbb))
+
+
+def _attach_moved(db, root, full):
+    """쿨메신저 첨부 기록(attach_files)의 지금 위치·분류도 바꿈 (수신함 [폴더]·출처 분류가 옮긴 파일을 찾게, 0.6.43)."""
+    from .. import attachfile
+    attachfile.ensure_schema(db)
+    rows = db.query("SELECT id, path FROM attach_files")
+    if not rows:
+        return
+
+    def key(p):
+        try:
+            return str(Path(p).resolve()).lower()
+        except OSError:
+            return str(p).lower()
+    by_path = {}
+    for r in rows:
+        by_path.setdefault(key(r["path"]), []).append(r["id"])
+    base = Path(root).resolve()
+    for a, b in full:
+        ids = by_path.get(key(a))
+        if not ids:
+            continue
+        try:
+            cat = folderdoc.category_of(Path(b).resolve().relative_to(base).as_posix())
+            cat = "" if cat == "받은 파일" else cat
+        except (ValueError, OSError):
+            cat = ""
+        for i in ids:
+            db.execute("UPDATE attach_files SET path = ?, category = ? WHERE id = ?", (str(b), cat, i))
 
 
 def _plan_view(plan):
@@ -139,7 +170,16 @@ def get_filetags(app, q, body):
 def get_filetags_files(app, q, body):
     from .. import filetags
     tags = [t for t in (q.get("tags") or "").split("\n") if t.strip()][:8]
-    return filetags.files(app.db, tags, text_field(q.get("q"), "찾을 말", 100) or "")
+    return filetags.files(app.db, tags, text_field(q.get("q"), "찾을 말", 100) or "",
+                          folder=text_field(q.get("folder"), "폴더", 500) or "",
+                          include=text_field(q.get("include"), "파일", 500) or "")
+
+
+@api("GET", "/api/filetags/folders")
+def get_filetags_folders(app, q, body):
+    """파일 탐색기 왼쪽 폴더 나무 (0.6.41): 색인된 파일 경로로만."""
+    from .. import filetags
+    return filetags.folder_tree(app.db)
 
 
 @api("GET", "/api/filetags/file")
@@ -294,3 +334,140 @@ def get_folderdoc_output(app, q, body):
     from urllib.parse import quote
     return (200, p.read_bytes(), ctype, {"Cache-Control": "no-store",
             "Content-Disposition": f"attachment; filename*=UTF-8''{quote(p.name)}"})
+
+
+# ---------------- 🧹 정리 도우미·새 파일 자동 정리 (0.6.43, desk/tidy.py) ----------------
+def _tidy_ask(app):
+    """업무자료 AI (꺼져 있으면 None: 낱말·출처로만 정함)."""
+    if not app.config["ai_enabled"]:
+        return None
+    try:
+        return app.folderdoc.ask_factory()
+    except Exception:
+        return None
+
+
+def _tidy_view(plan):
+    from .. import tidy
+    return {"id": plan["id"], "mode": plan["mode"], "mode_name": plan["mode_name"], "count": len(plan["moves"]),
+            "moves": plan["moves"][:500], "vgroups": plan.get("vgroups", [])[:300],
+            "entries": plan.get("entries", [])[:500], "options": plan.get("options", []),
+            "sub": plan.get("sub", ""), "prev_dir": tidy.PREV_DIR}
+
+
+@api("GET", "/api/tidy")
+def get_tidy(app, q, body):
+    from .. import tidy
+    tidy.ensure_schema(app.db)
+    root = app.config["folderdoc_folder"]
+    dirs = []
+    if root and Path(root).is_dir():   # 자동 정리에 넣을 하위 폴더 고르기 (맨 위 폴더와 그 아래 한 층만, 이름만)
+        try:
+            for d in sorted(Path(root).iterdir()):
+                if d.is_dir() and not tidy._skip_dir(d.name):
+                    dirs.append(d.name)
+                    dirs += [f"{d.name}/{e.name}" for e in sorted(d.iterdir()) if e.is_dir() and not tidy._skip_dir(e.name)][:30]
+        except OSError:
+            pass
+    return {"folder": root, "summary": tidy.summary(app.db, app.fileorg, fresh=bool(q.get("fresh"))),
+            "auto": {"on": bool(app.config["fileorg_auto"]), "dirs": app.auto_tidy.dirs(), "all_dirs": dirs[:300],
+                     "recent": app.auto_tidy.recent(), "options": _tidy_options(app)},
+            "history": app.fileorg.history(), "ai_enabled": bool(app.config["ai_enabled"]),
+            "can_open": hasattr(os, "startfile")}
+
+
+def _tidy_options(app):
+    from .. import tidy
+    try:
+        root = tidy._root(app.fileorg)
+    except fileorg.OrgError:
+        return []
+    return tidy.Decider(app.db, app.config, app.fileorg, root, files=[]).options()
+
+
+@api("POST", "/api/tidy/preview")
+def post_tidy_preview(app, q, body):
+    from .. import tidy
+    kind = body.get("kind")
+    try:
+        if kind == "versions":
+            plan = tidy.preview_versions(app.db, app.fileorg)
+        elif kind == "source":
+            plan = tidy.preview_source(app.db, app.fileorg, ask=_tidy_ask(app))
+        elif kind == "folder":
+            plan = tidy.preview_folder(app.db, app.fileorg, text_field(body.get("folder"), "폴더", 500, required=True),
+                                       ask=_tidy_ask(app))
+        else:
+            raise ApiError(400, "정리 종류가 잘못되었습니다")
+    except fileorg.OrgError as e:
+        raise ApiError(400, str(e))
+    return _tidy_view(plan)
+
+
+@api("POST", "/api/tidy/apply")
+def post_tidy_apply(app, q, body):
+    from .. import tidy
+    picks = body.get("picks")
+    if picks is not None and not isinstance(picks, dict):
+        raise ApiError(400, "고른 것이 잘못되었습니다")
+    try:
+        r = tidy.apply(app.db, app.fileorg, str(body.get("id", "")), picks)
+    except fileorg.OrgError as e:
+        raise ApiError(400, str(e))
+    tidy._summary_cache.clear()
+    return r
+
+
+@api("POST", "/api/tidy/auto")
+def post_tidy_auto(app, q, body):
+    """자동 정리 켜기·끄기와 넣을 하위 폴더."""
+    from .. import tidy
+    if "on" in body:
+        app.config.update({"fileorg_auto": bool(body["on"])})
+        app.auto_tidy.sync()   # 켤 때 그때 있던 파일을 바로 적어 둠, 끄면 지움
+    if "dirs" in body:
+        if not isinstance(body["dirs"], list):
+            raise ApiError(400, "폴더 목록이 잘못되었습니다")
+        try:
+            app.auto_tidy.set_dirs(body["dirs"])
+        except fileorg.OrgError as e:
+            raise ApiError(400, str(e))
+    return {"on": bool(app.config["fileorg_auto"]), "dirs": app.auto_tidy.dirs()}
+
+
+@api("POST", "/api/tidy/auto/undo")
+def post_tidy_auto_undo(app, q, body):
+    from .. import tidy
+    try:
+        return app.auto_tidy.undo(int(body.get("id") or 0))
+    except (fileorg.OrgError, ValueError) as e:
+        raise ApiError(400, str(e))
+
+
+@api("POST", "/api/tidy/auto/move")
+def post_tidy_auto_move(app, q, body):
+    from .. import tidy
+    try:
+        return app.auto_tidy.move(int(body.get("id") or 0), text_field(body.get("dir"), "폴더", 300, required=True))
+    except (fileorg.OrgError, ValueError) as e:
+        raise ApiError(400, str(e))
+
+
+@api("POST", "/api/tidy/open")
+def post_tidy_open(app, q, body):
+    """정리 도우미의 [열기]: 업무 폴더 안 파일만 (색인 전 파일도)."""
+    from .. import tidy
+    rel = text_field(body.get("path"), "파일", 500, required=True)
+    try:
+        root = tidy._root(app.fileorg).resolve()
+    except fileorg.OrgError as e:
+        raise ApiError(400, str(e))
+    p = (root / rel).resolve()
+    need(root in p.parents and p.is_file(), "업무 폴더 안 파일이 아닙니다", 400)
+    need(os.name == "nt", "파일 열기는 윈도우에서만 됩니다")
+    if body.get("select"):
+        import subprocess
+        subprocess.Popen(["explorer", "/select,", str(p)])   # noqa: S603 S607 — 업무 폴더 안 파일만
+    else:
+        os.startfile(str(p))  # noqa: S606 — 업무 폴더 안 파일만
+    return {"ok": True}
