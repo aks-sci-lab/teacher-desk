@@ -7,7 +7,7 @@
 - 명단의 학부모 번호와 맞지 않는 번호는 **버립니다** (화면에 보내지도, 저장하지도, 기록에 남기지도 않음 — 건수만 셈).
 - 텔레그램으로 받기(0.5.84, 사용자 결정 2026-11-10): 설정 `telegram_calllog`(기본 끔)을 켠 경우, 연결된 선생님 채팅의
   파일만. 초안은 바로 저장하지 않고 class_call_drafts 에 쌓아 두었다가 PC 에서 확인해야 저장, 14일 뒤 자동 삭제.
-- 문자 요약은 선택이며 이 PC 의 LM Studio(127.0.0.1)로만, 학생 이름·전화번호는 가려서 보냄.
+- 문자 요약은 선택이며 설정의 업무자료 AI(기본 이 PC 의 LM Studio, 또는 고른 CLI)로, 학생 이름·전화번호는 가려서 보냄.
 """
 
 import base64
@@ -484,8 +484,8 @@ SUMMARY_PROMPT = ("아래는 학부모와 주고받은 문자다. 상담 기록�
 
 
 def summarize(db, config, body):
-    """문자 내용 요약: 이 PC 의 LM Studio 로만, 학생 이름·전화번호는 가려서 보내고 답에서도 가림."""
-    need(config["ai_enabled"], "AI 요약이 꺼져 있습니다 (설정 → AI 에서 LM Studio 를 켜세요)")
+    """문자 내용 요약: 설정의 업무자료 AI(기본 이 PC 의 LM Studio, 또는 고른 CLI)로, 학생 이름·전화번호는 가려서 보내고 답에서도 가림."""
+    need(config["ai_enabled"], ai.OFF_MSG)
     text = body.get("text")
     need(isinstance(text, str) and text.strip(), "요약할 내용이 없습니다")
     names = [s["name"] for s in db.students()]

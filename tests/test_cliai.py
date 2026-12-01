@@ -131,6 +131,18 @@ class CliWorkTests(unittest.TestCase):
         self.assertIn("결석 안내", sent)
         self.assertIn("--model", run.call_args.args[0])
 
+    def test_general_local_question_stays_on_lm_studio_when_work_ai_is_cli(self):
+        """0.6.44: 일반 질문 '로컬' 은 업무자료 AI 를 CLI 로 골라도 LM Studio (예전엔 동의 없이 CLI 로 갔음)."""
+        self.env.config.update({"ai_work_provider": "claude_cli", "ai_provider": "local"})
+        self.env.config.values["ai_model"] = "gemma"
+        with patch("desk.cliai._run") as run, \
+                patch("desk.ai._call", return_value={"choices": [{"message": {"content": "답"}}]}) as lm:
+            self.assertEqual(providers.ask(self.env.db, self.env.config, "광합성이 뭐야?"), "답")
+        run.assert_not_called()
+        self.assertEqual(lm.call_args.args[2]["model"], "gemma")
+        self.assertEqual(ai.local_model(self.env.config), "gemma")
+        self.assertEqual(ai.pick_model(self.env.config), "cli:claude_cli:")
+
     def test_item_summary_goes_through_cli(self):
         self.env.config.update({"ai_work_provider": "gemini_cli"})
         it = {"source": "cool", "title": "회의 안내", "id": 1}

@@ -797,7 +797,7 @@ def open_attach_folder(app, q, body, rec_id):
 def item_ai_summary(app, q, body, item_id):
     """이 항목만 AI 로 요약 (뒤에서 만들고 화면은 상태를 다시 물어봄). 원문이 안 바뀌었으면 저장해 둔 것을 씀."""
     need(app.db.one("SELECT id FROM items WHERE id = ?", (item_id,)), "없는 항목입니다", 404)
-    need(app.config["ai_enabled"], "⚙ 설정에서 AI 요약을 먼저 켜세요")
+    need(app.config["ai_enabled"], ai.OFF_MSG)
     try:
         ai.check_local(app.config["ai_base"])
         started = app.item_ai.start(int(item_id), force=body.get("force") is True)
