@@ -153,7 +153,8 @@ class ApiTests(ApiBase):
 
         def fake_ask(base, model, prompt, **kw):
             sent["prompt"] = prompt
-            return "가짜3 학부모가 010-1111-0003 으로 연락함"
+            import re
+            return re.search(r"\[학생\d+\]", prompt).group(0) + " 학부모가 연락함"
         self.env.config.values.update({"ai_enabled": True, "ai_base": "http://127.0.0.1:1234/v1"})
         old_ask, old_pick = calllog.ai.ask, calllog.ai.pick_model
         calllog.ai.ask, calllog.ai.pick_model = fake_ask, lambda c: "m"
@@ -164,7 +165,6 @@ class ApiTests(ApiBase):
         self.assertEqual(st, 200, r)
         self.assertNotIn("가짜3", sent["prompt"])
         self.assertNotIn("010-1111-0003", sent["prompt"])
-        self.assertNotIn("가짜3", r["summary"])
-        self.assertNotIn("010-1111-0003", r["summary"])
+        self.assertIn("가짜3", r["summary"])   # 0.6.46 답은 이 PC 안에서 이름을 되돌려 보여 줌 (보낸 글에는 없음)
         self.env.config.values["ai_base"] = "http://example.com/v1"
         self.assertEqual(self.req("POST", "/api/class/calllog/summarize", {"text": "x"})[0], 400)   # 이 PC 가 아닌 AI 는 거부

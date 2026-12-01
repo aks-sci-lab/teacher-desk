@@ -302,7 +302,7 @@ class TelegramMoreTests(unittest.TestCase):
             self.assertNotIn("김민준", prompt)                    # 학생 이름은 가림
             last = self.fake.sent[-1]
             self.assertIn("11/4(수) 15:30", last["text"])
-            self.assertNotIn("김민준", last["text"])              # AI 답에 이름이 나와도 가림
+            self.assertIn("김민준", last["text"])                 # 0.6.46 이름은 되돌려 오고, 텔레그램 '이름 가리기' 설정(기본 끔)을 따름
             self.assertEqual(last["reply_markup"]["inline_keyboard"][0][0]["text"], "1 원문")
             self.assertIsNone(self.bot.asking)
         finally:

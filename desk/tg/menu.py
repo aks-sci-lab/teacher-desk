@@ -254,6 +254,7 @@ class MenuMixin:
     def _ask(self, cid, question):
         try:
             text, ids, cited = assist.answer(self.db, self.config, question)
+            text = self.mask(text)   # 0.6.46 답의 이름은 되돌려 오므로 텔레그램 '이름 가리기' 설정을 따름
             self.set_refs(ids)
             buttons = self.item_buttons(cited, ids)
             parts = chunks("💬 " + text + ("\n\n[번호] 자료: 아래 단추 또는 '원문 2'·'파일 2'" if ids else ""))
@@ -387,7 +388,7 @@ class MenuMixin:
     def _general_ask(self, cid, question, provider):
         try:
             answer = providers.ask(self.db, self.config, question, provider=provider, confirmed=True)
-            answer = ai.mask_names(answer, [s["name"] for s in self.db.students()])
+            answer = ai.blank_names(answer, [s["name"] for s in self.db.students()])
             for part in chunks("일반 질문 답변 (업무자료 검색 아님)\n" + answer):
                 self.send(part, cid)
             return answer

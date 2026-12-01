@@ -22,6 +22,7 @@ RESPONSES = {
     "anthropic": {"stop_reason": "end_turn", "content": [{"type": "text", "text": "공개 답변"}]},
     "gemini": {"candidates": [{"finishReason": "STOP", "content": {"parts": [
         {"text": "숨길 생각", "thought": True}, {"text": "공개 답변"}]}}]},
+    "compat": {"choices": [{"message": {"content": "공개 답변"}}]},
 }
 
 
@@ -31,6 +32,7 @@ class ProviderTests(unittest.TestCase):
         self.env.db.replace_students([{"number": 7, "name": "최별빛"}])
         self.env.config.update({f"ai_{p}_{field}": "test-key" if field == "key" else "test-model"
                                 for p in providers.EXTERNAL for field in ("key", "model")})
+        self.env.config.update({"ai_compat_base": "https://openrouter.ai/api/v1"})
 
     def tearDown(self):
         self.env.close()
@@ -46,7 +48,7 @@ class ProviderTests(unittest.TestCase):
                 url, headers, payload = request.call_args.args
                 self.assertTrue(url.startswith("https://"))
                 self.assertNotIn("test-key", url)
-                if provider == "openai":
+                if provider in ("openai", "compat"):
                     self.assertEqual(headers["Authorization"], "Bearer " + "test-key")
                 else:
                     self.assertIn("test-key", headers.values())
@@ -161,6 +163,7 @@ class ModelListTests(unittest.TestCase):
             {"name": "models/gemini-2.5-pro", "supportedGenerationMethods": ["generateContent"]},
             {"name": "models/text-embedding-004", "supportedGenerationMethods": ["embedContent"]},
             {"name": "models/gemini-embedding-001", "supportedGenerationMethods": ["generateContent"]}]},
+        "compat": {"data": [{"id": "google/gemini-2.5-flash"}, {"id": "openai/gpt-5-mini"}, {"id": "bad name"}]},
     }
 
     def setUp(self):
@@ -171,8 +174,9 @@ class ModelListTests(unittest.TestCase):
 
     def test_lists_only_chat_models_with_get_and_no_question(self):
         self.env.config.update({f"ai_{p}_key": "saved-key" for p in providers.EXTERNAL})
+        self.env.config.update({"ai_compat_base": "https://openrouter.ai/api/v1"})
         expected = {"openai": ["o3", "gpt-4o-mini", "gpt-4.1"], "anthropic": ["claude-sonnet-4-5", "claude-haiku-4-5"],
-                    "gemini": ["gemini-2.5-flash", "gemini-2.5-pro"]}
+                    "gemini": ["gemini-2.5-flash", "gemini-2.5-pro"], "compat": ["openai/gpt-5-mini", "google/gemini-2.5-flash"]}
         for provider in providers.EXTERNAL:
             with self.subTest(provider=provider), patch("desk.providers._request", return_value=self.LISTS[provider]) as request:
                 self.assertEqual(providers.list_models(self.env.config, provider), expected[provider])

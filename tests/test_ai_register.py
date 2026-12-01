@@ -191,7 +191,9 @@ class AITests(unittest.TestCase):
         short, used_short = ai.build_prompt(items, size="short")
         self.assertLess(len(short), 6000 + 1000)
         self.assertLess(used_short, used)
-        self.assertEqual(ai.mask_names("김가온과 김가", ["김가", "김가온"]), "○○○과 ○○")
+        self.assertEqual(ai.mask_names("김가온과 김가", ["김가", "김가온"]), "[학생2]과 [학생1]")   # 0.6.46 되돌릴 수 있는 자리표
+        self.assertEqual(ai.unmask_names("[학생2]과 [학생1] [학생9]", ["김가", "김가온"]), "김가온과 김가 [학생9]")
+        self.assertEqual(ai.blank_names("김가온과 김가", ["김가", "김가온"]), "○○○과 ○○")
 
 
 class RegisterTests(unittest.TestCase):

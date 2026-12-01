@@ -3,7 +3,8 @@
 - LM Studio 의 '로컬 서버'(Developer → Start Server, 기본 http://127.0.0.1:1234/v1)를 씁니다.
   OpenAI 와 같은 모양의 주소(/models, /chat/completions)라 표준 라이브러리만으로 부릅니다.
 - 쪽지·공문은 이 PC 밖으로 나가면 안 되므로 주소가 이 PC(127.0.0.1·localhost)일 때만 보냅니다.
-- 학생 명단의 이름은 보내기 전에 '○○○' 로 가립니다.
+- 학생 명단의 이름은 보내기 전에 '[학생N]' 자리표로 가리고, 답에서 이 PC 안에서만 되돌립니다 (0.6.46).
+- 업무자료 AI 를 CLI·API(외부)로 고르면 ask() 가 privacy.protect 로 한 번 더 가리고 답을 되돌립니다.
 """
 
 import base64
@@ -103,8 +104,32 @@ def check(base, db=None):
     return {"ok": True, "models": names, "ttl_unsupported": ttl_unsupported(base, db)}
 
 
+def _roster(names):
+    return sorted({n for n in names if isinstance(n, str) and len(n) >= 2})
+
+
 def mask_names(text, names):
-    for n in sorted({n for n in names if len(n) >= 2}, key=len, reverse=True):
+    """AI 에 보낼 글의 학생 이름 → [학생N] (N 은 명단을 가나다순으로 세운 번호라 보낼 때·받을 때 같음, 0.6.46).
+    답에 나온 자리표는 unmask_names 로 이 PC 안에서 되돌림."""
+    roster = _roster(names)
+    for n in sorted(roster, key=len, reverse=True):
+        text = text.replace(n, f"[학생{roster.index(n) + 1}]")
+    return text
+
+
+P_STUDENT = re.compile(r"\[학생\s?(\d+)\]")
+
+
+def unmask_names(text, names):
+    """[학생N] → 원래 이름 (이 PC 의 화면·저장용. 외부로는 안 나감)."""
+    roster = _roster(names)
+    return P_STUDENT.sub(lambda m: roster[int(m.group(1)) - 1] if 0 < int(m.group(1)) <= len(roster) else m.group(0),
+                         text or "")
+
+
+def blank_names(text, names):
+    """사람이 보는 글(텔레그램 '이름 가리기'·구글 캘린더)의 학생 이름 → ○○○ (예전 mask_names)."""
+    for n in sorted(_roster(names), key=len, reverse=True):
         text = text.replace(n, "○" * len(n))
     return text
 
@@ -173,6 +198,11 @@ def new_items(db, result, limit=MAX_NEW_ITEMS):
 
 
 CLI_PREFIX = "cli:"   # 0.6.24 업무자료 AI 를 CLI 로: 모델 자리에 'cli:claude_cli:sonnet' 처럼 넣어 ask() 가 CLI 로 보냄
+API_PREFIX = "api:"   # 0.6.46 업무자료 AI 를 API 로: 'api:openai:gpt-5-mini' · 'api:compat:모델'
+WORK_CLI = ("claude_cli", "gemini_cli", "codex_cli")
+WORK_API = ("openai", "anthropic", "gemini", "compat")
+WORK_PROVIDERS = ("local",) + WORK_CLI + WORK_API
+_ACTIVE = {"config": None}   # pick_model 이 기억: ask() 가 외부로 보낼 때 API 키·'로컬 거치기' 설정을 읽음
 
 
 def work_provider(config):
@@ -182,8 +212,16 @@ def work_provider(config):
         return "local"
 
 
+def is_external(model):
+    return (model or "").startswith((CLI_PREFIX, API_PREFIX))
+
+
 def model_label(model):
     """'cli:claude_cli:sonnet' → 'Claude Code CLI · sonnet' (LM Studio 모델은 그대로)."""
+    if (model or "").startswith(API_PREFIX):
+        from . import providers
+        _, provider, name = model.split(":", 2)
+        return providers.label(provider) + " · " + name
     if not (model or "").startswith(CLI_PREFIX):
         return model
     from . import cliai
@@ -197,8 +235,14 @@ OFF_MSG = "AI 가 꺼져 있습니다. ⚙ 설정 → AI 에서 'AI 쓰기' 를 
 def pick_model(config):
     """업무자료 AI 모델 (설정 '업무자료 AI': LM Studio 또는 CLI)."""
     provider = work_provider(config)
-    if provider != "local":
+    _ACTIVE["config"] = config
+    if provider in WORK_CLI:
         return f"{CLI_PREFIX}{provider}:{config[f'ai_{provider}_model']}"
+    if provider in WORK_API:
+        name = config[f"ai_{provider}_model"]
+        if not name:
+            raise AIError("업무자료 AI(API)의 모델 이름이 비어 있습니다. 설정 → AI 에서 모델을 고르세요.")
+        return f"{API_PREFIX}{provider}:{name}"
     return local_model(config)
 
 
@@ -372,26 +416,35 @@ def ask(base, model, prompt, timeout=TIMEOUT, system=SYSTEM, max_tokens=2500, db
     """LM Studio 에 요약(또는 텔레그램 질문의 답)을 부탁하고 글만 돌려줌.
     images: 함께 보낼 사진 바이트(jpg·png) — 사진을 읽는 모델(예: Gemma 4)만 (0.6.11 텔레그램 참고자료 사진).
     0.6.15 사용 기록: 모델·글자 수·걸린 시간·부른 곳만 남김 (보낸 글·답은 남기지 않음)."""
-    if model.startswith(CLI_PREFIX):
-        return _ask_cli(model, prompt, timeout, system, db, images)
+    if is_external(model):
+        return _ask_external(model, prompt, timeout, system, max_tokens, db, images)
+    names = [s["name"] for s in db.students()] if db is not None else []
     with applog.timed("ai", "LM Studio 요청", model=model, chars_in=len(prompt), images=len(images) or None,
                       timeout=timeout, **{"from": applog.caller({"ask", "_ask_lm", "<lambda>"})}) as extra:
         text = _ask_lm(base, model, prompt, timeout, system, max_tokens, db, images)
         extra["chars_out"] = len(text)
-        return text
+        return unmask_names(text, names)
 
 
-def _ask_cli(model, prompt, timeout, system, db, images):
-    """0.6.24 업무자료 AI 를 CLI 로. 부르는 곳에서 이미 이름을 가리지만, 한 번 더 가려서 보냄."""
-    from . import cliai
+def _ask_external(model, prompt, timeout, system, max_tokens, db, images):
+    """0.6.24 CLI · 0.6.46 API: 업무자료를 외부 AI 로. privacy.protect 로 규칙 가림(+ 켜 두면 로컬 LLM 거치기) 뒤 보내고,
+    답의 자리표는 이 PC 안에서 원래 글자로 되돌림."""
+    from . import cliai, privacy, providers
     if images:
-        raise AIError("사진 읽기는 이 PC 의 LM Studio(사진을 읽는 모델)로만 됩니다. 설정 → AI 의 '업무자료 AI' 를 LM Studio 로 바꾸세요.")
+        raise AIError("사진 읽기는 이 PC 의 LM Studio(사진을 읽는 모델)로만 됩니다.")
     _, provider, name = model.split(":", 2)
-    if provider not in cliai.TOOLS:
+    config = _ACTIVE["config"]
+    if model.startswith(CLI_PREFIX) and provider not in cliai.TOOLS or \
+            model.startswith(API_PREFIX) and (provider not in WORK_API or config is None):
         raise AIError("업무자료 AI 사용 방식이 잘못되었습니다. 설정 → AI 에서 다시 고르세요.")
-    if db is not None:
-        prompt = mask_names(prompt, [s["name"] for s in db.students()])
-    return cliai.ask(provider, name, prompt, system, timeout=timeout)
+    safe_prompt, masker = privacy.protect(prompt, config, db)
+    safe_system = masker.rules(system) if system else system
+    applog.event("ai", "외부로 보냄", to=provider, hidden=masker.total() or None, guard=masker.guard)
+    if model.startswith(CLI_PREFIX):
+        text = cliai.ask(provider, name, safe_prompt, safe_system, timeout=timeout)
+    else:
+        text = providers.api_chat(config, provider, name, safe_system, safe_prompt, max_tokens, timeout)
+    return masker.restore(text)
 
 
 def _ask_lm(base, model, prompt, timeout, system, max_tokens, db, images):
@@ -464,7 +517,7 @@ def read_image(base, model, data, names=(), db=None, timeout=TIMEOUT):
         if str(e).startswith("LM Studio 오류 (4"):
             raise AIError("지금 불러온 AI 모델이 사진을 읽지 못합니다 (사진을 읽는 모델, 예: Gemma 4 가 필요합니다)")
         raise
-    return mask_names(text, names)
+    return unmask_names(text, names)
 
 
 class Job:
@@ -943,7 +996,7 @@ def summarize_item(base, model, it, body, names, size=ITEM_CHARS, db=None, progr
                    timeout=TIMEOUT):
     """항목 한 건 요약. 짧으면 한 번에, 길면 조각마다 메모 → (메모가 길면 메모끼리 다시 줄임) → 마지막에 항목 형식으로.
 
-    AI 에 보내는 글은 모두 학생 이름을 가리고(mask_names), 받은 메모도 다시 가림. 부르는 곳은 ask() 하나라
+    AI 에 보내는 글은 모두 학생 이름을 [학생N] 으로 가리고(mask_names), 받은 답은 이 PC 안에서 되돌림(unmask_names). 부르는 곳은 ask() 하나라
     127.0.0.1 로만 감(check_local 은 부르는 쪽에서).
     """
     source = SOURCE_NAMES.get(it["source"], it["source"])
@@ -953,7 +1006,7 @@ def summarize_item(base, model, it, body, names, size=ITEM_CHARS, db=None, progr
     chunks = split_chunks(body, size)
     if len(chunks) <= 1:
         prompt = mask_names(f"{instruction}[{source}] {title}\n{body}", names)
-        return mask_names(ask(base, model, prompt, timeout, system=ITEM_SYSTEM, max_tokens=500, db=db), names)
+        return unmask_names(ask(base, model, prompt, timeout, system=ITEM_SYSTEM, max_tokens=500, db=db), names)
     total = len(chunks)
     used = chunks[:CHUNK_MAX]
     left = sum(len(c) for c in chunks[CHUNK_MAX:])
@@ -967,7 +1020,7 @@ def summarize_item(base, model, it, body, names, size=ITEM_CHARS, db=None, progr
         head = CHUNK_INSTRUCTION.replace("{n}", str(total)).replace("{i}", str(i)).replace("{title}", title)
         note = ask(base, model, mask_names(head + part, names), timeout, system=ITEM_SYSTEM,
                    max_tokens=CHUNK_NOTE_TOKENS, db=db)
-        note = mask_names(note, names).strip()
+        note = unmask_names(note, names).strip()
         if note and not re.fullmatch(r"[-\s]*없음[.\s]*", note):
             notes.append(f"({i}/{total}) {note}")
     if progress:
@@ -985,12 +1038,12 @@ def summarize_item(base, model, it, body, names, size=ITEM_CHARS, db=None, progr
         for group in split_chunks(joined, room):
             out = ask(base, model, mask_names(MERGE_INSTRUCTION.replace("{title}", title) + group, names), timeout,
                       system=ITEM_SYSTEM, max_tokens=CHUNK_NOTE_TOKENS, db=db)
-            merged.append(mask_names(out, names).strip())
+            merged.append(unmask_names(out, names).strip())
         joined = "\n".join(merged)
     joined = joined[:room]
     prompt = mask_names(instruction + f"[{source}] " + FINAL_HEAD.replace("{n}", str(total))
                         .replace("{title}", title) + joined, names)
-    text = mask_names(ask(base, model, prompt, timeout, system=ITEM_SYSTEM, max_tokens=500, db=db), names).strip()
+    text = unmask_names(ask(base, model, prompt, timeout, system=ITEM_SYSTEM, max_tokens=500, db=db), names).strip()
     text += f"\n(긴 자료라 {len(used)}조각으로 나눠 읽고 합친 요약"
     text += f", 뒷부분 약 {left:,}자는 읽지 못함 — 원문 확인)" if left else ")"
     return text

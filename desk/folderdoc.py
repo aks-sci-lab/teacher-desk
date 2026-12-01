@@ -594,7 +594,7 @@ def make_document(db, config, task, paths, form=None, fmt="docx", out_dir=None, 
             raise FolderDocError("서식에서 채울 칸을 찾지 못했습니다 (표의 이름 칸 옆 빈칸이나 {{자리표시}} 가 필요합니다)")
         prompt = formfill.FILL_INSTRUCTION.format(today=f"{today:%Y-%m-%d}", task=task,
                                                   slots=formfill.slot_lines(fields), materials=materials)
-        answer = ai.mask_names(ask(ai.mask_names(prompt, names), formfill.FILL_SYSTEM, 900), names)
+        answer = ai.blank_names(ai.unmask_names(ask(ai.mask_names(prompt, names), formfill.FILL_SYSTEM, 900), names), names)   # 문서 파일은 텔레그램으로도 나가므로 ○○○ 그대로 (0.6.46)
         values = formfill.parse_answer(answer, {x["id"] for x in fields})
         if not values:
             raise FolderDocError("AI 답에서 채울 내용을 찾지 못했습니다. 다시 해 보거나 작업 내용을 더 자세히 적어 주세요")
@@ -611,7 +611,7 @@ def make_document(db, config, task, paths, form=None, fmt="docx", out_dir=None, 
             "not_filled": [x["label"] for x in fields if x["id"] not in filled and not x["text"]]})
         return res
     prompt = DRAFT_INSTRUCTION.format(today=f"{today:%Y-%m-%d}", task=task, materials=materials)
-    text = ai.mask_names(ask(ai.mask_names(prompt, names), DRAFT_SYSTEM, 1200), names).strip()
+    text = ai.blank_names(ai.unmask_names(ask(ai.mask_names(prompt, names), DRAFT_SYSTEM, 1200), names), names).strip()
     # 참고한 파일 목록은 AI 가 아니라 프로그램이 붙임 (선생님이 원본을 확인할 수 있게)
     text += "\n## 참고한 파일\n" + "\n".join([f"- {p}" for p in paths] + [f"- (텔레그램) {e['name']}" for e in extras])
     text += "\n※ 업무 데스크가 이 PC 의 AI 로 만든 초안입니다. 날짜·숫자·이름은 원본과 꼭 맞춰 보세요."
