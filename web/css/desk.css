@@ -1801,19 +1801,19 @@ mark { background: #fff1a8; color: inherit; border-radius: 3px; padding: 0 1px; 
 .dock-fill > div { flex: 1; min-width: 0; }
 .pane.hwp-pane { padding: 0; height: 100%; }
 .hwp-wrap.top .hwp-tool.hwp-mini { min-height: 26px; min-width: 28px; }
-/* 눈금줄 (한글 위쪽 눈금자처럼): 글 폭은 흰색, 밖은 회색. ▽ 첫 줄 · △ 왼쪽 여백 · ◁ 오른쪽 여백을 끌어 맞춤 */
+/* 눈금줄 (한글 위쪽 눈금자처럼): 차분한 회색 바탕, 글 폭은 흰색, 얇은 눈금 + cm 숫자, 작은 여백 표시 */
 .hwp-desk { position: relative; }
-.hwp-ruler { position: sticky; top: -14px; z-index: 6; height: 26px; margin: -14px auto 10px; background: #e3e6eb; border-bottom: 1px solid var(--line-strong); box-shadow: 0 1px 0 var(--surface); user-select: none; touch-action: none; }
-.hwp-ruler-in { position: absolute; top: 0; bottom: 0; background: #fff; }
-.hwp-tick { position: absolute; bottom: 0; width: 1px; height: 4px; background: #8a919c; }
-.hwp-tick.cm { height: 8px; }
-.hwp-tick small { position: absolute; bottom: 8px; left: -6px; width: 12px; text-align: center; font-size: 9px; line-height: 1; color: #59616d; }
-.hwp-ruler [class^="hwp-mark-"] { position: absolute; width: 0; height: 0; margin-left: -6px; border: 6px solid transparent; cursor: ew-resize; z-index: 2; }
-.hwp-ruler [class^="hwp-mark-"]::after { content: ''; position: absolute; inset: -6px -4px; }
-.hwp-mark-first { top: 0; border-top: 9px solid var(--accent) !important; border-bottom-width: 0 !important; }
-.hwp-mark-rest { bottom: 0; border-bottom: 9px solid var(--accent) !important; border-top-width: 0 !important; }
-.hwp-mark-right { bottom: 0; border-bottom: 9px solid #c0392b !important; border-top-width: 0 !important; }
-.hwp-ruler-tip { position: absolute; top: 28px; transform: translateX(-50%); white-space: nowrap; font-size: 11px; background: var(--ink); color: #fff; border-radius: 4px; padding: 1px 6px; pointer-events: none; }
+.hwp-ruler { position: sticky; top: -14px; z-index: 6; height: 22px; margin: -14px auto 10px; background: #eef0f3; border-bottom: 1px solid #d5d9df; user-select: none; touch-action: none; }
+.hwp-ruler-in { position: absolute; top: 3px; bottom: 3px; background: #fff; border: 1px solid #dfe3e8; border-radius: 2px; }
+.hwp-tick { position: absolute; bottom: 4px; width: 1px; height: 3px; background: #b4bac3; }
+.hwp-tick.half { height: 5px; }
+.hwp-num { position: absolute; top: 5px; transform: translateX(-50%); font: 500 9.5px/1 var(--font, sans-serif); color: #7b828d; font-variant-numeric: tabular-nums; }
+.hwp-ruler [class^="hwp-mark-"] { position: absolute; width: 11px; height: 8px; margin-left: -5.5px; background: #5f7088; cursor: ew-resize; z-index: 2; }
+.hwp-ruler [class^="hwp-mark-"]:hover { background: var(--accent); }
+.hwp-ruler [class^="hwp-mark-"]::after { content: ''; position: absolute; inset: -5px -4px; }
+.hwp-mark-first { top: 0; clip-path: polygon(0 0, 100% 0, 100% 45%, 50% 100%, 0 45%); }
+.hwp-mark-rest, .hwp-mark-right { bottom: 0; clip-path: polygon(50% 0, 100% 55%, 100% 100%, 0 100%, 0 55%); }
+.hwp-ruler-tip { position: absolute; top: 25px; transform: translateX(-50%); white-space: nowrap; font-size: 11px; background: #3a4350; color: #fff; border-radius: 4px; padding: 1px 6px; pointer-events: none; }
 .hwp-ruler-tip:empty { display: none; }
 .hwp-guide { position: absolute; width: 0; border-left: 1px dashed var(--accent); z-index: 5; pointer-events: none; }
 /* 색인: 제목 굵게, 항목은 들여 씀, 표 칸 이름은 이름 + 지금 글 */
@@ -1825,3 +1825,7 @@ mark { background: #fff1a8; color: inherit; border-radius: 3px; padding: 0 1px; 
 .hwp-slots summary .muted { font-weight: 400; }
 .hwp-slot.here { box-shadow: inset 3px 0 0 var(--accent); }
 .hwp-slot.here b { color: var(--accent); }
+/* 표 칸 경계 손잡이: 고른 칸이 든 표의 세로 선. 마우스를 올리면 파랗게, 끌어서 너비 */
+.hwp-colgrip { position: absolute; width: 8px; cursor: col-resize; z-index: 3; }
+.hwp-colgrip::after { content: ''; position: absolute; left: 3px; top: 0; bottom: 0; width: 2px; background: transparent; }
+.hwp-colgrip:hover::after, .hwp-colgrip.drag::after { background: var(--accent); }

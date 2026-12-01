@@ -281,6 +281,21 @@ export const TABLE = {
         if (end >= cols) throw new Error('맨 오른쪽 칸이라 합칠 오른쪽 칸이 없습니다');
         return check(doc.mergeTableCells(a, b, c, s.row, s.col, s.row, end));
     },
+    // 칸 경계 끌기 (한글처럼 세로 선을 끌어 너비 바꾸기): 경계 x 의 왼쪽 칸들은 dx 만큼 넓게, 오른쪽 칸들은 좁게.
+    // 맨 오른쪽 선이면 표 너비가 바뀜. 칸이 합쳐진 표도 됨 (rhwp resizeTableCells 로 확인)
+    resizeBorder(doc, table, x, dx) {
+        const [a, b, c] = table.split('|').map(Number);
+        const cells = JSON.parse(doc.getTableCellBboxes(a, b, c, 0));
+        const left = cells.filter(k => Math.abs(k.x + k.w - x) < 1.5), right = cells.filter(k => Math.abs(k.x - x) < 1.5);
+        if (!left.length) throw new Error('칸 경계를 찾지 못했습니다');
+        const MIN = 12;   // 칸이 너무 좁아지지 않게 (px)
+        dx = Math.max(dx, MIN - Math.min(...left.map(k => k.w)));
+        if (right.length) dx = Math.min(dx, Math.min(...right.map(k => k.w)) - MIN);
+        const d = Math.round(dx * PX_TO_HWPUNIT);
+        if (!d) return;
+        return check(doc.resizeTableCells(a, b, c, J([...left.map(k => ({ cellIdx: k.cellIdx, widthDelta: d })),
+            ...right.map(k => ({ cellIdx: k.cellIdx, widthDelta: -d }))])));
+    },
     newTable(doc, s, rows = 3, cols = 3) {
         if (s.kind !== 'para') throw new Error('본문 줄을 누른 뒤 표를 넣으세요 (그 줄 끝에 생깁니다)');
         return check(doc.createTable(s.sec, s.para, doc.getParagraphLength(s.sec, s.para), rows, cols));

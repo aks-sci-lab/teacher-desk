@@ -242,13 +242,13 @@ class Editor {
         const x1 = s?.colX1 ?? info.bodyLeft, x2 = s?.colX2 ?? info.bodyRight;
         clear(r);
         r.append(el('div.hwp-ruler-in', { style: `left:${x1 * k}px;width:${(x2 - x1) * k}px` }));
-        // 1cm 마다 눈금·숫자, 0.5cm 짧은 눈금 (글 폭 왼쪽이 0)
-        const cm = 96 / 2.54;
-        for (let i = -Math.floor(x1 / cm * 2); x1 + i * cm / 2 <= info.width; i++) {
-            const x = (x1 + i * cm / 2) * k;
+        // 한글 눈금자처럼: 2.5mm 짧은 눈금, 5mm 중간 눈금, 1cm 마다 숫자만 (글 폭 왼쪽이 0)
+        const q = 96 / 2.54 / 4;
+        for (let i = -Math.floor(x1 / q); x1 + i * q <= info.width; i++) {
+            const x = (x1 + i * q) * k;
             if (x < 0) continue;
-            const whole = i % 2 === 0;
-            r.append(el(`span.hwp-tick${whole ? '.cm' : ''}`, { style: `left:${x}px` }, whole && i > 0 ? el('small', String(i / 2)) : null));
+            if (i % 4 === 0) { if (i !== 0) r.append(el('span.hwp-num', { style: `left:${x}px` }, String(Math.abs(i / 4)))); }
+            else r.append(el(`span.hwp-tick${i % 2 === 0 ? '.half' : ''}`, { style: `left:${x}px` }));
         }
         if (!s) { r.title = '문서에서 문단이나 칸을 누르면 여백·들여쓰기 표시가 나와요'; return; }
         r.title = '';
@@ -299,8 +299,41 @@ class Editor {
         this.desk.append(this.guideEl);
     }
 
+    // 고른 칸이 든 표의 세로 경계선마다 끌 손잡이 (한글처럼 선을 끌어 칸 너비 바꾸기)
+    drawGrips() {
+        for (const g of this.pane.querySelectorAll('.hwp-colgrip')) g.remove();
+        const s = this.doc && this.curSlot();
+        if (!s || s.table == null) return;
+        const [a, b, c] = s.table.split('|').map(Number);
+        let cells;
+        try { cells = JSON.parse(this.doc.getTableCellBboxesAtPage(a, b, c, s.page)); } catch { return; }
+        if (!cells.length) return;
+        const inner = this.pane.querySelectorAll('.hwp-inner')[s.page];
+        const x1 = Math.min(...cells.map(k => k.x)), y1 = Math.min(...cells.map(k => k.y)), y2 = Math.max(...cells.map(k => k.y + k.h));
+        const xs = [...new Set(cells.map(k => Math.round((k.x + k.w) * 10) / 10))].filter(x => x > x1 + 1).sort((p, q) => p - q);
+        for (const x of xs) {
+            const g = el('div.hwp-colgrip', { title: '끌어서 칸 너비 바꾸기', style: `left:${x - 4}px;top:${y1}px;height:${y2 - y1}px` });
+            g.addEventListener('pointerdown', e => {
+                e.preventDefault(); e.stopPropagation();
+                g.setPointerCapture(e.pointerId);
+                const start = e.clientX;
+                const move = ev => { g.style.left = `${x - 4 + (ev.clientX - start) / this.scale}px`; g.classList.add('drag'); this.guide(ev.clientX); };
+                const up = ev => {
+                    g.removeEventListener('pointermove', move); g.removeEventListener('pointerup', up);
+                    this.guide(null);
+                    const dx = (ev.clientX - start) / this.scale;
+                    if (Math.abs(dx) < 1) { g.style.left = `${x - 4}px`; g.classList.remove('drag'); return; }
+                    guarded(() => this.tool(() => TABLE.resizeBorder(this.doc, s.table, x, dx)))();
+                };
+                g.addEventListener('pointermove', move); g.addEventListener('pointerup', up);
+            });
+            inner.append(g);
+        }
+    }
+
     refreshTools() {
         this.drawRuler();
+        this.drawGrips();
         const s = this.doc ? this.curSlot() : null;
         for (const [btn, need, on] of this.tools) {
             const ok = this.doc ? need(s) : '문서를 여는 중';
@@ -547,18 +580,36 @@ class Editor {
     indexEntries() {
         const NUM = /^\s*(\d{1,2}|[가-하]|[ⅠⅡⅢⅣⅤⅥⅦⅧⅨⅩ]|[IVX]{1,4}|[①-⑳])[.)．]\s*\S|^\s*[□■◇◆○●▶▷※]\s*\S/;
         const out = [];
-        const seenLabel = new Set();
+        const seenLabel = new Set(), seenTable = new Set();
+        // 서식 표 = 이름 칸(값 칸 왼쪽의 짧은 글) 가운데 절반 이상이 굵은 글씨
+        const formCache = new Map();
+        const isForm = t => {
+            if (!formCache.has(t)) {
+                const labs = this.slots.filter(o => o.isLabel && o.table === t);
+                const bold = labs.filter(o => { try { return charProps(this.doc, o).bold; } catch { return false; } }).length;
+                formCache.set(t, labs.length > 0 && bold * 2 >= labs.length);
+            }
+            return formCache.get(t);
+        };
         let bodySize = 0;
         const sizeOf = s => { try { return charProps(this.doc, s).fontSize || 0; } catch { return 0; } };
         for (const s of this.slots) if (s.kind === 'para' && s.text.trim().length > 40) { bodySize = sizeOf(s); break; }
         for (const s of this.slots) {
             if (s.isLabel) continue;
             const first = s.text.trim().split('\n')[0].trim();
-            if (s.label && s.table != null) {   // 표 칸 이름 (예: 일시·장소·협의내용) — 같은 이름은 한 번만
+            if (s.label && s.table != null) {
+                // 표 칸 이름은 서식 칸(이름 칸이 굵은 글씨, 예: 안건·일시·장소)만 — 내용을 적은 표(기능|설명 등)는 표 하나로 한 줄
                 const base = s.label.replace(/ · 문단 \d+$/, '');
-                if (!seenLabel.has(base)) { seenLabel.add(base); out.push({ s, name: base, level: 1, kind: '표' }); }
+                if (isForm(s.table)) {
+                    if (!seenLabel.has(base)) { seenLabel.add(base); out.push({ s, name: base, level: 1, kind: '표' }); }
+                } else if (!seenTable.has(s.table)) {
+                    seenTable.add(s.table);
+                    const head = this.slots.find(o => o.table === s.table && o.text.trim());
+                    out.push({ s: head || s, name: `표 · ${(head?.text || '').trim().split('\n')[0].slice(0, 20)}`, level: 1, kind: '표' });
+                }
                 if (s.kind !== 'cellpara' || !first || !NUM.test(first)) continue;
             }
+            if (s.table != null && !s.label && !NUM.test(first)) continue;   // 이름 없는 표 칸 글은 색인에 안 넣음
             if (!first || first.length > 40) continue;
             if (NUM.test(first)) out.push({ s, name: first, level: s.table != null ? 2 : 1, kind: '항목' });
             else if (s.kind === 'para' && (out.length === 0 || (bodySize && sizeOf(s) >= bodySize + 200))) out.push({ s, name: first, level: 0, kind: '제목' });
