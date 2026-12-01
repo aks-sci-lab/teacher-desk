@@ -50,13 +50,20 @@ DEFAULTS = {
     "ai_base": "http://127.0.0.1:1234/v1",
     "ai_model": "",                # LM Studio 모델 (비우면 불러온 첫 모델). 업무자료 AI 가 CLI 여도 사진 읽기·일반 질문 '로컬' 은 이것
     "ai_input_size": "normal",     # normal: 14000자 / short: 6000자 (짧으면 빠름)
-    "ai_provider": "local",       # 일반 질문 전용 (업무자료는 아래 ai_work_provider)
+    # 0.6.50 선생님 "기본은 로컬 ai 사용 안하게 하는거고 고급 사용자만 로컬 ai": 새로 설치하면 외부(CLI) 기본.
+    # config.json 에 이미 저장된 값(예전 기본 local)은 그대로 둠 — 지금 LM Studio 를 쓰는 PC 는 바뀌지 않음.
+    "ai_provider": "claude_cli",  # 일반 질문 전용 (업무자료는 아래 ai_work_provider)
     "ai_openai_model": "",
     "ai_anthropic_model": "",
     "ai_gemini_model": "",
     # 0.6.24 업무자료 AI(쪽지·공문 요약, AI 검색, 문서 작성, 사진 빼고)를 어디로: local = 이 PC 의 LM Studio,
     # 또는 claude_cli·gemini_cli·codex_cli (선생님이 2026-11-27 업무자료를 밖으로 보내는 것을 허용, 학생 이름은 그대로 가림)
-    "ai_work_provider": "local",
+    "ai_work_provider": "claude_cli",   # local(고급) · CLI · 0.6.50 API: openai·anthropic·gemini·compat (OpenAI 호환 주소)
+    # 0.6.50 외부(CLI·API)로 보내기 전 이 PC 의 LM Studio 가 개인정보를 더 찾아 가림 (없거나 꺼져 있으면 규칙 가림만)
+    "ai_local_guard": False,       # 고급 사용자만 (노트북에 LM Studio 를 깐 경우)
+    "ai_compat_base": "",          # 0.6.50 OpenAI 호환 주소 (https 만, 예: https://openrouter.ai/api/v1)
+    "ai_compat_model": "",
+    "ai_compat_key": "",
     "ai_chat_save": True,          # 0.6.38 오른쪽 AI 채팅창 대화를 이 PC(desk.db)에 저장해 이어 쓰기 (화면 글은 저장 안 함)
     "ai_claude_cli_model": "",    # 0.6.24 CLI 모델 (비우면 그 CLI 의 기본 모델). 일반 질문과 업무자료 AI 가 같이 씀
     "ai_gemini_cli_model": "",
@@ -112,7 +119,7 @@ DEFAULTS = {
 }
 
 # 화면에 그대로 돌려주면 안 되는 값
-SECRET_KEYS = {"gdrive_token", "gdrive_passphrase", "gdrive_client_secret", "gcal_ical_url", "gcal_push_url", "gcal_push_key", "capture_key", "telegram_token", "neis_key", "ai_openai_key", "ai_anthropic_key", "ai_gemini_key"}
+SECRET_KEYS = {"gdrive_token", "gdrive_passphrase", "gdrive_client_secret", "gcal_ical_url", "gcal_push_url", "gcal_push_key", "capture_key", "telegram_token", "neis_key", "ai_openai_key", "ai_anthropic_key", "ai_gemini_key", "ai_compat_key"}
 # 화면에서 바꿀 수 있는 값 (port, data_dir, api_base 는 파일에서만)
 EDITABLE_KEYS = {
     "school_name", "grade", "class_no", "teacher_name",
@@ -121,12 +128,12 @@ EDITABLE_KEYS = {
     "watch_enabled", "auto_update", "app_window", "ai_enabled", "ai_auto_item", "ai_auto_class_only", "ai_base", "ai_model", "ai_input_size",
     "ai_provider", "ai_openai_model", "ai_anthropic_model", "ai_gemini_model",
     "ai_claude_cli_model", "ai_gemini_cli_model", "ai_codex_cli_model", "ai_work_provider", "ai_chat_save",
-    "ai_openai_key", "ai_anthropic_key", "ai_gemini_key", "setup_wizard",
+    "ai_openai_key", "ai_anthropic_key", "ai_gemini_key", "ai_local_guard", "ai_compat_base", "ai_compat_model", "ai_compat_key", "setup_wizard",
     "gcal_import", "gcal_ical_url", "gcal_push", "gcal_push_url", "gcal_push_types", "gcal_mask",
     "gdrive_enabled", "gdrive_client_id", "gdrive_client_secret", "gdrive_pc_name", "usage_log", "keep_awake", "dev_mode",
 }
 SETUP_WIZARD_STATES = ("", "later", "done", "notified")
-BOOL_KEYS = {"fileorg_weekly", "cool_attach_sort", "fileorg_auto", "usage_log", "keep_awake", "gdrive_enabled", "gcal_import", "gcal_push", "gcal_mask", "telegram_photos", "telegram_cool_photo_fetch", "telegram_cool_text", "telegram_cool_summary", "telegram_calllog", "telegram_mask_names", "telegram_docwrite", "telegram_cool_send", "watch_enabled", "auto_update", "app_window", "ai_enabled", "ai_auto_item", "ai_auto_class_only", "ai_chat_save", "dev_mode"}
+BOOL_KEYS = {"fileorg_weekly", "cool_attach_sort", "fileorg_auto", "usage_log", "keep_awake", "gdrive_enabled", "gcal_import", "gcal_push", "gcal_mask", "telegram_photos", "telegram_cool_photo_fetch", "telegram_cool_text", "telegram_cool_summary", "telegram_calllog", "telegram_mask_names", "telegram_docwrite", "telegram_cool_send", "watch_enabled", "auto_update", "app_window", "ai_enabled", "ai_auto_item", "ai_auto_class_only", "ai_chat_save", "ai_local_guard", "dev_mode"}
 
 
 # 예전 기본값을 그대로 쓰던 설정은 새 기본값으로 (저장소를 옮기면서 주소가 바뀜)
@@ -203,19 +210,31 @@ class Config:
                     raise ValueError(str(e))
                 clean[k] = v.strip()
             elif k == "ai_work_provider":
-                if v not in ("local", "claude_cli", "gemini_cli", "codex_cli"):
+                if v not in ("local", "claude_cli", "gemini_cli", "codex_cli", "openai", "anthropic", "gemini", "compat"):
                     raise ValueError("업무자료 AI 사용 방식이 잘못되었습니다")
                 clean[k] = v
             elif k == "ai_provider":
-                if v not in ("local", "browser", "openai", "anthropic", "gemini", "claude_cli", "gemini_cli", "codex_cli"):
+                if v not in ("local", "browser", "openai", "anthropic", "gemini", "compat", "claude_cli", "gemini_cli", "codex_cli"):
                     raise ValueError("AI 사용 방식이 잘못되었습니다")
                 clean[k] = v
-            elif k in ("ai_openai_model", "ai_anthropic_model", "ai_gemini_model",
+            elif k == "ai_compat_base":
+                if not isinstance(v, str) or len(v) > 200:
+                    raise ValueError("OpenAI 호환 주소가 잘못되었습니다")
+                v = v.strip().rstrip("/")
+                if v:
+                    from .ai import AIError
+                    from .providers import check_compat_base
+                    try:
+                        check_compat_base(v)
+                    except AIError as e:
+                        raise ValueError(str(e))
+                clean[k] = v
+            elif k in ("ai_openai_model", "ai_anthropic_model", "ai_gemini_model", "ai_compat_model",
                        "ai_claude_cli_model", "ai_gemini_cli_model", "ai_codex_cli_model"):
-                if not isinstance(v, str) or (v.strip() and not re.fullmatch(r"[A-Za-z0-9._:-]{1,120}", v.strip())):
+                if not isinstance(v, str) or (v.strip() and not re.fullmatch(r"[A-Za-z0-9._:/@-]{1,120}" if k == "ai_compat_model" else r"[A-Za-z0-9._:-]{1,120}", v.strip())):
                     raise ValueError("API 모델 이름은 영문·숫자·점·밑줄·하이픈·콜론 120자 이내로 입력하세요")
                 clean[k] = v.strip()
-            elif k in ("ai_openai_key", "ai_anthropic_key", "ai_gemini_key"):
+            elif k in ("ai_openai_key", "ai_anthropic_key", "ai_gemini_key", "ai_compat_key"):
                 if not isinstance(v, str) or len(v.strip()) > 512 or any(not 33 <= ord(c) <= 126 for c in v.strip()):
                     raise ValueError("API 키 형식이 잘못되었습니다")
                 clean[k] = v.strip()

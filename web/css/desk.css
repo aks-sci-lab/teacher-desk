@@ -633,7 +633,7 @@ body.layout-edit [data-region]::after {
     display: flex;
     min-height: 0;
 }
-/* 0.6.50 밀려나오는 창 (📌 고정을 끈 기본 모양): 오른쪽 끝 얇은 'AI' 띠 + 그 위로 밀려나오는 채팅창
+/* 0.6.51 밀려나오는 창 (📌 고정을 끈 기본 모양): 오른쪽 끝 얇은 'AI' 띠 + 그 위로 밀려나오는 채팅창
    띠가 작업 영역 오른쪽에 자리를 차지하므로 화면의 스크롤 막대와 겹치지 않음 */
 #dock-rail { display: none; }
 #app.dock-float #split-dock { display: none; }
@@ -1272,6 +1272,29 @@ ul.todo-list { list-style: none; margin: 0 0 6px; padding: 0; }
 .set-cli .row strong { min-width: 9em; }
 .set-cli .pill:not(.ok):not(.warn) { background: var(--line); color: var(--muted); }
 .set-bad { color: var(--danger); }
+/* 0.6.50 AI 설정: 칸 묶음(①~⑥), 보내는 곳 표, 보낼 곳 고르기 칸 */
+.ai-block { border-top: 1px solid var(--line); padding: 12px 0 4px; }
+.set-sec .ai-block:first-of-type { border-top: 0; padding-top: 4px; }
+.ai-h { margin: 0 0 2px; font-size: var(--t-md); display: flex; align-items: center; gap: 6px; }
+.ai-num { color: var(--accent); font-size: 1.15em; font-weight: 800; }
+.ai-d { margin: 0 0 8px; }
+.ai-two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 24px; }
+.ai-two > .ai-block { min-width: 0; }
+@media (max-width: 1180px) { .ai-two { grid-template-columns: 1fr; } }
+.ai-flow { display: grid; grid-template-columns: 1.7fr 1fr 1.2fr; font-size: var(--t-sm); border: 1px solid var(--line); border-radius: 8px; overflow: hidden; margin: 2px 0 8px; }
+.ai-flow > div { padding: 5px 10px; border-top: 1px solid var(--line); min-width: 0; }
+.ai-flow > .h { background: var(--bg); color: var(--muted); font-weight: 700; border-top: 0; }
+.ai-flow > .foot { grid-column: 1 / -1; color: var(--muted); }
+.ai-tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-bottom: 10px; }
+.ai-tiles.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@media (max-width: 900px) { .ai-tiles, .ai-tiles.two { grid-template-columns: 1fr; } }
+.ai-local > div > .ai-block:first-of-type { border-top: 0; }
+.ai-tile { display: flex; gap: 8px; align-items: flex-start; border: 1px solid var(--line-strong); border-radius: 10px; padding: 9px 11px; cursor: pointer; }
+.ai-tile.on { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); background: var(--accent-soft); }
+.ai-tile input { margin-top: 3px; }
+.ai-tile-t { display: flex; flex-direction: column; gap: 2px; }
+.ai-sub { display: flex; gap: 14px; flex-wrap: wrap; }
+
 .set-badge { display: inline-block; margin-left: 6px; padding: 0 8px; border-radius: 999px; background: var(--surface-2); color: var(--muted); font-size: var(--t-sm); font-weight: 600; vertical-align: middle; }
 .set-code { font-size: var(--t-xl); font-weight: 800; user-select: all; }
 .set-steps { margin: 0 0 12px; padding-left: 1.3em; }
