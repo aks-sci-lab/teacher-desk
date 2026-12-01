@@ -61,10 +61,10 @@ class FolderDocTests(unittest.TestCase):
 
     def test_failed_summary_not_counted(self):
         st = folderdoc.index_folder(self.env.db, self.folder, summarize=lambda rel, t: None)
-        self.assertEqual(st["summarized"], 0)      # 0.6.52 실패한(빈) 요약은 요약 수에 넣지 않음
+        self.assertEqual(st["summarized"], 0)      # 0.6.54 실패한(빈) 요약은 요약 수에 넣지 않음
 
     def test_index_ai_stops_after_repeated_failures_with_external_ai(self):
-        """0.6.52 CLI 로그인 풀림처럼 모든 파일 요약이 실패하면 조용히 건너뛰지 않고 까닭을 보이며 멈춤.
+        """0.6.54 CLI 로그인 풀림처럼 모든 파일 요약이 실패하면 조용히 건너뛰지 않고 까닭을 보이며 멈춤.
         외부(CLI)일 때는 LM Studio 주소 검사를 하지 않음 (채팅창과 같게)."""
         from unittest import mock
         from desk import ai
@@ -188,7 +188,7 @@ class FolderDocApiTests(ApiBase):
         self.fail("작업이 끝나지 않음")
 
     def test_index_with_ai_also_resummarizes_old(self):
-        """0.6.52 '예전 모양 요약도 다시' 체크 칸을 없애고, AI 요약을 켜면 함께."""
+        """0.6.54 '예전 모양 요약도 다시' 체크 칸을 없애고, AI 요약을 켜면 함께."""
         seen = []
         self.app.folderdoc.start_index = lambda with_ai=False, on_done=None, resummarize=False: seen.append((with_ai, resummarize))
         self.env.config.values["folderdoc_folder"] = self.env.tmp.name

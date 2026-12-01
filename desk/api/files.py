@@ -34,7 +34,7 @@ def get_folderdoc(app, q, body):
 def post_folderdoc_index(app, q, body):
     """[색인 만들기]를 눌렀을 때만 (자동으로 돌지 않음)."""
     try:
-        # 0.6.52 AI 요약을 켜면 예전 모양 요약도 한 번에 100개씩 새 모양으로 (따로 고르는 체크 칸은 없앰)
+        # 0.6.54 AI 요약을 켜면 예전 모양 요약도 한 번에 100개씩 새 모양으로 (따로 고르는 체크 칸은 없앰)
         with_ai = bool(body.get("ai"))
         app.folderdoc.start_index(with_ai=with_ai, resummarize=with_ai)
     except (folderdoc.FolderDocError, ai.AIError) as e:
@@ -133,7 +133,7 @@ def post_fileorg_preview(app, q, body):
 
 @api("POST", "/api/fileorg/ai-settings")
 def post_fileorg_ai_settings(app, q, body):
-    """0.6.52 분류 폴더 목록·학년도 폴더를 미리보기 없이 저장 (정리 도우미 '한꺼번에 나누기' 의 [목록 저장])."""
+    """0.6.54 분류 폴더 목록·학년도 폴더를 미리보기 없이 저장 (정리 도우미 '한꺼번에 나누기' 의 [목록 저장])."""
     folders = body.get("folders")
     if folders is not None and not isinstance(folders, str):
         raise ApiError(400, "폴더 목록이 잘못되었습니다")

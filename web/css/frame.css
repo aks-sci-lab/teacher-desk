@@ -189,19 +189,9 @@ input:focus, select:focus, textarea:focus, button:focus-visible { outline: 2px s
 .brief-stats .stat.bad { background: var(--danger-soft); }
 .brief-stats .stat.bad b { color: var(--danger); }
 
-/* ---------- 오른쪽 AI 채팅창: 펴면 오른쪽 칸, 접으면 오른쪽 아래 둥근 단추 ---------- */
-#dock { background: var(--surface); border-left: 1px solid var(--line); }
-#app.dock-closed #dock { position: fixed; right: 28px; bottom: 24px; width: auto; min-width: 0; border: 0; background: none; z-index: 30; }
-#app.dock-closed .dock-open {
-    width: auto;
-    display: inline-flex; flex-direction: row; align-items: center; gap: 8px;
-    padding: .8em 1.3em; border: 0; border-radius: 999px;
-    background: var(--ink); color: #fff; font-weight: 700; cursor: pointer;
-    box-shadow: 0 8px 24px rgba(25, 31, 40, .22);
-}
-#app.dock-closed .dock-open:hover { background: #2b3441; color: #fff; }
-#app.dock-closed .dock-open-ico { width: auto; height: auto; background: none; color: #ffd76a; }
-#app.dock-closed .dock-open-lbl { writing-mode: horizontal-tb; text-orientation: mixed; font-size: 1em; letter-spacing: 0; }
+/* ---------- 오른쪽 AI 채팅창: 고정하면 오른쪽 칸, 아니면 오른쪽 끝 띠에서 밀려나옴 (desk.css) ---------- */
+#app:not(.dock-float) #dock { background: var(--surface); border-left: 1px solid var(--line); }
+#app.dock-float #dock { background: var(--surface); }
 .dock-msg { border-radius: 14px; }
 
 /* ---------- 화면 폭에 따라 ---------- */
@@ -226,8 +216,8 @@ input:focus, select:focus, textarea:focus, button:focus-visible { outline: 2px s
 /* 15.6인치 노트북(FHD 125~150%, 화면 폭 1280~1536): 왼쪽 목록·AI 채팅창을 조금 좁혀 가운데 작업 칸을 넓게 */
 @media (min-width: 761px) and (max-width: 1560px) {
   #side { width: min(var(--side-w), 21vw); min-width: 240px; }
-  #dock { width: min(var(--dock-w), 25vw); min-width: 280px; }
-  body:has(#app:not(.dock-closed) #dock) #toasts { right: calc(min(var(--dock-w), 25vw) + 16px); }
+  #app:not(.dock-float) #dock { width: min(var(--dock-w), 25vw); min-width: 280px; }
+  body:has(#app:not(.dock-float) #dock) #toasts { right: calc(min(var(--dock-w), 25vw) + 16px); }
 }
 
 /* 정보 사이 여백 줄이기 (선생님 2026-12-01 "여백을 좀 더 줄이면"): 목록 줄·줄 간격을 촘촘하게 */

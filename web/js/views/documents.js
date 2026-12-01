@@ -1,5 +1,5 @@
 // 📝 문서 작성 (0.6.1): 업무 폴더 색인(누를 때만) → 할 작업으로 관련 파일 찾기 → 새 문서 또는 학교 서식 그대로 채우기
-// 0.6.52 (선생님 2026-12-01 정리안 "제안 1~4 모두"): '직접 쓰기(한글 편집기)' 와 'AI 로 만들기' 두 덩어리만.
+// 0.6.54 (선생님 2026-12-01 정리안 "제안 1~4 모두"): '직접 쓰기(한글 편집기)' 와 'AI 로 만들기' 두 덩어리만.
 //   업무 폴더 고르기·읽기는 파일 탐색기로, 파일 정리는 정리 도우미로 옮김, 결과 칸과 만든 문서 칸을 하나로, 서식은 양식 폴더에서도.
 import { api } from '../api.js';
 import { el, clear, guarded, toast, download } from '../ui.js';
@@ -44,7 +44,7 @@ export function openDocuments(opts = {}) {
             let guess = { category: '', form_suggest: null };
             let previewUrl = null, previewKey = null;
 
-            // 업무 폴더 (0.6.52 고르기·읽기는 파일 탐색기 한 곳에, 여기는 한 줄만)
+            // 업무 폴더 (0.6.54 고르기·읽기는 파일 탐색기 한 곳에, 여기는 한 줄만)
             const folderBox = el('div');
             const indexInfo = el('p.small');
             const jobLine = el('p.small', { role: 'status', 'aria-live': 'polite' });
@@ -127,7 +127,7 @@ export function openDocuments(opts = {}) {
                     el('ul.list', f.fields.map(x => el('li', el('span.ttl', `${x.id} [${x.label}]`), el('span.meta', x.text || '(빈칸)')))));
             };
 
-            // ③ 만들기와 만든 문서 (0.6.52 결과 칸과 '만든 문서' 칸을 하나로: 방금 만든 문서는 목록 맨 위에 채운 내용과 함께)
+            // ③ 만들기와 만든 문서 (0.6.54 결과 칸과 '만든 문서' 칸을 하나로: 방금 만든 문서는 목록 맨 위에 채운 내용과 함께)
             const makeBtn = el('button.btn.primary', { onclick: guarded(async () => {
                 if (!task.value.trim()) return toast('할 작업을 먼저 적어 주세요', 'error');
                 if (!picked.size && !fromItem) return toast('참고할 파일을 하나 이상 체크하세요', 'error');
