@@ -335,7 +335,7 @@ function build() {
     const fold = el('button.icon-btn', { type: 'button', title: 'AI 채팅 접기', 'aria-label': 'AI 채팅 접기', onclick: () => setLayout({ dockOpen: false }) }, '»');
     const opener = el('button.dock-open', { type: 'button', title: 'AI 채팅 펴기', 'aria-label': 'AI 채팅 펴기',
         onclick: () => { setLayout({ dockOpen: true }); setTimeout(() => question.focus(), 0); } },
-        el('span.dock-open-ico', 'AI'), el('span.dock-open-lbl', '채팅 펴기'));
+        el('span.dock-open-ico', '✦'), el('span.dock-open-lbl', 'AI 에게 묻기'));   // 0.6.42 접으면 오른쪽 아래 둥근 단추
 
     log.append(empty);
     clear(dock,

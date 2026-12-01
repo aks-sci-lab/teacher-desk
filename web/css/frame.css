@@ -1,0 +1,235 @@
+/* 새 디자인 (0.6.42, 선생님이 고른 "A 밝은 카드형 + B 오늘 교시 타임라인")
+   - 이 파일은 desk.css 뒤에 불러 색·글꼴·틀(위쪽 메뉴)만 바꿉니다. 화면별 모양은 다음 단계에서.
+   - 색은 아래 기준값만 쓰고, 강조색은 파랑 하나. 어두운 화면은 없앰(선생님 "다크모드는 필요없어"). */
+
+@font-face {
+    font-family: "Pretendard Variable";
+    font-weight: 45 920;
+    font-style: normal;
+    font-display: swap;
+    src: url("/fonts/PretendardVariable.woff2") format("woff2-variations"), url("/fonts/PretendardVariable.woff2") format("woff2");
+}
+
+:root {
+    --top-h: calc(var(--fs) * 3.9);
+    --radius: 12px;
+    --radius-card: 14px;
+    --bg: #f6f7fb;
+    --surface: #ffffff;
+    --surface-2: #f2f4f6;
+    --ink: #191f28;
+    --muted: #6b7684;
+    --line: #eceef2;
+    --line-strong: #d6dbe1;
+    --accent: #1767db;   /* 흰 글자·연한 파랑 바탕 모두 글자 대비 4.5:1 넘게 */
+    --accent-soft: #e8f3ff;
+    --accent-ink: #ffffff;
+    --danger: #d92d3a;
+    --danger-soft: #ffeef0;
+    --ok: #00875a;
+    --ok-soft: #e5f7ef;
+    --warn: #b35f00;
+    --warn-soft: #fff3e2;
+    --shadow-card: 0 1px 2px rgba(25, 31, 40, .04), 0 2px 8px rgba(25, 31, 40, .04);
+}
+
+body { background: var(--bg); letter-spacing: -0.01em; }
+body:not(.dev) .dev-only { display: none !important; }
+body:not(.dev) #bottom, body:not(.dev) #split-bottom { display: none !important; }
+
+/* ---------- 위쪽 막대: 로고 · 메뉴 · 찾기 · 상태 · 설정 ---------- */
+#topbar {
+    height: var(--top-h);
+    display: flex;
+    align-items: center;
+    gap: 20px;
+    padding: 0 20px 0 24px;
+    background: var(--surface);
+    border-bottom: 1px solid var(--line);
+    position: relative;
+    z-index: 10;
+}
+#brand { display: flex; align-items: center; gap: 10px; flex: none; font-weight: 800; font-size: 1.12em; white-space: nowrap; }
+.brand-mark { width: 1.75em; height: 1.75em; border-radius: .55em; background: var(--accent); display: inline-block;
+    background-image: linear-gradient(135deg, #4a8ff5, #1767db); box-shadow: inset 0 -2px 0 rgba(0, 0, 0, .08); }
+#app { height: calc(100% - var(--top-h)); }
+
+#activity {
+    flex: 1 1 auto;
+    min-width: 0;
+    width: auto;
+    order: initial;
+    display: flex;
+    flex-direction: row;
+    padding: 0;
+    background: none;
+    border: 0;
+}
+#activity-top {
+    display: flex;
+    flex-direction: row;
+    gap: 2px;
+    overflow-x: auto;
+    overflow-y: hidden;
+    scrollbar-width: none;
+    min-width: 0;
+}
+#activity-top::-webkit-scrollbar { display: none; }
+#activity-top:not(.fits) { mask-image: linear-gradient(90deg, #000 calc(100% - 40px), transparent); }
+.act {
+    flex: none;
+    flex-direction: row;
+    width: auto;
+    gap: 6px;
+    padding: .5em .95em;
+    border-radius: 10px;
+    color: var(--muted);
+    font-size: calc(var(--fs) * 0.98);
+    font-weight: 500;
+    white-space: nowrap;
+}
+.act .ico { display: none; }
+.act:hover { color: var(--ink); background: var(--surface-2); }
+.act.on { color: var(--accent); background: var(--accent-soft); font-weight: 700; }
+.act.on::before { display: none; }
+.act .badge { top: -2px; right: -4px; }
+.act[data-view="search"] { display: none; }   /* 위쪽 '찾기' 칸으로 */
+#app.hide-labels .act .lbl { display: inline; }
+
+#topbar-right { display: flex; align-items: center; gap: 8px; flex: none; margin-left: auto; }
+#find {
+    display: flex; align-items: center; gap: 8px;
+    height: 2.6em; min-width: 13em; padding: 0 10px 0 14px;
+    border: 0; border-radius: 12px; background: var(--surface-2); color: var(--muted); cursor: pointer;
+}
+#find:hover { background: #e9ecf0; color: var(--ink); }
+.find-ico { font-size: 1.15em; line-height: 1; }
+#find kbd { margin-left: auto; font: inherit; font-size: .75em; background: var(--surface); border-radius: 6px; padding: 1px 7px; color: var(--muted); }
+
+#statusbar {
+    height: auto;
+    display: flex;
+    gap: 2px;
+    padding: 0;
+    background: none;
+    border: 0;
+    color: var(--muted);
+    font-size: calc(var(--fs) * 0.86);
+    overflow: visible;
+}
+#statusbar .sb { padding: 5px 9px; border-radius: 9px; }
+#statusbar .sb:empty { display: none; }
+#statusbar .sb[data-id="conn"] { color: var(--ok); }
+#statusbar .sb[data-id="conn"].bad { color: var(--danger); font-weight: 700; }
+#statusbar .sb[data-id="update"] { background: var(--accent); color: #fff; font-weight: 700; }
+#statusbar button.sb[data-id="update"]:hover { background: #1252b8; color: #fff; }
+
+#activity-bottom { display: flex; flex: none; }
+#activity-bottom .act { padding: 0; width: 2.6em; height: 2.6em; justify-content: center; background: var(--surface-2); border-radius: 12px; }
+#activity-bottom .act .ico { display: grid; width: auto; height: auto; background: none; }
+#activity-bottom .act .lbl { display: none; }
+#activity-bottom .act.on { background: var(--accent-soft); }
+
+/* ---------- 목록 칸 · 탭 · 작업 칸 ---------- */
+#side { background: var(--surface); border-right: 1px solid var(--line); }
+#side-head { border-bottom: 0; padding: 12px 14px 6px; }
+#side-title { font-size: 1.2em; font-weight: 800; letter-spacing: -0.01em; }
+#tabs { height: auto; min-height: 40px; background: var(--bg); border-bottom: 0; padding: 6px 16px 0; }
+#tab-list { gap: 4px; }
+.tab { border-radius: 10px 10px 0 0; padding: 0 8px 0 14px; color: var(--muted); }
+.tab.on { background: var(--surface); box-shadow: none; color: var(--ink); font-weight: 700; }
+.tab:hover { background: rgba(255, 255, 255, .6); }
+#editor { background: var(--bg); }
+.pane { padding: 16px 20px 28px; max-width: 1480px; margin: 0 auto; }
+.pane.wide { max-width: none; }
+#bottom { border-top: 1px solid var(--line); }
+
+/* ---------- 카드 · 단추 · 입력 칸 ---------- */
+.card { border: 0; border-radius: var(--radius-card); padding: 14px 18px; box-shadow: var(--shadow-card); }
+.card.alert { border: 1px solid var(--danger); }
+.card h3 { font-size: 1.12em; font-weight: 800; margin-bottom: 8px; }
+.pane .card > h3 > span:first-child::before { display: none; }
+.card h3 .count { background: var(--surface-2); color: var(--muted); }
+.cards { gap: 12px; }
+
+.btn {
+    min-height: 2.35em;
+    padding: 6px 14px;
+    border: 1px solid transparent;
+    border-radius: 10px;
+    background: var(--surface-2);
+    color: var(--ink);
+    font-weight: 600;
+}
+.btn:hover { background: #e8ebef; border-color: transparent; color: var(--ink); }
+.btn.primary { background: var(--accent); color: #fff; box-shadow: none; }
+.btn.primary:hover { background: #1252b8; filter: none; color: #fff; }
+.btn.danger { background: var(--danger-soft); color: var(--danger); border-color: transparent; }
+.btn.danger:hover { background: #ffdfe3; color: var(--danger); }
+.btn.ok { background: var(--ok-soft); color: var(--ok); }
+.btn.small { min-height: 2em; padding: 2px 10px; border-radius: 8px; }
+.icon-btn { border-radius: 8px; }
+.icon-btn:hover { background: var(--surface-2); }
+
+input[type=text], input[type=date], input[type=time], input[type=month], input[type=number], input[type=password], input[type=search], select, textarea {
+    border-radius: 10px;
+    border-color: var(--line-strong);
+}
+input:focus, select:focus, textarea:focus, button:focus-visible { outline: 2px solid color-mix(in srgb, var(--accent) 55%, transparent); outline-offset: 1px; }
+
+.badge { border-radius: 7px; font-weight: 600; }
+.list li:hover, .card .list li:hover { background: #f5f8fe; }
+
+/* 브리핑 머리: 날짜를 크게, 숫자 칸은 흰 카드 */
+.brief-head { margin-bottom: 10px; gap: 10px 20px; }
+.brief-head h1 { font-size: 1.9em; font-weight: 800; letter-spacing: -0.02em; }
+.brief-stats { gap: 10px; }
+.brief-stats .stat { padding: 6px 14px; border-radius: 12px; background: var(--surface); border: 0; box-shadow: var(--shadow-card); font-size: var(--t-sm); }
+.brief-stats .stat b { font-size: 1.5em; font-weight: 800; color: var(--ink); }
+.brief-stats .stat.bad { background: var(--danger-soft); }
+.brief-stats .stat.bad b { color: var(--danger); }
+
+/* ---------- 오른쪽 AI 채팅창: 펴면 오른쪽 칸, 접으면 오른쪽 아래 둥근 단추 ---------- */
+#dock { background: var(--surface); border-left: 1px solid var(--line); }
+#app.dock-closed #dock { position: fixed; right: 28px; bottom: 24px; width: auto; min-width: 0; border: 0; background: none; z-index: 30; }
+#app.dock-closed .dock-open {
+    width: auto;
+    display: inline-flex; flex-direction: row; align-items: center; gap: 8px;
+    padding: .8em 1.3em; border: 0; border-radius: 999px;
+    background: var(--ink); color: #fff; font-weight: 700; cursor: pointer;
+    box-shadow: 0 8px 24px rgba(25, 31, 40, .22);
+}
+#app.dock-closed .dock-open:hover { background: #2b3441; color: #fff; }
+#app.dock-closed .dock-open-ico { width: auto; height: auto; background: none; color: #ffd76a; }
+#app.dock-closed .dock-open-lbl { writing-mode: horizontal-tb; text-orientation: mixed; font-size: 1em; letter-spacing: 0; }
+.dock-msg { border-radius: 14px; }
+
+/* ---------- 화면 폭에 따라 ---------- */
+@media (max-width: 1500px) { .brand-name { display: none; } #find { min-width: 0; } }
+@media (max-width: 1180px) { .find-lbl, #find kbd { display: none; } #topbar { gap: 12px; padding: 0 12px; } }
+@media (max-width: 760px) {
+    #topbar { gap: 8px; padding: 0 8px; }
+    #app { height: calc(100% - var(--top-h)); }
+    #activity { position: static; height: auto; z-index: auto; }
+    #activity-top { display: flex; }
+    #activity-bottom { display: flex; }
+    .act { flex: none; padding: .45em .7em; font-size: calc(var(--fs) * 0.9); }
+    #statusbar { display: none; }
+    .pane { padding: 16px; }
+}
+
+/* 탭이 하나뿐이면 탭 막대를 숨겨 화면을 넓게 (좁은 화면은 ← 단추 때문에 그대로) */
+@media (min-width: 761px) {
+  #tabs:has(#tab-list > .tab:only-child) { display: none; }
+}
+
+/* 15.6인치 노트북(FHD 125~150%, 화면 폭 1280~1536): 왼쪽 목록·AI 채팅창을 조금 좁혀 가운데 작업 칸을 넓게 */
+@media (min-width: 761px) and (max-width: 1560px) {
+  #side { width: min(var(--side-w), 21vw); min-width: 240px; }
+  #dock { width: min(var(--dock-w), 25vw); min-width: 280px; }
+  body:has(#app:not(.dock-closed) #dock) #toasts { right: calc(min(var(--dock-w), 25vw) + 16px); }
+}
+
+/* 정보 사이 여백 줄이기 (선생님 2026-12-01 "여백을 좀 더 줄이면"): 목록 줄·줄 간격을 촘촘하게 */
+body { line-height: 1.42; }
+.list li { padding-top: 6px; padding-bottom: 6px; }

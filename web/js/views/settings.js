@@ -169,12 +169,27 @@ function aiSetup(pane) {
     return el('div', el('p.small', '다운로드할 때만 인터넷을 사용합니다. 학교 자료는 이 PC의 AI로만 보냅니다. 기존 AI 설정은 마지막 [적용] 전까지 바꾸지 않습니다.'), check, result);
 }
 
+// 0.6.42 개발자 모드: '지금 버전' 글자를 3초 안에 7번 누르면 켜고 끔 (선생님 "개발자용 기능은 나만 보이게").
+// 켜면 위쪽 막대에 텔레그램·드라이브·기록·화면 배치가 보이고, 아래 기록 칸을 쓸 수 있음. 이 PC 의 config.json 에만 저장.
+let devTaps = [];
+const devOnly = node => { node.classList.add('dev-only'); return node; };
+const devTap = guarded(async () => {
+    const now = Date.now();
+    devTaps = [...devTaps.filter(t => now - t < 3000), now];
+    if (devTaps.length < 7) return;
+    devTaps = [];
+    const on = !document.body.classList.contains('dev');
+    await api.put('/api/settings', { dev_mode: on });
+    document.body.classList.toggle('dev', on);
+    toast(on ? '개발자 모드를 켰습니다 (이 PC 만)' : '개발자 모드를 껐습니다');
+});
+
 // 업데이트: 지금 버전·배포된 최신 버전·[새 버전 확인]·[지금 업데이트] (프로그램을 따로 끌 필요 없음)
 function updateBox(st) {
     const box = el('div');
     const draw = u => {
         clear(box,
-            el('p.small', `지금 버전: ${st.version || ''}` + (u?.latest ? ` · 배포된 최신: ${u.latest}` : '')
+            el('p.small', { onclick: devTap, tabindex: 0, onkeydown: e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); devTap(); } } }, `지금 버전: ${st.version || ''}` + (u?.latest ? ` · 배포된 최신: ${u.latest}` : '')
                 + (u?.checked_at ? ` · 확인 ${u.checked_at}` : '')),
             u?.error && el('p.small', { style: 'color: var(--danger)' }, u.error),
             u?.available
@@ -535,8 +550,8 @@ const GROUPS = [
                 el('div.field', el('span', '설정 도우미'), el('span.hint', '처음 설정을 단계별로 다시 확인합니다. 지금 설정은 그대로 남습니다.')),
                 el('div.row', el('button.btn.small', { type: 'button', onclick: () => openSetup() }, '설정 도우미 다시 하기'))),
             advanced(
-                item('화면 배치 모드', el('div.field', el('span', '화면 배치'), el('span.hint', '왼쪽·아래 영역의 크기와 위치를 바꿉니다.')),
-                    el('div.row', el('button.btn.small', { type: 'button', onclick: toggleLayoutMode }, '화면 배치 모드 열기'))),
+                devOnly(item('화면 배치 모드', el('div.field', el('span', '화면 배치'), el('span.hint', '목록·아래 기록 칸의 크기와 위치를 바꿉니다 (개발자 모드).')),
+                    el('div.row', el('button.btn.small', { type: 'button', onclick: toggleLayoutMode }, '화면 배치 모드 열기')))),
                 item('프로그램 종료 끄기 백그라운드',
                     el('div.field', el('span', '프로그램 종료'),
                         el('span.hint', '브라우저를 닫아도 수집·텔레그램은 뒤에서 계속 동작합니다. 완전히 끄려면 [프로그램 종료].')),
