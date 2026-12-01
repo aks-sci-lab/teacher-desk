@@ -2273,7 +2273,8 @@ def post_folderdoc_form_from_file(app, q, body):
     rel = text_field(body.get("path"), "파일", 500, required=True)
     base = app.config["folderdoc_folder"]
     need(base, "업무 폴더를 먼저 고르세요")
-    need(app.db.one("SELECT path FROM folder_files WHERE path = ?", (rel,)), "색인에 없는 파일입니다", 404)
+    need(app.db.one("SELECT path FROM folder_files WHERE path = ? AND folder = ?", (rel, folderdoc.index_key(base))),
+         "색인에 없는 파일입니다 (업무 폴더를 바꿨으면 [색인 만들기]를 다시 누르세요)", 404)
     root = Path(base).resolve()
     p = (root / rel).resolve()
     need(root in p.parents and p.is_file(), "파일을 찾을 수 없습니다", 404)

@@ -31,6 +31,8 @@ export function openDocuments(opts = {}) {
     return openTab({ id: 'documents', title: '문서 작성', menu: true, wide: true, refresh: !!opts.task,
         onClose: () => { clearInterval(poll); poll = null; clearInterval(orgPoll); orgPoll = null; },
         render(pane) {
+            // 다시 그릴 때(공문 [보고서 초안] 등) 예전 화면의 타이머를 멈추고 새 화면이 다시 등록
+            clearInterval(poll); poll = null; clearInterval(orgPoll); orgPoll = null;
             let state = null;
             let picked = new Set();
             let found = [];
@@ -201,6 +203,7 @@ export function openDocuments(opts = {}) {
                         await renderHistory(); await refresh();
                     }) }, '되돌리기'))))) : el('p.small', '아직 정리한 기록이 없습니다.'));
             };
+            let aiWaiting = false;   // AI 분류를 시작했음 (진행 중 상태를 한 번도 못 보고 끝났어도 결과를 보이게)
             const renderAiJob = r => {
                 const j = r.ai_job;
                 if (j.running) {
@@ -209,8 +212,8 @@ export function openDocuments(opts = {}) {
                     if (!orgPoll) orgPoll = setInterval(guarded(renderHistory), 3000);
                     return;
                 }
-                if (orgPoll) {
-                    clearInterval(orgPoll); orgPoll = null;
+                if (orgPoll || aiWaiting) {
+                    clearInterval(orgPoll); orgPoll = null; aiWaiting = false;
                     if (j.error) clear(orgBox, el('p.small', { style: 'color: var(--danger)' }, `⚠ ${j.error}`));
                     else if (r.plan) renderPlan(r.plan);
                 }
@@ -219,6 +222,7 @@ export function openDocuments(opts = {}) {
                 if (orgMode.value === 'ai') {
                     await api.post('/api/fileorg/preview', { mode: 'ai', recursive: orgRecursive.checked,
                         folders: aiFolders.value, by_year: byYear.checked });
+                    aiWaiting = true;
                     toast('AI 분류를 시작했습니다. 파일 수에 따라 몇 분 걸립니다.');
                     return renderHistory();
                 }

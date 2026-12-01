@@ -389,7 +389,7 @@ class Organizer:
             return {}
         prefix = "" if prefix == "." else prefix + "/"
         out = {}
-        for path, hint in folderdoc.hint_rows(self.db):
+        for path, hint in folderdoc.hint_rows(self.db, base):
             if path.startswith(prefix) and hint:
                 out[path[len(prefix):]] = hint
         return out
@@ -402,16 +402,15 @@ class Organizer:
         """AI 분류 미리보기를 뒤에서 만듦 (AI 를 여러 번 부르므로). 끝나면 self.plan, on_done(plan, 오류 글)."""
         if not self.ask_factory:
             raise OrgError("AI 를 쓸 수 없습니다")
-        with self.lock:
-            if self.running or self.ai_job["running"]:
-                raise OrgError("파일 정리가 진행 중입니다. 끝난 뒤 다시 하세요")
         if self.busy and self.busy():
             raise OrgError("문서 작성 색인·문서 만들기가 도는 중입니다. 끝난 뒤 다시 하세요")
         root = check_folder(self.folder(folder), self.app_dir)
         ask = self.ask_factory()        # AI 가 꺼져 있으면 여기서 오류 (뒤로 넘기지 않음)
         settings = self.ai_settings()
         names = [s["name"] for s in self.db.students()]
-        with self.lock:
+        with self.lock:                 # 검사와 '진행 중' 표시를 한 잠금 안에서 (두 번 시작하지 않게)
+            if self.running or self.ai_job["running"]:
+                raise OrgError("파일 정리가 진행 중입니다. 끝난 뒤 다시 하세요")
             self.ai_job = {"running": True, "progress": None, "error": None, "auto": auto}
         self.stop_event.clear()
 
@@ -674,16 +673,16 @@ class WeeklyTidy:
         if not self.config["folderdoc_folder"] or not self.config["ai_enabled"]:
             self.db.set_meta(WEEKLY_META, now.date().isoformat())
             return "설정 없음"
+        self.db.set_meta(WEEKLY_META, now.date().isoformat())   # 시작 전에 (빨리 끝난 done() 의 재시도 표시를 덮지 않게)
         try:
             self.org.start_ai_preview(on_done=self.done, auto=True)
-        except OrgError as e:
+        except OrgError as e:                 # 다른 정리·색인이 도는 중: 30분 뒤 다시
+            self.db.set_meta(WEEKLY_META, None)
             self.next_try = time.time() + WEEKLY_RETRY
             return str(e)
         except Exception as e:                # AI 가 꺼져 있음 등: 이번 주는 넘김
-            self.db.set_meta(WEEKLY_META, now.date().isoformat())
             self.db.log(f"금요일 파일 정리 미리보기를 만들지 못함: {type(e).__name__}", "warn")
             return "AI 없음"
-        self.db.set_meta(WEEKLY_META, now.date().isoformat())
         return "started"
 
     def done(self, plan, err):

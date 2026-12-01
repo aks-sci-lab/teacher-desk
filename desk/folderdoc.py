@@ -292,11 +292,17 @@ def year_of(path, mtime):
     return school_year(mtime) if mtime else None
 
 
-def hint_rows(db):
-    """파일 정리 AI 분류에 줄 (경로, 요약 한 줄 + 업무 이름). 색인에 있는 것만 — 파일을 새로 열지 않음."""
+def index_key(folder):
+    """색인할 때 folder_files.folder 에 적는 값 (index_folder 와 같게)."""
+    return str(Path(folder))
+
+
+def hint_rows(db, folder):
+    """파일 정리 AI 분류에 줄 (경로, 요약 한 줄 + 업무 이름). 지금 업무 폴더의 색인만 — 파일을 새로 열지 않음."""
     ensure_schema(db)
     out = []
-    for r in db.query("SELECT path, summary FROM folder_files WHERE summary IS NOT NULL AND summary != ''"):
+    for r in db.query("SELECT path, summary FROM folder_files WHERE folder = ? AND summary IS NOT NULL AND summary != ''",
+                      (index_key(folder),)):
         line = ai.summary_line(r["summary"])
         work = ai.folder_field(r["summary"], "업무 이름")
         out.append((r["path"], " / ".join(x for x in (work, line) if x)))

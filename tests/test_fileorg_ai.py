@@ -107,6 +107,9 @@ class AiPlanTests(unittest.TestCase):
         org = fileorg.Organizer(self.env.db, self.env.config, Path(self.env.tmp.name) / "fo")
         hints = org.hints(self.root)
         self.assertEqual(hints["알 수 없는 파일.pdf"], "학교 축제 운영 / 가을 축제 안내")
+        self.env.config.values["folderdoc_folder"] = str(Path(self.env.tmp.name) / "다른 폴더")
+        self.assertEqual(org.hints(self.root), {})       # 다른 폴더의 예전 색인 요약은 쓰지 않음
+        self.env.config.values["folderdoc_folder"] = str(self.root)
         plan = self.plan(hints=hints)                    # 요약 속 '축제' 낱말로 AI 없이
         self.assertIn("2025학년도/행사·체험학습/알 수 없는 파일.pdf", [m["dst"] for m in plan["moves"]])
 
@@ -203,6 +206,8 @@ class WeeklyTests(unittest.TestCase):
         self.assertTrue(weekly)
         self.assertTrue((self.root / "협의회 회의록.hwp").exists())         # 미리보기만, 옮기지 않음
         self.assertIsNone(self.weekly.tick(datetime(2026, 12, 4, 18, 0)))   # 한 주에 한 번
+        self.weekly.done(None, "방금 바뀐 파일이 있어 동기화 중으로 보입니다")   # 동기화 중이면 그 금요일 안에 다시
+        self.assertTrue(self.weekly.due(datetime(2026, 12, 4, 18, 0)))
         self.env.config.values["fileorg_weekly"] = False
         self.assertIsNone(self.weekly.tick(datetime(2026, 12, 11, 17, 0)))  # 끄면 안 함
 
