@@ -1,5 +1,5 @@
 // 🔍 검색 (0.6.20 한 곳으로): 위쪽 큰 검색창 하나에서 받은 자료·일정·조퇴/외출·학생·업무 폴더 파일을 찾고,
-// [AI 로 찾기] 를 누르면 이 PC 의 AI(LM Studio)가 자료를 읽고 답함 (텔레그램 'AI 검색'과 같은 길, 학생 이름 가림)
+// [AI 로 찾기] 를 누르면 업무자료 AI(기본 이 PC 의 LM Studio)가 자료를 읽고 답함 (텔레그램 'AI 검색'과 같은 길, 학생 이름 가림)
 import { api } from '../api.js';
 import { el, clear, guarded, debounce, dayLabel, catBadge, srcBadge, eventLine, toast } from '../ui.js';
 import { icon } from '../icons.js';
@@ -61,7 +61,7 @@ function renderSearch(pane, tab) {
     const aiOn = !!store.settings?.ai_enabled;
     const aiCard = el('section.card.sr-ai',
         el('div.row', el('b', icon('spark'), ' AI 로 찾기'),
-            el('span.small.muted', aiOn ? '이 PC 의 AI 가 받은 자료를 읽고 답합니다. 학생 이름은 가려서 보냅니다.' : 'AI 가 꺼져 있습니다 (설정 → AI 에서 켜기)'),
+            el('span.small.muted', aiOn ? '업무자료 AI 가 받은 자료를 읽고 답합니다. 학생 이름은 가려서 보냅니다.' : 'AI 가 꺼져 있습니다 (설정 → AI 에서 켜기)'),
             el('span.spacer'),
             el('button.btn.small.primary', { disabled: !aiOn, onclick: () => runAi(aiBox) }, 'AI 로 찾기')),
         aiBox);
