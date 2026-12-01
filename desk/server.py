@@ -2026,6 +2026,22 @@ def cli_verify(app, q, body):
 def ai_question(app, q, body):
     provider = text_field(body.get("provider"), "AI 사용 방식", 20, True)
     question = text_field(body.get("question"), "일반 질문", providers.MAX_QUESTION, True)
+    # 0.6.38 채팅창의 일반 질문도 앞 대화(일반 질문끼리만, 화면·업무 폴더를 보낸 대화는 화면이 빼고 보냄)를 이어서
+    history = [t for t in (body.get("history") or []) if isinstance(t, dict)][-4:] if isinstance(body.get("history"), list) else []
+    lines = []
+    for t in history:
+        qq, aa = (t.get("q") or "") if isinstance(t.get("q"), str) else "", (t.get("a") or "") if isinstance(t.get("a"), str) else ""
+        lines += [f"나: {qq[:400]}" if qq else "", f"AI: {aa[:400]}" if aa else ""]
+    lines = [x for x in lines if x]
+    if lines and provider != "local":
+        # 리뷰 반영: 앞 대화를 붙이면 복사한 쪽지·공문이 '자료 복사' 검사를 빠져나갈 수 있음 → 합치기 전에 하나씩 검사
+        try:
+            for piece in [question] + [x.split(": ", 1)[1] for x in lines]:
+                providers.check_public(app.db, app.config, piece)
+        except ai.AIError as e:
+            raise ApiError(400, str(e)) from e
+    if lines:
+        question = ("[앞 대화]\n" + "\n".join(lines) + "\n\n[이번 질문]\n" + question)[-providers.MAX_QUESTION:]
     try:
         text = providers.ask(app.db, app.config, question, provider=provider, confirmed=body.get("confirmed"))
     except ai.AIError as e:
@@ -2047,12 +2063,132 @@ def ai_chat(app, q, body):
     need(len(screen) <= 50000 and len(history) <= 20, "보낼 화면 글이 너무 깁니다.")
     need(_AI_CHAT_LOCK.acquire(blocking=False), "앞의 AI 답을 아직 만드는 중입니다. 끝나면 다시 보내 주세요.", 409)
     try:
-        text, model = sidechat.ask(app.db, app.config, question, screen, view, history)
+        text, model, paths = sidechat.ask(app.db, app.config, question, screen, view, history,
+                                          use_folder=body.get("folder") is True)   # 0.6.37 업무 폴더도 참고
     except ai.AIError as e:
         raise ApiError(400, str(e)) from e
     finally:
         _AI_CHAT_LOCK.release()
-    return {"text": text, "model": model}
+    return {"text": text, "model": model, "sources": [{"path": p, "name": Path(p).name} for p in paths]}
+
+
+# ---------------- AI 채팅창에서 앱 기능 실행 (0.6.38) ----------------
+_COOL_PICKS = None
+_CHAT_BOT = None
+
+
+def _cool_picks():
+    global _COOL_PICKS
+    if _COOL_PICKS is None:
+        from . import chatact
+        _COOL_PICKS = chatact.CoolPicks()
+    return _COOL_PICKS
+
+
+def _chat_bot(app):
+    """텔레그램 읽기 명령의 글(시간표·오늘 업무)을 그대로 쓰려고. 텔레그램이 꺼져 있어도 글 만들기만은 됨."""
+    global _CHAT_BOT
+    if app.bot:
+        return app.bot
+    if _CHAT_BOT is None or _CHAT_BOT.db is not app.db:
+        from . import telegram
+        _CHAT_BOT = telegram.Bot(app.db, app.config)
+    return _CHAT_BOT
+
+
+@api("POST", "/api/ai/chat/plan")
+def ai_chat_plan(app, q, body):
+    """채팅창 글이 일 시키기('○○에게 쪽지 보내 줘'·'내일 협의회 일정 넣어 줘')면 미리 채운 카드, 읽기 명령이면 바로 답.
+    AI 없이 규칙으로, 아무것도 바꾸지 않음 (실행은 카드의 단추 → 원래 화면과 같은 API)."""
+    from . import chatact
+    question = text_field(body.get("question"), "질문", 2000, True)
+    item = None
+    if body.get("item_id") is not None:
+        need(isinstance(body["item_id"], int), "항목 번호가 잘못되었습니다")
+        item = app.db.one("SELECT id, source, title, body FROM items WHERE id = ?", (body["item_id"],))
+    plan = chatact.plan(app.db, app.config, question, item=item)
+    if plan:
+        return {"match": True, "plan": plan, "cool_ready": os.name == "nt"}
+    try:
+        answer = chatact.quick_answer(app.db, app.config, question, _chat_bot(app))
+    except Exception as e:   # 읽기 명령 글을 못 만들어도 채팅은 AI 로
+        applog.exception("server", "채팅 읽기 명령", e)
+        answer = None
+    if answer:
+        return {"match": True, "answer": answer}
+    return {"match": False}
+
+
+@api("POST", "/api/cool/people")
+def cool_people(app, q, body):
+    """쿨메신저 조직도에서 받는 사람 찾기 (누르지 않음, 읽기만). 찾은 사람은 서버가 맡아 두고 화면에는 번호만."""
+    from . import coolsend
+    name = text_field(body.get("name"), "받는 사람", 30, True)
+    need(os.name == "nt", "쿨메신저 쪽지 보내기는 학교 PC(윈도우)에서만 됩니다")
+    try:
+        people = coolsend.find_people(name)
+    except coolsend.SendError as e:
+        raise ApiError(400, str(e)) from e
+    except Exception as e:   # 창 읽기 실패는 종류만
+        applog.exception("server", "쿨메신저 조직도 읽기 실패", e)
+        raise ApiError(400, "쿨메신저 조직도를 읽지 못했습니다. 쿨메신저가 켜져 있는지 확인해 주세요.") from e
+    if not people:
+        return {"token": None, "people": []}
+    people = people[:8]
+    return {"token": _cool_picks().put(people), "people": [{"name": p["name"], "dept": p["dept"]} for p in people]}
+
+
+@api("POST", "/api/cool/send")
+def cool_send(app, q, body):
+    """채팅창 카드의 [📨 보내기]: 선생님이 확인한 받는 사람·제목·내용으로 한 통. 같은 카드로 두 번 보내지 않음."""
+    from . import coolsend
+    title = text_field(body.get("title"), "제목", coolsend.TITLE_LIMIT)
+    text = text_field(body.get("body"), "내용", coolsend.BODY_LIMIT, True)
+    token = body.get("token")
+    person, got = _cool_picks().take(token, body.get("person"))
+    need(person, "받는 사람 확인이 오래되었거나 이미 보냈습니다. [받는 사람 찾기]를 다시 눌러 주세요.", 409)
+    try:
+        sent = coolsend.send(person, title, text, log=app.db.log, via="AI 채팅창")
+    except (coolsend.Locked, coolsend.Away, coolsend.Busy) as e:   # 아무것도 누르지 않았음 → 다시 누를 수 있게
+        _cool_picks().give_back(token, got)
+        raise ApiError(409, f"{e} (아무것도 보내지 않았습니다. 잠시 뒤 다시 눌러 주세요.)") from e
+    except coolsend.SendError as e:
+        raise ApiError(400, str(e) + ("\n쓰던 쪽지 창은 PC 에 열어 두었습니다. 보내지는 않았습니다." if e.left_open else "")) from e
+    return {"text": sent}
+
+
+@api("GET", "/api/ai/chat/log")
+def ai_chat_log(app, q, body):
+    """저장한 대화 (0.6.38): conv 를 주면 그 대화, 아니면 최근 대화 목록과 마지막 대화."""
+    from . import sidechat
+    convs = sidechat.conversations(app.db)
+    conv = q.get("conv") or (convs[0]["conv"] if convs else "")
+    need(len(conv) <= 40, "대화 번호가 잘못되었습니다")
+    return {"save": bool(app.config["ai_chat_save"]), "convs": convs, "conv": conv,
+            "turns": sidechat.turns_of(app.db, conv) if conv else []}
+
+
+@api("POST", "/api/ai/chat/log")
+def ai_chat_log_add(app, q, body):
+    from . import sidechat
+    if not app.config["ai_chat_save"]:
+        return {"saved": False}
+    conv = text_field(body.get("conv"), "대화 번호", 40, True)
+    need(re.fullmatch(r"[A-Za-z0-9_-]{4,40}", conv), "대화 번호가 잘못되었습니다")
+    kind = body.get("kind") if body.get("kind") in ("ai", "act", "find", "answer") else "ai"
+    sidechat.save_turn(app.db, conv, text_field(body.get("q"), "질문", 4000), text_field(body.get("a"), "답", 20000),
+                       body.get("screen") is True, text_field(body.get("note"), "메모", 300), kind)
+    return {"saved": True}
+
+
+@api("DELETE", "/api/ai/chat/log")
+def ai_chat_log_clear(app, q, body):
+    from . import sidechat
+    conv = q.get("conv") or None
+    need(conv is None or len(conv) <= 40, "대화 번호가 잘못되었습니다")
+    sidechat.clear_log(app.db, conv)
+    app.db.log("AI 채팅 기록 지움" + ("" if conv else " (모두)"))
+    return {"ok": True}
 
 
 _AI_SEARCH_LOCK = threading.Lock()
@@ -2289,6 +2425,86 @@ def post_fileorg_undo(app, q, body):
 def get_folderdoc_search(app, q, body):
     task = text_field(q.get("q"), "작업 내용", 300)
     return folderdoc.search(app.db, task, limit=10, detail=True)   # 0.6.35 분류·서식 후보도
+
+
+# ---------------- 🏷 파일 탐색기 (0.6.37): 태그로 업무 폴더 파일 찾기 ----------------
+@api("GET", "/api/filetags")
+def get_filetags(app, q, body):
+    """태그 목록. 색인 중이 아니면 바뀐 파일만 자동 태그를 맞춤 (파일을 새로 열지 않음)."""
+    from . import filetags
+    filetags.ensure_schema(app.db)
+    if not app.folderdoc.busy():
+        filetags.retag(app.db)
+    folder = app.config["folderdoc_folder"]
+    other = folder and app.db.one("SELECT 1 FROM folder_files WHERE folder != ? LIMIT 1", (folderdoc.index_key(folder),))
+    return {"folder": folder, "ai_enabled": bool(app.config["ai_enabled"]), "index": folderdoc.counts(app.db),
+            "job": app.folderdoc.status(), "tags": filetags.tag_list(app.db), "folder_changed": bool(other),
+            "can_open": hasattr(os, "startfile")}
+
+
+@api("GET", "/api/filetags/files")
+def get_filetags_files(app, q, body):
+    from . import filetags
+    tags = [t for t in (q.get("tags") or "").split("\n") if t.strip()][:8]
+    return filetags.files(app.db, tags, text_field(q.get("q"), "찾을 말", 100) or "")
+
+
+@api("GET", "/api/filetags/file")
+def get_filetags_file(app, q, body):
+    from . import filetags
+    try:
+        return filetags.detail(app.db, text_field(q.get("path"), "파일", 500, required=True))
+    except filetags.TagError as e:
+        raise ApiError(404, str(e))
+
+
+@api("POST", "/api/filetags/tag")
+def post_filetags_tag(app, q, body):
+    from . import filetags
+    try:
+        tag = filetags.add_tag(app.db, text_field(body.get("path"), "파일", 500, required=True),
+                               text_field(body.get("tag"), "태그", 40, required=True))
+    except filetags.TagError as e:
+        raise ApiError(400, str(e))
+    return {"ok": True, "tag": tag}
+
+
+@api("POST", "/api/filetags/untag")
+def delete_filetags_tag(app, q, body):
+    from . import filetags
+    ok = filetags.remove_tag(app.db, text_field(body.get("path"), "파일", 500, required=True),
+                             text_field(body.get("tag"), "태그", 40, required=True))
+    need(ok, "그 태그가 없습니다", 404)
+    return {"ok": True}
+
+
+@api("POST", "/api/filetags/find")
+def post_filetags_find(app, q, body):
+    """AI 채팅창의 '○○ 양식 찾아줘' (0.6.37): 파일 찾기 말이면 AI 없이 색인·태그로 찾아 목록. 아니면 {'match': False}."""
+    from . import filetags
+    question = text_field(body.get("question"), "질문", 2000, True)
+    if not filetags.is_find(question):
+        return {"match": False}
+    r = filetags.find(app.db, question)
+    return {"match": True, **r, "indexed": folderdoc.counts(app.db)["files"], "can_open": hasattr(os, "startfile")}
+
+
+@api("POST", "/api/filetags/open")
+def post_filetags_open(app, q, body):
+    """[열기]: 기본 프로그램으로 / [폴더에서 보기]: 탐색기에서 그 파일을 골라 둠 (윈도우, 색인에 있는 업무 폴더 파일만)."""
+    from . import filetags
+    try:
+        p = filetags.file_path(app.db, app.config["folderdoc_folder"],
+                               text_field(body.get("path"), "파일", 500, required=True))
+    except filetags.TagError as e:
+        raise ApiError(400, str(e))
+    need(os.name == "nt", "파일 열기는 윈도우에서만 됩니다")
+    if body.get("select"):
+        import subprocess
+        subprocess.Popen(["explorer", "/select,", str(p)])   # noqa: S603 S607 — 색인된 업무 폴더 파일만
+    else:
+        os.startfile(str(p))  # noqa: S606 — 색인된 업무 폴더 파일만
+    return {"ok": True}
 
 
 @api("POST", "/api/folderdoc/form-from-file")

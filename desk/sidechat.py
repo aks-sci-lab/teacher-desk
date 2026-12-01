@@ -2,18 +2,40 @@
 
 - 화면 글은 업무자료이므로 설정의 '업무자료 AI'(기본 이 PC 의 LM Studio, 또는 선생님이 고른 CLI)로만 보냄.
 - 학생 명단의 이름은 보내기 전에 가리고, 답에서도 한 번 더 가림.
-- 질문·답·화면 글은 저장하지 않음 (사용 기록에는 글자 수·걸린 시간만, ai.ask 가 남김).
+- 0.6.37 '업무 폴더도 참고'(선생님 2026-12-01 "채팅창은 작업 폴더도 참고하게 시켜"): 문서 작성 색인에 이미 읽어 둔
+  업무 폴더 파일 중 질문과 관계있는 것 몇 개의 관계있는 줄만 붙임 (파일을 새로 열지 않음, 이름 가림, FOLDER_CHARS 안쪽).
+- 0.6.38 (선생님 2026-12-01 "부족한 거 같아서 구현 가능한 범위 안에서 확장해"):
+  · 대화(질문·답)를 이 PC 의 desk.db(chat_log)에 저장해 새로 고쳐도 이어짐. 설정 ai_chat_save 로 끄기, 채팅창에서 지우기.
+    화면 글·업무 폴더 글은 저장하지 않음. 60일·대화 100개가 넘으면 오래된 것부터 지움.
+  · 앞 대화·업무 폴더 참고량을 업무자료 AI 에 맞춰: 이 PC 의 LM Studio(작은 모델)는 조금, CLI 는 더 많이 (limits()).
+  · 일 시키기(쪽지·일정·결석계…)는 chatact.py 가 알아듣고 화면 카드에서 확인 뒤 실행.
 """
 
-from datetime import date
+from datetime import date, datetime, timedelta
 
 from . import ai
 
 MAX_QUESTION = 2000
-MAX_SCREEN = 6000      # 작은 모델도 빨리 읽게 (assist.TOTAL 과 비슷)
-MAX_TURNS = 3          # 앞 대화는 최근 3번까지만
-MAX_TURN_CHARS = 600
+MAX_SCREEN = 6000      # 작은 모델도 빨리 읽게 (assist.TOTAL 과 비슷) — LM Studio 기준
+MAX_TURNS = 6          # 앞 대화 (LM Studio 기준, 0.6.38 3 → 6)
+MAX_TURN_CHARS = 500
 TIMEOUT = 300
+FOLDER_FILES = 5        # 업무 폴더에서 붙일 파일 수 (LM Studio 기준, 0.6.38 3 → 5)
+FOLDER_CHARS = 2400     # 업무 폴더 글 전체 (색인에 읽어 둔 글에서 관계있는 줄만, 파일을 새로 열지 않음)
+FOLDER_MIN = 0.5        # 맨 위 파일 점수의 절반은 넘어야 함 (관계 적은 파일은 빼기)
+# CLI(Claude Code·Gemini·Codex)는 긴 글도 빨리 읽으므로 더 많이. 그래도 상한을 둬 이용 한도·시간을 아낌
+CLI_LIMITS = {"screen": 12000, "turns": 10, "turn_chars": 1200, "files": 8, "folder_chars": 6000}
+LOG_KEEP_DAYS = 60
+LOG_KEEP_CONVS = 100
+LOG_TEXT = 8000         # 한 줄(질문·답)에 저장하는 글자 수
+
+
+def limits(config):
+    """업무자료 AI 에 따라 화면 글·앞 대화·업무 폴더 참고량."""
+    if ai.work_provider(config) != "local":
+        return dict(CLI_LIMITS)
+    return {"screen": MAX_SCREEN, "turns": MAX_TURNS, "turn_chars": MAX_TURN_CHARS, "files": FOLDER_FILES,
+            "folder_chars": FOLDER_CHARS}
 
 SYSTEM_CHAT = (
     "너는 한국 중·고등학교 담임 교사의 업무 비서다. 교사가 업무 앱의 한 화면을 보면서 묻는다. "
@@ -30,17 +52,41 @@ def _clip(text, limit):
     return text if len(text) <= limit else text[:limit] + " …(이하 생략)"
 
 
-def build_prompt(question, screen="", view="", history=(), today=None):
+def folder_context(db, question, folder=None, files=FOLDER_FILES, budget=FOLDER_CHARS):
+    """업무 폴더 색인에서 질문과 관계있는 파일 → (붙일 글, [경로]). 색인이 없거나 맞는 파일이 없으면 ('', []).
+    folder: 지금 설정의 업무 폴더. 비었거나 색인이 다른(바꾸기 전) 폴더 것이면 보내지 않음."""
+    from . import folderdoc
+    if not folder:
+        return "", []
+    folderdoc.ensure_schema(db)
+    if db.one("SELECT 1 FROM folder_files WHERE folder != ? LIMIT 1", (folderdoc.index_key(folder),)):
+        return "", []
+    try:
+        found = folderdoc.search(db, question, limit=files)
+    except Exception:  # 색인이 아직 없어도 채팅은 그대로
+        return "", []
+    paths = [f["path"] for f in found if f["score"] >= FOLDER_MIN]
+    if not paths:
+        return "", []
+    # 리뷰 반영: 문서 작성의 상한(COMPACT_MAX)에 막혀 채팅에서 늘린 참고량이 그대로였음 → 채팅은 정한 만큼
+    return folderdoc.compact_materials(db, paths, question, budget=budget, cap=budget), paths
+
+
+def build_prompt(question, screen="", view="", history=(), today=None, folder="", lim=None):
     today = today or date.today()
+    lim = lim or {"screen": MAX_SCREEN, "turns": MAX_TURNS, "turn_chars": MAX_TURN_CHARS, "folder_chars": FOLDER_CHARS}
     parts = [RULES.format(today=f"{today:%Y-%m-%d}({DAYS[today.weekday()]})")]
-    screen = _clip(screen, MAX_SCREEN)
+    screen = _clip(screen, lim["screen"])
     if screen:
         parts.append(f"[지금 화면: {_clip(view, 40) or '업무 데스크'}]\n{screen}")
-    turns = [t for t in (history or []) if isinstance(t, dict)][-MAX_TURNS:]
+    if folder:
+        parts.append("[업무 폴더에서 찾은 관련 파일 — 질문과 관계없으면 쓰지 말 것. 이 자료를 쓰면 답 끝에 '참고: 파일 이름']\n"
+                     + _clip(folder, lim["folder_chars"] + 200))
+    turns = [t for t in (history or []) if isinstance(t, dict)][-lim["turns"]:]
     if turns:
         lines = []
         for t in turns:
-            q, a = _clip(t.get("q"), MAX_TURN_CHARS), _clip(t.get("a"), MAX_TURN_CHARS)
+            q, a = _clip(t.get("q"), lim["turn_chars"]), _clip(t.get("a"), lim["turn_chars"])
             if q:
                 lines.append(f"교사: {q}")
             if a:
@@ -51,8 +97,8 @@ def build_prompt(question, screen="", view="", history=(), today=None):
     return "\n\n".join(parts)
 
 
-def ask(db, config, question, screen="", view="", history=(), today=None):
-    """화면 글을 곁들인 질문 → (답 글, 쓴 모델 이름). 쓸 수 없으면 ai.AIError."""
+def ask(db, config, question, screen="", view="", history=(), today=None, use_folder=False):
+    """화면 글(과 업무 폴더 관련 파일)을 곁들인 질문 → (답 글, 쓴 모델 이름, 참고한 파일 경로). 쓸 수 없으면 ai.AIError."""
     if not isinstance(question, str) or not question.strip() or len(question) > MAX_QUESTION:
         raise ai.AIError(f"질문은 1~{MAX_QUESTION}자로 입력하세요.")
     if not config["ai_enabled"]:
@@ -62,7 +108,65 @@ def ask(db, config, question, screen="", view="", history=(), today=None):
     if ai.work_provider(config) == "local":
         ai.check_local(base)
     names = [s["name"] for s in db.students()]
-    prompt = ai.mask_names(build_prompt(question, screen, view, history, today), names)
+    lim = limits(config)
+    folder, paths = (folder_context(db, question, config["folderdoc_folder"], lim["files"], lim["folder_chars"])
+                     if use_folder else ("", []))
+    prompt = ai.mask_names(build_prompt(question, screen, view, history, today, folder, lim), names)
     model = ai.pick_model(config)
     text = ai.ask(base, model, prompt, timeout=TIMEOUT, system=SYSTEM_CHAT, max_tokens=1200, db=db)
-    return ai.mask_names(text, names), ai.model_label(model)
+    return ai.mask_names(text, names), ai.model_label(model), paths
+
+
+# ---------------------------------------------------------------- 대화 기록 (0.6.38, 이 PC 의 desk.db 에만)
+def ensure_log(db):
+    db.execute("CREATE TABLE IF NOT EXISTS chat_log (id INTEGER PRIMARY KEY AUTOINCREMENT, conv TEXT NOT NULL, "
+               "at TEXT NOT NULL, q TEXT NOT NULL DEFAULT '', a TEXT NOT NULL DEFAULT '', screen INTEGER NOT NULL DEFAULT 0, "
+               "note TEXT NOT NULL DEFAULT '', kind TEXT NOT NULL DEFAULT 'ai')")
+    db.execute("CREATE INDEX IF NOT EXISTS chat_log_conv ON chat_log(conv, id)")
+
+
+def save_turn(db, conv, q, a, screen=False, note="", kind="ai", now=None):
+    """대화 한 번(질문·답). 화면 글·업무 폴더 글은 넣지 않음. 오래된 대화는 여기서 정리."""
+    ensure_log(db)
+    now = now or datetime.now()
+    db.execute("INSERT INTO chat_log(conv, at, q, a, screen, note, kind) VALUES(?, ?, ?, ?, ?, ?, ?)",
+               (conv, now.strftime("%Y-%m-%d %H:%M:%S"), (q or "")[:LOG_TEXT], (a or "")[:LOG_TEXT],
+                1 if screen else 0, (note or "")[:300], kind if kind in ("ai", "act", "find", "answer") else "ai"))
+    prune(db, now)
+
+
+def prune(db, now=None):
+    now = now or datetime.now()
+    db.execute("DELETE FROM chat_log WHERE at < ?", ((now - timedelta(days=LOG_KEEP_DAYS)).strftime("%Y-%m-%d %H:%M:%S"),))
+    old = db.query("SELECT conv FROM chat_log GROUP BY conv ORDER BY MAX(id) DESC LIMIT -1 OFFSET ?", (LOG_KEEP_CONVS,))
+    for r in old:
+        db.execute("DELETE FROM chat_log WHERE conv = ?", (r["conv"],))
+
+
+def conversations(db, limit=30):
+    """최근 대화 목록: 첫 질문·마지막 때·몇 번."""
+    ensure_log(db)
+    prune(db)   # 리뷰 반영: 새로 저장하지 않아도 60일 지난 대화는 읽을 때 정리
+    rows = db.query("SELECT conv, MIN(id) AS first, MAX(at) AS at, COUNT(*) AS n FROM chat_log "
+                    "GROUP BY conv ORDER BY MAX(id) DESC LIMIT ?", (limit,))
+    out = []
+    for r in rows:
+        first = db.one("SELECT q FROM chat_log WHERE id = ?", (r["first"],))
+        out.append({"conv": r["conv"], "at": r["at"], "n": r["n"], "title": _clip((first or {}).get("q") or "", 40)})
+    return out
+
+
+def turns_of(db, conv, limit=200):
+    ensure_log(db)
+    prune(db)
+    rows = db.query("SELECT id, at, q, a, screen, note, kind FROM chat_log WHERE conv = ? ORDER BY id DESC LIMIT ?",
+                    (conv, limit))
+    return [{**r, "screen": bool(r["screen"])} for r in reversed(rows)]
+
+
+def clear_log(db, conv=None):
+    ensure_log(db)
+    if conv:
+        db.execute("DELETE FROM chat_log WHERE conv = ?", (conv,))
+    else:
+        db.execute("DELETE FROM chat_log")

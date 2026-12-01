@@ -1,0 +1,470 @@
+"""파일 태그와 태그로 찾는 파일 탐색기 (0.6.37).
+
+선생님 2026-12-01 "파일별로 태그를 붙여서 연관 태그 파일 찾을 수 있도록 파일 탐색기 기능을 넣는건 어떨까"
++ "처음 색인을 붙일때는 안에 내용도 확인해서 하는 게 어때".
+
+- 태그는 **이 PC 의 data/desk.db 에만** 저장 (파일 이름·속성·폴더는 건드리지 않음).
+- 자동 태그는 문서 작성 색인(folder_files)에 이미 읽어 둔 내용으로 정함 → 태그 붙이기 자체는 파일을 새로 열지 않음.
+  내용을 처음 읽는 것은 [색인 만들기]가 하고, 거기에 동기화 폴더 과부하 막기(한 번에 100개, 30MB 넘으면 건너뜀,
+  다시 누르면 이어서, 낮은 우선순위)가 있음.
+  · 학년도: 'NNNN학년도' 폴더 또는 고친 날 (3월 시작)
+  · 분류: 정리 폴더 이름 (0.6.35)
+  · 업무: AI 요약의 '업무 이름' (같은 업무를 해마다 묶어 작년 파일 찾기)
+  · 낱말: 파일 이름·폴더 이름에 있거나, **내용**에 여러 번 나오는 학교 업무 낱말 (아래 목록 + 선생님이 만든 태그)
+          + AI 요약의 '핵심어'
+- 선생님이 태그를 더하고 뺄 수 있음. 뺀 자동 태그는 기억해서 다시 붙이지 않음.
+- 태그가 다 바뀌지 않은 파일은 다시 계산하지 않음 (파일 지문·요약·낱말 목록이 같으면 건너뜀).
+"""
+
+import hashlib
+import re
+import threading
+from pathlib import Path
+
+from . import ai, folderdoc
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS file_tags (
+    path TEXT NOT NULL,            -- folder_files.path (업무 폴더 안의 상대 경로)
+    tag TEXT NOT NULL,
+    kind TEXT NOT NULL,            -- year | category | work | word | user
+    hidden INTEGER NOT NULL DEFAULT 0,   -- 1: 선생님이 뺀 자동 태그 (다시 붙이지 않음)
+    PRIMARY KEY (path, tag)
+);
+CREATE INDEX IF NOT EXISTS file_tags_tag ON file_tags(tag);
+CREATE TABLE IF NOT EXISTS file_tag_state (
+    path TEXT PRIMARY KEY,
+    sig TEXT                       -- 자동 태그를 계산한 재료의 지문 (같으면 다시 계산하지 않음)
+);
+"""
+
+# 학교 업무에서 자주 쓰는 낱말 (파일 이름·내용에서 찾아 태그로). 너무 흔한 말(계획·결과·안내 등)은 뺌.
+WORDS = (
+    "교육과정", "교과협의회", "협의회", "회의록", "학업성적", "성적", "평가계획", "수행평가", "지필평가", "시험", "출제",
+    "학교생활기록부", "생활기록부", "생기부", "출결", "현장체험학습", "체험학습", "수학여행", "수련활동", "소규모테마",
+    "체육대회", "축제", "학예회", "졸업", "입학", "신입생", "전입", "전출", "진로", "진학", "상담", "학부모", "학부모총회",
+    "가정통신문", "동아리", "방과후", "봉사활동", "자율활동", "창체", "창의적체험활동", "독서", "학교폭력", "학폭",
+    "안전교육", "성교육", "인성교육", "보건", "감염병", "급식", "예산", "품의", "정산", "회계", "물품", "기자재",
+    "연수", "장학", "수업공개", "공개수업", "수업나눔", "컨설팅", "공문", "정보공시", "개인정보", "학교운영위원회",
+    "학운위", "교원평가", "교원능력개발평가", "다면평가", "근무평정", "시간표", "교육계획", "학급경영", "생활지도",
+    "선도위원회", "대회", "경시대회", "과학탐구", "실험", "영재", "발명", "기초학력", "특수교육", "통합교육",
+    "다문화", "교육급여", "장학금", "설문", "만족도", "포상", "표창", "공모", "보고서", "계획서", "결과보고",
+)
+MAX_WORD_TAGS = 6
+CONTENT_CHARS = 20000   # 내용은 앞쪽 이만큼만 봄 (아주 긴 파일도 빨리)
+TAG_MAX = 20
+YEAR_TAG = re.compile(r"^20\d\d학년도$")
+KIND_WEIGHT = {"work": 3.0, "category": 2.0, "user": 2.0, "word": 1.0}
+KIND_ORDER = {"year": 0, "category": 1, "work": 2, "user": 3, "word": 4}
+_retag_lock = threading.Lock()
+
+
+class TagError(Exception):
+    """화면에 그대로 보여 줄 한국어 메시지."""
+
+
+def ensure_schema(db):
+    folderdoc.ensure_schema(db)
+    with db.lock:
+        db.conn.executescript(SCHEMA)
+        db.conn.commit()
+
+
+def clean_tag(text):
+    """'#협의회 ' → '협의회'. 너무 길거나 글자가 없으면 ''."""
+    t = re.sub(r"\s+", " ", str(text or "")).strip().lstrip("#").strip()
+    t = t.strip(" .,·:;\"'()[]")
+    if not folderdoc.norm(t) or len(t) > TAG_MAX:
+        return ""
+    return t
+
+
+def _work_tag(summary):
+    """AI 요약의 '업무 이름' → 태그. 앞의 'NNNN학년도'·'NNNN년'은 학년도 태그가 따로 있으니 뺌 (해마다 같은 업무로 묶이게)."""
+    w = ai.folder_field(summary, "업무 이름")
+    w = re.sub(r"^\s*20\d\d\s*(학년도|년)\s*", "", w or "")
+    return clean_tag(w)
+
+
+def _ai_words(summary):
+    raw = ai.folder_field(summary, "핵심어")
+    out = []
+    for x in re.split(r"[,，、/·]+", raw or ""):
+        t = clean_tag(x)
+        if t and 2 <= len(folderdoc.norm(t)) <= 12 and t not in out:
+            out.append(t)
+    return out[:5]
+
+
+def _vocab(db):
+    """찾을 낱말: 기본 목록 + 선생님이 만든 태그 (두 글자 이상)."""
+    words = list(WORDS)
+    for r in db.query("SELECT DISTINCT tag FROM file_tags WHERE kind = 'user' AND hidden = 0"):
+        if len(folderdoc.norm(r["tag"])) >= 2 and r["tag"] not in words:
+            words.append(r["tag"])
+    return words
+
+
+def auto_tags(path, text, summary, mtime, vocab):
+    """한 파일의 자동 태그 {태그: 종류}. 파일을 열지 않고 색인에 읽어 둔 글만 봄."""
+    tags = {}
+    year = folderdoc.year_of(path, mtime)
+    if year:
+        tags[f"{year}학년도"] = "year"
+    cat = folderdoc.category_of(path)
+    if cat:
+        c = clean_tag(cat)
+        if c:
+            tags[c] = "category"
+    work = _work_tag(summary)
+    if work and work not in tags:
+        tags[work] = "work"
+    name = folderdoc.norm(folderdoc._path_words(path))
+    body = folderdoc.norm((text or "")[:CONTENT_CHARS])
+    head = body[:300]   # 문서 맨 앞(제목 자리)
+    found = []
+    for w in vocab:
+        nw = folderdoc.norm(w)
+        if len(nw) < 2:
+            continue
+        in_name = nw in name
+        n = body.count(nw) if body else 0
+        need = 3 if len(nw) <= 2 else 2   # 두 글자 낱말은 우연히 나오기 쉬움
+        if in_name or nw in head or n >= need:
+            found.append((0 if in_name else 1, -n, len(found), w))
+    found.sort()
+    picked = []
+    for _, _, _, w in found:
+        nw = folderdoc.norm(w)
+        # '협의회' 와 '교과협의회' 가 함께 걸리면 긴 쪽만 (같은 뜻 두 번 막기)
+        if any(nw in folderdoc.norm(p) or folderdoc.norm(p) in nw for p in picked):
+            continue
+        picked.append(w)
+    for w in _ai_words(summary) + picked:
+        if len([k for k, v in tags.items() if v == "word"]) >= MAX_WORD_TAGS:
+            break
+        if w not in tags:
+            tags[w] = "word"
+    return tags
+
+
+def _sig(row, vocab_sig):
+    h = hashlib.sha256()
+    for x in (row["path"], row["hash"] or "", str(row["mtime"] or ""), row["summary"] or "", vocab_sig):
+        h.update(x.encode("utf-8", "replace"))
+        h.update(b"\0")
+    return h.hexdigest()[:24]
+
+
+def retag(db, stop=None):
+    """색인된 파일마다 자동 태그를 맞춤 (바뀐 파일만). 파일을 새로 열지 않음. {'files', 'tagged', 'removed'}."""
+    ensure_schema(db)
+    if not _retag_lock.acquire(blocking=False):
+        return {"busy": True}
+    try:
+        vocab = _vocab(db)
+        vocab_sig = hashlib.sha256("\n".join(vocab).encode("utf-8")).hexdigest()[:12]
+        state = {r["path"]: r["sig"] for r in db.query("SELECT path, sig FROM file_tag_state")}
+        rows = db.query("SELECT path, hash, mtime, summary FROM folder_files")
+        tagged = 0
+        for r in rows:
+            if stop and stop():
+                break
+            sig = _sig(r, vocab_sig)
+            if state.get(r["path"]) == sig:
+                continue
+            text = (db.one("SELECT substr(text, 1, ?) AS t FROM folder_files WHERE path = ?",
+                           (CONTENT_CHARS, r["path"])) or {"t": ""})["t"]
+            new = auto_tags(r["path"], text, r["summary"], r["mtime"], vocab)
+            with db.lock:
+                c = db.conn
+                old = {x[0]: (x[1], x[2]) for x in c.execute(
+                    "SELECT tag, kind, hidden FROM file_tags WHERE path = ?", (r["path"],))}
+                for tag, (kind, hidden) in old.items():
+                    if kind != "user" and not hidden and tag not in new:
+                        c.execute("DELETE FROM file_tags WHERE path = ? AND tag = ?", (r["path"], tag))
+                for tag, kind in new.items():
+                    if tag not in old:
+                        c.execute("INSERT INTO file_tags(path, tag, kind) VALUES(?,?,?)", (r["path"], tag, kind))
+                    elif old[tag][0] != "user" and old[tag][0] != kind and not old[tag][1]:
+                        c.execute("UPDATE file_tags SET kind = ? WHERE path = ? AND tag = ?", (kind, r["path"], tag))
+                c.execute("INSERT INTO file_tag_state(path, sig) VALUES(?,?) ON CONFLICT(path) DO UPDATE SET sig = excluded.sig",
+                          (r["path"], sig))
+                c.commit()
+            tagged += 1
+        removed = 0
+        if not (stop and stop()):
+            with db.lock:
+                # 색인에서 빠진 파일(지웠거나 다른 폴더로 바꿈). 계산 도중 파일 정리가 경로를 바꿨을 수 있으니
+                # 시작 때 목록이 아니라 지금 색인과 잠금 안에서 바로 대조
+                c = db.conn
+                removed = c.execute("SELECT COUNT(DISTINCT path) FROM file_tags "
+                                    "WHERE path NOT IN (SELECT path FROM folder_files)").fetchone()[0]
+                c.execute("DELETE FROM file_tags WHERE path NOT IN (SELECT path FROM folder_files)")
+                c.execute("DELETE FROM file_tag_state WHERE path NOT IN (SELECT path FROM folder_files)")
+                c.commit()
+        return {"files": len(rows), "tagged": tagged, "removed": removed}
+    finally:
+        _retag_lock.release()
+
+
+def clear_all(db):
+    """업무 폴더를 바꿔 옛 색인을 지울 때: 태그·계산 상태도 모두 지움."""
+    ensure_schema(db)
+    with db.lock:
+        db.conn.execute("DELETE FROM file_tags")
+        db.conn.execute("DELETE FROM file_tag_state")
+        db.conn.commit()
+
+
+def rename_path(db, old, new):
+    """색인이 옮긴 파일을 알아봤을 때(folderdoc): 태그도 따라가게."""
+    ensure_schema(db)
+    if old == new:
+        return
+    with db.lock:
+        c = db.conn
+        c.execute("DELETE FROM file_tags WHERE path = ? AND tag IN (SELECT tag FROM file_tags WHERE path = ?)", (new, old))
+        c.execute("UPDATE file_tags SET path = ? WHERE path = ?", (new, old))
+        c.execute("DELETE FROM file_tag_state WHERE path IN (?, ?)", (old, new))   # 폴더가 바뀌면 분류·학년도도 다시
+        c.commit()
+
+
+# ---------------- 화면 ----------------
+def _need_file(db, path):
+    r = db.one("SELECT path FROM folder_files WHERE path = ?", (path or "",))
+    if not r:
+        raise TagError("색인에 없는 파일입니다. 문서 작성에서 [색인 만들기]를 다시 눌러 보세요")
+    return r["path"]
+
+
+def add_tag(db, path, tag):
+    ensure_schema(db)
+    path = _need_file(db, path)
+    t = clean_tag(tag)
+    if not t:
+        raise TagError(f"태그는 1~{TAG_MAX}자로 적어 주세요")
+    if YEAR_TAG.match(t):
+        kind = "year"
+    else:
+        kind = "user"
+    db.execute("INSERT INTO file_tags(path, tag, kind, hidden) VALUES(?,?,?,0) "
+               "ON CONFLICT(path, tag) DO UPDATE SET hidden = 0, kind = CASE WHEN file_tags.hidden = 1 "
+               "THEN file_tags.kind ELSE excluded.kind END", (path, t, kind))
+    return t
+
+
+def remove_tag(db, path, tag):
+    """선생님이 만든 태그는 지우고, 자동 태그는 '뺌'으로 기억 (다시 계산해도 안 붙게)."""
+    ensure_schema(db)
+    r = db.one("SELECT kind FROM file_tags WHERE path = ? AND tag = ?", (path or "", tag or ""))
+    if not r:
+        return False
+    if r["kind"] == "user":
+        db.execute("DELETE FROM file_tags WHERE path = ? AND tag = ?", (path, tag))
+    else:
+        db.execute("UPDATE file_tags SET hidden = 1 WHERE path = ? AND tag = ?", (path, tag))
+    return True
+
+
+def tag_list(db):
+    """모든 태그와 파일 수 (종류별로 보기 좋게)."""
+    ensure_schema(db)
+    rows = db.query("SELECT tag, MIN(kind) AS kind, COUNT(*) AS n FROM file_tags t "
+                    "WHERE hidden = 0 AND path IN (SELECT path FROM folder_files) GROUP BY tag")
+    out = [{"tag": r["tag"], "kind": r["kind"], "n": r["n"]} for r in rows]
+    out.sort(key=lambda x: (KIND_ORDER.get(x["kind"], 9), -x["n"] if x["kind"] != "year" else 0,
+                            x["tag"] if x["kind"] != "year" else "~" + str(9999 - int(x["tag"][:4]))))
+    return out
+
+
+def _tags_of(db, paths):
+    out = {p: [] for p in paths}
+    if not paths:
+        return out
+    for i in range(0, len(paths), 500):
+        part = paths[i:i + 500]
+        q = ",".join("?" * len(part))
+        for r in db.query(f"SELECT path, tag, kind FROM file_tags WHERE hidden = 0 AND path IN ({q})", part):
+            out[r["path"]].append({"tag": r["tag"], "kind": r["kind"]})
+    for v in out.values():
+        v.sort(key=lambda x: (KIND_ORDER.get(x["kind"], 9), x["tag"]))
+    return out
+
+
+def _file_info(r, tags):
+    p = Path(r["path"])
+    return {"path": r["path"], "name": p.name, "dir": p.parent.as_posix() if str(p.parent) != "." else "",
+            "ext": p.suffix.lower(), "year": folderdoc.year_of(r["path"], r["mtime"]),
+            "summary": ai.summary_line(r["summary"]) if r["summary"] else "",
+            "error": r["error"], "tags": tags}
+
+
+def files(db, tags=(), q="", limit=300):
+    """태그를 모두 가진 파일 (여러 개 고르면 모두 가진 것만) + 이름 찾기. 최근에 고친 것부터."""
+    ensure_schema(db)
+    tags = [t for t in tags if t]
+    sql = "SELECT path, mtime, summary, error FROM folder_files f"
+    args = []
+    where = []
+    for t in tags:
+        where.append("EXISTS (SELECT 1 FROM file_tags x WHERE x.path = f.path AND x.tag = ? AND x.hidden = 0)")
+        args.append(t)
+    rows = db.query(sql + (" WHERE " + " AND ".join(where) if where else "") + " ORDER BY mtime DESC", args)
+    nq = folderdoc.norm(q)
+    if nq:
+        rows = [r for r in rows if nq in folderdoc.norm(r["path"])
+                or nq in folderdoc.norm(ai.summary_line(r["summary"]) if r["summary"] else "")]
+    total = len(rows)
+    rows = rows[:limit]
+    tg = _tags_of(db, [r["path"] for r in rows])
+    # 지금 고른 파일들이 함께 가진 다른 태그 (좁혀 가기)
+    near = {}
+    if tags:
+        for r in rows:
+            for t in tg[r["path"]]:
+                if t["tag"] not in tags:
+                    near[t["tag"]] = near.get(t["tag"], 0) + 1
+    near = sorted(near.items(), key=lambda x: -x[1])[:15]
+    return {"total": total, "files": [_file_info(r, tg[r["path"]]) for r in rows],
+            "near": [{"tag": k, "n": n} for k, n in near]}
+
+
+def detail(db, path, limit=12):
+    """한 파일: 태그(뺀 것 포함)·요약·관련 파일 (같은 태그가 많은 순, 다른 학년도 같은 업무는 '작년 같은 업무')."""
+    ensure_schema(db)
+    path = _need_file(db, path)
+    r = db.one("SELECT path, mtime, summary, error FROM folder_files WHERE path = ?", (path,))
+    mine = db.query("SELECT tag, kind, hidden FROM file_tags WHERE path = ?", (path,))
+    shown = [x for x in mine if not x["hidden"]]
+    year = folderdoc.year_of(path, r["mtime"])
+    score = {}
+    shared = {}
+    for t in shown:
+        if t["kind"] == "year":
+            continue
+        w = KIND_WEIGHT.get(t["kind"], 1.0)
+        for o in db.query("SELECT path FROM file_tags WHERE tag = ? AND hidden = 0 AND path != ?", (t["tag"], path)):
+            score[o["path"]] = score.get(o["path"], 0) + w
+            shared.setdefault(o["path"], []).append(t["tag"])
+    best = sorted(score.items(), key=lambda x: -x[1])[:limit * 2]
+    rel = []
+    rows = {x["path"]: x for x in db.query(
+        "SELECT path, mtime, summary, error FROM folder_files WHERE path IN (%s)" % ",".join("?" * len(best)),
+        [p for p, _ in best])} if best else {}
+    work = {t["tag"] for t in shown if t["kind"] in ("work", "category")}
+    for p, s in best:
+        o = rows.get(p)
+        if not o:
+            continue
+        info = _file_info(o, [])
+        info["shared"] = shared[p]
+        info["score"] = round(s, 1)
+        info["past_same_work"] = bool(year and info["year"] and info["year"] < year and work & set(shared[p]))
+        rel.append(info)
+    rel.sort(key=lambda x: (-x["score"], 0 if x["past_same_work"] else 1))
+    rel = rel[:limit]
+    info = _file_info(r, sorted([{"tag": x["tag"], "kind": x["kind"]} for x in shown],
+                                key=lambda x: (KIND_ORDER.get(x["kind"], 9), x["tag"])))
+    info["summary_full"] = r["summary"] or ""
+    info["hidden"] = sorted(x["tag"] for x in mine if x["hidden"])
+    info["related"] = rel
+    return info
+
+
+def file_path(db, folder, path):
+    """열기·폴더 보기: 색인에 있는 파일만, 업무 폴더 밖으로 못 나가게."""
+    if not folder:
+        raise TagError("업무 폴더가 정해지지 않았습니다")
+    path = _need_file(db, path)
+    if not db.one("SELECT 1 FROM folder_files WHERE path = ? AND folder = ?", (path, folderdoc.index_key(folder))):
+        raise TagError("업무 폴더를 바꾼 뒤 색인을 아직 다시 만들지 않았습니다")
+    base = Path(folder).resolve()
+    p = (base / path).resolve()
+    try:
+        p.relative_to(base)
+    except ValueError:
+        raise TagError("업무 폴더 밖의 파일은 열 수 없습니다")
+    if not p.is_file():
+        raise TagError("파일이 그 자리에 없습니다 (옮겼거나 지웠을 수 있음). 색인을 다시 만들어 보세요")
+    return p
+
+
+# ---------------- AI 채팅창 "○○ 양식 찾아줘" (0.6.37) ----------------
+# AI 없이 이 PC 에서 규칙으로: 색인(파일 이름·내용·요약) 점수 + 태그가 맞으면 더하고, '양식'·'작년' 같은 말을 알아봄.
+FIND_ASK = re.compile(r"(찾아|찾기|찾을|찾고|어디\s*(있|에|야|지)|보여\s*줘|보여\s*주|열어\s*줘|있어\?|있나|있을까)")
+FIND_THING = re.compile(r"(양식|서식|파일|문서|자료|회의록|계획서|보고서|공문|hwp|한글|엑셀|pdf|워드)", re.I)
+FORM_WORDS = re.compile(r"(양식|서식)")
+FIND_DROP = re.compile(r"(찾아\s*줘|찾아\s*주세요|찾아\s*봐|찾아|찾기|찾을래|찾고\s*싶어|보여\s*줘|보여\s*주세요|열어\s*줘|"
+                       r"어디\s*(에\s*)?(있어|있지|있나|있을까|야)\??|있어\?|있나\??|있을까\??|좀|파일|문서|자료|"
+                       r"작년|재작년|올해|이번\s*년도|올\s*해|20\d\d\s*학년도|20\d\d\s*년|양식|서식|[?？!.]|저번)")
+FIND_LIMIT = 8
+
+
+def is_find(question):
+    """'협의회 회의록 양식 찾아줘' 처럼 업무 폴더 파일을 찾아 달라는 말인지."""
+    q = question or ""
+    return bool(FIND_ASK.search(q) and FIND_THING.search(q)) or bool(re.search(r"(양식|서식)\s*(좀\s*)?(줘|주세요)", q))
+
+
+def find(db, question, today_year=None):
+    """채팅창 질문 → {'terms', 'form', 'year', 'files': [...]} (파일을 새로 열지 않음)."""
+    ensure_schema(db)
+    q = question or ""
+    this_year = today_year or folderdoc.school_year()
+    year = None
+    m = re.search(r"(20\d\d)\s*학년도", q)
+    if m:
+        year = int(m.group(1))
+    elif "재작년" in q:
+        year = this_year - 2
+    elif "작년" in q or "저번" in q:
+        year = this_year - 1
+    elif re.search(r"올해|올\s*해|이번\s*년도|이번\s*학년도", q):
+        year = this_year
+    form = bool(FORM_WORDS.search(q))
+    rest = FIND_DROP.sub(" ", q)
+    terms = folderdoc.query_terms(rest)
+    # 1) 색인 점수 (이름·내용·요약)
+    score = {}
+    if terms:
+        for f in folderdoc.search(db, " ".join(terms), limit=2000 if year else 60):   # 학년도는 거른 뒤에 자름
+            score[f["path"]] = f["score"]
+    # 2) 태그가 낱말과 맞으면 더함 (내 태그·업무 이름 등)
+    nterms = [folderdoc.norm(t) for t in terms if len(folderdoc.norm(t)) >= 2]
+    if nterms:
+        for r in db.query("SELECT path, tag, kind FROM file_tags WHERE hidden = 0 AND kind != 'year'"):
+            nt = folderdoc.norm(r["tag"])
+            hit = sum(1 for t in nterms if t == nt or (len(nt) >= 2 and (t in nt or nt in t)))
+            if hit:
+                score[r["path"]] = score.get(r["path"], 0) + 0.5 * hit * KIND_WEIGHT.get(r["kind"], 1.0) / 2
+    if not terms and form:   # '양식 찾아줘' 만: 양식 폴더 전체
+        for r in db.query("SELECT path FROM folder_files"):
+            if folderdoc.category_of(r["path"]) == folderdoc.FORM_CATEGORY:
+                score[r["path"]] = 1.0
+    if not score:
+        return {"terms": terms, "form": form, "year": year, "files": []}
+    rows = {r["path"]: r for r in db.query(
+        "SELECT path, mtime, summary, error FROM folder_files WHERE path IN (%s)" % ",".join("?" * len(score)), list(score))}
+    out = []
+    for p, s in score.items():
+        r = rows.get(p)
+        if not r:
+            continue
+        y = folderdoc.year_of(p, r["mtime"])
+        if year and y != year:
+            continue
+        if form:
+            ext = Path(p).suffix.lower()
+            if folderdoc.category_of(p) == folderdoc.FORM_CATEGORY:
+                s += 1.0
+            elif ext in folderdoc.EDITABLE_FORMS:
+                s += 0.3
+            else:
+                s *= 0.5   # pdf 등은 서식으로 쓰기 어려움
+        out.append((s, r["mtime"] or 0, r))
+    out.sort(key=lambda x: (-x[0], -x[1]))
+    out = out[:FIND_LIMIT]
+    tg = _tags_of(db, [r["path"] for _, _, r in out])
+    return {"terms": terms, "form": form, "year": year,
+            "files": [_file_info(r, tg[r["path"]]) for _, _, r in out]}

@@ -1677,3 +1677,55 @@ details.tt-periods > summary { cursor: pointer; } details.tt-periods[open] > sum
 .sr-group .meta span { overflow-wrap: anywhere; }
 mark { background: #fff1a8; color: inherit; border-radius: 3px; padding: 0 1px; }
 :root[data-theme="dark"] mark { background: #5c4d10; }
+
+/* 🏷 파일 탐색기 (0.6.37) */
+.ft-grid { display: grid; grid-template-columns: 260px minmax(0, 1fr) minmax(300px, 400px); gap: 12px; align-items: start; margin-top: 12px; }
+.ft-col { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.ft-col > input[type=search] { width: 100%; }
+.ft-group h4 { margin: 8px 0 4px; font-size: var(--t-sm); color: var(--muted); }
+.ft-chips, .ft-picked { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+.ft-near { display: inline-flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+.ft-files li.on { background: var(--accent-soft); }
+.ft-filetags { display: flex; flex-wrap: wrap; gap: 3px; margin-top: 3px; }
+.tag-chip { display: inline-flex; align-items: center; gap: 2px; padding: 0 7px; border-radius: 10px; font-size: var(--t-xs);
+    background: var(--surface-2); color: var(--muted); border: 1px solid var(--line); white-space: nowrap; }
+.tag-chip.on { border-color: var(--accent); color: var(--accent); }
+.tag-chip.k-work { color: var(--accent); }
+.tag-chip.k-user { font-weight: 700; color: var(--ink); }
+.tag-chip.edit { font-size: var(--t-sm); padding: 1px 4px 1px 8px; }
+.tag-chip .tag-pick, .tag-chip .tag-x { background: none; border: 0; padding: 0 2px; cursor: pointer; color: inherit; font: inherit; }
+.tag-chip .tag-x:hover { color: var(--danger); }
+.badge-past { display: inline-block; padding: 0 6px; border-radius: 8px; font-size: var(--t-xs); background: var(--accent-soft); color: var(--accent); font-weight: 700; }
+.dock-files { list-style: none; margin: 6px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.dock-file { padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
+.dock-file-name { font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dock-file-meta { font-size: var(--t-xs); color: var(--muted); }
+.dock-file-tags { display: flex; flex-wrap: wrap; gap: 3px; margin-top: 2px; }
+.dock-file-btns { display: flex; gap: 4px; margin-top: 4px; }
+@media (max-width: 1200px) { .ft-grid { grid-template-columns: 220px minmax(0, 1fr); } .ft-grid > .ft-col:last-child { grid-column: 1 / -1; } }
+@media (max-width: 760px) { .ft-grid { grid-template-columns: 1fr; } }
+/* 0.6.38 AI 채팅창: 일 시키기 카드·저장한 대화 */
+.dock-msg-card { width: 100%; max-width: 100%; }
+.dock-card { display: flex; flex-direction: column; gap: 6px; }
+.dock-card-title { font-weight: 700; }
+.dock-card-warn { list-style: none; margin: 0; padding: 4px 8px; border-radius: 6px; background: var(--warn-soft); color: var(--warn); font-size: var(--t-xs); }
+.dock-card-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: flex-end; }
+.dock-field { display: flex; flex-direction: column; gap: 2px; margin: 0; font-size: var(--t-xs); color: var(--muted); min-width: 0; }
+.dock-field > span { font-weight: 600; }
+.dock-field input, .dock-field select, .dock-field textarea { font-size: var(--t-sm); color: var(--ink); min-width: 0; max-width: 100%; }
+.dock-card > .dock-field input[type=text], .dock-card > .dock-field textarea { width: 100%; }
+.dock-card-hint { margin: 0; font-size: var(--t-xs); color: var(--muted); }
+.dock-card-btns { display: flex; flex-wrap: wrap; gap: 4px; }
+.dock-card-people, .dock-card-files { display: flex; flex-direction: column; gap: 2px; font-size: var(--t-sm); }
+.dock-card-people label.check, .dock-card-files label.check { margin: 0; }
+.dock-card-moves { margin: 0; padding-left: 1.1em; font-size: var(--t-xs); overflow-wrap: anywhere; }
+.dock-card-status { font-size: var(--t-sm); white-space: pre-wrap; overflow-wrap: anywhere; display: flex; flex-direction: column; gap: 4px; }
+.dock-card-status:empty { display: none; }
+.dock-card-status.err { color: var(--danger); }
+.dock-history { border-bottom: 1px solid var(--line); padding: 8px var(--pad); max-height: 45vh; overflow: auto; display: flex; flex-direction: column; gap: 6px; background: var(--surface); }
+.dock-history-head { display: flex; justify-content: space-between; align-items: center; }
+.dock-history-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.dock-history-list li { display: flex; align-items: center; gap: 4px; }
+.dock-history-open { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; text-align: left; border: 0; background: none; padding: 4px 6px; border-radius: 6px; cursor: pointer; color: inherit; font: inherit; }
+.dock-history-open:hover { background: var(--surface-2); }
+.dock-history-open > span:first-child { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

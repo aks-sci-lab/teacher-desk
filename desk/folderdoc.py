@@ -14,10 +14,12 @@
 
 import hashlib
 import math
+import os
 import re
 import threading
 import time
 from collections import Counter
+from contextlib import contextmanager
 from datetime import date, datetime
 from pathlib import Path
 
@@ -155,7 +157,10 @@ def index_folder(db, folder, summarize=None, progress=None, stop=None, resummari
     ensure_schema(db)
     folder = check_folder(folder)
     key = str(folder)
-    db.execute("DELETE FROM folder_files WHERE folder != ?", (key,))   # 다른 폴더의 옛 색인
+    if db.one("SELECT 1 FROM folder_files WHERE folder != ? LIMIT 1", (key,)):
+        db.execute("DELETE FROM folder_files WHERE folder != ?", (key,))   # 다른 폴더의 옛 색인
+        from . import filetags   # 0.6.37 옛 폴더의 태그도 (같은 상대 경로의 새 파일에 넘어가지 않게)
+        filetags.clear_all(db)
     files, skipped = scan(folder)
     st = {"files": len(files), "skipped": skipped, "new": 0, "unchanged": 0, "errors": 0, "summarized": 0,
           "removed": 0, "limit": len(files) >= MAX_FILES, "resummarized": 0, "old_left": 0}
@@ -187,6 +192,7 @@ def index_folder(db, folder, summarize=None, progress=None, stop=None, resummari
                     moved = _moved_by_stat(db, stat, rel, present)
                     if moved:
                         db.execute("UPDATE folder_files SET path = ? WHERE path = ?", (rel, moved))
+                        _tags_follow(db, moved, rel)
                         st["moved"] = st.get("moved", 0) + 1
                         continue
                 if stat.st_size > STREAM_MAX_BYTES and old:
@@ -215,6 +221,7 @@ def index_folder(db, folder, summarize=None, progress=None, stop=None, resummari
             if moved:   # 0.6.32 옮기거나 이름만 바꾼 파일: 다시 읽거나 AI 로 다시 요약하지 않고 자리만 바꿈
                 db.execute("UPDATE folder_files SET path = ?, size = ?, mtime = ? WHERE path = ?",
                            (rel, stat.st_size, stat.st_mtime, moved))
+                _tags_follow(db, moved, rel)
                 st["moved"] = st.get("moved", 0) + 1
                 continue
         need_summary = summarize and not (old and old["summary"]) and not (old and old["error"])
@@ -263,6 +270,40 @@ def index_folder(db, folder, summarize=None, progress=None, stop=None, resummari
                 db.execute("DELETE FROM folder_files WHERE path = ?", (row["path"],))
                 st["removed"] += 1
     return st
+
+
+def _tags_follow(db, old, new):
+    """옮긴 파일의 태그(0.6.37)도 새 자리로."""
+    from . import filetags
+    filetags.rename_path(db, old, new)
+
+
+@contextmanager
+def low_priority():
+    """윈도우: 이 스레드를 '뒤에서 하는 일' 모드로 (CPU·디스크 읽기 우선순위를 낮춰 다른 프로그램이 느려지지 않게, 0.6.37)."""
+    k = None
+    if os.name == "nt":
+        try:
+            import ctypes
+            k = ctypes.windll.kernel32
+            k.GetCurrentThread.restype = ctypes.c_void_p
+            k.SetThreadPriority.argtypes = (ctypes.c_void_p, ctypes.c_int)
+            if not k.SetThreadPriority(k.GetCurrentThread(), THREAD_MODE_BACKGROUND_BEGIN):
+                k = None
+        except Exception:  # 우선순위를 못 바꿔도 색인은 그대로
+            k = None
+    try:
+        yield
+    finally:
+        if k is not None:
+            try:
+                k.SetThreadPriority(k.GetCurrentThread(), THREAD_MODE_BACKGROUND_END)
+            except Exception:
+                pass
+
+
+THREAD_MODE_BACKGROUND_BEGIN = 0x00010000
+THREAD_MODE_BACKGROUND_END = 0x00020000
 
 
 RETRY_FAILED_HOURS = 6   # 열지 못한 동기화 파일을 다시 읽어 볼 간격
@@ -317,6 +358,7 @@ def move_paths(db, folder, pairs):
             continue
         db.execute("DELETE FROM folder_files WHERE path = ?", (b,))
         db.execute("UPDATE folder_files SET path = ? WHERE path = ?", (b, a))
+        _tags_follow(db, a, b)
         n += 1
     return n
 
@@ -479,7 +521,7 @@ def _line_score(line, qgrams):
     return s
 
 
-def compact_materials(db, paths, task, names=(), budget=COMPACT_CHARS, extras=()):
+def compact_materials(db, paths, task, names=(), budget=COMPACT_CHARS, extras=(), cap=COMPACT_MAX):
     """파일마다 작업과 관계있는 줄(작업 낱말이 겹치거나 날짜·숫자·'제출' 같은 말이 든 줄)만 골라 짧게.
     AI 요약이 있으면 요약 줄도 후보. 원래 순서는 지키고, 같은 줄은 한 번만. 학생 이름은 가림.
     extras: 선생님이 텔레그램으로 보낸 참고자료 [{"name", "text"}] (0.6.11). 선생님이 직접 고른 자료라
@@ -492,7 +534,7 @@ def compact_materials(db, paths, task, names=(), budget=COMPACT_CHARS, extras=()
     rows += [{"name": e["name"], "text": e["text"], "summary": "", "whole": True} for e in extras if e.get("text")]
     if not rows:
         return ""
-    budget = min(COMPACT_MAX, budget + EXTRA_CHARS * sum(r["whole"] for r in rows))
+    budget = min(cap, budget + EXTRA_CHARS * sum(r["whole"] for r in rows))
     each = budget // len(rows)
     parts, seen = [], set()
     for i, r in enumerate(rows, 1):
@@ -726,7 +768,12 @@ class Job:
 
         def fn():
             t0 = time.monotonic()
-            st = index_folder(self.db, folder, summarize, progress, self.stop_event.is_set, resummarize=resummarize)
+            with low_priority():
+                st = index_folder(self.db, folder, summarize, progress, self.stop_event.is_set, resummarize=resummarize)
+                with self.lock:
+                    self.progress = {"done": st["files"], "total": st["files"], "file": "태그 붙이는 중"}
+                from . import filetags   # 0.6.37 읽어 둔 내용으로 파일 태그 (파일을 새로 열지 않음)
+                st["tags"] = filetags.retag(self.db, self.stop_event.is_set)
             st["seconds"] = round(time.monotonic() - t0, 1)
             self.db.log(f"문서 작성 폴더 색인: 파일 {st['files']}개 (새로 읽음 {st['new']}, AI 요약 {st['summarized']})")
             return st
