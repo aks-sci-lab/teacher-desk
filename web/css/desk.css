@@ -633,19 +633,39 @@ body.layout-edit [data-region]::after {
     display: flex;
     min-height: 0;
 }
-#app.dock-closed #dock { width: auto; min-width: 0; }
-#app.dock-closed #split-dock, #app.dock-closed .dock-inner { display: none; }
-#app:not(.dock-closed) .dock-open { display: none; }
-.dock-open {
-    width: calc(var(--fs) * 2.4);
-    border: 0; background: none; cursor: pointer; color: var(--muted);
-    display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 12px 0;
+/* 0.6.51 밀려나오는 창 (📌 고정을 끈 기본 모양): 오른쪽 끝 얇은 'AI' 띠 + 그 위로 밀려나오는 채팅창
+   띠가 작업 영역 오른쪽에 자리를 차지하므로 화면의 스크롤 막대와 겹치지 않음 */
+#dock-rail { display: none; }
+#app.dock-float #split-dock { display: none; }
+#app.dock-float #dock-rail {
+    order: 9; flex: none; width: calc(var(--fs) * 1.45);
+    display: flex; align-items: center; justify-content: center;
+    background: var(--surface); border-left: 1px solid var(--line); cursor: pointer;
 }
-.dock-open:hover { background: var(--surface-2); color: var(--accent); }
-.dock-open-ico { display: grid; place-items: center; width: 1.8em; height: 1.8em; border-radius: 6px; background: var(--accent-soft); color: var(--accent); font-weight: 700; }
-.dock-open-lbl { writing-mode: vertical-rl; text-orientation: upright; font-size: var(--t-sm); font-weight: 600; letter-spacing: .05em; }
-/* 알림이 펼친 AI 채팅창을 가리지 않게 왼쪽으로 */
-body:has(#app:not(.dock-closed) #dock) #toasts { right: calc(min(var(--dock-w), 30vw) + 16px); }
+#app.dock-float #dock-rail:hover { background: var(--accent-soft); }
+.dock-rail-tab {
+    display: flex; flex-direction: column; align-items: center; gap: 6px; width: calc(100% - 4px);
+    padding: 12px 0; border: 0; border-radius: 8px; background: var(--accent-soft); color: var(--accent); cursor: pointer; font-weight: 700;
+}
+#app.dock-float #dock-rail:hover .dock-rail-tab { background: var(--accent); color: var(--accent-ink); }
+.dock-rail-ico { font-size: .95em; }
+.dock-rail-lbl { writing-mode: vertical-rl; text-orientation: upright; font-size: var(--t-sm); letter-spacing: .08em; }
+#app.dock-float #dock {
+    position: fixed; top: var(--top-h, 0px); right: 0; bottom: 0; z-index: 40;
+    width: min(var(--dock-w), 40vw); min-width: 300px;
+    border-left: 1px solid var(--line-strong, var(--line));
+    box-shadow: -14px 0 36px rgba(25, 31, 40, .16);
+    transform: translateX(calc(100% + 40px));
+    transition: transform .22s ease-out;
+}
+#app.dock-float #dock.slid { transform: none; }
+@media (prefers-reduced-motion: reduce) { #app.dock-float #dock { transition: none; } }
+/* 알림이 펼친 AI 채팅창·띠를 가리지 않게 왼쪽으로 */
+body:has(#app:not(.dock-float) #dock) #toasts { right: calc(min(var(--dock-w), 30vw) + 16px); }
+body:has(#app.dock-float) #toasts { right: calc(var(--fs) * 1.45 + 16px); }
+body:has(#app.dock-float.dock-slid) #toasts { right: calc(min(var(--dock-w), 40vw) + 16px); }
+.dock-pin { opacity: .45; filter: grayscale(1); }
+.dock-pin.on { opacity: 1; filter: none; background: var(--accent-soft); }
 .dock-inner { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .dock-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 8px 8px 8px var(--pad); border-bottom: 1px solid var(--line); }
 .dock-head h2 { font-size: var(--t-md); }
@@ -689,7 +709,7 @@ body:has(#app:not(.dock-closed) #dock) #toasts { right: calc(min(var(--dock-w), 
     .act { flex: 1; min-width: 0; padding: 6px 0; font-size: 10px; }
     .act.on::before { left: 20%; right: 20%; top: 0; bottom: auto; width: auto; height: 3px; border-radius: 0 0 3px 3px; }
     #side { width: 100%; max-width: none; flex: 1; border: 0; }
-    .splitter, #bottom, #dock { display: none !important; }
+    .splitter, #bottom, #dock, #dock-rail { display: none !important; }
     #main { display: none; }
     #app.show-main #side { display: none; }
     #app.show-main #main { display: flex; }
