@@ -115,6 +115,25 @@ class VersionTests(Base):
         keep = [f["path"] for f in same[0]["files"] if f["keep"]]
         self.assertEqual(keep, [f"{self.year}학년도/평가/평가계획.pdf"])   # 분류된 곳에 있는 것을 남김
 
+    def test_index_found_when_setting_path_looks_different(self):
+        # 윈도우의 짧은 이름(RUNNER~1)처럼 설정에 적힌 모양과 실제 경로가 달라도 색인을 찾음
+        link = Path(self.env.tmp.name) / "링크"
+        try:
+            link.symlink_to(self.work, target_is_directory=True)
+        except (OSError, NotImplementedError):
+            self.skipTest("연결 폴더를 만들 수 없음")
+        self.env.config.values["folderdoc_folder"] = str(link)
+        rows = [("a_최종.hwp", 2), ("a_최종2.hwp", 1)]
+        for rel, age in rows:
+            p = self.work / rel
+            p.write_bytes(b"x")
+            t = time.time() - age * 86400
+            os.utime(p, (t, t))
+            self.env.db.execute("INSERT INTO folder_files(path, folder, size, mtime, hash, text) VALUES(?,?,?,?,?,?)",
+                                (rel, folderdoc.index_key(str(link)), 1, t, rel, TEXT_A))
+        plan = tidy.preview_versions(self.env.db, self.org)
+        self.assertEqual(plan["vgroups"][0]["sim"], 1.0)
+
     def test_stale_index_not_trusted(self):
         a = self.put("평가표.hwp", data=b"one", h="H")
         self.put("붙임 평가표 사본본.hwp", data=b"one", age=86400, h="H")

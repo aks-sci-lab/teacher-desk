@@ -152,12 +152,33 @@ def _split(rel):
     return (stem, "." + ext.lower()) if dot and stem else (n, "")
 
 
+def index_key_for(db, root):
+    """색인(folder_files.folder)에 적힌 업무 폴더 이름 중 root 와 같은 폴더 (색인은 설정에 적힌 모양 그대로,
+    정리는 실제 경로(resolve)로 다루므로 짧은 이름·드라이브 글자 모양이 달라도 같은 폴더를 찾게)."""
+    from . import folderdoc
+    folderdoc.ensure_schema(db)
+    key = folderdoc.index_key(root)
+    if db.one("SELECT 1 FROM folder_files WHERE folder = ? LIMIT 1", (key,)):
+        return key
+    try:
+        want = Path(root).resolve()
+    except OSError:
+        return key
+    for r in db.query("SELECT DISTINCT folder FROM folder_files"):
+        try:
+            if Path(r["folder"]).resolve() == want:
+                return r["folder"]
+        except OSError:
+            continue
+    return key
+
+
 def _index(db, root, files=None):
     """색인에 있는 {상대 경로: (해시, 글)} (지금 업무 폴더 것만).
     files=[(경로, 크기, 시각)] 를 주면 색인한 뒤 바뀌지 않은 파일만 (바뀐 파일의 옛 해시·글로 같다고 오판하지 않게)."""
     from . import folderdoc
     folderdoc.ensure_schema(db)
-    key = folderdoc.index_key(root)
+    key = index_key_for(db, root)
     now = {rel: (size, mtime) for rel, size, mtime in files} if files is not None else None
     out = {}
     for r in db.query("SELECT path, size, mtime, hash, text FROM folder_files WHERE folder = ? AND error IS NULL", (key,)):
@@ -282,7 +303,7 @@ class Decider:
             cat = self.category_of(_dir(rel))
             if cat and cat != INBOX_DIR:
                 self.base_dirs.setdefault((base_name(_split(rel)[0]), _split(rel)[1]), (_dir(rel), mtime))
-        self.hints = dict(folderdoc.hint_rows(db, str(root))) if config["folderdoc_folder"] else {}
+        self.hints = dict(folderdoc.hint_rows(db, index_key_for(db, root))) if config["folderdoc_folder"] else {}
         # 첨부 기록: 지금 경로 → 쪽지, 쪽지 → 들어간 분류
         self.attach_by_path, self.item_cats = {}, {}
         for r in db.query("SELECT item_id, path, category FROM attach_files WHERE item_id IS NOT NULL"):
@@ -761,7 +782,7 @@ class AutoTidy:
         cut = datetime.fromtimestamp(time.time() - AUTO_KEEP_DAYS * 86400).strftime("%Y-%m-%d")
         self.db.execute("DELETE FROM auto_tidy WHERE at < ? AND state IN ('moved', 'undone')", (cut,))
 
-    def recent(self, days=7, limit=50):
+    def recent(self, days=7, limit=300):
         try:
             root = str(_root(self.org))
         except fileorg.OrgError:
