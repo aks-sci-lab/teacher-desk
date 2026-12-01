@@ -4,6 +4,7 @@
 import { api } from '../api.js';
 import { el, clear, guarded, toast } from '../ui.js';
 import { registerView, openTab } from '../shell.js';
+import { openHwpEditor } from './hwpedit.js';
 
 const KIND_LABEL = { year: '학년도', category: '분류(폴더)', work: '업무', user: '내 태그', word: '낱말' };
 const KIND_ORDER = ['year', 'category', 'work', 'user', 'word'];
@@ -112,7 +113,9 @@ export function openFiles(opts = {}) {
                     el('h3', { title: d.path }, d.name),
                     el('p.small.muted', [d.year ? `${d.year}학년도` : '', d.dir || '(업무 폴더 바로 아래)'].filter(Boolean).join(' · ')),
                     state?.can_open && el('div.row', el('button.btn.small.primary', { onclick: openFile(false) }, '열기'),
-                        el('button.btn.small', { onclick: openFile(true) }, '폴더에서 보기')),
+                        el('button.btn.small', { onclick: openFile(true) }, '폴더에서 보기'),
+                        /\.hwpx?$/i.test(d.path) && el('button.btn.small', { title: '앱 안 한글 편집기로 (원본은 그대로, _고침 으로 저장)',
+                            onclick: () => openHwpEditor({ path: d.path, name: d.name }) }, '✎ 편집기로')),
                     el('h4', '태그'),
                     el('div.ft-chips', d.tags.map(t => el(`span.tag-chip.k-${t.kind}.edit`, { title: KIND_LABEL[t.kind] || '' },
                         el('button.tag-pick', { type: 'button', onclick: () => { if (!picked.includes(t.tag)) toggle(t.tag); } }, `#${t.tag}`),

@@ -1690,3 +1690,57 @@ mark { background: #fff1a8; color: inherit; border-radius: 3px; padding: 0 1px; 
 .dock-history-open { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; text-align: left; border: 0; background: none; padding: 4px 6px; border-radius: 6px; cursor: pointer; color: inherit; font: inherit; }
 .dock-history-open:hover { background: var(--surface-2); }
 .dock-history-open > span:first-child { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* ---------- ✎ 한글 편집기 (0.6.44): 쪽 모양 문서 + 편집 막대(옆 또는 위) ---------- */
+.hwp-wrap { display: grid; height: 100%; min-height: 0; gap: 0; background: var(--bg); }
+.hwp-wrap.side { grid-template-columns: minmax(0, 1fr) 248px; }
+.hwp-wrap.side .hwp-panel { order: 2; border-left: 1px solid var(--line); overflow: auto; }
+.hwp-wrap.top { grid-template-rows: auto minmax(0, 1fr); }
+.hwp-wrap.top .hwp-panel { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 4px 14px; border-bottom: 1px solid var(--line); }
+.hwp-wrap.top .hwp-panel section { border: 0; padding: 0; }
+.hwp-wrap.top .hwp-panel h4 { display: none; }
+.hwp-wrap.top .hwp-panel details, .hwp-wrap.top .hwp-picked { display: none; }
+.hwp-panel { background: var(--surface); padding: 8px 10px; font-size: var(--t-sm); }
+.hwp-panel section { padding: 6px 0 8px; border-bottom: 1px solid var(--line); }
+.hwp-panel h4 { font-size: var(--t-xs); color: var(--muted); font-weight: 700; margin: 0 0 4px; }
+.hwp-row { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; align-items: center; }
+.hwp-row .btn.small { min-height: 26px; padding: 1px 8px; }
+.hwp-row select { font: inherit; min-height: 26px; border: 1px solid var(--line-strong); border-radius: 6px; background: var(--surface); }
+.hwp-newtable input { width: 3.2em; font: inherit; min-height: 26px; border: 1px solid var(--line-strong); border-radius: 6px; padding: 0 4px; }
+.hwp-file { display: flex; flex-direction: column; gap: 2px; }
+.hwp-file b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hwp-state { align-self: flex-start; font-size: var(--t-xs); padding: 0 8px; border-radius: 99px; background: var(--accent-soft); color: var(--accent); }
+.hwp-state.dirty { background: var(--ok-soft); color: var(--ok); }
+.hwp-picked b { color: var(--accent); }
+.hwp-picked-text { white-space: pre-wrap; max-height: 6.5em; overflow: auto; margin-top: 2px; }
+.hwp-panel details summary { cursor: pointer; padding: 6px 0; font-size: var(--t-xs); color: var(--muted); font-weight: 700; }
+.hwp-slot { display: block; width: 100%; text-align: left; border: 0; border-top: 1px solid var(--line); background: none; padding: 4px 4px; cursor: pointer; font: inherit; color: var(--ink); }
+.hwp-slot:hover, .hwp-slot.on { background: var(--accent-soft); }
+.hwp-slot b { display: block; color: var(--accent); font-weight: 600; font-size: var(--t-xs); }
+.hwp-slot span { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hwp-mark { color: var(--ok); }
+.hwp-desk { overflow: auto; padding: 14px; min-height: 0; }
+.hwp-empty { padding: 40px; text-align: center; color: var(--muted); }
+.hwp-empty.err { color: var(--danger); }
+.hwp-page { position: relative; margin: 0 auto 14px; background: #fff; box-shadow: var(--shadow-card), 0 0 0 1px var(--line); }
+.hwp-inner { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+.hwp-inner svg { display: block; }
+.hwp-hit { position: absolute; border-radius: 2px; cursor: text; }
+.hwp-hit:hover { outline: 1.5px solid rgba(23, 103, 219, .45); background: rgba(23, 103, 219, .04); }
+.hwp-hit.on { outline: 2px solid var(--accent); background: rgba(23, 103, 219, .07); }
+.hwp-hit.changed { background: rgba(0, 135, 90, .08); }
+.hwp-box { position: absolute; z-index: 5; background: #fff; border: 2px solid var(--accent); border-radius: 6px; box-shadow: 0 6px 20px rgba(0, 0, 0, .18); display: flex; flex-direction: column; font-size: 14px; }
+.hwp-box textarea { border: 0; outline: 0; resize: vertical; padding: 5px 7px; font: inherit; }
+.hwp-box-row { display: flex; gap: 6px; align-items: center; justify-content: flex-end; padding: 4px 6px; border-top: 1px solid var(--line); background: var(--surface-2); }
+.hwp-box-row span { flex: 1; }
+.hwp-pop { position: absolute; z-index: 30; margin-top: 4px; width: 360px; max-height: 420px; overflow: auto; background: var(--surface); border: 1px solid var(--line-strong); border-radius: 10px; box-shadow: 0 8px 24px rgba(0, 0, 0, .15); padding: 8px; }
+.hwp-pop h4 { font-size: var(--t-xs); color: var(--muted); margin: 4px 6px; }
+.hwp-form { display: flex; flex-direction: column; align-items: flex-start; width: 100%; text-align: left; border: 0; background: none; padding: 6px 8px; border-radius: 6px; cursor: pointer; font: inherit; color: var(--ink); }
+.hwp-form:hover { background: var(--accent-soft); }
+/* AI 채팅창: 편집기의 고른 칸 도움 */
+.dock-helper { border: 1px solid var(--line); border-radius: 10px; padding: 6px 8px; background: var(--accent-soft); font-size: var(--t-sm); }
+.dock-helper b { color: var(--accent); }
+.dock-helper .hwp-row .btn.small { background: var(--surface); }
+.dock-fill { display: flex; gap: 6px; align-items: center; margin-top: 4px; }
+.dock-fill > div { flex: 1; min-width: 0; }
+.pane.hwp-pane { padding: 0; height: 100%; }
