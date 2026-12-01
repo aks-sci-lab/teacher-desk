@@ -21,6 +21,7 @@ import { cloudLine } from './views/cloud.js';
 import { maybeStartSetup } from './views/setup.js';
 import { api } from './api.js';
 import { startUpdate } from './update.js';
+import './aidock.js';
 
 orderViews(['today', 'week', 'inbox', 'calendar', 'timetable', 'attendance', 'classroom', 'search', 'documents', 'ai', 'neis-fill', 'settings']);
 
