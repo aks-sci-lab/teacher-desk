@@ -277,3 +277,9 @@
 - Claude CLI(`cliai.CLAUDE_LIGHT`): `--tools "" --strict-mcp-config --disable-slash-commands --no-session-persistence --system-prompt <짧은 영어>`. 진짜 안내문(한국어)은 표준 입력 그대로(윈도우 cmd 가 명령 줄의 긴 한국어·줄바꿈을 깨뜨릴 수 있음). 'unknown option' 이면 옵션 없이 한 번 더, 앱을 끌 때까지 그대로. 모델은 선생님 설정 그대로(요약·분류는 haiku 를 추천만).
 - 전용 창·인쇄 창(`window.LIGHT_FLAGS`): `--disable-extensions --disable-sync --disable-component-update --disable-background-networking --disable-default-apps`. 이미 받아진 폴더(data/app-window)는 지우지 않음.
 - 실시간 감시(`Watcher(hold=)`): 파일 정리가 옮기는 동안(`fileorg.running`) 쉼. 끝난 뒤 평소처럼 한 번 기다렸다 수집하므로 그 사이 온 쪽지도 놓치지 않음.
+
+## 큰 파일 나누기 (0.6.41, 선생님 2026-12-01 "웹앱 구조 정리·재구조화")
+- 까닭: 11월 PR 53개 가운데 절반쯤이 `telegram.py`·`server.py` 를 고쳐 PR 끼리 자주 부딪침. 동작·API 주소·설정은 그대로, 옮기기만.
+- 텔레그램: `Bot` 은 `desk/telegram.py`(연결·폴링·명령 나누기·단추)에 두고, 기능별 부분은 `desk/tg/*.py` 의 Mixin 클래스로 물려받음. 명령 낱말·한도·도우미 함수는 `desk/tg/common.py`, `desk.telegram` 에서도 예전 이름 그대로 보임(별 가져오기). 시험에서 값을 바꿔 끼우려면 그 값을 쓰는 파일(예: `desk.tg.cool.COOL_QUEUE_EVERY`)을 고쳐야 함.
+- 서버: 공통 도우미(`need`·`check_date`·`api`·`ROUTES`)와 수신함·그림·설정·학생은 `desk/server.py`, 기능별 API 는 `desk/api/*.py`. `server.py` 맨 아래에서 불러 등록하므로 새 API 파일은 `from ..server import *` 로 시작하고, 거기 마지막 줄에 이름을 더함.
+- 새 기능은 가장 가까운 `tg/`·`api/` 파일에 넣고, 그 파일이 600줄을 넘으면 다시 나눔.

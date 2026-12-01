@@ -1,0 +1,231 @@
+"""서버 API: 일정·학사일정(나이스)·달력 내보내기·구글 캘린더·공휴일.
+
+desk/server.py 맨 아래에서 불러 길(@api)을 등록합니다.
+"""
+
+from ..server import *  # noqa: F401,F403  공통 도우미(need·check_date·api 등)와 기능 모듈
+
+# ---- 일정 ----
+def event_fields(body, partial=False):
+    f = {}
+    if "date" in body or not partial:
+        f["date"] = check_date(body.get("date"))
+    if "end_date" in body:
+        f["end_date"] = check_date(body["end_date"], "끝 날짜") if body["end_date"] else None
+    if "time" in body:
+        f["time"] = check_time(body["time"])
+    if "kind" in body or not partial:
+        need(body.get("kind", "event") in ("deadline", "event"), "종류가 잘못되었습니다")
+        f["kind"] = body.get("kind", "event")
+    if "category" in body or not partial:
+        cat = body.get("category") or "참고"
+        need(cat in CATEGORIES, "분류가 잘못되었습니다")
+        f["category"] = cat
+    if "text" in body or not partial:
+        f["text"] = text_field(body.get("text"), "내용", 300, True)
+    if "done" in body:
+        f["done"] = 1 if body["done"] else 0
+    if f.get("end_date") and f.get("date"):
+        need(f["end_date"] >= f["date"], "끝 날짜가 시작보다 빠릅니다")
+    return f
+
+
+@api("GET", "/api/events")
+def list_events(app, q, body):
+    start = date.fromisoformat(check_date(q.get("from"), "시작 날짜"))
+    end = date.fromisoformat(check_date(q.get("to"), "끝 날짜"))
+    need((end - start).days <= 400, "기간이 너무 깁니다")
+    return queries.events_between(app.db, start, end)
+
+
+@api("POST", "/api/events")
+def create_event(app, q, body):
+    f = event_fields(body)
+    if body.get("item_id") is not None:
+        need(app.db.one("SELECT id FROM items WHERE id = ?", (body["item_id"],)), "없는 항목입니다", 404)
+        f["item_id"] = body["item_id"]
+        # 일정을 직접 더하면 그 항목은 등록한 것으로 (더한 일정이 달력에 보이게)
+        app.db.execute("UPDATE items SET registered = 1 WHERE id = ?", (body["item_id"],))
+    ev = queries.insert_event(app.db, f)
+    app.gcal.poke()
+    return ev
+
+
+@api("PATCH", r"/api/events/(\d+)")
+def update_event(app, q, body, eid):
+    need(app.db.one("SELECT id FROM events WHERE id = ?", (eid,)), "없는 일정입니다", 404)
+    f = event_fields(body, partial=True)
+    note = text_field(body.get("note"), "고친 이유", 200)
+    school = schoolcal.is_school_event(app.db, eid)   # 학사일정이면 고친 것을 기록하고 다시 가져와도 유지
+    if f:
+        app.db.execute(f"UPDATE events SET {', '.join(k + ' = ?' for k in f)} WHERE id = ?", (*f.values(), eid))
+        app.gcal.poke()
+    after = app.db.one("SELECT * FROM events WHERE id = ?", (eid,))
+    if school and any(school[k] != after[k] for k in schoolcal.EDIT_FIELDS):
+        schoolcal.remember_edit(app.db, school, after, note)
+        app.db.log("학사일정 한 줄을 고쳤습니다")
+    return after
+
+
+@api("DELETE", r"/api/events/(\d+)")
+def delete_event(app, q, body, eid):
+    school = schoolcal.is_school_event(app.db, eid)
+    if school:   # 학사일정을 지우면 기록에 남기고, 다시 가져와도 지운 대로
+        schoolcal.remember_edit(app.db, school, None, text_field(q.get("note"), "지운 이유", 200))
+        app.db.log("학사일정 한 줄을 지웠습니다")
+    with app.db.lock:   # 일정 삭제·텔레그램 취소 목록 정리·변경 번호 올리기를 한 번에 (텔레그램 [방금 등록 취소] 와 엇갈리지 않게)
+        app.db.execute("DELETE FROM events WHERE id = ?", (eid,))
+        queries.forget_added_event(app.db, int(eid))
+        queries.bump_events_rev(app.db)
+    app.gcal.poke()
+    return {"ok": True}
+
+
+# ---- 학사일정 ----
+def school_year_of(body):
+    y = body.get("school_year")
+    need(isinstance(y, int) and 2000 <= y <= 2100, "학년도가 잘못되었습니다")
+    return y
+
+
+@api("POST", "/api/schoolcal/preview")
+def schoolcal_preview(app, q, body):
+    """파일(base64) 또는 붙여넣은 글 → 미리보기 일정 (저장하지 않음)."""
+    year = school_year_of(body)
+    try:
+        if body.get("text") is not None:
+            return schoolcal.parse(year, text=text_field(body["text"], "내용", 500000, True))
+        name = text_field(body.get("filename"), "파일 이름", 200, True)
+        try:
+            data = base64.b64decode(body.get("data") or "", validate=True)
+        except (binascii.Error, ValueError):
+            raise ApiError(400, "파일을 읽을 수 없습니다")
+        need(data, "빈 파일입니다")
+        return schoolcal.parse(year, filename=name, data=data)
+    except schoolcal.CalError as e:
+        raise ApiError(400, str(e))
+
+
+@api("GET", "/api/neis/schools")
+def neis_schools(app, q, body):
+    name = text_field(q.get("q"), "학교 이름", 50, True)
+    try:
+        return neis.search_schools(name, app.config["neis_key"], app.config["neis_api_base"])
+    except neis.NeisError as e:
+        raise ApiError(502, str(e))
+
+
+@api("POST", "/api/schoolcal/neis")
+def schoolcal_neis(app, q, body):
+    year = school_year_of(body)
+    sch = app.config["neis_school"] or {}
+    need(sch.get("atpt") and sch.get("code"), "먼저 학교를 찾아 고르세요")
+    try:
+        return neis.schedule(sch["atpt"], sch["code"], year, app.config["neis_key"], app.config["neis_api_base"])
+    except neis.NeisError as e:
+        raise ApiError(502, str(e))
+
+
+@api("POST", "/api/schoolcal/save")
+def schoolcal_save(app, q, body):
+    year = school_year_of(body)
+    evs = body.get("events")
+    need(isinstance(evs, list) and 0 < len(evs) <= 2000, "넣을 일정을 고르세요")
+    clean = []
+    for e in evs:
+        need(isinstance(e, dict), "일정 형식이 잘못되었습니다")
+        f = event_fields({**e, "kind": "event"})
+        f.setdefault("end_date", None)
+        f.setdefault("time", None)
+        clean.append(f)
+    origin = text_field(body.get("origin"), "출처", 120) or "직접 입력"
+    res = schoolcal.save(app.db, year, clean, origin, replace=bool(body.get("replace", True)))
+    app.db.log(f"{year}학년도 학사일정 {res['count']}건 가져옴" + (" (이전 것 바꿈)" if res["replaced"] else ""))
+    return res
+
+
+@api("GET", "/api/schoolcal/edits")
+def schoolcal_edits(app, q, body):
+    """학사일정 고친 기록 (최근 것 먼저)."""
+    return schoolcal.edit_log(app.db)
+
+
+@api("GET", "/api/calendar.ics")
+def calendar_ics(app, q, body):
+    today = date.today()
+    evs = queries.events_between(app.db, today - timedelta(days=30), today + timedelta(days=365))
+    return (200, to_ics(evs).encode("utf-8"), "text/calendar; charset=utf-8",
+            {"Content-Disposition": 'attachment; filename="teacher-desk.ics"', "Cache-Control": "no-store"})
+
+
+# ---- 선생님 구글 캘린더 (0.5.91) ----
+def gcal_state(app):
+    cfg, g = app.config, app.gcal
+    return {
+        "import_on": bool(cfg["gcal_import"]), "ical_set": bool(cfg["gcal_ical_url"]),
+        "push_on": bool(cfg["gcal_push"]), "push_set": bool(cfg["gcal_push_url"]), "key_set": bool(cfg["gcal_push_key"]),
+        "types": g.types(), "type_labels": gcal.TYPES, "mask": bool(cfg["gcal_mask"]),
+        "status": g.status(), "pending": g.pending() if cfg["gcal_push"] else None,
+    }
+
+
+@api("GET", "/api/gcal")
+def gcal_get(app, q, body):
+    return gcal_state(app)
+
+
+@api("POST", "/api/gcal")
+def gcal_action(app, q, body):
+    """script: 새 비밀 키로 스크립트 만들기 · check: 연결 확인 · import: 지금 가져오기 · push: 지금 보내기 ·
+    clear_ical / clear_push: 주소 지우기 (올린 기록은 남겨 다시 연결해도 겹치지 않게)."""
+    action = body.get("action")
+    need(action in ("script", "check", "import", "push", "clear_ical", "clear_push"), "동작이 잘못되었습니다")
+    g = app.gcal
+    out = {}
+    try:
+        if action == "script":
+            out["script"] = gcal.script_text(g.new_key())
+            app.db.log("구글 캘린더: 스크립트용 비밀 키를 새로 만듦")
+        elif action == "check":
+            res = {}
+            if app.config["gcal_ical_url"]:
+                try:
+                    res["import"] = {"ok": True, **g.import_now()} if app.config["gcal_import"] else {"ok": None}
+                except gcal.GcalError as e:
+                    res["import"] = {"ok": False, "error": str(e)}
+            if app.config["gcal_push_url"] and app.config["gcal_push_key"]:
+                try:
+                    res["push"] = {"ok": True, **g.ping()}
+                except gcal.GcalError as e:
+                    res["push"] = {"ok": False, "error": str(e)}
+            need(res, "먼저 구글 캘린더 주소를 넣으세요")
+            out["check"] = res
+        elif action == "import":
+            out["result"] = g.import_now()
+        elif action == "push":
+            out["result"] = g.push_now()
+        elif action == "clear_ical":
+            app.config.set_value("gcal_ical_url", "")
+            g.clear_import()
+        else:
+            app.config.set_value("gcal_push_url", "")
+    except gcal.GcalError as e:
+        raise ApiError(502, str(e))
+    return {**gcal_state(app), **out}
+
+
+@api("GET", "/api/gcal/events")
+def gcal_events(app, q, body):
+    start = date.fromisoformat(check_date(q.get("from"), "시작 날짜"))
+    end = date.fromisoformat(check_date(q.get("to"), "끝 날짜"))
+    need((end - start).days <= 400, "기간이 너무 깁니다")
+    return app.gcal.events_between(start, end)
+
+
+@api("GET", "/api/holidays")
+def list_holidays(app, q, body):
+    start = date.fromisoformat(check_date(q.get("from"), "시작 날짜"))
+    end = date.fromisoformat(check_date(q.get("to"), "끝 날짜"))
+    need(end >= start, "끝 날짜가 시작 날짜보다 빠릅니다")
+    need((end - start).days <= 400, "조회 기간은 400일 이내여야 합니다")
+    return holidays.holidays_between(start, end)
