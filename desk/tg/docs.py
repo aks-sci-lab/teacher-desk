@@ -9,7 +9,7 @@ from .common import *  # noqa: F401,F403  명령 낱말·한도·도우미 함�
 class DocsMixin:
     # ---- 문서 작성 (0.6.3): 화면 '문서 작성'과 같은 색인·찾기·문서 만들기(folderdoc.Job)를 텔레그램에서 ----
     # 흐름: '/문서 할 작업' → 관련 파일 후보(번호 단추로 넣고 빼기) → [📄 새 문서] 또는 서식 파일을 보냄 → 만든 파일을 돌려받음.
-    # AI 는 화면과 같이 이 PC 의 LM Studio 만, 보내는 글·답 모두 학생 이름 가림. 색인은 '/색인' 을 보낼 때만.
+    # AI 는 화면과 같이 설정의 '업무자료 AI'(기본 이 PC 의 LM Studio), 사진 읽기만 늘 LM Studio. 보내는 글·답 모두 학생 이름 가림. 색인은 '/색인' 을 보낼 때만.
     # 만든 문서는 달라고 할 때만 선생님 채팅으로 (원본 파일 받기와 같은 범위, 설정 telegram_docwrite 로 끔).
     # 서식에 원래 있던 글처럼 AI 가 가리지 못한 곳에 학생 이름이 있으면 보내지 않고 PC 에서 받으라고 안내.
     DOC_PC = "업무 데스크 → 문서 작성 → 만든 문서"
@@ -264,7 +264,7 @@ class DocsMixin:
         try:
             base = self.config["ai_base"]
             names = [s["name"] for s in self.db.students()]
-            text = ai.read_image(base, ai.pick_model(self.config), raw, names, db=self.db)
+            text = ai.read_image(base, ai.local_model(self.config), raw, names, db=self.db)
         except ai.AIError as e:
             return self.reply(cid, f"사진을 읽지 못했습니다: {e}. 사진 속 글을 '참고 내용' 으로 보내 주세요.")
         except Exception as e:   # 폴링이 멈추지 않게

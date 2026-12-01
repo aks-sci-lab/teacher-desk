@@ -1,7 +1,7 @@
-"""텔레그램 비서: 묻는 말에 맞는 자료를 이 PC 안에서 찾고, 이 PC 의 LM Studio 가 읽고 판단해 답함.
+"""텔레그램 비서: 묻는 말에 맞는 자료를 이 PC 안에서 찾고, 설정의 업무자료 AI(기본 이 PC 의 LM Studio)가 읽고 판단해 답함.
 
 - 자료 찾기·날짜 계산은 규칙으로 (빠르고 정확), 읽고 답하기만 AI 로.
-- AI 에는 이 PC(127.0.0.1)의 LM Studio 로만, 학생 명단의 이름은 가려서 보냄 (ai.check_local · ai.mask_names).
+- AI 에는 업무자료 AI(이 PC 의 LM Studio 또는 선생님이 고른 CLI)로만, 학생 명단의 이름은 가려서 보냄 (ai.check_local · ai.mask_names).
 - '7번 조퇴'·'브리핑'·'3번 원문' 같은 말은 AI 없이 바로 명령으로.
 """
 
@@ -241,7 +241,7 @@ def answer(db, config, question, today=None):
     """질문 → (답 글, 근거 자료 id 목록). AI 를 켜지 않았거나 쓸 수 없으면 ai.AIError."""
     today = today or date.today()
     if not config["ai_enabled"]:
-        raise ai.AIError("AI 요약이 꺼져 있습니다")
+        raise ai.AIError(ai.OFF_MSG)
     found = gather(db, question, today)
     base = config["ai_base"]
     ai.check_local(base)

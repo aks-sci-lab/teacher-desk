@@ -1,4 +1,4 @@
-// 한글 편집기 (0.6.44) 핵심: rhwp(MIT, 브라우저 안 WASM) 의 HwpDocument 위에서 '칸' 단위로 읽고 고치기.
+// 한글 편집기 (0.6.46) 핵심: rhwp(MIT, 브라우저 안 WASM) 의 HwpDocument 위에서 '칸' 단위로 읽고 고치기.
 // 칸 = 본문 문단 하나, 또는 표 칸 하나(칸 안 문단 여러 개). 안쪽에 표가 든 칸은 글 문단 하나씩.
 // 화면(DOM)을 쓰지 않아 node 로도 시험합니다 (tests/hwpedit-core.test.mjs).
 

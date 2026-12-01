@@ -19,7 +19,7 @@ def ai_auto_window(app, q, body):
 @api("POST", "/api/ai/weekly")
 def ai_weekly_run(app, q, body):
     """요약 시작 (이미 하는 중이면 그대로). 결과는 GET 으로 확인."""
-    need(app.config["ai_enabled"], "⚙ 설정에서 AI 요약을 먼저 켜세요")
+    need(app.config["ai_enabled"], ai.OFF_MSG)
     try:
         ai.check_local(app.config["ai_base"])
     except ai.AIError as e:
@@ -280,10 +280,10 @@ _AI_SEARCH_LOCK = threading.Lock()
 
 @api("POST", "/api/ai/search")
 def ai_search(app, q, body):
-    """화면의 'AI 로 찾기' (0.6.20): 텔레그램 AI 검색과 같은 길(assist.answer, 이 PC 의 LM Studio 만, 학생 이름 가림)."""
+    """화면의 'AI 로 찾기' (0.6.20): 텔레그램 AI 검색과 같은 길(assist.answer, 설정의 업무자료 AI, 학생 이름 가림)."""
     from .. import assist
     question = text_field(body.get("q"), "찾을 내용", 300, True)
-    need(app.config["ai_enabled"], "AI 가 꺼져 있습니다. 설정 → AI 에서 LM Studio 를 켜면 쓸 수 있습니다.")
+    need(app.config["ai_enabled"], ai.OFF_MSG)
     need(_AI_SEARCH_LOCK.acquire(blocking=False), "앞의 AI 찾기가 아직 끝나지 않았습니다. 끝나면 다시 눌러 주세요.", 409)
     try:
         text, ids, _cited = assist.answer(app.db, app.config, question)

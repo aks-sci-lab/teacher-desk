@@ -46,7 +46,7 @@ CSP = ("default-src 'self'; script-src 'self' https://cdn.jsdelivr.net 'wasm-uns
        "font-src 'self' https://cdn.jsdelivr.net; "
        # 쿨메신저 사진·스티커가 인터넷 주소일 수 있어 http(s) 그림은 허용 (스크립트·연결은 이 PC 만)
        "img-src 'self' data: blob: http: https:; "
-       # 0.6.44 한글 편집기: rhwp 엔진(WASM)을 jsdelivr 에서 받아 지문 확인 뒤 실행 (보내는 것 없음, 받기만)
+       # 0.6.46 한글 편집기: rhwp 엔진(WASM)을 jsdelivr 에서 받아 지문 확인 뒤 실행 (보내는 것 없음, 받기만)
        "connect-src 'self' https://cdn.jsdelivr.net; frame-src blob:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
 
 
@@ -799,7 +799,7 @@ def open_attach_folder(app, q, body, rec_id):
 def item_ai_summary(app, q, body, item_id):
     """이 항목만 AI 로 요약 (뒤에서 만들고 화면은 상태를 다시 물어봄). 원문이 안 바뀌었으면 저장해 둔 것을 씀."""
     need(app.db.one("SELECT id FROM items WHERE id = ?", (item_id,)), "없는 항목입니다", 404)
-    need(app.config["ai_enabled"], "⚙ 설정에서 AI 요약을 먼저 켜세요")
+    need(app.config["ai_enabled"], ai.OFF_MSG)
     try:
         ai.check_local(app.config["ai_base"])
         started = app.item_ai.start(int(item_id), force=body.get("force") is True)

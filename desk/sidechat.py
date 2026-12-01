@@ -102,7 +102,7 @@ def ask(db, config, question, screen="", view="", history=(), today=None, use_fo
     if not isinstance(question, str) or not question.strip() or len(question) > MAX_QUESTION:
         raise ai.AIError(f"질문은 1~{MAX_QUESTION}자로 입력하세요.")
     if not config["ai_enabled"]:
-        raise ai.AIError("업무자료 AI 가 꺼져 있습니다. 설정 → AI 에서 'AI 요약 쓰기' 를 켜거나, "
+        raise ai.AIError("업무자료 AI 가 꺼져 있습니다. 설정 → AI 에서 'AI 쓰기' 를 켜거나, "
                          "'지금 화면 같이 보내기' 를 끄고 일반 질문으로 물어보세요.")
     base = config["ai_base"]
     if ai.work_provider(config) == "local":

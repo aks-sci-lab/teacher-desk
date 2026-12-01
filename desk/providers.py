@@ -136,8 +136,9 @@ def ask(db, config, question, *, provider=None, confirmed=False):
     if provider == "browser":
         raise ai.AIError("브라우저 내장 AI는 앱의 'AI 질문' 화면에서만 사용할 수 있습니다. 텔레그램에서는 로컬 또는 외부 API를 선택하세요.")
     if provider == "local":
+        # '로컬' 은 업무자료 AI 를 CLI 로 골랐어도 이 PC 의 LM Studio (예전엔 CLI 로 새어 나감, 0.6.44)
         # 이 PC 의 LM Studio 는 느릴 수 있어(모델 바꿔 끼우기·내장 그래픽) 자료 검색(assist)과 같이 5분까지 기다림
-        return ai.ask(config["ai_base"], ai.pick_model(config), question, timeout=LOCAL_TIMEOUT,
+        return ai.ask(config["ai_base"], ai.local_model(config), question, timeout=LOCAL_TIMEOUT,
                       system=SYSTEM, max_tokens=1200, db=db)
     if confirmed is not True:
         raise ai.AIError("공개 자료·일반 질문이며 외부 전송과 비용 발생에 동의하는지 먼저 확인하세요.")

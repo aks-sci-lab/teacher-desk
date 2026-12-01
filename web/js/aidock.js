@@ -24,7 +24,7 @@ const FOLDER_KEY = 'desk.dock.folder';
 const SCREEN_LIMIT = 12000;   // 서버가 업무자료 AI 에 맞춰 다시 자름 (LM Studio 6,000자 · CLI 12,000자)
 const CONV_KEY = 'desk.dock.conv';
 
-// 0.6.44 한글 편집기가 앞에 있으면 고른 칸을 알려 줌: { label, key, text, empty[], title, context, insert(text), insertByLabel(label, text) }
+// 0.6.46 한글 편집기가 앞에 있으면 고른 칸을 알려 줌: { label, key, text, empty[], title, context, insert(text), insertByLabel(label, text) }
 let helper = null;
 let helperRender = null;
 export function setDockHelper(h) { helper = h; helperRender?.(); }
@@ -149,7 +149,7 @@ function build() {
         const g = generalProvider();
         if (screen) {
             const w = s.ai_work_provider || 'local';
-            where.textContent = `보낼 곳: ${WORK[w] || w} · 학생 이름 가림` + (s.ai_enabled ? '' : ' · ⚠ 설정 → AI 에서 AI 요약이 꺼져 있음');
+            where.textContent = `보낼 곳: ${WORK[w] || w} · 학생 이름 가림` + (s.ai_enabled ? '' : ' · ⚠ 설정 → AI 에서 AI 쓰기가 꺼져 있음');
         } else {
             where.textContent = `보낼 곳: ${GENERAL[g] || g} · 일반 질문 (화면·업무 폴더·앞 대화 안 보냄)`;
         }
