@@ -1991,6 +1991,6 @@ mark { background: #fff1a8; color: inherit; border-radius: 3px; padding: 0 1px; 
 .hwp-zoombar .pct { min-width: 4.2em; font-weight: 700; font-variant-numeric: tabular-nums; }
 .hwp-zoombar .sep { width: 1px; height: 16px; background: var(--line); margin: 0 2px; }
 
-/* 0.6.54 업무 폴더 한 줄 (파일 탐색기·문서 작성 같은 칸) */
+/* 0.6.53 업무 폴더 한 줄 (파일 탐색기·문서 작성 같은 칸) */
 .wf-line { margin: 4px 0 8px; }
 .wf-line b { word-break: break-all; }
