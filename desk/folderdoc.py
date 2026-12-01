@@ -143,6 +143,9 @@ def read_bytes(name, data):
     return docs.read_bytes(name, data)
 
 
+STREAM_READS_PER_INDEX = 100       # 0.6.36 동기화 폴더(구글 드라이브 스트리밍·이름만 있는 파일): 한 번 누를 때 새로 읽는 수
+STREAM_MAX_BYTES = 30 * 1024 * 1024  # 동기화 폴더에서 이보다 큰 파일은 읽지 않음 (내려받기가 큼)
+STREAM_PAUSE = 0.2                   # 동기화 폴더 파일을 읽을 때마다 잠깐 쉼
 RESUMMARY_MAX = 100   # 0.6.35 예전 모양 요약을 새 모양으로 다시 만드는 것은 한 번에 이만큼 (PC 부담)
 
 
@@ -158,6 +161,10 @@ def index_folder(db, folder, summarize=None, progress=None, stop=None, resummari
           "removed": 0, "limit": len(files) >= MAX_FILES, "resummarized": 0, "old_left": 0}
     seen = set()
     present = {p.relative_to(folder).as_posix() for p in files}
+    from .cloudfs import is_stream, needs_download
+    stream = is_stream(folder)
+    st["stream"] = stream
+    remote_reads = 0
     for n, p in enumerate(files):
         if stop and stop():
             st["stopped"] = True
@@ -166,16 +173,42 @@ def index_folder(db, folder, summarize=None, progress=None, stop=None, resummari
         seen.add(rel)
         if progress:
             progress(n, len(files), rel)
+        stat = None
         try:
             stat = p.stat()
-            old = db.one("SELECT size, mtime, hash, summary, error, text FROM folder_files WHERE path = ?", (rel,))
+            old = db.one("SELECT size, mtime, hash, summary, error, text, indexed_at FROM folder_files WHERE path = ?", (rel,))
             same = old and old["size"] == stat.st_size and old["mtime"] == stat.st_mtime
+            if same and _retry_failed(old):
+                same = False   # 0.6.36 예전에 열지 못한 동기화 파일: 시간이 지나면 다시 읽어 봄
+            if not same and needs_download(stat, stream):
+                # 0.6.36 열면 내려받는 파일: 옮긴 파일은 크기·시각으로 알아보고(열지 않음), 큰 파일은 건너뛰고,
+                # 한 번에 STREAM_READS_PER_INDEX 개까지 (다시 누르면 이어서)
+                if not old:
+                    moved = _moved_by_stat(db, stat, rel, present)
+                    if moved:
+                        db.execute("UPDATE folder_files SET path = ? WHERE path = ?", (rel, moved))
+                        st["moved"] = st.get("moved", 0) + 1
+                        continue
+                if stat.st_size > STREAM_MAX_BYTES and old:
+                    # 이미 색인한 문서가 커짐: 예전 본문·요약이 검색·초안에 쓰이지 않게 비움
+                    _mark_failed(db, rel, key, stat, f"{STREAM_MAX_BYTES // (1024 * 1024)}MB 넘는 동기화 파일이라 읽지 않음")
+                    st["errors"] += 1
+                    continue
+                if stat.st_size > STREAM_MAX_BYTES or remote_reads >= STREAM_READS_PER_INDEX:
+                    st["cloud_later"] = st.get("cloud_later", 0) + 1
+                    continue
+                remote_reads += 1
+                time.sleep(STREAM_PAUSE)
             if not same:
                 h = hashlib.sha256(p.read_bytes()).hexdigest()
                 same = old and old["hash"] == h
             else:
                 h = old["hash"]
-        except OSError:
+        except OSError as e:
+            if stat is not None and needs_download(stat, stream):
+                # 0.6.36 동기화 파일을 열지 못함: 기록해 두어 다음에 같은 파일로 한도를 다 쓰지 않게 (파일이 바뀌면 다시)
+                _mark_failed(db, rel, key, stat, f"열지 못함 ({e.strerror or type(e).__name__})")
+                st["errors"] += 1
             continue
         if not old:
             moved = _moved_row(db, h, rel, present)
@@ -232,6 +265,35 @@ def index_folder(db, folder, summarize=None, progress=None, stop=None, resummari
     return st
 
 
+RETRY_FAILED_HOURS = 6   # 열지 못한 동기화 파일을 다시 읽어 볼 간격
+
+
+def _retry_failed(old):
+    if not (old["error"] or "").startswith("열지 못함"):
+        return False
+    try:
+        at = datetime.strptime(old["indexed_at"] or "", "%Y-%m-%d %H:%M")
+    except ValueError:
+        return True
+    return (datetime.now() - at).total_seconds() >= RETRY_FAILED_HOURS * 3600
+
+
+def _mark_failed(db, rel, key, stat, error):
+    """0.6.36 동기화 파일을 읽지 않거나 못 읽음: 오류만 남기고 예전 해시·본문·요약은 비움
+    (바뀐 뒤 읽기에 성공하면 새로 색인되고, 예전 내용이 검색·초안에 쓰이지 않게)."""
+    db.execute("INSERT INTO folder_files(path, folder, size, mtime, error, indexed_at) VALUES(?,?,?,?,?,?) "
+               "ON CONFLICT(path) DO UPDATE SET size = excluded.size, mtime = excluded.mtime, hash = NULL, text = '', "
+               "summary = NULL, chars = 0, error = excluded.error, indexed_at = excluded.indexed_at",
+               (rel, key, stat.st_size, stat.st_mtime, error, datetime.now().strftime("%Y-%m-%d %H:%M")))
+
+
+def _moved_by_stat(db, stat, rel, present):
+    """크기·바뀐 시각이 같은데 폴더에서 사라진 예전 경로 (동기화 폴더에서 파일을 열지 않고 옮긴 것을 알아봄, 0.6.36)."""
+    gone = [r["path"] for r in db.query("SELECT path FROM folder_files WHERE size = ? AND mtime = ? AND path != ?",
+                                        (stat.st_size, stat.st_mtime, rel)) if r["path"] not in present]
+    return gone[0] if len(gone) == 1 else None   # 같은 크기·시각 후보가 여럿이면 알 수 없으니 읽어서 확인
+
+
 def _moved_row(db, h, rel, present):
     """같은 내용(해시)인데 폴더에서 사라진 예전 경로가 있으면 그 경로."""
     for r in db.query("SELECT path FROM folder_files WHERE hash = ? AND path != ?", (h, rel)):
@@ -269,6 +331,7 @@ def counts(db):
 # ---------------- 찾기 ----------------
 YEAR_DIR = re.compile(r"^(20\d\d)학년도$")
 EDITABLE_FORMS = (".hwp", ".hwpx", ".docx")
+FORM_CATEGORY = "양식"   # 0.6.36 파일 정리의 '양식' 폴더 = 빈 서식 모음
 SAME_CATEGORY_BOOST = 1.2
 
 
@@ -375,7 +438,7 @@ def guess_category(scored_paths):
     total = Counter()
     for s, path in scored_paths:
         c = category_of(path)
-        if c:
+        if c and c != FORM_CATEGORY:   # 양식 폴더는 업무 분류가 아님 (서식 추천에만)
             total[c] += s
     if not total:
         return ""
@@ -384,12 +447,16 @@ def guess_category(scored_paths):
 
 
 def form_suggest(files, category, this_year=None):
-    """서식 후보 (0.6.35): 같은 분류의 지난 학년도 한글·워드 문서 중 점수가 가장 높은 것 (없으면 같은 분류 아무 해)."""
+    """서식 후보: '양식' 폴더에 맞는 빈 서식이 있으면 그것(0.6.36), 없으면 같은 분류의 지난 학년도 한글·워드 문서 중
+    점수가 가장 높은 것 (없으면 같은 분류 아무 해, 0.6.35)."""
     this_year = this_year or school_year()
+    forms = [f for f in files if f["form_ok"] and f["category"] == FORM_CATEGORY and f["score"] >= 0.3]
+    if forms:
+        return {"path": forms[0]["path"], "year": forms[0]["year"], "past": False, "form": True}
     pool = [f for f in files if f["form_ok"] and f["score"] >= 0.3 and (not category or f["category"] == category)]
     past = [f for f in pool if f["year"] and f["year"] < this_year]
     pick = (past or pool or [None])[0]
-    return {"path": pick["path"], "year": pick["year"], "past": pick in past} if pick else None
+    return {"path": pick["path"], "year": pick["year"], "past": pick in past, "form": False} if pick else None
 
 
 def _snippet(text, terms, size=80):

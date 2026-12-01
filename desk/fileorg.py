@@ -52,7 +52,16 @@ EXAMPLE_RULES = "협의회: 협의회, 회의록\n출결: 출결, 결석, 조퇴
 
 # ---- 0.6.35 AI 분류
 AI_META = "fileorg_ai"          # {"folders": "폴더이름: 낱말, 낱말" 줄들, "by_year": True}
-EXAMPLE_AI_FOLDERS = ("담임·학급: 학급, 담임, 상담, 학부모, 생활기록\n"
+FORM_FOLDER = "양식"             # 0.6.36 빈 서식 모음 (선생님 2026-12-01 "양식도 따로 분류") — 문서 작성 서식 추천에 씀
+FORM_LINE = "양식: 양식, 서식, 별지, 신청서, 동의서, 확인서"
+OLD_EXAMPLE_AI_FOLDERS = ("담임·학급: 학급, 담임, 상담, 학부모, 생활기록\n"
+                          "과학과·협의회: 협의회, 협의록, 회의록, 과학과, 교과\n"
+                          "평가: 평가, 수행, 채점, 고사, 성적\n"
+                          "출결: 출결, 결석, 조퇴, 지각, 외출\n"
+                          "행사·체험학습: 체험학습, 행사, 축제, 수학여행\n"
+                          "공문·안내: 공문, 안내, 가정통신문, 협조, 알림")
+EXAMPLE_AI_FOLDERS = (FORM_LINE + "\n"   # 맨 위: '회의록 양식.hwp' 는 협의회가 아니라 양식으로 (위 줄부터 맞춰 봄)
+                      "담임·학급: 학급, 담임, 상담, 학부모, 생활기록\n"
                       "과학과·협의회: 협의회, 협의록, 회의록, 과학과, 교과\n"
                       "평가: 평가, 수행, 채점, 고사, 성적\n"
                       "출결: 출결, 결석, 조퇴, 지각, 외출\n"
@@ -87,6 +96,9 @@ class OrgError(Exception):
 def check_folder(folder, app_dir=None):
     if not folder:
         raise OrgError("정리할 폴더를 먼저 고르세요 (문서 작성의 업무 폴더를 씁니다)")
+    from .cloudfs import is_drive_top
+    if is_drive_top(folder):
+        raise OrgError("구글 드라이브 전체('내 드라이브')는 정리하지 않습니다. 그 안의 업무 폴더 하나를 고르세요")
     p = Path(folder)
     if not p.is_dir():
         raise OrgError("폴더를 찾을 수 없습니다. 경로를 확인하세요")
@@ -364,6 +376,9 @@ class Organizer:
     # ---- 0.6.35 AI 분류 설정 (폴더 목록·학년도 폴더)
     def ai_settings(self):
         v = self.db.get_meta(AI_META) or {}
+        if (v.get("folders") or "").strip() == OLD_EXAMPLE_AI_FOLDERS:   # 0.6.35 기본 목록 그대로면 '양식' 줄을 맨 위에
+            v["folders"] = EXAMPLE_AI_FOLDERS
+            self.db.set_meta(AI_META, v)
         return {"folders": v.get("folders") or EXAMPLE_AI_FOLDERS, "by_year": v.get("by_year", True),
                 "saved": bool(v.get("folders"))}
 

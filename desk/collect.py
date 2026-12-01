@@ -167,6 +167,7 @@ def drop_admin_events(db):
 
 
 CLOUD_READS_PER_RUN = 5     # 0.6.32 수집 한 번에 내려받게 하는 '이름만 있는 파일' 수 (나머지는 다음 수집에)
+STREAM_READS_PER_RUN = 20   # 0.6.36 구글 드라이브 스트리밍 폴더: 이미 받아 둔 파일인지 알 수 없어 새 파일 읽기를 한 번에 이만큼
 
 
 def cloud_only(st):
@@ -293,7 +294,9 @@ def scan_folder(db, source, folder, stats, retry_failed=False):
     seen_rows = {r["path"]: r for r in db.query("SELECT path, mtime, size, error, item_id FROM files_seen")}
     moved_from = _moved_candidates(seen_rows, {str(p) for _, p in files}, folder)
     failed = {}
-    cloud_reads = 0
+    cloud_reads = stream_reads = 0
+    from .cloudfs import is_stream
+    stream = is_stream(folder)
     for st, path in files[-MAX_FILES_PER_RUN:]:
         key = str(path)
         seen = seen_rows.get(key)
@@ -303,7 +306,13 @@ def scan_folder(db, source, folder, stats, retry_failed=False):
         if not seen and _take_moved(db, moved_from, key, st):
             stats["moved"] = stats.get("moved", 0) + 1   # 0.6.32 옮긴 파일: 다시 읽지 않고 경로만 바꿈
             continue
-        if cloud_only(st):
+        if stream:
+            # 0.6.36 구글 드라이브 스트리밍(G:): 열면 내려받을 수 있음 → 새·바뀐 파일은 한 번에 조금씩
+            stream_reads += 1
+            if stream_reads > STREAM_READS_PER_RUN:
+                stats["cloud_later"] = stats.get("cloud_later", 0) + 1
+                continue
+        elif cloud_only(st):
             # 0.6.32 '이름만 있는 파일'을 열면 동기화 프로그램이 내려받기를 시작해 PC 가 무거워짐 → 한 번에 조금씩만
             cloud_reads += 1
             if cloud_reads > CLOUD_READS_PER_RUN:

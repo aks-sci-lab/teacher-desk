@@ -150,6 +150,8 @@ def run(args, config, db):
     bell.start()
     weekly_tidy = fileorg.WeeklyTidy(db, config, app.fileorg, bot)   # 0.6.35 금요일 방과 후 정리 미리보기 → 텔레그램
     weekly_tidy.start()
+    app.attach_filer.start()   # 0.6.37 선생님이 쿨메신저에서 직접 저장한 첨부도 1분 안에 분류
+    bot.attach_filer = app.attach_filer
     app.gcal.start()   # 선생님 구글 캘린더 가져오기·올리기 (설정에서 켠 경우만 실제로 보냄)
     cloud.start()      # 드라이브: 5분마다 잠금 표시·10분마다 바뀐 것 올림 (켠 경우만)
     awake = KeepAwake(config)   # 앱이 켜진 동안 PC 가 저절로 절전에 들어가지 않게 (설정 keep_awake, 0.6.28)
@@ -167,6 +169,7 @@ def run(args, config, db):
         bot.stop()
         bell.stop()
         weekly_tidy.stop()
+        app.attach_filer.stop()
         app.fileorg.stop()
         app.gcal.stop()
         app.update_checker.stop()

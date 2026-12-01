@@ -346,6 +346,31 @@ class TelegramCoolSendTests(TelegramBase):
         self.assertRegex(text, r"안내문\.pdf → 안내문_\d{4}-\d{2}-\d{2}\.pdf")
         self.assertEqual((Path(tmp.name) / "안내문.pdf").read_bytes(), b"old")
 
+    def test_attach_is_sorted_into_work_folder_and_where_is_told(self):
+        """0.6.36 받은 첨부를 업무 폴더/학년도/분류 로 옮기고, 텔레그램에 옮긴 곳을 알림."""
+        from desk import attachfile, fileorg
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        coolsend.SETTLE = 0.5
+        work = Path(tmp.name) / "업무"
+        work.mkdir()
+        down = Path(tmp.name) / "down"
+        down.mkdir()
+        self.env.config.values["folderdoc_folder"] = str(work)
+        org = fileorg.Organizer(self.env.db, self.env.config, Path(tmp.name) / "fo")
+        self.bot.attach_filer = attachfile.Filer(self.env.db, self.env.config, org)
+        self.bot.cool_attach_ui = FakeAttachUI(str(down), CoolAttachTests.ROWS)
+        item = add_text_item(self.env.db, "cool", "자료 첨부합니다\n\n(보낸 사람: 이영희)", title="협의회 안내 자료입니다",
+                             received_at="2026-11-17 13:45:00")["id"]
+        self.env.db.set_meta("telegram_refs", [item])
+        self.bot.handle_update(msg("첨부 1"))
+        text = self.fake.sent[-1]["text"]
+        self.assertIn("첨부 1개를 보냈습니다", text)
+        self.assertIn("업무 폴더에 분류해 두었습니다", text)
+        self.assertIn("학년도/", text)
+        self.assertEqual(len(attachfile.for_item(self.env.db, item)), 1)
+        self.assertEqual([p for p in down.iterdir() if p.is_file()], [])
+
     def test_not_found_and_failure_message(self):
         self.bot.handle_update(msg("쪽지 박없음 안녕하세요"))
         self.assertIn("찾지 못했습니다", self.fake.sent[-1]["text"])

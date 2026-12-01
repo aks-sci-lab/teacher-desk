@@ -102,7 +102,7 @@ export function openDocuments(opts = {}) {
                     : '아직 색인이 없습니다. 위에서 [색인 만들기]를 먼저 누르세요.'),
                 guess.category && el('p.small', `분류: 📁 ${guess.category} (같은 분류의 예전 문서를 먼저 체크했습니다)`),
                 guess.form_suggest && !(state && state.form && state.form.name === guess.form_suggest.path.split('/').pop()) && el('p',
-                    `📄 ${guess.form_suggest.past ? `${guess.form_suggest.year}학년도 ` : ''}「${guess.form_suggest.path.split('/').pop()}」 를 서식으로 쓸까요? `,
+                    `📄 ${guess.form_suggest.form ? '양식 폴더의 ' : guess.form_suggest.past ? `${guess.form_suggest.year}학년도 ` : ''}「${guess.form_suggest.path.split('/').pop()}」 를 서식으로 쓸까요? `,
                     el('button.btn.small.primary', { onclick: useAsForm(guess.form_suggest.path) }, '서식으로 쓰기')),
                 found.length > 0 && el('p.small', '체크한 파일만 참고합니다 (최대 8개). 파일에서 작업과 관계있는 줄만 골라 AI 에 보냅니다.'),
                 found.length > 0 && el('ul.list', found.map(f => {
@@ -280,6 +280,7 @@ export function openDocuments(opts = {}) {
                     clear(resultBox, el('p.small', `색인 끝: 파일 ${r.files}개 (새로 읽음 ${r.new}, 그대로 ${r.unchanged}, AI 요약 ${r.summarized}, 못 읽음 ${r.errors})`
                         + (r.limit ? ' · 파일이 너무 많아 앞 3,000개만 읽었습니다' : '') + (r.stopped ? ' · 중간에 멈춤' : '')
                         + (r.resummarized ? ` · 새 모양으로 다시 요약 ${r.resummarized}` : '')
+                        + (r.cloud_later ? ` · 동기화 폴더라 ${r.cloud_later}개는 다음에 (PC 부담을 줄이려 한 번에 100개씩, 30MB 넘는 파일은 읽지 않음 — 다시 누르면 이어서)` : '')
                         + (r.old_left ? ` · 예전 모양 요약 ${r.old_left}개 남음 (아래 체크 후 다시 누르면 100개씩)` : '')));
                 }
                 if (running && !poll) poll = setInterval(guarded(refresh), 2000);

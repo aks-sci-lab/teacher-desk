@@ -401,6 +401,7 @@ class Bot:
         self.direct_cache = {}
         self.cool_ui = None     # 시험: 쿨메신저 창 조작을 가짜로 (None 이면 실제 윈도우)
         self.cool_attach_ui = None
+        self.attach_filer = None   # 0.6.36 받은 첨부를 업무 폴더로 분류 (desk.py 가 연결)
         self.cool_queue = []    # 화면 잠금 중 [보내기]를 누른 쪽지 (이 PC 메모리에만, 오늘 안에 보내거나 버림, 0.6.28)
         self.cool_queue_lock = threading.Lock()
         self.cool_queue_thread = None
@@ -2724,6 +2725,8 @@ class Bot:
             text += "\n중간에 멈췄습니다. 다시 보내면 이어서 합니다."
         if st.get("limit"):
             text += f"\n파일이 많아 {folderdoc.MAX_FILES}개까지만 했습니다."
+        if st.get("cloud_later"):
+            text += f"\n동기화 폴더라 {st['cloud_later']}개는 다음에 읽습니다 (한 번에 {folderdoc.STREAM_READS_PER_INDEX}개씩, 다시 보내면 이어서)."
         return self.reply(cid, text + "\n이제 '/문서 할 작업' 을 보내세요.")
 
     # ---- 통화·문자 기록 파일 받기 (0.5.84, 사용자 결정 2026-11-10 예외: 기본 끔, 선생님 채팅만, 처리 후 삭제, 답은 건수만) ----
@@ -2958,6 +2961,7 @@ class Bot:
             applog.exception("telegram", "쿨메신저 첨부 받기", e)
             self.db.log(f"쿨메신저 첨부 받기 오류: {type(e).__name__}", "warn")
             return self.reply(cid, "⚠ 첨부를 받는 중 오류가 나서 멈췄습니다. PC 의 쿨메신저 창을 확인해 주세요.")
+        files, where = self.sort_attachments(files, it)
         sent, big, notes = [], [], []
         for p in files:
             try:
@@ -2981,7 +2985,23 @@ class Bot:
                 f"{a.name} → {b.name}" for a, b in renamed.items())
         if notes:
             text += "\n" + "\n".join(dict.fromkeys(notes))
-        return self.reply(cid, text)
+        return self.reply(cid, text + where)
+
+    def sort_attachments(self, files, it):
+        """0.6.36 받은 첨부를 업무 폴더/학년도/분류 로 옮기고 (새 경로들, '📁 저장 위치' 글)."""
+        if not self.attach_filer or not files:
+            return files, ""
+        try:
+            item = self.db.one("SELECT id, title, ai_summary FROM items WHERE id = ?", (it["id"],))
+            recs = self.attach_filer.file(files, item)
+        except Exception as e:   # 분류가 안 돼도 받은 파일은 그대로 보냄
+            self.note_error(e, "첨부 분류")
+            return files, ""
+        if not recs:
+            return files, ""
+        moved = {Path(r["src"]): Path(r["path"]) for r in recs}
+        lines = [f"  {self.mask(r['where'])}" + (f" ({r['how']})" if r["how"] in ("AI", "받은 파일") else "") for r in recs]
+        return [moved.get(Path(p), p) for p in files], "\n📁 업무 폴더에 분류해 두었습니다:\n" + "\n".join(lines)
 
     def cool_view(self, dialog):
         people = dialog["people"]
@@ -3349,6 +3369,7 @@ class Bot:
                 return 0
         if files is None:
             return 0
+        files, where = self.sort_attachments(files, it)
         pics = [p for p in files if p.suffix.lower() in coolmsg.IMAGE_EXTS]
         others = len(files) - len(pics)
         sent = 0
@@ -3375,10 +3396,12 @@ class Bot:
         notes = []
         if sent < len(pics):
             notes.append(f"그림 {len(pics) - sent}장은 보내지 못했습니다")
-        if others:
+        if others and not where:
             notes.append(f"다른 첨부 {others}개는 PC 의 받은 파일 폴더에 받아 두었습니다")
-        if notes:
-            self.send(f"📷 {label}: " + ", ".join(notes) + ".", buttons=[[{"text": "📄 첨부 PDF 로 보기", "callback_data": f"pdf:{item_id}"},
+        elif others:
+            notes.append(f"다른 첨부 {others}개도 받았습니다")
+        if notes or where:
+            self.send(f"📷 {label}: " + (", ".join(notes) + "." if notes else "그림을 보냈습니다.") + where, buttons=[[{"text": "📄 첨부 PDF 로 보기", "callback_data": f"pdf:{item_id}"},
                                 {"text": "📎 첨부 받기", "callback_data": f"ca:{item_id}"}]] if others else None)
         return sent
 
