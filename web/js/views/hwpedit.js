@@ -48,7 +48,7 @@ const icon = (name) => { const s = el('span.hwp-ico'); s.innerHTML = `<svg viewB
 // 한글 기본 단축키 (e.code 로 봄 — 한글 입력 상태여도 같은 글쇠로 알아듣게)
 const KEYS = [
     ['파일', [['Alt+S · Ctrl+S', '저장 (원본은 그대로, _고침 새 파일)'], ['Alt+V', '다른 이름으로 저장 (내 PC 로 받기)'], ['Alt+O', '내 PC 에서 불러오기']]],
-    ['편집', [['Ctrl+Z', '되돌리기'], ['Ctrl+Shift+Z', '다시 실행'], ['Enter · F2', '고른 칸 고치기'], ['Tab · Shift+Tab', '다음 칸 · 앞 칸'], ['방향키', '위·아래·옆 칸으로'], ['Ctrl+F', '칸 찾기'], ['Esc', '닫기·고르기 풀기']]],
+    ['편집', [['Ctrl+Z', '되돌리기'], ['Ctrl+Shift+Z', '다시 실행'], ['Enter · F2', '고른 칸 고치기'], ['Tab · Shift+Tab', '다음 칸 · 앞 칸'], ['방향키', '위·아래·옆 칸으로'], ['Ctrl+F', '문서에서 글 찾기'], ['Esc', '닫기·고르기 풀기']]],
     ['글자', [['Alt+L', '글자 모양'], ['Ctrl+B', '진하게'], ['Ctrl+I', '기울임'], ['Ctrl+U', '밑줄'], ['Alt+Shift+E · Ctrl+]', '글자 크게'], ['Alt+Shift+R · Ctrl+[', '글자 작게']]],
     ['문단', [['Alt+T', '문단 모양'], ['Ctrl+Shift+M', '양쪽 정렬'], ['Ctrl+Shift+L', '왼쪽 정렬'], ['Ctrl+Shift+C', '가운데 정렬'], ['Ctrl+Shift+R', '오른쪽 정렬'],
         ['Ctrl+F6', '첫 줄 들여쓰기'], ['Ctrl+F5', '첫 줄 내어쓰기'], ['Ctrl+Alt+F6', '왼쪽 여백 늘리기'], ['Ctrl+Alt+F5', '왼쪽 여백 줄이기']]],
@@ -164,7 +164,7 @@ class Editor {
         const swatches = el('div.hwp-swatch', ...COLORS.map(([v, n]) => el('button', { type: 'button', title: `글자 색: ${n}`, style: `--c:${v}`,
             onclick: guarded(() => this.tool(s => applyChar(this.doc, s, { textColor: v }))) })));
         for (const b of swatches.children) this.tools.push([b, needSlot]);
-        this.findBox = el('input.hwp-find', { type: 'search', placeholder: '칸 찾기 (Ctrl+F)', oninput: () => this.renderList() });
+        this.findBox = el('input.hwp-find', { type: 'search', placeholder: '글 찾기 (Ctrl+F)', oninput: () => this.renderList() });
         this.list = el('div.hwp-list');
         const grp = (name, keys, ...kids) => el('section.hwp-grp', el('h4', name, keys ? el('kbd', keys) : null), el('div.hwp-grp-body', ...kids));
         const panel = el('aside.hwp-panel',
@@ -205,7 +205,7 @@ class Editor {
                 fmt('merge', '셀 합치기', 'F5 → M', s => TABLE.mergeRight(this.doc, s), { need: needCell, tip: '고른 칸과 오른쪽 칸을 하나로' }),
                 tile('table', '표 만들기', 'Ctrl+M', () => this.tableDialog(), { need: needPara, tip: '고른 본문 줄 끝에 새 표' })),
                 this.tableNote = el('p.hwp-note')),
-            el('details.hwp-slots', { open: true }, el('summary', '고칠 수 있는 칸'), this.findBox, this.list),
+            el('details.hwp-slots', { open: true }, el('summary', '색인', el('span.muted', ' — 누르면 그 자리로 (문서 어디든 두 번 눌러 고칠 수 있어요)')), this.findBox, this.list),
             el('details.hwp-keys', el('summary', '⌨ 한글 단축키'), ...KEYS.map(([g, rows]) => el('div', el('b', g),
                 el('dl', ...rows.flatMap(([k, d]) => [el('dt', el('kbd', k)), el('dd', d)]))))));
         this.wrap = el(`div.hwp-wrap.${barPlace()}`, panel, this.desk);
@@ -541,13 +541,44 @@ class Editor {
         }
     }
 
+    // 색인 (선생님 "차라리 색인이면"): 모든 칸 대신 문서의 제목·번호 항목·표 칸 이름만 차례대로. 글 찾기에 쓰면 찾은 곳 모두
+    indexEntries() {
+        const NUM = /^\s*(\d{1,2}|[가-하]|[ⅠⅡⅢⅣⅤⅥⅦⅧⅨⅩ]|[IVX]{1,4}|[①-⑳])[.)．]\s*\S|^\s*[□■◇◆○●▶▷※]\s*\S/;
+        const out = [];
+        const seenLabel = new Set();
+        let bodySize = 0;
+        const sizeOf = s => { try { return charProps(this.doc, s).fontSize || 0; } catch { return 0; } };
+        for (const s of this.slots) if (s.kind === 'para' && s.text.trim().length > 40) { bodySize = sizeOf(s); break; }
+        for (const s of this.slots) {
+            if (s.isLabel) continue;
+            const first = s.text.trim().split('\n')[0].trim();
+            if (s.label && s.table != null) {   // 표 칸 이름 (예: 일시·장소·협의내용) — 같은 이름은 한 번만
+                const base = s.label.replace(/ · 문단 \d+$/, '');
+                if (!seenLabel.has(base)) { seenLabel.add(base); out.push({ s, name: base, level: 1, kind: '표' }); }
+                if (s.kind !== 'cellpara' || !first || !NUM.test(first)) continue;
+            }
+            if (!first || first.length > 40) continue;
+            if (NUM.test(first)) out.push({ s, name: first, level: s.table != null ? 2 : 1, kind: '항목' });
+            else if (s.kind === 'para' && (out.length === 0 || (bodySize && sizeOf(s) >= bodySize + 200))) out.push({ s, name: first, level: 0, kind: '제목' });
+        }
+        return out;
+    }
+
     renderList() {
         const q = (this.findBox.value || '').trim();
-        clear(this.list, ...this.slots.filter(s => !s.isLabel && (s.label || s.text.trim()))
-            .filter(s => !q || `${slotLabel(s)} ${s.text}`.includes(q)).map(s =>
-            el('button.hwp-slot', { type: 'button', dataset: { key: s.key }, onclick: () => this.select(s.key, true), ondblclick: () => this.edit(s) },
-                el('b', slotLabel(s), this.changed(s) ? el('span.hwp-mark', ' · 고침') : null),
-                el('span', s.text.replace(/\n/g, ' / ').trim() || '(빈칸)'))));
+        const row = (s, name, text, level = 1) => el(`button.hwp-slot.lv${level}`, { type: 'button', dataset: { key: s.key },
+            onclick: () => this.select(s.key, true), ondblclick: () => this.edit(s) },
+            el('b', name, this.changed(s) ? el('span.hwp-mark', ' · 고침') : null), text != null ? el('span', text) : null);
+        if (q) {
+            const hits = this.slots.filter(s => !s.isLabel && `${slotLabel(s)} ${s.text}`.includes(q));
+            clear(this.list, el('p.small.muted', hits.length ? `'${q}' 찾은 곳 ${hits.length}군데` : `'${q}' 는 문서에 없어요`),
+                ...hits.map(s => row(s, slotLabel(s), s.text.replace(/\n/g, ' / ').trim() || '(빈칸)')));
+        } else {
+            const idx = this.indexEntries();
+            clear(this.list, ...(idx.length ? idx.map(e => row(e.s, e.name,
+                e.kind === '표' ? (e.s.text.replace(/\n/g, ' / ').trim() || '(빈칸)') : null, e.level))
+                : [el('p.small.muted', '제목·번호 항목·표 칸 이름이 없는 문서예요. 문서를 직접 눌러 고치세요.')]));
+        }
         this.mark();
     }
 

@@ -1816,3 +1816,10 @@ mark { background: #fff1a8; color: inherit; border-radius: 3px; padding: 0 1px; 
 .hwp-ruler-tip { position: absolute; top: 28px; transform: translateX(-50%); white-space: nowrap; font-size: 11px; background: var(--ink); color: #fff; border-radius: 4px; padding: 1px 6px; pointer-events: none; }
 .hwp-ruler-tip:empty { display: none; }
 .hwp-guide { position: absolute; width: 0; border-left: 1px dashed var(--accent); z-index: 5; pointer-events: none; }
+/* 색인: 제목 굵게, 항목은 들여 씀, 표 칸 이름은 이름 + 지금 글 */
+.hwp-slot.lv0 b { font-size: var(--t-sm); color: var(--ink); font-weight: 700; }
+.hwp-slot.lv1 { padding-left: 10px; }
+.hwp-slot.lv2 { padding-left: 20px; }
+.hwp-slot.lv1 b, .hwp-slot.lv2 b { font-size: var(--t-sm); font-weight: 500; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hwp-slot span { color: var(--muted); font-size: var(--t-xs); }
+.hwp-slots summary .muted { font-weight: 400; }
