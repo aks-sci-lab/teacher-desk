@@ -178,9 +178,15 @@ def find_time(text):
     return best[1] if best else None
 
 
+def _for_words(text):
+    """분류 낱말을 볼 글: '회의실'(장소)은 회의가 아님 (울산과학관 파견교사 공문 '장소: 3층 회의실' 이 '회의' 로 분류됨)."""
+    return text.replace("회의실", "")
+
+
 def classify_line(line, is_deadline):
     if is_deadline:
         return "제출·마감"
+    line = _for_words(line)
     for cat, words in CATEGORY_WORDS:
         if any(w in line for w in words):
             return cat
@@ -192,6 +198,48 @@ def _lines(text):
         line = raw.strip()
         if line:
             yield line
+
+
+# 쿨메신저 답장·전달 머리줄 ('안광수님이 보낸글 >>2026/11/30 15:35:49 (월)', '오수민님의 보낸 메시지 전달 >> 2026/11/24 …')
+# 이 줄의 날짜는 예전 쪽지를 보낸 때라 일정이 아니고, 제목·요약으로도 쓰지 않음 (0.6.34)
+P_COOL_HEAD = re.compile(r"님(?:이|의)\s*보낸\s*(?:글|메시지)(?:\s*전달)?\s*>>")
+P_REPLY_HEAD = re.compile(r"님이\s*보낸\s*글\s*>>")
+
+
+def is_cool_head(line):
+    return bool(P_COOL_HEAD.search(line or ""))
+
+
+def split_reply(text):
+    """답장 쪽지를 (새로 쓴 글, 따라 붙은 예전 글) 로 나눔. 답장 머리줄이 없으면 (글 전체, '').
+    전달('…님의 보낸 메시지 전달 >>') 은 나누지 않음: 전달받은 내용은 나에게 새 소식일 수 있음."""
+    m = P_REPLY_HEAD.search(text or "")
+    if not m:
+        return text or "", ""
+    start = text.rfind("\n", 0, m.start()) + 1
+    return text[:start], text[start:]
+
+
+# 인사·자기소개·'안내드립니다' 뿐인 짧은 첫 줄 ('안녕하세요 선생님들 ~ 이인혜 입니다.', '3학년 교과 선생님들께 안내드립니다.')
+P_GREET = re.compile(r"안녕하(?:세요|십니까)|^(?:선생님|쌤|교직원)"
+                     r"|(?:안내\s*(?:드립|합)니다|알립니다|알려\s*드립니다|입니다|보내\s*드립니다|보냅니다)[\s.!~^]*$")
+
+
+def lead_title(text, short=12, limit=80):
+    """글 첫머리 줄로 제목: 머리줄은 건너뛰고, 첫 줄이 짧거나('설문부탁드립니다~~') 인사·'안내드립니다' 뿐이면
+    다음 줄을 이어 붙임 (쿨메신저 쪽지는 제목 칸 없이 본문만 쓰는 일이 많음, 0.6.34)."""
+    parts = []
+    for line in _lines(text):
+        line = re.sub(r"^[\s\-=*#>■□●○◎▶▷※]+", "", line).strip()
+        if len(line) < 2 or is_cool_head(line):
+            continue
+        if parts and (is_reference_line(line) or re.fullmatch(r"(?:\d+|[가-하])\s*[.)]?\s*\S{0,4}", line)):
+            break   # 다음 줄이 '1. 관련' 같은 머리 번호뿐이면 붙이지 않음
+        parts.append(line)
+        joined = " ".join(parts)
+        if len(joined) >= short and not (len(line) < 30 and P_GREET.search(line) and len(joined) < 40):
+            break
+    return " ".join(parts)[:limit]
 
 
 # '가. 교육부 교육과정운영지원과-5058(2026. 10. 23.)' 같은 관련 공문 줄: 날짜는 공문 날짜라 일정이 아님
@@ -291,7 +339,10 @@ def extract_events(text, ref, name=None):
     seen = set()
     prev = ""
     name = name or event_name(text)
+    text = split_reply(text)[0]   # 답장 아래 따라 붙은 예전 쪽지의 날짜는 그 쪽지에서 이미 찾음
     for line in _lines(text):
+        if is_cool_head(line):
+            continue
         dates = find_dates(line, ref)
         if not dates:
             prev = line
@@ -367,7 +418,7 @@ def make_title(text, fallback=""):
         return subject[:80]
     for line in _lines(text):
         line = re.sub(r"^[\s\-=*#>■□●○◎▶▷※]+", "", line).strip()
-        if len(line) >= 2:
+        if len(line) >= 2 and not is_cool_head(line):
             return line[:80]
     return fallback or "(제목 없음)"
 
@@ -379,6 +430,8 @@ def summarize(text, title=None, limit=4):
         if title and line.strip() == title.strip():
             continue
         if re.match(r"^(수신|경유|참조|발신|시행|접수|우\s*\d|전화|전송|공개|비공개|/)", line):
+            continue
+        if is_cool_head(line):
             continue
         if is_reference_line(line):
             continue  # '1. 관련' 과 그 아래 관련 공문 줄
@@ -418,7 +471,7 @@ def item_category(text, events):
     for e in events:
         if e["category"]:
             return e["category"]
-    head = text[:400]
+    head = _for_words(split_reply(text)[0][:400])
     for cat, words in CATEGORY_WORDS:
         if any(w in head for w in words):
             return cat
