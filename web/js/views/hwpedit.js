@@ -74,28 +74,64 @@ export async function openHwpEditor(src) {
         render(pane, tab) { pane.classList.add('hwp-pane'); editors.get(id)?.dispose(); editors.set(id, new Editor(pane, tab, { ...src, name, id })); } });
 }
 
-// 업무 폴더 '양식' 폴더 서식 고르기 (복사본으로 엶 — 저장은 만든 문서로, 원본 서식은 그대로)
+// 빈 문서 (제목·내용 한 줄씩, 한글 글꼴이 든 hwpx — 저장은 만든 문서로)
+export function openBlank() { return openHwpEditor({ blank: true, name: '새 문서.hwpx' }); }
+
+// [양식에서 시작] (0.6.54 다시 짬, 선생님 "양식 폴더에 없다고만 나와 직관적이지 않음"):
+// 빈 문서·내 PC 파일은 늘, '양식' 폴더(색인 없이 바로 읽음)·업무 폴더의 한글 파일(찾기)·만든 문서. 모두 복사본으로 엶
 export async function pickForm(anchor) {
     const r = await api.get('/api/hwpedit/forms');
-    const list = el('div.hwp-forms');
-    if (!r.folder) list.append(el('p.small.muted', '업무 폴더를 먼저 정하고 [색인 만들기]를 누르세요.'));
-    else if (!r.forms.length) list.append(el('p.small.muted', "업무 폴더의 '양식' 폴더에 한글 서식(.hwp · .hwpx)이 없습니다. 색인을 다시 만들면 나타납니다."));
-    for (const f of r.forms) {
-        list.append(el('button.hwp-form', { type: 'button', title: f.path, onclick: () => { close(); openHwpEditor({ path: f.path, name: f.name, copy: true }); } },
-            el('b', f.name), el('span.small.muted', [f.year ? `${f.year}학년도` : '', f.summary].filter(Boolean).join(' · '))));
+    // 양식 폴더가 비었으면 고를 것 없이 바로 빈 문서에서 쓰기 시작 (선생님 "선택하면 빈 문서에 바로 작성할 수 있게")
+    if (!r.forms.length) {
+        openBlank();
+        toast("'양식' 폴더가 비어 있어 빈 문서로 시작했어요. 다 쓴 뒤 왼쪽 [★ 양식으로]를 누르면 다음부터 양식 목록에 나와요.", 'ok', 7000);
+        return;
     }
-    if (r.outputs.length) {
-        list.append(el('h4', '만든 문서'));
-        for (const o of r.outputs.slice(0, 8)) {
-            list.append(el('button.hwp-form', { type: 'button', onclick: () => { close(); openHwpEditor({ output: o.name }); } },
-                el('b', o.name), el('span.small.muted', o.at)));
-        }
-    }
-    const pop = el('div.hwp-pop', el('h4', "양식에서 시작 (복사본으로 엽니다)"), list);
-    const close = () => { pop.remove(); document.removeEventListener('mousedown', outside, true); };
+    const close = () => { pop.remove(); document.removeEventListener('mousedown', outside, true); document.removeEventListener('keydown', esc, true); };
     const outside = e => { if (!pop.contains(e.target)) close(); };
+    const esc = e => { if (e.key === 'Escape') close(); };
+    const open = src => { close(); openHwpEditor(src); };
+    const item = (f, sub) => el('button.hwp-form', { type: 'button', title: f.path, onclick: () => open({ path: f.path, name: f.name, copy: true }) },
+        el('b', f.name), sub ? el('span.small.muted', sub) : null);
+    const formDirBtn = () => el('button.btn.small', { type: 'button', onclick: guarded(async () => {
+        const x = await api.post('/api/hwpedit/form-dir', {});
+        toast(x.opened ? "'양식' 폴더를 열었어요. 서식을 넣고 이 창을 다시 열면 맨 위에 나와요." : "업무 폴더에 '양식' 폴더를 만들었어요.", 'ok', 6000);
+    }) }, r.can_open ? "📂 '양식' 폴더 열기" : "'양식' 폴더 만들기");
+    const body = el('div.hwp-forms');
+    const find = el('input.hwp-find', { type: 'search', placeholder: '업무 폴더의 한글 파일 이름으로 찾기' });
+    const draw = () => {
+        const q = find.value.trim();
+        const hit = f => !q || `${f.name} ${f.dir || ''}`.includes(q);
+        const forms = r.forms.filter(hit), recent = r.recent.filter(hit);
+        const kids = [];
+        if (!r.folder) kids.push(el('p.small.muted', '업무 폴더를 정하면(아래 ① 업무 폴더) 그 안의 한글 파일도 여기서 바로 고를 수 있어요.'));
+        else {
+            kids.push(el('h4', `📁 양식 폴더 ${r.forms.length ? `(${r.forms.length})` : ''}`));
+            if (forms.length) kids.push(...forms.slice(0, q ? 50 : 20).map(f => item(f, f.year ? `${f.year}학년도` : '')));
+            else if (!q) kids.push(el('div.hwp-hint', el('p.small.muted', "아직 비어 있어요. 자주 쓰는 서식을 업무 폴더의 '양식' 폴더에 넣어 두거나, 편집기에서 [양식으로 보관]을 누르면 여기 맨 위에 나와요."), formDirBtn()));
+            if (r.recent.length) {
+                kids.push(el('h4', q ? `업무 폴더의 한글 파일 — '${q}' ${recent.length}개` : '업무 폴더의 한글 파일 (최근 고친 순)'));
+                kids.push(...recent.slice(0, q ? 50 : 12).map(f => item(f, [f.dir, f.year ? `${f.year}학년도` : ''].filter(Boolean).join(' · '))));
+                if (!q && r.recent.length > 12) kids.push(el('p.small.muted', `… ${r.recent.length - 12}개 더 — 위 찾기 칸에 이름을 적어 보세요`));
+            } else if (!q) kids.push(el('p.small.muted', '업무 폴더 색인에 한글 파일이 아직 없어요. 아래 ① 업무 폴더에서 [색인 만들기]를 누르면 나와요.'));
+            if (q && !forms.length && !recent.length) kids.push(el('p.small.muted', `'${q}' 이(가) 이름에 든 한글 파일이 없어요.`));
+        }
+        if (r.outputs.length && !q) {
+            kids.push(el('h4', '만든 문서'));
+            kids.push(...r.outputs.slice(0, 8).map(o => el('button.hwp-form', { type: 'button', onclick: () => open({ output: o.name }) }, el('b', o.name), el('span.small.muted', o.at))));
+        }
+        clear(body, ...kids);
+    };
+    find.addEventListener('input', draw);
+    const pop = el('div.hwp-pop',
+        el('h4', '무엇으로 시작할까요? (고른 파일은 복사본으로 열려 원본은 그대로)'),
+        el('div.hwp-start',
+            el('button.btn.small.primary', { type: 'button', onclick: () => { close(); openBlank(); } }, '📄 빈 문서'),
+            el('button.btn.small', { type: 'button', onclick: () => { close(); pickLocal(); } }, '💻 내 PC 파일')),
+        r.folder && (r.forms.length + r.recent.length) > 8 ? find : null, body);
+    draw();
     (anchor?.parentElement || document.body).append(pop);
-    setTimeout(() => document.addEventListener('mousedown', outside, true), 0);
+    setTimeout(() => { document.addEventListener('mousedown', outside, true); document.addEventListener('keydown', esc, true); }, 0);
 }
 
 // 내 PC 에서 파일 고르기 (저장은 만든 문서로)
@@ -131,7 +167,7 @@ class Editor {
         // 한글 제목 표시줄처럼: 문서 그림 + 이름(확장자는 꼬리표) / 어디 파일인지 · 쪽 수 / 저장 상태
         const stem = this.src.name.replace(/\.hwpx?$/i, '');
         const dir = this.src.path ? this.src.path.split('/').slice(0, -1).join(' › ') : '';
-        const where = this.src.copy ? '양식 — 복사본으로 열림 (원본 그대로)' : this.src.path ? `업무 폴더${dir ? ` › ${dir}` : ''}`
+        const where = this.src.blank ? '새 문서 — 저장하면 만든 문서에' : this.src.copy ? '복사본으로 열림 (원본 그대로)' : this.src.path ? `업무 폴더${dir ? ` › ${dir}` : ''}`
             : this.src.output ? '만든 문서' : '내 PC 에서 연 파일';
         this.fileHead = el('div.hwp-file', { title: this.src.path || this.src.name },
             el('span.hwp-file-ico', this.ext.toUpperCase()),
@@ -172,6 +208,7 @@ class Editor {
                 this.saveBtn,
                 tile('down', '받기', 'Alt+V', () => this.downloadCopy(), { tip: '지금 모양 그대로 내 PC 로 받기' }),
                 tile('open', '불러오기', 'Alt+O', () => pickLocal(), { tip: '내 PC 의 다른 한글 파일 열기' }),
+                tile('★', '양식으로', '', () => this.saveForm(), { tip: "지금 문서를 업무 폴더 '양식' 폴더에 보관 — 다음부터 [양식에서 시작] 맨 위에 나와요" }),
                 this.undoBtn, this.redoBtn),
                 el('div.hwp-line', el('span.muted', '막대 자리'), placeSel)),
             grp('고른 곳', '', this.picked, el('div.hwp-tools',
@@ -518,6 +555,7 @@ class Editor {
     async load() {
         const mod = await loadRhwp(m => { this.desk.firstChild && (this.desk.firstChild.textContent = m); });
         let bytes = this.src.bytes;
+        if (!bytes && this.src.blank) bytes = new Uint8Array(await (await api.get('/api/hwpedit/blank')).arrayBuffer());
         if (!bytes) {
             const q = this.src.path ? `path=${encodeURIComponent(this.src.path)}` : `output=${encodeURIComponent(this.src.output)}`;
             bytes = new Uint8Array(await (await api.get(`/api/hwpedit/file?${q}`)).arrayBuffer());
@@ -536,6 +574,9 @@ class Editor {
         for (const s of this.slots) this.original.set(s.key, s.text);
         this.renderList();
         this.status();
+        // 빈 문서는 열자마자 제목을 쓰게 (글자를 골라 둬서 그냥 치면 바뀜, Enter → 내용으로)
+        const title = this.src.blank && this.slots.find(x => x.kind === 'para' && x.text.trim());
+        if (title) { this.edit(title); this.pane.querySelector('.hwp-box textarea')?.select(); }
     }
 
     curSlot() { return this.slots.find(x => x.key === this.cur); }
@@ -692,18 +733,28 @@ class Editor {
         this.closeBox();
         const inner = this.pane.querySelectorAll('.hwp-inner')[s.page];
         const multi = s.kind === 'cell';
+        const paras = s.kind === 'para';   // 본문: Shift+Enter = 아래에 새 문단 (0.6.54 빈 문서에 여러 줄 쓰기)
         const w = Math.max(s.x2 - s.x1 + 8, 280);
         const ta = el('textarea', { rows: Math.min(12, Math.max(2, s.text.split('\n').length + 1)) });
         ta.value = s.text;
-        const apply = () => { this.closeBox(); this.setText(s.key, ta.value); };
+        const apply = () => {
+            this.closeBox();
+            this.setText(s.key, ta.value);
+            // 빈 문서: 제목을 쓰고 Enter 면 바로 '내용' 자리로 (자리 글은 골라 둬서 그냥 치면 바뀜)
+            if (this.src.blank && s.kind === 'para' && !this.blankDone) {
+                this.blankDone = true;
+                const next = this.slots.find(x => x.kind === 'para' && x.text.trim() === '내용');
+                if (next) { this.edit(next); this.pane.querySelector('.hwp-box textarea')?.select(); }
+            }
+        };
         this.pendingApply = apply;
         const boxEl = el('div.hwp-box', { style: `left:${Math.max(0, s.x1 - 4)}px;top:${s.y1 - 4}px;width:${w}px` },
-            ta, el('div.hwp-box-row', el('span.small.muted', multi ? 'Enter 줄바꿈 · Ctrl+Enter 적용 · Esc 취소' : 'Enter 적용 · Esc 취소'),
+            ta, el('div.hwp-box-row', el('span.small.muted', multi ? 'Enter 줄바꿈 · Ctrl+Enter 적용 · Esc 취소' : paras ? 'Enter 적용 · Shift+Enter 새 문단 · Esc 취소' : 'Enter 적용 · Esc 취소'),
                 el('button.btn.small', { type: 'button', onclick: () => this.closeBox() }, '취소'),
                 el('button.btn.small.primary', { type: 'button', onclick: apply }, '적용')));
         ta.addEventListener('keydown', e => {
             if (e.key === 'Escape') this.closeBox();
-            else if (e.key === 'Enter' && !e.isComposing && (e.ctrlKey || !multi)) { e.preventDefault(); apply(); }
+            else if (e.key === 'Enter' && !e.isComposing && (e.ctrlKey || (!multi && !(paras && e.shiftKey)))) { e.preventDefault(); apply(); }
         });
         inner.append(boxEl);
         ta.focus();
@@ -797,12 +848,24 @@ class Editor {
     async save() {
         const data = toBase64(this.bytes());
         const rev = this.rev;   // 이 내용이 저장됨 — 응답 오기 전에 고친 것은 계속 '저장 전'
-        const r = await api.post('/api/hwpedit/save', { name: this.src.name, data,
+        const r = await api.post('/api/hwpedit/save', { name: this.saveName(), data, new: this.src.blank || undefined,
             path: this.src.path && !this.src.copy ? this.src.path : undefined });
         this.savedRev = rev;
         this.status();
         toast(r.where === 'folder' ? `업무 폴더에 '${r.name}' 로 저장했습니다 (원본은 그대로).`
             : `'${r.name}' 로 저장했습니다. 문서 작성 → 만든 문서에서 받을 수 있어요.`, 'ok', 6000);
+    }
+
+    // 빈 문서는 제목 글을 파일 이름으로 (_고침 안 붙임)
+    saveName() {
+        if (!this.src.blank) return this.src.name;
+        const title = (this.slots.find(x => x.kind === 'para' && x.text.trim())?.text.trim() || '').replace(/[\\/:*?"<>|]/g, ' ').trim();
+        return `${title && title !== '제목' ? title.slice(0, 40) : '새 문서'}.hwpx`;
+    }
+
+    async saveForm() {
+        const r = await api.post('/api/hwpedit/save', { name: this.saveName(), data: toBase64(this.bytes()), as_form: true });
+        toast(`'양식' 폴더에 '${r.name}' 로 보관했어요. 다음부터 [양식에서 시작] 맨 위에 나와요.`, 'ok', 6000);
     }
 
     downloadCopy() { download(new Blob([this.bytes()]), this.src.name.replace(/(\.hwpx?)$/i, '_고침$1')); }

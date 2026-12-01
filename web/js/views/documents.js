@@ -3,7 +3,7 @@ import { api } from '../api.js';
 import { el, clear, guarded, toast, download } from '../ui.js';
 import { registerView, openTab } from '../shell.js';
 import { saveSettings } from '../store.js';
-import { openHwpEditor, pickForm, pickLocal } from './hwpedit.js';
+import { openHwpEditor, openBlank, pickForm, pickLocal } from './hwpedit.js';
 
 let poll = null;
 let orgPoll = null;
@@ -308,8 +308,9 @@ export function openDocuments(opts = {}) {
                 el('div.card', el('h3', '✎ 한글 편집기'),
                     el('p.small', '한글 파일을 쪽 모양 그대로 보면서 글·표를 고치고 새 이름(_고침)으로 저장합니다. 원본은 바뀌지 않아요.'),
                     el('div.row', { style: 'position: relative; gap: 6px' },
-                        el('button.btn.small.primary', { onclick: guarded(e => pickForm(e.currentTarget)) }, '📄 양식에서 시작'),
-                        el('button.btn.small', { onclick: () => pickLocal() }, '내 PC 파일 열기'))),
+                        el('button.btn.small.primary', { onclick: guarded(e => pickForm(e.currentTarget)) }, '📂 양식에서 시작'),
+                        el('button.btn.small', { onclick: () => openBlank() }, '📄 빈 문서'),
+                        el('button.btn.small', { onclick: () => pickLocal() }, '💻 내 PC 파일 열기'))),
                 el('p.small', '업무 폴더의 한글·PDF·워드·엑셀 파일을 읽어 두고, 할 작업을 적으면 관련 파일을 찾아 문서를 만듭니다. '
                     + 'AI 는 설정 → AI 의 \'업무자료 AI\' 가 맡습니다 (기본은 이 PC 의 LM Studio, 학생 이름은 가려서 보냄).'),
                 el('div.card', el('h3', '① 업무 폴더'),
