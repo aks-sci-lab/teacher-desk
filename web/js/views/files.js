@@ -234,7 +234,13 @@ export function openFiles(opts = {}) {
                 clear(statusBox,
                     el('div.small', j.running === 'index' ? `읽는 중… ${p && p.total ? `${p.done}/${p.total}` : ''}`
                         : `파일 ${ix.files.toLocaleString()}개${ix.last ? ` · ${ix.last.slice(5)} 읽음` : ''}`),
+                    j.running === 'index' && p && p.total
+                        ? el('div.small.muted', `이미 읽은 파일은 건너뛰고 바뀐 파일만 새로 읽습니다 (새로 읽음 ${p.fresh || 0}개)`) : null,
                     r && r.cloud_later ? el('div.small.muted', `드라이브 파일 ${r.cloud_later}개는 다음에 (한 번에 100개씩, 다시 누르면 이어서)`) : null,
+                    r && r.error_files && r.error_files.length ? el('details.small',
+                        el('summary', `읽지 못한 파일 ${r.errors}개 (건너뜀)`),
+                        el('ul', r.error_files.map(f => el('li', { title: f.path }, `${f.path.split('/').pop()} · ${f.error}`))),
+                        r.errors > r.error_files.length ? el('div.muted', `외 ${r.errors - r.error_files.length}개`) : null) : null,
                     j.error ? el('div.small', { style: 'color: var(--danger)' }, `⚠ ${j.error}`) : null,
                     state.folder_changed ? el('div.small', '⚠ 업무 폴더를 바꾸셨으면 [다시 읽기]를 눌러 주세요') : null,
                     el('div.row', readBtn, stopBtn),
