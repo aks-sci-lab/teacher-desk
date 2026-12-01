@@ -50,6 +50,19 @@ def ai_check(app, q, body):
         raise ApiError(400, str(e))
 
 
+@api("GET", "/api/ai/guard")
+def ai_guard(app, q, body):
+    """0.6.50 설정 ② '로컬 LLM 거치기' 상태: 이 PC 의 LM Studio 가 있는지 + 마지막 결과 (가린 글자는 없음)."""
+    out = {"last": app.db.get_meta("privacy_guard"), "local_ok": False, "local_model": ""}
+    try:
+        names = ai.models(app.config["ai_base"])
+        out["local_ok"] = bool(names)
+        out["local_model"] = app.config["ai_model"] or (names[0] if names else "")
+    except ai.AIError as e:
+        out["local_error"] = str(e)
+    return out
+
+
 @api("POST", "/api/ai/models")
 def ai_models(app, q, body):
     """AI 모델 목록: local 은 이 PC 의 LM Studio, 그 밖은 외부 API (누를 때만, 질문·자료는 보내지 않음)."""

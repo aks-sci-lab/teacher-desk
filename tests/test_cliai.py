@@ -108,6 +108,7 @@ class CliWorkTests(unittest.TestCase):
     def setUp(self):
         self.env = Env()
         self.env.db.replace_students([{"number": 7, "name": "최별빛"}])
+        self.env.config.update({"ai_local_guard": False})   # 로컬 LLM 거치기는 test_privacy 에서
 
     def tearDown(self):
         self.env.close()
@@ -158,7 +159,7 @@ class CliWorkTests(unittest.TestCase):
         with self.assertRaisesRegex(ai.AIError, "사진"):
             ai.ask("", "cli:claude_cli:", "글", images=[b"x"])
         with self.assertRaises(ValueError):
-            self.env.config.update({"ai_work_provider": "openai"})
+            self.env.config.update({"ai_work_provider": "browser"})
 
 
 class CliTelegramTests(unittest.TestCase):

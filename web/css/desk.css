@@ -407,7 +407,7 @@ dl.kvs dd { margin: 0; }
 .list .ttl { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .list .meta .dl { color: var(--c-deadline); font-weight: 700; }
 .list .meta { display: flex; gap: 8px; align-items: center; font-size: var(--t-sm); color: var(--muted); margin-top: 2px; flex-wrap: wrap; }
-/* 0.6.50 수신함 목록 맨 위 줄: 출처 · 보낸 사람(굵게) · 부서 …… 받은 때(오른쪽) */
+/* 0.6.51 수신함 목록 맨 위 줄: 출처 · 보낸 사람(굵게) · 부서 …… 받은 때(오른쪽) */
 .list .from-row { display: flex; gap: 6px; align-items: center; min-width: 0; margin-bottom: 2px; font-size: var(--t-sm); }
 .list .from-row .badge { flex: none; }
 .list .from-row .who { display: flex; gap: 5px; align-items: baseline; min-width: 0; overflow: hidden; white-space: nowrap; }
@@ -778,7 +778,7 @@ section.card + .cards, .cards { margin-top: 12px; }
 .item-title h1 { font-size: var(--t-xl); line-height: 1.35; margin: 0; word-break: keep-all; overflow-wrap: anywhere; }
 .item-title .icon-btn { margin-top: 3px; color: var(--muted); }
 .item-title input { width: 100%; font-size: var(--t-xl); font-weight: 700; }
-/* 0.6.50 열어 본 화면: 제목 아래 보낸 사람 줄 (이름 첫 글자 동그라미 + 굵은 이름 + 부서) */
+/* 0.6.51 열어 본 화면: 제목 아래 보낸 사람 줄 (이름 첫 글자 동그라미 + 굵은 이름 + 부서) */
 .item-from { display: flex; gap: 10px; align-items: center; margin: -4px 0 14px; }
 .item-from .who-avatar { flex: none; width: 36px; height: 36px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center;
     background: var(--accent-soft); color: var(--accent); font-weight: 800; font-size: 1.05em; }
@@ -1273,6 +1273,29 @@ ul.todo-list { list-style: none; margin: 0 0 6px; padding: 0; }
 .set-cli .row strong { min-width: 9em; }
 .set-cli .pill:not(.ok):not(.warn) { background: var(--line); color: var(--muted); }
 .set-bad { color: var(--danger); }
+/* 0.6.50 AI 설정: 칸 묶음(①~⑥), 보내는 곳 표, 보낼 곳 고르기 칸 */
+.ai-block { border-top: 1px solid var(--line); padding: 12px 0 4px; }
+.set-sec .ai-block:first-of-type { border-top: 0; padding-top: 4px; }
+.ai-h { margin: 0 0 2px; font-size: var(--t-md); display: flex; align-items: center; gap: 6px; }
+.ai-num { color: var(--accent); font-size: 1.15em; font-weight: 800; }
+.ai-d { margin: 0 0 8px; }
+.ai-two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 24px; }
+.ai-two > .ai-block { min-width: 0; }
+@media (max-width: 1180px) { .ai-two { grid-template-columns: 1fr; } }
+.ai-flow { display: grid; grid-template-columns: 1.7fr 1fr 1.2fr; font-size: var(--t-sm); border: 1px solid var(--line); border-radius: 8px; overflow: hidden; margin: 2px 0 8px; }
+.ai-flow > div { padding: 5px 10px; border-top: 1px solid var(--line); min-width: 0; }
+.ai-flow > .h { background: var(--bg); color: var(--muted); font-weight: 700; border-top: 0; }
+.ai-flow > .foot { grid-column: 1 / -1; color: var(--muted); }
+.ai-tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-bottom: 10px; }
+.ai-tiles.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@media (max-width: 900px) { .ai-tiles, .ai-tiles.two { grid-template-columns: 1fr; } }
+.ai-local > div > .ai-block:first-of-type { border-top: 0; }
+.ai-tile { display: flex; gap: 8px; align-items: flex-start; border: 1px solid var(--line-strong); border-radius: 10px; padding: 9px 11px; cursor: pointer; }
+.ai-tile.on { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); background: var(--accent-soft); }
+.ai-tile input { margin-top: 3px; }
+.ai-tile-t { display: flex; flex-direction: column; gap: 2px; }
+.ai-sub { display: flex; gap: 14px; flex-wrap: wrap; }
+
 .set-badge { display: inline-block; margin-left: 6px; padding: 0 8px; border-radius: 999px; background: var(--surface-2); color: var(--muted); font-size: var(--t-sm); font-weight: 600; vertical-align: middle; }
 .set-code { font-size: var(--t-xl); font-weight: 800; user-select: all; }
 .set-steps { margin: 0 0 12px; padding-left: 1.3em; }

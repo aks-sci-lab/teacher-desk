@@ -145,7 +145,7 @@ class RefPartsTests(unittest.TestCase):
         out = folderdoc.compact_materials(NoDB(), [], "회의록", ["가짜하나"],
                                           extras=[{"name": "텔레그램 글 1", "text": "가짜하나 발표\n버스 2대"}])
         self.assertIn("버스 2대", out)                                       # 작업 낱말과 겹치지 않아도 통째로
-        self.assertIn("○○○○ 발표", out)
+        self.assertIn("[학생1] 발표", out)
 
     def test_ask_with_image(self):
         f = Fake()

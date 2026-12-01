@@ -347,7 +347,7 @@ export function localModelField() {
     return item('AI 모델 이름 고르기 목록 LM Studio 모델 선택',
         el('div.field', el('span', 'AI 모델'), picker,
             el('label.field', el('span', '목록에 없으면 직접 입력 (다운로드한 모델의 고정 이름)'), input),
-            el('p.small.muted', '브리핑·수신함 요약, AI 검색, 문서 작성, 텔레그램 질문 모두 이 모델을 씁니다.')));
+            el('p.small.muted', '업무자료 AI 가 \'이 PC 만\' 일 때의 요약·검색·문서 작성, 로컬 거치기, 사진 읽기, 일반 질문 \'LM Studio\' 가 모두 이 모델을 씁니다.')));
 }
 
 // LM Studio [연결 확인]

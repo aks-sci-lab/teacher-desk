@@ -497,7 +497,7 @@ def analyze(text, ref=None, title=None):
     }
 
 
-# ---- 보낸 사람 (수신함 목록·열어 본 화면에 크게 보이게, 0.6.50) ----
+# ---- 보낸 사람 (수신함 목록·열어 본 화면에 크게 보이게, 0.6.51) ----
 
 P_MEMO_FROM = re.compile(r"\(보낸 사람:\s*([^\n]*?)\)\s*$")
 P_MEMO_TO = re.compile(r"\(받는 사람:\s*([^\n]*?)\)\s*$")
