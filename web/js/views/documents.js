@@ -3,6 +3,7 @@ import { api } from '../api.js';
 import { el, clear, guarded, toast, download } from '../ui.js';
 import { registerView, openTab } from '../shell.js';
 import { saveSettings } from '../store.js';
+import { openHwpEditor, pickForm, pickLocal } from './hwpedit.js';
 
 let poll = null;
 let orgPoll = null;
@@ -268,7 +269,7 @@ export function openDocuments(opts = {}) {
                 if (r && r.kind === 'draft' && !running) {
                     clear(resultBox, el('div.card',
                         el('h3', '만든 문서'),
-                        el('p', el('b', r.file), ' ', el('button.btn.small.primary', { onclick: guarded(() => saveOutput(r.file)) }, '받기')),
+                        el('p', el('b', r.file), ' ', el('button.btn.small.primary', { onclick: guarded(() => saveOutput(r.file)) }, '받기'), /\.hwpx?$/i.test(r.file) && el('button.btn.small', { onclick: () => openHwpEditor({ output: r.file }) }, '✎ 편집기로')),
                         el('p.small', `AI 에 보낸 글 ${r.prompt_chars.toLocaleString()}자 (참고 자료 ${r.materials_chars.toLocaleString()}자)`),
                         r.filled && el('ul.list', r.filled.map(x => el('li', el('span.ttl', `${x.id} [${x.label}]`), el('span.meta', x.text)))),
                         r.not_filled && r.not_filled.length > 0 && el('p.small', `채우지 못한 칸: ${r.not_filled.join(', ')}`),
@@ -298,12 +299,17 @@ export function openDocuments(opts = {}) {
                 renderJob();
                 await renderForm();
                 clear(outputs, state.outputs.length ? el('ul.list', state.outputs.map(o => el('li',
-                    el('span.ttl', o.name), el('span.meta', o.at, ' ', el('button.btn.small', { onclick: guarded(() => saveOutput(o.name)) }, '받기')))))
+                    el('span.ttl', o.name), el('span.meta', o.at, ' ', el('button.btn.small', { onclick: guarded(() => saveOutput(o.name)) }, '받기'), /\.hwpx?$/i.test(o.name) && el('button.btn.small', { onclick: () => openHwpEditor({ output: o.name }) }, '✎ 편집기로')))))
                     : el('div.empty', '아직 만든 문서가 없습니다'));
             };
 
             pane.append(el('div', { style: 'padding: 16px; max-width: 860px' },
                 el('h2', '문서 작성'),
+                el('div.card', el('h3', '✎ 한글 편집기'),
+                    el('p.small', '한글 파일을 쪽 모양 그대로 보면서 글·표를 고치고 새 이름(_고침)으로 저장합니다. 원본은 바뀌지 않아요.'),
+                    el('div.row', { style: 'position: relative; gap: 6px' },
+                        el('button.btn.small.primary', { onclick: guarded(e => pickForm(e.currentTarget)) }, '📄 양식에서 시작'),
+                        el('button.btn.small', { onclick: () => pickLocal() }, '내 PC 파일 열기'))),
                 el('p.small', '업무 폴더의 한글·PDF·워드·엑셀 파일을 읽어 두고, 할 작업을 적으면 관련 파일을 찾아 문서를 만듭니다. '
                     + 'AI 는 설정 → AI 의 \'업무자료 AI\' 가 맡습니다 (기본은 이 PC 의 LM Studio, 학생 이름은 가려서 보냄).'),
                 el('div.card', el('h3', '① 업무 폴더'),
