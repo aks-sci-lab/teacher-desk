@@ -290,6 +290,7 @@ function activate(id) {
 export function closeTab(id) {
     const tab = tabs.get(id);
     if (!tab) return;
+    if (tab.spec.beforeClose?.() === false) return;   // 저장 안 한 것이 있으면 물어보고 그대로 둘 수 있게 (한글 편집기)
     tab.spec.onClose?.();
     tab.head.remove();
     tab.pane.remove();

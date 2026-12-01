@@ -6,6 +6,7 @@ import { api } from '../api.js';
 import { el, clear, guarded, toast } from '../ui.js';
 import { registerView, openTab, showView } from '../shell.js';
 import { renderTidy } from './tidy.js';
+import { openHwpEditor } from './hwpedit.js';
 
 const KIND_LABEL = { year: '학년도', category: '폴더', work: '업무', user: '내 태그', word: '낱말' };
 const SHOW_TAGS = 8;
@@ -143,6 +144,8 @@ export function openFiles(opts = {}) {
                         el('div.fx-acts',
                             state?.can_open && el('button.btn.small.primary', { onclick: openFile(f.path, false) }, '열기'),
                             state?.can_open && el('button.btn.small', { onclick: openFile(f.path, true) }, '폴더'),
+                            /\.hwpx?$/i.test(f.path) && el('button.btn.small', { title: '앱 안 한글 편집기로 (원본은 그대로, _고침 으로 저장)',
+                                onclick: e => { e.stopPropagation(); openHwpEditor({ path: f.path, name: f.name }); } }, '✎ 편집기'),
                             el('button.btn.small', { 'aria-expanded': String(openPath === f.path) }, openPath === f.path ? '접기' : '자세히'))));
                 if (openPath === f.path) row.append(detailBox(f.path));
                 return row;

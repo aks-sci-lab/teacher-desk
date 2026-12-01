@@ -24,6 +24,23 @@ const FOLDER_KEY = 'desk.dock.folder';
 const SCREEN_LIMIT = 12000;   // 서버가 업무자료 AI 에 맞춰 다시 자름 (LM Studio 6,000자 · CLI 12,000자)
 const CONV_KEY = 'desk.dock.conv';
 
+// 0.6.46 한글 편집기가 앞에 있으면 고른 칸을 알려 줌: { label, key, text, empty[], title, context, insert(text), insertByLabel(label, text) }
+let helper = null;
+let helperRender = null;
+export function setDockHelper(h) { helper = h; helperRender?.(); }
+
+// 편집기 칸 도움 질문 (업무자료 AI 로만 — 문서 글이라서). 답은 [칸에 넣기] 를 눌러야 문서에 들어감
+const HELP = {
+    polish: ['문장 다듬기', '[고른 칸]의 글을 학교 문서에 맞게 자연스럽게 다듬어 줘. 사실·날짜·숫자·이름은 바꾸지 마. 다듬은 글만 답해 (설명·따옴표 없이). 여러 줄이면 줄을 그대로 살려.'],
+    fill: ['빈칸 채우기', '[고른 칸]에 들어갈 글을 문서의 다른 칸과 참고 자료를 보고 써 줘. 자료에 없는 날짜·이름·숫자는 지어내지 말고 (확인 필요)라고 써. 칸에 넣을 글만 답해 (설명 없이).'],
+    short: ['짧게', '[고른 칸]의 글을 뜻은 그대로 두고 짧게 줄여 줘. 줄인 글만 답해 (설명 없이).'],
+    formal: ['공문체로', '[고른 칸]의 글을 개조식 공문체(~함, ~임, ~예정)로 바꿔 줘. 바꾼 글만 답해 (설명 없이).'],
+    all: ['빈칸 전부', '이 문서의 빈칸에 들어갈 글을 문서의 다른 칸과 참고 자료를 보고 써 줘. 자료에 없는 날짜·이름·숫자는 (확인 필요)라고 써. '
+        + '한 칸에 한 줄씩 "칸이름: 넣을 글" 모양으로만 답해. 채울 빈칸: '],
+};
+const cleanAnswer = t => String(t || '').trim().replace(/^```\w*\n?|```$/g, '').replace(/^(다듬은|줄인|바꾼|넣을)\s*글\s*[:：]\s*/, '')
+    .replace(/^["'“”‘’「」]+|["'“”‘’「」]+$/g, '').trim();
+
 const turns = [];   // { q, a, screen: true/false } — 화면을 같이 보낸 대화는 화면 질문에만, 일반 질문은 일반 질문에만 붙임
 let busy = false;
 const newConv = () => `c${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
@@ -97,7 +114,9 @@ export function fileRow(f, canOpen = true) {
         f.tags && f.tags.length > 0 && el('div.dock-file-tags', f.tags.filter(t => t.kind !== 'year').slice(0, 5).map(t => el('span.tag-chip', `#${t.tag}`))),
         canOpen && el('div.dock-file-btns',
             el('button.btn.small', { type: 'button', onclick: e => openFile(f.path, false, e.target) }, '열기'),
-            el('button.btn.small', { type: 'button', onclick: e => openFile(f.path, true, e.target) }, '폴더에서 보기')));
+            el('button.btn.small', { type: 'button', onclick: e => openFile(f.path, true, e.target) }, '폴더에서 보기'),
+            /\.hwpx?$/i.test(f.path) && el('button.btn.small', { type: 'button', title: '앱 안 한글 편집기로 열기',
+                onclick: async () => (await import('./views/hwpedit.js')).openHwpEditor({ path: f.path, name: f.name }) }, '✎ 편집기로')));
 }
 
 function build() {
@@ -120,6 +139,7 @@ function build() {
     const consentLabel = el('label.check.dock-opt', consent, el('span', '공개 질문이며 외부 전송을 확인했습니다 (매번)'));
     const question = el('textarea', { rows: 3, maxLength: 2000, placeholder: '질문 입력 · Enter 보내기, Shift+Enter 줄 바꿈', 'aria-label': 'AI 에게 질문' });
     const send = el('button.btn.primary.small', { type: 'button' }, '보내기');
+    const helperBox = el('div.dock-helper', { hidden: true });
     const status = el('span.dock-status.small.muted', { role: 'status' });
 
     const generalProvider = () => store.settings.ai_provider || 'local';
@@ -210,6 +230,61 @@ function build() {
         return true;
     };
 
+    // 편집기 칸 도움: 고른 칸 + 문서 칸 목록을 화면 글로 보내고, 답 아래 [칸에 넣기]
+    const askHelper = async kind => {
+        const h = helper;
+        if (!h || busy) return;
+        const [label, prompt] = HELP[kind];
+        const q = kind === 'all' ? prompt + (h.empty.join(', ') || '(없음)') : prompt;
+        bubble('me', `✎ ${h.label}: ${label}`, `📄 ${h.title} 함께 보냄`);
+        const pending = bubble('ai', '답을 만드는 중…');
+        pending.node.classList.add('wait');
+        busy = true;
+        send.disabled = true;
+        try {
+            const r = await api.post('/api/ai/chat', { question: q, screen: h.context.slice(0, SCREEN_LIMIT), view: h.title, history: [], folder: withFolder.checked });
+            const answer = cleanAnswer(r.text);
+            pending.node.classList.remove('wait');
+            saveTurn(`✎ ${h.label}: ${label}`, answer, { screen: true, note: r.model || '' });
+            if (kind === 'all') {
+                pending.body.textContent = '빈칸에 넣을 글이에요. 하나씩 보고 넣으세요.';
+                const lines = answer.split('\n').map(x => x.replace(/^[-*·\s]+/, '').match(/^\[?([^:：\]]{1,20})\]?\s*[:：]\s*(.+)$/)).filter(Boolean);
+                for (const [, name, val] of lines) {
+                    const want = name.replace(/\s/g, '');
+                    const lab = h.empty.find(x => x.replace(/\s/g, '') === want);
+                    if (!lab) continue;
+                    const put = el('button.btn.small', { type: 'button', onclick: () => {
+                        if (h.insertByLabel(lab, val.trim())) { put.disabled = true; put.textContent = '넣었음'; }
+                    } }, '넣기');
+                    pending.node.append(el('div.dock-fill', el('div', el('b', lab), el('div', val.trim())), put));
+                }
+                if (!pending.node.querySelector('.dock-fill')) pending.body.textContent = answer;
+            } else {
+                pending.body.textContent = answer;
+                const put = el('button.btn.small.primary', { type: 'button', onclick: () => {
+                    if (h.insert(answer, h.key)) { put.disabled = true; put.textContent = '넣었음'; }
+                } }, '칸에 넣기');
+                pending.node.append(el('div.hwp-row', put));
+            }
+            pending.node.append(el('div.dock-note', `${r.model ? `${r.model} · ` : ''}AI 답은 틀릴 수 있어요 · 넣은 뒤에도 [되돌리기] 됨`));
+        } catch (e) {
+            pending.node.classList.remove('wait');
+            pending.node.classList.add('err');
+            pending.body.textContent = e.message || String(e);
+        } finally {
+            busy = false;
+            send.disabled = false;
+            log.scrollTop = log.scrollHeight;
+        }
+    };
+    helperRender = () => {
+        helperBox.hidden = !helper;
+        if (!helper) return;
+        clear(helperBox, el('div', '✎ 고른 칸: ', el('b', helper.label)),
+            el('div.hwp-row', Object.entries(HELP).filter(([k]) => k !== 'all' || helper.empty.length)
+                .map(([k, [label]]) => el('button.btn.small', { type: 'button', onclick: () => askHelper(k) }, label))));
+    };
+
     const ask = async () => {
         const text = question.value.trim();
         if (!text || busy) return;
@@ -232,6 +307,7 @@ function build() {
         question.value = '';
         const confirmed = consent.checked;
         consent.checked = false;
+        const target = screen ? helper : null;   // 보낼 때의 칸 — 답 기다리는 동안 다른 칸으로 옮겨도 이 칸에 넣음 (리뷰 반영)
         const pending = bubble('ai', '답을 만드는 중…');
         pending.node.classList.add('wait');
         busy = true;
@@ -257,6 +333,13 @@ function build() {
             saveTurn(text, answer, { screen, note: [model, notes].filter(Boolean).join(' · ') });
             pending.node.classList.remove('wait');
             pending.body.textContent = answer;
+            const h = target;
+            if (h) {
+                const put = el('button.btn.small', { type: 'button', onclick: () => {
+                    if (h.insert(cleanAnswer(answer), h.key)) { put.disabled = true; put.textContent = '넣었음'; }
+                } }, `'${h.label}' 칸에 넣기`);
+                pending.node.append(el('div.hwp-row', put));
+            }
             if (sources.length) {
                 pending.node.append(el('div.dock-note', '📁 함께 읽은 업무 폴더 파일'),
                     el('ul.dock-files', sources.map(f => fileRow(f, true))));
@@ -344,7 +427,7 @@ function build() {
             el('header.dock-head', el('h2', 'AI 채팅'), el('div.dock-actions', reset, historyBtn, gear, fold)),
             historyBox,
             log,
-            el('div.dock-input', el('div.dock-opts', screenLabel, folderLabel, consentLabel), where, question,
+            el('div.dock-input', helperBox, el('div.dock-opts', screenLabel, folderLabel, consentLabel), where, question,
                 el('div.dock-send', status, send))));
 
     on('state', () => {
@@ -368,6 +451,7 @@ function build() {
 }
 
 build();
+helperRender?.();
 
 // 접힌 상태에서도 Ctrl+Shift+Space 로 펴고 입력 칸으로
 window.addEventListener('keydown', e => {
