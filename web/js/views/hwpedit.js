@@ -213,6 +213,8 @@ class Editor {
         clear(this.pane, this.wrap);
         this.place(barPlace(), true);
         this.desk.addEventListener('click', e => { if (e.target === this.desk) this.closeBox(); });
+        let spyQueued = false;
+        this.desk.addEventListener('scroll', () => { if (!spyQueued) { spyQueued = true; requestAnimationFrame(() => { spyQueued = false; this.spy(); }); } }, { passive: true });
         this.pane.addEventListener('keydown', e => this.key(e));
         this.refreshTools();
     }
@@ -568,18 +570,32 @@ class Editor {
         const q = (this.findBox.value || '').trim();
         const row = (s, name, text, level = 1) => el(`button.hwp-slot.lv${level}`, { type: 'button', dataset: { key: s.key },
             onclick: () => this.select(s.key, true), ondblclick: () => this.edit(s) },
-            el('b', name, this.changed(s) ? el('span.hwp-mark', ' · 고침') : null), text != null ? el('span', text) : null);
+            el('b', name), text != null ? el('span', text) : null);   // 고친 곳은 문서 위 연한 색으로만 표시
         if (q) {
             const hits = this.slots.filter(s => !s.isLabel && `${slotLabel(s)} ${s.text}`.includes(q));
             clear(this.list, el('p.small.muted', hits.length ? `'${q}' 찾은 곳 ${hits.length}군데` : `'${q}' 는 문서에 없어요`),
                 ...hits.map(s => row(s, slotLabel(s), s.text.replace(/\n/g, ' / ').trim() || '(빈칸)')));
         } else {
             const idx = this.indexEntries();
-            clear(this.list, ...(idx.length ? idx.map(e => row(e.s, e.name,
-                e.kind === '표' ? (e.s.text.replace(/\n/g, ' / ').trim() || '(빈칸)') : null, e.level))
+            this.index = idx;
+            clear(this.list, ...(idx.length ? idx.map(e => row(e.s, e.name, null, e.level))
                 : [el('p.small.muted', '제목·번호 항목·표 칸 이름이 없는 문서예요. 문서를 직접 눌러 고치세요.')]));
         }
         this.mark();
+        this.spy();
+    }
+
+    // 지금 보고 있는 자리의 색인 항목에 표시 (스크롤할 때마다)
+    spy() {
+        if (!this.index?.length || (this.findBox.value || '').trim()) return;
+        const pages = this.desk.querySelectorAll('.hwp-page');
+        const top = this.desk.scrollTop + 60;
+        let here = this.index[0];
+        for (const e of this.index) {
+            const pg = pages[e.s.page];
+            if (pg && pg.offsetTop + e.s.y1 * this.scale <= top) here = e; else if (pg) break;
+        }
+        for (const b of this.list.querySelectorAll('.hwp-slot')) b.classList.toggle('here', b.dataset.key === here.s.key);
     }
 
     status() {

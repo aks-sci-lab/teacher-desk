@@ -1823,3 +1823,5 @@ mark { background: #fff1a8; color: inherit; border-radius: 3px; padding: 0 1px; 
 .hwp-slot.lv1 b, .hwp-slot.lv2 b { font-size: var(--t-sm); font-weight: 500; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .hwp-slot span { color: var(--muted); font-size: var(--t-xs); }
 .hwp-slots summary .muted { font-weight: 400; }
+.hwp-slot.here { box-shadow: inset 3px 0 0 var(--accent); }
+.hwp-slot.here b { color: var(--accent); }
