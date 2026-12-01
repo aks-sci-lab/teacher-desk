@@ -52,7 +52,7 @@ def ai_check(app, q, body):
 
 @api("GET", "/api/ai/guard")
 def ai_guard(app, q, body):
-    """0.6.46 설정 ② '로컬 LLM 거치기' 상태: 이 PC 의 LM Studio 가 있는지 + 마지막 결과 (가린 글자는 없음)."""
+    """0.6.50 설정 ② '로컬 LLM 거치기' 상태: 이 PC 의 LM Studio 가 있는지 + 마지막 결과 (가린 글자는 없음)."""
     out = {"last": app.db.get_meta("privacy_guard"), "local_ok": False, "local_model": ""}
     try:
         names = ai.models(app.config["ai_base"])

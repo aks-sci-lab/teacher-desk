@@ -165,6 +165,6 @@ class ApiTests(ApiBase):
         self.assertEqual(st, 200, r)
         self.assertNotIn("가짜3", sent["prompt"])
         self.assertNotIn("010-1111-0003", sent["prompt"])
-        self.assertIn("가짜3", r["summary"])   # 0.6.46 답은 이 PC 안에서 이름을 되돌려 보여 줌 (보낸 글에는 없음)
+        self.assertIn("가짜3", r["summary"])   # 0.6.50 답은 이 PC 안에서 이름을 되돌려 보여 줌 (보낸 글에는 없음)
         self.env.config.values["ai_base"] = "http://example.com/v1"
         self.assertEqual(self.req("POST", "/api/class/calllog/summarize", {"text": "x"})[0], 400)   # 이 PC 가 아닌 AI 는 거부

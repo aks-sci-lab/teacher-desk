@@ -22,7 +22,7 @@
   - 구글 캘린더로 일정 보내기(기본 끔, `desk/gcal.py`).
   - 구글 드라이브 암호화 동기화·백업(기본 끔, `drive.appdata` 만, 복구 키는 이 PC config.json 에만, `desk/cloudsync.py`).
   - 자세한 범위는 `docs/DESIGN.md` 의 해당 항목.
-- **AI**: 업무자료를 쓰는 AI 는 기본 **이 PC 의 LM Studio(127.0.0.1)**. 선생님이 설정 '업무자료 AI' 를 외부 CLI(Claude Code·Gemini·Codex, 본인 로그인) 또는 API 키(OpenAI·Claude·Gemini·OpenAI 호환 https 주소)로 고르면 그리로 보낼 수 있다(2026-11-27 CLI, 2026-12-01 API 선생님 허용). 외부로 갈 때는 `ai.ask` 한 곳에서 `desk/privacy.py` 로 가린다: 학생 명단 이름 → `[학생N]`, 전화·주민번호·이메일 규칙 가림은 늘, '로컬 LLM 거치기'(`ai_local_guard`)를 켜면 이 PC 의 LM Studio 가 더 찾아 가림(없으면 규칙만). 답의 자리표는 이 PC 안에서만 되돌린다(만든 문서 파일은 ○○○ 그대로). 사진 읽기는 늘 LM Studio. 일반 질문(공개 자료만, 외부면 매번 동의)은 따로 `ai_provider`. 명령 알아듣기·날짜 계산은 규칙 기반(`desk/assist.py`).
+- **AI**: 업무자료 AI(설정 '업무자료 AI')는 외부 CLI(Claude Code·Gemini·Codex, 본인 로그인, 새 설치 기본) 또는 API 키(OpenAI·Claude·Gemini·OpenAI 호환 https 주소)로 보낼 수 있다(2026-11-27 CLI, 2026-12-01 API 선생님 허용). 이 PC 의 LM Studio(127.0.0.1)는 고급 사용자용 선택. 외부로 갈 때는 `ai.ask` 한 곳에서 `desk/privacy.py` 로 가린다: 학생 명단 이름 → `[학생N]`, 전화·주민번호·이메일 규칙 가림은 늘, '로컬 LLM 거치기'(`ai_local_guard`, 고급, 기본 끔)를 켜면 이 PC 의 LM Studio 가 더 찾아 가림(없으면 규칙만). 답의 자리표는 이 PC 안에서만 되돌린다(만든 문서 파일은 ○○○ 그대로). 사진 읽기는 늘 LM Studio. 일반 질문(공개 자료만, 외부면 매번 동의)은 따로 `ai_provider`. 명령 알아듣기·날짜 계산은 규칙 기반(`desk/assist.py`).
 - 서버는 `127.0.0.1` 전용, 토큰·Host·Origin 검사.
 - 빌드 도구 없음. Python 은 표준 라이브러리만(선택: PDF `pypdf`, 드라이브 동기화 `cryptography` — 없으면 그 기능만 꺼짐). 화면 외부 라이브러리는 CDN(jsdelivr)만.
 - `.bat` 은 CP949·CRLF, `if ( … )` 안 echo 에 괄호 금지(`tests/test_bats.py`).

@@ -1,4 +1,4 @@
-"""0.6.46 외부 AI 로 보내기 전 가리기(규칙 + 로컬 LLM 거치기)와 답 되돌리기."""
+"""0.6.50 외부 AI 로 보내기 전 가리기(규칙 + 로컬 LLM 거치기)와 답 되돌리기."""
 
 import json
 import unittest
@@ -15,7 +15,7 @@ class PrivacyTests(unittest.TestCase):
         self.env = Env()
         self.env.db.replace_students([{"number": 7, "name": "최별빛"}, {"number": 3, "name": "강하늘"}])
         self.env.config.update({"ai_enabled": True, "ai_work_provider": "compat", "ai_compat_base": "https://openrouter.ai/api/v1",
-                                "ai_compat_model": "openai/gpt-5-mini", "ai_compat_key": "k-123"})
+                                "ai_compat_model": "openai/gpt-5-mini", "ai_compat_key": "k-123", "ai_local_guard": True})
         self.env.config.values["ai_model"] = "gemma"
 
     def tearDown(self):
@@ -96,6 +96,21 @@ class PrivacyTests(unittest.TestCase):
                           db=self.env.db)
         self.assertNotIn("강하늘", lm.call_args.args[2])
         self.assertEqual(text, "강하늘 결석")
+
+    def test_new_install_defaults_to_external_without_local_guard(self):
+        """0.6.50 선생님 "기본은 로컬 ai 사용 안하게, 고급 사용자만": 새 설치는 CLI, 로컬 거치기 끔. 저장된 local 은 그대로."""
+        from desk.config import Config
+        fresh = Config(self.env.config.path.parent / "fresh.json")
+        self.assertEqual(fresh["ai_work_provider"], "claude_cli")
+        self.assertEqual(fresh["ai_provider"], "claude_cli")
+        self.assertFalse(fresh["ai_local_guard"])
+        old = self.env.config.path.parent / "old.json"
+        old.write_text(json.dumps({"ai_work_provider": "local", "ai_provider": "local"}), encoding="utf-8")
+        self.assertEqual(Config(old)["ai_work_provider"], "local")
+        with patch("desk.ai._ask_lm") as lm, patch("desk.cliai.ask", return_value="ok") as cli:
+            self.assertEqual(ai.ask("", ai.pick_model(fresh), "최별빛", db=self.env.db), "ok")
+        lm.assert_not_called()                                    # 로컬 거치기 끔: LM Studio 를 부르지 않음
+        self.assertNotIn("최별빛", cli.call_args.args[2])
 
     def test_compat_base_must_be_https(self):
         with self.assertRaises(ValueError):

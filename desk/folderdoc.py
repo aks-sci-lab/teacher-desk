@@ -594,7 +594,7 @@ def make_document(db, config, task, paths, form=None, fmt="docx", out_dir=None, 
             raise FolderDocError("서식에서 채울 칸을 찾지 못했습니다 (표의 이름 칸 옆 빈칸이나 {{자리표시}} 가 필요합니다)")
         prompt = formfill.FILL_INSTRUCTION.format(today=f"{today:%Y-%m-%d}", task=task,
                                                   slots=formfill.slot_lines(fields), materials=materials)
-        answer = ai.blank_names(ai.unmask_names(ask(ai.mask_names(prompt, names), formfill.FILL_SYSTEM, 900), names), names)   # 문서 파일은 텔레그램으로도 나가므로 ○○○ 그대로 (0.6.46)
+        answer = ai.blank_names(ai.unmask_names(ask(ai.mask_names(prompt, names), formfill.FILL_SYSTEM, 900), names), names)   # 문서 파일은 텔레그램으로도 나가므로 ○○○ 그대로 (0.6.50)
         values = formfill.parse_answer(answer, {x["id"] for x in fields})
         if not values:
             raise FolderDocError("AI 답에서 채울 내용을 찾지 못했습니다. 다시 해 보거나 작업 내용을 더 자세히 적어 주세요")

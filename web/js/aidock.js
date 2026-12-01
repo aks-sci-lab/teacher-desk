@@ -123,13 +123,13 @@ function build() {
     const send = el('button.btn.primary.small', { type: 'button' }, '보내기');
     const status = el('span.dock-status.small.muted', { role: 'status' });
 
-    const generalProvider = () => store.settings.ai_provider || 'local';
+    const generalProvider = () => store.settings.ai_provider || 'claude_cli';
     const refresh = () => {
         const s = store.settings || {};
         const screen = withScreen.checked || withFolder.checked;   // 업무자료(화면·업무 폴더)는 업무자료 AI 로만
         const g = generalProvider();
         if (screen) {
-            const w = s.ai_work_provider || 'local';
+            const w = s.ai_work_provider || 'claude_cli';
             where.textContent = `보낼 곳: ${WORK[w] || w} · ${w === 'local' ? '학생 이름 가림' : '개인정보 가려서 보냄'}` + (s.ai_enabled ? '' : ' · ⚠ 설정 → AI 에서 AI 쓰기가 꺼져 있음');
         } else {
             where.textContent = `보낼 곳: ${GENERAL[g] || g} · 일반 질문 (화면·업무 폴더·앞 대화 안 보냄)`;

@@ -26,7 +26,7 @@ class SideChatTests(unittest.TestCase):
         self.assertNotIn("김민준", prompt)
         self.assertNotIn("이서연", prompt)
         self.assertIn("2026-11-30(월)", prompt)
-        self.assertEqual(text, "김민준 학생 상담 12/3(목)")   # 0.6.46 답은 이 PC 안에서 이름 그대로
+        self.assertEqual(text, "김민준 학생 상담 12/3(목)")   # 0.6.50 답은 이 PC 안에서 이름 그대로
         self.assertEqual(model, "gemma")
 
     def test_limits(self):

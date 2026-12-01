@@ -1,4 +1,4 @@
-"""외부 AI 로 보내기 전 개인정보 가리기 · 답에서 되돌리기 (0.6.46, 선생님 2026-12-01).
+"""외부 AI 로 보내기 전 개인정보 가리기 · 답에서 되돌리기 (0.6.50, 선생님 2026-12-01).
 
 선생님 결정: "로컬 llm이 개인정보를 판단한 다음 개인정보만 가리고 외부 ai로 보내려는 생각이야.
 로컬을 거치냐 거치지 않냐의 옵션과 외부 AI를 cli 방식과 api 방식으로 구현".
@@ -145,7 +145,7 @@ def protect(text, config, db=None, students=None, ask=None):
         students = [s["name"] for s in db.students()] if db is not None else []
     masker = Masker(students)
     text = masker.rules(text)
-    if config is not None and _get(config, "ai_local_guard", True):
+    if config is not None and _get(config, "ai_local_guard", False):
         text = local_guard(masker, text, config, db, ask)
     return text, masker
 

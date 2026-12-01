@@ -50,16 +50,18 @@ DEFAULTS = {
     "ai_base": "http://127.0.0.1:1234/v1",
     "ai_model": "",                # LM Studio 모델 (비우면 불러온 첫 모델). 업무자료 AI 가 CLI 여도 사진 읽기·일반 질문 '로컬' 은 이것
     "ai_input_size": "normal",     # normal: 14000자 / short: 6000자 (짧으면 빠름)
-    "ai_provider": "local",       # 일반 질문 전용 (업무자료는 아래 ai_work_provider)
+    # 0.6.50 선생님 "기본은 로컬 ai 사용 안하게 하는거고 고급 사용자만 로컬 ai": 새로 설치하면 외부(CLI) 기본.
+    # config.json 에 이미 저장된 값(예전 기본 local)은 그대로 둠 — 지금 LM Studio 를 쓰는 PC 는 바뀌지 않음.
+    "ai_provider": "claude_cli",  # 일반 질문 전용 (업무자료는 아래 ai_work_provider)
     "ai_openai_model": "",
     "ai_anthropic_model": "",
     "ai_gemini_model": "",
     # 0.6.24 업무자료 AI(쪽지·공문 요약, AI 검색, 문서 작성, 사진 빼고)를 어디로: local = 이 PC 의 LM Studio,
     # 또는 claude_cli·gemini_cli·codex_cli (선생님이 2026-11-27 업무자료를 밖으로 보내는 것을 허용, 학생 이름은 그대로 가림)
-    "ai_work_provider": "local",   # 0.6.46 API 도: openai·anthropic·gemini·compat (OpenAI 호환 주소)
-    # 0.6.46 외부(CLI·API)로 보내기 전 이 PC 의 LM Studio 가 개인정보를 더 찾아 가림 (없거나 꺼져 있으면 규칙 가림만)
-    "ai_local_guard": True,
-    "ai_compat_base": "",          # 0.6.46 OpenAI 호환 주소 (https 만, 예: https://openrouter.ai/api/v1)
+    "ai_work_provider": "claude_cli",   # local(고급) · CLI · 0.6.50 API: openai·anthropic·gemini·compat (OpenAI 호환 주소)
+    # 0.6.50 외부(CLI·API)로 보내기 전 이 PC 의 LM Studio 가 개인정보를 더 찾아 가림 (없거나 꺼져 있으면 규칙 가림만)
+    "ai_local_guard": False,       # 고급 사용자만 (노트북에 LM Studio 를 깐 경우)
+    "ai_compat_base": "",          # 0.6.50 OpenAI 호환 주소 (https 만, 예: https://openrouter.ai/api/v1)
     "ai_compat_model": "",
     "ai_compat_key": "",
     "ai_chat_save": True,          # 0.6.38 오른쪽 AI 채팅창 대화를 이 PC(desk.db)에 저장해 이어 쓰기 (화면 글은 저장 안 함)

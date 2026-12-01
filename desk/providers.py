@@ -11,7 +11,7 @@ from . import ai, applog, cliai
 PROVIDERS = {"local": "로컬", "browser": "브라우저 내장", "openai": "OpenAI",
              "anthropic": "Claude", "gemini": "Gemini", "compat": "OpenAI 호환",
              "claude_cli": "Claude Code CLI", "gemini_cli": "Gemini CLI", "codex_cli": "Codex CLI"}
-EXTERNAL = {"openai", "anthropic", "gemini", "compat"}   # API 키로 부르는 외부 AI (compat = OpenAI 호환 주소, 0.6.46)
+EXTERNAL = {"openai", "anthropic", "gemini", "compat"}   # API 키로 부르는 외부 AI (compat = OpenAI 호환 주소, 0.6.50)
 CLI = set(cliai.TOOLS)                         # 0.6.24 이 PC 에 설치·로그인한 명령줄 AI (이것도 외부로 나감)
 
 
@@ -154,7 +154,7 @@ def ask(db, config, question, *, provider=None, confirmed=False):
 
 
 def compat_base(config):
-    """0.6.46 OpenAI 호환 주소 (OpenRouter 등). https 만, 끝의 / 는 뺌."""
+    """0.6.50 OpenAI 호환 주소 (OpenRouter 등). https 만, 끝의 / 는 뺌."""
     base = (config["ai_compat_base"] or "").strip().rstrip("/")
     check_compat_base(base)
     return base
@@ -167,7 +167,7 @@ def check_compat_base(base):
 
 
 def api_chat(config, provider, model, system, prompt, max_tokens=1600, timeout=90):
-    """API 키로 외부 AI 에 한 번 묻고 글만 돌려줌. 일반 질문과 업무자료 AI(0.6.46, 가린 뒤)가 같이 씀."""
+    """API 키로 외부 AI 에 한 번 묻고 글만 돌려줌. 일반 질문과 업무자료 AI(0.6.50, 가린 뒤)가 같이 씀."""
     if provider not in EXTERNAL:
         raise ai.AIError("AI 사용 방식이 잘못되었습니다.")
     key = config[f"ai_{provider}_key"]

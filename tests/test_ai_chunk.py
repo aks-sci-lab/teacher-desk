@@ -73,7 +73,7 @@ class ChunkSummaryTests(unittest.TestCase):
         self.assertIn("30번 문단", "".join(prompts))                    # 뒷부분까지 읽음 (예전에는 앞 3,500자만)
         self.assertIn("조각으로 나눠 읽은 메모", prompts[-1])
         self.assertIn("(1/", prompts[-1])                               # 마지막 요청은 조각 메모를 모음
-        self.assertIn("김민준", row["ai_summary"])                      # 0.6.46 답의 자리표·이름은 이 PC 안에서 되돌려 보여 줌
+        self.assertIn("김민준", row["ai_summary"])                      # 0.6.50 답의 자리표·이름은 이 PC 안에서 되돌려 보여 줌
         self.assertIn(f"{pieces}조각으로 나눠", row["ai_summary"])
         self.assertNotIn("읽지 못함", row["ai_summary"])
         self.assertTrue(all(r["max_tokens"] <= 500 for r in self.lm.requests))

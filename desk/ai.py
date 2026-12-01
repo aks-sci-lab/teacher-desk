@@ -3,7 +3,7 @@
 - LM Studio 의 '로컬 서버'(Developer → Start Server, 기본 http://127.0.0.1:1234/v1)를 씁니다.
   OpenAI 와 같은 모양의 주소(/models, /chat/completions)라 표준 라이브러리만으로 부릅니다.
 - 쪽지·공문은 이 PC 밖으로 나가면 안 되므로 주소가 이 PC(127.0.0.1·localhost)일 때만 보냅니다.
-- 학생 명단의 이름은 보내기 전에 '[학생N]' 자리표로 가리고, 답에서 이 PC 안에서만 되돌립니다 (0.6.46).
+- 학생 명단의 이름은 보내기 전에 '[학생N]' 자리표로 가리고, 답에서 이 PC 안에서만 되돌립니다 (0.6.50).
 - 업무자료 AI 를 CLI·API(외부)로 고르면 ask() 가 privacy.protect 로 한 번 더 가리고 답을 되돌립니다.
 """
 
@@ -109,7 +109,7 @@ def _roster(names):
 
 
 def mask_names(text, names):
-    """AI 에 보낼 글의 학생 이름 → [학생N] (N 은 명단을 가나다순으로 세운 번호라 보낼 때·받을 때 같음, 0.6.46).
+    """AI 에 보낼 글의 학생 이름 → [학생N] (N 은 명단을 가나다순으로 세운 번호라 보낼 때·받을 때 같음, 0.6.50).
     답에 나온 자리표는 unmask_names 로 이 PC 안에서 되돌림."""
     roster = _roster(names)
     for n in sorted(roster, key=len, reverse=True):
@@ -198,7 +198,7 @@ def new_items(db, result, limit=MAX_NEW_ITEMS):
 
 
 CLI_PREFIX = "cli:"   # 0.6.24 업무자료 AI 를 CLI 로: 모델 자리에 'cli:claude_cli:sonnet' 처럼 넣어 ask() 가 CLI 로 보냄
-API_PREFIX = "api:"   # 0.6.46 업무자료 AI 를 API 로: 'api:openai:gpt-5-mini' · 'api:compat:모델'
+API_PREFIX = "api:"   # 0.6.50 업무자료 AI 를 API 로: 'api:openai:gpt-5-mini' · 'api:compat:모델'
 WORK_CLI = ("claude_cli", "gemini_cli", "codex_cli")
 WORK_API = ("openai", "anthropic", "gemini", "compat")
 WORK_PROVIDERS = ("local",) + WORK_CLI + WORK_API
@@ -207,7 +207,7 @@ _ACTIVE = {"config": None}   # pick_model 이 기억: ask() 가 외부로 보낼
 
 def work_provider(config):
     try:
-        return config["ai_work_provider"] or "local"
+        return config["ai_work_provider"] or "claude_cli"
     except KeyError:
         return "local"
 
@@ -427,7 +427,7 @@ def ask(base, model, prompt, timeout=TIMEOUT, system=SYSTEM, max_tokens=2500, db
 
 
 def _ask_external(model, prompt, timeout, system, max_tokens, db, images):
-    """0.6.24 CLI · 0.6.46 API: 업무자료를 외부 AI 로. privacy.protect 로 규칙 가림(+ 켜 두면 로컬 LLM 거치기) 뒤 보내고,
+    """0.6.24 CLI · 0.6.50 API: 업무자료를 외부 AI 로. privacy.protect 로 규칙 가림(+ 켜 두면 로컬 LLM 거치기) 뒤 보내고,
     답의 자리표는 이 PC 안에서 원래 글자로 되돌림."""
     from . import cliai, privacy, providers
     if images:
