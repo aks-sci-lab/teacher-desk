@@ -187,6 +187,11 @@ def index_folder(db, folder, summarize=None, progress=None, stop=None, resummari
                         db.execute("UPDATE folder_files SET path = ? WHERE path = ?", (rel, moved))
                         st["moved"] = st.get("moved", 0) + 1
                         continue
+                if stat.st_size > STREAM_MAX_BYTES and old:
+                    # 이미 색인한 문서가 커짐: 예전 본문·요약이 검색·초안에 쓰이지 않게 비움
+                    _mark_failed(db, rel, key, stat, f"{STREAM_MAX_BYTES // (1024 * 1024)}MB 넘는 동기화 파일이라 읽지 않음")
+                    st["errors"] += 1
+                    continue
                 if stat.st_size > STREAM_MAX_BYTES or remote_reads >= STREAM_READS_PER_INDEX:
                     st["cloud_later"] = st.get("cloud_later", 0) + 1
                     continue
@@ -200,11 +205,7 @@ def index_folder(db, folder, summarize=None, progress=None, stop=None, resummari
         except OSError as e:
             if stat is not None and needs_download(stat, stream):
                 # 0.6.36 동기화 파일을 열지 못함: 기록해 두어 다음에 같은 파일로 한도를 다 쓰지 않게 (파일이 바뀌면 다시)
-                db.execute("INSERT INTO folder_files(path, folder, size, mtime, error, indexed_at) VALUES(?,?,?,?,?,?) "
-                           "ON CONFLICT(path) DO UPDATE SET size = excluded.size, mtime = excluded.mtime, "
-                           "error = excluded.error, indexed_at = excluded.indexed_at",
-                           (rel, key, stat.st_size, stat.st_mtime, f"열지 못함 ({e.strerror or type(e).__name__})",
-                            datetime.now().strftime("%Y-%m-%d %H:%M")))
+                _mark_failed(db, rel, key, stat, f"열지 못함 ({e.strerror or type(e).__name__})")
                 st["errors"] += 1
             continue
         if not old:
@@ -260,6 +261,15 @@ def index_folder(db, folder, summarize=None, progress=None, stop=None, resummari
                 db.execute("DELETE FROM folder_files WHERE path = ?", (row["path"],))
                 st["removed"] += 1
     return st
+
+
+def _mark_failed(db, rel, key, stat, error):
+    """0.6.36 동기화 파일을 읽지 않거나 못 읽음: 오류만 남기고 예전 해시·본문·요약은 비움
+    (바뀐 뒤 읽기에 성공하면 새로 색인되고, 예전 내용이 검색·초안에 쓰이지 않게)."""
+    db.execute("INSERT INTO folder_files(path, folder, size, mtime, error, indexed_at) VALUES(?,?,?,?,?,?) "
+               "ON CONFLICT(path) DO UPDATE SET size = excluded.size, mtime = excluded.mtime, hash = NULL, text = '', "
+               "summary = NULL, chars = 0, error = excluded.error, indexed_at = excluded.indexed_at",
+               (rel, key, stat.st_size, stat.st_mtime, error, datetime.now().strftime("%Y-%m-%d %H:%M")))
 
 
 def _moved_by_stat(db, stat, rel, present):

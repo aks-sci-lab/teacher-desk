@@ -1,5 +1,6 @@
 """0.6.36 구글 드라이브(데스크톱용 Drive) 동기화 폴더: 스트리밍 드라이브 알아보기·수집/색인 조금씩 읽기·드라이브 전체 정리 막기."""
 
+import os
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -87,6 +88,30 @@ class StreamReadTests(unittest.TestCase):
             st_size, st_mtime = rows[0]["size"], rows[0]["mtime"]
         self.env.db.execute("UPDATE folder_files SET size = ?, mtime = ?", (S.st_size, S.st_mtime))
         self.assertIsNone(folderdoc._moved_by_stat(self.env.db, S, "new.txt", set()))
+
+    def test_changed_file_that_fails_or_grows_drops_old_content(self):
+        folder = Path(self.env.tmp.name) / "drive3"
+        folder.mkdir()
+        f = folder / "계획.txt"
+        f.write_text("예전 기한 3월 2일", encoding="utf-8")
+        with patch.object(cloudfs, "is_stream", return_value=True), patch.object(folderdoc, "STREAM_PAUSE", 0):
+            folderdoc.index_folder(self.env.db, folder)
+            f.write_text("바뀐 기한 4월 1일 입니다", encoding="utf-8")
+            with patch.object(Path, "read_bytes", side_effect=PermissionError(13, "막힘")):
+                folderdoc.index_folder(self.env.db, folder)
+            row = self.env.db.one("SELECT hash, text, error FROM folder_files WHERE path = '계획.txt'")
+            self.assertEqual((row["hash"], row["text"]), (None, ""))     # 예전 내용은 남지 않음
+            f.write_text("예전 기한 3월 2일", encoding="utf-8")          # 예전과 같은 내용으로 돌아와도
+            os.utime(f, (1, 1))
+            folderdoc.index_folder(self.env.db, folder)
+            row = self.env.db.one("SELECT text, error FROM folder_files WHERE path = '계획.txt'")
+            self.assertEqual((row["text"].strip(), row["error"]), ("예전 기한 3월 2일", None))   # 다시 정상 색인
+            f.write_text("x" * 60, encoding="utf-8")
+            with patch.object(folderdoc, "STREAM_MAX_BYTES", 40):
+                folderdoc.index_folder(self.env.db, folder)
+            row = self.env.db.one("SELECT text, error FROM folder_files WHERE path = '계획.txt'")
+            self.assertEqual(row["text"], "")
+            self.assertIn("MB", row["error"])
 
 
 if __name__ == "__main__":
