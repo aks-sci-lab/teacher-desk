@@ -384,7 +384,8 @@ export const DEFAULT_LAYOUT = {
     menuLabels: {},
     viewOrder: [],
     menuHidden: [],   // 설정에서 끈 메뉴 (활동 막대에서 숨김, 설정은 항상 보임)
-    dockOpen: true,   // 오른쪽 AI 채팅창 펴기/접기 (0.6.33)
+    // 0.6.44 오른쪽 AI 채팅창: 기본은 오른쪽 끝에서 밀려나오는 창, 📌 고정하면 예전처럼 늘 붙어 있는 칸 (예전 dockOpen 은 안 씀)
+    dockPinned: false,
     dockWidth: 340,
 };
 let layout = { ...DEFAULT_LAYOUT };
@@ -405,7 +406,7 @@ export function applyLayout(next, save = true) {
     root.classList.toggle('compact', !!layout.compact);
     root.style.setProperty('--side-w', `${layout.sideWidth}px`);
     root.style.setProperty('--bottom-h', `${layout.bottomHeight}px`);
-    app.classList.toggle('dock-closed', !layout.dockOpen);
+    app.classList.toggle('dock-float', !layout.dockPinned);
     layout.dockWidth = Math.min(900, Math.max(260, Number(layout.dockWidth) || DEFAULT_LAYOUT.dockWidth));
     root.style.setProperty('--dock-w', `${layout.dockWidth}px`);
     root.style.setProperty('--font-scale', layout.fontScale);
@@ -468,7 +469,7 @@ export function describeLayout(l = layout) {
         '[업무 데스크 화면 배치]',
         `② 목록 패널: ${l.sidePosition === 'right' ? '오른쪽' : '왼쪽'}, 너비 ${l.sideWidth}px`,
         `⑤ 하단 패널: ${l.bottomVisible ? `보임, 높이 ${l.bottomHeight}px` : '숨김'}`,
-        `⑦ AI 채팅: ${l.dockOpen ? `펼침, 너비 ${l.dockWidth}px` : '접힘'}`,
+        `⑦ AI 채팅: ${l.dockPinned ? '📌 고정(늘 붙어 있음)' : '오른쪽 끝에서 밀려나옴'}, 너비 ${l.dockWidth}px`,
         `① 활동 막대 글자: ${l.labels ? '보임' : '숨김'}`,
         `글자 크기: ${Math.round(l.fontScale * 100)}%, 간격: ${l.compact ? '촘촘하게' : '넉넉하게'}`,
         `메뉴 순서: ${normalizedViewOrder(l.viewOrder).map(id => menuLabel(views.get(id))).join(' → ')}`,
