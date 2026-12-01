@@ -384,7 +384,7 @@ export const DEFAULT_LAYOUT = {
     menuLabels: {},
     viewOrder: [],
     menuHidden: [],   // 설정에서 끈 메뉴 (활동 막대에서 숨김, 설정은 항상 보임)
-    // 0.6.46 오른쪽 AI 채팅창: 기본은 오른쪽 끝에서 밀려나오는 창, 📌 고정하면 예전처럼 늘 붙어 있는 칸 (예전 dockOpen 은 안 씀)
+    // 0.6.48 오른쪽 AI 채팅창: 기본은 오른쪽 끝에서 밀려나오는 창, 📌 고정하면 예전처럼 늘 붙어 있는 칸 (예전 dockOpen 은 안 씀)
     dockPinned: false,
     dockWidth: 340,
 };
