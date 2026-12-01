@@ -8,6 +8,8 @@ import threading
 import time
 from pathlib import Path
 
+from . import window
+
 
 class PrintError(RuntimeError):
     pass
@@ -98,6 +100,7 @@ def start_silent_pass(config, pass_id):
             "--kiosk-printing",
             "--no-first-run",
             "--no-default-browser-check",
+            *window.LIGHT_FLAGS,   # 0.6.39 인쇄용 창도 확장·부품 받기 없이
             f"--user-data-dir={profile}",
             f"--app={url}",
         ]

@@ -111,6 +111,21 @@ class WatcherTests(unittest.TestCase):
         self.assertIsNone(self.w.tick())
         self.assertEqual(self.w.tick()["items"], 1)
 
+    def test_waits_while_files_are_being_moved(self):
+        """0.6.39 파일 정리가 옮기는 동안은 수집하지 않고, 끝나면 평소처럼."""
+        moving = [True]
+        self.w.hold = lambda: moving[0]
+        self.assertIsNone(self.w.tick())
+        self.w.hold = None
+        self.assertIsNone(self.w.tick())               # 기준 잡기
+        self.w.hold = lambda: moving[0]
+        self.add_memo("옮기는 중")
+        for _ in range(3):
+            self.assertIsNone(self.w.tick())           # 옮기는 동안 쉼
+        moving[0] = False
+        self.assertIsNone(self.w.tick())               # 끝남 → 한 번 기다림
+        self.assertEqual(self.w.tick()["items"], 1)    # 그 사이 온 쪽지도 놓치지 않음
+
     def test_disabled_and_quiet_logs(self):
         self.env.config.values["watch_enabled"] = False
         self.add_memo("a")

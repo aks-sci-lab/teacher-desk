@@ -29,6 +29,12 @@ GAP_SECONDS = 1.0                 # 앞 질문이 끝나고 다음 질문까지 
 WAIT_LIMIT = 600                  # 다른 CLI 질문이 끝나길 기다리는 최대 시간
 BELOW_NORMAL = 0x00004000         # BELOW_NORMAL_PRIORITY_CLASS
 _last_end = 0.0
+# 0.6.39 Claude CLI 를 가볍게: 요약 하나에도 Claude Code 의 긴 기본 안내문·도구 설명·MCP·기술(스킬)이 함께 실려
+# 선생님 Claude 계정 한도를 많이 썼음 → 짧은 영어 안내문으로 바꾸고 도구·MCP·명령을 끔, 대화 기록도 남기지 않음.
+# 진짜 안내문(한국어)은 지금처럼 표준 입력으로 (명령 줄에 긴 한국어를 넣으면 윈도우 cmd 가 깨뜨릴 수 있음).
+CLAUDE_LIGHT = ["--tools", "", "--strict-mcp-config", "--disable-slash-commands", "--no-session-persistence",
+                "--system-prompt", "Follow the instructions in the message exactly. Do not use tools."]
+_plain_claude = False   # 예전 CLI 가 위 옵션을 모르면 옵션 없이 다시 묻고, 앱을 끌 때까지 그대로
 MAX_OUTPUT = 200_000
 MODEL_NAME = re.compile(r"[A-Za-z0-9._:-]{1,120}")
 ANSI = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
@@ -87,6 +93,8 @@ def command(provider, path, model):
         raise ai.AIError("CLI 모델 이름은 영문·숫자·점·밑줄·하이픈·콜론 120자 이내로 입력하세요.")
     if provider == "claude_cli":
         cmd = [path, "-p", "--output-format", "text"]
+        if not _plain_claude:
+            cmd += CLAUDE_LIGHT
         return cmd + (["--model", model] if model else [])
     if provider == "gemini_cli":
         return [path] + (["-m", model] if model else [])
@@ -132,7 +140,7 @@ def _run(cmd, *, input, timeout, cwd, env):  # noqa: A002 (subprocess.run 과 �
 
 
 def ask(provider, model, question, system, timeout=TIMEOUT):
-    global _last_end
+    global _last_end, _plain_claude
     path = need(provider)
     cmd = command(provider, path, model)
     prompt = f"{system}\n\n{question}\n"
@@ -157,6 +165,10 @@ def ask(provider, model, question, system, timeout=TIMEOUT):
         _last_end = time.monotonic()
         _RUN_LOCK.release()
     out = ANSI.sub("", (r.stdout or "")[:MAX_OUTPUT]).strip()
+    if (provider == "claude_cli" and r.returncode != 0 and not _plain_claude
+            and "unknown option" in ((r.stderr or "") + (r.stdout or "")).lower()):
+        _plain_claude = True   # 예전 Claude Code: 가벼운 옵션 없이 한 번 더
+        return ask(provider, model, question, system, timeout=timeout)
     if r.returncode != 0 or not out:
         err = ANSI.sub("", (r.stderr or "") + "\n" + (r.stdout or "")).strip()
         hint = "로그인"

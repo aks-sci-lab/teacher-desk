@@ -72,6 +72,8 @@ class OpenTests(unittest.TestCase):
         self.assertIn("--app=http://127.0.0.1:8770/", cmd)
         self.assertIn("--user-data-dir=P", cmd)        # 다른 브라우저 창과 따로 도는 설정 폴더
         self.assertIn("--no-first-run", cmd)
+        for flag in ("--disable-extensions", "--disable-sync", "--disable-component-update"):
+            self.assertIn(flag, cmd)                     # 0.6.39 확장·동기화·부품 받기 없이 가볍게
 
     def test_open_ui_window_tab_and_fallbacks(self):
         with tempfile.TemporaryDirectory() as data:
