@@ -4,8 +4,9 @@ import os
 import time
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
-from desk import attachfile, fileorg, folderdoc
+from desk import attachfile, cloudsync, fileorg, folderdoc
 from desk.extract import analyze
 from tests.test_classroom_api import ApiBase
 from tests.test_collect import Env
@@ -97,6 +98,31 @@ class FilerTests(unittest.TestCase):
         self.assertTrue(self.org.ai_settings()["folders"].startswith("양식:"))
         folders = fileorg.parse_rules(fileorg.EXAMPLE_AI_FOLDERS)
         self.assertEqual(fileorg.match_folder("협의회 회의록 양식", folders), "양식")
+
+    def test_same_name_again_paused_and_wildcards(self):
+        a = self.down / "평가 안내.hwp"
+        a.write_bytes(b"x")
+        self.assertEqual(len(self.filer.file([a], self.item())), 1)
+        a.write_bytes(b"new one")                                  # 옮긴 뒤 같은 이름으로 새로 받음
+        rec = self.filer.file([a], self.item())
+        self.assertEqual(rec[0]["where"], f"{self.year}학년도/평가/평가 안내 (2).hwp")
+        b = self.down / "평가표.hwp"
+        b.write_bytes(b"x")
+        with patch.object(cloudsync, "paused", return_value=True):   # 다른 PC 가 쓰는 중: 옮기지 않음
+            self.assertEqual(self.filer.file([b], None), [])
+        self.assertTrue(b.exists())
+        self.env.db.add_item("cool", "다른 쪽지", "(첨부 파일: 안내A1.hwp)", "2026-11-30 11:00:00", analyze("x"))
+        self.assertIsNone(self.filer.find_item("안내_1.hwp"))        # _ 가 아무 글자로 읽히지 않음
+
+    def test_turning_off_and_on_starts_from_then(self):
+        self.filer.scan(now=1000)
+        self.assertEqual(self.env.db.get_meta(attachfile.START_META), 1000)
+        self.env.config.values["cool_attach_sort"] = False
+        self.filer.scan(now=2000)
+        self.assertIsNone(self.env.db.get_meta(attachfile.START_META))
+        self.env.config.values["cool_attach_sort"] = True
+        self.filer.scan(now=3000)
+        self.assertEqual(self.env.db.get_meta(attachfile.START_META), 3000)
 
 
 class FormSuggestTests(unittest.TestCase):
