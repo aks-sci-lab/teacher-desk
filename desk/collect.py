@@ -426,7 +426,7 @@ def scan_cool_sent(db, path, stats):
         db.set_meta(key, top)
 
 
-EVENT_RULES = 2   # 일정 찾기 규칙이 바뀌면 올림 (0.5.21: 시각이 끼인 기간 하나로, 이름표 줄은 행사명으로 / 0.5.39: '…일자' 기준일은 일정 아님)
+EVENT_RULES = 3   # 0.6.34: 쿨메신저 답장 머리줄·인용한 예전 글은 일정 아님 / 일정 찾기 규칙이 바뀌면 올림 (0.5.21: 시각이 끼인 기간 하나로, 이름표 줄은 행사명으로 / 0.5.39: '…일자' 기준일은 일정 아님)
 
 
 def rescan_events(db):
@@ -507,10 +507,16 @@ RESEND_MINUTES = 10   # 같은 사람이 이 시간 안에 앞 쪽지 내용을 
 
 
 def memo_core(body):
-    """수신함 쪽지 글에서 본문만 (끝의 보낸 사람 줄·첨부 이름 줄을 뺌), 빈칸 없이."""
+    """수신함 쪽지 글에서 새로 쓴 본문만 (끝의 보낸 사람 줄·첨부 이름 줄·답장 아래 인용한 예전 글을 뺌), 빈칸 없이."""
     body = re.sub(r"\n*\(보낸 사람: [^\n]*\)\s*$", "", body or "")
     body = body.split("\n\n" + coolmsg.FILES_LABEL)[0]
-    return squash(body)
+    return squash(extract.split_reply(body)[0])
+
+
+def memo_files(body):
+    """수신함 쪽지 글의 첨부 파일 이름들."""
+    m = re.search(re.escape(coolmsg.FILES_LABEL) + r" ([^\n]*)\)", body or "")
+    return {f.strip() for f in m.group(1).split(", ")} if m else set()
 
 
 def sender_of(body):
@@ -521,7 +527,7 @@ def sender_of(body):
 def archive_resent(db, item_id, body, received_at):
     """같은 사람이 곧바로 다시 보낸 쪽지 ('설문' 09:08 → '설문부탁드립니다~~ [설문] …' 09:09): 새 쪽지가 앞 쪽지
     내용을 그대로 담고 있으면 앞 쪽지를 '보관'으로 옮겨 수신함에 한 줄만 보이게 (0.6.34). 지우지 않음."""
-    sender, core = sender_of(body), memo_core(body)
+    sender, core, files = sender_of(body), memo_core(body), memo_files(body)
     if not sender or len(core) < 4:
         return 0
     try:
@@ -530,10 +536,12 @@ def archive_resent(db, item_id, body, received_at):
         return 0
     since = (t - timedelta(minutes=RESEND_MINUTES)).strftime("%Y-%m-%d %H:%M:%S")
     n = 0
+    # 달력에 넣은 쪽지는 보관하면 일정이 달력·브리핑에서 빠지므로 그대로 둠
     for r in db.query("SELECT id, body FROM items WHERE source = 'cool' AND id != ? AND status IN ('new', 'read') "
-                      "AND received_at >= ? AND received_at <= ?", (item_id, since, received_at[:19])):
+                      "AND registered = 0 AND received_at >= ? AND received_at <= ?", (item_id, since, received_at[:19])):
         old = memo_core(r["body"])
-        if sender_of(r["body"]) == sender and len(old) >= 4 and old in core:
+        if sender_of(r["body"]) == sender and len(old) >= 4 and old in core \
+                and memo_files(r["body"]) <= files:   # 앞 쪽지 첨부가 새 쪽지에 다 있어야 같은 자료
             db.execute("UPDATE items SET status = 'archived' WHERE id = ?", (r["id"],))
             n += 1
     return n

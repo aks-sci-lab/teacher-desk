@@ -93,6 +93,28 @@ class ResentTests(unittest.TestCase):
         self.assertEqual(self.status(a["id"]), "new")   # 다른 사람
         self.assertEqual(self.status(c["id"]), "new")   # 1시간 뒤에 다시 보냄 → 따로 둠
 
+    def test_reply_quoting_notice_keeps_notice(self):
+        db = self.env.db
+        notice = memo("인사자문위원 설문 12월 3일(목)까지 제출 부탁드립니다")
+        a = add_text_item(db, "cool", notice, received_at="2026-12-01 09:00:00")
+        reply = memo("빠진 분 부탁드려요\n\n나교사님이 보낸글 >>2026/12/01 09:00:00 (화)\n인사자문위원 설문 12월 3일(목)까지 제출 부탁드립니다")
+        b = add_text_item(db, "cool", reply, received_at="2026-12-01 09:05:00")
+        self.assertEqual(archive_resent(db, b["id"], reply, "2026-12-01 09:05:00"), 0)
+        self.assertEqual(self.status(a["id"]), "new")
+
+    def test_registered_or_other_files_kept(self):
+        db = self.env.db
+        body = "수행평가 명렬표 보냅니다 확인 부탁드립니다"
+        reg = add_text_item(db, "cool", memo(body), received_at="2026-12-01 09:00:00")
+        db.execute("UPDATE items SET registered = 1 WHERE id = ?", (reg["id"],))
+        f1 = cool_text({"body": body + " 1반", "sender": "김교사(김교사)", "files": ["1반.hwp"]})
+        one = add_text_item(db, "cool", f1, received_at="2026-12-01 09:01:00")
+        f2 = cool_text({"body": body + " 1반 2반", "sender": "김교사(김교사)", "files": ["2반.hwp"]})
+        two = add_text_item(db, "cool", f2, received_at="2026-12-01 09:02:00")
+        self.assertEqual(archive_resent(db, two["id"], f2, "2026-12-01 09:02:00"), 0)
+        self.assertEqual(self.status(reg["id"]), "new")   # 달력에 넣은 쪽지
+        self.assertEqual(self.status(one["id"]), "new")   # 첨부가 다름
+
     def test_existing_items_once(self):
         db = self.env.db
         from datetime import datetime
