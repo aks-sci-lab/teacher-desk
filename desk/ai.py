@@ -191,10 +191,19 @@ def model_label(model):
     return cliai.TOOLS.get(provider, (provider, provider))[1] + " · " + (name or "기본 모델")
 
 
+OFF_MSG = "AI 가 꺼져 있습니다. ⚙ 설정 → AI 에서 'AI 쓰기' 를 켜세요."   # 꺼져 있을 때 모든 기능이 같은 말로
+
+
 def pick_model(config):
+    """업무자료 AI 모델 (설정 '업무자료 AI': LM Studio 또는 CLI)."""
     provider = work_provider(config)
     if provider != "local":
         return f"{CLI_PREFIX}{provider}:{config[f'ai_{provider}_model']}"
+    return local_model(config)
+
+
+def local_model(config):
+    """이 PC 의 LM Studio 모델 — 업무자료 AI 를 CLI 로 골라도 LM Studio 를 써야 하는 곳(일반 질문 '로컬', 사진 읽기)."""
     model = config["ai_model"] or (models(config["ai_base"]) or [None])[0]
     if not model:
         raise AIError("LM Studio 에 불러온 모델이 없습니다. LM Studio 에서 모델을 하나 불러오세요.")

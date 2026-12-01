@@ -43,14 +43,14 @@ DEFAULTS = {
     "neis_key": "",
     "neis_school": {},
     "neis_api_base": "https://open.neis.go.kr/hub",
-    # 브리핑 '지난 1주일 AI 요약': 이 PC 의 LM Studio 로컬 서버 (모델 이름을 비우면 불러온 첫 모델)
+    # AI 쓰기(요약·AI 검색·문서 작성·채팅·파일 정리 AI 모두): 꺼 두면 아무 AI 도 부르지 않음
     "ai_enabled": False,
-    "ai_auto_item": True,         # AI 가 켜져 있으면 새 수신 항목을 뒤에서 자동 요약 (이 PC 의 LM Studio 로만)
+    "ai_auto_item": True,         # AI 가 켜져 있으면 새 수신 항목을 뒤에서 자동 요약 (업무자료 AI 로)
     "ai_auto_class_only": True,   # 0.5.98 자동 요약(누르지 않은 것)은 내 시간표의 수업 시간에만 (시간표가 없으면 언제든)
     "ai_base": "http://127.0.0.1:1234/v1",
-    "ai_model": "",
+    "ai_model": "",                # LM Studio 모델 (비우면 불러온 첫 모델). 업무자료 AI 가 CLI 여도 사진 읽기·일반 질문 '로컬' 은 이것
     "ai_input_size": "normal",     # normal: 14000자 / short: 6000자 (짧으면 빠름)
-    "ai_provider": "local",       # 일반 질문 전용. 업무자료 요약·검색은 항상 로컬
+    "ai_provider": "local",       # 일반 질문 전용 (업무자료는 아래 ai_work_provider)
     "ai_openai_model": "",
     "ai_anthropic_model": "",
     "ai_gemini_model": "",
@@ -58,7 +58,7 @@ DEFAULTS = {
     # 또는 claude_cli·gemini_cli·codex_cli (선생님이 2026-11-27 업무자료를 밖으로 보내는 것을 허용, 학생 이름은 그대로 가림)
     "ai_work_provider": "local",
     "ai_chat_save": True,          # 0.6.38 오른쪽 AI 채팅창 대화를 이 PC(desk.db)에 저장해 이어 쓰기 (화면 글은 저장 안 함)
-    "ai_claude_cli_model": "",    # 0.6.24 CLI 모델 (비우면 그 CLI 의 기본 모델)
+    "ai_claude_cli_model": "",    # 0.6.24 CLI 모델 (비우면 그 CLI 의 기본 모델). 일반 질문과 업무자료 AI 가 같이 씀
     "ai_gemini_cli_model": "",
     "ai_codex_cli_model": "",
     "ai_openai_key": "",

@@ -693,7 +693,7 @@ class Job:
 
     def _ask_factory(self):
         if not self.config["ai_enabled"]:
-            raise FolderDocError("⚙ 설정에서 AI 요약을 먼저 켜세요")
+            raise FolderDocError(ai.OFF_MSG)
         base = self.config["ai_base"]
         ai.check_local(base)
         model = ai.pick_model(self.config)

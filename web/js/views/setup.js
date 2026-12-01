@@ -95,7 +95,7 @@ export const STEPS = [
         build: () => [
             item('', el('p.small', 'LM Studio 를 아직 설치하지 않았다면 건너뛰고, 나중에 ⚙ 설정 → AI → 설치 도우미에서 PC 사양 확인·모델 추천을 받으세요.')),
             item('', aiCheck()),
-            checkField('ai_enabled', 'AI 요약 쓰기', 'LM Studio 서버가 켜져 있어야 합니다. 위 [LM Studio 연결 확인]으로 먼저 확인하세요.'),
+            checkField('ai_enabled', 'AI 쓰기', 'LM Studio 서버가 켜져 있어야 합니다. 위 [LM Studio 연결 확인]으로 먼저 확인하세요.'),
         ],
     },
     {

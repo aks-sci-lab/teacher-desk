@@ -386,7 +386,7 @@ function draftList(r, tab) {
         const topic = el('input', { type: 'text', value: d.topic, maxLength: 80 });
         const content = el('textarea', { rows: d.method === '문자' ? Math.min(6, d.content.split('\n').length + 1) : 2, value: d.content, maxLength: 5000 });
         const follow = el('input', { type: 'text', placeholder: '후속 조치 (없어도 됨)', maxLength: 1000 });
-        const sum = aiOn && d.method === '문자' && !d.already && el('button.btn.small', { title: '이 PC 의 LM Studio 로 요약 (이름·번호는 가려서 보냄)', onclick: guarded(async e => {
+        const sum = aiOn && d.method === '문자' && !d.already && el('button.btn.small', { title: '업무자료 AI 로 요약 (이름·번호는 가려서 보냄)', onclick: guarded(async e => {
             e.currentTarget.disabled = true;
             try {
                 const res = await api.post('/api/class/calllog/summarize', { text: content.value });

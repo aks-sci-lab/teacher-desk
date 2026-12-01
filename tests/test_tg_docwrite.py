@@ -153,7 +153,7 @@ class TelegramDocWriteTests(unittest.TestCase):
         self.assertEqual(self.bot.dialog["kind"], "doc")                # 다시 보낼 수 있게 그대로
         self.job._ask_factory = folderdoc.Job._ask_factory.__get__(self.job)
         did = self.bot.dialog["id"]
-        self.assertIn("AI 요약을 먼저 켜세요", self.press(f"dlg:{did}:dn"))
+        self.assertIn("AI 쓰기", self.press(f"dlg:{did}:dn"))
 
     def test_words_and_menu(self):
         self.assertTrue(self.say("/문서").startswith("📝 만들 문서"))

@@ -444,7 +444,7 @@ function aiCard(todoCard, sv, newCard, hideInNew = () => {}) {
         if (st.result && st.result.text) {
             if (!progress || !progress.isConnected) show(st, null, true);
             clear(progress, el('span.spin'), `${what} 요약하는 중… ${Math.floor(sec / 60)}분 ${sec % 60}초`,
-                el('span.muted', st.kind === 'new' ? ' · 끝나면 새 줄이 「새」 표시로 들어갑니다' : ' · 이 PC 에서 4~5분쯤 (최대 15분)'));
+                el('span.muted', st.kind === 'new' ? ' · 끝나면 새 줄이 「새」 표시로 들어갑니다' : (store.settings?.ai_work_provider || 'local') === 'local' ? ' · 이 PC 에서 4~5분쯤 (최대 15분)' : ' · 1~2분쯤 (최대 15분)'));
             return;
         }
         standalone(true);   // 처음 요약: 보여 줄 것이 없으니 안내만
@@ -452,7 +452,9 @@ function aiCard(todoCard, sv, newCard, hideInNew = () => {}) {
             el('p.small', `${what} 요약하는 중… ${Math.floor(sec / 60)}분 ${sec % 60}초`),
             el('p.small.muted', st.kind === 'new'
                 ? '새 자료만 읽으므로 보통 1분 안쪽입니다. 다른 화면을 써도 됩니다.'
-                : 'LM Studio 가 글을 읽고 쓰는 동안 다른 화면을 써도 됩니다. 이 PC 에서 4~5분쯤 걸리고, 15분까지 기다립니다.'),
+                : (store.settings?.ai_work_provider || 'local') === 'local'
+                    ? 'LM Studio 가 글을 읽고 쓰는 동안 다른 화면을 써도 됩니다. 이 PC 에서 4~5분쯤 걸리고, 15분까지 기다립니다.'
+                    : '업무자료 AI(CLI)가 글을 읽고 쓰는 동안 다른 화면을 써도 됩니다. 보통 1~2분, 15분까지 기다립니다.'),
             since());
     };
     const poll = async () => {
@@ -472,7 +474,7 @@ function aiCard(todoCard, sv, newCard, hideInNew = () => {}) {
         const st = await api.get('/api/ai/weekly');
         if (!st.enabled) {
             standalone(true);
-            const note = el('p.small.muted', '설정 → AI 요약에서 LM Studio 를 연결하면 이 자료들을 AI 가 요약해 드립니다.');
+            const note = el('p.small.muted', '설정 → AI 에서 \'AI 쓰기\' 를 켜면 이 자료들을 AI 가 요약해 드립니다.');
             // AI 가 꺼져 있으면 이 칸은 받은 자료 목록뿐이라 '새로 받은 자료'와 거의 같음
             // → 이 자리에 '새로 받은 자료' 칸을 옮겨 와 한 번만 보이고, 안내는 그 아래에 (0.6.20)
             // 새로 받은 자료가 없으면 그 칸은 이미 위의 '없음' 한 줄에 있으므로 옮기지 않고 안내만 (두 번 '없음' 이 보이지 않게)

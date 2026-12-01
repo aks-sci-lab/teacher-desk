@@ -105,13 +105,13 @@ class TelegramDocRefTests(test_tg_docwrite.TelegramDocWriteTests):
         self.env.config.values["ai_enabled"] = False
         self.assertIn("AI 가 꺼져 있어", self.send_photo(b"\xff\xd8jpg"))
         self.env.config.values["ai_enabled"] = True
-        with mock.patch.object(ai, "pick_model", return_value="gemma"), \
+        with mock.patch.object(ai, "local_model", return_value="gemma"), \
                 mock.patch.object(ai, "read_image", return_value="10월 2일 과학관 견학 가짜두리") as read:
             view = self.send_photo(b"\xff\xd8jpg")
         self.assertEqual(read.call_args[0][2], b"\xff\xd8jpg")              # 큰 사진을 받음
         self.assertIn("📎 사진 1", view)
         self.assertIn("과학관", self.bot.dialog["refs"][0]["text"])
-        with mock.patch.object(ai, "pick_model", return_value="gemma"), \
+        with mock.patch.object(ai, "local_model", return_value="gemma"), \
                 mock.patch.object(ai, "read_image", side_effect=ai.AIError("모델이 사진을 읽지 못합니다")):
             self.assertIn("사진을 읽지 못했습니다", self.send_photo(b"\xff\xd8jpg"))
         self.make()
