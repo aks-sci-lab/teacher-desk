@@ -1990,7 +1990,12 @@ mark { background: #fff1a8; color: inherit; border-radius: 3px; padding: 0 1px; 
 .hwp-zoombar button:hover { background: var(--surface-2); }
 .hwp-zoombar .pct { min-width: 4.2em; font-weight: 700; font-variant-numeric: tabular-nums; }
 .hwp-zoombar .sep { width: 1px; height: 16px; background: var(--line); margin: 0 2px; }
+/* 0.6.54 [양식에서 시작] 창: 빈 문서·내 PC 단추 줄, 빈 양식 폴더 안내 */
+.hwp-pop .hwp-start { display: flex; gap: 6px; margin: 4px 6px 8px; }
+.hwp-pop .hwp-find { width: calc(100% - 12px); margin: 0 6px 6px; }
+.hwp-pop .hwp-hint { margin: 2px 8px 8px; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
+.hwp-pop { width: 400px; max-height: 480px; }
 
-/* 0.6.53 업무 폴더 한 줄 (파일 탐색기·문서 작성 같은 칸) */
+/* 0.6.55 업무 폴더 한 줄 (파일 탐색기·문서 작성 같은 칸) */
 .wf-line { margin: 4px 0 8px; }
 .wf-line b { word-break: break-all; }

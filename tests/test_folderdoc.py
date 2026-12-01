@@ -61,10 +61,10 @@ class FolderDocTests(unittest.TestCase):
 
     def test_failed_summary_not_counted(self):
         st = folderdoc.index_folder(self.env.db, self.folder, summarize=lambda rel, t: None)
-        self.assertEqual(st["summarized"], 0)      # 0.6.53 실패한(빈) 요약은 요약 수에 넣지 않음
+        self.assertEqual(st["summarized"], 0)      # 0.6.55 실패한(빈) 요약은 요약 수에 넣지 않음
 
     def test_index_ai_stops_after_repeated_failures_with_external_ai(self):
-        """0.6.53 CLI 로그인 풀림처럼 모든 파일 요약이 실패하면 조용히 건너뛰지 않고 까닭을 보이며 멈춤.
+        """0.6.55 CLI 로그인 풀림처럼 모든 파일 요약이 실패하면 조용히 건너뛰지 않고 까닭을 보이며 멈춤.
         외부(CLI)일 때는 LM Studio 주소 검사를 하지 않음 (채팅창과 같게)."""
         from unittest import mock
         from desk import ai
@@ -188,13 +188,26 @@ class FolderDocApiTests(ApiBase):
         self.fail("작업이 끝나지 않음")
 
     def test_index_with_ai_also_resummarizes_old(self):
-        """0.6.53 '예전 모양 요약도 다시' 체크 칸을 없애고, AI 요약을 켜면 함께."""
+        """0.6.55 '예전 모양 요약도 다시' 체크 칸을 없애고, AI 요약을 켜면 함께."""
         seen = []
         self.app.folderdoc.start_index = lambda with_ai=False, on_done=None, resummarize=False: seen.append((with_ai, resummarize))
         self.env.config.values["folderdoc_folder"] = self.env.tmp.name
         self.assertEqual(self.req("POST", "/api/folderdoc/index", {"ai": True})[0], 200)
         self.assertEqual(self.req("POST", "/api/folderdoc/index", {})[0], 200)
         self.assertEqual(seen, [(True, True), (False, False)])
+
+    def test_form_from_unindexed_form_folder_file(self):
+        """0.6.55 '양식' 폴더 서식은 색인 없이도 [📄 양식 폴더에서]로 서식이 됨 (업무 폴더 밖·다른 형식은 막음)."""
+        folder = Path(self.env.tmp.name) / "work2"
+        (folder / "양식").mkdir(parents=True)
+        (folder / "양식" / "회의록 양식.docx").write_bytes(docx_bytes("# 회의록\n- 일시: {{일시}}"))
+        (folder / "메모.txt").write_text("x", encoding="utf-8")
+        self.env.config.values["folderdoc_folder"] = str(folder)
+        code, r = self.req("POST", "/api/folderdoc/form-from-file", {"path": "양식/회의록 양식.docx"})
+        self.assertEqual(code, 200, r)
+        self.assertEqual(self.req("GET", "/api/folderdoc")[1]["form"]["name"], "회의록 양식.docx")
+        self.assertEqual(self.req("POST", "/api/folderdoc/form-from-file", {"path": "메모.txt"})[0], 400)
+        self.assertEqual(self.req("POST", "/api/folderdoc/form-from-file", {"path": "../work/x.docx"})[0], 404)
 
     def test_fileorg_folder_list_saved_without_preview(self):
         code, r = self.req("POST", "/api/fileorg/ai-settings", {"folders": "협의회: 협의회, 회의록\n행사: 체험", "by_year": False})
