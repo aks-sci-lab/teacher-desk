@@ -189,7 +189,7 @@ function updateBox(st) {
     const box = el('div');
     const draw = u => {
         clear(box,
-            el('p.small', { onclick: devTap }, `지금 버전: ${st.version || ''}` + (u?.latest ? ` · 배포된 최신: ${u.latest}` : '')
+            el('p.small', { onclick: devTap, tabindex: 0, onkeydown: e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); devTap(); } } }, `지금 버전: ${st.version || ''}` + (u?.latest ? ` · 배포된 최신: ${u.latest}` : '')
                 + (u?.checked_at ? ` · 확인 ${u.checked_at}` : '')),
             u?.error && el('p.small', { style: 'color: var(--danger)' }, u.error),
             u?.available
