@@ -24,12 +24,28 @@ def _ext_ok(name):
     return Path(name).suffix.lower() in EDIT_EXTS
 
 
+def _form_disk_file(app, rel):
+    """'양식' 폴더 파일은 색인을 다시 만들기 전이라도 바로 열기 (0.6.52, 선생님: 넣었는데 안 보이면 헷갈림)."""
+    base = app.config["folderdoc_folder"]
+    if not base or folderdoc.category_of(rel) != folderdoc.FORM_CATEGORY:
+        return None
+    root = Path(base).resolve()
+    p = (root / rel).resolve()
+    try:
+        p.relative_to(root)
+    except ValueError:
+        return None
+    return p if p.is_file() else None
+
+
 def _folder_file(app, rel):
     from .. import filetags
     try:
         p = filetags.file_path(app.db, app.config["folderdoc_folder"], rel)
     except filetags.TagError as e:
-        raise ApiError(400, str(e))
+        p = _form_disk_file(app, rel)
+        if p is None:
+            raise ApiError(400, str(e))
     need(_ext_ok(p.name), "한글 파일(.hwp · .hwpx)만 편집기로 열 수 있습니다")
     need(p.stat().st_size <= MAX_EDIT_BYTES, "파일이 너무 큽니다 (15MB 초과)")
     return p
@@ -38,6 +54,10 @@ def _folder_file(app, rel):
 def _send(p):
     ctype = "application/x-hwp" if p.suffix.lower() == ".hwp" else "application/hwp+zip"
     return (200, p.read_bytes(), ctype, {"Cache-Control": "no-store"})
+
+
+def _send_bytes(data):
+    return (200, data, "application/hwp+zip", {"Cache-Control": "no-store"})
 
 
 @api("GET", "/api/hwpedit/file")
@@ -53,22 +73,80 @@ def get_hwpedit_file(app, q, body):
     return _send(_folder_file(app, text_field(q.get("path"), "파일", 500, required=True)))
 
 
+RECENT_LIMIT = 300
+
+
+def _form_dirs(base):
+    """업무 폴더의 '양식' 폴더들: 맨 위 '양식' 과 'NNNN학년도/양식'."""
+    root = Path(base)
+    out = [root / folderdoc.FORM_CATEGORY]
+    try:
+        out += [d / folderdoc.FORM_CATEGORY for d in sorted(root.iterdir(), reverse=True)
+                if d.is_dir() and folderdoc.YEAR_DIR.match(d.name)]
+    except OSError:
+        pass
+    return [d for d in out if d.is_dir()]
+
+
 @api("GET", "/api/hwpedit/forms")
 def get_hwpedit_forms(app, q, body):
-    """'양식에서 시작' 목록: 업무 폴더 '양식' 폴더(학년도 폴더 안 포함)의 한글 서식 + 문서 작성에 올려 둔 서식."""
+    """'양식에서 시작' 목록 (0.6.52 다시 짬):
+    - forms: '양식' 폴더의 한글 서식 — 색인을 기다리지 않고 폴더를 바로 읽음
+    - recent: 업무 폴더(색인)의 최근 한글 파일 — 어떤 파일이든 복사본으로 열어 서식처럼 씀
+    - outputs: 문서 작성에서 만든 한글 문서"""
     base = app.config["folderdoc_folder"]
-    forms = []
+    forms, recent = [], []
     if base:
-        rows = app.db.query("SELECT path, mtime, summary FROM folder_files WHERE folder = ? ORDER BY mtime DESC",
-                          (folderdoc.index_key(base),))
+        root = Path(base).resolve()
+        seen = set()
+        for d in _form_dirs(base):
+            try:
+                files = sorted((p for p in d.rglob("*") if p.is_file() and _ext_ok(p.name) and not p.name.startswith("~")),
+                               key=lambda p: p.stat().st_mtime, reverse=True)
+            except OSError:
+                continue
+            for p in files:
+                rel = p.resolve().relative_to(root).as_posix()
+                if rel in seen:
+                    continue
+                seen.add(rel)
+                forms.append({"path": rel, "name": p.name, "year": folderdoc.year_of(rel, p.stat().st_mtime), "summary": ""})
+                if len(forms) >= FORM_LIMIT:
+                    break
+        rows = app.db.query("SELECT path, mtime FROM folder_files WHERE folder = ? ORDER BY mtime DESC",
+                            (folderdoc.index_key(base),))
         for r in rows:
-            if _ext_ok(r["path"]) and folderdoc.category_of(r["path"]) == folderdoc.FORM_CATEGORY:
-                forms.append({"path": r["path"], "name": Path(r["path"]).name,
-                              "year": folderdoc.year_of(r["path"], r["mtime"]),
-                              "summary": (r["summary"] or "")[:80]})
-            if len(forms) >= FORM_LIMIT:
-                break
-    return {"folder": bool(base), "forms": forms, "outputs": [o for o in folderdoc.list_outputs(_folderdoc_dir(app)) if _ext_ok(o["name"])]}
+            if _ext_ok(r["path"]) and r["path"] not in seen:
+                recent.append({"path": r["path"], "name": Path(r["path"]).name, "dir": "" if Path(r["path"]).parent == Path(".") else Path(r["path"]).parent.as_posix(),
+                               "year": folderdoc.year_of(r["path"], r["mtime"])})
+                if len(recent) >= RECENT_LIMIT:
+                    break
+    return {"folder": bool(base), "form_dir": folderdoc.FORM_CATEGORY, "forms": forms, "recent": recent,
+            "can_open": os.name == "nt",
+            "outputs": [o for o in folderdoc.list_outputs(_folderdoc_dir(app)) if _ext_ok(o["name"])]}
+
+
+@api("GET", "/api/hwpedit/blank")
+def get_hwpedit_blank(app, q, body):
+    """[빈 문서]: 제목 한 줄 + 본문 한 줄짜리 새 hwpx (문서 작성의 한글 파일 만들기와 같은 모양·글꼴).
+    rhwp 의 빈 문서(createEmpty)는 글꼴이 없고 hwpx 로 저장이 안 돼서 쓰지 않음."""
+    from .. import docwrite
+    return _send_bytes(docwrite.hwpx_bytes("# 제목\n내용", title="새 문서"))
+
+
+@api("POST", "/api/hwpedit/form-dir")
+def post_hwpedit_form_dir(app, q, body):
+    """업무 폴더에 '양식' 폴더를 만들고(없으면) 윈도우 탐색기로 열기."""
+    base = app.config["folderdoc_folder"]
+    need(base, "업무 폴더를 먼저 정하세요 (문서 작성 → ① 업무 폴더)")
+    d = Path(base) / folderdoc.FORM_CATEGORY
+    d.mkdir(parents=True, exist_ok=True)
+    opened = False
+    if os.name == "nt":
+        import subprocess
+        subprocess.Popen(["explorer", str(d)])   # noqa: S603 S607 — 업무 폴더 안 '양식' 폴더만
+        opened = True
+    return {"ok": True, "opened": opened}
 
 
 def _new_name(folder, stem, ext):
@@ -99,9 +177,28 @@ def post_hwpedit_save(app, q, body):
         return _save_locked(app, body, name, ext, data)
 
 
+def _form_name(folder, stem, ext):
+    """양식 폴더에 넣을 이름: '이름.ext' (있으면 '이름 (2).ext' …). 끝의 _고침 은 뗌."""
+    stem = BAD_NAME.sub("_", stem).strip(" .")[:80] or "양식"
+    stem = re.sub(r"_고침\d*$", "", stem) or stem
+    for i in range(1, 1000):
+        p = Path(folder) / f"{stem}{'' if i == 1 else f' ({i})'}{ext}"
+        if not p.exists():
+            return p
+    raise ApiError(400, "같은 이름의 양식이 너무 많습니다")
+
+
 def _save_locked(app, body, name, ext, data):
     src = body.get("path")
-    if src:
+    if body.get("as_form"):   # 0.6.52 '양식으로 보관': 업무 폴더 '양식' 폴더에 (다음부터 [양식에서 시작] 맨 위에)
+        base = app.config["folderdoc_folder"]
+        need(base, "업무 폴더를 먼저 정하세요 (문서 작성 → ① 업무 폴더)")
+        d = Path(base) / folderdoc.FORM_CATEGORY
+        d.mkdir(parents=True, exist_ok=True)
+        target = _form_name(d, Path(name).stem, ext)
+        where = "form"
+        rel = target.resolve().relative_to(Path(base).resolve()).as_posix()
+    elif src:
         p = _folder_file(app, text_field(src, "파일", 500, required=True))
         target = _new_name(p.parent, Path(name).stem, ext)
         where = "folder"
@@ -109,7 +206,8 @@ def _save_locked(app, body, name, ext, data):
     else:
         out = _folderdoc_dir(app)
         out.mkdir(parents=True, exist_ok=True)
-        target = _new_name(out, Path(name).stem, ext)
+        # 빈 문서에서 만든 새 문서는 '제목.hwpx' (겹치면 '제목 (2).hwpx'), 고친 파일은 '이름_고침'
+        target = (_form_name if body.get("new") else _new_name)(out, Path(name).stem, ext)
         where, rel = "outputs", target.name
     tmp = target.with_name(target.name + ".tmp")
     tmp.write_bytes(data)

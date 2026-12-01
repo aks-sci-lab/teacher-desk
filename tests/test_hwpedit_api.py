@@ -1,4 +1,4 @@
-"""0.6.46 한글 편집기 서버 쪽 시험 (가짜 자료만): 파일 주기·양식 목록·새 이름으로만 저장."""
+"""0.6.46·0.6.52 한글 편집기 서버 쪽 시험 (가짜 자료만): 파일 주기·양식 목록·새 이름으로만 저장."""
 
 import base64
 import http.client
@@ -47,6 +47,41 @@ class HwpEditApiTests(ApiBase):
         self.assertEqual(st, 200)
         names = sorted(f["name"] for f in r["forms"])
         self.assertEqual(names, ["출장 신청서.hwpx", "협의회 회의록 서식.hwpx"])   # 학년도 폴더 안 '양식' 도, 회의록 폴더는 아님
+        # 양식이 아닌 한글 파일은 '최근 한글 파일' 로 (서식처럼 복사본으로 열기)
+        self.assertEqual([(f["name"], f["dir"]) for f in r["recent"]], [("2학기 협의회 회의록.hwpx", "2026학년도/과학과·협의회")])
+
+    def test_form_folder_read_without_reindex(self):
+        """0.6.52: '양식' 폴더에 막 넣은 서식도 색인을 다시 만들지 않고 바로 목록·열기."""
+        put(self.root, "양식/새로 넣은 서식.hwp", HWP)
+        st, r = self.req("GET", "/api/hwpedit/forms")
+        self.assertIn("새로 넣은 서식.hwp", [f["name"] for f in r["forms"]])
+        st, data = self.raw("/api/hwpedit/file?path=" + quote("양식/새로 넣은 서식.hwp"))
+        self.assertEqual((st, data), (200, HWP))
+        put(self.root, "다른 폴더/색인 안 된.hwp", HWP)   # 양식 폴더 밖은 여전히 색인에 있는 것만
+        st, _ = self.raw("/api/hwpedit/file?path=" + quote("다른 폴더/색인 안 된.hwp"))
+        self.assertEqual(st, 400)
+
+    def test_blank_is_hwpx(self):
+        st, data = self.raw("/api/hwpedit/blank")
+        self.assertEqual(st, 200)
+        self.assertEqual(data[:4], b"PK\x03\x04")
+
+    def test_form_dir_created(self):
+        import shutil
+        shutil.rmtree(self.root / "양식")
+        st, r = self.req("POST", "/api/hwpedit/form-dir", {})
+        self.assertEqual(st, 200, r)
+        self.assertTrue((self.root / "양식").is_dir())
+
+    def test_save_as_form(self):
+        body = {"name": "회의록_고침.hwp", "data": base64.b64encode(HWP).decode(), "as_form": True}
+        st, r = self.req("POST", "/api/hwpedit/save", body)
+        self.assertEqual(st, 200, r)
+        self.assertEqual((r["where"], r["path"]), ("form", "양식/회의록.hwp"))
+        st, r = self.req("POST", "/api/hwpedit/save", body)
+        self.assertEqual(r["path"], "양식/회의록 (2).hwp")   # 있던 양식은 덮지 않음
+        st, r = self.req("GET", "/api/hwpedit/forms")
+        self.assertIn("회의록.hwp", [f["name"] for f in r["forms"]])
 
     def test_file_only_indexed_hwp(self):
         st, data = self.raw("/api/hwpedit/file?path=" + quote("양식/협의회 회의록 서식.hwpx"))
@@ -87,6 +122,13 @@ class HwpEditApiTests(ApiBase):
         self.assertEqual(st, 400)
         st, r = self.req("POST", "/api/hwpedit/save", {"name": "a.docx", "data": base64.b64encode(self.form).decode()})
         self.assertEqual(st, 400)
+
+    def test_new_document_named_by_title(self):
+        body = {"name": "가을 체험학습 안내.hwpx", "data": base64.b64encode(self.form).decode(), "new": True}
+        st, r = self.req("POST", "/api/hwpedit/save", body)
+        self.assertEqual((st, r["where"], r["name"]), (200, "outputs", "가을 체험학습 안내.hwpx"))
+        st, r = self.req("POST", "/api/hwpedit/save", body)
+        self.assertEqual(r["name"], "가을 체험학습 안내 (2).hwpx")
 
     def test_saves_at_once_get_different_names(self):
         import threading
