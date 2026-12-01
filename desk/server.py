@@ -2446,7 +2446,15 @@ def get_filetags(app, q, body):
 def get_filetags_files(app, q, body):
     from . import filetags
     tags = [t for t in (q.get("tags") or "").split("\n") if t.strip()][:8]
-    return filetags.files(app.db, tags, text_field(q.get("q"), "찾을 말", 100) or "")
+    return filetags.files(app.db, tags, text_field(q.get("q"), "찾을 말", 100) or "",
+                          folder=text_field(q.get("folder"), "폴더", 500) or "")
+
+
+@api("GET", "/api/filetags/folders")
+def get_filetags_folders(app, q, body):
+    """파일 탐색기 왼쪽 폴더 나무 (0.6.41): 색인된 파일 경로로만."""
+    from . import filetags
+    return filetags.folder_tree(app.db)
 
 
 @api("GET", "/api/filetags/file")
