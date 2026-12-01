@@ -81,10 +81,16 @@ def find_browser():
     return None
 
 
+# 0.6.39 전용 창을 가볍게: 학교 PC 전용 창 설정 폴더에 엣지 동기화로 확장 프로그램 15개·엣지 부품이 받아져
+# 588MB 넘게 차지했음. 업무 데스크 화면에는 확장·동기화·부품 받기가 필요 없음 (선생님 평소 브라우저는 그대로).
+LIGHT_FLAGS = ["--disable-extensions", "--disable-sync", "--disable-component-update",
+               "--disable-background-networking", "--disable-default-apps"]
+
+
 def app_command(exe, url, profile):
     """전용 창 실행 명령. 전용 설정 폴더를 따로 써서 다른 브라우저 창과 완전히 따로 돈다."""
     return [exe, f"--app={url}", f"--user-data-dir={profile}", "--no-first-run",
-            "--no-default-browser-check", "--window-size=1380,880"]
+            "--no-default-browser-check", *LIGHT_FLAGS, "--window-size=1380,880"]
 
 
 def open_ui(port, data_dir, app_window=True):

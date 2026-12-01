@@ -1704,3 +1704,28 @@ mark { background: #fff1a8; color: inherit; border-radius: 3px; padding: 0 1px; 
 .dock-file-btns { display: flex; gap: 4px; margin-top: 4px; }
 @media (max-width: 1200px) { .ft-grid { grid-template-columns: 220px minmax(0, 1fr); } .ft-grid > .ft-col:last-child { grid-column: 1 / -1; } }
 @media (max-width: 760px) { .ft-grid { grid-template-columns: 1fr; } }
+/* 0.6.38 AI 채팅창: 일 시키기 카드·저장한 대화 */
+.dock-msg-card { width: 100%; max-width: 100%; }
+.dock-card { display: flex; flex-direction: column; gap: 6px; }
+.dock-card-title { font-weight: 700; }
+.dock-card-warn { list-style: none; margin: 0; padding: 4px 8px; border-radius: 6px; background: var(--warn-soft); color: var(--warn); font-size: var(--t-xs); }
+.dock-card-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: flex-end; }
+.dock-field { display: flex; flex-direction: column; gap: 2px; margin: 0; font-size: var(--t-xs); color: var(--muted); min-width: 0; }
+.dock-field > span { font-weight: 600; }
+.dock-field input, .dock-field select, .dock-field textarea { font-size: var(--t-sm); color: var(--ink); min-width: 0; max-width: 100%; }
+.dock-card > .dock-field input[type=text], .dock-card > .dock-field textarea { width: 100%; }
+.dock-card-hint { margin: 0; font-size: var(--t-xs); color: var(--muted); }
+.dock-card-btns { display: flex; flex-wrap: wrap; gap: 4px; }
+.dock-card-people, .dock-card-files { display: flex; flex-direction: column; gap: 2px; font-size: var(--t-sm); }
+.dock-card-people label.check, .dock-card-files label.check { margin: 0; }
+.dock-card-moves { margin: 0; padding-left: 1.1em; font-size: var(--t-xs); overflow-wrap: anywhere; }
+.dock-card-status { font-size: var(--t-sm); white-space: pre-wrap; overflow-wrap: anywhere; display: flex; flex-direction: column; gap: 4px; }
+.dock-card-status:empty { display: none; }
+.dock-card-status.err { color: var(--danger); }
+.dock-history { border-bottom: 1px solid var(--line); padding: 8px var(--pad); max-height: 45vh; overflow: auto; display: flex; flex-direction: column; gap: 6px; background: var(--surface); }
+.dock-history-head { display: flex; justify-content: space-between; align-items: center; }
+.dock-history-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.dock-history-list li { display: flex; align-items: center; gap: 4px; }
+.dock-history-open { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; text-align: left; border: 0; background: none; padding: 4px 6px; border-radius: 6px; cursor: pointer; color: inherit; font: inherit; }
+.dock-history-open:hover { background: var(--surface-2); }
+.dock-history-open > span:first-child { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

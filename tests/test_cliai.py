@@ -34,7 +34,8 @@ class CliTests(unittest.TestCase):
                 patch("desk.cliai._run", return_value=done("\x1b[1m공개 답\x1b[0m\n")) as run:
             self.assertEqual(self.ask(), "공개 답")
         cmd = run.call_args.args[0]
-        self.assertEqual(cmd, ["/usr/bin/claude", "-p", "--output-format", "text", "--model", "sonnet"])
+        self.assertEqual(cmd, ["/usr/bin/claude", "-p", "--output-format", "text", *cliai.CLAUDE_LIGHT,
+                               "--model", "sonnet"])
         kw = run.call_args.kwargs
         self.assertIn("달이 빛나는 원리", kw["input"])
         for private in ("최별빛", "비공개 학교 자료", "내부 공문"):
@@ -42,6 +43,23 @@ class CliTests(unittest.TestCase):
         self.assertNotIn("달이", " ".join(cmd))   # 질문은 명령줄에 넣지 않음
         self.assertTrue(kw["cwd"])
         self.assertEqual(kw["timeout"], cliai.TIMEOUT)
+
+    def test_claude_runs_light_without_tools_and_falls_back_for_old_cli(self):
+        """0.6.39 기본 안내문·도구·MCP 를 빼서 질문 하나에 드는 Claude 사용량을 줄임. 예전 CLI 면 옵션 없이 다시."""
+        light = cliai.command("claude_cli", "c", "")
+        self.assertEqual(light[light.index("--tools") + 1], "")
+        for flag in ("--strict-mcp-config", "--disable-slash-commands", "--no-session-persistence", "--system-prompt"):
+            self.assertIn(flag, light)
+        self.assertTrue(cliai.CLAUDE_LIGHT[-1].isascii())   # 명령 줄에는 영어만 (윈도우 cmd)
+        old = done("", 1, "error: unknown option '--tools'")
+        try:
+            with patch("desk.cliai.find", return_value="claude"), patch("desk.cliai.GAP_SECONDS", 0), \
+                    patch("desk.cliai._run", side_effect=[old, done("답")]) as run:
+                self.assertEqual(cliai.ask("claude_cli", "", "질문", "시스템"), "답")
+            self.assertIn("--tools", run.call_args_list[0].args[0])
+            self.assertEqual(run.call_args_list[1].args[0], ["claude", "-p", "--output-format", "text"])
+        finally:
+            cliai._plain_claude = False
 
     def test_commands_for_each_cli_and_default_model(self):
         self.assertEqual(cliai.command("gemini_cli", "g", ""), ["g"])

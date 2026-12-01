@@ -308,6 +308,12 @@ export function showTabWhere(test) {
     return !!tab;
 }
 
+// 지금 앞에 있는 탭 (0.6.38 AI 채팅창: 수신함에서 연 쪽지에 '답장 보내 줘')
+export function activeTabInfo() {
+    const tab = tabs.get(activeTab);
+    return tab ? { id: tab.id, itemId: tab.itemId ?? null } : null;
+}
+
 export function findTab(id) {
     const tab = tabs.get(id);
     if (tab) return tab;

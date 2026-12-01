@@ -2026,6 +2026,15 @@ def cli_verify(app, q, body):
 def ai_question(app, q, body):
     provider = text_field(body.get("provider"), "AI 사용 방식", 20, True)
     question = text_field(body.get("question"), "일반 질문", providers.MAX_QUESTION, True)
+    # 0.6.38 채팅창의 일반 질문도 앞 대화(일반 질문끼리만, 화면·업무 폴더를 보낸 대화는 화면이 빼고 보냄)를 이어서
+    history = [t for t in (body.get("history") or []) if isinstance(t, dict)][-4:] if isinstance(body.get("history"), list) else []
+    lines = []
+    for t in history:
+        qq, aa = (t.get("q") or "") if isinstance(t.get("q"), str) else "", (t.get("a") or "") if isinstance(t.get("a"), str) else ""
+        lines += [f"나: {qq[:400]}" if qq else "", f"AI: {aa[:400]}" if aa else ""]
+    lines = [x for x in lines if x]
+    if lines:
+        question = ("[앞 대화]\n" + "\n".join(lines) + "\n\n[이번 질문]\n" + question)[-providers.MAX_QUESTION:]
     try:
         text = providers.ask(app.db, app.config, question, provider=provider, confirmed=body.get("confirmed"))
     except ai.AIError as e:
@@ -2054,6 +2063,125 @@ def ai_chat(app, q, body):
     finally:
         _AI_CHAT_LOCK.release()
     return {"text": text, "model": model, "sources": [{"path": p, "name": Path(p).name} for p in paths]}
+
+
+# ---------------- AI 채팅창에서 앱 기능 실행 (0.6.38) ----------------
+_COOL_PICKS = None
+_CHAT_BOT = None
+
+
+def _cool_picks():
+    global _COOL_PICKS
+    if _COOL_PICKS is None:
+        from . import chatact
+        _COOL_PICKS = chatact.CoolPicks()
+    return _COOL_PICKS
+
+
+def _chat_bot(app):
+    """텔레그램 읽기 명령의 글(시간표·오늘 업무)을 그대로 쓰려고. 텔레그램이 꺼져 있어도 글 만들기만은 됨."""
+    global _CHAT_BOT
+    if app.bot:
+        return app.bot
+    if _CHAT_BOT is None or _CHAT_BOT.db is not app.db:
+        from . import telegram
+        _CHAT_BOT = telegram.Bot(app.db, app.config)
+    return _CHAT_BOT
+
+
+@api("POST", "/api/ai/chat/plan")
+def ai_chat_plan(app, q, body):
+    """채팅창 글이 일 시키기('○○에게 쪽지 보내 줘'·'내일 협의회 일정 넣어 줘')면 미리 채운 카드, 읽기 명령이면 바로 답.
+    AI 없이 규칙으로, 아무것도 바꾸지 않음 (실행은 카드의 단추 → 원래 화면과 같은 API)."""
+    from . import chatact
+    question = text_field(body.get("question"), "질문", 2000, True)
+    item = None
+    if body.get("item_id") is not None:
+        need(isinstance(body["item_id"], int), "항목 번호가 잘못되었습니다")
+        item = app.db.one("SELECT id, source, title, body FROM items WHERE id = ?", (body["item_id"],))
+    plan = chatact.plan(app.db, app.config, question, item=item)
+    if plan:
+        return {"match": True, "plan": plan, "cool_ready": os.name == "nt"}
+    try:
+        answer = chatact.quick_answer(app.db, app.config, question, _chat_bot(app))
+    except Exception as e:   # 읽기 명령 글을 못 만들어도 채팅은 AI 로
+        applog.exception("server", "채팅 읽기 명령", e)
+        answer = None
+    if answer:
+        return {"match": True, "answer": answer}
+    return {"match": False}
+
+
+@api("POST", "/api/cool/people")
+def cool_people(app, q, body):
+    """쿨메신저 조직도에서 받는 사람 찾기 (누르지 않음, 읽기만). 찾은 사람은 서버가 맡아 두고 화면에는 번호만."""
+    from . import coolsend
+    name = text_field(body.get("name"), "받는 사람", 30, True)
+    need(os.name == "nt", "쿨메신저 쪽지 보내기는 학교 PC(윈도우)에서만 됩니다")
+    try:
+        people = coolsend.find_people(name)
+    except coolsend.SendError as e:
+        raise ApiError(400, str(e)) from e
+    except Exception as e:   # 창 읽기 실패는 종류만
+        applog.exception("server", "쿨메신저 조직도 읽기 실패", e)
+        raise ApiError(400, "쿨메신저 조직도를 읽지 못했습니다. 쿨메신저가 켜져 있는지 확인해 주세요.") from e
+    if not people:
+        return {"token": None, "people": []}
+    people = people[:8]
+    return {"token": _cool_picks().put(people), "people": [{"name": p["name"], "dept": p["dept"]} for p in people]}
+
+
+@api("POST", "/api/cool/send")
+def cool_send(app, q, body):
+    """채팅창 카드의 [📨 보내기]: 선생님이 확인한 받는 사람·제목·내용으로 한 통. 같은 카드로 두 번 보내지 않음."""
+    from . import coolsend
+    title = text_field(body.get("title"), "제목", coolsend.TITLE_LIMIT)
+    text = text_field(body.get("body"), "내용", coolsend.BODY_LIMIT, True)
+    token = body.get("token")
+    person, got = _cool_picks().take(token, body.get("person"))
+    need(person, "받는 사람 확인이 오래되었거나 이미 보냈습니다. [받는 사람 찾기]를 다시 눌러 주세요.", 409)
+    try:
+        sent = coolsend.send(person, title, text, log=app.db.log, via="AI 채팅창")
+    except (coolsend.Locked, coolsend.Away, coolsend.Busy) as e:   # 아무것도 누르지 않았음 → 다시 누를 수 있게
+        _cool_picks().give_back(token, got)
+        raise ApiError(409, f"{e} (아무것도 보내지 않았습니다. 잠시 뒤 다시 눌러 주세요.)") from e
+    except coolsend.SendError as e:
+        raise ApiError(400, str(e) + ("\n쓰던 쪽지 창은 PC 에 열어 두었습니다. 보내지는 않았습니다." if e.left_open else "")) from e
+    return {"text": sent}
+
+
+@api("GET", "/api/ai/chat/log")
+def ai_chat_log(app, q, body):
+    """저장한 대화 (0.6.38): conv 를 주면 그 대화, 아니면 최근 대화 목록과 마지막 대화."""
+    from . import sidechat
+    convs = sidechat.conversations(app.db)
+    conv = q.get("conv") or (convs[0]["conv"] if convs else "")
+    need(len(conv) <= 40, "대화 번호가 잘못되었습니다")
+    return {"save": bool(app.config["ai_chat_save"]), "convs": convs, "conv": conv,
+            "turns": sidechat.turns_of(app.db, conv) if conv else []}
+
+
+@api("POST", "/api/ai/chat/log")
+def ai_chat_log_add(app, q, body):
+    from . import sidechat
+    if not app.config["ai_chat_save"]:
+        return {"saved": False}
+    conv = text_field(body.get("conv"), "대화 번호", 40, True)
+    need(re.fullmatch(r"[A-Za-z0-9_-]{4,40}", conv), "대화 번호가 잘못되었습니다")
+    kind = body.get("kind") if body.get("kind") in ("ai", "act", "find", "answer") else "ai"
+    sidechat.save_turn(app.db, conv, text_field(body.get("q"), "질문", 4000), text_field(body.get("a"), "답", 20000),
+                       body.get("screen") is True, text_field(body.get("note"), "메모", 300), kind)
+    return {"saved": True}
+
+
+@api("DELETE", "/api/ai/chat/log")
+def ai_chat_log_clear(app, q, body):
+    from . import sidechat
+    conv = q.get("conv") or None
+    need(conv is None or len(conv) <= 40, "대화 번호가 잘못되었습니다")
+    sidechat.clear_log(app.db, conv)
+    app.db.log("AI 채팅 기록 지움" + ("" if conv else " (모두)"))
+    return {"ok": True}
 
 
 _AI_SEARCH_LOCK = threading.Lock()

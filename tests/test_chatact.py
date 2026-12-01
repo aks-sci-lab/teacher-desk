@@ -1,0 +1,189 @@
+"""AI 채팅창 확장 (0.6.38): 일 시키기 알아듣기(규칙)·쿨메신저 확인 뒤 보내기·대화 저장·업무자료 AI 에 맞춘 참고량."""
+import unittest
+from datetime import date, datetime
+from unittest.mock import patch
+
+from desk import chatact, coolsend, sidechat
+from tests import test_server as _ts
+
+T = date(2026, 12, 1)   # 화요일
+
+
+class FakeDB:
+    def students(self):
+        return [{"number": 7, "name": "김가온"}, {"number": 3, "name": "이서연"}]
+
+    def query(self, *a):
+        return []
+
+    def one(self, *a):
+        return None
+
+    def get_meta(self, *a, **k):
+        return None
+
+
+def plan(text, item=None):
+    return chatact.plan(FakeDB(), {"grade": "2"}, text, T, item=item)
+
+
+class PlanTests(unittest.TestCase):
+    def test_questions_go_to_ai(self):
+        for text in ("일정 어떻게 넣어?", "이 화면 세 줄로 요약해 줘", "이번 주 마감 일정만 뽑아 줘", "이 공문에서 내가 할 일은?",
+                     "협의회 회의록 양식 찾아줘", "쪽지 왔어?", "결석계 쓰는 방법 알려줘"):
+            self.assertIsNone(plan(text), text)
+
+    def test_event(self):
+        p = plan("내일 3시 교과협의회 달력에 추가해 줘")
+        self.assertEqual((p["kind"], p["date"], p["time"], p["text"], p["event_kind"], p["category"]),
+                         ("event", "2026-12-02", "15:00", "교과협의회", "event", "회의"))
+        p = plan("다음 주 금요일까지 수행평가 성적 제출 마감 등록")
+        self.assertEqual((p["date"], p["event_kind"], p["text"]), ("2026-12-11", "deadline", "수행평가 성적 제출"))
+        p = plan("12/5 학년 협의회 일정 넣어줘")
+        self.assertIn("토요일입니다.", p["warn"])
+        self.assertIn("날짜", plan("학년 협의회 일정 넣어줘")["warn"][0])
+
+    def test_todo(self):
+        self.assertEqual(plan("할 일에 생기부 점검 추가해줘")["text"], "생기부 점검")
+        p = plan("내일 할 일 추가: 상담 일지 정리")
+        self.assertEqual((p["kind"], p["text"], p["date"]), ("todo", "상담 일지 정리", "2026-12-02"))
+
+    def test_cool_memo_and_reply(self):
+        p = plan('김철수 선생님께 "내일 회의 3시로 바뀌었습니다" 쪽지 보내줘')
+        self.assertEqual((p["kind"], p["to"], p["body"], p["reply_to"]), ("cool", "김철수", "내일 회의 3시로 바뀌었습니다", None))
+        self.assertEqual(plan("박영희에게 내일 회의 3시로 바뀌었다고 쪽지 보내 줘")["body"], "내일 회의 3시로 바뀌었다.")
+        self.assertEqual(plan("쪽지 김철수 내일 회의 몇 시예요")["to"], "김철수")   # 텔레그램 모양
+        item = {"id": 5, "source": "cool", "title": "회의 안내", "body": "내용\n(보낸 사람: 민은영(민은영))"}
+        p = plan("답장 보내줘: 확인했습니다", item)
+        self.assertEqual((p["to"], p["title"], p["body"], p["reply_to"]), ("민은영", "RE: 회의 안내", "확인했습니다", 5))
+        self.assertTrue(plan("답장 보내줘: 확인했습니다")["warn"])   # 연 쪽지가 없으면 받는 사람을 채우라고
+
+    def test_absence(self):
+        p = plan("7번 병결 결석계 써줘 11/30~12/1")
+        self.assertEqual((p["kind"], p["student_number"], p["student_name"], p["absence_type"], p["start_date"], p["end_date"]),
+                         ("absence", 7, "김가온", "질병", "2026-11-30", "2026-12-01"))
+        self.assertEqual(p["warn"], [])
+        p = plan("이서연 어제 결석계 작성해 줘")
+        self.assertEqual((p["student_number"], p["start_date"]), (3, "2026-11-30"))
+        self.assertIn("결석 종류를 골라 주세요.", p["warn"])
+
+    def test_pass_opens_form_with_values(self):
+        p = plan("7번 조퇴 1시 30분")
+        self.assertEqual((p["kind"], p["pass_kind"], p["student_name"], p["time_out"]), ("pass", "early", "김가온", "13:30"))
+        p = plan("3번 외출증 끊어줘 2시 3시")
+        self.assertEqual((p["pass_kind"], p["time_out"], p["time_return"]), ("out", "14:00", "15:00"))
+        self.assertEqual(plan("조퇴 7 13:30")["student_name"], "김가온")
+
+    def test_fileorg_doc_open(self):
+        self.assertEqual(plan("파일 정리해줘")["mode"], "ai")
+        self.assertEqual(plan("업무 폴더 월별로 정리해 줘")["mode"], "month")
+        self.assertEqual(plan("협의회 회의록 써줘")["task"], "협의회 회의록")
+        self.assertEqual(plan("출석부 열어줘"), {"kind": "open", "view": "attendance", "label": "출결"})
+        self.assertIsNone(plan("출석부 열어서 7번 학생 결석 며칠인지 세어 줘"))   # 긴 말은 화면 열기가 아님
+
+
+class CoolPicksTests(unittest.TestCase):
+    def test_take_once_and_give_back(self):
+        picks = chatact.CoolPicks()
+        token = picks.put([{"label": "(김철수)", "dept": "교무", "name": "김철수"}])
+        self.assertEqual(picks.take(token, 1), (None, None))   # 없는 번호 → 꺼내지 않음… 하지만 한 번 꺼낸 셈
+        token = picks.put([{"label": "(김철수)", "dept": "교무", "name": "김철수"}])
+        person, got = picks.take(token, 0)
+        self.assertEqual(person["dept"], "교무")
+        self.assertEqual(picks.take(token, 0), (None, None))   # 두 번 보내지 않음
+        picks.give_back(token, got)
+        self.assertEqual(picks.take(token, 0)[0]["dept"], "교무")
+
+
+class LimitsTests(unittest.TestCase):
+    def test_local_vs_cli(self):
+        local = sidechat.limits({"ai_work_provider": "local"})
+        cli = sidechat.limits({"ai_work_provider": "claude_cli"})
+        self.assertEqual((local["turns"], local["files"]), (6, 5))
+        self.assertGreater(cli["folder_chars"], local["folder_chars"])
+        self.assertGreater(cli["screen"], local["screen"])
+        prompt = sidechat.build_prompt("질문", screen="가" * 20000, history=[{"q": str(i), "a": ""} for i in range(12)], lim=cli)
+        self.assertIn("교사: 11", prompt)
+        self.assertNotIn("교사: 1\n", prompt)   # CLI 도 최근 10번까지만
+        self.assertLess(len(prompt), cli["screen"] + 2000)
+
+
+class ChatApiTests(unittest.TestCase):
+    setUpClass = classmethod(_ts.ServerTests.setUpClass.__func__)
+    tearDownClass = classmethod(_ts.ServerTests.tearDownClass.__func__)
+    req = _ts.ServerTests.req
+
+    def test_plan_api(self):
+        status, r = self.req("POST", "/api/ai/chat/plan", {"question": "내일 학년 협의회 일정 넣어 줘"})
+        self.assertEqual(status, 200)
+        self.assertEqual(r["plan"]["kind"], "event")
+        self.assertEqual(self.req("POST", "/api/ai/chat/plan", {"question": "이 화면 요약해 줘"})[1], {"match": False})
+        self.assertEqual(self.req("POST", "/api/ai/chat/plan", {"question": "x", "item_id": "1"})[0], 400)
+        status, r = self.req("POST", "/api/ai/chat/plan", {"question": "2-3 시간표"})
+        self.assertEqual(status, 200)
+        self.assertIn("시간표", r["answer"])   # 읽기 명령은 AI 없이 바로 답
+
+    def test_cool_send_needs_pick_and_sends_once(self):
+        person = {"label": "(김철수)8661(교무)", "dept": "교무", "name": "김철수"}
+        with patch("desk.server.os.name", "nt"), patch("desk.coolsend.find_people", return_value=[person]):
+            status, r = self.req("POST", "/api/cool/people", {"name": "김철수"})
+        self.assertEqual(status, 200)
+        self.assertEqual(r["people"], [{"name": "김철수", "dept": "교무"}])
+        token = r["token"]
+        with patch("desk.coolsend.send", side_effect=coolsend.Locked("PC 화면이 잠겨 있습니다")):
+            status, r = self.req("POST", "/api/cool/send", {"token": token, "person": 0, "title": "t", "body": "내용"})
+        self.assertEqual(status, 409)   # 아무것도 누르지 않음 → 다시 누를 수 있음
+        with patch("desk.coolsend.send", return_value="✅ 쿨메신저로 보냈습니다.") as m:
+            status, r = self.req("POST", "/api/cool/send", {"token": token, "person": 0, "title": "t", "body": "내용"})
+            self.assertEqual(status, 200)
+            self.assertEqual(m.call_args[0][:3], (person, "t", "내용"))
+            self.assertEqual(m.call_args[1]["via"], "AI 채팅창")
+            status, _ = self.req("POST", "/api/cool/send", {"token": token, "person": 0, "title": "t", "body": "내용"})
+        self.assertEqual(status, 409)   # 같은 카드로 두 번 보내지 않음
+        self.assertEqual(m.call_count, 1)
+        self.assertEqual(self.req("POST", "/api/cool/send", {"token": "nope", "person": 0, "body": "x"})[0], 409)
+
+    def test_chat_log_saved_listed_and_cleared(self):
+        self.env.config.values["ai_chat_save"] = True
+        self.req("DELETE", "/api/ai/chat/log")
+        self.assertEqual(self.req("POST", "/api/ai/chat/log", {"conv": "bad id!", "q": "a", "a": "b"})[0], 400)
+        for q in ("첫 질문", "둘째 질문"):
+            self.assertEqual(self.req("POST", "/api/ai/chat/log", {"conv": "conv1", "q": q, "a": "답", "screen": True})[1],
+                             {"saved": True})
+        self.req("POST", "/api/ai/chat/log", {"conv": "conv2", "q": "다른 대화", "a": "답", "kind": "act"})
+        status, r = self.req("GET", "/api/ai/chat/log?conv=conv1")
+        self.assertEqual(status, 200)
+        self.assertEqual([t["q"] for t in r["turns"]], ["첫 질문", "둘째 질문"])
+        self.assertTrue(r["turns"][0]["screen"])
+        self.assertEqual({c["conv"]: c["title"] for c in r["convs"]}, {"conv1": "첫 질문", "conv2": "다른 대화"})
+        self.req("DELETE", "/api/ai/chat/log?conv=conv1")
+        self.assertEqual([c["conv"] for c in self.req("GET", "/api/ai/chat/log")[1]["convs"]], ["conv2"])
+        self.env.config.values["ai_chat_save"] = False
+        self.assertEqual(self.req("POST", "/api/ai/chat/log", {"conv": "conv3", "q": "q", "a": "a"})[1], {"saved": False})
+        self.env.config.values["ai_chat_save"] = True
+        self.req("DELETE", "/api/ai/chat/log")
+        self.assertEqual(self.req("GET", "/api/ai/chat/log")[1]["convs"], [])
+
+    def test_general_question_gets_history(self):
+        with patch("desk.providers.ask", return_value="답") as m:
+            status, _ = self.req("POST", "/api/ai/question", {"provider": "local", "question": "그럼 내일은?",
+                                                              "history": [{"q": "오늘 날씨", "a": "맑음"}]})
+        self.assertEqual(status, 200)
+        sent = m.call_args[0][2]
+        self.assertIn("나: 오늘 날씨", sent)
+        self.assertTrue(sent.endswith("그럼 내일은?"))
+
+
+class PruneTests(unittest.TestCase):
+    def test_old_turns_removed(self):
+        env = _ts.Env()
+        try:
+            sidechat.save_turn(env.db, "old", "q", "a", now=datetime(2026, 8, 1))
+            sidechat.save_turn(env.db, "new", "q", "a", now=datetime(2026, 12, 1))
+            self.assertEqual([c["conv"] for c in sidechat.conversations(env.db)], ["new"])
+        finally:
+            env.close()
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -456,8 +456,9 @@ def find_people(name, ui=None):
             for _, label, dept in ui.people(main) if label_name(label) == want]
 
 
-def send(person, title, body, ui=None, log=None):
-    """person({'label','dept','name'})에게 쪽지 한 통. 보냈으면 안내 글, 못 보냈으면 SendError."""
+def send(person, title, body, ui=None, log=None, via="텔레그램"):
+    """person({'label','dept','name'})에게 쪽지 한 통. 보냈으면 안내 글, 못 보냈으면 SendError.
+    via: 기록에 남길 확인한 곳 (텔레그램 / AI 채팅창, 0.6.38)."""
     ui = ui or WinUI()
     title = " ".join((title or "").split())[:TITLE_LIMIT]
     body = (body or "").strip()
@@ -499,7 +500,7 @@ def send(person, title, body, ui=None, log=None):
             raise SendError("[보내기]를 누르지 못했거나 창이 닫히지 않았습니다. PC 의 쪽지 창을 확인해 주세요.",
                             left_open=True)
         if log:
-            log("쿨메신저 쪽지를 보냈습니다 (텔레그램에서 확인함)")
+            log(f"쿨메신저 쪽지를 보냈습니다 ({via}에서 확인함)")
         return "✅ 쿨메신저로 보냈습니다."
     except SendError as e:
         if log:

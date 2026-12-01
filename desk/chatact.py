@@ -1,0 +1,381 @@
+"""AI 채팅창에서 앱 기능 실행하기 (0.6.38, 선생님 2026-12-01 "부족한 거 같아서 구현 가능한 범위 안에서 확장해").
+
+- 채팅창에 쓴 말이 '해 줘' 모양의 일 시키기면 AI 없이 규칙으로 알아듣고(assist·extract 의 날짜·시각 규칙),
+  무엇을 할지 미리 채운 카드(plan)를 돌려줌. 화면은 카드의 칸을 고칠 수 있게 보여 주고,
+  선생님이 [등록]·[보내기]·[저장] 을 눌러야 실제로 함 (이 파일은 알아듣기만, 실행은 원래 화면과 같은 API).
+- 되돌리기 어려운 일(쿨메신저 쪽지, 파일 옮기기, 출결 저장)은 늘 미리보기 + 단추. 조퇴·외출증은 학부모 확인이
+  필요해 원래 발급 양식을 채워서 엶.
+- 묻는 말('일정 어떻게 넣어?', '쪽지 왔어?')은 일 시키기로 보지 않고 지금처럼 AI 답으로.
+"""
+
+import re
+from datetime import date, datetime, timedelta
+
+from . import absence, assist, extract
+
+# 끝이 '해 줘·넣어 줘·보내 줘' 처럼 시키는 말 (묻는 말은 빼기)
+P_DO = re.compile(r"(?:넣어|추가해|추가|등록해|등록|잡아|적어|기록해|저장해|만들어|써|작성해|작성|보내|전해|전달해|발급해|끊어|"
+                  r"정리해|정리|열어|띄워|보여|가|켜)\s*(?:줘|주세요|줄래|줄래요|주라|줘요|봐|라|요)?\s*[.!~]*\s*$")
+P_ASK = re.compile(r"[?？]|어떻게|방법|왜|뭐야|뭐지|있어\s*$|있나|있니|할까|될까|되나|돼\s*$|되는지|하는지|해야\s*(?:해|돼|하나)")
+P_TAIL = re.compile(r"\s*(?:좀\s*)?(?:을|를|로|으로|에|에다|에다가)?\s*(?:"
+                    r"(?:넣어|추가해|등록해|잡아|적어|기록해|저장해|만들어|써|작성해|보내|전해|전달해|발급해|끊어|정리해|열어|띄워|보여|켜)"
+                    r"\s*(?:줘|주세요|줄래|줄래요|주라|줘요|봐|라|요)?|(?:추가|등록|작성)(?:\s*(?:해\s*)?(?:줘|주세요))?)\s*[.!~]*\s*$")
+
+P_EVENT = re.compile(r"일정|달력|캘린더|마감|스케줄")
+P_EVENT_WORDS = re.compile(r"(?:달력|캘린더|일정표|스케줄)\s*(?:에|에다|에다가)?|(?:일정|마감)\s*(?:으로|로|을|를|에)?(?=\s|$)")
+P_TODO = re.compile(r"할\s*일|투두|todo", re.I)
+P_TODO_WORDS = re.compile(r"(?:할\s*일|투두|todo)\s*(?:목록|칸)?\s*(?:에|에다|에다가|로|으로|을|를)?", re.I)
+P_COOL = re.compile(r"쪽지|메시지|메세지|쿨메신저|답장")
+P_COOL_TO = re.compile(r"([가-힣]{2,5}?)\s*(?:선생님|선생|쌤|샘|부장님|부장|교감\s*선생님|교감님|교감|교장\s*선생님|교장님|교장|님)?\s*"
+                       r"(?:에게|께|한테|앞으로)(?![가-힣])")
+P_QUOTE = re.compile(r"[\"“”'‘’「『](.+?)[\"“”'‘’」』]", re.S)
+P_COOL_WORDS = re.compile(r"(?:쿨\s*메신저|쿨메)\s*(?:로|으로)?|(?:쪽지|메시지|메세지|답장)\s*(?:로|으로|를|을)?(?=\s|$)")
+P_ABSENCE = re.compile(r"결석계|결석\s*처리|결석\s*신고")
+P_ABS_TYPE = [("출석인정", re.compile(r"인정결|출석\s*인정|공결")), ("미인정", re.compile(r"미인정|무단")),
+              ("질병", re.compile(r"병결|질병|아파|아픔|병원|감기|독감|장염|코로나")), ("기타", re.compile(r"기타결|기타"))]
+P_FILEORG = re.compile(r"(?:파일|폴더)(?:(?!쪽지|일정|할\s*일).){0,20}정리")
+P_DOC = re.compile(r"보고서|회의록|계획서|계획안|안내문|가정\s*통신문|통신문|기안문?|결과\s*보고|협조\s*요청|공문\s*(?:초안|작성)|문서|초안|서식|양식에\s*맞춰")
+P_DOC_DO = re.compile(r"(?:써|작성해|작성|만들어|초안\s*(?:써|잡아|만들어))\s*(?:줘|주세요|줄래|봐)?\s*[.!~]*\s*$")
+P_TG_COOL = re.compile(r"^\s*(?:쿨\s*메신저\s*)?쪽지\s+([가-힣]{2,5})\s+(\S.*)$", re.S)
+P_TG_PASS = re.compile(r"^\s*(?:\d{1,2}\s*번?\s*(?:학생)?\s*)?(?:조퇴|외출)\s*증?\s*(?:\d|$)")
+P_NUMBER = re.compile(r"(?<!\d)(\d{1,2})\s*번(?!\s*째)")
+
+# 화면 이름 → 화면 id (shell.registerView 의 id)
+VIEWS = [
+    ("today", "브리핑", r"브리핑|오늘\s*화면|첫\s*화면"),
+    ("week", "주간 계획", r"주간\s*계획|주간"),
+    ("inbox", "수신함", r"수신함|받은\s*자료|받은\s*쪽지|받은\s*공문"),
+    ("calendar", "달력", r"달력|캘린더"),
+    ("timetable", "시간표", r"시간표"),
+    ("attendance", "출결", r"출결|출석부|결석계\s*목록|월별\s*통계|조퇴\s*목록"),
+    ("classroom", "학급", r"학급|좌석|자리\s*배치|모둠|상담\s*기록"),
+    ("search", "검색", r"검색"),
+    ("documents", "문서 작성", r"문서\s*작성|파일\s*정리\s*화면"),
+    ("files", "파일 탐색기", r"파일\s*탐색기|태그"),
+    ("neis-fill", "나이스 입력", r"나이스\s*입력|나이스"),
+    ("ai", "AI 질문", r"AI\s*질문|ai\s*질문"),
+    ("settings", "설정", r"설정|환경\s*설정"),
+]
+P_OPEN = re.compile(r"(?:화면|창|메뉴|탭)?\s*(?:을|를|로|으로)?\s*(?:좀\s*)?(?:열어|띄워|보여|가|켜|이동해|이동)\s*(?:줘|주세요|줄래|봐|라)?\s*[.!~]*\s*$")
+
+
+def _today(today):
+    return today or date.today()
+
+
+P_DO_MID = re.compile(r"(?:넣어|추가해|등록해|잡아|적어|기록해|저장해|만들어|써|작성해|보내|전해|전달해|발급해|끊어|정리해)\s*(?:줘|주세요|줄래)")
+
+
+def is_command(text):
+    """시키는 말인가 (묻는 말·설명 요청은 아님). 따옴표 안·':' 뒤의 내용은 보지 않음."""
+    t = (text or "").strip()
+    if not t or len(t) > 2000:
+        return False
+    head = re.split(r"[:：]", P_QUOTE.sub(" ", t), maxsplit=1)[0].strip().splitlines()[0] if t else ""
+    if P_ASK.search(head):
+        return False
+    return bool(P_DO.search(head) or P_DO_MID.search(head))
+
+
+def _squash(text):
+    return re.sub(r"\s+", " ", text or "").strip(" ,.·:;-~")
+
+
+def _cut_dates_times(text, today):
+    """글 속 날짜·시각 → (첫 날짜, 끝 날짜, 시각, 날짜·시각을 뺀 글)."""
+    found = extract.find_dates(text, today)
+    start = found[0][2] if found else None
+    end = found[0][3] if found else None
+    time = extract.find_time(text)
+    rest = text
+    for s, e, *_ in sorted(found, reverse=True):
+        rest = rest[:s] + " " + rest[e:]
+    rest = extract.P_TIME_COLON.sub(" ", rest)
+    rest = extract.P_TIME_KO.sub(" ", rest)
+    rest = re.sub(r"(?:^|\s)(?:에|부터|까지|에서)(?=\s|$)", " ", rest)
+    return start, end, time, rest
+
+
+def _strip_tail(text):
+    return _squash(P_TAIL.sub("", text))
+
+
+def _josa_end(text):
+    """끝에 남은 조사 하나 떼기 ('협의회를' → '협의회')."""
+    return _squash(re.sub(r"(?<=[가-힣])(?:을|를|은|는|이|가|로|으로|에|에다|에다가)$", "", _squash(text)))
+
+
+def _student(db, text):
+    """글 속 'N번' 또는 명단의 이름 → 학생 한 명 {'number','name'} 또는 None."""
+    students = db.students()
+    m = P_NUMBER.search(text)
+    if m:
+        hit = [s for s in students if s["number"] == int(m.group(1))]
+        if len(hit) == 1:
+            return {"number": hit[0]["number"], "name": hit[0]["name"]}
+        return {"number": int(m.group(1)), "name": ""}
+    hit = [s for s in students if s["name"] and len(s["name"]) >= 2 and s["name"] in text]
+    if len(hit) == 1:
+        return {"number": hit[0]["number"], "name": hit[0]["name"]}
+    return None
+
+
+# ---------------------------------------------------------------- 알아듣기
+def plan_event(text, today):
+    if not P_EVENT.search(text) or P_TODO.search(text):
+        return None
+    start, end, time, rest = _cut_dates_times(text, today)
+    rest = _strip_tail(P_EVENT_WORDS.sub(" ", _strip_tail(rest)))
+    deadline = bool(re.search(r"마감|제출|까지|기한|회신", text))
+    rest = _josa_end(re.sub(r"(?:^|\s)(?:마감|까지)(?=\s|$)", " ", rest))
+    warn = []
+    if not start:
+        warn.append("날짜를 알아듣지 못했습니다. 날짜 칸을 채워 주세요.")
+    elif start < today:
+        warn.append("지난 날짜입니다.")
+    if start and start.weekday() >= 5:
+        warn.append(f"{'토요일' if start.weekday() == 5 else '일요일'}입니다.")
+    return {"kind": "event", "date": start.isoformat() if start else "", "end_date": end.isoformat() if end else "",
+            "time": time or "", "event_kind": "deadline" if deadline else "event",
+            "category": extract.classify_line(rest, deadline) or "참고", "text": rest[:300], "warn": warn}
+
+
+def plan_todo(text, today):
+    if not P_TODO.search(text):
+        return None
+    head, colon, after = re.split(r"([:：])", text, maxsplit=1) if re.search(r"[:：]", text) else (text, "", "")
+    start, _, time, rest = _cut_dates_times(head, today)
+    rest = after if colon and after.strip() else rest
+    rest = _josa_end(_strip_tail(P_TODO_WORDS.sub(" ", _strip_tail(rest))))
+    return {"kind": "todo", "text": rest[:300], "date": start.isoformat() if start else "", "time": time or "",
+            "warn": [] if rest else ["할 일 내용을 적어 주세요."]}
+
+
+def plan_cool(text, item=None):
+    """'김철수 선생님께 "내일 회의 3시" 쪽지 보내 줘' / '이 쪽지에 답장: 확인했습니다'."""
+    tg = P_TG_COOL.match(text)
+    if not tg and (not P_COOL.search(text) or not re.search(r"보내|전해|전달|답장", text)):
+        return None
+    reply = bool(re.search(r"답장", text))
+    body = ""
+    q = P_QUOTE.search(text)
+    if q:
+        body = q.group(1).strip()
+        rest = text[:q.start()] + " " + text[q.end():]
+    elif ":" in text or "：" in text:
+        head, body = re.split(r"[:：]", text, maxsplit=1)
+        rest, body = head, _strip_tail(body)
+    else:
+        rest = text
+    to = ""
+    m = P_COOL_TO.search(rest)
+    if m:
+        to = m.group(1)
+        rest = rest[:m.start()] + " " + rest[m.end():]
+    elif not reply:
+        if tg and not q:   # 텔레그램 모양 '쪽지 이름 내용'
+            to, rest = tg.group(1), tg.group(2)
+    if not body:
+        body = _strip_tail(P_COOL_WORDS.sub(" ", _strip_tail(rest)))
+        body = re.sub(r"(?:^|\s)(?:이|그|이번|방금)\s*(?:쪽지|메시지|메세지)?\s*(?:에|에다|에다가)?(?=\s|$)", " ", body) if reply else body
+        body = re.sub(r"(다|라)고$", r"\1.", _squash(body))
+    plan = {"kind": "cool", "to": to, "title": "", "body": body[:4000], "reply_to": None, "warn": []}
+    if reply and item and item.get("source") == "cool":
+        from .telegram import P_COOL_SENDER, Bot
+        from . import coolsend
+        sender = Bot.memo_text(item.get("body") or "")[1] if P_COOL_SENDER.search(item.get("body") or "") else ""
+        plan.update(reply_to=item["id"], title=coolsend.reply_title(item.get("title") or ""))
+        if sender and not to:
+            plan["to"] = coolsend.clean_name(sender) or sender
+    elif reply and not to:
+        plan["warn"].append("답장할 쪽지를 수신함에서 열어 둔 채로 말하거나, 받는 사람 이름을 적어 주세요.")
+    if not plan["title"] and plan["body"]:
+        plan["title"] = plan["body"].splitlines()[0][:40]
+    if not plan["to"]:
+        plan["warn"].append("받는 사람을 알아듣지 못했습니다. 이름 칸을 채워 주세요.")
+    if not plan["body"]:
+        plan["warn"].append("보낼 내용을 적어 주세요.")
+    return plan
+
+
+def plan_absence(db, text, today, config):
+    if not P_ABSENCE.search(text):
+        return None
+    who = _student(db, text) or {"number": None, "name": ""}
+    found = extract.find_dates(text, today)
+    if re.search(r"어제", text) and not found:
+        found = [(0, 0, today - timedelta(days=1), None)]
+    start = found[0][2] if found else today
+    end = found[0][3] or (found[1][2] if len(found) > 1 else None) or start
+    kind = next((k for k, rx in P_ABS_TYPE if rx.search(text)), "")
+    warn = []
+    if not who["name"]:
+        warn.append("학생을 알아듣지 못했습니다. 번호 칸을 확인해 주세요." if not who["number"]
+                    else f"학생 명단에 {who['number']}번이 없습니다.")
+    if not kind:
+        warn.append("결석 종류를 골라 주세요.")
+    if not found:
+        warn.append("날짜를 말하지 않아 오늘로 넣었습니다.")
+    days = None
+    if end >= start:
+        try:
+            days = len(absence.school_dates(db, start, end, config["grade"]))
+        except absence.AbsenceError:
+            days = None
+    return {"kind": "absence", "student_number": who["number"], "student_name": who["name"],
+            "absence_type": kind or "질병", "reason": {"질병": "질병(병결)", "출석인정": "출석인정", "미인정": "미인정",
+                                                     "기타": "기타"}.get(kind, ""),
+            "start_date": start.isoformat(), "end_date": max(start, end).isoformat(), "days": days, "warn": warn}
+
+
+def plan_pass(db, text, today):
+    if not re.search(r"조퇴|외출", text) or P_ABSENCE.search(text):
+        return None
+    got = assist.intent(text)
+    if not got or got[0] not in ("early", "out"):
+        if not re.search(r"(?:조퇴|외출)\s*증?\s*(?:을|를)?\s*(?:써|끊어|발급|만들어)", text):
+            return None
+        got = ("early" if "조퇴" in text else "out", [])
+    kind, args = got
+    who = _student(db, text)
+    if not who or not who["name"]:
+        n = int(args[0]) if args and str(args[0]).isdigit() else (who or {}).get("number")
+        hit = [s for s in db.students() if n is not None and s["number"] == n]
+        who = {"number": n, "name": hit[0]["name"] if len(hit) == 1 else ""}
+    times = [t for t in args[1:3]]
+    warn = [] if who["name"] else ["학생을 알아듣지 못했습니다. 양식에서 골라 주세요."]
+    return {"kind": "pass", "pass_kind": kind, "student_number": who["number"], "student_name": who["name"],
+            "date": today.isoformat(), "time_out": times[0] if times else "",
+            "time_return": times[1] if len(times) > 1 else "", "warn": warn}
+
+
+def plan_fileorg(text):
+    if not P_FILEORG.search(text):
+        return None
+    mode = ("ai" if re.search(r"AI|ai|분류|알아서", text) else "month" if re.search(r"월별|연월|날짜", text)
+            else "keyword" if re.search(r"주제|낱말|이름별", text) else "type" if re.search(r"종류|확장자", text) else "ai")
+    return {"kind": "fileorg", "mode": mode, "warn": []}
+
+
+def plan_doc(db, text):
+    if not P_DOC.search(text) or not P_DOC_DO.search(text):
+        return None
+    task = _squash(P_DOC_DO.sub("", text))
+    task = _squash(re.sub(r"^(?:업무\s*폴더\s*(?:보고|참고해서|참고해)\s*)", "", task))
+    files = []
+    try:
+        from . import folderdoc
+        folderdoc.ensure_schema(db)
+        files = [{"path": f["path"], "name": f.get("name") or f["path"].replace("\\", "/").rsplit("/", 1)[-1],
+                  "score": f.get("score", 0)} for f in folderdoc.search(db, task, limit=5)]
+    except Exception:   # 색인이 없어도 카드는 보여 줌
+        files = []
+    return {"kind": "doc", "task": task[:300], "files": files,
+            "warn": [] if files else ["업무 폴더 색인에서 참고할 파일을 찾지 못했습니다. 문서 작성 화면에서 색인을 만들거나 파일을 고르세요."]}
+
+
+def plan_open(text):
+    t = _squash(text)
+    if len(t) > 24 or not P_OPEN.search(t):
+        return None
+    name = _squash(P_OPEN.sub("", t))
+    for vid, label, rx in VIEWS:
+        if re.fullmatch(rf"(?:{rx})(?:\s*(?:화면|창|메뉴|탭))?", name, re.I):
+            return {"kind": "open", "view": vid, "label": label}
+    return None
+
+
+def plan(db, config, text, today=None, item=None):
+    """채팅창 글 → 미리 채운 카드 dict (kind 포함) 또는 None (일 시키기가 아니면 지금처럼 AI 로)."""
+    today = _today(today)
+    text = (text or "").strip()
+    if not text or len(text) > 2000:
+        return None
+    first = text.splitlines()[0]
+    opened = plan_open(first)
+    if opened:
+        return opened
+    if not is_command(text) and not P_TG_COOL.match(text) and not (P_TG_PASS.match(first) and assist.intent(first)):
+        return None   # '쪽지 김철수 내용'·'7번 조퇴 1시 30분' 같은 텔레그램 모양은 끝말 없이도
+    for fn in (lambda: plan_absence(db, text, today, config), lambda: plan_pass(db, text, today),
+               lambda: plan_cool(text, item), lambda: plan_fileorg(text), lambda: plan_todo(text, today),
+               lambda: plan_event(text, today), lambda: plan_doc(db, text)):
+        p = fn()
+        if p:
+            return p
+    return None
+
+
+# ---------------------------------------------------------------- 바로 답하는 읽기 명령 (텔레그램과 같은 글)
+def quick_answer(db, config, text, bot, today=None, now=None):
+    """시간표('2-3 시간표'·'빈 시간 김철수')·'오늘 할 일'·'내일 수업' 같은 텔레그램 읽기 명령 → 글, 아니면 None."""
+    today = _today(today)
+    now = now or datetime.now()
+    tt_intent = assist.timetable_intent(text)
+    if tt_intent:
+        kind, args = tt_intent
+        tt = db.get_meta("timetable")
+        if not tt:
+            return "불러온 시간표가 없습니다. 시간표 화면에서 학교 시간표 엑셀을 불러오세요."
+        from . import timetable
+        if kind == "free":
+            if not args["names"]:
+                return "같이 비는 시간을 볼 선생님 이름을 함께 적어 주세요. 예: 빈 시간 김철수 이영희 (나는 자동으로 들어갑니다)"
+            chosen = []
+            for name in args["names"]:
+                found = bot.free_candidates(tt, name)
+                if not found:
+                    return f"시간표에서 '{name}' 선생님을 찾지 못했습니다. 이름을 다시 확인하세요."
+                if len(found) > 1:
+                    return (f"'{name}' 이(가) 여러 명입니다. 이름을 더 정확히 적어 주세요: "
+                            + ", ".join(bot.teacher_label(tt, t) for t in found[:9]))
+                chosen.append(found[0])
+            return bot.free_text(tt, chosen, args["next"], today)
+        cls = timetable.find_class(tt, args["cls"])
+        if not cls:
+            return f"시간표에 {args['cls']} 학급이 없습니다."
+        if kind == "class_now":
+            return bot.class_now_text(tt, cls, now)
+        days = assist.lesson_days(args["text"], today)[:5] or [today + timedelta(days=7 - today.weekday())]
+        return "\n".join(bot.class_day_text(tt, cls, d, today) for d in days)
+    got = assist.intent(text)
+    if got and got[0] == "brief" and len(text) <= 20:
+        return bot.answer("today", today=today)
+    if got and got[0] == "lessons" and re.search(r"내\s*수업|수업\s*(?:뭐|몇|알려|보여)|오늘\s*수업|내일\s*수업|[월화수목금]요일\s*수업", text):
+        return bot.lessons_text(text, today=today)
+    return None
+
+
+# ---------------------------------------------------------------- 쿨메신저 받는 사람 (찾은 결과를 잠깐 맡아 둠)
+class CoolPicks:
+    """조직도에서 찾은 사람 목록을 10분 동안 맡아 둠. 화면은 번호(token·순서)만 보내 다른 사람에게 가지 않게."""
+    TTL = 600
+
+    def __init__(self):
+        import threading
+        self.lock = threading.Lock()
+        self.items = {}
+
+    def put(self, people):
+        import secrets
+        import time
+        token = secrets.token_hex(8)
+        with self.lock:
+            now = time.monotonic()
+            self.items = {k: v for k, v in self.items.items() if v[0] > now}
+            self.items[token] = (now + self.TTL, people)
+        return token
+
+    def take(self, token, index):
+        """한 번만 꺼냄 (두 번 눌러 두 번 보내지 않게). 없거나 시간이 지났으면 None."""
+        import time
+        with self.lock:
+            got = self.items.pop(token, None) if isinstance(token, str) else None
+        if not got or got[0] < time.monotonic() or not isinstance(index, int) or not 0 <= index < len(got[1]):
+            return None, None
+        return got[1][index], got
+
+    def give_back(self, token, got):
+        """아무것도 누르지 않고 멈췄으면(잠금·창 못 올림·다른 쪽지 중) 다시 누를 수 있게 돌려 둠."""
+        with self.lock:
+            self.items[token] = got
