@@ -240,6 +240,24 @@ class FolderTests(Base):
         with self.assertRaises(fileorg.OrgError):
             tidy.preview_folder(self.env.db, self.org, "../밖")
 
+    def test_symlinked_folder_rejected_and_apply_skips_outside(self):
+        outside = Path(self.env.tmp.name) / "밖"
+        outside.mkdir()
+        try:
+            (self.work / "연결").symlink_to(outside, target_is_directory=True)
+        except (OSError, NotImplementedError):
+            self.skipTest("연결 폴더를 만들 수 없음")
+        with self.assertRaises(fileorg.OrgError):
+            tidy.preview_folder(self.env.db, self.org, "연결")
+        p = self.put("회의록.hwp")
+        st = p.stat()
+        plan = tidy._set_plan(self.org, tidy._plan(self.work, "folder", [
+            {"src": "회의록.hwp", "dst": "연결/회의록.hwp", "size": st.st_size, "mtime": st.st_mtime}]))
+        res = self.org.apply(plan["id"])
+        self.assertTrue(p.exists())
+        self.assertFalse((outside / "회의록.hwp").exists())
+        self.assertIn("바로가기", json.dumps(res, ensure_ascii=False))
+
 
 class AutoTests(Base):
     def setUp(self):

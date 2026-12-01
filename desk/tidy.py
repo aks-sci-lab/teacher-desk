@@ -525,7 +525,8 @@ def preview_folder(db, org, sub, ask=None):
     """탐색기에서 고른 폴더 하나: 그 안의 여러 판 + (분류 폴더가 아니면) 들어갈 곳."""
     root = _root(org)
     sub = (sub or "").strip("/")
-    if not sub or ".." in sub.split("/") or not (root / sub).is_dir():
+    if (not sub or ".." in sub.split("/") or not (root / sub).is_dir()
+            or not fileorg._inside(root.resolve(), root / sub)):
         raise TidyError("정리할 폴더를 찾을 수 없습니다")
     files = listing(root)
     inside = [f for f in files if f[0].startswith(sub + "/")]
@@ -773,6 +774,9 @@ class AutoTidy:
                 self._record(root, rel, rel, size, mtime, how, "kept", at)
                 continue
             dst = _free(root, f"{tgt}/{_name(rel)}", taken)
+            real = root.resolve()
+            if not fileorg._inside(real, root / rel) or not fileorg._inside(real, root / dst):
+                continue                            # 바로가기(링크) 폴더로 업무 폴더 밖에 닿는 곳은 건드리지 않음
             try:
                 (root / dst).parent.mkdir(parents=True, exist_ok=True)
                 os.rename(root / rel, root / dst)
@@ -829,6 +833,9 @@ class AutoTidy:
             raise TidyError("파일이 지금 그 자리에 없습니다 (다른 곳으로 옮기셨나요?)")
         if dst.exists():
             raise TidyError("옮길 자리에 같은 이름 파일이 있습니다")
+        real = root.resolve()
+        if src.is_symlink() or not fileorg._inside(real, src) or not fileorg._inside(real, dst):
+            raise TidyError("업무 폴더 밖으로 이어진 바로가기라 옮기지 않습니다")
         dst.parent.mkdir(parents=True, exist_ok=True)
         try:
             os.rename(src, dst)

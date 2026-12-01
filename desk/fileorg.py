@@ -361,6 +361,18 @@ def _ai_notes(plan):
     return ["(" + " · ".join(notes) + ")"] if notes else []
 
 
+def _inside(real_root, p):
+    """p(없으면 있는 데까지 위 폴더)를 실제 경로로 풀어도 업무 폴더 안인지 (바로가기·링크로 밖에 닿지 않게)."""
+    q = p
+    while not q.exists() and q != q.parent:
+        q = q.parent
+    try:
+        q.resolve().relative_to(real_root)
+        return True
+    except (ValueError, OSError):
+        return False
+
+
 class Organizer:
     """미리보기 하나를 기억했다가 확인하면 옮김. 한 번에 하나만."""
 
@@ -545,10 +557,14 @@ class Organizer:
 
     def _apply(self, plan):
         root = check_folder(plan["folder"], self.app_dir)
+        real_root = root.resolve()
         done, skipped, made = [], [], []
         for n, m in enumerate(plan["moves"], 1):
             src, dst = root / m["src"], root / m["dst"]
             try:
+                if src.is_symlink() or not _inside(real_root, src) or not _inside(real_root, dst):
+                    skipped.append((m["src"], "업무 폴더 밖으로 이어진 바로가기"))   # 바로가기(링크) 폴더로 밖에 옮기지 않게
+                    continue
                 st = src.stat()
                 if st.st_size != m["size"] or st.st_mtime != m["mtime"]:
                     skipped.append((m["src"], "미리보기 뒤에 바뀜"))
