@@ -13,7 +13,7 @@
 :root {
     --top-h: calc(var(--fs) * 3.9);
     --radius: 12px;
-    --radius-card: 20px;
+    --radius-card: 14px;
     --bg: #f6f7fb;
     --surface: #ffffff;
     --surface-2: #f2f4f6;
@@ -132,25 +132,25 @@ body:not(.dev) #bottom, body:not(.dev) #split-bottom { display: none !important;
 
 /* ---------- 목록 칸 · 탭 · 작업 칸 ---------- */
 #side { background: var(--surface); border-right: 1px solid var(--line); }
-#side-head { border-bottom: 0; padding: 18px 18px 8px; }
+#side-head { border-bottom: 0; padding: 12px 14px 6px; }
 #side-title { font-size: 1.2em; font-weight: 800; letter-spacing: -0.01em; }
-#tabs { height: auto; min-height: 46px; background: var(--bg); border-bottom: 0; padding: 8px 20px 0; }
+#tabs { height: auto; min-height: 40px; background: var(--bg); border-bottom: 0; padding: 6px 16px 0; }
 #tab-list { gap: 4px; }
 .tab { border-radius: 10px 10px 0 0; padding: 0 8px 0 14px; color: var(--muted); }
 .tab.on { background: var(--surface); box-shadow: none; color: var(--ink); font-weight: 700; }
 .tab:hover { background: rgba(255, 255, 255, .6); }
 #editor { background: var(--bg); }
-.pane { padding: 26px 32px 40px; max-width: 1480px; margin: 0 auto; }
+.pane { padding: 16px 20px 28px; max-width: 1480px; margin: 0 auto; }
 .pane.wide { max-width: none; }
 #bottom { border-top: 1px solid var(--line); }
 
 /* ---------- 카드 · 단추 · 입력 칸 ---------- */
-.card { border: 0; border-radius: var(--radius-card); padding: 22px 24px; box-shadow: var(--shadow-card); }
+.card { border: 0; border-radius: var(--radius-card); padding: 14px 18px; box-shadow: var(--shadow-card); }
 .card.alert { border: 1px solid var(--danger); }
-.card h3 { font-size: 1.12em; font-weight: 800; margin-bottom: 14px; }
+.card h3 { font-size: 1.12em; font-weight: 800; margin-bottom: 8px; }
 .pane .card > h3 > span:first-child::before { display: none; }
 .card h3 .count { background: var(--surface-2); color: var(--muted); }
-.cards { gap: 16px; }
+.cards { gap: 12px; }
 
 .btn {
     min-height: 2.35em;
@@ -181,10 +181,10 @@ input:focus, select:focus, textarea:focus, button:focus-visible { outline: 2px s
 .list li:hover, .card .list li:hover { background: #f5f8fe; }
 
 /* 브리핑 머리: 날짜를 크게, 숫자 칸은 흰 카드 */
-.brief-head { margin-bottom: 18px; gap: 10px 20px; }
+.brief-head { margin-bottom: 10px; gap: 10px 20px; }
 .brief-head h1 { font-size: 1.9em; font-weight: 800; letter-spacing: -0.02em; }
 .brief-stats { gap: 10px; }
-.brief-stats .stat { padding: 9px 16px; border-radius: 14px; background: var(--surface); border: 0; box-shadow: var(--shadow-card); font-size: var(--t-sm); }
+.brief-stats .stat { padding: 6px 14px; border-radius: 12px; background: var(--surface); border: 0; box-shadow: var(--shadow-card); font-size: var(--t-sm); }
 .brief-stats .stat b { font-size: 1.5em; font-weight: 800; color: var(--ink); }
 .brief-stats .stat.bad { background: var(--danger-soft); }
 .brief-stats .stat.bad b { color: var(--danger); }
@@ -228,3 +228,7 @@ input:focus, select:focus, textarea:focus, button:focus-visible { outline: 2px s
   #dock { width: min(var(--dock-w), 25vw); min-width: 280px; }
   body:has(#app:not(.dock-closed) #dock) #toasts { right: calc(min(var(--dock-w), 25vw) + 16px); }
 }
+
+/* 정보 사이 여백 줄이기 (선생님 2026-12-01 "여백을 좀 더 줄이면"): 목록 줄·줄 간격을 촘촘하게 */
+body { line-height: 1.42; }
+.list li { padding-top: 6px; padding-bottom: 6px; }
