@@ -242,7 +242,7 @@ function build() {
         busy = true;
         send.disabled = true;
         try {
-            const r = await api.post('/api/ai/chat', { question: q, screen: h.context, view: h.title, history: [], folder: withFolder.checked });
+            const r = await api.post('/api/ai/chat', { question: q, screen: h.context.slice(0, SCREEN_LIMIT), view: h.title, history: [], folder: withFolder.checked });
             const answer = cleanAnswer(r.text);
             pending.node.classList.remove('wait');
             saveTurn(`✎ ${h.label}: ${label}`, answer, { screen: true, note: r.model || '' });

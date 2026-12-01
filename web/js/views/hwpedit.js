@@ -68,7 +68,9 @@ export async function openHwpEditor(src) {
     const srcKey = src.path ? `p:${src.path}:${!!src.copy}` : src.output ? `o:${src.output}` : null;
     const id = (srcKey && openIds.get(srcKey)) || `hwpedit-${++seq}`;
     if (srcKey) openIds.set(srcKey, id);
-    return openTab({ id, title: `✎ ${name}`, wide: true, onClose: () => { editors.get(id)?.dispose(); editors.delete(id); if (srcKey) openIds.delete(srcKey); syncDock(); },
+    return openTab({ id, title: `✎ ${name}`, wide: true,
+        beforeClose: () => { const ed = editors.get(id); return !ed || !(ed.dirty || ed.pendingApply) || window.confirm(`'${name}' 에 저장하지 않은 고침이 있습니다. 저장하지 않고 닫을까요?\n(닫으면 고친 내용이 사라집니다)`); },
+        onClose: () => { editors.get(id)?.dispose(); editors.delete(id); if (srcKey) openIds.delete(srcKey); syncDock(); },
         render(pane, tab) { pane.classList.add('hwp-pane'); editors.get(id)?.dispose(); editors.set(id, new Editor(pane, tab, { ...src, name, id })); } });
 }
 
@@ -371,7 +373,7 @@ class Editor {
             if (c === 'KeyZ') return go(() => (shift ? this.redo() : this.undo()));
             if (c === 'KeyN' && !shift) { e.preventDefault(); this.chord = Date.now(); return; }
             if (c === 'KeyM' && !shift) return go(() => this.tableDialog());   // 선생님 한글: 표 만들기 = Ctrl+M
-            if (c === 'KeyF' && !shift) return go(() => { this.panel.querySelector('.hwp-slots').open = true; this.findBox.focus(); this.findBox.select(); });
+            if (c === 'KeyF' && !shift && !this.wrap.classList.contains('top')) return go(() => { this.panel.querySelector('.hwp-slots').open = true; this.findBox.focus(); this.findBox.select(); });
             if (!shift) {
                 const k = { KeyB: 'bold', KeyI: 'italic', KeyU: 'underline' }[c];
                 if (k) return go(() => this.tool(s => applyChar(this.doc, s, { [k]: !charProps(this.doc, s)[k] })));
@@ -424,6 +426,7 @@ class Editor {
 
     // 쪽마다 SVG + 그 위에 누를 수 있는 칸
     render() {
+        this.pendingApply = null;   // 다시 그리면 열린 고치기 상자도 사라짐 → 그 글이 나중에 저장되지 않게
         const y = this.desk.scrollTop;
         clear(this.desk);
         this.slots = [];
