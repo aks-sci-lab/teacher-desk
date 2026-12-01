@@ -19,6 +19,7 @@
 import hashlib
 import re
 import threading
+import time
 from pathlib import Path
 
 from . import ai, folderdoc
@@ -35,6 +36,10 @@ CREATE INDEX IF NOT EXISTS file_tags_tag ON file_tags(tag);
 CREATE TABLE IF NOT EXISTS file_tag_state (
     path TEXT PRIMARY KEY,
     sig TEXT                       -- 자동 태그를 계산한 재료의 지문 (같으면 다시 계산하지 않음)
+);
+CREATE TABLE IF NOT EXISTS file_search (
+    path TEXT PRIMARY KEY,         -- 0.6.51 찾기 빠르게: 이름·요약·내용 앞쪽을 미리 norm 해 둔 것 (태그 계산 때 함께)
+    body TEXT
 );
 """
 
@@ -64,10 +69,16 @@ class TagError(Exception):
 
 
 def ensure_schema(db):
+    if getattr(db, "_filetags_schema", False):   # 0.6.51 요청마다 표 만들기 문장을 다시 돌리지 않게 (한 번이면 됨)
+        return
     folderdoc.ensure_schema(db)
     with db.lock:
         db.conn.executescript(SCHEMA)
         db.conn.commit()
+    try:
+        db._filetags_schema = True
+    except AttributeError:
+        pass
 
 
 def clean_tag(text):
@@ -156,25 +167,36 @@ def _sig(row, vocab_sig):
     return h.hexdigest()[:24]
 
 
-def retag(db, stop=None):
-    """색인된 파일마다 자동 태그를 맞춤 (바뀐 파일만). 파일을 새로 열지 않음. {'files', 'tagged', 'removed'}."""
+def retag(db, stop=None, budget=None):
+    """색인된 파일마다 자동 태그를 맞춤 (바뀐 파일만). 파일을 새로 열지 않음. {'files', 'tagged', 'removed'}.
+    budget(초): 화면 요청에서 부를 때 이만큼만 하고 {'more': True} (나머지는 retag_later 로 뒤에서)."""
     ensure_schema(db)
     if not _retag_lock.acquire(blocking=False):
         return {"busy": True}
+    deadline = time.monotonic() + budget if budget else None
     try:
         vocab = _vocab(db)
         vocab_sig = hashlib.sha256("\n".join(vocab).encode("utf-8")).hexdigest()[:12]
         state = {r["path"]: r["sig"] for r in db.query("SELECT path, sig FROM file_tag_state")}
+        searchable = {r["path"] for r in db.query("SELECT path FROM file_search")}
         rows = db.query("SELECT path, hash, mtime, summary FROM folder_files")
         tagged = 0
         for r in rows:
             if stop and stop():
                 break
+            if deadline and time.monotonic() > deadline:
+                return {"files": len(rows), "tagged": tagged, "removed": 0, "more": True}
             sig = _sig(r, vocab_sig)
-            if state.get(r["path"]) == sig:
+            if state.get(r["path"]) == sig and r["path"] in searchable:
                 continue
             text = (db.one("SELECT substr(text, 1, ?) AS t FROM folder_files WHERE path = ?",
                            (CONTENT_CHARS, r["path"])) or {"t": ""})["t"]
+            body = _search_body(r["path"], r["summary"], text)
+            if state.get(r["path"]) == sig:   # 태그는 그대로, 찾기 자료만 없음 (0.6.51 로 올린 뒤 처음)
+                with db.lock:
+                    db.conn.execute("INSERT OR REPLACE INTO file_search(path, body) VALUES(?,?)", (r["path"], body))
+                    db.conn.commit()
+                continue
             new = auto_tags(r["path"], text, r["summary"], r["mtime"], vocab)
             with db.lock:
                 c = db.conn
@@ -190,6 +212,7 @@ def retag(db, stop=None):
                         c.execute("UPDATE file_tags SET kind = ? WHERE path = ? AND tag = ?", (kind, r["path"], tag))
                 c.execute("INSERT INTO file_tag_state(path, sig) VALUES(?,?) ON CONFLICT(path) DO UPDATE SET sig = excluded.sig",
                           (r["path"], sig))
+                c.execute("INSERT OR REPLACE INTO file_search(path, body) VALUES(?,?)", (r["path"], body))
                 c.commit()
             tagged += 1
         removed = 0
@@ -202,10 +225,36 @@ def retag(db, stop=None):
                                     "WHERE path NOT IN (SELECT path FROM folder_files)").fetchone()[0]
                 c.execute("DELETE FROM file_tags WHERE path NOT IN (SELECT path FROM folder_files)")
                 c.execute("DELETE FROM file_tag_state WHERE path NOT IN (SELECT path FROM folder_files)")
+                c.execute("DELETE FROM file_search WHERE path NOT IN (SELECT path FROM folder_files)")
                 c.commit()
         return {"files": len(rows), "tagged": tagged, "removed": removed}
     finally:
         _retag_lock.release()
+
+
+_later = threading.Event()
+
+
+def retag_later(db):
+    """남은 태그 계산을 뒤에서 (낮은 우선순위). 이미 하는 중이면 그냥 둠. 선생님이 새 태그를 만들면 낱말 목록이 바뀌어
+    모든 파일을 다시 보는데, 예전엔 그것을 탐색기를 여는 요청 안에서 해 몇 초씩 멈췄음 (0.6.51)."""
+    if _retag_lock.locked() or _later.is_set():
+        return
+    _later.set()
+
+    def run():
+        try:
+            with folderdoc.low_priority():
+                retag(db)
+        except Exception:   # noqa: BLE001 — 다음에 탐색기를 열 때 다시 함
+            pass
+        finally:
+            _later.clear()
+    threading.Thread(target=run, name="filetags-retag", daemon=True).start()
+
+
+def retagging():
+    return _retag_lock.locked() or _later.is_set()
 
 
 def clear_all(db):
@@ -214,6 +263,7 @@ def clear_all(db):
     with db.lock:
         db.conn.execute("DELETE FROM file_tags")
         db.conn.execute("DELETE FROM file_tag_state")
+        db.conn.execute("DELETE FROM file_search")
         db.conn.commit()
 
 
@@ -227,6 +277,7 @@ def rename_path(db, old, new):
         c.execute("DELETE FROM file_tags WHERE path = ? AND tag IN (SELECT tag FROM file_tags WHERE path = ?)", (new, old))
         c.execute("UPDATE file_tags SET path = ? WHERE path = ?", (new, old))
         c.execute("DELETE FROM file_tag_state WHERE path IN (?, ?)", (old, new))   # 폴더가 바뀌면 분류·학년도도 다시
+        c.execute("DELETE FROM file_search WHERE path IN (?, ?)", (old, new))
         c.commit()
 
 
@@ -334,22 +385,27 @@ def _past_dir(d):
     return None
 
 
+def _search_body(path, summary, text):
+    """찾기용 한 덩어리: 이름(경로)·요약·내용 앞쪽을 norm (대소문자·띄어쓰기 무시). 사이에 | 를 넣어 경계를 넘는 일치를 막음."""
+    return "|".join((folderdoc.norm(path), folderdoc.norm(summary), folderdoc.norm((text or "")[:CONTENT_CHARS])))
+
+
 def _query_rows(db, tags, d, q):
     nq = folderdoc.norm(q)
-    sql = ("SELECT path, mtime, summary, error" + (", substr(COALESCE(text, ''), 1, %d) AS head" % CONTENT_CHARS if nq else "")
-           + " FROM folder_files f")
+    sql = "SELECT f.path, f.mtime, f.summary, f.error FROM folder_files f"
     args, where = [], []
+    if nq:   # 0.6.51 미리 norm 해 둔 찾기 자료에서 SQLite 로 바로 (예전: 찾을 때마다 파일마다 내용 2만 자를 파이썬에서 norm)
+        sql += " LEFT JOIN file_search s ON s.path = f.path"
     if d:
         where.append("substr(f.path, 1, ?) = ?")
         args += [len(d) + 1, d + "/"]
     for t in tags:
         where.append("EXISTS (SELECT 1 FROM file_tags x WHERE x.path = f.path AND x.tag = ? AND x.hidden = 0)")
         args.append(t)
-    rows = db.query(sql + (" WHERE " + " AND ".join(where) if where else "") + " ORDER BY mtime DESC", args)
-    if nq:   # 이름·요약·내용(앞쪽만): 대소문자·띄어쓰기 무시 ('2학기' 로 '2 학기' 도)
-        rows = [r for r in rows if nq in folderdoc.norm(r["path"]) or nq in folderdoc.norm(r["summary"])
-                or nq in folderdoc.norm(r["head"])]
-    return rows
+    if nq:   # 이름·요약·내용(앞쪽만): 대소문자·띄어쓰기 무시 ('2학기' 로 '2 학기' 도). 찾기 자료가 아직 없는 파일은 이름으로만
+        where.append("(instr(s.body, ?) > 0 OR (s.body IS NULL AND instr(lower(replace(f.path, ' ', '')), ?) > 0))")
+        args += [nq, nq]
+    return db.query(sql + (" WHERE " + " AND ".join(where) if where else "") + " ORDER BY f.mtime DESC", args)
 
 
 def files(db, tags=(), q="", limit=300, folder="", include=""):
@@ -420,12 +476,36 @@ def detail(db, path, limit=12):
         rel.append(info)
     rel.sort(key=lambda x: (-x["score"], 0 if x["past_same_work"] else 1))
     rel = rel[:limit]
+    # 0.6.51 커서를 올리면 뜨는 창: 고른 비슷한 파일은 최신순으로, 연관 태그는 그 파일들에 붙은 태그를 최신 파일 것부터
+    rel.sort(key=lambda x: -(x["mtime"] or 0))
+    rtags = []
+    if rel:
+        seen = set()
+        got = {}
+        for t in db.query("SELECT path, tag, kind FROM file_tags WHERE hidden = 0 AND kind != 'year' AND path IN (%s)"
+                          % ",".join("?" * len(rel)), [x["path"] for x in rel]):
+            got.setdefault(t["path"], []).append(t)
+        for x in rel:
+            for t in sorted(got.get(x["path"], []), key=lambda t: (KIND_ORDER.get(t["kind"], 9), t["tag"])):
+                if t["tag"] not in seen:
+                    seen.add(t["tag"])
+                    rtags.append({"tag": t["tag"], "kind": t["kind"], "mtime": x["mtime"]})
     info = _file_info(r, sorted([{"tag": x["tag"], "kind": x["kind"]} for x in shown],
                                 key=lambda x: (KIND_ORDER.get(x["kind"], 9), x["tag"])))
     info["summary_full"] = r["summary"] or ""
     info["hidden"] = sorted(x["tag"] for x in mine if x["hidden"])
     info["related"] = rel
+    info["related_tags"] = rtags[:12]
     return info
+
+
+def related_all(db, path, limit=200):
+    """커서 창의 [자세히] (0.6.51): 이 파일과 연관된 파일 모두 (최신순, 목록 줄에 쓰는 태그 포함)."""
+    d = detail(db, path, limit=limit)
+    tg = _tags_of(db, [r["path"] for r in d["related"]])
+    for r in d["related"]:
+        r["tags"] = tg[r["path"]]
+    return {"file": {k: d[k] for k in ("path", "name", "dir", "ext", "mtime")}, "files": d["related"], "total": len(d["related"])}
 
 
 def file_path(db, folder, path):

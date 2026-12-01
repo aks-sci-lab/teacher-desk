@@ -1926,3 +1926,23 @@ mark { background: #fff1a8; color: inherit; border-radius: 3px; padding: 0 1px; 
 .hwp-zoombar button:hover { background: var(--surface-2); }
 .hwp-zoombar .pct { min-width: 4.2em; font-weight: 700; font-variant-numeric: tabular-nums; }
 .hwp-zoombar .sep { width: 1px; height: 16px; background: var(--line); margin: 0 2px; }
+/* 0.6.51 파일 줄에 커서를 올리면 뜨는 작은 창 (비슷한 파일 최신순·연관 태그) + 앱 안에서 보기 */
+.fx-main { user-select: none; }
+.fx-pop { position: fixed; z-index: 60; background: var(--surface); border: 1px solid var(--line); border-radius: 14px;
+    box-shadow: 0 10px 30px rgba(0, 0, 0, .14); padding: 10px; max-height: min(480px, 75vh); overflow: auto; display: flex; flex-direction: column; gap: 4px; }
+.fx-pop[hidden] { display: none; }
+.fx-pop-h { font-size: var(--t-xs); font-weight: 800; color: var(--muted); margin: 4px 6px 2px; }
+.fx-pop-list { display: flex; flex-direction: column; }
+.fx-pop-file { display: flex; align-items: baseline; gap: 10px; background: none; border: 0; padding: 6px 8px; border-radius: 8px; font: inherit; text-align: left; cursor: pointer; color: var(--ink); }
+.fx-pop-file:hover { background: var(--accent-soft); color: var(--accent); }
+.fx-pop-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fx-pop-date { flex: none; font-size: var(--t-xs); color: var(--muted); }
+.fx-pop .fx-chips { padding: 2px 4px 4px; }
+.fv-wrap { display: flex; flex-direction: column; gap: 10px; padding: 14px 18px; }
+.fv-top { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.fv-title { flex: 1; min-width: 200px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fv-text { margin: 0; padding: 18px 22px; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; white-space: pre-wrap; font: inherit; line-height: 1.7; max-height: calc(100vh - 160px); overflow: auto; }
+.fv-pdf { border-radius: 12px; height: calc(100vh - 150px); }
+.fx-pop-more { position: sticky; bottom: -10px; box-shadow: 0 -6px 10px var(--surface); margin-top: 6px; background: var(--surface-2); border: 0; border-radius: 9px; padding: 8px 10px; font: inherit; font-size: var(--t-sm); font-weight: 700; color: var(--accent); cursor: pointer; text-align: center; }
+.fx-pop-more:hover { background: var(--accent-soft); }
+.fx-more { height: 1px; }

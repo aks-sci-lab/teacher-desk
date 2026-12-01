@@ -75,7 +75,14 @@ class TagTests(unittest.TestCase):
         d = filetags.detail(self.db, "2026학년도/과학과·협의회/2학기 협의회 회의록.txt")
         last = [f for f in d["related"] if f["path"] == "2025학년도/과학과·협의회/협의회 회의록.txt"]
         self.assertTrue(last and last[0]["past_same_work"])
-        self.assertEqual(d["related"][0]["path"], "2025학년도/과학과·협의회/협의회 회의록.txt")
+        # 0.6.51 비슷한 파일은 최신순 (커서 창), 연관 태그도 함께
+        times = [f["mtime"] for f in d["related"]]
+        self.assertEqual(times, sorted(times, reverse=True))
+        self.assertIn("2학기 교과협의회", [t["tag"] for t in d["related_tags"]])
+        self.assertNotIn("year", {t["kind"] for t in d["related_tags"]})
+        allr = filetags.related_all(self.db, "2026학년도/과학과·협의회/2학기 협의회 회의록.txt")
+        self.assertEqual(allr["total"], len(allr["files"]))
+        self.assertTrue(all(f["tags"] for f in allr["files"]))   # 목록 줄에 쓸 태그가 붙어 있음
 
     def test_user_tags_add_remove_and_hidden(self):
         filetags.retag(self.db)
@@ -257,6 +264,31 @@ class FileTagsApiTests(ApiBase):
         if os.name != "nt":
             st, r = self.req("POST", "/api/filetags/open", {"path": rel})
             self.assertEqual(st, 400)
+
+    def test_view_in_app(self):
+        """0.6.51 [열기] = 앱 안에서: 읽어 둔 글자·PDF 그대로·관련 파일 모두. 색인 밖·업무 폴더 밖은 못 봄."""
+        rel = "메모.txt"
+        st, r = self.req("GET", "/api/filetags/text?path=" + quote(rel))
+        self.assertEqual(st, 200)
+        self.assertIn("가정통신문", r["text"])
+        self.assertEqual(self.req("GET", "/api/filetags/text?path=" + quote("없음.txt"))[0], 404)
+        self.assertEqual(self.req("GET", "/api/filetags/raw?path=" + quote(rel))[0], 400)        # PDF 만
+        self.assertEqual(self.req("GET", "/api/filetags/raw?path=" + quote("../밖.pdf"))[0], 400)  # 색인 밖
+        pdf = self.root / "공문.pdf"
+        pdf.write_bytes(b"%PDF-1.4 fake")
+        self.env.db.execute("INSERT INTO folder_files (path, folder, mtime, size, text) SELECT '공문.pdf', folder, mtime, 13, '' FROM folder_files LIMIT 1")
+        import http.client
+        c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
+        c.request("GET", "/api/filetags/raw?path=" + quote("공문.pdf"),
+                  headers={"Host": f"127.0.0.1:{self.port}", "X-Desk-Token": self.app.token})
+        res = c.getresponse()
+        self.assertEqual(res.status, 200)
+        self.assertEqual(res.getheader("Content-Type"), "application/pdf")
+        self.assertTrue(res.read().startswith(b"%PDF"))
+        c.close()
+        st, r = self.req("GET", "/api/filetags/related?path=" + quote("2026학년도/과학과·협의회/2학기 협의회 회의록.txt"))
+        self.assertEqual(st, 200)
+        self.assertEqual(r["file"]["name"], "2학기 협의회 회의록.txt")
 
 
 if __name__ == "__main__":
