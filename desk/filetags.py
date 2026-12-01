@@ -166,7 +166,6 @@ def retag(db, stop=None):
         vocab_sig = hashlib.sha256("\n".join(vocab).encode("utf-8")).hexdigest()[:12]
         state = {r["path"]: r["sig"] for r in db.query("SELECT path, sig FROM file_tag_state")}
         rows = db.query("SELECT path, hash, mtime, summary FROM folder_files")
-        present = {r["path"] for r in rows}
         tagged = 0
         for r in rows:
             if stop and stop():
@@ -195,14 +194,15 @@ def retag(db, stop=None):
             tagged += 1
         removed = 0
         if not (stop and stop()):
-            gone = [p["path"] for p in db.query("SELECT DISTINCT path FROM file_tags")] + list(state)
-            gone = sorted({p for p in gone if p not in present})
             with db.lock:
-                for p in gone:   # 색인에서 빠진 파일(지웠거나 다른 폴더로 바꿈)
-                    db.conn.execute("DELETE FROM file_tags WHERE path = ?", (p,))
-                    db.conn.execute("DELETE FROM file_tag_state WHERE path = ?", (p,))
-                db.conn.commit()
-            removed = len(gone)
+                # 색인에서 빠진 파일(지웠거나 다른 폴더로 바꿈). 계산 도중 파일 정리가 경로를 바꿨을 수 있으니
+                # 시작 때 목록이 아니라 지금 색인과 잠금 안에서 바로 대조
+                c = db.conn
+                removed = c.execute("SELECT COUNT(DISTINCT path) FROM file_tags "
+                                    "WHERE path NOT IN (SELECT path FROM folder_files)").fetchone()[0]
+                c.execute("DELETE FROM file_tags WHERE path NOT IN (SELECT path FROM folder_files)")
+                c.execute("DELETE FROM file_tag_state WHERE path NOT IN (SELECT path FROM folder_files)")
+                c.commit()
         return {"files": len(rows), "tagged": tagged, "removed": removed}
     finally:
         _retag_lock.release()
@@ -428,7 +428,7 @@ def find(db, question, today_year=None):
     # 1) 색인 점수 (이름·내용·요약)
     score = {}
     if terms:
-        for f in folderdoc.search(db, " ".join(terms), limit=60):
+        for f in folderdoc.search(db, " ".join(terms), limit=2000 if year else 60):   # 학년도는 거른 뒤에 자름
             score[f["path"]] = f["score"]
     # 2) 태그가 낱말과 맞으면 더함 (내 태그·업무 이름 등)
     nterms = [folderdoc.norm(t) for t in terms if len(folderdoc.norm(t)) >= 2]
