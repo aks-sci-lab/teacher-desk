@@ -1,4 +1,4 @@
-// 0.6.61 표 칸 안 글상자가 있는 hwp 가 '문단 22 범위 초과' 로 안 열리던 것: 가짜 문서(엔진 없이)로 pageSlots 시험
+// 0.6.62 표 칸 안 글상자가 있는 hwp 가 '문단 22 범위 초과' 로 안 열리던 것: 가짜 문서(엔진 없이)로 pageSlots 시험
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { pageSlots } from '../web/js/hwp/core.js';

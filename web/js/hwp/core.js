@@ -54,7 +54,7 @@ export function pageSlots(doc, page) {
     for (const r of lay.runs) {
         if (r.charStart == null) continue;   // 글머리표·번호 같은 표시용 글자
         // 표 칸 안 글상자(칸 번호 65534): rhwp 가 parentParaIdx 에 칸 문단 번호를 넣어 주어 본문 문단으로 찾으면
-        // '문단 22 범위 초과' 로 문서 전체가 안 열림 (0.6.61 선생님 "안열려") → 그림만 보이고 고칠 칸에서는 뺌
+        // '문단 22 범위 초과' 로 문서 전체가 안 열림 (0.6.62 선생님 "안열려") → 그림만 보이고 고칠 칸에서는 뺌
         if (r.cellPath?.some(c => c.cellIndex >= 65534)) continue;
         let slot;
         if (r.cellPath) {
