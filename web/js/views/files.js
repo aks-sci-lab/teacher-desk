@@ -2,14 +2,15 @@
 // - 왼쪽: 업무 폴더 나무(학년도 › 분류, 파일 수) + 태그로 좁히기(지금 보이는 파일에 많이 붙은 것 몇 개만).
 // - 가운데: 위치 표시 + 이 폴더에서 찾기(이름·요약·내용), 파일마다 바로 [열기]·[폴더], 아래에 '작년 같은 업무'(작년 같은 폴더).
 // - 파일의 [참고]: 내용 요약·태그 고치기. 태그는 이 PC 의 앱에만 (파일은 그대로).
-// - 0.6.51 선생님 요청: 파일 줄에 커서를 올리면 비슷한 파일(최신순, 이름·날짜만)·연관 태그가 작은 창으로.
+// - 0.6.59 선생님 요청: 파일 줄에 커서를 올리면 비슷한 파일(최신순, 이름·날짜만)·연관 태그가 작은 창으로.
 //   파일 줄 두 번 누르기 = 원래 프로그램, [열기] = 앱 안에서 (한글은 한글 편집기, 그 밖은 앱 안 보기).
 import { api } from '../api.js';
 import { el, clear, guarded, toast } from '../ui.js';
-import { registerView, openTab, showView } from '../shell.js';
+import { registerView, openTab } from '../shell.js';
 import { renderTidy } from './tidy.js';
 import { openHwpEditor } from './hwpedit.js';
 import { openFileView, openOriginal } from './fileview.js';
+import { workFolderLine } from './workfolder.js';
 
 const KIND_LABEL = { year: '학년도', category: '폴더', work: '업무', user: '내 태그', word: '낱말' };
 const SHOW_TAGS = 8;
@@ -17,7 +18,7 @@ let poll = null;
 let gen = 0;   // 탭을 닫거나 다시 그리면 늘어남: 늦게 온 답이 다른 화면을 덮지 않게
 let hideHover = () => {};   // 커서 창 닫기 (탭을 닫을 때도)
 let curPop = null;
-// 0.6.51 가볍게: 마지막으로 받은 폴더 나무·파일 목록을 기억해 두었다가 탐색기를 다시 열면 바로 그리고, 새 답이 다르면 그때만 다시 그림
+// 0.6.59 가볍게: 마지막으로 받은 폴더 나무·파일 목록을 기억해 두었다가 탐색기를 다시 열면 바로 그리고, 새 답이 다르면 그때만 다시 그림
 const memo = { folders: null, files: new Map() };
 const CHUNK = 40;   // 긴 목록은 이만큼씩 그림 (아래로 내리면 이어서)
 // 화면을 굴리면 커서 창은 닫음 (창 안을 굴리는 것은 빼고)
@@ -56,6 +57,7 @@ export function openFiles(opts = {}) {
             // 0.6.43 위쪽 두 탭: 📁 폴더와 태그 | 🧹 정리 도우미 (정리 도우미는 색인 없이도 됨)
             let view = opts.tidy ? 'tidy' : 'browse';
             let tidyFolder = opts.tidyFolder || '';
+            let tidySection = opts.tidySection || '';
             const inner = el('div.fx-inner');
             const segBar = el('div.fx-seg');
             const drawSeg = () => clear(segBar, el('div.seg.fx-tabs', { role: 'tablist' },
@@ -69,7 +71,8 @@ export function openFiles(opts = {}) {
                     clearInterval(poll); poll = null; wrap = null;
                     const tb = el('div');
                     clear(inner, tb);
-                    renderTidy(tb, { folder: tidyFolder, canOpen: state ? state.can_open : false });
+                    renderTidy(tb, { folder: tidyFolder, section: tidySection, canOpen: state ? state.can_open : false });
+                    tidySection = '';   // 처음 한 번만 (aidock '파일 정리 화면' → 한꺼번에 나누기)
                 } else {
                     guarded(refresh)();
                 }
@@ -235,7 +238,7 @@ export function openFiles(opts = {}) {
                 if (openPath === f.path) row.append(detailBox(f.path));
                 return row;
             };
-            // [참고] 펴고 접기: 목록 전체를 다시 받지 않고 그 줄만 (0.6.51 가볍게)
+            // [참고] 펴고 접기: 목록 전체를 다시 받지 않고 그 줄만 (0.6.59 가볍게)
             const setOpen = (row, on) => {
                 row.classList.toggle('open', on);
                 const b = row.querySelector('.fx-ref');
@@ -370,6 +373,7 @@ export function openFiles(opts = {}) {
                 withAI.disabled = !state.ai_enabled;
                 const r = j.result && j.result.kind === 'index' ? j.result : null;
                 clear(statusBox,
+                    workFolderLine({ folder: state.folder, onSaved: refresh }),
                     el('div.small', j.running === 'index' ? `읽는 중… ${p && p.total ? `${p.done}/${p.total}` : ''}`
                         : state.tagging ? '태그 맞추는 중… (끝나면 저절로 바뀜)'
                         : `파일 ${ix.files.toLocaleString()}개${ix.last ? ` · ${ix.last.slice(5)} 읽음` : ''}`),
@@ -383,7 +387,7 @@ export function openFiles(opts = {}) {
                     j.error ? el('div.small', { style: 'color: var(--danger)' }, `⚠ ${j.error}`) : null,
                     state.folder_changed ? el('div.small', '⚠ 업무 폴더를 바꾸셨으면 [다시 읽기]를 눌러 주세요') : null,
                     el('div.row', readBtn, stopBtn),
-                    el('label.fx-ai', withAI, el('span', 'AI 요약도 (업무 이름 태그, 파일당 30초~1분)')));
+                    el('label.fx-ai', withAI, el('span', 'AI 요약도 (업무 이름 태그, 파일이 많으면 오래 걸림)')));
             };
 
             const refresh = async () => {
@@ -398,8 +402,8 @@ export function openFiles(opts = {}) {
                         el('h2', '업무 폴더 파일 찾기'),
                         el('p', '업무 폴더의 파일을 학년도·폴더·태그로 찾고, 작년 같은 업무 파일도 함께 봅니다.'),
                         !state.folder
-                            ? [el('p.muted', '먼저 문서 작성 화면에서 업무 폴더를 고르세요.'), el('button.btn.primary', { onclick: () => showView('documents') }, '업무 폴더 고르러 가기')]
-                            : [el('p.muted', '처음 한 번 파일 내용을 읽어 태그를 붙입니다. 구글 드라이브 폴더는 PC 가 느려지지 않게 한 번에 100개씩 읽습니다.'),
+                            ? [el('p.muted', '먼저 업무 폴더를 고르세요. 구글 드라이브(데스크톱용 Drive) 폴더도 됩니다.'), workFolderLine({ open: true, onSaved: refresh })]
+                            : [workFolderLine({ folder: state.folder, onSaved: refresh }),el('p.muted', '처음 한 번 파일 내용을 읽어 태그를 붙입니다. 구글 드라이브 폴더는 PC 가 느려지지 않게 한 번에 100개씩 읽습니다.'),
                                 running ? el('p', `읽는 중… ${state.job.progress?.total ? `${state.job.progress.done}/${state.job.progress.total}` : ''}`)
                                     : el('button.btn.primary', { onclick: guarded(async () => { await api.post('/api/folderdoc/index', {}); await refresh(); }) }, '업무 폴더 읽기 시작')]));
                     if (running && !poll) poll = setInterval(guarded(refresh), 3000);

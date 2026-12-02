@@ -274,7 +274,7 @@ def plan_doc(db, text):
     except Exception:   # 색인이 없어도 카드는 보여 줌
         files = []
     return {"kind": "doc", "task": task[:300], "files": files,
-            "warn": [] if files else ["업무 폴더 색인에서 참고할 파일을 찾지 못했습니다. 문서 작성 화면에서 색인을 만들거나 파일을 고르세요."]}
+            "warn": [] if files else ["업무 폴더 색인에서 참고할 파일을 찾지 못했습니다. 파일 탐색기에서 업무 폴더를 읽거나 파일을 고르세요."]}
 
 
 def plan_open(text):

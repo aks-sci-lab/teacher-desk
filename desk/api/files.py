@@ -34,7 +34,9 @@ def get_folderdoc(app, q, body):
 def post_folderdoc_index(app, q, body):
     """[색인 만들기]를 눌렀을 때만 (자동으로 돌지 않음)."""
     try:
-        app.folderdoc.start_index(with_ai=bool(body.get("ai")), resummarize=bool(body.get("resummarize")))
+        # 0.6.55 AI 요약을 켜면 예전 모양 요약도 한 번에 100개씩 새 모양으로 (따로 고르는 체크 칸은 없앰)
+        with_ai = bool(body.get("ai"))
+        app.folderdoc.start_index(with_ai=with_ai, resummarize=with_ai)
     except (folderdoc.FolderDocError, ai.AIError) as e:
         raise ApiError(400, str(e))
     return {"ok": True}
@@ -129,6 +131,19 @@ def post_fileorg_preview(app, q, body):
     return _plan_view(plan)
 
 
+@api("POST", "/api/fileorg/ai-settings")
+def post_fileorg_ai_settings(app, q, body):
+    """0.6.55 분류 폴더 목록·학년도 폴더를 미리보기 없이 저장 (정리 도우미 '한꺼번에 나누기' 의 [목록 저장])."""
+    folders = body.get("folders")
+    if folders is not None and not isinstance(folders, str):
+        raise ApiError(400, "폴더 목록이 잘못되었습니다")
+    try:
+        app.fileorg.set_ai_settings(folders, body.get("by_year"))
+    except fileorg.OrgError as e:
+        raise ApiError(400, str(e))
+    return app.fileorg.ai_settings()
+
+
 @api("POST", "/api/fileorg/apply")
 def post_fileorg_apply(app, q, body):
     try:
@@ -158,7 +173,7 @@ def get_filetags(app, q, body):
     from .. import filetags
     filetags.ensure_schema(app.db)
     if not app.folderdoc.busy() and filetags.retag(app.db, budget=0.3).get("more"):
-        filetags.retag_later(app.db)   # 0.6.51 오래 걸리면 화면은 바로 보이고 나머지는 뒤에서
+        filetags.retag_later(app.db)   # 0.6.59 오래 걸리면 화면은 바로 보이고 나머지는 뒤에서
     folder = app.config["folderdoc_folder"]
     other = folder and app.db.one("SELECT 1 FROM folder_files WHERE folder != ? LIMIT 1", (folderdoc.index_key(folder),))
     return {"folder": folder, "ai_enabled": bool(app.config["ai_enabled"]), "index": folderdoc.counts(app.db),
@@ -262,7 +277,7 @@ def _filetags_path(app, path):
 
 @api("GET", "/api/filetags/raw")
 def get_filetags_raw(app, q, body):
-    """앱 안에서 보기 (0.6.51): PDF 는 그대로 보냄. 색인에 있는 업무 폴더 파일만, 50MB 까지."""
+    """앱 안에서 보기 (0.6.59): PDF 는 그대로 보냄. 색인에 있는 업무 폴더 파일만, 50MB 까지."""
     p = _filetags_path(app, q.get("path"))
     need(p.suffix.lower() == ".pdf", "PDF 만 바로 볼 수 있습니다", 400)
     need(p.stat().st_size <= VIEW_MAX, "파일이 너무 큽니다 (50MB 초과)", 413)
@@ -271,7 +286,7 @@ def get_filetags_raw(app, q, body):
 
 @api("POST", "/api/filetags/preview")
 def post_filetags_preview(app, q, body):
-    """앱 안에서 보기 (0.6.51): 엑셀 등은 이 PC 의 프로그램으로 PDF 로 바꿔 보여 줌 (윈도우). 안 되면 화면이 '읽은 글자'로."""
+    """앱 안에서 보기 (0.6.59): 엑셀 등은 이 PC 의 프로그램으로 PDF 로 바꿔 보여 줌 (윈도우). 안 되면 화면이 '읽은 글자'로."""
     p = _filetags_path(app, body.get("path"))
     try:
         data = preview.pdf_bytes(p)
@@ -282,7 +297,7 @@ def post_filetags_preview(app, q, body):
 
 @api("GET", "/api/filetags/text")
 def get_filetags_text(app, q, body):
-    """앱 안에서 보기 (0.6.51): 색인할 때 읽어 둔 글자 (파일을 새로 열지 않음)."""
+    """앱 안에서 보기 (0.6.59): 색인할 때 읽어 둔 글자 (파일을 새로 열지 않음)."""
     path = text_field(q.get("path"), "파일", 500, required=True)
     r = app.db.one("SELECT text, error FROM folder_files WHERE path = ?", (path,))
     need(r, "색인에 없는 파일입니다", 404)
@@ -291,15 +306,16 @@ def get_filetags_text(app, q, body):
 
 @api("POST", "/api/folderdoc/form-from-file")
 def post_folderdoc_form_from_file(app, q, body):
-    """색인된 업무 폴더 파일(예: 작년 회의록)을 서식으로 (0.6.35). 색인에 있는 경로만, 10MB 까지."""
+    """업무 폴더 파일(예: 작년 회의록, '양식' 폴더 서식)을 서식으로 (0.6.35). 10MB 까지.
+    0.6.55 '양식' 폴더는 색인 없이 바로 읽어 목록에 나오므로(한글 편집기 [양식에서 시작]과 같은 목록), 색인에 없어도
+    업무 폴더 안의 .hwp·.hwpx·.docx 면 받음 (폴더 밖 경로는 막음)."""
     rel = text_field(body.get("path"), "파일", 500, required=True)
     base = app.config["folderdoc_folder"]
     need(base, "업무 폴더를 먼저 고르세요")
-    need(app.db.one("SELECT path FROM folder_files WHERE path = ? AND folder = ?", (rel, folderdoc.index_key(base))),
-         "색인에 없는 파일입니다 (업무 폴더를 바꿨으면 [색인 만들기]를 다시 누르세요)", 404)
     root = Path(base).resolve()
     p = (root / rel).resolve()
     need(root in p.parents and p.is_file(), "파일을 찾을 수 없습니다", 404)
+    need(p.suffix.lower() in (".hwp", ".hwpx", ".docx"), "서식은 .hwp · .hwpx · .docx 만 됩니다")
     need(p.stat().st_size <= 10 * 1024 * 1024, "서식 파일이 너무 큽니다 (10MB 초과)")
     return post_folderdoc_form(app, q, {"name": p.name, "data": base64.b64encode(p.read_bytes()).decode()})
 

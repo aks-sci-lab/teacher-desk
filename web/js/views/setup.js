@@ -89,13 +89,17 @@ export const STEPS = [
         ],
     },
     {
-        id: 'ai', title: 'AI 요약', optional: true, desc: '이 PC 의 LM Studio 로 브리핑과 쪽지·공문을 요약합니다. 학교 자료는 PC 밖으로 나가지 않습니다.',
+        id: 'ai', title: 'AI 요약', optional: true, desc: '브리핑과 쪽지·공문을 AI 로 요약합니다. 학생 이름·전화번호는 [학생1]·[전화1] 처럼 가려서 보내고, 답에서 이 PC 안에서만 되돌립니다.',
         done: s => !!s.ai_enabled,
         summary: s => (s.ai_enabled ? '켜짐' : ''),
         build: () => [
-            item('', el('p.small', 'LM Studio 를 아직 설치하지 않았다면 건너뛰고, 나중에 ⚙ 설정 → AI → 설치 도우미에서 PC 사양 확인·모델 추천을 받으세요.')),
-            item('', aiCheck()),
-            checkField('ai_enabled', 'AI 쓰기', 'LM Studio 서버가 켜져 있어야 합니다. 위 [LM Studio 연결 확인]으로 먼저 확인하세요.'),
+            item('', el('p.small', '둘 중 하나로 연결하세요 (⚙ 설정 → AI → ① 업무자료 AI):'),
+                el('ul.small',
+                    el('li', el('b', 'CLI (추천)'), ' — Claude Code·Gemini·Codex 중 하나를 고르고 [연결] 한 번: 설치 → 로그인 창 → 확인까지 저절로 합니다. 구독 계정으로 씁니다.'),
+                    el('li', el('b', 'API 키'), ' — OpenAI·Claude·Gemini 등에서 받은 키를 붙여 넣습니다. 쓴 만큼 요금이 나옵니다.')),
+                el('div.row', el('button.btn.small.primary', { type: 'button', onclick: () => openSettings('ai') }, '설정 → AI 열기')),
+                el('p.small.muted', '노트북에 LM Studio(로컬 AI)를 직접 깐 경우만 설정 → AI 맨 아래 \'고급 — 로컬 AI\' 를 쓰세요.')),
+            checkField('ai_enabled', 'AI 쓰기', '연결을 마친 뒤 켜세요. 끄면 AI 를 전혀 쓰지 않습니다.'),
         ],
     },
     {

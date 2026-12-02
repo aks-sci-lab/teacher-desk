@@ -252,4 +252,4 @@ def answer(db, config, question, today=None):
     # 답에 나온 자료 번호만 단추로 (나오지 않았으면 모두)
     cited = sorted({int(n) for g in re.findall(r"\[(\d+(?:\s*,\s*\d+)*)\]", text) for n in re.split(r"\s*,\s*", g)})
     cited_ids = [ids[n - 1] for n in cited if 0 < n <= len(ids)] or ids
-    return ai.mask_names(text, [s["name"] for s in db.students()]), ids, cited_ids
+    return ai.unmask_names(text, [s["name"] for s in db.students()]), ids, cited_ids

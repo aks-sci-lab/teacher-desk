@@ -75,7 +75,7 @@ class TagTests(unittest.TestCase):
         d = filetags.detail(self.db, "2026학년도/과학과·협의회/2학기 협의회 회의록.txt")
         last = [f for f in d["related"] if f["path"] == "2025학년도/과학과·협의회/협의회 회의록.txt"]
         self.assertTrue(last and last[0]["past_same_work"])
-        # 0.6.51 비슷한 파일은 최신순 (커서 창), 연관 태그도 함께
+        # 0.6.59 비슷한 파일은 최신순 (커서 창), 연관 태그도 함께
         times = [f["mtime"] for f in d["related"]]
         self.assertEqual(times, sorted(times, reverse=True))
         self.assertIn("2학기 교과협의회", [t["tag"] for t in d["related_tags"]])
@@ -266,7 +266,7 @@ class FileTagsApiTests(ApiBase):
             self.assertEqual(st, 400)
 
     def test_view_in_app(self):
-        """0.6.51 [열기] = 앱 안에서: 읽어 둔 글자·PDF 그대로·관련 파일 모두. 색인 밖·업무 폴더 밖은 못 봄."""
+        """0.6.59 [열기] = 앱 안에서: 읽어 둔 글자·PDF 그대로·관련 파일 모두. 색인 밖·업무 폴더 밖은 못 봄."""
         rel = "메모.txt"
         st, r = self.req("GET", "/api/filetags/text?path=" + quote(rel))
         self.assertEqual(st, 200)

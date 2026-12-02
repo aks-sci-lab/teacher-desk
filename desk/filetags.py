@@ -38,7 +38,7 @@ CREATE TABLE IF NOT EXISTS file_tag_state (
     sig TEXT                       -- 자동 태그를 계산한 재료의 지문 (같으면 다시 계산하지 않음)
 );
 CREATE TABLE IF NOT EXISTS file_search (
-    path TEXT PRIMARY KEY,         -- 0.6.51 찾기 빠르게: 이름·요약·내용 앞쪽을 미리 norm 해 둔 것 (태그 계산 때 함께)
+    path TEXT PRIMARY KEY,         -- 0.6.59 찾기 빠르게: 이름·요약·내용 앞쪽을 미리 norm 해 둔 것 (태그 계산 때 함께)
     body TEXT
 );
 """
@@ -69,7 +69,7 @@ class TagError(Exception):
 
 
 def ensure_schema(db):
-    if getattr(db, "_filetags_schema", False):   # 0.6.51 요청마다 표 만들기 문장을 다시 돌리지 않게 (한 번이면 됨)
+    if getattr(db, "_filetags_schema", False):   # 0.6.59 요청마다 표 만들기 문장을 다시 돌리지 않게 (한 번이면 됨)
         return
     folderdoc.ensure_schema(db)
     with db.lock:
@@ -192,7 +192,7 @@ def retag(db, stop=None, budget=None):
             text = (db.one("SELECT substr(text, 1, ?) AS t FROM folder_files WHERE path = ?",
                            (CONTENT_CHARS, r["path"])) or {"t": ""})["t"]
             body = _search_body(r["path"], r["summary"], text)
-            if state.get(r["path"]) == sig:   # 태그는 그대로, 찾기 자료만 없음 (0.6.51 로 올린 뒤 처음)
+            if state.get(r["path"]) == sig:   # 태그는 그대로, 찾기 자료만 없음 (0.6.59 로 올린 뒤 처음)
                 with db.lock:
                     db.conn.execute("INSERT OR REPLACE INTO file_search(path, body) VALUES(?,?)", (r["path"], body))
                     db.conn.commit()
@@ -237,7 +237,7 @@ _later = threading.Event()
 
 def retag_later(db):
     """남은 태그 계산을 뒤에서 (낮은 우선순위). 이미 하는 중이면 그냥 둠. 선생님이 새 태그를 만들면 낱말 목록이 바뀌어
-    모든 파일을 다시 보는데, 예전엔 그것을 탐색기를 여는 요청 안에서 해 몇 초씩 멈췄음 (0.6.51)."""
+    모든 파일을 다시 보는데, 예전엔 그것을 탐색기를 여는 요청 안에서 해 몇 초씩 멈췄음 (0.6.59)."""
     if _retag_lock.locked() or _later.is_set():
         return
     _later.set()
@@ -285,7 +285,7 @@ def rename_path(db, old, new):
 def _need_file(db, path):
     r = db.one("SELECT path FROM folder_files WHERE path = ?", (path or "",))
     if not r:
-        raise TagError("색인에 없는 파일입니다. 문서 작성에서 [색인 만들기]를 다시 눌러 보세요")
+        raise TagError("색인에 없는 파일입니다. 파일 탐색기에서 [다시 읽기]를 눌러 보세요")
     return r["path"]
 
 
@@ -394,7 +394,7 @@ def _query_rows(db, tags, d, q):
     nq = folderdoc.norm(q)
     sql = "SELECT f.path, f.mtime, f.summary, f.error FROM folder_files f"
     args, where = [], []
-    if nq:   # 0.6.51 미리 norm 해 둔 찾기 자료에서 SQLite 로 바로 (예전: 찾을 때마다 파일마다 내용 2만 자를 파이썬에서 norm)
+    if nq:   # 0.6.59 미리 norm 해 둔 찾기 자료에서 SQLite 로 바로 (예전: 찾을 때마다 파일마다 내용 2만 자를 파이썬에서 norm)
         sql += " LEFT JOIN file_search s ON s.path = f.path"
     if d:
         where.append("substr(f.path, 1, ?) = ?")
@@ -476,7 +476,7 @@ def detail(db, path, limit=12):
         rel.append(info)
     rel.sort(key=lambda x: (-x["score"], 0 if x["past_same_work"] else 1))
     rel = rel[:limit]
-    # 0.6.51 커서를 올리면 뜨는 창: 고른 비슷한 파일은 최신순으로, 연관 태그는 그 파일들에 붙은 태그를 최신 파일 것부터
+    # 0.6.59 커서를 올리면 뜨는 창: 고른 비슷한 파일은 최신순으로, 연관 태그는 그 파일들에 붙은 태그를 최신 파일 것부터
     rel.sort(key=lambda x: -(x["mtime"] or 0))
     rtags = []
     if rel:
@@ -500,7 +500,7 @@ def detail(db, path, limit=12):
 
 
 def related_all(db, path, limit=200):
-    """커서 창의 [자세히] (0.6.51): 이 파일과 연관된 파일 모두 (최신순, 목록 줄에 쓰는 태그 포함)."""
+    """커서 창의 [자세히] (0.6.59): 이 파일과 연관된 파일 모두 (최신순, 목록 줄에 쓰는 태그 포함)."""
     d = detail(db, path, limit=limit)
     tg = _tags_of(db, [r["path"] for r in d["related"]])
     for r in d["related"]:

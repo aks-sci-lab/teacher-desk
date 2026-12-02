@@ -496,7 +496,7 @@ def summarize(db, config, body):
         out = ai.ask(config["ai_base"], model, SUMMARY_PROMPT + clean, timeout=120, system=SUMMARY_SYSTEM, max_tokens=400, db=db)
     except ai.AIError as e:
         need(False, str(e))
-    return {"summary": P_PHONE.sub("[전화번호]", ai.mask_names(out, names)).strip()}
+    return {"summary": ai.unmask_names(out, names).strip()}
 
 
 def _needs_config(fn):

@@ -24,7 +24,8 @@ class Env:
         self.edu.mkdir()
         self.cool.mkdir()
         self.config = Config(root / "config.json")
-        self.config.values.update(edufine_folder=str(self.edu), coolmessenger_folder=str(self.cool), data_dir=str(root / "data"))
+        self.config.values.update(edufine_folder=str(self.edu), coolmessenger_folder=str(self.cool), data_dir=str(root / "data"),
+                                  ai_work_provider="local", ai_provider="local")   # 시험은 LM Studio 길로 (0.6.50 새 설치 기본은 CLI)
         self.db = DB(self.config.data_dir / "desk.db")
         self.notified = []
         self.collector = Collector(self.db, self.config, notify=lambda s, r: self.notified.append((s, r)))

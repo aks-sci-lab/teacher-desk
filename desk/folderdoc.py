@@ -4,12 +4,14 @@
 문서 파일로 작성" → 시험(tools/trial_folder_index/) 뒤 결정: "색인 기능은 바로 실행하지 않고 누르면 실행되게 하고 나머진 진행해".
 
 - 색인은 **선생님이 [색인 만들기]를 누를 때만** 돈다 (켤 때·예약·감시로 자동으로 돌지 않음). 바뀌지 않은 파일은 건너뜀.
-  'AI 요약도 함께'를 고르면 이 PC 의 LM Studio 로 파일마다 요약(0.5.99 나눠 요약, 학생 이름 가림)을 더함.
+  'AI 요약도 함께'를 고르면 설정의 '업무자료 AI' 로 파일마다 요약(0.5.99 나눠 요약)을 더함.
 - 찾기는 규칙: 띄어쓰기를 뺀 두 글자 조각 점수(BM25). 제목(파일 이름)·본문·AI 요약을 함께 봄.
   시험에서 지금 수신함 검색 방식(모든 낱말 포함) 42% → 83%, AI 요약을 더하면 92% (정답이 3위 안).
 - 문서 만들기: 고른 파일에서 작업과 관계있는 줄만 골라(간소화, 900자 안쪽) AI 에 보냄.
   서식이 없으면 새 .docx(또는 .hwpx) 초안, 서식(.hwp·.hwpx·.docx)을 주면 그 서식을 그대로 두고 칸만 채움(formfill).
-- 파일 내용·색인은 이 PC 의 data/desk.db 에만. AI 는 127.0.0.1 로만, 보내는 글과 받은 답 모두 학생 이름을 가림.
+- 파일 내용·색인은 이 PC 의 data/desk.db 에만. AI 는 모두 ai.ask 한 곳(설정 '업무자료 AI', 모델 ai.pick_model)으로:
+  학생 이름은 [학생N] 으로 가려 보내고, 외부(CLI·API)면 privacy 규칙 가림(+ 켜 두면 로컬 거치기)도 함께.
+  답의 자리표는 이 PC 안에서 되돌림. 만든 문서 파일만 이름을 ○○○ 로 (텔레그램으로도 나가므로).
 """
 
 import hashlib
@@ -150,6 +152,7 @@ STREAM_MAX_BYTES = 30 * 1024 * 1024  # 동기화 폴더에서 이보다 큰 파�
 STREAM_PAUSE = 0.2                   # 동기화 폴더 파일을 읽을 때마다 잠깐 쉼
 ERROR_FILES_SHOWN = 20   # 0.6.49 색인 결과에 읽지 못한 파일 이름을 이만큼 보여 줌
 RESUMMARY_MAX = 100   # 0.6.35 예전 모양 요약을 새 모양으로 다시 만드는 것은 한 번에 이만큼 (PC 부담)
+SUMMARY_FAIL_STOP = 3  # 색인 AI 요약이 이만큼 잇달아 실패하면 멈추고 까닭을 보임 (CLI 로그인 풀림·API 키 틀림 등)
 
 
 def index_folder(db, folder, summarize=None, progress=None, stop=None, resummarize=False):
@@ -257,9 +260,11 @@ def index_folder(db, folder, summarize=None, progress=None, stop=None, resummari
                 st["stopped"] = True
             else:
                 try:
-                    summary = summarize(rel, text) or summary   # 다시 요약이 실패하면 예전 요약을 그대로
-                    summary_at = datetime.now().strftime("%Y-%m-%d %H:%M")
-                    st["summarized"] += 1
+                    got = summarize(rel, text)
+                    if got:   # 실패한 파일은 요약 수에 넣지 않음, 다시 요약이 실패하면 예전 요약을 그대로
+                        summary = got
+                        summary_at = datetime.now().strftime("%Y-%m-%d %H:%M")
+                        st["summarized"] += 1
                 except ai.AIError:
                     raise   # AI 가 꺼짐·연결 안 됨: 남은 파일도 안 되므로 멈춤 (읽은 것은 저장됨)
                 except Exception as e:  # 0.6.49 이 파일 요약만 건너뜀
@@ -605,7 +610,7 @@ def make_document(db, config, task, paths, form=None, fmt="docx", out_dir=None, 
             raise FolderDocError("서식에서 채울 칸을 찾지 못했습니다 (표의 이름 칸 옆 빈칸이나 {{자리표시}} 가 필요합니다)")
         prompt = formfill.FILL_INSTRUCTION.format(today=f"{today:%Y-%m-%d}", task=task,
                                                   slots=formfill.slot_lines(fields), materials=materials)
-        answer = ai.mask_names(ask(ai.mask_names(prompt, names), formfill.FILL_SYSTEM, 900), names)
+        answer = ai.blank_names(ai.unmask_names(ask(ai.mask_names(prompt, names), formfill.FILL_SYSTEM, 900), names), names)   # 문서 파일은 텔레그램으로도 나가므로 ○○○ 그대로 (0.6.50)
         values = formfill.parse_answer(answer, {x["id"] for x in fields})
         if not values:
             raise FolderDocError("AI 답에서 채울 내용을 찾지 못했습니다. 다시 해 보거나 작업 내용을 더 자세히 적어 주세요")
@@ -622,10 +627,10 @@ def make_document(db, config, task, paths, form=None, fmt="docx", out_dir=None, 
             "not_filled": [x["label"] for x in fields if x["id"] not in filled and not x["text"]]})
         return res
     prompt = DRAFT_INSTRUCTION.format(today=f"{today:%Y-%m-%d}", task=task, materials=materials)
-    text = ai.mask_names(ask(ai.mask_names(prompt, names), DRAFT_SYSTEM, 1200), names).strip()
+    text = ai.blank_names(ai.unmask_names(ask(ai.mask_names(prompt, names), DRAFT_SYSTEM, 1200), names), names).strip()
     # 참고한 파일 목록은 AI 가 아니라 프로그램이 붙임 (선생님이 원본을 확인할 수 있게)
     text += "\n## 참고한 파일\n" + "\n".join([f"- {p}" for p in paths] + [f"- (텔레그램) {e['name']}" for e in extras])
-    text += "\n※ 업무 데스크가 이 PC 의 AI 로 만든 초안입니다. 날짜·숫자·이름은 원본과 꼭 맞춰 보세요."
+    text += "\n※ 업무 데스크가 AI 로 만든 초안입니다. 날짜·숫자·이름은 원본과 꼭 맞춰 보세요."
     ext = ".hwpx" if fmt == "hwpx" else ".docx"
     data = docwrite.hwpx_bytes(text, title=task) if ext == ".hwpx" else docwrite.docx_bytes(text)
     name = f"{safe_name(task)}_{stamp}{ext}"
@@ -706,7 +711,8 @@ class Job:
         if not self.config["ai_enabled"]:
             raise FolderDocError(ai.OFF_MSG)
         base = self.config["ai_base"]
-        ai.check_local(base)
+        if ai.work_provider(self.config) == "local":   # 채팅창(sidechat)과 같이: LM Studio 일 때만 주소 검사
+            ai.check_local(base)
         model = ai.pick_model(self.config)
         return lambda prompt, system, max_tokens: ai.ask(base, model, prompt, system=system,
                                                           max_tokens=max_tokens, db=self.db), base, model
@@ -762,15 +768,23 @@ class Job:
             ask, base, model = self._ask_factory()
             names = [s["name"] for s in self.db.students()]
             size = ai.chunk_size(self.config)
+            fails = [0]
 
             def summarize(rel, text):
                 it = {"source": "folder", "title": rel}
                 body = re.sub(r"[ \t]+", " ", text).strip()
                 try:
-                    return ai.summarize_item(base, model, it, body, names, size, db=self.db, stop=self.stop_event.is_set)
+                    got = ai.summarize_item(base, model, it, body, names, size, db=self.db, stop=self.stop_event.is_set)
+                    fails[0] = 0
+                    return got
                 except ai.AIError as e:
                     if any(str(e).startswith(x) for x in ai.NOT_READY) or self.stop_event.is_set():
                         raise
+                    fails[0] += 1
+                    if fails[0] >= SUMMARY_FAIL_STOP:
+                        # CLI 로그인 풀림·API 키 틀림처럼 모든 파일이 안 되는 경우: 조용히 다 건너뛰지 않고 까닭을 보여 주며 멈춤
+                        raise ai.AIError(f"AI 요약이 {fails[0]}번 잇달아 실패해 멈췄습니다: {e} "
+                                         "(그 앞까지 읽은 파일은 저장됨, 설정 → AI 확인 뒤 다시 누르면 이어서)") from None
                     return None   # 이 파일만 건너뜀
 
         def progress(done, total, rel, fresh=0):

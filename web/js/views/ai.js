@@ -7,13 +7,13 @@ import { store, saveSettings } from '../store.js';
 import { modelPicker } from './setfields.js';
 
 const MODES = [['local', '로컬 — 이 PC의 LM Studio'], ['browser', '브라우저 내장 — 기기 내 실행'],
-    ['openai', '외부 API — OpenAI (GPT)'], ['anthropic', '외부 API — Claude'], ['gemini', '외부 API — Gemini'],
+    ['openai', '외부 API — OpenAI (GPT)'], ['anthropic', '외부 API — Claude'], ['gemini', '외부 API — Gemini'], ['compat', '외부 API — OpenAI 호환 주소 (주소는 설정 → AI)'],
     ['claude_cli', 'CLI — Claude Code (이 PC에 설치·로그인)'], ['gemini_cli', 'CLI — Gemini CLI (이 PC에 설치·로그인)'],
     ['codex_cli', 'CLI — Codex CLI (이 PC에 설치·로그인)']];
 // 0.6.24 CLI 모델: API 키 없이 이 PC 에 설치·로그인한 명령줄 AI 를 부름 (질문은 그 회사로 나가므로 외부 AI 와 같이 매번 확인)
 const CLI = { claude_cli: 'claude', gemini_cli: 'gemini', codex_cli: 'codex' };
 const LINKS = { openai: 'https://platform.openai.com/api-keys', anthropic: 'https://console.anthropic.com/',
-    gemini: 'https://aistudio.google.com/apikey' };
+    gemini: 'https://aistudio.google.com/apikey', compat: 'https://openrouter.ai/keys' };
 
 export function openAI() {
     let controller;

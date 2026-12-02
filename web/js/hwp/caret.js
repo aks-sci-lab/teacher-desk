@@ -1,0 +1,154 @@
+// 한글 편집기 커서 (0.6.56, 선생님 "글상자 안이 아니라 한글 프로그램처럼 커서가 깜빡이면서 작성되도록"):
+// 문서 위 한 자리 = { sec, para, off, cell }  — cell 이 있으면 표 칸 안: { pp: 표가 든 본문 문단, path: [{controlIndex, cellIndex, cellParaIndex}, …] }
+// 여기 함수들은 DOM 없이 rhwp 문서(doc)만 다뤄서 Node 에서도 시험할 수 있음 (tests/hwp_caret.test.mjs).
+
+const J = JSON.stringify;
+const NONE = 0xFFFFFFFF;
+
+function ok(r) {
+    const o = typeof r === 'string' ? JSON.parse(r) : r;
+    if (o && o.ok === false) throw new Error(o.error || o.message || '한글 엔진이 거절했습니다');
+    return o;
+}
+
+const last = pos => pos.cell.path[pos.cell.path.length - 1];
+const withIdx = (pos, i) => ({ ...pos, cell: { ...pos.cell, path: [...pos.cell.path.slice(0, -1), { ...last(pos), cellParaIndex: i }] } });
+
+// hitTest·moveVertical 이 준 결과 → 자리
+export function fromHit(r) {
+    if (!r || r.sectionIndex == null) return null;
+    if (r.parentParaIndex == null) return { sec: r.sectionIndex, para: r.paragraphIndex, off: r.charOffset || 0, cell: null };
+    const path = r.cellPath?.length ? r.cellPath
+        : [{ controlIndex: r.controlIndex, cellIndex: r.cellIndex, cellParaIndex: r.cellParaIndex }];
+    return { sec: r.sectionIndex, para: r.parentParaIndex, off: r.charOffset || 0, cell: { pp: r.parentParaIndex, path } };
+}
+
+export function hit(doc, page, x, y) {
+    try { return fromHit(JSON.parse(doc.hitTest(page, x, y))); } catch { return null; }
+}
+
+export function paraLen(doc, pos) {
+    return pos.cell ? doc.getCellParagraphLengthByPath(pos.sec, pos.cell.pp, J(pos.cell.path)) : doc.getParagraphLength(pos.sec, pos.para);
+}
+
+function cellParaCount(doc, pos) {
+    return doc.getCellParagraphCountByPath(pos.sec, pos.cell.pp, J(withIdx(pos, 0).cell.path));
+}
+
+// 화면 자리 { pageIndex, x, y, height } (쪽 px)
+export function rect(doc, pos) {
+    try {
+        return JSON.parse(pos.cell ? doc.getCursorRectByPath(pos.sec, pos.cell.pp, J(pos.cell.path), pos.off)
+            : doc.getCursorRect(pos.sec, pos.para, pos.off));
+    } catch { return null; }
+}
+
+// 표가 들어 있는 본문 문단인지 (그런 문단과 합치면 표가 망가질 수 있어 건너뜀)
+function holdsTable(doc, sec, para) {
+    try { return JSON.parse(doc.getTableCellBboxes(sec, para, 0, 0)).length > 0; } catch { return false; }
+}
+
+export function insert(doc, pos, text) {
+    const r = ok(pos.cell ? doc.insertTextInCellByPath(pos.sec, pos.cell.pp, J(pos.cell.path), pos.off, text)
+        : doc.insertText(pos.sec, pos.para, pos.off, text));
+    return { ...pos, off: r.charOffset ?? pos.off + text.length };
+}
+
+// Enter: 그 자리에서 문단 나누기 → 다음 문단 맨 앞
+export function split(doc, pos) {
+    if (pos.cell) {
+        const r = ok(doc.splitParagraphInCellByPath(pos.sec, pos.cell.pp, J(pos.cell.path), pos.off));
+        return { ...withIdx(pos, r.cellParaIndex ?? last(pos).cellParaIndex + 1), off: 0 };
+    }
+    const r = ok(doc.splitParagraph(pos.sec, pos.para, pos.off));
+    return { ...pos, para: r.paraIdx ?? pos.para + 1, off: 0 };
+}
+
+// Backspace: 앞 글자 지우기, 문단 맨 앞이면 앞 문단에 붙이기. 바뀐 것이 없으면 null
+export function backspace(doc, pos) {
+    if (pos.off > 0) {
+        ok(pos.cell ? doc.deleteTextInCellByPath(pos.sec, pos.cell.pp, J(pos.cell.path), pos.off - 1, 1)
+            : doc.deleteText(pos.sec, pos.para, pos.off - 1, 1));
+        return { ...pos, off: pos.off - 1 };
+    }
+    if (pos.cell) {
+        const i = last(pos).cellParaIndex;
+        if (i === 0) return null;
+        const prevLen = paraLen(doc, withIdx(pos, i - 1));
+        ok(doc.mergeParagraphInCellByPath(pos.sec, pos.cell.pp, J(pos.cell.path)));
+        return { ...withIdx(pos, i - 1), off: prevLen };
+    }
+    if (pos.para === 0 || holdsTable(doc, pos.sec, pos.para - 1) || holdsTable(doc, pos.sec, pos.para)) return null;
+    const r = ok(doc.mergeParagraph(pos.sec, pos.para));
+    return { ...pos, para: r.paraIdx ?? pos.para - 1, off: r.charOffset ?? 0 };
+}
+
+// Delete: 뒤 글자 지우기, 문단 끝이면 다음 문단을 붙이기
+export function del(doc, pos) {
+    const len = paraLen(doc, pos);
+    if (pos.off < len) {
+        ok(pos.cell ? doc.deleteTextInCellByPath(pos.sec, pos.cell.pp, J(pos.cell.path), pos.off, 1)
+            : doc.deleteText(pos.sec, pos.para, pos.off, 1));
+        return { ...pos };
+    }
+    if (pos.cell) {
+        const i = last(pos).cellParaIndex;
+        if (i + 1 >= cellParaCount(doc, pos)) return null;
+        ok(doc.mergeParagraphInCellByPath(pos.sec, pos.cell.pp, J(withIdx(pos, i + 1).cell.path)));
+        return { ...pos };
+    }
+    let count = 0;
+    try { count = doc.getParagraphCount(pos.sec); } catch { /* 모름 */ }
+    if (pos.para + 1 >= count || holdsTable(doc, pos.sec, pos.para + 1) || holdsTable(doc, pos.sec, pos.para)) return null;
+    ok(doc.mergeParagraph(pos.sec, pos.para + 1));
+    return { ...pos };
+}
+
+// ← →: 글자 하나씩, 문단 끝에서는 옆 문단으로 (표 칸 안에서는 그 칸 안에서만)
+export function moveH(doc, pos, d) {
+    const len = paraLen(doc, pos);
+    if (d < 0 && pos.off > 0) return { ...pos, off: pos.off - 1 };
+    if (d > 0 && pos.off < len) return { ...pos, off: pos.off + 1 };
+    if (pos.cell) {
+        const i = last(pos).cellParaIndex + d;
+        if (i < 0 || i >= cellParaCount(doc, pos)) return pos;
+        const p = withIdx(pos, i);
+        return { ...p, off: d < 0 ? paraLen(doc, p) : 0 };
+    }
+    let count = 0;
+    try { count = doc.getParagraphCount(pos.sec); } catch { /* 모름 */ }
+    for (let para = pos.para + d; para >= 0 && para < count; para += d) {
+        if (holdsTable(doc, pos.sec, para)) continue;   // 표 문단은 건너뜀 (표 칸은 눌러서 들어감)
+        const p = { ...pos, para, off: 0 };
+        return { ...p, off: d < 0 ? paraLen(doc, p) : 0 };
+    }
+    return pos;
+}
+
+// ↑ ↓: 한 줄 위·아래 (줄·문단·표 칸 경계는 엔진이 처리). prefX 는 위아래로 계속 갈 때 처음 가로 자리
+export function moveV(doc, pos, d, prefX = -1) {
+    const c = pos.cell ? last(pos) : null;
+    try {
+        const r = JSON.parse(doc.moveVertical(pos.sec, pos.cell ? 0 : pos.para, pos.off, d, prefX,
+            c ? pos.cell.pp : NONE, c ? c.controlIndex : NONE, c ? c.cellIndex : NONE, c ? c.cellParaIndex : NONE));
+        const p = fromHit(r);
+        return p ? { pos: p, prefX: r.preferredX ?? prefX } : { pos, prefX };
+    } catch { return { pos, prefX }; }
+}
+
+// Home / End: 지금 줄의 처음·끝
+export function lineEdge(doc, pos, end) {
+    try {
+        const c = pos.cell ? last(pos) : null;
+        const r = JSON.parse(c ? doc.getLineInfoInCell(pos.sec, pos.cell.pp, c.controlIndex, c.cellIndex, c.cellParaIndex, pos.off)
+            : doc.getLineInfo(pos.sec, pos.para, pos.off));
+        const len = paraLen(doc, pos);
+        // 줄 끝이 다음 줄 처음과 같으면(줄바꿈 자리) 한 칸 앞에
+        const e = r.lineIndex < r.lineCount - 1 ? Math.max(r.charStart, r.charEnd - 1) : len;
+        return { ...pos, off: end ? Math.min(e, len) : r.charStart };
+    } catch { return { ...pos, off: end ? paraLen(doc, pos) : 0 }; }
+}
+
+export function same(a, b) {
+    return !!a && !!b && a.sec === b.sec && a.para === b.para && a.off === b.off && J(a.cell) === J(b.cell);
+}
