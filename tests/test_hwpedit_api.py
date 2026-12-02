@@ -22,7 +22,7 @@ def put(root, rel, data):
     return p
 
 
-class HwpEditApiTests(ApiBase):
+class HwpEditBase(ApiBase):
     def setUp(self):
         super().setUp()
         self.root = Path(self.env.tmp.name) / "업무"
@@ -42,6 +42,8 @@ class HwpEditApiTests(ApiBase):
         c.close()
         return r.status, data
 
+
+class HwpEditApiTests(HwpEditBase):
     def test_forms_list_only_hwp_in_form_folder(self):
         st, r = self.req("GET", "/api/hwpedit/forms")
         self.assertEqual(st, 200)
@@ -154,3 +156,61 @@ class HwpEditApiTests(ApiBase):
 if __name__ == "__main__":
     import unittest
     unittest.main()
+
+
+class HwpEditVersionTests(HwpEditBase):
+    """0.6.57 자동 저장·판 기록: 처음만 새 파일, 그 뒤로는 그 파일에 이어 저장 + 판."""
+
+    def save(self, data, **kw):
+        st, r = self.req("POST", "/api/hwpedit/save", {"data": base64.b64encode(data).decode(), **kw})
+        self.assertEqual(st, 200, r)
+        return r
+
+    def test_folder_file_saves_into_same_copy_with_versions(self):
+        src = "2026학년도/과학과·협의회/2학기 협의회 회의록.hwpx"
+        a = docwrite.hwpx_bytes("첫 판", title="t")
+        b = docwrite.hwpx_bytes("둘째 판", title="t")
+        r1 = self.save(a, name="2학기 협의회 회의록.hwpx", path=src, auto=True)
+        self.assertTrue(r1["doc"])
+        r2 = self.save(b, name="2학기 협의회 회의록.hwpx", path=src, doc=r1["doc"])
+        self.assertEqual(r2["name"], r1["name"])   # _고침2 가 새로 생기지 않음
+        folder = self.root / "2026학년도/과학과·협의회"
+        self.assertEqual(sorted(p.name for p in folder.glob("*_고침*")), ["2학기 협의회 회의록_고침.hwpx"])
+        self.assertEqual((folder / r1["name"]).read_bytes(), b)
+        self.assertEqual((folder / "2학기 협의회 회의록.hwpx").read_bytes(), self.form)   # 원본은 그대로
+        # 같은 내용 다시 저장 → 판이 늘지 않음
+        self.save(b, name="x.hwpx", doc=r1["doc"], auto=True)
+        st, v = self.req("GET", f"/api/hwpedit/versions?doc={r1['doc']}")
+        self.assertEqual([(x["n"], x["auto"]) for x in v["versions"]], [(2, False), (1, True)])
+        st, data = self.raw(f"/api/hwpedit/version?doc={r1['doc']}&n=1")
+        self.assertEqual(data, a)
+        # 다시 열 때 그 파일의 판 기록을 찾음
+        st, f = self.req("GET", "/api/hwpedit/versions?path=" + quote(f"2026학년도/과학과·협의회/{r1['name']}"))
+        self.assertEqual(f["doc"], r1["doc"])
+        st, f = self.req("GET", "/api/hwpedit/versions?path=" + quote(src))
+        self.assertIsNone(f["doc"])   # 원본은 판 기록 없음 (덮어쓰지 않음)
+
+    def test_new_doc_follows_first_line_name(self):
+        r1 = self.save(docwrite.hwpx_bytes("가"), name="가.hwpx", new=True, auto=True)
+        r2 = self.save(docwrite.hwpx_bytes("가을 체험학습"), name="가을 체험학습.hwpx", new=True, doc=r1["doc"], auto=True)
+        self.assertEqual(r2["name"], "가을 체험학습.hwpx")
+        out = Path(self.env.config.data_dir) / "documents"
+        self.assertFalse((out / "가.hwpx").exists())
+        self.assertTrue((out / "가을 체험학습.hwpx").exists())
+        st, f = self.req("GET", "/api/hwpedit/versions?output=" + quote("가을 체험학습.hwpx"))
+        self.assertEqual(f["doc"], r1["doc"])
+
+    def test_auto_versions_trimmed_and_bad_doc(self):
+        from desk.api import hwpedit
+        r = self.save(docwrite.hwpx_bytes("0"), name="n.hwpx", new=True)
+        for i in range(1, hwpedit.AUTO_KEEP + 5):
+            self.save(docwrite.hwpx_bytes(f"판 {i}"), name="n.hwpx", new=True, doc=r["doc"], auto=True)
+        st, v = self.req("GET", f"/api/hwpedit/versions?doc={r['doc']}")
+        autos = [x for x in v["versions"] if x["auto"]]
+        self.assertEqual(len(autos), hwpedit.AUTO_KEEP)
+        self.assertIn(1, [x["n"] for x in v["versions"]])   # 직접 저장 판은 남음
+        st, _ = self.req("GET", "/api/hwpedit/versions?doc=../../etc")
+        self.assertEqual(st, 400)
+        st, _ = self.req("POST", "/api/hwpedit/save", {"name": "n.hwpx", "doc": "0123456789abcdef",
+                                                       "data": base64.b64encode(docwrite.hwpx_bytes("x")).decode()})
+        self.assertEqual(st, 404)
