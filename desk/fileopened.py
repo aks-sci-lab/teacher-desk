@@ -97,7 +97,8 @@ def recent(db, q="", limit=50):
     total = len(rows)
     shown = rows[:lim]
     tg = filetags._tags_of(db, [r["path"] for r in shown])
-    files = [{**filetags._file_info(r, tg[r["path"]]),
+    snips = filetags._snippets_of(db, shown)
+    files = [{**filetags._file_info(r, tg[r["path"]], snippet=snips.get(r["path"], "")),
               "opened_at": r["opened_at"], "open_count": r["open_count"], "how": r["how"]} for r in shown]
     return {"total": total, "files": files}
 
