@@ -70,6 +70,117 @@ class SideChatApiTests(unittest.TestCase):
         self.assertEqual(m.call_args[0][3:], ("화면 글", "브리핑", [{"q": "a", "a": "b"}]))
         self.assertEqual(self.req("POST", "/api/ai/chat", {"question": "x", "screen": "가" * 60000})[0], 400)
 
+    def test_doc_scoped_log_and_tag_share_api(self):
+        import tempfile
+        from pathlib import Path
+        from urllib.parse import quote
+        from desk import filetags, folderdoc
+
+        root = Path(self.env.tmp.name) / "업무_채팅"
+        p1 = root / "2026학년도/과학과/현장체험학습_계획서.txt"
+        p2 = root / "2026학년도/과학과/현장체험학습_안내문.txt"
+        p1.parent.mkdir(parents=True, exist_ok=True)
+        p1.write_text("과학과 현장체험학습 안전교육 계획", encoding="utf-8")
+        p2.write_text("과학과 현장체험학습 가정통신문 안전교육", encoding="utf-8")
+        self.env.config.values["folderdoc_folder"] = str(root)
+        self.env.config.values["ai_chat_save"] = True
+        folderdoc.index_folder(self.env.db, root)
+        filetags.retag(self.env.db)
+
+        k1 = "2026학년도/과학과/현장체험학습_계획서.txt"
+        k2 = "2026학년도/과학과/현장체험학습_안내문.txt"
+
+        # 각 문서에 대화를 따로 저장
+        st, _ = self.req("POST", "/api/ai/chat/log", {
+            "conv": "conv_doc1", "q": "계획서 일정 정리해 줘", "a": "10월 15일 과학관 방문",
+            "screen": True, "doc_key": k1, "doc_title": "현장체험학습_계획서.txt",
+        })
+        self.assertEqual(st, 200)
+        st, _ = self.req("POST", "/api/ai/chat/log", {
+            "conv": "conv_doc2", "q": "안내문 준비물 뭐야?", "a": "도시락과 필기도구",
+            "screen": True, "doc_key": k2, "doc_title": "현장체험학습_안내문.txt",
+        })
+        self.assertEqual(st, 200)
+        st, _ = self.req("POST", "/api/ai/chat/log", {
+            "conv": "conv_gen1", "q": "일반 질문", "a": "일반 답", "screen": False,
+        })
+        self.assertEqual(st, 200)
+
+        # 문서1 기준으로 조회하면 문서1 대화만 + 태그가 겹치는 문서2 대화가 related 로 나옴
+        st, r1 = self.req("GET", f"/api/ai/chat/log?doc_key={quote(k1)}")
+        self.assertEqual(st, 200)
+        self.assertEqual([c["conv"] for c in r1["convs"]], ["conv_doc1"])
+        self.assertEqual([x["conv"] for x in r1["related"]], ["conv_doc2"])
+        self.assertTrue(len(r1["related"][0]["shared_tags"]) >= 1)
+        self.assertEqual(r1["shared"], [])
+
+        # 필요한 경우 [함께 참고] 켜기
+        st, sh = self.req("POST", "/api/ai/chat/share", {
+            "doc_key": k1, "shared_conv": "conv_doc2", "on": True,
+        })
+        self.assertEqual(st, 200)
+        self.assertEqual([x["conv"] for x in sh["shared"]], ["conv_doc2"])
+        self.assertTrue(sh["related"][0]["shared"])
+
+        # AI 질문 시 shared_convs 를 보내면 sidechat.ask 로 전달되고, 실제 프롬프트에서 학생 이름이 가려짐
+        with patch("desk.sidechat.ask", return_value=("답변", "gemma", [])) as m:
+            st, _ = self.req("POST", "/api/ai/chat", {
+                "question": "준비물 맞춰서 써 줘", "screen": "본문", "view": "계획서",
+                "history": [], "shared_convs": ["conv_doc2"],
+            })
+        self.assertEqual(st, 200)
+        self.assertEqual(m.call_args[1].get("shared_convs"), ["conv_doc2"])
+
+        # [함께 참고] 끄기 + 문서1 대화만 지우기
+        st, sh2 = self.req("POST", "/api/ai/chat/share", {
+            "doc_key": k1, "shared_conv": "conv_doc2", "on": False,
+        })
+        self.assertEqual(st, 200)
+        self.assertEqual(sh2["shared"], [])
+        st, _ = self.req("DELETE", f"/api/ai/chat/log?doc_key={quote(k1)}")
+        self.assertEqual(st, 200)
+        st, r1_after = self.req("GET", f"/api/ai/chat/log?doc_key={quote(k1)}")
+        self.assertEqual(r1_after["convs"], [])
+        st, r2_after = self.req("GET", f"/api/ai/chat/log?doc_key={quote(k2)}")
+        self.assertEqual([c["conv"] for c in r2_after["convs"]], ["conv_doc2"])
+
+
+class DocScopedChatUnitTests(unittest.TestCase):
+    def test_legacy_migration_shared_masking_and_rename(self):
+        import tempfile
+        from pathlib import Path
+        from desk import filetags, folderdoc
+        from desk.db import DB
+
+        with tempfile.TemporaryDirectory() as td:
+            db = DB(Path(td) / "desk.db")
+            # 예전 판 chat_log (doc_key·doc_title 없음) 에서 안전하게 옮겨지는지
+            db.execute("CREATE TABLE chat_log (id INTEGER PRIMARY KEY AUTOINCREMENT, conv TEXT NOT NULL, "
+                       "at TEXT NOT NULL, q TEXT NOT NULL DEFAULT '', a TEXT NOT NULL DEFAULT '', "
+                       "screen INTEGER NOT NULL DEFAULT 0, note TEXT NOT NULL DEFAULT '', kind TEXT NOT NULL DEFAULT 'ai')")
+            db.execute("INSERT INTO chat_log(conv, at, q, a) VALUES('old1', '2026-12-01 09:00:00', '예전 질문', '예전 답')")
+            sidechat.ensure_log(db)
+            convs = sidechat.conversations(db, doc_key="")
+            self.assertEqual([c["conv"] for c in convs], ["old1"])
+
+            # 학생 명단 이름이 공유 대화에도 들어 있을 때 전송 전 가려지는지
+            db.execute("INSERT INTO students(number, name) VALUES(1, '김가온')")
+            sidechat.save_turn(db, "c_shared", "김가온 학생 체험학습 일정", "김가온 조 편성 완료",
+                               screen=True, doc_key="2026학년도/과학과/문서B.txt", doc_title="문서B.txt")
+            cfg = {"ai_enabled": True, "ai_base": "http://127.0.0.1:1234/v1", "ai_model": "gemma",
+                   "ai_work_provider": "local", "folderdoc_folder": ""}
+            with patch("desk.ai.check_local"), patch("desk.ai.ask", return_value="정리 완료") as m:
+                sidechat.ask(db, cfg, "참고해서 써 줘", screen="문서A 본문", shared_convs=["c_shared"])
+            prompt = m.call_args[0][2]
+            self.assertIn("태그가 겹치는 다른 문서에서 공유한 대화", prompt)
+            self.assertNotIn("김가온", prompt)
+
+            # 파일 경로가 바뀌면 대화·공유도 새 경로로 따라감
+            sidechat.set_share(db, "2026학년도/과학과/문서A.txt", "c_shared", on=True)
+            sidechat.rename_doc(db, "2026학년도/과학과/문서A.txt", "2026학년도/행사/문서A.txt")
+            self.assertEqual([x["conv"] for x in sidechat.shared_list(db, "2026학년도/행사/문서A.txt")], ["c_shared"])
+            db.close()
+
 
 if __name__ == "__main__":
     unittest.main()

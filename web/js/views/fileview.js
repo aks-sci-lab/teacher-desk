@@ -26,6 +26,7 @@ export async function openOriginal(path) {
 
 export function openFileView(f, opts = {}) {
     return openTab({ id: 'fileview', title: `📄 ${f.name}`, wide: true, refresh: true,
+        doc: f.path ? { key: f.path, path: f.path, title: f.name } : null,
         onClose: release,
         render(pane) {
             release();

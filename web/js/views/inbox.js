@@ -201,12 +201,14 @@ export function openItem(id) {
     const tabId = pinned?.id === pinnedId ? pinnedId : 'item-preview';
     const spec = {
         id: tabId, itemId: id, title: '…', preview: tabId === 'item-preview', refresh: true,
+        doc: { key: `item:${id}`, path: '', title: '수신함 문서' },
         render(pane, tab) {
             pane.append(el('p.muted', '불러오는 중…'));
             guarded(async () => {
                 const it = await api.get(`/api/items/${id}`);
                 if (tab.spec !== spec) return;
                 tab.setTitle(it.title);
+                tab.setDoc?.({ key: `item:${id}`, path: '', title: it.title });
                 clear(pane);
                 renderItem(pane, tab, it);
                 emit('item-read', id);

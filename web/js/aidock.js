@@ -13,6 +13,7 @@ import { el, clear } from './ui.js';
 import { on, emit, showView, getLayout, setLayout, activeTabInfo } from './shell.js';
 import { store } from './store.js';
 import { actionCard } from './aidock-actions.js';
+import { createDocScope } from './aidock-docs.js';
 
 const $ = id => document.getElementById(id);
 const WORK = { local: '이 PC의 LM Studio', claude_cli: 'Claude Code CLI', gemini_cli: 'Gemini CLI', codex_cli: 'Codex CLI',
@@ -48,11 +49,16 @@ const newConv = () => `c${Date.now().toString(36)}${Math.random().toString(36).s
 let conv = (() => { try { return localStorage.getItem(CONV_KEY) || ''; } catch { return ''; } })();
 function setConv(id) { conv = id; try { localStorage.setItem(CONV_KEY, id); } catch { /* 저장 못 해도 됨 */ } }
 
+let docScope = null;
+
 // 대화 한 번을 이 PC 에 저장 (설정에서 끄면 서버가 저장하지 않음). 실패해도 채팅은 그대로
 function saveTurn(q, a, opts = {}) {
     if (!conv) setConv(newConv());
-    api.post('/api/ai/chat/log', { conv, q, a: String(a || '').slice(0, 20000), screen: !!opts.screen, note: opts.note || '', kind: opts.kind || 'ai' })
-        .catch(() => {});
+    const d = docScope?.currentDoc();
+    api.post('/api/ai/chat/log', {
+        conv, q, a: String(a || '').slice(0, 20000), screen: !!opts.screen, note: opts.note || '', kind: opts.kind || 'ai',
+        doc_key: d?.key || '', doc_title: d?.title || '',
+    }).catch(() => {});
 }
 
 // 보이는 글만 (단추·고르기 칸 글자는 빼서 AI 가 읽기 쉽게)
@@ -244,7 +250,9 @@ function build() {
         busy = true;
         send.disabled = true;
         try {
-            const r = await api.post('/api/ai/chat', { question: q, screen: h.context.slice(0, SCREEN_LIMIT), view: h.title, history: [], folder: withFolder.checked });
+            const sharedConvs = docScope?.sharedConvIds() || [];
+            const r = await api.post('/api/ai/chat', { question: q, screen: h.context.slice(0, SCREEN_LIMIT), view: h.title,
+                history: [], folder: withFolder.checked, shared_convs: sharedConvs });
             const answer = cleanAnswer(r.text);
             pending.node.classList.remove('wait');
             saveTurn(`✎ ${h.label}: ${label}`, answer, { screen: true, note: r.model || '' });
@@ -303,8 +311,10 @@ function build() {
             return;
         }
         const shot = withScreen.checked ? screenText() : null;
+        const sharedConvs = screen ? (docScope?.sharedConvIds() || []) : [];
         const notes = [shot ? `📄 ${shot.title || '지금 화면'} 함께 보냄 (${shot.text.length.toLocaleString()}자${shot.full > shot.text.length ? ', 앞부분만' : ''})` : '',
-            withFolder.checked ? '📁 업무 폴더 참고' : ''].filter(Boolean).join(' · ');
+            withFolder.checked ? '📁 업무 폴더 참고' : '',
+            sharedConvs.length ? `🔗 관련 문서 대화 ${sharedConvs.length}개 참고` : ''].filter(Boolean).join(' · ');
         bubble('me', text, notes || null);
         question.value = '';
         const confirmed = consent.checked;
@@ -320,7 +330,7 @@ function build() {
             if (screen) {
                 const history = turns.filter(t => t.screen).slice(-10).map(({ q, a }) => ({ q, a }));
                 const r = await api.post('/api/ai/chat', { question: text, screen: shot ? shot.text : '', view: shot ? shot.title : '',
-                    history, folder: withFolder.checked });
+                    history, folder: withFolder.checked, shared_convs: sharedConvs });
                 answer = r.text;
                 model = r.model;
                 sources = r.sources || [];
@@ -383,39 +393,16 @@ function build() {
         showTurns([]);
         status.textContent = '';
     } }, '⟲');
-    // 🕘 저장한 대화 목록: 누르면 이어서, 하나씩·모두 지우기
-    const historyBox = el('div.dock-history', { hidden: true });
-    const openHistory = async () => {
-        if (!historyBox.hidden) { historyBox.hidden = true; return; }
-        let r;
-        try { r = await api.get('/api/ai/chat/log'); } catch (e) { status.textContent = e.message || String(e); return; }
-        const close = () => { historyBox.hidden = true; };
-        clear(historyBox,
-            el('div.dock-history-head', el('b', '저장한 대화'), el('button.icon-btn', { type: 'button', title: '닫기', onclick: close }, '✕')),
-            !r.save && el('p.small.muted', '대화 저장이 꺼져 있습니다 (설정 → AI → \'AI 채팅 대화 저장\').'),
-            r.convs.length ? el('ul.dock-history-list', r.convs.map(c => el('li',
-                el('button.dock-history-open', { type: 'button', onclick: async () => {
-                    const t = await api.get(`/api/ai/chat/log?conv=${encodeURIComponent(c.conv)}`);
-                    setConv(c.conv);
-                    showTurns(t.turns);
-                    close();
-                } }, el('span', c.title || '(제목 없음)'), el('span.small.muted', `${c.at.slice(5, 16)} · ${c.n}번`)),
-                el('button.icon-btn', { type: 'button', title: '이 대화 지우기', onclick: async e => {
-                    await api.del(`/api/ai/chat/log?conv=${encodeURIComponent(c.conv)}`);
-                    e.target.closest('li').remove();
-                    if (c.conv === conv) { setConv(newConv()); showTurns([]); }
-                } }, '🗑'))))
-                : el('p.small.muted', '저장한 대화가 없습니다.'),
-            r.convs.length > 0 && el('button.btn.small', { type: 'button', onclick: async () => {
-                await api.del('/api/ai/chat/log');
-                setConv(newConv());
-                showTurns([]);
-                close();
-            } }, '모두 지우기'),
-            el('p.small.muted', '질문과 답만 이 PC 에 60일 동안 저장합니다. 함께 보낸 화면 글·업무 폴더 글은 저장하지 않습니다.'));
-        historyBox.hidden = false;
-    };
-    const historyBtn = el('button.icon-btn', { type: 'button', title: '저장한 대화 보기', 'aria-label': '저장한 대화', onclick: openHistory }, '🕘');
+    // 0.6.66 문서 단위 저장 + 겹치는 태그 대화 공유
+    docScope = createDocScope({
+        onOpenConv(id, rows) { setConv(id); showTurns(rows); },
+        onCleared(id, onlyCur) {
+            if (!id || id === conv || onlyCur) { setConv(newConv()); showTurns([]); }
+        },
+        onStatus(msg) { status.textContent = msg; },
+    });
+    const historyBtn = el('button.icon-btn', { type: 'button', title: '저장한 대화 보기', 'aria-label': '저장한 대화',
+        onclick: () => docScope.toggleHistory(conv) }, '🕘');
     const gear = el('button.icon-btn', { type: 'button', title: 'AI 사용 방식 바꾸기 (AI 질문 화면)', 'aria-label': 'AI 설정', onclick: () => showView('ai') }, '⚙');
     // 📌 고정: 켜면 예전처럼 오른쪽에 늘 붙어 있고, 끄면 오른쪽 끝에서 밀려나오는 창 (0.6.51)
     const pin = el('button.icon-btn.dock-pin', { type: 'button', onclick: () => {
@@ -440,10 +427,45 @@ function build() {
     clear(dock,
         el('div.dock-inner',
             el('header.dock-head', el('h2', 'AI 채팅'), el('div.dock-actions', reset, historyBtn, gear, pin, fold)),
-            historyBox,
+            docScope.docBar,
+            docScope.shareBox,
+            docScope.historyBox,
             log,
             el('div.dock-input', helperBox, el('div.dock-opts', screenLabel, folderLabel, consentLabel), where, question,
                 el('div.dock-send', status, send))));
+
+    // 탭이 바뀔 때 그 문서(또는 일반 대화)의 저장한 대화로 자동 전환
+    let scopeKey = null;
+    let scopeTitle = '';
+    let scopeSeq = 0;
+    const syncScope = (force = false) => {
+        const tabDoc = activeTabInfo()?.doc || null;
+        const nextKey = tabDoc?.key || '';
+        const nextTitle = tabDoc?.title || '';
+        if (!force && nextKey === scopeKey) {
+            if (nextTitle !== scopeTitle && tabDoc) { scopeTitle = nextTitle; docScope.setScope(tabDoc); }
+            return;
+        }
+        if (busy) return;   // 답을 만드는 중에는 대화를 덮지 않음
+        scopeKey = nextKey;
+        scopeTitle = nextTitle;
+        const mine = ++scopeSeq;
+        docScope.setScope(tabDoc);
+        const qs = `?doc_key=${encodeURIComponent(nextKey)}${tabDoc?.path ? `&tag_path=${encodeURIComponent(tabDoc.path)}` : ''}`;
+        api.get(`/api/ai/chat/log${qs}`).then(r => {
+            if (mine !== scopeSeq) return;
+            docScope.setScope(tabDoc, r);
+            if (!r.save) return;
+            if (r.conv && r.turns?.length) {
+                setConv(r.conv);
+                showTurns(r.turns);
+            } else {
+                setConv(newConv());
+                showTurns([]);
+            }
+        }).catch(() => {});
+    };
+    on('tab', () => syncScope(false));
 
     on('state', () => {
         if (withScreen.dataset.set !== '1') {
@@ -457,12 +479,7 @@ function build() {
     });
     on('settings', refresh);
     refresh();
-    // 새로 고쳐도 마지막 대화를 이어서 (저장이 꺼져 있으면 빈 채로)
-    api.get(conv ? `/api/ai/chat/log?conv=${encodeURIComponent(conv)}` : '/api/ai/chat/log').then(r => {
-        if (!r.save || !r.conv) return;
-        setConv(r.conv);
-        if (r.turns.length && !turns.length && !log.querySelector('.dock-msg')) showTurns(r.turns);
-    }).catch(() => {});
+    syncScope(true);
 }
 
 build();

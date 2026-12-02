@@ -81,7 +81,11 @@ export async function openHwpEditor(src) {
     const srcKey = src.path ? `p:${src.path}:${!!src.copy}` : src.output ? `o:${src.output}` : null;
     const id = (srcKey && openIds.get(srcKey)) || `hwpedit-${++seq}`;
     if (srcKey) openIds.set(srcKey, id);
-    return openTab({ id, title: `✎ ${name}`, wide: true,
+    const doc = src.path
+        ? (src.copy ? { key: `copy:${src.path}`, path: src.path, title: `${name} (복사본)` } : { key: src.path, path: src.path, title: name })
+        : src.output ? { key: `output:${src.output}`, path: '', title: name }
+        : { key: `local:${name}`, path: '', title: name };
+    return openTab({ id, title: `✎ ${name}`, wide: true, doc,
         beforeClose: () => { const ed = editors.get(id); return !ed || !(ed.dirty || ed.pendingApply) || window.confirm(`'${name}' 에 저장하지 않은 고침이 있습니다. 저장하지 않고 닫을까요?\n(닫으면 고친 내용이 사라집니다)`); },
         onClose: () => { editors.get(id)?.dispose(); editors.delete(id); if (srcKey) openIds.delete(srcKey); syncDock(); },
         render(pane, tab) { pane.classList.add('hwp-pane'); editors.get(id)?.dispose(); editors.set(id, new Editor(pane, tab, { ...src, name, id })); } });

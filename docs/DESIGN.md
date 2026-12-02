@@ -385,3 +385,8 @@
 - 기록 시점(서버에서 자동): 원래 프로그램 열기(`POST /api/filetags/open`, `select` 아닐 때), 앱 안 보기(`raw`·`preview`·`text`), 한글 편집기 업무 폴더 열기(`GET /api/hwpedit/file?path=...`). 색인(`folder_files`)에 있는 업무 폴더 파일만 기록.
 - 화면(`web/js/views/files.js`): 왼쪽 나무 `📚 전체` 바로 아래에 `🕒 최근 열어본 파일`(건수 표시) + `📚 전체` 기본 화면(폴더·태그·검색 없을 때) 맨 위에 최근 5개 카드([모두 보기 ›]). 각 줄에 열어본 때(방금·N분 전·오늘 HH:MM 등)와 목록에서 빼기(`✕`), 전체 보기에는 [기록 비우기].
 - 파일 정리로 옮기면 `filetags.rename_path` 를 따라 새 경로로 옮기고, 지워진 파일은 `folder_files` 조인·`prune` 으로 빠짐.
+
+## AI 채팅 문서 단위 저장 + 겹치는 태그 공유 (0.6.66, 선생님 2026-12-02 "채팅 목록은 문서 단위로 저장되게 하고 태그가 겹칠때 필요한 경우 공유할 수 있도록 개선")
+- `chat_log` 표에 `doc_key`·`doc_title` 열을 안전하게 추가(`ALTER TABLE`, 예전 대화는 `doc_key=''` 일반 대화로 유지). 한글 편집기·앱 안 파일 보기·수신함 문서 탭이 `tab.doc` 를 들고 있어 탭 전환(`on('tab')`) 시 그 문서의 대화로 자동 전환(`web/js/aidock-docs.js`).
+- 파일 정리로 파일이 옮겨지면 `filetags.rename_path` 가 `sidechat.rename_doc` 을 불러 대화·공유 연결도 새 경로로 따라감.
+- 겹치는 태그 공유: 업무 폴더 파일의 `file_tags`(숨김·`year` 제외)가 겹치고 대화가 저장된 다른 문서를 `sidechat.related_chats` 로 찾음. 자동으로 섞지 않고, 선생님이 필요한 대화만 [함께 참고](`POST /api/ai/chat/share`, `chat_shares` 표, 문서당 최대 3개)를 켠 경우에만 업무자료 AI(`POST /api/ai/chat`) 프롬프트에 붙여 보내며, `sidechat.ask` → `ai.ask` (`desk/privacy.py`)에서 학생 이름·개인정보를 가림. 일반 질문(외부 AI)에는 절대 보내지 않음.
