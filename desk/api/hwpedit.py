@@ -14,7 +14,9 @@ import threading
 from .files import _folderdoc_dir
 
 EDIT_EXTS = (".hwp", ".hwpx")
-MAX_EDIT_BYTES = 15 * 1024 * 1024   # 서버가 받는 요청 20MB(base64) 안에 들어가게
+MAX_EDIT_BYTES = 200 * 1024 * 1024  # 0.6.60 15MB → 200MB: 저장은 base64 JSON 대신 파일 그대로(octet-stream) 받음.
+                                    # 큰 한글 파일은 대부분 그림 때문 — 그림은 줄이지 않고 원본 그대로 둠 (선생님 2026-12-02)
+VERSIONS_MAX_BYTES = 400 * 1024 * 1024   # 0.6.60 문서 하나의 판 기록 전체 크기 (큰 파일 자동 저장이 디스크를 채우지 않게)
 FORM_LIMIT = 200
 BAD_NAME = re.compile(r'[\\/:*?"<>|\x00-\x1f]')
 HWP_MAGIC = b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"   # hwp 5.x = 복합 문서
@@ -49,7 +51,7 @@ def _folder_file(app, rel):
         if p is None:
             raise ApiError(400, str(e))
     need(_ext_ok(p.name), "한글 파일(.hwp · .hwpx)만 편집기로 열 수 있습니다")
-    need(p.stat().st_size <= MAX_EDIT_BYTES, "파일이 너무 큽니다 (15MB 초과)")
+    need(p.stat().st_size <= MAX_EDIT_BYTES, f"파일이 너무 큽니다 ({MAX_EDIT_BYTES // (1024 * 1024)}MB 초과)")
     return p
 
 
@@ -170,11 +172,15 @@ def post_hwpedit_save(app, q, body):
     name = text_field(body.get("name"), "파일 이름", 200, required=True)
     ext = Path(name).suffix.lower()
     need(ext in EDIT_EXTS, "한글 파일(.hwp · .hwpx)로만 저장합니다")
-    try:
-        data = base64.b64decode(body.get("data") or "", validate=True)
-    except (binascii.Error, ValueError):
-        raise ApiError(400, "저장할 내용을 읽을 수 없습니다")
-    need(0 < len(data) <= MAX_EDIT_BYTES, "저장할 파일이 비었거나 너무 큽니다 (15MB 초과)")
+    raw = body.get(RAW_KEY)
+    if isinstance(raw, bytes):   # 0.6.60 파일 그대로 보낸 것 (server.read_body)
+        data = raw
+    else:
+        try:
+            data = base64.b64decode(body.get("data") or "", validate=True)
+        except (binascii.Error, ValueError):
+            raise ApiError(400, "저장할 내용을 읽을 수 없습니다")
+    need(0 < len(data) <= MAX_EDIT_BYTES, f"저장할 파일이 비었거나 너무 큽니다 ({MAX_EDIT_BYTES // (1024 * 1024)}MB 초과)")
     need(data[:8] == HWP_MAGIC if ext == ".hwp" else data[:4] == ZIP_MAGIC, "한글 파일 모양이 아닙니다")
     with _SAVE_LOCK:   # 이름 고르기~파일 쓰기를 한 번에 하나씩 (연달아 저장해도 같은 이름·임시 파일이 겹치지 않게, 리뷰 반영)
         if body.get("doc") and not body.get("as_form"):
@@ -291,12 +297,18 @@ def _add_version(d, meta, data, ext, auto, note=""):
         if not rest:
             break
         drop.append(rest[0])
+    # 0.6.60 큰 파일: 판 전체가 VERSIONS_MAX_BYTES 를 넘으면 오래된 판부터(자동 저장 먼저) 정리. 방금 판은 남김
+    keep = [x for x in vs if x not in drop]
+    while sum(x.get("size", 0) for x in keep) > VERSIONS_MAX_BYTES and len(keep) > 1:
+        old = next((x for x in keep if x.get("auto") and x is not v), None) or next(x for x in keep if x is not v)
+        keep.remove(old)
+        drop.append(old)
     for x in drop:
         try:
             (d / x["file"]).unlink()
         except OSError:
             pass
-    meta["versions"] = [x for x in vs if x not in drop]
+    meta["versions"] = keep
     return v
 
 

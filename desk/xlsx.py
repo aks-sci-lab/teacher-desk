@@ -88,7 +88,7 @@ def _fill_colors(z, names):
 def read(data):
     """[{name, rows: [[값...]], merges: [(r1, c1, r2, c2)], fills: {(행, 열): '#RRGGBB'}}]  값은 str 또는 float."""
     try:
-        z = zipfile.ZipFile(io.BytesIO(data))
+        z = zipfile.ZipFile(safezip.as_file(data))
     except zipfile.BadZipFile:
         raise XlsxError("엑셀(.xlsx) 파일이 아닙니다. 예전 .xls 는 엑셀에서 .xlsx 로 다시 저장해 주세요.")
     names = set(z.namelist())

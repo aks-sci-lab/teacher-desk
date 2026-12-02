@@ -15,7 +15,7 @@ import time
 from datetime import date, datetime, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import parse_qs, unquote, urlparse
 from urllib.request import url2pathname
 
 import base64
@@ -40,6 +40,9 @@ DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 TIME_RE = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
 CATEGORIES = set(extract.CATEGORIES)
 MAX_BODY = 20 * 1024 * 1024  # 학사일정 파일 올리기(base64) 때문에 넉넉히
+RAW_MAX = 200 * 1024 * 1024   # 0.6.60 파일 그대로 받는 요청(한글 편집기 저장) 한도
+RAW_PATHS = {"/api/hwpedit/save"}
+RAW_KEY = "\0raw"            # JSON 에서는 만들 수 없는 이름 (값이 bytes 인지도 따로 봄)
 
 CSP = ("default-src 'self'; script-src 'self' https://cdn.jsdelivr.net 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; "
        # 글꼴 Pretendard 는 jsdelivr 에서 (못 받으면 맑은 고딕으로 그대로 보임, 0.6.20)
@@ -241,6 +244,27 @@ def make_handler(app):
             self.end_headers()
             self.wfile.write(body)
 
+        def read_body(self, path):
+            """0.6.60 큰 파일(한글 편집기 저장)은 base64 JSON 대신 파일 그대로(application/octet-stream) 받음.
+            다른 칸은 머리글 X-Desk-Meta(주소 인코딩한 JSON). 정한 주소만, RAW_MAX 까지."""
+            if not (self.headers.get("Content-Type") or "").startswith("application/octet-stream"):
+                return self.read_json()
+            need(path in RAW_PATHS, "이 주소는 파일을 그대로 받지 않습니다", 415)
+            try:
+                length = int(self.headers.get("Content-Length") or 0)
+            except ValueError:
+                raise ApiError(400, "Content-Length 가 잘못되었습니다")
+            need(0 < length <= RAW_MAX, "보낸 파일이 비었거나 너무 큽니다", 413)
+            try:
+                meta = json.loads(unquote(self.headers.get("X-Desk-Meta") or "{}"))
+            except json.JSONDecodeError:
+                raise ApiError(400, "X-Desk-Meta 가 JSON 이 아닙니다")
+            need(isinstance(meta, dict), "X-Desk-Meta 는 JSON 객체여야 합니다")
+            raw = self.rfile.read(length)
+            need(len(raw) == length, "파일을 끝까지 받지 못했습니다")
+            meta[RAW_KEY] = raw
+            return meta
+
         def read_json(self):
             try:
                 length = int(self.headers.get("Content-Length") or 0)
@@ -352,7 +376,7 @@ def make_handler(app):
                     if method != "GET" and cloudsync.paused() and not url.path.startswith(CLOUD_OPEN):
                         raise ApiError(423, cloud_block_message(app))
                     q = {k: v[-1] for k, v in parse_qs(url.query).items()}
-                    body = self.read_json() if method in ("POST", "PUT", "PATCH") else {}
+                    body = self.read_body(url.path) if method in ("POST", "PUT", "PATCH") else {}
                     result = route(app, method, url.path, q, body)
                     if isinstance(result, tuple):  # (상태, 바이트, 형식, 머리글)
                         self.send_bytes(*result)

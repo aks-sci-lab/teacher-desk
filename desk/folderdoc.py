@@ -128,12 +128,11 @@ def scan(folder):
 
 def read_text(p):
     if p.suffix.lower() == ".docx":
-        if p.stat().st_size > docs.MAX_BYTES:
-            raise docs.DocError("파일이 너무 큽니다 (50MB 초과)")
-        try:
-            return docs.tidy(docwrite.docx_text(p.read_bytes()))
-        except Exception as e:  # zip·xml 오류 종류가 많음
-            raise docs.DocError(f"워드 파일을 읽을 수 없습니다 ({type(e).__name__})")
+        with docs.mapped(p) as data:   # 0.6.60 큰 파일도 글 부분만
+            try:
+                return docs.tidy(docwrite.docx_text(data))
+            except Exception as e:  # zip·xml 오류 종류가 많음
+                raise docs.DocError(f"워드 파일을 읽을 수 없습니다 ({type(e).__name__})")
     return docs.read_document(p)
 
 
@@ -148,7 +147,8 @@ def read_bytes(name, data):
 
 
 STREAM_READS_PER_INDEX = 100       # 0.6.36 동기화 폴더(구글 드라이브 스트리밍·이름만 있는 파일): 한 번 누를 때 새로 읽는 수
-STREAM_MAX_BYTES = 30 * 1024 * 1024  # 동기화 폴더에서 이보다 큰 파일은 읽지 않음 (내려받기가 큼)
+STREAM_MAX_BYTES = docs.FILE_MAX_BYTES  # 동기화 폴더에서 이보다 큰 파일은 읽지 않음. 0.6.60 30MB → 문서 한도와 같게
+                                       # (선생님 2026-12-02 "드라이브는 실시간 아니어도 되니 상관없어")
 STREAM_PAUSE = 0.2                   # 동기화 폴더 파일을 읽을 때마다 잠깐 쉼
 ERROR_FILES_SHOWN = 20   # 0.6.49 색인 결과에 읽지 못한 파일 이름을 이만큼 보여 줌
 RESUMMARY_MAX = 100   # 0.6.35 예전 모양 요약을 새 모양으로 다시 만드는 것은 한 번에 이만큼 (PC 부담)
@@ -187,7 +187,8 @@ def index_folder(db, folder, summarize=None, progress=None, stop=None, resummari
             stat = p.stat()
             old = db.one("SELECT size, mtime, hash, summary, error, text, indexed_at FROM folder_files WHERE path = ?", (rel,))
             same = old and old["size"] == stat.st_size and old["mtime"] == stat.st_mtime
-            if same and _retry_failed(old):
+            retry = bool(old) and _retry_failed(old)
+            if same and retry:
                 same = False   # 0.6.36 예전에 열지 못한 동기화 파일: 시간이 지나면 다시 읽어 봄
             if not same and needs_download(stat, stream):
                 # 0.6.36 열면 내려받는 파일: 옮긴 파일은 크기·시각으로 알아보고(열지 않음), 큰 파일은 건너뛰고,
@@ -210,8 +211,8 @@ def index_folder(db, folder, summarize=None, progress=None, stop=None, resummari
                 remote_reads += 1
                 time.sleep(STREAM_PAUSE)
             if not same:
-                h = hashlib.sha256(p.read_bytes()).hexdigest()
-                same = old and old["hash"] == h
+                h = _file_hash(p)
+                same = old and old["hash"] == h and not retry   # 0.6.60 다시 읽어 볼 파일은 내용이 같아도 읽음
             else:
                 h = old["hash"]
         except OSError as e:
@@ -288,6 +289,15 @@ def index_folder(db, folder, summarize=None, progress=None, stop=None, resummari
     return st
 
 
+def _file_hash(p):
+    """0.6.60 큰 파일도 메모리에 통째로 올리지 않고 1MB 씩 읽어 지문."""
+    h = hashlib.sha256()
+    with open(p, "rb") as f:
+        for chunk in iter(lambda: f.read(1024 * 1024), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
 def _tags_follow(db, old, new):
     """옮긴 파일의 태그(0.6.37)도 새 자리로."""
     from . import filetags
@@ -325,8 +335,14 @@ THREAD_MODE_BACKGROUND_END = 0x00020000
 RETRY_FAILED_HOURS = 6   # 열지 못한 동기화 파일을 다시 읽어 볼 간격
 
 
+TOO_BIG_ERRORS = ("MB 넘는 동기화 파일이라 읽지 않음", "파일이 너무 큽니다")
+
+
 def _retry_failed(old):
-    if not (old["error"] or "").startswith("열지 못함"):
+    err = old["error"] or ""
+    if any(x in err for x in TOO_BIG_ERRORS):
+        return (old["size"] or 0) <= docs.FILE_MAX_BYTES   # 0.6.60 예전 크기 한도(30MB·50MB)로 건너뛴 파일: 한도를 올렸으니 다시 읽어 봄 (넘으면 다시 같은 기록)
+    if not err.startswith("열지 못함"):
         return False
     try:
         at = datetime.strptime(old["indexed_at"] or "", "%Y-%m-%d %H:%M")
