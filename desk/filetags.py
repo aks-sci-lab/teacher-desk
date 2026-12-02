@@ -350,12 +350,29 @@ def _tags_of(db, paths):
     return out
 
 
-def _file_info(r, tags):
+def _snippet(text, terms=(), size=130):
+    """AI 요약이 아직 없는 파일에 보여 줄 본문 미리 보기 한 줄."""
+    flat = re.sub(r"\s+", " ", text or "").strip()
+    if not flat:
+        return ""
+    for t in terms or ():
+        i = flat.find(t)
+        if i >= 0:
+            a = max(0, i - 24)
+            end = a + size
+            return ("…" if a else "") + flat[a:end].strip() + ("…" if end < len(flat) else "")
+    return flat[:size].strip() + ("…" if len(flat) > size else "")
+
+
+def _file_info(r, tags, snippet=""):
     p = Path(r["path"])
-    return {"path": r["path"], "name": p.name, "dir": p.parent.as_posix() if str(p.parent) != "." else "",
-            "ext": p.suffix.lower(), "year": folderdoc.year_of(r["path"], r["mtime"]),
-            "summary": ai.summary_line(r["summary"]) if r["summary"] else "",
-            "error": r["error"], "tags": tags, "mtime": r["mtime"], "size": r.get("size")}
+    out = {"path": r["path"], "name": p.name, "dir": p.parent.as_posix() if str(p.parent) != "." else "",
+           "ext": p.suffix.lower(), "year": folderdoc.year_of(r["path"], r["mtime"]),
+           "summary": ai.summary_line(r["summary"]) if r["summary"] else "",
+           "error": r["error"], "tags": tags, "mtime": r["mtime"], "size": r.get("size")}
+    if snippet:
+        out["snippet"] = snippet
+    return out
 
 
 def folder_tree(db):
@@ -477,7 +494,7 @@ def detail(db, path, limit=12):
     """한 파일: 태그(뺀 것 포함)·요약·관련 파일 (같은 태그가 많은 순, 다른 학년도 같은 업무는 '작년 같은 업무')."""
     ensure_schema(db)
     path = _need_file(db, path)
-    r = db.one("SELECT path, mtime, summary, error FROM folder_files WHERE path = ?", (path,))
+    r = db.one("SELECT path, mtime, summary, error, substr(text, 1, 1000) AS head_text FROM folder_files WHERE path = ?", (path,))
     mine = db.query("SELECT tag, kind, hidden FROM file_tags WHERE path = ?", (path,))
     shown = [x for x in mine if not x["hidden"]]
     year = folderdoc.year_of(path, r["mtime"])
@@ -521,8 +538,9 @@ def detail(db, path, limit=12):
                 if t["tag"] not in seen:
                     seen.add(t["tag"])
                     rtags.append({"tag": t["tag"], "kind": t["kind"], "mtime": x["mtime"]})
+    snip = "" if r["summary"] else _snippet(r.get("head_text"), size=160)
     info = _file_info(r, sorted([{"tag": x["tag"], "kind": x["kind"]} for x in shown],
-                                key=lambda x: (KIND_ORDER.get(x["kind"], 9), x["tag"])))
+                                key=lambda x: (KIND_ORDER.get(x["kind"], 9), x["tag"])), snippet=snip)
     info["summary_full"] = r["summary"] or ""
     info["hidden"] = sorted(x["tag"] for x in mine if x["hidden"])
     info["related"] = rel
@@ -632,6 +650,35 @@ def find(db, question, today_year=None):
         out.append((s, r["mtime"] or 0, r))
     out.sort(key=lambda x: (-x[0], -x[1]))
     out = out[:FIND_LIMIT]
-    tg = _tags_of(db, [r["path"] for _, _, r in out])
+    paths = [r["path"] for _, _, r in out]
+    tg = _tags_of(db, paths)
+    need_snip = [r["path"] for _, _, r in out if not r["summary"]]
+    snips = {}
+    if need_snip:
+        for t in db.query(
+            "SELECT path, substr(text, 1, 4000) AS body_text FROM folder_files WHERE path IN (%s)" % ",".join("?" * len(need_snip)),
+            need_snip,
+        ):
+            snips[t["path"]] = _snippet(t["body_text"], terms, size=120)
     return {"terms": terms, "form": form, "year": year,
-            "files": [_file_info(r, tg[r["path"]]) for _, _, r in out]}
+            "files": [_file_info(r, tg[r["path"]], snippet=snips.get(r["path"], "")) for _, _, r in out]}
+
+
+def brief_sources(db, paths):
+    """AI 채팅 참고 파일 목록 → 이름·경로·학년도·요약(없으면 본문 미리 보기)."""
+    if not paths:
+        return []
+    ensure_schema(db)
+    uniq = list(dict.fromkeys(paths))
+    rows = {r["path"]: r for r in db.query(
+        "SELECT path, mtime, summary, error, substr(text, 1, 1000) AS head_text FROM folder_files WHERE path IN (%s)"
+        % ",".join("?" * len(uniq)), uniq)}
+    out = []
+    for p in uniq:
+        r = rows.get(p)
+        if not r:
+            out.append({"path": p, "name": Path(p).name})
+            continue
+        snip = "" if r["summary"] else _snippet(r.get("head_text"), size=120)
+        out.append(_file_info(r, [], snippet=snip))
+    return out

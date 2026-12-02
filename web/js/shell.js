@@ -8,6 +8,7 @@ const $ = id => document.getElementById(id);
 const app = $('app');
 const views = new Map();
 const tabs = new Map();
+const lastViewTab = new Map();   // 특정 메뉴 전용 탭(예: 문서 작성의 한글 문서 탭)의 마지막 활성 탭 기억
 const MENU_TAB_ID = 'menu';
 let currentView = null;
 let activeTab = null;
@@ -137,14 +138,27 @@ export function setBadge(viewId, n) {
     b.textContent = n > 99 ? '99+' : n;
 }
 
-export function showView(id, fromClick = false) {
-    const view = views.get(id);
-    if (!view) return;
-    // 같은 버튼을 다시 누르면 목록 패널 접기/펴기 (VS Code 와 같은 동작)
-    if (fromClick && currentView === id && !isNarrow() && !view.noSide) {
-        app.classList.toggle('side-hidden');
-        return;
+function viewOfMenu(spec) {
+    if (!spec?.menu) return null;
+    if (views.has(spec.id)) return spec.id;
+    if (spec.id === 'inbox-home' && views.has('inbox')) return 'inbox';
+    return null;
+}
+
+// 특정 메뉴 전용 탭(예: 문서 작성의 한글 편집기 탭)은 그 메뉴 안에서만 보이고, 보이는 탭이 하나뿐이면 탭 막대를 숨김
+function syncTabBar() {
+    let visible = 0;
+    for (const t of tabs.values()) {
+        const hide = !!(t.view && t.view !== currentView);
+        t.head.hidden = hide;
+        if (!hide) visible += 1;
     }
+    $('tabs')?.classList.toggle('single-tab', visible <= 1);
+}
+
+function enterView(id) {
+    const view = views.get(id);
+    if (!view) return false;
     app.classList.remove('side-hidden');
     app.classList.toggle('no-side', !!view.noSide);   // 목록이 필요 없는 화면은 빈 목록 패널을 숨김
     if (currentView !== id) setUseView(id);   // 사용 기록 (0.6.13)
@@ -154,7 +168,23 @@ export function showView(id, fromClick = false) {
     clear($('side-actions'));
     clear($('side-body'));
     view.renderSide($('side-body'), $('side-actions'));
+    syncTabBar();
+    return true;
+}
+
+export function showView(id, fromClick = false) {
+    const view = views.get(id);
+    if (!view) return;
+    // 같은 버튼을 다시 누르면 목록 패널 접기/펴기 (VS Code 와 같은 동작)
+    if (fromClick && currentView === id && !isNarrow() && !view.noSide) {
+        app.classList.toggle('side-hidden');
+        return;
+    }
+    const prevView = currentView;
+    enterView(id);
+    const restore = prevView !== id ? lastViewTab.get(id) : null;
     if (view.open && (!isNarrow() || !fromClick || view.noSide)) view.open();
+    if (restore && tabs.has(restore) && currentView === id) activate(restore);
     if (isNarrow()) app.classList.toggle('show-main', !!view.noSide);
 }
 
@@ -179,8 +209,14 @@ export function sideButton(label, title, onclick) {
 const P_LEAD_ICON = /^(?:\p{Extended_Pictographic}|[＋✎⚙☑✔↺])\uFE0F?\s*/u;
 const plainTitle = t => String(t).replace(P_LEAD_ICON, '');
 
-// openTab({ id, title, render(pane, tab), wide?, menu? }) — 메뉴는 공용 탭 하나를 씀
+// openTab({ id, title, render(pane, tab), wide?, menu?, view? }) — 메뉴는 공용 탭 하나를 씀, view 를 주면 그 메뉴 안에서만 보임
 export function openTab(spec) {
+    if (spec.view && currentView !== spec.view) {
+        showView(spec.view);
+    } else {
+        const mv = viewOfMenu(spec);
+        if (mv && currentView !== mv) enterView(mv);
+    }
     const id = spec.menu ? MENU_TAB_ID : spec.id;
     let tab = tabs.get(id);
     if (!tab) {
@@ -194,7 +230,7 @@ export function openTab(spec) {
         $('tab-list').append(head);
         $('editor').append(pane);
         tab = {
-            id, pane, head, spec, itemId: spec.itemId, doc: spec.doc || null,
+            id, pane, head, spec, itemId: spec.itemId, doc: spec.doc || null, view: spec.view || null,
             setTitle(t) { label.textContent = plainTitle(t); head.title = plainTitle(t); },
             setDoc(d) { tab.doc = d || null; if (activeTab === tab.id) emit('tab', tab.id); },
             setPreview(on) { head.classList.toggle('preview', !!on); },
@@ -209,6 +245,7 @@ export function openTab(spec) {
         tab.spec = spec;
         tab.itemId = spec.itemId;
         tab.doc = spec.doc || null;
+        tab.view = spec.view || null;
         tab.setTitle(spec.title);
         tab.setPreview(spec.preview);
         tab.pane.classList.toggle('wide', !!spec.wide);
@@ -217,6 +254,7 @@ export function openTab(spec) {
         tab.spec = spec;
         tab.itemId = spec.itemId;
         tab.doc = spec.doc || null;
+        tab.view = spec.view || null;
         tab.setTitle(spec.title);
         tab.setPreview(spec.preview);
         tab.pane.classList.toggle('wide', !!spec.wide);
@@ -238,6 +276,7 @@ export function pinTab(id, pinnedId) {
     tabs.delete(id);
     tab.id = pinnedId;
     tabs.set(pinnedId, tab);
+    if (tab.view && lastViewTab.get(tab.view) === id) lastViewTab.set(tab.view, pinnedId);
     tab.setPreview(false);
     if (activeTab === id) activeTab = pinnedId;
     activate(pinnedId);
@@ -279,13 +318,17 @@ export function openPopup(spec) {
 
 function activate(id) {
     activeTab = id;
+    const cur = tabs.get(id);
+    if (cur?.view) lastViewTab.set(cur.view, id);
+    else if (id === MENU_TAB_ID && currentView) lastViewTab.delete(currentView);
     for (const t of tabs.values()) {
         const onNow = t.id === id;
         t.head.classList.toggle('on', onNow);
         t.pane.classList.toggle('on', onNow);
         t.head.setAttribute('aria-selected', onNow);
     }
-    tabs.get(id)?.head.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    syncTabBar();
+    cur?.head.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     if (isNarrow()) app.classList.add('show-main');
     emit('tab', id);
 }
@@ -295,11 +338,13 @@ export function closeTab(id) {
     if (!tab) return;
     if (tab.spec.beforeClose?.() === false) return;   // 저장 안 한 것이 있으면 물어보고 그대로 둘 수 있게 (한글 편집기)
     tab.spec.onClose?.();
+    if (tab.view && lastViewTab.get(tab.view) === id) lastViewTab.delete(tab.view);
     tab.head.remove();
     tab.pane.remove();
     tabs.delete(id);
+    syncTabBar();
     if (activeTab === id) {
-        const last = [...tabs.keys()].pop();
+        const last = [...tabs.values()].filter(t => !t.head.hidden).pop()?.id;
         if (last) activate(last);
         else {
             activeTab = null;
@@ -311,7 +356,7 @@ export function closeTab(id) {
 
 // 이미 열린 탭 가운데 조건에 맞는 것을 앞으로 (메뉴를 바꿀 때 그 메뉴의 탭을 보여 주려고, 0.6.20)
 export function showTabWhere(test) {
-    const tab = [...tabs.values()].reverse().find(t => test(t));
+    const tab = [...tabs.values()].reverse().find(t => !t.head.hidden && test(t));
     if (tab) activate(tab.id);
     return !!tab;
 }
