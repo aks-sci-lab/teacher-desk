@@ -8,7 +8,7 @@ import { el, clear, toast, guarded, download } from '../ui.js';
 import { openTab, on, activeTabInfo } from '../shell.js';
 import { setDockHelper } from '../aidock.js';
 import * as C from '../hwp/caret.js';
-import { loadRhwp, pageSlots, readSlot, writeSlot, slotLabel, charProps, paraProps, indentProps, rulerMarks, rulerProps, pxToPt, PARA_UNIT_PER_PT, applyChar, applyPara, hasMerged, TABLE } from '../hwp/core.js';
+import { loadRhwp, scopeSvgIds, pageSlots, readSlot, writeSlot, slotLabel, charProps, paraProps, indentProps, rulerMarks, rulerProps, pxToPt, PARA_UNIT_PER_PT, applyChar, applyPara, hasMerged, TABLE } from '../hwp/core.js';
 
 const COLORS = [['#000000', '검정'], ['#c0392b', '빨강'], ['#1f4e79', '파랑'], ['#00875a', '초록'], ['#7f7f7f', '회색']];
 const editors = new Map();   // 탭 id → 편집기 (AI 채팅창이 지금 탭의 고른 칸을 알게)
@@ -20,6 +20,7 @@ const PLACES = [['left', '왼쪽'], ['top', '위'], ['right', '오른쪽']];
 const barPlace = () => { try { const v = localStorage.getItem(BAR_KEY); return v === 'top' || v === 'right' ? v : 'left'; } catch { return 'left'; } };
 
 // 단추 그림 (한글 도구 상자와 비슷한 모양, 선 그림 SVG)
+let uidSeq = 0;
 const AUTO_KEY = 'hwpAutoSave';
 const autoOn = () => { try { return localStorage.getItem(AUTO_KEY) !== 'off'; } catch { return true; } };
 // 판 기록에 보이는 때: 오늘이면 '오늘 14:32', 아니면 '12월 1일 14:32'
@@ -170,6 +171,7 @@ class Editor {
     constructor(pane, tab, src) {
         this.pane = pane; this.tab = tab; this.src = src;
         this.ext = src.name.toLowerCase().endsWith('.hwp') ? 'hwp' : 'hwpx';
+        this.uid = `h${++uidSeq}`;
         this.scale = 1; this.cur = null; this.slots = []; this.history = []; this.future = []; this.rev = 0; this.revSeq = 0; this.savedRev = 0;
         this.build();
         this.load().catch(e => { clear(this.desk, el('div.hwp-empty.err', e.message || String(e))); });
@@ -653,7 +655,7 @@ class Editor {
     fillPage(p, svg) {
         const c = this.pageCache[p];
         c.svg = svg;
-        c.inner.innerHTML = svg;
+        c.inner.innerHTML = scopeSvgIds(svg, `${this.uid}p${p}-`);   // 쪽·탭마다 id 를 따로 (겹치면 표 칸 글이 잘림)
         this.fillHits(p);
     }
 

@@ -63,3 +63,25 @@ test('빈 문서에 커서로 쓰기·Enter·지우기·옮기기', { skip: !dir
     const again = new HwpDocument(doc.exportHwpx());
     assert.ok(again.getTextRange(0, 0, 0, again.getParagraphLength(0, 0)).startsWith('가을 체험학습'));
 });
+
+test('여러 쪽 SVG 의 자르기 틀 id 가 겹치지 않게 (표 칸 글 잘림)', { skip: !dir && 'RHWP_DIR 없음' }, async () => {
+    const { default: init, HwpDocument } = await import(path.join(dir, 'rhwp.js'));
+    const { scopeSvgIds } = await import('../web/js/hwp/core.js');
+    globalThis.measureTextWidth = (f, t) => 10 * t.length;
+    await init({ module_or_path: fs.readFileSync(path.join(dir, 'rhwp_bg.wasm')) });
+    const md = Array.from({ length: 12 }, (_, i) => `## ${i + 1}. 항목\n${'긴 글 '.repeat(80)}\n| 가 | 나 |\n|---|---|\n| ${i} | 값 |`).join('\n');
+    const py = `import sys; from desk import docwrite; sys.stdout.buffer.write(docwrite.hwpx_bytes(sys.argv[1], title='t'))`;
+    const doc = new HwpDocument(new Uint8Array(execFileSync('python', ['-c', py, md], { cwd: path.resolve(import.meta.dirname, '..') })));
+    assert.ok(doc.pageCount() > 1);
+    const raw = [], ids = new Map();
+    for (let p = 0; p < doc.pageCount(); p++) {
+        raw.push(doc.renderPageSvg(p));
+        const s = scopeSvgIds(raw[p], `h1p${p}-`);
+        const own = new Set([...s.matchAll(/\bid="([^"]+)"/g)].map(m => m[1]));
+        for (const id of own) { assert.ok(!ids.has(id), `id 겹침 ${id}`); ids.set(id, p); }
+        for (const m of s.matchAll(/url\(#([^)]+)\)/g)) assert.ok(own.has(m[1]), `같은 쪽 안의 틀을 가리켜야 함: ${m[1]}`);
+    }
+    // 고치기 전에는 실제로 겹쳤음 (rhwp 가 쪽마다 같은 번호를 씀)
+    const rawIds = raw.flatMap(s => [...s.matchAll(/\bid="([^"]+)"/g)].map(m => m[1]));
+    assert.ok(new Set(rawIds).size < rawIds.length);
+});
