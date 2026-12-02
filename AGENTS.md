@@ -1,4 +1,6 @@
-# 작업 안내 (Claude Code)
+# 작업 안내 (Claude Code·안티그래비티·Copilot 공통)
+
+**시작하면 `docs/HANDOFF.md`(지금 상태)부터 읽는다.** 도구별 덧붙임: 안티그래비티 `.agents/rules/`, Copilot `.github/copilot-instructions.md`(코드 위치·디자인·PR 쓰는 법은 이 파일이 자세함).
 
 ## 프로젝트
 
@@ -13,7 +15,7 @@
 | `pass/` | 학생 폰용 조퇴증·외출증 페이지 (공개, 내용은 주소 `#` 뒤에만) |
 | `browser-extension/` | 에듀파인·나이스 화면 보내기 확장 프로그램. 나이스 입력 칸 채우기는 **저장·제출 단추를 절대 누르지 않는다** |
 | `tools/` | `build_portable.py` 윈도우 ZIP, `make_bats.py` `.bat` 생성(`.bat` 직접 고치지 말 것) |
-| `docs/` | `HANDOFF.md` 지금 상태, `DESIGN.md` 기능별 설계 결정(고치는 기능 항목만 읽기), `CHANGELOG.md` 버전별 기록, `COPILOT.md` Copilot 에게 일 맡기기(규칙은 `.github/copilot-instructions.md`) |
+| `docs/` | `HANDOFF.md` 지금 상태, `DESIGN.md` 기능별 설계 결정(고치는 기능 항목만 읽기), `CHANGELOG.md` 버전별 기록, `COPILOT.md` Copilot 에게 일 맡기기(규칙은 `.github/copilot-instructions.md`), `ANTIGRAVITY.md` 안티그래비티에게 일 맡기기(규칙은 `.agents/rules/`) |
 
 ## 지켜야 할 규칙
 
@@ -36,5 +38,5 @@
 - 브랜치에서 고치고 PR. PR 설명: 요구사항, 바꾼 내용, 실행한 테스트, 확인하지 못한 것(실제 PC·나이스·텔레그램에서만 알 수 있는 것).
 - **머지 = 배포**(Releases ZIP·공유 페이지가 바로 바뀜). **선생님이 승인한 PR 만 머지한다.**
 - 버전은 `desk/__init__.py` 한 줄. PR 이 겹치면 큰 쪽 +1, `CHANGELOG`·`DESIGN` 은 양쪽 줄을 모두 살린다. 앞 PR 이 머지되면 열린 PR 에 `main` 을 합쳐 둔다.
-- 큰 작업을 마치면 `docs/CHANGELOG.md` 맨 아래에 한 줄, 새 설계 결정은 `docs/DESIGN.md` 에 한 항목.
+- 큰 작업을 마치면 `docs/CHANGELOG.md` 맨 아래에 한 줄(끝에 `— 도구 이름`), 새 설계 결정은 `docs/DESIGN.md` 에 한 항목, `docs/HANDOFF.md` 의 '지금 상태'를 고쳐 둔다(다른 AI 가 이어받음).
 - 이 파일은 짧게 유지한다. 오래된 규칙은 옮기지 말고 지운다.
