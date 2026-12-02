@@ -250,10 +250,10 @@ def post_filetags_find(app, q, body):
 @api("POST", "/api/filetags/open")
 def post_filetags_open(app, q, body):
     """[열기]: 기본 프로그램으로 / [폴더에서 보기]: 탐색기에서 그 파일을 골라 둠 (윈도우, 색인에 있는 업무 폴더 파일만)."""
-    from .. import filetags
+    from .. import fileopened, filetags
+    rel = text_field(body.get("path"), "파일", 500, required=True)
     try:
-        p = filetags.file_path(app.db, app.config["folderdoc_folder"],
-                               text_field(body.get("path"), "파일", 500, required=True))
+        p = filetags.file_path(app.db, app.config["folderdoc_folder"], rel)
     except filetags.TagError as e:
         raise ApiError(400, str(e))
     need(os.name == "nt", "파일 열기는 윈도우에서만 됩니다")
@@ -262,7 +262,27 @@ def post_filetags_open(app, q, body):
         subprocess.Popen(["explorer", "/select,", str(p)])   # noqa: S603 S607 — 색인된 업무 폴더 파일만
     else:
         os.startfile(str(p))  # noqa: S606 — 색인된 업무 폴더 파일만
+        fileopened.record(app.db, rel, "native")
     return {"ok": True}
+
+
+@api("GET", "/api/filetags/recent")
+def get_filetags_recent(app, q, body):
+    """최근 열어본 파일 목록 (0.6.65)."""
+    from .. import fileopened
+    try:
+        limit = int(q.get("limit") or 50)
+    except ValueError:
+        limit = 50
+    return fileopened.recent(app.db, text_field(q.get("q"), "찾을 말", 100) or "", limit=limit)
+
+
+@api("DELETE", "/api/filetags/recent")
+def delete_filetags_recent(app, q, body):
+    """열어본 파일 목록에서 한 건 빼기(?path=...) 또는 전체 비우기 (0.6.65)."""
+    from .. import fileopened
+    path = text_field(q.get("path"), "파일", 500) or None
+    return {"ok": True, "removed": fileopened.remove(app.db, path)}
 
 
 VIEW_MAX = 50 * 1024 * 1024
@@ -279,29 +299,38 @@ def _filetags_path(app, path):
 @api("GET", "/api/filetags/raw")
 def get_filetags_raw(app, q, body):
     """앱 안에서 보기 (0.6.59): PDF 는 그대로 보냄. 색인에 있는 업무 폴더 파일만, 50MB 까지."""
-    p = _filetags_path(app, q.get("path"))
+    from .. import fileopened
+    rel = text_field(q.get("path"), "파일", 500, required=True)
+    p = _filetags_path(app, rel)
     need(p.suffix.lower() == ".pdf", "PDF 만 바로 볼 수 있습니다", 400)
     need(p.stat().st_size <= VIEW_MAX, "파일이 너무 큽니다 (50MB 초과)", 413)
-    return 200, p.read_bytes(), "application/pdf", {"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"}
+    data = p.read_bytes()
+    fileopened.record(app.db, rel, "app")
+    return 200, data, "application/pdf", {"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"}
 
 
 @api("POST", "/api/filetags/preview")
 def post_filetags_preview(app, q, body):
     """앱 안에서 보기 (0.6.59): 엑셀 등은 이 PC 의 프로그램으로 PDF 로 바꿔 보여 줌 (윈도우). 안 되면 화면이 '읽은 글자'로."""
-    p = _filetags_path(app, body.get("path"))
+    from .. import fileopened
+    rel = text_field(body.get("path"), "파일", 500, required=True)
+    p = _filetags_path(app, rel)
     try:
         data = preview.pdf_bytes(p)
     except preview.PreviewError as e:
         raise ApiError(400, str(e)) from e
+    fileopened.record(app.db, rel, "app")
     return 200, data, "application/pdf", {"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"}
 
 
 @api("GET", "/api/filetags/text")
 def get_filetags_text(app, q, body):
     """앱 안에서 보기 (0.6.59): 색인할 때 읽어 둔 글자 (파일을 새로 열지 않음)."""
+    from .. import fileopened
     path = text_field(q.get("path"), "파일", 500, required=True)
     r = app.db.one("SELECT text, error FROM folder_files WHERE path = ?", (path,))
     need(r, "색인에 없는 파일입니다", 404)
+    fileopened.record(app.db, path, "app")
     return {"text": r["text"] or "", "error": r["error"]}
 
 

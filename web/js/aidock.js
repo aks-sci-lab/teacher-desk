@@ -10,7 +10,7 @@
 import { api } from './api.js';
 import { askBrowser } from './browser-ai.js';
 import { el, clear } from './ui.js';
-import { on, showView, getLayout, setLayout, activeTabInfo } from './shell.js';
+import { on, emit, showView, getLayout, setLayout, activeTabInfo } from './shell.js';
 import { store } from './store.js';
 import { actionCard } from './aidock-actions.js';
 
@@ -101,6 +101,7 @@ function remember(v, key = SCREEN_KEY) { try { localStorage.setItem(key, v ? '1'
 async function openFile(path, select, btn) {
     try {
         await api.post('/api/filetags/open', { path, select });
+        if (!select) emit('file-opened', path);
     } catch (e) {
         btn.textContent = '⚠';
         btn.title = e.message || String(e);

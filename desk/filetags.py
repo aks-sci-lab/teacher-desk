@@ -227,6 +227,8 @@ def retag(db, stop=None, budget=None):
                 c.execute("DELETE FROM file_tag_state WHERE path NOT IN (SELECT path FROM folder_files)")
                 c.execute("DELETE FROM file_search WHERE path NOT IN (SELECT path FROM folder_files)")
                 c.commit()
+            from . import fileopened
+            fileopened.prune(db)
         return {"files": len(rows), "tagged": tagged, "removed": removed}
     finally:
         _retag_lock.release()
@@ -258,17 +260,19 @@ def retagging():
 
 
 def clear_all(db):
-    """업무 폴더를 바꿔 옛 색인을 지울 때: 태그·계산 상태도 모두 지움."""
+    """업무 폴더를 바꿔 옛 색인을 지울 때: 태그·계산 상태·열어본 목록도 모두 지움."""
     ensure_schema(db)
     with db.lock:
         db.conn.execute("DELETE FROM file_tags")
         db.conn.execute("DELETE FROM file_tag_state")
         db.conn.execute("DELETE FROM file_search")
         db.conn.commit()
+    from . import fileopened
+    fileopened.remove(db)
 
 
 def rename_path(db, old, new):
-    """색인이 옮긴 파일을 알아봤을 때(folderdoc): 태그도 따라가게."""
+    """색인이 옮긴 파일을 알아봤을 때(folderdoc): 태그·열어본 기록도 따라가게."""
     ensure_schema(db)
     if old == new:
         return
@@ -279,6 +283,8 @@ def rename_path(db, old, new):
         c.execute("DELETE FROM file_tag_state WHERE path IN (?, ?)", (old, new))   # 폴더가 바뀌면 분류·학년도도 다시
         c.execute("DELETE FROM file_search WHERE path IN (?, ?)", (old, new))
         c.commit()
+    from . import fileopened
+    fileopened.rename_path(db, old, new)
 
 
 # ---------------- 화면 ----------------
@@ -371,7 +377,9 @@ def folder_tree(db):
         years = sorted((k for k in kids if folderdoc.YEAR_DIR.match(k["name"])), key=lambda k: k["name"], reverse=True)
         rest = sorted((k for k in kids if not folderdoc.YEAR_DIR.match(k["name"])), key=lambda k: k["name"])
         return [{"path": k["path"], "name": k["name"], "n": k["n"], "children": out(k)} for k in years + rest]
-    return {"total": root["n"], "loose": root["n"] - sum(k["n"] for k in root["children"].values()), "folders": out(root)}
+    from . import fileopened
+    return {"total": root["n"], "loose": root["n"] - sum(k["n"] for k in root["children"].values()),
+            "folders": out(root), "recent_count": fileopened.count(db)}
 
 
 def _past_dir(d):
