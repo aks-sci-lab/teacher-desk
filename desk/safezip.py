@@ -33,5 +33,18 @@ def as_file(data):
     """bytes 면 BytesIO 로, 이미 파일처럼 읽을 수 있는 것(mmap·열린 파일)이면 그대로 (0.6.60 큰 파일을 통째로 복사하지 않게)."""
     if hasattr(data, "seek"):
         data.seek(0)
-        return data
+        return data if hasattr(data, "seekable") else _Seekable(data)
     return io.BytesIO(data)
+
+
+class _Seekable:
+    """파이썬 3.12 이하 mmap 에는 seekable() 이 없어 zipfile 이 못 씀 → 덧붙여 넘김."""
+
+    def __init__(self, f):
+        self._f = f
+
+    def seekable(self):
+        return True
+
+    def __getattr__(self, name):
+        return getattr(self._f, name)
