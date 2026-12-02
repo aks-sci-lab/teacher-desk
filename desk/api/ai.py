@@ -198,7 +198,8 @@ def ai_chat(app, q, body):
         raise ApiError(400, str(e)) from e
     finally:
         _AI_CHAT_LOCK.release()
-    return {"text": text, "model": model, "sources": [{"path": p, "name": Path(p).name} for p in paths]}
+    from .. import filetags
+    return {"text": text, "model": model, "sources": filetags.brief_sources(app.db, paths)}
 
 
 # ---------------- AI 채팅창에서 앱 기능 실행 (0.6.38) ----------------
