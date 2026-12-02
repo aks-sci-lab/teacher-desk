@@ -225,7 +225,6 @@ class Editor {
         this.redoBtn = tile('redo', '다시 실행', 'Ctrl+Shift+Z', () => this.redo(), { need: () => this.future.length > 0 || '다시 할 것이 없어요' });
         const placeSel = el('div.hwp-seg', { role: 'group', 'aria-label': '막대 자리' }, ...PLACES.map(([v, n]) =>
             el('button', { type: 'button', dataset: { place: v }, title: `편집 막대를 문서 ${n}에`, onclick: () => this.place(v) }, n)));
-        this.picked = el('div.hwp-picked', el('span.small.muted', '문서에서 글이나 표 칸을 누르세요.'));
         this.size = el('span.hwp-size-val', '–');
         const swatches = el('div.hwp-swatch', ...COLORS.map(([v, n]) => el('button', { type: 'button', title: `글자 색: ${n}`, style: `--c:${v}`,
             onclick: guarded(() => this.tool(s => this.applyCharTarget(s, { textColor: v }))) })));
@@ -241,7 +240,8 @@ class Editor {
                 tile('open', '불러오기', 'Alt+O', () => pickLocal(), { tip: '내 PC 의 다른 한글 파일 열기' }),
                 this.verBtn = tile('history', '판 기록', '', () => this.versionsPop(this.verBtn), { tip: '저장할 때마다 남은 판 보기·되돌리기' }),
                 tile('★', '양식으로', '', () => this.saveForm(), { tip: "지금 문서를 업무 폴더 '양식' 폴더에 보관 — 다음부터 [양식에서 시작] 맨 위에 나와요" }),
-                this.undoBtn, this.redoBtn),
+                this.undoBtn, this.redoBtn,
+                tile('ai', 'AI 도움', '', () => document.querySelector('#dock .dock-helper button')?.focus(), { need: needSlot, tip: '오른쪽 AI 채팅창에서 이 칸 다듬기·채우기' })),
                 el('label.hwp-line.hwp-auto', { title: '고치고 손을 멈추면 10초 뒤(계속 쳐도 1분마다) 저장 — 원본은 그대로' },
                     el('input', { type: 'checkbox', checked: autoOn(), onchange: e => {
                         try { localStorage.setItem(AUTO_KEY, e.target.checked ? 'on' : 'off'); } catch { /* 기억 못 해도 됨 */ }
@@ -254,9 +254,6 @@ class Editor {
                         try { localStorage.setItem(SHRINK_KEY, e.target.checked ? 'on' : 'off'); } catch { /* 기억 못 해도 됨 */ }
                     } }), '그림 줄여서 저장'),
                 el('div.hwp-line', el('span.muted', '막대 자리'), placeSel)),
-            grp('고른 곳', '', this.picked, el('div.hwp-tools',
-                tile('edit', '글 고치기', 'Enter', () => this.cur && this.caretToSlot(this.curSlot()), { need: needSlot, tip: '고른 칸 끝에 커서 두기 (문서를 눌러도 그 자리에 커서)' }),
-                tile('ai', 'AI 도움', '', () => document.querySelector('#dock .dock-helper button')?.focus(), { need: needSlot, tip: '오른쪽 AI 채팅창에서 이 칸 다듬기·채우기' }))),
             grp('글자 모양', 'Alt+L', el('div.hwp-tools',
                 fmt(el('b', '가'), '진하게', 'Ctrl+B', s => this.applyCharTarget(s, { bold: !this.curCharProps(s).bold }), { on: (s, ctx) => ctx.cp.bold }),
                 fmt(el('i', '가'), '기울임', 'Ctrl+I', s => this.applyCharTarget(s, { italic: !this.curCharProps(s).italic }), { on: (s, ctx) => ctx.cp.italic }),
@@ -455,6 +452,7 @@ class Editor {
             btn.classList.toggle('on', ok === true && !!on && !!on(s, ctx));
         }
         this.size.textContent = cp.fontSize ? `${(cp.fontSize / 100).toFixed(1).replace(/\.0$/, '')}pt` : '–';
+        if (this.caret && cp.fontSize) this.composeProps = cp;
         this.tableNote.textContent = merged ? '이 표는 합쳐진 칸이 있어 줄·칸 추가/지우기를 막았어요. 셀 합치기·글 고치기는 됩니다.' : '';
     }
 
@@ -822,10 +820,7 @@ class Editor {
         if (!dirty && !updateUi) return;
         if (dirty) this.slots = this.pageCache.flatMap(c => c.slots);
         const s = this.caret ? this.slotOf(this.caret) : this.curSlot();
-        if (s) {
-            this.cur = s.key;
-            clear(this.picked, el('b', slotLabel(s)), el('div.hwp-picked-text', s.text || '(빈칸)'));
-        }
+        if (s) this.cur = s.key;
         if (updateUi) {
             this.mark();
             this.status();
@@ -956,7 +951,6 @@ class Editor {
         this.mark();
         const s = this.curSlot();
         if (!s) return;
-        clear(this.picked, el('b', slotLabel(s)), el('div.hwp-picked-text', s.text || '(빈칸)'));
         if (scroll) this.pane.querySelector(`.hwp-hit[data-key="${CSS.escape(key)}"]`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
         if (this.block && this.block !== key) { this.block = null; this.mark(); }
         this.refreshTools();
@@ -1021,7 +1015,6 @@ class Editor {
         if (keep && this.slots.some(x => x.key === keep)) { this.select(keep); refreshed = true; }
         else if (keep) {
             this.cur = null;
-            clear(this.picked, el('span.small.muted', '문서에서 글이나 표 칸을 누르세요.'));
             syncDock();
         }
         this.status(refreshed);
@@ -1399,6 +1392,20 @@ class Editor {
         return this.slots.find(x => x.key === `${key}|${i}`) || this.slots.find(x => x.key === key);
     }
 
+    // 커서 자리의 글자 모양을 캐시해 한글 조합 미리 보기(.hwp-compose)에도 같은 서식을 즉시 반영 (0.6.70)
+    readComposeStyle() {
+        this.composeProps = null;
+        if (!this.caret || !this.doc) return;
+        try {
+            const p = this.caret;
+            const off = Math.max(0, p.off > 0 ? p.off - 1 : 0);
+            const r = p.cell
+                ? this.doc.getCellCharPropertiesAtByPath(p.sec, p.cell.pp, JSON.stringify(p.cell.path), off)
+                : this.doc.getCharPropertiesAt(p.sec, p.para, off);
+            this.composeProps = JSON.parse(r);
+        } catch { this.composeProps = null; }
+    }
+
     setCaret(pos, keepX = false, extend = false) {
         if (extend) {
             if (!this.anchor) this.anchor = this.caret;
@@ -1411,6 +1418,7 @@ class Editor {
         if (!keepX) this.prefX = -1;
         const s = this.slotOf(pos);
         if (s && s.key !== this.cur) this.select(s.key);
+        this.readComposeStyle();
         this.drawSelection();
         this.drawCaret(true);
         this.ime.focus({ preventScroll: true });
@@ -1446,12 +1454,23 @@ class Editor {
         }
     }
 
-    // 한글 조합 중인 글자 미리 보기 (커서 자리에)
+    // 한글 조합 중인 글자 미리 보기 (커서 자리의 진하게·기울임·밑줄·색·크기 그대로)
     showCompose(t) {
         this.pane.querySelector('.hwp-compose')?.remove();
         if (!t || !this.caretEl) return;
         const c = this.caretEl, h = parseFloat(c.style.height) || 14;
-        c.parentElement.append(el('span.hwp-compose', { style: `left:${c.style.left};top:${c.style.top};height:${h}px;line-height:${h}px;font-size:${Math.round(h * 0.8)}px` }, t));
+        const cp = this.composeProps || {};
+        const fs = cp.fontSize ? Math.round((cp.fontSize / 100) * (96 / 72) * 10) / 10 : Math.round(h * 0.8);
+        const st = [
+            `left:${c.style.left}`, `top:${c.style.top}`, `height:${h}px`, `line-height:${h}px`,
+            `font-size:${fs}px`,
+            cp.bold ? 'font-weight:700' : '',
+            cp.italic ? 'font-style:italic' : '',
+            cp.underline ? 'text-decoration:underline' : '',
+            /^#[0-9a-f]{6}$/i.test(cp.textColor || '') ? `color:${cp.textColor}` : '',
+            cp.fontName ? `font-family:${JSON.stringify(cp.fontName)},"함초롬바탕","Batang",serif` : '',
+        ].filter(Boolean).join(';');
+        c.parentElement.append(el('span.hwp-compose', { style: st }, t));
     }
 
     caretEdit(fn, typing = false, fast = typing) {
@@ -1483,7 +1502,7 @@ class Editor {
             if (hadSel) p = S.deleteSelection(this.doc, a, b) || p;
             lines.forEach((line, i) => {
                 if (i) p = C.split(this.doc, p);
-                if (line) p = C.insert(this.doc, p, line, { deferred: fast });
+                if (line) p = C.insert(this.doc, p, line);
             });
             return p;
         }, !hadSel && lines.length === 1, fast);
@@ -1496,13 +1515,13 @@ class Editor {
         if (k === 'Backspace') {
             if (this.hasSel()) { go(() => this.deleteSel()); return true; }
             const fast = this.caret.off > 0;
-            go(() => this.caretEdit(p => C.backspace(d, p, { deferred: fast }), fast, fast));
+            go(() => this.caretEdit(p => C.backspace(d, p), fast, fast));
             return true;
         }
         if (k === 'Delete') {
             if (this.hasSel()) { go(() => this.deleteSel()); return true; }
             const fast = this.caret.off < C.paraLen(d, this.caret);
-            go(() => this.caretEdit(p => C.del(d, p, { deferred: fast }), fast, fast));
+            go(() => this.caretEdit(p => C.del(d, p), fast, fast));
             return true;
         }
         if (k === 'Enter') {
