@@ -65,6 +65,10 @@ class HwpEditApiTests(ApiBase):
         st, data = self.raw("/api/hwpedit/blank")
         self.assertEqual(st, 200)
         self.assertEqual(data[:4], b"PK\x03\x04")
+        import io, zipfile
+        body = zipfile.ZipFile(io.BytesIO(data)).read("Contents/section0.xml").decode("utf-8")
+        self.assertNotIn("제목", body)   # 0.6.56 빈 문서는 제목 없이
+        self.assertNotIn("내용", body)
 
     def test_form_dir_created(self):
         import shutil

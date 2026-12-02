@@ -128,10 +128,11 @@ def get_hwpedit_forms(app, q, body):
 
 @api("GET", "/api/hwpedit/blank")
 def get_hwpedit_blank(app, q, body):
-    """[빈 문서]: 제목 한 줄 + 본문 한 줄짜리 새 hwpx (문서 작성의 한글 파일 만들기와 같은 모양·글꼴).
+    """[빈 문서]: 빈 문단 하나짜리 새 hwpx (문서 작성의 한글 파일 만들기와 같은 모양·글꼴).
+    0.6.56 선생님 "제목도 따로 필요 없어" → 제목·'내용' 자리 글 없이, 화면에서 첫 줄에 커서를 둠.
     rhwp 의 빈 문서(createEmpty)는 글꼴이 없고 hwpx 로 저장이 안 돼서 쓰지 않음."""
     from .. import docwrite
-    return _send_bytes(docwrite.hwpx_bytes("# 제목\n내용", title="새 문서"))
+    return _send_bytes(docwrite.hwpx_bytes("", title="새 문서"))
 
 
 @api("POST", "/api/hwpedit/form-dir")

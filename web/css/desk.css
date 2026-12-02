@@ -1940,6 +1940,15 @@ mark { background: #fff1a8; color: inherit; border-radius: 3px; padding: 0 1px; 
 .hwp-hit:hover { outline: 1.5px solid rgba(23, 103, 219, .45); background: rgba(23, 103, 219, .04); }
 .hwp-hit.on { outline: 2px solid var(--accent); background: rgba(23, 103, 219, .07); }
 .hwp-hit.changed { background: rgba(0, 135, 90, .08); }
+/* 0.6.56 커서로 바로 쓰기: 깜빡이는 커서, 숨은 입력 칸, 조합 중 글자. 커서가 있으면 칸 테두리는 감춤 (글상자처럼 안 보이게) */
+.hwp-inner { cursor: text; }
+.hwp-caret { position: absolute; width: 1.6px; margin-left: -.8px; background: #111; z-index: 4; pointer-events: none; animation: hwp-blink 1.06s steps(1) infinite; }
+.hwp-caret.off { background: #999; animation: none; }
+@keyframes hwp-blink { 50% { opacity: 0; } }
+.hwp-compose { position: absolute; z-index: 4; white-space: pre; background: #fff; border-bottom: 1.5px solid #111; color: #111; pointer-events: none; font-family: "함초롬바탕", "Batang", serif; }
+.hwp-ime { position: fixed; left: 0; top: 0; width: 2px; height: 16px; padding: 0; border: 0; margin: 0; opacity: 0; resize: none; overflow: hidden; z-index: -1; caret-color: transparent; }
+.hwp-wrap.typing .hwp-hit:hover, .hwp-wrap.typing .hwp-hit.on { outline: 0; background: none; }
+.hwp-wrap.typing .hwp-hit.changed { background: none; }
 .hwp-box { position: absolute; z-index: 5; background: #fff; border: 2px solid var(--accent); border-radius: 6px; box-shadow: 0 6px 20px rgba(0, 0, 0, .18); display: flex; flex-direction: column; font-size: 14px; }
 .hwp-box textarea { border: 0; outline: 0; resize: vertical; padding: 5px 7px; font: inherit; }
 .hwp-box-row { display: flex; gap: 6px; align-items: center; justify-content: flex-end; padding: 4px 6px; border-top: 1px solid var(--line); background: var(--surface-2); }
