@@ -279,6 +279,8 @@ def rename_path(db, old, new):
         c.execute("DELETE FROM file_tag_state WHERE path IN (?, ?)", (old, new))   # 폴더가 바뀌면 분류·학년도도 다시
         c.execute("DELETE FROM file_search WHERE path IN (?, ?)", (old, new))
         c.commit()
+    from . import sidechat
+    sidechat.rename_doc(db, old, new)
 
 
 # ---------------- 화면 ----------------
