@@ -74,7 +74,11 @@ def get_hwpedit_file(app, q, body):
             raise ApiError(404, str(e))
         need(_ext_ok(p.name), "한글 파일(.hwp · .hwpx)만 편집기로 열 수 있습니다")
         return _send(p)
-    return _send(_folder_file(app, text_field(q.get("path"), "파일", 500, required=True)))
+    rel = text_field(q.get("path"), "파일", 500, required=True)
+    p = _folder_file(app, rel)
+    from .. import fileopened
+    fileopened.record(app.db, rel, "app")
+    return _send(p)
 
 
 RECENT_LIMIT = 300

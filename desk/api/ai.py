@@ -157,11 +157,15 @@ def ai_chat(app, q, body):
     screen = body.get("screen") if isinstance(body.get("screen"), str) else ""
     view = body.get("view") if isinstance(body.get("view"), str) else ""
     history = body.get("history") if isinstance(body.get("history"), list) else []
+    raw_shared = body.get("shared_convs") if isinstance(body.get("shared_convs"), list) else []
+    shared_convs = [c for c in raw_shared if isinstance(c, str) and re.fullmatch(r"[A-Za-z0-9_-]{4,40}", c)][:sidechat.MAX_SHARED_CONVS]
     need(len(screen) <= 50000 and len(history) <= 20, "보낼 화면 글이 너무 깁니다.")
     need(_AI_CHAT_LOCK.acquire(blocking=False), "앞의 AI 답을 아직 만드는 중입니다. 끝나면 다시 보내 주세요.", 409)
     try:
-        text, model, paths = sidechat.ask(app.db, app.config, question, screen, view, history,
-                                          use_folder=body.get("folder") is True)   # 0.6.37 업무 폴더도 참고
+        kw = {"use_folder": body.get("folder") is True}
+        if shared_convs:
+            kw["shared_convs"] = shared_convs
+        text, model, paths = sidechat.ask(app.db, app.config, question, screen, view, history, **kw)
     except ai.AIError as e:
         raise ApiError(400, str(e)) from e
     finally:
@@ -256,13 +260,21 @@ def cool_send(app, q, body):
 
 @api("GET", "/api/ai/chat/log")
 def ai_chat_log(app, q, body):
-    """저장한 대화 (0.6.38): conv 를 주면 그 대화, 아니면 최근 대화 목록과 마지막 대화."""
+    """저장한 대화 (0.6.38 · 0.6.66 문서 단위 + 겹치는 태그 공유):
+    doc_key 를 주면 그 문서(또는 ''=일반 대화) 목록 + 태그가 겹치는 문서 대화·공유 상태."""
     from .. import sidechat
-    convs = sidechat.conversations(app.db)
+    has_doc = "doc_key" in q
+    doc_key = (q.get("doc_key") or "")[:400] if has_doc else None
+    tag_path = (q.get("tag_path") or "")[:400] or None
+    convs = sidechat.conversations(app.db, doc_key=doc_key)
     conv = q.get("conv") or (convs[0]["conv"] if convs else "")
     need(len(conv) <= 40, "대화 번호가 잘못되었습니다")
-    return {"save": bool(app.config["ai_chat_save"]), "convs": convs, "conv": conv,
-            "turns": sidechat.turns_of(app.db, conv) if conv else []}
+    out = {"save": bool(app.config["ai_chat_save"]), "convs": convs, "conv": conv,
+           "turns": sidechat.turns_of(app.db, conv) if conv else []}
+    if has_doc and doc_key:
+        out["related"] = sidechat.related_chats(app.db, doc_key, tag_path=tag_path)
+        out["shared"] = sidechat.shared_list(app.db, doc_key)
+    return out
 
 
 @api("POST", "/api/ai/chat/log")
@@ -273,18 +285,36 @@ def ai_chat_log_add(app, q, body):
     conv = text_field(body.get("conv"), "대화 번호", 40, True)
     need(re.fullmatch(r"[A-Za-z0-9_-]{4,40}", conv), "대화 번호가 잘못되었습니다")
     kind = body.get("kind") if body.get("kind") in ("ai", "act", "find", "answer") else "ai"
+    doc_key = text_field(body.get("doc_key"), "문서 경로", 400)
+    doc_title = text_field(body.get("doc_title"), "문서 이름", 120)
     sidechat.save_turn(app.db, conv, text_field(body.get("q"), "질문", 4000), text_field(body.get("a"), "답", 20000),
-                       body.get("screen") is True, text_field(body.get("note"), "메모", 300), kind)
+                       body.get("screen") is True, text_field(body.get("note"), "메모", 300), kind,
+                       doc_key=doc_key, doc_title=doc_title)
     return {"saved": True}
+
+
+@api("POST", "/api/ai/chat/share")
+def ai_chat_share(app, q, body):
+    """태그가 겹치는 다른 문서의 대화를 이 문서에서 '함께 참고' 로 켜거나 끄기 (0.6.66)."""
+    from .. import sidechat
+    doc_key = text_field(body.get("doc_key"), "문서 경로", 400, True)
+    shared_conv = text_field(body.get("shared_conv"), "공유할 대화", 40, True)
+    need(re.fullmatch(r"[A-Za-z0-9_-]{4,40}", shared_conv), "대화 번호가 잘못되었습니다")
+    tag_path = text_field(body.get("tag_path"), "태그 경로", 400) or None
+    on = body.get("on", True) is not False
+    shared = sidechat.set_share(app.db, doc_key, shared_conv, on=on)
+    return {"shared": shared, "related": sidechat.related_chats(app.db, doc_key, tag_path=tag_path)}
 
 
 @api("DELETE", "/api/ai/chat/log")
 def ai_chat_log_clear(app, q, body):
     from .. import sidechat
     conv = q.get("conv") or None
+    has_doc = "doc_key" in q
+    doc_key = (q.get("doc_key") or "")[:400] if has_doc else None
     need(conv is None or len(conv) <= 40, "대화 번호가 잘못되었습니다")
-    sidechat.clear_log(app.db, conv)
-    app.db.log("AI 채팅 기록 지움" + ("" if conv else " (모두)"))
+    sidechat.clear_log(app.db, conv=conv, doc_key=doc_key)
+    app.db.log("AI 채팅 기록 지움" + ("" if conv or has_doc else " (모두)"))
     return {"ok": True}
 
 

@@ -1743,7 +1743,30 @@ mark { background: #fff1a8; color: inherit; border-radius: 3px; padding: 0 1px; 
 .dock-history-list li { display: flex; align-items: center; gap: 4px; }
 .dock-history-open { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; text-align: left; border: 0; background: none; padding: 4px 6px; border-radius: 6px; cursor: pointer; color: inherit; font: inherit; }
 .dock-history-open:hover { background: var(--surface-2); }
-.dock-history-open > span:first-child { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dock-history-open > span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dock-hist-tabs { align-self: flex-start; }
+.dock-hist-doc { font-size: var(--t-xs); color: var(--accent); font-weight: 600; }
+.dock-docbar { border-bottom: 1px solid var(--line); padding: 6px var(--pad); background: var(--surface-2); display: flex; flex-direction: column; gap: 5px; }
+.dock-docbar-row { display: flex; align-items: center; justify-content: space-between; gap: 6px; min-width: 0; }
+.dock-docname { flex: 1; min-width: 0; font-size: var(--t-sm); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink); }
+.dock-rel-btn { flex: none; border: 1px solid var(--line); background: var(--surface); color: var(--accent); border-radius: 999px; padding: 2px 8px; font: inherit; font-size: var(--t-xs); font-weight: 600; cursor: pointer; }
+.dock-rel-btn:hover { background: var(--accent-soft); border-color: var(--accent); }
+.dock-shared-pills { display: flex; flex-wrap: wrap; gap: 4px; }
+.dock-shared-pill { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; background: var(--accent-soft); color: var(--accent); border-radius: 999px; padding: 2px 6px 2px 8px; font-size: var(--t-xs); font-weight: 600; }
+.dock-shared-pill button { border: 0; background: none; color: inherit; cursor: pointer; padding: 0 2px; font-size: 0.95em; line-height: 1; opacity: 0.8; }
+.dock-shared-pill button:hover { opacity: 1; }
+.dock-sharebox { border-bottom: 1px solid var(--line); padding: 8px var(--pad); max-height: 45vh; overflow: auto; display: flex; flex-direction: column; gap: 6px; background: var(--surface); }
+.dock-rel-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.dock-rel-item { border: 1px solid var(--line); border-radius: 10px; padding: 7px 8px; background: var(--surface); display: flex; flex-direction: column; gap: 6px; }
+.dock-rel-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+.dock-rel-info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.dock-rel-doc { font-size: var(--t-xs); font-weight: 700; color: var(--accent); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dock-rel-title { font-size: var(--t-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dock-rel-tags { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.dock-rel-btns { flex: none; display: flex; flex-direction: column; gap: 4px; }
+.dock-peek { border-top: 1px dashed var(--line); padding-top: 6px; display: flex; flex-direction: column; gap: 4px; font-size: var(--t-xs); }
+.dock-peek-q { color: var(--ink); font-weight: 600; overflow-wrap: anywhere; }
+.dock-peek-a { color: var(--muted); white-space: pre-wrap; overflow-wrap: anywhere; }
 
 /* 📁 파일 탐색기 (0.6.41 안 2 '폴더와 태그'): 왼쪽 폴더 나무·태그, 가운데 파일 */
 .fx-wrap { display: grid; grid-template-columns: 290px minmax(0, 1fr); gap: 18px; padding: 18px; align-items: start; }
@@ -1934,16 +1957,20 @@ mark { background: #fff1a8; color: inherit; border-radius: 3px; padding: 0 1px; 
 .hwp-empty { padding: 40px; text-align: center; color: var(--muted); }
 .hwp-empty.err { color: var(--danger); }
 .hwp-page { position: relative; margin: 0 auto 14px; background: #fff; box-shadow: var(--shadow-card), 0 0 0 1px var(--line); }
-.hwp-inner { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+.hwp-inner { position: absolute; left: 0; top: 0; transform-origin: 0 0; cursor: text; user-select: none; }
+.hwp-svg, .hwp-hits, .hwp-sels { position: absolute; inset: 0; }
+.hwp-svg { pointer-events: none; }
+.hwp-sels { pointer-events: none; z-index: 3; }
+.hwp-sel { position: absolute; background: rgba(23, 103, 219, .22); border-radius: 1px; pointer-events: none; }
 .hwp-inner svg { display: block; }
 .hwp-hit { position: absolute; border-radius: 2px; cursor: text; }
 .hwp-hit:hover { outline: 1.5px solid rgba(23, 103, 219, .45); background: rgba(23, 103, 219, .04); }
 .hwp-hit.on { outline: 2px solid var(--accent); background: rgba(23, 103, 219, .07); }
 .hwp-hit.changed { background: rgba(0, 135, 90, .08); }
-/* 0.6.56 커서로 바로 쓰기: 깜빡이는 커서, 숨은 입력 칸, 조합 중 글자. 커서가 있으면 칸 테두리는 감춤 (글상자처럼 안 보이게) */
-.hwp-inner { cursor: text; }
+/* 0.6.56 커서로 바로 쓰기 · 0.6.67 드래그 선택: 깜빡이는 커서, 숨은 입력 칸, 조합 중 글자 */
 .hwp-caret { position: absolute; width: 1.6px; margin-left: -.8px; background: #111; z-index: 4; pointer-events: none; animation: hwp-blink 1.06s steps(1) infinite; }
 .hwp-caret.off { background: #999; animation: none; }
+.hwp-caret.in-sel { opacity: .45; animation: none; }
 @keyframes hwp-blink { 50% { opacity: 0; } }
 .hwp-compose { position: absolute; z-index: 4; white-space: pre; background: #fff; border-bottom: 1.5px solid #111; color: #111; pointer-events: none; font-family: "함초롬바탕", "Batang", serif; }
 .hwp-ime { position: fixed; left: 0; top: 0; width: 2px; height: 16px; padding: 0; border: 0; margin: 0; opacity: 0; resize: none; overflow: hidden; z-index: -1; caret-color: transparent; }
@@ -2051,8 +2078,16 @@ mark { background: #fff1a8; color: inherit; border-radius: 3px; padding: 0 1px; 
 .fl-warn { color: #e07800; flex: none; cursor: help; }
 .fl-c { color: var(--muted); font-size: var(--t-sm); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .fl-r { text-align: right; }
-.fl-acts { display: flex; gap: 5px; justify-content: flex-end; visibility: hidden; }
+.fl-acts { display: flex; gap: 5px; justify-content: flex-end; align-items: center; visibility: hidden; }
 .fl-row:hover .fl-acts, .fl-row:focus-within .fl-acts, .fx-file.open .fl-acts { visibility: visible; }
 .fx-file.fl .fx-detail { padding: 4px 16px 14px 48px; }
 @media (hover: none) { .fl-acts { visibility: visible; } }
 @media (max-width: 900px) { .fl-head, .fl-row { grid-template-columns: minmax(0, 1fr) 90px 150px; } .fl-head > :nth-child(3), .fl-head > :nth-child(4), .fl-row > .fl-c:nth-child(3), .fl-row > .fl-c:nth-child(4) { display: none; } }
+/* 0.6.65 최근 열어본 파일 목록 */
+.fx-recentcard { margin-bottom: 14px; }
+.fx-recent-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 12px 4px; }
+.fx-recent-head h4 { margin: 0; font-size: var(--t-md); }
+.fx-recent-clear { margin-left: 10px; }
+.fl-drop { width: 24px; height: 24px; font-size: var(--t-xs); color: var(--muted); }
+.fl-drop:hover { color: var(--danger); background: var(--danger-soft); }
+.fx-list > .fx-card + .fx-card { margin-top: 14px; }
