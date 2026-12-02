@@ -161,24 +161,25 @@ export function openFiles(opts = {}) {
                 await openOriginal(f.path);
             });
 
-            // ---------- 커서를 올리면 뜨는 작은 창: 비슷한 파일(최신순)·연관 태그 ----------
-            const cache = new Map();     // path → /api/filetags/file 답 (화면을 다시 그리면 새로)
+            // ---------- 커서를 올리면 뜨는 작은 창: 파일명 오른쪽에 띄워 파일명을 가리지 않음 (0.6.69) ----------
+            const cache = new Map();
             const pop = el('div.fx-pop', { role: 'dialog', 'aria-label': '비슷한 파일과 연관 태그', hidden: true });
             curPop = pop;
             let showTimer = null, hideTimer = null, popFor = null;
             hideHover = () => { clearTimeout(showTimer); clearTimeout(hideTimer); pop.hidden = true; popFor = null; pop.remove(); };
             const keepPop = () => clearTimeout(hideTimer);
-            const leavePop = () => { clearTimeout(showTimer); clearTimeout(hideTimer); hideTimer = setTimeout(hideHover, 250); };
+            const leavePop = () => { clearTimeout(showTimer); clearTimeout(hideTimer); hideTimer = setTimeout(hideHover, 220); };
             pop.addEventListener('mouseenter', keepPop);
             pop.addEventListener('mouseleave', leavePop);
+            pane.addEventListener('scroll', hideHover, { passive: true });
             const place = anchor => {
                 const r = anchor.getBoundingClientRect();
-                const w = Math.min(340, window.innerWidth - 24);
+                const nameR = anchor.querySelector('.fl-name')?.getBoundingClientRect().right || (r.left + 320);
+                const w = Math.min(330, window.innerWidth - 24);
                 pop.style.width = `${w}px`;
-                let left = Math.min(r.left + 56, window.innerWidth - w - 12);
+                const left = Math.min(Math.max(nameR + 8, r.right - w - 8), window.innerWidth - w - 12);
                 pop.style.left = `${Math.max(12, left)}px`;
-                const below = r.bottom + 4;
-                const h = pop.offsetHeight || 240;
+                const below = r.bottom + 4, h = pop.offsetHeight || 220;
                 pop.style.top = `${below + h > window.innerHeight - 8 ? Math.max(8, r.top - h - 4) : below}px`;
             };
             const fillPop = (f, d, anchor) => {
@@ -187,12 +188,13 @@ export function openFiles(opts = {}) {
                 const own = new Set((d.tags || []).map(t => t.tag));
                 const rtags = (d.related_tags || []).filter(t => !tags.includes(t.tag) && !own.has(t.tag)).slice(0, 8);
                 const mine = (d.tags || []).filter(t => t.kind !== 'year' && t.kind !== 'category').slice(0, 6);
+                const closeBtn = el('button.icon-btn.fx-pop-x', { type: 'button', title: '닫기', 'aria-label': '닫기', onclick: hideHover }, '✕');
                 clear(pop,
-                    mine.length > 0 && el('div.fx-pop-h', '이 파일 태그'),
+                    mine.length > 0 && el('div.fx-pop-top', el('div.fx-pop-h', '이 파일 태그'), closeBtn),
                     mine.length > 0 && el('div.fx-chips', mine.map(t => el(`button.fx-chip${tags.includes(t.tag) ? '.on' : ''}`, { type: 'button', title: '이 태그로 좁히기',
                         onclick: () => { hideHover(); toggleTag(t.tag); } }, t.tag))),
-                    el('div.fx-pop-h', '비슷한 파일', el('span.muted', ' · 최신순')),
-                    files.length ? el('div.fx-pop-list', files.slice(0, 8).map(r => el('button.fx-pop-file', { type: 'button', title: r.path,
+                    el('div.fx-pop-top', el('div.fx-pop-h', '비슷한 파일', el('span.muted', ' · 최신순')), !mine.length && closeBtn),
+                    files.length ? el('div.fx-pop-list', files.slice(0, 6).map(r => el('button.fx-pop-file', { type: 'button', title: r.path,
                         onclick: () => { hideHover(); tags = []; search.value = ''; pick(r.dir || '', r.path); } },
                         el('span.fx-pop-name', r.name), el('span.fx-pop-date', dateText(r.mtime)))))
                         : el('p.small.muted', '비슷한 파일이 아직 없습니다'),
@@ -217,7 +219,7 @@ export function openFiles(opts = {}) {
                     }
                     if (!alive() || !anchor.isConnected) { hideHover(); return; }
                     fillPop(f, cache.get(f.path), anchor);
-                }), 400);
+                }), 650);
             };
 
             // ---------- 왼쪽: 폴더 나무 ----------
@@ -306,8 +308,9 @@ export function openFiles(opts = {}) {
                         ondblclick: openNative(f),
                         onmouseenter: e => hover(f, e.currentTarget), onmouseleave: leavePop },
                         el('div.fl-name', fileIcon(f.ext),
-                            el('span.fl-text', { title: f.path }, f.name,
-                                !here && f.dir ? el('span.fl-dir', ` ${(folder && !isRecent && f.dir.startsWith(folder + '/') ? f.dir.slice(folder.length + 1) : f.dir).replace(/\//g, ' › ')}`) : null),
+                            el('span.fl-text', { title: f.path }, f.name),
+                            !here && f.dir ? el('span.fl-dir', { title: `폴더: ${f.dir}` },
+                                `📁 ${(folder && !isRecent && f.dir.startsWith(folder + '/') ? f.dir.slice(folder.length + 1) : f.dir).replace(/\//g, ' › ')}`) : null,
                             past ? el('span.fx-past', '작년') : null,
                             f.error ? el('span.fl-warn', { title: '내용을 못 읽어 찾기·태그에서 빠질 수 있음' }, '⚠') : null),
                         el('span.fl-c', { title: whenTitle }, when),

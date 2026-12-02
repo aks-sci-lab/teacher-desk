@@ -2053,8 +2053,10 @@ mark { background: #fff1a8; color: inherit; border-radius: 3px; padding: 0 1px; 
 /* 0.6.59 파일 줄에 커서를 올리면 뜨는 작은 창 (비슷한 파일 최신순·연관 태그) + 앱 안에서 보기 */
 .fx-main { user-select: none; }
 .fx-pop { position: fixed; z-index: 60; background: var(--surface); border: 1px solid var(--line); border-radius: 14px;
-    box-shadow: 0 10px 30px rgba(0, 0, 0, .14); padding: 10px; max-height: min(480px, 75vh); overflow: auto; display: flex; flex-direction: column; gap: 4px; }
+    box-shadow: 0 10px 30px rgba(0, 0, 0, .14); padding: 10px; max-height: min(360px, 55vh); overflow: auto; display: flex; flex-direction: column; gap: 4px; }
 .fx-pop[hidden] { display: none; }
+.fx-pop-top { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.fx-pop-x { width: 22px; height: 22px; font-size: var(--t-xs); color: var(--muted); }
 .fx-pop-h { font-size: var(--t-xs); font-weight: 800; color: var(--muted); margin: 4px 6px 2px; }
 .fx-pop-list { display: flex; flex-direction: column; }
 .fx-pop-file { display: flex; align-items: baseline; gap: 10px; background: none; border: 0; padding: 6px 8px; border-radius: 8px; font: inherit; text-align: left; cursor: pointer; color: var(--ink); }
@@ -2083,8 +2085,8 @@ mark { background: #fff1a8; color: inherit; border-radius: 3px; padding: 0 1px; 
 .fl-row:hover { background: var(--accent-soft); }
 .fl-name { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .fl-name .fx-ico { width: 26px; height: 26px; border-radius: 6px; font-size: 10px; }
-.fl-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.fl-dir { color: var(--muted); font-size: var(--t-sm); }
+.fl-text { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fl-dir { flex: 0 1 auto; max-width: 190px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 1px 6px; border-radius: 6px; background: var(--surface-2); border: 1px solid var(--line); color: var(--muted); font-size: var(--t-xs); }
 .fl-warn { color: #e07800; flex: none; cursor: help; }
 .fl-c { color: var(--muted); font-size: var(--t-sm); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .fl-r { text-align: right; }
