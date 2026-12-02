@@ -53,6 +53,9 @@ export function pageSlots(doc, page) {
     const bboxCache = new Map();
     for (const r of lay.runs) {
         if (r.charStart == null) continue;   // 글머리표·번호 같은 표시용 글자
+        // 표 칸 안 글상자(칸 번호 65534): rhwp 가 parentParaIdx 에 칸 문단 번호를 넣어 주어 본문 문단으로 찾으면
+        // '문단 22 범위 초과' 로 문서 전체가 안 열림 (0.6.61 선생님 "안열려") → 그림만 보이고 고칠 칸에서는 뺌
+        if (r.cellPath?.some(c => c.cellIndex >= 65534)) continue;
         let slot;
         if (r.cellPath) {
             const cell = cellParaPath({ path: r.cellPath }, 0);
@@ -81,7 +84,7 @@ export function pageSlots(doc, page) {
         grow(slot, r.x, r.y, r.x + Math.max(r.w, 4), r.y + Math.max(r.h, 10));
     }
     const all = [...slots.values()];
-    const out = [];
+    let out = [];
     for (const s of all) {
         if (s.kind !== 'cell') { out.push(s); continue; }
         // 안쪽에 표가 든 칸(예: '협의 내용' 칸 속 평가표): 칸 통째로 바꾸면 표가 지워지므로 글 문단만 하나씩
@@ -111,8 +114,9 @@ export function pageSlots(doc, page) {
             Object.assign(s, { x1: b.x, y1: b.y, x2: b.x + b.w, y2: b.y + b.h });
         }
         s.page = page;
-        s.text = s.kind === 'frame' ? '' : readSlot(doc, s);
+        try { s.text = s.kind === 'frame' ? '' : readSlot(doc, s); } catch { s.bad = true; }   // 못 읽는 칸은 빼고 문서는 열림
     }
+    out = out.filter(s => !s.bad);
     // 표 칸 이름 = 같은 줄 왼쪽의 짧은 글 칸 (예: '일 시' 옆 빈칸 → '일시')
     for (const s of out) {
         if (s.table == null || s.kind === 'para') continue;

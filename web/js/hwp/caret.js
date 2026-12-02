@@ -17,6 +17,7 @@ const withIdx = (pos, i) => ({ ...pos, cell: { ...pos.cell, path: [...pos.cell.p
 // hitTest·moveVertical 이 준 결과 → 자리
 export function fromHit(r) {
     if (!r || r.sectionIndex == null) return null;
+    if (r.cellPath?.some(c => c.cellIndex >= 65534)) return null;   // 표 칸 안 글상자: 아직 커서로 못 고침 (0.6.61)
     if (r.parentParaIndex == null) return { sec: r.sectionIndex, para: r.paragraphIndex, off: r.charOffset || 0, cell: null };
     const path = r.cellPath?.length ? r.cellPath
         : [{ controlIndex: r.controlIndex, cellIndex: r.cellIndex, cellParaIndex: r.cellParaIndex }];
