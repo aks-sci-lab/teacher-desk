@@ -1,18 +1,28 @@
 // 📁 파일 탐색기 (0.6.41 안 2 '폴더와 태그'): 선생님 2026-12-01 "너무 직관성이 떨어져" → 시안 중 '폴더와 태그' 고름.
 // - 왼쪽: 업무 폴더 나무(학년도 › 분류, 파일 수) + 태그로 좁히기(지금 보이는 파일에 많이 붙은 것 몇 개만).
 // - 가운데: 위치 표시 + 이 폴더에서 찾기(이름·요약·내용), 파일마다 바로 [열기]·[폴더], 아래에 '작년 같은 업무'(작년 같은 폴더).
-// - 파일의 [자세히]: 내용 요약·태그 고치기·비슷한 파일. 태그는 이 PC 의 앱에만 (파일은 그대로).
+// - 파일의 [참고]: 내용 요약·태그 고치기. 태그는 이 PC 의 앱에만 (파일은 그대로).
+// - 0.6.59 선생님 요청: 파일 줄에 커서를 올리면 비슷한 파일(최신순, 이름·날짜만)·연관 태그가 작은 창으로.
+//   파일 줄 두 번 누르기 = 원래 프로그램, [열기] = 앱 안에서 (한글은 한글 편집기, 그 밖은 앱 안 보기).
 import { api } from '../api.js';
 import { el, clear, guarded, toast } from '../ui.js';
 import { registerView, openTab } from '../shell.js';
 import { renderTidy } from './tidy.js';
 import { openHwpEditor } from './hwpedit.js';
+import { openFileView, openOriginal } from './fileview.js';
 import { workFolderLine } from './workfolder.js';
 
 const KIND_LABEL = { year: '학년도', category: '폴더', work: '업무', user: '내 태그', word: '낱말' };
 const SHOW_TAGS = 8;
 let poll = null;
 let gen = 0;   // 탭을 닫거나 다시 그리면 늘어남: 늦게 온 답이 다른 화면을 덮지 않게
+let hideHover = () => {};   // 커서 창 닫기 (탭을 닫을 때도)
+let curPop = null;
+// 0.6.59 가볍게: 마지막으로 받은 폴더 나무·파일 목록을 기억해 두었다가 탐색기를 다시 열면 바로 그리고, 새 답이 다르면 그때만 다시 그림
+const memo = { folders: null, files: new Map() };
+const CHUNK = 40;   // 긴 목록은 이만큼씩 그림 (아래로 내리면 이어서)
+// 화면을 굴리면 커서 창은 닫음 (창 안을 굴리는 것은 빼고)
+document.addEventListener('scroll', e => { if (curPop && !curPop.contains(e.target)) hideHover(); }, true);
 
 function fileIcon(ext) {
     const m = { '.hwp': ['한글', 'h'], '.hwpx': ['한글', 'h'], '.pdf': ['PDF', 'p'], '.xlsx': ['엑셀', 'x'], '.docx': ['워드', 'w'] }[ext]
@@ -29,7 +39,7 @@ function dateText(ts) {
 
 export function openFiles(opts = {}) {
     return openTab({ id: 'files', title: '파일 탐색기', menu: true, wide: true,
-        onClose: () => { clearInterval(poll); poll = null; gen++; },
+        onClose: () => { clearInterval(poll); poll = null; gen++; hideHover(); },
         render(pane) {
             const myGen = ++gen;
             const alive = () => myGen === gen;
@@ -39,8 +49,9 @@ export function openFiles(opts = {}) {
             let tree = null;             // /api/filetags/folders
             let folder = opts.folder || '';
             let tags = opts.tag ? [opts.tag] : [];
-            let openPath = null;         // [자세히] 펼친 파일
+            let openPath = null;         // [참고] 펼친 파일
             let moreTags = false;
+            let relFor = null;           // 커서 창 [자세히]: 이 파일과 연관된 파일 모두 보기 ({path, name}), 없으면 평소 폴더 보기
             let wrap = null;             // 만든 화면 (다른 메뉴에 갔다 오면 pane 이 비므로 붙어 있는지로 확인)
             const built = () => !!wrap && pane.contains(wrap) && inner.contains(wrap);
             // 0.6.43 위쪽 두 탭: 📁 폴더와 태그 | 🧹 정리 도우미 (정리 도우미는 색인 없이도 됨)
@@ -79,16 +90,85 @@ export function openFiles(opts = {}) {
             const tidyBtn = el('button.btn.small', { type: 'button', hidden: true, title: '이 폴더 안의 여러 판·들어갈 곳을 미리보기로',
                 onclick: () => switchView('tidy', folder) }, '🧹 이 폴더 정리');
             let timer = null;
-            search.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(guarded(loadFiles), 300); });
+            search.addEventListener('input', () => { clearTimeout(timer); relFor = null; timer = setTimeout(guarded(loadFiles), 200); });
 
             const openFile = (path, select) => guarded(async e => {
                 e.stopPropagation();
                 await api.post('/api/filetags/open', { path, select });
             });
+            // [열기]: 앱 안에서. 한글은 한글 편집기 (원본은 그대로, _고침 으로 저장), 그 밖은 앱 안 보기
+            const openInApp = f => e => {
+                e.stopPropagation();
+                hideHover();
+                if (/\.hwpx?$/i.test(f.path)) openHwpEditor({ path: f.path, name: f.name });
+                else openFileView(f, { canOpen: !!state?.can_open });
+            };
+            // 두 번 누르기: 원래 프로그램 (한글·엑셀 등 이 PC 에 깔린 것)
+            const openNative = f => guarded(async e => {
+                e.stopPropagation();
+                window.getSelection()?.removeAllRanges();
+                hideHover();
+                if (!state?.can_open) { toast('원래 프로그램으로 열기는 윈도우에서만 됩니다. [열기]로 앱 안에서 보세요.'); return; }
+                await openOriginal(f.path);
+            });
+
+            // ---------- 커서를 올리면 뜨는 작은 창: 비슷한 파일(최신순)·연관 태그 ----------
+            const cache = new Map();     // path → /api/filetags/file 답 (화면을 다시 그리면 새로)
+            const pop = el('div.fx-pop', { role: 'dialog', 'aria-label': '비슷한 파일과 연관 태그', hidden: true });
+            curPop = pop;
+            let showTimer = null, hideTimer = null, popFor = null;
+            hideHover = () => { clearTimeout(showTimer); clearTimeout(hideTimer); pop.hidden = true; popFor = null; pop.remove(); };
+            const keepPop = () => clearTimeout(hideTimer);
+            const leavePop = () => { clearTimeout(showTimer); clearTimeout(hideTimer); hideTimer = setTimeout(hideHover, 250); };
+            pop.addEventListener('mouseenter', keepPop);
+            pop.addEventListener('mouseleave', leavePop);
+            const place = anchor => {
+                const r = anchor.getBoundingClientRect();
+                const w = Math.min(340, window.innerWidth - 24);
+                pop.style.width = `${w}px`;
+                let left = Math.min(r.left + 56, window.innerWidth - w - 12);
+                pop.style.left = `${Math.max(12, left)}px`;
+                const below = r.bottom + 4;
+                const h = pop.offsetHeight || 240;
+                pop.style.top = `${below + h > window.innerHeight - 8 ? Math.max(8, r.top - h - 4) : below}px`;
+            };
+            const fillPop = (f, d, anchor) => {
+                if (popFor !== f.path) return;
+                const files = d.related || [];
+                const rtags = (d.related_tags || []).filter(t => !tags.includes(t.tag)).slice(0, 8);
+                clear(pop,
+                    el('div.fx-pop-h', '비슷한 파일', el('span.muted', ' · 최신순')),
+                    files.length ? el('div.fx-pop-list', files.slice(0, 8).map(r => el('button.fx-pop-file', { type: 'button', title: r.path,
+                        onclick: () => { hideHover(); tags = []; search.value = ''; pick(r.dir || '', r.path); } },
+                        el('span.fx-pop-name', r.name), el('span.fx-pop-date', dateText(r.mtime)))))
+                        : el('p.small.muted', '비슷한 파일이 아직 없습니다'),
+                    rtags.length > 0 && el('div.fx-pop-h', '연관 태그'),
+                    rtags.length > 0 && el('div.fx-chips', rtags.map(t => el('button.fx-chip', { type: 'button', title: '이 태그로 좁히기',
+                        onclick: () => { hideHover(); toggleTag(t.tag); } }, t.tag))),
+                    files.length > 0 && el('button.fx-pop-more', { type: 'button', title: '이 파일과 연관된 파일을 모두 탐색기에 보이기',
+                        onclick: () => { hideHover(); relFor = { path: f.path, name: f.name }; openPath = null; guarded(loadFiles)(); } }, '자세히 · 연관된 파일 모두 보기 ›'));
+                place(anchor);
+            };
+            const hover = (f, anchor) => {
+                clearTimeout(hideTimer); clearTimeout(showTimer);
+                if (popFor === f.path && !pop.hidden) return;
+                showTimer = setTimeout(guarded(async () => {
+                    popFor = f.path;
+                    document.body.append(pop);
+                    pop.hidden = false;
+                    if (!cache.has(f.path)) {
+                        clear(pop, el('p.small.muted', '찾는 중…'));
+                        place(anchor);
+                        cache.set(f.path, await api.get(`/api/filetags/file?path=${encodeURIComponent(f.path)}`));
+                    }
+                    if (!alive() || !anchor.isConnected) { hideHover(); return; }
+                    fillPop(f, cache.get(f.path), anchor);
+                }), 400);
+            };
 
             // ---------- 왼쪽: 폴더 나무 ----------
             const pick = (f, open = null) => {
-                folder = f; openPath = open;
+                folder = f; openPath = open; relFor = null;
                 const parts = f ? f.split('/') : [];   // 고른 폴더까지 위 폴더를 펴 둠 (펴고 접기는 그 뒤 선생님 마음대로)
                 parts.forEach((_, i) => expanded.add(parts.slice(0, i + 1).join('/')));
                 renderTree();
@@ -119,7 +199,7 @@ export function openFiles(opts = {}) {
             // ---------- 왼쪽: 태그로 좁히기 ----------
             const toggleTag = t => {
                 tags = tags.includes(t) ? tags.filter(x => x !== t) : [...tags, t].slice(-6);
-                openPath = null;
+                openPath = null; relFor = null;
                 guarded(loadFiles)();
             };
             const renderTags = top => {
@@ -136,7 +216,9 @@ export function openFiles(opts = {}) {
             // ---------- 가운데: 파일 ----------
             const fileRow = (f, past) => {
                 const row = el(`div.fx-file${openPath === f.path ? '.open' : ''}`,
-                    el('div.fx-main', { onclick: () => { openPath = openPath === f.path ? null : f.path; guarded(loadFiles)(); } },
+                    el('div.fx-main', { title: '두 번 누르면 원래 프로그램으로 · 커서를 올려 두면 비슷한 파일',
+                        ondblclick: openNative(f),
+                        onmouseenter: e => hover(f, e.currentTarget), onmouseleave: leavePop },
                         fileIcon(f.ext),
                         el('div.fx-body',
                             el('div.fx-fname', { title: f.path }, f.name),
@@ -145,13 +227,49 @@ export function openFiles(opts = {}) {
                             f.tags.length > 0 && el('div.fx-tags', f.tags.filter(t => t.kind !== 'year' && t.kind !== 'category').slice(0, 4)
                                 .map(t => el(`span.fx-tag${tags.includes(t.tag) ? '.on' : ''}`, `#${t.tag}`)))),
                         el('div.fx-acts',
-                            state?.can_open && el('button.btn.small.primary', { onclick: openFile(f.path, false) }, '열기'),
-                            state?.can_open && el('button.btn.small', { onclick: openFile(f.path, true) }, '폴더'),
-                            /\.hwpx?$/i.test(f.path) && el('button.btn.small', { title: '앱 안 한글 편집기로 (원본은 그대로, _고침 으로 저장)',
-                                onclick: e => { e.stopPropagation(); openHwpEditor({ path: f.path, name: f.name }); } }, '✎ 편집기'),
-                            el('button.btn.small', { 'aria-expanded': String(openPath === f.path) }, openPath === f.path ? '접기' : '자세히'))));
+                            el('button.btn.small.primary', { type: 'button', ondblclick: e => e.stopPropagation(), onclick: openInApp(f),
+                                title: /\.hwpx?$/i.test(f.path) ? '앱 안 한글 편집기로 (원본은 그대로, _고침 으로 저장)' : '앱 안에서 보기' }, '열기'),
+                            state?.can_open && el('button.btn.small', { type: 'button', ondblclick: e => e.stopPropagation(), onclick: openFile(f.path, true), title: '탐색기에서 이 파일 골라 두기' }, '폴더'),
+                            el('button.btn.small.fx-ref', { type: 'button', 'aria-expanded': String(openPath === f.path), title: '내용 요약·태그 고치기',
+                                ondblclick: e => e.stopPropagation(),
+                                onclick: e => { e.stopPropagation(); hideHover(); toggleDetail(row, f.path); } },
+                                openPath === f.path ? '접기' : '참고'))));
+                row.dataset.path = f.path;
                 if (openPath === f.path) row.append(detailBox(f.path));
                 return row;
+            };
+            // [참고] 펴고 접기: 목록 전체를 다시 받지 않고 그 줄만 (0.6.59 가볍게)
+            const setOpen = (row, on) => {
+                row.classList.toggle('open', on);
+                const b = row.querySelector('.fx-ref');
+                if (b) { b.textContent = on ? '접기' : '참고'; b.setAttribute('aria-expanded', String(on)); }
+                row.querySelector(':scope > .fx-detail')?.remove();
+                if (on) row.append(detailBox(row.dataset.path));
+            };
+            const toggleDetail = (row, path) => {
+                const on = openPath !== path;
+                listBox.querySelectorAll('.fx-file.open').forEach(r => setOpen(r, false));
+                openPath = on ? path : null;
+                if (on) setOpen(row, true);
+            };
+            // 긴 목록은 CHUNK 개씩: 처음엔 위쪽만 그리고, 아래 끝이 보이면 이어서 (펼친 파일까지는 처음에 그림)
+            const rowsOf = (files, past) => {
+                const box = el('div.fx-rows');
+                let i = 0;
+                const upto = Math.max(CHUNK, openPath ? files.findIndex(f => f.path === openPath) + 1 : 0);
+                const more = el('div.fx-more', { 'aria-hidden': 'true' });
+                const add = n => {
+                    const end = Math.min(files.length, i + n);
+                    const frag = document.createDocumentFragment();
+                    for (; i < end; i++) frag.append(fileRow(files[i], past === 'rel' ? files[i].past_same_work : past));
+                    box.insertBefore(frag, more.isConnected ? more : null);
+                    if (i >= files.length) { more.remove(); io?.disconnect(); }
+                };
+                const io = files.length > upto && 'IntersectionObserver' in window
+                    ? new IntersectionObserver(es => { if (es.some(e => e.isIntersecting)) add(CHUNK); }, { rootMargin: '600px' }) : null;
+                add(io ? upto : files.length);
+                if (io && i < files.length) { box.append(more); io.observe(more); }
+                return box;
             };
 
             const detailBox = path => {
@@ -163,6 +281,7 @@ export function openFiles(opts = {}) {
                         if (!add.value.trim()) return;
                         await api.post('/api/filetags/tag', { path, tag: add.value });
                         add.value = '';
+                        cache.clear(); memo.files.clear();
                         await loadFiles();
                     });
                     add.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); addTag(); } });
@@ -173,14 +292,11 @@ export function openFiles(opts = {}) {
                             el('span.fx-chips', d.tags.map(t => el('span.fx-tag.edit', { title: KIND_LABEL[t.kind] || '' }, `#${t.tag}`,
                                 el('button', { type: 'button', title: '이 파일에서 태그 빼기', 'aria-label': `${t.tag} 빼기`, onclick: guarded(async () => {
                                     await api.post('/api/filetags/untag', { path, tag: t.tag });
+                                    cache.clear(); memo.files.clear();
                                     await loadFiles();
                                 }) }, '✕'))), add, el('button.btn.small', { onclick: addTag }, '더하기'))),
                         d.hidden.length > 0 && el('p.small.muted', `뺀 태그: ${d.hidden.join(', ')} (다시 적으면 되살아남)`),
-                        d.related.length > 0 && el('div.fx-dline', el('b', '비슷한 파일'),
-                            el('span', d.related.slice(0, 5).map(r => el('button.fx-link', { type: 'button', title: r.path, onclick: () => {
-                                tags = []; search.value = '';
-                                pick(r.dir || '', r.path);
-                            } }, r.past_same_work ? `📅 ${r.name} (${r.year})` : r.name)))));
+                        el('p.small.muted', '비슷한 파일·연관 태그는 파일 줄에 커서를 올려 두면 보입니다'));
                 })();
                 return box;
             };
@@ -198,16 +314,38 @@ export function openFiles(opts = {}) {
                 clear(crumb, items);
             };
 
+            // 커서 창 [자세히]: 이 파일과 연관된 파일 모두 (최신순). [← 돌아가기]로 원래 폴더 보기
+            const loadRelated = async () => {
+                const mine = ++seq;
+                const r = await api.get(`/api/filetags/related?path=${encodeURIComponent(relFor.path)}`);
+                if (!alive() || mine !== seq || !relFor) return;
+                tidyBtn.hidden = true;
+                clear(crumb, el('button.btn.small', { type: 'button', onclick: () => { relFor = null; openPath = null; guarded(loadFiles)(); } }, '← 돌아가기'),
+                    el('span', ' ', el('b', r.file.name), el('span.muted', ` 과 연관된 파일 ${r.total.toLocaleString()}개 · 최신순`)));
+                clear(listBox, el('div.card.fx-card', r.files.length ? rowsOf(r.files, 'rel') : el('div.empty', '연관된 파일이 없습니다')));
+            };
+
             const loadFiles = async () => {
                 if (!state?.index?.files) return;
-                const qs = new URLSearchParams({ folder, tags: tags.join('\n'), q: search.value.trim(), include: openPath || '' });
+                if (relFor) return loadRelated();
+                const qs = new URLSearchParams({ folder, tags: tags.join('\n'), q: search.value.trim(), include: openPath || '' }).toString();
                 const mine = ++seq;
+                const old = memo.files.get(qs);
+                if (old) draw(old.r);   // 기억해 둔 것을 먼저 (새 답이 같으면 다시 그리지 않음)
                 const r = await api.get(`/api/filetags/files?${qs}`);
                 if (!alive() || mine !== seq) return;   // 닫은 화면이거나 더 새 요청이 있음
+                const sig = JSON.stringify(r);
+                memo.files.delete(qs);
+                memo.files.set(qs, { r, sig });
+                if (memo.files.size > 30) memo.files.delete(memo.files.keys().next().value);
+                if (old && old.sig === sig) return;
+                draw(r);
+            };
+            const draw = r => {
                 renderCrumb(r);
                 renderTags(r.top_tags || []);
                 clear(listBox,
-                    el('div.card.fx-card', r.files.length ? r.files.map(f => fileRow(f, false)) : el('div.empty', search.value.trim() ? '찾는 말이 든 파일이 없습니다' : '이 폴더에 파일이 없습니다'),
+                    el('div.card.fx-card', r.files.length ? rowsOf(r.files, false) : el('div.empty', search.value.trim() ? '찾는 말이 든 파일이 없습니다' : '이 폴더에 파일이 없습니다'),
                         r.total > r.files.length && el('p.small.muted', `최근 ${r.files.length}개만 보입니다. 폴더나 태그를 골라 좁혀 보세요.`)),
                     r.past && el('div.card.fx-card.fx-pastcard',
                         el('h4', `📅 작년 같은 업무 · ${r.past.folder.replace(/\//g, ' › ')}`),
@@ -237,6 +375,7 @@ export function openFiles(opts = {}) {
                 clear(statusBox,
                     workFolderLine({ folder: state.folder, onSaved: refresh }),
                     el('div.small', j.running === 'index' ? `읽는 중… ${p && p.total ? `${p.done}/${p.total}` : ''}`
+                        : state.tagging ? '태그 맞추는 중… (끝나면 저절로 바뀜)'
                         : `파일 ${ix.files.toLocaleString()}개${ix.last ? ` · ${ix.last.slice(5)} 읽음` : ''}`),
                     j.running === 'index' && p && p.total
                         ? el('div.small.muted', `이미 읽은 파일은 건너뛰고 바뀐 파일만 새로 읽습니다 (새로 읽음 ${p.fresh || 0}개)`) : null,
@@ -274,18 +413,25 @@ export function openFiles(opts = {}) {
                 const fresh = !built();
                 if (fresh) build();
                 renderStatus();
-                const running = !!state.job.running;
+                const running = !!state.job.running || !!state.tagging;   // 태그 맞추기가 뒤에서 도는 중이면 끝나면 다시 그림
                 if (running && !poll) poll = setInterval(guarded(refresh), 3000);
                 if (!running && poll) { clearInterval(poll); poll = null; await reload(); } else if (fresh) await reload();
             };
 
             const reload = async () => {
-                const t = await api.get('/api/filetags/folders');
+                const setTree = t => {
+                    tree = t;
+                    if (!tree.folders.some(n => expanded.has(n.path)) && tree.folders[0]) expanded.add(tree.folders[0].path);   // 맨 위(올해) 폴더는 펴 둠
+                    renderTree();
+                };
+                if (memo.folders && !tree) setTree(memo.folders.t);
+                // 폴더 나무와 파일 목록을 한꺼번에 받음 (예전: 나무를 받은 뒤에야 목록을 물음)
+                const [t] = await Promise.all([api.get('/api/filetags/folders'), loadFiles()]);
                 if (!alive()) return;
-                tree = t;
-                if (!tree.folders.some(n => expanded.has(n.path)) && tree.folders[0]) expanded.add(tree.folders[0].path);   // 맨 위(올해) 폴더는 펴 둠
-                renderTree();
-                await loadFiles();
+                const sig = JSON.stringify(t);
+                if (memo.folders?.sig === sig && tree) return;
+                memo.folders = { t, sig };
+                setTree(t);
             };
 
             const build = () => {

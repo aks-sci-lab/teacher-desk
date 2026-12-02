@@ -172,13 +172,13 @@ def get_filetags(app, q, body):
     """태그 목록. 색인 중이 아니면 바뀐 파일만 자동 태그를 맞춤 (파일을 새로 열지 않음)."""
     from .. import filetags
     filetags.ensure_schema(app.db)
-    if not app.folderdoc.busy():
-        filetags.retag(app.db)
+    if not app.folderdoc.busy() and filetags.retag(app.db, budget=0.3).get("more"):
+        filetags.retag_later(app.db)   # 0.6.59 오래 걸리면 화면은 바로 보이고 나머지는 뒤에서
     folder = app.config["folderdoc_folder"]
     other = folder and app.db.one("SELECT 1 FROM folder_files WHERE folder != ? LIMIT 1", (folderdoc.index_key(folder),))
     return {"folder": folder, "ai_enabled": bool(app.config["ai_enabled"]), "index": folderdoc.counts(app.db),
             "job": app.folderdoc.status(), "tags": filetags.tag_list(app.db), "folder_changed": bool(other),
-            "can_open": hasattr(os, "startfile")}
+            "can_open": hasattr(os, "startfile"), "tagging": filetags.retagging()}
 
 
 @api("GET", "/api/filetags/files")
@@ -202,6 +202,15 @@ def get_filetags_file(app, q, body):
     from .. import filetags
     try:
         return filetags.detail(app.db, text_field(q.get("path"), "파일", 500, required=True))
+    except filetags.TagError as e:
+        raise ApiError(404, str(e))
+
+
+@api("GET", "/api/filetags/related")
+def get_filetags_related(app, q, body):
+    from .. import filetags
+    try:
+        return filetags.related_all(app.db, text_field(q.get("path"), "파일", 500, required=True))
     except filetags.TagError as e:
         raise ApiError(404, str(e))
 
@@ -253,6 +262,46 @@ def post_filetags_open(app, q, body):
     else:
         os.startfile(str(p))  # noqa: S606 — 색인된 업무 폴더 파일만
     return {"ok": True}
+
+
+VIEW_MAX = 50 * 1024 * 1024
+
+
+def _filetags_path(app, path):
+    from .. import filetags
+    try:
+        return filetags.file_path(app.db, app.config["folderdoc_folder"], text_field(path, "파일", 500, required=True))
+    except filetags.TagError as e:
+        raise ApiError(400, str(e))
+
+
+@api("GET", "/api/filetags/raw")
+def get_filetags_raw(app, q, body):
+    """앱 안에서 보기 (0.6.59): PDF 는 그대로 보냄. 색인에 있는 업무 폴더 파일만, 50MB 까지."""
+    p = _filetags_path(app, q.get("path"))
+    need(p.suffix.lower() == ".pdf", "PDF 만 바로 볼 수 있습니다", 400)
+    need(p.stat().st_size <= VIEW_MAX, "파일이 너무 큽니다 (50MB 초과)", 413)
+    return 200, p.read_bytes(), "application/pdf", {"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"}
+
+
+@api("POST", "/api/filetags/preview")
+def post_filetags_preview(app, q, body):
+    """앱 안에서 보기 (0.6.59): 엑셀 등은 이 PC 의 프로그램으로 PDF 로 바꿔 보여 줌 (윈도우). 안 되면 화면이 '읽은 글자'로."""
+    p = _filetags_path(app, body.get("path"))
+    try:
+        data = preview.pdf_bytes(p)
+    except preview.PreviewError as e:
+        raise ApiError(400, str(e)) from e
+    return 200, data, "application/pdf", {"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"}
+
+
+@api("GET", "/api/filetags/text")
+def get_filetags_text(app, q, body):
+    """앱 안에서 보기 (0.6.59): 색인할 때 읽어 둔 글자 (파일을 새로 열지 않음)."""
+    path = text_field(q.get("path"), "파일", 500, required=True)
+    r = app.db.one("SELECT text, error FROM folder_files WHERE path = ?", (path,))
+    need(r, "색인에 없는 파일입니다", 404)
+    return {"text": r["text"] or "", "error": r["error"]}
 
 
 @api("POST", "/api/folderdoc/form-from-file")
