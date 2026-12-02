@@ -348,7 +348,7 @@ def _file_info(r, tags):
     return {"path": r["path"], "name": p.name, "dir": p.parent.as_posix() if str(p.parent) != "." else "",
             "ext": p.suffix.lower(), "year": folderdoc.year_of(r["path"], r["mtime"]),
             "summary": ai.summary_line(r["summary"]) if r["summary"] else "",
-            "error": r["error"], "tags": tags, "mtime": r["mtime"]}
+            "error": r["error"], "tags": tags, "mtime": r["mtime"], "size": r.get("size")}
 
 
 def folder_tree(db):
@@ -392,7 +392,7 @@ def _search_body(path, summary, text):
 
 def _query_rows(db, tags, d, q):
     nq = folderdoc.norm(q)
-    sql = "SELECT f.path, f.mtime, f.summary, f.error FROM folder_files f"
+    sql = "SELECT f.path, f.mtime, f.size, f.summary, f.error FROM folder_files f"
     args, where = [], []
     if nq:   # 0.6.59 미리 norm 해 둔 찾기 자료에서 SQLite 로 바로 (예전: 찾을 때마다 파일마다 내용 2만 자를 파이썬에서 norm)
         sql += " LEFT JOIN file_search s ON s.path = f.path"
@@ -408,13 +408,33 @@ def _query_rows(db, tags, d, q):
     return db.query(sql + (" WHERE " + " AND ".join(where) if where else "") + " ORDER BY f.mtime DESC", args)
 
 
-def files(db, tags=(), q="", limit=300, folder="", include=""):
-    """폴더(그 아래 모두)·태그(모두 가진 것)·찾을 말로 거른 파일, 최근에 고친 것부터.
+SORTS = ("mtime", "name", "ext", "size")
+
+
+def _sort_rows(rows, sort, desc):
+    """0.6.63 정렬 (선생님 "폴더에서 정렬 기능도"): 이름·수정한 날짜·종류·크기, 오름/내림. 같으면 이름 순.
+    이름은 대소문자 구분 없이, 숫자는 크기대로 ('2학기' < '10학기')."""
+    def name_key(r):
+        n = Path(r["path"]).name.lower()
+        return [(0, int(x), "") if x.isdigit() else (1, 0, x) for x in re.split(r"(\d+)", n) if x]
+    rows = sorted(rows, key=name_key)   # 같은 값일 때 이름 순이 되게 먼저 이름으로
+    if sort == "name":
+        return rows[::-1] if desc else rows
+    key = {"mtime": lambda r: r["mtime"] or 0, "size": lambda r: r.get("size") or 0,
+           "ext": lambda r: Path(r["path"]).suffix.lower()}[sort]
+    return sorted(rows, key=key, reverse=desc)
+
+
+def files(db, tags=(), q="", limit=300, folder="", include="", sort="mtime", desc=True):
+    """폴더(그 아래 모두)·태그(모두 가진 것)·찾을 말로 거른 파일, 정렬(기본: 최근에 고친 것부터).
     + 이 파일들에 많이 붙은 태그(좁히기 칩) + 학년도 폴더 안이면 작년 같은 폴더의 같은 조건 파일."""
     ensure_schema(db)
     tags = [t for t in tags if t]
     d = (folder or "").strip("/")
+    sort = sort if sort in SORTS else "mtime"
     rows = _query_rows(db, tags, d, q)
+    if sort != "mtime" or not desc:   # 정렬은 '최근 300개' 로 자르기 전에 (그래야 이름순일 때 맨 앞이 정말 맨 앞)
+        rows = _sort_rows(rows, sort, desc)
     total = len(rows)
     counts = {}
     if rows:
@@ -434,7 +454,9 @@ def files(db, tags=(), q="", limit=300, folder="", include=""):
     past = None
     pd = _past_dir(d)
     if pd and (tags or d):
-        prow = _query_rows(db, tags, pd, q)[:10]
+        prow = _query_rows(db, tags, pd, q)[:10]   # 작년 것은 최근 10개를 고른 뒤 같은 정렬로
+        if sort != "mtime" or not desc:
+            prow = _sort_rows(prow, sort, desc)
         ptg = _tags_of(db, [r["path"] for r in prow])
         past = {"folder": pd, "files": [_file_info(r, ptg[r["path"]]) for r in prow]}
     return {"total": total, "files": [_file_info(r, tg[r["path"]]) for r in rows],

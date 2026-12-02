@@ -142,6 +142,25 @@ class TagTests(unittest.TestCase):
         self.assertIn("메모.txt", [f["path"] for f in r["files"]])
         self.assertEqual(filetags.files(self.db, q="수행 평가 기준")["total"], 1)  # 띄어쓰기 무시
 
+    def test_sort(self):
+        """0.6.63 정렬: 이름·수정한 날짜·종류·크기, 오름/내림 (자르기 전에 정렬)."""
+        filetags.retag(self.db)
+        names = lambda r: [f["name"] for f in r["files"]]
+        byname = filetags.files(self.db, sort="name", desc=False)
+        self.assertEqual(names(byname), sorted(names(byname), key=str.lower))
+        self.assertEqual(names(filetags.files(self.db, sort="name", desc=True)), names(byname)[::-1])
+        old_first = filetags.files(self.db, sort="mtime", desc=False)["files"]
+        self.assertLessEqual(old_first[0]["mtime"], old_first[-1]["mtime"])
+        big = filetags.files(self.db, sort="size", desc=True)["files"]
+        self.assertEqual([f["size"] for f in big], sorted((f["size"] for f in big), reverse=True))
+        self.assertTrue(all(f["size"] for f in big))
+        self.assertEqual(len(filetags.files(self.db, sort="name", desc=False, limit=2)["files"]), 2)
+        self.assertEqual(filetags.files(self.db, sort="name", desc=False, limit=2)["files"][0]["name"], names(byname)[0])
+        # 숫자는 크기대로: '2' 가 '10' 보다 앞
+        rows = [{"path": "a/10학기.txt", "mtime": 1}, {"path": "a/2학기.txt", "mtime": 1}]
+        self.assertEqual([r["path"] for r in filetags._sort_rows(rows, "name", False)], ["a/2학기.txt", "a/10학기.txt"])
+        self.assertEqual(filetags.files(self.db, sort="이상한값")["total"], 5)   # 모르는 값은 기본(최근 것부터)
+
     def test_moved_file_keeps_tags_and_deleted_file_drops(self):
         filetags.retag(self.db)
         rel = "메모.txt"
@@ -250,6 +269,9 @@ class FileTagsApiTests(ApiBase):
         self.assertEqual(r["total"], 2)
         st, r = self.req("GET", "/api/filetags/files?tags=" + quote("과학과·협의회"))
         self.assertEqual(r["total"], 2)
+        st, r = self.req("GET", "/api/filetags/files?sort=name&desc=0")
+        self.assertEqual(st, 200)
+        self.assertEqual(r["files"][0]["name"], "2학기 협의회 회의록.txt")
         rel = "메모.txt"
         self.assertEqual(self.req("POST", "/api/filetags/tag", {"path": rel, "tag": "회신"})[0], 200)
         st, d = self.req("GET", "/api/filetags/file?path=" + quote(rel))
