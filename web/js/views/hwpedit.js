@@ -20,7 +20,19 @@ const PLACES = [['left', '왼쪽'], ['top', '위'], ['right', '오른쪽']];
 const barPlace = () => { try { const v = localStorage.getItem(BAR_KEY); return v === 'top' || v === 'right' ? v : 'left'; } catch { return 'left'; } };
 
 // 단추 그림 (한글 도구 상자와 비슷한 모양, 선 그림 SVG)
+const AUTO_KEY = 'hwpAutoSave';
+const autoOn = () => { try { return localStorage.getItem(AUTO_KEY) !== 'off'; } catch { return true; } };
+// 판 기록에 보이는 때: 오늘이면 '오늘 14:32', 아니면 '12월 1일 14:32'
+function whenText(iso) {
+    const d = new Date(iso), now = new Date();
+    const hm = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+    if (d.toDateString() === now.toDateString()) return `오늘 ${hm}`;
+    const y = new Date(now); y.setDate(now.getDate() - 1);
+    if (d.toDateString() === y.toDateString()) return `어제 ${hm}`;
+    return `${d.getMonth() + 1}월 ${d.getDate()}일 ${hm}`;
+}
 const SVG = {
+    history: '<path d="M4 10a6 6 0 1 0 2-4.5"/><path d="M3 3v4h4"/><path d="M10 7v3.5l2.5 1.5"/>',
     save: '<path d="M4 3h10l3 3v11H4z"/><path d="M7 3v4h6V3M7 17v-5h7v5"/>',
     down: '<path d="M10 3v10M6 9l4 4 4-4M4 17h12"/>',
     undo: '<path d="M7 6H13a4 4 0 0 1 0 8H8"/><path d="M9 3 6 6l3 3"/>',
@@ -165,7 +177,7 @@ class Editor {
 
     get dirty() { return this.rev !== this.savedRev; }
 
-    dispose() { for (const h of [...this.history, ...this.future]) try { this.doc?.discardSnapshot(h.snap); } catch { /* 이미 닫힘 */ } this.doc?.free?.(); this.doc = null; }
+    dispose() { clearTimeout(this.autoTimer); clearTimeout(this.staleTimer); clearTimeout(this.listTimer); for (const h of [...this.history, ...this.future]) try { this.doc?.discardSnapshot(h.snap); } catch { /* 이미 닫힘 */ } this.doc?.free?.(); this.doc = null; }
 
     // 한글처럼: 그림 단추 + 아래 이름, 묶음(파일·고른 곳·글자 모양·문단 모양·표) 이름을 늘 보이게. 못 쓰는 단추는 흐리게 + 까닭 풍선말
     build() {
@@ -179,7 +191,7 @@ class Editor {
             : this.src.output ? '만든 문서' : '내 PC 에서 연 파일';
         this.fileHead = el('div.hwp-file', { title: this.src.path || this.src.name },
             el('span.hwp-file-ico', this.ext.toUpperCase()),
-            el('div.hwp-file-text', el('b', stem), el('span.hwp-file-where', where, ' · ', this.pages), this.state));
+            el('div.hwp-file-text', this.headName = el('b', stem), el('span.hwp-file-where', this.headWhere = el('span', where), ' · ', this.pages), this.state));
         this.tools = [];   // [단추, 쓸 수 있는지(slot) → true | '까닭', 눌림 상태(slot) → bool]
         const tile = (ico, label, keys, fn, opt = {}) => {
             const btn = el(`button.hwp-tool${opt.cls || ''}`, { type: 'button', 'aria-label': label, onclick: guarded(fn) },
@@ -197,7 +209,7 @@ class Editor {
         const cp = s => { try { return charProps(this.doc, s); } catch { return {}; } };
         const pp = s => { try { return paraProps(this.doc, s); } catch { return {}; } };
 
-        this.saveBtn = tile('save', '저장', 'Alt+S', () => this.save(), { cls: '.main', tip: '저장 — 원본은 그대로 두고 새 파일(_고침)로' });
+        this.saveBtn = tile('save', '저장', 'Alt+S', () => this.save(), { cls: '.main', tip: '저장 — 원본은 그대로 두고 새 파일(_고침)로, 그 뒤로는 그 파일에 이어 저장' });
         this.undoBtn = tile('undo', '되돌리기', 'Ctrl+Z', () => this.undo(), { need: () => this.history.length > 0 || '되돌릴 것이 없어요' });
         this.redoBtn = tile('redo', '다시 실행', 'Ctrl+Shift+Z', () => this.redo(), { need: () => this.future.length > 0 || '다시 할 것이 없어요' });
         const placeSel = el('div.hwp-seg', { role: 'group', 'aria-label': '막대 자리' }, ...PLACES.map(([v, n]) =>
@@ -216,8 +228,14 @@ class Editor {
                 this.saveBtn,
                 tile('down', '받기', 'Alt+V', () => this.downloadCopy(), { tip: '지금 모양 그대로 내 PC 로 받기' }),
                 tile('open', '불러오기', 'Alt+O', () => pickLocal(), { tip: '내 PC 의 다른 한글 파일 열기' }),
+                this.verBtn = tile('history', '판 기록', '', () => this.versionsPop(this.verBtn), { tip: '저장할 때마다 남은 판 보기·되돌리기' }),
                 tile('★', '양식으로', '', () => this.saveForm(), { tip: "지금 문서를 업무 폴더 '양식' 폴더에 보관 — 다음부터 [양식에서 시작] 맨 위에 나와요" }),
                 this.undoBtn, this.redoBtn),
+                el('label.hwp-line.hwp-auto', { title: '고치고 손을 멈추면 10초 뒤(계속 쳐도 1분마다) 저장 — 원본은 그대로' },
+                    el('input', { type: 'checkbox', checked: autoOn(), onchange: e => {
+                        try { localStorage.setItem(AUTO_KEY, e.target.checked ? 'on' : 'off'); } catch { /* 기억 못 해도 됨 */ }
+                        this.status();
+                    } }), '자동 저장'),
                 el('div.hwp-line', el('span.muted', '막대 자리'), placeSel)),
             grp('고른 곳', '', this.picked, el('div.hwp-tools',
                 tile('edit', '글 고치기', 'Enter', () => this.cur && this.caretToSlot(this.curSlot()), { need: needSlot, tip: '고른 칸 끝에 커서 두기 (문서를 눌러도 그 자리에 커서)' }),
@@ -247,7 +265,7 @@ class Editor {
                 fmt('merge', '셀 합치기', 'F5 → M', s => TABLE.mergeRight(this.doc, s), { need: needCell, tip: '고른 칸과 오른쪽 칸을 하나로' }),
                 tile('table', '표 만들기', 'Ctrl+M', () => this.tableDialog(), { need: needPara, tip: '고른 본문 줄 끝에 새 표' })),
                 this.tableNote = el('p.hwp-note')),
-            el('details.hwp-slots', { open: true }, el('summary', '색인', el('span.muted', ' — 누르면 그 자리로 (문서 어디든 두 번 눌러 고칠 수 있어요)')), this.findBox, this.list),
+            el('details.hwp-slots', { open: true }, el('summary', '색인', el('span.muted', ' — 누르면 그 자리로 (문서를 누르면 그 자리에 커서)')), this.findBox, this.list),
             el('details.hwp-keys', el('summary', '⌨ 한글 단축키'), ...KEYS.map(([g, rows]) => el('div', el('b', g),
                 el('dl', ...rows.flatMap(([k, d]) => [el('dt', el('kbd', k)), el('dd', d)]))))));
         this.wrap = el(`div.hwp-wrap.${barPlace()}`, panel, this.desk);
@@ -572,6 +590,12 @@ class Editor {
             const q = this.src.path ? `path=${encodeURIComponent(this.src.path)}` : `output=${encodeURIComponent(this.src.output)}`;
             bytes = new Uint8Array(await (await api.get(`/api/hwpedit/file?${q}`)).arrayBuffer());
         }
+        this.mod = mod;
+        // 편집기가 전에 만든 파일이면 그 판 기록에 이어서 저장 (0.6.57)
+        if ((this.src.path && !this.src.copy) || this.src.output) {
+            const q = this.src.output ? `output=${encodeURIComponent(this.src.output)}` : `path=${encodeURIComponent(this.src.path)}`;
+            try { this.docId = (await api.get(`/api/hwpedit/versions?${q}`)).doc || null; } catch { this.docId = null; }
+        }
         try {
             this.doc = new mod.HwpDocument(bytes);
         } catch (e) {
@@ -777,11 +801,17 @@ class Editor {
     }
 
     status() {
-        this.state.textContent = this.dirty ? '● 저장하지 않은 고침' : this.savedRev ? '✓ 저장됨' : '고친 것 없음';
+        const at = this.savedAt && `${String(this.savedAt.time.getHours()).padStart(2, '0')}:${String(this.savedAt.time.getMinutes()).padStart(2, '0')}`;
+        this.state.textContent = this.autoErr ? `⚠ 자동 저장 못 함 — ${this.autoErr}`
+            : this.saving ? '저장하는 중…'
+            : this.dirty ? (autoOn() ? '● 고침 — 잠시 뒤 자동 저장' : '● 저장하지 않은 고침')
+            : at ? `✓ ${this.savedAt.auto ? '자동 저장됨' : '저장됨'} ${at}` : '고친 것 없음';
+        if (this.savedName) this.state.title = `저장한 파일: ${this.savedName}`;
+        this.scheduleAuto();
         this.pages.textContent = `${this.doc.pageCount()}쪽`;
         this.state.classList.toggle('dirty', !!this.dirty);
         this.refreshTools();
-        this.tab.setTitle(`${this.dirty ? '● ' : '✎ '}${this.src.name}`);
+        this.tab.setTitle(`${this.dirty ? '● ' : '✎ '}${this.savedName || this.src.name}`);
     }
 
     select(key, scroll) {
@@ -908,15 +938,93 @@ class Editor {
         return this.ext === 'hwp' ? this.doc.exportHwp() : this.doc.exportHwpx();
     }
 
-    async save() {
+    // 저장: 처음엔 새 파일(원본은 그대로), 그 뒤로는 그 파일에 이어 저장하고 판을 하나씩 남김 (0.6.57)
+    async save(auto = false, note) {
+        if (this.saving) { if (!auto) this.saveAgain = true; return this.saving; }
         const data = toBase64(this.bytes());
         const rev = this.rev;   // 이 내용이 저장됨 — 응답 오기 전에 고친 것은 계속 '저장 전'
-        const r = await api.post('/api/hwpedit/save', { name: this.saveName(), data, new: this.src.blank || undefined,
-            path: this.src.path && !this.src.copy ? this.src.path : undefined });
-        this.savedRev = rev;
+        const first = !this.docId;
+        this.saving = api.post('/api/hwpedit/save', { name: this.saveName(), data, new: this.src.blank || undefined, doc: this.docId || undefined,
+            auto: auto || undefined, note: note || undefined, path: this.src.path && !this.src.copy ? this.src.path : undefined });
+        try {
+            const r = await this.saving;
+            if (r.doc) this.docId = r.doc;
+            this.savedName = r.name;
+            this.headName.textContent = r.name.replace(/\.hwpx?$/i, '');   // 제목줄·탭에 저장한 파일 이름
+            this.headWhere.textContent = r.where === 'folder' ? `업무 폴더${r.path.includes('/') ? ` › ${r.path.split('/').slice(0, -1).join(' › ')}` : ''}` : '만든 문서';
+            this.savedRev = rev;
+            this.savedAt = { time: new Date(), auto };
+            this.autoErr = null;
+            this.dirtySince = 0;
+            if (!auto || first) {
+                toast(r.where === 'folder' ? `업무 폴더에 '${r.name}' 로 저장했어요 (원본은 그대로). 이제부터 이 파일에 이어 저장돼요.`
+                    : `'${r.name}' 로 저장했어요. 문서 작성 → 만든 문서에서 받을 수 있어요.`, 'ok', 6000);
+            }
+        } catch (e) {
+            if (!auto) throw e;
+            this.autoErr = e.message || String(e);
+        } finally {
+            this.saving = null;
+            this.status();
+        }
+        if (this.saveAgain) { this.saveAgain = false; return this.save(); }
+    }
+
+    // 자동 저장: 손을 멈추고 10초 뒤, 계속 치고 있어도 1분에 한 번은
+    scheduleAuto() {
+        clearTimeout(this.autoTimer);
+        if (!this.dirty || !autoOn() || !this.doc) { this.dirtySince = 0; return; }
+        const now = Date.now();
+        this.dirtySince ||= now;
+        const wait = Math.max(1000, Math.min(10000, 60000 - (now - this.dirtySince)));
+        this.autoTimer = setTimeout(() => { if (this.doc && this.dirty && autoOn()) this.save(true); }, wait);
+    }
+
+    // [판 기록]: 저장할 때마다 남은 판 — 보기(새 탭)·이 판으로 되돌리기·받기
+    async versionsPop(anchor) {
+        this.pane.querySelector('.hwp-pop')?.remove();
+        if (!this.docId) {
+            toast(autoOn() ? '아직 저장한 적이 없어요. 고치면 잠시 뒤 자동 저장되고, 그때부터 판이 남아요.' : '아직 저장한 적이 없어요. 저장하면 그때부터 판이 남아요.', 'ok', 6000);
+            return;
+        }
+        if (this.saving) await this.saving.catch(() => {});
+        const r = await api.get(`/api/hwpedit/versions?doc=${this.docId}`);
+        const close = () => { pop.remove(); document.removeEventListener('mousedown', outside, true); };
+        const outside = e => { if (!pop.contains(e.target)) close(); };
+        const ext = this.ext;
+        const fetchV = async v => new Uint8Array(await (await api.get(`/api/hwpedit/version?doc=${this.docId}&n=${v.n}`)).arrayBuffer());
+        const stem = (r.name || this.src.name).replace(/\.hwpx?$/i, '');
+        const row = (v, i) => el('div.hwp-ver',
+            el('div', el('b', whenText(v.time)), el('span.small.muted', ` ${i === 0 ? '지금 판 · ' : ''}${v.note || (v.auto ? '자동 저장' : '직접 저장')} · ${Math.max(1, Math.round(v.size / 1024))}KB`)),
+            el('div.hwp-ver-btns',
+                el('button.btn.small', { type: 'button', title: '이 판을 새 탭에서 열어 보기 (지금 문서는 그대로)', onclick: guarded(async () => {
+                    close(); openHwpEditor({ bytes: await fetchV(v), name: `${stem} (${whenText(v.time).replace(':', '시 ')}분 판).${ext}` }); }) }, '보기'),
+                i === 0 ? null : el('button.btn.small', { type: 'button', title: '지금 문서를 이 판 내용으로 (지금 내용도 판으로 남아요)', onclick: guarded(async () => {
+                    close(); await this.restoreVersion(v, await fetchV(v)); }) }, '되돌리기'),
+                el('button.btn.small', { type: 'button', title: '이 판을 내 PC 로 받기', onclick: guarded(async () => {
+                    download(new Blob([await fetchV(v)]), `${stem}_${v.time.slice(0, 16).replace(/[-:T]/g, '')}.${ext}`); }) }, '받기')));
+        const pop = el('div.hwp-pop.hwp-vers',
+            el('h4', `판 기록 — ${r.name} (${r.versions.length}개)`),
+            el('p.small.muted', autoOn() ? '저장할 때마다 판이 남아요. 자동 저장은 최근 30개만 두고, 직접 저장(Ctrl+S)한 판은 계속 둬요.' : '저장할 때마다 판이 남아요. 자동 저장이 꺼져 있어요.'),
+            ...r.versions.map(row));
+        (anchor?.parentElement || this.panel).append(pop);
+        setTimeout(() => document.addEventListener('mousedown', outside, true), 0);
+    }
+
+    async restoreVersion(v, bytes) {
+        if (this.dirty) await this.save(true);   // 되돌리기 전 지금 내용도 판으로
+        const doc = new this.mod.HwpDocument(bytes);
+        for (const h of [...this.history, ...this.future]) try { this.doc.discardSnapshot(h.snap); } catch { /* 이미 닫힘 */ }
+        this.doc.free?.();
+        this.doc = doc;
+        this.history = []; this.future = [];
+        this.caret = null; this.cur = null;
+        this.rev = ++this.revSeq;
+        this.render();
+        this.renderList();
         this.status();
-        toast(r.where === 'folder' ? `업무 폴더에 '${r.name}' 로 저장했습니다 (원본은 그대로).`
-            : `'${r.name}' 로 저장했습니다. 문서 작성 → 만든 문서에서 받을 수 있어요.`, 'ok', 6000);
+        await this.save(true, `${whenText(v.time)} 판으로 되돌림`);
+        toast(`${whenText(v.time)} 판으로 되돌렸어요. 되돌리기 전 내용도 [판 기록]에 남아 있어요.`, 'ok', 7000);
     }
 
     // 빈 문서는 첫 줄 글을 파일 이름으로 (_고침 안 붙임)
