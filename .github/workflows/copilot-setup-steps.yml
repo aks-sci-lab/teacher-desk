@@ -1,0 +1,29 @@
+name: Copilot 작업 환경 준비
+
+# GitHub Copilot 코딩 에이전트가 일을 시작하기 전에 이 단계를 먼저 실행합니다.
+# 시험(python unittest·node --test)이 바로 돌도록 CI 와 같은 버전을 깔아 둡니다. 배포와는 관계없음.
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - .github/workflows/copilot-setup-steps.yml
+  pull_request:
+    paths:
+      - .github/workflows/copilot-setup-steps.yml
+
+jobs:
+  # 이름은 반드시 copilot-setup-steps 여야 Copilot 이 알아봅니다.
+  copilot-setup-steps:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install pypdf==6.17.0 cryptography==50.0.1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
