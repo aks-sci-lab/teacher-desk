@@ -225,7 +225,6 @@ class Editor {
         this.redoBtn = tile('redo', '다시 실행', 'Ctrl+Shift+Z', () => this.redo(), { need: () => this.future.length > 0 || '다시 할 것이 없어요' });
         const placeSel = el('div.hwp-seg', { role: 'group', 'aria-label': '막대 자리' }, ...PLACES.map(([v, n]) =>
             el('button', { type: 'button', dataset: { place: v }, title: `편집 막대를 문서 ${n}에`, onclick: () => this.place(v) }, n)));
-        this.picked = el('div.hwp-picked', el('span.small.muted', '문서에서 글이나 표 칸을 누르세요.'));
         this.size = el('span.hwp-size-val', '–');
         const swatches = el('div.hwp-swatch', ...COLORS.map(([v, n]) => el('button', { type: 'button', title: `글자 색: ${n}`, style: `--c:${v}`,
             onclick: guarded(() => this.tool(s => this.applyCharTarget(s, { textColor: v }))) })));
@@ -241,7 +240,8 @@ class Editor {
                 tile('open', '불러오기', 'Alt+O', () => pickLocal(), { tip: '내 PC 의 다른 한글 파일 열기' }),
                 this.verBtn = tile('history', '판 기록', '', () => this.versionsPop(this.verBtn), { tip: '저장할 때마다 남은 판 보기·되돌리기' }),
                 tile('★', '양식으로', '', () => this.saveForm(), { tip: "지금 문서를 업무 폴더 '양식' 폴더에 보관 — 다음부터 [양식에서 시작] 맨 위에 나와요" }),
-                this.undoBtn, this.redoBtn),
+                this.undoBtn, this.redoBtn,
+                tile('ai', 'AI 도움', '', () => document.querySelector('#dock .dock-helper button')?.focus(), { need: needSlot, tip: '오른쪽 AI 채팅창에서 이 칸 다듬기·채우기' })),
                 el('label.hwp-line.hwp-auto', { title: '고치고 손을 멈추면 10초 뒤(계속 쳐도 1분마다) 저장 — 원본은 그대로' },
                     el('input', { type: 'checkbox', checked: autoOn(), onchange: e => {
                         try { localStorage.setItem(AUTO_KEY, e.target.checked ? 'on' : 'off'); } catch { /* 기억 못 해도 됨 */ }
@@ -254,9 +254,6 @@ class Editor {
                         try { localStorage.setItem(SHRINK_KEY, e.target.checked ? 'on' : 'off'); } catch { /* 기억 못 해도 됨 */ }
                     } }), '그림 줄여서 저장'),
                 el('div.hwp-line', el('span.muted', '막대 자리'), placeSel)),
-            grp('고른 곳', '', this.picked, el('div.hwp-tools',
-                tile('edit', '글 고치기', 'Enter', () => this.cur && this.caretToSlot(this.curSlot()), { need: needSlot, tip: '고른 칸 끝에 커서 두기 (문서를 눌러도 그 자리에 커서)' }),
-                tile('ai', 'AI 도움', '', () => document.querySelector('#dock .dock-helper button')?.focus(), { need: needSlot, tip: '오른쪽 AI 채팅창에서 이 칸 다듬기·채우기' }))),
             grp('글자 모양', 'Alt+L', el('div.hwp-tools',
                 fmt(el('b', '가'), '진하게', 'Ctrl+B', s => this.applyCharTarget(s, { bold: !this.curCharProps(s).bold }), { on: (s, ctx) => ctx.cp.bold }),
                 fmt(el('i', '가'), '기울임', 'Ctrl+I', s => this.applyCharTarget(s, { italic: !this.curCharProps(s).italic }), { on: (s, ctx) => ctx.cp.italic }),
@@ -823,10 +820,7 @@ class Editor {
         if (!dirty && !updateUi) return;
         if (dirty) this.slots = this.pageCache.flatMap(c => c.slots);
         const s = this.caret ? this.slotOf(this.caret) : this.curSlot();
-        if (s) {
-            this.cur = s.key;
-            clear(this.picked, el('b', slotLabel(s)), el('div.hwp-picked-text', s.text || '(빈칸)'));
-        }
+        if (s) this.cur = s.key;
         if (updateUi) {
             this.mark();
             this.status();
@@ -957,7 +951,6 @@ class Editor {
         this.mark();
         const s = this.curSlot();
         if (!s) return;
-        clear(this.picked, el('b', slotLabel(s)), el('div.hwp-picked-text', s.text || '(빈칸)'));
         if (scroll) this.pane.querySelector(`.hwp-hit[data-key="${CSS.escape(key)}"]`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
         if (this.block && this.block !== key) { this.block = null; this.mark(); }
         this.refreshTools();
@@ -1022,7 +1015,6 @@ class Editor {
         if (keep && this.slots.some(x => x.key === keep)) { this.select(keep); refreshed = true; }
         else if (keep) {
             this.cur = null;
-            clear(this.picked, el('span.small.muted', '문서에서 글이나 표 칸을 누르세요.'));
             syncDock();
         }
         this.status(refreshed);

@@ -1767,6 +1767,16 @@ mark { background: #fff1a8; color: inherit; border-radius: 3px; padding: 0 1px; 
 .dock-peek { border-top: 1px dashed var(--line); padding-top: 6px; display: flex; flex-direction: column; gap: 4px; font-size: var(--t-xs); }
 .dock-peek-q { color: var(--ink); font-weight: 600; overflow-wrap: anywhere; }
 .dock-peek-a { color: var(--muted); white-space: pre-wrap; overflow-wrap: anywhere; }
+.dock-drop-banner { margin: 8px var(--pad) 0; padding: 14px 10px; border: 2px dashed var(--accent); border-radius: 12px; background: var(--accent-soft); color: var(--accent); font-size: var(--t-sm); font-weight: 700; text-align: center; pointer-events: none; }
+.dock-attach-bar { display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 4px; }
+.dock-attach-chip { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; padding: 3px 6px 3px 8px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface-2); font-size: var(--t-xs); color: var(--ink); }
+.dock-attach-chip.loading { opacity: 0.7; border-style: dashed; }
+.dock-attach-ico { flex: none; }
+.dock-attach-name { max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.dock-attach-meta { flex: none; color: var(--muted); }
+.dock-attach-chip button { flex: none; border: 0; background: none; color: var(--muted); cursor: pointer; padding: 0 2px; line-height: 1; font-size: 0.95em; }
+.dock-attach-chip button:hover { color: var(--danger); }
+.dock-attach-btn { flex: none; }
 
 /* 📁 파일 탐색기 (0.6.41 안 2 '폴더와 태그'): 왼쪽 폴더 나무·태그, 가운데 파일 */
 .fx-wrap { display: grid; grid-template-columns: 290px minmax(0, 1fr); gap: 18px; padding: 18px; align-items: start; }
@@ -2043,8 +2053,10 @@ mark { background: #fff1a8; color: inherit; border-radius: 3px; padding: 0 1px; 
 /* 0.6.59 파일 줄에 커서를 올리면 뜨는 작은 창 (비슷한 파일 최신순·연관 태그) + 앱 안에서 보기 */
 .fx-main { user-select: none; }
 .fx-pop { position: fixed; z-index: 60; background: var(--surface); border: 1px solid var(--line); border-radius: 14px;
-    box-shadow: 0 10px 30px rgba(0, 0, 0, .14); padding: 10px; max-height: min(480px, 75vh); overflow: auto; display: flex; flex-direction: column; gap: 4px; }
+    box-shadow: 0 10px 30px rgba(0, 0, 0, .14); padding: 10px; max-height: min(360px, 55vh); overflow: auto; display: flex; flex-direction: column; gap: 4px; }
 .fx-pop[hidden] { display: none; }
+.fx-pop-top { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.fx-pop-x { width: 22px; height: 22px; font-size: var(--t-xs); color: var(--muted); }
 .fx-pop-h { font-size: var(--t-xs); font-weight: 800; color: var(--muted); margin: 4px 6px 2px; }
 .fx-pop-list { display: flex; flex-direction: column; }
 .fx-pop-file { display: flex; align-items: baseline; gap: 10px; background: none; border: 0; padding: 6px 8px; border-radius: 8px; font: inherit; text-align: left; cursor: pointer; color: var(--ink); }
@@ -2073,8 +2085,8 @@ mark { background: #fff1a8; color: inherit; border-radius: 3px; padding: 0 1px; 
 .fl-row:hover { background: var(--accent-soft); }
 .fl-name { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .fl-name .fx-ico { width: 26px; height: 26px; border-radius: 6px; font-size: 10px; }
-.fl-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.fl-dir { color: var(--muted); font-size: var(--t-sm); }
+.fl-text { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fl-dir { flex: 0 1 auto; max-width: 190px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 1px 6px; border-radius: 6px; background: var(--surface-2); border: 1px solid var(--line); color: var(--muted); font-size: var(--t-xs); }
 .fl-warn { color: #e07800; flex: none; cursor: help; }
 .fl-c { color: var(--muted); font-size: var(--t-sm); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .fl-r { text-align: right; }

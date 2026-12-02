@@ -1,0 +1,156 @@
+// 오른쪽 AI 채팅창 — 파일 붙여넣기·끌어다 놓기·첨부 (0.6.68)
+// 엑셀(.xlsx)·PDF·한글(.hwp/.hwpx)·워드(.docx)·CSV·텍스트 파일을 채팅창에 붙여 넣으면
+// 이 PC 서버에서 글자만 뽑아 업무자료 AI 참고에 붙입니다(디스크·DB 저장 없음, 이름 가림 유지).
+import { api } from './api.js';
+import { el, clear } from './ui.js';
+
+const MAX_FILES = 5;
+const MAX_BYTES = 50 * 1024 * 1024;
+const ACCEPT = '.xlsx,.pdf,.hwp,.hwpx,.docx,.csv,.txt,.md,.html,.htm';
+const ICON = { 엑셀: '📊', PDF: '📕', 한글: '📝', 워드: '📘', CSV: '📊', 텍스트: '📄', 웹: '🌐' };
+
+export function createChatFiles({ dock, question, onChange, onStatus }) {
+    const bar = el('div.dock-attach-bar', { hidden: true });
+    const dropBanner = el('div.dock-drop-banner', { hidden: true }, '📎 엑셀·PDF·한글·워드 파일을 여기에 놓으면 함께 참고해요');
+    const items = [];   // [{ id, name, kind, chars, truncated, text, loading? }]
+    let seq = 0;
+
+    function render() {
+        bar.hidden = !items.length;
+        if (!items.length) { clear(bar); return; }
+        clear(bar,
+            ...items.map(it => el(`span.dock-attach-chip${it.loading ? '.loading' : ''}`, {
+                title: it.loading ? `${it.name} 읽는 중`
+                    : `${it.name} (${it.kind} · ${it.chars.toLocaleString()}자${it.truncated ? ', 앞부분 40,000자까지 읽음' : ''}) — 질문할 때 함께 참고`,
+            },
+                el('span.dock-attach-ico', it.loading ? '⏳' : (ICON[it.kind] || '📎')),
+                el('span.dock-attach-name', it.name),
+                !it.loading && el('span.dock-attach-meta', `${it.chars.toLocaleString()}자`),
+                el('button', {
+                    type: 'button', title: '첨부 빼기', 'aria-label': `${it.name} 첨부 빼기`,
+                    onclick: () => remove(it.id),
+                }, '✕'))));
+    }
+
+    function remove(id) {
+        const i = items.findIndex(x => x.id === id);
+        if (i < 0) return;
+        items.splice(i, 1);
+        render();
+        onChange?.();
+    }
+
+    function clearAll() {
+        if (!items.length) return;
+        items.length = 0;
+        render();
+        onChange?.();
+    }
+
+    async function addOne(file) {
+        if (!file) return;
+        if (file.size > MAX_BYTES) {
+            onStatus?.(`'${file.name}' 파일이 너무 큽니다 (50MB 이하만 가능).`);
+            return;
+        }
+        const existingIdx = items.findIndex(x => x.name === file.name);
+        if (existingIdx < 0 && items.length >= MAX_FILES) {
+            onStatus?.(`파일은 한 번에 최대 ${MAX_FILES}개까지 붙일 수 있어요.`);
+            return;
+        }
+        const id = ++seq;
+        const placeholder = { id, name: file.name, kind: '', chars: 0, text: '', loading: true };
+        if (existingIdx >= 0) items.splice(existingIdx, 1, placeholder);
+        else items.push(placeholder);
+        render();
+        onChange?.();
+        onStatus?.(`'${file.name}' 내용을 읽는 중…`);
+        try {
+            const bytes = new Uint8Array(await file.arrayBuffer());
+            const r = await api.postBytes('/api/ai/chat/extract', { name: file.name }, bytes);
+            const idx = items.findIndex(x => x.id === id);
+            if (idx < 0) return;   // 읽는 중에 사용자가 뺐음
+            items[idx] = { id, name: r.name, kind: r.kind, chars: r.chars, truncated: !!r.truncated, text: r.text, loading: false };
+            render();
+            onChange?.();
+            onStatus?.(`📎 ${r.name} (${r.kind}, ${r.chars.toLocaleString()}자) 준비됨`);
+        } catch (e) {
+            const idx = items.findIndex(x => x.id === id);
+            if (idx >= 0) items.splice(idx, 1);
+            render();
+            onChange?.();
+            onStatus?.(e.message || `'${file.name}' 파일을 읽지 못했습니다.`);
+        }
+    }
+
+    async function addFiles(fileList) {
+        const list = [...(fileList || [])].filter(Boolean);
+        if (!list.length) return;
+        for (const f of list) await addOne(f);
+    }
+
+    // 1) 파일 고르기 단추 (📎)
+    const input = el('input', { type: 'file', accept: ACCEPT, multiple: true, hidden: true });
+    input.onchange = () => {
+        if (input.files?.length) addFiles(input.files);
+        input.value = '';
+    };
+    const pickBtn = el('button.btn.small.dock-attach-btn', {
+        type: 'button',
+        title: '엑셀(.xlsx)·PDF·한글·워드·텍스트 파일 첨부 (또는 Ctrl+V 붙여넣기·끌어다 놓기)',
+        'aria-label': '파일 첨부',
+        onclick: () => input.click(),
+    }, '📎 파일');
+
+    // 2) Ctrl+V 로 파일 붙여넣기 (탐색기에서 Ctrl+C 한 엑셀·PDF·한글 파일)
+    const onPaste = e => {
+        const files = e.clipboardData?.files;
+        if (!files || !files.length) return;
+        e.preventDefault();
+        addFiles(files);
+    };
+    question.addEventListener('paste', onPaste);
+    dock.addEventListener('paste', e => {
+        if (e.target === question) return;
+        onPaste(e);
+    });
+
+    // 3) 채팅창에 파일 끌어다 놓기 (Drag & Drop)
+    let depth = 0;
+    const hasFiles = e => e.dataTransfer && [...(e.dataTransfer.types || [])].includes('Files');
+    dock.addEventListener('dragenter', e => {
+        if (!hasFiles(e)) return;
+        e.preventDefault();
+        depth += 1;
+        dropBanner.hidden = false;
+    });
+    dock.addEventListener('dragover', e => {
+        if (!hasFiles(e)) return;
+        e.preventDefault();
+        e.dataTransfer.dropEffect = 'copy';
+    });
+    dock.addEventListener('dragleave', e => {
+        if (!hasFiles(e)) return;
+        depth = Math.max(0, depth - 1);
+        if (depth === 0) dropBanner.hidden = true;
+    });
+    dock.addEventListener('drop', e => {
+        if (!hasFiles(e)) return;
+        e.preventDefault();
+        depth = 0;
+        dropBanner.hidden = true;
+        if (e.dataTransfer.files?.length) addFiles(e.dataTransfer.files);
+    });
+
+    return {
+        bar,
+        pickBtn,
+        input,
+        dropBanner,
+        count: () => items.filter(x => !x.loading).length,
+        loading: () => items.some(x => x.loading),
+        names: () => items.filter(x => !x.loading).map(x => x.name),
+        payload: () => items.filter(x => !x.loading).map(({ name, kind, text }) => ({ name, kind, text })),
+        clear: clearAll,
+    };
+}
