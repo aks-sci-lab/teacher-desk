@@ -1,5 +1,6 @@
 """일반 질문용 AI 선택. 업무자료를 찾아 붙이지 않으며 외부 전송은 매번 확인합니다."""
 
+import hashlib
 import json
 import re
 import urllib.error
@@ -166,6 +167,53 @@ def check_compat_base(base):
         raise ai.AIError("OpenAI 호환 주소는 https:// 로 시작하는 주소만 됩니다 (예: https://openrouter.ai/api/v1).")
 
 
+# 0.6.76 프롬프트 캐싱: 채팅의 고정 문맥(규칙·지금 화면·첨부 파일·공유 대화)과 매 턴 바뀌는 앞 대화·질문을 나눔
+_DYNAMIC_MARKS = (
+    "\n\n[업무 폴더에서 찾은 관련 파일",
+    "\n\n[앞 대화]\n",
+    "\n\n질문: ",
+)
+_CACHE_PREFIX_MIN = 400
+
+
+def _split_cache_prefix(text):
+    """고정 앞부분(400자 이상)과 바뀌는 뒷부분으로 나눔. 나눌 자리가 없으면 ('', text)."""
+    cut = None
+    for mark in _DYNAMIC_MARKS:
+        idx = text.find(mark)
+        if idx >= _CACHE_PREFIX_MIN and (cut is None or idx < cut):
+            cut = idx
+    if cut is None:
+        return "", text
+    return text[:cut], text[cut:].lstrip("\n")
+
+
+def _cache_key(sys_text, prefix):
+    """OpenAI prompt_cache_key: 원문 없이 해시 앞 16자만 (같은 작업·같은 문서끼리 같은 캐시로)."""
+    h = hashlib.sha256((sys_text + "\x00" + prefix[:400]).encode("utf-8")).hexdigest()[:16]
+    return f"td-{h}"
+
+
+def _log_cache_usage(provider, data):
+    """캐시 적중·생성 토큰 수만 사용 기록에 남김 (질문·답 글은 남기지 않음)."""
+    if not isinstance(data, dict):
+        return
+    read, write = 0, 0
+    if provider == "anthropic":
+        u = data.get("usage") or {}
+        read = int(u.get("cache_read_input_tokens") or 0)
+        write = int(u.get("cache_creation_input_tokens") or 0)
+    elif provider == "openai":
+        u = data.get("usage") or {}
+        det = u.get("input_tokens_details") or {}
+        read = int(det.get("cached_tokens") or 0)
+    elif provider == "gemini":
+        u = data.get("usageMetadata") or {}
+        read = int(u.get("cachedContentTokenCount") or 0)
+    if read or write:
+        applog.event("ai", "프롬프트 캐시", to=provider, cache_read=read or None, cache_write=write or None)
+
+
 def api_chat(config, provider, model, system, prompt, max_tokens=1600, timeout=90):
     """API 키로 외부 AI 에 한 번 묻고 글만 돌려줌. 일반 질문과 업무자료 AI(0.6.50, 가린 뒤)가 같이 씀."""
     if provider not in EXTERNAL:
@@ -176,6 +224,7 @@ def api_chat(config, provider, model, system, prompt, max_tokens=1600, timeout=9
     if not (COMPAT_MODEL if provider == "compat" else MODEL_NAME).fullmatch(model) or any(not 33 <= ord(c) <= 126 for c in key):
         raise ai.AIError("API 키 또는 모델 이름 형식이 잘못되었습니다. 설정 → AI 에서 다시 저장하세요.")
     question, sys_text = prompt, system or ""
+    prefix, tail = _split_cache_prefix(question)
     messages = [{"role": "user", "content": question}]
     # 0.6.74: 요약(350~500)은 로컬 AI 기준이라 한국어·생각 단계(Gemini 2.5·GPT-5)에서 출력 한도 오류가 자주 남 → 외부 API 최소 여유 확보
     out_tokens = max(int(max_tokens or 0), 2048 if provider in ("openai", "gemini") else 1200)
@@ -191,19 +240,30 @@ def api_chat(config, provider, model, system, prompt, max_tokens=1600, timeout=9
             raise ai.AIError("외부 AI가 완성된 글 답변을 반환하지 않았습니다. 모델 설정을 확인하세요.") from None
         return re.sub(r"(?is)<think>.*?(</think>|$)", "", text).strip()
     if provider == "openai":
-        data = _request("https://api.openai.com/v1/responses", {"Authorization": f"Bearer {key}"},
-                        {"model": model, "instructions": sys_text, "input": question,
-                         "max_output_tokens": out_tokens, "store": False}, timeout=timeout)
+        payload = {"model": model, "instructions": sys_text, "input": question,
+                   "max_output_tokens": out_tokens, "store": False}
+        if sys_text or prefix:
+            payload["prompt_cache_key"] = _cache_key(sys_text, prefix)
+        data = _request("https://api.openai.com/v1/responses", {"Authorization": f"Bearer {key}"}, payload, timeout=timeout)
     elif provider == "anthropic":
+        # 0.6.76 Claude 프롬프트 캐싱: system 과 고정 문맥 블록에 ephemeral 캐시 지점 표시 (5분 자동 연장, 읽기 90% 할인)
+        anth_messages = ([{"role": "user", "content": [
+            {"type": "text", "text": prefix, "cache_control": {"type": "ephemeral"}},
+            {"type": "text", "text": tail},
+        ]}] if prefix else messages)
+        payload = {"model": model, "messages": anth_messages, "max_tokens": out_tokens}
+        if sys_text:
+            payload["system"] = [{"type": "text", "text": sys_text, "cache_control": {"type": "ephemeral"}}]
         data = _request("https://api.anthropic.com/v1/messages",
-                        {"x-api-key": key, "anthropic-version": "2023-06-01"},
-                        {"model": model, "system": sys_text, "messages": messages, "max_tokens": out_tokens}, timeout=timeout)
+                        {"x-api-key": key, "anthropic-version": "2023-06-01"}, payload, timeout=timeout)
     else:
+        user_parts = [{"text": prefix}, {"text": tail}] if prefix else [{"text": question}]
         data = _request(f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
                         {"x-goog-api-key": key},
                         {"systemInstruction": {"parts": [{"text": sys_text}]},
-                         "contents": [{"role": "user", "parts": [{"text": question}]}],
+                         "contents": [{"role": "user", "parts": user_parts}],
                          "generationConfig": {"maxOutputTokens": out_tokens}}, timeout=timeout)
+    _log_cache_usage(provider, data)
     reason = ""
     try:
         if provider == "openai":
@@ -231,6 +291,6 @@ def api_chat(config, provider, model, system, prompt, max_tokens=1600, timeout=9
         if not text:
             raise ValueError
     except (KeyError, IndexError, TypeError, AttributeError, ValueError):
-        tail = f" (사유: {reason})" if reason else ""
-        raise ai.AIError(f"외부 AI가 완성된 글 답변을 반환하지 않았습니다{tail}. 안전 차단·출력 한도·모델 설정을 확인하세요.") from None
+        tail_msg = f" (사유: {reason})" if reason else ""
+        raise ai.AIError(f"외부 AI가 완성된 글 답변을 반환하지 않았습니다{tail_msg}. 안전 차단·출력 한도·모델 설정을 확인하세요.") from None
     return text
