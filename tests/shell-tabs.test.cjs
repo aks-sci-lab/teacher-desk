@@ -154,3 +154,41 @@ test('0.6.71 문서 탭은 문서 작성 안에서만 보이고 돌아오면 마
     assert.equal(vm.runInContext('activeTab', context), 'menu');
     assert.equal(ids.get('tabs').classList.contains('single-tab'), true);
 });
+
+test('0.6.77 background 옵션은 현재 화면을 바꾸지 않고 문서 탭을 순서대로 복원', () => {
+    const { context, ids } = setup();
+    vm.runInContext(`
+        registerView({ id: 'files', icon: '', label: '파일 탐색기', noSide: true, renderSide() {},
+            open: () => openTab({ id: 'files', title: '파일 탐색기', menu: true, render() {} }) });
+        registerView({ id: 'documents', icon: '', label: '문서 작성', noSide: true, renderSide() {},
+            open: () => openTab({ id: 'documents', title: '문서 작성', menu: true, render() {} }) });
+        showView('files');
+    `, context);
+
+    // 1) 파일 탐색기에 있는 상태에서 문서 작성 탭 2개를 배경으로 복원해도 화면은 파일 탐색기 그대로, 탭 막대는 숨김
+    vm.runInContext(`
+        openTab({ id: 'hwpedit-1', title: '✎ 가.hwpx', view: 'documents', background: true, render() {} });
+        openTab({ id: 'hwpedit-2', title: '✎ 나.hwpx', view: 'documents', background: true, render() {} });
+    `, context);
+    assert.equal(vm.runInContext('currentView', context), 'files');
+    assert.equal(vm.runInContext('activeTab', context), 'menu');
+    assert.equal(vm.runInContext('activeTabInfo().view', context), 'files');
+    assert.equal(vm.runInContext("tabs.get('hwpedit-1').head.hidden", context), true);
+    assert.equal(vm.runInContext("tabs.get('hwpedit-2').head.hidden", context), true);
+    assert.equal(ids.get('tabs').classList.contains('single-tab'), true);
+
+    // 2) 문서 작성으로 들어가면 배경 복원된 탭들이 순서대로 보이고, 지정한 탭(hwpedit-1)을 활성화할 수 있음
+    vm.runInContext(`
+        showView('documents', true);
+        showTabWhere(t => t.id === 'hwpedit-1');
+    `, context);
+    assert.equal(vm.runInContext('currentView', context), 'documents');
+    assert.equal(vm.runInContext('activeTab', context), 'hwpedit-1');
+    assert.equal(vm.runInContext('activeTabInfo().view', context), 'documents');
+    assert.equal(vm.runInContext("tabs.get('hwpedit-1').head.hidden", context), false);
+    assert.equal(vm.runInContext("tabs.get('hwpedit-2').head.hidden", context), false);
+    assert.equal(ids.get('tabs').classList.contains('single-tab'), false);
+    const titles = Array.from(vm.runInContext("Array.from(document.getElementById('tab-list').children, c => c.title)", context));
+    assert.deepEqual(titles, ['문서 작성', '가.hwpx', '나.hwpx']);
+});
+

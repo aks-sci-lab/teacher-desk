@@ -5,17 +5,40 @@
 // - 오른쪽 AI 채팅창: 고른 칸을 같이 보고 다듬기·빈칸 채우기 → [칸에 넣기] 를 눌러야 문서에 들어감 (aidock.js setDockHelper).
 import { api } from '../api.js';
 import { el, clear, toast, guarded, download } from '../ui.js';
-import { openTab, on, emit, activeTabInfo } from '../shell.js';
+import { openTab, on, emit, activeTabInfo, showTabWhere } from '../shell.js';
 import { setDockHelper } from '../aidock.js';
 import * as C from '../hwp/caret.js';
 import * as S from '../hwp/selection.js';
 import { shrinkHwpx, SHRINK_SIDE } from '../hwp/shrink.js';
 import { loadRhwp, scopeSvgIds, pageSlots, readSlot, writeSlot, slotLabel, charProps, paraProps, indentProps, rulerMarks, rulerProps, pxToPt, PARA_UNIT_PER_PT, applyChar, applyPara, hasMerged, TABLE } from '../hwp/core.js';
+import { toSessionEntry, entryKey, entryToSrc, entryAfterSave, loadSession, saveSession } from '../hwp/session.js';
 
 const COLORS = [['#000000', '검정'], ['#c0392b', '빨강'], ['#1f4e79', '파랑'], ['#00875a', '초록'], ['#7f7f7f', '회색']];
 const editors = new Map();   // 탭 id → 편집기 (AI 채팅창이 지금 탭의 고른 칸을 알게)
 let seq = 0;
-const openIds = new Map();   // 파일 → 탭 id
+const openIds = new Map();   // 파일 키 → 탭 id
+const tabEntries = new Map();   // 탭 id → 다시 열 때 복원할 문서 정보 (0.6.77)
+let lastActiveEditorId = null;
+let restored = false;
+let restoring = false;
+const storage = () => { try { return window.localStorage; } catch { return null; } };
+function persistSession() {
+    if (!restored || restoring) return;
+    const activeEntry = lastActiveEditorId ? tabEntries.get(lastActiveEditorId) : null;
+    saveSession(storage(), [...tabEntries.values()], entryKey(activeEntry));
+}
+function updateTabEntry(id, entry) {
+    const prevKey = entryKey(tabEntries.get(id));
+    if (prevKey && openIds.get(prevKey) === id) openIds.delete(prevKey);
+    const nextKey = entryKey(entry);
+    if (entry && nextKey) {
+        tabEntries.set(id, entry);
+        openIds.set(nextKey, id);
+    } else {
+        tabEntries.delete(id);
+    }
+    persistSession();
+}
 // 편집 막대 자리: 'left'(문서 왼쪽, 기본 — 선생님 "왼쪽 배치가 더 나은 것 같다") | 'top'(문서 위, 한글 리본처럼) | 'right'
 const BAR_KEY = 'desk.hwp.bar';
 const PLACES = [['left', '왼쪽'], ['top', '위'], ['right', '오른쪽']];
@@ -75,21 +98,69 @@ const KEYS = [
     ['표', [['Ctrl+M', '표 만들기'], ['Alt+Insert', '줄·칸 추가'], ['Alt+Delete', '줄·칸 지우기'], ['Ctrl+Enter', '아래에 줄 추가'], ['F5 → M', '칸 블록 → 오른쪽 칸과 합치기']]],
 ];
 
+// 다시 열 때 이전에 열어 두었던 문서 탭을 순서대로 복원 (비활성 탭은 누를 때 불러와 시작이 느려지지 않게, 0.6.77)
+export function restoreHwpTabs({ activate = true } = {}) {
+    if (restored) return false;
+    restored = true;
+    const saved = loadSession(storage());
+    if (!saved.tabs.length) return false;
+    restoring = true;
+    let activeId = null;
+    try {
+        for (const entry of saved.tabs) {
+            const src = entryToSrc(entry);
+            if (!src) continue;
+            const k = entryKey(entry);
+            openHwpEditor({ ...src, background: true, lazy: true, restored: true });
+            const id = k ? openIds.get(k) : null;
+            if (k && k === saved.active && id) activeId = id;
+        }
+    } finally {
+        restoring = false;
+    }
+    if (activate && activeId) {
+        showTabWhere(t => t.id === activeId);
+    } else if (activeId) {
+        lastActiveEditorId = activeId;
+    }
+    persistSession();
+    return true;
+}
+
 // 업무 폴더 파일(path)·만든 문서(output)·이미 가진 바이트(bytes) 중 하나로 열기
 export async function openHwpEditor(src) {
+    if (!src.restored) restoreHwpTabs({ activate: false });
     const name = src.name || (src.path || src.output || '').split('/').pop();
+    const entry = toSessionEntry({ ...src, name });
     // 탭 id 에는 파일 이름·경로를 넣지 않음 (사용 기록에 남지 않게, 리뷰 반영). 같은 파일은 열린 탭을 다시 씀
-    const srcKey = src.path ? `p:${src.path}:${!!src.copy}` : src.output ? `o:${src.output}` : null;
+    const srcKey = entryKey(entry);
     const id = (srcKey && openIds.get(srcKey)) || `hwpedit-${++seq}`;
     if (srcKey) openIds.set(srcKey, id);
+    if (entry && !tabEntries.has(id)) tabEntries.set(id, entry);
     const doc = src.path
         ? (src.copy ? { key: `copy:${src.path}`, path: src.path, title: `${name} (복사본)` } : { key: src.path, path: src.path, title: name })
         : src.output ? { key: `output:${src.output}`, path: '', title: name }
         : { key: `local:${name}`, path: '', title: name };
-    return openTab({ id, title: `✎ ${name}`, wide: true, view: 'documents', doc,
-        beforeClose: () => { const ed = editors.get(id); return !ed || !(ed.dirty || ed.pendingApply) || window.confirm(`'${name}' 에 저장하지 않은 고침이 있습니다. 저장하지 않고 닫을까요?\n(닫으면 고친 내용이 사라집니다)`); },
-        onClose: () => { editors.get(id)?.dispose(); editors.delete(id); if (srcKey) openIds.delete(srcKey); syncDock(); },
+    const tab = openTab({ id, title: `✎ ${name}`, wide: true, view: 'documents', doc, background: !!src.background,
+        beforeClose: () => { const ed = editors.get(id); return !ed || !(ed.dirty || ed.pendingApply) || window.confirm(`'${ed.savedName || name}' 에 저장하지 않은 고침이 있습니다. 저장하지 않고 닫을까요?\n(닫으면 고친 내용이 사라집니다)`); },
+        onClose: () => {
+            editors.get(id)?.dispose();
+            editors.delete(id);
+            const curKey = entryKey(tabEntries.get(id));
+            if (curKey && openIds.get(curKey) === id) openIds.delete(curKey);
+            if (srcKey && openIds.get(srcKey) === id) openIds.delete(srcKey);
+            tabEntries.delete(id);
+            if (lastActiveEditorId === id) lastActiveEditorId = null;
+            persistSession();
+            syncDock();
+        },
         render(pane, tab) { pane.classList.add('hwp-pane'); editors.get(id)?.dispose(); editors.set(id, new Editor(pane, tab, { ...src, name, id })); } });
+    if (!src.background) {
+        lastActiveEditorId = id;
+        editors.get(id)?.ensureLoaded();
+    }
+    persistSession();
+    return tab;
 }
 
 // 빈 문서 (제목·내용 한 줄씩, 한글 글꼴이 든 hwpx — 저장은 만든 문서로)
@@ -179,7 +250,22 @@ class Editor {
         this.scale = 1; this.cur = null; this.anchor = null; this.selPages = new Set();
         this.slots = []; this.history = []; this.future = []; this.rev = 0; this.revSeq = 0; this.savedRev = 0;
         this.build();
-        this.load().catch(e => { clear(this.desk, el('div.hwp-empty.err', e.message || String(e))); });
+        this.loadStarted = false;
+        if (!src.lazy) this.ensureLoaded();
+        else clear(this.desk, el('div.hwp-empty', '탭을 누르면 문서를 불러옵니다…'));
+    }
+
+    ensureLoaded() {
+        if (this.loadStarted) return;
+        this.loadStarted = true;
+        clear(this.desk, el('div.hwp-empty', '한글 엔진을 준비하는 중…'));
+        this.load().catch(e => {
+            const msg = e.message || String(e);
+            clear(this.desk, el('div.hwp-empty.err',
+                el('p', msg),
+                this.src.restored ? el('p.small.muted', '예전에 열어 두었던 파일이 옮겨졌거나 지워졌을 수 있어요.') : null,
+                this.src.restored ? el('button.btn.small', { type: 'button', onclick: () => this.tab.close() }, '이 탭 닫기') : null));
+        });
     }
 
     get dirty() { return this.rev !== this.savedRev; }
@@ -1119,7 +1205,10 @@ class Editor {
             if (r.doc) this.docId = r.doc;
             this.savedName = r.name;
             this.headName.textContent = r.name.replace(/\.hwpx?$/i, '');   // 제목줄·탭에 저장한 파일 이름
+            this.tab.setTitle(`✎ ${r.name}`);
             this.headWhere.textContent = r.where === 'folder' ? `업무 폴더${r.path.includes('/') ? ` › ${r.path.split('/').slice(0, -1).join(' › ')}` : ''}` : '만든 문서';
+            const nextEntry = entryAfterSave(r);
+            if (nextEntry) updateTabEntry(this.src.id, nextEntry);
             this.savedRev = rev;
             this.savedAt = { time: new Date(), auto };
             this.autoErr = null;
@@ -1590,4 +1679,24 @@ function syncDock() {
     const ed = id && editors.get(id);
     setDockHelper(ed ? ed.dockHelper() : null);
 }
-on('tab', () => syncDock());
+on('tab', id => {
+    const ed = id && editors.get(id);
+    if (ed) {
+        ed.ensureLoaded();
+        lastActiveEditorId = id;
+        persistSession();
+    } else if (id === 'menu' && activeTabInfo()?.view === 'documents') {
+        lastActiveEditorId = null;
+        persistSession();
+    }
+    syncDock();
+});
+window.addEventListener('beforeunload', e => {
+    for (const ed of editors.values()) {
+        if (ed.dirty || ed.pendingApply) {
+            e.preventDefault();
+            e.returnValue = '';
+            return;
+        }
+    }
+});

@@ -264,3 +264,28 @@ class HwpEditBigFileTests(HwpEditBase):
     def test_raw_only_on_allowed_path(self):
         st, r = self.post_raw({}, b"PK\x03\x04", path="/api/hwpedit/form-dir")
         self.assertEqual(st, 415)
+
+    def test_saved_folder_file_reopens_without_reindex(self):
+        """0.6.77: 편집기가 업무 폴더에 방금 저장한(_고침) 파일은 색인을 다시 만들기 전에도 다시 열리고 판 기록도 이어짐."""
+        rel = "2026학년도/과학과·협의회/2학기 협의회 회의록.hwpx"
+        edited = self.form + b"edited"
+        st, r = self.req("POST", "/api/hwpedit/save", {
+            "name": "2학기 협의회 회의록.hwpx",
+            "data": base64.b64encode(edited).decode(),
+            "path": rel,
+        })
+        self.assertEqual(st, 200, r)
+        saved_rel = r["path"]
+        self.assertEqual(saved_rel, "2026학년도/과학과·협의회/2학기 협의회 회의록_고침.hwpx")
+        # 색인을 다시 만들지 않은 상태에서 바로 다시 열기
+        st, data = self.raw("/api/hwpedit/file?path=" + quote(saved_rel))
+        self.assertEqual((st, data), (200, edited))
+        # 판 기록도 같은 문서 번호(doc)로 찾아짐
+        st, v = self.req("GET", "/api/hwpedit/versions?path=" + quote(saved_rel))
+        self.assertEqual(st, 200)
+        self.assertEqual(v["doc"], r["doc"])
+        # 편집기가 저장하지 않은 색인 밖 파일은 여전히 거절
+        put(self.root, "2026학년도/과학과·협의회/색인없는파일.hwpx", self.form)
+        st, _ = self.raw("/api/hwpedit/file?path=" + quote("2026학년도/과학과·협의회/색인없는파일.hwpx"))
+        self.assertEqual(st, 400)
+
