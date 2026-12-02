@@ -6,7 +6,7 @@
 //   파일 줄 두 번 누르기 = 원래 프로그램, [열기] = 앱 안에서 (한글은 한글 편집기, 그 밖은 앱 안 보기).
 import { api } from '../api.js';
 import { el, clear, guarded, toast } from '../ui.js';
-import { registerView, openTab } from '../shell.js';
+import { registerView, openTab, on } from '../shell.js';
 import { renderTidy } from './tidy.js';
 import { openHwpEditor } from './hwpedit.js';
 import { openFileView, openOriginal } from './fileview.js';
@@ -20,6 +20,8 @@ let hideHover = () => {};   // 커서 창 닫기 (탭을 닫을 때도)
 let curPop = null;
 // 0.6.59 가볍게: 마지막으로 받은 폴더 나무·파일 목록을 기억해 두었다가 탐색기를 다시 열면 바로 그리고, 새 답이 다르면 그때만 다시 그림
 const memo = { folders: null, files: new Map() };
+let onOpenedHook = null;   // 0.6.65 열어본 파일이 바뀌면 탐색기가 열려 있을 때 바로 갱신
+on('file-opened', () => { memo.folders = null; onOpenedHook?.(); });
 const CHUNK = 40;   // 긴 목록은 이만큼씩 그림 (아래로 내리면 이어서)
 // 화면을 굴리면 커서 창은 닫음 (창 안을 굴리는 것은 빼고)
 document.addEventListener('scroll', e => { if (curPop && !curPop.contains(e.target)) hideHover(); }, true);
@@ -49,12 +51,12 @@ try { const v = JSON.parse(localStorage.getItem(SORT_KEY) || 'null'); if (v && S
 const saveSort = () => { try { localStorage.setItem(SORT_KEY, JSON.stringify(sortBy)); } catch (e) { /* 그냥 지금만 */ } };
 // 연관된 파일 모두 보기처럼 화면에서 받은 목록을 바로 정렬할 때 (서버와 같은 규칙: 같으면 이름 순, 숫자는 크기대로)
 const collator = new Intl.Collator('ko', { numeric: true, sensitivity: 'base' });
-function sortList(list) {
-    const k = sortBy.key;
-    const val = f => k === 'mtime' ? f.mtime || 0 : k === 'size' ? f.size || 0 : k === 'ext' ? f.ext || '' : 0;
+function sortList(list, by = sortBy) {
+    const k = by.key;
+    const val = f => k === 'mtime' ? f.mtime || 0 : k === 'opened_at' ? f.opened_at || 0 : k === 'size' ? f.size || 0 : k === 'ext' ? f.ext || '' : 0;
     const out = [...list].sort((a, b) => collator.compare(a.name, b.name));
-    if (k === 'name') return sortBy.desc ? out.reverse() : out;
-    return out.sort((a, b) => { const x = val(a), y = val(b); const c = typeof x === 'string' ? collator.compare(x, y) : x - y; return sortBy.desc ? -c : c; });
+    if (k === 'name') return by.desc ? out.reverse() : out;
+    return out.sort((a, b) => { const x = val(a), y = val(b); const c = typeof x === 'string' ? collator.compare(x, y) : x - y; return by.desc ? -c : c; });
 }
 
 function dateText(ts) {
@@ -64,9 +66,26 @@ function dateText(ts) {
     return d.getFullYear() === now.getFullYear() ? `${d.getMonth() + 1}월 ${d.getDate()}일` : `${d.getFullYear()}년 ${d.getMonth() + 1}월 ${d.getDate()}일`;
 }
 
+// 0.6.65 열어본 시각: 방금 · 5분 전 · 오늘 14:20 · 어제 16:10 · 12월 1일
+function openedText(ts) {
+    if (!ts) return '';
+    const d = new Date(ts * 1000);
+    const now = new Date();
+    const diff = (now - d) / 1000;
+    if (diff >= 0 && diff < 60) return '방금';
+    if (diff >= 0 && diff < 3600) return `${Math.floor(diff / 60)}분 전`;
+    const hm = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+    const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    const startOfDay = new Date(d.getFullYear(), d.getMonth(), d.getDate());
+    const days = Math.round((startOfToday - startOfDay) / 86400000);
+    if (days === 0) return `오늘 ${hm}`;
+    if (days === 1) return `어제 ${hm}`;
+    return dateText(ts);
+}
+
 export function openFiles(opts = {}) {
     return openTab({ id: 'files', title: '파일 탐색기', menu: true, wide: true,
-        onClose: () => { clearInterval(poll); poll = null; gen++; hideHover(); },
+        onClose: () => { clearInterval(poll); poll = null; gen++; hideHover(); onOpenedHook = null; },
         render(pane) {
             const myGen = ++gen;
             const alive = () => myGen === gen;
@@ -79,6 +98,9 @@ export function openFiles(opts = {}) {
             let openPath = null;         // [참고] 펼친 파일
             let moreTags = false;
             let relFor = null;           // 커서 창 [자세히]: 이 파일과 연관된 파일 모두 보기 ({path, name}), 없으면 평소 폴더 보기
+            let recentMode = !!opts.recent;   // 0.6.65 왼쪽 '🕒 최근 열어본 파일' 선택 여부
+            let recentSort = { key: 'opened_at', desc: true };
+            let recentTop = null;        // '📚 전체' 첫 화면 맨 위에 작게 보여 줄 최근 5건
             let wrap = null;             // 만든 화면 (다른 메뉴에 갔다 오면 pane 이 비므로 붙어 있는지로 확인)
             const built = () => !!wrap && pane.contains(wrap) && inner.contains(wrap);
             // 0.6.43 위쪽 두 탭: 📁 폴더와 태그 | 🧹 정리 도우미 (정리 도우미는 색인 없이도 됨)
@@ -200,21 +222,33 @@ export function openFiles(opts = {}) {
 
             // ---------- 왼쪽: 폴더 나무 ----------
             const pick = (f, open = null) => {
-                folder = f; openPath = open; relFor = null;
+                recentMode = false; folder = f; openPath = open; relFor = null;
+                search.placeholder = '이 폴더에서 찾기 (이름·내용)';
                 const parts = f ? f.split('/') : [];   // 고른 폴더까지 위 폴더를 펴 둠 (펴고 접기는 그 뒤 선생님 마음대로)
                 parts.forEach((_, i) => expanded.add(parts.slice(0, i + 1).join('/')));
                 renderTree();
                 guarded(loadFiles)();
             };
+            const pickRecent = () => {
+                recentMode = true; folder = ''; tags = []; relFor = null; openPath = null;
+                search.placeholder = '열어본 파일에서 찾기 (이름·내용)';
+                renderTree();
+                guarded(loadFiles)();
+            };
             const renderTree = () => {
                 if (!tree) return;
-                const rows = [el(`button.fx-node${folder === '' ? '.on' : ''}`, { type: 'button', onclick: () => pick('') },
-                    el('span.fx-name', '📚 전체'), el('span.fx-n', tree.total.toLocaleString()))];
+                const rows = [
+                    el(`button.fx-node${!recentMode && folder === '' ? '.on' : ''}`, { type: 'button', onclick: () => pick('') },
+                        el('span.fx-name', '📚 전체'), el('span.fx-n', tree.total.toLocaleString())),
+                    el(`button.fx-node${recentMode ? '.on' : ''}`, { type: 'button', title: '최근 열어본 업무 폴더 파일', onclick: pickRecent },
+                        el('span.fx-name', '🕒 최근 열어본 파일'),
+                        tree.recent_count > 0 ? el('span.fx-n', tree.recent_count.toLocaleString()) : null),
+                ];
                 const walk = (nodes, depth) => {
                     for (const n of nodes) {
                         const open = expanded.has(n.path);
                         const has = n.children.length > 0;
-                        rows.push(el(`div.fx-row${folder === n.path ? '.on' : ''}`, { style: `padding-left: ${8 + depth * 16}px` },
+                        rows.push(el(`div.fx-row${!recentMode && folder === n.path ? '.on' : ''}`, { style: `padding-left: ${8 + depth * 16}px` },
                             has ? el('button.fx-tw', { type: 'button', 'aria-label': open ? '접기' : '펴기', onclick: () => {
                                 if (open) expanded.delete(n.path); else expanded.add(n.path);
                                 renderTree();
@@ -230,8 +264,10 @@ export function openFiles(opts = {}) {
 
             // ---------- 왼쪽: 태그로 좁히기 ----------
             const toggleTag = t => {
+                recentMode = false;
                 tags = tags.includes(t) ? tags.filter(x => x !== t) : [...tags, t].slice(-6);
                 openPath = null; relFor = null;
+                renderTree();
                 guarded(loadFiles)();
             };
             const renderTags = top => {
@@ -245,21 +281,36 @@ export function openFiles(opts = {}) {
                     !top.length && !tags.length && el('p.small.muted', '이 폴더 파일에는 아직 태그가 없습니다'));
             };
 
+            // ---------- 열어본 목록에서 빼기·비우기 (0.6.65) ----------
+            const dropRecent = path => guarded(async e => {
+                e.stopPropagation();
+                hideHover();
+                if (!path && !window.confirm('최근 열어본 파일 목록을 모두 비울까요?\n(실제 파일은 지워지지 않습니다)')) return;
+                await api.del(path ? `/api/filetags/recent?path=${encodeURIComponent(path)}` : '/api/filetags/recent');
+                memo.folders = null;
+                if (tree) { tree.recent_count = path ? Math.max(0, (tree.recent_count || 1) - 1) : 0; renderTree(); }
+                recentTop = null;
+                await loadFiles();
+            });
+
             // ---------- 가운데: 파일 ----------
-            // 0.6.63 한 줄 목록 (선생님 "필요한 정보 위주로", 시안 A): 이름 | 수정한 날짜 | 종류 | 크기.
+            // 0.6.63 한 줄 목록 (선생님 "필요한 정보 위주로", 시안 A): 이름 | 수정한 날짜(또는 열어본 때) | 종류 | 크기.
             // 단추는 커서를 올린 줄(또는 펼친 줄)에만. 태그·비슷한 파일은 커서 풍선에. 다른 폴더 파일이면 이름 옆에 폴더를 흐리게
-            const fileRow = (f, past) => {
-                const here = (folder || '') === (f.dir || '');
+            const fileRow = (f, past, optsRow = {}) => {
+                const isRecent = !!optsRow.recent;
+                const here = !isRecent && (folder || '') === (f.dir || '');
+                const when = isRecent ? openedText(f.opened_at) : dateText(f.mtime);
+                const whenTitle = isRecent && f.opened_at ? `열어본 때: ${new Date(f.opened_at * 1000).toLocaleString('ko-KR')}${f.open_count > 1 ? ` (${f.open_count}번)` : ''}` : '';
                 const row = el(`div.fx-file.fl${openPath === f.path ? '.open' : ''}`,
                     el('div.fl-row', { title: '두 번 누르면 원래 프로그램으로 · 커서를 올려 두면 비슷한 파일',
                         ondblclick: openNative(f),
                         onmouseenter: e => hover(f, e.currentTarget), onmouseleave: leavePop },
                         el('div.fl-name', fileIcon(f.ext),
                             el('span.fl-text', { title: f.path }, f.name,
-                                !here && f.dir ? el('span.fl-dir', ` ${(folder && f.dir.startsWith(folder + '/') ? f.dir.slice(folder.length + 1) : f.dir).replace(/\//g, ' › ')}`) : null),
+                                !here && f.dir ? el('span.fl-dir', ` ${(folder && !isRecent && f.dir.startsWith(folder + '/') ? f.dir.slice(folder.length + 1) : f.dir).replace(/\//g, ' › ')}`) : null),
                             past ? el('span.fx-past', '작년') : null,
                             f.error ? el('span.fl-warn', { title: '내용을 못 읽어 찾기·태그에서 빠질 수 있음' }, '⚠') : null),
-                        el('span.fl-c', dateText(f.mtime)),
+                        el('span.fl-c', { title: whenTitle }, when),
                         el('span.fl-c', kindText(f.ext)),
                         el('span.fl-c.fl-r', sizeText(f.size)),
                         el('div.fl-acts',
@@ -269,7 +320,9 @@ export function openFiles(opts = {}) {
                             el('button.btn.small.fx-ref', { type: 'button', 'aria-expanded': String(openPath === f.path), title: '내용 요약·태그 고치기',
                                 ondblclick: e => e.stopPropagation(),
                                 onclick: e => { e.stopPropagation(); hideHover(); toggleDetail(row, f.path); } },
-                                openPath === f.path ? '접기' : '참고'))));
+                                openPath === f.path ? '접기' : '참고'),
+                            isRecent && el('button.icon-btn.fl-drop', { type: 'button', title: '열어본 목록에서 빼기 (파일은 그대로)', 'aria-label': '목록에서 빼기',
+                                ondblclick: e => e.stopPropagation(), onclick: dropRecent(f.path) }, '✕'))));
                 row.dataset.path = f.path;
                 if (openPath === f.path) row.append(detailBox(f.path));
                 return row;
@@ -289,7 +342,7 @@ export function openFiles(opts = {}) {
                 if (on) setOpen(row, true);
             };
             // 긴 목록은 CHUNK 개씩: 처음엔 위쪽만 그리고, 아래 끝이 보이면 이어서 (펼친 파일까지는 처음에 그림)
-            const rowsOf = (files, past) => {
+            const rowsOf = (files, past, optsRow = {}) => {
                 const box = el('div.fx-rows');
                 let i = 0;
                 const upto = Math.max(CHUNK, openPath ? files.findIndex(f => f.path === openPath) + 1 : 0);
@@ -297,7 +350,7 @@ export function openFiles(opts = {}) {
                 const add = n => {
                     const end = Math.min(files.length, i + n);
                     const frag = document.createDocumentFragment();
-                    for (; i < end; i++) frag.append(fileRow(files[i], past === 'rel' ? files[i].past_same_work : past));
+                    for (; i < end; i++) frag.append(fileRow(files[i], past === 'rel' ? files[i].past_same_work : past, optsRow));
                     box.insertBefore(frag, more.isConnected ? more : null);
                     if (i >= files.length) { more.remove(); io?.disconnect(); }
                 };
@@ -350,18 +403,23 @@ export function openFiles(opts = {}) {
                 clear(crumb, items);
             };
 
-            // 목록 머리글: 이름 | 수정한 날짜 | 종류 | 크기 (누르면 그 기준, 다시 누르면 반대로)
-            const sortHead = () => el('div.fl-head', { role: 'toolbar', 'aria-label': '정렬 (머리글을 누르면 그 순서로)' },
-                SORT_COLS.map(([key, label, firstDesc]) => {
-                    const on = sortBy.key === key;
-                    return el(`button.fl-hbtn${on ? '.on' : ''}${key === 'size' ? '.fl-r' : ''}`, { type: 'button', 'aria-pressed': String(on),
-                        title: on ? '한 번 더 누르면 반대 순서로' : `${label} 순으로`,
-                        onclick: () => {
-                            sortBy = on ? { key, desc: !sortBy.desc } : { key, desc: firstDesc };
-                            saveSort();
-                            guarded(loadFiles)();
-                        } }, label, on ? el('span.fx-arrow', sortBy.desc ? ' ▼' : ' ▲') : null);
-                }), el('span'));
+            // 목록 머리글: 이름 | 수정한 날짜(또는 열어본 때) | 종류 | 크기 (누르면 그 기준, 다시 누르면 반대로)
+            const RECENT_COLS = [['name', '이름', false], ['opened_at', '열어본 때', true], ['ext', '종류', false], ['size', '크기', true]];
+            const sortHead = (forRecent = false) => {
+                const cols = forRecent ? RECENT_COLS : SORT_COLS;
+                const cur = forRecent ? recentSort : sortBy;
+                return el('div.fl-head', { role: 'toolbar', 'aria-label': '정렬 (머리글을 누르면 그 순서로)' },
+                    cols.map(([key, label, firstDesc]) => {
+                        const on = cur.key === key;
+                        return el(`button.fl-hbtn${on ? '.on' : ''}${key === 'size' ? '.fl-r' : ''}`, { type: 'button', 'aria-pressed': String(on),
+                            title: on ? '한 번 더 누르면 반대 순서로' : `${label} 순으로`,
+                            onclick: () => {
+                                if (forRecent) recentSort = on ? { key, desc: !recentSort.desc } : { key, desc: firstDesc };
+                                else { sortBy = on ? { key, desc: !sortBy.desc } : { key, desc: firstDesc }; saveSort(); }
+                                guarded(loadFiles)();
+                            } }, label, on ? el('span.fx-arrow', cur.desc ? ' ▼' : ' ▲') : null);
+                    }), el('span'));
+            };
 
             // 커서 창 [자세히]: 이 파일과 연관된 파일 모두 (정렬은 위 머리글대로). [← 돌아가기]로 원래 폴더 보기
             const loadRelated = async () => {
@@ -374,26 +432,62 @@ export function openFiles(opts = {}) {
                 clear(listBox, el('div.card.fx-card', sortHead(), r.files.length ? rowsOf(sortList(r.files), 'rel') : el('div.empty', '연관된 파일이 없습니다')));
             };
 
+            // 0.6.65 최근 열어본 파일 전체 보기 (왼쪽 '🕒 최근 열어본 파일')
+            const loadRecent = async () => {
+                const mine = ++seq;
+                const q = search.value.trim();
+                const r = await api.get(`/api/filetags/recent?${new URLSearchParams({ q, limit: '50' })}`);
+                if (!alive() || mine !== seq || !recentMode) return;
+                tidyBtn.hidden = true;
+                if (!q && tree && tree.recent_count !== r.total) { tree.recent_count = r.total; renderTree(); }
+                clear(crumb,
+                    el('b', '🕒 최근 열어본 파일'),
+                    el('span.muted', ` · ${r.total.toLocaleString()}개`),
+                    r.total > 0 && !q ? el('button.btn.small.fx-recent-clear', { type: 'button', onclick: dropRecent(null) }, '기록 비우기') : null);
+                clear(listBox, el('div.card.fx-card',
+                    r.files.length > 0 && sortHead(true),
+                    r.files.length ? rowsOf(sortList(r.files, recentSort), false, { recent: true })
+                        : el('div.empty', q ? '찾는 말이 든 열어본 파일이 없습니다' : '아직 열어본 파일이 없습니다. 파일에서 [열기]를 누르거나 두 번 눌러 열면 여기에 남습니다.')));
+            };
+
+            const recentPreviewCard = () => {
+                if (folder || tags.length || search.value.trim() || !recentTop?.files?.length) return null;
+                return el('div.card.fx-card.fx-recentcard',
+                    el('div.fx-recent-head',
+                        el('h4', `🕒 최근 열어본 파일`),
+                        el('button.fx-link.small', { type: 'button', onclick: pickRecent },
+                            recentTop.total > recentTop.files.length ? `모두 보기 (${recentTop.total}) ›` : '전체 목록 ›')),
+                    recentTop.files.map(f => fileRow(f, false, { recent: true })));
+            };
+
             const loadFiles = async () => {
                 if (!state?.index?.files) return;
                 if (relFor) return loadRelated();
+                if (recentMode) return loadRecent();
                 const qs = new URLSearchParams({ folder, tags: tags.join('\n'), q: search.value.trim(), include: openPath || '', sort: sortBy.key, desc: sortBy.desc ? '1' : '0' }).toString();
                 const mine = ++seq;
                 const old = memo.files.get(qs);
                 if (old) draw(old.r);   // 기억해 둔 것을 먼저 (새 답이 같으면 다시 그리지 않음)
-                const r = await api.get(`/api/filetags/files?${qs}`);
+                const wantTop = !folder && !tags.length && !search.value.trim();
+                const [r, rec] = await Promise.all([
+                    api.get(`/api/filetags/files?${qs}`),
+                    wantTop ? api.get('/api/filetags/recent?limit=5').catch(() => null) : Promise.resolve(null),
+                ]);
                 if (!alive() || mine !== seq) return;   // 닫은 화면이거나 더 새 요청이 있음
+                const recChanged = wantTop && rec && JSON.stringify(rec) !== JSON.stringify(recentTop);
+                if (wantTop && rec) recentTop = rec;
                 const sig = JSON.stringify(r);
                 memo.files.delete(qs);
                 memo.files.set(qs, { r, sig });
                 if (memo.files.size > 30) memo.files.delete(memo.files.keys().next().value);
-                if (old && old.sig === sig) return;
+                if (old && old.sig === sig && !recChanged) return;
                 draw(r);
             };
             const draw = r => {
                 renderCrumb(r);
                 renderTags(r.top_tags || []);
                 clear(listBox,
+                    recentPreviewCard(),
                     el('div.card.fx-card', r.files.length > 0 && sortHead(), r.files.length ? rowsOf(r.files, false) : el('div.empty', search.value.trim() ? '찾는 말이 든 파일이 없습니다' : '이 폴더에 파일이 없습니다'),
                         r.total > r.files.length && el('p.small.muted', `${sortBy.key === 'mtime' && sortBy.desc ? '최근' : '앞'} ${r.files.length}개만 보입니다. 폴더나 태그를 골라 좁혀 보세요.`)),
                     r.past && el('div.card.fx-card.fx-pastcard',
@@ -488,6 +582,12 @@ export function openFiles(opts = {}) {
                     el('aside.card.fx-side', el('h3', '업무 폴더'), treeBox, tagBox, statusBox),
                     el('section.fx-center', el('div.fx-top', crumb, tidyBtn, search), listBox));
                 clear(inner, wrap);
+            };
+
+            onOpenedHook = () => {
+                if (!alive() || !built() || view !== 'browse') return;
+                api.get('/api/filetags/folders').then(t => { if (alive()) { tree = t; renderTree(); } }).catch(() => {});
+                if (recentMode || (!folder && !tags.length && !search.value.trim() && !relFor)) guarded(loadFiles)();
             };
 
             guarded(refresh)();
