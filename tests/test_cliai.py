@@ -94,6 +94,21 @@ class CliTests(unittest.TestCase):
                 with self.assertRaisesRegex(ai.AIError, "오지 않아"):
                     self.ask()
             self.assertEqual(providers.list_models(self.env.config, "claude_cli"), ["sonnet", "opus", "haiku"])
+        # 0.6.73: TERM=dumb 경고의 'limited' 를 이용 한도로 오인하거나 진짜 오류 줄을 가리지 않음
+        warn_and_err = (
+            "Warning: Basic terminal detected (TERM=dumb). Visual rendering will be limited.\n"
+            "Error: This Google account requires GOOGLE_CLOUD_PROJECT to continue."
+        )
+        with patch("desk.cliai.find", return_value="gemini"), patch("desk.cliai.GAP_SECONDS", 0), \
+                patch("desk.cliai._run", return_value=done("", 1, warn_and_err)) as run:
+            with self.assertRaises(ai.AIError) as cm:
+                cliai.ask("gemini_cli", "", "연결 확인", "시스템")
+            msg = str(cm.exception)
+            self.assertNotIn("이용 한도", msg)
+            self.assertIn("GOOGLE_CLOUD_PROJECT", msg)
+            self.assertIn("API 키", msg)
+            self.assertEqual(run.call_args.kwargs["env"].get("NO_COLOR"), "1")
+            self.assertNotEqual(run.call_args.kwargs["env"].get("TERM"), "dumb")
 
     def test_config_accepts_cli_provider_and_model(self):
         self.env.config.update({"ai_provider": "gemini_cli", "ai_gemini_cli_model": "gemini-2.5-flash"})

@@ -376,9 +376,9 @@ function aiFlow() {
         const g = s.ai_provider || 'claude_cli';
         const row = (a, b, c) => [el('div', a), el('div', b), el('div', c)];
         clear(box, el('div.h', '이 기능은'), el('div.h', '여기로 보냅니다'), el('div.h', '개인정보'),
-            ...row('쪽지·공문·브리핑 요약, AI 검색, 문서 작성, 파일 정리, 통화 문자 요약, 채팅(화면 같이)', el('b', WORK_NAMES[w] || w), guard),
-            ...row('AI 질문 화면 · 텔레그램 /ask · 채팅(화면 끔)', el('b', GENERAL_NAMES[g] || g), g === 'local' || g === 'browser' ? 'PC 밖으로 안 나감' : '보낼 때마다 확인'),
-            el('div.foot', '돌아온 답의 [학생1] 같은 자리표는 이 PC 안에서 원래 이름으로 되돌려 보여 드립니다. 사진 속 글 읽기는 고급의 로컬 AI 가 있을 때만 됩니다.'));
+            ...row('업무 기능 (쪽지·공문·브리핑 요약, AI 검색, 문서 작성, 파일 정리, 통화·문자 요약, 자료 붙인 채팅)', el('b', WORK_NAMES[w] || w), guard),
+            ...row('일반 질문 (AI 질문 화면 · 텔레그램 /ask · 자료 없이 묻는 채팅)', el('b', GENERAL_NAMES[g] || g), g === 'local' || g === 'browser' ? 'PC 밖으로 안 나감' : '학교 자료 안 붙임 · 보낼 때마다 확인'),
+            el('div.foot', '답변의 [학생1] 같은 표시는 이 PC 안에서 원래 이름으로 되돌려 보여 드립니다. 사진 속 글자 읽기는 아래 고급의 LM Studio 가 켜져 있을 때만 됩니다.'));
     };
     draw();
     on('settings', () => { if (box.isConnected) draw(); });
@@ -515,7 +515,7 @@ function aiLocalAdvanced(pane) {
 function aiBuild(pane) {
     return [
         el('div.ai-block',
-            checkField('ai_enabled', 'AI 쓰기', '요약·AI 검색·문서 작성·채팅(화면 같이)·파일 정리 AI 를 모두 이 스위치로 켜고 끕니다.'),
+            checkField('ai_enabled', 'AI 쓰기', '요약·AI 검색·문서 작성·파일 정리·자료 붙인 채팅을 이 스위치로 한 번에 켜고 끕니다.'),
             item('AI 보내는 곳 개인정보 표', aiFlow())),
         aiBlock('①', '업무자료 AI', '쪽지·공문·학교 자료를 읽는 AI 입니다. 처음이면 CLI [연결] 을 누르거나 API 키를 넣으세요.', aiWork(pane)),
         aiBlock('②', '보내기 전 개인정보 가리기', '',
@@ -673,7 +673,7 @@ const GROUPS = [
         ],
     },
     {
-        id: 'ai', icon: '🤖', title: 'AI', desc: '쪽지·공문 요약, AI 검색, 문서 작성, 채팅에 쓸 AI 와 보내기 전 개인정보 가리기 (선택)',
+        id: 'ai', icon: '🤖', title: 'AI', desc: '쪽지·공문 요약, AI 검색, 문서 작성, 채팅에 쓸 AI 설정 (개인정보는 보낼 때 자동으로 가림)',
         status: s => (s.ai_enabled ? `켜짐 · ${WORK_NAMES[s.ai_work_provider || 'claude_cli'] || ''}${s.ai_work_provider !== 'local' && s.ai_local_guard ? ' · 로컬 거치기' : ''}` : '꺼짐'),
         build: (st, pane) => aiBuild(pane),
     },

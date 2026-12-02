@@ -140,13 +140,29 @@ def _run(cmd, *, input, timeout, cwd, env):  # noqa: A002 (subprocess.run 과 �
     return subprocess.CompletedProcess(cmd, proc.returncode, out, err)
 
 
+_BENIGN_LINE = re.compile(
+    r"^(?:Warning:\s*Basic terminal detected|Loaded cached credentials|\(node:\d+\)\s*\[|\(Use `node --trace-)",
+    re.I,
+)
+_QUOTA_ERR = re.compile(r"\b(?:rate[\s_-]?limit|usage[\s_-]?limit|limit\s+exceeded|quota|429|resource_exhausted|too many requests)\b", re.I)
+
+
+def _error_summary(err):
+    """경고 줄(터미널·Node 안내 등)은 건너뛰고 실제 오류 줄 최대 2줄(300자)을 뽑음."""
+    lines = [ln.strip() for ln in err.splitlines() if ln.strip()]
+    useful = [ln for ln in lines if not _BENIGN_LINE.search(ln)]
+    picked = useful or lines
+    return " / ".join(picked[:2])[:300]
+
+
 def ask(provider, model, question, system, timeout=TIMEOUT):
     global _last_end, _plain_claude
     path = need(provider)
     cmd = command(provider, path, model)
     prompt = f"{system}\n\n{question}\n"
     from . import cliconnect
-    env = {**cliconnect.env(), "TERM": "dumb"}   # 업무 데스크가 받아 둔 Node 도 찾게
+    # 0.6.73 TERM=dumb 는 Gemini CLI 에서 'Basic terminal detected' 경고를 띄우므로 대신 NO_COLOR=1 만 사용
+    env = {**cliconnect.env(), "NO_COLOR": "1"}   # 업무 데스크가 받아 둔 Node 도 찾게
     label = TOOLS[provider][1]
     if not _RUN_LOCK.acquire(timeout=WAIT_LIMIT):
         raise ai.AIError(f"다른 {label} 질문이 오래 걸려 이 질문은 멈췄습니다. 잠시 뒤 다시 해 보세요.")
@@ -172,13 +188,15 @@ def ask(provider, model, question, system, timeout=TIMEOUT):
         return ask(provider, model, question, system, timeout=timeout)
     if r.returncode != 0 or not out:
         err = ANSI.sub("", (r.stderr or "") + "\n" + (r.stdout or "")).strip()
-        hint = "로그인"
-        low = err.lower()
-        if "model" in low and ("not found" in low or "invalid" in low or "unknown" in low or "not supported" in low):
-            hint = "모델 이름"
-        elif "limit" in low or "quota" in low or "429" in low:
-            hint = "이용 한도"
-        first = next((line for line in err.splitlines() if line.strip()), "")[:200]
-        raise ai.AIError(f"{label} 가 답하지 못했습니다 (종료 코드 {r.returncode}). {hint}을 확인하세요."
-                         + (f"\nCLI 메시지: {first}" if first else ""))
+        summary = _error_summary(err)
+        low = summary.lower() or err.lower()
+        hint = "로그인 상태를 확인하세요."
+        if "google_cloud_project" in low or "antigravity" in low:
+            hint = "이 구글 계정에서는 Gemini CLI 무료 로그인 대신 Gemini API 키나 다른 AI 를 써야 할 수 있습니다."
+        elif "model" in low and ("not found" in low or "invalid" in low or "unknown" in low or "not supported" in low):
+            hint = "모델 이름을 확인하세요."
+        elif _QUOTA_ERR.search(low):
+            hint = "이용 한도를 확인하세요."
+        raise ai.AIError(f"{label} 가 답하지 못했습니다 (종료 코드 {r.returncode}). {hint}"
+                         + (f"\nCLI 메시지: {summary}" if summary else ""))
     return out
