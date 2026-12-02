@@ -49,7 +49,18 @@ function holdsTable(doc, sec, para) {
     try { return JSON.parse(doc.getTableCellBboxes(sec, para, 0, 0)).length > 0; } catch { return false; }
 }
 
-export function insert(doc, pos, text) {
+export function flushPagination(doc) {
+    if (typeof doc?.flushDeferredPagination !== 'function') return;
+    try { doc.flushDeferredPagination(); } catch { /* 이미 정리됨 */ }
+}
+
+export function insert(doc, pos, text, opt = {}) {
+    if (opt.deferred && pos.cell && pos.cell.path.length === 1 && typeof doc.insertTextInCellDeferredPagination === 'function') {
+        const c = pos.cell.path[0];
+        const r = ok(doc.insertTextInCellDeferredPagination(pos.sec, pos.cell.pp, c.controlIndex, c.cellIndex, c.cellParaIndex, pos.off, text));
+        if (r.cellFlowChanged) flushPagination(doc);
+        return { ...pos, off: r.charOffset ?? pos.off + text.length, _deferred: !r.cellFlowChanged };
+    }
     const r = ok(pos.cell ? doc.insertTextInCellByPath(pos.sec, pos.cell.pp, J(pos.cell.path), pos.off, text)
         : doc.insertText(pos.sec, pos.para, pos.off, text));
     return { ...pos, off: r.charOffset ?? pos.off + text.length };
@@ -66,8 +77,14 @@ export function split(doc, pos) {
 }
 
 // Backspace: 앞 글자 지우기, 문단 맨 앞이면 앞 문단에 붙이기. 바뀐 것이 없으면 null
-export function backspace(doc, pos) {
+export function backspace(doc, pos, opt = {}) {
     if (pos.off > 0) {
+        if (opt.deferred && pos.cell && pos.cell.path.length === 1 && typeof doc.deleteTextInCellDeferredPagination === 'function') {
+            const c = pos.cell.path[0];
+            const r = ok(doc.deleteTextInCellDeferredPagination(pos.sec, pos.cell.pp, c.controlIndex, c.cellIndex, c.cellParaIndex, pos.off - 1, 1));
+            if (r.cellFlowChanged) flushPagination(doc);
+            return { ...pos, off: pos.off - 1, _deferred: !r.cellFlowChanged };
+        }
         ok(pos.cell ? doc.deleteTextInCellByPath(pos.sec, pos.cell.pp, J(pos.cell.path), pos.off - 1, 1)
             : doc.deleteText(pos.sec, pos.para, pos.off - 1, 1));
         return { ...pos, off: pos.off - 1 };
@@ -85,9 +102,15 @@ export function backspace(doc, pos) {
 }
 
 // Delete: 뒤 글자 지우기, 문단 끝이면 다음 문단을 붙이기
-export function del(doc, pos) {
+export function del(doc, pos, opt = {}) {
     const len = paraLen(doc, pos);
     if (pos.off < len) {
+        if (opt.deferred && pos.cell && pos.cell.path.length === 1 && typeof doc.deleteTextInCellDeferredPagination === 'function') {
+            const c = pos.cell.path[0];
+            const r = ok(doc.deleteTextInCellDeferredPagination(pos.sec, pos.cell.pp, c.controlIndex, c.cellIndex, c.cellParaIndex, pos.off, 1));
+            if (r.cellFlowChanged) flushPagination(doc);
+            return { ...pos, _deferred: !r.cellFlowChanged };
+        }
         ok(pos.cell ? doc.deleteTextInCellByPath(pos.sec, pos.cell.pp, J(pos.cell.path), pos.off, 1)
             : doc.deleteText(pos.sec, pos.para, pos.off, 1));
         return { ...pos };

@@ -85,3 +85,108 @@ test('여러 쪽 SVG 의 자르기 틀 id 가 겹치지 않게 (표 칸 글 잘�
     const rawIds = raw.flatMap(s => [...s.matchAll(/\bid="([^"]+)"/g)].map(m => m[1]));
     assert.ok(new Set(rawIds).size < rawIds.length);
 });
+
+test('0.6.67 드래그 선택(selection.js): 범위 정규화·글자 읽기·지우기·글자 모양·단어/문단/전체 선택', async () => {
+    const S = await import('../web/js/hwp/selection.js');
+    // 가짜 rhwp 문서(본문 2문단 + 표 칸 2문단)로 엔진 없이도 CI 에서 바로 검증
+    const body = ['가을 체험학습 안내', '일시: 10월 15일 과학관'];
+    const cellParas = ['과학관 2층', '준비물 필기도구'];
+    const formatted = [];
+    const doc = {
+        getParagraphCount: () => body.length,
+        getParagraphLength: (s, p) => body[p].length,
+        getTextRange: (s, p, o, n) => body[p].slice(o, o + n),
+        deleteText: (s, p, o, n) => { body[p] = body[p].slice(0, o) + body[p].slice(o + n); return '{"ok":true}'; },
+        deleteRange: (s, sp, so, ep, eo) => {
+            body[sp] = body[sp].slice(0, so) + body[ep].slice(eo);
+            body.splice(sp + 1, ep - sp);
+            return JSON.stringify({ ok: true, paraIdx: sp, charOffset: so });
+        },
+        applyCharFormat: (s, p, so, eo, json) => { formatted.push(['body', p, so, eo, JSON.parse(json)]); return '{"ok":true}'; },
+        getSelectionRects: (s, sp, so, ep, eo) => JSON.stringify([{ pageIndex: 0, x: 10, y: 20, width: 60, height: 14, sp, so, ep, eo }]),
+        getCellParagraphCountByPath: () => cellParas.length,
+        getCellParagraphLengthByPath: (s, pp, pj) => cellParas[JSON.parse(pj)[0].cellParaIndex].length,
+        getTextInCellByPath: (s, pp, pj, o, n) => cellParas[JSON.parse(pj)[0].cellParaIndex].slice(o, o + n),
+        deleteTextInCellByPath: (s, pp, pj, o, n) => {
+            const i = JSON.parse(pj)[0].cellParaIndex;
+            cellParas[i] = cellParas[i].slice(0, o) + cellParas[i].slice(o + n);
+            return '{"ok":true}';
+        },
+        deleteRangeInCellByPath: (s, pp, pj, sp, so, ep, eo) => {
+            cellParas[sp] = cellParas[sp].slice(0, so) + cellParas[ep].slice(eo);
+            cellParas.splice(sp + 1, ep - sp);
+            return JSON.stringify({ ok: true, paraIdx: sp, charOffset: so });
+        },
+        applyCharFormatInCellByPath: (s, pp, pj, so, eo, json) => {
+            formatted.push(['cell', JSON.parse(pj)[0].cellParaIndex, so, eo, JSON.parse(json)]);
+            return '{"ok":true}';
+        },
+        getSelectionRectsInCellByPath: () => JSON.stringify([{ pageIndex: 0, x: 30, y: 40, width: 40, height: 14 }]),
+    };
+
+    const a = { sec: 0, para: 1, off: 4, cell: null };
+    const b = { sec: 0, para: 0, off: 3, cell: null };
+    // 역방향 드래그도 시작 ≤ 끝으로 정렬
+    const rng = S.normalize(a, b);
+    assert.deepEqual([rng.start.para, rng.start.off, rng.end.para, rng.end.off], [0, 3, 1, 4]);
+    assert.equal(S.selectedText(doc, a, b), '체험학습 안내\n일시: ');
+    assert.equal(S.rects(doc, a, b).length, 1);
+
+    // 선택 범위에만 진하게 적용
+    assert.equal(S.applyCharRange(doc, a, b, { bold: true }), true);
+    assert.deepEqual(formatted, [['body', 0, 3, 10, { bold: true }], ['body', 1, 0, 4, { bold: true }]]);
+
+    // 두 번 클릭 낱말 선택 · 세 번 클릭 문단 선택 · Ctrl+A 전체 선택
+    const wr = S.wordRange(doc, { sec: 0, para: 0, off: 4, cell: null });
+    assert.equal(S.selectedText(doc, wr.anchor, wr.caret), '체험학습');
+    const pr = S.paraRange(doc, { sec: 0, para: 0, off: 4, cell: null });
+    assert.equal(S.selectedText(doc, pr.anchor, pr.caret), '가을 체험학습 안내');
+    const ar = S.allRange(doc, { sec: 0, para: 0, off: 0, cell: null });
+    assert.equal(S.selectedText(doc, ar.anchor, ar.caret), '가을 체험학습 안내\n일시: 10월 15일 과학관');
+
+    // 본문 여러 문단 범위 지우기
+    const afterDel = S.deleteSelection(doc, a, b);
+    assert.deepEqual([afterDel.para, afterDel.off], [0, 3]);
+    assert.deepEqual(body, ['가을 10월 15일 과학관']);
+
+    // 표 칸 안 선택·지우기, 서로 다른 표 칸은 묶이지 않음
+    const c1 = { sec: 0, para: 2, off: 0, cell: { pp: 2, path: [{ controlIndex: 0, cellIndex: 1, cellParaIndex: 0 }] } };
+    const c2 = { sec: 0, para: 2, off: 3, cell: { pp: 2, path: [{ controlIndex: 0, cellIndex: 1, cellParaIndex: 1 }] } };
+    const otherCell = { sec: 0, para: 2, off: 1, cell: { pp: 2, path: [{ controlIndex: 0, cellIndex: 2, cellParaIndex: 0 }] } };
+    assert.equal(S.sameContainer(c1, c2), true);
+    assert.equal(S.sameContainer(c1, otherCell), false);
+    assert.equal(S.normalize(c1, otherCell), null);
+    assert.equal(S.selectedText(doc, c1, c2), '과학관 2층\n준비물');
+    S.deleteSelection(doc, c1, c2);
+    assert.deepEqual(cellParas, [' 필기도구']);
+});
+
+test('0.6.67 표 칸 빠른 입력: 지연 페이지네이션 사용 및 흐름 변화 시 자동 flush', () => {
+    let flushed = 0;
+    const calls = [];
+    const doc = {
+        insertTextInCellDeferredPagination: (s, pp, ci, cell, cp, off, t) => {
+            calls.push(['ins', t]);
+            return JSON.stringify({ ok: true, charOffset: off + t.length, cellFlowChanged: t === '줄바뀜' });
+        },
+        deleteTextInCellDeferredPagination: (s, pp, ci, cell, cp, off) => {
+            calls.push(['del', off]);
+            return JSON.stringify({ ok: true, charOffset: off, cellFlowChanged: false });
+        },
+        flushDeferredPagination: () => { flushed += 1; return '{"pageCount":1}'; },
+    };
+    const pos = { sec: 0, para: 1, off: 0, cell: { pp: 1, path: [{ controlIndex: 0, cellIndex: 0, cellParaIndex: 0 }] } };
+    const p1 = C.insert(doc, pos, '가', { deferred: true });
+    assert.equal(p1.off, 1);
+    assert.equal(p1._deferred, true);
+    assert.equal(flushed, 0);
+    // 줄 높이가 바뀌면(cellFlowChanged) 즉시 flush
+    const p2 = C.insert(doc, p1, '줄바뀜', { deferred: true });
+    assert.equal(p2._deferred, false);
+    assert.equal(flushed, 1);
+    const p3 = C.backspace(doc, p2, { deferred: true });
+    assert.equal(p3.off, 3);
+    assert.equal(p3._deferred, true);
+    C.flushPagination(doc);
+    assert.equal(flushed, 2);
+});

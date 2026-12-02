@@ -390,3 +390,13 @@
 - `chat_log` 표에 `doc_key`·`doc_title` 열을 안전하게 추가(`ALTER TABLE`, 예전 대화는 `doc_key=''` 일반 대화로 유지). 한글 편집기·앱 안 파일 보기·수신함 문서 탭이 `tab.doc` 를 들고 있어 탭 전환(`on('tab')`) 시 그 문서의 대화로 자동 전환(`web/js/aidock-docs.js`).
 - 파일 정리로 파일이 옮겨지면 `filetags.rename_path` 가 `sidechat.rename_doc` 을 불러 대화·공유 연결도 새 경로로 따라감.
 - 겹치는 태그 공유: 업무 폴더 파일의 `file_tags`(숨김·`year` 제외)가 겹치고 대화가 저장된 다른 문서를 `sidechat.related_chats` 로 찾음. 자동으로 섞지 않고, 선생님이 필요한 대화만 [함께 참고](`POST /api/ai/chat/share`, `chat_shares` 표, 문서당 최대 3개)를 켠 경우에만 업무자료 AI(`POST /api/ai/chat`) 프롬프트에 붙여 보내며, `sidechat.ask` → `ai.ask` (`desk/privacy.py`)에서 학생 이름·개인정보를 가림. 일반 질문(외부 AI)에는 절대 보내지 않음.
+
+## 한글 편집기 속도 개선 + 드래그 선택 (0.6.67, 선생님 2026-12-02 "문서 프로그램 반응이 너무 느려", "드래그 기능도 없어")
+- **속도 개선**:
+  - `.hwp-inner` 안을 `.hwp-svg` · `.hwp-hits` · `.hwp-sels` 세 층으로 분리. 타이핑 중(`opt.fast`)에는 `fillHits`(`pageSlots` JSON 파싱 + `.hwp-hit` DOM 재생성)·`mark`·`refreshTools`·`syncDock`·`renderList` 를 건너뛰고 바뀐 쪽 `.hwp-svg` 와 커서만 즉시 갱신한 뒤, 손을 멈추면(260ms) `flushTyping` 으로 한 번에 맞춤(저장·되돌리기·도구·클릭 직전에도 동기 flush).
+  - 표 칸(겉 표 `path.length === 1`) 단일 글자 입력·지우기는 rhwp 의 `insertTextInCellDeferredPagination` · `deleteTextInCellDeferredPagination` 를 쓰고 `cellFlowChanged` 거나 손을 멈출 때 `flushDeferredPagination()`.
+  - 여러 쪽 문서는 처음 열 때 화면에 보이는 쪽부터 먼저 그리고 나머지는 스크롤 시 즉시 / 뒤에서 35ms 간격으로 채움. 확대·축소(`zoomTo`)는 WASM 재렌더 없이 CSS `transform: scale`·쪽 박스 크기만 즉시 갱신. `refreshTools()` 는 `charProps`·`paraProps`·`hasMerged` 를 단추마다 다시 부르지 않고 한 번만 계산.
+- **드래그 선택 (`web/js/hwp/selection.js`)**:
+  - `anchor` + `caret` 으로 같은 본문 구역 또는 같은 표 칸 안의 선택 범위를 관리(서로 다른 표 칸은 묶지 않음).
+  - 마우스 드래그(`requestAnimationFrame` + 쪽 경계 자동 스크롤), 두 번 클릭(낱말), 세 번 클릭(문단), `Shift+클릭`, `Shift+방향키/Home/End`, `Ctrl+A` 지원. 선택 강조(`.hwp-sel`)는 rhwp `getSelectionRects` · `getSelectionRectsInCellByPath` 사용.
+  - 선택 상태에서 `Ctrl+C`/`X`(복사·잘라내기), `Backspace`/`Delete`/입력/붙여넣기(범위 지운 뒤 새 글 넣기 = 되돌리기 1번), 글자 모양(진하게·기울임·밑줄·크기·색·`Alt+L`)은 선택한 범위에만 적용.
