@@ -137,7 +137,7 @@ def docx_bytes(text):
 
 def docx_text(data):
     """.docx 의 글 (문단은 줄바꿈, 표 칸은 탭)."""
-    z = zipfile.ZipFile(io.BytesIO(data))
+    z = zipfile.ZipFile(safezip.as_file(data))
     root = ET.fromstring(safezip.read(z, "word/document.xml"))
     out = []
 

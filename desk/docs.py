@@ -7,10 +7,12 @@
 
 import html
 import io
+import mmap
 import re
 import struct
 import zipfile
 import zlib
+from contextlib import contextmanager
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
@@ -18,7 +20,10 @@ from .cfb import CompoundFile, CFBError
 from . import safezip, xlsx
 
 SUPPORTED = (".hwp", ".hwpx", ".pdf", ".xlsx", ".txt", ".html", ".htm")
-MAX_BYTES = 50 * 1024 * 1024
+MAX_BYTES = 50 * 1024 * 1024          # 메모리로 받은 파일(텔레그램 참고자료 등)·글(txt·html) 파일
+FILE_MAX_BYTES = 500 * 1024 * 1024    # 0.6.60 디스크의 hwp·hwpx·pdf·xlsx: 통째로 메모리에 올리지 않고(mmap) 글 부분만 읽음.
+                                      # 큰 파일은 대부분 그림 때문이고 그림은 읽지 않음 (선생님 2026-12-02 "큰 파일도 열어")
+BINARY = (".hwp", ".hwpx", ".pdf", ".xlsx")
 
 
 class DocError(Exception):
@@ -30,9 +35,37 @@ def read_document(path):
     ext = path.suffix.lower()
     if ext not in SUPPORTED:
         raise DocError(f"지원하지 않는 형식입니다: {ext}")
-    if path.stat().st_size > MAX_BYTES:
-        raise DocError("파일이 너무 큽니다 (50MB 초과)")
-    return read_bytes(path.name, path.read_bytes())
+    size = path.stat().st_size
+    if ext not in BINARY or size == 0:
+        if size > MAX_BYTES:
+            raise DocError("파일이 너무 큽니다 (50MB 초과)")
+        return read_bytes(path.name, path.read_bytes())
+    with mapped(path) as data:
+        return read_bytes(path.name, data)
+
+
+@contextmanager
+def mapped(path):
+    """0.6.60 큰 파일을 통째로 메모리에 올리지 않고 필요한 부분만 읽게(mmap). 슬라이스·struct·zipfile·pypdf 가 그대로 씀.
+    파일 시스템이 mmap 을 못 하면(드라이브 가상 폴더 등) 예전처럼 한 번에 읽음."""
+    path = Path(path)
+    if path.stat().st_size > FILE_MAX_BYTES:
+        raise DocError(f"파일이 너무 큽니다 ({FILE_MAX_BYTES // (1024 * 1024)}MB 초과)")
+    with open(path, "rb") as f:
+        try:
+            mm = mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ)
+        except (OSError, ValueError):
+            mm = None
+        if mm is None:
+            yield f.read()
+            return
+        try:
+            yield mm
+        finally:
+            try:
+                mm.close()
+            except BufferError:   # 아직 누가 붙잡고 있으면 가비지 수집 때 닫힘
+                pass
 
 
 KIND = {".hwp": "한글", ".hwpx": "한글", ".pdf": "PDF", ".xlsx": "엑셀", ".txt": "글", ".html": "웹", ".htm": "웹"}
@@ -46,7 +79,7 @@ def read_bytes(name, data):
     ext = Path(name).suffix.lower()
     if ext not in SUPPORTED:
         raise DocError(f"지원하지 않는 형식입니다: {ext}")
-    if ext in (".hwp", ".hwpx", ".pdf", ".xlsx") and not data.strip(b"\0"):
+    if ext in BINARY and not data[:65536].strip(b"\0"):   # 앞부분이 다 0 = 아직 내려받지 않은 자리만 있는 파일
         raise DocError("내용이 비어 있습니다 (아직 내려받지 않았거나 덜 저장된 파일)")
     try:
         return _read_bytes(ext, data)
@@ -62,7 +95,7 @@ def _read_bytes(ext, data):
     elif ext == ".hwpx":
         text = hwpx_text(data)
     elif ext == ".pdf":
-        text = pdf_text(io.BytesIO(data))
+        text = pdf_text(safezip.as_file(data))
     elif ext == ".xlsx":
         try:
             sheets = xlsx.read(data)
@@ -206,7 +239,7 @@ def hwp_para_text(body):
 def hwpx_text(data):
     import io
     try:
-        z = zipfile.ZipFile(io.BytesIO(data))
+        z = zipfile.ZipFile(safezip.as_file(data))
     except zipfile.BadZipFile:
         raise DocError("hwpx 파일을 열 수 없습니다")
     if _hwpx_encrypted(z):

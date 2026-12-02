@@ -214,3 +214,53 @@ class HwpEditVersionTests(HwpEditBase):
         st, _ = self.req("POST", "/api/hwpedit/save", {"name": "n.hwpx", "doc": "0123456789abcdef",
                                                        "data": base64.b64encode(docwrite.hwpx_bytes("x")).decode()})
         self.assertEqual(st, 404)
+
+
+class HwpEditBigFileTests(HwpEditBase):
+    """0.6.60 15MB 넘는 한글 파일(그림이 많은 문서)도 열고, 파일 그대로(octet-stream) 저장. 그림은 원본 그대로."""
+
+    def post_raw(self, fields, data, path="/api/hwpedit/save"):
+        import json
+        c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=30)
+        c.request("POST", path, body=data, headers={
+            "Host": f"127.0.0.1:{self.port}", "X-Desk-Token": self.app.token,
+            "Content-Type": "application/octet-stream", "X-Desk-Meta": quote(json.dumps(fields, ensure_ascii=False))})
+        r = c.getresponse()
+        body = json.loads(r.read())
+        c.close()
+        return r.status, body
+
+    def test_big_file_open_and_raw_save_keeps_pictures(self):
+        import io, zipfile
+        pic = os.urandom(20 * 1024 * 1024)
+        buf = io.BytesIO()
+        with zipfile.ZipFile(io.BytesIO(self.form)) as src, zipfile.ZipFile(buf, "w", zipfile.ZIP_STORED) as z:
+            for i in src.infolist():
+                z.writestr(i, src.read(i))
+            z.writestr("BinData/image1.jpg", pic)
+        big = buf.getvalue()
+        rel = "2026학년도/과학과·협의회/사진 많은 보고서.hwpx"
+        put(self.root, rel, big)
+        folderdoc.index_folder(self.env.db, self.root)
+        st, data = self.raw("/api/hwpedit/file?path=" + quote(rel))
+        self.assertEqual((st, len(data)), (200, len(big)))
+        st, r = self.post_raw({"name": "사진 많은 보고서.hwpx", "path": rel}, big)
+        self.assertEqual(st, 200, r)
+        saved = self.root / "2026학년도/과학과·협의회" / r["name"]
+        self.assertEqual(r["name"], "사진 많은 보고서_고침.hwpx")
+        with zipfile.ZipFile(saved) as z:
+            self.assertEqual(z.read("BinData/image1.jpg"), pic)   # 그림 원본 그대로
+        self.assertEqual((self.root / rel).read_bytes(), big)      # 원본 파일도 그대로
+        # 이어 저장(자동) — 판 기록 전체 크기 한도를 넘으면 오래된 판부터 정리
+        from desk.api import hwpedit
+        from unittest.mock import patch
+        with patch.object(hwpedit, "VERSIONS_MAX_BYTES", len(big) * 2 + 100):
+            for i in range(3):
+                st, r2 = self.post_raw({"name": "사진 많은 보고서.hwpx", "doc": r["doc"], "auto": True}, big + bytes([i]))
+                self.assertEqual(st, 200, r2)
+            st, v = self.req("GET", f"/api/hwpedit/versions?doc={r['doc']}")
+            self.assertEqual(len(v["versions"]), 2)
+
+    def test_raw_only_on_allowed_path(self):
+        st, r = self.post_raw({}, b"PK\x03\x04", path="/api/hwpedit/form-dir")
+        self.assertEqual(st, 415)

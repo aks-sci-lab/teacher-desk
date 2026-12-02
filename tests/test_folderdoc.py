@@ -2,6 +2,7 @@
 import base64
 import time
 import unittest
+import unittest.mock
 from datetime import date
 from pathlib import Path
 from urllib.parse import quote
@@ -115,6 +116,36 @@ class FolderDocTests(unittest.TestCase):
         # 다시 누르면 이미 읽은 파일은 다시 읽지 않음
         st = folderdoc.index_folder(self.env.db, self.folder)
         self.assertEqual((st["new"], st["unchanged"]), (0, 7))
+
+    def test_big_file_with_pictures_is_read(self):
+        """0.6.60 그림 때문에 50MB 가 넘는 hwpx·docx 도 글만 읽음 (통째로 메모리에 올리지 않음).
+        예전 크기 한도로 건너뛴 기록은 다시 읽어 봄."""
+        import io, os, zipfile
+        from desk import docs
+        pic = os.urandom(55 * 1024 * 1024)
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w", zipfile.ZIP_STORED) as z:
+            z.writestr("Contents/section0.xml", '<s xmlns:hp="urn:hp"><hp:p><hp:t>사진 많은 체험학습 보고서</hp:t></hp:p></s>')
+            z.writestr("BinData/image1.jpg", pic)
+        (self.folder / "큰 보고서.hwpx").write_bytes(buf.getvalue())
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w", zipfile.ZIP_STORED) as z:
+            z.writestr("word/document.xml", docx_bytes_xml("사진 많은 워드 문서"))
+            z.writestr("word/media/image1.jpg", pic)
+        (self.folder / "큰 워드.docx").write_bytes(buf.getvalue())
+        del pic, buf
+        folderdoc.index_folder(self.env.db, self.folder)
+        self.env.db.execute("UPDATE folder_files SET text = '', error = '30MB 넘는 동기화 파일이라 읽지 않음' "
+                            "WHERE path = '큰 보고서.hwpx'")
+        st = folderdoc.index_folder(self.env.db, self.folder)
+        self.assertEqual(st["new"], 1)     # 예전 한도로 건너뛴 파일은 다시 읽음
+        rows = {r["path"]: r for r in self.env.db.query("SELECT path, text, error FROM folder_files")}
+        self.assertIn("체험학습 보고서", rows["큰 보고서.hwpx"]["text"])
+        self.assertIsNone(rows["큰 보고서.hwpx"]["error"])
+        self.assertIn("워드 문서", rows["큰 워드.docx"]["text"])
+        with unittest.mock.patch.object(docs, "FILE_MAX_BYTES", 1024):
+            with self.assertRaises(docs.DocError):
+                docs.read_document(self.folder / "큰 보고서.hwpx")
 
     def test_search_ranks_related_files(self):
         folderdoc.index_folder(self.env.db, self.folder)
@@ -252,3 +283,8 @@ class FolderDocApiTests(ApiBase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def docx_bytes_xml(text):
+    return ('<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>'
+            f'<w:p><w:r><w:t>{text}</w:t></w:r></w:p></w:body></w:document>')

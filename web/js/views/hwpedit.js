@@ -8,6 +8,7 @@ import { el, clear, toast, guarded, download } from '../ui.js';
 import { openTab, on, activeTabInfo } from '../shell.js';
 import { setDockHelper } from '../aidock.js';
 import * as C from '../hwp/caret.js';
+import { shrinkHwpx, SHRINK_SIDE } from '../hwp/shrink.js';
 import { loadRhwp, scopeSvgIds, pageSlots, readSlot, writeSlot, slotLabel, charProps, paraProps, indentProps, rulerMarks, rulerProps, pxToPt, PARA_UNIT_PER_PT, applyChar, applyPara, hasMerged, TABLE } from '../hwp/core.js';
 
 const COLORS = [['#000000', '검정'], ['#c0392b', '빨강'], ['#1f4e79', '파랑'], ['#00875a', '초록'], ['#7f7f7f', '회색']];
@@ -23,6 +24,10 @@ const barPlace = () => { try { const v = localStorage.getItem(BAR_KEY); return v
 let uidSeq = 0;
 const AUTO_KEY = 'hwpAutoSave';
 const autoOn = () => { try { return localStorage.getItem(AUTO_KEY) !== 'off'; } catch { return true; } };
+// 0.6.60 '그림 줄여서 저장' (기본 끔 = 원본 그림 그대로). hwpx 만
+const SHRINK_KEY = 'hwpShrinkPictures';
+const shrinkOn = () => { try { return localStorage.getItem(SHRINK_KEY) === 'on'; } catch { return false; } };
+const mb = n => `${(n / 1024 / 1024).toFixed(1)}MB`;
 // 판 기록에 보이는 때: 오늘이면 '오늘 14:32', 아니면 '12월 1일 14:32'
 function whenText(iso) {
     const d = new Date(iso), now = new Date();
@@ -68,12 +73,6 @@ const KEYS = [
         ['Ctrl+F6', '첫 줄 들여쓰기'], ['Ctrl+F5', '첫 줄 내어쓰기'], ['Ctrl+Alt+F6', '왼쪽 여백 늘리기'], ['Ctrl+Alt+F5', '왼쪽 여백 줄이기']]],
     ['표', [['Ctrl+M', '표 만들기'], ['Alt+Insert', '줄·칸 추가'], ['Alt+Delete', '줄·칸 지우기'], ['Ctrl+Enter', '아래에 줄 추가'], ['F5 → M', '칸 블록 → 오른쪽 칸과 합치기']]],
 ];
-
-function toBase64(bytes) {
-    let s = '';
-    for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-    return btoa(s);
-}
 
 // 업무 폴더 파일(path)·만든 문서(output)·이미 가진 바이트(bytes) 중 하나로 열기
 export async function openHwpEditor(src) {
@@ -238,6 +237,12 @@ class Editor {
                         try { localStorage.setItem(AUTO_KEY, e.target.checked ? 'on' : 'off'); } catch { /* 기억 못 해도 됨 */ }
                         this.status();
                     } }), '자동 저장'),
+                el('label.hwp-line.hwp-auto', { title: this.ext === 'hwpx'
+                    ? `저장할 때 큰 그림을 긴 변 ${SHRINK_SIDE}픽셀로 줄여 파일 용량을 낮춤 (그림 자리·크기는 그대로, 화질만 조금 낮아짐). 원본 파일은 그대로`
+                    : 'hwp(옛 형식)는 그림 줄이기를 못 해요. hwpx 파일에서만 돼요' },
+                    el('input', { type: 'checkbox', checked: shrinkOn() && this.ext === 'hwpx', disabled: this.ext !== 'hwpx', onchange: e => {
+                        try { localStorage.setItem(SHRINK_KEY, e.target.checked ? 'on' : 'off'); } catch { /* 기억 못 해도 됨 */ }
+                    } }), '그림 줄여서 저장'),
                 el('div.hwp-line', el('span.muted', '막대 자리'), placeSel)),
             grp('고른 곳', '', this.picked, el('div.hwp-tools',
                 tile('edit', '글 고치기', 'Enter', () => this.cur && this.caretToSlot(this.curSlot()), { need: needSlot, tip: '고른 칸 끝에 커서 두기 (문서를 눌러도 그 자리에 커서)' }),
@@ -943,13 +948,23 @@ class Editor {
     // 저장: 처음엔 새 파일(원본은 그대로), 그 뒤로는 그 파일에 이어 저장하고 판을 하나씩 남김 (0.6.57)
     async save(auto = false, note) {
         if (this.saving) { if (!auto) this.saveAgain = true; return this.saving; }
-        const data = toBase64(this.bytes());
         const rev = this.rev;   // 이 내용이 저장됨 — 응답 오기 전에 고친 것은 계속 '저장 전'
         const first = !this.docId;
-        this.saving = api.post('/api/hwpedit/save', { name: this.saveName(), data, new: this.src.blank || undefined, doc: this.docId || undefined,
-            auto: auto || undefined, note: note || undefined, path: this.src.path && !this.src.copy ? this.src.path : undefined });
+        let shrunk = null;
+        const fields = { name: this.saveName(), new: this.src.blank || undefined, doc: this.docId || undefined,
+            auto: auto || undefined, note: note || undefined, path: this.src.path && !this.src.copy ? this.src.path : undefined };
+        // 0.6.60 파일 그대로 보냄 (예전 base64 JSON 은 15MB 까지만 됐음). '그림 줄여서 저장'을 켰으면 큰 그림만 줄여서
+        this.saving = (async () => {
+            let data = this.bytes();
+            if (shrinkOn() && this.ext === 'hwpx') {
+                shrunk = await shrinkHwpx(data);
+                data = shrunk.bytes;
+            }
+            return api.postBytes('/api/hwpedit/save', fields, data);
+        })();
         try {
             const r = await this.saving;
+            if (shrunk?.count && !auto) toast(`그림 ${shrunk.count}개를 줄여 ${mb(shrunk.before)} → ${mb(shrunk.after)} 로 저장했어요.`, 'ok', 6000);
             if (r.doc) this.docId = r.doc;
             this.savedName = r.name;
             this.headName.textContent = r.name.replace(/\.hwpx?$/i, '');   // 제목줄·탭에 저장한 파일 이름
@@ -1037,7 +1052,9 @@ class Editor {
     }
 
     async saveForm() {
-        const r = await api.post('/api/hwpedit/save', { name: this.saveName(), data: toBase64(this.bytes()), as_form: true });
+        let data = this.bytes();
+        if (shrinkOn() && this.ext === 'hwpx') data = (await shrinkHwpx(data)).bytes;
+        const r = await api.postBytes('/api/hwpedit/save', { name: this.saveName(), as_form: true }, data);
         toast(`'양식' 폴더에 '${r.name}' 로 보관했어요. 다음부터 [양식에서 시작] 맨 위에 나와요.`, 'ok', 6000);
     }
 

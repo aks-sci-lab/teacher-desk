@@ -31,9 +31,18 @@ export class ApiError extends Error {
     }
 }
 
+class RawBody {
+    constructor(fields, bytes) { this.fields = fields; this.bytes = bytes; }
+}
+
 async function request(method, path, body) {
     const opts = { method, headers: { 'X-Desk-Token': TOKEN, ...clientHeaders() } };
-    if (body !== undefined) {
+    if (body instanceof RawBody) {
+        // 0.6.60 큰 파일은 base64 JSON 대신 파일 그대로 (다른 칸은 머리글로)
+        opts.headers['Content-Type'] = 'application/octet-stream';
+        opts.headers['X-Desk-Meta'] = encodeURIComponent(JSON.stringify(body.fields));
+        opts.body = body.bytes;
+    } else if (body !== undefined) {
         opts.headers['Content-Type'] = 'application/json';
         opts.body = JSON.stringify(body);
     }
@@ -63,6 +72,8 @@ async function request(method, path, body) {
 export const api = {
     get: path => request('GET', path),
     post: (path, body = {}) => request('POST', path, body),
+    // 파일 바이트(Uint8Array)를 그대로 보냄 + 나머지 칸 (서버가 정한 주소만 받음, 0.6.60)
+    postBytes: (path, fields, bytes) => request('POST', path, new RawBody(fields, bytes)),
     put: (path, body = {}) => request('PUT', path, body),
     patch: (path, body = {}) => request('PATCH', path, body),
     del: path => request('DELETE', path),

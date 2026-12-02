@@ -64,7 +64,7 @@ class StreamReadTests(unittest.TestCase):
             self.assertEqual(folderdoc.counts(self.env.db)["files"], n)   # 큰 파일만 빠짐
             (folder / "옮김").mkdir()
             (folder / "문서0.txt").rename(folder / "옮김" / "문서0.txt")
-            with patch.object(Path, "read_bytes", side_effect=AssertionError("열면 안 됨")):
+            with patch.object(folderdoc, "_file_hash", side_effect=AssertionError("열면 안 됨")):
                 st = folderdoc.index_folder(self.env.db, folder)
             self.assertEqual(st["moved"], 1)
             self.assertIsNotNone(self.env.db.one("SELECT 1 FROM folder_files WHERE path = '옮김/문서0.txt'"))
@@ -74,10 +74,10 @@ class StreamReadTests(unittest.TestCase):
         folder.mkdir()
         for i in range(4):
             (folder / f"{i}.txt").write_text(f"문서 {i}", encoding="utf-8")
-        real = Path.read_bytes
-        bad = lambda self: (_ for _ in ()).throw(PermissionError(13, "막힘")) if self.name in ("0.txt", "1.txt") else real(self)
+        real = folderdoc._file_hash
+        bad = lambda p: (_ for _ in ()).throw(PermissionError(13, "막힘")) if p.name in ("0.txt", "1.txt") else real(p)
         with patch.object(cloudfs, "is_stream", return_value=True), patch.object(folderdoc, "STREAM_PAUSE", 0), \
-                patch.object(folderdoc, "STREAM_READS_PER_INDEX", 2), patch.object(Path, "read_bytes", bad):
+                patch.object(folderdoc, "STREAM_READS_PER_INDEX", 2), patch.object(folderdoc, "_file_hash", bad):
             st = folderdoc.index_folder(self.env.db, folder)
             self.assertEqual((st["new"], st["errors"]), (0, 2))       # 앞 두 개가 막힘 → 기록
             st = folderdoc.index_folder(self.env.db, folder)
@@ -97,7 +97,7 @@ class StreamReadTests(unittest.TestCase):
         with patch.object(cloudfs, "is_stream", return_value=True), patch.object(folderdoc, "STREAM_PAUSE", 0):
             folderdoc.index_folder(self.env.db, folder)
             f.write_text("바뀐 기한 4월 1일 입니다", encoding="utf-8")
-            with patch.object(Path, "read_bytes", side_effect=PermissionError(13, "막힘")):
+            with patch.object(folderdoc, "_file_hash", side_effect=PermissionError(13, "막힘")):
                 folderdoc.index_folder(self.env.db, folder)
             row = self.env.db.one("SELECT hash, text, error FROM folder_files WHERE path = '계획.txt'")
             self.assertEqual((row["hash"], row["text"]), (None, ""))     # 예전 내용은 남지 않음
@@ -118,7 +118,7 @@ class StreamReadTests(unittest.TestCase):
         folder.mkdir()
         (folder / "a.txt").write_text("협의회 문서", encoding="utf-8")
         with patch.object(cloudfs, "is_stream", return_value=True), patch.object(folderdoc, "STREAM_PAUSE", 0):
-            with patch.object(Path, "read_bytes", side_effect=PermissionError(13, "막힘")):
+            with patch.object(folderdoc, "_file_hash", side_effect=PermissionError(13, "막힘")):
                 folderdoc.index_folder(self.env.db, folder)
             self.assertEqual(folderdoc.index_folder(self.env.db, folder)["new"], 0)   # 바로는 다시 열지 않음
             self.env.db.execute("UPDATE folder_files SET indexed_at = '2000-01-01 00:00'")
