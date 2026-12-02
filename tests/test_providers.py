@@ -105,6 +105,19 @@ class ProviderTests(unittest.TestCase):
                 self.ask("gemini")
             request.assert_not_called()
 
+    def test_external_api_raises_token_floor_and_shows_stop_reason(self):
+        self.env.config.values["ai_anthropic_key"] = "test-key"
+        self.env.config.values["ai_gemini_key"] = "test-key"
+        with patch("desk.providers._request", return_value=RESPONSES["anthropic"]) as req:
+            providers.api_chat(self.env.config, "anthropic", "claude-sonnet", "sys", "질문", max_tokens=350)
+            self.assertGreaterEqual(req.call_args.args[2]["max_tokens"], 1200)
+        with patch("desk.providers._request", return_value=RESPONSES["gemini"]) as req:
+            providers.api_chat(self.env.config, "gemini", "gemini-2.5-flash", "sys", "질문", max_tokens=500)
+            self.assertGreaterEqual(req.call_args.args[2]["generationConfig"]["maxOutputTokens"], 2048)
+        with patch("desk.providers._request", return_value={"candidates": [{"finishReason": "MAX_TOKENS", "content": {"parts": []}}]}):
+            with self.assertRaisesRegex(ai.AIError, "MAX_TOKENS"):
+                providers.api_chat(self.env.config, "gemini", "gemini-2.5-flash", "sys", "질문", max_tokens=500)
+
     def test_transport_no_proxy_no_redirect_timeout_and_sanitized_errors(self):
         opener = Mock()
         opener.open.return_value = io.BytesIO(b'{"ok": true}')

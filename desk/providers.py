@@ -177,9 +177,11 @@ def api_chat(config, provider, model, system, prompt, max_tokens=1600, timeout=9
         raise ai.AIError("API 키 또는 모델 이름 형식이 잘못되었습니다. 설정 → AI 에서 다시 저장하세요.")
     question, sys_text = prompt, system or ""
     messages = [{"role": "user", "content": question}]
+    # 0.6.74: 요약(350~500)은 로컬 AI 기준이라 한국어·생각 단계(Gemini 2.5·GPT-5)에서 출력 한도 오류가 자주 남 → 외부 API 최소 여유 확보
+    out_tokens = max(int(max_tokens or 0), 2048 if provider in ("openai", "gemini") else 1200)
     if provider == "compat":
         data = _request(compat_base(config) + "/chat/completions", {"Authorization": f"Bearer {key}"},
-                        {"model": model, "max_tokens": max_tokens, "stream": False,
+                        {"model": model, "max_tokens": out_tokens, "stream": False,
                          "messages": ([{"role": "system", "content": sys_text}] if sys_text else []) + messages}, timeout=timeout)
         try:
             text = data["choices"][0]["message"]["content"]
@@ -191,31 +193,37 @@ def api_chat(config, provider, model, system, prompt, max_tokens=1600, timeout=9
     if provider == "openai":
         data = _request("https://api.openai.com/v1/responses", {"Authorization": f"Bearer {key}"},
                         {"model": model, "instructions": sys_text, "input": question,
-                         "max_output_tokens": max_tokens, "store": False}, timeout=timeout)
+                         "max_output_tokens": out_tokens, "store": False}, timeout=timeout)
     elif provider == "anthropic":
         data = _request("https://api.anthropic.com/v1/messages",
                         {"x-api-key": key, "anthropic-version": "2023-06-01"},
-                        {"model": model, "system": sys_text, "messages": messages, "max_tokens": max_tokens}, timeout=timeout)
+                        {"model": model, "system": sys_text, "messages": messages, "max_tokens": out_tokens}, timeout=timeout)
     else:
         data = _request(f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
                         {"x-goog-api-key": key},
                         {"systemInstruction": {"parts": [{"text": sys_text}]},
                          "contents": [{"role": "user", "parts": [{"text": question}]}],
-                         "generationConfig": {"maxOutputTokens": max_tokens}}, timeout=timeout)
+                         "generationConfig": {"maxOutputTokens": out_tokens}}, timeout=timeout)
+    reason = ""
     try:
         if provider == "openai":
             if data.get("status") != "completed":
+                inc = data.get("incomplete_details")
+                reason = (inc.get("reason") if isinstance(inc, dict) else "") or str(data.get("status") or "")
                 raise ValueError
             parts = [part["text"] for output in data["output"] if output.get("type") == "message"
                      for part in output["content"] if part.get("type") == "output_text"]
         elif provider == "anthropic":
             if data.get("stop_reason") not in ("end_turn", "stop_sequence"):
+                reason = str(data.get("stop_reason") or "")
                 raise ValueError
             parts = [part["text"] for part in data["content"] if part.get("type") == "text"]
         else:
-            if data["candidates"][0].get("finishReason") != "STOP":
+            cand = data["candidates"][0]
+            if cand.get("finishReason") != "STOP":
+                reason = str(cand.get("finishReason") or "")
                 raise ValueError
-            parts = [part["text"] for part in data["candidates"][0]["content"]["parts"]
+            parts = [part["text"] for part in cand["content"]["parts"]
                      if "text" in part and not part.get("thought")]
         if not parts or not all(isinstance(part, str) for part in parts):
             raise ValueError
@@ -223,5 +231,6 @@ def api_chat(config, provider, model, system, prompt, max_tokens=1600, timeout=9
         if not text:
             raise ValueError
     except (KeyError, IndexError, TypeError, AttributeError, ValueError):
-        raise ai.AIError("외부 AI가 완성된 글 답변을 반환하지 않았습니다. 안전 차단·출력 한도·모델 설정을 확인하세요.") from None
+        tail = f" (사유: {reason})" if reason else ""
+        raise ai.AIError(f"외부 AI가 완성된 글 답변을 반환하지 않았습니다{tail}. 안전 차단·출력 한도·모델 설정을 확인하세요.") from None
     return text
