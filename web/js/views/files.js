@@ -163,7 +163,7 @@ export function openFiles(opts = {}) {
 
             // ---------- 커서를 올리면 뜨는 작은 창: 파일명 오른쪽에 띄워 파일명을 가리지 않음 (0.6.69) ----------
             const cache = new Map();
-            const pop = el('div.fx-pop', { role: 'dialog', 'aria-label': '비슷한 파일과 연관 태그', hidden: true });
+            const pop = el('div.fx-pop', { role: 'dialog', 'aria-label': '파일 요약과 비슷한 파일', hidden: true });
             curPop = pop;
             let showTimer = null, hideTimer = null, popFor = null;
             hideHover = () => { clearTimeout(showTimer); clearTimeout(hideTimer); pop.hidden = true; popFor = null; pop.remove(); };
@@ -185,22 +185,17 @@ export function openFiles(opts = {}) {
             const fillPop = (f, d, anchor) => {
                 if (popFor !== f.path) return;
                 const files = d.related || [];
-                const own = new Set((d.tags || []).map(t => t.tag));
-                const rtags = (d.related_tags || []).filter(t => !tags.includes(t.tag) && !own.has(t.tag)).slice(0, 8);
-                const mine = (d.tags || []).filter(t => t.kind !== 'year' && t.kind !== 'category').slice(0, 6);
+                const sum = (d.summary || d.snippet || '').trim();
+                const fallback = d.error ? '내용을 읽지 못한 파일입니다' : '아직 요약이 없습니다';
                 const closeBtn = el('button.icon-btn.fx-pop-x', { type: 'button', title: '닫기', 'aria-label': '닫기', onclick: hideHover }, '✕');
                 clear(pop,
-                    mine.length > 0 && el('div.fx-pop-top', el('div.fx-pop-h', '이 파일 태그'), closeBtn),
-                    mine.length > 0 && el('div.fx-chips', mine.map(t => el(`button.fx-chip${tags.includes(t.tag) ? '.on' : ''}`, { type: 'button', title: '이 태그로 좁히기',
-                        onclick: () => { hideHover(); toggleTag(t.tag); } }, t.tag))),
-                    el('div.fx-pop-top', el('div.fx-pop-h', '비슷한 파일', el('span.muted', ' · 최신순')), !mine.length && closeBtn),
+                    el('div.fx-pop-top', el('div.fx-pop-h', d.summary ? '요약' : '내용 미리 보기'), closeBtn),
+                    sum ? el('div.fx-pop-sum', sum) : el('p.small.muted.fx-pop-empty', fallback),
+                    el('div.fx-pop-h', '비슷한 파일', el('span.muted', ' · 최신순')),
                     files.length ? el('div.fx-pop-list', files.slice(0, 6).map(r => el('button.fx-pop-file', { type: 'button', title: r.path,
                         onclick: () => { hideHover(); tags = []; search.value = ''; pick(r.dir || '', r.path); } },
                         el('span.fx-pop-name', r.name), el('span.fx-pop-date', dateText(r.mtime)))))
-                        : el('p.small.muted', '비슷한 파일이 아직 없습니다'),
-                    rtags.length > 0 && el('div.fx-pop-h', '연관 태그'),
-                    rtags.length > 0 && el('div.fx-chips', rtags.map(t => el('button.fx-chip', { type: 'button', title: '이 태그로 좁히기',
-                        onclick: () => { hideHover(); toggleTag(t.tag); } }, t.tag))),
+                        : el('p.small.muted.fx-pop-empty', '비슷한 파일이 아직 없습니다'),
                     files.length > 0 && el('button.fx-pop-more', { type: 'button', title: '이 파일과 연관된 파일을 모두 탐색기에 보이기',
                         onclick: () => { hideHover(); relFor = { path: f.path, name: f.name }; openPath = null; guarded(loadFiles)(); } }, '자세히 · 연관된 파일 모두 보기 ›'));
                 place(anchor);
@@ -388,7 +383,7 @@ export function openFiles(opts = {}) {
                                     await loadFiles();
                                 }) }, '✕'))), add, el('button.btn.small', { onclick: addTag }, '더하기'))),
                         d.hidden.length > 0 && el('p.small.muted', `뺀 태그: ${d.hidden.join(', ')} (다시 적으면 되살아남)`),
-                        el('p.small.muted', '비슷한 파일·연관 태그는 파일 줄에 커서를 올려 두면 보입니다'));
+                        el('p.small.muted', '요약과 비슷한 파일은 파일 줄에 커서를 올려 두면 보입니다'));
                 })();
                 return box;
             };

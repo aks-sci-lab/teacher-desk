@@ -108,11 +108,12 @@ async function openFile(path, select, btn) {
 }
 export function fileRow(f, canOpen = true) {
     const meta = [f.year ? `${f.year}학년도` : '', f.dir || ''].filter(Boolean).join(' · ');
+    const sum = (f.summary || f.snippet || '').trim();
+    const fallback = f.error ? '내용을 읽지 못한 파일' : '아직 요약이 없습니다';
     return el('li.dock-file',
         el('div.dock-file-name', { title: f.path }, f.name || f.path),
         meta && el('div.dock-file-meta', meta),
-        f.summary && el('div.dock-file-meta', f.summary),
-        f.tags && f.tags.length > 0 && el('div.dock-file-tags', f.tags.filter(t => t.kind !== 'year').slice(0, 5).map(t => el('span.tag-chip', `#${t.tag}`))),
+        sum ? el('div.dock-file-sum', sum) : el('div.dock-file-meta', fallback),
         canOpen && el('div.dock-file-btns',
             el('button.btn.small', { type: 'button', onclick: e => openFile(f.path, false, e.target) }, '열기'),
             el('button.btn.small', { type: 'button', onclick: e => openFile(f.path, true, e.target) }, '폴더에서 보기'),

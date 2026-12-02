@@ -208,6 +208,25 @@ class TagTests(unittest.TestCase):
         r = filetags.find(self.db, "양식 찾아줘", today_year=2026)
         self.assertEqual([f["path"] for f in r["files"]], ["양식/협의회 회의록 서식.txt"])
 
+    def test_summary_and_snippet_fallback(self):
+        filetags.retag(self.db)
+        rel_sum = "2026학년도/과학과·협의회/2학기 협의회 회의록.txt"
+        rel_raw = "2025학년도/과학과·협의회/협의회 회의록.txt"
+        self.db.execute("UPDATE folder_files SET summary = ? WHERE path = ?", ("한 줄 요약: 2학기 과학과 협의회 안건 정리", rel_sum))
+        self.db.execute("UPDATE folder_files SET summary = '' WHERE path = ?", (rel_raw,))
+        d_sum = filetags.detail(self.db, rel_sum)
+        self.assertEqual(d_sum["summary"], "2학기 과학과 협의회 안건 정리")
+        self.assertNotIn("snippet", d_sum)
+        d_raw = filetags.detail(self.db, rel_raw)
+        self.assertEqual(d_raw["summary"], "")
+        self.assertTrue(d_raw.get("snippet"))
+        found = filetags.find(self.db, "작년 협의회 회의록 찾아줘", today_year=2026)
+        self.assertEqual(found["files"][0]["path"], rel_raw)
+        self.assertTrue(found["files"][0].get("snippet"))
+        brief = filetags.brief_sources(self.db, [rel_sum, rel_raw])
+        self.assertEqual(brief[0]["summary"], "2학기 과학과 협의회 안건 정리")
+        self.assertTrue(brief[1].get("snippet"))
+
     def test_chat_folder_context(self):
         self.assertEqual(sidechat.folder_context(self.db, "현장체험학습 안전교육 준비"), ("", []))   # 폴더 설정 없음
         self.assertEqual(sidechat.folder_context(self.db, "현장체험학습 안전교육 준비", str(self.root / "다른")), ("", []))
