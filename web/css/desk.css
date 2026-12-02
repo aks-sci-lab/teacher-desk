@@ -2033,3 +2033,26 @@ mark { background: #fff1a8; color: inherit; border-radius: 3px; padding: 0 1px; 
 .fx-pop-more { position: sticky; bottom: -10px; box-shadow: 0 -6px 10px var(--surface); margin-top: 6px; background: var(--surface-2); border: 0; border-radius: 9px; padding: 8px 10px; font: inherit; font-size: var(--t-sm); font-weight: 700; color: var(--accent); cursor: pointer; text-align: center; }
 .fx-pop-more:hover { background: var(--accent-soft); }
 .fx-more { height: 1px; }
+/* 0.6.63 파일 탐색기 한 줄 목록 (시안 A: 이름 | 수정한 날짜 | 종류 | 크기, 머리글 눌러 정렬, 단추는 커서 올린 줄에만) */
+.fl-head, .fl-row { display: grid; grid-template-columns: minmax(0, 1fr) 118px 72px 82px 176px; align-items: center; gap: 10px; padding: 0 12px; }
+.fl-head { height: 38px; border-bottom: 1px solid var(--line); margin-bottom: 2px; }
+.fl-hbtn { background: none; border: 0; padding: 4px 6px; margin-left: -6px; border-radius: 7px; font: inherit; font-size: var(--t-sm); color: var(--muted); cursor: pointer; text-align: left; justify-self: start; }
+.fl-hbtn.fl-r { justify-self: end; margin: 0 -6px 0 0; }
+.fl-hbtn:hover { background: var(--surface-2); color: var(--ink); }
+.fl-hbtn.on { color: var(--accent); font-weight: 700; }
+.fx-arrow { font-size: .8em; }
+.fx-file.fl { border-radius: 10px; }
+.fl-row { min-height: 44px; border-radius: 10px; cursor: default; user-select: none; }
+.fl-row:hover { background: var(--accent-soft); }
+.fl-name { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.fl-name .fx-ico { width: 26px; height: 26px; border-radius: 6px; font-size: 10px; }
+.fl-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fl-dir { color: var(--muted); font-size: var(--t-sm); }
+.fl-warn { color: #e07800; flex: none; cursor: help; }
+.fl-c { color: var(--muted); font-size: var(--t-sm); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fl-r { text-align: right; }
+.fl-acts { display: flex; gap: 5px; justify-content: flex-end; visibility: hidden; }
+.fl-row:hover .fl-acts, .fl-row:focus-within .fl-acts, .fx-file.open .fl-acts { visibility: visible; }
+.fx-file.fl .fx-detail { padding: 4px 16px 14px 48px; }
+@media (hover: none) { .fl-acts { visibility: visible; } }
+@media (max-width: 900px) { .fl-head, .fl-row { grid-template-columns: minmax(0, 1fr) 90px 150px; } .fl-head > :nth-child(3), .fl-head > :nth-child(4), .fl-row > .fl-c:nth-child(3), .fl-row > .fl-c:nth-child(4) { display: none; } }
