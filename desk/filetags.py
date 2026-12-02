@@ -451,6 +451,22 @@ def _sort_rows(rows, sort, desc):
     return sorted(rows, key=key, reverse=desc)
 
 
+def _snippets_of(db, rows, size=110):
+    """요약이 아직 없는 파일들만 한 번에 본문 앞부분 미리 보기(snippet)를 뽑음."""
+    need = [r["path"] for r in rows if not r.get("summary")]
+    out = {}
+    if not need:
+        return out
+    for i in range(0, len(need), 500):
+        part = need[i:i + 500]
+        q = ",".join("?" * len(part))
+        for t in db.query(f"SELECT path, substr(text, 1, 500) AS head_text FROM folder_files WHERE path IN ({q})", part):
+            s = _snippet(t.get("head_text"), size=size)
+            if s:
+                out[t["path"]] = s
+    return out
+
+
 def files(db, tags=(), q="", limit=300, folder="", include="", sort="mtime", desc=True):
     """폴더(그 아래 모두)·태그(모두 가진 것)·찾을 말로 거른 파일, 정렬(기본: 최근에 고친 것부터).
     + 이 파일들에 많이 붙은 태그(좁히기 칩) + 학년도 폴더 안이면 작년 같은 폴더의 같은 조건 파일."""
@@ -477,6 +493,7 @@ def files(db, tags=(), q="", limit=300, folder="", include="", sort="mtime", des
         keep += [r for r in rows[limit:] if r["path"] == include]
     rows = keep
     tg = _tags_of(db, [r["path"] for r in rows])
+    snips = _snippets_of(db, rows)
     past = None
     pd = _past_dir(d)
     if pd and (tags or d):
@@ -484,17 +501,18 @@ def files(db, tags=(), q="", limit=300, folder="", include="", sort="mtime", des
         if sort != "mtime" or not desc:
             prow = _sort_rows(prow, sort, desc)
         ptg = _tags_of(db, [r["path"] for r in prow])
-        past = {"folder": pd, "files": [_file_info(r, ptg[r["path"]]) for r in prow]}
-    return {"total": total, "files": [_file_info(r, tg[r["path"]]) for r in rows],
+        psnips = _snippets_of(db, prow)
+        past = {"folder": pd, "files": [_file_info(r, ptg[r["path"]], snippet=psnips.get(r["path"], "")) for r in prow]}
+    return {"total": total, "files": [_file_info(r, tg[r["path"]], snippet=snips.get(r["path"], "")) for r in rows],
             "top_tags": [{"tag": k, "n": n} for k, n in top],
             "near": [{"tag": k, "n": n} for k, n in top[:15]] if tags else [], "past": past}
 
 
 def detail(db, path, limit=12):
-    """한 파일: 태그(뺀 것 포함)·요약·관련 파일 (같은 태그가 많은 순, 다른 학년도 같은 업무는 '작년 같은 업무')."""
+    """한 파일: 태그(뺀 것 포함)·요약·본문 앞부분·관련 파일 (같은 태그가 많은 순, 다른 학년도 같은 업무는 '작년 같은 업무')."""
     ensure_schema(db)
     path = _need_file(db, path)
-    r = db.one("SELECT path, mtime, summary, error, substr(text, 1, 1000) AS head_text FROM folder_files WHERE path = ?", (path,))
+    r = db.one("SELECT path, mtime, size, summary, error, substr(text, 1, 1000) AS head_text FROM folder_files WHERE path = ?", (path,))
     mine = db.query("SELECT tag, kind, hidden FROM file_tags WHERE path = ?", (path,))
     shown = [x for x in mine if not x["hidden"]]
     year = folderdoc.year_of(path, r["mtime"])
@@ -510,14 +528,15 @@ def detail(db, path, limit=12):
     best = sorted(score.items(), key=lambda x: -x[1])[:limit * 2]
     rel = []
     rows = {x["path"]: x for x in db.query(
-        "SELECT path, mtime, summary, error FROM folder_files WHERE path IN (%s)" % ",".join("?" * len(best)),
+        "SELECT path, mtime, size, summary, error FROM folder_files WHERE path IN (%s)" % ",".join("?" * len(best)),
         [p for p, _ in best])} if best else {}
+    rsnips = _snippets_of(db, list(rows.values())) if rows else {}
     work = {t["tag"] for t in shown if t["kind"] in ("work", "category")}
     for p, s in best:
         o = rows.get(p)
         if not o:
             continue
-        info = _file_info(o, [])
+        info = _file_info(o, [], snippet=rsnips.get(p, ""))
         info["shared"] = shared[p]
         info["score"] = round(s, 1)
         info["past_same_work"] = bool(year and info["year"] and info["year"] < year and work & set(shared[p]))
@@ -538,10 +557,12 @@ def detail(db, path, limit=12):
                 if t["tag"] not in seen:
                     seen.add(t["tag"])
                     rtags.append({"tag": t["tag"], "kind": t["kind"], "mtime": x["mtime"]})
-    snip = "" if r["summary"] else _snippet(r.get("head_text"), size=160)
+    head_text = (r.get("head_text") or "").strip()
+    snip = "" if r["summary"] else _snippet(head_text, size=160)
     info = _file_info(r, sorted([{"tag": x["tag"], "kind": x["kind"]} for x in shown],
                                 key=lambda x: (KIND_ORDER.get(x["kind"], 9), x["tag"])), snippet=snip)
     info["summary_full"] = r["summary"] or ""
+    info["body_preview"] = head_text[:500]
     info["hidden"] = sorted(x["tag"] for x in mine if x["hidden"])
     info["related"] = rel
     info["related_tags"] = rtags[:12]
@@ -549,7 +570,7 @@ def detail(db, path, limit=12):
 
 
 def related_all(db, path, limit=200):
-    """커서 창의 [자세히] (0.6.59): 이 파일과 연관된 파일 모두 (최신순, 목록 줄에 쓰는 태그 포함)."""
+    """연관된 파일 모두 보기 팝업 (0.6.74): 이 파일과 연관된 파일 모두 (최신순, 요약·미리 보기 포함)."""
     d = detail(db, path, limit=limit)
     tg = _tags_of(db, [r["path"] for r in d["related"]])
     for r in d["related"]:

@@ -226,6 +226,10 @@ class TagTests(unittest.TestCase):
         brief = filetags.brief_sources(self.db, [rel_sum, rel_raw])
         self.assertEqual(brief[0]["summary"], "2학기 과학과 협의회 안건 정리")
         self.assertTrue(brief[1].get("snippet"))
+        self.assertTrue(d_raw.get("body_preview"))
+        listed = filetags.files(self.db, folder="2025학년도")
+        hit = next(f for f in listed["files"] if f["path"] == rel_raw)
+        self.assertTrue(hit.get("snippet"))
 
     def test_chat_folder_context(self):
         self.assertEqual(sidechat.folder_context(self.db, "현장체험학습 안전교육 준비"), ("", []))   # 폴더 설정 없음
