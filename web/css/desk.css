@@ -2004,6 +2004,11 @@ mark { background: #fff1a8; color: inherit; border-radius: 3px; padding: 0 1px; 
 .hwp-pop .hwp-find { width: calc(100% - 12px); margin: 0 6px 6px; }
 .hwp-pop .hwp-hint { margin: 2px 8px 8px; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
 .hwp-pop { width: 400px; max-height: 480px; }
+/* 0.6.57 자동 저장·판 기록 */
+.hwp-auto { gap: 6px; cursor: pointer; font-size: var(--t-xs); }
+.hwp-vers p { margin: 0 6px 6px; }
+.hwp-ver { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px; border-top: 1px solid var(--line); }
+.hwp-ver-btns { display: flex; gap: 4px; flex-shrink: 0; }
 
 /* 0.6.55 업무 폴더 한 줄 (파일 탐색기·문서 작성 같은 칸) */
 .wf-line { margin: 4px 0 8px; }

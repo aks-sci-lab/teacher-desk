@@ -38,6 +38,15 @@ const grow = (b, x1, y1, x2, y2) => {
 const box = () => ({ x1: 1e9, y1: 1e9, x2: 0, y2: 0 });
 
 // 한 쪽 안의 고칠 수 있는 칸 목록 (화면 좌표 x1·y1·x2·y2 는 쪽 SVG 와 같은 px)
+// rhwp 쪽 SVG 의 id(자르기 틀 body-clip-3·cell-clip-71 …)는 쪽마다 같은 번호를 다시 씀. 한 화면에 여러 쪽(·여러 문서 탭)을
+// 붙이면 url(#cell-clip-71) 이 첫 쪽의 틀을 가리켜 다른 쪽 표 칸 글이 잘려 안 보이거나 엉뚱한 칸에 보임 (0.6.57 선생님 "줄 밀림").
+// → 쪽마다 앞붙이를 달아 id 를 겹치지 않게.
+export function scopeSvgIds(svg, prefix) {
+    return svg.replace(/\bid="([^"]+)"/g, `id="${prefix}$1"`)
+        .replace(/url\(#([^)]+)\)/g, `url(#${prefix}$1)`)
+        .replace(/(xlink:)?href="#([^"]+)"/g, (m, x, id) => `${x || ''}href="#${prefix}${id}"`);
+}
+
 export function pageSlots(doc, page) {
     const lay = JSON.parse(doc.getPageTextLayout(page));
     const slots = new Map();

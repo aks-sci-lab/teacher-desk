@@ -4,6 +4,8 @@
 - 여는 파일: 색인에 있는 업무 폴더 파일, 문서 작성에서 만든 문서, '양식' 폴더 서식. 이 PC 의 다른 파일은 화면에서 직접 고른 것만.
 - 저장: 원본은 절대 덮어쓰지 않음. 업무 폴더 파일은 같은 폴더에 '이름_고침.hwp'(겹치면 _고침2…),
   양식·내 PC 파일은 문서 작성의 '만든 문서' 폴더(data/documents)에 새 이름으로.
+- 0.6.57 자동 저장·판 기록: 처음 저장할 때 문서 번호(doc)를 정하고, 그 뒤 저장(자동·직접)은 그 새 파일에 이어 씀.
+  저장할 때마다 data/hwpedit_versions/<doc>/ 에 판(v0001.hwpx …)을 남겨 [판 기록]에서 보고 되돌림. 이 PC 안에만.
 """
 
 from ..server import *  # noqa: F401,F403  공통 도우미(need·text_field·api 등)와 기능 모듈
@@ -175,7 +177,10 @@ def post_hwpedit_save(app, q, body):
     need(0 < len(data) <= MAX_EDIT_BYTES, "저장할 파일이 비었거나 너무 큽니다 (15MB 초과)")
     need(data[:8] == HWP_MAGIC if ext == ".hwp" else data[:4] == ZIP_MAGIC, "한글 파일 모양이 아닙니다")
     with _SAVE_LOCK:   # 이름 고르기~파일 쓰기를 한 번에 하나씩 (연달아 저장해도 같은 이름·임시 파일이 겹치지 않게, 리뷰 반영)
-        return _save_locked(app, body, name, ext, data)
+        if body.get("doc") and not body.get("as_form"):
+            return _save_doc(app, body, name, ext, data)
+        r = _save_locked(app, body, name, ext, data)
+        return r if body.get("as_form") else _start_doc(app, body, r, data, ext)
 
 
 def _form_name(folder, stem, ext):
@@ -215,3 +220,165 @@ def _save_locked(app, body, name, ext, data):
     os.replace(tmp, target)
     applog.event("hwpedit", "저장", where=where, ext=ext, size=len(data))
     return {"ok": True, "where": where, "name": target.name, "path": rel}
+
+
+# ---- 0.6.57 자동 저장·판 기록 ----
+# 문서 번호(doc) 하나 = 편집기가 만든 파일 하나. meta.json 에 그 파일 자리(where·rel)와 판 목록.
+# 편집기가 만든 파일만 덮어씀 (원본·양식은 그대로). 판은 직접 저장은 다 두고, 자동 저장은 최근 AUTO_KEEP 개만.
+DOC_ID = re.compile(r"^[0-9a-f]{16}$")
+AUTO_KEEP = 30
+VERSION_LIMIT = 100
+
+
+def _vers_root(app):
+    return Path(app.config.data_dir) / "hwpedit_versions"
+
+
+def _doc_dir(app, doc):
+    need(isinstance(doc, str) and DOC_ID.match(doc), "문서 번호가 바르지 않습니다")
+    return _vers_root(app) / doc
+
+
+def _read_meta(d):
+    try:
+        return json.loads((d / "meta.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+
+
+def _write_meta(d, meta):
+    tmp = d / "meta.json.tmp"
+    tmp.write_text(json.dumps(meta, ensure_ascii=False, indent=1), encoding="utf-8")
+    os.replace(tmp, d / "meta.json")
+
+
+def _meta_target(app, meta):
+    """판 기록이 가리키는 파일 (편집기가 만든 것). 업무 폴더 밖·만든 문서 폴더 밖이면 None."""
+    if meta.get("where") == "outputs":
+        root = _folderdoc_dir(app).resolve()
+    elif meta.get("where") == "folder" and app.config["folderdoc_folder"]:
+        root = Path(app.config["folderdoc_folder"]).resolve()
+    else:
+        return None
+    p = (root / meta.get("rel", "")).resolve()
+    try:
+        p.relative_to(root)
+    except ValueError:
+        return None
+    return p if p.parent.is_dir() and _ext_ok(p.name) else None
+
+
+def _add_version(d, meta, data, ext, auto, note=""):
+    vs = meta.setdefault("versions", [])
+    if vs and vs[-1].get("size") == len(data) and not note:
+        try:
+            if (d / vs[-1]["file"]).read_bytes() == data:   # 바뀐 것 없으면 판을 새로 안 만듦
+                vs[-1]["time"] = datetime.now().isoformat(timespec="seconds")
+                return vs[-1]
+        except OSError:
+            pass
+    n = (vs[-1]["n"] + 1) if vs else 1
+    v = {"n": n, "file": f"v{n:04d}{ext}", "time": datetime.now().isoformat(timespec="seconds"), "size": len(data), "auto": bool(auto)}
+    if note:
+        v["note"] = note
+    (d / v["file"]).write_bytes(data)
+    vs.append(v)
+    # 오래된 자동 저장 판부터 정리
+    autos = [x for x in vs if x.get("auto")]
+    drop = autos[:-AUTO_KEEP] if len(autos) > AUTO_KEEP else []
+    while len(vs) - len(drop) > VERSION_LIMIT:
+        rest = [x for x in vs if x not in drop and x is not v]
+        if not rest:
+            break
+        drop.append(rest[0])
+    for x in drop:
+        try:
+            (d / x["file"]).unlink()
+        except OSError:
+            pass
+    meta["versions"] = [x for x in vs if x not in drop]
+    return v
+
+
+def _versions_reply(doc, meta):
+    return {"doc": doc, "name": Path(meta.get("rel", "")).name,
+            "versions": [{"n": v["n"], "time": v["time"], "size": v["size"], "auto": v.get("auto", False), "note": v.get("note", "")} for v in reversed(meta.get("versions", []))]}
+
+
+def _save_doc(app, body, name, ext, data):
+    """문서 번호가 있으면 그 파일에 이어 저장. 새 문서(빈 문서)는 첫 줄 글이 바뀌면 파일 이름도 따라 바꿈."""
+    doc = body.get("doc")
+    d = _doc_dir(app, doc)
+    meta = _read_meta(d)
+    need(meta, "판 기록을 찾을 수 없습니다. 다시 열어 주세요", 404)
+    target = _meta_target(app, meta)
+    need(target is not None, "저장하던 파일 자리를 찾을 수 없습니다", 404)
+    need(target.suffix.lower() == ext, "처음 저장한 형식과 다릅니다")
+    if meta.get("new") and meta.get("where") == "outputs" and Path(name).stem != meta.get("stem"):
+        newp = _form_name(target.parent, Path(name).stem, ext)
+        if target.exists():
+            os.replace(target, newp)
+        target = newp
+        meta["rel"], meta["stem"] = newp.name, Path(name).stem
+    tmp = target.with_name(target.name + ".tmp")
+    tmp.write_bytes(data)
+    os.replace(tmp, target)
+    v = _add_version(d, meta, data, ext, body.get("auto"), text_field(body.get("note"), "메모", 40) or "")
+    _write_meta(d, meta)
+    applog.event("hwpedit", "자동 저장" if body.get("auto") else "저장", where=meta["where"], ext=ext, size=len(data))
+    return {"ok": True, "where": meta["where"], "name": target.name, "path": meta["rel"], "doc": doc, "version": v["n"]}
+
+
+def _start_doc(app, body, result, data, ext):
+    """처음 저장한 파일에 문서 번호를 붙이고 첫 판을 남김."""
+    if result["where"] not in ("outputs", "folder"):
+        return result
+    doc = secrets.token_hex(8)
+    d = _vers_root(app) / doc
+    d.mkdir(parents=True, exist_ok=True)
+    meta = {"where": result["where"], "rel": result["path"], "created": datetime.now().isoformat(timespec="seconds"),
+            "new": bool(body.get("new")), "stem": Path(body.get("name") or "").stem if body.get("new") else None, "versions": []}
+    v = _add_version(d, meta, data, ext, body.get("auto"))
+    _write_meta(d, meta)
+    return {**result, "doc": doc, "version": v["n"]}
+
+
+def _find_doc(app, where, rel):
+    root = _vers_root(app)
+    if not root.is_dir():
+        return None, None
+    for d in root.iterdir():
+        meta = _read_meta(d) if d.is_dir() and DOC_ID.match(d.name) else None
+        if meta and meta.get("where") == where and meta.get("rel") == rel:
+            return d.name, meta
+    return None, None
+
+
+@api("GET", "/api/hwpedit/versions")
+def get_hwpedit_versions(app, q, body):
+    """?doc=번호, 또는 ?path=업무 폴더 파일 / ?output=만든 문서 이름 → 편집기가 만든 파일이면 그 판 목록."""
+    if q.get("doc"):
+        d = _doc_dir(app, q["doc"])
+        meta = _read_meta(d)
+        need(meta, "판 기록이 없습니다", 404)
+        return _versions_reply(d.name, meta)
+    where, rel = ("outputs", q.get("output")) if q.get("output") else ("folder", q.get("path"))
+    doc, meta = _find_doc(app, where, rel or "")
+    return _versions_reply(doc, meta) if doc else {"doc": None, "versions": []}
+
+
+@api("GET", "/api/hwpedit/version")
+def get_hwpedit_version(app, q, body):
+    """?doc=번호&n=판 → 그 판 파일."""
+    d = _doc_dir(app, q.get("doc"))
+    meta = _read_meta(d)
+    need(meta, "판 기록이 없습니다", 404)
+    try:
+        n = int(q.get("n") or 0)
+    except ValueError:
+        n = 0
+    v = next((x for x in meta.get("versions", []) if x["n"] == n), None)
+    need(v, "그 판이 없습니다 (오래된 자동 저장 판은 정리됨)", 404)
+    p = d / v["file"]
+    need(p.is_file(), "그 판 파일이 없습니다", 404)
+    return _send(p)
