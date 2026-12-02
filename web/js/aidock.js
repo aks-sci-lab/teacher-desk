@@ -1,12 +1,4 @@
-// 오른쪽 AI 채팅창 (0.6.33): 모든 화면 옆에 늘 떠 있는 AI 대화창. 접기·펴기·너비 조절은 화면 배치(layout)에 저장.
-// - '지금 화면 같이 보내기' 를 켜면 작업 영역의 글을 함께 보냄 → 업무자료 AI(설정, 기본 이 PC 의 LM Studio)로만, 학생 이름 가림.
-// - 끄면 일반 질문(AI 질문 화면에서 고른 방식). 외부 AI 면 지금처럼 매번 확인 체크.
-// - 0.6.38 대화(질문·답)는 이 PC(desk.db)에 저장해 새로 고쳐도 이어짐 (설정 → AI 에서 끄기, 🕘 기록에서 지우기).
-//   화면 글·업무 폴더 글은 저장하지 않음.
-// - 0.6.38 "○○에게 쪽지 보내 줘"·"내일 협의회 일정 넣어 줘"·"7번 병결 결석계 써 줘"·"파일 정리해 줘" 같은 일 시키기는
-//   AI 없이 규칙으로 알아듣고 미리 채운 카드(aidock-actions.js)로 → 선생님이 확인 단추를 눌러야 실행.
-// - 0.6.37 "○○ 양식 찾아줘" 같은 파일 찾기는 AI 없이 업무 폴더 색인·태그로 바로 찾아 [열기]·[폴더에서 보기].
-//   '업무 폴더도 참고' 를 켜면 질문과 관계있는 업무 폴더 파일의 관계있는 줄을 함께 보냄 (업무자료 AI 로만, 이름 가림).
+// 오른쪽 AI 채팅창 (0.6.33~0.6.68): 화면·업무 폴더·첨부 파일(엑셀·PDF·한글 등) 참고, 문서 단위 저장·태그 공유, 일 시키기 카드.
 import { api } from './api.js';
 import { askBrowser } from './browser-ai.js';
 import { el, clear } from './ui.js';
@@ -14,6 +6,7 @@ import { on, emit, showView, getLayout, setLayout, activeTabInfo } from './shell
 import { store } from './store.js';
 import { actionCard } from './aidock-actions.js';
 import { createDocScope } from './aidock-docs.js';
+import { createChatFiles } from './aidock-files.js';
 
 const $ = id => document.getElementById(id);
 const WORK = { local: '이 PC의 LM Studio', claude_cli: 'Claude Code CLI', gemini_cli: 'Gemini CLI', codex_cli: 'Codex CLI',
@@ -145,15 +138,17 @@ function build() {
     const where = el('p.dock-where');
     const consent = el('input', { type: 'checkbox' });
     const consentLabel = el('label.check.dock-opt', consent, el('span', '공개 질문이며 외부 전송을 확인했습니다 (매번)'));
-    const question = el('textarea', { rows: 3, maxLength: 2000, placeholder: '질문 입력 · Enter 보내기, Shift+Enter 줄 바꿈', 'aria-label': 'AI 에게 질문' });
+    const question = el('textarea', { rows: 3, maxLength: 2000, placeholder: '질문 입력 · 파일 Ctrl+V 붙여넣기/끌어다 놓기 · Enter 보내기', 'aria-label': 'AI 에게 질문' });
     const send = el('button.btn.primary.small', { type: 'button' }, '보내기');
     const helperBox = el('div.dock-helper', { hidden: true });
     const status = el('span.dock-status.small.muted', { role: 'status' });
+    let chatFiles = null;
 
     const generalProvider = () => store.settings.ai_provider || 'claude_cli';
     const refresh = () => {
         const s = store.settings || {};
-        const screen = withScreen.checked || withFolder.checked;   // 업무자료(화면·업무 폴더)는 업무자료 AI 로만
+        const hasFiles = (chatFiles?.count() || 0) > 0;
+        const screen = withScreen.checked || withFolder.checked || hasFiles;   // 업무자료(화면·업무 폴더·첨부 파일)는 업무자료 AI 로만
         const g = generalProvider();
         if (screen) {
             const w = s.ai_work_provider || 'claude_cli';
@@ -164,6 +159,7 @@ function build() {
         where.classList.toggle('warn', screen && !s.ai_enabled);
         consentLabel.hidden = screen || !EXTERNAL.has(g);
     };
+    chatFiles = createChatFiles({ dock, question, onChange: refresh, onStatus: msg => { status.textContent = msg; } });
     withScreen.onchange = () => { remember(withScreen.checked); consent.checked = false; refresh(); };
     withFolder.onchange = () => { remember(withFolder.checked, FOLDER_KEY); consent.checked = false; refresh(); };
     question.addEventListener('input', () => { consent.checked = false; });
@@ -251,8 +247,9 @@ function build() {
         send.disabled = true;
         try {
             const sharedConvs = docScope?.sharedConvIds() || [];
+            const attachments = chatFiles?.payload() || [];
             const r = await api.post('/api/ai/chat', { question: q, screen: h.context.slice(0, SCREEN_LIMIT), view: h.title,
-                history: [], folder: withFolder.checked, shared_convs: sharedConvs });
+                history: [], folder: withFolder.checked, shared_convs: sharedConvs, attachments });
             const answer = cleanAnswer(r.text);
             pending.node.classList.remove('wait');
             saveTurn(`✎ ${h.label}: ${label}`, answer, { screen: true, note: r.model || '' });
@@ -298,11 +295,15 @@ function build() {
     const ask = async () => {
         const text = question.value.trim();
         if (!text || busy) return;
-        busy = true;
-        let found = false;
-        try { found = await tryAction(text) || await tryFind(text); } finally { busy = false; }
-        if (found) return;
-        const screen = withScreen.checked || withFolder.checked;
+        if (chatFiles.loading()) { status.textContent = '첨부한 파일을 아직 읽는 중입니다. 잠시만 기다려 주세요.'; return; }
+        const attachments = chatFiles.payload();
+        if (!attachments.length) {
+            busy = true;
+            let found = false;
+            try { found = await tryAction(text) || await tryFind(text); } finally { busy = false; }
+            if (found) return;
+        }
+        const screen = withScreen.checked || withFolder.checked || attachments.length > 0;
         const g = generalProvider();
         if (!screen && EXTERNAL.has(g) && !consent.checked) {
             status.textContent = '외부 AI 로 보내기 전에 확인 칸을 체크하세요.';
@@ -313,6 +314,7 @@ function build() {
         const shot = withScreen.checked ? screenText() : null;
         const sharedConvs = screen ? (docScope?.sharedConvIds() || []) : [];
         const notes = [shot ? `📄 ${shot.title || '지금 화면'} 함께 보냄 (${shot.text.length.toLocaleString()}자${shot.full > shot.text.length ? ', 앞부분만' : ''})` : '',
+            attachments.length ? `📎 ${attachments.map(a => a.name).join(', ')}` : '',
             withFolder.checked ? '📁 업무 폴더 참고' : '',
             sharedConvs.length ? `🔗 관련 문서 대화 ${sharedConvs.length}개 참고` : ''].filter(Boolean).join(' · ');
         bubble('me', text, notes || null);
@@ -330,7 +332,7 @@ function build() {
             if (screen) {
                 const history = turns.filter(t => t.screen).slice(-10).map(({ q, a }) => ({ q, a }));
                 const r = await api.post('/api/ai/chat', { question: text, screen: shot ? shot.text : '', view: shot ? shot.title : '',
-                    history, folder: withFolder.checked, shared_convs: sharedConvs });
+                    history, folder: withFolder.checked, shared_convs: sharedConvs, attachments });
                 answer = r.text;
                 model = r.model;
                 sources = r.sources || [];
@@ -381,7 +383,7 @@ function build() {
         clear(log, empty);
         empty.hidden = rows.length > 0;
         for (const t of rows) {
-            if (t.q) bubble('me', t.q, t.kind === 'ai' && t.screen ? '📄 화면·업무 폴더를 함께 보냈던 질문 (저장한 기록)' : null);
+            if (t.q) bubble('me', t.q, t.kind === 'ai' && t.screen ? '📄 화면·업무 폴더·첨부 파일을 함께 보냈던 질문 (저장한 기록)' : null);
             if (t.a) bubble('ai', t.a);
             // 일반 질문(외부 AI 일 수 있음)에는 일반 질문끼리만 이어 붙임. 이 PC 자료로 답한 것은 업무자료 AI 쪽으로만
             if (t.q && t.a && t.kind !== 'act') turns.push({ q: t.q, a: t.a, screen: t.kind === 'ai' ? !!t.screen : true });
@@ -391,6 +393,7 @@ function build() {
     const reset = el('button.icon-btn', { type: 'button', title: '새 대화 (지금 대화는 🕘 기록에 남음)', 'aria-label': '새 대화', onclick: () => {
         setConv(newConv());
         showTurns([]);
+        chatFiles.clear();
         status.textContent = '';
     } }, '⟲');
     // 0.6.66 문서 단위 저장 + 겹치는 태그 대화 공유
@@ -430,9 +433,10 @@ function build() {
             docScope.docBar,
             docScope.shareBox,
             docScope.historyBox,
+            chatFiles.dropBanner,
             log,
-            el('div.dock-input', helperBox, el('div.dock-opts', screenLabel, folderLabel, consentLabel), where, question,
-                el('div.dock-send', status, send))));
+            el('div.dock-input', helperBox, chatFiles.bar, el('div.dock-opts', screenLabel, folderLabel, consentLabel), where, question, chatFiles.input,
+                el('div.dock-send', chatFiles.pickBtn, status, send))));
 
     // 탭이 바뀔 때 그 문서(또는 일반 대화)의 저장한 대화로 자동 전환
     let scopeKey = null;

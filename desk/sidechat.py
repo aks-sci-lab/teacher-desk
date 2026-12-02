@@ -11,7 +11,9 @@
   · 일 시키기(쪽지·일정·결석계…)는 chatact.py 가 알아듣고 화면 카드에서 확인 뒤 실행.
 """
 
+import re
 from datetime import date, datetime, timedelta
+from pathlib import Path
 
 from . import ai
 
@@ -24,8 +26,17 @@ FOLDER_FILES = 5        # 업무 폴더에서 붙일 파일 수 (LM Studio 기�
 FOLDER_CHARS = 2400     # 업무 폴더 글 전체 (색인에 읽어 둔 글에서 관계있는 줄만, 파일을 새로 열지 않음)
 FOLDER_MIN = 0.5        # 맨 위 파일 점수의 절반은 넘어야 함 (관계 적은 파일은 빼기)
 SHARED_CHARS = 1500     # 태그가 겹치는 문서에서 공유해 온 대화 참고량 (LM Studio 기준)
+ATTACH_CHARS = 6000     # 채팅창 첨부 파일 참고량 (LM Studio 기준)
+ATTACH_MAX_FILES = 5
+ATTACH_MAX_EXTRACT = 40000
+ATTACH_KIND = {
+    ".xlsx": "엑셀", ".pdf": "PDF", ".hwp": "한글", ".hwpx": "한글",
+    ".docx": "워드", ".csv": "CSV", ".txt": "텍스트", ".md": "텍스트", ".html": "웹", ".htm": "웹",
+}
+ATTACH_IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp"}
 # CLI(Claude Code·Gemini·Codex)는 긴 글도 빨리 읽으므로 더 많이. 그래도 상한을 둬 이용 한도·시간을 아낌
-CLI_LIMITS = {"screen": 12000, "turns": 10, "turn_chars": 1200, "files": 8, "folder_chars": 6000, "shared_chars": 3500}
+CLI_LIMITS = {"screen": 12000, "turns": 10, "turn_chars": 1200, "files": 8,
+              "folder_chars": 6000, "shared_chars": 3500, "attach_chars": 16000}
 LOG_KEEP_DAYS = 60
 LOG_KEEP_CONVS = 100
 LOG_TEXT = 8000         # 한 줄(질문·답)에 저장하는 글자 수
@@ -33,16 +44,16 @@ MAX_SHARED_CONVS = 3
 
 
 def limits(config):
-    """업무자료 AI 에 따라 화면 글·앞 대화·업무 폴더 참고량."""
+    """업무자료 AI 에 따라 화면 글·앞 대화·업무 폴더·첨부 파일 참고량."""
     if ai.work_provider(config) != "local":
         return dict(CLI_LIMITS)
     return {"screen": MAX_SCREEN, "turns": MAX_TURNS, "turn_chars": MAX_TURN_CHARS, "files": FOLDER_FILES,
-            "folder_chars": FOLDER_CHARS, "shared_chars": SHARED_CHARS}
+            "folder_chars": FOLDER_CHARS, "shared_chars": SHARED_CHARS, "attach_chars": ATTACH_CHARS}
 
 SYSTEM_CHAT = (
     "너는 한국 중·고등학교 담임 교사의 업무 비서다. 교사가 업무 앱의 한 화면을 보면서 묻는다. "
-    "함께 준 '지금 화면' 글과 앞 대화를 참고해 한국어로 짧고 정확하게 답한다. "
-    "화면에 없는 사실은 지어내지 말고, 모르면 모른다고 말한다. ○○ 로 가린 이름은 그대로 둔다."
+    "함께 준 '지금 화면' 글·첨부 파일과 앞 대화를 참고해 한국어로 짧고 정확하게 답한다. "
+    "자료에 없는 사실은 지어내지 말고, 모르면 모른다고 말한다. ○○ 로 가린 이름은 그대로 둔다."
 )
 RULES = """오늘은 {today}이다.
 규칙: 첫 줄에 결론, 전체 15줄 안쪽, 인사말·맺음말 없이. 날짜는 '11/26(목)' 처럼 요일과 함께."""
@@ -52,6 +63,125 @@ DAYS = "월화수목금토일"
 def _clip(text, limit):
     text = (text or "").strip() if isinstance(text, str) else ""
     return text if len(text) <= limit else text[:limit] + " …(이하 생략)"
+
+
+def extract_attachment(name, data):
+    """0.6.68 채팅창에 붙여 넣거나 첨부한 파일(엑셀·PDF·한글·워드·CSV·텍스트)에서 글자 뽑기.
+    디스크·DB 에 저장하지 않고 메모리에서만 읽음."""
+    from . import docs, docwrite, xlsx
+    import zipfile
+    import xml.etree.ElementTree as ET
+
+    clean_name = Path((name or "첨부파일").replace("\\", "/")).name[:160] or "첨부파일"
+    ext = Path(clean_name).suffix.lower()
+    if not data:
+        raise docs.DocError("빈 파일은 읽을 수 없습니다.")
+    if len(data) > docs.MAX_BYTES:
+        raise docs.DocError(f"파일이 너무 큽니다 ({docs.MAX_BYTES // (1024 * 1024)}MB 초과).")
+    if ext == ".xls":
+        raise docs.DocError("옛 엑셀(.xls)은 읽을 수 없습니다. 엑셀에서 .xlsx 로 다시 저장해 올려 주세요.")
+    if ext in ATTACH_IMAGE_EXTS:
+        raise docs.DocError("사진·그림 파일은 채팅창에 바로 붙일 수 없습니다. 엑셀(.xlsx)·PDF·한글·워드·CSV·텍스트 파일을 붙여 넣어 주세요.")
+    if ext not in ATTACH_KIND:
+        raise docs.DocError(f"지원하지 않는 파일 형식입니다({ext or '확장자 없음'}). "
+                            "엑셀(.xlsx)·PDF·한글(.hwp/.hwpx)·워드(.docx)·CSV·텍스트(.txt)를 붙여 넣어 주세요.")
+
+    if ext == ".xlsx":
+        try:
+            sheets = xlsx.read(data)
+        except (xlsx.XlsxError, zipfile.BadZipFile, ET.ParseError, KeyError, ValueError) as e:
+            raise docs.DocError("엑셀 파일을 읽을 수 없습니다. Excel에서 .xlsx 로 다시 저장해 주세요.") from e
+        parts = []
+        for s in sheets:
+            rows = []
+            for row in s["rows"]:
+                vals = ["" if v is None else str(v).strip() for v in row]
+                while vals and not vals[-1]:
+                    vals.pop()
+                if any(vals):
+                    rows.append("\t".join(vals))
+            if rows:
+                parts.append(f"[시트: {s['name']}]\n" + "\n".join(rows))
+        text = docs.tidy("\n\n".join(parts))
+    elif ext == ".docx":
+        try:
+            text = docs.tidy(docwrite.docx_text(data))
+        except Exception as e:
+            raise docs.DocError(f"워드(.docx) 파일을 읽을 수 없습니다 ({type(e).__name__}).") from e
+    elif ext in (".csv", ".md"):
+        text = docs.tidy(docs.decode_text(data))
+    else:
+        text = docs.read_bytes(clean_name, data)
+
+    if not text.strip():
+        if ext == ".pdf":
+            raise docs.DocError("이 PDF 는 글자가 없거나 스캔한 그림 파일이라 내용을 읽을 수 없습니다.")
+        raise docs.DocError("파일에서 읽을 수 있는 글자를 찾지 못했습니다.")
+
+    full_chars = len(text)
+    truncated = full_chars > ATTACH_MAX_EXTRACT
+    return {
+        "name": clean_name,
+        "ext": ext,
+        "kind": ATTACH_KIND[ext],
+        "chars": full_chars,
+        "truncated": truncated,
+        "text": text[:ATTACH_MAX_EXTRACT],
+    }
+
+
+def _select_lines(text, question, budget):
+    """첨부 파일 글이 예산보다 길면 앞부분(표 머리글·개요) + 질문 낱말이 들어 있는 줄 위주로 추림."""
+    text = (text or "").strip()
+    if len(text) <= budget:
+        return text
+    words = [w for w in re.findall(r"[가-힣A-Za-z0-9]{2,}", question or "") if len(w) >= 2][:10]
+    head_budget = int(budget * 0.45)
+    head = text[:head_budget]
+    cut = head.rfind("\n")
+    if cut > head_budget // 2:
+        head = head[:cut]
+    if not words:
+        return _clip(text, budget)
+    rest_lines = text[len(head):].splitlines()
+    picked = []
+    used = len(head) + 30
+    for ln in rest_lines:
+        s = ln.strip()
+        if not s:
+            continue
+        low = s.lower()
+        if any(w.lower() in low for w in words):
+            if used + len(s) + 1 > budget:
+                break
+            picked.append(s)
+            used += len(s) + 1
+    if not picked:
+        return _clip(text, budget)
+    return head + "\n…(중간 생략, 질문과 관련된 줄)\n" + "\n".join(picked)
+
+
+def attach_context(attachments, question="", budget=ATTACH_CHARS):
+    """채팅창에 첨부한 파일 목록 → AI 프롬프트에 붙일 글."""
+    valid = [a for a in (attachments or []) if isinstance(a, dict) and isinstance(a.get("text"), str) and a["text"].strip()]
+    valid = valid[:ATTACH_MAX_FILES]
+    if not valid:
+        return ""
+    each = max(800, budget // len(valid))
+    blocks = []
+    used = 0
+    for a in valid:
+        name = _clip(a.get("name") or "첨부파일", 80)
+        kind = _clip(a.get("kind") or "", 16)
+        remain = budget - used
+        if remain < 200:
+            break
+        allow = min(each, remain)
+        body = _select_lines(a["text"], question, allow)
+        head = f"=== 첨부 파일: {name}" + (f" ({kind})" if kind else "") + " ==="
+        blocks.append(f"{head}\n{body}")
+        used += len(head) + len(body) + 3
+    return "\n\n".join(blocks)
 
 
 def folder_context(db, question, folder=None, files=FOLDER_FILES, budget=FOLDER_CHARS):
@@ -112,14 +242,17 @@ def shared_context(db, convs, budget=SHARED_CHARS):
     return "\n\n".join(blocks)
 
 
-def build_prompt(question, screen="", view="", history=(), today=None, folder="", lim=None, shared=""):
+def build_prompt(question, screen="", view="", history=(), today=None, folder="", lim=None, shared="", attached=""):
     today = today or date.today()
     lim = lim or {"screen": MAX_SCREEN, "turns": MAX_TURNS, "turn_chars": MAX_TURN_CHARS,
-                  "folder_chars": FOLDER_CHARS, "shared_chars": SHARED_CHARS}
+                  "folder_chars": FOLDER_CHARS, "shared_chars": SHARED_CHARS, "attach_chars": ATTACH_CHARS}
     parts = [RULES.format(today=f"{today:%Y-%m-%d}({DAYS[today.weekday()]})")]
     screen = _clip(screen, lim["screen"])
     if screen:
         parts.append(f"[지금 화면: {_clip(view, 40) or '업무 데스크'}]\n{screen}")
+    if attached:
+        parts.append("[선생님이 채팅창에 첨부한 파일 — 이 내용을 바탕으로 정확히 답할 것]\n"
+                     + _clip(attached, lim.get("attach_chars", ATTACH_CHARS) + 300))
     if shared:
         parts.append("[태그가 겹치는 다른 문서에서 공유한 대화 — 필요할 때만 참고]\n"
                      + _clip(shared, lim.get("shared_chars", SHARED_CHARS) + 100))
@@ -141,8 +274,8 @@ def build_prompt(question, screen="", view="", history=(), today=None, folder=""
     return "\n\n".join(parts)
 
 
-def ask(db, config, question, screen="", view="", history=(), today=None, use_folder=False, shared_convs=()):
-    """화면 글(과 업무 폴더 관련 파일·공유한 관련 문서 대화)을 곁들인 질문 → (답 글, 쓴 모델 이름, 참고한 파일 경로)."""
+def ask(db, config, question, screen="", view="", history=(), today=None, use_folder=False, shared_convs=(), attachments=()):
+    """화면 글(과 첨부 파일·업무 폴더 관련 파일·공유한 관련 문서 대화)을 곁들인 질문 → (답 글, 쓴 모델 이름, 참고한 파일 경로)."""
     if not isinstance(question, str) or not question.strip() or len(question) > MAX_QUESTION:
         raise ai.AIError(f"질문은 1~{MAX_QUESTION}자로 입력하세요.")
     if not config["ai_enabled"]:
@@ -156,7 +289,9 @@ def ask(db, config, question, screen="", view="", history=(), today=None, use_fo
     folder, paths = (folder_context(db, question, config["folderdoc_folder"], lim["files"], lim["folder_chars"])
                      if use_folder else ("", []))
     shared = shared_context(db, shared_convs, lim.get("shared_chars", SHARED_CHARS)) if shared_convs else ""
-    prompt = ai.mask_names(build_prompt(question, screen, view, history, today, folder, lim, shared=shared), names)
+    attached = attach_context(attachments, question, lim.get("attach_chars", ATTACH_CHARS)) if attachments else ""
+    prompt = ai.mask_names(build_prompt(question, screen, view, history, today, folder, lim,
+                                        shared=shared, attached=attached), names)
     model = ai.pick_model(config)
     text = ai.ask(base, model, prompt, timeout=TIMEOUT, system=SYSTEM_CHAT, max_tokens=1200, db=db)
     return ai.unmask_names(text, names), ai.model_label(model), paths
