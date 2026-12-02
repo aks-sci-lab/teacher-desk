@@ -379,3 +379,13 @@
 - 한글 편집기: 그림을 줄여 열면 저장할 때 그림이 망가지므로, 줄이지 않고 원본 그대로 연다. 한도 15MB 는 저장 요청(base64 JSON, 20MB)이 까닭이었으므로 저장을 파일 그대로(`application/octet-stream`, 다른 칸은 머리글 `X-Desk-Meta`, `server.RAW_PATHS` 의 주소만, 200MB)로 바꿔 200MB 까지. 판 기록은 문서 하나에 400MB 를 넘으면 오래된 판부터 정리.
 - '그림 줄여서 저장'(선생님 "옵션을 정해 그림을 줄여서 저장할지"): 기본 끔(원본 그림 그대로), 브라우저에 기억. 켜면 저장 직전 hwpx 의 `BinData/*.jpg|png` 중 긴 변이 1600픽셀 넘는 것만 캔버스로 줄여 같은 형식으로 바꾸고, 더 작아질 때만 바꾼다. 다른 파일은 압축된 그대로 옮긴다(zip 을 직접 읽고 씀, 라이브러리 없음). 그림이 놓이는 크기는 본문 XML 에 있어 쪽 모양은 그대로. 이미 작은 그림은 손대지 않아 여러 번 저장해도 더 나빠지지 않는다. hwp(옛 형식)는 지원하지 않음. 편집 중인 문서·원본 파일은 그대로이고 저장한 새 파일만 줄어든다.
 - 압축 풀기 안전장치(`safezip`, 풀었을 때 한 부분 100MB)는 그대로.
+
+## 한글 편집기 속도 개선 + 드래그 선택 (0.6.67, 선생님 2026-12-02 "문서 프로그램 반응이 너무 느려", "드래그 기능도 없어")
+- **속도 개선**:
+  - `.hwp-inner` 안을 `.hwp-svg` · `.hwp-hits` · `.hwp-sels` 세 층으로 분리. 타이핑 중(`opt.fast`)에는 `fillHits`(`pageSlots` JSON 파싱 + `.hwp-hit` DOM 재생성)·`mark`·`refreshTools`·`syncDock`·`renderList` 를 건너뛰고 바뀐 쪽 `.hwp-svg` 와 커서만 즉시 갱신한 뒤, 손을 멈추면(260ms) `flushTyping` 으로 한 번에 맞춤(저장·되돌리기·도구·클릭 직전에도 동기 flush).
+  - 표 칸(겉 표 `path.length === 1`) 단일 글자 입력·지우기는 rhwp 의 `insertTextInCellDeferredPagination` · `deleteTextInCellDeferredPagination` 를 쓰고 `cellFlowChanged` 거나 손을 멈출 때 `flushDeferredPagination()`.
+  - 여러 쪽 문서는 처음 열 때 화면에 보이는 쪽부터 먼저 그리고 나머지는 스크롤 시 즉시 / 뒤에서 35ms 간격으로 채움. 확대·축소(`zoomTo`)는 WASM 재렌더 없이 CSS `transform: scale`·쪽 박스 크기만 즉시 갱신. `refreshTools()` 는 `charProps`·`paraProps`·`hasMerged` 를 단추마다 다시 부르지 않고 한 번만 계산.
+- **드래그 선택 (`web/js/hwp/selection.js`)**:
+  - `anchor` + `caret` 으로 같은 본문 구역 또는 같은 표 칸 안의 선택 범위를 관리(서로 다른 표 칸은 묶지 않음).
+  - 마우스 드래그(`requestAnimationFrame` + 쪽 경계 자동 스크롤), 두 번 클릭(낱말), 세 번 클릭(문단), `Shift+클릭`, `Shift+방향키/Home/End`, `Ctrl+A` 지원. 선택 강조(`.hwp-sel`)는 rhwp `getSelectionRects` · `getSelectionRectsInCellByPath` 사용.
+  - 선택 상태에서 `Ctrl+C`/`X`(복사·잘라내기), `Backspace`/`Delete`/입력/붙여넣기(범위 지운 뒤 새 글 넣기 = 되돌리기 1번), 글자 모양(진하게·기울임·밑줄·크기·색·`Alt+L`)은 선택한 범위에만 적용.

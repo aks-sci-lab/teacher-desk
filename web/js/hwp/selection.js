@@ -1,0 +1,182 @@
+// 한글 편집기 드래그 선택 범위 (0.6.67, 선생님 "드래그 기능도 없어"):
+// 두 자리(anchor, caret) 사이의 선택 사각형·글자 읽기·범위 지우기·범위 글자 모양 바꾸기·단어/문단/전체 선택.
+// DOM 없이 rhwp 문서(doc)만 다뤄 Node 에서도 바로 시험할 수 있음 (tests/hwp_caret.test.mjs).
+import { paraLen } from './caret.js';
+
+const J = JSON.stringify;
+
+function ok(r) {
+    const o = typeof r === 'string' ? JSON.parse(r) : r;
+    if (o && o.ok === false) throw new Error(o.error || o.message || '선택 범위를 고칠 수 없습니다');
+    return o;
+}
+
+const last = pos => pos.cell.path[pos.cell.path.length - 1];
+const withIdx = (pos, i) => ({ ...pos, cell: { ...pos.cell, path: [...pos.cell.path.slice(0, -1), { ...last(pos), cellParaIndex: i }] } });
+
+// 같은 본문 구역이거나 같은 표 칸 안인지 (서로 다른 표 칸·본문↔표 칸은 범위를 묶지 않음)
+export function sameContainer(a, b) {
+    if (!a || !b || a.sec !== b.sec) return false;
+    if (!a.cell && !b.cell) return true;
+    if (!a.cell || !b.cell) return false;
+    if (a.cell.pp !== b.cell.pp || a.cell.path.length !== b.cell.path.length) return false;
+    const n = a.cell.path.length;
+    for (let i = 0; i < n - 1; i++) {
+        if (J(a.cell.path[i]) !== J(b.cell.path[i])) return false;
+    }
+    const la = a.cell.path[n - 1], lb = b.cell.path[n - 1];
+    return la.controlIndex === lb.controlIndex && la.cellIndex === lb.cellIndex;
+}
+
+export function compare(a, b) {
+    if (a.cell) {
+        const dp = last(a).cellParaIndex - last(b).cellParaIndex;
+        return dp !== 0 ? dp : a.off - b.off;
+    }
+    const dp = a.para - b.para;
+    return dp !== 0 ? dp : a.off - b.off;
+}
+
+// 시작 ≤ 끝으로 정렬. 비었거나 다른 칸이면 null
+export function normalize(a, b) {
+    if (!sameContainer(a, b)) return null;
+    const c = compare(a, b);
+    if (c === 0) return null;
+    return c < 0 ? { start: a, end: b } : { start: b, end: a };
+}
+
+// 화면에 파랗게 칠할 줄별 사각형 [{ pageIndex, x, y, width, height }]
+export function rects(doc, a, b) {
+    const rng = normalize(a, b);
+    if (!rng) return [];
+    const { start, end } = rng;
+    try {
+        if (start.cell) {
+            return JSON.parse(doc.getSelectionRectsInCellByPath(
+                start.sec, start.cell.pp, J(start.cell.path),
+                last(start).cellParaIndex, start.off, last(end).cellParaIndex, end.off));
+        }
+        return JSON.parse(doc.getSelectionRects(start.sec, start.para, start.off, end.para, end.off));
+    } catch { return []; }
+}
+
+function readPara(doc, pos) {
+    const len = paraLen(doc, pos);
+    if (!len) return '';
+    return pos.cell
+        ? doc.getTextInCellByPath(pos.sec, pos.cell.pp, J(pos.cell.path), 0, len)
+        : doc.getTextRange(pos.sec, pos.para, 0, len);
+}
+
+// 선택한 범위의 글자 읽기 (복사·잘라내기용)
+export function selectedText(doc, a, b) {
+    const rng = normalize(a, b);
+    if (!rng) return '';
+    const { start, end } = rng;
+    const lines = [];
+    if (start.cell) {
+        const si = last(start).cellParaIndex, ei = last(end).cellParaIndex;
+        for (let i = si; i <= ei; i++) {
+            const p = withIdx(start, i);
+            const path = J(p.cell.path);
+            const len = doc.getCellParagraphLengthByPath(p.sec, p.cell.pp, path);
+            const s = i === si ? Math.min(start.off, len) : 0;
+            const e = i === ei ? Math.min(end.off, len) : len;
+            lines.push(e > s ? doc.getTextInCellByPath(p.sec, p.cell.pp, path, s, e - s) : '');
+        }
+    } else {
+        for (let p = start.para; p <= end.para; p++) {
+            const len = doc.getParagraphLength(start.sec, p);
+            const s = p === start.para ? Math.min(start.off, len) : 0;
+            const e = p === end.para ? Math.min(end.off, len) : len;
+            lines.push(e > s ? doc.getTextRange(start.sec, p, s, e - s) : '');
+        }
+    }
+    return lines.join('\n');
+}
+
+// 선택한 범위 지우기 → 커서가 놓일 새 자리 반환
+export function deleteSelection(doc, a, b) {
+    const rng = normalize(a, b);
+    if (!rng) return null;
+    const { start, end } = rng;
+    if (start.cell) {
+        const si = last(start).cellParaIndex, ei = last(end).cellParaIndex;
+        const path = J(start.cell.path);
+        if (si === ei) {
+            if (end.off > start.off) ok(doc.deleteTextInCellByPath(start.sec, start.cell.pp, path, start.off, end.off - start.off));
+            return { ...start };
+        }
+        const r = ok(doc.deleteRangeInCellByPath(start.sec, start.cell.pp, path, si, start.off, ei, end.off));
+        return { ...withIdx(start, r.paraIdx ?? si), off: r.charOffset ?? start.off };
+    }
+    if (start.para === end.para) {
+        if (end.off > start.off) ok(doc.deleteText(start.sec, start.para, start.off, end.off - start.off));
+        return { ...start };
+    }
+    const r = ok(doc.deleteRange(start.sec, start.para, start.off, end.para, end.off));
+    return { sec: start.sec, para: r.paraIdx ?? start.para, off: r.charOffset ?? start.off, cell: null };
+}
+
+// 선택한 범위만 글자 모양(진하게·기울임·밑줄·크기·색) 바꾸기
+export function applyCharRange(doc, a, b, props) {
+    const rng = normalize(a, b);
+    if (!rng) return false;
+    const { start, end } = rng;
+    const json = J(props);
+    let applied = false;
+    if (start.cell) {
+        const si = last(start).cellParaIndex, ei = last(end).cellParaIndex;
+        for (let i = si; i <= ei; i++) {
+            const p = withIdx(start, i);
+            const path = J(p.cell.path);
+            const len = doc.getCellParagraphLengthByPath(p.sec, p.cell.pp, path);
+            const s = i === si ? Math.min(start.off, len) : 0;
+            const e = i === ei ? Math.min(end.off, len) : len;
+            if (e > s) { ok(doc.applyCharFormatInCellByPath(p.sec, p.cell.pp, path, s, e, json)); applied = true; }
+        }
+    } else {
+        for (let p = start.para; p <= end.para; p++) {
+            const len = doc.getParagraphLength(start.sec, p);
+            const s = p === start.para ? Math.min(start.off, len) : 0;
+            const e = p === end.para ? Math.min(end.off, len) : len;
+            if (e > s) { ok(doc.applyCharFormat(start.sec, p, s, e, json)); applied = true; }
+        }
+    }
+    return applied;
+}
+
+// 두 번 클릭: 커서 자리의 낱말 고르기
+const WORD = /[\p{L}\p{N}_]/u;
+export function wordRange(doc, pos) {
+    const chars = [...readPara(doc, pos)];
+    const n = chars.length;
+    if (!n) return { anchor: pos, caret: pos };
+    const idx = Math.min(pos.off, n - 1);
+    const isWord = WORD.test(chars[idx]);
+    const match = ch => isWord ? WORD.test(ch) : !WORD.test(ch) && /\s/.test(ch) === /\s/.test(chars[idx]);
+    let s = idx, e = idx + 1;
+    while (s > 0 && match(chars[s - 1])) s--;
+    while (e < n && match(chars[e])) e++;
+    return { anchor: { ...pos, off: s }, caret: { ...pos, off: e } };
+}
+
+// 세 번 클릭: 문단 전체 고르기
+export function paraRange(doc, pos) {
+    const len = paraLen(doc, pos);
+    return { anchor: { ...pos, off: 0 }, caret: { ...pos, off: len } };
+}
+
+// Ctrl+A: 표 칸 안이면 그 칸 전체, 본문이면 본문 전체
+export function allRange(doc, pos) {
+    if (pos.cell) {
+        const count = doc.getCellParagraphCountByPath(pos.sec, pos.cell.pp, J(withIdx(pos, 0).cell.path));
+        const endPos = withIdx(pos, Math.max(0, count - 1));
+        return { anchor: { ...withIdx(pos, 0), off: 0 }, caret: { ...endPos, off: paraLen(doc, endPos) } };
+    }
+    let count = 1;
+    try { count = doc.getParagraphCount(pos.sec); } catch { /* 모름 */ }
+    const lastPara = Math.max(0, count - 1);
+    const endPos = { sec: pos.sec, para: lastPara, off: 0, cell: null };
+    return { anchor: { sec: pos.sec, para: 0, off: 0, cell: null }, caret: { ...endPos, off: paraLen(doc, endPos) } };
+}
