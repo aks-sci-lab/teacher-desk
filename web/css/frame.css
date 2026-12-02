@@ -208,9 +208,12 @@ input:focus, select:focus, textarea:focus, button:focus-visible { outline: 2px s
     .pane { padding: 16px; }
 }
 
-/* 탭이 하나뿐이면 탭 막대를 숨겨 화면을 넓게 (좁은 화면은 ← 단추 때문에 그대로) */
+/* 다른 메뉴 전용 탭은 숨김 */
+.tab[hidden] { display: none; }
+
+/* 보이는 탭이 하나뿐이면 탭 막대를 숨겨 화면을 넓게 (좁은 화면은 ← 단추 때문에 그대로) */
 @media (min-width: 761px) {
-  #tabs:has(#tab-list > .tab:only-child) { display: none; }
+  #tabs.single-tab, #tabs:has(#tab-list > .tab:only-child) { display: none; }
 }
 
 /* 15.6인치 노트북(FHD 125~150%, 화면 폭 1280~1536): 왼쪽 목록·AI 채팅창을 조금 좁혀 가운데 작업 칸을 넓게 */
