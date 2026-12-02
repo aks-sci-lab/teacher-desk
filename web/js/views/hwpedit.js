@@ -597,25 +597,20 @@ class Editor {
         this.pendingApply = null;   // 다시 그리면 열린 고치기 상자도 사라짐 → 그 글이 나중에 저장되지 않게
         const y = this.desk.scrollTop;
         clear(this.desk);
-        this.slots = [];
         this.ruler = null;
+        this.pageCache = [];
         for (let p = 0; p < this.doc.pageCount(); p++) {
             const info = JSON.parse(this.doc.getPageInfo(p));
             const inner = el('div.hwp-inner', { style: `width:${info.width}px;height:${info.height}px;transform:scale(${this.scale})` });
             const page = p;
             // 누른 자리에 커서 (한글처럼 바로 쓰기, 0.6.56)
             inner.addEventListener('mousedown', e => { if (e.button === 0) this.clickAt(e, page, inner); });
-            inner.innerHTML = this.doc.renderPageSvg(p);   // rhwp 가 만든 SVG (스크립트 없음, CSP 로 막힘)
-            for (const s of pageSlots(this.doc, p)) {
-                this.slots.push(s);
-                inner.append(el('div.hwp-hit', {
-                    dataset: { key: s.key }, title: slotLabel(s),
-                    style: `left:${s.x1 - 2}px;top:${s.y1 - 2}px;width:${Math.min(s.x2, info.width) - s.x1 + 4}px;height:${s.y2 - s.y1 + 4}px`,
-                }));
-            }
+            this.pageCache.push({ inner, info });
+            this.fillPage(p, this.doc.renderPageSvg(p));
             if (!this.ruler) this.desk.append(this.ruler = el('div.hwp-ruler', { style: `width:${info.width * this.scale}px` }));
             this.desk.append(el('div.hwp-page', { style: `width:${info.width * this.scale}px;height:${info.height * this.scale}px` }, inner));
         }
+        this.slots = this.pageCache.flatMap(c => c.slots);
         // 아래쪽 배율 막대 (문서 오른쪽 아래에 늘 보임)
         this.zoomBar = el('div.hwp-zoombar',
             el('button', { type: 'button', title: '쪽 맞춤 — 한 쪽이 화면에 다 보이게', onclick: () => this.fit('page') }, '쪽 맞춤'),
@@ -630,15 +625,81 @@ class Editor {
         this.drawCaret();
     }
 
+    // 한 쪽 그리기: rhwp 가 만든 SVG (스크립트 없음, CSP 로 막힘) + 그 위에 칸 자리
+    fillPage(p, svg) {
+        const c = this.pageCache[p];
+        c.svg = svg;
+        c.inner.innerHTML = svg;
+        this.fillHits(p);
+    }
+
+    fillHits(p) {
+        const c = this.pageCache[p];
+        for (const n of c.inner.querySelectorAll('.hwp-hit')) n.remove();
+        c.slots = pageSlots(this.doc, p);
+        for (const s of c.slots) {
+            c.inner.append(el('div.hwp-hit', {
+                dataset: { key: s.key }, title: slotLabel(s),
+                style: `left:${s.x1 - 2}px;top:${s.y1 - 2}px;width:${Math.min(s.x2, c.info.width) - s.x1 + 4}px;height:${s.y2 - s.y1 + 4}px`,
+            }));
+        }
+    }
+
+    // 글자 하나 칠 때는 바뀐 쪽만 다시 그림 (0.6.56 속도: 쪽이 많은 문서에서 한 글자마다 모든 쪽을 다시 그리면 느림).
+    // 고친 쪽 바로 앞 쪽부터 그려 보고, 커서 쪽 뒤에서 그림이 그대로인 쪽이 나오면 거기서 멈춤.
+    // 쪽 수가 바뀌면 전부 다시 그림. 문단 수가 바뀌면(Enter·문단 붙이기) 뒤 쪽은 그림은 두고 칸 자리(문단 번호)만 새로.
+    renderFrom(hint) {
+        const n = this.doc.pageCount();
+        let paras = -1;
+        try { paras = this.doc.getParagraphCount(hint.sec); } catch { /* 모름 */ }
+        if (!this.pageCache || this.pageCache.length !== n || paras < 0) return this.render();
+        const shifted = paras !== hint.paras;
+        this.pendingApply = null;
+        const after = C.rect(this.doc, this.caret)?.pageIndex ?? hint.page;
+        // 화면에 안 보이는 뒤 쪽은 손을 멈춘 뒤 차례로 (Enter 로 뒤 쪽 글이 모두 밀릴 때 한꺼번에 그리면 느림)
+        const d = this.desk.getBoundingClientRect();
+        const seen = p => { const r = this.pageCache[p].inner.parentElement.getBoundingClientRect(); return r.bottom > d.top - 100 && r.top < d.bottom + 100; };
+        for (let p = Math.max(0, Math.min(hint.page, after) - (shifted ? 1 : 0)); p < n; p++) {
+            const c = this.pageCache[p];
+            if (p > after + 1 && !seen(p)) { c.stale = true; continue; }
+            const svg = this.doc.renderPageSvg(p);
+            if (svg !== c.svg) { this.fillPage(p, svg); c.stale = false; continue; }
+            if (shifted) { this.fillHits(p); c.stale = false; continue; }   // 그림은 그대로, 문단 번호만 새로
+            if (p > after) break;
+        }
+        if (this.pageCache.some(c => c.stale)) this.laterPages();
+        this.slots = this.pageCache.flatMap(c => c.slots);
+        this.mark();
+        this.drawCaret();
+    }
+
+    laterPages() {
+        clearTimeout(this.staleTimer);
+        this.staleTimer = setTimeout(() => {
+            if (!this.doc || !this.pageCache) return;
+            if (Date.now() - (this.editAt || 0) < 300) return this.laterPages();   // 아직 치는 중
+            const p = this.pageCache.findIndex(c => c.stale);
+            if (p < 0) return;
+            const c = this.pageCache[p];
+            c.stale = false;
+            const svg = this.doc.renderPageSvg(p);
+            if (svg !== c.svg) this.fillPage(p, svg); else this.fillHits(p);
+            this.slots = this.pageCache.flatMap(x => x.slots);
+            this.mark();
+            this.laterPages();
+        }, 60);
+    }
+
     changed(s) { return this.original?.has(s.key) && this.original.get(s.key) !== s.text; }
 
     mark() {
-        for (const s of this.slots) {
-            for (const n of this.pane.querySelectorAll(`[data-key="${CSS.escape(s.key)}"]`)) {
-                n.classList.toggle('changed', this.changed(s));
-                n.classList.toggle('on', s.key === this.cur);
-                n.classList.toggle('block', s.key === this.block);
-            }
+        // 칸 자리를 한 번에 훑음 (칸마다 찾으면 쪽이 많을 때 아주 느림, 0.6.56)
+        const byKey = new Map(this.slots.map(s => [s.key, s]));
+        for (const n of this.pane.querySelectorAll('[data-key]')) {
+            const s = byKey.get(n.dataset.key);
+            n.classList.toggle('changed', !!s && this.changed(s));
+            n.classList.toggle('on', !!s && s.key === this.cur);
+            n.classList.toggle('block', !!s && s.key === this.block);
         }
     }
 
@@ -748,7 +809,7 @@ class Editor {
             this.typingAt = now;
             for (const f of this.future.splice(0)) this.doc.discardSnapshot(f.snap);
             this.rev = ++this.revSeq;
-            this.redraw();
+            this.redraw(opt);
             return;
         }
         const snap = this.doc.saveSnapshot();
@@ -768,14 +829,21 @@ class Editor {
         if (this.history.length > 50) this.doc.discardSnapshot(this.history.shift().snap);
         for (const f of this.future.splice(0)) this.doc.discardSnapshot(f.snap);
         this.rev = ++this.revSeq;
-        this.redraw();
+        this.redraw(opt);
     }
 
     // 다시 그린 뒤 고른 칸을 새 내용으로 (없어졌으면 고르기 풂) → AI 채팅창도 새 글을 봄
-    redraw() {
+    redraw(opt = {}) {
         const keep = this.cur;
-        this.render();
-        this.renderList();
+        if (opt.hint) {
+            this.renderFrom(opt.hint);
+            // 색인은 치는 동안 미뤘다가 손을 멈추면 한 번
+            clearTimeout(this.listTimer);
+            this.listTimer = setTimeout(() => this.doc && this.renderList(), 500);
+        } else {
+            this.render();
+            this.renderList();
+        }
         if (keep && this.slots.some(x => x.key === keep)) this.select(keep);
         else if (keep) {
             this.cur = null;
@@ -959,11 +1027,14 @@ class Editor {
     }
 
     caretEdit(fn, typing) {
+        this.editAt = Date.now();
+        let hint;
+        try { hint = { page: C.rect(this.doc, this.caret)?.pageIndex ?? 0, sec: this.caret.sec, paras: this.doc.getParagraphCount(this.caret.sec) }; } catch { hint = undefined; }
         guarded(() => this.change(() => {
             const p = fn(this.caret);
             if (!p) return null;
             this.caret = p;
-        }, { typing }))();
+        }, { typing, hint }))();
         const s = this.slotOf(this.caret);   // Enter 로 새 문단에 오면 '고른 곳'도 그 문단으로
         if (s && s.key !== this.cur) this.select(s.key);
         this.drawCaret(true);
