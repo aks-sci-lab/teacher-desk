@@ -1077,7 +1077,10 @@ class Editor {
         if (!this.doc || e.target.closest('.hwp-box, button, input, textarea')) return;
         const r = inner.getBoundingClientRect();
         const pos = C.hit(this.doc, page, (e.clientX - r.left) / this.scale, (e.clientY - r.top) / this.scale);
-        if (!pos) return;
+        if (!pos) {   // 표 칸 안 글상자 등 아직 고칠 수 없는 자리: 커서를 치워 엉뚱한 곳에 글이 들어가지 않게
+            if (this.caret) { this.caret = null; this.drawCaret(); }
+            return;
+        }
         e.preventDefault();   // 초점이 입력 칸에 남게
         this.closeBox();
         this.setCaret(pos);
