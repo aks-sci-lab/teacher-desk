@@ -181,6 +181,103 @@ class DocScopedChatUnitTests(unittest.TestCase):
             self.assertEqual([x["conv"] for x in sidechat.shared_list(db, "2026학년도/행사/문서A.txt")], ["c_shared"])
             db.close()
 
+    def test_extract_xlsx_pdf_docx_and_mask_names(self):
+        import io
+        import zipfile
+        from desk import docs, docwrite
+
+        # 1) 실제 최소 .xlsx (시트 1개: 예산안)
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w") as z:
+            z.writestr("xl/workbook.xml",
+                       '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" '
+                       'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">'
+                       '<sheets><sheet name="예산안" sheetId="1" r:id="rId1"/></sheets></workbook>')
+            z.writestr("xl/_rels/workbook.xml.rels",
+                       '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+                       '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/></Relationships>')
+            z.writestr("xl/worksheets/sheet1.xml",
+                       '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>'
+                       '<row r="1"><c r="A1" t="inlineStr"><is><t>항목</t></is></c><c r="B1" t="inlineStr"><is><t>금액</t></is></c></row>'
+                       '<row r="2"><c r="A2" t="inlineStr"><is><t>김민준 체험학습비</t></is></c><c r="B2"><v>50000</v></c></row>'
+                       '</sheetData></worksheet>')
+        xlsx_data = buf.getvalue()
+        got = sidechat.extract_attachment("2026_예산안.xlsx", xlsx_data)
+        self.assertEqual(got["kind"], "엑셀")
+        self.assertIn("[시트: 예산안]", got["text"])
+        self.assertIn("50000", got["text"])
+
+        # 2) .docx 및 .csv 읽기
+        docx_data = docwrite.docx_bytes("과학과 협의회\n안전교육 실시")
+        got_docx = sidechat.extract_attachment("협의회.docx", docx_data)
+        self.assertEqual(got_docx["kind"], "워드")
+        self.assertIn("안전교육", got_docx["text"])
+
+        got_csv = sidechat.extract_attachment("명단.csv", "번호,항목\n1,과학실\n".encode("utf-8"))
+        self.assertEqual(got_csv["kind"], "CSV")
+        self.assertIn("과학실", got_csv["text"])
+
+        # 3) PDF 읽기 (pypdf 모킹으로 환경과 무관하게 검증)
+        with patch("desk.docs.pdf_text", return_value="현장체험학습 안내\n출발 09:00"):
+            got_pdf = sidechat.extract_attachment("안내문.pdf", b"%PDF-1.4\n1 0 obj\n<<>>\nendobj\n")
+        self.assertEqual(got_pdf["kind"], "PDF")
+        self.assertIn("출발 09:00", got_pdf["text"])
+
+        # 4) 옛 .xls 및 사진 파일 거절
+        with self.assertRaises(docs.DocError) as cm1:
+            sidechat.extract_attachment("옛파일.xls", b"dummy")
+        self.assertIn(".xlsx", str(cm1.exception))
+        with self.assertRaises(docs.DocError) as cm2:
+            sidechat.extract_attachment("사진.png", b"\x89PNG\r\n\x1a\n")
+        self.assertIn("사진", str(cm2.exception))
+
+        # 5) 첨부 엑셀 안에 학생 이름이 있어도 AI 전송 전 가려짐
+        cfg = {"ai_enabled": True, "ai_base": "http://127.0.0.1:1234/v1", "ai_model": "gemma",
+               "ai_work_provider": "local", "folderdoc_folder": ""}
+        with patch("desk.ai.check_local"), patch("desk.ai.ask", return_value="총 50,000원") as m:
+            sidechat.ask(FakeDB(), cfg, "금액 알려줘", attachments=[got])
+        prompt = m.call_args[0][2]
+        self.assertIn("선생님이 채팅창에 첨부한 파일", prompt)
+        self.assertIn("50000", prompt)
+        self.assertNotIn("김민준", prompt)
+
+
+class ChatAttachApiTests(unittest.TestCase):
+    setUpClass = classmethod(_ts.ServerTests.setUpClass.__func__)
+    tearDownClass = classmethod(_ts.ServerTests.tearDownClass.__func__)
+    req = _ts.ServerTests.req
+
+    def test_extract_raw_upload_and_chat_with_attachment(self):
+        import http.client
+        import json
+        from urllib.parse import quote
+
+        # /api/ai/chat/extract 에 application/octet-stream 으로 CSV 원본 바이트 전송
+        c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=15)
+        c.request("POST", "/api/ai/chat/extract", body="항목,금액\n실험재료,32000\n".encode("utf-8"), headers={
+            "Host": f"127.0.0.1:{self.port}",
+            "X-Desk-Token": self.app.token,
+            "Content-Type": "application/octet-stream",
+            "X-Desk-Meta": quote(json.dumps({"name": "예산표.csv"}, ensure_ascii=False)),
+        })
+        res = c.getresponse()
+        extracted = json.loads(res.read().decode("utf-8"))
+        c.close()
+        self.assertEqual(res.status, 200)
+        self.assertEqual(extracted["kind"], "CSV")
+        self.assertIn("32000", extracted["text"])
+
+        # 뽑은 첨부 파일을 /api/ai/chat 에 실어 보내면 sidechat.ask 로 전달됨
+        with patch("desk.sidechat.ask", return_value=("32,000원입니다.", "gemma", [])) as m:
+            st, r = self.req("POST", "/api/ai/chat", {
+                "question": "실험재료 얼마야?", "screen": "", "view": "",
+                "history": [], "attachments": [{"name": extracted["name"], "kind": extracted["kind"], "text": extracted["text"]}],
+            })
+        self.assertEqual(st, 200)
+        self.assertEqual(r["text"], "32,000원입니다.")
+        self.assertEqual(len(m.call_args[1]["attachments"]), 1)
+        self.assertEqual(m.call_args[1]["attachments"][0]["name"], "예산표.csv")
+
 
 if __name__ == "__main__":
     unittest.main()

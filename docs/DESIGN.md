@@ -400,3 +400,8 @@
   - `anchor` + `caret` 으로 같은 본문 구역 또는 같은 표 칸 안의 선택 범위를 관리(서로 다른 표 칸은 묶지 않음).
   - 마우스 드래그(`requestAnimationFrame` + 쪽 경계 자동 스크롤), 두 번 클릭(낱말), 세 번 클릭(문단), `Shift+클릭`, `Shift+방향키/Home/End`, `Ctrl+A` 지원. 선택 강조(`.hwp-sel`)는 rhwp `getSelectionRects` · `getSelectionRectsInCellByPath` 사용.
   - 선택 상태에서 `Ctrl+C`/`X`(복사·잘라내기), `Backspace`/`Delete`/입력/붙여넣기(범위 지운 뒤 새 글 넣기 = 되돌리기 1번), 글자 모양(진하게·기울임·밑줄·크기·색·`Alt+L`)은 선택한 범위에만 적용.
+
+## AI 채팅창 파일 붙여넣기·첨부 (0.6.68, 선생님 2026-12-02 "채팅창에 파일 붙여넣고 엑셀이나 pdf도 참고할 수 있도록 해")
+- 입력 방식(`web/js/aidock-files.js`): 채팅창에서 `Ctrl+V` 파일 붙여넣기(윈도우 탐색기에서 복사한 파일), 채팅창 위로 끌어다 놓기(Drag & Drop), `📎 파일` 단추(최대 5개, 파일당 50MB 이하). 붙인 파일은 칩으로 남아 이어서 질문할 때도 계속 참고하며 `✕` 나 `⟲ 새 대화` 로 비움.
+- 추출(`POST /api/ai/chat/extract`, `RAW_PATHS` 로 원본 바이트 전송, `sidechat.extract_attachment`): 엑셀(`.xlsx`, `desk/xlsx.py` 시트별 빈 줄·뒤 빈 칸 정리)·PDF(`pypdf`)·한글(`.hwp`/`.hwpx`)·워드(`.docx`)·CSV·텍스트(`.txt`/`.md`/`.html`)를 디스크·DB 에 저장하지 않고 메모리에서만 읽음. 사진·그림은 여기서 받지 않음(사진 읽기는 LM Studio 전용 규칙 유지).
+- 개인정보·참고 방식: 파일이 1개라도 붙어 있으면 반드시 업무자료 AI(`POST /api/ai/chat` → `sidechat.ask` → `ai.mask_names` → `ai.ask`)로만 보내 학생 이름·개인정보를 가림(일반 질문/외부 AI 우회 불가). 예산(LM Studio 6,000자 · CLI/API 16,000자)보다 긴 파일은 앞부분 45%(표 머리글·개요) + 질문 낱말이 든 줄을 추려 붙임. 한글 편집기 칸 도움([빈칸 채우기] 등)에도 첨부 파일이 함께 전달됨.
