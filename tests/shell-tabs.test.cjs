@@ -1,0 +1,156 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+
+const source = fs.readFileSync(path.join(__dirname, '..', 'web', 'js', 'shell.js'), 'utf8')
+    .replace(/^import .*;\n/gm, '').replace(/^export /gm, '');
+
+function makeNode(tag = 'div') {
+    const classes = new Set();
+    const attrs = {};
+    const node = {
+        tag,
+        hidden: false,
+        textContent: '',
+        title: '',
+        children: [],
+        parentElement: null,
+        scrollTop: 0,
+        scrollWidth: 100,
+        clientWidth: 100,
+        style: { setProperty() {} },
+        classList: {
+            add: (...xs) => xs.forEach(x => classes.add(x)),
+            remove: (...xs) => xs.forEach(x => classes.delete(x)),
+            toggle: (x, force) => {
+                const on = force === undefined ? !classes.has(x) : !!force;
+                if (on) classes.add(x); else classes.delete(x);
+                return on;
+            },
+            contains: x => classes.has(x),
+        },
+        append(...kids) {
+            for (const k of kids.flat(Infinity)) {
+                if (k == null || k === false) continue;
+                if (typeof k === 'object') {
+                    k.parentElement = node;
+                    node.children.push(k);
+                } else {
+                    node.textContent += String(k);
+                }
+            }
+        },
+        remove() {
+            if (!node.parentElement) return;
+            const i = node.parentElement.children.indexOf(node);
+            if (i >= 0) node.parentElement.children.splice(i, 1);
+            node.parentElement = null;
+        },
+        addEventListener() {},
+        removeEventListener() {},
+        setAttribute(k, v) { attrs[k] = String(v); },
+        getAttribute: k => attrs[k],
+        scrollIntoView() {},
+        querySelector: () => makeNode('span'),
+        getBoundingClientRect: () => ({ bottom: 500, height: 500 }),
+    };
+    return node;
+}
+
+function setup() {
+    const ids = new Map();
+    for (const id of ['app', 'activity-top', 'activity-bottom', 'side-title', 'side-actions', 'side-body',
+        'tabs', 'tab-list', 'editor', 'back', 'log', 'bottom-close', 'statusbar', 'split-side', 'split-dock', 'split-bottom', 'main']) {
+        ids.set(id, makeNode('div'));
+    }
+    const el = (spec, attrs, ...children) => {
+        const node = makeNode(spec);
+        if (typeof attrs !== 'object' || attrs === null || Array.isArray(attrs) || attrs.classList) {
+            children.unshift(attrs);
+            attrs = {};
+        }
+        for (const [k, v] of Object.entries(attrs || {})) {
+            if (k === 'onclick') node.onclick = v;
+            else if (k === 'title') node.title = v;
+            else if (k === 'hidden') node.hidden = !!v;
+            else node[k] = v;
+        }
+        node.append(...children);
+        return node;
+    };
+    const context = vm.createContext({
+        el,
+        clear: (node, ...kids) => { node.children = []; node.textContent = ''; node.append(...kids); },
+        api: { get: async () => [], post: async () => ({}) },
+        toast() {}, guarded: fn => fn, modal: () => ({ box: makeNode(), close() {} }),
+        icon: () => '', logUse() {}, setUseView() {},
+        EventTarget, CustomEvent,
+        MutationObserver: class { observe() {} },
+        matchMedia: () => ({ matches: false }),
+        setTimeout: () => 0, clearTimeout() {},
+        window: { addEventListener() {}, innerWidth: 1400, innerHeight: 900 },
+        document: {
+            getElementById: id => ids.get(id) || null,
+            documentElement: makeNode('html'),
+            body: makeNode('body'),
+            addEventListener() {},
+        },
+    });
+    vm.runInContext(source, context);
+    return { context, ids };
+}
+
+test('0.6.71 문서 탭은 문서 작성 안에서만 보이고 돌아오면 마지막 문서를 복원', () => {
+    const { context, ids } = setup();
+    vm.runInContext(`
+        registerView({ id: 'calendar', icon: '', label: '달력', renderSide() {},
+            open: () => openTab({ id: 'calendar', title: '달력', menu: true, render() {} }) });
+        registerView({ id: 'files', icon: '', label: '파일 탐색기', noSide: true, renderSide() {},
+            open: () => openTab({ id: 'files', title: '파일 탐색기', menu: true, render() {} }) });
+        registerView({ id: 'documents', icon: '', label: '문서 작성', noSide: true, renderSide() {},
+            open: () => openTab({ id: 'documents', title: '문서 작성', menu: true, render() {} }) });
+        showView('files');
+    `, context);
+
+    // 1) 파일 탐색기에서 문서 탭을 열면 메뉴가 '문서 작성'으로 바뀌고 문서 탭이 보임
+    vm.runInContext(`openTab({ id: 'hwpedit-1', title: '✎ 공문.hwpx', view: 'documents', render() {} });`, context);
+    assert.equal(vm.runInContext('currentView', context), 'documents');
+    assert.equal(vm.runInContext('activeTab', context), 'hwpedit-1');
+    assert.equal(vm.runInContext("tabs.get('hwpedit-1').head.hidden", context), false);
+    assert.equal(vm.runInContext("tabs.get('menu').spec.id", context), 'documents');
+    assert.equal(ids.get('tabs').classList.contains('single-tab'), false);
+
+    // 2) 달력으로 옮기면 문서 탭은 숨겨지고(닫히지 않음), 탭 막대도 하나뿐이라 숨겨짐
+    vm.runInContext(`showView('calendar', true);`, context);
+    assert.equal(vm.runInContext('currentView', context), 'calendar');
+    assert.equal(vm.runInContext('activeTab', context), 'menu');
+    assert.equal(vm.runInContext("tabs.has('hwpedit-1')", context), true);
+    assert.equal(vm.runInContext("tabs.get('hwpedit-1').head.hidden", context), true);
+    assert.equal(ids.get('tabs').classList.contains('single-tab'), true);
+
+    // 3) 문서 작성으로 돌아오면 문서 탭이 다시 보이고, 직전 작업 문서(hwpedit-1)가 바로 열림
+    vm.runInContext(`showView('documents', true);`, context);
+    assert.equal(vm.runInContext('currentView', context), 'documents');
+    assert.equal(vm.runInContext("tabs.get('hwpedit-1').head.hidden", context), false);
+    assert.equal(vm.runInContext("tabs.get('menu').spec.id", context), 'documents');
+    assert.equal(vm.runInContext('activeTab', context), 'hwpedit-1');
+    assert.equal(ids.get('tabs').classList.contains('single-tab'), false);
+
+    // 4) 문서 작성 안에서 '문서 작성' 메뉴를 한 번 더 누르면 홈 화면(menu)으로 돌아옴
+    vm.runInContext(`showView('documents', true);`, context);
+    assert.equal(vm.runInContext('activeTab', context), 'menu');
+    assert.equal(vm.runInContext("tabs.get('hwpedit-1').head.hidden", context), false);
+
+    // 5) 문서 작성 홈에서 파일 탐색기 공용 탭을 바로 열어도 메뉴가 바뀌고 문서 탭이 숨겨짐
+    vm.runInContext(`openTab({ id: 'files', title: '파일 탐색기', menu: true, render() {} });`, context);
+    assert.equal(vm.runInContext('currentView', context), 'files');
+    assert.equal(vm.runInContext("tabs.get('hwpedit-1').head.hidden", context), true);
+    assert.equal(ids.get('tabs').classList.contains('single-tab'), true);
+
+    // 6) 문서 탭을 닫으면 보이는 탭(문서 작성)으로 돌아오고 탭 막대도 다시 숨겨짐
+    vm.runInContext(`showView('documents', true); openTab({ id: 'hwpedit-1', title: '✎ 공문.hwpx', view: 'documents', render() {} }); closeTab('hwpedit-1');`, context);
+    assert.equal(vm.runInContext('activeTab', context), 'menu');
+    assert.equal(ids.get('tabs').classList.contains('single-tab'), true);
+});
