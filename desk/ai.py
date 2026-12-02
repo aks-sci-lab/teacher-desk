@@ -1003,10 +1003,12 @@ def summarize_item(base, model, it, body, names, size=ITEM_CHARS, db=None, progr
     title = it["title"] or ""
     instruction = (COOL_INSTRUCTION if it["source"] == "cool" else FOLDER_INSTRUCTION if it["source"] == "folder"
                    else ITEM_INSTRUCTION)
+    # 0.6.76 프롬프트 캐싱: 파일마다 똑같이 반복되는 요약 지시문을 system 에 모아 두어 일괄 요약 시 캐시 적중
+    sum_system = f"{ITEM_SYSTEM}\n\n{instruction.strip()}"
     chunks = split_chunks(body, size)
     if len(chunks) <= 1:
-        prompt = mask_names(f"{instruction}[{source}] {title}\n{body}", names)
-        return unmask_names(ask(base, model, prompt, timeout, system=ITEM_SYSTEM, max_tokens=500, db=db), names)
+        prompt = mask_names(f"[{source}] {title}\n{body}", names)
+        return unmask_names(ask(base, model, prompt, timeout, system=sum_system, max_tokens=500, db=db), names)
     total = len(chunks)
     used = chunks[:CHUNK_MAX]
     left = sum(len(c) for c in chunks[CHUNK_MAX:])
@@ -1041,9 +1043,9 @@ def summarize_item(base, model, it, body, names, size=ITEM_CHARS, db=None, progr
             merged.append(unmask_names(out, names).strip())
         joined = "\n".join(merged)
     joined = joined[:room]
-    prompt = mask_names(instruction + f"[{source}] " + FINAL_HEAD.replace("{n}", str(total))
+    prompt = mask_names(f"[{source}] " + FINAL_HEAD.replace("{n}", str(total))
                         .replace("{title}", title) + joined, names)
-    text = unmask_names(ask(base, model, prompt, timeout, system=ITEM_SYSTEM, max_tokens=500, db=db), names).strip()
+    text = unmask_names(ask(base, model, prompt, timeout, system=sum_system, max_tokens=500, db=db), names).strip()
     text += f"\n(긴 자료라 {len(used)}조각으로 나눠 읽고 합친 요약"
     text += f", 뒷부분 약 {left:,}자는 읽지 못함 — 원문 확인)" if left else ")"
     return text

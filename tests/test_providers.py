@@ -118,6 +118,43 @@ class ProviderTests(unittest.TestCase):
             with self.assertRaisesRegex(ai.AIError, "MAX_TOKENS"):
                 providers.api_chat(self.env.config, "gemini", "gemini-2.5-flash", "sys", "질문", max_tokens=500)
 
+    def test_prompt_caching_payloads_for_anthropic_openai_and_gemini(self):
+        self.env.config.values["ai_anthropic_key"] = "test-key"
+        self.env.config.values["ai_openai_key"] = "test-key"
+        self.env.config.values["ai_gemini_key"] = "test-key"
+        doc_ctx = "규칙 안내\n\n[지금 화면: 문서]\n" + ("긴 학교 계획서 본문 내용입니다. " * 40)
+        turn1 = f"{doc_ctx}\n\n질문: 첫 번째 질문"
+        turn2 = f"{doc_ctx}\n\n[앞 대화]\n교사: 첫 번째 질문\n비서: 답\n\n질문: 두 번째 질문"
+
+        anth_resp = {**RESPONSES["anthropic"], "usage": {"cache_read_input_tokens": 1200, "cache_creation_input_tokens": 0}}
+        with patch("desk.providers._request", return_value=anth_resp) as req, patch("desk.providers.applog.event") as ev:
+            providers.api_chat(self.env.config, "anthropic", "claude-sonnet", "시스템 안내", turn2)
+            payload = req.call_args.args[2]
+            self.assertEqual(payload["system"][0]["cache_control"], {"type": "ephemeral"})
+            blocks = payload["messages"][0]["content"]
+            self.assertEqual(len(blocks), 2)
+            self.assertEqual(blocks[0]["cache_control"], {"type": "ephemeral"})
+            self.assertIn("[지금 화면: 문서]", blocks[0]["text"])
+            self.assertIn("두 번째 질문", blocks[1]["text"])
+            self.assertNotIn("두 번째 질문", blocks[0]["text"])
+            self.assertTrue(any(c.args[:2] == ("ai", "프롬프트 캐시") and c.kwargs.get("cache_read") == 1200 for c in ev.call_args_list))
+
+        with patch("desk.providers._request", return_value=RESPONSES["openai"]) as req:
+            providers.api_chat(self.env.config, "openai", "gpt-5-mini", "시스템 안내", turn1)
+            k1 = req.call_args.args[2]["prompt_cache_key"]
+            providers.api_chat(self.env.config, "openai", "gpt-5-mini", "시스템 안내", turn2)
+            k2 = req.call_args.args[2]["prompt_cache_key"]
+            self.assertEqual(k1, k2)   # 같은 문서·규칙이면 같은 캐시 키
+            self.assertTrue(k1.startswith("td-"))
+            self.assertNotIn("계획서", k1)
+
+        with patch("desk.providers._request", return_value=RESPONSES["gemini"]) as req:
+            providers.api_chat(self.env.config, "gemini", "gemini-2.5-flash", "시스템 안내", turn2)
+            parts = req.call_args.args[2]["contents"][0]["parts"]
+            self.assertEqual(len(parts), 2)
+            self.assertIn("[지금 화면: 문서]", parts[0]["text"])
+            self.assertIn("두 번째 질문", parts[1]["text"])
+
     def test_transport_no_proxy_no_redirect_timeout_and_sanitized_errors(self):
         opener = Mock()
         opener.open.return_value = io.BytesIO(b'{"ok": true}')
