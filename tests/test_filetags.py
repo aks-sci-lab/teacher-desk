@@ -143,7 +143,7 @@ class TagTests(unittest.TestCase):
         self.assertEqual(filetags.files(self.db, q="수행 평가 기준")["total"], 1)  # 띄어쓰기 무시
 
     def test_sort(self):
-        """0.6.61 정렬: 이름·수정한 날짜·종류·크기, 오름/내림 (자르기 전에 정렬)."""
+        """0.6.63 정렬: 이름·수정한 날짜·종류·크기, 오름/내림 (자르기 전에 정렬)."""
         filetags.retag(self.db)
         names = lambda r: [f["name"] for f in r["files"]]
         byname = filetags.files(self.db, sort="name", desc=False)
