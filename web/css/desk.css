@@ -1767,6 +1767,16 @@ mark { background: #fff1a8; color: inherit; border-radius: 3px; padding: 0 1px; 
 .dock-peek { border-top: 1px dashed var(--line); padding-top: 6px; display: flex; flex-direction: column; gap: 4px; font-size: var(--t-xs); }
 .dock-peek-q { color: var(--ink); font-weight: 600; overflow-wrap: anywhere; }
 .dock-peek-a { color: var(--muted); white-space: pre-wrap; overflow-wrap: anywhere; }
+.dock-drop-banner { margin: 8px var(--pad) 0; padding: 14px 10px; border: 2px dashed var(--accent); border-radius: 12px; background: var(--accent-soft); color: var(--accent); font-size: var(--t-sm); font-weight: 700; text-align: center; pointer-events: none; }
+.dock-attach-bar { display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 4px; }
+.dock-attach-chip { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; padding: 3px 6px 3px 8px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface-2); font-size: var(--t-xs); color: var(--ink); }
+.dock-attach-chip.loading { opacity: 0.7; border-style: dashed; }
+.dock-attach-ico { flex: none; }
+.dock-attach-name { max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.dock-attach-meta { flex: none; color: var(--muted); }
+.dock-attach-chip button { flex: none; border: 0; background: none; color: var(--muted); cursor: pointer; padding: 0 2px; line-height: 1; font-size: 0.95em; }
+.dock-attach-chip button:hover { color: var(--danger); }
+.dock-attach-btn { flex: none; }
 
 /* 📁 파일 탐색기 (0.6.41 안 2 '폴더와 태그'): 왼쪽 폴더 나무·태그, 가운데 파일 */
 .fx-wrap { display: grid; grid-template-columns: 290px minmax(0, 1fr); gap: 18px; padding: 18px; align-items: start; }

@@ -149,9 +149,23 @@ def ai_question(app, q, body):
 _AI_CHAT_LOCK = threading.Lock()
 
 
+@api("POST", "/api/ai/chat/extract")
+def ai_chat_extract(app, q, body):
+    """채팅창에 붙여 넣거나 끌어다 놓은 파일(엑셀·PDF·한글·워드·CSV·텍스트)에서 글자만 뽑아 돌려줌 (0.6.68).
+    디스크·DB·로그에 파일 내용을 저장하지 않음."""
+    from .. import docs, sidechat
+    raw = body.get(RAW_KEY)
+    need(isinstance(raw, (bytes, bytearray)) and len(raw) > 0, "파일 내용을 받지 못했습니다.")
+    name = text_field(body.get("name"), "파일 이름", 200, True)
+    try:
+        return sidechat.extract_attachment(name, bytes(raw))
+    except docs.DocError as e:
+        raise ApiError(400, str(e)) from e
+
+
 @api("POST", "/api/ai/chat")
 def ai_chat(app, q, body):
-    """오른쪽 AI 채팅창의 '지금 화면 같이 보내기' (0.6.33): 업무자료 AI 로만, 학생 이름 가림, 저장 안 함."""
+    """오른쪽 AI 채팅창의 '지금 화면 같이 보내기'·첨부 파일 참고 (0.6.33 · 0.6.68): 업무자료 AI 로만, 학생 이름 가림."""
     from .. import sidechat
     question = text_field(body.get("question"), "질문", sidechat.MAX_QUESTION, True)
     screen = body.get("screen") if isinstance(body.get("screen"), str) else ""
@@ -159,12 +173,26 @@ def ai_chat(app, q, body):
     history = body.get("history") if isinstance(body.get("history"), list) else []
     raw_shared = body.get("shared_convs") if isinstance(body.get("shared_convs"), list) else []
     shared_convs = [c for c in raw_shared if isinstance(c, str) and re.fullmatch(r"[A-Za-z0-9_-]{4,40}", c)][:sidechat.MAX_SHARED_CONVS]
+    raw_att = body.get("attachments") if isinstance(body.get("attachments"), list) else []
+    need(len(raw_att) <= sidechat.ATTACH_MAX_FILES, f"첨부 파일은 한 번에 최대 {sidechat.ATTACH_MAX_FILES}개까지 보낼 수 있습니다.")
+    attachments = []
+    for a in raw_att:
+        if not isinstance(a, dict):
+            continue
+        aname = text_field(a.get("name"), "첨부 파일 이름", 200) or "첨부파일"
+        atext = a.get("text") if isinstance(a.get("text"), str) else ""
+        akind = text_field(a.get("kind"), "파일 종류", 20)
+        need(len(atext) <= sidechat.ATTACH_MAX_EXTRACT + 100, "첨부 파일 글자가 너무 깁니다.")
+        if atext.strip():
+            attachments.append({"name": aname, "text": atext, "kind": akind})
     need(len(screen) <= 50000 and len(history) <= 20, "보낼 화면 글이 너무 깁니다.")
     need(_AI_CHAT_LOCK.acquire(blocking=False), "앞의 AI 답을 아직 만드는 중입니다. 끝나면 다시 보내 주세요.", 409)
     try:
         kw = {"use_folder": body.get("folder") is True}
         if shared_convs:
             kw["shared_convs"] = shared_convs
+        if attachments:
+            kw["attachments"] = attachments
         text, model, paths = sidechat.ask(app.db, app.config, question, screen, view, history, **kw)
     except ai.AIError as e:
         raise ApiError(400, str(e)) from e
