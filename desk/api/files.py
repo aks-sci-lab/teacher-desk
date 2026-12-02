@@ -187,7 +187,8 @@ def get_filetags_files(app, q, body):
     tags = [t for t in (q.get("tags") or "").split("\n") if t.strip()][:8]
     return filetags.files(app.db, tags, text_field(q.get("q"), "찾을 말", 100) or "",
                           folder=text_field(q.get("folder"), "폴더", 500) or "",
-                          include=text_field(q.get("include"), "파일", 500) or "")
+                          include=text_field(q.get("include"), "파일", 500) or "",
+                          sort=q.get("sort") or "mtime", desc=q.get("desc", "1") != "0")
 
 
 @api("GET", "/api/filetags/folders")
