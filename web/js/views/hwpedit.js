@@ -5,7 +5,7 @@
 // - 오른쪽 AI 채팅창: 고른 칸을 같이 보고 다듬기·빈칸 채우기 → [칸에 넣기] 를 눌러야 문서에 들어감 (aidock.js setDockHelper).
 import { api } from '../api.js';
 import { el, clear, toast, guarded, download } from '../ui.js';
-import { openTab, on, activeTabInfo } from '../shell.js';
+import { openTab, on, emit, activeTabInfo } from '../shell.js';
 import { setDockHelper } from '../aidock.js';
 import * as C from '../hwp/caret.js';
 import { shrinkHwpx, SHRINK_SIDE } from '../hwp/shrink.js';
@@ -600,6 +600,7 @@ class Editor {
         if (!bytes) {
             const q = this.src.path ? `path=${encodeURIComponent(this.src.path)}` : `output=${encodeURIComponent(this.src.output)}`;
             bytes = new Uint8Array(await (await api.get(`/api/hwpedit/file?${q}`)).arrayBuffer());
+            if (this.src.path) emit('file-opened', this.src.path);
         }
         this.mod = mod;
         // 편집기가 전에 만든 파일이면 그 판 기록에 이어서 저장 (0.6.57)

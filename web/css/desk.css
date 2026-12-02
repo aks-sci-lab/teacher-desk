@@ -2074,8 +2074,16 @@ mark { background: #fff1a8; color: inherit; border-radius: 3px; padding: 0 1px; 
 .fl-warn { color: #e07800; flex: none; cursor: help; }
 .fl-c { color: var(--muted); font-size: var(--t-sm); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .fl-r { text-align: right; }
-.fl-acts { display: flex; gap: 5px; justify-content: flex-end; visibility: hidden; }
+.fl-acts { display: flex; gap: 5px; justify-content: flex-end; align-items: center; visibility: hidden; }
 .fl-row:hover .fl-acts, .fl-row:focus-within .fl-acts, .fx-file.open .fl-acts { visibility: visible; }
 .fx-file.fl .fx-detail { padding: 4px 16px 14px 48px; }
 @media (hover: none) { .fl-acts { visibility: visible; } }
 @media (max-width: 900px) { .fl-head, .fl-row { grid-template-columns: minmax(0, 1fr) 90px 150px; } .fl-head > :nth-child(3), .fl-head > :nth-child(4), .fl-row > .fl-c:nth-child(3), .fl-row > .fl-c:nth-child(4) { display: none; } }
+/* 0.6.65 최근 열어본 파일 목록 */
+.fx-recentcard { margin-bottom: 14px; }
+.fx-recent-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 12px 4px; }
+.fx-recent-head h4 { margin: 0; font-size: var(--t-md); }
+.fx-recent-clear { margin-left: 10px; }
+.fl-drop { width: 24px; height: 24px; font-size: var(--t-xs); color: var(--muted); }
+.fl-drop:hover { color: var(--danger); background: var(--danger-soft); }
+.fx-list > .fx-card + .fx-card { margin-top: 14px; }

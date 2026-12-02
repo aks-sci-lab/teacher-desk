@@ -4,7 +4,7 @@
 // - 그 밖(txt·html·docx)은 읽어 둔 글자. 원래 프로그램은 파일 줄을 두 번 누르거나 위 [원래 프로그램으로].
 import { api } from '../api.js';
 import { el, clear, guarded, toast } from '../ui.js';
-import { openTab } from '../shell.js';
+import { openTab, emit } from '../shell.js';
 
 let url = null;      // 지금 보여 주는 PDF 주소 (탭을 닫거나 다른 파일을 열면 해제)
 let request = 0;     // 늦게 온 답이 다른 파일 화면을 덮지 않게
@@ -20,6 +20,7 @@ function release() {
 
 export async function openOriginal(path) {
     await api.post('/api/filetags/open', { path, select: false });
+    emit('file-opened', path);
     toast('원래 프로그램으로 열었습니다 (작업 표시줄의 새 창을 확인하세요)');
 }
 
@@ -44,6 +45,7 @@ export function openFileView(f, opts = {}) {
                 clear(body, el('p.muted', '불러오는 중…'));
                 const r = await api.get(`/api/filetags/text?path=${encodeURIComponent(f.path)}`);
                 if (mine !== request || !body.isConnected) return;
+                emit('file-opened', f.path);
                 clear(body, r.text
                     ? el('pre.fv-text', r.text)
                     : el('p.muted', r.error ? `이 파일은 글자를 읽지 못했습니다 (${r.error}). 원래 프로그램으로 열어 보세요.` : '읽어 둔 글자가 없습니다. 원래 프로그램으로 열어 보세요.'));
@@ -60,6 +62,7 @@ export function openFileView(f, opts = {}) {
                         : await api.post('/api/filetags/preview', { path: f.path });
                     const blob = await res.blob();
                     if (mine !== request || !body.isConnected) return;
+                    emit('file-opened', f.path);
                     url = URL.createObjectURL(blob);
                     clear(body, el('iframe.pdf.fv-pdf', { src: url, title: f.name }));
                 } catch (e) {
