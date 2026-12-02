@@ -194,8 +194,9 @@ export function openTab(spec) {
         $('tab-list').append(head);
         $('editor').append(pane);
         tab = {
-            id, pane, head, spec, itemId: spec.itemId,
+            id, pane, head, spec, itemId: spec.itemId, doc: spec.doc || null,
             setTitle(t) { label.textContent = plainTitle(t); head.title = plainTitle(t); },
+            setDoc(d) { tab.doc = d || null; if (activeTab === tab.id) emit('tab', tab.id); },
             setPreview(on) { head.classList.toggle('preview', !!on); },
             close: () => closeTab(tab.id),
             rerender: () => { clear(pane); tab.spec.render(pane, tab); },
@@ -207,6 +208,7 @@ export function openTab(spec) {
         tab.spec.onClose?.();
         tab.spec = spec;
         tab.itemId = spec.itemId;
+        tab.doc = spec.doc || null;
         tab.setTitle(spec.title);
         tab.setPreview(spec.preview);
         tab.pane.classList.toggle('wide', !!spec.wide);
@@ -214,6 +216,7 @@ export function openTab(spec) {
     } else if (spec.refresh) {
         tab.spec = spec;
         tab.itemId = spec.itemId;
+        tab.doc = spec.doc || null;
         tab.setTitle(spec.title);
         tab.setPreview(spec.preview);
         tab.pane.classList.toggle('wide', !!spec.wide);
@@ -298,7 +301,11 @@ export function closeTab(id) {
     if (activeTab === id) {
         const last = [...tabs.keys()].pop();
         if (last) activate(last);
-        else if (isNarrow()) app.classList.remove('show-main');
+        else {
+            activeTab = null;
+            if (isNarrow()) app.classList.remove('show-main');
+            emit('tab', null);
+        }
     }
 }
 
@@ -309,10 +316,10 @@ export function showTabWhere(test) {
     return !!tab;
 }
 
-// 지금 앞에 있는 탭 (0.6.38 AI 채팅창: 수신함에서 연 쪽지에 '답장 보내 줘')
+// 지금 앞에 있는 탭 (0.6.38 AI 채팅창: 수신함에서 연 쪽지에 '답장 보내 줘', 0.6.66 문서 단위 채팅)
 export function activeTabInfo() {
     const tab = tabs.get(activeTab);
-    return tab ? { id: tab.id, itemId: tab.itemId ?? null } : null;
+    return tab ? { id: tab.id, itemId: tab.itemId ?? null, doc: tab.doc ?? null } : null;
 }
 
 export function findTab(id) {
