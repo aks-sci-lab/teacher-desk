@@ -344,7 +344,7 @@ class QuarantineFolderTests(Base):
         old = self.work / fileorg.TRASH_DIR / "2026-12-02"
         old.mkdir(parents=True)
         (old / "옛 휴지통 파일.hwp").write_bytes(b"x")
-        self.auto._record(self.work, "평가/옛 휴지통 파일.hwp", f"{fileorg.TRASH_DIR}/2026-12-02/옛 휴지통 파일.hwp",
+        self.auto._record(tidy._root(self.org), "평가/옛 휴지통 파일.hwp", f"{fileorg.TRASH_DIR}/2026-12-02/옛 휴지통 파일.hwp",
                           1, 0, "삭제", "moved", "2026-12-02 10:00")
         self.put("중복.hwp")
         self.auto.trash(["중복.hwp"])
