@@ -271,7 +271,7 @@ class Editor {
         this.pane = pane; this.tab = tab; this.src = src;
         this.ext = src.name.toLowerCase().endsWith('.hwp') ? 'hwp' : 'hwpx';
         this.uid = `h${++uidSeq}`;
-        this.scale = 1; this.cur = null; this.anchor = null; this.selPages = new Set();
+        this.scale = 1; this.cur = null; this.anchor = null; this.selPic = null; this.selPages = new Set();
         this.slots = []; this.history = []; this.future = []; this.rev = 0; this.revSeq = 0; this.savedRev = 0;
         this.build();
         this.loadStarted = false;
@@ -296,6 +296,7 @@ class Editor {
 
     dispose() {
         this.stopDrag?.();
+        this.stopPicDrag?.();
         clearTimeout(this.autoTimer); clearTimeout(this.staleTimer); clearTimeout(this.listTimer);
         clearTimeout(this.typingTimer); clearTimeout(this.pumpTimer);
         for (const h of [...this.history, ...this.future]) try { this.doc?.discardSnapshot(h.snap); } catch { /* 이미 닫힘 */ }
@@ -398,7 +399,7 @@ class Editor {
         this.panel = panel;
         clear(this.pane, this.wrap);
         this.place(barPlace(), true);
-        this.desk.addEventListener('click', e => { if (e.target === this.desk) this.closeBox(); });
+        this.desk.addEventListener('click', e => { if (e.target === this.desk) { this.closeBox(); this.selectPic(null); } });
         // Ctrl+마우스 휠 = 문서만 확대·축소 (브라우저 전체 확대는 막음)
         this.desk.addEventListener('wheel', e => {
             if (!(e.ctrlKey || e.metaKey) || !this.doc) return;
@@ -671,7 +672,7 @@ class Editor {
                 const img = await readPicture(f, small.checked);
                 const cm = Math.min(maxCm, Math.max(1, +width.value || 8));
                 this.tool(x => PIC.insert(this.doc, x, img.bytes, img.ext, img.w, img.h, cm * HU_PER_CM, f.name.replace(/\.[^.]+$/, '')));
-                toast(`사진을 넣었어요 (${img.note}). 저장하면 문서에 들어갑니다.`, 'ok');
+                toast(`사진을 넣었어요 (${img.note}). 그림을 눌러 끌면 위치를 옮길 수 있어요.`, 'ok');
             });
     }
 
@@ -760,6 +761,15 @@ class Editor {
             }
         }
         if (ctrl || alt) return;
+        if (this.selPic && this.curPic()) {
+            if (c === 'Escape') { this.selectPic(null); return; }
+            if (c === 'Delete' || c === 'Backspace') {
+                return go(() => { this.picEdit(p => PIC.remove(this.doc, p), false); toast('사진을 지웠어요 (Ctrl+Z 로 되돌릴 수 있어요).', 'ok'); });
+            }
+            const step = shift ? 28 : 6;
+            const mv = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] }[c];
+            if (mv) return go(() => this.picEdit(p => PIC.move(this.doc, p, mv[0], mv[1], this.pageCache?.[p.page]?.info), true));
+        }
         if (c === 'F5') return go(() => { const s = this.curSlot(); if (s?.table == null) return toast('표 칸을 먼저 누르세요.'); this.block = s.key; this.mark(); toast('칸 블록: M 을 누르면 오른쪽 칸과 합칩니다 (Esc 취소).'); });
         if (c === 'KeyM' && this.block && this.block === this.cur) return go(() => { this.block = null; this.tool(s => TABLE.mergeRight(this.doc, s)); });
         if (c === 'Escape') { this.block = null; this.closeBox(); this.mark(); return; }
@@ -835,7 +845,7 @@ class Editor {
             const h = info.height * this.scale + 16;
             const visible = p < 2 || (topY + h >= y - viewH && topY <= y + viewH * 1.5);
             topY += h;
-            const entry = { inner, pageEl, svgWrap, hitWrap, selWrap, info, slots: [], unrendered: !visible };
+            const entry = { inner, pageEl, svgWrap, hitWrap, selWrap, info, slots: [], pics: [], unrendered: !visible };
             this.pageCache.push(entry);
             if (visible) this.fillPage(p, this.doc.renderPageSvg(p));
         }
@@ -870,6 +880,7 @@ class Editor {
         const c = this.pageCache[p];
         c.hitsDirty = false;
         c.slots = pageSlots(this.doc, p);
+        c.pics = PIC.listOnPage(this.doc, p);
         const frag = document.createDocumentFragment();
         for (const s of c.slots) {
             if (this.original && !this.original.has(s.key)) this.original.set(s.key, s.text);
@@ -878,7 +889,184 @@ class Editor {
                 style: `left:${s.x1 - 2}px;top:${s.y1 - 2}px;width:${Math.min(s.x2, c.info.width) - s.x1 + 4}px;height:${s.y2 - s.y1 + 4}px`,
             }));
         }
+        for (const pic of c.pics) frag.append(this.makePicHit(pic, c.info));
         clear(c.hitWrap, frag);
+    }
+
+    // 0.6.96: 문서 위 그림 선택·끌어 옮기기·모서리 크기 조절·삭제
+    curPic() {
+        if (!this.selPic || !this.pageCache) return null;
+        for (const c of this.pageCache) {
+            const p = c.pics?.find(x => x.key === this.selPic);
+            if (p) return p;
+        }
+        return null;
+    }
+
+    syncPicBar(box, pic) {
+        const btn = box?.querySelector('.hwp-pic-mode');
+        if (!btn || !this.doc || !pic || pic.inCell) return;
+        try {
+            const inline = !!PIC.props(this.doc, pic).treatAsChar;
+            btn.textContent = inline ? '자유 이동으로' : '글자처럼 붙이기';
+        } catch { /* 읽기 실패 시 기본 문구 유지 */ }
+    }
+
+    markPics() {
+        if (!this.pane) return;
+        for (const box of this.pane.querySelectorAll('.hwp-pic-hit')) {
+            const on = !!this.selPic && box.dataset.pic === this.selPic;
+            box.classList.toggle('on', on);
+            if (on) {
+                const p = this.curPic();
+                if (p) this.syncPicBar(box, p);
+            }
+        }
+    }
+
+    selectPic(key, focusDesk = false) {
+        this.selPic = key || null;
+        if (this.selPic) {
+            this.closeBox();
+            if (this.caret || this.anchor) {
+                this.caret = null; this.anchor = null;
+                this.drawSelection(); this.drawCaret();
+            }
+        }
+        this.markPics();
+        if (this.selPic && focusDesk) this.desk?.focus({ preventScroll: true });
+    }
+
+    picEdit(fn, keepKey = true) {
+        const key = this.selPic;
+        if (!keepKey) this.selPic = null;
+        guarded(() => this.change(() => {
+            const p = keepKey ? this.curPic() : (() => {
+                for (const c of this.pageCache || []) {
+                    const hit = c.pics?.find(x => x.key === key);
+                    if (hit) return hit;
+                }
+                return null;
+            })();
+            if (!p) return null;
+            return fn(p);
+        }))();
+        this.selPic = keepKey && this.curPic() ? key : null;
+        this.markPics();
+        if (this.selPic) this.desk?.focus({ preventScroll: true });
+    }
+
+    makePicHit(pic, pageInfo) {
+        const isOn = this.selPic === pic.key;
+        const box = el(`div.hwp-pic-hit${isOn ? '.on' : ''}`, {
+            dataset: { pic: pic.key },
+            title: '끌어서 이동 · 오른쪽 아래 모서리 끌어 크기 조절 · Delete 삭제',
+            style: `left:${pic.x}px;top:${pic.y}px;width:${pic.w}px;height:${pic.h}px`,
+        });
+        const bar = el('div.hwp-pic-bar', { style: pic.y < 36 ? `top:${pic.h + 6}px` : '' });
+        if (!pic.inCell) {
+            bar.append(el('button.hwp-pic-mode', {
+                type: 'button',
+                title: '글자처럼 줄에 붙이거나 쪽 위 자유 배치로 바꾸기',
+                onclick: e => {
+                    e.stopPropagation();
+                    const curInline = !!PIC.props(this.doc, pic).treatAsChar;
+                    this.picEdit(p => PIC.setInline(this.doc, p, !curInline), true);
+                    toast(!curInline ? '글자처럼 줄에 붙였어요.' : '자유 이동으로 바꿨어요. 끌어서 옮길 수 있어요.', 'ok');
+                },
+            }, '자유 이동으로'));
+        }
+        bar.append(el('button.danger', {
+            type: 'button',
+            title: '이 사진 지우기 (Delete)',
+            onclick: e => {
+                e.stopPropagation();
+                this.picEdit(p => PIC.remove(this.doc, p), false);
+                toast('사진을 지웠어요 (Ctrl+Z 로 되돌릴 수 있어요).', 'ok');
+            },
+        }, '삭제'));
+        bar.addEventListener('mousedown', e => e.stopPropagation());
+        bar.addEventListener('pointerdown', e => e.stopPropagation());
+
+        const rz = el('div.hwp-pic-rz', { title: '끌어서 크기 조절 (비율 유지)' });
+        rz.addEventListener('mousedown', e => e.stopPropagation());
+        rz.addEventListener('pointerdown', e => {
+            if (e.button !== 0 || !this.doc) return;
+            e.preventDefault(); e.stopPropagation();
+            this.stopPicDrag?.();
+            this.selectPic(pic.key, true);
+            const sx = e.clientX, sy = e.clientY;
+            const aspect = pic.h / Math.max(1, pic.w);
+            const maxW = pageInfo?.width ? pageInfo.width * 0.95 : 1200;
+            let curW = pic.w, curH = pic.h;
+            box.classList.add('drag');
+            const move = ev => {
+                const dx = (ev.clientX - sx) / this.scale, dy = (ev.clientY - sy) / this.scale;
+                const rawW = Math.abs(dx) >= Math.abs(dy) ? pic.w + dx : (pic.h + dy) / aspect;
+                curW = Math.max(24, Math.min(maxW, rawW));
+                curH = Math.max(12, curW * aspect);
+                box.style.width = `${curW}px`;
+                box.style.height = `${curH}px`;
+            };
+            const finish = commit => {
+                this.stopPicDrag?.();
+                box.classList.remove('drag');
+                if (commit && (Math.abs(curW - pic.w) >= 2 || Math.abs(curH - pic.h) >= 2)) {
+                    this.picEdit(p => PIC.resize(this.doc, p, curW, curH), true);
+                } else {
+                    box.style.width = `${pic.w}px`;
+                    box.style.height = `${pic.h}px`;
+                }
+            };
+            const up = () => finish(true);
+            const cancel = () => finish(false);
+            window.addEventListener('pointermove', move);
+            window.addEventListener('pointerup', up);
+            window.addEventListener('pointercancel', cancel);
+            this.stopPicDrag = () => {
+                window.removeEventListener('pointermove', move);
+                window.removeEventListener('pointerup', up);
+                window.removeEventListener('pointercancel', cancel);
+                this.stopPicDrag = null;
+            };
+        });
+
+        box.addEventListener('mousedown', e => e.stopPropagation());
+        box.addEventListener('pointerdown', e => {
+            if (e.button !== 0 || !this.doc || e.target.closest('.hwp-pic-bar, .hwp-pic-rz')) return;
+            e.preventDefault(); e.stopPropagation();
+            this.stopPicDrag?.();
+            this.selectPic(pic.key, true);
+            const sx = e.clientX, sy = e.clientY;
+            let dx = 0, dy = 0, moved = false;
+            const move = ev => {
+                dx = (ev.clientX - sx) / this.scale;
+                dy = (ev.clientY - sy) / this.scale;
+                if (!moved && Math.hypot(dx, dy) >= 3) { moved = true; box.classList.add('drag'); }
+                if (moved) box.style.transform = `translate(${dx}px, ${dy}px)`;
+            };
+            const finish = commit => {
+                this.stopPicDrag?.();
+                box.classList.remove('drag');
+                box.style.transform = '';
+                if (commit && moved) this.picEdit(p => PIC.move(this.doc, p, dx, dy, pageInfo), true);
+            };
+            const up = () => finish(true);
+            const cancel = () => finish(false);
+            window.addEventListener('pointermove', move);
+            window.addEventListener('pointerup', up);
+            window.addEventListener('pointercancel', cancel);
+            this.stopPicDrag = () => {
+                window.removeEventListener('pointermove', move);
+                window.removeEventListener('pointerup', up);
+                window.removeEventListener('pointercancel', cancel);
+                this.stopPicDrag = null;
+            };
+        });
+
+        box.append(bar, rz);
+        if (isOn) this.syncPicBar(box, pic);
+        return box;
     }
 
     // 스크롤 시 화면에 들어온 미렌더 쪽을 즉시 그림
@@ -1425,7 +1613,8 @@ class Editor {
     }
 
     clickAt(e, page, inner) {
-        if (!this.doc || e.target.closest('.hwp-box, button, input, textarea')) return;
+        if (!this.doc || e.target.closest('.hwp-box, .hwp-pic-hit, button, input, textarea')) return;
+        if (this.selPic) this.selectPic(null);
         this.flushTyping();
         const r = inner.getBoundingClientRect();
         const pos = C.hit(this.doc, page, (e.clientX - r.left) / this.scale, (e.clientY - r.top) / this.scale);
@@ -1565,6 +1754,7 @@ class Editor {
     }
 
     setCaret(pos, keepX = false, extend = false) {
+        if (this.selPic) this.selectPic(null);
         if (extend) {
             if (!this.anchor) this.anchor = this.caret;
             if (this.anchor && !S.sameContainer(this.anchor, pos)) this.anchor = null;
@@ -1659,7 +1849,7 @@ class Editor {
             if (hadSel) p = S.deleteSelection(this.doc, a, b) || p;
             return PIC.insertAt(this.doc, p, img.bytes, img.ext, img.w, img.h, Math.min(8 * HU_PER_CM, img.w * 75), file.name?.replace(/\.[^.]+$/, '') || '붙여넣은 사진', cellW);
         });
-        toast(`사진을 붙여넣었어요 (${img.note}).`, 'ok');
+        toast(`사진을 붙여넣었어요 (${img.note}). 그림을 눌러 끌면 위치를 옮길 수 있어요.`, 'ok');
     }
 
     typeText(t) {

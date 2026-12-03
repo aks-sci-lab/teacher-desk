@@ -121,3 +121,109 @@ test('0.6.91 PIC.insertAt 은 커서 자리(줄 가운데·표 칸)에 사진을
     const out = new HwpDocument(doc.exportHwpx());
     assert.ok(out.pageCount() >= 1);
 });
+
+test('0.6.96 PIC.listOnPage·move·resize·setInline·remove 단위 검증 (엔진 없이)', () => {
+    const calls = [];
+    const fakeDoc = {
+        getPageControlLayout: () => JSON.stringify({
+            controls: [
+                { type: 'table', x: 10, y: 10, w: 300, h: 100 },
+                { type: 'image', x: 50, y: 80, w: 100, h: 60, secIdx: 0, paraIdx: 1, controlIdx: 0 },
+                { type: 'image', x: 120, y: 200, w: 80, h: 40, secIdx: 0, paraIdx: 0, parentParaIdx: 2, controlIdx: 0, cellPath: [{ tableControlIndex: 0, row: 0, col: 0, cellParaIndex: 0 }] },
+            ],
+        }),
+        getPictureProperties: () => JSON.stringify({ treatAsChar: true, horzOffset: 0, vertOffset: 0 }),
+        getCellPicturePropertiesByPath: () => JSON.stringify({ treatAsChar: false, horzOffset: 750, vertOffset: 300 }),
+        setPictureProperties: (s, p, c, j) => { calls.push(['setPic', s, p, c, JSON.parse(j)]); return JSON.stringify({ ok: true }); },
+        setCellPicturePropertiesByPath: (s, pp, cp, c, j) => { calls.push(['setCellPic', s, pp, JSON.parse(cp), c, JSON.parse(j)]); return JSON.stringify({ ok: true }); },
+        deletePictureControl: (s, p, c) => { calls.push(['delPic', s, p, c]); return JSON.stringify({ ok: true }); },
+        deleteCellPictureControlByPath: (s, pp, cp, c) => { calls.push(['delCellPic', s, pp, JSON.parse(cp), c]); return JSON.stringify({ ok: true }); },
+    };
+    const pics = PIC.listOnPage(fakeDoc, 0);
+    assert.equal(pics.length, 2);
+    assert.equal(pics[0].inCell, false);
+    assert.equal(pics[1].inCell, true);
+
+    assert.equal(PIC.move(fakeDoc, pics[0], 0.1, 0.2, { width: 794, height: 1123 }), null, '아주 작은 이동은 무시');
+    PIC.move(fakeDoc, pics[0], 40, 30, { width: 794, height: 1123 });
+    assert.equal(calls.at(-1)[0], 'setPic');
+    assert.equal(calls.at(-1)[4].treatAsChar, false);
+    assert.equal(calls.at(-1)[4].horzRelTo, 'Paper');
+    assert.equal(calls.at(-1)[4].horzOffset, Math.round(90 * 75));
+    assert.equal(calls.at(-1)[4].vertOffset, Math.round(110 * 75));
+
+    PIC.move(fakeDoc, pics[1], 10, 20, { width: 794, height: 1123 });
+    assert.equal(calls.at(-1)[0], 'setCellPic');
+    assert.equal(calls.at(-1)[5].horzOffset, 750 + 10 * 75);
+    assert.equal(calls.at(-1)[5].vertOffset, 300 + 20 * 75);
+
+    PIC.resize(fakeDoc, pics[0], 200, 120);
+    assert.equal(calls.at(-1)[4].width, 200 * 75);
+    assert.equal(calls.at(-1)[4].height, 120 * 75);
+
+    PIC.setInline(fakeDoc, pics[0], true);
+    assert.equal(calls.at(-1)[4].treatAsChar, true);
+
+    PIC.remove(fakeDoc, pics[0]);
+    assert.equal(calls.at(-1)[0], 'delPic');
+    PIC.remove(fakeDoc, pics[1]);
+    assert.equal(calls.at(-1)[0], 'delCellPic');
+});
+
+test('0.6.96 rhwp 로 본문·표 칸 그림 이동·크기 조절·글자처럼 전환·삭제 및 저장 유지', { skip: !dir && 'RHWP_DIR 없음' }, async () => {
+    const { default: init, HwpDocument } = await import(path.join(dir, 'rhwp.js'));
+    globalThis.measureTextWidth = (f, t) => 10 * t.length;
+    await init({ module_or_path: fs.readFileSync(path.join(dir, 'rhwp_bg.wasm')) });
+    const py = "import sys; from desk import docwrite; sys.stdout.buffer.write(docwrite.hwpx_bytes('회의록\\n작성자:', title='회의록'))";
+    const bytes = execFileSync('python', ['-c', py], { cwd: path.resolve(import.meta.dirname, '..') });
+    const doc = new HwpDocument(new Uint8Array(bytes));
+    const png = Uint8Array.from(Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAoAAAAKCAYAAACNMs+9AAAAFUlEQVR42mP8z8BQz0AEYBxVSF+FABJADveWkH6oAAAAAElFTkSuQmCC', 'base64'));
+    const info = JSON.parse(doc.getPageInfo(0));
+
+    // 본문 그림 넣기 + 표 칸 그림 넣기
+    const slots = pageSlots(doc, 0);
+    const para = slots.find(s => s.kind === 'para' && s.text.includes('작성자'));
+    PIC.insert(doc, para, png, 'png', 10, 10, 4 * HU_PER_CM, '본문');
+    TABLE.newTable(doc, slots.find(s => s.kind === 'para' && s.text.includes('회의록')), 2, 2);
+    const cell = pageSlots(doc, 0).find(s => s.kind === 'cell');
+    PIC.insert(doc, cell, png, 'png', 10, 10, 2 * HU_PER_CM, '칸');
+
+    const before = PIC.listOnPage(doc, 0);
+    assert.equal(before.length, 2);
+    const bodyPic = before.find(p => !p.inCell);
+    const cellPic = before.find(p => p.inCell);
+    assert.ok(bodyPic && cellPic);
+
+    // 1) 본문 그림 이동 → 자유 배치 + 정확히 이동
+    PIC.move(doc, bodyPic, 80, 60, info);
+    const movedBody = PIC.listOnPage(doc, 0).find(p => !p.inCell);
+    assert.ok(Math.abs(movedBody.x - (bodyPic.x + 80)) < 1.5, '본문 그림 X 이동');
+    assert.ok(Math.abs(movedBody.y - (bodyPic.y + 60)) < 1.5, '본문 그림 Y 이동');
+    assert.equal(PIC.props(doc, movedBody).treatAsChar, false);
+
+    // 2) 본문 그림 크기 조절
+    PIC.resize(doc, movedBody, 160, 120);
+    const resizedBody = PIC.listOnPage(doc, 0).find(p => !p.inCell);
+    assert.ok(Math.abs(resizedBody.w - 160) < 1.5, '본문 그림 너비 조절');
+    assert.ok(Math.abs(resizedBody.h - 120) < 1.5, '본문 그림 높이 조절');
+
+    // 3) 표 칸 그림 이동
+    PIC.move(doc, cellPic, 16, 12, info);
+    const movedCell = PIC.listOnPage(doc, 0).find(p => p.inCell);
+    assert.ok(movedCell.x > cellPic.x + 10, '표 칸 그림 X 이동');
+    assert.ok(movedCell.y > cellPic.y + 8, '표 칸 그림 Y 이동');
+
+    // 4) hwpx 저장 뒤 다시 열어도 이동·크기 그대로 유지
+    const reopened = new HwpDocument(doc.exportHwpx());
+    const afterSave = PIC.listOnPage(reopened, 0).find(p => !p.inCell);
+    assert.ok(Math.abs(afterSave.x - resizedBody.x) < 1.5, '저장 후 X 유지');
+    assert.ok(Math.abs(afterSave.y - resizedBody.y) < 1.5, '저장 후 Y 유지');
+    assert.ok(Math.abs(afterSave.w - 160) < 1.5, '저장 후 너비 유지');
+
+    // 5) 글자처럼 되돌리기 + 삭제
+    PIC.setInline(doc, resizedBody, true);
+    assert.equal(PIC.props(doc, resizedBody).treatAsChar, true);
+    for (const p of PIC.listOnPage(doc, 0)) PIC.remove(doc, p);
+    assert.equal(PIC.listOnPage(doc, 0).length, 0, '그림 모두 삭제');
+});
+
