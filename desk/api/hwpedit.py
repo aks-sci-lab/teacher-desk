@@ -42,12 +42,21 @@ def _form_disk_file(app, rel):
     return p if p.is_file() else None
 
 
+def _saved_doc_file(app, rel):
+    """편집기가 업무 폴더에 방금 저장한(_고침) 파일은 색인을 다시 만들기 전이라도 바로 다시 열기 (0.6.77)."""
+    _, meta = _find_doc(app, "folder", rel)
+    if not meta:
+        return None
+    p = _meta_target(app, meta)
+    return p if p is not None and p.is_file() else None
+
+
 def _folder_file(app, rel):
     from .. import filetags
     try:
         p = filetags.file_path(app.db, app.config["folderdoc_folder"], rel)
     except filetags.TagError as e:
-        p = _form_disk_file(app, rel)
+        p = _form_disk_file(app, rel) or _saved_doc_file(app, rel)
         if p is None:
             raise ApiError(400, str(e))
     need(_ext_ok(p.name), "한글 파일(.hwp · .hwpx)만 편집기로 열 수 있습니다")

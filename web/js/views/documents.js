@@ -4,7 +4,7 @@
 import { api } from '../api.js';
 import { el, clear, guarded, toast, download } from '../ui.js';
 import { registerView, openTab } from '../shell.js';
-import { openHwpEditor, openBlank, pickForm, pickLocal } from './hwpedit.js';
+import { openHwpEditor, openBlank, pickForm, pickLocal, restoreHwpTabs } from './hwpedit.js';
 import { openFiles } from './files.js';
 import { workFolderLine } from './workfolder.js';
 
@@ -31,7 +31,7 @@ async function saveOutput(name) {
 
 // opts (0.6.35 수신함 공문의 [보고서 초안]): { task, itemId, itemTitle } — 할 작업을 채우고 그 공문을 참고자료로
 export function openDocuments(opts = {}) {
-    return openTab({ id: 'documents', title: '문서 작성', menu: true, wide: true, refresh: !!opts.task,
+    const tab = openTab({ id: 'documents', title: '문서 작성', menu: true, wide: true, refresh: !!opts.task,
         onClose: () => { clearInterval(poll); poll = null; },
         render(pane) {
             // 다시 그릴 때(공문 [보고서 초안] 등) 예전 화면의 타이머를 멈추고 새 화면이 다시 등록
@@ -206,6 +206,8 @@ export function openDocuments(opts = {}) {
                 guarded(find)();
             } else renderResults();
         } });
+    restoreHwpTabs({ activate: !opts.task });
+    return tab;
 }
 
 registerView({ id: 'documents', icon: '문서', label: '문서 작성', noSide: true, renderSide() {}, open: openDocuments });

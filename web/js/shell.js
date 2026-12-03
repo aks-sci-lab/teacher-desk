@@ -209,13 +209,15 @@ export function sideButton(label, title, onclick) {
 const P_LEAD_ICON = /^(?:\p{Extended_Pictographic}|[＋✎⚙☑✔↺])\uFE0F?\s*/u;
 const plainTitle = t => String(t).replace(P_LEAD_ICON, '');
 
-// openTab({ id, title, render(pane, tab), wide?, menu?, view? }) — 메뉴는 공용 탭 하나를 씀, view 를 주면 그 메뉴 안에서만 보임
+// openTab({ id, title, render(pane, tab), wide?, menu?, view?, background? }) — 메뉴는 공용 탭 하나를 씀, view 를 주면 그 메뉴 안에서만 보임
 export function openTab(spec) {
-    if (spec.view && currentView !== spec.view) {
-        showView(spec.view);
-    } else {
-        const mv = viewOfMenu(spec);
-        if (mv && currentView !== mv) enterView(mv);
+    if (!spec.background) {
+        if (spec.view && currentView !== spec.view) {
+            showView(spec.view);
+        } else {
+            const mv = viewOfMenu(spec);
+            if (mv && currentView !== mv) enterView(mv);
+        }
     }
     const id = spec.menu ? MENU_TAB_ID : spec.id;
     let tab = tabs.get(id);
@@ -260,7 +262,8 @@ export function openTab(spec) {
         tab.pane.classList.toggle('wide', !!spec.wide);
         tab.rerender();
     }
-    activate(id);
+    if (spec.background) syncTabBar();
+    else activate(id);
     return tab;
 }
 
@@ -364,7 +367,7 @@ export function showTabWhere(test) {
 // 지금 앞에 있는 탭 (0.6.38 AI 채팅창: 수신함에서 연 쪽지에 '답장 보내 줘', 0.6.66 문서 단위 채팅)
 export function activeTabInfo() {
     const tab = tabs.get(activeTab);
-    return tab ? { id: tab.id, itemId: tab.itemId ?? null, doc: tab.doc ?? null } : null;
+    return tab ? { id: tab.id, itemId: tab.itemId ?? null, doc: tab.doc ?? null, view: currentView } : null;
 }
 
 export function findTab(id) {
