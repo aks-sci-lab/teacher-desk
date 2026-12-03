@@ -192,3 +192,41 @@ test('0.6.77 background 옵션은 현재 화면을 바꾸지 않고 문서 탭�
     assert.deepEqual(titles, ['문서 작성', '가.hwpx', '나.hwpx']);
 });
 
+test('0.6.86 작업 탭은 기능별로 분류돼 문서 작성에 수신함·검색 탭이 섞이지 않고 week 은 달력 주간 모드로 열림', () => {
+    const { context } = setup();
+    let calOpenedWith = null;
+    context.recordCalMode = m => { calOpenedWith = m; };
+    vm.runInContext(`
+        registerView({ id: 'inbox', icon: '', label: '수신함', noSide: true, renderSide() {},
+            open: () => openTab({ id: 'inbox-home', title: '수신함', menu: true, render() {} }) });
+        registerView({ id: 'documents', icon: '', label: '문서 작성', noSide: true, renderSide() {},
+            open: () => openTab({ id: 'documents', title: '문서 작성', menu: true, render() {} }) });
+        registerView({ id: 'search', icon: '', label: '검색', noSide: true, renderSide() {},
+            open: () => openTab({ id: 'search', title: '검색', menu: true, render() {} }) });
+        registerView({ id: 'calendar', icon: '', label: '달력', noSide: true, renderSide() {},
+            open: mode => { recordCalMode(mode || 'month'); openTab({ id: 'calendar', title: '달력', menu: true, render() {} }); } });
+        showView('search');
+        openTab({ id: 'search-sub', title: '검색 상세', render() {} });
+        openTab({ id: 'item-1', title: '지금 교육과정 위원회 있습니다', view: 'inbox', render() {} });
+        showView('documents');
+        openTab({ id: 'hwpedit-1', title: '새 문서.hwpx', view: 'documents', render() {} });
+    `, context);
+
+    // 문서 작성에서는 문서 작성 + 새 문서.hwpx 만 보임 (검색·수신함 탭은 숨김)
+    assert.equal(vm.runInContext("tabs.get('search-sub').head.hidden", context), true);
+    assert.equal(vm.runInContext("tabs.get('item-1').head.hidden", context), true);
+    assert.equal(vm.runInContext("tabs.get('hwpedit-1').head.hidden", context), false);
+
+    // 수신함으로 가면 item-1 만 보이고 hwpedit-1·search-sub 는 숨김
+    vm.runInContext(`showView('inbox');`, context);
+    assert.equal(vm.runInContext("tabs.get('item-1').head.hidden", context), false);
+    assert.equal(vm.runInContext("tabs.get('hwpedit-1').head.hidden", context), true);
+    assert.equal(vm.runInContext("tabs.get('search-sub').head.hidden", context), true);
+
+    // showView('week') 는 통합된 calendar 의 'week' 모드로 열림
+    vm.runInContext(`showView('week');`, context);
+    assert.equal(vm.runInContext('currentView', context), 'calendar');
+    assert.equal(calOpenedWith, 'week');
+});
+
+

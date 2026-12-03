@@ -200,7 +200,7 @@ export function openItem(id) {
     const pinned = findTab(pinnedId);
     const tabId = pinned?.id === pinnedId ? pinnedId : 'item-preview';
     const spec = {
-        id: tabId, itemId: id, title: '…', preview: tabId === 'item-preview', refresh: true,
+        id: tabId, itemId: id, title: '…', view: 'inbox', preview: tabId === 'item-preview', refresh: true,
         doc: { key: `item:${id}`, path: '', title: '수신함 문서' },
         render(pane, tab) {
             pane.append(el('p.muted', '불러오는 중…'));

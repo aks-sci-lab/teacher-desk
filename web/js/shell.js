@@ -70,7 +70,7 @@ export function orderViews(ids) {
 }
 
 function normalizedViewOrder(order) {
-    const aliases = { passes: 'attendance', absence: 'attendance' };
+    const aliases = { passes: 'attendance', absence: 'attendance', week: 'calendar' };
     const migrated = Array.isArray(order) ? order.map(id => aliases[id] || id) : [];
     const known = migrated.filter((id, i) => views.has(id) && migrated.indexOf(id) === i);
     return [...known, ...defaultViewOrder.filter(id => !known.includes(id))];
@@ -173,18 +173,20 @@ function enterView(id) {
 }
 
 export function showView(id, fromClick = false) {
-    const view = views.get(id);
+    const subMode = id === 'week' && !views.has('week') ? 'week' : null;
+    const realId = subMode ? 'calendar' : id;
+    const view = views.get(realId);
     if (!view) return;
     // 같은 버튼을 다시 누르면 목록 패널 접기/펴기 (VS Code 와 같은 동작)
-    if (fromClick && currentView === id && !isNarrow() && !view.noSide) {
+    if (fromClick && currentView === realId && !isNarrow() && !view.noSide && !subMode) {
         app.classList.toggle('side-hidden');
         return;
     }
     const prevView = currentView;
-    enterView(id);
-    const restore = prevView !== id ? lastViewTab.get(id) : null;
-    if (view.open && (!isNarrow() || !fromClick || view.noSide)) view.open();
-    if (restore && tabs.has(restore) && currentView === id) activate(restore);
+    enterView(realId);
+    const restore = prevView !== realId && !subMode ? lastViewTab.get(realId) : null;
+    if (view.open && (!isNarrow() || !fromClick || view.noSide || subMode)) view.open(subMode || undefined);
+    if (restore && tabs.has(restore) && currentView === realId) activate(restore);
     if (isNarrow()) app.classList.toggle('show-main', !!view.noSide);
 }
 
@@ -220,6 +222,7 @@ export function openTab(spec) {
         }
     }
     const id = spec.menu ? MENU_TAB_ID : spec.id;
+    const ownerView = spec.menu ? null : (spec.view || currentView || null);
     let tab = tabs.get(id);
     if (!tab) {
         logUse('tab', String(id).replace(/\d+/g, '#'));   // 사용 기록: 탭 종류만 (제목은 남기지 않음)
@@ -232,7 +235,7 @@ export function openTab(spec) {
         $('tab-list').append(head);
         $('editor').append(pane);
         tab = {
-            id, pane, head, spec, itemId: spec.itemId, doc: spec.doc || null, view: spec.view || null,
+            id, pane, head, spec, itemId: spec.itemId, doc: spec.doc || null, view: ownerView,
             setTitle(t) { label.textContent = plainTitle(t); head.title = plainTitle(t); },
             setDoc(d) { tab.doc = d || null; if (activeTab === tab.id) emit('tab', tab.id); },
             setPreview(on) { head.classList.toggle('preview', !!on); },
@@ -247,7 +250,7 @@ export function openTab(spec) {
         tab.spec = spec;
         tab.itemId = spec.itemId;
         tab.doc = spec.doc || null;
-        tab.view = spec.view || null;
+        tab.view = null;
         tab.setTitle(spec.title);
         tab.setPreview(spec.preview);
         tab.pane.classList.toggle('wide', !!spec.wide);
@@ -256,7 +259,7 @@ export function openTab(spec) {
         tab.spec = spec;
         tab.itemId = spec.itemId;
         tab.doc = spec.doc || null;
-        tab.view = spec.view || null;
+        tab.view = ownerView;
         tab.setTitle(spec.title);
         tab.setPreview(spec.preview);
         tab.pane.classList.toggle('wide', !!spec.wide);
