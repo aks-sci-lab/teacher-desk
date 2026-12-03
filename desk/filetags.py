@@ -17,6 +17,7 @@
 """
 
 import hashlib
+import math
 import re
 import threading
 import time
@@ -59,8 +60,26 @@ MAX_WORD_TAGS = 6
 CONTENT_CHARS = 20000   # 내용은 앞쪽 이만큼만 봄 (아주 긴 파일도 빨리)
 TAG_MAX = 20
 YEAR_TAG = re.compile(r"^20\d\d학년도$")
-KIND_WEIGHT = {"work": 3.0, "category": 2.0, "user": 2.0, "word": 1.0}
+KIND_WEIGHT = {"work": 3.5, "user": 2.8, "word": 1.5, "category": 1.0}
 KIND_ORDER = {"year": 0, "category": 1, "work": 2, "user": 3, "word": 4}
+# 0.6.78 비슷한/연관된 파일 정밀도 개선: 문서 종류·흔한 행정 낱말이나 여러 파일이 모이는 폴더 하나만 겹쳐서는 묶지 않음
+GENERIC_TAGS = frozenset({
+    "공문", "보고서", "계획서", "결과보고", "안내", "서식", "양식", "자료", "문서", "목록", "명단",
+    "신청서", "동의서", "확인서", "설문", "만족도", "회의", "운영", "실시", "추진", "제출",
+    "학교", "학생", "학부모", "교사", "교원", "교육", "학급", "학년", "학기", "기타", "일반",
+})
+BROAD_CATEGORIES = frozenset({
+    "받은 파일", "양식", "기타", "이전 판", "새 폴더", "공문", "자료", "문서", "백업", "임시",
+})
+FILENAME_STOP = GENERIC_TAGS | frozenset({
+    "학년도", "계획", "보고", "결과", "안내문", "운영계획", "추진계획", "실시계획", "결과보고서",
+    "최종", "최종본", "수정", "수정본", "고침", "사본", "복사", "복사본", "초안", "작성", "정리",
+    "붙임", "첨부", "별지", "참고", "참고자료", "관련", "파일", "양식지", "서식지",
+    "초등학교", "중학교", "고등학교", "교육청", "교육지원청",
+    "관련자료", "기본계획", "세부계획", "안내자료", "배부", "발송", "회신", "취합", "현황",
+})
+_TOKEN_RE = re.compile(r"[가-힣]{2,}|[a-zA-Z]{3,}")
+MIN_RELATED_SCORE = 1.8
 _retag_lock = threading.Lock()
 
 
@@ -508,43 +527,168 @@ def files(db, tags=(), q="", limit=300, folder="", include="", sort="mtime", des
             "near": [{"tag": k, "n": n} for k, n in top[:15]] if tags else [], "past": past}
 
 
+def _stem_tokens(path):
+    """파일 이름(확장자 제외)에서 의미 있는 낱말만 추출 (연도·숫자·흔한 행정 보일러플레이트 제외)."""
+    name = path.rsplit("/", 1)[-1]
+    stem = name.rsplit(".", 1)[0] if "." in name else name
+    out = []
+    seen = set()
+    for raw in _TOKEN_RE.findall(stem):
+        tok = raw.lower()
+        if tok in FILENAME_STOP or tok in seen:
+            continue
+        seen.add(tok)
+        out.append(tok)
+    return out
+
+
+def _idf_mult(df, total):
+    """문서 빈도(df)에 따른 희소도 가중치: 드물게 나오는 태그·낱말일수록 높게, 흔할수록 낮게."""
+    if total <= 10:
+        return 1.15
+    spec = math.log((total + 1) / (df + 1)) / math.log(total + 1)
+    return 0.5 + 1.0 * max(0.0, min(1.0, spec))
+
+
+def _related_files(db, path, year, shown, limit):
+    """진짜 연관된 파일만 골라 관련도순으로 반환 (0.6.78).
+    - 받은 파일·양식·기타 같은 넓은 폴더나 공문·계획서·보고서 같은 흔한 낱말 하나만 겹친 파일은 제외.
+    - 전체 파일의 25% 넘게 붙은 흔한 태그도 단독 기준에서 제외하고 희소도(IDF)로 점수 차등.
+    - 같은 업무 이름(work)·사용자 태그(user)·희소 낱말 태그·2개 이상 주제 태그·파일명 핵심 낱말을 기준으로 선별."""
+    total = (db.one("SELECT COUNT(*) AS n FROM folder_files") or {"n": 0})["n"]
+    score = {}
+    strong = {}
+    word_hits = {}
+    reasons = {}
+    matched_norm = {}
+
+    for t in shown:
+        kind = t["kind"]
+        if kind == "year":
+            continue
+        tag = t["tag"]
+        if kind == "category" and tag in BROAD_CATEGORIES:
+            continue
+        others = [o["path"] for o in db.query(
+            "SELECT path FROM file_tags WHERE tag = ? AND hidden = 0 AND path != ?", (tag, path))]
+        if not others:
+            continue
+        df = len(others) + 1
+        ubiquitous = total > 10 and df > 15 and (df / total) > 0.25
+        generic = tag in GENERIC_TAGS
+        mult = _idf_mult(df, total)
+
+        if kind == "work":
+            if generic or ubiquitous:
+                w, is_strong, prio = 0.35, False, 5
+            else:
+                w, is_strong, prio = KIND_WEIGHT["work"] * mult, True, 0
+        elif kind == "user":
+            if ubiquitous:
+                w, is_strong, prio = 0.4, False, 5
+            else:
+                w, is_strong, prio = KIND_WEIGHT["user"] * mult, True, 1
+        elif kind == "category":
+            if ubiquitous:
+                continue
+            # 같은 구체 폴더는 보조 가산점만 — 주제·업무·파일명 공통 없이 폴더만 같으면 묶지 않음
+            w, is_strong, prio = KIND_WEIGHT["category"] * mult, False, 4
+        else:
+            if generic or ubiquitous:
+                w, is_strong, prio = 0.25, False, 6
+            else:
+                w = KIND_WEIGHT["word"] * mult
+                rare = total <= 10 or df <= max(8, int(total * 0.08))
+                is_strong, prio = rare, 2
+
+        ntag = folderdoc.norm(tag)
+        for p in others:
+            score[p] = score.get(p, 0.0) + w
+            if is_strong:
+                strong[p] = True
+            if kind == "word" and not generic and not ubiquitous:
+                word_hits[p] = word_hits.get(p, 0) + 1
+                if word_hits[p] >= 2:
+                    strong[p] = True
+            if prio <= 4:
+                reasons.setdefault(p, []).append((prio, tag))
+            matched_norm.setdefault(p, set()).add(ntag)
+
+    # 파일명 핵심 낱말 비교 (AI 요약 전이나 사전 밖 사업명·대회명도 같은 업무끼리 연결)
+    t_tokens = _stem_tokens(path)
+    if t_tokens:
+        all_paths = [o["path"] for o in db.query("SELECT path FROM folder_files")]
+        name_df_max = max(15, int(total * 0.12)) if total > 10 else 10
+        name_hits = {}
+        for tok in t_tokens:
+            hits = []
+            for p in all_paths:
+                if p == path:
+                    continue
+                fname = p.rsplit("/", 1)[-1]
+                stem = (fname.rsplit(".", 1)[0] if "." in fname else fname).lower()
+                if tok in stem and tok in _stem_tokens(p):
+                    hits.append(p)
+            df = len(hits) + 1
+            if not hits or (total > 10 and df > name_df_max):
+                continue
+            ntok = folderdoc.norm(tok)
+            mult = _idf_mult(df, total)
+            for p in hits:
+                if ntok in matched_norm.get(p, ()):
+                    score[p] = score.get(p, 0.0) + 0.5
+                    strong[p] = True
+                elif name_hits.get(p, 0) < 3:
+                    name_hits[p] = name_hits.get(p, 0) + 1
+                    score[p] = score.get(p, 0.0) + 2.0 * mult
+                    strong[p] = True
+                    reasons.setdefault(p, []).append((3, tok))
+                    matched_norm.setdefault(p, set()).add(ntok)
+
+    kept = [p for p, s in score.items() if strong.get(p) and s >= MIN_RELATED_SCORE]
+    if not kept:
+        return []
+    top_score = max(score[p] for p in kept)
+    floor = max(MIN_RELATED_SCORE, min(top_score * 0.25, 3.0))
+    kept = [p for p in kept if score[p] >= floor]
+    kept.sort(key=lambda p: (-score[p], p))
+    picked = kept[:limit * 2]
+
+    rows = {x["path"]: x for x in db.query(
+        "SELECT path, mtime, size, summary, error FROM folder_files WHERE path IN (%s)" % ",".join("?" * len(picked)),
+        picked)} if picked else {}
+    rsnips = _snippets_of(db, list(rows.values())) if rows else {}
+    work_set = {t["tag"] for t in shown if (t["kind"] == "work" and t["tag"] not in GENERIC_TAGS)
+                or (t["kind"] == "category" and t["tag"] not in BROAD_CATEGORIES)}
+    rel = []
+    for p in picked:
+        o = rows.get(p)
+        if not o:
+            continue
+        seen_r = set()
+        shared_list = []
+        for _, lbl in sorted(reasons.get(p, ()), key=lambda x: (x[0], x[1])):
+            if lbl not in seen_r:
+                seen_r.add(lbl)
+                shared_list.append(lbl)
+        info = _file_info(o, [], snippet=rsnips.get(p, ""))
+        info["shared"] = shared_list
+        info["score"] = round(score[p], 1)
+        info["past_same_work"] = bool(year and info["year"] and info["year"] < year and (work_set & seen_r))
+        rel.append(info)
+    rel.sort(key=lambda x: (-x["score"], 0 if x["past_same_work"] else 1, -(x["mtime"] or 0)))
+    return rel[:limit]
+
+
 def detail(db, path, limit=12):
-    """한 파일: 태그(뺀 것 포함)·요약·본문 앞부분·관련 파일 (같은 태그가 많은 순, 다른 학년도 같은 업무는 '작년 같은 업무')."""
+    """한 파일: 태그(뺀 것 포함)·요약·본문 앞부분·관련 파일 (관련도순, 다른 학년도 같은 업무는 '작년 같은 업무')."""
     ensure_schema(db)
     path = _need_file(db, path)
     r = db.one("SELECT path, mtime, size, summary, error, substr(text, 1, 1000) AS head_text FROM folder_files WHERE path = ?", (path,))
     mine = db.query("SELECT tag, kind, hidden FROM file_tags WHERE path = ?", (path,))
     shown = [x for x in mine if not x["hidden"]]
     year = folderdoc.year_of(path, r["mtime"])
-    score = {}
-    shared = {}
-    for t in shown:
-        if t["kind"] == "year":
-            continue
-        w = KIND_WEIGHT.get(t["kind"], 1.0)
-        for o in db.query("SELECT path FROM file_tags WHERE tag = ? AND hidden = 0 AND path != ?", (t["tag"], path)):
-            score[o["path"]] = score.get(o["path"], 0) + w
-            shared.setdefault(o["path"], []).append(t["tag"])
-    best = sorted(score.items(), key=lambda x: -x[1])[:limit * 2]
-    rel = []
-    rows = {x["path"]: x for x in db.query(
-        "SELECT path, mtime, size, summary, error FROM folder_files WHERE path IN (%s)" % ",".join("?" * len(best)),
-        [p for p, _ in best])} if best else {}
-    rsnips = _snippets_of(db, list(rows.values())) if rows else {}
-    work = {t["tag"] for t in shown if t["kind"] in ("work", "category")}
-    for p, s in best:
-        o = rows.get(p)
-        if not o:
-            continue
-        info = _file_info(o, [], snippet=rsnips.get(p, ""))
-        info["shared"] = shared[p]
-        info["score"] = round(s, 1)
-        info["past_same_work"] = bool(year and info["year"] and info["year"] < year and work & set(shared[p]))
-        rel.append(info)
-    rel.sort(key=lambda x: (-x["score"], 0 if x["past_same_work"] else 1))
-    rel = rel[:limit]
-    # 0.6.59 커서를 올리면 뜨는 창: 고른 비슷한 파일은 최신순으로, 연관 태그는 그 파일들에 붙은 태그를 최신 파일 것부터
-    rel.sort(key=lambda x: -(x["mtime"] or 0))
+    rel = _related_files(db, path, year, shown, limit)
     rtags = []
     if rel:
         seen = set()
@@ -569,8 +713,8 @@ def detail(db, path, limit=12):
     return info
 
 
-def related_all(db, path, limit=200):
-    """연관된 파일 모두 보기 팝업 (0.6.74): 이 파일과 연관된 파일 모두 (최신순, 요약·미리 보기 포함)."""
+def related_all(db, path, limit=50):
+    """연관된 파일 모두 보기 팝업 (0.6.74 → 0.6.78 정밀 선별·관련도순, 요약·미리 보기 포함)."""
     d = detail(db, path, limit=limit)
     tg = _tags_of(db, [r["path"] for r in d["related"]])
     for r in d["related"]:

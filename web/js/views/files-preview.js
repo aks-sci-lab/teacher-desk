@@ -89,22 +89,24 @@ export function openRelatedPopup({ path, name, canOpen, fileIcon, dateText, open
             guarded(async () => {
                 const r = await api.get(`/api/filetags/related?path=${encodeURIComponent(path)}`);
                 if (!box.isConnected) return;
-                let sortKey = 'mtime';
+                let sortKey = 'score';
                 const qInput = el('input.fx-relpop-find', { type: 'search', placeholder: '연관 파일 안에서 찾기 (이름·요약)', 'aria-label': '연관 파일 찾기' });
                 const listEl = el('div.fx-relpop-list');
-                const segBtns = [['mtime', '최신순'], ['score', '관련도순'], ['name', '이름순']].map(([k, lbl]) =>
+                const sortOpts = [['score', '관련도순'], ['mtime', '최신순'], ['name', '이름순']];
+                const segBtns = sortOpts.map(([k, lbl]) =>
                     el('button', { type: 'button', onclick: () => { sortKey = k; draw(); } }, lbl));
                 const seg = el('div.seg', segBtns);
                 const collator = new Intl.Collator('ko', { numeric: true, sensitivity: 'base' });
                 const draw = () => {
-                    segBtns.forEach((b, i) => b.classList.toggle('on', ['mtime', 'score', 'name'][i] === sortKey));
+                    segBtns.forEach((b, i) => b.classList.toggle('on', sortOpts[i][0] === sortKey));
                     const q = qInput.value.trim().toLowerCase();
-                    let items = (r.files || []).filter(f => !q || `${f.name} ${f.dir || ''} ${f.summary || ''} ${f.snippet || ''}`.toLowerCase().includes(q));
+                    let items = (r.files || []).filter(f => !q || `${f.name} ${f.dir || ''} ${f.summary || ''} ${f.snippet || ''} ${(f.shared || []).join(' ')}`.toLowerCase().includes(q));
                     items = [...items].sort((a, b) => sortKey === 'name' ? collator.compare(a.name, b.name)
                         : sortKey === 'score' ? ((b.score || 0) - (a.score || 0)) || ((b.mtime || 0) - (a.mtime || 0))
                         : (b.mtime || 0) - (a.mtime || 0));
                     clear(listEl, items.length ? items.map(f => {
                         const sum = (f.summary || f.snippet || '').trim();
+                        const why = (f.shared || []).slice(0, 4).join(' · ');
                         return el('div.fx-relpop-row',
                             el('div.fx-relpop-info',
                                 el('div.fl2-top',
@@ -113,7 +115,8 @@ export function openRelatedPopup({ path, name, canOpen, fileIcon, dateText, open
                                     f.dir && el('span.fl-dir', `📁 ${f.dir.replace(/\//g, ' › ')}`),
                                     f.past_same_work && el('span.fx-past', '작년'),
                                     el('span.fl2-date', dateText(f.mtime))),
-                                sum ? el('div.fl2-sum', sum) : el('div.fl2-sum.muted', f.error ? '내용을 읽지 못한 파일' : '아직 요약이 없습니다')),
+                                sum ? el('div.fl2-sum', sum) : el('div.fl2-sum.muted', f.error ? '내용을 읽지 못한 파일' : '아직 요약이 없습니다'),
+                                why && el('div.fl2-why', `공통: ${why}`)),
                             el('div.fx-relpop-acts',
                                 el('button.btn.small.primary', { type: 'button', onclick: e => { tab.close(); openInApp(f)(e); } }, '열기'),
                                 canOpen && el('button.btn.small', { type: 'button', onclick: openFile(f.path, true) }, '폴더'),
@@ -196,11 +199,13 @@ export function createPreviewPane({ getCanOpen, fileIcon, dateText, sizeText, op
                         : el('p.small.muted', d.error ? `읽기 실패: ${d.error}` : '읽어 둔 본문 글자가 없습니다.')),
                 el('div.fx-pv-card',
                     el('div.fx-pv-hrow',
-                        el('div.fx-pv-h', '비슷한 파일', el('span.muted', ' · 최신순')),
+                        el('div.fx-pv-h', '비슷한 파일', el('span.muted', ' · 관련도순')),
                         rel.length > 0 && el('button.fx-link.small', { type: 'button', onclick: () => openRelatedPopup({
                             path: f.path, name: d.name || f.name, canOpen, fileIcon, dateText, openInApp, openFile, onLocate: onJump,
                         }) }, '모두 보기 (팝업) ›')),
-                    rel.length ? el('div.fx-pv-rel', rel.slice(0, 5).map(r => el('button.fx-pv-relitem', { type: 'button', title: r.path,
+                    rel.length ? el('div.fx-pv-rel', rel.slice(0, 5).map(r => el('button.fx-pv-relitem', {
+                        type: 'button',
+                        title: r.shared?.length ? `${r.path}\n공통: ${r.shared.slice(0, 4).join(' · ')}` : r.path,
                         onclick: () => onJump(r) },
                         fileIcon(r.ext),
                         el('span.fx-pv-relname', r.name),

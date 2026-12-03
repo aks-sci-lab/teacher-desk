@@ -2173,6 +2173,7 @@ mark { background: #fff1a8; color: inherit; border-radius: 3px; padding: 0 1px; 
 .fx-relpop-row:last-child { border-bottom: 0; }
 .fx-relpop-row:hover { background: var(--accent-soft); }
 .fx-relpop-info { flex: 1; min-width: 0; }
+.fl2-why { margin-top: 2px; font-size: 11px; color: var(--accent); opacity: 0.85; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .fx-relpop-acts { display: flex; gap: 5px; flex: none; }
 
 @media (max-width: 1080px) {
