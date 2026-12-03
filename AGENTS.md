@@ -15,7 +15,7 @@
 | `pass/` | 학생 폰용 조퇴증·외출증 페이지 (공개, 내용은 주소 `#` 뒤에만) |
 | `browser-extension/` | 에듀파인·나이스 화면 보내기 확장 프로그램. 나이스 입력 칸 채우기는 **저장·제출 단추를 절대 누르지 않는다** |
 | `tools/` | `build_portable.py` 윈도우 ZIP, `make_bats.py` `.bat` 생성(`.bat` 직접 고치지 말 것) |
-| `docs/` | `HANDOFF.md` 지금 상태, `DESIGN.md` 기능별 설계 결정(고치는 기능 항목만 읽기), `CHANGELOG.md` 버전별 기록, `COPILOT.md` Copilot 에게 일 맡기기(규칙은 `.github/copilot-instructions.md`), `ANTIGRAVITY.md` 안티그래비티에게 일 맡기기(규칙은 `.agents/rules/`) |
+| `docs/` | `HANDOFF.md` 지금 상태, `REVAMP.md` 기능 점검·개편 이관 문서, `DESIGN.md` 기능별 설계 결정(고치는 기능 항목만 읽기), `CHANGELOG.md` 버전별 기록, `COPILOT.md` Copilot 에게 일 맡기기(규칙은 `.github/copilot-instructions.md`), `ANTIGRAVITY.md` 안티그래비티에게 일 맡기기(규칙은 `.agents/rules/`) |
 
 ## 지켜야 할 규칙
 
