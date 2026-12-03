@@ -372,6 +372,74 @@ export const PIC = {
         check(doc.insertPictureInCell(pos.sec, pos.cell.pp, pos.off, J(pos.cell.path), bytes, width, height, nw, nh, ext, desc));
         return { ...pos };
     },
+    // 0.6.96: 쪽 위 그림 목록 (위치·크기·본문/표 칸 구분)
+    listOnPage(doc, page) {
+        let lay;
+        try { lay = JSON.parse(doc.getPageControlLayout(page)); } catch { return []; }
+        const out = [];
+        for (const c of lay?.controls || []) {
+            if (c.type !== 'image' || !(c.w > 0 && c.h > 0)) continue;
+            const inCell = Array.isArray(c.cellPath) && c.cellPath.length > 0;
+            const sec = c.secIdx ?? 0;
+            const para = c.paraIdx ?? 0;
+            const parentPara = c.parentParaIdx ?? para;
+            const ctrl = c.controlIdx ?? 0;
+            const key = inCell ? `img|c|${sec}|${parentPara}|${J(c.cellPath)}|${ctrl}` : `img|p|${sec}|${para}|${ctrl}`;
+            out.push({ key, page, x: c.x, y: c.y, w: c.w, h: c.h, sec, para, parentPara, ctrl, cellPath: inCell ? c.cellPath : null, inCell });
+        }
+        return out;
+    },
+    props(doc, pic) {
+        const raw = pic.inCell
+            ? doc.getCellPicturePropertiesByPath(pic.sec, pic.parentPara, J(pic.cellPath), pic.ctrl)
+            : doc.getPictureProperties(pic.sec, pic.para, pic.ctrl);
+        return JSON.parse(raw);
+    },
+    // 그림을 화면 기준 (dxPx, dyPx) 만큼 옮김. 본문 그림은 용지(Paper) 기준 자유 배치로, 표 칸 그림은 칸 안 여백 조정
+    move(doc, pic, dxPx, dyPx, pageInfo = null) {
+        if (!pic || (Math.abs(dxPx) < 0.5 && Math.abs(dyPx) < 0.5)) return null;
+        if (pic.inCell) {
+            const cur = PIC.props(doc, pic);
+            const horzOffset = Math.max(0, Math.round((cur.horzOffset || 0) + dxPx * PX_TO_HWPUNIT));
+            const vertOffset = Math.max(0, Math.round((cur.vertOffset || 0) + dyPx * PX_TO_HWPUNIT));
+            return check(doc.setCellPicturePropertiesByPath(pic.sec, pic.parentPara, J(pic.cellPath), pic.ctrl,
+                J({ treatAsChar: false, horzOffset, vertOffset })));
+        }
+        const maxX = pageInfo?.width ? Math.max(0, pageInfo.width - Math.min(pic.w, pageInfo.width * 0.8)) : 1e6;
+        const maxY = pageInfo?.height ? Math.max(0, pageInfo.height - Math.min(pic.h, pageInfo.height * 0.8)) : 1e6;
+        const nx = Math.max(0, Math.min(maxX, pic.x + dxPx));
+        const ny = Math.max(0, Math.min(maxY, pic.y + dyPx));
+        return check(doc.setPictureProperties(pic.sec, pic.para, pic.ctrl, J({
+            treatAsChar: false, horzRelTo: 'Paper', vertRelTo: 'Paper',
+            horzAlign: 'Left', vertAlign: 'Top',
+            horzOffset: Math.round(nx * PX_TO_HWPUNIT),
+            vertOffset: Math.round(ny * PX_TO_HWPUNIT),
+        })));
+    },
+    resize(doc, pic, newWPx, newHPx) {
+        if (!pic) return null;
+        const width = Math.max(Math.round(HU_PER_CM / 2), Math.round(newWPx * PX_TO_HWPUNIT));
+        const height = Math.max(Math.round(HU_PER_CM / 4), Math.round(newHPx * PX_TO_HWPUNIT));
+        return pic.inCell
+            ? check(doc.setCellPicturePropertiesByPath(pic.sec, pic.parentPara, J(pic.cellPath), pic.ctrl, J({ width, height })))
+            : check(doc.setPictureProperties(pic.sec, pic.para, pic.ctrl, J({ width, height })));
+    },
+    setInline(doc, pic, inline) {
+        if (!pic || pic.inCell) return null;
+        if (inline) return check(doc.setPictureProperties(pic.sec, pic.para, pic.ctrl, J({ treatAsChar: true })));
+        return check(doc.setPictureProperties(pic.sec, pic.para, pic.ctrl, J({
+            treatAsChar: false, horzRelTo: 'Paper', vertRelTo: 'Paper',
+            horzAlign: 'Left', vertAlign: 'Top',
+            horzOffset: Math.max(0, Math.round(pic.x * PX_TO_HWPUNIT)),
+            vertOffset: Math.max(0, Math.round(pic.y * PX_TO_HWPUNIT)),
+        })));
+    },
+    remove(doc, pic) {
+        if (!pic) return null;
+        return pic.inCell
+            ? check(doc.deleteCellPictureControlByPath(pic.sec, pic.parentPara, J(pic.cellPath), pic.ctrl))
+            : check(doc.deletePictureControl(pic.sec, pic.para, pic.ctrl));
+    },
 };
 
 // ---- rhwp 불러오기: 글루(rhwp.js)는 앱 안 web/vendor, 28MB WASM 은 jsdelivr 에서 받아 지문(SHA-256) 확인 뒤 씀 ----

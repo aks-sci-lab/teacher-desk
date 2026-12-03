@@ -2328,3 +2328,32 @@ body.desk-file-dragging #app.dock-float #dock-rail .dock-rail-tab { background: 
 @media (max-width: 760px) {
     .sr-pop { left: 8px; right: 8px; width: auto; max-height: calc(100vh - 76px); }
 }
+
+/* 0.6.96 한글 편집기 그림 선택·끌어 옮기기·크기 조절 */
+.hwp-pic-hit {
+    position: absolute; z-index: 3; cursor: grab; box-sizing: border-box;
+    border: 1.5px solid transparent; border-radius: 2px;
+}
+.hwp-pic-hit:hover { border-color: color-mix(in srgb, var(--accent) 55%, transparent); background: color-mix(in srgb, var(--accent) 6%, transparent); }
+.hwp-pic-hit.on { border: 2px solid var(--accent); background: color-mix(in srgb, var(--accent) 8%, transparent); }
+.hwp-pic-hit.drag { cursor: grabbing; border: 2px dashed var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); z-index: 5; }
+.hwp-pic-rz {
+    position: absolute; right: -6px; bottom: -6px; width: 12px; height: 12px;
+    border-radius: 3px; background: var(--accent); border: 2px solid #fff;
+    box-shadow: 0 1px 4px rgba(0,0,0,.35); cursor: nwse-resize; display: none;
+}
+.hwp-pic-hit.on .hwp-pic-rz { display: block; }
+.hwp-pic-bar {
+    position: absolute; left: 0; top: -32px; z-index: 6; display: none;
+    align-items: center; gap: 4px; padding: 3px 6px; white-space: nowrap;
+    background: var(--surface); border: 1px solid var(--line-strong); border-radius: 8px;
+    box-shadow: 0 6px 18px rgba(17,24,39,.18); font-size: 12px;
+}
+.hwp-pic-hit.on .hwp-pic-bar { display: flex; }
+.hwp-pic-hit.drag .hwp-pic-bar { display: none; }
+.hwp-pic-bar button {
+    border: 1px solid var(--line); background: var(--surface-2); color: var(--ink);
+    border-radius: 5px; padding: 2px 7px; font: inherit; font-weight: 600; cursor: pointer;
+}
+.hwp-pic-bar button:hover { background: var(--accent-soft); color: var(--accent); border-color: var(--accent); }
+.hwp-pic-bar button.danger:hover { background: var(--danger-soft); color: var(--danger); border-color: var(--danger); }
