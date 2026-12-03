@@ -82,7 +82,7 @@ class CoolPowerTests(unittest.TestCase):
     # ---- 설정 ----
     def test_defaults_and_time_check(self):
         self.assertFalse(DEFAULTS["cool_power"])   # 프로그램을 끄는 기능이라 새로 설치하면 끔
-        self.assertEqual((DEFAULTS["cool_power_on"], DEFAULTS["cool_power_off"], DEFAULTS["cool_power_weekend_skip"]),
+        self.assertEqual((DEFAULTS["cool_power_on"], DEFAULTS["cool_power_off"], DEFAULTS["cool_power_skip_off_days"]),
                          ("07:30", "20:00", True))
         self.config.update({"cool_power_on": "7:05"})
         self.assertEqual(self.config["cool_power_on"], "07:05")
@@ -91,7 +91,7 @@ class CoolPowerTests(unittest.TestCase):
                 self.config.update({"cool_power_off": bad})
 
     def test_plan(self):
-        cfg = {"cool_power": True, "cool_power_on": "07:30", "cool_power_off": "20:00", "cool_power_weekend_skip": True}
+        cfg = {"cool_power": True, "cool_power_on": "07:30", "cool_power_off": "20:00", "cool_power_skip_off_days": True}
         plan = coolpower.plan
         self.assertIsNone(plan(at(WED, "07:29"), cfg, {}))
         self.assertEqual(plan(at(WED, "07:30"), cfg, {}), "start")
@@ -102,12 +102,66 @@ class CoolPowerTests(unittest.TestCase):
         self.assertIsNone(plan(at(WED, "20:30"), cfg, {}))              # 30분이 지나면 끄지 않음
         self.assertIsNone(plan(at(WED, "23:00"), cfg, {}))
         self.assertIsNone(plan(at(WED, "20:05"), cfg, {"stop": "2026-12-02"}))
-        self.assertIsNone(plan(at(SAT, "07:30"), cfg, {}))              # 주말
-        self.assertEqual(plan(at(SAT, "07:30"), dict(cfg, cool_power_weekend_skip=False), {}), "start")
+        self.assertIsNone(plan(at(SAT, "07:30"), cfg, {}, "주말"))       # 학교 쉬는 날
+        self.assertIsNone(plan(at(WED, "20:00"), cfg, {}, "겨울방학"))
+        self.assertEqual(plan(at(SAT, "07:30"), dict(cfg, cool_power_skip_off_days=False), {}, "주말"), "start")
+        self.assertEqual(plan(at(WED, "07:30"), cfg, {"force_day": "2026-12-02"}, "겨울방학"), "start")   # 오늘만
+        self.assertIsNone(plan(at(WED, "07:30"), cfg, {"force_day": "2026-12-01"}, "겨울방학"))
         self.assertIsNone(plan(at(WED, "07:30"), dict(cfg, cool_power=False), {}))
         self.assertIsNone(plan(at(WED, "12:00"), dict(cfg, cool_power_on="21:00"), {}))   # 켜는 시각이 더 늦음
         self.assertIsNone(plan(at(WED, "20:15"), cfg, {"enabled_since": "2026-12-02 20:10"}))
         self.assertEqual(plan(at(WED, "20:15"), cfg, {"enabled_since": "2026-12-01 09:00"}), "stop")
+
+    # ---- 학교 쉬는 날 ----
+    def school_db(self, *events):
+        from desk.db import DB
+        db = DB(self.dir / "desk.db")
+        self.addCleanup(db.close)
+        for day, end, text in events:
+            db.conn.execute("INSERT INTO events(date, end_date, kind, category, text) VALUES(?, ?, 'event', '학사', ?)",
+                            (day, end, text))
+        db.conn.commit()
+        return db
+
+    def test_school_off_days(self):
+        off = coolpower.school_off
+        self.assertEqual(off(None, SAT.date()), "주말")                 # 학사일정이 없으면 주말만
+        self.assertIsNone(off(None, WED.date()))
+        db = self.school_db(("2026-12-24", "2027-02-28", "겨울방학"), ("2026-12-02", None, "재량휴업일"),
+                            ("2026-12-03", None, "3학년 현장체험학습"), ("2026-12-04", None, "체육대회"),
+                            ("2026-12-23", None, "방학식"), ("2026-12-22", None, "기말고사"))
+        self.assertIn("방학", off(db, datetime(2027, 1, 6).date()))
+        self.assertIn("휴업", off(db, WED.date()))
+        self.assertIsNone(off(db, datetime(2026, 12, 3).date()))      # 한 학년만 쉬는 행사 → 학교는 엶
+        self.assertIsNone(off(db, datetime(2026, 12, 4).date()))      # 'maybe' 행사 → 여는 날 (안전한 쪽)
+        self.assertIsNone(off(db, datetime(2026, 12, 23).date()))     # 방학식은 학교 가는 날
+        self.assertIsNone(off(db, datetime(2026, 12, 22).date()))
+        self.assertEqual(off(db, SAT.date()), "주말")
+
+    def test_off_day_skipped_and_today_override(self):
+        db = self.school_db(("2026-12-02", None, "재량휴업일"))
+        ui = FakePower()
+        p = coolpower.CoolPower(self.config, ui=ui, notify=self.notes.append, day_off=lambda d: coolpower.school_off(db, d))
+        self.assertIsNone(p.tick(at(WED, "07:30")))
+        self.assertEqual(ui.calls, [])
+        self.assertEqual(coolpower.status(self.config, ui=ui, db=db, today=WED.date())["today_off"], "재량휴업일")
+        with mock.patch.object(coolpower, "datetime", mock.Mock(wraps=datetime, now=lambda: WED)):
+            p.force_today()
+        self.assertTrue(coolpower.status(self.config, ui=ui, db=db, today=WED.date())["today_forced"])
+        self.assertEqual(p.tick(at(WED, "07:31")), "쿨메신저를 켰습니다.")
+        self.config.update({"cool_power_skip_off_days": False})   # 스위치를 끄면 쉬는 날에도
+        ui2 = FakePower()
+        p2 = coolpower.CoolPower(self.config, state_path=self.dir / "d.json", ui=ui2, day_off=lambda d: "재량휴업일")
+        self.assertEqual(p2.tick(at(WED, "07:30")), "쿨메신저를 켰습니다.")
+
+    def test_day_off_error_falls_back_to_weekends(self):
+        def broken(day):
+            raise RuntimeError("db")
+        ui = FakePower()
+        p = coolpower.CoolPower(self.config, ui=ui, day_off=broken)
+        self.assertEqual(p.tick(at(WED, "07:30")), "쿨메신저를 켰습니다.")
+        self.assertIsNone(coolpower.CoolPower(self.config, state_path=self.dir / "e.json", ui=FakePower(),
+                                              day_off=broken).tick(at(SAT, "07:30")))
 
     # ---- 켜기 ----
     def test_start_once_per_day_and_after_restart(self):
@@ -254,6 +308,12 @@ class CoolPowerTests(unittest.TestCase):
         self.assertIn("last", r)
         with self.assertRaises(server.ApiError):
             server.route(app, "POST", "/api/cool/power/test", {}, {"action": "kill"})
+        app.db = self.school_db()
+        r = server.route(app, "POST", "/api/cool/power/today", {}, {"on": True})
+        self.assertTrue(r["today_forced"])
+        self.assertFalse(server.route(app, "POST", "/api/cool/power/today", {}, {"on": False})["today_forced"])
+        with self.assertRaises(server.ApiError):
+            server.route(app, "POST", "/api/cool/power/today", {}, {"on": "yes"})
 
     # ---- 실행 파일 찾기 ----
     def test_find_exe_text(self):

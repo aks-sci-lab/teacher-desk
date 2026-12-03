@@ -15,6 +15,7 @@ description: teacher-desk 화면(설정 칸·새 단추 등)을 리눅스 클라
    python desk.py --no-browser --no-update-check --config $SP/ui/config.json > $SP/ui/server.log 2>&1 &
    ```
    (`setup_wizard: done` 이 없으면 첫 실행 도우미가 화면을 가림. 시험할 설정 값도 이 json 에 넣어 둠)
+   가짜 학사일정이 필요하면 앱을 켠 뒤 `data/desk.db` 에 `INSERT INTO events(date, end_date, kind, category, text) VALUES('YYYY-MM-DD', NULL, 'event', '학사', '재량휴업일')` (category '학사' 면 `queries.school_day_events` 가 학사일정으로 봄).
 2. Playwright 스크립트(.cjs)를 스크래치 폴더에 쓰고 전역 설치본으로 실행:
    ```bash
    cd /opt/node-tools && NODE_PATH=/opt/node-tools/node_modules PLAYWRIGHT_BROWSERS_PATH=/opt/pw-browsers node $SP/ui/pw.cjs $SP/ui

@@ -22,7 +22,7 @@ from desk.db import DB
 from desk.bell import LessonBell
 from desk.scheduler import Scheduler
 from desk.power import KeepAwake
-from desk.coolpower import CoolPower, queue_busy
+from desk.coolpower import CoolPower, queue_busy, school_off
 from desk.server import App, apply_update, serve
 from desk.telegram import Bot
 from desk.watcher import Watcher
@@ -160,7 +160,7 @@ def run(args, config, db):
     awake.start()
     from desk.cloudsync import paused
     cool_power = CoolPower(   # 0.6.108 쿨메신저 자동 켜기·끄기 (설정 cool_power, 기본 끔). 이 PC 의 쿨메신저라 읽기 전용 중에도 함
-        config, busy=lambda: queue_busy(bot), log=db.log,
+        config, busy=lambda: queue_busy(bot), log=db.log, day_off=lambda day: school_off(db, day),
         notify=lambda text: None if paused() else bot.send(text))   # 못 했을 때만 텔레그램 (연결한 경우)
     cool_power.start_loop()
     db.log("업무 데스크 시작")

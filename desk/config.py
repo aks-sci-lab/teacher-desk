@@ -93,7 +93,7 @@ DEFAULTS = {
     "cool_power": False,
     "cool_power_on": "07:30",        # 이 시각부터 끄는 시각 전까지, 꺼져 있으면 하루 한 번 켬
     "cool_power_off": "20:00",       # 이 시각부터 30분 안에, 켜져 있으면 하루 한 번 끔 (쿨메신저 [종료]와 같은 방법)
-    "cool_power_weekend_skip": True, # 토·일요일에는 켜지도 끄지도 않음
+    "cool_power_skip_off_days": True, # 학교 쉬는 날(주말·학사일정의 휴업일·공휴일·방학)에는 켜지도 끄지도 않음 (선생님 2026-12-03)
     # 선생님 본인 구글 캘린더와 일정 공유 (0.5.91, 기본 끔, desk/gcal.py)
     "gcal_import": False,          # 구글 → 업무 데스크 (비공개 iCal 주소를 읽어 달력에 '구글' 표시)
     "gcal_ical_url": "",
@@ -136,10 +136,10 @@ EDITABLE_KEYS = {
     "ai_openai_key", "ai_anthropic_key", "ai_gemini_key", "ai_local_guard", "ai_compat_base", "ai_compat_model", "ai_compat_key", "setup_wizard",
     "gcal_import", "gcal_ical_url", "gcal_push", "gcal_push_url", "gcal_push_types", "gcal_mask",
     "gdrive_enabled", "gdrive_client_id", "gdrive_client_secret", "gdrive_pc_name", "usage_log", "keep_awake", "dev_mode",
-    "cool_power", "cool_power_on", "cool_power_off", "cool_power_weekend_skip",
+    "cool_power", "cool_power_on", "cool_power_off", "cool_power_skip_off_days",
 }
 SETUP_WIZARD_STATES = ("", "later", "done", "notified")
-BOOL_KEYS = {"cool_power", "cool_power_weekend_skip", "fileorg_weekly", "cool_attach_sort", "fileorg_auto", "usage_log", "keep_awake", "gdrive_enabled", "gcal_import", "gcal_push", "gcal_mask", "telegram_photos", "telegram_cool_photo_fetch", "telegram_cool_text", "telegram_cool_summary", "telegram_calllog", "telegram_mask_names", "telegram_docwrite", "telegram_cool_send", "watch_enabled", "auto_update", "app_window", "ai_enabled", "ai_auto_item", "ai_auto_class_only", "ai_chat_save", "ai_local_guard", "dev_mode"}
+BOOL_KEYS = {"cool_power", "cool_power_skip_off_days", "fileorg_weekly", "cool_attach_sort", "fileorg_auto", "usage_log", "keep_awake", "gdrive_enabled", "gcal_import", "gcal_push", "gcal_mask", "telegram_photos", "telegram_cool_photo_fetch", "telegram_cool_text", "telegram_cool_summary", "telegram_calllog", "telegram_mask_names", "telegram_docwrite", "telegram_cool_send", "watch_enabled", "auto_update", "app_window", "ai_enabled", "ai_auto_item", "ai_auto_class_only", "ai_chat_save", "ai_local_guard", "dev_mode"}
 
 
 # 예전 기본값을 그대로 쓰던 설정은 새 기본값으로 (저장소를 옮기면서 주소가 바뀜)

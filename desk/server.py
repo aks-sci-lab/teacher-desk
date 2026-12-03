@@ -1153,7 +1153,18 @@ def get_cool(app, q, body):
 def get_cool_power(app, q, body):
     """쿨메신저 자동 켜기·끄기 상태 (0.6.108): 찾은 실행 파일 위치·마지막으로 한 일. 아무것도 켜거나 끄지 않음."""
     from . import coolpower
-    return coolpower.status(app.config)
+    return coolpower.status(app.config, db=app.db)
+
+
+@api("POST", "/api/cool/power/today")
+def post_cool_power_today(app, q, body):
+    """[오늘만 켜기·끄기] (0.6.108): 학교 쉬는 날이어도 오늘 하루는 정한 시각대로. on=false 면 되돌림."""
+    from . import coolpower
+    on = body.get("on", True)
+    if not isinstance(on, bool):
+        raise ApiError(400, "켬/끔이어야 합니다")
+    coolpower.CoolPower(app.config, log=app.db.log).force_today(on)
+    return coolpower.status(app.config, db=app.db)
 
 
 @api("POST", "/api/cool/power/test")

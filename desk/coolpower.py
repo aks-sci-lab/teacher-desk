@@ -24,7 +24,12 @@
 
 하지 않는 것: 쿨메신저 설치 폴더·쪽지 파일(.udb)·레지스트리에 쓰기, 쿨메신저 설정 바꾸기 (모두 읽기만).
 기억은 data/cool-power.json (이 PC 에만, 드라이브 동기화 안 함): 오늘 켰는지·껐는지, 찾은 실행 파일 위치.
-주말에는 안 함(cool_power_weekend_skip, 기본 켬). 휴업일(학사일정)은 아직 보지 않음.
+학교 쉬는 날에는 안 함(cool_power_skip_off_days, 기본 켬, 선생님 2026-12-03 "학사일정상 주말엔 끄고 필요하면 켤 수 있게"):
+- 주말, 그리고 학사일정에 전교가 쉬는 날(휴업일·공휴일·방학 등 — 주간 계획·수업 알림과 같은 낱말 판정
+  `timetable.day_note`)에는 켜지도 끄지도 않습니다. 학사일정을 안 가져왔으면 주말만 쉽니다.
+- 한 학년만 쉬는 행사(현장체험학습 등)·확인이 필요한 날('maybe': 체육대회·고사 등)은 학교가 여는 날로 봅니다
+  (건너뛰면 학교 가는 날 쿨메신저가 꺼져 있게 되므로 안전한 쪽).
+- [오늘만 켜기·끄기] 를 누르면 쉬는 날이어도 오늘 하루는 정한 시각대로 합니다 (방학 중 출근 등).
 """
 
 import json
@@ -66,14 +71,33 @@ def _at(day, hhmm):
     return datetime(day.year, day.month, day.day, h, m)
 
 
-def plan(now, cfg, state):
-    """지금 할 일: 'start'·'stop'·None (순수 함수 — 시험하기 쉽게). cfg 는 설정 값 dict."""
-    if not cfg.get("cool_power"):
+def school_off(db, day):
+    """학교 쉬는 날이면 까닭(글), 여는 날이면 None. 주말 + 학사일정의 전교 쉬는 날 (학사일정이 없으면 주말만).
+    낱말 판정은 주간 계획·수업 알림과 같은 `timetable.day_note` 를 씀 — 학년 0(어느 학년도 아님)으로 물어
+    '3학년 현장체험학습' 처럼 학년이 적힌 행사는 빼고 전교 행사만 봄. 'maybe'(행사·고사 등)는 여는 날."""
+    if day.weekday() >= 5:
+        return "주말"
+    if db is None:
         return None
-    if cfg.get("cool_power_weekend_skip", True) and now.weekday() >= 5:
+    from . import queries, timetable
+    evs = queries.school_day_events(db, day, day)
+    # '방학식'은 학교 가는 날 (day_note 의 '방학' 낱말에 걸리지 않게 이 판정에서만 뺌)
+    evs = {k: [t.replace("방학식", "식") for t in v] for k, v in evs.items()}
+    note = timetable.day_note(evs, day, 0)
+    if note and note["level"] == "off":
+        return note["text"].strip()[:40] or "학사일정 쉬는 날"
+    return None
+
+
+def plan(now, cfg, state, off_reason=None):
+    """지금 할 일: 'start'·'stop'·None (순수 함수 — 시험하기 쉽게). cfg 는 설정 값 dict.
+    off_reason: 오늘이 학교 쉬는 날이면 그 까닭 (school_off). state['force_day'] 가 오늘이면 쉬는 날이어도 함."""
+    if not cfg.get("cool_power"):
         return None
     day = now.date()
     today = day.isoformat()
+    if cfg.get("cool_power_skip_off_days", True) and off_reason and state.get("force_day") != today:
+        return None
     try:
         on, off = _at(day, cfg.get("cool_power_on") or "07:30"), _at(day, cfg.get("cool_power_off") or "20:00")
     except (TypeError, ValueError):
@@ -233,8 +257,9 @@ class WinPower:
 
 
 class CoolPower:
-    def __init__(self, config, state_path=None, ui=None, busy=None, notify=None, log=None, interval=TICK):
+    def __init__(self, config, state_path=None, ui=None, busy=None, notify=None, log=None, interval=TICK, day_off=None):
         self.config = config
+        self.day_off = day_off or (lambda day: school_off(None, day))   # 학교 쉬는 날 까닭 (desk.py 가 학사일정을 넘김)
         self.state_path = Path(state_path) if state_path else Path(config.data_dir) / STATE_FILE
         self.ui = ui or WinPower()
         self.busy = busy or (lambda: None)       # 미룰 까닭(글) 또는 None — 업무 데스크 쪽 일 (보낼 대기 등)
@@ -264,7 +289,7 @@ class CoolPower:
             pass
 
     def settings(self):
-        return {k: self.config[k] for k in ("cool_power", "cool_power_on", "cool_power_off", "cool_power_weekend_skip")}
+        return {k: self.config[k] for k in ("cool_power", "cool_power_on", "cool_power_off", "cool_power_skip_off_days")}
 
     def find_exe(self, state):
         try:
@@ -308,7 +333,13 @@ class CoolPower:
             elif not cfg["cool_power"] and state.get("enabled_since"):
                 state.pop("enabled_since")
                 self.save(state)
-            what = plan(now, cfg, state)
+            off = None
+            if cfg["cool_power"] and cfg["cool_power_skip_off_days"]:
+                try:
+                    off = self.day_off(now.date())
+                except Exception:   # 학사일정을 못 읽으면 주말만 (학교 가는 날 꺼져 있지 않게)
+                    off = school_off(None, now.date())
+            what = plan(now, cfg, state, off)
             if what == "start":
                 return self.start(state, now)
             if what == "stop":
@@ -399,6 +430,19 @@ class CoolPower:
         self.save(state)
         return f"미룸: {why}"
 
+    def force_today(self, on=True):
+        """[오늘만 켜기·끄기]: 학교 쉬는 날이어도 오늘 하루는 정한 시각대로 (on=False 면 되돌림)."""
+        with self.lock:
+            state = self.load()
+            today = datetime.now().date().isoformat()
+            if on:
+                state["force_day"] = today
+            elif state.get("force_day") == today:
+                state.pop("force_day")
+            self.save(state)
+        self.log("쿨메신저 자동 켜기·끄기: 오늘은 쉬는 날이어도 " + ("합니다" if on else "하지 않습니다"))
+        return bool(on)
+
     def run_now(self, action):
         """설정 화면의 [지금 시험해 보기]: 시각·하루 한 번과 관계없이 한 번 켜거나 끔 (오늘 한 것으로 치지 않음)."""
         with self.lock:
@@ -439,11 +483,17 @@ def queue_busy(bot, today=None):
     return None
 
 
-def status(config, ui=None):
-    """설정 화면에 보일 상태: 실행 파일 위치(찾았는지)·마지막으로 한 일·시각 설정이 맞는지."""
+def status(config, ui=None, db=None, today=None):
+    """설정 화면에 보일 상태: 실행 파일 위치(찾았는지)·마지막으로 한 일·시각 설정이 맞는지·오늘이 쉬는 날인지."""
     p = CoolPower(config, ui=ui)
     state = p.load()
-    out = {"windows": os.name == "nt", "last": state.get("last", ""), "exe": "", "warning": ""}
+    today = today or datetime.now().date()
+    out = {"windows": os.name == "nt", "last": state.get("last", ""), "exe": "", "warning": "",
+           "today_off": "", "today_forced": state.get("force_day") == today.isoformat()}
+    try:
+        out["today_off"] = school_off(db, today) or ""
+    except Exception:
+        out["today_off"] = school_off(None, today) or ""
     try:
         on, off = _hm(config["cool_power_on"]), _hm(config["cool_power_off"])
         if on >= off:
