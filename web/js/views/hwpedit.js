@@ -770,7 +770,7 @@ class Editor {
             }
             const step = shift ? 28 : 6;
             const mv = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] }[c];
-            if (mv) return go(() => this.picEdit(p => PIC.move(this.doc, p, mv[0], mv[1], this.pageCache?.[p.page]?.info), true));
+            if (mv) return go(() => this.movePic(mv[0], mv[1]));
         }
         if (c === 'F5') return go(() => { const s = this.curSlot(); if (s?.table == null) return toast('표 칸을 먼저 누르세요.'); this.block = s.key; this.mark(); toast('칸 블록: M 을 누르면 오른쪽 칸과 합칩니다 (Esc 취소).'); });
         if (c === 'KeyM' && this.block && this.block === this.cur) return go(() => { this.block = null; this.tool(s => TABLE.mergeRight(this.doc, s)); });
@@ -939,30 +939,46 @@ class Editor {
         if (this.selPic && focusDesk) this.desk?.focus({ preventScroll: true });
     }
 
+    // 그림 고치기 한 번 = 되돌리기 한 번. fn 이 { picKey } 를 돌려 주면(표 칸 밖으로 꺼냄 등 그림 열쇠가 바뀜) 그 그림을 계속 고른 채로
     picEdit(fn, keepKey = true) {
         const key = this.selPic;
         if (!keepKey) this.selPic = null;
+        let res = null;
         guarded(() => this.change(() => {
-            const p = keepKey ? this.curPic() : (() => {
-                for (const c of this.pageCache || []) {
-                    const hit = c.pics?.find(x => x.key === key);
-                    if (hit) return hit;
-                }
-                return null;
-            })();
+            const p = this.findPic(key);
             if (!p) return null;
-            return fn(p);
+            res = fn(p);
+            return res;
         }))();
-        this.selPic = keepKey && this.curPic() ? key : null;
+        const next = res?.picKey || key;
+        this.selPic = keepKey && this.findPic(next) ? next : null;
         this.markPics();
         if (this.selPic) this.desk?.focus({ preventScroll: true });
+        return res;
+    }
+
+    findPic(key) {
+        for (const c of this.pageCache || []) {
+            const hit = key && c.pics?.find(x => x.key === key);
+            if (hit) return hit;
+        }
+        return null;
+    }
+
+    // 그림 옮기기 (끌기·화살표 공통): 표 칸 밖·다른 칸으로 옮겨졌으면 알려 줌
+    movePic(dx, dy) {
+        const r = this.picEdit(p => PIC.move(this.doc, p, dx, dy, this.pageCache?.[p.page]?.info), true);
+        if (r?.where === 'out') toast('표 칸 밖으로 꺼내 쪽 위에 놓았어요 (글 앞으로). Ctrl+Z 로 되돌릴 수 있어요.', 'ok');
+        else if (r?.where === 'other-cell') toast('다른 표 칸으로 옮겼어요.', 'ok');
     }
 
     makePicHit(pic, pageInfo) {
         const isOn = this.selPic === pic.key;
         const box = el(`div.hwp-pic-hit${isOn ? '.on' : ''}`, {
             dataset: { pic: pic.key },
-            title: '끌어서 이동 · 오른쪽 아래 모서리 끌어 크기 조절 · Delete 삭제',
+            title: pic.inCell
+                ? '끌어서 이동 (표 칸 밖에 놓으면 쪽 위로 꺼냄) · 오른쪽 아래 모서리 끌어 크기 조절 · Delete 삭제'
+                : '끌어서 이동 (놓은 자리 그대로, 글 앞으로) · 오른쪽 아래 모서리 끌어 크기 조절 · Delete 삭제',
             style: `left:${pic.x}px;top:${pic.y}px;width:${pic.w}px;height:${pic.h}px`,
         });
         const bar = el('div.hwp-pic-bar', { style: pic.y < 36 ? `top:${pic.h + 6}px` : '' });
@@ -1051,7 +1067,7 @@ class Editor {
                 this.stopPicDrag?.();
                 box.classList.remove('drag');
                 box.style.transform = '';
-                if (commit && moved) this.picEdit(p => PIC.move(this.doc, p, dx, dy, pageInfo), true);
+                if (commit && moved) this.movePic(dx, dy);
             };
             const up = () => finish(true);
             const cancel = () => finish(false);
