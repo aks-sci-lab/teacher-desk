@@ -59,6 +59,7 @@ class FakePower:
 class CoolPowerTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)   # 맨 먼저 등록 → 맨 나중에 실행 (DB 를 닫은 뒤 지움, 윈도우는 열린 파일을 못 지움)
         self.dir = Path(self.tmp.name)
         self.config = Config(self.dir / "config.json")
         self.config.update({"cool_power": True})
@@ -68,9 +69,6 @@ class CoolPowerTests(unittest.TestCase):
         for p in patches:
             p.start()
             self.addCleanup(p.stop)
-
-    def tearDown(self):
-        self.tmp.cleanup()
 
     def power(self, ui, busy=None):
         return coolpower.CoolPower(self.config, ui=ui, busy=busy,
