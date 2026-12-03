@@ -6,7 +6,10 @@
 import { api } from '../api.js';
 import { el, clear, guarded } from '../ui.js';
 import { openPopup } from '../shell.js';
+import { attachDeskFile } from '../aidock.js';
+import { makeDeskFileDraggable, matchesAccept } from '../filedrag.js';
 
+const CHAT_ACCEPT = '.xlsx,.pdf,.hwp,.hwpx,.docx,.csv,.txt,.md,.html,.htm';
 const KIND_LABEL = { year: '학년도', category: '폴더', work: '업무', user: '내 태그', word: '낱말' };
 export const ARCHIVE_KEY = '__archive__';
 const YEAR_PREFIX = /^(20\d\d)(?:학년도|\b|[^0-9])/;
@@ -107,7 +110,7 @@ export function openRelatedPopup({ path, name, canOpen, fileIcon, dateText, open
                     clear(listEl, items.length ? items.map(f => {
                         const sum = (f.summary || f.snippet || '').trim();
                         const why = (f.shared || []).slice(0, 4).join(' · ');
-                        return el('div.fx-relpop-row',
+                        return makeDeskFileDraggable(el('div.fx-relpop-row',
                             el('div.fx-relpop-info',
                                 el('div.fl2-top',
                                     fileIcon(f.ext),
@@ -120,7 +123,8 @@ export function openRelatedPopup({ path, name, canOpen, fileIcon, dateText, open
                             el('div.fx-relpop-acts',
                                 el('button.btn.small.primary', { type: 'button', onclick: e => { tab.close(); openInApp(f)(e); } }, '열기'),
                                 canOpen && el('button.btn.small', { type: 'button', onclick: openFile(f.path, true) }, '폴더'),
-                                el('button.btn.small', { type: 'button', onclick: () => { tab.close(); onLocate(f); } }, '목록에서 보기')));
+                                el('button.btn.small', { type: 'button', onclick: () => { tab.close(); onLocate(f); } }, '목록에서 보기'))),
+                        { path: f.path, name: f.name, ext: f.ext });
                     }) : el('div.empty', q ? '찾는 말이 든 연관 파일이 없습니다' : '연관된 파일이 없습니다'));
                 };
                 qInput.addEventListener('input', draw);
@@ -186,6 +190,10 @@ export function createPreviewPane({ getCanOpen, fileIcon, dateText, sizeText, op
                     el('button.btn.small', { type: 'button', title: '미리 보기 칸 접기', onclick: onFold }, '접기')),
                 el('div.fx-pv-acts',
                     el('button.btn.small.primary', { type: 'button', onclick: openInApp(f) }, isHwp ? '✎ 편집기로 열기' : '열기'),
+                    matchesAccept(f.name || f.path, CHAT_ACCEPT) && el('button.btn.small', {
+                        type: 'button', title: '오른쪽 AI 채팅창에 바로 첨부 (파일을 끌어다 놓아도 됩니다)',
+                        onclick: () => attachDeskFile({ path: f.path, name: d.name || f.name }),
+                    }, '📎 AI 첨부'),
                     canOpen && el('button.btn.small', { type: 'button', onclick: openFile(f.path, true) }, '폴더에서 보기'),
                     canOpen && el('button.btn.small', { type: 'button', onclick: openNative(f) }, '원래 프로그램')),
                 el('div.fx-pv-card',
@@ -203,14 +211,14 @@ export function createPreviewPane({ getCanOpen, fileIcon, dateText, sizeText, op
                         rel.length > 0 && el('button.fx-link.small', { type: 'button', onclick: () => openRelatedPopup({
                             path: f.path, name: d.name || f.name, canOpen, fileIcon, dateText, openInApp, openFile, onLocate: onJump,
                         }) }, '모두 보기 (팝업) ›')),
-                    rel.length ? el('div.fx-pv-rel', rel.slice(0, 5).map(r => el('button.fx-pv-relitem', {
+                    rel.length ? el('div.fx-pv-rel', rel.slice(0, 5).map(r => makeDeskFileDraggable(el('button.fx-pv-relitem', {
                         type: 'button',
                         title: r.shared?.length ? `${r.path}\n공통: ${r.shared.slice(0, 4).join(' · ')}` : r.path,
                         onclick: () => onJump(r) },
                         fileIcon(r.ext),
                         el('span.fx-pv-relname', r.name),
                         r.past_same_work && el('span.fx-past', '작년'),
-                        el('span.fx-pv-reldate', dateText(r.mtime)))))
+                        el('span.fx-pv-reldate', dateText(r.mtime))), { path: r.path, name: r.name, ext: r.ext })))
                         : el('p.small.muted', '비슷한 파일이 아직 없습니다')),
                 el('details.fx-pv-tags',
                     el('summary.small.muted', `태그 보기·고치기 (${(d.tags || []).length})`),

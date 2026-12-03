@@ -3,6 +3,7 @@ import { api } from '../api.js';
 import { el, clear, toast, guarded, catBadge, CATEGORIES } from '../ui.js';
 import { emit, openPopup } from '../shell.js';
 import { store, saveSettings, loadState } from '../store.js';
+import { createFileDropZone } from '../filedrag.js';
 
 const MODE_NAMES = { grid: '달력표', list: '목록', text: '글', neis: '나이스' };
 
@@ -78,10 +79,10 @@ export function openSchoolCal() {
 
             const renderSource = () => {
                 if (source === 'file') {
-                    const input = el('input', { type: 'file', accept: '.xlsx,.csv,.hwp,.hwpx,.pdf,.txt,.html,.htm' });
-                    input.addEventListener('change', guarded(async () => {
-                        const f = input.files[0];
+                    const accept = '.xlsx,.csv,.hwp,.hwpx,.pdf,.txt,.html,.htm';
+                    const loadFile = guarded(async f => {
                         if (!f) return;
+                        drop.setStatus(`선택한 파일: ${f.name}`);
                         clear(preview, el('p.muted', '읽는 중…'));
                         origin = f.name;
                         try {
@@ -89,11 +90,25 @@ export function openSchoolCal() {
                         } catch (e) {
                             clear(preview, el('p', { style: 'color: var(--danger)' }, e.message));
                         }
-                    }));
+                    });
+                    const input = el('input', { type: 'file', accept, hidden: true });
+                    input.addEventListener('change', () => {
+                        const f = input.files[0];
+                        input.value = '';
+                        loadFile(f);
+                    });
+                    const drop = createFileDropZone({
+                        input,
+                        title: '학사일정 파일을 끌어다 놓거나 눌러서 고르기',
+                        hint: '엑셀(.xlsx · .csv), 한글(.hwp · .hwpx), PDF, 글(.txt · .html)',
+                        accept,
+                        onOsFiles: ([f]) => loadFile(f),
+                        onReject: msg => toast(msg, 'error'),
+                    });
                     clear(sourceBox,
                         el('p.small', '학교 홈페이지·업무포털에서 받은 학사일정 파일을 고르세요. 엑셀(.xlsx·.csv), 한글(.hwp·.hwpx), PDF, 글(.txt) 모두 됩니다.'),
                         el('p.small.muted', '달력 모양 표(머리줄에 3월·4월…, 옆에 1~31일), 날짜·행사 목록, 줄마다 날짜가 있는 글을 알아서 구별합니다.'),
-                        input);
+                        drop, input);
                 } else if (source === 'paste') {
                     const area = el('textarea', { rows: 10, placeholder: '예)\n3. 2.(월) 입학식\n4월 22일 ~ 24일 1학기 중간고사\n7월 20일 ~ 8월 16일 여름방학\n\n엑셀에서 표를 복사해 붙여넣어도 됩니다.' });
                     clear(sourceBox, area, el('div.row', { style: 'margin-top: 8px' }, el('button.btn', { onclick: guarded(async () => {

@@ -5,6 +5,7 @@ import { api } from '../api.js';
 import { el, clear, toast, guarded, modal, download } from '../ui.js';
 import { loadState } from '../store.js';
 import { emit } from '../shell.js';
+import { createFileDropZone } from '../filedrag.js';
 
 const MAX_BYTES = 5 * 1024 * 1024;
 
@@ -52,7 +53,8 @@ export const openShareExport = guarded(async () => {
 // 파일 고르기 → 미리보기 → 적용. onDone(결과) 은 적용한 뒤 부름 (도우미가 다음 단계로 넘어가게)
 export function openShareImport(onDone) {
     const body = el('div.share-body');
-    const pick = el('input', { type: 'file', accept: '.json,.deskshare.json,application/json' });
+    const accept = '.json,.deskshare.json,application/json';
+    const pick = el('input', { type: 'file', accept, hidden: true });
     let m;
     const showPreview = (text, pv) => {
         const use = {}, over = {};
@@ -91,8 +93,7 @@ export function openShareImport(onDone) {
                     }
                 }) }, '불러오기')));
     };
-    pick.onchange = guarded(async () => {
-        const f = pick.files?.[0];
+    const loadFile = guarded(async f => {
         if (!f) return;
         if (f.size > MAX_BYTES) { toast('파일이 너무 큽니다 (5MB 까지)', 'error'); return; }
         const text = await f.text();
@@ -102,9 +103,22 @@ export function openShareImport(onDone) {
             clear(body, el('p.set-bad', e.message), el('p.small', '다른 파일을 고르려면 창을 닫고 다시 여세요.'));
         }
     });
+    pick.onchange = () => {
+        const f = pick.files?.[0];
+        pick.value = '';
+        loadFile(f);
+    };
+    const drop = createFileDropZone({
+        input: pick,
+        title: '공통 설정 파일을 끌어다 놓거나 눌러서 고르기',
+        hint: '파일 탐색기에서 .deskshare.json · .json 파일을 바로 끌어다 놓을 수 있어요',
+        accept,
+        onOsFiles: ([f]) => loadFile(f),
+        onReject: msg => toast(msg, 'error'),
+    });
     clear(body,
         el('p', '같은 학교 선생님께 받은 "…-공통설정.deskshare.json" 파일을 고르세요. 무엇이 채워지는지 먼저 보여 드리고, 확인을 누를 때만 적용합니다.'),
-        el('label.field', el('span', '파일'), pick));
+        drop, pick);
     m = modal({ title: '학교 공통 설정 불러오기', body });
     return m;
 }
