@@ -400,10 +400,16 @@ def make_handler(app):
                     raise ApiError(405, "허용되지 않은 요청")
             except ApiError as e:
                 self.send_json(e.status, {"error": e.message})
+            except (ConnectionAbortedError, BrokenPipeError, ConnectionResetError) as e:
+                # 답을 쓰기 전에 브라우저(확장 프로그램) 탭이 닫힘: 오류가 아니므로 한 줄만 남기고 조용히 끝냄
+                applog.event("server", f"연결이 먼저 끊김 {log_path(urlparse(self.path).path)}", "info", error=type(e).__name__)
             except Exception as e:  # 예상 못 한 오류도 화면에 알림
                 applog.exception("server", f"서버 오류 {log_path(urlparse(self.path).path)}", e)
                 app.db.log(f"서버 오류: {type(e).__name__}: {e}", "error")
-                self.send_json(500, {"error": f"서버 오류: {type(e).__name__}"})
+                try:
+                    self.send_json(500, {"error": f"서버 오류: {type(e).__name__}"})
+                except (ConnectionAbortedError, BrokenPipeError, ConnectionResetError):
+                    pass   # 알려 줄 상대가 이미 없음
 
         def oauth_return(self, url):
             q = {k: v[-1] for k, v in parse_qs(url.query).items()}

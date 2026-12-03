@@ -252,6 +252,7 @@ function fileorgCard(plan, ctx) {
             el('div.dock-card-btns', move));
         c.status.textContent = `${p.mode_name}: ${p.count}개를 옮길 예정입니다.` + (p.unsure ? ` (AI 가 확실하지 않아 남겨 둔 것 ${p.unsure}개)` : '');
         move.onclick = run(move, async () => {
+            c.status.textContent = '옮기는 중… (끝날 때까지 잠시 기다려 주세요)';
             const r = await api.post('/api/fileorg/apply', { id: p.id });
             look.disabled = true;
             move.remove();
@@ -260,6 +261,7 @@ function fileorgCard(plan, ctx) {
         });
     };
     look.onclick = run(look, async () => {
+        c.status.textContent = '분류 중… (끝날 때까지 잠시 기다려 주세요)';
         if (mode.value !== 'ai') { show(await api.post('/api/fileorg/preview', { mode: mode.value })); return 'enable'; }
         await api.post('/api/fileorg/preview', { mode: 'ai' });   // 저장해 둔 폴더 목록으로 뒤에서
         for (let i = 0; i < 300; i++) {   // 최대 10분

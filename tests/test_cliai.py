@@ -97,6 +97,7 @@ class CliTests(unittest.TestCase):
         # 0.6.73: TERM=dumb 경고의 'limited' 를 이용 한도로 오인하거나 진짜 오류 줄을 가리지 않음
         warn_and_err = (
             "Warning: Basic terminal detected (TERM=dumb). Visual rendering will be limited.\n"
+            "Warning: 256-color support not detected. Using a terminal with at least 256-color support is recommended.\n"
             "Error: This Google account requires GOOGLE_CLOUD_PROJECT to continue."
         )
         with patch("desk.cliai.find", return_value="gemini"), patch("desk.cliai.GAP_SECONDS", 0), \
@@ -105,10 +106,24 @@ class CliTests(unittest.TestCase):
                 cliai.ask("gemini_cli", "", "연결 확인", "시스템")
             msg = str(cm.exception)
             self.assertNotIn("이용 한도", msg)
+            self.assertNotIn("256-color", msg)   # 0.6.102 새 경고 줄도 건너뜀
             self.assertIn("GOOGLE_CLOUD_PROJECT", msg)
             self.assertIn("API 키", msg)
             self.assertEqual(run.call_args.kwargs["env"].get("NO_COLOR"), "1")
             self.assertNotEqual(run.call_args.kwargs["env"].get("TERM"), "dumb")
+            # 0.6.102 새 Gemini CLI 는 '믿는 폴더' 가 아니면 화면 없이 부를 때 멈춤 → 임시 폴더를 믿는다고 알려 줌
+            self.assertEqual(run.call_args.kwargs["env"].get("GEMINI_CLI_TRUST_WORKSPACE"), "true")
+
+    def test_trust_and_login_errors_get_clear_hints(self):
+        trust = ("Gemini CLI is not running in a trusted directory. To proceed, either use `--skip-trust`, "
+                 "set the `GEMINI_CLI_TRUST_WORKSPACE=true` environment variable, or trust this directory in interactive mode.")
+        auth = "Please set an Auth method in your /fake/.gemini/settings.json or specify one of the following environment variables"
+        for err, words in ((trust, "믿지 않아"), (auth, "로그인 다시")):
+            with self.subTest(words), patch("desk.cliai.find", return_value="gemini"), patch("desk.cliai.GAP_SECONDS", 0), \
+                    patch("desk.cliai._run", return_value=done("", 55, err)):
+                with self.assertRaises(ai.AIError) as cm:
+                    cliai.ask("gemini_cli", "", "연결 확인", "시스템")
+                self.assertIn(words, str(cm.exception))
 
     def test_config_accepts_cli_provider_and_model(self):
         self.env.config.update({"ai_provider": "gemini_cli", "ai_gemini_cli_model": "gemini-2.5-flash"})
