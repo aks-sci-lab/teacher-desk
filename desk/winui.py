@@ -131,7 +131,8 @@ def pid_of(hwnd):
     return pid.value
 
 
-def exe_of(pid):
+def exe_path(pid):
+    """프로그램 실행 파일의 전체 경로 (읽기만, 못 알아내면 '')."""
     h = kernel32.OpenProcess(0x1000, False, pid)   # PROCESS_QUERY_LIMITED_INFORMATION
     if not h:
         return ""
@@ -139,23 +140,19 @@ def exe_of(pid):
         buf = ctypes.create_unicode_buffer(1024)
         size = wintypes.DWORD(1024)
         if kernel32.QueryFullProcessImageNameW(h, 0, buf, ctypes.byref(size)):
-            return os.path.basename(buf.value)
+            return buf.value
         return ""
     finally:
         kernel32.CloseHandle(h)
 
 
-def exe_path_of(pid):
-    """프로세스 번호 → 실행 파일 전체 경로 (읽기만, 못 열면 "")."""
-    h = kernel32.OpenProcess(0x1000, False, pid)   # PROCESS_QUERY_LIMITED_INFORMATION
-    if not h:
-        return ""
-    try:
-        buf = ctypes.create_unicode_buffer(1024)
-        size = wintypes.DWORD(1024)
-        return buf.value if kernel32.QueryFullProcessImageNameW(h, 0, buf, ctypes.byref(size)) else ""
-    finally:
-        kernel32.CloseHandle(h)
+def exe_of(pid):
+    return os.path.basename(exe_path(pid))
+
+
+def ctrl_id(hwnd):
+    """창의 컨트롤 번호 (쿨메신저 단추 번호 점검용, 0.6.106)."""
+    return user32.GetDlgCtrlID(hwnd)
 
 
 def processes(exe_name):
@@ -174,28 +171,10 @@ def processes(exe_name):
     out = []
     for pid in arr[:count]:
         if pid:
-            path = exe_path_of(pid)
+            path = exe_path(pid)
             if path and os.path.basename(path).lower() == exe_name.lower():
                 out.append((pid, path))
     return out
-
-
-def file_version(path):
-    """실행 파일의 파일 버전 '5.75.80.2' (읽기만, 없으면 "")."""
-    if not IS_WINDOWS:
-        return ""
-    ver = ctypes.WinDLL("version")
-    size = ver.GetFileVersionInfoSizeW(str(path), None)
-    if not size:
-        return ""
-    buf = ctypes.create_string_buffer(size)
-    if not ver.GetFileVersionInfoW(str(path), 0, size, buf):
-        return ""
-    ptr, n = ctypes.c_void_p(), wintypes.UINT()
-    if not ver.VerQueryValueW(buf, "\\", ctypes.byref(ptr), ctypes.byref(n)) or n.value < 16:
-        return ""
-    ms, ls = struct.unpack_from("<II", ctypes.string_at(ptr.value, 16), 8)   # VS_FIXEDFILEINFO: 서명·구조 버전 다음
-    return f"{ms >> 16}.{ms & 0xFFFF}.{ls >> 16}.{ls & 0xFFFF}"
 
 
 WM_COMMAND = 0x0111

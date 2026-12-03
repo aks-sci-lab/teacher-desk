@@ -17,6 +17,9 @@
   텔레그램은 이 쪽지를 '보낼 대기'로 두었다가 잠금이 풀리고 선생님 손이 잠깐 쉴 때 보냄 (0.6.28, ready())
 - 한 번에 한 통만 (다른 보내기가 진행 중이면 기다리지 않고 거절)
 - 기록(db.log)에는 받는 사람 이름·내용을 남기지 않음
+- 0.6.106 업데이트 대응: 단추 번호는 버전별 표(coolprofile.py)에서 가져오고, 누르기 전에 메인 창·쓰기 창·메시지관리함이
+  표와 같은 모양(번호·창 종류)인지 확인. 다르면 아무것도 누르지 않거나(쓰기 창이면 열어 둔 채) 멈춤.
+  처음 보는 쿨메신저 버전이면 첫 보내기는 [보내기] 직전에 멈추고 선생님이 눈으로 확인 (NeedsConfirm)
 """
 
 import os
@@ -26,20 +29,22 @@ import time
 from datetime import datetime, timedelta
 from pathlib import Path
 
-from . import coolmsg, winui
+from . import coolmsg, coolprofile, winui
 
-EXE = "CoolMessenger.exe"
-ID_TREE, ID_SEARCH = 3013, 1708            # 메인 창: 조직도, 검색칸
-ID_SEND, ID_CLOSE, ID_TITLE = 3249, 1440, 4362   # 쪽지 쓰기 창: 보내기, 닫기, 제목
-ID_CHIP_DELETE = 8010                      # 받는 사람 칩마다 붙은 지우기 단추
-ID_TO_SELF = 1661                          # [나에게 보내기] (나에게는 예약전송으로만 보내짐)
-ID_MANAGER_OPEN = 3016                     # 메인 창: 메시지관리함 열기
-ID_LIST, ID_INBOX, ID_SAVE_ALL = 3195, 4337, 3320   # 메시지관리함: 쪽지 목록, 받은메시지, 모든파일 저장
+EXE = coolprofile.EXE
+# 젠투 5.75.80.2 번호 (학교 PC 확인). 실제로 누를 때는 WinUI.ids (버전별 표 coolprofile.KNOWN) 를 씀 — 0.6.106
+_BASE = coolprofile.KNOWN[coolprofile.BASELINE]["ids"]
+ID_TREE, ID_SEARCH = _BASE["tree"], _BASE["search"]                           # 메인 창: 조직도 3013, 검색칸 1708
+ID_SEND, ID_CLOSE, ID_TITLE = _BASE["send"], _BASE["close"], _BASE["title"]   # 쓰기 창: 보내기 3249, 닫기 1440, 제목 4362
+ID_CHIP_DELETE = _BASE["chip_delete"]      # 받는 사람 칩마다 붙은 지우기 단추 8010
+ID_TO_SELF = _BASE["to_self"]              # [나에게 보내기] 1661 (나에게는 예약전송으로만 보내짐)
+ID_MANAGER_OPEN = _BASE["manager_open"]    # 메인 창: 메시지관리함 열기 3016
+ID_LIST, ID_INBOX, ID_SAVE_ALL = _BASE["list"], _BASE["inbox"], _BASE["save_all"]   # 관리함: 목록 3195, 받은메시지 4337, 모든파일 저장 3320
 DOWNLOAD_KEY = r"Software\Jiransoft\CoolMsg50\Option\GetFile"   # DownPath: 쿨메신저가 받은 파일을 두는 폴더
 SAVE_WAIT, SETTLE = 60.0, 2.0
 LIST_WAIT = 6.0
 ATTACH_LIMIT = 10
-BODY_CLASS = "Chrome_RenderWidgetHostHWND"
+BODY_CLASS = coolprofile.KNOWN[coolprofile.BASELINE]["body_class"]
 OPEN_WAIT, CLOSE_WAIT = 6.0, 10.0
 TITLE_LIMIT, BODY_LIMIT = 100, 4000
 REPLY_PREFIX = "RE: "
@@ -70,6 +75,20 @@ class Busy(SendError):
     """다른 쪽지 보내기·첨부 받기가 쿨메신저 창을 쓰는 중 (아무것도 누르지 않음)."""
 
 
+class Mismatch(SendError):
+    """쿨메신저 창 모양(단추 번호·종류)이 버전별 표와 달라 멈춤 — 업데이트로 바뀌었을 수 있음 (0.6.106)."""
+
+
+class NeedsConfirm(SendError):
+    """처음 보는 쿨메신저 버전이라 [보내기]를 누르기 직전에 멈춤. 쓰던 쪽지 창은 열어 둠 (0.6.106, 중계기화 6장 5번)."""
+
+
+def mismatch_text(problems):
+    return ("쿨메신저 창 모양이 예상과 달라(쿨메신저가 업데이트되었을 수 있음) 누르지 않고 멈췄습니다: "
+            + "; ".join(problems[:3])
+            + ". PC 에서 'py tools\\cool_diag.py 창' 으로 구조 점검 파일(이름·내용 없음)을 만들어 개발 쪽에 보내 주세요.")
+
+
 IDLE_BEFORE_SEND = 8.0   # 대기 쪽지: 잠금을 푼 뒤 마우스·키보드를 이만큼(초) 안 쓸 때 보냄 (쓰는 중에 창을 뺏지 않게)
 
 
@@ -97,7 +116,51 @@ def reply_title(title):
 
 
 class WinUI:
-    """실제 윈도우 조작. 시험에서는 같은 메서드를 가진 가짜로 바꿔 끼움."""
+    """실제 윈도우 조작. 시험에서는 같은 메서드를 가진 가짜로 바꿔 끼움.
+    profile: coolprofile.Profile (안 주면 처음 쓸 때 켜진 쿨메신저의 버전을 읽어 정함, 읽기만)."""
+
+    def __init__(self, profile=None, local_path=None):
+        self._profile = profile
+        self._local_path = local_path
+
+    def profile(self):
+        if self._profile is None:
+            running = []
+            if winui.IS_WINDOWS:   # 켜진 쿨메신저의 실행 파일 경로 (설치 폴더 찾기, 읽기만)
+                try:
+                    running = [winui.exe_path(winui.pid_of(h)) for h in winui.top_windows(EXE, visible_only=False)[:3]]
+                except (winui.Unsupported, OSError):
+                    pass
+            found = coolprofile.detect(coolprofile.install_dirs(running))
+            self._profile = coolprofile.profile_for(found["version"], coolprofile.load_local(self._local_path))
+        return self._profile
+
+    @property
+    def ids(self):
+        return self.profile().ids
+
+    def _lookup(self, window):
+        def lookup(cid):
+            h = winui.item(window, cid) if cid else None
+            return winui.class_name(h) if h else None
+        return lookup
+
+    def _check(self, part, window, left_open=False):
+        problems = coolprofile.check(self.profile(), part, self._lookup(window))
+        if problems:
+            raise Mismatch(mismatch_text(problems), left_open=left_open)
+
+    def preflight(self, main):
+        """누르기 전 점검: 메인 창이 표와 같은 모양인지 (아무것도 누르지 않음). 프로필을 돌려줌."""
+        self._check("main", main)
+        return self.profile()
+
+    def check_compose(self, compose):
+        """새로 연 쪽지 쓰기 창의 보내기·닫기·제목 칸 점검 (어긋나면 창을 열어 둔 채 멈춤)."""
+        self._check("compose", compose, left_open=True)
+
+    def check_manager(self, manager):
+        self._check("manager", manager)
 
     def require(self, allow_locked=False):
         """allow_locked: 조직도 읽기처럼 누르지 않는 일은 잠금 중에도 함 (창 글 읽기는 잠금과 관계없음)."""
@@ -124,26 +187,29 @@ class WinUI:
         0.6.40: 미리 숨겨 만들어 둔 메시지관리함에도 같은 번호의 조직도가 들어 있는 것으로 보여, 예전에는 그 숨은 관리함을
         메인 창으로 알고 앞으로 띄웠음 → 답장 보낼 때도 빈 메시지관리함만 뜨고 "앞으로 가져오지 못했습니다"로 멈춤 (학교 PC).
         메시지관리함(쪽지 목록 3195 가 있는 창)은 빼고, 보이는 창을 먼저 고름."""
-        found = []
-        for h in winui.top_windows(EXE, visible_only=False):
-            tree = winui.item(h, ID_TREE)
+        found, ids = [], self.ids
+        tops = winui.top_windows(EXE, visible_only=False)
+        for h in tops:
+            tree = winui.item(h, ids["tree"])
             if not tree or winui.class_name(tree) != "SysTreeView32":
                 continue
-            lv = winui.item(h, ID_LIST)
+            lv = winui.item(h, ids["list"])
             if lv and winui.class_name(lv) == "SysListView32":
                 continue
             found.append(h)
         found.sort(key=lambda h: not winui.is_visible(h))
         if found:
             return found[0]
+        if tops and self.profile().needs_confirm:   # 켜져 있는데 조직도를 못 찾음 + 확인 전 버전 (0.6.106)
+            raise Mismatch(mismatch_text([f"{self.profile().describe()}: 메인 창에서 조직도({ids['tree']})를 찾지 못함"]))
         raise SendError("쿨메신저가 켜져 있지 않거나 로그인 전입니다. 쿨메신저를 켜고 로그인해 주세요.")
 
     def compose_windows(self):
-        return [h for h in winui.top_windows(EXE) if winui.item(h, ID_SEND)]
+        return [h for h in winui.top_windows(EXE) if winui.item(h, self.ids["send"])]
 
     def people(self, main):
         """조직도의 사람 [(핸들, 글, 부서 글)] — 아래 항목이 없는 것을 사람으로 봄."""
-        tree = winui.item(main, ID_TREE)
+        tree = winui.item(main, self.ids["tree"])
         items = winui.tree_items(tree)
         out, path = [], []
         for i, (h, label, depth) in enumerate(items):
@@ -155,7 +221,7 @@ class WinUI:
 
     def open_compose(self, main, handle, label):
         """조직도 항목을 두 번 클릭해 새 쪽지 창을 엶. 그 자리가 그 사람인지 확인하고 누름."""
-        tree = winui.item(main, ID_TREE)
+        tree = winui.item(main, self.ids["tree"])
         before = set(self.compose_windows())
         if not winui.bring_front(main):
             raise Away("쿨메신저 창을 앞으로 가져오지 못했습니다 (모니터가 꺼졌거나 다른 창이 막고 있었을 수 있음).")
@@ -178,18 +244,18 @@ class WinUI:
         """보이는 받는 사람·참조 칩의 글 (칩마다 지우기 단추 8010 이 붙어 있음)."""
         out = []
         for h in winui.children(compose):
-            if winui.is_visible(h) and winui.item_direct(h, ID_CHIP_DELETE):
+            if winui.is_visible(h) and winui.item_direct(h, self.ids["chip_delete"]):
                 out.append(winui.text(h))
         return out
 
     def set_title(self, compose, title):
-        edit = winui.item(compose, ID_TITLE)
+        edit = winui.item(compose, self.ids["title"])
         return bool(edit) and winui.set_text(edit, title)
 
     def paste_body(self, compose, body):
         """본문 붙여넣기. 못 하면 까닭을 담은 SendError (다음에 어디서 멈췄는지 알 수 있게)."""
         target = next((h for h in winui.children(compose)
-                       if winui.class_name(h) == BODY_CLASS and winui.is_visible(h)), None)
+                       if winui.class_name(h) == self.profile().body_class and winui.is_visible(h)), None)
         if not target:
             raise SendError("쪽지 창의 본문 칸을 찾지 못해 보내지 않았습니다.", left_open=True)
         saved = winui.get_clipboard_text()
@@ -211,7 +277,7 @@ class WinUI:
 
     def close_compose(self, compose):
         """열려 있던 쪽지 창을 [닫기](1440)로 닫음 (선생님 결정 2026-11-17: 열려 있으면 닫고 보냄). 닫혔으면 True."""
-        button = winui.item(compose, ID_CLOSE)
+        button = winui.item(compose, self.ids["close"])
         if not button or not winui.bring_front(compose):
             return False
         pt = winui.center(button)
@@ -226,7 +292,7 @@ class WinUI:
         return False
 
     def press_send(self, compose):
-        button = winui.item(compose, ID_SEND)
+        button = winui.item(compose, self.ids["send"])
         if not button or not winui.bring_front(compose):
             return False
         pt = winui.center(button)
@@ -248,7 +314,7 @@ class WinAttachUI(WinUI):
         """메시지관리함 창들 (쪽지 목록 SysListView32 3195 가 있는 쿨메신저 최상위 창)."""
         out = []
         for h in winui.top_windows(EXE, visible_only=visible_only):
-            lv = winui.item(h, ID_LIST)
+            lv = winui.item(h, self.ids["list"])
             if lv and winui.class_name(lv) == "SysListView32":
                 out.append(h)
         return out
@@ -260,7 +326,7 @@ class WinAttachUI(WinUI):
         found = self.managers()
         if found:
             return found[0]
-        if not winui.click_checked(winui.item(main, ID_MANAGER_OPEN), main):
+        if not winui.click_checked(winui.item(main, self.ids["manager_open"]), main):
             raise SendError("쿨메신저 메시지관리함을 열지 못했습니다.")
         end = time.monotonic() + OPEN_WAIT
         while time.monotonic() < end:
@@ -284,7 +350,7 @@ class WinAttachUI(WinUI):
     def show_inbox(self, manager):
         if not winui.bring_front(manager):
             raise SendError("메시지관리함을 앞으로 가져오지 못했습니다.")
-        if not winui.click_checked(winui.item(manager, ID_INBOX), manager):
+        if not winui.click_checked(winui.item(manager, self.ids["inbox"]), manager):
             raise SendError("메시지관리함의 [받은메시지]를 누르지 못했습니다.")
         end = time.monotonic() + LIST_WAIT   # 목록이 채워질 때까지 (쪽지가 많으면 늦게 채워짐)
         time.sleep(1.0)
@@ -303,10 +369,10 @@ class WinAttachUI(WinUI):
             return ""
 
     def rows(self, manager):
-        return winui.list_rows(winui.item(manager, ID_LIST), columns=4, limit=1000)
+        return winui.list_rows(winui.item(manager, self.ids["list"]), columns=4, limit=1000)
 
     def select_row(self, manager, i):
-        lv = winui.item(manager, ID_LIST)
+        lv = winui.item(manager, self.ids["list"])
         if not winui.bring_front(manager):
             return False
         pt = winui.list_item_center(lv, i)
@@ -317,7 +383,7 @@ class WinAttachUI(WinUI):
         return True
 
     def save_all(self, manager):
-        return winui.click_checked(winui.item(manager, ID_SAVE_ALL), manager)
+        return winui.click_checked(winui.item(manager, self.ids["save_all"]), manager)
 
     def download_dir(self):
         path = winui.registry_value(DOWNLOAD_KEY, "DownPath")
@@ -430,7 +496,9 @@ def fetch_attachments(title, received_at, sender="", ui=None, log=None, names=()
         if not folder or not Path(folder).is_dir():
             raise SendError("쿨메신저의 받은 파일 저장 폴더를 찾지 못했습니다 (쿨메신저 설정 → 파일 받기).")
         main = ui.main_window()
+        ui.preflight(main)   # 0.6.106 메인 창 모양 점검 (아무것도 누르지 않음)
         manager = ui.manager_window(main)
+        ui.check_manager(manager)
         ui.show_inbox(manager)
         rows = ui.rows(manager)
         if not rows:   # 목록이 비어 있으면 (예전에 억지로 띄운 빈 창이 남아 있을 때 등) 닫고 쿨메신저가 새로 열게 한 번 더
@@ -500,6 +568,31 @@ def _save_and_wait(ui, manager, folder, rows, i):
     return new
 
 
+def check_attachment(path, install_dirs=None):
+    """첨부로 보낼 파일의 기본 안전 점검 (중계기화 4-4). 문제가 있으면 쉬운 말 까닭, 괜찮으면 ''.
+    선생님 결정 2026-12-03: 파일 개수·폴더 제한 없음 — 선생님이 고른 파일이면 어디 있든 보냄.
+    남긴 점검: 있는 파일인지, 보통 파일인지(폴더·바로 가기 아님), 쿨메신저 설치 폴더 파일·쪽지 파일(.udb)이 아닌지."""
+    try:
+        p = Path(path)
+        if not p.exists():
+            return "파일이 없습니다."
+        if p.is_symlink() or not p.is_file():
+            return "보통 파일이 아닙니다 (폴더·바로 가기는 첨부하지 않음)."
+        if p.suffix.lower() == ".udb":
+            return "쿨메신저 쪽지 파일(.udb)은 첨부하지 않습니다."
+        real = p.resolve()
+        dirs = coolprofile.install_dirs() if install_dirs is None else install_dirs
+        for d in dirs:
+            try:
+                real.relative_to(Path(d).resolve())
+                return "쿨메신저 설치 폴더의 파일은 첨부하지 않습니다."
+            except ValueError:
+                pass
+    except OSError as e:
+        return f"파일을 확인하지 못했습니다 ({type(e).__name__})."
+    return ""
+
+
 def find_people(name, ui=None):
     """조직도에서 이름이 같은 사람들 [{'label', 'dept', 'name'}] (부서로 구분)."""
     ui = ui or WinUI()
@@ -529,6 +622,7 @@ def send(person, title, body, ui=None, log=None, via="텔레그램"):
         ui.wake()
         ui.require()   # 암호 건 화면 보호기였으면 깨운 뒤 잠금 화면
         main = ui.main_window()
+        prof = ui.preflight(main)   # 0.6.106 메인 창 모양 점검 (아무것도 누르지 않음)
         matches = [(h, label, dept) for h, label, dept in ui.people(main)
                    if label == person["label"] and dept == person["dept"]]
         if len(matches) != 1:
@@ -539,6 +633,7 @@ def send(person, title, body, ui=None, log=None, via="텔레그램"):
         if ui.compose_windows():
             raise SendError("쿨메신저에 열려 있던 쪽지 창을 닫지 못했습니다. 그 창을 닫은 뒤 다시 보내 주세요.")
         compose = ui.open_compose(main, matches[0][0], person["label"])
+        ui.check_compose(compose)
 
         def check_recipient():
             chips = ui.recipients(compose)
@@ -552,6 +647,11 @@ def send(person, title, body, ui=None, log=None, via="텔레그램"):
         if not ui.paste_body(compose, body):
             raise SendError("내용을 넣지 못해 보내지 않았습니다. PC 의 쪽지 창을 확인해 주세요.", left_open=True)
         check_recipient()
+        if prof.needs_confirm:   # 처음 보는 버전: [보내기] 직전에 멈추고 선생님이 눈으로 확인 (중계기화 6장 5번)
+            raise NeedsConfirm(f"{prof.describe()}. 새 버전에서는 처음 한 번 직접 확인이 필요해 [보내기] 직전에 멈췄습니다. "
+                               "PC 의 쪽지 창에서 받는 사람·제목·내용이 맞으면 [보내기]를 직접 눌러 주세요. "
+                               "잘 보내졌다면 PC 에서 'py tools\\cool_diag.py 확인' 을 한 번 실행하면 다음부터 자동으로 보냅니다.",
+                               left_open=True)
         if not ui.press_send(compose):
             raise SendError("[보내기]를 누르지 못했거나 창이 닫히지 않았습니다. PC 의 쪽지 창을 확인해 주세요.",
                             left_open=True)

@@ -42,6 +42,24 @@ class FakeUI:
     def main_window(self):
         return 1
 
+    # 0.6.106 업데이트 대응 점검 (가짜: 기본은 통과, version 을 바꾸면 처음 보는 버전처럼)
+    version = "5.75.80.2"
+
+    def preflight(self, main):
+        self.calls.append("preflight")
+        if "main_sig" in self.fail:
+            raise coolsend.Mismatch(coolsend.mismatch_text(["메인 창에 tree(3013) 칸이 없음"]))
+        from desk import coolprofile
+        return coolprofile.profile_for(self.version)
+
+    def check_compose(self, compose):
+        if "compose_sig" in self.fail:
+            raise coolsend.Mismatch("쓰기 창 모양이 다름", left_open=True)
+
+    def check_manager(self, manager):
+        if "manager_sig" in self.fail:
+            raise coolsend.Mismatch("관리함 모양이 다름")
+
     def compose_windows(self):
         return list(self.open)
 
@@ -150,7 +168,7 @@ class CoolSendTests(unittest.TestCase):
         ui = FakeUI()
         ui.open.append(99)   # 열려 있던 쪽지 창은 닫고 보냄 (선생님 결정)
         coolsend.send(person, "t", "b", ui=ui)
-        self.assertEqual(ui.calls[3:5], [("close", 99), ("open", 12)])   # require·wake·require 다음
+        self.assertEqual(ui.calls[3:6], ["preflight", ("close", 99), ("open", 12)])   # require·wake·require 다음
         self.assertEqual(len(ui.sent), 1)
         ui = FakeUI()
         ui.open.append(99)

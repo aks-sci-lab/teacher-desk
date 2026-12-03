@@ -248,10 +248,10 @@ class WinPower:
         return None if sent else "끄라는 신호를 보내지 못함"
 
     def version(self):
-        from . import winui
+        from . import coolprofile   # 파일 버전 읽기는 coolprofile 하나로 (0.6.106 쿨메신저 분석과 같은 방법, 읽기만)
         try:
             paths = self.running()
-            return winui.file_version(paths[0]) if paths else ""
+            return coolprofile.pe_version(paths[0]) if paths else ""
         except Exception:
             return ""
 
