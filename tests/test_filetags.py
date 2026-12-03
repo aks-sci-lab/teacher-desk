@@ -75,14 +75,53 @@ class TagTests(unittest.TestCase):
         d = filetags.detail(self.db, "2026학년도/과학과·협의회/2학기 협의회 회의록.txt")
         last = [f for f in d["related"] if f["path"] == "2025학년도/과학과·협의회/협의회 회의록.txt"]
         self.assertTrue(last and last[0]["past_same_work"])
-        # 0.6.59 비슷한 파일은 최신순 (커서 창), 연관 태그도 함께
-        times = [f["mtime"] for f in d["related"]]
-        self.assertEqual(times, sorted(times, reverse=True))
+        # 0.6.78 비슷한 파일은 관련도순 (같은 업무·작년 파일이 맨 앞), 연관 태그도 함께
+        scores = [f["score"] for f in d["related"]]
+        self.assertEqual(scores, sorted(scores, reverse=True))
+        self.assertEqual(d["related"][0]["path"], "2025학년도/과학과·협의회/협의회 회의록.txt")
         self.assertIn("2학기 교과협의회", [t["tag"] for t in d["related_tags"]])
         self.assertNotIn("year", {t["kind"] for t in d["related_tags"]})
         allr = filetags.related_all(self.db, "2026학년도/과학과·협의회/2학기 협의회 회의록.txt")
         self.assertEqual(allr["total"], len(allr["files"]))
         self.assertTrue(all(f["tags"] for f in allr["files"]))   # 목록 줄에 쓸 태그가 붙어 있음
+
+    def test_related_filters_out_generic_and_broad_matches(self):
+        """0.6.78: 받은 파일·같은 폴더·공문/계획서/흔한 태그 하나만 겹치는 무관한 파일은 제외하고 진짜 관련 파일만."""
+        # 25개 파일이 있는 현실적인 업무 폴더 시뮬레이션
+        put(self.root, "2026학년도/과학과/2026 과학탐구대회 운영계획서.txt",
+            "2026 과학탐구대회 운영 계획서 공문 안내. 과학탐구 실험 출품 안내.", Y2026)
+        put(self.root, "2025학년도/과학과/2025 과학탐구대회 결과보고서.txt",
+            "2025 과학탐구대회 결과보고. 과학탐구 입상 명단 정리.", Y2025)
+        put(self.root, "2026학년도/과학과/과학실 물품 구입 품의서.txt",
+            "과학실 물품 구입 품의서 예산 정산 공문 계획서", Y2026)
+        put(self.root, "2026학년도/받은 파일/급식 위생 점검 계획서.txt",
+            "급식 위생 점검 공문 계획서 보고서 교육과정 안내", Y2026)
+        put(self.root, "2026학년도/받은 파일/보건실 감염병 예방 공문.txt",
+            "보건 감염병 예방 공문 계획서 보고서 교육과정 안내", Y2026)
+        # 전체의 30% 이상에 걸쳐 있는 너무 흔한 태그('교육과정')와 흔한 '공문'·'계획서'를 가진 무관한 파일 20개
+        for i in range(20):
+            put(self.root, f"2026학년도/받은 파일/일반행정_{i:02d}_계획서.txt",
+                f"일반 행정 공문 계획서 보고서 교육과정 교육과정 교육과정 문서 {i}", Y2026)
+        folderdoc.index_folder(self.db, self.root)
+        filetags.retag(self.db)
+
+        d = filetags.detail(self.db, "2026학년도/과학과/2026 과학탐구대회 운영계획서.txt")
+        rel_paths = [f["path"] for f in d["related"]]
+        self.assertEqual(rel_paths, ["2025학년도/과학과/2025 과학탐구대회 결과보고서.txt"])
+        self.assertTrue(d["related"][0]["past_same_work"])
+        # 같은 '과학과' 폴더에 있어도 주제가 다른 품의서나, '계획서'·'공문'만 겹친 받은 파일은 빠짐
+        self.assertNotIn("2026학년도/과학과/과학실 물품 구입 품의서.txt", rel_paths)
+        self.assertNotIn("2026학년도/받은 파일/급식 위생 점검 계획서.txt", rel_paths)
+
+        # 받은 파일 안의 무관한 두 파일은 폴더('받은 파일')·'공문'·'계획서'·흔한 '교육과정'만 겹치므로 묶이지 않음
+        d_recv = filetags.detail(self.db, "2026학년도/받은 파일/급식 위생 점검 계획서.txt")
+        self.assertEqual(d_recv["related"], [])
+
+        # 사용자가 직접 같은 태그를 달면 관련 파일로 연결됨
+        filetags.add_tag(self.db, "2026학년도/받은 파일/급식 위생 점검 계획서.txt", "학교점검단")
+        filetags.add_tag(self.db, "2026학년도/받은 파일/보건실 감염병 예방 공문.txt", "학교점검단")
+        d_user = filetags.detail(self.db, "2026학년도/받은 파일/급식 위생 점검 계획서.txt")
+        self.assertEqual([f["path"] for f in d_user["related"]], ["2026학년도/받은 파일/보건실 감염병 예방 공문.txt"])
 
     def test_user_tags_add_remove_and_hidden(self):
         filetags.retag(self.db)
