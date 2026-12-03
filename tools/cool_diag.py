@@ -7,6 +7,10 @@
 - 한글·엑셀 PDF 변환이 되는지, 쿨메신저 받은 파일 폴더의 확장자별 개수
 - 사용 기록(desk.log)에서 사진·첨부 관련 줄 (기록에는 원래 내용이 없음)
 쪽지 내용·제목·이름·파일 이름은 보여 주지 않습니다.
+
+0.6.106 더하기 (쿨메신저 업데이트 대응):
+  py -X utf8 tools\\cool_diag.py 창     켜진 쿨메신저 창의 번호·창 종류를 data\\cool_ui_diag.json 에 (글자 없음, 아무것도 누르지 않음)
+  py -X utf8 tools\\cool_diag.py 확인   처음 보는 버전에서 직접 보내 본 뒤, 그 버전을 '확인한 버전'으로 적기
 """
 
 import json
@@ -221,5 +225,86 @@ def main():
         print(" ", line)
 
 
+def ui_signature():
+    """켜져 있는 쿨메신저 창들의 모양(컨트롤 번호·창 종류·보임만)과 버전 점검 결과. 글자는 읽지 않음."""
+    from datetime import datetime
+    from desk import VERSION, coolprofile, coolsend, winui
+    ui = coolsend.WinUI()
+    prof = ui.profile()
+    found = coolprofile.detect(coolprofile.install_dirs(
+        [winui.exe_path(winui.pid_of(h)) for h in winui.top_windows(coolsend.EXE, visible_only=False)[:3]]))
+    out = {"tool": "cool_diag 창", "made": datetime.now().strftime("%Y-%m-%d %H:%M"), "desk_version": VERSION,
+           "coolmessenger": {"version": found["version"], "source": found["source"], "folder_found": bool(found["folder"]),
+                             "profile_status": prof.status, "profile_base": prof.base},
+           "windows": []}
+    for h in winui.top_windows(coolsend.EXE, visible_only=False):
+        lookup = ui._lookup(h)
+        part = coolprofile.guess_part(prof, lookup)
+        kids = [(winui.ctrl_id(c), winui.class_name(c), winui.is_visible(c)) for c in winui.children(h)]
+        entry = {"part": part, "class": winui.class_name(h), "visible": winui.is_visible(h),
+                 "controls": coolprofile.signature(kids)[:400]}
+        if part in coolprofile.PARTS:
+            entry["check"] = coolprofile.check(prof, part, lookup)
+        out["windows"].append(entry)
+    return out
+
+
+def ui_main():
+    """py tools\\cool_diag.py 창 — 쿨메신저 창 구조 점검 파일 만들기 (중계기화 3장·6장).
+    쪽지 쓰기 창 점검도 하려면 쿨메신저에서 쪽지 쓰기 창을 하나 직접 열어 둔 뒤 실행하세요 (이 도구는 아무것도 누르지 않음)."""
+    out = ui_signature()
+    path = ROOT / "data" / "cool_ui_diag.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(out, ensure_ascii=False, indent=1), encoding="utf-8")
+    cm = out["coolmessenger"]
+    print(f"쿨메신저 버전: {cm['version'] or '읽지 못함'} ({cm['source'] or '-'}), 번호 표: {cm['profile_status']}")
+    for w in out["windows"]:
+        if w["part"] == "other":
+            continue
+        bad = w.get("check") or []
+        print(f"  {w['part']}: 컨트롤 {len(w['controls'])}개, 점검 {'통과' if not bad else '다름 — ' + '; '.join(bad)}")
+    others = sum(1 for w in out["windows"] if w["part"] == "other")
+    print(f"  그 밖의 쿨메신저 창 {others}개 (번호·종류만 기록)")
+    print(f"\n저장: {path}\n이 파일에는 이름·쪽지 내용·조직도 글자가 없습니다. 새 버전이면 이 파일을 개발 쪽에 보내 주세요.")
+    return 0
+
+
+def confirm_main():
+    """py tools\\cool_diag.py 확인 — 처음 보는 쿨메신저 버전에서 직접 [보내기]를 눌러 잘 보내진 뒤 한 번 실행.
+    창 모양 점검을 통과하면 이 버전을 '확인한 버전'으로 data/coolprofile_local.json 에 적음 (쿨메신저 폴더에는 쓰지 않음)."""
+    from desk import coolprofile, coolsend
+    ui = coolsend.WinUI()
+    prof = ui.profile()
+    print(prof.describe())
+    if prof.status in ("known", "local"):
+        print("이미 확인된 버전입니다. 할 일이 없습니다.")
+        return 0
+    if not prof.version:
+        print("쿨메신저 버전을 읽지 못해 확인할 수 없습니다. 'py tools\\cool_diag.py 창' 결과를 개발 쪽에 보내 주세요.")
+        return 1
+    try:
+        main = ui.main_window()
+        problems = coolprofile.check(prof, "main", ui._lookup(main))
+        for c in ui.compose_windows():
+            problems += coolprofile.check(prof, "compose", ui._lookup(c))
+    except coolsend.SendError as e:
+        print("멈춤:", e)
+        return 1
+    if problems:
+        print("창 모양이 번호 표와 달라 확인할 수 없습니다:", "; ".join(problems))
+        print("'py tools\\cool_diag.py 창' 결과를 개발 쪽에 보내 주세요.")
+        return 1
+    if input(f"쿨메신저 {prof.version} 에서 쪽지가 잘 보내졌나요? 다음부터 자동으로 보내려면 y: ").strip().lower() != "y":
+        print("취소했습니다. 바뀐 것은 없습니다.")
+        return 1
+    path = coolprofile.save_confirmed(prof.version, prof.ids, path=ROOT / "data" / coolprofile.LOCAL_NAME)
+    print(f"✅ 확인한 버전으로 적었습니다: {path}")
+    return 0
+
+
 if __name__ == "__main__":
+    if len(sys.argv) > 1 and sys.argv[1] in ("창", "ui"):
+        sys.exit(ui_main())
+    if len(sys.argv) > 1 and sys.argv[1] in ("확인", "confirm"):
+        sys.exit(confirm_main())
     main()
