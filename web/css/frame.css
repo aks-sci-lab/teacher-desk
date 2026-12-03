@@ -226,3 +226,13 @@ input:focus, select:focus, textarea:focus, button:focus-visible { outline: 2px s
 /* 정보 사이 여백 줄이기 (선생님 2026-12-01 "여백을 좀 더 줄이면"): 목록 줄·줄 간격을 촘촘하게 */
 body { line-height: 1.42; }
 .list li { padding-top: 6px; padding-bottom: 6px; }
+
+/* 0.6.79 교육과정 관리 내장 화면 */
+.pane.cur-pane.on { display: flex; flex-direction: column; padding: 0; max-width: none; height: 100%; overflow: hidden; }
+.cur-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 14px; background: var(--surface); border-bottom: 1px solid var(--line); flex: none; }
+.cur-bar-left { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+.cur-bar-left b { font-size: 13.5px; white-space: nowrap; }
+.cur-bar-left .cur-note { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cur-bar-acts { display: flex; align-items: center; gap: 6px; flex: none; }
+.cur-frame { flex: 1 1 0; width: 100%; height: 100%; border: 0; background: #f4f6fb; }
+@media (max-width: 960px) { .cur-bar-left .cur-note { display: none; } }

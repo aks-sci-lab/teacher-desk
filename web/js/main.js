@@ -16,6 +16,7 @@ import './views/search.js';
 import './views/ai.js';
 import './views/documents.js';
 import './views/files.js';
+import './views/curriculum.js';
 import './views/classroom.js';
 import { openSettings } from './views/settings.js';
 import { cloudLine } from './views/cloud.js';
@@ -24,7 +25,7 @@ import { api } from './api.js';
 import { startUpdate } from './update.js';
 import './aidock.js';
 
-orderViews(['today', 'week', 'inbox', 'calendar', 'timetable', 'attendance', 'classroom', 'search', 'documents', 'files', 'ai', 'neis-fill', 'settings']);
+orderViews(['today', 'week', 'inbox', 'calendar', 'timetable', 'attendance', 'classroom', 'search', 'documents', 'files', 'curriculum', 'ai', 'neis-fill', 'settings']);
 
 const connItem = statusItem('conn', { title: '업무 데스크 프로그램 연결 상태' });
 statusItem('collect', { title: '누르면 지금 수집', onclick: collectNow });

@@ -88,6 +88,47 @@ class ServerTests(unittest.TestCase):
         self.assertEqual(self.req("GET", "/pass/../teacher-desk/config.json", token=False)[0], 404)
         self.assertEqual(self.req("GET", "/%2e%2e/desk.py", token=False)[0], 404)
 
+    def test_curriculum_static_and_csp(self):
+        """0.6.79 교육과정 관리(web/curriculum/) 정적 서빙과 전용 CSP·SAMEORIGIN 헤더 검증."""
+        c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
+        try:
+            # 1) 메인 / 은 여전히 X-Frame-Options DENY, connect-src 에 Supabase 없음, frame-src 'self' 허용
+            c.request("GET", "/", headers={"Host": f"127.0.0.1:{self.port}"})
+            r = c.getresponse()
+            r.read()
+            self.assertEqual(r.status, 200)
+            self.assertEqual(r.getheader("X-Frame-Options"), "DENY")
+            main_csp = r.getheader("Content-Security-Policy") or ""
+            self.assertIn("frame-src 'self'", main_csp)
+            self.assertIn("frame-ancestors 'none'", main_csp)
+            self.assertNotIn("supabase.co", main_csp)
+
+            # 2) /curriculum, /curriculum/, /curriculum/index.html 모두 200 + 전용 CSP(SAMEORIGIN + Supabase)
+            for p in ("/curriculum", "/curriculum/", "/curriculum/index.html"):
+                c.request("GET", p, headers={"Host": f"127.0.0.1:{self.port}"})
+                r = c.getresponse()
+                body = r.read()
+                self.assertEqual(r.status, 200, p)
+                self.assertIn(b"desk-bridge.js", body)
+                self.assertEqual(r.getheader("X-Frame-Options"), "SAMEORIGIN")
+                csp = r.getheader("Content-Security-Policy") or ""
+                self.assertIn("script-src 'self'", csp)
+                self.assertIn("frame-ancestors 'self'", csp)
+                self.assertIn("https://hapfkdkbhnqpfjdepozv.supabase.co", csp)
+
+            # 3) 정적 스크립트·버전 파일 응답 및 경로 탈출 차단
+            for p in ("/curriculum/app.js", "/curriculum/desk-bridge.js", "/curriculum/version.json"):
+                c.request("GET", p, headers={"Host": f"127.0.0.1:{self.port}"})
+                r = c.getresponse()
+                r.read()
+                self.assertEqual(r.status, 200, p)
+            c.request("GET", "/curriculum/../../desk.py", headers={"Host": f"127.0.0.1:{self.port}"})
+            r = c.getresponse()
+            r.read()
+            self.assertEqual(r.status, 404)
+        finally:
+            c.close()
+
     def test_state_hides_secrets(self):
         self.env.config.values["telegram_token"] = "SECRET:123"
         try:
