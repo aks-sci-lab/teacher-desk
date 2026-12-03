@@ -33,6 +33,7 @@ from .ics import to_ics
 from .scheduler import next_slot
 
 mimetypes.add_type("font/woff2", ".woff2")   # 0.6.42 ZIP 안 글꼴 (윈도우 Python 은 모르는 확장자)
+mimetypes.add_type("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", ".xlsx")
 WEB_DIR = APP_DIR / "web"
 # 저장소에서는 teacher-desk/pass, 윈도우용 ZIP 에서는 TeacherDesk/pass (teacher-desk 옆)
 PASS_DIR = APP_DIR / "pass" if (APP_DIR / "pass").is_dir() else APP_DIR.parent / "pass"
@@ -50,7 +51,17 @@ CSP = ("default-src 'self'; script-src 'self' https://cdn.jsdelivr.net 'wasm-uns
        # 쿨메신저 사진·스티커가 인터넷 주소일 수 있어 http(s) 그림은 허용 (스크립트·연결은 이 PC 만)
        "img-src 'self' data: blob: http: https:; "
        # 0.6.46 한글 편집기: rhwp 엔진(WASM)을 jsdelivr 에서 받아 지문 확인 뒤 실행 (보내는 것 없음, 받기만)
-       "connect-src 'self' https://cdn.jsdelivr.net; frame-src blob:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
+       # 0.6.79 교육과정 관리(web/curriculum/) 내장 iframe 허용(frame-src 'self')
+       "connect-src 'self' https://cdn.jsdelivr.net; frame-src 'self' blob:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
+
+# 0.6.79 교육과정 관리(curriculum-planner 내장): 로컬 기능은 오프라인으로,
+# 웹 수강신청(교사 로그인·온라인 학생 신청)만 curriculum-planner 의 Supabase 서버로 연결 (선생님 허용)
+CURRICULUM_CSP = (
+    "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
+    "font-src 'self' data:; img-src 'self' data: blob:; "
+    "connect-src 'self' https://hapfkdkbhnqpfjdepozv.supabase.co wss://hapfkdkbhnqpfjdepozv.supabase.co; "
+    "frame-src 'self' blob:; frame-ancestors 'self'; base-uri 'self'; form-action 'self'"
+)
 
 
 class ApiError(Exception):
@@ -422,6 +433,8 @@ def make_handler(app):
                 return self.send_bytes(200, html.encode("utf-8"), "text/html; charset=utf-8",
                                        {"Content-Security-Policy": CSP, "Cache-Control": "no-store",
                                         "X-Frame-Options": "DENY", "Referrer-Policy": "no-referrer"})
+            if path in ("/curriculum", "/curriculum/"):
+                path = "/curriculum/index.html"
             root, rel = (PASS_DIR, path[len("/pass/"):]) if path.startswith("/pass/") else (WEB_DIR, path.lstrip("/"))
             if path == "/pass/" or rel == "":
                 rel = "index.html"
@@ -431,7 +444,11 @@ def make_handler(app):
             ctype = mimetypes.guess_type(target.name)[0] or "application/octet-stream"
             if ctype.startswith("text/") or ctype in ("application/javascript",):
                 ctype += "; charset=utf-8"
-            self.send_bytes(200, target.read_bytes(), ctype, {"Cache-Control": "no-cache"})
+            headers = {"Cache-Control": "no-cache"}
+            if path.startswith("/curriculum/") and target.suffix.lower() == ".html":
+                headers.update({"Content-Security-Policy": CURRICULUM_CSP,
+                                "X-Frame-Options": "SAMEORIGIN", "Referrer-Policy": "no-referrer"})
+            self.send_bytes(200, target.read_bytes(), ctype, headers)
 
         def do_GET(self):
             self.dispatch("GET")

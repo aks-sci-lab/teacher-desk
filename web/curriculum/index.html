@@ -1,0 +1,1097 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f4f6fb">
+  <title>교육과정 관리</title>
+  <link rel="stylesheet" href="styles.css?v=20261120-autosections">
+</head>
+<body class="min-h-screen">
+  <header class="teacher-header" id="teacherHeader">
+    <strong>교육과정 관리</strong>
+    <div class="teacher-account">
+      <span id="curriculumLoginStatus" role="status">로그인 없이 사용 가능 · 웹 수강신청만 로그인 필요</span>
+      <span id="teacherLoginMessage" class="teacher-login-message" role="status" aria-live="polite"></span>
+      <button class="button" id="curriculumGoogleLogin" type="button" title="웹 수강신청(학생 온라인 신청) 기능에만 필요합니다.">웹 수강신청 로그인</button>
+      <button class="button hidden" id="headerTeacherLogout" type="button">로그아웃</button>
+    </div>
+  </header>
+  <section class="student-entry hidden" id="studentEntry" aria-label="학생 수강신청">
+    <h1>학생 수강신청</h1>
+    <p class="note">학교에서 안내한 신청 링크인지 확인하세요. 아래 화면에 본인 신청 코드만 입력하면 해당 학교·차수의 신청 과목이 표시됩니다. 코드는 다른 학생에게 공유하지 마세요.</p>
+    <p id="studentEntryError" role="alert"></p>
+    <iframe class="hidden" id="studentApplicationFrame" title="학교별 학생 수강신청" referrerpolicy="no-referrer"></iframe>
+    <p class="note" id="studentFrameHelp">신청 화면이 표시되지 않으면 학교에 서버 배포 상태를 문의하세요. 구글 로그인 화면이 나타나면 신청 코드를 입력하지 말고 학교에 공개 접속 설정을 확인해 주세요.</p>
+    <a class="file-button hidden" id="studentApplicationFallback" target="_blank" rel="noopener noreferrer">신청 화면을 새 창에서 열기</a>
+  </section>
+  <section class="student-entry hidden" id="supabaseStudentEntry" aria-label="온라인 학생 수강신청">
+    <h1>학생 수강신청</h1>
+    <p class="note">학교·차수별 신청 링크로 접속해 <strong>본인의 반·번호와 6자리 숫자 코드</strong>를 입력하세요. 코드는 다른 사람에게 공유하지 마세요. 처음 접속하면 받은 코드를 새 6자리 숫자로 바꿔야 합니다. 5회 연속 틀리면 10분간 잠기고, 그 뒤에도 계속 틀리면 선생님이 잠금을 풀어 주셔야 합니다.</p>
+    <form id="cloudStudentLogin">
+      <div class="cloud-student-identity" id="cloudStudentIdentityFields">
+        <label class="hidden" id="cloudStudentGradeField">현재 학년
+          <select id="cloudStudentGrade"><option value="">선택</option><option value="1">현 1학년</option><option value="2">현 2학년</option></select>
+        </label>
+        <label>반
+          <input class="application-link-field" id="cloudStudentClassroom" type="text" inputmode="numeric" maxlength="3" autocomplete="off">
+        </label>
+        <label>번호
+          <input class="application-link-field" id="cloudStudentNumber" type="text" inputmode="numeric" maxlength="3" autocomplete="off">
+        </label>
+      </div>
+      <label for="cloudStudentCode">개인 신청 코드</label>
+      <input class="application-link-field" id="cloudStudentCode" type="password" inputmode="numeric" autocomplete="off" required>
+      <button class="button" type="submit">수강신청으로 이동</button>
+    </form>
+    <form id="cloudStudentChangeCode" class="hidden">
+      <p class="note">처음 접속입니다. 받은 코드는 이번 한 번만 쓸 수 있습니다. 앞으로 쓸 <strong>새 6자리 숫자 코드</strong>를 정하세요. 잊어버리면 선생님께 재발급을 요청해야 합니다.</p>
+      <label for="cloudStudentNewCode" style="display:block;margin-top:.9rem">새 코드 (6자리 숫자)</label>
+      <input class="application-link-field" id="cloudStudentNewCode" type="password" inputmode="numeric" maxlength="6" autocomplete="new-password">
+      <label for="cloudStudentNewCodeConfirm" style="display:block;margin-top:.9rem">새 코드 다시 입력</label>
+      <input class="application-link-field" id="cloudStudentNewCodeConfirm" type="password" inputmode="numeric" maxlength="6" autocomplete="new-password">
+      <button class="button button-primary" type="submit" style="margin-top:.9rem">코드 변경하고 이동</button>
+    </form>
+    <p id="cloudStudentMessage" role="status" aria-live="polite"></p>
+    <section id="cloudStudentCourses" class="hidden">
+      <h2 id="cloudStudentTitle"></h2>
+      <p id="cloudStudentIdentity"></p>
+      <ol class="student-progress" id="cloudStudentProgress" aria-label="수강신청 진행 단계">
+        <li data-progress-step="1"><span>1</span><small>본인 확인</small></li>
+        <li data-progress-step="2"><span>2</span><small>과목 선택</small></li>
+        <li data-progress-step="3"><span>3</span><small>신청 저장</small></li>
+      </ol>
+      <form id="cloudStudentApplication">
+        <p id="cloudStudentSemesterStatus" role="status" aria-live="polite"></p>
+        <div id="cloudStudentChoices"></div>
+        <section class="course-check-panel hidden" id="courseCheckStudentPanel" aria-label="이수 점검" aria-live="polite"></section>
+        <div class="student-action-bar">
+          <div class="student-summary" id="cloudStudentSummary" role="status" aria-live="polite">
+            <div class="student-summary-values"><span id="cloudStudentTotal">선택 0개 · 0학점</span><strong id="cloudStudentCore">국·영·수 0%</strong></div>
+            <div class="student-summary-track" id="cloudStudentCoreTrack" role="progressbar" aria-label="신청 학점 중 국어·영어·수학 과목 비율" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span id="cloudStudentCoreFill"></span></div>
+          </div>
+          <div class="student-action-buttons">
+            <button class="button button-secondary hidden" id="cloudStudentPrevious" type="button">이전 학기</button>
+            <button class="button button-primary hidden" id="cloudStudentNext" type="button">다음 학기</button>
+            <button class="button button-primary" id="cloudStudentSave" type="submit">신청 제출 / 변경사항 저장</button>
+          </div>
+        </div>
+      </form>
+    </section>
+  </section>
+  <div class="workspace hidden" id="teacherWorkspace">
+    <aside class="app-sidebar gap-3">
+      <div class="sidebar-brand">
+        <div class="brand"><span class="brand-mark" aria-hidden="true">✓</span><span>교육과정 관리</span><span class="app-version" id="appVersion"></span></div>
+        <a class="file-button" href="#student">학생 수강신청 입구</a>
+      </div>
+      <section class="panel workflow-panel" aria-label="업무 흐름">
+        <h2 class="panel-heading">업무 흐름도</h2>
+        <button class="button workflow-menu-toggle" id="workflowMenuToggle" type="button" aria-expanded="false" aria-controls="workflowSteps">단계 선택</button>
+        <div class="workflow-steps" id="workflowSteps">
+          <button class="workflow-step-button" type="button" data-workflow-step="1">1. 편제표 관리</button>
+          <button class="workflow-step-button" type="button" data-workflow-step="2">2. 수강신청 준비·결과</button>
+          <button class="workflow-step-button" type="button" data-workflow-step="3">3. 수강신청 확인서</button>
+          <button class="workflow-step-button" type="button" data-workflow-step="4">4. 집계·개설 확정</button>
+          <button class="workflow-step-button" type="button" data-workflow-step="7">5. 교과별 시수 통계</button>
+          <button class="workflow-step-button" type="button" data-workflow-step="8">6. 분반 편성</button>
+          <button class="workflow-step-button" type="button" data-workflow-step="6">7. 시간표</button>
+          <details class="workflow-deferred" id="workflowDeferred">
+            <summary>보류 단계 1개 · 업무 파악 후 진행</summary>
+            <button class="workflow-step-button is-deferred" type="button" data-workflow-step="5">이동수업 과목 분류 (보류)</button>
+          </details>
+        </div>
+      </section>
+    </aside>
+    <main class="main">
+      <section class="workspace-context" aria-label="현재 작업 대상">
+        <div class="workspace-context-heading"><strong id="workspaceContextSummary">현재 작업 대상</strong>
+          <label class="workspace-round-control" for="workspaceRound">결과 차수 <select id="workspaceRound" aria-describedby="workspaceRoundHelp"></select></label>
+        </div>
+        <div class="workspace-settings">
+          <button class="workspace-settings-button" id="openWorkspaceSettings" type="button" aria-haspopup="dialog" data-open-dialog="workspaceSettingsDialog">학교·학년도 설정</button>
+        </div>
+        <div class="workspace-storage">
+          <span id="workspaceSaveStatus" role="status" aria-live="polite">자동 저장 준비 중</span>
+          <span id="workspaceBackupStatus" class="workspace-backup-status" aria-live="polite"></span>
+          <span id="workspaceFileStatus" class="workspace-file-status hidden" aria-live="polite">PC 파일 자동 저장 안 함</span>
+          <details class="workspace-data-menu" id="workspaceDataMenu">
+            <summary class="button button-quiet">자료 관리</summary>
+            <div class="workspace-data-menu-items">
+            <button class="button button-quiet" id="downloadWorkspaceBackup" type="button">파일로 백업하기</button>
+            <label class="file-button" for="restoreWorkspaceBackup">백업 파일 불러오기<input class="visually-hidden-file" id="restoreWorkspaceBackup" type="file" accept=".json,.gz,application/json,application/gzip"></label>
+            <button class="button button-quiet hidden" id="connectWorkspaceFile" type="button" title="작업 자료를 내 PC의 파일 하나에 자동으로 저장합니다. Chrome·Edge에서 쓸 수 있습니다.">자동 저장 파일 연결</button>
+            <button class="button button-quiet hidden" id="openWorkspaceFile" type="button" title="이전에 저장한 자료 파일을 열어 복원하고, 그 파일에 계속 자동 저장합니다.">자료 파일 열기</button>
+            <button class="button button-secondary hidden" id="allowWorkspaceFile" type="button">저장 허용</button>
+            <button class="button button-quiet hidden" id="disconnectWorkspaceFile" type="button">연결 해제</button>
+            <a class="button button-quiet" href="test-bot.html" target="_blank" rel="noopener" title="가상 학생으로 웹 수강신청을 시험하거나, 2단계에 올릴 가상 결과 엑셀을 만듭니다.">수강신청 테스트봇</a>
+            <button class="button button-quiet" id="resetWorkspaceAll" type="button" title="이 브라우저에 저장된 모든 작업 자료를 삭제하고 처음 상태로 되돌립니다.">전체 초기화</button>
+            <p class="workspace-file-status" id="workspaceStorageUsage" role="status">저장 공간 확인 중</p>
+            </div>
+          </details>
+          <button class="button button-secondary hidden" id="retryWorkspaceSave" type="button">저장·복원 재시도</button>
+          <button class="button button-primary hidden" id="workspaceFailureBackup" type="button">백업 내려받기</button>
+          <button class="button button-danger hidden" id="resumeWorkspaceSave" type="button">현재 자료로 저장 재개</button>
+        </div>
+        <p class="storage-warning hidden" id="workspaceStorageWarning" role="alert"></p>
+        <p class="storage-warning hidden" id="workspaceGroupWarning" role="alert"></p>
+        <div class="collapse-divider workspace-context-divider" id="workspaceContextDivider" title="눌러서 작업 대상·결과 차수·저장 상태 머리 줄을 접거나 펼칩니다. 아래로 스크롤하면 저절로 얇게 접힙니다.">
+          <button class="collapse-handle" id="workspaceContextToggle" type="button" aria-expanded="true" aria-label="작업 대상·저장 머리 줄 접기"><span class="collapse-handle-arrow" aria-hidden="true">▲</span><span class="collapse-handle-text">접기</span></button>
+        </div>
+      </section>
+      <p class="storage-warning hidden" id="appUpdateNotice" role="status"></p>
+      <section class="workflow-readiness" aria-label="다음 작업 안내">
+        <p id="workflowReadinessMessage"></p>
+        <button class="button button-primary" id="workflowNextAction" type="button">다음 작업</button>
+      </section>
+      <section class="workflow-step-panel hidden" id="workflowStep1Panel">
+        <div class="curriculum-heading-row">
+        <h3>1단계 · 편제표 관리</h3>
+        <details class="curriculum-workflow-help">
+          <summary>편제표·신청 기준 안내</summary>
+          <p class="note">편제표는 신입생 3개년 편제표 3개(내년도·올해·전년도 입학생)와 올해 전학년 편제표 1개를 분리해 관리합니다. 현재 1학년은 올해 입학생 3개년 편제표의 2학년 과목, 현재 2학년은 전년도 입학생 3개년 편제표의 3학년 과목으로 신청합니다. 올해 전학년 편제표는 신청 과목 기준으로 사용하지 않습니다. 내년도 입학생 편제표는 다음 학년도 시수 통계의 1학년 계산에 사용됩니다.</p>
+        </details>
+        <div class="curriculum-toolbar">
+          <label class="file-button button-primary" id="curriculumPlanUploadLabel" for="curriculumPlanInput" tabindex="0" role="button">선택한 신입생 3개년 편제표 업로드</label>
+          <button class="button button-danger" id="clearCurriculumPlan" type="button">편제표 초기화</button>
+          <button class="button" id="exportCurriculumPlan" type="button">엑셀 내보내기</button>
+          <button class="button" id="exportCurriculumOfficePlan" type="button" title="울산광역시교육청 편제 점검 프로그램의 「N학년_편제표」·「편제표통합」과 같은 양식으로 저장합니다.">교육청 양식으로 내보내기</button>
+          <input class="hidden" id="curriculumPlanInput" type="file" accept=".xlsx,.xlsb">
+        </div>
+        </div>
+        <div class="curriculum-cohort-uploads" id="curriculumCohortUploads" aria-label="신입생 3개년 편제표와 올해 전학년 편제표"></div>
+        <div class="curriculum-meta-row" id="curriculumMetaRow">
+        <div class="curriculum-filename" id="curriculumTemplateFileName">편제표를 불러오지 않았습니다.</div>
+        <details class="curriculum-versions" id="curriculumVersionsPanel">
+          <summary><span>편제표 변경 이력</span> <span class="curriculum-versions-count" id="curriculumVersionsCount">저장된 이력 없음</span></summary>
+          <div class="curriculum-versions-body">
+            <div class="curriculum-versions-actions">
+              <button class="button button-primary" id="openCurriculumVersionDialog" type="button">새 시점으로 저장</button>
+              <span class="note">비교 기준은 마지막으로 저장한 시점입니다.</span>
+            </div>
+            <div class="curriculum-versions-list" id="curriculumVersionsList"></div>
+            <div class="curriculum-versions-diff" id="curriculumVersionsDiff" aria-live="polite"></div>
+          </div>
+        </details>
+        </div>
+        <div class="collapse-divider" id="curriculumTopDivider" data-collapse-divider="curriculumTopToggle" title="눌러서 학교·학년도 설정과 편제표 카드(입학생별 업로드·변경 이력)를 펼치거나 접습니다.">
+          <button class="collapse-handle" id="curriculumTopToggle" type="button" aria-expanded="false" aria-controls="curriculumCohortUploads curriculumMetaRow" aria-label="학교·학년도·편제표 카드 펼치기 (상단 펼치기)"><span class="collapse-handle-arrow" aria-hidden="true">▼</span><span class="collapse-handle-text">학교·학년도·편제표 카드 펼치기</span></button>
+        </div>
+        <section class="curriculum-box curriculum-import-box curriculum-plan-full" id="curriculumPlanDropZone">
+            <h4>선택한 편제표 <span class="curriculum-edit-hint">과목명: 편성·학생선택/학교지정 변경 · 과목 종류 고정</span></h4>
+            <button class="button curriculum-filter-toggle" id="curriculumFilterToggle" type="button" aria-expanded="false" aria-controls="curriculumPlanFilters">필터·검색 펼치기</button>
+            <div class="curriculum-plan-filters" id="curriculumPlanFilters">
+              <select id="curriculumFilterGrade" aria-label="학년 필터"><option value="">전체 학년</option></select>
+              <select id="curriculumFilterDivision" aria-label="교육과정 구분 필터"><option value="">전체 교육과정</option></select>
+              <select id="curriculumFilterArea" aria-label="교과군 필터"><option value="">전체 교과군</option></select>
+              <select id="curriculumFilterDetail" aria-label="선택 유형 필터"><option value="">선택 유형</option></select>
+              <input id="curriculumFilterQuery" type="search" placeholder="과목명·내용 검색" aria-label="편제표 내용 검색">
+              <span id="curriculumFilterCount" class="curriculum-filename"></span>
+            </div>
+            <div class="curriculum-plan-drop">
+              <div class="curriculum-merge-toolbar">
+                <button class="button" id="curriculumMergeToggle" type="button" aria-pressed="false" aria-controls="curriculumMergeControls" title="표 전체에서 셀 병합·삽입. 학기 세로 병합은 선택과목군, 같은 학년 1·2학기 병합은 교차집중으로 연결됩니다.">셀 선택·병합·삽입</button>
+                <button class="button button-quiet" id="planMarksToggle" type="button" aria-pressed="false" title="기본 화면은 원본 편제표 양식 그대로입니다. 켜면 편성 영역(지정·선택·교차·공동)·자동 수정·학점 범위 경고·과목명 확인 표시를 표 위에 덧그립니다.">점검 표시 보기</button>
+                <span id="curriculumChangeSummary" class="curriculum-change-summary" role="status"></span>
+                <span id="planWarnLegend" class="plan-warn-legend hidden" title="편제 점검 3번(과목별 기준 학점·증감 범위)에서 확인이 필요한 과목입니다. 주황 칸에 마우스를 올리면 계산한 학점과 기준 범위가 보입니다."><span class="plan-warn-swatch" aria-hidden="true"></span><span id="planWarnLegendText">주황 테두리 = 학점 범위 확인(칸에 마우스를 올리면 이유)</span></span>
+                <span id="planAutoNameNotice" class="plan-autoname-notice hidden"><span id="planAutoNameNoticeText"></span> <button class="button button-quiet" type="button" id="planAutoNameOpen">보기·되돌리기</button></span>
+                <div id="curriculumMergeControls" class="curriculum-merge-controls hidden">
+                  <span id="curriculumMergeSelection" role="status">셀 선택: 드래그·Shift+클릭 · 학기 세로 병합: 선택과목군 · 1·2학기 병합: 교차집중</span>
+                  <label>택 <input id="curriculumMergePick" type="number" min="1" max="30" step="1" value="1"></label>
+                  <label>학점 <input id="curriculumMergeCredit" type="number" min="0.5" max="30" step="any" value="4"></label>
+                  <button class="button button-primary" id="curriculumMergeApply" type="button" disabled>선택 범위 병합</button>
+                  <button class="button" id="curriculumMergeRelease" type="button" disabled>셀 병합 해제</button>
+                  <button class="button" id="curriculumInsertSelectionRow" type="button">선택 위치에 행 삽입</button>
+                  <button class="button" id="curriculumInsertSelectionCells" type="button">셀 삽입 · 아래로 밀기</button>
+                </div>
+              </div>
+              <div class="curriculum-table-wrap" id="curriculumPlanWrap" tabindex="0" aria-label="편제표 · 표 안에서 가로·세로 스크롤"></div>
+            </div>
+            <div class="curriculum-plan-actions">
+              <span class="curriculum-row-help">학점·학기 등 편집은 자동 저장됩니다. 과목명은 2022 개정 교육과정 과목 목록으로 검증하며, 목록과 다르면 빨간 점선으로 표시됩니다.</span>
+              <div class="curriculum-action-buttons">
+                <button class="button" id="curriculumSplitMerged" type="button" title="병합된 셀을 선택해 원래의 개별 셀로 나눕니다. 병합 전 값·수식은 유지됩니다.">병합 셀 분리</button>
+                <button class="button button-primary" id="openCurriculumVersionSave" type="button">새 시점으로 저장</button>
+                <button class="button" id="curriculumAddSubject" type="button">과목 추가</button>
+                <button class="button hidden" id="curriculumEmptyRowsToggle" type="button" aria-pressed="false">빈 과목 행 표시</button>
+                <button class="button button-secondary" id="undoCurriculumEdit" type="button" disabled aria-keyshortcuts="Control+Z" title="편제표의 직전 변경을 되돌립니다(Ctrl+Z). 칸에 글자를 입력하는 중에는 Ctrl+Z가 그 글자만 되돌립니다.">실행취소 <kbd class="curriculum-shortcut">Ctrl+Z</kbd></button>
+                <button class="button" id="addCurriculumPlanRow" type="button">행 추가</button>
+              </div>
+            </div>
+            <details class="curriculum-selection-group-editor" aria-labelledby="curriculumSelectionGroupTitle">
+              <summary id="curriculumSelectionGroupTitle">선택과목 그룹 설정</summary>
+              <div id="curriculumSelectionGroupEditor"></div>
+            </details>
+        </section>
+      </section>
+      <section class="workflow-step-panel hidden" id="workflowStep2Panel">
+        <div class="application-heading">
+        <h3>2단계 · 수강신청 준비·결과</h3>
+        <details class="application-mode-settings" id="applicationModeSettings">
+          <summary><span>수강신청 방식·업무 안내</span><strong id="applicationModeSummary">외부 프로그램 결과 취합</strong></summary>
+          <p class="note">사용할 방식을 선택하세요. 언제든 바꿀 수 있으며 기존 결과는 자동 삭제되지 않습니다.</p>
+          <section class="application-mode-picker" id="applicationModePicker" aria-label="수강신청 방식 선택">
+            <button class="application-mode-card" id="applicationModeExternal" type="button" aria-pressed="true">
+              <span class="application-mode-icon" aria-hidden="true">엑셀</span>
+              <span class="application-mode-copy"><strong>외부 프로그램 결과 취합</strong><span>현재 사용 중인 외부 프로그램에서 결과 엑셀을 받아 검증 후 반영합니다. 로그인 없이 이 브라우저에서 처리합니다.</span></span>
+              <span class="application-mode-selected" aria-hidden="true">선택됨</span>
+            </button>
+            <button class="application-mode-card" id="applicationModeWeb" type="button" aria-pressed="false">
+              <span class="application-mode-icon" aria-hidden="true">웹</span>
+              <span class="application-mode-copy"><strong>웹앱으로 학생 신청 받기</strong><span>학생이 온라인 링크와 개인 코드로 직접 신청합니다. 웹 게시와 교사 로그인이 필요합니다.</span></span>
+              <span class="application-mode-selected" aria-hidden="true">선택됨</span>
+            </button>
+          </section>
+          <p class="application-mode-status" id="applicationModeStatus" role="status">외부 프로그램 결과 취합 모드입니다.</p>
+          <nav class="application-workflow-guide" aria-label="수강신청 관리 순서">
+            <span>업무 순서</span>
+            <button class="button button-quiet" id="applicationGuideGroups" type="button"><b>1</b> 과목·선택 그룹 확인</button>
+            <span class="application-guide-arrow" aria-hidden="true">›</span>
+            <button class="button button-quiet" id="applicationGuideResults" type="button"><b>2</b> 결과 엑셀 업로드·검증</button>
+            <span class="application-guide-arrow" aria-hidden="true">›</span>
+            <button class="button button-quiet" id="applicationGuideAggregate" type="button"><b>3</b> 집계·개설 확정</button>
+          </nav>
+        </details>
+        </div>
+        <div class="application-navigation">
+        <div class="group-scope-tabs" role="tablist" aria-label="수강신청 현재 학년 선택">
+          <button class="button" id="applicationGrade1Tab" role="tab" aria-selected="true" aria-controls="applicationGradeWorkspace" type="button">현 1학년 → 2학년 과목 신청</button>
+          <button class="button" id="applicationGrade2Tab" role="tab" aria-selected="false" aria-controls="applicationGradeWorkspace" tabindex="-1" type="button">현 2학년 → 3학년 과목 신청</button>
+        </div>
+        <div class="group-scope-tabs" id="applicationWorkspaceTabs" role="tablist" aria-label="수강신청 작업">
+          <button class="button" id="applicationGroupsTab" role="tab" aria-selected="true" aria-controls="applicationGroupsPanel" type="button">① 과목·그룹 확인</button>
+          <button class="button" id="applicationResultsTab" role="tab" aria-selected="false" aria-controls="applicationResultsPanel" type="button">② 결과 업로드·관리</button>
+          <button class="button application-online-tab hidden" id="applicationOnlineTab" role="tab" aria-selected="false" aria-controls="supabaseTeacherPanel" type="button">웹 수강신청 관리 (로그인 필요)</button>
+        </div>
+        </div>
+        <div id="applicationGradeWorkspace" role="tabpanel" aria-labelledby="applicationGrade1Tab">
+        <div class="application-grade-context">
+          <span class="note-inline visually-hidden" id="applicationGradeDescription">현 1학년 → 2학년 과목</span>
+          <span class="application-roster-local" title="명렬은 이 PC에만 저장합니다(서버로 보내지 않음). 담임반 현황·출석부에서 미제출 학생까지 셀 때 씁니다. 웹 신청을 만들 때 자동으로 저장되며, 웹 신청을 쓰지 않았거나 이미 만든 신청이면 같은 명렬 파일을 올리세요.">
+            <span id="cloudRosterLocalSummary" role="status"></span>
+            <label class="file-button file-button-small" for="cloudRosterLocalInput" tabindex="0" role="button" aria-label="명렬 올리기(이 PC에만 저장 · 담임반 현황 미제출 확인용)">명렬 올리기</label>
+            <input class="hidden" id="cloudRosterLocalInput" type="file" accept=".xlsx" aria-label="명렬 올리기(이 PC에만 저장 · 담임반 현황 미제출 확인용)">
+          </span>
+        </div>
+        <section class="application-subject-box" id="applicationGroupsPanel" role="tabpanel" aria-labelledby="applicationGroupsTab">
+          <details>
+          <summary class="application-subject-title">신청 받을 과목 확인 (학생선택교육과정)</summary>
+          <div id="applicationSubjectList" class="application-subject-list"></div>
+          </details>
+          <div class="panel-title-row">
+            <h3>수강신청 선택 그룹 설정</h3>
+            <span class="note-inline">과목 칩을 끌어 다른 그룹으로 옮깁니다</span>
+            <button class="button button-quiet panel-help-button" type="button" aria-haspopup="dialog" data-open-dialog="groupHelpDialog">그룹 설정 방법</button>
+            <button class="button panel-help-button" id="courseCheckOpenGroups" type="button" aria-haspopup="dialog" data-open-dialog="courseCheckDialog">위계·학점 점검</button>
+          </div>
+          <div id="courseGroupEditor"></div>
+          <p id="courseGroupMessage" role="status"></p>
+        </section>
+        <section class="hidden" id="applicationResultsPanel" role="tabpanel" aria-labelledby="applicationResultsTab">
+        <div class="round-toolbar">
+          <div class="round-selector" id="roundSelector" role="tablist" aria-label="수강신청 차수 선택"></div>
+          <button class="button" id="addApplicationRound" type="button">＋ 차수 추가</button>
+          <button class="button button-quiet panel-help-button" type="button" aria-haspopup="dialog" data-open-dialog="resultUploadHelpDialog">결과 업로드 안내</button>
+          <button class="button panel-help-button" id="courseCheckOpenResults" type="button" aria-haspopup="dialog" data-open-dialog="courseCheckDialog">위계·학점 점검</button>
+        </div>
+        <div class="dropzone" id="dropzone">
+          <div class="upload-icon" aria-hidden="true">↑</div>
+          <strong id="resultDropHint">선택한 학년·차수의 수강신청 결과 엑셀을 여기에 놓으세요</strong>
+          <span>학년·반·번호·성명과 과목 열이 있는 결과표, 또는 차수·학년·반·번호·성명·선택과목 형식</span>
+          <span id="resultGradeNote">파일의 학년은 현재 학년입니다(현 1학년 → 2학년 과목 신청).</span>
+          <label class="file-button" for="rosterInput" tabindex="0" role="button">결과 엑셀 선택</label>
+          <a class="file-button" href="선택과목 수강신청결과 예시.xlsx" download>예시 엑셀 다운로드</a>
+          <input class="hidden" id="rosterInput" type="file" accept=".xlsx">
+        </div>
+        <section class="result-import-preview hidden" id="resultImportPreview" aria-live="polite" aria-label="결과 엑셀 검증"></section>
+        <div class="file-name" id="fileName">현 1학년: 업로드 없음 / 현 2학년: 업로드 없음</div>
+        <div style="margin-top:10px">
+          <button class="button button-danger" id="resetData" type="button">선택한 차수 데이터 삭제 (두 학년 전체)</button>
+        </div>
+        <div class="round-status-list" id="roundStatusList"></div>
+        </section>
+        <section class="application-subject-box hidden" id="supabaseTeacherPanel" role="tabpanel" aria-labelledby="applicationOnlineTab">
+          <h3>온라인 신청 관리</h3>
+          <p class="note">학년별 그룹을 먼저 확인한 뒤 학생 명렬을 올려 신청을 만드세요. 생성된 신청은 아래 목록에서 관리합니다.</p>
+          <div id="cloudTeacherLogin">
+            <button class="button" id="cloudTeacherGoogleLogin" type="button">구글로 로그인</button>
+            <p class="note hidden" id="cloudTeacherOfflineNotice" role="status">오프라인입니다. 편제표·학생 명단·집계 등 로컬 기능은 사용할 수 있지만, 온라인 수강신청 생성·동기화에는 인터넷과 교사 로그인이 필요합니다.</p>
+          </div>
+          <div class="hidden" id="cloudTeacherControls">
+            <div class="cloud-teacher-account">
+              <p id="cloudTeacherAccount"></p>
+              <button class="button button-quiet" id="cloudTeacherLogout" type="button">로그아웃</button>
+            </div>
+            <section class="cloud-setup-card" aria-labelledby="cloudSetupTitle">
+              <div class="cloud-section-heading">
+                <span class="cloud-step-number" aria-hidden="true">1</span>
+                <div><h4 id="cloudSetupTitle">새 수강신청 만들기</h4><p>명렬을 올리면 학년과 그룹을 확인한 뒤 신청을 생성합니다.</p></div>
+              </div>
+              <label class="file-button" for="cloudRosterInput" tabindex="0" role="button">학생 명렬 엑셀 선택</label>
+              <input class="hidden" id="cloudRosterInput" type="file" accept=".xlsx">
+              <p id="cloudRosterSummary" class="cloud-roster-summary" role="status">학생 명렬을 선택하면 업로드한 파일의 학년을 확인합니다.</p>
+              <button class="button button-primary" id="cloudCreateEvent" type="button" disabled>수강신청 생성</button>
+              <p class="note cloud-roster-local">명렬은 신청을 만들 때 이 PC에도 저장해 담임반 현황·출석부에서 미제출 학생까지 셉니다(서버로 보내지 않음). 이미 만든 신청이면 학년 탭 아래 '명렬 올리기'를 쓰세요.</p>
+              <p class="note">학생 화면에는 위계(선이수)·학기별 이수 학점 점검표가 함께 나옵니다. 위계는 경고만 하며(저장은 막지 않음), 규칙은 <button class="button button-quiet" id="courseCheckOpenOnline" type="button" aria-haspopup="dialog" data-open-dialog="courseCheckDialog">위계·학점 점검</button>에서 정한 뒤 생성하세요.</p>
+              <p class="note cloud-auto-test"><button class="button button-quiet" id="cloudAutoTest" type="button">수강신청 자동 테스트</button> 시험 삼아 확인할 때: 가상 학생으로 [테스트] 신청을 만들어 테스트봇이 접속·신청·교사 화면 대조·정리까지 자동으로 확인합니다(집계표에는 연동하지 않음).</p>
+              <hr>
+              <h4>2차 이후 수강신청</h4>
+              <p class="note">이전 차수를 마감하고 집계표에서 폐강을 확정한 뒤 생성하세요. 이전 신청의 과목·그룹·명렬을 사용하며 폐강 과목은 제외합니다.</p>
+              <label for="cloudRetakeSource">이전 차수 신청</label>
+              <select id="cloudRetakeSource" aria-label="재신청 기준 신청"></select>
+              <label for="cloudRetakeMode">재선택 방식</label>
+              <select id="cloudRetakeMode">
+                <option value="all">전체 학생 · 폐강 제외 전체 과목 재선택</option>
+                <option value="affected">폐강 신청 학생만 · 기존 개설 과목 유지, 폐강 과목 대체</option>
+              </select>
+              <p class="retake-readiness" id="cloudRetakeReadiness" role="status"></p>
+              <button class="button button-secondary" id="cloudReviewRetake" type="button">이전 차수 집계·폐강 검토로 이동</button>
+              <button class="button" id="cloudCreateRetake" type="button">다음 차수 수강신청 생성</button>
+              <p class="note">대상학생 방식에서는 대상이 아닌 학생의 기존 결과도 다음 차수에 유지됩니다. 새 신청 코드가 발급되므로 대상 학생에게 새 코드를 전달하세요.</p>
+            </section>
+            <section class="cloud-code-tools" aria-label="학생 안내 및 코드 관리">
+              <div class="cloud-section-heading">
+                <span class="cloud-step-number cloud-step-secondary" aria-hidden="true">2</span>
+                <div><h4>학생에게 신청 안내하기</h4><p>신청을 만든 다음 개인 코드를 저장하거나 안내문을 출력하세요.</p></div>
+              </div>
+              <div class="cloud-action-row">
+                <button class="button button-secondary" id="cloudDownloadCodes" type="button" disabled>학생 코드 엑셀 저장</button>
+                <button class="button" id="cloudPrintCodes" type="button">코드 안내문 출력</button>
+                <button class="button button-quiet" id="cloudSendTestBot" type="button" disabled title="테스트용 수강신청에만 쓰세요. 학생 코드가 테스트봇 창으로 메모리로만 전달됩니다.">테스트봇으로 보내기</button>
+                <label class="file-button" for="cloudCodeFile" tabindex="0" role="button">기존 코드 파일로 출력</label>
+                <input class="hidden" id="cloudCodeFile" type="file" accept=".xlsx,.json">
+                <button class="button button-quiet" id="cloudPreviewStudent" type="button">학생 화면 미리보기</button>
+              </div>
+              <p class="cloud-student-entry">학생 공통 입구: <a id="cloudStudentLink" href="#student">수강신청 페이지</a></p>
+            </section>
+            <section class="cloud-events-section" aria-labelledby="cloudEventsTitle">
+              <div class="cloud-section-heading">
+                <span class="cloud-step-number cloud-step-secondary" aria-hidden="true">3</span>
+                <div><h4 id="cloudEventsTitle">진행 중인 수강신청</h4><p>학생 선택 수정, 집계표 연동, 신청 마감과 결과 백업을 관리합니다.</p></div>
+                <button class="button button-quiet" id="cloudRefreshEvents" type="button">목록 새로고침</button>
+              </div>
+              <div id="cloudEventList"></div>
+            </section>
+            <p id="cloudSyncStatus" role="status" aria-live="polite">연동된 신청은 로그인 중 30초마다 집계표에 반영됩니다.</p>
+            <p class="note">서버 접근 만료 정책 적용 시 다음 해 3월 1일부터 지난 학년도 온라인 신청에 접근할 수 없습니다. 데이터는 삭제되지 않습니다. 설치·업데이트 절차는 <a href="README.md#supabase-온라인-수강신청-권장" target="_blank" rel="noopener">운영자 설명서</a>에서 확인하세요.</p>
+          </div>
+          <p id="cloudTeacherMessage" role="status" aria-live="polite"></p>
+        </section>
+        </div>
+      </section>
+      <section class="workflow-step-panel hidden" id="workflowStep6Panel" aria-labelledby="timetableTitle">
+        <div class="hours-heading">
+          <div>
+            <h3 id="timetableTitle" title="5단계 시수와 6단계 분반 결과로 시간표 조건을 정하고, 계산 전에 걸리는 곳(원인과 고칠 곳)을 미리 점검합니다. 조건을 바꾸면 점검이 바로 다시 돕니다. '시간표 계산'을 누르면 두 학기를 함께 편성해 반·교사 시간표와 못 지킨 조건을 보여 줍니다.">7단계 · 시간표 <span class="count-pill" id="timetableRoundBadge"></span></h3>
+          </div>
+          <div class="hours-toolbar" id="timetableSemesterTabs" role="group" aria-label="학기">
+            <button class="button" type="button" data-tt-semester="1" aria-pressed="true">1학기</button>
+            <button class="button" type="button" data-tt-semester="2" aria-pressed="false">2학기</button>
+          </div>
+        </div>
+        <div id="timetableBody"></div>
+      </section>
+
+      <section id="certificatePanel" class="hidden">
+        <div class="certificate-info-line" aria-label="확인서 기본 정보">
+          <span class="count-pill" id="certificateRoundBadge">1차</span>
+          <span class="certificate-info-summary" id="certificateInfoSummary">확인 날짜 · 학교명</span>
+          <button class="button certificate-info-button" id="openCertificateInfo" type="button" aria-haspopup="dialog" aria-controls="certificateInfoDialog">기본 정보</button>
+        </div>
+        <div class="certificate-setup-grid">
+          <div class="certificate-controls">
+          <section class="panel roster-panel">
+            <div class="roster-header"><h2>학생 목록</h2><span class="count-pill" id="studentCount">0명</span></div>
+            <div class="roster-controls">
+              <input class="search-input" id="searchInput" type="search" placeholder="이름·2학년·3반·1-3 검색" aria-label="이름, 학년, 반, 번호 검색" disabled>
+              <select class="class-select" id="gradeFilter" aria-label="학년 필터" disabled><option value="">전체 학년</option></select>
+              <select class="class-select" id="classFilter" aria-label="반 필터" disabled><option value="">전체 반</option></select>
+              <label class="roster-flag-filter" title="위계(선이수) 경고가 있는 학생만 봅니다(경고만, 신청은 그대로)."><input type="checkbox" id="prereqFilter"> 위계 경고만 <span class="roster-flag-count" id="prereqFilterCount">0</span></label>
+            </div>
+            <p class="note hidden" id="gradeFilterNote" role="status"></p>
+            <div class="student-list" id="studentList" aria-live="polite">
+              <div class="empty-roster">엑셀 파일을 불러오면<br>학생 목록이 여기에 표시됩니다.</div>
+            </div>
+          </section>
+        </div>
+        <div class="certificate-preview-column">
+        <div class="main-heading">
+          <div><h1>수강 신청 확인서</h1><p id="previewSubheading">엑셀 파일을 불러와 확인서를 작성하세요.</p></div>
+          <div class="toolbar">
+            <button class="button" id="printSelected" type="button" disabled>현재 학생 인쇄</button>
+            <button class="button button-primary" id="printAll" type="button" disabled>검색 결과 전체 인쇄</button>
+          </div>
+        </div>
+        <section class="preview-area" aria-label="확인서 미리보기" tabindex="0">
+          <div id="preview" class="placeholder">
+            <div class="placeholder-icon" aria-hidden="true">▤</div>
+            <strong>확인서 미리보기</strong>
+            <span>왼쪽에서 수강 신청 결과 엑셀을 불러오면 학생별 확인서가 표시됩니다.</span>
+          </div>
+        </section>
+        </div>
+        </div>
+      </section>
+      <section class="panel aggregate-panel hidden" id="aggregatePanel">
+        <div class="aggregate-toolbar round-confirm-bar" id="roundConfirmBar" aria-label="차수 결과 진행 상태">
+          <h2 class="panel-heading aggregate-toolbar-title">집계·개설 확정</h2>
+          <span class="round-confirm-state" id="roundConfirmState" role="status">작성 중</span>
+          <div class="round-confirm-actions">
+            <button class="button" id="roundMarkReview" type="button">협의회 검토 중으로 표시</button>
+            <button class="button button-primary" id="roundConfirm" type="button">이 차수 결과 확정</button>
+            <button class="button button-danger hidden" id="roundUnlock" type="button">확정 해제</button>
+          </div>
+          <div class="aggregate-toolbar-settings">
+            <button class="button" id="openAggregateSettings" type="button" aria-haspopup="dialog">기준 설정</button>
+            <span class="aggregate-settings-summary" id="aggregateSettingsSummary">개설 90% · 분반 110% · 최대 34명</span>
+          </div>
+          <button class="button button-primary" id="downloadAggregate" type="button">집계표 엑셀 다운로드</button>
+        </div>
+        <p class="aggregate-status-line"><span id="roundConfirmNote" class="round-confirm-note">기준 미달 과목의 개설/폐강을 결정한 뒤 확정하세요.</span> <span class="panel-subtitle visually-hidden" id="aggregateDescription">학생별 신청 명단에서 과목별 인원을 계산했습니다.</span></p>
+        <div class="aggregate-grade-bar" id="aggregateGradeBar"></div>
+        <div class="aggregate-content" id="aggregateContent"></div>
+      </section>
+      <section class="panel hidden aggregate-fold-panel" id="retakePanel">
+        <details class="aggregate-fold" id="retakeDetails">
+          <summary><h2 class="panel-heading">다음 차수 수강신청 대상자</h2><span class="aggregate-fold-count" id="retakeSummaryCount"></span></summary>
+          <div class="roster-header">
+            <p class="panel-subtitle" id="retakeDescription">폐강이 확정된 과목을 신청한 학생 명단입니다.</p>
+            <button class="button button-primary" id="downloadRetakeList" type="button">대상자 명단 엑셀 다운로드</button>
+          </div>
+          <ol class="retake-progress" id="retakeProgress" aria-label="폐강 후 재신청 진행 상태"></ol>
+          <p class="aggregate-note" id="retakeNextRoundNote">다음 차수 결과는 2단계에서 차수를 추가한 뒤 불러오세요.</p>
+          <div class="aggregate-content" id="retakeContent"></div>
+        </details>
+      </section>
+      <section class="panel hidden aggregate-fold-panel" id="roundComparePanel">
+        <details class="aggregate-fold" id="roundCompareDetails">
+          <summary><h2 class="panel-heading">차수별 신청 인원 비교</h2><span class="aggregate-fold-count" id="roundCompareSummaryCount"></span></summary>
+          <div class="roster-header">
+            <p class="panel-subtitle" id="roundCompareDescription">결과가 있는 차수의 과목별 신청 인원을 나란히 비교합니다.</p>
+            <button class="button" id="downloadRoundCompare" type="button">비교표 엑셀 다운로드</button>
+          </div>
+          <div class="aggregate-content" id="roundCompareContent"></div>
+        </details>
+      </section>
+      <section class="workflow-step-panel hidden" id="workflowStep7Panel">
+        <div class="hours-heading">
+          <div>
+            <h3>5단계 · 교과별 시수 통계 <span class="count-pill" id="hoursTargetYear"></span></h3>
+          </div>
+          <div class="hours-toolbar">
+            <button class="button" id="hoursLoadPrevious" type="button">전년도 설정 불러오기</button>
+            <button class="button button-primary" id="downloadHoursStats" type="button">시수 통계 엑셀 다운로드</button>
+          </div>
+        </div>
+        <p class="hours-status" id="hoursStatus" role="status" aria-live="polite"></p>
+        <div id="hoursStatsContent"></div>
+      </section>
+      <section class="workflow-step-panel hidden" id="workflowStep8Panel" aria-labelledby="classSectionsTitle">
+        <div class="hours-heading">
+          <div>
+            <h3 id="classSectionsTitle" title="4단계에서 정한 개설 과목·분반 수와 학생 신청으로 블록(같은 시간 분반 묶음)·학생 분반·교사를 편성합니다. 요일·교시 전체 시간표는 7단계에서 만듭니다.">6단계 · 분반 편성 <span class="count-pill" id="classSectionsRoundBadge"></span></h3>
+          </div>
+          <div class="hours-toolbar">
+            <button class="button" id="classSectionsTeachersOpen" type="button" aria-haspopup="dialog">교사·시간 설정</button>
+          </div>
+        </div>
+        <div id="classSectionsContent"></div>
+      </section>
+      <section class="panel hidden" id="classifierPanel">
+        <div class="roster-header">
+          <div><h2 class="panel-heading">이동수업 과목 분류 (보류)</h2><p class="panel-subtitle">시간표용 이동수업 과목 분류입니다(예전 기능). 학생 분반·블록 편성은 ‘6. 분반 편성’에서 합니다. 학생 선택과목군은 2단계 과목·그룹 설정에서 관리하며, 두 설정은 서로 구분됩니다.</p></div>
+        </div>
+        <div class="semester-classifier" id="semesterClassifier"></div>
+      </section>
+      <div class="status" id="status" role="status" aria-live="polite"></div>
+    </main>
+  </div>
+  <div id="printBatch" aria-hidden="true"></div>
+  <dialog class="cs-dialog" id="classSectionsTeacherDialog" aria-labelledby="classSectionsTeacherTitle">
+    <div class="main-heading"><div><h2 id="classSectionsTeacherTitle">분반 편성 · 교사·시간 설정</h2><p class="note">교사 불가 시간(육아시간·순회), 고정 시간, 특별실을 넣으면 블록 배치와 교사 배정에서 지킵니다. 블록 시간은 그룹 화면의 ‘블록별로 다르게’에서 넣습니다.</p></div>
+      <button class="button" id="classSectionsTeacherClose" type="button">닫기</button></div>
+    <div id="classSectionsTeacherBody"></div>
+  </dialog>
+  <dialog id="cloudStudentPreviewDialog" style="width:min(850px, calc(100vw - 40px));max-height:90vh;overflow:auto">
+    <div class="main-heading"><div><h2>학생 화면 미리보기</h2><p>가상 학생으로 확인합니다. 선택·제출 내용은 저장되지 않습니다.</p></div><button class="button" id="cloudStudentPreviewClose" type="button">닫기</button></div>
+    <div id="cloudStudentPreviewContent"></div>
+  </dialog>
+  <dialog id="cloudTeacherEditDialog" aria-labelledby="cloudTeacherEditTitle" style="width:min(850px, calc(100vw - 40px));max-height:90vh;overflow:auto">
+    <div class="main-heading"><div><h2 id="cloudTeacherEditTitle">학생 선택 과목 변경</h2><p class="note">학생을 고르고 과목을 조정한 뒤 저장하세요. 변경 이력은 자동으로 기록됩니다.</p></div><button class="button button-secondary" id="cloudTeacherEditClose" type="button">닫기</button></div>
+    <section class="teacher-edit-student-card" aria-label="변경할 학생 선택">
+      <label for="cloudTeacherEditSearch">학생 찾기</label>
+      <input class="application-link-field" id="cloudTeacherEditSearch" type="search" placeholder="이름, 반 또는 번호로 검색" autocomplete="off">
+      <label for="cloudTeacherEditStudent">변경할 학생</label>
+      <select id="cloudTeacherEditStudent" class="application-link-field"></select>
+    </section>
+    <form id="cloudTeacherEditForm">
+      <div class="teacher-edit-summary" id="cloudTeacherEditSummary" role="status" aria-live="polite"></div>
+      <ul class="teacher-edit-prereq" id="cloudTeacherEditPrereq" aria-live="polite"></ul>
+      <p class="teacher-edit-hint">그룹마다 안내된 과목 수를 선택해야 저장할 수 있습니다. 학생을 바꾸면 저장하지 않은 선택은 취소됩니다.</p>
+      <div id="cloudTeacherEditChoices"></div>
+      <div class="teacher-edit-footer">
+        <span>변경 후 집계표에도 자동 반영됩니다.</span>
+        <button class="button button-primary" id="cloudTeacherEditSave" type="submit">변경 내용 저장</button>
+      </div>
+    </form>
+    <p id="cloudTeacherEditMessage" role="status" aria-live="polite"></p>
+  </dialog>
+  <dialog id="testBotAutoDialog" aria-labelledby="testBotAutoTitle">
+    <h2 id="testBotAutoTitle">수강신청 자동 테스트</h2>
+    <p>지금 편제표·선택 그룹으로 <strong>[테스트]</strong> 수강신청을 만들고 가상 학생 코드를 테스트봇 창으로 보냅니다. 테스트봇은 받는 즉시 저장된 옵션으로 가상 학생 접속·신청·저장 확인, 교사 화면 대조, 정리(끝날 때 확인 창에서 고름, 기본 선택: 닫고 삭제)까지 진행합니다. 실제 학생 명렬은 쓰지 않으며 집계표에도 연동하지 않습니다.</p>
+    <p id="testBotAutoSummary"></p>
+    <label>반 수 <input id="testBotAutoClasses" type="number" min="1" max="20" value="2"></label>
+    <label>반별 인원 <input id="testBotAutoPerClass" type="number" min="1" max="40" value="10"></label>
+    <label>반복 횟수(1~20) <input id="testBotAutoRepeat" type="number" min="1" max="20" value="1"></label>
+    <label><input id="testBotAutoFresh" type="checkbox"> 회차마다 새 수강신청 만들기</label>
+    <p class="note" id="testBotAutoRepeatNote" role="status">테스트 수강신청을 한 번 만들고 가상 학생 신청 과정을 1회 진행합니다.</p>
+    <p class="note" id="testBotAutoMessage" role="status"></p>
+    <button class="button button-primary" id="testBotAutoStart" type="button">테스트 수강신청 만들고 자동 실행</button>
+    <button class="button" id="testBotAutoCancel" type="button">취소</button>
+  </dialog>
+  <dialog id="cloudCodeDialog">
+    <h2>학생별 수강신청 안내문 메일머지</h2>
+    <p>학생마다 별도 안내문을 출력합니다. 인쇄 창에서 PDF로 저장할 수도 있습니다.</p>
+    <label for="cloudPrintClass">출력할 반</label>
+    <select id="cloudPrintClass"><option value="">전체</option></select>
+    <button class="button" id="cloudCodePrint" type="button">선택한 반 전체 인쇄</button>
+    <button class="button" id="cloudCodeClose" type="button">닫기</button>
+    <div id="cloudCodePreview"></div>
+  </dialog>
+
+  <script id="driveServerTemplate" type="text/plain">
+function initializeCourseServer() {
+  var props = PropertiesService.getScriptProperties();
+  if (!props.getProperty('ADMIN_KEY')) {
+    props.setProperty('ADMIN_KEY', Utilities.getUuid().replace(/-/g, '') + Utilities.getUuid().replace(/-/g, ''));
+  }
+  Logger.log('관리자 키 (학생에게 공유 금지): ' + props.getProperty('ADMIN_KEY'));
+}
+function requireAdmin_(key) {
+  var expected = PropertiesService.getScriptProperties().getProperty('ADMIN_KEY');
+  if (!expected || key !== expected) throw new Error('관리자 인증에 실패했습니다.');
+}
+function database_() {
+  var id = PropertiesService.getScriptProperties().getProperty('DATABASE_ID');
+  if (!id) throw new Error('관리자가 신청 설정을 먼저 업로드해야 합니다.');
+  return SpreadsheetApp.openById(id);
+}
+function config_(db) {
+  return JSON.parse(db.getSheetByName('설정').getRange(1, 1).getValue());
+}
+function withLock_(action) {
+  var lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try { return action(); } finally { lock.releaseLock(); }
+}
+function textCell_(value) {
+  var text = String(value);
+  return /^[=+\-@']/.test(text) ? "'" + text : text;
+}
+function uploadCourseSetup(key, raw) {
+  requireAdmin_(key);
+  return withLock_(function() {
+    var props = PropertiesService.getScriptProperties();
+    if (props.getProperty('DATABASE_ID')) throw new Error('이미 설정되었습니다. 다른 차수는 새 Apps Script 프로젝트로 배포하세요.');
+    var data = JSON.parse(raw);
+    if (data.type !== 'course-application-setup' || !/^[1-9][0-9]{0,8}$/.test(String(data.round)) ||
+        !Array.isArray(data.roster) || !data.roster.length || data.roster.length > 10000 ||
+        !data.subjects || !Array.isArray(data.subjects['2']) || !Array.isArray(data.subjects['3'])) {
+      throw new Error('이 프로그램에서 생성한 온라인 신청 설정 JSON을 선택하세요.');
+    }
+    var seen = {};
+    var rows = data.roster.map(function(s) {
+      if (!/^[12]$/.test(String(s.grade)) || !/^[1-9]\d*$/.test(String(s.classroom)) ||
+          !/^[1-9]\d*$/.test(String(s.number)) || typeof s.name !== 'string' || !s.name.trim() ||
+          !data.subjects[String(Number(s.grade) + 1)].length) throw new Error('명렬 또는 해당 학년 과목이 잘못되었습니다.');
+      var identity = [s.grade, s.classroom, s.number].join(':');
+      if (seen[identity]) throw new Error('학년·반·번호가 중복됩니다.');
+      seen[identity] = true;
+      return [Utilities.getUuid().replace(/-/g, ''), String(s.grade), String(s.classroom), String(s.number), textCell_(s.name.trim())];
+    });
+    ['2', '3'].forEach(function(g) {
+      var names = {};
+      data.subjects[g].forEach(function(c) {
+        if (!c || typeof c.subject !== 'string' || !c.subject.trim() || names[c.subject] ||
+            !Number.isFinite(c.credit) || c.credit < 0) throw new Error('신청 과목 설정이 잘못되었습니다.');
+        names[c.subject] = true;
+      });
+    });
+    var cfg = {schoolName: String(data.schoolName || ''), schoolYear: String(data.schoolYear || ''),
+      round: String(data.round), subjects: data.subjects};
+    var configJson = JSON.stringify(cfg);
+    if (configJson.length > 45000) throw new Error('과목 설정이 너무 큽니다. 과목 수를 줄여 주세요.');
+    var db = SpreadsheetApp.create(cfg.schoolYear + '학년도 ' + cfg.round + '차 수강신청');
+    var settings = db.getSheets()[0].setName('설정');
+    settings.getRange(1, 1).setNumberFormat('@').setValue(configJson);
+    var roster = db.insertSheet('명렬');
+    roster.getRange(1, 1, 1, 5).setValues([['신청코드', '현재학년', '반', '번호', '이름']]);
+    roster.getRange(2, 1, rows.length, 5).setNumberFormat('@').setValues(rows);
+    db.insertSheet('신청').appendRow(['신청코드', '수정시각', '선택과목JSON']);
+    props.setProperty('DATABASE_ID', db.getId());
+    props.setProperty('APPLICATION_OPEN', 'true');
+    return '설정 완료: ' + rows.length + '명 · ' + cfg.round + '차. 스프레드시트: ' + db.getUrl();
+  });
+}
+function student_(db, code) {
+  if (typeof code !== 'string' || !/^[a-f0-9]{32}$/.test(code)) throw new Error('신청 코드를 확인하세요.');
+  var rows = db.getSheetByName('명렬').getDataRange().getDisplayValues();
+  for (var i = 1; i < rows.length; i++) {
+    if (rows[i][0] === code) return {grade: rows[i][1], classroom: rows[i][2], number: rows[i][3], name: rows[i][4]};
+  }
+  throw new Error('신청 코드를 확인하세요.');
+}
+function getStudentApplication(code) {
+  var db = database_();
+  var student = student_(db, code);
+  var cfg = config_(db);
+  var selections = [];
+  var rows = db.getSheetByName('신청').getDataRange().getValues();
+  rows.slice(1).forEach(function(r) { if (r[0] === code) selections = JSON.parse(r[2]); });
+  return {student: student, schoolName: cfg.schoolName, schoolYear: cfg.schoolYear, round: cfg.round,
+    courses: cfg.subjects[String(Number(student.grade) + 1)], selections: selections,
+    open: PropertiesService.getScriptProperties().getProperty('APPLICATION_OPEN') === 'true'};
+}
+function saveStudentApplication(code, selections) {
+  return withLock_(function() {
+    if (PropertiesService.getScriptProperties().getProperty('APPLICATION_OPEN') !== 'true') throw new Error('수강신청이 마감되었습니다.');
+    var db = database_();
+    var student = student_(db, code);
+    var allowed = config_(db).subjects[String(Number(student.grade) + 1)].map(function(c) { return c.subject; });
+    if (!Array.isArray(selections) || !selections.length || selections.length > allowed.length ||
+        selections.some(function(s, i) { return allowed.indexOf(s) < 0 || selections.indexOf(s) !== i; })) {
+      throw new Error('신청 가능한 과목을 1개 이상 선택하세요.');
+    }
+    var sheet = db.getSheetByName('신청');
+    var rows = sheet.getDataRange().getValues();
+    var row = rows.length + 1;
+    for (var i = 1; i < rows.length; i++) if (rows[i][0] === code) { row = i + 1; break; }
+    sheet.getRange(row, 1, 1, 3).setValues([[code, new Date(), JSON.stringify(selections)]]);
+    return '신청이 저장되었습니다. 다시 제출하면 기존 신청이 수정됩니다.';
+  });
+}
+function setApplicationOpen(key, open) {
+  requireAdmin_(key);
+  if (typeof open !== 'boolean') throw new Error('마감 설정이 잘못되었습니다.');
+  return withLock_(function() {
+    database_();
+    PropertiesService.getScriptProperties().setProperty('APPLICATION_OPEN', String(open));
+    return open ? '수강신청을 다시 열었습니다.' : '수강신청을 마감했습니다.';
+  });
+}
+function exportCourseData(key, kind) {
+  requireAdmin_(key);
+  return withLock_(function() {
+    var db = database_();
+    var cfg = config_(db);
+    var rows = db.getSheetByName('명렬').getDataRange().getDisplayValues().slice(1);
+    if (kind === 'codes') return JSON.stringify({students: rows.map(function(r) {
+      return {grade: r[1], classroom: r[2], number: r[3], name: r[4], code: r[0]};
+    })}, null, 2);
+    if (kind !== 'results') throw new Error('알 수 없는 다운로드 유형입니다.');
+    var byCode = {};
+    db.getSheetByName('신청').getDataRange().getValues().slice(1).forEach(function(r) { byCode[r[0]] = JSON.parse(r[2]); });
+    return JSON.stringify({type: 'course-application-results', round: cfg.round,
+      entries: rows.filter(function(r) { return byCode[r[0]]; }).map(function(r) {
+        return {type: 'course-application', grade: r[1], classroom: r[2], number: r[3], name: r[4], selections: byCode[r[0]]};
+      })}, null, 2);
+  });
+}
+function doGet(e) {
+  var key = e && e.parameter && e.parameter.admin || '';
+  if (key) requireAdmin_(key);
+  var html = '<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' +
+    '<title>온라인 수강신청</title><style>body{font-family:sans-serif;max-width:720px;margin:24px auto;padding:16px;background:#f2f5fb}' +
+    'button,input{padding:10px;margin:6px}label{display:block;padding:8px}button{cursor:pointer}#message{white-space:pre-wrap}fieldset{margin:12px 0}</style></head>' +
+    '<body><h1>온라인 수강신청</h1><main id="app"></main><p id="message" role="status" aria-live="polite"></p>' +
+    '<script>var ADMIN_KEY=' + JSON.stringify(key).replace(/</g, '\\u003c') + ';(' + courseClient_.toString() + ')();</scr' + 'ipt></body></html>';
+  var output = HtmlService.createHtmlOutput(html);
+  // 학생 화면만 학교 웹사이트에 삽입한다. 관리자 화면은 프레임 삽입을 허용하지 않는다.
+  if (!key) output.setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
+  return output;
+}
+function courseClient_() {
+  var app = document.getElementById('app'), message = document.getElementById('message');
+  var busy = false;
+  function call(name, args, done) {
+    if (busy) return;
+    busy = true;
+    app.querySelectorAll('button').forEach(function(b) { b.disabled = true; });
+    message.textContent = '처리 중…';
+    var runner = google.script.run.withSuccessHandler(function(value) {
+      busy = false;
+      app.querySelectorAll('button').forEach(function(b) { b.disabled = false; });
+      message.textContent = '';
+      done(value);
+    }).withFailureHandler(function(err) {
+      busy = false;
+      app.querySelectorAll('button').forEach(function(b) { b.disabled = false; });
+      message.textContent = err.message || '처리에 실패했습니다.';
+    });
+    runner[name].apply(runner, args);
+  }
+  function button(text, action) {
+    var b = document.createElement('button'); b.type = 'button'; b.textContent = text; b.onclick = action; app.appendChild(b);
+  }
+  function download(text, filename) {
+    var a = document.createElement('a'), url = URL.createObjectURL(new Blob([text], {type: 'application/json'}));
+    a.href = url; a.download = filename; a.click(); setTimeout(function() { URL.revokeObjectURL(url); }, 1000);
+  }
+  if (ADMIN_KEY) {
+    app.textContent = '관리자 전용: 학생에게는 관리자 키가 없는 /exec 주소와 본인 신청 코드만 전달하세요. 명렬은 1회만 설정할 수 있습니다.';
+    var file = document.createElement('input'); file.type = 'file'; file.accept = '.json'; app.appendChild(file);
+    button('온라인 신청 설정 업로드', function() {
+      if (!file.files[0]) { message.textContent = '설정 JSON 파일을 선택하세요.'; return; }
+      file.files[0].text().then(function(raw) {
+        call('uploadCourseSetup', [ADMIN_KEY, raw], function(v) { message.textContent = v; });
+      }).catch(function(err) { message.textContent = '파일 읽기 실패: ' + err.message; });
+    });
+    button('학생별 신청 코드 저장', function() {
+      call('exportCourseData', [ADMIN_KEY, 'codes'], function(v) { download(v, '학생별_신청코드.json'); });
+    });
+    button('신청 마감', function() { call('setApplicationOpen', [ADMIN_KEY, false], function(v) { message.textContent = v; }); });
+    button('신청 다시 열기', function() { call('setApplicationOpen', [ADMIN_KEY, true], function(v) { message.textContent = v; }); });
+    button('신청 결과 저장', function() {
+      call('exportCourseData', [ADMIN_KEY, 'results'], function(v) { download(v, '온라인_수강신청_결과.json'); });
+    });
+    return;
+  }
+  var code = document.createElement('input'); code.type = 'password'; code.placeholder = '개별 신청 코드';
+  code.setAttribute('aria-label', '개별 신청 코드'); code.autocomplete = 'off'; app.appendChild(code);
+  var activeCode = '', choices = document.createElement('section'), info = document.createElement('p');
+  button('본인 확인', function() {
+    choices.replaceChildren(); activeCode = ''; info.textContent = '';
+    var entered = code.value.trim();
+    call('getStudentApplication', [entered], function(data) {
+      activeCode = entered;
+      var s = data.student;
+      info.textContent = data.schoolYear + '학년도 ' + data.schoolName + ' ' + data.round + '차 · ' +
+        s.grade + '학년 ' + s.classroom + '반 ' + s.number + '번 ' + s.name + ' (신청 대상: ' + (Number(s.grade) + 1) + '학년)';
+      var semesters = {};
+      data.courses.forEach(function(c) {
+        var semester = c.semester || '학기 미정';
+        if (!semesters[semester]) {
+          var group = document.createElement('fieldset'), title = document.createElement('legend');
+          title.textContent = semester === '학기 미정' ? semester : semester + '학기';
+          group.appendChild(title); choices.appendChild(group); semesters[semester] = group;
+        }
+        var label = document.createElement('label'), box = document.createElement('input');
+        box.type = 'checkbox'; box.value = c.subject; box.checked = data.selections.indexOf(c.subject) >= 0; box.disabled = !data.open;
+        var classification = String(c.type || '').replace(/선택$/, '');
+        label.appendChild(box); label.appendChild(document.createTextNode(c.subject + (classification ? '(' + classification + ')' : '') + ' · ' + c.credit + '학점'));
+        semesters[semester].appendChild(label);
+      });
+      if (!data.open) message.textContent = '수강신청이 마감되었습니다. 기존 신청만 확인할 수 있습니다.';
+    });
+  });
+  app.appendChild(info); app.appendChild(choices);
+  button('신청 저장 / 수정', function() {
+    if (!activeCode || code.value.trim() !== activeCode) { message.textContent = '먼저 본인 확인을 해주세요.'; return; }
+    var selected = Array.from(choices.querySelectorAll('input:checked')).map(function(b) { return b.value; });
+    call('saveStudentApplication', [activeCode, selected], function(v) { message.textContent = v; });
+  });
+}
+  </script>
+  <dialog class="curriculum-subject-dialog workspace-settings-dialog" id="workspaceSettingsDialog" aria-labelledby="workspaceSettingsTitle">
+    <form method="dialog">
+      <h2 id="workspaceSettingsTitle">학교·학년도 설정</h2>
+      <p id="workspaceRoundHelp" class="note">학교 학년도는 편제표 카드(내년도·현 1·2·3학년 입학생)와 시수 통계 학년도를 정합니다. 결과 차수는 상단에서 고르며, 확인서·집계·개설 확정에 사용할 수강신청 결과를 정합니다.</p>
+      <div class="settings-grid">
+        <div class="field"><label for="schoolYear">학교 학년도</label><input id="schoolYear" type="number" value="2026" min="2000" max="2100" required></div>
+        <div class="field"><label for="schoolName">학교명</label><input id="schoolName" type="text" value="" placeholder="예: ○○고등학교" autocomplete="organization"></div>
+      </div>
+      <div class="curriculum-version-dialog-actions">
+        <button class="button button-primary" type="submit" formnovalidate>닫기</button>
+      </div>
+    </form>
+  </dialog>
+  <dialog class="curriculum-subject-dialog" id="resultUploadHelpDialog" aria-labelledby="resultUploadHelpTitle">
+    <form method="dialog">
+      <h2 id="resultUploadHelpTitle">결과 업로드 안내</h2>
+      <p class="note">외부 수강신청 프로그램에서 받은 결과 엑셀을 차수별로 올립니다. 선택한 학년만 교체하고 다른 학년은 유지하며, 반영 전에 검증 결과와 기존 결과 대비 변화를 보여 줍니다.</p>
+      <p class="note">확인서·집계표는 차수별 두 학년 결과를 함께 사용합니다. 차수 데이터 삭제는 두 학년 모두에 적용되며, 확정된 차수는 확정을 해제해야 수정할 수 있습니다.</p>
+      <p class="privacy-note"><b aria-hidden="true">●</b><span>파일은 이 브라우저 안에서만 처리되며 서버로 전송되지 않습니다.</span></p>
+      <div class="curriculum-version-dialog-actions">
+        <button class="button button-primary" type="submit">닫기</button>
+      </div>
+    </form>
+  </dialog>
+  <dialog class="curriculum-subject-dialog course-check-dialog" id="courseCheckDialog" aria-labelledby="courseCheckDialogTitle">
+    <form method="dialog">
+      <h2 id="courseCheckDialogTitle">위계(선이수)·이수학점 점검</h2>
+      <div id="courseCheckDialogBody"></div>
+      <div class="curriculum-version-dialog-actions">
+        <button class="button button-primary" type="submit" formnovalidate>닫기</button>
+      </div>
+    </form>
+  </dialog>
+  <dialog class="curriculum-subject-dialog course-check-dialog" id="prereqStudentsDialog" aria-labelledby="prereqStudentsTitle">
+    <form method="dialog">
+      <h2 id="prereqStudentsTitle">위계(선이수) 경고 학생</h2>
+      <div id="prereqStudentsBody"></div>
+      <div class="curriculum-version-dialog-actions">
+        <button class="button" type="button" data-open-dialog="courseCheckDialog">위계·학점 점검 설정</button>
+        <button class="button button-primary" type="submit" formnovalidate>닫기</button>
+      </div>
+    </form>
+  </dialog>
+  <dialog class="curriculum-subject-dialog app-confirm-dialog" id="appConfirmDialog" aria-labelledby="appConfirmTitle" aria-describedby="appConfirmText">
+    <form method="dialog">
+      <h2 id="appConfirmTitle">확인</h2>
+      <div class="note" id="appConfirmText" style="white-space:pre-line"></div>
+      <div class="curriculum-version-dialog-actions">
+        <button class="button" type="submit" value="cancel" id="appConfirmCancel">취소</button>
+        <button class="button button-primary" type="submit" value="ok" id="appConfirmOk">확인</button>
+      </div>
+    </form>
+  </dialog>
+  <dialog class="curriculum-subject-dialog round-confirm-dialog" id="roundConfirmDialog" aria-labelledby="roundConfirmTitle" aria-describedby="roundConfirmText">
+    <form method="dialog">
+      <h2 id="roundConfirmTitle">차수 확정</h2>
+      <div class="note" id="roundConfirmText" style="white-space:pre-line"></div>
+      <div class="curriculum-version-dialog-actions">
+        <button class="button" type="submit" value="cancel">취소</button>
+        <button class="button button-primary" type="submit" value="ok" id="roundConfirmOk">확정</button>
+      </div>
+    </form>
+  </dialog>
+  <dialog class="curriculum-subject-dialog" id="groupHelpDialog" aria-labelledby="groupHelpTitle">
+    <form method="dialog">
+      <h2 id="groupHelpTitle">선택 그룹 설정 방법</h2>
+      <p class="note">과목은 해당 입학연도 편제표를 기준으로 합니다. 같은 학기 안에서 과목을 그룹 카드로 끌어 놓아 배치하고, 미분류 영역에 놓아 해제하세요.</p>
+      <p class="note">그룹명·선택 수는 여기서, 과목·학점·학기는 편제표에서 수정합니다. 기존 온라인 신청에는 자동 반영되지 않습니다.</p>
+      <p class="note">'편제표 택n 연동' 그룹은 1단계 편제표의 택n 묶음과 연결된 그룹입니다. 과목·선택 수는 1단계 편제표 묶음 칸에서 수정하세요.</p>
+      <div class="curriculum-version-dialog-actions">
+        <button class="button button-primary" type="submit">닫기</button>
+      </div>
+    </form>
+  </dialog>
+  <dialog class="curriculum-subject-dialog hours-settings-dialog" id="hoursSettingsDialog" aria-labelledby="hoursSettingsTitle">
+    <form method="dialog">
+      <h2 id="hoursSettingsTitle">시수 계산 설정</h2>
+      <p class="note">내년도 학년별 편제표(입학연도별)와 확정된 수강신청 결과로 교과별 개설 시수를 계산합니다. 학교 지정 과목은 학급 수만큼, 학생 선택 과목은 집계 결과의 개설 학급 수만큼 반영합니다. 입력하면 바로 저장되고 표에 반영됩니다.</p>
+      <div id="hoursSettingsBody"></div>
+      <div class="curriculum-version-dialog-actions">
+        <button class="button button-primary" type="submit" formnovalidate>닫기</button>
+      </div>
+    </form>
+  </dialog>
+  <dialog class="curriculum-subject-dialog hours-settings-dialog" id="hoursRecommendDialog" aria-labelledby="hoursRecommendTitle">
+    <form method="dialog">
+      <h2 id="hoursRecommendTitle">교과별 교사 수 추천 (19시간 초과 증 · 순회교사 · 전년 대비 증감)</h2>
+      <div id="hoursRecommendBody"></div>
+      <div class="curriculum-version-dialog-actions">
+        <button class="button button-primary" type="submit" formnovalidate>닫기</button>
+      </div>
+    </form>
+  </dialog>
+  <dialog class="curriculum-subject-dialog hours-issues-dialog" id="hoursIssuesDialog" aria-labelledby="hoursIssuesTitle">
+    <form method="dialog">
+      <h2 id="hoursIssuesTitle">시수 통계 확인 항목</h2>
+      <div id="hoursIssuesBody"></div>
+      <div class="curriculum-version-dialog-actions">
+        <button class="button button-primary" type="submit">닫기</button>
+      </div>
+    </form>
+  </dialog>
+  <dialog class="curriculum-subject-dialog aggregate-settings-dialog" id="aggregateSettingsDialog" aria-labelledby="aggregateSettingsTitle">
+    <form method="dialog" id="aggregateSettingsForm">
+      <h2 id="aggregateSettingsTitle">집계 기준 설정</h2>
+      <p class="note" id="aggregateSettingsLockNote"></p>
+      <div class="aggregate-settings">
+        <div class="field"><label for="openingPercent">개설 기준 (%)</label><input id="openingPercent" type="number" min="1" max="200" step="1" value="90" aria-describedby="openingPercentError"><p class="field-error" id="openingPercentError" role="alert" hidden></p></div>
+        <div class="field"><label for="divisionPercent">분반 기준 (%)</label><input id="divisionPercent" type="number" min="1" max="300" step="1" value="110" aria-describedby="divisionPercentError"><p class="field-error" id="divisionPercentError" role="alert" hidden></p></div>
+        <div class="field"><label for="maxClassSize">반별 최대 인원 (명)</label><input id="maxClassSize" type="number" min="1" max="99" step="1" value="34"></div>
+        <div class="field"><label for="nextYearClasses2">내년 2학년 학급 수</label><input id="nextYearClasses2" class="next-year-class-input" data-next-grade="2" type="number" min="0" max="40" step="1" placeholder="명단 반 수"></div>
+        <div class="field"><label for="nextYearClasses3">내년 3학년 학급 수</label><input id="nextYearClasses3" class="next-year-class-input" data-next-grade="3" type="number" min="0" max="40" step="1" placeholder="명단 반 수"></div>
+      </div>
+      <p class="aggregate-note">학급당 기준 인원은 학년별 재적 학생 수 ÷ 학급 수로 계산합니다. 내년도 학급 수를 입력하면 그 값을, 비워 두면 명단의 반 수를 씁니다(5단계 시수 통계와 같은 값). 신청 인원이 개설 기준보다 적은 과목은 <b class="at-risk-text">기준 미달</b>이며 폐강 확정이 아닙니다. 개설/폐강은 집계표의 과목명을 눌러 정합니다(폐강이면 엑셀처럼 노란 칸·폐강 표시).</p>
+      <p class="aggregate-note">선택 그룹(택n)의 총 학급수는 <b>n × 학급 수</b>와 같아야 합니다. 맞지 않으면 반별 인원이 최대 인원을 넘지 않는 범위에서 학급수를 조절한 뒤(학급수 자동 조정) 협의회에서 확정합니다.</p>
+      <div class="curriculum-version-dialog-actions">
+        <button class="button button-primary" id="closeAggregateSettings" type="submit" formnovalidate>닫기</button>
+      </div>
+    </form>
+  </dialog>
+  <dialog class="curriculum-subject-dialog curriculum-version-dialog" id="curriculumVersionDialog" aria-labelledby="curriculumVersionDialogTitle">
+    <form method="dialog" id="curriculumVersionForm">
+      <h2 id="curriculumVersionDialogTitle">새 시점으로 저장</h2>
+      <p class="note" id="curriculumVersionDialogScope"></p>
+      <p class="note">지금 편제표 전체(학점·수식·병합·그룹)를 새 확정본으로 보존합니다. 이전 확정본은 바뀌거나 지워지지 않고, 이후 변경 표시는 이 시점과 비교합니다.</p>
+      <div class="curriculum-versions-form">
+        <label for="curriculumVersionReason">변경 사유 (필수)<input id="curriculumVersionReason" type="text" maxlength="200" placeholder="예: 2학년 2학기 선택과목 추가"></label>
+        <label for="curriculumVersionBasis">근거<input id="curriculumVersionBasis" type="text" maxlength="200" placeholder="예: 2026.10.20 교육과정위원회"></label>
+      </div>
+      <div class="curriculum-version-dialog-actions">
+        <button class="button" id="cancelCurriculumVersion" type="button">취소</button>
+        <button class="button button-primary" id="saveCurriculumVersion" type="button">저장</button>
+      </div>
+    </form>
+  </dialog>
+  <dialog class="curriculum-subject-dialog hours-settings-dialog" id="hoursPreviousImportDialog" aria-labelledby="hoursPreviousImportTitle">
+    <form method="dialog">
+      <h2 id="hoursPreviousImportTitle">전년도 교사시수표 올리기</h2>
+      <div id="hoursPreviousImportBody"></div>
+      <div class="curriculum-version-dialog-actions">
+        <button class="button" id="cancelHoursPreviousImport" type="button">취소</button>
+        <button class="button button-primary" id="confirmHoursPreviousImport" type="button">반영</button>
+      </div>
+    </form>
+  </dialog>
+  <dialog class="curriculum-subject-dialog curriculum-version-dialog" id="curriculumOfficeImportDialog" aria-labelledby="curriculumOfficeImportTitle">
+    <form method="dialog">
+      <h2 id="curriculumOfficeImportTitle">울산 편제 점검 프로그램 불러오기</h2>
+      <p class="note" id="curriculumOfficeImportScope"></p>
+      <div class="curriculum-office-options" id="curriculumOfficeImportOptions"></div>
+      <p class="note">학교지정·교차집중·학생선택(그룹·선택 수)·그 외(소인수·공동) 입력 영역을 읽어 과목·학점·선택과목군으로 바꿉니다.</p>
+      <div class="curriculum-version-dialog-actions">
+        <button class="button" id="cancelCurriculumOfficeImport" type="button">취소</button>
+        <button class="button button-primary" id="confirmCurriculumOfficeImport" type="button">불러오기</button>
+      </div>
+    </form>
+  </dialog>
+  <dialog class="curriculum-subject-dialog certificate-info-dialog" id="certificateInfoDialog" aria-labelledby="certificateInfoDialogTitle">
+    <form method="dialog" id="certificateInfoForm">
+      <h2 id="certificateInfoDialogTitle">확인서 기본 정보</h2>
+      <p class="note">인쇄되는 확인서에 표시할 정보입니다. 입력하면 바로 저장되고 미리보기에 반영됩니다.</p>
+      <div class="settings-grid">
+        <div class="field field-wide"><label for="certificateSchoolName">학교명</label><input id="certificateSchoolName" type="text" placeholder="예: ○○고등학교" autocomplete="organization"></div>
+        <div class="field field-wide"><label for="confirmDate">확인 날짜</label><input id="confirmDate" type="text" value="" placeholder="예: 2026. 9. 28."><button class="button button-quiet certificate-today-button" id="certificateDateToday" type="button">오늘 날짜로</button></div>
+        <div class="field field-wide"><label for="round">신청 차수 (상단 결과 차수에서 선택)</label><input id="round" type="text" value="1차" readonly></div>
+      </div>
+      <div class="curriculum-version-dialog-actions">
+        <button class="button button-primary" id="closeCertificateInfo" type="submit">확인</button>
+      </div>
+    </form>
+  </dialog>
+  <dialog class="curriculum-subject-dialog curriculum-group-dialog" id="curriculumGroupDialog" aria-labelledby="curriculumGroupTitle" aria-describedby="curriculumGroupMembers">
+    <form id="curriculumGroupForm">
+      <h2 id="curriculumGroupTitle">선택과목군</h2>
+      <p class="note" id="curriculumGroupMembers"></p>
+      <div class="curriculum-versions-form">
+        <label for="curriculumGroupPick">선택 수 (택n)<input id="curriculumGroupPick" type="number" min="1" max="30" step="1" required></label>
+        <label for="curriculumGroupCredit">과목당 학점<input id="curriculumGroupCredit" type="number" min="0.5" max="30" step="any" required></label>
+      </div>
+      <p class="curriculum-subject-preview" id="curriculumGroupPreview" role="status" aria-live="polite"></p>
+      <p class="curriculum-subject-error" id="curriculumGroupError" role="alert"></p>
+      <div class="curriculum-subject-actions">
+        <button class="button" id="curriculumGroupCancel" type="button">취소</button>
+        <button class="button hidden" id="curriculumGroupRelease" type="button">묶음 풀기</button>
+        <button class="button hidden" id="curriculumGroupCross" type="button" title="학생이 고르는 묶음이 아니라 반마다 1·2학기를 엇갈려 이수하는 과목(예: 음악↔미술)이면 교차집중으로 바꿉니다.">교차집중으로 바꾸기</button>
+        <button class="button button-primary" id="curriculumGroupApply" type="submit">적용</button>
+      </div>
+    </form>
+  </dialog>
+  <dialog class="curriculum-subject-dialog curriculum-group-dialog" id="curriculumCrossDialog" aria-labelledby="curriculumCrossTitle" aria-describedby="curriculumCrossMembers">
+    <form id="curriculumCrossForm">
+      <h2 id="curriculumCrossTitle">교차집중</h2>
+      <p class="note" id="curriculumCrossMembers"></p>
+      <div class="curriculum-versions-form">
+        <label for="curriculumCrossCredit">학기당 학점(과목당 학점)<input id="curriculumCrossCredit" type="number" min="0.5" max="30" step="any" required></label>
+      </div>
+      <fieldset class="curriculum-cross-split hidden" id="curriculumCrossSplitField">
+        <legend id="curriculumCrossSplitLegend">학급 수가 홀수일 때 1학기에 1반 더</legend>
+        <div class="curriculum-cross-split-options" id="curriculumCrossSplitOptions"></div>
+        <p class="note" id="curriculumCrossSplitNote"></p>
+      </fieldset>
+      <p class="curriculum-subject-preview" id="curriculumCrossPreview" role="status" aria-live="polite"></p>
+      <p class="curriculum-subject-error" id="curriculumCrossError" role="alert"></p>
+      <div class="curriculum-subject-actions">
+        <button class="button" id="curriculumCrossCancel" type="button">취소</button>
+        <button class="button" id="curriculumCrossToGroup" type="button" title="학생이 1·2학기 중 과목을 고르는 묶음이면 선택과목군(택1)으로 바꿉니다.">선택과목군으로 바꾸기</button>
+        <button class="button button-primary" id="curriculumCrossApply" type="submit">적용</button>
+      </div>
+    </form>
+  </dialog>
+  <div class="curriculum-row-menu hidden" id="curriculumRowMenu" role="menu" aria-label="과목 행 메뉴">
+    <span class="curriculum-row-menu-label" data-row-label></span>
+    <button type="button" role="menuitem" data-row-action="insert">위에 과목 추가</button>
+    <button type="button" role="menuitem" data-row-action="up">위로 이동</button>
+    <button type="button" role="menuitem" data-row-action="down">아래로 이동</button>
+    <button type="button" role="menuitem" data-row-action="delete">행 삭제</button>
+  </div>
+  <dialog class="curriculum-subject-dialog" id="curriculumSubjectDialog" aria-labelledby="curriculumSubjectTitle" aria-describedby="curriculumSubjectCurrent">
+    <form id="curriculumSubjectForm">
+      <h2 id="curriculumSubjectTitle">과목 편성 변경</h2>
+      <p class="note" id="curriculumSubjectCurrent"></p>
+      <div class="curriculum-subject-fields hidden" id="curriculumSubjectAddFields">
+        <label for="curriculumSubjectName">추가할 과목</label>
+        <input id="curriculumSubjectName" type="text" list="curriculumSubjectOfficialSuggestions" autocomplete="off" disabled>
+        <datalist id="curriculumSubjectOfficialSuggestions"></datalist>
+      </div>
+      <div class="curriculum-subject-fields">
+        <label for="curriculumSubjectAction">작업</label>
+        <select id="curriculumSubjectAction"><option value="add" hidden disabled>추가</option><option value="move">이동</option><option value="swap">맞교체</option><option value="division">학생선택·학교지정 변경</option><option value="cross-add">교차집중 추가</option><option value="cross-remove">교차집중 제거</option><option value="delete">삭제</option></select>
+        <div class="curriculum-subject-fields curriculum-subject-field-wide" id="curriculumSubjectDetailField">
+          <label for="curriculumSubjectDetail">과목 종류</label>
+          <input id="curriculumSubjectDetail" type="text" readonly aria-describedby="curriculumSubjectDetailHelp">
+          <label for="curriculumSubjectDivision">편성 구분</label>
+          <select id="curriculumSubjectDivision"><option value="학생 선택 교육과정">학생선택 교육과정</option><option value="학교 지정 교육과정">학교지정 교육과정</option></select>
+          <p class="note curriculum-subject-field-wide" id="curriculumSubjectDetailHelp">일반·진로·융합 등 과목 종류는 고정값입니다. 학생선택/학교지정 구분은 변경할 수 있으며, 학교지정 과목은 수강신청 선택 목록에서 제외됩니다.</p>
+        </div>
+        <div class="curriculum-subject-fields curriculum-subject-field-wide" id="curriculumSubjectMoveFields">
+          <label for="curriculumSubjectGrade">편성할 학년</label>
+          <select id="curriculumSubjectGrade"><option value="1">1학년</option><option value="2">2학년</option><option value="3">3학년</option></select>
+          <label for="curriculumSubjectSemester">편성할 학기</label>
+          <select id="curriculumSubjectSemester"><option value="1">1학기</option><option value="2">2학기</option></select>
+          <label for="curriculumSubjectCredit">편성 학점</label>
+          <input id="curriculumSubjectCredit" type="number" min="0.1" step="any" required aria-describedby="curriculumSubjectCreditHelp">
+          <p class="note curriculum-subject-field-wide" id="curriculumSubjectCreditHelp">기존 편성 전체를 비우고 이 학기에 배치합니다. 기본값은 기존 총학점이며 수정할 수 있습니다. 필요한 행·학기 칸은 자동 생성합니다.</p>
+        </div>
+        <div class="curriculum-subject-fields curriculum-subject-field-wide hidden" id="curriculumSubjectSwapFields">
+          <label for="curriculumSubjectTarget">맞교체할 과목</label>
+          <input id="curriculumSubjectTarget" type="text" list="curriculumSubjectSuggestions" autocomplete="off" disabled>
+          <datalist id="curriculumSubjectSuggestions"></datalist>
+          <p class="note curriculum-subject-field-wide">과목명을 입력하고 목록에서 선택하세요. 학년·학기·학점 편성을 서로 바꾸며, 교과와 과목 종류는 각 과목을 따라 이동합니다.</p>
+        </div>
+      </div>
+      <p class="curriculum-subject-preview" id="curriculumSubjectPreview" role="status" aria-live="polite"></p>
+      <p id="curriculumSubjectError" class="curriculum-subject-error" role="alert"></p>
+      <div class="curriculum-subject-actions">
+        <button class="button" id="curriculumSubjectCancel" type="button">취소</button>
+        <button class="button button-primary" type="submit">변경 적용</button>
+      </div>
+    </form>
+  </dialog>
+  <script src="view-keep.js?v=20261120-autosections" defer></script>
+  <script src="curriculum-subject-list.js?v=20261120-autosections" defer></script>
+  <script src="curriculum-choice-blocks.js?v=20261120-autosections" defer></script>
+  <script src="curriculum-data.js?v=20261120-autosections" defer></script>
+  <script src="curriculum-data-view.js?v=20261120-autosections" defer></script>
+  <script src="app-version.js?v=20261120-autosections" defer></script>
+  <script src="curriculum-annual.js?v=20261120-autosections" defer></script>
+  <script src="neis-enrollment.js?v=20261120-autosections" defer></script>
+  <script src="course-checks.js?v=20261120-autosections" defer></script>
+  <script src="curriculum-compliance.js?v=20261120-autosections" defer></script>
+  <script src="workspace-store.js?v=20261120-autosections" defer></script>
+  <script src="class-sections.js?v=20261120-autosections" defer></script>
+  <script src="timetable.js?v=20261120-autosections" defer></script>
+  <script src="timetable-solve.js?v=20261120-autosections" defer></script>
+  <script src="round-copy.js?v=20261120-autosections" defer></script>
+  <script defer src="app.js?v=20261120-autosections"></script>
+  <script src="xlsx-parser.js?v=20261120-autosections" defer></script>
+  <script src="course-groups.js?v=20261120-autosections" defer></script>
+  <script src="curriculum-workbook.js?v=20261120-autosections" defer></script>
+  <script src="curriculum-data-export.js?v=20261120-autosections" defer></script>
+  <script src="curriculum-office-format.js?v=20261120-autosections" defer></script>
+  <script src="result-import.js?v=20261120-autosections" defer></script>
+  <script src="course-semester-picks.js?v=20261120-autosections" defer></script>
+  <script src="round-status.js?v=20261120-autosections" defer></script>
+  <script src="curriculum-versions.js?v=20261120-autosections" defer></script>
+  <script src="curriculum-reconvert.js?v=20261120-autosections" defer></script>
+  <script src="hours-stats.js?v=20261120-autosections" defer></script>
+  <script src="class-sections-view.js?v=20261120-autosections" defer></script>
+  <script src="class-sections-edit.js?v=20261120-autosections" defer></script>
+  <script src="class-sections-teachers.js?v=20261120-autosections" defer></script>
+  <script src="class-sections-print.js?v=20261120-autosections" defer></script>
+  <script src="timetable-view.js?v=20261120-autosections" defer></script>
+  <script src="curriculum-subject-actions.js?v=20261120-autosections" defer></script>
+  <script src="workspace-file.js?v=20261120-autosections" defer></script>
+  <script src="workspace-header.js?v=20261120-autosections" defer></script>
+  <script src="vendor/qrcode.js" defer></script>
+  <script src="supabase-config.js?v=20261120-autosections" defer></script>
+  <script src="test-bot-bridge.js?v=20261120-autosections" defer></script>
+  <script src="supabase-client.js?v=20261120-autosections" defer></script>
+  <div id="appToast" class="app-toast" role="status" aria-live="polite"></div>
+  <script src="desk-bridge.js" defer></script>
+</body>
+</html>
