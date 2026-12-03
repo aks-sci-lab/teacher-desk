@@ -12,7 +12,7 @@ import { openDocuments } from './documents.js';
 import { openFiles } from './files.js';
 import { openHwpEditor } from './hwpedit.js';
 import { openFileView } from './fileview.js';
-import { openAI } from './ai.js';
+import { openDock } from '../aidock.js';
 
 let query = '';
 let kind = 'all';
@@ -224,7 +224,7 @@ function renderSearch(pane, tab) {
             aiBtn),
         el('div.sr-bar',
             chips,
-            el('span.small.muted.sr-ai-hint', '일반 질문은 ', el('a', { href: '#', onclick: e => { e.preventDefault(); openAI(); } }, 'AI 질문'), ' 메뉴')),
+            el('span.small.muted.sr-ai-hint', '일반 질문은 오른쪽 ', el('a', { href: '#', onclick: e => { e.preventDefault(); openDock({ hover: false, focus: true }); } }, 'AI 채팅'), ' 창')),
         aiCard,
         results);
     run();

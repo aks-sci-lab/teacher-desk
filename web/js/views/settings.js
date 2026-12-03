@@ -546,7 +546,6 @@ const MENU_DESC = {
     documents: '한글 편집기·만든 문서 보관함',
     curriculum: '교육과정 편제표·수강신청·반편성',
     neisfill: '나이스 화면 구조 진단·입력 칸 채우기',
-    ai: 'AI 일반 질문·업무자료 요약',
     settings: '앱 설정 (항상 표시)',
 };
 const ESSENTIAL_MENUS = new Set(['brief', 'inbox', 'calendar', 'files', 'documents', 'timetable', 'settings']);
