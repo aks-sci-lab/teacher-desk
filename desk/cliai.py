@@ -84,7 +84,7 @@ def need(provider):
     if not path:
         name, label, url = TOOLS[provider]
         raise ai.AIError(f"이 PC 에서 {label}({name}) 를 찾지 못했습니다. 설치하고 명령 프롬프트에서 '{name}' 를 한 번 실행해 "
-                         f"로그인한 뒤 다시 해 보세요. 설치 안내: {url}")
+                         f"로그인한 뒤 다시 해 보세요. 설치 안내: {url}", kind="missing", fatal=True)
     return path
 
 
@@ -191,12 +191,14 @@ def ask(provider, model, question, system, timeout=TIMEOUT):
         summary = _error_summary(err)
         low = summary.lower() or err.lower()
         hint = "로그인 상태를 확인하세요."
+        kind = "other"
         if "google_cloud_project" in low or "antigravity" in low:
             hint = "이 구글 계정에서는 Gemini CLI 무료 로그인 대신 Gemini API 키나 다른 AI 를 써야 할 수 있습니다."
         elif "model" in low and ("not found" in low or "invalid" in low or "unknown" in low or "not supported" in low):
             hint = "모델 이름을 확인하세요."
+            kind = "model"   # 0.6.99 다시 해도 똑같이 실패 → 일괄 요약은 바로 멈춤
         elif _QUOTA_ERR.search(low):
             hint = "이용 한도를 확인하세요."
         raise ai.AIError(f"{label} 가 답하지 못했습니다 (종료 코드 {r.returncode}). {hint}"
-                         + (f"\nCLI 메시지: {summary}" if summary else ""))
+                         + (f"\nCLI 메시지: {summary}" if summary else ""), kind=kind, fatal=kind == "model")
     return out

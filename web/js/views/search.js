@@ -13,6 +13,7 @@ import { openDocuments } from './documents.js';
 import { openFiles } from './files.js';
 import { openHwpEditor } from './hwpedit.js';
 import { openFileView } from './fileview.js';
+import { openFolderOnce } from './files-preview.js';
 import { openDock } from '../aidock.js';
 
 let query = '';
@@ -20,6 +21,7 @@ let kind = 'all';
 let aiBox = null;      // AI 답 (같은 검색어 동안 유지)
 let aiCard = null;
 let aiFor = '';
+let searchCtrl = null;   // 0.6.99 진행 중인 찾기 요청 (새로 찾으면 취소)
 
 const KINDS = [['all', '전체'], ['items', '받은 자료'], ['events', '일정'], ['passes', '조퇴·외출'], ['students', '학생'], ['files', '폴더 파일']];
 
@@ -139,11 +141,25 @@ function buildSearchPanel({ onNavigate = null, popup = false } = {}) {
         }
         const words = q.split(/\s+/).filter(Boolean);
         const want = k => kind === 'all' || kind === k;
-        const [r, files] = await Promise.all([
-            api.get(`/api/search?q=${encodeURIComponent(q)}`),
-            api.get(`/api/folderdoc/search?q=${encodeURIComponent(q)}`).then(x => x.files || [], () => []),
-        ]);
-        if (query.trim() !== q) return;   // 그사이 더 쳤으면 버림
+        // 0.6.99 새로 찾으면 앞 찾기 요청은 취소 (느린 옛 답이 늦게 와서 새 결과를 덮지 않게)
+        if (searchCtrl) searchCtrl.abort();
+        const ctrl = searchCtrl = new AbortController();
+        let r, files;
+        try {
+            [r, files] = await Promise.all([
+                api.get(`/api/search?q=${encodeURIComponent(q)}`, { signal: ctrl.signal }),
+                api.get(`/api/folderdoc/search?q=${encodeURIComponent(q)}`, { signal: ctrl.signal }).then(x => x.files || [], e => {
+                    if (e && e.name === 'AbortError') throw e;
+                    return [];
+                }),
+            ]);
+        } catch (e) {
+            if (e && e.name === 'AbortError') return;
+            throw e;
+        } finally {
+            if (searchCtrl === ctrl) searchCtrl = null;
+        }
+        if (ctrl.signal.aborted || query.trim() !== q) return;   // 그사이 더 쳤으면 버림
 
         const counts = {
             items: r.items.length,
@@ -179,7 +195,7 @@ function buildSearchPanel({ onNavigate = null, popup = false } = {}) {
                                 title: `클릭하면 윈도우 탐색기에서 '${dir}' 폴더 열기`,
                                 onclick: guarded(async e => {
                                     e.stopPropagation();
-                                    await api.post('/api/filetags/open-folder', { dir });
+                                    await openFolderOnce(dir);
                                 }),
                             }, `📁 ${dir.replace(/\//g, ' › ')}`),
                             el('div.sr-row-acts',

@@ -57,7 +57,13 @@ WEEKDAYS = "월화수목금토일"
 
 
 class AIError(Exception):
-    """화면에 그대로 보여 줄 한국어 메시지."""
+    """화면에 그대로 보여 줄 한국어 메시지.
+    0.6.99 kind·fatal: 일괄 작업이 멈출지 정할 때 씀. fatal=True 는 잔액 부족·키 오류·모델 이름 틀림처럼
+    다시 보내도 똑같이 실패하는 오류 (desk/providers.py APIError, cliai 의 'CLI 없음'·'모델 이름')."""
+
+    def __init__(self, message="", *, kind="other", fatal=False):
+        super().__init__(message)
+        self.kind, self.fatal = kind, fatal
 
 
 def check_local(base):
