@@ -2116,7 +2116,9 @@ mark { background: #fff1a8; color: inherit; border-radius: 3px; padding: 0 1px; 
 .fl-name { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .fl-name .fx-ico { width: 26px; height: 26px; border-radius: 6px; font-size: 10px; }
 .fl-text { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.fl-dir { flex: 0 1 auto; max-width: 190px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 1px 6px; border-radius: 6px; background: var(--surface-2); border: 1px solid var(--line); color: var(--muted); font-size: var(--t-xs); }
+.fl-dir { flex: 0 1 auto; max-width: 190px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 1px 6px; border-radius: 6px; background: var(--surface-2); border: 1px solid var(--line); color: var(--muted); font-size: var(--t-xs); font-family: inherit; line-height: 1.45; }
+button.fl-dir { cursor: pointer; transition: border-color .12s ease, background-color .12s ease, color .12s ease; }
+button.fl-dir:hover { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
 .fl-warn { color: #e07800; flex: none; cursor: help; }
 .fl-c { color: var(--muted); font-size: var(--t-sm); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .fl-r { text-align: right; }

@@ -293,7 +293,15 @@ export function openFiles(opts = {}) {
                         fileIcon(f.ext),
                         el('span.fl-text', f.name),
                         f.error ? el('span.fl-warn', { title: '내용을 못 읽어 찾기·요약에서 빠질 수 있음' }, '⚠') : null,
-                        dirLabel ? el('span.fl-dir', { title: `폴더: ${f.dir}` }, dirLabel) : null,
+                        dirLabel ? el('button.fl-dir', {
+                            type: 'button',
+                            title: `클릭하면 윈도우 탐색기에서 '${f.dir}' 폴더 열기`,
+                            ondblclick: e => e.stopPropagation(),
+                            onclick: guarded(async e => {
+                                e.stopPropagation();
+                                await api.post('/api/filetags/open-folder', { dir: f.dir });
+                            }),
+                        }, dirLabel) : null,
                         past ? el('span.fx-past', '작년') : null,
                         el('span.fl2-date', { title: whenTitle }, when),
                         el('div.fl2-quick',

@@ -266,6 +266,20 @@ def post_filetags_open(app, q, body):
     return {"ok": True}
 
 
+@api("POST", "/api/filetags/open-folder")
+def post_filetags_open_folder(app, q, body):
+    """📁 폴더 배지 클릭 시 해당 폴더를 윈도우 탐색기로 바로 엶 (업무 폴더 안 실제 폴더만, 0.6.87)."""
+    from .. import filetags
+    rel_dir = text_field(body.get("dir"), "폴더", 500) or ""
+    try:
+        p = filetags.dir_path(app.config["folderdoc_folder"], rel_dir)
+    except filetags.TagError as e:
+        raise ApiError(400, str(e))
+    need(os.name == "nt", "폴더 열기는 윈도우에서만 됩니다")
+    os.startfile(str(p))  # noqa: S606 — 업무 폴더 안 실제 폴더만
+    return {"ok": True}
+
+
 @api("GET", "/api/filetags/recent")
 def get_filetags_recent(app, q, body):
     """최근 열어본 파일 목록 (0.6.65)."""

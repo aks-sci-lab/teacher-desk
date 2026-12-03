@@ -176,7 +176,14 @@ function renderSearch(pane, tab) {
                     return el('li.sr-row.sr-file-row', { title: f.path, onclick: () => openSearchFile(f) },
                         el('div.sr-row-top',
                             el('span.ttl', hl(name, words)),
-                            dir && el('span.fl-dir', { title: dir }, `📁 ${dir.replace(/\//g, ' › ')}`),
+                            dir && el('button.fl-dir', {
+                                type: 'button',
+                                title: `클릭하면 윈도우 탐색기에서 '${dir}' 폴더 열기`,
+                                onclick: guarded(async e => {
+                                    e.stopPropagation();
+                                    await api.post('/api/filetags/open-folder', { dir });
+                                }),
+                            }, `📁 ${dir.replace(/\//g, ' › ')}`),
                             el('div.sr-row-acts',
                                 el('button.btn.small.primary', {
                                     type: 'button',

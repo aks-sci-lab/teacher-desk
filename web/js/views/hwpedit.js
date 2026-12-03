@@ -1666,14 +1666,38 @@ class Editor {
         return false;
     }
 
-    // ---- 오른쪽 AI 채팅창에 줄 것: 고른 칸 + 문서 칸 목록, [칸에 넣기] ----
+    // ---- 오른쪽 AI 채팅창에 줄 것: 고른 칸 + 문서 칸 목록 + 전체 문서 글, [칸에 넣기] ----
     dockHelper() {
+        if (!this.doc) return null;
         const s = this.curSlot();
-        if (!this.doc || !s) return null;
+        const docText = () => {
+            const parts = [];
+            for (const x of this.slots || []) {
+                const txt = (x.text || '').trim();
+                if (!txt) continue;
+                const lbl = x.label && !x.isLabel ? `[${x.label}] ` : '';
+                parts.push(lbl + txt);
+                if (parts.join('\n').length > 11500) break;
+            }
+            return parts.join('\n').slice(0, 12000);
+        };
+        if (!s) {
+            return {
+                docName: this.src.name,
+                docText,
+                label: '', key: '', text: '', empty: [],
+                title: `한글 편집기 · ${this.src.name}`,
+                context: '',
+                insert: () => false,
+                insertByLabel: () => false,
+            };
+        }
         const lines = this.slots.filter(x => !x.isLabel && (x.label || x.text.trim()))
             .map(x => `${x.key === s.key ? '▶ ' : ''}[${slotLabel(x)}] ${x.text.replace(/\n/g, ' / ') || '(빈칸)'}`);
         const empty = this.slots.filter(x => x.label && !x.text.trim());
         return {
+            docName: this.src.name,
+            docText,
             label: slotLabel(s), key: s.key, text: s.text, empty: empty.map(x => x.label),
             title: `한글 편집기 · ${this.src.name}`,
             context: `[문서] ${this.src.name}\n[고른 칸] ${slotLabel(s)}\n[고른 칸 지금 글]\n${s.text || '(빈칸)'}\n[문서의 칸들 (▶ 가 고른 칸)]\n${lines.join('\n')}`,

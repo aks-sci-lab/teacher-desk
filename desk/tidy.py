@@ -23,6 +23,7 @@ import re
 import threading
 import time
 import uuid
+from collections import Counter
 from datetime import datetime
 from pathlib import Path
 
@@ -376,6 +377,47 @@ class Decider:
     def target(self, cat, ts):
         return f"{fileorg.school_year(ts)}학년도/{cat}" if self.by_year else cat
 
+    def _bundle_official_docs(self, rels, out, stat, now):
+        """0.6.87 공문(에듀파인 또는 공문 번호가 같은 묶음)의 본문·붙임 파일들을 한 공문 폴더로 묶어 관리."""
+        groups = {}
+        for rel in rels:
+            src = self.source_of(rel)
+            if not src:
+                continue
+            is_official = src.get("source") == "edufine" or bool(src.get("docs"))
+            if not is_official:
+                continue
+            key = f"item:{src['item_id']}" if src.get("item_id") else f"doc:{src['docs'][0]}"
+            groups.setdefault(key, {"src": src, "rels": []})["rels"].append(rel)
+        if not groups:
+            return
+        doc_cat = next((n for n, _ in self.folders if "공문" in n), None)
+        for g in groups.values():
+            src = g["src"]
+            members = g["rels"]
+            # 에듀파인 공문이거나 같은 공문 번호 파일이 2개 이상이면 공문 폴더로 묶음
+            if src.get("source") != "edufine" and len(members) < 2:
+                continue
+            folder_name = doc_bundle_name(src.get("title") or _split(members[0])[0])
+            if not folder_name:
+                continue
+            # 묶음의 상위 분류 폴더: '양식' 이 아닌 다수 결정 폴더 우선, 없으면 '공문·안내' 폴더
+            counts = Counter()
+            for rel in members:
+                if rel in out:
+                    d = out[rel][0]
+                    if self.category_of(d) != fileorg.FORM_FOLDER:
+                        counts[d] += 1
+            base_dir = counts.most_common(1)[0][0] if counts else None
+            if not base_dir:
+                ts = now or stat.get(members[0]) or time.time()
+                cat = doc_cat or (self.folders[0][0] if self.folders else INBOX_DIR)
+                base_dir = self.target(cat, ts)
+            bundle_dir = f"{base_dir}/{folder_name}"
+            for rel in members:
+                how = out[rel][1] if rel in out else "공문 묶음"
+                out[rel] = (bundle_dir, "공문 묶음" if how in ("낱말", "출처", "AI") else how)
+
     def decide(self, rels, ask=None, max_calls=1, now=None):
         """{상대 경로: (들어갈 폴더 상대 경로, 어떻게)} — 못 정한 파일은 빠짐. ts 는 학년도 계산용 (새 파일은 지금)."""
         stat = {rel: m for rel, _, m in self.files}
@@ -416,6 +458,7 @@ class Decider:
             for i, cat in got.items():
                 rel, _, ts = left[i]
                 out[rel] = (self.target(cat, ts), "AI")
+        self._bundle_official_docs(rels, out, stat, now)
         return out
 
     def options(self, ts=None):
@@ -424,14 +467,30 @@ class Decider:
         return [self.target(n, ts) for n, _ in self.folders] + [self.target(INBOX_DIR, ts)]
 
 
+_BUNDLE_PREFIX = re.compile(r"^(?:[\[\(【]\s*(?:붙임|별첨|첨부|공문|안내)\s*\d*\s*[\]\)】]\s*)+")
+
+
+def doc_bundle_name(title):
+    """공문 제목에서 윈도우 폴더 이름으로 쓸 깔끔한 이름 만들기 (최대 44자)."""
+    s = _BUNDLE_PREFIX.sub("", (title or "").strip())
+    s = fileorg.BAD_NAME.sub(" ", s)
+    s = re.sub(r"\s+", " ", s).strip(" ._-")
+    return s[:44].strip(" ._-")
+
+
 def _allowed_dst(dec, rel, dst_dir):
-    """선생님이 고른 곳이 폴더 목록 안인지 (아무 경로로나 옮기지 않게)."""
+    """선생님이 고른 곳이 폴더 목록 안인지 (공문 묶음 1단계 하위 폴더까지 허용, 바깥 경로는 차단)."""
     if not dst_dir or ".." in dst_dir.split("/") or dst_dir.startswith("/") or "\\" in dst_dir or ":" in dst_dir:
         return False
     parts = dst_dir.split("/")
     names = {fileorg._norm(n) for n, _ in dec.folders} | {fileorg._norm(INBOX_DIR)}
+    if len(parts) == 3:
+        return (bool(fileorg.YEAR_DIR.match(parts[0])) and fileorg._norm(parts[1]) in names
+                and bool(parts[2].strip(" .")) and not fileorg.BAD_NAME.search(parts[2]))
     if len(parts) == 2:
-        return bool(fileorg.YEAR_DIR.match(parts[0])) and fileorg._norm(parts[1]) in names
+        if fileorg.YEAR_DIR.match(parts[0]) and fileorg._norm(parts[1]) in names:
+            return True
+        return fileorg._norm(parts[0]) in names and bool(parts[1].strip(" .")) and not fileorg.BAD_NAME.search(parts[1])
     return len(parts) == 1 and fileorg._norm(parts[0]) in names
 
 
