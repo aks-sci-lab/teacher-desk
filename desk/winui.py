@@ -129,7 +129,8 @@ def pid_of(hwnd):
     return pid.value
 
 
-def exe_of(pid):
+def exe_path(pid):
+    """프로그램 실행 파일의 전체 경로 (읽기만, 못 알아내면 '')."""
     h = kernel32.OpenProcess(0x1000, False, pid)   # PROCESS_QUERY_LIMITED_INFORMATION
     if not h:
         return ""
@@ -137,10 +138,19 @@ def exe_of(pid):
         buf = ctypes.create_unicode_buffer(1024)
         size = wintypes.DWORD(1024)
         if kernel32.QueryFullProcessImageNameW(h, 0, buf, ctypes.byref(size)):
-            return os.path.basename(buf.value)
+            return buf.value
         return ""
     finally:
         kernel32.CloseHandle(h)
+
+
+def exe_of(pid):
+    return os.path.basename(exe_path(pid))
+
+
+def ctrl_id(hwnd):
+    """창의 컨트롤 번호 (쿨메신저 단추 번호 점검용, 0.6.106)."""
+    return user32.GetDlgCtrlID(hwnd)
 
 
 def top_windows(exe_name, visible_only=True):
