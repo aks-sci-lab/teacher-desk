@@ -1,6 +1,6 @@
 // 단축키(Alt+Shift+S) → 지금 보는 탭의 글을 업무 데스크로 보냄
 import { sendTab } from './capture.js';
-import { fillNow, NEIS_URL } from './neis.js';
+import { fillNow, NEIS_URL, PRACTICE_URLS } from './neis.js';
 
 function toast(tabId, text, ok) {
     // 화면 위쪽 프레임에 잠깐 보였다 사라지는 알림 (보내졌는지 바로 알 수 있게)
@@ -76,7 +76,7 @@ ensureAlarm();
 let polling = false;
 chrome.alarms.onAlarm.addListener(async alarm => {
     if (alarm.name !== 'desk-fill' || polling) return;
-    const tabs = await chrome.tabs.query({ url: NEIS_URL });
+    const tabs = await chrome.tabs.query({ url: [NEIS_URL, ...PRACTICE_URLS] });
     if (!tabs.length) return;
     polling = true;
     try { await fillNow({ auto: true, toast }); } catch (e) { /* 업무 데스크가 꺼져 있거나 연결 전: 다음 차례에 다시 */ } finally { polling = false; }

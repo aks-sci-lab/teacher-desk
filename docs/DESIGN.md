@@ -405,3 +405,10 @@
 - 입력 방식(`web/js/aidock-files.js`): 채팅창에서 `Ctrl+V` 파일 붙여넣기(윈도우 탐색기에서 복사한 파일), 채팅창 위로 끌어다 놓기(Drag & Drop), `📎 파일` 단추(최대 5개, 파일당 50MB 이하). 붙인 파일은 칩으로 남아 이어서 질문할 때도 계속 참고하며 `✕` 나 `⟲ 새 대화` 로 비움.
 - 추출(`POST /api/ai/chat/extract`, `RAW_PATHS` 로 원본 바이트 전송, `sidechat.extract_attachment`): 엑셀(`.xlsx`, `desk/xlsx.py` 시트별 빈 줄·뒤 빈 칸 정리)·PDF(`pypdf`)·한글(`.hwp`/`.hwpx`)·워드(`.docx`)·CSV·텍스트(`.txt`/`.md`/`.html`)를 디스크·DB 에 저장하지 않고 메모리에서만 읽음. 사진·그림은 여기서 받지 않음(사진 읽기는 LM Studio 전용 규칙 유지).
 - 개인정보·참고 방식: 파일이 1개라도 붙어 있으면 반드시 업무자료 AI(`POST /api/ai/chat` → `sidechat.ask` → `ai.mask_names` → `ai.ask`)로만 보내 학생 이름·개인정보를 가림(일반 질문/외부 AI 우회 불가). 예산(LM Studio 6,000자 · CLI/API 16,000자)보다 긴 파일은 앞부분 45%(표 머리글·개요) + 질문 낱말이 든 줄을 추려 붙임. 한글 편집기 칸 도움([빈칸 채우기] 등)에도 첨부 파일이 함께 전달됨.
+
+## 나이스 자동 입력 1단계: 구조 진단·가짜 연습 화면·연습 모드 (0.6.81, 확장 0.3.2)
+- 절대 원칙: 저장·제출 단추는 절대 자동으로 누르지 않고, 보안 프로그램 우회·로그인 자동화도 하지 않는다.
+- 로컬 연습 화면 허용 범위(`desk/neisfill.py` `is_practice`·`is_allowed_target`, `browser-extension/neis.js`): 실제 나이스(`*.neis.go.kr`) 외에는 `127.0.0.1`/`localhost` 의 `/neis-practice.html` 한 경로만 허용하며, 업무 데스크 본 화면(`/`, `/index.html`, `/api/*`)은 계속 거절. `web/neis-practice.html` 은 가짜 학생 5명만 들어 있는 독립 HTML 이며 `__DESK_TOKEN__` 이나 업무 데스크 API 호출을 포함하지 않는다.
+- 개인정보 차단 구조 진단(`inspectNeisStructure`, `diagnoseTab`): 4세대 나이스(eXBuilder6 그리드·가상 스크롤·맞춤 콤보박스·동적 ID·키보드 보안 힌트)를 파악하되 `.value`, `td` 본문 글자, `<select>` 선택지 글자(학생 이름 포함 가능)는 절대 읽지 않고(선택지는 `optionCount` 숫자만), 제목·열 제목·이름표도 전화번호·주민번호·이메일 패턴을 자동 가림(`scrub`).
+- 연습 모드(`dry_run: true`): `fillFields(entries, { dryRun: true })` 는 `value`·`checked`·`textContent` 를 바꾸지 않고 `click`/`focus`/`dispatchEvent` 도 호출하지 않으며, 칸 위치·이름표·선택지 존재 여부만 검증해 초록 점선 테두리·말풍선·`[표시 지우기]` 막대만 표시한다. 실제 나이스에 넣기 전 100% 무변경 위치 확인용.
+

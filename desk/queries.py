@@ -187,7 +187,7 @@ def search(db, q, limit=30):
     if not terms:
         return {"items": [], "events": [], "passes": [], "students": []}
     w, a = _terms_where(["title", "body", "summary", "doc_numbers", "category", "file_path"], terms)
-    items = db.query("SELECT id, source, title, received_at, category, status FROM items "
+    items = db.query("SELECT id, source, title, received_at, category, status, summary FROM items "
                      f"WHERE {w} ORDER BY received_at DESC LIMIT ?", (*a, limit))
     w, a = _terms_where(["e.text", "e.category", "e.date", "i.title"], terms)
     events = db.query(f"SELECT {EVENT_COLS} FROM events e LEFT JOIN items i ON i.id = e.item_id "
