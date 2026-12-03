@@ -22,6 +22,7 @@ from desk.db import DB
 from desk.bell import LessonBell
 from desk.scheduler import Scheduler
 from desk.power import KeepAwake
+from desk.coolpower import CoolPower, queue_busy
 from desk.server import App, apply_update, serve
 from desk.telegram import Bot
 from desk.watcher import Watcher
@@ -157,6 +158,11 @@ def run(args, config, db):
     cloud.start()      # 드라이브: 5분마다 잠금 표시·10분마다 바뀐 것 올림 (켠 경우만)
     awake = KeepAwake(config)   # 앱이 켜진 동안 PC 가 저절로 절전에 들어가지 않게 (설정 keep_awake, 0.6.28)
     awake.start()
+    from desk.cloudsync import paused
+    cool_power = CoolPower(   # 0.6.108 쿨메신저 자동 켜기·끄기 (설정 cool_power, 기본 끔). 이 PC 의 쿨메신저라 읽기 전용 중에도 함
+        config, busy=lambda: queue_busy(bot), log=db.log,
+        notify=lambda text: None if paused() else bot.send(text))   # 못 했을 때만 텔레그램 (연결한 경우)
+    cool_power.start_loop()
     db.log("업무 데스크 시작")
     try:
         httpd.serve_forever()
@@ -165,6 +171,7 @@ def run(args, config, db):
     finally:
         app.item_ai.stop()
         awake.stop()
+        cool_power.stop_loop()
         scheduler.stop()
         watcher.stop()
         bot.stop()

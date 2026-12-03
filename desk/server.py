@@ -1149,6 +1149,26 @@ def get_cool(app, q, body):
             "path": app.config["coolmessenger_path"]}
 
 
+@api("GET", "/api/cool/power")
+def get_cool_power(app, q, body):
+    """쿨메신저 자동 켜기·끄기 상태 (0.6.108): 찾은 실행 파일 위치·마지막으로 한 일. 아무것도 켜거나 끄지 않음."""
+    from . import coolpower
+    return coolpower.status(app.config)
+
+
+@api("POST", "/api/cool/power/test")
+def post_cool_power_test(app, q, body):
+    """[지금 켜 보기]·[지금 꺼 보기] (0.6.108): 정한 시각과 같은 방법으로 한 번. 오늘 한 것으로 치지 않음."""
+    from . import coolpower
+    action = body.get("action")
+    if action not in ("start", "stop"):
+        raise ApiError(400, "켜기·끄기 중 하나를 고르세요")
+    if os.name != "nt":
+        raise ApiError(400, "윈도우 PC 에서만 할 수 있습니다")
+    power = coolpower.CoolPower(app.config, busy=lambda: coolpower.queue_busy(app.bot), log=app.db.log)
+    return {"message": power.run_now(action)}
+
+
 @api("POST", "/api/cool/check")
 def post_cool_check(app, q, body):
     name = text_field(body.get("name"), "쿨메신저 이름", 60)

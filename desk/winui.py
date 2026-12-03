@@ -93,6 +93,8 @@ if IS_WINDOWS:
                                            ctypes.POINTER(ctypes.c_size_t)]
     kernel32.QueryFullProcessImageNameW.argtypes = [wintypes.HANDLE, wintypes.DWORD, wintypes.LPWSTR,
                                                     ctypes.POINTER(wintypes.DWORD)]
+    user32.GetWindow.argtypes = [wintypes.HWND, wintypes.UINT]
+    kernel32.K32EnumProcesses.argtypes = [ctypes.POINTER(wintypes.DWORD), wintypes.DWORD, ctypes.POINTER(wintypes.DWORD)]
 
 
 def need_windows():
@@ -141,6 +143,77 @@ def exe_of(pid):
         return ""
     finally:
         kernel32.CloseHandle(h)
+
+
+def exe_path_of(pid):
+    """프로세스 번호 → 실행 파일 전체 경로 (읽기만, 못 열면 "")."""
+    h = kernel32.OpenProcess(0x1000, False, pid)   # PROCESS_QUERY_LIMITED_INFORMATION
+    if not h:
+        return ""
+    try:
+        buf = ctypes.create_unicode_buffer(1024)
+        size = wintypes.DWORD(1024)
+        return buf.value if kernel32.QueryFullProcessImageNameW(h, 0, buf, ctypes.byref(size)) else ""
+    finally:
+        kernel32.CloseHandle(h)
+
+
+def processes(exe_name):
+    """exe_name 으로 켜져 있는 프로세스 [(번호, 전체 경로)] — 이 PC 의 프로세스 목록을 읽기만 함 (0.6.108)."""
+    need_windows()
+    n = 4096
+    while True:
+        arr = (wintypes.DWORD * n)()
+        got = wintypes.DWORD()
+        if not kernel32.K32EnumProcesses(arr, ctypes.sizeof(arr), ctypes.byref(got)):
+            return []
+        count = got.value // ctypes.sizeof(wintypes.DWORD)
+        if count < n:
+            break
+        n *= 2
+    out = []
+    for pid in arr[:count]:
+        if pid:
+            path = exe_path_of(pid)
+            if path and os.path.basename(path).lower() == exe_name.lower():
+                out.append((pid, path))
+    return out
+
+
+def file_version(path):
+    """실행 파일의 파일 버전 '5.75.80.2' (읽기만, 없으면 "")."""
+    if not IS_WINDOWS:
+        return ""
+    ver = ctypes.WinDLL("version")
+    size = ver.GetFileVersionInfoSizeW(str(path), None)
+    if not size:
+        return ""
+    buf = ctypes.create_string_buffer(size)
+    if not ver.GetFileVersionInfoW(str(path), 0, size, buf):
+        return ""
+    ptr, n = ctypes.c_void_p(), wintypes.UINT()
+    if not ver.VerQueryValueW(buf, "\\", ctypes.byref(ptr), ctypes.byref(n)) or n.value < 16:
+        return ""
+    ms, ls = struct.unpack_from("<II", ctypes.string_at(ptr.value, 16), 8)   # VS_FIXEDFILEINFO: 서명·구조 버전 다음
+    return f"{ms >> 16}.{ms & 0xFFFF}.{ls >> 16}.{ls & 0xFFFF}"
+
+
+WM_COMMAND = 0x0111
+
+
+def post_command(hwnd, command_id):
+    """창에 메뉴 명령(WM_COMMAND)을 보내기만 함 (메뉴에서 그 항목을 고른 것과 같음)."""
+    return bool(hwnd) and bool(user32.PostMessageW(hwnd, WM_COMMAND, command_id, 0))
+
+
+def owner(hwnd):
+    """창의 주인 창 (GW_OWNER, 없으면 None)."""
+    return user32.GetWindow(hwnd, GW_OWNER) or None
+
+
+def post_close(hwnd):
+    """창에 '닫아 주세요'(WM_CLOSE) 를 보내기만 함 (그 프로그램이 스스로 닫음, 강제로 끝내지 않음)."""
+    return close_window(hwnd)
 
 
 def top_windows(exe_name, visible_only=True):
