@@ -176,3 +176,91 @@ export function lineEdge(doc, pos, end) {
 export function same(a, b) {
     return !!a && !!b && a.sec === b.sec && a.para === b.para && a.off === b.off && J(a.cell) === J(b.cell);
 }
+
+// 0.6.84 한글 조합 미리 보기(.hwp-compose)의 서식을 커서 자리 글자 모양(fontFamily) +
+// 바로 옆 SVG <text> 의 실제 렌더 스타일과 일치시킴
+export function composeStyleCss({ left = '0px', top = '0px', height = 14, cp = null, svgSample = null } = {}) {
+    const props = cp || {};
+    const sv = svgSample || {};
+    const h = Number(height) || 14;
+    const svgSize = parseFloat(sv.fontSize);
+    const fs = Number.isFinite(svgSize) && svgSize > 0
+        ? Math.round(svgSize * 10) / 10
+        : props.fontSize
+            ? Math.round((props.fontSize / 100) * (96 / 72) * 10) / 10
+            : Math.round(h * 0.8);
+    const rawFamily = (sv.fontFamily || props.fontFamily || props.fontName || '').trim();
+    const family = rawFamily
+        ? (rawFamily.includes(',') ? rawFamily : `${JSON.stringify(rawFamily)},"맑은 고딕","함초롬바탕",sans-serif`)
+        : '';
+    const svgWeight = String(sv.fontWeight || '').trim().toLowerCase();
+    const weight = props.bold
+        ? '700'
+        : (svgWeight && svgWeight !== 'normal' && svgWeight !== '400' ? svgWeight : '');
+    const italic = props.italic || String(sv.fontStyle || '').toLowerCase() === 'italic';
+    const svgColor = (sv.fill || '').trim();
+    const validColor = c => /^#[0-9a-f]{3,8}$/i.test(c) || /^rgba?\(/i.test(c);
+    const color = validColor(svgColor) ? svgColor : (validColor(props.textColor || '') ? props.textColor : '');
+    const ls = (sv.letterSpacing || '').trim();
+    return [
+        `left:${left}`,
+        `top:${top}`,
+        `height:${h}px`,
+        `line-height:${h}px`,
+        `font-size:${fs}px`,
+        weight ? `font-weight:${weight}` : '',
+        italic ? 'font-style:italic' : '',
+        props.underline ? 'text-decoration:underline' : '',
+        color ? `color:${color}` : '',
+        family ? `font-family:${family}` : '',
+        ls && ls !== 'normal' && ls !== '0px' ? `letter-spacing:${ls}` : '',
+    ].filter(Boolean).join(';');
+}
+
+export function sampleNearestSvgStyle(pageInner, x, y, h) {
+    if (!pageInner || typeof pageInner.querySelectorAll !== 'function') return null;
+    const svg = pageInner.querySelector('svg');
+    if (!svg) return null;
+    const cy = (Number(y) || 0) + (Number(h) || 14) / 2;
+    const cx = Number(x) || 0;
+    const yTol = Math.max(Number(h) || 14, 18);
+    let best = null;
+    let bestScore = Infinity;
+    for (const node of svg.querySelectorAll('text')) {
+        if (!(node.textContent || '').trim()) continue;
+        let bx, by, bw, bh;
+        try {
+            const b = node.getBBox();
+            bx = b.x; by = b.y; bw = b.width; bh = b.height;
+        } catch {
+            bx = parseFloat(node.getAttribute('x'));
+            by = parseFloat(node.getAttribute('y')) - (Number(h) || 14);
+            bw = 0; bh = Number(h) || 14;
+        }
+        if (!Number.isFinite(bx) || !Number.isFinite(by)) continue;
+        const midY = by + bh / 2;
+        const dy = Math.abs(midY - cy);
+        if (dy > yTol) continue;
+        const rightEdge = bx + bw;
+        // 커서 바로 왼쪽(직전 글자)에 가장 높은 우선순위
+        const dx = cx >= rightEdge ? (cx - rightEdge) : (cx < bx ? (bx - cx) + 20 : 0);
+        const score = dy * 4 + dx;
+        if (score < bestScore) {
+            bestScore = score;
+            best = node;
+        }
+    }
+    if (!best) return null;
+    const target = best.querySelector('tspan:last-of-type') || best;
+    const cs = typeof getComputedStyle === 'function' ? getComputedStyle(target) : null;
+    const attr = k => target.getAttribute(k) || best.getAttribute(k) || '';
+    return {
+        fontFamily: attr('font-family') || cs?.fontFamily || '',
+        fontWeight: attr('font-weight') || cs?.fontWeight || '',
+        fontStyle: attr('font-style') || cs?.fontStyle || '',
+        fontSize: attr('font-size') || cs?.fontSize || '',
+        fill: attr('fill') || cs?.fill || '',
+        letterSpacing: attr('letter-spacing') || cs?.letterSpacing || '',
+    };
+}
+

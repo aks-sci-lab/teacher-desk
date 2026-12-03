@@ -8,12 +8,13 @@ import { bindDropZone } from './filedrag.js';
 const MAX_FILES = 5;
 const MAX_BYTES = 50 * 1024 * 1024;
 const ACCEPT = '.xlsx,.pdf,.hwp,.hwpx,.docx,.csv,.txt,.md,.html,.htm';
+const FORM_EXT = /\.(?:hwp|hwpx|docx)$/i;
 const ICON = { 엑셀: '📊', PDF: '📕', 한글: '📝', 워드: '📘', CSV: '📊', 텍스트: '📄', 웹: '🌐' };
 
-export function createChatFiles({ dock, question, onChange, onStatus, onAttach }) {
+export function createChatFiles({ dock, question, onChange, onStatus, onAttach, onUseAsForm }) {
     const bar = el('div.dock-attach-bar', { hidden: true });
     const dropBanner = el('div.dock-drop-banner', { hidden: true }, '📎 파일을 여기에 놓으면 함께 참고해요 (윈도우 탐색기 · 앱 파일 탐색기 모두 가능)');
-    const items = [];   // [{ id, name, kind, chars, truncated, text, loading? }]
+    const items = [];   // [{ id, name, kind, chars, truncated, text, loading?, rawFile?, deskPath? }]
     let seq = 0;
 
     function render() {
@@ -27,6 +28,15 @@ export function createChatFiles({ dock, question, onChange, onStatus, onAttach }
                 el('span.dock-attach-ico', it.loading ? '⏳' : (ICON[it.kind] || '📎')),
                 el('span.dock-attach-name', it.name),
                 !it.loading && el('span.dock-attach-meta', `${it.chars.toLocaleString()}자`),
+                !it.loading && onUseAsForm && FORM_EXT.test(it.name) && (it.rawFile || it.deskPath) && el('button.dock-attach-form', {
+                    type: 'button',
+                    title: '이 파일의 원본 모양 그대로 AI 와 대화하며 칸 채우기',
+                    onclick: () => {
+                        const target = { rawFile: it.rawFile, deskPath: it.deskPath, name: it.name };
+                        remove(it.id);
+                        onUseAsForm(target);
+                    },
+                }, '양식으로'),
                 el('button', {
                     type: 'button', title: '첨부 빼기', 'aria-label': `${it.name} 첨부 빼기`,
                     onclick: () => remove(it.id),
@@ -48,14 +58,14 @@ export function createChatFiles({ dock, question, onChange, onStatus, onAttach }
         onChange?.();
     }
 
-    async function addWithLoader(name, loadFn) {
+    async function addWithLoader(name, loadFn, extra = {}) {
         const existingIdx = items.findIndex(x => x.name === name);
         if (existingIdx < 0 && items.length >= MAX_FILES) {
             onStatus?.(`파일은 한 번에 최대 ${MAX_FILES}개까지 붙일 수 있어요.`);
             return;
         }
         const id = ++seq;
-        const placeholder = { id, name, kind: '', chars: 0, text: '', loading: true };
+        const placeholder = { id, name, kind: '', chars: 0, text: '', loading: true, ...extra };
         if (existingIdx >= 0) items.splice(existingIdx, 1, placeholder);
         else items.push(placeholder);
         render();
@@ -66,7 +76,7 @@ export function createChatFiles({ dock, question, onChange, onStatus, onAttach }
             const r = await loadFn();
             const idx = items.findIndex(x => x.id === id);
             if (idx < 0) return;   // 읽는 중에 사용자가 뺐음
-            items[idx] = { id, name: r.name, kind: r.kind, chars: r.chars, truncated: !!r.truncated, text: r.text, loading: false };
+            items[idx] = { id, name: r.name, kind: r.kind, chars: r.chars, truncated: !!r.truncated, text: r.text, loading: false, ...extra };
             render();
             onChange?.();
             onStatus?.(`📎 ${r.name} (${r.kind}, ${r.chars.toLocaleString()}자) 준비됨`);
@@ -88,13 +98,14 @@ export function createChatFiles({ dock, question, onChange, onStatus, onAttach }
         await addWithLoader(file.name, async () => {
             const bytes = new Uint8Array(await file.arrayBuffer());
             return api.postBytes('/api/ai/chat/extract', { name: file.name }, bytes);
-        });
+        }, FORM_EXT.test(file.name) ? { rawFile: file } : {});
     }
 
     async function addDeskFile(file) {
         if (!file || !file.path) return;
         const name = file.name || file.path.split('/').pop() || file.path;
-        await addWithLoader(name, () => api.post('/api/ai/chat/extract-path', { path: file.path }));
+        await addWithLoader(name, () => api.post('/api/ai/chat/extract-path', { path: file.path }),
+            FORM_EXT.test(name) ? { deskPath: file.path } : {});
     }
 
     async function addFiles(fileList) {

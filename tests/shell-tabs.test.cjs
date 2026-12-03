@@ -20,7 +20,8 @@ function makeNode(tag = 'div') {
         scrollTop: 0,
         scrollWidth: 100,
         clientWidth: 100,
-        style: { setProperty() {} },
+        dataset: {},
+        style: { setProperty() {}, removeProperty() {} },
         classList: {
             add: (...xs) => xs.forEach(x => classes.add(x)),
             remove: (...xs) => xs.forEach(x => classes.delete(x)),
@@ -35,6 +36,10 @@ function makeNode(tag = 'div') {
             for (const k of kids.flat(Infinity)) {
                 if (k == null || k === false) continue;
                 if (typeof k === 'object') {
+                    if (k.parentElement) {
+                        const prev = k.parentElement.children.indexOf(k);
+                        if (prev >= 0) k.parentElement.children.splice(prev, 1);
+                    }
                     k.parentElement = node;
                     node.children.push(k);
                 } else {
@@ -191,4 +196,77 @@ test('0.6.77 background 옵션은 현재 화면을 바꾸지 않고 문서 탭�
     const titles = Array.from(vm.runInContext("Array.from(document.getElementById('tab-list').children, c => c.title)", context));
     assert.deepEqual(titles, ['문서 작성', '가.hwpx', '나.hwpx']);
 });
+
+test('0.6.85 메뉴 편집(menuList · setMenuOn · setMenusHidden · moveMenuStep · setMenuLabel · resetMenus)', () => {
+    const { context } = setup();
+    vm.runInContext(`
+        registerView({ id: 'brief', icon: '', label: '브리핑', noSide: true, renderSide() {}, open() {} });
+        registerView({ id: 'calendar', icon: '', label: '달력', noSide: true, renderSide() {}, open() {} });
+        registerView({ id: 'files', icon: '', label: '파일 탐색기', noSide: true, renderSide() {}, open() {} });
+        registerView({ id: 'search', icon: '', label: '찾기', noSide: true, renderSide() {}, open() {} });
+        registerView({ id: 'settings', icon: '', label: '설정', bottom: true, noSide: true, renderSide() {}, open() {} });
+        orderViews(['brief', 'calendar', 'files', 'search', 'settings']);
+    `, context);
+
+    // 1) search 는 위쪽 검색 칸 고정이라 menuList 에서 제외
+    const ids0 = Array.from(vm.runInContext('menuList().map(m => m.id)', context));
+    assert.deepEqual(ids0, ['brief', 'calendar', 'files', 'settings']);
+
+    // 2) 메뉴 끄기·설정 고정 보호
+    vm.runInContext(`setMenuOn('calendar', false); setMenuOn('settings', false);`, context);
+    assert.equal(vm.runInContext("views.get('calendar').button.classList.contains('menu-off')", context), true);
+    assert.equal(vm.runInContext("views.get('settings').button.classList.contains('menu-off')", context), false);
+
+    // 3) 순서 옮기기 (files 를 위로 한 칸) + 이름 바꾸기
+    vm.runInContext(`moveMenuStep('files', -1); setMenuLabel('files', '내 자료');`, context);
+    const ids1 = Array.from(vm.runInContext('menuList().map(m => m.id)', context));
+    assert.deepEqual(ids1, ['brief', 'files', 'calendar', 'settings']);
+    assert.equal(vm.runInContext("menuList().find(m => m.id === 'files').label", context), '내 자료');
+
+    // 4) 일괄 숨기기 및 기본값 복원
+    vm.runInContext(`setMenusHidden(['calendar', 'files', 'settings']);`, context);
+    assert.equal(vm.runInContext("menuList().filter(m => m.on).map(m => m.id).join(',')", context), 'brief,settings');
+    vm.runInContext(`resetMenus();`, context);
+    assert.deepEqual(Array.from(vm.runInContext('menuList().map(m => m.id)', context)), ['brief', 'calendar', 'files', 'settings']);
+    assert.equal(vm.runInContext("menuList().every(m => m.on)", context), true);
+    assert.equal(vm.runInContext("menuList().find(m => m.id === 'files').label", context), '파일 탐색기');
+});
+
+test('0.6.86 작업 탭은 기능별로 분류돼 문서 작성에 수신함·검색 탭이 섞이지 않고 week 은 달력 주간 모드로 열림', () => {
+    const { context } = setup();
+    let calOpenedWith = null;
+    context.recordCalMode = m => { calOpenedWith = m; };
+    vm.runInContext(`
+        registerView({ id: 'inbox', icon: '', label: '수신함', noSide: true, renderSide() {},
+            open: () => openTab({ id: 'inbox-home', title: '수신함', menu: true, render() {} }) });
+        registerView({ id: 'documents', icon: '', label: '문서 작성', noSide: true, renderSide() {},
+            open: () => openTab({ id: 'documents', title: '문서 작성', menu: true, render() {} }) });
+        registerView({ id: 'search', icon: '', label: '검색', noSide: true, renderSide() {},
+            open: () => openTab({ id: 'search', title: '검색', menu: true, render() {} }) });
+        registerView({ id: 'calendar', icon: '', label: '달력', noSide: true, renderSide() {},
+            open: mode => { recordCalMode(mode || 'month'); openTab({ id: 'calendar', title: '달력', menu: true, render() {} }); } });
+        showView('search');
+        openTab({ id: 'search-sub', title: '검색 상세', render() {} });
+        openTab({ id: 'item-1', title: '지금 교육과정 위원회 있습니다', view: 'inbox', render() {} });
+        showView('documents');
+        openTab({ id: 'hwpedit-1', title: '새 문서.hwpx', view: 'documents', render() {} });
+    `, context);
+
+    // 문서 작성에서는 문서 작성 + 새 문서.hwpx 만 보임 (검색·수신함 탭은 숨김)
+    assert.equal(vm.runInContext("tabs.get('search-sub').head.hidden", context), true);
+    assert.equal(vm.runInContext("tabs.get('item-1').head.hidden", context), true);
+    assert.equal(vm.runInContext("tabs.get('hwpedit-1').head.hidden", context), false);
+
+    // 수신함으로 가면 item-1 만 보이고 hwpedit-1·search-sub 는 숨김
+    vm.runInContext(`showView('inbox');`, context);
+    assert.equal(vm.runInContext("tabs.get('item-1').head.hidden", context), false);
+    assert.equal(vm.runInContext("tabs.get('hwpedit-1').head.hidden", context), true);
+    assert.equal(vm.runInContext("tabs.get('search-sub').head.hidden", context), true);
+
+    // showView('week') 는 통합된 calendar 의 'week' 모드로 열림
+    vm.runInContext(`showView('week');`, context);
+    assert.equal(vm.runInContext('currentView', context), 'calendar');
+    assert.equal(calOpenedWith, 'week');
+});
+
 

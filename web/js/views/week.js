@@ -83,13 +83,14 @@ export function openSchoolEdits() {
     });
 }
 
-function render(pane, tab) {
+export function renderWeek(pane, tab, { modeSwitch = null } = {}) {
     const move = n => () => { start = addDays(start, n * 7); tab.rerender(); };
     const setDays = n => () => { days = n; try { localStorage.setItem(KEY, String(n)); } catch { /* 저장 못 해도 화면은 그대로 */ } tab.rerender(); };
     const body = el('div', el('div.muted', '불러오는 중…'));
     const last = addDays(start, days - 1);
     pane.append(
         el('div.cal-head',
+            modeSwitch,
             el('h1', `${dayLabel(start, false)} ~ ${dayLabel(last, false)}`),
             el('button.btn.small', { onclick: move(-1) }, '◀ 이전 주'),
             el('button.btn.small', { onclick: () => { start = monday(planDay()); tab.rerender(); } }, thisWeekLabel()),
@@ -130,9 +131,5 @@ function render(pane, tab) {
 }
 
 export function openWeek() {
-    openTab({ id: 'week', title: '주간 계획', menu: true, wide: true, render });
+    import('./calendar.js').then(m => m.openCalendar('week'));
 }
-
-registerView({ id: 'week', icon: '🗓', label: '주간 계획', noSide: true, renderSide() {}, open: openWeek });
-
-on('data-changed', () => findTab('week')?.rerender());

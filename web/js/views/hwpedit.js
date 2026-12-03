@@ -895,6 +895,7 @@ class Editor {
 
     flushTyping(updateUi = false) {
         clearTimeout(this.typingTimer);
+        if (this.composing) { this.scheduleAfterTyping(); return; }
         if (!this.doc || !this.pageCache) return;
         let dirty = false;
         if (this.hasDeferred) {
@@ -928,7 +929,7 @@ class Editor {
         clearTimeout(this.staleTimer);
         this.staleTimer = setTimeout(() => {
             if (!this.doc || !this.pageCache) return;
-            if (Date.now() - (this.editAt || 0) < 300) return this.laterPages();   // 아직 치는 중
+            if (this.composing || Date.now() - (this.editAt || 0) < 300) return this.laterPages();   // 아직 치는 중·조합 중
             const p = this.pageCache.findIndex(c => c.stale);
             if (p < 0) return;
             const c = this.pageCache[p];
@@ -1309,21 +1310,26 @@ class Editor {
 
     downloadCopy() { download(new Blob([this.bytes()]), this.src.name.replace(/(\.hwpx?)$/i, '_고침$1')); }
 
-    // ---- 커서로 바로 쓰기 + 드래그 범위 고르기 (0.6.56 · 0.6.67) ----
+    // ---- 커서로 바로 쓰기 + 드래그 범위 고르기 (0.6.56 · 0.6.67 · 0.6.84) ----
     setupIme() {
         const ime = this.ime = el('textarea.hwp-ime', { 'aria-label': '문서에 글 쓰기', spellcheck: false, autocomplete: 'off' });
-        let composing = false;
-        const clearLater = () => setTimeout(() => { if (!composing) ime.value = ''; }, 0);
-        ime.addEventListener('compositionstart', () => { composing = true; });
+        this.composing = false;
+        const clearLater = () => setTimeout(() => { if (!this.composing) ime.value = ''; }, 0);
+        ime.addEventListener('compositionstart', () => {
+            this.composing = true;
+            clearTimeout(this.typingTimer);
+            this.readComposeStyle();
+        });
         ime.addEventListener('compositionupdate', e => this.showCompose(e.data || ''));
         ime.addEventListener('compositionend', e => {
-            composing = false;
+            this.composing = false;
             this.showCompose('');
             if (e.data) this.typeText(e.data);
+            ime.value = '';
             clearLater();
         });
         ime.addEventListener('input', e => {
-            if (e.isComposing || composing) return;
+            if (e.isComposing || this.composing) return;
             if (e.inputType === 'insertText' && e.data) this.typeText(e.data);
             clearLater();
         });
@@ -1346,7 +1352,7 @@ class Editor {
             if (txt) e.clipboardData?.setData('text/plain', txt);
             this.deleteSel();
         });
-        ime.addEventListener('blur', () => { this.flushTyping(true); this.pane.querySelector('.hwp-caret')?.classList.add('off'); });
+        ime.addEventListener('blur', () => { this.composing = false; this.showCompose(''); this.flushTyping(true); this.pane.querySelector('.hwp-caret')?.classList.add('off'); });
         ime.addEventListener('focus', () => this.pane.querySelector('.hwp-caret')?.classList.remove('off'));
         this.pane.append(ime);
     }
@@ -1552,22 +1558,19 @@ class Editor {
         }
     }
 
-    // 한글 조합 중인 글자 미리 보기 (커서 자리의 진하게·기울임·밑줄·색·크기 그대로)
+    // 한글 조합 중인 글자 미리 보기 (커서 자리의 글자 모양 + 바로 옆 SVG 글꼴·굵기·크기·색 그대로, 0.6.84)
     showCompose(t) {
         this.pane.querySelector('.hwp-compose')?.remove();
         if (!t || !this.caretEl) return;
-        const c = this.caretEl, h = parseFloat(c.style.height) || 14;
-        const cp = this.composeProps || {};
-        const fs = cp.fontSize ? Math.round((cp.fontSize / 100) * (96 / 72) * 10) / 10 : Math.round(h * 0.8);
-        const st = [
-            `left:${c.style.left}`, `top:${c.style.top}`, `height:${h}px`, `line-height:${h}px`,
-            `font-size:${fs}px`,
-            cp.bold ? 'font-weight:700' : '',
-            cp.italic ? 'font-style:italic' : '',
-            cp.underline ? 'text-decoration:underline' : '',
-            /^#[0-9a-f]{6}$/i.test(cp.textColor || '') ? `color:${cp.textColor}` : '',
-            cp.fontName ? `font-family:${JSON.stringify(cp.fontName)},"함초롬바탕","Batang",serif` : '',
-        ].filter(Boolean).join(';');
+        const c = this.caretEl;
+        const x = parseFloat(c.style.left) || 0;
+        const y = parseFloat(c.style.top) || 0;
+        const h = parseFloat(c.style.height) || 14;
+        const svgSample = C.sampleNearestSvgStyle(c.parentElement, x, y, h);
+        const st = C.composeStyleCss({
+            left: c.style.left, top: c.style.top, height: h,
+            cp: this.composeProps, svgSample,
+        });
         c.parentElement.append(el('span.hwp-compose', { style: st }, t));
     }
 
@@ -1585,6 +1588,7 @@ class Editor {
             const s = this.slotOf(this.caret);   // Enter 로 새 문단에 오면 '고른 곳'도 그 문단으로
             if (s && s.key !== this.cur) this.select(s.key);
         }
+        this.readComposeStyle();
         this.drawSelection();
         this.drawCaret(true);
     }
