@@ -10,6 +10,7 @@
 import { api } from '../api.js';
 import { el, clear, guarded, toast } from '../ui.js';
 import { saveSettings } from '../store.js';
+import { rulesPanel } from './tidyrules-ui.js';
 
 function dateText(ts) {
     if (!ts) return '';
@@ -61,7 +62,9 @@ export function renderTidy(box, opts = {}) {
             card('source', '받은 파일·맨 위 파일', s ? `${s.inbox}개` : '…', '쪽지·공문 번호로 들어갈 곳 제안'),
             card('auto', '새 파일 자동 정리', a ? (a.on ? '켜짐' : '꺼짐') : '…',
                 a ? `최근 7일 ${a.recent.filter(r => r.state === 'moved').length}개 옮김` : ''),
-            card('split', '한꺼번에 나누기·분류 폴더 목록', '종류·달·주제·AI', '하위 폴더로 나눠 옮기기'));
+            card('split', '한꺼번에 나누기·분류 폴더 목록', '종류·달·주제·AI', '하위 폴더로 나눠 옮기기'),
+            card('dups', '중복 파일 격리·삭제', '하나만 남기기', '나머지는 격리 폴더로 (색인 제외)'),
+            card('rules', '정리 규칙 키우기', '채팅으로 다듬기', '마음에 든·안 든 점을 말해 주세요'));
     };
 
     // ---------- 미리보기 만들기·옮기기 ----------
@@ -188,6 +191,28 @@ export function renderTidy(box, opts = {}) {
     };
 
     // ---------- 새 파일 자동 정리 ----------
+    // ---------- 0.6.93 AI 가 정한 위치 승인 ----------
+    const drawPending = (a) => {
+        const list = a.pending || [];
+        if (!list.length) return null;
+        const chosen = new Set(list.map(r => r.id));
+        const act = (path, ok) => guarded(async () => {
+            const ids = [...chosen];
+            if (!ids.length) { toast('고른 파일이 없습니다'); return; }
+            const r = await api.post(path, { ids });
+            toast(ok ? `${r.done}개를 옮겼습니다${r.skipped ? ` (건너뜀 ${r.skipped}개: 그 사이 바뀌었거나 없음)` : ''}` : `${r.done}개는 제자리에 두겠습니다`);
+            info = await api.get('/api/tidy?fresh=1'); draw();
+        });
+        return el('div.card.td-card.td-pending',
+            el('h4', `🤖 AI 가 정한 위치 — 승인을 기다리는 파일 ${list.length}개`),
+            el('p.small.muted', 'AI 가 고른 폴더는 마음대로 옮기지 않고 여기서 물어봅니다. 체크한 파일만 옮기고, 승인하지 않은 파일은 제자리에 두며 다시 묻지 않습니다. (낱말·출처로 정한 파일은 바로 옮깁니다)'),
+            list.map(r => el('label.td-dir',
+                el('input', { type: 'checkbox', checked: true, onchange: e => { if (e.target.checked) chosen.add(r.id); else chosen.delete(r.id); } }),
+                el('span', `${r.src.split('/').pop()}  →  ${r.dst.split('/').slice(0, -1).join(' › ')}`))),
+            el('div.td-start', el('button.btn.primary', { onclick: act('/api/tidy/auto/approve', true) }, '체크한 파일 옮기기'),
+                el('button.btn', { onclick: act('/api/tidy/auto/reject', false) }, '체크한 파일은 옮기지 않기')));
+    };
+
     const drawAuto = () => {
         const a = info.auto;
         const toggle = el('input', { type: 'checkbox', checked: a.on, onchange: guarded(async e => {
@@ -204,6 +229,7 @@ export function renderTidy(box, opts = {}) {
         });
         const moved = a.recent;
         return [
+            drawPending(a),
             el('div.td-head', el('h3', '새 파일 자동 정리'), el('label.td-switch', toggle, el('span', a.on ? '켜짐' : '꺼짐'))),
             el('p.muted.td-p', '업무 폴더 맨 위에 새로 저장하거나 끌어다 놓은 파일을 1분 안에 학년도 › 분류 폴더로 옮깁니다. ',
                 '같은 문서의 다른 판이 있는 폴더 → 같은 쪽지·공문 번호 → 폴더 목록 낱말 → AI(파일 이름만) 순서로 정하고, 모르면 \'받은 파일\' 에 둡니다. ',
@@ -238,6 +264,75 @@ export function renderTidy(box, opts = {}) {
         ];
     };
 
+    // ---------- 0.6.93 중복 파일 격리 · 삭제(휴지통) ----------
+    let dups = null, found = null;
+    const drawDups = () => {
+        const out = [el('div.td-head', el('h3', '중복 파일 격리·삭제'),
+            el('span.muted', '내용이 똑같은 파일은 하나만 남기고 나머지를 업무 폴더 안 \'_중복격리\' 로 옮깁니다. 격리한 파일은 색인·정리·검색에서 빠지고, 지우지 않아서 [되돌리기] 됩니다.'))];
+        const find = guarded(async () => {
+            busy = true; draw();
+            try { dups = await api.post('/api/tidy/dups', {}); } finally { busy = false; draw(); }
+        });
+        out.push(el('div.td-start', el('button.btn.primary', { disabled: busy, onclick: find }, busy ? '찾는 중…' : '중복 파일 찾기'),
+            el('span.muted', '크기가 같은 파일만 내용을 읽어 비교합니다 (내려받지 않은 클라우드 파일은 건드리지 않음)')));
+        if (dups) {
+            if (!dups.groups.length) out.push(el('div.empty', '내용이 똑같은 파일이 없습니다 👍'));
+            else {
+                const keep = dups.groups.map(g => g.keep);
+                const on = dups.groups.map(() => true);
+                const go = el('button.btn.primary', { disabled: busy });
+                const count = () => { go.textContent = `고른 ${on.filter(Boolean).length}묶음 격리하기`; };
+                count();
+                go.onclick = guarded(async () => {
+                    const picks = dups.groups.map((g, i) => on[i] ? { keep: keep[i], drop: g.files.filter(f => f.path !== keep[i]).map(f => f.path) } : null).filter(Boolean);
+                    if (!picks.length) { toast('고른 묶음이 없습니다'); return; }
+                    const r = await api.post('/api/tidy/dups/quarantine', { picks });
+                    toast(`${r.done}개를 격리했습니다${r.skipped ? ` (건너뜀 ${r.skipped}개: 내용이 달라졌거나 없음)` : ''}`);
+                    dups = null; info = await api.get('/api/tidy?fresh=1'); draw();
+                });
+                out.push(el('p.small', `${dups.groups.length}묶음 · 읽어 비교한 파일 ${dups.checked}개${dups.skipped ? ` · 읽지 않은 파일 ${dups.skipped}개` : ''}`));
+                dups.groups.forEach((g, i) => out.push(el('div.card.td-card',
+                    el('label.td-dir', el('input', { type: 'checkbox', checked: true, onchange: e => { on[i] = e.target.checked; count(); } }),
+                        el('b', `${g.files[0].name} 외 ${g.files.length - 1}개 · ${sizeText(g.size)}`)),
+                    g.files.map(f => el('label.td-dir',
+                        el('input', { type: 'radio', name: `dup${i}`, checked: f.path === g.keep, onchange: () => { keep[i] = f.path; } }),
+                        el('span', `${f.path.split('/').join(' › ')}`), ' ', el('span.muted.small', dateText(f.mtime)))),
+                    el('p.small.muted', '● 표시한 파일을 남기고 나머지를 격리합니다. 남길 파일은 바꿀 수 있어요.'))));
+                out.push(go);
+            }
+        }
+        out.push(el('h4.td-h4', '파일 삭제 (휴지통으로)'),
+            el('p.small.muted', '이름 낱말로 찾아 고른 파일을 업무 폴더 안 \'_정리휴지통\' 으로 옮깁니다. 영구 삭제가 아니며 [되돌리기] 됩니다.'));
+        const q = el('input', { type: 'text', placeholder: '파일 이름 낱말 (여러 개면 띄어 쓰기)' });
+        const list = el('div');
+        const search = guarded(async () => {
+            found = (await api.post('/api/tidy/trash/find', { query: q.value })).files;
+            drawFound();
+        });
+        const drawFound = () => {
+            clear(list);
+            if (!found) return;
+            if (!found.length) { list.append(el('p.muted', '찾은 파일이 없습니다')); return; }
+            const chosen = new Set();
+            const go = el('button.btn.small', { disabled: true }, '고른 파일 휴지통으로');
+            go.onclick = guarded(async () => {
+                const r = await api.post('/api/tidy/trash', { paths: [...chosen] });
+                toast(`${r.done}개를 휴지통 폴더로 옮겼습니다${r.skipped ? ` (건너뜀 ${r.skipped}개)` : ''}`);
+                found = null; info = await api.get('/api/tidy?fresh=1'); draw();
+            });
+            list.append(...found.map(f => el('label.td-dir',
+                el('input', { type: 'checkbox', onchange: e => { if (e.target.checked) chosen.add(f.path); else chosen.delete(f.path); go.disabled = !chosen.size; go.textContent = `고른 ${chosen.size}개 휴지통으로`; } }),
+                el('span', f.path.split('/').join(' › ')))), go);
+        };
+        q.onkeydown = e => { if (e.key === 'Enter') search(); };
+        out.push(el('div.td-start', q, el('button.btn.small', { onclick: search }, '찾기')), list);
+        return out;
+    };
+
+    const drawRules = () => [el('div.td-head', el('h3', '정리 규칙 키우기'),
+        el('span.muted', '채팅으로 의견을 주면 AI 가 폴더별 낱말 규칙을 고칠 제안을 합니다. AI 채팅창에서 "정리 규칙 …" 이라고 써도 됩니다.')),
+        rulesPanel({ onChange: () => refreshInfo() })];
+
     const drawHistory = () => {
         const h = (info?.history || []).slice(0, 5);
         if (!h.length) return null;
@@ -251,11 +346,13 @@ export function renderTidy(box, opts = {}) {
         if (!info) { clear(body, el('p.muted', '불러오는 중…')); return; }
         if (!info.folder) { clear(body, el('div.empty', "먼저 위 '📁 폴더와 태그' 에서 업무 폴더를 고르세요")); return; }
         const parts = section === 'versions' ? drawVersions() : section === 'source' ? drawSource()
-            : section === 'folder' ? drawFolder() : section === 'split' ? (split ||= splitPanel(() => refreshInfo())) : drawAuto();
+            : section === 'folder' ? drawFolder() : section === 'dups' ? drawDups() : section === 'rules' ? (rulesView ||= drawRules())
+            : section === 'split' ? (split ||= splitPanel(() => refreshInfo())) : drawAuto();
         clear(body, parts);
         hist.replaceWith(hist = drawHistory() || el('span'));
     };
     let hist = el('span');
+    let rulesView = null;
     let split = null;   // 한꺼번에 나누기 칸 (고친 폴더 목록·고른 방식이 다른 칸에 갔다 와도 남게 한 번만 만듦)
     const refreshInfo = guarded(async () => { info = await api.get('/api/tidy?fresh=1'); draw(); });
 

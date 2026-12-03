@@ -11,6 +11,7 @@ import { openForm as openPassForm } from './views/passes.js';
 import { openAbsenceForm, openAbsence } from './views/absence.js';
 import { openDocuments } from './views/documents.js';
 import { openFiles } from './views/files.js';
+import { rulesPanel } from './views/tidyrules-ui.js';
 
 const TYPES = ['질병', '출석인정', '기타', '미인정'];
 const REASON = { 질병: '질병(병결)', 출석인정: '출석인정', 기타: '기타', 미인정: '미인정' };
@@ -28,7 +29,7 @@ const day = iso => {
 // ctx: { done(text) — 실행 결과를 대화 기록에 남김, scroll() }
 export function actionCard(plan, ctx) {
     const make = { event: eventCard, todo: todoCard, cool: coolCard, absence: absenceCard, pass: passCard,
-        fileorg: fileorgCard, doc: docCard }[plan.kind];
+        fileorg: fileorgCard, doc: docCard, tidyrules: tidyrulesCard }[plan.kind];
     return make ? make(plan, ctx) : null;
 }
 
@@ -271,6 +272,13 @@ function fileorgCard(plan, ctx) {
         }
         throw new Error('시간이 오래 걸려 기다리기를 멈췄습니다. 파일 정리 화면에서 확인해 주세요.');
     });
+    return c.node;
+}
+
+// ---------------------------------------------------------------- 🧹 정리 규칙 키우기 (0.6.93)
+function tidyrulesCard(plan, ctx) {
+    const c = card('🧹 파일 정리 규칙 다듬기', el('p.small.muted', '의견을 보내면 AI 가 규칙을 고칠 제안을 하고, [이대로 적용] 을 눌러야 바뀝니다.'),
+        rulesPanel({ compact: true, initial: plan.text }));
     return c.node;
 }
 

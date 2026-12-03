@@ -2280,3 +2280,13 @@ body.desk-file-dragging #app.dock-float #dock-rail .dock-rail-tab { background: 
 
 
 
+
+/* 0.6.93 정리 규칙 키우기·AI 분류 승인·중복 격리 */
+.tr-panel { display: flex; flex-direction: column; gap: 8px; }
+.tr-panel textarea { width: 100%; font: inherit; padding: 8px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--surface); resize: vertical; }
+.tr-btns { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.tr-diff, .tr-say { padding: 8px 10px; border-radius: 8px; background: var(--surface-2, rgba(0,0,0,.04)); }
+.tr-diff ul { margin: 4px 0 4px 18px; padding: 0; }
+.tr-rules { white-space: pre-wrap; margin: 6px 0 0; font: inherit; font-size: var(--t-sm); }
+.tr-h { font-size: var(--t-sm); }
+.td-pending { border: 1px solid var(--line-strong); }

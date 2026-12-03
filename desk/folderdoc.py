@@ -25,7 +25,7 @@ from contextlib import contextmanager
 from datetime import date, datetime
 from pathlib import Path
 
-from . import ai, applog, docs, docwrite, formfill
+from . import ai, applog, docs, docwrite, fileorg, formfill
 
 SUPPORTED = tuple(docs.SUPPORTED) + (".docx",)
 SKIP_PREFIX = ("~$", ".")          # 오피스 임시 잠금 파일, 숨은 파일
@@ -115,7 +115,9 @@ def scan(folder):
         try:
             if not p.is_file():
                 continue
-        except OSError:
+            if any(part in fileorg.EXCLUDED_DIRS for part in p.relative_to(folder).parts[:-1]):
+                continue   # 0.6.93 격리한 중복 파일·휴지통은 색인에 넣지 않음
+        except (OSError, ValueError):
             continue
         if p.name.startswith(SKIP_PREFIX) or p.suffix.lower() not in SUPPORTED:
             skipped += 1

@@ -528,7 +528,7 @@ def get_tidy(app, q, body):
             pass
     return {"folder": root, "summary": tidy.summary(app.db, app.fileorg, fresh=bool(q.get("fresh"))),
             "auto": {"on": bool(app.config["fileorg_auto"]), "dirs": app.auto_tidy.dirs(), "all_dirs": dirs[:300],
-                     "recent": app.auto_tidy.recent(), "options": _tidy_options(app)},
+                     "recent": app.auto_tidy.recent(), "options": _tidy_options(app), "pending": app.auto_tidy.pending()},
             "history": app.fileorg.history(), "ai_enabled": bool(app.config["ai_enabled"]),
             "can_open": hasattr(os, "startfile")}
 
@@ -628,3 +628,149 @@ def post_tidy_open(app, q, body):
     else:
         os.startfile(str(p))  # noqa: S606 — 업무 폴더 안 파일만
     return {"ok": True}
+
+
+# ---------------- 0.6.93 정리 규칙 키우기·AI 분류 승인·삭제(휴지통) ----------------
+def _image_bytes(v):
+    import base64
+    if not v:
+        return None
+    if not isinstance(v, str):
+        raise ApiError(400, "사진이 잘못되었습니다")
+    raw = v.split(",", 1)[1] if v.startswith("data:") and "," in v else v
+    try:
+        data = base64.b64decode(raw, validate=False)
+    except ValueError:
+        raise ApiError(400, "사진을 읽지 못했습니다")
+    if not data or len(data) > 8 * 1024 * 1024:
+        raise ApiError(400, "사진은 8MB 까지입니다")
+    return data
+
+
+@api("GET", "/api/tidyrules")
+def get_tidyrules(app, q, body):
+    from .. import tidy, tidyrules
+    tidy.ensure_schema(app.db)
+    return {"rules": tidyrules.rules_text(app.fileorg), "history": tidyrules.history(app.db),
+            "feedback": tidyrules.feedback_rows(app.db), "pending": app.auto_tidy.pending(),
+            "ai_enabled": bool(app.config["ai_enabled"])}
+
+
+@api("POST", "/api/tidyrules/propose")
+def post_tidyrules_propose(app, q, body):
+    """선생님의 말(+사진)로 정리 규칙을 고칠 제안. 규칙은 아직 안 바뀜 (미리 세어 본 영향과 함께)."""
+    from .. import tidyrules
+    text = body.get("text")
+    if text is not None and not isinstance(text, str):
+        raise ApiError(400, "글이 잘못되었습니다")
+    image = _image_bytes(body.get("image"))
+    names = [s["name"] for s in app.db.students()]
+
+    def image_ask(prompt, system, max_tokens, data):   # 사진은 이 PC 의 LM Studio 로만
+        base = app.config["ai_base"]
+        ai.check_local(base)
+        return ai.ask(base, ai.local_model(app.config), prompt, system=system, max_tokens=max_tokens, db=app.db, images=[data])
+    try:
+        ask = app.folderdoc.ask_factory() if not image else None
+        return tidyrules.propose(app.db, app.fileorg, text or "", ask, names, image_ask=image_ask, image=image)
+    except (fileorg.OrgError, folderdoc.FolderDocError, ai.AIError) as e:
+        raise ApiError(400, str(e))
+
+
+@api("POST", "/api/tidyrules/apply")
+def post_tidyrules_apply(app, q, body):
+    from .. import tidyrules
+    try:
+        return tidyrules.apply(app.db, app.fileorg, str(body.get("id", "")))
+    except fileorg.OrgError as e:
+        raise ApiError(400, str(e))
+
+
+@api("POST", "/api/tidyrules/undo")
+def post_tidyrules_undo(app, q, body):
+    from .. import tidyrules
+    try:
+        return tidyrules.undo(app.db, app.fileorg, body.get("id") or None)
+    except fileorg.OrgError as e:
+        raise ApiError(400, str(e))
+
+
+@api("POST", "/api/tidyrules/feedback")
+def post_tidyrules_feedback(app, q, body):
+    from .. import tidyrules
+    try:
+        tidyrules.record_feedback(app.db, str(body.get("kind", "")), str(body.get("text", "")))
+    except fileorg.OrgError as e:
+        raise ApiError(400, str(e))
+    return {"ok": True}
+
+
+def _ids(body):
+    ids = body.get("ids")
+    if not isinstance(ids, list) or not ids or not all(isinstance(i, int) for i in ids):
+        raise ApiError(400, "고른 파일이 없습니다")
+    return ids
+
+
+@api("POST", "/api/tidy/auto/approve")
+def post_tidy_auto_approve(app, q, body):
+    """AI 가 정한 위치 승인 → 옮김."""
+    try:
+        return app.auto_tidy.approve(_ids(body))
+    except fileorg.OrgError as e:
+        raise ApiError(400, str(e))
+
+
+@api("POST", "/api/tidy/auto/reject")
+def post_tidy_auto_reject(app, q, body):
+    try:
+        return app.auto_tidy.reject(_ids(body))
+    except fileorg.OrgError as e:
+        raise ApiError(400, str(e))
+
+
+@api("POST", "/api/tidy/trash/find")
+def post_tidy_trash_find(app, q, body):
+    from .. import tidyrules
+    try:
+        return {"files": tidyrules.find_files(app.fileorg, str(body.get("query", "")))}
+    except fileorg.OrgError as e:
+        raise ApiError(400, str(e))
+
+
+@api("POST", "/api/tidy/trash")
+def post_tidy_trash(app, q, body):
+    """고른 파일을 업무 폴더 안 휴지통 폴더로 (영구 삭제 아님, 정리 기록에서 되돌리기)."""
+    paths = body.get("paths")
+    if not isinstance(paths, list) or not paths or not all(isinstance(p, str) for p in paths):
+        raise ApiError(400, "지울 파일을 고르세요")
+    try:
+        return app.auto_tidy.trash(paths)
+    except fileorg.OrgError as e:
+        raise ApiError(400, str(e))
+
+
+@api("POST", "/api/tidy/dups")
+def post_tidy_dups(app, q, body):
+    """내용이 똑같은 파일 묶음 찾기 (크기가 같은 것만 내용을 읽어 비교, 파일은 안 건드림)."""
+    from .. import tidy
+    try:
+        root = tidy._root(app.fileorg)
+    except fileorg.OrgError as e:
+        raise ApiError(400, str(e))
+    return tidy.find_duplicates(root)
+
+
+@api("POST", "/api/tidy/dups/quarantine")
+def post_tidy_dups_quarantine(app, q, body):
+    """묶음마다 남길 파일 하나만 두고 나머지를 `_중복격리` 로 (색인·정리 대상에서 빠짐, 되돌리기 가능)."""
+    picks = body.get("picks")
+    ok = isinstance(picks, list) and picks and all(
+        isinstance(p, dict) and isinstance(p.get("keep"), str) and isinstance(p.get("drop"), list)
+        and all(isinstance(d, str) for d in p["drop"]) for p in picks)
+    if not ok:
+        raise ApiError(400, "남길 파일과 격리할 파일을 고르세요")
+    try:
+        return app.auto_tidy.quarantine(picks)
+    except fileorg.OrgError as e:
+        raise ApiError(400, str(e))

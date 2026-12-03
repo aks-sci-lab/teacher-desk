@@ -34,6 +34,8 @@ P_ABSENCE = re.compile(r"결석계|결석\s*처리|결석\s*신고")
 P_ABS_TYPE = [("출석인정", re.compile(r"인정결|출석\s*인정|공결")), ("미인정", re.compile(r"미인정|무단")),
               ("질병", re.compile(r"병결|질병|아파|아픔|병원|감기|독감|장염|코로나")), ("기타", re.compile(r"기타결|기타"))]
 P_FILEORG = re.compile(r"(?:파일|폴더)(?:(?!쪽지|일정|할\s*일).){0,20}정리")
+# 0.6.93 정리 규칙 키우기: '정리 규칙 …' · '분류 규칙 …' 에 마음에 듦·안 듦·바꿔 달라는 말 (일 시키기 끝말이 없어도 알아들음)
+P_TIDYRULE = re.compile(r"(?:정리|분류)\s*(?:규칙|기준)")
 P_DOC = re.compile(r"보고서|회의록|계획서|계획안|안내문|가정\s*통신문|통신문|기안문?|결과\s*보고|협조\s*요청|공문\s*(?:초안|작성)|문서|초안|서식|양식에\s*맞춰")
 P_DOC_DO = re.compile(r"(?:써|작성해|작성|만들어|초안\s*(?:써|잡아|만들어))\s*(?:줘|주세요|줄래|봐)?\s*[.!~]*\s*$")
 P_TG_COOL = re.compile(r"^\s*(?:쿨\s*메신저\s*)?쪽지\s+([가-힣]{2,5})\s+(\S.*)$", re.S)
@@ -298,6 +300,8 @@ def plan(db, config, text, today=None, item=None):
     opened = plan_open(first)
     if opened:
         return opened
+    if P_TIDYRULE.search(text) and not P_ASK.search(text):
+        return {"kind": "tidyrules", "text": text[:1500], "warn": []}
     if not is_command(text) and not P_TG_COOL.match(text) and not (P_TG_PASS.match(first) and assist.intent(first)):
         return None   # '쪽지 김철수 내용'·'7번 조퇴 1시 30분' 같은 텔레그램 모양은 끝말 없이도
     for fn in (lambda: plan_absence(db, text, today, config), lambda: plan_pass(db, text, today),
