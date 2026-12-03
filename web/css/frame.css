@@ -129,6 +129,7 @@ body:not(.dev) #bottom, body:not(.dev) #split-bottom { display: none !important;
 #activity-bottom .act .ico { display: grid; width: auto; height: auto; background: none; }
 #activity-bottom .act .lbl { display: none; }
 #activity-bottom .act.on { background: var(--accent-soft); }
+.act.menu-off, #activity-bottom .act.menu-off { display: none !important; }
 
 /* ---------- 목록 칸 · 탭 · 작업 칸 ---------- */
 #side { background: var(--surface); border-right: 1px solid var(--line); }

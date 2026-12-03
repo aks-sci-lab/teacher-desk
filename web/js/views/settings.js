@@ -4,7 +4,7 @@
 import { api } from '../api.js';
 import { icon } from '../icons.js';
 import { el, clear, toast, guarded, download } from '../ui.js';
-import { registerView, openTab, findTab, on, toggleLayoutMode, menuList, setMenuOn } from '../shell.js';
+import { registerView, openTab, findTab, on, toggleLayoutMode, menuList, setMenuOn, setMenusHidden, moveMenuStep, setMenuLabel, resetMenus } from '../shell.js';
 import { store, loadState, saveSettings } from '../store.js';
 import { openAI } from './ai.js';
 import { checkUpdate, startUpdate } from '../update.js';
@@ -544,10 +544,97 @@ function advanced(...children) {
 
 const onOff = v => (v ? '켜짐' : '꺼짐');
 
+const MENU_DESC = {
+    brief: '오늘 일정·할 일·새 공문 한눈에 보기',
+    inbox: '쿨메신저 쪽지·에듀파인 공문 수신함',
+    calendar: '학사일정·개인 일정 달력',
+    timetable: '내 시간표·수업 교체·공동 빈 시간',
+    classroom: '우리 반 자리·제출물·상담 기록',
+    attendance: '조퇴·외출증, 결석계, 월간 출석부',
+    files: '업무 폴더 검색·미리 보기·정리 도우미',
+    documents: '한글 편집기·만든 문서 보관함',
+    curriculum: '교육과정 편제표·수강신청·반편성',
+    neisfill: '나이스 화면 구조 진단·입력 칸 채우기',
+    ai: 'AI 일반 질문·업무자료 요약',
+    settings: '앱 설정 (항상 표시)',
+};
+const ESSENTIAL_MENUS = new Set(['brief', 'inbox', 'calendar', 'files', 'documents', 'timetable', 'settings']);
+
+function menuEditorPanel() {
+    const wrap = el('div.set-menu-editor');
+    const draw = () => {
+        const list = menuList();
+        const topItems = list.filter(m => !m.bottom);
+        const botItems = list.filter(m => m.bottom);
+        const onCount = list.filter(m => m.on).length;
+        const rowOf = (m, idx, total) => {
+            const nameInput = el('input.set-menu-name', {
+                type: 'text', maxLength: 20, value: m.label, placeholder: m.defaultLabel,
+                'aria-label': `${m.defaultLabel} 메뉴 이름`,
+                onchange: e => {
+                    setMenuLabel(m.id, e.target.value);
+                    draw();
+                    toast('메뉴 이름을 바꿨습니다', 'info', 1400);
+                },
+            });
+            return el(`div.set-menu-row${m.on ? '' : '.off'}`,
+                el('label.check.set-menu-chk',
+                    el('input', {
+                        type: 'checkbox', checked: m.on, disabled: m.fixed,
+                        onchange: e => {
+                            setMenuOn(m.id, e.target.checked);
+                            draw();
+                            toast(`${m.label} 메뉴 ${e.target.checked ? '켬' : '끔'}`, 'info', 1400);
+                        },
+                    }),
+                    el('span.set-menu-ico', icon(m.id) || '')),
+                el('div.set-menu-info',
+                    nameInput,
+                    MENU_DESC[m.id] && el('span.small.muted', MENU_DESC[m.id])),
+                el('div.set-menu-order',
+                    !m.fixed && el('button.btn.small', {
+                        type: 'button', title: '앞으로 옮기기', disabled: idx === 0,
+                        onclick: () => { moveMenuStep(m.id, -1); draw(); },
+                    }, '▲'),
+                    !m.fixed && el('button.btn.small', {
+                        type: 'button', title: '뒤로 옮기기', disabled: idx === total - 1,
+                        onclick: () => { moveMenuStep(m.id, 1); draw(); },
+                    }, '▼'),
+                    m.fixed && el('span.small.muted', '항상 보임')));
+        };
+        clear(wrap,
+            el('div.row', { style: 'justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 6px; margin-bottom: 10px' },
+                el('span.small.muted', `전체 ${list.length}개 중 ${onCount}개 표시 중 · 체크를 끄면 위쪽 메뉴 막대에서 숨겨집니다 (저장된 자료는 그대로)`),
+                el('div.row', { style: 'gap: 6px' },
+                    el('button.btn.small', {
+                        type: 'button',
+                        onclick: () => { setMenusHidden([]); draw(); toast('모든 메뉴를 켰습니다', 'info', 1600); },
+                    }, '모두 켜기'),
+                    el('button.btn.small', {
+                        type: 'button',
+                        onclick: () => {
+                            const hide = list.filter(m => !ESSENTIAL_MENUS.has(m.id)).map(m => m.id);
+                            setMenusHidden(hide);
+                            draw();
+                            toast('핵심 메뉴만 남겼습니다 (원하는 메뉴를 추가로 켜세요)', 'info', 2400);
+                        },
+                    }, '필수만 남기기'),
+                    el('button.btn.small', {
+                        type: 'button',
+                        onclick: () => { resetMenus(); draw(); toast('메뉴 표시·순서·이름을 기본값으로 되돌렸습니다', 'info', 2000); },
+                    }, '기본값으로'))),
+            el('div.set-menu-list',
+                ...topItems.map((m, i) => rowOf(m, i, topItems.length)),
+                ...botItems.map((m, i) => rowOf(m, i, botItems.length))));
+    };
+    draw();
+    return wrap;
+}
+
 // 설정 묶음: 왼쪽 목록에 이름·지금 상태, 오른쪽에 내용
 const GROUPS = [
     {
-        id: 'general', icon: '🏫', title: '일반', desc: '학교·학급·담임 이름, 창 열기 방식, 사용할 메뉴',
+        id: 'general', icon: '🏫', title: '일반', desc: '학교·학급·담임 이름, 창 열기 방식, 학교 공통 설정',
         status: s => (s.school_name ? `${s.school_name}${s.grade && s.class_no ? ` ${s.grade}-${s.class_no}` : ''}` : '학교 정보 없음'),
         build: () => [
             el('div.grid2',
@@ -557,13 +644,6 @@ const GROUPS = [
                 textField('class_no', '반', '숫자만 (예: 3)', { placeholder: '예: 3', inputmode: 'numeric' })),
             checkField('app_window', '전용 창으로 열기 (권장)',
                 '주소창 없는 전용 창으로 엽니다. 끄면 기본 브라우저의 새 탭. 다음에 켤 때부터 적용.'),
-            item('사용할 메뉴 왼쪽 막대 숨기기',
-                el('div.field', el('span', '사용할 메뉴'),
-                    el('span.hint', '쓰지 않는 메뉴는 끄면 왼쪽 막대에서 숨겨집니다. 설정 메뉴는 항상 보입니다.')),
-                el('div.set-menus', menuList().map(m => el('label.check',
-                    el('input', { type: 'checkbox', checked: m.on, disabled: m.id === 'settings',
-                        onchange: e => { setMenuOn(m.id, e.target.checked); toast(`${m.label} 메뉴 ${e.target.checked ? '켬' : '끔'}`, 'info', 1500); } }),
-                    el('span', m.label))))),
             // 학교 공통 설정 파일 (0.5.92): 같은 학교 선생님께 나눠 줄 때
             item('학교 공통 설정 내보내기 불러오기 다른 선생님 나눠 주기 파일 시간표 학사일정 교시',
                 el('div.field', el('span', '학교 공통 설정 (다른 선생님께 나눠 주기)'),
@@ -571,6 +651,17 @@ const GROUPS = [
                 el('div.row',
                     el('button.btn.small', { type: 'button', onclick: () => openShareExport() }, '학교 공통 설정 내보내기'),
                     el('button.btn.small', { type: 'button', onclick: () => openShareImport() }, '학교 공통 설정 불러오기'))),
+        ],
+    },
+    {
+        id: 'menus', icon: '🧩', title: '메뉴 편집', desc: '필요한 기능만 위쪽 메뉴에 표시 · 순서·이름 바꾸기',
+        status: () => {
+            const list = menuList();
+            return `${list.length}개 중 ${list.filter(m => m.on).length}개 켜짐`;
+        },
+        build: () => [
+            item('메뉴 편집 사용할 메뉴 숨기기 켜기 끄기 순서 이름 위쪽 막대 교육과정 나이스 시간표 학급 출결',
+                menuEditorPanel()),
         ],
     },
     {

@@ -7,6 +7,7 @@ import { store } from './store.js';
 import { actionCard } from './aidock-actions.js';
 import { createDocScope } from './aidock-docs.js';
 import { createChatFiles } from './aidock-files.js';
+import { createChatForm } from './aidock-form.js';
 import { hasFileDrag } from './filedrag.js';
 
 const $ = id => document.getElementById(id);
@@ -24,6 +25,7 @@ const CONV_KEY = 'desk.dock.conv';
 let helper = null;
 let helperRender = null;
 let attachDeskFileImpl = null;
+let startFormChatImpl = null;
 export function setDockHelper(h) { helper = h; helperRender?.(); }
 
 // 편집기 칸 도움 질문 (업무자료 AI 로만 — 문서 글이라서). 답은 [칸에 넣기] 를 눌러야 문서에 들어감
@@ -146,12 +148,14 @@ function build() {
     const helperBox = el('div.dock-helper', { hidden: true });
     const status = el('span.dock-status.small.muted', { role: 'status' });
     let chatFiles = null;
+    let chatForm = null;
 
     const generalProvider = () => store.settings.ai_provider || 'claude_cli';
     const refresh = () => {
         const s = store.settings || {};
         const hasFiles = (chatFiles?.count() || 0) > 0;
-        const screen = withScreen.checked || withFolder.checked || hasFiles;   // 업무자료(화면·업무 폴더·첨부 파일)는 업무자료 AI 로만
+        const hasForm = !!chatForm?.isActive();
+        const screen = withScreen.checked || withFolder.checked || hasFiles || hasForm;   // 업무자료(화면·업무 폴더·첨부·양식)는 업무자료 AI 로만
         const g = generalProvider();
         if (screen) {
             const w = s.ai_work_provider || 'claude_cli';
@@ -162,10 +166,27 @@ function build() {
         where.classList.toggle('warn', screen && !s.ai_enabled);
         consentLabel.hidden = screen || !EXTERNAL.has(g);
     };
+    const showFormIntro = meta => {
+        if (!meta) return;
+        empty.hidden = true;
+        log.append(el('div.dock-msg.ai.dock-msg-card', chatForm.introCard(meta, {
+            onAsk: prompt => { question.value = prompt; ask(); },
+        })));
+        log.scrollTop = log.scrollHeight;
+    };
+    chatForm = createChatForm({
+        onChange: refresh,
+        onStatus: msg => { status.textContent = msg; },
+        onReady: showFormIntro,
+    });
     chatFiles = createChatFiles({
         dock, question, onChange: refresh,
         onStatus: msg => { status.textContent = msg; },
         onAttach: () => openDock({ hover: false, focus: false }),
+        onUseAsForm: async ({ rawFile, deskPath }) => {
+            if (rawFile) await chatForm.setFromOsFile(rawFile);
+            else if (deskPath) await chatForm.setFromDeskPath(deskPath);
+        },
     });
     attachDeskFileImpl = f => chatFiles.addDeskFile(f);
     withScreen.onchange = () => { remember(withScreen.checked); consent.checked = false; refresh(); };
@@ -305,13 +326,14 @@ function build() {
         if (!text || busy) return;
         if (chatFiles.loading()) { status.textContent = '첨부한 파일을 아직 읽는 중입니다. 잠시만 기다려 주세요.'; return; }
         const attachments = chatFiles.payload();
-        if (!attachments.length) {
+        const formMode = chatForm.isActive();
+        if (!attachments.length && !formMode) {
             busy = true;
             let found = false;
             try { found = await tryAction(text) || await tryFind(text); } finally { busy = false; }
             if (found) return;
         }
-        const screen = withScreen.checked || withFolder.checked || attachments.length > 0;
+        const screen = withScreen.checked || withFolder.checked || attachments.length > 0 || formMode;
         const g = generalProvider();
         if (!screen && EXTERNAL.has(g) && !consent.checked) {
             status.textContent = '외부 AI 로 보내기 전에 확인 칸을 체크하세요.';
@@ -321,7 +343,8 @@ function build() {
         }
         const shot = withScreen.checked ? screenText() : null;
         const sharedConvs = screen ? (docScope?.sharedConvIds() || []) : [];
-        const notes = [shot ? `📄 ${shot.title || '지금 화면'} 함께 보냄 (${shot.text.length.toLocaleString()}자${shot.full > shot.text.length ? ', 앞부분만' : ''})` : '',
+        const notes = [formMode ? `📝 양식: ${chatForm.current()?.name || ''}` : '',
+            shot ? `📄 ${shot.title || '지금 화면'} 함께 보냄 (${shot.text.length.toLocaleString()}자${shot.full > shot.text.length ? ', 앞부분만' : ''})` : '',
             attachments.length ? `📎 ${attachments.map(a => a.name).join(', ')}` : '',
             withFolder.checked ? '📁 업무 폴더 참고' : '',
             sharedConvs.length ? `🔗 관련 문서 대화 ${sharedConvs.length}개 참고` : ''].filter(Boolean).join(' · ');
@@ -336,14 +359,15 @@ function build() {
         send.disabled = true;
         status.textContent = '';
         try {
-            let answer, model = '', sources = [];
+            let answer, model = '', sources = [], formFill = null;
             if (screen) {
                 const history = turns.filter(t => t.screen).slice(-10).map(({ q, a }) => ({ q, a }));
                 const r = await api.post('/api/ai/chat', { question: text, screen: shot ? shot.text : '', view: shot ? shot.title : '',
-                    history, folder: withFolder.checked, shared_convs: sharedConvs, attachments });
+                    history, folder: withFolder.checked, shared_convs: sharedConvs, attachments, form_mode: formMode });
                 answer = r.text;
                 model = r.model;
                 sources = r.sources || [];
+                formFill = r.form_fill || null;
             } else if (g === 'browser') {
                 answer = await askBrowser(text, { progress: m => { pending.body.textContent = m; } });
             } else {
@@ -355,6 +379,11 @@ function build() {
             saveTurn(text, answer, { screen, note: [model, notes].filter(Boolean).join(' · ') });
             pending.node.classList.remove('wait');
             pending.body.textContent = answer;
+            if (formFill && formFill.items?.length) {
+                pending.node.append(chatForm.fillCard(formFill, {
+                    scroll: () => { log.scrollTop = log.scrollHeight; },
+                }));
+            }
             const h = target;
             if (h) {
                 const put = el('button.btn.small', { type: 'button', onclick: () => {
@@ -443,8 +472,18 @@ function build() {
             docScope.historyBox,
             chatFiles.dropBanner,
             log,
-            el('div.dock-input', helperBox, chatFiles.bar, el('div.dock-opts', screenLabel, folderLabel, consentLabel), where, question, chatFiles.input,
+            el('div.dock-input', helperBox, chatForm.bar, chatFiles.bar, el('div.dock-opts', screenLabel, folderLabel, consentLabel), where, question, chatFiles.input,
                 el('div.dock-send', chatFiles.pickBtn, status, send))));
+
+    startFormChatImpl = async ({ file, path, prompt, useScreen } = {}) => {
+        if (useScreen) { withScreen.checked = true; remember(true); }
+        if (store.settings?.folderdoc_folder) { withFolder.checked = true; remember(true, FOLDER_KEY); }
+        refresh();
+        if (file) await chatForm.setFromOsFile(file);
+        else if (path) await chatForm.setFromDeskPath(path);
+        if (prompt) { question.value = prompt; question.focus(); }
+    };
+    chatForm.loadExisting();
 
     // 탭이 바뀔 때 그 문서(또는 일반 대화)의 저장한 대화로 자동 전환
     let scopeKey = null;
@@ -613,3 +652,4 @@ const slide = (() => {
 
 export function openDock(opts = { focus: true }) { slide.open(opts); }
 export function attachDeskFile(file) { slide.open({ hover: false, focus: true }); attachDeskFileImpl?.(file); }
+export function startFormChat(opts = {}) { slide.open({ hover: false, focus: true }); return startFormChatImpl?.(opts); }
