@@ -39,6 +39,7 @@ export function renderTidy(box, opts = {}) {
     let plan = null;            // 지금 미리보기
     let result = null;          // 옮긴 결과 {moved, record, ...}
     let busy = false;
+    let busyText = '';          // 일하는 중에 보여 줄 안내 (미리보기·옮기기)
     const head = el('div.td-sum');
     const body = el('div.card.td-card');
 
@@ -70,7 +71,7 @@ export function renderTidy(box, opts = {}) {
     // ---------- 미리보기 만들기·옮기기 ----------
     const preview = guarded(async (kind) => {
         if (busy) return;
-        busy = true; result = null; draw();
+        busy = true; busyText = '분류 중… (끝날 때까지 잠시 기다려 주세요)'; result = null; draw();
         const asked = section;
         try {
             const p = await api.post('/api/tidy/preview', { kind, folder: opts.folder });
@@ -80,7 +81,7 @@ export function renderTidy(box, opts = {}) {
 
     const applyPlan = guarded(async (picks) => {
         if (busy || !plan) return;   // 두 번 눌러도 한 번만 (남길 판 고른 것이 기본값으로 돌아가지 않게)
-        busy = true; draw();
+        busy = true; busyText = '옮기는 중… (끝날 때까지 잠시 기다려 주세요)'; draw();
         try {
             result = await api.post('/api/tidy/apply', { id: plan.id, picks });
             toast(`${result.moved}개를 옮겼습니다${result.skipped_count ? ` (건너뜀 ${result.skipped_count}개)` : ''}`);
@@ -353,7 +354,7 @@ export function renderTidy(box, opts = {}) {
         const parts = section === 'versions' ? drawVersions() : section === 'source' ? drawSource()
             : section === 'folder' ? drawFolder() : section === 'dups' ? drawDups() : section === 'rules' ? (rulesView ||= drawRules())
             : section === 'split' ? (split ||= splitPanel(() => refreshInfo())) : drawAuto();
-        clear(body, parts);
+        clear(body, busy && el('p.muted', el('span.spin'), ` ${busyText}`), parts);
         hist.replaceWith(hist = drawHistory() || el('span'));
     };
     let hist = el('span');
@@ -430,7 +431,21 @@ function splitPanel(onMoved) {
             else if (r.plan) renderPlan(r.plan);
         }
     };
-    const previewBtn = el('button.btn.primary', { onclick: guarded(async () => {
+    const orgBusy = el('p.muted', { hidden: true });
+    let orgWorking = false;   // 미리보기·옮기기 요청이 도는 중 (두 번째 클릭은 보내지 않음)
+    // fn 이 끝날 때까지 단추를 잠그고 안내 문구를 보임 (끝나면 finally 에서 꼭 풀림)
+    const lockWhile = (getBtns, text, fn) => async () => {
+        if (orgWorking) return;
+        orgWorking = true;
+        const btns = getBtns();
+        btns.forEach(b => { b.disabled = true; });
+        orgBusy.hidden = false; clear(orgBusy, el('span.spin'), ` ${text}`);
+        try { await fn(); } finally {
+            orgWorking = false; orgBusy.hidden = true;
+            btns.forEach(b => { b.disabled = false; });
+        }
+    };
+    const previewBtn = el('button.btn.primary', { onclick: guarded(lockWhile(() => [previewBtn], '분류 중… (끝날 때까지 잠시 기다려 주세요)', async () => {
         if (orgMode.value === 'ai') {
             await api.post('/api/fileorg/preview', { mode: 'ai', recursive: orgRecursive.checked,
                 folders: aiFolders.value, by_year: byYear.checked });
@@ -440,14 +455,13 @@ function splitPanel(onMoved) {
         }
         renderPlan(await api.post('/api/fileorg/preview', { mode: orgMode.value, recursive: orgRecursive.checked,
             rules: orgMode.value === 'keyword' ? orgRules.value : undefined }));
-    }) }, '미리보기');
+    })) }, '미리보기');
     const renderPlan = p => {
         plan = p;
         const notes = [plan.unsure ? `AI 가 자신 없어 그대로 둔 파일 ${plan.unsure}개` : '',
             plan.recent ? `최근 고친 파일 ${plan.recent}개는 그대로` : ''].filter(Boolean).join(' · ');
         if (!plan.count) return clear(orgBox, el('div.empty', `옮길 파일이 없습니다 (그대로 둘 파일 ${plan.kept}개).` + (notes ? ` ${notes}` : '')));
-        const applyBtn = el('button.btn.primary', { onclick: guarded(async () => {
-            applyBtn.disabled = true;
+        const applyBtn = el('button.btn.primary', { onclick: guarded(lockWhile(() => [applyBtn, previewBtn], '옮기는 중… (끝날 때까지 잠시 기다려 주세요)', async () => {
             toast('파일을 옮기는 중입니다…');
             const r = await api.post('/api/fileorg/apply', { id: plan.id });
             plan = null;
@@ -455,7 +469,7 @@ function splitPanel(onMoved) {
                 r.skipped_count > 0 && el('p.small', `건너뜀 ${r.skipped_count}개 (열려 있거나 미리보기 뒤 바뀐 파일): `
                     + r.skipped.slice(0, 5).map(x => `${x.file} — ${x.why}`).join(' · ')));
             await onMoved();
-        }) }, `${plan.count}개 옮기기`);
+        })) }, `${plan.count}개 옮기기`);
         clear(orgBox,
             el('p', el('b', `${plan.mode_name}: 파일 ${plan.count}개를 옮깁니다`), ` (그대로 둘 파일 ${plan.kept}개) · `,
                 plan.groups.map(([g, n]) => `📁 ${g} ${n}개`).join(' · ')),
@@ -474,7 +488,7 @@ function splitPanel(onMoved) {
         el('label.check', orgRecursive, el('span', '하위 폴더 안 파일도'),
             el('span.hint', '끄면 폴더 바로 아래 흩어진 파일만 옮깁니다 (지금 있는 하위 폴더 구조는 그대로)')),
         aiBox,
-        el('div.row', { style: 'margin: 8px 0' }, previewBtn), orgBox,
+        el('div.row', { style: 'margin: 8px 0' }, previewBtn), orgBusy, orgBox,
         el('h4.td-h4', '분류 폴더 목록'),
         el('p.small.muted', '새 파일 자동 정리·받은 파일 제안·AI 분류가 모두 이 목록 안에서만 들어갈 곳을 고릅니다. 실제 쓰는 폴더 이름으로 고쳐 주세요.'),
         aiFolders,
