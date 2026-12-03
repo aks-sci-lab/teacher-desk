@@ -4,7 +4,8 @@
 // - 오른쪽: 고정 미리 보기 칸(요약 · 본문 앞부분 · 비슷한 파일 · 태그 편집, 좁은 화면에서는 접기/펴기 가능).
 // - '비슷한 파일 → 모두 보기' 는 화면 이동 없이 팝업으로 표시.
 import { api } from '../api.js';
-import { el, clear, guarded, toast } from '../ui.js';
+import { el, clear, guarded, toast, modal } from '../ui.js';
+import { showMenu } from '../ctxmenu.js';
 import { registerView, openTab, on } from '../shell.js';
 import { renderTidy } from './tidy.js';
 import { openHwpEditor } from './hwpedit.js';
@@ -270,6 +271,84 @@ export function openFiles(opts = {}) {
                 await loadFiles();
             });
 
+            // ---------- 오른쪽 클릭 메뉴 (0.6.94): 열기·이름 바꾸기·옮기기·휴지통·복사 ----------
+            const afterChange = async () => { memo.files.clear(); memo.folders = null; selectedPath = null; selectedFile = null; await reload(); };
+            const askRename = f => {
+                const input = el('input.rn-input', { type: 'text', value: f.name, maxlength: 150, 'aria-label': '새 파일 이름' });
+                const m = modal({ title: '파일 이름 바꾸기', body: el('div',
+                    el('p.small.muted', '같은 폴더 안에서 이름만 바뀝니다. 같은 이름 파일이 있으면 바꾸지 않아요. 정리 도우미 기록에서 되돌릴 수 있습니다.'), input),
+                    actions: [el('button.btn.primary', { type: 'button', onclick: guarded(async () => {
+                        const name = input.value.trim();
+                        if (!name || name === f.name) { m.close(); return; }
+                        const r = await api.post('/api/tidy/rename', { path: f.path, name });
+                        m.close(); toast('이름을 바꿨습니다'); await afterChange();
+                        if (r.suggest) askAfterRename(r);
+                    }) }, '바꾸기')] });
+                input.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); m.box.querySelector('.btn.primary').click(); } });
+                const dot = f.name.lastIndexOf('.');
+                setTimeout(() => { input.focus(); input.setSelectionRange(0, dot > 0 ? dot : f.name.length); }, 0);
+            };
+            // 이름을 바꾼 뒤 정리 규칙이 다른 폴더를 가리키면, 그대로 둘지 옮길지 선생님이 고름
+            const askAfterRename = r => {
+                const where = r.suggest.replace(/\//g, ' › ');
+                const m = modal({ title: '이 파일을 옮길까요?', backdropClose: false, body: el('div',
+                    el('p', `'${r.name}' 은(는) 정리 규칙으로는 '${where}' 폴더에 들어갈 파일입니다.`),
+                    el('p.small.muted', '[그대로 두기] 를 누르면 지금 자리에 두고 자동 정리도 이 파일은 건드리지 않습니다.')),
+                    actions: [] });
+                m.box.querySelector('.modal-body').append(el('div.tr-btns',
+                    el('button.btn.primary', { type: 'button', onclick: guarded(async () => {
+                        await api.post('/api/tidy/move-file', { path: r.path, dir: r.suggest });
+                        m.close(); toast('옮겼습니다'); await afterChange();
+                    }) }, `'${where}' 로 옮기기`),
+                    el('button.btn', { type: 'button', onclick: () => m.close() }, '그대로 두기')));
+            };
+            const askMove = f => {
+                const dirs = [''];
+                const walk = ns => { for (const n of ns || []) { dirs.push(n.path); walk(n.children); } };
+                walk(tree?.folders);
+                const sel = el('select', { 'aria-label': '옮길 폴더', size: 10, style: 'width:100%' },
+                    dirs.map(d => el('option', { value: d, disabled: d === (f.dir || ''), selected: false }, d ? d.replace(/\//g, ' › ') : '(업무 폴더 맨 위)')));
+                const m = modal({ title: `'${f.name}' 옮기기`, body: el('div',
+                    el('p.small.muted', '업무 폴더 안의 있는 폴더로만 옮깁니다. 같은 이름 파일이 있으면 옮기지 않고, 정리 도우미 기록에서 되돌릴 수 있어요. 옮긴 것은 다음 정리 규칙 제안에 참고됩니다.'), sel),
+                    actions: [el('button.btn.primary', { type: 'button', onclick: guarded(async () => {
+                        if (sel.selectedIndex < 0) { toast('옮길 폴더를 고르세요'); return; }
+                        await api.post('/api/tidy/move-file', { path: f.path, dir: sel.value });
+                        m.close(); toast('옮겼습니다'); await afterChange();
+                    }) }, '여기로 옮기기')] });
+            };
+            const askTrash = f => {
+                const m = modal({ title: '휴지통으로 보내기', body: el('div',
+                    el('p', `'${f.name}' 을(를) 업무 폴더 안 '_정리휴지통' 폴더로 옮깁니다.`),
+                    el('p.small.muted', '진짜로 지우지 않아요. 정리 도우미 기록에서 되돌릴 수 있고, 휴지통 폴더는 검색·색인에서 빠집니다.')),
+                    actions: [el('button.btn.danger', { type: 'button', onclick: guarded(async () => {
+                        await api.post('/api/tidy/trash', { paths: [f.path] });
+                        m.close(); toast('휴지통 폴더로 옮겼습니다'); await afterChange();
+                    }) }, '휴지통으로')] });
+            };
+            const copyText = async (t, what) => {
+                try { await navigator.clipboard.writeText(t); toast(`${what}을(를) 복사했습니다`); }
+                catch (e) { toast('복사하지 못했습니다. 브라우저가 막았을 수 있어요.'); }
+            };
+            const fileMenu = (f, isRecent) => e => {
+                e.preventDefault();
+                hideTip();
+                selectFile(f);
+                const win = !!state?.can_open;
+                showMenu(e.clientX, e.clientY, [
+                    { label: '열기 (앱 안에서)', onclick: () => openInApp(f)({ stopPropagation() {} }) },
+                    { label: '원래 프로그램으로 열기', disabled: !win, title: win ? '' : '윈도우에서만 됩니다', onclick: () => openNative(f)({ stopPropagation() {} }) },
+                    { label: '탐색기에서 위치 보기', disabled: !win, title: win ? '' : '윈도우에서만 됩니다', onclick: () => openFile(f.path, true)({ stopPropagation() {} }) },
+                    '-',
+                    { label: '이름 바꾸기', onclick: () => askRename(f) },
+                    { label: '다른 폴더로 옮기기…', onclick: () => askMove(f) },
+                    { label: '휴지통으로 보내기…', danger: true, onclick: () => askTrash(f) },
+                    '-',
+                    { label: '파일 이름 복사', onclick: () => copyText(f.name, '파일 이름') },
+                    { label: '폴더 안 경로 복사', onclick: () => copyText(f.path, '경로') },
+                    ...(isRecent ? ['-', { label: '열어본 목록에서 빼기', onclick: () => dropRecent(f.path)({ stopPropagation() {} }) }] : []),
+                ]);
+            };
+
             // ---------- 가운데: 2줄 파일 목록 (이름 + 아래 1줄 요약 + 날짜, 호버 시 전체 파일 이름 말풍선) ----------
             const fileRow = (f, past, optsRow = {}) => {
                 const isRecent = !!optsRow.recent;
@@ -286,6 +365,7 @@ export function openFiles(opts = {}) {
                 const row = el(`div.fl2-row${selectedPath === f.path ? '.selected' : ''}`, {
                     onclick: () => { hideTip(); selectFile(f); },
                     ondblclick: openNative(f),
+                    oncontextmenu: fileMenu(f, isRecent),
                     onmouseenter: e => nameTip.show(f, e.currentTarget),
                     onmouseleave: hideTip,
                 },

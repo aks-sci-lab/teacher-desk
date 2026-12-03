@@ -193,6 +193,16 @@ def _index(db, root, files=None):
     return out
 
 
+def _clean_name(n):
+    """새 파일 이름 검사: 비어 있지 않고, 폴더 구분·윈도우에서 못 쓰는 글자 없음."""
+    n = str(n or "").strip()
+    if not n or len(n) > 150:
+        raise TidyError("파일 이름을 1~150글자로 적어 주세요")
+    if re.search(r'[\\/:*?"<>|\x00-\x1f]', n) or n.endswith(".") or n in (".", ".."):
+        raise TidyError('파일 이름에는 \\ / : * ? " < > | 를 쓸 수 없고 마침표로 끝낼 수 없습니다')
+    return n
+
+
 def _free(root, dst_rel, taken):
     dst = fileorg._free_name(Path(root) / dst_rel, taken)
     taken.add(str(dst).lower())
@@ -807,6 +817,15 @@ class AutoTidy:
                 self.db.set_meta(AUTO_META_SINCE, {"root": str(root), "at": time.time()})
             return True
 
+    ASK_META = "auto_tidy_ask"
+
+    def ask_first(self):
+        """0.6.94 켜 두면 낱말·출처로 정한 이동도 바로 옮기지 않고 선생님이 그대로 둘지 옮길지 고르게 함."""
+        return bool(self.db.get_meta(self.ASK_META, False))
+
+    def set_ask_first(self, on):
+        self.db.set_meta(self.ASK_META, bool(on))
+
     def enabled(self):
         return bool(self.config["fileorg_auto"] and self.config["folderdoc_folder"]) and not cloudsync.paused()
 
@@ -878,6 +897,7 @@ class AutoTidy:
 
     def _move_all(self, root, dec, todo, got, now):
         moved, taken = [], set()
+        ask = self.ask_first()
         at = datetime.now().strftime("%Y-%m-%d %H:%M")
         for rel, size, mtime in todo:
             if not self.enabled():                  # AI 를 기다리는 사이 다른 PC 가 쓰기 시작했거나 껐음: 남은 것은 다음에
@@ -898,7 +918,7 @@ class AutoTidy:
             real = root.resolve()
             if not fileorg._inside(real, root / rel) or not fileorg._inside(real, root / dst):
                 continue                            # 바로가기(링크) 폴더로 업무 폴더 밖에 닿는 곳은 건드리지 않음
-            if how == "AI":                         # 0.6.93 AI 가 정한 위치는 선생님이 승인해야 옮김 (낱말·출처·같은 문서로 정한 것만 바로)
+            if how == "AI" or ask:                  # 0.6.93 AI 가 정한 위치는 선생님이 승인해야 옮김 (0.6.94 '먼저 물어보기' 를 켜면 모두)
                 self._record(root, rel, dst, size, mtime, how, "pending", at)
                 continue
             try:
@@ -1029,6 +1049,79 @@ class AutoTidy:
             self.db.execute("DELETE FROM folder_files WHERE path LIKE ?", (TRASH_DIR + "/%",))   # 색인에서도 뺌
         _summary_cache.clear()
         return {"ok": True, "done": len(moved), "skipped": skipped}
+
+    # ---- 0.6.94 오른쪽 클릭: 이름 바꾸기 · 다른 폴더로 옮기기 (둘 다 정리 기록에 남아 [되돌리기] 됨)
+    def rename_file(self, rel, new_name):
+        """파일 이름만 바꿈 (같은 폴더 안). 같은 이름이 이미 있으면 거절(덮어쓰지 않음)."""
+        with self.lock:
+            self._manual()
+            try:
+                root = _root(self.org)
+                rel = self._rel_ok(root, rel)
+                name = _clean_name(new_name)
+                if name == _name(rel):
+                    raise TidyError("이름이 그대로입니다")
+                dst = f"{rel.rsplit('/', 1)[0]}/{name}" if "/" in rel else name
+                st = (root / rel).stat()
+                self._rename(root, rel, dst)
+                at = datetime.now().strftime("%Y-%m-%d %H:%M")
+                self._record(root, rel, dst, st.st_size, st.st_mtime, "이름변경", "moved", at)
+                self._keep(root, dst, at, "이름변경")
+                return {"ok": True, "path": dst, "name": name, "suggest": self._suggest(root, dst)}
+            finally:
+                self._release()
+
+    def move_file(self, rel, dst_dir):
+        """파일을 업무 폴더 안의 다른 (이미 있는) 폴더로 옮김. 같은 이름이 있으면 거절. 선생님이 직접 옮긴 것으로 기록(다음 제안에 반영)."""
+        with self.lock:
+            self._manual()
+            try:
+                root = _root(self.org)
+                rel = self._rel_ok(root, rel)
+                d = str(dst_dir or "").replace("\\", "/").strip("/")
+                parts = d.split("/") if d else []
+                if ".." in parts or (parts and parts[0] in fileorg.EXCLUDED_DIRS):
+                    raise TidyError("옮길 수 없는 폴더입니다")
+                if not (root / d).is_dir():
+                    raise TidyError("그 폴더가 없습니다")
+                dst = f"{d}/{_name(rel)}" if d else _name(rel)
+                if dst == rel:
+                    raise TidyError("이미 그 폴더에 있습니다")
+                st = (root / rel).stat()
+                self._rename(root, rel, dst)
+                at = datetime.now().strftime("%Y-%m-%d %H:%M")
+                self._record(root, rel, dst, st.st_size, st.st_mtime, "직접", "moved", at)
+                self._keep(root, dst, at)
+                return {"ok": True, "path": dst}
+            finally:
+                self._release()
+
+    def _suggest(self, root, rel):
+        """이름을 바꾼 파일이 정리 규칙(낱말·같은 문서)대로면 들어갈 폴더 (AI 는 안 부름). 지금 자리와 같거나 모르면 ''."""
+        try:
+            dec = Decider(self.db, self.config, self.org, root, files=[])
+            tgt, _how = dec.decide([rel], ask=None).get(rel, ("", ""))
+        except Exception:
+            return ""
+        return tgt if tgt and tgt != _dir(rel) else ""
+
+    def _keep(self, root, rel, at, how="직접"):
+        """선생님이 직접 이름을 바꾸거나 옮긴 파일은 자동 정리가 다시 옮기지 않게 '그대로 둠' 으로 적음."""
+        try:
+            st = (root / rel).stat()
+        except OSError:
+            return
+        self._record(root, rel, rel, st.st_size, st.st_mtime, how, "kept", at)
+
+    @staticmethod
+    def _rel_ok(root, rel):
+        rel = str(rel or "").replace("\\", "/").strip("/")
+        parts = rel.split("/")
+        if not rel or ".." in parts or parts[0] in fileorg.EXCLUDED_DIRS:
+            raise TidyError("옮길 수 없는 파일입니다")
+        if not (root / rel).is_file():
+            raise TidyError("파일이 지금 그 자리에 없습니다 (다른 곳으로 옮기셨나요?)")
+        return rel
 
     def quarantine(self, picks):
         """중복 파일 격리. picks = [{keep: 남길 파일, drop: [격리할 파일들]}] (업무 폴더 기준 상대 경로).

@@ -528,7 +528,8 @@ def get_tidy(app, q, body):
             pass
     return {"folder": root, "summary": tidy.summary(app.db, app.fileorg, fresh=bool(q.get("fresh"))),
             "auto": {"on": bool(app.config["fileorg_auto"]), "dirs": app.auto_tidy.dirs(), "all_dirs": dirs[:300],
-                     "recent": app.auto_tidy.recent(), "options": _tidy_options(app), "pending": app.auto_tidy.pending()},
+                     "recent": app.auto_tidy.recent(), "options": _tidy_options(app), "pending": app.auto_tidy.pending(),
+                     "ask": app.auto_tidy.ask_first()},
             "history": app.fileorg.history(), "ai_enabled": bool(app.config["ai_enabled"]),
             "can_open": hasattr(os, "startfile")}
 
@@ -582,6 +583,8 @@ def post_tidy_auto(app, q, body):
     if "on" in body:
         app.config.update({"fileorg_auto": bool(body["on"])})
         app.auto_tidy.sync()   # 켤 때 그때 있던 파일을 바로 적어 둠, 끄면 지움
+    if "ask" in body:
+        app.auto_tidy.set_ask_first(bool(body["ask"]))
     if "dirs" in body:
         if not isinstance(body["dirs"], list):
             raise ApiError(400, "폴더 목록이 잘못되었습니다")
@@ -589,7 +592,7 @@ def post_tidy_auto(app, q, body):
             app.auto_tidy.set_dirs(body["dirs"])
         except fileorg.OrgError as e:
             raise ApiError(400, str(e))
-    return {"on": bool(app.config["fileorg_auto"]), "dirs": app.auto_tidy.dirs()}
+    return {"on": bool(app.config["fileorg_auto"]), "dirs": app.auto_tidy.dirs(), "ask": app.auto_tidy.ask_first()}
 
 
 @api("POST", "/api/tidy/auto/undo")
@@ -746,6 +749,28 @@ def post_tidy_trash(app, q, body):
         raise ApiError(400, "지울 파일을 고르세요")
     try:
         return app.auto_tidy.trash(paths)
+    except fileorg.OrgError as e:
+        raise ApiError(400, str(e))
+
+
+@api("POST", "/api/tidy/rename")
+def post_tidy_rename(app, q, body):
+    """오른쪽 클릭 [이름 바꾸기]: 같은 폴더 안에서 이름만 (덮어쓰지 않음, 정리 기록에서 되돌리기)."""
+    path = text_field(body.get("path"), "파일", 500, required=True)
+    name = text_field(body.get("name"), "새 이름", 200, required=True)
+    try:
+        return app.auto_tidy.rename_file(path, name)
+    except fileorg.OrgError as e:
+        raise ApiError(400, str(e))
+
+
+@api("POST", "/api/tidy/move-file")
+def post_tidy_move_file(app, q, body):
+    """오른쪽 클릭 [다른 폴더로 옮기기]: 업무 폴더 안의 있는 폴더로 (덮어쓰지 않음, 되돌리기 됨)."""
+    path = text_field(body.get("path"), "파일", 500, required=True)
+    d = text_field(body.get("dir"), "폴더", 500) or ""
+    try:
+        return app.auto_tidy.move_file(path, d)
     except fileorg.OrgError as e:
         raise ApiError(400, str(e))
 
