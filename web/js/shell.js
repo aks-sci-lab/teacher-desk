@@ -92,10 +92,22 @@ function applyMenuVisibility() {
     for (const [id, view] of views) view.button?.classList.toggle('menu-off', off.has(id) && id !== 'settings');
 }
 
-// 설정 화면에서 쓰는 목록: 메뉴 id·이름·지금 켜짐 여부
+// 설정 화면에서 쓰는 목록: 메뉴 id·이름·원래 이름·지금 켜짐 여부 ('search' 는 위쪽 검색 칸 고정이라 제외)
 export function menuList() {
     const off = new Set(layout.menuHidden || []);
-    return normalizedViewOrder(layout.viewOrder).map(id => ({ id, label: menuLabel(views.get(id)), on: !off.has(id) || id === 'settings' }));
+    return normalizedViewOrder(layout.viewOrder)
+        .filter(id => id !== 'search' && views.has(id))
+        .map(id => {
+            const v = views.get(id);
+            return {
+                id,
+                label: menuLabel(v),
+                defaultLabel: v.label,
+                bottom: !!v.bottom,
+                fixed: id === 'settings',
+                on: !off.has(id) || id === 'settings',
+            };
+        });
 }
 
 export function setMenuOn(id, on) {
@@ -103,6 +115,40 @@ export function setMenuOn(id, on) {
     const off = new Set(layout.menuHidden || []);
     if (on) off.delete(id); else off.add(id);
     setLayout({ menuHidden: [...off] });
+}
+
+export function setMenusHidden(hiddenIds) {
+    const clean = [...new Set((hiddenIds || []).filter(id => id && id !== 'settings' && views.has(id)))];
+    setLayout({ menuHidden: clean });
+}
+
+export function moveMenuStep(id, delta) {
+    const target = views.get(id);
+    if (!target || !delta) return;
+    const ids = normalizedViewOrder(layout.viewOrder);
+    const sameGroup = ids.filter(x => x !== 'search' && views.get(x)?.bottom === target.bottom);
+    const pos = sameGroup.indexOf(id);
+    const nextPos = pos + (delta < 0 ? -1 : 1);
+    if (pos < 0 || nextPos < 0 || nextPos >= sameGroup.length) return;
+    const swapId = sameGroup[nextPos];
+    const i1 = ids.indexOf(id);
+    const i2 = ids.indexOf(swapId);
+    if (i1 < 0 || i2 < 0) return;
+    [ids[i1], ids[i2]] = [ids[i2], ids[i1]];
+    setLayout({ viewOrder: ids });
+}
+
+export function setMenuLabel(id, value) {
+    if (!views.has(id)) return;
+    const menuLabels = { ...(layout.menuLabels || {}) };
+    const text = String(value || '').trim().slice(0, 20);
+    if (text && text !== views.get(id).label) menuLabels[id] = text;
+    else delete menuLabels[id];
+    setLayout({ menuLabels });
+}
+
+export function resetMenus() {
+    setLayout({ menuHidden: [], viewOrder: [], menuLabels: {} });
 }
 
 function moveView(sourceId, targetId, after) {

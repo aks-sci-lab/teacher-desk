@@ -20,7 +20,8 @@ function makeNode(tag = 'div') {
         scrollTop: 0,
         scrollWidth: 100,
         clientWidth: 100,
-        style: { setProperty() {} },
+        dataset: {},
+        style: { setProperty() {}, removeProperty() {} },
         classList: {
             add: (...xs) => xs.forEach(x => classes.add(x)),
             remove: (...xs) => xs.forEach(x => classes.delete(x)),
@@ -35,6 +36,10 @@ function makeNode(tag = 'div') {
             for (const k of kids.flat(Infinity)) {
                 if (k == null || k === false) continue;
                 if (typeof k === 'object') {
+                    if (k.parentElement) {
+                        const prev = k.parentElement.children.indexOf(k);
+                        if (prev >= 0) k.parentElement.children.splice(prev, 1);
+                    }
                     k.parentElement = node;
                     node.children.push(k);
                 } else {
@@ -191,4 +196,40 @@ test('0.6.77 background 옵션은 현재 화면을 바꾸지 않고 문서 탭�
     const titles = Array.from(vm.runInContext("Array.from(document.getElementById('tab-list').children, c => c.title)", context));
     assert.deepEqual(titles, ['문서 작성', '가.hwpx', '나.hwpx']);
 });
+
+test('0.6.85 메뉴 편집(menuList · setMenuOn · setMenusHidden · moveMenuStep · setMenuLabel · resetMenus)', () => {
+    const { context } = setup();
+    vm.runInContext(`
+        registerView({ id: 'brief', icon: '', label: '브리핑', noSide: true, renderSide() {}, open() {} });
+        registerView({ id: 'calendar', icon: '', label: '달력', noSide: true, renderSide() {}, open() {} });
+        registerView({ id: 'files', icon: '', label: '파일 탐색기', noSide: true, renderSide() {}, open() {} });
+        registerView({ id: 'search', icon: '', label: '찾기', noSide: true, renderSide() {}, open() {} });
+        registerView({ id: 'settings', icon: '', label: '설정', bottom: true, noSide: true, renderSide() {}, open() {} });
+        orderViews(['brief', 'calendar', 'files', 'search', 'settings']);
+    `, context);
+
+    // 1) search 는 위쪽 검색 칸 고정이라 menuList 에서 제외
+    const ids0 = Array.from(vm.runInContext('menuList().map(m => m.id)', context));
+    assert.deepEqual(ids0, ['brief', 'calendar', 'files', 'settings']);
+
+    // 2) 메뉴 끄기·설정 고정 보호
+    vm.runInContext(`setMenuOn('calendar', false); setMenuOn('settings', false);`, context);
+    assert.equal(vm.runInContext("views.get('calendar').button.classList.contains('menu-off')", context), true);
+    assert.equal(vm.runInContext("views.get('settings').button.classList.contains('menu-off')", context), false);
+
+    // 3) 순서 옮기기 (files 를 위로 한 칸) + 이름 바꾸기
+    vm.runInContext(`moveMenuStep('files', -1); setMenuLabel('files', '내 자료');`, context);
+    const ids1 = Array.from(vm.runInContext('menuList().map(m => m.id)', context));
+    assert.deepEqual(ids1, ['brief', 'files', 'calendar', 'settings']);
+    assert.equal(vm.runInContext("menuList().find(m => m.id === 'files').label", context), '내 자료');
+
+    // 4) 일괄 숨기기 및 기본값 복원
+    vm.runInContext(`setMenusHidden(['calendar', 'files', 'settings']);`, context);
+    assert.equal(vm.runInContext("menuList().filter(m => m.on).map(m => m.id).join(',')", context), 'brief,settings');
+    vm.runInContext(`resetMenus();`, context);
+    assert.deepEqual(Array.from(vm.runInContext('menuList().map(m => m.id)', context)), ['brief', 'calendar', 'files', 'settings']);
+    assert.equal(vm.runInContext("menuList().every(m => m.on)", context), true);
+    assert.equal(vm.runInContext("menuList().find(m => m.id === 'files').label", context), '파일 탐색기');
+});
+
 

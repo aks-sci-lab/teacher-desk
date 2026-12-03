@@ -2237,4 +2237,16 @@ mark { background: #fff1a8; color: inherit; border-radius: 3px; padding: 0 1px; 
 body.desk-file-dragging #app.dock-float #dock-rail { background: var(--accent-soft); }
 body.desk-file-dragging #app.dock-float #dock-rail .dock-rail-tab { background: var(--accent); color: var(--accent-ink); }
 
+/* 0.6.85 설정 → 메뉴 편집 */
+.set-menu-list { display: flex; flex-direction: column; gap: 6px; }
+.set-menu-row { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
+.set-menu-row.off { opacity: .6; background: var(--surface-2); }
+.set-menu-chk { flex: none; margin: 0; gap: 6px; }
+.set-menu-ico { display: inline-flex; align-items: center; color: var(--muted); }
+.set-menu-info { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.set-menu-name { width: 140px; max-width: 100%; padding: 4px 8px; font: inherit; font-weight: 700; border: 1px solid var(--line); border-radius: 7px; background: var(--surface); color: var(--ink); }
+.set-menu-name:focus { border-color: var(--accent); outline: none; }
+.set-menu-order { flex: none; display: flex; align-items: center; gap: 4px; }
+
+
 
