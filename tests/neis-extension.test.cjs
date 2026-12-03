@@ -208,7 +208,16 @@ test('inspectNeisStructure 는 eXBuilder6·그리드·보안 힌트를 감지하
     });
     const combo = makeEl('div', { id: 'cl-combo-1001', className: 'cl-combobox', role: 'combobox', attrs: { 'aria-label': '출결 구분' } });
     const tab = makeEl('div', { className: 'cl-tabfolder-item cl-selected', textContent: '일일출결관리 900101-1234567' });
-    const root = makeEl('html', { children: [tab, grid, sel, inp, combo] });
+    const kcModal = makeEl('div', {
+        className: 'kc-cert-position',
+        children: [
+            makeEl('table', { children: [makeEl('tr', { children: [makeEl('td', { textContent: '구분' })] })] }),
+            makeEl('input', { className: 'kc-pw-box', type: 'password', attrs: { 'aria-label': '현재 경로 C:\\Users\\SecretName\\Documents' } }),
+        ],
+    });
+    const excelBtn = makeEl('div', { className: 'cl-control cl-button', role: 'button', textContent: '엑셀업로드' });
+    const searchBtn = makeEl('div', { className: 'cl-control cl-button', role: 'button', textContent: '조회' });
+    const root = makeEl('html', { children: [kcModal, tab, excelBtn, searchBtn, grid, sel, inp, combo] });
 
     const { context } = loadNeis(root, { title: '나이스 출결 010-1234-5678 test@school.kr' });
     const diag = JSON.parse(vm.runInContext('JSON.stringify(inspectNeisStructure())', context));
@@ -216,21 +225,27 @@ test('inspectNeisStructure 는 eXBuilder6·그리드·보안 힌트를 감지하
 
     assert.ok(diag.frameworks.includes('exbuilder6'));
     assert.equal(diag.grids.length, 1);
+    assert.equal(diag.skippedHiddenGrids, 1);
     assert.deepEqual(diag.grids[0].headers, ['번호', '성명', '출결']);
     assert.equal(diag.grids[0].idKind, 'dynamic');
     assert.equal(diag.grids[0].visibleRows, 1);
     assert.equal(diag.grids[0].directInputsInRows, 0);
     assert.equal(diag.grids[0].virtualScrollHint, true);
     assert.equal(diag.controls.counts.customCombobox, 1);
+    assert.equal(diag.recommendedMode, 'file-upload');
+    assert.deepEqual(diag.excelOrBatchButtons, ['엑셀업로드']);
+    assert.ok(diag.buttons.includes('조회'));
     const selSample = diag.controls.samples.find(s => s.tag === 'select');
     assert.equal(selSample.optionCount, 2);
     assert.ok(diag.securityHints.includes('transkey'));
     assert.ok(diag.securityHints.includes('data-enc'));
 
-    // 개인정보·값 원천 차단 검증
+    // 개인정보·값·숨긴 인증서 창 원천 차단 검증
     assert.ok(!dumped.includes('김가온'));
     assert.ok(!dumped.includes('이하늘'));
     assert.ok(!dumped.includes('비밀사유'));
+    assert.ok(!dumped.includes('SecretName'));
+    assert.ok(!dumped.includes('kc-pw-box'));
     assert.ok(!dumped.includes('010-9999-8888'));
     assert.ok(!dumped.includes('010-1234-5678'));
     assert.ok(!dumped.includes('900101-1234567'));
