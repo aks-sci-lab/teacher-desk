@@ -36,7 +36,10 @@ def post_folderdoc_index(app, q, body):
     try:
         # 0.6.55 AI 요약을 켜면 예전 모양 요약도 한 번에 100개씩 새 모양으로 (따로 고르는 체크 칸은 없앰)
         with_ai = bool(body.get("ai"))
-        app.folderdoc.start_index(with_ai=with_ai, resummarize=with_ai)
+        app.folderdoc.start_index(with_ai=with_ai, resummarize=with_ai, confirm=body.get("confirm") is True)
+    except folderdoc.NeedConfirm as e:
+        # 0.6.99 유료 API 로 30개 넘게 요약: 화면이 "계속할까요?" 를 묻고 confirm: true 로 다시 보냄
+        return {"ok": False, "need_confirm": True, "count": e.count, "message": str(e)}
     except (folderdoc.FolderDocError, ai.AIError) as e:
         raise ApiError(400, str(e))
     return {"ok": True}

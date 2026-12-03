@@ -357,6 +357,8 @@ class Sync:
                 with self.db.lock:
                     src.backup(self.db.conn)
                     self.db.refresh_schema()   # 예전 버전 자료면 새 칸을 더함
+                from . import folderdoc
+                folderdoc.forget_cache(self.db)   # 0.6.99 파일 탐색기·찾기 메모리 캐시도 새 자료로 (DB 잠금을 놓은 뒤에)
             finally:
                 src.close()
         finally:

@@ -4,13 +4,24 @@
 // - 오른쪽 고정 미리 보기 칸 (요약 · 본문 앞부분 · 비슷한 파일 · 태그 편집)
 // - '연관된 파일 모두 보기' 팝업 (화면 이동 없이 팝업으로 확인)
 import { api } from '../api.js';
-import { el, clear, guarded } from '../ui.js';
+import { el, clear, guarded, toast } from '../ui.js';
 import { openPopup } from '../shell.js';
 import { attachDeskFile } from '../aidock.js';
 import { makeDeskFileDraggable, matchesAccept } from '../filedrag.js';
 
 const CHAT_ACCEPT = '.xlsx,.pdf,.hwp,.hwpx,.docx,.csv,.txt,.md,.html,.htm';
 const KIND_LABEL = { year: '학년도', category: '폴더', work: '업무', user: '내 태그', word: '낱말' };
+// 0.6.99 📁 폴더 열기: 눌렀다는 표시(짧은 알림) + 0.8초 안에 또 누르면 무시 (사용 기록에 2초 안 4번 연타가 있었음)
+const FOLDER_OPEN_GAP = 800;
+let folderOpenedAt = 0;
+export async function openFolderOnce(dir) {
+    const now = Date.now();
+    if (now - folderOpenedAt < FOLDER_OPEN_GAP) return;
+    folderOpenedAt = now;
+    await api.post('/api/filetags/open-folder', { dir });
+    toast('탐색기에서 열었어요');
+}
+
 export const ARCHIVE_KEY = '__archive__';
 const YEAR_PREFIX = /^(20\d\d)(?:학년도|\b|[^0-9])/;
 
@@ -120,7 +131,7 @@ export function openRelatedPopup({ path, name, canOpen, fileIcon, dateText, open
                                         title: `클릭하면 윈도우 탐색기에서 '${f.dir}' 폴더 열기`,
                                         onclick: guarded(async e => {
                                             e.stopPropagation();
-                                            await api.post('/api/filetags/open-folder', { dir: f.dir });
+                                            await openFolderOnce(f.dir);
                                         }),
                                     }, `📁 ${f.dir.replace(/\//g, ' › ')}`),
                                     f.past_same_work && el('span.fx-past', '작년'),

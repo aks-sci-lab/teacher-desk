@@ -43,6 +43,11 @@ CREATE TABLE IF NOT EXISTS file_search (
     body TEXT
 );
 """
+# 0.6.99 태그·찾기 자료가 바뀌어도 색인 판 번호(folderdoc.index_version)를 올림 → 메모리 캐시를 새로
+for _t in ("file_tags", "file_search"):
+    for _ev, _short in (("INSERT", "ins"), ("UPDATE", "upd"), ("DELETE", "del")):
+        SCHEMA += (f"CREATE TRIGGER IF NOT EXISTS {_t}_v_{_short} AFTER {_ev} ON {_t} "
+                   "BEGIN UPDATE folder_index_version SET n = n + 1 WHERE id = 1; END;\n")
 
 # 학교 업무에서 자주 쓰는 낱말 (파일 이름·내용에서 찾아 태그로). 너무 흔한 말(계획·결과·안내 등)은 뺌.
 WORDS = (
@@ -190,6 +195,9 @@ def retag(db, stop=None, budget=None):
     """색인된 파일마다 자동 태그를 맞춤 (바뀐 파일만). 파일을 새로 열지 않음. {'files', 'tagged', 'removed'}.
     budget(초): 화면 요청에서 부를 때 이만큼만 하고 {'more': True} (나머지는 retag_later 로 뒤에서)."""
     ensure_schema(db)
+    v0 = folderdoc.index_version(db)
+    if budget and v0 is not None and getattr(db, "_retag_clean_v", None) == v0:
+        return {"files": None, "tagged": 0, "removed": 0, "fresh": True}   # 0.6.99 지난번 뒤로 색인·태그가 그대로: 볼 것 없음
     if not _retag_lock.acquire(blocking=False):
         return {"busy": True}
     deadline = time.monotonic() + budget if budget else None
@@ -248,6 +256,11 @@ def retag(db, stop=None, budget=None):
                 c.commit()
             from . import fileopened
             fileopened.prune(db)
+            if not tagged and not removed and v0 is not None:
+                try:   # 아무것도 고치지 않고 끝까지 봄: 판 번호가 그대로인 동안 화면 요청은 다시 보지 않음
+                    db._retag_clean_v = v0
+                except AttributeError:
+                    pass
         return {"files": len(rows), "tagged": tagged, "removed": removed}
     finally:
         _retag_lock.release()
@@ -345,8 +358,12 @@ def remove_tag(db, path, tag):
 
 
 def tag_list(db):
-    """모든 태그와 파일 수 (종류별로 보기 좋게)."""
+    """모든 태그와 파일 수 (종류별로 보기 좋게). 0.6.99 색인 판 번호가 같으면 지난 결과를 그대로."""
     ensure_schema(db)
+    return [dict(x) for x in folderdoc.cached(db, "tag_list", lambda: _tag_list(db))]
+
+
+def _tag_list(db):
     rows = db.query("SELECT tag, MIN(kind) AS kind, COUNT(*) AS n FROM file_tags t "
                     "WHERE hidden = 0 AND path IN (SELECT path FROM folder_files) GROUP BY tag")
     out = [{"tag": r["tag"], "kind": r["kind"], "n": r["n"]} for r in rows]
