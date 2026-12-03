@@ -38,7 +38,7 @@ python -m unittest discover -s tests -t .
 ```bash
 RHWP_DIR=/tmp/rp/package node --test tests/*.test.cjs tests/*.test.mjs
 ```
-(엔진 받는 법은 `td-hwp-engine-test`)
+(엔진 받는 법은 `td-hwp-editor` 의 testing.md)
 
 ## 머지
 1. **두 개 다** 성공해야 함: `tests`(몇 분) 와 `windows-zip`(20~30분). 하나만 보고 머지하지 않음.

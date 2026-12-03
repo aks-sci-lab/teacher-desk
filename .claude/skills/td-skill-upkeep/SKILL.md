@@ -36,4 +36,4 @@ description: 작업을 하나 마칠 때마다 쓰기. 이번 작업 방법이 �
 - `td-pr-merge` — PR 열기·여러 PR 합치기·버전·CI 기다려 머지
 - `td-subagent-split` — 하위 작업으로 나누고 모델 고르기·지시서 틀·독립 검토
 - `td-cli-ai-check` — Gemini·Codex·Claude CLI 를 실제로 설치해 앱처럼 실행해 보기
-- `td-hwp-engine-test` — rhwp 엔진으로 한글 편집기(그림·표) 동작 재기·시험
+- `td-hwp-editor` — 한글 편집기(rhwp) 만들기·고치기: 구조·엔진 함수·지난 함정·가짜 문서로 재고 시험 (예전 이름 `td-hwp-engine-test`)
