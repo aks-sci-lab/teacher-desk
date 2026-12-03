@@ -18,8 +18,9 @@ const LINKS = { openai: 'https://platform.openai.com/api-keys', anthropic: 'http
 export function openAI() {
     let controller;
     return openTab({ id: 'ai', title: 'AI 질문', menu: true, onClose: () => controller?.abort(), render(pane) {
+        const currentMode = store.settings.ai_work_provider || store.settings.ai_provider || 'claude_cli';
         const mode = el('select', MODES.map(([value, name]) =>
-            el('option', { value, selected: store.settings.ai_provider === value }, name)));
+            el('option', { value, selected: currentMode === value }, name)));
         const model = el('input', { type: 'text', maxLength: 120, autocomplete: 'off' });
         const key = el('input', { type: 'password', maxLength: 512, autocomplete: 'new-password' });
         const keyHint = el('span.hint');
@@ -61,17 +62,18 @@ export function openAI() {
             keyHint.textContent = store.settings[`ai_${mode.value}_key_set`] ? '키가 저장되어 있습니다. 비워 두면 유지합니다. 삭제 단추로 지울 수 있습니다.' : '아직 키를 저장하지 않았습니다.';
             link.href = LINKS[mode.value] || '#';
             notice.textContent = cli
-                ? `이 PC 에 설치하고 로그인해 둔 명령줄 AI(${CLI[mode.value]})를 부릅니다. API 키는 필요 없고 그 서비스 구독의 이용 한도를 씁니다. 입력한 질문만 해당 회사로 전송되고 제공사의 보관 정책이 적용됩니다. 개인정보·내부 공문·쪽지를 붙여넣지 마세요. 업무자료(쪽지·공문 요약·AI 검색·문서 작성)를 어디로 보낼지는 설정 → AI 의 \'업무자료 AI\' 에서 따로 고릅니다. 거기서 CLI 를 고르면 여기서 고른 CLI 모델을 같이 씁니다.`
+                ? `이 PC 에 설치하고 로그인해 둔 명령줄 AI(${CLI[mode.value]})를 부릅니다. API 키는 필요 없고 그 서비스 구독의 이용 한도를 씁니다. 여기서 저장한 AI 는 요약·검색·문서 작성·채팅 등 앱의 모든 AI 기능에 똑같이 적용됩니다.`
                 : external
-                ? '입력한 질문만 해당 회사로 전송됩니다. 별도 API 요금과 제공사의 보관 정책이 적용됩니다. ChatGPT·Claude 구독과 API 요금은 별개입니다. 개인정보·내부 공문·쪽지를 붙여넣지 마세요. 보조 검사는 모든 민감정보를 찾아내지 못합니다.'
+                ? '입력한 질문만 해당 회사로 전송됩니다. 별도 API 요금과 제공사의 보관 정책이 적용됩니다. 여기서 저장한 AI 는 요약·검색·문서 작성·채팅 등 앱의 모든 AI 기능에 똑같이 적용됩니다.'
                 : mode.value === 'browser'
                     ? '지원되는 브라우저·PC에서만 동작합니다. 모델 최초 다운로드에는 인터넷과 저장 공간이 필요합니다. 현재는 영어 질문만 제공합니다. 브라우저가 닫히면 실행할 수 없으며 텔레그램 자동 응답에는 쓸 수 없습니다.'
-                    : '설정의 LM Studio 주소·모델을 사용합니다. 업무자료를 어디로 보낼지는 설정 → AI 의 \'업무자료 AI\' 에서 따로 고릅니다.';
+                    : '설정의 LM Studio 주소·모델을 사용합니다. 여기서 저장한 AI 는 요약·검색·문서 작성·채팅 등 앱의 모든 AI 기능에 똑같이 적용됩니다.';
             clear(status);
             clear(answer);
         };
         const save = el('button.btn', { onclick: guarded(async () => {
             const changes = { ai_provider: mode.value };
+            if (mode.value !== 'browser') changes.ai_work_provider = mode.value;
             if (CLI[mode.value]) changes[`ai_${mode.value}_model`] = model.value;
             if (LINKS[mode.value]) {
                 changes[`ai_${mode.value}_model`] = model.value;

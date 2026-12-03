@@ -191,8 +191,15 @@ class ProviderTests(unittest.TestCase):
     def test_config_persistence_secret_masking_deletion_and_atomic_validation(self):
         config = self.env.config
         config.update({"ai_provider": "gemini"})
+        self.assertEqual(config["ai_work_provider"], "gemini")
+        config.update({"ai_work_provider": "anthropic"})
+        self.assertEqual(config["ai_provider"], "anthropic")
+        config.update({"ai_provider": "browser"})
+        self.assertEqual(config["ai_work_provider"], "anthropic")
+        config.update({"ai_provider": "gemini"})
         restored = Config(config.path)
         self.assertEqual(restored["ai_provider"], "gemini")
+        self.assertEqual(restored["ai_work_provider"], "gemini")
         self.assertNotIn("test-key", json.dumps(restored.public()))
         for provider in providers.EXTERNAL:
             self.assertTrue(restored.public()[f"ai_{provider}_key_set"])

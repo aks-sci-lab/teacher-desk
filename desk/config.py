@@ -211,12 +211,16 @@ class Config:
                 clean[k] = v.strip()
             elif k == "ai_work_provider":
                 if v not in ("local", "claude_cli", "gemini_cli", "codex_cli", "openai", "anthropic", "gemini", "compat"):
-                    raise ValueError("업무자료 AI 사용 방식이 잘못되었습니다")
+                    raise ValueError("AI 사용 방식이 잘못되었습니다")
                 clean[k] = v
+                if "ai_provider" not in changes:
+                    clean["ai_provider"] = v
             elif k == "ai_provider":
                 if v not in ("local", "browser", "openai", "anthropic", "gemini", "compat", "claude_cli", "gemini_cli", "codex_cli"):
                     raise ValueError("AI 사용 방식이 잘못되었습니다")
                 clean[k] = v
+                if "ai_work_provider" not in changes and v != "browser":
+                    clean["ai_work_provider"] = v
             elif k == "ai_compat_base":
                 if not isinstance(v, str) or len(v) > 200:
                     raise ValueError("OpenAI 호환 주소가 잘못되었습니다")

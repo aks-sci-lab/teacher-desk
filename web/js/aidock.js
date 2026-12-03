@@ -8,6 +8,7 @@ import { actionCard } from './aidock-actions.js';
 import { createDocScope } from './aidock-docs.js';
 import { createChatFiles } from './aidock-files.js';
 import { createChatForm } from './aidock-form.js';
+import { openSettings } from './views/settings.js';
 import { hasFileDrag } from './filedrag.js';
 
 const $ = id => document.getElementById(id);
@@ -155,7 +156,7 @@ function build() {
     let chatFiles = null;
     let chatForm = null;
 
-    const generalProvider = () => store.settings.ai_provider || 'claude_cli';
+    const generalProvider = () => store.settings.ai_work_provider || store.settings.ai_provider || 'claude_cli';
     const hasActiveDoc = () => !!(helper?.docName && helper?.docText);
     const refresh = () => {
         const s = store.settings || {};
@@ -164,13 +165,12 @@ function build() {
         const hasForm = !!chatForm?.isActive();
         docLabel.hidden = !hasActiveDoc();
         if (hasActiveDoc()) docSpan.textContent = `지금 문서 같이 보내기 (${helper.docName})`;
-        const screen = withScreen.checked || withFolder.checked || hasFiles || sendDoc || hasForm;   // 업무자료(화면·문서·업무 폴더·첨부·양식)는 업무자료 AI 로만
+        const screen = withScreen.checked || withFolder.checked || hasFiles || sendDoc || hasForm;   // 학교 자료(화면·문서·업무 폴더·첨부·양식)는 개인정보 가림 경로로
         const g = generalProvider();
         if (screen) {
-            const w = s.ai_work_provider || 'claude_cli';
-            where.textContent = `보낼 곳: ${WORK[w] || w} · ${w === 'local' ? '학생 이름 가림' : '개인정보 가려서 보냄'}` + (s.ai_enabled ? '' : ' · ⚠ 설정 → AI 에서 AI 쓰기가 꺼져 있음');
+            where.textContent = `보낼 곳: ${WORK[g] || GENERAL[g] || g} · ${g === 'local' ? '학생 이름 가림' : '개인정보 가려서 보냄'}` + (s.ai_enabled ? '' : ' · ⚠ 설정 → AI 에서 AI 쓰기가 꺼져 있음');
         } else {
-            where.textContent = `보낼 곳: ${GENERAL[g] || g} · 일반 질문 (화면·업무 폴더·앞 대화 안 보냄)`;
+            where.textContent = `보낼 곳: ${GENERAL[g] || WORK[g] || g} · 일반 질문 (화면·업무 폴더·앞 대화 안 보냄)`;
         }
         where.classList.toggle('warn', screen && !s.ai_enabled);
         consentLabel.hidden = screen || !EXTERNAL.has(g);
@@ -462,7 +462,7 @@ function build() {
     });
     const historyBtn = el('button.icon-btn', { type: 'button', title: '저장한 대화 보기', 'aria-label': '저장한 대화',
         onclick: () => docScope.toggleHistory(conv) }, '🕘');
-    const gear = el('button.icon-btn', { type: 'button', title: 'AI 사용 방식 바꾸기 (AI 질문 화면)', 'aria-label': 'AI 설정', onclick: () => showView('ai') }, '⚙');
+    const gear = el('button.icon-btn', { type: 'button', title: 'AI 설정 열기 (설정 → AI)', 'aria-label': 'AI 설정', onclick: () => { showView('settings'); openSettings('ai'); } }, '⚙');
     // 📌 고정: 켜면 예전처럼 오른쪽에 늘 붙어 있고, 끄면 오른쪽 끝에서 밀려나오는 창 (0.6.51)
     const pin = el('button.icon-btn.dock-pin', { type: 'button', onclick: () => {
         const pinned = !getLayout().dockPinned;
