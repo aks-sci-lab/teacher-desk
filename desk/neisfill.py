@@ -18,6 +18,9 @@ MAX_ENTRIES = 200     # 한 번에 채우는 칸 수 (확인창에 전부 보여
 MAX_JOBS = 20
 MAX_WAIT = 25          # 확장 프로그램이 요청을 기다리는 최대 초
 TYPES = {"text", "textarea", "select", "checkbox", "radio", "date", "number", "editable", "other"}
+PRACTICE_PATH = "/neis-practice.html"
+_NEIS_HOST_RE = re.compile(r"([a-z0-9-]+\.)*neis\.go\.kr")
+_LOCAL_HOST_RE = re.compile(r"(127\.0\.0\.1|localhost)(:\d{1,5})?")
 
 
 class FillError(ValueError):
@@ -50,6 +53,18 @@ def clean_path(path):
     return path if path.startswith("/") else "/" + path
 
 
+def is_practice(host, frame_path):
+    """이 PC 의 가짜 나이스 연습 화면(/neis-practice.html)인지 확인 (다른 로컬 경로는 거절)."""
+    h = _text(host, 120).lower()
+    return bool(_LOCAL_HOST_RE.fullmatch(h)) and clean_path(frame_path) == PRACTICE_PATH
+
+
+def is_allowed_target(host, frame_path):
+    """실제 나이스(*.neis.go.kr) 또는 로컬 가짜 연습 화면(/neis-practice.html)만 허용."""
+    h = _text(host, 120).lower()
+    return bool(_NEIS_HOST_RE.fullmatch(h)) or is_practice(h, frame_path)
+
+
 class NeisFill:
     def __init__(self, db):
         self.db = db
@@ -61,16 +76,18 @@ class NeisFill:
 
     def save_form(self, host, frame_path, title, fields):
         host = _text(host, 120).lower()
-        if not re.fullmatch(r"([a-z0-9-]+\.)*neis\.go\.kr", host):
-            raise FillError("나이스(neis.go.kr) 화면의 구조만 받습니다")
+        frame_path = clean_path(frame_path)
+        if not is_allowed_target(host, frame_path):
+            raise FillError("나이스(neis.go.kr) 화면 또는 가짜 연습 화면의 구조만 받습니다")
         clean = [c for c in (clean_field(f) for f in (fields or [])[:MAX_FIELDS]) if c]
         if not clean:
             raise FillError("이 화면에서 입력 칸을 찾지 못했습니다")
-        frame_path = clean_path(frame_path)
+        practice = is_practice(host, frame_path)
         forms = self.forms()
         old = next((f for f in forms if f["host"] == host and f["frame_path"] == frame_path), None)
         form = {"id": old["id"] if old else secrets.token_hex(4), "host": host, "frame_path": frame_path,
-                "title": _text(title, 80) or frame_path.rsplit("/", 1)[-1], "fields": clean, "captured_at": now_str()}
+                "title": _text(title, 80) or frame_path.rsplit("/", 1)[-1], "fields": clean,
+                "practice": practice, "captured_at": now_str()}
         forms = [form] + [f for f in forms if f is not old]
         self.db.set_meta("neis_forms", forms[:MAX_FORMS])
         return form
@@ -85,8 +102,8 @@ class NeisFill:
     def _save_jobs(self, jobs):
         self.db.set_meta("neis_jobs", jobs[:MAX_JOBS])
 
-    def request(self, form_id, values):
-        """선생님이 정한 값으로 채우기 요청 (비워 둔 칸은 건드리지 않음)."""
+    def request(self, form_id, values, dry_run=False):
+        """선생님이 정한 값으로 채우기 요청 (비워 둔 칸은 건드리지 않음). dry_run=True 면 값 없이 위치만 확인."""
         form = next((f for f in self.forms() if f["id"] == form_id), None)
         if not form:
             raise FillError("없는 양식입니다. 나이스 화면에서 입력 칸 구조를 다시 보내 주세요")
@@ -106,9 +123,10 @@ class NeisFill:
             raise FillError("채울 값을 하나 이상 넣으세요")
         if len(entries) > MAX_ENTRIES:
             raise FillError(f"한 번에 {MAX_ENTRIES}칸까지만 채웁니다. 나누어 요청하세요 (지금 {len(entries)}칸)")
+        practice = bool(form.get("practice") or is_practice(form.get("host"), form.get("frame_path")))
         job = {"id": secrets.token_hex(4), "form_id": form_id, "title": form["title"], "host": form["host"],
-               "frame_path": form["frame_path"], "entries": entries, "status": "pending",
-               "created_at": now_str(), "result": None}
+               "frame_path": form["frame_path"], "entries": entries, "dry_run": bool(dry_run),
+               "practice": practice, "status": "pending", "created_at": now_str(), "result": None}
         with self.cond:
             # 아직 안 가져간 예전 요청은 새 요청으로 바꿈 (한 번에 하나만 기다리게)
             self._save_jobs([job] + [j for j in self.jobs() if j["status"] != "pending"])
@@ -146,7 +164,7 @@ class NeisFill:
         return next((j for j in self.jobs() if j["status"] == "pending"), None)
 
     def report(self, job_id, result):
-        """확장 프로그램이 알려 준 결과: 채운 칸 수, 못 찾은 칸 이름, 오류(선생님이 취소한 것 포함)."""
+        """확장 프로그램이 알려 준 결과: 채운(또는 확인한) 칸 수, 못 찾은 칸 이름, 오류(선생님이 취소한 것 포함)."""
         if not isinstance(result, dict):
             raise FillError("결과가 잘못되었습니다")
         jobs = self.jobs()
@@ -159,7 +177,8 @@ class NeisFill:
             filled = max(0, int(result.get("filled") or 0))
         except (TypeError, ValueError):
             filled = 0
+        dry_run = bool(job.get("dry_run") or result.get("dry_run"))
         job["status"] = "failed" if error or not filled else "done"
-        job["result"] = {"filled": filled, "missing": missing, "error": error, "at": now_str()}
+        job["result"] = {"filled": filled, "missing": missing, "error": error, "dry_run": dry_run, "at": now_str()}
         self._save_jobs(jobs)
         return job

@@ -325,7 +325,8 @@ def make_handler(app):
                 if path == "/capture/fill/result" and method == "POST":
                     b = self.read_json()
                     job = app.neis.report(str(b.get("id") or ""), b)
-                    app.db.log(f"나이스 채우기 결과: {job['title']} · {job['result']['filled']}칸 채움"
+                    what = "위치 확인(연습)" if job["result"].get("dry_run") else "채움"
+                    app.db.log(f"나이스 채우기 결과: {job['title']} · {job['result']['filled']}칸 {what}"
                                + (f" · 못 찾음 {len(job['result']['missing'])}칸" if job['result']['missing'] else "")
                                + (f" · {job['result']['error']}" if job['result']['error'] else ""))
                     return self.send_json(200, {"ok": True})
@@ -634,7 +635,7 @@ def neis_fill_delete_form(app, q, body, form_id):
 def neis_fill_request(app, q, body):
     """선생님이 정한 값으로 나이스 채우기 요청 (나이스 탭이 열린 브라우저의 확장 프로그램이 가져가 채움)."""
     try:
-        return app.neis.request(str(body.get("form_id") or ""), body.get("values"))
+        return app.neis.request(str(body.get("form_id") or ""), body.get("values"), dry_run=bool(body.get("dry_run")))
     except neisfill.FillError as e:
         raise ApiError(400, str(e))
 

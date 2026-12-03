@@ -1,5 +1,5 @@
 import { readTab, combine, sendTab, loadSettings, rememberPick, MODE_NAMES } from './capture.js';
-import { isNeis, sendForms, fillNow } from './neis.js';
+import { isNeisTarget, isPractice, sendForms, fillNow, diagnoseTab } from './neis.js';
 
 const $ = id => document.getElementById(id);
 let frames = [];
@@ -57,9 +57,12 @@ async function load() {
         $('frames').append(li);
     }
     $('send').onclick = () => send(tab);
-    // 나이스 화면이면 입력 칸 채우기 단추
-    if (isNeis(top.host)) {
+    // 나이스 화면 또는 가짜 연습 화면이면 입력 칸 채우기·구조 진단 단추 표시
+    if (isNeisTarget(top.host, top.path)) {
         $('neis').hidden = false;
+        if (isPractice(top.host, top.path)) {
+            $('neisTitle').textContent = '나이스 입력 칸 채우기 (가짜 연습 화면)';
+        }
         $('neisScan').onclick = async () => {
             try {
                 const r = await sendForms(tab.id);
@@ -69,11 +72,19 @@ async function load() {
         $('neisFill').onclick = async () => {
             try {
                 const r = await fillNow({ auto: false });
+                const verb = r?.dryRun ? '위치를 확인했습니다(값 안 바꿈)' : '채웠습니다. 내용을 확인하고 직접 저장하세요';
                 say(r === null ? '업무 데스크에 채우기 요청이 없습니다'
-                    : r.waiting ? '나이스 채우기 화면을 앞에 둔 뒤 다시 누르세요'
-                    : r.cancelled ? '채우지 않았습니다'
-                    : `${r.filled}칸을 채웠습니다${r.missing.length ? ` · 못 채운 칸: ${r.missing.join(', ')}` : ''}. 내용을 확인하고 직접 저장하세요`, r?.filled ? 'ok' : 'bad');
-            } catch (e) { say('채우지 못했습니다: ' + e.message, 'bad'); }
+                    : r.waiting ? '나이스(또는 연습) 화면을 앞에 둔 뒤 다시 누르세요'
+                    : r.cancelled ? '취소했습니다'
+                    : `${r.filled}칸 ${verb}${r.missing.length ? ` · 못 찾은 칸: ${r.missing.join(', ')}` : ''}`, r?.filled ? 'ok' : 'bad');
+            } catch (e) { say('실행하지 못했습니다: ' + e.message, 'bad'); }
+        };
+        $('neisDiag').onclick = async () => {
+            try {
+                const diag = await diagnoseTab(tab.id);
+                await navigator.clipboard.writeText(JSON.stringify(diag, null, 2));
+                say(`나이스 구조 진단을 복사했습니다 (프레임 ${diag.frames.length}개 · 입력값/학생정보 없음)`, 'ok');
+            } catch (e) { say('구조 진단에 실패했습니다: ' + e.message, 'bad'); }
         };
     }
 }

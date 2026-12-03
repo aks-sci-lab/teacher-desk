@@ -1,12 +1,13 @@
-// ✍ 나이스 입력 (시험 단계): 확장 프로그램이 보낸 나이스 입력 칸 구조(값 없음)에 값을 정해 [나이스에 채우기]
-// 나이스 탭이 열린 브라우저의 확장 프로그램이 요청을 받아, 화면 위에서 확인을 물은 뒤 칸을 채움. 저장은 선생님이 직접.
+// ✍ 나이스 입력 (시험 단계 · 0.6.81 진단·연습 모드):
+// 확장 프로그램이 보낸 나이스(또는 가짜 연습 화면)의 입력 칸 구조(값 없음)에 값을 정해
+// [🧪 연습 (위치만 확인)](값 안 바꿈) 또는 [나이스에 채우기]를 실행. 저장·제출 단추는 절대 누르지 않음.
 import { api } from '../api.js';
 import { el, clear, guarded, toast } from '../ui.js';
-import { registerView, openTab, findTab } from '../shell.js';
+import { registerView, openTab } from '../shell.js';
 
 let selected = null;                 // 고른 양식 id
 const drafts = {};                   // 양식별로 입력 중인 값 (화면을 다시 그려도 남게)
-const STATUS = { pending: '확장 프로그램이 가져가기를 기다리는 중', taken: '나이스 화면에서 확인을 기다리는 중', done: '채움', failed: '못 채움' };
+const STATUS = { pending: '확장 프로그램이 가져가기를 기다리는 중', taken: '화면에서 확인을 기다리는 중', done: '완료', failed: '실패/취소' };
 
 function fieldInput(f, values) {
     const v = values[f.key] ?? '';
@@ -28,9 +29,16 @@ function fieldInput(f, values) {
 
 function jobLine(j) {
     const r = j.result;
-    return el('li', el('span.ttl', `${j.created_at.slice(5)} · ${j.title} · ${j.entries.length}칸`),
-        el('span.meta', el('b', { style: `color: var(${j.status === 'done' ? '--ok' : j.status === 'failed' ? '--danger' : '--warn'})` }, STATUS[j.status] || j.status),
-            r && ` · ${r.filled}칸 채움`, r && r.missing.length ? ` · 못 찾음: ${r.missing.join(', ')}` : '', r && r.error ? ` · ${r.error}` : ''));
+    const isDry = !!(j.dry_run || r?.dry_run);
+    const doneTxt = r ? (isDry ? ` · ${r.filled}칸 위치 확인 (값 안 바꿈)` : ` · ${r.filled}칸 채움`) : '';
+    const statusLabel = j.status === 'done' ? (isDry ? '위치 확인됨' : '채움') : (STATUS[j.status] || j.status);
+    return el('li',
+        el('span.ttl', isDry ? '[연습] ' : '', `${j.created_at.slice(5)} · ${j.title} · ${j.entries.length}칸`),
+        el('span.meta',
+            el('b', { style: `color: var(${j.status === 'done' ? '--ok' : j.status === 'failed' ? '--danger' : '--warn'})` }, statusLabel),
+            doneTxt,
+            r && r.missing.length ? ` · 못 찾음: ${r.missing.join(', ')}` : '',
+            r && r.error ? ` · ${r.error}` : ''));
 }
 
 function renderNeis(pane, tab) {
@@ -41,57 +49,66 @@ function renderNeis(pane, tab) {
         selected = form?.id || null;
         const busy = st.jobs.some(j => j.status === 'pending' || j.status === 'taken');
         if (busy) setTimeout(() => { if (tab.pane.isConnected) tab.rerender(); }, 3000);   // 결과가 오면 바로 보이게
-        pane.append(...[   // 화면 요소만 (조건이 거짓인 것은 뺌)
-            el('h1', '나이스 입력'),
-            el('p.sub', '시험 단계 · 확장 프로그램이 보낸 나이스 화면의 입력 칸에 넣을 값을 정하고 [나이스에 채우기]를 누르면, 나이스 화면에 확인 창이 뜨고 칸이 채워집니다. 저장 단추는 누르지 않으니 나이스에서 확인하고 직접 저장하세요.'),
-            !st.forms.length && el('div.card', { style: 'padding: 16px' },
-                el('ol.small', { style: 'margin: 0; padding-left: 1.2em' },
-                    el('li', '⚙ 설정의 "브라우저 단축키로 화면 보내기" 연결과 확장 프로그램(0.3.0 이상)을 먼저 준비합니다.'),
-                    el('li', '나이스에서 값을 넣을 화면을 엽니다.'),
-                    el('li', '확장 프로그램 아이콘 → [입력 칸 구조 보내기 (값 없음)]. 입력 칸의 이름표·종류·선택지만 오고, 입력된 값이나 학생 정보는 오지 않습니다.'),
-                    el('li', '여기로 돌아오면 그 화면의 칸이 보입니다.'))),
+        pane.append(...[
+            el('div.row', { style: 'align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; margin-bottom: 6px' },
+                el('h1', { style: 'margin: 0' }, '나이스 입력'),
+                el('button.btn.primary', {
+                    type: 'button',
+                    onclick: () => window.open('/neis-practice.html', '_blank'),
+                }, '🧪 가짜 나이스 연습 화면 열기')),
+            el('p.sub', '시험 단계 · 먼저 가짜 연습 화면이나 [🧪 연습 (위치만 확인)]으로 안전하게 확인한 뒤 사용하세요. 저장·제출 단추는 절대 누르지 않으니 나이스에서 확인하고 직접 저장하세요.'),
+            el('section.card', { style: 'padding: 12px 16px; margin-bottom: 12px' },
+                el('h3', { style: 'margin: 0 0 6px' }, '안전 테스트 4단계'),
+                el('ol.small', { style: 'margin: 0; padding-left: 1.3em; line-height: 1.65' },
+                    el('li', '확장 프로그램(0.3.2 이상)을 브라우저에서 새로고침하고, 위 [🧪 가짜 나이스 연습 화면 열기]를 누릅니다.'),
+                    el('li', '연습 화면(또는 실제 나이스 화면)에서 확장 프로그램 아이콘 → [입력 칸 구조 보내기 (값 없음)]을 누릅니다.'),
+                    el('li', '여기로 돌아와 값을 넣은 뒤 먼저 [🧪 연습 (위치만 확인)]으로 초록 점선 위치가 맞는지 확인합니다(값은 바뀌지 않음).'),
+                    el('li', '실제 나이스 화면 구조를 분석할 때는 확장 프로그램 팝업 → [나이스 구조 진단 복사 (개인정보 없음)]을 눌러 전달해 주세요.'))),
             st.forms.length > 0 && el('div.row', { style: 'flex-wrap: wrap; gap: 6px; margin-bottom: 12px' },
                 st.forms.map(f => el('button', { className: `btn small${f.id === selected ? ' primary' : ''}`, onclick: () => { selected = f.id; tab.rerender(); } },
-                    `${f.title} (${f.fields.length}칸)`))),
+                    `${f.practice ? '🧪 ' : ''}${f.title} (${f.fields.length}칸)`))),
             form && formBox(form, tab),
             st.jobs.length > 0 && el('section.card', { style: 'padding: 12px 16px; margin-top: 16px' },
-                el('h3', '최근 채우기'), el('ul.list.compact', st.jobs.slice(0, 8).map(jobLine))),
+                el('h3', '최근 실행 기록'), el('ul.list.compact', st.jobs.slice(0, 8).map(jobLine))),
         ].filter(Boolean));
     })();
 }
 
 function formBox(form, tab) {
     const values = drafts[form.id] || (drafts[form.id] = {});
-    const send = guarded(async () => {
+    const send = dryRun => guarded(async () => {
         const v = {};
         for (const [k, val] of Object.entries(values)) {
             if (val === '' || val == null) continue;
             v[k] = val === '선택' ? true : val === '해제' ? false : val;
         }
-        await api.post('/api/neis-fill/jobs', { form_id: form.id, values: v });
-        toast('채우기 요청을 보냈습니다. 나이스 화면에 확인 창이 뜨면 [확인]을 누르세요 (30초 안쪽, 바로 하려면 나이스에서 Alt+Shift+F)', 'info', 8000);
+        await api.post('/api/neis-fill/jobs', { form_id: form.id, values: v, dry_run: !!dryRun });
+        toast(dryRun
+            ? '연습(위치 확인) 요청을 보냈습니다. 대상 화면에서 확인 창이 뜨면 [확인]을 누르세요 (값은 바뀌지 않음 · 바로 하려면 Alt+Shift+F)'
+            : '채우기 요청을 보냈습니다. 대상 화면에 확인 창이 뜨면 [확인]을 누르세요 (30초 안쪽, 바로 하려면 Alt+Shift+F)', 'info', 8000);
         tab.rerender();
     });
     return el('section.card', { style: 'padding: 12px 16px' },
-        el('div.row', el('h3', { style: 'margin: 0' }, form.title), el('span.spacer'),
+        el('div.row', el('h3', { style: 'margin: 0' }, form.practice ? `🧪 ${form.title} (연습)` : form.title), el('span.spacer'),
             el('span.small.muted', `${form.host}${form.frame_path} · 구조 받은 때 ${form.captured_at}`),
             el('button.btn.small.danger', { onclick: guarded(async () => {
-                if (!confirm('이 양식을 지울까요? (나이스 화면에서 구조를 다시 보내면 다시 생깁니다)')) return;
+                if (!confirm('이 양식을 지울까요? (화면에서 구조를 다시 보내면 다시 생깁니다)')) return;
                 await api.del(`/api/neis-fill/forms/${form.id}`);
                 selected = null;
                 tab.rerender();
             }) }, '양식 지우기')),
-        el('p.small.muted', '비워 둔 칸은 나이스에서 그대로 둡니다. 이름표가 이상하면 칸 위치(작은 글씨)를 보고 고르세요.'),
+        el('p.small.muted', '비워 둔 칸은 그대로 둡니다. 먼저 [🧪 연습 (위치만 확인)]으로 초록 점선 위치를 확인한 뒤 [나이스에 채우기]를 쓰면 안전합니다.'),
         el('table.tbl', el('tbody', form.fields.map(f => el('tr',
             el('th', { style: 'width: 34%' }, f.label, el('div.small.muted', { style: 'font-weight: 400; word-break: break-all' }, `${f.type} · ${f.key}`)),
             el('td', fieldInput(f, values)))))),
-        el('div.row', { style: 'margin-top: 12px' },
-            el('button.btn.primary', { onclick: send }, '나이스에 채우기'),
-            el('button.btn', { onclick: () => { drafts[form.id] = {}; tab.rerender(); } }, '값 비우기')));
+        el('div.row', { style: 'margin-top: 12px; gap: 8px; flex-wrap: wrap' },
+            el('button.btn.primary', { type: 'button', onclick: send(true) }, '🧪 연습 (위치만 확인)'),
+            el('button.btn', { type: 'button', onclick: send(false) }, '나이스에 채우기'),
+            el('button.btn', { type: 'button', onclick: () => { drafts[form.id] = {}; tab.rerender(); } }, '값 비우기')));
 }
 
 export function openNeisFill() {
-    openTab({ id: 'neis-fill', title: '나이스 입력', menu: true, refresh: true, render: renderNeis });
+    openTab({ id: 'neis-fill', title: '나이스 입력', menu: true, wide: true, refresh: true, render: renderNeis });
 }
 
 registerView({ id: 'neis-fill', icon: '✍', label: '나이스 입력', noSide: true, renderSide() {}, open: openNeisFill });
