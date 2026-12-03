@@ -160,6 +160,44 @@ class TrashAndDupTests(Base):
         self.auto.undo(rec["id"])
         self.assertTrue((self.work / "옛 자료.hwp").exists())
 
+    def test_rename_and_move_file_by_right_click(self):
+        self.put("공문.hwp", age=86400 * 30)
+        (self.work / "평가").mkdir(exist_ok=True)
+        with self.assertRaises(tidy.TidyError):
+            self.auto.rename_file("공문.hwp", "a/b.hwp")          # 폴더 구분 글자 거절
+        with self.assertRaises(tidy.TidyError):
+            self.auto.rename_file("공문.hwp", "공문.hwp")         # 그대로
+        r = self.auto.rename_file("공문.hwp", "2학기 공문.hwp")
+        self.assertEqual(r["path"], "2학기 공문.hwp")
+        self.assertTrue((self.work / "2학기 공문.hwp").exists())
+        self.put("다른.hwp")
+        with self.assertRaises(tidy.TidyError):
+            self.auto.rename_file("다른.hwp", "2학기 공문.hwp")   # 덮어쓰지 않음
+        self.assertTrue((self.work / "다른.hwp").exists())
+        m = self.auto.move_file("2학기 공문.hwp", "평가")
+        self.assertEqual(m["path"], "평가/2학기 공문.hwp")
+        for bad in ("../밖", fileorg.TRASH_DIR, "없는폴더"):
+            with self.assertRaises(tidy.TidyError):
+                self.auto.move_file("평가/2학기 공문.hwp", bad)
+        self.assertIn("2학기 공문.hwp", self.auto._known(self.work.resolve()) | self.auto._known(self.work))   # 자동 정리가 다시 안 옮김
+        hows = [r["how"] for r in self.auto.recent()]
+        self.assertIn("이름변경", hows)
+        self.assertIn("직접", hows)
+        self.auto.undo(self.auto.recent()[0]["id"])              # 옮김 되돌리기
+        self.assertTrue((self.work / "2학기 공문.hwp").exists())
+
+    def test_ask_first_makes_word_moves_wait_for_choice(self):
+        self.auto.set_ask_first(True)
+        self.put("평가 계획.hwp", age=86400 * 30)
+        self.auto.sync()
+        self.put("평가 결과.hwp", age=60 * 10)
+        self.auto.scan(now=time.time() + 400)
+        self.assertTrue((self.work / "평가 결과.hwp").exists())      # 바로 옮기지 않음
+        pend = self.auto.pending()
+        self.assertTrue(any(p["src"] == "평가 결과.hwp" for p in pend))
+        self.auto.reject([p["id"] for p in pend])
+        self.assertTrue((self.work / "평가 결과.hwp").exists())      # '그대로 두기'
+
     def test_find_files_by_name(self):
         self.put("2학기 협의회.hwp")
         self.put("협의회 사본.hwp")
