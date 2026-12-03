@@ -95,7 +95,8 @@ class ProviderTests(unittest.TestCase):
                 self.ask(provider)
             self.env.config.values[f"ai_{provider}_key"] = "test-key"
             for response in ({}, [], {"candidates": []}, {"output": [], "status": "incomplete"},
-                             {"content": [{"type": "text", "text": "일부 답"}], "stop_reason": "max_tokens"}):
+                             {"content": [{"type": "text", "text": "거절"}], "stop_reason": "refusal"},
+                             {"content": [], "stop_reason": "max_tokens"}):
                 with patch("desk.providers._request", return_value=response):
                     with self.assertRaises(ai.AIError):
                         self.ask(provider)
@@ -110,10 +111,15 @@ class ProviderTests(unittest.TestCase):
         self.env.config.values["ai_gemini_key"] = "test-key"
         with patch("desk.providers._request", return_value=RESPONSES["anthropic"]) as req:
             providers.api_chat(self.env.config, "anthropic", "claude-sonnet", "sys", "질문", max_tokens=350)
-            self.assertGreaterEqual(req.call_args.args[2]["max_tokens"], 1200)
+            self.assertGreaterEqual(req.call_args.args[2]["max_tokens"], 4096)
+        with patch("desk.providers._request",
+                   return_value={"content": [{"type": "text", "text": "긴 답변 본문"}], "stop_reason": "max_tokens"}):
+            got = providers.api_chat(self.env.config, "anthropic", "claude-sonnet", "sys", "질문", max_tokens=1200)
+            self.assertIn("긴 답변 본문", got)
+            self.assertIn("이어서 써 줘", got)
         with patch("desk.providers._request", return_value=RESPONSES["gemini"]) as req:
             providers.api_chat(self.env.config, "gemini", "gemini-2.5-flash", "sys", "질문", max_tokens=500)
-            self.assertGreaterEqual(req.call_args.args[2]["generationConfig"]["maxOutputTokens"], 2048)
+            self.assertGreaterEqual(req.call_args.args[2]["generationConfig"]["maxOutputTokens"], 4096)
         with patch("desk.providers._request", return_value={"candidates": [{"finishReason": "MAX_TOKENS", "content": {"parts": []}}]}):
             with self.assertRaisesRegex(ai.AIError, "MAX_TOKENS"):
                 providers.api_chat(self.env.config, "gemini", "gemini-2.5-flash", "sys", "질문", max_tokens=500)
