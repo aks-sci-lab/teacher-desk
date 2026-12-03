@@ -472,7 +472,7 @@ def post_folderdoc_draft(app, q, body):
         meta, p = _form_file(app)
         need(meta, "올린 서식이 없습니다")
         form = (meta["name"], p.read_bytes())
-    fmt = body.get("format") if body.get("format") in ("docx", "hwpx") else "docx"
+    fmt = "hwpx"   # 0.6.92 새 초안은 한글만 (워드로 새로 만들기는 없앰)
     try:
         app.folderdoc.start_draft(task, paths, form, fmt, extras=extras)
     except (folderdoc.FolderDocError, ai.AIError) as e:

@@ -8,7 +8,8 @@ from pathlib import Path
 from urllib.parse import quote
 
 from desk import folderdoc, formfill
-from desk.docwrite import docx_bytes, docx_text
+from desk import docs
+from desk.docwrite import docx_bytes
 from tests.test_classroom_api import ApiBase
 from tests.test_collect import Env
 from tests.test_formfill import ROWS, build_hwp, section
@@ -166,7 +167,7 @@ class FolderDocTests(unittest.TestCase):
         self.assertNotIn("가짜하나", m)
         self.assertNotIn("잡담", m)
 
-    def test_make_document_new_docx_masks_names(self):
+    def test_make_document_new_hwpx_masks_names(self):
         db = self.env.db
         folderdoc.index_folder(db, self.folder)
         sent = []
@@ -178,7 +179,8 @@ class FolderDocTests(unittest.TestCase):
         res = folderdoc.make_document(db, self.env.config, "2학기 과학과 협의회 회의록", paths,
                                       out_dir=self.out, ask=ask, today=date(2026, 11, 16))
         self.assertNotIn("가짜하나", sent[0])
-        text = docx_text((self.out / res["file"]).read_bytes())
+        self.assertTrue(res["file"].endswith(".hwpx"))      # 0.6.92 새 초안은 한글만
+        text = docs.hwpx_text((self.out / res["file"]).read_bytes())
         self.assertIn("2026. 10. 15.", text)
         self.assertNotIn("가짜두리", text)           # AI 답에 이름이 나와도 가림
         self.assertIn("참고한 파일", text)

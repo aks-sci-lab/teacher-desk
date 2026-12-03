@@ -8,7 +8,7 @@
 - 찾기는 규칙: 띄어쓰기를 뺀 두 글자 조각 점수(BM25). 제목(파일 이름)·본문·AI 요약을 함께 봄.
   시험에서 지금 수신함 검색 방식(모든 낱말 포함) 42% → 83%, AI 요약을 더하면 92% (정답이 3위 안).
 - 문서 만들기: 고른 파일에서 작업과 관계있는 줄만 골라(간소화, 900자 안쪽) AI 에 보냄.
-  서식이 없으면 새 .docx(또는 .hwpx) 초안, 서식(.hwp·.hwpx·.docx)을 주면 그 서식을 그대로 두고 칸만 채움(formfill).
+  서식이 없으면 새 .hwpx 초안(0.6.92 부터 docx 로는 새로 만들지 않음), 서식(.hwp·.hwpx·.docx)을 주면 그 서식을 그대로 두고 칸만 채움(formfill).
 - 파일 내용·색인은 이 PC 의 data/desk.db 에만. AI 는 모두 ai.ask 한 곳(설정 '업무자료 AI', 모델 ai.pick_model)으로:
   학생 이름은 [학생N] 으로 가려 보내고, 외부(CLI·API)면 privacy 규칙 가림(+ 켜 두면 로컬 거치기)도 함께.
   답의 자리표는 이 PC 안에서 되돌림. 만든 문서 파일만 이름을 ○○○ 로 (텔레그램으로도 나가므로).
@@ -601,7 +601,7 @@ def safe_name(text, limit=40):
     return re.sub(r"\s+", "_", s)[:limit] or "문서"
 
 
-def make_document(db, config, task, paths, form=None, fmt="docx", out_dir=None, ask=None, today=None, extras=()):
+def make_document(db, config, task, paths, form=None, fmt="hwpx", out_dir=None, ask=None, today=None, extras=()):
     """문서 하나를 만들어 out_dir 에 저장. form = (이름, 바이트) 이면 그 서식을 채움. ask(prompt, system, max_tokens).
     extras: 텔레그램으로 받은 참고자료 [{"name", "text"}] (메모리에만, 0.6.11)."""
     task = (task or "").strip()
@@ -649,9 +649,9 @@ def make_document(db, config, task, paths, form=None, fmt="docx", out_dir=None, 
     # 참고한 파일 목록은 AI 가 아니라 프로그램이 붙임 (선생님이 원본을 확인할 수 있게)
     text += "\n## 참고한 파일\n" + "\n".join([f"- {p}" for p in paths] + [f"- (텔레그램) {e['name']}" for e in extras])
     text += "\n※ 업무 데스크가 AI 로 만든 초안입니다. 날짜·숫자·이름은 원본과 꼭 맞춰 보세요."
-    ext = ".hwpx" if fmt == "hwpx" else ".docx"
-    data = docwrite.hwpx_bytes(text, title=task) if ext == ".hwpx" else docwrite.docx_bytes(text)
-    name = f"{safe_name(task)}_{stamp}{ext}"
+    # 0.6.92 새 초안은 한글(hwpx)만 — 워드(docx)로 새로 만드는 것은 없앰(선생님 2026-12-03). fmt 는 옛 부름과 맞추려 남겨 둠
+    data = docwrite.hwpx_bytes(text, title=task)
+    name = f"{safe_name(task)}_{stamp}.hwpx"
     (out_dir / name).write_bytes(data)
     res.update({"file": name, "prompt_chars": len(prompt), "text": text})
     return res
@@ -833,7 +833,7 @@ class Job:
             return st
         self._start("index", fn, on_done)
 
-    def start_draft(self, task, paths, form=None, fmt="docx", on_done=None, extras=()):
+    def start_draft(self, task, paths, form=None, fmt="hwpx", on_done=None, extras=()):
         ask, _, _ = self._ask_factory()
 
         def fn():

@@ -4,7 +4,7 @@ import unittest
 from pathlib import Path
 
 from desk import folderdoc, formfill
-from desk.docwrite import docx_text
+from desk import docs
 from desk.telegram import Bot
 from tests.fake_telegram import FakeTelegram
 from tests.test_collect import Env
@@ -65,7 +65,7 @@ class TelegramDocWriteTests(unittest.TestCase):
     def buttons(self):
         return [b["callback_data"] for row in self.fake.sent[-1]["reply_markup"]["inline_keyboard"] for b in row]
 
-    def test_index_only_when_sent_then_new_docx(self):
+    def test_index_only_when_sent_then_new_hwpx(self):
         self.assertEqual(folderdoc.counts(self.env.db)["files"], 0)
         self.assertIn("업무 폴더를 고르지 않았습니다", self.say("/문서 회의록"))
         self.env.config.values["folderdoc_folder"] = str(self.folder)
@@ -85,8 +85,8 @@ class TelegramDocWriteTests(unittest.TestCase):
         self.assertIn("sendDocument", self.fake.calls)
         self.assertNotIn("가짜하나", self.prompts[0])                   # AI 에 보내는 글의 이름 가림
         made = folderdoc.list_outputs(self.out)[0]["name"]
-        self.assertTrue(made.endswith(".docx"))
-        text = docx_text((self.out / made).read_bytes())
+        self.assertTrue(made.endswith(".hwpx"))
+        text = docs.hwpx_text((self.out / made).read_bytes())
         self.assertNotIn("가짜두리", text)                              # AI 답의 이름도 가림
         self.assertIn("참고 파일".encode(), self.fake.docs[-1])          # 설명(caption)
         self.assertIsNone(self.bot.dialog)
