@@ -5,9 +5,24 @@ import { el, clear, toast, guarded, todayIso, isoDate, parseIso, addDays, dayLab
 import { registerView, openTab, findTab, refreshSide, emit, on, openPopup } from '../shell.js';
 import { openItem } from './inbox.js';
 import { openSchoolCal } from './schoolcal.js';
+import { renderWeek, openSchoolEdits } from './week.js';
 
+const MODE_KEY = 'desk.cal.mode';
+let calMode = (() => { try { return localStorage.getItem(MODE_KEY) === 'week' ? 'week' : 'month'; } catch { return 'month'; } })();
 let month = todayIso().slice(0, 7);  // 'YYYY-MM'
 let upcoming = [];
+
+function setCalMode(m, tab) {
+    calMode = m === 'week' ? 'week' : 'month';
+    try { localStorage.setItem(MODE_KEY, calMode); } catch { /* 무시 */ }
+    tab?.rerender();
+}
+
+function modeSwitchEl(tab) {
+    return el('span.wk-toggle', { role: 'group', 'aria-label': '달력 보기 방식' },
+        el('button', { type: 'button', className: `btn small${calMode === 'month' ? ' primary' : ''}`, onclick: () => setCalMode('month', tab) }, '월간 달력'),
+        el('button', { type: 'button', className: `btn small${calMode === 'week' ? ' primary' : ''}`, onclick: () => setCalMode('week', tab) }, '주간 계획'));
+}
 
 function openEvent(e) {
     if (e.item_source === 'school') openEventForm({ ...e, school: true });   // 학사일정은 묶음 항목 대신 그 줄을 고치기 (0.6.18)
@@ -98,6 +113,7 @@ function renderMonth(pane, tab) {
     };
     pane.append(
         el('div.cal-head',
+            modeSwitchEl(tab),
             el('h1', title),
             el('button.btn.small', { onclick: move(-1) }, '◀'),
             el('button.btn.small', { onclick: () => { month = todayIso().slice(0, 7); tab.rerender(); } }, '오늘'),
@@ -105,6 +121,7 @@ function renderMonth(pane, tab) {
             el('span.spacer'),
             el('button.btn.small', { onclick: () => openEventForm() }, icon('plus'), '일정'),
             el('button.btn.small', { onclick: openSchoolCal, title: '학교 학사일정을 한꺼번에 넣기' }, '학사일정 가져오기'),
+            el('button.btn.small', { onclick: openSchoolEdits, title: '학사일정을 언제·어떻게 고쳤는지 보기' }, '고친 기록'),
             el('button.btn.small', { onclick: exportIcs, title: '구글 캘린더 가져오기용' }, '.ics 내보내기')),
         grid,
         el('p.small.muted', '공휴일 표: 2026~2028년. 2028년은 한국천문연구원의 공식 발표 전 자료입니다. 그 밖의 연도와 임시공휴일은 직접 확인해 주세요.'),
@@ -153,8 +170,17 @@ function renderMonth(pane, tab) {
     })();
 }
 
-export function openCalendar() {
-    openTab({ id: 'calendar', title: '달력', menu: true, wide: true, render: renderMonth });
+function renderCalendar(pane, tab) {
+    if (calMode === 'week') renderWeek(pane, tab, { modeSwitch: modeSwitchEl(tab) });
+    else renderMonth(pane, tab);
+}
+
+export function openCalendar(mode) {
+    if (mode === 'week' || mode === 'month') {
+        calMode = mode;
+        try { localStorage.setItem(MODE_KEY, calMode); } catch { /* 무시 */ }
+    }
+    openTab({ id: 'calendar', title: '달력', menu: true, wide: true, refresh: !!mode, render: renderCalendar });
 }
 
 async function loadUpcoming() {
