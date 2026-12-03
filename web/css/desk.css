@@ -660,20 +660,34 @@ body.layout-edit [data-region]::after {
 #app.dock-float #dock-rail:hover .dock-rail-tab { background: var(--accent); color: var(--accent-ink); }
 .dock-rail-ico { font-size: .95em; }
 .dock-rail-lbl { writing-mode: vertical-rl; text-orientation: upright; font-size: var(--t-sm); letter-spacing: .08em; }
+#app.dock-float { --dock-slide-w: max(300px, min(var(--dock-w), 40vw)); }
 #app.dock-float #dock {
     position: fixed; top: var(--top-h, 0px); right: 0; bottom: 0; z-index: 40;
-    width: min(var(--dock-w), 40vw); min-width: 300px;
+    width: var(--dock-slide-w); min-width: 300px;
     border-left: 1px solid var(--line-strong, var(--line));
     box-shadow: -14px 0 36px rgba(25, 31, 40, .16);
     transform: translateX(calc(100% + 40px));
     transition: transform .22s ease-out;
 }
 #app.dock-float #dock.slid { transform: none; }
-@media (prefers-reduced-motion: reduce) { #app.dock-float #dock { transition: none; } }
+/* 0.6.88 채팅창을 열었을 때 문서 작성·목록 없는 화면(넓은 화면은 전체)을 가리지 않고 나란히 배치 */
+@media (min-width: 761px) {
+    #app.dock-float #main { transition: margin-right .22s ease-out; }
+    #app.dock-float.dock-slid.no-side #main,
+    #app.dock-float.dock-slid[data-view="documents"] #main {
+        margin-right: calc(var(--dock-slide-w) - var(--fs) * 1.45);
+    }
+}
+@media (min-width: 1400px) {
+    #app.dock-float.dock-slid #main {
+        margin-right: calc(var(--dock-slide-w) - var(--fs) * 1.45);
+    }
+}
+@media (prefers-reduced-motion: reduce) { #app.dock-float #dock, #app.dock-float #main { transition: none; } }
 /* 알림이 펼친 AI 채팅창·띠를 가리지 않게 왼쪽으로 */
 body:has(#app:not(.dock-float) #dock) #toasts { right: calc(min(var(--dock-w), 30vw) + 16px); }
 body:has(#app.dock-float) #toasts { right: calc(var(--fs) * 1.45 + 16px); }
-body:has(#app.dock-float.dock-slid) #toasts { right: calc(min(var(--dock-w), 40vw) + 16px); }
+body:has(#app.dock-float.dock-slid) #toasts { right: calc(var(--dock-slide-w) + 16px); }
 .dock-pin { opacity: .45; filter: grayscale(1); }
 .dock-pin.on { opacity: 1; filter: none; background: var(--accent-soft); }
 .dock-inner { flex: 1; min-width: 0; display: flex; flex-direction: column; }
