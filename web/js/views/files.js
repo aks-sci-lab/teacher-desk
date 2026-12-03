@@ -113,7 +113,7 @@ export function openFiles(opts = {}) {
             const drawSeg = () => clear(segBar, el('div.seg.fx-tabs', { role: 'tablist' },
                 el(`button${view === 'browse' ? '.on' : ''}`, { type: 'button', role: 'tab', 'aria-selected': String(view === 'browse'), onclick: () => switchView('browse') }, '📁 폴더와 태그'),
                 el(`button${view === 'tidy' ? '.on' : ''}`, { type: 'button', role: 'tab', 'aria-selected': String(view === 'tidy'), onclick: () => switchView('tidy', '') }, '🧹 정리 도우미')),
-                el('span.muted.small', view === 'tidy' ? '파일을 지우지 않고 옮기기만 · 옮긴 것은 되돌릴 수 있음' : ''));
+                el('span.muted.small', view === 'tidy' ? '지우는 대신 격리 폴더로 옮김 · 영구 삭제는 격리 폴더 안에서만' : ''));
             const switchView = (v, f = tidyFolder) => {
                 view = v; tidyFolder = f;
                 hideTip();
@@ -272,7 +272,7 @@ export function openFiles(opts = {}) {
                 await loadFiles();
             });
 
-            // ---------- 오른쪽 클릭 메뉴 (0.6.94): 열기·이름 바꾸기·옮기기·휴지통·복사 ----------
+            // ---------- 오른쪽 클릭 메뉴 (0.6.94): 열기·이름 바꾸기·옮기기·격리 폴더로(0.6.107)·복사 ----------
             const afterChange = async () => { memo.files.clear(); memo.folders = null; selectedPath = null; selectedFile = null; await reload(); };
             const askRename = f => {
                 const input = el('input.rn-input', { type: 'text', value: f.name, maxlength: 150, 'aria-label': '새 파일 이름' });
@@ -317,14 +317,15 @@ export function openFiles(opts = {}) {
                         m.close(); toast('옮겼습니다'); await afterChange();
                     }) }, '여기로 옮기기')] });
             };
+            // 0.6.107 선생님 2026-12-03 "격리된 폴더 내부에서만 삭제": 여기서는 격리 폴더로 옮기기만 (영구 삭제는 정리 도우미 › 격리 폴더에서만)
             const askTrash = f => {
-                const m = modal({ title: '휴지통으로 보내기', body: el('div',
-                    el('p', `'${f.name}' 을(를) 업무 폴더 안 '_정리휴지통' 폴더로 옮깁니다.`),
-                    el('p.small.muted', '진짜로 지우지 않아요. 정리 도우미 기록에서 되돌릴 수 있고, 휴지통 폴더는 검색·색인에서 빠집니다.')),
+                const m = modal({ title: '격리 폴더로 보내기', body: el('div',
+                    el('p', `'${f.name}' 을(를) 업무 폴더 안 격리 폴더('_중복격리')로 옮깁니다.`),
+                    el('p.small.muted', '진짜로 지우지 않아요. 격리 폴더는 검색·색인에서 빠지고, 정리 도우미 › 격리 폴더에서 되돌리거나 그곳에서만 영구 삭제할 수 있습니다.')),
                     actions: [el('button.btn.danger', { type: 'button', onclick: guarded(async () => {
                         await api.post('/api/tidy/trash', { paths: [f.path] });
-                        m.close(); toast('휴지통 폴더로 옮겼습니다'); await afterChange();
-                    }) }, '휴지통으로')] });
+                        m.close(); toast('격리 폴더로 옮겼습니다'); await afterChange();
+                    }) }, '격리 폴더로')] });
             };
             const copyText = async (t, what) => {
                 try { await navigator.clipboard.writeText(t); toast(`${what}을(를) 복사했습니다`); }
@@ -342,7 +343,7 @@ export function openFiles(opts = {}) {
                     '-',
                     { label: '이름 바꾸기', onclick: () => askRename(f) },
                     { label: '다른 폴더로 옮기기…', onclick: () => askMove(f) },
-                    { label: '휴지통으로 보내기…', danger: true, onclick: () => askTrash(f) },
+                    { label: '격리 폴더로 보내기…', danger: true, onclick: () => askTrash(f) },
                     '-',
                     { label: '파일 이름 복사', onclick: () => copyText(f.name, '파일 이름') },
                     { label: '폴더 안 경로 복사', onclick: () => copyText(f.path, '경로') },
