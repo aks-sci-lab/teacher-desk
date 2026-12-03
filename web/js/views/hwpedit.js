@@ -120,6 +120,7 @@ const KEYS = [
     ['문단', [['Alt+T', '문단 모양'], ['Ctrl+Shift+M', '양쪽 정렬'], ['Ctrl+Shift+L', '왼쪽 정렬'], ['Ctrl+Shift+C', '가운데 정렬'], ['Ctrl+Shift+R', '오른쪽 정렬'],
         ['Ctrl+F6', '첫 줄 들여쓰기'], ['Ctrl+F5', '첫 줄 내어쓰기'], ['Ctrl+Alt+F6', '왼쪽 여백 늘리기'], ['Ctrl+Alt+F5', '왼쪽 여백 줄이기']]],
     ['표', [['Ctrl+M', '표 만들기'], ['Alt+Insert', '줄·칸 추가'], ['Alt+Delete', '줄·칸 지우기'], ['Ctrl+Enter', '아래에 줄 추가'], ['F5 → M', '칸 블록 → 오른쪽 칸과 합치기']]],
+    ['사진 (누른 뒤)', [['끌기', '놓은 자리로 (다른 쪽으로도)'], ['방향키 · Shift+방향키', '조금씩 옮기기'], ['PageDown · PageUp', '다음·앞 쪽 같은 자리로'], ['Delete', '지우기'], ['Esc', '끄는 중 취소 · 고르기 풀기']]],
 ];
 
 // 다시 열 때 이전에 열어 두었던 문서 탭을 순서대로 복원 (비활성 탭은 누를 때 불러와 시작이 느려지지 않게, 0.6.77)
@@ -770,7 +771,16 @@ class Editor {
             }
             const step = shift ? 28 : 6;
             const mv = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] }[c];
-            if (mv) return go(() => this.picEdit(p => PIC.move(this.doc, p, mv[0], mv[1], this.pageCache?.[p.page]?.info), true));
+            if (mv) return go(() => this.movePic(mv[0], mv[1]));
+            // 0.6.104: PageDown·PageUp = 그림을 다음·앞 쪽의 같은 자리로
+            if (c === 'PageDown' || c === 'PageUp') {
+                return go(() => {
+                    const p = this.curPic(), to = p.page + (c === 'PageDown' ? 1 : -1);
+                    if (to < 0 || to >= this.pageCache.length) return toast(to < 0 ? '첫 쪽이에요.' : '마지막 쪽이에요.');
+                    const r = this.movePicToPage(to, p.x, p.y);
+                    if (r?.picKey) this.pane.querySelector(`.hwp-pic-hit[data-pic="${CSS.escape(r.picKey)}"]`)?.scrollIntoView({ block: 'center' });
+                });
+            }
         }
         if (c === 'F5') return go(() => { const s = this.curSlot(); if (s?.table == null) return toast('표 칸을 먼저 누르세요.'); this.block = s.key; this.mark(); toast('칸 블록: M 을 누르면 오른쪽 칸과 합칩니다 (Esc 취소).'); });
         if (c === 'KeyM' && this.block && this.block === this.cur) return go(() => { this.block = null; this.tool(s => TABLE.mergeRight(this.doc, s)); });
@@ -939,30 +949,84 @@ class Editor {
         if (this.selPic && focusDesk) this.desk?.focus({ preventScroll: true });
     }
 
+    // 그림 고치기 한 번 = 되돌리기 한 번. fn 이 { picKey } 를 돌려 주면(표 칸 밖으로 꺼냄 등 그림 열쇠가 바뀜) 그 그림을 계속 고른 채로
     picEdit(fn, keepKey = true) {
         const key = this.selPic;
         if (!keepKey) this.selPic = null;
+        let res = null;
         guarded(() => this.change(() => {
-            const p = keepKey ? this.curPic() : (() => {
-                for (const c of this.pageCache || []) {
-                    const hit = c.pics?.find(x => x.key === key);
-                    if (hit) return hit;
-                }
-                return null;
-            })();
+            const p = this.findPic(key);
             if (!p) return null;
-            return fn(p);
+            res = fn(p);
+            return res;
         }))();
-        this.selPic = keepKey && this.curPic() ? key : null;
+        const next = res?.picKey || key;
+        // 다른 쪽으로 옮겼는데 그 쪽이 아직 안 그려졌으면(화면 밖 쪽은 나중에 그림) 지금 그려야 그림을 계속 고를 수 있음
+        const pc = Number.isInteger(res?.page) ? this.pageCache?.[res.page] : null;
+        if (pc?.unrendered && this.doc) {
+            this.fillPage(res.page, this.doc.renderPageSvg(res.page));
+            this.slots = this.pageCache.flatMap(c => c.slots);
+        }
+        this.selPic = keepKey && this.findPic(next) ? next : null;
         this.markPics();
         if (this.selPic) this.desk?.focus({ preventScroll: true });
+        return res;
+    }
+
+    findPic(key) {
+        for (const c of this.pageCache || []) {
+            const hit = key && c.pics?.find(x => x.key === key);
+            if (hit) return hit;
+        }
+        return null;
+    }
+
+    // 그림 옮기기 (끌기·화살표 공통): 표 칸 밖·다른 칸으로 옮겨졌으면 알려 줌
+    movePic(dx, dy) {
+        const r = this.picEdit(p => PIC.move(this.doc, p, dx, dy, this.pageCache?.[p.page]?.info), true);
+        if (r?.where === 'out') toast('표 칸 밖으로 꺼내 쪽 위에 놓았어요 (글 앞으로). Ctrl+Z 로 되돌릴 수 있어요.', 'ok');
+        else if (r?.where === 'other-cell') toast('다른 표 칸으로 옮겼어요.', 'ok');
+    }
+
+    // 0.6.104 선생님 "한글 편집기에서 다른 페이지로 이동하는 것도 구현해": 그림을 다른 쪽 (x, y) 로.
+    // 한 번에 되돌리기 한 번 (picEdit → change 스냅숏). 엔진 쪽 일은 PIC.moveToPage
+    movePicToPage(page, x, y) {
+        let from = null;
+        const r = this.picEdit(p => { from = p.page; return PIC.moveToPage(this.doc, p, page, x, y, this.pageCache?.[page]?.info); }, true);
+        if (!r) return null;
+        const n = (r.page ?? page) + 1;
+        if (r.where === 'cell-fallback') toast(`${n}쪽은 표로 꽉 차 있어 붙일 본문 줄이 없어서, 놓은 곳의 표 칸 안에 넣었어요. Ctrl+Z 로 되돌릴 수 있어요.`, 'ok', 6000);
+        else if (r.where === 'other-cell') toast(`${n}쪽 표 칸으로 옮겼어요. Ctrl+Z 로 되돌릴 수 있어요.`, 'ok');
+        else if (r.where === 'out') toast('표 칸 밖으로 꺼내 쪽 위에 놓았어요 (글 앞으로). Ctrl+Z 로 되돌릴 수 있어요.', 'ok');
+        else if (r.page !== from) toast(`${n}쪽으로 옮겼어요 (글 앞으로). Ctrl+Z 로 되돌릴 수 있어요.`, 'ok');
+        return r;
+    }
+
+    // 끄는 동안 마우스를 따라다니는 그림자: 쪽 밖(화면 전체 기준)에 두어 쪽 경계를 넘어도 잘리거나 가려지지 않음.
+    // 쪽 그림(SVG)에서 같은 자리 사진을 찾아 흐리게 보여 줌 (못 찾으면 점선 상자만)
+    picGhost(pic, box) {
+        const g = el('div.hwp-pic-ghost');
+        const svgWrap = box.closest('.hwp-inner')?.querySelector('.hwp-svg');
+        const near = (a, b) => Math.abs(Number(a) - b) < 1.5;
+        for (const im of svgWrap?.querySelectorAll('image') || []) {
+            const g0 = n => im.getAttribute(n);
+            if (near(g0('x'), pic.x) && near(g0('y'), pic.y) && near(g0('width'), pic.w) && near(g0('height'), pic.h)) {
+                const src = g0('href') || im.getAttribute('xlink:href');
+                if (src) g.style.backgroundImage = `url("${src.replace(/"/g, '%22')}")`;
+                break;
+            }
+        }
+        document.body.append(g);
+        return g;
     }
 
     makePicHit(pic, pageInfo) {
         const isOn = this.selPic === pic.key;
         const box = el(`div.hwp-pic-hit${isOn ? '.on' : ''}`, {
             dataset: { pic: pic.key },
-            title: '끌어서 이동 · 오른쪽 아래 모서리 끌어 크기 조절 · Delete 삭제',
+            title: pic.inCell
+                ? '끌어서 이동 (표 칸 밖에 놓으면 쪽 위로 꺼냄, 다른 쪽으로도) · PageDown·PageUp 다음·앞 쪽으로 · 오른쪽 아래 모서리 끌어 크기 조절 · Delete 삭제'
+                : '끌어서 이동 (놓은 자리 그대로, 글 앞으로, 다른 쪽으로도) · PageDown·PageUp 다음·앞 쪽으로 · 오른쪽 아래 모서리 끌어 크기 조절 · Delete 삭제',
             style: `left:${pic.x}px;top:${pic.y}px;width:${pic.w}px;height:${pic.h}px`,
         });
         const bar = el('div.hwp-pic-bar', { style: pic.y < 36 ? `top:${pic.h + 6}px` : '' });
@@ -1039,29 +1103,73 @@ class Editor {
             e.preventDefault(); e.stopPropagation();
             this.stopPicDrag?.();
             this.selectPic(pic.key, true);
-            const sx = e.clientX, sy = e.clientY;
-            let dx = 0, dy = 0, moved = false;
+            // 0.6.104: 끄는 동안 보이는 그림자(ghost)는 쪽 밖(화면 전체 기준)에 띄워 다른 쪽 위로도 따라감.
+            // 그림 왼쪽 위를 누른 곳에서 얼마나 떨어졌는지(off)를 기억해, 놓을 때 그림자 왼쪽 위 = 그림의 새 자리
+            const start = box.getBoundingClientRect();
+            const offX = e.clientX - start.left, offY = e.clientY - start.top;
+            let lastX = e.clientX, lastY = e.clientY, moved = false, ghost = null, scrollRaf = 0;
+            const target = () => {
+                const s = this.scale, w = pic.w * s, h = pic.h * s;
+                const gx = lastX - offX, gy = lastY - offY;
+                const at = this.pageAtClient(gx + w / 2, gy + h / 2);   // 그림 가운데가 있는 쪽 (마지막 쪽 뒤면 마지막 쪽)
+                if (!at) return null;
+                const r = this.pageCache[at.page].inner.getBoundingClientRect();
+                return { page: at.page, x: (gx - r.left) / s, y: (gy - r.top) / s };
+            };
+            const paint = () => {
+                if (!ghost) return;
+                const s = this.scale;
+                Object.assign(ghost.style, { left: `${lastX - offX}px`, top: `${lastY - offY}px`, width: `${pic.w * s}px`, height: `${pic.h * s}px` });
+                const t = target();
+                const other = t && t.page !== pic.page;
+                ghost.classList.toggle('other', !!other);
+                ghost.dataset.page = other ? `${t.page + 1}쪽으로` : '';
+            };
+            // 화면 위·아래 끝 가까이 끌면 문서를 저절로 굴림 (먼 쪽까지 끌고 가도록)
+            const autoScroll = () => {
+                scrollRaf = 0;
+                if (!ghost || !this.desk) return;
+                const d = this.desk.getBoundingClientRect(), edge = 48;
+                const v = lastY < d.top + edge ? -Math.ceil((d.top + edge - lastY) / 3)
+                    : lastY > d.bottom - edge ? Math.ceil((lastY - d.bottom + edge) / 3) : 0;
+                if (!v) return;
+                this.desk.scrollTop += v;
+                paint();
+                scrollRaf = requestAnimationFrame(autoScroll);
+            };
             const move = ev => {
-                dx = (ev.clientX - sx) / this.scale;
-                dy = (ev.clientY - sy) / this.scale;
-                if (!moved && Math.hypot(dx, dy) >= 3) { moved = true; box.classList.add('drag'); }
-                if (moved) box.style.transform = `translate(${dx}px, ${dy}px)`;
+                lastX = ev.clientX; lastY = ev.clientY;
+                if (!moved && Math.hypot(lastX - e.clientX, lastY - e.clientY) >= 3 * this.scale) {
+                    moved = true;
+                    box.classList.add('drag');
+                    ghost = this.picGhost(pic, box);
+                }
+                if (!moved) return;
+                paint();
+                if (!scrollRaf) scrollRaf = requestAnimationFrame(autoScroll);
             };
             const finish = commit => {
                 this.stopPicDrag?.();
+                const t = commit && moved ? target() : null;
+                if (scrollRaf) cancelAnimationFrame(scrollRaf);
+                ghost?.remove();
                 box.classList.remove('drag');
-                box.style.transform = '';
-                if (commit && moved) this.picEdit(p => PIC.move(this.doc, p, dx, dy, pageInfo), true);
+                if (!t) return;
+                if (t.page === pic.page) this.movePic(t.x - pic.x, t.y - pic.y);
+                else this.movePicToPage(t.page, t.x, t.y);
             };
             const up = () => finish(true);
             const cancel = () => finish(false);
+            const esc = ev => { if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); cancel(); } };
             window.addEventListener('pointermove', move);
             window.addEventListener('pointerup', up);
             window.addEventListener('pointercancel', cancel);
+            window.addEventListener('keydown', esc, true);
             this.stopPicDrag = () => {
                 window.removeEventListener('pointermove', move);
                 window.removeEventListener('pointerup', up);
                 window.removeEventListener('pointercancel', cancel);
+                window.removeEventListener('keydown', esc, true);
                 this.stopPicDrag = null;
             };
         });

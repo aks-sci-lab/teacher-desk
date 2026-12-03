@@ -101,6 +101,31 @@ class BotTests(unittest.TestCase):
         self.assertIn("새 자료 1건", self.fake.sent[-1]["text"])
         self.assertEqual(self.fake.sent[-1]["chat_id"], 42)
 
+    def test_429_waits_retry_after(self):
+        """텔레그램이 '너무 많이 물었다(429)'고 하면 알려 준 시간만큼 쉬었다가 다시 묻는다."""
+        import io
+        import urllib.error
+        from desk.telegram import retry_after_seconds
+
+        def err(body):
+            return urllib.error.HTTPError("u", 429, "Too Many Requests", {}, io.BytesIO(body))
+        self.assertEqual(retry_after_seconds(err(b'{"ok":false,"parameters":{"retry_after":7}}')), 7)
+        self.assertEqual(retry_after_seconds(err(b"{}")), 15)           # 없으면 기본 15초
+        self.assertEqual(retry_after_seconds(err(b'{"parameters":{"retry_after":9999}}')), 120)
+        self.assertEqual(retry_after_seconds(err(b'{"parameters":{"retry_after":0}}')), 1)
+
+        waits = []
+
+        def fake_api(method, *a, **k):
+            if method == "getUpdates":
+                raise err(b'{"parameters":{"retry_after":6}}')
+            return {}
+        self.bot.api = fake_api
+        self.bot.stop_event.wait = lambda t=None: (waits.append(t), self.bot.stop_event.set())[0]
+        self.bot._loop()
+        self.assertEqual(waits, [6])
+        self.assertIn("429", self.bot.status)
+
 
 if __name__ == "__main__":
     unittest.main()

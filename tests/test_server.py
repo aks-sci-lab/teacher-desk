@@ -49,6 +49,20 @@ class ServerTests(unittest.TestCase):
         except ValueError:
             return r.status, data
 
+    def test_client_disconnect_during_response_is_quiet(self):
+        """답을 쓰는 중 연결이 끊겨도(WinError 10053 등) 오류 기록을 남기지 않는다."""
+        import time
+        from desk import applog
+        with patch.object(applog, "exception") as exc, patch.object(applog, "event") as ev, \
+                patch("http.server.BaseHTTPRequestHandler.end_headers", side_effect=ConnectionAbortedError(10053, "abort")):
+            try:
+                self.req("GET", "/api/state")
+            except Exception:
+                pass   # 시험용 클라이언트는 답을 못 받아도 됨
+            time.sleep(0.3)
+        exc.assert_not_called()
+        self.assertFalse([c for c in ev.call_args_list if "error" in c.args[2:3]])
+
     # ---- 보안 ----
     def test_token_host_origin(self):
         self.assertEqual(self.req("GET", "/api/state", token=False)[0], 401)

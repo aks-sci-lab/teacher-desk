@@ -44,6 +44,28 @@ function cliRow(tool, pane) {
         toast(`${tool.label} 를 업무자료 AI 와 일반 질문에 씁니다`);
     }) }, '업무자료 AI·일반 질문에 이 CLI 쓰기');
 
+    // 로그인: Claude·Gemini 는 검은 창, Codex 는 로그인 주소 단추 (0.6.102). 로그인 기록이 생기면 상태를 돌려 줌
+    const login = async () => {
+        const before = (await cliStatus(tool.provider)).tool?.login_at || 0;
+        const r = await api.post('/api/cli/login', { provider: tool.provider });
+        let skip = false;
+        const done = el('button.btn.small', { type: 'button', onclick: () => { skip = true; } }, '로그인 끝났어요');
+        if (r.url) {
+            say(el('p', el('a.btn.small.primary', { href: r.url, target: '_blank', rel: 'noopener noreferrer' }, '브라우저에서 로그인 열기')),
+                el('p.small', r.guide), el('div.row', done));
+        } else {
+            say(el('p', '검은 창(로그인 창)을 열었습니다. 작업 표시줄에서 창을 확인하세요.'), el('p.small', r.guide), el('div.row', done));
+        }
+        let t;
+        for (let i = 0; i < 300 && !skip && alive(); i++) {   // 최대 10분
+            await wait(2000);
+            ({ tool: t } = await cliStatus(tool.provider));
+            if (t.logged_in && t.login_at > before) break;   // 로그인 기록이 새로 생기거나 바뀜
+        }
+        if (!(t?.logged_in && t.login_at > before) && !skip) { say(el('p.set-bad', '로그인을 기다리다 멈췄습니다. 다시 [연결]을 누르세요.')); return null; }
+        return t || (await cliStatus(tool.provider)).tool;
+    };
+
     btn.onclick = guarded(async () => {
         btn.disabled = true;
         try {
@@ -61,23 +83,20 @@ function cliRow(tool, pane) {
             }
             // 2) 로그인 (로그인 기록 파일이 생길 때까지 기다림, 못 알아채면 단추로 넘어가기)
             if (!t.logged_in) {
-                const r = await api.post('/api/cli/login', { provider: tool.provider });
-                let skip = false;
-                say(el('p', '검은 창(로그인 창)을 열었습니다. 작업 표시줄에서 창을 확인하세요.'), el('p.small', r.guide),
-                    el('div.row', el('button.btn.small', { type: 'button', onclick: () => { skip = true; } }, '로그인 끝났어요')));
-                for (let i = 0; i < 300 && !skip && alive(); i++) {   // 최대 10분
-                    await wait(2000);
-                    ({ tool: t } = await cliStatus(tool.provider));
-                    if (t.logged_in) break;
-                }
-                if (!t.logged_in && !skip) { say(el('p.set-bad', '로그인을 기다리다 멈췄습니다. 다시 [연결]을 누르세요.')); return; }
+                t = await login();
+                if (!t) return;
             }
             // 3) 시험 질문
             say(el('p.muted', '짧은 시험 질문으로 확인하는 중… (학교 자료는 보내지 않습니다, 1분 안팎)'));
             try {
                 await api.post('/api/cli/verify', { provider: tool.provider });
             } catch (e) {
-                say(el('p.set-bad', e.message), el('p.small', '로그인이 덜 끝났으면 [연결]을 다시 누르세요.'));
+                // 0.6.102 로그인 기록 파일이 있어도 실제로는 로그인이 덜 됐을 수 있음 → 로그인 창을 다시 띄울 단추
+                say(el('p.set-bad', e.message), el('p.small', '로그인이 덜 끝났으면 [로그인 다시]를 누른 뒤 [연결]을 다시 누르세요.'),
+                    el('div.row', el('button.btn.small', { type: 'button', onclick: guarded(async ev => {
+                        ev.currentTarget.disabled = true;
+                        if (await login()) say(el('p.small', '로그인을 마쳤으면 [연결]을 다시 눌러 확인하세요.'));
+                    }) }, '로그인 다시')));
                 return;
             }
             paint(t, true);
@@ -459,8 +478,9 @@ function aiWork(pane) {
         el('div.ai-tiles.two', radios), area);
 }
 
+// 0.6.98: 처음엔 묻지 않음. 고급 — 로컬 AI 를 펼치거나 [다시 확인]을 누를 때 (LM Studio 를 쓰는 설정이면 바로)
 function aiGuardState() {
-    const state = el('p.small', '확인 중…');
+    const state = el('p.small.muted', '고급 — 로컬 AI 를 펼치면 확인합니다.');
     const refresh = () => api.get('/api/ai/guard').then(r => {
         const g = r.last;
         const lm = r.local_ok
@@ -468,8 +488,9 @@ function aiGuardState() {
             : el('span.set-bad', '● 이 PC 에 LM Studio 가 없거나 꺼져 있음 → 규칙 가림만 하고 보냅니다');
         clear(state, lm, g ? el('span.muted', ` · 마지막 ${g.at}: ${g.state === 'ok' ? '로컬 거치기 함' : g.state === 'fallback' ? '규칙 가림만 (' + (g.reason || '로컬 AI 응답 없음') + ')' : '규칙 가림만'}`) : '');
     }).catch(e => clear(state, el('span.set-bad', e.message)));
-    refresh();
-    return item('로컬 LLM 상태', el('div.row', state, el('button.btn.small', { type: 'button', onclick: refresh }, '다시 확인')));
+    const box = item('로컬 LLM 상태', el('div.row', state, el('button.btn.small', { type: 'button', onclick: () => { clear(state, '확인 중…'); refresh(); } }, '다시 확인')));
+    box.check = () => { clear(state, '확인 중…'); refresh(); };
+    return box;
 }
 
 // 고급 — 로컬 AI: 노트북에 LM Studio 를 직접 설치한 선생님만
@@ -480,7 +501,10 @@ function aiLocalAdvanced(pane) {
         await saveSettings({ ai_work_provider: 'local', ai_provider: 'local' });
         toast('사용할 AI: 이 PC 의 LM Studio', 'info', 1600);
     }) }, '모든 AI 기능을 이 PC 만 (LM Studio) 으로');
-    return el('details.set-adv.ai-local', { open: using },
+    const guard = aiGuardState();
+    let checked = false;
+    const checkOnce = () => { if (!checked) { checked = true; guard.check(); } };
+    const det = el('details.set-adv.ai-local', { open: using },
         el('summary', '고급 — 로컬 AI (노트북에 LM Studio 를 직접 설치한 경우만)'),
         el('div',
             el('p.small.muted', 'LM Studio 를 깔지 않았다면 이 칸은 그대로 두세요. 위의 외부 AI 와 규칙 가림만으로 씁니다.'),
@@ -489,7 +513,7 @@ function aiLocalAdvanced(pane) {
             aiBlock('', '로컬 LLM 거치기', '외부 AI 로 보내기 전에 이 노트북의 LM Studio 가 개인정보를 한 번 더 찾아 가립니다.',
                 checkField('ai_local_guard', '로컬 LLM 거치기',
                     '규칙이 모르는 학부모 이름·주소 같은 것까지 찾아 가립니다. LM Studio 가 꺼져 있으면 저절로 규칙 가림만 하고 보냅니다. 한 건에 10~30초 더 걸릴 수 있습니다.'),
-                aiGuardState()),
+                guard),
             aiBlock('', 'LM Studio 연결·모델', '이 PC 만·로컬 거치기·사진 읽기가 씁니다.',
                 item('LM Studio 연결 확인', aiCheck()),
                 localModelField(),
@@ -505,6 +529,9 @@ function aiLocalAdvanced(pane) {
                             el('li', 'LM Studio를 최신 버전으로 업데이트하고 Developer → Server Settings에서 Just-in-Time Model Loading(필요할 때 모델 불러오기)을 켜세요.'),
                             el('li', '필요할 때 불러온 모델은 5분 동안 작업이 없으면 메모리에서 내립니다. 다음 요청은 조금 느릴 수 있습니다.'),
                             el('li', '설치 도우미를 썼다면 [연결 확인 후 적용]을 눌러 모델 이름을 갱신하세요.')))))));
+    det.addEventListener('toggle', () => { if (det.open) checkOnce(); });
+    if (using) checkOnce();
+    return det;
 }
 
 function aiBuild(pane) {

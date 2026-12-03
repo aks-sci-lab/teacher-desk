@@ -335,7 +335,12 @@ export function modelPicker(input, load, opts = {}) {
     return box;
 }
 
-// LM Studio AI 모델 (설정 화면): 이 PC 의 LM Studio 에서 목록을 바로 불러옴
+// 이 PC 의 LM Studio 를 실제로 쓰는 설정인지 (0.6.98: 안 쓰면 설정 화면을 열 때 LM Studio 에 묻지 않음 — 꺼져 있으면 매번 2초 멈춤)
+export function localAIInUse(s = store.settings || {}) {
+    return !!s.ai_enabled && (s.ai_work_provider === 'local' || s.ai_provider === 'local' || !!s.ai_local_guard);
+}
+
+// LM Studio AI 모델 (설정 화면): LM Studio 를 쓰는 설정이면 목록을 바로 불러오고, 아니면 [목록 불러오기]를 누를 때만
 export function localModelField() {
     const input = el('input', { type: 'text', value: store.settings.ai_model ?? '', maxLength: 200,
         autocomplete: 'off', placeholder: '비워 두면 LM Studio 에서 불러온 첫 모델' });
@@ -343,7 +348,7 @@ export function localModelField() {
     const picker = modelPicker(input, async () => {
         const base = document.querySelector('.pane.on [data-key="ai_base"]')?.value || store.settings.ai_base;
         return (await api.post('/api/ai/models', { provider: 'local', base })).models;
-    }, { auto: !!store.settings.ai_enabled, label: 'LM Studio 모델 목록', emptyLabel: '자동 — LM Studio 에서 불러온 첫 모델' });
+    }, { auto: localAIInUse(), label: 'LM Studio 모델 목록', emptyLabel: '자동 — LM Studio 에서 불러온 첫 모델' });
     return item('AI 모델 이름 고르기 목록 LM Studio 모델 선택',
         el('div.field', el('span', 'AI 모델'), picker,
             el('label.field', el('span', '목록에 없으면 직접 입력 (다운로드한 모델의 고정 이름)'), input),

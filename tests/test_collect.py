@@ -42,6 +42,22 @@ class CollectTests(unittest.TestCase):
     def tearDown(self):
         self.env.close()
 
+    def test_repeated_warnings_logged_once_per_day(self):
+        """0.6.98 없는 폴더 경고는 실시간·예약 수집이 여러 번 돌아도 한 번만 기록 (직접 누른 수집은 늘 기록)."""
+        e = self.env
+        e.config.values["edufine_folder"] = str(Path(e.tmp.name) / "없는폴더")
+        warns = lambda: e.db.one("SELECT COUNT(*) AS n FROM logs WHERE level = 'warn' AND message LIKE '%폴더를 찾을 수 없습니다%'")["n"]
+        for reason in ("watch", "schedule", "watch"):
+            s = e.collector.run(reason)
+            self.assertTrue(s["errors"])          # 화면·결과에는 계속 보임
+        self.assertEqual(warns(), 1)
+        e.collector.run("manual")
+        self.assertEqual(warns(), 2)
+
+    def test_error_shape_ignores_numbers(self):
+        from desk.collect import error_shape
+        self.assertEqual(error_shape("쿨메신저 파일 3개를 읽지 못했습니다"), error_shape("쿨메신저 파일 12개를 읽지 못했습니다"))
+
     def test_collects_new_files_once(self):
         e = self.env
         (e.edu / "학업성적관리위원회 개최 안내.hwp").write_bytes(
