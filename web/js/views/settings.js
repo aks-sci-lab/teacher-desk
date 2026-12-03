@@ -44,6 +44,28 @@ function cliRow(tool, pane) {
         toast(`${tool.label} 를 업무자료 AI 와 일반 질문에 씁니다`);
     }) }, '업무자료 AI·일반 질문에 이 CLI 쓰기');
 
+    // 로그인: Claude·Gemini 는 검은 창, Codex 는 로그인 주소 단추 (0.6.102). 로그인 기록이 생기면 상태를 돌려 줌
+    const login = async () => {
+        const before = (await cliStatus(tool.provider)).tool?.login_at || 0;
+        const r = await api.post('/api/cli/login', { provider: tool.provider });
+        let skip = false;
+        const done = el('button.btn.small', { type: 'button', onclick: () => { skip = true; } }, '로그인 끝났어요');
+        if (r.url) {
+            say(el('p', el('a.btn.small.primary', { href: r.url, target: '_blank', rel: 'noopener noreferrer' }, '브라우저에서 로그인 열기')),
+                el('p.small', r.guide), el('div.row', done));
+        } else {
+            say(el('p', '검은 창(로그인 창)을 열었습니다. 작업 표시줄에서 창을 확인하세요.'), el('p.small', r.guide), el('div.row', done));
+        }
+        let t;
+        for (let i = 0; i < 300 && !skip && alive(); i++) {   // 최대 10분
+            await wait(2000);
+            ({ tool: t } = await cliStatus(tool.provider));
+            if (t.logged_in && t.login_at > before) break;   // 로그인 기록이 새로 생기거나 바뀜
+        }
+        if (!(t?.logged_in && t.login_at > before) && !skip) { say(el('p.set-bad', '로그인을 기다리다 멈췄습니다. 다시 [연결]을 누르세요.')); return null; }
+        return t || (await cliStatus(tool.provider)).tool;
+    };
+
     btn.onclick = guarded(async () => {
         btn.disabled = true;
         try {
@@ -61,23 +83,20 @@ function cliRow(tool, pane) {
             }
             // 2) 로그인 (로그인 기록 파일이 생길 때까지 기다림, 못 알아채면 단추로 넘어가기)
             if (!t.logged_in) {
-                const r = await api.post('/api/cli/login', { provider: tool.provider });
-                let skip = false;
-                say(el('p', '검은 창(로그인 창)을 열었습니다. 작업 표시줄에서 창을 확인하세요.'), el('p.small', r.guide),
-                    el('div.row', el('button.btn.small', { type: 'button', onclick: () => { skip = true; } }, '로그인 끝났어요')));
-                for (let i = 0; i < 300 && !skip && alive(); i++) {   // 최대 10분
-                    await wait(2000);
-                    ({ tool: t } = await cliStatus(tool.provider));
-                    if (t.logged_in) break;
-                }
-                if (!t.logged_in && !skip) { say(el('p.set-bad', '로그인을 기다리다 멈췄습니다. 다시 [연결]을 누르세요.')); return; }
+                t = await login();
+                if (!t) return;
             }
             // 3) 시험 질문
             say(el('p.muted', '짧은 시험 질문으로 확인하는 중… (학교 자료는 보내지 않습니다, 1분 안팎)'));
             try {
                 await api.post('/api/cli/verify', { provider: tool.provider });
             } catch (e) {
-                say(el('p.set-bad', e.message), el('p.small', '로그인이 덜 끝났으면 [연결]을 다시 누르세요.'));
+                // 0.6.102 로그인 기록 파일이 있어도 실제로는 로그인이 덜 됐을 수 있음 → 로그인 창을 다시 띄울 단추
+                say(el('p.set-bad', e.message), el('p.small', '로그인이 덜 끝났으면 [로그인 다시]를 누른 뒤 [연결]을 다시 누르세요.'),
+                    el('div.row', el('button.btn.small', { type: 'button', onclick: guarded(async ev => {
+                        ev.currentTarget.disabled = true;
+                        if (await login()) say(el('p.small', '로그인을 마쳤으면 [연결]을 다시 눌러 확인하세요.'));
+                    }) }, '로그인 다시')));
                 return;
             }
             paint(t, true);

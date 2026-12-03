@@ -88,6 +88,63 @@ class CliConnectTests(unittest.TestCase):
         self.assertIn("확인", prompt)
         self.assertEqual(ask.call_args.kwargs["timeout"], cliconnect.VERIFY_TIMEOUT)
 
+    def test_login_time_changes_when_login_file_is_rewritten(self):
+        self.assertEqual(cliconnect.login_at("codex_cli"), 0)
+        (self.home / ".codex").mkdir()
+        f = self.home / ".codex" / "auth.json"
+        f.write_text("{}")
+        os.utime(f, (1000, 1000))
+        self.assertEqual(cliconnect.login_at("codex_cli"), 1000)
+        os.utime(f, (2000, 2000))   # [로그인 다시] 로 새로 로그인하면 기록 시각이 바뀜
+        self.assertEqual(cliconnect.login_at("codex_cli"), 2000)
+
+    def test_codex_login_runs_hidden_and_returns_login_url(self):
+        url = "https://auth.openai.com/oauth/authorize?response_type=code&client_id=app_fake&state=fake123"
+        lines = ["WARNING: proceeding, even though we could not create PATH aliases\n",
+                 "Starting local login server on http://localhost:1455.\n",
+                 "If your browser did not open, navigate to this URL to authenticate:\n", "\n",
+                 url + "\n", "On a remote or headless machine? Use `codex login --device-auth` instead.\n"]
+
+        class FakeProc:
+            made = []
+
+            def __init__(self, cmd, **kw):
+                self.cmd, self.kw, self.stdout, self.alive = cmd, kw, iter(lines), True
+                FakeProc.made.append(self)
+
+            def poll(self):
+                return None if self.alive else 0
+
+            def wait(self, timeout=None):
+                self.alive = False
+                return 0
+
+        with patch("desk.cliconnect.cliai._kill_tree") as kill:
+            got = cliconnect._codex_login("codex", wait=2, popen=FakeProc)
+            self.assertEqual(got, url)
+            p = FakeProc.made[-1]
+            self.assertEqual(p.cmd, ["codex", "login"])
+            self.assertEqual(p.kw["stderr"], cliconnect.subprocess.STDOUT)   # 주소는 오류 쪽(stderr)에 찍힘
+            self.assertNotEqual(Path(p.kw["cwd"]), Path.cwd())            # 업무 데스크 폴더가 아닌 빈 폴더
+            # 앞 로그인이 아직 살아 있으면 끄고 새로 (1455 번 자리를 비움)
+            p.alive = True
+            cliconnect._codex_login("codex", wait=2, popen=FakeProc)
+            kill.assert_called_once_with(p)
+        # localhost 주소·다른 주소는 넘기지 않음
+        lines[:] = ["http://localhost:1455/x\n", "https://evil.example/oauth/authorize?x=1\n"]
+        self.assertEqual(cliconnect._codex_login("codex", wait=1, popen=FakeProc), "")
+
+    def test_codex_login_api_returns_url_not_window(self):
+        with patch("desk.cliconnect.os.name", "nt"), patch("desk.cliai.need", return_value="codex"), \
+                patch("desk.cliconnect._codex_login", return_value="https://auth.openai.com/oauth/authorize?x=1"):
+            r = cliconnect.open_login("codex_cli")
+        self.assertEqual(r["url"], "https://auth.openai.com/oauth/authorize?x=1")
+        self.assertFalse(r["window"])
+        with patch("desk.cliconnect.os.name", "nt"), patch("desk.cliai.need", return_value="codex"), \
+                patch("desk.cliconnect._codex_login", return_value=""):
+            with self.assertRaises(ai.AIError):
+                cliconnect.open_login("codex_cli")
+
     def test_job_runs_one_at_a_time_and_reports_errors(self):
         job = cliconnect.Job()
         with self.assertRaises(ai.AIError):

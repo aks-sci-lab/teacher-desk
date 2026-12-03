@@ -141,7 +141,7 @@ def _run(cmd, *, input, timeout, cwd, env):  # noqa: A002 (subprocess.run 과 �
 
 
 _BENIGN_LINE = re.compile(
-    r"^(?:Warning:\s*Basic terminal detected|Loaded cached credentials|\(node:\d+\)\s*\[|\(Use `node --trace-)",
+    r"^(?:Warning:\s*Basic terminal detected|Warning:\s*256-color support|Loaded cached credentials|\(node:\d+\)\s*\[|\(Use `node --trace-)",
     re.I,
 )
 _QUOTA_ERR = re.compile(r"\b(?:rate[\s_-]?limit|usage[\s_-]?limit|limit\s+exceeded|quota|429|resource_exhausted|too many requests)\b", re.I)
@@ -192,11 +192,15 @@ def ask(provider, model, question, system, timeout=TIMEOUT):
         low = summary.lower() or err.lower()
         hint = "로그인 상태를 확인하세요."
         kind = "other"
-        if "google_cloud_project" in low or "antigravity" in low:
+        if "trusted director" in low or "trusted folder" in low:
+            hint = "Gemini CLI 가 이 폴더를 믿지 않아 멈췄습니다. 업무 데스크를 최신으로 업데이트하세요."
+        elif "google_cloud_project" in low or "antigravity" in low:
             hint = "이 구글 계정에서는 Gemini CLI 무료 로그인 대신 Gemini API 키나 다른 AI 를 써야 할 수 있습니다."
         elif "model" in low and ("not found" in low or "invalid" in low or "unknown" in low or "not supported" in low):
             hint = "모델 이름을 확인하세요."
             kind = "model"   # 0.6.99 다시 해도 똑같이 실패 → 일괄 요약은 바로 멈춤
+        elif "set an auth method" in low or "not logged in" in low or "codex login" in low:
+            hint = "아직 로그인이 안 됐습니다. 설정 → AI 의 [로그인 다시]를 눌러 로그인하세요."
         elif _QUOTA_ERR.search(low):
             hint = "이용 한도를 확인하세요."
         raise ai.AIError(f"{label} 가 답하지 못했습니다 (종료 코드 {r.returncode}). {hint}"
