@@ -644,7 +644,7 @@ const slide = (() => {
     document.addEventListener('pointerdown', e => {
         if (!shown || !floating()) return;
         const t = e.target;
-        if (dock.contains(t) || rail.contains(t) || t.closest?.('.modal-back, #toasts')) return;
+        if (dock.contains(t) || rail.contains(t) || t.closest?.('.modal-back, .sr-pop, #find, #toasts')) return;
         if (engaged && app.dataset?.view === 'documents' && t.closest?.('#main')) return;
         close();
     }, true);

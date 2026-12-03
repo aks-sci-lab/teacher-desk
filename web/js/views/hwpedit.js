@@ -4,7 +4,7 @@
 // - 저장: 원본은 그대로. 업무 폴더 파일은 같은 폴더에 '이름_고침.hwp', 나머지는 '만든 문서' 에 (desk/api/hwpedit.py).
 // - 오른쪽 AI 채팅창: 고른 칸을 같이 보고 다듬기·빈칸 채우기 → [칸에 넣기] 를 눌러야 문서에 들어감 (aidock.js setDockHelper).
 import { api } from '../api.js';
-import { el, clear, toast, guarded, download } from '../ui.js';
+import { el, clear, toast, guarded, download, makeDraggable } from '../ui.js';
 import { openTab, on, emit, activeTabInfo, showTabWhere } from '../shell.js';
 import { setDockHelper } from '../aidock.js';
 import * as C from '../hwp/caret.js';
@@ -243,12 +243,14 @@ export async function pickForm(anchor, { onPick, title } = {}) {
         clear(body, ...kids);
     };
     find.addEventListener('input', draw);
+    const popHead = el('h4', title || '무엇으로 시작할까요? (고른 파일은 복사본으로 열려 원본은 그대로)');
     const pop = el('div.hwp-pop',
-        el('h4', title || '무엇으로 시작할까요? (고른 파일은 복사본으로 열려 원본은 그대로)'),
+        popHead,
         !onPick && el('div.hwp-start',
             el('button.btn.small.primary', { type: 'button', onclick: () => { close(); openBlank(); } }, '📄 빈 문서'),
             el('button.btn.small', { type: 'button', onclick: () => { close(); pickLocal(); } }, '💻 내 PC 파일')),
         r.folder && (r.forms.length + r.recent.length) > 8 ? find : null, body);
+    makeDraggable(pop, popHead);
     draw();
     (anchor?.parentElement || document.body).append(pop);
     setTimeout(() => { document.addEventListener('mousedown', outside, true); document.addEventListener('keydown', esc, true); }, 0);
@@ -1322,10 +1324,12 @@ class Editor {
                     close(); await this.restoreVersion(v, await fetchV(v)); }) }, '되돌리기'),
                 el('button.btn.small', { type: 'button', title: '이 판을 내 PC 로 받기', onclick: guarded(async () => {
                     download(new Blob([await fetchV(v)]), `${stem}_${v.time.slice(0, 16).replace(/[-:T]/g, '')}.${ext}`); }) }, '받기')));
+        const verHead = el('h4', `판 기록 — ${r.name} (${r.versions.length}개)`);
         const pop = el('div.hwp-pop.hwp-vers',
-            el('h4', `판 기록 — ${r.name} (${r.versions.length}개)`),
+            verHead,
             el('p.small.muted', autoOn() ? '저장할 때마다 판이 남아요. 자동 저장은 최근 30개만 두고, 직접 저장(Ctrl+S)한 판은 계속 둬요.' : '저장할 때마다 판이 남아요. 자동 저장이 꺼져 있어요.'),
             ...r.versions.map(row));
+        makeDraggable(pop, verHead);
         (anchor?.parentElement || this.panel).append(pop);
         setTimeout(() => document.addEventListener('mousedown', outside, true), 0);
     }

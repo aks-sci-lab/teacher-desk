@@ -12,7 +12,7 @@ import { initTimetable } from './views/timetable.js';
 import './views/today.js';
 import './views/week.js';
 import './views/neisfill.js';
-import './views/search.js';
+import { initQuickSearch, focusQuickSearch } from './views/search.js';
 import './views/documents.js';
 import './views/files.js';
 import './views/curriculum.js';
@@ -143,12 +143,12 @@ guarded(async () => {
 // 안내가 덮였던 창에서 [이 창에서 쓰기]를 누르면 그동안 바뀐 자료를 다시 불러옴
 window.addEventListener('desk-reclaimed', () => { emit('data-changed'); emit('passes-changed'); emit('absences-changed'); });
 
-document.getElementById('find').addEventListener('click', () => showView('search'));   // 0.6.42 위쪽 '찾기'
+initQuickSearch();   // 0.6.95 위쪽 '찾기': 화면 이동 없이 검색어만 바로 입력 → 결과는 이동 가능한 팝업
 
 window.addEventListener('keydown', e => {
-    // Ctrl+K: 검색
+    // Ctrl+K: 위쪽 검색창에 커서 바로 위치 (화면 이동 없음)
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
-        showView('search');
+        focusQuickSearch();
     }
 });
