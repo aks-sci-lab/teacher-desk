@@ -314,6 +314,53 @@ class ChatAttachApiTests(unittest.TestCase):
             finally:
                 self.app.config.update({"folderdoc_folder": prev_folder})
 
+    def test_conversational_form_fill_through_chat_and_api(self):
+        import base64
+        from desk import docwrite
+
+        # 1) {{일시}}·{{장소}}·{{안건}} 자리가 있는 .docx 양식 올리기
+        docx_bytes = docwrite.docx_bytes("과학과 협의회 회의록\n일시: {{일시}}\n장소: {{장소}}\n안건: {{안건}}")
+        st, meta = self.req("POST", "/api/folderdoc/form", {
+            "name": "협의회_양식.docx",
+            "data": base64.b64encode(docx_bytes).decode(),
+        })
+        self.assertEqual(st, 200)
+        self.assertGreaterEqual(len(meta["fields"]), 3)
+        fids = [f["id"] for f in meta["fields"]]
+
+        # GET /api/folderdoc/form 로 현재 양식 조회
+        st_get, got = self.req("GET", "/api/folderdoc/form")
+        self.assertEqual(st_get, 200)
+        self.assertEqual(got["form"]["name"], "협의회_양식.docx")
+
+        # 2) form_mode=True 로 채팅하면 AI 답의 [채울 내용] 이 form_fill 로 구조화됨
+        ai_reply = (
+            "일시와 장소를 반영했습니다. 안건도 알려 주실까요?\n\n"
+            f"[채울 내용]\n{fids[0]}: 2026년 10월 15일 15:00\n{fids[1]}: 과학실 2\n[/채울 내용]"
+        )
+        with patch("desk.sidechat.ask", return_value=(ai_reply, "gemma", [])) as m:
+            st_c, r_c = self.req("POST", "/api/ai/chat", {
+                "question": "10월 15일 3시 과학실2로 채워 줘",
+                "screen": "", "view": "", "history": [], "form_mode": True,
+            })
+        self.assertEqual(st_c, 200)
+        self.assertIn("form_meta", m.call_args[1])
+        self.assertNotIn("[채울 내용]", r_c["text"])
+        self.assertIn("일시와 장소를 반영했습니다", r_c["text"])
+        self.assertEqual(len(r_c["form_fill"]["items"]), 2)
+        self.assertEqual(r_c["form_fill"]["values"][fids[1]], "과학실 2")
+
+        # 3) /api/folderdoc/form/fill 로 원본 서식 파일 생성 (학생 이름은 ○○○ 보호)
+        self.app.db.replace_students([{"number": 1, "name": "김가온"}])
+        st_f, r_f = self.req("POST", "/api/folderdoc/form/fill", {
+            "values": {fids[0]: "2026년 10월 15일 15:00", fids[1]: "과학실 2 (담당 김가온)"},
+        })
+        self.assertEqual(st_f, 200)
+        self.assertTrue(r_f["file"].endswith(".docx"))
+        self.assertTrue(any("○○○" in x["text"] and "김가온" not in x["text"] for x in r_f["filled"]))
+        # 정리
+        self.req("DELETE", "/api/folderdoc/form")
+
 
 if __name__ == "__main__":
     unittest.main()
