@@ -2009,7 +2009,7 @@ mark { background: #fff1a8; color: inherit; border-radius: 3px; padding: 0 1px; 
 .hwp-caret.off { background: #999; animation: none; }
 .hwp-caret.in-sel { opacity: .45; animation: none; }
 @keyframes hwp-blink { 50% { opacity: 0; } }
-.hwp-compose { position: absolute; z-index: 4; white-space: pre; background: #fff; border-bottom: 1.5px solid #111; color: #111; pointer-events: none; font-family: "함초롬바탕", "Batang", serif; }
+.hwp-compose { position: absolute; z-index: 4; white-space: pre; background: transparent; border-bottom: 1.5px solid currentColor; color: #111; pointer-events: none; }
 .hwp-ime { position: fixed; left: 0; top: 0; width: 2px; height: 16px; padding: 0; border: 0; margin: 0; opacity: 0; resize: none; overflow: hidden; z-index: -1; caret-color: transparent; }
 .hwp-wrap.typing .hwp-hit:hover, .hwp-wrap.typing .hwp-hit.on { outline: 0; background: none; }
 .hwp-wrap.typing .hwp-hit.changed { background: none; }
