@@ -223,7 +223,7 @@ class FolderDocApiTests(ApiBase):
     def test_index_with_ai_also_resummarizes_old(self):
         """0.6.55 '예전 모양 요약도 다시' 체크 칸을 없애고, AI 요약을 켜면 함께."""
         seen = []
-        self.app.folderdoc.start_index = lambda with_ai=False, on_done=None, resummarize=False: seen.append((with_ai, resummarize))
+        self.app.folderdoc.start_index = lambda with_ai=False, on_done=None, resummarize=False, confirm=False: seen.append((with_ai, resummarize))
         self.env.config.values["folderdoc_folder"] = self.env.tmp.name
         self.assertEqual(self.req("POST", "/api/folderdoc/index", {"ai": True})[0], 200)
         self.assertEqual(self.req("POST", "/api/folderdoc/index", {})[0], 200)

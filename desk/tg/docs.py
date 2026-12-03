@@ -329,7 +329,10 @@ class DocsMixin:
             return self.reply(cid, err)
         with_ai = "ai" in arg.lower() or "요약" in arg
         try:
-            self.folderdoc.start_index(with_ai, on_done=lambda res, e: self.index_done(cid, res, e))
+            self.folderdoc.start_index(with_ai, on_done=lambda res, e: self.index_done(cid, res, e),
+                                       confirm="확인" in arg)
+        except folderdoc.NeedConfirm as e:   # 0.6.99 유료 API 로 많은 파일: 한 번 더 물어봄
+            return self.reply(cid, f"{e}\n계속하려면 '색인 만들기 AI 확인' 이라고 보내 주세요.")
         except (folderdoc.FolderDocError, ai.AIError) as e:
             hint = " (업무 데스크 → 문서 작성에서 고릅니다)" if "폴더" in str(e) else ""
             return self.reply(cid, f"색인을 시작하지 못했습니다: {e}{hint}")

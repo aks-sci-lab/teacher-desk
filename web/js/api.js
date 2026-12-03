@@ -35,8 +35,10 @@ class RawBody {
     constructor(fields, bytes) { this.fields = fields; this.bytes = bytes; }
 }
 
-async function request(method, path, body) {
+// signal: 0.6.99 AbortController 의 signal (새 검색을 시작하면 앞 검색 요청을 취소). 안 주면 예전과 같음
+async function request(method, path, body, { signal } = {}) {
     const opts = { method, headers: { 'X-Desk-Token': TOKEN, ...clientHeaders() } };
+    if (signal) opts.signal = signal;
     if (body instanceof RawBody) {
         // 0.6.60 큰 파일은 base64 JSON 대신 파일 그대로 (다른 칸은 머리글로)
         opts.headers['Content-Type'] = 'application/octet-stream';
@@ -53,6 +55,7 @@ async function request(method, path, body) {
     try {
         res = await fetch(path, opts);
     } catch (e) {
+        if (e && e.name === 'AbortError') throw e;   // 일부러 취소한 요청: '프로그램이 꺼짐' 이 아님
         logUse('api', where, { status: 'offline' });
         throw new ApiError(0, '업무 데스크 프로그램이 꺼져 있습니다. start-desk.bat 을 다시 실행하세요.');
     }
@@ -70,7 +73,7 @@ async function request(method, path, body) {
 }
 
 export const api = {
-    get: path => request('GET', path),
+    get: (path, opts) => request('GET', path, undefined, opts),
     post: (path, body = {}) => request('POST', path, body),
     // 파일 바이트(Uint8Array)를 그대로 보냄 + 나머지 칸 (서버가 정한 주소만 받음, 0.6.60)
     postBytes: (path, fields, bytes) => request('POST', path, new RawBody(fields, bytes)),
