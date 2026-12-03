@@ -1,13 +1,23 @@
-// 나이스 입력 칸 채우기 (시험 단계): 입력 칸 구조 보내기(값 없음) · 업무 데스크의 채우기 요청 받아 채우기
+// 나이스 입력 칸 채우기 (0.3.2): 입력 칸 구조 보내기(값 없음) · 구조 진단 복사(개인정보 없음) ·
+// 연습 모드(dryRun: 값 안 바꾸고 위치만 표시) · 업무 데스크의 채우기 요청 받아 채우기.
 // 저장·제출 단추는 절대 누르지 않습니다. 채운 칸은 노랗게 표시하고, 저장은 선생님이 확인하고 직접 누릅니다.
 import { loadSettings, checkBase } from './capture.js';
 
 export const NEIS_URL = 'https://*.neis.go.kr/*';
+export const PRACTICE_PATH = '/neis-practice.html';
+export const PRACTICE_URLS = [
+    'http://127.0.0.1/neis-practice.html*',
+    'http://localhost/neis-practice.html*',
+    'http://127.0.0.1:*/neis-practice.html*',
+    'http://localhost:*/neis-practice.html*',
+];
 export const isNeis = host => /(^|\.)neis\.go\.kr$/i.test(host || '');
+export const isPractice = (host, path) => /^(127\.0\.0\.1|localhost)(:\d{1,5})?$/i.test(host || '') && (path || '') === PRACTICE_PATH;
+export const isNeisTarget = (host, path) => isNeis(host) || isPractice(host, path);
 
 // ---- 각 프레임에서 실행: 입력 칸 구조 (값은 읽지 않음) ----
 export function scanFields() {
-    const esc = s => (window.CSS && CSS.escape ? CSS.escape(s) : String(s).replace(/[^\w-]/g, '\\$&'));
+    const esc = s => (window.CSS && window.CSS.escape ? window.CSS.escape(s) : String(s).replace(/[^\w-]/g, '\\$&'));
     const uniq = sel => { try { return document.querySelectorAll(sel).length === 1; } catch { return false; } };
     const pathOf = el => {
         const parts = [];
@@ -64,10 +74,226 @@ export function scanFields() {
     return { top: window === window.top, host: location.host, path: location.pathname, title: document.title || '', fields };
 }
 
-// ---- 한 프레임에서 실행: 칸 채우기 (저장 단추는 누르지 않음) ----
-// 저장된 이름표와 지금 화면의 이름표가 다르면 그 칸은 건드리지 않음 (엉뚱한 칸을 채우지 않게)
-export function fillFields(entries) {
-    const res = { filled: 0, missing: [] };
+// ---- 각 프레임에서 실행: 정밀 구조 진단 (개인정보 원천 차단) ----
+// 절대 읽지 않음: .value, 표 본문 셀(td) 글자, <select> 선택지 글자(학생 이름 포함 가능).
+// 제목·열 제목·이름표도 전화번호·주민번호·이메일 패턴을 자동 가림(scrub).
+export function inspectNeisStructure() {
+    const scrub = (s, maxLen = 40) => String(s || '')
+        .replace(/\s+/g, ' ')
+        .trim()
+        .replace(/\b0\d{1,2}[-.\s]?\d{3,4}[-.\s]?\d{4}\b/g, '[전화]')
+        .replace(/\b\d{6}-?[1-4]\d{6}\b/g, '[주민번호]')
+        .replace(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/g, '[이메일]')
+        .slice(0, maxLen);
+    const idKindOf = id => {
+        const s = String(id || '').trim();
+        if (!s) return 'none';
+        if (/^[0-9a-f]{8}-[0-9a-f]{4}-/i.test(s) || /(?:uuid|cl-|ext-gen|nexacro|w2|_gen)/i.test(s)
+            || /\d{4,}/.test(s) || /[_-][0-9a-f]{6,}/i.test(s) || /-\d+-\d+/.test(s)) return 'dynamic';
+        return 'static';
+    };
+    const clsList = el => {
+        const raw = typeof el.className === 'string' ? el.className : (el.getAttribute && el.getAttribute('class')) || '';
+        return raw.trim().split(/\s+/).filter(Boolean).slice(0, 6);
+    };
+    const txt = n => (n ? (n.innerText || n.textContent || '') : '').replace(/\s+/g, ' ').trim();
+    const esc = s => (window.CSS && window.CSS.escape ? window.CSS.escape(s) : String(s).replace(/[^\w-]/g, '\\$&'));
+
+    // 1) UI 프레임워크 감지
+    const frameworks = [];
+    const has = sel => { try { return !!document.querySelector(sel); } catch { return false; } };
+    if (has('.cl-control, .cl-grid, .cl-combobox, .cl-tabfolder, [data-cl-uuid]')) frameworks.push('exbuilder6');
+    if (has('.nexacontentsbox, [id*="mainframe"]') || typeof window.nexacro !== 'undefined') frameworks.push('nexacro');
+    if (has('.w2grid, .w2input, .w2selectbox') || typeof window.WebSquare !== 'undefined') frameworks.push('websquare');
+    if (has('.rg-root, .rg-grid') || typeof window.RealGrid !== 'undefined') frameworks.push('realgrid');
+    if (has('.GMMainTable, .IBMainTable') || typeof window.IBSheet !== 'undefined') frameworks.push('ibsheet');
+    if (has('.ag-root, .ag-root-wrapper')) frameworks.push('ag-grid');
+    if (has('.tui-grid-container')) frameworks.push('toast-grid');
+    if (!frameworks.length) frameworks.push('standard-html');
+
+    // 2) 활성 탭/메뉴 제목
+    const activeMenus = [];
+    const seenMenus = new Set();
+    for (const el of document.querySelectorAll('[role="tab"][aria-selected="true"], .cl-tabfolder-item.cl-selected, .active > a, h1, h2')) {
+        const t = scrub(txt(el), 40);
+        if (t && !seenMenus.has(t)) {
+            seenMenus.add(t);
+            activeMenus.push(t);
+            if (activeMenus.length >= 8) break;
+        }
+    }
+
+    // 3) 표(그리드) 요약 (본문 셀 td 글자는 절대 읽지 않음 — 열 제목 헤더만)
+    const grids = [];
+    const gridNodes = document.querySelectorAll('table, [role="grid"], .cl-grid, .w2grid, .ag-root, .tui-grid-container, .rg-root');
+    const seenGrids = new Set();
+    for (const g of gridNodes) {
+        if (seenGrids.has(g)) continue;
+        seenGrids.add(g);
+        const headerNodes = g.querySelectorAll('thead th, [role="columnheader"], .cl-grid-header-cell, .ag-header-cell-text');
+        const headers = [];
+        for (const h of headerNodes) {
+            const t = scrub(txt(h), 30);
+            if (t && !headers.includes(t)) headers.push(t);
+            if (headers.length >= 20) break;
+        }
+        const rowNodes = g.querySelectorAll('tbody tr, [role="row"]:not([role="rowgroup"] [role="columnheader"]), .cl-grid-row, .ag-row');
+        let visibleRows = 0;
+        let directInputsInRows = 0;
+        for (const r of rowNodes) {
+            if (r.querySelector('th, [role="columnheader"]') && !r.querySelector('td, [role="gridcell"], .cl-grid-cell')) continue;
+            visibleRows++;
+            directInputsInRows += r.querySelectorAll('input:not([type="hidden"]), select, textarea, [contenteditable="true"]').length;
+        }
+        const ariaRowCount = parseInt(g.getAttribute('aria-rowcount') || '0', 10) || 0;
+        const virtualScrollHint = Boolean(
+            (ariaRowCount > 0 && ariaRowCount > visibleRows)
+            || g.querySelector('.cl-grid-scroller, .cl-scrollbar, .ag-body-viewport, [data-row-index]')
+            || String(g.getAttribute('style') || '').includes('translateY')
+        );
+        grids.push({
+            tag: g.tagName.toLowerCase(),
+            role: g.getAttribute('role') || '',
+            classes: clsList(g),
+            idKind: idKindOf(g.id),
+            headers,
+            visibleRows,
+            directInputsInRows,
+            virtualScrollHint,
+        });
+        if (grids.length >= 15) break;
+    }
+
+    // 4) 입력 컨트롤 분포 및 대표 샘플 (.value 와 <select> 선택지 글자 절대 읽지 않음)
+    const safeLabelOf = el => {
+        if (el.id) {
+            const l = document.querySelector(`label[for="${esc(el.id)}"]`);
+            if (l) return scrub(txt(l), 40);
+        }
+        const own = el.getAttribute('aria-label') || el.getAttribute('title') || el.getAttribute('placeholder');
+        if (own && own.trim()) return scrub(own, 40);
+        const by = el.getAttribute('aria-labelledby');
+        if (by) {
+            const t = by.split(/\s+/).map(id => txt(document.getElementById(id))).join(' ').trim();
+            if (t) return scrub(t, 40);
+        }
+        const row = el.closest && el.closest('tr');
+        const th = row && row.querySelector && row.querySelector('th');
+        if (th) return scrub(txt(th), 40);
+        return scrub(el.name || '', 40);
+    };
+    const counts = { input: 0, textarea: 0, select: 0, checkbox: 0, radio: 0, editable: 0, customCombobox: 0, total: 0 };
+    const samples = [];
+    const ctrlSel = 'input, textarea, select, [contenteditable="true"], [role="combobox"], .cl-combobox, .w2selectbox';
+    for (const el of document.querySelectorAll(ctrlSel)) {
+        const tag = el.tagName.toLowerCase();
+        const role = el.getAttribute('role') || '';
+        const classes = clsList(el);
+        let type = tag === 'select' ? 'select' : tag === 'textarea' ? 'textarea'
+            : (tag !== 'input' && el.isContentEditable) ? 'editable'
+            : (tag !== 'input' && (role === 'combobox' || classes.some(c => /combobox|selectbox/i.test(c)))) ? 'customCombobox'
+            : String(el.type || 'text').toLowerCase();
+        if (tag === 'input' && ['hidden', 'submit', 'button', 'image', 'reset', 'file'].includes(type)) continue;
+        counts.total++;
+        if (type === 'select') counts.select++;
+        else if (type === 'textarea') counts.textarea++;
+        else if (type === 'checkbox') counts.checkbox++;
+        else if (type === 'radio') counts.radio++;
+        else if (type === 'editable') counts.editable++;
+        else if (type === 'customCombobox') counts.customCombobox++;
+        else counts.input++;
+
+        if (samples.length < 25) {
+            const item = {
+                tag,
+                type,
+                role,
+                classes,
+                idKind: idKindOf(el.id),
+                label: safeLabelOf(el),
+                readonly: !!(el.readOnly || el.getAttribute('aria-readonly') === 'true'),
+                disabled: !!(el.disabled || el.getAttribute('aria-disabled') === 'true'),
+            };
+            if (tag === 'select') item.optionCount = el.options ? el.options.length : 0;
+            samples.push(item);
+        }
+    }
+
+    // 5) iframe · shadowRoot · 키보드 보안 힌트
+    const iframes = document.querySelectorAll('iframe, frame').length;
+    let openShadowRoots = 0;
+    const secWords = ['transkey', 'touchen', 'nprotect', 'npk', 'astx', 'e2e', 'data-enc', 'tk_'];
+    const secFound = new Set();
+    const scanText = s => {
+        const low = String(s || '').toLowerCase();
+        if (!low) return;
+        for (const w of secWords) if (low.includes(w)) secFound.add(w);
+    };
+    const allEls = document.querySelectorAll('*');
+    const maxScan = Math.min(allEls.length, 2500);
+    for (let i = 0; i < maxScan; i++) {
+        const n = allEls[i];
+        if (n.shadowRoot) openShadowRoots++;
+        if (n.id) scanText(n.id);
+        if (typeof n.className === 'string' && n.className) scanText(n.className);
+        if (n.tagName === 'SCRIPT' && n.src) scanText(n.src);
+        if (n.attributes) {
+            for (let a = 0; a < n.attributes.length; a++) {
+                const attr = n.attributes[a];
+                if (attr && attr.name && attr.name !== 'value') {
+                    scanText(attr.name);
+                    if (/^data-(?:enc|tk|sec|e2e)/i.test(attr.name)) scanText(attr.value);
+                }
+            }
+        }
+    }
+
+    return {
+        top: window === window.top,
+        host: location.host,
+        path: location.pathname,
+        hash: scrub(location.hash || '', 60),
+        title: scrub(document.title || '', 60),
+        frameworks,
+        activeMenus,
+        grids,
+        controls: { counts, samples },
+        iframes,
+        openShadowRoots,
+        securityHints: [...secFound],
+    };
+}
+
+// 팝업 [나이스 구조 진단 복사 (개인정보 없음)]: 모든 프레임에서 구조 진단 수집
+export async function diagnoseTab(tabId) {
+    const res = await chrome.scripting.executeScript({ target: { tabId, allFrames: true }, func: inspectNeisStructure });
+    const frames = res.map(r => r.result).filter(Boolean);
+    return {
+        capturedAt: new Date().toISOString(),
+        privacyNote: '입력값(.value), 표 본문(td), 선택지 글자(학생 이름 등)는 전혀 읽지 않았으며 전화번호·주민번호·이메일 패턴은 자동 가렸습니다.',
+        frames,
+    };
+}
+
+// ---- 한 프레임에서 실행: 칸 채우기 또는 연습 모드(dryRun: 값 변경·이벤트 없이 위치만 표시) ----
+// 저장된 이름표와 지금 화면의 이름표가 다르면 그 칸은 건드리지 않음 (엉뚱한 칸을 채우지 않게).
+// 저장·제출 단추는 절대 누르지 않음.
+export function fillFields(entries, opts = {}) {
+    const dryRun = !!(opts && opts.dryRun);
+    const res = { filled: 0, missing: [], dryRun };
+
+    // 이전 연습 표시 정리
+    const clearDry = () => {
+        const layer = document.getElementById('__desk_dry_layer');
+        if (layer) layer.remove();
+        for (const n of document.querySelectorAll('[data-desk-dry="1"]')) {
+            n.style.outline = n.dataset.deskDryPrevOutline || '';
+            delete n.dataset.deskDry;
+            delete n.dataset.deskDryPrevOutline;
+        }
+    };
+    clearDry();
+
     const setValue = (el, v) => {   // 화면 프로그램(프레임워크)이 바뀐 값을 알아채게 원래 값 넣는 법으로
         const proto = el.tagName === 'TEXTAREA' ? HTMLTextAreaElement.prototype
             : el.tagName === 'SELECT' ? HTMLSelectElement.prototype : HTMLInputElement.prototype;
@@ -82,20 +308,33 @@ export function fillFields(entries) {
             el.id ? document.querySelector(`label[for="${el.id}"]`) : null].map(txt).join(' ').replace(/\s+/g, ' ');
         return near.includes(String(want).replace(/\s+/g, ' ').slice(0, 15));
     };
+
+    let dryLayer = null;
+    if (dryRun) {
+        dryLayer = document.createElement('div');
+        dryLayer.id = '__desk_dry_layer';
+        dryLayer.style.cssText = 'position:fixed;inset:0;pointer-events:none;z-index:2147483646;';
+    }
+
     for (const e of entries) {
         let el = null;
         try { el = document.querySelector(e.key); } catch { el = null; }
         if (!el) { res.missing.push(e.label); continue; }
         if (!sameLabel(el, e.label)) { res.missing.push(`${e.label} (이름표가 달라 건너뜀)`); continue; }
-        if (e.type === 'checkbox' || e.type === 'radio') {
-            if (el.checked !== !!e.value) el.click();
-        } else if (e.type === 'select') {
+
+        if (e.type === 'select') {
             const want = String(e.value).trim();
-            const opt = [...el.options].find(o => o.text.trim() === want || o.value === want);
+            const opt = [...(el.options || [])].find(o => o.text.trim() === want || o.value === want);
             if (!opt) { res.missing.push(`${e.label} (선택지에 '${want}' 없음)`); continue; }
-            el.focus();
-            setValue(el, opt.value);
-            fire(el);
+            if (!dryRun) {
+                el.focus();
+                setValue(el, opt.value);
+                fire(el);
+            }
+        } else if (dryRun) {
+            // 연습 모드: value·checked·textContent 변경 및 click/focus/dispatchEvent 전면 금지
+        } else if (e.type === 'checkbox' || e.type === 'radio') {
+            if (el.checked !== !!e.value) el.click();
         } else if (e.type === 'editable') {
             el.focus();
             el.textContent = String(e.value);
@@ -106,9 +345,45 @@ export function fillFields(entries) {
             setValue(el, String(e.value));
             fire(el);
         }
-        el.style.outline = '3px solid #f5c400';
-        el.style.backgroundColor = '#fff8cc';
+
+        if (dryRun) {
+            el.dataset.deskDryPrevOutline = el.style.outline || '';
+            el.dataset.deskDry = '1';
+            el.style.outline = '3px dashed #1b7f3b';
+            const rect = el.getBoundingClientRect ? el.getBoundingClientRect() : { top: 0, left: 0 };
+            const valText = typeof e.value === 'boolean' ? (e.value ? '선택' : '해제') : String(e.value).slice(0, 24);
+            const tip = document.createElement('div');
+            tip.className = '__desk_dry_badge';
+            tip.textContent = `[연습] ${e.label}: ${valText}`;
+            tip.style.cssText = `position:fixed;top:${Math.max(4, Math.round(rect.top) - 22)}px;left:${Math.max(4, Math.round(rect.left))}px;`
+                + 'background:#1b7f3b;color:#fff;font:600 11px/1.3 sans-serif;padding:2px 6px;border-radius:4px;'
+                + 'box-shadow:0 1px 4px rgba(0,0,0,.25);white-space:nowrap;max-width:260px;overflow:hidden;text-overflow:ellipsis;';
+            dryLayer.appendChild(tip);
+        } else {
+            el.style.outline = '3px solid #f5c400';
+            el.style.backgroundColor = '#fff8cc';
+        }
         res.filled++;
+    }
+
+    if (dryRun && dryLayer && res.filled > 0) {
+        const bar = document.createElement('div');
+        bar.id = '__desk_dry_bar';
+        bar.style.cssText = 'position:fixed;right:16px;bottom:16px;pointer-events:auto;display:flex;align-items:center;gap:10px;'
+            + 'background:#134e2a;color:#fff;padding:10px 14px;border-radius:10px;font:600 13px/1.4 sans-serif;'
+            + 'box-shadow:0 4px 14px rgba(0,0,0,.28);';
+        const info = document.createElement('span');
+        info.textContent = `연습 모드(값 안 바꿈) · ${res.filled}칸 위치 확인됨`;
+        const closeBtn = document.createElement('button');
+        closeBtn.type = 'button';
+        closeBtn.id = '__desk_dry_clear';
+        closeBtn.textContent = '표시 지우기';
+        closeBtn.style.cssText = 'background:#fff;color:#134e2a;border:0;border-radius:6px;padding:4px 10px;font:600 12px/1.3 sans-serif;cursor:pointer;';
+        closeBtn.onclick = clearDry;
+        bar.appendChild(info);
+        bar.appendChild(closeBtn);
+        dryLayer.appendChild(bar);
+        document.documentElement.appendChild(dryLayer);
     }
     return res;
 }
@@ -127,11 +402,11 @@ async function desk(path, opts = {}) {
     return data;
 }
 
-// 팝업 [입력 칸 구조 보내기]: 입력 칸이 있는 프레임마다 양식으로 저장
+// 팝업 [입력 칸 구조 보내기]: 입력 칸이 있는 프레임마다 양식으로 저장 (나이스 + 가짜 연습 화면 허용)
 export async function sendForms(tabId) {
     const res = await chrome.scripting.executeScript({ target: { tabId, allFrames: true }, func: scanFields });
-    const frames = res.map(r => r.result).filter(f => f && isNeis(f.host) && f.fields.length);
-    if (!frames.length) throw new Error('이 화면에서 입력 칸을 찾지 못했습니다 (나이스 화면에서 눌러 주세요)');
+    const frames = res.map(r => r.result).filter(f => f && isNeisTarget(f.host, f.path) && f.fields.length);
+    if (!frames.length) throw new Error('이 화면에서 입력 칸을 찾지 못했습니다 (나이스 또는 가짜 연습 화면에서 눌러 주세요)');
     const top = res.map(r => r.result).find(f => f && f.top) || {};
     let fields = 0;
     for (const f of frames) {
@@ -142,14 +417,14 @@ export async function sendForms(tabId) {
     return { forms: frames.length, fields };
 }
 
-// 업무 데스크의 채우기 요청을 채움. 가져가기 전에 확인하므로 나이스 탭이 앞에 없으면 아무것도 바꾸지 않음.
-// auto: 30초마다 자동 확인 (나이스 탭이 앞에 있을 때만 채움, 탭·창을 바꾸지 않음)
-// 수동: Alt+Shift+F 나 팝업 단추 (나이스 탭이 앞에 없으면 안내만)
+// 업무 데스크의 채우기 요청을 채움(또는 연습 모드로 위치만 표시).
+// 가져가기 전에 확인하므로 대상 탭이 앞에 없으면 아무것도 바꾸지 않음.
 export async function fillNow({ auto = false, toast = null } = {}) {
     const { job } = await desk('/capture/fill?peek=1');
     if (!job) return null;
-    if (!isNeis(job.host)) throw new Error('나이스 화면만 채웁니다');
-    const tabs = await chrome.tabs.query({ url: `https://${job.host}/*` });
+    if (!isNeisTarget(job.host, job.frame_path)) throw new Error('나이스 또는 가짜 연습 화면만 채웁니다');
+    const proto = isPractice(job.host, job.frame_path) ? 'http' : 'https';
+    const tabs = await chrome.tabs.query({ url: `${proto}://${job.host}/*` });
     let target = null;
     for (const tab of tabs) {
         const fr = await chrome.scripting.executeScript({ target: { tabId: tab.id, allFrames: true }, func: () => location.pathname })
@@ -162,28 +437,37 @@ export async function fillNow({ auto = false, toast = null } = {}) {
         if (!auto && toast) {
             const here = (await chrome.tabs.query({ active: true, currentWindow: true }))[0];
             if (here) await toast(here.id, target
-                ? `「${job.title}」 나이스 화면을 앞에 두고 다시 누르세요`
-                : `나이스에서 「${job.title}」 화면을 연 뒤 다시 누르세요`, false);
+                ? `「${job.title}」 화면을 앞에 두고 다시 누르세요`
+                : `「${job.title}」 화면을 연 뒤 다시 누르세요`, false);
         }
         return { waiting: true };
     }
     const { job: taken } = await desk('/capture/fill?wait=0');   // 이제 가져감
     if (!taken) return null;
-    const report = result => desk('/capture/fill/result', { method: 'POST', body: JSON.stringify({ id: taken.id, ...result }) });
+    const dryRun = !!taken.dry_run;
+    const report = result => desk('/capture/fill/result', { method: 'POST', body: JSON.stringify({ id: taken.id, dry_run: dryRun, ...result }) });
     try {
-        // 채우기 전에 화면 위에서 반드시 물어봄 (칸을 모두 보여 줌)
+        // 채우기(또는 연습) 전에 화면 위에서 반드시 물어봄 (칸을 모두 보여 줌)
         const lines = taken.entries.map(e => `· ${e.label}: ${typeof e.value === 'boolean' ? (e.value ? '선택' : '해제') : String(e.value).slice(0, 40)}`);
+        const confirmMsg = dryRun
+            ? `[연습 모드 · 미리보기만] 「${taken.title}」 ${taken.entries.length}칸의 위치를 초록 점선으로 표시할까요?\n값은 절대 바뀌지 않으며, 저장 단추도 누르지 않습니다.\n\n${lines.join('\n')}`
+            : `업무 데스크에서 「${taken.title}」 ${taken.entries.length}칸을 채울까요?\n저장 단추는 누르지 않습니다. 채운 뒤 내용을 확인하고 직접 저장하세요.\n\n${lines.join('\n')}`;
         const ok = await chrome.scripting.executeScript({ target: { tabId: target.tab.id },
-            args: [`업무 데스크에서 「${taken.title}」 ${taken.entries.length}칸을 채울까요?\n저장 단추는 누르지 않습니다. 채운 뒤 내용을 확인하고 직접 저장하세요.\n\n${lines.join('\n')}`],
+            args: [confirmMsg],
             func: msg => window.confirm(msg) }).then(r => r[0]?.result === true);
         if (!ok) {
             await report({ filled: 0, missing: [], error: '선생님이 취소함' });
             return { cancelled: true };
         }
-        const [r] = await chrome.scripting.executeScript({ target: { tabId: target.tab.id, frameIds: [target.frameId] }, func: fillFields, args: [taken.entries] });
-        const result = r?.result || { filled: 0, missing: taken.entries.map(e => e.label) };
+        const [r] = await chrome.scripting.executeScript({ target: { tabId: target.tab.id, frameIds: [target.frameId] }, func: fillFields, args: [taken.entries, { dryRun }] });
+        const result = r?.result || { filled: 0, missing: taken.entries.map(e => e.label), dryRun };
         await report(result);
-        if (toast) await toast(target.tab.id, `${result.filled}칸을 채웠습니다${result.missing.length ? ` · 못 채운 칸 ${result.missing.length}` : ''}. 내용을 확인하고 직접 저장하세요`, result.missing.length === 0);
+        if (toast) {
+            const msg = dryRun
+                ? `[연습 모드 · 미리보기만] ${result.filled}칸 위치를 확인했습니다(값 안 바꿈)${result.missing.length ? ` · 못 찾은 칸 ${result.missing.length}` : ''}`
+                : `${result.filled}칸을 채웠습니다${result.missing.length ? ` · 못 채운 칸 ${result.missing.length}` : ''}. 내용을 확인하고 직접 저장하세요`;
+            await toast(target.tab.id, msg, result.missing.length === 0);
+        }
         return result;
     } catch (e) {
         await report({ filled: 0, missing: [], error: e.message }).catch(() => {});

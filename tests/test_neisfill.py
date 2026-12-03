@@ -100,6 +100,33 @@ class NeisFillTests(unittest.TestCase):
         self.assertIsNone(self.nf.take(wait=0.3))
         self.assertGreaterEqual(time.monotonic() - start, 0.25)
 
+    def test_practice_page_only_allowed_on_exact_local_path(self):
+        """로컬 연습 화면은 127.0.0.1/localhost 의 /neis-practice.html 만 허용하고 다른 로컬 경로는 거절."""
+        for host in ("127.0.0.1:8770", "localhost:8765", "127.0.0.1"):
+            f = self.nf.save_form(host, "/neis-practice.html", "가짜 나이스 연습", FIELDS[:2])
+            self.assertTrue(f["practice"])
+        for host, path in (
+            ("127.0.0.1:8770", "/"),
+            ("127.0.0.1:8770", "/index.html"),
+            ("127.0.0.1:8770", "/api/settings"),
+            ("localhost:8765", "/neis-practice.html/sub"),
+            ("evil.example", "/neis-practice.html"),
+        ):
+            with self.subTest(host=host, path=path):
+                with self.assertRaises(neisfill.FillError):
+                    self.nf.save_form(host, path, "거절 대상", FIELDS[:1])
+
+    def test_dry_run_request_take_report(self):
+        f = self.nf.save_form("127.0.0.1:8770", "/neis-practice.html", "연습 화면", FIELDS)
+        job = self.nf.request(f["id"], {"#reason": "감기"}, dry_run=True)
+        self.assertTrue(job["dry_run"])
+        self.assertTrue(job["practice"])
+        taken = self.nf.take()
+        self.assertTrue(taken["dry_run"])
+        done = self.nf.report(job["id"], {"filled": 1, "missing": [], "dry_run": True})
+        self.assertEqual(done["status"], "done")
+        self.assertTrue(done["result"]["dry_run"])
+
 
 class NeisFillApiTests(unittest.TestCase):
     setUpClass = classmethod(test_server.ServerTests.setUpClass.__func__)
@@ -138,6 +165,43 @@ class NeisFillApiTests(unittest.TestCase):
         self.assertEqual(self.req("POST", "/api/neis-fill/jobs", {"form_id": "nope", "values": {"#reason": "x"}})[0], 400)
         self.assertEqual(self.req("DELETE", f"/api/neis-fill/forms/{form['id']}")[0], 200)
         self.req("POST", "/api/capture", {"action": "disable"})
+
+    def test_practice_and_dry_run_through_api(self):
+        # 1) /neis-practice.html 은 토큰 없이 200 응답, __DESK_TOKEN__·실제 토큰 미포함
+        st, body = self.req("GET", "/neis-practice.html", token=False)
+        self.assertEqual(st, 200)
+        text = body.decode("utf-8")
+        self.assertIn("가짜 나이스 출결 연습 화면", text)
+        self.assertNotIn("__DESK_TOKEN__", text)
+        self.assertNotIn(self.app.token, text)
+
+        # 2) /neis-practice.html 만 허용되고 다른 로컬 경로(/index.html, /api/settings)는 거절
+        self.req("POST", "/api/capture", {"action": "enable"})
+        try:
+            host = f"127.0.0.1:{self.port}"
+            self.assertEqual(self.ext("POST", "/capture/form", {"host": host, "frame_path": "/index.html", "title": "본화면", "fields": FIELDS})[0], 400)
+            self.assertEqual(self.ext("POST", "/capture/form", {"host": host, "frame_path": "/api/settings", "title": "설정", "fields": FIELDS})[0], 400)
+            st, r = self.ext("POST", "/capture/form", {"host": host, "frame_path": "/neis-practice.html", "title": "연습 화면", "fields": FIELDS})
+            self.assertEqual(st, 200, r)
+            state = self.req("GET", "/api/neis-fill")[1]
+            form = next(f for f in state["forms"] if f["frame_path"] == "/neis-practice.html")
+            self.assertTrue(form["practice"])
+
+            st, job = self.req("POST", "/api/neis-fill/jobs", {"form_id": form["id"], "values": {"#reason": "감기"}, "dry_run": True})
+            self.assertEqual(st, 200, job)
+            self.assertTrue(job["dry_run"])
+            st, got = self.ext("GET", "/capture/fill?wait=1")
+            self.assertEqual(st, 200)
+            self.assertTrue(got["job"]["dry_run"])
+            st, _ = self.ext("POST", "/capture/fill/result", {"id": job["id"], "filled": 1, "missing": [], "dry_run": True})
+            self.assertEqual(st, 200)
+            latest = self.req("GET", "/api/neis-fill")[1]["jobs"][0]
+            self.assertTrue(latest["result"]["dry_run"])
+            logs = self.req("GET", "/api/logs")[1]
+            self.assertTrue(any("위치 확인(연습)" in m["message"] for m in logs))
+            self.req("DELETE", f"/api/neis-fill/forms/{form['id']}")
+        finally:
+            self.req("POST", "/api/capture", {"action": "disable"})
 
 
 if __name__ == "__main__":
