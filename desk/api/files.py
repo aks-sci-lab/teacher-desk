@@ -382,6 +382,54 @@ def delete_folderdoc_form(app, q, body):
     return {"ok": True}
 
 
+@api("GET", "/api/folderdoc/form")
+def get_folderdoc_form(app, q, body):
+    """현재 올려 둔 학교 서식 정보 (이름·칸 목록). 없으면 None."""
+    meta, _ = _form_file(app)
+    return {"form": meta}
+
+
+@api("POST", "/api/folderdoc/form/fill")
+def post_folderdoc_form_fill(app, q, body):
+    """채팅창에서 확인·수정한 칸 값으로 원본 학교 서식을 그대로 채워 만든 문서 폴더에 저장 (0.6.83)."""
+    from datetime import datetime
+    from .. import formfill
+    meta, p = _form_file(app)
+    need(meta and p, "올린 서식이 없습니다. 양식(.hwp · .hwpx · .docx)을 먼저 올려 주세요.")
+    raw_vals = body.get("values")
+    need(isinstance(raw_vals, dict) and len(raw_vals) > 0, "채울 칸 내용이 비어 있습니다.")
+    try:
+        form = formfill.Form(meta["name"], p.read_bytes())
+        fields = form.fields()
+    except formfill.FormError as e:
+        raise ApiError(400, str(e)) from e
+    valid_ids = {x["id"] for x in fields}
+    names = [s["name"] for s in app.db.students()]
+    values = {}
+    for k, v in raw_vals.items():
+        if k in valid_ids and isinstance(v, str) and v.strip():
+            # 만든 문서 파일은 텔레그램·외부 전달 가능하므로 학생 이름은 ○○○ 그대로 (AGENTS.md)
+            values[k] = ai.blank_names(v.strip()[:4000], names)
+    need(values, "서식 칸과 맞는 채울 내용이 없습니다.")
+    try:
+        filled = form.fill(values)
+        data = form.to_bytes()
+    except formfill.FormError as e:
+        raise ApiError(400, str(e)) from e
+    out_dir = _folderdoc_dir(app)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    stem_in = text_field(body.get("title"), "파일 이름", 60) or Path(meta["name"]).stem
+    stamp = datetime.now().strftime("%Y%m%d_%H%M")
+    out_name = f"{folderdoc.safe_name(stem_in)}_채움_{stamp}{form.ext}"
+    (out_dir / out_name).write_bytes(data)
+    labels = {x["id"]: x["label"] for x in fields}
+    return {
+        "file": out_name,
+        "filled": [{"id": k, "label": labels.get(k, ""), "text": values[k]} for k in filled],
+        "not_filled": [x["label"] for x in fields if x["id"] not in filled and not x.get("text")],
+    }
+
+
 @api("GET", "/api/folderdoc/form/preview")
 def get_folderdoc_form_preview(app, q, body):
     from .. import formfill
