@@ -10,6 +10,7 @@ import threading
 from pathlib import Path
 
 from . import coolmsg
+from .fileorg import EXCLUDED_DIRS
 from .docs import SUPPORTED
 
 MAX_FILES = 5000
@@ -27,7 +28,7 @@ def _folder(folder):
     out = []
     try:
         for root, dirs, names in os.walk(folder):
-            dirs[:] = [d for d in dirs if not d.startswith(".")]
+            dirs[:] = [d for d in dirs if not d.startswith(".") and d not in EXCLUDED_DIRS]
             for n in names:
                 if not n.startswith(("~$", ".")) and Path(n).suffix.lower() in SUPPORTED:
                     out.append(_stat(Path(root) / n))

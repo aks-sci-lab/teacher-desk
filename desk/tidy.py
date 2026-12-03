@@ -43,6 +43,8 @@ AUTO_SETTLE = 120                          # 만든 지 2분 안 된 파일은 �
 AUTO_SCAN = 60
 AUTO_BATCH = 20                            # 한 번에 옮기는 최대 수 (남은 것은 다음 1분에)
 AUTO_KEEP_DAYS = 30
+TRASH_DIR = fileorg.TRASH_DIR                # 0.6.93 삭제는 영구 삭제가 아니라 업무 폴더 안 이 폴더로 옮김 (되돌리기 가능)
+QUARANTINE_DIR = fileorg.QUARANTINE_DIR      # 0.6.93 중복 파일 격리 (하나만 남김, 색인·정리 대상에서 뺌)
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS auto_tidy (
@@ -106,7 +108,7 @@ def similarity(a, b):
 
 
 def _skip_dir(name):
-    return name.startswith(".") or name == PREV_DIR or "파일정리" in name
+    return name.startswith(".") or name == PREV_DIR or name in fileorg.EXCLUDED_DIRS or "파일정리" in name
 
 
 def _skip_file(name):
@@ -195,6 +197,63 @@ def _free(root, dst_rel, taken):
     dst = fileorg._free_name(Path(root) / dst_rel, taken)
     taken.add(str(dst).lower())
     return dst.relative_to(root).as_posix()
+
+
+# ---------------- 중복 파일 격리 (0.6.93) ----------------
+DUP_MAX_HASH = 300                  # 한 번에 내용을 읽어 비교하는 파일 수 (크기가 같은 것만)
+DUP_MAX_BYTES = 200 * 1024 * 1024   # 이보다 큰 파일은 비교하지 않음
+DUP_MAX_TOTAL = 2 * 1024 ** 3       # 한 번에 읽는 총량
+_OFFLINE = 0x1000 | 0x400000        # 윈도우 '내려받지 않은' 클라우드 파일 (읽으면 내려받아지므로 건드리지 않음)
+
+
+def _sha(path):
+    import hashlib
+    h = hashlib.sha256()
+    with open(path, "rb") as fh:
+        for chunk in iter(lambda: fh.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def find_duplicates(root, files=None, max_hash=DUP_MAX_HASH):
+    """내용이 똑같은 파일 묶음 [{keep, files:[{path, name, size, mtime, keep}], size}] — 이름·폴더가 달라도 됨.
+    크기가 같은 파일끼리만 내용(SHA-256)을 읽어 비교. 남길 파일 기본값: 분류 폴더에 있는 것 → 이름에 '사본·(1)' 같은 판 표시가 없는 것 → 먼저 만든 것.
+    {groups, checked, skipped} 로 돌려줌 (읽지 않은 파일 수까지 알려 줌)."""
+    root = Path(root)
+    files = files if files is not None else listing(root)
+    by_size = {}
+    for rel, size, mtime in files:
+        if size > 0:
+            by_size.setdefault(size, []).append((rel, size, mtime))
+    cands = [g for g in by_size.values() if len(g) >= 2]
+    groups, checked, skipped, total = [], 0, 0, 0
+    for g in sorted(cands, key=lambda x: -len(x)):
+        by_hash = {}
+        for rel, size, mtime in g:
+            if checked >= max_hash or total + size > DUP_MAX_TOTAL or size > DUP_MAX_BYTES:
+                skipped += 1
+                continue
+            try:
+                st = (root / rel).stat()
+                if getattr(st, "st_file_attributes", 0) & _OFFLINE:
+                    skipped += 1
+                    continue
+                h = _sha(root / rel)
+            except OSError:
+                skipped += 1
+                continue
+            checked += 1
+            total += size
+            by_hash.setdefault(h, []).append((rel, size, mtime))
+        for rels in by_hash.values():
+            if len(rels) < 2:
+                continue
+            rels.sort(key=lambda x: ("/" not in x[0] or INBOX_DIR in x[0].split("/")[:-1], has_mark(_split(x[0])[0]), x[2]))
+            keep = rels[0][0]
+            groups.append({"keep": keep, "size": rels[0][1],
+                           "files": [{"path": r, "name": _name(r), "size": s, "mtime": m, "keep": r == keep} for r, s, m in rels]})
+    groups.sort(key=lambda g: -g["size"] * len(g["files"]))
+    return {"groups": groups, "checked": checked, "skipped": skipped}
 
 
 # ---------------- 같은 문서 여러 판 ----------------
@@ -754,7 +813,10 @@ class AutoTidy:
     def _known(self, root):
         """이미 다룬 파일 (켤 때 있던 것·그대로 둔 것·되돌린 것). 옮긴 파일의 원래 자리는 비었으니 새 파일이 오면 다시 봄."""
         rows = self.db.query("SELECT dst FROM auto_tidy WHERE root = ? AND state IN ('base', 'kept')", (str(root),))
-        return {r["dst"] for r in rows}
+        out = {r["dst"] for r in rows}
+        # 0.6.93 승인을 기다리는 파일은 아직 제자리라 다시 묻지 않게 원래 자리를 적음
+        out |= {r["src"] for r in self.db.query("SELECT src FROM auto_tidy WHERE root = ? AND state = 'pending'", (str(root),))}
+        return out
 
     def candidates(self, root, now):
         known = self._known(root)
@@ -836,6 +898,9 @@ class AutoTidy:
             real = root.resolve()
             if not fileorg._inside(real, root / rel) or not fileorg._inside(real, root / dst):
                 continue                            # 바로가기(링크) 폴더로 업무 폴더 밖에 닿는 곳은 건드리지 않음
+            if how == "AI":                         # 0.6.93 AI 가 정한 위치는 선생님이 승인해야 옮김 (낱말·출처·같은 문서로 정한 것만 바로)
+                self._record(root, rel, dst, size, mtime, how, "pending", at)
+                continue
             try:
                 (root / dst).parent.mkdir(parents=True, exist_ok=True)
                 os.rename(root / rel, root / dst)
@@ -861,6 +926,160 @@ class AutoTidy:
     def _record(self, root, src, dst, size, mtime, how, state, at):
         self.db.execute("INSERT INTO auto_tidy(root, src, dst, size, mtime, how, state, at) VALUES(?,?,?,?,?,?,?,?)",
                         (str(root), src, dst, size, mtime, how, state, at))
+
+    # ---- 0.6.93 AI 가 정한 위치 승인 · 삭제(휴지통)
+    def pending(self):
+        """승인을 기다리는 AI 분류 [{id, src, dst, at}] (지금 업무 폴더 기준)."""
+        try:
+            root = str(_root(self.org))
+        except fileorg.OrgError:
+            return []
+        rows = self.db.query("SELECT id, src, dst, at FROM auto_tidy WHERE root = ? AND state = 'pending' ORDER BY id DESC LIMIT 200",
+                             (root,))
+        return [dict(r) for r in rows]
+
+    def approve(self, ids):
+        """고른 승인 대기 파일을 옮김. 그 사이 파일이 바뀌었거나 없으면 건너뜀. {moved, skipped}."""
+        with self.lock:
+            self._manual()
+            try:
+                return self._decide(ids, True)
+            finally:
+                self._release()
+
+    def reject(self, ids):
+        """승인하지 않음: 제자리로 두고 다시 묻지 않음 (다음 제안의 '틀렸다는 신호' 로 남음)."""
+        with self.lock:
+            self._manual()
+            try:
+                return self._decide(ids, False)
+            finally:
+                self._release()
+
+    def _decide(self, ids, yes):
+        root = _root(self.org)
+        at = datetime.now().strftime("%Y-%m-%d %H:%M")
+        moved = skipped = 0
+        taken = set()
+        for rid in ids[:200]:
+            r = self.db.one("SELECT * FROM auto_tidy WHERE id = ? AND state = 'pending'", (int(rid),))
+            if not r or r["root"] != str(root):
+                skipped += 1
+                continue
+            try:
+                st = (root / r["src"]).stat()
+            except OSError:
+                self.db.execute("UPDATE auto_tidy SET state = 'failed' WHERE id = ?", (r["id"],))
+                skipped += 1
+                continue
+            if not yes:
+                self.db.execute("UPDATE auto_tidy SET state = 'kept', dst = src, how = '거절' WHERE id = ?", (r["id"],))
+                moved += 1
+                continue
+            if st.st_size != r["size"] or st.st_mtime != r["mtime"]:   # 그 사이 고친 파일: 다음 1분에 다시 정함
+                self.db.execute("DELETE FROM auto_tidy WHERE id = ?", (r["id"],))
+                skipped += 1
+                continue
+            new = _free(root, r["dst"], taken)
+            taken.add(new.lower())
+            try:
+                self._rename(root, r["src"], new)
+            except TidyError:
+                skipped += 1
+                continue
+            self.db.execute("UPDATE auto_tidy SET state = 'moved', dst = ?, how = 'AI(승인)', at = ? WHERE id = ?", (new, at, r["id"]))
+            moved += 1
+        _summary_cache.clear()
+        return {"ok": True, "done": moved, "skipped": skipped}
+
+    def trash(self, rels):
+        """삭제: 업무 폴더 안 `_정리휴지통/날짜/` 로 옮김 (영구 삭제 아님, [되돌리기] 됨). rels = 업무 폴더 기준 상대 경로."""
+        with self.lock:
+            self._manual()
+            try:
+                return self._trash(rels)
+            finally:
+                self._release()
+
+    def _trash(self, rels):
+        root = _root(self.org)
+        at = datetime.now().strftime("%Y-%m-%d %H:%M")
+        day = datetime.now().strftime("%Y-%m-%d")
+        moved, skipped, taken = [], 0, set()
+        for rel in list(rels)[:100]:
+            rel = str(rel).replace("\\", "/").strip("/")
+            if not rel or rel.split("/")[0] == TRASH_DIR or ".." in rel.split("/"):
+                skipped += 1
+                continue
+            try:
+                st = (root / rel).stat()
+            except OSError:
+                skipped += 1
+                continue
+            new = _free(root, f"{TRASH_DIR}/{day}/{_name(rel)}", taken)
+            taken.add(new.lower())
+            try:
+                self._rename(root, rel, new)
+            except TidyError:
+                skipped += 1
+                continue
+            self._record(root, rel, new, st.st_size, st.st_mtime, "삭제", "moved", at)
+            moved.append(rel)
+        if moved:
+            self.db.execute("DELETE FROM folder_files WHERE path LIKE ?", (TRASH_DIR + "/%",))   # 색인에서도 뺌
+        _summary_cache.clear()
+        return {"ok": True, "done": len(moved), "skipped": skipped}
+
+    def quarantine(self, picks):
+        """중복 파일 격리. picks = [{keep: 남길 파일, drop: [격리할 파일들]}] (업무 폴더 기준 상대 경로).
+        남길 파일은 그대로, 나머지는 `_중복격리/날짜/원래 폴더/` 로 옮김(색인·정리·검색에서 빠짐, 영구 삭제 아님, [되돌리기] 됨).
+        남길 파일과 내용이 정말 같은지 옮기기 직전에 다시 확인하고, 다르면 건너뜀."""
+        with self.lock:
+            self._manual()
+            try:
+                return self._quarantine(picks)
+            finally:
+                self._release()
+
+    def _quarantine(self, picks):
+        root = _root(self.org)
+        at = datetime.now().strftime("%Y-%m-%d %H:%M")
+        day = datetime.now().strftime("%Y-%m-%d")
+        moved, skipped, taken = [], 0, set()
+        for pick in list(picks)[:100]:
+            keep, drops = str(pick.get("keep", "")).strip("/"), [str(d).strip("/") for d in pick.get("drop", [])][:50]
+            try:
+                if not keep or not (root / keep).is_file():
+                    skipped += len(drops)
+                    continue
+                kh = _sha(root / keep)
+            except OSError:
+                skipped += len(drops)
+                continue
+            for rel in drops:
+                if not rel or rel == keep or ".." in rel.split("/") or rel.split("/")[0] in fileorg.EXCLUDED_DIRS:
+                    skipped += 1
+                    continue
+                try:
+                    st = (root / rel).stat()
+                    if _sha(root / rel) != kh:      # 내용이 달라졌으면 격리하지 않음
+                        skipped += 1
+                        continue
+                except OSError:
+                    skipped += 1
+                    continue
+                new = _free(root, f"{QUARANTINE_DIR}/{day}/{rel}", taken)
+                try:
+                    self._rename(root, rel, new)
+                except TidyError:
+                    skipped += 1
+                    continue
+                self._record(root, rel, new, st.st_size, st.st_mtime, "중복격리", "moved", at)
+                moved.append(rel)
+        if moved:   # 색인에서도 바로 뺌 (옮기면서 경로가 바뀐 줄)
+            self.db.execute("DELETE FROM folder_files WHERE path LIKE ?", (QUARANTINE_DIR + "/%",))
+        _summary_cache.clear()
+        return {"ok": True, "done": len(moved), "skipped": skipped}
 
     def _trim(self):
         cut = datetime.fromtimestamp(time.time() - AUTO_KEEP_DAYS * 86400).strftime("%Y-%m-%d")

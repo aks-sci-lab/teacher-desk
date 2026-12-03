@@ -83,6 +83,12 @@ class PlanTests(unittest.TestCase):
         self.assertEqual((p["pass_kind"], p["time_out"], p["time_return"]), ("out", "14:00", "15:00"))
         self.assertEqual(plan("조퇴 7 13:30")["student_name"], "김가온")
 
+    def test_tidyrules_plan(self):
+        p = plan("정리 규칙: 평가 폴더에 상담 파일이 섞여서 마음에 안 들어")
+        self.assertEqual(p["kind"], "tidyrules")
+        self.assertIn("상담 파일", p["text"])
+        self.assertIsNone(plan("정리 규칙이 뭐야?"))        # 묻는 말은 AI 답으로
+
     def test_fileorg_doc_open(self):
         self.assertEqual(plan("파일 정리해줘")["mode"], "ai")
         self.assertEqual(plan("업무 폴더 월별로 정리해 줘")["mode"], "month")

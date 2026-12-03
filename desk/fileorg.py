@@ -49,6 +49,10 @@ TYPE_FOLDERS = [
 ]
 SKIP_PREFIX = ("~$", ".", "desktop.ini", "thumbs.db")
 BAD_NAME = re.compile(r'[\\/:*?"<>|\x00-\x1f]')
+# 0.6.93 정리가 만든 보관 폴더: 정리·색인·검색 대상에서 뺌 (격리한 중복 파일·휴지통 파일이 다시 읽히거나 옮겨지지 않게)
+QUARANTINE_DIR = "_중복격리"
+TRASH_DIR = "_정리휴지통"
+EXCLUDED_DIRS = (QUARANTINE_DIR, TRASH_DIR)
 RULES_META = "fileorg_rules"
 EXAMPLE_RULES = "협의회: 협의회, 회의록\n출결: 출결, 결석, 조퇴\n평가: 평가, 수행, 채점, 고사\n가정통신문: 가정통신문, 안내문"
 
@@ -167,7 +171,7 @@ def _files(root, recursive):
             yield p
         return
     for dirpath, dirs, names in os.walk(root):
-        dirs[:] = sorted(d for d in dirs if not d.startswith("."))
+        dirs[:] = sorted(d for d in dirs if not d.startswith(".") and d not in EXCLUDED_DIRS)
         for n in sorted(names):
             yield Path(dirpath) / n
 
