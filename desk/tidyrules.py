@@ -196,7 +196,8 @@ def feedback_rows(db, limit=10):
 def corrections(db, limit=SAMPLE_CORRECTIONS):
     """선생님이 자동 정리를 되돌리거나 직접 다른 폴더로 옮긴 파일 [{file, from, to, how}] (자동 정리 기록에서)."""
     try:
-        rows = db.query("SELECT src, dst, how, state FROM auto_tidy WHERE state = 'undone' OR how IN ('직접', '거절') "
+        rows = db.query("SELECT src, dst, how, state FROM auto_tidy WHERE (state = 'undone' AND how NOT IN ('삭제', '이름변경', '중복격리')) "
+                        "OR how IN ('직접', '거절') "
                         "ORDER BY id DESC LIMIT ?", (limit * 3,))
     except Exception:   # 표가 아직 없으면 기록 없음
         return []

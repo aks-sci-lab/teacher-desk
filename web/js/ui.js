@@ -194,11 +194,81 @@ export function markDates(text) {
     return out;
 }
 
-// 팝업 창: modal({ title, body, actions }) → { close, box }. Esc·바깥을 누르면 닫힘
+// 팝업 창을 머리줄(handle)로 끌어 옮기기 (0.6.95): 화면 밖으로 사라지지 않게 경계 제한, 두 번 누르면 제자리
+export function makeDraggable(box, handle, opts = {}) {
+    if (!box || !handle) return { reset() {}, destroy() {} };
+    let ox = 0, oy = 0;
+    let dragging = false;
+    let sx = 0, sy = 0, baseX = 0, baseY = 0;
+    let minDx = -Infinity, maxDx = Infinity, minDy = -Infinity, maxDy = Infinity;
+    handle.classList.add('drag-handle');
+    if (!handle.title) handle.title = '끌어서 옮기기 (두 번 누르면 제자리)';
+
+    const apply = (x, y) => {
+        ox = x;
+        oy = y;
+        box.style.transform = (ox || oy) ? `translate3d(${Math.round(ox)}px, ${Math.round(oy)}px, 0)` : '';
+    };
+    const onMove = e => {
+        if (!dragging) return;
+        const dx = Math.min(maxDx, Math.max(minDx, e.clientX - sx));
+        const dy = Math.min(maxDy, Math.max(minDy, e.clientY - sy));
+        apply(baseX + dx, baseY + dy);
+    };
+    const stop = () => {
+        if (!dragging) return;
+        dragging = false;
+        box.classList.remove('dragging');
+        window.removeEventListener('pointermove', onMove);
+        window.removeEventListener('pointerup', stop);
+        window.removeEventListener('pointercancel', stop);
+    };
+    const onDown = e => {
+        if (e.button !== 0) return;
+        if (e.target?.closest?.('button, a, input, select, textarea, label, [contenteditable="true"]')) return;
+        const rect = box.getBoundingClientRect ? box.getBoundingClientRect() : { left: 0, top: 0, width: 400, height: 300 };
+        const vw = window.innerWidth || 1280;
+        const vh = window.innerHeight || 800;
+        const keepX = Math.min(120, Math.max(60, rect.width * 0.3));
+        minDx = keepX - (rect.left + rect.width);
+        maxDx = (vw - keepX) - rect.left;
+        minDy = 4 - rect.top;
+        maxDy = (vh - 44) - rect.top;
+        dragging = true;
+        sx = e.clientX;
+        sy = e.clientY;
+        baseX = ox;
+        baseY = oy;
+        box.classList.add('dragging');
+        try { handle.setPointerCapture?.(e.pointerId); } catch {}
+        window.addEventListener('pointermove', onMove);
+        window.addEventListener('pointerup', stop);
+        window.addEventListener('pointercancel', stop);
+        opts.onDragStart?.();
+    };
+    const onDbl = e => {
+        if (e.target?.closest?.('button, a, input, select, textarea, label')) return;
+        apply(0, 0);
+    };
+    handle.addEventListener('pointerdown', onDown);
+    handle.addEventListener('dblclick', onDbl);
+    return {
+        reset: () => apply(0, 0),
+        destroy: () => {
+            stop();
+            handle.removeEventListener('pointerdown', onDown);
+            handle.removeEventListener('dblclick', onDbl);
+        },
+    };
+}
+
+// 팝업 창: modal({ title, body, actions }) → { close, box }. Esc·바깥을 누르면 닫힘, 머리줄로 끌어 옮기기 가능
 // backdropClose: 바깥(어두운 곳)을 누르면 닫기 — 입력 중인 양식은 false (잘못 눌러 쓴 내용을 잃지 않게)
 export function modal({ title, body, actions = [], wide = false, onClose, backdropClose = true }) {
     const prev = document.activeElement;
+    let drag = null;
     const close = () => {
+        drag?.destroy();
         back.remove();
         document.removeEventListener('keydown', onKey);
         onClose?.();
@@ -212,10 +282,12 @@ export function modal({ title, body, actions = [], wide = false, onClose, backdr
         close();
     };
     const onKey = e => { if (e.key === 'Escape') requestClose(); };
+    const head = el('header.modal-head', el('h2', title), el('div.modal-actions', actions,
+        el('button.icon-btn', { title: '닫기 (Esc)', onclick: () => requestClose() }, '✕')));
     const box = el('div.modal', { role: 'dialog', ariaModal: 'true', tabIndex: -1, className: `modal${wide ? ' wide' : ''}` },
-        el('header.modal-head', el('h2', title), el('div.modal-actions', actions,
-            el('button.icon-btn', { title: '닫기 (Esc)', onclick: () => requestClose() }, '✕'))),
+        head,
         el('div.modal-body', body));
+    drag = makeDraggable(box, head);
     const back = el('div.modal-back', { onclick: e => { if (backdropClose && e.target === back) requestClose(); } }, box);
     const markDirty = e => { if (e.isTrusted && /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) dirty = true; };
     box.addEventListener('input', markDirty);

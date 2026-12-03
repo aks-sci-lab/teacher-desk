@@ -285,19 +285,17 @@ function tidyrulesCard(plan, ctx) {
 // ---------------------------------------------------------------- 📄 문서 작성
 function docCard(plan, ctx) {
     const task = input(plan.task, { maxLength: 300 });
-    const fmt = el('select', el('option', { value: 'docx' }, '워드 (docx)'), el('option', { value: 'hwpx' }, '한글 (hwpx)'));
     const boxes = plan.files.map((f, i) => el('label.check', el('input', { type: 'checkbox', value: f.path, checked: i < 3 }), el('span', { title: f.path }, f.name)));
     const go = el('button.btn.primary.small', { type: 'button', disabled: !plan.files.length }, '문서 만들기');
     const c = card('📄 문서 초안 만들기', warnList(plan), field('할 작업', task),
         boxes.length ? el('div.dock-card-files', el('span.small.muted', '참고할 업무 폴더 파일 (최대 8개)'), boxes) : null,
-        field('파일 형식', fmt),
         el('div.dock-card-btns', go, el('button.btn.small', { type: 'button', onclick: () => openDocuments({ task: task.value }) }, '문서 작성 화면에서')));
     go.onclick = runner(c.status, ctx)(go, async () => {
         const files = boxes.map(b => b.querySelector('input')).filter(x => x.checked).map(x => x.value).slice(0, 8);
         if (!task.value.trim()) throw new Error('할 작업을 적어 주세요.');
         if (!files.length) throw new Error('참고할 파일을 하나 이상 체크해 주세요.');
         const before = (await api.get('/api/folderdoc')).job?.started;   // 예전에 만든 결과와 헷갈리지 않게
-        await api.post('/api/folderdoc/draft', { task: task.value.trim(), files, format: fmt.value });
+        await api.post('/api/folderdoc/draft', { task: task.value.trim(), files });
         for (let i = 0; i < 300; i++) {   // 최대 10분
             await new Promise(r => setTimeout(r, 2000));
             const s = await api.get('/api/folderdoc');

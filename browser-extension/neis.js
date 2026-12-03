@@ -84,6 +84,7 @@ export function inspectNeisStructure() {
         .replace(/\b0\d{1,2}[-.\s]?\d{3,4}[-.\s]?\d{4}\b/g, '[전화]')
         .replace(/\b\d{6}-?[1-4]\d{6}\b/g, '[주민번호]')
         .replace(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/g, '[이메일]')
+        .replace(/[A-Za-z]:\\Users\\[^\\/\s]+/gi, '[경로]')
         .slice(0, maxLen);
     const idKindOf = id => {
         const s = String(id || '').trim();
@@ -98,6 +99,35 @@ export function inspectNeisStructure() {
     };
     const txt = n => (n ? (n.innerText || n.textContent || '') : '').replace(/\s+/g, ' ').trim();
     const esc = s => (window.CSS && window.CSS.escape ? window.CSS.escape(s) : String(s).replace(/[^\w-]/g, '\\$&'));
+    const isPluginNoise = el => {
+        for (let n = el; n && n.nodeType === 1; n = n.parentElement) {
+            const id = String(n.id || '');
+            const cls = typeof n.className === 'string' ? n.className : (n.getAttribute && n.getAttribute('class')) || '';
+            const nm = String(n.name || '');
+            if (/(?:^|\s|[_-])(kc-|kcase|pwList|pkcs12|nprotect|touchen|transkey)/i.test(`${id} ${cls} ${nm}`)) return true;
+        }
+        return false;
+    };
+    const isVisible = el => {
+        for (let n = el; n && n.nodeType === 1; n = n.parentElement) {
+            if (n.hidden || (n.getAttribute && n.getAttribute('aria-hidden') === 'true')) return false;
+            const st = n.style;
+            if (st && (st.display === 'none' || st.visibility === 'hidden')) return false;
+            if (typeof window.getComputedStyle === 'function') {
+                try {
+                    const cs = window.getComputedStyle(n);
+                    if (cs && (cs.display === 'none' || cs.visibility === 'hidden' || cs.opacity === '0')) return false;
+                } catch {}
+            }
+        }
+        if (typeof el.getBoundingClientRect === 'function') {
+            try {
+                const r = el.getBoundingClientRect();
+                if (r && r.width === 0 && r.height === 0) return false;
+            } catch {}
+        }
+        return true;
+    };
 
     // 1) UI 프레임워크 감지
     const frameworks = [];
@@ -115,6 +145,7 @@ export function inspectNeisStructure() {
     const activeMenus = [];
     const seenMenus = new Set();
     for (const el of document.querySelectorAll('[role="tab"][aria-selected="true"], .cl-tabfolder-item.cl-selected, .active > a, h1, h2')) {
+        if (isPluginNoise(el) || !isVisible(el)) continue;
         const t = scrub(txt(el), 40);
         if (t && !seenMenus.has(t)) {
             seenMenus.add(t);
@@ -123,27 +154,33 @@ export function inspectNeisStructure() {
         }
     }
 
-    // 3) 표(그리드) 요약 (본문 셀 td 글자는 절대 읽지 않음 — 열 제목 헤더만)
+    // 3) 표(그리드) 요약 (숨긴 인증서 표 제외 · 본문 셀 td 글자는 절대 읽지 않음 — 열 제목 헤더만)
     const grids = [];
-    const gridNodes = document.querySelectorAll('table, [role="grid"], .cl-grid, .w2grid, .ag-root, .tui-grid-container, .rg-root');
+    let skippedHiddenGrids = 0;
+    const gridNodes = document.querySelectorAll('.cl-grid, [role="grid"], .w2grid, .ag-root, .tui-grid-container, .rg-root, table');
     const seenGrids = new Set();
     for (const g of gridNodes) {
         if (seenGrids.has(g)) continue;
         seenGrids.add(g);
-        const headerNodes = g.querySelectorAll('thead th, [role="columnheader"], .cl-grid-header-cell, .ag-header-cell-text');
+        if (isPluginNoise(g) || !isVisible(g)) { skippedHiddenGrids++; continue; }
+        const headerNodes = g.querySelectorAll('thead th, [role="columnheader"], .cl-grid-header-cell, .cl-grid-header .cl-grid-cell, .ag-header-cell-text');
         const headers = [];
         for (const h of headerNodes) {
             const t = scrub(txt(h), 30);
             if (t && !headers.includes(t)) headers.push(t);
-            if (headers.length >= 20) break;
+            if (headers.length >= 25) break;
         }
-        const rowNodes = g.querySelectorAll('tbody tr, [role="row"]:not([role="rowgroup"] [role="columnheader"]), .cl-grid-row, .ag-row');
+        const rowNodes = g.querySelectorAll('.cl-grid-detail .cl-grid-row, .cl-grid-row, tbody tr, [role="row"]:not([role="rowgroup"] [role="columnheader"]), .ag-row');
+        const seenRows = new Set();
         let visibleRows = 0;
         let directInputsInRows = 0;
         for (const r of rowNodes) {
+            if (seenRows.has(r)) continue;
+            seenRows.add(r);
+            if (r.closest && r.closest('.cl-grid-header')) continue;
             if (r.querySelector('th, [role="columnheader"]') && !r.querySelector('td, [role="gridcell"], .cl-grid-cell')) continue;
             visibleRows++;
-            directInputsInRows += r.querySelectorAll('input:not([type="hidden"]), select, textarea, [contenteditable="true"]').length;
+            directInputsInRows += r.querySelectorAll('input:not([type="hidden"]), select, textarea, [contenteditable="true"], .cl-combobox, .cl-inputbox, .cl-checkbox').length;
         }
         const ariaRowCount = parseInt(g.getAttribute('aria-rowcount') || '0', 10) || 0;
         const virtualScrollHint = Boolean(
@@ -161,10 +198,10 @@ export function inspectNeisStructure() {
             directInputsInRows,
             virtualScrollHint,
         });
-        if (grids.length >= 15) break;
+        if (grids.length >= 20) break;
     }
 
-    // 4) 입력 컨트롤 분포 및 대표 샘플 (.value 와 <select> 선택지 글자 절대 읽지 않음)
+    // 4) 화면에 보이는 입력 컨트롤 분포 및 대표 샘플 (.value 와 <select> 선택지 글자 절대 읽지 않음)
     const safeLabelOf = el => {
         if (el.id) {
             const l = document.querySelector(`label[for="${esc(el.id)}"]`);
@@ -182,18 +219,32 @@ export function inspectNeisStructure() {
         if (th) return scrub(txt(th), 40);
         return scrub(el.name || '', 40);
     };
-    const counts = { input: 0, textarea: 0, select: 0, checkbox: 0, radio: 0, editable: 0, customCombobox: 0, total: 0 };
+    const counts = { input: 0, textarea: 0, select: 0, checkbox: 0, radio: 0, editable: 0, customCombobox: 0, file: 0, total: 0 };
     const samples = [];
-    const ctrlSel = 'input, textarea, select, [contenteditable="true"], [role="combobox"], .cl-combobox, .w2selectbox';
+    const fileInputs = [];
+    let skippedHiddenControls = 0;
+    const ctrlSel = 'input, textarea, select, [contenteditable="true"], [role="combobox"], .cl-combobox, .cl-inputbox, .cl-textarea, .cl-checkbox, .w2selectbox';
     for (const el of document.querySelectorAll(ctrlSel)) {
+        if (isPluginNoise(el)) { skippedHiddenControls++; continue; }
         const tag = el.tagName.toLowerCase();
         const role = el.getAttribute('role') || '';
         const classes = clsList(el);
-        let type = tag === 'select' ? 'select' : tag === 'textarea' ? 'textarea'
+        const rawType = String(el.type || 'text').toLowerCase();
+        if (tag === 'input' && rawType === 'file') {
+            counts.file++;
+            if (fileInputs.length < 10) {
+                fileInputs.push({ accept: scrub(el.getAttribute('accept') || '', 40), label: safeLabelOf(el), visible: isVisible(el) });
+            }
+            continue;
+        }
+        if (tag === 'input' && ['hidden', 'submit', 'button', 'image', 'reset'].includes(rawType)) continue;
+        if (!isVisible(el)) { skippedHiddenControls++; continue; }
+        let type = tag === 'select' ? 'select' : (tag === 'textarea' || classes.includes('cl-textarea')) ? 'textarea'
             : (tag !== 'input' && el.isContentEditable) ? 'editable'
             : (tag !== 'input' && (role === 'combobox' || classes.some(c => /combobox|selectbox/i.test(c)))) ? 'customCombobox'
-            : String(el.type || 'text').toLowerCase();
-        if (tag === 'input' && ['hidden', 'submit', 'button', 'image', 'reset', 'file'].includes(type)) continue;
+            : (tag !== 'input' && classes.includes('cl-checkbox')) ? 'checkbox'
+            : (tag !== 'input' && classes.includes('cl-inputbox')) ? 'inputbox'
+            : rawType;
         counts.total++;
         if (type === 'select') counts.select++;
         else if (type === 'textarea') counts.textarea++;
@@ -219,7 +270,23 @@ export function inspectNeisStructure() {
         }
     }
 
-    // 5) iframe · shadowRoot · 키보드 보안 힌트
+    // 5) 화면에 보이는 주요 단추 · 엑셀/일괄등록 지원 여부 자동 판별 (Q10: 파일 기반 우선 판단)
+    const buttons = [];
+    const seenButtons = new Set();
+    const excelOrBatchButtons = [];
+    const EXCEL_BTN_RE = /엑셀|excel|업로드|올리기|양식|서식|내려받기|다운로드|일괄|불러오기|가져오기|파일\s*선택/i;
+    for (const b of document.querySelectorAll('button, [role="button"], .cl-button, input[type="button"], input[type="submit"]')) {
+        if (isPluginNoise(b) || !isVisible(b)) continue;
+        const label = scrub(txt(b) || b.getAttribute('aria-label') || b.getAttribute('title') || (b.tagName === 'INPUT' ? b.value : ''), 30);
+        if (!label || seenButtons.has(label)) continue;
+        seenButtons.add(label);
+        if (buttons.length < 40) buttons.push(label);
+        if (EXCEL_BTN_RE.test(label) && excelOrBatchButtons.length < 15) excelOrBatchButtons.push(label);
+    }
+    const recommendedMode = (excelOrBatchButtons.some(l => /엑셀|excel|업로드|올리기|양식|일괄|가져오기|불러오기/i.test(l))
+        || fileInputs.some(f => /xls|csv|sheet/i.test(f.accept))) ? 'file-upload' : 'grid-or-form';
+
+    // 6) iframe · shadowRoot · 키보드 보안 힌트
     const iframes = document.querySelectorAll('iframe, frame').length;
     let openShadowRoots = 0;
     const secWords = ['transkey', 'touchen', 'nprotect', 'npk', 'astx', 'e2e', 'data-enc', 'tk_'];
@@ -256,8 +323,13 @@ export function inspectNeisStructure() {
         title: scrub(document.title || '', 60),
         frameworks,
         activeMenus,
+        recommendedMode,
+        excelOrBatchButtons,
+        buttons,
+        fileInputs,
         grids,
-        controls: { counts, samples },
+        skippedHiddenGrids,
+        controls: { counts, samples, skippedHiddenControls },
         iframes,
         openShadowRoots,
         securityHints: [...secFound],

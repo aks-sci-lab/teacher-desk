@@ -1,7 +1,8 @@
-// 🔍 검색 (0.6.20 → 0.6.80 전체 폭 개편): 위쪽 검색창 하나에서 받은 자료·일정·조퇴/외출·학생·업무 폴더 파일을 찾고,
-// [AI 로 찾기] 를 누르면 업무자료 AI 가 자료를 읽고 답함 (텔레그램 'AI 검색'과 같은 길, 학생 이름 가림).
+// 🔍 검색 (0.6.20 → 0.6.80 전체 폭 → 0.6.95 위쪽 검색창 바로 입력 + 이동 가능한 결과 팝업):
+// 위쪽 '찾기'를 누르거나 Ctrl+K 를 누르면 현재 화면을 바꾸지 않고 검색창에 커서만 들어가고,
+// 검색어를 입력하면 결과가 끌어서 옮길 수 있는 팝업으로 뜹니다.
 import { api } from '../api.js';
-import { el, clear, guarded, debounce, dayLabel, catBadge, srcBadge, eventLine, toast } from '../ui.js';
+import { el, clear, guarded, debounce, dayLabel, catBadge, srcBadge, eventLine, toast, makeDraggable } from '../ui.js';
 import { icon } from '../icons.js';
 import { registerView, openTab } from '../shell.js';
 import { store } from '../store.js';
@@ -12,7 +13,7 @@ import { openDocuments } from './documents.js';
 import { openFiles } from './files.js';
 import { openHwpEditor } from './hwpedit.js';
 import { openFileView } from './fileview.js';
-import { openAI } from './ai.js';
+import { openDock } from '../aidock.js';
 
 let query = '';
 let kind = 'all';
@@ -81,14 +82,10 @@ async function runAi(box, card) {
     }
 }
 
-function renderSearch(pane, tab) {
+// 검색 필터 칩 · AI 로 찾기 카드 · 결과 그리드를 공용으로 구성 (전체 화면·팝업 공통)
+function buildSearchPanel({ onNavigate = null, popup = false } = {}) {
+    const nav = fn => (...a) => { onNavigate?.(); return fn(...a); };
     const results = el('div.sr-results');
-    const input = el('input.sr-input', {
-        type: 'search', value: query,
-        placeholder: '찾을 낱말 (예: 나이스 학교 코드, 연말정산, 협의회, 학생 이름)',
-        'aria-label': '검색어',
-        oninput: e => { query = e.target.value; run(); },
-    });
     const chipMap = new Map();
     const chips = el('div.sr-kinds', { role: 'group', 'aria-label': '찾을 곳' }, KINDS.map(([k, label]) => {
         const cnt = el('span.sr-chip-cnt');
@@ -113,26 +110,27 @@ function renderSearch(pane, tab) {
         }
     };
 
-    if (!aiBox) aiBox = el('div');
+    const localAiBox = popup ? el('div') : (aiBox || (aiBox = el('div')));
     const aiOn = !!store.settings?.ai_enabled;
-    aiCard = el('section.card.sr-ai', { hidden: !aiFor || aiFor !== query.trim() },
+    const localAiCard = el('section.card.sr-ai', { hidden: popup || !aiFor || aiFor !== query.trim() },
         el('div.row',
             el('b', icon('spark'), ' AI 로 찾기 결과'),
-            el('span.small.muted', '업무자료 AI 가 받은 자료를 읽고 답합니다 (학생 이름은 가림)'),
+            el('span.small.muted', 'AI 가 받은 자료를 읽고 답합니다 (학생 이름은 가림)'),
             el('span.spacer'),
-            el('button.btn.small', { type: 'button', onclick: () => { aiFor = ''; clear(aiBox); aiCard.hidden = true; } }, '닫기')),
-        aiBox);
+            el('button.btn.small', { type: 'button', onclick: () => { aiFor = ''; clear(localAiBox); localAiCard.hidden = true; } }, '닫기')),
+        localAiBox);
+    if (!popup) aiCard = localAiCard;
 
     const aiBtn = el('button.btn.primary.sr-ai-btn', {
         type: 'button',
         disabled: !aiOn,
-        title: aiOn ? '업무자료 AI 가 받은 자료를 읽고 답합니다 (학생 이름은 가려서 보냄)' : 'AI 가 꺼져 있습니다 (설정 → AI 에서 켜기)',
-        onclick: () => runAi(aiBox, aiCard),
+        title: aiOn ? 'AI 가 받은 자료를 읽고 답합니다 (학생 이름은 가려서 보냄)' : 'AI 가 꺼져 있습니다 (설정 → AI 에서 켜기)',
+        onclick: () => runAi(localAiBox, localAiCard),
     }, icon('spark'), ' AI 로 찾기');
 
-    const run = debounce(guarded(async () => {
+    const runNow = guarded(async () => {
         const q = query.trim();
-        if (aiFor && aiFor !== q) { aiFor = ''; clear(aiBox); aiCard.hidden = true; }
+        if (aiFor && aiFor !== q) { aiFor = ''; clear(localAiBox); localAiCard.hidden = true; }
         if (!q) {
             setChipCounts(null);
             results.className = 'sr-results sr-cols-1';
@@ -161,7 +159,7 @@ function renderSearch(pane, tab) {
             want('items') && r.items.length > 0 && group('받은 자료', r.items.length,
                 el('ul.list.sr-list', r.items.map(it => {
                     const sum = itemSummaryLine(it.summary);
-                    return el('li.sr-row', { onclick: () => openItem(it.id) },
+                    return el('li.sr-row', { onclick: nav(() => openItem(it.id)) },
                         el('div.sr-row-top',
                             el('span.ttl', hl(it.title, words)),
                             el('span.sr-date', (it.received_at || '').slice(0, 10))),
@@ -173,7 +171,7 @@ function renderSearch(pane, tab) {
                     const { name, dir } = splitPath(f.path);
                     const sum = (f.summary || f.snippet || '').trim();
                     const isHwp = /\.hwpx?$/i.test(f.path);
-                    return el('li.sr-row.sr-file-row', { title: f.path, onclick: () => openSearchFile(f) },
+                    return el('li.sr-row.sr-file-row', { title: f.path, onclick: nav(() => openSearchFile(f)) },
                         el('div.sr-row-top',
                             el('span.ttl', hl(name, words)),
                             dir && el('button.fl-dir', {
@@ -187,7 +185,7 @@ function renderSearch(pane, tab) {
                             el('div.sr-row-acts',
                                 el('button.btn.small.primary', {
                                     type: 'button',
-                                    onclick: e => { e.stopPropagation(); openSearchFile(f); },
+                                    onclick: e => { e.stopPropagation(); nav(() => openSearchFile(f))(); },
                                 }, isHwp ? '편집기' : '열기'),
                                 el('button.btn.small', {
                                     type: 'button',
@@ -201,35 +199,138 @@ function renderSearch(pane, tab) {
                         sum && el('div.sr-row-sum', hl(sum, words)));
                 })),
                 el('div.sr-group-links',
-                    el('button.fx-link.small', { type: 'button', onclick: () => openFiles() }, '파일 탐색기 ›'),
-                    el('button.fx-link.small', { type: 'button', onclick: () => openDocuments() }, '문서 작성 ›'))),
+                    el('button.fx-link.small', { type: 'button', onclick: nav(() => openFiles()) }, '파일 탐색기 ›'),
+                    el('button.fx-link.small', { type: 'button', onclick: nav(() => openDocuments()) }, '문서 작성 ›'))),
             want('events') && r.events.length > 0 && group('일정', r.events.length, el('div',
-                r.events.map(e => eventLine(e, ev => (ev.item_id ? openItem(ev.item_id) : openCalendar()))))),
-            want('passes') && r.passes.length > 0 && group('조퇴·외출', r.passes.length, el('ul.list.sr-list', r.passes.map(p => el('li.sr-row', { onclick: () => openPass(p) },
+                r.events.map(e => eventLine(e, nav(ev => (ev.item_id ? openItem(ev.item_id) : openCalendar())))))),
+            want('passes') && r.passes.length > 0 && group('조퇴·외출', r.passes.length, el('ul.list.sr-list', r.passes.map(p => el('li.sr-row', { onclick: nav(() => openPass(p)) },
                 el('div.sr-row-top', el('span.ttl', hl(`${p.student_name} ${p.kind === 'out' ? '외출' : '조퇴'}`, words)), el('span.sr-date', dayLabel(p.date))),
                 p.reason && el('div.sr-row-sum', hl(p.reason, words)))))),
-            want('students') && r.students.length > 0 && group('학생', r.students.length, el('ul.list.sr-list', r.students.map(st => el('li.sr-row', { onclick: openRoster },
+            want('students') && r.students.length > 0 && group('학생', r.students.length, el('ul.list.sr-list', r.students.map(st => el('li.sr-row', { onclick: nav(openRoster) },
                 el('div.sr-row-top', el('span.ttl', hl(`${st.number}번 ${st.name}`, words))))))),
         ].filter(Boolean);
 
         const n = groups.length;
-        results.className = `sr-results ${n <= 1 ? 'sr-cols-1' : n === 2 ? 'sr-cols-2' : 'sr-cols-many'}`;
+        results.className = popup
+            ? `sr-results ${n <= 1 ? 'sr-cols-1' : 'sr-cols-2'}`
+            : `sr-results ${n <= 1 ? 'sr-cols-1' : n === 2 ? 'sr-cols-2' : 'sr-cols-many'}`;
         clear(results, n ? groups : el('div.empty', '찾은 것이 없습니다. 낱말을 줄이거나 [AI 로 찾기]를 눌러 보세요.'));
-    }), 250);
+    });
+    const run = debounce(runNow, 220);
+    return { chips, aiBtn, aiCard: localAiCard, results, run, runNow };
+}
 
+function renderSearch(pane, tab) {
+    const panel = buildSearchPanel();
+    const input = el('input.sr-input', {
+        type: 'search', value: query,
+        placeholder: '찾을 낱말 (예: 나이스 학교 코드, 연말정산, 협의회, 학생 이름)',
+        'aria-label': '검색어',
+        oninput: e => {
+            query = e.target.value;
+            const top = document.getElementById('find-input');
+            if (top && top.value !== query) top.value = query;
+            panel.run();
+        },
+    });
     pane.append(
         el('div.sr-top',
             el('div.sr-title', el('h1', '검색'), el('span.small.muted', 'Ctrl+K')),
             el('div.sr-box', icon('search'), input),
-            aiBtn),
+            panel.aiBtn),
         el('div.sr-bar',
-            chips,
-            el('span.small.muted.sr-ai-hint', '일반 질문은 ', el('a', { href: '#', onclick: e => { e.preventDefault(); openAI(); } }, 'AI 질문'), ' 메뉴')),
-        aiCard,
-        results);
-    run();
+            panel.chips,
+            el('span.small.muted.sr-ai-hint', '일반 질문은 오른쪽 ', el('a', { href: '#', onclick: e => { e.preventDefault(); openDock({ hover: false, focus: true }); } }, 'AI 채팅'), ' 창')),
+        panel.aiCard,
+        panel.results);
+    panel.runNow();
     setTimeout(() => input.focus(), 0);
     tab.focusInput = () => { input.focus(); input.select(); };
+}
+
+// ---- 위쪽 '찾기' 인라인 입력 + 끌어서 옮길 수 있는 결과 팝업 (0.6.95) ----
+let quickPop = null;
+let quickDrag = null;
+let quickPanel = null;
+let quickTitle = null;
+
+export function closeQuickSearch() {
+    if (!quickPop) return;
+    quickPop.hidden = true;
+}
+
+function ensureQuickPopup() {
+    if (quickPop) return quickPop;
+    quickPanel = buildSearchPanel({ popup: true, onNavigate: closeQuickSearch });
+    quickTitle = el('span.sr-pop-q');
+    const head = el('header.sr-pop-head',
+        el('div.sr-pop-title', icon('search'), el('b', '검색 결과'), quickTitle),
+        el('div.sr-pop-acts',
+            quickPanel.aiBtn,
+            el('button.btn.small', { type: 'button', title: '검색을 전체 화면 탭으로 열기', onclick: () => { closeQuickSearch(); openSearch(); } }, '전체 화면'),
+            el('button.icon-btn', { type: 'button', title: '닫기 (Esc)', 'aria-label': '검색 결과 닫기', onclick: closeQuickSearch }, '✕')));
+    quickPop = el('section.sr-pop', { role: 'dialog', 'aria-label': '검색 결과', hidden: true },
+        head,
+        el('div.sr-pop-bar',
+            quickPanel.chips,
+            el('span.small.muted.sr-ai-hint', el('a', { href: '#', onclick: e => { e.preventDefault(); closeQuickSearch(); openDock({ hover: false, focus: true }); } }, 'AI 채팅 ›'))),
+        el('div.sr-pop-body', quickPanel.aiCard, quickPanel.results));
+    quickDrag = makeDraggable(quickPop, head);
+    document.body.append(quickPop);
+    return quickPop;
+}
+
+export function focusQuickSearch() {
+    const inp = document.getElementById('find-input');
+    if (!inp) return openSearch();
+    inp.focus();
+    if (inp.value) inp.select();
+}
+
+export function initQuickSearch() {
+    const inp = document.getElementById('find-input');
+    if (!inp || inp.dataset.wired) return;
+    inp.dataset.wired = '1';
+    const showAndSearch = immediate => {
+        const q = inp.value.trim();
+        query = inp.value;
+        if (!q) {
+            closeQuickSearch();
+            return;
+        }
+        const pop = ensureQuickPopup();
+        if (pop.hidden) {
+            pop.hidden = false;
+            quickDrag?.reset();
+        }
+        if (quickTitle) quickTitle.textContent = `“${q}”`;
+        quickPanel.aiBtn.disabled = !store.settings?.ai_enabled;
+        if (immediate) quickPanel.runNow();
+        else quickPanel.run();
+    };
+    inp.addEventListener('input', () => showAndSearch(false));
+    inp.addEventListener('keydown', e => {
+        if (e.key === 'Enter' && !e.isComposing) {
+            e.preventDefault();
+            if (inp.value.trim()) showAndSearch(true);
+        } else if (e.key === 'Escape') {
+            if (quickPop && !quickPop.hidden) {
+                e.preventDefault();
+                closeQuickSearch();
+            } else if (inp.value) {
+                e.preventDefault();
+                inp.value = '';
+                query = '';
+            } else {
+                inp.blur();
+            }
+        }
+    });
+    document.addEventListener('keydown', e => {
+        if (e.key === 'Escape' && quickPop && !quickPop.hidden && !document.querySelector('.modal-back')) {
+            closeQuickSearch();
+        }
+    });
 }
 
 export function openSearch() {
@@ -237,4 +338,4 @@ export function openSearch() {
     tab.focusInput?.();
 }
 
-registerView({ id: 'search', icon: '🔍', label: '검색', noSide: true, renderSide() {}, open: openSearch });
+registerView({ id: 'search', icon: '찾기', label: '찾기', noSide: true, renderSide() {}, open: openSearch });

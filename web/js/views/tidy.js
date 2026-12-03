@@ -234,6 +234,11 @@ export function renderTidy(box, opts = {}) {
             el('p.muted.td-p', '업무 폴더 맨 위에 새로 저장하거나 끌어다 놓은 파일을 1분 안에 학년도 › 분류 폴더로 옮깁니다. ',
                 '같은 문서의 다른 판이 있는 폴더 → 같은 쪽지·공문 번호 → 폴더 목록 낱말 → AI(파일 이름만) 순서로 정하고, 모르면 \'받은 파일\' 에 둡니다. ',
                 '하위 폴더에 직접 넣은 파일은 건드리지 않습니다. 만든 지 2분 안 된 파일·열려 있는 파일은 기다립니다.'),
+            el('label.td-dir', el('input', { type: 'checkbox', checked: !!a.ask, onchange: guarded(async e => {
+                const r = await api.post('/api/tidy/auto', { ask: e.target.checked });
+                a.ask = r.ask;
+                toast(r.ask ? '이제 모든 파일을 옮기기 전에 물어봅니다. 위 목록에서 [옮기기]·[그대로 두기] 를 고르세요.' : '낱말·출처로 정한 파일은 다시 바로 옮깁니다. (AI 가 정한 것은 계속 물어봅니다)');
+            }) }), el('span', '옮기기 전에 항상 나에게 물어보기 (그대로 둘지 옮길지 내가 고름)')),
             el('h4.td-h4', '하위 폴더도 자동 정리하기'),
             el('p.small.muted', '체크한 폴더에 새로 생긴 파일도 정리합니다 (예: 내려받기 폴더). 들어갈 곳을 모르면 그 자리에 둡니다.'),
             a.all_dirs.length ? el('div.td-dirs', a.all_dirs.map(d => el('label.td-dir',

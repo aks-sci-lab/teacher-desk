@@ -98,13 +98,22 @@ body:not(.dev) #bottom, body:not(.dev) #split-bottom { display: none !important;
 
 #topbar-right { display: flex; align-items: center; gap: 8px; flex: none; margin-left: auto; }
 #find {
-    display: flex; align-items: center; gap: 8px;
-    height: 2.6em; min-width: 13em; padding: 0 10px 0 14px;
-    border: 0; border-radius: 12px; background: var(--surface-2); color: var(--muted); cursor: pointer;
+    display: flex; align-items: center; gap: 6px;
+    height: 2.5em; padding: 0 10px 0 12px;
+    border: 1px solid transparent; border-radius: 12px; background: var(--surface-2); color: var(--muted); cursor: text;
+    transition: background .14s, border-color .14s, box-shadow .14s;
 }
 #find:hover { background: #e9ecf0; color: var(--ink); }
-.find-ico { font-size: 1.15em; line-height: 1; }
-#find kbd { margin-left: auto; font: inherit; font-size: .75em; background: var(--surface); border-radius: 6px; padding: 1px 7px; color: var(--muted); }
+#find:focus-within { background: var(--surface); border-color: var(--accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 22%, transparent); color: var(--ink); }
+.find-ico { font-size: 1.15em; line-height: 1; flex: none; }
+#find-input {
+    border: 0; background: transparent; outline: none; font: inherit; color: var(--ink);
+    width: 8.5em; min-width: 0; padding: 0; transition: width .16s ease;
+}
+#find-input:focus { outline: none; width: 14em; }
+#find-input::placeholder { color: var(--muted); }
+#find kbd { flex: none; margin-left: auto; font: inherit; font-size: .75em; background: var(--surface); border-radius: 6px; padding: 1px 7px; color: var(--muted); border: 1px solid var(--line); }
+#find:focus-within kbd { display: none; }
 
 #statusbar {
     height: auto;
@@ -197,7 +206,7 @@ input:focus, select:focus, textarea:focus, button:focus-visible { outline: 2px s
 
 /* ---------- 화면 폭에 따라 ---------- */
 @media (max-width: 1500px) { .brand-name { display: none; } #find { min-width: 0; } }
-@media (max-width: 1180px) { .find-lbl, #find kbd { display: none; } #topbar { gap: 12px; padding: 0 12px; } }
+@media (max-width: 1180px) { #find kbd { display: none; } #find-input { width: 6.5em; } #find-input:focus { width: 11em; } #topbar { gap: 12px; padding: 0 12px; } }
 @media (max-width: 760px) {
     #topbar { gap: 8px; padding: 0 8px; }
     #app { height: calc(100% - var(--top-h)); }
