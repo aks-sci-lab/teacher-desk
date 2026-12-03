@@ -1,0 +1,44 @@
+/* 1단계 편제표 메뉴를 얇게: 위쪽 여백 줄이기, 입학생 카드 6장 -> 작은 칩 한 줄, 보조 단추는 '더보기'.
+   styles.css 는 만들어진 파일이라 건드리지 않고, 이 파일이 뒤에서 덮어쓴다. */
+.workspace-context{margin-bottom:6px}
+.workspace-context-divider{height:14px;margin:0}
+.workflow-readiness{margin-bottom:6px;padding-top:2px;padding-bottom:2px;font-size:12px}
+.workflow-readiness p{font-size:12px}
+.workflow-readiness .button{min-height:26px;padding:0 10px;font-size:12px}
+#workflowStep1Panel{padding:6px 10px 8px}
+#workflowStep1Panel .curriculum-heading-row{align-items:center;gap:4px 10px;margin-bottom:4px;padding-bottom:4px}
+#workflowStep1Panel .curriculum-heading-row h3{font-size:14px}
+#workflowStep1Panel .curriculum-workflow-help summary{font-size:12px}
+#workflowStep1Panel .curriculum-toolbar{align-items:center;gap:6px}
+#workflowStep1Panel .curriculum-toolbar .button,#workflowStep1Panel .curriculum-toolbar .file-button{min-height:28px;padding:2px 10px;font-size:12px}
+.curriculum-more-menu{position:relative}
+.curriculum-more-menu>summary{cursor:pointer;list-style:none;display:inline-flex;align-items:center;gap:4px}
+.curriculum-more-menu>summary::-webkit-details-marker{display:none}
+.curriculum-more-menu>summary::after{content:"▾";font-size:11px}
+.curriculum-more-items{position:absolute;right:0;top:calc(100% + 4px);z-index:30;display:flex;flex-direction:column;gap:4px;min-width:190px;padding:6px;border:1px solid #d4dced;border-radius:8px;background:#fff;box-shadow:0 6px 18px rgba(30,50,90,.18)}
+.curriculum-more-items .button{width:100%;justify-content:flex-start}
+#curriculumCohortUploads{display:flex;flex-wrap:wrap;gap:4px 5px;margin:0 0 4px}
+.cc-chip{display:inline-flex;align-items:center;gap:2px;max-width:100%;padding:1px 2px 1px 1px;border:1px solid #d4dced;border-radius:999px;background:#fff}
+.cc-chip.is-active{border-color:#3b68e8;background:#eef3ff;box-shadow:0 0 0 1px #3b68e8 inset}
+.cc-chip-annual{border-style:dashed}
+.cc-chip button{min-height:24px;margin:0;font:inherit;font-size:12px;cursor:pointer}
+.cc-chip-main{display:inline-flex;align-items:center;gap:4px;min-width:0;padding:0 4px 0 8px;border:0;background:none;color:inherit}
+.cc-chip-main:disabled{cursor:default;opacity:.7}
+.cc-chip-tag{color:#52617f;font-size:11px}
+.cc-chip-state{max-width:9em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#7a869c;font-size:11px}
+.cc-chip.is-done .cc-chip-state{color:#2f7a4f}
+.cc-chip-act{padding:0 8px;border:1px solid #c5d0e6;border-radius:999px;background:#fff;color:#1f3f9a}
+.cc-chip-act.is-primary{border-color:#3b68e8;background:#3b68e8;color:#fff}
+.cc-chip-act:disabled{opacity:.45;cursor:default}
+.cc-chip .plan-compliance-open{min-height:22px;padding:0 6px;font-size:11px}
+.cc-chip-warn{color:#a44939;font-size:11px}
+.curriculum-meta-row{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:2px 10px;margin:0 0 2px;font-size:12px}
+.curriculum-meta-row .curriculum-filename{margin:0;font-size:12px}
+.curriculum-versions>summary{font-size:12px}
+#workflowStep1Panel .collapse-divider{height:14px;margin:2px 0}
+#curriculumPlanDropZone>h4{margin:0;padding:3px 10px;font-size:12px}
+@media (max-width:720px){
+  .cc-chip{flex:1 1 calc(50% - 6px)}
+  .cc-chip-main{flex:1;justify-content:flex-start}
+  .cc-chip-state{max-width:5em}
+}
