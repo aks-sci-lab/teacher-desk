@@ -99,3 +99,25 @@ test('0.6.91 rhwp 로 본문 줄·표 칸에 사진 넣고 hwpx 로 저장해 �
     const names = execFileSync('python', ['-c', "import sys,zipfile,io; print('\\n'.join(zipfile.ZipFile(io.BytesIO(sys.stdin.buffer.read())).namelist()))"], { input: Buffer.from(out) }).toString();
     assert.equal((names.match(/BinData\/image\d+\.png/g) || []).length, 2, '사진 두 장이 파일 안에 들어감');
 });
+
+test('0.6.91 PIC.insertAt 은 커서 자리(줄 가운데·표 칸)에 사진을 넣고 새 커서 자리를 돌려 줌', { skip: !dir && 'RHWP_DIR 없음' }, async () => {
+    const { default: init, HwpDocument } = await import(path.join(dir, 'rhwp.js'));
+    globalThis.measureTextWidth = (f, t) => 10 * t.length;
+    await init({ module_or_path: fs.readFileSync(path.join(dir, 'rhwp_bg.wasm')) });
+    const py = "import sys; from desk import docwrite; sys.stdout.buffer.write(docwrite.hwpx_bytes('회의록\\\\n작성자: 홍길동', title='회의록'))";
+    const bytes = execFileSync('python', ['-c', py], { cwd: path.resolve(import.meta.dirname, '..') });
+    const doc = new HwpDocument(new Uint8Array(bytes));
+    const png = Uint8Array.from(Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAoAAAAKCAYAAACNMs+9AAAAFUlEQVR42mP8z8BQz0AEYBxVSF+FABJADveWkH6oAAAAAElFTkSuQmCC', 'base64'));
+    const para = pageSlots(doc, 0).find(s => s.kind === 'para' && s.text.includes('작성자'));
+    const before = doc.getParagraphLength(para.sec, para.para);
+    const np = PIC.insertAt(doc, { sec: para.sec, para: para.para, off: 4, cell: null }, png, 'png', 10, 10, 3 * HU_PER_CM, '붙임');
+    assert.equal(np.off, 4, '글자 자리 번호는 그대로');
+    assert.equal(doc.getParagraphLength(para.sec, para.para), before, '글 길이는 그림을 세지 않음');
+    TABLE.newTable(doc, pageSlots(doc, 0).find(s => s.kind === 'para' && s.text.includes('회의록')), 2, 2);
+    const cell = pageSlots(doc, 0).find(s => s.kind === 'cell');
+    const pos = { sec: cell.sec, para: cell.para, off: 0, cell: { pp: cell.para, path: cell.path } };
+    assert.deepEqual(PIC.insertAt(doc, pos, png, 'png', 10, 10, 30 * HU_PER_CM, '칸', cell.cellBox.w), pos);
+    assert.throws(() => PIC.insertAt(doc, null, png, 'png', 10, 10, 1000), /자리/);
+    const out = new HwpDocument(doc.exportHwpx());
+    assert.ok(out.pageCount() >= 1);
+});

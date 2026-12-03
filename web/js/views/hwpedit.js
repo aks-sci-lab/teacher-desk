@@ -1387,8 +1387,10 @@ class Editor {
         });
         ime.addEventListener('paste', e => {
             const t = e.clipboardData?.getData('text/plain');
+            const img = [...(e.clipboardData?.files || [])].find(f => /^image\//.test(f.type));
             e.preventDefault();
             if (t) this.typeText(t);
+            else if (img) guarded(() => this.pastePicture(img))();   // 캡처·복사한 그림만 있을 때 (글도 같이 있으면 글이 먼저)
         });
         ime.addEventListener('copy', e => {
             if (!this.hasSel()) return;
@@ -1643,6 +1645,21 @@ class Editor {
         this.readComposeStyle();
         this.drawSelection();
         this.drawCaret(true);
+    }
+
+    // 붙여넣기(Ctrl+V)로 사진 넣기 (0.6.91): 커서가 있는 그 자리에. 크기는 가로 8cm 안(칸이면 칸 안으로), 큰 사진은 줄여서
+    async pastePicture(file) {
+        if (!this.caret || !this.doc) return toast('먼저 문서에서 사진 넣을 자리를 누르세요.');
+        const img = await readPicture(file, true);
+        const hadSel = this.hasSel();
+        const a = this.anchor, b = this.caret;
+        if (hadSel) { this.anchor = null; this.drawSelection(); }
+        const cellW = this.caret.cell ? (this.slotOf(this.caret)?.cellBox?.w ?? null) : null;
+        this.caretEdit(p => {
+            if (hadSel) p = S.deleteSelection(this.doc, a, b) || p;
+            return PIC.insertAt(this.doc, p, img.bytes, img.ext, img.w, img.h, Math.min(8 * HU_PER_CM, img.w * 75), file.name?.replace(/\.[^.]+$/, '') || '붙여넣은 사진', cellW);
+        });
+        toast(`사진을 붙여넣었어요 (${img.note}).`, 'ok');
     }
 
     typeText(t) {
