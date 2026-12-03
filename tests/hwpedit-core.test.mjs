@@ -345,3 +345,167 @@ test('0.6.101 rhwp 로 그림을 놓은 자리 그대로: 본문 아무 곳, 표
     doc.restoreSnapshot(snap);
     assert.deepEqual(PIC.listOnPage(doc, 0).map(p => [p.inCell, p.x, p.y]), before, '되돌리면 칸 안 그대로');
 });
+
+// ---- 0.6.104 그림을 다른 쪽으로 옮기기 (PIC.moveToPage) ----
+const PNG10 = () => Uint8Array.from(Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAoAAAAKCAYAAACNMs+9AAAAFUlEQVR42mP8z8BQz0AEYBxVSF+FABJADveWkH6oAAAAAElFTkSuQmCC', 'base64'));
+async function rhwpDoc(text) {
+    const { default: init, HwpDocument } = await import(path.join(dir, 'rhwp.js'));
+    globalThis.measureTextWidth = (f, t) => 10 * t.length;
+    await init({ module_or_path: fs.readFileSync(path.join(dir, 'rhwp_bg.wasm')) });
+    const py = `import sys; from desk import docwrite; sys.stdout.buffer.write(docwrite.hwpx_bytes(${JSON.stringify(text)}, title='회의록'))`;
+    const bytes = execFileSync('python', ['-c', py], { cwd: path.resolve(import.meta.dirname, '..') });
+    return { HwpDocument, doc: new HwpDocument(new Uint8Array(bytes)) };
+}
+const allPics = doc => Array.from({ length: doc.pageCount() }, (_, p) => PIC.listOnPage(doc, p)).flat();
+const fakeLines = n => Array.from({ length: n }, (_, i) => `${i + 1}번째 줄 ` + '가나다라마바사 '.repeat(6)).join('\n');
+
+test('0.6.104 rhwp 로 본문 그림을 다른 쪽 놓은 자리 그대로 (1→2→3→1쪽, 마지막 쪽 뒤, 저장 뒤 다시 열기, 되돌리기)', { skip: !dir && 'RHWP_DIR 없음' }, async () => {
+    const { HwpDocument, doc } = await rhwpDoc(`회의록\n${fakeLines(60)}`);
+    assert.ok(doc.pageCount() >= 3, `쪽 수 ${doc.pageCount()}`);
+    const para = pageSlots(doc, 0).find(s => s.kind === 'para' && s.text.startsWith('5번째'));
+    PIC.insertAt(doc, { sec: para.sec, para: para.para, off: 3, cell: null }, PNG10(), 'png', 10, 10, 4 * HU_PER_CM, '본문');   // 글자처럼 붙은 그림
+    const near = (a, b, msg) => assert.ok(Math.abs(a - b) <= 1, `${msg}: ${a} ≠ ${b}`);
+    const snap = doc.saveSnapshot();
+    const before = allPics(doc).map(p => [p.page, p.x, p.y]);
+    let pic = allPics(doc)[0];
+    for (const [page, x, y] of [[1, 120, 300], [2, 400, 40], [0, 200, 900], [2, 300, 600]]) {
+        const r = PIC.moveToPage(doc, pic, page, x, y);
+        assert.equal(r.where, 'page');
+        assert.equal(r.page, page);
+        const pics = allPics(doc);
+        assert.equal(pics.length, 1, '그림 수는 그대로 (옮김)');
+        pic = pics[0];
+        assert.equal(pic.key, r.picKey);
+        assert.equal(pic.page, page, `${page + 1}쪽에 나옴`);
+        near(pic.x, x, `${page + 1}쪽 가로`);
+        near(pic.y, y, `${page + 1}쪽 세로`);
+        const pr = PIC.props(doc, pic);
+        assert.equal(pr.treatAsChar, false);
+        assert.equal(pr.vertRelTo, 'Paper');
+        assert.equal(pr.textWrap, 'InFrontOfText');
+        assert.equal(JSON.parse(doc.getPageOfPosition(pic.sec, pic.para)).page, page, '붙은 문단이 그 쪽에서 시작');
+    }
+    // 저장(hwpx·hwp) 뒤 다시 열어도 같은 쪽 같은 자리
+    for (const bytes of [doc.exportHwpx(), doc.exportHwp()]) {
+        const re = allPics(new HwpDocument(bytes)).map(p => [p.page, Math.round(p.x), Math.round(p.y)]);
+        assert.deepEqual(re, [[2, 300, 600]]);
+    }
+    // 마지막 쪽 뒤로 놓으면 마지막 쪽으로, 쪽 밖으로 넘치면 쪽 안으로
+    const last = doc.pageCount() - 1;
+    const r = PIC.moveToPage(doc, pic, last + 5, 100, 99999);
+    pic = allPics(doc)[0];
+    assert.equal(r.page, last);
+    assert.equal(pic.page, last);
+    const info = JSON.parse(doc.getPageInfo(last));
+    near(pic.y, info.height - pic.h, '쪽 아래 끝');
+    // 같은 쪽이면 move 와 같음
+    assert.equal(PIC.moveToPage(doc, pic, last, pic.x + 10, pic.y - 10).where, 'page');
+    // 되돌리기(편집기는 이 스냅숏 한 번)면 처음 자리
+    doc.restoreSnapshot(snap);
+    assert.deepEqual(allPics(doc).map(p => [p.page, p.x, p.y]), before);
+});
+
+test('0.6.104 rhwp 로 표 칸 그림을 다른 쪽 표 칸 안·본문으로, 쪽 전체가 표인 쪽에도', { skip: !dir && 'RHWP_DIR 없음' }, async () => {
+    const { HwpDocument, doc } = await rhwpDoc(`회의록\n${fakeLines(60)}`);
+    const near = (a, b, msg) => assert.ok(Math.abs(a - b) <= 1, `${msg}: ${a} ≠ ${b}`);
+    TABLE.newTable(doc, pageSlots(doc, 0).find(s => s.kind === 'para' && s.text.includes('회의록')), 2, 2);
+    TABLE.newTable(doc, pageSlots(doc, 1).find(s => s.kind === 'para' && s.text.startsWith('30번째')), 2, 2);   // 2쪽에 표
+    const addCellPic = () => {
+        const cell = pageSlots(doc, 0).find(s => s.kind === 'cell');
+        PIC.insertAt(doc, { sec: cell.sec, para: cell.para, off: 0, cell: { pp: cell.para, path: cell.path } }, PNG10(), 'png', 10, 10, 1.5 * HU_PER_CM, '칸', cell.cellBox.w);
+        return allPics(doc).find(p => p.inCell && p.page === 0);
+    };
+    // 1) 1쪽 표 칸 그림 → 2쪽 표 칸 위 (그림 가운데가 칸 안) → 그 칸 안으로
+    let cp = addCellPic();
+    const target = pageSlots(doc, 1).filter(s => s.kind === 'cell')[1];
+    const want = { x: target.cellBox.x + 12, y: target.cellBox.y + target.cellBox.h / 2 - cp.h / 2 };
+    let r = PIC.moveToPage(doc, cp, 1, want.x, want.y);
+    assert.equal(r.where, 'other-cell');
+    cp = allPics(doc).find(p => p.key === r.picKey);
+    assert.ok(cp?.inCell, '칸 그림');
+    assert.equal(cp.page, 1);
+    assert.equal(cp.cellPath[0].cellIndex, target.path[0].cellIndex);
+    near(cp.x, want.x, '다른 쪽 칸 가로');
+    // 2) 다른 1쪽 표 칸 그림 → 3쪽 본문 (표 칸 밖) → 쪽 위로 꺼내 놓은 자리 그대로
+    let cp2 = addCellPic();
+    r = PIC.moveToPage(doc, cp2, 2, 250, 500);
+    assert.equal(r.where, 'page');
+    cp2 = allPics(doc).find(p => p.key === r.picKey);
+    assert.equal(cp2.inCell, false);
+    assert.equal(cp2.page, 2);
+    near(cp2.x, 250, '꺼낸 그림 가로'); near(cp2.y, 500, '꺼낸 그림 세로');
+    assert.equal(allPics(doc).length, 2, '그림 수 그대로');
+    const re = allPics(new HwpDocument(doc.exportHwpx())).map(p => [p.page, p.inCell, Math.round(p.x)]).sort();
+    assert.deepEqual(re, [[1, true, Math.round(cp.x)], [2, false, 250]].sort(), '저장 뒤 다시 열기');
+
+    // 3) 쪽 전체가 표인 서식 (2쪽에 큰 표만): 표가 든 문단이 그 쪽에서 시작하면 거기에 붙여 놓은 자리 그대로
+    const rows = Array.from({ length: 120 }, (_, i) => `| 칸 ${i} | 내용 ${i} |`).join('\n');
+    const { doc: form } = await rhwpDoc(`회의록\n1번째 줄\n${rows}\n마지막 줄`);
+    assert.equal(pageSlots(form, 1).filter(s => s.kind === 'para').length, 0, '2쪽에는 본문 글 줄이 없음');
+    const p1 = pageSlots(form, 0).find(s => s.kind === 'para' && s.text.startsWith('1번째'));
+    PIC.insertAt(form, { sec: p1.sec, para: p1.para, off: 2, cell: null }, PNG10(), 'png', 10, 10, 2 * HU_PER_CM, '본문');
+    r = PIC.moveToPage(form, allPics(form)[0], 1, 300, 450);
+    const fp = allPics(form)[0];
+    assert.equal(r.where, 'page');
+    assert.deepEqual([fp.page, fp.inCell], [1, false]);
+    near(fp.x, 300, '표 쪽 가로'); near(fp.y, 450, '표 쪽 세로');
+});
+
+test('0.6.104 rhwp 로 다른 쪽에 옮긴 그림은 앞 쪽 글이 줄어도 그 쪽에 남음 (쪽 첫 문단에 붙이지 않음)', { skip: !dir && 'RHWP_DIR 없음' }, async () => {
+    const { doc } = await rhwpDoc(`회의록\n${fakeLines(60)}`);
+    TABLE.newTable(doc, pageSlots(doc, 0).find(s => s.kind === 'para' && s.text.includes('회의록')), 2, 2);
+    const cell = pageSlots(doc, 0).find(s => s.kind === 'cell');
+    PIC.insertAt(doc, { sec: cell.sec, para: cell.para, off: 0, cell: { pp: cell.para, path: cell.path } }, PNG10(), 'png', 10, 10, 1.5 * HU_PER_CM, '칸', cell.cellBox.w);
+    const para = pageSlots(doc, 0).find(s => s.kind === 'para' && s.text.startsWith('5번째'));
+    PIC.insertAt(doc, { sec: para.sec, para: para.para, off: 3, cell: null }, PNG10(), 'png', 10, 10, 3 * HU_PER_CM, '본문');
+    const body = allPics(doc).find(p => !p.inCell);
+    const r = PIC.moveToPage(doc, body, 1, 200, 20);   // 2쪽 맨 위에 놓음
+    assert.equal(r.page, 1);
+    const first = Math.min(...pageSlots(doc, 1).filter(s => s.kind === 'para').map(s => s.para));
+    assert.notEqual(allPics(doc).find(p => p.key === r.picKey).para, first, '쪽 첫 문단이 아닌 문단에 붙음');
+    PIC.remove(doc, allPics(doc).find(p => p.inCell));   // 1쪽 표 칸 사진을 지워 칸이 줄어듦 → 글이 위로 당겨짐
+    const now = allPics(doc);
+    assert.equal(now.length, 1);
+    assert.deepEqual([now[0].page, Math.round(now[0].x), Math.round(now[0].y)], [1, 200, 20], '그대로 2쪽 같은 자리');
+});
+
+test('0.6.104 그 쪽에서 시작하는 본문 문단이 없으면 놓은 곳 표 칸 안으로, 칸도 없으면 손대지 않고 알림 (엔진 없이)', () => {
+    // 2쪽(번호 1)은 1쪽에서 이어진 표만 있는 쪽: 본문 줄(문단 3)은 1쪽에서 시작
+    const path0 = [{ controlIndex: 0, cellIndex: 4, cellParaIndex: 0 }];
+    const calls = [];
+    let pics = [{ type: 'image', x: 100, y: 100, w: 80, h: 40, secIdx: 0, paraIdx: 1, controlIdx: 0 }];
+    const fakeDoc = {
+        pageCount: () => 2,
+        getPageInfo: () => JSON.stringify({ width: 794, height: 1123 }),
+        getPageTextLayout: p => JSON.stringify({ runs: p === 1 ? [
+            { charStart: 0, secIdx: 0, paraIdx: 3, x: 80, y: 60, w: 300, h: 16 },   // 앞 쪽에서 이어진 문단의 끝줄
+            { charStart: 0, secIdx: 0, parentParaIdx: 2, controlIdx: 0, cellIdx: 4, cellPath: path0, x: 90, y: 200, w: 100, h: 16 },
+        ] : [] }),
+        getTableCellBboxesAtPage: () => JSON.stringify([{ cellIdx: 4, row: 2, col: 0, colSpan: 1, x: 80, y: 190, w: 300, h: 200 }]),
+        getParagraphLength: () => 0, getCellParagraphCountByPath: () => 1, getCellParagraphLengthByPath: () => 0,   // 글은 비어 있음
+        getPageOfPosition: () => JSON.stringify({ ok: true, page: 0 }),
+        getPositionOfPage: () => JSON.stringify({ ok: true, sec: 0, para: 2 }),
+        getPageControlLayout: p => JSON.stringify({ controls: pics.filter(c => (c.page ?? 0) === p) }),
+        getPictureProperties: () => JSON.stringify({ treatAsChar: false, textWrap: 'InFrontOfText' }),
+        getCellPicturePropertiesByPath: () => JSON.stringify({ horzOffset: 0, vertOffset: 0 }),
+        setPictureProperties: () => { calls.push('setPic'); return '{"ok":true}'; },
+        setCellPicturePropertiesByPath: () => { calls.push('setCellPic'); return '{"ok":true}'; },
+        relocateFloatingPicture: (...a) => {
+            calls.push(['relocate', a[5], a[7]]);
+            if (a[7] !== '[]') pics = [{ type: 'image', page: 1, x: 90, y: 190, w: 80, h: 40, secIdx: 0, paraIdx: 0, parentParaIdx: 2, controlIdx: 0, cellPath: path0 }];
+            return JSON.stringify({ ok: true, sec: 0, paraIdx: a[5], controlIdx: 0, cellPath: JSON.parse(a[7]) });
+        },
+        saveSnapshot: () => 1, restoreSnapshot: () => { calls.push('restore'); return '{"ok":true}'; }, discardSnapshot: () => {},
+    };
+    const pic = PIC.listOnPage(fakeDoc, 0)[0];
+    // 칸 밖(왼쪽 여백)에 놓음 → 붙일 곳이 없어 오류, 그림은 그대로
+    assert.throws(() => PIC.moveToPage(fakeDoc, pic, 1, 0, 10), /표로 꽉 차/);
+    assert.ok(calls.includes('restore'), '시도한 것은 되돌림');
+    assert.equal(PIC.listOnPage(fakeDoc, 0).length, 1, '그림은 1쪽에 그대로');
+    // 표 칸 위에 놓음 → 그 칸 안으로
+    calls.length = 0;
+    const r = PIC.moveToPage(fakeDoc, pic, 1, 120, 260);
+    assert.equal(r.where, 'cell-fallback');
+    assert.equal(r.page, 1);
+    assert.deepEqual(calls.find(c => Array.isArray(c) && c[2] !== '[]'), ['relocate', 2, JSON.stringify(path0)]);
+});

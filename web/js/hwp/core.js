@@ -359,6 +359,68 @@ function placeInCell(doc, page, ref, tx, ty) {
     return now;
 }
 
+// 그림이 화면 다시 맞춤으로 앞·뒤 쪽으로 밀렸을 때도 찾기 (page 부터 가까운 쪽 순서)
+function findPicNear(doc, page, ref) {
+    const n = doc.pageCount();
+    for (const p of [page, page + 1, page - 1, page + 2, page - 2]) {
+        if (p < 0 || p >= n) continue;
+        const hit = findPic(doc, p, ref);
+        if (hit) return hit;
+    }
+    return null;
+}
+
+// page 쪽에서 '시작하는' 본문 문단 (앞 쪽에서 이어진 문단에 붙이면 그림이 앞 쪽에 나옴). 놓은 곳(cy)과 가까운 순서.
+// 단, 그 쪽 맨 첫 문단·맨 끝 문단은 뒤로 미룸: 앞 쪽 글이 조금만 줄거나 늘어도 그 문단이 앞·뒤 쪽으로 넘어가고
+// 그림도 따라가 버림 (브라우저 확인: 1쪽 표 칸 사진을 빼서 칸이 줄자 2쪽 첫 문단에 붙은 그림이 1쪽으로 감)
+function bodyParasOnPage(doc, page, slots, cy) {
+    const starts = s => { try { return JSON.parse(doc.getPageOfPosition(s.sec, s.para)).page === page; } catch { return true; } };
+    const seen = new Set();
+    const own = slots.filter(s => s.kind === 'para' && starts(s));
+    const edge = new Set(own.length > 2 ? [Math.min(...own.map(s => s.para)), Math.max(...own.map(s => s.para))] : []);
+    const out = own
+        .map(s => ({ s, d: (cy < s.y1 ? s.y1 - cy : cy > s.y2 ? cy - s.y2 : 0) + (edge.has(s.para) ? 1e6 : 0) }))
+        .sort((a, b) => a.d - b.d).map(o => ({ sec: o.s.sec, para: o.s.para }));
+    // 글 줄이 없는 문단(표만 든 문단 등)도 그 쪽 첫 문단이면 후보로
+    try {
+        const first = JSON.parse(doc.getPositionOfPage(page));
+        if (first?.ok !== false && Number.isInteger(first?.para)) out.push({ sec: first.sec ?? 0, para: first.para });
+    } catch { /* 모름 */ }
+    return out.filter(c => { const k = `${c.sec}|${c.para}`; return !seen.has(k) && seen.add(k); });
+}
+
+// 그림(src = relocateFloatingPicture 앞 4 인자)을 page 쪽 본문 줄에 붙여 (x, y) 에 '글 앞으로' 띄우기. 못 하면 손대기 전으로 되돌리고 null.
+// 1단계: 그 쪽 첫 후보 줄로 옮겨 일단 띄움 — 글자처럼 붙은 그림·표 칸 그림이 빠지면 글이 당겨져 쪽이 바뀔 수 있어서
+// 2단계: 바뀐 모양에서 그 쪽에서 시작하는 줄을 다시 골라 붙이고, 실제로 그 쪽 그 자리에 나오는지 확인
+function toBodyOnPage(doc, src, page, x, y, slots) {
+    const cy = y;
+    const snap = doc.saveSnapshot?.();
+    const undo = () => { if (snap != null) { doc.restoreSnapshot(snap); doc.discardSnapshot(snap); } };
+    let ref = null;
+    const put = (c, from) => {
+        const r = check(doc.relocateFloatingPicture(...from, c.sec, c.para, 0, '[]', Math.round(x * PX_TO_HWPUNIT), Math.round(y * PX_TO_HWPUNIT)));
+        ref = { sec: r.sec ?? c.sec, para: r.paraIdx, ctrl: r.controlIdx, inCell: false };
+        check(doc.setPictureProperties(ref.sec, ref.para, ref.ctrl, J(PIC.floatProps(doc, ref, x, y))));
+        const hit = findPic(doc, page, ref);
+        return hit && Math.abs(hit.x - x) < 1.5 && Math.abs(hit.y - y) < 1.5 ? hit : null;
+    };
+    try {
+        const first = bodyParasOnPage(doc, page, slots, cy);
+        if (!first.length) { undo(); return null; }
+        const hit = put(first[0], src);
+        if (hit) { if (snap != null) doc.discardSnapshot(snap); return { ok: true, where: 'page', page, picKey: hit.key }; }
+        let again;
+        try { again = pageSlots(doc, page); } catch { again = []; }
+        for (const c of bodyParasOnPage(doc, page, again, cy).slice(0, 8)) {
+            if (c.sec === ref.sec && c.para === ref.para) continue;
+            const h = put(c, [ref.sec, ref.para, '[]', ref.ctrl]);
+            if (h) { if (snap != null) doc.discardSnapshot(snap); return { ok: true, where: 'page', page, picKey: h.key }; }
+        }
+    } catch { /* 이 쪽 본문에는 못 붙임 */ }
+    undo();
+    return null;
+}
+
 // 사진 넣기 (0.6.91 선생님 "문서 작성에 사진 추가가 안돼"): 본문 줄이면 그 줄 끝에 글자처럼, 표 칸이면 그 칸 안에 칸과 함께 움직이게.
 // 크기는 HWPUNIT(1cm = 2835). 가로 maxWidth 안으로 줄이고 가로세로 비율은 그대로. 사진 바이트는 이 PC 밖으로 나가지 않음.
 export const HU_PER_CM = 2835;
@@ -485,6 +547,50 @@ export const PIC = {
             doc.discardSnapshot(snap);
         }
         return inOwn();   // 꺼낼 곳이 없으면 칸 안에서 가장 가까운 자리로
+    },
+    // 다른 쪽으로 옮기기 (0.6.104 선생님 "한글 편집기에서 다른 페이지로 이동하는 것도 구현해"):
+    // page 쪽의 (x, y) px 에 그림 왼쪽 위가 오게. 같은 쪽이면 move 와 같음.
+    // 떠 있는 그림의 '용지 기준' 자리는 그림이 붙은 문단이 있는 쪽 기준이라, 그 쪽에서 시작하는 문단으로 다시 붙임(relocateFloatingPicture).
+    // - 표 칸 그림을 그 쪽 표 칸 위에 놓으면 그 칸 안으로
+    // - 그 밖에는 그 쪽 본문 줄에 붙여 '글 앞으로' 띄움 (놓은 자리와 가까운 줄부터)
+    // - 그 쪽이 통째로 표라 붙일 본문 줄이 없으면 놓은 곳 아래 표 칸 안으로, 칸도 없으면 오류(그림은 그대로)
+    // 돌려 주는 값: { ok, where: 'page'|'cell'|'other-cell'|'cell-fallback', page: 옮긴 뒤 쪽, picKey }
+    moveToPage(doc, pic, page, x, y, pageInfo = null) {
+        if (!pic) return null;
+        const n = doc.pageCount();
+        page = Math.max(0, Math.min(n - 1, Math.round(page)));   // 마지막 쪽 뒤에 놓으면 마지막 쪽으로
+        if (page === pic.page) {
+            const r = PIC.move(doc, pic, x - pic.x, y - pic.y, pageInfo);
+            return r && { ...r, page };
+        }
+        const info = pageInfo || JSON.parse(doc.getPageInfo(page));
+        ({ x, y } = PIC.clampToPage(pic, x, y, info));
+        let slots;
+        try { slots = pageSlots(doc, page); } catch { slots = []; }
+        const cx = x + pic.w / 2, cy = y + pic.h / 2;
+        const inBox = b => !!b && cx >= b.x && cx <= b.x + b.w && cy >= b.y && cy <= b.y + b.h;
+        const cellAt = slots.find(s => s.kind === 'cell' && s.cellBox && s.path && inBox(s.cellBox));
+        // 엔진은 '글자처럼' 붙은 그림은 옮겨 붙이지 못함 → 먼저 띄움 (실패하면 바깥 change() 가 통째로 되돌림)
+        let inline = false;
+        try { inline = !!PIC.props(doc, pic).treatAsChar; } catch { /* 모르면 그대로 */ }
+        if (inline) {
+            if (pic.inCell) check(doc.setCellPicturePropertiesByPath(pic.sec, pic.parentPara, J(pic.cellPath), pic.ctrl, J({ treatAsChar: false })));
+            else check(doc.setPictureProperties(pic.sec, pic.para, pic.ctrl, J(PIC.floatProps(doc, pic, pic.x, pic.y))));
+        }
+        const src = pic.inCell ? [pic.sec, pic.parentPara, J(pic.cellPath), pic.ctrl] : [pic.sec, pic.para, '[]', pic.ctrl];
+        const intoCell = (s, where) => {
+            const r = check(doc.relocateFloatingPicture(...src, s.sec, s.para, 0, J(s.path), 0, 0));
+            const ref = { sec: r.sec ?? s.sec, para: r.paraIdx, ctrl: r.controlIdx, cellPath: r.cellPath, inCell: true };
+            const b = s.cellBox;
+            const hit = placeInCell(doc, page, ref, clampIn(x, b.x, b.x + b.w - pic.w), Math.max(b.y, y))
+                || findPicNear(doc, page, ref);
+            return { ok: true, where, page: hit?.page ?? page, picKey: hit?.key ?? null };
+        };
+        if (pic.inCell && cellAt) return intoCell(cellAt, 'other-cell');
+        const body = toBodyOnPage(doc, src, page, x, y, slots);
+        if (body) return body;
+        if (cellAt) return intoCell(cellAt, 'cell-fallback');
+        throw new Error(`${page + 1}쪽은 표로 꽉 차 있어 그림을 붙일 본문 줄이 없어요. 그 쪽의 표 칸 위에 놓아 보세요.`);
     },
     // 쪽 밖으로 나가지 않게 (그림이 쪽보다 크면 80% 는 보이게)
     clampToPage(pic, x, y, pageInfo) {
