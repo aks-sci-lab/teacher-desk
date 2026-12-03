@@ -7,12 +7,34 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { diff, pageSlots, readSlot, writeSlot, TABLE, applyChar, charProps } from '../web/js/hwp/core.js';
+import { composeStyleCss } from '../web/js/hwp/caret.js';
 
 test('diff 는 같은 앞뒤를 남기고 가운데만 바꿈', () => {
     assert.deepEqual(diff('2026년 9 월 22 일', '2026년 12 월 1 일'), { off: 6, del: 6, ins: '12 월 1' });
     assert.deepEqual(diff('', '새 글'), { off: 0, del: 0, ins: '새 글' });
     assert.deepEqual(diff('같음', '같음'), { off: 2, del: 0, ins: '' });
     assert.deepEqual(diff('가😀나', '가나'), { off: 1, del: 1, ins: '' });   // 글자(유니코드) 단위
+});
+
+test('0.6.84 composeStyleCss 는 rhwp fontFamily 와 커서 옆 SVG 실제 글꼴·굵기·크기·색을 일치시킴', () => {
+    const cssFromCp = composeStyleCss({
+        left: '120px', top: '40px', height: 22,
+        cp: { fontFamily: 'HY헤드라인M', fontSize: 1500, bold: true, textColor: '#1f4e79' },
+    });
+    assert.match(cssFromCp, /font-family:"HY헤드라인M"/);
+    assert.match(cssFromCp, /font-weight:700/);
+    assert.match(cssFromCp, /font-size:20px/);
+    assert.match(cssFromCp, /color:#1f4e79/);
+
+    const cssFromSvg = composeStyleCss({
+        left: '120px', top: '40px', height: 22,
+        cp: { fontFamily: '함초롬바탕', bold: false },
+        svgSample: { fontFamily: '"휴먼엑스포", sans-serif', fontWeight: '800', fontSize: '19.5px', fill: '#000000' },
+    });
+    assert.match(cssFromSvg, /font-family:"휴먼엑스포", sans-serif/);
+    assert.match(cssFromSvg, /font-weight:800/);
+    assert.match(cssFromSvg, /font-size:19\.5px/);
+    assert.match(cssFromSvg, /color:#000000/);
 });
 
 const dir = process.env.RHWP_DIR;

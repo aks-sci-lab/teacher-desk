@@ -207,6 +207,12 @@ def ai_chat(app, q, body):
         if atext.strip():
             attachments.append({"name": aname, "text": atext, "kind": akind})
     need(len(screen) <= 50000 and len(history) <= 20, "보낼 화면 글이 너무 깁니다.")
+    form_meta = None
+    if body.get("form_mode") is True:
+        from .. import folderdoc
+        meta = app.db.get_meta(folderdoc.FORM_META)
+        if meta and folderdoc.saved_form(app.db, app.folderdoc.out_dir):
+            form_meta = meta
     need(_AI_CHAT_LOCK.acquire(blocking=False), "앞의 AI 답을 아직 만드는 중입니다. 끝나면 다시 보내 주세요.", 409)
     try:
         kw = {"use_folder": body.get("folder") is True}
@@ -214,13 +220,21 @@ def ai_chat(app, q, body):
             kw["shared_convs"] = shared_convs
         if attachments:
             kw["attachments"] = attachments
+        if form_meta:
+            kw["form_meta"] = form_meta
         text, model, paths = sidechat.ask(app.db, app.config, question, screen, view, history, **kw)
     except ai.AIError as e:
         raise ApiError(400, str(e)) from e
     finally:
         _AI_CHAT_LOCK.release()
     from .. import filetags
-    return {"text": text, "model": model, "sources": filetags.brief_sources(app.db, paths)}
+    form_fill = None
+    if form_meta:
+        text, form_fill = sidechat.extract_form_fill(text, form_meta)
+    out = {"text": text, "model": model, "sources": filetags.brief_sources(app.db, paths)}
+    if form_fill:
+        out["form_fill"] = form_fill
+    return out
 
 
 # ---------------- AI 채팅창에서 앱 기능 실행 (0.6.38) ----------------

@@ -4,7 +4,7 @@ import { el, clear, toast, guarded, dayLabel, debounce, catBadge, srcBadge, toda
 import { icon } from '../icons.js';
 import { registerView, openTab, pinTab, refreshSide, findTab, setBadge, emit, on, openPopup, showTabWhere } from '../shell.js';
 import { loadState, store } from '../store.js';
-import { openDocuments } from './documents.js';
+import { startFormChat } from '../aidock.js';
 
 let filter = { status: 'active', source: '' };
 let items = [];
@@ -274,9 +274,9 @@ function renderItem(pane, tab, it) {
             ? el('button.btn', { onclick: () => patch({ status: 'done' }) }, icon('check'), '처리 완료')
             : el('button.btn', { onclick: () => patch({ status: 'read' }) }, '↺ 다시 진행 중으로'),
         it.status !== 'archived' && el('button.btn', { onclick: () => patch({ status: 'archived' }) }, icon('archive'), '보관'),
-        // 0.6.35 공문으로 보고서 초안: 문서 작성 화면에 할 작업을 채우고 이 공문의 요약·본문을 참고자료로
-        ['edufine', 'cool', 'paste'].includes(it.source) && el('button.btn', { title: '이 공문의 요약과 업무 폴더의 예전 문서로 보고서 초안을 만듭니다',
-            onclick: () => openDocuments({ task: reportTask(it), itemId: it.id, itemTitle: it.title }) }, '📝 보고서 초안'),
+        // 0.6.83 공문으로 보고서 초안: 공문을 본 채로 오른쪽 AI 채팅창을 열어 바로 작성·양식 채우기
+        ['edufine', 'cool', 'paste'].includes(it.source) && el('button.btn', { title: '이 공문을 보면서 오른쪽 AI 채팅창에서 보고서 초안을 쓰거나 양식을 채웁니다',
+            onclick: () => startFormChat({ useScreen: true, prompt: `${reportTask(it)} — 지금 보고 있는 공문을 참고해서 작성해 줘. 양식이 필요하면 끌어다 놓을게.` }) }, '📝 보고서 초안'),
         el('button.btn.danger', { title: '이 항목과 일정 지우기', onclick: guarded(async () => {
             if (!confirm('이 항목과 일정을 지울까요?')) return;
             await api.del(`/api/items/${it.id}`);
