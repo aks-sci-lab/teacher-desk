@@ -4,7 +4,7 @@ import unittest
 from unittest import mock
 
 from desk import ai, docs, folderdoc
-from desk.docwrite import docx_bytes, docx_text
+from desk.docwrite import docx_bytes
 from tests.test_ai_ttl import Fake
 from tests.test_formfill import ROWS, build_hwp, section
 from tests.test_telegram_more import CHAT
@@ -34,7 +34,7 @@ class TelegramDocRefTests(test_tg_docwrite.TelegramDocWriteTests):
         self.press(f"dlg:{did}:dn")
         self.assertIn("sendDocument", self.fake.calls)
         made = folderdoc.list_outputs(self.out)[0]["name"]
-        return docx_text((self.out / made).read_bytes())
+        return docs.hwpx_text((self.out / made).read_bytes())
 
     def test_text_refs_without_index(self):
         """색인이 없어도 텔레그램 참고자료만으로 문서를 만듦. '참고 …'·전달한 글·긴 글."""

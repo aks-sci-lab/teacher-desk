@@ -413,3 +413,4 @@
 - 개인정보 차단 구조 진단(`inspectNeisStructure`, `diagnoseTab`): 4세대 나이스(eXBuilder6 그리드·가상 스크롤·맞춤 콤보박스·동적 ID·키보드 보안 힌트)를 파악하되 `.value`, `td` 본문 글자, `<select>` 선택지 글자(학생 이름 포함 가능)는 절대 읽지 않고(선택지는 `optionCount` 숫자만), 제목·열 제목·이름표도 전화번호·주민번호·이메일 패턴을 자동 가림(`scrub`).
 - 연습 모드(`dry_run: true`): `fillFields(entries, { dryRun: true })` 는 `value`·`checked`·`textContent` 를 바꾸지 않고 `click`/`focus`/`dispatchEvent` 도 호출하지 않으며, 칸 위치·이름표·선택지 존재 여부만 검증해 초록 점선 테두리·말풍선·`[표시 지우기]` 막대만 표시한다. 실제 나이스에 넣기 전 100% 무변경 위치 확인용.
 
+- 새 문서 초안은 한글(hwpx)만(0.6.92, 선생님 2026-12-03 "AI로 docx를 만드는건 없애"): `folderdoc.make_document` 가 서식 없이 만들 때 늘 `docwrite.hwpx_bytes`. `docwrite.docx_bytes` 는 시험용으로만 남음. 서식 칸 채우기(.docx 서식 포함)·docx 읽기는 그대로. 위 텔레그램 문서 작성(0.6.3) 항의 '새 문서(docx)' 는 이 결정으로 '새 문서(한글)'.

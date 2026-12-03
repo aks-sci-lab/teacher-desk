@@ -89,7 +89,7 @@ class DocsMixin:
         if dialog["found"]:
             buttons.append([{"text": ("✅" if i in sel else "") + str(i + 1), "callback_data": f"dlg:{did}:dt:{i}"}
                             for i in range(len(dialog["found"]))])
-        row = [{"text": "📄 새 문서(docx)로 만들기", "callback_data": f"dlg:{did}:dn"}]
+        row = [{"text": "📄 새 문서(한글)로 만들기", "callback_data": f"dlg:{did}:dn"}]
         form = folderdoc.saved_form(self.db, self.folderdoc.out_dir) if self.folderdoc else None
         if form:
             row.append({"text": f"🖥 PC 서식에 채우기 ({cut(form[0], 14)})", "callback_data": f"dlg:{did}:dp"})
@@ -121,7 +121,7 @@ class DocsMixin:
             dialog["sel"] ^= {int(action[3:])}
             return self.show(cid, message_id, *self.doc_view(dialog))
         if action == "dn":
-            return self.doc_run(cid, dialog, None, "새 문서(docx)")
+            return self.doc_run(cid, dialog, None, "새 문서(한글)")
         if action == "dp":
             form = folderdoc.saved_form(self.db, self.folderdoc.out_dir)
             if not form:
@@ -286,7 +286,7 @@ class DocsMixin:
             return self.reply(cid, "보낸 사진을 읽는 중입니다. 다 읽으면 다시 눌러 주세요.")
         task = dialog["task"]
         try:
-            self.folderdoc.start_draft(task, paths, form, "docx",
+            self.folderdoc.start_draft(task, paths, form, "hwpx",
                                        on_done=lambda res, err: self.doc_done(cid, task, res, err), extras=refs)
         except (folderdoc.FolderDocError, ai.AIError) as e:
             return self.reply(cid, f"문서를 만들 수 없습니다: {e}")
