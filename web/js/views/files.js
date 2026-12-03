@@ -11,7 +11,7 @@ import { renderTidy } from './tidy.js';
 import { openHwpEditor } from './hwpedit.js';
 import { openFileView, openOriginal } from './fileview.js';
 import { workFolderLine } from './workfolder.js';
-import { ARCHIVE_KEY, groupFolders, isArchivedFolder, createNameTip, createPreviewPane } from './files-preview.js';
+import { ARCHIVE_KEY, groupFolders, isArchivedFolder, createNameTip, createPreviewPane, openFolderOnce } from './files-preview.js';
 import { makeDeskFileDraggable } from '../filedrag.js';
 
 const SHOW_TAGS = 8;
@@ -89,6 +89,7 @@ export function openFiles(opts = {}) {
             const myGen = ++gen;
             const alive = () => myGen === gen;
             let seq = 0;   // 파일 목록 요청 번호 (마지막 요청의 답만 씀)
+            let filesCtrl = null;   // 0.6.99 진행 중인 파일 목록 요청 (새 요청이면 취소)
             clearInterval(poll); poll = null;
             let state = null;            // /api/filetags (색인 상태)
             let tree = null;             // /api/filetags/folders
@@ -379,7 +380,7 @@ export function openFiles(opts = {}) {
                             ondblclick: e => e.stopPropagation(),
                             onclick: guarded(async e => {
                                 e.stopPropagation();
-                                await api.post('/api/filetags/open-folder', { dir: f.dir });
+                                await openFolderOnce(f.dir);
                             }),
                         }, dirLabel) : null,
                         past ? el('span.fx-past', '작년') : null,
@@ -491,10 +492,21 @@ export function openFiles(opts = {}) {
                 const old = memo.files.get(qs);
                 if (old) draw(old.r);
                 const wantTop = !folder && !tags.length && !search.value.trim();
-                const [r, rec] = await Promise.all([
-                    api.get(`/api/filetags/files?${qs}`),
-                    wantTop ? api.get('/api/filetags/recent?limit=5').catch(() => null) : Promise.resolve(null),
-                ]);
+                // 0.6.99 조건이 바뀌면 앞 요청은 취소 (늦게 온 옛 답이 새 목록을 덮지 않게, 서버 일도 덜게)
+                if (filesCtrl) filesCtrl.abort();
+                const ctrl = filesCtrl = new AbortController();
+                let r, rec;
+                try {
+                    [r, rec] = await Promise.all([
+                        api.get(`/api/filetags/files?${qs}`, { signal: ctrl.signal }),
+                        wantTop ? api.get('/api/filetags/recent?limit=5').catch(() => null) : Promise.resolve(null),
+                    ]);
+                } catch (e) {
+                    if (e && e.name === 'AbortError') return;
+                    throw e;
+                } finally {
+                    if (filesCtrl === ctrl) filesCtrl = null;
+                }
                 if (!alive() || mine !== seq) return;
                 const recChanged = wantTop && rec && JSON.stringify(rec) !== JSON.stringify(recentTop);
                 if (wantTop && rec) recentTop = rec;
@@ -522,7 +534,13 @@ export function openFiles(opts = {}) {
             // ---------- 색인 상태 (왼쪽 아래, 작게) ----------
             const withAI = el('input', { type: 'checkbox' });
             const readBtn = el('button.btn.small', { onclick: guarded(async () => {
-                await api.post('/api/folderdoc/index', { ai: withAI.checked });
+                const ai = withAI.checked;
+                let r = await api.post('/api/folderdoc/index', { ai });
+                if (r && r.need_confirm) {
+                    // 0.6.99 유료 API 로 30개 넘게 요약할 때만 한 번 물어봄 (계속 → confirm: true 로 다시)
+                    if (!window.confirm(r.message || `AI 로 ${r.count}개 파일을 요약합니다. 유료 API 크레딧이 쓰입니다. 계속할까요?`)) return;
+                    r = await api.post('/api/folderdoc/index', { ai, confirm: true });
+                }
                 toast('업무 폴더를 읽기 시작했습니다. 바뀐 파일만 읽습니다.');
                 await refresh();
             }) }, '다시 읽기');
@@ -546,6 +564,7 @@ export function openFiles(opts = {}) {
                         : `파일 ${ix.files.toLocaleString()}개${ix.last ? ` · ${ix.last.slice(5)} 읽음` : ''}`),
                     j.running === 'index' && p && p.total
                         ? el('div.small.muted', `이미 읽은 파일은 건너뛰고 바뀐 파일만 새로 읽습니다 (새로 읽음 ${p.fresh || 0}개)`) : null,
+                    r && r.stopped && !j.running ? el('div.small.muted', '중간에 멈췄습니다. [다시 읽기]를 누르면 이어서 읽습니다.') : null,
                     r && r.cloud_later ? el('div.small.muted', `드라이브 파일 ${r.cloud_later}개는 다음에 (한 번에 100개씩, 다시 누르면 이어서)`) : null,
                     r && r.error_files && r.error_files.length ? el('details.small',
                         el('summary', `읽지 못한 파일 ${r.errors}개 (건너뜀)`),

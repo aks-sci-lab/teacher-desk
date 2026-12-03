@@ -73,14 +73,116 @@ def _send(opener, req, timeout):
             raise ai.AIError("외부 AI의 응답이 너무 큽니다.")
         return json.loads(data)
     except urllib.error.HTTPError as e:
-        e.close()
-        detail = {401: "API 키를 확인하세요.", 403: "이 모델을 사용할 권한을 확인하세요.",
-                  404: "모델 이름을 확인하세요.", 429: "이용 한도·잔액을 확인하고 잠시 뒤 다시 시도하세요."}
-        raise ai.AIError(f"외부 AI 요청 실패 ({e.code}). {detail.get(e.code, '서비스 상태와 모델 설정을 확인하세요.')}") from None
+        try:
+            body = e.read(ERROR_BODY_MAX) if e.code in EXPLAIN_CODES else b""
+        except Exception:  # noqa: BLE001 — 본문을 못 읽어도 상태 번호로 안내
+            body = b""
+        finally:
+            e.close()
+        raise http_error(e.code, body) from None
     except (urllib.error.URLError, OSError):
         raise ai.AIError("외부 AI에 연결하지 못했습니다. 인터넷 연결과 서비스 상태를 확인하세요.") from None
     except (ValueError, UnicodeError):
         raise ai.AIError("외부 AI의 응답을 읽을 수 없습니다.") from None
+
+
+# ---------------- 0.6.99 외부 AI 오류 까닭을 쉬운 말로 ----------------
+# 예전에는 400 이면 늘 "서비스 상태와 모델 설정을 확인하세요" 라서, 크레딧(잔액)이 바닥나도 알 수 없었음 (로그 2026-12-03).
+# 오류 본문의 종류·코드·짧은 영문 설명(서비스가 만든 글)만 읽어 한국어로 바꿈. 보낸 질문·API 키는 화면·기록에 남기지 않음.
+EXPLAIN_CODES = {400, 401, 402, 403, 404, 413, 429}
+ERROR_BODY_MAX = 16 * 1024
+REASON_MAX = 120
+FATAL_KINDS = {"credit", "auth", "permission", "model"}   # 다시 보내도 똑같이 실패 → 일괄 작업은 바로 멈춤
+KIND_MESSAGES = {
+    "credit": "API 크레딧(잔액)이 부족합니다. 그 AI 사이트에서 결제·충전을 확인하세요.",
+    "auth": "API 키가 맞지 않거나 만료되었습니다. 설정 → AI 에서 API 키를 다시 넣으세요.",
+    "permission": "이 API 키로는 이 모델·기능을 쓸 권한이 없습니다. 그 AI 사이트의 키 권한·요금제를 확인하세요.",
+    "model": "설정한 모델 이름을 찾을 수 없습니다. 설정 → AI 에서 모델을 다시 고르세요 (OpenAI 호환이면 주소도 확인).",
+    "too_long": "보낸 글이 너무 길어 처리하지 못했습니다.",
+    "rate": "짧은 시간에 너무 많이 보냈습니다. 잠시(1~2분) 기다렸다가 다시 시도하세요.",
+}
+GENERIC_MESSAGE = "서비스 상태와 모델 설정을 확인하세요."
+
+
+class APIError(ai.AIError):
+    """외부 AI API 오류. kind: credit·auth·permission·model·too_long·rate·other, fatal: 다시 해도 안 되는 오류."""
+
+    def __init__(self, message, *, status=None, kind="other"):
+        super().__init__(message, kind=kind, fatal=kind in FATAL_KINDS)
+        self.status = status
+
+
+def _error_fields(body):
+    """오류 본문(JSON)에서 (종류·코드 글, 설명 글). OpenAI·OpenAI 호환·Claude·Gemini 모양을 모두 봄."""
+    try:
+        data = json.loads(body.decode("utf-8", "replace")) if body else None
+    except ValueError:
+        return "", ""
+    err = data.get("error") if isinstance(data, dict) else None
+    if isinstance(err, str):
+        return "", err
+    if not isinstance(err, dict):
+        return "", ""
+    codes = [str(err.get(k)) for k in ("type", "code", "status") if isinstance(err.get(k), (str, int))]
+    for d in err.get("details") or []:   # Gemini: details[].reason (API_KEY_INVALID 등)
+        if isinstance(d, dict) and isinstance(d.get("reason"), str):
+            codes.append(d["reason"])
+    msg = err.get("message") if isinstance(err.get("message"), str) else ""
+    return " ".join(codes), msg
+
+
+def short_reason(msg):
+    """서비스가 준 설명을 짧고 안전하게: 한글(보낸 글이 되돌아온 것일 수 있음)·따옴표 안 긴 값·키처럼 보이는 글은 지움."""
+    t = re.sub(r"\s+", " ", msg or "").strip()
+    t = re.sub(r"[^\x20-\x7e]+(?: +[^\x20-\x7e]+)*", "…", t)           # 한글 등: 질문 글이 섞여 돌아온 것일 수 있음
+    t = re.sub(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+", "…", t)                  # 이메일 주소
+    t = re.sub(r"([\"'`])(?:[^\"'`]{25,}|[^\"'`]*\s[^\"'`]*)\1", "…", t)   # 따옴표 안 긴 값·띄어쓴 값 (보낸 글 조각·영문 이름)
+    t = re.sub(r"\b(sk|key|AIza)[-_A-Za-z0-9*]{6,}|[A-Za-z0-9_\-*]{24,}", "…", t)   # API 키처럼 보이는 글
+    return t[:REASON_MAX].rstrip() + ("…" if len(t) > REASON_MAX else "")
+
+
+def classify_error(status, codes, msg):
+    """오류 종류: credit(잔액)·auth(키)·too_long(길이)·model(모델 이름)·permission(권한)·rate(너무 잦음)·other."""
+    low = f"{codes} {msg}".lower()
+    if "resource_exhausted" in low and not any(w in low for w in ("prepay", "depleted", "credit balance")):
+        return "rate"   # Gemini 429: 분당 한도도 'quota·billing' 이라고 적어 와서 잔액 부족과 헷갈림
+    if ("rate_limit" in low or "rate limit" in low or status == 429) and not any(w in low for w in (
+            "insufficient_quota", "insufficient quota", "credit balance", "depleted", "prepay",
+            "insufficient credit", "insufficient_credit", "insufficient balance", "insufficient_balance")):
+        return "rate"   # OpenAI 무료 등급 분당 한도 429 도 끝에 '.../account/billing' 주소를 적어 와서 잔액 부족으로 잘못 봄
+    if status == 402 or ("credit" in low and ("depleted" in low or "prepay" in low)) or any(
+            w in low for w in ("credit balance", "insufficient_quota", "insufficient quota", "billing",
+                               "insufficient credit", "insufficient_credit", "payment required",
+                               "insufficient balance", "insufficient_balance")):
+        return "credit"
+    if status == 401 or any(w in low for w in ("authentication_error", "invalid_api_key", "invalid api key",
+                                               "incorrect api key", "api_key_invalid", "api key not valid",
+                                               "invalid x-api-key", "unauthenticated")):
+        return "auth"
+    if status == 413 or any(w in low for w in ("context_length", "context length", "too long", "too large",
+                                               "request_too_large", "maximum context", "exceeds the maximum",
+                                               "too many tokens")):
+        return "too_long"
+    if status == 404 or "model_not_found" in low or "not_found_error" in low or \
+            ("model" in low and any(w in low for w in ("not found", "does not exist", "unknown model", "invalid model"))):
+        return "model"
+    if status == 403 or "permission_error" in low or "permission_denied" in low:
+        return "permission"
+    if status == 429 or any(w in low for w in ("rate_limit", "rate limit", "resource_exhausted", "overloaded")):
+        return "rate"
+    return "other"
+
+
+def http_error(status, body=b""):
+    """HTTP 오류 번호와 본문 → 쉬운 한국어 APIError (본문은 서비스가 만든 짧은 설명만 씀)."""
+    codes, msg = _error_fields(body)
+    kind = classify_error(status, codes, msg)
+    if kind == "other":
+        reason = short_reason(msg) or short_reason(codes)
+        text = f"외부 AI 요청 실패 ({status}). {GENERIC_MESSAGE}" + (f" (서비스 안내: {reason})" if reason else "")
+    else:
+        text = f"외부 AI 요청 실패 ({status}). {KIND_MESSAGES[kind]}"
+    return APIError(text, status=status, kind=kind)
 
 
 MODEL_NAME = re.compile(r"[A-Za-z0-9._:-]{1,120}")

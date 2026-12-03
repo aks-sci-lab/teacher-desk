@@ -1,0 +1,422 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<title>교사 업무 데스크 시안</title>
+<style>
+@font-face { font-family: "Pretendard Variable"; font-weight: 45 920; src: url("fonts/PretendardVariable.woff2") format("woff2"), url("../../../web/fonts/PretendardVariable.woff2") format("woff2"); }
+:root {
+  --fs: 15px;
+  --bg: #f6f7fb; --surface: #fff; --surface-2: #f2f4f6; --ink: #191f28; --muted: #6b7684;
+  --line: #eceef2; --line-strong: #d6dbe1; --accent: #1767db; --accent-soft: #e8f3ff;
+  --danger: #d92d3a; --danger-soft: #ffeef0; --ok: #00875a; --ok-soft: #e5f7ef; --warn: #b35f00; --warn-soft: #fff3e2;
+  --violet: #6b4fd8; --violet-soft: #f0ecff;
+  --shadow: 0 1px 2px rgba(25,31,40,.04), 0 2px 8px rgba(25,31,40,.05);
+  --top-h: calc(var(--fs) * 3.9);
+  --side-w: 300px; --dock-w: 340px;
+}
+body.size-wide { --fs: 16px; --dock-w: 360px; }
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body { font-family: "Pretendard Variable", sans-serif; font-size: var(--fs); background: var(--bg); color: var(--ink);
+  line-height: 1.42; letter-spacing: -0.01em; overflow: hidden; }
+button { font: inherit; }
+.muted { color: var(--muted); } .small { font-size: .87em; } .tiny { font-size: .8em; }
+b, strong { font-weight: 700; }
+
+/* 위쪽 막대 */
+#top { height: var(--top-h); display: flex; align-items: center; gap: 22px; padding: 0 18px 0 22px;
+  background: var(--surface); border-bottom: 1px solid var(--line); position: relative; z-index: 5; }
+#brand { display: flex; align-items: center; gap: 10px; font-weight: 800; font-size: 1.12em; white-space: nowrap; }
+.mark { width: 1.75em; height: 1.75em; border-radius: .55em; background: linear-gradient(135deg,#4a8ff5,#1767db); }
+#nav { display: flex; gap: 4px; }
+.m { position: relative; border: 0; background: none; padding: .52em 1.1em; border-radius: 10px; color: var(--muted);
+  font-weight: 600; font-size: 1.02em; white-space: nowrap; display: flex; align-items: center; gap: 7px; }
+.m .mi { font-size: .95em; opacity: .9; }
+.m.on { color: var(--accent); background: var(--accent-soft); font-weight: 800; }
+.m .bdg { position: absolute; top: -3px; right: -2px; background: var(--danger); color: #fff; font-size: .68em; font-weight: 800;
+  border-radius: 8px; padding: 0 5px; line-height: 1.5; }
+#right { margin-left: auto; display: flex; align-items: center; gap: 10px; }
+#find { display: flex; align-items: center; gap: 8px; height: 2.6em; width: 21em; padding: 0 10px 0 14px; border-radius: 12px;
+  background: var(--surface-2); color: var(--muted); }
+#find kbd { margin-left: auto; font: inherit; font-size: .75em; background: #fff; border-radius: 6px; padding: 1px 7px; }
+.status { font-size: .86em; color: var(--muted); display: flex; align-items: center; gap: 6px; white-space: nowrap; }
+.dot { width: 8px; height: 8px; border-radius: 50%; background: var(--ok); display: inline-block; }
+.gear { width: 2.6em; height: 2.6em; border-radius: 12px; background: var(--surface-2); display: grid; place-items: center; }
+
+/* 틀 */
+#app { display: flex; height: calc(100% - var(--top-h)); position: relative; }
+#side { width: var(--side-w); flex: none; background: var(--surface); border-right: 1px solid var(--line); display: flex; flex-direction: column; min-height: 0; }
+body.size-laptop #side { width: min(var(--side-w), 21vw); min-width: 250px; }
+#side.rail { width: 46px !important; min-width: 0 !important; align-items: center; padding-top: 12px; gap: 10px; }
+.rail-btn { writing-mode: vertical-rl; font-size: .82em; color: var(--muted); background: var(--surface-2); border-radius: 10px; padding: 10px 5px; letter-spacing: .1em; }
+.side-head { padding: 12px 14px 8px; display: flex; flex-direction: column; gap: 9px; }
+.side-title { display: flex; align-items: center; justify-content: space-between; }
+.side-title h2 { margin: 0; font-size: 1.2em; font-weight: 800; }
+.side-body { flex: 1; overflow: hidden; min-height: 0; }
+#main { flex: 1; min-width: 0; overflow: hidden; position: relative; }
+.pane { padding: 14px 20px 20px; height: 100%; overflow: hidden; }
+#dock { width: var(--dock-w); flex: none; background: var(--surface); border-left: 1px solid var(--line); display: flex; flex-direction: column; min-height: 0; }
+.edge-ai { position: absolute; right: 0; top: 46%; width: 22px; padding: 10px 0; background: #fff; border: 1px solid var(--line);
+  border-right: 0; border-radius: 10px 0 0 10px; display: flex; flex-direction: column; align-items: center; gap: 4px; color: var(--accent);
+  font-weight: 800; font-size: .75em; box-shadow: var(--shadow); }
+
+/* 하위 메뉴(세그먼트) */
+.seg { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; background: var(--surface-2); border-radius: 10px; padding: 3px; gap: 2px; }
+.seg.wrap { grid-auto-flow: row; grid-template-columns: repeat(3, 1fr); }
+.seg span { text-align: center; padding: 5px 4px; border-radius: 8px; color: var(--muted); font-weight: 600; font-size: .92em; white-space: nowrap; }
+.seg span.on { background: #fff; color: var(--accent); font-weight: 800; box-shadow: 0 1px 2px rgba(0,0,0,.06); }
+
+/* 머리줄 */
+.head { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; min-height: 2.6em; }
+.head h1 { margin: 0; font-size: 1.6em; font-weight: 800; letter-spacing: -0.02em; white-space: nowrap; }
+.head .grow { flex: 1; }
+.period { display: flex; align-items: center; background: #fff; border-radius: 10px; box-shadow: var(--shadow); }
+.period span { padding: 5px 10px; color: var(--muted); font-weight: 600; } .period span.c { color: var(--ink); font-weight: 800; padding: 5px 4px; }
+.btn { border: 0; border-radius: 10px; background: #fff; box-shadow: var(--shadow); padding: 7px 13px; font-weight: 700; white-space: nowrap; color: var(--ink); }
+.btn.p { background: var(--accent); color: #fff; box-shadow: none; }
+.btn.s { padding: 3px 10px; font-size: .87em; border-radius: 8px; background: var(--surface-2); box-shadow: none; }
+.btn.sp { padding: 3px 10px; font-size: .87em; border-radius: 8px; background: var(--accent); color: #fff; box-shadow: none; }
+.btn.more { padding: 7px 11px; }
+.chips { display: flex; gap: 8px; flex-wrap: nowrap; }
+.chip { background: #fff; border-radius: 11px; box-shadow: var(--shadow); padding: 4px 11px; font-size: .87em; color: var(--muted); white-space: nowrap; display: flex; align-items: baseline; gap: 5px; }
+.chip b { font-size: 1.35em; color: var(--ink); font-weight: 800; }
+.chip.bad { background: var(--danger-soft); color: var(--danger); } .chip.bad b { color: var(--danger); }
+
+/* 카드 */
+.card { background: #fff; border-radius: 14px; box-shadow: var(--shadow); padding: 12px 16px; }
+.card h3 { margin: 0 0 6px; font-size: 1.05em; font-weight: 800; display: flex; align-items: center; gap: 8px; }
+.card h3 .cnt { margin-left: auto; background: var(--surface-2); color: var(--muted); border-radius: 8px; font-size: .8em; padding: 0 8px; font-weight: 700; }
+.card.alert { background: var(--danger-soft); }
+.col { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.grid { display: grid; gap: 12px; align-items: start; }
+.row { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--line); min-width: 0; }
+.row:last-child { border-bottom: 0; }
+.row .t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.two { padding: 5px 0; border-bottom: 1px solid var(--line); } .two:last-child { border-bottom: 0; }
+.two .m1 { font-size: .85em; color: var(--muted); display: flex; gap: 6px; align-items: center; }
+.two .t { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dl { color: var(--danger); font-weight: 700; }
+.bg { display: inline-block; border-radius: 6px; padding: 0 6px; font-size: .8em; font-weight: 700; line-height: 1.6; white-space: nowrap; }
+.bg.red { background: var(--danger-soft); color: var(--danger); } .bg.blue { background: var(--accent-soft); color: var(--accent); }
+.bg.org { background: var(--warn-soft); color: var(--warn); } .bg.grn { background: var(--ok-soft); color: var(--ok); }
+.bg.vio { background: var(--violet-soft); color: var(--violet); } .bg.gry { background: var(--surface-2); color: var(--muted); }
+.new { outline: 2px dashed #8fb6f2; outline-offset: 2px; position: relative; }
+.newtag { position: absolute; top: -9px; right: 10px; background: #8fb6f2; color: #fff; font-size: .68em; font-weight: 800; border-radius: 6px; padding: 0 6px; line-height: 1.5; z-index: 2; }
+.chk { width: 16px; height: 16px; border: 1.5px solid var(--line-strong); border-radius: 5px; flex: none; }
+.chk.on { background: var(--accent); border-color: var(--accent); }
+.input { border: 1px dashed var(--line-strong); border-radius: 10px; padding: 6px 10px; color: var(--muted); margin-top: 6px; }
+
+/* 교시 타임라인 */
+.tl { display: grid; grid-template-columns: repeat(9, 1fr); gap: 6px; margin-bottom: 12px; }
+.per { background: #fff; border-radius: 12px; box-shadow: var(--shadow); padding: 7px 10px; min-width: 0; }
+.per .p1 { font-size: .78em; color: var(--muted); display: flex; justify-content: space-between; }
+.per .p2 { font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.per.free .p2 { color: var(--muted); font-weight: 500; }
+.per.now { background: var(--accent); color: #fff; } .per.now .p1 { color: #d6e6ff; }
+.per.done { opacity: .55; }
+.per.ev { background: var(--violet-soft); } .per.ev .p2 { color: var(--violet); }
+
+/* 미니 달력 */
+.cal { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; text-align: center; font-size: .85em; padding: 0 12px; }
+.cal .w { color: var(--muted); font-size: .85em; padding: 2px 0; }
+.cal .d { padding: 4px 0 6px; border-radius: 8px; position: relative; }
+.cal .d.o { color: #c3c9d1; } .cal .d.sun { color: var(--danger); } .cal .d.today { background: var(--accent); color: #fff; font-weight: 800; }
+.cal .d.ev::after { content: ""; position: absolute; left: 50%; bottom: 2px; width: 4px; height: 4px; margin-left: -2px; border-radius: 50%; background: var(--accent); }
+.cal .d.dlv::after { background: var(--danger); }
+.sec-t { font-size: .82em; font-weight: 800; color: var(--muted); padding: 12px 14px 4px; }
+.slist .it { padding: 6px 14px; border-bottom: 1px solid var(--line); }
+.slist .it .m1 { font-size: .82em; color: var(--muted); display: flex; gap: 6px; align-items: center; }
+.slist .it .t { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.slist .it.on { background: var(--accent-soft); box-shadow: inset 3px 0 0 var(--accent); }
+
+/* 학생 목록 */
+.search { margin: 0; border: 1px solid var(--line-strong); border-radius: 10px; padding: 6px 10px; color: var(--muted); font-size: .92em; }
+.stu { display: flex; align-items: center; gap: 8px; padding: 6px 14px; border-bottom: 1px solid var(--line); }
+.stu .no { width: 1.6em; color: var(--muted); text-align: right; font-size: .9em; }
+.stu .nm { flex: 1; font-weight: 600; }
+.stu.on { background: var(--accent-soft); box-shadow: inset 3px 0 0 var(--accent); }
+
+/* 학생 카드 */
+.who { display: flex; align-items: center; gap: 14px; }
+.ava { width: 2.8em; height: 2.8em; border-radius: 50%; background: var(--accent-soft); color: var(--accent); display: grid; place-items: center; font-weight: 800; font-size: 1.15em; }
+.who h1 { margin: 0; font-size: 1.55em; }
+.stat4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin: 4px 0 6px; }
+.stat4 div { background: var(--surface-2); border-radius: 10px; padding: 5px 8px; text-align: center; font-size: .82em; color: var(--muted); }
+.stat4 b { display: block; font-size: 1.4em; color: var(--ink); }
+.lock { background: #fbfaf6; border: 1px solid #efe7cf; }
+.lockline { font-size: .8em; color: #8a6d1f; background: #fff7dd; border-radius: 8px; padding: 3px 8px; margin-bottom: 6px; }
+
+/* 받은 일 */
+.from { display: flex; align-items: center; gap: 6px; font-size: .87em; color: var(--muted); flex-wrap: wrap; }
+.item-h h1 { font-size: 1.35em; margin: 4px 0 0; font-weight: 800; letter-spacing: -0.02em; }
+.steps { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; }
+.step { border-radius: 12px; padding: 9px 11px; background: var(--surface-2); min-width: 0; position: relative; }
+.step .n { font-size: .78em; font-weight: 800; color: var(--muted); }
+.step .s1 { font-weight: 800; font-size: .95em; }
+.step .s2 { font-size: .82em; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.step.done { background: var(--ok-soft); } .step.done .n { color: var(--ok); }
+.step.cur { background: var(--accent-soft); box-shadow: inset 0 0 0 2px var(--accent); } .step.cur .n { color: var(--accent); }
+.tabs2 { display: flex; gap: 4px; border-bottom: 1px solid var(--line); margin: 2px 0 8px; }
+.tabs2 span { padding: 6px 12px; color: var(--muted); font-weight: 600; }
+.tabs2 span.on { color: var(--ink); font-weight: 800; box-shadow: inset 0 -2px 0 var(--accent); }
+.kv { display: grid; grid-template-columns: 5.5em 1fr; gap: 6px 10px; font-size: .95em; }
+.kv dt { color: var(--muted); } .kv dd { margin: 0; }
+.file { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--line); }
+.file:last-child { border-bottom: 0; }
+.ficon { width: 2.6em; height: 1.9em; border-radius: 7px; display: grid; place-items: center; font-size: .66em; font-weight: 800; color: #fff; background: #3a7bd5; flex: none; }
+.ficon.x { background: #1f8f55; } .ficon.p { background: #d9534f; }
+
+/* AI 창 */
+.dock-h { display: flex; align-items: center; gap: 6px; padding: 10px 12px; border-bottom: 1px solid var(--line); }
+.dock-h b { font-size: 1.02em; } .dock-h .ic { margin-left: auto; display: flex; gap: 4px; }
+.dock-h .ic span { width: 1.9em; height: 1.9em; display: grid; place-items: center; border-radius: 8px; font-size: .9em; }
+.dock-h .ic span.on { background: var(--accent-soft); }
+.ctx { margin: 10px 12px 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.ctxc { display: inline-flex; align-items: center; gap: 6px; background: var(--accent-soft); color: var(--accent); border-radius: 999px; padding: 3px 10px; font-size: .84em; font-weight: 700; }
+.ctxc.off { background: var(--surface-2); color: var(--muted); }
+.msgs { flex: 1; overflow: hidden; padding: 10px 12px; display: flex; flex-direction: column; gap: 10px; min-height: 0; }
+.bub { border-radius: 14px; padding: 8px 12px; font-size: .93em; max-width: 92%; }
+.bub.me { align-self: flex-end; background: var(--accent); color: #fff; }
+.bub.ai { align-self: flex-start; background: var(--surface-2); }
+.act-card { border: 1px solid var(--line-strong); border-radius: 12px; padding: 10px 12px; font-size: .9em; background: #fff; }
+.act-card .ah { font-weight: 800; margin-bottom: 4px; display: flex; gap: 6px; align-items: center; }
+.act-card .kv { font-size: .95em; grid-template-columns: 3.6em 1fr; gap: 3px 8px; }
+.act-card .ab { display: flex; gap: 6px; margin-top: 8px; }
+.sugg { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
+.sugg span { background: var(--surface-2); border-radius: 8px; padding: 4px 10px; font-size: .88em; font-weight: 600; }
+.compose { border-top: 1px solid var(--line); padding: 10px 12px; }
+.compose .box { border: 1px solid var(--line-strong); border-radius: 12px; padding: 8px 10px; color: var(--muted); height: 4.2em; font-size: .92em; }
+.compose .foot { display: flex; align-items: center; gap: 8px; margin-top: 6px; font-size: .78em; color: var(--muted); }
+.compose .foot .btn { margin-left: auto; }
+
+/* Ctrl+K */
+.dim { position: absolute; inset: 0; background: rgba(25,31,40,.32); z-index: 20; }
+.pal { position: absolute; left: 50%; top: 70px; transform: translateX(-50%); width: 680px; background: #fff; border-radius: 16px;
+  box-shadow: 0 20px 60px rgba(0,0,0,.25); z-index: 21; overflow: hidden; }
+.pal .q { display: flex; align-items: center; gap: 10px; padding: 14px 16px; border-bottom: 1px solid var(--line); font-size: 1.1em; }
+.pal .q .cur { border-left: 2px solid var(--accent); height: 1.2em; }
+.pal .grp { padding: 8px 16px 2px; font-size: .78em; font-weight: 800; color: var(--muted); }
+.pal .r { display: flex; align-items: center; gap: 10px; padding: 7px 16px; }
+.pal .r.on { background: var(--accent-soft); }
+.pal .r .ri { width: 1.9em; height: 1.9em; border-radius: 8px; background: var(--surface-2); display: grid; place-items: center; flex: none; font-size: .9em; }
+.pal .r .rt { flex: 1; min-width: 0; } .pal .r .rs { font-size: .82em; color: var(--muted); }
+.pal .r kbd { font: inherit; font-size: .75em; color: var(--muted); background: var(--surface-2); border-radius: 6px; padding: 1px 7px; }
+.pal .foot { border-top: 1px solid var(--line); padding: 8px 16px; font-size: .78em; color: var(--muted); display: flex; gap: 14px; }
+
+.legend { position: absolute; left: 10px; bottom: 8px; z-index: 30; font-size: 11px; color: #4b6a99; background: rgba(255,255,255,.92); border: 1px dashed #8fb6f2; border-radius: 8px; padding: 2px 8px; }
+</style>
+</head>
+<body>
+<header id="top">
+  <div id="brand"><span class="mark"></span><span class="bn">교사 업무 데스크</span></div>
+  <nav id="nav"></nav>
+  <div id="right">
+    <div id="find">⌕ <span>찾기 · 명령 · AI 에게 묻기</span><kbd>Ctrl K</kbd></div>
+    <div class="status"><span class="dot"></span>09:00 수집</div>
+    <div class="gear">⚙</div>
+  </div>
+</header>
+<div id="app">
+  <aside id="side"></aside>
+  <main id="main"><div class="pane" id="pane"></div></main>
+  <aside id="dock"></aside>
+</div>
+<div class="legend">점선 = 새로 생기는 것</div>
+<script>
+const P = new URLSearchParams(location.search);
+const screen = P.get('s') || 'today';
+const aiOpen = P.get('ai') === '1';
+const wide = innerWidth >= 1700;
+document.body.classList.add(wide ? 'size-wide' : 'size-laptop');
+if (innerWidth < 1400) document.querySelector('.bn').style.display = 'none';
+const $ = id => document.getElementById(id);
+
+const MENUS = [['오늘', 'today'], ['받은 일', 'inbox', 3], ['우리 반', 'class'], ['수업', 'lesson'], ['문서·파일', 'docs'], ['학교 업무', 'school']];
+const cur = screen === 'palette' ? 'today' : screen;
+$('nav').innerHTML = MENUS.map(([t, id, b]) => `<button class="m ${id === cur ? 'on' : ''}">${t}${b ? `<span class="bdg">${b}</span>` : ''}</button>`).join('');
+
+const NAMES = ['김가온','이나래','박다온','최라온','정마루','강바다','조사랑','윤아름','장자유','임채원','한하늘','오가람','서나운','신다솜','권라희','황보미','안새롬','송아린','전예준','홍지안'];
+
+function dock(ctx, body, note) {
+  return `<div class="dock-h"><b>AI</b><div class="ic"><span>🕘</span><span>⚙</span><span class="on">📌</span><span>»</span></div></div>
+  <div class="ctx">${ctx}</div>
+  <div class="msgs">${body}</div>
+  <div class="compose"><div class="box">무엇이든 쓰세요 · 파일 끌어 놓기</div>
+  <div class="foot"><span>📎</span><span>${note || 'Claude Code 로 보냄 · 이름은 [학생N]'}</span><span class="btn sp">보내기</span></div></div>`;
+}
+
+/* ---------------- 오늘 ---------------- */
+function today() {
+  const days = [[29,'o'],[30,'o'],[1],[2,'','dlv'],[3,'today'],[4,'','dlv'],[5,'','ev'],[6,'sun'],[7],[8,'','ev'],[9],[10,'','ev'],[11],[12],[13,'sun'],[14],[15,'','ev'],[16],[17],[18,'','dlv'],[19],[20,'sun'],[21],[22],[23,'','ev'],[24],[25,'sun'],[26],[27,'sun'],[28],[29],[30],[31,'','ev'],[1,'o'],[2,'o']];
+  $('side').innerHTML = `<div class="side-head"><div class="side-title"><h2>오늘</h2><span class="muted small">2026학년도</span></div>
+    <div class="seg"><span class="on">오늘</span><span>이번 주</span><span>달</span></div></div>
+    <div class="side-body">
+      <div style="display:flex;justify-content:space-between;padding:4px 16px 6px;font-weight:800"><span>‹</span><span>2026년 12월</span><span>›</span></div>
+      <div class="cal">${'일월화수목금토'.split('').map(w => `<div class="w">${w}</div>`).join('')}
+      ${days.map(([d, c = '', e = '']) => `<div class="d ${c} ${e ? 'ev ' + e : ''}">${d}</div>`).join('')}</div>
+      <div class="sec-t">다음 7일</div>
+      <div class="slist">
+        <div class="it"><div class="m1"><span class="dl">12/4(금)</span><span class="bg red">제출·마감</span></div><div class="t">방과후학교 수요조사 제출</div></div>
+        <div class="it"><div class="m1"><span>12/5(토)</span><span class="bg org">행사</span></div><div class="t">학교폭력 예방교육 결과 보고</div></div>
+        <div class="it"><div class="m1"><span>12/8(화)</span><span class="bg org">행사</span></div><div class="t">진로체험의 날</div></div>
+        <div class="it"><div class="m1"><span>12/10(목)</span><span class="bg vio">회의</span></div><div class="t">2학년 협의회</div></div>
+      </div>
+    </div>`;
+  const per = [
+    ['1', '08:40', '2-1 통합과학', 'done'], ['2', '09:40', '빈 시간', 'free done'], ['3', '10:40', '2-3 통합과학', 'now'],
+    ['4', '11:40', '빈 시간', 'free'], ['점심', '12:30', '급식 지도', 'free'], ['5', '13:30', '2-5 통합과학', ''],
+    ['6', '14:30', '학년 협의회', 'ev'], ['7', '15:30', '2-3 창체', ''], ['방과후', '16:30', '—', 'free']];
+  const tl = `<div class="tl new"><span class="newtag">교시 타임라인</span>${per.map(([n, t, c, k]) => `<div class="per ${k}"><div class="p1"><span>${n}${/\d/.test(n) ? '교시' : ''}</span><span>${t}</span></div><div class="p2">${c}</div></div>`).join('')}</div>`;
+  const todo = `<div class="card"><h3>꼭 할 일<span class="cnt">3</span></h3>
+      <div class="row"><span class="chk"></span><span class="t">방과후 수요조사 회신 모으기</span><span class="dl small">내일</span></div>
+      <div class="row"><span class="chk"></span><span class="t">학년 협의회 자료 인쇄 (6교시 전)</span><span class="muted small">오늘</span></div>
+      <div class="row"><span class="chk on"></span><span class="t muted" style="text-decoration:line-through">교원능력개발평가 참여 독려 쪽지</span></div>
+      <div class="input">+ 할 일 쓰기 (Enter)</div></div>`;
+  const dl = `<div class="card"><h3>마감<span class="cnt">5</span></h3>
+      <div class="two"><div class="m1"><span class="dl">12/2(수) 어제 · 지남</span><span class="bg red">제출·마감</span></div><div class="t">교원능력개발평가 참여 독려</div></div>
+      <div class="two"><div class="m1"><span class="dl">12/4(금) 내일</span><span class="bg red">제출·마감</span></div><div class="t">2026학년도 겨울방학 방과후학교 수요조사</div></div>
+      <div class="two"><div class="m1"><span class="dl">12/5(토) 15:00</span><span class="bg red">제출·마감</span></div><div class="t">학교폭력 예방교육 실시 결과 보고</div></div>
+      <div class="two"><div class="m1"><span>12/9(수)</span><span class="bg red">제출·마감</span></div><div class="t">2학기 수행평가 점수 입력</div></div></div>`;
+  const pass = `<div class="card"><h3>오늘 조퇴·외출<span class="cnt">2</span></h3>
+      <div class="lockline" style="background:var(--warn-soft);color:var(--warn)">아직 안 돌아온 외출 1명: 박다온</div>
+      <div class="row"><span class="bg blue">외출</span><span class="t">3번 박다온 · 10:40 · 복귀 전</span><span class="btn s">돌아옴</span></div>
+      <div class="row"><span class="bg org">조퇴</span><span class="t">1번 김가온 · 13:20</span><span class="muted small">발급</span></div></div>`;
+  const ev = `<div class="card"><h3>오늘 일정<span class="cnt">2</span></h3>
+      <div class="row"><span class="bg vio">회의</span><span class="t">6교시 학년 협의회 (2학년 교무실)</span></div>
+      <div class="row"><span class="bg org">행사</span><span class="t">방과후 강사 면접 16:30</span></div></div>`;
+  const news = `<div class="card"><h3>새로 받은 자료<span class="cnt">3</span></h3>
+      <div class="two"><div class="m1"><span class="bg gry">쿨메신저</span><span>방과후부 김철수 · 08:40</span></div><div class="t">2026학년도 겨울방학 방과후학교 수요조사 안내</div></div>
+      <div class="two"><div class="m1"><span class="bg gry">에듀파인</span><span>생활교육부 · 08:12</span></div><div class="t">학교폭력 예방교육 실시 결과 보고 요청</div></div>
+      <div class="two"><div class="m1"><span class="bg gry">쿨메신저</span><span>2학년부 · 어제</span></div><div class="t">2학년 협의회 안내</div></div></div>`;
+  const sum = `<div class="card"><h3>AI 요약 · 오늘 할 일</h3>
+      <div class="small" style="line-height:1.6">· 방과후 수요조사는 <b>내일까지</b> 학급 회신을 모아 방과후부로 제출<br>· 학폭 예방교육 결과 보고는 에듀파인 공문 회신(토 15:00)<br>· 6교시 협의회 전 자료 인쇄</div>
+      <div class="muted tiny" style="margin-top:6px">08:45 요약 · 업무자료 AI</div></div>`;
+  const head = `<div class="head"><h1>12월 3일 (목)</h1>
+      <div class="chips"><span class="chip bad"><b>1</b>지난 마감</span><span class="chip"><b>4</b>7일 안 마감</span><span class="chip"><b>3</b>새 자료</span><span class="chip"><b>2</b>조퇴·외출</span></div>
+      <span class="grow"></span><div class="period"><span>‹</span><span class="c">오늘</span><span>›</span></div>
+      <button class="btn p">＋ 조퇴·외출증</button><button class="btn more">⋯</button></div>`;
+  const body = wide && P.get('cols') === '2'
+    ? `<div class="grid" style="grid-template-columns:3fr 2fr"><div class="col">${todo}${dl}${news}</div><div class="col">${pass}${ev}${sum}</div></div>`
+    : wide
+    ? `<div class="grid" style="grid-template-columns:1fr 1fr 1fr"><div class="col">${todo}${dl}</div><div class="col">${pass}${ev}</div><div class="col">${news}${sum}</div></div>`
+    : `<div class="grid" style="grid-template-columns:1fr 1fr"><div class="col">${todo}${dl}</div><div class="col">${pass}${ev}${news}</div></div>`;
+  $('pane').innerHTML = head + tl + body;
+  if (wide) $('dock').innerHTML = dock(`<span class="ctxc">📋 오늘 화면 같이 보기 ✓</span>`,
+    `<div class="bub ai">무엇이든 물어보세요. 일정·할 일·쪽지·조퇴증·문서도 시킬 수 있어요. 실행 전에 꼭 확인 단추가 나옵니다.</div>
+     <div class="sugg"><span>오늘 할 일 세 줄로 정리해 줘</span><span>내일 3시 학년 협의회 일정 넣어 줘</span><span>김가온 조퇴증 13:20</span><span>방과후 수요조사 작년 자료 찾아 줘</span></div>`);
+  else $('dock').remove(), $('app').insertAdjacentHTML('beforeend', `<div class="edge-ai">✦<span>A</span><span>I</span></div>`);
+}
+
+/* ---------------- 우리 반 ---------------- */
+function klass() {
+  const tags = { 1: '<span class="bg org">조퇴</span>', 3: '<span class="bg blue">외출</span>', 7: '<span class="bg red">결석</span>', 12: '<span class="bg gry">미제출 2</span>', 16: '<span class="bg gry">미제출 1</span>' };
+  $('side').innerHTML = `<div class="side-head"><div class="side-title"><h2>우리 반 2-3</h2><span class="muted small">20명</span></div>
+    <div class="seg wrap"><span class="on">학생</span><span>출결</span><span>학급 운영</span><span>제출물</span><span>상담</span><span>명단 고치기</span></div>
+    <div class="search">⌕ 이름·번호</div></div>
+    <div class="side-body">${NAMES.map((n, i) => `<div class="stu ${i === 2 ? 'on' : ''}"><span class="no">${i + 1}</span><span class="nm">${n}</span>${tags[i + 1] || ''}</div>`).join('')}</div>`;
+  const att = `<div class="card"><h3>출결 · 2026학년도</h3>
+      <div class="stat4"><div><b>1</b>결석</div><div><b>0</b>지각</div><div><b>2</b>조퇴</div><div><b>1</b>외출</div></div>
+      <div class="row"><span class="bg blue">외출</span><span class="t">12/3(목) 10:40 · 복귀 전</span><span class="btn s">돌아옴</span></div>
+      <div class="row"><span class="bg org">조퇴</span><span class="t">11/20(금) 13:20 · 학부모 확인 ✓</span></div>
+      <div class="row"><span class="bg red">결석</span><span class="t">11/5(목) 질병 · 결석계 냄 ✓</span></div></div>`;
+  const sub = `<div class="card"><h3>제출물<span class="cnt">1 안 냄</span></h3>
+      <div class="row"><span class="t">방과후 수요조사 회신</span><span class="bg red">안 냄</span><span class="muted small">12/4</span></div>
+      <div class="row"><span class="t">진로 희망 조사서</span><span class="bg grn">냄</span></div>
+      <div class="row"><span class="t">수학여행 동의서</span><span class="bg grn">냄</span></div></div>`;
+  const cls = `<div class="card"><h3>학급</h3>
+      <div class="kv"><dt>자리</dt><dd>3분단 2째 줄 (짝: 정마루)</dd><dt>1인 1역</dt><dd>칠판 정리</dd><dt>모둠</dt><dd>2모둠 (모둠장)</dd><dt>주번</dt><dd>12/7(월) ~ 12/11(금)</dd></div></div>`;
+  const memo = `<div class="card new"><span class="newtag">새 기능</span><h3>관찰 메모<span class="cnt">4</span></h3>
+      <div class="two"><div class="m1">11/28 · 과학 실험</div><div class="t">모둠 기록을 맡아 측정값을 꼼꼼히 정리하고 발표함</div></div>
+      <div class="two"><div class="m1">11/14 · 학급 활동</div><div class="t">학급 회의에서 급식 순서 바꾸기 안을 내고 설득함</div></div>
+      <div style="display:flex;gap:6px;margin-top:8px"><span class="btn s">＋ 메모</span><span class="btn sp">생기부 초안 만들기</span></div></div>`;
+  const counsel = `<div class="card lock"><h3>🔒 상담<span class="cnt">2</span></h3>
+      <div class="lockline">이 화면에서만 보입니다 · 찾기·AI·텔레그램에 안 나감</div>
+      <div class="two"><div class="m1">11/12 · 학생 · 진로</div><div class="t muted">눌러서 펼치기</div></div>
+      <div class="two"><div class="m1">10/02 · 보호자 전화</div><div class="t muted">눌러서 펼치기</div></div></div>`;
+  const call = `<div class="card"><h3>보호자 연락</h3>
+      <div class="kv"><dt>보호자</dt><dd>010-••••-1234 · 010-••••-5678</dd></div>
+      <div class="row" style="margin-top:4px"><span class="bg gry">통화</span><span class="t">11/12 보호자 통화 4분</span></div>
+      <div class="row"><span class="bg gry">문자</span><span class="t">11/20 조퇴 확인 문자</span></div></div>`;
+  const head = `<div class="head new" style="padding:2px 4px"><span class="newtag">학생 카드</span><div class="who"><div class="ava">3</div><div><h1>박다온</h1><div class="muted small">2학년 3반 3번</div></div></div>
+      <span class="grow"></span><button class="btn">조퇴증</button><button class="btn">외출증</button><button class="btn">결석계</button><button class="btn p">상담 기록 쓰기</button><button class="btn more">⋯</button></div>`;
+  const body = wide
+    ? `<div class="grid" style="grid-template-columns:1fr 1fr 1fr"><div class="col">${att}${call}</div><div class="col">${sub}${cls}</div><div class="col">${memo}${counsel}</div></div>`
+    : `<div class="grid" style="grid-template-columns:1fr 1fr"><div class="col">${att}${sub}${call}</div><div class="col">${memo}${cls}${counsel}</div></div>`;
+  $('pane').innerHTML = head + body;
+  if (wide) $('dock').innerHTML = dock(`<span class="ctxc">👥 박다온 학생 카드 같이 보기 ✓</span><span class="ctxc off">🔒 상담 칸은 빠짐</span>`,
+    `<div class="bub me">박다온 외출 돌아왔어</div>
+     <div class="act-card"><div class="ah">☑ 외출 복귀 기록</div><div class="kv"><dt>학생</dt><dd>3번 박다온</dd><dt>외출</dt><dd>12/3 10:40</dd><dt>복귀</dt><dd>지금 (11:52)</dd></div>
+     <div class="ab"><span class="btn sp">기록하기</span><span class="btn s">고치기</span></div></div>`);
+  else $('dock').remove(), $('app').insertAdjacentHTML('beforeend', `<div class="edge-ai">✦<span>A</span><span>I</span></div>`);
+}
+
+/* ---------------- 받은 일 ---------------- */
+function inbox() {
+  const items = [
+    ['쿨메신저', '방과후부 김철수', '2026학년도 겨울방학 방과후학교 수요조사 안내', '<span class="dl">12/4 마감</span>', 1, 1],
+    ['에듀파인', '생활교육부', '학교폭력 예방교육 실시 결과 보고 요청', '<span class="dl">12/5 마감</span>', 1],
+    ['쿨메신저', '2학년부 이○○', '2학년 협의회 안내', '12/3 6교시', 1],
+    ['쿨메신저', '교무부', '2학기 수행평가 점수 입력 안내', '12/9 마감'],
+    ['에듀파인', '교육청', '2027학년도 교육과정 편성 지침', '참고'],
+    ['직접 입력', '나', '진로체험의 날 운영 계획', '12/8'],
+    ['쿨메신저', '행정실', '연말정산 서류 제출 안내', '12/18 마감'],
+  ];
+  const listHtml = items.map(([s, w, t, d, u, on]) => `<div class="it ${on ? 'on' : ''}"><div class="m1"><span class="bg gry">${s}</span><span>${w}</span></div><div class="t" style="${u ? 'font-weight:800' : ''}">${t}</div><div class="m1">${d}</div></div>`).join('');
+  if (!wide && aiOpen) $('side').className = 'rail', $('side').innerHTML = `<span style="font-size:1.1em">☰</span><span class="rail-btn">목록 펴기</span>`;
+  else $('side').innerHTML = `<div class="side-head"><div class="side-title"><h2>받은 일</h2><span class="btn s">⟳ 수집</span></div>
+    <div class="seg"><span class="on">진행 중</span><span>완료</span><span>보관</span><span>전체</span></div>
+    <div class="search">⌕ 출처: 전체 · 쿨메신저 · 에듀파인 · 직접</div></div>
+    <div class="side-body slist">${listHtml}</div>`;
+  const head = `<div class="item-h" style="display:flex;gap:12px;align-items:flex-start;margin-bottom:12px"><div style="flex:1;min-width:0">
+      <div class="from"><span class="bg gry">쿨메신저</span><b style="color:var(--ink)">방과후부 김철수</b><span>12-03 08:40</span><span class="bg red">제출·마감 12/4(금)</span><span class="muted">문서번호 방과후-1123</span></div>
+      <h1>2026학년도 겨울방학 방과후학교 수요조사 안내</h1></div>
+      <button class="btn">달력에 넣기</button><button class="btn p">끝냄</button><button class="btn more">⋯</button></div>`;
+  const steps = `<div class="card new" style="margin-bottom:12px"><span class="newtag">업무 카드</span><h3>이 일의 흐름</h3><div class="steps">
+      <div class="step done"><div class="n">1 · 할 일 ✓</div><div class="s1">수요조사 회신 모으기</div><div class="s2">꼭 할 일 · 12/4 마감</div></div>
+      <div class="step done"><div class="n">2 · 학생 회신 ✓</div><div class="s1">제출물로 만듦</div><div class="s2">20명 중 17명 냄</div></div>
+      <div class="step cur"><div class="n">3 · 서식·작년 자료</div><div class="s1">2025 수요조사 결과.hwp</div><div class="s2">업무 폴더 · 작년 같은 업무</div></div>
+      <div class="step"><div class="n">4 · 문서 만들기</div><div class="s1">결과 보고서 초안</div><div class="s2">한글 편집기로 열기</div></div>
+      <div class="step"><div class="n">5 · 회신</div><div class="s1">김철수 선생님께 쪽지</div><div class="s2">파일 붙여 보내기</div></div>
+    </div></div>`;
+  const sumc = `<div class="card"><div class="tabs2"><span class="on">요약</span><span>본문</span><span>첨부 2</span><span>관련 3</span></div>
+      <dl class="kv"><dt>보낸 사람</dt><dd>방과후부 김철수</dd><dt>할 일</dt><dd>학급별 겨울방학 방과후학교 희망 학생을 조사해 결과표 제출</dd><dt>마감</dt><dd class="dl">12/4(금) 16:00</dd><dt>대상</dt><dd>1·2학년 담임</dd><dt>첨부</dt><dd>수요조사 결과표(학급용).hwp, 강좌 안내.pdf</dd></dl></div>`;
+  const filec = `<div class="card"><h3>파일<span class="cnt">3</span></h3>
+      <div class="file"><span class="ficon">HWP</span><span class="t" style="flex:1">수요조사 결과표(학급용).hwp</span><span class="btn s">열기</span></div>
+      <div class="file"><span class="ficon p">PDF</span><span class="t" style="flex:1">겨울방학 강좌 안내.pdf</span><span class="btn s">미리보기</span></div>
+      <div class="file"><span class="ficon">HWP</span><span class="t" style="flex:1">2025 수요조사 결과.hwp <span class="bg vio">작년</span></span><span class="btn s">옆에 열기</span></div></div>`;
+  $('pane').innerHTML = head + steps + `<div class="grid" style="grid-template-columns:1.25fr 1fr">${sumc}${filec}</div>`;
+  const conv = `<div class="bub me">작년 결과 파일로 올해 결과 보고서 초안 만들어 줘</div>
+     <div class="bub ai">작년 「2025 수요조사 결과.hwp」 서식에 올해 회신 17명을 채워 초안을 만들겠습니다. 학생 이름은 ○○○ 으로 남깁니다.</div>
+     <div class="act-card"><div class="ah">📄 문서 만들기</div><div class="kv"><dt>서식</dt><dd>2025 수요조사 결과.hwp</dd><dt>저장</dt><dd>업무 폴더/2026/방과후/<br>수요조사 결과_고침.hwp</dd></div>
+     <div class="ab"><span class="btn sp">만들기</span><span class="btn s">고치기</span></div></div>`;
+  if (wide || aiOpen) {
+    $('dock').innerHTML = dock(`<span class="ctxc">📥 방과후 수요조사 같이 보기 ✓</span>`, conv);
+    if (!wide) $('dock').style.width = '380px', $('dock').style.boxShadow = '-8px 0 24px rgba(0,0,0,.06)';
+  } else $('dock').remove(), $('app').insertAdjacentHTML('beforeend', `<div class="edge-ai">✦<span>A</span><span>I</span></div>`);
+}
+
+/* ---------------- Ctrl+K ---------------- */
+function palette() {
+  today();
+  document.body.insertAdjacentHTML('beforeend', `<div class="dim"></div><div class="pal">
+    <div class="q">⌕ <span>김가온 조퇴 1시 20분</span><span class="cur"></span><span style="margin-left:auto" class="muted small">Esc 닫기</span></div>
+    <div class="grp">바로 하기</div>
+    <div class="r on"><span class="ri">☑</span><div class="rt"><b>조퇴증 만들기</b> · 1번 김가온 · 오늘 13:20<div class="rs">Enter 를 누르면 확인 창이 열립니다</div></div><kbd>Enter</kbd></div>
+    <div class="r"><span class="ri">📅</span><div class="rt">일정 넣기 · “김가온 조퇴” 12/3 13:20</div></div>
+    <div class="grp">학생</div>
+    <div class="r"><span class="ri">👥</span><div class="rt">1번 김가온 <span class="muted small">· 학생 카드 열기 · 오늘 조퇴 1건</span></div></div>
+    <div class="grp">받은 일 · 일정 · 파일</div>
+    <div class="r"><span class="ri">📥</span><div class="rt">[쿨메신저] 조퇴 학생 귀가 지도 안내 <span class="muted small">· 생활교육부 · 11/30</span></div></div>
+    <div class="r"><span class="ri">📄</span><div class="rt">조퇴·외출 관리 대장.hwp <span class="muted small">· 업무 폴더/2026/학급</span></div></div>
+    <div class="grp">AI</div>
+    <div class="r"><span class="ri">✦</span><div class="rt">AI 에게 묻기: “김가온 조퇴 1시 20분” <span class="muted small">· 오른쪽 AI 창에서 이어서</span></div></div>
+    <div class="foot"><span>↑↓ 고르기</span><span>Enter 실행</span><span>Ctrl+J AI 창</span><span style="margin-left:auto">결석계·제출물까지 찾음 · 상담은 찾지 않음</span></div>
+  </div>`);
+}
+
+({ today, class: klass, inbox, palette })[screen]();
+const lg = document.querySelector('.legend'); if (P.get('label')) lg.textContent = P.get('label') + ' · ' + lg.textContent; lg.style.left = ($('main').getBoundingClientRect().left + 12) + 'px';
+</script>
+</body>
+</html>
