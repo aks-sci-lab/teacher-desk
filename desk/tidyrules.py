@@ -349,7 +349,7 @@ def undo(db, org, rid=None):
     return {"ok": True, "record": rec["id"]}
 
 
-# ---------------------------------------------------------------- 삭제 후보 찾기 (실제 삭제는 tidy.AutoTidy.trash 가 휴지통 폴더로 옮김)
+# ---------------------------------------------------------------- 삭제 후보 찾기 (실제 삭제는 tidy.AutoTidy.trash 가 격리 폴더로 옮김, 0.6.107)
 def find_files(org, query, limit=50, app_dir=None):
     """파일 이름에 낱말(공백으로 여러 개면 모두)이 든 파일 [{path, name}] — 삭제 후보 보여 주기용 (이름만 봄)."""
     words = [w for w in re.split(r"\s+", str(query or "").lower().strip()) if w][:5]
