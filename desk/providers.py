@@ -97,7 +97,7 @@ KIND_MESSAGES = {
     "credit": "API 크레딧(잔액)이 부족합니다. 그 AI 사이트에서 결제·충전을 확인하세요.",
     "auth": "API 키가 맞지 않거나 만료되었습니다. 설정 → AI 에서 API 키를 다시 넣으세요.",
     "permission": "이 API 키로는 이 모델·기능을 쓸 권한이 없습니다. 그 AI 사이트의 키 권한·요금제를 확인하세요.",
-    "model": "설정한 모델 이름을 찾을 수 없습니다. 설정 → AI 에서 모델을 다시 고르세요.",
+    "model": "설정한 모델 이름을 찾을 수 없습니다. 설정 → AI 에서 모델을 다시 고르세요 (OpenAI 호환이면 주소도 확인).",
     "too_long": "보낸 글이 너무 길어 처리하지 못했습니다.",
     "rate": "짧은 시간에 너무 많이 보냈습니다. 잠시(1~2분) 기다렸다가 다시 시도하세요.",
 }
@@ -135,7 +135,8 @@ def short_reason(msg):
     """서비스가 준 설명을 짧고 안전하게: 한글(보낸 글이 되돌아온 것일 수 있음)·따옴표 안 긴 값·키처럼 보이는 글은 지움."""
     t = re.sub(r"\s+", " ", msg or "").strip()
     t = re.sub(r"[^\x20-\x7e]+(?: +[^\x20-\x7e]+)*", "…", t)           # 한글 등: 질문 글이 섞여 돌아온 것일 수 있음
-    t = re.sub(r"([\"'`])[^\"'`]{25,}\1", "…", t)                        # 따옴표 안 긴 값 (보낸 글 조각)
+    t = re.sub(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+", "…", t)                  # 이메일 주소
+    t = re.sub(r"([\"'`])(?:[^\"'`]{25,}|[^\"'`]*\s[^\"'`]*)\1", "…", t)   # 따옴표 안 긴 값·띄어쓴 값 (보낸 글 조각·영문 이름)
     t = re.sub(r"\b(sk|key|AIza)[-_A-Za-z0-9*]{6,}|[A-Za-z0-9_\-*]{24,}", "…", t)   # API 키처럼 보이는 글
     return t[:REASON_MAX].rstrip() + ("…" if len(t) > REASON_MAX else "")
 
@@ -145,6 +146,10 @@ def classify_error(status, codes, msg):
     low = f"{codes} {msg}".lower()
     if "resource_exhausted" in low and not any(w in low for w in ("prepay", "depleted", "credit balance")):
         return "rate"   # Gemini 429: 분당 한도도 'quota·billing' 이라고 적어 와서 잔액 부족과 헷갈림
+    if ("rate_limit" in low or "rate limit" in low or status == 429) and not any(w in low for w in (
+            "insufficient_quota", "insufficient quota", "credit balance", "depleted", "prepay",
+            "insufficient credit", "insufficient_credit", "insufficient balance", "insufficient_balance")):
+        return "rate"   # OpenAI 무료 등급 분당 한도 429 도 끝에 '.../account/billing' 주소를 적어 와서 잔액 부족으로 잘못 봄
     if status == 402 or ("credit" in low and ("depleted" in low or "prepay" in low)) or any(
             w in low for w in ("credit balance", "insufficient_quota", "insufficient quota", "billing",
                                "insufficient credit", "insufficient_credit", "payment required",

@@ -140,8 +140,11 @@ class IndexCacheTests(unittest.TestCase):
         folderdoc.search(self.db, "협의회")
         folderdoc.counts(self.db)
         self.assertTrue(self.db._folderdoc_cache)
+        old_box = self.db._folderdoc_cache
         folderdoc.forget_cache(self.db)
         self.assertNotIn("corpus", self.db._folderdoc_cache)
+        self.assertIsNot(self.db._folderdoc_cache, old_box)   # 받기 전에 시작한 계산은 옛 상자에 넣어 새 자료와 섞이지 않음
+        self.assertIsNone(old_box.get("timer"))               # 옛 '안 쓰면 버리기' 타이머도 멈춤
         self.assertFalse(self.db._filetags_schema)
         self.assertIn("메모.txt", self.paths("가정통신문"))
 

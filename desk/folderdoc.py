@@ -120,7 +120,14 @@ def forget_cache(db):
     with _cache_lock:
         box = getattr(db, "_folderdoc_cache", None)
         if box is not None:
+            t = box.get("timer")
+            if t:
+                t.cancel()
             box.clear()
+        try:   # 새 상자로 바꿔 둠: 받기 전에 시작한 계산이 끝나도 옛 상자에 넣으므로 새 자료에 섞이지 않음
+            db._folderdoc_cache = {}
+        except AttributeError:
+            pass
     for attr, value in (("_filetags_schema", False), ("_retag_clean_v", None)):
         try:
             setattr(db, attr, value)

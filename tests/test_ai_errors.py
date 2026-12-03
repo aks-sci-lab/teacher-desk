@@ -44,6 +44,11 @@ CASES = [
      "잠시", False),
     ("gemini 분당 한도", 429, {"error": {"code": 429, "message": "You exceeded your current quota, please check your plan and billing details.",
                                         "status": "RESOURCE_EXHAUSTED"}}, "잠시(1~2분) 기다렸다가", False),
+    # 0.6.99 검토: OpenAI 무료 등급 분당 한도도 끝에 '.../account/billing' 주소를 적어 옴 → 잔액 부족 아님, 멈추지 않음
+    ("openai 분당 한도", 429, {"error": {"message": "Rate limit reached for gpt-fake on requests per min (RPM): Limit 3, Used 3. "
+                                        "You can increase your rate limit by adding a payment method to your account at "
+                                        "https://platform.openai.com/account/billing.", "type": "requests",
+                                        "code": "rate_limit_exceeded"}}, "잠시(1~2분) 기다렸다가", False),
 ]
 
 
@@ -84,6 +89,12 @@ class ErrorMessageTests(unittest.TestCase):
         self.assertNotIn("가짜", str(e))
         self.assertNotIn("sk-fake", str(e))
         self.assertLess(len(str(e)), 250)
+        # 영문 이름(따옴표 안 띄어쓴 값)·이메일도 남기지 않음. 짧은 모델 이름은 남김
+        e = self.call(fake_http(400, {"error": {"message": "bad input 'Fake Student' from fake.teacher@example.invalid "
+                                                           "for model 'gpt-fake'"}}))
+        self.assertNotIn("Fake Student", str(e))
+        self.assertNotIn("@", str(e))
+        self.assertIn("gpt-fake", str(e))
         # 본문이 JSON 이 아니면 예전 안내만
         e = self.call(fake_http(400, b"<html>PRIVATE</html>"))
         self.assertNotIn("PRIVATE", str(e))
