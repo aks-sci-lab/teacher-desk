@@ -6,6 +6,7 @@
   <meta name="theme-color" content="#f4f6fb">
   <title>교육과정 관리</title>
   <link rel="stylesheet" href="styles.css?v=20261120-autosections">
+  <link rel="stylesheet" href="curriculum-compact.css?v=0.6.103">
 </head>
 <body class="min-h-screen">
   <header class="teacher-header" id="teacherHeader">
@@ -152,10 +153,15 @@
           <p class="note">편제표는 신입생 3개년 편제표 3개(내년도·올해·전년도 입학생)와 올해 전학년 편제표 1개를 분리해 관리합니다. 현재 1학년은 올해 입학생 3개년 편제표의 2학년 과목, 현재 2학년은 전년도 입학생 3개년 편제표의 3학년 과목으로 신청합니다. 올해 전학년 편제표는 신청 과목 기준으로 사용하지 않습니다. 내년도 입학생 편제표는 다음 학년도 시수 통계의 1학년 계산에 사용됩니다.</p>
         </details>
         <div class="curriculum-toolbar">
-          <label class="file-button button-primary" id="curriculumPlanUploadLabel" for="curriculumPlanInput" tabindex="0" role="button">선택한 신입생 3개년 편제표 업로드</label>
-          <button class="button button-danger" id="clearCurriculumPlan" type="button">편제표 초기화</button>
-          <button class="button" id="exportCurriculumPlan" type="button">엑셀 내보내기</button>
-          <button class="button" id="exportCurriculumOfficePlan" type="button" title="울산광역시교육청 편제 점검 프로그램의 「N학년_편제표」·「편제표통합」과 같은 양식으로 저장합니다.">교육청 양식으로 내보내기</button>
+          <label class="file-button button-primary" id="curriculumPlanUploadLabel" for="curriculumPlanInput" tabindex="0" role="button">선택 편제표 업로드</label>
+          <details class="curriculum-more-menu" id="curriculumMoreMenu">
+            <summary class="button">더보기</summary>
+            <div class="curriculum-more-items">
+              <button class="button button-danger" id="clearCurriculumPlan" type="button">편제표 초기화</button>
+              <button class="button" id="exportCurriculumPlan" type="button">엑셀 내보내기</button>
+              <button class="button" id="exportCurriculumOfficePlan" type="button" title="울산광역시교육청 편제 점검 프로그램의 「N학년_편제표」·「편제표통합」과 같은 양식으로 저장합니다.">교육청 양식으로 내보내기</button>
+            </div>
+          </details>
           <input class="hidden" id="curriculumPlanInput" type="file" accept=".xlsx,.xlsb">
         </div>
         </div>
