@@ -6,7 +6,6 @@ import { icon } from '../icons.js';
 import { el, clear, toast, guarded, download } from '../ui.js';
 import { registerView, openTab, findTab, on, toggleLayoutMode, menuList, setMenuOn, setMenusHidden, moveMenuStep, setMenuLabel, resetMenus } from '../shell.js';
 import { store, loadState, saveSettings } from '../store.js';
-import { openAI } from './ai.js';
 import { checkUpdate, startUpdate } from '../update.js';
 import { openTimetable } from './timetable.js';
 import { openSchoolCal } from './schoolcal.js';
@@ -357,8 +356,6 @@ const API_KEYS = { openai: 'ai_openai_key', anthropic: 'ai_anthropic_key', gemin
 const API_MODELS = { openai: 'ai_openai_model', anthropic: 'ai_anthropic_model', gemini: 'ai_gemini_model', compat: 'ai_compat_model' };
 const API_LINKS = { openai: 'https://platform.openai.com/api-keys', anthropic: 'https://console.anthropic.com/',
     gemini: 'https://aistudio.google.com/apikey', compat: 'https://openrouter.ai/keys' };
-const GENERAL_NAMES = { local: 'LM Studio(이 PC)', browser: '브라우저 내장 AI', openai: 'OpenAI API', anthropic: 'Claude API',
-    gemini: 'Gemini API', compat: 'OpenAI 호환 API', claude_cli: 'Claude Code CLI', gemini_cli: 'Gemini CLI', codex_cli: 'Codex CLI' };
 const workMode = p => (WORK_CLI.includes(p) ? 'cli' : p === 'local' ? 'local' : 'api');
 
 function aiBlock(num, title, desc, ...children) {
@@ -369,15 +366,13 @@ function aiFlow() {
     const box = el('div.ai-flow');
     const draw = () => {
         const s = store.settings || {};
-        const w = s.ai_work_provider || 'claude_cli';
+        const w = s.ai_work_provider || s.ai_provider || 'claude_cli';
         const local = w === 'local';
         const guard = local ? '[학생1] 로 가림 · PC 밖으로 안 나감'
-            : s.ai_local_guard ? '[학생1]·[전화1] 로 가림 + 로컬 AI 가 더 찾아 가림' : '[학생1]·[전화1] 로 가려서 보냄';
-        const g = s.ai_provider || 'claude_cli';
+            : s.ai_local_guard ? '학교 자료는 [학생1]·[전화1] 가림 + 로컬 AI 가 더 찾아 가림' : '학교 자료는 [학생1]·[전화1] 로 가려서 보냄';
         const row = (a, b, c) => [el('div', a), el('div', b), el('div', c)];
-        clear(box, el('div.h', '이 기능은'), el('div.h', '여기로 보냅니다'), el('div.h', '개인정보'),
-            ...row('업무 기능 (쪽지·공문·브리핑 요약, AI 검색, 문서 작성, 파일 정리, 통화·문자 요약, 자료 붙인 채팅)', el('b', WORK_NAMES[w] || w), guard),
-            ...row('일반 질문 (AI 질문 화면 · 텔레그램 /ask · 자료 없이 묻는 채팅)', el('b', GENERAL_NAMES[g] || g), g === 'local' || g === 'browser' ? 'PC 밖으로 안 나감' : '학교 자료 안 붙임 · 보낼 때마다 확인'),
+        clear(box, el('div.h', '적용 범위'), el('div.h', '사용 중인 AI'), el('div.h', '개인정보'),
+            ...row('모든 AI 기능 (쪽지·공문·브리핑 요약, AI 검색, 문서 작성, 파일 정리, 채팅, 일반 질문, 텔레그램)', el('b', WORK_NAMES[w] || w), guard),
             el('div.foot', '답변의 [학생1] 같은 표시는 이 PC 안에서 원래 이름으로 되돌려 보여 드립니다. 사진 속 글자 읽기는 아래 고급의 LM Studio 가 켜져 있을 때만 됩니다.'));
     };
     draw();
@@ -385,7 +380,7 @@ function aiFlow() {
     return box;
 }
 
-// ① 업무자료 AI: 기본은 외부(CLI·API 키) 두 칸. '이 PC 만(LM Studio)'은 아래 고급에서 (선생님 2026-12-01 "고급 사용자만 로컬 ai")
+// ① 사용할 AI: 기능 구분 없이 모든 AI 기능이 여기서 고른 AI 하나로 동작 (0.6.90 통일). '이 PC 만(LM Studio)'은 아래 고급에서.
 function aiWork(pane) {
     const area = el('div');
     const radios = [['cli', '외부 AI — CLI (추천)', 'Claude Code·Gemini·Codex 를 이 PC 에 설치·로그인 · 구독으로 씀 · [연결] 한 번'],
@@ -393,11 +388,11 @@ function aiWork(pane) {
         .map(([v, name, hint]) => el('label.ai-tile', el('input', { type: 'radio', name: 'ai-work-mode', value: v }),
             el('span.ai-tile-t', el('b', name), el('span.small.muted', hint))));
     const set = async provider => {
-        await saveSettings({ ai_work_provider: provider });
+        await saveSettings({ ai_work_provider: provider, ai_provider: provider });
         shown = provider;
         markAll();
         draw();
-        toast(`업무자료 AI: ${WORK_NAMES[provider]}`, 'info', 1600);
+        toast(`사용할 AI: ${WORK_NAMES[provider]}`, 'info', 1600);
     };
     const markAll = () => {
         const mode = workMode(store.settings.ai_work_provider || 'claude_cli');
@@ -422,9 +417,9 @@ function aiWork(pane) {
         input.dataset.key = key;
         const picker = modelPicker(input, async () => (await api.post('/api/ai/models', { provider })).models,
             { label: '모델 목록', emptyLabel: WORK_CLI.includes(provider) ? '기본 모델 (CLI 가 정함)' : '' });
-        return item(`업무자료 AI 모델 ${provider}`, el('div.field', el('span', '모델'), picker,
+        return item(`AI 모델 ${provider}`, el('div.field', el('span', '모델'), picker,
             el('label.field', el('span', '목록에 없으면 직접 입력'), input),
-            el('span.hint', 'AI 질문 화면에서 같은 서비스를 고르면 이 모델을 같이 씁니다.')));
+            el('span.hint', '요약·검색·문서 작성·채팅·일반 질문 모두 이 모델을 함께 씁니다.')));
     };
     const draw = () => {
         const p = store.settings.ai_work_provider || 'claude_cli';
@@ -460,7 +455,7 @@ function aiWork(pane) {
         markAll();
         draw();
     });
-    return item('업무자료 AI 보낼 곳 CLI API 키 OpenAI Claude Gemini 호환 OpenRouter 모델',
+    return item('사용할 AI 업무자료 보낼 곳 CLI API 키 OpenAI Claude Gemini 호환 OpenRouter 모델',
         el('div.ai-tiles.two', radios), area);
 }
 
@@ -482,20 +477,20 @@ function aiLocalAdvanced(pane) {
     const s = store.settings || {};
     const using = s.ai_work_provider === 'local' || !!s.ai_local_guard || s.ai_provider === 'local';
     const useLocal = el('button.btn.small', { type: 'button', onclick: guarded(async () => {
-        await saveSettings({ ai_work_provider: 'local' });
-        toast('업무자료 AI: 이 PC 의 LM Studio', 'info', 1600);
-    }) }, '업무자료 AI 를 이 PC 만 (LM Studio) 으로');
+        await saveSettings({ ai_work_provider: 'local', ai_provider: 'local' });
+        toast('사용할 AI: 이 PC 의 LM Studio', 'info', 1600);
+    }) }, '모든 AI 기능을 이 PC 만 (LM Studio) 으로');
     return el('details.set-adv.ai-local', { open: using },
         el('summary', '고급 — 로컬 AI (노트북에 LM Studio 를 직접 설치한 경우만)'),
         el('div',
             el('p.small.muted', 'LM Studio 를 깔지 않았다면 이 칸은 그대로 두세요. 위의 외부 AI 와 규칙 가림만으로 씁니다.'),
-            aiBlock('', '이 PC 만 (LM Studio)', '쪽지·공문을 밖으로 보내지 않고 이 노트북의 AI 로만 요약합니다. 노트북이 느려질 수 있습니다.',
+            aiBlock('', '이 PC 만 (LM Studio)', '쪽지·공문과 모든 질문을 밖으로 보내지 않고 이 노트북의 AI 로만 처리합니다. 노트북이 느려질 수 있습니다.',
                 item('이 PC 만 LM Studio 로 쓰기', el('div.row', useLocal))),
             aiBlock('', '로컬 LLM 거치기', '외부 AI 로 보내기 전에 이 노트북의 LM Studio 가 개인정보를 한 번 더 찾아 가립니다.',
                 checkField('ai_local_guard', '로컬 LLM 거치기',
                     '규칙이 모르는 학부모 이름·주소 같은 것까지 찾아 가립니다. LM Studio 가 꺼져 있으면 저절로 규칙 가림만 하고 보냅니다. 한 건에 10~30초 더 걸릴 수 있습니다.'),
                 aiGuardState()),
-            aiBlock('', 'LM Studio 연결·모델', '이 PC 만·로컬 거치기·사진 읽기·일반 질문 \'LM Studio\' 가 씁니다.',
+            aiBlock('', 'LM Studio 연결·모델', '이 PC 만·로컬 거치기·사진 읽기가 씁니다.',
                 item('LM Studio 연결 확인', aiCheck()),
                 localModelField(),
                 item('LM Studio 설치 도우미 PC 사양 모델 추천 배치파일',
@@ -515,20 +510,16 @@ function aiLocalAdvanced(pane) {
 function aiBuild(pane) {
     return [
         el('div.ai-block',
-            checkField('ai_enabled', 'AI 쓰기', '요약·AI 검색·문서 작성·파일 정리·자료 붙인 채팅을 이 스위치로 한 번에 켜고 끕니다.'),
+            checkField('ai_enabled', 'AI 쓰기', '요약·AI 검색·문서 작성·파일 정리·채팅을 이 스위치로 한 번에 켜고 끕니다.'),
             item('AI 보내는 곳 개인정보 표', aiFlow())),
-        aiBlock('①', '업무자료 AI', '쪽지·공문·학교 자료를 읽는 AI 입니다. 처음이면 CLI [연결] 을 누르거나 API 키를 넣으세요.', aiWork(pane)),
+        aiBlock('①', '사용할 AI', '요약·AI 검색·문서 작성·파일 정리·채팅·일반 질문 모두 여기서 고른 AI 하나로 동작합니다.', aiWork(pane)),
         aiBlock('②', '보내기 전 개인정보 가리기', '',
-            el('p.small', '외부로 보내기 전에 늘 가립니다: 학생 명단 이름 → [학생1], 전화번호·주민번호·이메일 → [전화1] 처럼. 답이 오면 이 PC 안에서 원래대로 되돌립니다.')),
-        el('div.ai-two',
-            aiBlock('③', '일반 질문 AI', '학교 자료를 붙이지 않는 공개 질문용. 외부로 보낼 땐 매번 확인합니다.',
-                selectField('ai_provider', '보낼 곳', Object.entries(GENERAL_NAMES), '', 'claude_cli'),
-                item('AI 질문 화면 열기', el('button.btn.small', { type: 'button', onclick: openAI }, 'AI 질문 화면 열기'))),
-            aiBlock('④', 'AI 채팅창', '',
-                checkField('ai_chat_save', '대화 저장 (이 PC 에만, 60일)',
-                    '오른쪽 AI 채팅창의 질문·답을 이 PC 에 저장해 새로 고쳐도 이어 씁니다. 함께 보낸 화면 글은 저장하지 않습니다. 채팅창 🕘 에서 지울 수 있습니다.'),
-                el('p.small.muted', '쿨메신저 요약 텔레그램 보내기는 설정 → 텔레그램에서 켭니다 (업무자료 AI 로 요약).'))),
-        aiBlock('⑤', '자동 요약', '',
+            el('p.small', '학교 자료를 외부로 보내기 전에 늘 가립니다: 학생 명단 이름 → [학생1], 전화번호·주민번호·이메일 → [전화1] 처럼. 답이 오면 이 PC 안에서 원래대로 되돌립니다.')),
+        aiBlock('③', 'AI 채팅창', '',
+            checkField('ai_chat_save', '대화 저장 (이 PC 에만, 60일)',
+                '오른쪽 AI 채팅창의 질문·답을 이 PC 에 저장해 새로 고쳐도 이어 씁니다. 함께 보낸 화면 글은 저장하지 않습니다. 채팅창 🕘 에서 지울 수 있습니다.'),
+            el('p.small.muted', '쿨메신저 요약 텔레그램 보내기는 설정 → 텔레그램에서 켭니다.')),
+        aiBlock('④', '자동 요약', '',
             checkField('ai_auto_item', '새 쪽지·공문을 자동으로 요약 (권장)',
                 '최근 7일 안에 받은 쪽지·공문을 뒤에서 한 건씩 요약합니다. 끄면 [AI 로 요약하기]를 눌렀을 때만.'),
             checkField('ai_auto_class_only', '내 수업 시간에만',
