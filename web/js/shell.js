@@ -207,6 +207,7 @@ function enterView(id) {
     if (!view) return false;
     app.classList.remove('side-hidden');
     app.classList.toggle('no-side', !!view.noSide);   // 목록이 필요 없는 화면은 빈 목록 패널을 숨김
+    if (app.dataset) app.dataset.view = id;
     if (currentView !== id) setUseView(id);   // 사용 기록 (0.6.13)
     currentView = id;
     for (const v of views.values()) v.button.classList.toggle('on', v.id === id);

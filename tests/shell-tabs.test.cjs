@@ -253,12 +253,14 @@ test('0.6.86 작업 탭은 기능별로 분류돼 문서 작성에 수신함·�
     `, context);
 
     // 문서 작성에서는 문서 작성 + 새 문서.hwpx 만 보임 (검색·수신함 탭은 숨김)
+    assert.equal(vm.runInContext("document.getElementById('app').dataset.view", context), 'documents');
     assert.equal(vm.runInContext("tabs.get('search-sub').head.hidden", context), true);
     assert.equal(vm.runInContext("tabs.get('item-1').head.hidden", context), true);
     assert.equal(vm.runInContext("tabs.get('hwpedit-1').head.hidden", context), false);
 
     // 수신함으로 가면 item-1 만 보이고 hwpedit-1·search-sub 는 숨김
     vm.runInContext(`showView('inbox');`, context);
+    assert.equal(vm.runInContext("document.getElementById('app').dataset.view", context), 'inbox');
     assert.equal(vm.runInContext("tabs.get('item-1').head.hidden", context), false);
     assert.equal(vm.runInContext("tabs.get('hwpedit-1').head.hidden", context), true);
     assert.equal(vm.runInContext("tabs.get('search-sub').head.hidden", context), true);

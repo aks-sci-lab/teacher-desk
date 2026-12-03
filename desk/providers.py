@@ -226,8 +226,8 @@ def api_chat(config, provider, model, system, prompt, max_tokens=1600, timeout=9
     question, sys_text = prompt, system or ""
     prefix, tail = _split_cache_prefix(question)
     messages = [{"role": "user", "content": question}]
-    # 0.6.74: 요약(350~500)은 로컬 AI 기준이라 한국어·생각 단계(Gemini 2.5·GPT-5)에서 출력 한도 오류가 자주 남 → 외부 API 최소 여유 확보
-    out_tokens = max(int(max_tokens or 0), 2048 if provider in ("openai", "gemini") else 1200)
+    # 0.6.89: 한국어 답변·문서 초안·양식 채우기는 1200토큰(한글 약 600~800자)으로 자주 잘림 → 외부 API 최소 4096 확보 (실제 쓴 만큼만 과금)
+    out_tokens = max(int(max_tokens or 0), 4096 if provider in ("anthropic", "openai", "gemini") else 2048)
     if provider == "compat":
         data = _request(compat_base(config) + "/chat/completions", {"Authorization": f"Bearer {key}"},
                         {"model": model, "max_tokens": out_tokens, "stream": False,
@@ -265,24 +265,36 @@ def api_chat(config, provider, model, system, prompt, max_tokens=1600, timeout=9
                          "generationConfig": {"maxOutputTokens": out_tokens}}, timeout=timeout)
     _log_cache_usage(provider, data)
     reason = ""
+    truncated = False
     try:
         if provider == "openai":
             if data.get("status") != "completed":
                 inc = data.get("incomplete_details")
                 reason = (inc.get("reason") if isinstance(inc, dict) else "") or str(data.get("status") or "")
-                raise ValueError
+                if reason == "max_output_tokens":
+                    truncated = True
+                else:
+                    raise ValueError
             parts = [part["text"] for output in data["output"] if output.get("type") == "message"
                      for part in output["content"] if part.get("type") == "output_text"]
         elif provider == "anthropic":
-            if data.get("stop_reason") not in ("end_turn", "stop_sequence"):
-                reason = str(data.get("stop_reason") or "")
-                raise ValueError
+            sr = str(data.get("stop_reason") or "")
+            if sr not in ("end_turn", "stop_sequence"):
+                reason = sr
+                if sr == "max_tokens":
+                    truncated = True
+                else:
+                    raise ValueError
             parts = [part["text"] for part in data["content"] if part.get("type") == "text"]
         else:
             cand = data["candidates"][0]
-            if cand.get("finishReason") != "STOP":
-                reason = str(cand.get("finishReason") or "")
-                raise ValueError
+            fr = str(cand.get("finishReason") or "")
+            if fr != "STOP":
+                reason = fr
+                if fr == "MAX_TOKENS":
+                    truncated = True
+                else:
+                    raise ValueError
             parts = [part["text"] for part in cand["content"]["parts"]
                      if "text" in part and not part.get("thought")]
         if not parts or not all(isinstance(part, str) for part in parts):
@@ -293,4 +305,6 @@ def api_chat(config, provider, model, system, prompt, max_tokens=1600, timeout=9
     except (KeyError, IndexError, TypeError, AttributeError, ValueError):
         tail_msg = f" (사유: {reason})" if reason else ""
         raise ai.AIError(f"외부 AI가 완성된 글 답변을 반환하지 않았습니다{tail_msg}. 안전 차단·출력 한도·모델 설정을 확인하세요.") from None
+    if truncated:
+        return text + '\n\n(※ 답변이 길어 출력 한도에서 멈췄습니다. "이어서 써 줘"라고 입력하면 계속 작성합니다.)'
     return text
