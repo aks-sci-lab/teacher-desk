@@ -218,6 +218,25 @@ class SourceTests(Base):
         self.assertEqual(got["붙임.hwp"][1], "출처")
         self.assertTrue(got["붙임.hwp"][0].endswith("과학과·협의회"))
 
+    def test_official_doc_files_bundled_into_subfolder(self):
+        # 0.6.87: 에듀파인 공문 본문과 [붙임] 양식 파일이 하나의 공문 묶음 폴더로 함께 정리됨
+        db = self.env.db
+        iid = db.add_item("edufine", "2026학년도 과학과 영재학급 운영 계획 안내", "영재학급 운영 안내", "2026-10-15 09:00:00", analyze("영재학급"))
+        f1 = self.put("받은 파일/2026학년도 과학과 영재학급 운영 계획 안내.pdf")
+        f2 = self.put("받은 파일/[붙임1] 영재학급 운영 계획서.hwp")
+        f3 = self.put("받은 파일/[붙임2] 참가 신청서 양식.hwpx")
+        for fp in (f1, f2, f3):
+            db.execute("INSERT INTO attach_files(item_id, name, src, path, category, how, at) VALUES(?,?,?,?,?,?,?)",
+                       (iid, fp.name, "x", str(fp), "", "받은 파일", "2026-10-15 09:00"))
+        dec = tidy.Decider(db, self.env.config, self.org, self.work)
+        rels = [f"받은 파일/{fp.name}" for fp in (f1, f2, f3)]
+        got = dec.decide(rels)
+        dirs = {got[r][0] for r in rels}
+        self.assertEqual(len(dirs), 1)
+        bundle = next(iter(dirs))
+        self.assertIn("2026학년도 과학과 영재학급 운영 계획 안내", bundle)
+        self.assertTrue(tidy._allowed_dst(dec, rels[0], bundle))
+
 
 class FolderTests(Base):
     def test_folder_preview_classifies_unsorted_folder_only(self):

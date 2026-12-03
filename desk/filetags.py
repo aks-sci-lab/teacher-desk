@@ -740,6 +740,24 @@ def file_path(db, folder, path):
     return p
 
 
+def dir_path(folder, rel_dir):
+    """탐색기에서 폴더 열기: 업무 폴더 안의 실제 폴더만 (바깥 경로·.. 차단)."""
+    if not folder:
+        raise TagError("업무 폴더가 정해지지 않았습니다")
+    rel = (rel_dir or "").strip().replace("\\", "/").strip("/")
+    if ".." in rel.split("/"):
+        raise TagError("업무 폴더 밖의 폴더는 열 수 없습니다")
+    base = Path(folder).resolve()
+    p = (base / rel).resolve() if rel else base
+    try:
+        p.relative_to(base)
+    except ValueError:
+        raise TagError("업무 폴더 밖의 폴더는 열 수 없습니다")
+    if not p.is_dir():
+        raise TagError("폴더가 그 자리에 없습니다 (옮겼거나 지웠을 수 있음)")
+    return p
+
+
 # ---------------- AI 채팅창 "○○ 양식 찾아줘" (0.6.37) ----------------
 # AI 없이 이 PC 에서 규칙으로: 색인(파일 이름·내용·요약) 점수 + 태그가 맞으면 더하고, '양식'·'작년' 같은 말을 알아봄.
 FIND_ASK = re.compile(r"(찾아|찾기|찾을|찾고|어디\s*(있|에|야|지)|보여\s*줘|보여\s*주|열어\s*줘|있어\?|있나|있을까)")

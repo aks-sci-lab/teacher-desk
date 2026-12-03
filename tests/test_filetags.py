@@ -374,6 +374,19 @@ class FileTagsApiTests(ApiBase):
         self.assertEqual(st, 200)
         self.assertEqual(r["file"]["name"], "2학기 협의회 회의록.txt")
 
+    def test_open_folder_stays_inside_work_folder(self):
+        # 0.6.87: 업무 폴더 안 실제 폴더만 허용, 바깥 경로(..) 및 없는 폴더는 400 차단
+        p = filetags.dir_path(self.app.config["folderdoc_folder"], "2026학년도/과학과·협의회")
+        self.assertTrue(p.is_dir())
+        with self.assertRaises(filetags.TagError):
+            filetags.dir_path(self.app.config["folderdoc_folder"], "../바깥")
+        with self.assertRaises(filetags.TagError):
+            filetags.dir_path(self.app.config["folderdoc_folder"], "없는폴더")
+        st_bad, _ = self.req("POST", "/api/filetags/open-folder", {"dir": "../바깥"})
+        self.assertEqual(st_bad, 400)
+        st_miss, _ = self.req("POST", "/api/filetags/open-folder", {"dir": "2026학년도/없는폴더"})
+        self.assertEqual(st_miss, 400)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -115,7 +115,14 @@ export function openRelatedPopup({ path, name, canOpen, fileIcon, dateText, open
                                 el('div.fl2-top',
                                     fileIcon(f.ext),
                                     el('span.fl-text', { title: f.path }, f.name),
-                                    f.dir && el('span.fl-dir', `📁 ${f.dir.replace(/\//g, ' › ')}`),
+                                    f.dir && el('button.fl-dir', {
+                                        type: 'button',
+                                        title: `클릭하면 윈도우 탐색기에서 '${f.dir}' 폴더 열기`,
+                                        onclick: guarded(async e => {
+                                            e.stopPropagation();
+                                            await api.post('/api/filetags/open-folder', { dir: f.dir });
+                                        }),
+                                    }, `📁 ${f.dir.replace(/\//g, ' › ')}`),
                                     f.past_same_work && el('span.fx-past', '작년'),
                                     el('span.fl2-date', dateText(f.mtime))),
                                 sum ? el('div.fl2-sum', sum) : el('div.fl2-sum.muted', f.error ? '내용을 읽지 못한 파일' : '아직 요약이 없습니다'),
