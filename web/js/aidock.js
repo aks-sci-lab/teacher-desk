@@ -640,11 +640,12 @@ const slide = (() => {
     // 단추·칸으로 들어오면(Tab, 한글 편집기 'AI 도움') 열어 둠
     dock.addEventListener('focusin', () => { if (floating() && !shown) setShown(true); engage(); });
 
-    // 바깥을 누르면 닫힘 (AI 채팅창에서 띄운 확인 창 안을 누를 때는 그대로)
+    // 바깥을 누르면 닫힘 (AI 채팅창에서 띄운 확인 창 안을 누를 때, 또는 문서 작성 중 직접 연 채팅은 문서 편집 클릭에도 유지)
     document.addEventListener('pointerdown', e => {
         if (!shown || !floating()) return;
         const t = e.target;
         if (dock.contains(t) || rail.contains(t) || t.closest?.('.modal-back, #toasts')) return;
+        if (engaged && app.dataset?.view === 'documents' && t.closest?.('#main')) return;
         close();
     }, true);
     window.addEventListener('keydown', e => {
