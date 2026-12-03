@@ -247,13 +247,19 @@ class ConfirmApiTests(ApiBase):
         self.assertEqual(code, 200)
         self.assertEqual((r["need_confirm"], r["count"]), (True, 35))
         self.assertFalse(self.app.folderdoc.busy())
+        # 윈도우 CI 는 느려서 10초 안에 35개를 못 끝낼 수 있음 → 가짜 요약을 건 채로 끝날 때까지(최대 2분) 기다림.
+        # 덜 끝난 채 가짜를 풀면 남은 파일이 진짜 외부 API 를 부르고, 시험 정리(DB 닫기)와 겹쳐 시험 전체가 멈춤
         with mock.patch.object(ai, "summarize_item", lambda *a, **k: "한 줄 요약: 가짜"):
             code, r = self.req("POST", "/api/folderdoc/index", {"ai": True, "confirm": True})
             self.assertEqual((code, r), (200, {"ok": True}))
-            for _ in range(200):
-                if not self.app.folderdoc.busy():
-                    break
+            deadline = time.monotonic() + 120
+            while self.app.folderdoc.busy() and time.monotonic() < deadline:
                 time.sleep(0.05)
+            if self.app.folderdoc.busy():
+                self.req("POST", "/api/folderdoc/stop", {})
+                while self.app.folderdoc.busy() and time.monotonic() < deadline + 30:
+                    time.sleep(0.05)
+                self.fail("가짜 요약 35개가 2분 안에 끝나지 않음")
         self.assertEqual(self.app.folderdoc.status()["result"]["summarized"], 35)
         code, r = self.req("POST", "/api/folderdoc/stop", {})
         self.assertEqual(code, 200)
