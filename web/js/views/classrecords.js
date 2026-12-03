@@ -5,6 +5,7 @@ import { icon } from '../icons.js';
 import { el, clear, guarded, toast, todayIso, ddayInfo, longDate, dayLabel } from '../ui.js';
 import { refreshSide, findTab, openPopup } from '../shell.js';
 import { store } from '../store.js';
+import { createFileDropZone } from '../filedrag.js';
 
 const rerender = () => findTab('classroom')?.rerender();
 let names = new Map();
@@ -342,18 +343,36 @@ function openCallImport(pending = null) {
                 pane.append(el('div.cl-call', draftList({ drafts: pending.drafts, stats: null }, tab)));
                 return;
             }
-            const files = el('input', { type: 'file', multiple: true, accept: '.xml,.csv,.txt' });
+            let pickedFiles = [];
+            const files = el('input', { type: 'file', multiple: true, accept: '.xml,.csv,.txt', hidden: true });
+            const setPicked = list => {
+                const arr = [...(list || [])].filter(Boolean);
+                if (!arr.length) return;
+                if (arr.length > 5) { toast('파일은 5개까지 고를 수 있습니다', 'error'); return; }
+                pickedFiles = arr;
+                drop.setStatus(`선택한 파일 ${arr.length}개: ${arr.map(f => f.name).join(', ')}`);
+            };
+            files.addEventListener('change', () => { setPicked(files.files); files.value = ''; });
+            const drop = createFileDropZone({
+                input: files,
+                title: '통화·문자 백업 파일을 끌어다 놓거나 눌러서 고르기',
+                hint: '파일 탐색기에서 .xml · .csv · .txt 파일을 최대 5개까지 끌어다 놓을 수 있어요',
+                accept: '.xml,.csv,.txt',
+                multiple: true,
+                onOsFiles: list => setPicked(list),
+                onReject: msg => toast(msg, 'error'),
+            });
             const since = el('input', { type: 'date', value: (() => { const d = new Date(); d.setDate(d.getDate() - 30); return d.toISOString().slice(0, 10); })() });
             const result = el('div');
             const load = guarded(async () => {
-                if (!files.files.length) return toast('파일을 고르세요', 'error');
-                if (files.files.length > 5) return toast('파일은 5개까지 고를 수 있습니다', 'error');
+                if (!pickedFiles.length) return toast('파일을 고르거나 끌어다 놓아 주세요', 'error');
+                if (pickedFiles.length > 5) return toast('파일은 5개까지 고를 수 있습니다', 'error');
                 clear(result, el('p.muted', '읽는 중…'));
                 const payload = [];
                 // 서버 요청 한도(20MB) 안에 들게 파일을 합쳐서 14MB 까지 (base64 로 보내면 4/3배)
-                const total = [...files.files].reduce((a, f) => a + f.size, 0);
+                const total = pickedFiles.reduce((a, f) => a + f.size, 0);
                 if (total > 14 * 1024 * 1024) { clear(result); return toast('파일을 합쳐서 14MB 이하로 골라 주세요', 'error'); }
-                for (const f of files.files) {
+                for (const f of pickedFiles) {
                     payload.push({ name: f.name, data: toBase64(await f.arrayBuffer()) });
                 }
                 try {
@@ -371,7 +390,8 @@ function openCallImport(pending = null) {
                     el('li', '읽는 파일: SMS Backup & Restore 의 calls.xml·sms.xml(UTF-8), 통화 기록 CSV(첫 줄에 전화번호·날짜 같은 제목) — 5개, 합쳐서 14MB 까지'),
                     el('li', '명단의 학부모 번호와 맞지 않는 번호는 버립니다 — 화면에 보이지도, 저장되지도 않습니다'),
                     el('li', '파일은 이 PC 안에서만 읽고 따로 저장하지 않습니다. 아래에서 고른 것만 상담 기록이 됩니다')),
-                el('div.row', files, el('span.muted.small', '이 날짜부터'), since, el('button.btn.primary', { onclick: load }, '불러오기')),
+                drop, files,
+                el('div.row', { style: 'margin-top: 8px' }, el('span.muted.small', '이 날짜부터'), since, el('button.btn.primary', { onclick: load }, '불러오기')),
                 result));
         },
     });

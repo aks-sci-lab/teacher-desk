@@ -11,6 +11,7 @@ import { openHwpEditor } from './hwpedit.js';
 import { openFileView, openOriginal } from './fileview.js';
 import { workFolderLine } from './workfolder.js';
 import { ARCHIVE_KEY, groupFolders, isArchivedFolder, createNameTip, createPreviewPane } from './files-preview.js';
+import { makeDeskFileDraggable } from '../filedrag.js';
 
 const SHOW_TAGS = 8;
 let poll = null;
@@ -301,6 +302,7 @@ export function openFiles(opts = {}) {
                                 ondblclick: e => e.stopPropagation(), onclick: dropRecent(f.path) }, '✕'))),
                     sum ? el('div.fl2-sum', sum) : el('div.fl2-sum.muted', fallback));
                 row.dataset.path = f.path;
+                makeDeskFileDraggable(row, { path: f.path, name: f.name, ext: f.ext, onStart: hideTip });
                 return row;
             };
 

@@ -7,6 +7,7 @@ import { registerView, openTab } from '../shell.js';
 import { openHwpEditor, openBlank, pickForm, pickLocal, restoreHwpTabs } from './hwpedit.js';
 import { openFiles } from './files.js';
 import { workFolderLine } from './workfolder.js';
+import { bindDropZone } from '../filedrag.js';
 
 let poll = null;
 
@@ -93,15 +94,19 @@ export function openDocuments(opts = {}) {
                             f.form_ok && el('button.btn.small', { title: '이 파일의 모양 그대로 칸만 채웁니다', onclick: useAsForm(f.path) }, '서식으로')));
                 })));
 
-            // ② 서식 (선택): 양식 폴더에서 고르기(한글 편집기 [양식에서 시작]과 같은 목록) 또는 내 PC 파일 올리기
+            // ② 서식 (선택): 양식 폴더에서 고르기(한글 편집기 [양식에서 시작]과 같은 목록) 또는 내 PC 파일 올리기·끌어다 놓기
             const formInfo = el('div');
-            const formInput = el('input', { type: 'file', accept: '.hwp,.hwpx,.docx', hidden: true, onchange: guarded(async e => {
-                const file = e.target.files[0];
+            const uploadFormFile = async file => {
                 if (!file) return;
                 if (file.size > 10 * 1024 * 1024) return toast('서식 파일이 너무 큽니다 (10MB 초과)', 'error');
                 await api.post('/api/folderdoc/form', { name: file.name, data: await fileToBase64(file) });
-                e.target.value = '';
+                toast(`서식 「${file.name}」 을(를) 올렸습니다.`);
                 await refresh();
+            };
+            const formInput = el('input', { type: 'file', accept: '.hwp,.hwpx,.docx', hidden: true, onchange: guarded(async e => {
+                const file = e.target.files[0];
+                e.target.value = '';
+                await uploadFormFile(file);
             }) });
             const formBtns = el('div.row', { style: 'position: relative; gap: 6px; margin: 6px 0' },
                 el('button.btn.small', { onclick: guarded(e => pickForm(e.currentTarget, { title: 'AI 로 채울 서식 고르기 (원본은 그대로)',
@@ -183,21 +188,39 @@ export function openDocuments(opts = {}) {
                 clear(outputs, items.length ? el('ul.list', items) : el('div.empty', '아직 만든 문서가 없습니다'));
             };
 
+            const hwpCard = el('div.card.drop-card', el('h3', '✎ 직접 쓰기 — 한글 편집기'),
+                el('p.small', '한글 파일을 쪽 모양 그대로 보면서 글·표를 고치고 새 이름(_고침)으로 저장합니다. 원본은 바뀌지 않아요. (.hwp · .hwpx 파일을 여기에 끌어다 놓아도 바로 열려요)'),
+                el('div.row', { style: 'position: relative; gap: 6px' },
+                    el('button.btn.small.primary', { onclick: guarded(e => pickForm(e.currentTarget)) }, '📂 양식에서 시작'),
+                    el('button.btn.small', { onclick: () => openBlank() }, '📄 빈 문서'),
+                    el('button.btn.small', { onclick: () => pickLocal() }, '💻 내 PC 파일 열기')));
+            bindDropZone(hwpCard, {
+                accept: '.hwp,.hwpx', acceptDesk: true,
+                onOsFiles: guarded(async ([file]) => {
+                    openHwpEditor({ name: file.name, bytes: new Uint8Array(await file.arrayBuffer()) });
+                }),
+                onDeskFile: f => openHwpEditor({ path: f.path, name: f.name }),
+                onReject: msg => toast(msg, 'error'),
+            });
+
+            const formCard = el('div.card.drop-card', el('h3', '② 학교 서식 (선택)'),
+                el('p.small', '서식(.hwp · .hwpx · .docx)을 고르거나 파일 탐색기에서 이 카드에 끌어다 놓으면 그 모양 그대로 칸만 채웁니다. 고르지 않으면 새 문서로 만듭니다.'), formBtns, formInfo);
+            bindDropZone(formCard, {
+                accept: '.hwp,.hwpx,.docx', acceptDesk: true,
+                onOsFiles: guarded(async ([file]) => uploadFormFile(file)),
+                onDeskFile: f => useAsForm(f.path)(),
+                onReject: msg => toast(msg, 'error'),
+            });
+
             pane.append(el('div', { style: 'padding: 16px; max-width: 860px' },
                 el('h2', '문서 작성'),
-                el('div.card', el('h3', '✎ 직접 쓰기 — 한글 편집기'),
-                    el('p.small', '한글 파일을 쪽 모양 그대로 보면서 글·표를 고치고 새 이름(_고침)으로 저장합니다. 원본은 바뀌지 않아요.'),
-                    el('div.row', { style: 'position: relative; gap: 6px' },
-                        el('button.btn.small.primary', { onclick: guarded(e => pickForm(e.currentTarget)) }, '📂 양식에서 시작'),
-                        el('button.btn.small', { onclick: () => openBlank() }, '📄 빈 문서'),
-                        el('button.btn.small', { onclick: () => pickLocal() }, '💻 내 PC 파일 열기'))),
+                hwpCard,
                 el('h3', { style: 'margin: 20px 0 4px' }, '🤖 AI 로 만들기'),
                 el('p.small', '할 작업을 적으면 업무 폴더에서 관련 파일을 찾아 새 문서를 쓰거나 학교 서식의 칸을 채웁니다. '
                     + 'AI 는 설정 → AI 의 \'업무자료 AI\' 가 맡습니다. 학생 이름·연락처는 가려서 보내고, 답은 이 PC 에서만 원래대로 되돌립니다.'),
                 folderBox, indexInfo,
                 el('div.card', el('h3', '① 할 작업과 참고 파일'), task, itemChip, el('div.row', { style: 'margin: 8px 0' }, findBtn), results),
-                el('div.card', el('h3', '② 학교 서식 (선택)'),
-                    el('p.small', '서식(.hwp · .hwpx · .docx)을 고르면 그 모양 그대로 칸만 채웁니다. 고르지 않으면 새 문서로 만듭니다.'), formBtns, formInfo),
+                formCard,
                 el('div.card', el('h3', '③ 만들기와 만든 문서'), el('div.row', makeBtn), jobLine, outputs)));
             guarded(refresh)();
             renderItemChip();

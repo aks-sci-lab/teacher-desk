@@ -163,6 +163,27 @@ def ai_chat_extract(app, q, body):
         raise ApiError(400, str(e)) from e
 
 
+@api("POST", "/api/ai/chat/extract-path")
+def ai_chat_extract_path(app, q, body):
+    """앱 안 파일 탐색기에서 끌어다 놓거나 첨부한 업무 폴더 파일에서 글자만 뽑아 돌려줌 (0.6.82).
+    색인된 업무 폴더 안 파일만 허용하며, 디스크·DB·로그에 따로 저장하지 않음."""
+    from .. import docs, filetags, sidechat
+    path = text_field(body.get("path"), "파일 경로", 400, True)
+    try:
+        p = filetags.file_path(app.db, app.config["folderdoc_folder"], path)
+    except filetags.TagError as e:
+        raise ApiError(400, str(e)) from e
+    need(p.stat().st_size <= 50 * 1024 * 1024, "파일이 너무 큽니다 (50MB 이하만 첨부할 수 있습니다).")
+    try:
+        raw = p.read_bytes()
+        return sidechat.extract_attachment(p.name, raw)
+    except docs.DocError as e:
+        raise ApiError(400, str(e)) from e
+    except OSError as e:
+        raise ApiError(400, f"파일을 읽지 못했습니다: {e}") from e
+
+
+
 @api("POST", "/api/ai/chat")
 def ai_chat(app, q, body):
     """오른쪽 AI 채팅창의 '지금 화면 같이 보내기'·첨부 파일 참고 (0.6.33 · 0.6.68): 업무자료 AI 로만, 학생 이름 가림."""

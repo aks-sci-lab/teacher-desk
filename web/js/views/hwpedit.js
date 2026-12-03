@@ -12,6 +12,7 @@ import * as S from '../hwp/selection.js';
 import { shrinkHwpx, SHRINK_SIDE } from '../hwp/shrink.js';
 import { loadRhwp, scopeSvgIds, pageSlots, readSlot, writeSlot, slotLabel, charProps, paraProps, indentProps, rulerMarks, rulerProps, pxToPt, PARA_UNIT_PER_PT, applyChar, applyPara, hasMerged, TABLE } from '../hwp/core.js';
 import { toSessionEntry, entryKey, entryToSrc, entryAfterSave, loadSession, saveSession } from '../hwp/session.js';
+import { bindDropZone } from '../filedrag.js';
 
 const COLORS = [['#000000', '검정'], ['#c0392b', '빨강'], ['#1f4e79', '파랑'], ['#00875a', '초록'], ['#7f7f7f', '회색']];
 const editors = new Map();   // 탭 id → 편집기 (AI 채팅창이 지금 탭의 고른 칸을 알게)
@@ -385,6 +386,14 @@ class Editor {
             if (!spyQueued) { spyQueued = true; requestAnimationFrame(() => { spyQueued = false; this.ensureVisiblePages(); this.spy(); }); }
         }, { passive: true });
         this.pane.addEventListener('keydown', e => this.key(e));
+        bindDropZone(this.pane, {
+            accept: '.hwp,.hwpx', acceptDesk: true,
+            onOsFiles: guarded(async ([file]) => {
+                openHwpEditor({ name: file.name, bytes: new Uint8Array(await file.arrayBuffer()) });
+            }),
+            onDeskFile: f => openHwpEditor({ path: f.path, name: f.name }),
+            onReject: msg => toast(msg, 'error'),
+        });
         this.setupIme();
         this.refreshTools();
     }

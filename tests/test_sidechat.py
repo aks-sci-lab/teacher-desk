@@ -278,6 +278,42 @@ class ChatAttachApiTests(unittest.TestCase):
         self.assertEqual(len(m.call_args[1]["attachments"]), 1)
         self.assertEqual(m.call_args[1]["attachments"][0]["name"], "예산표.csv")
 
+    def test_extract_path_for_indexed_work_folder_file(self):
+        import tempfile
+        from pathlib import Path
+        from desk import docwrite, folderdoc
+
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            sub = root / "2026학년도"
+            sub.mkdir()
+            (sub / "예산.txt").write_text("과학실험 예산 45000원\n", encoding="utf-8")
+            (sub / "협의회.docx").write_bytes(docwrite.docx_bytes("과학과 협의회\n실험재료 78000원"))
+            (root.parent / "outside.txt").write_text("바깥 파일", encoding="utf-8")
+
+            prev_folder = self.app.config["folderdoc_folder"]
+            self.app.config.update({"folderdoc_folder": str(root)})
+            try:
+                folderdoc.index_folder(self.app.db, str(root))
+                # 색인된 업무 폴더 파일(.txt·.docx)은 바로 글자 추출 성공
+                st, r = self.req("POST", "/api/ai/chat/extract-path", {"path": "2026학년도/예산.txt"})
+                self.assertEqual(st, 200)
+                self.assertEqual(r["kind"], "텍스트")
+                self.assertIn("45000", r["text"])
+
+                st2, r2 = self.req("POST", "/api/ai/chat/extract-path", {"path": "2026학년도/협의회.docx"})
+                self.assertEqual(st2, 200)
+                self.assertEqual(r2["kind"], "워드")
+                self.assertIn("78000", r2["text"])
+
+                # 경로 이탈·없는 파일은 400 거절
+                st_out, _ = self.req("POST", "/api/ai/chat/extract-path", {"path": "../outside.txt"})
+                self.assertEqual(st_out, 400)
+                st_miss, _ = self.req("POST", "/api/ai/chat/extract-path", {"path": "2026학년도/없는파일.txt"})
+                self.assertEqual(st_miss, 400)
+            finally:
+                self.app.config.update({"folderdoc_folder": prev_folder})
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -2181,3 +2181,35 @@ mark { background: #fff1a8; color: inherit; border-radius: 3px; padding: 0 1px; 
     .fx-preview { position: static; max-height: none; }
 }
 
+/* 0.6.82 파일 끌어다 놓기(드래그 앤 드롭) 첨부 */
+.file-drop-zone {
+    display: flex; flex-direction: column; gap: 3px;
+    padding: 12px 14px; margin: 6px 0;
+    border: 2px dashed var(--line-strong); border-radius: 12px;
+    background: var(--surface-2); color: var(--ink);
+    cursor: pointer; text-align: center;
+    transition: border-color .14s ease, background-color .14s ease, box-shadow .14s ease;
+}
+.file-drop-zone:hover, .file-drop-zone:focus-visible {
+    border-color: var(--accent); background: var(--accent-soft); outline: none;
+}
+.file-drop-zone.drop-active {
+    border-color: var(--accent); background: var(--accent-soft);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent);
+}
+.file-drop-title { font-size: var(--t-sm); font-weight: 700; color: var(--ink); }
+.file-drop-hint { font-size: var(--t-xs); color: var(--muted); }
+.file-drop-picked { margin-top: 4px; font-size: var(--t-xs); font-weight: 700; color: var(--accent); word-break: break-all; }
+.drop-card.drop-active {
+    border-color: var(--accent);
+    background: var(--accent-soft);
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 20%, transparent);
+}
+.pane.drop-active { outline: 3px dashed var(--accent); outline-offset: -4px; }
+#dock.dock-drop-on { outline: 2px dashed var(--accent); outline-offset: -3px; }
+.desk-draggable { cursor: grab; }
+.desk-draggable.dragging { opacity: .55; cursor: grabbing; }
+body.desk-file-dragging #app.dock-float #dock-rail { background: var(--accent-soft); }
+body.desk-file-dragging #app.dock-float #dock-rail .dock-rail-tab { background: var(--accent); color: var(--accent-ink); }
+
+

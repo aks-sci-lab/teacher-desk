@@ -4,6 +4,7 @@ import { icon } from '../icons.js';
 import { el, clear, toast, guarded, todayIso, planDay, thisWeekLabel, addDays, parseIso, modal } from '../ui.js';
 import { registerView, openTab, refreshSide, findTab, emit, on } from '../shell.js';
 import { store } from '../store.js';
+import { createFileDropZone } from '../filedrag.js';
 
 // 시간표 담당용 전체 교체 도구 (사용자가 준 파일, GitHub Pages)
 const WEB_TOOL = 'https://aks-sci-lab.github.io/teacher-desk/timetable/';
@@ -35,9 +36,7 @@ const teacherName = tid => info.teachers.find(t => t.id === tid)?.name || '';
 // ---------------------------------------------------------------- 엑셀 불러오기
 function importBox(after) {
     const words = el('input', { type: 'text', value: (info?.lock_words || ['자율', '동아리', '창체', '봉사']).join(', ') });
-    const file = el('input', { type: 'file', accept: '.xlsx,.xlsm', hidden: true, onchange: guarded(async e => {
-        const f = e.target.files[0];
-        e.target.value = '';
+    const upload = guarded(async f => {
         if (!f) return;
         const buf = new Uint8Array(await f.arrayBuffer());
         let bin = '';
@@ -52,9 +51,22 @@ function importBox(after) {
         toast(`시간표를 불러왔습니다: 선생님 ${res.teachers.length}명 · 수업 ${res.lessons}개 (잠금 ${res.locked}개)`);
         emit('timetable-changed');
         after?.();
-    }) });
+    });
+    const file = el('input', { type: 'file', accept: '.xlsx,.xlsm', hidden: true, onchange: e => {
+        const f = e.target.files[0];
+        e.target.value = '';
+        upload(f);
+    } });
+    const drop = createFileDropZone({
+        input: file,
+        title: info?.loaded ? '다른 시간표 엑셀을 끌어다 놓거나 눌러서 고르기' : '시간표 엑셀을 끌어다 놓거나 눌러서 고르기',
+        hint: '파일 탐색기에서 .xlsx · .xlsm 파일을 바로 끌어다 놓을 수 있어요',
+        accept: '.xlsx,.xlsm',
+        onOsFiles: ([f]) => upload(f),
+        onReject: msg => toast(msg, 'error'),
+    });
     return el('div.tt-import',
-        el('button.btn.primary', { onclick: () => file.click() }, icon('doc'), info?.loaded ? '다른 시간표 엑셀 불러오기' : '시간표 엑셀 불러오기'),
+        drop,
         file,
         el('label.field', el('span', '언제나 잠글 과목 이름 (쉼표로)'), words,
             el('span.hint', '배경색이 있는 칸·가로로 병합된 칸도 잠급니다 (바꿀 수 없음). .xls 는 엑셀에서 .xlsx 로 다시 저장해 주세요.')));

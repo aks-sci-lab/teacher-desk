@@ -7,6 +7,7 @@ import { store } from './store.js';
 import { actionCard } from './aidock-actions.js';
 import { createDocScope } from './aidock-docs.js';
 import { createChatFiles } from './aidock-files.js';
+import { hasFileDrag } from './filedrag.js';
 
 const $ = id => document.getElementById(id);
 const WORK = { local: '이 PC의 LM Studio', claude_cli: 'Claude Code CLI', gemini_cli: 'Gemini CLI', codex_cli: 'Codex CLI',
@@ -22,6 +23,7 @@ const CONV_KEY = 'desk.dock.conv';
 // 0.6.46 한글 편집기가 앞에 있으면 고른 칸을 알려 줌: { label, key, text, empty[], title, context, insert(text), insertByLabel(label, text) }
 let helper = null;
 let helperRender = null;
+let attachDeskFileImpl = null;
 export function setDockHelper(h) { helper = h; helperRender?.(); }
 
 // 편집기 칸 도움 질문 (업무자료 AI 로만 — 문서 글이라서). 답은 [칸에 넣기] 를 눌러야 문서에 들어감
@@ -160,7 +162,12 @@ function build() {
         where.classList.toggle('warn', screen && !s.ai_enabled);
         consentLabel.hidden = screen || !EXTERNAL.has(g);
     };
-    chatFiles = createChatFiles({ dock, question, onChange: refresh, onStatus: msg => { status.textContent = msg; } });
+    chatFiles = createChatFiles({
+        dock, question, onChange: refresh,
+        onStatus: msg => { status.textContent = msg; },
+        onAttach: () => openDock({ hover: false, focus: false }),
+    });
+    attachDeskFileImpl = f => chatFiles.addDeskFile(f);
     withScreen.onchange = () => { remember(withScreen.checked); consent.checked = false; refresh(); };
     withFolder.onchange = () => { remember(withFolder.checked, FOLDER_KEY); consent.checked = false; refresh(); };
     question.addEventListener('input', () => { consent.checked = false; });
@@ -550,16 +557,25 @@ const slide = (() => {
         clearTimeout(closeTimer);
     }
 
-    // 오른쪽 끝 띠: 1초 머물면 열림
+    // 오른쪽 끝 띠: 1초 머물면 열림 · 파일을 끌어오면 바로 열림
     rail.addEventListener('pointerenter', e => {
         if (e.pointerType === 'touch' || shown) return;
         clearTimeout(openTimer);
         openTimer = setTimeout(() => open({ hover: true }), OPEN_DELAY);
     });
     rail.addEventListener('pointerleave', () => clearTimeout(openTimer));
+    const onRailDrag = e => {
+        if (!hasFileDrag(e)) return;
+        e.preventDefault();
+        if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy';
+        open({ hover: true });
+    };
+    rail.addEventListener('dragenter', onRailDrag);
+    rail.addEventListener('dragover', onRailDrag);
     // 창 위에 있는 동안은 기다리고, 나가면 다시 5초
     dock.addEventListener('pointerenter', () => { over = true; clearTimeout(closeTimer); });
     dock.addEventListener('pointerleave', () => { over = false; armClose(); });
+    dock.addEventListener('dragenter', e => { if (hasFileDrag(e)) { over = true; clearTimeout(closeTimer); } });
     dock.addEventListener('pointerdown', engage);
     dock.addEventListener('keydown', engage);
     dock.addEventListener('input', engage);
@@ -596,3 +612,4 @@ const slide = (() => {
 })();
 
 export function openDock(opts = { focus: true }) { slide.open(opts); }
+export function attachDeskFile(file) { slide.open({ hover: false, focus: true }); attachDeskFileImpl?.(file); }
