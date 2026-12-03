@@ -323,6 +323,57 @@ export const TABLE = {
     },
 };
 
+// 사진 넣기 (0.6.91 선생님 "문서 작성에 사진 추가가 안돼"): 본문 줄이면 그 줄 끝에 글자처럼, 표 칸이면 그 칸 안에 칸과 함께 움직이게.
+// 크기는 HWPUNIT(1cm = 2835). 가로 maxWidth 안으로 줄이고 가로세로 비율은 그대로. 사진 바이트는 이 PC 밖으로 나가지 않음.
+export const HU_PER_CM = 2835;
+export const PIC = {
+    EXT: { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/gif': 'gif', 'image/bmp': 'bmp' },
+    // 가로 widthHu 로 맞춘 (가로, 세로)
+    fit(naturalW, naturalH, widthHu) {
+        if (!(naturalW > 0 && naturalH > 0)) throw new Error('사진 크기를 읽지 못했습니다');
+        const w = Math.max(HU_PER_CM / 2, Math.round(widthHu));
+        return { width: w, height: Math.max(HU_PER_CM / 4, Math.round(w * naturalH / naturalW)) };
+    },
+    // 칸에 넣을 수 있는 가로 (칸 너비 px → HWPUNIT, 여백 조금 뺌). 본문이면 null
+    cellMaxWidth(s) {
+        return s.kind === 'cell' && s.cellBox?.w ? Math.floor(s.cellBox.w * PX_TO_HWPUNIT * 0.92) : null;
+    },
+    insert(doc, s, bytes, ext, naturalW, naturalH, widthHu, desc = '') {
+        if (!s) throw new Error('먼저 문서에서 글이나 표 칸을 누르세요');
+        if (!bytes?.length) throw new Error('사진 파일이 비어 있습니다');
+        const { width, height } = PIC.fit(naturalW, naturalH, Math.min(widthHu, PIC.cellMaxWidth(s) ?? widthHu));
+        // 엔진은 '원래 크기'(픽셀 × 75)보다 크게 넣으면 그림을 잘라 낸 것으로 기록해서, 원래 크기를 넣는 크기와 같게 알려 줌
+        const nw = Math.max(1, Math.round(width / PX_TO_HWPUNIT)), nh = Math.max(1, Math.round(height / PX_TO_HWPUNIT));
+        if (s.kind === 'para') {
+            const r = check(doc.insertPicture(s.sec, s.para, doc.getParagraphLength(s.sec, s.para), '', bytes, width, height, nw, nh, ext, desc));
+            // 기본은 쪽 맨 위 왼쪽에 떠 있는 그림이라 글자처럼 그 줄에 붙임
+            check(doc.setPictureProperties(s.sec, r.paraIdx, r.controlIdx, J({ treatAsChar: true })));
+            return r;
+        }
+        if (s.kind === 'cell') {
+            const i = Number.isInteger(s.cellPara) ? s.cellPara : 0;
+            return check(doc.insertPictureInCell(s.sec, s.para, 0, J(cellParaPath(s, i)), bytes, width, height, nw, nh, ext, desc));
+        }
+        throw new Error('이 자리에는 사진을 넣을 수 없어요. 본문 줄이나 표 칸을 누르세요');
+    },
+    // 커서 자리(caret.js 의 { sec, para, off, cell })에 넣고 새 커서 자리를 돌려 줌 (붙여넣기용)
+    // cellWidthPx: 표 칸 안이면 그 칸 너비(px, 모르면 생략)
+    insertAt(doc, pos, bytes, ext, naturalW, naturalH, widthHu, desc = '', cellWidthPx = null) {
+        if (!pos) throw new Error('먼저 문서에서 사진 넣을 자리를 누르세요');
+        if (!bytes?.length) throw new Error('사진 파일이 비어 있습니다');
+        const cap = pos.cell && cellWidthPx ? Math.floor(cellWidthPx * PX_TO_HWPUNIT * 0.92) : null;
+        const { width, height } = PIC.fit(naturalW, naturalH, Math.min(widthHu, cap ?? widthHu));
+        const nw = Math.max(1, Math.round(width / PX_TO_HWPUNIT)), nh = Math.max(1, Math.round(height / PX_TO_HWPUNIT));
+        if (!pos.cell) {
+            const r = check(doc.insertPicture(pos.sec, pos.para, pos.off, '', bytes, width, height, nw, nh, ext, desc));
+            check(doc.setPictureProperties(pos.sec, r.paraIdx, r.controlIdx, J({ treatAsChar: true })));
+            return { ...pos };   // 글자 자리 번호는 그림을 세지 않으므로 그대로 (엔진이 주는 logicalOffset 은 그림을 센 번호라 쓰면 한 글자 건너뜀)
+        }
+        check(doc.insertPictureInCell(pos.sec, pos.cell.pp, pos.off, J(pos.cell.path), bytes, width, height, nw, nh, ext, desc));
+        return { ...pos };
+    },
+};
+
 // ---- rhwp 불러오기: 글루(rhwp.js)는 앱 안 web/vendor, 28MB WASM 은 jsdelivr 에서 받아 지문(SHA-256) 확인 뒤 씀 ----
 export const RHWP_VERSION = '0.9.1';
 export const RHWP_WASM_URL = `https://cdn.jsdelivr.net/npm/@rhwp/core@${RHWP_VERSION}/rhwp_bg.wasm`;

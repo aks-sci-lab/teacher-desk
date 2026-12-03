@@ -10,11 +10,34 @@ import { setDockHelper } from '../aidock.js';
 import * as C from '../hwp/caret.js';
 import * as S from '../hwp/selection.js';
 import { shrinkHwpx, SHRINK_SIDE } from '../hwp/shrink.js';
-import { loadRhwp, scopeSvgIds, pageSlots, readSlot, writeSlot, slotLabel, charProps, paraProps, indentProps, rulerMarks, rulerProps, pxToPt, PARA_UNIT_PER_PT, applyChar, applyPara, hasMerged, TABLE } from '../hwp/core.js';
+import { loadRhwp, scopeSvgIds, pageSlots, readSlot, writeSlot, slotLabel, charProps, paraProps, indentProps, rulerMarks, rulerProps, pxToPt, PARA_UNIT_PER_PT, applyChar, applyPara, hasMerged, TABLE, PIC, HU_PER_CM } from '../hwp/core.js';
 import { toSessionEntry, entryKey, entryToSrc, entryAfterSave, loadSession, saveSession } from '../hwp/session.js';
 import { bindDropZone } from '../filedrag.js';
 
 const COLORS = [['#000000', '검정'], ['#c0392b', '빨강'], ['#1f4e79', '파랑'], ['#00875a', '초록'], ['#7f7f7f', '회색']];
+// 사진 파일 → { bytes, ext, w, h, note }. 한글이 읽는 png·jpg·gif·bmp 는 그대로(줄이기를 켰고 큰 것만 jpg 로 줄임), 그 밖(webp 등)은 png 로 바꿈
+async function readPicture(file, shrink) {
+    const type = file.type || '';
+    const raw = new Uint8Array(await file.arrayBuffer());
+    let bmp;
+    try { bmp = await createImageBitmap(file); } catch { throw new Error('사진을 읽지 못했어요. png·jpg·gif·bmp·webp 파일인지 확인하세요.'); }
+    const w = bmp.width, h = bmp.height;
+    const native = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/gif': 'gif', 'image/bmp': 'bmp' }[type];
+    const big = Math.max(w, h) > 1600 || raw.length > 1.5 * 1024 * 1024;
+    if (native && !(shrink && big && native !== 'gif')) { bmp.close?.(); return { bytes: raw, ext: native, w, h, note: `${w}×${h}` }; }
+    const k = shrink ? Math.min(1, 1600 / Math.max(w, h)) : 1, cw = Math.max(1, Math.round(w * k)), ch = Math.max(1, Math.round(h * k));
+    const c = document.createElement('canvas');
+    c.width = cw; c.height = ch;
+    const g = c.getContext('2d');
+    const asJpg = shrink && native !== 'png' || (shrink && big);
+    if (asJpg) { g.fillStyle = '#fff'; g.fillRect(0, 0, cw, ch); }   // 투명한 곳은 흰색 (jpg 는 투명이 없음)
+    g.drawImage(bmp, 0, 0, cw, ch);
+    bmp.close?.();
+    const blob = await new Promise(r => c.toBlob(r, asJpg ? 'image/jpeg' : 'image/png', 0.85));
+    if (!blob) throw new Error('사진을 바꾸지 못했어요.');
+    return { bytes: new Uint8Array(await blob.arrayBuffer()), ext: asJpg ? 'jpg' : 'png', w: cw, h: ch, note: `${cw}×${ch}${k < 1 ? ', 줄여서' : ''}` };
+}
+
 const editors = new Map();   // 탭 id → 편집기 (AI 채팅창이 지금 탭의 고른 칸을 알게)
 let seq = 0;
 const openIds = new Map();   // 파일 키 → 탭 id
@@ -366,6 +389,8 @@ class Editor {
                 fmt('merge', '셀 합치기', 'F5 → M', s => TABLE.mergeRight(this.doc, s), { need: needCell, tip: '고른 칸과 오른쪽 칸을 하나로' }),
                 tile('table', '표 만들기', 'Ctrl+M', () => this.tableDialog(), { need: needPara, tip: '고른 본문 줄 끝에 새 표' })),
                 this.tableNote = el('p.hwp-note')),
+            grp('사진', '', el('div.hwp-tools',
+                tile('🖼', '사진 넣기', '', () => this.pictureDialog(), { need: needSlot, tip: '고른 본문 줄 끝 또는 고른 표 칸 안에 사진 넣기 (png·jpg·gif·bmp)' }))),
             el('details.hwp-slots', { open: true }, el('summary', '색인', el('span.muted', ' — 누르면 그 자리로 (문서를 누르면 그 자리에 커서)')), this.findBox, this.list),
             el('details.hwp-keys', el('summary', '⌨ 한글 단축키'), ...KEYS.map(([g, rows]) => el('div', el('b', g),
                 el('dl', ...rows.flatMap(([k, d]) => [el('dt', el('kbd', k)), el('dd', d)]))))));
@@ -621,6 +646,33 @@ class Editor {
             if (pct && +line.value && +line.value !== Math.round(p.lineSpacing)) props.lineSpacing = +line.value;
             if (Object.keys(props).length) this.tool(x => applyPara(this.doc, x, props));
         });
+    }
+
+    // 사진 넣기 (0.6.91): 파일 고르기 + 가로 크기(cm). 큰 사진은 줄여서(긴 변 1600px) 넣어 파일 용량이 커지지 않게
+    pictureDialog() {
+        this.flushTyping();
+        const s = this.curSlot();
+        if (!s) return toast('먼저 문서에서 사진 넣을 본문 줄이나 표 칸을 누르세요.');
+        if (s.kind !== 'para' && s.kind !== 'cell') return toast('이 자리에는 사진을 넣을 수 없어요. 본문 줄이나 표 칸을 누르세요.');
+        const cap = PIC.cellMaxWidth(s);
+        const maxCm = cap ? Math.max(1, Math.floor(cap / HU_PER_CM * 10) / 10) : 16;
+        const file = el('input', { type: 'file', accept: 'image/png,image/jpeg,image/gif,image/bmp,image/webp' });
+        const width = el('input', { type: 'number', min: 1, max: maxCm, step: 0.5, value: Math.min(8, maxCm) });
+        const small = el('input', { type: 'checkbox', checked: true });
+        this.dialog('사진 넣기', el('div.hwp-dlg-body',
+            el('label.hwp-field', el('span', '사진 파일'), file),
+            el('label.hwp-field', el('span', '가로 (cm)'), width),
+            el('label.hwp-field', el('span', '용량 줄이기'), el('span', small, ' 큰 사진은 긴 변 1600픽셀로 줄여서 넣기')),
+            el('p.hwp-note', s.kind === 'cell' ? `표 칸 안에 넣어요 (칸 너비 안으로 줄어듭니다, 최대 약 ${maxCm}cm).` : '고른 본문 줄 끝에 글자처럼 들어가요. 세로는 비율대로 정해져요.')),
+            async () => {
+                const f = file.files[0];
+                if (!f) { toast('사진 파일을 고르세요.'); return false; }
+                if (f.size > 30 * 1024 * 1024) { toast('사진이 너무 커요 (30MB 까지).'); return false; }
+                const img = await readPicture(f, small.checked);
+                const cm = Math.min(maxCm, Math.max(1, +width.value || 8));
+                this.tool(x => PIC.insert(this.doc, x, img.bytes, img.ext, img.w, img.h, cm * HU_PER_CM, f.name.replace(/\.[^.]+$/, '')));
+                toast(`사진을 넣었어요 (${img.note}). 저장하면 문서에 들어갑니다.`, 'ok');
+            });
     }
 
     tableDialog() {
@@ -1335,8 +1387,10 @@ class Editor {
         });
         ime.addEventListener('paste', e => {
             const t = e.clipboardData?.getData('text/plain');
+            const img = [...(e.clipboardData?.files || [])].find(f => /^image\//.test(f.type));
             e.preventDefault();
             if (t) this.typeText(t);
+            else if (img) guarded(() => this.pastePicture(img))();   // 캡처·복사한 그림만 있을 때 (글도 같이 있으면 글이 먼저)
         });
         ime.addEventListener('copy', e => {
             if (!this.hasSel()) return;
@@ -1591,6 +1645,21 @@ class Editor {
         this.readComposeStyle();
         this.drawSelection();
         this.drawCaret(true);
+    }
+
+    // 붙여넣기(Ctrl+V)로 사진 넣기 (0.6.91): 커서가 있는 그 자리에. 크기는 가로 8cm 안(칸이면 칸 안으로), 큰 사진은 줄여서
+    async pastePicture(file) {
+        if (!this.caret || !this.doc) return toast('먼저 문서에서 사진 넣을 자리를 누르세요.');
+        const img = await readPicture(file, true);
+        const hadSel = this.hasSel();
+        const a = this.anchor, b = this.caret;
+        if (hadSel) { this.anchor = null; this.drawSelection(); }
+        const cellW = this.caret.cell ? (this.slotOf(this.caret)?.cellBox?.w ?? null) : null;
+        this.caretEdit(p => {
+            if (hadSel) p = S.deleteSelection(this.doc, a, b) || p;
+            return PIC.insertAt(this.doc, p, img.bytes, img.ext, img.w, img.h, Math.min(8 * HU_PER_CM, img.w * 75), file.name?.replace(/\.[^.]+$/, '') || '붙여넣은 사진', cellW);
+        });
+        toast(`사진을 붙여넣었어요 (${img.note}).`, 'ok');
     }
 
     typeText(t) {
