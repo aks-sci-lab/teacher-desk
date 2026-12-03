@@ -8,6 +8,7 @@
 - 브리핑·검색은 제목과 요약까지, 원문·파일은 단추나 '원문 n'·'파일 n' 으로 달라고 할 때만 (사용자 결정 2026-10-28).
 """
 
+import json
 from .tg.common import *  # noqa: F401,F403  (예전처럼 desk.telegram.HELP 등으로도 씀)
 from .tg.menu import MenuMixin
 from .tg.dialog import DialogMixin
@@ -15,6 +16,16 @@ from .tg.timetable import TimetableMixin
 from .tg.docs import DocsMixin
 from .tg.cool import CoolMixin
 from .tg.notify import NotifyMixin
+
+
+def retry_after_seconds(err, default=15, low=1, high=120):
+    """429 응답 본문 {"parameters": {"retry_after": 초}} 에서 기다릴 시간. 못 읽으면 기본값, 1~120초로 맞춤."""
+    try:
+        sec = json.loads(err.read().decode("utf-8", "replace"))["parameters"]["retry_after"]
+        sec = int(sec)
+    except Exception:
+        sec = default
+    return max(low, min(high, sec))
 
 
 class Bot(MenuMixin, DialogMixin, TimetableMixin, DocsMixin, CoolMixin, NotifyMixin):
@@ -685,6 +696,12 @@ class Bot(MenuMixin, DialogMixin, TimetableMixin, DocsMixin, CoolMixin, NotifyMi
                         self.db.log("텔레그램 409 Conflict: 같은 봇 토큰을 쓰는 업무 데스크가 다른 곳에서도 켜져 있습니다. "
                                     "한 곳만 남기세요 (개발 폴더에는 토큰을 넣지 않습니다)", "warn")
                     self.stop_event.wait(8)
+                    continue
+                if e.code == 429:   # 너무 자주 물음: 텔레그램이 알려 준 시간(retry_after)만큼 쉬었다가 다시 (없으면 15초, 1~120초)
+                    wait = retry_after_seconds(e)
+                    self.status = f"오류: 요청이 너무 많아 {wait}초 쉼 (429)"
+                    self.note_error(e)
+                    self.stop_event.wait(wait)
                     continue
                 self.status = f"오류: HTTP {e.code} {str(e.reason)[:40]}"   # 텔레그램의 상태 문구(Bad Request 등)
                 self.note_error(e)

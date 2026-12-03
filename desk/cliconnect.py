@@ -46,8 +46,12 @@ LOGIN_GUIDE = {
                   "로그인하고 [Authorize(허용)]를 누르세요. 끝나면 검은 창은 닫아도 됩니다.",
     "gemini_cli": "검은 창에서 'Login with Google(구글로 로그인)' 을 고르면 브라우저가 열립니다. "
                   "구글 계정으로 로그인하세요. 끝나면 검은 창은 닫아도 됩니다.",
-    "codex_cli": "브라우저가 열리면 ChatGPT 계정으로 로그인하세요. 끝나면 검은 창이 저절로 닫힙니다.",
+    "codex_cli": "아래 [브라우저에서 로그인 열기]를 누르고 ChatGPT 계정으로 로그인하세요. "
+                 "'Signed in(로그인됨)' 화면이 나오면 끝입니다 (검은 창은 띄우지 않습니다).",
 }
+# 0.6.102 Codex 로그인 주소 (이 모양만 화면에 넘김)
+CODEX_LOGIN_URL = re.compile(r"https://auth\.openai\.com/oauth/authorize\?[^\s\"'<>]+")
+LOGIN_WAIT = 10 * 60
 ANSI = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
 
 
@@ -71,7 +75,9 @@ def extra_path():
 
 
 def env():
-    e = {**os.environ, "NO_COLOR": "1"}
+    # 0.6.102 GEMINI_CLI_TRUST_WORKSPACE: 새 Gemini CLI 는 '믿는 폴더' 가 아니면 화면 없이 부를 때 바로 멈춤(종료 코드 55).
+    # 업무 데스크는 매번 비어 있는 임시 폴더에서 부르므로(학교 자료를 못 보게) 그 폴더만 믿는다고 알려 줌
+    e = {**os.environ, "NO_COLOR": "1", "GEMINI_CLI_TRUST_WORKSPACE": "true"}
     more = extra_path()
     if more:
         e["PATH"] = os.pathsep.join(more + [e.get("PATH", "")])
@@ -81,6 +87,18 @@ def env():
 def logged_in(provider):
     home = Path(os.path.expanduser("~"))
     return any((home / a / b).is_file() for a, b in LOGIN_FILES[provider])
+
+
+def login_at(provider):
+    """로그인 기록 파일이 마지막으로 바뀐 때 (없으면 0). 0.6.102 [로그인 다시] 가 새로 로그인했는지 알아챔."""
+    home = Path(os.path.expanduser("~"))
+    times = []
+    for a, b in LOGIN_FILES[provider]:
+        try:
+            times.append((home / a / b).stat().st_mtime)
+        except OSError:
+            pass
+    return max(times, default=0)
 
 
 def find_npm():
@@ -98,6 +116,7 @@ def status():
         path = cliai.find(provider)
         out.append({"provider": provider, "name": name, "label": label, "url": url,
                     "installed": bool(path), "logged_in": bool(path) and logged_in(provider),
+                    "login_at": login_at(provider) if path else 0,
                     "guide": LOGIN_GUIDE[provider]})
     return out
 
@@ -246,11 +265,64 @@ def login_command(provider, path):
     return [path]   # Claude Code·Gemini CLI 는 처음 켜면 로그인부터 묻습니다
 
 
+_codex = {"proc": None, "url": "", "lock": threading.Lock()}
+
+
+def _codex_login(path, wait=15.0, popen=None):
+    """0.6.102 Codex 로그인: 검은 창 대신 숨겨서 켜고, 찍어 주는 로그인 주소를 화면에 넘김.
+    검은 창으로 켜면 브라우저가 저절로 안 열리는 PC 가 있고, 창의 긴 주소는 여러 줄로 잘려 복사하기 어려움.
+    Codex 는 로그인이 끝날 때까지 이 PC 의 1455 번 자리에서 기다리므로 프로세스를 10분 동안 살려 둠."""
+    popen = popen or subprocess.Popen
+    cwd = home_dir() / "login"
+    cwd.mkdir(parents=True, exist_ok=True)
+    with _codex["lock"]:
+        old = _codex["proc"]
+        if old is not None and old.poll() is None:
+            cliai._kill_tree(old)   # 앞 로그인이 1455 번 자리를 잡고 있으면 새 로그인이 실패함
+        _codex["url"] = ""
+        proc = popen([path, "login"], cwd=str(cwd), env=env(), stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                     stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace",
+                     creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        _codex["proc"] = proc
+    found = threading.Event()
+
+    def read():
+        for line in proc.stdout:
+            m = CODEX_LOGIN_URL.search(ANSI.sub("", line))
+            if m and not found.is_set():
+                _codex["url"] = m.group(0)
+                found.set()
+        found.set()
+
+    def stop_later():
+        try:
+            proc.wait(timeout=LOGIN_WAIT)
+        except subprocess.TimeoutExpired:
+            cliai._kill_tree(proc)
+        except OSError:
+            pass
+
+    threading.Thread(target=read, daemon=True, name="codex-login-read").start()
+    threading.Thread(target=stop_later, daemon=True, name="codex-login-stop").start()
+    found.wait(wait)
+    return _codex["url"]
+
+
 def open_login(provider):
-    """보이는 검은 창으로 그 CLI 의 로그인을 시작 (브라우저 로그인은 선생님이)."""
+    """보이는 검은 창으로 그 CLI 의 로그인을 시작 (브라우저 로그인은 선생님이).
+    Codex 는 숨겨서 켜고 로그인 주소를 돌려 줌 (화면에 [브라우저에서 로그인 열기] 단추)."""
     path = cliai.need(provider)
     if os.name != "nt":
         raise ai.AIError("로그인 창은 Windows 에서만 열 수 있습니다.")
+    if provider == "codex_cli":
+        try:
+            url = _codex_login(path)
+        except OSError:
+            raise ai.AIError("Codex CLI 로그인을 시작하지 못했습니다.") from None
+        if not url:
+            raise ai.AIError("Codex CLI 가 로그인 주소를 알려 주지 않았습니다. 잠시 뒤 [연결]을 다시 누르세요.")
+        applog.event("ai", "CLI 로그인 시작", cli="codex")
+        return {"guide": LOGIN_GUIDE[provider], "url": url, "window": False}
     cwd = home_dir() / "login"   # 업무 데스크 폴더가 아닌 빈 폴더에서 (CLI 가 학교 자료를 보지 않게)
     cwd.mkdir(parents=True, exist_ok=True)
     try:
@@ -259,7 +331,7 @@ def open_login(provider):
     except OSError:
         raise ai.AIError(f"{cliai.TOOLS[provider][1]} 로그인 창을 열지 못했습니다.") from None
     applog.event("ai", "CLI 로그인 창", cli=cliai.TOOLS[provider][0])
-    return {"guide": LOGIN_GUIDE[provider]}
+    return {"guide": LOGIN_GUIDE[provider], "window": True}
 
 
 def verify(provider, model=""):

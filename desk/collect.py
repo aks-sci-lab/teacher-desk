@@ -667,7 +667,19 @@ class Collector:
         self.db, self.config, self.notify = db, config, notify
         self.lock = threading.Lock()
         self.last_watch_errors = set()
+        self.logged_errors = {}   # 0.6.98 같은 경고(숫자만 다른 것 포함)는 하루 한 번만 기록: {모양: 날짜}
 
+
+    def _first_today(self, errors):
+        """오늘 처음 보는 모양의 경고만 남김 (앱을 다시 켜면 다시 한 번 기록)."""
+        today = datetime.now().strftime("%Y-%m-%d")
+        out = []
+        for e in errors:
+            k = error_shape(e)
+            if self.logged_errors.get(k) != today:
+                self.logged_errors[k] = today
+                out.append(e)
+        return out
     def run(self, reason="manual", slot_keys=()):
         from .cloudsync import paused
         if paused():   # 다른 PC 가 쓰는 중(드라이브 읽기 전용, 0.5.96): 이 PC 에서는 수집하지 않음
@@ -712,8 +724,10 @@ class Collector:
             if reason == "watch":
                 errors = [e for e in errors if e not in self.last_watch_errors]
                 self.last_watch_errors = set(stats["errors"])
-            from . import applog   # 0.6.15 사용 기록: 수집마다 걸린 시간·건수 (실시간 감시는 새 자료·오류가 있을 때만)
-            if reason != "watch" or stats["items"] or stats["errors"]:
+            if reason in ("watch", "schedule"):   # 0.6.98 없는 폴더·껍데기 파일 경고가 1분마다 쌓이지 않게 (직접 누른 수집은 늘 기록)
+                errors = self._first_today(errors)
+            from . import applog   # 0.6.15 사용 기록: 수집마다 걸린 시간·건수 (실시간 감시는 새 자료·새 오류가 있을 때만)
+            if reason not in ("watch", "schedule") or stats["items"] or errors:
                 applog.event("collect", f"수집({label})", "warn" if stats["errors"] else "info",
                              ms=(time.monotonic() - started) * 1000, items=stats["items"], events=stats["events"],
                              deadlines=stats["deadlines"], errors=len(stats["errors"]) or None, sources=",".join(stats["sources"]))
@@ -729,6 +743,11 @@ class Collector:
             return stats
         finally:
             self.lock.release()
+
+
+def error_shape(msg):
+    """경고의 '모양': 숫자만 다른 같은 경고(파일 3개·4개 …)를 같은 것으로 봄."""
+    return re.sub(r"\d+", "#", msg)
 
 
 def diagnose(folder, limit=200):
