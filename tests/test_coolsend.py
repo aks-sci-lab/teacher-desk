@@ -528,19 +528,46 @@ class CoolQueueTests(TelegramBase):
         self.assertIn("대기해 두었습니다", self.fake.sent[-1]["text"])
         return self.buttons()[0]["callback_data"]
 
-    def test_real_like_ui_stops_before_opening_when_locked(self):
-        """0.6.134: 실제 WinUI.require 는 잠금으로 멈추지 않음(0.6.110) → fill 이 잠금을 보고 아무것도 열지 않고 Locked.
-        대기 쪽지도 잠금이 풀릴 때까지 시작하지 않음(자동 일의 ready() 는 잠금 중에도 참이라 따로 봄)."""
+    def real_like_locked(self, body_goes_in):
+        """실제 WinUI 처럼 require 가 잠금으로 멈추지 않는 가짜(0.6.110~). 잠긴 동안 본문이 들어가는지는 body_goes_in."""
         self.ui.require = lambda allow_locked=False: None
-        self.ui.ready = lambda: True
+        self.ui.ready = lambda: True   # 자동 일의 ready() 는 잠금 중에도 참
+        orig = self.ui.paste_body
+        closed = []
+
+        def paste(compose, body):
+            if self.ui.locked and not body_goes_in:
+                raise coolsend.BodyEmpty("본문 칸에 글이 들어가지 않아 보내지 않았습니다.", left_open=True)
+            return orig(compose, body)
+        self.ui.paste_body = paste
+        orig_close = self.ui.close_compose
+        self.ui.close_compose = lambda c: closed.append(c) or orig_close(c)
+        return closed
+
+    def test_locked_and_body_stays_empty_closes_window_then_waits(self):
+        """0.6.135: 잠겨 있어도 해 봄 → 본문이 하나도 안 들어가면 글이 없는 그 창을 닫고 대기,
+        대기 쪽지는 잠금이 풀릴 때까지 다시 해 보지 않음."""
+        closed = self.real_like_locked(body_goes_in=False)
         self.queue_one()
-        self.assertFalse(any(c[0] == "open" for c in self.ui.calls if isinstance(c, tuple)))
-        self.assertEqual(self.ui.open, [])
-        self.assertEqual(self.bot.flush_cool_queue(), 1)
+        self.assertEqual(len(closed), 1)              # 글이 없는 이 앱의 창은 닫음
         self.assertEqual(self.ui.sent, [])
+        self.assertIn("본문을 넣지 못했습니다", self.fake.sent[-1]["text"])
+        self.assertEqual(self.bot.flush_cool_queue(), 1)   # 아직 잠김: 창을 또 열지 않음
+        self.assertEqual(len(closed), 1)
         self.ui.locked = False
         self.assertEqual(self.bot.flush_cool_queue(), 0)
         self.assertEqual(self.ui.sent[0]["body"], "내일 회의 3시")
+
+    def test_locked_but_body_goes_in_sends_now(self):
+        """잠긴 채로도 본문이 들어가면 바로 보냄 (잠금은 풀지 않음)."""
+        closed = self.real_like_locked(body_goes_in=True)
+        self.ui.locked = True
+        self.bot.handle_update(msg("쪽지 이영희 내일 회의 3시"))
+        self.assertIn("잠긴 채로 보내 보고", self.fake.sent[-1]["text"])
+        self.bot.handle_update(press(self.buttons()[0]["callback_data"]))
+        self.assertEqual(self.ui.sent[0]["body"], "내일 회의 3시")
+        self.assertEqual(closed, [])
+        self.assertEqual(self.bot.cool_queue, [])
 
     def test_locked_send_waits_then_sends_when_unlocked_and_idle(self):
         self.queue_one()

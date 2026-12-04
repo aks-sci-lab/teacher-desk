@@ -51,6 +51,9 @@ CLOSE_WAIT = 60.0                    # 닫기를 보낸 뒤 끝나기를 기다�
 LAUNCH_WAIT = 20.0                   # 켠 뒤 프로세스가 보이기를 기다리는 시간 (초)
 TICK = 30                            # 몇 초마다 살펴볼지
 A11Y_SWITCH = "--force-renderer-accessibility"   # 0.6.125 쿨메신저 안 크롬(CEF 91) 접근성 켜기 (본문 넣기에 필요)
+# 켤 때 붙이는 옵션. 0.6.135 조사: 크롬의 '잠금·모니터 꺼짐 때 가려진 창으로 보기'(CalculateNativeWinOcclusion)는 쿨메신저(CEF)가
+# 이미 끄고 켬(학교 PC 2026-12-04 프로세스 명령줄 읽기: 하위 프로세스 모두 --disable-features=CalculateNativeWinOcclusion) → 더 붙이지 않음
+LAUNCH_SWITCHES = (A11Y_SWITCH,)
 RESTART_OFF_WAIT = 40.0              # [쿨메신저 다시 켜기]: 꺼지기를 기다리는 시간 (초)
 RESTART_ON_WAIT = 120.0              # 다시 켠 뒤 로그인·메인 창을 기다리는 시간 (초)
 
@@ -367,7 +370,7 @@ class CoolPower:
             return self._done(state, "start", now, "쿨메신저 실행 파일을 이 PC 에서 찾지 못해 켜지 않았습니다. "
                               "쿨메신저를 한 번 직접 켜 두면 다음부터 그 위치를 기억합니다.", "warn", tell=mark, mark=mark)
         try:
-            self.ui.launch(exe, A11Y_SWITCH)
+            self.ui.launch(exe, *LAUNCH_SWITCHES)
         except OSError as e:
             return self._done(state, "start", now, f"쿨메신저를 켜지 못했습니다 ({type(e).__name__}).", "warn", tell=mark, mark=mark)
         end = time.monotonic() + LAUNCH_WAIT
@@ -571,7 +574,7 @@ def restart_with_a11y(power=None, ui=None, sleep=time.sleep, wait_off=RESTART_OF
             if not exe:
                 return False, "쿨메신저가 꺼져 있고 실행 파일도 찾지 못했습니다. PC 에서 쿨메신저를 직접 켜 주세요."
         try:
-            power.launch(exe, A11Y_SWITCH)
+            power.launch(exe, *LAUNCH_SWITCHES)
         except OSError as e:
             return False, f"쿨메신저를 다시 켜지 못했습니다 ({type(e).__name__}). PC 에서 쿨메신저를 직접 켜 주세요."
         if not _wait(lambda: _main_ready(ui), wait_on, sleep):
