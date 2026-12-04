@@ -1,5 +1,6 @@
 import { h } from '../dom.js';
 import { countChars } from '../sheet.js';
+import { guardPaste, noticeBar } from '../guard.js';
 
 export function mount(item, ctx) {
     const ta = h('textarea', {
@@ -13,7 +14,10 @@ export function mount(item, ctx) {
         cnt.textContent = `${n}자${hint ? ` · ${hint}` : ''}`;
         cnt.classList.toggle('ok', !!item.min && n >= item.min);
     };
+    const note = noticeBar();
+    if (item.noPaste) guardPaste(ta, { onPaste: () => ctx.noteTrace('pa'), onBig: () => ctx.noteTrace('big'), notice: note.show });
     ta.addEventListener('input', () => { paint(); ctx.set(item.id, ta.value); });
     paint();
-    return h('div', { class: 'lines' }, item.ex ? h('p', { class: 'ex' }, `예) ${item.ex}`) : null, ta, h('div', { class: 'lines-foot' }, cnt));
+    return h('div', { class: 'lines' }, item.ex ? h('p', { class: 'ex' }, `예) ${item.ex}`) : null, ta,
+        h('div', { class: 'lines-foot' }, note.el, cnt));
 }

@@ -1,15 +1,20 @@
 // 수행평가 쪽 JSON(v:1) 읽기·검사·진행률.
 // EvalAI 45.0 의 S.design.sheet(pages → acts → items, el=채점 요소, kind lines/box/table)를 넓혀 쓴다.
 //   옛 kind: lines(줄 칸) → 서술, box(빈 상자) → 그리기, table → 표
-//   새 kind: info(안내 글·그림) choice(선택형) sort(분류 끌어 놓기) photo(사진 올리기) ai(AI 질문 칸) submit(제출)
+//   새 kind: info(안내 글·그림) choice(선택형) sort(분류 끌어 놓기) photo(사진 올리기) ai(AI 대화 과제) submit(제출)
+// 평가 기본 형식 = 학생도 AI 를 쓰고 그 질문(프롬프트)을 평가: ai 칸이 질문마다 시각·걸린 시간·붙여넣기 시도·긴 입력을 남기고,
+// 쪽 전체는 화면을 벗어난 횟수·붙여넣기 시도를 남긴다(trace). 이 기록은 교사가 '확인할 것'으로 보는 참고용이다.
 // 이 파일은 화면(document)을 쓰지 않는다 → node 에서 그대로 시험한다.
 
 export const SHEET_VERSION = 1;
+export const BIG_INPUT = 20; // 한글 조합이 아닌데 한 번에 이만큼 넘게 들어오면 '긴 입력'
 export const KINDS = ['info', 'lines', 'choice', 'table', 'sort', 'photo', 'draw', 'ai', 'submit'];
 // 답을 받는 문항(진행률에 셈). info·ai·submit 은 안 셈.
-export const ANSWER_KINDS = ['lines', 'choice', 'table', 'sort', 'photo', 'draw'];
+export const ANSWER_KINDS = ['lines', 'choice', 'table', 'sort', 'photo', 'draw', 'ai'];
 const KIND_ALIAS = { box: 'draw' };
 const IMG_RE = /^data:image\/(png|jpe?g|gif|webp);base64,[A-Za-z0-9+/=]+$/;
+
+export const DEFAULT_RULES = { noPaste: true, noCopy: true };
 
 const str = (v, d = '') => (typeof v === 'string' ? v : v === null || v === undefined ? d : String(v));
 const strList = (v) => (Array.isArray(v) ? v.map((x) => str(x)).filter((x) => x !== '') : []);
@@ -22,7 +27,7 @@ export function safeImage(src) {
     return typeof src === 'string' && src.length < 4_000_000 && IMG_RE.test(src) ? src : '';
 }
 
-export function normalizeItem(raw, auto) {
+export function normalizeItem(raw, auto, rules = DEFAULT_RULES) {
     const r = raw && typeof raw === 'object' ? raw : {};
     let kind = KIND_ALIAS[r.kind] || r.kind;
     if (!KINDS.includes(kind)) kind = 'info';
@@ -43,6 +48,7 @@ export function normalizeItem(raw, auto) {
         it.max = num(r.max, 2000, 10, 20000);
         if (it.min > it.max) it.min = it.max;
         it.ph = str(r.ph);
+        it.noPaste = r.noPaste === undefined ? rules.noPaste : r.noPaste === true;
     } else if (kind === 'choice') {
         it.opts = strList(r.opts);
         it.multi = r.multi === true;
@@ -54,6 +60,7 @@ export function normalizeItem(raw, auto) {
         it.rows = it.rows.slice(0, 40);
         it.given = Array.isArray(r.given) ? r.given.map((row) => (Array.isArray(row) ? row.map((c) => str(c)) : [])) : [];
         it.wide = true;
+        it.noPaste = r.noPaste === undefined ? rules.noPaste : r.noPaste === true;
     } else if (kind === 'sort') {
         it.cards = strList(r.cards);
         it.bins = strList(r.bins);
@@ -64,8 +71,17 @@ export function normalizeItem(raw, auto) {
         it.ratio = num(r.ratio * 100, 60, 25, 150) / 100; // 높이 ÷ 너비
         it.wide = true;
     } else if (kind === 'ai') {
+        // AI 대화 과제: goal(과제 목표) role(AI 역할, 학생에게 한 줄) limit(질문 횟수 한도) minAsk(최소 질문 수) qMin·qMax(질문 글자 수)
         it.limit = num(r.limit, 5, 1, 50);
+        it.minAsk = num(r.minAsk, 0, 0, it.limit);
+        it.qMax = num(r.qMax, 300, 20, 2000);
+        it.qMin = Math.min(num(r.qMin, 0, 0, 2000), it.qMax);
+        it.goal = str(r.goal);
+        it.role = str(r.role);
         it.ph = str(r.ph);
+        it.wide = true;
+        it.noPaste = r.noPaste === undefined ? rules.noPaste : r.noPaste === true;
+        it.noCopy = r.noCopy === undefined ? rules.noCopy : r.noCopy === true;
     } else if (kind === 'submit') {
         it.text = str(r.text);
     }
@@ -76,6 +92,8 @@ export function normalizeItem(raw, auto) {
 export function normalizeSheet(raw) {
     if (!raw || typeof raw !== 'object') throw new Error('평가 자료를 읽을 수 없어요.');
     if (raw.v !== SHEET_VERSION) throw new Error('이 평가는 더 새로운 판이에요. 페이지를 새로고침해 보세요.');
+    const rr = raw.rules && typeof raw.rules === 'object' ? raw.rules : {};
+    const rules = { noPaste: rr.noPaste !== false, noCopy: rr.noCopy !== false }; // 평가 전체 기본값: 켬
     let auto = 1;
     const seen = new Set();
     const pages = (Array.isArray(raw.pages) ? raw.pages : []).map((p, pi) => ({
@@ -84,7 +102,7 @@ export function normalizeSheet(raw) {
             t: str(a && a.t),
             d: str(a && a.d),
             items: (Array.isArray(a && a.items) ? a.items : []).map((x) => {
-                const it = normalizeItem(x, auto++);
+                const it = normalizeItem(x, auto++, rules);
                 while (seen.has(it.id)) it.id += '_';
                 seen.add(it.id);
                 return it;
@@ -92,11 +110,11 @@ export function normalizeSheet(raw) {
         })).filter((a) => a.items.length || a.t),
     })).filter((p) => p.acts.length);
     if (!pages.length) throw new Error('평가에 문항이 없어요.');
-    const sheet = { v: 1, id: str(raw.id), title: str(raw.title, '수행평가'), subject: str(raw.subject), intro: str(raw.intro), pages };
+    const sheet = { v: 1, id: str(raw.id), title: str(raw.title, '수행평가'), subject: str(raw.subject), intro: str(raw.intro), rules, pages };
     const hasSubmit = pages.some((p) => p.acts.some((a) => a.items.some((i) => i.kind === 'submit')));
     if (!hasSubmit) {
         const last = pages[pages.length - 1];
-        last.acts.push({ t: '', d: '', items: [normalizeItem({ id: 'submit', kind: 'submit' }, 0)] });
+        last.acts.push({ t: '', d: '', items: [normalizeItem({ id: 'submit', kind: 'submit' }, 0, rules)] });
     }
     return sheet;
 }
@@ -118,7 +136,8 @@ export function labelOf(sheet, item) {
 
 // ---- 답 모양 -------------------------------------------------------------
 // lines: 글 / choice: [고른 번호…] / table: [[칸…]…] / sort: [칸 번호|-1 …](카드마다)
-// photo: [{w,h,data}…] / draw: {strokes:[{t,c,w,p}]} / ai: {log:[{r,t}],used}
+// photo: [{w,h,data}…] / draw: {strokes:[{t,c,w,p}]}
+// ai: {log:[{r:'me'|'ai', t, (me 만) at ms pa big}], used, ack} — at=보낸 시각 ms=쓰는 데 걸린 시간 pa=붙여넣기 시도 big=긴 입력 수
 
 export function blankAnswer(item) {
     switch (item.kind) {
@@ -128,7 +147,7 @@ export function blankAnswer(item) {
         case 'sort': return item.cards.map(() => -1);
         case 'photo': return [];
         case 'draw': return { strokes: [] };
-        case 'ai': return { log: [], used: 0 };
+        case 'ai': return { log: [], used: 0, ack: false };
         default: return null;
     }
 }
@@ -166,6 +185,11 @@ export function statusOf(item, ans) {
         }
         case 'photo': return Array.isArray(ans) && ans.length ? 'done' : 'empty';
         case 'draw': return ans && ans.strokes && ans.strokes.length ? 'done' : 'empty';
+        case 'ai': {
+            const asked = ans && Array.isArray(ans.log) ? ans.log.filter((m) => m.r === 'me').length : 0;
+            if (!asked) return 'empty';
+            return asked >= Math.max(1, item.minAsk) ? 'done' : 'partial';
+        }
         default: return 'done';
     }
 }
@@ -201,9 +225,20 @@ export function cleanAnswers(sheet, answers) {
         } else if (it.kind === 'draw') {
             out[it.id] = { strokes: Array.isArray(a.strokes) ? a.strokes.filter((s) => s && Array.isArray(s.p) && s.p.length >= 2).slice(0, 3000) : [] };
         } else if (it.kind === 'ai') {
-            const log = Array.isArray(a.log) ? a.log.filter((m) => m && (m.r === 'me' || m.r === 'ai')).map((m) => ({ r: m.r, t: str(m.t).slice(0, 4000) })).slice(-80) : [];
-            out[it.id] = { log, used: num(a.used, log.filter((m) => m.r === 'me').length, 0, 1000) };
+            const log = Array.isArray(a.log) ? a.log.filter((m) => m && (m.r === 'me' || m.r === 'ai')).map((m) => {
+                const o = { r: m.r, t: str(m.t).slice(0, m.r === 'me' ? it.qMax : 4000) };
+                if (m.r === 'me') Object.assign(o, { at: num(m.at, 0, 0, 1e13), ms: num(m.ms, 0, 0, 86400000), pa: num(m.pa, 0, 0, 1000), big: num(m.big, 0, 0, 1000) });
+                return o;
+            }).slice(-80) : [];
+            out[it.id] = { log, used: num(a.used, log.filter((m) => m.r === 'me').length, 0, 1000), ack: a.ack === true };
         }
     }
     return out;
+}
+
+// 쪽 전체 기록: away=화면을 벗어난 횟수 awayMs=벗어나 있던 시간 pa=붙여넣기 시도 합계 big=긴 입력 합계
+export const blankTrace = () => ({ away: 0, awayMs: 0, pa: 0, big: 0 });
+export function cleanTrace(t) {
+    const o = t && typeof t === 'object' ? t : {};
+    return { away: num(o.away, 0, 0, 100000), awayMs: num(o.awayMs, 0, 0, 864000000), pa: num(o.pa, 0, 0, 100000), big: num(o.big, 0, 0, 100000) };
 }

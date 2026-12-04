@@ -1,14 +1,14 @@
 import { h } from '../dom.js';
 import { showModal } from '../modal.js';
-import { progress, cleanAnswers, allItems } from '../sheet.js';
+import { progress, cleanAnswers, cleanTrace, allItems } from '../sheet.js';
 import { exportPng } from '../drawing.js';
 
 // 제출 꾸러미: 정리한 답 + 그림 PNG. (클라우드로 보내는 것은 D2)
-export function buildPayload(sheet, answers) {
+export function buildPayload(sheet, answers, trace) {
     const ans = cleanAnswers(sheet, answers);
     const png = {};
     for (const it of allItems(sheet)) if (it.kind === 'draw' && ans[it.id] && ans[it.id].strokes.length) png[it.id] = exportPng(ans[it.id].strokes, it.ratio);
-    return { v: 1, evalId: sheet.id, submittedAt: Date.now(), answers: ans, drawings: png };
+    return { v: 1, evalId: sheet.id, submittedAt: Date.now(), answers: ans, drawings: png, trace: cleanTrace(trace) };
 }
 
 export function mount(item, ctx) {
@@ -38,7 +38,7 @@ export function mount(item, ctx) {
         note.classList.remove('done', 'err');
         note.textContent = '제출하는 중…';
         try {
-            const res = await ctx.submit(buildPayload(ctx.sheet, ctx.answersRef()));
+            const res = await ctx.submit(buildPayload(ctx.sheet, ctx.answersRef(), ctx.traceRef()));
             ctx.state.submittedAt = (res && res.at) || Date.now();
             ctx.afterSubmit();
             paint();

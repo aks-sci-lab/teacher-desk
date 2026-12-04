@@ -1,12 +1,13 @@
 // 학생 수행평가 쪽(pass/eval) 시험: 블록 JSON 읽기·진행률·임시 저장·사진 줄이기·그리기 계산·블록 그리기(가짜 화면).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { normalizeSheet, progress, cleanAnswers, blankAnswer, statusOf, countChars, allItems, safeImage } from '../pass/eval/js/sheet.js';
+import { normalizeSheet, progress, cleanAnswers, blankAnswer, statusOf, countChars, allItems, safeImage, cleanTrace, blankTrace, BIG_INPUT } from '../pass/eval/js/sheet.js';
+import { guardPaste } from '../pass/eval/js/guard.js';
 import { createStore, draftKey, normCode } from '../pass/eval/js/store.js';
 import { fitSize } from '../pass/eval/js/image.js';
 import { addPoint, newStroke, toUnit, UNIT } from '../pass/eval/js/drawing.js';
 import { placeCard } from '../pass/eval/js/blocks/sort.js';
-import { DEMO_SHEET } from '../pass/eval/js/demo.js';
+import { DEMO_SHEET, DEMO_BLOCKS } from '../pass/eval/js/demo.js';
 
 // ---------------------------------------------------------------- 가짜 화면(최소한)
 class FNode {
@@ -64,7 +65,11 @@ function installDom() {
     const body = new FNode('body');
     globalThis.document = {
         body, createElement: (t) => new FNode(t), createTextNode: (s) => Object.assign(new FNode('#text'), { _text: String(s) }),
-        addEventListener() {}, removeEventListener() {}, elementFromPoint: () => null, activeElement: null,
+        listeners: {}, visibilityState: 'visible',
+        addEventListener(t, f) { (this.listeners[t] = this.listeners[t] || []).push(f); },
+        removeEventListener(t, f) { this.listeners[t] = (this.listeners[t] || []).filter((x) => x !== f); },
+        fire(t) { (this.listeners[t] || []).forEach((f) => f({ type: t })); },
+        elementFromPoint: () => null, activeElement: null,
     };
     globalThis.requestAnimationFrame = () => 0;
     globalThis.cancelAnimationFrame = () => {};
@@ -98,18 +103,18 @@ test('그림 주소는 data:image 만 받는다(외부 주소·스크립트 거�
     assert.equal(safeImage('data:image/jpeg;base64,/9j/4AAQ'), 'data:image/jpeg;base64,/9j/4AAQ');
 });
 
-test('가짜 평가(DEMO)가 블록 9종을 모두 담는다', () => {
-    const kinds = new Set(allItems(normalizeSheet(DEMO_SHEET)).map((i) => i.kind));
+test('블록 9종 보기(DEMO_BLOCKS)가 블록 9종을 모두 담는다', () => {
+    const kinds = new Set(allItems(normalizeSheet(DEMO_BLOCKS)).map((i) => i.kind));
     for (const k of ['info', 'lines', 'choice', 'table', 'sort', 'photo', 'draw', 'ai', 'submit']) assert.ok(kinds.has(k), k);
 });
 
 test('진행률: 문항별 비어 있음·쓰는 중·완료와 빠진 목록', () => {
-    const s = normalizeSheet(DEMO_SHEET);
+    const s = normalizeSheet(DEMO_BLOCKS);
     const ans = {};
     for (const it of allItems(s)) { const b = blankAnswer(it); if (b !== null) ans[it.id] = b; }
     let p = progress(s, ans);
     assert.equal(p.done, 0);
-    assert.equal(p.total, 7);
+    assert.equal(p.total, 8); // AI 대화 과제도 셈
     ans.a2 = '가'.repeat(10);               // 최소 60자 미달 → 쓰는 중
     assert.equal(progress(s, ans).missing.find((m) => m.id === 'a2').status, 'partial');
     ans.a2 = '가'.repeat(60);
@@ -127,7 +132,7 @@ test('글자 수는 공백을 줄여 세고 한글 한 글자를 한 자로 센�
 });
 
 test('저장·제출용 답 정리: 범위 밖 번호·글자 넘침·가짜 사진 버림', () => {
-    const s = normalizeSheet(DEMO_SHEET);
+    const s = normalizeSheet(DEMO_BLOCKS);
     const c = cleanAnswers(s, {
         a2: 'x'.repeat(5000), b1: [0, 9, 'a'], b2: [2, 2, 0], a3: [0, 5, -1, 1, 1, 0], b5: [{ data: 'http://evil/x.png' }, { w: 1, h: 1, data: 'data:image/jpeg;base64,/9j/AA==' }],
         b4: { strokes: [{ p: [1, 1, 2, 2] }, { p: [] }, null] }, zz: 'nope',
@@ -222,14 +227,14 @@ test('블록을 그리고 눌러서 답이 쌓이며 진행률·제출 안내가
             { t: '고르기', items: [{ id: 'q2', kind: 'choice', ask: '하나', opts: ['가', '나'] }, { id: 'q3', kind: 'choice', ask: '여럿', multi: true, opts: ['A', 'B', 'C'] }] },
             { t: '나누기', items: [{ id: 'q4', kind: 'sort', ask: '분류', cards: ['x', 'y'], bins: ['왼', '오'] }] },
             { t: '표', items: [{ id: 'q5', kind: 'table', cols: ['값'], rows: ['r1', 'r2'], given: [['고정']] }] },
-            { t: 'AI', items: [{ id: 'q6', kind: 'ai', limit: 2 }] },
+            { t: 'AI', items: [{ id: 'q6', kind: 'ai', limit: 2, minAsk: 2 }] },
         ] }],
     });
     const changes = [];
     const root = new FNode('div');
     body.appendChild(root);
     const view = mountSheet(root, sheet, { onChange: (a) => changes.push(JSON.parse(JSON.stringify(a))), askAI: async (id, q) => `답:${q}` });
-    assert.match(root.querySelector('.prog').textContent, /0\/5 문항/);
+    assert.match(root.querySelector('.prog').textContent, /0\/6 문항/);
     assert.equal(root.querySelectorAll('.blk').length, 7); // 문항 6 + 제출
     assert.equal(root.querySelector('.blk-no').textContent, '1');
 
@@ -268,15 +273,43 @@ test('블록을 그리고 눌러서 답이 쌓이며 진행률·제출 안내가
     cells[0].value = '7'; cells[0].fire('input');
     assert.deepEqual(view.getAnswers().q5, [[''], ['7']]);
 
-    // AI 칸: 질문 횟수 한도
-    const ask = async (q) => { root.querySelector('.ai-ta').value = q; root.querySelector('.ai .btn.primary').fire('click'); await new Promise((r) => setTimeout(r, 5)); };
-    await ask('첫째'); await ask('둘째'); await ask('셋째');
-    const log = view.getAnswers().q6;
-    assert.equal(log.used, 2);
-    assert.deepEqual(log.log.map((m) => m.t), ['첫째', '답:첫째', '둘째', '답:둘째']);
-    assert.match(root.querySelector('.ai-left').textContent, /0번/);
+    // AI 대화 과제: 첫 질문 전 안내(고칠 수 없음) → 질문마다 기록 → 한도
+    const ta6 = root.querySelector('[data-id="q6"] .ai-ta');
+    const type = (q) => { ta6.value = q; ta6.fire('input', { inputType: 'insertText' }); };
+    const sendBtn = () => root.querySelector('[data-id="q6"] .ai-act .btn.primary');
+    type('첫째 질문');
+    ta6.fire('paste');                        // 붙여넣기 시도 1번(막힘)
+    sendBtn().fire('click');
+    await new Promise((r) => setTimeout(r, 5));
+    const modal = body.querySelector('.modal-box');
+    assert.ok(modal, '첫 질문 전에 안내 팝업');
+    assert.match(modal.textContent, /고칠 수 없어요/);
+    modal.querySelector('.btn.primary').fire('click');
+    await new Promise((r) => setTimeout(r, 10));
+    const ask = async (q) => { type(q); sendBtn().fire('click'); await new Promise((r) => setTimeout(r, 10)); };
+    await ask('둘째 질문');                   // 안내는 한 번만
+    assert.equal(body.querySelector('.modal-box'), null);
+    await ask('셋째 질문');                   // 한도(2번) 넘김 → 보내지지 않음
+    const ai = view.getAnswers().q6;
+    assert.equal(ai.used, 2);
+    assert.equal(ai.ack, true);
+    assert.deepEqual(ai.log.map((m) => m.t), ['첫째 질문', '답:첫째 질문', '둘째 질문', '답:둘째 질문']);
+    assert.equal(ai.log[0].pa, 1);
+    assert.equal(ai.log[2].pa, 0);
+    assert.ok(ai.log[0].at > 0);
+    assert.match(root.querySelector('.ai-left').textContent, /2\/2번/);
+    assert.ok(root.querySelector('.ai-done').hasClass('on'));
+    assert.equal(view.getTrace().pa, 1);
+    // 화면을 벗어났다 돌아오면 횟수·시간이 쌓인다
+    document.visibilityState = 'hidden'; document.fire('visibilitychange');
+    await new Promise((r) => setTimeout(r, 8));
+    document.visibilityState = 'visible'; document.fire('visibilitychange');
+    assert.equal(view.getTrace().away, 1);
+    assert.ok(view.getTrace().awayMs >= 5);
+    view.destroy();
+    assert.equal((document.listeners.visibilitychange || []).length, 0);
 
-    assert.match(root.querySelector('.prog').textContent, /4\/5 문항/); // 표만 덜 함
+    assert.match(root.querySelector('.prog').textContent, /5\/6 문항/); // 표만 덜 함
     assert.ok(changes.length > 8);
 
     // 넓은 카드 사이 홀수 줄의 마지막 카드는 한 줄로
@@ -308,4 +341,102 @@ test('학생 글이 코드로 읽히지 않는다(HTML 글자 그대로 보임)'
     assert.ok(root.textContent.includes('<script>1</script>'));
     assert.equal(root.all('script').length, 0);
     assert.equal(root.all('img').length, 0);
+});
+
+// ---------------------------------------------------------------- 프롬프트 평가 기본 형식(AI 대화 과제·붙여넣기 막기·기록)
+function fakeInput(value = '') {
+    const el = new FNode('textarea');
+    el.value = value;
+    return el;
+}
+
+test('붙여넣기 막기: paste·drop·beforeinput 을 막고 한 번에 한 번만 센다', async () => {
+    installDom();
+    const el = fakeInput();
+    const seen = { pa: 0, big: [], notes: 0 };
+    guardPaste(el, { onPaste: () => seen.pa++, onBig: (n) => seen.big.push(n), notice: () => seen.notes++ });
+    let blocked = 0;
+    const ev = (extra = {}) => ({ preventDefault() { blocked++; }, ...extra });
+    el.fire('paste', ev());
+    el.fire('beforeinput', ev({ inputType: 'insertFromPaste' })); // 같은 순간 → 한 번으로
+    assert.equal(seen.pa, 1);
+    assert.equal(blocked, 2);
+    await new Promise((r) => setTimeout(r, 5));
+    el.fire('drop', ev());
+    el.fire('beforeinput', ev({ inputType: 'insertText' }));       // 일반 글자는 안 막음
+    assert.equal(seen.pa, 2);
+    assert.equal(blocked, 3);
+    assert.ok(seen.notes >= 2);
+});
+
+test('긴 입력: 한글 조합이 아닌데 한 번에 20자 넘게 들어오면 센다(막지는 못함)', () => {
+    installDom();
+    const el = fakeInput();
+    const seen = [];
+    guardPaste(el, { onBig: (n) => seen.push(n) });
+    el.value = '가'; el.fire('input', { inputType: 'insertCompositionText' });
+    el.value = '가나'; el.fire('input', { inputType: 'insertText' });
+    assert.deepEqual(seen, []);
+    el.value = '가나' + 'ㅁ'.repeat(BIG_INPUT); el.fire('input', { inputType: 'insertText' }); // 정확히 20자 → 아직 아님
+    assert.deepEqual(seen, []);
+    el.value += 'x'.repeat(BIG_INPUT + 1); el.fire('input', { inputType: 'insertText' });
+    assert.deepEqual(seen, [BIG_INPUT + 1]);
+    el.fire('compositionstart'); el.value += 'y'.repeat(50); el.fire('input', { inputType: 'insertCompositionText' }); // 조합 중은 안 셈
+    assert.equal(seen.length, 1);
+});
+
+test('AI 대화 과제: 기본값·평가 전체 규칙·칸별 덮어쓰기', () => {
+    const s = normalizeSheet({ v: 1, title: 'T', pages: [{ acts: [{ items: [
+        { id: 'a', kind: 'ai', goal: '목표', role: '역할', limit: 4, minAsk: 9, qMin: 500, qMax: 100 },
+        { id: 'l', kind: 'lines' }, { id: 'l2', kind: 'lines', noPaste: false },
+    ] }] }] });
+    const [a, l, l2] = allItems(s);
+    assert.equal(a.qMax, 100);
+    assert.equal(a.qMin, 100);            // 최소가 최대를 못 넘음
+    assert.equal(a.minAsk, 4);            // 최소 질문 수는 한도를 못 넘음
+    assert.equal(a.noPaste && a.noCopy && l.noPaste, true); // 기본 켬
+    assert.equal(l2.noPaste, false);
+    const off = normalizeSheet({ v: 1, title: 'T', rules: { noPaste: false, noCopy: false }, pages: [{ acts: [{ items: [{ id: 'l', kind: 'lines' }, { id: 'a', kind: 'ai' }] }] }] });
+    assert.deepEqual(allItems(off).map((i) => !!(i.noPaste || i.noCopy)), [false, false, false]);
+    assert.equal(allItems(normalizeSheet({ v: 1, pages: [{ acts: [{ items: [{ kind: 'ai' }] }] }] }))[0].qMax, 300);
+});
+
+test('AI 대화 과제: 진행률에 세고 최소 질문 수를 채워야 완료', () => {
+    const s = normalizeSheet({ v: 1, title: 'T', pages: [{ acts: [{ items: [{ id: 'a', kind: 'ai', limit: 5, minAsk: 2 }] }] }] });
+    const it = allItems(s)[0];
+    const mk = (n) => ({ log: Array.from({ length: n }, () => ({ r: 'me', t: 'q' })), used: n });
+    assert.equal(statusOf(it, mk(0)), 'empty');
+    assert.equal(statusOf(it, mk(1)), 'partial');
+    assert.equal(statusOf(it, mk(2)), 'done');
+    assert.equal(progress(s, { a: mk(1) }).missing[0].status, 'partial');
+    assert.equal(progress(s, { a: mk(2) }).done, 1);
+});
+
+test('질문 기록(시각·걸린 시간·붙여넣기·긴 입력)과 ack 는 정리해도 남고 글자 수 한도는 지킨다', () => {
+    const s = normalizeSheet({ v: 1, title: 'T', pages: [{ acts: [{ items: [{ id: 'a', kind: 'ai', qMax: 20 }] }] }] });
+    const c = cleanAnswers(s, { a: { ack: true, used: 1, log: [
+        { r: 'me', t: 'x'.repeat(50), at: 1700000000000, ms: 4200, pa: 2, big: 1, 숨은칸: 'no' },
+        { r: 'ai', t: '힌트', pa: 9 }, { r: 'zz', t: 'bad' },
+    ] } });
+    assert.deepEqual(c.a.log[0], { r: 'me', t: 'x'.repeat(20), at: 1700000000000, ms: 4200, pa: 2, big: 1 });
+    assert.deepEqual(c.a.log[1], { r: 'ai', t: '힌트' });
+    assert.equal(c.a.log.length, 2);
+    assert.equal(c.a.ack, true);
+});
+
+test('쪽 전체 기록: 정리·저장·불러오기', () => {
+    assert.deepEqual(cleanTrace({ away: 2.4, awayMs: -5, pa: '7', big: 'x', 더: 1 }), { away: 2, awayMs: 0, pa: 7, big: 0 });
+    assert.deepEqual(cleanTrace(null), blankTrace());
+    const st = fakeStorage();
+    const store = createStore('e1', 'AAAA', st);
+    store.save({ q: '글' }, { trace: { away: 3, awayMs: 9000, pa: 2, big: 1 } });
+    assert.deepEqual(store.load().trace, { away: 3, awayMs: 9000, pa: 2, big: 1 });
+});
+
+test('기본 틀(#demo)은 AI 대화 과제 → 자기 말로 정리 → 돌아보기 순서이고 붙여넣기가 막혀 있다', () => {
+    const items = allItems(normalizeSheet(DEMO_SHEET));
+    assert.deepEqual(items.map((i) => i.kind), ['ai', 'lines', 'lines', 'submit']);
+    assert.ok(items[0].goal && items[0].role && items[0].minAsk >= 1);
+    assert.ok(items.slice(0, 3).every((i) => i.noPaste));
+    assert.ok(items[0].noCopy);
 });

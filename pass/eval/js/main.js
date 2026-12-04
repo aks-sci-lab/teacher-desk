@@ -40,10 +40,11 @@ function showCode(message) {
         }
     });
     app.append(h('main', { class: 'gate' },
-        evalId === 'demo' ? h('span', { class: 'badge' }, '미리보기') : null,
+        evalId.startsWith('demo') ? h('span', { class: 'badge' }, '미리보기') : null,
         h('h1', null, '수행평가'),
-        h('p', { class: 'gate-sub' }, evalId === 'demo' ? '미리보기예요. 코드는 아무거나(4자 이상) 써도 돼요.' : '선생님이 나눠 준 인증코드를 써서 들어가세요.'),
-        form));
+        h('p', { class: 'gate-sub' }, evalId.startsWith('demo') ? '미리보기예요. 코드는 아무거나(4자 이상) 써도 돼요.' : '선생님이 나눠 준 인증코드를 써서 들어가세요.'),
+        form,
+        h('p', { class: 'gate-rec' }, '쓰는 동안 AI 에게 한 질문, 붙여넣기를 시도한 횟수, 다른 화면으로 나간 횟수가 선생님께 기록돼요. 선생님이 확인할 때 참고하는 기록이에요.')));
     input.focus();
 }
 
@@ -59,13 +60,14 @@ async function enter(code) {
         if (!dirty || !view) return;
         dirty = false;
         clearTimeout(timer);
-        const r = store.save(view.getAnswers(), { submittedAt: view.ctx.state.submittedAt });
+        const r = store.save(view.getAnswers(), { submittedAt: view.ctx.state.submittedAt, trace: view.getTrace() });
         if (r.ok) view.setSaveStatus(`임시 저장됨 ${clock(r.at)}`, 'ok');
         else if (r.reason === 'full') view.setSaveStatus('저장 공간이 모자라요. 사진을 줄이거나 지워 주세요.', 'warn');
         else view.setSaveStatus('이 브라우저에서는 임시 저장이 안 돼요. 닫지 마세요.', 'warn');
     };
     view = mountSheet(app, sheet, {
         answers: draft && draft.answers,
+        trace: draft && draft.trace,
         submittedAt: draft && draft.submittedAt,
         meta: res.meta,
         askAI: res.askAI,

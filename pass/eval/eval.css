@@ -38,6 +38,7 @@ button:focus-visible, input:focus-visible, textarea:focus-visible { outline: 3px
 .gate-label { font-weight: 700; }
 .code-in { height: 64px; border: 2px solid var(--line); border-radius: 14px; font: inherit; font-size: 30px; font-weight: 700; letter-spacing: 6px; text-align: center; text-transform: uppercase; width: 100%; }
 .code-in:focus { border-color: var(--acc); }
+.gate-rec { margin-top: 16px; color: var(--muted); font-size: 15px; text-align: left; }
 .gate-err { min-height: 26px; color: var(--bad); font-weight: 600; }
 .badge { display: inline-block; background: var(--acc-soft); color: var(--acc); font-weight: 700; font-size: 15px; padding: 2px 12px; border-radius: 999px; }
 
@@ -81,7 +82,8 @@ button:focus-visible, input:focus-visible, textarea:focus-visible { outline: 3px
 /* 서술 */
 .lines-ta, .ai-ta { display: block; width: 100%; padding: 12px 14px; border: 1.5px solid var(--line); border-radius: 12px; font: inherit; font-size: 18px; line-height: 1.6; resize: vertical; background: #fff; }
 .lines-ta:focus, .ai-ta:focus, .cell:focus { border-color: var(--acc); }
-.lines-foot { text-align: right; margin-top: 4px; }
+.lines-foot { display: flex; align-items: flex-start; gap: 12px; margin-top: 4px; }
+.lines-foot .lines-cnt { margin-left: auto; }
 .lines-cnt { color: var(--muted); font-size: 15px; }
 .lines-cnt.ok { color: var(--ok); font-weight: 700; }
 
@@ -145,7 +147,16 @@ button:focus-visible, input:focus-visible, textarea:focus-visible { outline: 3px
 .ai-msg.ai { align-self: flex-start; background: #fff; border: 1px solid var(--line); }
 .ai-who { font-size: 13px; font-weight: 700; color: var(--muted); }
 .ai-act { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 8px; }
-.ai-left { color: var(--muted); font-size: 15px; }
+.ai-meta { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.ai-left, .ai-cnt { color: var(--muted); font-size: 15px; }
+.ai-goal { background: #fff8e1; border: 1.5px solid #f0d27a; border-radius: 12px; padding: 10px 14px; font-size: 17px; }
+.ai-role { color: #0e3f8f; font-weight: 600; font-size: 16px; }
+.ai-done { display: none; align-items: center; gap: 12px; flex-wrap: wrap; background: var(--ok-soft); border-radius: 12px; padding: 10px 14px; }
+.ai-done.on { display: flex; }
+.ai-done p { flex: 1 1 240px; color: var(--ok); font-weight: 700; }
+.noticeline { min-height: 0; color: var(--warn); font-size: 15px; font-weight: 600; margin-top: 4px; }
+.noticeline:empty { display: none; }
+.nocopy, .nocopy * { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 
 /* 제출 */
 .submit { display: flex; align-items: center; flex-wrap: wrap; gap: 14px; }

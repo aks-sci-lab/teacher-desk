@@ -1,5 +1,5 @@
 import { h } from './dom.js';
-import { ANSWER_KINDS, allItems, blankAnswer, cleanAnswers, progress, statusOf } from './sheet.js';
+import { ANSWER_KINDS, allItems, blankAnswer, blankTrace, cleanAnswers, cleanTrace, progress, statusOf } from './sheet.js';
 import * as info from './blocks/info.js';
 import * as lines from './blocks/lines.js';
 import * as choice from './blocks/choice.js';
@@ -25,7 +25,7 @@ export function wideAct(acts, idx) {
 }
 
 // 쪽 JSON(normalizeSheet 거친 것)을 root 안에 그린다. 학생 화면과 D3 작업대 미리보기가 같이 쓴다.
-// opts: {answers, submittedAt, meta, onChange(answers), askAI(itemId,q), submit(payload), readOnly}
+// opts: {answers, trace, submittedAt, meta, onChange(answers), askAI(itemId,q), submit(payload), readOnly}
 export function mountSheet(root, sheet, opts = {}) {
     const saved = cleanAnswers(sheet, opts.answers || {});
     const answers = {};
@@ -33,6 +33,8 @@ export function mountSheet(root, sheet, opts = {}) {
         const blank = blankAnswer(it);
         if (blank !== null) answers[it.id] = saved[it.id] !== undefined ? saved[it.id] : blank;
     }
+    const trace = opts.trace ? cleanTrace(opts.trace) : blankTrace();
+    const order = allItems(sheet).filter((i) => ANSWER_KINDS.includes(i.kind));
     const badges = new Map();
     const itemOf = new Map(allItems(sheet).map((i) => [i.id, i]));
     const prog = h('span', { class: 'prog', role: 'status' });
@@ -49,6 +51,10 @@ export function mountSheet(root, sheet, opts = {}) {
             if (opts.onChange) opts.onChange(answers);
         },
         answersRef: () => answers,
+        traceRef: () => trace,
+        // 붙여넣기 시도(pa)·긴 입력(big) 같은 쪽 전체 기록을 하나 더한다
+        noteTrace(kind, n = 1) { trace[kind] = (trace[kind] || 0) + n; if (opts.onChange) opts.onChange(answers); },
+        jumpNext(id) { const i = order.findIndex((x) => x.id === id); if (order[i + 1]) ctx.jumpTo(order[i + 1].id); },
         jumpTo(id) {
             const el = root.querySelector(`[data-id="${id}"]`);
             if (!el) return;
@@ -102,8 +108,24 @@ export function mountSheet(root, sheet, opts = {}) {
     root.append(bar, head, ...pages);
     paintProg();
 
+    // 화면을 벗어난 횟수·시간(다른 앱·탭으로 나갔다 온 것). 쓰는 도중 기록이라 답과 따로 저장한다.
+    let hiddenAt = 0;
+    const onVis = () => {
+        if (typeof document === 'undefined') return;
+        if (document.visibilityState === 'hidden') hiddenAt = Date.now();
+        else if (hiddenAt) {
+            trace.away += 1;
+            trace.awayMs += Date.now() - hiddenAt;
+            hiddenAt = 0;
+            if (opts.onChange) opts.onChange(answers);
+        }
+    };
+    if (!opts.readOnly) document.addEventListener('visibilitychange', onVis);
+
     return {
         getAnswers: () => cleanAnswers(sheet, answers),
+        getTrace: () => cleanTrace(trace),
+        destroy() { document.removeEventListener('visibilitychange', onVis); },
         ctx,
         jumpTo: ctx.jumpTo,
         setSaveStatus(text, kind) { save.textContent = text; save.setAttribute('data-k', kind || ''); },

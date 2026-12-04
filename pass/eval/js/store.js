@@ -20,7 +20,7 @@ export function createStore(evalId, code, storage) {
     const key = draftKey(evalId, code);
     return {
         key,
-        // → {answers, submittedAt, savedAt} 또는 null(저장본 없음·깨짐)
+        // → {answers, submittedAt, savedAt, trace} 또는 null(저장본 없음·깨짐)
         load() {
             if (!st) return null;
             try {
@@ -28,7 +28,7 @@ export function createStore(evalId, code, storage) {
                 if (!raw) return null;
                 const d = JSON.parse(raw);
                 if (!d || d.v !== DRAFT_VERSION || typeof d.answers !== 'object' || d.answers === null) return null;
-                return { answers: d.answers, submittedAt: d.submittedAt || 0, savedAt: d.savedAt || 0 };
+                return { answers: d.answers, submittedAt: d.submittedAt || 0, savedAt: d.savedAt || 0, trace: d.trace || null };
             } catch (e) {
                 return null;
             }
@@ -38,7 +38,7 @@ export function createStore(evalId, code, storage) {
             if (!st) return { ok: false, reason: 'nostorage' };
             const at = Date.now();
             try {
-                st.setItem(key, JSON.stringify({ v: DRAFT_VERSION, answers, savedAt: at, submittedAt: (extra && extra.submittedAt) || 0 }));
+                st.setItem(key, JSON.stringify({ v: DRAFT_VERSION, answers, savedAt: at, submittedAt: (extra && extra.submittedAt) || 0, trace: (extra && extra.trace) || null }));
                 return { ok: true, at };
             } catch (e) {
                 const full = e && (e.name === 'QuotaExceededError' || e.code === 22 || e.code === 1014);
