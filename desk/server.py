@@ -25,7 +25,7 @@ import socket
 import urllib.error
 import urllib.request
 
-from . import VERSION, applog, aiclass, attcheck, cliconnect, fileorg, folderdoc, register, cloudcrypt, cloudsync, gdrive, schoolshare, gcal, calllog, classrecords, classroom, classvote, visits, neisfill, capture as capture_mod, updater, window as window_mod, absence, ai, bell, coolmsg, extract, holidays, localai, neis, picker, printing, preview, providers, queries, schoolcal, timetable, weekplan
+from . import VERSION, applog, aiclass, examgate, attcheck, cliconnect, fileorg, folderdoc, register, cloudcrypt, cloudsync, gdrive, schoolshare, gcal, calllog, classrecords, classroom, classvote, visits, neisfill, capture as capture_mod, updater, window as window_mod, absence, ai, bell, coolmsg, extract, holidays, localai, neis, picker, printing, preview, providers, queries, schoolcal, timetable, weekplan
 from .collect import SOURCES, add_text_item, cool_me, diagnose, item_file
 from .config import APP_DIR
 from .db import now_str
@@ -55,6 +55,12 @@ CSP = ("default-src 'self'; script-src 'self' https://cdn.jsdelivr.net 'wasm-uns
        # 0.6.46 한글 편집기: rhwp 엔진(WASM)을 jsdelivr 에서 받아 지문 확인 뒤 실행 (보내는 것 없음, 받기만)
        # 0.6.79 교육과정 관리(web/curriculum/) 내장 iframe 허용(frame-src 'self')
        "connect-src 'self' https://cdn.jsdelivr.net; frame-src 'self' blob:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
+
+
+def desk_csp(port):
+    """0.6.124 수행평가 채점 앱은 두 번째 문(포트+1)에서 — 데스크 화면 iframe 에 그 주소만 더 허용."""
+    p = examgate.exam_port(port)
+    return CSP.replace("frame-src 'self' blob:", f"frame-src 'self' blob: http://127.0.0.1:{p} http://localhost:{p}")
 
 # 0.6.79 교육과정 관리(curriculum-planner 내장): 로컬 기능은 오프라인으로,
 # 웹 수강신청(교사 로그인·온라인 학생 신청)만 curriculum-planner 의 Supabase 서버로 연결 (선생님 허용)
@@ -440,8 +446,10 @@ def make_handler(app):
             if path in ("/", "/index.html"):
                 html = (WEB_DIR / "index.html").read_text(encoding="utf-8").replace("__DESK_TOKEN__", app.token)
                 return self.send_bytes(200, html.encode("utf-8"), "text/html; charset=utf-8",
-                                       {"Content-Security-Policy": CSP, "Cache-Control": "no-store",
+                                       {"Content-Security-Policy": desk_csp(port), "Cache-Control": "no-store",
                                         "X-Frame-Options": "DENY", "Referrer-Policy": "no-referrer"})
+            if (path == "/exam" or path.startswith("/exam/")) and path != "/exam/version.json":   # 0.6.124 채점 앱은 두 번째 문에서만 (examgate)
+                raise ApiError(404, "없는 파일입니다")
             if path in ("/curriculum", "/curriculum/"):
                 path = "/curriculum/index.html"
             root, rel = (PASS_DIR, path[len("/pass/"):]) if path.startswith("/pass/") else (WEB_DIR, path.lstrip("/"))
