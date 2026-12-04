@@ -116,7 +116,7 @@ def item_file(config, file_path):
 
 
 # 에듀파인에서 내려받은 파일 이름 앞의 '(천상고등학교-13551 (본문) 울산광역시교육청 중등교육과) '
-P_EDU_PREFIX = re.compile(r"^\([^()]*\((?:본문|붙임\d*)\)[^)]*\)\s*")
+P_EDU_PREFIX = re.compile(r"^\([^()]*\((?:본문|붙임\s*\d*|첨부\s*\d*)\)[^)]*\)\s*")
 
 
 def edufine_title(text, stem):

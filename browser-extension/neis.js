@@ -75,7 +75,7 @@ export function scanFields() {
 }
 
 // ---- 각 프레임에서 실행: 정밀 구조 진단 (개인정보 원천 차단) ----
-// 절대 읽지 않음: .value, 표 본문 셀(td) 글자, <select> 선택지 글자(학생 이름 포함 가능).
+// 절대 읽지 않음: .value, 표 본문 셀(td) 글자(칸마다 종류·길이만 남김), <select> 선택지 글자(학생 이름 포함 가능).
 // 제목·열 제목·이름표도 전화번호·주민번호·이메일 패턴을 자동 가림(scrub).
 export function inspectNeisStructure() {
     const scrub = (s, maxLen = 40) => String(s || '')
@@ -99,6 +99,17 @@ export function inspectNeisStructure() {
     };
     const txt = n => (n ? (n.innerText || n.textContent || '') : '').replace(/\s+/g, ' ').trim();
     const esc = s => (window.CSS && window.CSS.escape ? window.CSS.escape(s) : String(s).replace(/[^\w-]/g, '\\$&'));
+    // 표 칸 글자의 '모양'만 (글자는 버림): 학생 이름·공문 제목은 남지 않음
+    const shapeOf = raw => {
+        const t = String(raw || '').replace(/\s+/g, ' ').trim();
+        if (!t) return '빈칸';
+        if (/^\d{4}[.\-/]\s?\d{1,2}[.\-/]\s?\d{1,2}\.?(\s*\(.\))?(\s+\d{1,2}:\d{2}(:\d{2})?)?$/.test(t)) return /\d:\d{2}/.test(t) ? '날짜+시각' : '날짜';
+        if (/^\d{1,2}[.\-/]\d{1,2}(\s+\d{1,2}:\d{2})?$/.test(t)) return /:/.test(t) ? '월일+시각' : '월일';
+        if (/^\d{1,2}:\d{2}(:\d{2})?$/.test(t)) return '시각';
+        if (/^[\d,]+$/.test(t)) return `숫자 ${t.replace(/,/g, '').length}자리`;
+        if (/^[가-힣A-Za-z]{1,20}[-–]\d{1,8}(\s*\(\d+\))?$/.test(t)) return '문서번호 모양';
+        return `글 ${t.length}자`;
+    };
     const isPluginNoise = el => {
         for (let n = el; n && n.nodeType === 1; n = n.parentElement) {
             const id = String(n.id || '');
@@ -154,7 +165,7 @@ export function inspectNeisStructure() {
         }
     }
 
-    // 3) 표(그리드) 요약 (숨긴 인증서 표 제외 · 본문 셀 td 글자는 절대 읽지 않음 — 열 제목 헤더만)
+    // 3) 표(그리드) 요약 (숨긴 인증서 표 제외 · 본문 셀 td 는 종류·길이 모양만, 글자는 열 제목만)
     const grids = [];
     let skippedHiddenGrids = 0;
     const gridNodes = document.querySelectorAll('.cl-grid, [role="grid"], .w2grid, .ag-root, .tui-grid-container, .rg-root, table');
@@ -182,6 +193,34 @@ export function inspectNeisStructure() {
             visibleRows++;
             directInputsInRows += r.querySelectorAll('input:not([type="hidden"]), select, textarea, [contenteditable="true"], .cl-combobox, .cl-inputbox, .cl-checkbox').length;
         }
+        // 열 제목이 thead 밖(첫 줄 th)에 있는 표도 제목만 읽음
+        if (!headers.length) {
+            const firstTh = g.querySelector('tr');
+            if (firstTh && firstTh.querySelector('th') && !firstTh.querySelector('td')) {
+                for (const h of firstTh.querySelectorAll('th')) {
+                    const t = scrub(txt(h), 30);
+                    if (t && !headers.includes(t)) headers.push(t);
+                    if (headers.length >= 25) break;
+                }
+            }
+        }
+        // 줄 모양: 앞쪽 3줄의 칸마다 '종류와 길이'만 (날짜·숫자·문서번호 모양·글 n자). 칸의 글자 자체는 내보내지 않음
+        const rowShapes = [];
+        for (const r of seenRows) {
+            if (rowShapes.length >= 3) break;
+            if (r.closest && r.closest('.cl-grid-header')) continue;
+            const cells = [...(r.children || [])].filter(c => c.tagName === 'TD'
+                || (c.getAttribute && c.getAttribute('role') === 'gridcell')
+                || String(c.className || '').split(/\s+/).includes('cl-grid-cell'));
+            if (!cells.length) continue;
+            rowShapes.push(cells.slice(0, 30).map(c => {
+                let shape = shapeOf(txt(c));
+                if (c.querySelector('a[href], [onclick]') || c.getAttribute('onclick') != null) shape += '+링크';
+                if (c.querySelector('input[type="checkbox"]')) shape += '+체크';
+                if (c.querySelector('img')) shape += '+그림';
+                return shape;
+            }));
+        }
         const ariaRowCount = parseInt(g.getAttribute('aria-rowcount') || '0', 10) || 0;
         const virtualScrollHint = Boolean(
             (ariaRowCount > 0 && ariaRowCount > visibleRows)
@@ -197,6 +236,7 @@ export function inspectNeisStructure() {
             visibleRows,
             directInputsInRows,
             virtualScrollHint,
+            rowShapes,
         });
         if (grids.length >= 20) break;
     }
@@ -342,7 +382,7 @@ export async function diagnoseTab(tabId) {
     const frames = res.map(r => r.result).filter(Boolean);
     return {
         capturedAt: new Date().toISOString(),
-        privacyNote: '입력값(.value), 표 본문(td), 선택지 글자(학생 이름 등)는 전혀 읽지 않았으며 전화번호·주민번호·이메일 패턴은 자동 가렸습니다.',
+        privacyNote: '입력값(.value), 선택지 글자(학생 이름 등)는 읽지 않았고, 표 본문(td)은 칸마다 종류·길이(예: 날짜, 글 23자)만 남겼으며 전화번호·주민번호·이메일 패턴은 자동 가렸습니다.',
         frames,
     };
 }

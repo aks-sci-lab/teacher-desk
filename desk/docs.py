@@ -19,11 +19,11 @@ from pathlib import Path
 from .cfb import CompoundFile, CFBError
 from . import safezip, xlsx
 
-SUPPORTED = (".hwp", ".hwpx", ".pdf", ".xlsx", ".txt", ".html", ".htm")
+SUPPORTED = (".hwp", ".hwpx", ".pdf", ".xlsx", ".txt", ".html", ".htm", ".odt")
 MAX_BYTES = 50 * 1024 * 1024          # 메모리로 받은 파일(텔레그램 참고자료 등)·글(txt·html) 파일
 FILE_MAX_BYTES = 500 * 1024 * 1024    # 0.6.60 디스크의 hwp·hwpx·pdf·xlsx: 통째로 메모리에 올리지 않고(mmap) 글 부분만 읽음.
                                       # 큰 파일은 대부분 그림 때문이고 그림은 읽지 않음 (선생님 2026-12-02 "큰 파일도 열어")
-BINARY = (".hwp", ".hwpx", ".pdf", ".xlsx")
+BINARY = (".hwp", ".hwpx", ".pdf", ".xlsx", ".odt")
 
 
 class DocError(Exception):
@@ -68,7 +68,7 @@ def mapped(path):
                 pass
 
 
-KIND = {".hwp": "한글", ".hwpx": "한글", ".pdf": "PDF", ".xlsx": "엑셀", ".txt": "글", ".html": "웹", ".htm": "웹"}
+KIND = {".odt": "ODT", ".hwp": "한글", ".hwpx": "한글", ".pdf": "PDF", ".xlsx": "엑셀", ".txt": "글", ".html": "웹", ".htm": "웹"}
 
 
 def read_bytes(name, data):
@@ -94,6 +94,8 @@ def _read_bytes(ext, data):
         text = hwp_text(data)
     elif ext == ".hwpx":
         text = hwpx_text(data)
+    elif ext == ".odt":
+        text = odt_text(data)
     elif ext == ".pdf":
         text = pdf_text(safezip.as_file(data))
     elif ext == ".xlsx":
@@ -267,6 +269,58 @@ def hwpx_text(data):
                 buf.append("\n")
         parts.append("".join(buf))
     return "\n".join(parts)
+
+
+def odt_text(data):
+    """ODT(오픈 문서) 본문 글 (0.6.114: 에듀파인 [PC 저장] '비배포' 본문이 .odt). content.xml 의 문단·표 칸."""
+    import io
+    try:
+        z = zipfile.ZipFile(safezip.as_file(data))
+    except zipfile.BadZipFile:
+        raise DocError("odt 파일을 열 수 없습니다")
+    if "content.xml" not in z.namelist():
+        raise DocError("odt 본문(content.xml)이 없습니다")
+    if z.getinfo("content.xml").file_size > MAX_BYTES:
+        raise DocError("odt 본문이 너무 큽니다")
+    root = ET.parse(io.BytesIO(safezip.read(z, "content.xml", DocError))).getroot()
+    out = []
+
+    def walk(el):
+        name = el.tag.rsplit("}", 1)[-1]
+        if name in ("p", "h"):
+            out.append(_odt_inline(el))
+            out.append("\n")
+            return
+        if name == "table-cell":   # 칸 안 여러 문단은 한 줄로 (표는 '칸\t칸' 줄)
+            out.append(" ".join(t for t in (_odt_inline(p).strip() for p in el.iter()
+                                            if p.tag.rsplit("}", 1)[-1] in ("p", "h")) if t))
+            out.append("\t")
+            return
+        for c in el:
+            walk(c)
+        if name == "table-row":
+            out.append("\n")
+
+    walk(root)
+    return re.sub(r"\t*\n", "\n", "".join(out))
+
+
+def _odt_inline(el):
+    """문단 안 글: <text:s/> 띄어쓰기, <text:tab/>, <text:line-break/>, <text:span> 안 글."""
+    buf = [el.text or ""]
+    for c in el:
+        name = c.tag.rsplit("}", 1)[-1]
+        if name == "s":
+            n = c.get("{urn:oasis:names:tc:opendocument:xmlns:text:1.0}c")
+            buf.append(" " * (int(n) if n and n.isdigit() else 1))
+        elif name == "tab":
+            buf.append("\t")
+        elif name == "line-break":
+            buf.append("\n")
+        else:
+            buf.append(_odt_inline(c))
+        buf.append(c.tail or "")
+    return "".join(buf)
 
 
 def _hwpx_encrypted(z):
