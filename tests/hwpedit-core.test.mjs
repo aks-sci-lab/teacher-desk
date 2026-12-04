@@ -714,3 +714,23 @@ test('0.6.117 rhwp 로 칸 블록: 합치기·풀기·나누기·배경색·세�
         assert.equal(p.verticalAlign, 2); assert.equal(String(p.fillColor).toLowerCase(), '#fff2cc');
     }
 });
+
+test('0.6.118 rhwp 로 개체 속성 한 번에 (크기·바깥 여백·설명, 본문·표 칸 사진, 저장 뒤 다시 열기)', { skip: !dir && 'RHWP_DIR 없음' }, async () => {
+    const { HwpDocument, doc } = await rhwpDoc(`회의록\n${fakeLines(3)}`);
+    const para = pageSlots(doc, 0).find(s => s.kind === 'para' && s.text.startsWith('2번째'));
+    PIC.insertAt(doc, { sec: para.sec, para: para.para, off: 0, cell: null }, PNG10(), 'png', 10, 10, 75 * 80);
+    let pic = PIC.listOnPage(doc, 0)[0];
+    PIC.resize(doc, pic, 120, 90);
+    PIC.setProps(doc, pic, { outerMarginLeft: 567, outerMarginRight: 567, outerMarginTop: 567, outerMarginBottom: 567, description: '가짜 사진' });
+    pic = PIC.listOnPage(doc, 0)[0];
+    assert.ok(Math.abs(pic.w - 120) < 1 && Math.abs(pic.h - 90) < 1);
+    for (const re of [new HwpDocument(doc.exportHwpx()), new HwpDocument(doc.exportHwp())]) {
+        const p = PIC.props(re, PIC.listOnPage(re, 0)[0]);
+        assert.equal(p.outerMarginLeft, 567); assert.equal(p.description, '가짜 사진');
+    }
+    const t = await cellWithLines(2);
+    PIC.insertAt(t.doc, t.pos, PNG10(), 'png', 10, 10, 75 * 60, '', 500);
+    const cp = PIC.listOnPage(t.doc, 0)[0];
+    PIC.setProps(t.doc, cp, { description: '칸 사진' });
+    assert.equal(PIC.props(t.doc, PIC.listOnPage(t.doc, 0)[0]).description, '칸 사진');
+});

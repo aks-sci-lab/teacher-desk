@@ -677,6 +677,13 @@ export const PIC = {
         const hit = findPicNear(doc, pic.page, pic);
         return { ok: true, picKey: hit?.key ?? pic.key, page: hit?.page ?? pic.page };
     },
+    // 0.6.118 개체 속성 창: 여러 속성을 한 번에 (크기·바깥 여백·설명 등). 자리·배치는 move·setWrap 으로
+    setProps(doc, pic, props) {
+        if (!pic) return null;
+        return pic.inCell
+            ? check(doc.setCellPicturePropertiesByPath(pic.sec, pic.parentPara, J(pic.cellPath), pic.ctrl, J(props)))
+            : check(doc.setPictureProperties(pic.sec, pic.para, pic.ctrl, J(props)));
+    },
     remove(doc, pic) {
         if (!pic) return null;
         return pic.inCell

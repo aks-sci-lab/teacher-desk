@@ -11,6 +11,7 @@ import * as C from '../hwp/caret.js';
 import * as S from '../hwp/selection.js';
 import * as CB from '../hwp/cellblock.js';
 import * as BL from './hwpblock.js';
+import * as MN from './hwpmenu.js';
 import { shrinkHwpx, SHRINK_SIDE } from '../hwp/shrink.js';
 import { loadRhwp, scopeSvgIds, pageSlots, readSlot, writeSlot, slotLabel, charProps, paraProps, indentProps, rulerMarks, rulerProps, pxToPt, PARA_UNIT_PER_PT, applyChar, applyPara, hasMerged, TABLE, PIC, HU_PER_CM } from '../hwp/core.js';
 import { toSessionEntry, entryKey, entryToSrc, entryAfterSave, loadSession, saveSession } from '../hwp/session.js';
@@ -140,7 +141,8 @@ const KEYS = [
     ['표', [['Ctrl+M', '표 만들기'], ['Alt+Insert', '줄·칸 추가'], ['Alt+Delete', '줄·칸 지우기'], ['Ctrl+Enter', '아래에 줄 추가'],
         ['F5', '칸 블록 (두 번: 방향키로 넓히기, 세 번: 표 전체) · 칸을 끌어도 블록'], ['블록 → M · S', '셀 합치기 · 셀 나누기'], ['블록 → W · H', '셀 너비 · 높이를 같게'],
         ['블록 → C', '칸 배경색'], ['블록 → Delete', '고른 칸 글 지우기'], ['블록 → Ctrl+방향키', '칸 크기 (표도 커짐)'], ['블록 → Alt+방향키', '칸 크기 (표 크기 그대로)']]],
-    ['사진 (누른 뒤)', [['끌기', '놓은 자리로 (다른 쪽으로도)'], ['방향키 · Shift+방향키', '조금씩 옮기기'], ['PageDown · PageUp', '다음·앞 쪽 같은 자리로'], ['Delete', '지우기'], ['Esc', '끄는 중 취소 · 고르기 풀기']]],
+    ['빠른 메뉴', [['마우스 오른쪽', '누른 곳(글·표 칸·칸 블록·사진)에 맞는 메뉴']]],
+    ['사진 (누른 뒤)', [['두 번 누르기 · Enter', '개체 속성 (크기·배치·자리·여백)'], ['사진 파일 끌어 놓기', '놓은 자리에 넣기'], ['끌기', '놓은 자리로 (다른 쪽으로도)'], ['방향키 · Shift+방향키', '조금씩 옮기기'], ['PageDown · PageUp', '다음·앞 쪽 같은 자리로'], ['Delete', '지우기'], ['Esc', '끄는 중 취소 · 고르기 풀기']]],
 ];
 
 // 다시 열 때 이전에 열어 두었던 문서 탭을 순서대로 복원 (비활성 탭은 누를 때 불러와 시작이 느려지지 않게, 0.6.77)
@@ -450,7 +452,10 @@ class Editor {
             if (!spyQueued) { spyQueued = true; requestAnimationFrame(() => { spyQueued = false; this.ensureVisiblePages(); this.spy(); }); }
         }, { passive: true });
         this.pane.addEventListener('keydown', e => this.key(e));
-        bindDropZone(this.pane, {
+        // 0.6.118 오른쪽 클릭 빠른 메뉴 · 사진 파일 끌어 놓기 (한글처럼)
+        this.desk.addEventListener('contextmenu', e => MN.contextMenu(this, e));
+        MN.bindPictureDrop(this);
+        this.dropZone = bindDropZone(this.pane, {
             accept: '.hwp,.hwpx', acceptDesk: true,
             onOsFiles: guarded(async ([file]) => {
                 openHwpEditor({ name: file.name, bytes: new Uint8Array(await file.arrayBuffer()) });
@@ -802,6 +807,7 @@ class Editor {
         if (ctrl || alt) return;
         if (this.selPic && this.curPic()) {
             if (c === 'Escape') { this.selectPic(null); return; }
+            if (c === 'Enter' || c === 'NumpadEnter') return go(() => MN.picDialog(this));   // 한글: 개체 고르고 Enter = 개체 속성
             if (c === 'Delete' || c === 'Backspace') {
                 return go(() => { this.picEdit(p => PIC.remove(this.doc, p), false); toast('사진을 지웠어요 (Ctrl+Z 로 되돌릴 수 있어요).', 'ok'); });
             }
@@ -1151,6 +1157,7 @@ class Editor {
         });
 
         box.addEventListener('mousedown', e => e.stopPropagation());
+        box.addEventListener('dblclick', e => { e.stopPropagation(); this.selectPic(pic.key); MN.picDialog(this, pic); });   // 0.6.118 개체 속성
         box.addEventListener('pointerdown', e => {
             if (e.button !== 0 || !this.doc || e.target.closest('.hwp-pic-bar, .hwp-pic-rz')) return;
             e.preventDefault(); e.stopPropagation();
