@@ -92,3 +92,49 @@ test('날짜 셈', () => {
     assert.equal(ddayOf('2026-12-05', TODAY).label, '내일');
     assert.equal(ddayOf('2026-12-02', TODAY).label, '지남');
 });
+
+// 0.6.128 선생님 "눈에 잘 들어오고 정보를 놓치지 않게"
+const AI2 = `### 꼭 할 일
+- 12/04(금) · 6교시 창체 안내자료 배부 [1]
+- 12/03(목) · 출석부 서명 [1]
+- 12/08(화) · 가산점 신청서 제출 [2]
+- 책자 폐기 시 세절 [3]
+- 부재 시 출입문 잠금 [3]
+- 퇴근 시 PC 전원 끄기 [3]
+- 이하늘 선생님께 회신 [2]
+### 알아 둘 내용
+- 전환일은 2027. 3. 1. [4]
+- 근무는 주 15~25시간 [4]
+- 공제급여 결정 통보 [5]`;
+
+test('오늘까지 할 일은 출처와 상관없이 오늘 칸 한 상자에 (달력 마감·AI·내 할 일)', () => {
+    const s = { ...fake(), new_items: [{ id: 31, title: '창체 안내' }, { id: 32, title: '가산점 안내' }] };
+    const mine = [{ id: 7, text: '가정통신문 걷기', date: TODAY, origin: 'manual', done: 0 },
+                  { id: 8, text: '지난주 회의록', date: '2026-12-01', origin: 'manual', done: 0 },
+                  { id: 9, text: '채점표 정리', date: null, origin: 'manual', done: 0 }];
+    const r = arrange(s, mine, mergeAi([{ text: AI2, ids: [31, 32, 33, 34, 35] }], TODAY), [], '12:10', TODAY);
+    const name = m => (m.type === 'ev' ? m.ev.text : m.type === 'ai' ? m.ai.text : m.todo.text);
+    // 지난 것(날짜순) 먼저, 그다음 오늘 것
+    assert.deepEqual(r.must.map(name), ['지난주 회의록', '학교폭력 예방교육 결과 보고', '출석부 서명', '행발 입력 마감', '6교시 창체 안내자료 배부', '가정통신문 걷기']);
+    assert.deepEqual(r.must.filter(m => m.over).length, 3);
+    // 내 목록에는 날짜가 오늘·지난 것을 빼고, 할 일 칸의 마감은 내일 이후만
+    assert.deepEqual(r.mine.map(t => t.id), [9]);
+    assert.ok(r.soon.every(u => u.date > TODAY));
+    assert.ok(r.soon.some(u => u.ai?.text === '가산점 신청서 제출'));
+    assert.equal(r.inbox.find(x => x.item.id === 31).where, '오늘');
+});
+
+test('같은 자료에서 나온 날짜 없는 AI 할 일이 3개 넘으면 한 묶음 (이름은 자료 제목)', () => {
+    const s = { ...fake(), new_items: [], since_visit: { items: [{ id: 33, title: '[정보부] 연말 보안점검 안내' }, { id: 34, title: '시간선택제 전환 안내' }] } };
+    const r = arrange(s, [], mergeAi([{ text: AI2, ids: [31, 32, 33, 34, 35] }], TODAY), [], '12:10', TODAY);
+    const groups = r.checks.filter(c => c.type === 'group');
+    assert.equal(groups.length, 1);
+    assert.equal(groups[0].title, '[정보부] 연말 보안점검 안내');
+    assert.deepEqual(groups[0].rows.map(x => x.text), ['책자 폐기 시 세절', '부재 시 출입문 잠금', '퇴근 시 PC 전원 끄기']);
+    // 두 줄 이하인 자료는 줄 그대로
+    assert.deepEqual(r.checks.filter(c => c.type === 'ai').map(c => c.ai.text), ['이하늘 선생님께 회신']);
+    // 개수(할 일 칸 숫자)에는 묶음 안 줄도 셈
+    assert.equal(r.upcoming.filter(u => !u.date).length, 4);
+    // 읽은 자료의 AI 메모는 자료별로 묶음 (제목을 모르는 자료는 첫 줄 글)
+    assert.deepEqual(r.noteGroups.map(g => [g.title, g.rows.length]), [['시간선택제 전환 안내', 2], ['공제급여 결정 통보', 1]]);
+});

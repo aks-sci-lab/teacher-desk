@@ -1,8 +1,9 @@
 // 📋 브리핑 정리 규칙 (화면 없이 계산만 — node 시험에서 바로 부름)
 // 0.6.113 선생님 "브리핑에 표시되는 정보가 파편화되어 있어": 한 가지 일은 화면의 한 곳에만.
-//   오늘 칸   : 지난·오늘 마감(빨강, 맨 위) + 오늘 수업·일정·조퇴·외출을 시간순 (+ 지금 줄)
-//   할 일 칸  : 내 할 일(끌어서 순서) + 7일 안 마감 + AI 가 찾은 할 일 (같은 자료·일정은 하나만)
-//   받은 자료 : 안 읽은 쪽지·공문 + 그 자료에 대한 AI 한 줄 + 다가오는 일정
+// 0.6.128 선생님 "눈에 잘 들어오고 정보를 놓치지 않게": 오늘까지 해야 하는 것은 출처(달력·AI·내 목록)와 상관없이 모두 오늘 칸 빨간 상자에.
+//   오늘 칸   : 오늘까지 할 일(지난·오늘 마감, 오늘 날짜 AI 할 일, 오늘 날짜 내 할 일) + 오늘 수업·일정·조퇴·외출 시간순 + 다가오는 일정
+//   할 일 칸  : 내 목록(끌어서 순서) · 7일 안 마감(날짜순) · 날짜 없는 AI 할 일(같은 자료에서 3개 넘게 나오면 한 묶음)
+//   받은 자료 : 안 읽은 쪽지·공문 + 그 자료의 AI 한 줄, 읽은 자료의 AI 메모는 자료별로 묶어 접어 둠
 // 화면 모듈(today.js)이 이 결과를 그리기만 한다.
 
 export const AI_KINDS = [
@@ -95,6 +96,25 @@ export function mergeAi(blocks, today) {
 // 글 비교용: 띄어쓰기·괄호 머리([교무부])·문장부호를 빼고 앞 12자
 const norm = s => String(s || '').replace(/\[[^\]]*\]/g, '').replace(/[\s·.,()~\-]/g, '').slice(0, 12);
 
+// 같은 자료에서 나온 AI 줄을 자료별로 (처음 나온 차례 그대로). 자료를 모르는 줄은 한 줄씩.
+// 묶음 이름은 자료 제목(모르면 첫 줄 글). min 보다 적은 묶음은 화면에서 줄로 풂.
+export const GROUP_MIN = 3;
+export function groupBySource(rows, titles, min = 1) {
+    const out = [], byId = new Map();
+    for (const r of rows) {
+        const id = r.itemIds[0];
+        if (id == null) { out.push({ key: r.key, itemId: null, title: '', rows: [r] }); continue; }
+        if (!byId.has(id)) {
+            const g = { key: `item:${id}`, itemId: id, title: titles?.get(id) || '', rows: [] };
+            byId.set(id, g);
+            out.push(g);
+        }
+        byId.get(id).rows.push(r);
+    }
+    for (const g of out) if (!g.title && g.rows.length >= min) g.title = g.rows[0].text;
+    return out;
+}
+
 // 교시 시작 시각을 모를 때 순서만 맞추는 대략값 (1교시 08:40, 한 시간씩)
 const guessStart = p => { const m = 8 * 60 + 40 + (p - 1) * 60; return `${pad(Math.floor(m / 60))}:${pad(m % 60)}`; };
 
@@ -140,10 +160,19 @@ export function arrange(s, todos, ai, hidden, now, today) {
     }
     const placed = new Map();   // 자료 번호 → 그 자료의 일이 들어간 칸 이름 (받은 자료에 작게 표시)
     const mark = (id, where) => { if (id && !placed.has(id)) placed.set(id, where); };
+    const titles = new Map([...(s.since_visit?.items || []), ...(s.new_items || [])].map(it => [it.id, it.title]));
 
-    // ---- 오늘: 꼭 오늘 끝낼 것(지난·오늘 마감) + 시간순
-    const must = [...overdue.map(e => ({ type: 'ev', ev: e, over: true })), ...dueToday.map(e => ({ type: 'ev', ev: e }))];
-    must.forEach(m => mark(m.ev.item_id, '오늘'));
+    // ---- 오늘까지 할 일: 지난·오늘 마감 + 날짜가 오늘(또는 지난) AI 할 일 + 날짜가 오늘(또는 지난) 내 할 일
+    const due = d => d && d <= today;
+    const myDue = openTodos.filter(t => due(t.date));
+    const must = [...overdue.map(e => ({ type: 'ev', ev: e, over: true, date: e.end_date || e.date, time: e.time })),
+        ...dueToday.map(e => ({ type: 'ev', ev: e, over: false, date: e.end_date || e.date, time: e.time })),
+        ...aiTodo.filter(r => due(r.date)).map(r => ({ type: 'ai', ai: r, over: r.date < today, date: r.date, time: r.time })),
+        ...myDue.map(t => ({ type: 'todo', todo: t, over: t.date < today, date: t.date, time: t.time }))]
+        .sort((a, b) => (b.over - a.over) || a.date.localeCompare(b.date) || (a.time || '99').localeCompare(b.time || '99'));
+    must.forEach(m => (m.type === 'ev' ? [m.ev.item_id] : m.type === 'ai' ? m.ai.itemIds : [m.todo.item_id]).forEach(id => mark(id, '오늘')));
+
+    // ---- 오늘 시간순
     const timeline = [], allDay = [];
     for (const l of s.lessons || []) {
         const start = l.start || guessStart(l.p);
@@ -171,18 +200,25 @@ export function arrange(s, todos, ai, hidden, now, today) {
     const curLesson = timeline.find(x => x.cur);
     const nowAt = timeline.findIndex(x => x.at >= now);   // 지금 줄을 넣을 자리 (-1: 맨 끝)
 
-    // ---- 할 일: 내 목록 + 다가오는 마감 + AI 가 찾은 할 일 (날짜순)
-    openTodos.forEach(t => mark(t.item_id, '할 일'));
-    const upcoming = [...weekDl.map(e => ({ type: 'ev', ev: e, date: e.end_date || e.date })),
-        ...aiTodo.map(r => ({ type: 'ai', ai: r, date: r.date }))]
-        .sort((a, b) => (a.date || '9999').localeCompare(b.date || '9999'));
-    upcoming.forEach(u => (u.type === 'ev' ? [u.ev.item_id] : u.ai.itemIds).forEach(id => mark(id, '할 일')));
+    // ---- 할 일: 내 목록 · 7일 안 마감(날짜순) · 날짜 없는 AI 할 일(같은 자료 3개 넘으면 한 묶음)
+    const mine = openTodos.filter(t => !due(t.date));
+    mine.forEach(t => mark(t.item_id, '할 일'));
+    const soon = [...weekDl.map(e => ({ type: 'ev', ev: e, date: e.end_date || e.date })),
+        ...aiTodo.filter(r => r.date && r.date > today).map(r => ({ type: 'ai', ai: r, date: r.date }))]
+        .sort((a, b) => a.date.localeCompare(b.date));
+    soon.forEach(u => (u.type === 'ev' ? [u.ev.item_id] : u.ai.itemIds).forEach(id => mark(id, '할 일')));
+    const checks = groupBySource(aiTodo.filter(r => !r.date), titles, GROUP_MIN)
+        .map(g => (g.rows.length >= GROUP_MIN ? { type: 'group', ...g } : g.rows.map(r => ({ type: 'ai', ai: r, date: null })))).flat();
+    aiTodo.filter(r => !r.date).forEach(r => r.itemIds.forEach(id => mark(id, '할 일')));
+    const upcoming = [...soon, ...checks.flatMap(c => (c.type === 'group' ? c.rows.map(r => ({ type: 'ai', ai: r, date: null })) : [c]))];
 
-    // ---- 받은 자료: 안 읽은 것 + 그 자료의 AI 한 줄, 다가오는 일정
+    // ---- 다가오는 일정 (오늘 칸 아래)
     const later = [...weekEv.map(e => ({ type: 'ev', ev: e, date: e.date })),
         ...aiEvent.filter(r => r.date !== today).map(r => ({ type: 'ai', ai: r, date: r.date }))]
         .sort((a, b) => (a.date || '9999').localeCompare(b.date || '9999'));
     later.forEach(u => (u.type === 'ev' ? [u.ev.item_id] : u.ai.itemIds).forEach(id => mark(id, '일정')));
+
+    // ---- 받은 자료: 안 읽은 것 + 그 자료의 AI 한 줄, 나머지 AI 메모는 자료별로 묶음
     const inbox = (s.new_items || []).filter(it => !(todoItem.has(it.id) && openTodos.some(t => t.item_id === it.id && t.origin === 'item')))
         .map(it => {
             const note = notes.find(r => r.itemIds.includes(it.id));
@@ -190,6 +226,8 @@ export function arrange(s, todos, ai, hidden, now, today) {
             return { item: it, note: note || null, line: note ? note.text : (it.ai_line || ''), where: placed.get(it.id) || '' };
         });
     const restNotes = notes.filter(r => !r.used);
+    const noteGroups = groupBySource(restNotes, titles, 1);
 
-    return { must, timeline, allDay, nowAt, curLesson, nextLesson, todos, upcoming, later, inbox, notes: restNotes, hiddenCount };
+    return { must, timeline, allDay, nowAt, curLesson, nextLesson, todos, mine, soon, checks, upcoming, later, inbox,
+             notes: restNotes, noteGroups, hiddenCount };
 }
