@@ -1,6 +1,6 @@
 // 화면 틀: ① 활동 막대 ② 목록 패널 ③ 탭 ④ 작업 영역 ⑤ 하단 패널 ⑥ 상태 표시줄 + 🧩 화면 배치 모드
 import { api } from './api.js';
-import { el, clear, toast, guarded, modal } from './ui.js';
+import { el, clear, guarded, modal } from './ui.js';
 import { icon } from './icons.js';
 import { logUse, setUseView } from './uselog.js';
 
@@ -162,6 +162,11 @@ function moveView(sourceId, targetId, after) {
     setLayout({ viewOrder: ids });
 }
 
+// 화면 배치 모드(layoutmode.js)용: 지금 메뉴 순서와 이름
+export function viewOrderInfo(order = layout.viewOrder) {
+    return normalizedViewOrder(order).map(id => ({ id, label: menuLabel(views.get(id)), defaultLabel: views.get(id).label }));
+}
+
 function menuLabel(view) {
     const custom = layout?.menuLabels?.[view.id];
     return typeof custom === 'string' && custom.trim() ? custom.trim().slice(0, 20) : view.label;
@@ -195,7 +200,7 @@ function viewOfMenu(spec) {
 function syncTabBar() {
     let visible = 0;
     for (const t of tabs.values()) {
-        const hide = !!(t.view && t.view !== currentView);
+        const hide = !!(t.float || (t.view && t.view !== currentView));
         t.head.hidden = hide;
         if (!hide) visible += 1;
     }
@@ -258,9 +263,12 @@ export function sideButton(label, title, onclick) {
 const P_LEAD_ICON = /^(?:\p{Extended_Pictographic}|[＋✎⚙☑✔↺])\uFE0F?\s*/u;
 const plainTitle = t => String(t).replace(P_LEAD_ICON, '');
 
-// openTab({ id, title, render(pane, tab), wide?, menu?, view?, background? }) — 메뉴는 공용 탭 하나를 씀, view 를 주면 그 메뉴 안에서만 보임
+// openTab({ id, title, render(pane, tab), wide?, menu?, view?, background?, float?, floatable?, file? }) — 메뉴는 공용 탭 하나를 씀, view 를 주면 그 메뉴 안에서만 보임
+// float: 탭 대신 떠 있는 문서 창으로 (0.6.136, docwin.js). 좁은 화면이면 그냥 탭.
 export function openTab(spec) {
-    if (!spec.background) {
+    const existing = tabs.get(spec.menu ? MENU_TAB_ID : spec.id);
+    const floatNew = !existing && !!spec.float && canFloat();
+    if (!spec.background && !floatNew && !existing?.float) {
         if (spec.view && currentView !== spec.view) {
             showView(spec.view);
         } else {
@@ -280,17 +288,27 @@ export function openTab(spec) {
             label, el('span.x', { title: '닫기', onclick: e => { e.stopPropagation(); closeTab(tab.id); } }, '✕'));
         head.addEventListener('auxclick', e => { if (e.button === 1) closeTab(tab.id); });
         $('tab-list').append(head);
-        $('editor').append(pane);
         tab = {
             id, pane, head, spec, itemId: spec.itemId, doc: spec.doc || null, view: ownerView,
-            setTitle(t) { label.textContent = plainTitle(t); head.title = plainTitle(t); },
-            setDoc(d) { tab.doc = d || null; if (activeTab === tab.id) emit('tab', tab.id); },
+            file: 'file' in spec ? spec.file : docFile(spec.doc), float: floatNew, win: null,
+            setTitle(t) { label.textContent = plainTitle(t); head.title = plainTitle(t); tab.win?.setTitle(plainTitle(t)); },
+            setDoc(d) { tab.doc = d || null; if (activeTab === tab.id || floatFocus === tab.id) emit('tab', tab.id); },
+            // 쪽지·AI 로 보낼 업무 폴더 파일 (한글 편집기에서 업무 폴더에 저장하면 그 파일로 바뀜)
+            setFile(f) { tab.file = f && f.path ? f : null; tab.win?.setFile(tab.file); },
             setPreview(on) { head.classList.toggle('preview', !!on); },
             close: () => closeTab(tab.id),
             rerender: () => { clear(pane); tab.spec.render(pane, tab); },
         };
         tab.setPreview(spec.preview);
         tabs.set(id, tab);
+        if (floatNew) {
+            pane.classList.add('on');
+            floatHost.attach(tab);   // 창 틀 안으로 (렌더 전에 넣어 크기를 바로 잴 수 있게)
+            syncTabBar();
+        } else {
+            $('editor').append(pane);
+        }
+        if (spec.floatable || spec.float) head.addEventListener('contextmenu', e => floatMenu?.(e, tab));   // ⧉ 창으로 띄우기
         spec.render(pane, tab);
     } else if (spec.menu && tab.spec.id !== spec.id) {
         tab.spec.onClose?.();
@@ -370,11 +388,19 @@ export function openPopup(spec) {
 }
 
 function activate(id) {
-    activeTab = id;
     const cur = tabs.get(id);
+    if (cur?.float) {   // 떠 있는 창은 앞으로만 (아래 탭은 그대로)
+        floatHost?.focus(cur);
+        floatFocus = id;
+        emit('tab', id);
+        return;
+    }
+    floatFocus = null;
+    activeTab = id;
     if (cur?.view) lastViewTab.set(cur.view, id);
     else if (id === MENU_TAB_ID && currentView) lastViewTab.delete(currentView);
     for (const t of tabs.values()) {
+        if (t.float) continue;
         const onNow = t.id === id;
         t.head.classList.toggle('on', onNow);
         t.pane.classList.toggle('on', onNow);
@@ -392,10 +418,15 @@ export function closeTab(id) {
     if (tab.spec.beforeClose?.() === false) return;   // 저장 안 한 것이 있으면 물어보고 그대로 둘 수 있게 (한글 편집기)
     tab.spec.onClose?.();
     if (tab.view && lastViewTab.get(tab.view) === id) lastViewTab.delete(tab.view);
+    if (tab.float) floatHost?.detach(tab);
     tab.head.remove();
     tab.pane.remove();
     tabs.delete(id);
     syncTabBar();
+    if (floatFocus === id) {
+        floatFocus = null;
+        emit('tab', activeTab);
+    }
     if (activeTab === id) {
         const last = [...tabs.values()].filter(t => !t.head.hidden).pop()?.id;
         if (last) activate(last);
@@ -407,6 +438,42 @@ export function closeTab(id) {
     }
 }
 
+// ---------------------------------------------------------------- 떠 있는 문서 창 (0.6.136, 창 틀은 docwin.js)
+// 선생님 2026-12-04 "문서가 여러 개 팝업 … 위쪽 가운데 아이콘 … 드래그해서 메신저에". 탭의 내용(pane)을 창 틀로 옮겨 띄움.
+// floatFocus: 마지막으로 누른 떠 있는 창 (AI 채팅창·한글 편집기 도우미가 그 문서를 봄). 창 밖을 누르면 아래 탭으로.
+let floatHost = null, floatMenu = null, floatFocus = null;   // 창 틀 { attach, detach, focus } · 탭 머리 오른쪽 클릭 메뉴(⧉ 창으로)
+const docFile = d => (d?.path ? { path: d.path, name: d.path.split('/').pop() } : null);
+function canFloat() { return !!floatHost && !isNarrow(); }
+export function setFloatHost(host, menu = null) { floatHost = host; floatMenu = menu; }
+export function focusFloatTab(id) { if (floatFocus !== id && tabs.get(id)?.float) { floatFocus = id; emit('tab', id); } }
+export function blurFloatTabs() { if (floatFocus) { floatFocus = null; emit('tab', activeTab); } }
+// 아래 탭 → 떠 있는 창
+export function floatTab(id) {
+    const tab = tabs.get(id);
+    if (!tab || tab.float || !canFloat()) return;
+    tab.float = true;
+    tab.pane.classList.add('on');
+    floatHost.attach(tab);
+    syncTabBar();
+    if (activeTab === id) {
+        activeTab = null;
+        const next = [...tabs.values()].filter(t => !t.float && !t.head.hidden).pop();
+        if (next) activate(next.id);
+    }
+    activate(id);
+}
+// 떠 있는 창 → 원래 메뉴의 탭으로 (한글 편집기는 '문서 작성')
+export function dockTab(id) {
+    const tab = tabs.get(id);
+    if (!tab?.float) return;
+    tab.float = false;
+    $('editor').append(tab.pane);
+    floatHost?.detach(tab);
+    if (floatFocus === id) floatFocus = null;
+    if (tab.view && currentView !== tab.view) showView(tab.view);
+    activate(id);
+}
+
 // 이미 열린 탭 가운데 조건에 맞는 것을 앞으로 (메뉴를 바꿀 때 그 메뉴의 탭을 보여 주려고, 0.6.20)
 export function showTabWhere(test) {
     const tab = [...tabs.values()].reverse().find(t => !t.head.hidden && test(t));
@@ -416,7 +483,7 @@ export function showTabWhere(test) {
 
 // 지금 앞에 있는 탭 (0.6.38 AI 채팅창: 수신함에서 연 쪽지에 '답장 보내 줘', 0.6.66 문서 단위 채팅)
 export function activeTabInfo() {
-    const tab = tabs.get(activeTab);
+    const tab = tabs.get(floatFocus) || tabs.get(activeTab);
     return tab ? { id: tab.id, itemId: tab.itemId ?? null, doc: tab.doc ?? null, view: currentView } : null;
 }
 
@@ -438,43 +505,10 @@ export function rerenderTabs(prefix) {
 }
 
 $('back').addEventListener('click', () => app.classList.remove('show-main'));
+$('bottom-close').addEventListener('click', () => setLayout({ bottomVisible: false }));
 
 export function isNarrow() {
     return matchMedia('(max-width: 760px)').matches;
-}
-
-// ---------------------------------------------------------------- 하단 패널 (기록)
-let lastLog = 0;
-export async function pollLogs() {
-    try {
-        const rows = await api.get(`/api/logs?after=${lastLog}`);
-        const box = $('log');
-        const stick = box.scrollTop + box.clientHeight >= box.scrollHeight - 4;
-        for (const r of rows) {
-            lastLog = Math.max(lastLog, r.id);
-            box.append(el('div', { className: `l ${r.level}` }, el('time', r.at.slice(5, 16)), r.message));
-        }
-        while (box.children.length > 300) box.firstChild.remove();
-        if (stick) box.scrollTop = box.scrollHeight;
-    } catch (e) { /* 상태 표시줄에서 연결 끊김을 보여 줌 */ }
-}
-$('bottom-close').addEventListener('click', () => setLayout({ bottomVisible: false }));
-
-// ---------------------------------------------------------------- 상태 표시줄
-const status = {};
-export function statusItem(id, opts = {}) {
-    const node = el(opts.onclick ? 'button.sb' : 'span.sb', { title: opts.title || '', onclick: opts.onclick });
-    node.dataset.id = id;
-    if (opts.dev) node.classList.add('dev-only');   // 0.6.42 개발자 모드에서만 보임 (선생님 "개발자용 기능은 나만 보이게")
-    $('statusbar').append(node);
-    status[id] = node;
-    return node;
-}
-export function setStatus(id, text, title) {
-    const n = status[id];
-    if (!n) return;
-    n.textContent = text;
-    if (title != null) n.title = title;
 }
 
 // ---------------------------------------------------------------- 화면 배치
@@ -531,11 +565,6 @@ export function setLayout(change) {
     applyLayout({ ...layout, ...change });
 }
 
-// 위쪽 메뉴가 폭 안에 다 들어가면 오른쪽 흐림(더 있음 표시)을 끔 (0.6.20 → 0.6.42 위 메뉴)
-const menuFits = () => { const t = $('activity-top'); if (t) t.classList.toggle('fits', t.scrollWidth <= t.clientWidth + 1); };
-window.addEventListener('resize', menuFits);
-setTimeout(menuFits, 0);
-new MutationObserver(menuFits).observe($('activity-top'), { childList: true, subtree: true, attributes: true, attributeFilter: ['class'] });
 
 // 끌어서 크기 조절
 function dragSplitter(splitter, onMove) {
@@ -567,89 +596,4 @@ dragSplitter($('split-bottom'), ev => {
     const rect = $('main').getBoundingClientRect();
     layout.bottomHeight = Math.round(Math.min(Math.max(rect.bottom - ev.clientY, 60), rect.height * 0.7));
     document.documentElement.style.setProperty('--bottom-h', `${layout.bottomHeight}px`);
-});
-
-// 🧩 화면 배치 모드: 영역마다 번호 표시 + 설정 패널 + "배치 설명 복사"
-export function describeLayout(l = layout) {
-    return [
-        '[업무 데스크 화면 배치]',
-        `② 목록 패널: ${l.sidePosition === 'right' ? '오른쪽' : '왼쪽'}, 너비 ${l.sideWidth}px`,
-        `⑤ 하단 패널: ${l.bottomVisible ? `보임, 높이 ${l.bottomHeight}px` : '숨김'}`,
-        `⑦ AI 채팅: ${l.dockPinned ? '📌 고정(늘 붙어 있음)' : '오른쪽 끝에서 밀려나옴'}, 너비 ${l.dockWidth}px`,
-        `① 활동 막대 글자: ${l.labels ? '보임' : '숨김'}`,
-        `글자 크기: ${Math.round(l.fontScale * 100)}%, 간격: ${l.compact ? '촘촘하게' : '넉넉하게'}`,
-        `메뉴 순서: ${normalizedViewOrder(l.viewOrder).map(id => menuLabel(views.get(id))).join(' → ')}`,
-        `창 크기: ${window.innerWidth}×${window.innerHeight}`,
-        '바라는 점: (여기에 적어 주세요. 예: ④ 작업 영역의 오늘 카드를 2줄로)',
-    ].join('\n');
-}
-
-export function toggleLayoutMode() {
-    const open = document.body.classList.toggle('layout-edit');
-    $('layout-panel')?.remove();
-    if (!open) return;
-    const panel = el('div#layout-panel');
-    const render = () => {
-        const l = getLayout();
-        const viewOrder = normalizedViewOrder(l.viewOrder);
-        const updateMenuLabel = (id, value) => {
-            const menuLabels = { ...(layout.menuLabels || {}) };
-            const text = value.trim().slice(0, 20);
-            if (text) menuLabels[id] = text;
-            else delete menuLabels[id];
-            setLayout({ menuLabels });
-        };
-        const seg = (key, options) => el('div.seg', options.map(([v, label]) =>
-            el('button', { className: l[key] === v ? 'on' : '', onclick: () => { setLayout({ [key]: v }); render(); } }, label)));
-        const fontScaleLabel = el('output', `${Math.round(l.fontScale * 100)}%`);
-        const menuRows = viewOrder.map(id => {
-            const view = views.get(id);
-            return el('div.layout-menu-row',
-                el('label', { className: 'layout-menu-name' },
-                    el('span', view.label),
-                    el('input', {
-                        type: 'text', maxlength: 20, value: l.menuLabels?.[id] || '',
-                        placeholder: view.label, 'aria-label': `${view.label} 메뉴 이름`,
-                        oninput: e => updateMenuLabel(id, e.target.value),
-                    })));
-        });
-        clear(panel,
-            el('h3', '화면 배치'),
-            el('p.small.muted', '점선 영역의 번호(①~⑥)로 부르면 바꾸고 싶은 곳을 정확히 전달할 수 있습니다. 경계선을 끌어 크기를 조절하세요.'),
-            el('div.field', el('span', '② 목록 패널 위치'), seg('sidePosition', [['left', '왼쪽'], ['right', '오른쪽']])),
-            el('div.field', el('span', '⑤ 하단 패널(기록)'), seg('bottomVisible', [[true, '보이기'], [false, '숨기기']])),
-            el('div.field', el('span', '① 활동 막대 글자'), seg('labels', [[true, '보이기'], [false, '아이콘만']])),
-            el('label.field.layout-font', el('span', '글자 크기'), fontScaleLabel,
-                el('input', {
-                    type: 'range', min: 0.8, max: 1.5, step: 0.05, value: l.fontScale,
-                    'aria-label': '글자 크기',
-                    oninput: e => {
-                        const fontScale = Math.round(Number(e.target.value) * 100) / 100;
-                        fontScaleLabel.value = `${Math.round(fontScale * 100)}%`;
-                        fontScaleLabel.textContent = fontScaleLabel.value;
-                        setLayout({ fontScale });
-                    },
-                })),
-            el('div.field', el('span', '간격'), seg('compact', [[false, '넉넉하게'], [true, '촘촘하게']])),
-            el('div.field.layout-menus', el('span', '메뉴 이름과 순서'),
-                el('p.small.muted', '메뉴 순서는 왼쪽 메뉴를 같은 묶음 안에서 끌어 바꾸세요. 이름을 비우면 원래대로 돌아옵니다.'),
-                ...menuRows),
-            el('div.row',
-                el('button.btn', { onclick: async () => {
-                    const text = describeLayout();
-                    try {
-                        await navigator.clipboard.writeText(text);
-                        toast('배치 설명을 복사했습니다. Claude Code 에게 붙여넣고 바라는 점을 적어 주세요.');
-                    } catch (e) {
-                        prompt('아래 글을 복사하세요', text);
-                    }
-                } }, '배치 설명 복사'),
-                el('button.btn', { onclick: () => { applyLayout(DEFAULT_LAYOUT); render(); } }, '처음대로'),
-                el('button.btn.primary', { onclick: toggleLayoutMode }, '완료')));
-    };
-    render();
-    document.body.append(panel);
-}
-document.addEventListener('keydown', e => {
-    if (e.key === 'Escape' && document.body.classList.contains('layout-edit')) toggleLayoutMode();
 });

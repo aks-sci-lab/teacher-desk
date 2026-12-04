@@ -75,12 +75,14 @@ function visibleText(root) {
     return out.join('\n');
 }
 
-// 지금 보고 있는 화면: 열린 팝업 > 작업 영역의 탭 > 목록 패널
+// 지금 보고 있는 화면: 열린 팝업 > 앞에 있는 떠 있는 문서 창(0.6.136) > 작업 영역의 탭 > 목록 패널
 export function screenText() {
     const popup = [...document.querySelectorAll('.popup-pane')].pop();
+    const win = !popup ? document.querySelector('#dw-layer .dw.focus:not([hidden])') : null;
     const tab = document.querySelector('#tab-list .tab.on');
-    const pane = popup || document.querySelector('#editor .pane.on');
-    let title = popup ? (popup.closest('.modal')?.querySelector('.modal-head h2')?.textContent || '') : (tab?.title || '');
+    const pane = popup || win?.querySelector('.dw-body > *') || document.querySelector('#editor .pane.on');
+    let title = popup ? (popup.closest('.modal')?.querySelector('.modal-head h2')?.textContent || '')
+        : win ? (win.querySelector('.dw-title')?.textContent || '') : (tab?.title || '');
     let text = visibleText(pane);
     if (pane) {
         // 입력 칸에 쓴 글(문서 작성 등)도 함께. 비밀번호·숨은 칸은 뺌

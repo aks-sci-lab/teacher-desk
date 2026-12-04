@@ -8,17 +8,22 @@ export function currentDeskDrag() {
     return activeDeskFile;
 }
 
-export function setDeskFileDrag(e, file) {
+const clean = f => ({
+    path: String(f.path),
+    name: String(f.name || String(f.path).split('/').pop() || ''),
+    ext: String(f.ext || ''),
+});
+
+// 0.6.136 여러 파일 한꺼번에 끌기: files 를 주면 그 목록 전체(첫 파일은 file), 놓는 곳은 deskFiles 로 받음
+export function setDeskFileDrag(e, file, files = null) {
     if (!file || !file.path) return;
-    const payload = {
-        path: String(file.path),
-        name: String(file.name || file.path.split('/').pop() || ''),
-        ext: String(file.ext || ''),
-    };
+    const payload = clean(file);
+    const list = (files && files.length ? files : [file]).filter(f => f && f.path).map(clean);
+    payload.files = list.length ? list : [clean(file)];
     activeDeskFile = payload;
     if (e?.dataTransfer) {
         try { e.dataTransfer.setData(DESK_FILE_MIME, JSON.stringify(payload)); } catch { /* 일부 브라우저 */ }
-        try { e.dataTransfer.setData('text/plain', payload.name); } catch { /* 무시 */ }
+        try { e.dataTransfer.setData('text/plain', payload.files.map(f => f.name).join('\n')); } catch { /* 무시 */ }
         try { e.dataTransfer.effectAllowed = 'copy'; } catch { /* 무시 */ }
     }
 }
@@ -61,12 +66,35 @@ export function readDraggedFiles(e) {
         } catch { /* 잘못된 JSON 무시 */ }
     }
     if (!deskFile && activeDeskFile) deskFile = { ...activeDeskFile };
+    const deskFiles = !deskFile ? []
+        : (Array.isArray(deskFile.files) && deskFile.files.length ? deskFile.files : [deskFile])
+            .filter(f => f && typeof f.path === 'string' && f.path).map(clean);
     const osFiles = [...(e?.dataTransfer?.files || [])].filter(Boolean);
-    return { osFiles, deskFile };
+    return { osFiles, deskFile, deskFiles };
 }
 
-export function makeDeskFileDraggable(node, { path, name, ext = '', onStart } = {}) {
-    if (!node || !path) return node;
+// 끄는 동안 화면에 '놓을 곳'을 보이게 알림 (sendbar.js). detail: { on, files }
+function announce(on, files = []) {
+    if (typeof document === 'undefined') return;
+    document.body?.classList.toggle('desk-file-dragging', on);
+    document.dispatchEvent(new CustomEvent('desk-file-drag', { detail: { on, files } }));
+}
+
+// 여러 개를 끌 때 마우스 옆에 '파일 3개' 처럼 보이는 작은 딱지
+function dragBadge(e, files) {
+    if (!e?.dataTransfer?.setDragImage || files.length < 2 || typeof document === 'undefined') return;
+    const b = document.createElement('div');
+    b.className = 'drag-badge';
+    b.textContent = `📄 ${files[0].name} 외 ${files.length - 1}개`;
+    document.body.append(b);
+    try { e.dataTransfer.setDragImage(b, 14, 14); } catch { /* 무시 */ }
+    setTimeout(() => b.remove(), 0);
+}
+
+// getFiles: 끌 때 함께 가져갈 파일 목록 (예: 체크한 파일 모두, picks.filesToCarry)
+// getFile: 파일이 바뀔 수 있는 곳(떠 있는 문서 창)은 끌 때마다 물어봄. 없으면 끌지 않음
+export function makeDeskFileDraggable(node, { path, name, ext = '', onStart, getFiles, getFile } = {}) {
+    if (!node || (!path && !getFile)) return node;
     node.draggable = true;
     node.classList.add('desk-draggable');
     node.addEventListener('dragstart', e => {
@@ -75,15 +103,23 @@ export function makeDeskFileDraggable(node, { path, name, ext = '', onStart } = 
             e.preventDefault();
             return;
         }
+        e.stopPropagation();   // 창 머리 끌기 등 바깥 끌기와 겹치지 않게
+        const first = getFile ? getFile() : { path, name, ext };
+        if (!first?.path) {
+            e.preventDefault();
+            return;
+        }
         onStart?.();
-        setDeskFileDrag(e, { path, name, ext });
+        const files = (getFiles?.() || []).filter(f => f && f.path);
+        setDeskFileDrag(e, first, files);
+        dragBadge(e, activeDeskFile?.files || []);
         node.classList.add('dragging');
-        if (typeof document !== 'undefined') document.body?.classList.add('desk-file-dragging');
+        announce(true, activeDeskFile?.files || []);
     });
     node.addEventListener('dragend', () => {
         clearDeskFileDrag();
         node.classList.remove('dragging');
-        if (typeof document !== 'undefined') document.body?.classList.remove('desk-file-dragging');
+        announce(false);
     });
     return node;
 }
@@ -98,6 +134,7 @@ export function bindDropZone(zone, {
     onLeave,
     onOsFiles,
     onDeskFile,
+    onDeskFiles,
     onReject,
 } = {}) {
     let depth = 0;
@@ -140,9 +177,18 @@ export function bindDropZone(zone, {
         e.preventDefault();
         e.stopPropagation();
         reset();
-        const { osFiles, deskFile } = readDraggedFiles(e);
+        const { osFiles, deskFile, deskFiles } = readDraggedFiles(e);
         clearDeskFileDrag();
-        if (typeof document !== 'undefined') document.body?.classList.remove('desk-file-dragging');
+        announce(false);
+        if (acceptDesk && deskFile && onDeskFiles) {
+            const ok = deskFiles.filter(f => matchesAccept(f.name || f.path, accept));
+            if (!ok.length) {
+                onReject?.(badMsg());
+                return;
+            }
+            onDeskFiles(ok);
+            return;
+        }
         if (acceptDesk && deskFile && onDeskFile) {
             if (!matchesAccept(deskFile.name || deskFile.path, accept)) {
                 onReject?.(badMsg());
