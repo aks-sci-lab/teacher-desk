@@ -2,8 +2,8 @@
 
 파이썬 표준 라이브러리(ctypes)로 윈도우 기본 기능만 씁니다. 하는 일:
 - 창 찾기(창 종류 이름·컨트롤 번호), 창 글 읽기·넣기
-- 진짜 마우스 클릭·키 입력(SendInput) — 쿨메신저 단추는 직접 그리는 단추라 프로그램 신호(BM_CLICK)로는 안 눌림
-- 클립보드에 글 넣기·되돌리기 (본문 칸이 크롬 방식이라 붙여넣기로만 들어감)
+- 창에 신호만 보내 누르기·글 넣기 (0.6.110, 아래 '창을 앞으로 가져오지 않고 조작') — 쿨메신저 쪽지·첨부는 이것만 씀
+- (예전 방식, 지금 쿨메신저에는 안 씀) 진짜 마우스 클릭·키 입력(SendInput)·클립보드
 - 다른 프로그램(쿨메신저, 32비트)의 목록·조직도 글 읽기 (LVM_GETITEMTEXT·TVM_GETITEM)
 
 윈도우가 아니면 Unsupported 를 냅니다. 화면이 잠겨 있으면 클릭·입력이 막히므로 먼저 확인합니다.
@@ -645,3 +645,292 @@ def registry_value(path, name):
             return winreg.QueryValueEx(k, name)[0]
     except OSError:
         return None
+
+
+# ---- 창을 앞으로 가져오지 않고 조작 (0.6.110, 학교 PC 실측 2026-12-01) ----
+# 쿨메신저 단추는 표준 Button(직접 그리는 모양)이라 부모 창에 '눌렸다'(WM_COMMAND/BN_CLICKED) 신호를 보내면 눌린 것과 같음.
+# 목록·조직도는 그 줄 자리에 클릭 신호(WM_LBUTTONDOWN/UP)를 보내면 쿨메신저가 반응함 (LVM_SETITEMSTATE 로 고르면 반응 안 함).
+# 본문(크롬 편집기)은 접근성 기능(MSAA)으로 편집기 안에 커서를 넣은 뒤 글자(WM_CHAR)를 보내면 들어감.
+# 모두 창에 신호만 보내므로 맨 앞 창·마우스·키보드·클립보드를 건드리지 않고, 화면이 잠겨 있어도 됨.
+WM_KEYDOWN, WM_KEYUP, WM_CHAR = 0x0100, 0x0101, 0x0102
+WM_LBUTTONDOWN, WM_LBUTTONUP, WM_LBUTTONDBLCLK = 0x0201, 0x0202, 0x0203
+MK_LBUTTON = 0x0001
+BN_CLICKED = 0
+LVM_GETNEXTITEM, LVNI_SELECTED = 0x100C, 0x0002
+LVIR_LABEL, TVHT_ONITEM = 2, 0x0046
+
+
+def _lparam(x, y):
+    return ((y & 0xFFFF) << 16) | (x & 0xFFFF)
+
+
+def post_button(parent, button):
+    """parent 창에 'button 이 눌렸다'(WM_COMMAND, BN_CLICKED) 를 보냄. 마우스·맨 앞 창과 관계없음."""
+    if not parent or not button:
+        return False
+    wparam = (BN_CLICKED << 16) | (user32.GetDlgCtrlID(button) & 0xFFFF)
+    return bool(user32.PostMessageW(parent, WM_COMMAND, wparam, button))
+
+
+def post_click(hwnd, x, y, double=False):
+    """창 안 좌표(x, y, 그 창 기준)에 왼쪽 클릭 신호를 보냄. 진짜 마우스는 움직이지 않음."""
+    lp = _lparam(x, y)
+    seq = [(WM_LBUTTONDOWN, MK_LBUTTON), (WM_LBUTTONUP, 0)]
+    if double:
+        seq += [(WM_LBUTTONDBLCLK, MK_LBUTTON), (WM_LBUTTONUP, 0)]
+    return all(user32.PostMessageW(hwnd, m, w, lp) for m, w in seq)
+
+
+def tree_item_point(tree, h):
+    """조직도 항목을 보이게(펼쳐 스크롤)한 뒤 그 글자 가운데 좌표 (조직도 창 기준). 숨은 창이어도 됨."""
+    user32.SendMessageW(tree, TVM_ENSUREVISIBLE, 0, h)
+    with Remote(tree) as r:
+        r.write(0, struct.pack("<I", h) + b"\x00" * 12)
+        if not user32.SendMessageW(tree, TVM_GETITEMRECT, 1, r.base):
+            return None
+        left, top, right, bottom = struct.unpack("<iiii", r.read(0, 16))
+    return (left + right) // 2, (top + bottom) // 2
+
+
+def tree_hit_point(tree, pt, handle):
+    """조직도 창 기준 점 pt 가 바로 그 항목 위인지 (TVM_HITTEST)."""
+    with Remote(tree) as r:
+        r.write(0, struct.pack("<iiII", pt[0], pt[1], 0, 0))
+        hit = user32.SendMessageW(tree, TVM_HITTEST, 0, r.base)
+        flags, got = struct.unpack("<II", r.read(8, 8))
+    return bool(hit) and got == handle and bool(flags & TVHT_ONITEM)
+
+
+def list_item_point(lv, i):
+    """목록 i 번째 줄을 보이게 한 뒤 글자 가운데 좌표 (목록 창 기준)."""
+    user32.SendMessageW(lv, LVM_ENSUREVISIBLE, i, 0)
+    with Remote(lv) as r:
+        r.write(0, struct.pack("<iiii", LVIR_LABEL, 0, 0, 0))
+        if not user32.SendMessageW(lv, LVM_GETITEMRECT, i, r.base):
+            return None
+        left, top, right, bottom = struct.unpack("<iiii", r.read(0, 16))
+    return (left + right) // 2, (top + bottom) // 2
+
+
+def list_count(lv):
+    """목록 줄 수."""
+    return max(0, user32.SendMessageW(lv, LVM_GETITEMCOUNT, 0, 0)) if lv else 0
+
+
+def list_selected(lv):
+    """목록에서 골라진 첫 줄 번호 (없으면 -1)."""
+    n = user32.SendMessageW(lv, LVM_GETNEXTITEM, ctypes.c_size_t(-1).value, LVNI_SELECTED)
+    return -1 if n in (-1, 0xFFFFFFFF) else n
+
+
+def key_messages(value):
+    """글 → 보낼 신호 [(신호, wParam, lParam)]. 줄바꿈은 Enter 키(누름·뗌), 나머지는 글자(WM_CHAR, 한글·이모지 포함).
+    탭은 다음 칸으로 넘어가지 않게 빈칸 4개로. Enter 뒤에는 쿨메신저가 글자 신호를 하나 더 만들어 내므로(TranslateMessage)
+    글자 신호는 따로 보내지 않음."""
+    out = []
+    for ch in (value or "").replace("\r\n", "\n").replace("\r", "\n").replace("\t", "    "):
+        if ch == "\n":
+            out.append((WM_KEYDOWN, VK_RETURN, 0x001C0001))
+            out.append((WM_KEYUP, VK_RETURN, 0xC01C0001))
+            continue
+        units = ch.encode("utf-16-le")
+        for k in range(0, len(units), 2):   # 이모지 같은 큰 글자는 두 조각으로
+            out.append((WM_CHAR, int.from_bytes(units[k:k + 2], "little"), 1))
+    return out
+
+
+def post_text(hwnd, value, pause=0.15):
+    """hwnd 에 글을 신호로 보냄 (그 창이 먼저 입력 자리를 가지고 있어야 함 → web_focus). Enter 뒤에는 잠깐 쉼."""
+    for msg, wparam, lparam in key_messages(value):
+        if not user32.PostMessageW(hwnd, msg, wparam, lparam):
+            return False
+        if msg == WM_KEYUP:
+            time.sleep(pause)
+    return True
+
+
+# ---- 크롬 편집기 접근성(MSAA, oleacc) — 표준 라이브러리 ctypes 로 COM 호출 ----
+OBJID_CLIENT, CHILDID_SELF, SELFLAG_TAKEFOCUS = -4, 0, 0x1
+ROLE_DOCUMENT, ROLE_TEXT = 15, 41
+VT_I4, VT_DISPATCH = 3, 9
+EDITOR_DOC = "about:blank"   # 쿨메신저 편집기(coolmsgrichtext.html) 안 iframe 문서 = 본문 자리
+
+if IS_WINDOWS:
+    class GUID(ctypes.Structure):
+        _fields_ = [("d1", ctypes.c_uint32), ("d2", ctypes.c_uint16), ("d3", ctypes.c_uint16),
+                    ("d4", ctypes.c_ubyte * 8)]
+
+    class _VARIANT_U(ctypes.Union):
+        _fields_ = [("ll", ctypes.c_longlong), ("p", ctypes.c_void_p), ("l", ctypes.c_long),
+                    ("pad", ctypes.c_void_p * 2)]
+
+    class VARIANT(ctypes.Structure):
+        _fields_ = [("vt", ctypes.c_ushort), ("r1", ctypes.c_ushort), ("r2", ctypes.c_ushort),
+                    ("r3", ctypes.c_ushort), ("u", _VARIANT_U)]
+
+    IID_IAccessible = GUID(0x618736E0, 0x3C3D, 0x11CF, (ctypes.c_ubyte * 8)(0x81, 0x0C, 0x00, 0xAA, 0x00, 0x38, 0x9B, 0x71))
+    _HR = ctypes.c_long
+
+
+def _com(ptr, index, *argtypes):
+    """COM 객체 ptr 의 index 번째 메서드 (vtable). 돌려준 함수는 HRESULT 를 돌려줌."""
+    vtbl = ctypes.cast(ptr, ctypes.POINTER(ctypes.POINTER(ctypes.c_void_p)))[0]
+    fn = ctypes.WINFUNCTYPE(_HR, ctypes.c_void_p, *argtypes)(vtbl[index])
+    return lambda *a: fn(ptr, *a)
+
+
+def _release(ptr):
+    if ptr:
+        vtbl = ctypes.cast(ptr, ctypes.POINTER(ctypes.POINTER(ctypes.c_void_p)))[0]
+        ctypes.WINFUNCTYPE(ctypes.c_ulong, ctypes.c_void_p)(vtbl[2])(ptr)
+
+
+def _self():
+    v = VARIANT()
+    v.vt, v.u.l = VT_I4, CHILDID_SELF
+    return v
+
+
+class _Acc:
+    """IAccessible 하나 (with 로 쓰면 끝에 놓아 줌). 메서드 번호: IDispatch 7개 뒤 get_accChildCount 8 …"""
+
+    def __init__(self, ptr):
+        self.ptr = ptr
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        self.close()
+
+    def close(self):
+        _release(self.ptr)
+        self.ptr = None
+
+    def child_count(self):
+        n = ctypes.c_long()
+        _com(self.ptr, 8, ctypes.POINTER(ctypes.c_long))(ctypes.byref(n))
+        return n.value
+
+    def _bstr(self, index):
+        b = ctypes.c_void_p()
+        if _com(self.ptr, index, VARIANT, ctypes.POINTER(ctypes.c_void_p))(_self(), ctypes.byref(b)) != 0 or not b.value:
+            return ""
+        try:
+            return ctypes.wstring_at(b.value)
+        finally:
+            ctypes.windll.oleaut32.SysFreeString(ctypes.c_void_p(b.value))
+
+    def name(self):
+        return self._bstr(10)
+
+    def value(self):
+        return self._bstr(11)
+
+    def role(self):
+        v = VARIANT()
+        if _com(self.ptr, 13, VARIANT, ctypes.POINTER(VARIANT))(_self(), ctypes.byref(v)) != 0:
+            return 0
+        role = v.u.l if v.vt == VT_I4 else 0
+        ctypes.windll.oleaut32.VariantClear(ctypes.byref(v))
+        return role
+
+    def take_focus(self):
+        return _com(self.ptr, 21, ctypes.c_long, VARIANT)(SELFLAG_TAKEFOCUS, _self()) == 0
+
+    def children(self):
+        """자식 객체들 [_Acc] (글자 조각처럼 객체가 아닌 자식은 뺌). 부르는 쪽이 close."""
+        n = self.child_count()
+        if n <= 0:
+            return []
+        arr = (VARIANT * n)()
+        got = ctypes.c_long()
+        if ctypes.windll.oleacc.AccessibleChildren(ctypes.c_void_p(self.ptr), 0, n, arr, ctypes.byref(got)) < 0:
+            return []
+        out = []
+        for v in arr[:got.value]:
+            if v.vt == VT_DISPATCH and v.u.p:
+                acc = ctypes.c_void_p()
+                if _com(v.u.p, 0, ctypes.POINTER(GUID), ctypes.POINTER(ctypes.c_void_p))(
+                        ctypes.byref(IID_IAccessible), ctypes.byref(acc)) == 0 and acc.value:
+                    out.append(_Acc(acc.value))
+            ctypes.windll.oleaut32.VariantClear(ctypes.byref(v))
+        return out
+
+
+def _acc_window(hwnd):
+    p = ctypes.c_void_p()
+    hr = ctypes.windll.oleacc.AccessibleObjectFromWindow(wintypes.HWND(hwnd), wintypes.DWORD(OBJID_CLIENT & 0xFFFFFFFF),
+                                                         ctypes.byref(IID_IAccessible), ctypes.byref(p))
+    return _Acc(p.value) if hr == 0 and p.value else None
+
+
+def _find_editor(acc, depth=0):
+    """편집기 본문 문서(about:blank) 를 찾아 돌려줌 (나머지는 놓아 줌)."""
+    if depth > 4:
+        return None
+    for c in acc.children():
+        if c.role() == ROLE_DOCUMENT and c.value() == EDITOR_DOC:
+            return c
+        found = _find_editor(c, depth + 1)
+        c.close()
+        if found:
+            return found
+    return None
+
+
+def _texts(acc, out, depth=0):
+    if depth > 12:
+        return
+    for c in acc.children():
+        with c:
+            if c.role() == ROLE_TEXT:
+                out.append(c.name())
+            else:
+                _texts(c, out, depth + 1)
+
+
+class _ComThread:
+    """이 일꾼 스레드에서 COM 을 잠깐 켬 (이미 켜져 있으면 그대로)."""
+
+    def __enter__(self):
+        hr = ctypes.windll.ole32.CoInitializeEx(None, 0x2)   # COINIT_APARTMENTTHREADED
+        self.mine = hr in (0, 1)
+        return self
+
+    def __exit__(self, *exc):
+        if self.mine:
+            ctypes.windll.ole32.CoUninitialize()
+
+
+def _with_editor(hwnd, work, wait):
+    """크롬 편집기 창(hwnd)의 본문 문서로 work(문서) 를 함. 접근성 정보는 처음 부르면 조금 뒤에 생겨서 wait 초까지 다시 봄."""
+    need_windows()
+    end = time.monotonic() + wait
+    with _ComThread():
+        while True:
+            root = _acc_window(hwnd)
+            if root:
+                with root:
+                    doc = _find_editor(root)
+                if doc:
+                    with doc:
+                        return work(doc)
+            if time.monotonic() >= end:
+                return None
+            time.sleep(0.5)
+
+
+def web_focus(hwnd, wait=20.0):
+    """크롬 편집기 본문 안에 입력 자리(커서)를 넣음 — 화면 맨 앞 창은 그대로. 됐으면 True.
+    쿨메신저를 켠 뒤 처음 부를 때는 크롬이 접근성 정보를 만드느라 몇 초(학교 PC 6초 넘게) 걸리고, 그 뒤로는 바로 됨."""
+    return bool(_with_editor(hwnd, lambda doc: doc.take_focus(), wait))
+
+
+def web_text(hwnd, wait=3.0):
+    """크롬 편집기 본문의 글 (줄 사이는 이어 붙임). 못 읽으면 None."""
+    def read(doc):
+        parts = []
+        _texts(doc, parts)
+        return "".join(parts)
+    return _with_editor(hwnd, read, wait)
