@@ -1,0 +1,76 @@
+"""💬 메신저 1단계 API (0.6.115): 주소록 읽어 두기·쿨메신저 쓰기 창 열기. 쿨메신저 창은 가짜(FakeComposeUI).
+실제 조직도 읽기·쓰기 창 열기는 학교 PC 에서만 (0.6.5·0.6.110 에 확인한 동작을 그대로 씀)."""
+
+import unittest
+from datetime import datetime, timedelta
+from types import SimpleNamespace
+
+from desk.api import messenger
+from desk.server import ApiError
+from tests.test_collect import Env
+from tests.test_coolcompose import FakeComposeUI
+
+
+class MessengerApiTests(unittest.TestCase):
+    def setUp(self):
+        self.env = Env()
+        self.app = SimpleNamespace(db=self.env.db, config=self.env.config)
+        self.ui = FakeComposeUI()
+        messenger.UI_FACTORY = lambda: self.ui
+
+    def tearDown(self):
+        messenger.UI_FACTORY = None
+        self.env.close()
+
+    def test_refresh_saves_people_with_ext_and_note(self):
+        r = messenger.messenger_people(self.app, {}, {})
+        self.assertEqual(r["people"], [])
+        self.assertTrue(r["stale"])
+        r = messenger.messenger_people_refresh(self.app, {}, {})
+        self.assertEqual([p["name"] for p in r["people"]], ["김가온", "이하늘", "김가온"])
+        hanul = r["people"][1]
+        self.assertEqual((hanul["dept"], hanul["ext"], hanul["note"]), ("2학년", "2345", "2-3, 담임"))
+        self.assertFalse(r["stale"])
+        self.assertEqual(self.ui.sent, [])
+        self.assertFalse(any("김가온" in row["message"] for row in self.env.db.query("SELECT message FROM logs")))
+
+    def test_stale_after_a_day(self):
+        messenger.save_people(self.env.db, [("(김가온)1", "과학과")])
+        self.assertFalse(messenger._stale(self.env.db))
+        self.env.db.set_meta("cool_people_at", (datetime.now() - timedelta(hours=30)).strftime("%Y-%m-%d %H:%M"))
+        self.assertTrue(messenger._stale(self.env.db))
+
+    def test_compose_opens_window_without_sending(self):
+        messenger.messenger_people_refresh(self.app, {}, {})
+        r = messenger.messenger_compose(self.app, {}, {"people": [{"label": "(이하늘)2345(2-3, 담임)", "dept": "2학년"}]})
+        self.assertIn("[보내기]", r["text"])
+        self.assertEqual(self.ui.sent, [])
+        self.assertEqual(len(self.ui.open), 1)
+        self.assertIn(("open", 12), self.ui.calls)
+        # 동명이인은 부서로 구분, 주소록에 없는 사람은 거절
+        messenger.messenger_compose(self.app, {}, {"people": [{"label": "(김가온)5555", "dept": "행정실"}]})
+        self.assertIn(("open", 13), self.ui.calls)
+        with self.assertRaises(ApiError):
+            messenger.messenger_compose(self.app, {}, {"people": [{"label": "(없음)1", "dept": "과학과"}]})
+        with self.assertRaises(ApiError):
+            messenger.messenger_compose(self.app, {}, {"people": []})
+
+    def test_compose_error_says_window_left_open(self):
+        messenger.messenger_people_refresh(self.app, {}, {})
+        self.ui.fail.add("title")
+        with self.assertRaises(ApiError) as e:
+            messenger.messenger_compose(self.app, {}, {"people": [{"label": "(이하늘)2345(2-3, 담임)", "dept": "2학년"}],
+                                                       "title": "회의"})
+        self.assertIn("열어 두었습니다", str(e.exception))
+
+    def test_view_registered_in_menu(self):
+        from pathlib import Path
+        root = Path(__file__).resolve().parent.parent / "web"
+        main = (root / "js" / "main.js").read_text(encoding="utf-8")
+        self.assertIn("import './views/messenger.js';", main)
+        self.assertIn("'today', 'messenger', 'inbox'", main)
+        self.assertIn('href="/css/messenger.css"', (root / "index.html").read_text(encoding="utf-8"))
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1436,5 +1436,5 @@ def serve(app, open_browser=True):
 
 
 # 기능별 API (0.6.41): 위의 도우미를 다 만든 뒤에 불러야 서로 불러 쓸 수 있음
-from .api import ai as _api_ai, attendance as _api_attendance, files as _api_files, hwpedit as _api_hwpedit, school as _api_school, timetable as _api_timetable, today as _api_today  # noqa: E402,F401
+from .api import ai as _api_ai, attendance as _api_attendance, files as _api_files, hwpedit as _api_hwpedit, messenger as _api_messenger, school as _api_school, timetable as _api_timetable, today as _api_today  # noqa: E402,F401
 from .api.files import fileorg_moved  # noqa: E402,F401  (위에서 씀)

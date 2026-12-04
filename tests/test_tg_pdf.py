@@ -6,7 +6,7 @@ import unittest
 import urllib.parse
 from pathlib import Path
 
-from desk import coolsend, preview
+from desk import coolfetch, coolsend, preview
 from desk.collect import add_text_item
 from desk.telegram import Bot
 from tests.fake_telegram import FakeTelegram
@@ -85,7 +85,7 @@ class TelegramPdfTests(unittest.TestCase):
     def test_cool_memo_attachments_to_pdf(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
-        coolsend.SETTLE = 0.5
+        coolfetch.SETTLE = 0.5
         self.env.config.values.update(telegram_cool_send=True)
         self.bot.cool_attach_ui = HwpAttachUI(tmp.name, test_coolsend.CoolAttachTests.ROWS)
         iid = add_text_item(self.env.db, "cool", "자료 첨부합니다\n\n(보낸 사람: 이영희)", title="협의회 안내 자료입니다",
@@ -105,7 +105,7 @@ class CoolAttachedPhotoTests(unittest.TestCase):
         self.env = Env()
         self.fake = FakeTelegram()
         self.tmp = tempfile.TemporaryDirectory()
-        coolsend.SETTLE = 0.5
+        coolfetch.SETTLE = 0.5
         # 0.6.109 그림 자동 받기는 기본 꺼짐 → 이 묶음은 선생님이 켠 경우
         self.env.config.values.update(telegram_token="TEST:TOKEN", telegram_api_base=self.fake.base, telegram_cool_send=True,
                                       telegram_cool_photo_fetch=True)

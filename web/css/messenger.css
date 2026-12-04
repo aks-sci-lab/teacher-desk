@@ -1,0 +1,52 @@
+/* 💬 메신저 (0.6.115~): 사람 | 쪽지 목록 | 이 쪽지 — 모니터 3칸, 노트북 2칸(.two) */
+.msgr { display: grid; grid-template-columns: minmax(230px, 270px) minmax(320px, 1fr) minmax(340px, 1.1fr); gap: 10px;
+    height: calc(100vh - 86px); min-height: 420px; padding: 10px 12px; box-sizing: border-box; }
+.msgr.two { grid-template-columns: minmax(280px, 1fr) minmax(320px, 1.15fr); }
+.msgr .mcol, .msgr .mcol-stack { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
+.msgr .mcol-stack > .seg { margin: 8px 8px 0; }
+.msgr .mcol-stack > .mcol { border: 0; border-radius: 0; flex: 1; }
+.msgr .mcol-head { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; padding: 8px 10px; border-bottom: 1px solid var(--line); }
+.msgr .mcol-head .btn { margin-left: auto; }
+.msgr .mcol-head .seg + .seg { margin-left: auto; }
+.msgr .seg { display: inline-flex; background: var(--surface-2); border-radius: 9px; padding: 2px; gap: 2px; }
+.msgr .seg button { border: 0; background: none; padding: 4px 10px; border-radius: 7px; font: inherit; font-size: var(--t-sm); color: var(--muted); cursor: pointer; flex: 1; white-space: nowrap; }
+.msgr .seg button.on { background: var(--surface); color: var(--accent); font-weight: 700; box-shadow: 0 1px 2px rgba(16, 24, 40, .12); }
+.msgr .empty { padding: 18px 12px; color: var(--muted); text-align: center; }
+
+/* 사람 */
+.msgr .mp-search { margin: 8px 8px 4px; padding: 6px 9px; border: 1px solid var(--line-strong); border-radius: 8px; font: inherit; }
+.msgr .mp-list { flex: 1; overflow-y: auto; padding: 0 4px 6px; }
+.msgr .mp-dept { display: flex; width: 100%; align-items: center; gap: 4px; border: 0; background: none; font: inherit; font-size: var(--t-sm);
+    font-weight: 700; color: var(--muted); padding: 7px 6px 3px; cursor: pointer; text-align: left; }
+.msgr .mp-dept.fixed { cursor: default; color: var(--accent); }
+.msgr .mp-dept .n { margin-left: auto; font-weight: 400; }
+.msgr .mp-row { display: flex; align-items: center; gap: 6px; padding: 4px 8px; border-radius: 8px; cursor: default; user-select: none; }
+.msgr .mp-row:hover, .msgr .mp-row:focus { background: var(--accent-soft); outline: none; }
+.msgr .mp-name { font-weight: 600; white-space: nowrap; }
+.msgr .mp-note { color: var(--muted); font-size: var(--t-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; min-width: 0; }
+.msgr .mp-ext { color: var(--muted); font-size: var(--t-sm); }
+.msgr .mp-write { display: none; }
+.msgr .mp-row:hover .mp-write, .msgr .mp-row:focus .mp-write { display: inline-flex; }
+.msgr .mp-row:hover .mp-ext, .msgr .mp-row:focus .mp-ext { display: none; }
+.msgr .mp-tip { margin: 0; padding: 6px 10px; border-top: 1px solid var(--line); }
+
+/* 쪽지 목록 */
+.msgr .mm-list { flex: 1; overflow-y: auto; }
+.msgr .mm-row { padding: 8px 12px; border-bottom: 1px solid var(--line); cursor: pointer; }
+.msgr .mm-row:hover { background: var(--surface-2); }
+.msgr .mm-row.on { background: var(--accent-soft); box-shadow: inset 3px 0 0 var(--accent); }
+.msgr .mm-row.done { opacity: .6; }
+.msgr .mm-top { display: flex; align-items: center; gap: 6px; }
+.msgr .mm-at { margin-left: auto; color: var(--muted); font-size: var(--t-sm); white-space: nowrap; }
+.msgr .mm-title { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-top: 1px; }
+.msgr .mm-line { font-size: var(--t-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* 이 쪽지 */
+.msgr .mcol-detail { overflow-y: auto; }
+.msgr .md-empty { margin: auto; }
+.msgr .md-title { margin: 10px 12px 4px; }
+.msgr .md-ai { margin: 0 12px 6px; padding: 6px 10px; background: var(--accent-soft); border-radius: 8px; font-size: var(--t-sm); }
+.msgr .md-body { margin: 0 12px; white-space: pre-wrap; word-break: break-word; line-height: 1.55; flex: 1; }
+.msgr .md-files { margin: 8px 12px 0; padding: 8px 10px; background: var(--surface-2); border-radius: 8px; }
+.msgr .md-actions { display: flex; flex-wrap: wrap; gap: 6px; padding: 10px 12px; border-top: 1px solid var(--line); margin-top: 10px; position: sticky; bottom: 0; background: var(--surface); }
+.msgr .mcol-detail > p.small { margin: 0 12px 10px; }
