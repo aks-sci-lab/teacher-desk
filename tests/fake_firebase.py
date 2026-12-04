@@ -1,0 +1,142 @@
+"""시험용 가짜 Firebase(0.6.137): 이메일 로그인 + Firestore REST 의 문서 읽기·목록·commit(쓰기·지우기·서버 시각·없을 때만 만들기).
+보안 규칙은 흉내 내지 않는다(규칙은 tests/eval-rules.test.mjs 가 진짜 에뮬레이터로 시험)."""
+
+import json
+import threading
+import urllib.parse
+from datetime import datetime, timezone
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+PROJECT = "td-eval-test"
+
+
+class FakeFirebase:
+    def __init__(self):
+        self.users = {}          # 이메일 → {"pw", "uid", "refresh"}
+        self.docs = {}           # 'evals/x/seats/AAAAAA' → {필드: Firestore 값}
+        self.fail = None         # None · "not_allowed"(이메일 로그인 꺼짐) · "no_config"(Authentication 시작 전) · "500"
+        self.page_size = 300     # 목록 쪽 크기(시험에서 작게 줘 쪽 넘김을 확인)
+        self.calls = []
+        self.lock = threading.Lock()
+        fake = self
+
+        class H(BaseHTTPRequestHandler):
+            def log_message(self, *a):
+                pass
+
+            def _send(self, code, body):
+                raw = json.dumps(body).encode()
+                self.send_response(code)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(raw)))
+                self.end_headers()
+                self.wfile.write(raw)
+
+            def _err(self, code, message, status=""):
+                self._send(code, {"error": {"code": code, "message": message, "status": status}})
+
+            def handle_any(self, method):
+                url = urllib.parse.urlparse(self.path)
+                q = dict(urllib.parse.parse_qsl(url.query))
+                n = int(self.headers.get("Content-Length") or 0)
+                raw = self.rfile.read(n) if n else b""
+                fake.calls.append((method, url.path))
+                with fake.lock:
+                    return self._route(method, url.path, q, raw)
+
+            def _route(self, method, path, q, raw):
+                if path.startswith("/idt/v1/accounts:"):
+                    if fake.fail == "not_allowed":
+                        return self._err(400, "OPERATION_NOT_ALLOWED")
+                    if fake.fail == "no_config":
+                        return self._err(400, "CONFIGURATION_NOT_FOUND")
+                    body = json.loads(raw or b"{}")
+                    email, pw = body.get("email"), body.get("password")
+                    if path.endswith("signUp"):
+                        if email in fake.users:
+                            return self._err(400, "EMAIL_EXISTS")
+                        fake.users[email] = {"pw": pw, "uid": f"uid{len(fake.users) + 1}", "refresh": f"RT{len(fake.users) + 1}"}
+                    else:
+                        u = fake.users.get(email)
+                        if not u:
+                            return self._err(400, "EMAIL_NOT_FOUND")
+                        if u["pw"] != pw:
+                            return self._err(400, "INVALID_LOGIN_CREDENTIALS")
+                    u = fake.users[email]
+                    return self._send(200, {"idToken": f"ID-{u['uid']}", "refreshToken": u["refresh"], "localId": u["uid"], "expiresIn": "3600"})
+                if path == "/tok/v1/token":
+                    form = dict(urllib.parse.parse_qsl(raw.decode()))
+                    for u in fake.users.values():
+                        if u["refresh"] == form.get("refresh_token"):
+                            return self._send(200, {"id_token": f"ID-{u['uid']}", "refresh_token": u["refresh"], "user_id": u["uid"], "expires_in": "3600"})
+                    return self._err(400, "INVALID_REFRESH_TOKEN")
+                if path.startswith("/fs/v1/"):
+                    if fake.fail == "500":
+                        return self._err(500, "boom", "INTERNAL")
+                    if not (self.headers.get("Authorization") or "").startswith("Bearer ID-"):
+                        return self._err(401, "no token", "UNAUTHENTICATED")
+                    return self._fs(method, path[len("/fs/v1/"):], q, raw)
+                return self._err(404, "no route")
+
+            def _fs(self, method, rel, q, raw):
+                prefix = f"projects/{PROJECT}/databases/(default)/documents"
+                if rel == prefix + ":commit" and method == "POST":
+                    writes = json.loads(raw)["writes"]
+                    now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
+                    staged = dict(fake.docs)
+                    for w in writes:
+                        if "delete" in w:
+                            staged.pop(w["delete"][len(prefix) + 1:], None)
+                            continue
+                        u = w["update"]
+                        key = u["name"][len(prefix) + 1:]
+                        if w.get("currentDocument", {}).get("exists") is False and key in staged:
+                            return self._err(409, "already exists", "ALREADY_EXISTS")
+                        fields = dict(u.get("fields", {}))
+                        if "updateMask" in w and key in staged:
+                            merged = dict(staged[key])
+                            merged.update({k: fields[k] for k in w["updateMask"]["fieldPaths"] if k in fields})
+                            fields = merged
+                        elif "updateMask" in w:
+                            fields = {k: fields[k] for k in w["updateMask"]["fieldPaths"] if k in fields}
+                        for t in w.get("updateTransforms", []):
+                            fields[t["fieldPath"]] = {"timestampValue": now}
+                        staged[key] = fields
+                    fake.docs.clear()
+                    fake.docs.update(staged)
+                    return self._send(200, {"commitTime": now, "writeResults": [{} for _ in writes]})
+                if not rel.startswith(prefix + "/") or method != "GET":
+                    return self._err(404, "no route")
+                key = rel[len(prefix) + 1:]
+                if len(key.split("/")) % 2 == 0:      # 문서
+                    if key not in fake.docs:
+                        return self._err(404, "not found", "NOT_FOUND")
+                    return self._send(200, {"name": f"{prefix}/{key}", "fields": fake.docs[key], "updateTime": "2026-12-05T00:00:00Z"})
+                depth = len(key.split("/")) + 1        # 컬렉션: 바로 아래 문서만
+                names = sorted(k for k in fake.docs if k.startswith(key + "/") and len(k.split("/")) == depth)
+                start = int(q.get("pageToken") or 0)
+                size = min(int(q.get("pageSize") or 300), fake.page_size)
+                page = names[start:start + size]
+                out = {"documents": [{"name": f"{prefix}/{k}", "fields": fake.docs[k]} for k in page]}
+                if start + size < len(names):
+                    out["nextPageToken"] = str(start + size)
+                return self._send(200, out)
+
+            def do_GET(self):
+                self.handle_any("GET")
+
+            def do_POST(self):
+                self.handle_any("POST")
+
+        self.httpd = ThreadingHTTPServer(("127.0.0.1", 0), H)
+        self.port = self.httpd.server_address[1]
+        threading.Thread(target=self.httpd.serve_forever, daemon=True).start()
+
+    def config_values(self):
+        b = f"http://127.0.0.1:{self.port}"
+        return {"evalcloud_project": PROJECT, "evalcloud_api_key": "KEY", "evalcloud_auth_base": b + "/idt/v1",
+                "evalcloud_token_base": b + "/tok/v1", "evalcloud_fs_base": b + "/fs/v1"}
+
+    def close(self):
+        self.httpd.shutdown()
+        self.httpd.server_close()

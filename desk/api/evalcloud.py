@@ -1,0 +1,64 @@
+"""서버 API: 수행평가 클라우드 (0.6.137, D2) — 선생님 계정 연결·평가 올리기·열기/닫기·답 받아 오기·지우기.
+
+동작은 desk/evalcloud.py, 규칙·안내는 docs/EVAL-CLOUD-SETUP.md. 화면은 web/js/views/evalcloud.js(⚙ 설정 → 평가 클라우드).
+desk/server.py 맨 아래에서 불러 길(@api)을 등록합니다.
+"""
+
+from ..server import *  # noqa: F401,F403  공통 도우미(need·api 등)
+from .. import evalcloud
+
+
+def _run(fn, *args, **kwargs):
+    try:
+        return fn(*args, **kwargs)
+    except evalcloud.EvalCloudError as e:
+        raise ApiError(502 if e.kind == "offline" else 400, str(e))
+
+
+def _state(app):
+    ec = app.evalcloud
+    return {**ec.status(), "evals": ec.list_evals() if ec.connected() else []}
+
+
+@api("GET", "/api/evalcloud")
+def evalcloud_get(app, q, body):
+    return _state(app)
+
+
+@api("POST", "/api/evalcloud")
+def evalcloud_post(app, q, body):
+    ec = app.evalcloud
+    act = body.get("action")
+    if act in ("connect", "create"):
+        need(isinstance(body.get("email"), str) and isinstance(body.get("password"), str), "이메일과 비밀번호를 써 주세요")
+        _run(ec.sign_in, body["email"], body["password"], create=(act == "create"))
+        app.db.log("평가 클라우드: 선생님 계정 연결" + (" (새로 만듦)" if act == "create" else ""))
+        return _state(app)
+    if act == "disconnect":
+        ec.sign_out()
+        app.db.log("평가 클라우드: 연결 끊음")
+        return _state(app)
+    if act == "rules":
+        return {"text": _run(ec.rules_text)}
+    if act == "publish":
+        need(isinstance(body.get("sheet"), dict), "평가 문항(sheet)이 필요합니다")
+        r = _run(ec.publish, body.get("title"), body["sheet"], count=body.get("count") or 0, codes=body.get("codes"), eval_id=body.get("eval_id"))
+        app.db.log(f"평가 클라우드: 평가 올림({len(r['codes'])}자리)")
+        return r
+    eval_id = body.get("eval_id")
+    need(isinstance(eval_id, str) and eval_id, "평가를 골라 주세요")
+    if act in ("open", "close"):
+        hours = body.get("hours")
+        r = _run(ec.set_status, eval_id, "open" if act == "open" else "closed", hours)
+        app.db.log(f"평가 클라우드: 평가 {'열기' if act == 'open' else '닫기'}")
+        return r
+    if act == "pull":
+        return _run(ec.pull, eval_id)
+    if act == "release":
+        _run(ec.release_seat, eval_id, body.get("code"))
+        return {"ok": True}
+    if act == "delete":
+        r = _run(ec.delete_cloud, eval_id)
+        app.db.log("평가 클라우드: 클라우드에서 평가 지움")
+        return r
+    raise ApiError(400, "알 수 없는 동작입니다")
