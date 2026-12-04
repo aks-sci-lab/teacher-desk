@@ -2,7 +2,7 @@
 // 0.6.132 선생님 "눈에 잘 들어오고 정보를 놓치지 않게": AI 메모는 자료별로 묶고, 처음엔 접어 두어 칸이 너무 길어지지 않게
 //   (펼침은 이 PC 브라우저에 기억). 새로 들어온 메모가 있으면 처음부터 펼침.
 import { el, todayIso, dayLabel, srcBadge } from '../ui.js';
-import { findTab } from '../shell.js';
+import { findTab, showView } from '../shell.js';
 import { openItem } from './inbox.js';
 import { card, movable, hideAi } from './today-todo.js';
 
@@ -64,7 +64,9 @@ export function inboxCard(r, sv, footer) {
             fresh && el('span.fresh-dot', { title: '새로 들어온 메모가 있음' }),
             since && el('span.sec-hint', `${since} 자료`)),
         open ? el('ul', r.noteGroups.map(noteGroup)) : null) : null;
-    return card('새로 받은 자료', r.inbox.length, '안 읽은 것', el('div',
+    // 0.6.146 위쪽 메뉴에서 수신함을 뺐으므로 지난 쪽지·공문 전체 목록은 여기 [전체 보기 ›]로
+    const all = el('button.card-more', { type: 'button', title: '지난 쪽지·공문까지 전체 목록 (예전 수신함 화면)', onclick: () => showView('inbox') }, '전체 보기 ›');
+    return card('새로 받은 자료', r.inbox.length, all, el('div',
         r.inbox.length ? el('ul.inb', r.inbox.map(inboxRow)) : el('p.muted.small', '안 읽은 쪽지·공문이 없습니다.'),
         notes, footer), 'inbox-card');
 }
