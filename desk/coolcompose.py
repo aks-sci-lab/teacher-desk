@@ -26,8 +26,8 @@ from pathlib import Path
 
 from . import coolprofile, winui
 from .coolfetch import WinAttachUI, _close_opened, dated_name, inbox_rows, match_rows
-from .coolwin import (BODY_LIMIT, EXE, OPEN_WAIT, TITLE_LIMIT, A11yOff, Busy, Mismatch, NeedsConfirm, SendError,
-                      _lock, clean_name, mismatch_text, reply_title)
+from .coolwin import (BODY_LIMIT, EXE, LOCKED_TEXT, OPEN_WAIT, TITLE_LIMIT, A11yOff, Busy, Locked, Mismatch, NeedsConfirm,
+                      SendError, _lock, clean_name, mismatch_text, reply_title)
 
 ID_FILE_BOX, ID_FILE_BOX_OLD, IDOK, IDCANCEL = 1148, 1152, 1, 2   # 윈도우 '열기' 창: 파일 이름 칸(새·옛 모양), [열기]·[취소]
 DIALOG_CLASS = "#32770"
@@ -306,6 +306,8 @@ def fill(draft, ui=None, send=False, log=None, via="메신저", full=False):
         ui.require()
         ui.wake()
         ui.require()
+        if ui.is_locked():   # 0.6.134: 잠긴 화면에서는 쿨메신저 안 크롬이 창을 '안 보임'으로 보아 본문이 안 들어갈 것으로 봄
+            raise Locked(LOCKED_TEXT)   # (모니터 꺼짐과 같은 까닭, 잠금은 풀지 않음) → 아무것도 열지 않음, 텔레그램은 대기
         main = ui.main_window()
         prof = ui.preflight(main)   # 0.6.106 메인 창 모양 점검 (아무것도 누르지 않음)
         targets = _resolve(ui, main, draft.people)
