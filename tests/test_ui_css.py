@@ -52,7 +52,7 @@ class UiCssTests(unittest.TestCase):
         js = (WEB / "js" / "views" / "today.js").read_text(encoding="utf-8")
         self.assertIn("div.brief3", js)
         self.assertIn("arrange(", js)   # 어느 칸에 둘지는 today-merge.js 한 곳에서
-        for f in ("today.js", "today-todo.js", "today-ai.js", "today-merge.js"):
+        for f in ("today.js", "today-todo.js", "today-ai.js", "today-merge.js", "today-inbox.js"):
             self.assertLess(len((WEB / "js" / "views" / f).read_text(encoding="utf-8").splitlines()), 600, f)
 
 if __name__ == "__main__":
