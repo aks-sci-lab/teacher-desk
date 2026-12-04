@@ -58,7 +58,7 @@ CSP = ("default-src 'self'; script-src 'self' https://cdn.jsdelivr.net 'wasm-uns
 
 
 def desk_csp(port):
-    """0.6.121 수행평가 채점 앱은 두 번째 문(포트+1)에서 — 데스크 화면 iframe 에 그 주소만 더 허용."""
+    """0.6.124 수행평가 채점 앱은 두 번째 문(포트+1)에서 — 데스크 화면 iframe 에 그 주소만 더 허용."""
     p = examgate.exam_port(port)
     return CSP.replace("frame-src 'self' blob:", f"frame-src 'self' blob: http://127.0.0.1:{p} http://localhost:{p}")
 
@@ -448,7 +448,7 @@ def make_handler(app):
                 return self.send_bytes(200, html.encode("utf-8"), "text/html; charset=utf-8",
                                        {"Content-Security-Policy": desk_csp(port), "Cache-Control": "no-store",
                                         "X-Frame-Options": "DENY", "Referrer-Policy": "no-referrer"})
-            if (path == "/exam" or path.startswith("/exam/")) and path != "/exam/version.json":   # 0.6.121 채점 앱은 두 번째 문에서만 (examgate)
+            if (path == "/exam" or path.startswith("/exam/")) and path != "/exam/version.json":   # 0.6.124 채점 앱은 두 번째 문에서만 (examgate)
                 raise ApiError(404, "없는 파일입니다")
             if path in ("/curriculum", "/curriculum/"):
                 path = "/curriculum/index.html"
@@ -1444,5 +1444,5 @@ def serve(app, open_browser=True):
 
 
 # 기능별 API (0.6.41): 위의 도우미를 다 만든 뒤에 불러야 서로 불러 쓸 수 있음
-from .api import ai as _api_ai, attendance as _api_attendance, files as _api_files, hwpedit as _api_hwpedit, school as _api_school, timetable as _api_timetable, today as _api_today  # noqa: E402,F401
+from .api import ai as _api_ai, attendance as _api_attendance, files as _api_files, hwpedit as _api_hwpedit, messenger as _api_messenger, school as _api_school, timetable as _api_timetable, today as _api_today  # noqa: E402,F401
 from .api.files import fileorg_moved  # noqa: E402,F401  (위에서 씀)

@@ -1,0 +1,311 @@
+"""쿨메신저 쪽지 첨부 받기 — 메시지관리함에서 그 쪽지를 골라 [모든파일 저장] (0.6.17, 0.6.115 에 coolsend.py 에서 나눔).
+
+지키는 것은 coolwin.py 와 같음: 누르기 전에 창 모양 점검, 이 앱이 연 메시지관리함만 닫음, 한 번에 한 가지(_lock).
+"""
+
+import os
+import time
+from datetime import datetime, timedelta
+from pathlib import Path
+
+from . import coolmsg, winui
+from .coolwin import (EXE, OPEN_WAIT, Active, Busy, SendError, WinUI,
+                      _lock, _squash, clean_name)
+
+DOWNLOAD_KEY = r"Software\Jiransoft\CoolMsg50\Option\GetFile"   # DownPath: 쿨메신저가 받은 파일을 두는 폴더
+SAVE_WAIT, SETTLE = 60.0, 2.0
+LIST_WAIT = 6.0
+ATTACH_LIMIT = 10
+
+
+class WinAttachUI(WinUI):
+    """첨부 받기: 메시지관리함에서 그 쪽지를 골라 [모든파일 저장]."""
+
+    def managers(self, visible_only=True):
+        """메시지관리함 창들 (쪽지 목록 SysListView32 3195 가 있는 쿨메신저 최상위 창)."""
+        out = []
+        for h in winui.top_windows(EXE, visible_only=visible_only):
+            lv = winui.item(h, self.ids["list"])
+            if lv and winui.class_name(lv) == "SysListView32":
+                out.append(h)
+        return out
+
+    opened_manager = None   # 이 앱이 [메시지관리함] 단추로 연 창 (끝나면 닫음, 0.6.109)
+
+    def manager_window(self, main):
+        """보이는 메시지관리함을 쓰고, 없으면 메인 창의 [메시지관리함] 단추로 엶.
+        0.6.40: 쿨메신저는 메시지관리함 창을 미리 숨겨 만들어 두는데, 예전에는 그 숨은 창을 찾아 억지로 보이게(ShowWindow) 해서
+        목록·내용이 빈 메시지관리함만 뜨고 멈췄음 (학교 PC 2026-12-01). 숨은 창은 건드리지 않고 쿨메신저가 직접 열게 함.
+        0.6.109: 이 앱이 연 창이면 opened_manager 에 적어 둠 → 받은 뒤 그 창만 닫음 (선생님이 열어 둔 창은 그대로)."""
+        self.opened_manager = None
+        found = self.managers()
+        if found:
+            return found[0]
+        if not winui.post_button(main, winui.item(main, self.ids["manager_open"])):   # 메인 창이 트레이에 숨어 있어도 됨
+            raise SendError("쿨메신저 메시지관리함을 열지 못했습니다.")
+        end = time.monotonic() + OPEN_WAIT
+        while time.monotonic() < end:
+            time.sleep(0.3)
+            found = self.managers()
+            if found:
+                time.sleep(0.8)
+                self.opened_manager = found[0]
+                return found[0]
+        raise SendError("쿨메신저 메시지관리함이 열리지 않았습니다.")
+
+    def close_manager(self, manager):
+        """빈 목록으로 열린 메시지관리함을 닫음 (쓰는 글이 없는 창이라 닫아도 잃는 것 없음). 닫혔으면 True."""
+        winui.close_window(manager)
+        return self._wait_gone(manager, 3)
+
+    def show_inbox(self, manager):
+        if not winui.post_button(manager, winui.item(manager, self.ids["inbox"])):
+            raise SendError("메시지관리함의 [받은메시지]를 누르지 못했습니다.")
+        lv = winui.item(manager, self.ids["list"])
+        end = time.monotonic() + LIST_WAIT   # 목록이 다 채워질 때까지: 줄 수가 0.5초 동안 그대로면 (0.6.110, 학교 PC 1000줄)
+        time.sleep(1.0)
+        last = -1
+        while time.monotonic() < end:
+            n = winui.list_count(lv)
+            if n and n == last:
+                break
+            last = n
+            time.sleep(0.5)
+
+    def state(self):
+        """멈췄을 때 기록에 남길 창 모습 (내용 없이 개수만)."""
+        try:
+            shown, every = self.managers(), self.managers(visible_only=False)
+            rows = len(self.rows(shown[0])) if shown else 0
+            return f"관리함 보임 {len(shown)}·숨음 {len(every) - len(shown)}, 목록 {rows}줄, 화면 잠김 {'예' if self.is_locked() else '아니오'}"
+        except Exception:
+            return ""
+
+    def rows(self, manager):
+        return winui.list_rows(winui.item(manager, self.ids["list"]), columns=4, limit=1000)
+
+    def select_row(self, manager, i):
+        """그 줄 자리에 클릭 신호 → 골라졌는지 확인."""
+        lv = winui.item(manager, self.ids["list"])
+        pt = winui.list_item_point(lv, i) if lv else None
+        if not pt:
+            return False
+        winui.post_click(lv, *pt)
+        end = time.monotonic() + 3
+        while time.monotonic() < end:
+            time.sleep(0.3)
+            if winui.list_selected(lv) == i:
+                time.sleep(0.7)   # 오른쪽 내용·단추가 바뀔 때까지
+                return True
+        return False
+
+    def save_all(self, manager):
+        return self._press(manager, self.ids["save_all"])
+
+    def download_dir(self):
+        path = winui.registry_value(DOWNLOAD_KEY, "DownPath")
+        return Path(os.path.expandvars(path)) if path else None
+
+
+
+def match_rows(rows, title, received_at, sender=""):
+    """메시지관리함 목록 [[보낸사람, 제목(30자에서 잘림), '2026/11/17 13:45:00 (화)', 첨부]] 에서 그 쪽지 줄 번호들."""
+    try:
+        when = datetime.strptime(received_at[:19], "%Y-%m-%d %H:%M:%S")
+    except (TypeError, ValueError):
+        return []
+    want = _squash(title)
+    out = []
+    for i, row in enumerate(rows):
+        if len(row) < 4:
+            continue
+        at = coolmsg.parse_when(row[2])
+        if not at or abs(at - when) > timedelta(minutes=1):
+            continue
+        got = _squash(row[1])
+        if got and not (want.startswith(got[:20]) or got.startswith(want[:20])):
+            continue
+        if sender and clean_name(sender) and clean_name(sender) not in row[0]:
+            continue
+        out.append(i)
+    return out
+
+
+def _files(folder):
+    out = {}
+    try:
+        for p in Path(folder).iterdir():
+            if p.is_file() and not p.name.startswith(("~$", ".")):
+                st = p.stat()
+                out[p] = (st.st_mtime_ns, st.st_size)
+    except OSError:
+        pass
+    return out
+
+
+KEEP_PREFIX = "~$desk-keep-"   # 받는 동안 잠깐 비켜 둔 예전 파일 이름 앞 (~$ 라 받은 파일 수집·목록에서 빠짐)
+
+
+def dated_name(folder, name, today=None):
+    """folder 에 없는 새 이름: '이름_2026-11-23.hwp', 그것도 있으면 '이름_2026-11-23_2.hwp' …"""
+    p = Path(name)
+    day = (today or datetime.now()).strftime("%Y-%m-%d")
+    for n in range(1, 1000):
+        cand = Path(folder) / f"{p.stem}_{day}{'' if n == 1 else f'_{n}'}{p.suffix}"
+        if not cand.exists():
+            return cand
+    raise SendError("같은 이름의 파일이 너무 많아 새 이름을 정하지 못했습니다.")
+
+
+def _step_aside(folder, names):
+    """받을 파일과 같은 이름의 예전 파일을 잠깐 다른 이름으로 비켜 둠 (쿨메신저가 덮어쓰거나 질문 창을 띄우지 않게).
+    {원래 경로: 비켜 둔 경로}."""
+    moved = {}
+    for name in dict.fromkeys(n for n in names if n):
+        name = Path(name).name
+        old = Path(folder) / name
+        if not name or name.startswith(("~$", ".")) or not old.is_file():
+            continue
+        tmp = Path(folder) / (KEEP_PREFIX + name)
+        try:
+            if tmp.exists():   # 지난번에 되돌리지 못한 것이 남아 있으면 그 이름은 건드리지 않음
+                continue
+            old.rename(tmp)
+            moved[old] = tmp
+        except OSError:
+            pass   # 열려 있어 못 옮기면 예전처럼 쿨메신저에 맡김
+    return moved
+
+
+def _put_back(moved, renamed, today=None):
+    """새로 받은 파일은 날짜 붙은 이름으로 바꾸고, 비켜 둔 예전 파일은 원래 이름으로 되돌림. 바뀐 이름 {원래: 새}."""
+    for old, tmp in moved.items():
+        try:
+            if old.exists():   # 새로 받은 파일이 그 이름에 있음 → 날짜 붙인 이름으로
+                new = dated_name(old.parent, old.name, today)
+                try:
+                    old.rename(new)
+                except OSError:   # 새 파일이 열려 있어(받은 뒤 바로 열기) 못 바꾸면 예전 파일 쪽에 날짜를 붙여 둘 다 지킴
+                    tmp.rename(new)
+                    continue
+                renamed[old] = new
+            tmp.rename(old)
+        except (OSError, SendError):
+            pass
+
+
+def inbox_rows(ui, main):
+    """메시지관리함 받은메시지 (관리함, 줄들). 목록이 비어 있으면(예전에 억지로 띄운 빈 창이 남아 있을 때 등) 닫고
+    쿨메신저가 새로 열게 한 번 더 (0.6.40). 0.6.115: [회신]·쪽지 띄우기도 같은 길 (8차 점검에서 미리 열려 있던 관리함이 빈 목록)."""
+    manager = ui.manager_window(main)
+    ui.check_manager(manager)
+    ui.show_inbox(manager)
+    rows = ui.rows(manager)
+    if not rows:
+        if not ui.close_manager(manager):
+            raise SendError("메시지관리함 목록이 비어 있습니다. PC 의 메시지관리함 창을 닫은 뒤 다시 해 주세요.")
+        manager = ui.manager_window(main)
+        ui.show_inbox(manager)
+        rows = ui.rows(manager)
+    if not rows:
+        raise SendError("메시지관리함 받은메시지 목록이 비어 있습니다. PC 의 메시지관리함 창을 닫은 뒤 다시 해 주세요.")
+    return manager, rows
+
+
+def _close_opened(ui, manager):
+    """이 앱이 연 메시지관리함만 닫음 (선생님이 먼저 열어 둔 창은 그대로, 0.6.109)."""
+    if manager is None or getattr(ui, "opened_manager", None) != manager:
+        return False
+    try:
+        return bool(ui.close_manager(manager))
+    except Exception:   # 닫지 못해도 받은 파일은 그대로
+        return False
+
+
+def fetch_attachments(title, received_at, sender="", ui=None, log=None, names=(), today=None, renamed=None, auto=False):
+    """받은 쿨메신저 쪽지의 첨부를 쿨메신저가 받게 하고(모든파일 저장) 새로 생긴 파일 [Path] 를 돌려줌.
+    names: 그 쪽지에 붙은 파일 이름들(수신함 글의 '(첨부 파일: …)'). 저장 폴더에 같은 이름이 이미 있으면 예전 파일은 그대로 두고
+    새로 받은 파일을 '이름_오늘날짜.확장자'(그것도 있으면 _2, _3 …)로 저장 (선생님 요청 2026-11-23).
+    renamed: dict 를 주면 그렇게 이름을 바꾼 것을 {원래 경로: 새 경로} 로 채워 줌.
+    auto: 선생님이 시키지 않은 자동 받기(그림 첨부). 잠깐(IDLE_BEFORE_SEND) 마우스·키보드를 안 쓸 때만 시작, 아니면 Active
+    (대기 쪽지 보내기와 같은 ready() 검사, 0.6.109). 선생님이 텔레그램으로 달라고 한 것은 바로 함.
+    주의: 메시지관리함에서 그 쪽지를 눌러 고르므로 쿨메신저에서 그 쪽지가 '읽음'으로 바뀜.
+    이 앱이 연 메시지관리함은 받은 뒤(또는 쪽지를 누르기 전에 멈추면) 닫고, 선생님이 열어 둔 창은 그대로 둠 (0.6.109)."""
+    ui = ui or WinAttachUI()
+    if not _lock.acquire(blocking=False):
+        raise Busy("쿨메신저 창을 다른 일로 쓰는 중입니다. 끝나면 다시 보내 주세요.")
+    manager, picked = None, False
+    try:
+        if auto and not ui.ready():   # 깨우기(마우스 0칸)보다 먼저 봐야 '손 안 쓴 시간'이 그대로
+            raise Active("선생님이 PC 를 쓰는 중이라 쿨메신저 창을 띄우지 않았습니다.")
+        ui.require()
+        ui.wake()
+        ui.require()   # 암호 건 화면 보호기였으면 깨운 뒤 잠금 화면
+        folder = ui.download_dir()
+        if not folder or not Path(folder).is_dir():
+            raise SendError("쿨메신저의 받은 파일 저장 폴더를 찾지 못했습니다 (쿨메신저 설정 → 파일 받기).")
+        main = ui.main_window()
+        ui.preflight(main)   # 0.6.106 메인 창 모양 점검 (아무것도 누르지 않음)
+        manager, rows = inbox_rows(ui, main)
+        found = match_rows(rows, title, received_at, sender)
+        if not found:
+            raise SendError("메시지관리함 받은메시지에서 그 쪽지를 찾지 못했습니다 (오래되어 목록에 없거나 지워졌을 수 있음).")
+        if len(found) > 1:
+            raise SendError("메시지관리함에서 같은 쪽지로 보이는 것이 여럿이라 멈췄습니다. PC 에서 직접 받아 주세요.")
+        if not (rows[found[0]][3] or "").strip():
+            raise SendError("그 쪽지에는 첨부 파일이 없습니다.")
+        # 저장 폴더에 같은 이름이 있으면 예전 파일을 잠깐 비켜 두고 받은 뒤, 새 파일에 오늘 날짜를 붙임 (선생님 요청 2026-11-23)
+        moved = _step_aside(folder, list(names) + [rows[found[0]][3].strip()])
+        picked = True   # 여기부터 그 쪽지를 누름 (멈추면 창을 열어 두어 선생님이 PC 에서 확인)
+        try:
+            new = _save_and_wait(ui, manager, folder, rows, found[0])
+        finally:
+            renamed = {} if renamed is None else renamed
+            _put_back(moved, renamed, today)
+        new = sorted(dict.fromkeys(renamed.get(p, p) for p in new))
+        closed = _close_opened(ui, manager)
+        if log:
+            log(f"쿨메신저 첨부 {len(new)}개를 받았습니다 ({'그림 자동 받기' if auto else '텔레그램 요청'})"
+                + (f", 같은 이름이 있어 {len(renamed)}개는 날짜를 붙여 저장" if renamed else "")
+                + (", 연 메시지관리함은 닫음" if closed else ""))
+        return new[:ATTACH_LIMIT]
+    except (SendError, winui.Unsupported) as e:   # 0.6.40 어디서 멈췄는지 기록에 (예전에는 텔레그램 답에만 있어 사용 기록으로 알 수 없었음)
+        if log and not isinstance(e, (Busy, Active)):
+            info = getattr(ui, "state", lambda: "")()
+            log(f"쿨메신저 첨부 받기 멈춤: {e}" + (f" ({info})" if info else ""), "warn")
+        if not picked:   # 쪽지를 누르기 전에 멈춤: 이 앱이 연 메시지관리함만 닫음 (남길 것이 없음, 기록 뒤에)
+            _close_opened(ui, manager)
+        if isinstance(e, winui.Unsupported):
+            raise SendError(str(e))
+        raise
+    finally:
+        _lock.release()
+
+
+def _save_and_wait(ui, manager, folder, rows, i):
+    """그 줄을 골라 [모든파일 저장]을 누르고 새로 생긴(바뀐) 파일들을 기다림."""
+    before = _files(folder)
+    if not ui.select_row(manager, i):
+        raise SendError("메시지관리함에서 그 쪽지를 고르지 못했습니다.")
+    # 고른 뒤 다시 읽어 같은 쪽지인지 확인 (그 사이 새 쪽지가 와서 줄이 밀렸을 수 있음)
+    again = ui.rows(manager)
+    if i >= len(again) or again[i] != rows[i]:
+        raise SendError("그 사이 목록이 바뀌어 멈췄습니다. 다시 보내 주세요.")
+    if not ui.save_all(manager):
+        raise SendError("[모든파일 저장]을 누르지 못했습니다.")
+    new, end, last, stable = [], time.monotonic() + SAVE_WAIT, None, 0.0
+    while time.monotonic() < end:   # 새 파일이 생기고 크기가 SETTLE 초 동안 그대로면 끝
+        time.sleep(0.5)
+        now = _files(folder)
+        new = sorted(p for p, v in now.items() if before.get(p) != v)
+        if new and now == last:
+            stable += 0.5
+            if stable >= SETTLE:
+                break
+        else:
+            stable = 0.0
+        last = now
+    if not new:
+        raise SendError("파일이 저장되지 않았습니다. 쿨메신저가 '같은 이름의 파일' 질문 창을 띄웠거나, 서버 보관 기간이 "
+                        "지났거나, 보낸 사람 PC 가 꺼져 있을 수 있습니다. PC 의 쿨메신저를 확인해 주세요.")
+    return new
