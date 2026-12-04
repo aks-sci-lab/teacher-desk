@@ -43,6 +43,35 @@ class SetupConfigTests(unittest.TestCase):
         self.assertNotIn("telegram_token", pub)
         self.assertTrue(pub["telegram_token_set"])
 
+    def test_cool_photo_fetch_off_and_migrated_once(self):
+        """0.6.109 선생님 "쿨메신저 직접 봐야 읽음": 그림 첨부 자동 받기 기본 끔.
+        config.json 은 기본값까지 다 적으므로 예전 파일(표시 없음)은 한 번 끄고, 그 뒤 선생님이 켠 것은 그대로 둠."""
+        self.assertFalse(DEFAULTS["telegram_cool_photo_fetch"])
+        old = {"school_name": "가나고", "telegram_photos": True, "telegram_cool_photo_fetch": True}
+        self.path.write_text(json.dumps(old, ensure_ascii=False), encoding="utf-8")
+        c = Config(self.path)
+        self.assertFalse(c["telegram_cool_photo_fetch"])
+        self.assertEqual(len(c.notes), 1)
+        self.assertIn("읽음", c.notes[0])
+        saved = json.loads(self.path.read_text(encoding="utf-8"))
+        self.assertFalse(saved["telegram_cool_photo_fetch"])
+        self.assertTrue(saved["cool_photo_fetch_off_done"])
+        self.assertEqual(saved["school_name"], "가나고")
+        c.update({"telegram_cool_photo_fetch": True})                # 선생님이 다시 켬 → 다음에 켜도 그대로
+        c2 = Config(self.path)
+        self.assertTrue(c2["telegram_cool_photo_fetch"])
+        self.assertEqual(c2.notes, [])
+        # 예전부터 꺼 두었으면 표시만 남기고 기록 글은 없음
+        self.path.write_text(json.dumps({"telegram_cool_photo_fetch": False}), encoding="utf-8")
+        c3 = Config(self.path)
+        self.assertEqual((c3["telegram_cool_photo_fetch"], c3.notes), (False, []))
+        # 새로 설치(파일 없음): 기본 끔, 저장하면 표시도 같이 → 켠 것이 다음에 지워지지 않음
+        self.path.unlink()
+        c4 = Config(self.path)
+        self.assertFalse(c4["telegram_cool_photo_fetch"])
+        c4.update({"telegram_cool_photo_fetch": True})
+        self.assertTrue(Config(self.path)["telegram_cool_photo_fetch"])
+
     def test_telegram_defaults_unchanged(self):
         self.assertEqual((DEFAULTS["telegram_detail"], DEFAULTS["telegram_photos"], DEFAULTS["telegram_cool_text"]),
                          ("titles", True, False))

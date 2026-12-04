@@ -75,6 +75,11 @@ class Busy(SendError):
     """다른 쪽지 보내기·첨부 받기가 쿨메신저 창을 쓰는 중 (아무것도 누르지 않음)."""
 
 
+class Active(SendError):
+    """선생님이 PC 를 쓰는 중(잠깐 사이 마우스·키보드를 씀)이라 저절로 하는 창 조작을 하지 않음 (아무것도 누르지 않음).
+    0.6.109: 선생님이 시키지 않은 일(그림 첨부 자동 받기)이 타자 치는 중에 쿨메신저 창을 앞으로 띄우지 않게."""
+
+
 class Mismatch(SendError):
     """쿨메신저 창 모양(단추 번호·종류)이 버전별 표와 달라 멈춤 — 업데이트로 바뀌었을 수 있음 (0.6.106)."""
 
@@ -319,10 +324,14 @@ class WinAttachUI(WinUI):
                 out.append(h)
         return out
 
+    opened_manager = None   # 이 앱이 [메시지관리함] 단추로 연 창 (끝나면 닫음, 0.6.109)
+
     def manager_window(self, main):
         """보이는 메시지관리함을 쓰고, 없으면 메인 창의 [메시지관리함] 단추로 엶.
         0.6.40: 쿨메신저는 메시지관리함 창을 미리 숨겨 만들어 두는데, 예전에는 그 숨은 창을 찾아 억지로 보이게(ShowWindow) 해서
-        목록·내용이 빈 메시지관리함만 뜨고 멈췄음 (학교 PC 2026-12-01). 숨은 창은 건드리지 않고 쿨메신저가 직접 열게 함."""
+        목록·내용이 빈 메시지관리함만 뜨고 멈췄음 (학교 PC 2026-12-01). 숨은 창은 건드리지 않고 쿨메신저가 직접 열게 함.
+        0.6.109: 이 앱이 연 창이면 opened_manager 에 적어 둠 → 받은 뒤 그 창만 닫음 (선생님이 열어 둔 창은 그대로)."""
+        self.opened_manager = None
         found = self.managers()
         if found:
             return found[0]
@@ -334,6 +343,7 @@ class WinAttachUI(WinUI):
             found = self.managers()
             if found:
                 time.sleep(0.8)
+                self.opened_manager = found[0]
                 return found[0]
         raise SendError("쿨메신저 메시지관리함이 열리지 않았습니다.")
 
@@ -480,15 +490,32 @@ def _put_back(moved, renamed, today=None):
             pass
 
 
-def fetch_attachments(title, received_at, sender="", ui=None, log=None, names=(), today=None, renamed=None):
+def _close_opened(ui, manager):
+    """이 앱이 연 메시지관리함만 닫음 (선생님이 먼저 열어 둔 창은 그대로, 0.6.109)."""
+    if manager is None or getattr(ui, "opened_manager", None) != manager:
+        return False
+    try:
+        return bool(ui.close_manager(manager))
+    except Exception:   # 닫지 못해도 받은 파일은 그대로
+        return False
+
+
+def fetch_attachments(title, received_at, sender="", ui=None, log=None, names=(), today=None, renamed=None, auto=False):
     """받은 쿨메신저 쪽지의 첨부를 쿨메신저가 받게 하고(모든파일 저장) 새로 생긴 파일 [Path] 를 돌려줌.
     names: 그 쪽지에 붙은 파일 이름들(수신함 글의 '(첨부 파일: …)'). 저장 폴더에 같은 이름이 이미 있으면 예전 파일은 그대로 두고
     새로 받은 파일을 '이름_오늘날짜.확장자'(그것도 있으면 _2, _3 …)로 저장 (선생님 요청 2026-11-23).
-    renamed: dict 를 주면 그렇게 이름을 바꾼 것을 {원래 경로: 새 경로} 로 채워 줌."""
+    renamed: dict 를 주면 그렇게 이름을 바꾼 것을 {원래 경로: 새 경로} 로 채워 줌.
+    auto: 선생님이 시키지 않은 자동 받기(그림 첨부). 잠깐(IDLE_BEFORE_SEND) 마우스·키보드를 안 쓸 때만 시작, 아니면 Active
+    (대기 쪽지 보내기와 같은 ready() 검사, 0.6.109). 선생님이 텔레그램으로 달라고 한 것은 바로 함.
+    주의: 메시지관리함에서 그 쪽지를 눌러 고르므로 쿨메신저에서 그 쪽지가 '읽음'으로 바뀜.
+    이 앱이 연 메시지관리함은 받은 뒤(또는 쪽지를 누르기 전에 멈추면) 닫고, 선생님이 열어 둔 창은 그대로 둠 (0.6.109)."""
     ui = ui or WinAttachUI()
     if not _lock.acquire(blocking=False):
         raise Busy("쿨메신저 창을 다른 일로 쓰는 중입니다. 끝나면 다시 보내 주세요.")
+    manager, picked = None, False
     try:
+        if auto and not ui.ready():   # 깨우기(마우스 0칸)보다 먼저 봐야 '손 안 쓴 시간'이 그대로
+            raise Active("선생님이 PC 를 쓰는 중이라 쿨메신저 창을 띄우지 않았습니다.")
         ui.require()
         ui.wake()
         ui.require()   # 암호 건 화면 보호기였으면 깨운 뒤 잠금 화면
@@ -518,20 +545,25 @@ def fetch_attachments(title, received_at, sender="", ui=None, log=None, names=()
             raise SendError("그 쪽지에는 첨부 파일이 없습니다.")
         # 저장 폴더에 같은 이름이 있으면 예전 파일을 잠깐 비켜 두고 받은 뒤, 새 파일에 오늘 날짜를 붙임 (선생님 요청 2026-11-23)
         moved = _step_aside(folder, list(names) + [rows[found[0]][3].strip()])
+        picked = True   # 여기부터 그 쪽지를 누름 (멈추면 창을 열어 두어 선생님이 PC 에서 확인)
         try:
             new = _save_and_wait(ui, manager, folder, rows, found[0])
         finally:
             renamed = {} if renamed is None else renamed
             _put_back(moved, renamed, today)
         new = sorted(dict.fromkeys(renamed.get(p, p) for p in new))
+        closed = _close_opened(ui, manager)
         if log:
-            log(f"쿨메신저 첨부 {len(new)}개를 받았습니다 (텔레그램 요청)"
-                + (f", 같은 이름이 있어 {len(renamed)}개는 날짜를 붙여 저장" if renamed else ""))
+            log(f"쿨메신저 첨부 {len(new)}개를 받았습니다 ({'그림 자동 받기' if auto else '텔레그램 요청'})"
+                + (f", 같은 이름이 있어 {len(renamed)}개는 날짜를 붙여 저장" if renamed else "")
+                + (", 연 메시지관리함은 닫음" if closed else ""))
         return new[:ATTACH_LIMIT]
     except (SendError, winui.Unsupported) as e:   # 0.6.40 어디서 멈췄는지 기록에 (예전에는 텔레그램 답에만 있어 사용 기록으로 알 수 없었음)
-        if log and not isinstance(e, Busy):
+        if log and not isinstance(e, (Busy, Active)):
             info = getattr(ui, "state", lambda: "")()
             log(f"쿨메신저 첨부 받기 멈춤: {e}" + (f" ({info})" if info else ""), "warn")
+        if not picked:   # 쪽지를 누르기 전에 멈춤: 이 앱이 연 메시지관리함만 닫음 (남길 것이 없음, 기록 뒤에)
+            _close_opened(ui, manager)
         if isinstance(e, winui.Unsupported):
             raise SendError(str(e))
         raise

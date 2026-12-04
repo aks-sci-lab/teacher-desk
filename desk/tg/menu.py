@@ -285,7 +285,7 @@ class MenuMixin:
         return text
 
     def item_buttons(self, show_ids, ids):
-        """자료마다 [n 원문] [n 파일] 단추 (번호는 ids 안의 순서)."""
+        """자료마다 [n 원문] [n 파일] 단추 (번호는 ids 안의 순서). 첨부가 있는 쿨메신저 쪽지는 [📎 n 첨부 받기] (0.6.109)."""
         rows = []
         for iid in show_ids[:8]:
             n = ids.index(iid) + 1
@@ -295,6 +295,8 @@ class MenuMixin:
                 row.append({"text": f"{n} 원본 파일 받기", "callback_data": f"f:{iid}"})
             if self.pdf_ready(iid):
                 row.append({"text": f"📄 {n} PDF", "callback_data": f"pdf:{iid}"})
+            elif self.cool_has_files(iid):   # 0.6.109 그림 자동 받기가 기본 꺼짐 → 첨부는 이 단추로 (누르면 쿨메신저에서 읽음)
+                row.append({"text": f"📎 {n} 첨부 받기", "callback_data": f"ca:{iid}"})
             if self.has_candidates(iid):
                 row.append({"text": f"📅 {n} 일정 등록", "callback_data": f"rg:{iid}"})
             rows.append(row)
@@ -548,6 +550,13 @@ class MenuMixin:
             return self.reply(cid, "파일이 너무 커서 텔레그램으로 보낼 수 없습니다 (50MB).")
         self.send_file(cid, p.name, p.read_bytes(), caption=it["title"][:200])
         return f"📎 {p.name}"
+
+    def cool_has_files(self, item_id):
+        """[📎 첨부 받기] 단추를 달 자료인지: 첨부 파일이 있는 쿨메신저 쪽지이고 쿨메신저 창 조작이 켜져 있음 (0.6.109)."""
+        if not self.config["telegram_cool_send"]:
+            return False
+        it = self.db.one("SELECT source, body FROM items WHERE id = ?", (item_id,))
+        return bool(it) and it["source"] == "cool" and bool(coolmsg.files_in_text(it["body"]))
 
     def pdf_ready(self, item_id):
         """[📄 PDF] 단추를 달 자료인지: PDF·hwp·hwpx·xlsx 원본 파일이 있는 자료 (쿨메신저 쪽지는 cool_buttons 가 따로)."""

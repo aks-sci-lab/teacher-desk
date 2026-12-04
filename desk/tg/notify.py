@@ -155,7 +155,9 @@ class NotifyMixin:
         """새 쪽지에 그림이 파일로 붙어 오면 이 PC 의 쿨메신저로 받아(메시지관리함 → 모든파일 저장) 그림만 보냄
         (선생님 2026-11-20 "여전히 그림이 전송이 안돼": 학교 쿨메신저는 그림을 쪽지 글이 아니라 첨부(FilePath)로 보냄.
         첨부는 이 PC 에 없고 쿨메신저로 받아야 생김). 사진 자동 전송(telegram_photos)의 연장이라 그림만 자동,
-        hwp 등 다른 첨부는 받은 파일 폴더에만 두고 텔레그램에는 달라고 할 때만 (원본 규칙). 한 번에 쪽지 COOL_PHOTO_LIMIT 건."""
+        hwp 등 다른 첨부는 받은 파일 폴더에만 두고 텔레그램에는 달라고 할 때만 (원본 규칙). 한 번에 쪽지 COOL_PHOTO_LIMIT 건.
+        0.6.109 기본 끔 (선생님 2026-12-03 "쿨메신저 직접 봐야 읽음"): 받으려면 메시지관리함에서 그 쪽지를 눌러야 해서
+        선생님이 보기 전에 '읽음'으로 바뀜. 끈 동안은 알림의 [📎 첨부 받기] 단추로 그때그때 받음."""
         picked = self.cool_photo_targets(stats)
         if not picked:
             return 0
@@ -185,16 +187,23 @@ class NotifyMixin:
         label = f"{n}번 쪽지" if isinstance(n, int) else f"쪽지 '{cut(self.mask(it['title']), 30)}'"
         retry = [[{"text": "📎 첨부 받기", "callback_data": f"ca:{item_id}"}]]
         files = None
-        for attempt in range(4):   # 다른 쿨메신저 창 조작(답장·첨부 받기)이 끝날 때까지 조금 기다림
+        # 다른 쿨메신저 창 조작(답장·첨부 받기)이 끝나거나 선생님 손이 잠깐 쉴 때까지 기다림.
+        # 선생님이 시키지 않은 자동 받기라 auto=True: 타자 치는 중에는 창을 띄우지 않음 (0.6.109, 대기 쪽지와 같은 ready())
+        for attempt in range(COOL_PHOTO_TRIES):
             try:
                 files = coolsend.fetch_attachments(it["title"], it["received_at"], m.group(1) if m else "",
                                                    ui=self.cool_attach_ui, log=self.db.log,
-                                                   names=coolmsg.files_in_text(it["body"]))
+                                                   names=coolmsg.files_in_text(it["body"]), auto=True)
                 break
             except coolsend.SendError as e:
-                if "다른 일로 쓰는 중" in str(e) and attempt < 3 and not self.stop_event.wait(0.1 if self.sync else 15):
+                waiting = isinstance(e, (coolsend.Busy, coolsend.Active))
+                if waiting and attempt < COOL_PHOTO_TRIES - 1 and not self.stop_event.wait(0.1 if self.sync else 15):
                     continue
-                self.send(f"📷 {label}의 그림 첨부를 받지 못했습니다: {e}", buttons=retry)
+                if isinstance(e, coolsend.Active):
+                    self.send(f"📷 {label}에 그림 첨부가 있습니다. 선생님이 PC 를 쓰고 있어 저절로 받지 않았습니다. "
+                              f"아래 단추로 받을 수 있습니다 ({COOL_READ_NOTE.rstrip('.')}).", buttons=retry)
+                else:
+                    self.send(f"📷 {label}의 그림 첨부를 받지 못했습니다: {e}", buttons=retry)
                 return 0
         if files is None:
             return 0
