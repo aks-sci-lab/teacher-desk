@@ -45,7 +45,7 @@ def find_manager():
 
 
 def select_in_background(lv, i):
-    """마우스 없이 목록 i 번째 줄만 고른 상태로 (LVM_SETITEMSTATE)."""
+    """마우스 없이 목록 i 번째 줄 고르기: 1) 선택 상태만 바꾸기 2) 그 줄 자리에 클릭 신호 보내기(화면 마우스는 그대로)."""
     with winui.Remote(lv) as r:
         # LVITEMW (32비트): mask, iItem, iSubItem, state, stateMask, ...
         r.write(0, struct.pack("<IiiII", 0, 0, 0, 0, LVIS_SELECTED_FOCUSED) + b"\x00" * 40)
@@ -54,6 +54,26 @@ def select_in_background(lv, i):
         ok = winui.user32.SendMessageW(lv, LVM_SETITEMSTATE, i, r.base)
     winui.user32.SendMessageW(lv, winui.LVM_ENSUREVISIBLE, i, 0)
     return bool(ok)
+
+
+def click_row_in_background(lv, i):
+    """목록 i 번째 줄 글자 자리에 '왼쪽 단추 누름·뗌' 신호를 보냄 (PostMessage, 진짜 마우스 아님)."""
+    winui.user32.SendMessageW(lv, winui.LVM_ENSUREVISIBLE, i, 0)
+    with winui.Remote(lv) as r:
+        r.write(0, struct.pack("<iiii", 2, 0, 0, 0))   # LVIR_LABEL
+        if not winui.user32.SendMessageW(lv, winui.LVM_GETITEMRECT, i, r.base):
+            return False
+        left, top, right, bottom = struct.unpack("<iiii", r.read(0, 16))
+    lp = (((top + bottom) // 2) << 16) | (left + 8)
+    return post(lv, WM_MOUSEMOVE, 0, lp) and post(lv, WM_LBUTTONDOWN, MK_LBUTTON, lp) \
+        and (time.sleep(0.1) or True) and post(lv, WM_LBUTTONUP, 0, lp)
+
+
+def preview_matches(manager, row):
+    box = winui.item(manager, coolsend.ID_TITLE)
+    shown = winui.text(box) if box else ""
+    want = coolsend._squash(row[1])[:15]
+    return bool(want) and want in coolsend._squash(shown), shown
 
 
 def post(hwnd, msg, wparam, lparam):
@@ -81,7 +101,7 @@ def wait_new(folder, before):
 
 def main():
     winui.need_windows()
-    wait_lock = len(sys.argv) > 1 and sys.argv[1] == "잠금"
+    wait_lock = len(sys.argv) > 1 and sys.argv[1] == "잠금"   # 두 번째 값: 쪽지 번호 (예: 지금 1)
     ui = coolsend.WinAttachUI()
     folder = ui.download_dir()
     if not folder or not folder.is_dir():
@@ -97,7 +117,7 @@ def main():
         return 1
     for n, (_, r) in enumerate(rows, 1):
         print(f"{n}. {r[2]}  {r[1]}  [{r[3]}]")
-    answer = input(f"받아 볼 쪽지 번호 (1~{len(rows)}, 그만두려면 Enter): ").strip()
+    answer = (sys.argv[2] if len(sys.argv) > 2 else input(f"받아 볼 쪽지 번호 (1~{len(rows)}, 그만두려면 Enter): ")).strip()
     if not answer.isdigit() or not 1 <= int(answer) <= len(rows):
         print("취소했습니다.")
         return 1
@@ -110,16 +130,20 @@ def main():
     say(f"화면 잠김: {winui.screen_locked()}")
     say(f"맨 앞 창이 메시지관리함인가(시작 전): {winui.foreground() == manager}")
 
-    # 1) 마우스 없이 쪽지 줄 고르기
-    say(f"1) 뒤에서 줄 고르기: {'됨' if select_in_background(lv, idx) else '안 됨'}")
+    # 1) 마우스 없이 쪽지 줄 고르기 — 고르기 전 보기 칸 글이 바뀌는지도 봄 (제목 글은 남기지 않음)
+    _, shown0 = preview_matches(manager, row)
+    say(f"1-가) 선택 상태만 바꾸기: {'됨' if select_in_background(lv, idx) else '안 됨'}")
     time.sleep(1.5)
-    title_box = winui.item(manager, coolsend.ID_TITLE)
-    shown = winui.text(title_box) if title_box else ""
-    want = coolsend._squash(row[1])[:15]
-    same = bool(want) and want in coolsend._squash(shown)
-    say(f"   오른쪽 보기 칸 제목이 고른 쪽지와 같은가: {same}")
+    same, shown = preview_matches(manager, row)
+    say(f"   보기 칸 글이 바뀌었나: {shown != shown0}, 고른 쪽지와 같은가: {same}")
     if not same:
-        say("   → 줄은 골라졌지만 쪽지 내용이 바뀌지 않았으면 [모든파일 저장]이 다른 쪽지를 받을 수 있어 여기서 멈춥니다.")
+        say(f"1-나) 그 줄에 클릭 신호 보내기: {'보냄' if click_row_in_background(lv, idx) else '못 보냄'}")
+        time.sleep(1.5)
+        same, shown = preview_matches(manager, row)
+        say(f"   보기 칸 글이 바뀌었나: {shown != shown0}, 고른 쪽지와 같은가: {same}")
+    say(f"   보기 칸(4362) 있음: {bool(winui.item(manager, coolsend.ID_TITLE))}, 글자 수: {len(shown)}")
+    if not same:
+        say("   → 보기 칸이 고른 쪽지로 바뀌지 않아 여기서 멈춥니다 ([모든파일 저장]이 다른 쪽지를 받을 수 있음).")
         return finish(1)
 
     button = winui.item(manager, coolsend.ID_SAVE_ALL)
