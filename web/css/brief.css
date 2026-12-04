@@ -15,12 +15,8 @@
 .status-chip .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--ok); }
 .status-chip .dot.bad { background: var(--danger); }
 
-.brief3 {
-    --b-meta: .9em;    /* 날짜·시각·출처 (약 14~15px) */
-    --b-tag: .8em;     /* 작은 이름표 (약 13px) */
-    font-size: 1.06em;
-    display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr) minmax(0, 1.05fr); gap: 14px; align-items: start;
-}
+.brief3 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr) minmax(0, 1.05fr); gap: 14px; align-items: start; font-size: 1.06em; }
+.brief3 { --b-meta: .9em; --b-tag: .8em; }   /* 날짜·시각·출처 약 14~15px · 작은 이름표 약 13px */
 .b3-col { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
 .b3-col > .card { margin: 0; padding: 14px 16px; }
 @media (max-width: 1100px) { .brief3 { grid-template-columns: minmax(0, 1fr); } }
