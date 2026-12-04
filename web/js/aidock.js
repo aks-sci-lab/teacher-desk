@@ -11,6 +11,7 @@ import { createChatForm } from './aidock-form.js';
 import { createMenuScope } from './aidock-scope.js';
 import { openSettings } from './views/settings.js';
 import { createSlide } from './aidock-slide.js';
+import { getDockTask, onDockTask, runTask } from './aidock-task.js';
 
 const $ = id => document.getElementById(id);
 const WORK = { local: '이 PC의 LM Studio', claude_cli: 'Claude Code CLI', gemini_cli: 'Gemini CLI', codex_cli: 'Codex CLI',
@@ -29,6 +30,7 @@ let helper = null;
 let helperRender = null;
 let attachDeskFileImpl = null;
 let startFormChatImpl = null;
+let runTaskImpl = null;
 export function setDockHelper(h) { helper = h; helperRender?.(); }
 
 // 편집기 칸 도움 질문 (업무자료 AI 로만 — 문서 글이라서). 답은 [칸에 넣기] 를 눌러야 문서에 들어감
@@ -203,7 +205,7 @@ function build() {
         },
     });
     attachDeskFileImpl = f => chatFiles.addDeskFile(f);
-    withScreen.onchange = () => { remember(withScreen.checked); consent.checked = false; refresh(); };
+    withScreen.onchange = () => { remember(withScreen.checked); consent.checked = false; helperRender?.(); };
     withDoc.onchange = () => { remember(withDoc.checked, DOC_KEY); consent.checked = false; refresh(); };
     withFolder.onchange = () => { remember(withFolder.checked, FOLDER_KEY); consent.checked = false; refresh(); };
     question.addEventListener('input', () => { consent.checked = false; });
@@ -329,10 +331,24 @@ function build() {
             menuScope.flush();   // 답을 기다리는 동안 메뉴를 바꿨으면 이제 그 메뉴 대화로
         }
     };
+    // 0.6.144 화면의 일(수행평가 작업대 등): 그 화면 단추 + '지금 화면 같이 보내기' 켠 질문은 그 화면이 받음
+    const taskDeps = {
+        bubble, busy: () => busy, setBusy: v => { busy = v; send.disabled = v; if (!v) menuScope.flush(); },
+        history: () => turns.filter(t => t.screen).slice(-6).map(({ q, a }) => ({ q, a })),
+        done: (q, a, model) => { turns.push({ q, a, screen: true }); saveTurn(q, a, { screen: true, note: model }); },
+        scroll: () => { log.scrollTop = log.scrollHeight; }, status: msg => { status.textContent = msg; },
+    };
+    runTaskImpl = spec => runTask(spec, taskDeps);
     helperRender = () => {
+        const task = getDockTask();
         const hasSlot = !!(helper && helper.label);
-        helperBox.hidden = !hasSlot;
+        helperBox.hidden = !hasSlot && !task;
         refresh();
+        if (!hasSlot && task) {
+            clear(helperBox, el('div', `🧱 ${task.title}`, el('span.small.muted', withScreen.checked ? ` · ${task.hint || '말로 시키면 이 화면을 고쳐요'}` : " · '지금 화면 같이 보내기'를 켜면 이 화면이 받아요")),
+                el('div.hwp-row', (task.buttons || []).map(b => el('button.btn.small', { type: 'button', title: b.title || '', onclick: () => b.run() }, b.label))));
+            return;
+        }
         if (!hasSlot) return;
         clear(helperBox, el('div', '✎ 고른 칸: ', el('b', helper.label)),
             el('div.hwp-row', Object.entries(HELP).filter(([k]) => k !== 'all' || helper.empty.length)
@@ -346,6 +362,12 @@ function build() {
         const attachments = chatFiles.payload();
         const sendDoc = hasActiveDoc() && withDoc.checked;
         const formMode = chatForm.isActive();
+        const task = getDockTask();
+        if (task && withScreen.checked && !attachments.length && !sendDoc && !formMode && !helper?.label) {
+            question.value = '';
+            await runTaskImpl({ me: text, note: `🧱 ${task.title} 함께 보냄`, run: history => task.ask(text, history) });
+            return;
+        }
         if (!attachments.length && !sendDoc && !formMode) {
             busy = true;
             let found = false;
@@ -556,9 +578,12 @@ function build() {
 
 build();
 helperRender?.();
+onDockTask(() => helperRender?.());
 
 const slide = createSlide({ isBusy: () => busy });
 
 export function openDock(opts = { focus: true }) { slide.open(opts); }
 export function attachDeskFile(file) { slide.open({ hover: false, focus: true }); attachDeskFileImpl?.(file); }
 export function startFormChat(opts = {}) { slide.open({ hover: false, focus: true }); return startFormChatImpl?.(opts); }
+// 0.6.144 화면(수행평가 작업대)이 채팅창에 일을 맡김: 계획서 끌어 놓기 → 초안 카드 등
+export function runDockTask(spec) { slide.open({ hover: false }); return runTaskImpl?.(spec); }
