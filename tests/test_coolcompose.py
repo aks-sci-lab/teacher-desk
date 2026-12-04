@@ -326,6 +326,25 @@ class ProbeTests(unittest.TestCase):
         self.assertIn("skip", steps["show"])
         self.assertEqual(ui.sent, [])
 
+    def test_auto_mode_asks_nothing(self):
+        """선생님이 맡긴 원격 점검(--auto): 묻지 않고 조직도 첫 두 사람으로, 확인은 앱이 다시 읽어서. 보내지 않음."""
+        ui = FakeComposeUI()
+        said = []
+        probe = self.mod.Probe(ui=ui, root=self.tmp.name, ask=lambda q: self.fail("물으면 안 됨"), say=said.append,
+                               wait=0, auto=True)
+        self.assertEqual(probe.run(), 0)
+        steps = probe.result["steps"]
+        self.assertTrue(all(s["ok"] for s in steps.values()), steps)
+        self.assertIsNone(steps["compose"]["teacher_saw"])
+        self.assertEqual(steps["second"]["chips"], 2)
+        self.assertEqual(ui.sent, [])
+        self.assertEqual(ui.open, [])
+        text = (Path(self.tmp.name) / "data" / self.mod.OUT_NAME).read_text(encoding="utf-8")
+        self.assertTrue(json.loads(text)["auto"])
+        for word in ("김가온", "이하늘", "협의회"):
+            self.assertNotIn(word, text)
+            self.assertFalse(any(word in line for line in said))
+
     def test_diag_dispatch(self):
         src = (ROOT / "tools" / "cool_diag.py").read_text(encoding="utf-8")
         self.assertIn('("메신저", "messenger")', src)

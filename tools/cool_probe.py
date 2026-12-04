@@ -1,6 +1,8 @@
 """쿨메신저 메신저 기능 점검 (0.6.115, 메신저 개편 0단계) — 쪽지를 보내지 않습니다.
 
 학교 PC 에서:  py -X utf8 tools\\cool_diag.py 메신저     (또는 py -X utf8 tools\\cool_probe.py)
+묻지 않고:     py -X utf8 tools\\cool_diag.py 메신저 --auto   (선생님이 맡긴 원격 점검용. 받는 사람은 조직도 첫 두 사람,
+               '보이나요?' 대신 앱이 다시 읽어 확인. 이때도 [보내기]는 누르지 않음)
 
 앱이 쓸 코드(desk/coolcompose.py)를 그대로 불러 하나씩 해 보고, 된 것·안 된 것만 data\\cool_messenger_probe.json 에 적습니다.
 - [보내기]는 절대 누르지 않습니다. 연 쪽지 창은 선생님이 눈으로 본 뒤 Enter 를 치면 [닫기]로 닫습니다.
@@ -83,12 +85,13 @@ def ask(prompt):
 
 
 class Probe:
-    def __init__(self, ui=None, root=ROOT, ask=ask, say=print, wait=1.0):
+    def __init__(self, ui=None, root=ROOT, ask=ask, say=print, wait=1.0, auto=False):
         self.ui = ui or ProbeUI()
+        self.auto = auto
         self.root, self.ask, self.say, self.wait = Path(root), ask, say, wait
         self.me = self.other = self.memo = None
         self.pre_managers = set()
-        self.result = {"tool": "cool_diag 메신저", "made": datetime.now().strftime("%Y-%m-%d %H:%M"),
+        self.result = {"tool": "cool_diag 메신저", "auto": auto, "made": datetime.now().strftime("%Y-%m-%d %H:%M"),
                        "desk_version": VERSION, "steps": {}}
 
     # ---- 공통 ----
@@ -109,10 +112,19 @@ class Probe:
         return info
 
     def yes(self, prompt):
+        if self.auto:   # 묻지 않는 점검: 해 보기는 함
+            self.say(prompt + " → 자동(예)")
+            return True
         return self.ask(prompt + " (y/n): ").lower().startswith("y")
 
+    def seen(self, info, auto_ok):
+        """선생님 답이 있으면 그것, 묻지 않는 점검이면 앱이 다시 읽어 본 결과."""
+        return info["teacher_saw"] if info.get("teacher_saw") is not None else bool(auto_ok)
+
     def look(self, what):
-        """선생님이 쿨메신저 창을 보고 답함. 창은 보내지 않고 닫음."""
+        """선생님이 쿨메신저 창을 보고 답함 (묻지 않는 점검이면 None). 창은 보내지 않고 닫음."""
+        if self.auto:
+            return None
         return self.yes(f"  쿨메신저 쪽지 창에 {what} 보이나요? 확인 뒤 답하면 [보내기] 없이 닫습니다.")
 
     def tidy(self):
@@ -126,8 +138,14 @@ class Probe:
         except Exception:   # 정리하다 멈춰도 점검 결과는 남김
             pass
 
-    def pick(self, prompt):
-        """이름을 물어 조직도에서 한 사람 (동명이인이면 몇 번째인지 물음). 이름은 파일에 적지 않음."""
+    def pick(self, prompt, skip=None):
+        """이름을 물어 조직도에서 한 사람 (동명이인이면 몇 번째인지 물음). 이름은 파일에 적지 않음.
+        묻지 않는 점검이면 조직도에서 skip 이 아닌 첫 사람 (이름은 화면에도 쓰지 않음)."""
+        if self.auto:
+            for _, label, dept in self.ui.people(self.ui.main_window()):
+                if not skip or label != skip["label"] or dept != skip["dept"]:
+                    return {"label": label, "dept": dept, "name": coolsend.label_name(label)}
+            return None
         name = self.ask(prompt)
         if not name:
             return None
@@ -160,7 +178,7 @@ class Probe:
         return {"version_status": prof.status, "people": len(people), "items": sum(depths.values()),
                 "depths": {str(k): v for k, v in sorted(depths.items())},
                 "paren_form": sum(1 for _, label, _ in people if label.startswith("(")),
-                "teacher_says_count_ok": self.yes("  이 사람 수가 학교 교직원 수와 비슷한가요?")}
+                "teacher_says_count_ok": None if self.auto else self.yes("  이 사람 수가 학교 교직원 수와 비슷한가요?")}
 
     def s_compose(self):
         self.me = self.pick("  본인 이름을 입력해 주세요 (조직도에서 찾기만, 파일에 적지 않음): ")
@@ -182,13 +200,14 @@ class Probe:
         after = self.ui.controls(compose)
         info["new_controls"] = [list(c) for c in after if c not in before][:20]
         info["teacher_saw"] = self.look("받는 사람(본인)·제목·내용·첨부 파일이")
-        info["ok"] = bool(info.get("attach_dialog_closed_by")) and info["teacher_saw"]
+        info["ok"] = bool(info.get("attach_dialog_closed_by")) and self.seen(
+            info, info["title_ok"] and (info.get("attach_name_seen") or info.get("attach_list_readable") is False))
         return info
 
     def s_second(self):
         if not self.me:
             return {"ok": False, "skip": "2번(본인 찾기)이 안 되어 건너뜀"}
-        self.other = self.pick("  같이 넣어 볼 다른 선생님 이름 (보내지 않음, 건너뛰려면 Enter): ")
+        self.other = self.pick("  같이 넣어 볼 다른 선생님 이름 (보내지 않음, 건너뛰려면 Enter): ", skip=self.me)
         if not self.other:
             return {"ok": False, "skip": "이름을 넣지 않아 건너뜀"}
         info = {}
@@ -213,7 +232,7 @@ class Probe:
         time.sleep(self.wait * 3)
         info["tree_new_windows"] = len(set(self.ui.compose_windows()) - before)
         info["tree_chips_in_first"] = len(self.ui.recipients(compose))
-        info["ok"] = bool(info.get("teacher_saw")) or info["tree_chips_in_first"] == 2
+        info["ok"] = (bool(info.get("typed_name")) and self.seen(info, info.get("chips") == 2)) or info["tree_chips_in_first"] == 2
         return info
 
     def s_reply(self):
@@ -238,7 +257,7 @@ class Probe:
         except SendError:
             info["has_attach_button"] = False
         info["teacher_saw"] = self.look("보낸 분이 받는 사람으로, 제목이 'RE:' 로")
-        info["ok"] = info["reply_window"] and info["teacher_saw"]
+        info["ok"] = info["reply_window"] and self.seen(info, info["title_starts_re"] and info["chips"] >= 1)
         return info
 
     def s_show(self):
@@ -252,10 +271,11 @@ class Probe:
         time.sleep(self.wait * 2)
         new = self.ui.tops() - before
         info["row_new_windows"] = self.ui.kinds(new)[:5]
-        info["teacher_saw"] = self.yes("  메시지관리함이 앞에 뜨고 그 쪽지가 골라져 있나요(따로 쪽지 창이 떴으면 그것도 y)?")
+        info["teacher_saw"] = None if self.auto else self.yes(
+            "  메시지관리함이 앞에 뜨고 그 쪽지가 골라져 있나요(따로 쪽지 창이 떴으면 그것도 y)?")
         for h in new:
             self.ui.close_other(h)
-        info["ok"] = info["teacher_saw"]
+        info["ok"] = self.seen(info, info["front"] or info["row_new_windows"])
         return info
 
     def run(self):
@@ -278,9 +298,10 @@ class Probe:
         return 0
 
 
-def main():
+def main(argv=None):
     winui.need_windows()
-    return Probe().run()
+    args = sys.argv[1:] if argv is None else argv
+    return Probe(auto="--auto" in args).run()
 
 
 if __name__ == "__main__":

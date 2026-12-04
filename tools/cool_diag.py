@@ -313,5 +313,5 @@ if __name__ == "__main__":
     if len(sys.argv) > 1 and sys.argv[1] in ("메신저", "messenger"):
         sys.path.insert(0, str(Path(__file__).resolve().parent))
         import cool_probe
-        sys.exit(cool_probe.main())
+        sys.exit(cool_probe.main(sys.argv[2:]))
     main()
