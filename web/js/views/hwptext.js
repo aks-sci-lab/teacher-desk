@@ -130,3 +130,18 @@ export function markMenu(ed, anchor) {
     document.addEventListener('pointerdown', off, true);
     document.body.append(menu);
 }
+
+// ---- 글자 색 (0.6.139 서식 도구 상자의 [가▾] 단추처럼): 색 고르기 차림 ----
+export function colorMenu(ed, anchor, colors) {
+    document.querySelector('.hwp-mark-menu')?.remove();
+    const r = anchor.getBoundingClientRect();
+    const pick = c => guarded(() => { menu.remove(); ed.tool(s => ed.applyCharTarget(s, { textColor: c })); });
+    const other = el('input', { type: 'color', value: '#000000', title: '다른 색', onchange: e => pick(e.target.value)() });
+    const menu = el('div.hwp-mark-menu', { style: `left:${Math.round(Math.min(r.left, innerWidth - 200))}px;top:${Math.round(r.bottom + 4)}px` },
+        el('div.small.muted', '글자 색'),
+        el('div.hwp-swatch', ...colors.map(([v, n]) => el('button', { type: 'button', title: n, style: `--c:${v}`, onclick: pick(v) }))),
+        el('label.small.hwp-color-other', other, ' 다른 색…'));
+    const off = e => { if (!menu.contains(e.target)) { menu.remove(); document.removeEventListener('pointerdown', off, true); } };
+    document.addEventListener('pointerdown', off, true);
+    document.body.append(menu);
+}
