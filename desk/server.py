@@ -25,7 +25,7 @@ import socket
 import urllib.error
 import urllib.request
 
-from . import VERSION, applog, aiclass, examgate, attcheck, cliconnect, fileorg, folderdoc, register, cloudcrypt, cloudsync, gdrive, schoolshare, gcal, calllog, classrecords, classroom, classvote, visits, neisfill, capture as capture_mod, updater, window as window_mod, absence, ai, bell, coolmsg, extract, holidays, localai, neis, picker, printing, preview, providers, queries, schoolcal, timetable, weekplan
+from . import VERSION, applog, aiclass, evalcloud, examgate, attcheck, cliconnect, fileorg, folderdoc, register, cloudcrypt, cloudsync, gdrive, schoolshare, gcal, calllog, classrecords, classroom, classvote, visits, neisfill, capture as capture_mod, updater, window as window_mod, absence, ai, bell, coolmsg, extract, holidays, localai, neis, picker, printing, preview, providers, queries, schoolcal, timetable, weekplan
 from .collect import SOURCES, add_text_item, cool_me, diagnose, item_file
 from .config import APP_DIR
 from .db import now_str
@@ -192,6 +192,7 @@ class App:
         self.item_ai = ai.ItemJob(db, config, busy=lambda: self.ai_job.running,
                                   gate=lambda: aiclass.allowed(db, config))
         self.gcal = gcal.Sync(db, config)   # 선생님 구글 캘린더와 일정 공유 (desk.py 가 뒤에서 켬)
+        self.evalcloud = evalcloud.EvalCloud(db, config)   # 0.6.137 수행평가 클라우드(평가용 Firebase)
         self.cloud = cloudsync.Sync(db, config)   # 여러 PC 이어 쓰기·구글 드라이브 (desk.py 가 켤 때 받고 끌 때 올림)
         # 0.6.0 문서 작성: 폴더 색인·문서 만들기는 선생님이 눌렀을 때만 뒤에서 하나씩
         self.folderdoc = folderdoc.Job(db, config, Path(config.data_dir) / "documents")
@@ -1459,5 +1460,5 @@ def serve(app, open_browser=True):
 
 
 # 기능별 API (0.6.41): 위의 도우미를 다 만든 뒤에 불러야 서로 불러 쓸 수 있음
-from .api import ai as _api_ai, attendance as _api_attendance, files as _api_files, hwpedit as _api_hwpedit, messenger as _api_messenger, school as _api_school, timetable as _api_timetable, today as _api_today  # noqa: E402,F401
+from .api import ai as _api_ai, attendance as _api_attendance, evalcloud as _api_evalcloud, files as _api_files, hwpedit as _api_hwpedit, messenger as _api_messenger, school as _api_school, timetable as _api_timetable, today as _api_today  # noqa: E402,F401
 from .api.files import fileorg_moved  # noqa: E402,F401  (위에서 씀)

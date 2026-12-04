@@ -14,6 +14,7 @@ import { openRoster } from './passes.js';
 import { openSetup } from './setup.js';
 import { openShareExport, openShareImport } from './share.js';
 import { cloudBox, cloudLine } from './cloud.js';
+import { evalCloudBox, evalCloudLine } from './evalcloud.js';
 import {
     item, textField, pathField, checkField, selectField, secretField, autoSave, saveStateBox,
     coolConnect, folderCheck, telegramStatus, refreshTelegramBoxes, aiCheck, aiWindowLine, localModelField, TELEGRAM_STEPS, modelPicker,
@@ -856,6 +857,11 @@ const GROUPS = [
         id: 'cloud', icon: '☁', title: '드라이브 (여러 PC)', desc: '내 구글 드라이브에 암호화해 여러 PC 이어 쓰기·백업 (선택)',
         status: () => cloudLine(store.state?.cloud) || '사용 안 함',
         build: () => [cloudBox()],
+    },
+    {
+        id: 'evalcloud', icon: '📝', title: '평가 클라우드', desc: '수행평가를 학생 태블릿에 열고 답을 받는 곳 — 선생님 계정 연결 (선택)',
+        status: s => evalCloudLine(s),
+        build: () => [evalCloudBox()],
     },
     {
         id: 'update', icon: '🔧', title: '업데이트·고급', desc: '새 버전, 화면 배치, 프로그램 종료',
