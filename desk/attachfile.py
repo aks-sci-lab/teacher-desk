@@ -42,7 +42,16 @@ INBOX_DIR = "받은 파일"                  # 분류를 못 정한 파일
 SETTLE_SECONDS = 120                     # 아직 받는 중일 수 있는 파일은 기다림
 SCAN_SECONDS = 60
 SKIP = ("~$", ".", "desktop.ini", "thumbs.db")
+EDU_DIR = "에듀파인 받은 공문"            # 업무 폴더 안, 에듀파인 [PC 저장] 때 고르는 폴더
+EDU_SETTLE_SECONDS = 30                  # 저장이 끝났다고 볼 때까지
+EDU_KEY = re.compile(r"^\(([^()]*?)\s*\((?:본문|붙임\s*\d*)\)")   # '(천상고등학교-13551 (본문) 기관) 제목'
 DATE_SUFFIX = re.compile(r"_\d{4}-\d{2}-\d{2}(?:_\d+)?$")   # 0.6.27 같은 이름이면 붙인 날짜
+
+
+def edufine_key(name):
+    """에듀파인 파일 이름의 '학교-번호' (같은 공문의 본문·붙임을 묶음). 모양이 다르면 None."""
+    m = EDU_KEY.match(name)
+    return m.group(1).strip() if m else None
 
 
 def ensure_schema(db):
@@ -125,9 +134,10 @@ class Filer:
                 self.db.log(f"쿨메신저 첨부 AI 분류 건너뜀: {type(e).__name__}", "warn")
         return out, settings["by_year"]
 
-    def file(self, files, item=None):
-        """받은 파일들을 업무 폴더로 옮기고 [{name, path, category, how, where}] (옮기지 못한 파일은 path 그대로)."""
-        if not self.enabled() or not files:
+    def file(self, files, item=None, label="쿨메신저 첨부", on=None):
+        """받은 파일들을 업무 폴더로 옮기고 [{name, path, category, how, where}] (옮기지 못한 파일은 path 그대로).
+        label 은 기록 문구, on 은 켜짐 여부(None 이면 쿨메신저 첨부 설정)."""
+        if not (self.enabled() if on is None else on) or not files:
             return []
         root = Path(self.config["folderdoc_folder"])
         if not root.is_dir():
@@ -170,7 +180,7 @@ class Filer:
                 except (OSError, fileorg.OrgError) as e:
                     if dst is not None and _copied(p, dst, stats[p].st_size):
                         # 복사는 됐는데 원본을 못 지움 (쿨메신저가 잡고 있는 등): 복사본을 쓰고 다시 옮기지 않음
-                        self.db.log("쿨메신저 첨부를 업무 폴더에 복사함 (받은 파일 폴더의 원본은 남음)", "warn")
+                        self.db.log(f"{label}를 업무 폴더에 복사함 (받은 곳의 원본은 남음)", "warn")
                     else:
                         if dst is not None and dst.exists() and p.exists():
                             try:   # 이번에 만들다 만 복사본은 지움 (다시 해 볼 때 '(2)' 가 쌓이지 않게)
@@ -182,7 +192,7 @@ class Filer:
                     key = (str(p), stats[p].st_size, stats[p].st_mtime)
                     if key in failed:
                         continue
-                    self.db.log("쿨메신저 첨부를 업무 폴더로 옮기지 못함", "warn")
+                    self.db.log(f"{label}를 업무 폴더로 옮기지 못함", "warn")
                     dst, cat, how = p, "", FAILED
                 if how != FAILED:   # 다시 해 봐서 옮김: 예전 실패 기록은 지움
                     self.db.execute("DELETE FROM attach_files WHERE src = ? AND src_size = ? AND src_mtime = ? AND how = ?",
@@ -194,7 +204,7 @@ class Filer:
                                 "VALUES(:item_id, :name, :src, :src_size, :src_mtime, :path, :category, :how, :at)", rec)
                 out.append({**rec, "where": where_text(rec, root)})
             if out:
-                self.db.log(f"쿨메신저 첨부 {len(out)}개를 업무 폴더로 분류함")
+                self.db.log(f"{label} {len(out)}개를 업무 폴더로 분류함")
             return out
 
     # ---- 선생님이 쿨메신저에서 직접 저장한 파일 (1분마다)
@@ -243,12 +253,95 @@ class Filer:
             n += len(self.file(files, it))
         return n
 
+    # ---- 에듀파인 [PC 저장] 으로 받은 공문 (0.6.114, 선생님 2026-12-04 "저장 경로는 업무데스크에서 사용하는 폴더에서 자동 분류되도록")
+    def edufine_dir(self):
+        root = self.config["folderdoc_folder"]
+        return Path(root) / EDU_DIR if root else None
+
+    def edufine_on(self):
+        return bool(self.config["edufine_sort"] and self.config["folderdoc_folder"]) and not cloudsync.paused()
+
+    def scan_edufine(self, now=None):
+        """업무 폴더/에듀파인 받은 공문/ 에 PC 저장한 파일 → 본문은 수신함 공문으로, 본문·붙임은 학년도/분류 폴더로.
+        같은 공문의 파일은 이름 앞 '(학교-번호 (본문|붙임n) 기관)' 의 '학교-번호' 로 묶음."""
+        if not self.edufine_on():
+            return 0
+        folder = self.edufine_dir()
+        try:
+            folder.mkdir(parents=True, exist_ok=True)   # 선생님이 PC 저장에서 고를 수 있게 미리 만들어 둠
+        except OSError:
+            return 0
+        now = now or time.time()
+        groups, young = {}, set()
+        for dirpath, dirs, names in os.walk(folder):
+            dirs[:] = [d for d in dirs if not d.startswith(".")]
+            for name in names:
+                p = Path(dirpath) / name
+                if name.lower().startswith(SKIP):
+                    continue
+                try:
+                    st = p.stat()
+                except OSError:
+                    continue
+                key = edufine_key(name) or f"파일:{p}"
+                if now - st.st_mtime < EDU_SETTLE_SECONDS:
+                    young.add(key)   # 아직 받는 중: 같은 공문의 다른 파일도 기다림
+                groups.setdefault(key, []).append(p)
+        n = 0
+        for key, files in groups.items():
+            if key in young:
+                continue
+            item = self._edufine_item(files)
+            n += len(self.file(files, item, label="에듀파인 공문 파일", on=True))
+            if item and item.get("body_file"):
+                moved = self.db.one("SELECT path FROM attach_files WHERE src = ? ORDER BY id DESC LIMIT 1",
+                                    (str(item["body_file"]),))
+                if moved:
+                    self.db.execute("UPDATE items SET file_path = ? WHERE id = ? AND (file_path IS NULL OR file_path = ?)",
+                                    (moved["path"], item["id"], str(item["body_file"])))
+        # 비어 버린 하위 폴더는 지움 (PC 저장이 공문마다 폴더를 만들 때)
+        for dirpath, dirs, names in os.walk(folder, topdown=False):
+            if Path(dirpath) != folder and not dirs and not names:
+                try:
+                    os.rmdir(dirpath)
+                except OSError:
+                    pass
+        return n
+
+    def _edufine_item(self, files):
+        """묶음의 본문 파일을 읽어 수신함 공문으로 (이미 있으면 그 항목). 본문이 없으면 None."""
+        from . import docs
+        from .collect import add_text_item, edufine_title, content_hash
+        body = [p for p in files if "(본문)" in p.name and p.suffix.lower() in docs.SUPPORTED]
+        if not body:
+            body = [p for p in files if not edufine_key(p.name) and p.suffix.lower() in docs.SUPPORTED][:1]
+        if not body:
+            return None
+        p = body[0]
+        try:
+            text = docs.read_document(str(p))
+        except Exception as e:   # 읽지 못한 본문: 파일은 그래도 옮김
+            self.db.log(f"에듀파인 공문 본문을 읽지 못함: {type(e).__name__}", "warn")
+            return None
+        if not (text or "").strip():
+            return None
+        received = datetime.fromtimestamp(p.stat().st_mtime).strftime("%Y-%m-%d %H:%M:%S")
+        res = add_text_item(self.db, "edufine", text, title=edufine_title(text, p.stem), received_at=received,
+                            file_path=str(p))
+        row = self.db.one("SELECT id, title, ai_summary FROM items WHERE id = ?", (res["id"],)) if res else \
+            self.db.one("SELECT id, title, ai_summary FROM items WHERE content_hash = ?", (content_hash(text.strip()),))
+        return {**dict(row), "body_file": p} if row else None
+
     def loop(self):
         while not self.stop_event.wait(SCAN_SECONDS):
             try:
                 self.scan()
             except Exception as e:
                 self.db.log(f"쿨메신저 첨부 분류 오류: {type(e).__name__}", "warn")
+            try:
+                self.scan_edufine()
+            except Exception as e:
+                self.db.log(f"에듀파인 공문 분류 오류: {type(e).__name__}", "warn")
 
     def start(self):
         self.thread = threading.Thread(target=self.loop, name="cool-attach-sort", daemon=True)

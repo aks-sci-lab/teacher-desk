@@ -149,6 +149,46 @@ class FilerTests(unittest.TestCase):
         self.assertEqual(len(list((self.work / f"{self.year}학년도" / "평가").iterdir())), 1)
 
 
+class EdufineSaveTests(FilerTests):
+    """0.6.114 에듀파인 [PC 저장] → 업무 폴더/에듀파인 받은 공문/ → 수신함 공문 + 학년도/분류 폴더."""
+
+    def test_saved_document_goes_to_inbox_and_files_are_sorted(self):
+        self.env.config.values.update(edufine_sort=True)
+        self.assertEqual(self.filer.scan_edufine(), 0)
+        box = self.work / attachfile.EDU_DIR
+        self.assertTrue(box.is_dir())                                   # PC 저장에서 고를 수 있게 미리 만듦
+        sub = box / "공문1"                                              # 공문마다 폴더를 만들어도 됨
+        sub.mkdir()
+        body = sub / "(가짜고등학교-123 (본문) 가짜교육청 중등교육과) 2026학년도 수행평가 운영 안내.txt"
+        body.write_text("가짜교육청\n제목 2026학년도 수행평가 운영 안내\n계획서를 12월 10일까지 제출하여 주시기 바랍니다.", encoding="utf-8")
+        att = sub / "(가짜고등학교-123 (붙임1) 가짜교육청 중등교육과) 평가 계획서.hwp"
+        att.write_bytes(b"x")
+        new = box / "(가짜고등학교-999 (본문) 가짜교육청) 저장 중인 공문.txt"
+        new.write_text("제목 저장 중", encoding="utf-8")
+        old = time.time() - 120
+        for p in (body, att):
+            os.utime(p, (old, old))
+        self.assertEqual(self.filer.scan_edufine(), 2)
+        it = self.env.db.one("SELECT id, title, source, file_path FROM items WHERE source = 'edufine'")
+        self.assertEqual(it["title"], "2026학년도 수행평가 운영 안내")
+        recs = {r["name"]: r for r in attachfile.for_item(self.env.db, it["id"])}
+        self.assertEqual(set(recs), {body.name, att.name})
+        self.assertEqual(recs[att.name]["category"], "평가")                # 공문 제목의 낱말로 분류
+        self.assertTrue((self.work / f"{self.year}학년도" / "평가" / att.name).exists())
+        self.assertEqual(it["file_path"], recs[body.name]["path"])       # 수신함의 원본 열기는 옮긴 곳
+        self.assertFalse(sub.exists())                                   # 빈 폴더는 지움
+        self.assertTrue(new.exists())                                    # 아직 저장 중인 공문은 기다림
+        self.assertEqual(self.filer.scan_edufine(), 0)
+        self.env.config.values.update(edufine_sort=False)
+        os.utime(new, (old, old))
+        self.assertEqual(self.filer.scan_edufine(), 0)                   # 끄면 안 함
+        self.assertTrue(new.exists())
+
+    def test_key(self):
+        self.assertEqual(attachfile.edufine_key("(천상고등학교-13551 (붙임2) 울산광역시교육청) 서식.hwp"), "천상고등학교-13551")
+        self.assertIsNone(attachfile.edufine_key("그냥 파일.hwp"))
+
+
 class FormSuggestTests(unittest.TestCase):
     def setUp(self):
         self.env = Env()
