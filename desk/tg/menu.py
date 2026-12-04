@@ -650,6 +650,10 @@ class MenuMixin:
             lines += [fmt_event(e, today, detail) for e in s["today"][:10]]
             lines.append(f"\n7일 안 마감 {len(s['week_deadlines'])}건")
             lines += [fmt_event(e, today, detail) for e in s["week_deadlines"][:5]]
+            # 텔레그램 '일정 추가'로 내일 이후에 넣은 일정도 보이게 (웹 브리핑의 '7일 안 일정' 칸과 같음, 0.6.112)
+            if s["week_events"]:
+                lines.append(f"\n7일 안 일정 {len(s['week_events'])}건")
+                lines += [fmt_event(e, today, detail) for e in s["week_events"][:5]]
             lessons = queries.day_lessons(self.db, self.config, today)
             if lessons is not None:
                 lines.insert(1, lesson_line(lessons))
