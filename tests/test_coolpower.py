@@ -170,7 +170,7 @@ class CoolPowerTests(unittest.TestCase):
         ui.on = False                                  # 선생님이 직접 끔 → 그날은 다시 켜지 않음
         self.assertIsNone(p.tick(at(WED, "09:00")))
         self.assertIsNone(self.power(ui).tick(at(WED, "10:00")))   # 업무 데스크를 다시 켜도 두 번 하지 않음
-        self.assertEqual(ui.calls, [("launch", EXE, "--force-renderer-accessibility")])
+        self.assertEqual(ui.calls, [("launch", EXE, *coolpower.LAUNCH_SWITCHES)])
         self.assertEqual(self.state()["exe"], EXE)
         self.assertEqual(self.power(ui).tick(at(WED.replace(day=3), "07:31")), "쿨메신저를 켰습니다.")   # 다음 날
 
