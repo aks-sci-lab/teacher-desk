@@ -203,7 +203,7 @@ class CoolMixin:
             lines.append("[보내기]를 누르면 이 PC 의 쿨메신저 창이 잠깐 앞으로 나오며 보냅니다. 열려 있던 쪽지 창은 닫습니다.")
             buttons = [[{"text": "📨 보내기", "callback_data": f"cs:{dialog['id']}:0"}]]
         if self.cool_locked():
-            lines.append("🔒 지금 PC 화면이 잠겨 있습니다. 누르면 대기해 두었다가 잠금이 풀리면 보냅니다.")
+            lines.append("🔒 지금 PC 화면이 잠겨 있습니다. 누르면 잠긴 채로 보내 보고, 안 되면 대기했다가 잠금이 풀리면 보냅니다.")
         buttons.append([{"text": "✖ 취소", "callback_data": f"cs:{dialog['id']}:x"}])
         return "\n".join(lines), buttons
 
@@ -308,7 +308,7 @@ class CoolMixin:
             text = ("🕒 PC 의 쿨메신저 창을 앞으로 가져오지 못해(모니터가 꺼졌거나 다른 창이 막는 중일 수 있음) 아직 보내지 않고 "
                     f"대기해 두었습니다.\n1분마다 다시 해 보고({COOL_AWAY_TRIES}번까지) 보내면 알려 드립니다.")
         else:
-            text = ("🔒 PC 화면이 잠겨 있어 지금은 보내지 않고 대기해 두었습니다.\n"
+            text = ("🔒 PC 화면이 잠겨 있어 쪽지 본문을 넣지 못했습니다. 보내지 않고 대기해 두었습니다.\n"
                     "PC 의 잠금이 풀리면(잠금을 풀고 잠깐 마우스·키보드를 쉬면) 자동으로 보내고 알려 드립니다.")
         text += " 오늘 안에 보내지 못하면 버립니다." + (f"\n(보낼 대기 {n}통)" if n > 1 else "")
         self.send(text, cid, [[{"text": "✖ 대기 취소", "callback_data": f"cq:{q['id']}"}]])
