@@ -3,17 +3,23 @@
 // 0.6.134: 쪽지 쓰기·답장은 오른쪽 칸에서 다 쓰고 [보내기] 한 번 → 쿨메신저가 뒤에서 배달(msgcompose.js, 선생님 결정
 // '모두 바로 보내기'). 사람을 두 번 누르거나 끌어 놓으면 받는 사람. 답장해야 하는 쪽지는 '↩ 답장할 것'(desk/replyneed.py).
 // 공문·직접 넣은 자료는 '받은 일'(수신함). 여기는 쿨메신저 쪽지만.
+// 0.6.138 선생님 "메신저가 한 페이지를 다 차지할 필요가 있을까": 평소엔 왼쪽 끝 💬 칸(msgdock.js)에 한 칸 모양(.one — 위
+// [💬 쪽지 | 👥 조직도] 로 바꿔 봄), 쪽지·새 쪽지는 칸 옆 팝업(#mpop: 쪽지·첨부·아래 답장 칸, 선생님 "메시지 클릭하면 팝업으로
+// 해당 메세지 및 첨부파일"). [⤢ 크게 보기]는 예전처럼 3칸·2칸 화면. 같은 화면(root)을 칸과 큰 화면 사이로 옮겨 씀.
 import { api } from '../api.js';
 import { el, clear, toast, guarded, dayLabel, ddayInfo, debounce } from '../ui.js';
 import { composer, fileMark, newDraft, PERSON_TYPE, personKey } from './msgcompose.js';
-import { registerView, openTab, on } from '../shell.js';
+import { registerView, openTab, on, showView } from '../shell.js';
 import { reportTask } from './inbox.js';
 import { startFormChat } from '../aidock.js';
 import { bindDropZone } from '../filedrag.js';
 import { setPicked } from '../picks.js';
 import { listWins } from '../docwin.js';
+import { msgDock } from '../msgdock.js';
+import { openDocument } from './fileview.js';
 
 const TWO_COLUMNS_BELOW = 1600;   // 화면 너비가 이보다 좁으면 2칸 (15.6인치 노트북 125~150% = 2칸, 24인치 = 3칸, REVAMP Q5)
+const ONE_COLUMN_BELOW = 700;     // 이보다 좁으면(왼쪽 💬 칸) 한 칸: 목록 ↔ 쪽지
 const state = {
     people: [], readAt: '', stale: false, canRead: false,
     box: 'cool', status: 'active', memos: [], pick: null, q: '', folded: new Set(), side: 'list', busy: false,
@@ -21,6 +27,7 @@ const state = {
     writing: false,           // 오른쪽 칸이 '✉ 새 쪽지' 쓰기인지
     drafts: new Map(),        // 쓰던 글: 'new' · 'reply:<쪽지 번호>' → {to, title, body, files} (다른 쪽지를 봤다 와도 남음)
     replied: new Set(),       // 방금 답장한 쪽지 (보낸 쪽지 기록을 다시 읽기 전까지 '답장할 것'에서 뺌)
+    loaded: false, scroll: {},   // 처음 불러왔는지 · 한 칸 모양에서 쪽지를 봤다 돌아와도 목록이 보던 자리에
 };
 
 function draftFor(key) {
@@ -47,8 +54,8 @@ function startWrite(people) {
     for (const p of people) if (!d.to.some(x => personKey(x) === personKey(p))) d.to.push({ label: p.label, dept: p.dept, name: p.name });
     state.writing = true;
     state.pick = null;
-    for (const row of root?.querySelectorAll('.mm-row.on') || []) row.classList.remove('on');
-    redrawDetail();   // 왼쪽(사람 목록)은 그대로 두어 더 끌어 놓을 수 있게
+    for (const row of root.querySelectorAll('.mm-row.on')) row.classList.remove('on');
+    redrawDetail();   // 왼쪽(조직도)은 그대로 두어 더 끌어 놓을 수 있게 (왼쪽 💬 칸이면 쓰는 칸은 옆 팝업)
 }
 
 // 0.6.136 업무 폴더 파일을 쓰던 쪽지에 붙임 (문서 창 위 아이콘·파일 탐색기 파일을 끌어 놓기, 아래 줄 [✉ 쪽지로 보내기]).
@@ -69,22 +76,19 @@ async function attachWorkFiles(draft, files) {
         }
     }
     if (added) toast(`📎 파일 ${added}개를 쪽지에 붙였어요`, 'ok', 3000);
-    if (root?.isConnected && root.querySelector('.mcol-detail')) redrawDetail();
+    if (detailEl()) redrawDetail();
 }
 
-// 파일을 메신저(위쪽 💬 메뉴·끄는 동안 뜨는 [✉ 쪽지로 보내기]·사람 이름)에 놓으면: 메신저를 열고 '✉ 새 쪽지' 칸에 붙여 둠.
+// 파일을 메신저(왼쪽 💬 띠·끄는 동안 뜨는 [✉ 쪽지로 보내기]·사람 이름)에 놓으면: 💬 칸을 열고 '✉ 새 쪽지'에 붙여 둠.
 // 사람 이름에 놓았으면 그분이 받는 사람. 내용을 쓰고 [보내기]는 선생님이 (선생님 2026-12-04 "드래그해서 메신저에 갖다 두면 메시지 보내기 창").
 export async function writeWithFiles(files, people = []) {
-    const fresh = !root?.isConnected;
-    for (const w of listWins()) if (!w.min) w.minimize();   // 떠 있는 문서 창이 쓰기 칸을 가리지 않게 접어 둠 (아래 줄에서 다시)
     startWrite(people);
-    openMessenger();
-    if (!fresh) redrawDetail();
+    showHere();
     await attachWorkFiles(draftFor('new'), files);
 }
 
 function redrawDetail() {
-    const detail = root?.isConnected && root.querySelector('.mcol-detail');
+    const detail = detailHost();
     if (!detail) return render();
     guarded(() => renderDetail(detail))();
 }
@@ -159,14 +163,14 @@ function renderPeople(box) {
     });
     clear(box,
         el('div.mcol-head',
-            el('strong', '👥 사람'),
+            el('strong', '👥 조직도'),
             el('span.muted.small', state.readAt ? `${state.people.length}명 · ${state.readAt.slice(5)} 읽음` : ''),
             state.canRead ? el('button.btn.small', {
                 title: '켜진 쿨메신저 조직도를 다시 읽어 옵니다 (읽기만)',
                 onclick: guarded(async () => { await loadPeople(true); render(); toast('주소록을 새로 읽었습니다.'); }),
             }, '↻ 새로 읽기') : null),
         search, list,
-        el('p.mp-tip.muted.small', '사람을 두 번 누르면 오른쪽에서 쪽지를 씁니다. 쓰는 칸에 끌어 놓으면 받는 사람에 더해집니다.'));
+        el('p.mp-tip.muted.small', '사람을 두 번 누르면 쪽지를 씁니다. 쓰는 칸에 끌어 놓으면 받는 사람에 더해집니다. 파일을 이름에 놓으면 그분께 쪽지.'));
     return search;
 }
 
@@ -177,6 +181,12 @@ async function loadMemos() {
     const q = new URLSearchParams({ source: state.box, status: state.status === 'all' ? 'all' : 'active', memo: '1' });
     state.memos = await api.get(`/api/items?${q}`);
     if (state.pick && !state.memos.some(m => m.id === state.pick)) state.pick = null;
+    showUnread();
+}
+
+// 왼쪽 💬 띠의 숫자: 아직 열어 보지 않은 받은 쪽지 (msgnotify.js 도 새 쪽지가 오면 고침)
+function showUnread() {
+    if (state.box === 'cool') msgDock.setBadge(state.memos.filter(m => m.status === 'new').length);
 }
 
 function seg(options, value, onPick) {
@@ -190,7 +200,7 @@ const replyDue = m => m.reply_due && !state.replied.has(m.id);
 function memoRow(m) {
     const d = m.next_deadline ? ddayInfo(m.next_deadline) : null;
     return el('div', {
-        className: ['mm-row', m.id === state.pick && 'on', m.status === 'done' && 'done'].filter(Boolean).join(' '),
+        className: ['mm-row', m.id === state.pick && 'on', m.status === 'done' && 'done', m.status === 'new' && 'unread'].filter(Boolean).join(' '),
         tabIndex: 0, dataset: { id: m.id },
         onclick: () => pickMemo(m.id),
         ondblclick: () => { if (state.box === 'cool') showInCool(m.id); },
@@ -211,7 +221,9 @@ function pickMemo(id) {
     state.pick = id;
     state.writing = false;
     state.side = 'list';
-    const detail = root?.isConnected && root.querySelector('.mcol-detail');
+    const m = state.memos.find(x => x.id === id);
+    if (m?.status === 'new') { m.status = 'read'; showUnread(); root.querySelector(`.mm-row[data-id="${id}"]`)?.classList.remove('unread'); }   // 쪽지를 열면 서버도 '읽음'으로 바꿈
+    const detail = detailHost();   // 왼쪽 💬 칸이면 옆 팝업
     if (!detail) return render();
     for (const row of root.querySelectorAll('.mm-row')) row.classList.toggle('on', Number(row.dataset.id) === id);
     guarded(() => renderDetail(detail))();
@@ -272,18 +284,18 @@ async function renderDetail(box) {
         el('div.mcol-head',
             el('strong', it.who?.name || ''),
             replyDue(m) ? el('span.mm-due', '↩ 답장할 쪽지') : null,
-            el('span.muted.small', it.received_at.slice(0, 16))),
+            el('span.muted.small', it.received_at.slice(0, 16)),
+            popCloseBtn()),
         el('div.md-scroll',
             el('h3.md-title', it.title),
             m.ai_line ? el('div.md-ai', '✦ ', m.ai_line) : null,
             el('div.md-body', body.trim()),
             // 0.6.134 선생님 "첨부파일은 있는 그대로 표시": 글로 풀지 않고 파일 이름 그대로 (AI 요약도 하지 않음)
             names.length ? el('div.md-files', el('strong.small', `📎 첨부 ${names.length}개`),
-                el('div.md-chips', names.map(n => {
-                    const rec = got.find(f => f.name === n);
-                    return el('span.md-file', { title: rec?.where ? `받아 둔 곳: ${rec.where}` : '쿨메신저에서 받을 수 있는 첨부' },
-                        fileMark(n), ' ', n, rec?.where ? el('span.muted.small', ' · 받음') : null);
-                }))) : null,
+                el('div.md-chips', names.map(n => attachChip(n, got.find(f => f.name === n)))),
+                el('p.small.muted.md-files-tip', got.some(workRel)
+                    ? '받아 둔 첨부는 누르면 떠 있는 문서 창으로 열립니다. 나머지는 쪽지를 두 번 눌러 쿨메신저에서 받습니다.'
+                    : '첨부는 쿨메신저에서 받습니다 (목록에서 쪽지를 두 번 누르면 쿨메신저 메시지관리함).')) : null,
             el('div.md-actions',
                 state.box === 'cool' && who.length ? el('button.btn', {
                     title: '보낸 분에게 새 쪽지를 씁니다 (원래 글 인용 없음)',
@@ -295,8 +307,20 @@ async function renderDetail(box) {
                 it.status === 'done'
                     ? el('button.btn', { onclick: guarded(async () => { await api.patch(`/api/items/${id}`, { status: 'read' }); await loadMemos(); render(); }) }, '↺ 다시 할 일로')
                     : el('button.btn.ok', { title: '할 일·답장할 쪽지에서 뺍니다', onclick: guarded(async () => { await api.patch(`/api/items/${id}`, { status: 'done' }); toast('끝낸 쪽지로 옮겼습니다.'); await loadMemos(); render(); }) }, '✓ 끝냄')),
-            who.length > 1 ? el('p.small.muted', `같은 이름이 ${who.length}명 있어 [✉ 새 쪽지]는 첫 사람(${who[0].dept})으로 씁니다. 다른 분이면 왼쪽 사람 목록에서 두 번 눌러 주세요.`) : null),
+            who.length > 1 ? el('p.small.muted', `같은 이름이 ${who.length}명 있어 [✉ 새 쪽지]는 첫 사람(${who[0].dept})으로 씁니다. 다른 분이면 왼쪽 조직도에서 두 번 눌러 주세요.`) : null),
         write?.node);
+}
+
+// 받은 첨부 한 개: 업무 데스크가 받아 업무 폴더로 옮겨 둔 파일이면 누르면 떠 있는 문서 창 (파일 탐색기 [열기]와 같음)
+const workRel = rec => rec?.exists && rec.where && !/^([A-Za-z]:|[\\/])/.test(rec.where) ? rec.where : '';
+function attachChip(name, rec) {
+    const rel = workRel(rec);
+    if (!rel) return el('span.md-file', { title: rec?.where ? `받아 둔 곳: ${rec.where}` : '쿨메신저에서 받을 수 있는 첨부' },
+        fileMark(name), ' ', name, rec?.where ? el('span.muted.small', ' · 받음') : null);
+    const ext = (name.match(/\.[^.]+$/) || [''])[0].toLowerCase();
+    return el('button.md-file.open', { type: 'button', title: `열기 — 업무 폴더 ${rel}`,
+        onclick: guarded(() => { pop.classList.add('behind'); return openDocument({ path: rel, name, ext }, { winMode: 'right' }); }) },
+        fileMark(name), ' ', name, el('span.muted.small', ' · 열기'));
 }
 
 // '✉ 새 쪽지' 쓰기 칸 (사람 두 번 누르기·[✉ 쓰기]·[✉ 새 쪽지])
@@ -310,13 +334,61 @@ function renderWrite(box) {
     clear(box,
         el('div.mcol-head',
             el('strong', '✉ 새 쪽지'),
-            el('button.btn.small', { title: '쓰던 글은 남겨 둡니다', onclick: () => { state.writing = false; redrawDetail(); } }, '닫기')),
+            root.dataset.mode === 'one' ? popCloseBtn()   // 왼쪽 💬 칸 옆 팝업은 ✕
+                : el('button.btn.small', { title: '쓰던 글은 남겨 둡니다', onclick: () => { state.writing = false; redrawDetail(); } }, '닫기')),
         el('div.md-scroll.mw-tip', el('p.small.muted',
             '받는 사람·내용·파일을 여기서 다 쓰고 [보내기]를 누르면 쿨메신저가 보냅니다 (쿨메신저 창은 앞으로 나오지 않음). ',
-            '왼쪽 사람을 끌어 놓거나 이름으로 더하고, 파일은 끌어 놓거나 [📎 파일 붙이기]. 문서 창 위 아이콘을 끌어 놓아도 붙습니다.')),
+            '왼쪽 조직도에서 사람을 끌어 놓거나 이름으로 더하고, 파일은 끌어 놓거나 [📎 파일 붙이기]. 문서 창 위 아이콘을 끌어 놓아도 붙습니다.')),
         write.node);
     setTimeout(write.focus, 0);
 }
+
+// ---- 쪽지 팝업 (왼쪽 💬 칸 옆) ----
+// 0.6.138 선생님 "메시지 클릭하면 팝업으로 해당 메세지 및 첨부파일 보이게": 칸은 목록·조직도 그대로 두고 쪽지·새 쪽지는 옆에 뜸.
+// ✕·Esc·바깥 누르기(칸이 접힐 때)로 닫힘. 쓰던 글은 남음. 크게 보기(2·3칸)에서는 예전처럼 오른쪽 칸.
+const pop = el('aside#mpop.msgr.pop', { role: 'dialog', 'aria-label': '쪽지', hidden: true,
+    onpointerdown: () => { msgDock.engage(); pop.classList.remove('behind'); } });
+document.body.append(pop);
+// 떠 있는 문서 창(첨부 열기 등)과 겹치면 마지막에 누른 쪽이 앞으로 (팝업은 문서 창 층 바로 아래·위를 오감)
+document.addEventListener('pointerdown', e => { if (!pop.hidden && e.target.closest?.('#dw-layer .dw')) pop.classList.add('behind'); }, true);
+
+function showPop(section) {
+    if (!section) {
+        if (!pop.hidden) { pop.hidden = true; clear(pop); }
+        return;
+    }
+    clear(pop, section);
+    pop.classList.remove('behind');
+    pop.hidden = false;
+}
+function closePop() {
+    state.pick = null;
+    state.writing = false;
+    showPop(null);
+    for (const row of root.querySelectorAll('.mm-row.on')) row.classList.remove('on');
+}
+function popCloseBtn() {
+    if (root.dataset.mode !== 'one') return null;
+    return el('button.icon-btn.mpop-x', { type: 'button', title: '닫기 (Esc) — 쓰던 글은 남겨 둡니다', 'aria-label': '쪽지 닫기', onclick: closePop }, '✕');
+}
+// 이 쪽지·쓰기 칸이 지금 그려져 있는 곳 (없으면 null)
+function detailEl() {
+    if (!root.isConnected) return null;
+    if (root.dataset.mode === 'one') return pop.hidden ? null : pop.querySelector('.mcol-detail');
+    return root.querySelector('.mcol-detail');
+}
+// 그릴 곳 (한 칸 모양이면 팝업을 띄워서)
+function detailHost() {
+    if (root.isConnected && root.dataset.mode === 'one' && pop.hidden) showPop(el('section.mcol.mcol-detail'));
+    return detailEl();
+}
+// Esc: 팝업 먼저 닫고 (💬 칸은 그대로), 한 번 더 누르면 칸
+window.addEventListener('keydown', e => {
+    if (e.key !== 'Escape' || pop.hidden || e.isComposing || document.querySelector('.modal-back')) return;
+    e.preventDefault();
+    e.stopPropagation();
+    closePop();
+}, true);
 
 // 쪽지 두 번 누르기 = 쿨메신저 메시지관리함에서 그 쪽지 (선생님 결정 ①, 0.6.134)
 const showInCool = guarded(async id => {
@@ -325,48 +397,112 @@ const showInCool = guarded(async id => {
     toast(r.text, 'info', 4000);
 });
 
-// 받은 일·브리핑에서 쿨메신저 쪽지를 누르면 자세히 페이지 대신 여기로 (0.6.134 선생님 "이 페이지도 필요 없지 않을까")
-export async function showMemo(it) {
+// 받은 일·브리핑·새 쪽지 알림에서 쿨메신저 쪽지를 누르면 자세히 페이지 대신 여기로 (0.6.134 선생님 "이 페이지도 필요 없지 않을까")
+// 0.6.138 왼쪽 💬 칸에서 그 쪽지 (크게 보는 중이면 큰 화면에서). reply 면 답장 칸에 커서
+export async function showMemo(it, { reply = false } = {}) {
     state.box = it.source === 'cool_sent' ? 'cool_sent' : 'cool';
     if (it.status === 'done' || it.status === 'archived') state.status = 'all';
     state.pick = it.id;
     state.writing = false;
     state.side = 'list';
-    const fresh = !root?.isConnected;
-    openMessenger();
-    if (fresh) return;   // 처음 여는 메신저는 불러온 뒤 state.pick 을 그대로 보여 줌
+    showHere();
+    await ensureLoaded();
     await loadMemos();
     if (!state.memos.some(x => x.id === it.id)) { state.status = 'all'; await loadMemos(); }
     state.pick = it.id;
     render();
     root.querySelector('.mm-row.on')?.scrollIntoView({ block: 'nearest' });
+    if (reply) setTimeout(() => detailEl()?.querySelector('.mc-body')?.focus(), 400);
 }
 
-// ---- 한 화면 ----
-let root = null;
-let observer = null;
+// ---- 한 화면 (왼쪽 💬 칸 ↔ 크게 보기 사이로 옮겨 씀) ----
+const root = el('div.msgr');
+let loading = null;
+const observer = new ResizeObserver(() => applyMode());
+observer.observe(root);
+
+function ensureLoaded() {
+    loading ??= Promise.all([loadPeople(), loadMemos()]).then(() => { state.loaded = true; render(); });
+    return loading;
+}
+
+// 너비에 맞는 모양: 한 칸(왼쪽 💬 칸) · 2칸(노트북 큰 화면) · 3칸(24인치 큰 화면)
+function applyMode(force = false) {
+    const w = root.clientWidth;
+    if (!w) return;
+    const mode = w < ONE_COLUMN_BELOW ? 'one' : w < TWO_COLUMNS_BELOW ? 'two' : 'three';
+    if (mode === root.dataset.mode && !force) return;
+    root.dataset.mode = mode;
+    root.classList.toggle('one', mode === 'one');
+    root.classList.toggle('two', mode === 'two');
+    render();
+}
+
+function mount(container) {
+    if (root.parentElement !== container) container.append(root);
+    applyMode(true);
+    guarded(ensureLoaded)();
+}
+
+// 큰 화면(크게 보기)이 보이고 있으면 그대로, 아니면 왼쪽 💬 칸을 열어 거기서
+export function messengerVisible() {
+    return root.isConnected && root.offsetParent !== null;
+}
+// 선생님 눈앞에 메신저가 있는지 (새 쪽지 알림을 띄울지 정할 때)
+export function messengerOnScreen() {
+    return root.parentElement === msgDock.body ? msgDock.isShown() : messengerVisible();
+}
+function showHere() {
+    if (messengerVisible() && root.parentElement !== msgDock.body) return;
+    msgDock.open();
+    mount(msgDock.body);
+}
+
+// 💬 칸 어디에 놓아도(띠에 대면 칸이 밀려나와 띠를 덮으므로) 새 쪽지에 붙임. 사람 이름에 놓으면 그분께 (이름 쪽이 먼저 받음)
+bindDropZone(msgDock.panel, { acceptDesk: true, acceptOs: false, multiple: true, onDeskFiles: files => writeWithFiles(files) });
+
+// 칸이 열릴 때: 크게 보는 중이면 안내만, 아니면 칸으로 옮겨 옴
+const away = el('div.mdock-away',
+    el('p', '💬 메신저를 크게 보는 중입니다.'),
+    el('button.btn', { type: 'button', onclick: () => { showView('today'); mount(msgDock.body); } }, '⇤ 작게 보기 (여기로)'));
+msgDock.setHandlers({
+    onShow() {
+        if (root.parentElement !== msgDock.body && messengerVisible()) { if (away.parentElement !== msgDock.body) msgDock.body.append(away); return; }
+        away.remove();
+        mount(msgDock.body);
+    },
+    onHide() { if (root.parentElement === msgDock.body) closePop(); },   // 칸이 접히면 옆 팝업도 (쓰던 글은 남음)
+    newMemo() { startWrite([]); showHere(); },
+    big: () => showView('messenger'),
+});
 
 function render(keepFocus = false) {
-    if (!root?.isConnected) return;
-    const two = root.classList.contains('two');
+    if (!root.isConnected) return;
+    if (!state.loaded) { clear(root, el('p.muted.mload', '불러오는 중…')); return; }
+    const mode = root.dataset.mode || 'three';
+    const inDetail = !!(state.writing || state.pick);
     const people = el('section.mcol.mcol-people');
     const list = el('section.mcol.mcol-list');
     const detail = el('section.mcol.mcol-detail');
     const search = renderPeople(people);
     renderList(list);
-    guarded(() => renderDetail(detail))();
-    // 다시 그려도 사람·쪽지 목록이 보던 자리에 머물게 (끝냄·새로 읽기·자료 바뀜 뒤에도)
-    const scrolls = ['.mp-list', '.mm-list'].map(sel => [sel, root.querySelector(sel)?.scrollTop || 0]);
-    const cols = two
-        ? [el('div.mcol-stack',
-            seg([['list', `💬 쪽지 ${state.memos.length}`], ['people', '👥 사람']], state.side === 'people' ? 'people' : 'list',
-                v => { state.side = v; render(); }),
-            state.side === 'people' ? people : list), detail]
-        : [people, list, detail];
-    clear(root, ...cols);
-    for (const [sel, top] of scrolls) {
+    if (mode !== 'one' || inDetail) guarded(() => renderDetail(detail))();
+    // 다시 그려도 사람·쪽지 목록이 보던 자리에 머물게 (끝냄·새로 읽기·자료 바뀜·한 칸에서 쪽지를 보고 돌아온 뒤에도)
+    for (const sel of ['.mp-list', '.mm-list']) {
         const box = root.querySelector(sel);
-        if (box && top) box.scrollTop = top;
+        if (box) state.scroll[sel] = box.scrollTop;
+    }
+    // 선생님 "왼쪽 칸에 조직도와 메세지를 전환": [💬 쪽지 | 👥 조직도]
+    const stack = () => el('div.mcol-stack',
+        seg([['list', `💬 쪽지 ${state.memos.length}`], ['people', '👥 조직도']], state.side === 'people' ? 'people' : 'list',
+            v => { state.side = v; render(); }),
+        state.side === 'people' ? people : list);
+    const cols = mode === 'one' ? [stack()] : mode === 'two' ? [stack(), detail] : [people, list, detail];
+    clear(root, ...cols);
+    showPop(mode === 'one' && inDetail ? detail : null);   // 한 칸 모양: 쪽지·쓰기는 옆 팝업
+    for (const sel of ['.mp-list', '.mm-list']) {
+        const box = root.querySelector(sel);
+        if (box && state.scroll[sel]) box.scrollTop = state.scroll[sel];
     }
     if (keepFocus && search.isConnected) {
         search.focus();
@@ -374,33 +510,31 @@ function render(keepFocus = false) {
     }
 }
 
+// ⤢ 크게 보기: 예전처럼 사람 | 쪽지 목록 | 쪽지 (여러 쪽지를 한꺼번에 정리할 때). 닫으면 다시 왼쪽 칸으로
 export function openMessenger() {
-    return openTab({
+    msgDock.close();
+    for (const w of listWins()) if (!w.min) w.minimize();   // 떠 있는 문서 창이 큰 화면을 가리지 않게 접어 둠 (아래 줄에서 다시)
+    const tab = openTab({
         id: 'messenger', title: '메신저', menu: true, wide: true,
-        onClose: () => { observer?.disconnect(); observer = null; },
-        render(pane) {
-            root = el('div.msgr');
-            pane.append(root);
-            observer?.disconnect();
-            observer = new ResizeObserver(() => {
-                const two = root.clientWidth > 0 && root.clientWidth < TWO_COLUMNS_BELOW;
-                if (two !== root.classList.contains('two')) { root.classList.toggle('two', two); render(); }
-            });
-            observer.observe(root);
-            root.append(el('p.muted', '불러오는 중…'));
-            guarded(async () => {
-                await Promise.all([loadPeople(), loadMemos()]);
-                render();
-                root.querySelector('.mm-row.on')?.scrollIntoView({ block: 'nearest' });   // 받은 일·브리핑에서 고른 쪽지
-            })();
-        },
+        onClose: () => { if (root.parentElement !== msgDock.body) msgDock.body.append(root); away.remove(); },
+        render(pane) { mount(pane); },
     });
+    mount(tab.pane);   // 이미 열린 탭이면 render 를 다시 부르지 않으므로
+    return tab;
 }
 
-registerView({ id: 'messenger', icon: '💬', label: '메신저', noSide: true, renderSide() {}, open: openMessenger });
+// 위쪽 메뉴에는 단추 없음 (noMenu) — 왼쪽 💬 띠와 칸의 [⤢ 크게 보기]로 엶
+registerView({ id: 'messenger', icon: '💬', label: '메신저', noSide: true, noMenu: true, renderSide() {}, open: openMessenger });
 
+// 수집이 끝나 쪽지가 바뀌면 목록을 새로 (답장을 쓰는 중이면 쓰는 칸은 그대로 두고 목록만)
 on('data-changed', guarded(async () => {
-    if (!root?.isConnected) return;
+    if (!state.loaded) return;
     await loadMemos();
+    if (!root.isConnected) return;
+    if (document.activeElement?.closest?.('.msgr .mc')) {
+        const list = root.querySelector('.mcol-list');
+        if (list) renderList(list);
+        return;
+    }
     render();
 }));

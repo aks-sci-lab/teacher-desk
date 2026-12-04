@@ -1,4 +1,4 @@
-// 화면 끝에서 밀려나오는 칸 (0.6.51 오른쪽 AI 채팅창에서 나눔 → 0.6.137 왼쪽 💬 메신저 칸도 같이 씀)
+// 화면 끝에서 밀려나오는 칸 (0.6.51 오른쪽 AI 채팅창에서 나눔 → 0.6.138 왼쪽 💬 메신저 칸도 같이 씀)
 // 선생님 제안: 마우스가 화면 끝에 가면 옆에서 밀려나오는 창.
 // - 끝의 얇은 띠에 마우스를 1초 올려 두면 밀려나옴 → 5초 동안 누르거나 쓰지 않으면 다시 들어감
 //   (칸 위에 마우스가 있는 동안은 읽는 중으로 보고 기다렸다가, 칸 밖으로 나간 뒤 5초)
@@ -87,8 +87,8 @@ export function slidePanel({ name, app, panel, rail, slidClass, floating, stayOp
     // 단추·칸으로 들어오면(Tab, 한글 편집기 'AI 도움') 열어 둠
     panel.addEventListener('focusin', () => { if (floating() && !shown) setShown(true); engage(); });
 
-    // 바깥을 누르면 닫힘
-    document.addEventListener('pointerdown', e => {
+    // 바깥을 누르면 닫힘 (누른 채 끌기 — 문서 창 아이콘·파일을 칸으로 끌어 올 때 — 는 닫지 않게 pointerdown 이 아니라 click)
+    document.addEventListener('click', e => {
         if (!shown || !floating()) return;
         const t = e.target;
         if (panel.contains(t) || rail.contains(t) || (ignore && t.closest?.(ignore))) return;

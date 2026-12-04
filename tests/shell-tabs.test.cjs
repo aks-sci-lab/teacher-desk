@@ -232,6 +232,18 @@ test('0.6.85 메뉴 편집(menuList · setMenuOn · setMenusHidden · moveMenuSt
     assert.equal(vm.runInContext("menuList().find(m => m.id === 'files').label", context), '파일 탐색기');
 });
 
+test('0.6.138 noMenu 화면(💬 메신저 — 왼쪽 칸에서 엶)은 위쪽 메뉴·메뉴 편집 목록에 없음', () => {
+    const { context } = setup();
+    vm.runInContext(`
+        registerView({ id: 'brief', icon: '', label: '브리핑', noSide: true, renderSide() {}, open() {} });
+        registerView({ id: 'messenger', icon: '', label: '메신저', noSide: true, noMenu: true, renderSide() {}, open() {} });
+        orderViews(['brief', 'messenger']);
+    `, context);
+    assert.deepEqual(Array.from(vm.runInContext('menuList().map(m => m.id)', context)), ['brief']);
+    assert.equal(vm.runInContext("views.get('brief').button.parentElement === document.getElementById('activity-top')", context), true);
+    assert.equal(vm.runInContext("views.get('messenger').button.parentElement === document.getElementById('activity-top')", context), false);
+});
+
 test('0.6.86 작업 탭은 기능별로 분류돼 문서 작성에 수신함·검색 탭이 섞이지 않고 week 은 달력 주간 모드로 열림', () => {
     const { context } = setup();
     let calOpenedWith = null;

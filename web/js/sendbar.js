@@ -1,7 +1,7 @@
 // 아래 가운데 '열린 창' 줄 + 끄는 동안 나타나는 놓을 곳 (0.6.136, 선생님 2026-12-04 "드래그해서 메신저에 갖다 두면 메시지 보내기 창"):
 // - 열린 창 줄: 떠 있는 문서 창마다 칩 하나 (누르면 그 창이 앞으로, 접은 창은 다시 펼침). 칩을 끌어도 그 파일이 감.
 //   체크한 파일이 있으면 '✓ 2개' 와 [✉ 쪽지로 보내기] [📎 AI 채팅에] [✕] — 끌기 어려우면 단추로.
-// - 파일을 끌기 시작하면 위쪽 가운데에 [✉ 쪽지로 보내기] [📎 AI 채팅에 첨부] 놓을 곳이 뜨고, 위쪽 메뉴 '💬 메신저' 도 받음.
+// - 파일을 끌기 시작하면 아래 가운데에 [✉ 쪽지로 보내기] [📎 AI 채팅에 첨부] 놓을 곳이 뜨고, 왼쪽 끝 '💬 메신저' 띠도 받음(0.6.138).
 import { el, clear } from './ui.js';
 import { fileIcon } from './fileicon.js';
 import { bindDropZone, makeDeskFileDraggable } from './filedrag.js';
@@ -55,9 +55,9 @@ document.body.append(dropBar);
 bindDropZone(sendZone, { acceptDesk: true, acceptOs: false, multiple: true, onDeskFiles: files => sendFiles(files) });
 bindDropZone(aiZone, { acceptDesk: true, acceptOs: false, multiple: true, onDeskFiles: files => attachFiles(files) });
 
-// 위쪽 메뉴 '💬 메신저' 단추에 놓아도 새 쪽지에 붙임 (처음 끌 때 한 번 묶음 — 메뉴는 앱이 켜진 뒤 생김)
+// 왼쪽 끝 '💬 메신저' 띠에 놓아도 새 쪽지에 붙임 (끌어서 띠에 대면 칸이 밀려나와 사람 이름·쓰는 칸에도 놓을 수 있음)
 let menuBound = false;
-const messengerBtn = () => document.querySelector('#activity-top .act[data-view="messenger"]');
+const messengerBtn = () => document.getElementById('mdock-rail');
 function bindMenu() {
     const btn = messengerBtn();
     if (menuBound || !btn) return;
