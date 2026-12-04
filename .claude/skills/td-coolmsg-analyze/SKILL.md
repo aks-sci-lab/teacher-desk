@@ -48,3 +48,6 @@ description: 쿨메신저(젠투) 새 버전이 나왔거나, 선생님이 쿨�
 - 자동(선생님이 안 시킨) 창 조작은 `ui.ready()`(잠금 아님 + 8초 손 안 씀)를 **깨우기(`wake`) 전에** 볼 것 — 깨우기가 마우스를 0칸 움직여 '손 안 쓴 시간'을 0으로 만듦. 예: `fetch_attachments(auto=True)` → `Active`.
 - 이 앱이 연 창만 닫기: `WinAttachUI.opened_manager` 처럼 '찾은 창'과 '연 창'을 따로 기억. 선생님이 열어 둔 창은 그대로.
 - 설정 기본값을 바꿀 때: `config.json` 은 저장할 때 기본값까지 다 적으므로 '직접 켠 것'을 가릴 수 없음 → `config.MIGRATIONS` 에 표시 키를 두고 한 번만 바꿈(새 설치는 DEFAULTS 에 표시 키 True).
+- **창을 앞으로 가져오지 않고 조작**(0.6.110, 학교 PC 실측): 단추는 부모 창에 `WM_COMMAND`(BN_CLICKED, lParam=단추 핸들) — 진짜 클릭·`bring_front` 쓰지 말 것. 목록·조직도는 `LVM_SETITEMSTATE` 로 고르면 쿨메신저가 반응 안 함 → 그 줄 자리에 `WM_LBUTTONDOWN/UP` 신호(조직도는 DBLCLK 까지, 트레이에 숨은 메인 창이어도 됨). 화면 잠금 중에도 다 됨.
+- 본문(크롬 편집기)은 `WM_CHAR` 만 보내면 무시됨 → MSAA 로 `about:blank` 문서에 `accSelect(TAKEFOCUS)` 먼저(`winui.web_focus`). 쿨메신저를 켠 뒤 첫 호출은 접근성 정보가 생기기까지 6초 넘게 걸림. 글자 키를 `WM_KEYDOWN` 으로 보내면 쿨메신저의 TranslateMessage 때문에 두 번 들어감(Enter 만 KEYDOWN). `put_accValue` 는 성공을 돌려줘도 안 바뀜. 원격 디버깅 포트 없음.
+- 시험할 때: [보내기](3249)는 누르지 말 것 — 자동 승인에서 막히고 실제로 나감. 쓰기 창 열기는 본인(조직도 '안광수')·[전달](3261, 받는 사람 없음)으로, [닫기] 뒤 '이 창을 닫으시겠습니까?' 창은 [확인] 5025. 보낸메시지(4338)에서 줄을 고르면 '읽음' 걱정 없음.
