@@ -335,6 +335,9 @@ def cool_send(app, q, body):
     except (coolsend.Locked, coolsend.Away, coolsend.Busy) as e:   # 아무것도 누르지 않았음 → 다시 누를 수 있게
         _cool_picks().give_back(token, got)
         raise ApiError(409, f"{e} (아무것도 보내지 않았습니다. 잠시 뒤 다시 눌러 주세요.)") from e
+    except coolsend.A11yOff as e:   # 0.6.125 쿨메신저가 접근성 옵션 없이 켜짐 → 화면이 [🔄 쿨메신저 다시 켜기]를 보여 줌
+        _cool_picks().give_back(token, got)
+        raise ApiError(423, str(e)) from e
     except coolsend.SendError as e:
         raise ApiError(400, str(e) + ("\n쓰던 쪽지 창은 PC 에 열어 두었습니다. 보내지는 않았습니다." if e.left_open else "")) from e
     return {"text": sent}

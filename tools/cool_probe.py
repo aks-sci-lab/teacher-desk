@@ -34,7 +34,7 @@ if not (ROOT / "desk").is_dir() and (ROOT / "teacher-desk" / "desk").is_dir():
 sys.path.insert(0, str(ROOT))
 
 from desk import VERSION, coolcompose, coolfetch, coolmsg, coolsend, winui, winweb  # noqa: E402
-from desk.coolwin import EXE, SendError  # noqa: E402
+from desk.coolwin import EXE, A11yOff, SendError  # noqa: E402
 
 OUT_NAME = "cool_messenger_probe.json"
 OPEN_NAME = "cool_probe_open.json"   # 점검이 열었는데 못 닫은 창 번호 (다음 점검이 먼저 닫음)
@@ -184,18 +184,15 @@ class Probe:
         if self.auto and teacher:
             self.halt = "점검 중에 선생님 쪽지 창이 열려 멈춤"
             return self._skip(key, self.halt)
-        winweb.WEB_IA2, winweb.WEB_WAKE = "안 함", ""
         try:
             info = fn() or {}
             info.setdefault("ok", True)
         except SendError as e:   # 쉬운 말 까닭 (이름·내용 없음)
             info = {"ok": False, "stop": str(e)[:200]}
+            if isinstance(e, A11yOff):   # 쿨메신저가 접근성 옵션 없이 켜짐 (0.6.125, 본문 문서가 빔)
+                info["a11y_off"] = True
         except Exception as e:   # 예상 못 한 오류는 종류만
             info = {"ok": False, "error": type(e).__name__}
-        if winweb.WEB_IA2 != "안 함":   # 크롬에 접근성 켜기를 요청했으면 그 결과 (0.6.115 7차 뒤)
-            info["web_ia2"] = winweb.WEB_IA2
-        if winweb.WEB_WAKE:   # 접근성 묻기 신호를 보낸 창 종류들 (8차 뒤)
-            info["web_wake"] = winweb.WEB_WAKE
         if "본문" in (info.get("stop") or ""):
             info["web_error"] = winweb.WEB_ERROR
             info["body_widgets"] = self._body_widgets()
