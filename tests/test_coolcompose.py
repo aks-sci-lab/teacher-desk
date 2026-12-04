@@ -130,6 +130,9 @@ class FakeComposeUI(FakeAttachUI):
     def close_with_report(self, h):
         return {"closed": self.close_compose(h)}
 
+    def finish_own_window(self, h):
+        return self.close_with_report(h)
+
     def window_shapes(self):
         return [{"class": "#32770", "compose": True} for _ in self.open]
 
@@ -207,6 +210,11 @@ class ComposeDetectTests(unittest.TestCase):
         self.texts[70001] = "이 창을 닫으시겠습니까?"
         self.assertTrue(self.ui._asks_close(7))
         self.assertFalse(self.ui._asks_close(4))   # [확인] 5025 가 없는 창
+        self.texts[70001] = ""                       # 글이 안 읽혀도 방금 닫으려 한 쓰기 창이 주인이면 닫기 확인
+        self.assertFalse(self.ui._asks_close(7, 4))
+        self.owners[7] = 4
+        self.assertTrue(self.ui._asks_close(7, 4))
+        self.assertFalse(self.ui._asks_close(7, 3))
 
 
 class FillTests(unittest.TestCase):

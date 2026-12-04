@@ -308,10 +308,13 @@ class WinUI:
             return False
         return winui.post_button(window, button)
 
-    def _asks_close(self, window):
-        """'이 창을 닫으시겠습니까?' 확인 창인지 (창 제목이나 안쪽 글에 '닫으시겠', [확인] 5025 가 있음)."""
+    def _asks_close(self, window, compose=None):
+        """[닫기] 뒤 뜬 '이 창을 닫으시겠습니까?' 확인 창인지: [확인] 5025 가 있고, 글에 '닫으시겠'이 있거나
+        방금 [닫기]를 누른 쓰기 창이 주인인 대화상자 (학교 PC 2026-12-04: 글은 읽히지 않고 주인이 쓰기 창이었음)."""
         if not winui.item(window, CONFIRM_OK):
             return False
+        if compose and winui.owner(window) == compose and winui.class_name(window) == "#32770":
+            return True
         texts = [winui.text(window)] + [winui.text(c) for c in winui.children(window)[:30]]
         return any("닫으시겠" in t for t in texts)
 
@@ -328,7 +331,7 @@ class WinUI:
             if not winui.is_window(compose) or not winui.is_visible(compose):
                 return True
             for h in winui.top_windows(EXE):
-                if h not in before and self._asks_close(h):
+                if h not in before and self._asks_close(h, compose):
                     winui.post_button(h, winui.item(h, CONFIRM_OK))
                     before.add(h)
             time.sleep(0.2)

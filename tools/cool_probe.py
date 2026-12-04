@@ -100,10 +100,26 @@ class ProbeUI(coolcompose.ComposeUI):
         info["new"] = [self._dialog_shape(n, h, CONFIRM_OK) for n in list(self.tops() - before)[:5]]
         return info
 
+    def finish_own_window(self, h):
+        """지난 점검이 남긴 창(제목이 점검용 그대로) 닫기. 그 창 위에 [닫기] 확인 창이 걸려 있으면 그 [확인]을 누름
+        (점검은 [보내기]를 누르지 않으므로 이 창에 뜬 확인 창은 닫기 확인뿐). 모습은 글자 몇 개까지만 적음."""
+        from desk.coolwin import CONFIRM_OK
+        dialogs = [o for o in winui.top_windows(EXE)
+                   if o != h and winui.owner(o) == h and winui.class_name(o) == "#32770"][:3]
+        info = {"dialogs": [self._dialog_shape(d, h, CONFIRM_OK) for d in dialogs]}
+        pressed = [d for d in dialogs if winui.item(d, CONFIRM_OK)]
+        for d in pressed:
+            winui.post_button(d, winui.item(d, CONFIRM_OK))
+        if pressed and self._wait_gone(h, 3):
+            info["closed"] = True
+            return info
+        info.update(self.close_with_report(h))
+        return info
+
     def _dialog_shape(self, n, compose, ok_id):
         """[닫기] 뒤 새로 뜬 창의 모양. 대화상자면 단추·안내 글(쿨메신저 화면 문구, 40자까지)도 적음 — 쪽지 내용은 아님."""
         out = {"class": winui.class_name(n), "ok_button": bool(winui.item(n, ok_id)),
-               "asks_close": self._asks_close(n), "owner_is_compose": winui.owner(n) == compose}
+               "asks_close": self._asks_close(n, compose), "owner_is_compose": winui.owner(n) == compose}
         if out["class"] == "#32770":
             out["title"] = winui.text(n)[:40]
             out["controls"] = [[winui.ctrl_id(c), winui.class_name(c), winui.is_visible(c), winui.text(c)[:40]]
@@ -385,7 +401,7 @@ class Probe:
             old = [h for h in self.ui.compose_windows() if self.ui.title_text(h) == TITLE]
             if old:
                 self.step_before = set()
-                self.result["closed_old_probe_windows"] = [self.ui.close_with_report(h) for h in old]
+                self.result["closed_old_probe_windows"] = [self.ui.finish_own_window(h) for h in old]
         except Exception as e:
             self.result["closed_old_probe_windows"] = type(e).__name__
         if self.auto and self.ui.compose_windows():   # 선생님이 쓰던 쪽지일 수 있음 → 묻지 않는 점검은 시작하지 않음
