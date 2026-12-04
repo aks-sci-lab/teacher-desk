@@ -446,6 +446,22 @@ function toBodyOnPage(doc, src, page, x, y, slots) {
 // 사진 넣기 (0.6.91 선생님 "문서 작성에 사진 추가가 안돼"): 본문 줄이면 그 줄 끝에 글자처럼, 표 칸이면 그 칸 안에 칸과 함께 움직이게.
 // 크기는 HWPUNIT(1cm = 2835). 가로 maxWidth 안으로 줄이고 가로세로 비율은 그대로. 사진 바이트는 이 PC 밖으로 나가지 않음.
 export const HU_PER_CM = 2835;
+// 0.6.136 선생님 "아래쪽에 공간이 남아 있음에도 그림이 아래 내려가있고": 엔진은 칸 그림을 '어울림'(떠 있는 그림)으로 넣어
+// 큰 칸에서는 그림이 다음 쪽 칸 맨 위로 튐 → 한글에서 붙여 넣은 그림처럼 '글자처럼 취급'으로 그 줄에 붙임 (글과 함께 흐름)
+function cellInline(doc, sec, pp, path, r) {
+    const ctrl = r?.controlIdx;
+    if (Number.isInteger(ctrl)) {
+        try { check(doc.setCellPicturePropertiesByPath(sec, pp, path, ctrl, J({ treatAsChar: true }))); } catch { /* 못 바꾸면 엔진 기본 그대로 */ }
+        // 한글에서 만든 hwp 서식은 엔진이 그 문단 줄 높이를 다시 재지 않아 그림이 칸 밖으로 잘리고 표도 안 늘어남
+        // → 빈칸 하나를 넣었다 지워 그 문단 줄을 다시 재게 함 (글은 그대로)
+        reflowCellPara(doc, sec, pp, path);
+    }
+    return r;
+}
+function reflowCellPara(doc, sec, pp, path) {
+    try { check(doc.insertTextInCellByPath(sec, pp, path, 0, ' ')); check(doc.deleteTextInCellByPath(sec, pp, path, 0, 1)); } catch { /* 다시 못 재도 그림은 그대로 */ }
+}
+
 export const PIC = {
     EXT: { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/gif': 'gif', 'image/bmp': 'bmp' },
     // 가로 widthHu 로 맞춘 (가로, 세로)
@@ -472,7 +488,8 @@ export const PIC = {
         }
         if (s.kind === 'cell') {
             const i = Number.isInteger(s.cellPara) ? s.cellPara : 0;
-            return check(doc.insertPictureInCell(s.sec, s.para, 0, J(cellParaPath(s, i)), bytes, width, height, nw, nh, ext, desc));
+            const path = J(cellParaPath(s, i));
+            return cellInline(doc, s.sec, s.para, path, check(doc.insertPictureInCell(s.sec, s.para, 0, path, bytes, width, height, nw, nh, ext, desc)));
         }
         throw new Error('이 자리에는 사진을 넣을 수 없어요. 본문 줄이나 표 칸을 누르세요');
     },
@@ -489,8 +506,17 @@ export const PIC = {
             check(doc.setPictureProperties(pos.sec, r.paraIdx, r.controlIdx, J({ treatAsChar: true })));
             return { ...pos };   // 글자 자리 번호는 그림을 세지 않으므로 그대로 (엔진이 주는 logicalOffset 은 그림을 센 번호라 쓰면 한 글자 건너뜀)
         }
-        check(doc.insertPictureInCell(pos.sec, pos.cell.pp, pos.off, J(pos.cell.path), bytes, width, height, nw, nh, ext, desc));
-        return { ...pos };
+        // 0.6.136: 칸 너비의 반이 넘는 그림을 글 뒤에 붙이면 엔진이 다음 줄로 넘기지 않아 오른쪽이 칸 밖으로 잘림
+        // → 한글처럼 그림이 제 줄에 오게 커서 앞에서 문단을 나눠 그 줄 맨 앞에 넣음
+        let at = pos;
+        if (cap && width > cap / 2 && pos.off > 0) {
+            const r = check(doc.splitParagraphInCellByPath(pos.sec, pos.cell.pp, J(pos.cell.path), pos.off));
+            const last = pos.cell.path.length - 1;
+            const path = pos.cell.path.map((c, k) => (k === last ? { ...c, cellParaIndex: r.cellParaIndex ?? c.cellParaIndex + 1 } : c));
+            at = { ...pos, off: 0, cell: { ...pos.cell, path } };
+        }
+        cellInline(doc, at.sec, at.cell.pp, J(at.cell.path), check(doc.insertPictureInCell(at.sec, at.cell.pp, at.off, J(at.cell.path), bytes, width, height, nw, nh, ext, desc)));
+        return { ...at };
     },
     // 0.6.96: 쪽 위 그림 목록 (위치·크기·본문/표 칸 구분)
     listOnPage(doc, page) {
@@ -638,11 +664,27 @@ export const PIC = {
     },
     resize(doc, pic, newWPx, newHPx) {
         if (!pic) return null;
+        // 0.6.136: 표 칸 그림은 칸 너비를 넘으면 칸 밖이 잘려 보임 → 칸 안 너비까지만 (비율 그대로)
+        const box = pic.inCell ? PIC.cellInnerWidth(doc, pic) : null;
+        // 글자처럼 붙은 그림은 그 줄의 그림 자리부터 칸 오른쪽 끝까지, 떠 있는 그림은 칸 너비까지
+        const cap = box && Math.max(40, pic.x != null && PIC.isInline(doc, pic) ? Math.min(box.w, box.right - pic.x) : box.w);
+        if (cap && newWPx > cap) { newHPx = newHPx * cap / newWPx; newWPx = cap; }
         const width = Math.max(Math.round(HU_PER_CM / 2), Math.round(newWPx * PX_TO_HWPUNIT));
         const height = Math.max(Math.round(HU_PER_CM / 4), Math.round(newHPx * PX_TO_HWPUNIT));
-        return pic.inCell
-            ? check(doc.setCellPicturePropertiesByPath(pic.sec, pic.parentPara, J(pic.cellPath), pic.ctrl, J({ width, height })))
-            : check(doc.setPictureProperties(pic.sec, pic.para, pic.ctrl, J({ width, height })));
+        if (!pic.inCell) return check(doc.setPictureProperties(pic.sec, pic.para, pic.ctrl, J({ width, height })));
+        const r = check(doc.setCellPicturePropertiesByPath(pic.sec, pic.parentPara, J(pic.cellPath), pic.ctrl, J({ width, height })));
+        reflowCellPara(doc, pic.sec, pic.parentPara, J(pic.cellPath));   // 칸 높이도 새 크기에 맞게
+        return r;
+    },
+    isInline(doc, pic) { try { return !!PIC.props(doc, pic).treatAsChar; } catch { return false; } },
+    // 그림이 든 표 칸의 안쪽 너비·오른쪽 끝 { w, right } (px, 칸 여백 조금 뺌). 모르면 null
+    cellInnerWidth(doc, pic) {
+        const c = pic?.cellPath?.[0];
+        if (!c) return null;
+        try {
+            const box = JSON.parse(doc.getTableCellBboxes(pic.sec, pic.parentPara, c.controlIndex, 0)).find(b => b.cellIdx === c.cellIndex);
+            return box?.w > 0 ? { w: Math.floor(box.w * 0.96), right: box.x + box.w * 0.98 } : null;
+        } catch { return null; }
     },
     setInline(doc, pic, inline) {
         if (!pic || pic.inCell) return null;
@@ -662,9 +704,10 @@ export const PIC = {
         if (!PIC.wrapChoices(pic).includes(mode)) throw new Error('표 칸 안 그림은 글자처럼·글 앞으로·글 뒤로만 고를 수 있어요');
         if (PIC.wrapOf(doc, pic) === mode) return null;
         if (mode === 'char') {
-            return pic.inCell
-                ? check(doc.setCellPicturePropertiesByPath(pic.sec, pic.parentPara, J(pic.cellPath), pic.ctrl, J({ treatAsChar: true, textWrap: 'Square' })))
-                : PIC.setInline(doc, pic, true);
+            if (!pic.inCell) return PIC.setInline(doc, pic, true);
+            const r = check(doc.setCellPicturePropertiesByPath(pic.sec, pic.parentPara, J(pic.cellPath), pic.ctrl, J({ treatAsChar: true, textWrap: 'Square' })));
+            reflowCellPara(doc, pic.sec, pic.parentPara, J(pic.cellPath));   // 0.6.136 칸이 그림 높이만큼 늘어나게
+            return r;
         }
         if (pic.inCell) {
             check(doc.setCellPicturePropertiesByPath(pic.sec, pic.parentPara, J(pic.cellPath), pic.ctrl,

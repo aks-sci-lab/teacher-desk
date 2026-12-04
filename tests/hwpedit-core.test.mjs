@@ -817,3 +817,27 @@ test('0.6.119 rhwp 로 쪽 나누기·문단 번호·글머리표·글꼴·형�
         assert.equal(TX.headOf(re, pageSlots(re, 1).find(s => s.text === '둘째 줄')), 'Bullet');
     }
 });
+
+test('0.6.136 rhwp 로 표 칸에 큰 그림 붙여넣기: 글자처럼 제 줄에, 남은 공간이 있으면 같은 쪽, 칸보다 크게 못 늘림', { skip: !dir && 'RHWP_DIR 없음' }, async () => {
+    const t = await cellWithLines(3);
+    const box = t.cell.cellBox;
+    // 글 끝(줄 가운데)에 칸 너비 거의 가득한 그림
+    PIC.insertAt(t.doc, t.pos, PNG10(), 'png', 600, 300, 75 * 2000, '붙여넣은 사진', box.w);
+    let pic = PIC.listOnPage(t.doc, 0)[0];
+    assert.ok(pic, '같은 쪽(1쪽)에 그림');
+    assert.equal(PIC.props(t.doc, pic).treatAsChar, true, '글자처럼 취급 (글과 함께 흐름)');
+    assert.ok(pic.x < box.x + 20, `글 뒤가 아니라 제 줄 맨 앞 (그림 x ${Math.round(pic.x)}, 칸 x ${Math.round(box.x)})`);
+    assert.ok(pic.x + pic.w <= box.x + box.w + 1, '칸 밖으로 안 나감');
+    assert.ok(C.paraLen(t.doc, t.pos) > 0, '앞 글은 그대로');
+    // 크기 키우기: 칸 너비까지만, 비율 그대로
+    PIC.resize(t.doc, pic, pic.w * 3, pic.h * 3);
+    const big = PIC.listOnPage(t.doc, 0)[0] || PIC.listOnPage(t.doc, 1)[0];
+    assert.ok(big.x + big.w <= box.x + box.w + 1, `늘려도 칸 안 (${Math.round(big.x + big.w)} ≤ ${Math.round(box.x + box.w)})`);
+    assert.ok(Math.abs(big.w / big.h - pic.w / pic.h) < 0.05, '비율 그대로');
+    // 작은 그림(칸의 반 아래)은 글 뒤에 그대로 붙음
+    const s = await cellWithLines(1);
+    PIC.insertAt(s.doc, s.pos, PNG10(), 'png', 10, 10, 75 * 30, '', s.cell.cellBox.w);
+    const small = PIC.listOnPage(s.doc, 0)[0];
+    assert.ok(small.x > s.cell.cellBox.x + 40, '작은 그림은 글 뒤');
+    assert.equal(PIC.props(s.doc, small).treatAsChar, true);
+});
