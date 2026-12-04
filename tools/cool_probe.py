@@ -184,6 +184,7 @@ class Probe:
         if self.auto and teacher:
             self.halt = "점검 중에 선생님 쪽지 창이 열려 멈춤"
             return self._skip(key, self.halt)
+        winweb.WEB_IA2 = "안 함"
         try:
             info = fn() or {}
             info.setdefault("ok", True)
@@ -191,6 +192,8 @@ class Probe:
             info = {"ok": False, "stop": str(e)[:200]}
         except Exception as e:   # 예상 못 한 오류는 종류만
             info = {"ok": False, "error": type(e).__name__}
+        if winweb.WEB_IA2 != "안 함":   # 크롬에 접근성 켜기를 요청했으면 그 결과 (0.6.115 7차 뒤)
+            info["web_ia2"] = winweb.WEB_IA2
         if "본문" in (info.get("stop") or ""):
             info["web_error"] = winweb.WEB_ERROR
             info["body_widgets"] = self._body_widgets()

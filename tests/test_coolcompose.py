@@ -500,6 +500,22 @@ class ProbeTests(unittest.TestCase):
         self.assertNotIn("stopped", again.result)
         self.assertEqual(ui.sent, [])
 
+    def test_records_chrome_ia2_request(self):
+        """7차 점검 뒤: 본문에서 멈추면 크롬에 접근성 켜기를 요청한 결과(web_ia2)도 적음."""
+        from desk import winweb
+        ui = FakeComposeUI()
+
+        def no_body(compose, body):
+            winweb.WEB_IA2 = "됨"
+            raise coolsend.SendError("쪽지 창의 본문 칸에 글 넣을 자리를 잡지 못해 보내지 않았습니다.")
+        ui.paste_body = no_body
+        probe = self.mod.Probe(ui=ui, root=self.tmp.name, ask=lambda q: self.fail("물으면 안 됨"), say=lambda t: None,
+                               wait=0, auto=True)
+        probe.run()
+        self.assertEqual(probe.result["steps"]["compose"]["web_ia2"], "됨")
+        self.assertNotIn("web_ia2", probe.result["steps"]["tree"])
+        self.assertEqual(ui.sent, [])
+
     def test_closes_old_probe_window_first(self):
         ui = FakeComposeUI()
         ui.open.append(98)
