@@ -163,6 +163,24 @@ def ai_chat_extract(app, q, body):
         raise ApiError(400, str(e)) from e
 
 
+@api("POST", "/api/ai/chat/read-page")
+def ai_chat_read_page(app, q, body):
+    """0.6.120 스캔 PDF 의 한 쪽 그림(화면의 pdf.js 가 만든 JPEG)을 사진 읽는 AI 로 옮겨 적음.
+    그림·글은 저장하지 않음. 한 번에 한 쪽만 (채팅 질문과 같은 자물쇠)."""
+    from .. import scanread
+    raw = body.get(RAW_KEY)
+    need(isinstance(raw, (bytes, bytearray)) and len(raw) > 0, "쪽 그림을 받지 못했습니다.")
+    page = body.get("page") if isinstance(body.get("page"), int) and 0 < body.get("page") < 10000 else 0
+    need(_AI_CHAT_LOCK.acquire(blocking=False), "앞의 AI 답을 아직 만드는 중입니다. 끝나면 다시 해 주세요.", 409)
+    try:
+        text, model = scanread.read_page(app.db, app.config, bytes(raw), page)
+    except ai.AIError as e:
+        raise ApiError(400, str(e)) from e
+    finally:
+        _AI_CHAT_LOCK.release()
+    return {"text": text, "model": model}
+
+
 @api("POST", "/api/ai/chat/extract-path")
 def ai_chat_extract_path(app, q, body):
     """앱 안 파일 탐색기에서 끌어다 놓거나 첨부한 업무 폴더 파일에서 글자만 뽑아 돌려줌 (0.6.82).

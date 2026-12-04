@@ -1,7 +1,9 @@
 // 오른쪽 AI 채팅창 — 파일 붙여넣기·끌어다 놓기·첨부 (0.6.68)
 // 엑셀(.xlsx)·PDF·한글(.hwp/.hwpx)·워드(.docx)·CSV·텍스트 파일을 채팅창에 붙여 넣으면
 // 이 PC 서버에서 글자만 뽑아 업무자료 AI 참고에 붙입니다(디스크·DB 저장 없음, 이름 가림 유지).
+// 0.6.120 스캔한 PDF(글자 없는 그림 PDF)는 쪽을 그림으로 바꿔 사진을 읽는 AI 로 옮겨 적습니다(pdfscan.js).
 import { api } from './api.js';
+import { readScannedPdf } from './pdfscan.js';
 import { el, clear } from './ui.js';
 import { bindDropZone } from './filedrag.js';
 
@@ -9,7 +11,7 @@ const MAX_FILES = 5;
 const MAX_BYTES = 50 * 1024 * 1024;
 const ACCEPT = '.xlsx,.pdf,.hwp,.hwpx,.docx,.csv,.txt,.md,.html,.htm';
 const FORM_EXT = /\.(?:hwp|hwpx|docx)$/i;
-const ICON = { 엑셀: '📊', PDF: '📕', 한글: '📝', 워드: '📘', CSV: '📊', 텍스트: '📄', 웹: '🌐' };
+const ICON = { 엑셀: '📊', PDF: '📕', 'PDF(스캔)': '📕', 한글: '📝', 워드: '📘', CSV: '📊', 텍스트: '📄', 웹: '🌐' };
 
 export function createChatFiles({ dock, question, onChange, onStatus, onAttach, onUseAsForm }) {
     const bar = el('div.dock-attach-bar', { hidden: true });
@@ -22,11 +24,12 @@ export function createChatFiles({ dock, question, onChange, onStatus, onAttach, 
         if (!items.length) { clear(bar); return; }
         clear(bar,
             ...items.map(it => el(`span.dock-attach-chip${it.loading ? '.loading' : ''}`, {
-                title: it.loading ? `${it.name} 읽는 중`
+                title: it.loading ? `${it.name} 읽는 중${it.progress ? ` (${it.progress})` : ''}`
                     : `${it.name} (${it.kind} · ${it.chars.toLocaleString()}자${it.truncated ? ', 앞부분 40,000자까지 읽음' : ''}) — 질문할 때 함께 참고`,
             },
                 el('span.dock-attach-ico', it.loading ? '⏳' : (ICON[it.kind] || '📎')),
                 el('span.dock-attach-name', it.name),
+                it.loading && it.progress && el('span.dock-attach-meta', it.progress),
                 !it.loading && el('span.dock-attach-meta', `${it.chars.toLocaleString()}자`),
                 !it.loading && onUseAsForm && FORM_EXT.test(it.name) && (it.rawFile || it.deskPath) && el('button.dock-attach-form', {
                     type: 'button',
@@ -58,7 +61,28 @@ export function createChatFiles({ dock, question, onChange, onStatus, onAttach, 
         onChange?.();
     }
 
-    async function addWithLoader(name, loadFn, extra = {}) {
+    // 스캔 PDF: 서버가 scanned 로 알려 주면 쪽을 그림으로 바꿔 한 쪽씩 AI 로 읽음 (칩에 '3/12쪽' 진행)
+    async function readScan(id, info, getBytes) {
+        const alive = () => items.some(x => x.id === id);
+        const setProgress = text => {
+            const it = items.find(x => x.id === id);
+            if (it) { it.progress = text; render(); }
+        };
+        const total = (info.scan_pages || []).length;
+        setProgress(`스캔 0/${total}쪽`);
+        onStatus?.(`📕 '${info.name}' 은(는) 스캔한 PDF 라 쪽 그림을 AI 로 읽는 중… (${total}쪽, 한 쪽에 수십 초 걸릴 수 있어요)`);
+        const bytes = await getBytes();
+        if (!alive()) return null;
+        return readScannedPdf(info, bytes, {
+            alive,
+            onProgress: (done, all, model) => {
+                setProgress(`스캔 ${done}/${all}쪽`);
+                onStatus?.(`📕 스캔 PDF '${info.name}' ${done + 1}/${all}쪽 읽는 중…${model ? ` (${model})` : ''}`);
+            },
+        });
+    }
+
+    async function addWithLoader(name, loadFn, extra = {}, getBytes = null) {
         const existingIdx = items.findIndex(x => x.name === name);
         if (existingIdx < 0 && items.length >= MAX_FILES) {
             onStatus?.(`파일은 한 번에 최대 ${MAX_FILES}개까지 붙일 수 있어요.`);
@@ -73,13 +97,20 @@ export function createChatFiles({ dock, question, onChange, onStatus, onAttach, 
         onAttach?.();
         onStatus?.(`'${name}' 내용을 읽는 중…`);
         try {
-            const r = await loadFn();
+            let r = await loadFn();
+            let scanNote = '';
+            if (r.scanned && getBytes) {
+                r = await readScan(id, r, getBytes);
+                if (!r) return;   // 읽는 중에 사용자가 뺐음
+                scanNote = `, 스캔 ${r.readPages}쪽 AI 로 읽음${r.failed ? ` · ${r.failed}쪽 못 읽음` : ''}`
+                    + `${r.skipped ? ` · 뒤 ${r.skipped}쪽은 건너뜀(한 번에 30쪽까지)` : ''}`;
+            }
             const idx = items.findIndex(x => x.id === id);
             if (idx < 0) return;   // 읽는 중에 사용자가 뺐음
             items[idx] = { id, name: r.name, kind: r.kind, chars: r.chars, truncated: !!r.truncated, text: r.text, loading: false, ...extra };
             render();
             onChange?.();
-            onStatus?.(`📎 ${r.name} (${r.kind}, ${r.chars.toLocaleString()}자) 준비됨`);
+            onStatus?.(`📎 ${r.name} (${r.kind}, ${r.chars.toLocaleString()}자${scanNote}) 준비됨`);
         } catch (e) {
             const idx = items.findIndex(x => x.id === id);
             if (idx >= 0) items.splice(idx, 1);
@@ -98,14 +129,17 @@ export function createChatFiles({ dock, question, onChange, onStatus, onAttach, 
         await addWithLoader(file.name, async () => {
             const bytes = new Uint8Array(await file.arrayBuffer());
             return api.postBytes('/api/ai/chat/extract', { name: file.name }, bytes);
-        }, FORM_EXT.test(file.name) ? { rawFile: file } : {});
+        }, FORM_EXT.test(file.name) ? { rawFile: file } : {}, async () => new Uint8Array(await file.arrayBuffer()));
     }
 
     async function addDeskFile(file) {
         if (!file || !file.path) return;
         const name = file.name || file.path.split('/').pop() || file.path;
         await addWithLoader(name, () => api.post('/api/ai/chat/extract-path', { path: file.path }),
-            FORM_EXT.test(name) ? { deskPath: file.path } : {});
+            FORM_EXT.test(name) ? { deskPath: file.path } : {}, async () => {
+                const res = await api.get(`/api/filetags/raw?from=chat&path=${encodeURIComponent(file.path)}`);
+                return new Uint8Array(await res.arrayBuffer());
+            });
     }
 
     async function addFiles(fileList) {
