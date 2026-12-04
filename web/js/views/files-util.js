@@ -1,4 +1,4 @@
-// 📁 파일 탐색기 작은 도우미 (0.6.126 files.js 에서 나눔): 크기·날짜 글, 정렬
+// 📁 파일 탐색기 작은 도우미 (0.6.131 files.js 에서 나눔): 크기·날짜 글, 정렬
 
 export function sizeText(n) {
     if (n == null) return '';

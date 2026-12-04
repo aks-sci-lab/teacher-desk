@@ -1,4 +1,4 @@
-// 🧩 화면 배치 모드 (0.6.126 shell.js 가 600줄을 넘어 따로 뺌, 동작은 그대로)
+// 🧩 화면 배치 모드 (0.6.131 shell.js 가 600줄을 넘어 따로 뺌, 동작은 그대로)
 import { el, clear, toast } from './ui.js';
 import { getLayout, setLayout, applyLayout, DEFAULT_LAYOUT, viewOrderInfo } from './shell.js';
 

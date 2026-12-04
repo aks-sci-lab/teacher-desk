@@ -196,7 +196,7 @@ export async function openHwpEditor(src) {
         ? (src.copy ? { key: `copy:${src.path}`, path: src.path, title: `${name} (복사본)` } : { key: src.path, path: src.path, title: name })
         : src.output ? { key: `output:${src.output}`, path: '', title: name }
         : { key: `local:${name}`, path: '', title: name };
-    // 0.6.126 src.float: 파일 화면에서 열면 떠 있는 문서 창 (docwin.js). 탭 머리 오른쪽 클릭으로도 창으로 띄울 수 있음
+    // 0.6.131 src.float: 파일 화면에서 열면 떠 있는 문서 창 (docwin.js). 탭 머리 오른쪽 클릭으로도 창으로 띄울 수 있음
     const tab = openTab({ id, title: `✎ ${name}`, wide: true, view: 'documents', doc, background: !!src.background,
         float: !!src.float && !src.background, floatable: true, winMode: src.winMode,
         file: src.path && !src.copy ? { path: src.path, name, ext: (name.match(/\.[^.]+$/) || [''])[0] } : null,

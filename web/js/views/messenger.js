@@ -57,7 +57,7 @@ function personRow(p) {
         el('span.mp-note', p.note || ''),
         p.ext ? el('span.mp-ext', p.ext) : null,
         el('button.btn.small.mp-write', { title: '쿨메신저 쪽지 쓰기', onclick: e => { e.stopPropagation(); compose([p]); } }, '✉ 쓰기'));
-    // 0.6.126 문서 창 아이콘·파일을 사람 이름에 끌어 놓으면 그 사람이 골라진 쪽지 보내기 창
+    // 0.6.131 문서 창 아이콘·파일을 사람 이름에 끌어 놓으면 그 사람이 골라진 쪽지 보내기 창
     bindDropZone(row, { acceptDesk: true, acceptOs: false, multiple: true, onDeskFiles: files => sendFiles(files, { people: [p] }) });
     return row;
 }

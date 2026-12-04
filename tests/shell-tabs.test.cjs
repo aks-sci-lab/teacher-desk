@@ -273,7 +273,7 @@ test('0.6.86 작업 탭은 기능별로 분류돼 문서 작성에 수신함·�
 
 
 
-test('0.6.126 떠 있는 문서 창: float 탭은 화면을 바꾸지 않고 창으로, 창을 누르면 AI 채팅이 그 문서를 봄, 탭으로 옮기기·닫기', () => {
+test('0.6.131 떠 있는 문서 창: float 탭은 화면을 바꾸지 않고 창으로, 창을 누르면 AI 채팅이 그 문서를 봄, 탭으로 옮기기·닫기', () => {
     const { context, ids } = setup();
     vm.runInContext(`
         registerView({ id: 'files', icon: '', label: '파일 탐색기', noSide: true, renderSide() {},
@@ -332,7 +332,7 @@ test('0.6.126 떠 있는 문서 창: float 탭은 화면을 바꾸지 않고 창
     assert.equal(vm.runInContext('activeTabInfo().id', context), 'menu');
 });
 
-test('0.6.126 좁은 화면(휴대폰)이면 float 를 줘도 예전처럼 탭', () => {
+test('0.6.131 좁은 화면(휴대폰)이면 float 를 줘도 예전처럼 탭', () => {
     const { context } = setup();
     vm.runInContext(`
         registerView({ id: 'documents', icon: '', label: '문서 작성', noSide: true, renderSide() {},
