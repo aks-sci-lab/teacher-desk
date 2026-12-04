@@ -115,7 +115,7 @@ class MessengerApiTests(unittest.TestCase):
         return messenger.messenger_send(self.app, {}, body)
 
     def test_reply_sends_through_cool_reply_window(self):
-        """0.6.130 선생님 결정 '모두 바로 보내기': 메신저에서 쓴 답장 → 메시지관리함에서 그 쪽지를 골라 [회신] 창에
+        """0.6.134 선생님 결정 '모두 바로 보내기': 메신저에서 쓴 답장 → 메시지관리함에서 그 쪽지를 골라 [회신] 창에
         'RE: 제목'·내용을 넣고 [보내기]까지. 보낸 뒤 보낸 쪽지 기록 맞춰 보기 결과를 돌려줌."""
         messenger.messenger_people_refresh(self.app, {}, {})
         r = self.send(reply_to=self.reply_item(), body="확인했습니다")
@@ -194,7 +194,7 @@ class MessengerApiTests(unittest.TestCase):
             messenger.messenger_upload(self.app, {}, {"name": "쪽지.udb", messenger.RAW_KEY: b"x"})
 
     def test_double_click_shows_memo_in_cool(self):
-        """0.6.130 결정 ① 두 번 = 쿨메신저 창: 메시지관리함에서 그 쪽지를 골라 앞으로 (보내기와 같은 자물쇠)."""
+        """0.6.134 결정 ① 두 번 = 쿨메신저 창: 메시지관리함에서 그 쪽지를 골라 앞으로 (보내기와 같은 자물쇠)."""
         from desk import coolsend
         r = messenger.messenger_show(self.app, {}, {"item_id": self.reply_item()})
         self.assertIn("메시지관리함", r["text"])
@@ -210,7 +210,7 @@ class MessengerApiTests(unittest.TestCase):
             messenger.messenger_show(self.app, {}, {"item_id": self.reply_item(title="다른 쪽지 아님")})
 
     def test_item_says_memo_and_attachment_names(self):
-        """0.6.130: 쿨메신저 쪽지면 memo=True(화면이 자세히 페이지 대신 메신저로), 첨부는 이름 그대로."""
+        """0.6.134: 쿨메신저 쪽지면 memo=True(화면이 자세히 페이지 대신 메신저로), 첨부는 이름 그대로."""
         from desk import server
         from desk.collect import add_text_item
         app = SimpleNamespace(db=self.env.db, config=self.env.config, item_ai=None)
@@ -223,7 +223,7 @@ class MessengerApiTests(unittest.TestCase):
         self.assertFalse(server.get_item(app, {}, {}, str(form))["memo"])
 
     def test_memo_list_has_only_memos(self):
-        """0.6.130 선생님 "메시지가 아닌게 메시지로 나와있어": 쿨메신저 받은 파일 폴더에서 읽은 첨부 파일(source cool,
+        """0.6.134 선생님 "메시지가 아닌게 메시지로 나와있어": 쿨메신저 받은 파일 폴더에서 읽은 첨부 파일(source cool,
         file_path 가 진짜 파일)은 메신저 쪽지 목록(memo=1)에서 빼고, '받은 일' 목록에는 그대로."""
         from desk import server
         from desk.collect import add_text_item

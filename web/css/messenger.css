@@ -51,7 +51,7 @@
 .msgr .md-files { margin: 8px 12px 0; padding: 8px 10px; background: var(--surface-2); border-radius: 8px; }
 .msgr .md-actions { display: flex; flex-wrap: wrap; gap: 6px; padding: 10px 12px 8px; margin-top: 6px; }
 .msgr .md-scroll > p.small { margin: 0 12px 10px; }
-/* 0.6.130 첨부는 파일 이름 그대로, [↩ 답장] 팝업 */
+/* 0.6.134 첨부는 파일 이름 그대로, [↩ 답장] 팝업 */
 .msgr .md-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
 .msgr .md-file { display: inline-flex; align-items: center; gap: 4px; padding: 4px 10px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); font-size: var(--t-sm); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .msgr .md-ext, .md-ext { display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 4px; font-size: 11px; font-weight: 700; color: #fff; background: #8a94a6; flex: none; }
@@ -63,11 +63,11 @@
 .md-ext.img { background: #7b5bd6; }
 .md-fix:empty { display: none; }
 
-/* 0.6.130 답장할 쪽지 (선생님 "답장을 해야하는데 안한 메세지는 따로 표시") */
+/* 0.6.134 답장할 쪽지 (선생님 "답장을 해야하는데 안한 메세지는 따로 표시") */
 .msgr .mm-due { flex: none; padding: 1px 7px; border-radius: 999px; background: #fff1e0; color: #b54708; font-size: var(--t-sm); font-weight: 700; white-space: nowrap; }
 .msgr .seg button.due:not(.on) { color: #b54708; font-weight: 700; }
 
-/* 0.6.130 쪽지 쓰는 칸: 메신저처럼 아래에 붙음 (선생님 "메신저 웹앱 안에서 메신저 형태로"), 끌어 놓기 */
+/* 0.6.134 쪽지 쓰는 칸: 메신저처럼 아래에 붙음 (선생님 "메신저 웹앱 안에서 메신저 형태로"), 끌어 놓기 */
 .msgr .mc { flex: none; display: grid; gap: 6px; padding: 8px 10px 10px; border-top: 1px solid var(--line); background: var(--surface-2); max-height: 62%; overflow-y: auto; }
 .msgr .mc.drop { outline: 2px dashed var(--accent); outline-offset: -4px; background: var(--accent-soft); }
 .msgr .mc-to { display: flex; align-items: flex-start; gap: 6px; }

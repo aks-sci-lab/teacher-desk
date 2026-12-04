@@ -10,7 +10,7 @@ fill(draft, send=...):
 5. 둘째 사람부터 받는 사람 칸에 이름 + Enter → 칩 수·이름 확인
 6. 제목·내용 → 첨부([파일첨부] → 윈도우 '열기' 창에 경로 → [열기]) 하나씩, 넣을 때마다 첨부 목록 확인
 7. send=True (텔레그램·AI 창에서 선생님이 확인 단추를 누른 것): [보내기]까지. 한 명·첨부 없음만 (예전과 같음)
-   send=True, full=True (💬 메신저 화면의 [보내기], 0.6.130 선생님 결정 '모두 바로 보내기'): 여러 명·첨부·답장도 [보내기]까지
+   send=True, full=True (💬 메신저 화면의 [보내기], 0.6.134 선생님 결정 '모두 바로 보내기'): 여러 명·첨부·답장도 [보내기]까지
    send=False: 채운 창을 열어 두고 [보내기]는 선생님이 쿨메신저 창에서 직접
 
 학교 PC 확인 전(2026-12-04): 4의 [회신]·5의 이름 넣기·6의 첨부는 설치 폴더 분석 번호(coolprofile 'extra')로 만든 것.
@@ -41,7 +41,7 @@ RESERVED = {"CON", "PRN", "AUX", "NUL", *(f"COM{i}" for i in range(1, 10)), *(f"
 class Draft:
     """쿨메신저 쪽지 한 통. people: [{'label','dept','name'}] (조직도 글·부서·이름, 여러 명이면 한 통에).
     reply_to: {'title','received_at','sender'} 받은 쪽지 → 관리함에서 골라 [회신]. 이때 people 은 [원래 보낸 분] 또는 [].
-    more: 답장에 더 넣을 사람 (0.6.130, 원래 보낸 분이 조직도에 여럿이라 people 이 비어도 더할 수 있게).
+    more: 답장에 더 넣을 사람 (0.6.134, 원래 보낸 분이 조직도에 여럿이라 people 이 비어도 더할 수 있게).
     files: 붙일 파일 경로 (보낼 이름은 prepare_file 로 미리 맞춤)."""
     people: list = field(default_factory=list)
     title: str = ""

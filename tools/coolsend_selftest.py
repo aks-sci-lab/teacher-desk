@@ -4,7 +4,7 @@
     py tools\\coolsend_selftest.py 홍길동     다른 이름으로 (조직도에 보이는 이름)
     py tools\\coolsend_selftest.py 첨부       받은 쪽지 하나를 골라 첨부 받기 (모든파일 저장)
     py tools\\coolsend_selftest.py 첨부보내기 [이름]   💬 메신저 [보내기]와 같은 길로 시험 파일 하나를 붙여 보내고
-                                                  보낸 쪽지 기록에서 받는 사람·첨부를 맞춰 봄 (0.6.130, 이름이 없으면 본인)
+                                                  보낸 쪽지 기록에서 받는 사람·첨부를 맞춰 봄 (0.6.134, 이름이 없으면 본인)
 
 받는 사람 후보를 보여 주고, y 를 입력해야만 보냅니다. 쿨메신저에 열린 쪽지 쓰기 창이 없어야 합니다.
 """
@@ -80,7 +80,7 @@ def choose(name):
 
 def send_with_file(name):
     """💬 메신저 [보내기]와 같은 길(coolcompose.fill, full=True)로 시험 파일 하나를 붙여 보내고,
-    쿨메신저 보낸 쪽지 기록에서 받는 사람·첨부를 맞춰 봄 (0.6.130 선생님 "나에게 아무 파일첨부해서 보내봐")."""
+    쿨메신저 보낸 쪽지 기록에서 받는 사람·첨부를 맞춰 봄 (0.6.134 선생님 "나에게 아무 파일첨부해서 보내봐")."""
     from desk import coolcompose, replyneed
     person = choose(name)
     if not person:

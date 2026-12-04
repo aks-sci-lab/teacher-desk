@@ -609,7 +609,7 @@ FOLDER_INSTRUCTION = """아래 업무 파일 한 건을 이 형식으로만 요�
 FOLDER_KEYS = ("한 줄 요약", "업무 이름", "날짜·기한", "대상", "제출처", "할 일", "핵심어")   # 핵심어: 0.6.37 파일 태그
 
 # 0.6.8 쿨메신저 쪽지는 선생님이 정한 다섯 칸으로 요약 (선생님 요청 2026-11-17, 텔레그램에도 이 모양으로 보냄)
-# 0.6.130 여섯째 줄 '답장 필요' (선생님 2026-12-04 "답장을 해야하는데 안한 메세지는 따로 표시") — 💬 메신저 '답장할 쪽지'(replyneed.py).
+# 0.6.134 여섯째 줄 '답장 필요' (선생님 2026-12-04 "답장을 해야하는데 안한 메세지는 따로 표시") — 💬 메신저 '답장할 쪽지'(replyneed.py).
 # 텔레그램·화면의 다섯 칸(COOL_KEYS)은 그대로.
 COOL_INSTRUCTION = """아래 쿨메신저 쪽지 한 건을 이 여섯 줄 형식으로만 요약해 줘 (앞뒤 인사말 없이, 여섯 줄 모두 쓰기).
 
@@ -653,7 +653,7 @@ def cool_fields(text, body=""):
         values = [re.sub(r"^\s*(?:[-*•·]|\d+[.)])\s*", "", l).strip().strip("*").strip() for l in (text or "").splitlines()]
         values = [v for v in values if v and not P_REPLY_FIELD.match(v)]
         if len(values) == len(COOL_KEYS) + 1 and re.fullmatch(r"(?:예|네|아니오|아니요|아니|필요|없음)[.]?", values[-1]):
-            values = values[:-1]   # 0.6.130 여섯째 '답장 필요' 값만 칸 이름 없이 온 것
+            values = values[:-1]   # 0.6.134 여섯째 '답장 필요' 값만 칸 이름 없이 온 것
         if len(values) != len(COOL_KEYS) or not re.search(r"긴급|보통|급", values[-1]):
             return None
         found = {key: v for (key, _), v in zip(COOL_KEYS, values)}
@@ -781,7 +781,7 @@ def summary_line(text):
 
 
 AUTO_SOURCES = ("cool", "edufine", "paste")   # 내가 보낸 쪽지·학사일정은 요약하지 않음
-# 0.6.130 선생님 2026-12-04 "첨부파일은 ai 요약 하지 않음": 쿨메신저 받은 파일 폴더에서 읽은 첨부 파일(쪽지 기록 .udb#번호가 아님)은 빼고
+# 0.6.134 선생님 2026-12-04 "첨부파일은 ai 요약 하지 않음": 쿨메신저 받은 파일 폴더에서 읽은 첨부 파일(쪽지 기록 .udb#번호가 아님)은 빼고
 NOT_COOL_FILE = "NOT (source = 'cool' AND file_path IS NOT NULL AND LOWER(file_path) NOT LIKE '%.udb#%')"
 AUTO_DAYS = 7              # 자동 요약은 최근 이만큼 받은 항목만 (처음 켰을 때 옛 자료가 몰려 PC 가 오래 바쁘지 않게)
 AUTO_BATCH = 30            # 한 번에 줄 세우는 최대 건수 (모자라면 다음 확인 때 이어서)

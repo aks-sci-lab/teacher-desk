@@ -1,8 +1,10 @@
 // 📋 브리핑 (0.6.113 세 칸으로 다시 짬, 선생님 "브리핑에 표시되는 정보가 파편화되어 있어"):
-//   오늘(꼭 오늘 끝낼 것 + 수업·일정·조퇴·외출 시간순) | 할 일(내 목록 + 다가오는 마감·AI 할 일, 다가오는 일정) | 받은 자료(+AI 한 줄)
+//   오늘(오늘까지 할 일 + 수업·일정·조퇴·외출 시간순, 아래에 다가오는 일정) | 할 일(내 목록 · 7일 안 마감 · AI 가 찾은 할 일) | 받은 자료(+AI 한 줄)
+// 0.6.132 "눈에 잘 들어오고 정보를 놓치지 않게": 오늘까지 할 일은 모두 빨간 상자 하나에, 지난 수업은 한 줄로 접고,
+//   같은 공문에서 나온 AI 줄은 한 묶음, 칸 안은 작은 제목(내 목록·마감·확인할 것)으로 나눔.
 // 한 가지 일은 한 칸에만 — 어느 칸에 둘지는 today-merge.js 의 arrange() 가 정함.
 import { api } from '../api.js';
-import { el, guarded, todayIso, nowHm, dayLabel, parseIso, catBadge, srcBadge, modal } from '../ui.js';
+import { el, guarded, todayIso, nowHm, dayLabel, parseIso, catBadge, modal } from '../ui.js';
 import { registerView, openTab, findTab, on } from '../shell.js';
 import { store } from '../store.js';
 import { icon } from '../icons.js';
@@ -12,23 +14,17 @@ import { openCalendar } from './calendar.js';
 import { openTimetable } from './timetable.js';
 import { openClassroom } from './classroom.js';
 import { mergeAi, arrange } from './today-merge.js';
-import { movable, dropZone, todoBox, finishEvent, hideAi, evPayload, evTitle, aiPayload, whenCell } from './today-todo.js';
+import { card, movable, dropZone, todoBox, finishEvent, hideAi, evPayload, evTitle, aiPayload, dueChip, patchTodo } from './today-todo.js';
+import { inboxCard } from './today-inbox.js';
 import { loadAi, aiBlocks, aiFooter } from './today-ai.js';
 
 const WD = ['일', '월', '화', '수', '목', '금', '토'];
 const KIND = { early: '조퇴', out: '외출' };
 const CAT_KEY = { '제출·마감': 'deadline', '회의': 'meeting', '연수': 'training', '행사': 'event', '수업·평가': 'class', '학사': 'school' };
-const SRC_SHORT = { cool: '쿨', edufine: '공문', paste: '붙임' };
 
 function openEv(e) {
     if (e.item_id) openItem(e.item_id);
     else openCalendar();
-}
-
-function card(title, count, side, body, cls = '') {
-    return el('section', { className: `card ${cls}`.trim() },
-        el('h3', el('span', title), count != null && el('span.count', count), side ? el('span.card-side', side) : null),
-        body);
 }
 
 // 자동 수집 상태: 머리 줄에 한 줄 요약 (연결 안 된 것이 있으면 빨갛게), 누르면 자세히
@@ -70,18 +66,34 @@ function nowPill(r, lessons) {
 }
 
 // ---------------------------------------------------------------- 오늘 칸
+let showPast = false;   // 지난 수업·일정 펼침 (다시 그려도 유지)
+
+// 오늘까지 할 일 한 줄: 체크 · 글 · (오른쪽) 지남/오늘 시각. 달력 마감·AI 할 일·내 할 일이 같은 모양
 function mustRow(m) {
-    const e = m.ev;
-    return movable(el('li', { className: `must-row${m.over ? ' over' : ''}` },
-        el('input', { type: 'checkbox', title: '끝냄으로 표시 (달력에도)', 'aria-label': '끝냄', onchange: () => finishEvent(e) }),
-        whenCell(e.end_date || e.date, e.time, true),
-        el('a.ai-txt', { href: '#', title: e.text, onclick: ev => { ev.preventDefault(); openEv(e); } }, evTitle(e)),
-        el('span.must-tag', m.over ? '마감 지남' : '오늘 마감')), evPayload(e), false);
+    const done = { ev: () => finishEvent(m.ev), ai: () => hideAi(m.ai.key), todo: () => patchTodo(m.todo, { done: true }) }[m.type];
+    const text = m.type === 'ev' ? evTitle(m.ev) : m.type === 'ai' ? m.ai.text : m.todo.text;
+    const itemId = m.type === 'ev' ? m.ev.item_id : m.type === 'ai' ? m.ai.itemIds[0] : m.todo.item_id;
+    const from = { ev: '달력의 마감', ai: 'AI 가 받은 자료에서 찾은 할 일', todo: '내 할 일' }[m.type];
+    const open = ev => { ev.preventDefault(); if (itemId) openItem(itemId); else openCalendar(); };
+    return el('li', { className: `must-row${m.over ? ' over' : ''}`, title: from },
+        el('input', { type: 'checkbox', 'aria-label': '끝냄', onchange: done,
+            title: m.type === 'ai' ? '끝냄 (요약에서 숨김)' : m.type === 'ev' ? '끝냄으로 표시 (달력에도)' : '끝냄으로 표시' }),
+        el('span.must-txt', itemId || m.type !== 'todo' ? el('a', { href: '#', onclick: open }, text) : text),
+        m.over ? dueChip(m.date, m.time) : m.time ? el('span.due.today', m.time) : null);   // 상자 이름이 '오늘까지'라 오늘 것은 시각만
+}
+
+function mustBox(r) {
+    if (!r.must.length) return el('div.must-none', '✓ 오늘까지 할 일 없음');
+    const over = r.must.filter(m => m.over).length;
+    return el('div.must-box',
+        el('div.must-head', el('span', '오늘까지 할 일'), el('b.must-n', r.must.length),
+            over ? el('span.must-over', `기한 지남 ${over}`) : null, el('span.must-hint', '체크하면 끝')),
+        el('ul.must-list', r.must.map(mustRow)));
 }
 
 function tlRow(x) {
-    const cls = ['tl-row', x.type, x.past && 'past', x.cur && 'cur', x.next && 'next'].filter(Boolean).join(' ');
-    const at = el('span.tl-at', x.showAt || '');
+    const cls = ['tl-row', x.type, x.past && 'past', x.cur && 'cur', x.next && 'next', x.allDay && 'allday'].filter(Boolean).join(' ');
+    const at = el('span.tl-at', x.allDay ? '종일' : x.showAt || '');
     if (x.type === 'lesson') {
         const l = x.lesson;
         return el('li', { className: cls, onclick: openTimetable, title: '시간표 열기' }, at, el('span.tl-dot'),
@@ -98,21 +110,42 @@ function tlRow(x) {
     }
     if (x.type === 'ai') {
         const r = x.ai;
-        return movable(el('li', { className: cls }, at, el('span.tl-dot'),
+        return movable(el('li', { className: cls, title: 'AI 요약이 찾은 일정 (달력에는 아직 없음)' }, at, el('span.tl-dot'),
             el('span.tl-body', el('a', { href: '#', onclick: e => { e.preventDefault(); r.itemIds[0] ? openItem(r.itemIds[0]) : openCalendar(); } }, r.text),
-                el('span.tag.ai', { title: 'AI 요약이 찾은 일정 (달력에는 아직 없음)' }, 'AI'))), aiPayload(r));
+                el('span.tag.ai', 'AI'))), aiPayload(r));
     }
     const e = x.ev;
-    return movable(el('li', { className: `${cls} ev-${CAT_KEY[e.category] || 'etc'}` }, at, el('span.tl-dot'),
-        el('span.tl-body', el('a', { href: '#', title: e.text, onclick: ev => { ev.preventDefault(); openEv(e); } }, evTitle(e)), catBadge(e.category))), evPayload(e));
+    return movable(el('li', { className: `${cls} ev ev-${CAT_KEY[e.category] || 'etc'}` }, at, el('span.tl-dot'),
+        el('span.tl-body', el('a', { href: '#', title: e.text, onclick: ev => { ev.preventDefault(); openEv(e); } }, evTitle(e)),
+            e.end_date && e.end_date !== e.date ? el('span.muted', ` ~${dayLabel(e.end_date, false)}`) : '', catBadge(e.category))), evPayload(e));
+}
+
+// 시간순 목록: 종일 일정을 맨 위에, 지난 것(2개 넘으면)은 한 줄로 접고, 지금 줄 뒤에 남은 것
+function timelineList(s, r) {
+    const isToday = s.date === todayIso();
+    const past = r.timeline.filter(x => x.past);
+    const canFold = isToday && past.length >= 2;
+    const fold = canFold && !showPast;
+    const rows = r.allDay.map(x => tlRow({ ...x, allDay: true }));
+    if (canFold) {
+        const names = past.map(x => (x.type === 'lesson' ? `${x.lesson.p}교시` : x.type === 'pass' ? x.pass.student_name : x.type === 'ai' ? x.ai.text : evTitle(x.ev)));
+        rows.push(el('li.tl-fold', { onclick: () => { showPast = !showPast; findTab('today')?.rerender(); }, title: showPast ? '지난 것 접기' : '지난 것 펼쳐 보기' },
+            el('span.tl-at', showPast ? '접기 ▴' : '보기 ▾'), el('span.tl-dot'),
+            el('span.tl-body', `지난 수업·일정 ${past.length}개`, !showPast && el('span.muted', ` · ${names.join(' · ')}`))));
+    }
+    const shown = r.timeline.filter(x => !(fold && x.past));
+    const body = shown.map(tlRow);
+    if (isToday && r.timeline.length) {
+        const now = nowHm();
+        const at = shown.findIndex(x => x.at >= now && !x.past);
+        body.splice(at < 0 ? body.length : at, 0, el('li.tl-now', el('span', `지금 ${now}`)));
+        if (!shown.some(x => !x.past)) body.push(el('li.tl-empty', '오늘 남은 수업·일정 없음'));
+    }
+    rows.push(...body);
+    return rows.length ? el('ul.tl', rows) : el('p.muted.small', '오늘은 수업·일정·조퇴가 없습니다.');
 }
 
 function todayCard(s, r) {
-    const rows = r.timeline.map(tlRow);
-    if (rows.length && s.date === todayIso()) {
-        const now = el('li.tl-now', el('span', `지금 ${nowHm()}`));
-        rows.splice(r.nowAt < 0 ? rows.length : r.nowAt, 0, now);
-    }
     const left = r.timeline.filter(x => !x.past && x.type !== 'lesson').length + r.must.length;
     const counts = [s.lessons?.length ? `수업 ${s.lessons.length}` : '', left ? `남은 일 ${left}` : ''].filter(Boolean).join(' · ');
     const c = s.classroom;
@@ -120,51 +153,23 @@ function todayCard(s, r) {
     const classLine = c && [c.day && ['오늘 당번', c.day.length ? names(c.day) : '쉬는 날'], c.week && ['주번', names(c.week)],
         c.clean && [`청소(${c.clean.label})`, c.clean.areas.filter(a => a.students.length).map(a => `${a.name} ${names(a.students)}`).join(' · ')]].filter(Boolean);
     return card('오늘', null, counts, el('div',
-        r.must.length ? el('ul.must-list', r.must.map(mustRow)) : null,
-        rows.length ? el('ul.tl', rows) : null,
-        r.allDay.length ? el('div.tl-allday', el('span.muted', '하루 종일'), r.allDay.map(x => x.type === 'ev'
-            ? movable(el('span.allday-ev', el('a', { href: '#', onclick: ev => { ev.preventDefault(); openEv(x.ev); } }, evTitle(x.ev)),
-                x.ev.end_date ? el('span.muted', ` ~${dayLabel(x.ev.end_date, false)}`) : '', catBadge(x.ev.category)), evPayload(x.ev), false)
-            : el('span.allday-ev', x.ai.text, el('span.tag.ai', 'AI')))) : null,
-        !rows.length && !r.must.length && !r.allDay.length ? el('p.muted.small', '오늘은 수업·일정·조퇴가 없습니다.') : null,
+        mustBox(r),
+        timelineList(s, r),
         classLine?.length ? el('div.tl-class', { onclick: () => openClassroom('roles', c.day || c.week ? 'duty' : 'clean'), title: '학급 메뉴에서 열기' },
             classLine.map(([k, v]) => el('span', el('b', k), ' ', v))) : null), 'today-card');
 }
 
-// ---------------------------------------------------------------- 받은 자료 칸
-const shortAt = at => (at.slice(0, 10) === todayIso() ? at.slice(11, 16) : dayLabel(at.slice(0, 10)).split(' ')[1] || dayLabel(at.slice(0, 10), false));
-
-function inboxCard(r, sv, footer) {
-    const list = r.inbox.map(x => {
-        const it = x.item;
-        return movable(el('li.inb-row', { onclick: () => openItem(it.id), dataset: { item: it.id } },
-            el('div.inb-top', el('span', { className: `src src-${it.source}` }, SRC_SHORT[it.source] || srcBadge(it.source).textContent),
-                el('span.inb-title', { title: it.title }, it.title), !x.line && x.where ? el('span.where', `→ ${x.where}`) : null,
-                el('span.inb-at', shortAt(it.received_at))),
-            x.line ? el('div.inb-line',
-                x.line ? [el('b', 'AI'), ' ', x.line] : null,
-                x.where ? el('span.where', { title: `이 자료의 일은 '${x.where}' 칸에 있습니다` }, `→ ${x.where}`) : null,
-                x.note ? el('button.ai-x', { title: '이 AI 줄 숨기기', onclick: e => { e.stopPropagation(); hideAi(x.note.key); } }, '✕') : null) : null),
-            { text: it.title, item_id: it.id, origin: 'item' });
-    });
-    const notes = r.notes.map(n => el('li.inb-note',
-        n.fresh && el('span.ai-fresh', '새'), n.text,
-        n.itemIds[0] ? el('a.ai-ref', { href: '#', title: '자료 열기', onclick: e => { e.preventDefault(); openItem(n.itemIds[0]); } }, '자료') : null,
-        el('button.ai-x', { title: '요약에서 숨기기', onclick: () => hideAi(n.key) }, '✕')));
-    const since = sv?.prev_end ? `${dayLabel(sv.prev_end.slice(0, 10)).split(' ')[1] || dayLabel(sv.prev_end.slice(0, 10), false)} ${sv.prev_end.slice(11, 16)} 이후` : '';
-    return card('새로 받은 자료', r.inbox.length, '안 읽은 것', el('div',
-        list.length ? el('ul.inb', list) : el('p.muted.small', '안 읽은 쪽지·공문이 없습니다.'),
-        notes.length ? el('div.inb-notes', el('div.sub-head', 'AI 가 알려 준 것', since && el('span.muted', ` · ${since} 자료`)), el('ul', notes)) : null,
-        footer), 'inbox-card');
-}
-
+// 다가오는 일정 (오늘 칸 아래): 날짜를 굵게 + 내일·모레·D-n
 function laterCard(r) {
+    const rel = d => { const n = Math.round((parseIso(d) - parseIso(todayIso())) / 86400000); return n === 1 ? '내일' : n === 2 ? '모레' : `D-${n}`; };
+    const when = (d, t) => el('span.up-when', el('b', dayLabel(d, false)), t ? ` ${t}` : '', el('span.up-rel', rel(d)));
     const rows = r.later.map(u => u.type === 'ev'
-        ? movable(el('li.up-row', el('span.up-when', dayLabel(u.ev.date, false) + (u.ev.time ? ` ${u.ev.time}` : '')),
-            el('a', { href: '#', title: u.ev.text, onclick: e => { e.preventDefault(); openEv(u.ev); } }, evTitle(u.ev)), catBadge(u.ev.category)), evPayload(u.ev))
-        : movable(el('li.up-row', el('span.up-when', u.ai.when || ''),
+        ? movable(el('li.up-row', when(u.ev.date, u.ev.time),
+            el('a', { href: '#', title: u.ev.text, onclick: e => { e.preventDefault(); openEv(u.ev); } }, evTitle(u.ev)),
+            u.ev.end_date && u.ev.end_date !== u.ev.date ? el('span.muted', `~${dayLabel(u.ev.end_date, false)}`) : '', catBadge(u.ev.category)), evPayload(u.ev))
+        : movable(el('li.up-row', { title: 'AI 요약이 찾은 일정 (달력에는 아직 없음)' }, u.ai.date ? when(u.ai.date, u.ai.time) : el('span.up-when', u.ai.when || ''),
             el('a', { href: '#', onclick: e => { e.preventDefault(); u.ai.itemIds[0] ? openItem(u.ai.itemIds[0]) : openCalendar(); } }, u.ai.text),
-            el('span.tag.ai', { title: 'AI 요약이 찾은 일정 (달력에는 아직 없음)' }, 'AI'),
+            el('span.tag.ai', 'AI'),
             el('button.ai-x', { title: '요약에서 숨기기', onclick: () => hideAi(u.ai.key) }, '✕')), aiPayload(u.ai)));
     return card('다가오는 일정', rows.length, '7일 안', rows.length ? el('ul.up', rows) : el('p.muted.small', '7일 안에 일정이 없습니다.'), 'later-card');
 }
@@ -180,7 +185,7 @@ function renderToday(pane) {
         const r = arrange(s, todos, ai, st?.hidden || [], nowHm(), today);
         pane.replaceChildren();
         const d = parseIso(today);
-        const openCount = todos.filter(t => !t.done).length + r.upcoming.length;
+        const openCount = r.mine.length + r.upcoming.length;   // 오늘까지 할 일(오늘 칸)은 빼고 이 칸에 있는 줄 수
         pane.append(
             el('div.brief-head',
                 el('h1', `${d.getMonth() + 1}월 ${d.getDate()}일 (${WD[d.getDay()]})`),
@@ -193,10 +198,8 @@ function renderToday(pane) {
                     el('button.btn.small', { onclick: openPaste }, icon('plus'), '붙여넣기'),
                     el('button.btn.small', { onclick: collectNow }, icon('refresh'), '지금 수집'))),
             el('div.brief3',
-                el('div.b3-col', todayCard(s, r)),
-                el('div.b3-col',
-                    dropZone(card('할 일', openCount, '끌어서 순서 · 체크하면 끝', todoBox(todos, r.upcoming), 'todo-card')),
-                    laterCard(r)),
+                el('div.b3-col', todayCard(s, r), laterCard(r)),
+                el('div.b3-col', dropZone(card('할 일', openCount, '끌어서 순서 · 체크하면 끝', todoBox(r), 'todo-card'))),
                 el('div.b3-col', inboxCard(r, s.since_visit, aiFooter(st, ai, r.hiddenCount)))));
     })();
 }

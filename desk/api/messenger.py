@@ -2,7 +2,7 @@
 
 - 주소록: 켜진 쿨메신저 조직도를 읽기만 해서 앱 DB(cool_people)에 담아 둠. 쿨메신저가 꺼져 있어도 목록은 보임.
   [↻ 새로 읽기]를 누르거나, 하루 지난 목록이면 화면을 열 때 저절로 다시 읽음.
-- 쪽지 쓰기·답장(0.6.130): 메신저 오른쪽 칸에서 다 쓰고 [보내기] → /api/messenger/send 가 쿨메신저 쓰기 창을 뒤에서 채워
+- 쪽지 쓰기·답장(0.6.134): 메신저 오른쪽 칸에서 다 쓰고 [보내기] → /api/messenger/send 가 쿨메신저 쓰기 창을 뒤에서 채워
   [보내기]까지 (여러 명·첨부·답장 모두, 선생님 결정 '모두 바로 보내기'). /api/messenger/compose 는 창만 열어 두는 옛 길.
 - 쪽지 목록은 /api/items?source=cool(받은)·cool_sent(보낸) 를 그대로 씀. 공문·직접 넣은 자료는 '받은 일'.
 """
@@ -119,7 +119,7 @@ def _received_memo(app, body, what):
 
 @api("POST", "/api/messenger/show")
 def messenger_show(app, q, body):
-    """쪽지 두 번 누르기 (0.6.130, 선생님 결정 ① '두 번 = 쿨메신저 창'): 쿨메신저 메시지관리함에서 그 쪽지를 골라 앞으로.
+    """쪽지 두 번 누르기 (0.6.134, 선생님 결정 ① '두 번 = 쿨메신저 창'): 쿨메신저 메시지관리함에서 그 쪽지를 골라 앞으로.
     쿨메신저에서 그 쪽지가 '읽음'으로 바뀜(선생님이 직접 연 것과 같음). 쪽지 보내기·첨부 받기와 겹치지 않게 같은 자물쇠."""
     from .. import coolsend
     it, sender = _received_memo(app, body, "열기")
@@ -163,7 +163,7 @@ def _clean_outbox(folder, now=None):
 
 @api("POST", "/api/messenger/upload")
 def messenger_upload(app, q, body):
-    """💬 메신저에서 붙일 파일 하나 (0.6.130, 파일 그대로 받음): data/cool_outbox/<번호>/<이름> 에 두고 번호를 돌려줌.
+    """💬 메신저에서 붙일 파일 하나 (0.6.134, 파일 그대로 받음): data/cool_outbox/<번호>/<이름> 에 두고 번호를 돌려줌.
     보낼 때는 이 번호만 받으므로 화면이 PC 의 아무 경로나 쿨메신저로 보내게 할 수 없음."""
     from .. import coolcompose
     raw = body.get(RAW_KEY)
@@ -207,7 +207,7 @@ def _people(app, picks, limit=30):
 
 @api("POST", "/api/messenger/send")
 def messenger_send(app, q, body):
-    """💬 메신저에서 다 쓴 쪽지를 쿨메신저로 보냄 (0.6.130, 선생님 2026-12-04 "메신저 웹앱 안에서 메신저 형태로다 만든 다음
+    """💬 메신저에서 다 쓴 쪽지를 쿨메신저로 보냄 (0.6.134, 선생님 2026-12-04 "메신저 웹앱 안에서 메신저 형태로다 만든 다음
     정보만 쿨메신저로 보내는건 어때" → 결정 '모두 바로 보내기'). 쿨메신저 쓰기 창을 앞으로 가져오지 않고 채워 [보내기]까지,
     여러 명·첨부·답장도. 보낸 뒤 쿨메신저 보낸 쪽지 기록에서 받는 사람·첨부를 맞춰 봄.
     {people:[{label,dept}], reply_to: 받은 쪽지 번호(있으면 [회신] 창 — 원래 글 인용), title, body, files:[올린 파일 번호],

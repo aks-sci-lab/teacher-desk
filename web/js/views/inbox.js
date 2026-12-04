@@ -195,7 +195,7 @@ export function openPaste() {
 }
 
 // ---------------------------------------------------------------- 항목 화면
-// 0.6.130 쿨메신저 쪽지는 자세히 페이지 대신 💬 메신저에서 그 쪽지를 골라 보여 줌 (선생님 "이 페이지도 필요 없지 않을까").
+// 0.6.134 쿨메신저 쪽지는 자세히 페이지 대신 💬 메신저에서 그 쪽지를 골라 보여 줌 (선생님 "이 페이지도 필요 없지 않을까").
 // 공문·직접 넣은 자료·쿨메신저 받은 파일 폴더의 파일은 그대로 이 페이지.
 export function openItem(id) {
     guarded(async () => {
@@ -285,7 +285,7 @@ function renderItem(pane, tab, it) {
         } }, icon('pin'), '고정'),
         it.registered
             ? el('button.btn.ok', { onclick: () => patch({ registered: false }), title: '누르면 이 메시지의 일정을 달력·브리핑에서 뺍니다' }, icon('check'), '달력에 넣음')
-            // 0.6.130 일정 후보가 없으면 단추를 숨김 (선생님 2026-12-04: 답장 속 원글 날짜 때문에 넣으라는 것처럼 보임). ＋ 일정 추가 뒤에는 나타남
+            // 0.6.134 일정 후보가 없으면 단추를 숨김 (선생님 2026-12-04: 답장 속 원글 날짜 때문에 넣으라는 것처럼 보임). ＋ 일정 추가 뒤에는 나타남
             : it.events.length > 0 && el('button.btn.primary', { onclick: () => patch({ registered: true }), title: '이 메시지의 일정을 달력·브리핑에 넣습니다' }, icon('calendar'), '달력에 넣기'),
         it.status !== 'done'
             ? el('button.btn', { onclick: () => patch({ status: 'done' }) }, icon('check'), '처리 완료')

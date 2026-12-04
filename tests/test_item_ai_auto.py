@@ -167,7 +167,7 @@ class AutoSummaryTests(unittest.TestCase):
         self.assertIn("다시 성공", self.row(iid)["ai_summary"])
 
     def test_cool_attachment_files_are_not_summarized(self):
-        """0.6.130 선생님 "첨부파일은 ai 요약 하지 않음": 쿨메신저 받은 파일 폴더에서 읽은 첨부 파일은 자동 요약·브리핑 AI 에서 뺌."""
+        """0.6.134 선생님 "첨부파일은 ai 요약 하지 않음": 쿨메신저 받은 파일 폴더에서 읽은 첨부 파일은 자동 요약·브리핑 AI 에서 뺌."""
         memo = add_text_item(self.env.db, "cool", text(1), title="쪽지", received_at=when(),
                              file_path=r"C:\가짜\Memo\가짜.udb#3")["id"]
         form = add_text_item(self.env.db, "cool", text(2) + " [서식 1] 신청서", title="양식", received_at=when(),

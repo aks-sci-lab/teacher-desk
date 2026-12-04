@@ -1,6 +1,6 @@
 // 💬 메신저 (0.6.115~, 메신저 개편 1단계 — 선생님 2026-12-04 "수신함을 메신저함으로… 기능은 쿨메신저 사용")
 // 한 화면: 👥 사람(주소록) | 💬 쪽지 목록 | 이 쪽지. 모니터는 3칸, 노트북은 2칸(왼쪽 칸 위 [쪽지 | 사람] 단추로 바꿔 봄).
-// 0.6.130: 쪽지 쓰기·답장은 오른쪽 칸에서 다 쓰고 [보내기] 한 번 → 쿨메신저가 뒤에서 배달(msgcompose.js, 선생님 결정
+// 0.6.134: 쪽지 쓰기·답장은 오른쪽 칸에서 다 쓰고 [보내기] 한 번 → 쿨메신저가 뒤에서 배달(msgcompose.js, 선생님 결정
 // '모두 바로 보내기'). 사람을 두 번 누르거나 끌어 놓으면 받는 사람. 답장해야 하는 쪽지는 '↩ 답장할 것'(desk/replyneed.py).
 // 공문·직접 넣은 자료는 '받은 일'(수신함). 여기는 쿨메신저 쪽지만.
 import { api } from '../api.js';
@@ -135,7 +135,7 @@ function renderPeople(box) {
 // ---- 쪽지 목록 ----
 async function loadMemos() {
     state.detail = null;
-    // memo=1: 쿨메신저 쪽지만 (받은 파일 폴더에서 읽은 첨부 파일은 '받은 일'에만, 0.6.130 선생님 "메시지가 아닌게 메시지로 나와있어")
+    // memo=1: 쿨메신저 쪽지만 (받은 파일 폴더에서 읽은 첨부 파일은 '받은 일'에만, 0.6.134 선생님 "메시지가 아닌게 메시지로 나와있어")
     const q = new URLSearchParams({ source: state.box, status: state.status === 'all' ? 'all' : 'active', memo: '1' });
     state.memos = await api.get(`/api/items?${q}`);
     if (state.pick && !state.memos.some(m => m.id === state.pick)) state.pick = null;
@@ -168,7 +168,7 @@ function memoRow(m) {
 }
 
 // 쪽지 한 번 누르기: 목록은 그대로 두고 고른 줄 표시와 오른쪽 '이 쪽지'만 바꿈
-// (0.6.130 선생님 "받은 쪽지 클릭하면 목록이 초기화 되면서 제일 위로 올라가")
+// (0.6.134 선생님 "받은 쪽지 클릭하면 목록이 초기화 되면서 제일 위로 올라가")
 function pickMemo(id) {
     state.pick = id;
     state.writing = false;
@@ -180,7 +180,7 @@ function pickMemo(id) {
 }
 
 function renderList(box) {
-    // 0.6.130 선생님 "답장을 해야하는데 안한 메세지는 따로 표시": 받은 쪽지에 '↩ 답장할 것 N' 묶음
+    // 0.6.134 선생님 "답장을 해야하는데 안한 메세지는 따로 표시": 받은 쪽지에 '↩ 답장할 것 N' 묶음
     const due = state.box === 'cool' ? state.memos.filter(replyDue).length : 0;
     const status = state.status === 'reply' && state.box !== 'cool' ? 'active' : state.status;
     const shown = status === 'reply' ? state.memos.filter(replyDue) : state.memos;
@@ -238,7 +238,7 @@ async function renderDetail(box) {
             el('h3.md-title', it.title),
             m.ai_line ? el('div.md-ai', '✦ ', m.ai_line) : null,
             el('div.md-body', body.trim()),
-            // 0.6.130 선생님 "첨부파일은 있는 그대로 표시": 글로 풀지 않고 파일 이름 그대로 (AI 요약도 하지 않음)
+            // 0.6.134 선생님 "첨부파일은 있는 그대로 표시": 글로 풀지 않고 파일 이름 그대로 (AI 요약도 하지 않음)
             names.length ? el('div.md-files', el('strong.small', `📎 첨부 ${names.length}개`),
                 el('div.md-chips', names.map(n => {
                     const rec = got.find(f => f.name === n);
@@ -278,14 +278,14 @@ function renderWrite(box) {
     setTimeout(write.focus, 0);
 }
 
-// 쪽지 두 번 누르기 = 쿨메신저 메시지관리함에서 그 쪽지 (선생님 결정 ①, 0.6.130)
+// 쪽지 두 번 누르기 = 쿨메신저 메시지관리함에서 그 쪽지 (선생님 결정 ①, 0.6.134)
 const showInCool = guarded(async id => {
     toast('쿨메신저에서 그 쪽지를 찾는 중…');
     const r = await api.post('/api/messenger/show', { item_id: id });
     toast(r.text, 'info', 4000);
 });
 
-// 받은 일·브리핑에서 쿨메신저 쪽지를 누르면 자세히 페이지 대신 여기로 (0.6.130 선생님 "이 페이지도 필요 없지 않을까")
+// 받은 일·브리핑에서 쿨메신저 쪽지를 누르면 자세히 페이지 대신 여기로 (0.6.134 선생님 "이 페이지도 필요 없지 않을까")
 export async function showMemo(it) {
     state.box = it.source === 'cool_sent' ? 'cool_sent' : 'cool';
     if (it.status === 'done' || it.status === 'archived') state.status = 'all';

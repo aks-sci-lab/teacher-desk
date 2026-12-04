@@ -1,4 +1,4 @@
-// 글 속 날짜 강조 자리 (0.6.130): 쿨메신저 답장·전달 머리줄의 날짜는 강조하지 않음 (가짜 이름)
+// 글 속 날짜 강조 자리 (0.6.134): 쿨메신저 답장·전달 머리줄의 날짜는 강조하지 않음 (가짜 이름)
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { dateRanges } from '../web/js/datemarks.js';
