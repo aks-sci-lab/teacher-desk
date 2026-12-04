@@ -490,7 +490,7 @@
 - 예외 하나(선생님 허용 2026-12-04): SheetJS 0.20.3 은 jsdelivr 에 없어 `cdn.sheetjs.com` 을 평가 화면 script-src 에만 허용(앱의 integrity 지문이 맞을 때만 실행).
 - 아직 안 됨: 점수 → 데스크(EX4).
 
-## 평가 앱 AI 연결 (0.6.125, 부록 H EX3)
+## 평가 앱 AI 연결 (0.6.127, 부록 H EX3)
 - 평가 앱은 원래 EvalAI.exe 의 'CLI 중계'(OpenAI 모양 주소)로 AI 에 묻는다. 데스크에서는 두 번째 문(`examgate`)이 같은 모양(`/` 확인 · `/v1/models` · `/v1/chat/completions` · `/cli/status` · `/update/check`)을 열고, `desk/examai.py` 가 데스크 ⚙ 설정 → AI 에 등록된 연결(CLI 3종·API 키 4종)로 보낸다. 앱 화면을 고치지 않아도 되도록 EvalAI 가 이미 아는 주소 모양을 따름.
 - 암호: 켤 때마다 `secrets.token_urlsafe(32)` 를 만들어 화면 파일(`<head>` 바로 뒤 `window.EVALAI_DESKTOP`)에만 넣고 저장하지 않음(`no-store`). AI 주소는 이 암호 + Host + Origin(있으면 같은 문만) 검사. 키는 config.json 에만, 평가 화면(브라우저)에는 없음.
 - **가리지 않음**(선생님 결정 2026-12-04: 팀 플랜·유료 API 만 쓰므로 평가 자료는 그대로): 학생 이름·답안 그림을 `privacy.py` 없이 보냄. 그래서 `ai.ask` 를 거치지 않는 예외(AGENTS.md 에 적음). 앱 자체의 답안지 이름·학번 칸 가림은 그대로.
