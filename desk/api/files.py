@@ -322,7 +322,8 @@ def get_filetags_raw(app, q, body):
     need(p.suffix.lower() == ".pdf", "PDF 만 바로 볼 수 있습니다", 400)
     need(p.stat().st_size <= VIEW_MAX, "파일이 너무 큽니다 (50MB 초과)", 413)
     data = p.read_bytes()
-    fileopened.record(app.db, rel, "app")
+    if q.get("from") != "chat":   # 0.6.120 채팅창이 스캔 PDF 를 읽으려고 받을 때는 '연 파일' 기록 안 함
+        fileopened.record(app.db, rel, "app")
     return 200, data, "application/pdf", {"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"}
 
 
