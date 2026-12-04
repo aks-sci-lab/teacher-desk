@@ -1819,7 +1819,7 @@ mark { background: #fff1a8; color: inherit; border-radius: 3px; padding: 0 1px; 
 .dock-attach-chip button:hover { color: var(--danger); }
 .dock-attach-btn { flex: none; }
 
-/* 📁 파일 탐색기 (0.6.41 안 2 '폴더와 태그'): 왼쪽 폴더 나무·태그, 가운데 파일 */
+/* 📁 파일 탐색기 (0.6.41 안 2, 0.6.111 태그 칸 뺌): 왼쪽 폴더 나무, 가운데 파일 */
 .fx-wrap { display: grid; grid-template-columns: 290px minmax(0, 1fr); gap: 18px; padding: 18px; align-items: start; }
 .fx-side { position: sticky; top: 12px; padding: 16px 12px; border-radius: 18px; display: flex; flex-direction: column; gap: 6px; max-height: calc(100vh - 140px); overflow: auto; }
 .fx-side h3 { margin: 0 8px 6px; font-size: 1.05em; }
