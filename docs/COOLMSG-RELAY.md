@@ -29,7 +29,7 @@
 | 기능 | 상태 | 파일 |
 |---|---|---|
 | 받은 쪽지 읽기 (`.udb` 읽기 전용 복사본) | 됨 | `desk/coolmsg.py` |
-| 개인에게 쪽지 보내기 (창 조작) | 됨 — 텔레그램·AI 채팅창 카드에서만, 웹 화면 단추 없음 | `desk/coolsend.py` `send()`, `desk/winui.py`, API `desk/api/ai.py` `/api/cool/people`·`/api/cool/send`, 화면 `web/js/aidock-actions.js` `coolCard`, 텔레그램 `desk/tg/cool.py` |
+| 개인에게 쪽지 보내기 (창 조작) | 됨 — 텔레그램·AI 채팅창 카드에서만, 웹 화면 단추 없음 | `desk/coolsend.py` `send()` → 0.6.115 부터 `desk/coolcompose.py` `fill()` 하나로(여러 명·첨부·[회신]은 학교 PC 점검 전), `desk/winui.py`, API `desk/api/ai.py` `/api/cool/people`·`/api/cool/send`, 화면 `web/js/aidock-actions.js` `coolCard`, 텔레그램 `desk/tg/cool.py` |
 | 받은 첨부 저장 (메시지관리함 → 모든파일 저장) | 됨 | `coolsend.fetch_attachments()` |
 | 받은 첨부 자동 분류 (받은 파일 폴더 → 업무 폴더) | 됨 | `desk/attachfile.py` |
 | 한글 편집기 (hwpx 열기·쓰기·사진) | 됨 | `web/js/views/hwpedit.js`, `web/js/hwp/core.js` |

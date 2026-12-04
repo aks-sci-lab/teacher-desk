@@ -11,6 +11,9 @@
 0.6.106 더하기 (쿨메신저 업데이트 대응):
   py -X utf8 tools\\cool_diag.py 창     켜진 쿨메신저 창의 번호·창 종류를 data\\cool_ui_diag.json 에 (글자 없음, 아무것도 누르지 않음)
   py -X utf8 tools\\cool_diag.py 확인   처음 보는 버전에서 직접 보내 본 뒤, 그 버전을 '확인한 버전'으로 적기
+
+0.6.115 더하기 (메신저 개편 0단계):
+  py -X utf8 tools\\cool_diag.py 메신저  첨부 넣기·여러 명·[회신]·쪽지 띄우기를 보내지 않고 해 봄 (tools/cool_probe.py)
 """
 
 import json
@@ -307,4 +310,8 @@ if __name__ == "__main__":
         sys.exit(ui_main())
     if len(sys.argv) > 1 and sys.argv[1] in ("확인", "confirm"):
         sys.exit(confirm_main())
+    if len(sys.argv) > 1 and sys.argv[1] in ("메신저", "messenger"):
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        import cool_probe
+        sys.exit(cool_probe.main())
     main()

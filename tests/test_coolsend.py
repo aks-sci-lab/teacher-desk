@@ -6,7 +6,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from desk import coolsend
+from desk import coolfetch, coolsend
 from desk.collect import add_text_item
 from desk.telegram import Bot
 from tests.fake_telegram import FakeTelegram
@@ -209,7 +209,7 @@ class CoolAttachTests(unittest.TestCase):
             ["(이영희)", "협의회 안내 자료입니다", "2026/11/17 13:45:10 (화)", "안내문.pdf"]]
 
     def setUp(self):
-        coolsend.SETTLE = 0.5
+        coolfetch.SETTLE = 0.5
         self.tmp = tempfile.TemporaryDirectory()
 
     def tearDown(self):
@@ -453,7 +453,7 @@ class TelegramCoolSendTests(TelegramBase):
     def test_attach_command_sends_files(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
-        coolsend.SETTLE = 0.5
+        coolfetch.SETTLE = 0.5
         self.bot.cool_attach_ui = FakeAttachUI(tmp.name, CoolAttachTests.ROWS)
         item = add_text_item(self.env.db, "cool", "자료 첨부합니다\n\n(보낸 사람: 이영희)", title="협의회 안내 자료입니다",
                              received_at="2026-11-17 13:45:00")["id"]
@@ -467,7 +467,7 @@ class TelegramCoolSendTests(TelegramBase):
     def test_attach_same_name_tells_new_name(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
-        coolsend.SETTLE = 0.5
+        coolfetch.SETTLE = 0.5
         (Path(tmp.name) / "안내문.pdf").write_bytes(b"old")
         self.bot.cool_attach_ui = FakeAttachUI(tmp.name, CoolAttachTests.ROWS)
         item = add_text_item(self.env.db, "cool", "자료 첨부합니다\n(첨부 파일: 안내문.pdf)\n\n(보낸 사람: 이영희)",
@@ -484,7 +484,7 @@ class TelegramCoolSendTests(TelegramBase):
         from desk import attachfile, fileorg
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
-        coolsend.SETTLE = 0.5
+        coolfetch.SETTLE = 0.5
         work = Path(tmp.name) / "업무"
         work.mkdir()
         down = Path(tmp.name) / "down"

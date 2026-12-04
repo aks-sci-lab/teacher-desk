@@ -6,7 +6,7 @@ description: 쿨메신저(젠투) 새 버전이 나왔거나, 선생님이 쿨�
 # 쿨메신저 설치 폴더 분석 → 버전 프로필 추가
 
 **먼저 읽을 것**: `docs/COOLMSG-ANALYSIS-5.75.80.2.md` (5.75.80.2 분석 보고서: 폴더 구조·창 번호 지도·네이티브/크롬·위험·끄는 방법). 이 스킬은 그 분석을 **다음 버전에 되풀이**하는 법.
-코드: `desk/coolprofile.py`(버전 → 번호 표 `KNOWN`, `check()`), `desk/coolsend.py`(누르기 전 점검), `tools/cool_diag.py 창`(학교 PC 창 모양), 시험 `tests/test_coolprofile.py` + `tests/fixtures/cool_ui_<버전>.json`.
+코드: `desk/coolprofile.py`(버전 → 번호 표 `KNOWN`, `check()`), `desk/coolwin.py`(누르기 전 점검, 0.6.115 에 `coolsend.py` 에서 나눔 — 채우기 `coolcompose.py`·첨부 받기 `coolfetch.py`, 점검 도구 `tools/cool_probe.py` = `cool_diag.py 메신저`), `tools/cool_diag.py 창`(학교 PC 창 모양), 시험 `tests/test_coolprofile.py` + `tests/fixtures/cool_ui_<버전>.json`.
 
 ## 꼭 지킬 것
 - 쿨메신저 설치 폴더·`.udb`·레지스트리에 **쓰기 금지**, 쿨메신저 안에 그룹 만들기 금지. 분석은 읽기만.

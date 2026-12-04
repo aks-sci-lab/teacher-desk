@@ -1,0 +1,339 @@
+"""쿨메신저 쓰기 창 채우기 (0.6.115, 메신저 개편 0단계): 창 조작은 가짜로 바꿔 순서·안전 확인만 시험.
+실제 쿨메신저에서 [파일첨부]·이름 넣기·[회신]이 되는지는 학교 PC 점검(tools/cool_probe.py)으로만 알 수 있음."""
+
+import json
+import os
+import sys
+import tempfile
+import unittest
+from collections import Counter
+from pathlib import Path
+
+from desk import coolcompose, coolsend
+from tests.test_coolsend import FakeAttachUI
+
+ROOT = Path(__file__).resolve().parent.parent
+TREE = [(11, "(김가온)1234", "과학과"), (12, "(이하늘)2345(2-3, 담임)", "2학년"), (13, "(김가온)5555", "행정실")]
+ROWS = [["(박서준)", "다른 쪽지", "2026/11/17 09:00:00 (화)", ""],
+        ["(이하늘)", "협의회 안내 자료입니다", "2026/11/17 13:45:10 (화)", "안내문.hwp"]]
+GAON = {"label": "(김가온)1234", "dept": "과학과", "name": "김가온"}
+HANUL = {"label": "(이하늘)2345(2-3, 담임)", "dept": "2학년", "name": "이하늘"}
+MEMO = {"title": "협의회 안내 자료입니다", "received_at": "2026-11-17 13:45:00", "sender": "(이하늘)"}
+
+
+class FakeComposeUI(FakeAttachUI):
+    """FakeUI(쓰기 창) + 메시지관리함 + 받는 사람 더하기·첨부·[회신]."""
+
+    def __init__(self, folder=".", rows=ROWS):
+        super().__init__(folder, rows)
+        self.tree = list(TREE)
+        self.files, self.titles = {}, {}
+        self.attach_method, self.opened_manager, self.mgrs, self.top = "", None, [], {900}
+
+    def set_title(self, compose, title):
+        self.titles[compose] = title
+        return super().set_title(compose, title)
+
+    def add_recipient(self, compose, person):
+        self.calls.append(("add", person["label"]))
+        if "add" in self.fail:
+            return False
+        self.chips[compose].append(person["name"] + "(부서)")
+        return True
+
+    def attach_file(self, compose, path):
+        self.calls.append("attach")
+        if "attach" in self.fail:
+            raise coolsend.SendError("파일 고르는 창이 열리지 않았습니다.", left_open=True)
+        self.attach_method = "열기 단추"
+        if "lost" not in self.fail:
+            self.files.setdefault(compose, []).append(Path(path).name)
+        return True
+
+    def attached_names(self, compose):
+        return None if "unreadable" in self.fail else list(self.files.get(compose, []))
+
+    def manager_window(self, main):
+        if 2 not in self.mgrs:
+            self.mgrs.append(2)
+            self.opened_manager = 2
+        else:
+            self.opened_manager = None
+        return 2
+
+    def managers(self, visible_only=True):
+        return list(self.mgrs)
+
+    def close_manager(self, manager):
+        self.calls.append(("close_manager", manager))
+        self.mgrs.remove(manager)
+        return True
+
+    def find_row(self, main, title, received_at, sender):
+        manager = self.manager_window(main)
+        found = coolsend.match_rows(self.rows(manager), title, received_at, sender)
+        if len(found) != 1:
+            raise coolsend.SendError("메시지관리함에서 그 쪽지를 찾지 못했습니다.")
+        return manager, found[0]
+
+    def open_reply(self, main, reply_to):
+        manager, i = self.find_row(main, reply_to["title"], reply_to["received_at"], reply_to["sender"])
+        self.calls.append(("reply", i))
+        if "reply" in self.fail:
+            raise coolsend.SendError("[회신] 쪽지 창이 열리지 않았습니다.")
+        h = 100 + len(self.calls)
+        self.open.append(h)
+        self.chips[h] = [coolsend.clean_name(reply_to["sender"]) + "(2학년)"]
+        self.titles[h] = "RE: " + reply_to["title"]
+        self.draft = {"to": "reply", "title": self.titles[h]}
+        return h, manager
+
+    def show_memo(self, main, title, received_at, sender):
+        self.find_row(main, title, received_at, sender)
+        return True
+
+    def extra_button(self, window, name, left_open=False):
+        return 1
+
+    # 점검 도구(ProbeUI)용
+    def tree_depths(self, main):
+        return Counter({0: 1, 1: 2, 2: len(self.tree)})
+
+    def title_text(self, compose):
+        return self.titles.get(compose, "")
+
+    def controls(self, window):
+        return [(3249, "Button")] + ([(1533, "SysListView32")] if self.files.get(window) else [])
+
+    def tops(self):
+        return set(self.top) | set(self.open)
+
+    def kinds(self, handles):
+        return ["#32770" for _ in handles]
+
+    def tree_double_click(self, main, handle):
+        self.calls.append(("tree_click", handle))
+        return True
+
+    def open_row(self, manager, i):
+        self.top.add(555)
+        return True
+
+    def close_other(self, h):
+        self.top.discard(h)
+        return True
+
+
+class FillTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.file = Path(self.tmp.name) / "계획서.hwp"
+        self.file.write_bytes(b"hwp")
+        self.logs = []
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def log(self, text, level="info"):
+        self.logs.append(text)
+
+    def fill(self, ui, **kw):
+        draft = coolcompose.Draft(**{k: kw.pop(k) for k in ("people", "title", "body", "files", "reply_to") if k in kw})
+        return coolcompose.fill(draft, ui=ui, log=self.log, **kw)
+
+    def test_fills_without_sending(self):
+        ui = FakeComposeUI()
+        ui.open.append(99)   # 열려 있던 쓰기 창은 닫고 시작 (선생님: 동시에 쓰는 일 없음)
+        got = self.fill(ui, people=[GAON, HANUL], title="회의 자료", body="보내 드립니다", files=[self.file])
+        self.assertFalse(got["sent"])
+        self.assertEqual(got["attached"], 1)
+        self.assertEqual(ui.sent, [])
+        self.assertIn(got["window"], ui.open)
+        self.assertEqual(ui.chips[got["window"]], ["김가온 선생님", "이하늘(부서)"])
+        self.assertEqual(ui.calls[3:6], ["preflight", ("close", 99), ("open", 11)])
+        self.assertIn(("add", HANUL["label"]), ui.calls)
+        self.assertEqual(ui.files[got["window"]], ["계획서.hwp"])
+        self.assertTrue(any("[보내기]는 선생님이" in t for t in self.logs))
+        for t in self.logs:   # 기록에 이름·제목·파일 이름 없음
+            for word in ("김가온", "이하늘", "회의 자료", "계획서"):
+                self.assertNotIn(word, t)
+
+    def test_body_optional_when_not_sending(self):
+        got = self.fill(FakeComposeUI(), people=[GAON])
+        self.assertFalse(got["sent"])
+
+    def test_send_only_one_person_no_files(self):
+        for kw in ({"people": [GAON, HANUL]}, {"people": [GAON], "files": [self.file]},
+                   {"people": [GAON], "reply_to": MEMO}):
+            ui = FakeComposeUI()
+            with self.assertRaises(coolsend.SendError):
+                self.fill(ui, body="내용", send=True, **kw)
+            self.assertEqual(ui.calls, [], kw)   # 창은 건드리지 않음
+        ui = FakeComposeUI()
+        got = self.fill(ui, people=[GAON], title="t", body="내용", send=True)
+        self.assertTrue(got["sent"])
+        self.assertEqual(len(ui.sent), 1)
+
+    def test_bad_file_stops_before_windows(self):
+        ui = FakeComposeUI()
+        with self.assertRaises(coolsend.SendError) as e:
+            self.fill(ui, people=[GAON], files=[Path(self.tmp.name) / "없는파일.hwp"])
+        self.assertIn("1번째 첨부 파일", str(e.exception))
+        self.assertEqual(ui.calls, [])
+
+    def test_second_person_failure_leaves_window(self):
+        ui = FakeComposeUI()
+        ui.fail.add("add")
+        with self.assertRaises(coolsend.SendError) as e:
+            self.fill(ui, people=[GAON, HANUL], title="t")
+        self.assertTrue(e.exception.left_open)
+        self.assertIn("2번째 받는 사람", str(e.exception))
+        self.assertNotIn("이하늘", str(e.exception))
+
+    def test_attachment_checks(self):
+        ui = FakeComposeUI()
+        ui.fail.add("lost")   # 첨부 목록에 안 보이면 멈춤
+        with self.assertRaises(coolsend.SendError) as e:
+            self.fill(ui, people=[GAON], files=[self.file])
+        self.assertTrue(e.exception.left_open)
+        ui = FakeComposeUI()
+        ui.fail.add("unreadable")   # 목록을 못 읽는 창이면 알림만
+        got = self.fill(ui, people=[GAON], files=[self.file, self.file])
+        self.assertEqual(got["attached"], 2)
+        self.assertTrue(got["notes"])
+        ui = FakeComposeUI()
+        ui.fail.add("attach")
+        with self.assertRaises(coolsend.SendError):
+            self.fill(ui, people=[GAON], files=[self.file])
+
+    def test_reply_window_and_manager_closed(self):
+        ui = FakeComposeUI()
+        got = self.fill(ui, reply_to=MEMO, people=[HANUL, GAON], body="확인했습니다")
+        self.assertIn(("reply", 1), ui.calls)
+        self.assertIn(("close_manager", 2), ui.calls)   # 이 앱이 연 메시지관리함은 닫음
+        self.assertEqual(ui.titles[got["window"]], "RE: 협의회 안내 자료입니다")   # 쿨메신저가 채운 제목 그대로
+        self.assertEqual(ui.chips[got["window"]], ["이하늘(2학년)", "김가온(부서)"])
+        self.assertEqual(got["notes"], [])
+        ui = FakeComposeUI()   # 받는 사람을 따로 안 주면 보낸 분만
+        got = self.fill(ui, reply_to=MEMO)
+        self.assertEqual(len(ui.chips[got["window"]]), 1)
+
+    def test_reply_falls_back_to_new_window(self):
+        ui = FakeComposeUI()
+        ui.fail.add("reply")
+        got = self.fill(ui, reply_to=MEMO, people=[HANUL])
+        self.assertIn(("open", 12), ui.calls)
+        self.assertEqual(ui.titles[got["window"]], "RE: 협의회 안내 자료입니다")
+        self.assertTrue(got["notes"])
+        self.assertIn(("close_manager", 2), ui.calls)   # 고르다 멈춘 관리함도 닫음
+        ui = FakeComposeUI()
+        ui.fail.add("reply")
+        with self.assertRaises(coolsend.SendError):
+            self.fill(ui, reply_to=MEMO)   # 보낸 분을 조직도에서 못 찾았으면 멈춤
+        self.assertEqual(ui.mgrs, [])
+
+    def test_names_ok(self):
+        ok = coolcompose._names_ok
+        self.assertTrue(ok(["김가온 선생님"], ["김가온"]))
+        self.assertTrue(ok([""], ["김가온"]))   # 칩 글을 못 읽으면 수만
+        self.assertFalse(ok(["이하늘"], ["김가온"]))
+        self.assertFalse(ok(["김가온"], ["김가온", "이하늘"]))
+        self.assertFalse(ok(["김가온", "김가온"], ["김가온", "이하늘"]))
+        self.assertTrue(ok(["이하늘", "김가온"], ["김가온", "이하늘"]))
+
+
+class PrepareFileTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.src = Path(self.tmp.name) / "양식_고침.hwp"
+        self.src.write_bytes(b"hwp body")
+        self.out = Path(self.tmp.name) / "보낸 파일"
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def test_typed_name(self):
+        """선생님 결정 2026-12-04: 보낼 파일 이름은 직접 입력, 원본은 그대로."""
+        p = coolcompose.prepare_file(self.src, "2학년 3반 제출", self.out)
+        self.assertEqual(p.name, "2학년 3반 제출.hwp")
+        self.assertEqual(p.read_bytes(), b"hwp body")
+        self.assertTrue(self.src.exists())
+        self.assertEqual(coolcompose.prepare_file(self.src, "제출.hwp", self.out).name, "제출.hwp")
+        self.assertEqual(coolcompose.prepare_file(self.src, "보고.hwpx", self.out).name, "보고.hwpx.hwp")
+        self.assertEqual(coolcompose.prepare_file(self.src, '나쁜:이름?/', self.out).name, "나쁜이름.hwp")
+        self.assertEqual(coolcompose.prepare_file(self.src, "  ", self.out).name, "양식_고침.hwp")
+        again = coolcompose.prepare_file(self.src, "제출", self.out, today=__import__("datetime").datetime(2026, 12, 4))
+        self.assertEqual(again.name, "제출_2026-12-04.hwp")   # 이미 있으면 덮어쓰지 않음
+        self.assertEqual(coolcompose.clean_file_name("CON.txt"), "_CON.txt")
+
+    def test_refuses_cool_folder_and_bad_source(self):
+        with self.assertRaises(coolsend.SendError):
+            coolcompose.prepare_file(self.src, "a", Path(self.tmp.name) / "CoolMessenger Gentoo")
+        with self.assertRaises(coolsend.SendError):
+            coolcompose.prepare_file(Path(self.tmp.name) / "없음.hwp", "a", self.out)
+
+
+class ProbeTests(unittest.TestCase):
+    """학교 PC 점검 도구: 앱과 같은 fill 을 부르고, [보내기]는 누르지 않고, 파일에 이름·제목이 없음."""
+
+    def setUp(self):
+        sys.path.insert(0, str(ROOT / "tools"))
+        import cool_probe
+        self.mod = cool_probe
+        self.tmp = tempfile.TemporaryDirectory()
+
+    def tearDown(self):
+        sys.path.remove(str(ROOT / "tools"))
+        self.tmp.cleanup()
+
+    def run_probe(self, answers):
+        ui = FakeComposeUI()
+        ui.open.append(99)
+        said = []
+        it = iter(answers)
+        probe = self.mod.Probe(ui=ui, root=self.tmp.name, ask=lambda q: next(it, ""), say=said.append, wait=0)
+        code = probe.run()
+        return ui, probe, code, said
+
+    def test_runs_all_steps_without_sending(self):
+        ui, probe, code, said = self.run_probe(["y", "y", "김가온", "1", "y", "이하늘", "y", "y", "y", "y"])
+        self.assertEqual(code, 0)
+        steps = probe.result["steps"]
+        self.assertEqual(list(steps), ["tree", "compose", "second", "reply", "show"])
+        self.assertTrue(all(s["ok"] for s in steps.values()), steps)
+        self.assertEqual(ui.sent, [])                 # [보내기]는 한 번도 안 누름
+        self.assertEqual(ui.open, [])                 # 연 쓰기 창은 모두 닫음
+        self.assertEqual(ui.mgrs, [])                 # 점검 중에 연 메시지관리함도 닫음
+        self.assertNotIn(555, ui.top)                 # 따로 뜬 쪽지 창도 닫음
+        self.assertTrue(steps["compose"]["attach_name_seen"])
+        self.assertTrue(steps["reply"]["title_starts_re"])
+        out = Path(self.tmp.name) / "data" / self.mod.OUT_NAME
+        text = out.read_text(encoding="utf-8")
+        json.loads(text)
+        for word in ("김가온", "이하늘", "박서준", "협의회", "안내문", self.mod.TEST_NAME):
+            self.assertNotIn(word, text)
+
+    def test_stop_and_skip(self):
+        ui, probe, code, said = self.run_probe(["n"])
+        self.assertEqual(code, 1)
+        self.assertEqual(ui.calls, [])
+        self.assertFalse((Path(self.tmp.name) / "data" / self.mod.OUT_NAME).exists())
+        ui, probe, code, said = self.run_probe(["y", "y", "", "", "n"])
+        steps = probe.result["steps"]
+        self.assertEqual(code, 0)
+        self.assertFalse(steps["compose"]["ok"])
+        self.assertIn("skip", steps["second"])
+        self.assertIn("skip", steps["show"])
+        self.assertEqual(ui.sent, [])
+
+    def test_diag_dispatch(self):
+        src = (ROOT / "tools" / "cool_diag.py").read_text(encoding="utf-8")
+        self.assertIn('("메신저", "messenger")', src)
+        probe = (ROOT / "tools" / "cool_probe.py").read_text(encoding="utf-8")
+        self.assertNotIn("press_send", probe)
+        self.assertNotIn("send=True", probe)
+
+
+if __name__ == "__main__":
+    os.environ.setdefault("PYTHONIOENCODING", "utf-8")
+    unittest.main()
