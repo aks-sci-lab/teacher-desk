@@ -25,7 +25,7 @@ from pathlib import Path
 
 from . import coolprofile, winui
 from .coolfetch import WinAttachUI, _close_opened, dated_name, inbox_rows, match_rows
-from .coolwin import (BODY_LIMIT, EXE, OPEN_WAIT, TITLE_LIMIT, Busy, Mismatch, NeedsConfirm, SendError,
+from .coolwin import (BODY_LIMIT, EXE, OPEN_WAIT, TITLE_LIMIT, A11yOff, Busy, Mismatch, NeedsConfirm, SendError,
                       _lock, clean_name, mismatch_text, reply_title)
 
 ID_FILE_BOX, ID_FILE_BOX_OLD, IDOK, IDCANCEL = 1148, 1152, 1, 2   # 윈도우 '열기' 창: 파일 이름 칸(새·옛 모양), [열기]·[취소]
@@ -296,7 +296,7 @@ def fill(draft, ui=None, send=False, log=None, via="메신저"):
     title, body = _check_input(draft, send)
     if not _lock.acquire(blocking=False):
         raise Busy("다른 쪽지를 보내는 중입니다. 끝나면 다시 보내 주세요.")
-    manager, notes = None, []
+    manager, notes, compose = None, [], None
     try:
         ui.require()
         ui.wake()
@@ -312,7 +312,7 @@ def fill(draft, ui=None, send=False, log=None, via="메신저"):
                 raise SendError("쿨메신저에 열려 있던 쪽지 창을 닫지 못했습니다. 그 창을 닫은 뒤 다시 보내 주세요.")
         if ui.compose_windows():
             raise SendError("쿨메신저에 열려 있던 쪽지 창을 닫지 못했습니다. 그 창을 닫은 뒤 다시 보내 주세요.")
-        compose, names, rest = None, [], []
+        names, rest = [], []
         if draft.reply_to:   # people 이 있으면 첫 사람 = 원래 보낸 분 (회신이 안 열리면 그 사람에게 새 쪽지)
             try:
                 compose, manager = ui.open_reply(main, draft.reply_to)
@@ -369,6 +369,11 @@ def fill(draft, ui=None, send=False, log=None, via="메신저"):
     except SendError as e:
         if manager is not None:
             _close_opened(ui, manager)
+        if isinstance(e, A11yOff) and compose is not None:   # 본문이 빈 이 앱의 창 → 닫아 두어야 쿨메신저를 다시 켤 수 있음
+            try:
+                e.left_open = not ui.close_compose(compose)
+            except Exception:
+                pass
         if log:
             log(f"쿨메신저 쪽지 {'보내기' if send else '창 채우기'} 멈춤: {e}", "warn")
         raise

@@ -40,8 +40,8 @@ class FakePower:
     def is_file(self, path):
         return bool(self.exe) and path == self.exe
 
-    def launch(self, exe):
-        self.calls.append(("launch", exe))
+    def launch(self, exe, *args):
+        self.calls.append(("launch", exe, *args))
         self.on = True
 
     def compose_open(self):
@@ -166,11 +166,11 @@ class CoolPowerTests(unittest.TestCase):
         ui = FakePower()
         p = self.power(ui)
         self.assertEqual(p.tick(at(WED, "07:30")), "쿨메신저를 켰습니다.")
-        self.assertEqual(ui.calls, [("launch", EXE)])
+        self.assertEqual(ui.calls, [("launch", EXE, "--force-renderer-accessibility")])   # 0.6.125 접근성 옵션 붙여 켬
         ui.on = False                                  # 선생님이 직접 끔 → 그날은 다시 켜지 않음
         self.assertIsNone(p.tick(at(WED, "09:00")))
         self.assertIsNone(self.power(ui).tick(at(WED, "10:00")))   # 업무 데스크를 다시 켜도 두 번 하지 않음
-        self.assertEqual(ui.calls, [("launch", EXE)])
+        self.assertEqual(ui.calls, [("launch", EXE, "--force-renderer-accessibility")])
         self.assertEqual(self.state()["exe"], EXE)
         self.assertEqual(self.power(ui).tick(at(WED.replace(day=3), "07:31")), "쿨메신저를 켰습니다.")   # 다음 날
 
@@ -195,7 +195,7 @@ class CoolPowerTests(unittest.TestCase):
 
     def test_start_launch_not_confirmed(self):
         ui = FakePower()
-        ui.launch = lambda exe: None                   # 켰지만 프로세스가 보이지 않음
+        ui.launch = lambda exe, *a: None                  # 켰지만 프로세스가 보이지 않음
         self.assertIn("확인하지 못했습니다", self.power(ui).tick(at(WED, "07:30")))
         self.assertEqual(len(self.notes), 1)
 

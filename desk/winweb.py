@@ -6,7 +6,7 @@
 import ctypes
 import time
 
-from .winui import IS_WINDOWS, class_name, need_windows, owner
+from .winui import IS_WINDOWS, need_windows
 
 if IS_WINDOWS:
     from ctypes import wintypes
@@ -30,8 +30,6 @@ if IS_WINDOWS:
                     ("r3", ctypes.c_ushort), ("u", _VARIANT_U)]
 
     IID_IAccessible = GUID(0x618736E0, 0x3C3D, 0x11CF, (ctypes.c_ubyte * 8)(0x81, 0x0C, 0x00, 0xAA, 0x00, 0x38, 0x9B, 0x71))
-    IID_IServiceProvider = GUID(0x6D5140C1, 0x7436, 0x11CE, (ctypes.c_ubyte * 8)(0x80, 0x34, 0x00, 0xAA, 0x00, 0x60, 0x09, 0xFA))
-    IID_IAccessible2 = GUID(0xE89F726E, 0xC4F4, 0x4C19, (ctypes.c_ubyte * 8)(0xBB, 0x19, 0xB6, 0x47, 0xD7, 0xFA, 0x84, 0x78))
     _HR = ctypes.c_long
 
 
@@ -100,23 +98,6 @@ class _Acc:
 
     def take_focus(self):
         return self.take_focus_hr() == 0
-
-    def ask_ia2(self):
-        """크롬에 '화면 읽기 프로그램(IAccessible2)이 쓴다'고 알려 웹 내용 접근성 정보를 켜게 함 (0.6.115).
-        크롬은 보통 창 접근성(MSAA)만 물으면 빈 문서만 주고, IAccessible2 를 찾으면 그때 본문 나무를 만듦.
-        돌려줌: QueryService 의 HRESULT (0 = 됨), 서비스 제공자도 없으면 None."""
-        sp = ctypes.c_void_p()
-        if _com(self.ptr, 0, ctypes.POINTER(GUID), ctypes.POINTER(ctypes.c_void_p))(
-                ctypes.byref(IID_IServiceProvider), ctypes.byref(sp)) != 0 or not sp.value:
-            return None
-        try:
-            ia2 = ctypes.c_void_p()
-            hr = _com(sp.value, 3, ctypes.POINTER(GUID), ctypes.POINTER(GUID), ctypes.POINTER(ctypes.c_void_p))(
-                ctypes.byref(IID_IAccessible), ctypes.byref(IID_IAccessible2), ctypes.byref(ia2))
-            _release(ia2.value)
-            return hr
-        finally:
-            _release(sp.value)
 
     def take_focus_hr(self):
         return _com(self.ptr, 21, ctypes.c_long, VARIANT)(SELFLAG_TAKEFOCUS, _self())
@@ -187,48 +168,10 @@ class _ComThread:
 
 
 WEB_ERROR = ""   # 마지막 web_focus 가 안 된 까닭 (점검 도구가 적음, 글자 없음)
-WEB_IA2 = "안 함"   # 마지막으로 크롬에 접근성 켜기를 요청한 결과 (점검 도구가 적음)
-WEB_WAKE = ""   # 마지막으로 '접근성 묻기' 신호를 보낸 창 종류들 (점검 도구가 적음, 창 제목 없음)
-
-
-def _host_windows(hwnd, limit=8):
-    """본문 크롬 칸 위의 창들: 부모를 따라 쪽지 창까지, 그리고 쪽지 창의 주인 창."""
-    from .winui import user32
-    out, h = [], user32.GetParent(hwnd)
-    while h and len(out) < limit and h not in out:
-        out.append(h)
-        h = user32.GetParent(h)
-    top = owner(out[-1]) if out else None
-    if top and top not in out:
-        out.append(top)
-    return out
-
-
-def _wake_hosts(hwnd):
-    """본문 칸 위의 쿨메신저 창들에 '접근성 프로그램이 묻는다'(WM_GETOBJECT, OBJID_CLIENT)를 보냄 (0.6.115 8차 점검 뒤).
-    쿨메신저 안 크롬(CEF 91)은 접근성이 기본으로 꺼져 있고, 바깥 앱이 SetAccessibilityState 로 켜야 함.
-    CEF 예제 앱은 자기 창이 이 신호를 받을 때 켜므로, 쿨메신저도 그렇게 만들었다면 이 신호로 본문 나무가 생김.
-    (8차 점검: 크롬 안쪽에 IAccessible2 요청은 '됨'이었지만 본문은 여전히 빈 문서 → 크롬 전체 켜기는 막혀 있음)
-    묻기만 하는 신호라 쿨메신저 창·내용은 바뀌지 않음."""
-    global WEB_WAKE
-    names = []
-    for h in _host_windows(hwnd):
-        acc = _acc_window(h)
-        if acc:
-            acc.close()
-        names.append(class_name(h)[:24])
-    WEB_WAKE = " > ".join(names)
-
-
-def _ask_ia2(root):
-    """뿌리 문서에 IAccessible2 를 찾아 크롬이 본문 나무를 만들게 함. 결과 글을 WEB_IA2 에 남김."""
-    global WEB_IA2
-    try:
-        hr = root.ask_ia2()
-    except OSError as e:   # COM 호출이 깨져도 쿨메신저·앱은 그대로, 다음 방법으로
-        WEB_IA2 = f"오류 {type(e).__name__}"
-        return
-    WEB_IA2 = "제공자 없음" if hr is None else ("됨" if hr == 0 else f"hr=0x{hr & 0xFFFFFFFF:08x}")
+EMPTY_ERROR = "본문 문서가 비어 있음 (쿨메신저 접근성 꺼짐)"
+# 0.6.125: 쿨메신저 안 크롬(CEF 91)은 접근성이 기본으로 꺼져 있어 빈 문서(자식 0)만 줌. 크롬 안쪽에 IAccessible2 를 찾거나
+# 쪽지 창에 접근성 묻기(WM_GETOBJECT)를 보내도 켜지지 않음(학교 PC 점검 8·9번). 쿨메신저를 --force-renderer-accessibility
+# 옵션으로 켜야 됨(점검 10번, coolpower.A11Y_SWITCH). 이 글이면 그 옵션 없이 켜진 쿨메신저.
 
 
 def _with_editor(hwnd, work, wait, again=None):
@@ -237,7 +180,6 @@ def _with_editor(hwnd, work, wait, again=None):
     global WEB_ERROR
     need_windows()
     end = time.monotonic() + wait
-    asked = False
     with _ComThread():
         while True:
             root = _acc_window(hwnd)
@@ -245,17 +187,14 @@ def _with_editor(hwnd, work, wait, again=None):
             if root:
                 with root:
                     doc = _find_editor(root)
-                    if not doc and not asked:   # 0.6.115: 학교 PC 에서 빈 문서(자식 0)만 옴 → 접근성 켜기 요청 한 번
-                        asked = True
-                        _wake_hosts(hwnd)
-                        _ask_ia2(root)
+                    empty = not doc and root.child_count() == 0
                 if doc:
                     with doc:
                         got = work(doc)
                     if again is None or not again(got):
                         return got
                 else:
-                    WEB_ERROR = "본문 문서를 찾지 못함"
+                    WEB_ERROR = EMPTY_ERROR if empty else "본문 문서를 찾지 못함"
             else:
                 WEB_ERROR = "본문 칸 접근성 정보 없음"
             if time.monotonic() >= end:
@@ -267,8 +206,8 @@ def web_focus(hwnd, wait=20.0):
     """크롬 편집기 본문 안에 입력 자리(커서)를 넣음 — 화면 맨 앞 창은 그대로. 됐으면 True.
     쿨메신저를 켠 뒤 처음 부를 때는 크롬이 접근성 정보를 만드느라 몇 초(학교 PC 6초 넘게) 걸리고, 그 뒤로는 바로 됨.
     0.6.115: 커서 넣기를 거절하면(HRESULT ≠ 0) 기다리는 동안 다시 해 보고, 끝내 안 되면 까닭을 WEB_ERROR 에 남김."""
-    global WEB_ERROR, WEB_IA2, WEB_WAKE
-    WEB_ERROR, WEB_IA2, WEB_WAKE = "", "안 함", ""
+    global WEB_ERROR
+    WEB_ERROR = ""
 
     def refused(hr):
         global WEB_ERROR

@@ -17,7 +17,7 @@ import urllib.request
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
-from .. import VERSION, absence, ai, register, applog, calllog, assist, coolmsg, coolsend, docs, fileorg, folderdoc, formfill, holidays, passlink, preview, printing, providers, queries, timetable, weekplan
+from .. import VERSION, absence, ai, register, applog, calllog, assist, coolmsg, coolpower, coolsend, docs, fileorg, folderdoc, formfill, holidays, passlink, preview, printing, providers, queries, timetable, weekplan
 from ..collect import SOURCE_NAMES, item_file
 
 HELP = (
@@ -30,6 +30,7 @@ HELP = (
     "낱말만 보내면 메시지·공문 검색 · 원문 2 · 파일 2 — 2번 자료\n"
     "답장 2 내용 — 2번 쿨메신저 쪽지에 답장 · 쪽지 김철수 내용 — 새 쪽지 (확인 뒤 [보내기])\n"
     "쿨메신저 쪽지 원문·요약 아래 [↩ 답장 보내기] 를 눌러도 답장 (내용을 보내면 확인 뒤 [보내기])\n"
+    "쿨메신저가 '접근성 옵션' 없이 켜져 본문을 못 넣으면 [🔄 쿨메신저 다시 켜고 보내기] 단추 (1~2분 뒤 보냄)\n"
     "첨부 2 — 2번 쿨메신저 쪽지의 첨부 파일을 이 PC 의 쿨메신저로 받아 보냄\n"
     "PDF 2 — 2번 자료(쪽지면 첨부)를 이 PC 의 한글·엑셀로 PDF 로 바꿔 보냄 (자료 아래 [📄 PDF] 단추도 됨)\n"
     "\n📅 달력\n"

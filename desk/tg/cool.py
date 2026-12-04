@@ -216,6 +216,14 @@ class CoolMixin:
             return self.show(cid, message_id, "쪽지 보내기를 취소했습니다. 보낸 것은 없습니다.", [])
         if time.monotonic() > dialog["expires"]:
             return self.show(cid, message_id, "확인 시간이 10분을 넘었습니다. 다시 보내 주세요.", [])
+        if action == "r" and dialog.get("restart"):   # 0.6.125 [🔄 쿨메신저 다시 켜고 보내기]
+            person = dialog["people"][0]
+            self.show(cid, message_id, "⏳ PC 의 쿨메신저를 접근성 옵션으로 다시 켜는 중… (1~2분, 다 켜지면 이 쪽지를 보냅니다)", [])
+            if self.sync:
+                return self._cool_restart_send(cid, person, dialog)
+            threading.Thread(target=self._cool_restart_send, args=(cid, person, dialog), name="telegram-coolrestart",
+                             daemon=True).start()
+            return "다시 켜는 중"
         if not action.isdigit() or int(action) >= len(dialog["people"]):
             return self.show(cid, message_id, "알 수 없는 선택입니다. 다시 보내 주세요.", [])
         person = dialog["people"][int(action)]
@@ -225,13 +233,17 @@ class CoolMixin:
         threading.Thread(target=self._cool_send, args=(cid, person, dialog), name="telegram-coolsend", daemon=True).start()
         return "보내는 중"
 
-    def _cool_send(self, cid, person, dialog):
+    def _cool_send(self, cid, person, dialog, retried=False):
         try:
             text = coolsend.send(person, dialog["title"], dialog["body"], ui=self.cool_ui, log=self.db.log)
         except coolsend.Locked:   # 아무것도 누르지 않았음 → 잠금이 풀리면 보냄 (0.6.28)
             return self.queue_cool(cid, person, dialog)
         except coolsend.Away:     # 창을 앞으로 못 올림(아무것도 누르지 않음) → 1분마다 다시
             return self.queue_cool(cid, person, dialog, away=True)
+        except coolsend.A11yOff as e:   # 0.6.125 쿨메신저가 접근성 옵션 없이 켜짐 (보낸 것 없음)
+            if not retried:
+                return self.offer_cool_restart(cid, person, dialog)
+            text = f"⚠ 쿨메신저를 다시 켰지만 아직 본문에 글을 넣지 못했습니다. 보낸 것은 없습니다. ({type(e).__name__})"
         except coolsend.SendError as e:
             text = f"⚠ 보내지 못했습니다: {e}"
             if e.left_open:
@@ -242,6 +254,33 @@ class CoolMixin:
             text = "⚠ 보내는 중 오류가 나서 멈췄습니다. PC 의 쿨메신저 창을 확인해 주세요."
         self.reply(cid, text)
         return text
+
+    # ---- 쿨메신저가 접근성 옵션 없이 켜졌을 때: 다시 켜고 보내기 (0.6.125, 선생님 결정 2026-12-04) ----
+    def offer_cool_restart(self, cid, person, dialog):
+        """본문을 못 넣어 보낸 것은 없음 → 같은 쪽지로 [🔄 쿨메신저 다시 켜고 보내기]·[✖ 취소] (10분 안, 누를 때만 다시 켬)."""
+        self.dialog = {"id": secrets.token_hex(6), "kind": "cool", "restart": True, "people": [person],
+                       "title": dialog["title"], "body": dialog["body"], "reply_to": dialog.get("reply_to"),
+                       "expires": time.monotonic() + DIALOG_TTL}
+        text = ("⚠ PC 의 쿨메신저가 '접근성 옵션' 없이 켜져 있어 쪽지 본문에 글을 넣지 못했습니다. 보낸 것은 없습니다.\n"
+                "[🔄 쿨메신저 다시 켜고 보내기]를 누르면 업무 데스크가 쿨메신저를 끄고 그 옵션을 붙여 다시 켠 뒤(1~2분) "
+                "이 쪽지를 보냅니다. 쪽지 쓰기 창이 열려 있으면 다시 켜지 않습니다.")
+        self.send(text, cid, [[{"text": "🔄 쿨메신저 다시 켜고 보내기", "callback_data": f"cs:{self.dialog['id']}:r"}],
+                              [{"text": "✖ 취소", "callback_data": f"cs:{self.dialog['id']}:x"}]])
+        return text
+
+    def _cool_restart_send(self, cid, person, dialog):
+        try:
+            ok, message = (self.cool_restart or coolpower.restart_with_a11y)()
+        except Exception as e:
+            applog.exception("telegram", "쿨메신저 다시 켜기", e)
+            ok, message = False, f"쿨메신저를 다시 켜는 중 오류가 나서 멈췄습니다 ({type(e).__name__}). PC 의 쿨메신저를 확인해 주세요."
+        self.db.log(f"쿨메신저 다시 켜기(접근성 옵션, 텔레그램): {message}", "info" if ok else "warn")
+        if not ok:
+            text = f"⚠ {message}\n쪽지는 보내지 않았습니다."
+            self.reply(cid, text)
+            return text
+        self.reply(cid, f"{message} 이어서 쪽지를 보냅니다…")
+        return self._cool_send(cid, person, dialog, retried=True)
 
     # ---- 화면 잠금 중 쪽지: 보낼 대기 (0.6.28, 선생님 결정 2026-11-27) ----
     def cool_locked(self):
@@ -347,6 +386,13 @@ class CoolMixin:
                 return len(self.cool_queue)
             text = (f"⚠ {q['at']} 에 대기해 둔 쪽지({who} 님께)를 {q['tries']}번 해 봐도 보내지 못해 그만두었습니다: {e}\n"
                     "PC 앞에서 쿨메신저 창이 보이는지 확인한 뒤 다시 보내 주세요.")
+        except coolsend.A11yOff:   # 0.6.125 대기 쪽지도 [🔄 쿨메신저 다시 켜고 보내기]로
+            with self.cool_queue_lock:
+                if q in self.cool_queue:
+                    self.cool_queue.remove(q)
+                left = len(self.cool_queue)
+            self.offer_cool_restart(q["cid"], q["person"], q)
+            return left
         except coolsend.SendError as e:
             text = f"⚠ {q['at']} 에 대기해 둔 쪽지({who} 님께)를 보내지 못했습니다: {e}"
             if e.left_open:

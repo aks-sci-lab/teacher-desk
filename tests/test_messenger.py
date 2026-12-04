@@ -63,6 +63,35 @@ class MessengerApiTests(unittest.TestCase):
                                                        "title": "회의"})
         self.assertIn("열어 두었습니다", str(e.exception))
 
+    def test_compose_body_accessibility_off(self):
+        """0.6.125: 본문을 넣으려다 쿨메신저 접근성이 꺼져 있으면 423 (화면이 [🔄 쿨메신저 다시 켜기]를 보여 줌)."""
+        from desk import coolwin
+        messenger.messenger_people_refresh(self.app, {}, {})
+
+        def no_body(compose, body):
+            raise coolwin.A11yOff(coolwin.A11Y_TEXT, left_open=True)
+        self.ui.paste_body = no_body
+        with self.assertRaises(ApiError) as e:
+            messenger.messenger_compose(self.app, {}, {"people": [{"label": "(이하늘)2345(2-3, 담임)", "dept": "2학년"}],
+                                                       "body": "내용"})
+        self.assertEqual(e.exception.status, 423)
+        self.assertEqual(self.ui.open, [])   # 본문이 빈 이 앱의 창은 닫아 둠
+
+    def test_restart_route(self):
+        calls = []
+        messenger.RESTART = lambda: calls.append(1) or (True, "🔄 다시 켰습니다.")
+        try:
+            self.assertEqual(messenger.cool_restart(self.app, {}, {}), {"text": "🔄 다시 켰습니다."})
+            messenger.RESTART = lambda: (False, "쪽지 쓰기 창이 열려 있어 다시 켜지 않았습니다.")
+            with self.assertRaises(ApiError) as e:
+                messenger.cool_restart(self.app, {}, {})
+            self.assertEqual(e.exception.status, 409)
+        finally:
+            messenger.RESTART = None
+        self.assertEqual(calls, [1])
+        logs = [row["message"] for row in self.env.db.query("SELECT message FROM logs")]
+        self.assertTrue(any("다시 켜기" in m for m in logs))
+
     def test_view_registered_in_menu(self):
         from pathlib import Path
         root = Path(__file__).resolve().parent.parent / "web"
