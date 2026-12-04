@@ -1,4 +1,4 @@
-// 수행평가 작업대 블록 JSON 도우미(web/js/views/evalwb-sheet.js) 시험 (0.6.143, D3)
+// 수행평가 작업대 블록 JSON 도우미(web/js/views/evalwb-sheet.js) 시험 (0.6.144, D3)
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { blockCount, checkSheet, circled, isEmptySheet, moveAct, removeElement, totalPoints } from '../web/js/views/evalwb-sheet.js';

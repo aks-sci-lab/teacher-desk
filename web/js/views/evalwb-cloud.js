@@ -1,4 +1,4 @@
-// 수행평가 작업대 ③ 열기 · ④ 응시 (0.6.143, D3): 평가 올리기(인증코드 자리 만들기) → 학생에게 열기/닫기 → 답 받아 오기.
+// 수행평가 작업대 ③ 열기 · ④ 응시 (0.6.144, D3): 평가 올리기(인증코드 자리 만들기) → 학생에게 열기/닫기 → 답 받아 오기.
 // 동작은 서버(desk/api/evalwb.py 의 publish, desk/api/evalcloud.py 의 open·close·pull). 자리표·이름 짝·QR 쪽지는 D4.
 import { api } from '../api.js';
 import { el, toast, guarded, modal } from '../ui.js';

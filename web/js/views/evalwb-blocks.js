@@ -1,4 +1,4 @@
-// 수행평가 작업대 ② 만들기: 블록 목록(끌어서 순서 바꾸기, 누르면 고치기 팝업)과 블록 고치기·더하기 팝업 (0.6.143, D3)
+// 수행평가 작업대 ② 만들기: 블록 목록(끌어서 순서 바꾸기, 누르면 고치기 팝업)과 블록 고치기·더하기 팝업 (0.6.144, D3)
 // 블록 모양은 학생 페이지(pass/eval/js/sheet.js)와 같음: pages → acts(활동 카드) → items(블록). 카드 하나 = 활동 하나.
 import { el, modal } from '../ui.js';
 import { circled, moveAct } from './evalwb-sheet.js';

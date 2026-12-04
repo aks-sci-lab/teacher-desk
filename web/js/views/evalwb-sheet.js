@@ -1,4 +1,4 @@
-// 수행평가 작업대의 블록 JSON 도우미 (0.6.143, D3) — 화면(document)을 쓰지 않아 node 로 시험함(tests/evalwb.test.mjs).
+// 수행평가 작업대의 블록 JSON 도우미 (0.6.144, D3) — 화면(document)을 쓰지 않아 node 로 시험함(tests/evalwb.test.mjs).
 const CIRCLED = '①②③④⑤⑥⑦⑧⑨⑩⑪⑫⑬⑭⑮⑯⑰⑱⑲⑳';
 export const circled = n => CIRCLED[n - 1] || `(${n})`;
 export const cloneSheet = s => JSON.parse(JSON.stringify(s));

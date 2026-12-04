@@ -202,6 +202,14 @@ def ai_chat_extract_path(app, q, body):
 
 
 
+def _menu_param(v):
+    """메뉴 id (0.6.142): 'messenger' 같은 영문 소문자·'-' 만, '' 또는 'general' 은 일반 대화, 없거나 이상하면 None.
+    (주소 뒤 ?menu= 처럼 빈 값은 서버가 버리므로 화면은 일반 대화를 'general' 로 보냄)"""
+    if v == "general":
+        return ""
+    return v if isinstance(v, str) and re.fullmatch(r"[a-z-]{0,30}", v) else None
+
+
 @api("POST", "/api/ai/chat")
 def ai_chat(app, q, body):
     """오른쪽 AI 채팅창의 '지금 화면 같이 보내기'·첨부 파일 참고 (0.6.33 · 0.6.68): 업무자료 AI 로만, 학생 이름 가림."""
@@ -240,6 +248,11 @@ def ai_chat(app, q, body):
             kw["attachments"] = attachments
         if form_meta:
             kw["form_meta"] = form_meta
+        info = {}
+        menu = _menu_param(body.get("menu"))
+        if menu is not None:   # 0.6.142 메뉴별 대화: 다른 메뉴 대화 중 관계있는 것만 골라 붙임
+            conv = body.get("conv") if isinstance(body.get("conv"), str) else ""
+            kw.update(menu=menu, conv=conv if re.fullmatch(r"[A-Za-z0-9_-]{0,40}", conv) else "", info=info)
         text, model, paths = sidechat.ask(app.db, app.config, question, screen, view, history, **kw)
     except ai.AIError as e:
         raise ApiError(400, str(e)) from e
@@ -250,6 +263,8 @@ def ai_chat(app, q, body):
     if form_meta:
         text, form_fill = sidechat.extract_form_fill(text, form_meta)
     out = {"text": text, "model": model, "sources": filetags.brief_sources(app.db, paths)}
+    if info.get("cross"):
+        out["cross"] = info["cross"]
     if form_fill:
         out["form_fill"] = form_fill
     return out
@@ -351,7 +366,10 @@ def ai_chat_log(app, q, body):
     has_doc = "doc_key" in q
     doc_key = (q.get("doc_key") or "")[:400] if has_doc else None
     tag_path = (q.get("tag_path") or "")[:400] or None
-    convs = sidechat.conversations(app.db, doc_key=doc_key)
+    menu = _menu_param(q.get("menu")) if "menu" in q else None
+    if menu is not None:
+        doc_key, has_doc = "", False   # 메뉴 대화 (문서 아님)
+    convs = sidechat.conversations(app.db, doc_key=doc_key, menu=menu)
     conv = q.get("conv") or (convs[0]["conv"] if convs else "")
     need(len(conv) <= 40, "대화 번호가 잘못되었습니다")
     out = {"save": bool(app.config["ai_chat_save"]), "convs": convs, "conv": conv,
@@ -374,7 +392,7 @@ def ai_chat_log_add(app, q, body):
     doc_title = text_field(body.get("doc_title"), "문서 이름", 120)
     sidechat.save_turn(app.db, conv, text_field(body.get("q"), "질문", 4000), text_field(body.get("a"), "답", 20000),
                        body.get("screen") is True, text_field(body.get("note"), "메모", 300), kind,
-                       doc_key=doc_key, doc_title=doc_title)
+                       doc_key=doc_key, doc_title=doc_title, menu=_menu_param(body.get("menu")) or "")
     return {"saved": True}
 
 
@@ -398,8 +416,11 @@ def ai_chat_log_clear(app, q, body):
     has_doc = "doc_key" in q
     doc_key = (q.get("doc_key") or "")[:400] if has_doc else None
     need(conv is None or len(conv) <= 40, "대화 번호가 잘못되었습니다")
-    sidechat.clear_log(app.db, conv=conv, doc_key=doc_key)
-    app.db.log("AI 채팅 기록 지움" + ("" if conv or has_doc else " (모두)"))
+    menu = _menu_param(q.get("menu")) if "menu" in q else None
+    if menu is not None:
+        doc_key = ""
+    sidechat.clear_log(app.db, conv=conv, doc_key=doc_key, menu=menu)
+    app.db.log("AI 채팅 기록 지움" + ("" if conv or has_doc or menu is not None else " (모두)"))
     return {"ok": True}
 
 

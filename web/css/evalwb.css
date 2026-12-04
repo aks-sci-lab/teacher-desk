@@ -1,4 +1,4 @@
-/* [평가] 단계 띠 + 수행평가 작업대 (0.6.143, D3) — 밝은 카드형, 15.6인치(FHD 125~150%)·24인치에서 가로 스크롤 없이 */
+/* [평가] 단계 띠 + 수행평가 작업대 (0.6.144, D3) — 밝은 카드형, 15.6인치(FHD 125~150%)·24인치에서 가로 스크롤 없이 */
 .exam-band { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; padding: 8px 12px; background: var(--surface); border-bottom: 1px solid var(--line); flex: none; }
 .exam-step { min-height: 36px; border: 1px solid var(--line-strong); border-radius: 10px; background: var(--surface); color: var(--ink); font: inherit; font-weight: 600; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 0 8px; }
 .exam-step:hover { border-color: var(--accent); color: var(--accent); }

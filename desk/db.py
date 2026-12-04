@@ -256,7 +256,7 @@ CREATE TABLE IF NOT EXISTS eval_cloud (
     pulled_at TEXT
 );
 
--- 0.6.143 수행평가 작업대(D3): 만드는 중인 평가(블록 JSON + 채점 기준표). 올리면 eval_id 로 eval_cloud 와 이어짐
+-- 0.6.144 수행평가 작업대(D3): 만드는 중인 평가(블록 JSON + 채점 기준표). 올리면 eval_id 로 eval_cloud 와 이어짐
 CREATE TABLE IF NOT EXISTS eval_draft (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     title TEXT NOT NULL,

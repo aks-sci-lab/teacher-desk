@@ -1,4 +1,4 @@
-// 수행평가 작업대 학생 화면 미리보기 (0.6.143, D3): 데스크 화면(같은 주소)이 postMessage 로 블록 JSON 을 보내면 학생 페이지와 똑같이 그림.
+// 수행평가 작업대 학생 화면 미리보기 (0.6.144, D3): 데스크 화면(같은 주소)이 postMessage 로 블록 JSON 을 보내면 학생 페이지와 똑같이 그림.
 // AI 질문은 가짜 힌트, 제출은 아무 데도 안 보냄. 블록을 두 번 누르면 작업대에 '이 블록 고치기'를 알림.
 import { normalizeSheet } from '/pass/eval/js/sheet.js';
 import { mountSheet } from '/pass/eval/js/render.js';
