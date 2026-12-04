@@ -1,4 +1,4 @@
-"""0.6.123 평가 앱(EvalAI) AI 연결: 두 번째 문의 'CLI 중계' 주소 · 데스크 설정 AI 로 보내기 (가짜 CLI·API)."""
+"""0.6.125 평가 앱(EvalAI) AI 연결: 두 번째 문의 'CLI 중계' 주소 · 데스크 설정 AI 로 보내기 (가짜 CLI·API)."""
 
 import base64
 import http.client

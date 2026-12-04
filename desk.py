@@ -135,7 +135,7 @@ def run(args, config, db):
         print(f"{config['port']}번 포트를 쓸 수 없습니다. 업무 데스크가 이미 켜져 있는지 확인하세요.")
         return 1
     app.shutdown = httpd.shutdown
-    exam_httpd = examgate.start(config["port"], log=db.log, config=config)   # 0.6.121 평가 앱 전용 두 번째 문(포트+1), 0.6.122 AI 연결
+    exam_httpd = examgate.start(config["port"], log=db.log, config=config)   # 0.6.124 평가 앱 전용 두 번째 문(포트+1), 0.6.122 AI 연결
     app.update_checker = updater.Checker(VERSION, APP_DIR, on_new=bot.notify_update)
     bot.updates = types.SimpleNamespace(   # 텔레그램에서 새 버전 확인·업데이트 (같은 검사·같은 순서)
         state=app.update_checker.state, check=app.update_checker.check,

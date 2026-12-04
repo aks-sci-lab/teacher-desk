@@ -1,4 +1,4 @@
-"""수행평가 채점 앱(EvalAI, aks-sci-lab/exam_manage)의 화면을 web/exam/ 에 가져오는 도구 (0.6.121).
+"""수행평가 채점 앱(EvalAI, aks-sci-lab/exam_manage)의 화면을 web/exam/ 에 가져오는 도구 (0.6.124).
 
 사용법:
   python tools/sync_exam.py /경로/exam_manage

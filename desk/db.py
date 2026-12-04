@@ -231,6 +231,13 @@ CREATE TABLE IF NOT EXISTS school_edit_log (
     note TEXT                        -- 고친 이유 (선택)
 );
 
+CREATE TABLE IF NOT EXISTS cool_people (   -- 0.6.115 메신저 주소록: 켜진 쿨메신저 조직도를 읽어 둔 것 (읽기만 한 사본)
+    pos INTEGER PRIMARY KEY,          -- 조직도 차례
+    label TEXT NOT NULL,              -- 조직도 글 '(이름)내선(메모)'
+    dept TEXT NOT NULL,               -- 바로 위 부서
+    name TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS logs (
     id INTEGER PRIMARY KEY,
     at TEXT NOT NULL,
