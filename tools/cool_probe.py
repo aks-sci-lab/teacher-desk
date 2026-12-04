@@ -7,6 +7,8 @@
 앱이 쓸 코드(desk/coolcompose.py)를 그대로 불러 하나씩 해 보고, 된 것·안 된 것만 data\\cool_messenger_probe.json 에 적습니다.
 - [보내기]는 절대 누르지 않습니다. 연 쪽지 창은 선생님이 눈으로 본 뒤 Enter 를 치면 [닫기]로 닫습니다.
 - 파일에는 이름·제목·쪽지 내용·조직도 글자·파일 이름이 없습니다 (개수·창 종류·번호·예/아니오만).
+- (2026-12-04 첫 원격 점검에서 쿨메신저가 꺼진 뒤) 열려 있던 쓰기 창을 못 닫으면 더 누르지 않고 남은 단계를 건너뜀.
+  단계마다 쿨메신저가 아직 켜져 있는지 보고, 꺼졌으면 거기서 멈춤. 시작할 때 쿨메신저 창 모양(번호·종류만)을 적어 둠.
 
 해 보는 것
 1. 조직도 읽기: 사람 수·단계 수 (접힌 부서 안 사람까지 읽히는지는 선생님이 수를 보고 답함)
@@ -69,6 +71,19 @@ class ProbeUI(coolcompose.ComposeUI):
         pt = winui.list_item_point(lv, i) if lv else None
         return bool(pt) and winui.post_click(lv, *pt, double=True)
 
+    def window_shapes(self):
+        """보이는 쿨메신저 창마다 어떤 번호가 있는지 (글자 없이). 쓰기 창을 잘못 알아보는지 보려고."""
+        ids, out = self.ids, []
+        for h in winui.top_windows(EXE):
+            def has(cid, only_visible=False):
+                c = winui.item(h, cid)
+                return bool(c) and (not only_visible or winui.is_visible(c))
+            out.append({"class": winui.class_name(h), "compose": self.is_compose(h),
+                        "send": has(ids["send"]), "send_visible": has(ids["send"], True),
+                        "close_visible": has(ids["close"], True), "title": has(ids["title"]),
+                        "tree": has(ids["tree"]), "list": has(ids["list"])})
+        return out[:20]
+
     def close_other(self, h):
         """쪽지 보기 창 등 쓰는 글이 없는 창 닫기 (쓰기 창이면 [닫기])."""
         if winui.item(h, self.ids["send"]):
@@ -91,12 +106,22 @@ class Probe:
         self.root, self.ask, self.say, self.wait = Path(root), ask, say, wait
         self.me = self.other = self.memo = None
         self.pre_managers = set()
+        self.step_before = set()   # 단계 시작 때 열려 있던 쓰기 창 (정리할 때 이것은 다시 누르지 않음)
+        self.halt = None           # 남은 단계를 건너뛰는 까닭
         self.result = {"tool": "cool_diag 메신저", "auto": auto, "made": datetime.now().strftime("%Y-%m-%d %H:%M"),
                        "desk_version": VERSION, "steps": {}}
 
     # ---- 공통 ----
     def step(self, key, title, fn):
         self.say(f"\n[{title}]")
+        if self.halt:
+            self.result["steps"][key] = {"ok": False, "skip": self.halt}
+            self.say(f"  ⏭ 건너뜀 — {self.halt}")
+            return self.result["steps"][key]
+        try:
+            self.step_before = set(self.ui.compose_windows())
+        except Exception:
+            self.step_before = set()
         try:
             info = fn() or {}
             info.setdefault("ok", True)
@@ -106,6 +131,13 @@ class Probe:
             info = {"ok": False, "error": type(e).__name__}
         finally:
             self.tidy()
+        if "닫지 못했습니다" in (info.get("stop") or ""):
+            self.halt = "열려 있던 쪽지 창을 닫지 못해 더 누르지 않고 멈춤"
+        try:
+            self.ui.main_window()
+        except Exception:   # 쿨메신저가 꺼졌거나 로그인 화면 → 더 하지 않음
+            info["coolmessenger_gone"] = True
+            self.halt = "쿨메신저가 꺼져 멈춤"
         self.result["steps"][key] = info
         self.say("  " + ("✅ 됨" if info["ok"] else "❌ " + (info.get("stop") or info.get("error") or "안 됨"))
                  + (f" — {info['skip']}" if info.get("skip") else ""))
@@ -128,10 +160,12 @@ class Probe:
         return self.yes(f"  쿨메신저 쪽지 창에 {what} 보이나요? 확인 뒤 답하면 [보내기] 없이 닫습니다.")
 
     def tidy(self):
-        """이번 단계에서 열린 쓰기 창은 [닫기]로 (보내지 않음), 점검 중에 열린 메시지관리함도 닫음 (먼저 열려 있던 것은 그대로)."""
+        """이번 단계에서 열린 쓰기 창은 [닫기]로 (보내지 않음), 점검 중에 열린 메시지관리함도 닫음 (먼저 열려 있던 것은 그대로).
+        단계 시작 때 이미 있던 창은 fill 이 한 번 닫아 보므로 여기서 또 누르지 않음."""
         try:
             for h in self.ui.compose_windows():
-                self.ui.close_compose(h)
+                if h not in self.step_before:
+                    self.ui.close_compose(h)
             for h in self.ui.managers():
                 if h not in self.pre_managers:
                     self.ui.close_manager(h)
@@ -284,6 +318,10 @@ class Probe:
             self.say("그만두었습니다. 바뀐 것은 없습니다.")
             return 1
         self.pre_managers = set(self.ui.managers())
+        try:
+            self.result["windows_at_start"] = self.ui.window_shapes()
+        except Exception as e:   # 기록만 못 함
+            self.result["windows_at_start"] = type(e).__name__
         self.step("tree", "1/5 조직도 읽기", self.s_tree)
         self.step("compose", "2/5 나에게 쓰기 창 + 제목·내용·첨부", self.s_compose)
         self.step("second", "3/5 둘째 받는 사람 넣기", self.s_second)

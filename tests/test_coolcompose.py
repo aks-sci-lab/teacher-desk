@@ -8,8 +8,9 @@ import tempfile
 import unittest
 from collections import Counter
 from pathlib import Path
+from unittest import mock
 
-from desk import coolcompose, coolsend
+from desk import coolcompose, coolsend, coolwin, winui
 from tests.test_coolsend import FakeAttachUI
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -122,6 +123,71 @@ class FakeComposeUI(FakeAttachUI):
     def close_other(self, h):
         self.top.discard(h)
         return True
+
+    def window_shapes(self):
+        return [{"class": "#32770", "compose": True} for _ in self.open]
+
+
+class ComposeDetectTests(unittest.TestCase):
+    """2026-12-04 학교 PC 점검에서 쿨메신저가 꺼짐: 쓰기 창이 아닌 창에 [닫기] 신호를 보내지 않게.
+    가짜 창 표: 창 → {번호: (종류, 보임)}."""
+
+    WINDOWS = {
+        1: {3013: ("SysTreeView32", True), 3249: ("Button", False), 1440: ("Button", True)},          # 메인 창
+        2: {3195: ("SysListView32", True), 3249: ("Button", True), 1440: ("Button", True),
+            4362: ("Edit", True)},                                                                  # 관리함
+        3: {3249: ("Button", False), 1440: ("Button", True), 4362: ("Edit", True)},                 # 보내기 숨은 창
+        4: {3249: ("Button", True), 1440: ("Button", True), 4362: ("Edit", True)},                  # 진짜 쓰기 창
+    }
+
+    def setUp(self):
+        self.pressed = []
+        self.texts = {}
+        kids = {}
+        for w, ctrls in self.WINDOWS.items():
+            for cid, (kind, vis) in ctrls.items():
+                kids[(w, cid)] = (w * 10000 + cid, kind, vis)
+        self.kids = kids
+        by_handle = {h: (kind, vis) for h, kind, vis in kids.values()}
+        patches = [
+            mock.patch.object(winui, "top_windows", lambda exe, visible_only=True: list(self.WINDOWS)),
+            mock.patch.object(winui, "item", lambda w, cid: kids.get((w, cid), (None,))[0]),
+            mock.patch.object(winui, "class_name", lambda h: by_handle.get(h, ("#32770",))[0]),
+            mock.patch.object(winui, "is_visible", lambda h: by_handle.get(h, (None, True))[1]),
+            mock.patch.object(winui, "is_window", lambda h: True),
+            mock.patch.object(winui, "post_button", lambda w, b: self.pressed.append((w, b)) or True),
+            mock.patch.object(winui, "text", lambda h: self.texts.get(h, "")),
+            mock.patch.object(winui, "children", lambda w: [h for (ww, _), (h, _, _) in kids.items() if ww == w]),
+            mock.patch.object(winui, "user32", mock.Mock(IsWindowEnabled=lambda h: True), create=True),
+        ]
+        for p in patches:
+            p.start()
+            self.addCleanup(p.stop)
+        self.ui = coolwin.WinUI()
+
+    def test_only_real_compose_window(self):
+        self.assertEqual(self.ui.compose_windows(), [4])
+        self.assertEqual([w for w in self.WINDOWS if self.ui.is_compose(w)], [4])
+
+    def test_never_presses_close_on_other_windows(self):
+        for w in (1, 2, 3):
+            self.assertFalse(self.ui.close_compose(w))
+        self.assertEqual(self.pressed, [])
+
+    def test_presses_close_on_real_compose(self):
+        with mock.patch.object(winui, "is_window", lambda h: not self.pressed):
+            self.assertTrue(self.ui.close_compose(4))
+        self.assertEqual(self.pressed, [(4, 41440)])
+
+    def test_confirm_dialog_needs_close_words(self):
+        self.kids[(7, coolwin.CONFIRM_OK)] = (75025, "Button", True)
+        self.kids[(7, 65535)] = (70001, "Static", True)
+        self.texts[7] = "쿨메신저"
+        self.texts[70001] = "종료하시겠습니까?"
+        self.assertFalse(self.ui._asks_close(7))
+        self.texts[70001] = "이 창을 닫으시겠습니까?"
+        self.assertTrue(self.ui._asks_close(7))
+        self.assertFalse(self.ui._asks_close(4))   # [확인] 5025 가 없는 창
 
 
 class FillTests(unittest.TestCase):
@@ -344,6 +410,23 @@ class ProbeTests(unittest.TestCase):
         for word in ("김가온", "이하늘", "협의회"):
             self.assertNotIn(word, text)
             self.assertFalse(any(word in line for line in said))
+
+    def test_stops_when_old_window_wont_close(self):
+        """열려 있던 창을 못 닫으면 한 번만 눌러 보고 남은 단계는 건너뜀 (2026-12-04 쿨메신저가 꺼진 일 뒤)."""
+        ui = FakeComposeUI()
+        ui.open.append(99)
+        ui.fail.add("close")
+        probe = self.mod.Probe(ui=ui, root=self.tmp.name, ask=lambda q: self.fail("물으면 안 됨"), say=lambda t: None,
+                               wait=0, auto=True)
+        self.assertEqual(probe.run(), 0)
+        steps = probe.result["steps"]
+        self.assertTrue(steps["tree"]["ok"])
+        self.assertIn("닫지 못했습니다", steps["compose"]["stop"])
+        for key in ("second", "reply", "show"):
+            self.assertIn("skip", steps[key])
+        self.assertEqual(ui.calls.count(("close", 99)), 1)
+        self.assertEqual(ui.sent, [])
+        self.assertIsInstance(probe.result["windows_at_start"], list)
 
     def test_diag_dispatch(self):
         src = (ROOT / "tools" / "cool_diag.py").read_text(encoding="utf-8")

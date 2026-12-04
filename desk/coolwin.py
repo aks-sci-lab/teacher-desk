@@ -206,8 +206,23 @@ class WinUI:
             raise Mismatch(mismatch_text([f"{self.profile().describe()}: 메인 창에서 조직도({ids['tree']})를 찾지 못함"]))
         raise SendError("쿨메신저가 켜져 있지 않거나 로그인 전입니다. 쿨메신저를 켜고 로그인해 주세요.")
 
+    def is_compose(self, window):
+        """진짜 쪽지 쓰기 창인지 (0.6.115 학교 PC 점검에서 쿨메신저가 꺼진 뒤 좁힘).
+        예전에는 보내기 번호(3249)가 숨은 칸에라도 있으면 쓰기 창으로 봤음 → 다른 쿨메신저 창에 [닫기] 신호를 보낼 수 있었음.
+        이제는 ① 보내기·닫기 단추와 제목 칸이 표의 종류대로 **보이고** ② 조직도(메인 창)·쪽지 목록(관리함)이 없는 창만."""
+        ids = self.ids
+        for cid, kind in ((ids["send"], "Button"), (ids["close"], "Button"), (ids["title"], "Edit")):
+            c = winui.item(window, cid)
+            if not c or winui.class_name(c) != kind or not winui.is_visible(c):
+                return False
+        for cid, kind in ((ids["tree"], "SysTreeView32"), (ids["list"], "SysListView32")):
+            c = winui.item(window, cid)
+            if c and winui.class_name(c) == kind:
+                return False
+        return True
+
     def compose_windows(self):
-        return [h for h in winui.top_windows(EXE) if winui.item(h, self.ids["send"])]
+        return [h for h in winui.top_windows(EXE) if self.is_compose(h)]
 
     def people(self, main):
         """조직도의 사람 [(핸들, 글, 부서 글)] — 아래 항목이 없는 것을 사람으로 봄."""
@@ -285,8 +300,18 @@ class WinUI:
             return False
         return winui.post_button(window, button)
 
+    def _asks_close(self, window):
+        """'이 창을 닫으시겠습니까?' 확인 창인지 (창 제목이나 안쪽 글에 '닫으시겠', [확인] 5025 가 있음)."""
+        if not winui.item(window, CONFIRM_OK):
+            return False
+        texts = [winui.text(window)] + [winui.text(c) for c in winui.children(window)[:30]]
+        return any("닫으시겠" in t for t in texts)
+
     def close_compose(self, compose):
-        """열려 있던 쪽지 창을 [닫기](1440)로 닫음 (선생님 결정 2026-11-17: 열려 있으면 닫고 보냄). 닫혔으면 True."""
+        """열려 있던 쪽지 창을 [닫기](1440)로 닫음 (선생님 결정 2026-11-17: 열려 있으면 닫고 보냄). 닫혔으면 True.
+        누르기 바로 전에 진짜 쓰기 창인지 다시 봄(아니면 누르지 않음). 확인 창이 떠도 그 글이 '닫으시겠'일 때만 [확인]."""
+        if not self.is_compose(compose):
+            return False
         before = set(winui.top_windows(EXE))
         if not self._press(compose, self.ids["close"]):
             return False
@@ -294,8 +319,8 @@ class WinUI:
         while time.monotonic() < end:
             if not winui.is_window(compose) or not winui.is_visible(compose):
                 return True
-            for h in winui.top_windows(EXE):   # '이 창을 닫으시겠습니까?' → [확인]
-                if h not in before and "닫으시겠" in winui.text(h) and winui.item(h, CONFIRM_OK):
+            for h in winui.top_windows(EXE):
+                if h not in before and self._asks_close(h):
                     winui.post_button(h, winui.item(h, CONFIRM_OK))
                     before.add(h)
             time.sleep(0.2)
