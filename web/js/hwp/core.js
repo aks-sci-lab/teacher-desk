@@ -285,6 +285,8 @@ function plainTable(doc, s) {
     return t;
 }
 
+const WRAPS = ['Square', 'TopAndBottom', 'BehindText', 'InFrontOfText'];
+
 export const TABLE = {
     rowBelow(doc, s) { const [a, b, c] = plainTable(doc, s); return check(doc.insertTableRow(a, b, c, s.row, true)); },
     deleteRow(doc, s) { const [a, b, c] = plainTable(doc, s); return check(doc.deleteTableRow(a, b, c, s.row)); },
@@ -317,6 +319,21 @@ export const TABLE = {
         return check(doc.resizeTableCells(a, b, c, J([...left.map(k => ({ cellIdx: k.cellIdx, widthDelta: d })),
             ...right.map(k => ({ cellIdx: k.cellIdx, widthDelta: -d }))])));
     },
+    // 0.6.116 (선생님 "셀 내부 세로정렬을 위 가운데 아래로 정할 수 있게해"): 고른 칸의 세로 정렬. 엔진 값 0 위 · 1 가운데 · 2 아래
+    // 칸이 다음 쪽으로 이어질 때 '가운데'면 엔진이 이어진 부분의 글·커서를 그 쪽 칸 한가운데에 둠 → '위' 로 바꾸면 칸 맨 위부터
+    cellVAlign(doc, s) {
+        if (s?.table == null || !Number.isInteger(s.cellBox?.cellIdx)) return null;
+        const [a, b, c] = s.table.split('|').map(Number);
+        try { return JSON.parse(doc.getCellProperties(a, b, c, s.cellBox.cellIdx)).verticalAlign ?? null; } catch { return null; }
+    },
+    setVAlign(doc, s, v) {
+        const [a, b, c] = needTable(s);
+        const i = s.cellBox?.cellIdx;
+        if (!Number.isInteger(i)) throw new Error('이 칸은 세로 정렬을 바꿀 수 없어요 (표 속 표는 아직 안 됩니다)');
+        if (![0, 1, 2].includes(v)) throw new Error('세로 정렬은 위·가운데·아래 중 하나예요');
+        if (TABLE.cellVAlign(doc, s) === v) return null;
+        return check(doc.setCellProperties(a, b, c, i, J({ verticalAlign: v })));
+    },
     newTable(doc, s, rows = 3, cols = 3) {
         if (s.kind !== 'para') throw new Error('본문 줄을 누른 뒤 표를 넣으세요 (그 줄 끝에 생깁니다)');
         return check(doc.createTable(s.sec, s.para, doc.getParagraphLength(s.sec, s.para), rows, cols));
@@ -341,14 +358,19 @@ function findPic(doc, page, ref) {
 
 // 표 칸 그림을 화면 자리 (tx, ty) 에 놓기: 칸 그림 기준(가로 칸·세로 칸 문단)을 px 로 바로 알 수 없어서
 // 한 번 놓고 실제 그려진 자리와의 차이만큼 고치기를 몇 번 (엔진이 칸 안으로 맞추면 더 못 가니 멈춤)
+// 0.6.116 (선생님 "그림이 문자가 있는 영역을 전혀 침범 못해"): 엔진이 칸 그림에 주는 기본은 '어울림'(Square)·쪽 안 제한·겹침 안 됨이라
+// 글이 있는 줄 위로는 못 올라감(위로 175px 끌어도 0px). 칸 안 '어울림·자리 차지'는 엔진이 글을 비켜 그리지도 못하고 그림만 칸 맨 위로 튐
+// → 칸 안에서 옮길 땐 '글 앞으로'(원래 '글 뒤로'면 그대로) + 제한 풀기 → 놓은 자리 그대로, 글은 그대로
 function placeInCell(doc, page, ref, tx, ty) {
     let now = findPic(doc, page, ref);
+    let wrap = 'InFrontOfText';
+    try { if (now && PIC.props(doc, now).textWrap === 'BehindText' && !PIC.props(doc, now).treatAsChar) wrap = 'BehindText'; } catch { /* 모르면 글 앞으로 */ }
     for (let i = 0; i < 4 && now; i++) {
         const ex = tx - now.x, ey = ty - now.y;
         if (Math.abs(ex) < 0.5 && Math.abs(ey) < 0.5) break;
         const cur = PIC.props(doc, now);
         check(doc.setCellPicturePropertiesByPath(now.sec, now.parentPara, J(now.cellPath), now.ctrl, J({
-            treatAsChar: false,
+            treatAsChar: false, textWrap: wrap, restrictInPage: false, allowOverlap: true,
             horzOffset: Math.round((cur.horzOffset || 0) + ex * PX_TO_HWPUNIT),
             vertOffset: Math.round((cur.vertOffset || 0) + ey * PX_TO_HWPUNIT),
         })));
@@ -400,7 +422,7 @@ function toBodyOnPage(doc, src, page, x, y, slots) {
     const put = (c, from) => {
         const r = check(doc.relocateFloatingPicture(...from, c.sec, c.para, 0, '[]', Math.round(x * PX_TO_HWPUNIT), Math.round(y * PX_TO_HWPUNIT)));
         ref = { sec: r.sec ?? c.sec, para: r.paraIdx, ctrl: r.controlIdx, inCell: false };
-        check(doc.setPictureProperties(ref.sec, ref.para, ref.ctrl, J(PIC.floatProps(doc, ref, x, y))));
+        check(doc.setPictureProperties(ref.sec, ref.para, ref.ctrl, J(PIC.floatProps(doc, ref, x, y, from[2] === '[]'))));
         const hit = findPic(doc, page, ref);
         return hit && Math.abs(hit.x - x) < 1.5 && Math.abs(hit.y - y) < 1.5 ? hit : null;
     };
@@ -502,7 +524,7 @@ export const PIC = {
         if (!pic || (Math.abs(dxPx) < 0.5 && Math.abs(dyPx) < 0.5)) return null;
         const { x, y } = PIC.clampToPage(pic, pic.x + dxPx, pic.y + dyPx, pageInfo);
         if (!pic.inCell) {
-            check(doc.setPictureProperties(pic.sec, pic.para, pic.ctrl, J(PIC.floatProps(doc, pic, x, y))));
+            check(doc.setPictureProperties(pic.sec, pic.para, pic.ctrl, J(PIC.floatProps(doc, pic, x, y, true))));
             return { ok: true, where: 'page', picKey: findPic(doc, pic.page, pic)?.key ?? pic.key };
         }
         if (!slots) { try { slots = pageSlots(doc, pic.page); } catch { slots = []; } }
@@ -599,9 +621,15 @@ export const PIC = {
         return { x: clampIn(x, 0, maxX), y: clampIn(y, 0, maxY) };
     },
     // 쪽 위 자유 배치 속성. 글자 배치는 '글 앞으로'(글이 그림을 피해 밀리지 않음). 원래 '글 뒤로'였던 그림(배경·워터마크)만 그대로 둠
-    floatProps(doc, pic, x, y) {
+    // keep: 이미 떠 있던 본문 그림은 고른 배치(어울림·자리 차지 등)를 그대로 (0.6.116 [배치] 메뉴로 고른 것을 끌어도 안 바뀌게).
+    //       글자처럼 붙어 있던 그림은 남은 '어울림' 때문에 줄이 갈라지므로(0.6.101) 늘 '글 앞으로'
+    floatProps(doc, pic, x, y, keep = false) {
         let wrap = 'InFrontOfText';
-        try { if (PIC.props(doc, pic).textWrap === 'BehindText') wrap = 'BehindText'; } catch { /* 모르면 글 앞으로 */ }
+        try {
+            const p = PIC.props(doc, pic);
+            if (p.textWrap === 'BehindText') wrap = 'BehindText';
+            else if (keep && !p.treatAsChar && WRAPS.includes(p.textWrap)) wrap = p.textWrap;
+        } catch { /* 모르면 글 앞으로 */ }
         return {
             treatAsChar: false, horzRelTo: 'Paper', vertRelTo: 'Paper', horzAlign: 'Left', vertAlign: 'Top',
             horzOffset: Math.round(Math.max(0, x) * PX_TO_HWPUNIT), vertOffset: Math.round(Math.max(0, y) * PX_TO_HWPUNIT),
@@ -621,6 +649,40 @@ export const PIC = {
         // 글자처럼: 처음 넣을 때와 같은 '어울림' 으로 (글 앞으로 상태가 남지 않게)
         if (inline) return check(doc.setPictureProperties(pic.sec, pic.para, pic.ctrl, J({ treatAsChar: true, textWrap: 'Square' })));
         return check(doc.setPictureProperties(pic.sec, pic.para, pic.ctrl, J(PIC.floatProps(doc, pic, pic.x, pic.y))));
+    },
+    // 0.6.116 (선생님 "사진 넣는 위치가 너무 제한적이야 원래 한컴 오피스처럼"): 한글의 '본문과의 배치'
+    // 'char' 글자처럼 취급 · 'Square' 어울림 · 'TopAndBottom' 자리 차지 · 'BehindText' 글 뒤로 · 'InFrontOfText' 글 앞으로
+    wrapOf(doc, pic) {
+        try { const p = PIC.props(doc, pic); return p.treatAsChar ? 'char' : (p.textWrap || 'Square'); } catch { return null; }
+    },
+    // 표 칸 안에서는 rhwp 0.9.1 이 '어울림·자리 차지' 그림 둘레로 글을 비켜 그리지 못해(그림만 칸 맨 위로 튐) 셋만 고를 수 있게
+    wrapChoices(pic) { return pic?.inCell ? ['char', 'InFrontOfText', 'BehindText'] : ['char', ...WRAPS]; },
+    setWrap(doc, pic, mode) {
+        if (!pic) return null;
+        if (!PIC.wrapChoices(pic).includes(mode)) throw new Error('표 칸 안 그림은 글자처럼·글 앞으로·글 뒤로만 고를 수 있어요');
+        if (PIC.wrapOf(doc, pic) === mode) return null;
+        if (mode === 'char') {
+            return pic.inCell
+                ? check(doc.setCellPicturePropertiesByPath(pic.sec, pic.parentPara, J(pic.cellPath), pic.ctrl, J({ treatAsChar: true, textWrap: 'Square' })))
+                : PIC.setInline(doc, pic, true);
+        }
+        if (pic.inCell) {
+            check(doc.setCellPicturePropertiesByPath(pic.sec, pic.parentPara, J(pic.cellPath), pic.ctrl,
+                J({ treatAsChar: false, textWrap: mode, restrictInPage: false, allowOverlap: true })));
+            const hit = placeInCell(doc, pic.page, pic, pic.x, pic.y) || findPicNear(doc, pic.page, pic);   // 글자처럼에서 띄우면 칸 위로 튀므로 제자리로
+            return { ok: true, picKey: hit?.key ?? pic.key, page: hit?.page ?? pic.page };
+        }
+        // 본문: 지금 보이는 자리 그대로 띄우고 배치만 바꿈 (글자처럼이던 그림도 제자리에서 떠오름)
+        check(doc.setPictureProperties(pic.sec, pic.para, pic.ctrl, J({ ...PIC.floatProps(doc, pic, pic.x, pic.y), textWrap: mode })));
+        const hit = findPicNear(doc, pic.page, pic);
+        return { ok: true, picKey: hit?.key ?? pic.key, page: hit?.page ?? pic.page };
+    },
+    // 0.6.118 개체 속성 창: 여러 속성을 한 번에 (크기·바깥 여백·설명 등). 자리·배치는 move·setWrap 으로
+    setProps(doc, pic, props) {
+        if (!pic) return null;
+        return pic.inCell
+            ? check(doc.setCellPicturePropertiesByPath(pic.sec, pic.parentPara, J(pic.cellPath), pic.ctrl, J(props)))
+            : check(doc.setPictureProperties(pic.sec, pic.para, pic.ctrl, J(props)));
     },
     remove(doc, pic) {
         if (!pic) return null;
