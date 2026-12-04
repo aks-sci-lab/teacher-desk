@@ -1,5 +1,5 @@
 // 단축키(Alt+Shift+S) → 지금 보는 탭의 글을 업무 데스크로 보냄
-import { sendTab } from './capture.js';
+import { sendTab, resultMessage } from './capture.js';
 import { fillNow, NEIS_URL, PRACTICE_URLS } from './neis.js';
 
 function toast(tabId, text, ok) {
@@ -44,11 +44,9 @@ export async function sendActiveTab() {
             return;
         }
         const what = r.selected ? '고른 글' : '화면';
-        const msg = r.duplicate
-            ? '이미 수신함에 있는 내용입니다'
-            : `업무 데스크로 보냈습니다 (${what} ${r.chars}자 · 일정 ${r.events}건, 마감 ${r.deadlines}건)`;
+        const msg = resultMessage(r, what);
         await toast(tab.id, msg, true);
-        await badge(tab.id, r.duplicate ? '=' : '✔', '#1b7f3b');
+        await badge(tab.id, (r.rows ? !r.added : r.duplicate) ? '=' : '✔', '#1b7f3b');
     } catch (e) {
         await toast(tab.id, '보내지 못했습니다: ' + e.message, false);
         await badge(tab.id, '!', '#b3261e');

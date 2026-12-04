@@ -231,6 +231,7 @@ test('inspectNeisStructure 는 eXBuilder6·그리드·보안 힌트를 감지하
     assert.equal(diag.grids[0].visibleRows, 1);
     assert.equal(diag.grids[0].directInputsInRows, 0);
     assert.equal(diag.grids[0].virtualScrollHint, true);
+    assert.deepEqual(diag.grids[0].rowShapes, [['숫자 1자리', '글 3자']]);   // 이름은 '글 3자' 모양만
     assert.equal(diag.controls.counts.customCombobox, 1);
     assert.equal(diag.recommendedMode, 'file-upload');
     assert.deepEqual(diag.excelOrBatchButtons, ['엑셀업로드']);
@@ -295,4 +296,23 @@ test('fillFields({ dryRun: true }) 는 값·체크·이벤트를 건드리지 �
     assert.equal(document.getElementById('__desk_dry_layer'), null);
     assert.equal(inp.style.outline, '');
     assert.equal(inp.dataset.deskDry, undefined);
+});
+
+test('구조 진단: 에듀파인 목록 표는 열 제목과 줄 모양(종류·길이)만, 공문 제목 글자는 남기지 않음', () => {
+    const cell = (t, extra = {}) => makeEl('td', { textContent: t, ...extra });
+    const head = makeEl('tr', { children: ['선택', '문서번호', '제목', '등록일'].map(t => makeEl('th', { textContent: t })) });
+    const row = makeEl('tr', { children: [
+        cell('', { children: [makeEl('input', { type: 'checkbox' })] }),
+        cell('가나중학교-1234'),
+        cell('2027학년도 비밀공문 제목', { children: [makeEl('a', { attrs: { href: '#' }, textContent: '2027학년도 비밀공문 제목' })] }),
+        cell('2026-12-03 09:10'),
+    ] });
+    const table = makeEl('table', { children: [makeEl('tbody', { children: [head, row] })] });   // 브라우저는 tbody 를 저절로 넣음
+    const { context } = loadNeis(makeEl('html', { children: [table] }), { title: '문서등록대장' });
+    const diag = JSON.parse(vm.runInContext('JSON.stringify(inspectNeisStructure())', context));
+    assert.deepEqual(diag.grids[0].headers, ['선택', '문서번호', '제목', '등록일']);
+    assert.deepEqual(diag.grids[0].rowShapes, [['빈칸+체크', '문서번호 모양', '글 15자+링크', '날짜+시각']]);
+    const dumped = JSON.stringify(diag);
+    assert.ok(!dumped.includes('비밀공문'));
+    assert.ok(!dumped.includes('1234'));
 });

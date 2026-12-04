@@ -149,6 +149,80 @@ class FilerTests(unittest.TestCase):
         self.assertEqual(len(list((self.work / f"{self.year}학년도" / "평가").iterdir())), 1)
 
 
+class EdufineSaveTests(FilerTests):
+    """0.6.114 에듀파인 [PC 저장] → 업무 폴더/에듀파인 받은 공문/ → 수신함 공문 + 학년도/분류 폴더."""
+
+    def test_saved_document_goes_to_inbox_and_files_are_sorted(self):
+        self.env.config.values.update(edufine_sort=True)
+        self.assertEqual(self.filer.scan_edufine(), 0)
+        box = self.work / attachfile.EDU_DIR
+        self.assertTrue(box.is_dir())                                   # PC 저장에서 고를 수 있게 미리 만듦
+        sub = box / "공문1"                                              # 공문마다 폴더를 만들어도 됨
+        sub.mkdir()
+        body = sub / "(가짜고등학교-123 (본문) 가짜교육청 중등교육과) 2026학년도 수행평가 운영 안내.txt"
+        body.write_text("가짜교육청\n제목 2026학년도 수행평가 운영 안내\n계획서를 12월 10일까지 제출하여 주시기 바랍니다.", encoding="utf-8")
+        att = sub / "(가짜고등학교-123 (붙임1) 가짜교육청 중등교육과) 평가 계획서.hwp"
+        att.write_bytes(b"x")
+        new = box / "(가짜고등학교-999 (본문) 가짜교육청) 저장 중인 공문.txt"
+        new.write_text("제목 저장 중", encoding="utf-8")
+        old = time.time() - 120
+        for p in (body, att):
+            os.utime(p, (old, old))
+        self.assertEqual(self.filer.scan_edufine(), 2)
+        it = self.env.db.one("SELECT id, title, source, file_path FROM items WHERE source = 'edufine'")
+        self.assertEqual(it["title"], "2026학년도 수행평가 운영 안내")
+        recs = {r["name"]: r for r in attachfile.for_item(self.env.db, it["id"])}
+        self.assertEqual(set(recs), {body.name, att.name})
+        self.assertEqual(recs[att.name]["category"], "평가")                # 공문 제목의 낱말로 분류
+        self.assertTrue((self.work / f"{self.year}학년도" / "평가" / att.name).exists())
+        self.assertEqual(it["file_path"], recs[body.name]["path"])       # 수신함의 원본 열기는 옮긴 곳
+        self.assertFalse(sub.exists())                                   # 빈 폴더는 지움
+        self.assertTrue(new.exists())                                    # 아직 저장 중인 공문은 기다림
+        self.assertEqual(self.filer.scan_edufine(), 0)
+        self.env.config.values.update(edufine_sort=False)
+        os.utime(new, (old, old))
+        self.assertEqual(self.filer.scan_edufine(), 0)                   # 끄면 안 함
+        self.assertTrue(new.exists())
+
+    def test_key(self):
+        k = attachfile.edufine_key
+        self.assertEqual(k("(천상고등학교-13551 (붙임2) 울산광역시교육청) 서식.hwp"), "천상고등학교-13551")
+        # PC 저장 실제 이름(2026-12-04 학교 PC): '(번호 (본문)) 제목.odt' · '(번호 (첨부)) 이름.ozd' 와 다른 저장형식 둘
+        self.assertEqual(k("(천상고등학교-15315 (본문)) 정기고사 운영 관련 물품.odt"), "천상고등학교-15315")
+        self.assertEqual(k("(천상고등학교-15315 (첨부)) 지출품의서.ozd"), "천상고등학교-15315")
+        self.assertEqual(k("발신부서명_제목 [테스트과-100 (본문)].pdf"), "테스트과-100")
+        self.assertEqual(k("제목 (테스트과-100 (본문)).odt"), "테스트과-100")
+        self.assertIsNone(k("그냥 파일.hwp"))
+
+    def test_pc_save_odt_body_and_ozd_attachment(self):
+        import zipfile
+        self.env.config.values.update(edufine_sort=True)
+        box = self.work / attachfile.EDU_DIR
+        box.mkdir()
+        body = box / "(가짜고등학교-15315 (본문)) 정기고사 운영 관련 물품.odt"
+        ns = 'xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0"'
+        xml = (f'<office:document-content {ns}><office:body><office:text>'
+               '<text:p>가짜고등학교</text:p><text:p>제목<text:s/>정기고사 운영 관련 물품 구입</text:p>'
+               '<table:table><table:table-row><table:table-cell><text:p>품명</text:p></table:table-cell>'
+               '<table:table-cell><text:p>시험지 봉투</text:p></table:table-cell></table:table-row></table:table>'
+               '<text:p>12월 10일까지 제출</text:p></office:text></office:body></office:document-content>')
+        with zipfile.ZipFile(body, "w") as z:
+            z.writestr("mimetype", "application/vnd.oasis.opendocument.text")
+            z.writestr("content.xml", xml)
+        att = box / "(가짜고등학교-15315 (첨부)) 지출품의서.ozd"
+        att.write_bytes(b"oz")
+        old = time.time() - 120
+        for p in (body, att):
+            os.utime(p, (old, old))
+        self.assertEqual(self.filer.scan_edufine(), 1)                   # .ozd 는 옮기지 않음 (선생님 "필요 없어")
+        self.assertTrue(att.exists())
+        it = self.env.db.one("SELECT id, title, body FROM items WHERE source = 'edufine'")
+        self.assertEqual(it["title"], "정기고사 운영 관련 물품 구입")
+        self.assertRegex(it["body"], r"품명\s+시험지 봉투")   # 표 칸은 한 줄로
+        self.assertEqual({r["name"] for r in attachfile.for_item(self.env.db, it["id"])}, {body.name})
+        self.assertEqual(self.filer.scan_edufine(), 0)
+
+
 class FormSuggestTests(unittest.TestCase):
     def setUp(self):
         self.env = Env()
