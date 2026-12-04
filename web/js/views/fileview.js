@@ -2,7 +2,7 @@
 // - 한글(hwp·hwpx)은 앱 안 한글 편집기로 (파일 탐색기에서 바로 부름).
 // - PDF 는 그대로, 엑셀은 이 PC 의 엑셀로 PDF 로 바꿔 보여 줌 (윈도우). 안 되면 색인할 때 읽어 둔 글자.
 // - 그 밖(txt·html·docx)은 읽어 둔 글자. 원래 프로그램은 파일 줄을 두 번 누르거나 위 [원래 프로그램으로].
-// - 0.6.133 떠 있는 문서 창 (opts.float, docwin.js): 파일마다 창 하나라 PDF 주소·요청 번호는 창(탭)마다 따로 둠.
+// - 0.6.136 떠 있는 문서 창 (opts.float, docwin.js): 파일마다 창 하나라 PDF 주소·요청 번호는 창(탭)마다 따로 둠.
 import { api } from '../api.js';
 import { el, clear, guarded, toast } from '../ui.js';
 import { openTab, emit } from '../shell.js';
@@ -11,7 +11,7 @@ import { openHwpEditor } from './hwpedit.js';
 const floatIds = new Map();   // 파일 경로 → 떠 있는 창 탭 id (같은 파일은 같은 창). id 에 파일 이름은 넣지 않음 (사용 기록)
 let floatSeq = 0;
 
-// [열기] 공통 (0.6.133 선생님 "문서가 팝업"): 한글은 한글 편집기, 그 밖은 앱 안 보기 — 둘 다 떠 있는 창으로
+// [열기] 공통 (0.6.136 선생님 "문서가 팝업"): 한글은 한글 편집기, 그 밖은 앱 안 보기 — 둘 다 떠 있는 창으로
 export function openDocument(f, opts = {}) {
     if (/\.hwpx?$/i.test(f.path || '')) return openHwpEditor({ path: f.path, name: f.name, float: opts.float !== false, winMode: opts.winMode });
     return openFileView(f, { ...opts, float: opts.float !== false });

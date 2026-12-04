@@ -44,7 +44,7 @@ TIME_RE = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
 CATEGORIES = set(extract.CATEGORIES)
 MAX_BODY = 20 * 1024 * 1024  # 학사일정 파일 올리기(base64) 때문에 넉넉히
 RAW_MAX = 200 * 1024 * 1024   # 0.6.60 파일 그대로 받는 요청(한글 편집기 저장) 한도
-RAW_PATHS = {"/api/hwpedit/save", "/api/ai/chat/extract", "/api/ai/chat/read-page"}
+RAW_PATHS = {"/api/hwpedit/save", "/api/ai/chat/extract", "/api/ai/chat/read-page", "/api/messenger/upload"}
 RAW_KEY = "\0raw"            # JSON 에서는 만들 수 없는 이름 (값이 bytes 인지도 따로 봄)
 
 CSP = ("default-src 'self'; script-src 'self' https://cdn.jsdelivr.net 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; "
@@ -784,6 +784,8 @@ def list_items(app, q, body):
         args.append(q["source"])
     else:   # 0.6.34 '받은 자료 전체'에는 내가 보낸 쪽지를 섞지 않음 ('쿨메신저 보냄'을 누르면 보임)
         sql += " AND i.source != 'cool_sent'"
+    if q.get("memo"):   # 0.6.134 💬 메신저: 쿨메신저 쪽지 기록(.udb#번호)에서 온 것만 — 받은 파일 폴더의 첨부 파일은 쪽지가 아님
+        sql += " AND (i.file_path IS NULL OR LOWER(i.file_path) LIKE '%.udb#%')"
     status = q.get("status") or "active"
     if status == "active":
         sql += " AND i.status IN ('new', 'read')"
@@ -794,12 +796,17 @@ def list_items(app, q, body):
     rows = app.db.query(sql, args)
     show_ai = bool(app.config["ai_enabled"])
     for r in rows:   # 목록에는 AI 가 만든 '한 줄 요약'만 (전체 요약은 항목을 열면), 없으면 원문 첫머리
-        summary = r.pop("ai_summary")
+        summary = r["ai_summary"]
         r["ai_line"] = ai.summary_line(summary) if show_ai else ""
         head, tail = r.pop("body_head"), r.pop("body_tail")
         # 0.6.52 보낸 사람(보낸 쪽지는 받는 사람)을 목록 맨 위 줄에 크게
         r["who"] = extract.sender_info(r["source"], head, r.pop("file_path"), tail=tail)
         r["preview"] = body_preview(extract.strip_who_line(head), r["title"], who=r["who"])
+    if q.get("memo"):   # 0.6.134 💬 메신저 '답장할 쪽지' (replyneed.py)
+        from . import replyneed
+        replyneed.mark_rows(app.db, rows)
+    for r in rows:
+        r.pop("ai_summary", None)
     return rows
 
 
@@ -846,7 +853,15 @@ def get_item(app, q, body, item_id):
     root = app.config["folderdoc_folder"]
     it["attach_files"] = [{**r, "where": attachfile.where_text(r, root), "exists": Path(r["path"]).exists()}
                           for r in attachfile.for_item(app.db, it["id"])]
+    # 0.6.134 쿨메신저 쪽지(쪽지 기록 .udb#번호)는 자세히 페이지 대신 💬 메신저에서 보여 줌, 첨부는 이름 그대로
+    it["memo"] = is_cool_memo(it)
+    it["attach_names"] = coolmsg.files_in_text(it.get("body")) if it["memo"] else []
     return it
+
+
+def is_cool_memo(it):
+    """쿨메신저 쪽지 기록에서 온 받은·보낸 쪽지인지 (받은 파일 폴더에서 읽은 첨부 파일·직접 넣은 글은 아님)."""
+    return it.get("source") in ("cool", "cool_sent") and ".udb#" in (it.get("file_path") or "").lower()
 
 
 @api("POST", r"/api/attach-files/(\d+)/open")

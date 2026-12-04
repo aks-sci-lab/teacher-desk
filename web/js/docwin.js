@@ -1,4 +1,4 @@
-// 떠 있는 문서 창 (0.6.133, 선생님 2026-12-04 "문서가 여러 개 팝업되어 있는데 안드로이드처럼 위쪽 가운데에 아이콘을 표시하고 …
+// 떠 있는 문서 창 (0.6.136, 선생님 2026-12-04 "문서가 여러 개 팝업되어 있는데 안드로이드처럼 위쪽 가운데에 아이콘을 표시하고 …
 // 그냥 클릭하면 체크 … 드래그해서 메신저에 갖다 두면 메시지 보내기 창이 뜨도록"):
 // - 창은 앱 화면 위에 여러 개 떠 있고, 뒤 화면도 그대로 눌러짐 (팝업처럼 막지 않음).
 // - 머리를 끌어 옮기기 · 가장자리·모서리를 끌어 크기 조절 · 머리를 화면 왼쪽/오른쪽 끝에 대면 반쪽(화면 분할), 위 끝이면 전체.
@@ -97,10 +97,10 @@ function svgBtn(kind, title, onclick) {
     return b;
 }
 
-// 쪽지·AI 로 보내기 (필요할 때만 불러 처음 화면이 무거워지지 않게)
+// 쪽지·AI 로 보내기 (필요할 때만 불러 처음 화면이 무거워지지 않게). 쪽지는 💬 메신저의 '✉ 새 쪽지' 칸에 붙여 둠 (0.6.136)
 export async function sendFiles(files, opts = {}) {
     if (!files.length) return;
-    (await import('./sendfiles.js')).openSendPopup(files, opts);
+    (await import('./views/messenger.js')).writeWithFiles(files, opts.people || []);
 }
 export async function attachFiles(files) {
     const { attachDeskFile } = await import('./aidock.js');

@@ -1,4 +1,4 @@
-/* 떠 있는 문서 창 (0.6.133, web/js/docwin.js) · 아래 '열린 창' 줄 · 끄는 동안 놓을 곳 (web/js/sendbar.js) */
+/* 떠 있는 문서 창 (0.6.136, web/js/docwin.js) · 아래 '열린 창' 줄 · 끄는 동안 놓을 곳 (web/js/sendbar.js) */
 
 /* 창 자리: 위쪽 메뉴(10)보다 위, AI 채팅창(40)·알림(50)·팝업(60)보다 아래 */
 #dw-layer { position: fixed; inset: 0; z-index: 35; pointer-events: none; }
@@ -108,6 +108,9 @@ body.dw-moving iframe { pointer-events: none; }
 .dws-item:hover { background: var(--surface-2); }
 .dws-item .dws-name { flex: 1; }
 .dws-item .icon-btn { width: 26px; height: 26px; font-size: 11px; }
+
+/* 아래 줄이 있으면 메신저 칸(쓰기 칸 [보내기])이 줄에 가리지 않게 조금 짧게 */
+body.has-dw-strip .msgr { height: calc(100vh - 136px); }
 
 /* ---------- 파일을 끄는 동안 나타나는 놓을 곳 ---------- */
 #drop-bar { position: fixed; left: 50%; bottom: 62px; transform: translateX(-50%); z-index: 70; display: flex; gap: 12px; pointer-events: auto; }

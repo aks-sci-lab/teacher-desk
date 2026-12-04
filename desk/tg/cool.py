@@ -359,7 +359,8 @@ class CoolMixin:
         if not self.cool_queue:
             return 0
         try:
-            ready = (self.cool_ui or coolsend.WinUI()).ready()
+            ui = self.cool_ui or coolsend.WinUI()
+            ready = not ui.is_locked() and ui.ready()   # 0.6.134: 잠금이 풀릴 때까지 (잠긴 채로는 시작하지 않음)
         except Exception:
             ready = False
         if not ready:

@@ -14,7 +14,7 @@ const clean = f => ({
     ext: String(f.ext || ''),
 });
 
-// 0.6.133 여러 파일 한꺼번에 끌기: files 를 주면 그 목록 전체(첫 파일은 file), 놓는 곳은 deskFiles 로 받음
+// 0.6.136 여러 파일 한꺼번에 끌기: files 를 주면 그 목록 전체(첫 파일은 file), 놓는 곳은 deskFiles 로 받음
 export function setDeskFileDrag(e, file, files = null) {
     if (!file || !file.path) return;
     const payload = clean(file);

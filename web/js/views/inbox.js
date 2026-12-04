@@ -195,7 +195,22 @@ export function openPaste() {
 }
 
 // ---------------------------------------------------------------- 항목 화면
+// 0.6.134 쿨메신저 쪽지는 자세히 페이지 대신 💬 메신저에서 그 쪽지를 골라 보여 줌 (선생님 "이 페이지도 필요 없지 않을까").
+// 공문·직접 넣은 자료·쿨메신저 받은 파일 폴더의 파일은 그대로 이 페이지.
 export function openItem(id) {
+    guarded(async () => {
+        const it = await api.get(`/api/items/${id}`);
+        if (it.memo) {
+            const { showMemo } = await import('./messenger.js');
+            await showMemo(it);
+            emit('item-read', id);
+            return;
+        }
+        openItemPage(id, it);
+    })();
+}
+
+function openItemPage(id, first) {
     const pinnedId = `item-${id}`;
     const pinned = findTab(pinnedId);
     const tabId = pinned?.id === pinnedId ? pinnedId : 'item-preview';
@@ -205,7 +220,8 @@ export function openItem(id) {
         render(pane, tab) {
             pane.append(el('p.muted', '불러오는 중…'));
             guarded(async () => {
-                const it = await api.get(`/api/items/${id}`);
+                const it = first || await api.get(`/api/items/${id}`);
+                first = null;   // 다시 그릴 때(새로 고침)는 새로 받음
                 if (tab.spec !== spec) return;
                 tab.setTitle(it.title);
                 tab.setDoc?.({ key: `item:${id}`, path: '', title: it.title });
@@ -219,7 +235,7 @@ export function openItem(id) {
 }
 
 // 보고서 초안의 할 작업: 「제목」 보고서 작성 (기한: AI 요약의 마감, 없으면 일정의 마감 날짜)
-function reportTask(it) {
+export function reportTask(it) {
     const text = (it.ai && it.ai.text) || '';
     const m = text.match(/(?:마감\s*기한|날짜·기한)\s*[:：]\s*(.+)/);
     let due = m && !/^(없음|모름|-)\.?$/.test(m[1].trim()) ? m[1].trim() : '';
@@ -269,7 +285,8 @@ function renderItem(pane, tab, it) {
         } }, icon('pin'), '고정'),
         it.registered
             ? el('button.btn.ok', { onclick: () => patch({ registered: false }), title: '누르면 이 메시지의 일정을 달력·브리핑에서 뺍니다' }, icon('check'), '달력에 넣음')
-            : el('button.btn.primary', { onclick: () => patch({ registered: true }), title: '이 메시지의 일정을 달력·브리핑에 넣습니다' }, icon('calendar'), '달력에 넣기'),
+            // 0.6.134 일정 후보가 없으면 단추를 숨김 (선생님 2026-12-04: 답장 속 원글 날짜 때문에 넣으라는 것처럼 보임). ＋ 일정 추가 뒤에는 나타남
+            : it.events.length > 0 && el('button.btn.primary', { onclick: () => patch({ registered: true }), title: '이 메시지의 일정을 달력·브리핑에 넣습니다' }, icon('calendar'), '달력에 넣기'),
         it.status !== 'done'
             ? el('button.btn', { onclick: () => patch({ status: 'done' }) }, icon('check'), '처리 완료')
             : el('button.btn', { onclick: () => patch({ status: 'read' }) }, '↺ 다시 진행 중으로'),

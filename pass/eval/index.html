@@ -1,0 +1,18 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<!-- 외부로 나가는 연결 없음(connect-src 도 default-src 'none' 을 따름). 평가 클라우드 주소는 D2 에서 이 줄에만 더한다. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'">
+<title>수행평가</title>
+<link rel="stylesheet" href="./eval.css">
+</head>
+<body>
+<div id="app" class="wrap"></div>
+<noscript><p style="padding:24px;font:18px sans-serif">이 페이지는 자바스크립트가 켜져 있어야 해요.</p></noscript>
+<script type="module" src="./js/main.js"></script>
+</body>
+</html>

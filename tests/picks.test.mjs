@@ -1,4 +1,4 @@
-// 0.6.133 체크한 파일 모음 (문서 창 위 가운데 아이콘·파일 목록 아이콘)
+// 0.6.136 체크한 파일 모음 (문서 창 위 가운데 아이콘·파일 목록 아이콘)
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { togglePick, isPicked, pickedFiles, pickCount, clearPicks, setPicked, addPicks, filesToCarry, onPicks } from '../web/js/picks.js';

@@ -59,7 +59,7 @@ function group(title, n, body, extra = null) {
         body);
 }
 
-// 0.6.133 찾은 파일도 떠 있는 문서 창으로 (파일 화면 [열기]와 같게)
+// 0.6.136 찾은 파일도 떠 있는 문서 창으로 (파일 화면 [열기]와 같게)
 function openSearchFile(f) {
     const { name, ext } = splitPath(f.path);
     openDocument({ path: f.path, name, ext });

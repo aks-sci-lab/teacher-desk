@@ -1,4 +1,4 @@
-/* 📁 파일 화면 (0.6.133 단순하게): 첫 화면 = 최근 파일 + 고른 파일 카드, 폴더는 [📂 폴더에서 찾기] 팝업 */
+/* 📁 파일 화면 (0.6.136 단순하게): 첫 화면 = 최근 파일 + 고른 파일 카드, 폴더는 [📂 폴더에서 찾기] 팝업 */
 
 /* 프로그램 색 아이콘 (web/js/fileicon.js) */
 .fi { display: inline-flex; flex: none; line-height: 0; }
@@ -62,19 +62,6 @@ details.fx-pv-bodycard[open] > summary::before { content: '▾ '; }
 .fx-tile.picked { background: #dce8fb; border-color: var(--accent); }
 .fx-tile-name { font-size: var(--t-sm); line-height: 1.35; color: var(--ink); word-break: break-all; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .fx-pastcard .fx-tile { display: inline-flex; width: 118px; vertical-align: top; }
-/* 쪽지에 첨부 팝업 */
-.fs-wrap { padding: 14px 20px 18px; display: flex; flex-direction: column; gap: 8px; }
-.fs-h { font-weight: 800; font-size: var(--t-sm); color: var(--muted); }
-.fs-chips, .fs-who { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
-.fs-chip { display: inline-flex; align-items: center; gap: 6px; padding: 4px 4px 4px 8px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface-2); max-width: 100%; }
-.fs-chip.who { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); font-weight: 700; }
-.fs-chip-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 300px; }
-.fs-chip-x { width: 22px; height: 22px; font-size: 11px; }
-.fs-people { display: flex; flex-direction: column; gap: 2px; max-height: 260px; overflow: auto; border: 1px solid var(--line); border-radius: 10px; padding: 4px; }
-.fs-person { display: flex; align-items: baseline; gap: 8px; text-align: left; border: 0; background: none; border-radius: 8px; padding: 6px 8px; font: inherit; cursor: pointer; }
-.fs-person:hover { background: var(--surface-2); }
-.fs-person.on { background: var(--accent-soft); color: var(--accent); }
-.fs-acts { display: flex; justify-content: flex-end; }
 .fx-exp-side { border-right: 1px solid var(--line); padding: 12px 10px; overflow: auto; display: flex; flex-direction: column; gap: 10px; background: var(--surface-2); }
 .fx-exp-side .fx-status { border-top: 1px solid var(--line); padding-top: 10px; margin-top: auto; display: flex; flex-direction: column; gap: 6px; }
 .fx-exp-main { min-width: 0; padding: 12px 14px; overflow: auto; display: flex; flex-direction: column; gap: 8px; }

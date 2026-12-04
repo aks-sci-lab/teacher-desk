@@ -10,7 +10,8 @@ fill(draft, send=...):
 5. 둘째 사람부터 받는 사람 칸에 이름 + Enter → 칩 수·이름 확인
 6. 제목·내용 → 첨부([파일첨부] → 윈도우 '열기' 창에 경로 → [열기]) 하나씩, 넣을 때마다 첨부 목록 확인
 7. send=True (텔레그램·AI 창에서 선생님이 확인 단추를 누른 것): [보내기]까지. 한 명·첨부 없음만 (예전과 같음)
-   send=False (메신저 화면): 채운 창을 열어 두고 [보내기]는 선생님이 쿨메신저 창에서 직접
+   send=True, full=True (💬 메신저 화면의 [보내기], 0.6.134 선생님 결정 '모두 바로 보내기'): 여러 명·첨부·답장도 [보내기]까지
+   send=False: 채운 창을 열어 두고 [보내기]는 선생님이 쿨메신저 창에서 직접
 
 학교 PC 확인 전(2026-12-04): 4의 [회신]·5의 이름 넣기·6의 첨부는 설치 폴더 분석 번호(coolprofile 'extra')로 만든 것.
 `py -X utf8 tools\\cool_diag.py 메신저` 점검(보내지 않음, tools/cool_probe.py)이 이 코드를 그대로 불러 되는지 봅니다.
@@ -25,12 +26,13 @@ from pathlib import Path
 
 from . import coolprofile, winui
 from .coolfetch import WinAttachUI, _close_opened, dated_name, inbox_rows, match_rows
-from .coolwin import (BODY_LIMIT, EXE, OPEN_WAIT, TITLE_LIMIT, A11yOff, Busy, Mismatch, NeedsConfirm, SendError,
-                      _lock, clean_name, mismatch_text, reply_title)
+from .coolwin import (BODY_LIMIT, EXE, LOCKED_TEXT, OPEN_WAIT, TITLE_LIMIT, A11yOff, Busy, Locked, Mismatch, NeedsConfirm,
+                      SendError, _lock, clean_name, mismatch_text, reply_title)
 
 ID_FILE_BOX, ID_FILE_BOX_OLD, IDOK, IDCANCEL = 1148, 1152, 1, 2   # 윈도우 '열기' 창: 파일 이름 칸(새·옛 모양), [열기]·[취소]
 DIALOG_CLASS = "#32770"
 ADD_POPUP_WAIT, ADD_WAIT, ATTACH_WAIT = 1.0, 4.0, 6.0
+ATTACH_SEEN_WAIT = 3.0   # 파일을 넣은 뒤 첨부 줄이 보일 때까지 기다리는 시간(초)
 NAME_LIMIT = 120
 BAD_NAME = re.compile(r'[\\/:*?"<>|\x00-\x1f]')
 RESERVED = {"CON", "PRN", "AUX", "NUL", *(f"COM{i}" for i in range(1, 10)), *(f"LPT{i}" for i in range(1, 10))}
@@ -39,13 +41,15 @@ RESERVED = {"CON", "PRN", "AUX", "NUL", *(f"COM{i}" for i in range(1, 10)), *(f"
 @dataclass
 class Draft:
     """쿨메신저 쪽지 한 통. people: [{'label','dept','name'}] (조직도 글·부서·이름, 여러 명이면 한 통에).
-    reply_to: {'title','received_at','sender'} 받은 쪽지 → 관리함에서 골라 [회신]. 이때 people 은 더 넣을 사람.
+    reply_to: {'title','received_at','sender'} 받은 쪽지 → 관리함에서 골라 [회신]. 이때 people 은 [원래 보낸 분] 또는 [].
+    more: 답장에 더 넣을 사람 (0.6.134, 원래 보낸 분이 조직도에 여럿이라 people 이 비어도 더할 수 있게).
     files: 붙일 파일 경로 (보낼 이름은 prepare_file 로 미리 맞춤)."""
     people: list = field(default_factory=list)
     title: str = ""
     body: str = ""
     files: list = field(default_factory=list)
     reply_to: dict = None
+    more: list = field(default_factory=list)
 
 
 # ---- 보낼 파일 ----
@@ -204,11 +208,12 @@ class ComposeUI(WinAttachUI):
         return True
 
     def attached_names(self, compose):
-        """쓰기 창 첨부 목록의 파일 이름들. 목록을 읽을 수 없으면 None (직접 그린 창일 수 있음 — 학교 PC 확인)."""
+        """쓰기 창 첨부 목록의 파일 이름들. 0.6.134 학교 PC(2026-12-04): 목록 칸이 아니라 본문 칸 아래 칩('이름 (1 KB)' + ×)
+        이라 그 글을 읽음. 둘 다 못 읽으면 None."""
         lists = [h for h in winui.children(compose) if winui.class_name(h) == "SysListView32" and winui.is_visible(h)]
-        if not lists:
-            return None
-        return [r[0] for lv in lists for r in winui.list_rows(lv, columns=1, limit=100) if r and r[0]]
+        if lists:
+            return [r[0] for lv in lists for r in winui.list_rows(lv, columns=1, limit=100) if r and r[0]]
+        return self.file_chips(compose)
 
     # 관리함 [회신]·쪽지 띄우기
     def find_row(self, main, title, received_at, sender):
@@ -271,14 +276,14 @@ def _resolve(ui, main, people):
     return out
 
 
-def _check_input(draft, send):
+def _check_input(draft, send, full=False):
     title = " ".join((draft.title or "").split())[:TITLE_LIMIT]
     body = (draft.body or "").strip()
     if send and not body:
         raise SendError("보낼 내용이 없습니다.")
     if len(body) > BODY_LIMIT:
         raise SendError(f"내용이 너무 깁니다 ({BODY_LIMIT:,}자까지).")
-    if send and (len(draft.people) != 1 or draft.files or draft.reply_to):
+    if send and not full and (len(draft.people) != 1 or draft.files or draft.reply_to or draft.more):
         raise SendError("자동으로 보내기는 한 명·첨부 없는 쪽지만 합니다. 여러 명·첨부는 쿨메신저 창에서 직접 [보내기]를 눌러 주세요.")
     if not draft.people and not draft.reply_to:
         raise SendError("받는 사람이 없습니다.")
@@ -289,11 +294,11 @@ def _check_input(draft, send):
     return title, body
 
 
-def fill(draft, ui=None, send=False, log=None, via="메신저"):
-    """쿨메신저 쓰기 창 하나를 채움. send 면 [보내기]까지. 못 하면 SendError (left_open 이면 쓰던 창이 PC 에 열려 있음).
-    돌려줌: {'window', 'sent', 'attached', 'notes', 'message'}."""
+def fill(draft, ui=None, send=False, log=None, via="메신저", full=False):
+    """쿨메신저 쓰기 창 하나를 채움. send 면 [보내기]까지(full 이면 여러 명·첨부·답장도). 못 하면 SendError
+    (left_open 이면 쓰던 창이 PC 에 열려 있음). 돌려줌: {'window', 'sent', 'attached', 'people', 'notes', 'message'}."""
     ui = ui or ComposeUI()
-    title, body = _check_input(draft, send)
+    title, body = _check_input(draft, send, full)
     if not _lock.acquire(blocking=False):
         raise Busy("다른 쪽지를 보내는 중입니다. 끝나면 다시 보내 주세요.")
     manager, notes, compose = None, [], None
@@ -301,6 +306,8 @@ def fill(draft, ui=None, send=False, log=None, via="메신저"):
         ui.require()
         ui.wake()
         ui.require()
+        if ui.is_locked():   # 0.6.134: 잠긴 화면에서는 쿨메신저 안 크롬이 창을 '안 보임'으로 보아 본문이 안 들어갈 것으로 봄
+            raise Locked(LOCKED_TEXT)   # (모니터 꺼짐과 같은 까닭, 잠금은 풀지 않음) → 아무것도 열지 않음, 텔레그램은 대기
         main = ui.main_window()
         prof = ui.preflight(main)   # 0.6.106 메인 창 모양 점검 (아무것도 누르지 않음)
         targets = _resolve(ui, main, draft.people)
@@ -325,12 +332,12 @@ def fill(draft, ui=None, send=False, log=None, via="메신저"):
             manager = None
             if compose is not None:
                 names = [draft.people[0]["name"] if draft.people else clean_name(draft.reply_to.get("sender", ""))]
-                rest = draft.people[1:]
+                rest = draft.people[1:] + list(draft.more)
             if not title:   # 쿨메신저 [회신] 창은 제목이 빈 칸 (학교 PC 2026-12-04) → 'RE: 원래 제목'을 넣어 줌
                 title = reply_title(draft.reply_to.get("title", ""))
         if compose is None:
             compose = ui.open_compose(main, targets[0][0], targets[0][1])
-            names, rest = [draft.people[0]["name"]], draft.people[1:]
+            names, rest = [draft.people[0]["name"]], draft.people[1:] + list(draft.more)
         ui.check_compose(compose)
         if title and not ui.set_title(compose, title):   # 제목 먼저 (도중에 멈춰도 어떤 쪽지 창인지 보이게)
             raise SendError("제목을 넣지 못해 보내지 않았습니다. PC 의 쪽지 창을 확인해 주세요.", left_open=True)
@@ -353,7 +360,7 @@ def fill(draft, ui=None, send=False, log=None, via="메신저"):
         if not send:
             if log:
                 log(f"쿨메신저 쪽지 창을 채웠습니다 ({via}, 받는 사람 {len(names)}명·첨부 {attached}개, [보내기]는 선생님이)")
-            return {"window": compose, "sent": False, "attached": attached, "notes": notes,
+            return {"window": compose, "sent": False, "attached": attached, "people": len(names), "notes": notes,
                     "message": "📝 쿨메신저 쪽지 창을 채워 두었습니다. 확인하고 [보내기]를 눌러 주세요."}
         if prof.needs_confirm:   # 처음 보는 버전: [보내기] 직전에 멈추고 선생님이 눈으로 확인 (중계기화 6장 5번)
             raise NeedsConfirm(f"{prof.describe()}. 새 버전에서는 처음 한 번 직접 확인이 필요해 [보내기] 직전에 멈췄습니다. "
@@ -364,8 +371,9 @@ def fill(draft, ui=None, send=False, log=None, via="메신저"):
             raise SendError("[보내기]를 누르지 못했거나 창이 닫히지 않았습니다. PC 의 쪽지 창을 확인해 주세요.",
                             left_open=True)
         if log:
-            log(f"쿨메신저 쪽지를 보냈습니다 ({via}에서 확인함)")
-        return {"window": None, "sent": True, "attached": 0, "notes": notes, "message": "✅ 쿨메신저로 보냈습니다."}
+            log(f"쿨메신저 쪽지를 보냈습니다 ({via}에서 확인함, 받는 사람 {len(names)}명·첨부 {attached}개)")
+        return {"window": None, "sent": True, "attached": attached, "people": len(names), "notes": notes,
+                "message": "✅ 쿨메신저로 보냈습니다."}
     except SendError as e:
         if manager is not None:
             _close_opened(ui, manager)
@@ -383,6 +391,17 @@ def fill(draft, ui=None, send=False, log=None, via="메신저"):
         _lock.release()
 
 
+def _has_file(shown, name):
+    """첨부 목록에 그 파일이 보이는지. 긴 이름은 칩에서 '…'로 줄어 보일 수 있어 앞부분(8자 이상)이 같으면 같은 것으로 봄."""
+    for s in shown:
+        if s == name:
+            return True
+        cut = re.sub(r"(?:\.\.\.|…)$", "", s or "")
+        if cut != s and len(cut) >= 8 and name.startswith(cut):
+            return True
+    return False
+
+
 def _attach_all(ui, compose, files, notes):
     """파일을 하나씩 넣고 넣을 때마다 첨부 목록 확인. 목록을 못 읽는 창이면 개수 확인 없이 알림 한 줄."""
     if not files:
@@ -390,10 +409,15 @@ def _attach_all(ui, compose, files, notes):
     unknown = False
     for k, f in enumerate(files, 1):
         ui.attach_file(compose, f)
-        got = ui.attached_names(compose)
+        end = time.monotonic() + ATTACH_SEEN_WAIT
+        while True:   # 첨부 줄이 그려질 때까지 잠깐
+            got = ui.attached_names(compose)
+            if got is None or _has_file(got, Path(f).name) or time.monotonic() >= end:
+                break
+            time.sleep(0.3)
         if got is None:
             unknown = True
-        elif Path(f).name not in got:
+        elif not _has_file(got, Path(f).name):
             raise SendError(f"{k}번째 첨부 파일이 쪽지 창 첨부 목록에 보이지 않아 멈췄습니다. PC 의 쪽지 창을 확인해 주세요.",
                             left_open=True)
     if not unknown:

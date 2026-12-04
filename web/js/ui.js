@@ -1,5 +1,6 @@
 // 화면 부품 도우미 (요소 만들기, 알림, 날짜 표시)
 import { logUse } from './uselog.js';
+import { dateRanges } from './datemarks.js';
 
 // el('div.card#id', {onclick, title}, 자식...) — 글자는 textContent 로만 넣어 안전하게
 export function el(spec, attrs, ...children) {
@@ -180,15 +181,14 @@ export function ddayInfo(iso) {
     return { label: `D-${n}`, cls: n <= 3 ? 'soon' : '', n };
 }
 
-// 글 속 날짜·시각을 굵게 (눈에 띄게). 글자는 textContent 로만 넣음
-const P_DATE_MARK = /(20\d{2}\s*[.\-/년]\s*\d{1,2}\s*[.\-/월]\s*\d{1,2}\s*[.일]?\s*(?:\(\s*[월화수목금토일]\s*\))?|\d{1,2}\s*월\s*\d{1,2}\s*일\s*(?:\(\s*[월화수목금토일]\s*\))?|(?<![\d.])\d{1,2}\s*[./]\s*\d{1,2}\s*\.?\s*\(\s*[월화수목금토일]\s*\)|(?<![\d:])\d{1,2}:\d{2}(?![\d:]))(\s*까지)?/g;
+// 글 속 날짜·시각을 굵게 (눈에 띄게). 글자는 textContent 로만 넣음. 답장 머리줄의 날짜는 빼고 (datemarks.js)
 export function markDates(text) {
     const out = [];
     let last = 0;
-    for (const m of text.matchAll(P_DATE_MARK)) {
-        if (m.index > last) out.push(text.slice(last, m.index));
-        out.push(el('span.dt', m[0]));
-        last = m.index + m[0].length;
+    for (const [a, b] of dateRanges(text)) {
+        if (a > last) out.push(text.slice(last, a));
+        out.push(el('span.dt', text.slice(a, b)));
+        last = b;
     }
     if (last < text.length) out.push(text.slice(last));
     return out;
