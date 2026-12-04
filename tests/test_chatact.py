@@ -148,6 +148,10 @@ class ChatApiTests(unittest.TestCase):
         with patch("desk.coolsend.send", side_effect=coolsend.Locked("PC 화면이 잠겨 있습니다")):
             status, r = self.req("POST", "/api/cool/send", {"token": token, "person": 0, "title": "t", "body": "내용"})
         self.assertEqual(status, 409)   # 아무것도 누르지 않음 → 다시 누를 수 있음
+        with patch("desk.coolsend.send", side_effect=coolsend.A11yOff(coolsend.A11Y_TEXT)):
+            status, r = self.req("POST", "/api/cool/send", {"token": token, "person": 0, "title": "t", "body": "내용"})
+        self.assertEqual(status, 423)   # 0.6.125 쿨메신저 접근성 꺼짐 → 화면이 [🔄 쿨메신저 다시 켜기], 같은 카드로 다시 보냄
+        self.assertIn("다시 켜기", r["error"])
         with patch("desk.coolsend.send", return_value="✅ 쿨메신저로 보냈습니다.") as m:
             status, r = self.req("POST", "/api/cool/send", {"token": token, "person": 0, "title": "t", "body": "내용"})
             self.assertEqual(status, 200)

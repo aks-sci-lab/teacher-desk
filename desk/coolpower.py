@@ -5,7 +5,8 @@
 켜기 (cool_power_on, 기본 07:30)
 - 켜는 시각부터 끄는 시각 전까지, 쿨메신저가 꺼져 있으면 하루에 한 번 켭니다.
   업무 데스크를 09:00 에 켰어도 그 사이면 켭니다. 켠 뒤 선생님이 직접 끄면 그날은 다시 켜지 않습니다.
-- 관리자 권한 없이, 선생님이 두 번 누른 것과 같게 실행 파일만 엽니다 (붙이는 옵션 없음).
+- 관리자 권한 없이, 선생님이 두 번 누른 것과 같게 실행 파일을 엽니다. 0.6.125 부터 크롬 접근성 옵션(A11Y_SWITCH) 하나를 붙임
+  (이 옵션 없이 켜진 쿨메신저는 업무 데스크가 쪽지 본문에 글을 넣지 못함 — 학교 PC 점검 2026-12-04, 쿨메신저 파일·설정은 그대로).
 - 화면이 잠겨 있어도 켭니다 (켜기는 창을 누르지 않음). 로그인 창이 뜨면 로그인은 쿨메신저 설정대로.
 
 끄기 (cool_power_off, 기본 20:00)
@@ -49,6 +50,9 @@ RETRY = 3 * 60                       # 미뤘을 때 다시 해 보는 간격 (�
 CLOSE_WAIT = 60.0                    # 닫기를 보낸 뒤 끝나기를 기다리는 시간 (초)
 LAUNCH_WAIT = 20.0                   # 켠 뒤 프로세스가 보이기를 기다리는 시간 (초)
 TICK = 30                            # 몇 초마다 살펴볼지
+A11Y_SWITCH = "--force-renderer-accessibility"   # 0.6.125 쿨메신저 안 크롬(CEF 91) 접근성 켜기 (본문 넣기에 필요)
+RESTART_OFF_WAIT = 40.0              # [쿨메신저 다시 켜기]: 꺼지기를 기다리는 시간 (초)
+RESTART_ON_WAIT = 120.0              # 다시 켠 뒤 로그인·메인 창을 기다리는 시간 (초)
 
 # 트레이 메뉴 [종료] 명령 번호 — 설치 파일을 읽어 확인한 버전에서만 씀 (다른 버전은 WM_CLOSE: 같은 끝내기 순서, 번호와 무관)
 EXIT_COMMAND = {"5.75.80.2": 0x802A}
@@ -363,7 +367,7 @@ class CoolPower:
             return self._done(state, "start", now, "쿨메신저 실행 파일을 이 PC 에서 찾지 못해 켜지 않았습니다. "
                               "쿨메신저를 한 번 직접 켜 두면 다음부터 그 위치를 기억합니다.", "warn", tell=mark, mark=mark)
         try:
-            self.ui.launch(exe)
+            self.ui.launch(exe, A11Y_SWITCH)
         except OSError as e:
             return self._done(state, "start", now, f"쿨메신저를 켜지 못했습니다 ({type(e).__name__}).", "warn", tell=mark, mark=mark)
         end = time.monotonic() + LAUNCH_WAIT
@@ -516,3 +520,62 @@ def status(config, ui=None, db=None, today=None):
         except Exception:
             pass
     return out
+
+
+def _wait(check, seconds, sleep, step=1.0):
+    end = time.monotonic() + seconds
+    while True:
+        if check():
+            return True
+        if time.monotonic() >= end:
+            return False
+        sleep(step)
+
+
+def _main_ready(ui):
+    try:
+        ui.main_window()
+        return True
+    except coolsend.SendError:
+        return False
+
+
+def restart_with_a11y(power=None, ui=None, sleep=time.sleep, wait_off=RESTART_OFF_WAIT, wait_on=RESTART_ON_WAIT):
+    """[🔄 쿨메신저 다시 켜기] (0.6.125, 선생님 결정 2026-12-04 '쿨메신저 다시 켜서 시험' → 점검 5/5): 쿨메신저를 크롬 접근성
+    옵션(A11Y_SWITCH)을 붙여 다시 켬. 쪽지 쓰기 창이 열려 있으면 손대지 않음, 끄기는 자동 끄기와 같은 [종료] 신호,
+    꺼진 뒤에만 켬(강제로 끝내지 않음). 쪽지 보내기·첨부 받기와 겹치지 않게 같은 자물쇠.
+    돌려줌: (됐으면 True, 선생님께 보일 쉬운 말 한 줄)."""
+    power = power or WinPower()
+    ui = ui or coolsend.WinUI()
+    if not coolsend._lock.acquire(blocking=False):
+        return False, "쿨메신저로 쪽지를 보내거나 첨부를 받는 중이라 다시 켜지 않았습니다. 끝난 뒤 다시 눌러 주세요."
+    try:
+        paths = power.running()
+        if paths:
+            if power.compose_open():
+                return False, ("쿨메신저 쪽지 쓰기 창이 열려 있어(쓰던 글이 있을 수 있음) 다시 켜지 않았습니다. "
+                               "그 창을 닫은 뒤 다시 눌러 주세요.")
+            exe = paths[0]
+            problem = power.close()
+            if problem:
+                return False, f"쿨메신저를 끄지 못해 다시 켜지 않았습니다 ({problem})."
+            if not _wait(lambda: not power.running(), wait_off, sleep):
+                return False, "쿨메신저가 꺼지지 않아(확인 창이 떠 있을 수 있음) 켜진 그대로 두었습니다. PC 의 쿨메신저를 확인해 주세요."
+            sleep(2.0)   # 한 번만 켜지는 프로그램이라 앞 프로세스가 다 끝난 뒤에
+        else:   # 꺼져 있으면 옵션을 붙여 켜기만 (평소처럼 켜면 옵션이 빠지므로)
+            try:
+                texts = power.registry_texts()
+            except Exception:
+                texts = []
+            exe = pick_exe(candidates(None, texts, os.environ), power.is_file)
+            if not exe:
+                return False, "쿨메신저가 꺼져 있고 실행 파일도 찾지 못했습니다. PC 에서 쿨메신저를 직접 켜 주세요."
+        try:
+            power.launch(exe, A11Y_SWITCH)
+        except OSError as e:
+            return False, f"쿨메신저를 다시 켜지 못했습니다 ({type(e).__name__}). PC 에서 쿨메신저를 직접 켜 주세요."
+        if not _wait(lambda: _main_ready(ui), wait_on, sleep):
+            return False, "쿨메신저를 다시 켰지만 메인 창이 뜨지 않았습니다(로그인 창에서 멈췄을 수 있음). PC 의 쿨메신저를 확인해 주세요."
+        return True, "🔄 쿨메신저를 접근성 옵션으로 다시 켰습니다."
+    finally:
+        coolsend._lock.release()

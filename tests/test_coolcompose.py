@@ -339,6 +339,20 @@ class FillTests(unittest.TestCase):
         self.assertNotIn(("close", 99), ui.calls)
         self.assertEqual(ui.open, [99])
 
+    def test_accessibility_off_closes_own_window(self):
+        """0.6.125: 본문 문서가 빔(쿨메신저 접근성 꺼짐) → 이 앱이 연 창은 닫아 두어 [쿨메신저 다시 켜기]가 바로 되게."""
+        ui = FakeComposeUI()
+
+        def no_body(compose, body):
+            raise coolwin.A11yOff(coolwin.A11Y_TEXT, left_open=True)
+        ui.paste_body = no_body
+        with self.assertRaises(coolwin.A11yOff) as e:
+            self.fill(ui, people=[GAON], title="t", body="내용", send=True)
+        self.assertFalse(e.exception.left_open)
+        self.assertEqual(ui.open, [])
+        self.assertEqual(ui.sent, [])
+        self.assertIsInstance(e.exception, coolsend.SendError)   # 예전 받는 곳(SendError)도 그대로 잡힘
+
     def test_names_ok(self):
         ok = coolcompose._names_ok
         self.assertTrue(ok(["김가온 선생님"], ["김가온"]))
@@ -500,20 +514,18 @@ class ProbeTests(unittest.TestCase):
         self.assertNotIn("stopped", again.result)
         self.assertEqual(ui.sent, [])
 
-    def test_records_chrome_ia2_request(self):
-        """7차 점검 뒤: 본문에서 멈추면 크롬에 접근성 켜기를 요청한 결과(web_ia2)도 적음."""
-        from desk import winweb
+    def test_records_accessibility_off(self):
+        """10차 점검 뒤 (0.6.125): 쿨메신저가 접근성 옵션 없이 켜져 본문 문서가 비면 a11y_off 로 적음."""
         ui = FakeComposeUI()
 
         def no_body(compose, body):
-            winweb.WEB_IA2 = "됨"
-            raise coolsend.SendError("쪽지 창의 본문 칸에 글 넣을 자리를 잡지 못해 보내지 않았습니다.")
+            raise coolwin.A11yOff(coolwin.A11Y_TEXT, left_open=True)
         ui.paste_body = no_body
         probe = self.mod.Probe(ui=ui, root=self.tmp.name, ask=lambda q: self.fail("물으면 안 됨"), say=lambda t: None,
                                wait=0, auto=True)
         probe.run()
-        self.assertEqual(probe.result["steps"]["compose"]["web_ia2"], "됨")
-        self.assertNotIn("web_ia2", probe.result["steps"]["tree"])
+        self.assertTrue(probe.result["steps"]["compose"]["a11y_off"])
+        self.assertNotIn("a11y_off", probe.result["steps"]["tree"])
         self.assertEqual(ui.sent, [])
 
     def test_reply_reopens_empty_manager(self):
