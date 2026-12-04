@@ -25,7 +25,7 @@ description: teacher-desk 의 내장 한글 편집기(hwp·hwpx, rhwp 엔진 —
 4. 고치기 한 번 = `Editor.change(fn)` 한 번 = 스냅숏 하나 = Ctrl+Z 한 번. 그림은 `picEdit(fn)` 이 `change` 를 감쌈. 여러 단계(띄우기→옮겨 붙이기→자리 맞추기)도 한 `change` 안에서.
 5. 시험 추가: 엔진 있으면 `{ skip: !dir && 'RHWP_DIR 없음' }` 시험, 엔진 없이도 도는 가짜 doc 시험 하나 (CI 는 엔진이 없음).
 6. 확인: `RHWP_DIR=/tmp/rp/package node --test tests/*.test.cjs tests/*.test.mjs` + `python -m unittest discover -s tests -t .` + 큰 화면 변경이면 Playwright (testing.md).
-7. 문서: CHANGELOG 한 줄, DESIGN 한 항목(잰 원인·숫자 포함), HANDOFF '확인 못 함'(실제 한글 프로그램에서 열기 등). 버전은 `desk/__init__.py`.
+7. 문서: CHANGELOG 한 줄, DESIGN 한 항목(잰 원인·숫자 포함), HANDOFF '지금 상태', 학교 PC 에서 볼 것은 `docs/PC-CHECKS.md`(실제 한글 프로그램에서 열기 등). 버전은 `desk/__init__.py`.
 8. 새 함정을 배웠으면 `pitfalls.md` 에 한 줄 더함 (`td-skill-upkeep`).
 
 ## 꼭 지킬 것 (짧게)

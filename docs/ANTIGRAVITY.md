@@ -19,8 +19,8 @@
 
 `docs/HANDOFF.md` 의 '열린 PR' 표와 `docs/COPILOT.md` 의 '맡길 만한 일 목록'을 보세요. 예:
 
-- "PR #175 에 main 을 합치고 버전을 0.6.64 로 올려 줘 (머지는 하지 마)"
-- "Releases 최신판(`latest.json`)이 0.6.62 인지 확인해 줘"
+- "열린 PR #번호에 main 을 합치고 버전을 하나 올려 줘 (머지는 하지 마)"
+- "Releases 최신판(`latest.json`)이 main 버전과 같은지 확인해 줘"
 
 ## Claude 로 다시 돌아올 때
 
