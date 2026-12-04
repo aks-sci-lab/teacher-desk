@@ -9,6 +9,8 @@ import { openTab, on, emit, activeTabInfo, showTabWhere } from '../shell.js';
 import { setDockHelper } from '../aidock.js';
 import * as C from '../hwp/caret.js';
 import * as S from '../hwp/selection.js';
+import * as CB from '../hwp/cellblock.js';
+import * as BL from './hwpblock.js';
 import { shrinkHwpx, SHRINK_SIDE } from '../hwp/shrink.js';
 import { loadRhwp, scopeSvgIds, pageSlots, readSlot, writeSlot, slotLabel, charProps, paraProps, indentProps, rulerMarks, rulerProps, pxToPt, PARA_UNIT_PER_PT, applyChar, applyPara, hasMerged, TABLE, PIC, HU_PER_CM } from '../hwp/core.js';
 import { toSessionEntry, entryKey, entryToSrc, entryAfterSave, loadSession, saveSession } from '../hwp/session.js';
@@ -112,6 +114,10 @@ const SVG = {
     rowDel: '<rect x="3" y="3" width="14" height="8"/><path d="M3 7h14M7.5 15.5h5"/>',
     colAdd: '<rect x="3" y="3" width="8" height="14"/><path d="M7 3v14M13 10h5M15.5 7.5v5"/>',
     colDel: '<rect x="3" y="3" width="8" height="14"/><path d="M7 3v14M13 10h5"/>',
+    split: '<rect x="3" y="4" width="14" height="12"/><path d="M10 4v12M6.5 10H3M13.5 10H17"/>',
+    eqw: '<rect x="3" y="5" width="14" height="10"/><path d="M8 5v10M12.5 5v10"/>',
+    eqh: '<rect x="3" y="3" width="14" height="14"/><path d="M3 8h14M3 12.5h14"/>',
+    fill: '<rect x="3" y="3" width="14" height="14" rx="1"/><path d="M3 11l8-8h6v6l-8 8" fill="currentColor" fill-opacity=".25"/>',
     vtop: '<rect x="3" y="3" width="14" height="14" rx="1"/><path d="M6 6.5h8M6 9.5h8"/>',
     vmid: '<rect x="3" y="3" width="14" height="14" rx="1"/><path d="M6 8.5h8M6 11.5h8"/>',
     vbot: '<rect x="3" y="3" width="14" height="14" rx="1"/><path d="M6 10.5h8M6 13.5h8"/>',
@@ -131,7 +137,9 @@ const KEYS = [
     ['글자', [['Alt+L', '글자 모양'], ['Ctrl+B', '진하게'], ['Ctrl+I', '기울임'], ['Ctrl+U', '밑줄'], ['Alt+Shift+E · Ctrl+]', '글자 크게'], ['Alt+Shift+R · Ctrl+[', '글자 작게']]],
     ['문단', [['Alt+T', '문단 모양'], ['Ctrl+Shift+M', '양쪽 정렬'], ['Ctrl+Shift+L', '왼쪽 정렬'], ['Ctrl+Shift+C', '가운데 정렬'], ['Ctrl+Shift+R', '오른쪽 정렬'],
         ['Ctrl+F6', '첫 줄 들여쓰기'], ['Ctrl+F5', '첫 줄 내어쓰기'], ['Ctrl+Alt+F6', '왼쪽 여백 늘리기'], ['Ctrl+Alt+F5', '왼쪽 여백 줄이기']]],
-    ['표', [['Ctrl+M', '표 만들기'], ['Alt+Insert', '줄·칸 추가'], ['Alt+Delete', '줄·칸 지우기'], ['Ctrl+Enter', '아래에 줄 추가'], ['F5 → M', '칸 블록 → 오른쪽 칸과 합치기']]],
+    ['표', [['Ctrl+M', '표 만들기'], ['Alt+Insert', '줄·칸 추가'], ['Alt+Delete', '줄·칸 지우기'], ['Ctrl+Enter', '아래에 줄 추가'],
+        ['F5', '칸 블록 (두 번: 방향키로 넓히기, 세 번: 표 전체) · 칸을 끌어도 블록'], ['블록 → M · S', '셀 합치기 · 셀 나누기'], ['블록 → W · H', '셀 너비 · 높이를 같게'],
+        ['블록 → C', '칸 배경색'], ['블록 → Delete', '고른 칸 글 지우기'], ['블록 → Ctrl+방향키', '칸 크기 (표도 커짐)'], ['블록 → Alt+방향키', '칸 크기 (표 크기 그대로)']]],
     ['사진 (누른 뒤)', [['끌기', '놓은 자리로 (다른 쪽으로도)'], ['방향키 · Shift+방향키', '조금씩 옮기기'], ['PageDown · PageUp', '다음·앞 쪽 같은 자리로'], ['Delete', '지우기'], ['Esc', '끄는 중 취소 · 고르기 풀기']]],
 ];
 
@@ -342,7 +350,13 @@ class Editor {
         };
         const fmt = (ico, label, keys, fn, opt = {}) => tile(ico, label, keys, () => this.tool(fn), { need: needSlot, ...opt });
         const needSlot = s => !!(s || this.hasSel()) || '문서에서 글이나 표 칸을 먼저 누르세요';
-        const needCell = s => !s ? '표 칸을 먼저 누르세요' : s.table == null ? '표 안의 칸을 누르면 쓸 수 있어요' : true;
+        const needCell = s => this.cellBlock ? true : !s ? '표 칸을 먼저 누르세요' : s.table == null ? '표 안의 칸을 누르면 쓸 수 있어요' : true;
+        // 0.6.117 칸 블록: 블록이 없으면 지금 칸을 블록으로 잡고 함 (한글처럼 F5 없이 단추만 눌러도)
+        const cellB = s => this.cellBlock?.b || (s?.table != null && Number.isInteger(s.cellBox?.cellIdx) ? CB.blockOf(this.doc, s.table, s.cellBox.cellIdx) : null);
+        const blk = (ico, label, keys, fn, opt = {}) => tile(ico, label, keys, () => {
+            if (!this.cellBlock) { const b = cellB(this.curSlot()); if (!b) return toast('표 칸을 먼저 누르세요 (표 속 표는 아직 안 됩니다).'); BL.set(this, b, 1); }
+            return opt.ui ? fn() : BL.act(this, fn);
+        }, { need: needCell, ...opt });
         const needPlain = (s, ctx) => { const r = needCell(s); return r !== true ? r : (ctx ? ctx.merged : this.merged(s)) ? '칸이 합쳐진 표라 줄·칸 추가/지우기는 막아 두었어요 (표 모양이 틀어짐). 한글에서 해 주세요' : true; };
         const needPara = s => !s ? '본문 줄을 먼저 누르세요' : s.kind !== 'para' ? '표 밖 본문 줄을 누르면 그 줄 끝에 표가 생겨요' : true;
 
@@ -402,11 +416,17 @@ class Editor {
                 fmt('rowDel', '줄 지우기', 'Alt+Delete', s => TABLE.deleteRow(this.doc, s), { need: needPlain, tip: '고른 칸이 있는 줄 지우기' }),
                 fmt('colAdd', '칸 추가', 'Alt+Insert', s => TABLE.colRight(this.doc, s), { need: needPlain, tip: '고른 칸 오른쪽에 칸 추가 (표 너비는 그대로)' }),
                 fmt('colDel', '칸 지우기', 'Alt+Delete', s => TABLE.deleteCol(this.doc, s), { need: needPlain, tip: '고른 칸이 있는 세로 칸 지우기' }),
-                fmt('merge', '셀 합치기', 'F5 → M', s => TABLE.mergeRight(this.doc, s), { need: needCell, tip: '고른 칸과 오른쪽 칸을 하나로' }),
+                tile('merge', '셀 합치기', 'M', () => (this.cellBlock ? BL.act(this, (d, b) => CB.merge(d, b)) : this.tool(s => TABLE.mergeRight(this.doc, s))),
+                    { need: needCell, tip: '칸 블록(F5·끌기)을 하나로 — 블록이 없으면 고른 칸과 오른쪽 칸을' }),
+                blk('split', '셀 나누기', 'S', () => BL.splitDialog(this), { ui: true, tip: '고른 칸을 줄·칸 수만큼 나누기 (합친 칸은 풀기)' }),
+                blk('eqw', '너비 같게', 'W', (d, b) => CB.equalize(d, b, 'width'), { tip: '칸 블록의 셀 너비를 같게' }),
+                blk('eqh', '높이 같게', 'H', (d, b) => CB.equalize(d, b, 'height'), { tip: '칸 블록의 셀 높이를 같게' }),
+                blk('fill', '칸 배경', 'C', () => BL.fillMenu(this), { ui: true, tip: '고른 칸 배경색' }),
                 tile('table', '표 만들기', 'Ctrl+M', () => this.tableDialog(), { need: needPara, tip: '고른 본문 줄 끝에 새 표' }),
                 // 0.6.116 선생님 "셀 내부 세로정렬을 위 가운데 아래로 정할 수 있게해"
                 ...[['vtop', '위', 0], ['vmid', '가운데', 1], ['vbot', '아래', 2]].map(([ico, n, v]) =>
-                    fmt(ico, `세로 ${n}`, '', s => TABLE.setVAlign(this.doc, s, v), { need: needCell, tip: `고른 칸 안 글을 칸의 ${n}쪽에 (세로 정렬)`, on: (s, ctx) => ctx.va === v }))),
+                    tile(ico, `세로 ${n}`, '', () => (this.cellBlock ? BL.act(this, (d, b) => CB.vAlign(d, b, v)) : this.tool(s => TABLE.setVAlign(this.doc, s, v))),
+                        { need: needCell, tip: `고른 칸(블록) 안 글을 칸의 ${n}쪽에 (세로 정렬)`, on: (s, ctx) => ctx.va === v }))),
                 this.tableNote = el('p.hwp-note')),
             grp('사진', '', el('div.hwp-tools',
                 tile('🖼', '사진 넣기', '', () => this.pictureDialog(), { need: needSlot, tip: '고른 본문 줄 끝 또는 고른 표 칸 안에 사진 넣기 (png·jpg·gif·bmp)' }))),
@@ -581,7 +601,7 @@ class Editor {
         let pp = {};
         if (this.doc && s) try { pp = paraProps(this.doc, s); } catch { pp = {}; }
         const merged = !!(this.doc && s && s.table != null && this.merged(s));
-        const ctx = { cp, pp, merged, va: this.doc && s ? TABLE.cellVAlign(this.doc, s) : null };
+        const ctx = { cp, pp, merged, va: !this.doc ? null : this.cellBlock ? CB.props(this.doc, this.cellBlock.b).verticalAlign ?? null : s ? TABLE.cellVAlign(this.doc, s) : null };
         this.drawRuler(pp);
         this.drawGrips();
         for (const [btn, need, on] of this.tools) {
@@ -748,6 +768,7 @@ class Editor {
         // 어디서든 (글 고치는 칸 안에서도)
         if ((ctrl && !alt && c === 'KeyS') || (alt && !ctrl && !shift && c === 'KeyS')) return go(() => this.save());
         if (typing) return;
+        if (this.cellBlock && BL.key(this, e, go)) return;   // 0.6.117 칸 블록 글쇠 (M·S·W·H·C·Delete·방향키·Ctrl/Alt+방향키·F5·Esc)
         if (this.chord && Date.now() - this.chord < 1500 && c === 'KeyT') { this.chord = 0; return go(() => this.tableDialog()); }
         this.chord = 0;
         if (alt && !ctrl && !shift) {
@@ -797,9 +818,8 @@ class Editor {
                 });
             }
         }
-        if (c === 'F5') return go(() => { const s = this.curSlot(); if (s?.table == null) return toast('표 칸을 먼저 누르세요.'); this.block = s.key; this.mark(); toast('칸 블록: M 을 누르면 오른쪽 칸과 합칩니다 (Esc 취소).'); });
-        if (c === 'KeyM' && this.block && this.block === this.cur) return go(() => { this.block = null; this.tool(s => TABLE.mergeRight(this.doc, s)); });
-        if (c === 'Escape') { this.block = null; this.closeBox(); this.mark(); return; }
+        if (c === 'F5') return go(() => BL.start(this, 1));
+        if (c === 'Escape') { this.closeBox(); this.mark(); return; }
         if (c === 'Enter' || c === 'F2' || c === 'NumpadEnter') { if (this.cur) return go(() => this.caretToSlot(this.curSlot())); return; }
         if (c === 'Tab') {
             const vis = this.slots.filter(x => x.kind !== 'frame' && !x.isLabel);
@@ -890,6 +910,7 @@ class Editor {
         this.mark();
         this.drawSelection();
         this.drawCaret();
+        BL.draw(this);
         if (this.pageCache.some(c => c.unrendered)) this.pumpPages();
     }
 
@@ -1333,7 +1354,6 @@ class Editor {
             const s = byKey.get(n.dataset.key);
             n.classList.toggle('changed', !!s && this.changed(s));
             n.classList.toggle('on', !!s && s.key === this.cur);
-            n.classList.toggle('block', !!s && s.key === this.block);
         }
     }
 
@@ -1430,7 +1450,6 @@ class Editor {
         const s = this.curSlot();
         if (!s) return;
         if (scroll) this.pane.querySelector(`.hwp-hit[data-key="${CSS.escape(key)}"]`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
-        if (this.block && this.block !== key) { this.block = null; this.mark(); }
         this.refreshTools();
         if (!this.pane.contains(document.activeElement) || document.activeElement === document.body || document.activeElement.classList.contains('hwp-slot')
             || document.activeElement.classList.contains('hwp-desk')) (this.caret ? this.ime : this.desk).focus({ preventScroll: true });
@@ -1760,6 +1779,8 @@ class Editor {
         if (!this.doc || e.target.closest('.hwp-box, .hwp-pic-hit, button, input, textarea')) return;
         if (this.selPic) this.selectPic(null);
         this.flushTyping();
+        const shiftFrom = e.shiftKey ? this.caret : null;
+        if (this.cellBlock) BL.clear(this);
         const r = inner.getBoundingClientRect();
         const pos = C.hit(this.doc, page, (e.clientX - r.left) / this.scale, (e.clientY - r.top) / this.scale);
         if (!pos) {   // 표 칸 안 글상자 등 아직 고칠 수 없는 자리
@@ -1780,6 +1801,7 @@ class Editor {
             this.setCaret(rng.caret, false, true);
             return;
         }
+        if (shiftFrom && BL.dragTo(this, shiftFrom, pos)) { this.desk.focus({ preventScroll: true }); this.refreshTools(); return; }   // Shift+다른 칸 = 칸 블록
         if (e.shiftKey && this.caret && S.sameContainer(this.anchor || this.caret, pos)) {
             if (!this.anchor) this.anchor = this.caret;
             this.setCaret(pos, false, true);
@@ -1803,6 +1825,8 @@ class Editor {
             const hit = this.pageAtClient(lastEv.clientX, lastEv.clientY);
             if (!hit) return;
             const pos = C.hit(this.doc, hit.page, hit.x, hit.y);
+            if (pos && BL.dragTo(this, this.anchor, pos)) return;   // 0.6.117 다른 칸으로 끌면 칸 블록 (한글처럼)
+            if (this.cellBlock) { this.cellBlock = null; BL.draw(this); }
             if (!pos || !S.sameContainer(this.anchor, pos) || C.same(this.caret, pos)) return;
             this.caret = pos;
             this.drawSelection();
@@ -1811,6 +1835,7 @@ class Editor {
         const move = ev => { lastEv = ev; if (!raf) raf = requestAnimationFrame(step); };
         const up = () => {
             this.stopDrag?.();
+            if (this.cellBlock) { this.anchor = null; this.refreshTools(); this.desk.focus({ preventScroll: true }); return; }
             if (this.anchor && this.caret && C.same(this.anchor, this.caret)) this.anchor = null;
             this.drawSelection();
             this.refreshTools();

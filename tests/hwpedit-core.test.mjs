@@ -9,6 +9,7 @@ import { execFileSync } from 'node:child_process';
 import { diff, pageSlots, readSlot, writeSlot, TABLE, PIC, HU_PER_CM, applyChar, charProps } from '../web/js/hwp/core.js';
 import { composeStyleCss } from '../web/js/hwp/caret.js';
 import * as C from '../web/js/hwp/caret.js';
+import * as CB from '../web/js/hwp/cellblock.js';
 
 test('diff 는 같은 앞뒤를 남기고 가운데만 바꿈', () => {
     assert.deepEqual(diff('2026년 9 월 22 일', '2026년 12 월 1 일'), { off: 6, del: 6, ins: '12 월 1' });
@@ -640,4 +641,76 @@ test('0.6.116 rhwp 로 다음 쪽으로 이어진 칸: 가운데 정렬이면 �
     TABLE.setVAlign(re, s, 0);
     assert.ok(firstY() - s.cellBox.y < 5, `위: 칸 맨 위부터 (${firstY() - s.cellBox.y}px)`);
     assert.ok(caretY() - s.cellBox.y < 5, '칸 맨 위를 누르면 커서도 맨 위');
+});
+
+// ---- 0.6.117 표 칸 블록 (한글 F5) ----
+test('0.6.117 칸 블록 넓히기·합친 칸 덮기·방향키 (엔진 없이 가짜 doc)', () => {
+    // 3×3 표, (0,0)-(0,1) 합친 칸
+    const cells = [
+        { cellIdx: 0, row: 0, col: 0, rowSpan: 1, colSpan: 2 }, { cellIdx: 1, row: 0, col: 2, rowSpan: 1, colSpan: 1 },
+        ...[1, 2].flatMap(r => [0, 1, 2].map(c => ({ cellIdx: 2 + (r - 1) * 3 + c, row: r, col: c, rowSpan: 1, colSpan: 1 }))),
+    ].map(k => ({ ...k, pageIndex: 0, x: k.col * 100, y: k.row * 20, w: 100 * k.colSpan, h: 20 }));
+    const fake = { getTableCellBboxes: () => JSON.stringify(cells) };
+    const t = '0|2|0';
+    // (1,1) 에서 (0,1) 로 끌면 합친 칸 (0,0~1) 이 걸쳐 (0,0)~(1,1) 로 넓어짐
+    const b = CB.span(fake, t, 3, 0);
+    assert.deepEqual([b.r1, b.c1, b.r2, b.c2], [0, 0, 1, 1]);
+    assert.equal(CB.count(fake, b), 3);
+    // 방향키: 칸 하나씩 옮기기 / 넓히기 / 표 전체
+    const one = CB.blockOf(fake, t, 4);   // (1,2)
+    assert.deepEqual([one.r1, one.c1], [1, 2]);
+    const left = CB.moveBlock(fake, one, 0, -1, false);
+    assert.deepEqual([left.r1, left.c1, left.r2, left.c2], [1, 1, 1, 1]);
+    const ext = CB.moveBlock(fake, one, 1, -2, true);
+    assert.deepEqual([ext.r1, ext.c1, ext.r2, ext.c2], [1, 0, 2, 2]);
+    const up = CB.moveBlock(fake, CB.blockOf(fake, t, 3), -1, 0, false);   // (1,1) 위 = 합친 칸
+    assert.deepEqual([up.r1, up.c1, up.r2, up.c2], [0, 0, 0, 1]);
+    const all = CB.whole(fake, one);
+    assert.equal(CB.count(fake, all), 8);
+    assert.throws(() => CB.merge(fake, one), /두 개 넘게/);
+});
+
+test('0.6.117 rhwp 로 칸 블록: 합치기·풀기·나누기·배경색·세로 정렬·글 지우기·크기·같게 (저장 뒤 다시 열기)', { skip: !dir && 'RHWP_DIR 없음' }, async () => {
+    const { HwpDocument, doc } = await rhwpDoc('회의록\n끝');
+    TABLE.newTable(doc, pageSlots(doc, 0).find(s => s.kind === 'para' && s.text.includes('회의록')), 3, 3);
+    const t = pageSlots(doc, 0).find(s => s.kind === 'cell').table;
+    const grid = () => CB.tableCells(doc, t).map(k => `${k.row},${k.col}:${k.rowSpan}x${k.colSpan}`).join(' ');
+    const w = i => CB.tableCells(doc, t).find(k => k.cellIdx === i).boxes[0].w;
+    const start = grid();
+    // 합치기 → 풀기(1줄 1칸 나누기)
+    const snap = doc.saveSnapshot();
+    CB.merge(doc, CB.span(doc, t, 0, 4));
+    assert.match(grid(), /^0,0:2x2 /);
+    CB.split(doc, CB.blockOf(doc, t, 0), 1, 1);
+    assert.equal(grid(), start, '1줄 1칸으로 나누면 합치기가 풀림');
+    // 나누기 1×2
+    CB.split(doc, CB.blockOf(doc, t, 4), 1, 2);
+    assert.equal(CB.tableCells(doc, t).length, 10, '가운데 칸이 둘로 → 열이 늘고 위·아래 칸은 합친 칸이 됨 (9 → 10)');
+    doc.restoreSnapshot(snap);
+    // 배경색·세로 정렬 (블록 전체)
+    const row0 = CB.span(doc, t, 0, 2);
+    CB.fill(doc, row0, '#fff2cc');
+    assert.ok(doc.renderPageSvg(0).includes('#fff2cc'));
+    assert.equal(CB.fill(doc, row0, '#fff2cc'), null, '같으면 바뀐 것 없음');
+    CB.vAlign(doc, row0, 2);
+    assert.equal(CB.props(doc, row0).verticalAlign, 2);
+    // 글 지우기
+    let pos = C.hit(doc, 0, CB.tableCells(doc, t)[0].boxes[0].x + 10, CB.tableCells(doc, t)[0].boxes[0].y + 5);
+    pos = C.insert(doc, pos, '첫 칸'); pos = C.split(doc, pos); C.insert(doc, pos, '둘째 줄');
+    assert.ok(CB.clearText(doc, row0));
+    assert.equal(doc.getCellParagraphLengthByPath(0, +t.split('|')[1], JSON.stringify([{ controlIndex: 0, cellIndex: 0, cellParaIndex: 0 }])), 0);
+    assert.equal(CB.clearText(doc, row0), null, '빈 칸이면 바뀐 것 없음');
+    // 크기: Ctrl(표도 커짐) / Alt(표 너비 그대로)
+    const w0 = w(0), w1 = w(1);
+    CB.resize(doc, CB.blockOf(doc, t, 0), 'w', 20);
+    assert.ok(Math.abs(w(0) - w0 - 20) < 1 && Math.abs(w(1) - w1) < 1, '첫 열만 넓어짐');
+    CB.resize(doc, CB.blockOf(doc, t, 0), 'w', 10, true);
+    assert.ok(Math.abs(w(0) - w0 - 30) < 1 && Math.abs(w(1) - w1 + 10) < 1, '옆 칸이 그만큼 좁아짐');
+    CB.equalize(doc, CB.span(doc, t, 0, 2), 'width');
+    const ws = [0, 1, 2].map(i => Math.round(CB.tableCells(doc, t).filter(k => k.row === 0)[i].boxes[0].w));
+    assert.ok(Math.max(...ws) - Math.min(...ws) <= 1, `첫 줄 너비 같게 ${ws}`);
+    for (const re of [new HwpDocument(doc.exportHwpx()), new HwpDocument(doc.exportHwp())]) {
+        const p = JSON.parse(re.getCellProperties(0, +t.split('|')[1], 0, 0));
+        assert.equal(p.verticalAlign, 2); assert.equal(String(p.fillColor).toLowerCase(), '#fff2cc');
+    }
 });

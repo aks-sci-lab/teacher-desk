@@ -69,3 +69,8 @@
 - **다음 쪽으로 이어진 칸에서 커서가 칸 한가운데**: 칸 세로 정렬 '가운데'(기본 1)면 엔진이 이어진 부분을 그 쪽 칸 가운데에 그림 → [세로 위](`TABLE.setVAlign`). 엔진이 만든 표는 `pageBreak="NONE"` 이라 node 로는 안 나뉨 → hwpx 글에서 `CELL` 로 바꿔 다시 열면 나뉨(시험 `splitRows`).
 - **표 칸 그림이 글 줄 위로 못 감**: 엔진 기본 Square+restrictInPage+allowOverlap false. 칸 안 Square/TopAndBottom 은 글을 비켜 그리지 못하고 그림만 칸 위로 튐 → 칸 안은 InFrontOfText/BehindText 만.
 - 사용자가 "표를 누르니 묶여서 골라져" 하면 먼저 그게 **사진**(캡처)인지 확인 — [삭제] 막대는 그림에만 있음.
+
+## 0.6.117 칸 블록
+- `splitTableCellsInRange`·`equalizeTableCellSizes` 는 격자를 다시 나눠 블록 밖 칸이 합친 칸이 됨(3×3 가운데 1×2 나누기 → 9칸이 10칸). 시험 기대값을 칸 수로 쓸 때 주의.
+- 블록 겹그림(`.hwp-cblock`)은 `.hwp-inner` 에 직접 붙임 — `selWrap` 은 `drawSelection`, `hitWrap` 은 `fillHits` 가 비움. `render()` 끝에서 `BL.draw`.
+- Playwright 가짜 문서 1쪽 첫 칸에는 사진이 있어 누르면 사진이 골라짐 → 칸 시험은 빈 칸(세 번째)으로.

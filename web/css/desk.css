@@ -1964,7 +1964,18 @@ mark { background: #fff1a8; color: inherit; border-radius: 3px; padding: 0 1px; 
 .hwp-checks { display: flex; flex-wrap: wrap; gap: 4px 12px; }
 .hwp-dlg-row { display: flex; justify-content: flex-end; gap: 6px; margin-top: 12px; }
 .hwp-desk:focus { outline: none; }
-.hwp-hit.block { outline: 2px dashed #c0392b; background: rgba(192, 57, 43, .08); }
+/* 0.6.117 칸 블록 (한글 F5) */
+.hwp-cblock { position: absolute; z-index: 4; pointer-events: none; background: rgba(23, 103, 219, .18); outline: 1.5px solid var(--accent); outline-offset: -1px; }
+.hwp-cblock-bar {
+    position: absolute; z-index: 7; display: flex; align-items: center; gap: 4px; padding: 3px 6px; white-space: nowrap;
+    background: var(--surface); border: 1px solid var(--line-strong); border-radius: 8px; box-shadow: 0 6px 18px rgba(17,24,39,.18); font-size: 12px;
+}
+.hwp-cblock-bar > span { padding: 0 2px; }
+.hwp-cblock-bar > button { border: 1px solid var(--line); background: var(--surface-2); color: var(--ink); border-radius: 5px; padding: 2px 7px; font: inherit; font-weight: 600; cursor: pointer; }
+.hwp-cblock-bar > button:hover { background: var(--accent-soft); color: var(--accent); border-color: var(--accent); }
+.hwp-fill-menu { position: absolute; left: 0; top: calc(100% + 4px); display: flex; gap: 6px; padding: 6px 8px; background: var(--surface); border: 1px solid var(--line-strong); border-radius: 10px; box-shadow: 0 10px 28px rgba(17,24,39,.22); }
+.hwp-fill-menu button { min-width: 26px; height: 26px; border-radius: 6px; border: 1px solid var(--line-strong); background: var(--c, var(--surface)); cursor: pointer; font-size: 11px; padding: 0 4px; }
+.hwp-fill-menu button.on { box-shadow: 0 0 0 2px var(--accent); }
 .hwp-picked b { color: var(--accent); }
 .hwp-picked-text { white-space: pre-wrap; max-height: 6.5em; overflow: auto; margin-top: 2px; }
 .hwp-panel details summary { cursor: pointer; padding: 6px 0; font-size: var(--t-xs); color: var(--muted); font-weight: 700; }
