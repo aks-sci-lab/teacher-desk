@@ -106,7 +106,9 @@ class CoolAttachedPhotoTests(unittest.TestCase):
         self.fake = FakeTelegram()
         self.tmp = tempfile.TemporaryDirectory()
         coolsend.SETTLE = 0.5
-        self.env.config.values.update(telegram_token="TEST:TOKEN", telegram_api_base=self.fake.base, telegram_cool_send=True)
+        # 0.6.109 그림 자동 받기는 기본 꺼짐 → 이 묶음은 선생님이 켠 경우
+        self.env.config.values.update(telegram_token="TEST:TOKEN", telegram_api_base=self.fake.base, telegram_cool_send=True,
+                                      telegram_cool_photo_fetch=True)
         self.bot = Bot(self.env.db, self.env.config, self.env.collector)
         self.bot.sync = True
         self.bot.cool_attach_ui = HwpAttachUI(self.tmp.name, test_coolsend.CoolAttachTests.ROWS)
@@ -137,6 +139,50 @@ class CoolAttachedPhotoTests(unittest.TestCase):
         self.assertEqual(self.bot.cool_photo_targets({"new_ids": [iid]}), [])
         self.env.config.values.update(telegram_cool_photo_fetch=True, telegram_cool_send=False)
         self.assertEqual(self.bot.cool_photo_targets({"new_ids": [iid]}), [])
+
+    def test_off_by_default_offers_button_instead(self):
+        """0.6.109 선생님 "쿨메신저 직접 봐야 읽음": 기본은 자동으로 받지 않음(쿨메신저 창을 건드리지 않음).
+        수집 알림에 [📎 n 첨부 받기] 단추를 달아 달라고 할 때만 받음."""
+        from desk.config import DEFAULTS
+        self.assertFalse(DEFAULTS["telegram_cool_photo_fetch"])
+        self.env.config.values["telegram_cool_photo_fetch"] = DEFAULTS["telegram_cool_photo_fetch"]
+        iid = self.memo("사진.jpg")
+        self.bot.notify_collect({"items": 1, "new_ids": [iid], "deadlines": 0}, "scheduled")
+        ui = self.bot.cool_attach_ui
+        self.assertEqual((ui.calls, ui.picked), ([], []))             # 창을 깨우지도, 쪽지를 고르지도 않음
+        self.assertEqual(self.fake.calls.count("sendPhoto"), 0)
+        self.assertIn(f"ca:{iid}", str(self.fake.sent[-1].get("reply_markup")))
+        self.assertIn("📎 1 첨부 받기", str(self.fake.sent[-1].get("reply_markup")))
+
+    def test_busy_hands_skip_auto_fetch_with_button(self):
+        """0.6.109 켜 두었어도 선생님이 PC 를 쓰는 중이면 창을 띄우지 않고 단추로 안내."""
+        ui = self.bot.cool_attach_ui
+        ui.busy_hands = True
+        iid = self.memo("사진.jpg")
+        self.assertEqual(self.bot.send_cool_attached_photos({"new_ids": [iid]}), 0)
+        self.assertEqual((ui.calls, ui.picked), ([], []))
+        text = self.fake.sent[-1]["text"]
+        self.assertIn("PC 를 쓰고 있어", text)
+        self.assertIn("'읽음'", text)
+        self.assertIn(f"ca:{iid}", str(self.fake.sent[-1].get("reply_markup")))
+        ui.busy_hands = False                                          # 손이 쉬면 받음
+        self.assertEqual(self.bot.send_cool_attached_photos({"new_ids": [iid]}), 1)
+
+    def test_manual_fetch_tells_read_once_and_ignores_idle(self):
+        """선생님이 [📎 첨부 받기]를 누르면 바로 받음 (손 쓰는 중이어도). '읽음' 안내는 쪽지마다 한 번."""
+        ui = self.bot.cool_attach_ui
+        ui.busy_hands = True
+        iid = self.memo("사진.jpg")
+        self.bot.handle_update(press(f"ca:{iid}"))
+        self.assertEqual(ui.picked, [1])
+        texts = [m.get("text", "") for m in self.fake.sent]
+        self.assertEqual(sum("'읽음'으로 바뀝니다" in t for t in texts), 1)
+        for p in Path(self.tmp.name).iterdir():
+            p.unlink()
+        self.bot.handle_update(press(f"ca:{iid}"))
+        self.assertEqual(ui.picked, [1, 1])
+        texts = [m.get("text", "") for m in self.fake.sent]
+        self.assertEqual(sum("'읽음'으로 바뀝니다" in t for t in texts), 1)   # 두 번째는 안내 없음
 
     def test_failure_tells_reason_with_button(self):
         self.bot.cool_attach_ui.list = [["(박민수)", "다른 쪽지", "2026/11/17 09:00:00 (화)", ""]]
