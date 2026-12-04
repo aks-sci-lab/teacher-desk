@@ -196,7 +196,11 @@ export async function openHwpEditor(src) {
         ? (src.copy ? { key: `copy:${src.path}`, path: src.path, title: `${name} (복사본)` } : { key: src.path, path: src.path, title: name })
         : src.output ? { key: `output:${src.output}`, path: '', title: name }
         : { key: `local:${name}`, path: '', title: name };
+    // 0.6.126 src.float: 파일 화면에서 열면 떠 있는 문서 창 (docwin.js). 탭 머리 오른쪽 클릭으로도 창으로 띄울 수 있음
     const tab = openTab({ id, title: `✎ ${name}`, wide: true, view: 'documents', doc, background: !!src.background,
+        float: !!src.float && !src.background, floatable: true, winMode: src.winMode,
+        file: src.path && !src.copy ? { path: src.path, name, ext: (name.match(/\.[^.]+$/) || [''])[0] } : null,
+        unsaved: () => { const ed = editors.get(id); return !!(ed && (ed.dirty || ed.pendingApply)); },
         beforeClose: () => { const ed = editors.get(id); return !ed || !(ed.dirty || ed.pendingApply) || window.confirm(`'${ed.savedName || name}' 에 저장하지 않은 고침이 있습니다. 저장하지 않고 닫을까요?\n(닫으면 고친 내용이 사라집니다)`); },
         onClose: () => {
             editors.get(id)?.dispose();
@@ -1667,6 +1671,7 @@ class Editor {
             this.headWhere.textContent = r.where === 'folder' ? `업무 폴더${r.path.includes('/') ? ` › ${r.path.split('/').slice(0, -1).join(' › ')}` : ''}` : '만든 문서';
             const nextEntry = entryAfterSave(r);
             if (nextEntry) updateTabEntry(this.src.id, nextEntry);
+            if (r.where === 'folder' && r.path) this.tab.setFile?.({ path: r.path, name: r.name, ext: (r.name.match(/\.[^.]+$/) || [''])[0] });   // 쪽지로 보낼 때 저장한 파일이 가게
             this.savedRev = rev;
             this.savedAt = { time: new Date(), auto };
             this.autoErr = null;

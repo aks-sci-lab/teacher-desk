@@ -2,23 +2,25 @@
 // - 위: [📂 폴더에서 찾기] + 모든 파일에서 찾기 칸 + 색인 상태 한 줄
 // - 왼쪽: 최근 열어본 파일 (찾는 말을 쓰면 그 자리에 '찾은 파일')
 // - 오른쪽: 고른 파일 카드 (요약 · 관련 파일, 본문 앞부분은 접어 둠)
-// - [📂 폴더에서 찾기] 팝업: 윈도우 탐색기처럼 왼쪽 폴더 나무 + 오른쪽 파일 목록(정렬·찾기). 파일을 누르면 팝업이 닫히고 오른쪽 카드에 보임
-// - [열기]: 한글(hwp·hwpx)처럼 고칠 수 있는 파일은 '문서 작성' 의 한글 편집기로, 그 밖은 앱 안 보기. 두 번 누르기 = 원래 프로그램
+// - [📂 폴더에서 찾기] 창: 윈도우 탐색기처럼 왼쪽 폴더 나무 + 오른쪽 파일 목록(정렬·찾기). 떠 있는 창(docwin.js)이라 뒤 화면도 눌러짐.
+//   기본은 화면 왼쪽 반 → 파일을 누르면 오른쪽 반에 요약 카드
+// - [열기]: 떠 있는 문서 창으로 (0.6.126 선생님 "문서가 팝업"). 한글은 한글 편집기, 그 밖은 앱 안 보기. 두 번 누르기 = 원래 프로그램
+// - 파일 아이콘을 누르면 체크 ✓ (picks.js, 문서 창 위 아이콘과 같은 모음). 끌어서 💬 메신저에 놓으면 쪽지 보내기
 import { api } from '../api.js';
 import { el, clear, guarded, toast } from '../ui.js';
 import { showMenu } from '../ctxmenu.js';
-import { registerView, openTab, openPopup, on } from '../shell.js';
+import { registerView, openTab, on } from '../shell.js';
 import { renderTidy } from './tidy.js';
-import { openHwpEditor } from './hwpedit.js';
-import { openFileView, openOriginal } from './fileview.js';
+import { openDocument, openOriginal } from './fileview.js';
 import { workFolderLine } from './workfolder.js';
 import { ARCHIVE_KEY, groupFolders, isArchivedFolder, createNameTip, createPreviewPane, openFolderOnce } from './files-preview.js';
 import { fileActions, indexStatus } from './files-actions.js';
 import { SORT_COLS, RECENT_COLS, sizeText, dateText, openedText, collator, sortList } from './files-util.js';
-import { winControls, isSplit, openSendPopup } from './files-send.js';
 import { attachDeskFile } from '../aidock.js';
 import { fileIcon } from '../fileicon.js';
 import { makeDeskFileDraggable } from '../filedrag.js';
+import { openWin, sendFiles } from '../docwin.js';
+import { isPicked, togglePick, addPicks, onPicks, filesToCarry } from '../picks.js';
 
 let poll = null;
 let gen = 0;   // 탭을 닫거나 다시 그리면 늘어남: 늦게 온 답이 다른 화면을 덮지 않게
@@ -26,12 +28,15 @@ let hideTip = () => {};
 // 0.6.59 가볍게: 마지막으로 받은 폴더 나무·파일 목록을 기억해 두었다가 다시 열면 바로 그리고, 새 답이 다르면 그때만 다시 그림
 const memo = { folders: null, files: new Map() };
 let onOpenedHook = null;   // 0.6.65 열어본 파일이 바뀌면 탐색기가 열려 있을 때 바로 갱신
+let offPicks = null;      // 체크 표시 듣기 (탭을 닫거나 다시 그리면 풂)
+let closeExplorer = null; // 다른 메뉴로 가면 폴더 찾기 창을 닫음 (문서 창은 그대로)
 on('file-opened', () => { memo.folders = null; onOpenedHook?.(); });
 const CHUNK = 40;   // 긴 목록은 이만큼씩 그림 (아래로 내리면 이어서)
 document.addEventListener('scroll', () => hideTip(), true);
 
 // 앱 안에서 고칠 수 있는 파일 (문서 작성의 한글 편집기)
 export const isEditable = p => /\.hwpx?$/i.test(p || '');
+const isSplit = mode => mode === 'left' || mode === 'right';
 
 const SORT_KEY = 'desk.files.sort';
 const ICON_KEY = 'desk.files.icons';   // 폴더 팝업 보기: 목록 / 아이콘
@@ -43,7 +48,7 @@ const saveSort = () => { try { localStorage.setItem(SORT_KEY, JSON.stringify(sor
 
 export function openFiles(opts = {}) {
     return openTab({ id: 'files', title: '파일 탐색기', menu: true, wide: true,
-        onClose: () => { clearInterval(poll); poll = null; gen++; hideTip(); onOpenedHook = null; exp?.close(); },
+        onClose: () => { clearInterval(poll); poll = null; gen++; hideTip(); onOpenedHook = null; offPicks?.(); offPicks = null; closeExplorer?.(); closeExplorer = null; },
         render(pane) {
             const myGen = ++gen;
             const alive = () => myGen === gen;
@@ -57,10 +62,8 @@ export function openFiles(opts = {}) {
             let selectedFile = null;
             let recentSort = { key: 'opened_at', desc: true };
             let wrap = null;             // 만든 화면
-            let exp = null;              // 열려 있는 폴더 팝업
-            let win = null;              // 팝업 창 모양 (왼쪽 반·오른쪽 반·전체·보통)
-            const picked = new Map();    // 폴더 팝업에서 Ctrl+클릭으로 고른 파일들 (쪽지·AI 첨부)
-            let shown = [];              // 팝업에 지금 보이는 파일 차례 (Shift+클릭 범위)
+            let exp = null;              // 열려 있는 폴더 찾기 창 (docwin)
+            let shown = [];              // 폴더 창에 지금 보이는 파일 차례 (Shift+클릭 범위)
             let anchor = null;
             let wantExplorer = !!opts.folder && !opts.tidy;   // 다른 화면에서 폴더를 정해 부르면 팝업부터
             const built = () => !!wrap && pane.contains(wrap) && inner.contains(wrap);
@@ -77,7 +80,7 @@ export function openFiles(opts = {}) {
             const switchView = (v, f = tidyFolder) => {
                 view = v; tidyFolder = f;
                 hideTip();
-                exp?.close();
+                exp?.destroy();
                 drawSeg();
                 if (v === 'tidy') {
                     clearInterval(poll); poll = null; wrap = null;
@@ -111,7 +114,6 @@ export function openFiles(opts = {}) {
             const listBox = el('div.fx-list');
             const tidyBtn = el('button.btn.small', { type: 'button', hidden: true, title: '이 폴더 안의 여러 판·들어갈 곳을 미리보기로',
                 onclick: () => switchView('tidy', folder) }, '🧹 이 폴더 정리');
-            const tray = el('div.fx-tray');
             const viewSeg = el('div.seg.fx-viewseg');
             const drawViewSeg = () => clear(viewSeg,
                 el(`button${iconView ? '' : '.on'}`, { type: 'button', title: '목록으로 보기', onclick: () => setIconView(false) }, '☰ 목록'),
@@ -124,28 +126,22 @@ export function openFiles(opts = {}) {
                 if (old) draw(old.r);
             };
             let lastQs = '';
-            const pickedList = () => [...picked.values()];
-            const drawTray = () => {
-                const n = picked.size;
-                listBox.querySelectorAll('.fl2-row, .fx-tile').forEach(r => r.classList.toggle('picked', picked.has(r.dataset.path)));
-                clear(tray,
-                    el('span.fx-tray-n', n ? `고른 파일 ${n}개` : 'Ctrl+클릭으로 여러 개 고르기'),
-                    el('button.btn.small.primary', { type: 'button', disabled: !n, title: '고른 파일을 쿨메신저 쪽지 창에 붙여 열기',
-                        onclick: () => openSendPopup(pickedList()) }, '✉ 쪽지에 첨부'),
-                    el('button.btn.small', { type: 'button', disabled: !n, title: '오른쪽 AI 채팅창에 첨부',
-                        onclick: () => { pickedList().forEach(f => attachDeskFile({ path: f.path, name: f.name })); if (!isSplit(win?.mode())) exp?.close(); } }, '📎 AI 첨부'),
-                    n ? el('button.fx-link.small', { type: 'button', onclick: () => { picked.clear(); drawTray(); } }, '고르기 취소') : null);
+            // 체크 표시 (picks.js 가 바뀌면 보이는 줄·아이콘에 ✓)
+            const markPicked = () => {
+                for (const box of [homeList, listBox]) box.querySelectorAll('.fl2-row, .fx-tile').forEach(r => r.classList.toggle('picked', isPicked(r.dataset.path)));
             };
-            // Ctrl(맥 ⌘)+클릭: 하나씩 더하고 빼기 · Shift+클릭: 앞에 고른 것부터 여기까지
+            offPicks?.();
+            offPicks = onPicks(markPicked);
+            // 아이콘 누르기·Ctrl(맥 ⌘)+클릭: 하나씩 체크/풀기 · Shift+클릭: 앞에 누른 것부터 여기까지 체크
             const pickClick = (f, e) => {
                 if (e.shiftKey && anchor) {
-                    const a = shown.findIndex(x => x.path === anchor), b = shown.findIndex(x => x.path === f.path);
-                    if (a >= 0 && b >= 0) for (const x of shown.slice(Math.min(a, b), Math.max(a, b) + 1)) picked.set(x.path, x);
-                } else if (picked.has(f.path)) picked.delete(f.path);
-                else picked.set(f.path, f);
+                    const list = shown.length ? shown : [];
+                    const a = list.findIndex(x => x.path === anchor), b = list.findIndex(x => x.path === f.path);
+                    if (a >= 0 && b >= 0) addPicks(list.slice(Math.min(a, b), Math.max(a, b) + 1));
+                    else togglePick(f);
+                } else togglePick(f);
                 anchor = f.path;
                 window.getSelection()?.removeAllRanges();
-                drawTray();
             };
             let timer = null;
             // 팝업 안 찾기 칸은 '입력한 내용이 있습니다' 확인을 띄우지 않게 (조회용)
@@ -156,13 +152,13 @@ export function openFiles(opts = {}) {
                 e?.stopPropagation?.();
                 await api.post('/api/filetags/open', { path, select });
             });
-            // [열기]: 앱 안에서. 고칠 수 있는 파일(한글)은 '문서 작성' 의 한글 편집기, 그 밖은 앱 안 보기
+            // [열기]: 떠 있는 문서 창으로 (한글은 한글 편집기, 그 밖은 앱 안 보기). 폴더 찾기 창은 그대로 두고,
+            // 그 창이 화면 반쪽이면 문서는 남은 반쪽에 (왼쪽 폴더 · 오른쪽 문서 = 화면 분할)
             const openInApp = f => e => {
                 e?.stopPropagation?.();
                 hideTip();
-                exp?.close();
-                if (isEditable(f.path)) openHwpEditor({ path: f.path, name: f.name });
-                else openFileView(f, { canOpen: !!state?.can_open });
+                const beside = exp && !exp.min && isSplit(exp.mode) ? (exp.mode === 'left' ? 'right' : 'left') : undefined;
+                openDocument(f, { canOpen: !!state?.can_open, winMode: beside });
             };
             // 두 번 누르기: 원래 프로그램 (한글·엑셀 등 이 PC 에 깔린 것)
             const openNative = f => guarded(async e => {
@@ -246,11 +242,13 @@ export function openFiles(opts = {}) {
                 hideTip();
                 const winOk = !!state?.can_open;
                 showMenu(e.clientX, e.clientY, [
-                    { label: isEditable(f.path) ? '열기 (문서 작성 편집기)' : '열기 (앱 안에서)', onclick: () => openInApp(f)() },
+                    { label: isEditable(f.path) ? '열기 (한글 편집기 창)' : '열기 (앱 안 창)', onclick: () => openInApp(f)() },
                     { label: '원래 프로그램으로 열기', disabled: !winOk, title: winOk ? '' : '윈도우에서만 됩니다', onclick: () => openNative(f)() },
                     { label: '탐색기에서 위치 보기', disabled: !winOk, title: winOk ? '' : '윈도우에서만 됩니다', onclick: () => openFile(f.path, true)() },
-                    { label: picked.size > 1 && picked.has(f.path) ? `쪽지에 첨부 (고른 ${picked.size}개)…` : '쪽지에 첨부…',
-                        onclick: () => openSendPopup(picked.size > 1 && picked.has(f.path) ? pickedList() : [f]) },
+                    { label: isPicked(f.path) ? '✓ 체크 풀기' : '✓ 체크하기', onclick: () => togglePick(f) },
+                    { label: filesToCarry(f).length > 1 ? `✉ 쪽지로 보내기 (체크한 ${filesToCarry(f).length}개)…` : '✉ 쪽지로 보내기…',
+                        onclick: () => sendFiles(filesToCarry(f)) },
+                    { label: '📎 AI 채팅에 첨부', onclick: () => filesToCarry(f).forEach(x => attachDeskFile({ path: x.path, name: x.name })) },
                     '-',
                     { label: '이름 바꾸기', onclick: () => askRename(f) },
                     { label: '다른 폴더로 옮기기…', onclick: () => askMove(f) },
@@ -276,14 +274,12 @@ export function openFiles(opts = {}) {
                 const dirLabel = !here && f.dir
                     ? `📁 ${(optsRow.inPopup && folder && f.dir.startsWith(folder + '/') ? f.dir.slice(folder.length + 1) : f.dir).replace(/\//g, ' › ')}`
                     : '';
-                const row = el(`div.fl2-row${selectedPath === f.path ? '.selected' : ''}`, {
+                const row = el(`div.fl2-row${selectedPath === f.path ? '.selected' : ''}${isPicked(f.path) ? '.picked' : ''}`, {
                     onclick: e => {
                         hideTip();
-                        if (optsRow.inPopup && (e.ctrlKey || e.metaKey || e.shiftKey)) { pickClick(f, e); return; }
-                        if (optsRow.inPopup) {
-                            picked.clear(); picked.set(f.path, f); anchor = f.path; drawTray();
-                            if (!isSplit(win?.mode())) exp?.close();   // 화면 분할이면 팝업은 두고 옆 첫 화면에 요약
-                        }
+                        if (e.ctrlKey || e.metaKey || e.shiftKey) { pickClick(f, e); return; }
+                        anchor = f.path;
+                        if (optsRow.inPopup && !isSplit(exp?.mode)) exp?.minimize();   // 반쪽이면 창은 두고 옆 첫 화면에 요약
                         selectFile(f);
                     },
                     ondblclick: openNative(f),
@@ -292,7 +288,7 @@ export function openFiles(opts = {}) {
                     onmouseleave: hideTip,
                 },
                     el('div.fl2-top',
-                        fileIcon(f.ext || f.name),
+                        pickIcon(f),
                         el('span.fl-text', f.name),
                         f.error ? el('span.fl-warn', { title: '내용을 못 읽어 찾기·요약에서 빠질 수 있음' }, '⚠') : null,
                         dirLabel ? el('button.fl-dir', {
@@ -313,7 +309,7 @@ export function openFiles(opts = {}) {
                                 ondblclick: e => e.stopPropagation(), onclick: dropRecent(f.path) }, '✕'))),
                     sum ? el('div.fl2-sum', sum) : el('div.fl2-sum.muted', fallback));
                 row.dataset.path = f.path;
-                makeDeskFileDraggable(row, { path: f.path, name: f.name, ext: f.ext, onStart: () => { hideTip(); if (optsRow.inPopup && !isSplit(win?.mode())) exp?.close(); } });
+                makeDeskFileDraggable(row, { path: f.path, name: f.name, ext: f.ext, getFiles: () => filesToCarry(f), onStart: hideTip });
                 if (optsRow.inPopup && iconView) return tileOf(f, row);
                 return row;
             };
@@ -425,6 +421,15 @@ export function openFiles(opts = {}) {
                 if (old && old.sig === sig) return;
                 draw(r);
             };
+            // 파일 종류 아이콘 = 체크 단추 (문서 창 위 가운데 아이콘처럼 한 번 누르면 ✓)
+            const pickIcon = (f, size = 'sm') => el('span.fx-pick', {
+                role: 'checkbox', tabIndex: 0, title: '누르면 체크 ✓ (여러 개 골라 쪽지·AI 로)',
+                'aria-checked': String(isPicked(f.path)), 'aria-label': `${f.name} 체크`,
+                onclick: e => { e.stopPropagation(); hideTip(); pickClick(f, e); },
+                ondblclick: e => e.stopPropagation(),
+                onkeydown: e => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); pickClick(f, e); } },
+            }, fileIcon(f.ext || f.name, size), el('span.pk', { 'aria-hidden': 'true' }, '✓'));
+
             const draw = r => {
                 renderCrumb(r);
                 shown = [...(r.files || []), ...((r.past && r.past.files) || [])];
@@ -436,41 +441,40 @@ export function openFiles(opts = {}) {
                         el('h4', `📅 작년 같은 업무 · ${r.past.folder.replace(/\//g, ' › ')}`),
                         r.past.files.length ? r.past.files.map(f => fileRow(f, true, inPopup)) : el('p.small.muted', '작년 같은 폴더에 맞는 파일이 없습니다')));
                 markSelected();
-                drawTray();
+                markPicked();
             };
 
             // 아이콘 보기 한 칸 (누르기·Ctrl+클릭·두 번 누르기·오른쪽 클릭·끌기는 목록 줄과 같음)
             const tileOf = (f, row) => {
-                const tile = el(`div.fx-tile${selectedPath === f.path ? '.selected' : ''}`, { title: `${f.name}${f.dir ? `\n📁 ${f.dir.replace(/\//g, ' › ')}` : ''}` },
-                    fileIcon(f.ext || f.name, 'xl'), el('span.fx-tile-name', f.name));
+                const tile = el(`div.fx-tile${selectedPath === f.path ? '.selected' : ''}${isPicked(f.path) ? '.picked' : ''}`, { title: `${f.name}${f.dir ? `\n📁 ${f.dir.replace(/\//g, ' › ')}` : ''}` },
+                    pickIcon(f, 'xl'), el('span.fx-tile-name', f.name));
                 for (const ev of ['click', 'dblclick', 'contextmenu']) tile.addEventListener(ev, e => { if (ev === 'contextmenu') e.preventDefault(); row.dispatchEvent(new MouseEvent(e.type, e)); });
-                makeDeskFileDraggable(tile, { path: f.path, name: f.name, ext: f.ext, onStart: () => { hideTip(); if (!isSplit(win?.mode())) exp?.close(); } });
+                makeDeskFileDraggable(tile, { path: f.path, name: f.name, ext: f.ext, getFiles: () => filesToCarry(f), onStart: hideTip });
                 tile.dataset.path = f.path;
                 return tile;
             };
 
-            // [📂 폴더에서 찾기] 팝업 (윈도우 탐색기처럼): 폴더 나무 · 파일 목록 · 색인 상태
+            // [📂 폴더에서 찾기] 창 (윈도우 탐색기처럼): 폴더 나무 · 파일 목록 · 색인 상태. 떠 있는 창이라 문서 창·메신저로 끌어 놓기가 됨
+            const splitHome = mode => {   // 창이 화면 반쪽이면 첫 화면은 남은 반쪽에 요약 카드만
+                document.body.classList.toggle('fx-split-left', mode === 'left');
+                document.body.classList.toggle('fx-split-right', mode === 'right');
+            };
             const openExplorer = () => {
                 hideTip();
-                if (exp) { exp.box?.focus(); return; }
-                exp = openPopup({
-                    id: 'files-explorer', title: '📂 업무 폴더에서 찾기', wide: true,
-                    onClose: () => { win?.release(); exp = null; win = null; hideTip(); if (filesCtrl) filesCtrl.abort(); },
-                    render(p) {
-                        p.classList.add('fx-exp-pane');
-                        clear(p, el('div.fx-exp',
-                            el('aside.fx-exp-side', treeBox, statusBox),
-                            el('section.fx-exp-main',
-                                el('div.fx-top', crumb, tidyBtn, viewSeg, search),
-                                tray,
-                                el('p.small.muted.fx-exp-hint', '누르면 첫 화면에 요약·관련 파일 · Ctrl+클릭은 여러 개 고르기 · [열기]는 한글이면 문서 작성 편집기 · 두 번 누르면 원래 프로그램 · 오른쪽 위 화면 분할 단추를 누르면 창을 연 채로 옆에 요약'),
-                                listBox)));
-                    },
+                if (exp) { exp.restore(); exp.focus(); return; }
+                const body = el('div.fx-exp',
+                    el('aside.fx-exp-side', treeBox, statusBox),
+                    el('section.fx-exp-main',
+                        el('div.fx-top', crumb, tidyBtn, viewSeg, search),
+                        el('p.small.muted.fx-exp-hint', '누르면 옆에 요약 · 아이콘을 누르면 체크 ✓ (끌어서 💬 메신저에 놓으면 쪽지) · [열기]는 떠 있는 문서 창 · 두 번 누르면 원래 프로그램'),
+                        listBox));
+                closeExplorer = () => exp?.destroy();
+                exp = openWin({
+                    id: 'files-explorer', kind: 'folder', title: '업무 폴더에서 찾기', body, mode: 'left', modeKey: 'desk.files.win',
+                    onMode: splitHome,
+                    onDestroy: () => { splitHome(null); exp = null; hideTip(); if (filesCtrl) filesCtrl.abort(); },
                 });
-                exp.box?.classList.add('fx-exp-modal');
-                win = winControls(exp.box);
                 drawViewSeg();
-                drawTray();
                 const parts = folder ? folder.split('/') : [];
                 parts.forEach((_, i) => expanded.add(parts.slice(0, i + 1).join('/')));
                 if (tree && isArchivedFolder(tree.folders, folder)) expanded.add(ARCHIVE_KEY);
@@ -491,7 +495,7 @@ export function openFiles(opts = {}) {
                 if (view === 'tidy') { if (!inner.firstChild) switchView('tidy'); return; }
                 if (!state.folder || !state.index.files) {
                     clearInterval(poll); poll = null;
-                    exp?.close();
+                    exp?.destroy();
                     const running = state.job.running === 'index';
                     clear(inner, el('div.fx-empty.card',
                         el('h2', '업무 폴더 파일 찾기'),

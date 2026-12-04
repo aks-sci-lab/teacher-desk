@@ -11,8 +11,7 @@ import { openPass, openRoster } from './passes.js';
 import { openCalendar } from './calendar.js';
 import { openDocuments } from './documents.js';
 import { openFiles } from './files.js';
-import { openHwpEditor } from './hwpedit.js';
-import { openFileView } from './fileview.js';
+import { openDocument } from './fileview.js';
 import { openFolderOnce } from './files-preview.js';
 import { openDock } from '../aidock.js';
 
@@ -60,10 +59,10 @@ function group(title, n, body, extra = null) {
         body);
 }
 
+// 0.6.126 찾은 파일도 떠 있는 문서 창으로 (파일 화면 [열기]와 같게)
 function openSearchFile(f) {
     const { name, ext } = splitPath(f.path);
-    if (/\.hwpx?$/i.test(f.path)) openHwpEditor({ path: f.path, name });
-    else openFileView({ path: f.path, name, ext });
+    openDocument({ path: f.path, name, ext });
 }
 
 async function runAi(box, card) {

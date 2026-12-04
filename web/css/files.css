@@ -40,29 +40,19 @@ details.fx-pv-bodycard > summary::before { content: '▸ '; }
 details.fx-pv-bodycard[open] > summary::before { content: '▾ '; }
 .fx-pv-foot { display: flex; justify-content: flex-end; }
 
-/* [📂 폴더에서 찾기] 팝업 (윈도우 탐색기처럼) */
-.modal.wide.fx-exp-modal { width: min(1280px, 100%); height: min(84vh, 920px); max-height: calc(100vh - 24px); min-width: 560px; min-height: 360px;
-    resize: both; overflow: hidden; }
-.fx-exp-modal .modal-body { padding: 0; flex: 1; min-height: 0; overflow: hidden; }
-.fx-exp-modal .popup-pane { height: 100%; }
-.fx-exp { display: grid; grid-template-columns: 260px minmax(0, 1fr); height: 100%; }
-/* 창 모양: 왼쪽 반 · 오른쪽 반(화면 분할, 뒤 화면이 눌러짐) · 전체 화면 */
-.modal.fx-exp-modal.fx-win-max, .modal.fx-exp-modal.fx-win-left, .modal.fx-exp-modal.fx-win-right {
-    position: fixed; top: 8px; bottom: 8px; height: auto; max-height: none; min-width: 0; resize: none; transform: none !important; }
-.modal.fx-exp-modal.fx-win-max { left: 8px; right: 8px; width: auto; }
-.modal.fx-exp-modal.fx-win-left { left: 8px; width: calc(50vw - 12px); }
-.modal.fx-exp-modal.fx-win-right { right: 8px; width: calc(50vw - 12px); }
-.modal-back.fx-back-free { background: transparent; pointer-events: none; }
-.modal-back.fx-back-free > .modal { pointer-events: auto; box-shadow: 0 10px 40px rgba(0,0,0,.28); }
-.fx-winbtns { display: flex; gap: 2px; margin-right: 6px; }
-.fx-winbtn { width: 30px; height: 30px; font-size: 15px; color: var(--muted); }
-.fx-winbtn.on { background: var(--accent-soft); color: var(--accent); }
-.fx-win-left .fx-exp, .fx-win-right .fx-exp { grid-template-columns: 200px minmax(0, 1fr); }
-/* 고른 파일 띠 (Ctrl+클릭) */
-.fx-tray { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 6px 10px; border-radius: 10px; background: var(--accent-soft); }
-.fx-tray-n { font-weight: 700; color: var(--accent); margin-right: 4px; }
+/* [📂 폴더에서 찾기] 창 (떠 있는 창 docwin.js 안, 윈도우 탐색기처럼) */
+.fx-exp { display: grid; grid-template-columns: 250px minmax(0, 1fr); height: 100%; min-height: 0; }
+.dw-snapped.dw-folder .fx-exp, .dw-folder.narrow .fx-exp { grid-template-columns: 200px minmax(0, 1fr); }
 .fx-viewseg button { padding: 4px 10px; }
-.fl2-row.picked { background: #dce8fb; box-shadow: inset 3px 0 0 var(--accent); }
+.fl2-row.picked { background: #e3edfd; box-shadow: inset 3px 0 0 var(--accent); }
+/* 파일 종류 아이콘 = 체크 단추 (누르면 ✓, 문서 창 위 가운데 아이콘과 같은 모음) */
+.fx-pick { position: relative; display: inline-flex; flex: none; cursor: pointer; border-radius: 6px; padding: 1px; }
+.fx-pick:hover { background: var(--accent-soft); box-shadow: 0 0 0 2px var(--accent-soft); }
+.fx-pick:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.fx-pick .pk { display: none; position: absolute; right: -6px; top: -5px; width: 16px; height: 16px; border-radius: 50%;
+    background: var(--accent); color: #fff; font-size: 10px; font-weight: 800; line-height: 1; place-items: center; box-shadow: 0 0 0 2px var(--surface); }
+.picked .fx-pick .pk { display: grid; }
+.fx-tile .fx-pick .pk { width: 20px; height: 20px; font-size: 12px; right: -8px; top: -6px; }
 /* 아이콘 보기 */
 .fi-xl { width: 46px; height: 54px; }
 .fx-exp .fx-rows:has(.fx-tile) { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 6px; padding: 6px; }
@@ -100,8 +90,7 @@ details.fx-pv-bodycard[open] > summary::before { content: '▾ '; }
     .fx-exp { grid-template-columns: 1fr; height: auto; }
     .fx-exp-side { border-right: 0; border-bottom: 1px solid var(--line); max-height: 40vh; }
 }
-.fx-exp-pane.popup-pane { padding: 0; }
-/* 화면 분할일 때 첫 화면은 남은 반쪽에 요약 카드만 */
+/* 폴더 찾기 창이 화면 반쪽이면 첫 화면은 남은 반쪽에 요약 카드만 */
 body.fx-split-left .fx-home { margin-left: 50vw; }
 body.fx-split-right .fx-home { margin-right: 50vw; }
 body.fx-split-left .fx-home .fx-split, body.fx-split-right .fx-home .fx-split { grid-template-columns: minmax(0, 1fr); }

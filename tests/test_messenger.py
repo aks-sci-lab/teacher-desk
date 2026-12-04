@@ -76,6 +76,26 @@ class MessengerApiTests(unittest.TestCase):
                 with self.assertRaises(ApiError):
                     messenger.messenger_compose(self.app, {}, {"people": who, "files": bad})
 
+    def test_compose_attaches_freshly_saved_file(self):
+        """0.6.126 문서 창: 한글 편집기로 업무 폴더에 방금 저장해 아직 색인 전인 파일도 붙임. 업무 폴더 밖은 계속 거절."""
+        import tempfile
+        from pathlib import Path
+        from desk import folderdoc
+        messenger.messenger_people_refresh(self.app, {}, {})
+        folderdoc.ensure_schema(self.env.db)
+        with tempfile.TemporaryDirectory() as root:
+            work = Path(root) / "업무"
+            (work / "평가").mkdir(parents=True)
+            (work / "평가/계획_고침.hwpx").write_bytes(b"x")
+            (Path(root) / "밖.txt").write_bytes(b"x")
+            self.app.config.update({"folderdoc_folder": str(work)})
+            who = [{"label": "(이하늘)2345(2-3, 담임)", "dept": "2학년"}]
+            messenger.messenger_compose(self.app, {}, {"people": who, "files": ["평가/계획_고침.hwpx"]})
+            self.assertEqual(self.ui.calls.count("attach"), 1)
+            for bad in (["../밖.txt"], ["평가/../../밖.txt"], [str(Path(root) / "밖.txt")], ["평가"]):
+                with self.assertRaises(ApiError):
+                    messenger.messenger_compose(self.app, {}, {"people": who, "files": bad})
+
     def test_compose_error_says_window_left_open(self):
         messenger.messenger_people_refresh(self.app, {}, {})
         self.ui.fail.add("title")

@@ -8,6 +8,7 @@
 """
 
 import re
+from pathlib import Path
 
 from ..server import *  # noqa: F401,F403  공통 도우미(need·api·ApiError 등)
 
@@ -87,19 +88,39 @@ MAX_FILES = 20
 
 
 def _work_files(app, rels):
-    """파일 탐색기에서 고른 업무 폴더 파일(색인 안 경로) → 실제 경로 (0.6.126 '쪽지에 첨부').
-    색인에 있는 업무 폴더 파일만 받음 (아무 경로나 보내지 않게). 없으면 []."""
+    """파일 탐색기·문서 창에서 고른 업무 폴더 파일(업무 폴더 안 경로) → 실제 경로 (0.6.126 '쪽지에 첨부').
+    색인에 있는 파일, 또는 한글 편집기로 방금 업무 폴더에 저장해 아직 색인 전인 파일만 받음 (업무 폴더 밖은 안 됨). 없으면 []."""
     if rels in (None, []):
         return []
     from .. import filetags
     need(isinstance(rels, list) and len(rels) <= MAX_FILES, f"첨부는 한 번에 {MAX_FILES}개까지 고를 수 있습니다")
     out = []
     for rel in rels:
+        rel = text_field(rel, "첨부 파일", 500, True)
         try:
-            out.append(str(filetags.file_path(app.db, app.config["folderdoc_folder"], text_field(rel, "첨부 파일", 500, True))))
+            out.append(str(filetags.file_path(app.db, app.config["folderdoc_folder"], rel)))
         except filetags.TagError as e:
-            raise ApiError(400, str(e)) from e
+            p = _fresh_work_file(app.config["folderdoc_folder"], rel)
+            if not p:
+                raise ApiError(400, str(e)) from e
+            out.append(str(p))
     return out
+
+
+def _fresh_work_file(folder, rel):
+    """색인 전 파일 (한글 편집기 [저장] 직후): 업무 폴더 안의 실제 파일일 때만 경로, 아니면 None."""
+    if not folder:
+        return None
+    clean = rel.replace("\\", "/").strip("/")
+    if not clean or ".." in clean.split("/"):
+        return None
+    base = Path(folder).resolve()
+    p = (base / clean).resolve()
+    try:
+        p.relative_to(base)
+    except ValueError:
+        return None
+    return p if p.is_file() else None
 
 
 @api("POST", "/api/messenger/compose")

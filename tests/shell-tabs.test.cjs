@@ -272,3 +272,75 @@ test('0.6.86 작업 탭은 기능별로 분류돼 문서 작성에 수신함·�
 });
 
 
+
+test('0.6.126 떠 있는 문서 창: float 탭은 화면을 바꾸지 않고 창으로, 창을 누르면 AI 채팅이 그 문서를 봄, 탭으로 옮기기·닫기', () => {
+    const { context, ids } = setup();
+    vm.runInContext(`
+        registerView({ id: 'files', icon: '', label: '파일 탐색기', noSide: true, renderSide() {},
+            open: () => openTab({ id: 'files', title: '파일 탐색기', menu: true, render() {} }) });
+        registerView({ id: 'documents', icon: '', label: '문서 작성', noSide: true, renderSide() {},
+            open: () => openTab({ id: 'documents', title: '문서 작성', menu: true, render() {} }) });
+        showView('files');
+        var hostLog = [];
+        setFloatHost({
+            attach(tab) { hostLog.push('attach:' + tab.id); tab.win = { setTitle(t) { hostLog.push('title:' + t); }, setFile(f) { hostLog.push('file:' + (f && f.path)); } }; },
+            detach(tab) { hostLog.push('detach:' + tab.id); tab.win = null; },
+            focus(tab) { hostLog.push('focus:' + tab.id); },
+        });
+        var seen = [];
+        on('tab', id => seen.push(id));
+        openTab({ id: 'hwpedit-1', title: '✎ 계획.hwpx', view: 'documents', float: true, doc: { key: '평가/계획.hwpx', path: '평가/계획.hwpx', title: '계획.hwpx' }, render() {} });
+    `, context);
+    // 화면(파일 탐색기)·아래 탭은 그대로, 문서는 창으로
+    assert.equal(vm.runInContext('currentView', context), 'files');
+    assert.equal(vm.runInContext('activeTab', context), 'menu');
+    assert.equal(vm.runInContext("tabs.get('hwpedit-1').float", context), true);
+    assert.equal(vm.runInContext("tabs.get('hwpedit-1').head.hidden", context), true);
+    assert.equal(vm.runInContext("tabs.get('hwpedit-1').file.path", context), '평가/계획.hwpx');
+    assert.equal(vm.runInContext("tabs.get('hwpedit-1').file.name", context), '계획.hwpx');
+    assert.deepEqual(Array.from(vm.runInContext('hostLog', context)), ['attach:hwpedit-1', 'focus:hwpedit-1']);
+    // 창이 앞에 있으면 AI 채팅창·편집기 도우미는 그 문서를 봄
+    assert.equal(vm.runInContext('activeTabInfo().id', context), 'hwpedit-1');
+    assert.equal(vm.runInContext('seen[seen.length - 1]', context), 'hwpedit-1');
+    // 창 밖(아래 화면)을 누르면 아래 탭으로
+    vm.runInContext('blurFloatTabs();', context);
+    assert.equal(vm.runInContext('activeTabInfo().id', context), 'menu');
+    vm.runInContext("focusFloatTab('hwpedit-1');", context);
+    assert.equal(vm.runInContext('activeTabInfo().id', context), 'hwpedit-1');
+    // 제목·보낼 파일이 바뀌면 창에도
+    vm.runInContext(`tabs.get('hwpedit-1').setTitle('● 계획.hwpx'); tabs.get('hwpedit-1').setFile({ path: '평가/계획_고침.hwpx', name: '계획_고침.hwpx' });`, context);
+    assert.deepEqual(Array.from(vm.runInContext('hostLog.slice(2)', context)), ['title:● 계획.hwpx', 'file:평가/계획_고침.hwpx']);
+    // 같은 파일을 다시 열면 새 창 대신 그 창을 앞으로
+    vm.runInContext(`openTab({ id: 'hwpedit-1', title: '✎ 계획.hwpx', view: 'documents', float: true, render() {} });`, context);
+    assert.equal(vm.runInContext("hostLog.filter(x => x === 'attach:hwpedit-1').length", context), 1);
+    assert.equal(vm.runInContext('currentView', context), 'files');
+    // ⇲ 문서 작성 탭으로 옮기기
+    vm.runInContext(`dockTab('hwpedit-1');`, context);
+    assert.equal(vm.runInContext("tabs.get('hwpedit-1').float", context), false);
+    assert.equal(vm.runInContext('currentView', context), 'documents');
+    assert.equal(vm.runInContext('activeTab', context), 'hwpedit-1');
+    assert.equal(vm.runInContext("tabs.get('hwpedit-1').head.hidden", context), false);
+    assert.ok(vm.runInContext("hostLog.includes('detach:hwpedit-1')", context));
+    assert.equal(ids.get('editor').children.includes(vm.runInContext("tabs.get('hwpedit-1').pane", context)), true);
+    // 다시 창으로 띄우고 닫으면 창도 사라지고 아래 탭으로
+    vm.runInContext(`floatTab('hwpedit-1');`, context);
+    assert.equal(vm.runInContext("tabs.get('hwpedit-1').float", context), true);
+    assert.equal(vm.runInContext('activeTab', context), 'menu');
+    vm.runInContext(`closeTab('hwpedit-1');`, context);
+    assert.equal(vm.runInContext("tabs.has('hwpedit-1')", context), false);
+    assert.equal(vm.runInContext("hostLog.filter(x => x === 'detach:hwpedit-1').length", context), 2);
+    assert.equal(vm.runInContext('activeTabInfo().id', context), 'menu');
+});
+
+test('0.6.126 좁은 화면(휴대폰)이면 float 를 줘도 예전처럼 탭', () => {
+    const { context } = setup();
+    vm.runInContext(`
+        registerView({ id: 'documents', icon: '', label: '문서 작성', noSide: true, renderSide() {},
+            open: () => openTab({ id: 'documents', title: '문서 작성', menu: true, render() {} }) });
+        setFloatHost({ attach() { throw new Error('창을 띄우면 안 됨'); }, detach() {}, focus() {} });
+        isNarrow = () => true;
+        openTab({ id: 'hwpedit-9', title: '✎ 가.hwpx', view: 'documents', float: true, render() {} });
+    `, context);
+    assert.equal(vm.runInContext("tabs.get('hwpedit-9').float", context), false);
+    assert.equal(vm.runInContext('activeTab', context), 'hwpedit-9');
+});

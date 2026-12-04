@@ -1,6 +1,8 @@
 // 시작: 화면 틀 → 각 기능 등록 → 상태 불러오기 → 주기적으로 새로 고침
 import { guarded, toast } from './ui.js';
-import { showView, statusItem, setStatus, setBadge, applyLayout, setLayout, getLayout, pollLogs, toggleLayoutMode, orderViews, on, emit } from './shell.js';
+import { showView, setBadge, applyLayout, setLayout, getLayout, orderViews, on, emit } from './shell.js';
+import { statusItem, setStatus, pollLogs } from './statusbar.js';
+import { toggleLayoutMode } from './layoutmode.js';
 import { loadState, loadStudents } from './store.js';
 import { stillActive, claim, watchWindow } from './singleton.js';
 import { initPasses, printPass } from './views/passes.js';
@@ -24,6 +26,8 @@ import { maybeStartSetup } from './views/setup.js';
 import { api } from './api.js';
 import { startUpdate } from './update.js';
 import './aidock.js';
+import './docwin.js';    // 0.6.126 떠 있는 문서 창
+import './sendbar.js';   // 0.6.126 아래 '열린 창' 줄 · 끄는 동안 놓을 곳
 
 orderViews(['today', 'messenger', 'inbox', 'calendar', 'timetable', 'attendance', 'classroom', 'search', 'documents', 'files', 'curriculum', 'neis-fill', 'settings']);
 

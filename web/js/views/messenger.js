@@ -6,6 +6,8 @@ import { api } from '../api.js';
 import { el, clear, toast, guarded, dayLabel, ddayInfo, debounce } from '../ui.js';
 import { registerView, openTab, on } from '../shell.js';
 import { openItem } from './inbox.js';
+import { bindDropZone } from '../filedrag.js';
+import { sendFiles } from '../docwin.js';
 
 const TWO_COLUMNS_BELOW = 1600;   // 화면 너비가 이보다 좁으면 2칸 (15.6인치 노트북 125~150% = 2칸, 24인치 = 3칸, REVAMP Q5)
 const state = {
@@ -46,8 +48,8 @@ function matches(p, q) {
 }
 
 function personRow(p) {
-    return el('div.mp-row', {
-        tabIndex: 0, title: `${p.name} — 두 번 누르면 쿨메신저 쪽지 쓰기`,
+    const row = el('div.mp-row', {
+        tabIndex: 0, title: `${p.name} — 두 번 누르면 쿨메신저 쪽지 쓰기 · 파일을 끌어 놓으면 이 사람에게 쪽지로`,
         ondblclick: () => compose([p]),
         onkeydown: e => { if (e.key === 'Enter') compose([p]); },
     },
@@ -55,6 +57,9 @@ function personRow(p) {
         el('span.mp-note', p.note || ''),
         p.ext ? el('span.mp-ext', p.ext) : null,
         el('button.btn.small.mp-write', { title: '쿨메신저 쪽지 쓰기', onclick: e => { e.stopPropagation(); compose([p]); } }, '✉ 쓰기'));
+    // 0.6.126 문서 창 아이콘·파일을 사람 이름에 끌어 놓으면 그 사람이 골라진 쪽지 보내기 창
+    bindDropZone(row, { acceptDesk: true, acceptOs: false, multiple: true, onDeskFiles: files => sendFiles(files, { people: [p] }) });
+    return row;
 }
 
 function recentPeople() {
