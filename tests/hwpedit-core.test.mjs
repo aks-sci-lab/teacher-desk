@@ -9,6 +9,8 @@ import { execFileSync } from 'node:child_process';
 import { diff, pageSlots, readSlot, writeSlot, TABLE, PIC, HU_PER_CM, applyChar, charProps } from '../web/js/hwp/core.js';
 import { composeStyleCss } from '../web/js/hwp/caret.js';
 import * as C from '../web/js/hwp/caret.js';
+import * as CB from '../web/js/hwp/cellblock.js';
+import * as TX from '../web/js/hwp/textops.js';
 
 test('diff 는 같은 앞뒤를 남기고 가운데만 바꿈', () => {
     assert.deepEqual(diff('2026년 9 월 22 일', '2026년 12 월 1 일'), { off: 6, del: 6, ins: '12 월 1' });
@@ -640,4 +642,178 @@ test('0.6.116 rhwp 로 다음 쪽으로 이어진 칸: 가운데 정렬이면 �
     TABLE.setVAlign(re, s, 0);
     assert.ok(firstY() - s.cellBox.y < 5, `위: 칸 맨 위부터 (${firstY() - s.cellBox.y}px)`);
     assert.ok(caretY() - s.cellBox.y < 5, '칸 맨 위를 누르면 커서도 맨 위');
+});
+
+// ---- 0.6.117 표 칸 블록 (한글 F5) ----
+test('0.6.117 칸 블록 넓히기·합친 칸 덮기·방향키 (엔진 없이 가짜 doc)', () => {
+    // 3×3 표, (0,0)-(0,1) 합친 칸
+    const cells = [
+        { cellIdx: 0, row: 0, col: 0, rowSpan: 1, colSpan: 2 }, { cellIdx: 1, row: 0, col: 2, rowSpan: 1, colSpan: 1 },
+        ...[1, 2].flatMap(r => [0, 1, 2].map(c => ({ cellIdx: 2 + (r - 1) * 3 + c, row: r, col: c, rowSpan: 1, colSpan: 1 }))),
+    ].map(k => ({ ...k, pageIndex: 0, x: k.col * 100, y: k.row * 20, w: 100 * k.colSpan, h: 20 }));
+    const fake = { getTableCellBboxes: () => JSON.stringify(cells) };
+    const t = '0|2|0';
+    // (1,1) 에서 (0,1) 로 끌면 합친 칸 (0,0~1) 이 걸쳐 (0,0)~(1,1) 로 넓어짐
+    const b = CB.span(fake, t, 3, 0);
+    assert.deepEqual([b.r1, b.c1, b.r2, b.c2], [0, 0, 1, 1]);
+    assert.equal(CB.count(fake, b), 3);
+    // 방향키: 칸 하나씩 옮기기 / 넓히기 / 표 전체
+    const one = CB.blockOf(fake, t, 4);   // (1,2)
+    assert.deepEqual([one.r1, one.c1], [1, 2]);
+    const left = CB.moveBlock(fake, one, 0, -1, false);
+    assert.deepEqual([left.r1, left.c1, left.r2, left.c2], [1, 1, 1, 1]);
+    const ext = CB.moveBlock(fake, one, 1, -2, true);
+    assert.deepEqual([ext.r1, ext.c1, ext.r2, ext.c2], [1, 0, 2, 2]);
+    const up = CB.moveBlock(fake, CB.blockOf(fake, t, 3), -1, 0, false);   // (1,1) 위 = 합친 칸
+    assert.deepEqual([up.r1, up.c1, up.r2, up.c2], [0, 0, 0, 1]);
+    const all = CB.whole(fake, one);
+    assert.equal(CB.count(fake, all), 8);
+    assert.throws(() => CB.merge(fake, one), /두 개 넘게/);
+});
+
+test('0.6.117 rhwp 로 칸 블록: 합치기·풀기·나누기·배경색·세로 정렬·글 지우기·크기·같게 (저장 뒤 다시 열기)', { skip: !dir && 'RHWP_DIR 없음' }, async () => {
+    const { HwpDocument, doc } = await rhwpDoc('회의록\n끝');
+    TABLE.newTable(doc, pageSlots(doc, 0).find(s => s.kind === 'para' && s.text.includes('회의록')), 3, 3);
+    const t = pageSlots(doc, 0).find(s => s.kind === 'cell').table;
+    const grid = () => CB.tableCells(doc, t).map(k => `${k.row},${k.col}:${k.rowSpan}x${k.colSpan}`).join(' ');
+    const w = i => CB.tableCells(doc, t).find(k => k.cellIdx === i).boxes[0].w;
+    const start = grid();
+    // 합치기 → 풀기(1줄 1칸 나누기)
+    const snap = doc.saveSnapshot();
+    CB.merge(doc, CB.span(doc, t, 0, 4));
+    assert.match(grid(), /^0,0:2x2 /);
+    CB.split(doc, CB.blockOf(doc, t, 0), 1, 1);
+    assert.equal(grid(), start, '1줄 1칸으로 나누면 합치기가 풀림');
+    // 나누기 1×2
+    CB.split(doc, CB.blockOf(doc, t, 4), 1, 2);
+    assert.equal(CB.tableCells(doc, t).length, 10, '가운데 칸이 둘로 → 열이 늘고 위·아래 칸은 합친 칸이 됨 (9 → 10)');
+    doc.restoreSnapshot(snap);
+    // 배경색·세로 정렬 (블록 전체)
+    const row0 = CB.span(doc, t, 0, 2);
+    CB.fill(doc, row0, '#fff2cc');
+    assert.ok(doc.renderPageSvg(0).includes('#fff2cc'));
+    assert.equal(CB.fill(doc, row0, '#fff2cc'), null, '같으면 바뀐 것 없음');
+    CB.vAlign(doc, row0, 2);
+    assert.equal(CB.props(doc, row0).verticalAlign, 2);
+    // 글 지우기
+    let pos = C.hit(doc, 0, CB.tableCells(doc, t)[0].boxes[0].x + 10, CB.tableCells(doc, t)[0].boxes[0].y + 5);
+    pos = C.insert(doc, pos, '첫 칸'); pos = C.split(doc, pos); C.insert(doc, pos, '둘째 줄');
+    assert.ok(CB.clearText(doc, row0));
+    assert.equal(doc.getCellParagraphLengthByPath(0, +t.split('|')[1], JSON.stringify([{ controlIndex: 0, cellIndex: 0, cellParaIndex: 0 }])), 0);
+    assert.equal(CB.clearText(doc, row0), null, '빈 칸이면 바뀐 것 없음');
+    // 크기: Ctrl(표도 커짐) / Alt(표 너비 그대로)
+    const w0 = w(0), w1 = w(1);
+    CB.resize(doc, CB.blockOf(doc, t, 0), 'w', 20);
+    assert.ok(Math.abs(w(0) - w0 - 20) < 1 && Math.abs(w(1) - w1) < 1, '첫 열만 넓어짐');
+    CB.resize(doc, CB.blockOf(doc, t, 0), 'w', 10, true);
+    assert.ok(Math.abs(w(0) - w0 - 30) < 1 && Math.abs(w(1) - w1 + 10) < 1, '옆 칸이 그만큼 좁아짐');
+    CB.equalize(doc, CB.span(doc, t, 0, 2), 'width');
+    const ws = [0, 1, 2].map(i => Math.round(CB.tableCells(doc, t).filter(k => k.row === 0)[i].boxes[0].w));
+    assert.ok(Math.max(...ws) - Math.min(...ws) <= 1, `첫 줄 너비 같게 ${ws}`);
+    for (const re of [new HwpDocument(doc.exportHwpx()), new HwpDocument(doc.exportHwp())]) {
+        const p = JSON.parse(re.getCellProperties(0, +t.split('|')[1], 0, 0));
+        assert.equal(p.verticalAlign, 2); assert.equal(String(p.fillColor).toLowerCase(), '#fff2cc');
+    }
+});
+
+test('0.6.118 rhwp 로 개체 속성 한 번에 (크기·바깥 여백·설명, 본문·표 칸 사진, 저장 뒤 다시 열기)', { skip: !dir && 'RHWP_DIR 없음' }, async () => {
+    const { HwpDocument, doc } = await rhwpDoc(`회의록\n${fakeLines(3)}`);
+    const para = pageSlots(doc, 0).find(s => s.kind === 'para' && s.text.startsWith('2번째'));
+    PIC.insertAt(doc, { sec: para.sec, para: para.para, off: 0, cell: null }, PNG10(), 'png', 10, 10, 75 * 80);
+    let pic = PIC.listOnPage(doc, 0)[0];
+    PIC.resize(doc, pic, 120, 90);
+    PIC.setProps(doc, pic, { outerMarginLeft: 567, outerMarginRight: 567, outerMarginTop: 567, outerMarginBottom: 567, description: '가짜 사진' });
+    pic = PIC.listOnPage(doc, 0)[0];
+    assert.ok(Math.abs(pic.w - 120) < 1 && Math.abs(pic.h - 90) < 1);
+    for (const re of [new HwpDocument(doc.exportHwpx()), new HwpDocument(doc.exportHwp())]) {
+        const p = PIC.props(re, PIC.listOnPage(re, 0)[0]);
+        assert.equal(p.outerMarginLeft, 567); assert.equal(p.description, '가짜 사진');
+    }
+    const t = await cellWithLines(2);
+    PIC.insertAt(t.doc, t.pos, PNG10(), 'png', 10, 10, 75 * 60, '', 500);
+    const cp = PIC.listOnPage(t.doc, 0)[0];
+    PIC.setProps(t.doc, cp, { description: '칸 사진' });
+    assert.equal(PIC.props(t.doc, PIC.listOnPage(t.doc, 0)[0]).description, '칸 사진');
+});
+
+test('0.6.119 찾기 결과 → 자리·문서 순서 (본문 글이 같은 문단의 표보다 먼저)', () => {
+    const body = TX.matchRange({ sec: 0, para: 2, charOffset: 3, length: 3 });
+    assert.deepEqual(body.start, { sec: 0, para: 2, off: 3, cell: null });
+    assert.equal(body.end.off, 6);
+    const cell = TX.matchRange({ sec: 0, para: 3, charOffset: 0, length: 3, cellContext: { parentPara: 3, ctrlIdx: 0, cellIdx: 1, cellPara: 0 } });
+    assert.deepEqual(cell.start.cell, { pp: 3, path: [{ controlIndex: 0, cellIndex: 1, cellParaIndex: 0 }] });
+    assert.ok(TX.before(body.start, cell.start));
+    assert.ok(TX.before({ sec: 0, para: 3, off: 9, cell: null }, cell.start), '같은 문단이면 본문 글이 먼저');
+    assert.ok(!TX.before(cell.end, cell.start));
+    assert.equal(TX.formatLabel({ font: '맑은 고딕', char: { fontSize: 1200, bold: true } }), '맑은 고딕 · 12pt · 진하게');
+    assert.ok(TX.hasMark({ shadeColor: '#FFF200' }) && !TX.hasMark({ shadeColor: '#ffffff' }));
+});
+
+test('0.6.119 rhwp 로 찾기·바꾸기 (본문·표 칸, 하나씩·모두, 처음부터 다시)', { skip: !dir && 'RHWP_DIR 없음' }, async () => {
+    const { HwpDocument, doc } = await rhwpDoc('회의록\n첫째 김가온 가나다 김가온');
+    TABLE.newTable(doc, pageSlots(doc, 0).find(s => s.kind === 'para' && s.text.startsWith('첫째')), 1, 2);
+    writeSlot(doc, pageSlots(doc, 0).find(s => s.kind === 'cell'), '김가온 칸');
+    assert.equal(TX.findAll(doc, '김가온').length, 3);
+    assert.equal(TX.findAll(doc, '').length, 0);
+    let m = TX.findNext(doc, '김가온', null);
+    assert.equal(m.index, 0);
+    m = TX.findNext(doc, '김가온', m.end);
+    assert.equal(m.index, 1);
+    m = TX.findNext(doc, '김가온', m.end);
+    assert.ok(m.start.cell, '셋째는 표 칸 안');
+    const w = TX.findNext(doc, '김가온', m.end);
+    assert.ok(w.wrapped && w.index === 0, '끝까지 가면 처음부터');
+    assert.equal(TX.findNext(doc, '김가온', w.start, false).index, 2, '앞으로 찾기');
+    // 하나씩: 칸 안 → 본문
+    const end = TX.replaceRange(doc, m.start, m.end, '이하늘');
+    assert.equal(end.off, 3);
+    const first = TX.findNext(doc, '김가온', null);
+    TX.replaceRange(doc, first.start, first.end, '이하늘');
+    const texts = pageSlots(doc, 0).map(s => s.text);
+    assert.ok(texts.includes('첫째 이하늘 가나다 김가온') && texts.includes('이하늘 칸'), texts.join('/'));
+    assert.equal(TX.replaceAll(doc, '이하늘', '박다온'), 2);
+    assert.equal(TX.replaceAll(doc, '없는말', 'x'), 0);
+    const again = new HwpDocument(doc.exportHwpx());
+    assert.equal(TX.findAll(again, '박다온').length, 2);
+});
+
+test('0.6.119 rhwp 로 쪽 나누기·문단 번호·글머리표·글꼴·형광펜·모양 복사 (저장 뒤 다시 열기)', { skip: !dir && 'RHWP_DIR 없음' }, async () => {
+    const { HwpDocument, doc } = await rhwpDoc('회의록\n첫째 줄\n둘째 줄\n셋째 줄');
+    const slot = t => pageSlots(doc, 0).find(s => s.kind === 'para' && s.text === t);
+    // 문단 번호 → 같은 단추 다시 = 없앰, 글머리표
+    TX.setHead(doc, slot('첫째 줄'), 'Number');
+    assert.equal(TX.headOf(doc, slot('첫째 줄')), 'Number');
+    TX.setHead(doc, slot('둘째 줄'), 'Bullet');
+    assert.equal(TX.headOf(doc, slot('둘째 줄')), 'Bullet');
+    TX.setHead(doc, slot('첫째 줄'), 'Number');
+    assert.equal(TX.headOf(doc, slot('첫째 줄')), 'None');
+    // 글꼴은 번호(fontId)로
+    const s3 = slot('셋째 줄');
+    applyChar(doc, s3, { ...TX.fontPatch(doc, '맑은 고딕'), bold: true, shadeColor: TX.MARKS[0][0] });
+    assert.equal(charProps(doc, s3).fontFamily, '맑은 고딕');
+    assert.ok(TX.hasMark(charProps(doc, s3)));
+    assert.equal(TX.charPatch(doc, { fontFamily: '맑은 고딕', bold: true }).fontFamily, undefined);
+    // 모양 복사: 셋째 줄 모양 → 첫째 줄
+    const f = TX.grabFormat(doc, { sec: s3.sec, para: s3.para, off: 2, cell: null });
+    assert.equal(f.font, '맑은 고딕');
+    assert.equal(f.char.bold, true);
+    const s1 = slot('첫째 줄');
+    applyChar(doc, s1, TX.charPatch(doc, f.char));
+    assert.equal(charProps(doc, s1).fontFamily, '맑은 고딕');
+    assert.equal(charProps(doc, s1).bold, true);
+    // 쪽 나누기: 둘째 줄 앞에서 → 쪽이 하나 늘고, 표 칸 안은 거절
+    const n = doc.pageCount();
+    const s2 = slot('둘째 줄');
+    const p = TX.pageBreak(doc, { sec: s2.sec, para: s2.para, off: 0, cell: null });
+    assert.equal(doc.pageCount(), n + 1);
+    assert.equal(p.cell, null);
+    assert.ok(pageSlots(doc, 1).some(s => s.text === '둘째 줄'), '둘째 줄이 다음 쪽으로');
+    assert.throws(() => TX.pageBreak(doc, { sec: 0, para: 1, off: 0, cell: { pp: 1, path: [] } }), /본문/);
+    for (const re of [new HwpDocument(doc.exportHwpx()), new HwpDocument(doc.exportHwp())]) {
+        assert.equal(re.pageCount(), n + 1);
+        assert.ok(pageSlots(re, 1).some(s => s.text === '둘째 줄'));
+        const r3 = pageSlots(re, 1).find(s => s.text === '셋째 줄');
+        assert.equal(charProps(re, r3).fontFamily, '맑은 고딕');
+        assert.equal(TX.headOf(re, pageSlots(re, 1).find(s => s.text === '둘째 줄')), 'Bullet');
+    }
 });
