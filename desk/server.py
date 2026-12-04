@@ -44,7 +44,7 @@ TIME_RE = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
 CATEGORIES = set(extract.CATEGORIES)
 MAX_BODY = 20 * 1024 * 1024  # 학사일정 파일 올리기(base64) 때문에 넉넉히
 RAW_MAX = 200 * 1024 * 1024   # 0.6.60 파일 그대로 받는 요청(한글 편집기 저장) 한도
-RAW_PATHS = {"/api/hwpedit/save", "/api/ai/chat/extract", "/api/ai/chat/read-page"}
+RAW_PATHS = {"/api/hwpedit/save", "/api/ai/chat/extract", "/api/ai/chat/read-page", "/api/messenger/upload"}
 RAW_KEY = "\0raw"            # JSON 에서는 만들 수 없는 이름 (값이 bytes 인지도 따로 봄)
 
 CSP = ("default-src 'self'; script-src 'self' https://cdn.jsdelivr.net 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; "
@@ -796,12 +796,17 @@ def list_items(app, q, body):
     rows = app.db.query(sql, args)
     show_ai = bool(app.config["ai_enabled"])
     for r in rows:   # 목록에는 AI 가 만든 '한 줄 요약'만 (전체 요약은 항목을 열면), 없으면 원문 첫머리
-        summary = r.pop("ai_summary")
+        summary = r["ai_summary"]
         r["ai_line"] = ai.summary_line(summary) if show_ai else ""
         head, tail = r.pop("body_head"), r.pop("body_tail")
         # 0.6.52 보낸 사람(보낸 쪽지는 받는 사람)을 목록 맨 위 줄에 크게
         r["who"] = extract.sender_info(r["source"], head, r.pop("file_path"), tail=tail)
         r["preview"] = body_preview(extract.strip_who_line(head), r["title"], who=r["who"])
+    if q.get("memo"):   # 0.6.130 💬 메신저 '답장할 쪽지' (replyneed.py)
+        from . import replyneed
+        replyneed.mark_rows(app.db, rows)
+    for r in rows:
+        r.pop("ai_summary", None)
     return rows
 
 

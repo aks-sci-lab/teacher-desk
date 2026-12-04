@@ -10,7 +10,8 @@ fill(draft, send=...):
 5. 둘째 사람부터 받는 사람 칸에 이름 + Enter → 칩 수·이름 확인
 6. 제목·내용 → 첨부([파일첨부] → 윈도우 '열기' 창에 경로 → [열기]) 하나씩, 넣을 때마다 첨부 목록 확인
 7. send=True (텔레그램·AI 창에서 선생님이 확인 단추를 누른 것): [보내기]까지. 한 명·첨부 없음만 (예전과 같음)
-   send=False (메신저 화면): 채운 창을 열어 두고 [보내기]는 선생님이 쿨메신저 창에서 직접
+   send=True, full=True (💬 메신저 화면의 [보내기], 0.6.130 선생님 결정 '모두 바로 보내기'): 여러 명·첨부·답장도 [보내기]까지
+   send=False: 채운 창을 열어 두고 [보내기]는 선생님이 쿨메신저 창에서 직접
 
 학교 PC 확인 전(2026-12-04): 4의 [회신]·5의 이름 넣기·6의 첨부는 설치 폴더 분석 번호(coolprofile 'extra')로 만든 것.
 `py -X utf8 tools\\cool_diag.py 메신저` 점검(보내지 않음, tools/cool_probe.py)이 이 코드를 그대로 불러 되는지 봅니다.
@@ -39,13 +40,15 @@ RESERVED = {"CON", "PRN", "AUX", "NUL", *(f"COM{i}" for i in range(1, 10)), *(f"
 @dataclass
 class Draft:
     """쿨메신저 쪽지 한 통. people: [{'label','dept','name'}] (조직도 글·부서·이름, 여러 명이면 한 통에).
-    reply_to: {'title','received_at','sender'} 받은 쪽지 → 관리함에서 골라 [회신]. 이때 people 은 더 넣을 사람.
+    reply_to: {'title','received_at','sender'} 받은 쪽지 → 관리함에서 골라 [회신]. 이때 people 은 [원래 보낸 분] 또는 [].
+    more: 답장에 더 넣을 사람 (0.6.130, 원래 보낸 분이 조직도에 여럿이라 people 이 비어도 더할 수 있게).
     files: 붙일 파일 경로 (보낼 이름은 prepare_file 로 미리 맞춤)."""
     people: list = field(default_factory=list)
     title: str = ""
     body: str = ""
     files: list = field(default_factory=list)
     reply_to: dict = None
+    more: list = field(default_factory=list)
 
 
 # ---- 보낼 파일 ----
@@ -271,14 +274,14 @@ def _resolve(ui, main, people):
     return out
 
 
-def _check_input(draft, send):
+def _check_input(draft, send, full=False):
     title = " ".join((draft.title or "").split())[:TITLE_LIMIT]
     body = (draft.body or "").strip()
     if send and not body:
         raise SendError("보낼 내용이 없습니다.")
     if len(body) > BODY_LIMIT:
         raise SendError(f"내용이 너무 깁니다 ({BODY_LIMIT:,}자까지).")
-    if send and (len(draft.people) != 1 or draft.files or draft.reply_to):
+    if send and not full and (len(draft.people) != 1 or draft.files or draft.reply_to or draft.more):
         raise SendError("자동으로 보내기는 한 명·첨부 없는 쪽지만 합니다. 여러 명·첨부는 쿨메신저 창에서 직접 [보내기]를 눌러 주세요.")
     if not draft.people and not draft.reply_to:
         raise SendError("받는 사람이 없습니다.")
@@ -289,11 +292,11 @@ def _check_input(draft, send):
     return title, body
 
 
-def fill(draft, ui=None, send=False, log=None, via="메신저"):
-    """쿨메신저 쓰기 창 하나를 채움. send 면 [보내기]까지. 못 하면 SendError (left_open 이면 쓰던 창이 PC 에 열려 있음).
-    돌려줌: {'window', 'sent', 'attached', 'notes', 'message'}."""
+def fill(draft, ui=None, send=False, log=None, via="메신저", full=False):
+    """쿨메신저 쓰기 창 하나를 채움. send 면 [보내기]까지(full 이면 여러 명·첨부·답장도). 못 하면 SendError
+    (left_open 이면 쓰던 창이 PC 에 열려 있음). 돌려줌: {'window', 'sent', 'attached', 'people', 'notes', 'message'}."""
     ui = ui or ComposeUI()
-    title, body = _check_input(draft, send)
+    title, body = _check_input(draft, send, full)
     if not _lock.acquire(blocking=False):
         raise Busy("다른 쪽지를 보내는 중입니다. 끝나면 다시 보내 주세요.")
     manager, notes, compose = None, [], None
@@ -325,12 +328,12 @@ def fill(draft, ui=None, send=False, log=None, via="메신저"):
             manager = None
             if compose is not None:
                 names = [draft.people[0]["name"] if draft.people else clean_name(draft.reply_to.get("sender", ""))]
-                rest = draft.people[1:]
+                rest = draft.people[1:] + list(draft.more)
             if not title:   # 쿨메신저 [회신] 창은 제목이 빈 칸 (학교 PC 2026-12-04) → 'RE: 원래 제목'을 넣어 줌
                 title = reply_title(draft.reply_to.get("title", ""))
         if compose is None:
             compose = ui.open_compose(main, targets[0][0], targets[0][1])
-            names, rest = [draft.people[0]["name"]], draft.people[1:]
+            names, rest = [draft.people[0]["name"]], draft.people[1:] + list(draft.more)
         ui.check_compose(compose)
         if title and not ui.set_title(compose, title):   # 제목 먼저 (도중에 멈춰도 어떤 쪽지 창인지 보이게)
             raise SendError("제목을 넣지 못해 보내지 않았습니다. PC 의 쪽지 창을 확인해 주세요.", left_open=True)
@@ -353,7 +356,7 @@ def fill(draft, ui=None, send=False, log=None, via="메신저"):
         if not send:
             if log:
                 log(f"쿨메신저 쪽지 창을 채웠습니다 ({via}, 받는 사람 {len(names)}명·첨부 {attached}개, [보내기]는 선생님이)")
-            return {"window": compose, "sent": False, "attached": attached, "notes": notes,
+            return {"window": compose, "sent": False, "attached": attached, "people": len(names), "notes": notes,
                     "message": "📝 쿨메신저 쪽지 창을 채워 두었습니다. 확인하고 [보내기]를 눌러 주세요."}
         if prof.needs_confirm:   # 처음 보는 버전: [보내기] 직전에 멈추고 선생님이 눈으로 확인 (중계기화 6장 5번)
             raise NeedsConfirm(f"{prof.describe()}. 새 버전에서는 처음 한 번 직접 확인이 필요해 [보내기] 직전에 멈췄습니다. "
@@ -364,8 +367,9 @@ def fill(draft, ui=None, send=False, log=None, via="메신저"):
             raise SendError("[보내기]를 누르지 못했거나 창이 닫히지 않았습니다. PC 의 쪽지 창을 확인해 주세요.",
                             left_open=True)
         if log:
-            log(f"쿨메신저 쪽지를 보냈습니다 ({via}에서 확인함)")
-        return {"window": None, "sent": True, "attached": 0, "notes": notes, "message": "✅ 쿨메신저로 보냈습니다."}
+            log(f"쿨메신저 쪽지를 보냈습니다 ({via}에서 확인함, 받는 사람 {len(names)}명·첨부 {attached}개)")
+        return {"window": None, "sent": True, "attached": attached, "people": len(names), "notes": notes,
+                "message": "✅ 쿨메신저로 보냈습니다."}
     except SendError as e:
         if manager is not None:
             _close_opened(ui, manager)

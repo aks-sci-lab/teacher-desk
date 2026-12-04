@@ -609,18 +609,22 @@ FOLDER_INSTRUCTION = """아래 업무 파일 한 건을 이 형식으로만 요�
 FOLDER_KEYS = ("한 줄 요약", "업무 이름", "날짜·기한", "대상", "제출처", "할 일", "핵심어")   # 핵심어: 0.6.37 파일 태그
 
 # 0.6.8 쿨메신저 쪽지는 선생님이 정한 다섯 칸으로 요약 (선생님 요청 2026-11-17, 텔레그램에도 이 모양으로 보냄)
-COOL_INSTRUCTION = """아래 쿨메신저 쪽지 한 건을 이 다섯 줄 형식으로만 요약해 줘 (앞뒤 인사말 없이, 다섯 줄 모두 쓰기).
+# 0.6.130 여섯째 줄 '답장 필요' (선생님 2026-12-04 "답장을 해야하는데 안한 메세지는 따로 표시") — 💬 메신저 '답장할 쪽지'(replyneed.py).
+# 텔레그램·화면의 다섯 칸(COOL_KEYS)은 그대로.
+COOL_INSTRUCTION = """아래 쿨메신저 쪽지 한 건을 이 여섯 줄 형식으로만 요약해 줘 (앞뒤 인사말 없이, 여섯 줄 모두 쓰기).
 
 보낸 사람: (쪽지에 적힌 이름·부서, 모르면 '모름')
 업무 내용: (교사가 할 일이나 알아 둘 내용만 60자 안쪽. 쪽지 첫 줄·인사말·보낸 사람을 되풀이하지 말 것)
 마감 기한: (날짜·시간을 원문 그대로, 없으면 '없음')
 첨부파일: (쪽지에 적힌 파일 이름을 쉼표로, 없으면 '없음')
 긴급 여부: (긴급 또는 보통. '긴급'·'급함'·'즉시'·'오늘까지'처럼 서두르라는 말이 있거나 마감이 오늘·내일이면 긴급)
+답장 필요: (예 또는 아니오. 보낸 분이 나에게 쪽지로 회신·답변·의견·확인 답을 달라고 하거나 물어보면 예, 안내·알림뿐이면 아니오)
 
 자료:
 """
 COOL_KEYS = (("sender", "보낸 사람"), ("task", "업무 내용"), ("due", "마감 기한"), ("files", "첨부파일"), ("urgent", "긴급 여부"))
 P_COOL_FIELD = re.compile(r"^\s*[-*•·]?\s*\**\s*(보낸\s*사람|업무\s*내용|마감\s*기한|첨부\s*파일(?:\s*목록)?|긴급\s*여부)\s*\**\s*[:：]\s*(.*)$")
+P_REPLY_FIELD = re.compile(r"^\s*[-*•·]?\s*\**\s*답장\s*필요\s*\**\s*[:：]", re.M)
 P_BODY_SENDER = re.compile(r"\(보낸 사람:\s*(.+?)\)\s*$")
 P_FILE_NAME = re.compile(r"[^\s\\/:*?\"<>|,()\[\]]+\.(?:hwpx?|pdf|xlsx?|docx?|pptx?|zip|txt|csv|jpe?g|png)\b", re.I)
 URGENT_WORDS = ("긴급", "급함", "급히", "즉시", "시급")
@@ -647,7 +651,9 @@ def cool_fields(text, body=""):
             found[key] = m.group(2).strip().strip("*").strip()
     if len(found) < 2:   # 0.6.14 칸 이름 없이 값만 다섯 줄로 답한 경우 (학교 PC Gemma 4, 2026-11-20): 순서대로 읽음
         values = [re.sub(r"^\s*(?:[-*•·]|\d+[.)])\s*", "", l).strip().strip("*").strip() for l in (text or "").splitlines()]
-        values = [v for v in values if v]
+        values = [v for v in values if v and not P_REPLY_FIELD.match(v)]
+        if len(values) == len(COOL_KEYS) + 1 and re.fullmatch(r"(?:예|네|아니오|아니요|아니|필요|없음)[.]?", values[-1]):
+            values = values[:-1]   # 0.6.130 여섯째 '답장 필요' 값만 칸 이름 없이 온 것
         if len(values) != len(COOL_KEYS) or not re.search(r"긴급|보통|급", values[-1]):
             return None
         found = {key: v for (key, _), v in zip(COOL_KEYS, values)}

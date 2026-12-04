@@ -17,9 +17,21 @@ class MessengerApiTests(unittest.TestCase):
         self.app = SimpleNamespace(db=self.env.db, config=self.env.config)
         self.ui = FakeComposeUI()
         messenger.UI_FACTORY = lambda: self.ui
+        self.checks = []
+        test = self
+
+        class Check:   # 가짜 보낸 쪽지 맞춰 보기 (진짜는 쿨메신저 .udb 를 읽음)
+            def before(self):
+                return self
+
+            def after(self, names, files, body):
+                test.checks.append({"names": names, "files": files, "body": body})
+                return {"state": "ok", "text": "확인"}
+        messenger.SENT_CHECK = Check
 
     def tearDown(self):
         messenger.UI_FACTORY = None
+        messenger.SENT_CHECK = None
         self.env.close()
 
     def test_refresh_saves_people_with_ext_and_note(self):
@@ -99,38 +111,87 @@ class MessengerApiTests(unittest.TestCase):
         return add_text_item(self.env.db, source, f"협의회 자료 보내 드립니다 ({self.n})" + tail, title=title,
                              received_at="2026-11-17 13:45:00", file_path=f"C:\\가짜.udb#{self.n}")["id"]
 
-    def test_reply_opens_cool_reply_window(self):
-        """0.6.130 [↩ 답장]: 메시지관리함에서 그 쪽지를 골라 [회신] 창에 'RE: 제목'·내용, [보내기]는 선생님."""
+    def send(self, **body):
+        return messenger.messenger_send(self.app, {}, body)
+
+    def test_reply_sends_through_cool_reply_window(self):
+        """0.6.130 선생님 결정 '모두 바로 보내기': 메신저에서 쓴 답장 → 메시지관리함에서 그 쪽지를 골라 [회신] 창에
+        'RE: 제목'·내용을 넣고 [보내기]까지. 보낸 뒤 보낸 쪽지 기록 맞춰 보기 결과를 돌려줌."""
         messenger.messenger_people_refresh(self.app, {}, {})
-        r = messenger.messenger_reply(self.app, {}, {"item_id": self.reply_item(), "body": "확인했습니다"})
-        self.assertIn("[보내기]", r["text"])
+        r = self.send(reply_to=self.reply_item(), body="확인했습니다")
+        self.assertTrue(r["sent"])
         self.assertIn(("reply", 1), self.ui.calls)
-        window = self.ui.open[-1]
-        self.assertEqual(self.ui.titles[window], "RE: 협의회 안내 자료입니다")
-        self.assertEqual(self.ui.draft["body"], "확인했습니다")
-        self.assertEqual(self.ui.sent, [])
+        self.assertEqual(self.ui.sent[-1]["title"], "RE: 협의회 안내 자료입니다")
+        self.assertEqual(self.ui.sent[-1]["body"], "확인했습니다")
         self.assertEqual(self.ui.mgrs, [])   # 이 앱이 연 메시지관리함은 닫음
+        self.assertEqual(r["check"]["state"], "ok")
+        self.assertEqual(self.checks[-1]["names"], ["이하늘"])
+
+    def test_reply_with_more_people_and_file(self):
+        """답장에 사람을 더하고(원래 보낸 분이 조직도에 여럿이어도) 올린 파일을 붙여 바로 보냄."""
+        messenger.messenger_people_refresh(self.app, {}, {})
+        up = messenger.messenger_upload(self.app, {}, {"name": "회의록.hwp", messenger.RAW_KEY: b"hwp"})
+        self.ui.list = [["(김가온)", "모둠 자료", "2026/11/17 13:45:10 (화)", ""]]
+        r = self.send(reply_to=self.reply_item(sender="김가온", title="모둠 자료"), body="자료 같이 봐 주세요",
+                      people=[{"label": "(이하늘)2345(2-3, 담임)", "dept": "2학년"}], files=[up["id"]])
+        self.assertTrue(r["sent"])
+        self.assertEqual(self.ui.sent[-1]["body"], "자료 같이 봐 주세요")
+        self.assertIn(("add", "(이하늘)2345(2-3, 담임)"), self.ui.calls)
+        self.assertEqual(self.checks[-1]["names"], ["김가온", "이하늘"])
+        self.assertEqual(self.checks[-1]["files"], ["회의록.hwp"])
+        self.assertFalse((messenger._outbox(self.app) / up["id"]).exists())   # 보낸 파일 꾸러미는 지움
+
+    def test_new_memo_to_many_sends_directly(self):
+        messenger.messenger_people_refresh(self.app, {}, {})
+        r = self.send(people=[{"label": "(이하늘)2345(2-3, 담임)", "dept": "2학년"}, {"label": "(김가온)5555", "dept": "행정실"}],
+                      title="회의", body="내일 회의 있습니다")
+        self.assertTrue(r["sent"])
+        self.assertEqual(len(self.ui.sent), 1)
+        self.assertEqual(self.checks[-1]["names"], ["이하늘", "김가온"])
+        with self.assertRaises(ApiError):   # 내용 없이 바로 보내기는 안 됨
+            self.send(people=[{"label": "(이하늘)2345(2-3, 담임)", "dept": "2학년"}], body=" ")
+        with self.assertRaises(ApiError):   # 받는 사람 없음
+            self.send(body="내용")
+
+    def test_in_cool_leaves_window_for_teacher(self):
+        """선생님 "테스트 해보고 안되면" 되돌릴 길: in_cool 이면 채우기만 하고 [보내기]는 쿨메신저 창에서."""
+        messenger.messenger_people_refresh(self.app, {}, {})
+        r = self.send(reply_to=self.reply_item(), body="확인했습니다", in_cool=True)
+        self.assertFalse(r["sent"])
+        self.assertIn("[보내기]", r["text"])
+        self.assertEqual(self.ui.sent, [])
+        self.assertEqual(self.checks, [])
 
     def test_reply_falls_back_only_for_one_known_sender(self):
         messenger.messenger_people_refresh(self.app, {}, {})
         self.ui.fail.add("reply")
-        r = messenger.messenger_reply(self.app, {}, {"item_id": self.reply_item()})
-        self.assertIn(("open", 12), self.ui.calls)   # 이하늘(한 명) → 새 쪽지 창으로
+        r = self.send(reply_to=self.reply_item(), body="네")
+        self.assertIn(("open", 12), self.ui.calls)   # 이하늘(한 명) → 새 쪽지로
         self.assertTrue(r["notes"])
         with self.assertRaises(ApiError):   # 김가온은 주소록에 두 명 → 엉뚱한 분께 가지 않게 멈춤
-            messenger.messenger_reply(self.app, {}, {"item_id": self.reply_item(sender="김가온")})
+            self.send(reply_to=self.reply_item(sender="김가온"), body="네")
         self.assertNotIn(("open", 11), self.ui.calls)
         self.assertNotIn(("open", 13), self.ui.calls)
 
     def test_reply_needs_received_memo_with_sender(self):
         for item, status in ((self.reply_item(sender=""), 400), (self.reply_item(source="cool_sent"), 400)):
             with self.assertRaises(ApiError) as e:
-                messenger.messenger_reply(self.app, {}, {"item_id": item})
+                self.send(reply_to=item, body="네")
             self.assertEqual(e.exception.status, status)
         with self.assertRaises(ApiError) as e:
-            messenger.messenger_reply(self.app, {}, {"item_id": 99999})
+            self.send(reply_to=99999, body="네")
         self.assertEqual(e.exception.status, 404)
         self.assertEqual(self.ui.calls, [])
+
+    def test_upload_keeps_files_inside_outbox(self):
+        up = messenger.messenger_upload(self.app, {}, {"name": "../../가정 통신문?.hwp", messenger.RAW_KEY: b"x"})
+        self.assertNotIn("..", up["id"].split("/", 1)[0])
+        self.assertTrue((messenger._outbox(self.app) / up["id"]).is_file())
+        for bad in (["../config.json"], ["abcdefabcdef/../../config.json"], [r"C:\\Windows\\a.txt"], ["0" * 12 + "/없음.hwp"]):
+            with self.assertRaises(ApiError):
+                messenger._upload_paths(self.app, bad)
+        with self.assertRaises(ApiError):
+            messenger.messenger_upload(self.app, {}, {"name": "쪽지.udb", messenger.RAW_KEY: b"x"})
 
     def test_double_click_shows_memo_in_cool(self):
         """0.6.130 결정 ① 두 번 = 쿨메신저 창: 메시지관리함에서 그 쪽지를 골라 앞으로 (보내기와 같은 자물쇠)."""
