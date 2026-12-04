@@ -242,7 +242,7 @@ class NoWriteTests(unittest.TestCase):
 
     def test_no_registry_or_cool_folder_writes(self):
         for name in ("desk/coolsend.py", "desk/coolwin.py", "desk/coolfetch.py", "desk/coolcompose.py",
-                     "desk/coolprofile.py", "tools/cool_diag.py", "tools/cool_probe.py"):
+                     "desk/coolprofile.py", "desk/winweb.py", "tools/cool_diag.py", "tools/cool_probe.py"):
             src = (ROOT / name).read_text(encoding="utf-8")
             for bad in (r"SetValue", r"CreateKey", r"DeleteKey", r"DeleteValue", r"RegSetValue", r"RegCreateKey"):
                 self.assertNotRegex(src, bad, f"{name}: {bad}")

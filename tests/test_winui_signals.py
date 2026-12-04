@@ -3,7 +3,7 @@ import contextlib
 import unittest
 from unittest import mock
 
-from desk import winui
+from desk import winui, winweb
 
 
 class KeyMessageTests(unittest.TestCase):
@@ -54,11 +54,11 @@ class WebFocusRetryTests(unittest.TestCase):
                 return next(calls)
 
         with contextlib.ExitStack() as st:
-            st.enter_context(mock.patch.object(winui, "need_windows", lambda: None))
-            st.enter_context(mock.patch.object(winui, "_ComThread", contextlib.nullcontext))
-            st.enter_context(mock.patch.object(winui, "_acc_window", lambda h: Doc()))
-            st.enter_context(mock.patch.object(winui, "_find_editor", lambda root: Doc() if doc else None))
-            st.enter_context(mock.patch.object(winui.time, "sleep", lambda s: None))
+            st.enter_context(mock.patch.object(winweb, "need_windows", lambda: None))
+            st.enter_context(mock.patch.object(winweb, "_ComThread", contextlib.nullcontext))
+            st.enter_context(mock.patch.object(winweb, "_acc_window", lambda h: Doc()))
+            st.enter_context(mock.patch.object(winweb, "_find_editor", lambda root: Doc() if doc else None))
+            st.enter_context(mock.patch.object(winweb.time, "sleep", lambda s: None))
             return winui.web_focus(1, wait=wait)
 
     def test_retries_until_accepted(self):
@@ -66,11 +66,11 @@ class WebFocusRetryTests(unittest.TestCase):
 
     def test_reason_when_refused(self):
         self.assertFalse(self.run_focus([-2147467259] * 100000, wait=0.05))
-        self.assertIn("거절", winui.WEB_ERROR)
+        self.assertIn("거절", winweb.WEB_ERROR)
 
     def test_reason_when_no_document(self):
         self.assertFalse(self.run_focus([], doc=False, wait=0.05))
-        self.assertEqual(winui.WEB_ERROR, "본문 문서를 찾지 못함")
+        self.assertEqual(winweb.WEB_ERROR, "본문 문서를 찾지 못함")
 
 
 if __name__ == "__main__":

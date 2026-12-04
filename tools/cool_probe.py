@@ -33,10 +33,12 @@ if not (ROOT / "desk").is_dir() and (ROOT / "teacher-desk" / "desk").is_dir():
     ROOT = ROOT / "teacher-desk"   # 'TeacherDesk 베타테스트' 처럼 윗폴더를 넣은 경우
 sys.path.insert(0, str(ROOT))
 
-from desk import VERSION, coolcompose, coolmsg, coolsend, winui  # noqa: E402
+from desk import VERSION, coolcompose, coolmsg, coolsend, winui, winweb  # noqa: E402
 from desk.coolwin import EXE, SendError  # noqa: E402
 
 OUT_NAME = "cool_messenger_probe.json"
+OPEN_NAME = "cool_probe_open.json"   # 점검이 열었는데 못 닫은 창 번호 (다음 점검이 먼저 닫음)
+CANCEL_ID = 5026                     # 쿨메신저 확인 창의 [취소] (학교 PC 2026-12-04)
 TEST_NAME = "업무데스크_첨부점검.txt"
 TITLE = "[점검] 보내지 않는 쪽지"
 BODY = "업무 데스크 점검용 쪽지입니다. 보내지 않고 닫습니다."
@@ -90,6 +92,11 @@ class ProbeUI(coolcompose.ComposeUI):
         return sum(1 for h in winui.children(compose)
                    if winui.class_name(h) == self.profile().body_class and winui.is_visible(h))
 
+    def web_outline(self, compose):
+        body = next((h for h in winui.children(compose)
+                     if winui.class_name(h) == self.profile().body_class and winui.is_visible(h)), None)
+        return winweb.web_outline(body) if body else None
+
     def close_with_report(self, h):
         """[닫기]를 눌러 보고 그 모습을 적음: 쓰기 창이 켜져 있었는지, 주인으로 둔 창 종류, 새로 뜬 창(확인 창인지)."""
         from desk.coolwin import CONFIRM_OK
@@ -101,18 +108,24 @@ class ProbeUI(coolcompose.ComposeUI):
         return info
 
     def finish_own_window(self, h):
-        """지난 점검이 남긴 창(제목이 점검용 그대로) 닫기. 그 창 위에 [닫기] 확인 창이 걸려 있으면 그 [확인]을 누름
-        (점검은 [보내기]를 누르지 않으므로 이 창에 뜬 확인 창은 닫기 확인뿐). 모습은 글자 몇 개까지만 적음."""
+        """점검이 연 쓰기 창 닫기. 그 창 위에 대화상자(닫기 확인·이름 고르기 등)가 걸려 있으면 모양을 적고
+        [확인] 5025 가 있으면 그것을, 없으면 [취소](5026·2)를, 그것도 없으면 창 닫기 신호를 보냄.
+        점검은 [보내기]를 누르지 않으므로 이 창에 뜬 대화상자에서 [확인]을 눌러도 쪽지가 나가지 않음."""
         from desk.coolwin import CONFIRM_OK
         dialogs = [o for o in winui.top_windows(EXE)
                    if o != h and winui.owner(o) == h and winui.class_name(o) == "#32770"][:3]
         info = {"dialogs": [self._dialog_shape(d, h, CONFIRM_OK) for d in dialogs]}
-        pressed = [d for d in dialogs if winui.item(d, CONFIRM_OK)]
-        for d in pressed:
-            winui.post_button(d, winui.item(d, CONFIRM_OK))
-        if pressed and self._wait_gone(h, 3):
+        for d in dialogs:
+            button = next((winui.item(d, cid) for cid in (CONFIRM_OK, CANCEL_ID, 2) if winui.item(d, cid)), None)
+            if button:
+                winui.post_button(d, button)
+            else:
+                winui.close_window(d)
+        if dialogs and self._wait_gone(h, 3):
             info["closed"] = True
             return info
+        if dialogs:
+            time.sleep(0.5)
         info.update(self.close_with_report(h))
         return info
 
@@ -175,8 +188,9 @@ class Probe:
         except Exception as e:   # 예상 못 한 오류는 종류만
             info = {"ok": False, "error": type(e).__name__}
         if "본문" in (info.get("stop") or ""):
-            info["web_error"] = winui.WEB_ERROR if hasattr(winui, "WEB_ERROR") else None
+            info["web_error"] = winweb.WEB_ERROR
             info["body_widgets"] = self._body_widgets()
+            info["web_outline"] = self._web_outline()
         closing = self.tidy()
         if closing:
             info["closing"] = closing
@@ -206,6 +220,14 @@ class Probe:
         self.result["steps"][key] = {"ok": False, "skip": why}
         self.say(f"  ⏭ 건너뜀 — {why}")
         return self.result["steps"][key]
+
+    def _web_outline(self):
+        """본문 칸을 못 잡았을 때 크롬 접근성 나무 모양 (역할 번호·자식 수·문서 주소만)."""
+        try:
+            new = [h for h in self.ui.compose_windows() if h not in self.step_before]
+            return self.ui.web_outline(new[0]) if new else None
+        except Exception as e:
+            return type(e).__name__
 
     def _body_widgets(self):
         """이번 단계에 열린 쓰기 창의 보이는 본문(크롬) 칸 수."""
@@ -238,7 +260,7 @@ class Probe:
         try:
             for h in self.ui.compose_windows():
                 if h not in self.step_before:
-                    report.append(self.ui.close_with_report(h))
+                    report.append(self.ui.finish_own_window(h))
             for h in self.ui.managers():
                 if h not in self.pre_managers:
                     self.ui.close_manager(h)
@@ -329,9 +351,14 @@ class Probe:
             info["typed_name"] = False
             info["typed_stop"] = str(e)[:200]
             info["popup_kinds"] = self.ui.kinds(self.ui.tops() - set(self.ui.compose_windows()))[:10]
-        self.tidy()
+        info["typed_closing"] = self.tidy()   # 이름 넣기 뒤 뜬 대화상자 모양도 여기 적힘
         # 다른 길: 쓰기 창이 열린 채 조직도 두 번 클릭
-        got = coolcompose.fill(coolcompose.Draft(people=[self.me], title=TITLE), ui=self.ui, send=False)
+        try:
+            got = coolcompose.fill(coolcompose.Draft(people=[self.me], title=TITLE), ui=self.ui, send=False)
+        except SendError as e:
+            info["tree_stop"] = str(e)[:200]
+            info["ok"] = bool(info.get("typed_name")) and self.seen(info, info.get("chips") == 2)
+            return info
         compose, main = got["window"], self.ui.main_window()
         handle = next(h for h, label, dept in self.ui.people(main)
                       if label == self.other["label"] and dept == self.other["dept"])
@@ -386,6 +413,21 @@ class Probe:
         info["ok"] = self.seen(info, info["front"] or info["row_new_windows"])
         return info
 
+    def _load_open(self):
+        try:
+            return set(json.loads((self.root / "data" / OPEN_NAME).read_text(encoding="utf-8")))
+        except (OSError, ValueError, TypeError):
+            return set()
+
+    def _save_open(self):
+        path = self.root / "data" / OPEN_NAME
+        path.parent.mkdir(parents=True, exist_ok=True)
+        try:
+            still = [h for h in self.ui.compose_windows() if h in self.leftover]
+        except Exception:
+            still = sorted(self.leftover)
+        path.write_text(json.dumps(sorted(int(h) for h in still)), encoding="utf-8")
+
     def _save(self):
         path = self.root / "data" / OUT_NAME
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -398,7 +440,8 @@ class Probe:
             self.say("그만두었습니다. 바뀐 것은 없습니다.")
             return 1
         try:   # 지난 점검이 남긴 창(제목이 점검용 그대로)만 먼저 닫음. 선생님 창은 건드리지 않음
-            old = [h for h in self.ui.compose_windows() if self.ui.title_text(h) == TITLE]
+            saved = self._load_open()
+            old = [h for h in self.ui.compose_windows() if h in saved or self.ui.title_text(h) == TITLE]
             if old:
                 self.step_before = set()
                 self.result["closed_old_probe_windows"] = [self.ui.finish_own_window(h) for h in old]
@@ -420,6 +463,7 @@ class Probe:
         self.step("reply", "4/5 받은 쪽지에 [회신] 창", self.s_reply)
         self.step("show", "5/5 받은 쪽지 골라 띄우기", self.s_show)
         path = self._save()
+        self._save_open()
         ok = sum(1 for s in self.result["steps"].values() if s.get("ok"))
         self.say(f"\n{ok}/5 단계가 됐습니다. 저장: {path}")
         self.say("이 파일에는 이름·제목·쪽지 내용이 없습니다. 이 파일을 개발 쪽(텔레그램 또는 채팅)에 보내 주세요.")

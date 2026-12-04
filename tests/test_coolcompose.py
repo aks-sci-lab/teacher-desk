@@ -127,6 +127,9 @@ class FakeComposeUI(FakeAttachUI):
     def body_widgets(self, compose):
         return 1
 
+    def web_outline(self, compose):
+        return [[0, 15, 1, "about:srcdoc"]]
+
     def close_with_report(self, h):
         return {"closed": self.close_compose(h)}
 
@@ -484,6 +487,16 @@ class ProbeTests(unittest.TestCase):
         for key in ("second", "reply", "show"):
             self.assertEqual(steps[key]["skip"], "점검이 연 쪽지 창을 닫지 못해 멈춤")
         self.assertTrue(any("[보내기]를 누르지 말고" in line for line in said))
+        self.assertEqual(ui.sent, [])
+        # 다음 점검은 남긴 창 번호를 기억해 두었다가 (제목이 없어도) 먼저 닫음
+        left = json.loads((Path(self.tmp.name) / "data" / self.mod.OPEN_NAME).read_text(encoding="utf-8"))
+        self.assertEqual(left, list(ui.open))
+        ui.fail.discard("close")
+        ui.paste_body = lambda compose, body: True
+        again = self.mod.Probe(ui=ui, root=self.tmp.name, ask=lambda q: self.fail("물으면 안 됨"), say=lambda t: None,
+                               wait=0, auto=True)
+        self.assertEqual(again.run(), 0)
+        self.assertNotIn("stopped", again.result)
         self.assertEqual(ui.sent, [])
 
     def test_closes_old_probe_window_first(self):

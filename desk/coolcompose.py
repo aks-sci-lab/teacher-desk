@@ -335,6 +335,8 @@ def fill(draft, ui=None, send=False, log=None, via="메신저"):
             compose = ui.open_compose(main, targets[0][0], targets[0][1])
             names, rest = [draft.people[0]["name"]], draft.people[1:]
         ui.check_compose(compose)
+        if title and not ui.set_title(compose, title):   # 제목 먼저 (도중에 멈춰도 어떤 쪽지 창인지 보이게)
+            raise SendError("제목을 넣지 못해 보내지 않았습니다. PC 의 쪽지 창을 확인해 주세요.", left_open=True)
         for person in rest:   # 둘째 사람부터 (학교 PC 확인 전)
             if not ui.add_recipient(compose, person) or not _names_ok(ui.recipients(compose), names + [person["name"]]):
                 raise SendError(f"{len(names) + 1}번째 받는 사람을 쪽지 창에 넣지 못했습니다. PC 의 쪽지 창에서 직접 더해 주세요.",
@@ -347,8 +349,6 @@ def fill(draft, ui=None, send=False, log=None, via="메신저"):
                                 left_open=True)
 
         check_recipients()
-        if title and not ui.set_title(compose, title):
-            raise SendError("제목을 넣지 못해 보내지 않았습니다. PC 의 쪽지 창을 확인해 주세요.", left_open=True)
         if body and not ui.paste_body(compose, body):
             raise SendError("내용을 넣지 못해 보내지 않았습니다. PC 의 쪽지 창을 확인해 주세요.", left_open=True)
         attached = _attach_all(ui, compose, draft.files, notes)
