@@ -29,11 +29,14 @@ sys.path.insert(0, str(ROOT))
 
 from desk import winui  # noqa: E402
 
-ROLES = {9: "창", 10: "본문", 11: "메뉴줄", 12: "메뉴 항목", 15: "문서", 18: "대화 상자", 20: "묶음",
-         21: "구분선", 22: "도구줄", 25: "표", 28: "표 줄", 29: "표 칸", 30: "링크", 33: "목록", 34: "목록 항목",
-         35: "나무", 36: "나무 항목", 37: "탭", 41: "글", 42: "입력 칸", 43: "단추", 44: "체크", 45: "라디오",
-         46: "고르기 칸", 48: "진행 막대", 57: "단추 메뉴", 60: "탭 목록", 62: "고르기 단추", 64: "펼침 단추"}
+ROLES = {9: "창", 10: "본문", 11: "메뉴줄", 12: "메뉴 항목", 15: "문서", 16: "창틀", 18: "대화 상자", 20: "묶음",
+         21: "구분선", 22: "도구줄", 23: "상태줄", 24: "표", 25: "열 머리", 26: "행 머리", 28: "행", 29: "칸", 30: "링크",
+         33: "목록", 34: "목록 항목", 35: "나무", 36: "나무 항목", 37: "탭", 40: "그림", 41: "글", 42: "입력 칸",
+         43: "단추", 44: "체크", 45: "라디오", 46: "고르기 칸", 48: "진행 막대", 57: "단추 메뉴", 60: "탭 목록",
+         62: "고르기 단추", 64: "펼침 단추"}
 LABEL_ROLES = {12, 37, 43, 44, 45, 57, 60, 62, 64}   # 이름이 화면 단추 글자인 것만 보여 줌
+# 링크·그림·글은 화면 단추로 흔히 쓰는 낱말이 든 짧은 이름만 그대로 (공문 제목·사람 이름은 모양만)
+UI_WORDS = re.compile(r"저장|취소|확인|닫기|찾아보기|폴더|본문|첨부|붙임|시행문|문서정보|배포|ODT|PDF|출력|인쇄|다운로드|파일|형식|구분")
 STATE_CHECKED, STATE_UNAVAILABLE, STATE_INVISIBLE = 0x10, 0x1, 0x8000
 MAX_NODES, MAX_DEPTH = 1500, 30
 
@@ -57,6 +60,8 @@ def label(role, name):
     if not name:
         return ""
     if role in LABEL_ROLES and len(name) <= 20:
+        return name
+    if role in (30, 40, 41, 29) and len(name) <= 14 and "." not in name and UI_WORDS.search(name):
         return name
     return shape(name, 12)
 
@@ -115,9 +120,29 @@ def _window(hwnd):
             "보임": winui.is_visible(hwnd), "크기": [r - l, b - t]}
 
 
+DIALOG_CLASSES = ("#32770", "Internet Explorer_TridentDlgFrame")
+
+
+def _all_top(visible_only=True):
+    found = []
+
+    def visit(hwnd, _):
+        if not visible_only or winui.user32.IsWindowVisible(hwnd):
+            found.append(hwnd)
+        return True
+    winui.user32.EnumWindows(winui.WNDENUMPROC(visit), 0)
+    return found
+
+
 def _targets():
-    """문서 창 프로그램(WXSClient)의 최상위 창들. 없으면 빈 목록."""
-    return winui.top_windows("WXSClient.exe", visible_only=False)
+    """WXSClient 의 최상위 창 + 다른 프로그램이 띄운 대화 상자(저장·폴더 창이 다른 프로그램일 수 있음).
+    탐색기·이 점검 창 같은 것은 빼고, 크롬·에듀파인 쪽에서 새로 뜬 대화 상자는 넣음."""
+    out = []
+    for h in _all_top():
+        exe = winui.exe_of(winui.pid_of(h)).lower()
+        if exe == "wxsclient.exe" or (winui.class_name(h) in DIALOG_CLASSES and exe not in ("explorer.exe",)):
+            out.append(h)
+    return out
 
 
 def dump():
@@ -127,11 +152,12 @@ def dump():
         for top in _targets():
             w = _window(top)
             w["owner"] = winui.owner(top) or 0
+            w["프로그램"] = winui.exe_of(winui.pid_of(top))
             w["자식 창"] = [_window(h) for h in winui.children(top)]
             trees = []
             for h in [top] + winui.children(top):
                 cls = winui.class_name(h)
-                if h != top and cls not in ("Internet Explorer_Server", "SysTreeView32", "#32770"):
+                if h != top and cls not in ("Internet Explorer_Server", "SysTreeView32", "#32770", "ToolbarWindow32"):
                     continue
                 root = winui._acc_window(h)
                 if not root:
@@ -145,13 +171,14 @@ def dump():
 
 
 def summary(data):
-    lines = [f"WXSClient 창 {len(data['창'])}개"]
+    lines = [f"창 {len(data['창'])}개"]
     for w in data["창"]:
-        lines.append(f"- {w['종류']} {w['크기']} 보임={w['보임']} 자식 {len(w['자식 창'])}개")
+        lines.append(f"- {w.get('프로그램', '')} {w['종류']} {w['크기']} 보임={w['보임']} 자식 {len(w['자식 창'])}개")
         names = []
 
         def collect(n):
-            if n.get("이름") and n["역할"] in ("단추", "체크", "라디오", "탭", "메뉴 항목", "단추 메뉴", "고르기 칸"):
+            if n.get("이름") and not n.get("숨김") and (n["역할"] in ("단추", "체크", "라디오", "탭", "메뉴 항목", "단추 메뉴", "고르기 칸")
+                                                  or not re.fullmatch(r"[가a0\s\W]*(…\(\d+자\))?", n["이름"])):
                 names.append(f"{n['역할']}:{n['이름']}" + ("✓" if n.get("체크됨") else ""))
             for k in n.get("아래", []):
                 collect(k)
@@ -175,7 +202,7 @@ def watch(minutes=5.0):
     end, last, n = time.monotonic() + minutes * 60, None, 0
     print(f"{minutes:g}분 동안 지켜봅니다. 공문 열기 → [PC 저장] → [폴더 찾아보기] 순서로 띄워 주세요 (저장·확인은 누르지 마세요).")
     while time.monotonic() < end:
-        wins = [w for w in winui.top_windows("WXSClient.exe", visible_only=True)]
+        wins = _targets()
         sig = sorted((winui.class_name(h), tuple(_window(h)["크기"])) for h in wins)
         if wins and sig != last:
             time.sleep(1.5)   # 창 안이 다 그려질 때까지
