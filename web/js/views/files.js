@@ -203,7 +203,7 @@ export function openFiles(opts = {}) {
             };
             const renderTree = () => {
                 if (!tree) return;
-                // 0.6.138 쪽지 첨부를 폴더 줄에 끌어 놓으면 그 폴더에 저장 (attachdrag.js)
+                // 0.6.142 쪽지 첨부를 폴더 줄에 끌어 놓으면 그 폴더에 저장 (attachdrag.js)
                 const saved = () => guarded(loadFiles)();
                 const rows = [
                     folderDropZone(el(`button.fx-node${folder === '' ? '.on' : ''}`, { type: 'button', onclick: () => pick(''), title: '업무 폴더 전체 (쪽지 첨부를 놓으면 맨 위 폴더에 저장)' },
@@ -468,7 +468,7 @@ export function openFiles(opts = {}) {
                 if (exp) { exp.restore(); exp.focus(); return; }
                 const body = el('div.fx-exp',
                     el('aside.fx-exp-side', treeBox, statusBox),
-                    folderDropZone(el('section.fx-exp-main',   // 지금 보는 폴더에 쪽지 첨부 놓기 (0.6.138)
+                    folderDropZone(el('section.fx-exp-main',   // 지금 보는 폴더에 쪽지 첨부 놓기 (0.6.142)
                         el('div.fx-top', crumb, tidyBtn, viewSeg, search),
                         el('p.small.muted.fx-exp-hint', '누르면 옆에 요약 · 아이콘을 누르면 체크 ✓ (끌어서 💬 메신저에 놓으면 쪽지) · [열기]는 떠 있는 문서 창 · 두 번 누르면 원래 프로그램 · 쪽지 첨부를 폴더에 놓으면 저장'),
                         listBox), () => folder, () => guarded(loadFiles)()));

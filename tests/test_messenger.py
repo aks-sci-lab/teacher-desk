@@ -148,7 +148,7 @@ class MessengerApiTests(unittest.TestCase):
         self.assertTrue(any("다시 켜기" in m for m in logs))
 
     def test_save_attach_moves_received_or_fetches(self):
-        """0.6.138 쪽지 첨부를 끌어 업무 폴더의 폴더에 놓기: 받아 둔 첨부는 그 폴더로 옮기고(기록·색인 경로 따라감),
+        """0.6.142 쪽지 첨부를 끌어 업무 폴더의 폴더에 놓기: 받아 둔 첨부는 그 폴더로 옮기고(기록·색인 경로 따라감),
         아직이면 쿨메신저가 받게 한 뒤(가짜 받기) 그 폴더로. 같은 이름이면 '(2)'. 바깥 폴더·다른 쪽지 첨부는 거절."""
         import tempfile
         from pathlib import Path

@@ -232,7 +232,7 @@ test('0.6.85 메뉴 편집(menuList · setMenuOn · setMenusHidden · moveMenuSt
     assert.equal(vm.runInContext("menuList().find(m => m.id === 'files').label", context), '파일 탐색기');
 });
 
-test('0.6.138 noMenu 화면(💬 메신저 — 왼쪽 칸에서 엶)은 위쪽 메뉴·메뉴 편집 목록에 없음', () => {
+test('0.6.142 noMenu 화면(💬 메신저 — 왼쪽 칸에서 엶)은 위쪽 메뉴·메뉴 편집 목록에 없음', () => {
     const { context } = setup();
     vm.runInContext(`
         registerView({ id: 'brief', icon: '', label: '브리핑', noSide: true, renderSide() {}, open() {} });

@@ -1,4 +1,4 @@
-// 0.6.138 새 쪽지 알림: 지난번보다 새로 온 안 읽은 쪽지만 고름 (web/js/memo-new.js)
+// 0.6.142 새 쪽지 알림: 지난번보다 새로 온 안 읽은 쪽지만 고름 (web/js/memo-new.js)
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { pickFresh, unreadMarks } from '../web/js/memo-new.js';

@@ -29,7 +29,7 @@ import { startUpdate } from './update.js';
 import './aidock.js';
 import './docwin.js';    // 0.6.136 떠 있는 문서 창
 import './sendbar.js';   // 0.6.136 아래 '열린 창' 줄 · 끄는 동안 놓을 곳
-import './msgnotify.js';  // 0.6.138 왼쪽 💬 메신저 칸 · 새 쪽지 알림
+import './msgnotify.js';  // 0.6.142 왼쪽 💬 메신저 칸 · 새 쪽지 알림
 
 orderViews(['today', 'messenger', 'inbox', 'calendar', 'timetable', 'attendance', 'classroom', 'search', 'documents', 'files', 'curriculum', 'exam', 'neis-fill', 'settings']);
 

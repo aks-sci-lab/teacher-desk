@@ -244,6 +244,57 @@ CREATE TABLE IF NOT EXISTS logs (
     level TEXT NOT NULL,
     message TEXT NOT NULL
 );
+
+-- 0.6.137 수행평가 클라우드(D2): 올린 평가와 받아 온 학생 답. 학생 이름은 label(이 PC 에만, D4 에서 명렬로 채움) — 클라우드에는 인증코드와 답만 있음
+CREATE TABLE IF NOT EXISTS eval_cloud (
+    eval_id TEXT PRIMARY KEY,
+    title TEXT NOT NULL,
+    sheet TEXT NOT NULL,              -- 올린 문항 JSON (글)
+    status TEXT NOT NULL,             -- draft · open · closed · deleted(클라우드에서 지움)
+    closes_at TEXT,                   -- 마감 시각 (ISO, UTC)
+    created_at TEXT NOT NULL,
+    pulled_at TEXT
+);
+
+CREATE TABLE IF NOT EXISTS eval_seat (
+    eval_id TEXT NOT NULL,
+    code TEXT NOT NULL,               -- 인증코드
+    label TEXT,                       -- 이 코드를 받은 학생(이 PC 에만)
+    uid TEXT,                         -- 입장한 기기(익명 로그인 번호), 비어 있으면 아직 입장 안 함
+    status TEXT,                      -- new · in · writing · submitted
+    done INTEGER,
+    total INTEGER,
+    submitted_at TEXT,
+    saved_at TEXT,
+    trace TEXT,                       -- 화면 벗어남·붙여넣기 기록(JSON)
+    PRIMARY KEY (eval_id, code)
+);
+
+CREATE TABLE IF NOT EXISTS eval_answer (
+    eval_id TEXT NOT NULL,
+    code TEXT NOT NULL,
+    item TEXT NOT NULL,               -- 문항 번호 (사진은 번호-p0 …)
+    t TEXT,                           -- 답(JSON 글, 사진은 데이터 주소)
+    p TEXT,                           -- 그림의 PNG(데이터 주소)
+    at TEXT,
+    PRIMARY KEY (eval_id, code, item)
+);
+
+CREATE TABLE IF NOT EXISTS eval_question (
+    eval_id TEXT NOT NULL,
+    code TEXT NOT NULL,
+    item TEXT NOT NULL,
+    n INTEGER NOT NULL,               -- 몇 번째 질문
+    text TEXT,
+    at TEXT,
+    ms INTEGER,
+    pa INTEGER,
+    big INTEGER,
+    st TEXT,                          -- pending · answered · failed
+    answer TEXT,
+    answered_at TEXT,
+    PRIMARY KEY (eval_id, code, item, n)
+);
 """
 
 
