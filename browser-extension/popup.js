@@ -57,6 +57,17 @@ async function load() {
         $('frames').append(li);
     }
     $('send').onclick = () => send(tab);
+    // 나이스·에듀파인(업무포털)이면 구조 진단 단추: 표 열 제목 + 칸 모양만 (목록을 한 줄씩 나누는 규칙을 만들 때 씀)
+    if (isNeisTarget(top.host, top.path) || /(^|\.)use\.go\.kr$/i.test(top.host || '')) {
+        $('diag').hidden = false;
+        $('diag').onclick = async () => {
+            try {
+                const diag = await diagnoseTab(tab.id);
+                await navigator.clipboard.writeText(JSON.stringify(diag, null, 2));
+                say(`화면 구조 진단을 복사했습니다 (프레임 ${diag.frames.length}개 · 입력값·학생 이름·공문 제목 없음)`, 'ok');
+            } catch (e) { say('구조 진단에 실패했습니다: ' + e.message, 'bad'); }
+        };
+    }
     // 나이스 화면 또는 가짜 연습 화면이면 입력 칸 채우기·구조 진단 단추 표시
     if (isNeisTarget(top.host, top.path)) {
         $('neis').hidden = false;
@@ -78,13 +89,6 @@ async function load() {
                     : r.cancelled ? '취소했습니다'
                     : `${r.filled}칸 ${verb}${r.missing.length ? ` · 못 찾은 칸: ${r.missing.join(', ')}` : ''}`, r?.filled ? 'ok' : 'bad');
             } catch (e) { say('실행하지 못했습니다: ' + e.message, 'bad'); }
-        };
-        $('neisDiag').onclick = async () => {
-            try {
-                const diag = await diagnoseTab(tab.id);
-                await navigator.clipboard.writeText(JSON.stringify(diag, null, 2));
-                say(`나이스 구조 진단을 복사했습니다 (프레임 ${diag.frames.length}개 · 입력값/학생정보 없음)`, 'ok');
-            } catch (e) { say('구조 진단에 실패했습니다: ' + e.message, 'bad'); }
         };
     }
 }
