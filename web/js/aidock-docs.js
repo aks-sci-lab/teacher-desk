@@ -14,6 +14,12 @@ export function createDocScope({ onOpenConv, onCleared, onStatus }) {
     let shared = [];       // 이 문서에서 [함께 참고] 켠 대화 목록
     let histTab = 'cur';   // 'cur' | 'related' | 'all'
     let expanded = new Set();   // [내용 보기] 펼친 conv id
+    let menu = '';                       // 0.6.142 문서가 아닐 때 지금 메뉴 ('' = 일반 대화)
+    let labelOf = m => (m ? m : '일반 대화');
+    const curName = () => (doc ? '이 문서' : labelOf(menu) + (menu ? ' 대화' : ''));
+    const curQs = () => (doc
+        ? `?doc_key=${encodeURIComponent(doc.key)}${doc.path ? `&tag_path=${encodeURIComponent(doc.path)}` : ''}`
+        : `?menu=${encodeURIComponent(menu || 'general')}`);
 
     const currentDoc = () => doc;
     const sharedConvIds = () => shared.map(s => s.conv);
@@ -148,7 +154,7 @@ export function createDocScope({ onOpenConv, onCleared, onStatus }) {
             onclick: () => { histTab = id; renderHistory(curConvId); },
         }, label);
         const tabs = el('div.seg.dock-hist-tabs',
-            tabBtn('cur', doc ? '이 문서' : '일반 대화'),
+            tabBtn('cur', curName()),
             doc && related.length ? tabBtn('related', `겹치는 태그 (${related.length})`) : null,
             tabBtn('all', '전체'));
 
@@ -162,9 +168,7 @@ export function createDocScope({ onOpenConv, onCleared, onStatus }) {
             return;
         }
 
-        const qs = histTab === 'cur'
-            ? `?doc_key=${encodeURIComponent(doc ? doc.key : '')}${doc?.path ? `&tag_path=${encodeURIComponent(doc.path)}` : ''}`
-            : '';
+        const qs = histTab === 'cur' ? curQs() : '';
         let r;
         try { r = await api.get(`/api/ai/chat/log${qs}`); }
         catch (e) { onStatus?.(e.message || String(e)); return; }
@@ -173,7 +177,7 @@ export function createDocScope({ onOpenConv, onCleared, onStatus }) {
         const list = r.convs || [];
         const convRow = c => {
             const badge = histTab === 'all'
-                ? el('span.dock-hist-doc', c.doc_key ? `📄 ${c.doc_title || c.doc_key.split('/').pop()}` : '💬 일반 대화')
+                ? el('span.dock-hist-doc', c.doc_key ? `📄 ${c.doc_title || c.doc_key.split('/').pop()}` : `💬 ${labelOf(c.menu || '')}`)
                 : null;
             return el('li',
                 el('button.dock-history-open', {
@@ -200,21 +204,21 @@ export function createDocScope({ onOpenConv, onCleared, onStatus }) {
         const clearBtn = list.length > 0 && el('button.btn.small', {
             type: 'button',
             onclick: async () => {
-                const delQs = histTab === 'cur' ? `?doc_key=${encodeURIComponent(doc ? doc.key : '')}` : '';
+                const delQs = histTab === 'cur' ? (doc ? `?doc_key=${encodeURIComponent(doc.key)}` : `?menu=${encodeURIComponent(menu || 'general')}`) : '';
                 await api.del(`/api/ai/chat/log${delQs}`);
                 onCleared?.(null, histTab === 'cur');
                 close();
             },
-        }, histTab === 'cur' ? (doc ? '이 문서 대화 지우기' : '일반 대화 지우기') : '모두 지우기');
+        }, histTab === 'cur' ? `${curName()}${doc ? ' 대화' : ''} 지우기` : '모두 지우기');
 
         clear(historyBox,
             el('div.dock-history-head', el('b', '저장한 대화'), el('button.icon-btn', { type: 'button', title: '닫기', onclick: close }, '✕')),
             tabs,
             !r.save && el('p.small.muted', "대화 저장이 꺼져 있습니다 (설정 → AI → 'AI 채팅 대화 저장')."),
             list.length ? el('ul.dock-history-list', list.map(convRow))
-                : el('p.small.muted', histTab === 'cur' && doc ? '이 문서에서 나눈 대화가 아직 없어요.' : '저장한 대화가 없습니다.'),
+                : el('p.small.muted', histTab === 'cur' ? `${curName()}에서 나눈 대화가 아직 없어요.` : '저장한 대화가 없습니다.'),
             clearBtn,
-            el('p.small.muted', '대화 목록은 문서 단위로 이 PC 에 60일 동안 저장됩니다. 화면 글·파일 원문은 저장하지 않습니다.'));
+            el('p.small.muted', '대화 목록은 메뉴·문서 단위로 이 PC 에 60일 동안 저장됩니다. 화면 글·파일 원문은 저장하지 않습니다.'));
         historyBox.hidden = false;
     }
 
@@ -225,5 +229,10 @@ export function createDocScope({ onOpenConv, onCleared, onStatus }) {
         renderHistory(curConvId);
     }
 
-    return { docBar, shareBox, historyBox, setScope, updateMeta, currentDoc, sharedConvIds, sharedLabels, toggleHistory };
+    function setMenu(m, labeler) {
+        menu = m || '';
+        if (labeler) labelOf = labeler;
+    }
+
+    return { docBar, shareBox, historyBox, setScope, setMenu, updateMeta, currentDoc, sharedConvIds, sharedLabels, toggleHistory };
 }

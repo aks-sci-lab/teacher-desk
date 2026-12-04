@@ -15,7 +15,7 @@ import re
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
-from . import ai
+from . import ai, chatctx
 
 MAX_QUESTION = 2000
 MAX_SCREEN = 6000      # 작은 모델도 빨리 읽게 (assist.TOTAL 과 비슷) — LM Studio 기준
@@ -36,7 +36,10 @@ ATTACH_KIND = {
 ATTACH_IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp"}
 # CLI(Claude Code·Gemini·Codex)는 긴 글도 빨리 읽으므로 더 많이. 그래도 상한을 둬 이용 한도·시간을 아낌
 CLI_LIMITS = {"screen": 12000, "turns": 10, "turn_chars": 1200, "files": 8,
-              "folder_chars": 6000, "shared_chars": 3500, "attach_chars": 16000}
+              "folder_chars": 6000, "shared_chars": 3500, "attach_chars": 16000,
+              "history_chars": 7000, "cross_chars": 3000}
+HISTORY_CHARS = 2400    # 0.6.142 앞 대화 전체 글자 예산 (LM Studio 기준, chatctx.compact_history)
+CROSS_CHARS = 1200      # 0.6.142 다른 메뉴 대화에서 골라 붙이는 글자 예산 (chatctx.cross_context)
 LOG_KEEP_DAYS = 60
 LOG_KEEP_CONVS = 100
 LOG_TEXT = 8000         # 한 줄(질문·답)에 저장하는 글자 수
@@ -48,7 +51,8 @@ def limits(config):
     if ai.work_provider(config) != "local":
         return dict(CLI_LIMITS)
     return {"screen": MAX_SCREEN, "turns": MAX_TURNS, "turn_chars": MAX_TURN_CHARS, "files": FOLDER_FILES,
-            "folder_chars": FOLDER_CHARS, "shared_chars": SHARED_CHARS, "attach_chars": ATTACH_CHARS}
+            "folder_chars": FOLDER_CHARS, "shared_chars": SHARED_CHARS, "attach_chars": ATTACH_CHARS,
+            "history_chars": HISTORY_CHARS, "cross_chars": CROSS_CHARS}
 
 SYSTEM_CHAT = (
     "너는 한국 중·고등학교 담임 교사의 업무 비서다. 교사가 업무 앱의 한 화면을 보면서 묻는다. "
@@ -311,7 +315,8 @@ def extract_form_fill(answer, form_meta):
     }
 
 
-def build_prompt(question, screen="", view="", history=(), today=None, folder="", lim=None, shared="", attached="", form_meta=None):
+def build_prompt(question, screen="", view="", history=(), today=None, folder="", lim=None, shared="", attached="", form_meta=None,
+                 cross=""):
     today = today or date.today()
     lim = lim or {"screen": MAX_SCREEN, "turns": MAX_TURNS, "turn_chars": MAX_TURN_CHARS,
                   "folder_chars": FOLDER_CHARS, "shared_chars": SHARED_CHARS, "attach_chars": ATTACH_CHARS}
@@ -328,26 +333,25 @@ def build_prompt(question, screen="", view="", history=(), today=None, folder=""
     if shared:
         parts.append("[태그가 겹치는 다른 문서에서 공유한 대화 — 필요할 때만 참고]\n"
                      + _clip(shared, lim.get("shared_chars", SHARED_CHARS) + 100))
+    if cross:
+        parts.append("[다른 메뉴에서 나눈 대화 중 이 질문과 관계있어 보이는 것 — 관계없으면 쓰지 말 것]\n"
+                     + _clip(cross, lim.get("cross_chars", CROSS_CHARS) + 100))
     if folder:
         parts.append("[업무 폴더에서 찾은 관련 파일 — 질문과 관계없으면 쓰지 말 것. 이 자료를 쓰면 답 끝에 '참고: 파일 이름']\n"
                      + _clip(folder, lim["folder_chars"] + 200))
-    turns = [t for t in (history or []) if isinstance(t, dict)][-lim["turns"]:]
-    if turns:
-        lines = []
-        for t in turns:
-            q, a = _clip(t.get("q"), lim["turn_chars"]), _clip(t.get("a"), lim["turn_chars"])
-            if q:
-                lines.append(f"교사: {q}")
-            if a:
-                lines.append(f"비서: {a}")
-        if lines:
-            parts.append("[앞 대화]\n" + "\n".join(lines))
+    # 0.6.142 앞 대화는 글자 예산 안에서 (최근 두 번은 넉넉히, 그 앞은 첫 문장만, 넘치면 오래된 것부터 뺌)
+    hist_budget, _ = chatctx.budgets(lim, len(screen), len(attached or ""))
+    lines = chatctx.compact_history(history, lim["turns"], lim["turn_chars"], hist_budget)
+    if lines:
+        parts.append("[앞 대화]\n" + lines)
     parts.append(f"질문: {question.strip()}")
     return "\n\n".join(parts)
 
 
-def ask(db, config, question, screen="", view="", history=(), today=None, use_folder=False, shared_convs=(), attachments=(), form_meta=None):
-    """화면 글(과 첨부 파일·업무 폴더 관련 파일·공유한 관련 문서 대화·채울 양식)을 곁들인 질문 → (답 글, 쓴 모델 이름, 참고한 파일 경로)."""
+def ask(db, config, question, screen="", view="", history=(), today=None, use_folder=False, shared_convs=(), attachments=(), form_meta=None,
+        menu=None, conv="", info=None):
+    """menu 를 주면(0.6.142, ''=일반 대화) 다른 메뉴 대화 중 관계있는 것을 골라 붙이고 info["cross"] 에 무엇을 붙였는지 적음.
+    화면 글(과 첨부 파일·업무 폴더 관련 파일·공유한 관련 문서 대화·채울 양식)을 곁들인 질문 → (답 글, 쓴 모델 이름, 참고한 파일 경로)."""
     if not isinstance(question, str) or not question.strip() or len(question) > MAX_QUESTION:
         raise ai.AIError(f"질문은 1~{MAX_QUESTION}자로 입력하세요.")
     if not config["ai_enabled"]:
@@ -362,8 +366,18 @@ def ask(db, config, question, screen="", view="", history=(), today=None, use_fo
                      if use_folder else ("", []))
     shared = shared_context(db, shared_convs, lim.get("shared_chars", SHARED_CHARS)) if shared_convs else ""
     attached = attach_context(attachments, question, lim.get("attach_chars", ATTACH_CHARS)) if attachments else ""
+    cross, used = "", []
+    if menu is not None:
+        _, cross_budget = chatctx.budgets(lim, len(screen or ""), len(attached))
+        try:
+            ensure_log(db)
+            cross, used = chatctx.cross_context(db, question, menu, conv, cross_budget)
+        except Exception:   # 기록을 못 읽어도 채팅은 그대로
+            cross, used = "", []
+    if info is not None:
+        info["cross"] = used
     prompt = ai.mask_names(build_prompt(question, screen, view, history, today, folder, lim,
-                                        shared=shared, attached=attached, form_meta=form_meta), names)
+                                        shared=shared, attached=attached, form_meta=form_meta, cross=cross), names)
     model = ai.pick_model(config)
     text = ai.ask(base, model, prompt, timeout=TIMEOUT, system=SYSTEM_CHAT, max_tokens=1600 if form_meta else 1200, db=db)
     return ai.unmask_names(text, names), ai.model_label(model), paths
@@ -380,21 +394,25 @@ def ensure_log(db):
         db.execute("ALTER TABLE chat_log ADD COLUMN doc_key TEXT NOT NULL DEFAULT ''")
     if "doc_title" not in cols:
         db.execute("ALTER TABLE chat_log ADD COLUMN doc_title TEXT NOT NULL DEFAULT ''")
+    if "menu" not in cols:   # 0.6.142 메뉴별 대화 ('' = 일반 대화, 예전 대화도 여기로)
+        db.execute("ALTER TABLE chat_log ADD COLUMN menu TEXT NOT NULL DEFAULT ''")
     db.execute("CREATE INDEX IF NOT EXISTS chat_log_conv ON chat_log(conv, id)")
     db.execute("CREATE INDEX IF NOT EXISTS chat_log_doc ON chat_log(doc_key, id)")
+    db.execute("CREATE INDEX IF NOT EXISTS chat_log_menu ON chat_log(menu, id)")
     db.execute("CREATE TABLE IF NOT EXISTS chat_shares (doc_key TEXT NOT NULL, shared_conv TEXT NOT NULL, "
                "created_at TEXT NOT NULL, PRIMARY KEY(doc_key, shared_conv))")
 
 
-def save_turn(db, conv, q, a, screen=False, note="", kind="ai", now=None, doc_key="", doc_title=""):
+def save_turn(db, conv, q, a, screen=False, note="", kind="ai", now=None, doc_key="", doc_title="", menu=""):
     """대화 한 번(질문·답). 화면 글·업무 폴더 글은 넣지 않음. 오래된 대화는 여기서 정리."""
     ensure_log(db)
     now = now or datetime.now()
     dk = (doc_key or "").strip()[:400]
     dt = (doc_title or "").strip()[:120]
-    db.execute("INSERT INTO chat_log(conv, at, q, a, screen, note, kind, doc_key, doc_title) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?)",
+    mn = menu if isinstance(menu, str) and re.fullmatch(r"[a-z-]{0,30}", menu) else ""
+    db.execute("INSERT INTO chat_log(conv, at, q, a, screen, note, kind, doc_key, doc_title, menu) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                (conv, now.strftime("%Y-%m-%d %H:%M:%S"), (q or "")[:LOG_TEXT], (a or "")[:LOG_TEXT],
-                1 if screen else 0, (note or "")[:300], kind if kind in ("ai", "act", "find", "answer") else "ai", dk, dt))
+                1 if screen else 0, (note or "")[:300], kind if kind in ("ai", "act", "find", "answer") else "ai", dk, dt, mn))
     prune(db, now)
 
 
@@ -407,25 +425,30 @@ def prune(db, now=None):
     db.execute("DELETE FROM chat_shares WHERE shared_conv NOT IN (SELECT DISTINCT conv FROM chat_log)")
 
 
-def conversations(db, limit=30, doc_key=None):
-    """최근 대화 목록: 첫 질문·마지막 때·몇 번·문서 이름. doc_key 를 주면 그 문서(또는 ''=일반 대화)만."""
+def conversations(db, limit=30, doc_key=None, menu=None):
+    """최근 대화 목록: 첫 질문·마지막 때·몇 번·문서 이름. doc_key 를 주면 그 문서만,
+    doc_key '' 와 menu 를 주면 그 메뉴(''=일반 대화) 대화만 (0.6.142)."""
     ensure_log(db)
     prune(db)   # 리뷰 반영: 새로 저장하지 않아도 60일 지난 대화는 읽을 때 정리
     if doc_key is None:
         rows = db.query("SELECT conv, MIN(id) AS first, MAX(id) AS last, MAX(at) AS at, COUNT(*) AS n "
                         "FROM chat_log GROUP BY conv ORDER BY MAX(id) DESC LIMIT ?", (limit,))
+    elif doc_key == "" and menu is not None:
+        rows = db.query("SELECT conv, MIN(id) AS first, MAX(id) AS last, MAX(at) AS at, COUNT(*) AS n "
+                        "FROM chat_log WHERE doc_key = '' AND menu = ? GROUP BY conv ORDER BY MAX(id) DESC LIMIT ?", (menu, limit))
     else:
         rows = db.query("SELECT conv, MIN(id) AS first, MAX(id) AS last, MAX(at) AS at, COUNT(*) AS n "
                         "FROM chat_log WHERE doc_key = ? GROUP BY conv ORDER BY MAX(id) DESC LIMIT ?", (doc_key, limit))
     out = []
     for r in rows:
         first = db.one("SELECT q FROM chat_log WHERE id = ?", (r["first"],))
-        last = db.one("SELECT doc_key, doc_title FROM chat_log WHERE id = ?", (r["last"],))
+        last = db.one("SELECT doc_key, doc_title, menu FROM chat_log WHERE id = ?", (r["last"],))
         out.append({
             "conv": r["conv"], "at": r["at"], "n": r["n"],
             "title": _clip((first or {}).get("q") or "", 40),
             "doc_key": (last or {}).get("doc_key") or "",
             "doc_title": (last or {}).get("doc_title") or "",
+            "menu": (last or {}).get("menu") or "",
         })
     return out
 
@@ -438,11 +461,14 @@ def turns_of(db, conv, limit=200):
     return [{**r, "screen": bool(r["screen"])} for r in reversed(rows)]
 
 
-def clear_log(db, conv=None, doc_key=None):
+def clear_log(db, conv=None, doc_key=None, menu=None):
     ensure_log(db)
     if conv:
         db.execute("DELETE FROM chat_log WHERE conv = ?", (conv,))
         db.execute("DELETE FROM chat_shares WHERE shared_conv = ?", (conv,))
+    elif doc_key == "" and menu is not None:
+        db.execute("DELETE FROM chat_log WHERE doc_key = '' AND menu = ?", (menu,))
+        db.execute("DELETE FROM chat_shares WHERE shared_conv NOT IN (SELECT DISTINCT conv FROM chat_log)")
     elif doc_key is not None:
         db.execute("DELETE FROM chat_log WHERE doc_key = ?", (doc_key,))
         db.execute("DELETE FROM chat_shares WHERE doc_key = ? OR shared_conv NOT IN (SELECT DISTINCT conv FROM chat_log)", (doc_key,))

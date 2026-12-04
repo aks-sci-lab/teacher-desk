@@ -1,4 +1,4 @@
-"""새로 설치했을 때(config.json 없음) 위험한 기능이 꺼져 있는지 (0.6.142)."""
+"""새로 설치했을 때(config.json 없음) 위험한 기능이 꺼져 있는지 (0.6.143)."""
 import json
 import tempfile
 import unittest
