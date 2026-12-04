@@ -2376,3 +2376,15 @@ body.desk-file-dragging #app.dock-float #dock-rail .dock-rail-tab { background: 
 .hwp-pic-bar .hwp-pic-menu button.on { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
 .hwp-pic-menu button.on::before { content: '✓'; position: absolute; left: 8px; top: 5px; font-weight: 700; }
 .hwp-pic-menu-note { margin: 4px 4px 2px; font-size: 11px; color: var(--muted); line-height: 1.4; }
+
+/* 0.6.119 한글 편집기 찾아 바꾸기 창·형광펜 색·글꼴 칸 */
+.hwp-findbox { position: absolute; z-index: 41; right: 18px; top: 70px; width: 340px; background: var(--surface); border: 1px solid var(--line-strong); border-radius: 12px; box-shadow: 0 12px 32px rgba(0, 0, 0, .18); padding: 8px 10px 10px; display: grid; gap: 6px; }
+.hwp-findbox-head { display: flex; align-items: center; gap: 4px; cursor: move; user-select: none; }
+.hwp-findbox-head .hwp-x { margin-left: auto; border: 0; background: none; font-size: 18px; line-height: 1; cursor: pointer; color: var(--muted); }
+.hwp-findbox-row { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+.hwp-findbox-row input[type=search], .hwp-findbox-row input[type=text] { flex: 1; min-width: 0; height: 30px; padding: 0 8px; border: 1px solid var(--line-strong); border-radius: 8px; font: inherit; }
+.hwp-findbox .rep-only { display: none; }
+.hwp-findbox.rep .rep-only { display: flex; }
+.hwp-find-note { margin-left: auto; font-size: 12px; }
+.hwp-mark-menu { position: fixed; z-index: 60; background: var(--surface); border: 1px solid var(--line-strong); border-radius: 10px; box-shadow: 0 8px 24px rgba(0, 0, 0, .16); padding: 8px; display: grid; gap: 6px; }
+.hwp-font { max-width: 132px; height: 26px; border: 1px solid var(--line-strong); border-radius: 6px; font: inherit; font-size: 12px; }

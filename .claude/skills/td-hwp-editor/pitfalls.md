@@ -74,3 +74,9 @@
 - `splitTableCellsInRange`·`equalizeTableCellSizes` 는 격자를 다시 나눠 블록 밖 칸이 합친 칸이 됨(3×3 가운데 1×2 나누기 → 9칸이 10칸). 시험 기대값을 칸 수로 쓸 때 주의.
 - 블록 겹그림(`.hwp-cblock`)은 `.hwp-inner` 에 직접 붙임 — `selWrap` 은 `drawSelection`, `hitWrap` 은 `fillHits` 가 비움. `render()` 끝에서 `BL.draw`.
 - Playwright 가짜 문서 1쪽 첫 칸에는 사진이 있어 누르면 사진이 골라짐 → 칸 시험은 빈 칸(세 번째)으로.
+
+## 0.6.119 찾기·글꼴·쪽 나누기
+- `applyCharFormat(..., {fontFamily:'맑은 고딕'})` 은 ok 를 돌려주지만 글꼴이 안 바뀜 → `findOrCreateFontId(이름)` 으로 번호를 받아 `{fontId}`.
+- `searchAllText(q, cs, true)` 결과 중 표 칸은 `cellContext {parentPara, ctrlIdx, cellIdx, cellPara}` → 커서 자리 `{para: parentPara, cell: {pp: parentPara, path: [{controlIndex, cellIndex, cellParaIndex}]}}` (`textops.matchRange`).
+- `replaceText` 는 본문만. 표 칸은 `S.deleteSelection` + `C.insert`.
+- `insertPageBreak` 는 `{paraIdx, charOffset}` = 새 쪽 첫 자리. 쪽 수는 남은 글이 짧으면 그대로일 수 있음(Playwright 에서 쪽 수로 확인하지 말 것).

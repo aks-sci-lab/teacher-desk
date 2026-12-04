@@ -6,6 +6,8 @@ import { el, toast, guarded } from '../ui.js';
 import * as C from '../hwp/caret.js';
 import * as CB from '../hwp/cellblock.js';
 import * as BL from './hwpblock.js';
+import * as TT from './hwptext.js';
+import * as TX from '../hwp/textops.js';
 import { TABLE, PIC } from '../hwp/core.js';
 
 const PX_PER_MM = 96 / 25.4;           // 화면 px ↔ mm (96dpi)
@@ -97,6 +99,12 @@ export function contextMenu(ed, e) {
         '-',
         { label: '글자 모양…', keys: 'Alt+L', fn: () => ed.charDialog() },
         { label: '문단 모양…', keys: 'Alt+T', fn: () => ed.paraDialog() },
+        !ed.cellBlock && { label: ed.fmtClip && ed.hasSel() ? '모양 복사 — 기억한 모양 입히기' : '모양 복사 — 이 자리 모양 기억', keys: 'Alt+C', fn: () => TT.formatCopy(ed) },
+        !ed.cellBlock && { label: '형광펜', need: sel, fn: () => TT.highlight(ed) },
+        !ed.cellBlock && s && { label: '문단 번호 (1. 2. 3.)', on: TX.headOf(ed.doc, s) === 'Number', fn: () => ed.tool(x => TX.setHead(ed.doc, x, 'Number')) },
+        !ed.cellBlock && s && { label: '글머리표 (●)', on: TX.headOf(ed.doc, s) === 'Bullet', fn: () => ed.tool(x => TX.setHead(ed.doc, x, 'Bullet')) },
+        !inCell && { label: '쪽 나누기', keys: 'Ctrl+Enter', need: () => !!ed.caret || '나눌 자리를 누르세요', fn: () => TT.pageBreak(ed) },
+        { label: '찾아 바꾸기…', keys: 'Ctrl+H', fn: () => TT.findPanel(ed, true) },
         '-',
         inCell && !ed.cellBlock && { label: '칸 블록', keys: 'F5', fn: () => BL.start(ed, 1), tip: '여러 칸을 골라 한꺼번에 (방향키·끌기로 넓히기)' },
         ed.cellBlock && n > 1 && { label: '셀 합치기', keys: 'M', fn: () => BL.act(ed, (d, b) => CB.merge(d, b)) },
