@@ -214,11 +214,13 @@ class EdufineSaveTests(FilerTests):
         old = time.time() - 120
         for p in (body, att):
             os.utime(p, (old, old))
-        self.assertEqual(self.filer.scan_edufine(), 2)
+        self.assertEqual(self.filer.scan_edufine(), 1)                   # .ozd 는 옮기지 않음 (선생님 "필요 없어")
+        self.assertTrue(att.exists())
         it = self.env.db.one("SELECT id, title, body FROM items WHERE source = 'edufine'")
         self.assertEqual(it["title"], "정기고사 운영 관련 물품 구입")
         self.assertRegex(it["body"], r"품명\s+시험지 봉투")   # 표 칸은 한 줄로
-        self.assertEqual({r["name"] for r in attachfile.for_item(self.env.db, it["id"])}, {body.name, att.name})
+        self.assertEqual({r["name"] for r in attachfile.for_item(self.env.db, it["id"])}, {body.name})
+        self.assertEqual(self.filer.scan_edufine(), 0)
 
 
 class FormSuggestTests(unittest.TestCase):

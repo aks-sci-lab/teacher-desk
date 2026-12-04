@@ -44,6 +44,7 @@ SCAN_SECONDS = 60
 SKIP = ("~$", ".", "desktop.ini", "thumbs.db")
 EDU_DIR = "에듀파인 받은 공문"            # 업무 폴더 안, 에듀파인 [PC 저장] 때 고르는 폴더
 EDU_KEY_END = re.compile(r"[\[(]([^\[\]()]*?-\d+)\s*\((?:본문|붙임\s*\d*|첨부\s*\d*)\)[\])]\s*$")
+EDU_IGNORE = (".ozd",)                   # OZ 서식 첨부: 선생님 "ozd는 필요 없어"(2026-12-04) → 옮기지 않고 그 자리에 둠
 EDU_SETTLE_SECONDS = 30                  # 저장이 끝났다고 볼 때까지
 EDU_KEY = re.compile(r"^\(([^()]*?)\s*\((?:본문|붙임\s*\d*|첨부\s*\d*)\)")   # '(천상고등학교-13551 (본문) 기관) 제목', PC 저장은 '(천상고등학교-15315 (첨부)) 이름'
 DATE_SUFFIX = re.compile(r"_\d{4}-\d{2}-\d{2}(?:_\d+)?$")   # 0.6.27 같은 이름이면 붙인 날짜
@@ -279,7 +280,7 @@ class Filer:
             dirs[:] = [d for d in dirs if not d.startswith(".")]
             for name in names:
                 p = Path(dirpath) / name
-                if name.lower().startswith(SKIP):
+                if name.lower().startswith(SKIP) or p.suffix.lower() in EDU_IGNORE:
                     continue
                 try:
                     st = p.stat()
