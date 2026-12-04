@@ -344,7 +344,7 @@ class CoolAttachTests(unittest.TestCase):
         ui = coolsend.WinAttachUI()
         with mock.patch.object(ui, "managers", lambda visible_only=True: list(shown)), \
                 mock.patch.object(w, "item", lambda h, i: (h, i)), \
-                mock.patch.object(w, "click_checked", lambda c, h: shown.append(9) or True), \
+                mock.patch.object(w, "post_button", lambda h, c: shown.append(9) or True), \
                 mock.patch.object(coolsend.time, "sleep", lambda s: None), \
                 mock.patch.object(coolsend.WinUI, "ids", {"manager_open": 3016}):
             self.assertEqual(ui.manager_window(1), 7)

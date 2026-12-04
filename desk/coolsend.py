@@ -3,18 +3,22 @@
 쿨메신저에는 다른 프로그램이 쪽지를 보내게 하는 공개 기능이 없고, 서버와는 쿨메신저만 쓰는 암호화 방식으로
 주고받습니다(설치 폴더 점검 결과). 그래서 이 PC 에 켜진 쿨메신저 창을 사람 대신 누릅니다:
 
-1. 메인 창 조직도(SysTreeView32 3013)에서 받는 사람을 찾아 두 번 클릭 → 새 쪽지 창(보내기 단추 3249)
+1. 메인 창 조직도(SysTreeView32 3013)에서 받는 사람을 찾아 두 번 클릭 신호 → 새 쪽지 창(보내기 단추 3249)
 2. 받는 사람 칩이 정확히 그 사람 1명인지 확인
-3. 제목 칸(Edit 4362)에 글 넣기, 본문(크롬 방식 편집기)은 클립보드로 붙여넣기(원래 클립보드는 되돌림)
-4. 받는 사람을 한 번 더 확인하고 [보내기] 단추를 진짜 마우스로 클릭 → 창이 닫히면 보낸 것
+3. 제목 칸(Edit 4362)에 글 넣기, 본문(크롬 방식 편집기)은 접근성 기능으로 커서를 넣고 글자 신호로 넣은 뒤 다시 읽어 확인
+4. 받는 사람을 한 번 더 확인하고 [보내기] 눌림 신호 → 창이 닫히면 보낸 것
+
+0.6.110: 창을 앞으로 가져오지 않음 (선생님 요청 2026-12-04, 학교 PC 실측 2026-12-01). 진짜 마우스·키보드·클립보드 대신
+쿨메신저 창에 신호만 보냄(winui '창을 앞으로 가져오지 않고 조작') → 선생님이 다른 창에서 타자를 쳐도 겹치지 않고,
+화면이 잠겨 있어도 보냄. 새 쪽지 창·메시지관리함은 화면에 잠깐 뜨지만 입력을 가져가지 않음.
 
 지키는 것:
 - 선생님이 텔레그램에서 받는 사람·제목·내용을 보고 [보내기]를 누른 것만 보냄 (이 모듈은 확인 단추를 부르지 않음)
-- 클릭하기 전에 그 자리가 정말 그 단추·그 사람인지, 맨 앞 창이 쿨메신저인지 확인. 어긋나면 멈춤
+- 클릭 신호를 보내기 전에 그 자리가 정말 그 사람·그 줄인지 확인. 어긋나면 멈춤
 - 먼저 열려 있던 쪽지 창은 [닫기]로 닫고 시작 (선생님 결정, 그 창의 글은 보내지 않고 버려짐)
 - 중간에 멈추면 이번에 쓰던 쪽지 창은 열어 둠(보내지 않음) — 선생님이 PC 에서 마저 보내거나 닫음
-- 화면이 잠겨 있으면 시작하지 않음 (윈도우가 잠금 화면에서 클릭·입력을 막음) → Locked.
-  텔레그램은 이 쪽지를 '보낼 대기'로 두었다가 잠금이 풀리고 선생님 손이 잠깐 쉴 때 보냄 (0.6.28, ready())
+- (0.6.28~0.6.109) 화면이 잠겨 있으면 Locked 로 대기했음. 0.6.110 부터 실제 창 조작은 잠금과 관계없어 Locked 를 내지 않음
+  (Locked·Away 와 텔레그램 대기 줄은 남겨 둠, 시험용 가짜 창과 예전 대기분 처리용)
 - 한 번에 한 통만 (다른 보내기가 진행 중이면 기다리지 않고 거절)
 - 기록(db.log)에는 받는 사람 이름·내용을 남기지 않음
 - 0.6.106 업데이트 대응: 단추 번호는 버전별 표(coolprofile.py)에서 가져오고, 누르기 전에 메인 창·쓰기 창·메시지관리함이
@@ -38,6 +42,7 @@ ID_TREE, ID_SEARCH = _BASE["tree"], _BASE["search"]                           # 
 ID_SEND, ID_CLOSE, ID_TITLE = _BASE["send"], _BASE["close"], _BASE["title"]   # 쓰기 창: 보내기 3249, 닫기 1440, 제목 4362
 ID_CHIP_DELETE = _BASE["chip_delete"]      # 받는 사람 칩마다 붙은 지우기 단추 8010
 ID_TO_SELF = _BASE["to_self"]              # [나에게 보내기] 1661 (나에게는 예약전송으로만 보내짐)
+CONFIRM_OK = 5025                          # '이 창을 닫으시겠습니까?' 확인 창의 [확인] (학교 PC 2026-12-01)
 ID_MANAGER_OPEN = _BASE["manager_open"]    # 메인 창: 메시지관리함 열기 3016
 ID_LIST, ID_INBOX, ID_SAVE_ALL = _BASE["list"], _BASE["inbox"], _BASE["save_all"]   # 관리함: 목록 3195, 받은메시지 4337, 모든파일 저장 3320
 DOWNLOAD_KEY = r"Software\Jiransoft\CoolMsg50\Option\GetFile"   # DownPath: 쿨메신저가 받은 파일을 두는 폴더
@@ -45,7 +50,7 @@ SAVE_WAIT, SETTLE = 60.0, 2.0
 LIST_WAIT = 6.0
 ATTACH_LIMIT = 10
 BODY_CLASS = coolprofile.KNOWN[coolprofile.BASELINE]["body_class"]
-OPEN_WAIT, CLOSE_WAIT = 6.0, 10.0
+OPEN_WAIT, CLOSE_WAIT, BODY_WAIT = 6.0, 10.0, 4.0
 TITLE_LIMIT, BODY_LIMIT = 100, 4000
 REPLY_PREFIX = "RE: "
 # 조직도 글 → 이름: 학교 PC 는 '(홍길동)8661(교무기획2)'·'(홍길동)' 모양 (앞 괄호 안이 이름), '홍길동 1234' 모양도 받음
@@ -168,24 +173,20 @@ class WinUI:
         self._check("manager", manager)
 
     def require(self, allow_locked=False):
-        """allow_locked: 조직도 읽기처럼 누르지 않는 일은 잠금 중에도 함 (창 글 읽기는 잠금과 관계없음)."""
+        """윈도우인지 확인. 0.6.110: 창에 신호만 보내므로 화면이 잠겨 있어도 됨 (Locked 를 내지 않음)."""
         winui.need_windows()
-        if not allow_locked and winui.screen_locked():
-            raise Locked("PC 화면이 잠겨 있어 보낼 수 없습니다. 잠금을 풀면 다시 보내 주세요.")
 
     def is_locked(self):
         return winui.IS_WINDOWS and winui.screen_locked()
 
     def wake(self):
-        """누르기 전에 화면을 깨움. 오래 손을 안 댔으면(모니터가 꺼졌을 수 있음) 켜질 때까지 잠깐 기다림."""
-        idle = winui.idle_seconds()
-        winui.wake_screen()
-        if idle >= 30:
-            time.sleep(1.5)
+        """0.6.110: 화면을 깨우지 않음 (진짜 마우스를 쓰지 않으므로 필요 없음)."""
 
     def ready(self):
-        """대기 쪽지를 보내도 될 때: 잠금이 풀렸고 선생님이 잠깐(IDLE_BEFORE_SEND) 마우스·키보드를 쓰지 않음."""
-        return not self.is_locked() and winui.idle_seconds() >= IDLE_BEFORE_SEND
+        """저절로 하는 일(대기 쪽지·그림 첨부 자동 받기)을 해도 될 때: 화면이 잠겨 있거나(창이 떠도 아무도 안 봄)
+        선생님이 잠깐(IDLE_BEFORE_SEND) 마우스·키보드를 쓰지 않음. 입력을 뺏지는 않지만 쿨메신저 창이 잠깐 떠서
+        타자 치는 중에는 피함."""
+        return self.is_locked() or winui.idle_seconds() >= IDLE_BEFORE_SEND
 
     def main_window(self):
         """쿨메신저 메인 창 (조직도 SysTreeView32 3013 이 있는 창). 트레이로 숨긴 메인 창도 찾음.
@@ -225,17 +226,14 @@ class WinUI:
         return out
 
     def open_compose(self, main, handle, label):
-        """조직도 항목을 두 번 클릭해 새 쪽지 창을 엶. 그 자리가 그 사람인지 확인하고 누름."""
+        """조직도 항목 자리에 두 번 클릭 신호를 보내 새 쪽지 창을 엶 (메인 창이 트레이에 숨어 있어도 됨).
+        그 자리가 그 사람인지 확인하고 보냄."""
         tree = winui.item(main, self.ids["tree"])
         before = set(self.compose_windows())
-        if not winui.bring_front(main):
-            raise Away("쿨메신저 창을 앞으로 가져오지 못했습니다 (모니터가 꺼졌거나 다른 창이 막고 있었을 수 있음).")
-        pt = winui.tree_item_center(tree, handle)
-        if not pt or not winui.tree_hit(tree, pt, handle) or not winui.window_at(pt, tree):
+        pt = winui.tree_item_point(tree, handle)
+        if not pt or not winui.tree_hit_point(tree, pt, handle):
             raise SendError("조직도에서 받는 사람 자리를 확인하지 못해 멈췄습니다.")
-        if winui.foreground() != main:
-            raise SendError("다른 창이 앞에 있어 멈췄습니다.")
-        winui.click_at(*pt, double=True)
+        winui.post_click(tree, *pt, double=True)
         end = time.monotonic() + OPEN_WAIT
         while time.monotonic() < end:
             new = [h for h in self.compose_windows() if h not in before]
@@ -258,58 +256,58 @@ class WinUI:
         return bool(edit) and winui.set_text(edit, title)
 
     def paste_body(self, compose, body):
-        """본문 붙여넣기. 못 하면 까닭을 담은 SendError (다음에 어디서 멈췄는지 알 수 있게)."""
+        """본문 넣기 (0.6.110: 클립보드·진짜 키보드 대신). 크롬 편집기 안에 접근성 기능으로 커서를 넣고 글자 신호를 보낸 뒤
+        본문을 다시 읽어 그 글이 다 들어갔는지 확인. 못 하면 까닭을 담은 SendError (쪽지 창은 열어 둠)."""
         target = next((h for h in winui.children(compose)
                        if winui.class_name(h) == self.profile().body_class and winui.is_visible(h)), None)
         if not target:
             raise SendError("쪽지 창의 본문 칸을 찾지 못해 보내지 않았습니다.", left_open=True)
-        saved = winui.get_clipboard_text()
-        try:
-            if not winui.set_clipboard_text(body):
-                raise SendError("클립보드에 내용을 넣지 못해 보내지 않았습니다.", left_open=True)
-            if not winui.bring_front(compose):
-                raise SendError("쪽지 창을 앞으로 가져오지 못해 보내지 않았습니다.", left_open=True)
-            pt = winui.center(target)
-            if not winui.window_at(pt, target):
-                raise SendError("본문 칸 위를 다른 창이 가리고 있어 보내지 않았습니다.", left_open=True)
-            winui.click_at(*pt)
-            time.sleep(0.2)
-            winui.hotkey(winui.VK_CONTROL, ord("V"))
+        if not winui.web_focus(target):
+            raise SendError("쪽지 창의 본문 칸에 글 넣을 자리를 잡지 못해 보내지 않았습니다.", left_open=True)
+        if not winui.post_text(target, body):
+            raise SendError("본문 글을 넣지 못해 보내지 않았습니다.", left_open=True)
+        want = _squash(body)
+        end = time.monotonic() + BODY_WAIT + len(body) / 400
+        while time.monotonic() < end:   # 신호는 차례로 처리되므로 다 들어갈 때까지 기다림
             time.sleep(0.4)
-            return True
-        finally:
-            winui.set_clipboard_text(saved)
+            if want in _squash(winui.web_text(target) or ""):
+                return True
+        raise SendError("본문에 넣은 글이 다 들어가지 않아 보내지 않았습니다. PC 의 쪽지 창을 확인해 주세요.", left_open=True)
+
+    def _wait_gone(self, window, seconds):
+        end = time.monotonic() + seconds
+        while time.monotonic() < end:
+            if not winui.is_window(window) or not winui.is_visible(window):
+                return True
+            time.sleep(0.2)
+        return False
+
+    def _press(self, window, cid):
+        """window 의 cid 단추에 눌림 신호 (단추가 없거나 꺼져 있으면 False)."""
+        button = winui.item(window, cid)
+        if not button or not winui.is_visible(button) or not winui.user32.IsWindowEnabled(button):
+            return False
+        return winui.post_button(window, button)
 
     def close_compose(self, compose):
         """열려 있던 쪽지 창을 [닫기](1440)로 닫음 (선생님 결정 2026-11-17: 열려 있으면 닫고 보냄). 닫혔으면 True."""
-        button = winui.item(compose, self.ids["close"])
-        if not button or not winui.bring_front(compose):
+        before = set(winui.top_windows(EXE))
+        if not self._press(compose, self.ids["close"]):
             return False
-        pt = winui.center(button)
-        if not winui.window_at(pt, button) or winui.foreground() != compose:
-            return False
-        winui.click_at(*pt)
         end = time.monotonic() + 3
         while time.monotonic() < end:
             if not winui.is_window(compose) or not winui.is_visible(compose):
                 return True
+            for h in winui.top_windows(EXE):   # '이 창을 닫으시겠습니까?' → [확인]
+                if h not in before and "닫으시겠" in winui.text(h) and winui.item(h, CONFIRM_OK):
+                    winui.post_button(h, winui.item(h, CONFIRM_OK))
+                    before.add(h)
             time.sleep(0.2)
         return False
 
     def press_send(self, compose):
-        button = winui.item(compose, self.ids["send"])
-        if not button or not winui.bring_front(compose):
-            return False
-        pt = winui.center(button)
-        if not winui.window_at(pt, button) or winui.foreground() != compose:
-            return False
-        winui.click_at(*pt)
-        end = time.monotonic() + CLOSE_WAIT
-        while time.monotonic() < end:
-            if not winui.is_window(compose) or not winui.is_visible(compose):
-                return True
-            time.sleep(0.2)
-        return False
+        """[보내기] 눌림 신호 → 창이 닫히면 보낸 것."""
+        return self._press(compose, self.ids["send"]) and self._wait_gone(compose, CLOSE_WAIT)
 
 
 class WinAttachUI(WinUI):
@@ -335,7 +333,7 @@ class WinAttachUI(WinUI):
         found = self.managers()
         if found:
             return found[0]
-        if not winui.click_checked(winui.item(main, self.ids["manager_open"]), main):
+        if not winui.post_button(main, winui.item(main, self.ids["manager_open"])):   # 메인 창이 트레이에 숨어 있어도 됨
             raise SendError("쿨메신저 메시지관리함을 열지 못했습니다.")
         end = time.monotonic() + OPEN_WAIT
         while time.monotonic() < end:
@@ -350,21 +348,20 @@ class WinAttachUI(WinUI):
     def close_manager(self, manager):
         """빈 목록으로 열린 메시지관리함을 닫음 (쓰는 글이 없는 창이라 닫아도 잃는 것 없음). 닫혔으면 True."""
         winui.close_window(manager)
-        end = time.monotonic() + 3
-        while time.monotonic() < end:
-            if not winui.is_window(manager) or not winui.is_visible(manager):
-                return True
-            time.sleep(0.2)
-        return False
+        return self._wait_gone(manager, 3)
 
     def show_inbox(self, manager):
-        if not winui.bring_front(manager):
-            raise SendError("메시지관리함을 앞으로 가져오지 못했습니다.")
-        if not winui.click_checked(winui.item(manager, self.ids["inbox"]), manager):
+        if not winui.post_button(manager, winui.item(manager, self.ids["inbox"])):
             raise SendError("메시지관리함의 [받은메시지]를 누르지 못했습니다.")
-        end = time.monotonic() + LIST_WAIT   # 목록이 채워질 때까지 (쪽지가 많으면 늦게 채워짐)
+        lv = winui.item(manager, self.ids["list"])
+        end = time.monotonic() + LIST_WAIT   # 목록이 다 채워질 때까지: 줄 수가 0.5초 동안 그대로면 (0.6.110, 학교 PC 1000줄)
         time.sleep(1.0)
-        while time.monotonic() < end and not self.rows(manager):
+        last = -1
+        while time.monotonic() < end:
+            n = winui.list_count(lv)
+            if n and n == last:
+                break
+            last = n
             time.sleep(0.5)
 
     def state(self):
@@ -372,9 +369,7 @@ class WinAttachUI(WinUI):
         try:
             shown, every = self.managers(), self.managers(visible_only=False)
             rows = len(self.rows(shown[0])) if shown else 0
-            fg = winui.foreground()
-            mine = fg in winui.top_windows(EXE, visible_only=False)
-            return f"관리함 보임 {len(shown)}·숨음 {len(every) - len(shown)}, 목록 {rows}줄, 맨 앞 창 쿨메신저 {'예' if mine else '아니오'}"
+            return f"관리함 보임 {len(shown)}·숨음 {len(every) - len(shown)}, 목록 {rows}줄, 화면 잠김 {'예' if self.is_locked() else '아니오'}"
         except Exception:
             return ""
 
@@ -382,18 +377,22 @@ class WinAttachUI(WinUI):
         return winui.list_rows(winui.item(manager, self.ids["list"]), columns=4, limit=1000)
 
     def select_row(self, manager, i):
+        """그 줄 자리에 클릭 신호 → 골라졌는지 확인."""
         lv = winui.item(manager, self.ids["list"])
-        if not winui.bring_front(manager):
+        pt = winui.list_item_point(lv, i) if lv else None
+        if not pt:
             return False
-        pt = winui.list_item_center(lv, i)
-        if not pt or not winui.window_at(pt, lv) or winui.foreground() != manager:
-            return False
-        winui.click_at(*pt)
-        time.sleep(1.0)
-        return True
+        winui.post_click(lv, *pt)
+        end = time.monotonic() + 3
+        while time.monotonic() < end:
+            time.sleep(0.3)
+            if winui.list_selected(lv) == i:
+                time.sleep(0.7)   # 오른쪽 내용·단추가 바뀔 때까지
+                return True
+        return False
 
     def save_all(self, manager):
-        return winui.click_checked(winui.item(manager, self.ids["save_all"]), manager)
+        return self._press(manager, self.ids["save_all"])
 
     def download_dir(self):
         path = winui.registry_value(DOWNLOAD_KEY, "DownPath")
