@@ -7,6 +7,7 @@
      py -X utf8 tools\\edu_diag.py 파일저장
   3) [폴더 찾아보기]를 눌러 폴더 고르는 창을 띄워 둡니다 (확인은 누르지 않음).
      py -X utf8 tools\\edu_diag.py 폴더
+또는 한 번에:  py -X utf8 tools\\edu_diag.py 감시   (5분 동안 창이 바뀔 때마다 저장)
 결과는 data\\edu_ui_diag_<단계>.json 에 저장되고 화면에 요약이 나옵니다. 이 파일을 보내 주세요.
 
 보여 주는 것: 창 종류(클래스)·번호·크기, 접근성 정보의 역할(단추·체크·라디오·입력 칸 …)과
@@ -161,15 +162,40 @@ def summary(data):
     return "\n".join(lines)
 
 
+def _save(step, data):
+    path = ROOT / "data" / f"edu_ui_diag_{step}.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
+    return path
+
+
+def watch(minutes=5.0):
+    """minutes 분 동안 2초마다 WXSClient 창 모양(보이는 창의 종류·크기)이 바뀌면 그때마다 저장."""
+    winui.need_windows()
+    end, last, n = time.monotonic() + minutes * 60, None, 0
+    print(f"{minutes:g}분 동안 지켜봅니다. 공문 열기 → [PC 저장] → [폴더 찾아보기] 순서로 띄워 주세요 (저장·확인은 누르지 마세요).")
+    while time.monotonic() < end:
+        wins = [w for w in winui.top_windows("WXSClient.exe", visible_only=True)]
+        sig = sorted((winui.class_name(h), tuple(_window(h)["크기"])) for h in wins)
+        if wins and sig != last:
+            time.sleep(1.5)   # 창 안이 다 그려질 때까지
+            n += 1
+            data = dump()
+            print(f"\n[{n}] {_save(f'감시{n}', data)}\n{summary(data)}")
+            last = sig
+        time.sleep(2)
+    return 0 if n else 1
+
+
 def main(argv):
     step = re.sub(r"[^0-9A-Za-z가-힣_-]", "", argv[1]) if len(argv) > 1 else "문서"
+    if step == "감시":
+        return watch(float(argv[2]) if len(argv) > 2 else 5.0)
     data = dump()
     if not data["창"]:
         print("WXSClient 창을 찾지 못했습니다. 에듀파인에서 공문을 연 뒤 다시 실행해 주세요.")
         return 1
-    path = ROOT / "data" / f"edu_ui_diag_{step}.json"
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
+    path = _save(step, data)
     print(summary(data))
     print(f"\n저장: {path}")
     return 0
