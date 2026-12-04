@@ -43,14 +43,16 @@ SETTLE_SECONDS = 120                     # 아직 받는 중일 수 있는 파�
 SCAN_SECONDS = 60
 SKIP = ("~$", ".", "desktop.ini", "thumbs.db")
 EDU_DIR = "에듀파인 받은 공문"            # 업무 폴더 안, 에듀파인 [PC 저장] 때 고르는 폴더
+EDU_KEY_END = re.compile(r"[\[(]([^\[\]()]*?-\d+)\s*\((?:본문|붙임\s*\d*|첨부\s*\d*)\)[\])]\s*$")
 EDU_SETTLE_SECONDS = 30                  # 저장이 끝났다고 볼 때까지
-EDU_KEY = re.compile(r"^\(([^()]*?)\s*\((?:본문|붙임\s*\d*)\)")   # '(천상고등학교-13551 (본문) 기관) 제목'
+EDU_KEY = re.compile(r"^\(([^()]*?)\s*\((?:본문|붙임\s*\d*|첨부\s*\d*)\)")   # '(천상고등학교-13551 (본문) 기관) 제목', PC 저장은 '(천상고등학교-15315 (첨부)) 이름'
 DATE_SUFFIX = re.compile(r"_\d{4}-\d{2}-\d{2}(?:_\d+)?$")   # 0.6.27 같은 이름이면 붙인 날짜
 
 
 def edufine_key(name):
-    """에듀파인 파일 이름의 '학교-번호' (같은 공문의 본문·붙임을 묶음). 모양이 다르면 None."""
-    m = EDU_KEY.match(name)
+    """에듀파인 파일 이름의 '학교-번호' (같은 공문의 본문·붙임을 묶음). 모양이 다르면 None.
+    PC 저장 '저장형식' 세 가지 모두: '(번호 (본문)) 제목' · '제목 [번호 (본문)]' · '제목 (번호 (본문))'."""
+    m = EDU_KEY.match(name) or EDU_KEY_END.search(Path(name).stem)
     return m.group(1).strip() if m else None
 
 
@@ -263,7 +265,7 @@ class Filer:
 
     def scan_edufine(self, now=None):
         """업무 폴더/에듀파인 받은 공문/ 에 PC 저장한 파일 → 본문은 수신함 공문으로, 본문·붙임은 학년도/분류 폴더로.
-        같은 공문의 파일은 이름 앞 '(학교-번호 (본문|붙임n) 기관)' 의 '학교-번호' 로 묶음."""
+        같은 공문의 파일은 이름 앞 '(학교-번호 (본문|붙임n|첨부) 기관)' 의 '학교-번호' 로 묶음."""
         if not self.edufine_on():
             return 0
         folder = self.edufine_dir()
