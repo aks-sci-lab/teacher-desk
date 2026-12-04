@@ -125,10 +125,6 @@ body.has-dw-strip .msgr { height: calc(100vh - 136px); }
 .db-text { display: flex; flex-direction: column; gap: 2px; }
 .db-text b { font-size: var(--t-md); }
 .db-sub { font-size: var(--t-sm); opacity: .85; }
-/* 위쪽 메뉴 '💬 메신저' 도 놓을 곳 */
-#activity-top .act.drop-hint { outline: 2px dashed var(--accent); outline-offset: -3px; background: var(--accent-soft); color: var(--accent); }
-#activity-top .act.drop-active { outline-style: solid; background: var(--accent); color: #fff; }
-#activity-top .act.drop-active .ico, #activity-top .act.drop-active .lbl { color: #fff; }
 /* 메신저 화면 사람 이름에 놓기 */
 .mp-row.drop-active { background: var(--accent); color: #fff; }
 .mp-row.drop-active .mp-note, .mp-row.drop-active .mp-ext { color: #fff; }

@@ -18,6 +18,7 @@ import { fileActions, indexStatus } from './files-actions.js';
 import { SORT_COLS, RECENT_COLS, sizeText, dateText, openedText, collator, sortList } from './files-util.js';
 import { attachDeskFile } from '../aidock.js';
 import { fileIcon } from '../fileicon.js';
+import { folderDropZone } from '../attachdrag.js';
 import { makeDeskFileDraggable } from '../filedrag.js';
 import { openWin, sendFiles } from '../docwin.js';
 import { isPicked, togglePick, addPicks, onPicks, filesToCarry } from '../picks.js';
@@ -202,9 +203,11 @@ export function openFiles(opts = {}) {
             };
             const renderTree = () => {
                 if (!tree) return;
+                // 0.6.145 쪽지 첨부를 폴더 줄에 끌어 놓으면 그 폴더에 저장 (attachdrag.js)
+                const saved = () => guarded(loadFiles)();
                 const rows = [
-                    el(`button.fx-node${folder === '' ? '.on' : ''}`, { type: 'button', onclick: () => pick('') },
-                        el('span.fx-name', '📚 전체'), el('span.fx-n', tree.total.toLocaleString())),
+                    folderDropZone(el(`button.fx-node${folder === '' ? '.on' : ''}`, { type: 'button', onclick: () => pick(''), title: '업무 폴더 전체 (쪽지 첨부를 놓으면 맨 위 폴더에 저장)' },
+                        el('span.fx-name', '📚 전체'), el('span.fx-n', tree.total.toLocaleString())), '', saved),
                 ];
                 const { top } = groupFolders(tree.folders);
                 const walk = (nodes, depth) => {
@@ -213,10 +216,11 @@ export function openFiles(opts = {}) {
                         const has = n.children && n.children.length > 0;
                         const toggle = () => { if (open) expanded.delete(n.path); else expanded.add(n.path); renderTree(); };
                         const ico = n.virtual ? '📦' : (open && has ? '📂' : '📁');
-                        rows.push(el(`div.fx-row${!n.virtual && folder === n.path ? '.on' : ''}`, { style: `padding-left: ${6 + depth * 14}px` },
+                        const row = el(`div.fx-row${!n.virtual && folder === n.path ? '.on' : ''}`, { style: `padding-left: ${6 + depth * 14}px` },
                             has ? el('button.fx-tw', { type: 'button', 'aria-label': open ? '접기' : '펴기', onclick: toggle }, open ? '▾' : '▸') : el('span.fx-tw'),
                             el('button.fx-node', { type: 'button', onclick: n.virtual ? toggle : () => pick(n.path), title: n.virtual ? '오래된 연도 폴더 묶음 (실제 파일 위치는 그대로)' : n.path },
-                                el('span.fx-name', `${ico} ${n.name}`), el('span.fx-n', (n.n || 0).toLocaleString()))));
+                                el('span.fx-name', `${ico} ${n.name}`), el('span.fx-n', (n.n || 0).toLocaleString())));
+                        rows.push(n.virtual ? row : folderDropZone(row, n.path, saved));
                         if (open && has) walk(n.children, depth + 1);
                     }
                 };
@@ -464,10 +468,10 @@ export function openFiles(opts = {}) {
                 if (exp) { exp.restore(); exp.focus(); return; }
                 const body = el('div.fx-exp',
                     el('aside.fx-exp-side', treeBox, statusBox),
-                    el('section.fx-exp-main',
+                    folderDropZone(el('section.fx-exp-main',   // 지금 보는 폴더에 쪽지 첨부 놓기 (0.6.145)
                         el('div.fx-top', crumb, tidyBtn, viewSeg, search),
-                        el('p.small.muted.fx-exp-hint', '누르면 옆에 요약 · 아이콘을 누르면 체크 ✓ (끌어서 💬 메신저에 놓으면 쪽지) · [열기]는 떠 있는 문서 창 · 두 번 누르면 원래 프로그램'),
-                        listBox));
+                        el('p.small.muted.fx-exp-hint', '누르면 옆에 요약 · 아이콘을 누르면 체크 ✓ (끌어서 💬 메신저에 놓으면 쪽지) · [열기]는 떠 있는 문서 창 · 두 번 누르면 원래 프로그램 · 쪽지 첨부를 폴더에 놓으면 저장'),
+                        listBox), () => folder, () => guarded(loadFiles)()));
                 closeExplorer = () => exp?.destroy();
                 exp = openWin({
                     id: 'files-explorer', kind: 'folder', title: '업무 폴더에서 찾기', body, mode: 'left', modeKey: 'desk.files.win',

@@ -59,7 +59,7 @@ export function registerView(view) {
         },
     },
         el('span.ico', icon(view.id) || view.icon), el('span.lbl', label), el('span.badge', { hidden: true }));
-    $(view.bottom ? 'activity-bottom' : 'activity-top').append(btn);
+    if (!view.noMenu) $(view.bottom ? 'activity-bottom' : 'activity-top').append(btn);   // noMenu: 위쪽 메뉴에 단추 없음 (💬 메신저는 왼쪽 칸)
     view.button = btn;
 }
 
@@ -96,7 +96,7 @@ function applyMenuVisibility() {
 export function menuList() {
     const off = new Set(layout.menuHidden || []);
     return normalizedViewOrder(layout.viewOrder)
-        .filter(id => id !== 'search' && views.has(id))
+        .filter(id => id !== 'search' && views.has(id) && !views.get(id).noMenu)
         .map(id => {
             const v = views.get(id);
             return {

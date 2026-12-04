@@ -1,0 +1,57 @@
+// 📎 쪽지 첨부를 끌어 업무 폴더의 폴더에 놓기 (0.6.145, 선생님 2026-12-04 "쪽지의 첨부파일 클릭해서 드래그 앤 드롭 해서 폴더에 저장")
+// - 쪽지 팝업의 첨부 칩을 끌어 [📂 폴더에서 찾기] 창의 왼쪽 폴더(또는 지금 보는 폴더 목록)에 놓으면 그 폴더에 저장
+// - 받아 둔 첨부는 그 폴더로 옮기고, 아직이면 쿨메신저가 받아 옴(학교 PC, 1분쯤). 서버 /api/messenger/save-attach
+// - 반대(폴더 파일 → 쪽지)는 파일 줄·문서 창 아이콘을 쪽지 쓰는 칸에 끌어 놓기 (0.6.136)
+import { api } from './api.js';
+import { toast, guarded } from './ui.js';
+import { emit } from './shell.js';
+
+export const ATTACH_TYPE = 'application/x-teacher-desk-memo-attach';
+const carrying = e => [...(e.dataTransfer?.types || [])].includes(ATTACH_TYPE);
+
+// 첨부 칩을 끌 수 있게: info = { item: 쪽지 번호, name: 첨부 이름, received: 이미 받아 둔 첨부인지 }
+export function dragAttach(node, info) {
+    node.draggable = true;
+    node.addEventListener('dragstart', e => {
+        e.dataTransfer.setData(ATTACH_TYPE, JSON.stringify(info));
+        e.dataTransfer.setData('text/plain', info.name);
+        e.dataTransfer.effectAllowed = 'copyMove';
+        // 끄는 동안 💬 칸·쪽지 창은 흐리게 비켜서 아래 폴더에 놓을 수 있게 (노트북은 칸이 폴더 창을 덮음). 끌기가 시작된 뒤에 바꿈
+        setTimeout(() => document.body.classList.add('attach-dragging'), 0);
+        if (!document.querySelector('.fx-exp .fx-node')) {
+            toast('파일 탐색기에서 [📂 폴더에서 찾기]를 열어 두고 왼쪽 폴더에 놓으면 그 폴더에 저장됩니다.', 'info', 5000);
+        }
+    });
+    node.addEventListener('dragend', () => document.body.classList.remove('attach-dragging'));
+    return node;
+}
+
+// 폴더 자리(폴더 나무 한 줄·파일 목록): dir = 업무 폴더 안 상대 경로 ('' = 업무 폴더 맨 위), 함수면 놓을 때 물어봄
+export function folderDropZone(node, dir, onSaved) {
+    node.addEventListener('dragover', e => {
+        if (!carrying(e)) return;
+        e.preventDefault();
+        e.dataTransfer.dropEffect = 'copy';
+        node.classList.add('attach-over');
+    });
+    node.addEventListener('dragleave', e => { if (!node.contains(e.relatedTarget)) node.classList.remove('attach-over'); });
+    node.addEventListener('drop', e => {
+        if (!carrying(e)) return;
+        e.preventDefault();
+        e.stopPropagation();
+        node.classList.remove('attach-over');
+        document.body.classList.remove('attach-dragging');
+        let info = null;
+        try { info = JSON.parse(e.dataTransfer.getData(ATTACH_TYPE)); } catch { return; }
+        saveAttach(info, typeof dir === 'function' ? dir() : dir).then(r => { if (r) onSaved?.(r); });
+    });
+    return node;
+}
+
+export const saveAttach = guarded(async (info, dir) => {
+    toast(info.received ? `📁 ${info.name} 옮기는 중…` : `📥 쿨메신저에서 ${info.name} 받는 중… (1분쯤 걸릴 수 있어요)`, 'info', 4000);
+    const r = await api.post('/api/messenger/save-attach', { item_id: info.item, name: info.name, dir: dir || '' });
+    toast(r.same ? `이미 그 폴더에 있어요: ${r.where}` : `📁 ${r.where} 에 저장했어요`, 'ok', 5000);
+    emit('attach-saved', { ...r, item: info.item });
+    return r;
+});
