@@ -13,6 +13,7 @@ import { api } from '../api.js';
 import { el, clear, guarded, toast, modal } from '../ui.js';
 import { saveSettings } from '../store.js';
 import { rulesPanel } from './tidyrules-ui.js';
+import { fileIcon } from '../fileicon.js';
 
 function dateText(ts) {
     if (!ts) return '';
@@ -25,12 +26,7 @@ function sizeText(n) {
     return n >= 1048576 ? `${(n / 1048576).toFixed(1)}MB` : `${Math.max(1, Math.round(n / 1024))}KB`;
 }
 
-function icon(name) {
-    const ext = (name.match(/\.[^.]+$/) || [''])[0].toLowerCase();
-    const m = { '.hwp': ['한글', 'h'], '.hwpx': ['한글', 'h'], '.pdf': ['PDF', 'p'], '.xlsx': ['엑셀', 'x'], '.xls': ['엑셀', 'x'],
-        '.docx': ['워드', 'w'], '.doc': ['워드', 'w'] }[ext] || ['파일', 't'];
-    return el(`span.fx-ico.${m[1]}`, m[0]);
-}
+const icon = name => fileIcon(name);   // 0.6.136 프로그램 색 아이콘 (fileicon.js)
 
 const where = path => (path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : '업무 폴더 맨 위').replace(/\//g, ' › ');
 

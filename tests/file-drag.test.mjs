@@ -136,3 +136,38 @@ test('bindDropZone — OS 드롭·앱 탐색기 드롭·확장자 거절·자식
     assert.equal(gotDesk[0].path, '2026학년도/안내장.hwp');
     assert.equal(currentDeskDrag(), null);
 });
+
+test('0.6.136 여러 파일 한꺼번에 끌기: deskFiles 로 받고 onDeskFiles 에 모두, 확장자 안 맞는 것은 뺌', () => {
+    clearDeskFileDrag();
+    const files = [
+        { path: '평가/계획.hwpx', name: '계획.hwpx', ext: '.hwpx' },
+        { path: '평가/결과.xlsx', name: '결과.xlsx', ext: '.xlsx' },
+    ];
+    const ev = fakeDragEvent();
+    setDeskFileDrag(ev, files[0], files);
+    const read = readDraggedFiles(ev);
+    assert.equal(read.deskFile.path, '평가/계획.hwpx');
+    assert.deepEqual(read.deskFiles.map(f => f.path), ['평가/계획.hwpx', '평가/결과.xlsx']);
+    assert.equal(ev.dataTransfer.getData('text/plain'), '계획.hwpx\n결과.xlsx');
+
+    let got = null;
+    const zone = fakeZone();
+    bindDropZone(zone, { acceptDesk: true, acceptOs: false, multiple: true, onDeskFiles: list => { got = list; } });
+    const drop = fakeDragEvent({ types: [DESK_FILE_MIME], data: { [DESK_FILE_MIME]: ev.dataTransfer.getData(DESK_FILE_MIME) } });
+    zone.emit('drop', drop);
+    assert.deepEqual(got.map(f => f.name), ['계획.hwpx', '결과.xlsx']);
+
+    let only = null;
+    const hwpZone = fakeZone();
+    bindDropZone(hwpZone, { accept: '.hwp,.hwpx', acceptDesk: true, acceptOs: false, onDeskFiles: list => { only = list; } });
+    hwpZone.emit('drop', fakeDragEvent({ types: [DESK_FILE_MIME], data: { [DESK_FILE_MIME]: ev.dataTransfer.getData(DESK_FILE_MIME) } }));
+    assert.deepEqual(only.map(f => f.name), ['계획.hwpx']);
+
+    // 예전 한 파일 받는 곳(onDeskFile)은 첫 파일만 (그대로 동작)
+    let one = null;
+    const oldZone = fakeZone();
+    bindDropZone(oldZone, { acceptDesk: true, acceptOs: false, onDeskFile: f => { one = f; } });
+    oldZone.emit('drop', fakeDragEvent({ types: [DESK_FILE_MIME], data: { [DESK_FILE_MIME]: ev.dataTransfer.getData(DESK_FILE_MIME) } }));
+    assert.equal(one.path, '평가/계획.hwpx');
+    clearDeskFileDrag();
+});
