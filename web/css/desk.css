@@ -1021,6 +1021,9 @@ ul.todo-list { list-style: none; margin: 0 0 6px; padding: 0; }
 .tt th.p small { font-weight: 500; font-size: var(--t-xs); }
 .lesson-time { color: var(--muted); font-size: var(--t-sm); font-variant-numeric: tabular-nums; min-width: 3em; }
 .ai-fresh { display: inline-block; margin-right: 5px; padding: 0 5px; border-radius: 4px; background: var(--accent); color: var(--accent-ink); font-size: var(--t-xs); font-weight: 800; vertical-align: 1px; cursor: help; }
+.ai-pin { margin-right: 4px; font-size: var(--t-xs); cursor: help; }
+.ai-mine .ai-txt a { color: inherit; text-decoration: none; }
+.ai-mine .ai-txt a:hover { text-decoration: underline; }
 .ai-progress { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 5px 10px; margin-bottom: 10px; border-radius: 8px; background: var(--accent-soft); color: var(--accent); font-size: var(--t-sm); font-weight: 600; }
 .ai-progress .muted { font-weight: 400; }
 .spin { width: 12px; height: 12px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: spin 0.9s linear infinite; }
