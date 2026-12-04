@@ -218,7 +218,7 @@ class DocScopedChatUnitTests(unittest.TestCase):
         self.assertIn("과학실", got_csv["text"])
 
         # 3) PDF 읽기 (pypdf 모킹으로 환경과 무관하게 검증)
-        with patch("desk.docs.pdf_text", return_value="현장체험학습 안내\n출발 09:00"):
+        with patch("desk.scanread.pages_text", return_value=(["현장체험학습 안내\n출발 09:00"], 1)):
             got_pdf = sidechat.extract_attachment("안내문.pdf", b"%PDF-1.4\n1 0 obj\n<<>>\nendobj\n")
         self.assertEqual(got_pdf["kind"], "PDF")
         self.assertIn("출발 09:00", got_pdf["text"])

@@ -32,6 +32,8 @@ from .db import now_str
 from .ics import to_ics
 from .scheduler import next_slot
 
+mimetypes.add_type("text/javascript", ".mjs")   # 0.6.120 pdf.js (윈도우 레지스트리가 모를 수 있음)
+mimetypes.add_type("application/wasm", ".wasm")
 mimetypes.add_type("font/woff2", ".woff2")   # 0.6.42 ZIP 안 글꼴 (윈도우 Python 은 모르는 확장자)
 mimetypes.add_type("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", ".xlsx")
 WEB_DIR = APP_DIR / "web"
@@ -42,7 +44,7 @@ TIME_RE = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
 CATEGORIES = set(extract.CATEGORIES)
 MAX_BODY = 20 * 1024 * 1024  # 학사일정 파일 올리기(base64) 때문에 넉넉히
 RAW_MAX = 200 * 1024 * 1024   # 0.6.60 파일 그대로 받는 요청(한글 편집기 저장) 한도
-RAW_PATHS = {"/api/hwpedit/save", "/api/ai/chat/extract"}
+RAW_PATHS = {"/api/hwpedit/save", "/api/ai/chat/extract", "/api/ai/chat/read-page"}
 RAW_KEY = "\0raw"            # JSON 에서는 만들 수 없는 이름 (값이 bytes 인지도 따로 봄)
 
 CSP = ("default-src 'self'; script-src 'self' https://cdn.jsdelivr.net 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; "

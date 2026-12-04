@@ -316,8 +316,25 @@ def _log_cache_usage(provider, data):
         applog.event("ai", "프롬프트 캐시", to=provider, cache_read=read or None, cache_write=write or None)
 
 
-def api_chat(config, provider, model, system, prompt, max_tokens=1600, timeout=90):
-    """API 키로 외부 AI 에 한 번 묻고 글만 돌려줌. 일반 질문과 업무자료 AI(0.6.50, 가린 뒤)가 같이 씀."""
+def _with_images(provider, text_parts, images):
+    """0.6.120 스캔 PDF 쪽 그림을 함께 보낼 때 회사마다 다른 모양의 내용 칸."""
+    import base64
+    pics = [(ai.image_type(b), base64.b64encode(b).decode()) for b in images]
+    if provider == "openai":
+        return ([{"type": "input_text", "text": t} for t in text_parts]
+                + [{"type": "input_image", "image_url": f"data:{m};base64,{d}"} for m, d in pics])
+    if provider == "anthropic":
+        return ([{"type": "image", "source": {"type": "base64", "media_type": m, "data": d}} for m, d in pics]
+                + [{"type": "text", "text": t} for t in text_parts])
+    if provider == "gemini":
+        return [{"inline_data": {"mime_type": m, "data": d}} for m, d in pics] + [{"text": t} for t in text_parts]
+    return ([{"type": "text", "text": t} for t in text_parts]
+            + [{"type": "image_url", "image_url": {"url": f"data:{m};base64,{d}"}} for m, d in pics])
+
+
+def api_chat(config, provider, model, system, prompt, max_tokens=1600, timeout=90, images=()):
+    """API 키로 외부 AI 에 한 번 묻고 글만 돌려줌. 일반 질문과 업무자료 AI(0.6.50, 가린 뒤)가 같이 씀.
+    images: 0.6.120 함께 보낼 그림(JPEG·PNG 바이트) — 스캔 PDF 쪽 읽기."""
     if provider not in EXTERNAL:
         raise ai.AIError("AI 사용 방식이 잘못되었습니다.")
     key = config[f"ai_{provider}_key"]
@@ -327,7 +344,9 @@ def api_chat(config, provider, model, system, prompt, max_tokens=1600, timeout=9
         raise ai.AIError("API 키 또는 모델 이름 형식이 잘못되었습니다. 설정 → AI 에서 다시 저장하세요.")
     question, sys_text = prompt, system or ""
     prefix, tail = _split_cache_prefix(question)
-    messages = [{"role": "user", "content": question}]
+    if images:
+        prefix, tail = "", question   # 그림 질문은 짧아 캐시 나누기를 하지 않음
+    messages = [{"role": "user", "content": _with_images(provider, [question], images) if images else question}]
     # 0.6.89: 한국어 답변·문서 초안·양식 채우기는 1200토큰(한글 약 600~800자)으로 자주 잘림 → 외부 API 최소 4096 확보 (실제 쓴 만큼만 과금)
     out_tokens = max(int(max_tokens or 0), 4096 if provider in ("anthropic", "openai", "gemini") else 2048)
     if provider == "compat":
@@ -342,7 +361,7 @@ def api_chat(config, provider, model, system, prompt, max_tokens=1600, timeout=9
             raise ai.AIError("외부 AI가 완성된 글 답변을 반환하지 않았습니다. 모델 설정을 확인하세요.") from None
         return re.sub(r"(?is)<think>.*?(</think>|$)", "", text).strip()
     if provider == "openai":
-        payload = {"model": model, "instructions": sys_text, "input": question,
+        payload = {"model": model, "instructions": sys_text, "input": messages if images else question,
                    "max_output_tokens": out_tokens, "store": False}
         if sys_text or prefix:
             payload["prompt_cache_key"] = _cache_key(sys_text, prefix)
@@ -359,7 +378,8 @@ def api_chat(config, provider, model, system, prompt, max_tokens=1600, timeout=9
         data = _request("https://api.anthropic.com/v1/messages",
                         {"x-api-key": key, "anthropic-version": "2023-06-01"}, payload, timeout=timeout)
     else:
-        user_parts = [{"text": prefix}, {"text": tail}] if prefix else [{"text": question}]
+        user_parts = ([{"text": prefix}, {"text": tail}] if prefix else
+                      _with_images(provider, [question], images) if images else [{"text": question}])
         data = _request(f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
                         {"x-goog-api-key": key},
                         {"systemInstruction": {"parts": [{"text": sys_text}]},

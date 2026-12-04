@@ -185,9 +185,7 @@ class CliWorkTests(unittest.TestCase):
         self.assertEqual(run.call_args.args[0], ["gemini"])
         self.assertNotIn("최별빛", run.call_args.kwargs["input"])
 
-    def test_images_refused_and_bad_value_rejected(self):
-        with self.assertRaisesRegex(ai.AIError, "사진"):
-            ai.ask("", "cli:claude_cli:", "글", images=[b"x"])
+    def test_bad_value_rejected(self):
         with self.assertRaises(ValueError):
             self.env.config.update({"ai_work_provider": "browser"})
 
