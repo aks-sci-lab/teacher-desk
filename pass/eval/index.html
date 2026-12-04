@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
 <meta name="referrer" content="no-referrer">
-<!-- 외부로 나가는 연결 없음(connect-src 도 default-src 'none' 을 따름). 평가 클라우드 주소는 D2 에서 이 줄에만 더한다. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'">
+<!-- 외부로 나가는 연결은 평가용 Firebase(로그인·Firestore) 세 주소만(D2). 그 밖은 막음. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; connect-src https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firestore.googleapis.com; style-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'">
 <title>수행평가</title>
 <link rel="stylesheet" href="./eval.css">
 </head>

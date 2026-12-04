@@ -1,25 +1,53 @@
 // 평가 자료를 어디서 가져오는지 한 곳에 모아 둔다.
-// D1 은 #demo(기본 틀 미리보기)·#demo-blocks(블록 9종 보기)만 열린다. 실제 평가 열기(익명 입장·코드 확인·클라우드 저장)는 D2 에서 openEval 안을 채운다.
+// #demo·#demo-blocks 는 가짜 평가(클라우드 없이). 그 밖의 #평가이름 은 평가용 Firebase 에서: 익명 로그인 → 인증코드로 자리 잡기 → 문항 읽기 → 저장·제출·AI 질문 기록(cloud/session.js).
 import { DEMO_SHEET, DEMO_BLOCKS, demoReply } from './demo.js';
 import { normCode } from './store.js';
+import { normalizeSheet } from './sheet.js';
+import { createClient, CloudError } from './cloud/fs.js';
+import { createSession } from './cloud/session.js';
+import { FIREBASE } from './cloud/config.js';
 
 export class OpenError extends Error {
     constructor(message, code) { super(message); this.code = code; }
 }
 
-// → {sheet(원본 JSON), meta, askAI(itemId, q), submit(payload), demo:boolean}
-export async function openEval(evalId, code) {
+// 시험에서 가짜 fetch·저장소·주소를 넣는 자리(화면 코드는 쓰지 않음)
+export function makeCloud(evalId, code, env = {}) {
+    const client = createClient({ ...FIREBASE, ...(env.config || {}) }, { fetch: env.fetch, storage: env.storage, now: env.now });
+    return { client, session: createSession(client, evalId, code, env.session || {}) };
+}
+
+// → {sheet(원본 JSON), meta, askAI(itemId, q, rec), submit(payload), cloud:{load, save}|null, demo:boolean}
+export async function openEval(evalId, code, env = {}) {
     const c = normCode(code);
     if (c.length < 4) throw new OpenError('인증코드를 모두 써 주세요.', 'short');
     if (evalId === 'demo' || evalId === 'demo-blocks') {
         let n = 0;
         return {
             demo: true,
+            cloud: null,
             sheet: evalId === 'demo' ? DEMO_SHEET : DEMO_BLOCKS,
             meta: `인증코드 ${c}`,
             askAI: async () => { await new Promise((r) => setTimeout(r, 600)); return demoReply(n++); },
             submit: async () => { await new Promise((r) => setTimeout(r, 500)); return { at: Date.now() }; },
         };
     }
-    throw new OpenError('이 평가는 아직 열려 있지 않아요. 선생님께 물어보세요.', 'not-open');
+    if (!/^[A-Za-z0-9_-]{8,40}$/.test(evalId)) throw new OpenError('평가 주소가 올바르지 않아요. 선생님이 알려 준 주소를 다시 확인해 주세요.', 'bad-id');
+    const { session } = makeCloud(evalId, c, env);
+    const { meta, sheetJson } = await session.enter();
+    const sheet = normalizeSheet(sheetJson);
+    return {
+        demo: false,
+        sheet,
+        meta: `인증코드 ${c}`,
+        evalTitle: meta.title || sheet.title,
+        cloud: { load: () => session.load(sheet), save: (answers, trace, o) => session.save(sheet, answers, trace, o) },
+        askAI: (itemId, q, rec) => session.askAI(itemId, q, rec),
+        submit: async (payload) => {
+            const r = await session.save(sheet, payload.answers, payload.trace, { submit: true, force: true, drawings: payload.drawings });
+            return { at: r.at };
+        },
+    };
 }
+
+export { CloudError };
