@@ -480,5 +480,12 @@
 - 가져오기: `python tools/sync_exam.py <exam_manage 폴더>` → `web/exam/index.html`·`version.json`. 서명된 `app/version.json` 의 지문과 화면이 같을 때만, 고치는 곳은 앱 안 CSP `<meta>` 빼기 하나(못 찾으면 멈춤). 원본은 exam_manage, 새 판이 나오면 도구를 다시 돌려 데스크 PR.
 - 주소 나누기: 데스크 문(포트)은 `/exam/` 을 주지 않고(`version.json` 만), 두 번째 문 `desk/examgate.py`(포트+1, 127.0.0.1, Host 검사, GET 만, `/exam/` 정적 파일만)에서 엶. 채점 앱은 `'unsafe-inline'` 이 필요해 같은 주소면 데스크 토큰·자료를 만질 수 있기 때문. 브라우저 저장소도 저절로 나뉨.
 - 채점 화면 CSP(`examgate.exam_csp`): 연결은 같은 문·jsdelivr 만 → 외부 AI·클로바 OCR·Apps Script·LM Studio 로 직접 못 보냄. `frame-ancestors` 는 데스크 주소만. 데스크 CSP `frame-src` 에 채점 주소만 더함(`server.desk_csp`).
-- 예외 하나(선생님 확인 필요, Q12-8): SheetJS 0.20.3 은 jsdelivr 에 없어 `cdn.sheetjs.com` 을 채점 화면 script-src 에만 허용(앱의 integrity 지문이 맞을 때만 실행).
-- 아직 안 됨: AI 연결(EX3 — 데스크 `ai.ask` 를 거치는 OpenAI 호환 주소), 점수 → 데스크(EX4).
+- 예외 하나(선생님 허용 2026-12-04): SheetJS 0.20.3 은 jsdelivr 에 없어 `cdn.sheetjs.com` 을 평가 화면 script-src 에만 허용(앱의 integrity 지문이 맞을 때만 실행).
+- 아직 안 됨: 점수 → 데스크(EX4).
+
+## 평가 앱 AI 연결 (0.6.123, 부록 H EX3)
+- 평가 앱은 원래 EvalAI.exe 의 'CLI 중계'(OpenAI 모양 주소)로 AI 에 묻는다. 데스크에서는 두 번째 문(`examgate`)이 같은 모양(`/` 확인 · `/v1/models` · `/v1/chat/completions` · `/cli/status` · `/update/check`)을 열고, `desk/examai.py` 가 데스크 ⚙ 설정 → AI 에 등록된 연결(CLI 3종·API 키 4종)로 보낸다. 앱 화면을 고치지 않아도 되도록 EvalAI 가 이미 아는 주소 모양을 따름.
+- 암호: 켤 때마다 `secrets.token_urlsafe(32)` 를 만들어 화면 파일(`<head>` 바로 뒤 `window.EVALAI_DESKTOP`)에만 넣고 저장하지 않음(`no-store`). AI 주소는 이 암호 + Host + Origin(있으면 같은 문만) 검사. 키는 config.json 에만, 평가 화면(브라우저)에는 없음.
+- **가리지 않음**(선생님 결정 2026-12-04: 팀 플랜·유료 API 만 쓰므로 평가 자료는 그대로): 학생 이름·답안 그림을 `privacy.py` 없이 보냄. 그래서 `ai.ask` 를 거치지 않는 예외(AGENTS.md 에 적음). 앱 자체의 답안지 이름·학번 칸 가림은 그대로.
+- 그림: Claude Code 는 `--input-format stream-json`(그림 블록, 도구 없음·기록 안 남김·빈 임시 폴더), Codex 는 `exec -i 파일`, Gemini CLI 는 그림 못 보냄(안내), API 는 각 회사 그림 형식. 동시에 2건, 한 건 10분까지, 한 요청 64MB·그림 40장·한 장 20MB.
+- 사용 기록에는 연결·모델·글자 수·그림 수·걸린 시간만(내용 없음). CLI 설치·로그인(`/cli/connect`)과 앱 업데이트는 평가 화면에서 하지 않음 → 데스크 설정·데스크 업데이트로.

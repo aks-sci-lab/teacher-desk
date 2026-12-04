@@ -1,0 +1,228 @@
+"""수행평가 채점 앱(EvalAI) 의 AI 요청을 데스크 설정의 AI 로 보내기 (0.6.121 다음 단계, 부록 H EX3).
+
+채점 앱은 원래 'CLI 중계'(EvalAI.exe 의 OpenAI 모양 주소)로 AI 에 묻습니다. 데스크 안에서는 두 번째 문(examgate)이
+같은 모양의 주소를 열고, 여기서 데스크 ⚙ 설정 → AI 에 등록한 연결(CLI·API 키)로 보냅니다.
+- API 키는 데스크 config.json 한 곳에만. 채점 앱(브라우저)에는 키가 없습니다.
+- 학생 이름·답안 그림은 가리지 않고 보냅니다(선생님 결정 2026-12-04: 팀 플랜·유료 API 만 쓰므로 채점은 그대로 보내도 됨).
+  채점 앱 자체의 가림 칸(답안지 이름·학번 칸 흰색)은 그대로 적용됩니다.
+- Claude Code 는 도구 없이(--tools ""), 기록을 남기지 않고(--no-session-persistence), 빈 임시 폴더에서 실행합니다.
+- 사용 기록에는 연결·모델·글자 수·그림 수·걸린 시간만 남깁니다(내용은 남기지 않음).
+"""
+
+import base64
+import json
+import re
+import tempfile
+import threading
+from pathlib import Path
+
+from . import ai, applog, cliai, providers
+
+PREFIX = "desk-cli/"   # 채점 앱은 '-cli/' 가 든 모델을 데스크톱 연결로 알아보고 저절로 고름
+TIMEOUT = 600          # 채점 앱은 한 요청을 10분까지 기다림
+MAX_IMAGES = 40
+MAX_IMAGE_BYTES = 20 * 1024 * 1024
+OUT_TOKENS = 16000
+_SLOTS = threading.BoundedSemaphore(2)   # 채점 앱은 동시에 2개까지 보냄 (데스크 다른 AI 와는 따로)
+DATA_URL = re.compile(r"^data:(image/(?:png|jpeg|jpg|webp|gif));base64,([A-Za-z0-9+/=\s]+)$")
+SYS = "학교 평가 도우미 앱의 AI입니다. 요청한 형식의 답만 출력하세요."
+
+
+class ExamAIError(ai.AIError):
+    def __init__(self, message, status=502):
+        super().__init__(message)
+        self.status = status
+
+
+def _configured(config):
+    """(provider, 모델 목록) — 데스크 설정에 등록된 연결만. 업무자료 AI 로 고른 것이 맨 앞."""
+    out = []
+    for p in cliai.TOOLS:
+        if cliai.find(p):
+            chosen = config[f"ai_{p}_model"]
+            names = ([chosen] if chosen else []) + [m for m in cliai.PRESETS[p] if m != chosen]
+            out.append((p, names))
+    for p in ("anthropic", "openai", "gemini", "compat"):
+        if config[f"ai_{p}_key"] and config[f"ai_{p}_model"]:
+            out.append((p, [config[f"ai_{p}_model"]]))
+    work = ai.work_provider(config)
+    out.sort(key=lambda x: x[0] != work)
+    return out
+
+
+def models(config):
+    return [f"{PREFIX}{p}.{m}" for p, names in _configured(config) for m in names]
+
+
+def parse_model(config, model_id):
+    model_id = str(model_id or "")
+    if not model_id.startswith(PREFIX) or "." not in model_id:
+        raise ExamAIError("모델 이름이 맞지 않습니다. 채점 앱 ⚙ 설정 → AI 연결에서 모델을 다시 고르세요.", 400)
+    provider, name = model_id[len(PREFIX):].split(".", 1)
+    allowed = dict(_configured(config))
+    if provider not in allowed:
+        raise ExamAIError("이 연결은 업무 데스크 ⚙ 설정 → AI 에 등록되어 있지 않습니다.", 400)
+    pattern = providers.COMPAT_MODEL if provider == "compat" else cliai.MODEL_NAME
+    if not pattern.fullmatch(name):
+        raise ExamAIError("모델 이름 형식이 잘못되었습니다.", 400)
+    return provider, name
+
+
+def split_messages(messages):
+    """OpenAI 모양 messages → (system 글, user 글, [(mime, bytes)])."""
+    if not isinstance(messages, list) or not messages:
+        raise ExamAIError("messages 가 비었습니다.", 400)
+    system, texts, images = [], [], []
+    for m in messages:
+        if not isinstance(m, dict):
+            continue
+        content = m.get("content")
+        parts = content if isinstance(content, list) else [{"type": "text", "text": content}]
+        for part in parts:
+            if not isinstance(part, dict):
+                continue
+            if part.get("type") == "text" and isinstance(part.get("text"), str):
+                (system if m.get("role") == "system" else texts).append(part["text"])
+            elif part.get("type") == "image_url":
+                url = (part.get("image_url") or {}).get("url") if isinstance(part.get("image_url"), dict) else None
+                hit = DATA_URL.match(url or "")
+                if not hit:
+                    raise ExamAIError("그림은 data: 주소(png·jpeg·webp)만 받습니다.", 400)
+                raw = base64.b64decode(re.sub(r"\s", "", hit.group(2)))
+                if len(raw) > MAX_IMAGE_BYTES:
+                    raise ExamAIError("그림 한 장이 너무 큽니다(20MB 넘음).", 413)
+                images.append((hit.group(1).replace("jpg", "jpeg"), raw))
+    if len(images) > MAX_IMAGES:
+        raise ExamAIError(f"한 번에 그림을 {MAX_IMAGES}장까지 보낼 수 있습니다.", 413)
+    text = "\n\n".join(t for t in texts if t)
+    if not text.strip() and not images:
+        raise ExamAIError("보낼 글이 없습니다.", 400)
+    return "\n\n".join(system) or SYS, text, images
+
+
+def chat(config, body):
+    """채점 앱의 /v1/chat/completions 요청 하나 → 답 글."""
+    if not config["ai_enabled"]:
+        raise ExamAIError(ai.OFF_MSG, 403)
+    provider, name = parse_model(config, body.get("model"))
+    system, text, images = split_messages(body.get("messages"))
+    if not _SLOTS.acquire(timeout=TIMEOUT):
+        raise ExamAIError("앞 채점 요청이 오래 걸려 이 요청은 멈췄습니다. 잠시 뒤 다시 해 보세요.", 503)
+    try:
+        with applog.timed("ai", "채점 앱 → 외부로 보냄", to=provider, model=name, chars_in=len(text),
+                          images=len(images) or None) as extra:
+            if provider in cliai.TOOLS:
+                out = _cli(provider, name, system, text, images)
+            else:
+                out = _api(config, provider, name, system, text, images)
+            extra["chars_out"] = len(out)
+            return out
+    except ai.AIError as e:
+        if isinstance(e, ExamAIError):
+            raise
+        raise ExamAIError(str(e), 400 if getattr(e, "fatal", False) else 502) from None
+    finally:
+        _SLOTS.release()
+
+
+# ---------------- CLI (이 PC 에 로그인한 Claude Code·Codex·Gemini CLI) ----------------
+def _cli(provider, model, system, text, images):
+    path = cliai.need(provider)
+    from . import cliconnect
+    env = {**cliconnect.env(), "NO_COLOR": "1"}
+    label = cliai.TOOLS[provider][1]
+    with tempfile.TemporaryDirectory(prefix="desk-exam-") as cwd:
+        if provider == "claude_cli":
+            cmd = [path, "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
+                   "--max-turns", "1", "--tools", "", "--strict-mcp-config", "--disable-slash-commands",
+                   "--no-session-persistence", "--system-prompt", system, "--model", model]
+            content = [{"type": "text", "text": text + "\n\n(다른 설명 없이 요청한 형식의 답만 출력하세요.)"}]
+            content += [{"type": "image", "source": {"type": "base64", "media_type": mime,
+                                                      "data": base64.b64encode(raw).decode("ascii")}}
+                        for mime, raw in images]
+            stdin = json.dumps({"type": "user", "message": {"role": "user", "content": content}}, ensure_ascii=False) + "\n"
+        elif provider == "codex_cli":
+            files = []
+            for k, (mime, raw) in enumerate(images):
+                f = Path(cwd) / f"img{k + 1}.{mime.split('/')[1]}"
+                f.write_bytes(raw)
+                files += ["-i", str(f)]
+            cmd = [path, "exec", *files, "--skip-git-repo-check", "--sandbox", "read-only", "--ephemeral",
+                   "--color", "never", "-m", model, "-"]
+            stdin = f"{system}\n\n{text}\n\n(파일을 읽거나 명령을 실행하지 말고, 요청한 형식의 답만 출력하세요.)\n"
+        else:
+            if images:
+                raise ExamAIError("Gemini CLI 로는 답안 그림을 보낼 수 없습니다. 글자 읽기(📝)는 Claude Code·Codex 나 API 키 연결을 고르세요.", 400)
+            cmd = cliai.command(provider, path, model)
+            stdin = f"{system}\n\n{text}\n"
+        try:
+            r = cliai._run(cmd, input=stdin, timeout=TIMEOUT, cwd=cwd, env=env)
+        except Exception as e:   # noqa: BLE001 — 시간 넘김·실행 실패
+            raise ExamAIError(f"{label} 가 답하지 못했습니다({type(e).__name__}). 로그인·설치를 확인하세요.", 502) from None
+    out = cliai.ANSI.sub("", (r.stdout or "")[:cliai.MAX_OUTPUT * 50])
+    if provider == "claude_cli":
+        result = None
+        for line in out.splitlines():
+            try:
+                o = json.loads(line)
+            except ValueError:
+                continue
+            if isinstance(o, dict) and o.get("type") == "result":
+                result = o
+        if result is None or result.get("is_error"):
+            why = str((result or {}).get("result") or cliai._error_summary((r.stderr or "") + "\n" + out))[:300]
+            raise ExamAIError(f"{label}: {why or '답을 읽지 못했습니다'}", 502)
+        return str(result.get("result") or "")
+    text_out = out.strip()
+    if r.returncode != 0 or not text_out:
+        raise ExamAIError(f"{label}: {cliai._error_summary((r.stderr or '') + chr(10) + out) or '빈 답'}", 502)
+    return text_out
+
+
+# ---------------- API 키 (Claude·OpenAI·Gemini·OpenAI 호환) ----------------
+def _api(config, provider, model, system, text, images):
+    key = config[f"ai_{provider}_key"]
+    b64 = [(mime, base64.b64encode(raw).decode("ascii")) for mime, raw in images]
+    if provider == "anthropic":
+        content = [{"type": "image", "source": {"type": "base64", "media_type": m, "data": d}} for m, d in b64]
+        content.append({"type": "text", "text": text})
+        data = providers._request("https://api.anthropic.com/v1/messages",
+                                  {"x-api-key": key, "anthropic-version": "2023-06-01"},
+                                  {"model": model, "max_tokens": OUT_TOKENS, "system": system,
+                                   "messages": [{"role": "user", "content": content}]}, timeout=TIMEOUT)
+        parts = [p.get("text") for p in data.get("content") or [] if isinstance(p, dict) and p.get("type") == "text"]
+    elif provider == "openai":
+        content = [{"type": "input_text", "text": text}] + [
+            {"type": "input_image", "image_url": f"data:{m};base64,{d}"} for m, d in b64]
+        data = providers._request("https://api.openai.com/v1/responses", {"Authorization": f"Bearer {key}"},
+                                  {"model": model, "instructions": system, "store": False,
+                                   "max_output_tokens": OUT_TOKENS,
+                                   "input": [{"role": "user", "content": content}]}, timeout=TIMEOUT)
+        parts = [c.get("text") for o in data.get("output") or [] if isinstance(o, dict) and o.get("type") == "message"
+                 for c in o.get("content") or [] if isinstance(c, dict) and c.get("type") == "output_text"]
+    elif provider == "gemini":
+        user = [{"text": text}] + [{"inline_data": {"mime_type": m, "data": d}} for m, d in b64]
+        data = providers._request(f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
+                                  {"x-goog-api-key": key},
+                                  {"systemInstruction": {"parts": [{"text": system}]},
+                                   "contents": [{"role": "user", "parts": user}],
+                                   "generationConfig": {"maxOutputTokens": OUT_TOKENS}}, timeout=TIMEOUT)
+        cand = (data.get("candidates") or [{}])[0]
+        parts = [p.get("text") for p in (cand.get("content") or {}).get("parts") or []
+                 if isinstance(p, dict) and "text" in p and not p.get("thought")]
+    else:   # compat: OpenAI 호환 chat/completions
+        content = [{"type": "text", "text": text}] + [
+            {"type": "image_url", "image_url": {"url": f"data:{m};base64,{d}"}} for m, d in b64]
+        data = providers._request(providers.compat_base(config) + "/chat/completions", {"Authorization": f"Bearer {key}"},
+                                  {"model": model, "max_tokens": OUT_TOKENS, "stream": False,
+                                   "messages": [{"role": "system", "content": system},
+                                                {"role": "user", "content": content}]}, timeout=TIMEOUT)
+        try:
+            parts = [data["choices"][0]["message"]["content"]]
+        except (KeyError, IndexError, TypeError):
+            parts = []
+    parts = [p for p in parts if isinstance(p, str)]
+    out = "\n".join(parts).strip()
+    if not out:
+        raise ExamAIError("외부 AI 가 빈 답을 보냈습니다(안전 차단·출력 한도·모델 설정 확인).", 502)
+    return out
