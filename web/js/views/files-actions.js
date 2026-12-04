@@ -1,0 +1,128 @@
+// 📁 파일 탐색기 오른쪽 클릭 메뉴의 일 (0.6.124 files.js 에서 나눔): 이름 바꾸기 · 다른 폴더로 옮기기 · 격리 폴더로 · 복사
+// 0.6.107 선생님 2026-12-03 "격리된 폴더 내부에서만 삭제": 여기서는 격리 폴더로 옮기기만 (영구 삭제는 정리 도우미 › 격리 폴더에서만)
+import { api } from '../api.js';
+import { el, clear, guarded, toast, modal } from '../ui.js';
+import { workFolderLine } from './workfolder.js';
+
+export function fileActions({ getTree, afterChange }) {
+    const askRename = f => {
+        const input = el('input.rn-input', { type: 'text', value: f.name, maxlength: 150, 'aria-label': '새 파일 이름' });
+        const m = modal({ title: '파일 이름 바꾸기', body: el('div',
+            el('p.small.muted', '같은 폴더 안에서 이름만 바뀝니다. 같은 이름 파일이 있으면 바꾸지 않아요. 정리 도우미 기록에서 되돌릴 수 있습니다.'), input),
+            actions: [el('button.btn.primary', { type: 'button', onclick: guarded(async () => {
+                const name = input.value.trim();
+                if (!name || name === f.name) { m.close(); return; }
+                const r = await api.post('/api/tidy/rename', { path: f.path, name });
+                m.close(); toast('이름을 바꿨습니다'); await afterChange();
+                if (r.suggest) askAfterRename(r);
+            }) }, '바꾸기')] });
+        input.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); m.box.querySelector('.btn.primary').click(); } });
+        const dot = f.name.lastIndexOf('.');
+        setTimeout(() => { input.focus(); input.setSelectionRange(0, dot > 0 ? dot : f.name.length); }, 0);
+    };
+    // 이름을 바꾼 뒤 정리 규칙이 다른 폴더를 가리키면, 그대로 둘지 옮길지 선생님이 고름
+    const askAfterRename = r => {
+        const where = r.suggest.replace(/\//g, ' › ');
+        const m = modal({ title: '이 파일을 옮길까요?', backdropClose: false, body: el('div',
+            el('p', `'${r.name}' 은(는) 정리 규칙으로는 '${where}' 폴더에 들어갈 파일입니다.`),
+            el('p.small.muted', '[그대로 두기] 를 누르면 지금 자리에 두고 자동 정리도 이 파일은 건드리지 않습니다.')),
+            actions: [] });
+        m.box.querySelector('.modal-body').append(el('div.tr-btns',
+            el('button.btn.primary', { type: 'button', onclick: guarded(async () => {
+                await api.post('/api/tidy/move-file', { path: r.path, dir: r.suggest });
+                m.close(); toast('옮겼습니다'); await afterChange();
+            }) }, `'${where}' 로 옮기기`),
+            el('button.btn', { type: 'button', onclick: () => m.close() }, '그대로 두기')));
+    };
+    const askMove = f => {
+        const dirs = [''];
+        const walk = ns => { for (const n of ns || []) { dirs.push(n.path); walk(n.children); } };
+        walk(getTree()?.folders);
+        const sel = el('select', { 'aria-label': '옮길 폴더', size: 10, style: 'width:100%' },
+            dirs.map(d => el('option', { value: d, disabled: d === (f.dir || ''), selected: false }, d ? d.replace(/\//g, ' › ') : '(업무 폴더 맨 위)')));
+        const m = modal({ title: `'${f.name}' 옮기기`, body: el('div',
+            el('p.small.muted', '업무 폴더 안의 있는 폴더로만 옮깁니다. 같은 이름 파일이 있으면 옮기지 않고, 정리 도우미 기록에서 되돌릴 수 있어요. 옮긴 것은 다음 정리 규칙 제안에 참고됩니다.'), sel),
+            actions: [el('button.btn.primary', { type: 'button', onclick: guarded(async () => {
+                if (sel.selectedIndex < 0) { toast('옮길 폴더를 고르세요'); return; }
+                await api.post('/api/tidy/move-file', { path: f.path, dir: sel.value });
+                m.close(); toast('옮겼습니다'); await afterChange();
+            }) }, '여기로 옮기기')] });
+    };
+    // 0.6.107 선생님 2026-12-03 "격리된 폴더 내부에서만 삭제": 여기서는 격리 폴더로 옮기기만 (영구 삭제는 정리 도우미 › 격리 폴더에서만)
+    const askTrash = f => {
+        const m = modal({ title: '격리 폴더로 보내기', body: el('div',
+            el('p', `'${f.name}' 을(를) 업무 폴더 안 격리 폴더('_중복격리')로 옮깁니다.`),
+            el('p.small.muted', '진짜로 지우지 않아요. 격리 폴더는 검색·색인에서 빠지고, 정리 도우미 › 격리 폴더에서 되돌리거나 그곳에서만 영구 삭제할 수 있습니다.')),
+            actions: [el('button.btn.danger', { type: 'button', onclick: guarded(async () => {
+                await api.post('/api/tidy/trash', { paths: [f.path] });
+                m.close(); toast('격리 폴더로 옮겼습니다'); await afterChange();
+            }) }, '격리 폴더로')] });
+    };
+    const copyText = async (t, what) => {
+        try { await navigator.clipboard.writeText(t); toast(`${what}을(를) 복사했습니다`); }
+        catch (e) { toast('복사하지 못했습니다. 브라우저가 막았을 수 있어요.'); }
+    };
+    return { askRename, askMove, askTrash, copyText };
+}
+
+
+// 색인 상태 (폴더 팝업 왼쪽 아래: 업무 폴더 · 다시 읽기 · AI 요약) + 첫 화면 위쪽 한 줄 (0.6.124 files.js 에서 나눔)
+export function indexStatus({ getState, refresh, miniStatus }) {
+    const statusBox = el('div.fx-status');
+    const withAI = el('input', { type: 'checkbox' });
+    const readBtn = el('button.btn.small', { onclick: guarded(async () => {
+        const ai = withAI.checked;
+        let r = await api.post('/api/folderdoc/index', { ai });
+        if (r && r.need_confirm) {
+            // 0.6.99 유료 API 로 30개 넘게 요약할 때만 한 번 물어봄 (계속 → confirm: true 로 다시)
+            if (!window.confirm(r.message || `AI 로 ${r.count}개 파일을 요약합니다. 유료 API 크레딧이 쓰입니다. 계속할까요?`)) return;
+            r = await api.post('/api/folderdoc/index', { ai, confirm: true });
+        }
+        toast('업무 폴더를 읽기 시작했습니다. 바뀐 파일만 읽습니다.');
+        await refresh();
+    }) }, '다시 읽기');
+    const stopBtn = el('button.btn.small.danger', { hidden: true, onclick: guarded(async () => {
+        await api.post('/api/folderdoc/stop');
+        toast('지금 읽는 파일까지 마치고 멈춥니다.');
+    }) }, '멈추기');
+
+    const renderStatus = () => {
+        const state = getState();
+        const ix = state.index;
+        const j = state.job;
+        const p = j.progress;
+        readBtn.disabled = !!j.running;
+        stopBtn.hidden = j.running !== 'index';
+        withAI.disabled = !state.ai_enabled;
+        const r = j.result && j.result.kind === 'index' ? j.result : null;
+        clear(statusBox,
+            workFolderLine({ folder: state.folder, onSaved: refresh }),
+            el('div.small', j.running === 'index' ? `읽는 중… ${p && p.total ? `${p.done}/${p.total}` : ''}`
+                : state.tagging ? '태그 맞추는 중… (끝나면 저절로 바뀜)'
+                : `파일 ${ix.files.toLocaleString()}개${ix.last ? ` · ${ix.last.slice(5)} 읽음` : ''}`),
+            j.running === 'index' && p && p.total
+                ? el('div.small.muted', `이미 읽은 파일은 건너뛰고 바뀐 파일만 새로 읽습니다 (새로 읽음 ${p.fresh || 0}개)`) : null,
+            r && r.stopped && !j.running ? el('div.small.muted', '중간에 멈췄습니다. [다시 읽기]를 누르면 이어서 읽습니다.') : null,
+            r && r.cloud_later ? el('div.small.muted', `드라이브 파일 ${r.cloud_later}개는 다음에 (한 번에 100개씩, 다시 누르면 이어서)`) : null,
+            r && r.error_files && r.error_files.length ? el('details.small',
+                el('summary', `읽지 못한 파일 ${r.errors}개 (건너뜀)`),
+                el('ul', r.error_files.map(f => el('li', { title: f.path }, `${f.path.split('/').pop()} · ${f.error}`))),
+                r.errors > r.error_files.length ? el('div.muted', `외 ${r.errors - r.error_files.length}개`) : null) : null,
+            j.error ? el('div.small', { style: 'color: var(--danger)' }, `⚠ ${j.error}`) : null,
+            state.folder_changed ? el('div.small', '⚠ 업무 폴더를 바꾸셨으면 [다시 읽기]를 눌러 주세요') : null,
+            el('div.row', readBtn, stopBtn),
+            el('label.fx-ai', withAI, el('span', 'AI 요약도 (파일 요약·찾기 정확도 향상, 파일이 많으면 오래 걸림)')));
+    };
+
+    withAI.addEventListener('change', e => e.stopPropagation());   // 팝업 닫을 때 '입력한 내용' 확인 안 뜨게
+    // 첫 화면 위쪽 한 줄 색인 상태 (자세한 것·다시 읽기는 폴더 팝업 왼쪽 아래)
+    const renderMini = () => {
+        const state = getState();
+        const ix = state.index;
+        const j = state.job;
+        const p = j.progress;
+        miniStatus.textContent = j.running === 'index' ? `업무 폴더 읽는 중… ${p && p.total ? `${p.done}/${p.total}` : ''}`
+            : `업무 폴더 파일 ${ix.files.toLocaleString()}개${ix.last ? ` · ${ix.last.slice(5)} 읽음` : ''}`;
+    };
+    return { statusBox, renderStatus, renderMini };
+}

@@ -3,6 +3,7 @@
 - 주소록: 켜진 쿨메신저 조직도를 읽기만 해서 앱 DB(cool_people)에 담아 둠. 쿨메신저가 꺼져 있어도 목록은 보임.
   [↻ 새로 읽기]를 누르거나, 하루 지난 목록이면 화면을 열 때 저절로 다시 읽음.
 - 쪽지 쓰기: 사람을 두 번 누르면 쿨메신저 쓰기 창을 엶 (coolcompose.fill, send=False → [보내기]는 선생님이 쿨메신저에서).
+  0.6.124 파일 탐색기에서 고른 파일(files, 업무 폴더 색인 안 경로)도 함께 붙여 둠.
 - 쪽지 목록은 /api/items?source=cool(받은)·cool_sent(보낸) 를 그대로 씀. 공문·직접 넣은 자료는 '받은 일'.
 """
 
@@ -82,6 +83,25 @@ def messenger_people_refresh(app, q, body):
     return messenger_people(app, q, body)
 
 
+MAX_FILES = 20
+
+
+def _work_files(app, rels):
+    """파일 탐색기에서 고른 업무 폴더 파일(색인 안 경로) → 실제 경로 (0.6.124 '쪽지에 첨부').
+    색인에 있는 업무 폴더 파일만 받음 (아무 경로나 보내지 않게). 없으면 []."""
+    if rels in (None, []):
+        return []
+    from .. import filetags
+    need(isinstance(rels, list) and len(rels) <= MAX_FILES, f"첨부는 한 번에 {MAX_FILES}개까지 고를 수 있습니다")
+    out = []
+    for rel in rels:
+        try:
+            out.append(str(filetags.file_path(app.db, app.config["folderdoc_folder"], text_field(rel, "첨부 파일", 500, True))))
+        except filetags.TagError as e:
+            raise ApiError(400, str(e)) from e
+    return out
+
+
 @api("POST", "/api/messenger/compose")
 def messenger_compose(app, q, body):
     """주소록 사람(들)에게 쿨메신저 쓰기 창을 열어 둠. [보내기]는 선생님이 쿨메신저 창에서."""
@@ -96,7 +116,8 @@ def messenger_compose(app, q, body):
         need(row, "주소록에 없는 사람입니다. [↻ 새로 읽기] 뒤 다시 눌러 주세요.")
         people.append(row)
     draft = coolcompose.Draft(people=people, title=text_field(body.get("title"), "제목", coolsend.TITLE_LIMIT),
-                              body=text_field(body.get("body"), "내용", coolsend.BODY_LIMIT))
+                              body=text_field(body.get("body"), "내용", coolsend.BODY_LIMIT),
+                              files=_work_files(app, body.get("files")))
     try:
         got = coolcompose.fill(draft, ui=_ui(), send=False, log=app.db.log, via="메신저")
     except coolsend.Busy as e:

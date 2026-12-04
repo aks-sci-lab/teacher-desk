@@ -1,13 +1,14 @@
 // 📁 파일 탐색기 보조 모듈 (0.6.75):
 // - 왼쪽 폴더 나무에서 최근 2개 연도만 바로 보이고 이전 연도는 '📦 오래된 폴더' 로 묶기 (실제 파일은 건드리지 않음)
 // - 마우스를 오래 대고 있으면 뜨는 전체 파일 이름 말풍선
-// - 오른쪽 고정 미리 보기 칸 (요약 · 본문 앞부분 · 비슷한 파일). 0.6.111 태그 보기·고치기는 뺌 (선생님 2026-12-04 '태그는 화면에서 숨김', 자동 태그는 비슷한 파일 고르기에만 씀)
+// - 오른쪽 고른 파일 카드 (요약 · 관련 파일, 본문 앞부분은 접어 둠 0.6.124). 0.6.111 태그 보기·고치기는 뺌 (선생님 2026-12-04 '태그는 화면에서 숨김', 자동 태그는 비슷한 파일 고르기에만 씀)
 // - '연관된 파일 모두 보기' 팝업 (화면 이동 없이 팝업으로 확인)
 import { api } from '../api.js';
 import { el, clear, guarded, toast } from '../ui.js';
 import { openPopup } from '../shell.js';
 import { attachDeskFile } from '../aidock.js';
 import { makeDeskFileDraggable, matchesAccept } from '../filedrag.js';
+import { fileIcon } from '../fileicon.js';
 
 const CHAT_ACCEPT = '.xlsx,.pdf,.hwp,.hwpx,.docx,.csv,.txt,.md,.html,.htm';
 // 0.6.99 📁 폴더 열기: 눌렀다는 표시(짧은 알림) + 0.8초 안에 또 누르면 무시 (사용 기록에 2초 안 4번 연타가 있었음)
@@ -90,7 +91,7 @@ export function createNameTip() {
 }
 
 // 연관된 파일 모두 보기 팝업 (화면 이동 없이 팝업으로 확인)
-export function openRelatedPopup({ path, name, canOpen, fileIcon, dateText, openInApp, openFile, onLocate }) {
+export function openRelatedPopup({ path, name, canOpen, dateText, openInApp, openFile, onLocate }) {
     return openPopup({
         id: `files-related-${path}`,
         title: `연관된 파일 · ${name}`,
@@ -123,7 +124,7 @@ export function openRelatedPopup({ path, name, canOpen, fileIcon, dateText, open
                         return makeDeskFileDraggable(el('div.fx-relpop-row',
                             el('div.fx-relpop-info',
                                 el('div.fl2-top',
-                                    fileIcon(f.ext),
+                                    fileIcon(f.ext || f.name),
                                     el('span.fl-text', { title: f.path }, f.name),
                                     f.dir && el('button.fl-dir', {
                                         type: 'button',
@@ -140,7 +141,7 @@ export function openRelatedPopup({ path, name, canOpen, fileIcon, dateText, open
                             el('div.fx-relpop-acts',
                                 el('button.btn.small.primary', { type: 'button', onclick: e => { tab.close(); openInApp(f)(e); } }, '열기'),
                                 canOpen && el('button.btn.small', { type: 'button', onclick: openFile(f.path, true) }, '폴더'),
-                                el('button.btn.small', { type: 'button', onclick: () => { tab.close(); onLocate(f); } }, '목록에서 보기'))),
+                                el('button.btn.small', { type: 'button', onclick: () => { tab.close(); onLocate(f); } }, '요약 보기'))),
                         { path: f.path, name: f.name, ext: f.ext });
                     }) : el('div.empty', q ? '찾는 말이 든 연관 파일이 없습니다' : '연관된 파일이 없습니다'));
                 };
@@ -156,26 +157,31 @@ export function openRelatedPopup({ path, name, canOpen, fileIcon, dateText, open
     });
 }
 
-// 오른쪽 고정 미리 보기 칸
-export function createPreviewPane({ getCanOpen, fileIcon, dateText, sizeText, openInApp, openFile, openNative, onJump, onTagChanged, onFold, cache }) {
-    const box = el('aside.fx-preview', { 'aria-label': '파일 미리 보기' });
+// 오른쪽 고른 파일 카드 (0.6.124): 이름·단추 · ✨ 요약 · 관련 파일(크게, 폴더·날짜 함께).
+// 본문 앞부분은 요약과 겹쳐 접어 둠 (요약이 없거나 못 읽은 파일이면 펼쳐서). 관련 파일을 누르면 이 카드에 그 파일이 뜨고 [‹ 앞 파일]로 돌아감
+export function createPreviewPane({ getCanOpen, isEditable, dateText, sizeText, openInApp, openFile, openNative, onJump, onLocate, cache }) {
+    const box = el('aside.fx-preview', { 'aria-label': '고른 파일' });
     let curPath = null;
+    let curFile = null;
     let reqId = 0;
+    const back = [];   // 관련 파일로 건너오기 전 파일들
 
-    const empty = (msg = '왼쪽 목록에서 파일을 누르면 요약과 본문 앞부분이 여기에 보입니다.') => {
-        curPath = null;
-        clear(box,
-            el('div.fx-pv-bar', el('span.small.muted', '미리 보기'),
-                el('button.btn.small', { type: 'button', title: '미리 보기 칸 접기', onclick: onFold }, '접기')),
-            el('div.fx-pv-empty', msg));
+    const empty = (msg = '왼쪽 목록에서 파일을 누르면 요약과 관련 파일이 여기에 보입니다.') => {
+        curPath = null; curFile = null; back.length = 0;
+        clear(box, el('div.fx-pv-empty', msg));
     };
 
-    const show = async (f, { force = false } = {}) => {
+    const show = async (f, { force = false, keepBack = false, goingBack = false } = {}) => {
         if (!f || !f.path) return empty();
+        if (keepBack && curFile && curFile.path !== f.path) back.push(curFile);
+        else if (!keepBack && !goingBack) back.length = 0;
         curPath = f.path;
+        curFile = f;
         const mine = ++reqId;
         const canOpen = !!getCanOpen();
-        const isHwp = /\.hwpx?$/i.test(f.path);
+        const editable = isEditable(f.path);
+        const backBtn = () => back.length > 0 && el('button.btn.small.fx-pv-back', { type: 'button', title: '앞에 보던 파일로',
+            onclick: () => show(back.pop(), { goingBack: true }) }, '‹ 앞 파일');
         const renderContent = d => {
             if (mine !== reqId || curPath !== f.path) return;
             const meta = [
@@ -187,45 +193,53 @@ export function createPreviewPane({ getCanOpen, fileIcon, dateText, sizeText, op
             const sumLine = (d.summary || '').trim();
             const bodyPreview = (d.body_preview || '').trim();
             const rel = d.related || [];
+            const noSummary = !sumFull && !sumLine;
             clear(box,
                 el('div.fx-pv-head',
-                    fileIcon(d.ext || f.ext),
+                    fileIcon(d.ext || f.ext || f.name, 'lg'),
                     el('div.fx-pv-titlebox',
                         el('div.fx-pv-title', d.name || f.name),
                         meta && el('div.fx-pv-meta', meta)),
-                    el('button.btn.small', { type: 'button', title: '미리 보기 칸 접기', onclick: onFold }, '접기')),
+                    backBtn()),
                 el('div.fx-pv-acts',
-                    el('button.btn.small.primary', { type: 'button', onclick: openInApp(f) }, isHwp ? '✎ 편집기로 열기' : '열기'),
+                    el('button.btn.small.primary', { type: 'button', title: editable ? '문서 작성의 한글 편집기로 열어 바로 고칩니다' : '앱 안에서 봅니다', onclick: openInApp(f) },
+                        editable ? '✎ 열기 (문서 작성)' : '열기'),
                     matchesAccept(f.name || f.path, CHAT_ACCEPT) && el('button.btn.small', {
                         type: 'button', title: '오른쪽 AI 채팅창에 바로 첨부 (파일을 끌어다 놓아도 됩니다)',
                         onclick: () => attachDeskFile({ path: f.path, name: d.name || f.name }),
                     }, '📎 AI 첨부'),
-                    canOpen && el('button.btn.small', { type: 'button', onclick: openFile(f.path, true) }, '폴더에서 보기'),
-                    canOpen && el('button.btn.small', { type: 'button', onclick: openNative(f) }, '원래 프로그램')),
+                    canOpen && el('button.btn.small', { type: 'button', onclick: openNative(f) }, '원래 프로그램'),
+                    canOpen && el('button.btn.small', { type: 'button', onclick: openFile(f.path, true) }, '폴더에서 보기')),
                 el('div.fx-pv-card',
                     el('div.fx-pv-h', '✨ 요약'),
                     sumFull ? el('pre.fx-pv-sum', sumFull)
                         : sumLine ? el('div.fx-pv-sum', sumLine)
-                        : el('p.small.muted', d.error ? '내용을 읽지 못한 파일입니다 (그림 PDF 등).' : '아직 AI 요약이 없습니다. 왼쪽 아래 [다시 읽기]에서 AI 요약을 켜면 만들어집니다.')),
-                el('div.fx-pv-card',
-                    el('div.fx-pv-h', '본문 앞부분'),
-                    bodyPreview ? el('pre.fx-pv-body', bodyPreview)
-                        : el('p.small.muted', d.error ? `읽기 실패: ${d.error}` : '읽어 둔 본문 글자가 없습니다.')),
-                el('div.fx-pv-card',
+                        : el('p.small.muted', d.error ? '내용을 읽지 못한 파일입니다 (그림 PDF 등).' : '아직 AI 요약이 없습니다. [📂 폴더에서 찾기] 왼쪽 아래 [다시 읽기]에서 AI 요약을 켜면 만들어집니다.')),
+                el('div.fx-pv-card.fx-pv-relcard',
                     el('div.fx-pv-hrow',
-                        el('div.fx-pv-h', '비슷한 파일', el('span.muted', ' · 관련도순')),
+                        el('div.fx-pv-h', '🔗 관련 파일'),
                         rel.length > 0 && el('button.fx-link.small', { type: 'button', onclick: () => openRelatedPopup({
-                            path: f.path, name: d.name || f.name, canOpen, fileIcon, dateText, openInApp, openFile, onLocate: onJump,
-                        }) }, '모두 보기 (팝업) ›')),
-                    rel.length ? el('div.fx-pv-rel', rel.slice(0, 5).map(r => makeDeskFileDraggable(el('button.fx-pv-relitem', {
+                            path: f.path, name: d.name || f.name, canOpen, dateText, openInApp, openFile, onLocate: r => onJump(r),
+                        }) }, '모두 보기 ›')),
+                    rel.length ? el('div.fx-pv-rel', rel.slice(0, 6).map(r => makeDeskFileDraggable(el('button.fx-pv-relitem', {
                         type: 'button',
-                        title: r.shared?.length ? `${r.path}\n공통: ${r.shared.slice(0, 4).join(' · ')}` : r.path,
-                        onclick: () => onJump(r) },
-                        fileIcon(r.ext),
-                        el('span.fx-pv-relname', r.name),
-                        r.past_same_work && el('span.fx-past', '작년'),
+                        title: r.shared?.length ? `${r.path}\n공통: ${r.shared.slice(0, 4).join(' · ')}\n누르면 이 칸에 요약, 두 번 누르면 원래 프로그램` : `${r.path}\n누르면 이 칸에 요약, 두 번 누르면 원래 프로그램`,
+                        onclick: () => onJump(r),
+                        ondblclick: openNative(r) },
+                        fileIcon(r.ext || r.name),
+                        el('span.fx-pv-relbox',
+                            el('span.fx-pv-relname', r.name),
+                            el('span.fx-pv-relsub',
+                                r.dir ? `📁 ${r.dir.replace(/\//g, ' › ')}` : '업무 폴더 맨 위',
+                                r.past_same_work && el('span.fx-past', '작년'))),
                         el('span.fx-pv-reldate', dateText(r.mtime))), { path: r.path, name: r.name, ext: r.ext })))
-                        : el('p.small.muted', '비슷한 파일이 아직 없습니다'))
+                        : el('p.small.muted', '관련 파일이 아직 없습니다')),
+                (bodyPreview || d.error) && el(`details.fx-pv-card.fx-pv-bodycard`, { open: noSummary },
+                    el('summary.fx-pv-h', '본문 앞부분', el('span.muted', noSummary ? '' : ' (요약과 겹쳐 접어 둠 · 누르면 펼침)')),
+                    bodyPreview ? el('pre.fx-pv-body', bodyPreview)
+                        : el('p.small.muted', `읽기 실패: ${d.error}`)),
+                el('div.fx-pv-foot',
+                    el('button.fx-link.small', { type: 'button', title: '폴더 팝업에서 이 파일이 있는 폴더 열기', onclick: () => onLocate(f) }, '📂 이 파일이 있는 폴더 열기'))
             );
         };
 
@@ -235,16 +249,16 @@ export function createPreviewPane({ getCanOpen, fileIcon, dateText, sizeText, op
         }
         clear(box,
             el('div.fx-pv-head',
-                fileIcon(f.ext),
+                fileIcon(f.ext || f.name, 'lg'),
                 el('div.fx-pv-titlebox', el('div.fx-pv-title', f.name)),
-                el('button.btn.small', { type: 'button', onclick: onFold }, '접기')),
+                backBtn()),
             el('p.small.muted', { style: 'padding: 12px' }, '불러오는 중…'));
         try {
             const d = await api.get(`/api/filetags/file?path=${encodeURIComponent(f.path)}`);
             cache.set(f.path, d);
             renderContent(d);
         } catch (e) {
-            if (mine === reqId) clear(box, el('p.small.muted', { style: 'padding: 12px' }, e.message || '미리 보기를 불러오지 못했습니다.'));
+            if (mine === reqId) clear(box, backBtn(), el('p.small.muted', { style: 'padding: 12px' }, e.message || '파일 정보를 불러오지 못했습니다.'));
         }
     };
 

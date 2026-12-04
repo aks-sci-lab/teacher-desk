@@ -55,6 +55,27 @@ class MessengerApiTests(unittest.TestCase):
         with self.assertRaises(ApiError):
             messenger.messenger_compose(self.app, {}, {"people": []})
 
+    def test_compose_attaches_work_folder_files(self):
+        """0.6.124 파일 탐색기 [✉ 쪽지에 첨부]: 색인된 업무 폴더 파일만 실제 경로로 붙임, 다른 경로는 거절."""
+        import tempfile
+        from pathlib import Path
+        from desk import folderdoc
+        messenger.messenger_people_refresh(self.app, {}, {})
+        folderdoc.ensure_schema(self.env.db)
+        with tempfile.TemporaryDirectory() as d:
+            (Path(d) / "평가").mkdir()
+            for name in ("평가/계획.hwp", "평가/결과.xlsx"):
+                (Path(d) / name).write_bytes(b"x")
+                self.env.db.execute("INSERT INTO folder_files(path, folder) VALUES(?, ?)", (name, folderdoc.index_key(d)))
+            self.app.config.update({"folderdoc_folder": d})
+            who = [{"label": "(이하늘)2345(2-3, 담임)", "dept": "2학년"}]
+            messenger.messenger_compose(self.app, {}, {"people": who, "files": ["평가/계획.hwp", "평가/결과.xlsx"]})
+            self.assertEqual(self.ui.calls.count("attach"), 2)
+            self.assertEqual(self.ui.sent, [])
+            for bad in (["../밖.txt"], ["평가/없는파일.hwp"], "평가/계획.hwp", ["평가/계획.hwp"] * 21):
+                with self.assertRaises(ApiError):
+                    messenger.messenger_compose(self.app, {}, {"people": who, "files": bad})
+
     def test_compose_error_says_window_left_open(self):
         messenger.messenger_people_refresh(self.app, {}, {})
         self.ui.fail.add("title")
