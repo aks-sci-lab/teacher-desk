@@ -119,6 +119,15 @@ DEFAULTS = {
     "gdrive_revoke_url": "https://oauth2.googleapis.com/revoke",
     "gdrive_api_base": "https://www.googleapis.com",
     "gdrive_upload_base": "https://www.googleapis.com",
+    # 0.6.137 수행평가 클라우드(평가용 Firebase, desk/evalcloud.py): 선생님 계정(이메일 로그인)으로 평가를 올리고 학생 답을 받아 옴. 기본 끔(연결하면 켜짐)
+    "evalcloud_email": "",
+    "evalcloud_uid": "",           # 선생님 계정 번호 — 보안 규칙에 들어가는 값
+    "evalcloud_token": "",         # 로그인 유지 열쇠(비밀값). 비밀번호는 저장하지 않음
+    "evalcloud_api_key": "AIzaSyDCmCPBUBi72Znbnd-ddeQhHLOPhf20Lgk",   # 웹에 공개되는 값(pass/eval/js/cloud/config.js 와 같음)
+    "evalcloud_project": "td-eval-90696",
+    "evalcloud_auth_base": "https://identitytoolkit.googleapis.com/v1",
+    "evalcloud_token_base": "https://securetoken.googleapis.com/v1",
+    "evalcloud_fs_base": "https://firestore.googleapis.com/v1",
     # 화면 배치 (🧩 화면 배치 모드에서 저장)
     "layout": {},
     # 첫 실행 설정 도우미 (0.5.79): '' 처음 · later 나중에 · done 마침 · notified 기존 사용자에게 한 번 안내함
@@ -130,7 +139,7 @@ DEFAULTS = {
 }
 
 # 화면에 그대로 돌려주면 안 되는 값
-SECRET_KEYS = {"gdrive_token", "gdrive_passphrase", "gdrive_client_secret", "gcal_ical_url", "gcal_push_url", "gcal_push_key", "capture_key", "telegram_token", "neis_key", "ai_openai_key", "ai_anthropic_key", "ai_gemini_key", "ai_compat_key"}
+SECRET_KEYS = {"gdrive_token", "gdrive_passphrase", "gdrive_client_secret", "gcal_ical_url", "gcal_push_url", "gcal_push_key", "capture_key", "telegram_token", "neis_key", "ai_openai_key", "ai_anthropic_key", "ai_gemini_key", "ai_compat_key", "evalcloud_token"}
 # 화면에서 바꿀 수 있는 값 (port, data_dir, api_base 는 파일에서만)
 EDITABLE_KEYS = {
     "school_name", "grade", "class_no", "teacher_name",

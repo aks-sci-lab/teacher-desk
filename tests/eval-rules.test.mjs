@@ -1,0 +1,301 @@
+// 수행평가 클라우드 규칙(desk/evalcloud.rules) 시험: 진짜 Firestore 에뮬레이터 + 로그인 에뮬레이터에서
+// 학생 페이지가 쓰는 코드(pass/eval/js/cloud)를 그대로 돌려, 되어야 하는 것은 되고 막아야 하는 것은 막히는지 본다.
+// 에뮬레이터가 있을 때만 돌고(로컬에서는 건너뜀), GitHub 시험(.github/workflows/desk-portable.yml 의 eval-rules)은 EVAL_RULES_REQUIRED=1 로 돌려
+// 에뮬레이터가 없으면 건너뛰지 않고 실패하게 한다. 직접 돌리려면: npx firebase-tools emulators:exec --only firestore,auth "node --test tests/eval-rules.test.mjs"
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { createClient, makeWrite, SERVER, ts } from '../pass/eval/js/cloud/fs.js';
+import { createSession } from '../pass/eval/js/cloud/session.js';
+import { normalizeSheet } from '../pass/eval/js/sheet.js';
+
+const FS = process.env.FIRESTORE_EMULATOR_HOST;
+const AUTH = process.env.FIREBASE_AUTH_EMULATOR_HOST;
+const PROJECT = process.env.GCLOUD_PROJECT || 'demo-td-eval';
+
+if (!FS || !AUTH) {
+    if (process.env.EVAL_RULES_REQUIRED) throw new Error('Firestore·로그인 에뮬레이터가 켜져 있지 않아요(EVAL_RULES_REQUIRED).');
+    test('수행평가 규칙 시험(에뮬레이터 없음 — 건너뜀)', { skip: 'FIRESTORE_EMULATOR_HOST·FIREBASE_AUTH_EMULATOR_HOST 가 없어요' }, () => {});
+} else {
+    const config = {
+        apiKey: 'fake', projectId: PROJECT,
+        hosts: { auth: `http://${AUTH}/identitytoolkit.googleapis.com/v1`, token: `http://${AUTH}/securetoken.googleapis.com/v1`, fs: `http://${FS}/v1` },
+    };
+    const newStorage = () => { const m = new Map(); return { getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)), removeItem: (k) => m.delete(k) }; };
+    const student = () => createClient(config, { storage: newStorage() }); // 학생 기기 하나 = 익명 로그인 하나
+    const EID = 'evalaaaa1111bbbb2222';
+    const eRel = `evals/${EID}`;
+    const SHEET = {
+        v: 1, id: EID, title: '시험 평가', pages: [{ acts: [{ t: '', items: [
+            { id: 'q1', kind: 'lines', ask: '쓰세요', max: 500 },
+            { id: 'ph', kind: 'photo', ask: '사진', max: 3 },
+            { id: 'dr', kind: 'draw', ask: '그림' },
+            { id: 'ai1', kind: 'ai', ask: '질문', limit: 3, qMin: 5, qMax: 50 },
+        ] }] }],
+    };
+    const sheet = normalizeSheet(SHEET);
+    let teacher, TUID;
+
+    async function teacherClient() {
+        const email = `t${Date.now()}@test.local`;
+        const r = await fetch(`http://${AUTH}/identitytoolkit.googleapis.com/v1/accounts:signUp?key=fake`, {
+            method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email, password: 'pw-123456', returnSecureToken: true }),
+        });
+        const j = await r.json();
+        const st = newStorage();
+        st.setItem('td-eval:auth:v1', JSON.stringify({ uid: j.localId, refreshToken: j.refreshToken }));
+        return { uid: j.localId, client: createClient(config, { storage: st }) };
+    }
+
+    async function loadRules(uid) {
+        const text = readFileSync(new URL('../desk/evalcloud.rules', import.meta.url), 'utf8').replace('__TEACHER_UID__', uid);
+        const r = await fetch(`http://${FS}/emulator/v1/projects/${PROJECT}:securityRules`, {
+            method: 'PUT', body: JSON.stringify({ rules: { files: [{ name: 'firestore.rules', content: text }] } }),
+        });
+        assert.equal(r.status, 200, await r.text());
+    }
+
+    const W = (c, rel, data, o) => makeWrite(c.docName(rel), data, o);
+    const seatFields = { uid: '', status: 'new', done: 0, total: 0, submittedAt: null, savedAt: null, claimedAt: null, updatedAt: SERVER, trace: { away: 0, awayMs: 0, pa: 0, big: 0 } };
+    async function setup(over = {}) {
+        // 새 평가(열림, 한 시간 뒤 마감) + 자리 코드 3개
+        const writes = [
+            W(teacher, eRel, { v: 1, title: '시험 평가', status: 'open', closesAt: ts(Date.now() + 3600_000), ids: ['q1', 'ph', 'ph-p0', 'ph-p1', 'ph-p2', 'dr', 'ai1'], limits: { ai1: { n: 3, qMin: 5, qMax: 50 } }, ...over }),
+            W(teacher, `${eRel}/pub/sheet`, { json: JSON.stringify(SHEET) }),
+            ...['AAAAAA', 'BBBBBB', 'CCCCCC'].map((c) => W(teacher, `${eRel}/seats/${c}`, seatFields)),
+        ];
+        await teacher.commit(writes);
+    }
+    async function enterAs(code, cl = student()) {
+        const s = createSession(cl, EID, code, { aiWaitMs: 300, aiPollMs: 50 });
+        const e = await s.enter();
+        return { cl, s, e };
+    }
+    const denied = (p, msg) => assert.rejects(p, (e) => { assert.equal(e.kind, 'denied', `${msg}: ${e.kind} ${e.message}`); return true; }, msg);
+
+    test.before(async () => {
+        const t = await teacherClient();
+        teacher = t.client; TUID = t.uid;
+        await loadRules(TUID);
+        await setup();
+    });
+
+    test('입장: 맞는 코드는 들어가고 문항을 읽는다', async () => {
+        const { e } = await enterAs('AAAAAA');
+        assert.equal(e.meta.status, 'open');
+        assert.equal(e.sheetJson.title, '시험 평가');
+        assert.equal(e.seat.status, 'in');
+    });
+
+    test('입장: 다른 기기가 같은 코드로는 못 들어간다, 없는 코드도 못 들어간다', async () => {
+        await assert.rejects(enterAs('AAAAAA'), (e) => e.kind === 'code');
+        await assert.rejects(enterAs('ZZZZZZ'), (e) => e.kind === 'code');
+    });
+
+    test('입장: 같은 기기가 다시 들어오면 이어진다(열쇠가 저장돼 있어서)', async () => {
+        const cl = student();
+        await enterAs('BBBBBB', cl);
+        const { e } = await enterAs('BBBBBB', cl);
+        assert.equal(e.seat.uid, cl.uid());
+    });
+
+    test('들어오지 않은 기기는 문항·자리·답을 못 읽고, 목록도 못 본다', async () => {
+        const o = student();
+        await o.ensureAuth();
+        await denied(o.get(`${eRel}/pub/sheet`), '문항');
+        await denied(o.get(`${eRel}/seats/AAAAAA`), '남의 자리');
+        await denied(o.list(`${eRel}/seats`), '자리 목록');
+        await denied(o.list(`${eRel}/seats/AAAAAA/ans`), '남의 답 목록');
+        await denied(o.list('evals'), '평가 목록');
+        await denied(o.get(`${eRel}/members/${o.uid()}`).then(() => o.commit([W(o, `${eRel}/members/${o.uid()}`, { code: 'AAAAAA', at: SERVER })])), '가짜 입장 도장');
+        assert.ok(await o.get(eRel), '평가 제목·상태는 주소를 아는 사람이 볼 수 있다');
+    });
+
+    test('저장: 내 답은 쓰고 읽고, 남은 읽지도 쓰지도 못한다. 선생님은 다 읽는다', async () => {
+        const { s } = await enterAs('CCCCCC');
+        const ans = { q1: '내 답', ph: [{ w: 10, h: 10, data: 'data:image/jpeg;base64,AAAA' }], dr: { strokes: [] }, ai1: { log: [], used: 0, ack: false } };
+        await s.save(sheet, ans, { away: 1, awayMs: 2000, pa: 2, big: 0 });
+        const loaded = await s.load(sheet);
+        assert.equal(loaded.answers.q1, '내 답');
+        assert.equal(loaded.answers.ph.length, 1);
+        assert.equal(loaded.trace.pa, 2);
+        const seat = await teacher.get(`${eRel}/seats/CCCCCC`);
+        assert.equal(seat.status, 'writing');
+        assert.equal(seat.done, 2);
+        assert.ok(seat.savedAt > 0);
+        const mine = await teacher.get(`${eRel}/seats/CCCCCC/ans/q1`);
+        assert.equal(JSON.parse(mine.t), '내 답');
+        // 다른 기기(자리 A 주인)는 C 의 답을 못 읽고 못 쓴다
+        const other = student();
+        await other.ensureAuth();
+        await denied(other.get(`${eRel}/seats/CCCCCC/ans/q1`), '남의 답 읽기');
+        await denied(other.commit([W(other, `${eRel}/seats/CCCCCC/ans/q1`, { t: '"바꿈"', at: SERVER })]), '남의 답 쓰기');
+        await denied(other.commit([W(other, `${eRel}/seats/CCCCCC`, { done: 1, status: 'writing', savedAt: SERVER, updatedAt: SERVER, trace: { away: 0 } }, { merge: true })]), '남의 자리 고치기');
+        // 바뀌지 않은 답은 다시 보내지 않는다
+        const before = (await teacher.get(`${eRel}/seats/CCCCCC/ans/q1`))._updated;
+        await s.save(sheet, ans, { away: 1, awayMs: 2000, pa: 2, big: 0 });
+        assert.equal((await teacher.get(`${eRel}/seats/CCCCCC/ans/q1`))._updated, before);
+    });
+
+    test('자리 고치기: 입장 기기·진행 칸 말고는 못 바꾸고, 시각은 서버 시각만, 제출은 서버 시각', async () => {
+        const cl = student();
+        await teacher.commit([W(teacher, `${eRel}/seats/DDDDDD`, seatFields)]);
+        const { s } = await enterAs('DDDDDD', cl);
+        const seatRel = `${eRel}/seats/DDDDDD`;
+        const ok = { status: 'writing', done: 1, total: 3, savedAt: SERVER, updatedAt: SERVER, trace: { away: 0, awayMs: 0, pa: 0, big: 0 } };
+        await cl.commit([W(cl, seatRel, ok, { merge: true })]);
+        await denied(cl.commit([W(cl, seatRel, { ...ok, uid: 'someone-else' }, { merge: true })]), '주인 바꾸기');
+        await denied(cl.commit([W(cl, seatRel, { ...ok, status: 'new' }, { merge: true })]), '상태 되돌리기');
+        await denied(cl.commit([W(cl, seatRel, { ...ok, done: 9999 }, { merge: true })]), '진행 칸 범위');
+        await denied(cl.commit([W(cl, seatRel, { ...ok, savedAt: ts(1000) }, { merge: true })]), '내 마음대로 시각');
+        await denied(cl.commit([W(cl, seatRel, { ...ok, status: 'submitted', submittedAt: ts(1000) }, { merge: true })]), '내 마음대로 제출 시각');
+        await denied(cl.commit([W(cl, seatRel, { ...ok, trace: { away: 0, awayMs: 0, pa: 0, big: 0, memo: 'x' } }, { merge: true })]), '기록에 낯선 칸');
+        await denied(cl.commit([W(cl, seatRel, { ...ok, extra: 1 }, { merge: true })]), '낯선 칸');
+        await cl.commit([W(cl, seatRel, { ...ok, status: 'submitted', submittedAt: SERVER }, { merge: true })]);
+        const seat = await teacher.get(seatRel);
+        assert.equal(seat.status, 'submitted');
+        assert.ok(seat.submittedAt > 0);
+        // 제출한 뒤에도 열려 있는 동안은 다시 제출할 수 있다
+        const r = await s.save(sheet, { q1: '고침' }, {}, { submit: true, force: true });
+        assert.ok(r.at > 0);
+        await denied(cl.commit([W(cl, seatRel, { done: 1 }, { merge: true })]), '진행 칸만 고치려 해도 시각 칸이 없으면 안 됨');
+        await denied(cl.commit([W(cl, `${eRel}/seats/DDDDDD`, seatFields)]), '자리 통째로 덮어쓰기(학생)');
+        await denied(cl.commit([{ delete: cl.docName(seatRel) }]), '자리 지우기');
+    });
+
+    test('답 문서: 낯선 칸·이름·너무 큰 글·내 마음대로 시각은 막힌다', async () => {
+        const cl = student();
+        await teacher.commit([W(teacher, `${eRel}/seats/EEEEEE`, seatFields)]);
+        await enterAs('EEEEEE', cl);
+        const a = (id, data) => cl.commit([W(cl, `${eRel}/seats/EEEEEE/ans/${id}`, data)]);
+        await a('q1', { t: '"ok"', at: SERVER });
+        await denied(a('q1', { t: '"ok"', at: SERVER, x: 1 }), '낯선 칸');
+        await denied(a('q1', { t: '"ok"', at: ts(5) }), '시각');
+        await denied(a('q1', { t: 5, at: SERVER }), '글 아님');
+        await denied(a('bad/name', { t: '"x"', at: SERVER }).catch((e) => { throw Object.assign(e, { kind: 'denied' }); }), '이름');
+        await denied(a('x'.repeat(41), { t: '"x"', at: SERVER }), '긴 이름');
+        await denied(a('memo9', { t: '"x"', at: SERVER }), '문항 목록에 없는 이름(저장 공간 채우기)');
+        await denied(cl.commit([{ delete: cl.docName(`${eRel}/seats/EEEEEE/ans/q1`) }]), '답 지우기');
+        await assert.rejects(s2big(cl), (e) => e.kind === 'toobig' || e.kind === 'denied');
+        async function s2big() { return a('q1', { t: 'x'.repeat(1_100_000), at: SERVER }); }
+    });
+
+    test('AI 질문: 번호는 한도 안·차례대로, 글자 수는 범위 안, 한 번 보내면 못 고치고 못 지운다', async () => {
+        const cl = student();
+        await teacher.commit([W(teacher, `${eRel}/seats/FFFFFF`, seatFields)]);
+        const { s } = await enterAs('FFFFFF', cl);
+        const q = (n, text, o = {}) => cl.commit([W(cl, `${eRel}/qs/FFFFFF~ai1~${n}`, { n, text, at: SERVER, ms: 1000, pa: 0, big: 0, st: 'pending', ...o }, { create: true })]);
+        await denied(q(2, '두 번째 질문입니다'), '건너뛰기');
+        await q(1, '첫 번째 질문입니다');
+        await assert.rejects(q(1, '같은 번호 또 보내기'), (e) => e.kind === 'exists', '이미 있는 번호는 새로 만들 수 없다');
+        await denied(q(2, '짧'), '너무 짧음');
+        await denied(q(2, 'ㅁ'.repeat(51)), '너무 김');
+        await denied(q(2, '두 번째 질문입니다', { st: 'answered' }), '스스로 답했다고 표시');
+        await denied(q(2, '두 번째 질문입니다', { at: ts(5) }), '내 마음대로 시각');
+        await denied(q(2, '두 번째 질문입니다', { extra: 1 }), '낯선 칸');
+        await q(2, '두 번째 질문입니다');
+        await q(3, '세 번째 질문입니다');
+        await denied(q(4, '네 번째 질문입니다'), '한도 넘김');
+        await denied(cl.commit([W(cl, `${eRel}/qs/FFFFFF~nope~1`, { n: 1, text: '없는 문항 질문', at: SERVER, ms: 0, pa: 0, big: 0, st: 'pending' })]), '질문 칸이 아닌 문항');
+        await denied(cl.commit([W(cl, `${eRel}/qs/FFFFFF~ai1~2`, { n: 2, text: '고친 질문입니다', at: SERVER, ms: 0, pa: 0, big: 0, st: 'pending' })]), '질문 고치기');
+        await denied(cl.commit([{ delete: cl.docName(`${eRel}/qs/FFFFFF~ai1~1`) }]), '질문 지우기');
+        // 남의 자리 이름으로 질문 만들기
+        const other = student(); await other.ensureAuth();
+        await denied(other.commit([W(other, `${eRel}/qs/FFFFFF~ai1~1`, { n: 1, text: '내가 대신 보냄', at: SERVER, ms: 0, pa: 0, big: 0, st: 'pending' })]), '남의 이름 질문');
+        await denied(other.get(`${eRel}/qs/FFFFFF~ai1~1`), '남의 질문 읽기');
+        // 선생님 AI 가 답하면 학생은 읽는다
+        await teacher.commit([W(teacher, `${eRel}/qs/FFFFFF~ai1~1`, { st: 'answered', a: '힌트: 에너지부터 생각해 보세요', aAt: SERVER }, { merge: true })]);
+        const got = await s.askAI('ai1', '첫 번째 질문입니다', { n: 1, ms: 1000, pa: 0, big: 0 });
+        assert.equal(got, '힌트: 에너지부터 생각해 보세요');
+        // 답이 안 오면 kept === true 오류
+        await assert.rejects(s.askAI('ai1', '두 번째 질문입니다', { n: 2, ms: 0 }), (e) => e.kind === 'noanswer' && e.kept === true);
+        // 한도를 넘는 질문은 전달되지 않는다(kept === false)
+        await assert.rejects(s.askAI('ai1', '네 번째 질문입니다', { n: 4, ms: 0 }), (e) => e.kept === false);
+    });
+
+    test('학생은 평가·문항·입장 도장·자리 목록을 만들거나 고치거나 지울 수 없다', async () => {
+        const cl = student();
+        await teacher.commit([W(teacher, `${eRel}/seats/GGGGGG`, seatFields)]);
+        await enterAs('GGGGGG', cl);
+        await denied(cl.commit([W(cl, eRel, { title: '바꿈', status: 'open' }, { merge: true })]), '평가 고치기');
+        await denied(cl.commit([W(cl, `${eRel}/pub/sheet`, { json: '{}' })]), '문항 고치기');
+        await denied(cl.commit([W(cl, `evals/newone1234567890/pub/sheet`, { json: '{}' })]), '새 평가 만들기');
+        await denied(cl.commit([W(cl, `${eRel}/seats/NEWSEAT`, seatFields)]), '자리 만들기');
+        await denied(cl.commit([W(cl, 'other/doc', { a: 1 })]), '다른 컬렉션');
+        await denied(cl.commit([{ delete: cl.docName(`${eRel}/members/${cl.uid()}`) }]), '입장 도장 지우기');
+    });
+
+    test('입장 도장: 남의 자리 코드로는 못 만들고, 다른 기기 이름으로도 못 만든다', async () => {
+        const o = student(); await o.ensureAuth();
+        await denied(o.commit([W(o, `${eRel}/members/${o.uid()}`, { code: 'CCCCCC', at: SERVER })]), '남의 자리');
+        await denied(o.commit([
+            W(o, `${eRel}/seats/NEWSEAT`, { uid: o.uid(), status: 'in', claimedAt: SERVER }, { merge: true }),
+            W(o, `${eRel}/members/${o.uid()}`, { code: 'NEWSEAT', at: SERVER }),
+        ]), '없는 자리를 스스로 만들어 입장');
+    });
+
+    test('자리 바꾸기: 선생님이 비우면 다른 기기가 같은 자리로 들어와 쓰던 답을 이어 쓴다', async () => {
+        const cl1 = student();
+        await teacher.commit([W(teacher, `${eRel}/seats/HHHHHH`, seatFields)]);
+        const { s } = await enterAs('HHHHHH', cl1);
+        await s.save(sheet, { q1: '쓰던 답' }, {});
+        await teacher.commit([W(teacher, `${eRel}/seats/HHHHHH`, { uid: '' }, { merge: true })]);
+        await denied(cl1.get(`${eRel}/seats/HHHHHH`), '비운 뒤 옛 기기');
+        const { s: s2 } = await enterAs('HHHHHH', student());
+        const loaded = await s2.load(sheet);
+        assert.equal(loaded.answers.q1, '쓰던 답');
+    });
+
+    test('마감: 닫으면 학생은 읽기만, 더 쓰지도 입장하지도 못한다', async () => {
+        const cl = student();
+        await teacher.commit([W(teacher, `${eRel}/seats/IIIIII`, seatFields)]);
+        const { s } = await enterAs('IIIIII', cl);
+        await s.save(sheet, { q1: '마감 전' }, {});
+        await teacher.commit([W(teacher, eRel, { status: 'closed' }, { merge: true })]);
+        await assert.rejects(s.save(sheet, { q1: '마감 뒤' }, {}), (e) => e.kind === 'denied');
+        await assert.rejects(s.save(sheet, { q1: '마감 뒤' }, {}, { submit: true, force: true }), (e) => e.kind === 'denied');
+        await assert.rejects(s.askAI('ai1', '마감 뒤 질문입니다', { n: 1, ms: 0 }), (e) => e.kept === false);
+        await assert.rejects(enterAs('BBBBBB', student()), (e) => e.kind === 'closed');
+        assert.equal((await s.load(sheet)).answers.q1, '마감 전');
+        // 다시 열고 시각이 지난 경우도 막힌다
+        await teacher.commit([W(teacher, eRel, { status: 'open', closesAt: ts(Date.now() - 1000) }, { merge: true })]);
+        await assert.rejects(s.save(sheet, { q1: '시각 뒤' }, {}), (e) => e.kind === 'denied');
+        await teacher.commit([W(teacher, eRel, { status: 'open', closesAt: ts(Date.now() + 3600_000) }, { merge: true })]);
+        await s.save(sheet, { q1: '다시 열림' }, {});
+    });
+
+    test('아직 열리지 않은(draft) 평가는 문항을 읽을 수 없고 입장도 안 된다', async () => {
+        const DRAFT = 'draftaaaa1111bbbb222';
+        await teacher.commit([
+            makeWrite(teacher.docName(`evals/${DRAFT}`), { v: 1, title: '미리', status: 'draft', closesAt: ts(Date.now() + 3600_000), ids: ['q1'], limits: {} }),
+            makeWrite(teacher.docName(`evals/${DRAFT}/pub/sheet`), { json: JSON.stringify(SHEET) }),
+            makeWrite(teacher.docName(`evals/${DRAFT}/seats/DRAFT1`), seatFields),
+        ]);
+        const cl = student();
+        await assert.rejects(createSession(cl, DRAFT, 'DRAFT1').enter(), (e) => e.kind === 'notopen');
+        await denied(cl.commit([
+            makeWrite(cl.docName(`evals/${DRAFT}/seats/DRAFT1`), { uid: cl.uid(), status: 'in', claimedAt: SERVER }, { merge: true }),
+            makeWrite(cl.docName(`evals/${DRAFT}/members/${cl.uid()}`), { code: 'DRAFT1', at: SERVER }),
+        ]), '열리지 않은 평가에 몰래 입장');
+        await denied(cl.get(`evals/${DRAFT}/pub/sheet`), '문항');
+    });
+
+    test('없는 평가는 찾지 못했다고 알려 준다', async () => {
+        await assert.rejects(createSession(student(), 'nopenopenopenopeno1', 'AAAAAA').enter(), (e) => e.kind === 'notfound');
+    });
+
+    test('제출: 그림 문항의 PNG(p 칸)가 함께 올라가고, 다른 칸이나 너무 큰 p 는 막힌다', async () => {
+        const { cl, s } = await enterAs('DRAW01').catch(async () => {
+            await teacher.commit([W(teacher, `${eRel}/seats/DRAW01`, seatFields)]);
+            return enterAs('DRAW01');
+        });
+        const png = 'data:image/png;base64,' + 'A'.repeat(2000);
+        await s.save(sheet, { dr: { strokes: [] } }, {}, { submit: true, force: true, drawings: { dr: png } });
+        const docs = await s.load(sheet);
+        assert.ok(docs.submittedAt > 0);
+        const raw = await cl.get(`${eRel}/seats/DRAW01/ans/dr`);
+        assert.equal(raw.p, png);
+        await denied(cl.commit([W(cl, `${eRel}/seats/DRAW01/ans/dr`, { t: '{}', z: 'x', at: SERVER })]), '모르는 칸');
+        await denied(cl.commit([W(cl, `${eRel}/seats/DRAW01/ans/dr`, { t: '{}', p: 5, at: SERVER })]), '숫자 p');
+    });
+}

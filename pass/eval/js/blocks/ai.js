@@ -5,7 +5,8 @@ import { guardPaste, guardCopy, noticeBar } from '../guard.js';
 
 // AI 대화 과제: 학생이 AI 에게 묻고, 그 질문(프롬프트)이 평가 대상이다.
 // 질문마다 {at 보낸 시각, ms 쓰는 데 걸린 시간, pa 붙여넣기 시도, big 긴 입력}을 남긴다(교사가 '확인할 것'으로 보는 참고 기록).
-// 실제 답은 ctx.askAI(itemId, 질문) 이 열리면(D5) 받아 온다. 한도·글자 수는 D2 에서 클라우드 규칙도 지킨다 — 여기는 안내와 1차 막기.
+// 질문은 ctx.askAI(itemId, 질문, {n, ms, pa, big}) 로 클라우드에 기록되고(D2), 선생님 AI 의 답은 D5 가 채운다. 한도·글자 수는 클라우드 규칙도 지킨다 — 여기는 안내와 1차 막기.
+// askAI 가 던진 오류에 kept === false 면 질문이 전달되지 않은 것(횟수를 쓰지 않음), kept === true 면 전달됐지만 답이 없는 것.
 export function mount(item, ctx) {
     const cur = { t0: 0, pa: 0, big: 0 }; // 지금 쓰는 질문의 기록
     const note = noticeBar();
@@ -75,9 +76,22 @@ export function mount(item, ctx) {
         paint();
         let reply;
         try {
-            reply = ctx.askAI ? await ctx.askAI(item.id, q) : '아직 AI 가 연결되지 않았어요. 선생님께 물어보세요.';
+            // rec.n = 몇 번째 질문인지. 클라우드는 이 번호로 질문을 기록하고(한도는 규칙이 지킴) 선생님 AI 의 답을 기다린다.
+            reply = ctx.askAI ? await ctx.askAI(item.id, q, { n: a.used + 1, ms: rec.ms, pa: rec.pa, big: rec.big }) : '아직 AI 가 연결되지 않았어요. 선생님께 물어보세요.';
         } catch (e) {
-            reply = 'AI 가 지금은 답하지 못해요. 잠시 뒤에 다시 해 보세요.';
+            if (e && e.kept === false) {
+                // 질문이 선생님께 전달되지 않음 → 질문 횟수를 쓰지 않은 것으로 되돌리고 쓰던 글을 돌려 줌
+                const b = ctx.get(item.id);
+                ctx.set(item.id, { ...b, log: b.log.filter((m) => m !== rec), used: Math.max(0, b.used - 1) });
+                ta.value = q;
+                if (guard) guard.resync();
+                cur.t0 = rec.at - rec.ms;
+                pending = false;
+                note.show(e.message || '질문을 보내지 못했어요. 다시 보내 보세요.');
+                paint();
+                return;
+            }
+            reply = e && e.message ? e.message : 'AI 가 지금은 답하지 못해요. 잠시 뒤에 다시 해 보세요.';
         }
         const b = ctx.get(item.id);
         ctx.set(item.id, { ...b, log: [...b.log, { r: 'ai', t: String(reply) }] });
