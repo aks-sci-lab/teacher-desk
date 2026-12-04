@@ -153,8 +153,9 @@ class TrashAndDupTests(Base):
         res = self.auto.trash(["옛 자료.hwp", "../밖.txt", "없는파일.hwp"])
         self.assertEqual((res["done"], res["skipped"]), (1, 2))
         self.assertFalse((self.work / "옛 자료.hwp").exists())
-        moved = list((self.work / fileorg.TRASH_DIR).rglob("옛 자료.hwp"))
-        self.assertEqual(len(moved), 1)                              # 영구 삭제가 아님
+        moved = list((self.work / fileorg.QUARANTINE_DIR).rglob("옛 자료.hwp"))
+        self.assertEqual(len(moved), 1)                              # 영구 삭제가 아니라 격리 폴더로 (0.6.107)
+        self.assertFalse((self.work / fileorg.TRASH_DIR).exists())   # 옛 휴지통 폴더는 더 안 만듦
         rec = self.auto.recent()[0]
         self.assertEqual(rec["how"], "삭제")
         self.auto.undo(rec["id"])
@@ -237,6 +238,125 @@ class TrashAndDupTests(Base):
         res = self.auto.quarantine([{"keep": "가.hwp", "drop": ["나.hwp", "../x"]}])
         self.assertEqual((res["done"], res["skipped"]), (0, 2))
         self.assertTrue((self.work / "나.hwp").exists())
+
+
+
+class QuarantineFolderTests(Base):
+    """0.6.107 선생님 2026-12-03 "파일 정리는 웹앱에서는 격리하는 방향(격리된 폴더 내부에서만 삭제 기능 활성화)"."""
+
+    def setUp(self):
+        super().setUp()
+        self.auto = tidy.AutoTidy(self.env.db, self.env.config, self.org)
+        self.q = self.work / fileorg.QUARANTINE_DIR
+
+    def test_delete_goes_to_quarantine_keeping_original_path(self):
+        self.put("평가/1학기/계획.hwp")
+        self.put("평가/2학기/계획.hwp")
+        res = self.auto.trash(["평가/1학기/계획.hwp", "평가/2학기/계획.hwp", f"{fileorg.QUARANTINE_DIR}/x.hwp"])
+        self.assertEqual((res["done"], res["skipped"]), (2, 1))   # 격리 폴더 안 파일을 또 '삭제' 하지는 않음
+        got = self.auto.quarantine_list()
+        self.assertEqual(got["count"], 2)
+        self.assertEqual(sorted(i["orig"] for i in got["items"]), ["평가/1학기/계획.hwp", "평가/2학기/계획.hwp"])
+        self.assertTrue(all(i["how"] == "삭제" and i["day"] for i in got["items"]))
+
+    def test_restore_never_overwrites(self):
+        self.put("공문.hwp", data=b"old")
+        self.auto.trash(["공문.hwp"])
+        self.put("공문.hwp", data=b"new")                         # 그 사이 같은 이름 파일이 생김
+        item = self.auto.quarantine_list()["items"][0]
+        res = self.auto.quarantine_restore([item["path"]])
+        self.assertEqual(res["done"], 1)
+        self.assertEqual((self.work / "공문.hwp").read_bytes(), b"new")       # 덮어쓰지 않음
+        self.assertEqual((self.work / "공문 (2).hwp").read_bytes(), b"old")
+        self.assertEqual(self.auto.quarantine_list()["count"], 0)
+        self.assertEqual([p for p in self.q.rglob("*")], [])       # 빈 날짜 폴더도 정리
+        self.assertNotIn("삭제", [r["how"] for r in self.auto.recent() if r["state"] == "moved"])
+
+    def test_restore_without_record_uses_folder_layout(self):
+        self.put(f"{fileorg.QUARANTINE_DIR}/2026-11-01/수업/자료.hwp")   # 기록이 지워진(30일 지난) 격리 파일
+        res = self.auto.quarantine_restore([f"{fileorg.QUARANTINE_DIR}/2026-11-01/수업/자료.hwp"])
+        self.assertEqual(res["paths"], ["수업/자료.hwp"])
+        self.assertTrue((self.work / "수업/자료.hwp").exists())
+
+    def test_purge_only_inside_quarantine(self):
+        self.put("남길.hwp")
+        self.put("지울.hwp")
+        self.auto.trash(["지울.hwp"])
+        item = self.auto.quarantine_list()["items"][0]
+        res = self.auto.purge([item["path"]])
+        self.assertEqual((res["done"], res["skipped"]), (1, 0))
+        self.assertEqual(list(self.q.rglob("*.hwp")), [])          # 진짜로 지워짐
+        self.assertTrue((self.work / "남길.hwp").exists())
+        self.assertNotIn("지울.hwp", [r["src"] for r in self.auto.recent()])   # 되돌리기 목록에서도 빠짐
+        res = self.auto.purge(["남길.hwp", "/남길.hwp", str(self.work / "남길.hwp")])
+        self.assertEqual((res["done"], res["skipped"]), (0, 3))
+        self.assertTrue((self.work / "남길.hwp").exists())
+
+    def test_quarantine_path_refusals(self):
+        Q = fileorg.QUARANTINE_DIR
+        self.put("밖.hwp")
+        self.put(f"{Q}/2026-12-01/안.hwp")
+        (self.q / "2026-12-01" / "폴더").mkdir()
+        outside = self.work.parent / "업무밖"
+        outside.mkdir()
+        (outside / "남의 파일.hwp").write_bytes(b"x")
+        bad = ["", Q, f"{Q}/", f"{Q}/.", f"{Q}/../밖.hwp", f"{Q}/2026-12-01/../../밖.hwp", "밖.hwp",
+               f"/{Q}/2026-12-01/안.hwp", str(self.q / "2026-12-01" / "안.hwp"), f"C:/{Q}/2026-12-01/안.hwp",
+               f"{Q}\\..\\밖.hwp", f"{Q}/2026-12-01/폴더", f"{Q}/2026-12-01/없는.hwp", f"{Q}/a.udb", None, 3]
+        links = False
+        try:
+            os.symlink(outside / "남의 파일.hwp", self.q / "링크.hwp")
+            os.symlink(outside, self.q / "링크폴더", target_is_directory=True)
+            links = True
+            bad += [f"{Q}/링크.hwp", f"{Q}/링크폴더/남의 파일.hwp"]
+        except (OSError, NotImplementedError):
+            pass                                                       # 윈도우에서 링크를 못 만들면 링크 시험만 건너뜀
+        for rel in bad:
+            with self.assertRaises(tidy.TidyError, msg=repr(rel)):
+                tidy.quarantine_path(self.work, rel)
+        res = self.auto.purge([r for r in bad if isinstance(r, str)])
+        self.assertEqual(res["done"], 0)
+        self.assertTrue((self.work / "밖.hwp").exists())
+        self.assertTrue((outside / "남의 파일.hwp").exists())
+        self.assertTrue((self.q / "2026-12-01" / "폴더").is_dir())
+        self.assertEqual(tidy.quarantine_path(self.work, f"{Q}/2026-12-01/안.hwp"), self.q / "2026-12-01" / "안.hwp")
+        if links:   # 목록·비우기도 링크는 건드리지 않음
+            self.assertNotIn(f"{Q}/링크.hwp", [i["path"] for i in self.auto.quarantine_list()["items"]])
+            self.auto.purge_all()
+            self.assertTrue((outside / "남의 파일.hwp").exists())
+            self.assertTrue(os.path.islink(self.q / "링크.hwp"))
+
+    def test_quarantine_root_symlink_is_refused(self):
+        outside = self.work.parent / "다른곳"
+        (outside / "2026-12-01").mkdir(parents=True)
+        (outside / "2026-12-01" / "중요.hwp").write_bytes(b"x")
+        try:
+            os.symlink(outside, self.q, target_is_directory=True)
+        except (OSError, NotImplementedError):
+            self.skipTest("링크를 만들 수 없는 환경")
+        with self.assertRaises(tidy.TidyError):
+            tidy.quarantine_path(self.work, f"{fileorg.QUARANTINE_DIR}/2026-12-01/중요.hwp")
+        self.assertEqual(self.auto.quarantine_list()["count"], 0)
+        self.auto.purge_all()
+        self.assertTrue((outside / "2026-12-01" / "중요.hwp").exists())
+
+    def test_empty_all_and_old_trash_folder_merges(self):
+        old = self.work / fileorg.TRASH_DIR / "2026-12-02"
+        old.mkdir(parents=True)
+        (old / "옛 휴지통 파일.hwp").write_bytes(b"x")
+        self.auto._record(tidy._root(self.org), "평가/옛 휴지통 파일.hwp", f"{fileorg.TRASH_DIR}/2026-12-02/옛 휴지통 파일.hwp",
+                          1, 0, "삭제", "moved", "2026-12-02 10:00")
+        self.put("중복.hwp")
+        self.auto.trash(["중복.hwp"])
+        got = self.auto.quarantine_list()
+        self.assertEqual(got["count"], 2)
+        self.assertFalse((self.work / fileorg.TRASH_DIR).exists())    # 빈 옛 폴더는 없어짐
+        self.assertIn("평가/옛 휴지통 파일.hwp", [i["orig"] for i in got["items"]])   # 기록의 원래 자리 그대로
+        self.put("남길.hwp")
+        res = self.auto.purge_all()
+        self.assertEqual((res["done"], res["skipped"]), (2, 0))
+        self.assertEqual(self.auto.quarantine_list()["count"], 0)
+        self.assertTrue((self.work / "남길.hwp").exists())
 
 
 if __name__ == "__main__":

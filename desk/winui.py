@@ -93,6 +93,8 @@ if IS_WINDOWS:
                                            ctypes.POINTER(ctypes.c_size_t)]
     kernel32.QueryFullProcessImageNameW.argtypes = [wintypes.HANDLE, wintypes.DWORD, wintypes.LPWSTR,
                                                     ctypes.POINTER(wintypes.DWORD)]
+    user32.GetWindow.argtypes = [wintypes.HWND, wintypes.UINT]
+    kernel32.K32EnumProcesses.argtypes = [ctypes.POINTER(wintypes.DWORD), wintypes.DWORD, ctypes.POINTER(wintypes.DWORD)]
 
 
 def need_windows():
@@ -151,6 +153,46 @@ def exe_of(pid):
 def ctrl_id(hwnd):
     """창의 컨트롤 번호 (쿨메신저 단추 번호 점검용, 0.6.106)."""
     return user32.GetDlgCtrlID(hwnd)
+
+
+def processes(exe_name):
+    """exe_name 으로 켜져 있는 프로세스 [(번호, 전체 경로)] — 이 PC 의 프로세스 목록을 읽기만 함 (0.6.108)."""
+    need_windows()
+    n = 4096
+    while True:
+        arr = (wintypes.DWORD * n)()
+        got = wintypes.DWORD()
+        if not kernel32.K32EnumProcesses(arr, ctypes.sizeof(arr), ctypes.byref(got)):
+            return []
+        count = got.value // ctypes.sizeof(wintypes.DWORD)
+        if count < n:
+            break
+        n *= 2
+    out = []
+    for pid in arr[:count]:
+        if pid:
+            path = exe_path(pid)
+            if path and os.path.basename(path).lower() == exe_name.lower():
+                out.append((pid, path))
+    return out
+
+
+WM_COMMAND = 0x0111
+
+
+def post_command(hwnd, command_id):
+    """창에 메뉴 명령(WM_COMMAND)을 보내기만 함 (메뉴에서 그 항목을 고른 것과 같음)."""
+    return bool(hwnd) and bool(user32.PostMessageW(hwnd, WM_COMMAND, command_id, 0))
+
+
+def owner(hwnd):
+    """창의 주인 창 (GW_OWNER, 없으면 None)."""
+    return user32.GetWindow(hwnd, GW_OWNER) or None
+
+
+def post_close(hwnd):
+    """창에 '닫아 주세요'(WM_CLOSE) 를 보내기만 함 (그 프로그램이 스스로 닫음, 강제로 끝내지 않음)."""
+    return close_window(hwnd)
 
 
 def top_windows(exe_name, visible_only=True):
