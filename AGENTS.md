@@ -24,7 +24,7 @@
 - **텔레그램 기능을 더하거나 바꾸면 `desk/tg/common.py` 의 `BOT_MENU`·`SUBMENUS`·`HELP` 도 같이.**
 - **나이스 칸 채우기는 저장·제출 단추를 절대 누르지 않는다.** 쿨메신저 분해·주입, 나이스·에듀파인 자동 제출·로그인 우회 금지.
 - 서버는 `127.0.0.1` 전용, 토큰·Host·Origin 검사를 약하게 하지 않는다.
-- Python 은 표준 라이브러리만(선택 `pypdf`·`cryptography`, 없으면 그 기능만 꺼짐). 화면은 순수 HTML/CSS/JS ES 모듈, 빌드 도구·npm·프레임워크 없음, 외부는 jsdelivr CDN 만(예외 rhwp WASM, 지문 확인). 경로 `pathlib`, 파일 `encoding="utf-8"`. 600줄 넘는 파일은 나눈다.
+- Python 은 표준 라이브러리만(선택 `pypdf`·`cryptography`, 없으면 그 기능만 꺼짐). 화면은 순수 HTML/CSS/JS ES 모듈, 빌드 도구·npm·프레임워크 없음, 외부는 jsdelivr CDN 만(예외 rhwp WASM·평가 화면 SheetJS `cdn.sheetjs.com`, 지문 확인). 경로 `pathlib`, 파일 `encoding="utf-8"`. 600줄 넘는 파일은 나눈다.
 - `.bat` 은 CP949·CRLF, `if ( … )` 안 echo 에 괄호 금지(`tests/test_bats.py`). ZIP 안 배치 `TeacherDesk/teacher-desk` + `TeacherDesk/pass` 유지.
 - 보류(선생님이 다시 말하기 전엔 시작 안 함): 구글 로그인 간소화, 학생용 챗봇.
 
