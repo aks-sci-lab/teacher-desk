@@ -64,3 +64,8 @@
 - Playwright 에서 jsdelivr 가 막혀 있으면 `page.route` 로 WASM 을 로컬 파일로 돌려줌. (0.6.104)
 - CI node 시험 목록(`.github/workflows/desk-portable.yml`)에 `hwp_caret`·`hwp_slots`·`hwp_shrink`·`hwpedit-session` 이 빠져 있음(REVAMP F18, 대기). 그 파일들은 로컬에서 꼭 돌림.
 - node 엔진은 큰 표를 쪽마다 나누지 않음(HANDOFF) → 쪽 전체가 표인 경우는 가짜 doc 객체로. 실제 한글 프로그램에서 저장본 열기는 아직 아무도 확인 못 함.
+
+## 0.6.116
+- **다음 쪽으로 이어진 칸에서 커서가 칸 한가운데**: 칸 세로 정렬 '가운데'(기본 1)면 엔진이 이어진 부분을 그 쪽 칸 가운데에 그림 → [세로 위](`TABLE.setVAlign`). 엔진이 만든 표는 `pageBreak="NONE"` 이라 node 로는 안 나뉨 → hwpx 글에서 `CELL` 로 바꿔 다시 열면 나뉨(시험 `splitRows`).
+- **표 칸 그림이 글 줄 위로 못 감**: 엔진 기본 Square+restrictInPage+allowOverlap false. 칸 안 Square/TopAndBottom 은 글을 비켜 그리지 못하고 그림만 칸 위로 튐 → 칸 안은 InFrontOfText/BehindText 만.
+- 사용자가 "표를 누르니 묶여서 골라져" 하면 먼저 그게 **사진**(캡처)인지 확인 — [삭제] 막대는 그림에만 있음.

@@ -8,6 +8,7 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { diff, pageSlots, readSlot, writeSlot, TABLE, PIC, HU_PER_CM, applyChar, charProps } from '../web/js/hwp/core.js';
 import { composeStyleCss } from '../web/js/hwp/caret.js';
+import * as C from '../web/js/hwp/caret.js';
 
 test('diff 는 같은 앞뒤를 남기고 가운데만 바꿈', () => {
     assert.deepEqual(diff('2026년 9 월 22 일', '2026년 12 월 1 일'), { off: 6, del: 6, ins: '12 월 1' });
@@ -508,4 +509,135 @@ test('0.6.104 그 쪽에서 시작하는 본문 문단이 없으면 놓은 곳 �
     assert.equal(r.where, 'cell-fallback');
     assert.equal(r.page, 1);
     assert.deepEqual(calls.find(c => Array.isArray(c) && c[2] !== '[]'), ['relocate', 2, JSON.stringify(path0)]);
+});
+
+// ---- 0.6.116 표 칸 그림 글 위로 · 그림 배치 메뉴 · 칸 세로 정렬 ----
+async function cellWithLines(n, cols = 1) {
+    const { HwpDocument, doc } = await rhwpDoc('회의록\n끝');
+    TABLE.newTable(doc, pageSlots(doc, 0).find(s => s.kind === 'para' && s.text.includes('회의록')), 1, cols);
+    const cell = pageSlots(doc, 0).find(s => s.kind === 'cell');
+    let pos = C.hit(doc, 0, cell.cellBox.x + 10, cell.cellBox.y + 5);
+    for (let i = 0; i < n; i++) { pos = C.insert(doc, pos, `${i}줄 가나다라마바사`); if (i < n - 1) pos = C.split(doc, pos); }
+    return { HwpDocument, doc, cell, pos };
+}
+const cellRuns = doc => JSON.parse(doc.getPageTextLayout(0)).runs.filter(r => r.cellPath).map(r => [r.text, Math.round(r.x), Math.round(r.y)]);
+
+test('0.6.116 rhwp 로 표 칸 그림을 글이 있는 줄 위로 끌어도 놓은 자리 그대로, 글은 그대로', { skip: !dir && 'RHWP_DIR 없음' }, async () => {
+    const { doc, cell, pos } = await cellWithLines(8);
+    PIC.insertAt(doc, C.split(doc, pos), PNG10(), 'png', 10, 10, 75 * 120, '', 500);
+    let pic = PIC.listOnPage(doc, 0)[0];
+    assert.equal(PIC.props(doc, pic).textWrap, 'Square', '엔진 기본: 어울림 (예전엔 이것 때문에 글 줄 위로 못 감)');
+    const before = cellRuns(doc);
+    const ty = cell.cellBox.y + 40;
+    const r = PIC.move(doc, pic, 60, ty - pic.y);
+    assert.equal(r.where, 'cell');
+    pic = PIC.listOnPage(doc, 0)[0];
+    assert.ok(Math.abs(pic.y - ty) < 1 && Math.abs(pic.x - (cell.cellBox.x + 6.8 + 60)) < 8, `그림 자리 ${pic.x},${pic.y} (목표 y ${ty})`);
+    assert.equal(PIC.props(doc, pic).textWrap, 'InFrontOfText');
+    assert.deepEqual(cellRuns(doc).slice(0, 16), before.slice(0, 16), '글 줄은 그대로');
+});
+
+test('0.6.116 rhwp 로 그림 배치 바꾸기 (본문 다섯 가지·표 칸 셋, 자리 유지, 끌어도 고른 배치 유지, 저장 뒤 다시 열기)', { skip: !dir && 'RHWP_DIR 없음' }, async () => {
+    const { HwpDocument, doc } = await rhwpDoc(`회의록\n${fakeLines(6)}`);
+    const para = pageSlots(doc, 0).find(s => s.kind === 'para' && s.text.startsWith('2번째'));
+    PIC.insertAt(doc, { sec: para.sec, para: para.para, off: 3, cell: null }, PNG10(), 'png', 10, 10, 75 * 80);
+    let pic = PIC.listOnPage(doc, 0)[0];
+    assert.equal(PIC.wrapOf(doc, pic), 'char');
+    assert.deepEqual(PIC.wrapChoices(pic), ['char', 'Square', 'TopAndBottom', 'BehindText', 'InFrontOfText']);
+    const at = { x: pic.x, y: pic.y };
+    for (const m of ['InFrontOfText', 'Square', 'TopAndBottom', 'BehindText', 'char', 'Square']) {
+        const snap = doc.saveSnapshot();
+        PIC.setWrap(doc, pic, m);
+        pic = PIC.listOnPage(doc, 0)[0];
+        assert.equal(PIC.wrapOf(doc, pic), m, `${m} 로 바뀜`);
+        if (m === 'InFrontOfText') assert.ok(Math.abs(pic.x - at.x) < 1 && Math.abs(pic.y - at.y) < 1, `글자처럼 → 글 앞으로 제자리 (${pic.x},${pic.y})`);
+        doc.discardSnapshot(snap);
+    }
+    assert.equal(PIC.setWrap(doc, pic, 'Square'), null, '같은 배치면 바뀐 것 없음');
+    PIC.move(doc, pic, 40, 30, JSON.parse(doc.getPageInfo(0)));
+    pic = PIC.listOnPage(doc, 0)[0];
+    assert.equal(PIC.wrapOf(doc, pic), 'Square', '어울림으로 고른 그림은 끌어도 어울림');
+    for (const re of [new HwpDocument(doc.exportHwpx()), new HwpDocument(doc.exportHwp())])
+        assert.equal(PIC.wrapOf(re, PIC.listOnPage(re, 0)[0]), 'Square', '저장 뒤 다시 열어도');
+
+    // 표 칸 그림: 글자처럼 ↔ 글 앞으로 ↔ 글 뒤로, 어울림은 막음
+    const t = await cellWithLines(3);
+    PIC.insertAt(t.doc, t.pos, PNG10(), 'png', 10, 10, 75 * 60, '', 500);
+    let cp = PIC.listOnPage(t.doc, 0)[0];
+    assert.deepEqual(PIC.wrapChoices(cp), ['char', 'InFrontOfText', 'BehindText']);
+    assert.throws(() => PIC.setWrap(t.doc, cp, 'Square'), /글자처럼·글 앞으로·글 뒤로/);
+    for (const m of ['char', 'InFrontOfText', 'BehindText', 'char']) {
+        PIC.setWrap(t.doc, cp, m);
+        cp = PIC.listOnPage(t.doc, 0)[0];
+        assert.equal(PIC.wrapOf(t.doc, cp), m);
+    }
+});
+
+test('0.6.116 rhwp 로 표 칸 세로 정렬 위·가운데·아래 (저장 뒤 다시 열기)', { skip: !dir && 'RHWP_DIR 없음' }, async () => {
+    const { HwpDocument, doc } = await cellWithLines(6, 2);
+    const cells = pageSlots(doc, 0).filter(s => s.kind === 'cell');
+    const right = cells.find(s => s.cellBox.col === 1);
+    C.insert(doc, C.hit(doc, 0, right.cellBox.x + 10, right.cellBox.y + 5), '짧은 글');
+    const s = pageSlots(doc, 0).find(x => x.key === right.key);
+    const y = () => JSON.parse(doc.getPageTextLayout(0)).runs.find(r => r.text.includes('짧은')).y;
+    assert.equal(TABLE.cellVAlign(doc, s), 1, '엔진 기본은 가운데');
+    const ys = {};
+    for (const v of [0, 1, 2]) { TABLE.setVAlign(doc, s, v); assert.equal(TABLE.cellVAlign(doc, s), v); ys[v] = y(); }
+    assert.ok(ys[0] < ys[1] && ys[1] < ys[2], `위 ${ys[0]} < 가운데 ${ys[1]} < 아래 ${ys[2]}`);
+    assert.ok(Math.abs(ys[0] - s.cellBox.y) < 5, '위면 칸 맨 위');
+    assert.equal(TABLE.setVAlign(doc, s, 2), null, '같으면 바뀐 것 없음');
+    assert.throws(() => TABLE.setVAlign(doc, s, 5), /위·가운데·아래/);
+    for (const re of [new HwpDocument(doc.exportHwpx()), new HwpDocument(doc.exportHwp())])
+        assert.equal(JSON.parse(re.getCellProperties(0, s.para, 0, s.cellBox.cellIdx)).verticalAlign, 2, '저장 뒤 다시 열어도 아래');
+});
+
+test('0.6.116 칸 세로 정렬·그림 배치 (엔진 없이 가짜 doc)', () => {
+    const calls = [];
+    const fake = {
+        getCellProperties: () => JSON.stringify({ verticalAlign: calls.length ? calls.at(-1)[4].verticalAlign : 1 }),
+        setCellProperties: (...a) => { calls.push([...a.slice(0, 4), JSON.parse(a[4])]); return '{"ok":true}'; },
+    };
+    const s = { table: '0|2|0', cellBox: { cellIdx: 3 } };
+    assert.equal(TABLE.cellVAlign(fake, s), 1);
+    TABLE.setVAlign(fake, s, 0);
+    assert.deepEqual(calls, [[0, 2, 0, 3, { verticalAlign: 0 }]]);
+    assert.equal(TABLE.setVAlign(fake, s, 0), null);
+    assert.equal(TABLE.cellVAlign(fake, { table: null }), null);
+    assert.throws(() => TABLE.setVAlign(fake, { table: null }, 0), /표 칸을 먼저/);
+    assert.deepEqual(PIC.wrapChoices({ inCell: true }), ['char', 'InFrontOfText', 'BehindText']);
+    assert.equal(PIC.wrapChoices({ inCell: false }).length, 5);
+});
+
+// 쪽 경계에서 칸을 나누는 표(학교 서식에 흔함): 엔진이 만드는 표는 '나누지 않음'(pageBreak NONE) 이라 hwpx 글에서 CELL 로 바꿔 다시 엶
+function splitRows(bytes) {
+    const py = [
+        'import sys, io, zipfile',
+        'src = zipfile.ZipFile(io.BytesIO(sys.stdin.buffer.read())); out = io.BytesIO()',
+        'with zipfile.ZipFile(out, "w") as z:',
+        '    for i in src.infolist():',
+        '        d = src.read(i.filename)',
+        '        if i.filename.startswith("Contents/section"): d = d.replace(b\'pageBreak="NONE"\', b\'pageBreak="CELL"\')',
+        '        z.writestr(i, d, zipfile.ZIP_STORED if i.filename == "mimetype" else zipfile.ZIP_DEFLATED)',
+        'sys.stdout.buffer.write(out.getvalue())',
+    ].join('\n');
+    return new Uint8Array(execFileSync('python', ['-c', py], { input: Buffer.from(bytes) }));
+}
+
+test('0.6.116 rhwp 로 다음 쪽으로 이어진 칸: 가운데 정렬이면 이어진 글·커서가 칸 한가운데, 위로 바꾸면 칸 맨 위부터', { skip: !dir && 'RHWP_DIR 없음' }, async () => {
+    const { HwpDocument, doc } = await rhwpDoc(`회의록\n${Array.from({ length: 12 }, (_, i) => `앞 글 ${i}`).join('\n')}`);
+    TABLE.newTable(doc, pageSlots(doc, 0).find(s => s.kind === 'para' && s.text.includes('앞 글 11')), 2, 2);
+    const cells = pageSlots(doc, 0).filter(s => s.kind === 'cell');
+    let pos = C.hit(doc, 0, cells[1].cellBox.x + 10, cells[1].cellBox.y + 5);
+    for (let i = 0; i < 30; i++) { pos = C.insert(doc, pos, `${i}줄 내용`); if (i < 29) pos = C.split(doc, pos); }
+    for (const ci of [0, 1]) doc.setCellProperties(0, cells[0].para, 0, ci, JSON.stringify({ height: 1500 * 75 }));   // 서식에서 높이를 크게 잡아 둔 칸
+    const re = new HwpDocument(splitRows(doc.exportHwpx()));
+    const s = pageSlots(re, 1).find(x => x.kind === 'cell' && x.text.trim());
+    assert.ok(s, '2쪽으로 이어진 칸');
+    const firstY = () => JSON.parse(re.getPageTextLayout(1)).runs.find(r => r.cellPath).y;
+    const caretY = () => C.rect(re, C.hit(re, 1, s.cellBox.x + 20, s.cellBox.y + 5)).y;
+    assert.ok(firstY() - s.cellBox.y > 100, `가운데: 이어진 글이 칸 위에서 ${firstY() - s.cellBox.y}px 아래`);
+    assert.ok(caretY() - s.cellBox.y > 100, '커서도 같이 아래');
+    TABLE.setVAlign(re, s, 0);
+    assert.ok(firstY() - s.cellBox.y < 5, `위: 칸 맨 위부터 (${firstY() - s.cellBox.y}px)`);
+    assert.ok(caretY() - s.cellBox.y < 5, '칸 맨 위를 누르면 커서도 맨 위');
 });

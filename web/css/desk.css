@@ -2337,3 +2337,18 @@ body.desk-file-dragging #app.dock-float #dock-rail .dock-rail-tab { background: 
 }
 .hwp-pic-bar button:hover { background: var(--accent-soft); color: var(--accent); border-color: var(--accent); }
 .hwp-pic-bar button.danger:hover { background: var(--danger-soft); color: var(--danger); border-color: var(--danger); }
+/* 0.6.116 그림 배치 메뉴 (한글 '본문과의 배치') */
+.hwp-pic-menu {
+    position: absolute; left: 0; top: calc(100% + 4px); z-index: 8; display: grid; gap: 2px; width: 236px; padding: 5px;
+    background: var(--surface); border: 1px solid var(--line-strong); border-radius: 10px;
+    box-shadow: 0 10px 28px rgba(17,24,39,.22); white-space: normal;
+}
+.hwp-pic-bar .hwp-pic-menu button {
+    display: grid; gap: 1px; text-align: left; padding: 5px 8px 5px 24px; position: relative;
+    background: transparent; border: 1px solid transparent; border-radius: 7px; font-weight: 400;
+}
+.hwp-pic-menu button b { font-weight: 700; }
+.hwp-pic-menu button small { color: var(--muted); font-size: 11px; }
+.hwp-pic-bar .hwp-pic-menu button.on { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+.hwp-pic-menu button.on::before { content: '✓'; position: absolute; left: 8px; top: 5px; font-weight: 700; }
+.hwp-pic-menu-note { margin: 4px 4px 2px; font-size: 11px; color: var(--muted); line-height: 1.4; }

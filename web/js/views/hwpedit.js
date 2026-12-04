@@ -85,6 +85,15 @@ function whenText(iso) {
     if (d.toDateString() === y.toDateString()) return `어제 ${hm}`;
     return `${d.getMonth() + 1}월 ${d.getDate()}일 ${hm}`;
 }
+// 한글 '본문과의 배치' 이름 (0.6.116)
+const WRAP_NAMES = [
+    ['char', '글자처럼 취급', '글자 하나처럼 줄 안에 — 글을 쓰면 함께 움직여요'],
+    ['Square', '어울림', '그림 둘레로 글이 비켜 흘러요'],
+    ['TopAndBottom', '자리 차지', '그림 높이만큼 줄을 차지해 글이 위·아래로만'],
+    ['BehindText', '글 뒤로', '글 밑에 깔려요 (배경·도장)'],
+    ['InFrontOfText', '글 앞으로', '글 위에 자유롭게 겹쳐 놓아요'],
+];
+
 const SVG = {
     history: '<path d="M4 10a6 6 0 1 0 2-4.5"/><path d="M3 3v4h4"/><path d="M10 7v3.5l2.5 1.5"/>',
     save: '<path d="M4 3h10l3 3v11H4z"/><path d="M7 3v4h6V3M7 17v-5h7v5"/>',
@@ -103,6 +112,9 @@ const SVG = {
     rowDel: '<rect x="3" y="3" width="14" height="8"/><path d="M3 7h14M7.5 15.5h5"/>',
     colAdd: '<rect x="3" y="3" width="8" height="14"/><path d="M7 3v14M13 10h5M15.5 7.5v5"/>',
     colDel: '<rect x="3" y="3" width="8" height="14"/><path d="M7 3v14M13 10h5"/>',
+    vtop: '<rect x="3" y="3" width="14" height="14" rx="1"/><path d="M6 6.5h8M6 9.5h8"/>',
+    vmid: '<rect x="3" y="3" width="14" height="14" rx="1"/><path d="M6 8.5h8M6 11.5h8"/>',
+    vbot: '<rect x="3" y="3" width="14" height="14" rx="1"/><path d="M6 10.5h8M6 13.5h8"/>',
     merge: '<rect x="3" y="5" width="14" height="10"/><path d="M6 10h8M8 8l-2 2 2 2M12 8l2 2-2 2"/>',
     indent: '<path d="M8 4h9M3 8h14M3 12h14M3 16h14"/><path d="M3 2.5l2.5 1.5L3 5.5"/>',
     outdent: '<path d="M3 4h14M8 8h9M8 12h9M8 16h9"/><path d="M5.5 10.5 3 12l2.5 1.5"/>',
@@ -391,7 +403,10 @@ class Editor {
                 fmt('colAdd', '칸 추가', 'Alt+Insert', s => TABLE.colRight(this.doc, s), { need: needPlain, tip: '고른 칸 오른쪽에 칸 추가 (표 너비는 그대로)' }),
                 fmt('colDel', '칸 지우기', 'Alt+Delete', s => TABLE.deleteCol(this.doc, s), { need: needPlain, tip: '고른 칸이 있는 세로 칸 지우기' }),
                 fmt('merge', '셀 합치기', 'F5 → M', s => TABLE.mergeRight(this.doc, s), { need: needCell, tip: '고른 칸과 오른쪽 칸을 하나로' }),
-                tile('table', '표 만들기', 'Ctrl+M', () => this.tableDialog(), { need: needPara, tip: '고른 본문 줄 끝에 새 표' })),
+                tile('table', '표 만들기', 'Ctrl+M', () => this.tableDialog(), { need: needPara, tip: '고른 본문 줄 끝에 새 표' }),
+                // 0.6.116 선생님 "셀 내부 세로정렬을 위 가운데 아래로 정할 수 있게해"
+                ...[['vtop', '위', 0], ['vmid', '가운데', 1], ['vbot', '아래', 2]].map(([ico, n, v]) =>
+                    fmt(ico, `세로 ${n}`, '', s => TABLE.setVAlign(this.doc, s, v), { need: needCell, tip: `고른 칸 안 글을 칸의 ${n}쪽에 (세로 정렬)`, on: (s, ctx) => ctx.va === v }))),
                 this.tableNote = el('p.hwp-note')),
             grp('사진', '', el('div.hwp-tools',
                 tile('🖼', '사진 넣기', '', () => this.pictureDialog(), { need: needSlot, tip: '고른 본문 줄 끝 또는 고른 표 칸 안에 사진 넣기 (png·jpg·gif·bmp)' }))),
@@ -566,7 +581,7 @@ class Editor {
         let pp = {};
         if (this.doc && s) try { pp = paraProps(this.doc, s); } catch { pp = {}; }
         const merged = !!(this.doc && s && s.table != null && this.merged(s));
-        const ctx = { cp, pp, merged };
+        const ctx = { cp, pp, merged, va: this.doc && s ? TABLE.cellVAlign(this.doc, s) : null };
         this.drawRuler(pp);
         this.drawGrips();
         for (const [btn, need, on] of this.tools) {
@@ -917,11 +932,34 @@ class Editor {
 
     syncPicBar(box, pic) {
         const btn = box?.querySelector('.hwp-pic-mode');
-        if (!btn || !this.doc || !pic || pic.inCell) return;
-        try {
-            const inline = !!PIC.props(this.doc, pic).treatAsChar;
-            btn.textContent = inline ? '자유 이동으로' : '글자처럼 붙이기';
-        } catch { /* 읽기 실패 시 기본 문구 유지 */ }
+        if (!btn || !this.doc || !pic) return;
+        const now = WRAP_NAMES.find(([v]) => v === PIC.wrapOf(this.doc, pic));
+        btn.textContent = `배치: ${now ? now[1] : '고르기'} ▾`;
+    }
+
+    // 그림 배치 메뉴 (한글 '개체 속성 › 본문과의 배치' 와 같은 다섯 가지, 표 칸 안은 셋)
+    picWrapMenu(anchor, pic) {
+        const old = this.pane.querySelector('.hwp-pic-menu');
+        old?.remove();
+        if (old?.dataset.pic === pic.key) return;   // 한 번 더 누르면 닫힘
+        const cur = PIC.wrapOf(this.doc, pic);
+        const can = PIC.wrapChoices(pic);
+        const close = () => { menu.remove(); document.removeEventListener('pointerdown', away, true); };
+        const away = e => { if (!menu.contains(e.target) && e.target !== anchor) close(); };
+        const menu = el('div.hwp-pic-menu', { role: 'menu', dataset: { pic: pic.key } },
+            ...WRAP_NAMES.filter(([v]) => can.includes(v)).map(([v, name, tip]) => el(`button${v === cur ? '.on' : ''}`, {
+                type: 'button', role: 'menuitemradio', 'aria-checked': String(v === cur), title: tip,
+                onclick: e => {
+                    e.stopPropagation(); close();
+                    const r = this.picEdit(p => PIC.setWrap(this.doc, p, v), true);
+                    if (r) toast(`'${name}'(으)로 바꿨어요. Ctrl+Z 로 되돌릴 수 있어요.`, 'ok');
+                },
+            }, el('b', name), el('small', tip))),
+            pic.inCell ? el('p.hwp-pic-menu-note', '표 칸 안에서는 어울림·자리 차지를 아직 못 해요. 칸 밖으로 끌어 내면 다섯 가지 모두 돼요.') : null);
+        menu.addEventListener('pointerdown', e => e.stopPropagation());
+        menu.addEventListener('mousedown', e => e.stopPropagation());
+        anchor.closest('.hwp-pic-bar').append(menu);
+        document.addEventListener('pointerdown', away, true);
     }
 
     markPics() {
@@ -1030,18 +1068,12 @@ class Editor {
             style: `left:${pic.x}px;top:${pic.y}px;width:${pic.w}px;height:${pic.h}px`,
         });
         const bar = el('div.hwp-pic-bar', { style: pic.y < 36 ? `top:${pic.h + 6}px` : '' });
-        if (!pic.inCell) {
-            bar.append(el('button.hwp-pic-mode', {
-                type: 'button',
-                title: '글자처럼 줄에 붙이거나 쪽 위 자유 배치로 바꾸기',
-                onclick: e => {
-                    e.stopPropagation();
-                    const curInline = !!PIC.props(this.doc, pic).treatAsChar;
-                    this.picEdit(p => PIC.setInline(this.doc, p, !curInline), true);
-                    toast(!curInline ? '글자처럼 줄에 붙였어요.' : '자유 이동으로 바꿨어요. 끌어서 옮길 수 있어요.', 'ok');
-                },
-            }, '자유 이동으로'));
-        }
+        // 0.6.116 선생님 "사진 넣는 위치가 너무 제한적이야 원래 한컴 오피스처럼": 한글의 '본문과의 배치' 를 누르면 펼쳐지는 작은 메뉴로
+        bar.append(el('button.hwp-pic-mode', {
+            type: 'button',
+            title: '본문과의 배치 — 글자처럼 취급·어울림·자리 차지·글 뒤로·글 앞으로',
+            onclick: e => { e.stopPropagation(); this.picWrapMenu(e.currentTarget, pic); },
+        }, '배치 ▾'));
         bar.append(el('button.danger', {
             type: 'button',
             title: '이 사진 지우기 (Delete)',
