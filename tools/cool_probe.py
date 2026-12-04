@@ -10,6 +10,7 @@
 - (2026-12-04 첫 원격 점검에서 쿨메신저가 꺼진 뒤) 열려 있던 쓰기 창을 못 닫으면 더 누르지 않고 남은 단계를 건너뜀.
   단계마다 쿨메신저가 아직 켜져 있는지 보고, 꺼졌으면 거기서 멈춤. 시작할 때 쿨메신저 창 모양(번호·종류만)을 적어 둠.
   묻지 않는 점검(--auto)은 쪽지 창이 하나라도 열려 있으면 시작하지 않음(선생님이 쓰던 글일 수 있음).
+  단, 지난 점검이 남긴 창(제목이 '[점검] 보내지 않는 쪽지')은 먼저 [닫기]로 닫음. 점검이 연 창을 못 닫으면 거기서 멈춤.
 
 해 보는 것
 1. 조직도 읽기: 사람 수·단계 수 (접힌 부서 안 사람까지 읽히는지는 선생님이 수를 보고 답함)
@@ -85,6 +86,21 @@ class ProbeUI(coolcompose.ComposeUI):
                         "tree": has(ids["tree"]), "list": has(ids["list"])})
         return out[:20]
 
+    def body_widgets(self, compose):
+        return sum(1 for h in winui.children(compose)
+                   if winui.class_name(h) == self.profile().body_class and winui.is_visible(h))
+
+    def close_with_report(self, h):
+        """[닫기]를 눌러 보고 그 모습을 적음: 쓰기 창이 켜져 있었는지, 주인으로 둔 창 종류, 새로 뜬 창(확인 창인지)."""
+        from desk.coolwin import CONFIRM_OK
+        info = {"enabled": bool(winui.user32.IsWindowEnabled(h)), "busy": self.compose_busy(h),
+                "owned": sorted(winui.class_name(o) for o in winui.top_windows(EXE) if o != h and winui.owner(o) == h)[:5]}
+        before = self.tops()
+        info["closed"] = self.close_compose(h)
+        info["new"] = [{"class": winui.class_name(n), "ok_button": bool(winui.item(n, CONFIRM_OK)),
+                        "asks_close": self._asks_close(n)} for n in list(self.tops() - before)[:5]]
+        return info
+
     def close_other(self, h):
         """쪽지 보기 창 등 쓰는 글이 없는 창 닫기 (쓰기 창이면 [닫기])."""
         if winui.item(h, self.ids["send"]):
@@ -108,6 +124,7 @@ class Probe:
         self.me = self.other = self.memo = None
         self.pre_managers = set()
         self.step_before = set()   # 단계 시작 때 열려 있던 쓰기 창 (정리할 때 이것은 다시 누르지 않음)
+        self.leftover = set()      # 점검이 열었는데 닫지 못한 쓰기 창
         self.halt = None           # 남은 단계를 건너뛰는 까닭
         self.result = {"tool": "cool_diag 메신저", "auto": auto, "made": datetime.now().strftime("%Y-%m-%d %H:%M"),
                        "desk_version": VERSION, "steps": {}}
@@ -116,18 +133,15 @@ class Probe:
     def step(self, key, title, fn):
         self.say(f"\n[{title}]")
         if self.halt:
-            self.result["steps"][key] = {"ok": False, "skip": self.halt}
-            self.say(f"  ⏭ 건너뜀 — {self.halt}")
-            return self.result["steps"][key]
+            return self._skip(key, self.halt)
         try:
             self.step_before = set(self.ui.compose_windows())
         except Exception:
             self.step_before = set()
-        if self.auto and self.step_before:   # 점검이 연 창은 앞 단계에서 닫았으니, 있으면 선생님이 새로 연 창 → 멈춤
+        teacher = self.step_before - self.leftover   # 점검이 못 닫은 창(leftover)이 아닌 창 = 선생님이 연 창
+        if self.auto and teacher:
             self.halt = "점검 중에 선생님 쪽지 창이 열려 멈춤"
-            self.result["steps"][key] = {"ok": False, "skip": self.halt}
-            self.say(f"  ⏭ 건너뜀 — {self.halt}")
-            return self.result["steps"][key]
+            return self._skip(key, self.halt)
         try:
             info = fn() or {}
             info.setdefault("ok", True)
@@ -135,8 +149,20 @@ class Probe:
             info = {"ok": False, "stop": str(e)[:200]}
         except Exception as e:   # 예상 못 한 오류는 종류만
             info = {"ok": False, "error": type(e).__name__}
-        finally:
-            self.tidy()
+        if "본문" in (info.get("stop") or ""):
+            info["web_error"] = winui.WEB_ERROR if hasattr(winui, "WEB_ERROR") else None
+            info["body_widgets"] = self._body_widgets()
+        closing = self.tidy()
+        if closing:
+            info["closing"] = closing
+        try:
+            left = set(self.ui.compose_windows()) - teacher
+        except Exception:
+            left = set()
+        if left:   # 점검이 연 창을 닫지 못함 → 더 누르지 않음
+            self.leftover |= left
+            info["left_open"] = len(left)
+            self.halt = "점검이 연 쪽지 창을 닫지 못해 멈춤"
         if "닫지 못했습니다" in (info.get("stop") or ""):
             self.halt = "열려 있던 쪽지 창을 닫지 못해 더 누르지 않고 멈춤"
         try:
@@ -147,7 +173,22 @@ class Probe:
         self.result["steps"][key] = info
         self.say("  " + ("✅ 됨" if info["ok"] else "❌ " + (info.get("stop") or info.get("error") or "안 됨"))
                  + (f" — {info['skip']}" if info.get("skip") else ""))
+        if info.get("left_open"):
+            self.say("  ⚠ 점검이 연 쪽지 창이 PC 에 남아 있습니다. [보내기]를 누르지 말고 [닫기]로 닫아 주세요.")
         return info
+
+    def _skip(self, key, why):
+        self.result["steps"][key] = {"ok": False, "skip": why}
+        self.say(f"  ⏭ 건너뜀 — {why}")
+        return self.result["steps"][key]
+
+    def _body_widgets(self):
+        """이번 단계에 열린 쓰기 창의 보이는 본문(크롬) 칸 수."""
+        try:
+            new = [h for h in self.ui.compose_windows() if h not in self.step_before]
+            return self.ui.body_widgets(new[0]) if new else None
+        except Exception:
+            return None
 
     def yes(self, prompt):
         if self.auto:   # 묻지 않는 점검: 해 보기는 함
@@ -167,16 +208,18 @@ class Probe:
 
     def tidy(self):
         """이번 단계에서 열린 쓰기 창은 [닫기]로 (보내지 않음), 점검 중에 열린 메시지관리함도 닫음 (먼저 열려 있던 것은 그대로).
-        단계 시작 때 이미 있던 창은 fill 이 한 번 닫아 보므로 여기서 또 누르지 않음."""
+        단계 시작 때 이미 있던 창은 fill 이 한 번 닫아 보므로 여기서 또 누르지 않음. 쓰기 창을 닫은 모습을 돌려줌(글자 없음)."""
+        report = []
         try:
             for h in self.ui.compose_windows():
                 if h not in self.step_before:
-                    self.ui.close_compose(h)
+                    report.append(self.ui.close_with_report(h))
             for h in self.ui.managers():
                 if h not in self.pre_managers:
                     self.ui.close_manager(h)
-        except Exception:   # 정리하다 멈춰도 점검 결과는 남김
-            pass
+        except Exception as e:   # 정리하다 멈춰도 점검 결과는 남김
+            report.append({"error": type(e).__name__})
+        return report
 
     def pick(self, prompt, skip=None):
         """이름을 물어 조직도에서 한 사람 (동명이인이면 몇 번째인지 물음). 이름은 파일에 적지 않음.
@@ -329,6 +372,13 @@ class Probe:
         if not self.yes("시작하면 지금 열려 있는 쿨메신저 쪽지 쓰기 창은 닫힙니다(쓰던 글은 버려짐). 계속할까요?"):
             self.say("그만두었습니다. 바뀐 것은 없습니다.")
             return 1
+        try:   # 지난 점검이 남긴 창(제목이 점검용 그대로)만 먼저 닫음. 선생님 창은 건드리지 않음
+            old = [h for h in self.ui.compose_windows() if self.ui.title_text(h) == TITLE]
+            if old:
+                self.step_before = set()
+                self.result["closed_old_probe_windows"] = [self.ui.close_with_report(h) for h in old]
+        except Exception as e:
+            self.result["closed_old_probe_windows"] = type(e).__name__
         if self.auto and self.ui.compose_windows():   # 선생님이 쓰던 쪽지일 수 있음 → 묻지 않는 점검은 시작하지 않음
             self.result["stopped"] = "쿨메신저 쪽지 창이 열려 있어 시작하지 않음"
             self.say("쿨메신저 쪽지 창이 열려 있어 점검을 시작하지 않았습니다(쓰던 글일 수 있음). 쪽지 창을 모두 닫은 뒤 다시 실행해 주세요.")

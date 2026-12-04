@@ -1,5 +1,7 @@
 """창을 앞으로 가져오지 않고 보내는 글자 신호 (0.6.110). 윈도우가 아니어도 도는 부분만."""
+import contextlib
 import unittest
+from unittest import mock
 
 from desk import winui
 
@@ -33,6 +35,42 @@ class KeyMessageTests(unittest.TestCase):
 
     def test_lparam_packs_client_point(self):
         self.assertEqual(winui._lparam(5, 3), (3 << 16) | 5)
+
+
+class WebFocusRetryTests(unittest.TestCase):
+    """본문 커서 넣기(0.6.115, 학교 PC 두 번째 점검에서 '글 넣을 자리를 잡지 못함'): 거절되면 기다리는 동안 다시, 까닭을 남김."""
+
+    def run_focus(self, hrs, doc=True, wait=1.0):
+        calls = iter(hrs)
+
+        class Doc:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *a):
+                return False
+
+            def take_focus_hr(self):
+                return next(calls)
+
+        with contextlib.ExitStack() as st:
+            st.enter_context(mock.patch.object(winui, "need_windows", lambda: None))
+            st.enter_context(mock.patch.object(winui, "_ComThread", contextlib.nullcontext))
+            st.enter_context(mock.patch.object(winui, "_acc_window", lambda h: Doc()))
+            st.enter_context(mock.patch.object(winui, "_find_editor", lambda root: Doc() if doc else None))
+            st.enter_context(mock.patch.object(winui.time, "sleep", lambda s: None))
+            return winui.web_focus(1, wait=wait)
+
+    def test_retries_until_accepted(self):
+        self.assertTrue(self.run_focus([-2147467259, -2147467259, 0]))
+
+    def test_reason_when_refused(self):
+        self.assertFalse(self.run_focus([-2147467259] * 100000, wait=0.05))
+        self.assertIn("거절", winui.WEB_ERROR)
+
+    def test_reason_when_no_document(self):
+        self.assertFalse(self.run_focus([], doc=False, wait=0.05))
+        self.assertEqual(winui.WEB_ERROR, "본문 문서를 찾지 못함")
 
 
 if __name__ == "__main__":

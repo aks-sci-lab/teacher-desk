@@ -226,10 +226,11 @@ class WinUI:
 
     def compose_busy(self, compose):
         """선생님이 그 쪽지 창에서 무엇을 하는 중인지 (2026-12-04 학교 PC: 쓰기 창 위에 파일 고르기 창이 떠 있었음).
-        파일 고르기·확인 창 같은 것이 떠 있으면 쓰기 창이 잠기거나(꺼짐) 그 창을 주인으로 둔 창이 보임 → 이때는 손대지 않음."""
+        파일 고르기·확인 창 같은 것이 떠 있으면 쓰기 창이 잠기거나(꺼짐) 그 창을 주인으로 둔 대화상자가 보임 → 이때는 손대지 않음."""
         if not winui.user32.IsWindowEnabled(compose):
             return True
-        return any(winui.owner(h) == compose for h in winui.top_windows(EXE) if h != compose)
+        return any(winui.owner(h) == compose and winui.class_name(h) == "#32770"   # 그림자·풍선 도움말 창은 빼고 대화상자만
+                   for h in winui.top_windows(EXE) if h != compose)
 
     def people(self, main):
         """조직도의 사람 [(핸들, 글, 부서 글)] — 아래 항목이 없는 것을 사람으로 봄."""

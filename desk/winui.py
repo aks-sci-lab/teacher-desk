@@ -836,7 +836,10 @@ class _Acc:
         return role
 
     def take_focus(self):
-        return _com(self.ptr, 21, ctypes.c_long, VARIANT)(SELFLAG_TAKEFOCUS, _self()) == 0
+        return self.take_focus_hr() == 0
+
+    def take_focus_hr(self):
+        return _com(self.ptr, 21, ctypes.c_long, VARIANT)(SELFLAG_TAKEFOCUS, _self())
 
     def children(self):
         """자식 객체들 [_Acc] (글자 조각처럼 객체가 아닌 자식은 뺌). 부르는 쪽이 close."""
@@ -903,28 +906,50 @@ class _ComThread:
             ctypes.windll.ole32.CoUninitialize()
 
 
-def _with_editor(hwnd, work, wait):
-    """크롬 편집기 창(hwnd)의 본문 문서로 work(문서) 를 함. 접근성 정보는 처음 부르면 조금 뒤에 생겨서 wait 초까지 다시 봄."""
+WEB_ERROR = ""   # 마지막 web_focus 가 안 된 까닭 (점검 도구가 적음, 글자 없음)
+
+
+def _with_editor(hwnd, work, wait, again=None):
+    """크롬 편집기 창(hwnd)의 본문 문서로 work(문서) 를 함. 접근성 정보는 처음 부르면 조금 뒤에 생겨서 wait 초까지 다시 봄.
+    again(결과) 가 참이면 그 결과도 '아직 안 됨'으로 보고 다시 해 봄 (0.6.115: 커서 넣기가 처음엔 거절될 때)."""
+    global WEB_ERROR
     need_windows()
     end = time.monotonic() + wait
     with _ComThread():
         while True:
             root = _acc_window(hwnd)
+            got = None
             if root:
                 with root:
                     doc = _find_editor(root)
                 if doc:
                     with doc:
-                        return work(doc)
+                        got = work(doc)
+                    if again is None or not again(got):
+                        return got
+                else:
+                    WEB_ERROR = "본문 문서를 찾지 못함"
+            else:
+                WEB_ERROR = "본문 칸 접근성 정보 없음"
             if time.monotonic() >= end:
-                return None
+                return got if again is not None else None
             time.sleep(0.5)
 
 
 def web_focus(hwnd, wait=20.0):
     """크롬 편집기 본문 안에 입력 자리(커서)를 넣음 — 화면 맨 앞 창은 그대로. 됐으면 True.
-    쿨메신저를 켠 뒤 처음 부를 때는 크롬이 접근성 정보를 만드느라 몇 초(학교 PC 6초 넘게) 걸리고, 그 뒤로는 바로 됨."""
-    return bool(_with_editor(hwnd, lambda doc: doc.take_focus(), wait))
+    쿨메신저를 켠 뒤 처음 부를 때는 크롬이 접근성 정보를 만드느라 몇 초(학교 PC 6초 넘게) 걸리고, 그 뒤로는 바로 됨.
+    0.6.115: 커서 넣기를 거절하면(HRESULT ≠ 0) 기다리는 동안 다시 해 보고, 끝내 안 되면 까닭을 WEB_ERROR 에 남김."""
+    global WEB_ERROR
+    WEB_ERROR = ""
+
+    def refused(hr):
+        global WEB_ERROR
+        if hr is not None and hr != 0:
+            WEB_ERROR = f"커서 넣기 거절 hr=0x{hr & 0xFFFFFFFF:08x}"
+            return True
+        return False
+    return _with_editor(hwnd, lambda doc: doc.take_focus_hr(), wait, again=refused) == 0
 
 
 def web_text(hwnd, wait=3.0):

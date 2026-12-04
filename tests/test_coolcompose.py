@@ -124,6 +124,12 @@ class FakeComposeUI(FakeAttachUI):
         self.top.discard(h)
         return True
 
+    def body_widgets(self, compose):
+        return 1
+
+    def close_with_report(self, h):
+        return {"closed": self.close_compose(h)}
+
     def window_shapes(self):
         return [{"class": "#32770", "compose": True} for _ in self.open]
 
@@ -450,6 +456,37 @@ class ProbeTests(unittest.TestCase):
         self.assertEqual(ui.calls.count(("close", 99)), 1)
         self.assertEqual(ui.sent, [])
         self.assertIsInstance(probe.result["windows_at_start"], list)
+
+    def test_own_window_left_open_is_not_called_teachers(self):
+        """본문에서 멈추고 점검이 연 창을 못 닫으면: '점검이 연 창'으로 적고 멈춤 (2026-12-04 두 번째 점검)."""
+        ui = FakeComposeUI()
+        ui.fail.add("close")
+
+        def no_body(compose, body):   # 실제 WinUI.paste_body 가 커서를 못 넣을 때와 같은 멈춤
+            raise coolsend.SendError("쪽지 창의 본문 칸에 글 넣을 자리를 잡지 못해 보내지 않았습니다.", left_open=True)
+        ui.paste_body = no_body
+        said = []
+        probe = self.mod.Probe(ui=ui, root=self.tmp.name, ask=lambda q: self.fail("물으면 안 됨"), say=said.append,
+                               wait=0, auto=True)
+        self.assertEqual(probe.run(), 0)
+        steps = probe.result["steps"]
+        self.assertIn("본문", steps["compose"]["stop"])
+        self.assertEqual(steps["compose"]["left_open"], 1)
+        self.assertEqual(steps["compose"]["body_widgets"], 1)
+        for key in ("second", "reply", "show"):
+            self.assertEqual(steps[key]["skip"], "점검이 연 쪽지 창을 닫지 못해 멈춤")
+        self.assertTrue(any("[보내기]를 누르지 말고" in line for line in said))
+        self.assertEqual(ui.sent, [])
+
+    def test_closes_old_probe_window_first(self):
+        ui = FakeComposeUI()
+        ui.open.append(98)
+        ui.titles[98] = self.mod.TITLE
+        probe = self.mod.Probe(ui=ui, root=self.tmp.name, ask=lambda q: self.fail("물으면 안 됨"), say=lambda t: None,
+                               wait=0, auto=True)
+        self.assertEqual(probe.run(), 0)
+        self.assertIn(("close", 98), ui.calls)
+        self.assertTrue(all(s["ok"] for s in probe.result["steps"].values()), probe.result["steps"])
 
     def test_auto_does_not_start_with_open_window(self):
         ui = FakeComposeUI()
