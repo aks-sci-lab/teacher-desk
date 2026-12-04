@@ -80,3 +80,8 @@
 - `searchAllText(q, cs, true)` 결과 중 표 칸은 `cellContext {parentPara, ctrlIdx, cellIdx, cellPara}` → 커서 자리 `{para: parentPara, cell: {pp: parentPara, path: [{controlIndex, cellIndex, cellParaIndex}]}}` (`textops.matchRange`).
 - `replaceText` 는 본문만. 표 칸은 `S.deleteSelection` + `C.insert`.
 - `insertPageBreak` 는 `{paraIdx, charOffset}` = 새 쪽 첫 자리. 쪽 수는 남은 글이 짧으면 그대로일 수 있음(Playwright 에서 쪽 수로 확인하지 말 것).
+
+## 0.6.136 표 칸 그림
+- `insertPictureInCell` 은 '어울림'(떠 있는 그림)으로 넣음 → 큰 칸에선 다음 쪽 칸 맨 위로 튐. 넣자마자 `treatAsChar:true`.
+- 한컴에서 만든 hwp 서식은 그림을 글자처럼으로 바꿔도 그 문단 줄 높이를 엔진이 다시 안 잼(칸이 안 늘고 그림이 잘림). 가짜 hwpx 로는 재현 안 됨 → 빈칸 넣었다 지우기(`reflowCellPara`). 진짜 서식으로 꼭 확인.
+- 글자처럼 그림이 줄 글 뒤에 붙으면 엔진이 다음 줄로 안 넘겨 칸 밖이 잘림 → 큰 그림은 문단을 나눠 제 줄에.
