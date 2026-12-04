@@ -168,6 +168,18 @@ body:has(#mpop:not([hidden])) #mnotify { visibility: hidden; }
     #mpop.msgr { inset: 0 !important; width: auto; max-height: none !important; border-radius: 0; z-index: 46; }
 }
 
+/* 책갈피 (msgdock.js): 접힌 띠 옆에 안 읽은 쪽지 보낸 사람 이름, 세로 글씨로 띠에서 조금 튀어나옴. 누르면 그 쪽지 창 */
+#mdock-marks { position: fixed; left: 0; z-index: 36; display: flex; flex-direction: column; gap: 6px; width: calc(var(--rail-w) + 8px); }
+body:has(#mdock.slid) #mdock-marks, #mdock-marks:empty { display: none; }
+.mdock-mark { writing-mode: vertical-rl; text-orientation: upright; width: 100%; padding: 8px 0; border: 1px solid var(--accent); border-left: 0;
+    border-radius: 0 8px 8px 0; background: var(--surface); color: var(--accent); font: inherit; font-size: var(--t-sm); font-weight: 800;
+    letter-spacing: .04em; cursor: pointer; box-shadow: 2px 2px 6px rgba(16, 24, 40, .14); transition: transform .12s, background .12s; }
+.mdock-mark:hover, .mdock-mark:focus-visible { background: var(--accent); color: var(--accent-ink); transform: translateX(3px); outline: none; }
+.mdock-mark-n { display: inline-block; margin-top: 4px; min-width: 16px; padding: 2px 0; border-radius: 999px; background: var(--danger); color: #fff;
+    font-size: 11px; line-height: 1.2; writing-mode: horizontal-tb; text-align: center; }
+.mdock-mark.more { writing-mode: horizontal-tb; padding: 6px 0; color: var(--muted); border-color: var(--line-strong, var(--line)); font-weight: 700; }
+@media (max-width: 760px) { #mdock-marks { display: none; } }
+
 /* ---------- 0.6.138 새 쪽지 알림 카드 (msgnotify.js): 왼쪽 아래, 메신저 띠 옆 ---------- */
 #mnotify { position: fixed; left: calc(var(--rail-w) + 12px); bottom: 14px; z-index: 50; display: flex; flex-direction: column; gap: 8px;
     width: min(340px, calc(100vw - 60px)); pointer-events: none; }

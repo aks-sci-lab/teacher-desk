@@ -4,7 +4,8 @@
 const NARROW = '(max-width: 760px)';
 const FORM = 'button, input, textarea, select, a, label';
 
-export function floatNote(box, { key, handle = '.mcol-head', margin = 8 } = {}) {
+// defaultPos(): 옮긴 적이 없을 때 처음 자리 {x, y?} (y 가 없으면 위쪽 메뉴 바로 아래). 없으면 CSS 가 정한 곳
+export function floatNote(box, { key, handle = '.mcol-head', margin = 8, defaultPos = null } = {}) {
     let pos = load();
     function load() {
         try {
@@ -19,10 +20,11 @@ export function floatNote(box, { key, handle = '.mcol-head', margin = 8 } = {}) 
     const topLimit = () => Math.round(document.getElementById('topbar')?.getBoundingClientRect().bottom || 0) + margin;
     function place() {
         if (box.hidden) return;
-        if (!pos || narrow()) { box.style.left = box.style.top = box.style.maxHeight = ''; return; }
+        const at = pos || defaultPos?.();
+        if (!at || narrow()) { box.style.left = box.style.top = box.style.maxHeight = ''; return; }
         const w = box.offsetWidth || 400;
-        const x = Math.min(Math.max(pos.x, margin), Math.max(margin, window.innerWidth - w - margin));
-        const y = Math.min(Math.max(pos.y, topLimit()), Math.max(topLimit(), window.innerHeight - 140));
+        const x = Math.min(Math.max(at.x, margin), Math.max(margin, window.innerWidth - w - margin));
+        const y = Math.min(Math.max(at.y ?? 0, topLimit()), Math.max(topLimit(), window.innerHeight - 140));
         box.style.left = `${Math.round(x)}px`;
         box.style.top = `${Math.round(y)}px`;
         box.style.maxHeight = `${Math.round(window.innerHeight - y - margin)}px`;

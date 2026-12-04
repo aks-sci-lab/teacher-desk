@@ -1,7 +1,7 @@
 // 0.6.138 새 쪽지 알림: 지난번보다 새로 온 안 읽은 쪽지만 고름 (web/js/memo-new.js)
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { pickFresh } from '../web/js/memo-new.js';
+import { pickFresh, unreadMarks } from '../web/js/memo-new.js';
 
 const memos = [
     { id: 12, status: 'new', title: '회의 장소 바뀜' },
@@ -30,4 +30,19 @@ test('이미 읽은 새 쪽지는 알리지 않음 · 목록이 비어도 기준
     assert.equal(r.max, 12);
     assert.equal(r.unread, 0);
     assert.equal(pickFresh(undefined, null).max, 0);
+});
+
+test('책갈피: 안 읽은 받은 쪽지를 보낸 사람마다 하나로, 새것부터 · 이름 없으면 ?', () => {
+    const list = [
+        { id: 3, status: 'new', title: '회의', who: { name: ' 김가온 ' } },
+        { id: 5, status: 'read', title: '읽음', who: { name: '이하늘' } },
+        { id: 8, status: 'new', title: '동의서', who: { name: '이하늘' } },
+        { id: 6, status: 'new', title: '급식', who: { name: '김가온' } },
+        { id: 9, status: 'new', title: '보낸 사람 모름' },
+    ];
+    const r = unreadMarks(list);
+    assert.deepEqual(r.map(x => [x.who, x.n, x.id]), [['?', 1, 9], ['이하늘', 1, 8], ['김가온', 2, 6]]);
+    assert.equal(r[2].title, '급식');   // 그 사람의 가장 새 쪽지부터 엶
+    assert.equal(r[1].m, list[2]);
+    assert.deepEqual(unreadMarks(null), []);
 });

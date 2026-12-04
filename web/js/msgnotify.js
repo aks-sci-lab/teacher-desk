@@ -58,7 +58,7 @@ const check = guarded(async () => {
     const memos = await api.get('/api/items?source=cool&status=active&memo=1');
     const { fresh, unread, max } = pickFresh(memos, seen);
     seen = max;
-    msgDock.setBadge(unread);
+    msgDock.setUnread(memos);   // 띠의 숫자·보낸 사람 책갈피 (unread 는 숫자만)
     if (fresh.length && !messengerOnScreen()) showFresh(fresh);
 });
 

@@ -4,8 +4,10 @@
 // - 📌 고정하면 늘 붙어 있고 화면이 옆으로 비킴 (화면 배치 msgPinned 에 저장). 24인치는 펼치면 화면이 비키고, 노트북은 위에 겹침
 // - 칸 안 내용은 views/messenger.js 가 그림: 위 [💬 쪽지 | 👥 조직도] 바꿔 보기, 쪽지를 누르면 칸 옆 팝업(쪽지·첨부·답장 칸)
 //   (선생님 2026-12-04 "왼쪽 칸에 조직도와 메세지를 전환 … 메시지 클릭하면 팝업으로 해당 메세지 및 첨부파일")
-// - 띠의 숫자 = 아직 열어 보지 않은 받은 쪽지 수
-import { el } from './ui.js';
+// - 띠의 숫자 = 아직 열어 보지 않은 받은 쪽지 수. 그 아래 보낸 사람 이름 책갈피(선생님 "보낸사람 정도만 책갈피처럼", 한 사람에 하나),
+//   누르면 칸을 펼치지 않고 그 쪽지만 작은 쪽지 창으로
+import { el, clear } from './ui.js';
+import { unreadMarks } from './memo-new.js';
 import { getLayout, setLayout, on } from './shell.js';
 import { slidePanel } from './slidepanel.js';
 
@@ -20,18 +22,48 @@ const body = el('div.mdock-body');
 panel.append(head, body);
 app.append(rail, panel);
 
-let handlers = { onShow() {}, onHide() {}, newMemo() {}, big() {} };
+let handlers = { onShow() {}, onHide() {}, newMemo() {}, big() {}, openMemo() {} };
+
+// ---- 책갈피: 접힌 띠 옆에 안 읽은 쪽지 보낸 사람 (띠 밖에 두어 마우스를 올려도 칸이 펼쳐지지 않음) ----
+const marks = el('div#mdock-marks');
+document.body.append(marks);
+let lastMarks = [];
+function drawMarks() {
+    const list = lastMarks;
+    const tab = rail.querySelector('.dock-rail-tab')?.getBoundingClientRect();
+    marks.style.top = `${Math.round((tab?.bottom || window.innerHeight / 2) + 10)}px`;
+    const more = el('button.mdock-mark.more', { type: 'button', title: '안 읽은 쪽지 더 보기 (메신저 펼치기)',
+        onclick: () => open() });
+    // 한 사람이 여러 개 보냈으면 이름 하나 + 개수, 누르면 그 사람의 가장 새 쪽지부터 (읽으면 다음 것)
+    const items = list.map(x => {
+        const tip = `${x.who} — ${x.title}${x.n > 1 ? ` 외 ${x.n - 1}개` : ''} (누르면 이 쪽지만 작은 창으로)`;
+        return el('button.mdock-mark', { type: 'button', title: tip, 'aria-label': `안 읽은 쪽지: ${tip}`, onclick: () => handlers.openMemo(x.m) },
+            x.who.length > 4 ? x.who.slice(0, 4) + '…' : x.who, x.n > 1 ? el('span.mdock-mark-n', String(x.n)) : null);
+    });
+    clear(marks, ...items);
+    // 화면 아래로 넘치면 오래된 것부터 빼고 맨 끝에 '+N' (누르면 칸을 펼침)
+    const over = () => marks.getBoundingClientRect().bottom > window.innerHeight - 10;
+    let hidden = 0;
+    if (!marks.childElementCount || !over()) return;
+    marks.append(more);
+    while (marks.childElementCount > 1 && over()) {
+        marks.children[marks.childElementCount - 2].remove();
+        hidden += 1;
+    }
+    more.textContent = `+${hidden}`;
+}
+window.addEventListener('resize', () => drawMarks());
+
 const pinned = () => !!getLayout().msgPinned;
 const slide = slidePanel({
     name: 'msg', app, panel, rail, slidClass: 'mdock-slid',
     floating: () => !pinned(),
-    // 쓰는 중이면 저절로 닫지 않음 (쓰는 칸은 칸 옆 팝업 #mpop 에 있음)
-    stayOpen: () => [...document.querySelectorAll('#mdock .mc-body, #mpop .mc-body')].some(t => t.value.trim())
-        || !!document.querySelector('#mdock .mc-files .md-file, #mpop .mc-files .md-file'),
+    // 칸 안에서 쓰는 중이면 저절로 닫지 않음 (쪽지 창 #mpop 은 칸과 따로 떠 있어 칸이 접혀도 그대로)
+    stayOpen: () => [...panel.querySelectorAll('.mc-body')].some(t => t.value.trim()) || !!panel.querySelector('.mc-files .md-file'),
     ignore: '#mpop, .modal-back, .sr-pop, #find, #toasts, #mnotify, #dw-strip, #drop-bar, .ctx-menu',
     // 쪽지를 보다가(칸을 눌러 쓰는 중) 떠 있는 문서 창(첨부 등)을 눌러도 칸·팝업은 그대로
     keepOnClick: (t, engaged) => engaged && !!t.closest?.('#dw-layer'),
-    onShown: v => { if (v) handlers.onShow(); else if (!pinned()) handlers.onHide(); },
+    onShown: v => { if (v) handlers.onShow(); else { if (!pinned()) handlers.onHide(); drawMarks(); } },
 });
 
 function open({ hover = false } = {}) {
@@ -66,10 +98,11 @@ function syncPin() {
     pinBtn.setAttribute('aria-pressed', String(on));
     pinBtn.title = on ? '고정 풀기: 왼쪽 끝에 마우스를 올리면 밀려나오는 칸으로' : '고정: 왼쪽에 늘 붙여 두기';
     if (on) handlers.onShow();
-    else if (!slide.isShown()) handlers.onHide();
+    else if (!slide.isShown()) { handlers.onHide(); drawMarks(); }
 }
 on('layout', syncPin);
 syncPin();
+
 
 export const msgDock = {
     panel, body, rail,
@@ -78,9 +111,13 @@ export const msgDock = {
     isShown: () => pinned() || slide.isShown(),
     engage: () => slide.engage(),
     setHandlers(h) { handlers = { ...handlers, ...h }; if (pinned()) handlers.onShow(); },
-    setBadge(n) {
+    // 받은 쪽지 목록 → 띠의 숫자 + 보낸 사람 책갈피
+    setUnread(memos) {
+        lastMarks = unreadMarks(memos);
+        const n = lastMarks.reduce((a, x) => a + x.n, 0);   // 쪽지 수 (책갈피는 사람 수)
         badge.hidden = !n;
         badge.textContent = n > 99 ? '99+' : String(n || '');
         rail.title = n ? `💬 메신저 — 안 읽은 쪽지 ${n}개` : '💬 메신저 — 마우스를 올려 두거나 누르면 열림, 파일을 끌어 놓으면 새 쪽지에 붙음';
+        drawMarks();
     },
 };

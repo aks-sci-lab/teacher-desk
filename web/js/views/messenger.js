@@ -188,7 +188,7 @@ async function loadMemos() {
 
 // 왼쪽 💬 띠의 숫자: 아직 열어 보지 않은 받은 쪽지 (msgnotify.js 도 새 쪽지가 오면 고침)
 function showUnread() {
-    if (state.box === 'cool') msgDock.setBadge(state.memos.filter(m => m.status === 'new').length);
+    if (state.box === 'cool') msgDock.setUnread(state.memos);   // 숫자 + 보낸 사람 책갈피
 }
 
 function seg(options, value, onPick) {
@@ -356,7 +356,10 @@ function renderWrite(box) {
 const pop = el('aside#mpop.msgr.pop', { role: 'dialog', 'aria-label': '쪽지 — 위 머리를 끌어 옮김', hidden: true,
     onpointerdown: () => { msgDock.engage(); pop.classList.remove('behind'); } });
 document.body.append(pop);
-const note = floatNote(pop, { key: 'td-mpop-pos' });
+// 처음 자리: 💬 칸이 펼쳐져 있으면 칸 옆, 접혀 있으면(책갈피로 연 쪽지) 띠 옆
+// (칸은 밀려나오는 중일 수 있어 화면 위 자리 대신 칸 너비로 셈 — 칸은 늘 왼쪽 끝에 붙음)
+const note = floatNote(pop, { key: 'td-mpop-pos', defaultPos: () => ({
+    x: Math.round(msgDock.isShown() ? msgDock.panel.offsetWidth + 10 : msgDock.rail.getBoundingClientRect().right + 10) }) });
 // 떠 있는 문서 창(첨부 열기 등)과 겹치면 마지막에 누른 쪽이 앞으로 (팝업은 문서 창 층 바로 아래·위를 오감)
 document.addEventListener('pointerdown', e => { if (!pop.hidden && e.target.closest?.('#dw-layer .dw')) pop.classList.add('behind'); }, true);
 
@@ -424,6 +427,19 @@ export async function showMemo(it, { reply = false } = {}) {
     if (reply) setTimeout(() => detailEl()?.querySelector('.mc-body')?.focus(), 400);
 }
 
+// 💬 띠의 책갈피(보낸 사람)를 누르면: 칸은 접힌 채 그 쪽지만 작은 쪽지 창으로 (크게 보는 중이면 큰 화면에서)
+export async function openMemoNote(it) {
+    if (messengerVisible() && root.parentElement !== msgDock.body) return showMemo(it);
+    if (root.parentElement !== msgDock.body) mount(msgDock.body);   // 접힌 칸 안에 그려 두어야 한 칸 모양 + 쪽지 창
+    await ensureLoaded();
+    if (state.box !== 'cool' || !state.memos.some(x => x.id === it.id)) {
+        if (state.box !== 'cool') state.box = 'cool'; else state.status = 'all';
+        await loadMemos();
+        render();
+    }
+    pickMemo(it.id);
+}
+
 // ---- 한 화면 (왼쪽 💬 칸 ↔ 크게 보기 사이로 옮겨 씀) ----
 const root = el('div.msgr');
 let loading = null;
@@ -480,7 +496,8 @@ msgDock.setHandlers({
         away.remove();
         mount(msgDock.body);
     },
-    onHide() { if (root.parentElement === msgDock.body) closePop(); },   // 칸이 접히면 옆 팝업도 (쓰던 글은 남음)
+    // 쪽지 창은 칸과 따로 떠 있음 (선생님 "진짜 쪽지처럼 플로팅"): 칸이 접혀도 ✕·Esc 로 닫을 때까지 그대로
+    openMemo: m => guarded(openMemoNote)(m),
     newMemo() { startWrite([]); showHere(); },
     big: () => showView('messenger'),
 });
