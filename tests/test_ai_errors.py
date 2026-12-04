@@ -124,7 +124,7 @@ class BatchSafetyTests(unittest.TestCase):
     def run_job(self, fn, **kw):
         with mock.patch.object(ai, "summarize_item", fn):
             self.job.start_index(with_ai=True, **kw)
-            self.job.thread.join(10)
+            self.job.thread.join(120)   # 윈도우 CI 가 붐빌 때 10초를 넘겨 다음 시작이 '진행 중' 오류가 났음
         return self.job.status()
 
     def test_stops_after_two_same_fatal_errors(self):
@@ -207,7 +207,7 @@ class PaidConfirmTests(unittest.TestCase):
         with mock.patch.object(ai, "summarize_item", lambda *a, **k: "한 줄 요약: 가짜"), \
                 mock.patch.object(ai, "check_local"):
             self.job.start_index(with_ai=True, **kw)
-            self.job.thread.join(10)
+            self.job.thread.join(120)   # 윈도우 CI 가 붐빌 때 10초를 넘겨 다음 시작이 '진행 중' 오류가 났음
         return self.job.status()
 
     def test_confirm_only_for_paid_api_above_30(self):
@@ -229,7 +229,7 @@ class PaidConfirmTests(unittest.TestCase):
         self.assertEqual(st["result"]["summarized"], 31)
         self.assertEqual(folderdoc.pending_summaries(self.env.db, self.folder), 0)   # 다 요약하면 다시 묻지 않음
         self.job.start_index(with_ai=False)                   # AI 없이 읽기만은 묻지 않음
-        self.job.thread.join(10)
+        self.job.thread.join(120)   # 윈도우 CI 가 붐빌 때 10초를 넘겨 다음 시작이 '진행 중' 오류가 났음
 
     def test_thirty_files_do_not_ask(self):
         make_files(self.folder, 30)
