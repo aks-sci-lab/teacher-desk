@@ -421,7 +421,7 @@ export function renderTidy(box, opts = {}) {
     const draw = () => {
         drawHead();
         if (!info) { clear(body, el('p.muted', '불러오는 중…')); return; }
-        if (!info.folder) { clear(body, el('div.empty', "먼저 위 '📁 폴더와 태그' 에서 업무 폴더를 고르세요")); return; }
+        if (!info.folder) { clear(body, el('div.empty', "먼저 위 '📁 폴더' 에서 업무 폴더를 고르세요")); return; }
         const parts = section === 'versions' ? drawVersions() : section === 'source' ? drawSource()
             : section === 'folder' ? drawFolder() : section === 'dups' ? drawDups() : section === 'quar' ? drawQuar() : section === 'rules' ? (rulesView ||= drawRules())
             : section === 'split' ? (split ||= splitPanel(() => refreshInfo())) : drawAuto();

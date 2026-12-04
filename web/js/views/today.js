@@ -300,9 +300,29 @@ function mergeAi(blocks) {
     return parsed ? [...byCls.values()] : [];
 }
 
+// AI 요약의 '다가오는 행사·회의' 칸에 끼우는 직접 넣은 일정 한 줄 (📌, 누르면 달력, 끌어서 꼭 할 일로)
+function mineRow(r) {
+    const e = r.ev;
+    const dd = dday(r.when);
+    const li = el('li.ai-row.ai-mine',
+        el('span.ai-when', r.when, dd && el('span.ai-dday', { className: `ai-dday ${dd.cls}` }, dd.label)),
+        el('span.ai-txt', el('span.ai-pin', { title: '직접 넣은 일정 (텔레그램·달력)' }, '📌'),
+            el('a', { href: '#', title: '달력에서 보기', onclick: ev => { ev.preventDefault(); openCalendar(); } }, e.text)));
+    return movable(li, { text: e.text, date: e.date, time: e.time || null, item_id: null, event_id: e.id, origin: 'event' });
+}
+
 function aiText(blocks, hiddenList = [], opts = {}) {
     const sections = mergeAi(blocks);
     if (!sections.length) return el('div.ai-text', blocks.map(b => b.text).filter(Boolean).join('\n\n'));   // 형식이 다르면 글 그대로
+    // 텔레그램·달력으로 직접 넣은 일정도 '다가오는 행사·회의' 에 날짜 순으로 (0.6.112, 선생님 "브리핑에 표시되지 않아")
+    const mine = opts.mine || [];
+    const evSec = sections.find(x => x.cls === 'event');
+    if (evSec && mine.length) {
+        evSec.rows.push(...mine.map(e => ({ when: dayLabel(e.date, false) + (e.time ? ` ${e.time}` : ''), text: e.text, refs: [], ids: [], ev: e })));
+        const order = r => (r.ev ? r.ev.date : whenToDate(r.when).date) || '9999';
+        evSec.rows.sort((a, b) => order(a).localeCompare(order(b)));
+        opts.onMine?.(new Set(mine.map(e => e.id)));
+    }
     const hidden = new Set(hiddenList);
     let showHidden = false;
     const wrap = el('div');
@@ -317,6 +337,7 @@ function aiText(blocks, hiddenList = [], opts = {}) {
                   : el('span.ai-ref', n);
     };
     const row = (s, r) => {
+        if (r.ev) return mineRow(r);
         const dd = r.when && dday(r.when);
         const key = rowKey(s, r);
         const gone = hidden.has(key);
@@ -344,6 +365,7 @@ function aiText(blocks, hiddenList = [], opts = {}) {
         const openTodos = todos.filter(t => !t.done).length;
         const secs = sections.map(s => {
             const rows = s.rows.filter(r => {
+                if (r.ev) return true;   // 직접 넣은 일정은 숨기기 없음 (달력에서 고치거나 지움)
                 if (moved.has(rowKey(s, r))) return false;
                 const gone = hidden.has(rowKey(s, r));
                 hiddenHere += gone;
@@ -400,7 +422,7 @@ function sinceList(sv) {
             : el('p.muted.small', '새로 받은 쪽지·공문이 없습니다.'));
 }
 
-function aiCard(todoCard, sv, newCard, hideInNew = () => {}) {
+function aiCard(todoCard, sv, newCard, hideInNew = () => {}, mine = [], hideMine = () => {}) {
     const body = el('div', el('p.muted.small', '불러오는 중…'));
     // 요약 대신 '받은 자료 목록'을 보여 주는 동안은 '새로 받은 자료' 칸에서 같은 자료를 가림 (한 쪽지가 두 칸에 보이지 않게, 0.6.21)
     const since = () => { hideInNew(new Set((sv?.items || []).map(it => it.id))); return sinceList(sv); };
@@ -414,6 +436,7 @@ function aiCard(todoCard, sv, newCard, hideInNew = () => {}) {
         const main = res && res.text && [res, ...updates].some(b => parseAi(b.text || '').length > 0);
         standalone(!main);
         hideInNew(new Set());
+        hideMine(new Set());
         progress = running ? el('div.ai-progress') : null;
         clear(body,
             progress,
@@ -424,7 +447,7 @@ function aiCard(todoCard, sv, newCard, hideInNew = () => {}) {
                 el('button.btn.small', { onclick: () => run('full') }, '전체 다시 요약')) : '',
             // 전체 요약 + 그 뒤 '새로 들어온 것' 들을 한 벌의 칸으로 (새 줄에는 '새' 표시)
             res && res.text ? aiText([...updates.map(u => ({ text: u.text, ids: u.ids, fresh: u.at.slice(11, 16) })),
-                { text: res.text, ids: res.ids }], r.hidden, { todo: main }) : el('p.muted.small', '아직 요약이 없습니다.'),
+                { text: res.text, ids: res.ids }], r.hidden, { todo: main, mine, onMine: hideMine }) : el('p.muted.small', '아직 요약이 없습니다.'),
             res && res.at ? el('p.small.muted', `${res.at} 요약 · ${res.range === 'visit' ? `${atLabel(res.since)} 이후` : '지난 1주일'} 자료 ${res.used ?? res.count}건${res.count > (res.used ?? res.count) ? ` (전체 ${res.count}건 중 최근 것)` : ''}`
                 + (updates.length ? ` · 그 뒤 새 자료 ${updates.reduce((n, u) => n + (u.used ?? u.count ?? 0), 0)}건 덧붙임 (${updates.map(u => u.at.slice(11, 16)).reverse().join('·')})` : '')
                 + `${res.model ? ' · ' + res.model : ''}`) : null,
@@ -585,7 +608,8 @@ function renderToday(pane) {
         const keep = evs => evs.filter(e => !movedEv.has(e.id));
         ['overdue', 'due_today', 'today', 'week_deadlines', 'week_events'].forEach(k => { s[k] = keep(s[k]); });
         s.new_items = s.new_items.filter(it => !movedIt.has(it.id));
-        const evRow = e => movable(eventLine(e, openEv), { text: e.item_title || e.text, date: e.date, time: e.time || null,
+        const evNode = e => { const n = eventLine(e, openEv); n.dataset.ev = e.id; return n; };
+        const evRow = e => movable(evNode(e), { text: e.item_title || e.text, date: e.date, time: e.time || null,
             item_id: e.item_id ?? null, event_id: e.id, origin: 'event' });
         const evList = (evs, empty) => evs.length ? el('div', evs.map(evRow)) : el('p.muted.small', empty);
         const todoCard = dropZone(card('꼭 할 일', todos.filter(t => !t.done).length, todoBox(), { cls: 'todo-card' }));
@@ -602,6 +626,19 @@ function renderToday(pane) {
             const count = newCard.querySelector('h3 .count');
             if (count) count.textContent = left;
             newCard.hidden = s.new_items.length > 0 && left === 0;
+        };
+        // 직접 넣은 일정(텔레그램·달력, 받은 자료와 무관): AI 요약의 '다가오는 행사·회의' 에도 넣고, 거기 보이는 동안은 오른쪽 칸에서 가림 (한 일정은 한 칸에만)
+        const mine = [...s.today, ...s.week_events].filter(e => !e.item_id && e.kind !== 'deadline');
+        const hideMine = ids => {
+            for (const c of pane.querySelectorAll('.brief-right .card')) {
+                const rows = c.querySelectorAll('[data-ev]');
+                if (!rows.length) continue;
+                let left = 0;
+                rows.forEach(r => { r.hidden = ids.has(Number(r.dataset.ev)); left += !r.hidden; });
+                const count = c.querySelector('h3 .count');
+                if (count) count.textContent = left;
+                c.hidden = left === 0;
+            }
         };
         pane.append(
             // 머리: 날짜 · 오늘 숫자 · 수집 한 줄 요약 · 단추를 한 줄에 (빈 곳 없이)
@@ -624,7 +661,7 @@ function renderToday(pane) {
                 const left = [todoCard,
                     s.overdue.length ? card('지난 마감 (끝냄 표시 안 됨)', s.overdue.length, evList(s.overdue), { alert: true }) : null,
                     s.due_today.length ? card('오늘 마감', s.due_today.length, evList(s.due_today), { alert: true }) : null,
-                    aiCard(todoCard, s.since_visit, newCard, hideInNew)].filter(Boolean);
+                    aiCard(todoCard, s.since_visit, newCard, hideInNew, mine, hideMine)].filter(Boolean);
                 const right = [
                     s.lessons != null ? card('오늘 내 수업', s.lessons.length, s.lessons.length
                         ? el('ul.lessons', { onclick: openTimetable, title: '시간표 열기' }, s.lessons.map(l => el('li', { className: l.moved ? 'moved' : '' },

@@ -1,7 +1,7 @@
 // 📁 파일 탐색기 보조 모듈 (0.6.75):
 // - 왼쪽 폴더 나무에서 최근 2개 연도만 바로 보이고 이전 연도는 '📦 오래된 폴더' 로 묶기 (실제 파일은 건드리지 않음)
 // - 마우스를 오래 대고 있으면 뜨는 전체 파일 이름 말풍선
-// - 오른쪽 고정 미리 보기 칸 (요약 · 본문 앞부분 · 비슷한 파일 · 태그 편집)
+// - 오른쪽 고정 미리 보기 칸 (요약 · 본문 앞부분 · 비슷한 파일). 0.6.111 태그 보기·고치기는 뺌 (선생님 2026-12-04 '태그는 화면에서 숨김', 자동 태그는 비슷한 파일 고르기에만 씀)
 // - '연관된 파일 모두 보기' 팝업 (화면 이동 없이 팝업으로 확인)
 import { api } from '../api.js';
 import { el, clear, guarded, toast } from '../ui.js';
@@ -10,7 +10,6 @@ import { attachDeskFile } from '../aidock.js';
 import { makeDeskFileDraggable, matchesAccept } from '../filedrag.js';
 
 const CHAT_ACCEPT = '.xlsx,.pdf,.hwp,.hwpx,.docx,.csv,.txt,.md,.html,.htm';
-const KIND_LABEL = { year: '학년도', category: '폴더', work: '업무', user: '내 태그', word: '낱말' };
 // 0.6.99 📁 폴더 열기: 눌렀다는 표시(짧은 알림) + 0.8초 안에 또 누르면 무시 (사용 기록에 2초 안 4번 연타가 있었음)
 const FOLDER_OPEN_GAP = 800;
 let folderOpenedAt = 0;
@@ -188,17 +187,6 @@ export function createPreviewPane({ getCanOpen, fileIcon, dateText, sizeText, op
             const sumLine = (d.summary || '').trim();
             const bodyPreview = (d.body_preview || '').trim();
             const rel = d.related || [];
-            const add = el('input', { type: 'text', maxLength: 20, placeholder: '새 태그 추가', 'aria-label': '새 태그 추가' });
-            const addTag = guarded(async () => {
-                if (!add.value.trim()) return;
-                await api.post('/api/filetags/tag', { path: f.path, tag: add.value });
-                add.value = '';
-                cache.delete(f.path);
-                onTagChanged();
-                show(f, { force: true });
-            });
-            add.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); addTag(); } });
-
             clear(box,
                 el('div.fx-pv-head',
                     fileIcon(d.ext || f.ext),
@@ -237,19 +225,7 @@ export function createPreviewPane({ getCanOpen, fileIcon, dateText, sizeText, op
                         el('span.fx-pv-relname', r.name),
                         r.past_same_work && el('span.fx-past', '작년'),
                         el('span.fx-pv-reldate', dateText(r.mtime))), { path: r.path, name: r.name, ext: r.ext })))
-                        : el('p.small.muted', '비슷한 파일이 아직 없습니다')),
-                el('details.fx-pv-tags',
-                    el('summary.small.muted', `태그 보기·고치기 (${(d.tags || []).length})`),
-                    el('div.fx-pv-tagbody',
-                        el('div.fx-chips', (d.tags || []).map(t => el('span.fx-tag.edit', { title: KIND_LABEL[t.kind] || '' }, `#${t.tag}`,
-                            el('button', { type: 'button', title: '이 파일에서 태그 빼기', 'aria-label': `${t.tag} 빼기`, onclick: guarded(async () => {
-                                await api.post('/api/filetags/untag', { path: f.path, tag: t.tag });
-                                cache.delete(f.path);
-                                onTagChanged();
-                                show(f, { force: true });
-                            }) }, '✕')))),
-                        el('div.row', add, el('button.btn.small', { type: 'button', onclick: addTag }, '더하기')),
-                        (d.hidden || []).length > 0 && el('p.small.muted', `뺀 태그: ${d.hidden.join(', ')}`)))
+                        : el('p.small.muted', '비슷한 파일이 아직 없습니다'))
             );
         };
 

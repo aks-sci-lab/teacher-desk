@@ -1021,6 +1021,9 @@ ul.todo-list { list-style: none; margin: 0 0 6px; padding: 0; }
 .tt th.p small { font-weight: 500; font-size: var(--t-xs); }
 .lesson-time { color: var(--muted); font-size: var(--t-sm); font-variant-numeric: tabular-nums; min-width: 3em; }
 .ai-fresh { display: inline-block; margin-right: 5px; padding: 0 5px; border-radius: 4px; background: var(--accent); color: var(--accent-ink); font-size: var(--t-xs); font-weight: 800; vertical-align: 1px; cursor: help; }
+.ai-pin { margin-right: 4px; font-size: var(--t-xs); cursor: help; }
+.ai-mine .ai-txt a { color: inherit; text-decoration: none; }
+.ai-mine .ai-txt a:hover { text-decoration: underline; }
 .ai-progress { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 5px 10px; margin-bottom: 10px; border-radius: 8px; background: var(--accent-soft); color: var(--accent); font-size: var(--t-sm); font-weight: 600; }
 .ai-progress .muted { font-weight: 400; }
 .spin { width: 12px; height: 12px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: spin 0.9s linear infinite; }
@@ -1819,7 +1822,7 @@ mark { background: #fff1a8; color: inherit; border-radius: 3px; padding: 0 1px; 
 .dock-attach-chip button:hover { color: var(--danger); }
 .dock-attach-btn { flex: none; }
 
-/* 📁 파일 탐색기 (0.6.41 안 2 '폴더와 태그'): 왼쪽 폴더 나무·태그, 가운데 파일 */
+/* 📁 파일 탐색기 (0.6.41 안 2, 0.6.111 태그 칸 뺌): 왼쪽 폴더 나무, 가운데 파일 */
 .fx-wrap { display: grid; grid-template-columns: 290px minmax(0, 1fr); gap: 18px; padding: 18px; align-items: start; }
 .fx-side { position: sticky; top: 12px; padding: 16px 12px; border-radius: 18px; display: flex; flex-direction: column; gap: 6px; max-height: calc(100vh - 140px); overflow: auto; }
 .fx-side h3 { margin: 0 8px 6px; font-size: 1.05em; }
