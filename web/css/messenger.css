@@ -128,24 +128,31 @@ body.desk-file-dragging #mdock-rail { position: relative; z-index: 36; }
 /* 한 칸 모양의 [💬 쪽지 | 👥 조직도]: 칸 위 넓은 바꿔 보기 단추 */
 #mdock .msgr .mcol-stack > .seg { display: flex; margin: 8px 10px 4px; }
 #mdock .msgr .mcol-stack > .seg button { padding: 6px 10px; font-size: var(--t-md); }
+.msgr .mcol-stack .mcol-people .mcol-head > strong { display: none; }   /* 위 [👥 조직도] 단추와 겹치는 제목 */
 /* 💬 칸 어디든 파일을 끌어 놓으면 새 쪽지에 붙음 */
 #mdock.drop-active { outline: 3px dashed var(--accent); outline-offset: -6px; }
-/* 쪽지 팝업 (칸 옆): 쪽지·첨부·아래 답장 칸, 새 쪽지 쓰기 */
-#mpop.msgr { position: fixed; z-index: 41; top: calc(var(--top-h, 0px) + 10px); bottom: 12px; left: calc(var(--mdock-w) + 10px);
-    width: min(600px, calc(100vw - var(--mdock-w) - 30px)); height: auto; min-height: 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr);
-    background: var(--surface); border: 1px solid var(--line-strong, var(--line)); border-radius: 14px; box-shadow: 0 18px 48px rgba(16, 24, 40, .24);
-    overflow: hidden; animation: mpop-in .16s ease-out; }
+/* 쪽지 팝업: 칸 옆에 뜨는 작은 쪽지 창 (floatnote.js 로 머리를 끌어 옮김), 높이는 내용만큼 */
+#mpop.msgr { position: fixed; z-index: 41; top: calc(var(--top-h, 0px) + 10px); left: calc(var(--mdock-w) + 10px);
+    width: min(400px, calc(100vw - 24px)); height: auto; max-height: calc(100vh - var(--top-h, 0px) - 22px); min-height: 0; padding: 0;
+    display: flex; flex-direction: column; background: var(--surface); border: 1px solid var(--line-strong, var(--line)); border-radius: 14px;
+    box-shadow: 0 14px 40px rgba(16, 24, 40, .24); overflow: hidden; animation: mpop-in .16s ease-out; }
 #mpop[hidden] { display: none; }
 #mpop.behind { z-index: 34; }   /* 문서 창(35)을 누르면 그 아래로, 팝업을 누르면 다시 위로 */
-#mpop .mcol-detail { border: 0; border-radius: 0; }
-#mpop .mcol-head { padding: 10px 10px 10px 14px; background: var(--surface-2); }
-#mpop .mcol-head .mpop-x { margin-left: auto; font-size: 16px; }
-#mpop .mc { max-height: 55%; }
-#mpop .mc.tall { max-height: none; }
-.msgr .mcol-stack .mcol-people .mcol-head > strong { display: none; }   /* 위 [👥 조직도] 단추와 겹치는 제목 */
+#mpop.moving { opacity: .94; box-shadow: 0 20px 50px rgba(16, 24, 40, .3); }
+#mpop .mcol-detail { flex: 1 1 auto; min-height: 0; border: 0; border-radius: 0; }
+#mpop .mcol-head { padding: 7px 8px 7px 12px; background: var(--surface-2); cursor: move; user-select: none; }
+#mpop .mcol-head .mpop-x { margin-left: auto; font-size: 15px; }
+#mpop .md-scroll { flex: 0 1 auto; min-height: 70px; padding-top: 2px; }
+#mpop .md-title { font-size: var(--t-md); margin: 8px 12px 4px; }
 #mpop .md-body { flex: none; }   /* 첨부·단추가 본문 바로 아래 (휴대폰 메신저처럼) */
-body.has-dw-strip #mpop { bottom: 64px; }
-@keyframes mpop-in { from { transform: translateX(-12px); opacity: 0; } to { transform: none; opacity: 1; } }
+#mpop .md-files { margin-top: 6px; padding: 6px 8px; }
+#mpop .md-files-tip, #mpop .mw-tip { display: none; }   /* 작게: 설명은 단추·칸 이름표(title)에 */
+#mpop .md-actions { padding: 6px 12px; margin-top: 2px; }
+#mpop .md-actions .btn { padding: 3px 10px; font-size: var(--t-sm); }
+#mpop .mc { flex: none; max-height: none; padding: 6px 10px 8px; }
+#mpop .mc.tall { flex: none; border-top: 0; }
+#mpop .mc.tall .mc-body { flex: none; min-height: 150px; }
+@keyframes mpop-in { from { transform: translateY(6px); opacity: 0; } to { transform: none; opacity: 1; } }
 body:has(#mpop:not([hidden])) #mnotify { visibility: hidden; }
 .msgr .md-file.open { cursor: pointer; color: var(--ink); font: inherit; font-size: var(--t-sm); }
 .msgr .md-file.open:hover { border-color: var(--accent); background: var(--accent-soft); }
@@ -158,7 +165,7 @@ body:has(#mpop:not([hidden])) #mnotify { visibility: hidden; }
 @media (max-width: 760px) {
     #mdock-rail { position: fixed; left: 0; top: 40%; width: 26px; height: auto; z-index: 30; border: 1px solid var(--line); border-left: 0; border-radius: 0 10px 10px 0; }
     #mdock { width: 100vw; top: 0; z-index: 45; }
-    #mpop.msgr { inset: 0; width: auto; border-radius: 0; z-index: 46; }
+    #mpop.msgr { inset: 0 !important; width: auto; max-height: none !important; border-radius: 0; z-index: 46; }
 }
 
 /* ---------- 0.6.138 새 쪽지 알림 카드 (msgnotify.js): 왼쪽 아래, 메신저 띠 옆 ---------- */

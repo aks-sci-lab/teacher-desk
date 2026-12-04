@@ -17,6 +17,8 @@ import { setPicked } from '../picks.js';
 import { listWins } from '../docwin.js';
 import { msgDock } from '../msgdock.js';
 import { openDocument } from './fileview.js';
+import { floatNote } from '../floatnote.js';
+import { dragAttach } from '../attachdrag.js';
 
 const TWO_COLUMNS_BELOW = 1600;   // 화면 너비가 이보다 좁으면 2칸 (15.6인치 노트북 125~150% = 2칸, 24인치 = 3칸, REVAMP Q5)
 const ONE_COLUMN_BELOW = 700;     // 이보다 좁으면(왼쪽 💬 칸) 한 칸: 목록 ↔ 쪽지
@@ -292,10 +294,10 @@ async function renderDetail(box) {
             el('div.md-body', body.trim()),
             // 0.6.134 선생님 "첨부파일은 있는 그대로 표시": 글로 풀지 않고 파일 이름 그대로 (AI 요약도 하지 않음)
             names.length ? el('div.md-files', el('strong.small', `📎 첨부 ${names.length}개`),
-                el('div.md-chips', names.map(n => attachChip(n, got.find(f => f.name === n)))),
-                el('p.small.muted.md-files-tip', got.some(workRel)
-                    ? '받아 둔 첨부는 누르면 떠 있는 문서 창으로 열립니다. 나머지는 쪽지를 두 번 눌러 쿨메신저에서 받습니다.'
-                    : '첨부는 쿨메신저에서 받습니다 (목록에서 쪽지를 두 번 누르면 쿨메신저 메시지관리함).')) : null,
+                el('div.md-chips', names.map(n => attachChip(n, got.find(f => f.name === n), it))),
+                el('p.small.muted.md-files-tip', it.source === 'cool'
+                    ? '첨부를 끌어 [📂 폴더에서 찾기] 창의 폴더에 놓으면 그 폴더에 저장됩니다 (아직 안 받은 첨부는 쿨메신저가 받아 옴). 받아 둔 첨부는 누르면 문서 창.'
+                    : '받아 둔 첨부는 누르면 떠 있는 문서 창으로 열립니다.')) : null,
             el('div.md-actions',
                 state.box === 'cool' && who.length ? el('button.btn', {
                     title: '보낸 분에게 새 쪽지를 씁니다 (원래 글 인용 없음)',
@@ -312,15 +314,19 @@ async function renderDetail(box) {
 }
 
 // 받은 첨부 한 개: 업무 데스크가 받아 업무 폴더로 옮겨 둔 파일이면 누르면 떠 있는 문서 창 (파일 탐색기 [열기]와 같음)
+// 0.6.138 받은 쪽지 첨부는 끌어서 파일 탐색기 폴더에 놓으면 그 폴더에 저장 (attachdrag.js)
 const workRel = rec => rec?.exists && rec.where && !/^([A-Za-z]:|[\\/])/.test(rec.where) ? rec.where : '';
-function attachChip(name, rec) {
+function attachChip(name, rec, it) {
     const rel = workRel(rec);
-    if (!rel) return el('span.md-file', { title: rec?.where ? `받아 둔 곳: ${rec.where}` : '쿨메신저에서 받을 수 있는 첨부' },
-        fileMark(name), ' ', name, rec?.where ? el('span.muted.small', ' · 받음') : null);
+    const canSave = it.source === 'cool';
+    const drag = node => (canSave ? dragAttach(node, { item: it.id, name, received: !!rec?.exists }) : node);
+    const saveTip = canSave ? ' · 끌어서 폴더에 놓으면 그 폴더에 저장' : '';
+    if (!rel) return drag(el('span.md-file', { title: (rec?.where ? `받아 둔 곳: ${rec.where}` : '아직 받지 않은 첨부') + saveTip },
+        fileMark(name), ' ', name, rec?.where ? el('span.muted.small', ' · 받음') : null));
     const ext = (name.match(/\.[^.]+$/) || [''])[0].toLowerCase();
-    return el('button.md-file.open', { type: 'button', title: `열기 — 업무 폴더 ${rel}`,
+    return drag(el('button.md-file.open', { type: 'button', title: `열기 — 업무 폴더 ${rel}${saveTip}`,
         onclick: guarded(() => { pop.classList.add('behind'); return openDocument({ path: rel, name, ext }, { winMode: 'right' }); }) },
-        fileMark(name), ' ', name, el('span.muted.small', ' · 열기'));
+        fileMark(name), ' ', name, el('span.muted.small', ' · 열기')));
 }
 
 // '✉ 새 쪽지' 쓰기 칸 (사람 두 번 누르기·[✉ 쓰기]·[✉ 새 쪽지])
@@ -346,9 +352,11 @@ function renderWrite(box) {
 // ---- 쪽지 팝업 (왼쪽 💬 칸 옆) ----
 // 0.6.138 선생님 "메시지 클릭하면 팝업으로 해당 메세지 및 첨부파일 보이게": 칸은 목록·조직도 그대로 두고 쪽지·새 쪽지는 옆에 뜸.
 // ✕·Esc·바깥 누르기(칸이 접힐 때)로 닫힘. 쓰던 글은 남음. 크게 보기(2·3칸)에서는 예전처럼 오른쪽 칸.
-const pop = el('aside#mpop.msgr.pop', { role: 'dialog', 'aria-label': '쪽지', hidden: true,
+// 선생님 "진짜 쪽지처럼 플로팅 되고 크지 않게 화면 덜 가리게": 작은 쪽지 창, 머리를 끌어 옮김(자리 기억, 두 번 누르면 칸 옆)
+const pop = el('aside#mpop.msgr.pop', { role: 'dialog', 'aria-label': '쪽지 — 위 머리를 끌어 옮김', hidden: true,
     onpointerdown: () => { msgDock.engage(); pop.classList.remove('behind'); } });
 document.body.append(pop);
+const note = floatNote(pop, { key: 'td-mpop-pos' });
 // 떠 있는 문서 창(첨부 열기 등)과 겹치면 마지막에 누른 쪽이 앞으로 (팝업은 문서 창 층 바로 아래·위를 오감)
 document.addEventListener('pointerdown', e => { if (!pop.hidden && e.target.closest?.('#dw-layer .dw')) pop.classList.add('behind'); }, true);
 
@@ -360,6 +368,7 @@ function showPop(section) {
     clear(pop, section);
     pop.classList.remove('behind');
     pop.hidden = false;
+    note.place();
 }
 function closePop() {
     state.pick = null;
@@ -525,6 +534,13 @@ export function openMessenger() {
 
 // 위쪽 메뉴에는 단추 없음 (noMenu) — 왼쪽 💬 띠와 칸의 [⤢ 크게 보기]로 엶
 registerView({ id: 'messenger', icon: '💬', label: '메신저', noSide: true, noMenu: true, renderSide() {}, open: openMessenger });
+
+// 첨부를 폴더에 저장하면 그 쪽지의 첨부 칸을 새로 (받음·열기·새 자리)
+on('attach-saved', r => {
+    if (state.detail?.id !== r.item) return;
+    state.detail = null;
+    if (detailEl()) redrawDetail();
+});
 
 // 수집이 끝나 쪽지가 바뀌면 목록을 새로 (답장을 쓰는 중이면 쓰는 칸은 그대로 두고 목록만)
 on('data-changed', guarded(async () => {

@@ -147,6 +147,66 @@ class MessengerApiTests(unittest.TestCase):
         logs = [row["message"] for row in self.env.db.query("SELECT message FROM logs")]
         self.assertTrue(any("다시 켜기" in m for m in logs))
 
+    def test_save_attach_moves_received_or_fetches(self):
+        """0.6.138 쪽지 첨부를 끌어 업무 폴더의 폴더에 놓기: 받아 둔 첨부는 그 폴더로 옮기고(기록·색인 경로 따라감),
+        아직이면 쿨메신저가 받게 한 뒤(가짜 받기) 그 폴더로. 같은 이름이면 '(2)'. 바깥 폴더·다른 쪽지 첨부는 거절."""
+        import tempfile
+        from pathlib import Path
+        from desk import attachfile
+        from desk.collect import add_text_item
+        moved = []
+        self.app.fileorg = SimpleNamespace(_moved=lambda root, pairs: moved.extend(pairs))
+        with tempfile.TemporaryDirectory() as d, tempfile.TemporaryDirectory() as down:
+            root = Path(d)
+            (root / "받은 파일").mkdir()
+            (root / "2026학년도/평가").mkdir(parents=True)
+            (root / "받은 파일/안내.hwp").write_bytes(b"hwp")
+            (root / "2026학년도/평가/사진.jpg").write_bytes(b"old")
+            self.app.config.update({"folderdoc_folder": d})
+            it = add_text_item(self.env.db, "cool", "자료 보냅니다\n(첨부 파일: 안내.hwp, 사진.jpg)\n\n(보낸 사람: 김가온)",
+                               title="평가 자료", received_at="2026-12-04 11:00:00", file_path="C:\\가짜.udb#9")["id"]
+            attachfile.ensure_schema(self.env.db)
+            self.env.db.execute("INSERT INTO attach_files(item_id, name, path, category, how, at) VALUES(?, ?, ?, ?, ?, ?)",
+                                (it, "안내.hwp", str(root / "받은 파일/안내.hwp"), "", "받은 파일", "2026-12-04 11:01"))
+            save = lambda **b: messenger.messenger_save_attach(self.app, {}, {"item_id": it, **b})
+            # 1) 받아 둔 첨부 → 고른 폴더로 옮김
+            r = save(name="안내.hwp", dir="2026학년도/평가")
+            self.assertEqual((r["path"], r["fetched"]), ("2026학년도/평가/안내.hwp", False))
+            self.assertEqual((root / "2026학년도/평가/안내.hwp").read_bytes(), b"hwp")
+            self.assertFalse((root / "받은 파일/안내.hwp").exists())
+            self.assertEqual(moved, [("받은 파일/안내.hwp", "2026학년도/평가/안내.hwp")])
+            self.assertEqual([x["path"] for x in attachfile.for_item(self.env.db, it)], [str(root / "2026학년도/평가/안내.hwp")])
+            self.assertTrue(save(name="안내.hwp", dir="2026학년도/평가")["same"])   # 이미 그 폴더
+            # 2) 아직 받지 않은 첨부: 이 PC 가 윈도우가 아니면 거절, 가짜 받기를 끼우면 받아서 그 폴더로 (같은 이름은 '(2)')
+            if messenger.os.name != "nt":   # 윈도우에서는 진짜 쿨메신저를 부르게 되므로 이 확인만 건너뜀
+                with self.assertRaises(ApiError):
+                    save(name="사진.jpg", dir="2026학년도/평가")
+            calls = []
+
+            def fake_fetch(title, received_at, sender, log=None, names=()):
+                calls.append((title, sender, list(names)))
+                (Path(down) / "사진.jpg").write_bytes(b"new")
+                return [str(Path(down) / "사진.jpg")]
+            messenger.FETCH = fake_fetch
+            try:
+                r = save(name="사진.jpg", dir="2026학년도/평가")
+            finally:
+                messenger.FETCH = None
+            self.assertEqual(calls, [("평가 자료", "김가온", ["안내.hwp", "사진.jpg"])])
+            self.assertEqual((r["path"], r["fetched"]), ("2026학년도/평가/사진 (2).jpg", True))
+            self.assertEqual((root / "2026학년도/평가/사진 (2).jpg").read_bytes(), b"new")
+            self.assertEqual((root / "2026학년도/평가/사진.jpg").read_bytes(), b"old")   # 덮어쓰지 않음
+            self.assertFalse((Path(down) / "사진.jpg").exists())
+            rec = [x for x in attachfile.for_item(self.env.db, it) if x["name"] == "사진 (2).jpg"]
+            self.assertEqual((len(rec), rec[0]["how"]), (1, "직접"))
+            # 3) 거절: 업무 폴더 밖·없는 폴더·이 쪽지 첨부가 아닌 이름·보낸 쪽지
+            for bad in ({"name": "안내.hwp", "dir": "../밖"}, {"name": "안내.hwp", "dir": "없는 폴더"}, {"name": "다른.hwp", "dir": ""}):
+                with self.assertRaises(ApiError):
+                    save(**bad)
+            sent = add_text_item(self.env.db, "cool_sent", "보냄\n(첨부 파일: 안내.hwp)", title="보냄", file_path="C:\\가짜.udb#sent:1")["id"]
+            with self.assertRaises(ApiError):
+                messenger.messenger_save_attach(self.app, {}, {"item_id": sent, "name": "안내.hwp", "dir": ""})
+
     def reply_item(self, sender="이하늘", source="cool", title="협의회 안내 자료입니다"):
         from desk.collect import add_text_item
         self.n = getattr(self, "n", 0) + 1   # 같은 글은 한 번만 들어가므로 쪽지마다 번호

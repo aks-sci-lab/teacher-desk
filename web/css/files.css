@@ -82,3 +82,8 @@ body.fx-split-left .fx-home { margin-left: 50vw; }
 body.fx-split-right .fx-home { margin-right: 50vw; }
 body.fx-split-left .fx-home .fx-split, body.fx-split-right .fx-home .fx-split { grid-template-columns: minmax(0, 1fr); }
 body.fx-split-left .fx-home .fx-list-col, body.fx-split-right .fx-home .fx-list-col { display: none; }
+/* 0.6.138 쪽지 첨부를 끄는 동안: 놓을 수 있는 폴더 줄은 점선, 위에 오면 파랗게 (attachdrag.js) */
+body.attach-dragging .fx-exp-side .fx-row, body.attach-dragging .fx-exp-side .fx-tree > .fx-node { outline: 1px dashed var(--line-strong, var(--line)); outline-offset: -2px; }
+.fx-row.attach-over, .fx-node.attach-over, .fx-exp-main.attach-over { outline: 2px solid var(--accent) !important; outline-offset: -2px; background: var(--accent-soft); }
+body.attach-dragging #mdock, body.attach-dragging #mpop { opacity: .3; pointer-events: none; transition: opacity .15s; }
+body.attach-dragging #mdock { opacity: .12; }
