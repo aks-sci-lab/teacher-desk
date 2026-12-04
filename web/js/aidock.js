@@ -1,4 +1,4 @@
-// 오른쪽 AI 채팅창 (0.6.33~0.6.68): 화면·업무 폴더·첨부 파일(엑셀·PDF·한글 등) 참고, 문서 단위 저장·태그 공유, 일 시키기 카드.
+// 오른쪽 AI 채팅창 (0.6.33~0.6.140): 화면·업무 폴더·첨부 파일(엑셀·PDF·한글 등) 참고, 메뉴·문서 단위 대화, 일 시키기 카드.
 import { api } from './api.js';
 import { askBrowser } from './browser-ai.js';
 import { el, clear } from './ui.js';
@@ -8,8 +8,9 @@ import { actionCard } from './aidock-actions.js';
 import { createDocScope } from './aidock-docs.js';
 import { createChatFiles } from './aidock-files.js';
 import { createChatForm } from './aidock-form.js';
+import { createMenuScope } from './aidock-scope.js';
 import { openSettings } from './views/settings.js';
-import { hasFileDrag } from './filedrag.js';
+import { createSlide } from './aidock-slide.js';
 
 const $ = id => document.getElementById(id);
 const WORK = { local: '이 PC의 LM Studio', claude_cli: 'Claude Code CLI', gemini_cli: 'Gemini CLI', codex_cli: 'Codex CLI',
@@ -42,13 +43,14 @@ const HELP = {
 const cleanAnswer = t => String(t || '').trim().replace(/^```\w*\n?|```$/g, '').replace(/^(다듬은|줄인|바꾼|넣을)\s*글\s*[:：]\s*/, '')
     .replace(/^["'“”‘’「」]+|["'“”‘’「」]+$/g, '').trim();
 
-const turns = [];   // { q, a, screen: true/false } — 화면을 같이 보낸 대화는 화면 질문에만, 일반 질문은 일반 질문에만 붙임
+let turns = [];   // 지금 메뉴(문서) 대화만. { q, a, screen } — 화면을 같이 보낸 대화는 화면 질문에만, 일반 질문은 일반 질문에만 붙임
 let busy = false;
 const newConv = () => `c${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
 let conv = (() => { try { return localStorage.getItem(CONV_KEY) || ''; } catch { return ''; } })();
 function setConv(id) { conv = id; try { localStorage.setItem(CONV_KEY, id); } catch { /* 저장 못 해도 됨 */ } }
 
 let docScope = null;
+let menuScope = null;
 
 // 대화 한 번을 이 PC 에 저장 (설정에서 끄면 서버가 저장하지 않음). 실패해도 채팅은 그대로
 function saveTurn(q, a, opts = {}) {
@@ -56,7 +58,7 @@ function saveTurn(q, a, opts = {}) {
     const d = docScope?.currentDoc();
     api.post('/api/ai/chat/log', {
         conv, q, a: String(a || '').slice(0, 20000), screen: !!opts.screen, note: opts.note || '', kind: opts.kind || 'ai',
-        doc_key: d?.key || '', doc_title: d?.title || '',
+        doc_key: d?.key || '', doc_title: d?.title || '', menu: menuScope?.current().menu || '',
     }).catch(() => {});
 }
 
@@ -132,6 +134,7 @@ function build() {
     const log = el('div.dock-log', { role: 'log', 'aria-live': 'polite' });
     const empty = el('div.dock-empty',
         el('p', '무엇이든 물어보세요.'),
+        el('p.small.muted', '대화는 메뉴마다 따로 남아요. 다른 메뉴에서 나눈 대화는 질문과 관계있을 때만 AI 가 골라 참고해요.'),
         el('p.small.muted', "'지금 화면 같이 보내기' 를 켜 두면 보고 있는 화면(브리핑·수신함 자료·시간표 등)을 함께 읽고 답합니다."),
         el('p.small.muted', '일정·할 일 넣기, 쿨메신저 쪽지·답장, 결석계·조퇴증, 파일 정리, 문서 초안도 시킬 수 있어요. 실행 전에 꼭 확인 단추가 나옵니다.'),
         el('div.dock-examples', ['이 화면 세 줄로 요약해 줘', '이 공문에서 내가 할 일은?', '협의회 회의록 양식 찾아줘', '내일 3시 학년 협의회 일정 넣어 줘',
@@ -288,7 +291,7 @@ function build() {
             const sharedConvs = docScope?.sharedConvIds() || [];
             const attachments = chatFiles?.payload() || [];
             const r = await api.post('/api/ai/chat', { question: q, screen: h.context.slice(0, SCREEN_LIMIT), view: h.title,
-                history: [], folder: withFolder.checked, shared_convs: sharedConvs, attachments });
+                history: [], folder: withFolder.checked, shared_convs: sharedConvs, attachments, menu: menuScope.current().menu, conv });
             const answer = cleanAnswer(r.text);
             pending.node.classList.remove('wait');
             saveTurn(`✎ ${h.label}: ${label}`, answer, { screen: true, note: r.model || '' });
@@ -321,6 +324,7 @@ function build() {
             busy = false;
             send.disabled = false;
             log.scrollTop = log.scrollHeight;
+            menuScope.flush();   // 답을 기다리는 동안 메뉴를 바꿨으면 이제 그 메뉴 대화로
         }
     };
     helperRender = () => {
@@ -378,15 +382,18 @@ function build() {
         send.disabled = true;
         status.textContent = '';
         try {
-            let answer, model = '', sources = [], formFill = null;
+            let answer, model = '', sources = [], formFill = null, cross = [];
             if (screen) {
-                const history = turns.filter(t => t.screen).slice(-10).map(({ q, a }) => ({ q, a }));
+                // 앞 대화는 지금 메뉴 것만. 서버가 글자 예산에 맞춰 줄이고, 다른 메뉴 대화는 관계있을 때만 골라 붙임 (0.6.140)
+                const history = turns.filter(t => t.screen).slice(-12).map(({ q, a }) => ({ q, a }));
                 const r = await api.post('/api/ai/chat', { question: text, screen: combinedScreen, view: (docBody ? helper.docName : (shot ? shot.title : '')),
-                    history, folder: withFolder.checked, shared_convs: sharedConvs, attachments, form_mode: formMode });
+                    history, folder: withFolder.checked, shared_convs: sharedConvs, attachments, form_mode: formMode,
+                    menu: menuScope.current().menu, conv });
                 answer = r.text;
                 model = r.model;
                 sources = r.sources || [];
                 formFill = r.form_fill || null;
+                cross = r.cross || [];
             } else if (g === 'browser') {
                 answer = await askBrowser(text, { progress: m => { pending.body.textContent = m; } });
             } else {
@@ -410,6 +417,10 @@ function build() {
                 } }, `'${h.label}' 칸에 넣기`);
                 pending.node.append(el('div.hwp-row', put));
             }
+            if (cross.length) {
+                pending.node.append(el('div.dock-note', { title: '다른 메뉴에서 나눈 대화 중 이 질문과 관계있는 것만 골라 함께 보냈어요' },
+                    `🔗 ${cross.map(c => `${menuScope.labelOf(c.menu)} 대화 ${c.n}개`).join(', ')} 참고`));
+            }
             if (sources.length) {
                 pending.node.append(el('div.dock-note', '📁 함께 읽은 업무 폴더 파일'),
                     el('ul.dock-files', sources.map(f => fileRow(f, true))));
@@ -427,6 +438,7 @@ function build() {
             busy = false;
             send.disabled = false;
             log.scrollTop = log.scrollHeight;
+            menuScope.flush();   // 답을 기다리는 동안 메뉴를 바꿨으면 이제 그 메뉴 대화로
         }
     };
     send.onclick = ask;
@@ -435,7 +447,7 @@ function build() {
     });
 
     const showTurns = rows => {
-        turns.length = 0;
+        turns = [];   // 새 배열로 (앞 배열은 다른 메뉴 대화로 보관 중일 수 있음)
         clear(log, empty);
         empty.hidden = rows.length > 0;
         for (const t of rows) {
@@ -456,9 +468,25 @@ function build() {
     docScope = createDocScope({
         onOpenConv(id, rows) { setConv(id); showTurns(rows); },
         onCleared(id, onlyCur) {
+            menuScope?.forget(onlyCur ? null : id);
             if (!id || id === conv || onlyCur) { setConv(newConv()); showTurns([]); }
         },
         onStatus(msg) { status.textContent = msg; },
+    });
+    menuScope = createMenuScope({
+        docScope,
+        snapshot: () => ({ conv, turns, nodes: [...log.childNodes].filter(n => n !== empty) }),
+        restore(snap) {
+            setConv(snap.conv);
+            turns = snap.turns;
+            clear(log, empty, ...snap.nodes);
+            empty.hidden = snap.nodes.length > 0;
+            log.scrollTop = log.scrollHeight;
+        },
+        showSaved(id, rows) { setConv(id); showTurns(rows); },
+        fresh() { setConv(newConv()); showTurns([]); },
+        isEmpty: () => turns.length === 0 && ![...log.childNodes].some(n => n !== empty),
+        isBusy: () => busy,
     });
     const historyBtn = el('button.icon-btn', { type: 'button', title: '저장한 대화 보기', 'aria-label': '저장한 대화',
         onclick: () => docScope.toggleHistory(conv) }, '🕘');
@@ -486,6 +514,7 @@ function build() {
     clear(dock,
         el('div.dock-inner',
             el('header.dock-head', el('h2', 'AI 채팅'), el('div.dock-actions', reset, historyBtn, gear, pin, fold)),
+            menuScope.bar,
             docScope.docBar,
             docScope.shareBox,
             docScope.historyBox,
@@ -504,38 +533,9 @@ function build() {
     };
     chatForm.loadExisting();
 
-    // 탭이 바뀔 때 그 문서(또는 일반 대화)의 저장한 대화로 자동 전환
-    let scopeKey = null;
-    let scopeTitle = '';
-    let scopeSeq = 0;
-    const syncScope = (force = false) => {
-        const tabDoc = activeTabInfo()?.doc || null;
-        const nextKey = tabDoc?.key || '';
-        const nextTitle = tabDoc?.title || '';
-        if (!force && nextKey === scopeKey) {
-            if (nextTitle !== scopeTitle && tabDoc) { scopeTitle = nextTitle; docScope.setScope(tabDoc); }
-            return;
-        }
-        if (busy) return;   // 답을 만드는 중에는 대화를 덮지 않음
-        scopeKey = nextKey;
-        scopeTitle = nextTitle;
-        const mine = ++scopeSeq;
-        docScope.setScope(tabDoc);
-        const qs = `?doc_key=${encodeURIComponent(nextKey)}${tabDoc?.path ? `&tag_path=${encodeURIComponent(tabDoc.path)}` : ''}`;
-        api.get(`/api/ai/chat/log${qs}`).then(r => {
-            if (mine !== scopeSeq) return;
-            docScope.setScope(tabDoc, r);
-            if (!r.save) return;
-            if (r.conv && r.turns?.length) {
-                setConv(r.conv);
-                showTurns(r.turns);
-            } else {
-                setConv(newConv());
-                showTurns([]);
-            }
-        }).catch(() => {});
-    };
-    on('tab', () => syncScope(false));
+    // 0.6.140 메뉴·문서가 바뀌면 그 대화로 (aidock-scope.js)
+    on('tab', () => menuScope.sync(false));
+    on('view', () => menuScope.onView());
 
     on('state', () => {
         if (withScreen.dataset.set !== '1') {
@@ -549,126 +549,13 @@ function build() {
     });
     on('settings', refresh);
     refresh();
-    syncScope(true);
+    menuScope.sync(true);
 }
 
 build();
 helperRender?.();
 
-// ---------------------------------------------------------------- 밀려나오는 창 (0.6.51)
-// 선생님 제안: 마우스가 오른쪽 끝에 가면 옆에서 밀려나오는 창.
-// - 오른쪽 끝 얇은 'AI' 띠에 마우스를 1초 올려 두면 밀려나옴 → 5초 동안 누르거나 쓰지 않으면 다시 들어감
-//   (창 위에 마우스가 있는 동안은 읽는 중으로 보고 기다렸다가, 창 밖으로 나간 뒤 5초)
-// - 창 안을 누르거나 글을 쓰기 시작하면 저절로 닫히지 않음 → 바깥을 누르거나 Esc·» 로 닫기
-// - 띠를 누르거나 Ctrl+J (또는 Ctrl+Shift+Space) 로도 바로 열고 입력 칸으로
-// - 📌 고정을 켜면 예전처럼 오른쪽에 늘 붙어 있음 (화면 배치에 저장)
-const OPEN_DELAY = 1000;
-const IDLE_CLOSE = 5000;
-const slide = (() => {
-    const app = $('app');
-    const dock = $('dock');
-    const rail = el('div#dock-rail', { title: 'AI 채팅 (마우스를 올려 두거나 누르기 · Ctrl+J)', onclick: () => open({ hover: false, focus: true }) },
-        el('button.dock-rail-tab', { type: 'button', 'aria-label': 'AI 채팅 열기 (Ctrl+J)' },
-            el('span.dock-rail-ico', '✦'), el('span.dock-rail-lbl', 'AI')));
-    app.append(rail);
-    let shown = false;
-    let engaged = false;   // 누르거나 썼으면 저절로 닫히지 않음
-    let over = false;
-    let openTimer = 0;
-    let closeTimer = 0;
-    const floating = () => !getLayout().dockPinned && app.classList.contains('dock-float');
-    const textarea = () => dock.querySelector('.dock-input textarea');
-
-    function setShown(v) {
-        shown = v;
-        dock.classList.toggle('slid', v);
-        app.classList.toggle('dock-slid', v);
-        rail.querySelector('button').setAttribute('aria-expanded', String(v));
-    }
-    function armClose() {
-        clearTimeout(closeTimer);
-        if (!shown || engaged || over || !floating()) return;
-        closeTimer = setTimeout(() => {
-            if (engaged || over || busy || textarea()?.value.trim()) return;   // 쓰는 중·답 기다리는 중이면 그대로
-            close();
-        }, IDLE_CLOSE);
-    }
-    function open({ hover = false, focus = false } = {}) {
-        clearTimeout(openTimer);
-        if (!floating()) { if (focus) setTimeout(() => textarea()?.focus(), 0); return; }
-        if (!shown) setShown(true);
-        if (!hover) engaged = true;
-        armClose();
-        if (focus) setTimeout(() => textarea()?.focus(), 0);
-    }
-    function close() {
-        clearTimeout(openTimer);
-        clearTimeout(closeTimer);
-        engaged = false;
-        if (!shown) return;
-        if (dock.contains(document.activeElement)) document.activeElement.blur();
-        setShown(false);
-    }
-    function engage() {
-        if (!shown || !floating()) return;
-        engaged = true;
-        clearTimeout(closeTimer);
-    }
-
-    // 오른쪽 끝 띠: 1초 머물면 열림 · 파일을 끌어오면 바로 열림
-    rail.addEventListener('pointerenter', e => {
-        if (e.pointerType === 'touch' || shown) return;
-        clearTimeout(openTimer);
-        openTimer = setTimeout(() => open({ hover: true }), OPEN_DELAY);
-    });
-    rail.addEventListener('pointerleave', () => clearTimeout(openTimer));
-    const onRailDrag = e => {
-        if (!hasFileDrag(e)) return;
-        e.preventDefault();
-        if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy';
-        open({ hover: true });
-    };
-    rail.addEventListener('dragenter', onRailDrag);
-    rail.addEventListener('dragover', onRailDrag);
-    // 창 위에 있는 동안은 기다리고, 나가면 다시 5초
-    dock.addEventListener('pointerenter', () => { over = true; clearTimeout(closeTimer); });
-    dock.addEventListener('pointerleave', () => { over = false; armClose(); });
-    dock.addEventListener('dragenter', e => { if (hasFileDrag(e)) { over = true; clearTimeout(closeTimer); } });
-    dock.addEventListener('pointerdown', engage);
-    dock.addEventListener('keydown', engage);
-    dock.addEventListener('input', engage);
-    // 단추·칸으로 들어오면(Tab, 한글 편집기 'AI 도움') 열어 둠
-    dock.addEventListener('focusin', () => { if (floating() && !shown) setShown(true); engage(); });
-
-    // 바깥을 누르면 닫힘 (AI 채팅창에서 띄운 확인 창 안을 누를 때, 또는 문서 작성 중 직접 연 채팅은 문서 편집 클릭에도 유지)
-    document.addEventListener('pointerdown', e => {
-        if (!shown || !floating()) return;
-        const t = e.target;
-        if (dock.contains(t) || rail.contains(t) || t.closest?.('.modal-back, .sr-pop, #find, #toasts')) return;
-        if (engaged && app.dataset?.view === 'documents' && t.closest?.('#main')) return;
-        close();
-    }, true);
-    window.addEventListener('keydown', e => {
-        // Ctrl+J: 열고 입력 칸으로 (열려 있고 입력 칸에 있으면 닫기). 한글 편집기 단축키와 겹치지 않음
-        const ctrlJ = (e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.code === 'KeyJ';
-        const ctrlSpace = e.ctrlKey && e.shiftKey && e.code === 'Space';
-        if (ctrlJ || ctrlSpace) {
-            e.preventDefault();
-            if (ctrlJ && shown && engaged && dock.contains(document.activeElement)) close();
-            else open({ focus: true });
-            return;
-        }
-        if (e.key === 'Escape' && shown && floating() && !e.isComposing) {
-            const inDock = dock.contains(e.target);
-            if (!inDock && document.querySelector('.modal-back')) return;   // 확인 창이 떠 있으면 그 창부터
-            if (inDock) e.preventDefault();
-            close();
-        }
-    });
-    // 고정을 켜고 끌 때
-    on('layout', () => { if (!floating()) { clearTimeout(closeTimer); setShown(false); engaged = false; } });
-    return { open, close };
-})();
+const slide = createSlide({ isBusy: () => busy });
 
 export function openDock(opts = { focus: true }) { slide.open(opts); }
 export function attachDeskFile(file) { slide.open({ hover: false, focus: true }); attachDeskFileImpl?.(file); }

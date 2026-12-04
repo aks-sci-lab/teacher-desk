@@ -208,7 +208,8 @@ function enterView(id) {
     app.classList.remove('side-hidden');
     app.classList.toggle('no-side', !!view.noSide);   // 목록이 필요 없는 화면은 빈 목록 패널을 숨김
     if (app.dataset) app.dataset.view = id;
-    if (currentView !== id) setUseView(id);   // 사용 기록 (0.6.13)
+    const changed = currentView !== id;
+    if (changed) setUseView(id);   // 사용 기록 (0.6.13)
     currentView = id;
     for (const v of views.values()) v.button.classList.toggle('on', v.id === id);
     $('side-title').textContent = menuLabel(view);
@@ -216,7 +217,15 @@ function enterView(id) {
     clear($('side-body'));
     view.renderSide($('side-body'), $('side-actions'));
     syncTabBar();
+    if (changed) emit('view', id);   // 0.6.140 AI 채팅창이 메뉴별 대화로 바꿈
     return true;
+}
+
+// 지금 메뉴 id 와 이름 (0.6.140 AI 채팅창 메뉴별 대화)
+export const currentViewId = () => currentView;
+export function viewLabel(id) {
+    const v = views.get(id);
+    return v ? menuLabel(v) : '';
 }
 
 export function showView(id, fromClick = false) {
