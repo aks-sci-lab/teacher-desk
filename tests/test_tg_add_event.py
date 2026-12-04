@@ -438,3 +438,18 @@ class TelegramAddEventTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+    def test_brief_lists_event_added_for_tomorrow(self):
+        """텔레그램으로 내일 이후에 넣은 일정이 텔레그램 브리핑·'오늘' 답에도 나옴 (0.6.112, 선생님 "브리핑에 표시되지 않아")."""
+        tomorrow = date.today() + timedelta(days=1)
+        did = self.start()
+        self.pick(did, tomorrow)
+        self.bot.handle_update(msg("학년 협의회"))
+        self.bot.handle_update(press(self.buttons(self.fake.sent[-1])["등록"]))
+        text = self.bot.brief_text()
+        self.assertIn("7일 안 일정 1건", text)
+        self.assertIn("학년 협의회", text)
+        self.assertIn("7일 안 일정 1건", self.bot.answer("today", date.today()))
+
+    def test_no_week_events_line_when_empty(self):
+        self.assertNotIn("7일 안 일정", self.bot.brief_text())
