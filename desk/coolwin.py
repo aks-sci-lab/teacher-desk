@@ -224,6 +224,13 @@ class WinUI:
     def compose_windows(self):
         return [h for h in winui.top_windows(EXE) if self.is_compose(h)]
 
+    def compose_busy(self, compose):
+        """선생님이 그 쪽지 창에서 무엇을 하는 중인지 (2026-12-04 학교 PC: 쓰기 창 위에 파일 고르기 창이 떠 있었음).
+        파일 고르기·확인 창 같은 것이 떠 있으면 쓰기 창이 잠기거나(꺼짐) 그 창을 주인으로 둔 창이 보임 → 이때는 손대지 않음."""
+        if not winui.user32.IsWindowEnabled(compose):
+            return True
+        return any(winui.owner(h) == compose for h in winui.top_windows(EXE) if h != compose)
+
     def people(self, main):
         """조직도의 사람 [(핸들, 글, 부서 글)] — 아래 항목이 없는 것을 사람으로 봄."""
         tree = winui.item(main, self.ids["tree"])
@@ -310,7 +317,7 @@ class WinUI:
     def close_compose(self, compose):
         """열려 있던 쪽지 창을 [닫기](1440)로 닫음 (선생님 결정 2026-11-17: 열려 있으면 닫고 보냄). 닫혔으면 True.
         누르기 바로 전에 진짜 쓰기 창인지 다시 봄(아니면 누르지 않음). 확인 창이 떠도 그 글이 '닫으시겠'일 때만 [확인]."""
-        if not self.is_compose(compose):
+        if not self.is_compose(compose) or self.compose_busy(compose):
             return False
         before = set(winui.top_windows(EXE))
         if not self._press(compose, self.ids["close"]):

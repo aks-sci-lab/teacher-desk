@@ -143,6 +143,7 @@ class ComposeDetectTests(unittest.TestCase):
     def setUp(self):
         self.pressed = []
         self.texts = {}
+        self.disabled, self.owners = set(), {}
         kids = {}
         for w, ctrls in self.WINDOWS.items():
             for cid, (kind, vis) in ctrls.items():
@@ -158,7 +159,8 @@ class ComposeDetectTests(unittest.TestCase):
             mock.patch.object(winui, "post_button", lambda w, b: self.pressed.append((w, b)) or True),
             mock.patch.object(winui, "text", lambda h: self.texts.get(h, "")),
             mock.patch.object(winui, "children", lambda w: [h for (ww, _), (h, _, _) in kids.items() if ww == w]),
-            mock.patch.object(winui, "user32", mock.Mock(IsWindowEnabled=lambda h: True), create=True),
+            mock.patch.object(winui, "user32", mock.Mock(IsWindowEnabled=lambda h: h not in self.disabled), create=True),
+            mock.patch.object(winui, "owner", lambda h: self.owners.get(h)),
         ]
         for p in patches:
             p.start()
@@ -178,6 +180,17 @@ class ComposeDetectTests(unittest.TestCase):
         with mock.patch.object(winui, "is_window", lambda h: not self.pressed):
             self.assertTrue(self.ui.close_compose(4))
         self.assertEqual(self.pressed, [(4, 41440)])
+
+    def test_busy_compose_not_closed(self):
+        """쓰기 창 위에 파일 고르기 창이 떠 있으면(쓰기 창이 잠김) [닫기]를 보내지 않음."""
+        self.disabled.add(4)
+        self.assertTrue(self.ui.compose_busy(4))
+        self.assertFalse(self.ui.close_compose(4))
+        self.disabled.clear()
+        self.owners[3] = 4          # 3번 창의 주인이 쓰기 창
+        self.assertTrue(self.ui.compose_busy(4))
+        self.assertFalse(self.ui.close_compose(4))
+        self.assertEqual(self.pressed, [])
 
     def test_confirm_dialog_needs_close_words(self):
         self.kids[(7, coolwin.CONFIRM_OK)] = (75025, "Button", True)
@@ -298,6 +311,16 @@ class FillTests(unittest.TestCase):
             self.fill(ui, reply_to=MEMO)   # 보낸 분을 조직도에서 못 찾았으면 멈춤
         self.assertEqual(ui.mgrs, [])
 
+    def test_busy_window_is_left_alone(self):
+        ui = FakeComposeUI()
+        ui.open.append(99)
+        ui.busy = {99}
+        with self.assertRaises(coolsend.SendError) as e:
+            self.fill(ui, people=[HANUL], title="회의")
+        self.assertIn("파일 고르기", str(e.exception))
+        self.assertNotIn(("close", 99), ui.calls)
+        self.assertEqual(ui.open, [99])
+
     def test_names_ok(self):
         ok = coolcompose._names_ok
         self.assertTrue(ok(["김가온 선생님"], ["김가온"]))
@@ -416,8 +439,8 @@ class ProbeTests(unittest.TestCase):
         ui = FakeComposeUI()
         ui.open.append(99)
         ui.fail.add("close")
-        probe = self.mod.Probe(ui=ui, root=self.tmp.name, ask=lambda q: self.fail("물으면 안 됨"), say=lambda t: None,
-                               wait=0, auto=True)
+        it = iter(["y", "y", "김가온", "1"])
+        probe = self.mod.Probe(ui=ui, root=self.tmp.name, ask=lambda q: next(it), say=lambda t: None, wait=0)
         self.assertEqual(probe.run(), 0)
         steps = probe.result["steps"]
         self.assertTrue(steps["tree"]["ok"])
@@ -427,6 +450,17 @@ class ProbeTests(unittest.TestCase):
         self.assertEqual(ui.calls.count(("close", 99)), 1)
         self.assertEqual(ui.sent, [])
         self.assertIsInstance(probe.result["windows_at_start"], list)
+
+    def test_auto_does_not_start_with_open_window(self):
+        ui = FakeComposeUI()
+        ui.open.append(99)
+        probe = self.mod.Probe(ui=ui, root=self.tmp.name, ask=lambda q: self.fail("물으면 안 됨"), say=lambda t: None,
+                               wait=0, auto=True)
+        self.assertEqual(probe.run(), 1)
+        self.assertEqual(ui.calls, [])
+        self.assertEqual(ui.open, [99])
+        saved = json.loads((Path(self.tmp.name) / "data" / self.mod.OUT_NAME).read_text(encoding="utf-8"))
+        self.assertIn("stopped", saved)
 
     def test_diag_dispatch(self):
         src = (ROOT / "tools" / "cool_diag.py").read_text(encoding="utf-8")

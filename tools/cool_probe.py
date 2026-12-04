@@ -9,6 +9,7 @@
 - 파일에는 이름·제목·쪽지 내용·조직도 글자·파일 이름이 없습니다 (개수·창 종류·번호·예/아니오만).
 - (2026-12-04 첫 원격 점검에서 쿨메신저가 꺼진 뒤) 열려 있던 쓰기 창을 못 닫으면 더 누르지 않고 남은 단계를 건너뜀.
   단계마다 쿨메신저가 아직 켜져 있는지 보고, 꺼졌으면 거기서 멈춤. 시작할 때 쿨메신저 창 모양(번호·종류만)을 적어 둠.
+  묻지 않는 점검(--auto)은 쪽지 창이 하나라도 열려 있으면 시작하지 않음(선생님이 쓰던 글일 수 있음).
 
 해 보는 것
 1. 조직도 읽기: 사람 수·단계 수 (접힌 부서 안 사람까지 읽히는지는 선생님이 수를 보고 답함)
@@ -122,6 +123,11 @@ class Probe:
             self.step_before = set(self.ui.compose_windows())
         except Exception:
             self.step_before = set()
+        if self.auto and self.step_before:   # 점검이 연 창은 앞 단계에서 닫았으니, 있으면 선생님이 새로 연 창 → 멈춤
+            self.halt = "점검 중에 선생님 쪽지 창이 열려 멈춤"
+            self.result["steps"][key] = {"ok": False, "skip": self.halt}
+            self.say(f"  ⏭ 건너뜀 — {self.halt}")
+            return self.result["steps"][key]
         try:
             info = fn() or {}
             info.setdefault("ok", True)
@@ -312,10 +318,21 @@ class Probe:
         info["ok"] = self.seen(info, info["front"] or info["row_new_windows"])
         return info
 
+    def _save(self):
+        path = self.root / "data" / OUT_NAME
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(self.result, ensure_ascii=False, indent=1), encoding="utf-8")
+        return path
+
     def run(self):
         self.say("쿨메신저 메신저 기능 점검 — 쪽지를 보내지 않습니다. 열린 창은 확인 뒤 [닫기]로 닫습니다.")
         if not self.yes("시작하면 지금 열려 있는 쿨메신저 쪽지 쓰기 창은 닫힙니다(쓰던 글은 버려짐). 계속할까요?"):
             self.say("그만두었습니다. 바뀐 것은 없습니다.")
+            return 1
+        if self.auto and self.ui.compose_windows():   # 선생님이 쓰던 쪽지일 수 있음 → 묻지 않는 점검은 시작하지 않음
+            self.result["stopped"] = "쿨메신저 쪽지 창이 열려 있어 시작하지 않음"
+            self.say("쿨메신저 쪽지 창이 열려 있어 점검을 시작하지 않았습니다(쓰던 글일 수 있음). 쪽지 창을 모두 닫은 뒤 다시 실행해 주세요.")
+            self._save()
             return 1
         self.pre_managers = set(self.ui.managers())
         try:
@@ -327,9 +344,7 @@ class Probe:
         self.step("second", "3/5 둘째 받는 사람 넣기", self.s_second)
         self.step("reply", "4/5 받은 쪽지에 [회신] 창", self.s_reply)
         self.step("show", "5/5 받은 쪽지 골라 띄우기", self.s_show)
-        path = self.root / "data" / OUT_NAME
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(json.dumps(self.result, ensure_ascii=False, indent=1), encoding="utf-8")
+        path = self._save()
         ok = sum(1 for s in self.result["steps"].values() if s.get("ok"))
         self.say(f"\n{ok}/5 단계가 됐습니다. 저장: {path}")
         self.say("이 파일에는 이름·제목·쪽지 내용이 없습니다. 이 파일을 개발 쪽(텔레그램 또는 채팅)에 보내 주세요.")

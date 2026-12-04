@@ -308,6 +308,9 @@ def fill(draft, ui=None, send=False, log=None, via="메신저"):
         prof = ui.preflight(main)   # 0.6.106 메인 창 모양 점검 (아무것도 누르지 않음)
         targets = _resolve(ui, main, draft.people)
         for old in ui.compose_windows():   # 열려 있던 쪽지 창은 닫고 시작 (선생님: 동시에 쓰는 일 없음)
+            if ui.compose_busy(old):       # 그 창에서 파일을 고르는 중 등 → 손대지 않음 (2026-12-04 학교 PC)
+                raise SendError("쿨메신저 쪽지 창에서 파일 고르기 같은 창이 열려 있어 손대지 않고 멈췄습니다. "
+                                "그 일을 마치거나 창을 닫은 뒤 다시 해 주세요.")
             if not ui.close_compose(old):
                 raise SendError("쿨메신저에 열려 있던 쪽지 창을 닫지 못했습니다. 그 창을 닫은 뒤 다시 보내 주세요.")
         if ui.compose_windows():

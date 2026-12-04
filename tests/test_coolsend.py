@@ -87,6 +87,9 @@ class FakeUI:
         self.draft["body"] = body
         return "body" not in self.fail
 
+    def compose_busy(self, compose):
+        return compose in getattr(self, "busy", ())
+
     def close_compose(self, compose):
         self.calls.append(("close", compose))
         if "close" in self.fail:
