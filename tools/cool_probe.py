@@ -95,7 +95,11 @@ class ProbeUI(coolcompose.ComposeUI):
     def web_outline(self, compose):
         body = next((h for h in winui.children(compose)
                      if winui.class_name(h) == self.profile().body_class and winui.is_visible(h)), None)
-        return winweb.web_outline(body) if body else None
+        if not body:
+            return None
+        parent = winui.user32.GetParent(body)
+        return {"body": winweb.web_outline(body), "parent": winweb.web_outline(parent) if parent else None,
+                "foreground": winui.foreground() == compose}
 
     def close_with_report(self, h):
         """[닫기]를 눌러 보고 그 모습을 적음: 쓰기 창이 켜져 있었는지, 주인으로 둔 창 종류, 새로 뜬 창(확인 창인지)."""
@@ -392,7 +396,7 @@ class Probe:
         except SendError:
             info["has_attach_button"] = False
         info["teacher_saw"] = self.look("보낸 분이 받는 사람으로, 제목이 'RE:' 로")
-        info["ok"] = info["reply_window"] and self.seen(info, info["title_starts_re"] and info["chips"] >= 1)
+        info["ok"] = info["reply_window"] and self.seen(info, info["chips"] >= 1)   # 제목은 fill 이 'RE: …'로 넣음(기록만)
         return info
 
     def s_show(self):

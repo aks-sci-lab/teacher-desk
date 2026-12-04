@@ -85,7 +85,7 @@ class FakeComposeUI(FakeAttachUI):
         h = 100 + len(self.calls)
         self.open.append(h)
         self.chips[h] = [coolsend.clean_name(reply_to["sender"]) + "(2학년)"]
-        self.titles[h] = "RE: " + reply_to["title"]
+        self.titles[h] = ""   # 학교 PC: 쿨메신저 [회신] 창은 제목이 빈 칸
         self.draft = {"to": "reply", "title": self.titles[h]}
         return h, manager
 
@@ -128,7 +128,7 @@ class FakeComposeUI(FakeAttachUI):
         return 1
 
     def web_outline(self, compose):
-        return [[0, 15, 1, "about:srcdoc"]]
+        return {"body": {"root_role": 10, "root_children": 0, "nodes": []}, "parent": None, "foreground": False}
 
     def close_with_report(self, h):
         return {"closed": self.close_compose(h)}
@@ -307,12 +307,13 @@ class FillTests(unittest.TestCase):
         got = self.fill(ui, reply_to=MEMO, people=[HANUL, GAON], body="확인했습니다")
         self.assertIn(("reply", 1), ui.calls)
         self.assertIn(("close_manager", 2), ui.calls)   # 이 앱이 연 메시지관리함은 닫음
-        self.assertEqual(ui.titles[got["window"]], "RE: 협의회 안내 자료입니다")   # 쿨메신저가 채운 제목 그대로
+        self.assertEqual(ui.titles[got["window"]], "RE: 협의회 안내 자료입니다")   # 쿨메신저 [회신] 창은 제목이 비어 fill 이 넣음
         self.assertEqual(ui.chips[got["window"]], ["이하늘(2학년)", "김가온(부서)"])
         self.assertEqual(got["notes"], [])
         ui = FakeComposeUI()   # 받는 사람을 따로 안 주면 보낸 분만
         got = self.fill(ui, reply_to=MEMO)
         self.assertEqual(len(ui.chips[got["window"]]), 1)
+        self.assertEqual(ui.titles[got["window"]], "RE: 협의회 안내 자료입니다")
 
     def test_reply_falls_back_to_new_window(self):
         ui = FakeComposeUI()

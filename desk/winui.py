@@ -359,6 +359,19 @@ def safe_spot(hwnd):
     return None
 
 
+SWP_NOACTIVATE = 0x0010
+
+
+def show_on_top(hwnd):
+    """창을 보통 창 중 맨 위에 보이게만 함 (입력 자리는 가져가지 않음, SWP_NOACTIVATE). 0.6.115: 다른 창에 다 가려진 쪽지 창은
+    크롬 편집기가 '안 보이는 창'으로 쉬어서 본문 접근성 정보를 만들지 않는 것으로 보여, 본문을 못 찾을 때 한 번 올림."""
+    flags = SWP_NOSIZE | SWP_NOMOVE | SWP_SHOWWINDOW | SWP_NOACTIVATE
+    user32.SetWindowPos.argtypes = [wintypes.HWND, wintypes.HWND, ctypes.c_int, ctypes.c_int, ctypes.c_int,
+                                    ctypes.c_int, wintypes.UINT]
+    user32.SetWindowPos(hwnd, HWND_TOPMOST, 0, 0, 0, 0, flags)
+    return bool(user32.SetWindowPos(hwnd, HWND_NOTOPMOST, 0, 0, 0, 0, flags))
+
+
 def raise_and_click(hwnd, wait=0.3):
     """윈도우가 다른 프로그램의 '앞으로 가져오기'를 막을 때(선생님이 다른 창을 쓰는 중 등): 창을 맨 위 층으로 올렸다 되돌려
     화면 맨 위에 보이게 하고, 눌러도 아무 일 없는 곳을 진짜 마우스로 한 번 눌러 활성화. 사람이 누른 것과 같아 윈도우가 허락함."""

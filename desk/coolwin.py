@@ -281,8 +281,11 @@ class WinUI:
                        if winui.class_name(h) == self.profile().body_class and winui.is_visible(h)), None)
         if not target:
             raise SendError("쪽지 창의 본문 칸을 찾지 못해 보내지 않았습니다.", left_open=True)
-        if not winui.web_focus(target):
-            raise SendError("쪽지 창의 본문 칸에 글 넣을 자리를 잡지 못해 보내지 않았습니다.", left_open=True)
+        if not winui.web_focus(target, wait=6.0):
+            # 다른 창에 다 가려진 쪽지 창은 크롬이 본문 정보를 만들지 않는 것으로 보임(학교 PC 2026-12-04) → 보이게만 올리고 다시
+            winui.show_on_top(compose)
+            if not winui.web_focus(target, wait=14.0):
+                raise SendError("쪽지 창의 본문 칸에 글 넣을 자리를 잡지 못해 보내지 않았습니다.", left_open=True)
         if not winui.post_text(target, body):
             raise SendError("본문 글을 넣지 못해 보내지 않았습니다.", left_open=True)
         want = _squash(body)

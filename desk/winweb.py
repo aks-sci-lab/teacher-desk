@@ -214,7 +214,8 @@ def web_focus(hwnd, wait=20.0):
 
 
 def web_outline(hwnd, max_nodes=60, max_depth=7):
-    """점검용: 크롬 창 접근성 나무의 모양 [[깊이, 역할 번호, 자식 수, 문서면 주소 40자]] (글 조각 내용은 읽지 않음)."""
+    """점검용: 크롬 창 접근성 나무의 모양 {뿌리 역할·자식 수, 마디 [[깊이, 역할 번호, 자식 수, 문서면 주소 40자]]}
+    (글 조각 내용은 읽지 않음). 접근성 정보를 못 얻으면 None."""
     need_windows()
     out = []
 
@@ -232,8 +233,10 @@ def web_outline(hwnd, max_nodes=60, max_depth=7):
         if not root:
             return None
         with root:
+            info = {"root_role": root.role(), "root_children": root.child_count()}
             walk(root, 0)
-    return out
+    info["nodes"] = out
+    return info
 
 
 def web_text(hwnd, wait=3.0):

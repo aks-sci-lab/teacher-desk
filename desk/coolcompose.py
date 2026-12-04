@@ -329,7 +329,7 @@ def fill(draft, ui=None, send=False, log=None, via="메신저"):
             if compose is not None:
                 names = [draft.people[0]["name"] if draft.people else clean_name(draft.reply_to.get("sender", ""))]
                 rest = draft.people[1:]
-            elif not title:
+            if not title:   # 쿨메신저 [회신] 창은 제목이 빈 칸 (학교 PC 2026-12-04) → 'RE: 원래 제목'을 넣어 줌
                 title = reply_title(draft.reply_to.get("title", ""))
         if compose is None:
             compose = ui.open_compose(main, targets[0][0], targets[0][1])
