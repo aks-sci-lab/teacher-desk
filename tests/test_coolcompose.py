@@ -288,8 +288,8 @@ class FillTests(unittest.TestCase):
 
     def test_attachment_checks(self):
         ui = FakeComposeUI()
-        ui.fail.add("lost")   # 첨부 목록에 안 보이면 멈춤
-        with self.assertRaises(coolsend.SendError) as e:
+        ui.fail.add("lost")   # 첨부 목록에 안 보이면 (잠깐 기다린 뒤) 멈춤
+        with mock.patch.object(coolcompose, "ATTACH_SEEN_WAIT", 0), self.assertRaises(coolsend.SendError) as e:
             self.fill(ui, people=[GAON], files=[self.file])
         self.assertTrue(e.exception.left_open)
         ui = FakeComposeUI()

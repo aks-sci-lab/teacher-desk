@@ -50,6 +50,7 @@ OPEN_WAIT, CLOSE_WAIT, BODY_WAIT = 6.0, 10.0, 4.0
 WAKE_IDLE, WAKE_SETTLE = 30.0, 2.0   # 본문 넣기 전: PC 를 이만큼(초) 안 만졌으면 모니터를 깨우고 이만큼 기다림 (0.6.134)
 TITLE_LIMIT, BODY_LIMIT = 100, 4000
 REPLY_PREFIX = "RE: "
+P_FILE_CHIP = re.compile(r"\s*\(\s*[\d.,]+\s*[KMGT]?B\s*\)\s*$", re.I)   # 첨부 줄 끝의 파일 크기 '(1 KB)'
 # 조직도 글 → 이름: 학교 PC 는 '(홍길동)8661(교무기획2)'·'(홍길동)' 모양 (앞 괄호 안이 이름), '홍길동 1234' 모양도 받음
 P_LABEL_NAME = re.compile(r"^\(?\s*([가-힣A-Za-z]+(?:\s[A-Za-z]+)*)")
 
@@ -272,13 +273,29 @@ class WinUI:
             time.sleep(0.2)
         raise SendError("쪽지 쓰기 창이 열리지 않았습니다.")
 
+    def _chips(self, compose):
+        """지우기 단추(8010)가 붙은 보이는 칸 [(글, 위쪽 y)] — 받는 사람·참조 칩과 첨부한 파일 줄이 같은 모양."""
+        return [(winui.text(h), winui.rect(h)[1]) for h in winui.children(compose)
+                if winui.is_visible(h) and winui.item_direct(h, self.ids["chip_delete"])]
+
+    def _body_top(self, compose):
+        body = next((h for h in winui.children(compose)
+                     if winui.class_name(h) == self.profile().body_class and winui.is_visible(h)), None)
+        return winui.rect(body)[1] if body else None
+
     def recipients(self, compose):
-        """보이는 받는 사람·참조 칩의 글 (칩마다 지우기 단추 8010 이 붙어 있음)."""
-        out = []
-        for h in winui.children(compose):
-            if winui.is_visible(h) and winui.item_direct(h, self.ids["chip_delete"]):
-                out.append(winui.text(h))
-        return out
+        """보이는 받는 사람·참조 칩의 글. 0.6.134 학교 PC(2026-12-04): 첨부한 파일 줄('이름 (1 KB)')도 같은 칩이라
+        받는 사람이 2명으로 세어져 멈춤 → 본문 칸보다 위의 칩만 (본문 칸을 못 찾으면 파일 크기 꼴 글을 뺌)."""
+        top = self._body_top(compose)
+        return [t for t, y in self._chips(compose)
+                if (y < top if top is not None else not P_FILE_CHIP.search(t or ""))]
+
+    def file_chips(self, compose):
+        """본문 칸 아래 첨부한 파일 줄의 파일 이름들 (크기 '(1 KB)' 는 뺌). 본문 칸을 못 찾으면 None."""
+        top = self._body_top(compose)
+        if top is None:
+            return None
+        return [P_FILE_CHIP.sub("", t or "").strip() for t, y in self._chips(compose) if y > top]
 
     def set_title(self, compose, title):
         edit = winui.item(compose, self.ids["title"])

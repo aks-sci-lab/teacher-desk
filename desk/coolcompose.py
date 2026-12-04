@@ -32,6 +32,7 @@ from .coolwin import (BODY_LIMIT, EXE, OPEN_WAIT, TITLE_LIMIT, A11yOff, Busy, Mi
 ID_FILE_BOX, ID_FILE_BOX_OLD, IDOK, IDCANCEL = 1148, 1152, 1, 2   # 윈도우 '열기' 창: 파일 이름 칸(새·옛 모양), [열기]·[취소]
 DIALOG_CLASS = "#32770"
 ADD_POPUP_WAIT, ADD_WAIT, ATTACH_WAIT = 1.0, 4.0, 6.0
+ATTACH_SEEN_WAIT = 3.0   # 파일을 넣은 뒤 첨부 줄이 보일 때까지 기다리는 시간(초)
 NAME_LIMIT = 120
 BAD_NAME = re.compile(r'[\\/:*?"<>|\x00-\x1f]')
 RESERVED = {"CON", "PRN", "AUX", "NUL", *(f"COM{i}" for i in range(1, 10)), *(f"LPT{i}" for i in range(1, 10))}
@@ -207,11 +208,12 @@ class ComposeUI(WinAttachUI):
         return True
 
     def attached_names(self, compose):
-        """쓰기 창 첨부 목록의 파일 이름들. 목록을 읽을 수 없으면 None (직접 그린 창일 수 있음 — 학교 PC 확인)."""
+        """쓰기 창 첨부 목록의 파일 이름들. 0.6.134 학교 PC(2026-12-04): 목록 칸이 아니라 본문 칸 아래 칩('이름 (1 KB)' + ×)
+        이라 그 글을 읽음. 둘 다 못 읽으면 None."""
         lists = [h for h in winui.children(compose) if winui.class_name(h) == "SysListView32" and winui.is_visible(h)]
-        if not lists:
-            return None
-        return [r[0] for lv in lists for r in winui.list_rows(lv, columns=1, limit=100) if r and r[0]]
+        if lists:
+            return [r[0] for lv in lists for r in winui.list_rows(lv, columns=1, limit=100) if r and r[0]]
+        return self.file_chips(compose)
 
     # 관리함 [회신]·쪽지 띄우기
     def find_row(self, main, title, received_at, sender):
@@ -387,6 +389,17 @@ def fill(draft, ui=None, send=False, log=None, via="메신저", full=False):
         _lock.release()
 
 
+def _has_file(shown, name):
+    """첨부 목록에 그 파일이 보이는지. 긴 이름은 칩에서 '…'로 줄어 보일 수 있어 앞부분(8자 이상)이 같으면 같은 것으로 봄."""
+    for s in shown:
+        if s == name:
+            return True
+        cut = re.sub(r"(?:\.\.\.|…)$", "", s or "")
+        if cut != s and len(cut) >= 8 and name.startswith(cut):
+            return True
+    return False
+
+
 def _attach_all(ui, compose, files, notes):
     """파일을 하나씩 넣고 넣을 때마다 첨부 목록 확인. 목록을 못 읽는 창이면 개수 확인 없이 알림 한 줄."""
     if not files:
@@ -394,10 +407,15 @@ def _attach_all(ui, compose, files, notes):
     unknown = False
     for k, f in enumerate(files, 1):
         ui.attach_file(compose, f)
-        got = ui.attached_names(compose)
+        end = time.monotonic() + ATTACH_SEEN_WAIT
+        while True:   # 첨부 줄이 그려질 때까지 잠깐
+            got = ui.attached_names(compose)
+            if got is None or _has_file(got, Path(f).name) or time.monotonic() >= end:
+                break
+            time.sleep(0.3)
         if got is None:
             unknown = True
-        elif Path(f).name not in got:
+        elif not _has_file(got, Path(f).name):
             raise SendError(f"{k}번째 첨부 파일이 쪽지 창 첨부 목록에 보이지 않아 멈췄습니다. PC 의 쪽지 창을 확인해 주세요.",
                             left_open=True)
     if not unknown:

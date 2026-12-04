@@ -156,3 +156,63 @@ class PasteBodyWakeTests(unittest.TestCase):
         self.assertIs(got, True)
         got, log = self.run_paste([quoted] * 200)
         self.assertEqual(log.count("type"), 2)
+
+
+class ChipSplitTests(unittest.TestCase):
+    """학교 PC(2026-12-04 저녁) 쓰기 창: 받는 사람 칩과 첨부한 파일 줄이 같은 모양(지우기 단추 8010)·같은 부모라
+    받는 사람이 2명으로 세어져 [보내기] 전에 멈춤 → 본문 칸 위는 받는 사람, 아래는 첨부. 자리는 그날 읽은 값 그대로."""
+
+    def run_ui(self, chips, body=True, lists=False):
+        from types import SimpleNamespace
+        from desk import coolcompose
+        rects = {1: (443, 235, 1093, 635)}
+        texts = {}
+        kids = []
+        if body:
+            rects[50] = (444, 415, 1092, 540)
+            kids.append(50)
+        for k, (text, top) in enumerate(chips):
+            h = 100 + k
+            rects[h], texts[h] = (450, top, 660, top + 20), text
+            kids.append(h)
+        ui = coolcompose.ComposeUI(profile=SimpleNamespace(body_class="Chrome_RenderWidgetHostHWND",
+                                                           ids={"chip_delete": 8010}))
+        st = contextlib.ExitStack()
+        p = lambda name, fn: st.enter_context(mock.patch.object(winui, name, fn))   # noqa: E731
+        p("children", lambda h: list(kids))
+        p("class_name", lambda h: "Chrome_RenderWidgetHostHWND" if h == 50 else ("SysListView32" if lists and h == 100 else "Afx:x"))
+        p("is_visible", lambda h: True)
+        p("item_direct", lambda h, cid: 9 if h in texts and cid == 8010 else None)
+        p("text", lambda h: texts.get(h, ""))
+        p("rect", lambda h: rects[h])
+        p("list_rows", lambda h, columns=1, limit=100: [["목록에서 읽은.hwp"]])
+        return ui, st
+
+    def test_recipient_above_body_file_below(self):
+        ui, st = self.run_ui([("(김가온)", 316), ("업무데스크_첨부시험.txt (1 KB)", 547)])
+        with st:
+            self.assertEqual(ui.recipients(1), ["(김가온)"])
+            self.assertEqual(ui.attached_names(1), ["업무데스크_첨부시험.txt"])
+
+    def test_two_people_two_files(self):
+        ui, st = self.run_ui([("(김가온)", 316), ("(이하늘)", 316), ("회의록.hwp (24 KB)", 547), ("사진 1.jpg (1.2 MB)", 547)])
+        with st:
+            self.assertEqual(ui.recipients(1), ["(김가온)", "(이하늘)"])
+            self.assertEqual(ui.attached_names(1), ["회의록.hwp", "사진 1.jpg"])
+
+    def test_without_body_box_drops_file_like_chips(self):
+        ui, st = self.run_ui([("(김가온)", 316), ("업무데스크_첨부시험.txt (1 KB)", 547)], body=False)
+        with st:
+            self.assertEqual(ui.recipients(1), ["(김가온)"])
+            self.assertIsNone(ui.attached_names(1))   # 첨부는 못 읽음 → 예전처럼 알림만
+
+    def test_list_view_still_wins(self):
+        ui, st = self.run_ui([("(김가온)", 316)], lists=True)
+        with st:
+            self.assertEqual(ui.attached_names(1), ["목록에서 읽은.hwp"])
+
+    def test_cut_long_name_counts(self):
+        from desk import coolcompose
+        self.assertTrue(coolcompose._has_file(["2026학년도 2학기 수행평가…"], "2026학년도 2학기 수행평가 계획서.hwp"))
+        self.assertFalse(coolcompose._has_file(["2026학년도 1학기…"], "2026학년도 2학기 수행평가 계획서.hwp"))
+        self.assertFalse(coolcompose._has_file(["a…"], "abc.hwp"))
