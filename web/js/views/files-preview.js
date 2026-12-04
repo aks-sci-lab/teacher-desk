@@ -1,7 +1,7 @@
 // 📁 파일 탐색기 보조 모듈 (0.6.75):
 // - 왼쪽 폴더 나무에서 최근 2개 연도만 바로 보이고 이전 연도는 '📦 오래된 폴더' 로 묶기 (실제 파일은 건드리지 않음)
 // - 마우스를 오래 대고 있으면 뜨는 전체 파일 이름 말풍선
-// - 오른쪽 고른 파일 카드 (요약 · 관련 파일, 본문 앞부분은 접어 둠 0.6.124). 0.6.111 태그 보기·고치기는 뺌 (선생님 2026-12-04 '태그는 화면에서 숨김', 자동 태그는 비슷한 파일 고르기에만 씀)
+// - 오른쪽 고른 파일 카드 (요약 · 관련 파일, 본문 앞부분은 접어 둠 0.6.126). 0.6.111 태그 보기·고치기는 뺌 (선생님 2026-12-04 '태그는 화면에서 숨김', 자동 태그는 비슷한 파일 고르기에만 씀)
 // - '연관된 파일 모두 보기' 팝업 (화면 이동 없이 팝업으로 확인)
 import { api } from '../api.js';
 import { el, clear, guarded, toast } from '../ui.js';
@@ -157,7 +157,7 @@ export function openRelatedPopup({ path, name, canOpen, dateText, openInApp, ope
     });
 }
 
-// 오른쪽 고른 파일 카드 (0.6.124): 이름·단추 · ✨ 요약 · 관련 파일(크게, 폴더·날짜 함께).
+// 오른쪽 고른 파일 카드 (0.6.126): 이름·단추 · ✨ 요약 · 관련 파일(크게, 폴더·날짜 함께).
 // 본문 앞부분은 요약과 겹쳐 접어 둠 (요약이 없거나 못 읽은 파일이면 펼쳐서). 관련 파일을 누르면 이 카드에 그 파일이 뜨고 [‹ 앞 파일]로 돌아감
 export function createPreviewPane({ getCanOpen, isEditable, dateText, sizeText, openInApp, openFile, openNative, onJump, onLocate, cache }) {
     const box = el('aside.fx-preview', { 'aria-label': '고른 파일' });

@@ -56,7 +56,7 @@ class MessengerApiTests(unittest.TestCase):
             messenger.messenger_compose(self.app, {}, {"people": []})
 
     def test_compose_attaches_work_folder_files(self):
-        """0.6.124 파일 탐색기 [✉ 쪽지에 첨부]: 색인된 업무 폴더 파일만 실제 경로로 붙임, 다른 경로는 거절."""
+        """0.6.126 파일 탐색기 [✉ 쪽지에 첨부]: 색인된 업무 폴더 파일만 실제 경로로 붙임, 다른 경로는 거절."""
         import tempfile
         from pathlib import Path
         from desk import folderdoc
