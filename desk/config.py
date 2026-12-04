@@ -78,7 +78,10 @@ DEFAULTS = {
     "telegram_detail": "titles",  # counts: 개수만 / titles: 제목까지 / summary: 요약까지
     "telegram_api_base": "https://api.telegram.org",
     "telegram_photos": True,   # 새 쿨메신저 쪽지에 사진이 있으면 텔레그램으로도 보냄 (0.5.52)
-    "telegram_cool_photo_fetch": True,   # 0.6.17 그림 파일(jpg 등)이 첨부된 새 쪽지는 쿨메신저 창으로 받아 그림만 보냄 (telegram_photos·telegram_cool_send 도 켜야)
+    # 0.6.17 그림 파일(jpg 등)이 첨부된 새 쪽지는 쿨메신저 창으로 받아 그림만 보냄 (telegram_photos·telegram_cool_send 도 켜야).
+    # 0.6.109 기본 끔 (선생님 2026-12-03 "쿨메신저 직접 봐야 읽음"): 받으려면 메시지관리함에서 그 쪽지를 눌러야 해서
+    # 선생님이 보기도 전에 쿨메신저에서 '읽음'으로 바뀜. 예전 설치본은 아래 MIGRATIONS 가 한 번 끔
+    "telegram_cool_photo_fetch": False,
     "telegram_cool_text": False,   # 새 쿨메신저 쪽지의 원문을 텔레그램으로도 보냄 (선생님이 켠 경우만, 0.5.61)
     "telegram_cool_summary": True,   # 새 쿨메신저 쪽지를 이 PC 의 AI 로 다섯 칸 요약해 텔레그램으로 (0.6.8 선생님 요청, AI 를 켠 경우만)
     "telegram_calllog": False,   # 통화·문자 기록 파일을 텔레그램으로 받아 상담 초안으로 (선생님이 켠 경우만, 0.5.84)
@@ -121,6 +124,8 @@ DEFAULTS = {
     "setup_wizard": "",
     # 0.6.42 개발자 모드: 텔레그램·드라이브 상태, 아래 기록 칸, 화면 배치를 보임 (선생님 PC 에서만 켬, 화면에서는 버전 글자 7번)
     "dev_mode": False,
+    # 0.6.109 한 번만 하는 설정 바꾸기를 이미 했다는 표시 (새로 만든 config.json 에는 처음부터 True → 다시 하지 않음)
+    "cool_photo_fetch_off_done": True,
 }
 
 # 화면에 그대로 돌려주면 안 되는 값
@@ -145,18 +150,48 @@ BOOL_KEYS = {"cool_power", "cool_power_skip_off_days", "fileorg_weekly", "cool_a
 # 예전 기본값을 그대로 쓰던 설정은 새 기본값으로 (저장소를 옮기면서 주소가 바뀜)
 OLD_DEFAULTS = {"pass_page_url": ["https://aks-sci-lab.web.app/pass/"]}
 
+# 한 번만 하는 설정 바꾸기: {표시 키: (설정 키, 새 값, 기록에 남길 글)}.
+# config.json 은 저장할 때 기본값까지 모두 적으므로 '선생님이 직접 켠 것'과 '기본값이라 켜져 있던 것'을 가릴 수 없음.
+# 그래서 표시 키가 없는 예전 config.json 이면 한 번 새 값으로 바꾸고 표시를 남김 (그 뒤 선생님이 다시 켜면 그대로 둠).
+MIGRATIONS = {
+    "cool_photo_fetch_off_done": (
+        "telegram_cool_photo_fetch", False,
+        "설정 바꿈: '그림 첨부를 쿨메신저로 받아 보내기'를 껐습니다 (받으면 쿨메신저에서 쪽지가 '읽음'으로 바뀌어서, "
+        "선생님 결정 2026-12-03). 필요하면 ⚙ 설정 → 텔레그램에서 다시 켤 수 있습니다."),
+}
+
 
 class Config:
     def __init__(self, path=None):
         self.path = Path(path) if path else APP_DIR / "config.json"
         self._lock = threading.RLock()
         self.values = dict(DEFAULTS)
+        self.notes = []   # 켤 때 바꾼 설정 (desk.py 가 기록에 남김)
         if self.path.exists():
             with open(self.path, encoding="utf-8") as f:
-                self.values.update(json.load(f))
+                saved = json.load(f)
+            self.values.update(saved)
             for k, olds in OLD_DEFAULTS.items():
                 if self.values.get(k) in olds:
                     self.values[k] = DEFAULTS[k]
+            self._migrate(saved)
+
+    def _migrate(self, saved):
+        """MIGRATIONS 중 아직 안 한 것을 한 번만 (표시 키가 config.json 에 없을 때)."""
+        done = False
+        for flag, (key, value, note) in MIGRATIONS.items():
+            if flag in saved:
+                continue
+            if self.values.get(key) != value:
+                self.notes.append(note)
+            self.values[key] = value
+            self.values[flag] = True
+            done = True
+        if done:
+            try:
+                self._write()   # 다음에 켤 때 다시 하지 않게 표시를 바로 저장
+            except OSError:
+                pass   # 못 쓰면 다음에 켤 때 다시 (값은 같으므로 해 없음)
 
     def __getitem__(self, key):
         with self._lock:

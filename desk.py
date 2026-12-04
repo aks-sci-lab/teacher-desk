@@ -164,6 +164,8 @@ def run(args, config, db):
         notify=lambda text: None if paused() else bot.send(text))   # 못 했을 때만 텔레그램 (연결한 경우)
     cool_power.start_loop()
     db.log("업무 데스크 시작")
+    for note in config.notes:   # 0.6.109 켤 때 한 번 바꾼 설정 (예: 그림 첨부 자동 받기 끔)
+        db.log(note)
     try:
         httpd.serve_forever()
     except KeyboardInterrupt:
