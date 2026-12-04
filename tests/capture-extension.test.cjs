@@ -71,3 +71,15 @@ test('빼기 목록: 문구가 든 줄을 지우고 빈 줄 묶음을 줄임', a
     assert.equal(filterLines('가\n\n\n로그아웃\n나\n\n다', ['로그아웃']), '가\n\n나\n\n다');
     assert.equal(filterLines('가\n나', []), '가\n나');
 });
+
+test('목록 표를 칸별로 읽은 줄(rows)은 그 칸을 보낼 때만 함께 감 (0.6.114)', async () => {
+    const { combine, resultMessage } = await load();
+    const rows = [{ 문서번호: '10231', 제목: '가짜 공문', 등록일자: '2026-12-03' }];
+    const c = combine(frames({}, { rows }), base);
+    assert.deepEqual(c.paths, [REG.path]);
+    assert.deepEqual(c.rows, rows);
+    assert.equal(combine(frames({}, { rows }, { focused: true }), base).rows, null);   // 다른 칸을 보내면 없음
+    assert.match(resultMessage({ rows: 50, added: 3, events: 1, deadlines: 1 }), /50줄 중 새 공문 3건/);
+    assert.match(resultMessage({ rows: 50, added: 0 }), /모두 이미/);
+    assert.match(resultMessage({ duplicate: true }), /이미 수신함/);
+});

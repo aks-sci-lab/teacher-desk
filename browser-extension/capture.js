@@ -38,7 +38,32 @@ function readFrame() {
     const fields = [...document.querySelectorAll('textarea, input[type="text"]')]
         .filter(e => e.value && e.value.trim().length > 1 && e.offsetParent !== null)
         .map(e => e.value.trim());
+    // 에듀파인 목록(문서등록대장·결재 대기)의 표 #tbList 는 칸별로 읽어 공문 한 건씩 보냄 (2026-12-04 실제 구조 확인)
+    let rows = null;
+    const tb = document.getElementById('tbList');
+    if (tb && /\/bms\//.test(location.pathname)) {
+        const clean = n => (n ? (n.innerText || n.textContent || '') : '').replace(/\s+/g, ' ').trim();
+        const heads = [...tb.querySelectorAll('th')].map(clean);
+        rows = [];
+        for (const tr of tb.querySelectorAll('tr')) {
+            const tds = [...tr.children].filter(c => c.tagName === 'TD');
+            if (!tds.length) continue;
+            const row = {};
+            tds.forEach((td, i) => {
+                const h = heads[i];
+                const v = clean(td);
+                if (h && v) row[h] = v.slice(0, 300);
+            });
+            const a = tr.querySelector('a[onclick*="HCLTAPP_VIEW"]');
+            const m = (a ? a.getAttribute('onclick') || '' : '').match(/HCLTAPP_VIEW\s*,\s*'([\w-]{8,40})'/);
+            if (m) row._id = m[1];   // 에듀파인 문서 번호(안쪽 ID): 같은 공문인지 알아보는 데만 씀
+            if (row['제목']) rows.push(row);
+            if (rows.length >= 200) break;
+        }
+        if (!rows.length) rows = null;
+    }
     return {
+        rows,
         top: window === window.top,
         url: location.href,
         host: location.host,
@@ -115,8 +140,10 @@ export function combine(frames, s = DEFAULTS, pickPath = null) {
             parts.push(chunk.trim());
         }
     }
+    // 목록 표를 칸별로 읽었으면 그 줄들도 함께 (업무 데스크가 공문 한 건씩 나눔)
+    const rows = chosen.length === 1 && chosen[0].rows?.length ? chosen[0].rows : null;
     return { text: filterLines(parts.join('\n\n'), exclude), title: top.title || '', url: top.url || '',
-        frame_url: chosen[0]?.url || '', selected: false, paths: chosen.map(f => f.path) };
+        frame_url: chosen[0]?.url || '', selected: false, paths: chosen.map(f => f.path), rows };
 }
 
 export async function sendToDesk(payload) {
@@ -164,11 +191,22 @@ export async function prepareTab(tabId, pickPath = null) {
 export async function sendTab(tabId, { pickPath = null, confirm = null } = {}) {
     const { c, s } = await prepareTab(tabId, pickPath);
     if (s.preview && confirm && !(await confirm(c.text))) return { cancelled: true };
-    const result = await sendToDesk({ text: c.text, title: c.title, url: c.url, frame_url: c.frame_url });
+    const result = await sendToDesk({ text: c.text, title: c.title, url: c.url, frame_url: c.frame_url, ...(c.rows ? { rows: c.rows } : {}) });
     return { ...result, selected: c.selected, chars: c.text.length };
 }
 
 // 팝업에서 [이 칸만 보내기]: 이 사이트에서는 다음부터 이 칸만 (방식을 '한 번 고른 칸'으로)
+// 보낸 결과 한 줄 안내 (팝업·단축키 같이 씀)
+export function resultMessage(r, what = '화면') {
+    if (r.rows) {
+        return r.added
+            ? `목록 ${r.rows}줄 중 새 공문 ${r.added}건을 수신함에 넣었습니다 (일정 ${r.events}건, 마감 ${r.deadlines}건)`
+            : `목록 ${r.rows}줄이 모두 이미 수신함에 있습니다`;
+    }
+    return r.duplicate ? '이미 수신함에 있는 내용입니다'
+        : `업무 데스크로 보냈습니다 (${what} ${r.chars}자 · 일정 ${r.events}건, 마감 ${r.deadlines}건)`;
+}
+
 export async function rememberPick(host, path) {
     const s = await loadSettings();
     await chrome.storage.local.set({ mode: 'pick', picked: { ...s.picked, [host]: path } });
