@@ -143,6 +143,31 @@ class CaptureApiTests(unittest.TestCase):
         self.assertEqual(status, 200, body)
         self.assertTrue(self.env.db.item(body["id"])["title"].startswith("결재 대기 문서 목록 ("))
 
+    def test_list_rows_split_into_one_item_per_document(self):   # 0.6.114: 문서등록대장 표를 칸별로 → 공문 한 건씩
+        key = self.enable()
+        h = {"Origin": EXT, "X-Desk-Capture-Key": key}
+        rows = [
+            {"상태": "", "문서번호": "10231", "제목": "가짜 학교폭력 예방 교육 계획 12월 10일까지 제출", "기안/접수": "김가짜",
+             "결재/담당": "이가짜", "등록일자": "2026-12-03", "수신/발신": "가짜교육지원청", "처리현황": "접수", "_id": "ABCDEFGH1234567890XY"},
+            {"문서번호": "10230", "제목": "가짜 연수 안내", "등록일자": "2026-12-02", "처리현황": "공람"},
+            {"문서번호": "", "제목": ""},   # 빈 줄은 건너뜀
+        ]
+        body = {"text": "목록 전체 글 " * 5, "title": "K-에듀파인", "rows": rows,
+                "frame_url": "https://klef.use.go.kr/bms/cz/cb/dbx/retrieveDocRegistRegstrList.do"}
+        status, res, _ = self.raw("POST", "/capture", body, h)
+        self.assertEqual(status, 200, res)
+        self.assertEqual((res["rows"], res["added"], res["duplicate"]), (2, 2, False))
+        items = self.env.db.query("SELECT id, title, received_at, source FROM items WHERE title LIKE '가짜 %' ORDER BY received_at DESC")
+        self.assertEqual([r["title"] for r in items], ["가짜 학교폭력 예방 교육 계획 12월 10일까지 제출", "가짜 연수 안내"])
+        self.assertEqual(items[0]["received_at"], "2026-12-03 00:00:00")
+        self.assertEqual(items[0]["source"], "edufine")
+        self.assertGreaterEqual(res["deadlines"], 1)                 # 제목의 '까지' 마감을 찾음
+        # 처리현황이 바뀌어도 같은 공문이면 중복 (자주 바뀌는 칸은 글에 넣지 않음)
+        rows[0]["처리현황"] = "완료"
+        status, again, _ = self.raw("POST", "/capture", body, h)
+        self.assertEqual((again["rows"], again["added"], again["duplicate"]), (2, 0, True))
+        self.assertEqual(len(self.env.db.query("SELECT id FROM items WHERE title LIKE '가짜 %' OR body LIKE '%목록 전체 글%'")), 2)   # 목록 전체 글은 따로 안 들어감
+
     def test_neis_screen_goes_to_direct_input_with_neis_title(self):
         key = self.enable()
         h = {"Origin": EXT, "X-Desk-Capture-Key": key}
