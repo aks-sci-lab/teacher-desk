@@ -556,6 +556,64 @@ function aiBuild(pane) {
     ];
 }
 
+// 0.6.108 쿨메신저 자동 켜기·끄기 (선생님 요청 2026-12-03, desk/coolpower.py). 기본 끔
+function coolPowerBox() {
+    const state = el('p.small.muted', '');
+    const today = el('div');
+    const drawToday = r => {
+        if (!r.today_off) return clear(today);
+        const set = guarded(async on => drawToday(await api.post('/api/cool/power/today', { on })));
+        clear(today, el('p.small', r.today_forced
+            ? `오늘은 학교 쉬는 날(${r.today_off})이지만, 오늘만 정한 시각대로 켜고 끕니다. `
+            : `오늘은 학교 쉬는 날(${r.today_off})이라 자동 켜기·끄기를 하지 않습니다. `,
+        el('button.btn.small', { type: 'button', onclick: () => set(!r.today_forced) },
+            r.today_forced ? '오늘도 쉬기' : '오늘만 켜기·끄기')));
+    };
+    const show = guarded(async () => {
+        const r = await api.get('/api/cool/power');
+        drawToday(r);
+        clear(state,
+            !r.windows ? '윈도우 PC 에서만 동작합니다.'
+                : r.exe ? `쿨메신저 위치: ${r.exe}` : el('span.set-bad', '쿨메신저 실행 파일을 아직 찾지 못했습니다. 쿨메신저를 한 번 직접 켜 두면 위치를 기억합니다.'),
+            r.close_ready && r.close_ready !== '찾음' && el('span.set-bad', ` 지금 켜진 쿨메신저를 끌 창: ${r.close_ready}`),
+            r.warning && el('span.set-bad', ` ${r.warning}`),
+            r.last && el('span', ` · 마지막: ${r.last}`));
+    });
+    show();
+    const tryNow = action => guarded(async ev => {
+        if (action === 'stop' && !window.confirm('쿨메신저를 지금 끕니다 (쿨메신저 [종료]와 같은 방법). 쪽지 쓰기 창이 열려 있으면 끄지 않습니다. 계속할까요?')) return;
+        const btn = ev.currentTarget;
+        btn.disabled = true;
+        clear(state, action === 'start' ? '켜는 중… (20초쯤)' : '끄는 중… (1분까지 기다림)');
+        try {
+            const r = await api.post('/api/cool/power/test', { action });
+            toast(r.message, 'info', 6000);
+        } finally {
+            btn.disabled = false;
+            show();
+        }
+    });
+    return el('div',
+        checkField('cool_power', '쿨메신저 자동 켜기·끄기',
+            '아침 켜는 시각에 쿨메신저가 꺼져 있으면 켜고, 저녁 끄는 시각에 켜져 있으면 끕니다 (하루에 한 번씩). '
+            + '끌 때는 쿨메신저 트레이 메뉴의 [종료]와 같은 방법으로 쿨메신저가 스스로 닫히게 하며, 강제로 끄지 않습니다. '
+            + '쪽지 쓰기 창이 열려 있거나 업무 데스크가 쪽지를 보내는 중이면 3분씩 미루고, 30분 안에 못 끄면 켜 둔 채 알려 드립니다. '
+            + '끄는 시각에서 30분이 지난 뒤에는 끄지 않습니다 (밤에 일부러 켠 쿨메신저는 그대로). 업무 데스크가 켜져 있어야 동작합니다.'),
+        textField('cool_power_on', '켜는 시각', '이 시각부터 끄는 시각 전까지, 꺼져 있으면 켭니다.', { type: 'time' }),
+        textField('cool_power_off', '끄는 시각', '이 시각부터 30분 안에, 켜져 있으면 끕니다.', { type: 'time' }),
+        checkField('cool_power_skip_off_days', '학교 쉬는 날(주말·휴일·방학)에는 안 함',
+            '토·일요일과 학사일정에 전교가 쉬는 날(휴업일·공휴일·방학)에는 켜지도 끄지도 않습니다. '
+            + '학사일정을 가져오지 않았으면 주말만 쉽니다. 한 학년만 쉬는 행사나 체육대회·고사처럼 확인이 필요한 날은 학교 가는 날로 보고 그대로 합니다. '
+            + '쉬는 날에 학교에 나가면 아래 [오늘만 켜기·끄기]를 누르세요.'),
+        today,
+        item('쿨메신저 자동 켜기 끄기 상태 위치 시험',
+            state,
+            el('div.row',
+                el('button.btn.small', { type: 'button', onclick: tryNow('start') }, '지금 켜 보기'),
+                el('button.btn.small', { type: 'button', onclick: tryNow('stop') }, '지금 꺼 보기')),
+            el('p.small.muted', '정한 시각과 같은 방법으로 한 번 해 봅니다. 오늘 한 것으로 치지 않아 정한 시각에도 그대로 동작합니다.')));
+}
+
 function advanced(...children) {
     return el('details.set-adv', el('summary', '고급 — 보통은 그대로 두세요'), el('div', children));
 }
@@ -691,6 +749,7 @@ const GROUPS = [
                 'edufine', '예: C:\\Users\\선생님\\Documents\\공문', folderCheck('edufine')),
             checkField('watch_enabled', '실시간 감시 (권장)',
                 '쿨메신저 쪽지 파일과 공문 폴더가 바뀌면 바로 읽습니다. PC 에 부담이 거의 없습니다.'),
+            coolPowerBox(),
             advanced(
                 textField('collect_times', '하루 수집 시각',
                     '쉼표로 구분 (예: 09:00, 12:00, 15:00). 실시간 감시를 켜 두면 거의 필요 없습니다.',

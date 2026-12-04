@@ -534,7 +534,21 @@ def get_tidy(app, q, body):
                      "recent": app.auto_tidy.recent(), "options": _tidy_options(app), "pending": app.auto_tidy.pending(),
                      "ask": app.auto_tidy.ask_first()},
             "history": app.fileorg.history(), "ai_enabled": bool(app.config["ai_enabled"]),
-            "can_open": hasattr(os, "startfile")}
+            "can_open": hasattr(os, "startfile"), "quarantine": _quar_count(app)}
+
+
+def _quar_count(app):
+    """격리 폴더 칸에 보여 줄 파일 수 (이름만 셈). 옛 휴지통 폴더에 남은 것도 더함 (열면 격리 폴더로 합쳐짐)."""
+    from .. import tidy
+    try:
+        root = tidy._root(app.fileorg)
+    except fileorg.OrgError:
+        return 0
+    n = tidy.quarantine_items(app.db, root, 0)["count"]
+    old = root / tidy.TRASH_DIR
+    if old.is_dir() and not tidy._is_link(old):
+        n += sum(len(names) for _d, _s, names in os.walk(old))
+    return n
 
 
 def _tidy_options(app):
@@ -636,7 +650,7 @@ def post_tidy_open(app, q, body):
     return {"ok": True}
 
 
-# ---------------- 0.6.93 정리 규칙 키우기·AI 분류 승인·삭제(휴지통) ----------------
+# ---------------- 0.6.93 정리 규칙 키우기·AI 분류 승인·삭제(0.6.107 부터 격리 폴더로) ----------------
 def _image_bytes(v):
     import base64
     if not v:
@@ -746,7 +760,7 @@ def post_tidy_trash_find(app, q, body):
 
 @api("POST", "/api/tidy/trash")
 def post_tidy_trash(app, q, body):
-    """고른 파일을 업무 폴더 안 휴지통 폴더로 (영구 삭제 아님, 정리 기록에서 되돌리기)."""
+    """'삭제': 고른 파일을 업무 폴더 안 격리 폴더로 옮김 (0.6.107, 영구 삭제 아님, 격리 폴더 화면에서 되돌리기)."""
     paths = body.get("paths")
     if not isinstance(paths, list) or not paths or not all(isinstance(p, str) for p in paths):
         raise ApiError(400, "지울 파일을 고르세요")
@@ -800,5 +814,45 @@ def post_tidy_dups_quarantine(app, q, body):
         raise ApiError(400, "남길 파일과 격리할 파일을 고르세요")
     try:
         return app.auto_tidy.quarantine(picks)
+    except fileorg.OrgError as e:
+        raise ApiError(400, str(e))
+
+
+# ---------------- 0.6.107 격리 폴더: 목록 · 되돌리기 · 영구 삭제 (영구 삭제는 격리 폴더 안 파일만) ----------------
+def _quar_paths(body, what):
+    paths = body.get("paths")
+    if not isinstance(paths, list) or not paths or len(paths) > 2000 or not all(isinstance(p, str) for p in paths):
+        raise ApiError(400, f"{what} 파일을 고르세요")
+    return paths
+
+
+@api("GET", "/api/tidy/quarantine")
+def get_tidy_quarantine(app, q, body):
+    """격리 폴더 안 파일 목록 (이름·크기·원래 자리). 옛 휴지통 폴더 파일은 이때 격리 폴더로 합침."""
+    try:
+        return app.auto_tidy.quarantine_list()
+    except fileorg.OrgError as e:
+        raise ApiError(400, str(e))
+
+
+@api("POST", "/api/tidy/quarantine/restore")
+def post_tidy_quarantine_restore(app, q, body):
+    """격리 폴더 안 파일을 원래 자리로 (같은 이름이 있으면 '이름 (2)', 덮어쓰지 않음)."""
+    paths = _quar_paths(body, "되돌릴")
+    try:
+        return app.auto_tidy.quarantine_restore(paths)
+    except fileorg.OrgError as e:
+        raise ApiError(400, str(e))
+
+
+@api("POST", "/api/tidy/quarantine/delete")
+def post_tidy_quarantine_delete(app, q, body):
+    """[영구 삭제] 격리 폴더 안 파일만 진짜로 지움. 화면의 확인 창을 거쳤다는 표시(confirm)가 있어야 함.
+    all=true 면 [격리 폴더 비우기]. 경로 검사는 tidy.quarantine_path (밖·링크·격리 폴더 자체 거절)."""
+    need(body.get("confirm") is True, "영구 삭제는 확인 창에서 한 번 더 눌러야 합니다", 400)
+    try:
+        if body.get("all") is True:
+            return app.auto_tidy.purge_all()
+        return app.auto_tidy.purge(_quar_paths(body, "영구 삭제할"))
     except fileorg.OrgError as e:
         raise ApiError(400, str(e))

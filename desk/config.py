@@ -92,6 +92,11 @@ DEFAULTS = {
     "usage_log": True,
     # 앱이 켜져 있는 동안 PC 가 저절로 절전(대기)에 들어가지 않게 (0.6.28, 화면 꺼짐·잠금은 그대로, desk/power.py)
     "keep_awake": True,
+    # 0.6.108 쿨메신저 자동 켜기·끄기 (선생님 요청 2026-12-03, 프로그램을 끄는 기능이라 새로 설치하면 끔, desk/coolpower.py)
+    "cool_power": False,
+    "cool_power_on": "07:30",        # 이 시각부터 끄는 시각 전까지, 꺼져 있으면 하루 한 번 켬
+    "cool_power_off": "20:00",       # 이 시각부터 30분 안에, 켜져 있으면 하루 한 번 끔 (쿨메신저 [종료]와 같은 방법)
+    "cool_power_skip_off_days": True, # 학교 쉬는 날(주말·학사일정의 휴업일·공휴일·방학)에는 켜지도 끄지도 않음 (선생님 2026-12-03)
     # 선생님 본인 구글 캘린더와 일정 공유 (0.5.91, 기본 끔, desk/gcal.py)
     "gcal_import": False,          # 구글 → 업무 데스크 (비공개 iCal 주소를 읽어 달력에 '구글' 표시)
     "gcal_ical_url": "",
@@ -136,9 +141,10 @@ EDITABLE_KEYS = {
     "ai_openai_key", "ai_anthropic_key", "ai_gemini_key", "ai_local_guard", "ai_compat_base", "ai_compat_model", "ai_compat_key", "setup_wizard",
     "gcal_import", "gcal_ical_url", "gcal_push", "gcal_push_url", "gcal_push_types", "gcal_mask",
     "gdrive_enabled", "gdrive_client_id", "gdrive_client_secret", "gdrive_pc_name", "usage_log", "keep_awake", "dev_mode",
+    "cool_power", "cool_power_on", "cool_power_off", "cool_power_skip_off_days",
 }
 SETUP_WIZARD_STATES = ("", "later", "done", "notified")
-BOOL_KEYS = {"fileorg_weekly", "cool_attach_sort", "fileorg_auto", "usage_log", "keep_awake", "gdrive_enabled", "gcal_import", "gcal_push", "gcal_mask", "telegram_photos", "telegram_cool_photo_fetch", "telegram_cool_text", "telegram_cool_summary", "telegram_calllog", "telegram_mask_names", "telegram_docwrite", "telegram_cool_send", "watch_enabled", "auto_update", "app_window", "ai_enabled", "ai_auto_item", "ai_auto_class_only", "ai_chat_save", "ai_local_guard", "dev_mode"}
+BOOL_KEYS = {"cool_power", "cool_power_skip_off_days", "fileorg_weekly", "cool_attach_sort", "fileorg_auto", "usage_log", "keep_awake", "gdrive_enabled", "gcal_import", "gcal_push", "gcal_mask", "telegram_photos", "telegram_cool_photo_fetch", "telegram_cool_text", "telegram_cool_summary", "telegram_calllog", "telegram_mask_names", "telegram_docwrite", "telegram_cool_send", "watch_enabled", "auto_update", "app_window", "ai_enabled", "ai_auto_item", "ai_auto_class_only", "ai_chat_save", "ai_local_guard", "dev_mode"}
 
 
 # 예전 기본값을 그대로 쓰던 설정은 새 기본값으로 (저장소를 옮기면서 주소가 바뀜)
@@ -223,6 +229,11 @@ class Config:
                 clean[k] = v
             elif k == "collect_times":
                 clean[k] = normalize_times(v)
+            elif k in ("cool_power_on", "cool_power_off"):
+                times = normalize_times(v if isinstance(v, str) else "")
+                if len(times) != 1:
+                    raise ValueError("시각을 하나만 입력하세요 (예: 07:30)")
+                clean[k] = times[0]
             elif k == "telegram_detail":
                 if v not in ("counts", "titles", "summary"):
                     raise ValueError("telegram_detail 값이 잘못되었습니다")

@@ -23,6 +23,8 @@ test('칸 값 바로 검사', async () => {
     assert.equal(checkValue('collect_times', ['09:00', '12:00', '9']), '');
     assert.match(checkValue('collect_times', ['25:00']), /25:00/);
     assert.match(checkValue('collect_times', ['아홉시']), /잘못/);
+    assert.equal(checkValue('cool_power_on', '07:30'), '');
+    assert.match(checkValue('cool_power_off', ''), /07:30/);
     assert.equal(checkValue('grade', '2'), '');
     assert.equal(checkValue('grade', ''), '');
     assert.match(checkValue('class_no', '3반'), /숫자/);
