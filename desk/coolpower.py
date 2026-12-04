@@ -211,11 +211,12 @@ class WinPower:
     def is_file(self, path):
         return os.path.isfile(path)
 
-    def launch(self, exe):
-        """선생님이 두 번 누른 것과 같게 켬 (관리자 권한 없이, 옵션 없이). 못 열면 OSError."""
+    def launch(self, exe, *args):
+        """선생님이 두 번 누른 것과 같게 켬 (관리자 권한 없이). args: 붙일 옵션 (0.6.122 접근성 시험만, 보통은 없음).
+        못 열면 OSError."""
         import subprocess
         flags = getattr(subprocess, "DETACHED_PROCESS", 0) | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
-        subprocess.Popen([exe], cwd=os.path.dirname(exe) or None, stdin=subprocess.DEVNULL,
+        subprocess.Popen([exe, *args], cwd=os.path.dirname(exe) or None, stdin=subprocess.DEVNULL,
                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, close_fds=True, creationflags=flags)
 
     def compose_open(self):
