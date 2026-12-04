@@ -1,7 +1,7 @@
 // 📁 파일 탐색기 (0.6.75 개편):
-// - 왼쪽: 업무 폴더 나무(최근 2년 연도 폴더만 바로 표시, 이전 연도는 '📦 오래된 폴더' 로 접어 묶음) + 태그로 좁히기 + 색인 상태.
+// - 왼쪽: 업무 폴더 나무(최근 2년 연도 폴더만 바로 표시, 이전 연도는 '📦 오래된 폴더' 로 접어 묶음) + 색인 (0.6.111 '태그로 좁히기'는 뺌: 선생님 2026-12-04 '태그는 화면에서 숨김'. 자동 태그는 비슷한 파일·작년 같은 업무·AI 찾기에만 뒤에서 씀) 상태.
 // - 가운데: 2줄 촘촘한 파일 목록(파일명 + 아래 1줄 요약 + 날짜). 마우스를 계속 대고 있으면 말풍선으로 전체 파일 이름 표시.
-// - 오른쪽: 고정 미리 보기 칸(요약 · 본문 앞부분 · 비슷한 파일 · 태그 편집, 좁은 화면에서는 접기/펴기 가능).
+// - 오른쪽: 고정 미리 보기 칸(요약 · 본문 앞부분 · 비슷한 파일, 좁은 화면에서는 접기/펴기 가능).
 // - '비슷한 파일 → 모두 보기' 는 화면 이동 없이 팝업으로 표시.
 import { api } from '../api.js';
 import { el, clear, guarded, toast, modal } from '../ui.js';
@@ -14,7 +14,6 @@ import { workFolderLine } from './workfolder.js';
 import { ARCHIVE_KEY, groupFolders, isArchivedFolder, createNameTip, createPreviewPane, openFolderOnce } from './files-preview.js';
 import { makeDeskFileDraggable } from '../filedrag.js';
 
-const SHOW_TAGS = 8;
 let poll = null;
 let gen = 0;   // 탭을 닫거나 다시 그리면 늘어남: 늦게 온 답이 다른 화면을 덮지 않게
 let hideTip = () => {};
@@ -98,20 +97,19 @@ export function openFiles(opts = {}) {
             let selectedPath = null;     // 오른쪽 미리 보기에 띄운 파일
             let selectedFile = null;
             let showPreview = previewOn();
-            let moreTags = false;
             let recentMode = !!opts.recent;   // 0.6.65 왼쪽 '🕒 최근 열어본 파일' 선택 여부
             let recentSort = { key: 'opened_at', desc: true };
             let recentTop = null;        // '📚 전체' 첫 화면 맨 위에 작게 보여 줄 최근 5건
             let wrap = null;             // 만든 화면
             const built = () => !!wrap && pane.contains(wrap) && inner.contains(wrap);
-            // 0.6.43 위쪽 두 탭: 📁 폴더와 태그 | 🧹 정리 도우미
+            // 0.6.43 위쪽 두 탭: 📁 폴더 | 🧹 정리 도우미 (0.6.111 '폴더와 태그' → '폴더')
             let view = opts.tidy ? 'tidy' : 'browse';
             let tidyFolder = opts.tidyFolder || '';
             let tidySection = opts.tidySection || '';
             const inner = el('div.fx-inner');
             const segBar = el('div.fx-seg');
             const drawSeg = () => clear(segBar, el('div.seg.fx-tabs', { role: 'tablist' },
-                el(`button${view === 'browse' ? '.on' : ''}`, { type: 'button', role: 'tab', 'aria-selected': String(view === 'browse'), onclick: () => switchView('browse') }, '📁 폴더와 태그'),
+                el(`button${view === 'browse' ? '.on' : ''}`, { type: 'button', role: 'tab', 'aria-selected': String(view === 'browse'), onclick: () => switchView('browse') }, '📁 폴더'),
                 el(`button${view === 'tidy' ? '.on' : ''}`, { type: 'button', role: 'tab', 'aria-selected': String(view === 'tidy'), onclick: () => switchView('tidy', '') }, '🧹 정리 도우미')),
                 el('span.muted.small', view === 'tidy' ? '지우는 대신 격리 폴더로 옮김 · 영구 삭제는 격리 폴더 안에서만' : ''));
             const switchView = (v, f = tidyFolder) => {
@@ -136,7 +134,6 @@ export function openFiles(opts = {}) {
             hideTip = nameTip.hide;
 
             const treeBox = el('div.fx-tree');
-            const tagBox = el('div.fx-tagbox');
             const statusBox = el('div.fx-status');
             const crumb = el('div.fx-crumb');
             const search = el('input', { type: 'search', placeholder: '이 폴더에서 찾기 (이름·내용)', 'aria-label': '이 폴더에서 찾기' });
@@ -242,23 +239,6 @@ export function openFiles(opts = {}) {
                 clear(treeBox, rows);
             };
 
-            // ---------- 왼쪽: 태그로 좁히기 ----------
-            const toggleTag = t => {
-                recentMode = false;
-                tags = tags.includes(t) ? tags.filter(x => x !== t) : [...tags, t].slice(-6);
-                renderTree();
-                guarded(loadFiles)();
-            };
-            const renderTags = top => {
-                const shown = moreTags ? top : top.slice(0, SHOW_TAGS);
-                clear(tagBox,
-                    el('h4', '🏷 태그로 좁히기'),
-                    tags.length > 0 && el('div.fx-chips', tags.map(t => el('button.fx-chip.on', { type: 'button', title: '이 태그 빼기', onclick: () => toggleTag(t) }, `${t} ✕`))),
-                    el('div.fx-chips', shown.map(t => el('button.fx-chip', { type: 'button', onclick: () => toggleTag(t.tag) }, t.tag)),
-                        top.length > SHOW_TAGS && el('button.fx-chip.more', { type: 'button', onclick: () => { moreTags = !moreTags; renderTags(top); } },
-                            moreTags ? '접기' : `+ ${top.length - SHOW_TAGS}개 더`)),
-                    !top.length && !tags.length && el('p.small.muted', '이 폴더 파일에는 아직 태그가 없습니다'));
-            };
 
             // ---------- 열어본 목록에서 빼기·비우기 (0.6.65) ----------
             const dropRecent = path => guarded(async e => {
@@ -520,7 +500,6 @@ export function openFiles(opts = {}) {
             };
             const draw = r => {
                 renderCrumb(r);
-                renderTags(r.top_tags || []);
                 clear(listBox,
                     recentPreviewCard(),
                     el('div.card.fx-card', r.files.length > 0 && sortHead(), r.files.length ? rowsOf(r.files, false) : el('div.empty', search.value.trim() ? '찾는 말이 든 파일이 없습니다' : '이 폴더에 파일이 없습니다'),
@@ -587,7 +566,7 @@ export function openFiles(opts = {}) {
                     const running = state.job.running === 'index';
                     clear(inner, el('div.fx-empty.card',
                         el('h2', '업무 폴더 파일 찾기'),
-                        el('p', '업무 폴더의 파일을 학년도·폴더·태그로 찾고, 작년 같은 업무 파일도 함께 봅니다.'),
+                        el('p', '업무 폴더의 파일을 학년도·폴더별로 보고 이름·내용으로 찾고, 작년 같은 업무 파일도 함께 봅니다.'),
                         !state.folder
                             ? [el('p.muted', '먼저 업무 폴더를 고르세요. 구글 드라이브(데스크톱용 Drive) 폴더도 됩니다.'), workFolderLine({ open: true, onSaved: refresh })]
                             : [workFolderLine({ folder: state.folder, onSaved: refresh }), el('p.muted', '처음 한 번 파일 내용을 읽어 요약·태그를 만듭니다. 구글 드라이브 폴더는 PC 가 느려지지 않게 한 번에 100개씩 읽습니다.'),
@@ -627,7 +606,7 @@ export function openFiles(opts = {}) {
                 pvOpenBtn.hidden = showPreview;
                 clear(splitBox, el('div.fx-list-col', listBox), preview.el);
                 wrap = el('div.fx-wrap',
-                    el('aside.card.fx-side', el('h3', '업무 폴더'), treeBox, tagBox, statusBox),
+                    el('aside.card.fx-side', el('h3', '업무 폴더'), treeBox, statusBox),
                     el('section.fx-center', el('div.fx-top', crumb, tidyBtn, pvOpenBtn, search), splitBox));
                 clear(inner, wrap);
             };
