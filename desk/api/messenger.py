@@ -15,6 +15,7 @@ from ..server import *  # noqa: F401,F403  공통 도우미(need·api·ApiError 
 FRESH_HOURS = 20
 P_LABEL = re.compile(r"^\(([^)]*)\)\s*([\d-]*)\s*(?:\((.*)\))?\s*$")   # '(이름)8661(교무기획2)'
 UI_FACTORY = None   # 시험에서 가짜 쿨메신저 창을 끼움
+RESTART = None      # 시험에서 가짜 [쿨메신저 다시 켜기]를 끼움
 
 
 def _ui():
@@ -143,6 +144,21 @@ def messenger_compose(app, q, body):
         got = coolcompose.fill(draft, ui=_ui(), send=False, log=app.db.log, via="메신저")
     except coolsend.Busy as e:
         raise ApiError(409, str(e)) from e
+    except coolsend.A11yOff as e:   # 0.6.125 본문을 넣으려다 쿨메신저 접근성이 꺼져 있음
+        raise ApiError(423, str(e)) from e
     except coolsend.SendError as e:
         raise ApiError(400, str(e) + (" 쪽지 창은 PC 에 열어 두었습니다." if e.left_open else "")) from e
     return {"text": "쿨메신저 쪽지 창을 열었습니다. 쓰고 [보내기]를 눌러 주세요.", "notes": got["notes"]}
+
+
+@api("POST", "/api/cool/restart")
+def cool_restart(app, q, body):
+    """[🔄 쿨메신저 다시 켜기] (0.6.125): 쪽지 본문을 못 넣었다(423)는 알림에서 누름.
+    쓰기 창이 열려 있으면 손대지 않고, [종료] 신호로 끈 뒤 크롬 접근성 옵션을 붙여 켬 (1~2분, coolpower.restart_with_a11y)."""
+    from .. import coolpower
+    if not RESTART:
+        need(os.name == "nt", "쿨메신저 다시 켜기는 학교 PC(윈도우)에서만 됩니다")
+    ok, text = (RESTART or coolpower.restart_with_a11y)()
+    app.db.log(f"쿨메신저 다시 켜기(접근성 옵션): {text}", "info" if ok else "warn")
+    need(ok, text, 409)
+    return {"text": text}

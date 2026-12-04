@@ -137,12 +137,24 @@ function coolCard(plan, ctx) {
     const find = el('button.btn.small', { type: 'button' }, '받는 사람 찾기');
     const polish = el('button.btn.small', { type: 'button', title: '업무자료 AI 로 정중한 쪽지 글로 다듬기 (학생 이름 가림)' }, 'AI로 다듬기');
     const send = el('button.btn.primary.small', { type: 'button', disabled: true }, '📨 보내기');
+    const fix = el('div.dock-card-btns');   // 0.6.125 쿨메신저가 접근성 옵션 없이 켜졌을 때 [🔄 쿨메신저 다시 켜기]
     let token = null;
     const c = card(plan.reply_to ? '↩ 쿨메신저 답장' : '📨 쿨메신저 쪽지', warnList(plan),
         el('div.dock-card-row', field('받는 사람', to), find), people, field('제목', title), field('내용', body),
         el('p.dock-card-hint', '[보내기]를 누르면 이 PC 의 쿨메신저 창이 잠깐 앞으로 나오며 보냅니다. 열려 있던 쪽지 창은 닫습니다.'),
-        el('div.dock-card-btns', send, polish));
+        el('div.dock-card-btns', send, polish), fix);
     const run = runner(c.status, ctx);
+    const offerRestart = () => {
+        const again = el('button.btn.primary.small', { type: 'button', title: '쿨메신저를 끄고 접근성 옵션을 붙여 다시 켭니다 (1~2분, 쪽지 쓰기 창이 열려 있으면 하지 않음)' }, '🔄 쿨메신저 다시 켜기');
+        again.onclick = run(again, async () => {
+            c.status.textContent = '쿨메신저를 다시 켜는 중… (1~2분, 로그인까지 기다립니다)';
+            const r = await api.post('/api/cool/restart', {});
+            clear(fix);
+            c.status.textContent = `${r.text} [📨 보내기]를 다시 눌러 주세요.`;
+            return 'enable';
+        });
+        clear(fix, again);
+    };
     const picked = () => people.querySelector('input:checked');
     const ready = () => { send.disabled = !(token && picked() && body.value.trim()); };
     body.addEventListener('input', ready);
@@ -173,7 +185,14 @@ function coolCard(plan, ctx) {
         const p = picked();
         if (!token || !p) throw new Error('[받는 사람 찾기]를 눌러 받는 사람을 골라 주세요.');
         const who = p.parentElement.textContent;
-        const r = await api.post('/api/cool/send', { token, person: Number(p.value), title: title.value, body: body.value });
+        let r;
+        try {
+            r = await api.post('/api/cool/send', { token, person: Number(p.value), title: title.value, body: body.value });
+        } catch (e) {
+            if (e.status === 423) offerRestart();   // 보낸 것 없음, 같은 카드로 다시 보낼 수 있음
+            throw e;
+        }
+        clear(fix);
         token = null;
         for (const x of [find, polish]) x.disabled = true;
         for (const x of [to, title, body]) x.disabled = true;

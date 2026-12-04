@@ -52,6 +52,7 @@ class Bot(MenuMixin, DialogMixin, TimetableMixin, DocsMixin, CoolMixin, NotifyMi
         self.direct_cache = {}
         self.cool_ui = None     # 시험: 쿨메신저 창 조작을 가짜로 (None 이면 실제 윈도우)
         self.cool_attach_ui = None
+        self.cool_restart = None   # 시험: [🔄 쿨메신저 다시 켜고 보내기]를 가짜로 (None 이면 coolpower.restart_with_a11y)
         self.cool_read_warned = set()   # 0.6.109 '읽음으로 바뀜' 안내를 이미 한 쪽지 (쪽지마다 한 번, 메모리에만)
         self.attach_filer = None   # 0.6.36 받은 첨부를 업무 폴더로 분류 (desk.py 가 연결)
         self.cool_queue = []    # 화면 잠금 중 [보내기]를 누른 쪽지 (이 PC 메모리에만, 오늘 안에 보내거나 버림, 0.6.28)

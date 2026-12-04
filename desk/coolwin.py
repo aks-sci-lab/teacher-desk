@@ -33,7 +33,7 @@ import re
 import threading
 import time
 
-from . import coolprofile, winui
+from . import coolprofile, winui, winweb
 
 EXE = coolprofile.EXE
 # 젠투 5.75.80.2 번호 (학교 PC 확인). 실제로 누를 때는 WinUI.ids (버전별 표 coolprofile.KNOWN) 를 씀 — 0.6.106
@@ -79,6 +79,15 @@ class Busy(SendError):
 class Active(SendError):
     """선생님이 PC 를 쓰는 중(잠깐 사이 마우스·키보드를 씀)이라 저절로 하는 창 조작을 하지 않음 (아무것도 누르지 않음).
     0.6.109: 선생님이 시키지 않은 일(그림 첨부 자동 받기)이 타자 치는 중에 쿨메신저 창을 앞으로 띄우지 않게."""
+
+
+class A11yOff(SendError):
+    """쿨메신저가 크롬 접근성 옵션(--force-renderer-accessibility) 없이 켜져 있어 쪽지 본문에 글을 넣지 못함 (0.6.125).
+    받는 이는 [쿨메신저 다시 켜기](coolpower.restart_with_a11y) 를 보여 주고, 다시 켠 뒤 다시 보내게 함."""
+
+
+A11Y_TEXT = ("쿨메신저가 '접근성 옵션' 없이 켜져 있어 쪽지 본문에 글을 넣지 못했습니다. 보낸 것은 없습니다. "
+             "[🔄 쿨메신저 다시 켜기]를 누르면 업무 데스크가 쿨메신저를 그 옵션으로 다시 켭니다(1~2분, 열린 쪽지 창이 없을 때만).")
 
 
 class Mismatch(SendError):
@@ -285,6 +294,8 @@ class WinUI:
             # 다른 창에 다 가려진 쪽지 창은 크롬이 본문 정보를 만들지 않는 것으로 보임(학교 PC 2026-12-04) → 보이게만 올리고 다시
             winui.show_on_top(compose)
             if not winui.web_focus(target, wait=14.0):
+                if winweb.WEB_ERROR == winweb.EMPTY_ERROR:   # 0.6.125 학교 PC 점검: 접근성 옵션 없이 켜진 쿨메신저
+                    raise A11yOff(A11Y_TEXT, left_open=True)
                 raise SendError("쪽지 창의 본문 칸에 글 넣을 자리를 잡지 못해 보내지 않았습니다.", left_open=True)
         if not winui.post_text(target, body):
             raise SendError("본문 글을 넣지 못해 보내지 않았습니다.", left_open=True)
