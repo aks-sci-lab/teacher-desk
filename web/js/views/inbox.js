@@ -580,8 +580,10 @@ function openInboxHome() {
     } });
 }
 
+// 0.6.146 선생님 "수신함 기능은 없어도 될거 같은데" → 결정 '위쪽 메뉴에서만 빼기': 쪽지는 왼쪽 💬 메신저, 새 쪽지·공문은 브리핑
+// '새로 받은 자료' 칸에 뜨므로 위쪽 메뉴 단추는 없앰(noMenu). 지난 자료 전체 목록은 그 칸의 [전체 보기 ›]로 이 화면. 수집은 그대로
 registerView({
-    id: 'inbox', icon: '📥', label: '수신함',
+    id: 'inbox', icon: '📥', label: '수신함', noMenu: true,
     renderSide,
     open: openInboxHome,
 });

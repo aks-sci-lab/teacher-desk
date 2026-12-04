@@ -23,6 +23,9 @@
 .brief3 .card h3 { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; font-size: 1.2em; font-weight: 800; letter-spacing: -0.02em; }
 .brief3 .card h3 .count { font-size: .72em; }
 .brief3 .card-side { margin-left: auto; font-size: var(--b-meta); font-weight: 400; color: var(--muted); letter-spacing: 0; }
+/* 0.6.146 '새로 받은 자료' 칸 [전체 보기 ›] — 위쪽 메뉴에서 뺀 수신함(지난 쪽지·공문 전체 목록)으로 */
+.brief3 .card-more { border: 0; background: none; padding: 2px 6px; border-radius: 6px; color: var(--accent); font: inherit; font-size: var(--b-meta); font-weight: 600; cursor: pointer; }
+.brief3 .card-more:hover { background: var(--accent-soft); }
 .brief3 .small { font-size: var(--b-meta); }
 .brief3 .badge { font-size: var(--b-tag); }
 .brief3 .tag { display: inline-block; margin-left: 6px; padding: 0 7px; border-radius: 6px; background: var(--surface-2); color: var(--muted); font-size: var(--b-tag); font-weight: 700; line-height: 1.6; vertical-align: 1px; white-space: nowrap; }

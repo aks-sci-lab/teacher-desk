@@ -203,6 +203,7 @@ export async function openHwpEditor(src) {
         float: !!src.float && !src.background, floatable: true, winMode: src.winMode,
         file: src.path && !src.copy ? { path: src.path, name, ext: (name.match(/\.[^.]+$/) || [''])[0] } : null,
         unsaved: () => { const ed = editors.get(id); return !!(ed && (ed.dirty || ed.pendingApply)); },
+        save: () => editors.get(id)?.save(),   // 0.6.146 쪽지 [↩ 이 파일 붙여 답장]·보내기 전에 고친 내용 저장 (views/msgattach.js)
         beforeClose: () => { const ed = editors.get(id); return !ed || !(ed.dirty || ed.pendingApply) || window.confirm(`'${ed.savedName || name}' 에 저장하지 않은 고침이 있습니다. 저장하지 않고 닫을까요?\n(닫으면 고친 내용이 사라집니다)`); },
         onClose: () => {
             editors.get(id)?.dispose();

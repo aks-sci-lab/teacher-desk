@@ -7,6 +7,8 @@
   0.6.136 파일 탐색기·문서 창에서 고른 업무 폴더 파일은 /api/messenger/attach-work 로 보낼 파일 꾸러미에 넣어 쓰기 칸에 붙임.
 - 0.6.145 받은 쪽지의 첨부를 끌어 업무 폴더의 폴더에 놓으면 /api/messenger/save-attach 가 그 폴더에 저장
   (받아 둔 첨부는 옮기고, 아직이면 쿨메신저가 받게 한 뒤 — 학교 PC).
+- 0.6.146 받은 쪽지의 첨부를 누르면 /api/messenger/open-attach 가 업무 폴더에 둔 그 파일 경로를 줌(아직이면 쿨메신저가 받아
+  자동 분류 자리로, 색인에도 바로) → 화면이 떠 있는 문서 창으로 열고 창 머리 [↩ 이 파일 붙여 답장] (선생님 "첨부한 상태로 답장").
 - 쪽지 목록은 /api/items?source=cool(받은)·cool_sent(보낸) 를 그대로 씀. 공문·직접 넣은 자료는 '받은 일'.
 """
 
@@ -286,7 +288,7 @@ def _fetch_one(app, it, name, names):
     sender = m.group(1).strip() if m else ""
     need(sender, "보낸 사람을 모르는 쪽지라 쿨메신저에서 첨부를 받을 수 없습니다. 쿨메신저에서 직접 저장해 주세요.")
     if not FETCH:
-        need(os.name == "nt", "아직 받지 않은 첨부입니다. 학교 PC(쿨메신저가 켜진 윈도우)에서 끌어 놓으면 쿨메신저가 받아 옵니다")
+        need(os.name == "nt", "아직 받지 않은 첨부입니다. 학교 PC(쿨메신저가 켜진 윈도우)에서는 쿨메신저가 받아 옵니다")
     try:
         files = [Path(f) for f in (FETCH or coolsend.fetch_attachments)(it["title"], it["received_at"], sender,
                                                                          log=app.db.log, names=names)]
@@ -305,24 +307,32 @@ def _fetch_one(app, it, name, names):
     return pick
 
 
+def _attach_of(app, body, what):
+    """화면이 준 {item_id, name} → (받은 쿨메신저 쪽지, 첨부 이름, 쪽지 글의 첨부 이름들, 받아 둔 기록 또는 None).
+    받아 둔 기록은 파일이 그 자리에 있는 마지막 것. 이 쪽지의 첨부가 아니면 거절."""
+    from .. import attachfile, coolmsg
+    item_id = body.get("item_id")
+    need(isinstance(item_id, int) and not isinstance(item_id, bool), f"첨부를 {what} 쪽지가 잘못되었습니다")
+    it = app.db.one("SELECT id, source, title, body, received_at FROM items WHERE id = ?", (item_id,))
+    need(it, "없는 쪽지입니다", 404)
+    need(it["source"] == "cool", f"쿨메신저로 받은 쪽지의 첨부만 {what} 수 있습니다")
+    name = text_field(body.get("name"), "첨부 이름", 255, True)
+    names = coolmsg.files_in_text(it["body"])
+    recs = [r for r in attachfile.for_item(app.db, it["id"]) if name in (r["name"], attachfile.original_name(r["name"]))]
+    rec = next((r for r in reversed(recs) if Path(r["path"]).is_file()), None)
+    need(rec or name in names, "이 쪽지의 첨부가 아닙니다")
+    return it, name, names, rec
+
+
 @api("POST", "/api/messenger/save-attach")
 def messenger_save_attach(app, q, body):
     """받은 쪽지의 첨부를 끌어 업무 폴더의 폴더에 놓기 (0.6.145, 선생님 2026-12-04 "쪽지의 첨부파일 클릭해서 드래그 앤 드롭 해서
     폴더에 저장"). 이미 받아 둔 첨부(attach_files)는 그 폴더로 옮기고(색인·태그 경로도 따라감), 아직이면 쿨메신저가 받게 한 뒤
     그 폴더로. 같은 이름이 있으면 '이름 (2)'. 덮어쓰지 않음."""
     import shutil
-    from .. import attachfile, coolmsg, fileorg
-    item_id = body.get("item_id")
-    need(isinstance(item_id, int) and not isinstance(item_id, bool), "첨부를 저장할 쪽지가 잘못되었습니다")
-    it = app.db.one("SELECT id, source, title, body, received_at FROM items WHERE id = ?", (item_id,))
-    need(it, "없는 쪽지입니다", 404)
-    need(it["source"] == "cool", "쿨메신저로 받은 쪽지의 첨부만 저장할 수 있습니다")
-    name = text_field(body.get("name"), "첨부 이름", 255, True)
+    from .. import fileorg
+    it, name, names, rec = _attach_of(app, body, "저장할")
     root, dst_dir = _work_dir(app, text_field(body.get("dir"), "폴더", 500))
-    names = coolmsg.files_in_text(it["body"])
-    recs = [r for r in attachfile.for_item(app.db, it["id"]) if name in (r["name"], attachfile.original_name(r["name"]))]
-    rec = next((r for r in reversed(recs) if Path(r["path"]).is_file()), None)
-    need(rec or name in names, "이 쪽지의 첨부가 아닙니다")
     src = Path(rec["path"]) if rec else _fetch_one(app, it, name, names)
     if src.parent.resolve() == dst_dir.resolve():
         where = _rel(root, src) or src.name
@@ -352,6 +362,76 @@ def messenger_save_attach(app, q, body):
                        "VALUES(?, ?, ?, ?, ?, ?, ?, '직접', ?)", (it["id"], dst.name, str(src), st.st_size, st.st_mtime, str(dst), cat, at))
     app.db.log("쿨메신저 첨부를 고른 폴더에 저장함")
     return {"ok": True, "path": rel, "where": rel, "fetched": not rec}
+
+
+OPEN_ORIGINAL = None   # 시험에서 가짜 '원래 프로그램으로 열기'(os.startfile 과 같은 꼴)를 끼움
+
+
+def _into_work(app, it, src, root, rec=None):
+    """업무 폴더 밖에 있는 첨부(쿨메신저 받은 파일 폴더 등) → 업무 폴더. 쿨메신저 첨부 자동 분류와 같은 자리
+    (낱말·AI 분류 → 학년도/분류, 모르면 학년도/받은 파일). 자동 분류 설정이 꺼져 있어도 선생님이 연 첨부라 옮김."""
+    import shutil
+    from .. import attachfile, fileorg
+    filer = getattr(app, "attach_filer", None)
+    if filer:
+        row = app.db.one("SELECT id, title, ai_summary FROM items WHERE id = ?", (it["id"],))
+        for r in filer.file([src], row, on=True):
+            p = Path(r["path"])
+            if r["how"] != attachfile.FAILED and p.is_file() and _rel(root, p) is not None:
+                if rec:   # 예전 기록(업무 폴더 밖)은 새 기록으로 바뀜
+                    app.db.execute("DELETE FROM attach_files WHERE id = ?", (rec["id"],))
+                return p
+    need(src.is_file(), "받은 첨부 파일을 찾지 못했습니다. 쿨메신저 받은 파일 폴더를 확인해 주세요.")
+    org = getattr(app, "fileorg", None)
+    by_year = org.ai_settings()["by_year"] if hasattr(org, "ai_settings") else True
+    year = fileorg.school_year(time.time())
+    d = root / (f"{year}학년도/{attachfile.INBOX_DIR}" if by_year else attachfile.INBOX_DIR)
+    st = src.stat()
+    try:
+        d.mkdir(parents=True, exist_ok=True)
+        dst = fileorg._free_name(d / src.name, set())
+        shutil.move(str(src), str(dst))   # 다른 드라이브면 복사 뒤 원본 지움
+    except PermissionError as e:
+        raise ApiError(409, "파일이 열려 있습니다. 닫은 뒤 다시 눌러 주세요") from e
+    except (OSError, fileorg.OrgError) as e:
+        raise ApiError(400, f"업무 폴더에 넣지 못했습니다 ({getattr(e, 'strerror', None) or type(e).__name__})") from e
+    at = datetime.now().strftime("%Y-%m-%d %H:%M")
+    if rec:
+        app.db.execute("UPDATE attach_files SET name = ?, path = ?, category = '', how = ?, at = ? WHERE id = ?",
+                       (dst.name, str(dst), attachfile.INBOX_DIR, at, rec["id"]))
+    else:
+        app.db.execute("INSERT INTO attach_files(item_id, name, src, src_size, src_mtime, path, category, how, at) "
+                       "VALUES(?, ?, ?, ?, ?, ?, '', ?, ?)",
+                       (it["id"], dst.name, str(src), st.st_size, st.st_mtime, str(dst), attachfile.INBOX_DIR, at))
+    return dst
+
+
+@api("POST", "/api/messenger/open-attach")
+def messenger_open_attach(app, q, body):
+    """받은 쪽지의 첨부 [열기] (0.6.146, 선생님 2026-12-04 "메신저에서 첨부파일 열면 팝업으로 첨부파일이 열리고 첨부한 상태로
+    답장하는 기능"). 업무 폴더에 받아 둔 첨부면 그 자리, 아직 안 받았으면 쿨메신저가 받게 한 뒤(쿨메신저에서 그 쪽지가 '읽음'으로
+    바뀜) 자동 분류 자리로 옮김. 색인에 바로 넣어 앱 안에서 열리게 하고 업무 폴더 경로를 돌려줌 → 화면이 떠 있는 문서 창으로 엶.
+    original: true 면 앱 안에서 못 보는 종류(그림·hwp 아닌 옛 오피스 등)라 이 PC 의 원래 프로그램으로 엶 (윈도우)."""
+    from .. import indexone
+    it, name, names, rec = _attach_of(app, body, "열")
+    folder = app.config["folderdoc_folder"]
+    need(folder and Path(folder).is_dir(), "업무 폴더를 먼저 정해 주세요 (설정 → 업무 폴더)")
+    root = Path(folder)
+    p = Path(rec["path"]) if rec else None
+    fetched = p is None
+    if p is None or _rel(root, p) is None:
+        p = _into_work(app, it, p or _fetch_one(app, it, name, names), root, rec)
+    rel = _rel(root, p)
+    need(rel, "업무 폴더에 넣지 못했습니다")
+    out = {"path": rel, "name": p.name, "ext": p.suffix.lower(), "fetched": fetched,
+           "viewable": indexone.add(app.db, folder, p)}
+    if body.get("original") is True:
+        if not OPEN_ORIGINAL:
+            need(hasattr(os, "startfile"), "원래 프로그램으로 열기는 학교 PC(윈도우)에서만 됩니다")
+        (OPEN_ORIGINAL or os.startfile)(str(p))
+        out["opened"] = True
+    app.db.log("쿨메신저 첨부를 열었습니다" + (" (쿨메신저에서 받아 옴)" if fetched else ""))
+    return out
 
 
 @api("POST", "/api/messenger/send")
