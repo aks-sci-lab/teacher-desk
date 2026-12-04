@@ -15,7 +15,7 @@ import sys
 import types
 from contextlib import nullcontext
 
-from desk import VERSION, applog, background, fileorg, updater, visits
+from desk import VERSION, applog, background, examgate, fileorg, updater, visits
 from desk.collect import SOURCES, Collector, diagnose
 from desk.config import APP_DIR, Config
 from desk.db import DB
@@ -135,6 +135,7 @@ def run(args, config, db):
         print(f"{config['port']}번 포트를 쓸 수 없습니다. 업무 데스크가 이미 켜져 있는지 확인하세요.")
         return 1
     app.shutdown = httpd.shutdown
+    exam_httpd = examgate.start(config["port"], log=db.log)   # 0.6.121 수행평가 채점 앱 전용 두 번째 문(포트+1)
     app.update_checker = updater.Checker(VERSION, APP_DIR, on_new=bot.notify_update)
     bot.updates = types.SimpleNamespace(   # 텔레그램에서 새 버전 확인·업데이트 (같은 검사·같은 순서)
         state=app.update_checker.state, check=app.update_checker.check,
@@ -185,6 +186,9 @@ def run(args, config, db):
         app.gcal.stop()
         app.update_checker.stop()
         httpd.server_close()
+        if exam_httpd:
+            exam_httpd.shutdown()
+            exam_httpd.server_close()
         db.log("업무 데스크 종료")
         cloud.shutdown()   # 마지막 기록까지 올리고 잠금을 풂 (켠 경우만, 못 올리면 다음에 켤 때 올림)
     return 0

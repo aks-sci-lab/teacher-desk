@@ -471,3 +471,10 @@
 - 겹침 판정은 `today-merge.js` 의 `arrange` 한 곳: 할 일로 옮긴 일정·자료가 먼저, 다음 달력 일정, 마지막 AI 줄. 같은 자료 번호이거나 같은 날짜·글(앞 12자, 띄어쓰기·[부서] 뺌)이면 같은 일. AI '알아 둘 내용'은 그 자료 밑 한 줄로, 안 읽은 자료에 없을 때만 따로.
 - 오늘 마감은 오늘 칸에만(할 일 칸에 또 넣지 않음). 받은 자료에는 내용을 되풀이하지 않고 '→ 할 일' 처럼 그 일이 있는 칸 이름만.
 - 숨긴 AI 줄 이름표(`rowKey`)는 예전과 같은 모양이라 업데이트 뒤에도 숨긴 줄이 유지됨.
+
+## 수행평가 채점 앱(EvalAI) 내장 (0.6.121, 선생님 2026-12-04 "데스크 화면에 넣어", 계획 `REVAMP.md` 부록 H EX0~EX2)
+- 가져오기: `python tools/sync_exam.py <exam_manage 폴더>` → `web/exam/index.html`·`version.json`. 서명된 `app/version.json` 의 지문과 화면이 같을 때만, 고치는 곳은 앱 안 CSP `<meta>` 빼기 하나(못 찾으면 멈춤). 원본은 exam_manage, 새 판이 나오면 도구를 다시 돌려 데스크 PR.
+- 주소 나누기: 데스크 문(포트)은 `/exam/` 을 주지 않고(`version.json` 만), 두 번째 문 `desk/examgate.py`(포트+1, 127.0.0.1, Host 검사, GET 만, `/exam/` 정적 파일만)에서 엶. 채점 앱은 `'unsafe-inline'` 이 필요해 같은 주소면 데스크 토큰·자료를 만질 수 있기 때문. 브라우저 저장소도 저절로 나뉨.
+- 채점 화면 CSP(`examgate.exam_csp`): 연결은 같은 문·jsdelivr 만 → 외부 AI·클로바 OCR·Apps Script·LM Studio 로 직접 못 보냄. `frame-ancestors` 는 데스크 주소만. 데스크 CSP `frame-src` 에 채점 주소만 더함(`server.desk_csp`).
+- 예외 하나(선생님 확인 필요, Q12-8): SheetJS 0.20.3 은 jsdelivr 에 없어 `cdn.sheetjs.com` 을 채점 화면 script-src 에만 허용(앱의 integrity 지문이 맞을 때만 실행).
+- 아직 안 됨: AI 연결(EX3 — 데스크 `ai.ask` 를 거치는 OpenAI 호환 주소), 점수 → 데스크(EX4).
