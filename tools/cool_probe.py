@@ -97,9 +97,18 @@ class ProbeUI(coolcompose.ComposeUI):
                 "owned": sorted(winui.class_name(o) for o in winui.top_windows(EXE) if o != h and winui.owner(o) == h)[:5]}
         before = self.tops()
         info["closed"] = self.close_compose(h)
-        info["new"] = [{"class": winui.class_name(n), "ok_button": bool(winui.item(n, CONFIRM_OK)),
-                        "asks_close": self._asks_close(n)} for n in list(self.tops() - before)[:5]]
+        info["new"] = [self._dialog_shape(n, h, CONFIRM_OK) for n in list(self.tops() - before)[:5]]
         return info
+
+    def _dialog_shape(self, n, compose, ok_id):
+        """[닫기] 뒤 새로 뜬 창의 모양. 대화상자면 단추·안내 글(쿨메신저 화면 문구, 40자까지)도 적음 — 쪽지 내용은 아님."""
+        out = {"class": winui.class_name(n), "ok_button": bool(winui.item(n, ok_id)),
+               "asks_close": self._asks_close(n), "owner_is_compose": winui.owner(n) == compose}
+        if out["class"] == "#32770":
+            out["title"] = winui.text(n)[:40]
+            out["controls"] = [[winui.ctrl_id(c), winui.class_name(c), winui.is_visible(c), winui.text(c)[:40]]
+                               for c in winui.children(n)[:15]]
+        return out
 
     def close_other(self, h):
         """쪽지 보기 창 등 쓰는 글이 없는 창 닫기 (쓰기 창이면 [닫기])."""
