@@ -42,11 +42,56 @@
 .msgr .mm-line { font-size: var(--t-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* 이 쪽지 */
-.msgr .mcol-detail { overflow-y: auto; }
+.msgr .mcol-detail { overflow: hidden; }
+.msgr .md-scroll { flex: 1; overflow-y: auto; min-height: 0; display: flex; flex-direction: column; }
 .msgr .md-empty { margin: auto; }
 .msgr .md-title { margin: 10px 12px 4px; }
 .msgr .md-ai { margin: 0 12px 6px; padding: 6px 10px; background: var(--accent-soft); border-radius: 8px; font-size: var(--t-sm); }
 .msgr .md-body { margin: 0 12px; white-space: pre-wrap; word-break: break-word; line-height: 1.55; flex: 1; }
 .msgr .md-files { margin: 8px 12px 0; padding: 8px 10px; background: var(--surface-2); border-radius: 8px; }
-.msgr .md-actions { display: flex; flex-wrap: wrap; gap: 6px; padding: 10px 12px; border-top: 1px solid var(--line); margin-top: 10px; position: sticky; bottom: 0; background: var(--surface); }
-.msgr .mcol-detail > p.small { margin: 0 12px 10px; }
+.msgr .md-actions { display: flex; flex-wrap: wrap; gap: 6px; padding: 10px 12px 8px; margin-top: 6px; }
+.msgr .md-scroll > p.small { margin: 0 12px 10px; }
+/* 0.6.134 첨부는 파일 이름 그대로, [↩ 답장] 팝업 */
+.msgr .md-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.msgr .md-file { display: inline-flex; align-items: center; gap: 4px; padding: 4px 10px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); font-size: var(--t-sm); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.msgr .md-ext, .md-ext { display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 4px; font-size: 11px; font-weight: 700; color: #fff; background: #8a94a6; flex: none; }
+.md-ext.hwp { background: #1767db; }
+.md-ext.xls { background: #1e8e4e; }
+.md-ext.pdf { background: #d93025; }
+.md-ext.doc { background: #2b579a; }
+.md-ext.ppt { background: #c55a11; }
+.md-ext.img { background: #7b5bd6; }
+.md-fix:empty { display: none; }
+
+/* 0.6.134 답장할 쪽지 (선생님 "답장을 해야하는데 안한 메세지는 따로 표시") */
+.msgr .mm-due { flex: none; padding: 1px 7px; border-radius: 999px; background: #fff1e0; color: #b54708; font-size: var(--t-sm); font-weight: 700; white-space: nowrap; }
+.msgr .seg button.due:not(.on) { color: #b54708; font-weight: 700; }
+
+/* 0.6.134 쪽지 쓰는 칸: 메신저처럼 아래에 붙음 (선생님 "메신저 웹앱 안에서 메신저 형태로"), 끌어 놓기 */
+.msgr .mc { flex: none; display: grid; gap: 6px; padding: 8px 10px 10px; border-top: 1px solid var(--line); background: var(--surface-2); max-height: 62%; overflow-y: auto; }
+.msgr .mc.drop { outline: 2px dashed var(--accent); outline-offset: -4px; background: var(--accent-soft); }
+.msgr .mc-to { display: flex; align-items: flex-start; gap: 6px; }
+.msgr .mc-label { flex: none; font-size: var(--t-sm); color: var(--muted); padding-top: 5px; }
+.msgr .mc-tobox { position: relative; flex: 1; min-width: 0; }
+.msgr .mc-chips { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+.msgr .mc-chip { display: inline-flex; align-items: center; gap: 4px; padding: 2px 4px 2px 9px; border-radius: 999px; background: var(--surface); border: 1px solid var(--line-strong); font-size: var(--t-sm); font-weight: 600; }
+.msgr .mc-chip.fixed { padding-right: 9px; background: var(--accent-soft); border-color: transparent; color: var(--accent); }
+.msgr .mc-dept { font-weight: 400; color: var(--muted); }
+.msgr .mc-x { border: 0; background: none; color: var(--muted); cursor: pointer; font-size: 15px; line-height: 1; padding: 0 3px; border-radius: 50%; }
+.msgr .mc-x:hover { background: var(--line); color: var(--text); }
+.msgr .mc-add { flex: 1; min-width: 110px; border: 0; background: none; font: inherit; font-size: var(--t-sm); padding: 4px 2px; outline: none; }
+.msgr .mc-sug { position: absolute; left: 0; right: 0; top: 100%; z-index: 5; background: var(--surface); border-radius: 8px; box-shadow: 0 6px 18px rgba(16, 24, 40, .16); max-height: 240px; overflow-y: auto; }
+.msgr .mc-sug:empty { display: none; }
+.msgr .mc-sug-row { display: block; width: 100%; text-align: left; border: 0; background: none; font: inherit; padding: 6px 10px; cursor: pointer; }
+.msgr .mc-sug-row:hover { background: var(--accent-soft); }
+.msgr .mc-title, .msgr .mc-body { width: 100%; box-sizing: border-box; font: inherit; border: 1px solid var(--line); border-radius: 8px; padding: 6px 9px; background: var(--surface); }
+.msgr .mc-body { resize: none; line-height: 1.5; min-height: 64px; }
+.msgr .mc-title:focus, .msgr .mc-body:focus { outline: 2px solid var(--accent); outline-offset: -1px; border-color: transparent; }
+.msgr .mc-files { display: flex; flex-wrap: wrap; gap: 6px; }
+.msgr .mc-files:empty { display: none; }
+.msgr .mc-foot { display: flex; align-items: center; gap: 8px; }
+.msgr .mc-status { flex: 1; min-width: 0; margin: 0; }
+.msgr .mc-send { flex: none; max-width: 60%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.msgr .mw-tip { flex: none; padding: 8px 12px 0; }
+.msgr .mc.tall { display: flex; flex-direction: column; max-height: none; flex: 1; min-height: 0; border-top: 0; background: var(--surface); }
+.msgr .mc.tall .mc-body { flex: 1; min-height: 160px; }

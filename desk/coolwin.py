@@ -20,8 +20,9 @@ coolsend.py(예전 이름 그대로 부르는 입구). 텔레그램·AI 채팅�
 - 클릭 신호를 보내기 전에 그 자리가 정말 그 사람·그 줄인지 확인. 어긋나면 멈춤
 - 먼저 열려 있던 쪽지 창은 [닫기]로 닫고 시작 (선생님 결정, 그 창의 글은 보내지 않고 버려짐)
 - 중간에 멈추면 이번에 쓰던 쪽지 창은 열어 둠(보내지 않음) — 선생님이 PC 에서 마저 보내거나 닫음
-- (0.6.28~0.6.109) 화면이 잠겨 있으면 Locked 로 대기했음. 0.6.110 부터 실제 창 조작은 잠금과 관계없어 Locked 를 내지 않음
-  (Locked·Away 와 텔레그램 대기 줄은 남겨 둠, 시험용 가짜 창과 예전 대기분 처리용)
+- (0.6.28~0.6.109) 화면이 잠겨 있으면 Locked 로 대기했음. 0.6.110 부터 실제 창 조작은 잠금과 관계없어 Locked 를 내지 않았으나,
+  0.6.134 학교 PC 시험에서 모니터가 꺼진 동안 본문이 안 들어감 → 잠긴 화면도 같은 까닭으로 보고 쪽지 쓰기(coolcompose.fill)는
+  다시 Locked 로 멈춤(아무것도 열지 않음, 텔레그램은 잠금이 풀리면 보내는 대기). 첨부 받기 등 다른 조작은 그대로
 - 한 번에 한 통만 (다른 보내기가 진행 중이면 기다리지 않고 거절)
 - 기록(db.log)에는 받는 사람 이름·내용을 남기지 않음
 - 0.6.106 업데이트 대응: 단추 번호는 버전별 표(coolprofile.py)에서 가져오고, 누르기 전에 메인 창·쓰기 창·메시지관리함이
@@ -47,8 +48,10 @@ ID_MANAGER_OPEN = _BASE["manager_open"]    # 메인 창: 메시지관리함 열�
 ID_LIST, ID_INBOX, ID_SAVE_ALL = _BASE["list"], _BASE["inbox"], _BASE["save_all"]   # 관리함: 목록 3195, 받은메시지 4337, 모든파일 저장 3320
 BODY_CLASS = coolprofile.KNOWN[coolprofile.BASELINE]["body_class"]
 OPEN_WAIT, CLOSE_WAIT, BODY_WAIT = 6.0, 10.0, 4.0
+WAKE_IDLE, WAKE_SETTLE = 30.0, 2.0   # 본문 넣기 전: PC 를 이만큼(초) 안 만졌으면 모니터를 깨우고 이만큼 기다림 (0.6.134)
 TITLE_LIMIT, BODY_LIMIT = 100, 4000
 REPLY_PREFIX = "RE: "
+P_FILE_CHIP = re.compile(r"\s*\(\s*[\d.,]+\s*[KMGT]?B\s*\)\s*$", re.I)   # 첨부 줄 끝의 파일 크기 '(1 KB)'
 # 조직도 글 → 이름: 학교 PC 는 '(홍길동)8661(교무기획2)'·'(홍길동)' 모양 (앞 괄호 안이 이름), '홍길동 1234' 모양도 받음
 P_LABEL_NAME = re.compile(r"^\(?\s*([가-힣A-Za-z]+(?:\s[A-Za-z]+)*)")
 
@@ -61,6 +64,9 @@ class SendError(Exception):
     def __init__(self, message, left_open=False):
         super().__init__(message)
         self.left_open = left_open
+
+
+LOCKED_TEXT = "PC 화면이 잠겨 있어 쪽지 창을 열지 않았습니다. 보낸 것은 없습니다. 잠금을 풀면 다시 보내 주세요."
 
 
 class Locked(SendError):
@@ -271,25 +277,65 @@ class WinUI:
             time.sleep(0.2)
         raise SendError("쪽지 쓰기 창이 열리지 않았습니다.")
 
+    def _chips(self, compose):
+        """지우기 단추(8010)가 붙은 보이는 칸 [(글, 위쪽 y)] — 받는 사람·참조 칩과 첨부한 파일 줄이 같은 모양."""
+        return [(winui.text(h), winui.rect(h)[1]) for h in winui.children(compose)
+                if winui.is_visible(h) and winui.item_direct(h, self.ids["chip_delete"])]
+
+    def _body_top(self, compose):
+        body = next((h for h in winui.children(compose)
+                     if winui.class_name(h) == self.profile().body_class and winui.is_visible(h)), None)
+        return winui.rect(body)[1] if body else None
+
     def recipients(self, compose):
-        """보이는 받는 사람·참조 칩의 글 (칩마다 지우기 단추 8010 이 붙어 있음)."""
-        out = []
-        for h in winui.children(compose):
-            if winui.is_visible(h) and winui.item_direct(h, self.ids["chip_delete"]):
-                out.append(winui.text(h))
-        return out
+        """보이는 받는 사람·참조 칩의 글. 0.6.134 학교 PC(2026-12-04): 첨부한 파일 줄('이름 (1 KB)')도 같은 칩이라
+        받는 사람이 2명으로 세어져 멈춤 → 본문 칸보다 위의 칩만 (본문 칸을 못 찾으면 파일 크기 꼴 글을 뺌)."""
+        top = self._body_top(compose)
+        return [t for t, y in self._chips(compose)
+                if (y < top if top is not None else not P_FILE_CHIP.search(t or ""))]
+
+    def file_chips(self, compose):
+        """본문 칸 아래 첨부한 파일 줄의 파일 이름들 (크기 '(1 KB)' 는 뺌). 본문 칸을 못 찾으면 None."""
+        top = self._body_top(compose)
+        if top is None:
+            return None
+        return [P_FILE_CHIP.sub("", t or "").strip() for t, y in self._chips(compose) if y > top]
 
     def set_title(self, compose, title):
         edit = winui.item(compose, self.ids["title"])
         return bool(edit) and winui.set_text(edit, title)
 
+    def wake_display(self):
+        """모니터 깨우기 (0.6.134, 학교 PC 2026-12-04: 모니터가 꺼진 동안 본문이 0자 — 쿨메신저 안 크롬이 꺼진 화면의 창을
+        '안 보임'으로 보고 글자 신호를 받지 않는 것으로 봄). 화면 켜기 알림 + 마우스 0칸 움직임만 (클릭·잠금 풀기 없음).
+        PC 를 쓰는 중으로 보이므로 쿨메신저 자동 '자리 비움'도 풀림."""
+        winui.wake_screen()
+        time.sleep(WAKE_SETTLE)
+
     def paste_body(self, compose, body):
         """본문 넣기 (0.6.110: 클립보드·진짜 키보드 대신). 크롬 편집기 안에 접근성 기능으로 커서를 넣고 글자 신호를 보낸 뒤
-        본문을 다시 읽어 그 글이 다 들어갔는지 확인. 못 하면 까닭을 담은 SendError (쪽지 창은 열어 둠)."""
+        본문을 다시 읽어 그 글이 다 들어갔는지 확인. 못 하면 까닭을 담은 SendError (쪽지 창은 열어 둠).
+        0.6.134: PC 를 WAKE_IDLE 초 넘게 안 만졌으면 먼저 모니터를 깨움. 글이 하나도 안 들어갔으면 깨우고 한 번만 다시
+        (일부만 들어갔으면 글이 겹치지 않게 다시 넣지 않음)."""
         target = next((h for h in winui.children(compose)
                        if winui.class_name(h) == self.profile().body_class and winui.is_visible(h)), None)
         if not target:
             raise SendError("쪽지 창의 본문 칸을 찾지 못해 보내지 않았습니다.", left_open=True)
+        if winui.idle_seconds() >= WAKE_IDLE:
+            self.wake_display()
+        got = self._type_body(compose, target, body)
+        if got == "none":
+            self.wake_display()
+            got = self._type_body(compose, target, body)
+        if got == "ok":
+            return True
+        if got == "none":
+            raise SendError("본문 칸에 글이 들어가지 않아 보내지 않았습니다 (모니터를 깨워 한 번 더 넣어 봤습니다). "
+                            "PC 의 쪽지 창을 확인해 주세요.", left_open=True)
+        raise SendError("본문에 넣은 글이 다 들어가지 않아 보내지 않았습니다. PC 의 쪽지 창을 확인해 주세요.", left_open=True)
+
+    def _type_body(self, compose, target, body):
+        """커서 넣기 → 글자 신호 → 다 들어갈 때까지 다시 읽음. 'ok' 다 들어감, 'none' 하나도 안 들어감, 'part' 일부만."""
         if not winui.web_focus(target, wait=6.0):
             # 다른 창에 다 가려진 쪽지 창은 크롬이 본문 정보를 만들지 않는 것으로 보임(학교 PC 2026-12-04) → 보이게만 올리고 다시
             winui.show_on_top(compose)
@@ -297,15 +343,18 @@ class WinUI:
                 if winweb.WEB_ERROR == winweb.EMPTY_ERROR:   # 0.6.125 학교 PC 점검: 접근성 옵션 없이 켜진 쿨메신저
                     raise A11yOff(A11Y_TEXT, left_open=True)
                 raise SendError("쪽지 창의 본문 칸에 글 넣을 자리를 잡지 못해 보내지 않았습니다.", left_open=True)
+        before = _squash(winui.web_text(target) or "")
         if not winui.post_text(target, body):
             raise SendError("본문 글을 넣지 못해 보내지 않았습니다.", left_open=True)
         want = _squash(body)
+        last = before
         end = time.monotonic() + BODY_WAIT + len(body) / 400
         while time.monotonic() < end:   # 신호는 차례로 처리되므로 다 들어갈 때까지 기다림
             time.sleep(0.4)
-            if want in _squash(winui.web_text(target) or ""):
-                return True
-        raise SendError("본문에 넣은 글이 다 들어가지 않아 보내지 않았습니다. PC 의 쪽지 창을 확인해 주세요.", left_open=True)
+            last = _squash(winui.web_text(target) or "")
+            if want in last:
+                return "ok"
+        return "none" if last == before else "part"
 
     def _wait_gone(self, window, seconds):
         end = time.monotonic() + seconds

@@ -528,6 +528,20 @@ class CoolQueueTests(TelegramBase):
         self.assertIn("대기해 두었습니다", self.fake.sent[-1]["text"])
         return self.buttons()[0]["callback_data"]
 
+    def test_real_like_ui_stops_before_opening_when_locked(self):
+        """0.6.134: 실제 WinUI.require 는 잠금으로 멈추지 않음(0.6.110) → fill 이 잠금을 보고 아무것도 열지 않고 Locked.
+        대기 쪽지도 잠금이 풀릴 때까지 시작하지 않음(자동 일의 ready() 는 잠금 중에도 참이라 따로 봄)."""
+        self.ui.require = lambda allow_locked=False: None
+        self.ui.ready = lambda: True
+        self.queue_one()
+        self.assertFalse(any(c[0] == "open" for c in self.ui.calls if isinstance(c, tuple)))
+        self.assertEqual(self.ui.open, [])
+        self.assertEqual(self.bot.flush_cool_queue(), 1)
+        self.assertEqual(self.ui.sent, [])
+        self.ui.locked = False
+        self.assertEqual(self.bot.flush_cool_queue(), 0)
+        self.assertEqual(self.ui.sent[0]["body"], "내일 회의 3시")
+
     def test_locked_send_waits_then_sends_when_unlocked_and_idle(self):
         self.queue_one()
         self.assertEqual(self.ui.sent, [])

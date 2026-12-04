@@ -2,7 +2,8 @@
 
 - 주소록: 켜진 쿨메신저 조직도를 읽기만 해서 앱 DB(cool_people)에 담아 둠. 쿨메신저가 꺼져 있어도 목록은 보임.
   [↻ 새로 읽기]를 누르거나, 하루 지난 목록이면 화면을 열 때 저절로 다시 읽음.
-- 쪽지 쓰기: 사람을 두 번 누르면 쿨메신저 쓰기 창을 엶 (coolcompose.fill, send=False → [보내기]는 선생님이 쿨메신저에서).
+- 쪽지 쓰기·답장(0.6.134): 메신저 오른쪽 칸에서 다 쓰고 [보내기] → /api/messenger/send 가 쿨메신저 쓰기 창을 뒤에서 채워
+  [보내기]까지 (여러 명·첨부·답장 모두, 선생님 결정 '모두 바로 보내기'). /api/messenger/compose 는 창만 열어 두는 옛 길.
 - 쪽지 목록은 /api/items?source=cool(받은)·cool_sent(보낸) 를 그대로 씀. 공문·직접 넣은 자료는 '받은 일'.
 """
 
@@ -87,15 +88,8 @@ def messenger_people_refresh(app, q, body):
 def messenger_compose(app, q, body):
     """주소록 사람(들)에게 쿨메신저 쓰기 창을 열어 둠. [보내기]는 선생님이 쿨메신저 창에서."""
     from .. import coolcompose, coolsend
-    picks = body.get("people")
-    need(isinstance(picks, list) and 0 < len(picks) <= 30, "받는 사람을 골라 주세요")
-    people = []
-    for p in picks:
-        need(isinstance(p, dict), "받는 사람이 잘못되었습니다")
-        row = app.db.one("SELECT label, dept, name FROM cool_people WHERE label = ? AND dept = ?",
-                         (text_field(p.get("label"), "받는 사람", 120, True), text_field(p.get("dept"), "부서", 120)))
-        need(row, "주소록에 없는 사람입니다. [↻ 새로 읽기] 뒤 다시 눌러 주세요.")
-        people.append(row)
+    people = _people(app, body.get("people"))
+    need(people, "받는 사람을 골라 주세요")
     draft = coolcompose.Draft(people=people, title=text_field(body.get("title"), "제목", coolsend.TITLE_LIMIT),
                               body=text_field(body.get("body"), "내용", coolsend.BODY_LIMIT))
     try:
@@ -107,6 +101,163 @@ def messenger_compose(app, q, body):
     except coolsend.SendError as e:
         raise ApiError(400, str(e) + (" 쪽지 창은 PC 에 열어 두었습니다." if e.left_open else "")) from e
     return {"text": "쿨메신저 쪽지 창을 열었습니다. 쓰고 [보내기]를 눌러 주세요.", "notes": got["notes"]}
+
+
+def _received_memo(app, body, what):
+    """화면이 준 item_id → (받은 쿨메신저 쪽지, 보낸 사람 글). 메시지관리함에서 그 쪽지를 찾을 때 씀."""
+    from .. import extract
+    item_id = body.get("item_id")
+    need(isinstance(item_id, int) and not isinstance(item_id, bool), f"{what}할 쪽지가 잘못되었습니다")
+    it = app.db.one("SELECT id, source, title, body, received_at FROM items WHERE id = ?", (item_id,))
+    need(it, "없는 쪽지입니다", 404)
+    need(it["source"] == "cool", f"쿨메신저로 받은 쪽지만 {what}할 수 있습니다")
+    m = extract.P_MEMO_FROM.search((it["body"] or "").rstrip())
+    sender = m.group(1).strip() if m else ""
+    need(sender, "보낸 사람을 모르는 쪽지라 쿨메신저 메시지관리함에서 찾을 수 없습니다. 쿨메신저에서 직접 열어 주세요.")
+    return it, sender
+
+
+@api("POST", "/api/messenger/show")
+def messenger_show(app, q, body):
+    """쪽지 두 번 누르기 (0.6.134, 선생님 결정 ① '두 번 = 쿨메신저 창'): 쿨메신저 메시지관리함에서 그 쪽지를 골라 앞으로.
+    쿨메신저에서 그 쪽지가 '읽음'으로 바뀜(선생님이 직접 연 것과 같음). 쪽지 보내기·첨부 받기와 겹치지 않게 같은 자물쇠."""
+    from .. import coolsend
+    it, sender = _received_memo(app, body, "열기")
+    ui = _ui()
+    if not coolsend._lock.acquire(blocking=False):
+        raise ApiError(409, "쿨메신저로 쪽지를 보내거나 첨부를 받는 중입니다. 끝나면 다시 눌러 주세요.")
+    try:
+        ui.require()
+        if not ui.show_memo(ui.main_window(), it["title"], it["received_at"], sender):
+            raise coolsend.SendError("쿨메신저 메시지관리함을 앞으로 가져오지 못했습니다. 작업 표시줄에서 쿨메신저를 눌러 주세요.")
+    except coolsend.SendError as e:
+        raise ApiError(400, str(e)) from e
+    finally:
+        coolsend._lock.release()
+    return {"text": "쿨메신저 메시지관리함에서 그 쪽지를 골라 두었습니다."}
+
+
+OUTBOX = "cool_outbox"       # 보낼 파일을 잠깐 두는 곳 (data/cool_outbox/<번호>/<이름>), 하루 지나면 지움
+OUTBOX_KEEP_HOURS = 24
+P_UPLOAD_ID = re.compile(r"^[0-9a-f]{12}/[^/\\]{1,140}$")
+SENT_CHECK = None   # 시험에서 가짜 보낸 쪽지 확인을 끼움 (replyneed.SentCheck 와 같은 before()/after())
+
+
+def _outbox(app):
+    return Path(app.config.data_dir) / OUTBOX
+
+
+def _clean_outbox(folder, now=None):
+    """하루 지난 보낼 파일 꾸러미는 지움 (보낸 뒤 남은 것)."""
+    import shutil
+    now = now or time.time()
+    if not folder.is_dir():
+        return
+    for d in folder.iterdir():
+        try:
+            if d.is_dir() and now - d.stat().st_mtime > OUTBOX_KEEP_HOURS * 3600:
+                shutil.rmtree(d, ignore_errors=True)
+        except OSError:
+            pass
+
+
+@api("POST", "/api/messenger/upload")
+def messenger_upload(app, q, body):
+    """💬 메신저에서 붙일 파일 하나 (0.6.134, 파일 그대로 받음): data/cool_outbox/<번호>/<이름> 에 두고 번호를 돌려줌.
+    보낼 때는 이 번호만 받으므로 화면이 PC 의 아무 경로나 쿨메신저로 보내게 할 수 없음."""
+    from .. import coolcompose
+    raw = body.get(RAW_KEY)
+    need(isinstance(raw, bytes) and raw, "붙일 파일이 비었습니다")
+    name = coolcompose.clean_file_name(text_field(body.get("name"), "파일 이름", 200, True))
+    need(name and Path(name).suffix.lower() != ".udb", "이 파일 이름은 붙일 수 없습니다")
+    folder = _outbox(app)
+    _clean_outbox(folder)
+    key = secrets.token_hex(6)
+    dest = folder / key / name
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    dest.write_bytes(raw)
+    return {"id": f"{key}/{name}", "name": name, "size": len(raw)}
+
+
+def _upload_paths(app, ids):
+    need(isinstance(ids, list) and len(ids) <= 20, "붙일 파일은 20개까지입니다")
+    out = []
+    for i in ids:
+        need(isinstance(i, str) and P_UPLOAD_ID.match(i), "붙일 파일이 잘못되었습니다")
+        key, name = i.split("/", 1)
+        f = _outbox(app) / key / name
+        need(f.is_file() and f.parent.parent == _outbox(app), "붙일 파일을 찾지 못했습니다. 다시 붙여 주세요.")
+        out.append(f)
+    return out
+
+
+def _people(app, picks, limit=30):
+    need(isinstance(picks, list), "받는 사람을 골라 주세요")
+    need(len(picks) <= limit, f"받는 사람은 {limit}명까지입니다")
+    people = []
+    for p in picks:
+        need(isinstance(p, dict), "받는 사람이 잘못되었습니다")
+        row = app.db.one("SELECT label, dept, name FROM cool_people WHERE label = ? AND dept = ?",
+                         (text_field(p.get("label"), "받는 사람", 120, True), text_field(p.get("dept"), "부서", 120)))
+        need(row, "주소록에 없는 사람입니다. [↻ 새로 읽기] 뒤 다시 눌러 주세요.")
+        if row not in people:
+            people.append(row)
+    return people
+
+
+@api("POST", "/api/messenger/send")
+def messenger_send(app, q, body):
+    """💬 메신저에서 다 쓴 쪽지를 쿨메신저로 보냄 (0.6.134, 선생님 2026-12-04 "메신저 웹앱 안에서 메신저 형태로다 만든 다음
+    정보만 쿨메신저로 보내는건 어때" → 결정 '모두 바로 보내기'). 쿨메신저 쓰기 창을 앞으로 가져오지 않고 채워 [보내기]까지,
+    여러 명·첨부·답장도. 보낸 뒤 쿨메신저 보낸 쪽지 기록에서 받는 사람·첨부를 맞춰 봄.
+    {people:[{label,dept}], reply_to: 받은 쪽지 번호(있으면 [회신] 창 — 원래 글 인용), title, body, files:[올린 파일 번호],
+     in_cool: true 면 [보내기]는 선생님이 쿨메신저 창에서 (선생님 "테스트 해보고 안되면" 되돌릴 길)}"""
+    from .. import coolcompose, coolsend, replyneed
+    people = _people(app, body.get("people") or [])
+    files = _upload_paths(app, body.get("files") or [])
+    text = text_field(body.get("body"), "내용", coolsend.BODY_LIMIT)
+    title = text_field(body.get("title"), "제목", coolsend.TITLE_LIMIT)
+    in_cool = body.get("in_cool") is True
+    reply = None
+    names = [p["name"] for p in people]
+    if body.get("reply_to") is not None:
+        it, sender = _received_memo(app, {"item_id": body.get("reply_to")}, "답장")
+        reply = {"title": it["title"], "received_at": it["received_at"], "sender": sender}
+        first = coolsend.clean_name(sender)
+        same = app.db.query("SELECT label, dept, name FROM cool_people WHERE name = ?", (first,))
+        more = [p for p in people if p["name"] != first]
+        draft = coolcompose.Draft(people=same if len(same) == 1 else [], more=more, title=title, body=text,
+                                  files=[str(f) for f in files], reply_to=reply)
+        names = [first] + [p["name"] for p in more]
+    else:
+        need(people, "받는 사람을 골라 주세요")
+        draft = coolcompose.Draft(people=people, title=title, body=text, files=[str(f) for f in files])
+    need(in_cool or text.strip(), "보낼 내용을 써 주세요")
+    check = (SENT_CHECK() if SENT_CHECK else replyneed.SentCheck(app.config["coolmessenger_name"],
+                                                                  app.config["coolmessenger_path"]))
+    if not in_cool:
+        check.before()
+    try:
+        got = coolcompose.fill(draft, ui=_ui(), send=not in_cool, full=True, log=app.db.log,
+                               via="메신저 답장" if reply else "메신저")
+    except coolsend.Busy as e:
+        raise ApiError(409, str(e)) from e
+    except coolsend.A11yOff as e:   # 0.6.125 본문을 넣으려다 쿨메신저 접근성이 꺼져 있음
+        raise ApiError(423, str(e)) from e
+    except coolsend.SendError as e:
+        raise ApiError(400, str(e) + (" 쪽지 창은 PC 에 열어 두었습니다." if e.left_open else "")) from e
+    if in_cool:
+        return {"sent": False, "text": "쿨메신저 쪽지 창을 채워 두었습니다. 확인하고 [보내기]를 눌러 주세요.",
+                "notes": got["notes"]}
+    result = check.after(names, [f.name for f in files], text)
+    app.db.log(f"메신저에서 보낸 쪽지 맞춰 보기: {result['state']}", "info" if result["state"] == "ok" else "warn")
+    for f in files:   # 보낸 파일 꾸러미는 지움 (쿨메신저가 이미 올렸음)
+        try:
+            f.unlink()
+            f.parent.rmdir()
+        except OSError:
+            pass
+    return {"sent": True, "text": "쿨메신저로 보냈습니다.", "notes": got["notes"], "check": result}
 
 
 @api("POST", "/api/cool/restart")
