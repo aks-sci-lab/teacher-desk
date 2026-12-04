@@ -516,6 +516,23 @@ class ProbeTests(unittest.TestCase):
         self.assertNotIn("web_ia2", probe.result["steps"]["tree"])
         self.assertEqual(ui.sent, [])
 
+    def test_reply_reopens_empty_manager(self):
+        """8차 점검: 미리 열려 있던 메시지관리함이 빈 목록 → 첨부 받기처럼 닫고 쿨메신저가 새로 열게 한 번 더."""
+        ui = FakeComposeUI()
+        full, ui.list = ui.list, []
+        close = ui.close_manager
+
+        def reopen(manager):
+            ui.list = full
+            return close(manager)
+        ui.close_manager = reopen
+        probe = self.mod.Probe(ui=ui, root=self.tmp.name, ask=lambda q: self.fail("물으면 안 됨"), say=lambda t: None,
+                               wait=0, auto=True)
+        probe.run()
+        self.assertTrue(probe.result["steps"]["reply"]["ok"], probe.result["steps"]["reply"])
+        self.assertIn(("close_manager", 2), ui.calls)
+        self.assertEqual(ui.sent, [])
+
     def test_closes_old_probe_window_first(self):
         ui = FakeComposeUI()
         ui.open.append(98)

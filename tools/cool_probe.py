@@ -33,7 +33,7 @@ if not (ROOT / "desk").is_dir() and (ROOT / "teacher-desk" / "desk").is_dir():
     ROOT = ROOT / "teacher-desk"   # 'TeacherDesk 베타테스트' 처럼 윗폴더를 넣은 경우
 sys.path.insert(0, str(ROOT))
 
-from desk import VERSION, coolcompose, coolmsg, coolsend, winui, winweb  # noqa: E402
+from desk import VERSION, coolcompose, coolfetch, coolmsg, coolsend, winui, winweb  # noqa: E402
 from desk.coolwin import EXE, SendError  # noqa: E402
 
 OUT_NAME = "cool_messenger_probe.json"
@@ -184,7 +184,7 @@ class Probe:
         if self.auto and teacher:
             self.halt = "점검 중에 선생님 쪽지 창이 열려 멈춤"
             return self._skip(key, self.halt)
-        winweb.WEB_IA2 = "안 함"
+        winweb.WEB_IA2, winweb.WEB_WAKE = "안 함", ""
         try:
             info = fn() or {}
             info.setdefault("ok", True)
@@ -194,6 +194,8 @@ class Probe:
             info = {"ok": False, "error": type(e).__name__}
         if winweb.WEB_IA2 != "안 함":   # 크롬에 접근성 켜기를 요청했으면 그 결과 (0.6.115 7차 뒤)
             info["web_ia2"] = winweb.WEB_IA2
+        if winweb.WEB_WAKE:   # 접근성 묻기 신호를 보낸 창 종류들 (8차 뒤)
+            info["web_wake"] = winweb.WEB_WAKE
         if "본문" in (info.get("stop") or ""):
             info["web_error"] = winweb.WEB_ERROR
             info["body_widgets"] = self._body_widgets()
@@ -381,11 +383,7 @@ class Probe:
         if not self.yes("  가장 최근 받은 쪽지에 [회신] 창을 열어 봅니다 (보내지 않음, 그 쪽지는 쿨메신저에서 '읽음'이 됨). 할까요?"):
             return {"ok": False, "skip": "선생님이 건너뜀"}
         main = self.ui.main_window()
-        manager = self.ui.manager_window(main)
-        self.ui.show_inbox(manager)
-        rows = self.ui.rows(manager)
-        if not rows:
-            raise SendError("메시지관리함 받은메시지 목록이 비어 있습니다.")
+        _, rows = coolfetch.inbox_rows(self.ui, main)   # 비어 있으면 관리함을 닫고 한 번 더 (8차 점검)
         when = coolmsg.parse_when(rows[0][2])
         if not when:
             raise SendError("메시지관리함 날짜 모양을 읽지 못했습니다.")

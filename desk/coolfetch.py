@@ -194,6 +194,24 @@ def _put_back(moved, renamed, today=None):
             pass
 
 
+def inbox_rows(ui, main):
+    """메시지관리함 받은메시지 (관리함, 줄들). 목록이 비어 있으면(예전에 억지로 띄운 빈 창이 남아 있을 때 등) 닫고
+    쿨메신저가 새로 열게 한 번 더 (0.6.40). 0.6.115: [회신]·쪽지 띄우기도 같은 길 (8차 점검에서 미리 열려 있던 관리함이 빈 목록)."""
+    manager = ui.manager_window(main)
+    ui.check_manager(manager)
+    ui.show_inbox(manager)
+    rows = ui.rows(manager)
+    if not rows:
+        if not ui.close_manager(manager):
+            raise SendError("메시지관리함 목록이 비어 있습니다. PC 의 메시지관리함 창을 닫은 뒤 다시 해 주세요.")
+        manager = ui.manager_window(main)
+        ui.show_inbox(manager)
+        rows = ui.rows(manager)
+    if not rows:
+        raise SendError("메시지관리함 받은메시지 목록이 비어 있습니다. PC 의 메시지관리함 창을 닫은 뒤 다시 해 주세요.")
+    return manager, rows
+
+
 def _close_opened(ui, manager):
     """이 앱이 연 메시지관리함만 닫음 (선생님이 먼저 열어 둔 창은 그대로, 0.6.109)."""
     if manager is None or getattr(ui, "opened_manager", None) != manager:
@@ -228,18 +246,7 @@ def fetch_attachments(title, received_at, sender="", ui=None, log=None, names=()
             raise SendError("쿨메신저의 받은 파일 저장 폴더를 찾지 못했습니다 (쿨메신저 설정 → 파일 받기).")
         main = ui.main_window()
         ui.preflight(main)   # 0.6.106 메인 창 모양 점검 (아무것도 누르지 않음)
-        manager = ui.manager_window(main)
-        ui.check_manager(manager)
-        ui.show_inbox(manager)
-        rows = ui.rows(manager)
-        if not rows:   # 목록이 비어 있으면 (예전에 억지로 띄운 빈 창이 남아 있을 때 등) 닫고 쿨메신저가 새로 열게 한 번 더
-            if not ui.close_manager(manager):
-                raise SendError("메시지관리함 목록이 비어 있습니다. PC 의 메시지관리함 창을 닫은 뒤 다시 해 주세요.")
-            manager = ui.manager_window(main)
-            ui.show_inbox(manager)
-            rows = ui.rows(manager)
-        if not rows:
-            raise SendError("메시지관리함 받은메시지 목록이 비어 있습니다. PC 의 메시지관리함 창을 닫은 뒤 다시 해 주세요.")
+        manager, rows = inbox_rows(ui, main)
         found = match_rows(rows, title, received_at, sender)
         if not found:
             raise SendError("메시지관리함 받은메시지에서 그 쪽지를 찾지 못했습니다 (오래되어 목록에 없거나 지워졌을 수 있음).")

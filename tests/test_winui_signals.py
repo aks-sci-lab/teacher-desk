@@ -55,6 +55,9 @@ class WebFocusRetryTests(unittest.TestCase):
             def take_focus_hr(self):
                 return next(calls)
 
+            def close(self):
+                pass
+
             def ask_ia2(self):
                 test.asked += 1
                 if isinstance(ia2, Exception):
@@ -69,6 +72,8 @@ class WebFocusRetryTests(unittest.TestCase):
             st.enter_context(mock.patch.object(winweb, "_ComThread", contextlib.nullcontext))
             st.enter_context(mock.patch.object(winweb, "_acc_window", lambda h: Doc()))
             st.enter_context(mock.patch.object(winweb, "_find_editor", find))
+            st.enter_context(mock.patch.object(winweb, "_host_windows", lambda h: [11, 12]))
+            st.enter_context(mock.patch.object(winweb, "class_name", lambda h: f"창{h}"))
             st.enter_context(mock.patch.object(winweb.time, "sleep", lambda s: None))
             return winui.web_focus(1, wait=wait)
 
@@ -88,6 +93,8 @@ class WebFocusRetryTests(unittest.TestCase):
         self.assertFalse(self.run_focus([], doc=False, wait=0.05))
         self.assertEqual(self.asked, 1)
         self.assertEqual(winweb.WEB_IA2, "됨")
+        # 8차 점검 뒤: 본문 칸 위의 쿨메신저 창들에도 '접근성 묻기' 신호 (CEF 는 앱이 켜야 함)
+        self.assertEqual(winweb.WEB_WAKE, "창11 > 창12")
 
     def test_body_found_after_ia2(self):
         self.assertTrue(self.run_focus([0], doc=False, doc_after_ia2=True))
@@ -97,6 +104,7 @@ class WebFocusRetryTests(unittest.TestCase):
         self.assertTrue(self.run_focus([0]))
         self.assertEqual(self.asked, 0)
         self.assertEqual(winweb.WEB_IA2, "안 함")
+        self.assertEqual(winweb.WEB_WAKE, "")
 
     def test_ia2_failure_is_recorded_and_harmless(self):
         self.assertFalse(self.run_focus([], doc=False, wait=0.05, ia2=OSError("깨짐")))
@@ -105,6 +113,26 @@ class WebFocusRetryTests(unittest.TestCase):
         self.assertEqual(winweb.WEB_IA2, "제공자 없음")
         self.assertFalse(self.run_focus([], doc=False, wait=0.05, ia2=-2147467262))
         self.assertEqual(winweb.WEB_IA2, "hr=0x80004002")
+
+
+class HostWindowsTests(unittest.TestCase):
+    """접근성 묻기를 보낼 창: 본문 칸의 부모를 따라 쪽지 창까지 + 쪽지 창의 주인 (돌고 돌지 않게)."""
+
+    def chain(self, parents, owners):
+        user32 = mock.Mock()
+        user32.GetParent.side_effect = lambda h: parents.get(h)
+        with mock.patch.object(winui, "user32", user32, create=True), \
+                mock.patch.object(winweb, "owner", lambda h: owners.get(h)):
+            return winweb._host_windows(1)
+
+    def test_parents_then_owner(self):
+        self.assertEqual(self.chain({1: 2, 2: 3}, {3: 9}), [2, 3, 9])
+
+    def test_no_loop(self):
+        self.assertEqual(self.chain({1: 2, 2: 3, 3: 2}, {}), [2, 3])
+
+    def test_no_parent(self):
+        self.assertEqual(self.chain({}, {}), [])
 
 
 if __name__ == "__main__":

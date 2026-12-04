@@ -24,7 +24,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from . import coolprofile, winui
-from .coolfetch import WinAttachUI, _close_opened, dated_name, match_rows
+from .coolfetch import WinAttachUI, _close_opened, dated_name, inbox_rows, match_rows
 from .coolwin import (BODY_LIMIT, EXE, OPEN_WAIT, TITLE_LIMIT, Busy, Mismatch, NeedsConfirm, SendError,
                       _lock, clean_name, mismatch_text, reply_title)
 
@@ -213,10 +213,7 @@ class ComposeUI(WinAttachUI):
     # 관리함 [회신]·쪽지 띄우기
     def find_row(self, main, title, received_at, sender):
         """메시지관리함 받은메시지에서 그 쪽지를 골라 (manager, 줄 번호). 고른 뒤 줄이 그대로인지 확인."""
-        manager = self.manager_window(main)
-        self.check_manager(manager)
-        self.show_inbox(manager)
-        rows = self.rows(manager)
+        manager, rows = inbox_rows(self, main)
         found = match_rows(rows, title, received_at, sender)
         if len(found) != 1:
             raise SendError("메시지관리함에서 그 쪽지를 " + ("찾지 못했습니다." if not found else "하나로 고르지 못했습니다."))

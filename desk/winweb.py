@@ -6,7 +6,7 @@
 import ctypes
 import time
 
-from .winui import IS_WINDOWS, need_windows
+from .winui import IS_WINDOWS, class_name, need_windows, owner
 
 if IS_WINDOWS:
     from ctypes import wintypes
@@ -188,6 +188,36 @@ class _ComThread:
 
 WEB_ERROR = ""   # 마지막 web_focus 가 안 된 까닭 (점검 도구가 적음, 글자 없음)
 WEB_IA2 = "안 함"   # 마지막으로 크롬에 접근성 켜기를 요청한 결과 (점검 도구가 적음)
+WEB_WAKE = ""   # 마지막으로 '접근성 묻기' 신호를 보낸 창 종류들 (점검 도구가 적음, 창 제목 없음)
+
+
+def _host_windows(hwnd, limit=8):
+    """본문 크롬 칸 위의 창들: 부모를 따라 쪽지 창까지, 그리고 쪽지 창의 주인 창."""
+    from .winui import user32
+    out, h = [], user32.GetParent(hwnd)
+    while h and len(out) < limit and h not in out:
+        out.append(h)
+        h = user32.GetParent(h)
+    top = owner(out[-1]) if out else None
+    if top and top not in out:
+        out.append(top)
+    return out
+
+
+def _wake_hosts(hwnd):
+    """본문 칸 위의 쿨메신저 창들에 '접근성 프로그램이 묻는다'(WM_GETOBJECT, OBJID_CLIENT)를 보냄 (0.6.115 8차 점검 뒤).
+    쿨메신저 안 크롬(CEF 91)은 접근성이 기본으로 꺼져 있고, 바깥 앱이 SetAccessibilityState 로 켜야 함.
+    CEF 예제 앱은 자기 창이 이 신호를 받을 때 켜므로, 쿨메신저도 그렇게 만들었다면 이 신호로 본문 나무가 생김.
+    (8차 점검: 크롬 안쪽에 IAccessible2 요청은 '됨'이었지만 본문은 여전히 빈 문서 → 크롬 전체 켜기는 막혀 있음)
+    묻기만 하는 신호라 쿨메신저 창·내용은 바뀌지 않음."""
+    global WEB_WAKE
+    names = []
+    for h in _host_windows(hwnd):
+        acc = _acc_window(h)
+        if acc:
+            acc.close()
+        names.append(class_name(h)[:24])
+    WEB_WAKE = " > ".join(names)
 
 
 def _ask_ia2(root):
@@ -217,6 +247,7 @@ def _with_editor(hwnd, work, wait, again=None):
                     doc = _find_editor(root)
                     if not doc and not asked:   # 0.6.115: 학교 PC 에서 빈 문서(자식 0)만 옴 → 접근성 켜기 요청 한 번
                         asked = True
+                        _wake_hosts(hwnd)
                         _ask_ia2(root)
                 if doc:
                     with doc:
@@ -236,8 +267,8 @@ def web_focus(hwnd, wait=20.0):
     """크롬 편집기 본문 안에 입력 자리(커서)를 넣음 — 화면 맨 앞 창은 그대로. 됐으면 True.
     쿨메신저를 켠 뒤 처음 부를 때는 크롬이 접근성 정보를 만드느라 몇 초(학교 PC 6초 넘게) 걸리고, 그 뒤로는 바로 됨.
     0.6.115: 커서 넣기를 거절하면(HRESULT ≠ 0) 기다리는 동안 다시 해 보고, 끝내 안 되면 까닭을 WEB_ERROR 에 남김."""
-    global WEB_ERROR, WEB_IA2
-    WEB_ERROR, WEB_IA2 = "", "안 함"
+    global WEB_ERROR, WEB_IA2, WEB_WAKE
+    WEB_ERROR, WEB_IA2, WEB_WAKE = "", "안 함", ""
 
     def refused(hr):
         global WEB_ERROR
