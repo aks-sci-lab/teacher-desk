@@ -13,19 +13,19 @@
 | 텔레그램 | 기능 `desk/tg/*.py`, 메뉴·낱말 `desk/tg/common.py`, 연결 `desk/telegram.py` |
 | 화면 | `web/js/views/<화면>.js`, 공통 `web/js/ui.js`·`api.js`·`shell.js`, 색 `web/css/frame.css`·`desk.css`. 한글 편집기 `web/js/hwp/`(+스킬 `td-hwp-editor`) |
 | 기타 | 학생 폰 증 `pass/`(공개, 내용은 주소 `#` 뒤에만), 확장 `browser-extension/`, 윈도우 ZIP `tools/build_portable.py`, `.bat` 은 `tools/make_bats.py` 로만 |
-| 문서 | `docs/HANDOFF.md` 지금 상태, `PC-CHECKS.md` 학교 PC 에서 볼 것, `DESIGN.md` 설계 이유(**고치는 기능 항목만** 읽기), `CHANGELOG.md` 기록(맨 아래만), `REVAMP.md` 개편 목록 |
+| 문서 | `docs/HANDOFF.md` 지금 상태, `PC-CHECKS.md` 학교 PC 에서 볼 것, `DESIGN.md` 설계 이유(**고치는 기능 항목만** 읽기), `CHANGELOG.md` 기록(맨 아래만), `REVAMP.md` 개편 목록, `COPILOT.md`·`ANTIGRAVITY.md` 선생님용 안내 |
 
 ## 지킬 것
 
 - **개인정보는 이 PC 의 `data/desk.db` 에만.** 학생 이름·조퇴 사유·공문·쪽지를 클라우드·로그·시험 자료·PR 에 넣지 않는다(시험은 가짜 이름 김가온·이하늘). `config.json`·`data/` 커밋 금지. 예외는 선생님 본인 계정만:
-  - 텔레그램: 연결된 선생님 채팅 하나로만. **조퇴·외출 사유는 안 보냄.** 기록·오류 문구의 이름은 늘 가림, 원문·원본 파일은 달라고 할 때만. 세부는 `DESIGN.md` '텔레그램 학생 이름'.
+  - 텔레그램: 연결된 선생님 채팅 하나로만. **조퇴·외출 사유는 안 보냄.** 학생 이름은 안 가림(`telegram_mask_names` 켜면 가림), 기록·오류 문구의 이름은 늘 가림. 원문·원본 파일은 달라고 할 때만. 보내도 되는 것: 학부모 연락처(확인 알림), 학생용 웹 링크(사유 제외), 쿨메신저 사진(기본 켬)·쪽지 원문(`telegram_cool_text`, 기본 끔), 통화·문자 기록 파일 받기(기본 끔), 문서 작성 결과(달라고 할 때만, 학생 이름 남으면 안 보냄, `telegram_docwrite`). 세부는 `DESIGN.md` '텔레그램 학생 이름'.
   - 구글 캘린더(`gcal.py`)·드라이브 암호화 동기화(`cloudsync.py`, `drive.appdata` 만, 복구 키는 config.json 에만): 둘 다 기본 끔.
-- **AI**: 외부(CLI·API)로 가는 글은 **`ai.ask` 한 곳**에서 `desk/privacy.py` 가 가림(이름 → `[학생N]`, 전화·주민번호·이메일). `urllib` 로 직접 보내지 않는다. 답의 자리표는 이 PC 안에서만 되돌리고 만든 문서 파일은 ○○○ 그대로. 사진 읽기는 이 PC LM Studio. 세부는 `DESIGN.md` '외부 AI 로 보내기 전 개인정보 가리기'. 명령 알아듣기·날짜 계산은 규칙 기반(`assist.py`).
+- **AI**: 업무자료를 외부 CLI(Claude Code·Gemini·Codex, 본인 로그인, 새 설치 기본)·API 키(OpenAI·Claude·Gemini·OpenAI 호환 https)로 보내도 된다(선생님 허용 2026-11-27·12-01). 이 PC LM Studio 는 고급 선택(`ai_local_guard` 켜면 가림을 한 번 더). 외부로 가는 글은 **`ai.ask` 한 곳**에서 `desk/privacy.py` 가 가림(이름 → `[학생N]`, 전화·주민번호·이메일). `urllib` 로 직접 보내지 않는다. 답의 자리표는 이 PC 안에서만 되돌리고 만든 문서 파일은 ○○○ 그대로. 사진 읽기는 이 PC LM Studio. 세부는 `DESIGN.md` '외부 AI 로 보내기 전 개인정보 가리기'. 일반 질문(`ai_provider`, 공개 자료만)은 외부면 매번 동의. 명령 알아듣기·날짜 계산은 규칙 기반(`assist.py`).
 - **텔레그램 기능을 더하거나 바꾸면 `desk/tg/common.py` 의 `BOT_MENU`·`SUBMENUS`·`HELP` 도 같이.**
 - **나이스 칸 채우기는 저장·제출 단추를 절대 누르지 않는다.** 쿨메신저 분해·주입, 나이스·에듀파인 자동 제출·로그인 우회 금지.
 - 서버는 `127.0.0.1` 전용, 토큰·Host·Origin 검사를 약하게 하지 않는다.
 - Python 은 표준 라이브러리만(선택 `pypdf`·`cryptography`, 없으면 그 기능만 꺼짐). 화면은 순수 HTML/CSS/JS ES 모듈, 빌드 도구·npm·프레임워크 없음, 외부는 jsdelivr CDN 만(예외 rhwp WASM, 지문 확인). 경로 `pathlib`, 파일 `encoding="utf-8"`. 600줄 넘는 파일은 나눈다.
-- `.bat` 은 CP949·CRLF, `if ( … )` 안 echo 에 괄호 금지. ZIP 안 배치 `TeacherDesk/teacher-desk` + `TeacherDesk/pass` 유지.
+- `.bat` 은 CP949·CRLF, `if ( … )` 안 echo 에 괄호 금지(`tests/test_bats.py`). ZIP 안 배치 `TeacherDesk/teacher-desk` + `TeacherDesk/pass` 유지.
 - 보류(선생님이 다시 말하기 전엔 시작 안 함): 구글 로그인 간소화, 학생용 챗봇.
 
 ## 화면
@@ -40,9 +40,9 @@
 ## 작업·배포
 
 - 시작: `git fetch origin main`·`git status`. 모르는 미커밋 변경은 지우지 말고 출처 확인.
-- 시험(CI 와 같음): `python -m unittest discover -s tests -t .`(4~5분) · `node --test tests/*.test.cjs tests/*.test.mjs`. 고친 곳엔 시험을 더하고, 진짜 외부 서버 접속·skip 으로 초록불 금지.
-- 브랜치 → PR(`main` 직접 push 금지). PR 설명 네 칸: 요구사항 / 바꾼 내용 / 실행한 시험 / 확인하지 못한 것(학교 PC·나이스·텔레그램). 화면을 바꾸면 가짜 자료 캡처.
+- 시험(CI 와 같음): `python -m unittest discover -s tests -t .`(4~5분) · `node --test tests/*.test.cjs tests/*.test.mjs`(한글 편집기 엔진 시험은 `RHWP_DIR` 있을 때만). 한 파일만 `python -m unittest tests.test_absence -v`, 선택 기능 시험은 `pip install pypdf cryptography`. 고친 곳엔 시험을 더하고(가짜 `tests/fake_telegram.py`·`fake_google.py`·`fake_gdrive.py`), 진짜 외부 서버 접속·skip 으로 초록불 금지. `.md` 만 바꾼 PR 은 CI 가 돌지 않는다.
+- 브랜치 → PR(`main` 직접 push 금지, 관련 없는 파일·일괄 포맷 정리 금지). PR 설명 네 칸: 요구사항 / 바꾼 내용 / 실행한 시험 / 확인하지 못한 것(학교 PC·나이스·텔레그램). 화면을 바꾸면 가짜 자료 캡처.
 - **머지 = 배포**(Releases `desk-latest` ZIP 15~20분, 공유 페이지). **선생님이 승인한 PR 만 머지.** 예외: `.claude/skills/` 만 바꾼 PR 은 CI 통과 뒤 머지. 배포 끝 = Releases `latest.json` 버전이 바뀐 것 확인. 선생님 앱은 켤 때 스스로 업데이트.
 - 앱 동작이 바뀌면 `desk/__init__.py` 의 `VERSION` +1(열린 PR 과 겹치지 않게, 큰 쪽 +1). 문서만이면 그대로. 앞 PR 이 머지되면 열린 PR 에 `main` 합치기, `CHANGELOG`·`DESIGN`·`HANDOFF` 충돌은 양쪽 줄 다 살림.
-- 마칠 때: `CHANGELOG.md` 맨 아래 한 줄(끝에 `— 도구 이름`), 새 설계 결정은 `DESIGN.md` 한 항목, `HANDOFF.md` '지금 상태'·`PC-CHECKS.md` 고침. 다음에도 쓸 요령이면 `.claude/skills/td-*/` 에 저장(`td-skill-upkeep`).
+- 마칠 때: `CHANGELOG.md` 맨 아래 한 줄 `- YYYY-MM-DD: 0.x.y 무엇을(선생님 "요청 원문"): 바뀐 점 — 도구 이름`, 새 설계 결정은 `DESIGN.md` 한 항목, `HANDOFF.md` '지금 상태'·`PC-CHECKS.md` 고침. 다음에도 쓸 요령이면 `.claude/skills/td-*/` 에 저장(`td-skill-upkeep`).
 - 이 파일·HANDOFF 는 짧게. 규칙을 다른 파일에 옮겨 적지 않는다.
