@@ -784,6 +784,8 @@ def list_items(app, q, body):
         args.append(q["source"])
     else:   # 0.6.34 '받은 자료 전체'에는 내가 보낸 쪽지를 섞지 않음 ('쿨메신저 보냄'을 누르면 보임)
         sql += " AND i.source != 'cool_sent'"
+    if q.get("memo"):   # 0.6.130 💬 메신저: 쿨메신저 쪽지 기록(.udb#번호)에서 온 것만 — 받은 파일 폴더의 첨부 파일은 쪽지가 아님
+        sql += " AND (i.file_path IS NULL OR LOWER(i.file_path) LIKE '%.udb#%')"
     status = q.get("status") or "active"
     if status == "active":
         sql += " AND i.status IN ('new', 'read')"
@@ -846,7 +848,15 @@ def get_item(app, q, body, item_id):
     root = app.config["folderdoc_folder"]
     it["attach_files"] = [{**r, "where": attachfile.where_text(r, root), "exists": Path(r["path"]).exists()}
                           for r in attachfile.for_item(app.db, it["id"])]
+    # 0.6.130 쿨메신저 쪽지(쪽지 기록 .udb#번호)는 자세히 페이지 대신 💬 메신저에서 보여 줌, 첨부는 이름 그대로
+    it["memo"] = is_cool_memo(it)
+    it["attach_names"] = coolmsg.files_in_text(it.get("body")) if it["memo"] else []
     return it
+
+
+def is_cool_memo(it):
+    """쿨메신저 쪽지 기록에서 온 받은·보낸 쪽지인지 (받은 파일 폴더에서 읽은 첨부 파일·직접 넣은 글은 아님)."""
+    return it.get("source") in ("cool", "cool_sent") and ".udb#" in (it.get("file_path") or "").lower()
 
 
 @api("POST", r"/api/attach-files/(\d+)/open")

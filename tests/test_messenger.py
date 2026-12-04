@@ -92,6 +92,92 @@ class MessengerApiTests(unittest.TestCase):
         logs = [row["message"] for row in self.env.db.query("SELECT message FROM logs")]
         self.assertTrue(any("다시 켜기" in m for m in logs))
 
+    def reply_item(self, sender="이하늘", source="cool", title="협의회 안내 자료입니다"):
+        from desk.collect import add_text_item
+        self.n = getattr(self, "n", 0) + 1   # 같은 글은 한 번만 들어가므로 쪽지마다 번호
+        tail = f"\n\n(보낸 사람: {sender})" if sender else ""
+        return add_text_item(self.env.db, source, f"협의회 자료 보내 드립니다 ({self.n})" + tail, title=title,
+                             received_at="2026-11-17 13:45:00", file_path=f"C:\\가짜.udb#{self.n}")["id"]
+
+    def test_reply_opens_cool_reply_window(self):
+        """0.6.130 [↩ 답장]: 메시지관리함에서 그 쪽지를 골라 [회신] 창에 'RE: 제목'·내용, [보내기]는 선생님."""
+        messenger.messenger_people_refresh(self.app, {}, {})
+        r = messenger.messenger_reply(self.app, {}, {"item_id": self.reply_item(), "body": "확인했습니다"})
+        self.assertIn("[보내기]", r["text"])
+        self.assertIn(("reply", 1), self.ui.calls)
+        window = self.ui.open[-1]
+        self.assertEqual(self.ui.titles[window], "RE: 협의회 안내 자료입니다")
+        self.assertEqual(self.ui.draft["body"], "확인했습니다")
+        self.assertEqual(self.ui.sent, [])
+        self.assertEqual(self.ui.mgrs, [])   # 이 앱이 연 메시지관리함은 닫음
+
+    def test_reply_falls_back_only_for_one_known_sender(self):
+        messenger.messenger_people_refresh(self.app, {}, {})
+        self.ui.fail.add("reply")
+        r = messenger.messenger_reply(self.app, {}, {"item_id": self.reply_item()})
+        self.assertIn(("open", 12), self.ui.calls)   # 이하늘(한 명) → 새 쪽지 창으로
+        self.assertTrue(r["notes"])
+        with self.assertRaises(ApiError):   # 김가온은 주소록에 두 명 → 엉뚱한 분께 가지 않게 멈춤
+            messenger.messenger_reply(self.app, {}, {"item_id": self.reply_item(sender="김가온")})
+        self.assertNotIn(("open", 11), self.ui.calls)
+        self.assertNotIn(("open", 13), self.ui.calls)
+
+    def test_reply_needs_received_memo_with_sender(self):
+        for item, status in ((self.reply_item(sender=""), 400), (self.reply_item(source="cool_sent"), 400)):
+            with self.assertRaises(ApiError) as e:
+                messenger.messenger_reply(self.app, {}, {"item_id": item})
+            self.assertEqual(e.exception.status, status)
+        with self.assertRaises(ApiError) as e:
+            messenger.messenger_reply(self.app, {}, {"item_id": 99999})
+        self.assertEqual(e.exception.status, 404)
+        self.assertEqual(self.ui.calls, [])
+
+    def test_double_click_shows_memo_in_cool(self):
+        """0.6.130 결정 ① 두 번 = 쿨메신저 창: 메시지관리함에서 그 쪽지를 골라 앞으로 (보내기와 같은 자물쇠)."""
+        from desk import coolsend
+        r = messenger.messenger_show(self.app, {}, {"item_id": self.reply_item()})
+        self.assertIn("메시지관리함", r["text"])
+        self.assertEqual(self.ui.sent, [])
+        self.assertTrue(coolsend._lock.acquire(blocking=False))
+        try:
+            with self.assertRaises(ApiError) as e:
+                messenger.messenger_show(self.app, {}, {"item_id": self.reply_item()})
+            self.assertEqual(e.exception.status, 409)
+        finally:
+            coolsend._lock.release()
+        with self.assertRaises(ApiError):   # 관리함에 없는 쪽지
+            messenger.messenger_show(self.app, {}, {"item_id": self.reply_item(title="다른 쪽지 아님")})
+
+    def test_item_says_memo_and_attachment_names(self):
+        """0.6.130: 쿨메신저 쪽지면 memo=True(화면이 자세히 페이지 대신 메신저로), 첨부는 이름 그대로."""
+        from desk import server
+        from desk.collect import add_text_item
+        app = SimpleNamespace(db=self.env.db, config=self.env.config, item_ai=None)
+        memo = add_text_item(self.env.db, "cool", "자료 보냅니다\n\n(첨부 파일: 안내문.hwp, 명단.xlsx)\n\n(보낸 사람: 이하늘)",
+                             title="자료", file_path=r"C:\가짜.udb#5")["id"]
+        form = add_text_item(self.env.db, "cool", "[서식 1] 가짜 양식", title="양식", file_path=r"C:\받은 파일\양식.hwp")["id"]
+        it = server.get_item(app, {}, {}, str(memo))
+        self.assertTrue(it["memo"])
+        self.assertEqual(it["attach_names"], ["안내문.hwp", "명단.xlsx"])
+        self.assertFalse(server.get_item(app, {}, {}, str(form))["memo"])
+
+    def test_memo_list_has_only_memos(self):
+        """0.6.130 선생님 "메시지가 아닌게 메시지로 나와있어": 쿨메신저 받은 파일 폴더에서 읽은 첨부 파일(source cool,
+        file_path 가 진짜 파일)은 메신저 쪽지 목록(memo=1)에서 빼고, '받은 일' 목록에는 그대로."""
+        from desk import server
+        from desk.collect import add_text_item
+        udb = r"C:\Users\t\AppData\Local\CoolMessenger\Memo\가짜.udb"
+        memo = add_text_item(self.env.db, "cool", "협의회 자료 보내 드립니다\n\n(보낸 사람: 이하늘)", title="협의회 자료",
+                             file_path=f"{udb}#7")["id"]
+        sent = add_text_item(self.env.db, "cool_sent", "확인했습니다\n\n(받는 사람: 김가온)", title="확인",
+                             file_path=f"{udb}#sent:3")["id"]
+        form = add_text_item(self.env.db, "cool", "[서식 1]\n가산점 신청서\n소 속\n(기관명)", title="가산점 신청서",
+                             file_path=r"C:\쿨메신저 받은 파일\서식1#가산점.hwp")["id"]
+        ids = lambda q: [r["id"] for r in server.list_items(self.app, q, {})]
+        self.assertEqual(ids({"source": "cool", "memo": "1"}), [memo])
+        self.assertEqual(ids({"source": "cool_sent", "memo": "1"}), [sent])
+        self.assertEqual(set(ids({"source": "cool"})), {memo, form})   # 받은 일(수신함)에는 그대로
+
     def test_view_registered_in_menu(self):
         from pathlib import Path
         root = Path(__file__).resolve().parent.parent / "web"

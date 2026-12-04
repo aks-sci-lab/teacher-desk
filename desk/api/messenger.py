@@ -109,6 +109,62 @@ def messenger_compose(app, q, body):
     return {"text": "쿨메신저 쪽지 창을 열었습니다. 쓰고 [보내기]를 눌러 주세요.", "notes": got["notes"]}
 
 
+def _received_memo(app, body, what):
+    """화면이 준 item_id → (받은 쿨메신저 쪽지, 보낸 사람 글). 메시지관리함에서 그 쪽지를 찾을 때 씀."""
+    from .. import extract
+    item_id = body.get("item_id")
+    need(isinstance(item_id, int) and not isinstance(item_id, bool), f"{what}할 쪽지가 잘못되었습니다")
+    it = app.db.one("SELECT id, source, title, body, received_at FROM items WHERE id = ?", (item_id,))
+    need(it, "없는 쪽지입니다", 404)
+    need(it["source"] == "cool", f"쿨메신저로 받은 쪽지만 {what}할 수 있습니다")
+    m = extract.P_MEMO_FROM.search((it["body"] or "").rstrip())
+    sender = m.group(1).strip() if m else ""
+    need(sender, "보낸 사람을 모르는 쪽지라 쿨메신저 메시지관리함에서 찾을 수 없습니다. 쿨메신저에서 직접 열어 주세요.")
+    return it, sender
+
+
+@api("POST", "/api/messenger/show")
+def messenger_show(app, q, body):
+    """쪽지 두 번 누르기 (0.6.130, 선생님 결정 ① '두 번 = 쿨메신저 창'): 쿨메신저 메시지관리함에서 그 쪽지를 골라 앞으로.
+    쿨메신저에서 그 쪽지가 '읽음'으로 바뀜(선생님이 직접 연 것과 같음). 쪽지 보내기·첨부 받기와 겹치지 않게 같은 자물쇠."""
+    from .. import coolsend
+    it, sender = _received_memo(app, body, "열기")
+    ui = _ui()
+    if not coolsend._lock.acquire(blocking=False):
+        raise ApiError(409, "쿨메신저로 쪽지를 보내거나 첨부를 받는 중입니다. 끝나면 다시 눌러 주세요.")
+    try:
+        ui.require()
+        if not ui.show_memo(ui.main_window(), it["title"], it["received_at"], sender):
+            raise coolsend.SendError("쿨메신저 메시지관리함을 앞으로 가져오지 못했습니다. 작업 표시줄에서 쿨메신저를 눌러 주세요.")
+    except coolsend.SendError as e:
+        raise ApiError(400, str(e)) from e
+    finally:
+        coolsend._lock.release()
+    return {"text": "쿨메신저 메시지관리함에서 그 쪽지를 골라 두었습니다."}
+
+
+@api("POST", "/api/messenger/reply")
+def messenger_reply(app, q, body):
+    """[↩ 답장] (0.6.130, 선생님 2026-12-04 "메신저에 답장 기능이 없어"): 받은 쪽지를 메시지관리함에서 골라 쿨메신저 [회신] 창을
+    열고 제목('RE: …')·내용을 넣어 둠. [보내기]·받는 사람 더하기는 선생님이 쿨메신저 창에서.
+    [회신] 창이 안 열리면 보낸 분이 주소록에 한 명뿐일 때만 그분께 새 쪽지 창(원래 글 인용 없음), 아니면 멈춤."""
+    from .. import coolcompose, coolsend
+    it, sender = _received_memo(app, body, "답장")
+    same = app.db.query("SELECT label, dept, name FROM cool_people WHERE name = ?", (coolsend.clean_name(sender),))
+    draft = coolcompose.Draft(people=same if len(same) == 1 else [],
+                              body=text_field(body.get("body"), "내용", coolsend.BODY_LIMIT),
+                              reply_to={"title": it["title"], "received_at": it["received_at"], "sender": sender})
+    try:
+        got = coolcompose.fill(draft, ui=_ui(), send=False, log=app.db.log, via="메신저 답장")
+    except coolsend.Busy as e:
+        raise ApiError(409, str(e)) from e
+    except coolsend.A11yOff as e:
+        raise ApiError(423, str(e)) from e
+    except coolsend.SendError as e:
+        raise ApiError(400, str(e) + (" 쪽지 창은 PC 에 열어 두었습니다." if e.left_open else "")) from e
+    return {"text": "쿨메신저 [회신] 창을 열고 내용을 넣어 두었습니다. 확인하고 [보내기]를 눌러 주세요.", "notes": got["notes"]}
+
+
 @api("POST", "/api/cool/restart")
 def cool_restart(app, q, body):
     """[🔄 쿨메신저 다시 켜기] (0.6.125): 쪽지 본문을 못 넣었다(423)는 알림에서 누름.

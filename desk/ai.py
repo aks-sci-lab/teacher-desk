@@ -146,7 +146,7 @@ def week_items(db, today=None, days=DAYS, since=None):
     since = since or (today - timedelta(days=days - 1)).isoformat()
     return db.query(
         "SELECT id, source, title, body, received_at FROM items "
-        "WHERE source IN ('cool', 'edufine') AND received_at >= ? AND status != 'archived' "
+        f"WHERE source IN ('cool', 'edufine') AND received_at >= ? AND status != 'archived' AND {NOT_COOL_FILE} "
         "ORDER BY received_at DESC LIMIT ?", (since, MAX_ITEMS))
 
 
@@ -199,7 +199,7 @@ def new_items(db, result, limit=MAX_NEW_ITEMS):
         return []
     return db.query(
         "SELECT id, source, title, body, received_at FROM items "
-        "WHERE source IN ('cool', 'edufine') AND id > ? AND status != 'archived' ORDER BY id DESC LIMIT ?",
+        f"WHERE source IN ('cool', 'edufine') AND id > ? AND status != 'archived' AND {NOT_COOL_FILE} ORDER BY id DESC LIMIT ?",
         (since, limit))
 
 
@@ -775,6 +775,8 @@ def summary_line(text):
 
 
 AUTO_SOURCES = ("cool", "edufine", "paste")   # 내가 보낸 쪽지·학사일정은 요약하지 않음
+# 0.6.130 선생님 2026-12-04 "첨부파일은 ai 요약 하지 않음": 쿨메신저 받은 파일 폴더에서 읽은 첨부 파일(쪽지 기록 .udb#번호가 아님)은 빼고
+NOT_COOL_FILE = "NOT (source = 'cool' AND file_path IS NOT NULL AND LOWER(file_path) NOT LIKE '%.udb#%')"
 AUTO_DAYS = 7              # 자동 요약은 최근 이만큼 받은 항목만 (처음 켰을 때 옛 자료가 몰려 PC 가 오래 바쁘지 않게)
 AUTO_BATCH = 30            # 한 번에 줄 세우는 최대 건수 (모자라면 다음 확인 때 이어서)
 AUTO_MIN_CHARS = 40        # 이보다 짧은 글은 요약할 것이 없음
@@ -873,7 +875,7 @@ class ItemJob:
         since = (date.today() - timedelta(days=AUTO_DAYS)).isoformat()
         marks = ",".join("?" * len(AUTO_SOURCES))
         rows = self.db.query(
-            f"SELECT id, body, ai_summary, ai_summary_hash FROM items WHERE source IN ({marks}) "
+            f"SELECT id, body, ai_summary, ai_summary_hash FROM items WHERE source IN ({marks}) AND {NOT_COOL_FILE} "
             "AND status IN ('new', 'read') AND received_at >= ? ORDER BY received_at DESC, id DESC LIMIT 300",
             (*AUTO_SOURCES, since))
         with self.lock:
@@ -926,7 +928,7 @@ class ItemJob:
         since = (date.today() - timedelta(days=AUTO_DAYS)).isoformat()
         marks = ",".join("?" * len(AUTO_SOURCES))
         rows = self.db.query(
-            f"SELECT body, ai_summary, ai_summary_hash FROM items WHERE source IN ({marks}) "
+            f"SELECT body, ai_summary, ai_summary_hash FROM items WHERE source IN ({marks}) AND {NOT_COOL_FILE} "
             "AND status IN ('new', 'read') AND received_at >= ? LIMIT 300", (*AUTO_SOURCES, since))
         return sum(1 for r in rows if len((r["body"] or "").strip()) >= AUTO_MIN_CHARS
                    and not (r["ai_summary"] and r["ai_summary_hash"] == body_hash(r["body"])))

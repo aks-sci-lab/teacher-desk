@@ -50,3 +50,15 @@
 .msgr .md-files { margin: 8px 12px 0; padding: 8px 10px; background: var(--surface-2); border-radius: 8px; }
 .msgr .md-actions { display: flex; flex-wrap: wrap; gap: 6px; padding: 10px 12px; border-top: 1px solid var(--line); margin-top: 10px; position: sticky; bottom: 0; background: var(--surface); }
 .msgr .mcol-detail > p.small { margin: 0 12px 10px; }
+/* 0.6.130 첨부는 파일 이름 그대로, [↩ 답장] 팝업 */
+.msgr .md-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.msgr .md-file { display: inline-flex; align-items: center; gap: 4px; padding: 4px 10px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); font-size: var(--t-sm); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.msgr .md-ext, .md-ext { display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 4px; font-size: 11px; font-weight: 700; color: #fff; background: #8a94a6; flex: none; }
+.md-ext.hwp { background: #1767db; }
+.md-ext.xls { background: #1e8e4e; }
+.md-ext.pdf { background: #d93025; }
+.md-ext.doc { background: #2b579a; }
+.md-ext.ppt { background: #c55a11; }
+.md-ext.img { background: #7b5bd6; }
+textarea.md-reply { width: 100%; min-height: 140px; resize: vertical; font: inherit; line-height: 1.5; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; box-sizing: border-box; }
+.md-fix:empty { display: none; }
