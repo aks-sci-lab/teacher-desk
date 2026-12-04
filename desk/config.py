@@ -87,7 +87,9 @@ DEFAULTS = {
     "telegram_cool_summary": True,   # 새 쿨메신저 쪽지를 이 PC 의 AI 로 다섯 칸 요약해 텔레그램으로 (0.6.8 선생님 요청, AI 를 켠 경우만)
     "telegram_calllog": False,   # 통화·문자 기록 파일을 텔레그램으로 받아 상담 초안으로 (선생님이 켠 경우만, 0.5.84)
     "telegram_mask_names": False,   # 텔레그램 글의 학생 이름을 김○○ 로 가림 (0.5.93 선생님 결정: 본인 채팅이라 기본 끔)
-    "telegram_cool_send": True,   # 텔레그램에서 쿨메신저 쪽지·답장 보내기 (0.6.5, [보내기]를 누른 것만, desk/coolsend.py)
+    # 0.6.142 새로 설치하면 끔(선생님 "교사가 하는 설정 최소화·안전한 기본값"): 켜기 전엔 텔레그램으로 쿨메신저를 대신 누르지 않음.
+    # 이미 config.json 에 저장된 값은 그대로(지금 쓰는 PC 는 바뀌지 않음). 메신저 화면의 [보내기]는 이 설정과 상관없이 누를 때만 보냄
+    "telegram_cool_send": False,   # 텔레그램에서 쿨메신저 쪽지·답장 보내기 (0.6.5, [보내기]를 누른 것만, desk/coolsend.py)
     "telegram_docwrite": True,   # 텔레그램에서 문서 작성(/문서): 관련 파일 이름·만든 문서를 선생님 채팅으로 (0.6.3, 달라고 할 때만)
     # 사용 기록 파일 (0.6.15): 동작만(기능 이름·걸린 시간·오류) data/logs 에 남김, 내용·학생 이름은 남기지 않음 (desk/applog.py)
     "usage_log": True,
