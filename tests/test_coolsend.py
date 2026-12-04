@@ -305,6 +305,70 @@ class CoolAttachTests(unittest.TestCase):
         self.assertEqual([p.name for p in files], ["안내문_2026-11-23.pdf"])
         self.assertEqual((folder / "안내문.pdf").read_bytes(), b"old")
 
+    def test_manager_closed_only_when_app_opened_it(self):
+        """0.6.109 받은 뒤 메시지관리함은 이 앱이 연 것만 닫음. 선생님이 열어 둔 창은 그대로."""
+        closed = []
+        ui = FakeAttachUI(self.tmp.name, self.ROWS)
+        ui.close_manager = lambda m: closed.append(m) or True
+        coolsend.fetch_attachments("협의회 안내 자료입니다", "2026-11-17 13:45:00", "이영희", ui=ui)
+        self.assertEqual(closed, [])                 # 선생님이 열어 둔 창 (opened_manager 없음)
+
+        ui = FakeAttachUI(self.tmp.name, self.ROWS)
+        ui.close_manager = lambda m: closed.append(m) or True
+
+        def opened(main):                            # 앱이 [메시지관리함] 단추로 연 창
+            ui.opened_manager = 2
+            return 2
+        ui.manager_window = opened
+        logs = []
+        coolsend.fetch_attachments("협의회 안내 자료입니다", "2026-11-17 13:45:00", "이영희", ui=ui,
+                                   log=lambda m, level="info": logs.append(m))
+        self.assertEqual(closed, [2])
+        self.assertIn("연 메시지관리함은 닫음", logs[-1])
+
+        closed.clear()                               # 쪽지를 누르기 전에 멈춰도 앱이 연 창은 닫음
+        with self.assertRaises(coolsend.SendError):
+            coolsend.fetch_attachments("없는 쪽지", "2026-11-17 09:00:00", ui=ui)
+        self.assertEqual(closed, [2])
+        closed.clear()                               # 쪽지를 누른 뒤 멈추면 열어 둠 (PC 에서 확인하도록)
+        ui.save_all = lambda m: False
+        with self.assertRaises(coolsend.SendError):
+            coolsend.fetch_attachments("협의회 안내 자료입니다", "2026-11-17 13:45:00", "이영희", ui=ui)
+        self.assertEqual(closed, [])
+
+    def test_real_manager_window_remembers_only_what_it_opened(self):
+        """WinAttachUI.manager_window: 보이는 창이 있으면 그것(연 것 아님), 없으면 단추로 열고 기억."""
+        from unittest import mock
+        w = coolsend.winui
+        shown = [7]
+        ui = coolsend.WinAttachUI()
+        with mock.patch.object(ui, "managers", lambda visible_only=True: list(shown)), \
+                mock.patch.object(w, "item", lambda h, i: (h, i)), \
+                mock.patch.object(w, "click_checked", lambda c, h: shown.append(9) or True), \
+                mock.patch.object(coolsend.time, "sleep", lambda s: None), \
+                mock.patch.object(coolsend.WinUI, "ids", {"manager_open": 3016}):
+            self.assertEqual(ui.manager_window(1), 7)
+            self.assertIsNone(ui.opened_manager)
+            shown.clear()
+            self.assertEqual(ui.manager_window(1), 9)
+            self.assertEqual(ui.opened_manager, 9)
+
+    def test_auto_fetch_waits_until_hands_are_idle(self):
+        """0.6.109 자동 받기(auto)는 선생님이 마우스·키보드를 쓰는 중이면 아무것도 하지 않음. 텔레그램 요청은 바로."""
+        ui = FakeAttachUI(self.tmp.name, self.ROWS)
+        ui.busy_hands = True
+        logs = []
+        with self.assertRaises(coolsend.Active):
+            coolsend.fetch_attachments("협의회 안내 자료입니다", "2026-11-17 13:45:00", "이영희", ui=ui, auto=True,
+                                       log=lambda m, level="info": logs.append(m))
+        self.assertEqual((ui.calls, ui.picked, logs), ([], [], []))   # 깨우기·고르기 없음, 경고 기록 없음
+        files = coolsend.fetch_attachments("협의회 안내 자료입니다", "2026-11-17 13:45:00", "이영희", ui=ui)
+        self.assertEqual([p.name for p in files], ["안내문.pdf"])    # 선생님이 시킨 것은 바로
+        ui.busy_hands = False
+        (Path(self.tmp.name) / "안내문.pdf").unlink()
+        files = coolsend.fetch_attachments("협의회 안내 자료입니다", "2026-11-17 13:45:00", "이영희", ui=ui, auto=True)
+        self.assertEqual([p.name for p in files], ["안내문.pdf"])
+
     def test_dated_name(self):
         folder = Path(self.tmp.name)
         day = datetime(2026, 11, 23)

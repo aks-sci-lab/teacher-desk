@@ -121,8 +121,12 @@ class CoolMixin:
         if not it or it["source"] != "cool":
             return self.reply(cid, "쿨메신저로 받은 쪽지만 첨부를 받을 수 있습니다.")
         m = P_COOL_SENDER.search(it["body"] or "")
+        note = ""
+        if item_id not in self.cool_read_warned:   # 쪽지마다 한 번만 (0.6.109 선생님 "쿨메신저 직접 봐야 읽음")
+            self.cool_read_warned.add(item_id)
+            note = "\nℹ " + COOL_READ_NOTE
         self.reply(cid, "⏳ 쿨메신저에서 첨부 파일을 받는 중" + (" (받은 뒤 PDF 로 바꿉니다)" if pdf else "")
-                   + "… (PC 의 쿨메신저 창이 잠깐 앞으로 나옵니다)")
+                   + "… (PC 의 쿨메신저 창이 잠깐 앞으로 나옵니다)" + note)
         args = (cid, it, m.group(1) if m else "", pdf)
         if self.sync:
             return self._cool_attach(*args)

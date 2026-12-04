@@ -158,6 +158,8 @@ def run(args, config, db):
     awake = KeepAwake(config)   # 앱이 켜진 동안 PC 가 저절로 절전에 들어가지 않게 (설정 keep_awake, 0.6.28)
     awake.start()
     db.log("업무 데스크 시작")
+    for note in config.notes:   # 0.6.109 켤 때 한 번 바꾼 설정 (예: 그림 첨부 자동 받기 끔)
+        db.log(note)
     try:
         httpd.serve_forever()
     except KeyboardInterrupt:
