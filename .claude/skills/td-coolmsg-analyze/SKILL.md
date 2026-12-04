@@ -5,6 +5,8 @@ description: 쿨메신저(젠투) 새 버전이 나왔거나, 선생님이 쿨�
 
 # 쿨메신저 설치 폴더 분석 → 버전 프로필 추가
 
+> 학교 PC 에서 "쿨메신저 검증·중계 확인"(받는사람 직접 입력·보내기 키·관리함 등)을 하라는 말이면 이 스킬이 아니라 `td-coolmsg-verify` → `docs/COOLMSG-VERIFY-PLAN.md`.
+
 **먼저 읽을 것**: `docs/COOLMSG-ANALYSIS-5.75.80.2.md` (5.75.80.2 분석 보고서: 폴더 구조·창 번호 지도·네이티브/크롬·위험·끄는 방법). 이 스킬은 그 분석을 **다음 버전에 되풀이**하는 법.
 코드: `desk/coolprofile.py`(버전 → 번호 표 `KNOWN`, `check()`), `desk/coolsend.py`(누르기 전 점검), `tools/cool_diag.py 창`(학교 PC 창 모양), 시험 `tests/test_coolprofile.py` + `tests/fixtures/cool_ui_<버전>.json`.
 
