@@ -21,6 +21,9 @@ export function checkValue(key, value) {
         const bad = value.find(t => !/^\d{1,2}(:\d{1,2})?$/.test(t) || +t.split(':')[0] > 23 || +(t.split(':')[1] || 0) > 59);
         if (bad) return `시각이 잘못되었습니다: ${bad} — 예: 09:00, 12:00, 15:00`;
     }
+    if ((key === 'cool_power_on' || key === 'cool_power_off') && !/^\d{1,2}:\d{2}$/.test(String(value).trim())) {
+        return '시각을 입력하세요 (예: 07:30)';
+    }
     if ((key === 'grade' || key === 'class_no') && String(value).trim() && !/^\d{1,2}$/.test(String(value).trim())) {
         return '숫자만 입력하세요 (예: 2)';
     }

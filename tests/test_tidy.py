@@ -507,3 +507,28 @@ class TidyApiTests(ApiBase):
         row = self.env.db.one("SELECT path, category FROM attach_files WHERE item_id = ?", (iid,))
         self.assertTrue(Path(row["path"]).exists())
         self.assertEqual(row["category"], "평가")
+
+    def test_quarantine_api_delete_needs_confirm_and_stays_inside(self):
+        # 0.6.107: '삭제' 는 격리 폴더로, 영구 삭제는 격리 폴더 안 파일만 + 확인 표시가 있어야
+        code, r = self.req("POST", "/api/tidy/trash", {"paths": ["안내_최종.hwp"]})
+        self.assertEqual((code, r["done"]), (200, 1))
+        code, info = self.req("GET", "/api/tidy")
+        self.assertEqual(info["quarantine"], 1)
+        code, q = self.req("GET", "/api/tidy/quarantine")
+        self.assertEqual((code, q["count"]), (200, 1))
+        item = q["items"][0]
+        self.assertEqual(item["orig"], "안내_최종.hwp")
+        self.assertEqual(self.req("POST", "/api/tidy/quarantine/delete", {"paths": [item["path"]]})[0], 400)       # 확인 없음
+        self.assertEqual(self.req("POST", "/api/tidy/quarantine/delete", {"paths": "x", "confirm": True})[0], 400)
+        code, r = self.req("POST", "/api/tidy/quarantine/delete", {"paths": ["안내_최종2.hwp", "../업무/안내_최종2.hwp"], "confirm": True})
+        self.assertEqual((code, r["done"], r["skipped"]), (200, 0, 2))
+        self.assertTrue((self.work / "안내_최종2.hwp").exists())
+        code, r = self.req("POST", "/api/tidy/quarantine/restore", {"paths": [item["path"]]})
+        self.assertEqual((code, r["done"]), (200, 1))
+        self.assertTrue((self.work / "안내_최종.hwp").exists())
+        self.req("POST", "/api/tidy/trash", {"paths": ["안내_최종.hwp"]})
+        code, r = self.req("POST", "/api/tidy/quarantine/delete", {"all": True, "confirm": True})
+        self.assertEqual((code, r["done"]), (200, 1))
+        self.assertFalse((self.work / "안내_최종.hwp").exists())
+        self.assertTrue((self.work / "안내_최종2.hwp").exists())
+        self.assertEqual(self.req("GET", "/api/tidy/quarantine")[1]["count"], 0)

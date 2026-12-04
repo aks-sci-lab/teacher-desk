@@ -7,8 +7,10 @@
 // - 이 폴더 정리: 탐색기에서 고른 폴더 하나 (미리보기 → 옮기기 → 되돌리기)
 // - 0.6.55 한꺼번에 나누기: 문서 작성 화면에 따로 있던 '📂 파일 정리'(종류·연월·주제·AI 분류, 분류 폴더 목록, 금요일 미리보기)를 여기로
 //   (선생님 2026-12-01 문서 작성 정리안 "제안 1~4 모두": 같은 일이 두 곳에 있지 않게)
+// - 0.6.107 격리 폴더: 선생님 2026-12-03 "파일 정리는 웹앱에서는 격리하는 방향(격리된 폴더 내부에서만 삭제 기능 활성화)"
+//   '삭제'·'중복 격리'는 모두 격리 폴더('_중복격리')로 옮기기만. [되돌리기]·[영구 삭제] 는 '격리 폴더' 칸에서, 영구 삭제는 여기서만
 import { api } from '../api.js';
-import { el, clear, guarded, toast } from '../ui.js';
+import { el, clear, guarded, toast, modal } from '../ui.js';
 import { saveSettings } from '../store.js';
 import { rulesPanel } from './tidyrules-ui.js';
 
@@ -51,6 +53,7 @@ export function renderTidy(box, opts = {}) {
     const card = (key, label, big, small) => el(`button.card.td-stat${section === key ? '.on' : ''}`, { type: 'button', disabled: busy, onclick: () => {
         if (busy) return;   // 미리보기를 만드는 중에는 다른 칸으로 가지 않음 (늦게 온 답이 다른 칸에 섞이지 않게)
         section = key; plan = null; result = null; draw();
+        if (key === 'quar') loadQuar();
     } }, el('span.td-lbl', label), el('b', big), el('span.td-small', small));
 
     const drawHead = () => {
@@ -64,7 +67,8 @@ export function renderTidy(box, opts = {}) {
             card('auto', '새 파일 자동 정리', a ? (a.on ? '켜짐' : '꺼짐') : '…',
                 a ? `최근 7일 ${a.recent.filter(r => r.state === 'moved').length}개 옮김` : ''),
             card('split', '한꺼번에 나누기·분류 폴더 목록', '종류·달·주제·AI', '하위 폴더로 나눠 옮기기'),
-            card('dups', '중복 파일 격리·삭제', '하나만 남기기', '나머지는 격리 폴더로 (색인 제외)'),
+            card('dups', '중복 파일 격리·삭제', '하나만 남기기', '나머지·지울 파일은 격리 폴더로'),
+            card('quar', '격리 폴더', info ? `${info.quarantine || 0}개` : '…', '되돌리기 · 영구 삭제는 여기서만'),
             card('rules', '정리 규칙 키우기', '채팅으로 다듬기', '마음에 든·안 든 점을 말해 주세요'));
     };
 
@@ -270,11 +274,12 @@ export function renderTidy(box, opts = {}) {
         ];
     };
 
-    // ---------- 0.6.93 중복 파일 격리 · 삭제(휴지통) ----------
+    // ---------- 0.6.93 중복 파일 격리 · 삭제 (0.6.107 부터 삭제도 격리 폴더로) ----------
     let dups = null, found = null;
     const drawDups = () => {
         const out = [el('div.td-head', el('h3', '중복 파일 격리·삭제'),
-            el('span.muted', '내용이 똑같은 파일은 하나만 남기고 나머지를 업무 폴더 안 \'_중복격리\' 로 옮깁니다. 격리한 파일은 색인·정리·검색에서 빠지고, 지우지 않아서 [되돌리기] 됩니다.'))];
+            el('span.muted', '내용이 똑같은 파일은 하나만 남기고 나머지를 업무 폴더 안 격리 폴더(\'_중복격리\')로 옮깁니다. 격리한 파일은 색인·정리·검색에서 빠지고, 지우지 않아서 [되돌리기] 됩니다.'),
+            el('button.btn.small', { onclick: goQuar }, '격리 폴더 보기'))];
         const find = guarded(async () => {
             busy = true; draw();
             try { dups = await api.post('/api/tidy/dups', {}); } finally { busy = false; draw(); }
@@ -307,10 +312,10 @@ export function renderTidy(box, opts = {}) {
                 out.push(go);
             }
         }
-        out.push(el('h4.td-h4', '파일 삭제 (휴지통으로)'),
-            el('p.small.muted', '이름 낱말로 찾아 고른 파일을 업무 폴더 안 \'_정리휴지통\' 으로 옮깁니다. 영구 삭제가 아니며 [되돌리기] 됩니다.'));
+        out.push(el('h4.td-h4', '파일 삭제 (격리 폴더로)'),
+            el('p.small.muted', '이름 낱말로 찾아 고른 파일을 격리 폴더로 옮깁니다. 진짜로 지우지 않으며, \'격리 폴더\' 칸에서 되돌리거나 그곳에서만 영구 삭제할 수 있습니다.'));
         const q = el('input', { type: 'text', placeholder: '파일 이름 낱말 (여러 개면 띄어 쓰기)' });
-        const list = el('div');
+        const list = el('div', { style: 'display: flex; flex-direction: column; align-items: flex-start; gap: 6px; margin: 0 6px' });
         const search = guarded(async () => {
             found = (await api.post('/api/tidy/trash/find', { query: q.value })).files;
             drawFound();
@@ -320,19 +325,85 @@ export function renderTidy(box, opts = {}) {
             if (!found) return;
             if (!found.length) { list.append(el('p.muted', '찾은 파일이 없습니다')); return; }
             const chosen = new Set();
-            const go = el('button.btn.small', { disabled: true }, '고른 파일 휴지통으로');
+            const go = el('button.btn.small', { disabled: true }, '고른 파일 격리 폴더로');
             go.onclick = guarded(async () => {
                 const r = await api.post('/api/tidy/trash', { paths: [...chosen] });
-                toast(`${r.done}개를 휴지통 폴더로 옮겼습니다${r.skipped ? ` (건너뜀 ${r.skipped}개)` : ''}`);
+                toast(`${r.done}개를 격리 폴더로 옮겼습니다${r.skipped ? ` (건너뜀 ${r.skipped}개)` : ''}`);
                 found = null; info = await api.get('/api/tidy?fresh=1'); draw();
             });
             list.append(...found.map(f => el('label.td-dir',
-                el('input', { type: 'checkbox', onchange: e => { if (e.target.checked) chosen.add(f.path); else chosen.delete(f.path); go.disabled = !chosen.size; go.textContent = `고른 ${chosen.size}개 휴지통으로`; } }),
+                el('input', { type: 'checkbox', onchange: e => { if (e.target.checked) chosen.add(f.path); else chosen.delete(f.path); go.disabled = !chosen.size; go.textContent = `고른 ${chosen.size}개 격리 폴더로`; } }),
                 el('span', f.path.split('/').join(' › ')))), go);
         };
         q.onkeydown = e => { if (e.key === 'Enter') search(); };
         out.push(el('div.td-start', q, el('button.btn.small', { onclick: search }, '찾기')), list);
         return out;
+    };
+
+    // ---------- 0.6.107 격리 폴더: 되돌리기 · 영구 삭제 (영구 삭제는 이 칸에서만, 서버도 격리 폴더 밖은 거절) ----------
+    let quar = null;   // /api/tidy/quarantine {items, count, bytes}
+    const loadQuar = async () => {
+        try { quar = await api.get('/api/tidy/quarantine'); }
+        catch (e) { quar = { items: [], count: 0, bytes: 0, error: e.message || '격리 폴더를 읽지 못했습니다' }; }
+        draw();
+    };
+    const goQuar = () => { section = 'quar'; plan = null; result = null; quar = null; draw(); loadQuar(); };
+    const afterQuar = async () => { info = await api.get('/api/tidy?fresh=1'); quar = null; await loadQuar(); };
+    const restore = paths => guarded(async () => {
+        const r = await api.post('/api/tidy/quarantine/restore', { paths });
+        toast(`${r.done}개를 원래 자리로 되돌렸습니다${r.skipped ? ` (못 옮김 ${r.skipped}개: ${r.why})` : ''}`);
+        await afterQuar();
+    })();
+    // 앱 모양의 확인 창: 몇 개를 지우는지, 되돌릴 수 없다는 것을 먼저 보여 주고 한 번 더 눌러야 지움
+    const confirmPurge = (n, all, paths) => {
+        const go = el('button.btn.danger', { type: 'button', onclick: guarded(async () => {
+            go.disabled = true;
+            try {
+                const r = await api.post('/api/tidy/quarantine/delete', all ? { all: true, confirm: true } : { paths, confirm: true });
+                m.close();
+                toast(`${r.done}개를 영구 삭제했습니다${r.skipped ? ` (못 지움 ${r.skipped}개: ${r.why})` : ''}`);
+                await afterQuar();
+            } finally { go.disabled = false; }
+        }) }, all ? `${n}개 모두 영구 삭제` : `${n}개 영구 삭제`);
+        const m = modal({ title: all ? '격리 폴더 비우기' : '영구 삭제', backdropClose: false, body: el('div', { style: 'padding: 6px 22px 20px' },
+            el('p', el('b', all ? `격리 폴더 안 파일 ${n}개를 모두 영구 삭제합니다.` : `고른 파일 ${n}개를 영구 삭제합니다.`)),
+            el('p', '⚠ 되돌릴 수 없습니다. 업무 데스크에서 다시 꺼낼 수 없고, 윈도우 휴지통에도 들어가지 않습니다.'),
+            el('p.small.muted', '격리 폴더 밖의 파일은 지우지 않습니다. 망설여지면 [그만두기] 를 누르세요.'),
+            el('div.tr-btns', go, el('button.btn', { type: 'button', onclick: () => m.close() }, '그만두기'))) });
+    };
+    const drawQuar = () => {
+        const intro = el('div.td-head', el('h3', '격리 폴더'),
+            el('span.muted', "정리 도우미에서 '삭제'·'중복 격리'한 파일이 모이는 곳입니다 (업무 폴더 안 '_중복격리'). 색인·정리·검색에서 빠져 있고, [되돌리기] 하면 원래 자리로 갑니다 (같은 이름이 있으면 '(2)' 를 붙여 덮어쓰지 않음). 영구 삭제는 이 칸에서만 할 수 있어요."));
+        if (!quar) return [intro, el('p.muted', '불러오는 중…')];
+        if (quar.error) return [intro, el('div.empty', quar.error)];
+        if (!quar.items.length) return [intro, el('div.empty', '격리 폴더가 비어 있습니다 👍')];
+        const items = quar.items;
+        const chosen = new Set();
+        const restoreBtn = el('button.btn', { disabled: true, onclick: () => restore([...chosen]) });
+        const purgeBtn = el('button.btn.danger', { disabled: true, onclick: () => confirmPurge(chosen.size, false, [...chosen]) });
+        const emptyBtn = el('button.btn.danger', { title: '격리 폴더 안 파일을 모두 영구 삭제', onclick: () => confirmPurge(quar.count, true) }, '격리 폴더 비우기…');
+        const count = () => {
+            restoreBtn.textContent = `고른 ${chosen.size}개 되돌리기`;
+            purgeBtn.textContent = `고른 ${chosen.size}개 영구 삭제…`;
+            restoreBtn.disabled = purgeBtn.disabled = !chosen.size;
+        };
+        count();
+        const boxes = items.map(it => el('input', { type: 'checkbox', 'aria-label': `${it.name} 고르기`, onchange: e => {
+            if (e.target.checked) chosen.add(it.path); else chosen.delete(it.path);
+            count();
+        } }));
+        const all = el('input', { type: 'checkbox', onchange: e => {
+            boxes.forEach((b, i) => { b.checked = e.target.checked; if (b.checked) chosen.add(items[i].path); else chosen.delete(items[i].path); });
+            count();
+        } });
+        const howText = h => (h === '중복격리' ? '중복' : h === '삭제' ? '삭제' : '격리');
+        return [intro,
+            el('p.small', `파일 ${quar.count}개 · ${sizeText(quar.bytes)}${quar.count > items.length ? ` (최근 ${items.length}개만 보임)` : ''}`),
+            el('div.td-start', el('label.td-dir', all, el('span', '모두 고르기')), restoreBtn, purgeBtn, emptyBtn),
+            el('div', items.map((it, i) => el('div.fx-file', el('div.fx-main.td-row', boxes[i], icon(it.name),
+                el('div.fx-body', el('div.fx-fname', it.name, ' ', el('span.td-how', howText(it.how))),
+                    el('div.fx-meta', [`원래 자리: ${where(it.orig)}`, it.day && `${it.day.slice(5).replace('-', '/')} 격리`, sizeText(it.size)].filter(Boolean).join(' · '))),
+                el('div.fx-acts', openBtn(it.path), el('button.btn.small', { onclick: () => restore([it.path]) }, '↩ 되돌리기'))))))];
     };
 
     const drawRules = () => [el('div.td-head', el('h3', '정리 규칙 키우기'),
@@ -352,7 +423,7 @@ export function renderTidy(box, opts = {}) {
         if (!info) { clear(body, el('p.muted', '불러오는 중…')); return; }
         if (!info.folder) { clear(body, el('div.empty', "먼저 위 '📁 폴더와 태그' 에서 업무 폴더를 고르세요")); return; }
         const parts = section === 'versions' ? drawVersions() : section === 'source' ? drawSource()
-            : section === 'folder' ? drawFolder() : section === 'dups' ? drawDups() : section === 'rules' ? (rulesView ||= drawRules())
+            : section === 'folder' ? drawFolder() : section === 'dups' ? drawDups() : section === 'quar' ? drawQuar() : section === 'rules' ? (rulesView ||= drawRules())
             : section === 'split' ? (split ||= splitPanel(() => refreshInfo())) : drawAuto();
         clear(body, busy && el('p.muted', el('span.spin'), ` ${busyText}`), parts);
         hist.replaceWith(hist = drawHistory() || el('span'));
@@ -368,6 +439,7 @@ export function renderTidy(box, opts = {}) {
         info = await api.get('/api/tidy');
         draw();
         if (opts.folder) preview('folder');
+        else if (section === 'quar') loadQuar();
     })();
 }
 

@@ -36,7 +36,8 @@
 - 시작할 때 `git fetch origin main`·`git status`. 모르는 미커밋 변경은 지우지 말고 출처 확인.
 - 시험: `python -m unittest discover -s tests -t .` 와 `node --test tests/*.test.cjs tests/*.test.mjs`(한글 편집기 엔진 시험은 `RHWP_DIR` 이 있을 때만) (CI 와 같음).
 - 브랜치에서 고치고 PR. PR 설명: 요구사항, 바꾼 내용, 실행한 테스트, 확인하지 못한 것(실제 PC·나이스·텔레그램에서만 알 수 있는 것).
-- **머지 = 배포**(Releases ZIP·공유 페이지가 바로 바뀜). **선생님이 승인한 PR 만 머지한다.**
+- **머지 = 배포**(Releases ZIP·공유 페이지가 바로 바뀜). **선생님이 승인한 PR 만 머지한다.** 예외: `.claude/skills/` 만 바꾼 PR 은 CI 통과 뒤 머지(2026-12-03 선생님).
 - 버전은 `desk/__init__.py` 한 줄. PR 이 겹치면 큰 쪽 +1, `CHANGELOG`·`DESIGN` 은 양쪽 줄을 모두 살린다. 앞 PR 이 머지되면 열린 PR 에 `main` 을 합쳐 둔다.
 - 큰 작업을 마치면 `docs/CHANGELOG.md` 맨 아래에 한 줄(끝에 `— 도구 이름`), 새 설계 결정은 `docs/DESIGN.md` 에 한 항목, `docs/HANDOFF.md` 의 '지금 상태'를 고쳐 둔다(다른 AI 가 이어받음).
+- 작업을 마칠 때마다 다음에도 쓸 요령인지 판단해 `.claude/skills/td-*/SKILL.md` 에 새로 저장하거나 고친다(저장소에 있어 다른 계정·도구에서도 씀, 방법은 `td-skill-upkeep`, 2026-12-03 선생님 지시).
 - 이 파일은 짧게 유지한다. 오래된 규칙은 옮기지 말고 지운다.

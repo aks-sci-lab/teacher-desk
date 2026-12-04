@@ -50,6 +50,9 @@ TYPE_FOLDERS = [
 SKIP_PREFIX = ("~$", ".", "desktop.ini", "thumbs.db")
 BAD_NAME = re.compile(r'[\\/:*?"<>|\x00-\x1f]')
 # 0.6.93 정리가 만든 보관 폴더: 정리·색인·검색 대상에서 뺌 (격리한 중복 파일·휴지통 파일이 다시 읽히거나 옮겨지지 않게)
+# 0.6.107 (선생님 2026-12-03 "파일 정리는 웹앱에서는 격리하는 방향, 격리된 폴더 내부에서만 삭제 기능 활성화"):
+#   정리 도우미의 '삭제'·'중복 격리'는 모두 QUARANTINE_DIR(격리 폴더) 하나로 옮김. 영구 삭제는 이 폴더 안 파일만.
+#   TRASH_DIR 는 0.6.93~0.6.106 에 쓰던 옛 휴지통 폴더: 격리 폴더를 열 때 안의 파일을 격리 폴더로 옮겨 합침.
 QUARANTINE_DIR = "_중복격리"
 TRASH_DIR = "_정리휴지통"
 EXCLUDED_DIRS = (QUARANTINE_DIR, TRASH_DIR)
