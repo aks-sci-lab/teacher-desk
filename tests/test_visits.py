@@ -185,6 +185,11 @@ class VisitApiTests(unittest.TestCase):
         self.assertFalse(sv["first"])
         self.assertIn(iid, [it["id"] for it in sv["items"]])
         self.assertNotIn("ai_summary", sv["items"][0])
+        # 0.6.113 브리핑 '새로 받은 자료' 칸: 본문·요약 원문은 안 보내고 AI 한 줄만 (AI 꺼짐이면 빈 글)
+        new = next(it for it in s["new_items"] if it["id"] == iid)
+        self.assertNotIn("body", new)
+        self.assertNotIn("ai_summary", new)
+        self.assertEqual(new["ai_line"], "")
 
     def test_weekly_api_range(self):
         self.env.config.values["ai_enabled"] = True
