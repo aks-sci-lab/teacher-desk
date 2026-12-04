@@ -1,4 +1,4 @@
-/* 떠 있는 문서 창 (0.6.131, web/js/docwin.js) · 아래 '열린 창' 줄 · 끄는 동안 놓을 곳 (web/js/sendbar.js) */
+/* 떠 있는 문서 창 (0.6.133, web/js/docwin.js) · 아래 '열린 창' 줄 · 끄는 동안 놓을 곳 (web/js/sendbar.js) */
 
 /* 창 자리: 위쪽 메뉴(10)보다 위, AI 채팅창(40)·알림(50)·팝업(60)보다 아래 */
 #dw-layer { position: fixed; inset: 0; z-index: 35; pointer-events: none; }

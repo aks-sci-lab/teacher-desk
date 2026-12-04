@@ -27,8 +27,8 @@ import { maybeStartSetup } from './views/setup.js';
 import { api } from './api.js';
 import { startUpdate } from './update.js';
 import './aidock.js';
-import './docwin.js';    // 0.6.131 떠 있는 문서 창
-import './sendbar.js';   // 0.6.131 아래 '열린 창' 줄 · 끄는 동안 놓을 곳
+import './docwin.js';    // 0.6.133 떠 있는 문서 창
+import './sendbar.js';   // 0.6.133 아래 '열린 창' 줄 · 끄는 동안 놓을 곳
 
 orderViews(['today', 'messenger', 'inbox', 'calendar', 'timetable', 'attendance', 'classroom', 'search', 'documents', 'files', 'curriculum', 'exam', 'neis-fill', 'settings']);
 

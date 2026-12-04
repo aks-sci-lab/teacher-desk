@@ -75,7 +75,7 @@ function visibleText(root) {
     return out.join('\n');
 }
 
-// 지금 보고 있는 화면: 열린 팝업 > 앞에 있는 떠 있는 문서 창(0.6.131) > 작업 영역의 탭 > 목록 패널
+// 지금 보고 있는 화면: 열린 팝업 > 앞에 있는 떠 있는 문서 창(0.6.133) > 작업 영역의 탭 > 목록 패널
 export function screenText() {
     const popup = [...document.querySelectorAll('.popup-pane')].pop();
     const win = !popup ? document.querySelector('#dw-layer .dw.focus:not([hidden])') : null;

@@ -183,7 +183,7 @@ export function createChatFiles({ dock, question, onChange, onStatus, onAttach, 
         onEnter: () => { dropBanner.hidden = false; },
         onLeave: () => { dropBanner.hidden = true; },
         onOsFiles: files => addFiles(files),
-        onDeskFiles: list => list.forEach(f => addDeskFile(f)),   // 0.6.131 체크한 여러 파일을 한꺼번에
+        onDeskFiles: list => list.forEach(f => addDeskFile(f)),   // 0.6.133 체크한 여러 파일을 한꺼번에
     });
 
     return {

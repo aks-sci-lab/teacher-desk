@@ -56,7 +56,7 @@ class MessengerApiTests(unittest.TestCase):
             messenger.messenger_compose(self.app, {}, {"people": []})
 
     def test_compose_attaches_work_folder_files(self):
-        """0.6.131 파일 탐색기 [✉ 쪽지에 첨부]: 색인된 업무 폴더 파일만 실제 경로로 붙임, 다른 경로는 거절."""
+        """0.6.133 파일 탐색기 [✉ 쪽지에 첨부]: 색인된 업무 폴더 파일만 실제 경로로 붙임, 다른 경로는 거절."""
         import tempfile
         from pathlib import Path
         from desk import folderdoc
@@ -77,7 +77,7 @@ class MessengerApiTests(unittest.TestCase):
                     messenger.messenger_compose(self.app, {}, {"people": who, "files": bad})
 
     def test_compose_attaches_freshly_saved_file(self):
-        """0.6.131 문서 창: 한글 편집기로 업무 폴더에 방금 저장해 아직 색인 전인 파일도 붙임. 업무 폴더 밖은 계속 거절."""
+        """0.6.133 문서 창: 한글 편집기로 업무 폴더에 방금 저장해 아직 색인 전인 파일도 붙임. 업무 폴더 밖은 계속 거절."""
         import tempfile
         from pathlib import Path
         from desk import folderdoc

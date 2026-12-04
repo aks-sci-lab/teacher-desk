@@ -137,7 +137,7 @@ test('bindDropZone — OS 드롭·앱 탐색기 드롭·확장자 거절·자식
     assert.equal(currentDeskDrag(), null);
 });
 
-test('0.6.131 여러 파일 한꺼번에 끌기: deskFiles 로 받고 onDeskFiles 에 모두, 확장자 안 맞는 것은 뺌', () => {
+test('0.6.133 여러 파일 한꺼번에 끌기: deskFiles 로 받고 onDeskFiles 에 모두, 확장자 안 맞는 것은 뺌', () => {
     clearDeskFileDrag();
     const files = [
         { path: '평가/계획.hwpx', name: '계획.hwpx', ext: '.hwpx' },

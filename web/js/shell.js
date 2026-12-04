@@ -264,7 +264,7 @@ const P_LEAD_ICON = /^(?:\p{Extended_Pictographic}|[＋✎⚙☑✔↺])\uFE0F?\
 const plainTitle = t => String(t).replace(P_LEAD_ICON, '');
 
 // openTab({ id, title, render(pane, tab), wide?, menu?, view?, background?, float?, floatable?, file? }) — 메뉴는 공용 탭 하나를 씀, view 를 주면 그 메뉴 안에서만 보임
-// float: 탭 대신 떠 있는 문서 창으로 (0.6.131, docwin.js). 좁은 화면이면 그냥 탭.
+// float: 탭 대신 떠 있는 문서 창으로 (0.6.133, docwin.js). 좁은 화면이면 그냥 탭.
 export function openTab(spec) {
     const existing = tabs.get(spec.menu ? MENU_TAB_ID : spec.id);
     const floatNew = !existing && !!spec.float && canFloat();
@@ -438,7 +438,7 @@ export function closeTab(id) {
     }
 }
 
-// ---------------------------------------------------------------- 떠 있는 문서 창 (0.6.131, 창 틀은 docwin.js)
+// ---------------------------------------------------------------- 떠 있는 문서 창 (0.6.133, 창 틀은 docwin.js)
 // 선생님 2026-12-04 "문서가 여러 개 팝업 … 위쪽 가운데 아이콘 … 드래그해서 메신저에". 탭의 내용(pane)을 창 틀로 옮겨 띄움.
 // floatFocus: 마지막으로 누른 떠 있는 창 (AI 채팅창·한글 편집기 도우미가 그 문서를 봄). 창 밖을 누르면 아래 탭으로.
 let floatHost = null, floatMenu = null, floatFocus = null;   // 창 틀 { attach, detach, focus } · 탭 머리 오른쪽 클릭 메뉴(⧉ 창으로)

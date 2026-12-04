@@ -26,7 +26,7 @@ function sizeText(n) {
     return n >= 1048576 ? `${(n / 1048576).toFixed(1)}MB` : `${Math.max(1, Math.round(n / 1024))}KB`;
 }
 
-const icon = name => fileIcon(name);   // 0.6.131 프로그램 색 아이콘 (fileicon.js)
+const icon = name => fileIcon(name);   // 0.6.133 프로그램 색 아이콘 (fileicon.js)
 
 const where = path => (path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : '업무 폴더 맨 위').replace(/\//g, ' › ');
 

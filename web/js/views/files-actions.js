@@ -1,4 +1,4 @@
-// 📁 파일 탐색기 오른쪽 클릭 메뉴의 일 (0.6.131 files.js 에서 나눔): 이름 바꾸기 · 다른 폴더로 옮기기 · 격리 폴더로 · 복사
+// 📁 파일 탐색기 오른쪽 클릭 메뉴의 일 (0.6.133 files.js 에서 나눔): 이름 바꾸기 · 다른 폴더로 옮기기 · 격리 폴더로 · 복사
 // 0.6.107 선생님 2026-12-03 "격리된 폴더 내부에서만 삭제": 여기서는 격리 폴더로 옮기기만 (영구 삭제는 정리 도우미 › 격리 폴더에서만)
 import { api } from '../api.js';
 import { el, clear, guarded, toast, modal } from '../ui.js';
@@ -66,7 +66,7 @@ export function fileActions({ getTree, afterChange }) {
 }
 
 
-// 색인 상태 (폴더 팝업 왼쪽 아래: 업무 폴더 · 다시 읽기 · AI 요약) + 첫 화면 위쪽 한 줄 (0.6.131 files.js 에서 나눔)
+// 색인 상태 (폴더 팝업 왼쪽 아래: 업무 폴더 · 다시 읽기 · AI 요약) + 첫 화면 위쪽 한 줄 (0.6.133 files.js 에서 나눔)
 export function indexStatus({ getState, refresh, miniStatus }) {
     const statusBox = el('div.fx-status');
     const withAI = el('input', { type: 'checkbox' });

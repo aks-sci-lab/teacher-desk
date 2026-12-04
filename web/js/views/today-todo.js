@@ -1,4 +1,5 @@
-// 📋 브리핑의 '할 일' 칸: 내 목록(끌어서 순서) + 다가오는 마감·AI 가 찾은 할 일 + 직접 쓰기, 그리고 다른 칸에서 끌어 오기
+// 📋 브리핑의 '할 일' 칸: 직접 쓰기 + 내 목록(끌어서 순서) · 7일 안 마감 · AI 가 찾은 할 일(같은 자료는 한 묶음), 그리고 다른 칸에서 끌어 오기
+// (0.6.132 날짜는 줄 오른쪽 작은 표시로 — 날짜 없는 줄에 빈 칸이 생기지 않게. AI·새 표시는 줄마다 대신 작은 제목·점으로)
 import { api } from '../api.js';
 import { el, guarded, toast, dayLabel, todayIso } from '../ui.js';
 import { findTab } from '../shell.js';
@@ -10,7 +11,17 @@ export const DRAG_TYPE = 'application/x-desk-todo';
 const REORDER = 'application/x-desk-reorder';
 const openNotes = new Set();   // 메모 칸을 펼쳐 둔 할 일 번호 (다시 그려도 유지)
 const ORIGIN = { ai: 'AI', event: '일정', item: '받은 자료', manual: '' };
+const openGroups = new Set();   // 펼쳐 둔 AI 할 일 묶음 (다시 그려도 유지)
 export const rerender = () => findTab('today')?.rerender();
+
+// 브리핑 칸 하나 (제목 · 개수 · 오른쪽 작은 설명)
+export function card(title, count, side, body, cls = '') {
+    return el('section', { className: `card ${cls}`.trim() },
+        el('h3', el('span', title), count != null && el('span.count', count), side ? el('span.card-side', side) : null),
+        body);
+}
+
+export const patchTodo = guarded(async (t, change) => { await api.patch(`/api/todos/${t.id}`, change); rerender(); });
 
 export const addTodo = guarded(async payload => {
     await api.post('/api/todos', payload);
@@ -68,15 +79,17 @@ export function dropZone(node) {
     return node;
 }
 
-// 날짜 + D-day 칸 (모든 줄이 같은 폭이라 글이 한 줄로 맞춰짐)
-export function whenCell(date, time, done = false) {
-    if (!date) return el('span.td-when', time || '');
+// 날짜 표시 (줄 오른쪽): 지남은 빨강, 오늘·내일은 시각까지, 사흘 안은 붉은 D-n
+export function dueChip(date, time) {
+    if (!date) return null;
     const dd = ddayOf(date, todayIso());
-    const today = dd.n === 0;
-    return el('span.td-when', { className: `td-when${dd.n < 0 ? ' over' : today ? ' today' : ''}` },
-        el('span.td-date', today ? (time ? `오늘 ${time}` : '오늘') : dayLabel(date, false) + (time && dd.n <= 1 ? ` ${time}` : '')),
-        !done && !today && el('span', { className: `ai-dday ${dd.n < 0 ? 'bad' : dd.cls}` }, dd.label));
+    const t = time ? ` ${time}` : '';
+    if (dd.n < 0) return el('span.due.over', el('span.dd', '지남'), ` ${dayLabel(date, false)}`);
+    if (dd.n === 0) return el('span.due.today', el('span.dd', '오늘'), t);
+    if (dd.n === 1) return el('span.due.soon', el('span.dd', '내일'), t);
+    return el('span', { className: `due${dd.n <= 3 ? ' soon' : ''}` }, `${dayLabel(date, false)} `, el('span.dd', dd.label));
 }
+const freshDot = at => el('span.fresh-dot', { title: `${at} 에 새로 들어온 자료에서 찾음` });
 
 const saveOrder = guarded(async ids => { await api.put('/api/todos/order', { ids }); rerender(); });
 
@@ -106,32 +119,32 @@ function notesBox(t) {   // 할 일 메모: 쓴 시각 · 고치기 · 지우기
     return box;
 }
 
-// 할 일 칸 본문. todos: 내 목록, upcoming: arrange() 의 다가오는 마감·AI 할 일
-export function todoBox(todos, upcoming) {
-    const patch = guarded(async (t, change) => { await api.patch(`/api/todos/${t.id}`, change); rerender(); });
+// 할 일 칸 본문. r: arrange() 결과 (mine 내 목록 · soon 7일 안 마감 · checks 날짜 없는 AI 할 일과 묶음 · todos 끝낸 것까지)
+export function todoBox(r) {
     const del = guarded(async t => { await api.del(`/api/todos/${t.id}`); rerender(); });
     const input = el('input', { type: 'text', placeholder: '+ 할 일 쓰기 (Enter) · 다른 칸의 줄을 여기로 끌어 놓기', onkeydown: guarded(async e => {
         if (e.key !== 'Enter' || !input.value.trim()) return;
         await api.post('/api/todos', { text: input.value.trim(), origin: 'manual' });
         rerender();
     }) });
-    const open = todos.filter(t => !t.done).map(t => t.id);
-    const step = (t, d) => {   // ▲▼ (끌기 어려운 화면)
-        const ids = [...open];
-        const i = ids.indexOf(t.id);
-        if (i < 0 || i + d < 0 || i + d >= ids.length) return;
-        [ids[i], ids[i + d]] = [ids[i + d], ids[i]];
+    const open = r.todos.filter(t => !t.done).map(t => t.id);   // 오늘 칸에 간 할 일까지 포함한 전체 순서
+    const shown = r.mine.map(t => t.id);
+    const step = (t, d) => {   // ▲▼ (끌기 어려운 화면): 보이는 바로 옆 줄과 자리 바꿈
+        const i = shown.indexOf(t.id), j = i + d;
+        if (i < 0 || j < 0 || j >= shown.length) return;
+        const ids = [...open], a = ids.indexOf(t.id), b = ids.indexOf(shown[j]);
+        [ids[a], ids[b]] = [ids[b], ids[a]];
         saveOrder(ids);
     };
     const mine = t => {
         const node = el('li', { className: `todo${t.done ? ' done' : ''}`, dataset: { todo: t.id } },
             el('span.todo-grip', { title: '끌어서 순서 바꾸기' }, t.done ? '' : '⠿'),
-            el('input', { type: 'checkbox', checked: !!t.done, title: '끝냄으로 표시', 'aria-label': '끝냄', onchange: e => patch(t, { done: e.target.checked }) }),
-            whenCell(t.date, t.time, t.done),
+            el('input', { type: 'checkbox', checked: !!t.done, title: '끝냄으로 표시', 'aria-label': '끝냄', onchange: e => patchTodo(t, { done: e.target.checked }) }),
             el('span.ai-txt', { title: t.text }, t.item_id
                 ? el('a', { href: '#', title: '자료 열기', onclick: e => { e.preventDefault(); openItem(t.item_id); } }, t.text) : t.text),
-            ORIGIN[t.origin] && el('span.todo-from', ORIGIN[t.origin]),
-            el('button.todo-memo', { title: '메모 (이 PC 에만 저장)', onclick: () => {
+            t.done ? null : dueChip(t.date, t.time),
+            ORIGIN[t.origin] && el('span.todo-from', { title: `${ORIGIN[t.origin]}에서 옮겨 온 할 일` }, ORIGIN[t.origin]),
+            el('button', { className: `todo-memo${(t.notes || []).length ? ' has' : ''}`, title: '메모 (이 PC 에만 저장)', onclick: () => {
                 openNotes.has(t.id) ? openNotes.delete(t.id) : openNotes.add(t.id);
                 rerender();
             } }, '메모', (t.notes || []).length ? ` ${t.notes.length}` : ''),
@@ -151,30 +164,60 @@ export function todoBox(todos, upcoming) {
         }
         return node;
     };
-    // 다가오는 마감(달력 일정) · AI 가 찾은 할 일: 체크하면 끝냄, 위로 끌어 올리면 내 목록의 그 자리에
-    const sys = u => {
+    // 7일 안 마감(달력) · AI 가 찾은 할 일: 체크하면 끝냄, 위로 끌어 올리면 내 목록의 그 자리에
+    const sys = (u, sub = false) => {
         const isEv = u.type === 'ev';
         const text = isEv ? evTitle(u.ev) : u.ai.text;
         const itemId = isEv ? u.ev.item_id : u.ai.itemIds[0];
-        const node = el('li.todo.sys', { className: `todo sys${isEv ? '' : ' ai'}` },
+        const node = el('li', { className: `todo sys${isEv ? '' : ' ai'}${sub ? ' in-grp' : ''}`, title: isEv ? '달력의 마감' : 'AI 가 받은 자료에서 찾은 할 일' },
             el('span.todo-grip', { title: '위로 끌어 올리면 내 목록에' }, '⠿'),
             el('input', { type: 'checkbox', title: isEv ? '끝냄으로 표시 (달력에도)' : '끝냄 (요약에서 숨김)', 'aria-label': '끝냄',
                 onchange: () => (isEv ? finishEvent(u.ev) : hideAi(u.ai.key)) }),
-            whenCell(u.date, isEv ? u.ev.time : u.ai.time),
             el('span.ai-txt', { title: text },
-                u.ai?.fresh && el('span.ai-fresh', { title: `${u.ai.fresh} 에 새로 들어온 자료` }, '새'),
+                u.ai?.fresh && freshDot(u.ai.fresh),
                 el('a', { href: '#', title: itemId ? '자료 열기' : '달력에서 보기', onclick: e => { e.preventDefault(); itemId ? openItem(itemId) : openCalendar(); } }, text)),
-            el('span.todo-from', { className: `todo-from${isEv ? '' : ' ai'}` }, isEv ? '마감' : 'AI'),
+            dueChip(u.date, isEv ? u.ev.time : u.ai.time),
             !isEv && el('button.ai-x', { title: '요약에서 숨기기 (필요 없음)', onclick: () => hideAi(u.ai.key) }, '✕'));
         return movable(node, isEv ? evPayload(u.ev) : aiPayload(u.ai), false);
     };
+    // 같은 자료에서 나온 AI 할 일 묶음: 한 줄로 접어 두고 누르면 펼침
+    const group = g => {
+        const isOpen = openGroups.has(g.key);
+        const fresh = g.rows.find(x => x.fresh)?.fresh;
+        const hideAll = guarded(async () => {
+            for (const x of g.rows) await api.post('/api/ai/hidden', { key: x.key, hide: true });
+            toast(`${g.rows.length}줄을 요약에서 숨겼습니다 ([요약 ⋯] → 숨긴 줄 보기)`);
+            rerender();
+        });
+        const toggle = e => {
+            if (e.target.closest('button, a')) return;
+            isOpen ? openGroups.delete(g.key) : openGroups.add(g.key);
+            rerender();
+        };
+        const head = el('li', { className: `todo-group${isOpen ? ' open' : ''}`, title: isOpen ? '접기' : '펼쳐 보기', onclick: toggle },
+            el('span.grp-caret', isOpen ? '▾' : '▸'),
+            el('span.grp-title', fresh && freshDot(fresh),
+                g.itemId ? el('a', { href: '#', title: '자료 열기', onclick: e => { e.preventDefault(); openItem(g.itemId); } }, g.title) : g.title),
+            el('span.grp-n', `${g.rows.length}가지`),
+            el('button.grp-hide', { title: '이 묶음을 모두 요약에서 숨기기 (다 확인함)', onclick: hideAll }, '모두 확인'));
+        return [head, isOpen ? g.rows.map(x => sys({ type: 'ai', ai: x, date: null }, true)) : null];
+    };
+    const sec = (label, n, hint) => el('li.todo-sec', el('b', label), n != null && el('span.sec-n', n), hint && el('span.sec-hint', hint));
+    const checkN = r.checks.reduce((n, c) => n + (c.type === 'group' ? c.rows.length : 1), 0);
+    const done = r.todos.filter(t => t.done);
+    const others = r.soon.length || r.checks.length;
     const list = el('ul.todo-list',
-        todos.filter(t => !t.done).map(mine),
-        upcoming.length > 0 && el('li.todo-sep', '다가오는 마감 · AI 가 찾은 할 일 — 위로 끌어 올리면 내 목록에'),
-        upcoming.map(sys),
-        todos.filter(t => t.done).map(mine));
+        r.mine.length && others ? sec('내 목록', r.mine.length, '끌어서 순서') : null,
+        r.mine.map(mine),
+        r.soon.length ? sec('마감 · 7일 안', r.soon.length, '가까운 날부터') : null,
+        r.soon.map(u => sys(u)),
+        r.checks.length ? sec('AI 가 찾은 할 일', checkN, '날짜 없음 · 위로 끌면 내 목록에') : null,
+        r.checks.map(c => (c.type === 'group' ? group(c) : sys(c))),
+        done.length ? sec('오늘 끝낸 것', done.length) : null,
+        done.map(mine));
     sortable(list, open);
-    return el('div.todo-box', list, el('div.todo-add', input));
+    return el('div.todo-box', el('div.todo-add', input),
+        r.mine.length || others || done.length ? list : el('p.muted.small', '할 일이 없습니다. 위 칸에 쓰거나 다른 칸의 줄을 끌어 놓으세요.'));
 }
 
 // 할 일 목록 안에서 끌어 놓기: 내 목록 줄 사이에 파란 줄을 보여 주고, 놓으면 그 자리로
