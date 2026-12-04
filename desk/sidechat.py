@@ -110,6 +110,12 @@ def extract_attachment(name, data):
             raise docs.DocError(f"워드(.docx) 파일을 읽을 수 없습니다 ({type(e).__name__}).") from e
     elif ext in (".csv", ".md"):
         text = docs.tidy(docs.decode_text(data))
+    elif ext == ".pdf":
+        from . import scanread   # 0.6.120 스캔 PDF 면 화면이 쪽을 그림으로 바꿔 AI 로 읽음
+        scanned, text = scanread.inspect(clean_name, data)
+        if scanned:
+            return scanned
+        text = docs.tidy(text)
     else:
         text = docs.read_bytes(clean_name, data)
 

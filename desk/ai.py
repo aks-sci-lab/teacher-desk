@@ -436,8 +436,6 @@ def _ask_external(model, prompt, timeout, system, max_tokens, db, images):
     """0.6.24 CLI · 0.6.50 API: 업무자료를 외부 AI 로. privacy.protect 로 규칙 가림(+ 켜 두면 로컬 LLM 거치기) 뒤 보내고,
     답의 자리표는 이 PC 안에서 원래 글자로 되돌림."""
     from . import cliai, privacy, providers
-    if images:
-        raise AIError("사진 읽기는 이 PC 의 LM Studio(사진을 읽는 모델)로만 됩니다.")
     _, provider, name = model.split(":", 2)
     config = _ACTIVE["config"]
     if model.startswith(CLI_PREFIX) and provider not in cliai.TOOLS or \
@@ -445,11 +443,13 @@ def _ask_external(model, prompt, timeout, system, max_tokens, db, images):
         raise AIError("업무자료 AI 사용 방식이 잘못되었습니다. 설정 → AI 에서 다시 고르세요.")
     safe_prompt, masker = privacy.protect(prompt, config, db)
     safe_system = masker.rules(system) if system else system
-    applog.event("ai", "외부로 보냄", to=provider, hidden=masker.total() or None, guard=masker.guard)
+    # 0.6.120 그림(스캔 PDF 쪽)은 가릴 수 없어 그대로 보냄 — 선생님 허용(2026-12-04, 팀 플랜·유료 API)
+    applog.event("ai", "외부로 보냄", to=provider, hidden=masker.total() or None, guard=masker.guard,
+                 images=len(images) or None)
     if model.startswith(CLI_PREFIX):
-        text = cliai.ask(provider, name, safe_prompt, safe_system, timeout=timeout)
+        text = cliai.ask(provider, name, safe_prompt, safe_system, timeout=timeout, images=images)
     else:
-        text = providers.api_chat(config, provider, name, safe_system, safe_prompt, max_tokens, timeout)
+        text = providers.api_chat(config, provider, name, safe_system, safe_prompt, max_tokens, timeout, images=images)
     return masker.restore(text)
 
 
@@ -514,11 +514,12 @@ def image_type(data):
     return "image/jpeg"
 
 
-def read_image(base, model, data, names=(), db=None, timeout=TIMEOUT):
+def read_image(base, model, data, names=(), db=None, timeout=TIMEOUT, prompt=IMAGE_PROMPT, system=IMAGE_SYSTEM):
     """사진 속 글을 이 PC 의 AI(LM Studio)로 옮겨 적음. 학생 이름은 답에서 가림. 사진을 못 읽는 모델이면 AIError."""
     check_local(base)
     try:
-        text = ask(base, model, IMAGE_PROMPT, timeout=timeout, system=IMAGE_SYSTEM, max_tokens=1500, db=db, images=[data])
+        text = ask(base, model, prompt, timeout=timeout, system=system, max_tokens=3000 if prompt != IMAGE_PROMPT else 1500,
+                   db=db, images=[data])
     except AIError as e:
         if str(e).startswith("LM Studio 오류 (4"):
             raise AIError("지금 불러온 AI 모델이 사진을 읽지 못합니다 (사진을 읽는 모델, 예: Gemma 4 가 필요합니다)")
