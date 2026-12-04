@@ -72,14 +72,23 @@ test('빼기 목록: 문구가 든 줄을 지우고 빈 줄 묶음을 줄임', a
     assert.equal(filterLines('가\n나', []), '가\n나');
 });
 
-test('목록 표를 칸별로 읽은 줄(rows)은 그 칸을 보낼 때만 함께 감 (0.6.114)', async () => {
+test('목록 표: 고른 줄만 보냄 — 체크한 줄 → 없으면 눌러서 색이 바뀐 줄 → 없으면 안내 (0.6.114)', async () => {
     const { combine, resultMessage } = await load();
-    const rows = [{ 문서번호: '10231', 제목: '가짜 공문', 등록일자: '2026-12-03' }];
+    const rows = [
+        { 문서번호: '1', 제목: '가짜 공문 하나', _picked: true },
+        { 문서번호: '2', 제목: '가짜 공문 둘', _checked: true },
+        { 문서번호: '3', 제목: '가짜 공문 셋', _checked: true },
+        { 문서번호: '4', 제목: '가짜 공문 넷' },
+    ];
     const c = combine(frames({}, { rows }), base);
     assert.deepEqual(c.paths, [REG.path]);
-    assert.deepEqual(c.rows, rows);
+    assert.deepEqual(c.rows, [{ 문서번호: '2', 제목: '가짜 공문 둘' }, { 문서번호: '3', 제목: '가짜 공문 셋' }]);   // 표시는 빼고 보냄
+    const noCheck = rows.map(({ _checked, ...r }) => r);
+    assert.deepEqual(combine(frames({}, { rows: noCheck }), base).rows, [{ 문서번호: '1', 제목: '가짜 공문 하나' }]);
+    const none = noCheck.map(({ _picked, ...r }) => r);
+    assert.throws(() => combine(frames({}, { rows: none }), base), /네모 칸/);
     assert.equal(combine(frames({}, { rows }, { focused: true }), base).rows, null);   // 다른 칸을 보내면 없음
-    assert.match(resultMessage({ rows: 50, added: 3, events: 1, deadlines: 1 }), /50줄 중 새 공문 3건/);
-    assert.match(resultMessage({ rows: 50, added: 0 }), /모두 이미/);
+    assert.match(resultMessage({ rows: 2, added: 1, events: 0, deadlines: 0 }), /고른 공문 2건 중 1건/);
+    assert.match(resultMessage({ rows: 2, added: 0 }), /모두 이미/);
     assert.match(resultMessage({ duplicate: true }), /이미 수신함/);
 });

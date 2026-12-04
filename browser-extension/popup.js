@@ -35,7 +35,7 @@ async function load() {
     try {
         const c = combine(frames, s);
         chosenPaths = c.paths;
-        say(c.rows ? `지금 방식으로 보낼 목록 ${c.rows.length}줄 (공문 한 건씩 수신함에 들어감)` : `지금 방식으로 보낼 글 ${c.text.length}자${c.selected ? ' (고른 글)' : ''}`);
+        say(c.rows ? `고른 공문 ${c.rows.length}건을 보냅니다 (한 건씩 수신함에 들어감)` : `지금 방식으로 보낼 글 ${c.text.length}자${c.selected ? ' (고른 글)' : ''}`);
     } catch (e) {
         say(e.message, 'bad');
     }

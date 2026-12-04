@@ -57,6 +57,11 @@ function readFrame() {
             const a = tr.querySelector('a[onclick*="HCLTAPP_VIEW"]');
             const m = (a ? a.getAttribute('onclick') || '' : '').match(/HCLTAPP_VIEW\s*,\s*'([\w-]{8,40})'/);
             if (m) row._id = m[1];   // 에듀파인 문서 번호(안쪽 ID): 같은 공문인지 알아보는 데만 씀
+            // 선생님이 고른 줄: 맨 앞 네모 칸(체크) 또는 눌러서 색이 바뀐 줄
+            const box = tr.querySelector('input[type="checkbox"]');
+            if (box && box.checked) row._checked = true;
+            if (/(^|[\s_-])(on|sel|select|selected|active|click|clicked|focus)($|[\s_-])/i.test(tr.className || '')
+                || tr.getAttribute('aria-selected') === 'true') row._picked = true;
             if (row['제목']) rows.push(row);
             if (rows.length >= 200) break;
         }
@@ -140,8 +145,16 @@ export function combine(frames, s = DEFAULTS, pickPath = null) {
             parts.push(chunk.trim());
         }
     }
-    // 목록 표를 칸별로 읽었으면 그 줄들도 함께 (업무 데스크가 공문 한 건씩 나눔)
-    const rows = chosen.length === 1 && chosen[0].rows?.length ? chosen[0].rows : null;
+    // 목록 표를 칸별로 읽었으면 선생님이 고른 줄만 보냄 (선생님 요청 2026-12-04: "누른 공문만")
+    //   네모 칸(체크)을 누른 줄 → 없으면 눌러서 색이 바뀐 줄 → 둘 다 없으면 안내 (목록 전체는 보내지 않음)
+    let rows = null;
+    if (chosen.length === 1 && chosen[0].rows?.length) {
+        const all = chosen[0].rows;
+        const checked = all.filter(r => r._checked);
+        const pick = checked.length ? checked : all.filter(r => r._picked);
+        if (!pick.length) throw new Error('목록에서 보낼 공문 줄의 맨 앞 네모 칸(☐)을 먼저 누르세요 (여러 건 골라도 됩니다)');
+        rows = pick.map(({ _checked, _picked, ...r }) => r);
+    }
     return { text: filterLines(parts.join('\n\n'), exclude), title: top.title || '', url: top.url || '',
         frame_url: chosen[0]?.url || '', selected: false, paths: chosen.map(f => f.path), rows };
 }
@@ -200,8 +213,8 @@ export async function sendTab(tabId, { pickPath = null, confirm = null } = {}) {
 export function resultMessage(r, what = '화면') {
     if (r.rows) {
         return r.added
-            ? `목록 ${r.rows}줄 중 새 공문 ${r.added}건을 수신함에 넣었습니다 (일정 ${r.events}건, 마감 ${r.deadlines}건)`
-            : `목록 ${r.rows}줄이 모두 이미 수신함에 있습니다`;
+            ? `고른 공문 ${r.rows}건 중 ${r.added}건을 수신함에 넣었습니다 (일정 ${r.events}건, 마감 ${r.deadlines}건)`
+            : `고른 공문 ${r.rows}건이 모두 이미 수신함에 있습니다`;
     }
     return r.duplicate ? '이미 수신함에 있는 내용입니다'
         : `업무 데스크로 보냈습니다 (${what} ${r.chars}자 · 일정 ${r.events}건, 마감 ${r.deadlines}건)`;
