@@ -1,4 +1,4 @@
-// 오른쪽 AI 채팅창 (0.6.33~0.6.68): 화면·업무 폴더·첨부 파일(엑셀·PDF·한글 등) 참고, 문서 단위 저장·태그 공유, 일 시키기 카드.
+// 오른쪽 AI 채팅창 (0.6.33~0.6.142): 화면·업무 폴더·첨부 파일(엑셀·PDF·한글 등) 참고, 메뉴·문서 단위 대화, 일 시키기 카드.
 import { api } from './api.js';
 import { askBrowser } from './browser-ai.js';
 import { el, clear } from './ui.js';
@@ -8,8 +8,10 @@ import { actionCard } from './aidock-actions.js';
 import { createDocScope } from './aidock-docs.js';
 import { createChatFiles } from './aidock-files.js';
 import { createChatForm } from './aidock-form.js';
+import { createMenuScope } from './aidock-scope.js';
 import { openSettings } from './views/settings.js';
-import { slidePanel } from './slidepanel.js';
+import { createSlide } from './aidock-slide.js';
+import { getDockTask, onDockTask, runTask } from './aidock-task.js';
 
 const $ = id => document.getElementById(id);
 const WORK = { local: '이 PC의 LM Studio', claude_cli: 'Claude Code CLI', gemini_cli: 'Gemini CLI', codex_cli: 'Codex CLI',
@@ -28,6 +30,7 @@ let helper = null;
 let helperRender = null;
 let attachDeskFileImpl = null;
 let startFormChatImpl = null;
+let runTaskImpl = null;
 export function setDockHelper(h) { helper = h; helperRender?.(); }
 
 // 편집기 칸 도움 질문 (업무자료 AI 로만 — 문서 글이라서). 답은 [칸에 넣기] 를 눌러야 문서에 들어감
@@ -42,13 +45,14 @@ const HELP = {
 const cleanAnswer = t => String(t || '').trim().replace(/^```\w*\n?|```$/g, '').replace(/^(다듬은|줄인|바꾼|넣을)\s*글\s*[:：]\s*/, '')
     .replace(/^["'“”‘’「」]+|["'“”‘’「」]+$/g, '').trim();
 
-const turns = [];   // { q, a, screen: true/false } — 화면을 같이 보낸 대화는 화면 질문에만, 일반 질문은 일반 질문에만 붙임
+let turns = [];   // 지금 메뉴(문서) 대화만. { q, a, screen } — 화면을 같이 보낸 대화는 화면 질문에만, 일반 질문은 일반 질문에만 붙임
 let busy = false;
 const newConv = () => `c${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
 let conv = (() => { try { return localStorage.getItem(CONV_KEY) || ''; } catch { return ''; } })();
 function setConv(id) { conv = id; try { localStorage.setItem(CONV_KEY, id); } catch { /* 저장 못 해도 됨 */ } }
 
 let docScope = null;
+let menuScope = null;
 
 // 대화 한 번을 이 PC 에 저장 (설정에서 끄면 서버가 저장하지 않음). 실패해도 채팅은 그대로
 function saveTurn(q, a, opts = {}) {
@@ -56,7 +60,7 @@ function saveTurn(q, a, opts = {}) {
     const d = docScope?.currentDoc();
     api.post('/api/ai/chat/log', {
         conv, q, a: String(a || '').slice(0, 20000), screen: !!opts.screen, note: opts.note || '', kind: opts.kind || 'ai',
-        doc_key: d?.key || '', doc_title: d?.title || '',
+        doc_key: d?.key || '', doc_title: d?.title || '', menu: menuScope?.current().menu || '',
     }).catch(() => {});
 }
 
@@ -134,6 +138,7 @@ function build() {
     const log = el('div.dock-log', { role: 'log', 'aria-live': 'polite' });
     const empty = el('div.dock-empty',
         el('p', '무엇이든 물어보세요.'),
+        el('p.small.muted', '대화는 메뉴마다 따로 남아요. 다른 메뉴에서 나눈 대화는 질문과 관계있을 때만 AI 가 골라 참고해요.'),
         el('p.small.muted', "'지금 화면 같이 보내기' 를 켜 두면 보고 있는 화면(브리핑·수신함 자료·시간표 등)을 함께 읽고 답합니다."),
         el('p.small.muted', '일정·할 일 넣기, 쿨메신저 쪽지·답장, 결석계·조퇴증, 파일 정리, 문서 초안도 시킬 수 있어요. 실행 전에 꼭 확인 단추가 나옵니다.'),
         el('div.dock-examples', ['이 화면 세 줄로 요약해 줘', '이 공문에서 내가 할 일은?', '협의회 회의록 양식 찾아줘', '내일 3시 학년 협의회 일정 넣어 줘',
@@ -200,7 +205,7 @@ function build() {
         },
     });
     attachDeskFileImpl = f => chatFiles.addDeskFile(f);
-    withScreen.onchange = () => { remember(withScreen.checked); consent.checked = false; refresh(); };
+    withScreen.onchange = () => { remember(withScreen.checked); consent.checked = false; helperRender?.(); };
     withDoc.onchange = () => { remember(withDoc.checked, DOC_KEY); consent.checked = false; refresh(); };
     withFolder.onchange = () => { remember(withFolder.checked, FOLDER_KEY); consent.checked = false; refresh(); };
     question.addEventListener('input', () => { consent.checked = false; });
@@ -290,7 +295,7 @@ function build() {
             const sharedConvs = docScope?.sharedConvIds() || [];
             const attachments = chatFiles?.payload() || [];
             const r = await api.post('/api/ai/chat', { question: q, screen: h.context.slice(0, SCREEN_LIMIT), view: h.title,
-                history: [], folder: withFolder.checked, shared_convs: sharedConvs, attachments });
+                history: [], folder: withFolder.checked, shared_convs: sharedConvs, attachments, menu: menuScope.current().menu, conv });
             const answer = cleanAnswer(r.text);
             pending.node.classList.remove('wait');
             saveTurn(`✎ ${h.label}: ${label}`, answer, { screen: true, note: r.model || '' });
@@ -323,12 +328,27 @@ function build() {
             busy = false;
             send.disabled = false;
             log.scrollTop = log.scrollHeight;
+            menuScope.flush();   // 답을 기다리는 동안 메뉴를 바꿨으면 이제 그 메뉴 대화로
         }
     };
+    // 0.6.144 화면의 일(수행평가 작업대 등): 그 화면 단추 + '지금 화면 같이 보내기' 켠 질문은 그 화면이 받음
+    const taskDeps = {
+        bubble, busy: () => busy, setBusy: v => { busy = v; send.disabled = v; if (!v) menuScope.flush(); },
+        history: () => turns.filter(t => t.screen).slice(-6).map(({ q, a }) => ({ q, a })),
+        done: (q, a, model) => { turns.push({ q, a, screen: true }); saveTurn(q, a, { screen: true, note: model }); },
+        scroll: () => { log.scrollTop = log.scrollHeight; }, status: msg => { status.textContent = msg; },
+    };
+    runTaskImpl = spec => runTask(spec, taskDeps);
     helperRender = () => {
+        const task = getDockTask();
         const hasSlot = !!(helper && helper.label);
-        helperBox.hidden = !hasSlot;
+        helperBox.hidden = !hasSlot && !task;
         refresh();
+        if (!hasSlot && task) {
+            clear(helperBox, el('div', `🧱 ${task.title}`, el('span.small.muted', withScreen.checked ? ` · ${task.hint || '말로 시키면 이 화면을 고쳐요'}` : " · '지금 화면 같이 보내기'를 켜면 이 화면이 받아요")),
+                el('div.hwp-row', (task.buttons || []).map(b => el('button.btn.small', { type: 'button', title: b.title || '', onclick: () => b.run() }, b.label))));
+            return;
+        }
         if (!hasSlot) return;
         clear(helperBox, el('div', '✎ 고른 칸: ', el('b', helper.label)),
             el('div.hwp-row', Object.entries(HELP).filter(([k]) => k !== 'all' || helper.empty.length)
@@ -342,6 +362,12 @@ function build() {
         const attachments = chatFiles.payload();
         const sendDoc = hasActiveDoc() && withDoc.checked;
         const formMode = chatForm.isActive();
+        const task = getDockTask();
+        if (task && withScreen.checked && !attachments.length && !sendDoc && !formMode && !helper?.label) {
+            question.value = '';
+            await runTaskImpl({ me: text, note: `🧱 ${task.title} 함께 보냄`, run: history => task.ask(text, history) });
+            return;
+        }
         if (!attachments.length && !sendDoc && !formMode) {
             busy = true;
             let found = false;
@@ -380,15 +406,18 @@ function build() {
         send.disabled = true;
         status.textContent = '';
         try {
-            let answer, model = '', sources = [], formFill = null;
+            let answer, model = '', sources = [], formFill = null, cross = [];
             if (screen) {
-                const history = turns.filter(t => t.screen).slice(-10).map(({ q, a }) => ({ q, a }));
+                // 앞 대화는 지금 메뉴 것만. 서버가 글자 예산에 맞춰 줄이고, 다른 메뉴 대화는 관계있을 때만 골라 붙임 (0.6.142)
+                const history = turns.filter(t => t.screen).slice(-12).map(({ q, a }) => ({ q, a }));
                 const r = await api.post('/api/ai/chat', { question: text, screen: combinedScreen, view: (docBody ? helper.docName : (shot ? shot.title : '')),
-                    history, folder: withFolder.checked, shared_convs: sharedConvs, attachments, form_mode: formMode });
+                    history, folder: withFolder.checked, shared_convs: sharedConvs, attachments, form_mode: formMode,
+                    menu: menuScope.current().menu, conv });
                 answer = r.text;
                 model = r.model;
                 sources = r.sources || [];
                 formFill = r.form_fill || null;
+                cross = r.cross || [];
             } else if (g === 'browser') {
                 answer = await askBrowser(text, { progress: m => { pending.body.textContent = m; } });
             } else {
@@ -412,6 +441,10 @@ function build() {
                 } }, `'${h.label}' 칸에 넣기`);
                 pending.node.append(el('div.hwp-row', put));
             }
+            if (cross.length) {
+                pending.node.append(el('div.dock-note', { title: '다른 메뉴에서 나눈 대화 중 이 질문과 관계있는 것만 골라 함께 보냈어요' },
+                    `🔗 ${cross.map(c => `${menuScope.labelOf(c.menu)} 대화 ${c.n}개`).join(', ')} 참고`));
+            }
             if (sources.length) {
                 pending.node.append(el('div.dock-note', '📁 함께 읽은 업무 폴더 파일'),
                     el('ul.dock-files', sources.map(f => fileRow(f, true))));
@@ -429,6 +462,7 @@ function build() {
             busy = false;
             send.disabled = false;
             log.scrollTop = log.scrollHeight;
+            menuScope.flush();   // 답을 기다리는 동안 메뉴를 바꿨으면 이제 그 메뉴 대화로
         }
     };
     send.onclick = ask;
@@ -437,7 +471,7 @@ function build() {
     });
 
     const showTurns = rows => {
-        turns.length = 0;
+        turns = [];   // 새 배열로 (앞 배열은 다른 메뉴 대화로 보관 중일 수 있음)
         clear(log, empty);
         empty.hidden = rows.length > 0;
         for (const t of rows) {
@@ -458,9 +492,25 @@ function build() {
     docScope = createDocScope({
         onOpenConv(id, rows) { setConv(id); showTurns(rows); },
         onCleared(id, onlyCur) {
+            menuScope?.forget(onlyCur ? null : id);
             if (!id || id === conv || onlyCur) { setConv(newConv()); showTurns([]); }
         },
         onStatus(msg) { status.textContent = msg; },
+    });
+    menuScope = createMenuScope({
+        docScope,
+        snapshot: () => ({ conv, turns, nodes: [...log.childNodes].filter(n => n !== empty) }),
+        restore(snap) {
+            setConv(snap.conv);
+            turns = snap.turns;
+            clear(log, empty, ...snap.nodes);
+            empty.hidden = snap.nodes.length > 0;
+            log.scrollTop = log.scrollHeight;
+        },
+        showSaved(id, rows) { setConv(id); showTurns(rows); },
+        fresh() { setConv(newConv()); showTurns([]); },
+        isEmpty: () => turns.length === 0 && ![...log.childNodes].some(n => n !== empty),
+        isBusy: () => busy,
     });
     const historyBtn = el('button.icon-btn', { type: 'button', title: '저장한 대화 보기', 'aria-label': '저장한 대화',
         onclick: () => docScope.toggleHistory(conv) }, '🕘');
@@ -488,6 +538,7 @@ function build() {
     clear(dock,
         el('div.dock-inner',
             el('header.dock-head', el('h2', 'AI 채팅'), el('div.dock-actions', reset, historyBtn, gear, pin, fold)),
+            menuScope.bar,
             docScope.docBar,
             docScope.shareBox,
             docScope.historyBox,
@@ -506,38 +557,9 @@ function build() {
     };
     chatForm.loadExisting();
 
-    // 탭이 바뀔 때 그 문서(또는 일반 대화)의 저장한 대화로 자동 전환
-    let scopeKey = null;
-    let scopeTitle = '';
-    let scopeSeq = 0;
-    const syncScope = (force = false) => {
-        const tabDoc = activeTabInfo()?.doc || null;
-        const nextKey = tabDoc?.key || '';
-        const nextTitle = tabDoc?.title || '';
-        if (!force && nextKey === scopeKey) {
-            if (nextTitle !== scopeTitle && tabDoc) { scopeTitle = nextTitle; docScope.setScope(tabDoc); }
-            return;
-        }
-        if (busy) return;   // 답을 만드는 중에는 대화를 덮지 않음
-        scopeKey = nextKey;
-        scopeTitle = nextTitle;
-        const mine = ++scopeSeq;
-        docScope.setScope(tabDoc);
-        const qs = `?doc_key=${encodeURIComponent(nextKey)}${tabDoc?.path ? `&tag_path=${encodeURIComponent(tabDoc.path)}` : ''}`;
-        api.get(`/api/ai/chat/log${qs}`).then(r => {
-            if (mine !== scopeSeq) return;
-            docScope.setScope(tabDoc, r);
-            if (!r.save) return;
-            if (r.conv && r.turns?.length) {
-                setConv(r.conv);
-                showTurns(r.turns);
-            } else {
-                setConv(newConv());
-                showTurns([]);
-            }
-        }).catch(() => {});
-    };
-    on('tab', () => syncScope(false));
+    // 0.6.142 메뉴·문서가 바뀌면 그 대화로 (aidock-scope.js)
+    on('tab', () => menuScope.sync(false));
+    on('view', () => menuScope.onView());
 
     on('state', () => {
         if (withScreen.dataset.set !== '1') {
@@ -551,47 +573,17 @@ function build() {
     });
     on('settings', refresh);
     refresh();
-    syncScope(true);
+    menuScope.sync(true);
 }
 
 build();
 helperRender?.();
+onDockTask(() => helperRender?.());
 
-// ---------------------------------------------------------------- 밀려나오는 창 (0.6.51, 움직임은 slidepanel.js)
-// 오른쪽 끝 얇은 'AI' 띠에 마우스 1초 → 밀려나옴, 5초 동안 안 쓰면 들어감. 띠를 누르거나 Ctrl+J (또는 Ctrl+Shift+Space) 로도
-// 바로 열고 입력 칸으로. 📌 고정을 켜면 예전처럼 오른쪽에 늘 붙어 있음 (화면 배치에 저장)
-const slide = (() => {
-    const app = $('app');
-    const dock = $('dock');
-    const textarea = () => dock.querySelector('.dock-input textarea');
-    const rail = el('div#dock-rail', { title: 'AI 채팅 (마우스를 올려 두거나 누르기 · Ctrl+J)', onclick: () => open({ hover: false, focus: true }) },
-        el('button.dock-rail-tab', { type: 'button', 'aria-label': 'AI 채팅 열기 (Ctrl+J)' },
-            el('span.dock-rail-ico', '✦'), el('span.dock-rail-lbl', 'AI')));
-    app.append(rail);
-    const panel = slidePanel({
-        name: 'ai', app, panel: dock, rail, slidClass: 'dock-slid',
-        floating: () => !getLayout().dockPinned && app.classList.contains('dock-float'),
-        stayOpen: () => busy || !!textarea()?.value.trim(),
-        // AI 채팅창에서 띄운 확인 창 안을 누를 때, 또는 문서 작성 중 직접 연 채팅은 문서 편집 클릭에도 유지
-        ignore: '.modal-back, .sr-pop, #find, #toasts',
-        keepOnClick: (t, engaged) => engaged && app.dataset?.view === 'documents' && !!t.closest?.('#main'),
-    });
-    function open({ hover = false, focus = false } = {}) {
-        panel.open({ hover });
-        if (focus) setTimeout(() => textarea()?.focus(), 0);
-    }
-    window.addEventListener('keydown', e => {
-        // Ctrl+J: 열고 입력 칸으로 (열려 있고 입력 칸에 있으면 닫기). 한글 편집기 단축키와 겹치지 않음
-        const ctrlJ = (e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.code === 'KeyJ';
-        const ctrlSpace = e.ctrlKey && e.shiftKey && e.code === 'Space';
-        if (!ctrlJ && !ctrlSpace) return;
-        e.preventDefault();
-        if (ctrlJ && panel.isShown() && panel.isEngaged() && dock.contains(document.activeElement)) panel.close();
-        else open({ focus: true });
-    });
-    return { open, close: panel.close };
-})();
+const slide = createSlide({ isBusy: () => busy });
 
 export function openDock(opts = { focus: true }) { slide.open(opts); }
 export function attachDeskFile(file) { slide.open({ hover: false, focus: true }); attachDeskFileImpl?.(file); }
 export function startFormChat(opts = {}) { slide.open({ hover: false, focus: true }); return startFormChatImpl?.(opts); }
+// 0.6.144 화면(수행평가 작업대)이 채팅창에 일을 맡김: 계획서 끌어 놓기 → 초안 카드 등
+export function runDockTask(spec) { slide.open({ hover: false }); return runTaskImpl?.(spec); }

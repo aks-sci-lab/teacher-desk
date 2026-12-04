@@ -1,4 +1,4 @@
-// 새로 온 쪽지 고르기 (0.6.142 새 쪽지 알림, msgnotify.js) — 화면 없이 시험할 수 있게 따로 둠
+// 새로 온 쪽지 고르기 (0.6.145 새 쪽지 알림, msgnotify.js) — 화면 없이 시험할 수 있게 따로 둠
 // memos: /api/items?source=cool&memo=1 목록, seen: 지난번에 본 가장 큰 쪽지 번호 (처음이면 null → 기준만 잡고 알림 없음)
 export function pickFresh(memos, seen) {
     const list = Array.isArray(memos) ? memos : [];

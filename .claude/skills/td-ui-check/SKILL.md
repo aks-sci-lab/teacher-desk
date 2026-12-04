@@ -72,3 +72,8 @@ await p.getByRole('tab', { name: '🧹 정리 도우미' }).click();
 - 기다리기만 하고 멈추면(기본 30초) `p.setDefaultTimeout(8000)` 으로 줄이고, 그 직전에 `screenshot` 을 넣어 무엇이 떠 있는지 본다.
 - 팝업(`modal()`)의 `.modal-body` 는 안쪽 여백이 0 이다. 글만 넣는 확인 창은 body 에 `style: 'padding: 6px 22px 20px'` 를 준다.
 - 스크래치 `work/` 에 예전 세션의 가짜 파일이 남아 있을 수 있다. 결과를 셀 때는 `find work | sort` 로 먼저 본다.
+
+# 덧붙임: [평가] 작업대·평가 클라우드 화면 (0.6.144 D3에서)
+- **AI 답은 Playwright 로 가짜**: `p.route('**/api/evalwb/ai', r => r.fulfill({ contentType: 'application/json', body: JSON.stringify({ reply, model, sheet }) }))`. 계획서 끌어 놓기는 `p.waitForEvent('filechooser')` 뒤 `.wb-dropzone` 누르고 가짜 `.txt` 를 `setFiles`(글 뽑기 `/api/ai/chat/extract` 는 진짜로 돎). 설정 json 에 `"ai_enabled": true`.
+- **평가 클라우드는 가짜 Firebase 를 따로 켬**: `tests/fake_firebase.py` 의 `FakeFirebase()` 를 스크래치 파이썬으로 띄워 `config_values()` 를 출력 → 앱 config.json 에 합치고(+ `pass_page_url` 가짜 주소) 앱을 켠 뒤 curl 로 `/api/evalcloud {"action":"create",…}`. 그러면 ③ 열기의 올리기·열기·인증코드가 실제로 돎.
+- 끌어서 순서 바꾸기는 `p.mouse.down()` → 몇 단계 `move` → `up()` (8px 넘게 움직여야 끌기).

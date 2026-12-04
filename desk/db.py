@@ -256,6 +256,16 @@ CREATE TABLE IF NOT EXISTS eval_cloud (
     pulled_at TEXT
 );
 
+-- 0.6.144 수행평가 작업대(D3): 만드는 중인 평가(블록 JSON + 채점 기준표). 올리면 eval_id 로 eval_cloud 와 이어짐
+CREATE TABLE IF NOT EXISTS eval_draft (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    title TEXT NOT NULL,
+    sheet TEXT NOT NULL,              -- 블록 JSON v:1 (rubric·정답 ans 포함 — 올릴 때 빼고 보냄)
+    plan_name TEXT NOT NULL DEFAULT '', -- 끌어 놓은 계획서 파일 이름 (내용은 저장하지 않음)
+    eval_id TEXT,                     -- 클라우드에 올렸으면 그 평가 번호
+    updated_at TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS eval_seat (
     eval_id TEXT NOT NULL,
     code TEXT NOT NULL,               -- 인증코드

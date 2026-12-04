@@ -49,7 +49,7 @@ export function bounds() {
     const main = document.getElementById('main')?.getBoundingClientRect();
     const right = Math.round(main && main.right > 300 ? main.right : window.innerWidth);
     const bottom = window.innerHeight - STRIP_H;
-    // 왼쪽 💬 메신저 띠(·고정한 칸)는 가리지 않게 일하는 칸(#main) 왼쪽부터 (0.6.142, 오른쪽 AI 띠와 같음)
+    // 왼쪽 💬 메신저 띠(·고정한 칸)는 가리지 않게 일하는 칸(#main) 왼쪽부터 (0.6.145, 오른쪽 AI 띠와 같음)
     const left = Math.round(main && main.right > 300 ? Math.max(0, main.left) : 0);
     return { left, top, right, bottom, w: right - left, h: bottom - top };
 }

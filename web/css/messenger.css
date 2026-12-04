@@ -96,7 +96,7 @@
 .msgr .mc.tall { display: flex; flex-direction: column; max-height: none; flex: 1; min-height: 0; border-top: 0; background: var(--surface); }
 .msgr .mc.tall .mc-body { flex: 1; min-height: 160px; }
 
-/* ---------- 0.6.142 왼쪽 끝 💬 메신저 칸 (msgdock.js, 움직임은 slidepanel.js — 오른쪽 AI 채팅창과 같음) ---------- */
+/* ---------- 0.6.145 왼쪽 끝 💬 메신저 칸 (msgdock.js, 움직임은 slidepanel.js — 오른쪽 AI 채팅창과 같음) ---------- */
 :root { --mdock-w: clamp(340px, 25vw, 440px); --rail-w: calc(var(--fs) * 1.45); }
 #mdock-rail { order: -1; flex: none; width: var(--rail-w); display: flex; align-items: center; justify-content: center;
     background: var(--surface); border-right: 1px solid var(--line); cursor: pointer; }
@@ -180,7 +180,7 @@ body:has(#mdock.slid) #mdock-marks, #mdock-marks:empty { display: none; }
 .mdock-mark.more { writing-mode: horizontal-tb; padding: 6px 0; color: var(--muted); border-color: var(--line-strong, var(--line)); font-weight: 700; }
 @media (max-width: 760px) { #mdock-marks { display: none; } }
 
-/* ---------- 0.6.142 새 쪽지 알림 카드 (msgnotify.js): 왼쪽 아래, 메신저 띠 옆 ---------- */
+/* ---------- 0.6.145 새 쪽지 알림 카드 (msgnotify.js): 왼쪽 아래, 메신저 띠 옆 ---------- */
 #mnotify { position: fixed; left: calc(var(--rail-w) + 12px); bottom: 14px; z-index: 50; display: flex; flex-direction: column; gap: 8px;
     width: min(340px, calc(100vw - 60px)); pointer-events: none; }
 #mnotify > * { pointer-events: auto; }

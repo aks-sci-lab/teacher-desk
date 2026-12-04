@@ -95,6 +95,7 @@ function setup() {
         MutationObserver: class { observe() {} },
         matchMedia: () => ({ matches: false }),
         setTimeout: () => 0, clearTimeout() {},
+        queueMicrotask,   // 브라우저에 있는 것 (0.6.142 shell.js 가 화면 바뀜 알림을 미뤄 보냄)
         window: { addEventListener() {}, innerWidth: 1400, innerHeight: 900 },
         document: {
             getElementById: id => ids.get(id) || null,
@@ -232,7 +233,7 @@ test('0.6.85 메뉴 편집(menuList · setMenuOn · setMenusHidden · moveMenuSt
     assert.equal(vm.runInContext("menuList().find(m => m.id === 'files').label", context), '파일 탐색기');
 });
 
-test('0.6.142 noMenu 화면(💬 메신저 — 왼쪽 칸에서 엶)은 위쪽 메뉴·메뉴 편집 목록에 없음', () => {
+test('0.6.145 noMenu 화면(💬 메신저 — 왼쪽 칸에서 엶)은 위쪽 메뉴·메뉴 편집 목록에 없음', () => {
     const { context } = setup();
     vm.runInContext(`
         registerView({ id: 'brief', icon: '', label: '브리핑', noSide: true, renderSide() {}, open() {} });
