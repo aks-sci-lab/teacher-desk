@@ -1,0 +1,123 @@
+// 📎 받은 쪽지 첨부 열기 · 그 파일을 붙여 답장 (0.6.146, 선생님 2026-12-04 "메신저에서 첨부파일 열면 팝업으로 첨부파일이 열리고
+// 첨부한 상태로 답장하는 기능", 앞서 "메신저의 첨부파일을 문서 편집기로 열면 문서 편집기에 답장하기로 보내는 기능")
+// - 쪽지 창의 첨부를 누르면: 업무 폴더에 받아 둔 파일은 바로, 아직이면 쿨메신저가 받아 업무 폴더(자동 분류 자리)에 둔 뒤
+//   떠 있는 문서 창으로 엶 (한글은 한글 편집기, PDF·엑셀은 보기). 앱 안에서 못 보는 종류는 이 PC 의 원래 프로그램으로.
+// - 문서 창 머리 아래 [↩ 이 파일 붙여 답장]: 고친 내용이 있으면 먼저 저장(원본은 그대로, '_고침' 새 파일)하고 그 파일을
+//   그 쪽지의 답장 칸에 붙인 뒤 쪽지 창을 앞으로 → 내용을 쓰고 [보내기].
+// - [보내기] 때(prepareFiles) 열린 문서에서 붙인 파일은 마지막으로 저장한 내용으로 다시 붙임 (붙인 뒤에 더 고쳤어도).
+// - 첨부를 끌어 폴더에 놓아 저장하기는 attachdrag.js (0.6.145).
+import { api } from '../api.js';
+import { el, toast, guarded } from '../ui.js';
+import { fileMark } from './msgcompose.js';
+import { openDocument } from './fileview.js';
+import { dragAttach } from '../attachdrag.js';
+
+const VIEWABLE = /\.(hwpx?|pdf|xlsx|txt|html?|odt|docx)$/i;   // 앱 안에서 여는 종류 (desk/folderdoc.py SUPPORTED 와 같게)
+export const MAX_FILES = 20;   // 서버 _upload_paths 와 같게
+const DOC_NOTE = '열린 문서 · 보낼 때 저장한 내용으로';
+
+// messenger.js 가 줌: { draftFor(key), openReply(memo), beforeOpen(), onFetched(itemId) }
+let ctx = {};
+export function setupAttach(c) { ctx = c; }
+
+// 받아 둔 첨부 기록 중 업무 폴더 안에 지금 있는 것의 업무 폴더 기준 경로 (없으면 '')
+export const workRel = rec => (rec?.exists && rec.where && !/^([A-Za-z]:|[\\/])/.test(rec.where) ? rec.where : '');
+
+// 같은 이름 기록이 여럿이면(옮겼다 다시 받음 등) 지금 있는 마지막 것
+export function recFor(recs, name) {
+    const same = (recs || []).filter(r => r.name === name);
+    return [...same].reverse().find(r => r.exists) || same[0] || null;
+}
+
+const extOf = name => (name.match(/\.[^.]+$/) || [''])[0].toLowerCase();
+
+// 받은 첨부 한 개 (쪽지 창): 누르면 열기, 끌면 폴더에 저장. sender 가 있으면 연 창에 [↩ 이 파일 붙여 답장]
+export function attachChip(name, rec, it, sender = '') {
+    const rel = workRel(rec);
+    const cool = it.source === 'cool';
+    if (!rel && !cool) {
+        return el('span.md-file', { title: rec?.where ? `받아 둔 곳: ${rec.where}` : '아직 받지 않은 첨부' },
+            fileMark(name), ' ', name, rec?.where ? el('span.muted.small', ' · 받음') : null);
+    }
+    const view = VIEWABLE.test(name);
+    const tip = [
+        rel ? `열기 — 업무 폴더 ${rel}` : '받아서 열기 — 쿨메신저가 받아 업무 폴더에 둔 뒤 엽니다 (1분쯤, 쿨메신저에서 이 쪽지가 읽음으로 바뀜)',
+        view ? (sender ? '떠 있는 문서 창으로 열리고, 창 위 [↩ 이 파일 붙여 답장]으로 고친 파일을 붙여 답장합니다' : '떠 있는 문서 창으로 엽니다')
+            : '이 PC 의 원래 프로그램으로 엽니다',
+        cool ? '끌어서 [📂 폴더에서 찾기] 창의 폴더에 놓으면 그 폴더에 저장' : '',
+    ].filter(Boolean).join('\n');
+    const chip = el('button.md-file.open', { type: 'button', title: tip, onclick: () => openAttach(it, name, rec, sender) },
+        fileMark(name), ' ', name, el('span.muted.small', rel ? ' · 열기' : ' · 받아서 열기'));
+    return cool ? dragAttach(chip, { item: it.id, name, received: !!rec?.exists }) : chip;
+}
+
+const opening = new Set();   // 같은 첨부를 두 번 눌러 쿨메신저가 두 번 받지 않게
+export const openAttach = guarded(async (it, name, rec, sender = '') => {
+    const key = `${it.id}\u0000${name}`;
+    if (opening.has(key)) { toast('그 첨부를 여는 중이에요…', 'info', 2500); return; }
+    opening.add(key);
+    try {
+        const memo = sender ? { id: it.id, sender, status: it.status } : null;
+        if (it.source !== 'cool') { await openWin({ path: workRel(rec), name, ext: extOf(name) }, null); return; }
+        if (!workRel(rec)) toast(`📥 쿨메신저에서 '${name}' 받는 중… (1분쯤 걸릴 수 있어요)`, 'info', 8000);
+        const r = await api.post('/api/messenger/open-attach', { item_id: it.id, name, original: !VIEWABLE.test(name) });
+        if (r.fetched) ctx.onFetched?.(it.id);   // 쪽지 창의 첨부 칸을 '열기'로
+        if (r.opened) { toast(`'${r.name}' 을 이 PC 의 원래 프로그램으로 열었어요 (작업 표시줄의 새 창). 업무 폴더 ${r.path}`, 'info', 7000); return; }
+        await openWin(r, memo);
+    } finally {
+        opening.delete(key);
+    }
+});
+
+async function openWin(f, memo) {
+    ctx.beforeOpen?.();   // 쪽지 창은 문서 창 뒤로 (누르면 다시 앞으로)
+    const tab = await openDocument({ path: f.path, name: f.name, ext: f.ext }, { winMode: 'right', canOpen: true });
+    if (memo && tab) offerReply(tab, memo);
+}
+
+// 연 문서 창 머리 아래 한 줄: '📎 ○○ 선생님 쪽지의 첨부 [↩ 이 파일 붙여 답장]' (탭으로 옮겼다 다시 띄워도 남게 tab.winAction)
+function offerReply(tab, memo) {
+    tab.winAction = () => el('div.dw-act-in', { style: 'display: contents' },
+        el('span.dw-act-text', `📎 ${memo.sender} 선생님 쪽지의 첨부`),
+        el('button.btn.small.primary', {
+            type: 'button',
+            title: `이 파일을 붙여 ${memo.sender} 선생님께 답장합니다. 고친 내용이 있으면 먼저 저장(원본은 그대로)한 뒤 붙고, 쪽지 창 아래 답장 칸에서 내용을 쓰고 [보내기]`,
+            onclick: guarded(() => attachOpenDoc(tab, memo)),
+        }, '↩ 이 파일 붙여 답장'));
+    tab.win?.setAction(tab.winAction());
+}
+
+// 고친 내용이 있으면 저장하고 그 파일 (한글 편집기는 처음 저장 때 '_고침' 새 파일 → tab.file 이 그 파일로 바뀜)
+async function savedFile(tab) {
+    if (tab.spec.unsaved?.()) {
+        if (!tab.spec.save) throw new Error('저장하지 않은 고침이 있어요. 저장한 뒤 다시 눌러 주세요.');
+        toast('고친 내용을 먼저 저장하는 중…', 'info', 3000);
+        await tab.spec.save();
+        if (tab.spec.unsaved?.()) throw new Error('고친 내용을 저장하지 못해 붙이지 않았어요. 저장한 뒤 다시 눌러 주세요.');
+    }
+    if (!tab.file?.path) throw new Error('업무 폴더에 있는 파일만 붙일 수 있어요');
+    return tab.file;
+}
+
+// [↩ 이 파일 붙여 답장]: 그 쪽지 답장 칸에 붙이고(같은 창에서 붙인 것은 바꿈) 쪽지 창을 앞으로
+export async function attachOpenDoc(tab, memo) {
+    const f = await savedFile(tab);
+    const draft = ctx.draftFor(`reply:${memo.id}`);
+    const got = await api.post('/api/messenger/attach-work', { path: f.path });
+    draft.files = draft.files.filter(x => x.tab !== tab && x.path !== got.path);
+    if (draft.files.length >= MAX_FILES) { toast(`쪽지 하나에 파일은 ${MAX_FILES}개까지 붙일 수 있어요`, 'error'); return; }
+    draft.files.push({ ...got, tab, note: DOC_NOTE });
+    toast(`📎 '${got.name}' 을 답장 칸에 붙였어요. 내용을 쓰고 [보내기]를 누르세요.`, 'ok', 5000);
+    await ctx.openReply(memo);
+}
+
+// [보내기] 바로 전 (msgcompose.js prepare): 열린 문서에서 붙인 파일은 저장하고 마지막으로 저장한 내용으로 다시 붙임
+export async function prepareFiles(draft) {
+    for (let i = 0; i < draft.files.length; i++) {
+        const f = draft.files[i];
+        if (!f.tab) continue;   // 올린 파일·끌어 놓은 파일은 붙인 그대로
+        const file = await savedFile(f.tab);
+        const got = await api.post('/api/messenger/attach-work', { path: file.path });
+        draft.files[i] = { ...got, tab: f.tab, note: f.note };
+    }
+}

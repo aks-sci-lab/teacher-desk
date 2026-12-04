@@ -131,6 +131,7 @@ export function winMenu(w, e) {
 
 // openWin({ id?, title, body(요소), file?, kind?('doc'|'folder'), wide?, mode?, modeKey?, menu?(), unsaved?(),
 //           onFocus?(), onMode?(mode|'min'), onRequestClose?(), onDestroy?() })
+// 창.setAction(요소|null): 머리 아래 한 줄 (받은 쪽지 첨부를 열면 [↩ 이 파일 붙여 답장], 0.6.146)
 export function openWin(o) {
     const id = o.id || `w${++seq}`;
     const old = wins.get(id);
@@ -145,14 +146,16 @@ export function openWin(o) {
     const modeBtns = el('div.dw-btns');
     const head = el('div.dw-head', el('div.dw-left', titleEl), handle, modeBtns);
     const bodyBox = el('div.dw-body');
+    const actBar = el('div.dw-act', { hidden: true });   // 0.6.146 머리 아래 한 줄 (쪽지 첨부면 [↩ 이 파일 붙여 답장])
     const grips = ['e', 's', 'w', 'se', 'sw'].map(d => el(`div.dw-grip.dw-grip-${d}`, { dataset: { dir: d }, 'aria-hidden': 'true' }));
-    const box = el(`div.dw.dw-${o.kind || 'doc'}`, { role: 'dialog', tabIndex: -1 }, head, bodyBox, ...grips);
+    const box = el(`div.dw.dw-${o.kind || 'doc'}`, { role: 'dialog', tabIndex: -1 }, head, actBar, bodyBox, ...grips);
     bodyBox.append(o.body);
 
     const w = {
         id, o, box, mode, rect: null, min: false, file: o.file || null, title: '',
         setTitle(t) { w.title = String(t || ''); titleEl.textContent = w.title; titleEl.title = w.title; box.setAttribute('aria-label', w.title); changed(); },
         setFile(f) { w.file = f && f.path ? f : null; drawHandle(); changed(); },
+        setAction(node) { clear(actBar, node || null); actBar.hidden = !node; },
         apply() { if (!w.min) { place(box, rectOf(w)); drawBtns(); } },
         setMode(m) {
             w.mode = m;
@@ -373,6 +376,7 @@ setFloatHost({
             onRequestClose: () => closeTab(tab.id),
             menu: () => [{ label: tab.view === 'documents' ? '⇲ 문서 작성 탭으로 옮기기' : '⇲ 탭으로 옮기기', onclick: () => dockTab(tab.id) }],
         });
+        if (tab.winAction) tab.win.setAction(tab.winAction());   // 탭으로 옮겼다 다시 띄워도 (msgattach.js)
     },
     detach(tab) {
         const w = tab.win;

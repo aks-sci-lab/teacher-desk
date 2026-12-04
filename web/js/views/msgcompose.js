@@ -62,8 +62,9 @@ function restartButton(status, fix) {
  * opts.reply: {id, title, sender} 받은 쪽지에 답장이면 (원래 보낸 분은 빼지 못하는 첫 칩, 제목은 'RE: …')
  * opts.onSent(r): 보낸 뒤
  * opts.tall: 새 쪽지처럼 칸 전체를 쓰는 큰 쓰기 칸 (내용 칸이 남은 높이를 다 씀)
+ * opts.prepare(draft): [보내기] 바로 전 (0.6.146 열린 문서에서 붙인 파일을 저장한 내용으로 다시 붙임, msgattach.js)
  */
-export function composer({ draft, people, reply = null, onSent = () => {}, tall = false }) {
+export function composer({ draft, people, reply = null, onSent = () => {}, tall = false, prepare = null }) {
     const box = el(tall ? 'div.mc.tall' : 'div.mc');
     const chips = el('div.mc-chips');
     const add = el('input.mc-add', { type: 'search', placeholder: '＋ 이름으로 더하기', 'aria-label': '받는 사람 더하기' });
@@ -100,8 +101,8 @@ export function composer({ draft, people, reply = null, onSent = () => {}, tall 
                     onclick: () => { draft.to = draft.to.filter(x => personKey(x) !== personKey(p)); paint(); },
                 }, '×'))),
             add);
-        clear(files, draft.files.map(f => el('span.md-file', { title: f.name },
-            fileMark(f.name), ' ', f.name, el('span.muted.small', ` ${sizeText(f.size)}`),
+        clear(files, draft.files.map(f => el('span.md-file', { title: f.note ? `${f.name} (${f.note})` : f.name },
+            fileMark(f.name), ' ', f.name, el('span.muted.small', ` ${sizeText(f.size)}${f.note ? ` · ${f.note}` : ''}`),
             el('button.mc-x', {
                 type: 'button', title: '빼기', 'aria-label': `${f.name} 빼기`,
                 onclick: () => { draft.files = draft.files.filter(x => x.id !== f.id); paint(); },
@@ -154,6 +155,10 @@ export function composer({ draft, people, reply = null, onSent = () => {}, tall 
         clear(fix);
         status.textContent = '쿨메신저로 보내는 중… (쿨메신저 창은 앞으로 나오지 않습니다)';
         try {
+            if (prepare) {
+                await prepare(draft);
+                paint();
+            }
             const r = await api.post('/api/messenger/send', {
                 people: draft.to.map(p => ({ label: p.label, dept: p.dept })), reply_to: reply ? reply.id : null,
                 title: draft.title, body: draft.body, files: draft.files.map(f => f.id),

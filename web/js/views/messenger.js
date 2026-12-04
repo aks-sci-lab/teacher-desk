@@ -16,9 +16,8 @@ import { bindDropZone } from '../filedrag.js';
 import { setPicked } from '../picks.js';
 import { listWins } from '../docwin.js';
 import { msgDock } from '../msgdock.js';
-import { openDocument } from './fileview.js';
 import { floatNote } from '../floatnote.js';
-import { dragAttach } from '../attachdrag.js';
+import { attachChip, recFor, setupAttach, prepareFiles, MAX_FILES } from './msgattach.js';
 
 const TWO_COLUMNS_BELOW = 1600;   // 화면 너비가 이보다 좁으면 2칸 (15.6인치 노트북 125~150% = 2칸, 24인치 = 3칸, REVAMP Q5)
 const ONE_COLUMN_BELOW = 700;     // 이보다 좁으면(왼쪽 💬 칸) 한 칸: 목록 ↔ 쪽지
@@ -62,7 +61,6 @@ function startWrite(people) {
 
 // 0.6.136 업무 폴더 파일을 쓰던 쪽지에 붙임 (문서 창 위 아이콘·파일 탐색기 파일을 끌어 놓기, 아래 줄 [✉ 쪽지로 보내기]).
 // 서버가 보낼 파일 꾸러미(data/cool_outbox)에 복사해 [📎 파일 붙이기]로 올린 파일과 똑같이 [보내기]에 실림. 붙인 파일은 ✓ 체크를 풂.
-const MAX_FILES = 20;   // 서버 _upload_paths 와 같게
 async function attachWorkFiles(draft, files) {
     let added = 0;
     for (const f of files || []) {
@@ -278,7 +276,7 @@ async function renderDetail(box) {
     // 메신저 모양: 위는 받은 쪽지, 아래는 바로 답장 쓰는 칸 (선생님 2026-12-04 "메신저 웹앱 안에서 메신저 형태로")
     const write = canReply ? composer({
         draft: draftFor(`reply:${id}`), people: state.people,
-        reply: { id, title: it.title, sender: m.who.name },
+        reply: { id, title: it.title, sender: m.who.name }, prepare: prepareFiles,
         onSent: guarded(async () => { state.replied.add(id); await loadMemos(); render(); }),
     }) : null;
     if (write) bindDropZone(write.node, { acceptDesk: true, acceptOs: false, multiple: true, onDeskFiles: files => attachWorkFiles(draftFor(`reply:${id}`), files) });
@@ -294,9 +292,9 @@ async function renderDetail(box) {
             el('div.md-body', body.trim()),
             // 0.6.134 선생님 "첨부파일은 있는 그대로 표시": 글로 풀지 않고 파일 이름 그대로 (AI 요약도 하지 않음)
             names.length ? el('div.md-files', el('strong.small', `📎 첨부 ${names.length}개`),
-                el('div.md-chips', names.map(n => attachChip(n, got.find(f => f.name === n), it))),
+                el('div.md-chips', names.map(n => attachChip(n, recFor(got, n), it, canReply ? m.who.name : ''))),
                 el('p.small.muted.md-files-tip', it.source === 'cool'
-                    ? '첨부를 끌어 [📂 폴더에서 찾기] 창의 폴더에 놓으면 그 폴더에 저장됩니다 (아직 안 받은 첨부는 쿨메신저가 받아 옴). 받아 둔 첨부는 누르면 문서 창.'
+                    ? '누르면 떠 있는 문서 창으로 열립니다 (안 받은 첨부는 쿨메신저가 받아 옴). 창 위 [↩ 이 파일 붙여 답장]으로 고친 파일을 붙여 답장하고, 끌어서 [📂 폴더에서 찾기] 창의 폴더에 놓으면 그 폴더에 저장.'
                     : '받아 둔 첨부는 누르면 떠 있는 문서 창으로 열립니다.')) : null,
             el('div.md-actions',
                 state.box === 'cool' && who.length ? el('button.btn', {
@@ -311,22 +309,6 @@ async function renderDetail(box) {
                     : el('button.btn.ok', { title: '할 일·답장할 쪽지에서 뺍니다', onclick: guarded(async () => { await api.patch(`/api/items/${id}`, { status: 'done' }); toast('끝낸 쪽지로 옮겼습니다.'); await loadMemos(); render(); }) }, '✓ 끝냄')),
             who.length > 1 ? el('p.small.muted', `같은 이름이 ${who.length}명 있어 [✉ 새 쪽지]는 첫 사람(${who[0].dept})으로 씁니다. 다른 분이면 왼쪽 조직도에서 두 번 눌러 주세요.`) : null),
         write?.node);
-}
-
-// 받은 첨부 한 개: 업무 데스크가 받아 업무 폴더로 옮겨 둔 파일이면 누르면 떠 있는 문서 창 (파일 탐색기 [열기]와 같음)
-// 0.6.145 받은 쪽지 첨부는 끌어서 파일 탐색기 폴더에 놓으면 그 폴더에 저장 (attachdrag.js)
-const workRel = rec => rec?.exists && rec.where && !/^([A-Za-z]:|[\\/])/.test(rec.where) ? rec.where : '';
-function attachChip(name, rec, it) {
-    const rel = workRel(rec);
-    const canSave = it.source === 'cool';
-    const drag = node => (canSave ? dragAttach(node, { item: it.id, name, received: !!rec?.exists }) : node);
-    const saveTip = canSave ? ' · 끌어서 폴더에 놓으면 그 폴더에 저장' : '';
-    if (!rel) return drag(el('span.md-file', { title: (rec?.where ? `받아 둔 곳: ${rec.where}` : '아직 받지 않은 첨부') + saveTip },
-        fileMark(name), ' ', name, rec?.where ? el('span.muted.small', ' · 받음') : null));
-    const ext = (name.match(/\.[^.]+$/) || [''])[0].toLowerCase();
-    return drag(el('button.md-file.open', { type: 'button', title: `열기 — 업무 폴더 ${rel}${saveTip}`,
-        onclick: guarded(() => { pop.classList.add('behind'); return openDocument({ path: rel, name, ext }, { winMode: 'right' }); }) },
-        fileMark(name), ' ', name, el('span.muted.small', ' · 열기')));
 }
 
 // '✉ 새 쪽지' 쓰기 칸 (사람 두 번 누르기·[✉ 쓰기]·[✉ 새 쪽지])
@@ -426,6 +408,19 @@ export async function showMemo(it, { reply = false } = {}) {
     root.querySelector('.mm-row.on')?.scrollIntoView({ block: 'nearest' });
     if (reply) setTimeout(() => detailEl()?.querySelector('.mc-body')?.focus(), 400);
 }
+
+// 0.6.146 문서 창 [↩ 이 파일 붙여 답장] 뒤: 그 쪽지 창(답장 칸)을 앞으로, 답장 칸에 커서 (msgattach.js)
+async function openReply(memo) {
+    if (state.pick === memo.id && !state.writing && detailEl()) redrawDetail();
+    else await openMemoNote({ id: memo.id, source: 'cool', status: memo.status });
+    pop.classList.remove('behind');
+    setTimeout(() => detailEl()?.querySelector('.mc-body')?.focus(), 80);
+}
+setupAttach({
+    draftFor, openReply,
+    beforeOpen: () => pop.classList.add('behind'),
+    onFetched: id => { if (state.detail?.id === id) { state.detail = null; if (detailEl()) redrawDetail(); } },
+});
 
 // 💬 띠의 책갈피(보낸 사람)를 누르면: 칸은 접힌 채 그 쪽지만 작은 쪽지 창으로 (크게 보는 중이면 큰 화면에서)
 export async function openMemoNote(it) {
