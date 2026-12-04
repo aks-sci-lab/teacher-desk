@@ -1,4 +1,4 @@
-import { readTab, combine, sendTab, loadSettings, rememberPick, MODE_NAMES } from './capture.js';
+import { readTab, combine, sendTab, loadSettings, rememberPick, resultMessage, MODE_NAMES } from './capture.js';
 import { isNeisTarget, isPractice, sendForms, fillNow, diagnoseTab } from './neis.js';
 
 const $ = id => document.getElementById(id);
@@ -13,7 +13,7 @@ const say = (text, cls = 'muted') => { $('status').textContent = text; $('status
 async function send(tab, pickPath = null) {
     try {
         const r = await sendTab(tab.id, { pickPath });
-        say(r.duplicate ? '이미 수신함에 있는 내용입니다' : `보냈습니다 (${r.chars}자 · 일정 ${r.events}건, 마감 ${r.deadlines}건)`, 'ok');
+        say(resultMessage(r), 'ok');
     } catch (e) {
         say('보내지 못했습니다: ' + e.message, 'bad');
     }
@@ -35,7 +35,7 @@ async function load() {
     try {
         const c = combine(frames, s);
         chosenPaths = c.paths;
-        say(`지금 방식으로 보낼 글 ${c.text.length}자${c.selected ? ' (고른 글)' : ''}`);
+        say(c.rows ? `고른 공문 ${c.rows.length}건을 보냅니다 (한 건씩 수신함에 들어감)` : `지금 방식으로 보낼 글 ${c.text.length}자${c.selected ? ' (고른 글)' : ''}`);
     } catch (e) {
         say(e.message, 'bad');
     }
