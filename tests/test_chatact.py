@@ -183,6 +183,21 @@ class ChatApiTests(unittest.TestCase):
         self.req("DELETE", "/api/ai/chat/log")
         self.assertEqual(self.req("GET", "/api/ai/chat/log")[1]["convs"], [])
 
+    def test_chat_log_by_menu(self):
+        """0.6.142 메뉴별 대화: 메뉴마다 따로 목록·지우기, menu '' 는 일반 대화."""
+        self.env.config.values["ai_chat_save"] = True
+        self.req("DELETE", "/api/ai/chat/log")
+        self.req("POST", "/api/ai/chat/log", {"conv": "msg1", "q": "쪽지 요약", "a": "답", "menu": "messenger"})
+        self.req("POST", "/api/ai/chat/log", {"conv": "exam1", "q": "채점 기준", "a": "답", "menu": "exam"})
+        self.req("POST", "/api/ai/chat/log", {"conv": "gen1", "q": "엑셀 질문", "a": "답", "menu": ""})
+        r = self.req("GET", "/api/ai/chat/log?menu=messenger")[1]
+        self.assertEqual((r["conv"], [c["conv"] for c in r["convs"]]), ("msg1", ["msg1"]))
+        self.assertEqual(self.req("GET", "/api/ai/chat/log?menu=general")[1]["conv"], "gen1")
+        self.assertEqual(len(self.req("GET", "/api/ai/chat/log")[1]["convs"]), 3)   # 전체
+        self.req("DELETE", "/api/ai/chat/log?menu=exam")
+        self.assertEqual({c["menu"] for c in self.req("GET", "/api/ai/chat/log")[1]["convs"]}, {"messenger", ""})
+        self.req("DELETE", "/api/ai/chat/log")
+
     def test_general_question_gets_history(self):
         with patch("desk.providers.ask", return_value="답") as m:
             status, _ = self.req("POST", "/api/ai/question", {"provider": "local", "question": "그럼 내일은?",
