@@ -20,10 +20,9 @@ class UiCssTests(unittest.TestCase):
             block = CSS[CSS.index(sel):].split("}", 1)[0]
             self.assertNotRegex(block, r"font-size:\s*\d+px")
 
-    def test_brief_event_title_gets_full_row(self):
-        self.assertRegex(CSS, r"\.cards \.ev, \.brief-grid \.ev \{[^}]*flex-wrap: wrap")
-        self.assertRegex(CSS, r"\.cards \.ev > a[^{]*\.brief-grid \.ev > span:last-child \{[^}]*flex: 1 1 100%")
-        self.assertRegex(CSS, r"\.brief-grid \.ev\.movable > \.to-todo \{ position: absolute")
+    def test_calendar_card_event_title_gets_full_row(self):
+        self.assertRegex(CSS, r"\.cards \.ev \{[^}]*flex-wrap: wrap")
+        self.assertRegex(CSS, r"\.cards \.ev\.movable > \.to-todo \{ position: absolute")
 
     def test_activity_bar_scrolls_instead_of_overflowing(self):   # 0.5.68
         self.assertRegex(CSS, r"#activity-top \{[^}]*overflow-y: auto")
@@ -43,16 +42,18 @@ class UiCssTests(unittest.TestCase):
         self.assertIn("tgError", body)
         self.assertIn("사용 안 함", body)
 
-    def test_brief_uses_two_columns_and_compact_todo_rows(self):   # 0.5.70
-        self.assertRegex(CSS, r"\.brief-grid:not\(\.one-col\) \{ grid-template-columns: minmax\(0, 3fr\) minmax\(0, 2fr\)")
+    def test_brief_three_columns(self):   # 0.6.113 선생님 "브리핑 정보가 파편화되어 있어" → 안A 세 칸
+        brief = (WEB / "css" / "brief.css").read_text(encoding="utf-8")
+        self.assertIn('href="/css/brief.css"', (WEB / "index.html").read_text(encoding="utf-8"))
+        self.assertRegex(brief, r"\.brief3 \{ display: grid; grid-template-columns: minmax\(0, [\d.]+fr\) minmax\(0, [\d.]+fr\) minmax\(0, [\d.]+fr\)")
+        self.assertRegex(brief, r"@media \(max-width: 1100px\) \{ \.brief3 \{ grid-template-columns: minmax\(0, 1fr\)")   # 좁으면 한 칸씩
+        self.assertIn(".today-card", brief)   # 오늘 칸을 가장 눈에 띄게
         self.assertRegex(CSS, r"\.todo-list li\.todo \{ display: grid;")          # 체크칸·날짜·제목 줄 맞춤
-        self.assertRegex(CSS, r"\.todo-list li\.todo > \.ai-txt \{[^}]*-webkit-line-clamp: 2")
-        self.assertRegex(CSS, r"\.brief-right > \.new-card:not\(\.empty-card\) \{ flex: 1 1 0")  # 새 자료는 카드 안 스크롤
         js = (WEB / "js" / "views" / "today.js").read_text(encoding="utf-8")
-        self.assertIn("div.brief-left", js)
-        self.assertIn("div.brief-right", js)
-        self.assertIn("function emptyStrip", js)                                       # 빈 카드는 작은 한 줄로
-
+        self.assertIn("div.brief3", js)
+        self.assertIn("arrange(", js)   # 어느 칸에 둘지는 today-merge.js 한 곳에서
+        for f in ("today.js", "today-todo.js", "today-ai.js", "today-merge.js"):
+            self.assertLess(len((WEB / "js" / "views" / f).read_text(encoding="utf-8").splitlines()), 600, f)
 
 if __name__ == "__main__":
     unittest.main()

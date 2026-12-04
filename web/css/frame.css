@@ -190,14 +190,9 @@ input:focus, select:focus, textarea:focus, button:focus-visible { outline: 2px s
 .badge { border-radius: 7px; font-weight: 600; }
 .list li:hover, .card .list li:hover { background: #f5f8fe; }
 
-/* 브리핑 머리: 날짜를 크게, 숫자 칸은 흰 카드 */
+/* 브리핑 머리: 날짜를 크게 (칸 배치는 brief.css) */
 .brief-head { margin-bottom: 10px; gap: 10px 20px; }
 .brief-head h1 { font-size: 1.9em; font-weight: 800; letter-spacing: -0.02em; }
-.brief-stats { gap: 10px; }
-.brief-stats .stat { padding: 6px 14px; border-radius: 12px; background: var(--surface); border: 0; box-shadow: var(--shadow-card); font-size: var(--t-sm); }
-.brief-stats .stat b { font-size: 1.5em; font-weight: 800; color: var(--ink); }
-.brief-stats .stat.bad { background: var(--danger-soft); }
-.brief-stats .stat.bad b { color: var(--danger); }
 
 /* ---------- 오른쪽 AI 채팅창: 고정하면 오른쪽 칸, 아니면 오른쪽 끝 띠에서 밀려나옴 (desk.css) ---------- */
 #app:not(.dock-float) #dock { background: var(--surface); border-left: 1px solid var(--line); }

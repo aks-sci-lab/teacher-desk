@@ -1,0 +1,117 @@
+/* ---------- 📋 브리핑 세 칸 (0.6.113, 선생님 "브리핑 정보가 파편화되어 있어" → 안A) ----------
+   오늘(시간순, 가장 눈에 띄게) | 할 일 + 다가오는 일정 | 받은 자료 + AI 한 줄.
+   15.6인치 노트북(FHD 150% = 폭 1280)에서도 세 칸, 좁으면(<1100px) 한 칸씩 쌓음. 한 일은 한 칸에만(today-merge.js). */
+.brief-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-bottom: 12px; }
+.brief-head h1 { margin: 0 4px 0 0; font-size: 1.75em; }
+.brief-head .spacer { flex: 1; }
+.now-pill { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 2px; border: 0; border-radius: 12px; padding: 6px 14px; background: var(--surface); box-shadow: var(--shadow-card); font: inherit; font-size: var(--t-sm); color: var(--ink); cursor: pointer; }
+.now-pill b { color: var(--accent); font-weight: 700; }
+.now-pill:hover { background: var(--accent-soft); }
+.status-chip { display: inline-flex; align-items: center; gap: 6px; }
+.status-chip .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--ok); }
+.status-chip .dot.bad { background: var(--danger); }
+
+.brief3 { display: grid; grid-template-columns: minmax(0, 0.95fr) minmax(0, 1.15fr) minmax(0, 1fr); gap: 12px; align-items: start; }
+.b3-col { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.b3-col > .card { margin: 0; padding: 12px 14px; }
+@media (max-width: 1100px) { .brief3 { grid-template-columns: minmax(0, 1fr); } }
+.brief3 .card h3 { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+.brief3 .card-side { margin-left: auto; font-size: var(--t-sm); font-weight: 400; color: var(--muted); }
+.brief3 .tag { display: inline-block; margin-left: 6px; padding: 0 6px; border-radius: 6px; background: var(--surface-2); color: var(--muted); font-size: var(--t-xs); font-weight: 700; vertical-align: 1px; white-space: nowrap; }
+.brief3 .tag.acc { background: var(--accent); color: #fff; }
+.brief3 .tag.ai { background: var(--accent-soft); color: var(--accent); }
+.brief3 .tag.early, .brief3 .tag.out { background: var(--warn-soft); color: var(--warn); }
+.brief3 a { color: inherit; text-decoration: none; }
+.brief3 a:hover { text-decoration: underline; }
+
+/* 오늘 칸: 파란 띠로 가장 눈에 띄게 (선생님 "오늘 할 일이 눈에 잘 안 띄어서 못 봤어") */
+.brief3 .today-card { box-shadow: inset 0 4px 0 var(--accent), var(--shadow-card); }
+.brief3 .today-card > h3 { font-size: 1.25em; }
+.must-list { list-style: none; margin: 0 0 8px; padding: 8px 10px; border-radius: 10px; background: var(--danger-soft); display: grid; gap: 4px; }
+.must-row { display: flex; align-items: center; gap: 8px; font-weight: 700; }
+.must-row input { flex: none; margin: 0; width: 16px; height: 16px; }
+.must-row .ai-txt { flex: 1 1 auto; min-width: 0; display: block; }
+.must-tag { flex: none; padding: 0 7px; border-radius: 6px; background: var(--danger); color: #fff; font-size: var(--t-xs); }
+.must-row .td-when { min-width: 0; }
+.tl { list-style: none; margin: 0; padding: 0; }
+.tl-row { display: grid; grid-template-columns: 3.2em 12px minmax(0, 1fr) auto; align-items: baseline; gap: 6px; padding: 5px 6px; margin: 0 -6px; border-radius: 8px; cursor: pointer; }
+.tl-row:hover { background: #f5f8fe; }
+.tl-at { color: var(--muted); font-size: var(--t-sm); font-variant-numeric: tabular-nums; }
+.tl-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--line-strong); align-self: center; }
+.tl-row.lesson .tl-dot { background: var(--accent); }
+.tl-row.pass .tl-dot { background: var(--warn); }
+.tl-row.ai .tl-dot { background: var(--accent); opacity: .5; }
+.tl-row.ev-meeting .tl-dot { background: var(--c-meeting); }
+.tl-row.ev-training .tl-dot { background: var(--c-training); }
+.tl-row.ev-event .tl-dot { background: var(--c-event); }
+.tl-row.ev-deadline .tl-dot { background: var(--c-deadline); }
+.tl-row.ev-class .tl-dot { background: var(--c-class); }
+.tl-row.ev-school .tl-dot { background: var(--c-school); }
+.tl-body { min-width: 0; overflow-wrap: anywhere; }
+.tl-body .badge { margin-left: 6px; }
+.tl-row.ev .tl-body, .tl-row.ai .tl-body { font-weight: 600; }   /* 남은 일정은 굵게 */
+.tl-row.past { opacity: .5; }
+.tl-row.past .tl-body { font-weight: 400; }
+.tl-row.cur, .tl-row.next { background: var(--accent-soft); }
+.tl-row > .to-todo { align-self: center; }
+.tl-now { position: relative; height: 0; margin: 12px 0 8px; border-top: 2px solid var(--danger); list-style: none; }
+.tl-now span { position: absolute; left: 0; top: -0.8em; padding: 0 7px; border-radius: 8px; background: var(--danger); color: #fff; font-size: var(--t-xs); font-weight: 700; line-height: 1.5; }
+.tl-allday { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: baseline; margin-top: 6px; padding-top: 6px; border-top: 1px dashed var(--line); font-size: var(--t-sm); }
+.allday-ev .badge { margin-left: 4px; }
+.tl-class { display: flex; flex-wrap: wrap; gap: 2px 12px; margin-top: 6px; padding-top: 6px; border-top: 1px dashed var(--line); font-size: var(--t-sm); color: var(--muted); cursor: pointer; }
+.tl-class b { color: var(--ink); font-weight: 600; }
+
+/* 할 일 칸: 내 목록 + 다가오는 마감·AI 할 일을 같은 줄 모양으로 */
+.brief3 .todo-list li.todo { grid-template-columns: 14px 22px 7.6em minmax(0, 1fr) auto auto auto auto; align-items: center; padding: 5px 0; }
+.brief3 .todo-list li.todo > .td-when { grid-column: 3; padding-right: 6px; }
+.brief3 .todo-list li.todo > input[type=checkbox] { margin-top: 0; align-self: center; }
+.brief3 .todo-list li.todo > .ai-txt { -webkit-line-clamp: 1; }
+.brief3 .todo-list li.todo.sys > .ai-txt a { color: var(--ink); }
+.brief3 .todo-list li.todo.sys .todo-grip { opacity: .2; }
+.brief3 .todo-from.ai { background: var(--accent-soft); color: var(--accent); }
+.td-when { display: inline-flex; align-items: center; gap: 4px; font-size: var(--t-sm); font-weight: 700; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.td-when.over, .td-when.today { color: var(--danger); }
+.ai-dday.bad { background: var(--danger); color: #fff; text-decoration: none; }
+.brief3 .todo-add input { width: 100%; }
+
+/* 다가오는 일정 */
+.up { list-style: none; margin: 0; padding: 0; }
+.up-row { display: flex; align-items: baseline; gap: 8px; padding: 5px 0; border-top: 1px solid var(--line); }
+.up-row:first-child { border-top: 0; }
+.up-when { flex: none; min-width: 7.6em; font-size: var(--t-sm); color: var(--muted); font-variant-numeric: tabular-nums; }
+.up-row > a { min-width: 0; }
+.up-row > .to-todo, .up-row > .ai-x { margin-left: auto; }
+
+/* 받은 자료 칸 */
+.inb { list-style: none; margin: 0; padding: 0; }
+.inb-row { padding: 6px 8px; margin: 0 -8px; border-radius: 8px; border-top: 1px solid var(--line); cursor: pointer; }
+.inb-row:first-child { border-top: 0; }
+.inb-row:hover { background: #f5f8fe; }
+.inb-top { display: flex; align-items: center; gap: 6px; }
+.inb-title { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.inb-at { flex: none; font-size: var(--t-sm); color: var(--muted); font-variant-numeric: tabular-nums; }
+.inb-row > .to-todo { position: absolute; right: 8px; top: 6px; }
+.inb-row.movable:hover .inb-at { visibility: hidden; }
+.src { flex: none; padding: 0 5px; border-radius: 5px; border: 1px solid #bfd3f6; color: var(--accent); font-size: var(--t-xs); font-weight: 700; }
+.src.src-edufine { border-color: #d8c8f3; color: var(--c-meeting); }
+.inb-line { display: flex; align-items: baseline; gap: 4px; margin-top: 1px; font-size: var(--t-sm); color: var(--muted); }
+.inb-line b { color: var(--accent); }
+.inb-row .where { margin-left: auto; flex: none; color: var(--accent); font-size: var(--t-sm); font-weight: 600; }
+.inb-notes { margin-top: 8px; padding-top: 6px; border-top: 1px dashed var(--line); font-size: var(--t-sm); }
+.inb-notes .sub-head { font-weight: 700; margin-bottom: 2px; }
+.inb-notes ul { list-style: none; margin: 0; padding: 0; }
+.inb-note { display: flex; align-items: baseline; gap: 6px; padding: 3px 0; }
+.inb-note > .ai-x { margin-left: auto; }
+.brief-ai { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line); font-size: var(--t-sm); color: var(--muted); }
+.brief-ai .spacer { flex: 1; }
+.brief-ai .bad { color: var(--danger); }
+.brief-ai b { color: var(--accent); }
+.ai-run { display: inline-flex; align-items: center; gap: 6px; color: var(--accent); font-weight: 600; }
+.brief3 .ai-x { opacity: .35; }
+.brief3 li:hover > .ai-x, .brief3 .inb-row:hover .ai-x { opacity: 1; }
+
+/* [요약 ⋯] 팝업 */
+.brief-pop { position: absolute; z-index: 50; min-width: 230px; padding: 6px; border-radius: 12px; background: var(--surface); border: 1px solid var(--line); box-shadow: 0 8px 24px rgba(16, 24, 40, .14); display: grid; gap: 2px; font-size: var(--t-sm); }
+.brief-pop button { border: 0; background: none; text-align: left; padding: 7px 10px; border-radius: 8px; font: inherit; color: var(--ink); cursor: pointer; }
+.brief-pop button:hover { background: var(--accent-soft); }
+.brief-pop p { margin: 4px 10px; color: var(--muted); font-size: var(--t-xs); }

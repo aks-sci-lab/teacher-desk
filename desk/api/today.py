@@ -21,6 +21,11 @@ def get_today(app, q, body):
         summary = r.pop("ai_summary")
         r["ai_line"] = ai.summary_line(summary) if show_ai else ""
     s["since_visit"] = {**v, "items": rows}
+    # 0.6.113 브리핑 '새로 받은 자료' 칸: 자료마다 AI 한 줄 (본문은 화면에 안 쓰므로 보내지 않음)
+    for it in s["new_items"]:
+        summary = it.pop("ai_summary", None)
+        it.pop("body", None)
+        it["ai_line"] = ai.summary_line(summary) if show_ai and summary else ""
     s["classroom"] = classroom.brief(app.db)   # 오늘 당번·이번 주 청소 (화면에만)
     return s
 
