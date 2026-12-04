@@ -41,3 +41,4 @@ description: 작업을 하나 마칠 때마다 쓰기. 이번 작업 방법이 �
 - `td-hwp-editor` — 한글 편집기(rhwp) 만들기·고치기: 구조·엔진 함수·지난 함정·가짜 문서로 재고 시험 (예전 이름 `td-hwp-engine-test`)
 - `td-coolmsg-analyze` — 쿨메신저 새 버전이 나오면 설치 파일을 읽기만 해서 창·단추 번호·버전을 비교(보고서 `docs/COOLMSG-ANALYSIS-*.md`)
 - `td-ui-check` — 가짜 자료로 앱을 켜고 Playwright 로 화면을 눌러 보고 스크린샷 (예전 `td-ui-playwright-check` 합침)
+- `td-coolmsg-verify` — 쿨메신저가 켜진 학교 PC 에서 중계 기능 검증(받는사람 직접 입력·여러 명 한 통·보내기 키·첨부·관리함, 계획서 `docs/COOLMSG-VERIFY-PLAN.md`, 도구 `cool_verify.py`)
