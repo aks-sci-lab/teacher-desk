@@ -104,6 +104,54 @@ def command(provider, path, model):
     return cmd + (["-m", model] if model else []) + ["-"]
 
 
+def with_images(provider, cmd, prompt, cwd, images):
+    """0.6.120 스캔 PDF 쪽 그림을 CLI 에 함께 넘기기 → (명령, 표준 입력).
+    그림은 빈 임시 폴더(cwd)에만 잠깐 쓰고, 질문이 끝나면 폴더째 지워짐.
+    · Claude Code: 표준 입력을 stream-json 으로 (그림 칸 + 글 칸), 답도 stream-json 의 result 줄에서 꺼냄
+    · Codex: --image 파일 · Gemini: 질문 앞에 @파일 (Gemini CLI 가 그 파일을 읽어 함께 보냄)"""
+    import base64
+    import json
+    if not images:
+        return cmd, prompt
+    files = []
+    for i, data in enumerate(images, 1):
+        name = f"page{i}." + ("png" if ai.image_type(data) == "image/png" else "jpg")
+        with open(os.path.join(cwd, name), "wb") as f:
+            f.write(data)
+        files.append(name)
+    if provider == "claude_cli":
+        i = cmd.index("--output-format")   # '--output-format text' 를 stream-json 으로 바꿈
+        cmd = cmd[:i] + ["--input-format", "stream-json", "--output-format", "stream-json", "--verbose"] + cmd[i + 2:]
+        content = [{"type": "image", "source": {"type": "base64", "media_type": ai.image_type(b),
+                                                "data": base64.b64encode(b).decode()}} for b in images]
+        content.append({"type": "text", "text": prompt})
+        line = {"type": "user", "message": {"role": "user", "content": content}}
+        return cmd, json.dumps(line, ensure_ascii=False) + "\n"
+    if provider == "codex_cli":
+        extra = []
+        for name in files:
+            extra += ["--image", name]
+        return cmd[:2] + extra + cmd[2:], prompt
+    return cmd, "".join(f"@{name}\n" for name in files) + prompt
+
+
+def stream_result(out):
+    """Claude Code stream-json 출력에서 마지막 답(result) 글만."""
+    import json
+    text = ""
+    for ln in out.splitlines():
+        ln = ln.strip()
+        if not ln.startswith("{"):
+            continue
+        try:
+            obj = json.loads(ln)
+        except ValueError:
+            continue
+        if isinstance(obj, dict) and obj.get("type") == "result" and not obj.get("is_error"):
+            text = obj.get("result") if isinstance(obj.get("result"), str) else ""
+    return text
+
+
 def models(provider):
     need(provider)
     return list(PRESETS[provider])
@@ -155,7 +203,7 @@ def _error_summary(err):
     return " / ".join(picked[:2])[:300]
 
 
-def ask(provider, model, question, system, timeout=TIMEOUT):
+def ask(provider, model, question, system, timeout=TIMEOUT, images=()):
     global _last_end, _plain_claude
     path = need(provider)
     cmd = command(provider, path, model)
@@ -172,8 +220,9 @@ def ask(provider, model, question, system, timeout=TIMEOUT):
             time.sleep(rest)
         with applog.timed("ai", "CLI AI 질문", cli=TOOLS[provider][0], model=model or "기본"):
             with tempfile.TemporaryDirectory(prefix="desk-cli-") as cwd:
+                run_cmd, stdin = with_images(provider, cmd, prompt, cwd, images)
                 try:
-                    r = _run(cmd, input=prompt, timeout=timeout, cwd=cwd, env=env)
+                    r = _run(run_cmd, input=stdin, timeout=timeout, cwd=cwd, env=env)
                 except subprocess.TimeoutExpired:
                     raise ai.AIError(f"{label} 의 답이 {max(1, timeout // 60)}분 안에 오지 않아 멈췄습니다.") from None
                 except OSError:
@@ -182,10 +231,12 @@ def ask(provider, model, question, system, timeout=TIMEOUT):
         _last_end = time.monotonic()
         _RUN_LOCK.release()
     out = ANSI.sub("", (r.stdout or "")[:MAX_OUTPUT]).strip()
+    if images and provider == "claude_cli":
+        out = stream_result(r.stdout or "").strip()
     if (provider == "claude_cli" and r.returncode != 0 and not _plain_claude
             and "unknown option" in ((r.stderr or "") + (r.stdout or "")).lower()):
         _plain_claude = True   # 예전 Claude Code: 가벼운 옵션 없이 한 번 더
-        return ask(provider, model, question, system, timeout=timeout)
+        return ask(provider, model, question, system, timeout=timeout, images=images)
     if r.returncode != 0 or not out:
         err = ANSI.sub("", (r.stderr or "") + "\n" + (r.stdout or "")).strip()
         summary = _error_summary(err)
