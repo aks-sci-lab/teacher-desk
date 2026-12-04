@@ -67,6 +67,49 @@ class MessengerApiTests(unittest.TestCase):
         with self.assertRaises(ApiError):
             messenger.messenger_compose(self.app, {}, {"people": []})
 
+    def test_attach_work_file_copies_into_outbox(self):
+        """0.6.136 문서 창 아이콘·파일을 메신저에 끌어 놓기: 색인된 업무 폴더 파일을 보낼 파일 꾸러미에 복사해 번호를 줌.
+        그 번호로 바로 보내짐. 업무 폴더 밖·없는 파일·폴더는 거절."""
+        import tempfile
+        from pathlib import Path
+        from desk import folderdoc
+        messenger.messenger_people_refresh(self.app, {}, {})
+        folderdoc.ensure_schema(self.env.db)
+        with tempfile.TemporaryDirectory() as d:
+            (Path(d) / "평가").mkdir()
+            (Path(d) / "평가/계획.hwp").write_bytes(b"plan")
+            self.env.db.execute("INSERT INTO folder_files(path, folder) VALUES(?, ?)", ("평가/계획.hwp", folderdoc.index_key(d)))
+            self.app.config.update({"folderdoc_folder": d})
+            r = messenger.messenger_attach_work(self.app, {}, {"path": "평가/계획.hwp"})
+            self.assertEqual((r["name"], r["size"], r["path"]), ("계획.hwp", 4, "평가/계획.hwp"))
+            self.assertEqual((messenger._outbox(self.app) / r["id"]).read_bytes(), b"plan")
+            self.assertEqual(messenger._upload_paths(self.app, [r["id"]]), [messenger._outbox(self.app) / r["id"]])
+            sent = messenger.messenger_send(self.app, {}, {"people": [{"label": "(이하늘)2345(2-3, 담임)", "dept": "2학년"}],
+                                                           "body": "자료 보냅니다", "files": [r["id"]]})
+            self.assertIn("보냈", sent["text"])
+            self.assertEqual(self.checks[-1]["files"], ["계획.hwp"])
+            for bad in ("../밖.txt", "평가/없는파일.hwp", "평가", "", None):
+                with self.assertRaises(ApiError):
+                    messenger.messenger_attach_work(self.app, {}, {"path": bad})
+
+    def test_attach_work_file_freshly_saved(self):
+        """0.6.136 한글 편집기로 업무 폴더에 방금 저장해 아직 색인 전인 파일도 붙임. 업무 폴더 밖은 계속 거절."""
+        import tempfile
+        from pathlib import Path
+        from desk import folderdoc
+        folderdoc.ensure_schema(self.env.db)
+        with tempfile.TemporaryDirectory() as root:
+            work = Path(root) / "업무"
+            (work / "평가").mkdir(parents=True)
+            (work / "평가/계획_고침.hwpx").write_bytes(b"x")
+            (Path(root) / "밖.txt").write_bytes(b"x")
+            self.app.config.update({"folderdoc_folder": str(work)})
+            r = messenger.messenger_attach_work(self.app, {}, {"path": "평가/계획_고침.hwpx"})
+            self.assertTrue((messenger._outbox(self.app) / r["id"]).is_file())
+            for bad in ("../밖.txt", "평가/../../밖.txt", str(Path(root) / "밖.txt"), "평가"):
+                with self.assertRaises(ApiError):
+                    messenger.messenger_attach_work(self.app, {}, {"path": bad})
+
     def test_compose_error_says_window_left_open(self):
         messenger.messenger_people_refresh(self.app, {}, {})
         self.ui.fail.add("title")

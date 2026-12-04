@@ -203,7 +203,7 @@ def ai_chat_extract_path(app, q, body):
 
 
 def _menu_param(v):
-    """메뉴 id (0.6.140): 'messenger' 같은 영문 소문자·'-' 만, '' 또는 'general' 은 일반 대화, 없거나 이상하면 None.
+    """메뉴 id (0.6.142): 'messenger' 같은 영문 소문자·'-' 만, '' 또는 'general' 은 일반 대화, 없거나 이상하면 None.
     (주소 뒤 ?menu= 처럼 빈 값은 서버가 버리므로 화면은 일반 대화를 'general' 로 보냄)"""
     if v == "general":
         return ""
@@ -250,7 +250,7 @@ def ai_chat(app, q, body):
             kw["form_meta"] = form_meta
         info = {}
         menu = _menu_param(body.get("menu"))
-        if menu is not None:   # 0.6.140 메뉴별 대화: 다른 메뉴 대화 중 관계있는 것만 골라 붙임
+        if menu is not None:   # 0.6.142 메뉴별 대화: 다른 메뉴 대화 중 관계있는 것만 골라 붙임
             conv = body.get("conv") if isinstance(body.get("conv"), str) else ""
             kw.update(menu=menu, conv=conv if re.fullmatch(r"[A-Za-z0-9_-]{0,40}", conv) else "", info=info)
         text, model, paths = sidechat.ask(app.db, app.config, question, screen, view, history, **kw)

@@ -4,7 +4,8 @@
 import { api } from '../api.js';
 import { icon } from '../icons.js';
 import { el, clear, toast, guarded, download } from '../ui.js';
-import { registerView, openTab, findTab, on, toggleLayoutMode, menuList, setMenuOn, setMenusHidden, moveMenuStep, setMenuLabel, resetMenus } from '../shell.js';
+import { registerView, openTab, findTab, on, menuList, setMenuOn, setMenusHidden, moveMenuStep, setMenuLabel, resetMenus } from '../shell.js';
+import { toggleLayoutMode } from '../layoutmode.js';
 import { store, loadState, saveSettings } from '../store.js';
 import { checkUpdate, startUpdate } from '../update.js';
 import { openTimetable } from './timetable.js';

@@ -9,6 +9,9 @@ import { composer, fileMark, newDraft, PERSON_TYPE, personKey } from './msgcompo
 import { registerView, openTab, on } from '../shell.js';
 import { reportTask } from './inbox.js';
 import { startFormChat } from '../aidock.js';
+import { bindDropZone } from '../filedrag.js';
+import { setPicked } from '../picks.js';
+import { listWins } from '../docwin.js';
 
 const TWO_COLUMNS_BELOW = 1600;   // 화면 너비가 이보다 좁으면 2칸 (15.6인치 노트북 125~150% = 2칸, 24인치 = 3칸, REVAMP Q5)
 const state = {
@@ -48,6 +51,38 @@ function startWrite(people) {
     redrawDetail();   // 왼쪽(사람 목록)은 그대로 두어 더 끌어 놓을 수 있게
 }
 
+// 0.6.136 업무 폴더 파일을 쓰던 쪽지에 붙임 (문서 창 위 아이콘·파일 탐색기 파일을 끌어 놓기, 아래 줄 [✉ 쪽지로 보내기]).
+// 서버가 보낼 파일 꾸러미(data/cool_outbox)에 복사해 [📎 파일 붙이기]로 올린 파일과 똑같이 [보내기]에 실림. 붙인 파일은 ✓ 체크를 풂.
+const MAX_FILES = 20;   // 서버 _upload_paths 와 같게
+async function attachWorkFiles(draft, files) {
+    let added = 0;
+    for (const f of files || []) {
+        if (!f?.path) continue;
+        if (draft.files.some(x => x.path === f.path)) { setPicked(f, false); continue; }
+        if (draft.files.length >= MAX_FILES) { toast(`쪽지 하나에 파일은 ${MAX_FILES}개까지 붙일 수 있어요`, 'error'); break; }
+        try {
+            draft.files.push(await api.post('/api/messenger/attach-work', { path: f.path }));
+            setPicked(f, false);
+            added++;
+        } catch (e) {
+            toast(`${f.name}: ${e.message || e}`, 'error');
+        }
+    }
+    if (added) toast(`📎 파일 ${added}개를 쪽지에 붙였어요`, 'ok', 3000);
+    if (root?.isConnected && root.querySelector('.mcol-detail')) redrawDetail();
+}
+
+// 파일을 메신저(위쪽 💬 메뉴·끄는 동안 뜨는 [✉ 쪽지로 보내기]·사람 이름)에 놓으면: 메신저를 열고 '✉ 새 쪽지' 칸에 붙여 둠.
+// 사람 이름에 놓았으면 그분이 받는 사람. 내용을 쓰고 [보내기]는 선생님이 (선생님 2026-12-04 "드래그해서 메신저에 갖다 두면 메시지 보내기 창").
+export async function writeWithFiles(files, people = []) {
+    const fresh = !root?.isConnected;
+    for (const w of listWins()) if (!w.min) w.minimize();   // 떠 있는 문서 창이 쓰기 칸을 가리지 않게 접어 둠 (아래 줄에서 다시)
+    startWrite(people);
+    openMessenger();
+    if (!fresh) redrawDetail();
+    await attachWorkFiles(draftFor('new'), files);
+}
+
 function redrawDetail() {
     const detail = root?.isConnected && root.querySelector('.mcol-detail');
     if (!detail) return render();
@@ -60,8 +95,8 @@ function matches(p, q) {
 }
 
 function personRow(p) {
-    return el('div.mp-row', {
-        tabIndex: 0, draggable: true, title: `${p.name} — 두 번 누르면 쪽지 쓰기, 쓰는 칸에 끌어 놓으면 받는 사람에 더하기`,
+    const row = el('div.mp-row', {
+        tabIndex: 0, draggable: true, title: `${p.name} — 두 번 누르면 쪽지 쓰기, 쓰는 칸에 끌어 놓으면 받는 사람에 더하기, 파일을 이 이름에 놓으면 이 분께 쪽지`,
         ondblclick: () => startWrite([p]),
         onkeydown: e => { if (e.key === 'Enter') startWrite([p]); },
         ondragstart: e => {
@@ -73,6 +108,9 @@ function personRow(p) {
         el('span.mp-note', p.note || ''),
         p.ext ? el('span.mp-ext', p.ext) : null,
         el('button.btn.small.mp-write', { title: '쪽지 쓰기', onclick: e => { e.stopPropagation(); startWrite([p]); } }, '✉ 쓰기'));
+    // 0.6.136 문서 창 아이콘·파일을 사람 이름에 끌어 놓으면 그 사람에게 새 쪽지 + 파일 붙임
+    bindDropZone(row, { acceptDesk: true, acceptOs: false, multiple: true, onDeskFiles: files => writeWithFiles(files, [p]) });
+    return row;
 }
 
 function recentPeople() {
@@ -229,6 +267,7 @@ async function renderDetail(box) {
         reply: { id, title: it.title, sender: m.who.name },
         onSent: guarded(async () => { state.replied.add(id); await loadMemos(); render(); }),
     }) : null;
+    if (write) bindDropZone(write.node, { acceptDesk: true, acceptOs: false, multiple: true, onDeskFiles: files => attachWorkFiles(draftFor(`reply:${id}`), files) });
     clear(box,
         el('div.mcol-head',
             el('strong', it.who?.name || ''),
@@ -267,13 +306,14 @@ function renderWrite(box) {
         draft, people: state.people, tall: true,
         onSent: guarded(async () => { state.writing = false; await loadMemos(); render(); }),
     });
+    bindDropZone(write.node, { acceptDesk: true, acceptOs: false, multiple: true, onDeskFiles: files => attachWorkFiles(draft, files) });
     clear(box,
         el('div.mcol-head',
             el('strong', '✉ 새 쪽지'),
             el('button.btn.small', { title: '쓰던 글은 남겨 둡니다', onclick: () => { state.writing = false; redrawDetail(); } }, '닫기')),
         el('div.md-scroll.mw-tip', el('p.small.muted',
             '받는 사람·내용·파일을 여기서 다 쓰고 [보내기]를 누르면 쿨메신저가 보냅니다 (쿨메신저 창은 앞으로 나오지 않음). ',
-            '왼쪽 사람을 끌어 놓거나 이름으로 더하고, 파일은 끌어 놓거나 [📎 파일 붙이기].')),
+            '왼쪽 사람을 끌어 놓거나 이름으로 더하고, 파일은 끌어 놓거나 [📎 파일 붙이기]. 문서 창 위 아이콘을 끌어 놓아도 붙습니다.')),
         write.node);
     setTimeout(write.focus, 0);
 }

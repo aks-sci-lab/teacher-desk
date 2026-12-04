@@ -184,7 +184,7 @@ class ChatApiTests(unittest.TestCase):
         self.assertEqual(self.req("GET", "/api/ai/chat/log")[1]["convs"], [])
 
     def test_chat_log_by_menu(self):
-        """0.6.140 메뉴별 대화: 메뉴마다 따로 목록·지우기, menu '' 는 일반 대화."""
+        """0.6.142 메뉴별 대화: 메뉴마다 따로 목록·지우기, menu '' 는 일반 대화."""
         self.env.config.values["ai_chat_save"] = True
         self.req("DELETE", "/api/ai/chat/log")
         self.req("POST", "/api/ai/chat/log", {"conv": "msg1", "q": "쪽지 요약", "a": "답", "menu": "messenger"})

@@ -1,4 +1,4 @@
-// 오른쪽 AI 채팅창의 밀려나오는 창 (0.6.51, 0.6.140 aidock.js 에서 나눔 — 600줄 넘지 않게)
+// 오른쪽 AI 채팅창의 밀려나오는 창 (0.6.51, 0.6.142 aidock.js 에서 나눔 — 600줄 넘지 않게)
 import { el } from './ui.js';
 import { on, getLayout } from './shell.js';
 import { hasFileDrag } from './filedrag.js';

@@ -1,4 +1,4 @@
-"""AI 채팅창 메뉴별 대화·다른 메뉴 대화 골라 붙이기·보내는 양 조절 (0.6.140). 이름은 가짜(김가온·이하늘)."""
+"""AI 채팅창 메뉴별 대화·다른 메뉴 대화 골라 붙이기·보내는 양 조절 (0.6.142). 이름은 가짜(김가온·이하늘)."""
 import sqlite3
 import unittest
 from datetime import date, datetime

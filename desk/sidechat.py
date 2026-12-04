@@ -38,8 +38,8 @@ ATTACH_IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp"}
 CLI_LIMITS = {"screen": 12000, "turns": 10, "turn_chars": 1200, "files": 8,
               "folder_chars": 6000, "shared_chars": 3500, "attach_chars": 16000,
               "history_chars": 7000, "cross_chars": 3000}
-HISTORY_CHARS = 2400    # 0.6.140 앞 대화 전체 글자 예산 (LM Studio 기준, chatctx.compact_history)
-CROSS_CHARS = 1200      # 0.6.140 다른 메뉴 대화에서 골라 붙이는 글자 예산 (chatctx.cross_context)
+HISTORY_CHARS = 2400    # 0.6.142 앞 대화 전체 글자 예산 (LM Studio 기준, chatctx.compact_history)
+CROSS_CHARS = 1200      # 0.6.142 다른 메뉴 대화에서 골라 붙이는 글자 예산 (chatctx.cross_context)
 LOG_KEEP_DAYS = 60
 LOG_KEEP_CONVS = 100
 LOG_TEXT = 8000         # 한 줄(질문·답)에 저장하는 글자 수
@@ -339,7 +339,7 @@ def build_prompt(question, screen="", view="", history=(), today=None, folder=""
     if folder:
         parts.append("[업무 폴더에서 찾은 관련 파일 — 질문과 관계없으면 쓰지 말 것. 이 자료를 쓰면 답 끝에 '참고: 파일 이름']\n"
                      + _clip(folder, lim["folder_chars"] + 200))
-    # 0.6.140 앞 대화는 글자 예산 안에서 (최근 두 번은 넉넉히, 그 앞은 첫 문장만, 넘치면 오래된 것부터 뺌)
+    # 0.6.142 앞 대화는 글자 예산 안에서 (최근 두 번은 넉넉히, 그 앞은 첫 문장만, 넘치면 오래된 것부터 뺌)
     hist_budget, _ = chatctx.budgets(lim, len(screen), len(attached or ""))
     lines = chatctx.compact_history(history, lim["turns"], lim["turn_chars"], hist_budget)
     if lines:
@@ -350,7 +350,7 @@ def build_prompt(question, screen="", view="", history=(), today=None, folder=""
 
 def ask(db, config, question, screen="", view="", history=(), today=None, use_folder=False, shared_convs=(), attachments=(), form_meta=None,
         menu=None, conv="", info=None):
-    """menu 를 주면(0.6.140, ''=일반 대화) 다른 메뉴 대화 중 관계있는 것을 골라 붙이고 info["cross"] 에 무엇을 붙였는지 적음.
+    """menu 를 주면(0.6.142, ''=일반 대화) 다른 메뉴 대화 중 관계있는 것을 골라 붙이고 info["cross"] 에 무엇을 붙였는지 적음.
     화면 글(과 첨부 파일·업무 폴더 관련 파일·공유한 관련 문서 대화·채울 양식)을 곁들인 질문 → (답 글, 쓴 모델 이름, 참고한 파일 경로)."""
     if not isinstance(question, str) or not question.strip() or len(question) > MAX_QUESTION:
         raise ai.AIError(f"질문은 1~{MAX_QUESTION}자로 입력하세요.")
@@ -394,7 +394,7 @@ def ensure_log(db):
         db.execute("ALTER TABLE chat_log ADD COLUMN doc_key TEXT NOT NULL DEFAULT ''")
     if "doc_title" not in cols:
         db.execute("ALTER TABLE chat_log ADD COLUMN doc_title TEXT NOT NULL DEFAULT ''")
-    if "menu" not in cols:   # 0.6.140 메뉴별 대화 ('' = 일반 대화, 예전 대화도 여기로)
+    if "menu" not in cols:   # 0.6.142 메뉴별 대화 ('' = 일반 대화, 예전 대화도 여기로)
         db.execute("ALTER TABLE chat_log ADD COLUMN menu TEXT NOT NULL DEFAULT ''")
     db.execute("CREATE INDEX IF NOT EXISTS chat_log_conv ON chat_log(conv, id)")
     db.execute("CREATE INDEX IF NOT EXISTS chat_log_doc ON chat_log(doc_key, id)")
@@ -427,7 +427,7 @@ def prune(db, now=None):
 
 def conversations(db, limit=30, doc_key=None, menu=None):
     """최근 대화 목록: 첫 질문·마지막 때·몇 번·문서 이름. doc_key 를 주면 그 문서만,
-    doc_key '' 와 menu 를 주면 그 메뉴(''=일반 대화) 대화만 (0.6.140)."""
+    doc_key '' 와 menu 를 주면 그 메뉴(''=일반 대화) 대화만 (0.6.142)."""
     ensure_log(db)
     prune(db)   # 리뷰 반영: 새로 저장하지 않아도 60일 지난 대화는 읽을 때 정리
     if doc_key is None:

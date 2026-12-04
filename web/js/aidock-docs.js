@@ -14,7 +14,7 @@ export function createDocScope({ onOpenConv, onCleared, onStatus }) {
     let shared = [];       // 이 문서에서 [함께 참고] 켠 대화 목록
     let histTab = 'cur';   // 'cur' | 'related' | 'all'
     let expanded = new Set();   // [내용 보기] 펼친 conv id
-    let menu = '';                       // 0.6.140 문서가 아닐 때 지금 메뉴 ('' = 일반 대화)
+    let menu = '';                       // 0.6.142 문서가 아닐 때 지금 메뉴 ('' = 일반 대화)
     let labelOf = m => (m ? m : '일반 대화');
     const curName = () => (doc ? '이 문서' : labelOf(menu) + (menu ? ' 대화' : ''));
     const curQs = () => (doc

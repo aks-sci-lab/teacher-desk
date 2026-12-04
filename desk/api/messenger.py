@@ -4,10 +4,12 @@
   [↻ 새로 읽기]를 누르거나, 하루 지난 목록이면 화면을 열 때 저절로 다시 읽음.
 - 쪽지 쓰기·답장(0.6.134): 메신저 오른쪽 칸에서 다 쓰고 [보내기] → /api/messenger/send 가 쿨메신저 쓰기 창을 뒤에서 채워
   [보내기]까지 (여러 명·첨부·답장 모두, 선생님 결정 '모두 바로 보내기'). /api/messenger/compose 는 창만 열어 두는 옛 길.
+  0.6.136 파일 탐색기·문서 창에서 고른 업무 폴더 파일은 /api/messenger/attach-work 로 보낼 파일 꾸러미에 넣어 쓰기 칸에 붙임.
 - 쪽지 목록은 /api/items?source=cool(받은)·cool_sent(보낸) 를 그대로 씀. 공문·직접 넣은 자료는 '받은 일'.
 """
 
 import re
+from pathlib import Path
 
 from ..server import *  # noqa: F401,F403  공통 도우미(need·api·ApiError 등)
 
@@ -84,6 +86,22 @@ def messenger_people_refresh(app, q, body):
     return messenger_people(app, q, body)
 
 
+def _fresh_work_file(folder, rel):
+    """색인 전 파일 (한글 편집기 [저장] 직후): 업무 폴더 안의 실제 파일일 때만 경로, 아니면 None."""
+    if not folder:
+        return None
+    clean = rel.replace("\\", "/").strip("/")
+    if not clean or ".." in clean.split("/"):
+        return None
+    base = Path(folder).resolve()
+    p = (base / clean).resolve()
+    try:
+        p.relative_to(base)
+    except ValueError:
+        return None
+    return p if p.is_file() else None
+
+
 @api("POST", "/api/messenger/compose")
 def messenger_compose(app, q, body):
     """주소록 사람(들)에게 쿨메신저 쓰기 창을 열어 둠. [보내기]는 선생님이 쿨메신저 창에서."""
@@ -139,6 +157,7 @@ def messenger_show(app, q, body):
 
 OUTBOX = "cool_outbox"       # 보낼 파일을 잠깐 두는 곳 (data/cool_outbox/<번호>/<이름>), 하루 지나면 지움
 OUTBOX_KEEP_HOURS = 24
+WORK_FILE_MAX = 190 * 1024 * 1024   # 업무 폴더 파일 붙이기 한도 (화면 업로드 한도와 같게)
 P_UPLOAD_ID = re.compile(r"^[0-9a-f]{12}/[^/\\]{1,140}$")
 SENT_CHECK = None   # 시험에서 가짜 보낸 쪽지 확인을 끼움 (replyneed.SentCheck 와 같은 before()/after())
 
@@ -177,6 +196,35 @@ def messenger_upload(app, q, body):
     dest.parent.mkdir(parents=True, exist_ok=True)
     dest.write_bytes(raw)
     return {"id": f"{key}/{name}", "name": name, "size": len(raw)}
+
+
+@api("POST", "/api/messenger/attach-work")
+def messenger_attach_work(app, q, body):
+    """업무 폴더 파일 하나를 쪽지에 붙이기 (0.6.136, 문서 창 아이콘·파일을 메신저에 끌어 놓을 때): 업로드와 같은 꾸러미
+    (data/cool_outbox/<번호>/<이름>)에 복사해 번호를 돌려줌. 색인에 있는 파일, 또는 한글 편집기로 방금 업무 폴더에 저장해
+    아직 색인 전인 파일만 받음 (업무 폴더 밖·폴더·.udb 는 안 됨)."""
+    import shutil
+    from .. import coolcompose, filetags
+    rel = text_field(body.get("path"), "붙일 파일", 500, True)
+    folder = app.config["folderdoc_folder"]
+    try:
+        src = Path(filetags.file_path(app.db, folder, rel))
+    except filetags.TagError as e:
+        src = _fresh_work_file(folder, rel)
+        if not src:
+            raise ApiError(400, str(e)) from e
+    need(src.is_file(), "붙일 파일을 찾지 못했습니다")
+    size = src.stat().st_size
+    need(size <= WORK_FILE_MAX, "파일이 너무 큽니다 (190MB 까지)")
+    name = coolcompose.clean_file_name(src.name)
+    need(name and Path(name).suffix.lower() != ".udb", "이 파일은 붙일 수 없습니다")
+    out = _outbox(app)
+    _clean_outbox(out)
+    key = secrets.token_hex(6)
+    dest = out / key / name
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(src, dest)
+    return {"id": f"{key}/{name}", "name": name, "size": size, "path": rel}
 
 
 def _upload_paths(app, ids):

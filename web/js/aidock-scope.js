@@ -1,11 +1,14 @@
-// 오른쪽 AI 채팅창 — 메뉴별 대화 (0.6.140, 선생님 2026-12-04 "채팅창 ai의 컨텍스트는 메뉴마다 분리")
+// 오른쪽 AI 채팅창 — 메뉴별 대화 (0.6.142, 선생님 2026-12-04 "채팅창 ai의 컨텍스트는 메뉴마다 분리")
 // - 브리핑·메신저·평가… 메뉴마다 대화가 따로. 메뉴로 돌아오면 그 대화가 그대로(카드·단추까지) 다시 보임.
 // - 문서 탭이 앞에 있으면 예전처럼 그 문서 대화(aidock-docs.js).
 // - 메뉴와 상관없는 질문은 위 띠의 [일반 대화] 로. 설정·AI 질문 메뉴는 늘 일반 대화.
 // - 다른 메뉴 대화는 단추 없이 서버(desk/chatctx.py)가 질문과 관계있을 때만 골라 붙임.
 import { api } from './api.js';
 import { el, clear } from './ui.js';
-import { activeTabInfo, currentViewId, viewLabel } from './shell.js';
+import { activeTabInfo, menuList } from './shell.js';
+
+const currentViewId = () => document.getElementById('app')?.dataset.view || '';
+const viewLabel = id => menuList().find(m => m.id === id)?.label || '';
 
 const GENERAL_VIEWS = new Set(['', 'ai', 'settings', 'search']);
 

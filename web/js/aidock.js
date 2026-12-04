@@ -1,4 +1,4 @@
-// 오른쪽 AI 채팅창 (0.6.33~0.6.140): 화면·업무 폴더·첨부 파일(엑셀·PDF·한글 등) 참고, 메뉴·문서 단위 대화, 일 시키기 카드.
+// 오른쪽 AI 채팅창 (0.6.33~0.6.142): 화면·업무 폴더·첨부 파일(엑셀·PDF·한글 등) 참고, 메뉴·문서 단위 대화, 일 시키기 카드.
 import { api } from './api.js';
 import { askBrowser } from './browser-ai.js';
 import { el, clear } from './ui.js';
@@ -77,12 +77,14 @@ function visibleText(root) {
     return out.join('\n');
 }
 
-// 지금 보고 있는 화면: 열린 팝업 > 작업 영역의 탭 > 목록 패널
+// 지금 보고 있는 화면: 열린 팝업 > 앞에 있는 떠 있는 문서 창(0.6.136) > 작업 영역의 탭 > 목록 패널
 export function screenText() {
     const popup = [...document.querySelectorAll('.popup-pane')].pop();
+    const win = !popup ? document.querySelector('#dw-layer .dw.focus:not([hidden])') : null;
     const tab = document.querySelector('#tab-list .tab.on');
-    const pane = popup || document.querySelector('#editor .pane.on');
-    let title = popup ? (popup.closest('.modal')?.querySelector('.modal-head h2')?.textContent || '') : (tab?.title || '');
+    const pane = popup || win?.querySelector('.dw-body > *') || document.querySelector('#editor .pane.on');
+    let title = popup ? (popup.closest('.modal')?.querySelector('.modal-head h2')?.textContent || '')
+        : win ? (win.querySelector('.dw-title')?.textContent || '') : (tab?.title || '');
     let text = visibleText(pane);
     if (pane) {
         // 입력 칸에 쓴 글(문서 작성 등)도 함께. 비밀번호·숨은 칸은 뺌
@@ -384,7 +386,7 @@ function build() {
         try {
             let answer, model = '', sources = [], formFill = null, cross = [];
             if (screen) {
-                // 앞 대화는 지금 메뉴 것만. 서버가 글자 예산에 맞춰 줄이고, 다른 메뉴 대화는 관계있을 때만 골라 붙임 (0.6.140)
+                // 앞 대화는 지금 메뉴 것만. 서버가 글자 예산에 맞춰 줄이고, 다른 메뉴 대화는 관계있을 때만 골라 붙임 (0.6.142)
                 const history = turns.filter(t => t.screen).slice(-12).map(({ q, a }) => ({ q, a }));
                 const r = await api.post('/api/ai/chat', { question: text, screen: combinedScreen, view: (docBody ? helper.docName : (shot ? shot.title : '')),
                     history, folder: withFolder.checked, shared_convs: sharedConvs, attachments, form_mode: formMode,
@@ -533,7 +535,7 @@ function build() {
     };
     chatForm.loadExisting();
 
-    // 0.6.140 메뉴·문서가 바뀌면 그 대화로 (aidock-scope.js)
+    // 0.6.142 메뉴·문서가 바뀌면 그 대화로 (aidock-scope.js)
     on('tab', () => menuScope.sync(false));
     on('view', () => menuScope.onView());
 
