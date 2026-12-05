@@ -4,7 +4,7 @@
 // - 앞 대화가 길어 접어 둔 요약도 같은 팝업으로 보여 주고 [요약 지우기].
 import { el, clear } from './ui.js';
 
-const ICON = { memory: '🧠', summary: '🗂', cross: '🔗', news: '📰' };
+const ICON = { memory: '🧠', summary: '🗂', cross: '🔗', news: '📰', relay: '📥' };
 
 export function createRefs({ headOf }) {
     const title = el('b');
@@ -22,7 +22,7 @@ export function createRefs({ headOf }) {
         title.textContent = head;
         sub.textContent = note;
         clear(body, ...sections.map(x => el(`section.dock-refs-sec${x.kind === focus ? '.on' : ''}`,
-            el('h3', `${ICON[x.kind] || '📎'} ${x.label}`, x.note ? el('span', ` · ${x.note}`) : null),
+            el('h3', `${x.icon || ICON[x.kind] || '📎'} ${x.label}`, x.note ? el('span', ` · ${x.note}`) : null),
             el('div.dock-refs-text', x.text))));
         clear(foot, ...footer);
         foot.hidden = !footer.length;
@@ -51,5 +51,5 @@ export function createRefs({ headOf }) {
             el('button.btn.small', { type: 'button', onclick: async () => { if (await onDelete()) close(); } }, '요약 지우기')] : []);
     }
 
-    return { sheet, chips, openSummary, close };
+    return { sheet, chips, openSummary, close, show: open };
 }

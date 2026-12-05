@@ -395,7 +395,7 @@ function build() {
         send.disabled = true;
         status.textContent = '';
         try {
-            let answer, model = '', sources = [], formFill = null, refList = [], remembered = [];
+            let answer, model = '', sources = [], formFill = null, refList = [], remembered = [], extras = [];
             if (screen) {
                 // 앞 대화는 지금 메뉴 것만. 서버가 글자 예산에 맞춰 줄이고, 다른 메뉴 대화는 관계있을 때만 골라 붙임 (0.6.142)
                 const history = turns.filter(t => t.screen).slice(-12).map(({ q, a }) => ({ q, a }));
@@ -410,6 +410,7 @@ function build() {
                 remembered = r.remembered || [];
                 menuScope.setFold(r.summary || null);
                 if (r.folding) menuScope.foldSoon();
+                extras = menuScope.answerExtras(r, text, answer);   // 0.6.156 🔔 다른 메뉴에도 알림 · [↗ ○○ 대화에서 이어 가기]
             } else if (g === 'browser') {
                 answer = await askBrowser(text, { progress: m => { pending.body.textContent = m; } });
             } else {
@@ -433,7 +434,7 @@ function build() {
                 } }, `'${h.label}' 칸에 넣기`);
                 pending.node.append(el('div.hwp-row', put));
             }
-            pending.node.append(...[refs.chips(refList)].filter(Boolean), ...memory.answerNotes(0, remembered));
+            pending.node.append(...[refs.chips(refList)].filter(Boolean), ...memory.answerNotes(0, remembered), ...extras);
             if (sources.length) {
                 pending.node.append(el('div.dock-note', '📁 함께 읽은 업무 폴더 파일'),
                     el('ul.dock-files', sources.map(f => fileRow(f, true))));
@@ -503,6 +504,8 @@ function build() {
         isBusy: () => busy,
         convOf: () => conv,
         openSummary: (s, del) => refs.openSummary(s, del),
+        onStatus: msg => { status.textContent = msg; },
+        show: (...a) => refs.show(...a),
     });
     const historyBtn = el('button.icon-btn', { type: 'button', title: '저장한 대화 보기', 'aria-label': '저장한 대화',
         onclick: () => docScope.toggleHistory(conv) }, '🕘');

@@ -1815,6 +1815,23 @@ body.dock-dragging .dock-mem-btn { outline: 2px dashed var(--accent); outline-of
 .dock-refs-sec h3 span { font-weight: 400; color: var(--muted); }
 .dock-refs-text { white-space: pre-wrap; font-size: var(--t-xs); line-height: 1.5; overflow-wrap: anywhere; }
 .dock-refs-foot { display: flex; gap: 8px; align-items: center; justify-content: space-between; padding: 6px var(--pad) 10px; border-top: 1px solid var(--line); font-size: var(--t-xs); }
+/* 0.6.156 넘겨주기: 말풍선을 끄는 동안 위쪽 메뉴·💬 메신저 띠가 놓을 곳, 받은 쪽 줄, [↗ 이어 가기] (aidock-relay.js) */
+body.dock-dragging button.act[data-view]:not([data-view="settings"]):not([data-view="ai"]):not([data-view="search"]), body.dock-dragging #mdock-rail { outline: 2px dashed var(--accent); outline-offset: -2px; }
+button.act.relay-on, #mdock-rail.relay-on { background: var(--accent-soft); outline-style: solid; }
+.dock-relay { margin: 6px var(--pad) 0; border: 1px solid var(--line); border-left: 3px solid var(--accent); border-radius: 8px; background: var(--surface); padding: 4px 8px; font-size: var(--t-xs); }
+.dock-relay[hidden] { display: none; }
+.dock-relay-head { display: flex; align-items: center; gap: 2px; color: var(--muted); }
+.dock-relay-head b { color: var(--ink); }
+.dock-relay-head .dock-fold-btn { margin-left: auto; }
+.dock-relay-list { list-style: none; margin: 2px 0 0; padding: 0; }
+.dock-relay-list li { display: flex; align-items: center; gap: 4px; border-top: 1px solid var(--line); padding: 2px 0; }
+.dock-relay-open { flex: 1; min-width: 0; display: flex; gap: 6px; align-items: center; border: 0; background: none; padding: 2px 0; font: inherit; text-align: left; cursor: pointer; }
+.dock-relay-open:hover .dock-relay-text { color: var(--accent); }
+.dock-relay-from { flex: none; font-weight: 600; color: var(--accent); white-space: nowrap; }
+.dock-relay-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink); }
+.dock-relay-x { width: 22px; height: 22px; font-size: 11px; flex: none; }
+.dock-continue { border: 1px solid var(--accent); border-radius: 999px; background: var(--accent-soft); color: var(--accent); padding: 2px 10px; font: inherit; font-size: var(--t-xs); font-weight: 600; cursor: pointer; }
+.dock-continue:disabled { opacity: .6; cursor: default; }
 .dock-msg.has-grip { position: relative; }
 .dock-grip { position: absolute; top: 2px; width: 22px; height: 22px; border: 1px solid var(--line-strong); border-radius: 6px; background: var(--surface); color: var(--muted); font-size: 13px; line-height: 18px; padding: 0; cursor: grab; opacity: 0; transition: opacity .12s; }
 .dock-msg.ai > .dock-grip { right: -26px; }

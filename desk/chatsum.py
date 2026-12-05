@@ -224,3 +224,20 @@ def news_context(db, budget, now=None):
         blocks.append(block)
         used += len(block) + 1
     return "\n".join(blocks), len(blocks)
+
+
+def refs(memory, n_mem, summary, cross, used, news, n_news, relay="", n_relay=0):
+    """답 아래 '참고' 칩·팝업 (0.6.154): 이번에 AI 에 같이 보낸 기억·앞 대화 요약·다른 메뉴 대화·메뉴별 소식 (이 PC 화면용)."""
+    out = []
+    if memory:
+        out.append({"kind": "memory", "label": f"기억 {n_mem}", "text": memory})
+    if summary:
+        out.append({"kind": "summary", "label": "앞 대화 요약", "text": summary["text"]})
+    if relay:   # 0.6.156 다른 메뉴에서 넘겨받은 것 (chatrelay)
+        out.append({"kind": "relay", "label": f"넘겨받은 것 {n_relay}", "text": relay})
+    if cross:
+        names = ", ".join(f"{u['label']} 대화 {u['n']}" if u["n"] else f"{u['label']} 요약" for u in used)
+        out.append({"kind": "cross", "label": names or "다른 메뉴 대화", "text": cross})
+    if news:
+        out.append({"kind": "news", "label": f"메뉴별 소식 {n_news}", "text": news})
+    return out
