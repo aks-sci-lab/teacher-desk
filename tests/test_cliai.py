@@ -174,6 +174,19 @@ class CliWorkTests(unittest.TestCase):
         self.assertEqual(ai.local_model(self.env.config), "gemma")
         self.assertEqual(ai.pick_model(self.env.config), "cli:claude_cli:")
 
+    def test_vision_follows_desk_ai_setting(self):
+        """0.6.150: 사진·스캔 읽기는 업무자료 AI 설정을 따름(CLI 면 LM Studio 를 부르지 않음, '이 PC 만' 이면 LM Studio)."""
+        self.env.config.update({"ai_work_provider": "gemini_cli"})
+        model = ai.vision_model(self.env.config)
+        self.assertEqual(model, "cli:gemini_cli:")
+        with patch("desk.cliai.find", return_value="gemini"), patch("desk.cliai._run", return_value=done("옮긴 글")) as run, patch("desk.ai._call") as lm:
+            self.assertEqual(ai.read_image("http://example.com/v1", model, b"\xff\xd8\xffxx", db=self.env.db), "옮긴 글")
+        run.assert_called_once()
+        lm.assert_not_called()
+        self.env.config.update({"ai_work_provider": "local"})
+        self.env.config.values["ai_model"] = "gemma"
+        self.assertEqual(ai.vision_model(self.env.config), "gemma")
+
     def test_item_summary_goes_through_cli(self):
         self.env.config.update({"ai_work_provider": "gemini_cli"})
         it = {"source": "cool", "title": "회의 안내", "id": 1}
