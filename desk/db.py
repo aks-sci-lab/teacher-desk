@@ -270,6 +270,8 @@ CREATE TABLE IF NOT EXISTS eval_seat (
     eval_id TEXT NOT NULL,
     code TEXT NOT NULL,               -- 인증코드
     label TEXT,                       -- 이 코드를 받은 학생(이 PC 에만)
+    serial INTEGER,                   -- 명렬 순서 일련번호(D4, 0.6.157)
+    ai_extra INTEGER DEFAULT 0,       -- 이 학생에게 더 준 AI 질문 수(D4)
     uid TEXT,                         -- 입장한 기기(익명 로그인 번호), 비어 있으면 아직 입장 안 함
     status TEXT,                      -- new · in · writing · submitted
     done INTEGER,
@@ -360,6 +362,10 @@ class DB:
             ids = [r[0] for r in self.conn.execute(
                 "SELECT id FROM todos ORDER BY date IS NULL, date, COALESCE(time, '99'), id")]
             self.conn.executemany("UPDATE todos SET sort = ? WHERE id = ?", [(i, tid) for i, tid in enumerate(ids)])
+        seat_cols = {r[1] for r in self.conn.execute("PRAGMA table_info(eval_seat)")}
+        if seat_cols and "serial" not in seat_cols:   # 0.6.157 수행평가 D4: 명렬 일련번호·더 준 AI 질문
+            self.conn.execute("ALTER TABLE eval_seat ADD COLUMN serial INTEGER")
+            self.conn.execute("ALTER TABLE eval_seat ADD COLUMN ai_extra INTEGER DEFAULT 0")
 
     def refresh_schema(self):
         """자료를 통째로 바꾼 뒤(드라이브에서 받기, 0.5.96): 예전 버전 자료면 새 표·칸을 더함."""

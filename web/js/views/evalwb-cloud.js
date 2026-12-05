@@ -1,11 +1,12 @@
 // 수행평가 작업대 ③ 열기 · ④ 응시 (0.6.144, D3): 평가 올리기(인증코드 자리 만들기) → 학생에게 열기/닫기 → 답 받아 오기.
-// 동작은 서버(desk/api/evalwb.py 의 publish, desk/api/evalcloud.py 의 open·close·pull). 자리표·이름 짝·QR 쪽지는 D4.
+// 동작은 서버(desk/api/evalwb.py 의 publish, desk/api/evalcloud.py 의 open·close). 명렬·QR 쪽지·④ 자리표는 evalwb-seats.js(D4).
 import { api } from '../api.js';
 import { el, toast, guarded, modal } from '../ui.js';
 import { openSettings } from './settings.js';
 import { showView } from '../shell.js';
 import { checkSheet } from './evalwb-sheet.js';
 import { aiStatusLine } from './evalwb-studentai.js';
+import { rosterCard, seatBoard } from './evalwb-seats.js';
 
 const aiState = () => api.get('/api/evalcloud/studentai');
 
@@ -70,35 +71,13 @@ export function openStep(wb) {
             warnBox,
             aiStatusLine(wb.sheet(), e.status, aiState),
             el('p.hint', `학생 주소: ${e.url}`)),
-        el('div.wb-card-box',
-            el('h3', `인증코드 ${wb.cur.seats.length}개`),
-            el('p.small.muted', '학생 한 명에 하나씩 나눠 주세요. 이름과 짝 짓기·QR 쪽지 인쇄는 다음 단계에서 더해져요.'),
-            el('div.wb-codes', wb.cur.seats.map(s => el('span.wb-code', { dataset: { st: s.status }, title: s.entered ? '입장함' : '아직 입장 안 함' }, s.code))),
-            el('button.btn.small', { type: 'button', onclick: () => copy(wb.cur.seats.map(s => s.code).join('\n'), '인증코드를 복사했어요.') }, '인증코드 모두 복사')));
+        rosterCard(wb));
 }
 
-// ④ 응시: 진행 보기·답 받아 오기
+// ④ 응시: 자리표(evalwb-seats.js) — 진행·질문 수·확인할 것, 시간 늘리기·마감·제출 다시 열기·질문 더 주기, 답 받아 오기·엑셀
 export function runStep(wb) {
     const d = wb.cur;
     if (!d.cloud) return needCloud();
-    const e = d.cloud_eval;
-    if (!e) return el('div.wb-card-box', el('h3', '아직 올리지 않은 평가예요'), el('p.small', '③ 열기에서 [☁ 평가 올리기]를 먼저 눌러 주세요.'));
-    const pull = guarded(async () => {
-        const r = await api.post('/api/evalcloud', { action: 'pull', eval_id: e.eval_id });
-        toast(`답 ${r.answers}개·AI 질문 ${r.questions}개를 받아 왔어요.`);
-        await wb.reload();
-    });
-    const LABEL = { new: '입장 전', in: '입장', writing: '쓰는 중', submitted: '제출' };
-    return el('div.wb-open',
-        el('div.wb-card-box',
-            el('div.wb-st', el('span.ecl-st', { dataset: { st: e.status } }, STATUS[e.status] || e.status),
-                el('span.small.muted', `입장 ${e.entered}/${e.seats} · 제출 ${e.submitted}${e.pulled_at ? ` · 받아 온 시각 ${e.pulled_at.slice(5, 16)}` : ''}`)),
-            el('div.row', el('button.btn.primary', { type: 'button', onclick: pull }, '⬇ 답 받아 오기')),
-            aiStatusLine(wb.sheet(), e.status, aiState),
-            el('p.hint', '답은 학생 태블릿이 30초마다 클라우드에 올려요. [답 받아 오기]를 누르면 바뀐 자리만 이 PC 로 받아요(무료 사용량 절약).')),
-        el('div.wb-card-box',
-            el('h3', '자리별 진행'),
-            el('div.wb-seats', d.seats.map(s => el('div.wb-seat', { dataset: { st: s.status } },
-                el('b', s.code), el('span', LABEL[s.status] || s.status), s.total ? el('span.small.muted', `${s.done}/${s.total}`) : null))),
-            el('p.hint', '자리표(학생 이름)·확인할 것 표시는 다음 단계(D4)에서 더해져요. 채점은 ⑤ 채점에서.')));
+    if (!d.cloud_eval) return el('div.wb-card-box', el('h3', '아직 올리지 않은 평가예요'), el('p.small', '③ 열기에서 [☁ 평가 올리기]를 먼저 눌러 주세요.'));
+    return el('div', seatBoard(wb), aiStatusLine(wb.sheet(), d.cloud_eval.status, aiState));
 }

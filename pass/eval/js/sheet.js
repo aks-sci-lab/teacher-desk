@@ -112,12 +112,14 @@ export function normalizeSheet(raw) {
     for (const p of pages) for (const a of p.acts) a.items = a.items.filter((i) => !(i.kind === 'ai' && i.off));
     for (const p of pages) p.acts = p.acts.filter((a) => a.items.length || a.t);
     const aiOn = pages.flatMap((p) => p.acts.flatMap((a) => a.items.filter((i) => i.kind === 'ai')));
+    // aiExtra: 선생님이 자리표에서 이 학생에게 더 준 질문 수(D4, 자리 문서 aiExtra → loader 가 채움). 한도 = ai.n + aiExtra
+    const aiExtra = Number.isFinite(Number(raw.aiExtra)) ? Math.min(50, Math.max(0, Math.round(Number(raw.aiExtra)))) : 0;
     for (const it of aiOn) {
         // 블록마다 같은 값을 붙여 둔다(화면·정리 코드가 그대로 씀). 최소 질문 수는 AI 블록이 하나일 때만 그 블록 기준, 여럿이면 블록마다 1번.
-        Object.assign(it, { limit: ai.n, qMin: ai.qMin, qMax: ai.qMax, minAsk: aiOn.length === 1 ? ai.minAsk : Math.min(1, ai.minAsk), noPaste: ai.guard, noCopy: ai.guard });
+        Object.assign(it, { limit: ai.n + aiExtra, qMin: ai.qMin, qMax: ai.qMax, minAsk: aiOn.length === 1 ? ai.minAsk : Math.min(1, ai.minAsk), noPaste: ai.guard, noCopy: ai.guard });
     }
     if (!pages.some((p) => p.acts.length)) throw new Error('평가에 문항이 없어요.');
-    const sheet = { v: 1, id: str(raw.id), title: str(raw.title, '수행평가'), subject: str(raw.subject), intro: str(raw.intro), rules, ai, pages: pages.filter((p) => p.acts.length) };
+    const sheet = { v: 1, id: str(raw.id), title: str(raw.title, '수행평가'), subject: str(raw.subject), intro: str(raw.intro), rules, ai, aiExtra, pages: pages.filter((p) => p.acts.length) };
     const hasSubmit = sheet.pages.some((p) => p.acts.some((a) => a.items.some((i) => i.kind === 'submit')));
     if (!hasSubmit) {
         const last = sheet.pages[sheet.pages.length - 1];

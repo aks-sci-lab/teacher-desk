@@ -7,6 +7,8 @@ import { mountSheet } from './render.js';
 const app = document.getElementById('app');
 // 주소 # 뒤가 평가 이름: #demo = 미리보기(가짜 평가), 그 밖은 선생님이 올린 평가(클라우드).
 const evalId = decodeURIComponent((location.hash || '').replace(/^#/, '').split('&')[0]).trim();
+// 코드 쪽지 QR 은 #평가&c=인증코드 → 입장 칸에 코드를 미리 채움(D4)
+const qrCode = (((location.hash || '').split('&').find((x) => x.startsWith('c=')) || '').slice(2)).replace(/[^A-Za-z0-9]/g, '').toUpperCase().slice(0, 16);
 const SAVE_DELAY = 600;
 
 function showCode(message) {
@@ -25,6 +27,7 @@ function showCode(message) {
     const btn = h('button', { type: 'submit', class: 'btn primary big' }, '입장하기');
     const form = h('form', { class: 'gate-form', autocomplete: 'off' }, h('label', { for: 'code', class: 'gate-label' }, '인증코드'), input, err, btn);
     input.addEventListener('input', () => { input.value = input.value.toUpperCase(); });
+    if (qrCode && !message) input.value = qrCode;
     form.addEventListener('submit', async (e) => {
         e.preventDefault();
         err.textContent = '';
@@ -115,6 +118,7 @@ async function enter(code) {
         meta: res.meta,
         askAI: res.askAI,
         checkAI: res.checkAI,
+        aiLimit: res.aiLimit,
         submit: res.submit,
         onChange: () => {
             dirty = true;

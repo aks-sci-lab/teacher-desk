@@ -1,0 +1,259 @@
+"""수행평가 D4 — ③ 열기·④ 응시: 명렬 → 인증코드 짝, 자리표(진행·질문 수·확인할 것), 시간 연장·제출 다시 열기·질문 더 주기, 답 모아 보기.
+
+선생님 결정·계획(구현 계획 D4): 반 명렬(엑셀 붙여넣기·우리 반 명단) → 학생마다 인증코드·일련번호, 큰 QR·코드 쪽지 인쇄,
+자리표로 입장·작성 중·제출·질문 수를 실시간으로, 마감·시간 연장·기기 바꿈·제출 다시 열기, 답 모아 엑셀,
+학생별 남은 질문 수·확인할 것 표시, 질문 더 주기(한 명·전체), AI 대기 줄.
+
+- 학생 이름은 이 PC desk.db 의 eval_seat.label 에만(클라우드에는 인증코드만).
+- '확인할 것'(화면 벗어남·붙여넣기 시도·긴 입력)은 참고 표시일 뿐 감점 근거가 아니다.
+- 자리표 새로고침은 자리 목록만 읽는다(학생 수만큼 읽기 1번씩, REFRESH_GAP 초에 한 번) — 무료 사용량 절약.
+  질문 수는 데스크가 답을 달며 남긴 eval_question 에서 센다(클라우드를 다시 읽지 않음).
+"""
+
+import json
+import re
+import time
+from datetime import datetime, timezone
+
+from . import studentai
+from .evalcloud import EvalCloudError, SERVER, Ts, analyze_sheet, iso, make_write
+
+REFRESH_GAP = 20          # 초: 자리표가 클라우드 자리 목록을 다시 읽는 가장 짧은 간격
+MAX_EXTRA = 50            # 한 학생에게 더 줄 수 있는 질문 수
+CHECK_AWAY = 3            # 화면을 이만큼 벗어나면 '확인할 것'
+_last_refresh = {}        # eval_id → 마지막 읽은 시각(초)
+
+
+def parse_roster(text):
+    """붙여 넣은 명렬 글 → [{"no": 번호|None, "name": 이름}]. 한 줄에 한 명(엑셀에서 '번호 이름' 두 칸을 복사해도 됨)."""
+    out, seen = [], set()
+    for line in (text or "").splitlines():
+        cells = [c.strip() for c in re.split(r"\t|,|\s{2,}", line.strip()) if c.strip()]
+        if len(cells) == 1:
+            m = re.match(r"^(\d{1,5})[.)\s]+(.+)$", cells[0])
+            cells = [m.group(1), m.group(2)] if m else cells
+        if not cells or any(c in ("이름", "성명", "학생") for c in cells):   # 빈 줄·머리 줄
+            continue
+        no = next((c for c in cells if re.fullmatch(r"\d{1,5}", c)), None)
+        name = next((c for c in cells if not re.fullmatch(r"\d{1,5}", c)), "")
+        name = re.sub(r"\s+", " ", name)[:30]
+        if not name or (no, name) in seen:
+            continue
+        seen.add((no, name))
+        out.append({"no": int(no) if no else None, "name": name})
+    return out[:120]
+
+
+def label_of(row):
+    return f"{row['no']} {row['name']}" if row.get("no") is not None else row["name"]
+
+
+class Seats:
+    def __init__(self, db, cloud, answerer=None):
+        self.db, self.cloud, self.answerer = db, cloud, answerer
+
+    def _row(self, eval_id):
+        row = self.db.one("SELECT * FROM eval_cloud WHERE eval_id = ? AND status != 'deleted'", (eval_id,))
+        if not row:
+            raise EvalCloudError("아직 올리지 않은 평가예요.", "notfound")
+        return row
+
+    # ---- 명렬 → 인증코드 짝 ----
+    def set_roster(self, eval_id, rows, publish):
+        """rows 순서대로 자리에 이름을 붙인다. 자리가 모자라면 publish(모자란 수) 로 인증코드를 더 만든다.
+        이미 이름이 붙은 자리는 같은 이름이면 그대로 둔다(다시 넣어도 코드가 바뀌지 않게)."""
+        self._row(eval_id)
+        rows = [r for r in rows if isinstance(r, dict) and str(r.get("name") or "").strip()][:120]
+        if not rows:
+            raise EvalCloudError("명렬에서 이름을 찾지 못했어요. 한 줄에 한 명씩 '번호 이름' 으로 넣어 주세요.")
+        seats = self.db.query("SELECT code, label FROM eval_seat WHERE eval_id = ? ORDER BY rowid", (eval_id,))
+        labels = [label_of({"no": r.get("no"), "name": str(r["name"]).strip()[:30]}) for r in rows]
+        by_label = {s["label"]: s["code"] for s in seats if s["label"]}
+        free = [s["code"] for s in seats if not s["label"] or s["label"] not in labels]
+        need = sum(1 for lb in labels if lb not in by_label) - len(free)
+        if need > 0:
+            publish(need)
+            have = {s["code"] for s in seats}
+            free += [s["code"] for s in self.db.query("SELECT code FROM eval_seat WHERE eval_id = ? ORDER BY rowid", (eval_id,))
+                     if s["code"] not in have]
+        with self.db.lock:
+            self.db.execute("UPDATE eval_seat SET label = NULL, serial = NULL WHERE eval_id = ? AND label IS NOT NULL", (eval_id,))
+            for i, lb in enumerate(labels, 1):
+                code = by_label.get(lb) or free.pop(0)
+                self.db.execute("UPDATE eval_seat SET label = ?, serial = ? WHERE eval_id = ? AND code = ?", (lb, i, eval_id, code))
+            self.db.conn.commit()
+        return self.seat_map(eval_id, refresh=False)
+
+    def clear_roster(self, eval_id):
+        with self.db.lock:
+            self.db.execute("UPDATE eval_seat SET label = NULL, serial = NULL WHERE eval_id = ?", (eval_id,))
+            self.db.conn.commit()
+
+    # ---- 자리표 ----
+    def refresh(self, eval_id, force=False):
+        """클라우드 자리 목록만 읽어 이 PC 에 맞춤(REFRESH_GAP 초에 한 번). → 읽었으면 True"""
+        now = time.time()
+        if not force and now - _last_refresh.get(eval_id, 0) < REFRESH_GAP:
+            return False
+        _last_refresh[eval_id] = now
+        with self.db.lock:
+            for s in self.cloud.list(f"evals/{eval_id}/seats"):
+                self.db.execute(
+                    "UPDATE eval_seat SET uid = ?, status = ?, done = ?, total = ?, submitted_at = ?, saved_at = ?, trace = ?, "
+                    "ai_extra = ? WHERE eval_id = ? AND code = ?",
+                    (s.get("uid") or "", s.get("status") or "new", int(s.get("done") or 0), int(s.get("total") or 0),
+                     iso(s.get("submittedAt")), iso(s.get("savedAt")), json.dumps(s.get("trace") or {}, ensure_ascii=False),
+                     int(s.get("aiExtra") or 0), eval_id, s["id"]))
+            self.db.conn.commit()
+        return True
+
+    def seat_map(self, eval_id, refresh=True):
+        row = self._row(eval_id)
+        refreshed = False
+        if refresh and row["status"] == "open" and self.cloud.connected():
+            refreshed = self.refresh(eval_id)
+        try:
+            sheet = json.loads(row["sheet"] or "{}")
+        except ValueError:
+            sheet = {}
+        has_ai = any(it.get("kind") == "ai" and not it.get("off") for it in studentai._items(sheet))
+        ai_n = studentai.settings(sheet)["n"] if has_ai else 0
+        asked = {r["code"]: r["n"] for r in self.db.query(
+            "SELECT code, MAX(n) AS n FROM eval_question WHERE eval_id = ? GROUP BY code", (eval_id,))}
+        out = []
+        for s in self.db.query("SELECT * FROM eval_seat WHERE eval_id = ? ORDER BY serial IS NULL, serial, rowid", (eval_id,)):
+            try:
+                tr = json.loads(s["trace"] or "{}")
+            except ValueError:
+                tr = {}
+            checks = []
+            if (tr.get("away") or 0) >= CHECK_AWAY:
+                checks.append(f"화면 벗어남 {tr['away']}번")
+            if tr.get("pa"):
+                checks.append(f"붙여넣기 시도 {tr['pa']}번")
+            if tr.get("big"):
+                checks.append(f"긴 입력 {tr['big']}번")
+            extra = s["ai_extra"] or 0
+            out.append({"code": s["code"], "label": s["label"] or "", "serial": s["serial"], "status": s["status"] or "new",
+                        "entered": bool(s["uid"]), "done": s["done"] or 0, "total": s["total"] or 0,
+                        "submitted_at": s["submitted_at"] or "", "saved_at": s["saved_at"] or "",
+                        "asked": asked.get(s["code"], 0), "limit": (ai_n + extra) if has_ai else 0, "extra": extra,
+                        "trace": {k: tr.get(k, 0) for k in ("away", "awayMs", "pa", "big")}, "checks": checks})
+        ai = self.answerer.eval_status(eval_id) if self.answerer else {}
+        return {"eval_id": eval_id, "status": row["status"], "closes_at": row["closes_at"], "has_ai": has_ai, "ai_n": ai_n,
+                "seats": out, "ai": ai, "refreshed": refreshed, "url": self.cloud.student_url(eval_id)}
+
+    # ---- 진행 중 고치기 ----
+    def extend(self, eval_id, minutes):
+        """마감을 minutes 분 늘림(이미 지났으면 지금부터). 닫혀 있었으면 다시 엶."""
+        row = self._row(eval_id)
+        if not isinstance(minutes, (int, float)) or not 1 <= minutes <= 600:
+            raise EvalCloudError("늘릴 시간은 1~600분이에요.")
+        now = int(time.time() * 1000)
+        base = now
+        if row["closes_at"] and row["status"] == "open":
+            base = max(now, int(datetime.fromisoformat(row["closes_at"]).replace(tzinfo=timezone.utc).timestamp() * 1000))
+        closes = int(base + minutes * 60_000)
+        self.cloud.commit([make_write(self.cloud._name(f"evals/{eval_id}"), {"status": "open", "closesAt": Ts(closes)}, merge=True)])
+        with self.db.lock:
+            self.db.execute("UPDATE eval_cloud SET status = 'open', closes_at = ? WHERE eval_id = ?",
+                            (datetime.fromtimestamp(closes / 1000, timezone.utc).strftime("%Y-%m-%d %H:%M:%S"), eval_id))
+            self.db.conn.commit()
+        if self.answerer:
+            self.answerer.poke()
+        return self.seat_map(eval_id, refresh=False)
+
+    def _seat(self, eval_id, code):
+        code = (code or "").strip().upper()
+        if not self.db.one("SELECT 1 FROM eval_seat WHERE eval_id = ? AND code = ?", (eval_id, code)):
+            raise EvalCloudError("그 인증코드는 이 평가에 없어요.")
+        return code
+
+    def reopen(self, eval_id, code):
+        """제출한 학생이 다시 쓸 수 있게: 제출 시각을 비우고 '쓰는 중'으로. 학생은 페이지를 새로고침해 같은 코드로 들어오면 이어 씀."""
+        self._row(eval_id)
+        code = self._seat(eval_id, code)
+        self.cloud.commit([make_write(self.cloud._name(f"evals/{eval_id}/seats/{code}"),
+                                      {"status": "writing", "submittedAt": None, "savedAt": SERVER, "updatedAt": SERVER}, merge=True)])
+        with self.db.lock:
+            self.db.execute("UPDATE eval_seat SET status = 'writing', submitted_at = NULL WHERE eval_id = ? AND code = ?", (eval_id, code))
+            self.db.conn.commit()
+
+    def give_questions(self, eval_id, code, k):
+        """AI 질문을 k 번 더 줌. code 가 있으면 그 학생만(자리 aiExtra), 없으면 모두(평가 ai.n)."""
+        row = self._row(eval_id)
+        if not isinstance(k, int) or not 1 <= k <= 20:
+            raise EvalCloudError("더 줄 질문 수는 1~20번이에요.")
+        if code:
+            code = self._seat(eval_id, code)
+            cur = (self.db.one("SELECT ai_extra FROM eval_seat WHERE eval_id = ? AND code = ?", (eval_id, code)) or {}).get("ai_extra") or 0
+            new = min(MAX_EXTRA, cur + k)
+            self.cloud.commit([make_write(self.cloud._name(f"evals/{eval_id}/seats/{code}"), {"aiExtra": new}, merge=True)])
+            with self.db.lock:
+                self.db.execute("UPDATE eval_seat SET ai_extra = ? WHERE eval_id = ? AND code = ?", (new, eval_id, code))
+                self.db.conn.commit()
+            return {"code": code, "extra": new}
+        sheet = json.loads(row["sheet"] or "{}")
+        _, _, lim = analyze_sheet(sheet)
+        if not lim:
+            raise EvalCloudError("이 평가에는 켜진 AI 칸이 없어요.")
+        sheet["ai"] = {**studentai.settings(sheet), "n": min(50, lim["n"] + k)}
+        _, _, lim = analyze_sheet(sheet)
+        sheet_json = json.dumps(sheet, ensure_ascii=False, separators=(",", ":"))
+        self.cloud.commit([make_write(self.cloud._name(f"evals/{eval_id}"), {"ai": lim}, merge=True),
+                           make_write(self.cloud._name(f"evals/{eval_id}/pub/sheet"), {"json": sheet_json})])
+        with self.db.lock:
+            self.db.execute("UPDATE eval_cloud SET sheet = ? WHERE eval_id = ?", (sheet_json, eval_id))
+            self.db.conn.commit()
+        return {"n": lim["n"]}
+
+    # ---- 답 모아 보기(엑셀) ----
+    def answers_table(self, eval_id):
+        """학생마다 한 줄: 일련번호·이름·코드·상태·제출 시각·문항별 답(글로 풀어)·AI 질문 수·확인할 것. 답은 받아 온 것(eval_answer)만."""
+        row = self._row(eval_id)
+        sheet = json.loads(row["sheet"] or "{}")
+        items = [it for it in studentai._items(sheet) if it.get("kind") in ("lines", "choice", "table", "sort", "photo", "draw", "ai")
+                 and not (it.get("kind") == "ai" and it.get("off"))]
+        heads = ["일련번호", "학생", "인증코드", "상태", "제출 시각"] + [f"{i + 1}. {(it.get('ask') or it.get('id'))[:30]}" for i, it in enumerate(items)] + ["AI 질문 수", "확인할 것"]
+        ans = {}
+        for a in self.db.query("SELECT code, item, t FROM eval_answer WHERE eval_id = ?", (eval_id,)):
+            ans.setdefault(a["code"], {})[a["item"]] = a["t"]
+        rows = []
+        for s in self.seat_map(eval_id, refresh=False)["seats"]:
+            cells = [s["serial"] or "", s["label"], s["code"], STATUS_KO.get(s["status"], s["status"]), s["submitted_at"]]
+            for it in items:
+                cells.append(answer_text(it, (ans.get(s["code"]) or {}).get(it["id"])))
+            cells += [s["asked"], " · ".join(s["checks"])]
+            rows.append(cells)
+        return {"title": row["title"], "heads": heads, "rows": rows, "pulled_at": row["pulled_at"] or ""}
+
+
+STATUS_KO = {"new": "입장 전", "in": "입장", "writing": "쓰는 중", "submitted": "제출"}
+
+
+def answer_text(item, raw):
+    """받아 온 답(JSON 글) → 엑셀 한 칸 글."""
+    if raw is None:
+        return ""
+    try:
+        v = json.loads(raw)
+    except (ValueError, TypeError):
+        return ""
+    k = item.get("kind")
+    if k == "lines":
+        return str(v)
+    if k == "choice":
+        opts = item.get("opts") or []
+        return ", ".join(opts[i] if isinstance(i, int) and 0 <= i < len(opts) else str(i) for i in (v or []))
+    if k == "table":
+        return " / ".join(" | ".join(str(c) for c in r) for r in (v or []) if any(str(c).strip() for c in r))
+    if k == "sort":
+        bins, cards = item.get("bins") or [], item.get("cards") or []
+        return ", ".join(f"{cards[i] if i < len(cards) else i}→{bins[b] if 0 <= b < len(bins) else '?'}" for i, b in enumerate(v or []) if isinstance(b, int) and b >= 0)
+    if k == "photo":
+        return f"사진 {len(v or [])}장"
+    if k == "draw":
+        return "그림 있음" if (v or {}).get("strokes") else ""
+    if k == "ai":
+        return " / ".join(m.get("t", "") for m in (v or {}).get("log", []) if m.get("r") == "me")
+    return ""
