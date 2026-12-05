@@ -19,6 +19,7 @@ import { shrinkHwpx, SHRINK_SIDE } from '../hwp/shrink.js';
 import { loadRhwp, scopeSvgIds, pageSlots, readSlot, writeSlot, slotLabel, charProps, paraProps, indentProps, rulerMarks, rulerProps, pxToPt, PARA_UNIT_PER_PT, applyChar, applyPara, hasMerged, TABLE, PIC, HU_PER_CM } from '../hwp/core.js';
 import { toSessionEntry, entryKey, entryToSrc, entryAfterSave, loadSession, saveSession } from '../hwp/session.js';
 import { bindDropZone } from '../filedrag.js';
+import { mountShelf } from './hwpstart.js';
 
 const COLORS = [['#000000', '검정'], ['#c0392b', '빨강'], ['#1f4e79', '파랑'], ['#00875a', '초록'], ['#7f7f7f', '회색']];
 // 사진 파일 → { bytes, ext, w, h, note }. 한글이 읽는 png·jpg·gif·bmp 는 그대로(줄이기를 켰고 큰 것만 jpg 로 줄임), 그 밖(webp 등)은 png 로 바꿈
@@ -228,6 +229,22 @@ export async function openHwpEditor(src) {
 // 빈 문서 (제목·내용 한 줄씩, 한글 글꼴이 든 hwpx — 저장은 만든 문서로)
 export function openBlank() { return openHwpEditor({ blank: true, name: '새 문서.hwpx' }); }
 
+// 0.6.148 문서 작성 메뉴에 들어가면: 이번에 처음이면 새 문서(손대지 않은 새 문서 탭이 있으면 그것), 그 뒤로는 보던 문서 탭
+let startedNew = false;
+export function openDocHome() {
+    restoreHwpTabs({ activate: false });
+    const fresh = [...editors.entries()].find(([, ed]) => ed.src.blank && !ed.dirty && !ed.savedName && !ed.tab.float);
+    if (!startedNew) {
+        startedNew = true;
+        if (fresh && showTabWhere(t => t.id === fresh[0])) return;
+        openBlank();
+        return;
+    }
+    if (lastActiveEditorId && showTabWhere(t => t.id === lastActiveEditorId)) return;
+    if (showTabWhere(t => editors.has(t.id) && !t.float)) return;
+    openBlank();
+}
+
 // [양식에서 시작] (0.6.54 다시 짬, 선생님 "양식 폴더에 없다고만 나와 직관적이지 않음"):
 // 빈 문서·내 PC 파일은 늘, '양식' 폴더(색인 없이 바로 읽음)·업무 폴더의 한글 파일(찾기)·만든 문서. 모두 복사본으로 엶
 // 0.6.55 onPick(f) 을 주면 편집기 대신 그 함수로 (문서 작성 'AI 로 채울 서식' 도 같은 목록에서 고름: 빈 문서·만든 문서는 빼고)
@@ -335,6 +352,7 @@ class Editor {
     get dirty() { return this.rev !== this.savedRev; }
 
     dispose() {
+        this.shelf?.dispose();
         this.stopDrag?.();
         this.stopPicDrag?.();
         clearTimeout(this.autoTimer); clearTimeout(this.staleTimer); clearTimeout(this.listTimer);
@@ -482,6 +500,7 @@ class Editor {
         this.panel = panel;
         clear(this.pane, this.wrap);
         this.place(barPlace(), true);
+        this.shelf = mountShelf(this);   // 0.6.148 쪽 오른쪽 빈 자리: 새로 시작·AI 로 쓰기·문서 목록 (hwpstart.js)
         this.desk.addEventListener('click', e => { if (e.target === this.desk) { this.closeBox(); this.selectPic(null); } });
         // Ctrl+마우스 휠 = 문서만 확대·축소 (브라우저 전체 확대는 막음)
         this.desk.addEventListener('wheel', e => {
@@ -514,6 +533,7 @@ class Editor {
         if (!quiet) try { localStorage.setItem(BAR_KEY, v); } catch { /* 기억 못 해도 됨 */ }
         for (const [p] of PLACES) this.wrap.classList.toggle(p, p === v);
         for (const b of this.panel.querySelectorAll('.hwp-seg button')) b.classList.toggle('on', b.dataset.place === v);
+        this.shelf?.layout();
     }
 
     merged(s) {
