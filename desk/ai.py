@@ -418,6 +418,11 @@ def _note_ttl_refused(base, db):
         db.log("AI 서버가 자동 해제(ttl)를 지원하지 않아 모델이 메모리에 계속 남습니다 (" + key + ")", "warn")
 
 
+def vision_model(config):
+    """0.6.150 사진·스캔 읽기 모델: 처음 정한 데스크 AI 설정(업무자료 AI)을 그대로 따름. LM Studio 는 '이 PC' 로 고른 때만."""
+    return pick_model(config)
+
+
 def ask(base, model, prompt, timeout=TIMEOUT, system=SYSTEM, max_tokens=2500, db=None, images=()):
     """LM Studio 에 요약(또는 텔레그램 질문의 답)을 부탁하고 글만 돌려줌.
     images: 함께 보낼 사진 바이트(jpg·png) — 사진을 읽는 모델(예: Gemma 4)만 (0.6.11 텔레그램 참고자료 사진).
@@ -515,8 +520,9 @@ def image_type(data):
 
 
 def read_image(base, model, data, names=(), db=None, timeout=TIMEOUT, prompt=IMAGE_PROMPT, system=IMAGE_SYSTEM):
-    """사진 속 글을 이 PC 의 AI(LM Studio)로 옮겨 적음. 학생 이름은 답에서 가림. 사진을 못 읽는 모델이면 AIError."""
-    check_local(base)
+    """사진 속 글을 데스크 AI(설정에서 고른 외부 CLI·API 또는 이 PC LM Studio)로 옮겨 적음. 학생 이름은 답에서 가림. 사진을 못 읽는 모델이면 AIError."""
+    if not is_external(model):
+        check_local(base)
     try:
         text = ask(base, model, prompt, timeout=timeout, system=system, max_tokens=3000 if prompt != IMAGE_PROMPT else 1500,
                    db=db, images=[data])
