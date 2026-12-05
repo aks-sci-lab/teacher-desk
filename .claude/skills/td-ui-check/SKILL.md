@@ -77,3 +77,9 @@ await p.getByRole('tab', { name: '🧹 정리 도우미' }).click();
 - **AI 답은 Playwright 로 가짜**: `p.route('**/api/evalwb/ai', r => r.fulfill({ contentType: 'application/json', body: JSON.stringify({ reply, model, sheet }) }))`. 계획서 끌어 놓기는 `p.waitForEvent('filechooser')` 뒤 `.wb-dropzone` 누르고 가짜 `.txt` 를 `setFiles`(글 뽑기 `/api/ai/chat/extract` 는 진짜로 돎). 설정 json 에 `"ai_enabled": true`.
 - **평가 클라우드는 가짜 Firebase 를 따로 켬**: `tests/fake_firebase.py` 의 `FakeFirebase()` 를 스크래치 파이썬으로 띄워 `config_values()` 를 출력 → 앱 config.json 에 합치고(+ `pass_page_url` 가짜 주소) 앱을 켠 뒤 curl 로 `/api/evalcloud {"action":"create",…}`. 그러면 ③ 열기의 올리기·열기·인증코드가 실제로 돎.
 - 끌어서 순서 바꾸기는 `p.mouse.down()` → 몇 단계 `move` → `up()` (8px 넘게 움직여야 끌기).
+
+# 덧붙임: 계획 시안은 실제 앱 위에 덧그리기·AI 채팅창 시험 (0.6.148 기억에서)
+- **계획 단계 시안**: 정적 HTML 을 새로 만들지 말고, 가짜 자료로 실제 앱을 켠 뒤 `p.addStyleTag({content})` + `p.evaluate` 로 새 단추·팝업 DOM 만 덧붙여 찍으면 선생님이 지금 화면과 바로 비교함. 브리핑 가짜 자료는 `/api/today`·`/api/ai/weekly` 를 route 로 돌려줌(전에 쓴 `fake.cjs` 모양: today()·weekly()). 저장한 대화는 `GET /api/ai/chat/log?menu=…` 를 route 로.
+- **AI 채팅창**: `setLayout({ dockPinned: true })`(`/js/shell.js`)로 붙여 두고 `.dock-input textarea` 에 `fill` → `press('Enter')`. AI 답은 `POST /api/ai/chat` 을 route 로 가짜(`{text, model, sources, memory, remembered}`), "기억해 줘"·일 시키기는 서버 규칙이라 진짜로 돎.
+- 말풍선 ⠿ 끌어 놓기는 `locator.dragTo()` 가 HTML5 끌기도 됨(Chromium). 끈 뒤 화면 왼쪽 끝(x≈10)을 누르면 💬 메신저 칸이 열리니 바깥 누르기는 가운데로.
+- 스크래치 `data/` 를 지우는 `rm -rf` 는 막힐 수 있음 → 새 폴더(`ui2/`)로 설정 json 을 하나 더 만들어 켬.

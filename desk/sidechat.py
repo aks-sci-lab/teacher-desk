@@ -15,7 +15,8 @@ import re
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
-from . import ai, chatctx
+from . import ai, chatctx, chatmem
+from .chatform import extract_form_fill, form_context  # noqa: F401  (api/ai.py 가 sidechat.extract_form_fill 로 씀)
 
 MAX_QUESTION = 2000
 MAX_SCREEN = 6000      # 작은 모델도 빨리 읽게 (assist.TOTAL 과 비슷) — LM Studio 기준
@@ -37,7 +38,7 @@ ATTACH_IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp"}
 # CLI(Claude Code·Gemini·Codex)는 긴 글도 빨리 읽으므로 더 많이. 그래도 상한을 둬 이용 한도·시간을 아낌
 CLI_LIMITS = {"screen": 12000, "turns": 10, "turn_chars": 1200, "files": 8,
               "folder_chars": 6000, "shared_chars": 3500, "attach_chars": 16000,
-              "history_chars": 7000, "cross_chars": 3000}
+              "history_chars": 7000, "cross_chars": 3000, "memory_chars": chatmem.BUDGET_CLI}
 HISTORY_CHARS = 2400    # 0.6.142 앞 대화 전체 글자 예산 (LM Studio 기준, chatctx.compact_history)
 CROSS_CHARS = 1200      # 0.6.142 다른 메뉴 대화에서 골라 붙이는 글자 예산 (chatctx.cross_context)
 LOG_KEEP_DAYS = 60
@@ -52,7 +53,7 @@ def limits(config):
         return dict(CLI_LIMITS)
     return {"screen": MAX_SCREEN, "turns": MAX_TURNS, "turn_chars": MAX_TURN_CHARS, "files": FOLDER_FILES,
             "folder_chars": FOLDER_CHARS, "shared_chars": SHARED_CHARS, "attach_chars": ATTACH_CHARS,
-            "history_chars": HISTORY_CHARS, "cross_chars": CROSS_CHARS}
+            "history_chars": HISTORY_CHARS, "cross_chars": CROSS_CHARS, "memory_chars": chatmem.BUDGET_LOCAL}
 
 SYSTEM_CHAT = (
     "너는 한국 중·고등학교 담임 교사의 업무 비서다. 교사가 업무 앱의 한 화면을 보면서 묻는다. "
@@ -252,71 +253,8 @@ def shared_context(db, convs, budget=SHARED_CHARS):
     return "\n\n".join(blocks)
 
 
-FORM_CHAT_GUIDE = """[채울 학교 서식: {name}]
-아래 서식의 칸을 선생님과 대화하며 채우는 중입니다.
-규칙:
-1) [지금 화면]·[첨부 파일]·[업무 폴더 자료]·[앞 대화]·선생님의 답에서 이미 알 수 있는 칸과 아직 모르는 필수 정보를 구별하세요.
-2) 빠진 필수 정보(일시·장소·참석자·안건·예산 등)가 있으면 억지로 지어내지 말고, 번호를 붙여 짧고 친절하게 선생님께 물어보세요(한 번에 핵심만).
-3) 지금 채울 수 있는 칸이 하나라도 있거나 선생님이 정보를 알려 주셨으면, 설명 맨 아래에 반드시 아래 모양으로 칸 값을 정리해 주세요(아직 모르는 칸은 생략):
-[채울 내용]
-F1: 채울 글
-F2: 채울 글
-[/채울 내용]
-4) 칸 번호(F1, F2…)는 아래 목록에 있는 것만 쓰고, 여러 줄이 필요하면 다음 줄을 들여쓰기해 이어 쓰세요.
-
-[서식 칸 목록]
-{slots}"""
-
-_FORM_BLOCK_RE = re.compile(r"\[채울\s*내용\]\s*(.*?)\s*\[/\s*채울\s*내용\]", re.DOTALL)
-
-
-def form_context(form_meta):
-    """올려 둔 학교 서식의 칸 목록을 채팅 프롬프트 블록으로 만듦 (0.6.83)."""
-    from . import formfill
-    if not isinstance(form_meta, dict) or not form_meta.get("fields"):
-        return ""
-    name = _clip(form_meta.get("name") or "학교 서식", 80)
-    slots = formfill.slot_lines(form_meta["fields"])
-    return FORM_CHAT_GUIDE.format(name=name, slots=slots)
-
-
-def extract_form_fill(answer, form_meta):
-    """AI 답에서 [채울 내용] 칸 값을 뽑아 (보여 줄 답 글, form_fill 또는 None) 을 돌려줌."""
-    from . import formfill
-    if not isinstance(form_meta, dict) or not form_meta.get("fields"):
-        return answer, None
-    fields = form_meta["fields"]
-    valid_ids = {x["id"] for x in fields if isinstance(x, dict) and x.get("id")}
-    if not valid_ids:
-        return answer, None
-    raw = answer or ""
-    m = _FORM_BLOCK_RE.search(raw)
-    block = m.group(1) if m else raw
-    values = formfill.parse_answer(block, valid_ids)
-    if not values:
-        return answer, None
-    display = raw
-    if m:
-        stripped = (raw[:m.start()] + raw[m.end():]).strip()
-        if stripped:
-            display = stripped
-        else:
-            display = f"「{form_meta.get('name') or '양식'}」 에 채울 내용을 정리했습니다. 아래 카드에서 확인·수정한 뒤 [양식 파일 만들기]를 눌러 주세요."
-    labels = {x["id"]: x.get("label", "") for x in fields}
-    order = {x["id"]: i for i, x in enumerate(fields)}
-    items = [{"id": k, "label": labels.get(k, k), "text": values[k]}
-             for k in sorted(values, key=lambda k: order.get(k, 9999))]
-    missing = [x.get("label") or x["id"] for x in fields if x["id"] not in values and not (x.get("text") or "").strip()]
-    return display, {
-        "form_name": form_meta.get("name") or "",
-        "values": values,
-        "items": items,
-        "missing": missing,
-    }
-
-
 def build_prompt(question, screen="", view="", history=(), today=None, folder="", lim=None, shared="", attached="", form_meta=None,
-                 cross=""):
+                 cross="", memory=""):
     today = today or date.today()
     lim = lim or {"screen": MAX_SCREEN, "turns": MAX_TURNS, "turn_chars": MAX_TURN_CHARS,
                   "folder_chars": FOLDER_CHARS, "shared_chars": SHARED_CHARS, "attach_chars": ATTACH_CHARS}
@@ -324,6 +262,8 @@ def build_prompt(question, screen="", view="", history=(), today=None, folder=""
     form_block = form_context(form_meta)
     if form_block:
         parts.append(form_block)
+    if memory:   # 0.6.147 모든 메뉴가 같이 쓰는 기억 (chatmem.pick 이 관계있는 것 먼저 골라 줌)
+        parts.append("[기억 — 선생님이 전에 정하거나 알려 준 것. 질문과 관계있을 때만 쓸 것]\n" + _clip(memory, lim.get("memory_chars", 600) + 100))
     screen = _clip(screen, lim["screen"])
     if screen:
         parts.append(f"[지금 화면: {_clip(view, 40) or '업무 데스크'}]\n{screen}")
@@ -351,6 +291,7 @@ def build_prompt(question, screen="", view="", history=(), today=None, folder=""
 def ask(db, config, question, screen="", view="", history=(), today=None, use_folder=False, shared_convs=(), attachments=(), form_meta=None,
         menu=None, conv="", info=None):
     """menu 를 주면(0.6.142, ''=일반 대화) 다른 메뉴 대화 중 관계있는 것을 골라 붙이고 info["cross"] 에 무엇을 붙였는지 적음.
+    0.6.147 기억: 관계있는 기억을 붙이고(info["memory"] = 개수), 대화 저장이 켜져 있으면 답 끝 [기억할 것] 을 저절로 저장(info["remembered"]).
     화면 글(과 첨부 파일·업무 폴더 관련 파일·공유한 관련 문서 대화·채울 양식)을 곁들인 질문 → (답 글, 쓴 모델 이름, 참고한 파일 경로)."""
     if not isinstance(question, str) or not question.strip() or len(question) > MAX_QUESTION:
         raise ai.AIError(f"질문은 1~{MAX_QUESTION}자로 입력하세요.")
@@ -374,13 +315,28 @@ def ask(db, config, question, screen="", view="", history=(), today=None, use_fo
             cross, used = chatctx.cross_context(db, question, menu, conv, cross_budget)
         except Exception:   # 기록을 못 읽어도 채팅은 그대로
             cross, used = "", []
+    try:
+        memory, mem_ids = chatmem.pick(db, question, menu or "", lim.get("memory_chars", chatmem.BUDGET_LOCAL))
+    except Exception:   # 기억을 못 읽어도 채팅은 그대로
+        memory, mem_ids = "", []
+    auto = bool(config.get("ai_chat_save", True))   # 대화 저장을 끄면 AI 가 저절로 기억하지도 않음
     if info is not None:
         info["cross"] = used
-    prompt = ai.mask_names(build_prompt(question, screen, view, history, today, folder, lim,
-                                        shared=shared, attached=attached, form_meta=form_meta, cross=cross), names)
+        info["memory"] = len(mem_ids)
+    prompt = ai.mask_names(build_prompt(question, screen, view, history, today, folder, lim, shared=shared, attached=attached,
+                                        form_meta=form_meta, cross=cross, memory=memory), names)
     model = ai.pick_model(config)
-    text = ai.ask(base, model, prompt, timeout=TIMEOUT, system=SYSTEM_CHAT, max_tokens=1600 if form_meta else 1200, db=db)
-    return ai.unmask_names(text, names), ai.model_label(model), paths
+    text = ai.ask(base, model, prompt, timeout=TIMEOUT, system=SYSTEM_CHAT + (chatmem.GUIDE if auto else ""),
+                  max_tokens=1600 if form_meta else 1200, db=db)
+    text, facts = chatmem.split_answer(ai.unmask_names(text, names))
+    if auto and facts:
+        try:
+            saved = chatmem.save_auto(db, facts, menu or "", conv, names)
+        except Exception:
+            saved = []
+        if info is not None and saved:
+            info["remembered"] = saved
+    return text, ai.model_label(model), paths
 
 
 # ---------------------------------------------------------------- 대화 기록 (0.6.38 · 0.6.66 문서 단위 + 태그 공유, 이 PC 의 desk.db 에만)

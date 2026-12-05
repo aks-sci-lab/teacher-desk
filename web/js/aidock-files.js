@@ -5,6 +5,7 @@
 import { api } from './api.js';
 import { readScannedPdf } from './pdfscan.js';
 import { el, clear } from './ui.js';
+import { emit } from './shell.js';
 import { bindDropZone } from './filedrag.js';
 
 const MAX_FILES = 5;
@@ -198,4 +199,29 @@ export function createChatFiles({ dock, question, onChange, onStatus, onAttach, 
         payload: () => items.filter(x => !x.loading).map(({ name, kind, text }) => ({ name, kind, text })),
         clear: clearAll,
     };
+}
+
+// 업무 폴더 파일 한 줄 + [열기]·[폴더에서 보기] (0.6.37)
+async function openFile(path, select, btn) {
+    try {
+        await api.post('/api/filetags/open', { path, select });
+        if (!select) emit('file-opened', path);
+    } catch (e) {
+        btn.textContent = '⚠';
+        btn.title = e.message || String(e);
+    }
+}
+export function fileRow(f, canOpen = true) {
+    const meta = [f.year ? `${f.year}학년도` : '', f.dir || ''].filter(Boolean).join(' · ');
+    const sum = (f.summary || f.snippet || '').trim();
+    const fallback = f.error ? '내용을 읽지 못한 파일' : '아직 요약이 없습니다';
+    return el('li.dock-file',
+        el('div.dock-file-name', { title: f.path }, f.name || f.path),
+        meta && el('div.dock-file-meta', meta),
+        sum ? el('div.dock-file-sum', sum) : el('div.dock-file-meta', fallback),
+        canOpen && el('div.dock-file-btns',
+            el('button.btn.small', { type: 'button', onclick: e => openFile(f.path, false, e.target) }, '열기'),
+            el('button.btn.small', { type: 'button', onclick: e => openFile(f.path, true, e.target) }, '폴더에서 보기'),
+            /\.hwpx?$/i.test(f.path) && el('button.btn.small', { type: 'button', title: '앱 안 한글 편집기로 열기',
+                onclick: async () => (await import('./views/hwpedit.js')).openHwpEditor({ path: f.path, name: f.name }) }, '✎ 편집기로')));
 }
