@@ -1,0 +1,47 @@
+"""내 자료 관리 서버 길 시험 (0.6.152, 가짜 학생만): 용량·백업 내려받기·되살리기(파일 그대로)·비밀값 지우기."""
+import http.client
+import json
+from urllib.parse import quote
+
+from tests.test_classroom_api import ApiBase
+
+
+class MyDataApiTests(ApiBase):
+    def call(self, method, path, data=None, raw=False):
+        c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=20)
+        h = {"Host": f"127.0.0.1:{self.port}", "X-Desk-Token": self.app.token}
+        if raw:
+            h.update({"Content-Type": "application/octet-stream", "X-Desk-Meta": quote("{}")})
+        c.request(method, path, body=data, headers=h)
+        r = c.getresponse()
+        body = r.read()
+        c.close()
+        return r.status, body, r.getheader("Content-Disposition")
+
+    def test_summary_needs_token_and_counts_students(self):
+        st, r = self.req("GET", "/api/mydata")
+        self.assertEqual(st, 200)
+        self.assertEqual(r["counts"]["학생"], 12)
+
+    def test_backup_download_then_restore_round_trip(self):
+        st, data, disp = self.call("GET", "/api/mydata/backup")
+        self.assertEqual(st, 200)
+        self.assertIn("attachment", disp)
+        self.assertTrue(data.startswith(b"SQLite format 3\x00"))
+        self.env.db.replace_students([{"number": 1, "name": "이하늘"}])
+        st, body, _ = self.call("POST", "/api/mydata/restore", data, raw=True)
+        self.assertEqual(st, 200, body)
+        self.assertEqual(len(self.env.db.query("SELECT 1 FROM students")), 12)
+
+    def test_restore_rejects_junk(self):
+        st, body, _ = self.call("POST", "/api/mydata/restore", b"not a database", raw=True)
+        self.assertEqual(st, 400)
+        self.assertEqual(len(self.env.db.query("SELECT 1 FROM students")), 12)
+
+    def test_clear_secrets(self):
+        self.env.config.set_value("telegram_token", "TEST:TOKEN")
+        st, r = self.req("POST", "/api/mydata/clear-secrets", {})
+        self.assertEqual(st, 200)
+        self.assertEqual(r["cleared"], ["telegram_token"])
+        self.assertEqual(self.env.config["telegram_token"], "")
+        self.assertEqual(self.req("POST", "/api/mydata/clear-secrets", {"keys": "x"})[0], 400)
