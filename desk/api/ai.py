@@ -265,6 +265,10 @@ def ai_chat(app, q, body):
     out = {"text": text, "model": model, "sources": filetags.brief_sources(app.db, paths)}
     if info.get("cross"):
         out["cross"] = info["cross"]
+    if info.get("memory"):   # 0.6.147 관계있는 기억 몇 개를 같이 보냈는지 · AI 가 저절로 남긴 기억
+        out["memory"] = info["memory"]
+    if info.get("remembered"):
+        out["remembered"] = info["remembered"]
     if form_fill:
         out["form_fill"] = form_fill
     return out
@@ -298,8 +302,11 @@ def _chat_bot(app):
 def ai_chat_plan(app, q, body):
     """채팅창 글이 일 시키기('○○에게 쪽지 보내 줘'·'내일 협의회 일정 넣어 줘')면 미리 채운 카드, 읽기 명령이면 바로 답.
     AI 없이 규칙으로, 아무것도 바꾸지 않음 (실행은 카드의 단추 → 원래 화면과 같은 API)."""
-    from .. import chatact
+    from .. import chatact, chatmem
     question = text_field(body.get("question"), "질문", 2000, True)
+    said = chatmem.intent(question)   # 0.6.147 "기억해 줘: …" · "… 잊어 줘" 는 AI 없이 바로
+    if said:
+        return _memory_said(app, said, _menu_param(body.get("menu")) or "")
     item = None
     if body.get("item_id") is not None:
         need(isinstance(body["item_id"], int), "항목 번호가 잘못되었습니다")
@@ -315,6 +322,55 @@ def ai_chat_plan(app, q, body):
     if answer:
         return {"match": True, "answer": answer}
     return {"match": False}
+
+
+def _memory_said(app, said, menu):
+    from .. import chatmem
+    kind, words = said
+    try:
+        if kind == "remember":
+            item, merged = chatmem.add(app.db, words, menu, "me")
+            return {"match": True, "memory": {"action": "remember", "item": item, "merged": merged}}
+        item = chatmem.find(app.db, words)
+        if not item:
+            return {"match": True, "answer": f"'{words}' 와 맞는 기억을 찾지 못했어요. 🧠 단추를 눌러 목록에서 지워 주세요."}
+        chatmem.delete(app.db, item["id"])
+        return {"match": True, "memory": {"action": "forget", "item": item}}
+    except chatmem.MemoError as e:
+        return {"match": True, "answer": str(e)}
+
+
+@api("GET", "/api/ai/memory")
+def ai_memory_list(app, q, body):
+    """0.6.147 모든 메뉴가 같이 쓰는 AI 기억 목록 (이 PC desk.db)."""
+    from .. import chatmem
+    return {"items": chatmem.items(app.db), "max": chatmem.MAX_ITEMS, "auto": bool(app.config["ai_chat_save"])}
+
+
+@api("POST", "/api/ai/memory")
+def ai_memory_change(app, q, body):
+    """기억 더하기(add)·고치기(update)·지우기(delete)·되돌리기(restore). 바꾼 뒤 목록을 돌려줌."""
+    from .. import chatmem
+    action = body.get("action")
+    need(action in ("add", "update", "delete", "restore"), "할 일이 잘못되었습니다")
+    out = {}
+    try:
+        if action == "add":
+            item, merged = chatmem.add(app.db, text_field(body.get("text"), "기억", 2000, True), _menu_param(body.get("menu")) or "", "me")
+            out = {"item": item, "merged": merged}
+        elif action == "update":
+            need(isinstance(body.get("id"), int), "기억 번호가 잘못되었습니다")
+            out = {"item": chatmem.update(app.db, body["id"], text_field(body.get("text"), "기억", 2000, True))}
+        elif action == "delete":
+            need(isinstance(body.get("id"), int), "기억 번호가 잘못되었습니다")
+            out = {"item": chatmem.delete(app.db, body["id"])}
+        else:
+            it = body.get("item") if isinstance(body.get("item"), dict) else {}
+            out = {"item": chatmem.restore(app.db, {"text": text_field(it.get("text"), "기억", 2000, True),
+                                                    "menu": _menu_param(it.get("menu")) or "", "source": it.get("source")})}
+    except chatmem.MemoError as e:
+        raise ApiError(400, str(e)) from e
+    return {**out, "items": chatmem.items(app.db)}
 
 
 @api("POST", "/api/cool/people")
