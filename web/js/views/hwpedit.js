@@ -439,7 +439,10 @@ class Editor {
                     tile('down', '받기', 'Alt+V', () => this.downloadCopy(), { tip: '지금 모양 그대로 내 PC 로 받기' }),
                     tile('open', '불러오기', 'Alt+O', () => pickLocal(), { tip: '내 PC 의 다른 한글 파일 열기' }),
                     this.verBtn = tile('history', '판 기록', '', () => this.versionsPop(this.verBtn), { tip: '저장할 때마다 남은 판 보기·되돌리기' }),
-                    tile('★', '양식으로', '', () => this.saveForm(), { tip: "지금 문서를 업무 폴더 '양식' 폴더에 보관 — 다음부터 [양식에서 시작] 맨 위에 나와요" })),
+                    tile('★', '양식으로', '', () => this.saveForm(), { tip: "지금 문서를 업무 폴더 '양식' 폴더에 보관 — 다음부터 [양식에서 시작] 맨 위에 나와요" }),
+                    // 0.6.147(D3b) 지금 모양 그대로 [평가] 로 — 방식(태블릿·종이) 고르면 AI 가 문항을 블록·채점 기준표로
+                    tile('📤', '수행평가로', '', async () => { const { sendDocToEval } = await import('./exam.js'); sendDocToEval({ name: this.src.name, bytes: this.bytes() }); },
+                        { tip: '이 문서를 수행평가로 보내기 — [평가] 에 새 평가가 열리고, AI 가 문항을 블록과 채점 기준표로 바꿔 오른쪽 AI 채팅창에 보여 줘요' })),
                 el('label.hwp-line.hwp-auto', { title: '고치고 손을 멈추면 10초 뒤(계속 쳐도 1분마다) 저장 — 원본은 그대로' },
                     el('input', { type: 'checkbox', checked: autoOn(), onchange: e => {
                         try { localStorage.setItem(AUTO_KEY, e.target.checked ? 'on' : 'off'); } catch { /* 기억 못 해도 됨 */ }
