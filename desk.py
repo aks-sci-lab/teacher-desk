@@ -99,8 +99,12 @@ def run(args, config, db):
         if latest:
             print(f"새 버전 {latest['version']} 이 있습니다 (지금 {VERSION}). 업데이트 창이 열리고, 끝나면 다시 켜집니다.")
             db.log(f"자동 업데이트 시작: {VERSION} → {latest['version']}")
-            updater.start_update(APP_DIR)
-            return updater.EXIT_UPDATING
+            try:
+                updater.start_update(APP_DIR)
+                return updater.EXIT_UPDATING
+            except (updater.updsig.SignatureError, OSError, ValueError) as e:   # 0.6.158: 서명이 안 맞으면 지금 버전으로 그냥 켬
+                print(f"업데이트하지 않고 지금 버전으로 켭니다: {e}")
+                db.log(f"자동 업데이트 취소: {type(e).__name__}")
         print("최신 버전입니다.")
 
     bot = Bot(db, config)
