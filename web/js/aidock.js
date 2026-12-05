@@ -1,12 +1,13 @@
-// 오른쪽 AI 채팅창 (0.6.33~0.6.142): 화면·업무 폴더·첨부 파일(엑셀·PDF·한글 등) 참고, 메뉴·문서 단위 대화, 일 시키기 카드.
+// 오른쪽 AI 채팅창 (0.6.33~0.6.147): 화면·업무 폴더·첨부 파일(엑셀·PDF·한글 등) 참고, 메뉴·문서 단위 대화, 일 시키기 카드, 🧠 기억(aidock-memo.js).
 import { api } from './api.js';
 import { askBrowser } from './browser-ai.js';
 import { el, clear } from './ui.js';
-import { on, emit, showView, getLayout, setLayout, activeTabInfo } from './shell.js';
+import { on, showView, getLayout, setLayout, activeTabInfo } from './shell.js';
 import { store } from './store.js';
 import { actionCard } from './aidock-actions.js';
 import { createDocScope } from './aidock-docs.js';
-import { createChatFiles } from './aidock-files.js';
+import { createChatFiles, fileRow } from './aidock-files.js';
+import { createMemory } from './aidock-memo.js';
 import { createChatForm } from './aidock-form.js';
 import { createMenuScope } from './aidock-scope.js';
 import { openSettings } from './views/settings.js';
@@ -108,31 +109,6 @@ function remembered(key = SCREEN_KEY) {
 }
 function remember(v, key = SCREEN_KEY) { try { localStorage.setItem(key, v ? '1' : '0'); } catch { /* 저장 못 해도 됨 */ } }
 
-// 업무 폴더 파일 한 줄 + [열기]·[폴더에서 보기] (0.6.37)
-async function openFile(path, select, btn) {
-    try {
-        await api.post('/api/filetags/open', { path, select });
-        if (!select) emit('file-opened', path);
-    } catch (e) {
-        btn.textContent = '⚠';
-        btn.title = e.message || String(e);
-    }
-}
-export function fileRow(f, canOpen = true) {
-    const meta = [f.year ? `${f.year}학년도` : '', f.dir || ''].filter(Boolean).join(' · ');
-    const sum = (f.summary || f.snippet || '').trim();
-    const fallback = f.error ? '내용을 읽지 못한 파일' : '아직 요약이 없습니다';
-    return el('li.dock-file',
-        el('div.dock-file-name', { title: f.path }, f.name || f.path),
-        meta && el('div.dock-file-meta', meta),
-        sum ? el('div.dock-file-sum', sum) : el('div.dock-file-meta', fallback),
-        canOpen && el('div.dock-file-btns',
-            el('button.btn.small', { type: 'button', onclick: e => openFile(f.path, false, e.target) }, '열기'),
-            el('button.btn.small', { type: 'button', onclick: e => openFile(f.path, true, e.target) }, '폴더에서 보기'),
-            /\.hwpx?$/i.test(f.path) && el('button.btn.small', { type: 'button', title: '앱 안 한글 편집기로 열기',
-                onclick: async () => (await import('./views/hwpedit.js')).openHwpEditor({ path: f.path, name: f.name }) }, '✎ 편집기로')));
-}
-
 function build() {
     const dock = $('dock');
     const log = el('div.dock-log', { role: 'log', 'aria-live': 'polite' });
@@ -162,6 +138,8 @@ function build() {
     const status = el('span.dock-status.small.muted', { role: 'status' });
     let chatFiles = null;
     let chatForm = null;
+    const memory = createMemory({ menuOf: () => menuScope?.current().menu || '', onStatus: msg => { status.textContent = msg; },
+        headOf: () => dock.querySelector('.dock-head') });
 
     const generalProvider = () => store.settings.ai_work_provider || store.settings.ai_provider || 'claude_cli';
     const hasActiveDoc = () => !!(helper?.docName && helper?.docText);
@@ -214,6 +192,7 @@ function build() {
         empty.hidden = true;
         const body = el('div.dock-text', text);
         const node = el(`div.dock-msg.${who}`, body, note ? el('div.dock-note', note) : null);
+        if (text) memory.grip(node, () => body.textContent);   // ⠿ 끌어서 🧠 에 놓기 · 누르면 [🧠 기억하기]
         log.append(node);
         log.scrollTop = log.scrollHeight;
         return { node, body };
@@ -248,11 +227,18 @@ function build() {
         let r;
         const tab = activeTabInfo();
         try {
-            r = await api.post('/api/ai/chat/plan', { question: text, item_id: Number.isInteger(tab?.itemId) ? tab.itemId : undefined });
+            r = await api.post('/api/ai/chat/plan', { question: text, item_id: Number.isInteger(tab?.itemId) ? tab.itemId : undefined,
+                menu: menuScope.current().menu });
         } catch { return false; }
         if (!r.match) return false;
         bubble('me', text);
         question.value = '';
+        if (r.memory) {   // 0.6.147 "기억해 줘: …"·"… 잊어 줘"
+            const said = memory.saidText(r.memory);
+            bubble('ai', said).node.append(memory.saidNote(r.memory));
+            saveTurn(text, said, { kind: 'act' });
+            return true;
+        }
         if (r.answer) {
             const m = bubble('ai', r.answer);
             m.node.append(el('div.dock-note', 'AI 없이 이 PC 의 자료로 바로 답했어요'));
@@ -319,7 +305,8 @@ function build() {
                 } }, '칸에 넣기');
                 pending.node.append(el('div.hwp-row', put));
             }
-            pending.node.append(el('div.dock-note', `${r.model ? `${r.model} · ` : ''}AI 답은 틀릴 수 있어요 · 넣은 뒤에도 [되돌리기] 됨`));
+            pending.node.append(...memory.answerNotes(0, r.remembered),
+                el('div.dock-note', `${r.model ? `${r.model} · ` : ''}AI 답은 틀릴 수 있어요 · 넣은 뒤에도 [되돌리기] 됨`));
         } catch (e) {
             pending.node.classList.remove('wait');
             pending.node.classList.add('err');
@@ -406,7 +393,7 @@ function build() {
         send.disabled = true;
         status.textContent = '';
         try {
-            let answer, model = '', sources = [], formFill = null, cross = [];
+            let answer, model = '', sources = [], formFill = null, cross = [], memUsed = 0, remembered = [];
             if (screen) {
                 // 앞 대화는 지금 메뉴 것만. 서버가 글자 예산에 맞춰 줄이고, 다른 메뉴 대화는 관계있을 때만 골라 붙임 (0.6.142)
                 const history = turns.filter(t => t.screen).slice(-12).map(({ q, a }) => ({ q, a }));
@@ -418,6 +405,8 @@ function build() {
                 sources = r.sources || [];
                 formFill = r.form_fill || null;
                 cross = r.cross || [];
+                memUsed = r.memory || 0;
+                remembered = r.remembered || [];
             } else if (g === 'browser') {
                 answer = await askBrowser(text, { progress: m => { pending.body.textContent = m; } });
             } else {
@@ -445,6 +434,7 @@ function build() {
                 pending.node.append(el('div.dock-note', { title: '다른 메뉴에서 나눈 대화 중 이 질문과 관계있는 것만 골라 함께 보냈어요' },
                     `🔗 ${cross.map(c => `${menuScope.labelOf(c.menu)} 대화 ${c.n}개`).join(', ')} 참고`));
             }
+            pending.node.append(...memory.answerNotes(memUsed, remembered));
             if (sources.length) {
                 pending.node.append(el('div.dock-note', '📁 함께 읽은 업무 폴더 파일'),
                     el('ul.dock-files', sources.map(f => fileRow(f, true))));
@@ -537,7 +527,8 @@ function build() {
     log.append(empty);
     clear(dock,
         el('div.dock-inner',
-            el('header.dock-head', el('h2', 'AI 채팅'), el('div.dock-actions', reset, historyBtn, gear, pin, fold)),
+            el('header.dock-head', el('h2', 'AI 채팅'), el('div.dock-actions', reset, memory.button, historyBtn, gear, pin, fold)),
+            memory.sheet,
             menuScope.bar,
             docScope.docBar,
             docScope.shareBox,
