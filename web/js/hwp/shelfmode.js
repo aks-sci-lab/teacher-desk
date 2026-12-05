@@ -1,4 +1,4 @@
-// 문서 작성 오른쪽 '새로 시작' 칸을 펼쳐 둘지 (0.6.148, views/hwpstart.js) — 화면 없이 시험할 수 있게 따로 둠
+// 문서 작성 오른쪽 '새로 시작' 칸을 펼쳐 둘지 (0.6.149, views/hwpstart.js) — 화면 없이 시험할 수 있게 따로 둠
 export const SHELF_W = 268;   // 칸 너비 (css .hwp-shelf 와 같게)
 export const PAGE_W = 830;    // A4 한 쪽(100%) + 여백 — 이만큼 남고도 칸 자리가 있어야 펼침
 

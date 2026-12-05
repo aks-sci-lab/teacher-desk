@@ -229,7 +229,7 @@ export async function openHwpEditor(src) {
 // 빈 문서 (제목·내용 한 줄씩, 한글 글꼴이 든 hwpx — 저장은 만든 문서로)
 export function openBlank() { return openHwpEditor({ blank: true, name: '새 문서.hwpx' }); }
 
-// 0.6.148 문서 작성 메뉴에 들어가면: 이번에 처음이면 새 문서(손대지 않은 새 문서 탭이 있으면 그것), 그 뒤로는 보던 문서 탭
+// 0.6.149 문서 작성 메뉴에 들어가면: 이번에 처음이면 새 문서(손대지 않은 새 문서 탭이 있으면 그것), 그 뒤로는 보던 문서 탭
 let startedNew = false;
 export function openDocHome() {
     restoreHwpTabs({ activate: false });
@@ -500,7 +500,7 @@ class Editor {
         this.panel = panel;
         clear(this.pane, this.wrap);
         this.place(barPlace(), true);
-        this.shelf = mountShelf(this);   // 0.6.148 쪽 오른쪽 빈 자리: 새로 시작·AI 로 쓰기·문서 목록 (hwpstart.js)
+        this.shelf = mountShelf(this);   // 0.6.149 쪽 오른쪽 빈 자리: 새로 시작·AI 로 쓰기·문서 목록 (hwpstart.js)
         this.desk.addEventListener('click', e => { if (e.target === this.desk) { this.closeBox(); this.selectPic(null); } });
         // Ctrl+마우스 휠 = 문서만 확대·축소 (브라우저 전체 확대는 막음)
         this.desk.addEventListener('wheel', e => {

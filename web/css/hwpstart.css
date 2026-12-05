@@ -1,4 +1,4 @@
-/* 📝 문서 작성 오른쪽 '새로 시작' 칸 (0.6.148, web/js/views/hwpstart.js)
+/* 📝 문서 작성 오른쪽 '새로 시작' 칸 (0.6.149, web/js/views/hwpstart.js)
    넉넉하면 격자 셋째 칸으로 늘 펼침(.shelf-docked), 좁으면 오른쪽 위 작은 단추 → 문서 위로 밀려나오는 칸(.drawer) */
 .hwp-wrap.left { grid-template-columns: 272px minmax(0, 1fr) auto; }
 .hwp-wrap.right { grid-template-columns: auto minmax(0, 1fr) 272px; }

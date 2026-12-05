@@ -1,4 +1,4 @@
-// 문서 작성 '새로 시작' 칸(0.6.148) 시험: 24인치는 펼쳐 두고, 노트북 150%·접기는 작은 단추로
+// 문서 작성 '새로 시작' 칸(0.6.149) 시험: 24인치는 펼쳐 두고, 노트북 150%·접기는 작은 단추로
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
