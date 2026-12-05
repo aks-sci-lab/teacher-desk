@@ -15,7 +15,7 @@ import re
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
-from . import ai, chatctx, chatmem
+from . import ai, chatctx, chatmem, chatsum
 from .chatform import extract_form_fill, form_context  # noqa: F401  (api/ai.py 가 sidechat.extract_form_fill 로 씀)
 
 MAX_QUESTION = 2000
@@ -38,7 +38,8 @@ ATTACH_IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp"}
 # CLI(Claude Code·Gemini·Codex)는 긴 글도 빨리 읽으므로 더 많이. 그래도 상한을 둬 이용 한도·시간을 아낌
 CLI_LIMITS = {"screen": 12000, "turns": 10, "turn_chars": 1200, "files": 8,
               "folder_chars": 6000, "shared_chars": 3500, "attach_chars": 16000,
-              "history_chars": 7000, "cross_chars": 3000, "memory_chars": chatmem.BUDGET_CLI}
+              "history_chars": 7000, "cross_chars": 3000, "memory_chars": chatmem.BUDGET_CLI,
+              "summary_chars": chatsum.SUM_CLI, "news_chars": chatsum.NEWS_CLI}
 HISTORY_CHARS = 2400    # 0.6.142 앞 대화 전체 글자 예산 (LM Studio 기준, chatctx.compact_history)
 CROSS_CHARS = 1200      # 0.6.142 다른 메뉴 대화에서 골라 붙이는 글자 예산 (chatctx.cross_context)
 LOG_KEEP_DAYS = 60
@@ -53,7 +54,8 @@ def limits(config):
         return dict(CLI_LIMITS)
     return {"screen": MAX_SCREEN, "turns": MAX_TURNS, "turn_chars": MAX_TURN_CHARS, "files": FOLDER_FILES,
             "folder_chars": FOLDER_CHARS, "shared_chars": SHARED_CHARS, "attach_chars": ATTACH_CHARS,
-            "history_chars": HISTORY_CHARS, "cross_chars": CROSS_CHARS, "memory_chars": chatmem.BUDGET_LOCAL}
+            "history_chars": HISTORY_CHARS, "cross_chars": CROSS_CHARS, "memory_chars": chatmem.BUDGET_LOCAL,
+            "summary_chars": chatsum.SUM_LOCAL, "news_chars": chatsum.NEWS_LOCAL}
 
 SYSTEM_CHAT = (
     "너는 한국 중·고등학교 담임 교사의 업무 비서다. 교사가 업무 앱의 한 화면을 보면서 묻는다. "
@@ -254,7 +256,7 @@ def shared_context(db, convs, budget=SHARED_CHARS):
 
 
 def build_prompt(question, screen="", view="", history=(), today=None, folder="", lim=None, shared="", attached="", form_meta=None,
-                 cross="", memory=""):
+                 cross="", memory="", summary=None, news=""):
     today = today or date.today()
     lim = lim or {"screen": MAX_SCREEN, "turns": MAX_TURNS, "turn_chars": MAX_TURN_CHARS,
                   "folder_chars": FOLDER_CHARS, "shared_chars": SHARED_CHARS, "attach_chars": ATTACH_CHARS}
@@ -276,11 +278,15 @@ def build_prompt(question, screen="", view="", history=(), today=None, folder=""
     if cross:
         parts.append("[다른 메뉴에서 나눈 대화 중 이 질문과 관계있어 보이는 것 — 관계없으면 쓰지 말 것]\n"
                      + _clip(cross, lim.get("cross_chars", CROSS_CHARS) + 100))
+    if news:   # 0.6.154 전체 대화: 메뉴마다 최근 대화 한두 줄 (chatsum.news_context)
+        parts.append("[메뉴별 소식 — 최근 7일 메뉴마다 나눈 대화. 메뉴를 넘나드는 질문에 쓸 것]\n" + _clip(news, lim.get("news_chars", 1200) + 100))
     if folder:
         parts.append("[업무 폴더에서 찾은 관련 파일 — 질문과 관계없으면 쓰지 말 것. 이 자료를 쓰면 답 끝에 '참고: 파일 이름']\n"
                      + _clip(folder, lim["folder_chars"] + 200))
     # 0.6.142 앞 대화는 글자 예산 안에서 (최근 두 번은 넉넉히, 그 앞은 첫 문장만, 넘치면 오래된 것부터 뺌)
     hist_budget, _ = chatctx.budgets(lim, len(screen), len(attached or ""))
+    if summary:   # 0.6.154 넘친 앞 대화를 AI 가 줄여 둔 것 (chatsum.fold)
+        parts.append(f"[앞 대화 요약 — 이 대화의 앞 대화 {summary['folded']}번을 줄인 것]\n" + _clip(summary["text"], lim.get("summary_chars", 500)))
     lines = chatctx.compact_history(history, lim["turns"], lim["turn_chars"], hist_budget)
     if lines:
         parts.append("[앞 대화]\n" + lines)
@@ -307,24 +313,32 @@ def ask(db, config, question, screen="", view="", history=(), today=None, use_fo
                      if use_folder else ("", []))
     shared = shared_context(db, shared_convs, lim.get("shared_chars", SHARED_CHARS)) if shared_convs else ""
     attached = attach_context(attachments, question, lim.get("attach_chars", ATTACH_CHARS)) if attachments else ""
-    cross, used = "", []
+    cross, used, summary, news, n_news = "", [], None, "", 0
+    auto = bool(config.get("ai_chat_save", True))   # 대화 저장을 끄면 AI 가 저절로 기억하지도, 앞 대화를 접지도 않음
     if menu is not None:
-        _, cross_budget = chatctx.budgets(lim, len(screen or ""), len(attached))
+        hist_budget, cross_budget = chatctx.budgets(lim, len(screen or ""), len(attached))
         try:
             ensure_log(db)
-            cross, used = chatctx.cross_context(db, question, menu, conv, cross_budget)
+            if conv and auto:   # 0.6.154 접어 둔 요약이 있으면 요약 + 그 뒤 대화만
+                summary, history = chatsum.history_after(db, conv, history)
+            sums = chatsum.menu_summaries(db, chatctx.named_menus(question, menu))
+            cross, used = chatctx.cross_context(db, question, menu, conv, cross_budget, summaries=sums)
+            if menu == "":   # 전체 대화는 메뉴별 소식을 같이 (화면·첨부가 길면 반)
+                news, n_news = chatsum.news_context(db, lim["news_chars"] * cross_budget // max(1, lim["cross_chars"]))
         except Exception:   # 기록을 못 읽어도 채팅은 그대로
-            cross, used = "", []
+            cross, used, news, n_news = "", [], "", 0
     try:
         memory, mem_ids = chatmem.pick(db, question, menu or "", lim.get("memory_chars", chatmem.BUDGET_LOCAL))
     except Exception:   # 기억을 못 읽어도 채팅은 그대로
         memory, mem_ids = "", []
-    auto = bool(config.get("ai_chat_save", True))   # 대화 저장을 끄면 AI 가 저절로 기억하지도 않음
     if info is not None:
         info["cross"] = used
         info["memory"] = len(mem_ids)
+        info["refs"] = _refs(memory if mem_ids else "", len(mem_ids), summary, cross, used, news, n_news)
+        if summary:
+            info["summary"] = chatsum.brief(summary)
     prompt = ai.mask_names(build_prompt(question, screen, view, history, today, folder, lim, shared=shared, attached=attached,
-                                        form_meta=form_meta, cross=cross, memory=memory), names)
+                                        form_meta=form_meta, cross=cross, memory=memory, summary=summary, news=news), names)
     model = ai.pick_model(config)
     text = ai.ask(base, model, prompt, timeout=TIMEOUT, system=SYSTEM_CHAT + (chatmem.GUIDE if auto else ""),
                   max_tokens=1600 if form_meta else 1200, db=db)
@@ -336,7 +350,26 @@ def ask(db, config, question, screen="", view="", history=(), today=None, use_fo
             saved = []
         if info is not None and saved:
             info["remembered"] = saved
+    if auto and conv and menu is not None and chatsum.overflowing(history, lim, hist_budget):
+        started = chatsum.fold_later(db, config, conv, names)   # 넘친 앞 대화는 답을 보여 준 뒤 뒤에서 요약으로 접음
+        if info is not None and started:
+            info["folding"] = True
     return text, ai.model_label(model), paths
+
+
+def _refs(memory, n_mem, summary, cross, used, news, n_news):
+    """답 아래 '참고' 칩·팝업 (0.6.154): 이번에 AI 에 같이 보낸 기억·앞 대화 요약·다른 메뉴 대화·메뉴별 소식 (이 PC 화면용)."""
+    out = []
+    if memory:
+        out.append({"kind": "memory", "label": f"기억 {n_mem}", "text": memory})
+    if summary:
+        out.append({"kind": "summary", "label": "앞 대화 요약", "text": summary["text"]})
+    if cross:
+        names = ", ".join(f"{u['label']} 대화 {u['n']}" if u["n"] else f"{u['label']} 요약" for u in used)
+        out.append({"kind": "cross", "label": names or "다른 메뉴 대화", "text": cross})
+    if news:
+        out.append({"kind": "news", "label": f"메뉴별 소식 {n_news}", "text": news})
+    return out
 
 
 # ---------------------------------------------------------------- 대화 기록 (0.6.38 · 0.6.66 문서 단위 + 태그 공유, 이 PC 의 desk.db 에만)
@@ -379,6 +412,7 @@ def prune(db, now=None):
     for r in old:
         db.execute("DELETE FROM chat_log WHERE conv = ?", (r["conv"],))
     db.execute("DELETE FROM chat_shares WHERE shared_conv NOT IN (SELECT DISTINCT conv FROM chat_log)")
+    chatsum.tidy(db)   # 지운 대화의 접은 요약도 (0.6.154)
 
 
 def conversations(db, limit=30, doc_key=None, menu=None):
@@ -431,6 +465,7 @@ def clear_log(db, conv=None, doc_key=None, menu=None):
     else:
         db.execute("DELETE FROM chat_log")
         db.execute("DELETE FROM chat_shares")
+    chatsum.tidy(db)
 
 
 def rename_doc(db, old, new):

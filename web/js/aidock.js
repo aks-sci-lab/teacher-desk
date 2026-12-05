@@ -8,6 +8,7 @@ import { actionCard } from './aidock-actions.js';
 import { createDocScope } from './aidock-docs.js';
 import { createChatFiles, fileRow } from './aidock-files.js';
 import { createMemory } from './aidock-memo.js';
+import { createRefs } from './aidock-refs.js';
 import { createChatForm } from './aidock-form.js';
 import { createMenuScope } from './aidock-scope.js';
 import { openSettings } from './views/settings.js';
@@ -140,6 +141,7 @@ function build() {
     let chatForm = null;
     const memory = createMemory({ menuOf: () => menuScope?.current().menu || '', onStatus: msg => { status.textContent = msg; },
         headOf: () => dock.querySelector('.dock-head') });
+    const refs = createRefs({ headOf: () => dock.querySelector('.dock-head') });   // 0.6.154 참고 칩·같이 보낸 것 팝업
 
     const generalProvider = () => store.settings.ai_work_provider || store.settings.ai_provider || 'claude_cli';
     const hasActiveDoc = () => !!(helper?.docName && helper?.docText);
@@ -393,7 +395,7 @@ function build() {
         send.disabled = true;
         status.textContent = '';
         try {
-            let answer, model = '', sources = [], formFill = null, cross = [], memUsed = 0, remembered = [];
+            let answer, model = '', sources = [], formFill = null, refList = [], remembered = [];
             if (screen) {
                 // 앞 대화는 지금 메뉴 것만. 서버가 글자 예산에 맞춰 줄이고, 다른 메뉴 대화는 관계있을 때만 골라 붙임 (0.6.142)
                 const history = turns.filter(t => t.screen).slice(-12).map(({ q, a }) => ({ q, a }));
@@ -404,9 +406,10 @@ function build() {
                 model = r.model;
                 sources = r.sources || [];
                 formFill = r.form_fill || null;
-                cross = r.cross || [];
-                memUsed = r.memory || 0;
+                refList = r.refs || [];   // 0.6.154 같이 보낸 기억·앞 대화 요약·다른 메뉴 대화·메뉴별 소식
                 remembered = r.remembered || [];
+                menuScope.setFold(r.summary || null);
+                if (r.folding) menuScope.foldSoon();
             } else if (g === 'browser') {
                 answer = await askBrowser(text, { progress: m => { pending.body.textContent = m; } });
             } else {
@@ -430,11 +433,7 @@ function build() {
                 } }, `'${h.label}' 칸에 넣기`);
                 pending.node.append(el('div.hwp-row', put));
             }
-            if (cross.length) {
-                pending.node.append(el('div.dock-note', { title: '다른 메뉴에서 나눈 대화 중 이 질문과 관계있는 것만 골라 함께 보냈어요' },
-                    `🔗 ${cross.map(c => `${menuScope.labelOf(c.menu)} 대화 ${c.n}개`).join(', ')} 참고`));
-            }
-            pending.node.append(...memory.answerNotes(memUsed, remembered));
+            pending.node.append(...[refs.chips(refList)].filter(Boolean), ...memory.answerNotes(0, remembered));
             if (sources.length) {
                 pending.node.append(el('div.dock-note', '📁 함께 읽은 업무 폴더 파일'),
                     el('ul.dock-files', sources.map(f => fileRow(f, true))));
@@ -475,12 +474,13 @@ function build() {
     const reset = el('button.icon-btn', { type: 'button', title: '새 대화 (지금 대화는 🕘 기록에 남음)', 'aria-label': '새 대화', onclick: () => {
         setConv(newConv());
         showTurns([]);
+        menuScope?.setFold(null);
         chatFiles.clear();
         status.textContent = '';
     } }, '⟲');
     // 0.6.66 문서 단위 저장 + 겹치는 태그 대화 공유
     docScope = createDocScope({
-        onOpenConv(id, rows) { setConv(id); showTurns(rows); },
+        onOpenConv(id, rows) { setConv(id); showTurns(rows); menuScope?.refreshFold(); },
         onCleared(id, onlyCur) {
             menuScope?.forget(onlyCur ? null : id);
             if (!id || id === conv || onlyCur) { setConv(newConv()); showTurns([]); }
@@ -501,6 +501,8 @@ function build() {
         fresh() { setConv(newConv()); showTurns([]); },
         isEmpty: () => turns.length === 0 && ![...log.childNodes].some(n => n !== empty),
         isBusy: () => busy,
+        convOf: () => conv,
+        openSummary: (s, del) => refs.openSummary(s, del),
     });
     const historyBtn = el('button.icon-btn', { type: 'button', title: '저장한 대화 보기', 'aria-label': '저장한 대화',
         onclick: () => docScope.toggleHistory(conv) }, '🕘');
@@ -529,8 +531,10 @@ function build() {
         el('div.dock-inner',
             el('header.dock-head', el('h2', 'AI 채팅'), el('div.dock-actions', reset, memory.button, historyBtn, gear, pin, fold)),
             memory.sheet,
+            refs.sheet,
             menuScope.bar,
             docScope.docBar,
+            menuScope.extra,
             docScope.shareBox,
             docScope.historyBox,
             chatFiles.dropBanner,
