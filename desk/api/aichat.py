@@ -1,0 +1,44 @@
+"""서버 API: AI 채팅창 넘겨주기 (0.6.156, Claude 프로젝트처럼 3단계) — 동작은 desk/chatrelay.py.
+
+화면은 web/js/aidock-relay.js (말풍선을 위쪽 메뉴·💬 메신저 띠에 끌어 놓기, 받은 쪽 줄, [↗ ○○ 대화에서 이어 가기]).
+desk/server.py 맨 아래에서 불러 길(@api)을 등록합니다.
+"""
+
+from ..server import *  # noqa: F401,F403  공통 도우미(need·api 등)
+from .. import chatrelay
+
+_MENU = r"[a-z-]{1,30}"
+
+
+def _menu(v, required=True):
+    if not required and v in (None, "", "general"):
+        return ""
+    need(isinstance(v, str) and re.fullmatch(_MENU, v), "메뉴 이름이 잘못되었습니다")
+    return v
+
+
+@api("GET", "/api/ai/chat/relay")
+def ai_chat_relay_list(app, q, body):
+    """그 메뉴로 넘겨받은 것 (새것부터, 7일 · 저절로 온 것은 3일)."""
+    return {"items": chatrelay.items(app.db, _menu(q.get("menu")))}
+
+
+@api("POST", "/api/ai/chat/relay")
+def ai_chat_relay_add(app, q, body):
+    """말풍선 끌어 놓기(drag)·[↗ 이어 가기](continue) → 그 메뉴 대화에 '○○ 대화에서 보냄'."""
+    kind = body.get("kind") if body.get("kind") in ("drag", "continue") else "drag"
+    conv = body.get("conv") if isinstance(body.get("conv"), str) and re.fullmatch(r"[A-Za-z0-9_-]{0,40}", body.get("conv")) else ""
+    try:
+        item = chatrelay.add(app.db, _menu(body.get("to")), _menu(body.get("from"), False), kind,
+                             text_field(body.get("q"), "질문", 4000), text_field(body.get("a"), "답", 20000), conv)
+    except chatrelay.RelayError as e:
+        raise ApiError(400, str(e)) from e
+    return {"item": item}
+
+
+@api("DELETE", "/api/ai/chat/relay")
+def ai_chat_relay_delete(app, q, body):
+    rid = q.get("id") or ""
+    need(rid.isdigit(), "번호가 잘못되었습니다")
+    chatrelay.delete(app.db, int(rid))
+    return {"ok": True}

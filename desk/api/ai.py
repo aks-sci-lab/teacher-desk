@@ -269,7 +269,7 @@ def ai_chat(app, q, body):
         out["memory"] = info["memory"]
     if info.get("remembered"):
         out["remembered"] = info["remembered"]
-    for k in ("refs", "summary", "folding"):   # 0.6.154 참고 칩·접은 앞 대화 요약·지금 접는 중
+    for k in ("refs", "summary", "folding", "notified", "focus"):   # 0.6.154 참고 칩·접은 요약·접는 중, 0.6.156 알린 메뉴·이어 갈 메뉴
         if info.get(k):
             out[k] = info[k]
     if form_fill:

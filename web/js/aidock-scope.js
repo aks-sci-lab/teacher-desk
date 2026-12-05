@@ -8,16 +8,20 @@
 //   '🗂 앞 대화 N번은 요약으로 접어 두었어요 [요약 보기]' 줄 (desk/chatsum.py).
 import { api } from './api.js';
 import { el, clear } from './ui.js';
-import { activeTabInfo, menuList, showView } from './shell.js';
+import { activeTabInfo, menuList, showView, on } from './shell.js';
+import { createRelay } from './aidock-relay.js';
 
 const currentViewId = () => document.getElementById('app')?.dataset.view || '';
-const viewLabel = id => menuList().find(m => m.id === id)?.label || '';
+const EXTRA_LABELS = { messenger: '메신저', inbox: '수신함' };   // 위쪽 메뉴에 단추가 없는 화면
+const viewLabel = id => menuList().find(m => m.id === id)?.label || EXTRA_LABELS[id] || '';
+// 0.6.156 왼쪽 💬 메신저 칸(쪽지 창)을 쓰는 중이면 '메신저 대화'로
+const msgOpen = () => !!document.querySelector('#mdock.slid, #mpop:not([hidden])');
 
 const GENERAL_VIEWS = new Set(['', 'ai', 'settings', 'search']);
 const NEWS_KEY = 'desk.dock.news';
 const CONV_RE = /^[A-Za-z0-9_-]{4,40}$/;
 
-export function createMenuScope({ docScope, snapshot, restore, showSaved, fresh, isEmpty, isBusy, convOf, openSummary }) {
+export function createMenuScope({ docScope, snapshot, restore, showSaved, fresh, isEmpty, isBusy, convOf, openSummary, onStatus, show }) {
     const cache = new Map();   // 범위 열쇠 → { conv, turns, nodes } (이 창을 켜 둔 동안만)
     let key = null;
     let cur = { key: 'menu:', menu: '', doc: null, base: '' };
@@ -27,7 +31,9 @@ export function createMenuScope({ docScope, snapshot, restore, showSaved, fresh,
     const bar = el('div.dock-scope');
     const newsBox = el('div.dock-news', { hidden: true });
     const foldLine = el('div.dock-fold', { hidden: true });
-    const extra = el('div.dock-scope-extra', newsBox, foldLine);
+    let place = 'view';        // 마지막으로 누른 곳: 'messenger' = 왼쪽 메신저 칸·쪽지 창
+    const relay = createRelay({ current: () => cur, labelOf: m => labelOf(m), go: m => go(m), onStatus, show });
+    const extra = el('div.dock-scope-extra', newsBox, relay.box, foldLine);
     let newsItems = [];
     let newsOpen = (() => { try { return localStorage.getItem(NEWS_KEY) !== '0'; } catch { return true; } })();
     let summary = null;        // 지금 대화의 접은 앞 대화 요약 {folded, text, at}
@@ -37,8 +43,9 @@ export function createMenuScope({ docScope, snapshot, restore, showSaved, fresh,
     function compute() {
         const t = activeTabInfo();
         const view = t?.view || currentViewId() || '';
-        const base = GENERAL_VIEWS.has(view) ? '' : view;
-        if (t?.doc) return { key: `doc:${t.doc.key}`, doc: t.doc, menu: view, base };
+        const msg = place === 'messenger' && msgOpen();
+        const base = msg ? 'messenger' : (GENERAL_VIEWS.has(view) ? '' : view);
+        if (t?.doc && !msg) return { key: `doc:${t.doc.key}`, doc: t.doc, menu: view, base };
         if (general || !base) return { key: 'menu:', doc: null, menu: '', base };
         return { key: `menu:${base}`, doc: null, menu: base, base };
     }
@@ -139,6 +146,7 @@ export function createMenuScope({ docScope, snapshot, restore, showSaved, fresh,
         else fresh();
         setFold(null);
         if (!next.doc && !next.menu) loadNews();
+        relay.load(next.doc ? '' : next.menu);
         const qs = next.doc
             ? `?doc_key=${encodeURIComponent(next.doc.key)}${next.doc.path ? `&tag_path=${encodeURIComponent(next.doc.path)}` : ''}`
             : `?menu=${encodeURIComponent(next.menu || 'general')}`;
@@ -153,12 +161,21 @@ export function createMenuScope({ docScope, snapshot, restore, showSaved, fresh,
     }
 
     // 메뉴를 바꾸면 그 메뉴 대화로 (전체 대화로 바꿔 둔 것은 풀림)
-    function onView() { general = false; sync(false); }
+    function onView() { general = false; place = 'view'; sync(false); }
+    // 메신저 칸·쪽지 창을 누르면 메신저 대화로, 화면 쪽을 누르면 그 메뉴 대화로 (AI 채팅창 안을 누른 것은 그대로)
+    document.addEventListener('pointerdown', e => {
+        const t = e.target;
+        if (!t?.closest || t.closest('#dock')) return;
+        const p = t.closest('#mdock, #mdock-rail, #mpop, #mdock-marks, #mnotify') ? 'messenger' : 'view';
+        if (p !== place || p === 'messenger') { place = p; sync(false); }   // 띠를 누른 때는 칸이 아직 안 열려 다음에 다시 봄
+    }, true);
+    on('side-panel-open', name => { if (name === 'msg' && place === 'messenger') sync(false); });
     function flush() { if (pending) sync(false); }
     function forget(conv) {
         if (!conv) { cache.clear(); return; }
         for (const [k, v] of cache) if (v.conv === conv) cache.delete(k);
     }
 
-    return { bar, extra, sync, onView, flush, forget, current: () => cur, labelOf, setFold, refreshFold, foldSoon, loadNews };
+    return { bar, extra, sync, onView, flush, forget, current: () => cur, labelOf, setFold, refreshFold, foldSoon, loadNews,
+        answerExtras: relay.answerExtras };
 }
