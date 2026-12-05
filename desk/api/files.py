@@ -687,10 +687,12 @@ def post_tidyrules_propose(app, q, body):
     image = _image_bytes(body.get("image"))
     names = [s["name"] for s in app.db.students()]
 
-    def image_ask(prompt, system, max_tokens, data):   # 사진은 이 PC 의 LM Studio 로만
+    def image_ask(prompt, system, max_tokens, data):   # 사진도 데스크 AI 설정(0.6.150)을 따름
         base = app.config["ai_base"]
-        ai.check_local(base)
-        return ai.ask(base, ai.local_model(app.config), prompt, system=system, max_tokens=max_tokens, db=app.db, images=[data])
+        model = ai.vision_model(app.config)
+        if not ai.is_external(model):
+            ai.check_local(base)
+        return ai.ask(base, model, prompt, system=system, max_tokens=max_tokens, db=app.db, images=[data])
     try:
         ask = app.folderdoc.ask_factory() if not image else None
         return tidyrules.propose(app.db, app.fileorg, text or "", ask, names, image_ask=image_ask, image=image)

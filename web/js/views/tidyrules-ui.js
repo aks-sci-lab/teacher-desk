@@ -37,7 +37,7 @@ export function rulesPanel({ onChange, compact = false, initial = '' } = {}) {
         const t = text.value.trim();
         const f = photo.files[0];
         if (!t && !f) { toast('의견을 적거나 사진을 골라 주세요.'); return; }
-        clear(out, el('span.muted', f ? '사진을 보고 생각하는 중… (이 PC 의 AI 로만 봅니다)' : 'AI 가 생각하는 중…'));
+        clear(out, el('span.muted', f ? '사진을 보고 생각하는 중…' : 'AI 가 생각하는 중…'));
         const body = { text: t };
         if (f) body.image = await fileToBase64(f);
         try {
@@ -83,7 +83,7 @@ export function rulesPanel({ onChange, compact = false, initial = '' } = {}) {
         text,
         el('div.tr-btns',
             el('button.btn.primary.small', { onclick: send }, '의견 보내기'),
-            el('button.btn.small', { onclick: () => photo.click(), title: '화면 캡처·폴더 사진·문서 사진을 보여 주고 판단을 받아요 (이 PC 의 AI 로만 봅니다)' }, '📷 사진으로 물어보기'),
+            el('button.btn.small', { onclick: () => photo.click(), title: '화면 캡처·폴더 사진·문서 사진을 보여 주고 판단을 받아요' }, '📷 사진으로 물어보기'),
             el('button.btn.small', { onclick: feedback('like', text.value.trim()) }, '👍 마음에 들어요'),
             el('button.btn.small', { onclick: feedback('dislike', text.value.trim()) }, '👎 마음에 안 들어요'),
             photoName, photo),
