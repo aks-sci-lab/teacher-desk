@@ -6,6 +6,8 @@
 // 쪽 전체는 화면을 벗어난 횟수·붙여넣기 시도를 남긴다(trace). 이 기록은 교사가 '확인할 것'으로 보는 참고용이다.
 // 이 파일은 화면(document)을 쓰지 않는다 → node 에서 그대로 시험한다.
 
+import { normalizeAiSettings } from './studentai/rules.js';
+
 export const SHEET_VERSION = 1;
 export const BIG_INPUT = 20; // 한글 조합이 아닌데 한 번에 이만큼 넘게 들어오면 '긴 입력'
 export const KINDS = ['info', 'lines', 'choice', 'table', 'sort', 'photo', 'draw', 'ai', 'submit'];
@@ -71,17 +73,12 @@ export function normalizeItem(raw, auto, rules = DEFAULT_RULES) {
         it.ratio = num(r.ratio * 100, 60, 25, 150) / 100; // 높이 ÷ 너비
         it.wide = true;
     } else if (kind === 'ai') {
-        // AI 대화 과제: goal(과제 목표) role(AI 역할, 학생에게 한 줄) limit(질문 횟수 한도) minAsk(최소 질문 수) qMin·qMax(질문 글자 수)
-        it.limit = num(r.limit, 5, 1, 50);
-        it.minAsk = num(r.minAsk, 0, 0, it.limit);
-        it.qMax = num(r.qMax, 300, 20, 2000);
-        it.qMin = Math.min(num(r.qMin, 0, 0, 2000), it.qMax);
+        // AI 대화 과제(학생 AI 모듈 studentai/): 블록에는 goal(과제 목표)·ph(입력 칸 안내)·off(끔)만.
+        // 질문 횟수·글자 수·복사 막기는 평가 전체 설정(sheet.ai)에서 normalizeSheet 가 채운다.
         it.goal = str(r.goal);
-        it.role = str(r.role);
         it.ph = str(r.ph);
+        it.off = r.off === true;
         it.wide = true;
-        it.noPaste = r.noPaste === undefined ? rules.noPaste : r.noPaste === true;
-        it.noCopy = r.noCopy === undefined ? rules.noCopy : r.noCopy === true;
     } else if (kind === 'submit') {
         it.text = str(r.text);
     }
@@ -109,11 +106,21 @@ export function normalizeSheet(raw) {
             }),
         })).filter((a) => a.items.length || a.t),
     })).filter((p) => p.acts.length);
-    if (!pages.length) throw new Error('평가에 문항이 없어요.');
-    const sheet = { v: 1, id: str(raw.id), title: str(raw.title, '수행평가'), subject: str(raw.subject), intro: str(raw.intro), rules, pages };
-    const hasSubmit = pages.some((p) => p.acts.some((a) => a.items.some((i) => i.kind === 'submit')));
+    // 학생 AI: 평가 전체 설정 하나(🤖 학생 AI 설정). 꺼 둔 AI 블록은 학생 화면에 나오지 않는다.
+    const rawItems = (Array.isArray(raw.pages) ? raw.pages : []).flatMap((p) => (Array.isArray(p && p.acts) ? p.acts : []).flatMap((a) => (Array.isArray(a && a.items) ? a.items : [])));
+    const ai = normalizeAiSettings(raw.ai, rawItems.find((x) => x && x.kind === 'ai'), rules);
+    for (const p of pages) for (const a of p.acts) a.items = a.items.filter((i) => !(i.kind === 'ai' && i.off));
+    for (const p of pages) p.acts = p.acts.filter((a) => a.items.length || a.t);
+    const aiOn = pages.flatMap((p) => p.acts.flatMap((a) => a.items.filter((i) => i.kind === 'ai')));
+    for (const it of aiOn) {
+        // 블록마다 같은 값을 붙여 둔다(화면·정리 코드가 그대로 씀). 최소 질문 수는 AI 블록이 하나일 때만 그 블록 기준, 여럿이면 블록마다 1번.
+        Object.assign(it, { limit: ai.n, qMin: ai.qMin, qMax: ai.qMax, minAsk: aiOn.length === 1 ? ai.minAsk : Math.min(1, ai.minAsk), noPaste: ai.guard, noCopy: ai.guard });
+    }
+    if (!pages.some((p) => p.acts.length)) throw new Error('평가에 문항이 없어요.');
+    const sheet = { v: 1, id: str(raw.id), title: str(raw.title, '수행평가'), subject: str(raw.subject), intro: str(raw.intro), rules, ai, pages: pages.filter((p) => p.acts.length) };
+    const hasSubmit = sheet.pages.some((p) => p.acts.some((a) => a.items.some((i) => i.kind === 'submit')));
     if (!hasSubmit) {
-        const last = pages[pages.length - 1];
+        const last = sheet.pages[sheet.pages.length - 1];
         last.acts.push({ t: '', d: '', items: [normalizeItem({ id: 'submit', kind: 'submit' }, 0, rules)] });
     }
     return sheet;
@@ -137,7 +144,7 @@ export function labelOf(sheet, item) {
 // ---- 답 모양 -------------------------------------------------------------
 // lines: 글 / choice: [고른 번호…] / table: [[칸…]…] / sort: [칸 번호|-1 …](카드마다)
 // photo: [{w,h,data}…] / draw: {strokes:[{t,c,w,p}]}
-// ai: {log:[{r:'me'|'ai', t, (me 만) at ms pa big}], used, ack} — at=보낸 시각 ms=쓰는 데 걸린 시간 pa=붙여넣기 시도 big=긴 입력 수
+// ai: {log:[{r:'me'|'ai', t, n, (me 만) at ms pa big, (ai 만) wait}], used, ack} — n=평가 전체 질문 번호 at=보낸 시각 ms=쓰는 데 걸린 시간 pa=붙여넣기 시도 big=긴 입력 수
 
 export function blankAnswer(item) {
     switch (item.kind) {
@@ -227,7 +234,9 @@ export function cleanAnswers(sheet, answers) {
         } else if (it.kind === 'ai') {
             const log = Array.isArray(a.log) ? a.log.filter((m) => m && (m.r === 'me' || m.r === 'ai')).map((m) => {
                 const o = { r: m.r, t: str(m.t).slice(0, m.r === 'me' ? it.qMax : 4000) };
+                if (Number.isInteger(m.n) && m.n > 0) o.n = m.n; // 평가 전체에서 몇 번째 질문인지(클라우드 질문 문서 번호)
                 if (m.r === 'me') Object.assign(o, { at: num(m.at, 0, 0, 1e13), ms: num(m.ms, 0, 0, 86400000), pa: num(m.pa, 0, 0, 1000), big: num(m.big, 0, 0, 1000) });
+                else if (m.wait === true) o.wait = true; // 데스크 AI 답을 아직 못 받음 → [답 다시 확인]
                 return o;
             }).slice(-80) : [];
             out[it.id] = { log, used: num(a.used, log.filter((m) => m.r === 'me').length, 0, 1000), ack: a.ack === true };

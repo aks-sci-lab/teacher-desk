@@ -25,8 +25,8 @@ class SheetTests(unittest.TestCase):
         items = [it for a in s["pages"][0]["acts"] for it in a["items"]]
         self.assertEqual([i["id"] for i in items], ["p1", "q2", "q3", "q4"])      # 겹친 번호·틀린 번호는 새로
         self.assertEqual([i["kind"] for i in items], ["ai", "choice", "info", "draw"])
-        self.assertEqual(items[0]["limit"], 50)
-        self.assertEqual(items[0]["qMax"], 20)
+        self.assertNotIn("limit", items[0])                                     # 학생 AI 값은 블록이 아니라 평가 전체(sheet.ai)로 옮김
+        self.assertEqual((s["ai"]["n"], s["ai"]["qMax"]), (50, 20))
         self.assertEqual(items[0]["el"], [1])                                   # 기준표에 없는 9번은 뺌
         self.assertEqual(items[1]["ans"], [2])
         self.assertEqual(items[1]["note"], "정답은 다")
@@ -34,6 +34,20 @@ class SheetTests(unittest.TestCase):
         self.assertEqual([r["n"] for r in s["rubric"]], [1, 2])
         self.assertEqual(s["rubric"][1]["levels"][0]["lv"], "상")               # 단계가 없으면 상·중·하 기본
         self.assertEqual(s["rubric"][0]["levels"][1]["lv"], "중")
+
+    def test_student_ai_settings_whole_eval_and_off_blocks(self):
+        """학생 AI 모듈(D5): 설정은 평가 전체 하나, 블록은 켬·끔만. 꺼 둔 AI 칸은 학생에게 안 보냄."""
+        raw = {"ai": {"n": 7, "minAsk": 2, "qMin": 5, "qMax": 150, "guard": False}, "pages": [{"acts": [{"items": [
+            {"id": "a1", "kind": "ai", "goal": "목표", "role": "옛 역할", "limit": 3}, {"id": "a2", "kind": "ai", "off": True}]}]}]}
+        s = evalwb.clean_sheet(raw)
+        self.assertEqual(s["ai"], {"n": 7, "minAsk": 2, "qMin": 5, "qMax": 150, "guard": False})
+        a1, a2 = s["pages"][0]["acts"][0]["items"]
+        self.assertEqual(a1, {"id": "a1", "kind": "ai", "goal": "목표"})
+        self.assertNotIn("role", a1)
+        self.assertTrue(a2["off"])
+        st = evalwb.student_sheet(raw, "이름")
+        self.assertEqual([i["id"] for i in st["pages"][0]["acts"][0]["items"]], ["a1"])
+        self.assertEqual(evalwb.clean_sheet({"pages": []})["ai"], {"n": 5, "minAsk": 0, "qMin": 0, "qMax": 300, "guard": True})
 
     def test_student_sheet_drops_rubric_answer_and_note(self):
         s = evalwb.student_sheet(SHEET, "이름")
@@ -65,6 +79,22 @@ class SheetTests(unittest.TestCase):
         self.assertIn("[지금 평가]", p)
         self.assertIn("교사: 앞 질문", p)
         self.assertNotIn("[지금 평가]", evalwb.build_prompt("draft", "", evalwb.blank_sheet()))   # 빈 평가는 안 보냄
+
+    def test_ask_keeps_teacher_student_ai_settings_unless_ai_gives_them(self):
+        cfg = {"ai_enabled": True, "ai_base": "http://x"}
+        cur = {**SHEET, "ai": {"n": 9, "qMax": 120}}
+        reply_sheet = {k: v for k, v in SHEET.items() if k != "ai"}
+        with patch.object(evalwb.ai, "work_provider", return_value="claude_cli"), patch.object(evalwb.ai, "pick_model", return_value="m"), \
+                patch.object(evalwb.ai, "model_label", return_value="M"), \
+                patch.object(evalwb.ai, "ask", return_value=json.dumps({"reply": "됨", "sheet": reply_sheet})):
+            r = evalwb.ask(None, cfg, "edit", question="2번 고쳐 줘", sheet=cur)
+        self.assertEqual((r["sheet"]["ai"]["n"], r["sheet"]["ai"]["qMax"]), (9, 120))
+        self.assertNotIn("_no_ai", r["sheet"])
+        with patch.object(evalwb.ai, "work_provider", return_value="claude_cli"), patch.object(evalwb.ai, "pick_model", return_value="m"), \
+                patch.object(evalwb.ai, "model_label", return_value="M"), \
+                patch.object(evalwb.ai, "ask", return_value=json.dumps({"reply": "됨", "sheet": {**reply_sheet, "ai": {"n": 10}}})):
+            r = evalwb.ask(None, cfg, "edit", question="질문 10번으로", sheet=cur)
+        self.assertEqual(r["sheet"]["ai"]["n"], 10)
 
     def test_ask_uses_desk_ai_setting(self):
         cfg = {"ai_enabled": True, "ai_base": "http://x"}

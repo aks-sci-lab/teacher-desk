@@ -231,12 +231,12 @@ test('제출: 상태 submitted·제출 시각·모든 답을 한 번에, 다시 
 test('AI 질문: 기록하고 답을 기다린다 — 답이 오면 글, 안 오면 kept, 못 보내면 kept === false', async () => {
     const f = fakeFirebase(); seedEval(f);
     const s = mk(f); await s.enter();
-    const qid = `evals/${EID}/qs/AAAAAA~ai1~1`;
+    const qid = `evals/${EID}/qs/AAAAAA~1`;
     setTimeout(() => { f.put(qid, { ...f.get(qid), st: 'answered', a: '힌트' }); }, 60);
     assert.equal(await s.askAI('ai1', '첫 질문입니다', { n: 1, ms: 1234, pa: 1, big: 0 }), '힌트');
-    assert.deepEqual([f.get(qid).n, f.get(qid).text, f.get(qid).ms, f.get(qid).pa], [1, '첫 질문입니다', 1234, 1]);
+    assert.deepEqual([f.get(qid).n, f.get(qid).item, f.get(qid).text, f.get(qid).ms, f.get(qid).pa], [1, 'ai1', '첫 질문입니다', 1234, 1]);
     await assert.rejects(s.askAI('ai1', '둘째 질문입니다', { n: 2, ms: 0 }), (e) => e.kind === 'noanswer' && e.kept === true);
-    setTimeout(() => { f.put(`evals/${EID}/qs/AAAAAA~ai1~3`, { ...f.get(`evals/${EID}/qs/AAAAAA~ai1~3`), st: 'failed', a: 'AI 가 꺼져 있어요' }); }, 60);
+    setTimeout(() => { f.put(`evals/${EID}/qs/AAAAAA~3`, { ...f.get(`evals/${EID}/qs/AAAAAA~3`), st: 'failed', a: 'AI 가 꺼져 있어요' }); }, 60);
     await assert.rejects(s.askAI('ai1', '셋째 질문입니다', { n: 3, ms: 0 }), (e) => e.kind === 'ai' && e.kept === true && /꺼져/.test(e.message));
     f.denyPath = '/qs/';
     await assert.rejects(s.askAI('ai1', '넷째 질문입니다', { n: 4, ms: 0 }), (e) => e.kept === false && e.kind === 'denied');
@@ -247,8 +247,17 @@ test('AI 질문: 기록하고 답을 기다린다 — 답이 오면 글, 안 오
 test('AI 질문: 이미 도착한 번호를 다시 보내도(인터넷이 끊겼다 돌아온 경우) 답만 기다린다', async () => {
     const f = fakeFirebase(); seedEval(f);
     const s = mk(f); await s.enter();
-    f.put(`evals/${EID}/qs/AAAAAA~ai1~1`, { n: 1, text: '앞서 도착', st: 'answered', a: '이미 온 답' });
+    f.put(`evals/${EID}/qs/AAAAAA~1`, { n: 1, item: 'ai1', text: '앞서 도착', st: 'answered', a: '이미 온 답' });
     assert.equal(await s.askAI('ai1', '앞서 도착', { n: 1, ms: 0 }), '이미 온 답');
+});
+
+test('AI 질문: 늦게 온 답은 checkAI 로 한 번 더 읽어 받는다(학생 화면 [답 다시 확인])', async () => {
+    const f = fakeFirebase(); seedEval(f);
+    const s = mk(f); await s.enter();
+    await assert.rejects(s.askAI('ai1', '늦는 질문입니다', { n: 1, ms: 0 }), (e) => e.kind === 'noanswer');
+    assert.equal(await s.checkAI(1), null);
+    f.put(`evals/${EID}/qs/AAAAAA~1`, { ...f.get(`evals/${EID}/qs/AAAAAA~1`), st: 'answered', a: '늦은 답' });
+    assert.deepEqual(await s.checkAI(1), { a: '늦은 답' });
 });
 
 test('loader: 데모는 클라우드 없이, 평가 번호가 이상하면 쉬운 말로, 실제 평가는 입장해 문항·저장·제출을 돌려준다', async () => {

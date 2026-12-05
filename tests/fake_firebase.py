@@ -17,6 +17,7 @@ class FakeFirebase:
         self.fail = None         # None · "not_allowed"(이메일 로그인 꺼짐) · "no_config"(Authentication 시작 전) · "500"
         self.page_size = 300     # 목록 쪽 크기(시험에서 작게 줘 쪽 넘김을 확인)
         self.calls = []
+        self.queries = 0         # runQuery 부른 수
         self.lock = threading.Lock()
         fake = self
 
@@ -105,6 +106,19 @@ class FakeFirebase:
                     fake.docs.clear()
                     fake.docs.update(staged)
                     return self._send(200, {"commitTime": now, "writeResults": [{} for _ in writes]})
+                if rel.endswith(":runQuery") and method == "POST" and rel.startswith(prefix):
+                    # 바로 아래 컬렉션에서 fieldFilter EQUAL 하나만(desk/evalcloud.py query 가 쓰는 모양)
+                    parent = rel[len(prefix):-len(":runQuery")].strip("/")
+                    sq = json.loads(raw)["structuredQuery"]
+                    col = sq["from"][0]["collectionId"]
+                    ff = sq["where"]["fieldFilter"]
+                    base = f"{parent}/{col}" if parent else col
+                    depth = len(base.split("/")) + 1
+                    fake.queries += 1
+                    hits = [k for k in sorted(fake.docs) if k.startswith(base + "/") and len(k.split("/")) == depth
+                            and fake.docs[k].get(ff["field"]["fieldPath"]) == ff["value"]][:sq.get("limit", 1000)]
+                    rows = [{"document": {"name": f"{prefix}/{k}", "fields": fake.docs[k]}, "readTime": "x"} for k in hits]
+                    return self._send(200, rows or [{"readTime": "x"}])
                 if not rel.startswith(prefix + "/") or method != "GET":
                     return self._err(404, "no route")
                 key = rel[len(prefix) + 1:]

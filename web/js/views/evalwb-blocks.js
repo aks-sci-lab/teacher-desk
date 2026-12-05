@@ -3,6 +3,7 @@
 import { el, modal } from '../ui.js';
 import { circled, moveAct } from './evalwb-sheet.js';
 import { TABLET_ONLY } from './evalwb-mode.js';
+import { aiChip, openStudentAi } from './evalwb-studentai.js';
 
 export const KIND_INFO = {
     ai: ['🤖', 'AI 대화 과제', '학생이 AI 에게 질문하고, 질문 자체를 평가해요(기본 형식)'],
@@ -20,7 +21,7 @@ const newId = () => `b${Date.now().toString(36)}${Math.random().toString(36).sli
 // 블록 한 줄 요약 (카드에 보이는 글)
 export function blockSummary(it) {
     switch (it.kind) {
-    case 'ai': return `질문 ${it.minAsk ? `${it.minAsk}~` : ''}${it.limit ?? 5}번 · 질문 ${it.qMin ? `${it.qMin}~` : ''}${it.qMax ?? 300}자${it.goal ? ` · 목표: ${it.goal}` : ''}`;
+    case 'ai': return `${it.off ? '⏸ 꺼 둠 · ' : ''}${it.goal ? `목표: ${it.goal}` : '목표 없음'}`;
     case 'lines': return `${it.min ? `${it.min}~` : ''}${it.max ?? 1000}자${it.noPaste === false ? ' · 붙여넣기 허용' : ''}`;
     case 'choice': return `${(it.opts || []).join(' / ')}${it.ans?.length ? ` · 정답 ${it.ans.map(a => a + 1).join(',')}번` : ''}`;
     case 'table': return `${(it.cols || []).join(' · ')} × ${(it.rows || []).length}줄`;
@@ -54,7 +55,8 @@ export function blockList(ctx) {
     return el('div.wb-blocks-wrap', list,
         el('div.wb-add-row',
             el('button.btn.small.primary', { type: 'button', onclick: () => addBlock(ctx) }, '+ 블록'),
-            el('button.btn.small', { type: 'button', title: '다음 차시를 새 쪽으로', onclick: () => ctx.mutate(s => { s.pages.push({ per: `${s.pages.length + 1}차시`, acts: [] }); }, '쪽 더함') }, '+ 쪽 나누기')));
+            el('button.btn.small', { type: 'button', title: '다음 차시를 새 쪽으로', onclick: () => ctx.mutate(s => { s.pages.push({ per: `${s.pages.length + 1}차시`, acts: [] }); }, '쪽 더함') }, '+ 쪽 나누기'),
+            aiChip(ctx)));
 }
 
 function actCard(ctx, a, pi, ai, rub) {
@@ -153,7 +155,11 @@ export function addBlock(ctx) {
             const pi = s.pages.length - 1;
             const ai = s.pages[pi].acts.length;
             const it = { id: newId(), kind: k };
-            if (k === 'ai') Object.assign(it, { ask: 'AI 에게 질문하기', limit: 5, minAsk: 3, qMax: 200 });
+            if (k === 'ai') {
+                it.ask = 'AI 에게 질문하기';
+                // 첫 AI 칸이면 평가 전체 학생 AI 설정을 기본값으로(질문 5번·최소 3번·200자)
+                if (!ctx.sheet().pages.some(p => p.acts.some(a => a.items.some(x => x.kind === 'ai')))) ctx.mutate(sh => { sh.ai = { n: 5, minAsk: 3, qMin: 0, qMax: 200, guard: true }; }, '학생 AI 기본값');
+            }
             if (k === 'choice') it.opts = ['보기 1', '보기 2', '보기 3', '보기 4'];
             if (k === 'sort') Object.assign(it, { cards: ['카드 1', '카드 2'], bins: ['칸 1', '칸 2'] });
             if (k === 'table') Object.assign(it, { cols: ['내용'], rows: ['', '', ''] });
@@ -171,7 +177,7 @@ const lines = v => (v || []).join('\n');
 const splitLines = v => v.split('\n').map(x => x.trim()).filter(Boolean);
 
 // 블록 하나의 칸들 → { node, read() }
-function itemForm(it, rub) {
+function itemForm(it, rub, ctx) {
     const f = {};
     const rows = [];
     const add = (key, label, input, hint) => { f[key] = input; rows.push(field(label, input, hint)); };
@@ -201,10 +207,13 @@ function itemForm(it, rub) {
     }
     if (it.kind === 'photo') rows.push(field('사진 장 수', f.max = numIn(it.max ?? 1, 1, 6)));
     if (it.kind === 'ai') {
+        // 학생 AI 모듈(D5): 블록에는 과제 목표와 켬·끔만. 질문 횟수·글자 수·복사 막기는 평가 전체 [🤖 학생 AI 설정]
         add('goal', '과제 목표(학생에게 보임)', area(it.goal, 2, '예) 재생에너지의 장점과 한계를 두 가지씩 찾아보세요'));
-        add('role', 'AI 역할 한 줄', txt(it.role, '예) 과학 선생님 역할, 답을 대신 써 주지 않아요', 300));
-        rows.push(el('div.wb-inline', field('질문 횟수', f.limit = numIn(it.limit ?? 5, 1, 50)), field('최소 질문', f.minAsk = numIn(it.minAsk ?? 0, 0, 50)),
-            field('질문 최소 글자', f.qMin = numIn(it.qMin ?? 0, 0, 2000)), field('질문 최대 글자', f.qMax = numIn(it.qMax ?? 300, 20, 2000))));
+        const on = el('input', { type: 'checkbox', checked: !it.off });
+        f.aiOn = on;
+        rows.push(el('label.check', on, el('span', '이 AI 칸 켜기(끄면 학생 화면에 안 나옴)')));
+        if (ctx) rows.push(el('p.hint', '질문 횟수·글자 수·복사 막기는 모든 AI 칸이 같이 써요 → ',
+            el('button.btn.small', { type: 'button', onclick: () => openStudentAi(ctx) }, '🤖 학생 AI 설정')));
     }
     if (it.kind !== 'info' && it.kind !== 'submit') {
         const box = el('div.wb-elpick');
@@ -223,8 +232,9 @@ function itemForm(it, rub) {
     const read = () => {
         const out = { id: it.id, kind: it.kind };
         const val = k => f[k]?.value?.trim() ?? '';
-        for (const k of ['ask', 'text', 'ex', 'goal', 'role', 'note']) if (f[k] && val(k)) out[k] = val(k);
-        for (const k of ['min', 'max', 'n', 'limit', 'minAsk', 'qMin', 'qMax']) if (f[k] && val(k) !== '') out[k] = Number(val(k));
+        for (const k of ['ask', 'text', 'ex', 'goal', 'note']) if (f[k] && val(k)) out[k] = val(k);
+        for (const k of ['min', 'max', 'n']) if (f[k] && val(k) !== '') out[k] = Number(val(k));
+        if (f.aiOn && !f.aiOn.checked) out.off = true;
         if (it.kind === 'photo') out.max = Number(val('max')) || 1;
         if (f.opts) out.opts = splitLines(f.opts.value);
         if (f.cols) out.cols = splitLines(f.cols.value);
@@ -250,7 +260,7 @@ export function editAct(ctx, pi, ai) {
     ctx.select(a.items[0]?.id || null);
     const t = txt(a.t, '예) 1. AI 와 대화하기', 120);
     const d = area(a.d, 2, '활동 설명(비워도 됨)');
-    const forms = a.items.map(it => itemForm(it, s.rubric || []));
+    const forms = a.items.map(it => itemForm(it, s.rubric || [], ctx));
     const sections = a.items.map((it, i) => el('fieldset.wb-item',
         el('legend', `${KIND_INFO[it.kind]?.[0] || ''} ${KIND_INFO[it.kind]?.[1] || it.kind}`,
             a.items.length > 1 && el('button.wb-mini', { type: 'button', title: '이 블록만 빼기', onclick: () => {

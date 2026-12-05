@@ -20,6 +20,8 @@ import urllib.request
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
+from . import studentai
+
 RULES_FILE = Path(__file__).with_name("evalcloud.rules")
 TIMEOUT = 30
 CODE_ALPHABET = "23456789ABCDEFGHJKMNPQRSTUVWXYZ"   # 0·O·1·I·L 처럼 헷갈리는 글자는 뺌
@@ -142,14 +144,15 @@ def _num(v, default, lo, hi):
 
 
 def analyze_sheet(sheet):
-    """문항 JSON → (번호를 모두 채운 사본, 답 문서 이름 목록 ids, AI 질문 한도 limits). 틀리면 EvalCloudError(쉬운 말)."""
+    """문항 JSON → (번호를 모두 채운 사본, 답 문서 이름 목록 ids, 학생 AI 한도 ai). 틀리면 EvalCloudError(쉬운 말).
+    ai = {n 평가 전체 질문 횟수, qMin, qMax, items 켜진 AI 칸 번호들} — desk/studentai.py, 켜진 AI 칸이 없으면 None."""
     if not isinstance(sheet, dict) or sheet.get("v") != 1:
         raise EvalCloudError("평가 문항 모양이 맞지 않아요(v:1 이어야 해요).")
     pages = sheet.get("pages")
     if not isinstance(pages, list) or not pages:
         raise EvalCloudError("평가에 문항이 없어요.")
     out = json.loads(json.dumps(sheet))   # 깊은 사본
-    seen, ids, limits = set(), [], {}
+    seen, ids, ai_ids = set(), [], []
     auto = 1
     for p in out["pages"]:
         for a in (p.get("acts") if isinstance(p, dict) and isinstance(p.get("acts"), list) else []):
@@ -169,14 +172,15 @@ def analyze_sheet(sheet):
                 kind = KIND_ALIAS.get(it.get("kind"), it.get("kind"))
                 if kind not in KINDS:
                     kind = "info"
+                if kind == "ai" and it.get("off") is True:
+                    continue   # 꺼 둔 AI 칸은 학생 화면에 나오지 않음
                 if kind in ANSWER_KINDS:
                     ids.append(iid)
                 if kind == "photo":
                     ids.extend(f"{iid}-p{i}" for i in range(_num(it.get("max"), 1, 1, 6)))
                 elif kind == "ai":
-                    q_max = _num(it.get("qMax"), 300, 20, 2000)
-                    limits[iid] = {"n": _num(it.get("limit"), 5, 1, 50), "qMin": min(_num(it.get("qMin"), 0, 0, 2000), q_max), "qMax": q_max}
-    return out, ids, limits
+                    ai_ids.append(iid)
+    return out, ids, studentai.cloud_limits(out, ai_ids)
 
 
 def new_eval_id():
@@ -367,6 +371,18 @@ class EvalCloud:
                 break
         return out
 
+    def query(self, parent_rel, collection, field, value, limit=100):
+        """parent_rel 아래 collection 에서 field == value 인 문서만(runQuery). 결과가 없어도 읽기 1번."""
+        q = {"structuredQuery": {"from": [{"collectionId": collection}],
+                                 "where": {"fieldFilter": {"field": {"fieldPath": field}, "op": "EQUAL", "value": enc(value)}},
+                                 "limit": limit}}
+        rows = self._fs("POST", f"{self._root()}/{parent_rel}:runQuery", q) or []
+        return [{"id": r["document"]["name"].rsplit("/", 1)[-1], **dec_fields(r["document"].get("fields"))} for r in rows if "document" in r]
+
+    def answer_question(self, eval_id, qid, st, text):
+        """학생 AI 질문에 답을 닮(desk/studentai.py). st: answered · failed"""
+        self.commit([make_write(self._name(f"evals/{eval_id}/qs/{qid}"), {"st": st, "a": text, "aAt": SERVER}, merge=True)])
+
     def commit(self, writes):
         for i in range(0, len(writes), 400):
             self._fs("POST", f"{self._root()}:commit", {"writes": writes[i:i + 400]})
@@ -380,7 +396,7 @@ class EvalCloud:
         title = (title or "").strip()
         if not title or len(title) > 80:
             raise EvalCloudError("평가 이름을 1~80자로 써 주세요.")
-        clean, ids, limits = analyze_sheet(sheet)
+        clean, ids, ai_limits = analyze_sheet(sheet)
         clean["title"] = clean.get("title") or title
         sheet_json = json.dumps(clean, ensure_ascii=False, separators=(",", ":"))
         if len(sheet_json) > MAX_SHEET:
@@ -406,7 +422,7 @@ class EvalCloud:
         closes = int(time.time() * 1000) + 7 * 86400_000
         if old and old["closes_at"]:
             closes = int(datetime.fromisoformat(old["closes_at"]).replace(tzinfo=timezone.utc).timestamp() * 1000)
-        meta = {"v": 1, "title": title, "status": status, "closesAt": Ts(closes), "ids": ids, "limits": limits}
+        meta = {"v": 1, "title": title, "status": status, "closesAt": Ts(closes), "ids": ids, "ai": ai_limits}
         writes = [make_write(self._name(f"evals/{eid}"), meta, merge=bool(old)),
                   make_write(self._name(f"evals/{eid}/pub/sheet"), {"json": sheet_json})]
         writes += [make_write(self._name(f"evals/{eid}/seats/{c}"), seat_fields(), create=True) for c in new]
@@ -495,13 +511,13 @@ class EvalCloud:
         reads += len(qs)
         with self.db.lock:
             for d in qs:
-                parts = d["id"].split("~")
-                if len(parts) != 3 or not parts[2].isdigit():
+                parts = d["id"].split("~")   # 코드~번호(번호는 평가 전체, 어느 AI 칸인지는 item 칸 — D5)
+                if len(parts) != 2 or not parts[1].isdigit():
                     continue
                 self.db.execute(
                     "INSERT INTO eval_question (eval_id, code, item, n, text, at, ms, pa, big, st, answer, answered_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?) "
                     "ON CONFLICT(eval_id, code, item, n) DO UPDATE SET st = excluded.st, answer = excluded.answer, answered_at = excluded.answered_at",
-                    (eval_id, parts[0], parts[1], int(parts[2]), d.get("text"), iso(d.get("at")), d.get("ms"), d.get("pa"), d.get("big"),
+                    (eval_id, parts[0], str(d.get("item") or ""), int(parts[1]), d.get("text"), iso(d.get("at")), d.get("ms"), d.get("pa"), d.get("big"),
                      d.get("st"), d.get("a"), iso(d.get("aAt"))))
             self.db.execute("UPDATE eval_cloud SET pulled_at = ? WHERE eval_id = ?", (datetime.now().strftime("%Y-%m-%d %H:%M:%S"), eval_id))
             self.db.conn.commit()

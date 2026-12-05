@@ -3,12 +3,12 @@ rules_version = '2';
 // 데스크 ⚙ 설정의 [규칙 복사]가 아래 isTeacher 줄의 자리표(두 밑줄+TEACHER_UID+두 밑줄)에 선생님 계정 번호를 넣어 줍니다. 그대로 붙여 넣지 마세요.
 //
 // 자리(문서) 모양
-//   evals/{평가}                      제목·열림/닫힘·마감 시각·답 문서 이름 목록(ids)·AI 질문 한도(limits)      읽기: 로그인한 누구나(주소를 아는 사람) · 쓰기: 선생님
+//   evals/{평가}                      제목·열림/닫힘·마감 시각·답 문서 이름 목록(ids)·학생 AI 한도(ai: n·qMin·qMax·items)      읽기: 로그인한 누구나(주소를 아는 사람) · 쓰기: 선생님
 //   evals/{평가}/pub/sheet            문항(JSON 글)                                      읽기: 입장한 학생·선생님
 //   evals/{평가}/members/{익명번호}   '이 기기는 이 코드로 입장했다'                       학생이 입장할 때 한 번 만듦
 //   evals/{평가}/seats/{인증코드}     자리 하나: 입장 기기·진행·제출 시각·화면 벗어남 기록  선생님이 만들고, 입장·진행은 그 자리 학생만 고침
 //   evals/{평가}/seats/{코드}/ans/{문항}  문항별 답(글)                                   그 자리 학생만 읽고 씀(열려 있는 동안)
-//   evals/{평가}/qs/{코드}~{문항}~{번호}  AI 질문 하나(만들기만 가능, 고치기·지우기는 선생님만)
+//   evals/{평가}/qs/{코드}~{번호}      AI 질문 하나(번호는 평가 전체, 문항은 item 칸. 만들기만 가능, 고치기·지우기·답은 선생님만)
 service cloud.firestore {
   match /databases/{database}/documents {
 
@@ -96,26 +96,29 @@ service cloud.firestore {
         }
       }
 
-      // AI 질문: 문서 번호 = 코드~문항~번호. 학생은 만들기만(고치기·지우기 불가), 번호는 한도 안, 글자 수는 범위 안
+      // AI 질문(학생 AI 모듈 D5): 문서 번호 = 코드~번호. 번호는 평가 전체에서 차례대로(질문 횟수가 평가 전체라서),
+      // 어느 AI 칸 질문인지는 item 칸(켜진 AI 칸 ai.items 안). 학생은 만들기만(고치기·지우기 불가), 번호는 한도 안, 글자 수는 범위 안.
+      // 답(st answered·a·aAt)은 선생님 데스크(desk/studentai.py)만 단다.
       match /qs/{qid} {
-        allow get: if isTeacher() || (qid.split('~').size() == 3 && ownsSeat(eid, qid.split('~')[0]));
+        allow get: if isTeacher() || (qid.split('~').size() == 2 && ownsSeat(eid, qid.split('~')[0]));
         allow list: if isTeacher();
-        allow create: if qid.split('~').size() == 3 && ownsSeat(eid, qid.split('~')[0]) && isOpen(eid)
-          && validQuestion(eid, qid.split('~')[0], qid.split('~')[1], qid.split('~')[2]);
+        allow create: if qid.split('~').size() == 2 && ownsSeat(eid, qid.split('~')[0]) && isOpen(eid)
+          && validQuestion(eid, qid.split('~')[0], qid.split('~')[1]);
         allow update, delete: if isTeacher();
 
-        function validQuestion(eid, code, item, nth) {
-          let lim = meta(eid).limits.get(item, null);
+        function validQuestion(eid, code, nth) {
+          let lim = meta(eid).get('ai', null);
           let d = request.resource.data;
           return lim != null
             && nth.matches('[0-9]{1,2}') && int(nth) >= 1 && int(nth) <= lim.n
-            && d.keys().hasOnly(['n', 'text', 'at', 'ms', 'pa', 'big', 'st'])
+            && d.keys().hasOnly(['n', 'item', 'text', 'at', 'ms', 'pa', 'big', 'st'])
             && d.n == int(nth)
+            && d.item is string && d.item in lim.items
             && d.text is string && d.text.size() >= 1 && d.text.size() >= lim.qMin && d.text.size() <= lim.qMax
             && d.st == 'pending'
             && d.at == request.time
             && d.ms is int && d.ms >= 0 && d.pa is int && d.pa >= 0 && d.big is int && d.big >= 0
-            && (int(nth) == 1 || exists(/databases/$(database)/documents/evals/$(eid)/qs/$(code + '~' + item + '~' + string(int(nth) - 1))));
+            && (int(nth) == 1 || exists(/databases/$(database)/documents/evals/$(eid)/qs/$(code + '~' + string(int(nth) - 1))));
         }
       }
     }
