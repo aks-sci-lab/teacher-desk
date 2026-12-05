@@ -101,6 +101,7 @@ button.wb-el[aria-pressed="true"] { background: var(--ok-soft); color: var(--ok)
 .wb-codes { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 6px; margin: 8px 0; }
 .wb-code { font-family: ui-monospace, Consolas, monospace; font-weight: 700; letter-spacing: 1px; text-align: center; border: 1px solid var(--line-strong); border-radius: 8px; padding: 4px 0; }
 .wb-code[data-st="submitted"] { background: var(--ok-soft); color: var(--ok); }
+.wb-code small { display: block; font-family: var(--font, inherit); font-weight: 600; letter-spacing: 0; font-size: 12px; color: var(--ink-2, #444); }
 .wb-seats { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 6px; }
 .wb-seat { display: flex; flex-direction: column; border: 1px solid var(--line-strong); border-radius: 8px; padding: 6px 8px; font-size: var(--t-sm, 13px); }
 .wb-seat[data-st="submitted"] { background: var(--ok-soft); }
@@ -164,3 +165,47 @@ button.wb-el[aria-pressed="true"] { background: var(--ok-soft); color: var(--ok)
 .wb-aistat { font-size: 13px; color: var(--muted); }
 .wb-aistat.on { color: var(--ok); }
 .wb-aistat.warn { color: #b45309; }
+
+/* ---------- D4 명렬·자리표 (0.6.158, evalwb-seats.js) ---------- */
+.wb-roster { width: 100%; font-family: ui-monospace, Consolas, monospace; min-height: 14em; }
+.ev-board { display: flex; flex-direction: column; gap: 10px; }
+.ev-board .wb-card-box .row { display: flex; gap: 8px; flex-wrap: wrap; margin: 8px 0 0; }
+.ev-top { position: sticky; top: 0; z-index: 2; }
+.ev-count { font-weight: 600; }
+.ev-aiq { background: var(--accent-soft); color: var(--accent, #1767db); border-radius: 999px; padding: 2px 10px; font-weight: 600; }
+.ev-seats { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+.ev-seat { display: flex; flex-direction: column; gap: 3px; text-align: left; border: 1px solid var(--line-strong); border-radius: 10px; padding: 8px 10px; background: #fff; cursor: pointer; font: inherit; }
+.ev-seat:hover { border-color: var(--accent, #1767db); box-shadow: 0 2px 8px rgba(23, 103, 219, .15); }
+.ev-seat[data-st="new"] { color: var(--muted, #777); background: #f6f7f9; }
+.ev-seat[data-st="in"], .ev-seat[data-st="writing"] { background: var(--accent-soft); }
+.ev-seat[data-st="submitted"] { background: var(--ok-soft); }
+.ev-seat-head { display: flex; justify-content: space-between; align-items: center; gap: 4px; }
+.ev-seat-head b { font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ev-flag { color: #c56a00; font-weight: 700; }
+.ev-seat-st { font-size: 13px; }
+.ev-bar { height: 5px; background: rgba(0, 0, 0, .08); border-radius: 3px; overflow: hidden; }
+.ev-bar i { display: block; height: 100%; background: var(--accent, #1767db); }
+.ev-seat[data-st="submitted"] .ev-bar i { background: var(--ok); }
+.ev-seat-ai { font-size: 13px; }
+.ev-seat-ai[data-out="1"] { color: #c56a00; font-weight: 600; }
+.ev-seat-code { font-family: ui-monospace, Consolas, monospace; color: var(--muted, #777); }
+.ev-pop { display: flex; flex-direction: column; gap: 8px; min-width: 340px; padding: 10px 22px 20px; }
+.ev-pop p { margin: 0; }
+.ev-checks { background: #fff6e8; border-radius: 8px; padding: 6px 10px; }
+.ev-pop-acts { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 8px; margin-top: 6px; }
+.ev-pop-acts .btn { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 10px; }
+.ev-pop-acts .btn small { font-weight: 400; color: var(--muted, #777); }
+.ev-bigqr { display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.ev-bigqr img { width: min(60vh, 520px); image-rendering: pixelated; }
+.ev-bigqr-url { font-size: 20px; font-weight: 700; word-break: break-all; text-align: center; }
+/* 코드 쪽지 인쇄(#print-area): A4 한 쪽에 3×4장 */
+.ev-slips { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4mm; }
+.ev-slip { border: 1.2px dashed #000; border-radius: 3mm; padding: 3mm; break-inside: avoid; height: 62mm; display: flex; flex-direction: column; gap: 2mm; font-family: Pretendard, sans-serif; }
+.ev-slip-head { display: flex; justify-content: space-between; gap: 2mm; font-size: 11pt; }
+.ev-slip-head span { font-size: 8pt; color: #444; text-align: right; }
+.ev-slip-body { display: flex; align-items: center; gap: 3mm; flex: 1; }
+.ev-slip-body img { width: 30mm; height: 30mm; image-rendering: pixelated; }
+.ev-slip-body div { display: flex; flex-direction: column; gap: 1mm; }
+.ev-slip-body strong { font-family: ui-monospace, Consolas, monospace; font-size: 18pt; letter-spacing: 1.5px; }
+.ev-slip-body small { font-size: 7.5pt; color: #444; }
+.ev-slip-url { font-size: 7pt; color: #444; word-break: break-all; }

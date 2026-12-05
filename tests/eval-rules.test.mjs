@@ -221,6 +221,41 @@ if (!FS || !AUTH) {
         await assert.rejects(s.askAI('ai1', '네 번째 질문입니다', { n: 4, ms: 0 }), (e) => e.kept === false);
     });
 
+    test('질문 더 주기(D4): 선생님이 자리에 aiExtra 를 주면 그 학생만 한도가 늘고, 학생은 aiExtra 를 못 바꾼다', async () => {
+        const cl = student();
+        await teacher.commit([W(teacher, `${eRel}/seats/GGGGGG`, seatFields)]);
+        const { s } = await enterAs('GGGGGG', cl);
+        const Q = (n) => ({ n, item: 'ai1', text: `질문 ${n}번입니다`, at: SERVER, ms: 0, pa: 0, big: 0, st: 'pending' });
+        const q = (n) => cl.commit([W(cl, `${eRel}/qs/GGGGGG~${n}`, Q(n), { create: true })]);
+        await q(1); await q(2); await q(3);
+        await denied(q(4), '한도 3번 넘김');
+        const seatRel = `${eRel}/seats/GGGGGG`;
+        const ok = { status: 'writing', done: 1, total: 3, savedAt: SERVER, updatedAt: SERVER, trace: { away: 0, awayMs: 0, pa: 0, big: 0 } };
+        await denied(cl.commit([W(cl, seatRel, { ...ok, aiExtra: 5 }, { merge: true })]), '학생이 스스로 질문 더 받기');
+        await teacher.commit([W(teacher, seatRel, { aiExtra: 2 }, { merge: true })]);
+        await q(4); await q(5);
+        await denied(q(6), '더 받은 것까지 넘김');
+        assert.deepEqual(await s.aiLimit(), { n: 3, extra: 2 });
+        // 다른 학생은 그대로 3번
+        const other = student();
+        await teacher.commit([W(teacher, `${eRel}/seats/HHHHHH`, seatFields)]);
+        await enterAs('HHHHHH', other);
+        for (const n of [1, 2, 3]) await other.commit([W(other, `${eRel}/qs/HHHHHH~${n}`, Q(n), { create: true })]);
+        await denied(other.commit([W(other, `${eRel}/qs/HHHHHH~4`, Q(4), { create: true })]), '다른 학생 한도');
+    });
+
+    test('제출 다시 열기(D4): 선생님이 제출 시각을 비우면 학생이 이어 쓰고 다시 낸다', async () => {
+        const cl = student();
+        await teacher.commit([W(teacher, `${eRel}/seats/JJJJJJ`, seatFields)]);
+        const { s } = await enterAs('JJJJJJ', cl);
+        await s.save(sheet, { q1: '처음' }, {}, { submit: true, force: true });
+        await teacher.commit([W(teacher, `${eRel}/seats/JJJJJJ`, { status: 'writing', submittedAt: null, savedAt: SERVER, updatedAt: SERVER }, { merge: true })]);
+        await s.save(sheet, { q1: '고쳐 씀' }, {});
+        assert.equal((await teacher.get(`${eRel}/seats/JJJJJJ`)).status, 'writing');
+        await s.save(sheet, { q1: '고쳐 씀' }, {}, { submit: true, force: true });
+        assert.equal((await teacher.get(`${eRel}/seats/JJJJJJ`)).status, 'submitted');
+    });
+
     test('학생은 평가·문항·입장 도장·자리 목록을 만들거나 고치거나 지울 수 없다', async () => {
         const cl = student();
         await teacher.commit([W(teacher, `${eRel}/seats/GGGGGG`, seatFields)]);

@@ -6,7 +6,7 @@ rules_version = '2';
 //   evals/{평가}                      제목·열림/닫힘·마감 시각·답 문서 이름 목록(ids)·학생 AI 한도(ai: n·qMin·qMax·items)      읽기: 로그인한 누구나(주소를 아는 사람) · 쓰기: 선생님
 //   evals/{평가}/pub/sheet            문항(JSON 글)                                      읽기: 입장한 학생·선생님
 //   evals/{평가}/members/{익명번호}   '이 기기는 이 코드로 입장했다'                       학생이 입장할 때 한 번 만듦
-//   evals/{평가}/seats/{인증코드}     자리 하나: 입장 기기·진행·제출 시각·화면 벗어남 기록  선생님이 만들고, 입장·진행은 그 자리 학생만 고침
+//   evals/{평가}/seats/{인증코드}     자리 하나: 입장 기기·진행·제출 시각·화면 벗어남 기록·더 준 AI 질문(aiExtra)  선생님이 만들고, 입장·진행은 그 자리 학생만 고침
 //   evals/{평가}/seats/{코드}/ans/{문항}  문항별 답(글)                                   그 자리 학생만 읽고 씀(열려 있는 동안)
 //   evals/{평가}/qs/{코드}~{번호}      AI 질문 하나(번호는 평가 전체, 문항은 item 칸. 만들기만 가능, 고치기·지우기·답은 선생님만)
 service cloud.firestore {
@@ -98,7 +98,7 @@ service cloud.firestore {
 
       // AI 질문(학생 AI 모듈 D5): 문서 번호 = 코드~번호. 번호는 평가 전체에서 차례대로(질문 횟수가 평가 전체라서),
       // 어느 AI 칸 질문인지는 item 칸(켜진 AI 칸 ai.items 안). 학생은 만들기만(고치기·지우기 불가), 번호는 한도 안, 글자 수는 범위 안.
-      // 답(st answered·a·aAt)은 선생님 데스크(desk/studentai.py)만 단다.
+      // 답(st answered·a·aAt)은 선생님 데스크(desk/studentai.py)만 단다. 한도 = 평가 ai.n + 그 자리 aiExtra(선생님이 한 명에게 더 준 질문, D4).
       match /qs/{qid} {
         allow get: if isTeacher() || (qid.split('~').size() == 2 && ownsSeat(eid, qid.split('~')[0]));
         allow list: if isTeacher();
@@ -110,7 +110,7 @@ service cloud.firestore {
           let lim = meta(eid).get('ai', null);
           let d = request.resource.data;
           return lim != null
-            && nth.matches('[0-9]{1,2}') && int(nth) >= 1 && int(nth) <= lim.n
+            && nth.matches('[0-9]{1,3}') && int(nth) >= 1 && int(nth) <= lim.n + get(seatPath(eid, code)).data.get('aiExtra', 0)
             && d.keys().hasOnly(['n', 'item', 'text', 'at', 'ms', 'pa', 'big', 'st'])
             && d.n == int(nth)
             && d.item is string && d.item in lim.items
