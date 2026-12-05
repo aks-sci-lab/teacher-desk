@@ -1,6 +1,6 @@
 {
- "evalai": "44.9",
- "source_sha256": "984442e50112d1db5773b5774fb0f7f6ceaa5257f1f3e82d70195353d0d6bb74",
- "commit": "59fad0d",
- "sha256": "c5b0b904863f124a135726e8eb4f0fed7872ac68ffdc032ee6ecf2a025bcbbe6"
+ "evalai": "44.10",
+ "source_sha256": "f4732f0a6c7352b2d5a61a834fbd956874db773679d6850ffa0c6764557a20cf",
+ "commit": "e9fef14",
+ "sha256": "e9f0050db4cbfc298bdea26bcdea61d25e9ec823e2a4b3a37fad119a4be0de2a"
 }
