@@ -1,0 +1,169 @@
+// 수행평가 ③ 열기·④ 응시의 명렬·자리표 (0.6.158, D4).
+// ③: 명렬 넣기 팝업(엑셀 붙여넣기·우리 반 명단) → 학생마다 인증코드 짝, 코드 쪽지 인쇄(이름·코드·QR), 📽 큰 QR(교실 화면).
+// ④: 자리표 — 학생 카드마다 입장·쓰는 중·제출, 진행, AI 질문 수, '확인할 것'(참고 표시, 감점 근거 아님).
+//     카드를 누르면 팝업 [기기 바꾸기][제출 다시 열기][질문 +2], 위쪽 줄 [⏱ 시간 늘리기][■ 마감][질문 더 주기(모두)][⬇ 답 받아 오기][📊 엑셀로 받기].
+// 학생 이름은 이 PC 에만(desk.db) — 클라우드·쪽지 QR 에는 인증코드만 들어감. 서버는 desk/api/evalseats.py.
+import { api } from '../api.js';
+import { el, clear, toast, guarded, modal, download } from '../ui.js';
+import { qrDataUrl } from './passes.js';
+
+const REFRESH_MS = 30000;   // 열려 있는 동안 자리표를 저절로 새로 고치는 간격(서버는 20초보다 자주 클라우드를 읽지 않음)
+const LABEL = { new: '입장 전', in: '입장', writing: '쓰는 중', submitted: '제출' };
+const clock = utc => new Date(`${utc.replace(' ', 'T')}Z`).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' });
+const qrUrl = (url, code) => `${url}&c=${encodeURIComponent(code)}`;
+
+// ---------------------------------------------------------------- ③ 명렬·쪽지
+export function rosterCard(wb) {
+    const seats = wb.cur.seats;
+    const url = wb.cur.cloud_eval.url;
+    const named = seats.filter(s => s.label).length;
+    return el('div.wb-card-box',
+        el('div.wb-st', el('h3', `학생 ${seats.length}자리`), el('span.small.muted', named ? `명렬 짝 ${named}명` : '아직 명렬이 없어요')),
+        el('div.row',
+            el('button.btn.primary', { type: 'button', onclick: () => openRoster(wb) }, named ? '👥 명렬 바꾸기' : '👥 명렬 넣기'),
+            el('button.btn', { type: 'button', title: '학생마다 이름·인증코드·QR 이 든 쪽지(한 쪽에 12장)', onclick: guarded(() => printSlips(wb.cur.title, seats, url)) }, '🖨 코드 쪽지 인쇄'),
+            el('button.btn', { type: 'button', title: '교실 화면에 크게 띄우기', onclick: guarded(() => bigQr(url)) }, '📽 큰 QR')),
+        el('p.small.muted', '명렬을 넣으면 번호 순서대로 인증코드가 짝지어져요. 이름은 이 PC 에만 있고 클라우드에는 올라가지 않아요.'),
+        el('div.wb-codes', seats.map(s => el('span.wb-code', { dataset: { st: s.status }, title: s.entered ? '입장함' : '아직 입장 안 함' },
+            s.label ? el('small', s.label) : null, s.code))));
+}
+
+function openRoster(wb) {
+    const ta = el('textarea.wb-roster', { rows: 12, placeholder: '엑셀에서 번호·이름 두 칸을 복사해 붙여 넣어요\n예)\n1\t김가온\n2\t이하늘' });
+    const save = guarded(async body => {
+        const r = await api.post(`/api/evalwb/${wb.cur.id}/roster`, body);
+        m.close();
+        toast(`명렬 ${r.seats.filter(s => s.label).length}명과 인증코드를 짝지었어요.`);
+        await wb.reload();
+    });
+    const m = modal({ title: '👥 명렬 넣기', body: el('div.wb-form',
+        el('p.small', '한 줄에 한 명씩 "번호 이름". 엑셀·나이스에서 복사해 그대로 붙여 넣으면 돼요. 자리가 모자라면 인증코드를 더 만들어요.'),
+        ta,
+        el('p.hint', '같은 이름을 다시 넣으면 원래 인증코드가 그대로 남아요(쪽지를 다시 뽑지 않아도 돼요).'),
+        el('div.wb-foot',
+            el('button.btn', { type: 'button', onclick: () => save({ class: true }) }, '🏫 우리 반 명단 그대로'),
+            el('button.btn.ghost', { type: 'button', onclick: () => { if (window.confirm('명렬 짝을 모두 지울까요? 인증코드는 그대로예요.')) save({ clear: true }); } }, '명렬 지우기'),
+            el('span.grow'),
+            el('button.btn.primary', { type: 'button', onclick: () => { if (ta.value.trim()) save({ text: ta.value }); else ta.focus(); } }, '짝 짓기'))) });
+    ta.focus();
+}
+
+// 코드 쪽지: 한 장에 일련번호·이름·인증코드·QR(평가 주소 + 코드 — 찍으면 코드가 채워진 입장 화면)
+export async function printSlips(title, seats, url) {
+    const area = document.getElementById('print-area');
+    clear(area);
+    const qrs = await Promise.all(seats.map(s => qrDataUrl(qrUrl(url, s.code))));
+    if (qrs.some(q => !q)) toast('QR 을 만들지 못해 코드만 인쇄해요(인터넷 확인).', 'warn');
+    area.append(el('div.ev-slips', seats.map((s, i) => el('div.ev-slip',
+        el('div.ev-slip-head', el('b', s.label || (s.serial ? `${s.serial}번` : '이름: ________')), el('span', title)),
+        el('div.ev-slip-body',
+            qrs[i] ? el('img', { src: qrs[i], alt: '' }) : null,
+            el('div', el('small', '인증코드'), el('strong', s.code), el('small', 'QR 을 찍거나 주소에 들어가 코드를 써요'))),
+        el('div.ev-slip-url', url)))));
+    await Promise.all([...area.querySelectorAll('img')].map(img => img.complete ? null : new Promise(r => { img.onload = img.onerror = r; })));
+    window.print();
+}
+
+async function bigQr(url) {
+    const src = await qrDataUrl(url);
+    modal({ title: '📽 평가 들어가기', wide: true, body: el('div.ev-bigqr',
+        src ? el('img', { src, alt: '평가 주소 QR' }) : el('p', 'QR 을 만들지 못했어요(인터넷 확인).'),
+        el('p.ev-bigqr-url', url),
+        el('p.small.muted', '찍은 뒤 쪽지의 인증코드를 써요. 쪽지 QR 을 찍으면 코드가 미리 채워져요.')) });
+}
+
+// ---------------------------------------------------------------- ④ 자리표
+export function seatBoard(wb) {
+    const id = wb.cur.id;
+    const root = el('div.ev-board');
+    let data = null, timer = 0;
+    const call = guarded(async (path, body, msg) => {
+        data = await api.post(`/api/evalwb/${id}/${path}`, body);
+        if (msg) toast(msg);
+        paint();
+    });
+    async function load(refresh = true) {
+        try { data = await api.get(`/api/evalwb/${id}/seatmap${refresh ? '' : '?refresh=0'}`); } catch (e) { if (!data) throw e; return; }
+        paint();
+    }
+    function tick() {
+        clearTimeout(timer);
+        if (!root.isConnected) return;   // 다른 단계·화면으로 가면 멈춤
+        timer = setTimeout(async () => {
+            if (root.isConnected && document.visibilityState === 'visible' && data?.status === 'open') await load().catch(() => {});
+            tick();
+        }, REFRESH_MS);
+    }
+    function paint() {
+        const s = data.seats;
+        const n = k => s.filter(x => x.status === k).length;
+        const until = data.status === 'open' && data.closes_at ? ` · ${clock(data.closes_at)} 마감` : '';
+        const ai = data.ai || {};
+        clear(root,
+            el('div.wb-card-box.ev-top',
+                el('div.wb-st',
+                    el('span.ecl-st', { dataset: { st: data.status } }, data.status === 'open' ? '열림' : data.status === 'closed' ? '닫힘' : '준비 중'),
+                    el('span.ev-count', `입장 ${s.filter(x => x.entered).length}/${s.length} · 쓰는 중 ${n('writing')} · 제출 ${n('submitted')}${until}`),
+                    data.has_ai ? el('span.ev-aiq', { title: '학생 AI 질문 중 데스크 AI 가 아직 답하지 않은 수' },
+                        `🤖 AI 대기 ${ai.waiting || 0}${ai.busy ? ` · 답하는 중 ${ai.busy}` : ''}`) : null),
+                el('div.row',
+                    el('button.btn', { type: 'button', onclick: () => askExtend(min => call('class', { action: 'extend', minutes: min }, `${min}분 늘렸어요.`)) }, '⏱ 시간 늘리기'),
+                    data.status === 'open' ? el('button.btn', { type: 'button', onclick: () => { if (window.confirm('지금 마감할까요? 학생은 더 쓸 수 없어요.')) call('class', { action: 'close' }, '마감했어요.'); } }, '■ 마감') : null,
+                    data.has_ai ? el('button.btn', { type: 'button', onclick: () => askMore('모두에게 AI 질문 더 주기', k => call('class', { action: 'more', k }, `모두에게 질문을 ${k}번 더 줬어요. 학생이 [🔄 질문 더 받았으면] 단추를 누르면 늘어나요.`)) }, '🤖 질문 더 주기(모두)') : null,
+                    el('span.grow'),
+                    el('button.btn', { type: 'button', title: '자리표를 지금 새로 고침', onclick: guarded(() => load()) }, '⟳'),
+                    el('button.btn.primary', { type: 'button', onclick: guarded(async () => { await call('class', { action: 'pull' }); const p = data.pulled; if (p) toast(`답 ${p.answers}개·AI 질문 ${p.questions}개를 받아 왔어요.`); }) }, '⬇ 답 받아 오기'),
+                    el('button.btn', { type: 'button', title: '받아 온 답을 학생마다 한 줄로(엑셀에서 열림)', onclick: guarded(() => saveCsv(id, wb.cur.title)) }, '📊 엑셀로 받기'))),
+            el('div.ev-seats', s.map(x => seatCard(x, data))),
+            el('p.hint', '카드를 누르면 기기 바꾸기·제출 다시 열기·질문 더 주기. ⚑ 확인할 것은 참고 표시일 뿐 감점 근거가 아니에요.' +
+                (data.status === 'open' ? ' 열려 있는 동안 30초마다 저절로 새로 고쳐요.' : '')));
+        tick();
+    }
+    function seatCard(x) {
+        const pct = x.total ? Math.round(x.done / x.total * 100) : 0;
+        return el('button.ev-seat', { type: 'button', dataset: { st: x.status, in: x.entered ? '1' : '' }, onclick: () => seatPopup(x) },
+            el('div.ev-seat-head', el('b', x.label || x.code), x.checks.length ? el('span.ev-flag', { title: `확인할 것(참고, 감점 근거 아님)\n${x.checks.join('\n')}` }, '⚑') : null),
+            el('div.ev-seat-st', LABEL[x.status] || x.status, x.total ? ` · ${x.done}/${x.total}` : ''),
+            el('div.ev-bar', el('i', { style: `width:${pct}%` })),
+            data.has_ai ? el('div.ev-seat-ai', { dataset: { out: x.asked >= x.limit ? '1' : '' } }, `🤖 ${x.asked}/${x.limit}`) : null,
+            x.label ? el('small.ev-seat-code', x.code) : null);
+    }
+    function seatPopup(x) {
+        const act = (action, extra, msg) => guarded(async () => { m.close(); await call('seat', { action, code: x.code, ...extra }, msg); })();
+        const m = modal({ title: x.label || `인증코드 ${x.code}`, body: el('div.ev-pop',
+            el('p', `인증코드 ${x.code} · ${LABEL[x.status] || x.status}${x.total ? ` · ${x.done}/${x.total}칸` : ''}${x.submitted_at ? ` · 제출 ${x.submitted_at.slice(11, 16)}` : ''}`),
+            data.has_ai ? el('p', `🤖 AI 질문 ${x.asked}/${x.limit}번${x.extra ? ` (더 준 것 ${x.extra}번)` : ''}`) : null,
+            x.checks.length ? el('p.ev-checks', el('b', '⚑ 확인할 것 '), x.checks.join(' · '), el('small', ' — 참고 표시예요. 감점 근거가 아니에요.')) : null,
+            el('div.ev-pop-acts',
+                el('button.btn', { type: 'button', disabled: !x.entered, onclick: () => act('release', {}, '자리를 비웠어요. 새 기기에서 같은 코드로 들어오면 이어 써요.') },
+                    '📱 기기 바꾸기', el('small', '태블릿이 꺼졌거나 바꿀 때')),
+                el('button.btn', { type: 'button', disabled: x.status !== 'submitted', onclick: () => act('reopen', {}, '제출을 다시 열었어요. 학생에게 화면을 새로 고치라고 말해 주세요.') },
+                    '↩ 제출 다시 열기', el('small', '실수로 낸 학생이 다시 쓰게')),
+                data.has_ai ? el('button.btn', { type: 'button', onclick: () => act('more', { k: 2 }, '질문을 2번 더 줬어요. 학생이 [🔄 질문 더 받았으면] 단추를 누르면 늘어나요.') },
+                    '🤖 질문 +2', el('small', '이 학생에게만')) : null)) });
+    }
+    load(true).catch(e => clear(root, el('div.wb-card-box', el('h3', '자리표를 불러오지 못했어요'), el('p.small', e.message || String(e)))));
+    root.append(el('p.small.muted', '자리표를 불러오는 중…'));
+    return root;
+}
+
+function askExtend(run) {
+    const m = modal({ title: '⏱ 시간 늘리기', body: el('div.ev-pop',
+        el('p.small', '지금 마감 시각에서 늘려요. 이미 닫았으면 지금부터 다시 열어요.'),
+        el('div.row', [5, 10, 30, 60].map(min => el('button.btn.primary', { type: 'button', onclick: () => { m.close(); run(min); } }, `+${min}분`)))) });
+}
+
+function askMore(title, run) {
+    const m = modal({ title, body: el('div.ev-pop',
+        el('p.small', '이미 쓴 질문은 그대로이고, 남은 횟수만 늘어나요.'),
+        el('div.row', [1, 2, 3, 5].map(k => el('button.btn.primary', { type: 'button', onclick: () => { m.close(); run(k); } }, `+${k}번`)))) });
+}
+
+// 엑셀로 받기: 받아 온 답을 CSV(엑셀이 한글을 바로 읽게 BOM)로. 답은 [⬇ 답 받아 오기] 한 것만.
+async function saveCsv(id, title) {
+    const t = await api.get(`/api/evalwb/${id}/answers`);
+    const cell = v => { const s = String(v ?? ''); return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
+    const csv = [t.heads, ...t.rows].map(r => r.map(cell).join(',')).join('\r\n');
+    download(new Blob(['﻿' + csv], { type: 'text/csv;charset=utf-8' }), `${(title || t.title || '수행평가').replace(/[\\/:*?"<>|]/g, '_')}_답.csv`);
+    if (!t.pulled_at) toast('아직 받아 온 답이 없어요. [⬇ 답 받아 오기]를 먼저 눌러 주세요.', 'warn');
+}

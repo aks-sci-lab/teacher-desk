@@ -15,6 +15,7 @@ qs 에서 st == 'pending' 인 것만 찾아(runQuery, 결과 없으면 읽기 1�
 import json
 import math
 import threading
+import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 
@@ -147,6 +148,8 @@ class Answerer:
         self._lock = threading.Lock()
         self._pool = ThreadPoolExecutor(max_workers=WORKERS, thread_name_prefix="studentai")
         self.stats = {"answered": 0, "failed": 0, "last_at": "", "last_error": "", "checked_at": ""}
+        self.waiting = {}      # eval_id → 마지막으로 본 대기 질문 수(D4 자리표 'AI 대기 줄')
+        self._purged = 0.0     # 마지막으로 183일 지난 평가를 지운 시각(하루 한 번)
 
     # ---- AI ----
     def _ask_desk_ai(self, prompt):
@@ -169,6 +172,7 @@ class Answerer:
         for row in self.open_evals():
             try:
                 qs = self.pending(row["eval_id"])
+                self.waiting[row["eval_id"]] = len(qs)
             except Exception as e:   # 인터넷·로그인 문제는 다음 바퀴에 다시
                 self.stats["last_error"] = str(e)[:200]
                 continue
@@ -229,6 +233,24 @@ class Answerer:
             with self._lock:
                 self._busy.discard((eval_id, q["id"]))
 
+    def eval_status(self, eval_id):
+        """자리표용: 이 평가의 AI 대기 줄·지금 답하는 중인 수·최근 오류."""
+        with self._lock:
+            busy = sum(1 for e, _ in self._busy if e == eval_id)
+        return {"waiting": self.waiting.get(eval_id, 0), "busy": busy, "checked_at": self.stats["checked_at"],
+                "last_error": self.stats["last_error"], "running": bool(self.thread and self.thread.is_alive())}
+
+    def purge_daily(self, now=None):
+        """하루 한 번 올린 지 183일 지난 평가를 클라우드에서 지움(무료 요금제는 자동 삭제가 없음). → 지운 수 또는 None(아직 때 아님)"""
+        now = time.time() if now is None else now
+        if now - self._purged < 86400 or not self.cloud.connected():
+            return None
+        self._purged = now
+        n = self.cloud.purge_old()
+        if n:
+            self.db.log(f"평가 클라우드: 183일 지난 평가 {n}개 지움")
+        return n
+
     def status(self):
         n_open = len(self.open_evals())
         return {**self.stats, "open": n_open, "connected": self.cloud.connected(), "running": bool(self.thread and self.thread.is_alive())}
@@ -237,6 +259,10 @@ class Answerer:
     def loop(self):
         while not self.stop_event.is_set():
             has_open = False
+            try:
+                self.purge_daily()
+            except Exception as e:   # 인터넷이 끊겼으면 다음 날 다시
+                self.stats["last_error"] = str(e)[:200]
             try:
                 has_open = bool(self.open_evals()) and self.cloud.connected()
                 if has_open:

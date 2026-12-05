@@ -189,5 +189,12 @@ export function createSession(client, evalId, rawCode, opts = {}) {
         return null;
     }
 
-    return { code, enter, load, save, askAI, checkAI };
+    // 선생님이 자리표에서 질문을 더 줬는지(D4): 평가 전체 ai.n 과 내 자리 aiExtra 를 다시 읽음(읽기 2번) → {n, extra}
+    async function aiLimit() {
+        const meta = await client.get(evalRel);
+        const seat = await client.get(seatRel);
+        return { n: meta && meta.ai && Number.isFinite(meta.ai.n) ? meta.ai.n : 0, extra: (seat && Number(seat.aiExtra)) || 0 };
+    }
+
+    return { code, enter, load, save, askAI, checkAI, aiLimit };
 }

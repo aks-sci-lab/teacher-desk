@@ -377,6 +377,41 @@ test('학생 AI 모듈: 질문 횟수는 평가 전체(AI 칸 둘이 나눠 씀)
     view.destroy();
 });
 
+test('질문 더 받기(D4): 자리 aiExtra 만큼 한도가 늘고, [🔄 질문 더 받았으면] 을 누르면 모든 AI 칸 한도가 같이 는다', async () => {
+    const body = installDom();
+    const { mountSheet } = await import('../pass/eval/js/render.js');
+    const raw = { v: 1, title: 'AI 평가', ai: { n: 2 }, pages: [{ acts: [{ items: [{ id: 'a1', kind: 'ai' }, { id: 'a2', kind: 'ai' }] }] }] };
+    assert.equal(allItems(normalizeSheet({ ...raw, aiExtra: 3 }))[0].limit, 5);
+    assert.equal(allItems(normalizeSheet({ ...raw, aiExtra: 'x' }))[0].limit, 2);
+    const sheet = normalizeSheet(normalizeSheet(raw)); // 두 번 정리해도 같음(main.js 가 한 번 더 정리함)
+    let limit = { n: 2, extra: 0 };
+    const root = new FNode('div');
+    body.appendChild(root);
+    const view = mountSheet(root, sheet, { askAI: async (id, q, rec) => `답${rec.n}`, checkAI: async () => null, aiLimit: async () => limit });
+    const ask = async (id, q) => {
+        const ta = root.querySelector(`[data-id="${id}"] .ai-ta`);
+        ta.value = q; ta.fire('input', { inputType: 'insertText' });
+        root.querySelector(`[data-id="${id}"] .ai-act .btn.primary`).fire('click');
+        await new Promise((r) => setTimeout(r, 8));
+        const m = body.querySelector('.modal-box');
+        if (m) { m.querySelector('.btn.primary').fire('click'); await new Promise((r) => setTimeout(r, 8)); }
+    };
+    await ask('a1', '첫 질문'); await ask('a1', '둘째 질문');
+    assert.ok(root.querySelector('[data-id="a1"] .ai-done').hasClass('on'));
+    const more = () => root.querySelector('[data-id="a1"] .ai-more');
+    more().fire('click');
+    await new Promise((r) => setTimeout(r, 5));
+    assert.match(root.querySelector('[data-id="a1"] .ai-left').textContent, /2\/2번/);   // 아직 안 줌
+    limit = { n: 2, extra: 2 };
+    more().fire('click');
+    await new Promise((r) => setTimeout(r, 5));
+    assert.match(root.querySelector('[data-id="a2"] .ai-left').textContent, /2\/4번/);   // 다른 칸도 같이
+    assert.ok(!root.querySelector('[data-id="a1"] .ai-done').hasClass('on'));
+    await ask('a2', '셋째 질문');
+    assert.equal(view.getAnswers().a2.used, 1);
+    view.destroy();
+});
+
 test('저장해 둔 답을 불러와 이어 쓴다', async () => {
     const body = installDom();
     const { mountSheet } = await import('../pass/eval/js/render.js');
