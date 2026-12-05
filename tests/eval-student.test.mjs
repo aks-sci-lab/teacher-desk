@@ -319,6 +319,64 @@ test('블록을 그리고 눌러서 답이 쌓이며 진행률·제출 안내가
     assert.deepEqual(B.map((_, i) => wideAct(B, i)), [false, false, true]);
 });
 
+test('학생 AI 모듈: 질문 횟수는 평가 전체(AI 칸 둘이 나눠 씀), 꺼 둔 칸은 안 나옴, 늦은 답은 [답 다시 확인]', async () => {
+    const body = installDom();
+    const { mountSheet } = await import('../pass/eval/js/render.js');
+    const { usedTotal, nextNumber, AI_NOTE } = await import('../pass/eval/js/studentai/index.js');
+    const sheet = normalizeSheet({
+        v: 1, title: 'AI 평가', ai: { n: 3, qMin: 2, qMax: 40, guard: true },
+        pages: [{ acts: [
+            { t: 'AI 1', items: [{ id: 'a1', kind: 'ai', goal: '목표 하나' }] },
+            { t: 'AI 2', items: [{ id: 'a2', kind: 'ai', goal: '목표 둘' }] },
+            { t: '꺼 둠', items: [{ id: 'a3', kind: 'ai', off: true }] },
+        ] }],
+    });
+    assert.deepEqual(allItems(sheet).filter((i) => i.kind === 'ai').map((i) => [i.id, i.limit, i.qMax, i.noCopy]), [['a1', 3, 40, true], ['a2', 3, 40, true]]);
+    const sent = [];
+    let late = true;
+    const root = new FNode('div');
+    body.appendChild(root);
+    const view = mountSheet(root, sheet, {
+        askAI: async (id, q, rec) => {
+            sent.push([id, rec.n]);
+            if (late && rec.n === 2) throw Object.assign(new Error('아직 답 없음'), { kind: 'noanswer', kept: true });
+            return `답${rec.n}`;
+        },
+        checkAI: async (n) => (late ? null : { a: `늦은 답${n}` }),
+    });
+    assert.equal(root.querySelector('[data-id="a3"]'), null);
+    assert.ok(root.textContent.includes(AI_NOTE));
+    const ask = async (id, q) => {
+        const ta = root.querySelector(`[data-id="${id}"] .ai-ta`);
+        ta.value = q; ta.fire('input', { inputType: 'insertText' });
+        root.querySelector(`[data-id="${id}"] .ai-act .btn.primary`).fire('click');
+        await new Promise((r) => setTimeout(r, 8));
+        const m = body.querySelector('.modal-box');
+        if (m) { m.querySelector('.btn.primary').fire('click'); await new Promise((r) => setTimeout(r, 8)); }
+    };
+    await ask('a1', '첫 질문');
+    await ask('a2', '둘째 질문');
+    await ask('a1', '셋째 질문');
+    await ask('a2', '넷째 질문');            // 평가 전체 3번을 다 써서 안 보내짐
+    assert.deepEqual(sent, [['a1', 1], ['a2', 2], ['a1', 3]]);
+    const ans = view.getAnswers();
+    assert.equal(usedTotal(sheet, ans), 3);
+    assert.equal(nextNumber(sheet, ans), 4);
+    assert.match(root.querySelector('[data-id="a2"] .ai-left').textContent, /3\/3번/); // 다른 칸 숫자도 같이
+    assert.deepEqual(ans.a2.log.map((m) => [m.r, m.n, !!m.wait]), [['me', 2, false], ['ai', 2, true]]);
+    // [답 다시 확인]: 아직이면 그대로, 오면 답으로 바뀜
+    const again = () => root.querySelector('[data-id="a2"] .ai-recheck');
+    again().fire('click');
+    await new Promise((r) => setTimeout(r, 5));
+    assert.ok(view.getAnswers().a2.log[1].wait);
+    late = false;
+    again().fire('click');
+    await new Promise((r) => setTimeout(r, 5));
+    assert.deepEqual(view.getAnswers().a2.log[1], { r: 'ai', t: '늦은 답2', n: 2 });
+    assert.equal(again(), null);
+    view.destroy();
+});
+
 test('저장해 둔 답을 불러와 이어 쓴다', async () => {
     const body = installDom();
     const { mountSheet } = await import('../pass/eval/js/render.js');
@@ -436,7 +494,7 @@ test('쪽 전체 기록: 정리·저장·불러오기', () => {
 test('기본 틀(#demo)은 AI 대화 과제 → 자기 말로 정리 → 돌아보기 순서이고 붙여넣기가 막혀 있다', () => {
     const items = allItems(normalizeSheet(DEMO_SHEET));
     assert.deepEqual(items.map((i) => i.kind), ['ai', 'lines', 'lines', 'submit']);
-    assert.ok(items[0].goal && items[0].role && items[0].minAsk >= 1);
+    assert.ok(items[0].goal && items[0].minAsk >= 1);
     assert.ok(items.slice(0, 3).every((i) => i.noPaste));
     assert.ok(items[0].noCopy);
 });

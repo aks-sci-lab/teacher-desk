@@ -7,7 +7,7 @@ import * as table from './blocks/table.js';
 import * as sort from './blocks/sort.js';
 import * as photo from './blocks/photo.js';
 import * as draw from './blocks/draw.js';
-import * as ai from './blocks/ai.js';
+import * as ai from './studentai/index.js';
 import * as submit from './blocks/submit.js';
 
 export const BLOCKS = { info, lines, choice, table, sort, photo, draw, ai, submit };
@@ -25,7 +25,7 @@ export function wideAct(acts, idx) {
 }
 
 // 쪽 JSON(normalizeSheet 거친 것)을 root 안에 그린다. 학생 화면과 D3 작업대 미리보기가 같이 쓴다.
-// opts: {answers, trace, submittedAt, meta, onChange(answers), askAI(itemId,q), submit(payload), readOnly}
+// opts: {answers, trace, submittedAt, meta, onChange(answers), askAI(itemId,q,rec), checkAI(n), submit(payload), readOnly}
 export function mountSheet(root, sheet, opts = {}) {
     const saved = cleanAnswers(sheet, opts.answers || {});
     const answers = {};
@@ -41,7 +41,7 @@ export function mountSheet(root, sheet, opts = {}) {
     const save = h('span', { class: 'savestate' });
     const ctx = {
         sheet, readOnly: !!opts.readOnly, state: { submittedAt: opts.submittedAt || 0 },
-        askAI: opts.askAI, submit: opts.submit || (async () => ({ at: Date.now() })),
+        askAI: opts.askAI, checkAI: opts.checkAI, aiCount: allItems(sheet).filter((i) => i.kind === 'ai').length, submit: opts.submit || (async () => ({ at: Date.now() })),
         get: (id) => answers[id],
         set(id, v) {
             answers[id] = v;

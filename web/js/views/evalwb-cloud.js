@@ -5,6 +5,9 @@ import { el, toast, guarded, modal } from '../ui.js';
 import { openSettings } from './settings.js';
 import { showView } from '../shell.js';
 import { checkSheet } from './evalwb-sheet.js';
+import { aiStatusLine } from './evalwb-studentai.js';
+
+const aiState = () => api.get('/api/evalcloud/studentai');
 
 const STATUS = { draft: '준비 중 (학생은 아직 못 들어와요)', open: '열림', closed: '닫힘' };
 const clock = utc => new Date(`${utc.replace(' ', 'T')}Z`).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
@@ -65,6 +68,7 @@ export function openStep(wb) {
                 el('button.btn', { type: 'button', title: '블록을 고쳤으면 다시 올려야 학생 화면에 나와요', onclick: () => publish(0) }, '⟳ 고친 문항 다시 올리기'),
                 el('button.btn', { type: 'button', onclick: () => askCount('인증코드 더 만들기', 5, publish) }, '+ 인증코드 더')),
             warnBox,
+            aiStatusLine(wb.sheet(), e.status, aiState),
             el('p.hint', `학생 주소: ${e.url}`)),
         el('div.wb-card-box',
             el('h3', `인증코드 ${wb.cur.seats.length}개`),
@@ -90,6 +94,7 @@ export function runStep(wb) {
             el('div.wb-st', el('span.ecl-st', { dataset: { st: e.status } }, STATUS[e.status] || e.status),
                 el('span.small.muted', `입장 ${e.entered}/${e.seats} · 제출 ${e.submitted}${e.pulled_at ? ` · 받아 온 시각 ${e.pulled_at.slice(5, 16)}` : ''}`)),
             el('div.row', el('button.btn.primary', { type: 'button', onclick: pull }, '⬇ 답 받아 오기')),
+            aiStatusLine(wb.sheet(), e.status, aiState),
             el('p.hint', '답은 학생 태블릿이 30초마다 클라우드에 올려요. [답 받아 오기]를 누르면 바뀐 자리만 이 PC 로 받아요(무료 사용량 절약).')),
         el('div.wb-card-box',
             el('h3', '자리별 진행'),

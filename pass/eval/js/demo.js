@@ -6,6 +6,7 @@ export const DEMO_BLOCKS = {
     title: '통합과학 수행평가 (블록 9종 보기)',
     subject: '에너지 문제와 미래 사회',
     intro: '아래 순서대로 답하세요. 쓰는 동안 이 태블릿에 임시 저장돼요. 다 하면 맨 아래 [제출하기]를 누르세요.',
+    ai: { n: 5, minAsk: 1, qMax: 200 },
     pages: [
         {
             per: '1차시',
@@ -51,7 +52,7 @@ export const DEMO_BLOCKS = {
                 },
                 {
                     t: '7. AI 에게 물어보기', d: '쓴 글이 막힐 때 힌트를 물어볼 수 있어요.',
-                    items: [{ id: 'b6', kind: 'ai', ask: 'AI 힌트', limit: 5, minAsk: 1, qMax: 200, goal: '쓴 글이 막힐 때 힌트를 얻어요.', role: '과학 선생님 역할의 AI 예요. 답을 대신 써 주지 않아요.', ph: '예) 근거를 어떻게 쓰면 좋을까요?' }],
+                    items: [{ id: 'b6', kind: 'ai', ask: 'AI 힌트', goal: '쓴 글이 막힐 때 힌트를 얻어요.', ph: '예) 근거를 어떻게 쓰면 좋을까요?' }],
                 },
             ],
         },
@@ -67,6 +68,7 @@ export const DEMO_SHEET = {
     subject: '재생에너지 확대, 좋기만 할까?',
     intro: 'AI 에게 질문하며 알아보고, 알게 된 것을 자기 말로 정리하세요. 질문 내용도 평가에 들어가요.',
     rules: { noPaste: true, noCopy: true },
+    ai: { n: 5, minAsk: 3, qMin: 10, qMax: 200, guard: true }, // 🤖 학생 AI 설정(평가 전체)
     pages: [
         {
             per: '',
@@ -75,9 +77,8 @@ export const DEMO_SHEET = {
                     t: '1. AI 와 대화하기', d: '',
                     items: [
                         {
-                            id: 'p1', kind: 'ai', ask: 'AI 에게 질문하기', limit: 5, minAsk: 3, qMin: 10, qMax: 200,
+                            id: 'p1', kind: 'ai', ask: 'AI 에게 질문하기',
                             goal: '재생에너지를 늘릴 때의 장점과 한계를 각각 두 가지 이상 찾아보세요.',
-                            role: '이 AI 는 과학 선생님 역할이에요. 답을 대신 써 주지 않고 힌트를 줘요.',
                             ph: '예) 태양광 발전은 왜 밤에는 전기를 못 만드나요?',
                         },
                     ],

@@ -114,6 +114,7 @@ async function enter(code) {
         submittedAt: draft && draft.submittedAt,
         meta: res.meta,
         askAI: res.askAI,
+        checkAI: res.checkAI,
         submit: res.submit,
         onChange: () => {
             dirty = true;

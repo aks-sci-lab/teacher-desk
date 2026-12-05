@@ -16,7 +16,7 @@ import threading
 from datetime import datetime
 from pathlib import Path
 
-from . import ai
+from . import ai, studentai
 
 KINDS = ("info", "lines", "choice", "table", "sort", "photo", "draw", "ai", "submit")
 KIND_ALIAS = {"box": "draw"}
@@ -130,12 +130,10 @@ def clean_item(raw, used):
     elif kind == "draw":
         it["ratio"] = _n((r.get("ratio") or 0.6) * 100 if isinstance(r.get("ratio"), (int, float)) else 60, 60, 25, 150) / 100
     elif kind == "ai":
-        it["limit"] = _n(r.get("limit"), 5, 1, 50)
-        it["minAsk"] = _n(r.get("minAsk"), 0, 0, it["limit"])
-        it["qMax"] = _n(r.get("qMax"), 300, 20, 2000)
-        it["qMin"] = min(_n(r.get("qMin"), 0, 0, 2000), it["qMax"])
+        # 학생 AI 모듈(D5): 블록에는 과제 목표와 켬·끔만. 질문 횟수·글자 수·복사 막기는 평가 전체 sheet.ai(🤖 학생 AI 설정)
         it["goal"] = _s(r.get("goal"), 600)
-        it["role"] = _s(r.get("role"), 300)
+        if r.get("off") is True:
+            it["off"] = True
     return it
 
 
@@ -189,6 +187,7 @@ def clean_sheet(raw):
     out = {"v": 1, "mode": clean_mode(raw.get("mode")), "title": _s(raw.get("title"), 80), "subject": _s(raw.get("subject"), 120),
            "intro": _s(raw.get("intro"), 1000),
            "rules": {"noPaste": rules.get("noPaste") is not False, "noCopy": rules.get("noCopy") is not False},
+           "ai": studentai.settings(raw),   # 옛 평가는 첫 AI 블록의 limit·qMin·qMax 를 옮겨 옴
            "pages": pages[:10], "rubric": clean_rubric(raw.get("rubric"))}
     n_el = len(out["rubric"])
     for p in out["pages"]:
@@ -212,6 +211,7 @@ def student_sheet(sheet, title):
     s["title"] = s.get("title") or title
     for p in s["pages"]:
         for a in p["acts"]:
+            a["items"] = [it for it in a["items"] if not (it.get("kind") == "ai" and it.get("off"))]   # 꺼 둔 AI 칸은 안 보냄
             for it in a["items"]:
                 it.pop("ans", None)
                 it.pop("note", None)
@@ -330,6 +330,7 @@ SYSTEM = ("너는 고등학교 교사의 수행평가 제작 도우미다. 교�
 
 SCHEMA = """[평가 JSON 모양]
 {"title": 평가 이름, "subject": 단원·주제 한 줄, "intro": 학생 안내 한두 문장,
+ "ai": {"n": 평가 전체 질문 횟수, "minAsk": 최소 질문 수, "qMin": 질문 최소 글자, "qMax": 질문 최대 글자} (ai 블록이 있을 때만),
  "pages": [{"per": "1차시", "acts": [{"t": "1. 활동 제목", "d": "활동 설명", "items": [블록, ...]}]}],
  "rubric": [{"n": 1, "name": "채점 요소 이름", "levels": [{"lv": "상", "desc": "기준(관찰 가능한 말로, 예시 포함)", "pts": 5}, {"lv": "중", ...}, {"lv": "하", ...}]}]}
 블록(items) 종류 kind 와 칸:
@@ -340,7 +341,7 @@ SCHEMA = """[평가 JSON 모양]
 - sort: 분류 끌어 놓기 {"ask", "cards": [카드], "bins": [칸 이름], "el"}
 - photo: 사진 올리기 {"ask", "max"(장 수)}
 - draw: 그리기 {"ask"}
-- ai: 학생이 AI 에게 질문하는 과제(기본 형식: 질문 자체를 평가) {"ask", "goal"(과제 목표), "role"(AI 역할 한 줄), "limit"(질문 횟수), "minAsk"(최소 질문 수), "qMin", "qMax"(질문 글자 수), "el"}
+- ai: 학생이 AI 에게 질문하는 과제(기본 형식: 질문 자체를 평가) {"ask", "goal"(과제 목표), "el"}. AI 답하는 규칙은 고정이라 쓰지 않는다.
 - submit: 제출 (마지막에 하나)
 규칙: 블록마다 채점 요소 번호 el 을 rubric 의 n 과 맞춘다. 기준표 '상'에는 예시 답이나 예시 발화를 붙여 모호하지 않게 한다.
 기본 형식은 'AI 대화 과제(ai) → 자기 말로 정리(lines, 붙여넣기 막힘) → 돌아보기(lines)' 이고, 계획서가 다른 방법을 말하면 그것을 따른다.
@@ -410,6 +411,8 @@ def parse_answer(text):
         return reply, None
     if not count_blocks(sheet) and not sheet["rubric"]:
         return reply, None
+    if not isinstance(raw.get("ai"), dict):
+        sheet["_no_ai"] = True   # AI 가 학생 AI 설정을 안 줌 → ask 가 교사 값을 그대로 둠(아래)
     return reply, sheet
 
 
@@ -443,4 +446,8 @@ def ask(db, config, mode, question="", sheet=None, plan_name="", plan_text="", h
     if new is not None and cur is not None:
         new["title"] = new["title"] or cur.get("title", "")
         new["mode"] = cur["mode"]   # 방식은 교사가 고른 것 그대로 (AI 가 바꾸지 않음)
+        if new.pop("_no_ai", False) and any(it.get("kind") == "ai" for p in cur["pages"] for a in p["acts"] for it in a["items"]):
+            new["ai"] = cur["ai"]   # 🤖 학생 AI 설정은 AI 가 따로 말하지 않으면 교사가 정한 값 그대로
+    if new is not None:
+        new.pop("_no_ai", None)
     return {"reply": reply, "sheet": new, "model": ai.model_label(model)}

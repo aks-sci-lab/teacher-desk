@@ -157,11 +157,12 @@ export function createSession(client, evalId, rawCode, opts = {}) {
         return p;
     }
 
-    // AI 질문 하나를 기록(번호·글자 수는 규칙이 지킴)하고 답을 기다린다. 데스크의 AI 가 켜져 있어야 답이 옴(D5).
-    // 못 보냈으면 error.kept === false(질문 횟수를 쓰지 않음), 보냈는데 답이 없으면 kept === true.
+    // AI 질문 하나를 기록(번호·글자 수는 규칙이 지킴)하고 데스크 AI 의 답을 기다린다(desk/studentai.py 가 답을 닮).
+    // 문서 이름 {코드}~{번호} — 번호는 평가 전체에서 차례대로(질문 횟수가 평가 전체라서), 어느 AI 칸 질문인지는 item 칸.
+    // 못 보냈으면 error.kept === false(질문 횟수를 쓰지 않음), 보냈는데 답이 없으면 kept === true(kind 'noanswer' 면 나중에 checkAI 로).
     async function askAI(itemId, text, rec) {
-        const qrel = `${evalRel}/qs/${code}~${itemId}~${rec.n}`;
-        const q = { n: rec.n, text, at: SERVER, ms: Math.max(0, Math.round(rec.ms || 0)), pa: rec.pa || 0, big: rec.big || 0, st: 'pending' };
+        const qrel = `${evalRel}/qs/${code}~${rec.n}`;
+        const q = { n: rec.n, item: itemId, text, at: SERVER, ms: Math.max(0, Math.round(rec.ms || 0)), pa: rec.pa || 0, big: rec.big || 0, st: 'pending' };
         try {
             await client.commit([makeWrite(name(qrel), q, { create: true })]);
         } catch (e) {
@@ -172,14 +173,21 @@ export function createSession(client, evalId, rawCode, opts = {}) {
         }
         const t0 = Date.now();
         for (;;) {
-            let d = null;
-            try { d = await client.get(qrel); } catch (e) { d = null; }
-            if (d && d.st === 'answered' && typeof d.a === 'string') return d.a;
-            if (d && d.st === 'failed') throw Object.assign(new CloudError(d.a || 'AI 가 이 질문에는 답하지 못했어요.', 'ai'), { kept: true });
-            if (Date.now() - t0 >= wait) throw Object.assign(new CloudError('선생님의 AI 가 아직 답하지 않았어요. 질문은 선생님께 전달됐어요.', 'noanswer'), { kept: true });
+            const r = await checkAI(rec.n);
+            if (r && typeof r.a === 'string') return r.a;
+            if (Date.now() - t0 >= wait) throw Object.assign(new CloudError('선생님 PC 의 AI 가 아직 답하지 않았어요. 질문은 전달됐어요. 조금 뒤 [답 다시 확인]을 눌러 보세요.', 'noanswer'), { kept: true });
             await sleep(poll);
         }
     }
 
-    return { code, enter, load, save, askAI };
+    // 질문 n 의 답을 한 번 읽음 → {a} | null(아직). 답을 못 단 질문(failed)은 오류(kept true).
+    async function checkAI(n) {
+        let d = null;
+        try { d = await client.get(`${evalRel}/qs/${code}~${n}`); } catch (e) { d = null; }
+        if (d && d.st === 'answered' && typeof d.a === 'string') return { a: d.a };
+        if (d && d.st === 'failed') throw Object.assign(new CloudError(d.a || 'AI 가 이 질문에는 답하지 못했어요.', 'ai'), { kept: true });
+        return null;
+    }
+
+    return { code, enter, load, save, askAI, checkAI };
 }
