@@ -6,12 +6,15 @@
 - AI 는 데스크 ⚙ 설정 → AI 하나(ai.pick_model)로, ai.ask 를 거쳐 보낸다(외부면 privacy 가 이름·전화 등을 가림).
   작업대 안에 따로 AI 칸·키 칸을 두지 않고, 화면은 오른쪽 AI 채팅창에 카드로 보여 준다.
 - 계획서 파일 내용은 저장하지 않는다(파일 이름만).
+- 0.6.147(D3b) 치르는 방식 mode: tablet(태블릿)·paper(종이 활동지) 한 칸. 옛 평가는 tablet. 종이면 ai·photo 블록은 못 씀(남겨 두고 알려만 줌).
+  [문서 작성]·한글 편집기에서 [📤 수행평가로 보내기] 한 문서는 원본을 data/eval_src/<평가 번호>.<확장자> 에 붙여 둔다(D7 종이 인쇄가 씀).
 """
 
 import json
 import re
 import threading
 from datetime import datetime
+from pathlib import Path
 
 from . import ai
 
@@ -23,6 +26,10 @@ PLAN_CHARS = 12000          # 계획서 글은 앞에서 이만큼만 (CLI 업�
 SHEET_CHARS = 60000         # AI 에 보내는 지금 블록 JSON 한도
 MAX_SHEET = 900_000         # 저장 한도 (클라우드 문서 한도와 같음)
 LEVELS = ("상", "중", "하")
+EVAL_MODES = ("tablet", "paper")
+TABLET_ONLY = ("ai", "photo")   # 종이 활동지에서는 못 쓰는 블록
+SRC_EXTS = (".hwp", ".hwpx", ".docx", ".pdf", ".txt", ".md")
+MAX_SRC = 30 * 1024 * 1024
 _LOCK = threading.Lock()
 
 
@@ -151,6 +158,15 @@ def clean_rubric(raw):
     return out
 
 
+def clean_mode(v):
+    return v if v in EVAL_MODES else "tablet"
+
+
+def paper_conflicts(sheet):
+    """종이 활동지에서 못 쓰는 블록(AI 대화·사진) 수."""
+    return sum(1 for p in sheet.get("pages", []) for a in p.get("acts", []) for it in a.get("items", []) if it.get("kind") in TABLET_ONLY)
+
+
 def clean_sheet(raw):
     """AI 답이나 화면에서 온 블록 JSON → 저장할 모양(모르는 칸은 버림). 틀린 모양이면 WbError."""
     if not isinstance(raw, dict):
@@ -170,7 +186,7 @@ def clean_sheet(raw):
     if not pages:
         pages = [{"per": "", "acts": []}]
     rules = raw.get("rules") if isinstance(raw.get("rules"), dict) else {}
-    out = {"v": 1, "title": _s(raw.get("title"), 80), "subject": _s(raw.get("subject"), 120),
+    out = {"v": 1, "mode": clean_mode(raw.get("mode")), "title": _s(raw.get("title"), 80), "subject": _s(raw.get("subject"), 120),
            "intro": _s(raw.get("intro"), 1000),
            "rules": {"noPaste": rules.get("noPaste") is not False, "noCopy": rules.get("noCopy") is not False},
            "pages": pages[:10], "rubric": clean_rubric(raw.get("rubric"))}
@@ -185,8 +201,8 @@ def clean_sheet(raw):
     return out
 
 
-def blank_sheet(title=""):
-    return clean_sheet({"title": title, "pages": [{"per": "", "acts": []}]})
+def blank_sheet(title="", mode="tablet"):
+    return clean_sheet({"title": title, "mode": mode, "pages": [{"per": "", "acts": []}]})
 
 
 def student_sheet(sheet, title):
@@ -215,12 +231,20 @@ def _now():
     return datetime.now().strftime("%Y-%m-%d %H:%M:%S")
 
 
+def _mode_of(text):
+    try:
+        return clean_mode(json.loads(text).get("mode"))
+    except (ValueError, AttributeError):
+        return "tablet"
+
+
 def _row(r):
-    return {"id": r["id"], "title": r["title"], "plan_name": r["plan_name"], "eval_id": r["eval_id"], "updated_at": r["updated_at"]}
+    return {"id": r["id"], "title": r["title"], "plan_name": r["plan_name"], "eval_id": r["eval_id"], "updated_at": r["updated_at"],
+            "mode": _mode_of(r["sheet"])}
 
 
 def list_drafts(db):
-    return [_row(r) for r in db.query("SELECT id, title, plan_name, eval_id, updated_at FROM eval_draft ORDER BY updated_at DESC, id DESC")]
+    return [_row(r) for r in db.query("SELECT id, title, plan_name, eval_id, updated_at, sheet FROM eval_draft ORDER BY updated_at DESC, id DESC")]
 
 
 def get_draft(db, did):
@@ -230,13 +254,49 @@ def get_draft(db, did):
     return {**_row(r), "sheet": json.loads(r["sheet"])}
 
 
-def create_draft(db, title, sheet=None):
+def create_draft(db, title, sheet=None, mode=None, plan_name=""):
     title = _s(title, 80) or "새 수행평가"
     s = clean_sheet(sheet) if sheet else blank_sheet(title)
+    if mode is not None:
+        s["mode"] = clean_mode(mode)
     s["title"] = s["title"] or title
-    did = db.execute("INSERT INTO eval_draft (title, sheet, updated_at) VALUES (?,?,?)",
-                     (title, json.dumps(s, ensure_ascii=False), _now()))
+    did = db.execute("INSERT INTO eval_draft (title, sheet, plan_name, updated_at) VALUES (?,?,?,?)",
+                     (title, json.dumps(s, ensure_ascii=False), _s(plan_name, 160), _now()))
     return get_draft(db, did)
+
+
+# ---------------------------------------------------------------- 붙여 둔 원본 문서 (D3b: 문서 작성에서 보낸 것)
+def src_dir(data_dir):
+    return Path(data_dir) / "eval_src"
+
+
+def src_file(data_dir, did):
+    """이 평가에 붙여 둔 원본 문서 경로(없으면 None)."""
+    d = src_dir(data_dir)
+    for ext in SRC_EXTS:
+        p = d / f"{int(did)}{ext}"
+        if p.is_file():
+            return p
+    return None
+
+
+def attach_src(data_dir, did, name, data):
+    ext = Path(name or "").suffix.lower()
+    if ext not in SRC_EXTS:
+        raise WbError("한글(.hwp·.hwpx)·워드(.docx)·PDF·글(.txt) 문서만 수행평가로 보낼 수 있어요.")
+    if not data or len(data) > MAX_SRC:
+        raise WbError("문서가 비었거나 너무 커요(30MB 이하).")
+    d = src_dir(data_dir)
+    d.mkdir(parents=True, exist_ok=True)
+    drop_src(data_dir, did)
+    (d / f"{int(did)}{ext}").write_bytes(data)
+
+
+def drop_src(data_dir, did):
+    p = src_file(data_dir, did)
+    while p is not None:
+        p.unlink()
+        p = src_file(data_dir, did)
 
 
 def save_draft(db, did, title=None, sheet=None, plan_name=None):
@@ -287,16 +347,23 @@ SCHEMA = """[평가 JSON 모양]
 학생 이름·학번 칸은 만들지 않는다(인증코드로 들어옴)."""
 
 MODES = {
-    "draft": "아래 평가계획서를 읽고 이 수행평가의 첫 초안(블록과 채점 기준표)을 만들어 줘. 계획서에 여러 평가가 있으면 교사 요청이나 맨 앞 수행평가 하나만.",
+    "draft": ("아래 문서를 읽고 이 수행평가의 첫 초안(블록과 채점 기준표)을 만들어 줘. 문서가 평가계획서이면 계획에 맞게 블록을 짜고, "
+              "활동지·문제지(양식)이면 그 문항을 순서대로 알맞은 블록으로 옮긴다(문항 글은 그대로, 채점 기준표는 새로). "
+              "계획서에 여러 평가가 있으면 교사 요청이나 맨 앞 수행평가 하나만."),
     "edit": "교사 요청대로 지금 평가를 고쳐 줘. 요청과 관계없는 블록·기준은 그대로 둔다.",
     "review": ("지금 평가를 검토해 줘: 사실 오류, 논란이 될 내용, 모호한 채점 기준(상·중·하가 겹치거나 관찰할 수 없는 말), "
                "채점 요소가 없는 블록, 기준표에만 있고 블록이 없는 요소, 학생 태블릿에서 어려울 점. 고칠 것이 있으면 고친 평가도 준다."),
+}
+MODE_NOTE = {
+    "tablet": "[치르는 방식] 태블릿: 학생이 태블릿에서 답한다. 블록 9종 모두 쓸 수 있다.",
+    "paper": ("[치르는 방식] 종이 활동지: 인쇄해서 손으로 쓰고 스캔해 채점한다. ai(AI 대화)·photo(사진) 블록은 쓰지 않는다. "
+              "AI 대화 과제 대신 '질문 계획 쓰기' lines 칸을 쓰고, 그림은 draw 빈 칸으로 둔다. 서술 칸 줄 수(n)는 손글씨에 맞게 넉넉히."),
 }
 ANSWER = ('답 모양: {"reply": "교사에게 할 말(쉬운 한국어, 5줄 이내, 검토면 ✅/⚠ 목록)", "sheet": 고친 평가 JSON 전체 또는 고칠 것이 없으면 null}')
 
 
 def build_prompt(mode, question="", sheet=None, plan_name="", plan_text="", history=()):
-    parts = [SCHEMA, f"[할 일]\n{MODES[mode]}"]
+    parts = [SCHEMA, f"[할 일]\n{MODES[mode]}", MODE_NOTE[clean_mode((sheet or {}).get("mode"))]]
     if question:
         parts.append(f"[교사 요청]\n{question.strip()}")
     if plan_text:
@@ -346,7 +413,7 @@ def parse_answer(text):
     return reply, sheet
 
 
-def ask(db, config, mode, question="", sheet=None, plan_name="", plan_text="", history=()):
+def ask(db, config, mode, question="", sheet=None, plan_name="", plan_text="", history=(), eval_mode=None):
     """데스크 AI 설정 하나로 묻고 → {reply, sheet|None, model}."""
     if mode not in MODES:
         raise WbError("알 수 없는 요청이에요.")
@@ -357,6 +424,9 @@ def ask(db, config, mode, question="", sheet=None, plan_name="", plan_text="", h
     if not config["ai_enabled"]:
         raise WbError("AI 가 꺼져 있어요. ⚙ 설정 → AI 에서 'AI 쓰기'를 켜 주세요.")
     cur = clean_sheet(sheet) if isinstance(sheet, dict) else None
+    if eval_mode in EVAL_MODES:
+        cur = cur or blank_sheet()
+        cur["mode"] = eval_mode
     prompt = build_prompt(mode, question, cur, plan_name, plan_text, history)
     if not _LOCK.acquire(blocking=False):
         raise WbError("앞의 AI 요청을 아직 처리하는 중이에요. 끝나면 다시 해 주세요.")
@@ -372,4 +442,5 @@ def ask(db, config, mode, question="", sheet=None, plan_name="", plan_text="", h
     reply, new = parse_answer(text)
     if new is not None and cur is not None:
         new["title"] = new["title"] or cur.get("title", "")
+        new["mode"] = cur["mode"]   # 방식은 교사가 고른 것 그대로 (AI 가 바꾸지 않음)
     return {"reply": reply, "sheet": new, "model": ai.model_label(model)}

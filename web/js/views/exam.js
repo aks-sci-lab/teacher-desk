@@ -5,20 +5,16 @@
 import { el, clear } from '../ui.js';
 import { registerView, openTab, on } from '../shell.js';
 import { createWorkbench } from './evalwb.js';
+import { stepsFor } from './evalwb-mode.js';
 
 let cachedVer = '';
 const examUrl = () => `${location.protocol}//${location.hostname}:${Number(location.port || 80) + 1}/exam/`;
 const STEP_KEY = 'desk.exam.step';
-export const STEPS = [
-    ['plan', '① 계획서', '평가계획서를 끌어 놓으면 AI 가 블록·채점 기준표 초안'],
-    ['build', '② 만들기', '블록 고치기 · 학생 태블릿 미리보기'],
-    ['open', '③ 열기', '평가 올리기 · 인증코드 · 학생에게 열기'],
-    ['run', '④ 응시', '입장·제출 보기 · 답 받아 오기'],
-    ['grade', '⑤ 채점', 'EvalAI 채점 앱'],
-    ['setuk', '⑥ 세특', 'EvalAI 세특 작성'],
-];
+// 단계 띠: ③④ 는 치르는 방식에 따라 '열기·응시'(태블릿) 또는 '인쇄·스캔·글 읽기'(종이) (0.6.147, D3b)
+export const STEPS = stepsFor('tablet');
 const EVALAI_STEPS = new Set(['grade', 'setuk']);
 let syncActive = null;   // 탭이 바뀔 때 작업대가 채팅창 단추를 올리고 내림
+let live = null;         // 열려 있는 [평가] 화면 { go(step), wb } — 다른 메뉴에서 문서를 보낼 때 씀
 on('tab', () => syncActive?.());
 const recall = () => { try { return localStorage.getItem(STEP_KEY); } catch { return null; } };
 
@@ -60,6 +56,7 @@ export function openExam(step) {
         menu: true,
         wide: true,
         onClose() {
+            if (live?.pane === hostPane) live = null;
             hostPane?.classList.remove('cur-pane');
             hostPane = null;
             wb?.setActive(false);
@@ -71,11 +68,21 @@ export function openExam(step) {
             let cur = STEPS.some(s => s[0] === step) ? step : STEPS.some(s => s[0] === recall()) ? recall() : 'plan';
             const ai = evalAiPane();
             const band = el('nav.exam-band', { 'aria-label': '평가 단계' });
+            let steps = STEPS;
             const paint = () => {
-                clear(band, STEPS.map(([id, label, desc]) => el('button.exam-step', { type: 'button', title: desc, ariaCurrent: id === cur ? 'step' : null, onclick: () => go(id) }, label)));
+                band.dataset.mode = steps === STEPS ? 'tablet' : 'paper';
+                clear(band, steps.map(([id, label, desc]) => el('button.exam-step', { type: 'button', title: desc, ariaCurrent: id === cur ? 'step' : null, onclick: () => go(id) }, label)));
             };
             const visible = () => pane.isConnected && pane.offsetParent !== null;
-            wb = createWorkbench({ onStep: id => { cur = id; try { localStorage.setItem(STEP_KEY, id); } catch { /* 저장 못 해도 됨 */ } paint(); } });
+            wb = createWorkbench({
+                onStep: (id, move) => {
+                    if (move) { go(id); return; }
+                    cur = id;
+                    try { localStorage.setItem(STEP_KEY, id); } catch { /* 저장 못 해도 됨 */ }
+                    paint();
+                },
+                onMode: m => { steps = m === 'paper' ? stepsFor('paper') : STEPS; paint(); },
+            });
             const go = id => {
                 cur = id;
                 try { localStorage.setItem(STEP_KEY, id); } catch { /* 저장 못 해도 됨 */ }
@@ -87,11 +94,21 @@ export function openExam(step) {
             };
             clear(pane, band, wb.node, ai.box);
             go(cur);
+            live = { go, wb, pane };
             // 다른 메뉴·탭으로 가면 채팅창의 '작업대' 단추를 내림
             syncActive = () => { if (hostPane === pane) wb.setActive(visible() && !EVALAI_STEPS.has(cur)); };
             setTimeout(syncActive, 0);
         },
     });
+}
+
+// [문서 작성] 만든 문서·한글 편집기의 [📤 수행평가로 보내기] (0.6.147, D3b): doc = { name, bytes(Uint8Array) }
+// [평가] 메뉴를 열고 ① 계획서로 간 뒤 '어떻게 치를까요?' 팝업 → 새 평가 → AI 가 블록·채점 기준표로(채팅창 카드)
+export function sendDocToEval(doc) {
+    openExam('plan');
+    if (!live) return;
+    live.go('plan');
+    live.wb.receiveDoc(doc);
 }
 
 registerView({ id: 'exam', icon: '평가', label: '평가', noSide: true, renderSide() {}, open: openExam });

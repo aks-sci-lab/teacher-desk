@@ -14,6 +14,15 @@ async function saveOutput(name) {
     download(await res.blob(), name);
 }
 
+// 0.6.147(D3b) 만든 문서 → [평가] 새 평가 (방식 고르기 팝업 → AI 가 블록·채점 기준표로, evalwb.js receiveDoc)
+const EVAL_DOC = /\.(hwpx?|docx|pdf|txt)$/i;
+async function sendOutputToEval(name) {
+    const res = await api.get(`/api/folderdoc/output?name=${encodeURIComponent(name)}`);
+    const bytes = new Uint8Array(await (await res.blob()).arrayBuffer());
+    const { sendDocToEval } = await import('./exam.js');
+    sendDocToEval({ name, bytes });
+}
+
 export function openDocuments(opts = {}) {
     let offOutputs = null;
     const tab = openTab({
@@ -27,7 +36,8 @@ export function openDocuments(opts = {}) {
                 el('span.ttl', name),
                 el('span.meta', at, ' ',
                     el('button.btn.small', { onclick: guarded(() => saveOutput(name)) }, '받기'),
-                    /\.hwpx?$/i.test(name) && el('button.btn.small', { onclick: () => openHwpEditor({ output: name }) }, '✎ 편집기로')));
+                    /\.hwpx?$/i.test(name) && el('button.btn.small', { onclick: () => openHwpEditor({ output: name }) }, '✎ 편집기로'),
+                    EVAL_DOC.test(name) && el('button.btn.small', { title: '이 문서를 수행평가로 — [평가] 에 새 평가가 열리고 AI 가 문항을 블록·채점 기준표로 바꿔요', onclick: guarded(() => sendOutputToEval(name)) }, '📤 수행평가로 보내기')));
 
             const refresh = async () => {
                 const state = await api.get('/api/folderdoc');
