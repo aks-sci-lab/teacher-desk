@@ -84,7 +84,7 @@ def read_page(db, config, data, page=0):
         raise ai.AIError("AI 가 꺼져 있어 스캔한 PDF 를 읽을 수 없습니다. ⚙ 설정 → AI 에서 'AI 쓰기' 를 켜세요.")
     base = config["ai_base"]
     external = ai.work_provider(config) != "local"
-    model = ai.pick_model(config) if external else ai.local_model(config)
+    model = ai.vision_model(config)
     names = [s["name"] for s in db.students()]
     with applog.timed("ai", "스캔 PDF 쪽 읽기", page=page or None, to=ai.model_label(model)):
         if external:
