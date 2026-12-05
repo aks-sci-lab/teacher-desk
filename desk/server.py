@@ -1295,6 +1295,8 @@ def apply_update(app, force=False, via="화면"):
          f"{' · '.join(busy)} 중입니다. 끝난 뒤 다시 누르거나, 중단해도 되면 다시 확인하세요", 409)
     try:
         updater.start_update(APP_DIR, open_browser=False)   # 열려 있는 화면이 다시 켜지면 스스로 새로 고침하므로 새 창을 열지 않음
+    except updater.updsig.SignatureError as e:   # 0.6.158: 서명이 안 맞는 배포는 설치하지 않음
+        raise ApiError(502, f"{e}. 안전을 위해 업데이트하지 않았습니다") from e
     except OSError as e:
         raise ApiError(500, f"업데이트 창을 열지 못했습니다 ({e.strerror or type(e).__name__})") from e
     app.db.log(f"{via}에서 업데이트 시작: {st['current']} → {st['latest']}")

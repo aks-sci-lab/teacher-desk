@@ -151,6 +151,11 @@ jobs:
           $zip = Resolve-Path ../../../dist/teacher-desk-windows.zip
           $sha = (Get-FileHash -Algorithm SHA256 -LiteralPath $zip.Path).Hash   # 0.6.29: 확인값이 맞을 때만 설치
           Set-Content $env:RUNNER_TEMP\newer.json ('{"version": "99.0.0", "sha256": "' + $sha + '"}')
+          # 0.6.158: 시험용 서명 열쇠를 즉석에서 만들어 서명하고, 앱이 그 공개 키만 믿게 함(서명 확인 경로를 진짜로 거침)
+          $env:DESK_UPDATE_SIGN_KEY = (& python\python.exe -c "import base64; from cryptography.hazmat.primitives import serialization as s; from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey as K; print(base64.b64encode(K.generate().private_bytes(s.Encoding.Raw, s.PrivateFormat.Raw, s.NoEncryption())).decode())").Trim()
+          $env:DESK_UPDATE_PUBKEY = (& python\python.exe "$env:GITHUB_WORKSPACE\tools\sign_latest.py" --print-pub).Trim()
+          & python\python.exe "$env:GITHUB_WORKSPACE\tools\sign_latest.py" "$env:RUNNER_TEMP\newer.json"
+          if ($LASTEXITCODE -ne 0) { throw '시험용 서명 실패' }
           Set-Content data\keep2.txt 'keep'
           Remove-Item tests\test_bats.py
           $env:DESK_UPDATE_JSON = ([uri]"$env:RUNNER_TEMP\newer.json").AbsoluteUri
@@ -165,6 +170,9 @@ jobs:
           # 같은 버전이면 업데이트 없이 바로 켜짐
           $v = & python\python.exe -c "import desk; print(desk.VERSION)"
           Set-Content $env:RUNNER_TEMP\same.json ('{"version": "' + $v + '"}')
+          & python\python.exe "$env:GITHUB_WORKSPACE\tools\sign_latest.py" "$env:RUNNER_TEMP\same.json"
+          if ($LASTEXITCODE -ne 0) { throw '시험용 서명 실패' }
+          Remove-Item Env:\DESK_UPDATE_SIGN_KEY
           $env:DESK_UPDATE_JSON = ([uri]"$env:RUNNER_TEMP\same.json").AbsoluteUri
           $p = Start-Process -FilePath python\python.exe -ArgumentList 'desk.py', '--no-browser' -PassThru -NoNewWindow
           $ok = $false
@@ -188,16 +196,21 @@ jobs:
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
+          DESK_UPDATE_SIGN_KEY: ${{ secrets.DESK_UPDATE_SIGN_KEY }}   # 0.6.158: 서명 열쇠(개인 키)는 이 비밀값에만 있음
         run: |
           version=$(python -c "import desk; print(desk.VERSION)")
           # sha256: 업데이트 창이 받은 ZIP 이 이 배포의 것인지 확인하는 값 (0.6.29)
           sha=$(sha256sum dist/teacher-desk-windows.zip | cut -d' ' -f1)
           printf '{"version": "%s", "commit": "%s", "sha256": "%s"}\n' "$version" "${GITHUB_SHA::7}" "$sha" > dist/latest.json
+          # 0.6.158: 배포 정보에 서명(latest.json.sig). 앱이 서명을 확인하는데 열쇠가 없으면 여기서 멈춤(서명 없는 배포가 나가면 업데이트가 끊김)
+          pip install cryptography==50.0.1
+          python tools/sign_latest.py dist/latest.json
           notes="교사 업무 데스크 ${version} 윈도우용 (Python 설치 없이 사용). 커밋 ${GITHUB_SHA::7}. 압축을 풀고 TeacherDesk/START-HERE.txt 를 보세요."
           if ! gh release view desk-latest > /dev/null 2>&1; then
             gh release create desk-latest --title "교사 업무 데스크 (윈도우용)" --notes "$notes" --target "$GITHUB_SHA"
           fi
           # ZIP 을 먼저 올린 뒤 latest.json (켤 때 확인하는 버전 번호) 을 올림 → 새 버전을 알리는 순간 ZIP 이 이미 있음
           gh release upload desk-latest dist/teacher-desk-windows.zip --clobber
+          if [ -f dist/latest.json.sig ]; then gh release upload desk-latest dist/latest.json.sig --clobber; fi   # 서명을 먼저 올림
           gh release upload desk-latest dist/latest.json --clobber
           gh release edit desk-latest --notes "$notes"

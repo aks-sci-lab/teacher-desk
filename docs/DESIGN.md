@@ -680,3 +680,12 @@
 - 용량은 묶음별 크기와 학생·수신함·조퇴 개수만(파일 이름·내용은 안 돌려줌). 백업 파일은 sqlite backup 으로 만든 `desk.db` 사본 하나(드라이브 동기화의 `_snapshot` 과 같은 방법). 되살리기는 파일 그대로(octet-stream, `RAW_PATHS`) 받아 `PRAGMA integrity_check`·필수 표(meta·students·items) 확인 뒤 `backup` 으로 열린 연결에 덮고 `refresh_schema` — 바꾸기 전 자료는 `data/backups/before-restore-*.db` 에 최근 5개.
 - 키·토큰 지우기는 `SECRET_KEYS` 중 드라이브 복구 키·구글 로그인·평가 클라우드 로그인을 뺀 것만(복구 키를 지우면 드라이브 자료를 못 열어서). 아직 없는 것: 학년도 끝 학생 자료 일괄 삭제, 자동 백업(다음 PR 후보).
 - **사진·스캔 읽기는 데스크 AI 설정 하나를 따름(0.6.151, 선생님 "Lm스튜디오는 옵션으로 바꿔" 2026-12-05)**: 기능별 키·칸을 따로 만들지 않고 `ai.vision_model(config)` = `pick_model`. 외부 CLI·API 면 `ai.ask` 의 외부 경로(사진은 그림이라 가릴 수 없어 그대로, 12-04 허용), '이 PC 만' 이면 예전처럼 LM Studio. 사진을 못 읽는 CLI 모델이면 그 AIError 가 그대로 보임.
+
+## 업무 데스크 자체 업데이트 서명 (0.6.160, 선생님 2026-12-05 "우리 앱 자체도 보안을 위해 키가 있는게 좋지 않을까")
+- 전에는 `latest.json` 의 `sha256` 만 ZIP 과 대조(0.6.29). ZIP 과 `latest.json` 이 같은 Releases 에 있어 둘 다 바뀌면 못 막음 → `latest.json.sig`(Ed25519 서명)를 더함.
+- **개인 키는 GitHub Actions 비밀값 `DESK_UPDATE_SIGN_KEY` 에만**(선생님 PC 에 열쇠 파일 없음, 잃어버릴 파일 없음). 앱에는 공개 키 `desk/updsig.py TRUSTED_KEYS`. 서명은 `tools/sign_latest.py`(배포 단계), 열쇠 만들기는 `tools/make_update_key.py`(개인 키는 클립보드로만). 선생님 손 단계는 비밀값 붙여 넣기 한 번(`docs/UPDATE-SIGNING.md`).
+- 확인은 **표준 라이브러리만으로 한 순수 파이썬 Ed25519**(`updsig.py`, RFC 8032 시험 값으로 검증): `cryptography` 가 없어도 되고, PowerShell 5 가 못 하는 Ed25519 를 업데이트 창이 아닌 파이썬이 함. 서명이 확인된 `sha256` 값만 업데이트 창 스크립트에 박아 넣어(`want_sha`) 창이 `latest.json` 을 다시 받는 틈을 없앰. 손으로 하는 `update-desk.bat` 도 들어 있는 파이썬으로 확인.
+- **전환**: `TRUSTED_KEYS` 가 비어 있으면 옛 방식 그대로(서명 확인 안 함). 이미 설치된 앱은 서명을 모르므로 첫 서명 확인 버전을 sha256 방식으로 받고, 그 뒤부터 서명이 맞는 것만 설치. 키가 정해진 뒤엔 배포 단계가 서명 없이는 멈춤(서명 없는 배포가 나가 업데이트가 끊기는 것 방지). 서명이 틀리면 설치 안 하고 "서명이 맞지 않습니다" 안내.
+- 한계(숨기지 않음): 저장소 쓰기 권한(워크플로 수정)을 가진 사람은 비밀값을 쓰는 배포를 만들 수 있음 → 이 서명은 Releases 파일만 바꿔치기·중간 변조를 막음. GitHub 2단계 인증 권장. 열쇠를 바꾸려면 새 공개 키를 더한 서명된 배포를 먼저 낸 뒤 옛 키를 뺌.
+- CI: 윈도우 ZIP 시험의 '켤 때 자동 업데이트' 가 즉석 시험 열쇠로 서명하고 `DESK_UPDATE_PUBKEY` 로 그 키만 믿게 해 서명 경로를 진짜로 거침.
+

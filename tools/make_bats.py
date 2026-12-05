@@ -52,6 +52,13 @@ UPDATE_PS = (
     "    $want = ''; if ([IO.File]::ReadAllText((Join-Path $tmp 'latest.json')) -match '\"sha256\"\\s*:\\s*\"([0-9a-fA-F]{64})\"') { $want = $Matches[1] }; "
     "    $fs = [IO.File]::OpenRead((Join-Path $tmp 'desk.zip')); try { $have = [BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash($fs)).Replace('-', '') } finally { $fs.Close() }; "
     "    if (-not $want -or $have -ne $want) { throw '받은 파일의 확인값이 배포 정보와 달라 설치하지 않았습니다. 잠시 뒤 다시 해 보세요' } "
+    # 0.6.158: 서명을 확인하는 버전이면(updsig.py 가 있음) latest.json.sig 가 맞아야 함. 확인은 들어 있는 python 이 함(PowerShell 5 는 Ed25519 를 못 함)
+    "    $py = Join-Path $dir 'python\\python.exe'; "
+    "    if ((Test-Path $py) -and (Test-Path (Join-Path $dir 'desk\\updsig.py'))) { "
+    "      try { Invoke-WebRequest -UseBasicParsing -Uri '" + LATEST_JSON + ".sig' -OutFile (Join-Path $tmp 'latest.json.sig') } catch {}; "
+    "      Push-Location $dir; & $py -X utf8 -m desk.updsig (Join-Path $tmp 'latest.json') (Join-Path $tmp 'latest.json.sig') | Out-Null; $sigrc = $LASTEXITCODE; Pop-Location; "
+    "      if ($sigrc -ne 0) { throw '배포 정보의 서명이 맞지 않아 설치하지 않았습니다' } "
+    "    } "
     "  }; "
     # Expand-Archive 대신 .NET 을 바로 씀: 다른 PowerShell(7)에서 불리면 Archive 모듈이 섞여 'ExtractToDirectory' 오류가 남 (0.6.14, CI)
     "  Add-Type -AssemblyName System.IO.Compression.FileSystem; "

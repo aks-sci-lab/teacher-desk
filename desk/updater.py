@@ -15,6 +15,8 @@ import urllib.request
 from datetime import datetime
 from pathlib import Path
 
+from . import updsig
+
 LATEST_JSON = "https://github.com/aks-sci-lab/teacher-desk/releases/download/desk-latest/latest.json"
 # 0.6.29 보안: 예전 예비 주소(실험실 저장소)는 옛 버전이 남아 있어 뺌. 받은 ZIP 은 latest.json 의 sha256 과 맞을 때만 설치.
 ZIP_URLS = [
@@ -35,10 +37,20 @@ def is_portable(app_dir):
 
 
 def fetch_latest(url=None, timeout=4):
-    """배포된 최신 정보 {'version', ...}. 인터넷이 안 되거나 형식이 다르면 예외."""
+    """배포된 최신 정보 {'version', ...}. 인터넷이 안 되거나 형식이 다르면 예외.
+    믿는 공개 키가 있으면(0.6.158) latest.json.sig 서명이 맞을 때만 돌려줌(아니면 SignatureError)."""
     url = url or os.environ.get("DESK_UPDATE_JSON") or LATEST_JSON
     with urllib.request.urlopen(url, timeout=timeout) as r:
-        info = json.loads(r.read().decode("utf-8"))
+        raw = r.read()
+    if updsig.enforced():
+        try:
+            with urllib.request.urlopen(url + ".sig", timeout=timeout) as r:
+                sig = r.read(4096).decode("ascii", "ignore")
+        except Exception:
+            raise updsig.SignatureError("배포 정보의 서명을 받지 못했습니다") from None
+        if not updsig.verify(raw, sig):
+            raise updsig.SignatureError("배포 정보의 서명이 맞지 않습니다")
+    info = json.loads(raw.decode("utf-8"))
     if not isinstance(info, dict) or "version" not in info:
         raise ValueError("latest.json 형식이 다릅니다")
     return info
@@ -77,6 +89,8 @@ class Checker:
             self.error = None
             self.latest_seen = str(info["version"])
             self.latest = info if parse_version(info["version"]) > parse_version(self.version) else None
+        except updsig.SignatureError as e:   # 위·변조 의심: 인터넷 탓이 아니므로 다르게 안내
+            self.error = f"{e}. 안전을 위해 업데이트하지 않았습니다."
         except Exception as e:
             self.error = f"새 버전을 확인하지 못했습니다 ({type(e).__name__}). 인터넷 연결을 확인하세요."
         if self.latest and self.on_new:
@@ -114,16 +128,23 @@ def _q(s):
     return "'" + str(s).replace("'", "''") + "'"
 
 
-def build_script(app_dir, pid, zip_urls, relaunch=True, open_browser=True, sha_url=None):
+def build_script(app_dir, pid, zip_urls, relaunch=True, open_browser=True, sha_url=None, want_sha=None):
     """업데이트 창이 실행할 PowerShell (업무 데스크가 끝나길 기다렸다가 파일을 바꾸고 다시 켬).
-    sha_url(latest.json)이 있으면 그 안의 sha256 과 받은 ZIP 이 같을 때만 바꿈 (0.6.29)."""
+    sha_url(latest.json)이 있으면 그 안의 sha256 과 받은 ZIP 이 같을 때만 바꿈 (0.6.29).
+    want_sha(서명이 확인된 sha256)가 있으면 그 값과 같을 때만 바꿈 — 업데이트 창이 latest.json 을 다시 받지 않음 (0.6.158)."""
     app = str(Path(app_dir))
     # 확인값 계산·JSON 읽기는 Get-FileHash·ConvertFrom-Json 대신 .NET 을 바로 씀:
     # PowerShell 7 에서 불리면 모듈이 섞여 그 명령을 못 찾음 (Expand-Archive 와 같은 문제, CI 0.6.29)
-    verify = ("" if not sha_url else f"""
+    if want_sha and not re.fullmatch(r"[0-9a-fA-F]{64}", str(want_sha)):
+        raise ValueError("확인값(sha256) 형식이 다릅니다")
+    if want_sha:
+        get_want = f"\n  $want = {_q(want_sha)}"
+    else:
+        get_want = f"""
   Invoke-WebRequest -UseBasicParsing -Uri {_q(sha_url)} -OutFile (Join-Path $tmp 'latest.json')
   $want = ''
-  if ([IO.File]::ReadAllText((Join-Path $tmp 'latest.json')) -match '"sha256"\\s*:\\s*"([0-9a-fA-F]{{64}})"') {{ $want = $Matches[1] }}
+  if ([IO.File]::ReadAllText((Join-Path $tmp 'latest.json')) -match '"sha256"\\s*:\\s*"([0-9a-fA-F]{{64}})"') {{ $want = $Matches[1] }}"""
+    verify = ("" if not (sha_url or want_sha) else f"""{get_want}
   if (-not $want) {{ throw '배포 정보에 확인값(sha256)이 없어 설치하지 않았습니다' }}
   $fs = [IO.File]::OpenRead((Join-Path $tmp 'desk.zip'))
   try {{ $have = [BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash($fs)).Replace('-', '') }} finally {{ $fs.Close() }}
@@ -175,8 +196,13 @@ def start_update(app_dir, pid=None, zip_urls=None, open_browser=True):
     if os.environ.get("DESK_UPDATE_URL"):   # 개발용 시험: 다른 ZIP (확인값은 DESK_UPDATE_JSON 이 있을 때만)
         zip_urls = [os.environ["DESK_UPDATE_URL"]]
         sha_url = os.environ.get("DESK_UPDATE_JSON")
+    want_sha = None
+    if updsig.enforced() and sha_url:   # 0.6.158: 서명이 확인된 배포 정보의 sha256 만 믿음(실패하면 설치하지 않고 예외)
+        want_sha = str(fetch_latest(sha_url, timeout=10).get("sha256") or "")
+        sha_url = None
     script = build_script(app_dir, pid or os.getpid(), zip_urls or ZIP_URLS,
-                          relaunch=not os.environ.get("DESK_NO_RELAUNCH"), open_browser=open_browser, sha_url=sha_url)
+                          relaunch=not os.environ.get("DESK_NO_RELAUNCH"), open_browser=open_browser,
+                          sha_url=sha_url, want_sha=want_sha)
     fd, path = tempfile.mkstemp(prefix="desk-update-", suffix=".ps1")
     with os.fdopen(fd, "w", encoding="utf-8-sig") as f:  # BOM: 윈도우 PowerShell 5 가 한글을 바로 읽게
         f.write(script)
