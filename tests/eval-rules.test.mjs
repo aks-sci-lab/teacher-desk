@@ -30,8 +30,10 @@ if (!FS || !AUTH) {
             { id: 'q1', kind: 'lines', ask: '쓰세요', max: 500 },
             { id: 'ph', kind: 'photo', ask: '사진', max: 3 },
             { id: 'dr', kind: 'draw', ask: '그림' },
-            { id: 'ai1', kind: 'ai', ask: '질문', limit: 3, qMin: 5, qMax: 50 },
+            { id: 'ai1', kind: 'ai', ask: '질문' },
+            { id: 'ai2', kind: 'ai', ask: '두 번째 AI 칸' },
         ] }] }],
+        ai: { n: 3, qMin: 5, qMax: 50 }, // 학생 AI 설정(평가 전체, D5)
     };
     const sheet = normalizeSheet(SHEET);
     let teacher, TUID;
@@ -60,7 +62,7 @@ if (!FS || !AUTH) {
     async function setup(over = {}) {
         // 새 평가(열림, 한 시간 뒤 마감) + 자리 코드 3개
         const writes = [
-            W(teacher, eRel, { v: 1, title: '시험 평가', status: 'open', closesAt: ts(Date.now() + 3600_000), ids: ['q1', 'ph', 'ph-p0', 'ph-p1', 'ph-p2', 'dr', 'ai1'], limits: { ai1: { n: 3, qMin: 5, qMax: 50 } }, ...over }),
+            W(teacher, eRel, { v: 1, title: '시험 평가', status: 'open', closesAt: ts(Date.now() + 3600_000), ids: ['q1', 'ph', 'ph-p0', 'ph-p1', 'ph-p2', 'dr', 'ai1', 'ai2'], ai: { n: 3, qMin: 5, qMax: 50, items: ['ai1', 'ai2'] }, ...over }),
             W(teacher, `${eRel}/pub/sheet`, { json: JSON.stringify(SHEET) }),
             ...['AAAAAA', 'BBBBBB', 'CCCCCC'].map((c) => W(teacher, `${eRel}/seats/${c}`, seatFields)),
         ];
@@ -180,35 +182,41 @@ if (!FS || !AUTH) {
         async function s2big() { return a('q1', { t: 'x'.repeat(1_100_000), at: SERVER }); }
     });
 
-    test('AI 질문: 번호는 한도 안·차례대로, 글자 수는 범위 안, 한 번 보내면 못 고치고 못 지운다', async () => {
+    test('AI 질문: 번호는 평가 전체에서 한도 안·차례대로(AI 칸이 여럿이어도), 글자 수는 범위 안, 한 번 보내면 못 고치고 못 지운다', async () => {
         const cl = student();
         await teacher.commit([W(teacher, `${eRel}/seats/FFFFFF`, seatFields)]);
         const { s } = await enterAs('FFFFFF', cl);
-        const q = (n, text, o = {}) => cl.commit([W(cl, `${eRel}/qs/FFFFFF~ai1~${n}`, { n, text, at: SERVER, ms: 1000, pa: 0, big: 0, st: 'pending', ...o }, { create: true })]);
+        const Q = (n, text, item = 'ai1', o = {}) => ({ n, item, text, at: SERVER, ms: 1000, pa: 0, big: 0, st: 'pending', ...o });
+        const q = (n, text, item, o) => cl.commit([W(cl, `${eRel}/qs/FFFFFF~${n}`, Q(n, text, item, o), { create: true })]);
         await denied(q(2, '두 번째 질문입니다'), '건너뛰기');
         await q(1, '첫 번째 질문입니다');
         await assert.rejects(q(1, '같은 번호 또 보내기'), (e) => e.kind === 'exists', '이미 있는 번호는 새로 만들 수 없다');
         await denied(q(2, '짧'), '너무 짧음');
         await denied(q(2, 'ㅁ'.repeat(51)), '너무 김');
-        await denied(q(2, '두 번째 질문입니다', { st: 'answered' }), '스스로 답했다고 표시');
-        await denied(q(2, '두 번째 질문입니다', { at: ts(5) }), '내 마음대로 시각');
-        await denied(q(2, '두 번째 질문입니다', { extra: 1 }), '낯선 칸');
-        await q(2, '두 번째 질문입니다');
+        await denied(q(2, '두 번째 질문입니다', 'ai1', { st: 'answered' }), '스스로 답했다고 표시');
+        await denied(q(2, '두 번째 질문입니다', 'ai1', { at: ts(5) }), '내 마음대로 시각');
+        await denied(q(2, '두 번째 질문입니다', 'ai1', { extra: 1 }), '낯선 칸');
+        await denied(q(2, '없는 문항 질문', 'q1'), '질문 칸이 아닌 문항');
+        await denied(q(2, '없는 문항 질문', 'nope'), '없는 문항');
+        await denied(cl.commit([W(cl, `${eRel}/qs/FFFFFF~ai1~2`, Q(2, '옛 이름 모양입니다'), { create: true })]), '옛 문서 이름(코드~문항~번호)');
+        await q(2, '두 번째 칸 질문입니다', 'ai2');            // 다른 AI 칸이어도 번호는 이어짐
         await q(3, '세 번째 질문입니다');
-        await denied(q(4, '네 번째 질문입니다'), '한도 넘김');
-        await denied(cl.commit([W(cl, `${eRel}/qs/FFFFFF~nope~1`, { n: 1, text: '없는 문항 질문', at: SERVER, ms: 0, pa: 0, big: 0, st: 'pending' })]), '질문 칸이 아닌 문항');
-        await denied(cl.commit([W(cl, `${eRel}/qs/FFFFFF~ai1~2`, { n: 2, text: '고친 질문입니다', at: SERVER, ms: 0, pa: 0, big: 0, st: 'pending' })]), '질문 고치기');
-        await denied(cl.commit([{ delete: cl.docName(`${eRel}/qs/FFFFFF~ai1~1`) }]), '질문 지우기');
+        await denied(q(4, '네 번째 질문입니다', 'ai2'), '평가 전체 한도 넘김(칸을 바꿔도)');
+        await denied(cl.commit([W(cl, `${eRel}/qs/FFFFFF~2`, Q(2, '고친 질문입니다', 'ai2'))]), '질문 고치기');
+        await denied(cl.commit([{ delete: cl.docName(`${eRel}/qs/FFFFFF~1`) }]), '질문 지우기');
         // 남의 자리 이름으로 질문 만들기
         const other = student(); await other.ensureAuth();
-        await denied(other.commit([W(other, `${eRel}/qs/FFFFFF~ai1~1`, { n: 1, text: '내가 대신 보냄', at: SERVER, ms: 0, pa: 0, big: 0, st: 'pending' })]), '남의 이름 질문');
-        await denied(other.get(`${eRel}/qs/FFFFFF~ai1~1`), '남의 질문 읽기');
-        // 선생님 AI 가 답하면 학생은 읽는다
-        await teacher.commit([W(teacher, `${eRel}/qs/FFFFFF~ai1~1`, { st: 'answered', a: '힌트: 에너지부터 생각해 보세요', aAt: SERVER }, { merge: true })]);
+        await denied(other.commit([W(other, `${eRel}/qs/FFFFFF~1`, Q(1, '내가 대신 보냄'), { create: true })]), '남의 이름 질문');
+        await denied(other.get(`${eRel}/qs/FFFFFF~1`), '남의 질문 읽기');
+        // 선생님 데스크 AI 가 답하면 학생은 읽는다
+        await teacher.commit([W(teacher, `${eRel}/qs/FFFFFF~1`, { st: 'answered', a: '힌트: 에너지부터 생각해 보세요', aAt: SERVER }, { merge: true })]);
         const got = await s.askAI('ai1', '첫 번째 질문입니다', { n: 1, ms: 1000, pa: 0, big: 0 });
         assert.equal(got, '힌트: 에너지부터 생각해 보세요');
-        // 답이 안 오면 kept === true 오류
-        await assert.rejects(s.askAI('ai1', '두 번째 질문입니다', { n: 2, ms: 0 }), (e) => e.kind === 'noanswer' && e.kept === true);
+        // 답이 안 오면 kept === true 오류, 나중에 checkAI 로 받음
+        await assert.rejects(s.askAI('ai2', '두 번째 칸 질문입니다', { n: 2, ms: 0 }), (e) => e.kind === 'noanswer' && e.kept === true);
+        assert.equal(await s.checkAI(2), null);
+        await teacher.commit([W(teacher, `${eRel}/qs/FFFFFF~2`, { st: 'answered', a: '늦은 답', aAt: SERVER }, { merge: true })]);
+        assert.deepEqual(await s.checkAI(2), { a: '늦은 답' });
         // 한도를 넘는 질문은 전달되지 않는다(kept === false)
         await assert.rejects(s.askAI('ai1', '네 번째 질문입니다', { n: 4, ms: 0 }), (e) => e.kept === false);
     });

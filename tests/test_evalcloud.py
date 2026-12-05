@@ -14,7 +14,7 @@ SAMPLE = {"v": 1, "title": "표본", "pages": [{"acts": [{"items": [
     {"id": "ph", "kind": "photo", "max": 3}, {"id": "ai1", "kind": "ai", "limit": 4, "qMin": 8, "qMax": 120},
     {"id": "q1", "kind": "choice"}, {"id": "weird", "kind": "nope"}, {"id": "sub", "kind": "submit"}]}]}]}
 SAMPLE_IDS = ["q1", "q3", "ph", "ph-p0", "ph-p1", "ph-p2", "ai1", "q1_"]
-SAMPLE_LIMITS = {"ai1": {"n": 4, "qMin": 8, "qMax": 120}}
+SAMPLE_LIMITS = {"n": 4, "qMin": 8, "qMax": 120, "items": ["ai1"]}   # 학생 AI 한도(평가 전체, D5)
 
 
 def ts_doc(ms):
@@ -53,8 +53,7 @@ class SheetTests(unittest.TestCase):
         _, ids, limits = ec.analyze_sheet({"v": 1, "pages": [{"acts": [{"items": [
             {"id": "a", "kind": "ai", "limit": 999, "qMin": 5000, "qMax": "40"}, {"id": "b", "kind": "ai", "limit": "x", "qMax": 5},
             {"id": "p", "kind": "photo", "max": 99}, {"id": "p2", "kind": "photo"}]}]}]})
-        self.assertEqual(limits["a"], {"n": 50, "qMin": 40, "qMax": 40})
-        self.assertEqual(limits["b"], {"n": 5, "qMin": 0, "qMax": 20})
+        self.assertEqual(limits, {"n": 50, "qMin": 40, "qMax": 40, "items": ["a", "b"]})   # 옛 평가: 첫 AI 칸 값이 평가 전체 값
         self.assertEqual(len([i for i in ids if i.startswith("p-p")]), 6)
         self.assertIn("p2-p0", ids)
         self.assertNotIn("p2-p1", ids)
@@ -144,7 +143,7 @@ class CloudTests(unittest.TestCase):
         self.assertEqual(r["url"], f"https://aks-sci-lab.github.io/teacher-desk/eval/#{eid}")
         d = self.fake.docs
         meta = ec.dec_fields(d[f"evals/{eid}"])
-        self.assertEqual((meta["title"], meta["status"], meta["ids"], meta["limits"]), ("2학기 물리", "draft", SAMPLE_IDS, SAMPLE_LIMITS))
+        self.assertEqual((meta["title"], meta["status"], meta["ids"], meta["ai"]), ("2학기 물리", "draft", SAMPLE_IDS, SAMPLE_LIMITS))
         self.assertGreater(meta["closesAt"], 0)
         sheet = json.loads(ec.dec_fields(d[f"evals/{eid}/pub/sheet"])["json"])
         self.assertEqual(sheet["pages"][0]["acts"][0]["items"][2]["id"], "q3")
@@ -210,8 +209,8 @@ class CloudTests(unittest.TestCase):
         r = self.ec.publish("평가", SAMPLE, count=3)
         eid, (a, b, c) = r["eval_id"], r["new_codes"]
         self.student_writes(eid, a, {"q1": "가온의 답", "ph": [{"w": 1, "h": 1}], "ph-p0": None})
-        self.fake.docs[f"evals/{eid}/qs/{a}~ai1~1"] = {
-            "n": ec.enc(1), "text": ec.enc("첫 질문"), "at": ts_doc(1_700_000_001_000), "ms": ec.enc(4000), "pa": ec.enc(0), "big": ec.enc(0),
+        self.fake.docs[f"evals/{eid}/qs/{a}~1"] = {
+            "n": ec.enc(1), "item": ec.enc("ai1"), "text": ec.enc("첫 질문"), "at": ts_doc(1_700_000_001_000), "ms": ec.enc(4000), "pa": ec.enc(0), "big": ec.enc(0),
             "st": ec.enc("answered"), "a": ec.enc("힌트"), "aAt": ts_doc(1_700_000_002_000)}
         out = self.ec.pull(eid)
         self.assertEqual((out["seats"], out["entered"], out["submitted"], out["changed_seats"]), (3, 1, 0, 1))

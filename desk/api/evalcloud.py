@@ -51,6 +51,8 @@ def evalcloud_post(app, q, body):
         hours = body.get("hours")
         r = _run(ec.set_status, eval_id, "open" if act == "open" else "closed", hours)
         app.db.log(f"평가 클라우드: 평가 {'열기' if act == 'open' else '닫기'}")
+        if act == "open":
+            app.studentai.poke()   # 학생 AI 질문을 곧바로 살피게
         return r
     if act == "pull":
         return _run(ec.pull, eval_id)
@@ -62,3 +64,9 @@ def evalcloud_post(app, q, body):
         app.db.log("평가 클라우드: 클라우드에서 평가 지움")
         return r
     raise ApiError(400, "알 수 없는 동작입니다")
+
+
+@api("GET", "/api/evalcloud/studentai")
+def evalcloud_studentai(app, q, body):
+    """학생 AI 답하기 상태(D5): 열린 평가 수·답한 수·못 한 수·마지막 오류 — ③ 열기 화면 한 줄."""
+    return app.studentai.status()

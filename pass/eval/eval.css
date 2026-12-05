@@ -173,3 +173,6 @@ button:focus-visible, input:focus-visible, textarea:focus-visible { outline: 3px
 .modal-body { margin-bottom: 18px; }
 .modal-body .miss { margin: 8px 0 0; padding-left: 20px; }
 .modal-actions { display: flex; gap: 10px; justify-content: flex-end; flex-wrap: wrap; }
+/* 학생 AI 모듈(D5): 데스크 AI 답을 아직 못 받은 질문 */
+.ai-msg.ai.wait { background: #fff8e1; border-color: #f0d27a; color: #7a5a00; }
+.ai-recheck { margin-top: 6px; min-height: 44px; }

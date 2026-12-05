@@ -155,6 +155,7 @@ def run(args, config, db):
     app.attach_filer.start()   # 0.6.37 선생님이 쿨메신저에서 직접 저장한 첨부도 1분 안에 분류
     bot.attach_filer = app.attach_filer
     app.auto_tidy.start()      # 0.6.43 업무 폴더에 새로 생긴 파일도 1분 안에 학년도/분류 폴더로
+    app.studentai.start()   # 0.6.150 수행평가가 열려 있으면 학생 AI 질문에 데스크 AI 가 답함(D5)
     app.gcal.start()   # 선생님 구글 캘린더 가져오기·올리기 (설정에서 켠 경우만 실제로 보냄)
     cloud.start()      # 드라이브: 5분마다 잠금 표시·10분마다 바뀐 것 올림 (켠 경우만)
     awake = KeepAwake(config)   # 앱이 켜진 동안 PC 가 저절로 절전에 들어가지 않게 (설정 keep_awake, 0.6.28)
@@ -184,6 +185,7 @@ def run(args, config, db):
         app.auto_tidy.stop()
         app.fileorg.stop()
         app.gcal.stop()
+        app.studentai.stop()
         app.update_checker.stop()
         httpd.server_close()
         if exam_httpd:
