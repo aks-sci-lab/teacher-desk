@@ -166,7 +166,7 @@ button.wb-el[aria-pressed="true"] { background: var(--ok-soft); color: var(--ok)
 .wb-aistat.on { color: var(--ok); }
 .wb-aistat.warn { color: #b45309; }
 
-/* ---------- D4 명렬·자리표 (0.6.157, evalwb-seats.js) ---------- */
+/* ---------- D4 명렬·자리표 (0.6.158, evalwb-seats.js) ---------- */
 .wb-roster { width: 100%; font-family: ui-monospace, Consolas, monospace; min-height: 14em; }
 .ev-board { display: flex; flex-direction: column; gap: 10px; }
 .ev-board .wb-card-box .row { display: flex; gap: 8px; flex-wrap: wrap; margin: 8px 0 0; }
