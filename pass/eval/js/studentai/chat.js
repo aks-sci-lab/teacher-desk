@@ -2,7 +2,7 @@ import { h, clear } from '../dom.js';
 import { showModal } from '../modal.js';
 import { countChars } from '../sheet.js';
 import { guardPaste, guardCopy, noticeBar } from '../guard.js';
-import { AI_NOTE, usedTotal, nextNumber } from './rules.js';
+import { AI_NOTE, aiItems, usedTotal, nextNumber } from './rules.js';
 
 // 학생 AI 모듈(D5)의 화면: 어떤 수행평가의 AI 블록이든 이 한 곳에서 그린다(D1 blocks/ai.js 를 옮김).
 // 학생이 AI 에게 묻고, 그 질문(프롬프트)이 평가 대상이다. 질문 횟수는 평가 전체(모든 AI 블록 합), 번호 n 도 평가 전체에서 차례대로.
@@ -24,7 +24,8 @@ export function mount(item, ctx) {
     const send = h('button', { type: 'button', class: 'btn primary', onClick: ask }, '질문 보내기');
     const done = h('div', { class: 'ai-done' },
         h('p', null, '질문을 모두 썼어요. 이제 AI 와 나눈 내용을 바탕으로 자기 말로 정리해 보세요.'),
-        h('button', { type: 'button', class: 'btn primary', onClick: () => ctx.jumpNext(item.id) }, '정리 칸으로 ▼'));
+        h('button', { type: 'button', class: 'btn primary', onClick: () => ctx.jumpNext(item.id) }, '정리 칸으로 ▼'),
+        ctx.aiLimit && !ctx.readOnly ? h('button', { type: 'button', class: 'btn ghost ai-more', onClick: (e) => moreLimit(e.target) }, '🔄 선생님이 질문을 더 주셨으면 눌러요') : null);
     const guard = item.noPaste ? guardPaste(ta, {
         onPaste: () => { cur.pa++; ctx.noteTrace('pa'); },
         onBig: () => { cur.big++; ctx.noteTrace('big'); },
@@ -80,6 +81,19 @@ export function mount(item, ctx) {
             note.show('아직 답이 오지 않았어요. 조금 뒤에 다시 눌러 보세요.');
         }
         paint();
+    }
+    // 선생님이 자리표에서 질문을 더 줬는지 다시 읽음(D4). 한도가 늘었으면 모든 AI 칸의 한도를 같이 고침.
+    async function moreLimit(btn) {
+        if (btn) btn.disabled = true;
+        let r = null;
+        try { r = await ctx.aiLimit(); } catch (e) { r = null; }
+        if (btn) btn.disabled = false;
+        const total = r ? r.n + r.extra : 0;
+        if (!r || total <= item.limit) { note.show(r ? '아직 더 받은 질문이 없어요. 선생님께 말해 보세요.' : '확인하지 못했어요. 인터넷을 확인해 주세요.'); return; }
+        for (const it of aiItems(ctx.sheet)) it.limit = total;
+        note.show(`질문을 ${total}번까지 할 수 있어요.`);
+        paint();
+        others();
     }
     async function ask() {
         const q = ta.value.trim();

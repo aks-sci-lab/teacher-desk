@@ -78,9 +78,11 @@ def evalwb_get(app, q, body, did):
 
 
 def _seats(app, eval_id):
-    """자리(인증코드)마다 진행만 — 누가 어느 기기인지(uid)는 화면에 주지 않음. 이름 짝은 D4."""
-    return [{"code": r["code"], "status": r["status"], "done": r["done"], "total": r["total"], "entered": bool(r["uid"])}
-            for r in app.db.query("SELECT code, status, done, total, uid FROM eval_seat WHERE eval_id = ? ORDER BY rowid", (eval_id,))]
+    """자리(인증코드)마다 진행·명렬 짝(이 PC 에만 있는 번호 이름) — 누가 어느 기기인지(uid)는 화면에 주지 않음."""
+    return [{"code": r["code"], "status": r["status"], "done": r["done"], "total": r["total"], "entered": bool(r["uid"]),
+             "label": r["label"] or "", "serial": r["serial"]}
+            for r in app.db.query("SELECT code, status, done, total, uid, label, serial FROM eval_seat WHERE eval_id = ? "
+                                  "ORDER BY serial IS NULL, serial, rowid", (eval_id,))]
 
 
 @api("PUT", r"/api/evalwb/(\d+)")

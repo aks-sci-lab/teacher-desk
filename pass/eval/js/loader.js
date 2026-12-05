@@ -17,7 +17,7 @@ export function makeCloud(evalId, code, env = {}) {
     return { client, session: createSession(client, evalId, code, env.session || {}) };
 }
 
-// → {sheet(원본 JSON), meta, askAI(itemId, q, rec), checkAI(n), submit(payload), cloud:{load, save}|null, demo:boolean}
+// → {sheet(원본 JSON), meta, askAI(itemId, q, rec), checkAI(n), aiLimit(), submit(payload), cloud:{load, save}|null, demo:boolean}
 export async function openEval(evalId, code, env = {}) {
     const c = normCode(code);
     if (c.length < 4) throw new OpenError('인증코드를 모두 써 주세요.', 'short');
@@ -34,8 +34,8 @@ export async function openEval(evalId, code, env = {}) {
     }
     if (!/^[A-Za-z0-9_-]{8,40}$/.test(evalId)) throw new OpenError('평가 주소가 올바르지 않아요. 선생님이 알려 준 주소를 다시 확인해 주세요.', 'bad-id');
     const { session } = makeCloud(evalId, c, env);
-    const { meta, sheetJson } = await session.enter();
-    const sheet = normalizeSheet(sheetJson);
+    const { meta, seat, sheetJson } = await session.enter();
+    const sheet = normalizeSheet({ ...sheetJson, aiExtra: (seat && Number(seat.aiExtra)) || 0 });
     return {
         demo: false,
         sheet,
@@ -44,6 +44,7 @@ export async function openEval(evalId, code, env = {}) {
         cloud: { load: () => session.load(sheet), save: (answers, trace, o) => session.save(sheet, answers, trace, o) },
         askAI: (itemId, q, rec) => session.askAI(itemId, q, rec),
         checkAI: (n) => session.checkAI(n),
+        aiLimit: () => session.aiLimit(),
         submit: async (payload) => {
             const r = await session.save(sheet, payload.answers, payload.trace, { submit: true, force: true, drawings: payload.drawings });
             return { at: r.at };

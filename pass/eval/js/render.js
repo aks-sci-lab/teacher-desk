@@ -41,7 +41,7 @@ export function mountSheet(root, sheet, opts = {}) {
     const save = h('span', { class: 'savestate' });
     const ctx = {
         sheet, readOnly: !!opts.readOnly, state: { submittedAt: opts.submittedAt || 0 },
-        askAI: opts.askAI, checkAI: opts.checkAI, aiCount: allItems(sheet).filter((i) => i.kind === 'ai').length, submit: opts.submit || (async () => ({ at: Date.now() })),
+        askAI: opts.askAI, checkAI: opts.checkAI, aiLimit: opts.aiLimit, aiCount: allItems(sheet).filter((i) => i.kind === 'ai').length, submit: opts.submit || (async () => ({ at: Date.now() })),
         get: (id) => answers[id],
         set(id, v) {
             answers[id] = v;
