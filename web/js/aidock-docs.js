@@ -1,5 +1,5 @@
 // 오른쪽 AI 채팅창 — 문서 단위 저장 + 겹치는 태그 문서 간 대화 공유 (0.6.66)
-// - 문서를 열면 그 문서 전용 대화 목록으로 자동 전환(일반 화면은 일반 대화).
+// - 문서를 열면 그 문서 전용 대화 목록으로 자동 전환(일반 화면은 메뉴 대화·전체 대화).
 // - 업무 폴더 파일끼리 태그가 겹칠 때, 선생님이 [함께 참고]를 켠 대화만 이 문서의 AI 질문에 함께 보냄(개인정보 가림 유지).
 import { api } from './api.js';
 import { el, clear } from './ui.js';
@@ -9,13 +9,13 @@ export function createDocScope({ onOpenConv, onCleared, onStatus }) {
     const shareBox = el('div.dock-sharebox', { hidden: true });
     const historyBox = el('div.dock-history', { hidden: true });
 
-    let doc = null;        // { key, path, title } | null (일반 대화)
+    let doc = null;        // { key, path, title } | null (메뉴 대화·전체 대화)
     let related = [];      // 태그가 겹치는 다른 문서의 대화 목록
     let shared = [];       // 이 문서에서 [함께 참고] 켠 대화 목록
     let histTab = 'cur';   // 'cur' | 'related' | 'all'
     let expanded = new Set();   // [내용 보기] 펼친 conv id
-    let menu = '';                       // 0.6.142 문서가 아닐 때 지금 메뉴 ('' = 일반 대화)
-    let labelOf = m => (m ? m : '일반 대화');
+    let menu = '';                       // 0.6.142 문서가 아닐 때 지금 메뉴 ('' = 전체 대화)
+    let labelOf = m => (m ? m : '전체 대화');
     const curName = () => (doc ? '이 문서' : labelOf(menu) + (menu ? ' 대화' : ''));
     const curQs = () => (doc
         ? `?doc_key=${encodeURIComponent(doc.key)}${doc.path ? `&tag_path=${encodeURIComponent(doc.path)}` : ''}`

@@ -269,6 +269,9 @@ def ai_chat(app, q, body):
         out["memory"] = info["memory"]
     if info.get("remembered"):
         out["remembered"] = info["remembered"]
+    for k in ("refs", "summary", "folding"):   # 0.6.153 참고 칩·접은 앞 대화 요약·지금 접는 중
+        if info.get(k):
+            out[k] = info[k]
     if form_fill:
         out["form_fill"] = form_fill
     return out
@@ -430,6 +433,9 @@ def ai_chat_log(app, q, body):
     need(len(conv) <= 40, "대화 번호가 잘못되었습니다")
     out = {"save": bool(app.config["ai_chat_save"]), "convs": convs, "conv": conv,
            "turns": sidechat.turns_of(app.db, conv) if conv else []}
+    if conv:
+        from .. import chatsum
+        out["summary"] = chatsum.brief(chatsum.get(app.db, conv))
     if has_doc and doc_key:
         out["related"] = sidechat.related_chats(app.db, doc_key, tag_path=tag_path)
         out["shared"] = sidechat.shared_list(app.db, doc_key)
@@ -450,6 +456,34 @@ def ai_chat_log_add(app, q, body):
                        body.get("screen") is True, text_field(body.get("note"), "메모", 300), kind,
                        doc_key=doc_key, doc_title=doc_title, menu=_menu_param(body.get("menu")) or "")
     return {"saved": True}
+
+
+@api("GET", "/api/ai/chat/news")
+def ai_chat_news(app, q, body):
+    """전체 대화 맨 위 '메뉴별 소식' (0.6.153): 7일 안에 대화한 메뉴마다 한 줄 (규칙, AI 안 부름)."""
+    from .. import chatsum, sidechat
+    sidechat.ensure_log(app.db)
+    return {"items": chatsum.news(app.db)}
+
+
+@api("GET", "/api/ai/chat/summary")
+def ai_chat_summary(app, q, body):
+    """접어 둔 앞 대화 요약 (0.6.153): 답 뒤 뒤에서 접은 것을 화면이 한 번 더 물어봄."""
+    from .. import chatsum, sidechat
+    conv = q.get("conv") or ""
+    need(re.fullmatch(r"[A-Za-z0-9_-]{4,40}", conv), "대화 번호가 잘못되었습니다")
+    sidechat.ensure_log(app.db)
+    return {"summary": chatsum.brief(chatsum.get(app.db, conv))}
+
+
+@api("DELETE", "/api/ai/chat/summary")
+def ai_chat_summary_clear(app, q, body):
+    """요약 지우기: 다음 질문부터 지금처럼 앞 대화를 잘라 보내고, 또 넘치면 다시 접음."""
+    from .. import chatsum
+    conv = q.get("conv") or ""
+    need(re.fullmatch(r"[A-Za-z0-9_-]{4,40}", conv), "대화 번호가 잘못되었습니다")
+    chatsum.delete(app.db, conv)
+    return {"ok": True}
 
 
 @api("POST", "/api/ai/chat/share")
