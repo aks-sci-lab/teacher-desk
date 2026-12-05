@@ -118,7 +118,7 @@ class CrossTests(unittest.TestCase):
     def test_general_by_name(self):
         text, used = self.cross("일반 대화에서 물어본 VLOOKUP", menu="exam")
         self.assertIn("VLOOKUP", text)
-        self.assertEqual(used[0]["label"], "일반 대화")
+        self.assertEqual(used[0]["label"], "전체 대화")
 
     def test_budget(self):
         for i in range(10):

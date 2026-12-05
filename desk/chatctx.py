@@ -1,14 +1,14 @@
 """AI 채팅창 메뉴별 대화와 보내는 양 조절 (0.6.142, 선생님 2026-12-04
 "다른 메뉴 대화를 불러올때는 맥락에 따라서 불러 오도록 하고 컨텍스트 양을 적절히 제어하는 로직도 만들어").
 
-- 대화는 메뉴(브리핑·메신저·평가…)마다 따로 저장(chat_log.menu). menu '' 는 '일반 대화'(예전 대화도 여기).
+- 대화는 메뉴(브리핑·메신저·평가…)마다 따로 저장(chat_log.menu). menu '' 는 '전체 대화'(0.6.154 전 이름 '일반 대화', 예전 대화도 여기).
 - 다른 메뉴 대화는 단추 없이, 지금 질문과 관계있을 때만 몇 줄 골라 붙임(cross_context):
   · 질문에 메뉴 이름·낱말이 나오면("메신저에서 본 쪽지") 그 메뉴의 최근 대화에서
   · "아까·전에·방금" 처럼 앞 일을 가리키면 최근 이틀 대화 중 낱말이 겹치는 것
   · 그 밖에는 낱말이 아주 많이 겹치는 것만 (엉뚱한 대화가 끼어들지 않게)
 - 앞 대화는 글자 예산 안에서: 최근 두 번은 넉넉히, 그 앞은 첫 문장만, 넘치면 오래된 것부터 빼고 몇 번 뺐는지 적음.
 - 화면 글·첨부가 이미 길면 앞 대화·다른 메뉴 몫을 반으로 줄임(budgets).
-AI 를 한 번 더 부르는 요약은 하지 않음(느리고 사용량이 늘어서). 모두 규칙으로, 이 PC 안에서만 계산.
+여기는 모두 규칙으로, 이 PC 안에서만 계산. 넘친 앞 대화를 AI 로 요약해 접는 것은 0.6.154 chatsum.py(넘칠 때만).
 """
 
 import re
@@ -29,7 +29,7 @@ MENUS = {
     "curriculum": ("교육과정", ("교육과정", "편성")),
     "neis-fill": ("나이스 입력", ("나이스",)),
 }
-GENERAL_LABEL = "일반 대화"
+GENERAL_LABEL = "전체 대화"
 RECALL = re.compile(r"아까|방금|좀\s*전|전에|앞에서|앞서|그때|지난번|거기서|저번|어제")
 STOP_BIGRAMS = {"해줘", "해주", "주세", "세요", "알려", "려줘", "뭐야", "어떻", "떻게", "있어", "하는", "에서", "으로",
                 "니다", "습니", "합니", "그거", "이거", "저거", "거기", "아까", "방금", "전에", "대화", "내용", "말한",
@@ -82,7 +82,7 @@ def named_menus(question, current=""):
             continue
         if any(w in q for w in words):
             found.append(mid)
-    if re.search(r"일반\s*대화", q) and current:
+    if re.search(r"(?:일반|전체)\s*대화", q) and current:
         found.append("")
     return found
 
@@ -109,9 +109,10 @@ def budgets(lim, screen_len=0, attached_len=0):
     return hist, cross
 
 
-def compact_history(history, max_turns, turn_chars, budget):
-    """앞 대화 → 프롬프트 줄. 최근 두 번은 turn_chars 까지, 그 앞은 첫 문장만, 예산을 넘으면 오래된 것부터 뺌."""
-    turns = [t for t in (history or []) if isinstance(t, dict)][-max_turns:]
+def _pick_turns(history, max_turns, turn_chars, budget):
+    """앞 대화 중 예산 안에 넣을 것 → (넣을 줄 묶음 새것부터, 살펴본 대화 수, 받은 대화 수)."""
+    all_turns = [t for t in (history or []) if isinstance(t, dict)]
+    turns = all_turns[-max_turns:]
     picked = []
     used = 0
     def shape(t, full):
@@ -133,7 +134,19 @@ def compact_history(history, max_turns, turn_chars, budget):
             break
         picked.append(lines)
         used += size
-    dropped = len(turns) - len(picked)
+    return picked, len(turns), len(all_turns)
+
+
+def kept_turns(history, max_turns, turn_chars, budget):
+    """(예산 안에 들어가는 대화 수, 받은 대화 수) — 넘치면 chatsum 이 앞부분을 요약으로 접음 (0.6.154)."""
+    picked, _, total = _pick_turns(history, max_turns, turn_chars, budget)
+    return len(picked), total
+
+
+def compact_history(history, max_turns, turn_chars, budget):
+    """앞 대화 → 프롬프트 줄. 최근 두 번은 turn_chars 까지, 그 앞은 첫 문장만, 예산을 넘으면 오래된 것부터 뺌."""
+    picked, n, _ = _pick_turns(history, max_turns, turn_chars, budget)
+    dropped = n - len(picked)
     out = []
     if dropped > 0:
         out.append(f"(그 앞 대화 {dropped}번은 길어서 뺌)")
@@ -142,13 +155,23 @@ def compact_history(history, max_turns, turn_chars, budget):
     return "\n".join(out)
 
 
-def cross_context(db, question, menu="", conv="", budget=1200, now=None):
-    """다른 메뉴(와 일반 대화)에서 지금 질문과 관계있는 대화 몇 개 → (붙일 글, [{menu, label, n}]).
-    문서 대화(doc_key 있음)는 따로 '함께 참고' 가 있어 여기서 빼고, 지금 대화(conv)도 뺌."""
+def cross_context(db, question, menu="", conv="", budget=1200, now=None, summaries=None):
+    """다른 메뉴(와 전체 대화)에서 지금 질문과 관계있는 대화 몇 개 → (붙일 글, [{menu, label, n}]).
+    문서 대화(doc_key 있음)는 따로 '함께 참고' 가 있어 여기서 빼고, 지금 대화(conv)도 뺌.
+    0.6.154 summaries({메뉴: 요약}, 질문이 가리킨 메뉴의 접은 요약)가 있으면 그 요약을 먼저 넣고 남는 몫에 대화 몇 줄."""
     if not question or budget < 200 or not hasattr(db, "query"):
         return "", []
     now = now or datetime.now()
     named = named_menus(question, menu)
+    blocks, used, count = [], 0, {}
+    for m in named:
+        s = (summaries or {}).get(m)
+        if not s or budget - used < 200:
+            continue
+        block = f"({label_of(m)} 대화 요약)\n" + _clip(s, min(400, budget // 2))
+        blocks.append(block)
+        used += len(block) + 1
+        count[m] = 0
     recall = bool(RECALL.search(question))
     days = NAMED_DAYS if named else (RECALL_DAYS if recall else LOOSE_DAYS)
     since = (now - timedelta(days=days)).strftime("%Y-%m-%d %H:%M:%S")
@@ -170,7 +193,7 @@ def cross_context(db, question, menu="", conv="", budget=1200, now=None):
             ok = score >= LOOSE_MIN and hits >= LOOSE_HITS
         if ok:
             cands.append((score, r["id"], r))
-    if not cands:
+    if not cands and not blocks:
         return "", []
     if named:
         # 메뉴마다 겹치는 것 먼저, 같으면 최근 것
@@ -178,7 +201,6 @@ def cross_context(db, question, menu="", conv="", budget=1200, now=None):
     else:
         cands.sort(key=lambda c: (c[0], c[1]), reverse=True)
     chosen = sorted(cands[:CROSS_MAX_TURNS], key=lambda c: c[1])
-    blocks, used, count = [], 0, {}
     for _, _, r in chosen:
         rmenu = r.get("menu") or ""
         head = f"({label_of(rmenu)} · {str(r.get('at') or '')[5:16]})"
@@ -192,5 +214,6 @@ def cross_context(db, question, menu="", conv="", budget=1200, now=None):
         blocks.append(block)
         used += len(block) + 1
         count[rmenu] = count.get(rmenu, 0) + 1
-    used_list = [{"menu": m, "label": label_of(m), "n": n} for m, n in count.items()]
+    used_list = [{"menu": m, "label": label_of(m), "n": n, **({"summary": True} if m in (summaries or {}) and m in named else {})}
+                 for m, n in count.items()]
     return "\n".join(blocks), used_list
