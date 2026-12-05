@@ -2,6 +2,7 @@
 // 블록 모양은 학생 페이지(pass/eval/js/sheet.js)와 같음: pages → acts(활동 카드) → items(블록). 카드 하나 = 활동 하나.
 import { el, modal } from '../ui.js';
 import { circled, moveAct } from './evalwb-sheet.js';
+import { TABLET_ONLY } from './evalwb-mode.js';
 
 export const KIND_INFO = {
     ai: ['🤖', 'AI 대화 과제', '학생이 AI 에게 질문하고, 질문 자체를 평가해요(기본 형식)'],
@@ -60,11 +61,14 @@ function actCard(ctx, a, pi, ai, rub) {
     const kinds = a.items.map(it => KIND_INFO[it.kind] || KIND_INFO.info);
     const els = [...new Set(a.items.flatMap(it => it.el || []))].sort((x, y) => x - y);
     const sel = a.items.some(it => it.id === ctx.selected);
-    return el(`div.wb-card${sel ? '.on' : ''}`, { dataset: { pi, ai }, tabIndex: 0, title: '누르면 고치기 · ⠿ 를 끌면 순서 바꾸기',
+    // 종이 활동지에서 못 쓰는 블록(AI 대화·사진)은 지우지 않고 흐리게 + 까닭 (D3b)
+    const off = ctx.mode?.() === 'paper' && a.items.some(it => TABLET_ONLY.has(it.kind));
+    return el(`div.wb-card${sel ? '.on' : ''}${off ? '.paperoff' : ''}`, { dataset: { pi, ai }, tabIndex: 0,
+        title: off ? '종이 활동지에서는 못 쓰는 블록이에요(태블릿에서만) · 누르면 고치기 · ⠿ 끌어서 순서' : '누르면 고치기 · ⠿ 를 끌면 순서 바꾸기',
         onkeydown: e => { if (e.key === 'Enter') editAct(ctx, pi, ai); } },
         el('span.wb-grip', { 'aria-hidden': 'true' }, '⠿'),
         el('div.wb-card-body',
-            el('div.wb-kind', kinds.map(k => `${k[0]} ${k[1]}`).join(' + ') || '빈 활동'),
+            el('div.wb-kind', kinds.map(k => `${k[0]} ${k[1]}`).join(' + ') || '빈 활동', off ? el('span.wb-el.warn.wbm-only', '📱 태블릿에서만') : null),
             el('div.wb-card-t', a.t || a.items[0]?.ask || '(제목 없음)'),
             a.items.map(it => blockSummary(it) && el('div.wb-card-s', `${a.items.length > 1 ? `${it.ask || KIND_INFO[it.kind]?.[1]}: ` : ''}${blockSummary(it)}`)),
             els.length ? el('div.wb-els', els.map(n => el('span.wb-el', { title: rub[n - 1]?.name || '' }, `${circled(n)} ${rub[n - 1]?.name || ''}`)))
@@ -141,8 +145,9 @@ function editPage(ctx, pi) {
 }
 
 export function addBlock(ctx) {
-    const m = modal({ title: '어떤 블록을 더할까요?', body: el('div.wb-kinds', Object.entries(KIND_INFO).map(([k, [ico, name, desc]]) =>
-        el('button.wb-kind-btn', { type: 'button', onclick: () => {
+    const paper = ctx.mode?.() === 'paper';
+    const m = modal({ title: paper ? '어떤 블록을 더할까요? (📄 종이 활동지)' : '어떤 블록을 더할까요?', body: el('div.wb-kinds', Object.entries(KIND_INFO).map(([k, [ico, name, desc]]) =>
+        el('button.wb-kind-btn', { type: 'button', disabled: paper && TABLET_ONLY.has(k), title: paper && TABLET_ONLY.has(k) ? '종이 활동지에서는 못 써요 — 이름 옆 [📄 종이 ▾] 에서 태블릿으로 바꾸면 쓸 수 있어요' : null, onclick: () => {
             m.close();
             const s = ctx.sheet();
             const pi = s.pages.length - 1;
@@ -155,7 +160,7 @@ export function addBlock(ctx) {
             if (k === 'lines') Object.assign(it, { n: 6, max: 1000 });
             ctx.mutate(sh => { sh.pages[pi].acts.push({ t: k === 'submit' ? '' : `${ai + 1}. ${name}`, d: '', items: [it] }); }, '블록 더함');
             editAct(ctx, pi, ai);
-        } }, el('span.wb-kind-ico', ico), el('b', name), el('span.small.muted', desc)))) });
+        } }, el('span.wb-kind-ico', ico), el('b', name), el('span.small.muted', paper && TABLET_ONLY.has(k) ? '📱 태블릿에서만' : desc)))) });
 }
 
 const field = (label, input, hint) => el('label', el('span', label), input, hint ? el('span.hint', hint) : null);

@@ -36,16 +36,45 @@ def evalwb_list(app, q, body):
 
 @api("POST", "/api/evalwb")
 def evalwb_create(app, q, body):
-    d = _wb(evalwb.create_draft, app.db, body.get("title"), body.get("sheet") if isinstance(body.get("sheet"), dict) else None)
+    mode = body.get("mode")
+    need(mode is None or mode in evalwb.EVAL_MODES, "치르는 방식이 맞지 않아요")
+    d = _wb(evalwb.create_draft, app.db, body.get("title"), body.get("sheet") if isinstance(body.get("sheet"), dict) else None, mode)
     app.db.log("평가 작업대: 새 평가")
     return d
+
+
+@api("POST", "/api/evalwb/from-doc")
+def evalwb_from_doc(app, q, body):
+    """0.6.147(D3b) [문서 작성]·한글 편집기의 [📤 수행평가로 보내기]: 문서 바이트를 받아 새 평가를 만들고(고른 방식),
+    원본은 data/eval_src 에 붙여 두고(D7 종이 인쇄용), 글자를 뽑아 돌려줌. AI 초안은 화면이 채팅창으로 따로 부름."""
+    from .. import docs, sidechat
+    raw = body.get(RAW_KEY)
+    need(isinstance(raw, (bytes, bytearray)) and len(raw) > 0, "문서 내용을 받지 못했어요.")
+    name = text_field(body.get("name"), "파일 이름", 200, True)
+    mode = body.get("mode")
+    need(mode in evalwb.EVAL_MODES, "치르는 방식(태블릿·종이)을 골라 주세요")
+    try:
+        ex = sidechat.extract_attachment(name, bytes(raw))
+    except docs.DocError as e:
+        raise ApiError(400, str(e)) from e
+    need(ex.get("text"), "이 문서에서 글자를 읽지 못했어요. 스캔한 PDF 라면 한글·워드 원본으로 보내 주세요.")
+    title = re.sub(r"(_고침)?\.[A-Za-z]+$", "", name).strip() or "새 수행평가"
+    d = _wb(evalwb.create_draft, app.db, title, None, mode, name)
+    try:
+        _wb(evalwb.attach_src, app.config.data_dir, d["id"], name, bytes(raw))
+    except OSError:
+        pass   # 원본 붙이기를 못 해도 평가는 만듦 (D7 인쇄 때 다시 보내면 됨)
+    app.db.log("평가 작업대: 문서에서 새 평가")
+    return {"draft": d, "text": ex.get("text", ""), "chars": ex.get("chars", 0), "truncated": ex.get("truncated", False),
+            "src": evalwb.src_file(app.config.data_dir, d["id"]) is not None}
 
 
 @api("GET", r"/api/evalwb/(\d+)")
 def evalwb_get(app, q, body, did):
     d = _wb(evalwb.get_draft, app.db, _id(did))
     row = _cloud_row(app, d["eval_id"])
-    return {**d, "cloud_eval": row, "cloud": app.evalcloud.connected(), "seats": _seats(app, d["eval_id"]) if row else []}
+    return {**d, "cloud_eval": row, "cloud": app.evalcloud.connected(), "seats": _seats(app, d["eval_id"]) if row else [],
+            "src": evalwb.src_file(app.config.data_dir, d["id"]) is not None}
 
 
 def _seats(app, eval_id):
@@ -64,6 +93,10 @@ def evalwb_save(app, q, body, did):
 @api("DELETE", r"/api/evalwb/(\d+)")
 def evalwb_delete(app, q, body, did):
     _wb(evalwb.delete_draft, app.db, _id(did))
+    try:
+        evalwb.drop_src(app.config.data_dir, _id(did))
+    except OSError:
+        pass
     app.db.log("평가 작업대: 평가 지움")
     return {"ok": True}
 
@@ -79,7 +112,8 @@ def evalwb_ai(app, q, body):
     need(len(plan_text) <= 200_000, "계획서 글이 너무 길어요")
     history = body.get("history") if isinstance(body.get("history"), list) else []
     sheet = body.get("sheet") if isinstance(body.get("sheet"), dict) else None
-    r = _wb(evalwb.ask, app.db, app.config, mode, question, sheet, plan_name, plan_text, history[:10])
+    eval_mode = body.get("eval_mode") if body.get("eval_mode") in evalwb.EVAL_MODES else None
+    r = _wb(evalwb.ask, app.db, app.config, mode, question, sheet, plan_name, plan_text, history[:10], eval_mode)
     app.db.log(f"평가 작업대: AI {({'draft': '초안', 'edit': '고치기', 'review': '검토'})[mode]}")
     return r
 
