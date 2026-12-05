@@ -419,7 +419,7 @@ def _note_ttl_refused(base, db):
 
 
 def vision_model(config):
-    """0.6.150 사진·스캔 읽기 모델: 처음 정한 데스크 AI 설정(업무자료 AI)을 그대로 따름. LM Studio 는 '이 PC' 로 고른 때만."""
+    """0.6.151 사진·스캔 읽기 모델: 처음 정한 데스크 AI 설정(업무자료 AI)을 그대로 따름. LM Studio 는 '이 PC' 로 고른 때만."""
     return pick_model(config)
 
 
