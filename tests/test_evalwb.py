@@ -84,7 +84,78 @@ class SheetTests(unittest.TestCase):
             evalwb.ask(None, cfg, "draft")
 
 
+class ModeTests(unittest.TestCase):
+    """0.6.147 D3b 치르는 방식(tablet·paper)."""
+    def test_mode_kept_and_defaults_to_tablet(self):
+        self.assertEqual(evalwb.clean_sheet(SHEET)["mode"], "tablet")          # 옛 평가 = 태블릿
+        self.assertEqual(evalwb.clean_sheet({**SHEET, "mode": "paper"})["mode"], "paper")
+        self.assertEqual(evalwb.clean_sheet({**SHEET, "mode": "hack"})["mode"], "tablet")
+        self.assertEqual(evalwb.paper_conflicts(evalwb.clean_sheet(SHEET)), 1)   # AI 대화 블록 하나
+
+    def test_prompt_tells_mode_and_ai_keeps_teacher_mode(self):
+        paper = evalwb.blank_sheet("종이", "paper")
+        self.assertIn("종이 활동지", evalwb.build_prompt("draft", "", paper, "활동지.hwpx", "1. 다음을 쓰시오"))
+        self.assertIn("[치르는 방식] 태블릿", evalwb.build_prompt("draft", "", evalwb.blank_sheet(), "a", "b"))
+        cfg = {"ai_enabled": True, "ai_base": "http://x"}
+        with patch.object(evalwb.ai, "work_provider", return_value="claude_cli"), \
+                patch.object(evalwb.ai, "pick_model", return_value="m"), patch.object(evalwb.ai, "model_label", return_value="M"), \
+                patch.object(evalwb.ai, "ask", return_value=json.dumps({"reply": "됨", "sheet": {**SHEET, "mode": "tablet"}})) as ask:
+            r = evalwb.ask(None, cfg, "draft", plan_name="활동지.hwpx", plan_text="문항", eval_mode="paper")
+        self.assertIn("종이 활동지", ask.call_args.args[2])
+        self.assertEqual(r["sheet"]["mode"], "paper")       # AI 가 바꾸지 못함
+
+    def test_attach_src(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as d:
+            evalwb.attach_src(d, 3, "활동지.hwpx", b"PK..")
+            self.assertEqual(evalwb.src_file(d, 3).name, "3.hwpx")
+            evalwb.attach_src(d, 3, "다시.docx", b"PK..")       # 바꾸면 앞 것은 지움
+            self.assertEqual(evalwb.src_file(d, 3).name, "3.docx")
+            with self.assertRaises(WbError):
+                evalwb.attach_src(d, 3, "그림.png", b"x")
+            evalwb.drop_src(d, 3)
+            self.assertIsNone(evalwb.src_file(d, 3))
+
+
 class ApiTests(test_server.ServerTests):
+    def raw(self, path, data, meta):
+        import http.client
+        from urllib.parse import quote
+        c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=15)
+        c.request("POST", path, body=data, headers={
+            "Host": f"127.0.0.1:{self.port}", "X-Desk-Token": self.app.token,
+            "Content-Type": "application/octet-stream",
+            "X-Desk-Meta": quote(json.dumps(meta, ensure_ascii=False))})
+        res = c.getresponse()
+        body = json.loads(res.read().decode("utf-8"))
+        c.close()
+        return res.status, body
+
+    def test_new_eval_mode_and_send_doc(self):
+        st, d = self.req("POST", "/api/evalwb", {"title": "종이 평가", "mode": "paper"})
+        self.assertEqual((st, d["sheet"]["mode"]), (200, "paper"))
+        self.assertEqual(self.req("POST", "/api/evalwb", {"mode": "hack"})[0], 400)
+        self.assertIn("paper", [x["mode"] for x in self.req("GET", "/api/evalwb")[1]["drafts"]])
+
+        text = "1. 재생에너지의 장점을 쓰시오.\n2. 한계를 쓰시오.\n".encode("utf-8")
+        self.assertEqual(self.raw("/api/evalwb/from-doc", text, {"name": "에너지 활동지.txt"})[0], 400)   # 방식 안 고름
+        st, r = self.raw("/api/evalwb/from-doc", text, {"name": "에너지 활동지_고침.txt", "mode": "tablet"})
+        self.assertEqual(st, 200)
+        self.assertIn("재생에너지", r["text"])
+        self.assertTrue(r["src"])
+        did = r["draft"]["id"]
+        self.assertEqual((r["draft"]["title"], r["draft"]["plan_name"], r["draft"]["sheet"]["mode"]), ("에너지 활동지", "에너지 활동지_고침.txt", "tablet"))
+        self.assertTrue(self.req("GET", f"/api/evalwb/{did}")[1]["src"])
+        src = evalwb.src_file(self.app.config.data_dir, did)
+        self.assertEqual(src.read_bytes(), text)
+        self.assertEqual(self.req("DELETE", f"/api/evalwb/{did}")[0], 200)
+        self.assertFalse(src.exists())                       # 평가를 지우면 붙인 원본도
+        self.assertNotEqual(self.raw("/api/evalwb/from-doc", b"", {"name": "a.txt", "mode": "paper"})[0], 200)
+
+        with patch("desk.evalwb.ask", return_value={"reply": "됨", "sheet": None, "model": "가짜"}) as ask:
+            self.req("POST", "/api/evalwb/ai", {"mode": "draft", "plan_text": "문항", "eval_mode": "paper"})
+        self.assertEqual(ask.call_args.args[-1], "paper")
+
     def test_draft_crud_ai_and_publish(self):
         st, d = self.req("POST", "/api/evalwb", {"title": "새 수행평가"})
         self.assertEqual(st, 200)
