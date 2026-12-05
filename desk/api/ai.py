@@ -139,8 +139,12 @@ def ai_question(app, q, body):
             raise ApiError(400, str(e)) from e
     if lines:
         question = ("[앞 대화]\n" + "\n".join(lines) + "\n\n[이번 질문]\n" + question)[-providers.MAX_QUESTION:]
+    memory = ""
+    if _menu_param(body.get("menu")) is not None:   # 0.6.161 일반 질문에도 🧠 기억을 붙임 (메뉴와 상관없이 모든 대화)
+        from .. import chatmem
+        memory, _ = chatmem.pick(app.db, question, _menu_param(body.get("menu")) or "", chatmem.BUDGET_CLI)
     try:
-        text = providers.ask(app.db, app.config, question, provider=provider, confirmed=body.get("confirmed"))
+        text = providers.ask(app.db, app.config, question, provider=provider, confirmed=body.get("confirmed"), memory=memory)
     except ai.AIError as e:
         raise ApiError(400, str(e)) from e
     return {"text": text, "provider": provider}

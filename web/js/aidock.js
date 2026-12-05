@@ -1,9 +1,9 @@
 // 오른쪽 AI 채팅창 (0.6.33~0.6.147): 화면·업무 폴더·첨부 파일(엑셀·PDF·한글 등) 참고, 메뉴·문서 단위 대화, 일 시키기 카드, 🧠 기억(aidock-memo.js).
 import { api } from './api.js';
 import { askBrowser } from './browser-ai.js';
-import { el, clear } from './ui.js';
+import { el, clear, modal } from './ui.js';
 import { on, showView, getLayout, setLayout, activeTabInfo } from './shell.js';
-import { store } from './store.js';
+import { store, saveSettings } from './store.js';
 import { actionCard } from './aidock-actions.js';
 import { createDocScope } from './aidock-docs.js';
 import { createChatFiles, fileRow } from './aidock-files.js';
@@ -105,6 +105,28 @@ export function screenText() {
     return { title: title.trim(), text: text.length > SCREEN_LIMIT ? text.slice(0, SCREEN_LIMIT) : text, full: text.length };
 }
 
+// 처음 한 번만: 외부 AI 로 일반 질문을 보내도 되는지 팝업으로 묻고, 동의하면 설정에 저장
+function askExternalConsent() {
+    return new Promise(resolve => {
+        let done = false;
+        const finish = (ok, m) => { if (done) return; done = true; m?.close(); resolve(ok); };
+        const m = modal({
+            title: '외부 AI 로 질문 보내기',
+            onClose: () => finish(false),
+            body: el('div',
+                el('p', '이 질문은 외부 AI(Claude·Gemini·Codex·API)로 전송되고, 서비스에 따라 요금이 들 수 있어요.'),
+                el('p.small.muted', '한 번 동의하면 다시 묻지 않습니다. 설정 → AI 의 "일반 질문 외부 전송 동의"에서 언제든 끌 수 있어요. 학생 이름·연락처가 든 글은 이 경로로 보내지지 않고 막힙니다.')),
+            actions: [],
+        });
+        m.box.querySelector('.modal-body').append(el('div.row',
+            el('button.btn.primary', { type: 'button', onclick: async () => {
+                try { await saveSettings({ ai_external_ok: true }); } catch { /* 저장 실패해도 이번 질문은 보냄 */ }
+                finish(true, m);
+            } }, '동의하고 보내기'),
+            el('button.btn', { type: 'button', onclick: () => finish(false, m) }, '취소')));
+    });
+}
+
 function remembered(key = SCREEN_KEY) {
     try { const v = localStorage.getItem(key); return v === null ? null : v === '1'; } catch { return null; }
 }
@@ -131,8 +153,6 @@ function build() {
     const folderLabel = el('label.check.dock-opt', { title: '파일 탐색기에서 읽어 둔 업무 폴더 파일 중 질문과 관계있는 것을 함께 읽고 답합니다' },
         withFolder, el('span', '업무 폴더도 참고'));
     const where = el('p.dock-where');
-    const consent = el('input', { type: 'checkbox' });
-    const consentLabel = el('label.check.dock-opt', consent, el('span', '공개 질문이며 외부 전송을 확인했습니다 (매번)'));
     const question = el('textarea', { rows: 3, maxLength: 2000, placeholder: '질문 입력 · 파일 Ctrl+V 붙여넣기/끌어다 놓기 · Enter 보내기', 'aria-label': 'AI 에게 질문' });
     const send = el('button.btn.primary.small', { type: 'button' }, '보내기');
     const helperBox = el('div.dock-helper', { hidden: true });
@@ -160,7 +180,6 @@ function build() {
             where.textContent = `보낼 곳: ${GENERAL[g] || WORK[g] || g} · 일반 질문 (화면·업무 폴더·앞 대화 안 보냄)`;
         }
         where.classList.toggle('warn', screen && !s.ai_enabled);
-        consentLabel.hidden = screen || !EXTERNAL.has(g);
     };
     const showFormIntro = meta => {
         if (!meta) return;
@@ -185,10 +204,10 @@ function build() {
         },
     });
     attachDeskFileImpl = f => chatFiles.addDeskFile(f);
-    withScreen.onchange = () => { remember(withScreen.checked); consent.checked = false; helperRender?.(); };
-    withDoc.onchange = () => { remember(withDoc.checked, DOC_KEY); consent.checked = false; refresh(); };
-    withFolder.onchange = () => { remember(withFolder.checked, FOLDER_KEY); consent.checked = false; refresh(); };
-    question.addEventListener('input', () => { consent.checked = false; });
+    withScreen.onchange = () => { remember(withScreen.checked); helperRender?.(); };
+    withDoc.onchange = () => { remember(withDoc.checked, DOC_KEY); refresh(); };
+    withFolder.onchange = () => { remember(withFolder.checked, FOLDER_KEY); refresh(); };
+    question.addEventListener('input', () => { });
 
     const bubble = (who, text, note) => {
         empty.hidden = true;
@@ -365,10 +384,9 @@ function build() {
         }
         const screen = withScreen.checked || withFolder.checked || attachments.length > 0 || sendDoc || formMode;
         const g = generalProvider();
-        if (!screen && EXTERNAL.has(g) && !consent.checked) {
-            status.textContent = '외부 AI 로 보내기 전에 확인 칸을 체크하세요.';
-            consentLabel.classList.add('flash');
-            setTimeout(() => consentLabel.classList.remove('flash'), 1200);
+        // 0.6.161 일반 질문을 외부 AI 로 보내는 동의는 처음 한 번만 (설정 → AI 에서 되돌림)
+        if (!screen && EXTERNAL.has(g) && !store.settings.ai_external_ok && !(await askExternalConsent())) {
+            status.textContent = '동의하지 않아 보내지 않았어요.';
             return;
         }
         const shot = withScreen.checked ? screenText() : null;
@@ -386,8 +404,7 @@ function build() {
             sharedConvs.length ? `🔗 관련 문서 대화 ${sharedConvs.length}개 참고` : ''].filter(Boolean).join(' · ');
         bubble('me', text, notes || null);
         question.value = '';
-        const confirmed = consent.checked;
-        consent.checked = false;
+        const confirmed = !!store.settings.ai_external_ok;
         const target = screen && helper?.label ? helper : null;   // 보낼 때의 칸 — 답 기다리는 동안 다른 칸으로 옮겨도 이 칸에 넣음 (리뷰 반영)
         const pending = bubble('ai', '답을 만드는 중…');
         pending.node.classList.add('wait');
@@ -416,7 +433,7 @@ function build() {
             } else {
                 // 리뷰 반영: 같은 AI 로 나눈 일반 질문만 이어 붙임 (로컬 AI 대화가 외부로 자동으로 가지 않게)
                 const history = turns.filter(t => !t.screen && t.provider === g).slice(-4).map(({ q, a }) => ({ q, a }));
-                answer = (await api.post('/api/ai/question', { provider: g, question: text, confirmed, history })).text;
+                answer = (await api.post('/api/ai/question', { provider: g, question: text, confirmed, history, menu: menuScope?.current().menu || 'general' })).text;
             }
             turns.push({ q: text, a: answer, screen, provider: screen ? '' : g });
             saveTurn(text, answer, { screen, note: [model, notes].filter(Boolean).join(' · ') });
@@ -542,7 +559,7 @@ function build() {
             docScope.historyBox,
             chatFiles.dropBanner,
             log,
-            el('div.dock-input', helperBox, chatForm.bar, chatFiles.bar, el('div.dock-opts', docLabel, screenLabel, folderLabel, consentLabel), where, question, chatFiles.input,
+            el('div.dock-input', helperBox, chatForm.bar, chatFiles.bar, el('div.dock-opts', docLabel, screenLabel, folderLabel), where, question, chatFiles.input,
                 el('div.dock-send', chatFiles.pickBtn, status, send))));
 
     startFormChatImpl = async ({ file, path, prompt, useScreen } = {}) => {

@@ -80,6 +80,13 @@ class CliTests(unittest.TestCase):
                 self.ask(confirmed=False)
             run.assert_not_called()
 
+    def test_one_time_consent_setting_and_memory_after_check(self):
+        self.env.config.values["ai_external_ok"] = True
+        with patch("desk.cliai.find", return_value="claude"), patch("desk.cliai._run", return_value=done("답")) as run:
+            self.assertEqual(self.ask(confirmed=False, question="내 담당 과목이 뭐야?",), "답")
+            providers.ask(self.env.db, self.env.config, "질문", provider="claude_cli", memory="- 담당 과목은 물리")
+        self.assertIn("담당 과목은 물리", run.call_args.kwargs["input"])
+
     def test_not_installed_failure_and_timeout_messages(self):
         with patch("desk.cliai.find", return_value=None):
             with self.assertRaisesRegex(ai.AIError, "찾지 못했습니다"):

@@ -61,6 +61,7 @@ DEFAULTS = {
     # 또는 claude_cli·gemini_cli·codex_cli (선생님이 2026-11-27 업무자료를 밖으로 보내는 것을 허용, 학생 이름은 그대로 가림)
     "ai_work_provider": "claude_cli",   # local(고급) · CLI · 0.6.50 API: openai·anthropic·gemini·compat (OpenAI 호환 주소)
     # 0.6.50 외부(CLI·API)로 보내기 전 이 PC 의 LM Studio 가 개인정보를 더 찾아 가림 (없거나 꺼져 있으면 규칙 가림만)
+    "ai_external_ok": False,       # 0.6.161 일반 질문을 외부 AI 로 보내는 것에 처음 한 번 동의하면 True (설정에서 되돌림)
     "ai_local_guard": False,       # 고급 사용자만 (노트북에 LM Studio 를 깐 경우)
     "ai_compat_base": "",          # 0.6.50 OpenAI 호환 주소 (https 만, 예: https://openrouter.ai/api/v1)
     "ai_compat_model": "",
@@ -150,13 +151,13 @@ EDITABLE_KEYS = {
     "watch_enabled", "auto_update", "app_window", "ai_enabled", "ai_auto_item", "ai_auto_class_only", "ai_base", "ai_model", "ai_input_size",
     "ai_provider", "ai_openai_model", "ai_anthropic_model", "ai_gemini_model",
     "ai_claude_cli_model", "ai_gemini_cli_model", "ai_codex_cli_model", "ai_work_provider", "ai_chat_save",
-    "ai_openai_key", "ai_anthropic_key", "ai_gemini_key", "ai_local_guard", "ai_compat_base", "ai_compat_model", "ai_compat_key", "setup_wizard",
+    "ai_openai_key", "ai_anthropic_key", "ai_gemini_key", "ai_local_guard", "ai_external_ok", "ai_compat_base", "ai_compat_model", "ai_compat_key", "setup_wizard",
     "gcal_import", "gcal_ical_url", "gcal_push", "gcal_push_url", "gcal_push_types", "gcal_mask",
     "gdrive_enabled", "gdrive_client_id", "gdrive_client_secret", "gdrive_pc_name", "usage_log", "keep_awake", "dev_mode",
     "cool_power", "cool_power_on", "cool_power_off", "cool_power_skip_off_days",
 }
 SETUP_WIZARD_STATES = ("", "later", "done", "notified")
-BOOL_KEYS = {"cool_power", "cool_power_skip_off_days", "fileorg_weekly", "cool_attach_sort", "edufine_sort", "fileorg_auto", "usage_log", "keep_awake", "gdrive_enabled", "gcal_import", "gcal_push", "gcal_mask", "telegram_photos", "telegram_cool_photo_fetch", "telegram_cool_text", "telegram_cool_summary", "telegram_calllog", "telegram_mask_names", "telegram_docwrite", "telegram_cool_send", "watch_enabled", "auto_update", "app_window", "ai_enabled", "ai_auto_item", "ai_auto_class_only", "ai_chat_save", "ai_local_guard", "dev_mode"}
+BOOL_KEYS = {"cool_power", "cool_power_skip_off_days", "fileorg_weekly", "cool_attach_sort", "edufine_sort", "fileorg_auto", "usage_log", "keep_awake", "gdrive_enabled", "gcal_import", "gcal_push", "gcal_mask", "telegram_photos", "telegram_cool_photo_fetch", "telegram_cool_text", "telegram_cool_summary", "telegram_calllog", "telegram_mask_names", "telegram_docwrite", "telegram_cool_send", "watch_enabled", "auto_update", "app_window", "ai_enabled", "ai_auto_item", "ai_auto_class_only", "ai_chat_save", "ai_local_guard", "ai_external_ok", "dev_mode"}
 
 
 # 예전 기본값을 그대로 쓰던 설정은 새 기본값으로 (저장소를 옮기면서 주소가 바뀜)

@@ -236,8 +236,10 @@ def list_models(config, provider, key=None):
     return names
 
 
-def ask(db, config, question, *, provider=None, confirmed=False):
+def ask(db, config, question, *, provider=None, confirmed=False, memory=""):
+    """memory: 🧠 기억 글(0.6.161). 공개 자료 검사는 질문에만 하고, 검사가 끝난 뒤 질문 앞에 붙임."""
     question = validate_question(question)
+    note = ("[기억 — 선생님이 전에 정하거나 알려 준 것. 질문과 관계있을 때만 쓸 것]\n" + memory + "\n\n") if memory else ""
     provider = provider or config["ai_provider"]
     if provider not in PROVIDERS:
         raise ai.AIError("AI 사용 방식이 잘못되었습니다.")
@@ -246,14 +248,14 @@ def ask(db, config, question, *, provider=None, confirmed=False):
     if provider == "local":
         # '로컬' 은 업무자료 AI 를 CLI 로 골랐어도 이 PC 의 LM Studio (예전엔 CLI 로 새어 나감, 0.6.44)
         # 이 PC 의 LM Studio 는 느릴 수 있어(모델 바꿔 끼우기·내장 그래픽) 자료 검색(assist)과 같이 5분까지 기다림
-        return ai.ask(config["ai_base"], ai.local_model(config), question, timeout=LOCAL_TIMEOUT,
+        return ai.ask(config["ai_base"], ai.local_model(config), note + question, timeout=LOCAL_TIMEOUT,
                       system=SYSTEM, max_tokens=1200, db=db)
-    if confirmed is not True:
-        raise ai.AIError("공개 자료·일반 질문이며 외부 전송과 비용 발생에 동의하는지 먼저 확인하세요.")
+    if confirmed is not True and not config["ai_external_ok"]:
+        raise ai.AIError("공개 자료·일반 질문이며 외부 전송과 비용 발생에 동의하는지 먼저 확인하세요. (처음 한 번만 동의하면 됩니다)")
     check_public(db, config, question)
     if provider in CLI:
-        return cliai.ask(provider, config[f"ai_{provider}_model"], "질문:\n" + question, SYSTEM)
-    return api_chat(config, provider, config[f"ai_{provider}_model"], SYSTEM, question, 1600, 90)
+        return cliai.ask(provider, config[f"ai_{provider}_model"], note + "질문:\n" + question, SYSTEM)
+    return api_chat(config, provider, config[f"ai_{provider}_model"], SYSTEM, note + question, 1600, 90)
 
 
 def compat_base(config):
