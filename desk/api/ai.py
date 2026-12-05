@@ -269,7 +269,7 @@ def ai_chat(app, q, body):
         out["memory"] = info["memory"]
     if info.get("remembered"):
         out["remembered"] = info["remembered"]
-    for k in ("refs", "summary", "folding"):   # 0.6.153 참고 칩·접은 앞 대화 요약·지금 접는 중
+    for k in ("refs", "summary", "folding"):   # 0.6.154 참고 칩·접은 앞 대화 요약·지금 접는 중
         if info.get(k):
             out[k] = info[k]
     if form_fill:
@@ -460,7 +460,7 @@ def ai_chat_log_add(app, q, body):
 
 @api("GET", "/api/ai/chat/news")
 def ai_chat_news(app, q, body):
-    """전체 대화 맨 위 '메뉴별 소식' (0.6.153): 7일 안에 대화한 메뉴마다 한 줄 (규칙, AI 안 부름)."""
+    """전체 대화 맨 위 '메뉴별 소식' (0.6.154): 7일 안에 대화한 메뉴마다 한 줄 (규칙, AI 안 부름)."""
     from .. import chatsum, sidechat
     sidechat.ensure_log(app.db)
     return {"items": chatsum.news(app.db)}
@@ -468,7 +468,7 @@ def ai_chat_news(app, q, body):
 
 @api("GET", "/api/ai/chat/summary")
 def ai_chat_summary(app, q, body):
-    """접어 둔 앞 대화 요약 (0.6.153): 답 뒤 뒤에서 접은 것을 화면이 한 번 더 물어봄."""
+    """접어 둔 앞 대화 요약 (0.6.154): 답 뒤 뒤에서 접은 것을 화면이 한 번 더 물어봄."""
     from .. import chatsum, sidechat
     conv = q.get("conv") or ""
     need(re.fullmatch(r"[A-Za-z0-9_-]{4,40}", conv), "대화 번호가 잘못되었습니다")

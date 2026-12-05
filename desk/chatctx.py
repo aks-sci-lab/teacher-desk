@@ -1,14 +1,14 @@
 """AI 채팅창 메뉴별 대화와 보내는 양 조절 (0.6.142, 선생님 2026-12-04
 "다른 메뉴 대화를 불러올때는 맥락에 따라서 불러 오도록 하고 컨텍스트 양을 적절히 제어하는 로직도 만들어").
 
-- 대화는 메뉴(브리핑·메신저·평가…)마다 따로 저장(chat_log.menu). menu '' 는 '전체 대화'(0.6.153 전 이름 '일반 대화', 예전 대화도 여기).
+- 대화는 메뉴(브리핑·메신저·평가…)마다 따로 저장(chat_log.menu). menu '' 는 '전체 대화'(0.6.154 전 이름 '일반 대화', 예전 대화도 여기).
 - 다른 메뉴 대화는 단추 없이, 지금 질문과 관계있을 때만 몇 줄 골라 붙임(cross_context):
   · 질문에 메뉴 이름·낱말이 나오면("메신저에서 본 쪽지") 그 메뉴의 최근 대화에서
   · "아까·전에·방금" 처럼 앞 일을 가리키면 최근 이틀 대화 중 낱말이 겹치는 것
   · 그 밖에는 낱말이 아주 많이 겹치는 것만 (엉뚱한 대화가 끼어들지 않게)
 - 앞 대화는 글자 예산 안에서: 최근 두 번은 넉넉히, 그 앞은 첫 문장만, 넘치면 오래된 것부터 빼고 몇 번 뺐는지 적음.
 - 화면 글·첨부가 이미 길면 앞 대화·다른 메뉴 몫을 반으로 줄임(budgets).
-여기는 모두 규칙으로, 이 PC 안에서만 계산. 넘친 앞 대화를 AI 로 요약해 접는 것은 0.6.153 chatsum.py(넘칠 때만).
+여기는 모두 규칙으로, 이 PC 안에서만 계산. 넘친 앞 대화를 AI 로 요약해 접는 것은 0.6.154 chatsum.py(넘칠 때만).
 """
 
 import re
@@ -138,7 +138,7 @@ def _pick_turns(history, max_turns, turn_chars, budget):
 
 
 def kept_turns(history, max_turns, turn_chars, budget):
-    """(예산 안에 들어가는 대화 수, 받은 대화 수) — 넘치면 chatsum 이 앞부분을 요약으로 접음 (0.6.153)."""
+    """(예산 안에 들어가는 대화 수, 받은 대화 수) — 넘치면 chatsum 이 앞부분을 요약으로 접음 (0.6.154)."""
     picked, _, total = _pick_turns(history, max_turns, turn_chars, budget)
     return len(picked), total
 
@@ -158,7 +158,7 @@ def compact_history(history, max_turns, turn_chars, budget):
 def cross_context(db, question, menu="", conv="", budget=1200, now=None, summaries=None):
     """다른 메뉴(와 전체 대화)에서 지금 질문과 관계있는 대화 몇 개 → (붙일 글, [{menu, label, n}]).
     문서 대화(doc_key 있음)는 따로 '함께 참고' 가 있어 여기서 빼고, 지금 대화(conv)도 뺌.
-    0.6.153 summaries({메뉴: 요약}, 질문이 가리킨 메뉴의 접은 요약)가 있으면 그 요약을 먼저 넣고 남는 몫에 대화 몇 줄."""
+    0.6.154 summaries({메뉴: 요약}, 질문이 가리킨 메뉴의 접은 요약)가 있으면 그 요약을 먼저 넣고 남는 몫에 대화 몇 줄."""
     if not question or budget < 200 or not hasattr(db, "query"):
         return "", []
     now = now or datetime.now()

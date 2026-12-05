@@ -1,4 +1,4 @@
-"""AI 채팅창 앞 대화 요약으로 접기·전체 대화 메뉴별 소식·참고 칩 (0.6.153). 이름은 가짜(김가온·이하늘)."""
+"""AI 채팅창 앞 대화 요약으로 접기·전체 대화 메뉴별 소식·참고 칩 (0.6.154). 이름은 가짜(김가온·이하늘)."""
 import unittest
 from datetime import date, datetime
 from unittest.mock import patch

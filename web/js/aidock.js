@@ -141,7 +141,7 @@ function build() {
     let chatForm = null;
     const memory = createMemory({ menuOf: () => menuScope?.current().menu || '', onStatus: msg => { status.textContent = msg; },
         headOf: () => dock.querySelector('.dock-head') });
-    const refs = createRefs({ headOf: () => dock.querySelector('.dock-head') });   // 0.6.153 참고 칩·같이 보낸 것 팝업
+    const refs = createRefs({ headOf: () => dock.querySelector('.dock-head') });   // 0.6.154 참고 칩·같이 보낸 것 팝업
 
     const generalProvider = () => store.settings.ai_work_provider || store.settings.ai_provider || 'claude_cli';
     const hasActiveDoc = () => !!(helper?.docName && helper?.docText);
@@ -406,7 +406,7 @@ function build() {
                 model = r.model;
                 sources = r.sources || [];
                 formFill = r.form_fill || null;
-                refList = r.refs || [];   // 0.6.153 같이 보낸 기억·앞 대화 요약·다른 메뉴 대화·메뉴별 소식
+                refList = r.refs || [];   // 0.6.154 같이 보낸 기억·앞 대화 요약·다른 메뉴 대화·메뉴별 소식
                 remembered = r.remembered || [];
                 menuScope.setFold(r.summary || null);
                 if (r.folding) menuScope.foldSoon();

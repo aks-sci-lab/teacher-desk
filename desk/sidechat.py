@@ -278,14 +278,14 @@ def build_prompt(question, screen="", view="", history=(), today=None, folder=""
     if cross:
         parts.append("[다른 메뉴에서 나눈 대화 중 이 질문과 관계있어 보이는 것 — 관계없으면 쓰지 말 것]\n"
                      + _clip(cross, lim.get("cross_chars", CROSS_CHARS) + 100))
-    if news:   # 0.6.153 전체 대화: 메뉴마다 최근 대화 한두 줄 (chatsum.news_context)
+    if news:   # 0.6.154 전체 대화: 메뉴마다 최근 대화 한두 줄 (chatsum.news_context)
         parts.append("[메뉴별 소식 — 최근 7일 메뉴마다 나눈 대화. 메뉴를 넘나드는 질문에 쓸 것]\n" + _clip(news, lim.get("news_chars", 1200) + 100))
     if folder:
         parts.append("[업무 폴더에서 찾은 관련 파일 — 질문과 관계없으면 쓰지 말 것. 이 자료를 쓰면 답 끝에 '참고: 파일 이름']\n"
                      + _clip(folder, lim["folder_chars"] + 200))
     # 0.6.142 앞 대화는 글자 예산 안에서 (최근 두 번은 넉넉히, 그 앞은 첫 문장만, 넘치면 오래된 것부터 뺌)
     hist_budget, _ = chatctx.budgets(lim, len(screen), len(attached or ""))
-    if summary:   # 0.6.153 넘친 앞 대화를 AI 가 줄여 둔 것 (chatsum.fold)
+    if summary:   # 0.6.154 넘친 앞 대화를 AI 가 줄여 둔 것 (chatsum.fold)
         parts.append(f"[앞 대화 요약 — 이 대화의 앞 대화 {summary['folded']}번을 줄인 것]\n" + _clip(summary["text"], lim.get("summary_chars", 500)))
     lines = chatctx.compact_history(history, lim["turns"], lim["turn_chars"], hist_budget)
     if lines:
@@ -319,7 +319,7 @@ def ask(db, config, question, screen="", view="", history=(), today=None, use_fo
         hist_budget, cross_budget = chatctx.budgets(lim, len(screen or ""), len(attached))
         try:
             ensure_log(db)
-            if conv and auto:   # 0.6.153 접어 둔 요약이 있으면 요약 + 그 뒤 대화만
+            if conv and auto:   # 0.6.154 접어 둔 요약이 있으면 요약 + 그 뒤 대화만
                 summary, history = chatsum.history_after(db, conv, history)
             sums = chatsum.menu_summaries(db, chatctx.named_menus(question, menu))
             cross, used = chatctx.cross_context(db, question, menu, conv, cross_budget, summaries=sums)
@@ -358,7 +358,7 @@ def ask(db, config, question, screen="", view="", history=(), today=None, use_fo
 
 
 def _refs(memory, n_mem, summary, cross, used, news, n_news):
-    """답 아래 '참고' 칩·팝업 (0.6.153): 이번에 AI 에 같이 보낸 기억·앞 대화 요약·다른 메뉴 대화·메뉴별 소식 (이 PC 화면용)."""
+    """답 아래 '참고' 칩·팝업 (0.6.154): 이번에 AI 에 같이 보낸 기억·앞 대화 요약·다른 메뉴 대화·메뉴별 소식 (이 PC 화면용)."""
     out = []
     if memory:
         out.append({"kind": "memory", "label": f"기억 {n_mem}", "text": memory})
@@ -412,7 +412,7 @@ def prune(db, now=None):
     for r in old:
         db.execute("DELETE FROM chat_log WHERE conv = ?", (r["conv"],))
     db.execute("DELETE FROM chat_shares WHERE shared_conv NOT IN (SELECT DISTINCT conv FROM chat_log)")
-    chatsum.tidy(db)   # 지운 대화의 접은 요약도 (0.6.153)
+    chatsum.tidy(db)   # 지운 대화의 접은 요약도 (0.6.154)
 
 
 def conversations(db, limit=30, doc_key=None, menu=None):
