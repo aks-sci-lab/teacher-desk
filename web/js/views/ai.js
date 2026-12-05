@@ -41,7 +41,7 @@ export function openAI() {
         const question = el('textarea', { rows: 5, maxLength: 4000, placeholder: '공개 자료나 일반 지식 질문을 입력하세요.' });
         const consent = el('input', { type: 'checkbox' });
         question.addEventListener('input', () => { consent.checked = false; });
-        const consentLabel = el('label.check', consent, '학생 정보·비공개 업무자료가 없는 공개 질문이며 외부 전송·요금 발생을 확인했습니다 (매번 확인).');
+        const consentLabel = el('label.check', consent, '학생 정보·비공개 업무자료가 없는 공개 질문이며 외부 전송·요금 발생을 확인했습니다 (처음 한 번만 확인, 설정에서 끌 수 있음).');
         const busy = value => {
             for (const control of [mode, model, key, save, send, probe, removeKey, question, consent, ...picker.querySelectorAll('select, button')]) control.disabled = value;
         };
@@ -54,7 +54,7 @@ export function openAI() {
             modelHint.textContent = cli
                 ? `[목록 불러오기]는 이 PC 에 '${CLI[mode.value]}' 명령이 설치돼 있는지 보고 자주 쓰는 모델 이름을 보여 줍니다. 질문은 보내지 않습니다. 고른 뒤 [선택·API 설정 저장]을 누르세요.`
                 : '목록은 입력한(또는 저장한) API 키로 그 회사에서 받아 옵니다. 질문은 보내지 않습니다. 고른 뒤 [선택·API 설정 저장]을 누르세요.';
-            consentLabel.hidden = !external;
+            consentLabel.hidden = !external || !!store.settings.ai_external_ok;
             consent.checked = false;
             key.value = '';
             model.value = store.settings[`ai_${mode.value}_model`] || '';
@@ -109,14 +109,15 @@ export function openAI() {
             const selected = mode.value;
             const text = question.value.trim();
             if (!text) throw new Error('질문을 입력하세요.');
-            if ((LINKS[selected] || CLI[selected]) && (!consent.checked || key.value.trim() || model.value !== (store.settings[`ai_${selected}_model`] || ''))) {
+            if ((LINKS[selected] || CLI[selected]) && (!(consent.checked || store.settings.ai_external_ok) || key.value.trim() || model.value !== (store.settings[`ai_${selected}_model`] || ''))) {
                 throw new Error('API 설정을 먼저 저장하고 외부 전송 확인을 체크하세요.');
             }
             controller = new AbortController();
             busy(true);
             status.textContent = '답변을 만드는 중… (자동 재시도하지 않습니다)';
             clear(answer);
-            const confirmed = consent.checked;
+            const confirmed = consent.checked || !!store.settings.ai_external_ok;
+            if (consent.checked && (LINKS[selected] || CLI[selected])) { try { await saveSettings({ ai_external_ok: true }); } catch { /* 이번만 보냄 */ } consentLabel.hidden = true; }
             consent.checked = false;
             try {
                 answer.textContent = selected === 'browser'
