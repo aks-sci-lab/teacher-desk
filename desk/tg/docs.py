@@ -255,7 +255,7 @@ class DocsMixin:
         dialog["reading"] = True
         if self.sync:
             return self._doc_photo(cid, dialog, raw, f"사진 {n}")
-        self.send("🔎 사진 속 글을 이 PC 의 AI 로 읽는 중… (1분쯤 걸립니다)", cid)
+        self.send("🔎 사진 속 글을 AI 로 읽는 중… (1분쯤 걸립니다)", cid)
         threading.Thread(target=self._doc_photo, args=(cid, dialog, raw, f"사진 {n}"),
                          name="telegram-docphoto", daemon=True).start()
         return None
@@ -264,7 +264,7 @@ class DocsMixin:
         try:
             base = self.config["ai_base"]
             names = [s["name"] for s in self.db.students()]
-            text = ai.read_image(base, ai.local_model(self.config), raw, names, db=self.db)
+            text = ai.read_image(base, ai.vision_model(self.config), raw, names, db=self.db)
         except ai.AIError as e:
             return self.reply(cid, f"사진을 읽지 못했습니다: {e}. 사진 속 글을 '참고 내용' 으로 보내 주세요.")
         except Exception as e:   # 폴링이 멈추지 않게

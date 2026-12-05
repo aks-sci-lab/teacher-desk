@@ -645,3 +645,4 @@
 - 다른 선생님께 나눠 줘도 자료는 각자 PC 의 `data/` 에만 있고 관리도 각자 한다. 서버에 모으는 관리 페이지는 학생 정보가 밖으로 나가므로 만들지 않고, 설정 → 🗄 내 자료 한 곳에 모았다(`web/js/views/mydata.js`, 서버 `desk/mydata.py`·`desk/api/mydata.py`).
 - 용량은 묶음별 크기와 학생·수신함·조퇴 개수만(파일 이름·내용은 안 돌려줌). 백업 파일은 sqlite backup 으로 만든 `desk.db` 사본 하나(드라이브 동기화의 `_snapshot` 과 같은 방법). 되살리기는 파일 그대로(octet-stream, `RAW_PATHS`) 받아 `PRAGMA integrity_check`·필수 표(meta·students·items) 확인 뒤 `backup` 으로 열린 연결에 덮고 `refresh_schema` — 바꾸기 전 자료는 `data/backups/before-restore-*.db` 에 최근 5개.
 - 키·토큰 지우기는 `SECRET_KEYS` 중 드라이브 복구 키·구글 로그인·평가 클라우드 로그인을 뺀 것만(복구 키를 지우면 드라이브 자료를 못 열어서). 아직 없는 것: 학년도 끝 학생 자료 일괄 삭제, 자동 백업(다음 PR 후보).
+- **사진·스캔 읽기는 데스크 AI 설정 하나를 따름(0.6.151, 선생님 "Lm스튜디오는 옵션으로 바꿔" 2026-12-05)**: 기능별 키·칸을 따로 만들지 않고 `ai.vision_model(config)` = `pick_model`. 외부 CLI·API 면 `ai.ask` 의 외부 경로(사진은 그림이라 가릴 수 없어 그대로, 12-04 허용), '이 PC 만' 이면 예전처럼 LM Studio. 사진을 못 읽는 CLI 모델이면 그 AIError 가 그대로 보임.
