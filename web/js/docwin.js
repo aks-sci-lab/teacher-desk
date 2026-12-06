@@ -45,7 +45,7 @@ function getLayer() {
 
 // 창이 놓일 수 있는 곳: 위쪽 메뉴 아래부터 오른쪽 AI 채팅 막대 앞까지, 아래 '열린 창' 줄 위까지
 export function bounds() {
-    const top = Math.round(document.getElementById('topbar')?.getBoundingClientRect().bottom || 0);
+    const top = 0 /* 0.6.163 위쪽 막대 없음(메뉴는 왼쪽) */;
     const main = document.getElementById('main')?.getBoundingClientRect();
     const right = Math.round(main && main.right > 300 ? main.right : window.innerWidth);
     const bottom = window.innerHeight - STRIP_H;

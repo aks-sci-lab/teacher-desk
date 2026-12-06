@@ -16,107 +16,7 @@ body { background: var(--bg); letter-spacing: -0.01em; }
 body:not(.dev) .dev-only { display: none !important; }
 body:not(.dev) #bottom, body:not(.dev) #split-bottom { display: none !important; }
 
-/* ---------- 위쪽 막대: 로고 · 메뉴 · 찾기 · 상태 · 설정 ---------- */
-#topbar {
-    height: var(--top-h);
-    display: flex;
-    align-items: center;
-    gap: 20px;
-    padding: 0 20px 0 24px;
-    background: var(--surface);
-    border-bottom: 1px solid var(--line);
-    position: relative;
-    z-index: 10;
-}
-#brand { display: flex; align-items: center; gap: 10px; flex: none; font-weight: 800; font-size: 1.12em; white-space: nowrap; }
-.brand-mark { width: 1.75em; height: 1.75em; border-radius: .55em; background: var(--accent); display: inline-block;
-    background-image: linear-gradient(135deg, #4a8ff5, #1767db); box-shadow: inset 0 -2px 0 rgba(0, 0, 0, .08); }
-#app { height: calc(100% - var(--top-h)); }
-
-#activity {
-    flex: 1 1 auto;
-    min-width: 0;
-    width: auto;
-    order: initial;
-    display: flex;
-    flex-direction: row;
-    padding: 0;
-    background: none;
-    border: 0;
-}
-#activity-top {
-    display: flex;
-    flex-direction: row;
-    gap: 2px;
-    overflow-x: auto;
-    overflow-y: hidden;
-    scrollbar-width: none;
-    min-width: 0;
-}
-#activity-top::-webkit-scrollbar { display: none; }
-#activity-top:not(.fits) { mask-image: linear-gradient(90deg, #000 calc(100% - 40px), transparent); }
-.act {
-    flex: none;
-    flex-direction: row;
-    width: auto;
-    gap: 6px;
-    padding: .5em .95em;
-    border-radius: var(--r-sm);
-    color: var(--muted);
-    font-size: calc(var(--fs) * 0.98);
-    font-weight: 500;
-    white-space: nowrap;
-}
-.act .ico { display: none; }
-.act:hover { color: var(--ink); background: var(--surface-2); }
-.act.on { color: var(--accent); background: var(--accent-soft); font-weight: 700; }
-.act.on::before { display: none; }
-.act .badge { top: -2px; right: -4px; }
-.act[data-view="search"] { display: none; }   /* 위쪽 '찾기' 칸으로 */
-#app.hide-labels .act .lbl { display: inline; }
-
-#topbar-right { display: flex; align-items: center; gap: 8px; flex: none; margin-left: auto; }
-#find {
-    display: flex; align-items: center; gap: 6px;
-    height: 2.5em; padding: 0 10px 0 12px;
-    border: 1px solid transparent; border-radius: var(--r-lg); background: var(--surface-2); color: var(--muted); cursor: text;
-    transition: background .14s, border-color .14s, box-shadow .14s;
-}
-#find:hover { background: #e9ecf0; color: var(--ink); }
-#find:focus-within { background: var(--surface); border-color: var(--accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 22%, transparent); color: var(--ink); }
-.find-ico { font-size: 1.15em; line-height: 1; flex: none; }
-#find-input {
-    border: 0; background: transparent; outline: none; font: inherit; color: var(--ink);
-    width: 8.5em; min-width: 0; padding: 0; transition: width .16s ease;
-}
-#find-input:focus { outline: none; width: 14em; }
-#find-input::placeholder { color: var(--muted); }
-#find kbd { flex: none; margin-left: auto; font: inherit; font-size: var(--t-sm); background: var(--surface); border-radius: var(--r-sm); padding: 1px 7px; color: var(--muted); border: 1px solid var(--line); }
-#find:focus-within kbd { display: none; }
-
-#statusbar {
-    height: auto;
-    display: flex;
-    gap: 2px;
-    padding: 0;
-    background: none;
-    border: 0;
-    color: var(--muted);
-    font-size: var(--t-sm);
-    overflow: visible;
-}
-#statusbar .sb { padding: 5px 9px; border-radius: var(--r-sm); }
-#statusbar .sb:empty { display: none; }
-#statusbar .sb[data-id="conn"] { color: var(--ok); }
-#statusbar .sb[data-id="conn"].bad { color: var(--danger); font-weight: 700; }
-#statusbar .sb[data-id="update"] { background: var(--accent); color: #fff; font-weight: 700; }
-#statusbar button.sb[data-id="update"]:hover { background: #1252b8; color: #fff; }
-
-#activity-bottom { display: flex; flex: none; }
-#activity-bottom .act { padding: 0; width: 2.6em; height: 2.6em; justify-content: center; background: var(--surface-2); border-radius: var(--r-lg); }
-#activity-bottom .act .ico { display: grid; width: auto; height: auto; background: none; }
-#activity-bottom .act .lbl { display: none; }
-#activity-bottom .act.on { background: var(--accent-soft); }
+/* 앱 메뉴(왼쪽 세로 칸)·찾기 칸·상태·브랜드 모양은 leftmenu.css (0.6.163) */
 .act.menu-off, #activity-bottom .act.menu-off { display: none !important; }
 
 /* ---------- 목록 칸 · 탭 · 작업 칸 ---------- */
@@ -179,18 +79,7 @@ input:focus, select:focus, textarea:focus, button:focus-visible { outline: 2px s
 .dock-msg { border-radius: 14px; }
 
 /* ---------- 화면 폭에 따라 ---------- */
-@media (max-width: 1500px) { .brand-name { display: none; } #find { min-width: 0; } }
-@media (max-width: 1180px) { #find kbd { display: none; } #find-input { width: 6.5em; } #find-input:focus { width: 11em; } #topbar { gap: 12px; padding: 0 12px; } }
-@media (max-width: 760px) {
-    #topbar { gap: 8px; padding: 0 8px; }
-    #app { height: calc(100% - var(--top-h)); }
-    #activity { position: static; height: auto; z-index: auto; }
-    #activity-top { display: flex; }
-    #activity-bottom { display: flex; }
-    .act { flex: none; padding: .45em .7em; font-size: calc(var(--fs) * 0.9); }
-    #statusbar { display: none; }
-    .pane { padding: 16px; }
-}
+@media (max-width: 760px) { .pane { padding: 16px; } }
 
 /* 다른 메뉴 전용 탭은 숨김 */
 .tab[hidden] { display: none; }

@@ -18,15 +18,22 @@
 <link rel="stylesheet" href="/css/docwin.css">
 <link rel="stylesheet" href="/css/evalwb.css">
 <link rel="stylesheet" href="/css/hwpstart.css">
+<!-- 왼쪽 세로 메뉴(0.6.163): 위쪽 막대 규칙을 덮으므로 맨 뒤에 -->
+<link rel="stylesheet" href="/css/leftmenu.css">
 </head>
 <body>
-<header id="topbar">
-    <div id="brand" title="교사 업무 데스크"><span class="brand-mark" aria-hidden="true"></span><span class="brand-name">교사 업무 데스크</span></div>
+<!-- 0.6.163 앱 메뉴는 왼쪽 세로 칸 (위에서부터 이름·접기 · 찾기 · 메뉴 · 💬 메신저와 보낸 사람 · 상태·설정) -->
+<header id="topbar" aria-label="앱 메뉴">
+    <div id="lm-head">
+        <div id="brand" title="교사 업무 데스크"><span class="brand-mark" aria-hidden="true"></span><span class="brand-name">교사 업무 데스크</span></div>
+        <button id="lm-fold" class="icon-btn" type="button"></button>
+    </div>
+    <label id="find" title="공문·쪽지·파일 찾기 (Ctrl+K)"><span class="find-ico" aria-hidden="true">⌕</span><input id="find-input" type="search" placeholder="찾기" autocomplete="off" aria-label="공문·쪽지·파일 찾기"><kbd>Ctrl K</kbd></label>
     <nav id="activity" aria-label="기능" data-region="① 메뉴">
         <div id="activity-top"></div>
     </nav>
+    <div id="lm-msg"></div>
     <div id="topbar-right">
-        <label id="find" title="공문·쪽지·파일 찾기 (Ctrl+K)"><span class="find-ico" aria-hidden="true">⌕</span><input id="find-input" type="search" placeholder="찾기" autocomplete="off" aria-label="공문·쪽지·파일 찾기"><kbd>Ctrl K</kbd></label>
         <div id="statusbar" data-region="⑥ 상태"></div>
         <div id="activity-bottom"></div>
     </div>

@@ -7,6 +7,7 @@
 // - 띠의 숫자 = 아직 열어 보지 않은 받은 쪽지 수. 그 아래 보낸 사람 이름 책갈피(선생님 "보낸사람 정도만 책갈피처럼", 한 사람에 하나),
 //   누르면 칸을 펼치지 않고 그 쪽지만 작은 쪽지 창으로
 import { el, clear } from './ui.js';
+import { icon } from './icons.js';
 import { unreadMarks } from './memo-new.js';
 import { getLayout, setLayout, on } from './shell.js';
 import { slidePanel } from './slidepanel.js';
@@ -14,45 +15,50 @@ import { slidePanel } from './slidepanel.js';
 const app = document.getElementById('app');
 const panel = el('aside#mdock', { 'aria-label': '💬 메신저' });
 const badge = el('span.mdock-badge', { hidden: true });
+// 0.6.163 띠는 왼쪽 세로 메뉴 안 한 줄(#lm-msg)로: 메뉴 오른쪽 끝에서 칸이 밀려나옴
 const rail = el('div#mdock-rail', { title: '💬 메신저 — 마우스를 올려 두거나 누르면 열림, 파일을 끌어 놓으면 새 쪽지에 붙음', onclick: () => open() },
     el('button.dock-rail-tab', { type: 'button', 'aria-label': '메신저 열기' },
-        el('span.dock-rail-ico', '💬'), el('span.dock-rail-lbl', '메신저'), badge));
+        el('span.dock-rail-ico', icon('messenger') || '💬'), el('span.dock-rail-lbl', '메신저'), badge));
 const head = el('header.mdock-head');
 const body = el('div.mdock-body');
 panel.append(head, body);
-app.append(rail, panel);
+const slot = document.getElementById('lm-msg');
+if (slot) slot.append(rail); else app.append(rail);
+app.append(panel);
 
 let handlers = { onShow() {}, onHide() {}, newMemo() {}, big() {}, openMemo() {} };
 
-// ---- 책갈피: 접힌 띠 옆에 안 읽은 쪽지 보낸 사람 (띠 밖에 두어 마우스를 올려도 칸이 펼쳐지지 않음) ----
+// ---- 책갈피: 메신저 줄 아래 안 읽은 쪽지 보낸 사람 (띠 밖에 두어 마우스를 올려도 칸이 펼쳐지지 않음) ----
+// 0.6.163 왼쪽 메뉴 안에 이름 앞 두 글자 동그라미 3개까지 + 나머지 '+N'
+// 접힌 칸(아이콘만)에 낮은 창(노트북 150%)이면 2개까지: 메뉴가 굴리지 않고 다 보이게
+const marksMax = () => (document.documentElement.classList.contains('lm-folded') && window.innerHeight < 720 ? 2 : 3);
 const marks = el('div#mdock-marks');
-document.body.append(marks);
+(slot || document.body).append(marks);
 let lastMarks = [];
 function drawMarks() {
     const list = lastMarks;
-    const tab = rail.querySelector('.dock-rail-tab')?.getBoundingClientRect();
-    marks.style.top = `${Math.round((tab?.bottom || window.innerHeight / 2) + 10)}px`;
     const more = el('button.mdock-mark.more', { type: 'button', title: '안 읽은 쪽지 더 보기 (메신저 펼치기)',
         onclick: () => open() });
     // 한 사람이 여러 개 보냈으면 이름 하나 + 개수, 누르면 그 사람의 가장 새 쪽지부터 (읽으면 다음 것)
     const items = list.map(x => {
         const tip = `${x.who} — ${x.title}${x.n > 1 ? ` 외 ${x.n - 1}개` : ''} (누르면 이 쪽지만 작은 창으로)`;
         return el('button.mdock-mark', { type: 'button', title: tip, 'aria-label': `안 읽은 쪽지: ${tip}`, onclick: () => handlers.openMemo(x.m) },
-            x.who.length > 4 ? x.who.slice(0, 4) + '…' : x.who, x.n > 1 ? el('span.mdock-mark-n', String(x.n)) : null);
+            shortWho(x.who), x.n > 1 ? el('span.mdock-mark-n', String(x.n)) : null);
     });
-    clear(marks, ...items);
-    // 화면 아래로 넘치면 오래된 것부터 빼고 맨 끝에 '+N' (누르면 칸을 펼침)
-    const over = () => marks.getBoundingClientRect().bottom > window.innerHeight - 10;
-    let hidden = 0;
-    if (!marks.childElementCount || !over()) return;
-    marks.append(more);
-    while (marks.childElementCount > 1 && over()) {
-        marks.children[marks.childElementCount - 2].remove();
-        hidden += 1;
+    const max = marksMax();
+    clear(marks, ...items.slice(0, max));
+    if (items.length > max) {
+        more.textContent = `+${items.length - max}`;
+        marks.append(more);
     }
-    more.textContent = `+${hidden}`;
 }
+// '김가온 선생님' → '가온', '교무부' → '교무' (동그라미 안 두 글자)
+window.addEventListener('lm-resize', () => drawMarks());
 window.addEventListener('resize', () => drawMarks());
+function shortWho(who) {
+    const w = String(who || '').replace(/\s*(선생님|교사|님)$/, '').trim();
+    return /^[가-힣]{3}$/.test(w) ? w.slice(1) : w.slice(0, 2);
+}
 
 const pinned = () => !!getLayout().msgPinned;
 const slide = slidePanel({

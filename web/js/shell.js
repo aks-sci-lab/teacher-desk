@@ -1,4 +1,4 @@
-// 화면 틀: ① 활동 막대 ② 목록 패널 ③ 탭 ④ 작업 영역 ⑤ 하단 패널 ⑥ 상태 표시줄 + 🧩 화면 배치 모드
+// 화면 틀: ① 왼쪽 세로 메뉴(leftmenu.js, 0.6.163) ② 목록 패널 ③ 탭 ④ 작업 영역 ⑤ 하단 패널 ⑥ 상태 표시줄 + 🧩 화면 배치 모드
 import { api } from './api.js';
 import { el, clear, guarded, modal } from './ui.js';
 import { icon } from './icons.js';
@@ -64,6 +64,8 @@ export function registerView(view) {
 }
 
 // 활동 막대 버튼 순서 정하기 (모듈을 불러오는 순서와 상관없이)
+export const viewById = id => views.get(id);   // 왼쪽 메뉴(leftmenu.js)가 하위 메뉴를 그릴 때
+
 export function orderViews(ids) {
     defaultViewOrder = ids.filter(id => views.has(id));
     applyViewOrder(layout.viewOrder);
@@ -527,6 +529,7 @@ export const DEFAULT_LAYOUT = {
     // 0.6.51 오른쪽 AI 채팅창: 기본은 오른쪽 끝에서 밀려나오는 창, 📌 고정하면 예전처럼 늘 붙어 있는 칸 (예전 dockOpen 은 안 씀)
     dockPinned: false,
     dockWidth: 340,
+    menuFold: 'auto',   // 0.6.163 왼쪽 메뉴: 'auto'(노트북은 아이콘만) · 'open' · 'fold'
 };
 let layout = { ...DEFAULT_LAYOUT };
 let saveTimer;
@@ -564,36 +567,3 @@ export function applyLayout(next, save = true) {
 export function setLayout(change) {
     applyLayout({ ...layout, ...change });
 }
-
-
-// 끌어서 크기 조절
-function dragSplitter(splitter, onMove) {
-    splitter.addEventListener('pointerdown', e => {
-        e.preventDefault();
-        splitter.setPointerCapture(e.pointerId);
-        splitter.classList.add('drag');
-        const move = ev => onMove(ev);
-        const up = () => {
-            splitter.classList.remove('drag');
-            splitter.removeEventListener('pointermove', move);
-            splitter.removeEventListener('pointerup', up);
-            applyLayout(layout); // 저장
-        };
-        splitter.addEventListener('pointermove', move);
-        splitter.addEventListener('pointerup', up);
-    });
-}
-dragSplitter($('split-side'), ev => {
-    const w = layout.sidePosition === 'right' ? window.innerWidth - ev.clientX : ev.clientX;   // 0.6.42 메뉴가 위로 가서 목록이 맨 왼쪽부터
-    layout.sideWidth = Math.round(Math.min(Math.max(w, 200), window.innerWidth * 0.6));
-    document.documentElement.style.setProperty('--side-w', `${layout.sideWidth}px`);
-});
-dragSplitter($('split-dock'), ev => {
-    layout.dockWidth = Math.round(Math.min(Math.max(window.innerWidth - ev.clientX, 260), window.innerWidth * 0.45));
-    document.documentElement.style.setProperty('--dock-w', `${layout.dockWidth}px`);
-});
-dragSplitter($('split-bottom'), ev => {
-    const rect = $('main').getBoundingClientRect();
-    layout.bottomHeight = Math.round(Math.min(Math.max(rect.bottom - ev.clientY, 60), rect.height * 0.7));
-    document.documentElement.style.setProperty('--bottom-h', `${layout.bottomHeight}px`);
-});
