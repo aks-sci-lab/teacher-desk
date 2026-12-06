@@ -1,0 +1,303 @@
+// 출결 '날짜별' 보기: 출석부 표 + 칸을 누르면 오른쪽에 밀려나오는 상세 칸 + 오른쪽 클릭 메뉴 (0.6.164)
+// 예전(0.5.95~)에는 칸을 누르면 가운데 팝업이었음 → 표를 가리지 않게 옆 칸으로, 다른 칸을 누르면 내용만 바뀜
+import { api } from '../api.js';
+import { el, clear, guarded, toast, todayIso, dayLabel } from '../ui.js';
+import { emit } from '../shell.js';
+import { store } from '../store.js';
+import { openForm, openPass, passesMonth } from './passes.js';
+import { openAbsenceForm, openAbsenceById } from './absence.js';
+import { autoCheck } from './attreport.js';
+
+const KIND_CHAR = { absent: '결', late: '지', early: '조', result: '과', out: '외' };
+const KIND_NAME = { absent: '결석', late: '지각', early: '조퇴', result: '결과', out: '외출' };
+const TYPE_CHAR = { '질병': '질', '출석인정': '인', '기타': '기', '미인정': '미', '미정': '?' };
+const TYPE_NAME = { '질병': '질병', '출석인정': '인정', '기타': '기타', '미인정': '미인정', '미정': '미정' };
+const WEEK = '일월화수목금토';
+let registerRequest = 0;
+let detail = null;      // 열린 옆 칸: { key, day } — 표를 다시 그려도 같은 칸을 새 내용으로 다시 엶
+let lastData = null;
+
+const keyOf = s => `${s.student_number ?? ''}|${s.student_name}`;
+const whoOf = s => `${s.student_number != null ? s.student_number + '번 ' : ''}${s.student_name}`;
+const dayText = day => { const d = new Date(`${day}T00:00:00`); return `${d.getMonth() + 1}/${d.getDate()}(${WEEK[d.getDay()]})`; };
+
+export function closeDetail() {
+    detail = null;
+    document.querySelector('.att-reg')?.classList.remove('with-detail');
+    document.querySelector('.att-detail')?.replaceChildren();
+    document.querySelectorAll('.reg-cell.sel').forEach(c => c.classList.remove('sel'));
+}
+
+function entryText(e) {
+    if (e.src === 'absence') return `결석(${TYPE_NAME[e.type]}) · 결석계 ${e.serial}${e.draft ? ' · 작성 필요' : (e.status === 'printed' ? ' · 인쇄함' : ' · 작성 완료')}`;
+    if (e.src === 'pass') return `${KIND_NAME[e.kind]}증 ${e.serial}${e.time ? ' ' + e.time : ''}`;
+    return `${TYPE_NAME[e.type]} ${KIND_NAME[e.kind]}${e.periods ? ` (${e.periods}교시)` : ''}${e.no_pass ? ' · 증 없음' : ''}${e.note ? ' · ' + e.note : ''}`;
+}
+
+function cellNode(entries) {
+    // 증이 있는 날의 조퇴 체크는 증 하나만 보여 줌
+    const shown = entries.filter(e => !(e.src === 'mark' && e.kind === 'early' && !e.no_pass));
+    return shown.map(e => el('span', {
+        className: `reg-mark k-${e.kind}${e.draft ? ' draft' : ''}${e.no_pass ? ' no-pass' : ''}`,
+    }, KIND_CHAR[e.kind], e.type ? el('sup', TYPE_CHAR[e.type]) : null, e.no_pass ? el('sup', '!') : null));
+}
+
+async function sendRegister(change) {
+    try {
+        await api.post('/api/attendance/register', change);
+    } catch (e) {
+        if (e.status !== 409) throw e;
+        if (!window.confirm(`${e.message}\n계속할까요?`)) return false;
+        await api.post('/api/attendance/register', { ...change, force: true });
+    }
+    emit('absences-changed');
+    emit('passes-changed');
+    return true;
+}
+
+// 증·결석계 새로 쓰기: 그 학생·그날을 채워서
+const passFor = (student, day, kind) => openForm({ kind, student_name: student.student_name, student_number: student.student_number, date: day });
+const absenceFor = (student, day) => openAbsenceForm({ student_name: student.student_name, student_number: student.student_number, start_date: day, end_date: day });
+
+// ---------------------------------------------------------------- 옆 칸 (그 학생 그날)
+function monthCounts(row) {
+    const n = { absent: 0, late: 0, early: 0, result: 0, out: 0 };
+    for (const entries of Object.values(row || {})) {
+        for (const k of Object.keys(n)) {
+            if (entries.some(e => e.kind === k && !(e.src === 'mark' && k === 'early' && !e.no_pass))) n[k]++;
+        }
+    }
+    return n;
+}
+
+function drawDetail(box, student, day, entries, row) {
+    const base = { student_number: student.student_number, student_name: student.student_name, date: day };
+    const current = entries.find(e => e.src !== 'pass') || null;
+    const passes = entries.filter(e => e.src === 'pass');
+    const earlyPass = passes.find(e => e.kind === 'early');
+    const absence = entries.find(e => e.src === 'absence');
+    const state = {
+        kind: current ? current.kind : (earlyPass ? 'early' : 'absent'),
+        type: current?.type || '미정',
+        periods: current?.periods || '', note: current?.note || '',
+    };
+    const form = el('div.att-detail-form');
+    const drawForm = () => {
+        const seg = (items, key) => el('div.seg', items.map(([value, label]) => el('button', {
+            type: 'button', className: state[key] === value ? 'on' : '',
+            onclick: () => { state[key] = value; drawForm(); },
+        }, label)));
+        clear(form,
+            el('div.field', el('span', '출결'), seg([['absent', '결석'], ['late', '지각'], ['early', '조퇴'], ['result', '결과']], 'kind')),
+            el('div.field', el('span', '종류 (나중에 정해도 됨)'), seg(Object.entries(TYPE_NAME), 'type')),
+            state.kind === 'result' && el('label.field', el('span', '교시 (예: 3,4)'),
+                el('input', { value: state.periods, maxLength: 20, oninput: e => { state.periods = e.target.value; } })),
+            state.kind !== 'absent' && el('label.field', el('span', '메모 (선택)'),
+                el('input', { value: state.note, maxLength: 200, oninput: e => { state.note = e.target.value; } })),
+            el('p.small.muted', state.kind === 'absent'
+                ? '결석으로 저장하면 결석계 초안이 생기거나 늘어납니다(이어진 날은 한 장).'
+                : (state.kind === 'early' && !earlyPass ? '조퇴증 없이 기록만 남깁니다.' : '')),
+            el('div.row',
+                el('button.btn.primary', { onclick: guarded(async () => {
+                    await sendRegister({ ...base, kind: state.kind, type: state.type, periods: state.periods, note: state.note });
+                }) }, '체크 저장'),
+                current && el('button.btn', { onclick: guarded(async () => { await sendRegister({ ...base, kind: 'clear' }); }) }, '체크 지우기')));
+    };
+    drawForm();
+
+    // 증: 눌러서 열기, 외출은 복귀 확인 (증의 상태·사유는 따로 불러옴)
+    const passBox = el('ul.att-detail-list');
+    for (const e of passes) {
+        const li = el('li', el('button.linkish', { onclick: guarded(async () => openPass(await api.get(`/api/passes/${e.id}`))) }, entryText(e)));
+        passBox.append(li);
+        guarded(async () => {
+            const p = await api.get(`/api/passes/${e.id}`);
+            if (p.reason) li.append(el('span.muted', ` · ${p.reason}`));
+            if (p.kind === 'out') li.append(p.status === 'returned'
+                ? el('span.att-ok', ` · 복귀함 ${(p.returned_at || '').slice(11, 16)}`)
+                : el('button.btn.small', { onclick: guarded(async () => {
+                    await api.patch(`/api/passes/${p.id}`, { status: 'returned' });
+                    toast(`${student.student_name} 복귀 확인`);
+                    emit('data-changed');
+                    emit('passes-changed');
+                }) }, '복귀 확인'));
+        })();
+    }
+    const n = monthCounts(row);
+    const phone = store.students.find(s => s.name === student.student_name && s.number === student.student_number)?.parent_phone;
+    clear(box,
+        el('div.att-detail-head',
+            el('h2', `${whoOf(student)} · ${dayText(day)}`),
+            el('button.icon-btn', { title: '닫기 (Esc)', 'aria-label': '닫기', onclick: closeDetail }, '✕')),
+        entries.length
+            ? el('div.att-detail-now',
+                entries.filter(e => e.src !== 'pass').map(e => el('p', e.src === 'absence'
+                    ? el('button.linkish', { onclick: guarded(() => openAbsenceById(e.id)) }, entryText(e))
+                    : entryText(e))),
+                passBox)
+            : el('p.muted', '기록 없음 (출석)'),
+        form,
+        el('div.att-detail-acts',
+            el('span.small.muted', '새로 쓰기'),
+            el('div.row',
+                !earlyPass && el('button.btn', { onclick: () => passFor(student, day, 'early') }, '조퇴증'),
+                el('button.btn', { onclick: () => passFor(student, day, 'out') }, '외출증'),
+                absence
+                    ? el('button.btn', { onclick: guarded(() => openAbsenceById(absence.id)) }, '결석계 열기')
+                    : el('button.btn', { onclick: () => absenceFor(student, day) }, '결석계'),
+                // 증이 있는 날: 출석부에서도 조퇴증을 취소할 수 있게 ([체크 지우기]는 체크만 풀고 증은 남김, 0.6.30)
+                earlyPass && el('button.btn.danger', { onclick: guarded(async () => {
+                    if (!window.confirm(`조퇴증 ${earlyPass.serial} 의 발급을 취소할까요?\n통계·출석부에서 빠집니다 (기록은 '취소'로 남습니다).`)) return;
+                    await api.patch(`/api/passes/${earlyPass.id}`, { status: 'cancelled' });
+                    emit('data-changed');
+                    emit('passes-changed');
+                }) }, '조퇴증 취소'))),
+        el('dl.att-detail-month',
+            el('dt', '이번 달'), el('dd', `결석 ${n.absent} · 지각 ${n.late} · 조퇴 ${n.early} · 결과 ${n.result} · 외출 ${n.out}`),
+            phone && el('dt', '보호자'), phone && el('dd', phone)),
+        el('p.small.muted.att-detail-foot', '다른 칸을 누르면 이 칸 내용만 바뀝니다'));
+}
+
+function openDetail(student, day) {
+    if (!lastData) return;
+    detail = { key: keyOf(student), day };
+    const wrap = document.querySelector('.att-reg');
+    const box = document.querySelector('.att-detail');
+    if (!wrap || !box) return;
+    wrap.classList.add('with-detail');
+    document.querySelectorAll('.reg-cell.sel').forEach(c => c.classList.remove('sel'));
+    wrap.querySelector(`.reg-cell[data-key="${CSS.escape(detail.key)}"][data-day="${day}"]`)?.classList.add('sel');
+    const row = lastData.cells[detail.key] || {};
+    drawDetail(box, student, day, row[day] || [], row);
+}
+
+// ---------------------------------------------------------------- 오른쪽 클릭 메뉴
+let menuEl = null;
+function closeMenu() {
+    menuEl?.remove();
+    menuEl = null;
+    document.removeEventListener('mousedown', outside, true);
+    document.removeEventListener('keydown', menuKey, true);
+}
+const outside = e => { if (menuEl && !menuEl.contains(e.target)) closeMenu(); };
+const menuKey = e => { if (e.key === 'Escape') { e.stopPropagation(); closeMenu(); } };
+
+function openMenu(x, y, student, day, entries) {
+    closeMenu();
+    const base = { student_number: student.student_number, student_name: student.student_name, date: day };
+    const absence = entries.find(e => e.src === 'absence');
+    const hasMark = entries.some(e => e.src !== 'pass');
+    const item = (label, fn, cls = '') => el(`button.att-menu-item${cls}`, { type: 'button', role: 'menuitem', onclick: () => { closeMenu(); fn(); } }, label);
+    const mark = kind => guarded(async () => { await sendRegister({ ...base, kind, type: '미정' }); toast(`${student.student_name} ${dayText(day)} ${KIND_NAME[kind]}으로 체크했습니다`); });
+    menuEl = el('div.att-menu', { role: 'menu' },
+        el('div.att-menu-title', `${whoOf(student)} · ${dayText(day)}`),
+        item('조퇴증 쓰기', () => passFor(student, day, 'early')),
+        item('외출증 쓰기', () => passFor(student, day, 'out')),
+        absence ? item('결석계 열기', guarded(() => openAbsenceById(absence.id))) : item('결석계 쓰기', () => absenceFor(student, day)),
+        el('hr'),
+        item('결석으로 체크', mark('absent')),
+        item('지각으로 체크', mark('late')),
+        item('결과로 체크', mark('result')),
+        hasMark && item('체크 지우기', guarded(async () => { await sendRegister({ ...base, kind: 'clear' }); })),
+        el('hr'),
+        item('자세히 (옆 칸)', () => openDetail(student, day)));
+    document.body.append(menuEl);
+    const r = menuEl.getBoundingClientRect();
+    menuEl.style.left = `${Math.max(4, Math.min(x, innerWidth - r.width - 8))}px`;
+    menuEl.style.top = `${Math.max(4, Math.min(y, innerHeight - r.height - 8))}px`;
+    menuEl.querySelector('.att-menu-item')?.focus();
+    document.addEventListener('mousedown', outside, true);
+    document.addEventListener('keydown', menuKey, true);
+}
+
+// 화살표로 칸 옮기기 (Enter = 옆 칸 열기)
+function arrowMove(e) {
+    const dirs = { ArrowLeft: [0, -1], ArrowRight: [0, 1], ArrowUp: [-1, 0], ArrowDown: [1, 0] };
+    const d = dirs[e.key];
+    const td = e.target.closest?.('.reg-cell');
+    if (!d || !td) return;
+    const tr = td.parentElement;
+    const rows = [...tr.parentElement.children];
+    const col = [...tr.children].indexOf(td);
+    const next = rows[rows.indexOf(tr) + d[0]]?.children[col + d[1]];
+    if (next?.classList.contains('reg-cell')) {
+        e.preventDefault();
+        next.querySelector('button')?.focus();
+    }
+}
+
+// ---------------------------------------------------------------- 표
+export function renderRegister(pane) {
+    const box = el('div.att-table-box', el('p.muted', '출석부를 불러오는 중…'));
+    // 표 바로 위에 표기 설명을 실제 칸과 같은 모양으로 (0.6.20)
+    const chip = (kind, ch, label) => el('span.reg-key', el('span', { className: `reg-mark k-${kind}` }, ch), label);
+    const legend = el('div.reg-legend-bar',
+        chip('absent', '결', '결석'), chip('late', '지', '지각'), chip('early', '조', '조퇴'), chip('result', '과', '결과'), chip('out', '외', '외출'),
+        el('span.reg-key', el('span.reg-mark.k-absent.draft', '결'), '점선 = 결석계 작성 필요'),
+        el('span.reg-key.muted', '작은 글자: 질 질병 · 인 인정 · 기 기타 · 미 미인정 · ? 미정'),
+        el('span.spacer'),
+        el('span.reg-key.muted', '칸 누르기 = 옆에 자세히 · 오른쪽 클릭 = 증·결석계 쓰기'));
+    const checkBox = el('div');   // 자동 자료 점검: 어긋나거나 살펴볼 것이 있을 때만 한 줄 (0.6.30)
+    const side = el('aside.att-detail', { 'aria-label': '고른 칸 자세히' });
+    const wrap = el('div.att-reg', box, side);
+    pane.append(legend, checkBox, wrap);
+    const selectedMonth = passesMonth();
+    const request = ++registerRequest;
+    guarded(async () => {
+        const data = await api.get(`/api/attendance/register?month=${encodeURIComponent(selectedMonth)}`);
+        if (request !== registerRequest) return;
+        lastData = data;
+        autoCheck(checkBox, selectedMonth, true);
+        if (!data.students.length) return clear(box, el('p.empty', '학생 명단이 없습니다. 위 오른쪽 [학생 명단] 단추에서 넣으세요.'));
+        if (!data.days.length) return clear(box, el('p.empty', '이 달에는 수업일이 없습니다.'));
+        const today = todayIso();
+        const offDay = data.off_day || [];
+        clear(box, offDay.length > 0 && el('p.small', { style: 'margin: 0 0 8px; color: var(--danger)' },
+            `수업일이 아닌 날(주말·휴업일)에 쓴 증 ${offDay.length}건은 표에 칸이 없어 따로 적습니다 (합계에는 들어갑니다). 날짜를 잘못 썼다면 위 '증' 칩에서 열어 고치세요: `,
+            offDay.map(p => `${dayLabel(p.date, false)} ${p.student_number ?? ''}번 ${KIND_NAME[p.kind]}증${p.time ? ' ' + p.time : ''}`).join(', ')),
+        el('div.att-wrap.reg-wrap', el('table.tbl.reg-table', { onkeydown: arrowMove },
+            el('thead', el('tr',
+                el('th.col-no', '번호'), el('th.col-name', '이름'),
+                data.days.map(day => {
+                    const d = new Date(`${day}T00:00:00`);
+                    return el('th', { className: `reg-day${day === today ? ' today' : ''}`, title: day },
+                        String(d.getDate()), el('small', WEEK[d.getDay()]));
+                }))),
+            el('tbody', data.students.map(s => {
+                const row = data.cells[keyOf(s)] || {};
+                return el('tr', { className: s.student_number != null ? `reg-row-${s.student_number}` : '' },
+                    el('td.col-no', s.student_number ?? '—'), el('td.col-name', s.student_name),
+                    data.days.map(day => {
+                        const entries = row[day] || [];
+                        // 칸 바탕도 종류 색으로 옅게 (결석 > 조퇴 > 외출 순, 0.6.31)
+                        const main = ['absent', 'early', 'out'].find(k => entries.some(e => e.kind === k
+                            && !(e.src === 'mark' && e.kind === 'early' && !e.no_pass)));
+                        return el('td', {
+                            className: `reg-cell${day === today ? ' today' : ''}${main ? ' has-' + main : ''}`,
+                            dataset: { key: keyOf(s), day },
+                        }, el('button', {
+                            type: 'button', title: `${s.student_name} ${day}${entries.length ? ' · ' + entries.map(entryText).join(' / ') : ''}`,
+                            onclick: () => openDetail(s, day),
+                            oncontextmenu: e => {
+                                e.preventDefault();
+                                const r = e.currentTarget.getBoundingClientRect();
+                                // 키보드 메뉴 키는 좌표가 0 → 칸 아래에
+                                openMenu(e.clientX || r.left, e.clientY || r.bottom, s, day, entries);
+                            },
+                        }, cellNode(entries)));
+                    }));
+            })))));
+        // 다시 그렸으면(저장 뒤 등) 열려 있던 칸을 새 내용으로
+        if (detail) {
+            const s = data.students.find(x => keyOf(x) === detail.key);
+            if (s && data.days.includes(detail.day)) openDetail(s, detail.day);
+            else closeDetail();
+        }
+    })();
+}
+
+// Esc 로 옆 칸 닫기 (팝업이 떠 있으면 팝업이 먼저)
+document.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && detail && !document.querySelector('.modal-back') && !menuEl
+        && document.querySelector('.att-reg.with-detail')?.offsetParent) closeDetail();
+});

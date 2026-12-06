@@ -1,8 +1,7 @@
 // 🎫 조퇴증·외출증: 명단 → 작성 → 미리보기 → 인쇄 → 기록 → 학생 공유(QR)
 import { api } from '../api.js';
-import { icon } from '../icons.js';
-import { el, clear, toast, guarded, todayIso, addDays, dayLabel, longDate, nowHm, pad, monthNav, monthKey, dayHead, download } from '../ui.js';
-import { refreshSide, emit, on, showView, openPopup, popupOpen } from '../shell.js';
+import { el, clear, toast, guarded, todayIso, addDays, dayLabel, longDate, nowHm, pad, monthKey, dayHead, download } from '../ui.js';
+import { refreshSide, emit, on, showView, openPopup } from '../shell.js';
 import { openSettings } from './settings.js';
 import { store, loadStudents } from '../store.js';
 
@@ -115,47 +114,42 @@ export async function setPassesMonth(key) {
     await loadDay();
 }
 
-export function renderPassesSide(body, actions) {
-    actions.append(
-        el('button.icon-btn', { title: '학생 명단', onclick: openRoster }, icon('users')),
-        el('button.icon-btn', { title: '새로 고침', onclick: guarded(async () => { await loadDay(); refreshSide(); }) }, icon('refresh')));
-    const pick = guarded(async iso => { sideDate = iso; await loadDay(); refreshSide(); });
-    const alive = dayPasses.filter(p => p.status !== 'cancelled');
-    const early = alive.filter(p => p.kind === 'early').length, out = alive.filter(p => p.kind === 'out').length;
-    body.append(
-        monthNav(sideDate, pick),
-        el('p.small.muted', { style: 'padding: 6px 12px 0; margin: 0' },
-            `${Number(monthKey(sideDate).slice(5))}월 발급한 증 · 조퇴 ${early}건 · 외출 ${out}건 (취소 제외)`),
-        el('div.row', { style: 'padding: 10px 12px' },
-            el('button.btn.primary', { onclick: () => openForm({ kind: 'early' }) }, '+ 조퇴증'),
-            el('button.btn.primary', { onclick: () => openForm({ kind: 'out' }) }, '+ 외출증')));
-    if (!store.students.length) {
-        body.append(el('div.empty', '학생 명단이 없습니다. ', el('a', { href: '#', onclick: e => { e.preventDefault(); openRoster(); } }, '명단 붙여넣기')));
-    }
-    const list = el('ul.list');
-    // 발급 취소한 증은 선생님께는 '지운 것' (0.6.30): 목록·날짜별 건수에서 빼고, 아래 [취소한 증 n건 보기]로만
-    const cancelledCount = dayPasses.length - alive.length;
-    const shown = showCancelled ? dayPasses : alive;
-    if (!shown.length) list.append(el('li.empty', `${Number(monthKey(sideDate).slice(5))}월 발급 기록이 없습니다`));
-    let lastDay = null;
-    for (const p of shown) {
-        if (p.date !== lastDay) {
-            lastDay = p.date;
-            list.append(dayHead(dayLabel(p.date, false), alive.filter(x => x.date === p.date).length));
-        }
-        const st = { issued: '발급', returned: '복귀', cancelled: '취소' }[p.status];
-        list.append(el('li', { onclick: () => openPass(p), className: popupOpen(`pass-${p.id}`) ? 'on' : '' },
-            el('span.ttl', `${p.student_number != null ? p.student_number + '번 ' : ''}${p.student_name}`),
-            el('span.meta', el('span.badge', { className: `badge cat ${p.kind === 'out' ? 'cat-수업·평가' : 'cat-행사'}` }, KIND[p.kind]),
-                `${p.time_out || ''}${p.time_return ? '~' + p.time_return : ''}`,
-                el('span.badge', { style: p.status === 'cancelled' ? 'text-decoration: line-through' : '' }, st))));
-    }
-    body.append(list);
-    if (cancelledCount) {
-        body.append(el('p.small', { style: 'padding: 4px 12px' }, el('button.btn.small', {
-            onclick: () => { showCancelled = !showCancelled; refreshSide(); },
-        }, showCancelled ? `취소한 증 ${cancelledCount}건 숨기기` : `취소한 증 ${cancelledCount}건 보기 (통계에는 세지 않음)`)));
-    }
+// 출결 한 화면(0.6.164): 왼쪽 목록 칸 대신 위 '이달 증' 칩을 누르면 뜨는 팝업 목록.
+// 줄을 누르면 목록 팝업을 닫고 그 증을 엶 (팝업 위 팝업은 만들지 않음)
+export function openPassList() {
+    openPopup({
+        id: 'pass-list', refresh: true, title: `${Number(monthKey(sideDate).slice(5))}월 조퇴증·외출증`,
+        render(pane, tab) {
+            const alive = dayPasses.filter(p => p.status !== 'cancelled');
+            const early = alive.filter(p => p.kind === 'early').length, out = alive.filter(p => p.kind === 'out').length;
+            const cancelledCount = dayPasses.length - alive.length;
+            const shown = showCancelled ? dayPasses : alive;
+            const list = el('ul.list.att-pop-list');
+            if (!shown.length) list.append(el('li.empty', '이 달에 발급한 증이 없습니다'));
+            let lastDay = null;
+            for (const p of shown) {
+                if (p.date !== lastDay) {
+                    lastDay = p.date;
+                    list.append(dayHead(dayLabel(p.date, false), alive.filter(x => x.date === p.date).length));
+                }
+                const st = { issued: '발급', returned: '복귀', cancelled: '취소' }[p.status];
+                list.append(el('li', { onclick: () => { tab.close(); openPass(p); } },
+                    el('span.ttl', `${p.student_number != null ? p.student_number + '번 ' : ''}${p.student_name}`),
+                    el('span.meta', el('span', { className: `badge cat ${p.kind === 'out' ? 'cat-수업·평가' : 'cat-행사'}` }, KIND[p.kind]),
+                        `${p.time_out || ''}${p.time_return ? '~' + p.time_return : ''}`,
+                        el('span.badge', { style: p.status === 'cancelled' ? 'text-decoration: line-through' : '' }, st))));
+            }
+            pane.append(
+                el('div.row.att-pop-head',
+                    el('span', `조퇴 ${early}건 · 외출 ${out}건 (취소 제외)`),
+                    el('span.spacer'),
+                    cancelledCount > 0 && el('button.btn.small', { onclick: () => { showCancelled = !showCancelled; tab.rerender(); } },
+                        showCancelled ? `취소한 증 ${cancelledCount}건 숨기기` : `취소한 증 ${cancelledCount}건 보기`),
+                    el('button.btn.small', { onclick: () => { tab.close(); openForm({ kind: 'early' }); } }, '+ 조퇴증'),
+                    el('button.btn.small', { onclick: () => { tab.close(); openForm({ kind: 'out' }); } }, '+ 외출증')),
+                list);
+        },
+    });
 }
 
 // ---------------------------------------------------------------- 작성 화면

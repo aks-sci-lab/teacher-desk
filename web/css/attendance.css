@@ -1,0 +1,66 @@
+/* 출결 한 화면 (0.6.164): 머리 한 줄 · 요약 칩 · 출석부 표 + 오른쪽에 밀려나오는 칸 · 오른쪽 클릭 메뉴 */
+.att-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-3); margin-bottom: var(--sp-2); }
+.att-head h1 { margin: 0; font-size: var(--t-xl); }
+.att-month { display: inline-flex; align-items: center; gap: var(--sp-1); }
+.att-month b { font-size: var(--t-lg); min-width: 7.5em; text-align: center; }
+.att-head .seg button { padding: 6px 14px; }
+
+.att-chips { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); margin-bottom: var(--sp-2); }
+.att-chip { display: inline-flex; align-items: center; gap: 2px; min-height: var(--btn-h-sm); padding: 0 var(--sp-3);
+    border: 1px solid var(--line); border-radius: var(--r-pill); background: var(--surface); color: var(--ink);
+    font: inherit; font-size: var(--t-md); cursor: pointer; }
+.att-chip b { color: var(--accent); }
+.att-chip:hover { border-color: var(--accent); }
+.att-chip.warn { border-color: var(--warn); background: var(--warn-soft); color: var(--ink); }
+.att-chip.warn b { color: var(--warn); }
+
+/* 표 + 옆 칸: 옆 칸이 열리면 표가 그만큼 좁아짐(겹치지 않음) */
+.att-reg { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-3); align-items: start; }
+.att-reg.with-detail { grid-template-columns: minmax(0, 1fr) clamp(300px, 26vw, 380px); }
+.att-detail { display: none; }
+.att-reg.with-detail .att-detail { display: flex; flex-direction: column; gap: var(--sp-3); position: sticky; top: 0;
+    max-height: calc(100vh - 150px); overflow: auto; padding: var(--sp-3) var(--sp-4); background: var(--surface);
+    border: 1px solid var(--line); border-radius: var(--r-lg); box-shadow: var(--shadow-card); }
+.att-reg .reg-wrap { max-height: calc(100vh - 190px); }
+.att-detail-head { display: flex; align-items: center; gap: var(--sp-2); }
+.att-detail-head h2 { flex: 1; margin: 0; font-size: var(--t-lg); }
+.att-detail-now { background: var(--surface-2); border-radius: var(--r-sm); padding: var(--sp-2) var(--sp-3); }
+.att-detail-now p { margin: 2px 0; }
+.att-detail-list { list-style: none; margin: 0; padding: 0; }
+.att-detail-list li { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-2); margin: 2px 0; }
+.att-detail .linkish { border: 0; background: none; padding: 0; font: inherit; color: var(--accent); cursor: pointer; text-align: left; }
+.att-detail .linkish:hover { text-decoration: underline; }
+.att-ok { color: var(--ok); }
+.att-detail-form .field { margin-bottom: var(--sp-2); }
+.att-detail-form .seg { flex-wrap: wrap; }
+.att-detail-form .seg button { padding: 5px 10px; }
+.att-detail-form p { margin: 0 0 var(--sp-2); }
+.att-detail-form p:empty { display: none; }
+.att-detail-acts { border-top: 1px solid var(--line); padding-top: var(--sp-2); }
+.att-detail-acts .row { flex-wrap: wrap; gap: var(--sp-2); margin-top: var(--sp-1); }
+.att-detail-month { display: grid; grid-template-columns: auto 1fr; gap: var(--sp-1) var(--sp-3); margin: 0; font-size: var(--t-sm); }
+.att-detail-month dt { color: var(--muted); }
+.att-detail-month dd { margin: 0; }
+.att-detail-foot { margin: 0; }
+.reg-cell.sel button { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: var(--r-sm); }
+
+/* 오른쪽 클릭 메뉴 */
+.att-menu { position: fixed; z-index: 70; min-width: 190px; padding: var(--sp-1); background: var(--surface);
+    border: 1px solid var(--line); border-radius: var(--r-sm); box-shadow: var(--shadow-float); }
+.att-menu-title { padding: 6px 10px; font-size: var(--t-sm); color: var(--muted); }
+.att-menu hr { border: 0; border-top: 1px solid var(--line); margin: var(--sp-1) 0; }
+.att-menu-item { display: block; width: 100%; padding: 7px 10px; border: 0; border-radius: var(--r-sm); background: none;
+    font: inherit; text-align: left; cursor: pointer; color: var(--ink); }
+.att-menu-item:hover, .att-menu-item:focus-visible { background: var(--accent-soft); color: var(--accent); outline: none; }
+
+/* 칩을 누르면 뜨는 목록 팝업 */
+.att-pop { padding: var(--sp-2) var(--sp-5) var(--sp-4); }
+.att-pop-head { padding: var(--sp-1) 0 var(--sp-2); gap: var(--sp-2); align-items: center; }
+.popup-pane .att-pop-list, .att-pop .att-pop-list { margin: 0; }
+
+/* 증·결석계 팝업: 아래 단추 줄은 굴려도 늘 보이게 (노트북 150% 에서 '발급하고 인쇄'가 잘리던 것) */
+.popup-pane .pass-actions { position: sticky; bottom: 0; z-index: 2; margin: 0 calc(-1 * var(--sp-2));
+    padding: var(--sp-2); background: var(--surface); border-top: 1px solid var(--line); }
+
+/* 번호 칸 폭을 고정해 이름 칸(left: 56px)이 첫 날짜 칸을 가리지 않게 */
+.reg-table .col-no { box-sizing: border-box; width: 56px; min-width: 56px; max-width: 56px; }
