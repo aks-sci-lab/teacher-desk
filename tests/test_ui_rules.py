@@ -1,0 +1,158 @@
+"""규칙 지킴이: 디자인 기준값(B1, 0.6.162)과 docs/UI-RULES.md 의 규칙이 다시 흩어지지 않게 지킨다.
+
+- 기준값(글자·색·모서리·간격·그림자)은 web/css/tokens.css 한 곳에만.
+- 화면 글자는 13px 아래로 쓰지 않음(종이 인쇄 pt·아이콘 글자 표시 줄은 예외).
+- '줄이기만 하는 목록'(RATCHET): 아직 고치지 못한 옛 값의 수. 새로 늘리면 빨간불, 고쳐서 줄면 숫자를 낮춰 둔다.
+  평가 작업대(evalwb.css)·AI 채팅창 안쪽(.dock*)은 그 기능 줄기가 고치는 중이라 이 목록으로만 묶어 둔다.
+"""
+import re
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+WEB = ROOT / "web"
+CSS_DIR = WEB / "css"
+TOKENS = CSS_DIR / "tokens.css"
+
+# 아직 남은 옛 값(줄기만 해야 함). 파일 이름: 개수
+RATCHET_HEX = {"brief.css": 11, "desk.css": 96, "docwin.css": 14, "evalwb.css": 30, "files.css": 3,
+               "frame.css": 14, "hwpstart.css": 2, "messenger.css": 13}
+RATCHET_RADIUS_PX = {"desk.css": 26, "frame.css": 1, "evalwb.css": 22}      # 5px 넘는 모서리를 숫자로 직접 쓴 곳(.dock* 안쪽·평가)
+RATCHET_SMALL_FONT = {"desk.css": 3, "evalwb.css": 17}     # 13px 아래 글자(.dock* 안쪽·평가)
+RATCHET_T_XS = {"desk.css": 28}                            # 예전 이름 --t-xs (.dock* 안쪽)
+RATCHET_BROWSER_CONFIRM = 51                               # 브라우저 기본 확인 상자(B3 에서 앱 확인 창으로)
+
+ICON_MARK = "ui-rule: 아이콘 글자"
+
+
+def css_files():
+    return sorted(p for p in CSS_DIR.glob("*.css") if p.name != "tokens.css")
+
+
+def strip_comments(text):
+    return re.sub(r"/\*.*?\*/", "", text, flags=re.S)
+
+
+def declarations(text):
+    """(선택자, 선언 한 줄) 목록. 이름에 print 가 든 인쇄용 규칙은 뺀다."""
+    out = []
+    for m in re.finditer(r"([^{}]*)\{([^{}]*)\}", strip_comments(text)):
+        sel = m.group(1).strip()
+        if "print" in sel:
+            continue
+        for d in m.group(2).split(";"):
+            if d.strip():
+                out.append((sel, d.strip()))
+    return out
+
+
+def small_font_lines(path):
+    """13px 아래 화면 글자: px 값, 0.87em 아래 em, calc(var(--fs) * 0.87 아래)."""
+    bad = []
+    for ln in path.read_text(encoding="utf-8").split("\n"):
+        if ICON_MARK in ln:
+            continue
+        code = strip_comments(ln)
+        for m in re.finditer(r"font-size:\s*([^;}]+)", code):
+            v = m.group(1).strip()
+            px = re.fullmatch(r"(\d+(?:\.\d+)?)px", v)
+            em = re.fullmatch(r"0?\.(\d+)em", v)
+            fs = re.fullmatch(r"calc\(var\(--fs\) \* 0\.(\d+)\)", v)
+            if (px and float(px.group(1)) < 13) or (em and float("0." + em.group(1)) < 0.87) \
+                    or (fs and float("0." + fs.group(1)) < 0.87):
+                bad.append(ln.strip()[:120])
+        for m in re.finditer(r"font:\s*(?:[a-z]+\s+|\d{3}\s+)*(\d+(?:\.\d+)?)px", code):   # font: 600 11px/1.4 …
+            if float(m.group(1)) < 13:
+                bad.append(ln.strip()[:120])
+    return bad
+
+
+class TokensFileTests(unittest.TestCase):
+    def test_tokens_loaded_first(self):
+        html = (WEB / "index.html").read_text(encoding="utf-8")
+        links = re.findall(r'<link rel="stylesheet" href="/css/([^"]+)"', html)
+        self.assertEqual(links[0], "tokens.css", "기준값 파일을 가장 먼저 불러와야 함")
+        on_disk = {p.name for p in CSS_DIR.glob("*.css")}
+        self.assertEqual(set(links), on_disk, "web/css 의 CSS 파일은 모두 index.html 에서 불러옴")
+
+    def test_only_tokens_defines_root(self):
+        for p in css_files():
+            self.assertNotRegex(strip_comments(p.read_text(encoding="utf-8")), r":root\b",
+                                f"{p.name}: 기준값(:root)은 tokens.css 에만")
+
+    def test_type_scale_five_steps_min_13(self):
+        t = TOKENS.read_text(encoding="utf-8")
+        self.assertIn("--t-min: 13px;", t)
+        for name in ("--t-sm", "--t-md", "--t-lg", "--t-xl", "--t-2xl"):
+            self.assertRegex(t, rf"{name}:\s*[^;]+;", name)
+        self.assertRegex(t, r"--t-sm:\s*max\(var\(--t-min\)")       # 보조 글자도 13px 아래로 안 내려감
+        self.assertIn("--base-fs: 15px;", t)
+        self.assertRegex(t, r"@media \(min-width: 1700px\) \{ :root \{ --base-fs: 16px; \} \}")
+        self.assertRegex(t, r"@media \(min-width: 2300px\) \{ :root \{ --base-fs: 18px; \} \}")
+        self.assertIn("calc(var(--base-fs) * var(--font-scale))", t)   # 사용자 글자 크기 설정이 곱해짐
+
+    def test_role_colors_and_shapes(self):
+        t = TOKENS.read_text(encoding="utf-8")
+        for name in ("--bg", "--surface", "--ink", "--muted", "--line", "--accent", "--ok", "--warn", "--danger"):
+            self.assertRegex(t, rf"{name}:\s*#[0-9a-f]{{6}};", name)
+        self.assertIn("--accent: #1767db;", t)                          # 강조 파랑 하나
+        self.assertIn("--r-sm: 8px;", t)
+        self.assertIn("--r-lg: 14px;", t)
+        for n in range(1, 7):
+            self.assertIn(f"--sp-{n}: {n * 4}px;", t)                    # 간격 4px 단위
+        self.assertIn("--shadow-card:", t)
+        self.assertIn("--shadow-float:", t)
+        self.assertIn("--menu-w:", t)                                   # 다음 PR 왼쪽 세로 메뉴 자리
+
+    def test_no_dark_mode(self):
+        for p in [TOKENS, *css_files()]:
+            self.assertNotIn("prefers-color-scheme: dark", p.read_text(encoding="utf-8"), p.name)
+
+
+class RuleKeeperTests(unittest.TestCase):
+    def test_no_text_under_13px(self):
+        for p in css_files():
+            bad = small_font_lines(p)
+            self.assertLessEqual(len(bad), RATCHET_SMALL_FONT.get(p.name, 0),
+                                 f"{p.name}: 13px 아래 글자는 var(--t-sm) 로\n" + "\n".join(bad))
+
+    def test_no_small_font_in_js_inline_styles(self):
+        for p in (WEB / "js").rglob("*.js"):
+            for m in re.finditer(r"font-size:\s*(\d+(?:\.\d+)?)px", p.read_text(encoding="utf-8")):
+                self.assertGreaterEqual(float(m.group(1)), 13, f"{p.relative_to(WEB)}: {m.group(0)}")
+
+    def test_old_t_xs_not_growing(self):
+        for p in css_files():
+            n = p.read_text(encoding="utf-8").count("var(--t-xs")
+            self.assertLessEqual(n, RATCHET_T_XS.get(p.name, 0), f"{p.name}: --t-xs 대신 --t-sm")
+
+    def test_hex_colors_not_growing(self):
+        for p in css_files():
+            vals = [d for _, d in declarations(p.read_text(encoding="utf-8"))]
+            n = sum(len(re.findall(r"#[0-9a-fA-F]{3,8}\b", d)) for d in vals)
+            self.assertLessEqual(n, RATCHET_HEX.get(p.name, 0),
+                                 f"{p.name}: 색은 tokens.css 의 역할 색(var(--accent) 등)으로")
+
+    def test_radius_uses_tokens(self):
+        for p in css_files():
+            n = 0
+            for _, d in declarations(p.read_text(encoding="utf-8")):
+                m = re.fullmatch(r"border-radius:\s*(\d+)px", d)
+                if m and int(m.group(1)) > 5:
+                    n += 1
+            self.assertLessEqual(n, RATCHET_RADIUS_PX.get(p.name, 0),
+                                 f"{p.name}: 모서리는 var(--r-sm)·var(--r-lg)·var(--r-pill)")
+
+    def test_browser_confirm_not_growing(self):
+        n = sum(len(re.findall(r"(?<![\w.])confirm\(|window\.confirm\(", p.read_text(encoding="utf-8")))
+                for p in (WEB / "js").rglob("*.js"))
+        self.assertLessEqual(n, RATCHET_BROWSER_CONFIRM, "브라우저 기본 확인 상자 대신 앱 확인 팝업")
+
+    def test_rules_doc_exists(self):
+        doc = (ROOT / "docs" / "UI-RULES.md").read_text(encoding="utf-8")
+        for word in ("글자 5단계", "하지 말 것", "접근성", "10가지 점검"):
+            self.assertIn(word, doc)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -27,6 +27,11 @@ description: teacher-desk 화면(web/)을 고친 뒤 가짜 자료로 앱을 리
    - 칸 저장 확인: `fill()` 뒤 `dispatchEvent('change')` → `config.json` 에 값이 들어갔는지 grep.
 3. 스크린샷은 Read 로 본다. 끝나면 `pkill -f "$SP/ui/config.json"`.
 
+## 디자인 규칙 점검 (B1, 0.6.162)
+- 화면을 고치면 `docs/UI-RULES.md` 를 따른다: 글자·색·모서리·간격은 `web/css/tokens.css` 이름만(`--t-sm`~`--t-2xl`, `--accent` 등, `--r-sm`·`--r-lg`·`--r-pill`, `--sp-1`~`6`). `tests/test_ui_rules.py` 가 13px 아래 글자·새 색 값·숫자 모서리를 잡는다(남은 옛 값은 RATCHET 숫자, 줄면 낮춰 둠).
+- 전후 비교는 프로젝트 파일 `design-plan-2026-12-06/시험도구/`(seed.py·cap.cjs·cap2.cjs, 금요일 가짜 날짜)로 같은 장면을 노트북150·24FHD 로 찍고, `report.json` 의 `smallCount`(13px 아래 글자 수)·글자 종류 수를 비교한다. 바꾸기 전 판은 `git worktree add /tmp/td-main origin/main` 에 run.py 경로만 바꿔 켠다.
+- PR 설명에 UI-RULES 의 10가지 점검 점수를 적는다.
+
 ## 함정
 - 윈도우 전용 기능(쿨메신저 창·프로세스)은 리눅스에서 "윈도우 PC 에서만" 문구만 나온다. 그 부분은 가짜(Fake…)로 단위 시험하고, PR '확인하지 못한 것'에 적는다.
 - `tests/test_settings_setup.py` 는 EDITABLE_KEYS 의 모든 키가 설정 화면 js 에 있는지 본다 — 새 설정 키는 화면에도 꼭 넣는다.

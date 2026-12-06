@@ -4,7 +4,7 @@
 #dw-layer { position: fixed; inset: 0; z-index: 35; pointer-events: none; }
 .dw {
     position: absolute; pointer-events: auto; display: flex; flex-direction: column;
-    background: var(--surface); border: 1px solid var(--line-strong); border-radius: 12px; overflow: hidden;
+    background: var(--surface); border: 1px solid var(--line-strong); border-radius: var(--r-lg); overflow: hidden;
     box-shadow: 0 10px 32px rgba(16, 24, 40, .16);
 }
 .dw.focus { border-color: #9cbdf0; box-shadow: 0 18px 50px rgba(16, 24, 40, .26), 0 0 0 1px rgba(23, 103, 219, .18); }
@@ -26,7 +26,7 @@
 .dw-act .btn { flex: none; }
 .dw-handle {
     position: relative; display: inline-flex; align-items: center; justify-content: center;
-    width: 50px; height: 34px; padding: 0; border: 1.5px solid var(--line-strong); border-radius: 11px;
+    width: 50px; height: 34px; padding: 0; border: 1.5px solid var(--line-strong); border-radius: var(--r-lg);
     background: var(--surface); cursor: pointer; box-shadow: 0 1px 3px rgba(16, 24, 40, .08);
     transition: border-color .12s, background .12s, transform .12s;
 }
@@ -39,14 +39,14 @@
 .dw-handle.no-file:hover { border-color: var(--line-strong); background: var(--surface); }
 .dw-check {
     display: none; position: absolute; right: -7px; top: -7px; width: 19px; height: 19px; border-radius: 50%;
-    background: var(--accent); color: #fff; font-size: 11px; font-weight: 800; line-height: 1; place-items: center;
+    background: var(--accent); color: #fff; font-size: 11px; font-weight: 800; line-height: 1; place-items: center; /* ui-rule: 아이콘 글자 */
     box-shadow: 0 0 0 2px var(--surface);
 }
 .dw-handle.on .dw-check { display: grid; }
 .dw-folder .dw-handle { cursor: grab; }
 .dw-folder-ico { font-size: 18px; line-height: 1; }
 .dw-btns { justify-self: end; display: flex; gap: 1px; }
-.dw-btn { width: 32px; height: 32px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 8px; background: none; color: var(--muted); cursor: pointer; }
+.dw-btn { width: 32px; height: 32px; display: grid; place-items: center; padding: 0; border: 0; border-radius: var(--r-sm); background: none; color: var(--muted); cursor: pointer; }
 .dw-btn:hover { background: var(--line); color: var(--ink); }
 .dw-btn.on { background: #dce8fb; color: var(--accent); }
 .dw-btn-close:hover { background: var(--danger); color: #fff; }
@@ -72,19 +72,19 @@
 /* 옮기는 동안: 글자가 잡히지 않게, PDF 보기(iframe)가 마우스를 가로채지 않게 */
 body.dw-moving { cursor: grabbing; user-select: none; }
 body.dw-moving iframe { pointer-events: none; }
-.dw-snap { position: absolute; z-index: 1000000; border: 2px solid var(--accent); background: rgba(23, 103, 219, .12); border-radius: 12px; pointer-events: none; }
+.dw-snap { position: absolute; z-index: 1000000; border: 2px solid var(--accent); background: rgba(23, 103, 219, .12); border-radius: var(--r-lg); pointer-events: none; }
 
 /* ---------- 아래 가운데 '열린 창' 줄 ---------- */
 #dw-strip {
     position: fixed; left: 50%; bottom: 8px; transform: translateX(-50%); z-index: 38;
     display: flex; align-items: center; gap: 8px; max-width: calc(100vw - 140px); padding: 5px 6px;
-    background: var(--surface); border: 1px solid var(--line-strong); border-radius: 14px; box-shadow: 0 8px 28px rgba(16, 24, 40, .18);
+    background: var(--surface); border: 1px solid var(--line-strong); border-radius: var(--r-lg); box-shadow: 0 8px 28px rgba(16, 24, 40, .18);
 }
 #dw-strip[hidden], .dws-wins[hidden], .dws-picks[hidden] { display: none; }
 .dws-wins { display: flex; gap: 4px; min-width: 0; overflow-x: auto; scrollbar-width: thin; }
 .dws-chip {
     position: relative; display: inline-flex; align-items: center; gap: 7px; flex: none; height: 34px; max-width: 210px;
-    padding: 0 10px 0 7px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface-2);
+    padding: 0 10px 0 7px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface-2);
     font: inherit; font-size: var(--t-sm); color: var(--ink); cursor: pointer;
 }
 .dws-chip:hover { border-color: var(--accent); }
@@ -94,25 +94,25 @@ body.dw-moving iframe { pointer-events: none; }
 .dws-chip .fi { width: 17px; height: 20px; }
 .dws-chip.picked::after {
     content: '✓'; position: absolute; left: 15px; top: -6px; width: 15px; height: 15px; border-radius: 50%;
-    background: var(--accent); color: #fff; font-size: 9px; font-weight: 800; display: grid; place-items: center; box-shadow: 0 0 0 2px var(--surface);
+    background: var(--accent); color: #fff; font-size: 9px; font-weight: 800; display: grid; place-items: center; box-shadow: 0 0 0 2px var(--surface); /* ui-rule: 아이콘 글자 */
 }
 .dws-folder { font-size: 16px; line-height: 1; }
 .dws-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dws-picks { position: relative; display: flex; align-items: center; gap: 6px; flex: none; }
 .dws-wins:not([hidden]) + .dws-picks { padding-left: 8px; border-left: 1px solid var(--line); }
-.dws-count { height: 34px; padding: 0 12px; border: 0; border-radius: 10px; background: var(--accent); color: #fff; font: inherit; font-weight: 800; cursor: pointer; }
+.dws-count { height: 34px; padding: 0 12px; border: 0; border-radius: var(--r-sm); background: var(--accent); color: #fff; font: inherit; font-weight: 800; cursor: pointer; }
 .dws-count.on, .dws-count:hover { background: #1252b8; }
 .dws-picks .btn.small { height: 34px; }
 .dws-clear { width: 30px; height: 30px; }
 .dws-list {
     position: absolute; right: 0; bottom: calc(100% + 12px); width: 340px; max-height: 320px; overflow: auto;
     display: flex; flex-direction: column; gap: 2px; padding: 6px;
-    background: var(--surface); border: 1px solid var(--line-strong); border-radius: 12px; box-shadow: 0 12px 36px rgba(16, 24, 40, .2);
+    background: var(--surface); border: 1px solid var(--line-strong); border-radius: var(--r-lg); box-shadow: 0 12px 36px rgba(16, 24, 40, .2);
 }
-.dws-item { display: flex; align-items: center; gap: 8px; padding: 4px 4px 4px 8px; border-radius: 8px; font-size: var(--t-sm); }
+.dws-item { display: flex; align-items: center; gap: 8px; padding: 4px 4px 4px 8px; border-radius: var(--r-sm); font-size: var(--t-sm); }
 .dws-item:hover { background: var(--surface-2); }
 .dws-item .dws-name { flex: 1; }
-.dws-item .icon-btn { width: 26px; height: 26px; font-size: 11px; }
+.dws-item .icon-btn { width: 26px; height: 26px; font-size: var(--t-sm); }
 
 /* 아래 줄이 있으면 메신저 칸(쓰기 칸 [보내기])이 줄에 가리지 않게 조금 짧게 */
 body.has-dw-strip .msgr { height: calc(100vh - 136px); }
@@ -122,7 +122,7 @@ body.has-dw-strip .msgr { height: calc(100vh - 136px); }
 #drop-bar[hidden] { display: none; }
 .db-zone {
     display: flex; align-items: center; gap: 12px; min-width: 230px; padding: 14px 20px;
-    border: 2px dashed var(--accent); border-radius: 16px; background: rgba(255, 255, 255, .97); color: var(--accent);
+    border: 2px dashed var(--accent); border-radius: var(--r-lg); background: rgba(255, 255, 255, .97); color: var(--accent);
     box-shadow: 0 12px 36px rgba(16, 24, 40, .22); transition: transform .1s, background .1s;
 }
 .db-zone.drop-active { background: var(--accent); color: #fff; border-style: solid; transform: scale(1.04); }
@@ -134,7 +134,7 @@ body.has-dw-strip .msgr { height: calc(100vh - 136px); }
 .mp-row.drop-active { background: var(--accent); color: #fff; }
 .mp-row.drop-active .mp-note, .mp-row.drop-active .mp-ext { color: #fff; }
 /* 여러 파일을 끌 때 마우스 옆 딱지 (잠깐 화면 밖에 그렸다 지움) */
-.drag-badge { position: fixed; left: -1000px; top: -1000px; padding: 7px 12px; border-radius: 10px; background: var(--accent); color: #fff;
+.drag-badge { position: fixed; left: -1000px; top: -1000px; padding: 7px 12px; border-radius: var(--r-sm); background: var(--accent); color: #fff;
     font: 700 13px/1.3 var(--font, sans-serif); white-space: nowrap; max-width: 320px; overflow: hidden; text-overflow: ellipsis; }
 
 @media (max-width: 760px) {

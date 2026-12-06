@@ -10,28 +10,7 @@
     src: url("/fonts/PretendardVariable.woff2") format("woff2-variations"), url("/fonts/PretendardVariable.woff2") format("woff2");
 }
 
-:root {
-    --top-h: calc(var(--fs) * 3.9);
-    --radius: 12px;
-    --radius-card: 14px;
-    --bg: #f6f7fb;
-    --surface: #ffffff;
-    --surface-2: #f2f4f6;
-    --ink: #191f28;
-    --muted: #6b7684;
-    --line: #eceef2;
-    --line-strong: #d6dbe1;
-    --accent: #1767db;   /* 흰 글자·연한 파랑 바탕 모두 글자 대비 4.5:1 넘게 */
-    --accent-soft: #e8f3ff;
-    --accent-ink: #ffffff;
-    --danger: #d92d3a;
-    --danger-soft: #ffeef0;
-    --ok: #00875a;
-    --ok-soft: #e5f7ef;
-    --warn: #b35f00;
-    --warn-soft: #fff3e2;
-    --shadow-card: 0 1px 2px rgba(25, 31, 40, .04), 0 2px 8px rgba(25, 31, 40, .04);
-}
+/* 색·모서리·그림자 기준값은 tokens.css 한 곳에 있습니다 (B1). */
 
 body { background: var(--bg); letter-spacing: -0.01em; }
 body:not(.dev) .dev-only { display: none !important; }
@@ -82,7 +61,7 @@ body:not(.dev) #bottom, body:not(.dev) #split-bottom { display: none !important;
     width: auto;
     gap: 6px;
     padding: .5em .95em;
-    border-radius: 10px;
+    border-radius: var(--r-sm);
     color: var(--muted);
     font-size: calc(var(--fs) * 0.98);
     font-weight: 500;
@@ -100,7 +79,7 @@ body:not(.dev) #bottom, body:not(.dev) #split-bottom { display: none !important;
 #find {
     display: flex; align-items: center; gap: 6px;
     height: 2.5em; padding: 0 10px 0 12px;
-    border: 1px solid transparent; border-radius: 12px; background: var(--surface-2); color: var(--muted); cursor: text;
+    border: 1px solid transparent; border-radius: var(--r-lg); background: var(--surface-2); color: var(--muted); cursor: text;
     transition: background .14s, border-color .14s, box-shadow .14s;
 }
 #find:hover { background: #e9ecf0; color: var(--ink); }
@@ -112,7 +91,7 @@ body:not(.dev) #bottom, body:not(.dev) #split-bottom { display: none !important;
 }
 #find-input:focus { outline: none; width: 14em; }
 #find-input::placeholder { color: var(--muted); }
-#find kbd { flex: none; margin-left: auto; font: inherit; font-size: .75em; background: var(--surface); border-radius: 6px; padding: 1px 7px; color: var(--muted); border: 1px solid var(--line); }
+#find kbd { flex: none; margin-left: auto; font: inherit; font-size: var(--t-sm); background: var(--surface); border-radius: var(--r-sm); padding: 1px 7px; color: var(--muted); border: 1px solid var(--line); }
 #find:focus-within kbd { display: none; }
 
 #statusbar {
@@ -123,10 +102,10 @@ body:not(.dev) #bottom, body:not(.dev) #split-bottom { display: none !important;
     background: none;
     border: 0;
     color: var(--muted);
-    font-size: calc(var(--fs) * 0.86);
+    font-size: var(--t-sm);
     overflow: visible;
 }
-#statusbar .sb { padding: 5px 9px; border-radius: 9px; }
+#statusbar .sb { padding: 5px 9px; border-radius: var(--r-sm); }
 #statusbar .sb:empty { display: none; }
 #statusbar .sb[data-id="conn"] { color: var(--ok); }
 #statusbar .sb[data-id="conn"].bad { color: var(--danger); font-weight: 700; }
@@ -134,7 +113,7 @@ body:not(.dev) #bottom, body:not(.dev) #split-bottom { display: none !important;
 #statusbar button.sb[data-id="update"]:hover { background: #1252b8; color: #fff; }
 
 #activity-bottom { display: flex; flex: none; }
-#activity-bottom .act { padding: 0; width: 2.6em; height: 2.6em; justify-content: center; background: var(--surface-2); border-radius: 12px; }
+#activity-bottom .act { padding: 0; width: 2.6em; height: 2.6em; justify-content: center; background: var(--surface-2); border-radius: var(--r-lg); }
 #activity-bottom .act .ico { display: grid; width: auto; height: auto; background: none; }
 #activity-bottom .act .lbl { display: none; }
 #activity-bottom .act.on { background: var(--accent-soft); }
@@ -166,7 +145,7 @@ body:not(.dev) #bottom, body:not(.dev) #split-bottom { display: none !important;
     min-height: 2.35em;
     padding: 6px 14px;
     border: 1px solid transparent;
-    border-radius: 10px;
+    border-radius: var(--r-sm);
     background: var(--surface-2);
     color: var(--ink);
     font-weight: 600;
@@ -177,17 +156,17 @@ body:not(.dev) #bottom, body:not(.dev) #split-bottom { display: none !important;
 .btn.danger { background: var(--danger-soft); color: var(--danger); border-color: transparent; }
 .btn.danger:hover { background: #ffdfe3; color: var(--danger); }
 .btn.ok { background: var(--ok-soft); color: var(--ok); }
-.btn.small { min-height: 2em; padding: 2px 10px; border-radius: 8px; }
-.icon-btn { border-radius: 8px; }
+.btn.small { min-height: 2em; padding: 2px 10px; border-radius: var(--r-sm); }
+.icon-btn { border-radius: var(--r-sm); }
 .icon-btn:hover { background: var(--surface-2); }
 
 input[type=text], input[type=date], input[type=time], input[type=month], input[type=number], input[type=password], input[type=search], select, textarea {
-    border-radius: 10px;
+    border-radius: var(--r-sm);
     border-color: var(--line-strong);
 }
 input:focus, select:focus, textarea:focus, button:focus-visible { outline: 2px solid color-mix(in srgb, var(--accent) 55%, transparent); outline-offset: 1px; }
 
-.badge { border-radius: 7px; font-weight: 600; }
+.badge { border-radius: var(--r-sm); font-weight: 600; }
 .list li:hover, .card .list li:hover { background: #f5f8fe; }
 
 /* 브리핑 머리: 날짜를 크게 (칸 배치는 brief.css) */

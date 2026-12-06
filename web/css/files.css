@@ -11,7 +11,7 @@
 /* 첫 화면 */
 .fx-home { padding: 14px 18px 18px; display: flex; flex-direction: column; gap: 12px; }
 .fx-home-top { gap: 10px; }
-.fx-folder-btn { height: 42px; padding: 0 16px; border-radius: 12px; font-weight: 700; }
+.fx-folder-btn { height: 42px; padding: 0 16px; border-radius: var(--r-lg); font-weight: 700; }
 .fx-home-top input[type=search] { flex: 1; width: auto; max-width: 560px; }
 .fx-mini { margin-left: auto; white-space: nowrap; }
 .fx-home .fx-split { grid-template-columns: minmax(0, 0.95fr) minmax(340px, 1.05fr); }
@@ -27,7 +27,7 @@
 .fx-pv-h { font-size: var(--t-sm); }
 .fx-pv-sum { font-size: var(--t-md); line-height: 1.6; }
 .fx-pv-rel { gap: 5px; }
-.fx-pv-relitem { gap: 10px; padding: 8px 10px; font-size: var(--t-md); border-radius: 10px; }
+.fx-pv-relitem { gap: 10px; padding: 8px 10px; font-size: var(--t-md); border-radius: var(--r-sm); }
 .fx-pv-relitem .fi { width: 22px; height: 26px; }
 .fx-pv-relbox { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
 .fx-pv-relname { font-weight: 600; }
@@ -46,17 +46,17 @@ details.fx-pv-bodycard[open] > summary::before { content: '▾ '; }
 .fx-viewseg button { padding: 4px 10px; }
 .fl2-row.picked { background: #e3edfd; box-shadow: inset 3px 0 0 var(--accent); }
 /* 파일 종류 아이콘 = 체크 단추 (누르면 ✓, 문서 창 위 가운데 아이콘과 같은 모음) */
-.fx-pick { position: relative; display: inline-flex; flex: none; cursor: pointer; border-radius: 6px; padding: 1px; }
+.fx-pick { position: relative; display: inline-flex; flex: none; cursor: pointer; border-radius: var(--r-sm); padding: 1px; }
 .fx-pick:hover { background: var(--accent-soft); box-shadow: 0 0 0 2px var(--accent-soft); }
 .fx-pick:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .fx-pick .pk { display: none; position: absolute; right: -6px; top: -5px; width: 16px; height: 16px; border-radius: 50%;
-    background: var(--accent); color: #fff; font-size: 10px; font-weight: 800; line-height: 1; place-items: center; box-shadow: 0 0 0 2px var(--surface); }
+    background: var(--accent); color: #fff; font-size: 10px; font-weight: 800; line-height: 1; place-items: center; box-shadow: 0 0 0 2px var(--surface); } /* ui-rule: 아이콘 글자 */
 .picked .fx-pick .pk { display: grid; }
-.fx-tile .fx-pick .pk { width: 20px; height: 20px; font-size: 12px; right: -8px; top: -6px; }
+.fx-tile .fx-pick .pk { width: 20px; height: 20px; font-size: 12px; right: -8px; top: -6px; } /* ui-rule: 아이콘 글자 */
 /* 아이콘 보기 */
 .fi-xl { width: 46px; height: 54px; }
 .fx-exp .fx-rows:has(.fx-tile) { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 6px; padding: 6px; }
-.fx-tile { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 10px 6px 8px; border-radius: 12px; cursor: pointer; user-select: none; border: 1px solid transparent; text-align: center; }
+.fx-tile { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 10px 6px 8px; border-radius: var(--r-lg); cursor: pointer; user-select: none; border: 1px solid transparent; text-align: center; }
 .fx-tile:hover { background: var(--accent-soft); }
 .fx-tile.selected { border-color: var(--accent); }
 .fx-tile.picked { background: #dce8fb; border-color: var(--accent); }
@@ -67,7 +67,7 @@ details.fx-pv-bodycard[open] > summary::before { content: '▾ '; }
 .fx-exp-main { min-width: 0; padding: 12px 14px; overflow: auto; display: flex; flex-direction: column; gap: 8px; }
 .fx-exp-main .fx-top input[type=search] { width: min(320px, 100%); }
 .fx-exp-hint { margin: 0; }
-.fx-exp .fx-card { border-radius: 12px; }
+.fx-exp .fx-card { border-radius: var(--r-lg); }
 
 @media (max-width: 1080px) {
     .fx-home .fx-split { grid-template-columns: minmax(0, 1fr); }

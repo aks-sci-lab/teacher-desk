@@ -9,10 +9,8 @@ CSS = (WEB / "css" / "desk.css").read_text(encoding="utf-8")
 
 class UiCssTests(unittest.TestCase):
     def test_base_font_steps_by_width(self):
-        self.assertIn("--base-fs: 15px;", CSS)
-        self.assertRegex(CSS, r"@media \(min-width: 1700px\) \{ :root \{ --base-fs: 16px; \} \}")
-        self.assertRegex(CSS, r"@media \(min-width: 2300px\) \{ :root \{ --base-fs: 18px; \} \}")
-        self.assertIn("calc(var(--base-fs) * var(--font-scale))", CSS)   # 사용자 글자 크기 설정이 곱해짐
+        # 0.6.162(B1): 화면 폭별 기본 글자는 tokens.css 로 옮김 → tests/test_ui_rules.py 가 봄
+        self.assertNotIn("--base-fs: 15px;", CSS)
 
     def test_no_fixed_px_for_chrome_text(self):
         # 활동 막대·상태 표시줄 글자가 확대에 따라오도록 px 고정이 아님
