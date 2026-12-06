@@ -1516,7 +1516,6 @@ label.check.share-row > span { display: flex; flex-direction: column; }
 .tt-rank-n { color: var(--accent); font-weight: 700; }
 
 /* 출결·증 발급: 출석부 (0.5.95) — 학생 × 수업일, 칸을 눌러 체크 */
-.reg-legend { padding: 6px 12px; margin: 0; line-height: 1.5; }
 .reg-wrap { overflow: auto; max-height: calc(100vh - 220px); }
 .reg-table { border-collapse: separate; border-spacing: 0; font-size: var(--t-md); }
 .reg-table th, .reg-table td { padding: 0; border-bottom: 1px solid var(--line); border-right: 1px solid var(--line); text-align: center; white-space: nowrap; }
@@ -1604,7 +1603,6 @@ label.check.share-row > span { display: flex; flex-direction: column; }
 .cal-chip:hover { border-style: solid; border-color: var(--accent); }
 .cal-chip.on { border: 1px solid transparent; background: var(--ok-soft); color: var(--ok); }
 .evc-done { display: inline-flex; align-items: center; gap: 3px; font-size: var(--t-sm); color: var(--muted); cursor: pointer; }
-.pass-today { max-width: 640px; } .pass-away { color: var(--warn); font-weight: 700; margin: 0 0 8px; }
 .reg-legend-bar { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; margin: -6px 0 10px; font-size: var(--t-sm); } .reg-key { display: inline-flex; gap: 5px; align-items: center; }
 details.tt-periods > summary { cursor: pointer; } details.tt-periods[open] > summary { margin-bottom: 10px; }
 .seg.tt-view { gap: 0; color: var(--ink); } .seg.tt-view button { padding: 4px 12px; font-size: var(--t-sm); }

@@ -1,8 +1,7 @@
 // 결석계: 작성 → 미리보기 → 인쇄 → 기록
 import { api } from '../api.js';
-import { icon } from '../icons.js';
-import { el, clear, toast, guarded, todayIso, dayLabel, longDate, monthNav, monthKey, dayHead } from '../ui.js';
-import { refreshSide, on, emit, openPopup, popupOpen } from '../shell.js';
+import { el, clear, toast, guarded, todayIso, dayLabel, longDate, monthKey, dayHead } from '../ui.js';
+import { refreshSide, on, emit, openPopup } from '../shell.js';
 import { store } from '../store.js';
 
 const TYPE_LABELS = { '질병': '병결', '출석인정': '인정결', '기타': '기타결', '미인정': '미인정결' };
@@ -63,49 +62,53 @@ export async function openAbsenceById(id) {
     else toast('결석계를 찾지 못했습니다', 'error');
 }
 
-export function renderAbsenceSide(body, actions) {
-    actions.append(el('button.icon-btn', {
-        title: '새로 고침', onclick: guarded(async () => { await loadDay(); refreshSide(); }),
-    }, icon('refresh')));
-    const pick = guarded(async iso => { selectedDate = iso; await loadDay(); refreshSide(); });
-    const first = `${monthKey(selectedDate)}-01`;
-    const monthNo = Number(monthKey(selectedDate).slice(5));
-    // 결석 일수 (0.6.30, 선생님 "결석계에는 결석 일수를 표시하게"): 결석계마다 수업일 수, 달을 넘으면 이 달 몫도
-    const inMonth = a => (a.dates || []).filter(d => d.startsWith(monthKey(selectedDate))).length;
-    const monthDays = new Set(absences.flatMap(a => (a.dates || []).filter(d => d.startsWith(monthKey(selectedDate)))
-        .map(d => `${a.student_number ?? ''}|${a.student_name}|${d}`))).size;
-    const daysText = a => {
-        if (!a.dates) return '';
-        const here = inMonth(a);
-        return `${a.dates.length}일` + (here !== a.dates.length ? `(이 달 ${here}일)` : '');
-    };
-    body.append(
-        monthNav(selectedDate, pick),
-        el('p.small.muted', { style: 'padding: 6px 12px 0; margin: 0' },
-            `${monthNo}월 · 결석계 ${absences.length}건 · 결석 ${monthDays}일 (주말·휴업일 제외)`),
-        el('div.row', { style: 'padding: 10px 12px' },
-            el('button.btn.primary', { onclick: () => openAbsenceForm() }, '+ 결석계')));
-    const list = el('ul.list');
-    if (!absences.length) list.append(el('li.empty', `${monthNo}월 결석계가 없습니다`));
-    // 시작 날짜별로 묶음 (전달에서 이어진 결석은 '전달부터' 묶음)
-    const groupOf = a => (a.start_date < first ? 'prev' : a.start_date);
-    let lastGroup = null;
-    for (const a of absences) {
-        const g = groupOf(a);
-        if (g !== lastGroup) {
-            lastGroup = g;
-            list.append(dayHead(g === 'prev' ? '전달부터 이어짐' : dayLabel(g, false), absences.filter(x => groupOf(x) === g).length));
-        }
-        list.append(el('li', {
-            className: popupOpen(`absence-${a.id}`) ? 'on' : '',
-            onclick: () => openAbsence(a),
+// 출결 화면과 같은 달을 봄 (출결 머리 줄 ◀ 월 ▶, 0.6.164)
+export async function setAbsenceMonth(key) {
+    if (key === monthKey(selectedDate)) return;
+    selectedDate = key === monthKey(todayIso()) ? todayIso() : `${key}-01`;
+    await loadDay();
+}
+
+// 출결 한 화면(0.6.164): 왼쪽 목록 칸 대신 위 '결석계' 칩을 누르면 뜨는 팝업 목록
+export function openAbsenceList() {
+    openPopup({
+        id: 'absence-list', refresh: true, title: `${Number(monthKey(selectedDate).slice(5))}월 결석계`,
+        render(pane, tab) {
+            const first = `${monthKey(selectedDate)}-01`;
+            // 결석 일수 (0.6.30): 결석계마다 수업일 수, 달을 넘으면 이 달 몫도
+            const inMonth = a => (a.dates || []).filter(d => d.startsWith(monthKey(selectedDate))).length;
+            const monthDays = new Set(absences.flatMap(a => (a.dates || []).filter(d => d.startsWith(monthKey(selectedDate)))
+                .map(d => `${a.student_number ?? ''}|${a.student_name}|${d}`))).size;
+            const daysText = a => {
+                if (!a.dates) return '';
+                const here = inMonth(a);
+                return `${a.dates.length}일` + (here !== a.dates.length ? `(이 달 ${here}일)` : '');
+            };
+            const list = el('ul.list.att-pop-list');
+            if (!absences.length) list.append(el('li.empty', '이 달 결석계가 없습니다'));
+            // 시작 날짜별로 묶음 (전달에서 이어진 결석은 '전달부터' 묶음)
+            const groupOf = a => (a.start_date < first ? 'prev' : a.start_date);
+            let lastGroup = null;
+            for (const a of absences) {
+                const g = groupOf(a);
+                if (g !== lastGroup) {
+                    lastGroup = g;
+                    list.append(dayHead(g === 'prev' ? '전달부터 이어짐' : dayLabel(g, false), absences.filter(x => groupOf(x) === g).length));
+                }
+                list.append(el('li', { onclick: () => { tab.close(); openAbsence(a); } },
+                    el('span.ttl', `${a.student_number != null ? a.student_number + '번 ' : ''}${a.student_name}`),
+                    el('span.meta', isDraft(a) && el('span.badge.draft-badge', '작성 필요'),
+                        a.dates && el('b', daysText(a)),
+                        `${a.absence_type === '미정' ? '종류 미정' : a.absence_type} · ${a.start_date === a.end_date ? a.start_date : `${a.start_date}~${a.end_date}`}`)));
+            }
+            pane.append(
+                el('div.row.att-pop-head',
+                    el('span', `결석계 ${absences.length}건 · 결석 ${monthDays}일 (주말·휴업일 제외)`),
+                    el('span.spacer'),
+                    el('button.btn.small', { onclick: () => { tab.close(); openAbsenceForm(); } }, '+ 결석계')),
+                list);
         },
-        el('span.ttl', `${a.student_number != null ? a.student_number + '번 ' : ''}${a.student_name}`),
-        el('span.meta', isDraft(a) && el('span.badge.draft-badge', '작성 필요'),
-            a.dates && el('b', daysText(a)),
-            `${a.absence_type === '미정' ? '종류 미정' : a.absence_type} · ${a.start_date === a.end_date ? a.start_date : `${a.start_date}~${a.end_date}`}`)));
-    }
-    body.append(list);
+    });
 }
 
 export function openAbsenceForm(initial = {}) {
