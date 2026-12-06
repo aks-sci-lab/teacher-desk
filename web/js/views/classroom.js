@@ -3,7 +3,7 @@
 import { api } from '../api.js';
 import { icon } from '../icons.js';
 import { el, clear, guarded, toast, longDate, todayIso } from '../ui.js';
-import { registerView, openTab, refreshSide, findTab, on, showView } from '../shell.js';
+import { registerView, openTab, refreshSide, findTab, on, emit, showView } from '../shell.js';
 import { store } from '../store.js';
 import { renderVotes, renderVoteSide } from './classvote.js';
 import { renderTasks, renderTaskSide, renderCounsel, renderCounselSide } from './classrecords.js';
@@ -16,6 +16,15 @@ const SECTIONS = [
     { id: 'tasks', label: '제출물' },
     { id: 'counsel', label: '상담' },
 ];
+// 0.6.163 왼쪽 메뉴 아래 하위 메뉴는 3개로 묶음(선생님 2026-12-06 '정리하고 모두 왼쪽 아래로'):
+// 자리·모둠(좌석·역할·모둠) · 활동(투표·제출물) · 상담. 묶음 안 여럿은 왼쪽 목록 위 '보기 바꾸기'
+const GROUPS = [
+    { id: 'seat', label: '자리·모둠', secs: ['seats', 'roles', 'groups'] },
+    { id: 'act', label: '활동', secs: ['votes', 'tasks'] },
+    { id: 'counsel', label: '상담', secs: ['counsel'] },
+];
+const groupOf = sec => GROUPS.find(g => g.secs.includes(sec)) || GROUPS[0];
+const lastInGroup = {};
 const ROLE_TABS = [
     { id: 'clean', label: '청소 구역' },
     { id: 'role', label: '1인 1역' },
@@ -594,14 +603,25 @@ function render(pane, tab) {
 export function openClassroom(sec, sub) {
     if (sec) section = sec;
     if (sub) roleTab = sub;
+    lastInGroup[groupOf(section).id] = section;
     try { localStorage.setItem(KEY, section); } catch { /* 저장 못 해도 화면은 그대로 */ }
+    emit('subs');
     openTab({ id: 'classroom', title: '학급', menu: true, wide: true, refresh: true, render });
 }
 
+function pickSection(id) {
+    if (id === section) return;
+    section = id;
+    picked = null;
+    refreshSide();
+    openClassroom();
+}
+
 function renderSide(body) {
-    body.append(el('div.seg.attendance-sections.cl-sections', SECTIONS.map(s => el('button', {
+    const inGroup = SECTIONS.filter(s => groupOf(section).secs.includes(s.id));
+    if (inGroup.length > 1) body.append(el('div.seg.attendance-sections.cl-sections', { role: 'group', 'aria-label': '보기 바꾸기' }, inGroup.map(s => el('button', {
         className: s.id === section ? 'on' : '', type: 'button',
-        onclick: () => { if (s.id !== section) { section = s.id; picked = null; refreshSide(); openClassroom(); } },
+        onclick: () => pickSection(s.id),
     }, s.label))));
     if (section === 'seats') renderSeatSide(body);
     else if (section === 'roles') body.append(el('ul.list', ROLE_TABS.map(t => el('li', {
@@ -615,7 +635,14 @@ function renderSide(body) {
     body.append(el('p.small.muted.cl-side-p', '🔐 학급 자료는 이 PC 에만 저장되고 검색·AI·텔레그램으로 보내지 않습니다.'));
 }
 
-registerView({ id: 'classroom', icon: '🏫', label: '학급', renderSide, open: () => openClassroom() });
+registerView({
+    id: 'classroom', icon: '🏫', label: '학급', renderSide, open: () => openClassroom(),
+    subs: () => GROUPS.map(g => ({ id: g.id, label: g.label, on: g.secs.includes(section) })),
+    openSub: id => {
+        const g = GROUPS.find(x => x.id === id);
+        if (g) pickSection(lastInGroup[g.id] || g.secs[0]);
+    },
+});
 
 // 좌석 화면에서 Ctrl+Z = 되돌리기 (글 입력 중에는 브라우저 기본 동작)
 window.addEventListener('keydown', e => {

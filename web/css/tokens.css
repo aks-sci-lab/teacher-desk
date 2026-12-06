@@ -86,19 +86,21 @@
     --focus-ring: 0 0 0 3px rgba(23, 103, 219, .35);   /* 키보드로 옮겼을 때 보이는 테두리 */
 
     /* ── 틀 크기 ── */
-    --top-h: calc(var(--fs) * 3.9);         /* 위쪽 막대 */
+    --top-h: 0px;                           /* 위쪽 막대 없음(0.6.163 메뉴는 왼쪽 세로 칸) */
     --status-h: calc(var(--fs) * 1.8);
     --side-w: 300px;
     --bottom-h: 150px;
     --dock-w: 340px;                        /* 오른쪽 AI 채팅창 */
     --mdock-w: clamp(340px, 25vw, 440px);   /* 왼쪽 💬 메신저 칸 */
     --rail-w: calc(var(--fs) * 1.45);       /* 양쪽 끝 접힌 띠 */
-    --menu-w: 208px;                        /* 왼쪽 세로 메뉴(다음 PR): 펼친 너비 */
+    --menu-w: 208px;                        /* 왼쪽 세로 메뉴: 펼친 너비 */
     --menu-w-folded: 68px;                  /* 왼쪽 세로 메뉴: 아이콘만(노트북 150%) */
+    --lm-w: var(--menu-w);                  /* 지금 왼쪽 메뉴 너비 (접으면 아래 lm-folded) */
     --read-w: 760px;                        /* 읽는 글 한 줄 최대 폭 */
 }
 
 :root.compact { --pad: var(--sp-2); }
+:root.lm-folded { --lm-w: var(--menu-w-folded); }
 
 /* 화면 폭별 기본 글자: 노트북(~1700)은 15px, 큰 모니터(1700~)는 16px, 매우 큰 화면(2300~)은 18px */
 @media (min-width: 1700px) { :root { --base-fs: 16px; } }

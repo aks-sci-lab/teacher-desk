@@ -1,0 +1,159 @@
+/* 왼쪽 세로 메뉴 (0.6.163, 선생님 2026-12-06 "가로로 긴 화면인데 왼쪽 메뉴를 없앤 이유가 뭐야" → '정리하고 모두 왼쪽 아래로')
+   - 위에서부터: 이름 · 찾기 칸 · 메뉴(아이콘+글자) · 💬 메신저와 안 읽은 쪽지 보낸 사람 · 상태 · 설정·접기
+   - 24인치는 펼친 칸(--menu-w), 노트북 150%(창 폭 1560 아래)는 아이콘만(--menu-w-folded). 접힌 칸에서 메뉴에 마우스를 올리면 이름·하위 메뉴 팝업
+   - 하위 메뉴는 지금 메뉴 바로 아래로 펼침(학급·평가처럼 3개 이하만, leftmenu.js). 화면 위 한 줄에는 보기 바꾸기·할 일 단추만
+   - 💬 메신저 칸(messenger.css)은 이 메뉴 오른쪽 끝에서 밀려나옴 → 왼쪽 세로 칸이 둘로 겹치지 않음 */
+
+#topbar {
+    position: fixed; left: 0; top: 0; bottom: 0; z-index: 42;
+    width: var(--lm-w);
+    display: flex; flex-direction: column; gap: var(--sp-2);
+    padding: var(--sp-3) var(--sp-3) var(--sp-2);
+    background: var(--surface);
+    border-right: 1px solid var(--line);
+    overflow: hidden;
+}
+#app { height: 100%; margin-left: var(--lm-w); }
+
+/* ---------- 이름·접기 · 찾기 ---------- */
+#lm-head { display: flex; align-items: center; gap: var(--sp-1); flex: none; }
+#brand { flex: 1; min-width: 0; overflow: hidden; display: flex; align-items: center; gap: var(--sp-2); padding: 0 var(--sp-1); font-weight: 800; font-size: var(--t-md); white-space: nowrap; }
+.brand-mark { width: 26px; height: 26px; border-radius: var(--r-sm); background: var(--accent); display: inline-block; flex: none; }
+#find {
+    display: flex; align-items: center; gap: var(--sp-2); flex: none;
+    height: var(--btn-h); padding: 0 var(--sp-2) 0 var(--sp-3);
+    border: 1px solid transparent; border-radius: var(--r-sm); background: var(--surface-2); color: var(--muted); cursor: text;
+}
+#find:hover { color: var(--ink); border-color: var(--line); }
+#find:focus-within { background: var(--surface); border-color: var(--accent); box-shadow: var(--focus-ring); color: var(--ink); }
+.find-ico { font-size: var(--t-lg); line-height: 1; flex: none; }
+#find-input { flex: 1; min-width: 0; width: auto; border: 0; background: transparent; outline: none; padding: 0; font: inherit; color: var(--ink); }
+#find-input:focus { outline: none; }
+#find-input::placeholder { color: var(--muted); }
+#find kbd { flex: none; font: inherit; font-size: var(--t-sm); background: var(--surface); border-radius: var(--r-sm); padding: 0 var(--sp-1); color: var(--muted); border: 1px solid var(--line); }
+#find:focus-within kbd { display: none; }
+
+/* ---------- 메뉴 ---------- */
+#activity { flex: 1 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden; scrollbar-width: thin; padding: 0; background: none; border: 0; width: auto; display: block; }
+#activity-top { display: flex; flex-direction: column; gap: 2px; overflow: visible; mask-image: none; -webkit-mask-image: none; }
+#topbar .act {
+    flex: none; display: flex; flex-direction: row; align-items: center; gap: var(--sp-3);
+    width: 100%; min-height: var(--btn-h); padding: 0 var(--sp-2);
+    border: 0; border-radius: var(--r-sm); background: transparent;
+    color: var(--ink); font-size: var(--t-md); font-weight: 600; text-align: left; white-space: nowrap; cursor: pointer;
+}
+#topbar .act .ico { display: grid; place-items: center; width: 24px; height: 24px; flex: none; background: none; font-size: var(--t-lg); }
+#topbar .act .ic { width: 22px; height: 22px; }
+#topbar .act .lbl { display: inline; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+#topbar .act:hover { background: var(--surface-2); color: var(--ink); }
+#topbar .act:hover .ico { background: none; }
+#topbar .act.on { background: var(--accent-soft); color: var(--accent); font-weight: 700; }
+#topbar .act.on .ico { background: none; color: var(--accent); }
+#topbar .act.on::before { display: none; }
+#topbar .act .badge { position: static; margin-left: auto; min-width: 20px; padding: 0 var(--sp-1); border-radius: var(--r-pill); line-height: 20px; text-align: center; }
+#topbar .act .badge[hidden] { display: none; }
+#topbar .act[data-view="search"] { display: none; }   /* 찾기는 위 찾기 칸으로 */
+#app.hide-labels .act .lbl { display: inline; }
+
+/* 하위 메뉴: 지금 메뉴 아래로 펼침 (leftmenu.js) */
+.lm-sub { display: flex; flex-direction: column; gap: 1px; margin: 2px 0 var(--sp-1) 22px; padding-left: var(--sp-2); border-left: 2px solid var(--accent-soft); }
+.lm-sub button {
+    display: flex; align-items: center; min-height: 32px; padding: 0 var(--sp-2);
+    border: 0; border-radius: var(--r-sm); background: none; color: var(--muted);
+    font: inherit; font-size: var(--t-md); font-weight: 600; text-align: left; white-space: nowrap; cursor: pointer;
+}
+.lm-sub button:hover { background: var(--surface-2); color: var(--ink); }
+.lm-sub button.on { background: var(--surface); color: var(--accent); font-weight: 700; box-shadow: var(--shadow-card); }
+
+/* 접힌 칸에서 메뉴에 마우스를 올리면 뜨는 작은 팝업: 메뉴 이름 + 하위 메뉴 */
+.lm-fly { position: fixed; z-index: 60; min-width: 160px; padding: var(--sp-2); background: var(--surface); border: 1px solid var(--line);
+    border-radius: var(--r-lg); box-shadow: var(--shadow-float); }
+.lm-fly h4 { margin: 0; padding: var(--sp-1) var(--sp-2); font-size: var(--t-md); font-weight: 700; color: var(--ink); white-space: nowrap; }
+.lm-fly .lm-sub { margin: var(--sp-1) 0 0; padding: 0; border: 0; }
+.lm-fly.plain { padding: var(--sp-1) var(--sp-2); }   /* 하위 메뉴 없는 메뉴: 이름만 */
+
+/* ---------- 💬 메신저 줄 · 안 읽은 쪽지 보낸 사람 ---------- */
+#lm-msg { flex: none; padding-top: var(--sp-2); border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: var(--sp-1); }
+#lm-msg #mdock-rail { order: 0; position: static; width: 100%; height: auto; display: block; background: none; border: 0; cursor: pointer; }
+#lm-msg .dock-rail-tab {
+    display: flex; flex-direction: row; align-items: center; gap: var(--sp-3); width: 100%; min-height: var(--btn-h);
+    padding: 0 var(--sp-2); border: 0; border-radius: var(--r-sm); background: transparent; color: var(--ink);
+    font: inherit; font-size: var(--t-md); font-weight: 600; cursor: pointer;
+}
+#lm-msg .dock-rail-ico { display: grid; place-items: center; width: 24px; height: 24px; flex: none; }
+#lm-msg .dock-rail-ico .ic { width: 22px; height: 22px; }
+#lm-msg .dock-rail-lbl { writing-mode: horizontal-tb; font-size: var(--t-md); letter-spacing: 0; }
+#lm-msg .mdock-badge { margin-left: auto; min-width: 20px; line-height: 20px; padding: 0 var(--sp-1); }
+#lm-msg #mdock-rail:hover .dock-rail-tab { background: var(--surface-2); color: var(--ink); }
+#lm-msg #mdock-rail.drop-hint .dock-rail-tab, #lm-msg #mdock-rail.drop-active .dock-rail-tab { background: var(--accent-soft); outline: 2px dashed var(--accent); outline-offset: -2px; }
+body:has(#mdock.slid) #lm-msg .dock-rail-tab { background: var(--accent-soft); color: var(--accent); font-weight: 700; }
+/* 보낸 사람 책갈피: 이름 앞 두 글자 동그라미, 누르면 그 쪽지만 작은 창으로 */
+#mdock-marks { position: static; display: flex; flex-direction: row; flex-wrap: wrap; gap: var(--sp-1); width: auto; padding: 0 var(--sp-1) var(--sp-1) 36px; }
+#mdock-marks:empty { display: none; }
+.mdock-mark {
+    position: relative; writing-mode: horizontal-tb; width: 32px; height: 32px; padding: 0;
+    display: grid; place-items: center; border: 1.5px solid var(--accent); border-radius: var(--r-pill);
+    background: var(--surface); color: var(--accent); font: inherit; font-size: var(--t-sm); font-weight: 800; letter-spacing: -0.04em;
+    cursor: pointer; box-shadow: none; transition: background .12s;
+}
+.mdock-mark:hover, .mdock-mark:focus-visible { background: var(--accent); color: var(--accent-ink); transform: none; outline: none; }
+.mdock-mark-n { position: absolute; top: -5px; right: -6px; margin: 0; min-width: 18px; padding: 0 var(--sp-1); line-height: 18px; }
+.mdock-mark.more { border-color: var(--line-strong); color: var(--muted); font-weight: 700; }
+
+/* 💬 메신저 칸·쪽지 창·새 쪽지 알림은 메뉴 오른쪽에서 (messenger.css 의 왼쪽 끝 띠 자리 대신) */
+#mdock { left: var(--lm-w); z-index: 41; }
+#app.mdock-pinned { padding-left: var(--mdock-w); }
+@media (min-width: 1400px) { #app.mdock-slid { padding-left: var(--mdock-w); } }
+#mpop.msgr { left: calc(var(--lm-w) + var(--mdock-w) + 10px); }
+#mnotify { left: calc(var(--lm-w) + 12px); }
+body:has(#mdock.slid) #mnotify { left: calc(var(--lm-w) + var(--mdock-w) + 12px); }
+
+/* ---------- 상태 · 설정 · 접기 ---------- */
+#topbar-right { flex: none; display: flex; flex-direction: column; gap: var(--sp-1); margin: 0; padding-top: var(--sp-2); border-top: 1px solid var(--line); }
+#statusbar { display: flex; flex-wrap: wrap; gap: 2px; height: auto; padding: 0; background: none; border: 0; color: var(--muted); font-size: var(--t-sm); overflow: visible; }
+#statusbar .sb { padding: 2px var(--sp-2); border-radius: var(--r-sm); white-space: nowrap; }
+#statusbar .sb:empty { display: none; }
+#statusbar .sb[data-id="conn"] { color: var(--ok); }
+#statusbar .sb[data-id="conn"].bad { color: var(--danger); font-weight: 700; white-space: normal; }
+#statusbar .sb[data-id="update"] { background: var(--accent); color: var(--accent-ink); font-weight: 700; white-space: normal; }
+#statusbar button.sb[data-id="update"]:hover { background: var(--accent); color: var(--accent-ink); }
+#activity-bottom { display: flex; flex-direction: column; }
+#lm-fold { flex: none; width: var(--btn-h-sm); height: var(--btn-h-sm); display: grid; place-items: center; color: var(--muted); border-radius: var(--r-sm); }
+#lm-fold:hover { background: var(--surface-2); color: var(--ink); }
+#lm-fold .ic { width: 20px; height: 20px; }
+
+/* ---------- 접힌 칸: 아이콘만 ---------- */
+html.lm-folded #topbar { padding: var(--sp-2) var(--sp-2) var(--sp-2); align-items: stretch; }
+html.lm-folded #brand, html.lm-folded #find kbd, html.lm-folded #find-input { display: none; }
+html.lm-folded #find { justify-content: center; padding: 0; }
+html.lm-folded #find:focus-within { position: fixed; left: var(--sp-2); top: var(--sp-2); width: 260px; z-index: 61; padding: 0 var(--sp-2) 0 var(--sp-3); justify-content: flex-start; box-shadow: var(--shadow-float); }
+html.lm-folded #find:focus-within #find-input { display: block; }
+html.lm-folded #topbar .act, html.lm-folded #lm-msg .dock-rail-tab { justify-content: center; padding: 0; position: relative; }
+html.lm-folded #topbar .act .lbl, html.lm-folded #lm-msg .dock-rail-lbl { display: none; }
+html.lm-folded #topbar .act .badge, html.lm-folded #lm-msg .mdock-badge { position: absolute; top: 1px; right: 2px; margin: 0; min-width: 18px; line-height: 18px; }
+html.lm-folded .lm-sub:not(.lm-fly .lm-sub) { display: none; }
+html.lm-folded #mdock-marks { flex-direction: column; align-items: center; padding: 0 0 var(--sp-1); }
+html.lm-folded #statusbar { flex-direction: column; align-items: center; }
+html.lm-folded #statusbar .sb:not(.bad):not([data-id="update"]) { display: none; }
+html.lm-folded #statusbar .sb[data-id="conn"].bad, html.lm-folded #statusbar .sb[data-id="update"] { max-width: 100%; overflow: hidden; text-overflow: ellipsis; padding: 2px; }
+html.lm-folded #lm-head { justify-content: center; }
+
+/* 낮은 창(노트북 150% 640px): 줄 높이를 조금 줄여 메뉴가 굴리지 않고 다 보이게 */
+@media (max-height: 720px) {
+    #topbar { gap: var(--sp-1); padding-top: var(--sp-2); }
+    #topbar .act, #lm-msg .dock-rail-tab { min-height: var(--btn-h-sm); }
+    html.lm-folded #topbar .act, html.lm-folded #lm-msg .dock-rail-tab { min-height: 34px; }
+    #find { height: var(--btn-h-sm); }
+    .mdock-mark { width: 30px; height: 30px; }
+    html.lm-folded #mdock-marks { gap: 2px; }
+    html.lm-folded .mdock-mark { width: 28px; height: 28px; }
+    #lm-msg { padding-top: var(--sp-1); }
+}
+
+/* 휴대폰처럼 아주 좁은 창: 접힌 칸 그대로 (아래 막대 대신) */
+@media (max-width: 760px) {
+    #activity { position: static; height: auto; flex-direction: column; }
+    #activity-top, #activity-bottom { display: flex; }
+    #app { height: 100%; }
+    #statusbar { display: flex; }
+}

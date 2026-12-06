@@ -17,7 +17,7 @@ export function floatNote(box, { key, handle = '.mcol-head', margin = 8, default
         try { pos ? localStorage.setItem(key, JSON.stringify(pos)) : localStorage.removeItem(key); } catch { /* 저장 못 해도 이번엔 그 자리 */ }
     }
     const narrow = () => !!window.matchMedia?.(NARROW).matches;
-    const topLimit = () => Math.round(document.getElementById('topbar')?.getBoundingClientRect().bottom || 0) + margin;
+    const topLimit = () => 0 /* 0.6.163 위쪽 막대 없음(메뉴는 왼쪽) */ + margin;
     function place() {
         if (box.hidden) return;
         const at = pos || defaultPos?.();

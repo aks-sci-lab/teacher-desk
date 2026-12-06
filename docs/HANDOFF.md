@@ -6,7 +6,8 @@
 마지막 갱신: 2026-12-05 (한국 시각), main 0.6.155.
 
 ## 지금 상태
-- 0.6.162(PR, 디자인 계획 B1): 화면 기준값은 `web/css/tokens.css` 한 곳, 규칙은 `docs/UI-RULES.md`, 지킴이 시험 `tests/test_ui_rules.py`. **화면을 고치는 모든 작업은 UI-RULES 를 따르고 숫자 대신 기준값 이름을 씀.** 다음 디자인 PR: 왼쪽 세로 메뉴(시안 프로젝트 파일 `left-menu-2026-12-06/`) → F5·F4 → B2.
+- 0.6.163(PR, 머지는 선생님 승인 뒤): 앱 메뉴를 왼쪽 세로 칸으로(`web/css/leftmenu.css`·`web/js/leftmenu.js`, `DESIGN.md` '왼쪽 세로 메뉴'). 하위 메뉴는 `registerView` 의 `subs()`·`openSub()` 로 메뉴 아래 펼침(지금 학급 3개). 다음: 출결 한 화면 → 시간표·일정 합치기(남은 왼쪽 목록 칸 없애기), 평가 3개는 V1 에서.
+- 0.6.162(PR, 디자인 계획 B1): 화면 기준값은 `web/css/tokens.css` 한 곳, 규칙은 `docs/UI-RULES.md`, 지킴이 시험 `tests/test_ui_rules.py`. **화면을 고치는 모든 작업은 UI-RULES 를 따르고 숫자 대신 기준값 이름을 씀.** 다음 디자인 PR: 왼쪽 세로 메뉴(0.6.163) → 출결 한 화면 → 시간표·일정 → F5·F4 → B2.
 - 0.6.152(PR, 머지는 선생님 승인 뒤): 설정 → 🗄 내 자료(용량·백업 내려받기·되살리기·키·토큰 지우기, `DESIGN.md` '내 자료 화면'). 공유 준비 점검표는 프로젝트 파일 `share-readiness/공유준비점검표.md`. 다음: 활동지 이름·학번 가림+번호 도장(exam_manage), 학년도 끝 자료 정리.
 
 - 0.6.160(PR, 머지는 승인 뒤): 업데이트 서명 코드·배포 서명 단계(`DESIGN.md` '업무 데스크 자체 업데이트 서명'). **아직 꺼져 있음** — 선생님이 GitHub 비밀값 `DESK_UPDATE_SIGN_KEY` 를 넣고 공개 키를 `TRUSTED_KEYS` 에 넣는 PR 이 머지돼야 켜짐(`docs/UPDATE-SIGNING.md`).
