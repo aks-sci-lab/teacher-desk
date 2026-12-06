@@ -1,0 +1,105 @@
+/* 디자인 기준값 (B1, 0.6.162) — 화면의 글자 크기·색·모서리·간격·그림자는 모두 여기 한 곳에서만 정합니다.
+   - index.html 에서 가장 먼저 불러옵니다. 다른 CSS 파일은 :root 로 이 값을 다시 정하지 않습니다(tests/test_ui_rules.py).
+   - 규칙 설명은 docs/UI-RULES.md. 값을 바꾸면 화면 전체가 함께 바뀝니다.
+   - 색 분위기(테마)는 아직 정하지 않아 0.6.42 에 고른 색을 그대로 옮겨 왔습니다. */
+
+:root {
+    /* ── 글꼴 ── */
+    --font: "Pretendard Variable", "Pretendard", "Malgun Gothic", "Apple SD Gothic Neo", system-ui, sans-serif;
+
+    /* ── 글자 크기 ──
+       기본 글자는 화면 폭에 따라 15 → 16 → 18px(아래 @media), 설정의 '글자 크기'(--font-scale)가 곱해집니다.
+       새 규칙은 아래 다섯 단계 중에서만 고릅니다. 둘러싼 글자에 맞춰 커지되(em) 13px 아래로는 내려가지 않습니다. */
+    --font-scale: 1;
+    --base-fs: 15px;
+    --fs: calc(var(--base-fs) * var(--font-scale));
+    --t-min: 13px;                              /* 화면 글자 가장 작은 크기 */
+    --t-sm: max(var(--t-min), 0.87em);          /* ① 보조: 날짜·출처·상태 (노트북 약 13px) */
+    --t-md: 1em;                                /* ② 본문 (15px) */
+    --t-lg: 1.13em;                             /* ③ 소제목·강조 (약 17px) */
+    --t-xl: 1.4em;                              /* ④ 화면 제목 (약 21px) */
+    --t-2xl: 1.87em;                            /* ⑤ 큰 숫자 (약 28px) */
+    --t-xs: var(--t-sm);                        /* 예전 이름(아주 작게). 이제 보조와 같음 — 새로 쓰지 않음 */
+    --fs-small: var(--t-sm);                    /* 예전 이름 */
+
+    /* ── 색: 역할별 ── (강조는 파랑 하나, 어두운 화면 없음) */
+    --bg: #f6f7fb;            /* 바탕 */
+    --surface: #ffffff;       /* 카드·팝업 */
+    --surface-2: #f2f4f6;     /* 옅은 칸(입력 칸 뒤, 고른 줄) */
+    --ink: #191f28;           /* 글 */
+    --muted: #6b7684;         /* 흐린 글(보조) */
+    --line: #eceef2;          /* 줄 */
+    --line-strong: #d6dbe1;   /* 진한 줄(입력 칸 테두리) */
+    --accent: #1767db;        /* 강조: 흰 글자·연한 파랑 바탕 모두 글자 대비 4.5:1 넘게 */
+    --accent-soft: #e8f3ff;
+    --accent-ink: #ffffff;
+    --ok: #00875a;            /* 완료·잘됨 */
+    --ok-soft: #e5f7ef;
+    --warn: #b35f00;          /* 주의 */
+    --warn-soft: #fff3e2;
+    --danger: #d92d3a;        /* 오류·위험 */
+    --danger-soft: #ffeef0;
+    --activity: #fafbfc;      /* (예전 왼쪽 막대) */
+    --activity-ink: #6b7280;
+    --activity-on: #1e3a6e;
+    --status: #fafbfc;        /* 아래 상태 표시줄(개발자용) */
+    --status-ink: #5b6472;
+
+    /* 분류 색 (배지는 옅은 바탕 + 진한 글자) */
+    --c-deadline: #c0392b;
+    --c-meeting: #6d3fc0;
+    --c-training: #0e7490;
+    --c-event: #b45309;
+    --c-class: #1d4ed8;
+    --c-school: #0f766e;
+    --c-ref: #6b7280;
+    --c-family: #7c5e52;
+
+    /* 출석부 표시 색 */
+    --reg-absent: #d93a32; --reg-early: #e8730c; --reg-out: #1f9d55; --reg-late-bg: #fde68a; --reg-late-ink: #7a4b00;
+    --reg-result-bg: #e4d7fb; --reg-result-ink: #5b3aa6; --reg-on: #fff;
+
+    /* ── 모서리: 두 가지 + 알약 ── */
+    --r-sm: 8px;              /* 단추·입력 칸·칩·작은 상자 */
+    --r-lg: 14px;             /* 카드·팝업·떠 있는 창 */
+    --r-pill: 999px;          /* 알약(숫자 배지·걸러 보기 칩) */
+    --radius: var(--r-lg);    /* 예전 이름 */
+    --radius-card: var(--r-lg);
+
+    /* ── 간격: 4px 단위 ── */
+    --sp-1: 4px;
+    --sp-2: 8px;
+    --sp-3: 12px;
+    --sp-4: 16px;
+    --sp-5: 20px;
+    --sp-6: 24px;
+    --pad: var(--sp-3);
+
+    /* ── 그림자: 두 가지 ── */
+    --shadow-card: 0 1px 2px rgba(25, 31, 40, .04), 0 2px 8px rgba(25, 31, 40, .04);   /* 카드 */
+    --shadow-float: 0 12px 32px rgba(17, 24, 39, .18);                                  /* 팝업·떠 있는 창·작은 메뉴 */
+
+    /* ── 단추·누르는 곳 ── */
+    --btn-h: 36px;            /* 보통 단추 */
+    --btn-h-sm: 30px;         /* 작은 단추 */
+    --hit-min: 24px;          /* 누르는 곳 가장 작은 크기(그림 단추도 이보다 작게 하지 않음) */
+    --focus-ring: 0 0 0 3px rgba(23, 103, 219, .35);   /* 키보드로 옮겼을 때 보이는 테두리 */
+
+    /* ── 틀 크기 ── */
+    --top-h: calc(var(--fs) * 3.9);         /* 위쪽 막대 */
+    --status-h: calc(var(--fs) * 1.8);
+    --side-w: 300px;
+    --bottom-h: 150px;
+    --dock-w: 340px;                        /* 오른쪽 AI 채팅창 */
+    --mdock-w: clamp(340px, 25vw, 440px);   /* 왼쪽 💬 메신저 칸 */
+    --rail-w: calc(var(--fs) * 1.45);       /* 양쪽 끝 접힌 띠 */
+    --menu-w: 208px;                        /* 왼쪽 세로 메뉴(다음 PR): 펼친 너비 */
+    --menu-w-folded: 68px;                  /* 왼쪽 세로 메뉴: 아이콘만(노트북 150%) */
+    --read-w: 760px;                        /* 읽는 글 한 줄 최대 폭 */
+}
+
+:root.compact { --pad: var(--sp-2); }
+
+/* 화면 폭별 기본 글자: 노트북(~1700)은 15px, 큰 모니터(1700~)는 16px, 매우 큰 화면(2300~)은 18px */
+@media (min-width: 1700px) { :root { --base-fs: 16px; } }
+@media (min-width: 2300px) { :root { --base-fs: 18px; } }
