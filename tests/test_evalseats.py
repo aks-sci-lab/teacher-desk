@@ -27,6 +27,8 @@ class ParseTests(unittest.TestCase):
     def test_answer_text(self):
         it = {"kind": "choice", "opts": ["가", "나"]}
         self.assertEqual(evalseats.answer_text(it, json.dumps([1])), "나")
+        sc = {"kind": "scale", "rows": ["이해", "참여"], "lv": ["아주 그렇다", "그렇다"]}
+        self.assertEqual(evalseats.answer_text(sc, json.dumps([1, -1])), "이해: 그렇다")
         self.assertEqual(evalseats.answer_text({"kind": "ai"}, json.dumps({"log": [{"r": "me", "t": "질문1"}, {"r": "ai", "t": "답"}]})), "질문1")
         self.assertEqual(evalseats.answer_text({"kind": "lines"}, None), "")
 

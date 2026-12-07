@@ -28,8 +28,8 @@ CODE_ALPHABET = "23456789ABCDEFGHJKMNPQRSTUVWXYZ"   # 0·O·1·I·L 처럼 헷�
 MAX_SEATS = 120
 MAX_SHEET = 900_000
 ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,30}$")
-KINDS = ("info", "lines", "choice", "table", "sort", "photo", "draw", "ai", "submit")
-ANSWER_KINDS = ("lines", "choice", "table", "sort", "photo", "draw", "ai")   # pass/eval/js/sheet.js 와 같음
+KINDS = ("info", "lines", "choice", "scale", "table", "sort", "photo", "draw", "ai", "submit")
+ANSWER_KINDS = ("lines", "choice", "scale", "table", "sort", "photo", "draw", "ai")   # pass/eval/js/sheet.js 와 같음
 KIND_ALIAS = {"box": "draw"}
 PURGE_DAYS = 183   # 무료 요금제는 자동 삭제가 없어 데스크가 지움
 

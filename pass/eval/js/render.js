@@ -3,6 +3,7 @@ import { ANSWER_KINDS, allItems, blankAnswer, blankTrace, cleanAnswers, cleanTra
 import * as info from './blocks/info.js';
 import * as lines from './blocks/lines.js';
 import * as choice from './blocks/choice.js';
+import * as scale from './blocks/scale.js';
 import * as table from './blocks/table.js';
 import * as sort from './blocks/sort.js';
 import * as photo from './blocks/photo.js';
@@ -10,7 +11,7 @@ import * as draw from './blocks/draw.js';
 import * as ai from './studentai/index.js';
 import * as submit from './blocks/submit.js';
 
-export const BLOCKS = { info, lines, choice, table, sort, photo, draw, ai, submit };
+export const BLOCKS = { info, lines, choice, scale, table, sort, photo, draw, ai, submit };
 const STATE_TXT = { empty: '', partial: '쓰는 중', done: '✓ 완료' };
 
 // 두 칸으로 놓을 때 짝이 없는 카드가 옆을 비우지 않게: 넓은 카드 사이에 끼인 홀수 줄의 마지막 카드는 한 줄 전체로.
