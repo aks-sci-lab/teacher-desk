@@ -6,7 +6,7 @@ import {
     colLetter, evalFormula, XLSX_LIMITS, isNumericText, normalizeSheet,
     snapshotOrig, collectDiffs, buildMergeLookup, rangeBounds, rangeRefText, rangeStats, rangeToTsv,
 } from './xlsxcalc.js';
-import { buildToolbar, closeColorPalette, toggleBold, showCellMenu, promptRenameSheet } from './xlsxtools.js';
+import { buildPanel, toggleBold, showCellMenu, promptRenameSheet } from './xlsxtools.js';
 
 const { DEFAULT_COLS, MAX_ROWS, MAX_COLS } = XLSX_LIMITS;
 const MAX_UNDO = 40;
@@ -46,18 +46,22 @@ class XlsxEditor {
         this.undoStack = [];
         this.cellMap = new Map();
         this.loaded = false;
-        this.palEl = null;
         this._onDocUp = () => { this.dragMode = null; };
-        this._onDocDown = e => { if (this.palEl && !this.palEl.contains(e.target)) closeColorPalette(this); };
         document.addEventListener('mouseup', this._onDocUp);
-        document.addEventListener('mousedown', this._onDocDown, true);
         this.buildShell();
         this.load();
     }
 
     buildShell() {
-        const bar = buildToolbar(this);
+        const panel = buildPanel(this);
         this.bannerEl = el('div.xlsx-banner', { hidden: true }, '앞 2000줄만 보여요 (저장할 때 나머지 줄은 그대로 지켜져요)');
+        const foldBtn = el('button.btn.small', {
+            type: 'button', title: '왼쪽 편집 막대 접기 / 펼치기',
+            onclick: () => {
+                const folded = this.wrap.classList.toggle('panel-fold');
+                foldBtn.textContent = folded ? '»' : '«';
+            },
+        }, '«');
         this.refEl = el('span.xlsx-ref', 'A1');
         this.fxInp = el('input.xlsx-fx-inp', {
             type: 'text', placeholder: '값 또는 수식 (=SUM(A1:A5))',
@@ -78,10 +82,11 @@ class XlsxEditor {
         this.sheetBar = el('div.xlsx-sheets');
         this.statsEl = el('span.xlsx-stats', '');
 
-        this.wrap = el('div.xlsx-wrap',
-            bar, this.bannerEl,
-            el('div.xlsx-fx', this.refEl, el('span.xlsx-fx-lbl', 'fx'), this.fxInp),
+        const main = el('div.xlsx-main',
+            this.bannerEl,
+            el('div.xlsx-fx', foldBtn, this.refEl, el('span.xlsx-fx-lbl', 'fx'), this.fxInp),
             this.gridWrap, this.sheetBar);
+        this.wrap = el('div.xlsx-wrap', panel, main);
         clear(this.pane, this.wrap);
     }
 
@@ -495,9 +500,7 @@ class XlsxEditor {
     }
 
     dispose() {
-        closeColorPalette(this);
         document.removeEventListener('mouseup', this._onDocUp);
-        document.removeEventListener('mousedown', this._onDocDown, true);
     }
 }
 
