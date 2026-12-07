@@ -25,7 +25,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from . import coolprofile, winui
-from .coolfetch import WinAttachUI, _close_opened, dated_name, inbox_rows, match_rows
+from .coolfetch import WinAttachUI, _close_opened, dated_name, find_memo
 from .coolwin import (BODY_LIMIT, EXE, LOCKED_TEXT, OPEN_WAIT, TITLE_LIMIT, A11yOff, BodyEmpty, Busy, Locked, Mismatch,
                       NeedsConfirm, SendError, _lock, clean_name, mismatch_text, reply_title)
 
@@ -223,8 +223,7 @@ class ComposeUI(WinAttachUI):
     # 관리함 [회신]·쪽지 띄우기
     def find_row(self, main, title, received_at, sender):
         """메시지관리함 받은메시지에서 그 쪽지를 골라 (manager, 줄 번호). 고른 뒤 줄이 그대로인지 확인."""
-        manager, rows = inbox_rows(self, main)
-        found = match_rows(rows, title, received_at, sender)
+        manager, rows, found = find_memo(self, main, title, received_at, sender)
         if len(found) != 1:
             raise SendError("메시지관리함에서 그 쪽지를 " + ("찾지 못했습니다." if not found else "하나로 고르지 못했습니다."))
         i = found[0]
@@ -251,6 +250,7 @@ class ComposeUI(WinAttachUI):
     def show_memo(self, main, title, received_at, sender):
         """받은 쪽지를 메시지관리함에서 골라 앞으로 띄움 (선생님이 두 번 누른 때만, 메신저 2단계). 앞으로 왔으면 True."""
         manager, _ = self.find_row(main, title, received_at, sender)
+        getattr(self, "restore_manager", lambda m: None)(manager)   # 0.6.166 화면 밖으로 옮겨 연 창이면 제자리로 (선생님이 보려고 두 번 누름)
         return winui.bring_front(manager)
 
 

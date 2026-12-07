@@ -242,6 +242,48 @@ class CoolAttachTests(unittest.TestCase):
         cut = [["(이하늘)", "2027학년도 교육과정 편성 협의회 개최 안내 및 참석...", "2026/12/04 08:00:00 (금)", ""]]
         self.assertEqual(m(cut, "2027학년도 교육과정 편성 협의회 개최 안내 및 참석 요청", "2026-12-04 09:30:00", "이하늘"), [0])
 
+    def test_find_memo_refills_partial_list(self):
+        """0.6.166 학교 PC 진단: 새로 연 관리함 목록이 1줄(가장 최근 쪽지)만인 때가 있음 → [보낸메시지]→[받은메시지] 로
+        다시 채우고, 그래도 없으면 이 앱이 연 창을 닫았다 다시 열어 찾음."""
+        from desk import coolfetch
+        coolfetch.REOPEN_PAUSE = 0
+        ui = FakeAttachUI(self.tmp.name, [self.ROWS[0]])
+        def refresh(m):
+            ui.list = list(self.ROWS)
+            return True
+        ui.refresh_inbox = refresh
+        _, _, found = coolfetch.find_memo(ui, 1, "협의회 안내 자료입니다", "2026-11-17 13:45:00", "이영희")
+        self.assertEqual(found, [1])
+        ui = FakeAttachUI(self.tmp.name, [self.ROWS[0]])   # 다시 채우기 단추가 안 먹으면 닫았다 다시 엶
+        ui.refresh_inbox = lambda m: False
+        def opened(main):
+            ui.opened_manager = 2
+            return 2
+        def close(m):
+            ui.list = list(self.ROWS)
+            return True
+        ui.manager_window, ui.close_manager = opened, close
+        _, _, found = coolfetch.find_memo(ui, 1, "협의회 안내 자료입니다", "2026-11-17 13:45:00", "이영희")
+        self.assertEqual(found, [1])
+
+    def test_opened_manager_moved_off_screen_and_back(self):
+        """0.6.166 선생님 "백그라운드가 아니라 실제로 창을 또 호출": 이 앱이 연 관리함은 화면 밖으로, 닫기 전·보여 줄 때 제자리로."""
+        from unittest import mock
+        from desk import coolfetch, winui
+        moves = []
+        with mock.patch.object(winui, "rect", lambda h: (100, 50, 900, 650)), \
+                mock.patch.object(winui, "off_screen_spot", lambda h: (-9000, -9000)), \
+                mock.patch.object(winui, "move_to", lambda h, x, y: moves.append((h, x, y)) or True), \
+                mock.patch.object(winui, "close_window", lambda h: True):
+            ui = coolfetch.WinAttachUI.__new__(coolfetch.WinAttachUI)
+            ui._wait_gone = lambda h, s: True
+            ui.hide_manager(7)
+            self.assertEqual(moves, [(7, -9000, -9000)])
+            ui.close_manager(7)
+            self.assertEqual(moves[-1], (7, 100, 50))   # 쿨메신저가 화면 밖 자리를 기억하지 않게 제자리로 옮긴 뒤 닫음
+            ui.restore_manager(7)                        # 이미 제자리면 더 옮기지 않음
+            self.assertEqual(len(moves), 2)
+
     def test_fetch_saves_and_returns_new_files(self):
         ui = FakeAttachUI(self.tmp.name, self.ROWS)
         (Path(self.tmp.name) / "예전.hwp").write_bytes(b"old")
@@ -351,7 +393,7 @@ class CoolAttachTests(unittest.TestCase):
         closed.clear()                               # 쪽지를 누르기 전에 멈춰도 앱이 연 창은 닫음
         with self.assertRaises(coolsend.SendError):
             coolsend.fetch_attachments("없는 쪽지", "2026-11-17 09:00:00", ui=ui)
-        self.assertEqual(closed, [2])
+        self.assertEqual(closed, [2, 2])   # 0.6.166: 못 찾으면 한 번 닫았다 다시 열어 보고, 그래도 없으면 닫음
         closed.clear()                               # 쪽지를 누른 뒤 멈추면 열어 둠 (PC 에서 확인하도록)
         ui.save_all = lambda m: False
         with self.assertRaises(coolsend.SendError):
