@@ -172,10 +172,10 @@ class WebScreenTests(unittest.TestCase):
             self.assertEqual(window.start_url(8770, d, web=False, ready=lambda: True), "http://127.0.0.1:8770/")
             self.assertEqual(window.start_url(8770, d, web=True, ready=lambda: False), "http://127.0.0.1:8770/")
             self.assertFalse((Path(d) / window.MOVED_MARK).exists())        # PC 화면으로 열면 넘겨주기 표시 안 함
-            # 처음 한 번은 PC 화면을 거쳐 저장값을 넘겨주고, 그다음부터는 바로 /open
+            # 처음 한 번은 PC 화면을 거쳐 저장값을 넘겨주고, 그다음부터는 바로 /open (업무 데스크가 연 창 표시 home=1)
             self.assertEqual(window.start_url(8770, d, web=True, ready=lambda: True), "http://127.0.0.1:8770/?to-web=1")
             self.assertTrue((Path(d) / window.MOVED_MARK).is_file())
-            self.assertEqual(window.start_url(8770, d, web=True, ready=lambda: True), "http://127.0.0.1:8770/open")
+            self.assertEqual(window.start_url(8770, d, web=True, ready=lambda: True), "http://127.0.0.1:8770/open?home=1")
 
     def test_open_ui_uses_web_address_in_app_window(self):
         with tempfile.TemporaryDirectory() as data:
@@ -184,7 +184,7 @@ class WebScreenTests(unittest.TestCase):
                 (Path(data) / "app-window-chrome").mkdir()
                 (Path(data) / "app-window-chrome" / window.MOVED_MARK).write_text("x", encoding="utf-8")
                 self.assertEqual(window.open_ui(8770, data, True, web=True, ready=lambda: True), "window")
-                self.assertIn("--app=http://127.0.0.1:8770/open", popen.call_args[0][0])
+                self.assertIn("--app=http://127.0.0.1:8770/open?home=1", popen.call_args[0][0])
                 self.assertEqual(window.open_ui(8770, data, True, web=True, ready=lambda: False), "window")
                 self.assertIn("--app=http://127.0.0.1:8770/", popen.call_args[0][0])        # 웹이 안 되면 PC 화면
                 self.assertEqual(window.open_ui(8770, data, False, web=True, ready=lambda: True), "tab")
@@ -227,6 +227,12 @@ class WebScreenTests(unittest.TestCase):
                "curriculum-teacher-session-v1": "로그인", "course-certificate-studio-v1": "{}",
                "curriculum-cloud-links:a@b": "x", "sb-abc-auth-token": "x", "td-eval:auth:v1": "x", "desk.link.token": "t", "desk.link.port": "8770"})
         self.assertEqual(h.take(), {"desk.cal.mode": "week", "td-mpop-pos": '{"x":1}', "hwpAutoSave": "off"})
+
+    def test_launcher_paths_mark_home_window(self):
+        """업무 데스크가 여는 길(바로 /open, 처음 넘겨주기 뒤)은 모두 home=1 — 다른 브라우저와 가려 교육과정·채점을 막음."""
+        boot = (Path(__file__).resolve().parent.parent / "web" / "js" / "boot.js").read_text(encoding="utf-8")
+        self.assertIn("location.replace('/open?home=1')", boot)
+        self.assertEqual(window.HOME_OPEN, "/open?home=1")
 
     def test_handoff_rule_same_in_screen_and_covers_every_desk_key(self):
         """화면(desk-link.js)과 도우미가 같은 옛 이름 목록을 쓰고, 데스크 화면이 쓰는 저장값 이름은 모두 넘길 수 있음."""

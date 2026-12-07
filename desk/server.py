@@ -442,7 +442,7 @@ def make_handler(app):
             q = {k: v[-1] for k, v in parse_qs(url.query).items()}
             self.sent_status = 303
             self.send_response(303)
-            self.send_header("Location", webhost.open_location(app.token, port, q.get("next")))
+            self.send_header("Location", webhost.open_location(app.token, port, q.get("next"), home=q.get("home") == "1"))
             self.send_header("Cache-Control", "no-store")
             self.send_header("Referrer-Policy", "no-referrer")
             self.send_header("Content-Length", "0")

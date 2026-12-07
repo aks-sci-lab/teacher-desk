@@ -128,7 +128,7 @@ async function handOffToWeb() {
             body: JSON.stringify({ items }),
         });
     } catch { /* 못 넘겨도 웹 화면은 열림 (칸 크기만 처음부터) */ }
-    location.replace('/open');
+    location.replace('/open?home=1');   // 업무 데스크가 연 창 (교육과정·채점 자료가 있는 브라우저)
 }
 
 // 웹 화면: 도우미가 맡아 둔 저장값이 있으면 아직 없는 것만 채움 (한 번만)

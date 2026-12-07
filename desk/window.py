@@ -27,6 +27,8 @@ WINDOW_TITLE = "교사 업무 데스크"   # web/index.html 의 <title> 과 같�
 ALIVE_SECONDS = 180
 CLIENT_ID_RE = re.compile(r"^[A-Za-z0-9-]{8,64}$")
 WEB_CHECK_SECONDS = 3            # 웹 화면이 있는지 이만큼만 기다리고, 답이 없으면 PC 화면
+# 업무 데스크가 스스로 여는 웹 화면 주소: home=1 이면 화면이 '이 브라우저가 업무 데스크 창(교육과정·채점 자료가 있는 곳)'을 기억
+HOME_OPEN = webhost.OPEN_PATH + "?home=1"
 MOVED_MARK = "web-moved"         # 이 파일이 있으면 PC 화면 저장값을 이미 웹 화면으로 넘겨준 것
 HANDOFF_MAX = 1_000_000          # 넘겨줄 저장값 전체 크기 상한 (글자 수)
 # 넘겨줄 저장값은 데스크 화면 것만: 'desk.' 로 시작(desk.link.* 빼고) + 옛 이름 몇 개.
@@ -209,12 +211,12 @@ def start_url(port, mark_dir, web=False, ready=web_ready):
         return base + "/"
     mark = Path(mark_dir) / MOVED_MARK
     if mark.exists():
-        return base + webhost.OPEN_PATH
+        return base + HOME_OPEN
     try:
         mark.parent.mkdir(parents=True, exist_ok=True)
         mark.write_text("PC 화면 저장값을 웹 화면으로 넘겨줌 (웹 게시 H4)\n", encoding="utf-8")
     except OSError:
-        return base + webhost.OPEN_PATH
+        return base + HOME_OPEN
     return base + "/?to-web=1"
 
 
