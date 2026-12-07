@@ -266,14 +266,15 @@ export function openForm(init = {}) {
                         el('div.pass-checks',
                             el('label.check', el('input', { type: 'checkbox', checked: p.guardian_ok, onchange: e => set('guardian_ok', e.target.checked) }), '보호자 연락(동의) 확인'),
                             el('label.check', el('input', { type: 'checkbox', checked: p.share_reason, onchange: e => set('share_reason', e.target.checked) }),
-                                '학생 공유 링크에 사유 포함', el('span.hint', '(기본: 빼기 — 링크가 다른 사람에게 전달될 수 있어서)'))),
-                        el('div.row.pass-actions',
-                            el('button.btn.primary', { onclick: guarded(() => save(true)) }, editing ? '저장하고 인쇄' : '발급하고 인쇄'),
-                            el('button.btn', { onclick: guarded(() => save(false)) }, editing ? '저장' : '발급만'))),
+                                '학생 공유 링크에 사유 포함', el('span.hint', '(기본: 빼기 — 링크가 다른 사람에게 전달될 수 있어서)')))),
                     el('div.pass-preview',
                         preview,
                         missing.length > 0 && el('p.hint.small', `${missing.join('·')} 칸이 비어 있어 빈칸으로 인쇄됩니다. `,
                             el('a', { href: '#', onclick: e => { e.preventDefault(); showView('settings'); openSettings(); } }, '설정에서 넣기')))));
+            // B2: 단추는 팝업 아래 줄에 — 노트북 150% 에서도 굴리지 않고 보임
+            tab.setFoot(
+                el('button.btn', { type: 'button', onclick: guarded(() => save(false)) }, editing ? '저장' : '발급만'),
+                el('button.btn.primary', { type: 'button', onclick: guarded(() => save(true)) }, editing ? '저장하고 인쇄' : '발급하고 인쇄'));
             redraw();
         },
     });
@@ -308,7 +309,10 @@ export function openPass(p, refresh = false) {
                     p.status !== 'issued' && el('button.btn', { onclick: guarded(() => update({ status: 'issued' })) }, '↺ 발급 상태로'),
                     el('button.btn', { onclick: () => { tab.close(); openForm({ ...p }); } }, '고치기'),
                     p.status === 'issued' && el('button.btn.danger', { onclick: guarded(async () => {
-                        if (confirm('이 증의 발급을 취소할까요? (기록은 남습니다)')) await update({ status: 'cancelled' });
+                        // B2·UI 규칙 13: 되돌릴 수 있는 일이라 묻지 않고 하고, 알림에 [되돌리기]
+                        await update({ status: 'cancelled' });
+                        toast(`${KIND[p.kind]}증 발급을 취소했어요 (기록은 남음)`, 'info', 6000,
+                            { action: { label: '되돌리기', onClick: guarded(() => update({ status: 'issued' })) } });
                     }) }, '발급 취소')),
                 el('h2', '학생에게 공유'),
                 url ? el('div',

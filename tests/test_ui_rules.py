@@ -20,7 +20,7 @@ RATCHET_HEX = {"brief.css": 11, "desk.css": 82, "docwin.css": 14, "evalwb.css": 
 RATCHET_RADIUS_PX = {"desk.css": 26, "frame.css": 1, "evalwb.css": 22}      # 5px 넘는 모서리를 숫자로 직접 쓴 곳(.dock* 안쪽·평가)
 RATCHET_SMALL_FONT = {"desk.css": 3, "evalwb.css": 17}     # 13px 아래 글자(.dock* 안쪽·평가)
 RATCHET_T_XS = {"desk.css": 28}                            # 예전 이름 --t-xs (.dock* 안쪽)
-RATCHET_BROWSER_CONFIRM = 51                               # 브라우저 기본 확인 상자(B3 에서 앱 확인 창으로)
+RATCHET_BROWSER_CONFIRM = 46                               # 브라우저 기본 확인 상자(B3 에서 앱 확인 창으로)
 
 ICON_MARK = "ui-rule: 아이콘 글자"
 
@@ -152,6 +152,28 @@ class RuleKeeperTests(unittest.TestCase):
         doc = (ROOT / "docs" / "UI-RULES.md").read_text(encoding="utf-8")
         for word in ("글자 5단계", "하지 말 것", "접근성", "10가지 점검"):
             self.assertIn(word, doc)
+
+    def test_common_parts(self):
+        # B2 공통 부품: 팝업 아래 단추 줄·앱 확인 창·빈 화면/오류/불러오는 중·날짜 이동·되돌리기 알림
+        ui = (WEB / "js" / "ui.js").read_text(encoding="utf-8")
+        for name in ("askConfirm", "emptyState", "errorState", "loadingState", "stepNav", "closeModals"):
+            self.assertRegex(ui, rf"export function {name}\(", name)
+        self.assertIn("foot = null", ui)                                 # modal({ foot })
+        css = (CSS_DIR / "parts.css").read_text(encoding="utf-8")
+        for sel in (".modal-foot", ".modal.small", ".btn.danger-fill", ".empty-state", ".step-nav", ".toast-act"):
+            self.assertIn(sel, css)
+        shell = (WEB / "js" / "shell.js").read_text(encoding="utf-8")
+        self.assertIn("closeModals()", shell)                            # 메뉴를 바꾸면 팝업 닫기
+        self.assertIn("setFoot:", shell)                                 # openPopup 양식도 아래 단추 줄
+        doc = (ROOT / "docs" / "UI-RULES.md").read_text(encoding="utf-8")
+        self.assertIn("공통 부품", doc)
+
+    def test_pass_forms_use_bottom_buttons(self):
+        # 노트북 150% 에서 조퇴증·결석계 팝업 단추가 안 보이던 것 → 아래 단추 줄(tab.setFoot)
+        for name in ("passes.js", "absence.js"):
+            src = (WEB / "js" / "views" / name).read_text(encoding="utf-8")
+            self.assertIn("tab.setFoot(", src, name)
+            self.assertNotIn("pass-actions", src, name)
 
 
 if __name__ == "__main__":

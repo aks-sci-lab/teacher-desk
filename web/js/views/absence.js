@@ -1,6 +1,6 @@
 // 결석계: 작성 → 미리보기 → 인쇄 → 기록
 import { api } from '../api.js';
-import { el, clear, toast, guarded, todayIso, dayLabel, longDate, monthKey, dayHead } from '../ui.js';
+import { el, clear, toast, guarded, todayIso, dayLabel, longDate, monthKey, dayHead, askConfirm } from '../ui.js';
 import { refreshSide, on, emit, openPopup } from '../shell.js';
 import { store } from '../store.js';
 
@@ -228,11 +228,12 @@ export function openAbsenceForm(initial = {}) {
                         el('label.field', el('span', '결석 사유'), reason),
                         field('보호자 이름 (선택)', 'guardian_name'),
                         field('비고 (선택)', 'note'),
-                        el('p.hint.small', '학교에서 별도 공식 결석계를 사용한다면 그 양식으로 제출해야 합니다.'),
-                        el('div.row.pass-actions',
-                            el('button.btn.primary', { onclick: guarded(() => save(true)) }, '저장하고 인쇄'),
-                            el('button.btn', { onclick: guarded(() => save(false)) }, '저장만'))),
+                        el('p.hint.small', '학교에서 별도 공식 결석계를 사용한다면 그 양식으로 제출해야 합니다.')),
                     el('div.pass-preview', preview)));
+            // B2: 단추는 팝업 아래 줄에 — 노트북 150% 에서도 굴리지 않고 보임
+            tab.setFoot(
+                el('button.btn', { type: 'button', onclick: guarded(() => save(false)) }, '저장만'),
+                el('button.btn.primary', { type: 'button', onclick: guarded(() => save(true)) }, '저장하고 인쇄'));
             redraw();
             updateDates();
         },
@@ -246,12 +247,13 @@ export function openAbsence(a) {
             pane.append(
                 el('h1', '결석계'),
                 el('p.sub', `${a.student_number != null ? a.student_number + '번 ' : ''}${a.student_name} · ${a.start_date}~${a.end_date} · ${a.absence_type === '미정' ? '종류 미정' : a.absence_type} · ${a.serial}`),
-                isDraft(a) && el('p.draft-note', '출석부에서 결석을 체크해 만든 초안입니다. [고치기]에서 결석 종류·사유를 채워 저장하면 작성 완료가 됩니다.'),
+                ...(isDraft(a) ? [el('p.draft-note', '출석부에서 결석을 체크해 만든 초안입니다. [고치기]에서 결석 종류·사유를 채워 저장하면 작성 완료가 됩니다.')] : []),
                 el('div.row',
                     el('button.btn.primary', { onclick: guarded(() => printAbsence(a)) }, '인쇄'),
                     el('button.btn', { onclick: () => openAbsenceForm(a) }, '고치기'),
                     el('button.btn.danger', { onclick: guarded(async () => {
-                        if (!window.confirm(`이 결석계(${a.serial})를 지울까요?\n출석부의 결석 체크(${a.start_date}~${a.end_date})도 함께 풀립니다.`)) return;
+                        if (!await askConfirm({ title: '결석계 지우기', message: `이 결석계(${a.serial})를 지울까요?\n출석부의 결석 체크(${a.start_date}~${a.end_date})도 함께 풀립니다. 되돌릴 수 없어요.`,
+                            ok: '지우기', danger: true })) return;
                         await api.del(`/api/absences/${a.id}`);
                         toast('결석계를 지웠습니다');
                         tab.close();

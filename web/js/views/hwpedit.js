@@ -4,7 +4,7 @@
 // - 저장: 원본은 그대로. 업무 폴더 파일은 같은 폴더에 '이름_고침.hwp', 나머지는 '만든 문서' 에 (desk/api/hwpedit.py).
 // - 오른쪽 AI 채팅창: 고른 칸을 같이 보고 다듬기·빈칸 채우기 → [칸에 넣기] 를 눌러야 문서에 들어감 (aidock.js setDockHelper).
 import { api } from '../api.js';
-import { el, clear, toast, guarded, download, makeDraggable } from '../ui.js';
+import { el, clear, toast, guarded, download, makeDraggable, errorState } from '../ui.js';
 import { openTab, on, emit, activeTabInfo, showTabWhere } from '../shell.js';
 import { setDockHelper } from '../aidock.js';
 import * as C from '../hwp/caret.js';
@@ -343,10 +343,10 @@ class Editor {
         clear(this.desk, el('div.hwp-empty', '한글 엔진을 준비하는 중…'));
         this.load().catch(e => {
             const msg = e.message || String(e);
-            clear(this.desk, el('div.hwp-empty.err',
-                el('p', msg),
-                this.src.restored ? el('p.small.muted', '예전에 열어 두었던 파일이 옮겨졌거나 지워졌을 수 있어요.') : null,
-                this.src.restored ? el('button.btn.small', { type: 'button', onclick: () => this.tab.close() }, '이 탭 닫기') : null));
+            // B2: 오류 한 줄 + 할 일 단추 하나. 엔진·연결 문제는 [다시 시도], 옮겨진 옛 파일은 [이 탭 닫기]
+            clear(this.desk, this.src.restored
+                ? errorState(msg, () => this.tab.close(), { label: '이 탭 닫기', hint: '예전에 열어 두었던 파일이 옮겨졌거나 지워졌을 수 있어요.' })
+                : errorState(msg, () => { this.loadStarted = false; this.ensureLoaded(); }));
         });
     }
 

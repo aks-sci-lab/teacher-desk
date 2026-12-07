@@ -50,8 +50,11 @@ class AttendanceScreenTests(unittest.TestCase):
         self.assertRegex(css, r"\.att-reg\.with-detail \{[^}]*grid-template-columns")   # 표를 덮지 않고 옆에
 
     def test_pass_popup_buttons_stay_visible(self):
-        css = (WEB / "css" / "attendance.css").read_text(encoding="utf-8")
-        self.assertRegex(css, r"\.popup-pane \.pass-actions \{[^}]*position: sticky; bottom: 0")
+        # B2(2026-12-07): sticky 임시 고침 대신 팝업 아래 단추 줄(.modal-foot, 몸통만 굴림)
+        for name in ("passes.js", "absence.js"):
+            self.assertIn("tab.setFoot(", read(name), name)
+        css = (WEB / "css" / "parts.css").read_text(encoding="utf-8")
+        self.assertRegex(css, r"\.modal-foot \{[^}]*flex-shrink: 0")
 
     def test_month_follows_one_header(self):
         js = read("attendance.js")

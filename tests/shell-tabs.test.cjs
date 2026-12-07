@@ -89,7 +89,7 @@ function setup() {
         el,
         clear: (node, ...kids) => { node.children = []; node.textContent = ''; node.append(...kids); },
         api: { get: async () => [], post: async () => ({}) },
-        toast() {}, guarded: fn => fn, modal: () => ({ box: makeNode(), close() {} }),
+        toast() {}, guarded: fn => fn, modal: () => ({ box: makeNode(), close() {}, setFoot() {} }), closeModals: () => {},
         icon: () => '', logUse() {}, setUseView() {},
         EventTarget, CustomEvent,
         MutationObserver: class { observe() {} },
