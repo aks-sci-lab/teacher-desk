@@ -1351,7 +1351,7 @@ def share_apply(app, q, body):
 
 # ---- 여러 PC 이어 쓰기·구글 드라이브 (0.5.96, desk/cloudsync.py) ----
 # 읽기 전용·충돌 중에도 되는 요청: 드라이브 설정 자체, 화면 열림 신호, 설정(이 PC 의 config), 업데이트·종료
-CLOUD_OPEN = ("/api/cloud", "/api/ui", "/api/settings", "/api/update", "/api/shutdown", "/api/pick")
+CLOUD_OPEN = ("/api/cloud", "/api/ui", "/api/settings", "/api/update", "/api/whatsnew", "/api/shutdown", "/api/pick")
 
 
 def cloud_block_message(app):
@@ -1465,5 +1465,5 @@ def serve(app, open_browser=True):
 
 
 # 기능별 API (0.6.41): 위의 도우미를 다 만든 뒤에 불러야 서로 불러 쓸 수 있음
-from .api import ai as _api_ai, aichat as _api_aichat, attendance as _api_attendance, evalcloud as _api_evalcloud, evalseats as _api_evalseats, evalwb as _api_evalwb, selfeval as _api_selfeval, files as _api_files, hwpedit as _api_hwpedit, messenger as _api_messenger, mydata as _api_mydata, school as _api_school, timetable as _api_timetable, today as _api_today, xlsxedit as _api_xlsxedit  # noqa: E402,F401
+from .api import whatsnew as _api_whatsnew, ai as _api_ai, aichat as _api_aichat, attendance as _api_attendance, evalcloud as _api_evalcloud, evalseats as _api_evalseats, evalwb as _api_evalwb, selfeval as _api_selfeval, files as _api_files, hwpedit as _api_hwpedit, messenger as _api_messenger, mydata as _api_mydata, school as _api_school, timetable as _api_timetable, today as _api_today, xlsxedit as _api_xlsxedit  # noqa: E402,F401
 from .api.files import fileorg_moved  # noqa: E402,F401  (위에서 씀)
