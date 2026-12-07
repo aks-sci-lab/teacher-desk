@@ -14,6 +14,7 @@ import { runDockTask } from '../aidock.js';
 import { blockList, addBlock, editAct } from './evalwb-blocks.js';
 import { rubricTable } from './evalwb-rubric.js';
 import { openStep, runStep } from './evalwb-cloud.js';
+import { selfView } from './evalwb-selfview.js';
 import { blockCount, cloneSheet, isEmptySheet, totalPoints } from './evalwb-sheet.js';
 import { MODES, TABLET_ONLY, askMode, modeOf, paperStep } from './evalwb-mode.js';
 
@@ -370,6 +371,7 @@ export function createWorkbench({ onStep, onMode } = {}) {
         else if (evalMode() === 'paper' && (wb.step === 'open' || wb.step === 'run')) {
             clear(body, el('div.wb-scroll', paperStep(wb.step, { go: id => goStep(id), hasSrc: !!wb.cur.src, srcName: wb.cur.plan_name })));
         } else if (wb.step === 'open') clear(body, el('div.wb-scroll', openStep(wb)));
+        else if (wb.step === 'run' && evalMode() === 'self' && wb.cur.cloud_eval) clear(body, el('div.wb-scroll', selfView(wb)));   // 자기 평가서: 모아 보기
         else if (wb.step === 'run') clear(body, el('div.wb-scroll', runStep(wb)));
         preview.refresh();
         syncTask();
