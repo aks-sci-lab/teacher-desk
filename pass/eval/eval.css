@@ -94,6 +94,15 @@ button:focus-visible, input:focus-visible, textarea:focus-visible { outline: 3px
 .choice.multi .choice-mark { border-radius: 6px; }
 .choice-opt.on { border-color: var(--acc); background: var(--acc-soft); }
 .choice.multi .choice-opt.on .choice-mark { background: var(--acc); border-color: var(--acc); display: grid; place-items: center; color: #fff; font-size: 16px; line-height: 1; }
+/* 척도(자기 평가서): 문장 한 줄 + 단계 단추 한 줄. 넓은 화면에서는 문장 옆에 */
+.scale { display: flex; flex-direction: column; gap: 4px; }
+.scale-row { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.scale-row:last-child { border-bottom: 0; }
+.scale-q { font-size: 17px; }
+.scale-opts { display: grid; grid-template-columns: repeat(var(--n, 4), minmax(0, 1fr)); gap: 6px; }
+.scale-opt { min-height: 48px; padding: 6px 4px; border: 1.5px solid var(--line); border-radius: 10px; background: #fff; font: inherit; font-size: 15px; cursor: pointer; touch-action: manipulation; word-break: keep-all; }
+.scale-opt.on { border-color: var(--acc); background: var(--acc); color: #fff; font-weight: 700; }
+@media (min-width: 1000px) { .scale-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); align-items: center; } }
 .choice.multi .choice-opt.on .choice-mark::after { content: "✓"; }
 .choice-opt.on .choice-mark { border-color: var(--acc); background: radial-gradient(circle, var(--acc) 0 45%, #fff 50%); }
 

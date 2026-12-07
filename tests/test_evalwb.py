@@ -134,6 +134,21 @@ class ModeTests(unittest.TestCase):
         self.assertIn("종이 활동지", ask.call_args.args[2])
         self.assertEqual(r["sheet"]["mode"], "paper")       # AI 가 바꾸지 못함
 
+    def test_self_eval_template_scale_and_prompt(self):
+        """0.6.167 학생 자기 평가서: 기본 틀(척도 + 글쓰기), 기준표 없음, 척도 블록 정리, AI 에게 '자기 평가서' 알림."""
+        s = evalwb.self_template("과학 자기 평가")
+        self.assertEqual((s["mode"], s["rubric"]), ("self", []))
+        kinds = [it["kind"] for a in s["pages"][0]["acts"] for it in a["items"]]
+        self.assertEqual(kinds, ["scale", "lines", "lines", "lines"])
+        sc = s["pages"][0]["acts"][0]["items"][0]
+        self.assertEqual((len(sc["rows"]), sc["lv"]), (5, list(evalwb.SCALE_LEVELS)))
+        used = set()
+        it = evalwb.clean_item({"kind": "scale", "rows": "가\n나", "lv": ["예"]}, used)
+        self.assertEqual((it["rows"], it["lv"]), (["가", "나"], list(evalwb.SCALE_LEVELS)))
+        self.assertEqual(evalwb.clean_item({"kind": "scale", "lv": ["좋음", "나쁨"]}, used)["lv"], ["좋음", "나쁨"])
+        self.assertIn("자기 평가서", evalwb.build_prompt("edit", "문항 하나 더", s))
+        self.assertNotIn("rubric", evalwb.student_sheet(s, "t"))
+
     def test_attach_src(self):
         import tempfile
         with tempfile.TemporaryDirectory() as d:
@@ -185,6 +200,12 @@ class ApiTests(test_server.ServerTests):
         with patch("desk.evalwb.ask", return_value={"reply": "됨", "sheet": None, "model": "가짜"}) as ask:
             self.req("POST", "/api/evalwb/ai", {"mode": "draft", "plan_text": "문항", "eval_mode": "paper"})
         self.assertEqual(ask.call_args.args[-1], "paper")
+
+    def test_new_self_eval(self):
+        st, d = self.req("POST", "/api/evalwb", {"mode": "self"})
+        self.assertEqual((st, d["title"], d["sheet"]["mode"]), (200, "자기 평가서", "self"))
+        self.assertEqual(d["sheet"]["pages"][0]["acts"][0]["items"][0]["kind"], "scale")
+        self.assertIn("self", [x["mode"] for x in self.req("GET", "/api/evalwb")[1]["drafts"]])
 
     def test_draft_crud_ai_and_publish(self):
         st, d = self.req("POST", "/api/evalwb", {"title": "새 수행평가"})

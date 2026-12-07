@@ -7,6 +7,7 @@
 
 ## 지금 상태
 - 0.6.169(PR, 머지는 선생님 승인 뒤): AI 채팅창 답 마크다운을 글처럼(복사도 평문), '지금 문서 같이 보내기' 답 아래 [📝 문서에 넣기] → 넣을 칸 미리보기 카드 → 한 번에 넣기·되돌리기(`desk/docput.py`·`web/js/aidock-docput.js`·`web/js/aidock-md.js`·`web/js/hwp/docput.js`, `DESIGN.md` 'AI 답을 한글 문서 칸에 바로 넣기'). `aidock.js` 화면 글 부분은 `aidock-screen.js` 로 나눔.
+- 0.6.167(PR, 머지는 선생님 승인 뒤 — `pass/` 가 바뀌므로 **평가가 열린 시간엔 머지 금지**): 학생 자기 평가서 1단계 — 새로 만들기 팝업 📝 카드, 척도 블록, 기본 틀(`DESIGN.md` '학생 자기 평가서'). 다음 PR: 반 칩(한 서식 여러 반)·③ 모아 보기·AI 요약·엑셀.
 - 0.6.166(PR, 머지는 선생님 승인 뒤): 답장 때 관리함에서 원래 쪽지 찾기를 넓히고, 못 찾으면 쓰기 칸 아래 [✉ 새 쪽지로 보내기] 단추(`DESIGN.md` '답장 원래 쪽지 찾기'). 학교 PC 확인은 `PC-CHECKS.md`.
 - 0.6.164(PR, 머지는 선생님 승인 뒤): 출결 한 화면 — 하위 메뉴·왼쪽 목록 칸 없음, 요약 칩→팝업, 날짜별/합계, 칸 누르면 옆 칸·오른쪽 클릭 메뉴(`attendance.js`·`attregister.js`·`attreport.js`·`web/css/attendance.css`, `DESIGN.md` '출결 한 화면'). 다음: 시간표·일정 합치기.
 - 0.6.163(PR, 머지는 선생님 승인 뒤): 앱 메뉴를 왼쪽 세로 칸으로(`web/css/leftmenu.css`·`web/js/leftmenu.js`, `DESIGN.md` '왼쪽 세로 메뉴'). 하위 메뉴는 `registerView` 의 `subs()`·`openSub()` 로 메뉴 아래 펼침(지금 학급 3개). 다음: 출결 한 화면 → 시간표·일정 합치기(남은 왼쪽 목록 칸 없애기), 평가 3개는 V1 에서.
