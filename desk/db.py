@@ -300,6 +300,44 @@ CREATE TABLE IF NOT EXISTS eval_class (
     PRIMARY KEY (draft_id, eval_id)
 );
 
+-- V1(평가 홈): 과목 → 학기 평가계획서 → 영역 줄. '내 담당' 영역만 평가(eval_draft.area_id)가 됨 (desk/evalplan.py)
+CREATE TABLE IF NOT EXISTS eval_subject (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL,               -- 과목 이름(예: 통합과학1)
+    grade TEXT NOT NULL DEFAULT '',   -- 학년(예: 1학년)
+    classes TEXT NOT NULL DEFAULT '', -- 이 과목을 듣는 반 전체(예: 1~10반)
+    teachers TEXT NOT NULL DEFAULT '',-- 공동 교사 이름(쉼표)
+    sort REAL NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS eval_plan (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    subject_id INTEGER NOT NULL,
+    year INTEGER NOT NULL,            -- 학년도
+    term INTEGER NOT NULL,            -- 학기 1·2
+    status TEXT NOT NULL DEFAULT 'draft',   -- draft(작성 중) · done(결재 끝)
+    note TEXT NOT NULL DEFAULT '',    -- 유의점(결시생 처리 등)
+    updated_at TEXT NOT NULL,
+    UNIQUE (subject_id, year, term)
+);
+
+CREATE TABLE IF NOT EXISTS eval_area (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    plan_id INTEGER NOT NULL,
+    kind TEXT NOT NULL,               -- written(지필) · perf(수행)
+    label TEXT NOT NULL DEFAULT '',   -- 짧은 이름(예: 지필 1차, 수행 A)
+    title TEXT NOT NULL DEFAULT '',   -- 내용(예: 1학기 중간고사, 산과 염기 탐구 보고서)
+    ratio REAL NOT NULL DEFAULT 0,    -- 반영 비율(%)
+    when_text TEXT NOT NULL DEFAULT '',  -- 시기(예: 4/28, 5월 2주)
+    method TEXT NOT NULL DEFAULT '',  -- 방법(예: 선택형 20·서술형 5)
+    owner TEXT NOT NULL DEFAULT 'me', -- me(내가 다) · split(나눔) · other(공동 교사만)
+    my_classes TEXT NOT NULL DEFAULT '',  -- 내 몫 반(예: 1~5반, 비우면 과목 반 전체)
+    my_items TEXT NOT NULL DEFAULT '',    -- 내 몫 문항·영역(예: 1~13번)
+    teacher TEXT NOT NULL DEFAULT '', -- 남은 몫을 맡은 공동 교사
+    sort REAL NOT NULL DEFAULT 0
+);
+
 CREATE TABLE IF NOT EXISTS eval_question (
     eval_id TEXT NOT NULL,
     code TEXT NOT NULL,
@@ -374,6 +412,10 @@ class DB:
         if seat_cols and "serial" not in seat_cols:   # 0.6.158 수행평가 D4: 명렬 일련번호·더 준 AI 질문
             self.conn.execute("ALTER TABLE eval_seat ADD COLUMN serial INTEGER")
             self.conn.execute("ALTER TABLE eval_seat ADD COLUMN ai_extra INTEGER DEFAULT 0")
+        draft_cols = {r[1] for r in self.conn.execute("PRAGMA table_info(eval_draft)")}
+        if draft_cols and "area_id" not in draft_cols:   # V1 평가 홈: 평가 → 계획서 영역 줄·과목
+            self.conn.execute("ALTER TABLE eval_draft ADD COLUMN area_id INTEGER")
+            self.conn.execute("ALTER TABLE eval_draft ADD COLUMN subject_id INTEGER")
 
     def refresh_schema(self):
         """자료를 통째로 바꾼 뒤(드라이브에서 받기, 0.5.96): 예전 버전 자료면 새 표·칸을 더함."""

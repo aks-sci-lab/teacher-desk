@@ -245,11 +245,11 @@ def _mode_of(text):
 
 def _row(r):
     return {"id": r["id"], "title": r["title"], "plan_name": r["plan_name"], "eval_id": r["eval_id"], "updated_at": r["updated_at"],
-            "mode": _mode_of(r["sheet"])}
+            "mode": _mode_of(r["sheet"]), "area_id": r.get("area_id"), "subject_id": r.get("subject_id")}
 
 
 def list_drafts(db):
-    return [_row(r) for r in db.query("SELECT id, title, plan_name, eval_id, updated_at, sheet FROM eval_draft ORDER BY updated_at DESC, id DESC")]
+    return [_row(r) for r in db.query("SELECT id, title, plan_name, eval_id, updated_at, sheet, area_id, subject_id FROM eval_draft ORDER BY updated_at DESC, id DESC")]
 
 
 def get_draft(db, did):
@@ -271,14 +271,14 @@ def self_template(title):
     ]}]})
 
 
-def create_draft(db, title, sheet=None, mode=None, plan_name=""):
+def create_draft(db, title, sheet=None, mode=None, plan_name="", area_id=None, subject_id=None):
     title = _s(title, 80) or ("자기 평가서" if mode == "self" else "새 수행평가")
     s = clean_sheet(sheet) if sheet else self_template(title) if mode == "self" else blank_sheet(title)
     if mode is not None:
         s["mode"] = clean_mode(mode)
     s["title"] = s["title"] or title
-    did = db.execute("INSERT INTO eval_draft (title, sheet, plan_name, updated_at) VALUES (?,?,?,?)",
-                     (title, json.dumps(s, ensure_ascii=False), _s(plan_name, 160), _now()))
+    did = db.execute("INSERT INTO eval_draft (title, sheet, plan_name, updated_at, area_id, subject_id) VALUES (?,?,?,?,?,?)",
+                     (title, json.dumps(s, ensure_ascii=False), _s(plan_name, 160), _now(), area_id, subject_id))
     return get_draft(db, did)
 
 

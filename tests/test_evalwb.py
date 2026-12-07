@@ -259,3 +259,128 @@ class ApiTests(test_server.ServerTests):
 
 if __name__ == "__main__":
     unittest.main()
+
+    def test_eval_home_plan_api(self):
+        st, s = self.req("POST", "/api/evalplan/subject", {"name": "물리학", "grade": "2학년", "classes": "1~3반"})
+        self.assertEqual(st, 200)
+        self.assertEqual(self.req("POST", "/api/evalplan/subject", {"name": ""})[0], 400)
+        st, h = self.req("GET", f"/api/evalhome?subject={s['id']}&year=2027&term=1")
+        self.assertEqual((st, h["subject"]["name"], h["areas"]), (200, "물리학", []))
+        pid = h["plan"]["id"]
+        st, a = self.req("POST", f"/api/evalplan/plan/{pid}/area", {"kind": "perf", "label": "수행 A", "title": "운동 실험", "ratio": 40})
+        self.assertEqual((st, a["ratio"]), (200, 40))
+        self.assertEqual(self.req("POST", f"/api/evalplan/plan/{pid}/area", {"kind": "nope"})[0], 400)
+        self.assertEqual(self.req("PUT", f"/api/evalplan/plan/{pid}", {"status": "done", "note": "결시생은 인정점"})[1]["status"], "done")
+        st, d = self.req("POST", "/api/evalwb", {"title": "운동 실험", "mode": "tablet", "area_id": a["id"]})
+        self.assertEqual((st, d["area_id"], d["subject_id"]), (200, a["id"], s["id"]))
+        self.assertEqual(self.req("POST", "/api/evalwb", {"area_id": 99999})[0], 400)
+        h = self.req("GET", f"/api/evalhome?subject={s['id']}&year=2027&term=1")[1]
+        self.assertEqual(h["areas"][0]["drafts"][0]["id"], d["id"])
+        st, d2 = self.req("POST", "/api/evalwb", {"title": "옛 평가"})
+        self.assertEqual(self.req("PUT", f"/api/evalwb/{d2['id']}/link", {"area_id": a["id"]})[0], 200)
+        self.assertEqual(self.req("PUT", f"/api/evalplan/area/{a['id']}", {"ratio": 100})[1]["ratio"], 100)
+        self.assertEqual(self.req("POST", f"/api/evalplan/plan/{pid}/order", {"ids": [a["id"]]})[0], 200)
+        self.assertEqual(self.req("POST", f"/api/evalplan/plan/{pid}/order", {"ids": [1, 2, 3]})[0], 400)
+        self.assertEqual(self.req("DELETE", f"/api/evalplan/area/{a['id']}")[0], 200)
+        self.assertEqual(self.req("DELETE", f"/api/evalplan/subject/{s['id']}")[0], 200)
+        loose = {x["id"] for x in self.req("GET", "/api/evalhome")[1]["loose"]}
+        self.assertTrue({d["id"], d2["id"]} <= loose)              # 평가는 지우지 않음
+        self.assertEqual(self.req("GET", "/api/evalhome?subject=x")[0], 400)
+
+
+class PlanTests(unittest.TestCase):
+    """V1 평가 홈: 과목 → 학기 계획서 → 영역 줄, 내 담당만 평가, 옛 평가 잇기 (desk/evalplan.py)."""
+
+    def setUp(self):
+        import tempfile
+        from pathlib import Path
+        from desk.db import DB
+        self.tmp = tempfile.TemporaryDirectory()
+        self.db = DB(Path(self.tmp.name) / "desk.db")
+
+    def tearDown(self):
+        self.db.close()
+        self.tmp.cleanup()
+
+    def test_term_and_classes(self):
+        from datetime import date
+        from desk import evalplan
+        self.assertEqual(evalplan.current_term(date(2026, 12, 7)), (2026, 2))
+        self.assertEqual(evalplan.current_term(date(2027, 2, 1)), (2026, 2))
+        self.assertEqual(evalplan.current_term(date(2027, 3, 2)), (2027, 1))
+        self.assertEqual(evalplan.parse_classes("1~5반, 7반"), [1, 2, 3, 4, 5, 7])
+        self.assertEqual(evalplan.parse_classes("6-10반"), [6, 7, 8, 9, 10])
+        self.assertEqual(evalplan.parse_classes(""), [])
+
+    def test_plan_areas_checks_and_cards(self):
+        from desk import evalplan
+        from desk.evalplan import PlanError
+        old = evalwb.create_draft(self.db, "옛 평가")                       # V1 전 평가 = 어디에도 안 붙음
+        s = evalplan.save_subject(self.db, None, {"name": "통합과학1", "grade": "1학년", "classes": "1~10반", "teachers": "강이든"})
+        h = evalplan.home(self.db, None, 2027, 1)
+        self.assertEqual(h["subject"]["id"], s["id"])
+        self.assertEqual([d["id"] for d in h["loose"]], [old["id"]])
+        pid = h["plan"]["id"]
+        self.assertIn("영역 줄이 없어요", h["checks"][0])
+        evalplan.add_starter(self.db, pid)
+        with self.assertRaises(PlanError):
+            evalplan.add_starter(self.db, pid)
+        rows = evalplan.areas(self.db, pid)
+        self.assertEqual([r["ratio"] for r in rows], [30, 30, 20, 20])
+        evalplan.save_area(self.db, rows[1]["id"], {"owner": "other", "teacher": "강이든", "when_text": "7/6"})
+        evalplan.save_area(self.db, rows[2]["id"], {"owner": "split", "my_classes": "1~5반", "teacher": "강이든", "ratio": 25})
+        with self.assertRaises(PlanError):
+            evalplan.save_area(self.db, rows[0]["id"], {"owner": "hack"})
+        h = evalplan.home(self.db, s["id"], 2027, 1)
+        self.assertTrue(any("105%" in c for c in h["checks"]))
+        self.assertTrue(any("유의점" in c for c in h["checks"]))
+        self.assertEqual(h["areas"][2]["target"], 5)                        # 내 몫 반 수
+        self.assertEqual(h["areas"][3]["target"], 10)                       # 내가 다 = 과목 반 전체
+        # 영역 줄에서 평가 만들기 → 그 줄·과목에 붙음, 4단계 상태
+        d = evalwb.create_draft(self.db, "탐구 보고서", None, "tablet", "", rows[2]["id"], s["id"])
+        h = evalplan.home(self.db, s["id"], 2027, 1)
+        card = h["areas"][2]["drafts"][0]
+        self.assertEqual(card["id"], d["id"])
+        self.assertEqual([x["id"] for x in card["steps"]], ["plan", "build", "run", "grade"])
+        self.assertEqual(card["now"], "plan")
+        evalwb.save_draft(self.db, d["id"], sheet=SHEET)
+        card = evalplan.home(self.db, s["id"], 2027, 1)["areas"][2]["drafts"][0]
+        self.assertEqual((card["steps"][0]["state"], card["now"]), ("done", "build"))
+        # 다른 학기에는 안 보이고, 옛 평가는 과목에 붙이면 '계획서에 안 붙은' 에서 빠짐
+        self.assertEqual(evalplan.home(self.db, s["id"], 2027, 2)["extra"], [])
+        evalplan.link_draft(self.db, old["id"], None, s["id"])
+        h = evalplan.home(self.db, s["id"], 2027, 1)
+        self.assertEqual((h["loose"], [x["id"] for x in h["extra"]]), ([], [old["id"]]))
+        # 줄을 지워도 평가는 남음, 과목을 지우면 평가는 다시 '안 붙은' 으로
+        evalplan.delete_area(self.db, rows[2]["id"])
+        self.assertEqual(evalwb.get_draft(self.db, d["id"])["area_id"], None)
+        evalplan.delete_subject(self.db, s["id"])
+        self.assertEqual(sorted(x["id"] for x in evalplan.home(self.db)["loose"]), sorted([old["id"], d["id"]]))
+
+    def test_self_and_paper_stages(self):
+        from desk import evalplan
+        d = evalwb.create_draft(self.db, "자기 평가서", None, "self")
+        r = self.db.one("SELECT * FROM eval_draft WHERE id = ?", (d["id"],))
+        st = evalplan.stages(self.db, r)
+        self.assertEqual([x["state"] for x in st["steps"]][0], "none")
+        self.assertEqual((st["now"], st["next"]), ("build", "문항 고치기"))
+        p = evalwb.create_draft(self.db, "종이", SHEET, "paper")
+        st = evalplan.stages(self.db, self.db.one("SELECT * FROM eval_draft WHERE id = ?", (p["id"],)))
+        self.assertEqual(st["now"], "run")
+
+    def test_old_db_gets_link_columns(self):
+        import sqlite3
+        import tempfile
+        from pathlib import Path
+        from desk.db import DB
+        with tempfile.TemporaryDirectory() as t:
+            path = Path(t) / "old.db"
+            c = sqlite3.connect(str(path))
+            c.execute("CREATE TABLE eval_draft (id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL, sheet TEXT NOT NULL, "
+                      "plan_name TEXT NOT NULL DEFAULT '', eval_id TEXT, updated_at TEXT NOT NULL)")
+            c.execute("INSERT INTO eval_draft (title, sheet, updated_at) VALUES ('옛', '{}', '2026-12-01 10:00:00')")
+            c.commit()
+            c.close()
+            db = DB(path)
+            self.assertEqual(evalwb.list_drafts(db)[0]["area_id"], None)
+            db.close()
