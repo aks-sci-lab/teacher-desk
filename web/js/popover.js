@@ -1,5 +1,5 @@
 // 단추 옆에 뜨는 작은 창 (0.6.181, 선생님 2026-12-07 "좀 더 간소화시켜" — 화면을 바꾸지 않고 그 자리에서 고르기)
-// openPopover(단추, { title, body, width }) → { close() }. 바깥 클릭·Esc·창 크기 바뀜이면 닫히고,
+// openPopover(단추, { title, body, width, keepIn: ['#dw-layer'] }) → { close() }. 바깥 클릭·Esc·창 크기 바뀜이면 닫히고,
 // 화면 밖으로 나가지 않게 단추 아래(자리가 없으면 위)에 붙습니다.
 import { el } from './ui.js';
 
@@ -15,7 +15,11 @@ export function closePopover() {
     window.removeEventListener('resize', closePopover);
     onClose?.();
 }
-const onAway = e => { if (current && !current.box.contains(e.target) && !current.anchor?.contains(e.target)) closePopover(); };
+const onAway = e => {
+    if (!current || current.box.contains(e.target) || current.anchor?.contains(e.target)) return;
+    if (current.keepIn?.some(sel => e.target.closest?.(sel))) return;   // 예: 옆에 띄운 미리 보기 문서 창 안을 눌러도 닫히지 않게
+    closePopover();
+};
 const onKey = e => {
     if (e.key !== 'Escape' || !current) return;
     e.stopPropagation();
@@ -24,12 +28,12 @@ const onKey = e => {
     back?.focus?.();
 };
 
-export function openPopover(anchor, { title = '', body = null, width = 360, onClose } = {}) {
+export function openPopover(anchor, { title = '', body = null, width = 360, onClose, keepIn = null } = {}) {
     closePopover();
     const box = el('div.pop-card', { role: 'dialog', 'aria-label': title || '고르기', style: `width: ${width}px` },
         title ? el('h4.pop-title', title) : null, body);
     document.body.append(box);
-    current = { box, anchor, onClose };
+    current = { box, anchor, onClose, keepIn };
     place(box, anchor);
     document.addEventListener('mousedown', onAway, true);
     document.addEventListener('keydown', onKey, true);
