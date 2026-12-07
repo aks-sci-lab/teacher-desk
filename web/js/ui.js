@@ -39,8 +39,14 @@ export function clear(node, ...children) {
     return node;
 }
 
-export function toast(message, type = 'info', ms = 3500) {
+// toast(글, 'info'|'error', 보이는 시간, { action: { label: '되돌리기', onClick } }) — 되돌릴 수 있는 일은 묻지 않고 하고 여기에 [되돌리기](UI 규칙 13)
+export function toast(message, type = 'info', ms = 3500, { action = null } = {}) {
     const t = el('div.toast', message);
+    if (action?.label) {
+        t.classList.add('has-action');
+        t.append(el('button.toast-act', { type: 'button', onclick: () => { t.remove(); action.onClick?.(); } }, action.label));
+        ms = Math.max(ms, 6000);   // 단추를 누를 시간
+    }
     if (type === 'error') {
         t.classList.add('error');
         logUse('toast', message);   // 사용 기록: 화면에 뜬 오류 알림 (이름은 서버가 가림)
@@ -262,40 +268,132 @@ export function makeDraggable(box, handle, opts = {}) {
     };
 }
 
-// 팝업 창: modal({ title, body, actions }) → { close, box }. Esc·바깥을 누르면 닫힘, 머리줄로 끌어 옮기기 가능
+// 열린 팝업 목록 (B2, 2026-12-07): 맨 위 팝업만 Esc 를 받고, 메뉴를 바꾸면 closeModals() 로 닫음
+const openModals = [];
+export const modalCount = () => openModals.length;
+
+// 메뉴를 바꿀 때 열린 팝업 닫기 (UI 규칙 3). 입력 중인 팝업(dirty)과 keep 팝업은 남겨 둠 — 쓰던 글을 잃지 않게
+export function closeModals({ keepDirty = true } = {}) {
+    for (const m of [...openModals].reverse()) {
+        if (m.keep || (keepDirty && m.isDirty())) continue;
+        m.close();
+    }
+}
+
+// 팝업 창: modal({ title, body, actions, foot }) → { close, box, setFoot }. Esc·바깥을 누르면 닫힘, 머리줄로 끌어 옮기기 가능
+// actions: 머리 오른쪽 작은 단추(예전 방식). foot: 아래 단추 줄 — 내용이 길어도 늘 보임(UI 규칙 3, 주 단추는 오른쪽 끝)
 // backdropClose: 바깥(어두운 곳)을 누르면 닫기 — 입력 중인 양식은 false (잘못 눌러 쓴 내용을 잃지 않게)
-export function modal({ title, body, actions = [], wide = false, onClose, backdropClose = true }) {
+// size: 'small'(확인 창) · 'wide' / keep: 메뉴를 바꿔도 닫지 않음
+export function modal({ title, body, actions = [], foot = null, wide = false, size = '', onClose, backdropClose = true, keep = false }) {
     const prev = document.activeElement;
     let drag = null;
+    let closed = false;
     const close = () => {
+        if (closed) return;
+        closed = true;
         drag?.destroy();
         back.remove();
+        const i = openModals.indexOf(entry);
+        if (i >= 0) openModals.splice(i, 1);
         document.removeEventListener('keydown', onKey);
         onClose?.();
         prev?.focus?.();
     };
-    // 입력 보호 (0.5.68): 사용자가 직접 입력·선택을 바꾼 팝업은 Esc·✕·바깥으로 닫을 때 한 번 확인.
+    // 입력 보호 (0.5.68): 사용자가 직접 입력·선택을 바꾼 팝업은 Esc·✕·바깥으로 닫을 때 한 번 확인(B2: 앱 확인 창).
     // 저장 뒤 프로그램이 부르는 close() 와 입력 없는 조회 팝업은 그대로. 입력 내용은 어디에도 저장하지 않음
     let dirty = false;
-    const requestClose = () => {
-        if (dirty && !window.confirm('입력한 내용이 있습니다. 저장하지 않고 닫을까요?\n(닫으면 입력한 내용이 사라집니다)')) return;
+    let asking = false;
+    const requestClose = async () => {
+        if (asking) return;
+        if (dirty) {
+            asking = true;
+            const ok = await askConfirm({ title: '입력한 내용이 있어요', message: '저장하지 않고 닫으면 입력한 내용이 사라집니다.',
+                ok: '저장 안 하고 닫기', cancel: '계속 쓰기', danger: true });
+            asking = false;
+            if (!ok) return;
+        }
         close();
     };
-    const onKey = e => { if (e.key === 'Escape') requestClose(); };
+    const onKey = e => {
+        if (e.key !== 'Escape' || openModals[openModals.length - 1] !== entry) return;   // 맨 위 팝업만
+        e.stopPropagation?.();
+        requestClose();
+    };
     const head = el('header.modal-head', el('h2', title), el('div.modal-actions', actions,
-        el('button.icon-btn', { title: '닫기 (Esc)', onclick: () => requestClose() }, '✕')));
-    const box = el('div.modal', { role: 'dialog', ariaModal: 'true', tabIndex: -1, className: `modal${wide ? ' wide' : ''}` },
+        el('button.icon-btn', { title: '닫기 (Esc)', 'aria-label': '닫기', onclick: () => requestClose() }, '✕')));
+    const footEl = el('footer.modal-foot');
+    const setFoot = (...nodes) => {
+        clear(footEl, ...nodes);
+        footEl.hidden = !footEl.children.length;
+    };
+    const cls = ['modal', wide || size === 'wide' ? 'wide' : '', size === 'small' ? 'small' : ''].filter(Boolean).join(' ');
+    const box = el('div.modal', { role: 'dialog', ariaModal: 'true', tabIndex: -1, className: cls },
         head,
-        el('div.modal-body', body));
+        el('div.modal-body', body),
+        footEl);
+    setFoot(foot);
     drag = makeDraggable(box, head);
     const back = el('div.modal-back', { onclick: e => { if (backdropClose && e.target === back) requestClose(); } }, box);
     const markDirty = e => { if (e.isTrusted && /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) dirty = true; };
     box.addEventListener('input', markDirty);
     box.addEventListener('change', markDirty);
+    const entry = { close, keep, isDirty: () => dirty, box };
+    openModals.push(entry);
     document.body.append(back);
     document.addEventListener('keydown', onKey);
     box.focus();
-    return { close, box };
+    return { close, box, setFoot };
+}
+
+// 앱 확인 창 (B2, 2026-12-07) — 브라우저 기본 confirm 대신. await askConfirm({...}) → true(하기) / false(그만두기·Esc·✕)
+// ok: 하는 일 이름 그대로('지우기', '발급 취소'), danger: 되돌릴 수 없는 일이면 빨간 단추. Enter = ok 단추(처음 초점)
+export function askConfirm({ title = '확인', message = '', ok = '확인', cancel = '취소', danger = false } = {}) {
+    return new Promise(resolve => {
+        let answered = false;
+        let m = null;
+        const done = v => {
+            if (answered) return;
+            answered = true;
+            m?.close();
+            resolve(v);
+        };
+        const okBtn = el(`button.btn.${danger ? 'danger-fill' : 'primary'}`, { type: 'button', onclick: () => done(true) }, ok);
+        const lines = String(message || '').split('\n').filter(Boolean);
+        m = modal({
+            title, size: 'small', backdropClose: true,
+            body: lines.length ? el('div.modal-pad.confirm-body', lines.map(t => el('p', t))) : null,
+            foot: [el('button.btn', { type: 'button', onclick: () => done(false) }, cancel), okBtn],
+            onClose: () => { if (!answered) { answered = true; resolve(false); } },
+        });
+        okBtn.focus();
+    });
+}
+
+// 빈 화면 (B2, UI 규칙 11): 한 줄 설명 + 다음 할 일 단추 하나. emptyState('아직 조퇴증이 없어요', { label: '+ 조퇴증', onClick })
+export function emptyState(text, { label = '', onClick = null, hint = '' } = {}) {
+    return el('div.empty-state', el('p', text), hint ? el('p.empty-hint', hint) : null,
+        label && onClick ? el('button.btn', { type: 'button', onclick: onClick }, label) : null);
+}
+
+// 오류 한 줄 + [다시 시도] (B2). retry 가 없으면 단추 없이 글만
+export function errorState(message, retry = null, { label = '다시 시도', hint = '' } = {}) {
+    return el('div.empty-state.err', { role: 'alert' }, el('p', `! ${message}`), hint ? el('p.empty-hint', hint) : null,
+        retry ? el('button.btn', { type: 'button', onclick: retry }, label) : null);
+}
+
+// 불러오는 중 한 줄 (B2)
+export function loadingState(text = '불러오는 중…') {
+    return el('div.empty-state.loading', { role: 'status' }, el('span.spin', { 'aria-hidden': 'true' }), el('p', text));
+}
+
+// 날짜 이동 한 모양 (B2): ◀ [이름] ▶ [오늘로]. 달·주·날 모두 이 부품으로(출결 머리 줄 모양)
+// stepNav({ label: '2026년 12월', onStep: d => …(-1|1), onToday, atToday, todayLabel: '이번 달', prevTitle: '전달', nextTitle: '다음 달' })
+export function stepNav({ label, onStep, onToday = null, atToday = true, todayLabel = '오늘', prevTitle = '앞으로', nextTitle = '다음으로' }) {
+    return el('div.step-nav',
+        el('button.icon-btn', { type: 'button', title: prevTitle, 'aria-label': prevTitle, onclick: () => onStep(-1) }, '◀'),
+        el('b', label),
+        el('button.icon-btn', { type: 'button', title: nextTitle, 'aria-label': nextTitle, onclick: () => onStep(1) }, '▶'),
+        !atToday && onToday ? el('button.chip', { type: 'button', onclick: onToday }, todayLabel) : null);
 }
 
 export function debounce(fn, ms = 300) {

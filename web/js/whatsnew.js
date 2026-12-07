@@ -15,5 +15,6 @@ export async function maybeShowWhatsNew() {
             r.more ? el('p.small.muted', `이 밖에 ${r.more}가지가 더 바뀌었어요.`) : null,
             el('div.whatsnew-foot', el('button.btn.primary', { type: 'button', onclick: () => m.close() }, '확인'))),
         onClose: done,
+        keep: true,   // 메뉴를 바꿔도 닫지 않음 — 읽기 전에 사라지면 '봤음'으로 남아서
     });
 }

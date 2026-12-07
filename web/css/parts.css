@@ -1,0 +1,56 @@
+/* 공통 부품 (디자인 계획 B2, 2026-12-07) — 팝업 아래 단추 줄·앱 확인 창·빈 화면/오류/불러오는 중·날짜 이동·되돌리기 알림
+   쓰는 법은 docs/UI-RULES.md '공통 부품'. 값은 tokens.css 기준값만 씁니다. */
+
+/* 팝업 아래 단추 줄: 내용이 길어 굴려도 늘 보임(.modal 이 세로 flex, 몸통만 굴림). 주 단추는 오른쪽 끝 */
+.modal-foot {
+    flex-shrink: 0;
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--sp-2);
+    padding: var(--sp-3) var(--sp-5);
+    border-top: 1px solid var(--line);
+    background: var(--surface);
+    border-radius: 0 0 var(--r-lg) var(--r-lg);
+}
+.modal-foot[hidden] { display: none; }
+.modal-foot .foot-left { margin-right: auto; display: flex; gap: var(--sp-2); align-items: center; }   /* 왼쪽에 둘 보조 단추·글 */
+.modal-foot .hint { color: var(--muted); font-size: var(--t-sm); }
+
+/* 앱 확인 창: 작은 팝업 */
+.modal.small { width: min(440px, 100%); }
+.confirm-body p { margin: 0 0 var(--sp-2); line-height: 1.55; }
+.confirm-body p:first-child { font-size: var(--t-md); }
+.confirm-body p + p { color: var(--muted); font-size: var(--t-sm); }
+
+/* 위험한 일의 주 단추(빨간 채움) — 확인 창의 '지우기'·'발급 취소' */
+.btn.danger-fill { background: var(--danger); border-color: var(--danger); color: var(--accent-ink); font-weight: 600; }
+.btn.danger-fill:hover { filter: brightness(1.08); color: var(--accent-ink); }
+
+/* 빈 화면·오류·불러오는 중: 한 줄 설명 + 다음 할 일 단추 하나 (UI 규칙 11) */
+.empty-state {
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--sp-2);
+    padding: var(--sp-6) var(--sp-4);
+    text-align: center; color: var(--muted);
+}
+.empty-state p { margin: 0; font-size: var(--t-md); }
+.empty-state .empty-hint { font-size: var(--t-sm); }
+.empty-state.err p:first-child { color: var(--danger); font-weight: 600; }
+.empty-state.loading { flex-direction: row; }
+.empty-state .spin {
+    width: 16px; height: 16px; border-radius: var(--r-pill);
+    border: 2px solid var(--line-strong); border-top-color: var(--accent);
+    animation: parts-spin .8s linear infinite;
+}
+@keyframes parts-spin { to { transform: rotate(360deg); } }
+
+/* 날짜 이동 한 모양: ◀ 이름 ▶ [오늘로] */
+.step-nav { display: inline-flex; align-items: center; gap: var(--sp-1); }
+.step-nav b { font-size: var(--t-lg); min-width: 7.5em; text-align: center; }
+
+/* 알림의 [되돌리기] 단추 — 알림은 팝업(어두운 바탕 z-index 60)보다 위에 떠야 팝업 안에서 한 일도 되돌릴 수 있음 */
+#toasts { z-index: 80; }
+.toast.has-action { display: flex; align-items: center; gap: var(--sp-3); }
+.toast-act {
+    flex-shrink: 0; min-height: var(--btn-h-sm); padding: 0 var(--sp-3);
+    border: 0; border-radius: var(--r-sm); background: transparent;
+    color: var(--accent-soft); font: inherit; font-weight: 700; cursor: pointer; text-decoration: underline;
+}
+.toast-act:hover, .toast-act:focus-visible { background: color-mix(in srgb, var(--surface) 18%, transparent); }
