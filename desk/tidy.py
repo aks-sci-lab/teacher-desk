@@ -35,6 +35,8 @@ MAX_LIST = 20000                  # 폴더를 훑을 때 최대 파일 수 (이�
 SIM_CHARS = 20000                 # 내용 비교는 앞쪽 이만큼만
 SIM_PICK = 0.8                    # 이보다 비슷하면 기본으로 고름
 SUMMARY_TTL = 60                  # 정리 도우미 첫 화면 숫자는 1분 동안 다시 쓰기
+# 사진·캡처는 이름이 비슷해도 서로 다른 그림이라 '같은 문서의 판' 으로 묶지 않음(내용이 똑같은 것만 아래 해시 묶음에서)
+IMAGE_EXT = (".png", ".jpg", ".jpeg", ".gif", ".bmp", ".webp", ".heic", ".tif", ".tiff")
 SKIP_EXT = (".tmp", ".crdownload", ".part", ".download", ".partial", ".lnk", ".ini")
 
 AUTO_META_DIRS = "fileorg_auto_dirs"       # 자동 정리에 넣을 하위 폴더 (업무 폴더 기준 상대 경로 목록)
@@ -384,7 +386,7 @@ def find_versions(db, root, sub="", files=None):
     for rel, size, mtime in files:
         stem, ext = _split(rel)
         b = base_name(stem)
-        if b:
+        if b and ext.lower() not in IMAGE_EXT:
             by_key.setdefault((_dir(rel), b, ext), []).append((rel, size, mtime))
     groups = [v for v in by_key.values() if len(v) >= 2]
     used = {rel for g in groups for rel, _, _ in g}
@@ -424,7 +426,8 @@ def find_versions(db, root, sub="", files=None):
         if len(rels) < 2:
             continue
         # 남길 것: '받은 파일'·맨 위가 아닌 분류된 곳에 있는 것 먼저, 그다음 최근에 고친 것
-        rels.sort(key=lambda r: (INBOX_DIR in r.split("/")[:-1] or "/" not in r, -stat[r][1]))
+        # (1)·사본 같은 판 표시가 붙은 이름은 뒤로(원래 이름을 남김)
+        rels.sort(key=lambda r: (INBOX_DIR in r.split("/")[:-1] or "/" not in r, base_name(_split(r)[0]) != re.sub(r"\s+", "", _split(r)[0]).lower(), -stat[r][1]))
         keep = rels[0]
         out.append({"kind": "same", "title": _split(keep)[0], "dir": _dir(keep), "sim": 1.0, "selected": True, "why": "",
                     "files": [{"path": r, "name": _name(r), "size": stat[r][0], "mtime": stat[r][1], "keep": r == keep}
