@@ -50,7 +50,7 @@ class WinAttachUI(WinUI):
             found = self.managers()
             if found:
                 self.hide_manager(found[0])   # 0.6.166 선생님 "백그라운드가 아니라 실제로 창을 또 호출" → 바로 화면 밖으로
-                time.sleep(0.8)
+                time.sleep(0.4)   # 0.6.179 0.8 → 0.4 (목록은 show_inbox 가 다 찰 때까지 따로 기다림)
                 self.opened_manager = found[0]
                 return found[0]
         raise SendError("쿨메신저 메시지관리함이 열리지 않았습니다.")
@@ -67,18 +67,19 @@ class WinAttachUI(WinUI):
         except Exception:   # 옮기지 못해도 하던 일은 그대로 (창이 보일 뿐)
             pass
 
-    def restore_manager(self, manager):
-        """화면 밖으로 옮겨 둔 관리함을 제자리로. 옮긴 적 없으면 아무것도 안 함."""
+    def restore_manager(self, manager, behind=False):
+        """화면 밖으로 옮겨 둔 관리함을 제자리로. 옮긴 적 없으면 아무것도 안 함.
+        behind: 닫기 직전처럼 선생님이 볼 일이 없으면 다른 창들 뒤로 (0.6.179 선생님 "쿨메신저 창도 앞으로 표시되고")."""
         home, self._home = self._home, None
         if home and home[0] == manager:
             try:
-                winui.move_to(manager, home[1], home[2])
+                (winui.move_behind if behind else winui.move_to)(manager, home[1], home[2])
             except Exception:
                 pass
 
     def close_manager(self, manager):
         """빈 목록으로 열린 메시지관리함을 닫음 (쓰는 글이 없는 창이라 닫아도 잃는 것 없음). 닫혔으면 True."""
-        self.restore_manager(manager)
+        self.restore_manager(manager, behind=True)
         winui.close_window(manager)
         return self._wait_gone(manager, 3)
 
@@ -87,7 +88,7 @@ class WinAttachUI(WinUI):
             raise SendError("메시지관리함의 [받은메시지]를 누르지 못했습니다.")
         lv = winui.item(manager, self.ids["list"])
         end = time.monotonic() + LIST_WAIT   # 목록이 다 채워질 때까지: 줄 수가 0.5초 동안 그대로면 (0.6.110, 학교 PC 1000줄)
-        time.sleep(1.0)
+        time.sleep(0.5)   # 0.6.179 1.0 → 0.5 (그 뒤 줄 수가 0.5초 그대로인지 보므로 덜 기다려도 됨)
         last = -1
         while time.monotonic() < end:
             n = winui.list_count(lv)
