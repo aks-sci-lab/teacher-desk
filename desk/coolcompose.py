@@ -307,6 +307,11 @@ def fill(draft, ui=None, send=False, log=None, via="메신저", full=False):
     if not _lock.acquire(blocking=False):
         raise Busy("다른 쪽지를 보내는 중입니다. 끝나면 다시 보내 주세요.")
     manager, notes, compose = None, [], None
+    started, marks = time.monotonic(), []   # 0.6.179 어디서 오래 걸리는지 기록 (내용 없이 초만)
+
+    def mark(step):
+        marks.append(f"{step} {time.monotonic() - started:.1f}")
+
     try:
         ui.require()
         ui.wake()
@@ -323,6 +328,8 @@ def fill(draft, ui=None, send=False, log=None, via="메신저", full=False):
                 raise SendError("쿨메신저에 열려 있던 쪽지 창을 닫지 못했습니다. 그 창을 닫은 뒤 다시 보내 주세요.")
         if ui.compose_windows():
             raise SendError("쿨메신저에 열려 있던 쪽지 창을 닫지 못했습니다. 그 창을 닫은 뒤 다시 보내 주세요.")
+        mark("준비")
+        focus = getattr(ui, "foreground", lambda: None)()   # 쓰기 창이 입력 자리를 가져가면 돌려줄 창
         names, rest = [], []
         if draft.reply_to:   # people 이 있으면 첫 사람 = 원래 보낸 분 (회신이 안 열리면 그 사람에게 새 쪽지)
             try:
@@ -345,6 +352,8 @@ def fill(draft, ui=None, send=False, log=None, via="메신저", full=False):
             compose = ui.open_compose(main, targets[0][0], targets[0][1])
             names, rest = [draft.people[0]["name"]], draft.people[1:] + list(draft.more)
         ui.check_compose(compose)
+        getattr(ui, "hide_compose", lambda c, f=None: False)(compose, focus)   # 0.6.179 화면 밖에서 채움
+        mark("창 열기")
         if title and not ui.set_title(compose, title):   # 제목 먼저 (도중에 멈춰도 어떤 쪽지 창인지 보이게)
             raise SendError("제목을 넣지 못해 보내지 않았습니다. PC 의 쪽지 창을 확인해 주세요.", left_open=True)
         for person in rest:   # 둘째 사람부터 (학교 PC 확인 전)
@@ -359,6 +368,7 @@ def fill(draft, ui=None, send=False, log=None, via="메신저", full=False):
                                 left_open=True)
 
         check_recipients()
+        mark("받는 사람")
         try:
             if body and not ui.paste_body(compose, body):
                 raise SendError("내용을 넣지 못해 보내지 않았습니다. PC 의 쪽지 창을 확인해 주세요.", left_open=True)
@@ -369,9 +379,12 @@ def fill(draft, ui=None, send=False, log=None, via="메신저", full=False):
             closed = ui.close_compose(compose)
             raise Locked(LOCKED_TEXT if closed else LOCKED_TEXT + " (열었던 쪽지 창은 PC 에 남아 있습니다.)",
                          left_open=not closed)
+        mark("본문")
         attached = _attach_all(ui, compose, draft.files, notes)
         check_recipients()
+        mark("첨부")
         if not send:
+            getattr(ui, "restore_compose", lambda c: False)(compose)   # 선생님이 보고 [보내기]를 누를 창 → 제자리에 보이게
             if log:
                 log(f"쿨메신저 쪽지 창을 채웠습니다 ({via}, 받는 사람 {len(names)}명·첨부 {attached}개, [보내기]는 선생님이)")
             return {"window": compose, "sent": False, "attached": attached, "people": len(names), "notes": notes,
@@ -384,8 +397,10 @@ def fill(draft, ui=None, send=False, log=None, via="메신저", full=False):
         if not ui.press_send(compose):
             raise SendError("[보내기]를 누르지 못했거나 창이 닫히지 않았습니다. PC 의 쪽지 창을 확인해 주세요.",
                             left_open=True)
+        mark("보내기")
         if log:
-            log(f"쿨메신저 쪽지를 보냈습니다 ({via}에서 확인함, 받는 사람 {len(names)}명·첨부 {attached}개)")
+            log(f"쿨메신저 쪽지를 보냈습니다 ({via}에서 확인함, 받는 사람 {len(names)}명·첨부 {attached}개, "
+                f"걸린 초: {', '.join(marks)})")
         return {"window": None, "sent": True, "attached": attached, "people": len(names), "notes": notes,
                 "message": "✅ 쿨메신저로 보냈습니다."}
     except SendError as e:
@@ -396,8 +411,13 @@ def fill(draft, ui=None, send=False, log=None, via="메신저", full=False):
                 e.left_open = not ui.close_compose(compose)
             except Exception:
                 pass
+        if compose is not None and getattr(e, "left_open", False):   # 선생님이 확인할 창 → 화면 밖이면 제자리에 보이게
+            try:
+                getattr(ui, "restore_compose", lambda c: False)(compose)
+            except Exception:
+                pass
         if log:
-            log(f"쿨메신저 쪽지 {'보내기' if send else '창 채우기'} 멈춤: {e}", "warn")
+            log(f"쿨메신저 쪽지 {'보내기' if send else '창 채우기'} 멈춤: {e} (걸린 초: {', '.join(marks) or '0'})", "warn")
         raise
     except winui.Unsupported as e:
         raise SendError(str(e))

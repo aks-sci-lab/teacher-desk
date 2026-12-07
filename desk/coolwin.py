@@ -48,6 +48,7 @@ ID_MANAGER_OPEN = _BASE["manager_open"]    # 메인 창: 메시지관리함 열�
 ID_LIST, ID_INBOX, ID_SAVE_ALL = _BASE["list"], _BASE["inbox"], _BASE["save_all"]   # 관리함: 목록 3195, 받은메시지 4337, 모든파일 저장 3320
 BODY_CLASS = coolprofile.KNOWN[coolprofile.BASELINE]["body_class"]
 OPEN_WAIT, CLOSE_WAIT, BODY_WAIT = 6.0, 10.0, 4.0
+HIDE_COMPOSE = {"on": True}   # 0.6.179 쓰기 창을 화면 밖에서 채우기 (화면 밖에서 본문이 안 들어가면 앱을 다시 켤 때까지 끔)
 WAKE_IDLE, WAKE_SETTLE = 30.0, 2.0   # 본문 넣기 전: PC 를 이만큼(초) 안 만졌으면 모니터를 깨우고 이만큼 기다림 (0.6.134)
 TITLE_LIMIT, BODY_LIMIT = 100, 4000
 REPLY_PREFIX = "RE: "
@@ -305,6 +306,52 @@ class WinUI:
             return None
         return [P_FILE_CHIP.sub("", t or "").strip() for t, y in self._chips(compose) if y > top]
 
+    # 0.6.179 선생님 "여전히 느려 쿨메신저 창도 앞으로 표시되고": 이 앱이 연 쓰기 창도 관리함처럼 화면 밖에서 채움
+    # (제목·받는 사람·첨부·[보내기]는 창 신호라 자리와 상관없음). 본문이 화면 밖에서 안 들어가면 제자리로 되돌려 한 번 더 하고,
+    # 앱을 다시 켤 때까지는 숨기지 않음(HIDE_COMPOSE). 쿨메신저가 창 자리를 기억할 수 있어 [보내기]·닫기 전엔 제자리(다른 창 뒤)로.
+    _compose_home = None
+
+    def hide_compose(self, compose, before_focus=None):
+        """쓰기 창을 화면 밖으로 옮기고, 그 창이 입력 자리를 가져갔으면 쓰던 창(before_focus)으로 돌려줌. 옮겼으면 True."""
+        if not HIDE_COMPOSE["on"]:
+            return False
+        try:
+            left, top, _, _ = winui.rect(compose)
+            if not winui.move_to(compose, *winui.off_screen_spot(compose)):
+                return False
+            self._compose_home = (compose, left, top)
+            if before_focus:
+                winui.give_focus_back(before_focus, compose)
+            return True
+        except Exception:   # 옮기지 못해도 하던 일은 그대로 (창이 보일 뿐)
+            return False
+
+    def foreground(self):
+        """지금 입력 자리를 가진 창 (쓰기 창이 가져가면 돌려줄 곳)."""
+        try:
+            return winui.foreground() if winui.IS_WINDOWS else None
+        except Exception:
+            return None
+
+    def compose_hidden(self, compose):
+        return bool(self._compose_home and self._compose_home[0] == compose)
+
+    def restore_compose(self, compose, behind=False):
+        """화면 밖 쓰기 창을 제자리로. behind 면 다른 창들 뒤로(보내기·닫기 직전), 아니면 맨 위에 보이게(선생님이 볼 창).
+        옮긴 적 없으면 아무것도 안 함."""
+        home, self._compose_home = self._compose_home, None
+        if not home or home[0] != compose:
+            return False
+        try:
+            if behind:
+                winui.move_behind(compose, home[1], home[2])
+            else:
+                winui.move_to(compose, home[1], home[2])
+                winui.show_on_top(compose)
+        except Exception:
+            pass
+        return True
+
     def set_title(self, compose, title):
         edit = winui.item(compose, self.ids["title"])
         return bool(edit) and winui.set_text(edit, title)
@@ -328,6 +375,10 @@ class WinUI:
         if winui.idle_seconds() >= WAKE_IDLE:
             self.wake_display()
         got = self._type_body(compose, target, body)
+        if got == "none" and self.compose_hidden(compose):   # 0.6.179 화면 밖에서는 안 들어감 → 제자리에서 한 번 더, 이번 실행은 숨기지 않음
+            HIDE_COMPOSE["on"] = False
+            self.restore_compose(compose, behind=True)
+            got = self._type_body(compose, target, body)
         if got == "none":
             self.wake_display()
             got = self._type_body(compose, target, body)
@@ -340,7 +391,12 @@ class WinUI:
 
     def _type_body(self, compose, target, body):
         """커서 넣기 → 글자 신호 → 다 들어갈 때까지 다시 읽음. 'ok' 다 들어감, 'none' 하나도 안 들어감, 'part' 일부만."""
-        if not winui.web_focus(target, wait=6.0):
+        hidden = self.compose_hidden(compose)
+        if hidden and not winui.web_focus(target, wait=3.0):   # 0.6.179 화면 밖에서 자리를 못 잡음 → 제자리로 (이번 실행은 숨기지 않음)
+            HIDE_COMPOSE["on"] = False
+            self.restore_compose(compose, behind=True)
+            hidden = False
+        if not hidden and not winui.web_focus(target, wait=6.0):
             # 다른 창에 다 가려진 쪽지 창은 크롬이 본문 정보를 만들지 않는 것으로 보임(학교 PC 2026-12-04) → 보이게만 올리고 다시
             winui.show_on_top(compose)
             if not winui.web_focus(target, wait=14.0):
@@ -390,6 +446,7 @@ class WinUI:
         누르기 바로 전에 진짜 쓰기 창인지 다시 봄(아니면 누르지 않음). 확인 창이 떠도 그 글이 '닫으시겠'일 때만 [확인]."""
         if not self.is_compose(compose) or self.compose_busy(compose):
             return False
+        self.restore_compose(compose, behind=True)   # 0.6.179 화면 밖 자리를 쿨메신저가 기억하지 않게 (다른 창 뒤로)
         before = set(winui.top_windows(EXE))
         if not self._press(compose, self.ids["close"]):
             return False
@@ -405,7 +462,8 @@ class WinUI:
         return False
 
     def press_send(self, compose):
-        """[보내기] 눌림 신호 → 창이 닫히면 보낸 것."""
+        """[보내기] 눌림 신호 → 창이 닫히면 보낸 것. 0.6.179 화면 밖에 둔 창은 누르기 전 제자리(다른 창 뒤)로."""
+        self.restore_compose(compose, behind=True)
         return self._press(compose, self.ids["send"]) and self._wait_gone(compose, CLOSE_WAIT)
 
 
