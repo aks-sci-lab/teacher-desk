@@ -1,6 +1,6 @@
 // 상태 표시줄(위쪽 오른쪽 작은 글자들)과 하단 패널 '기록' (0.6.136 shell.js 가 600줄을 넘어 따로 뺌, 동작은 그대로)
 import { api } from './api.js';
-import { el } from './ui.js';
+import { el, whenLabel } from './ui.js';
 
 const $ = id => document.getElementById(id);
 
@@ -13,7 +13,7 @@ export async function pollLogs() {
         const stick = box.scrollTop + box.clientHeight >= box.scrollHeight - 4;
         for (const r of rows) {
             lastLog = Math.max(lastLog, r.id);
-            box.append(el('div', { className: `l ${r.level}` }, el('time', r.at.slice(5, 16)), r.message));
+            box.append(el('div', { className: `l ${r.level}` }, el('time', whenLabel(r.at)), r.message));
         }
         while (box.children.length > 300) box.firstChild.remove();
         if (stick) box.scrollTop = box.scrollHeight;

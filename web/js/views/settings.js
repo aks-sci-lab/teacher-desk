@@ -3,7 +3,7 @@
 // 설정 키 이름·config.json 형식은 예전 그대로입니다 (새 키는 설정 도우미 상태 setup_wizard 하나).
 import { api } from '../api.js';
 import { icon } from '../icons.js';
-import { el, clear, toast, guarded, download } from '../ui.js';
+import { el, clear, toast, guarded, download, askConfirm } from '../ui.js';
 import { registerView, openTab, findTab, on, menuList, setMenuOn, setMenusHidden, moveMenuStep, setMenuLabel, resetMenus } from '../shell.js';
 import { toggleLayoutMode } from '../layoutmode.js';
 import { store, loadState, saveSettings } from '../store.js';
@@ -312,7 +312,7 @@ function gcalBox() {
         toast(msg, c.push?.ok === false || c.import?.ok === false ? 'error' : 'info', 7000);
     }) }, '연결 확인');
     const makeScript = guarded(async () => {
-        if (g?.key_set && !confirm('비밀 키를 새로 만들면 이미 배포한 스크립트는 더 이상 쓸 수 없습니다. 새 스크립트를 붙여 넣고 "새 버전"으로 다시 배포해야 합니다. 새로 만들까요?')) return;
+        if (g?.key_set && !(await askConfirm('비밀 키를 새로 만들면 이미 배포한 스크립트는 더 이상 쓸 수 없습니다. 새 스크립트를 붙여 넣고 "새 버전"으로 다시 배포해야 합니다. 새로 만들까요?', { title: '비밀 키 새로 만들기', ok: '새로 만들기', danger: true }))) return;
         const r = await api.post('/api/gcal', { action: 'script' });
         draw(r);
         const ta = el('textarea.gcal-script', { readonly: true, onclick: e => e.target.select() }, r.script);
@@ -586,7 +586,7 @@ function coolPowerBox() {
     });
     show();
     const tryNow = action => guarded(async ev => {
-        if (action === 'stop' && !window.confirm('쿨메신저를 지금 끕니다 (쿨메신저 [종료]와 같은 방법). 쪽지 쓰기 창이 열려 있으면 끄지 않습니다. 계속할까요?')) return;
+        if (action === 'stop' && !(await askConfirm('쿨메신저를 지금 끕니다 (쿨메신저 [종료]와 같은 방법). 쪽지 쓰기 창이 열려 있으면 끄지 않습니다. 계속할까요?', { title: '쿨메신저 끄기', ok: '끄기' }))) return;
         const btn = ev.currentTarget;
         btn.disabled = true;
         clear(state, action === 'start' ? '켜는 중… (20초쯤)' : '끄는 중… (1분까지 기다림)');
@@ -899,7 +899,7 @@ const GROUPS = [
                     el('div.field', el('span', '프로그램 종료'),
                         el('span.hint', '브라우저를 닫아도 수집·텔레그램은 뒤에서 계속 동작합니다. 완전히 끄려면 [프로그램 종료].')),
                     el('div.row', el('button.btn.small.danger', { type: 'button', onclick: guarded(async () => {
-                        if (!window.confirm('업무 데스크를 종료할까요? 자동 수집·텔레그램·수업 알림도 멈춥니다.')) return;
+                        if (!(await askConfirm('업무 데스크를 종료할까요? 자동 수집·텔레그램·수업 알림도 멈춥니다.', { title: '업무 데스크 종료', ok: '종료', danger: true }))) return;
                         await api.post('/api/shutdown', {});
                         toast('업무 데스크를 종료했습니다. 다시 쓰려면 start-desk.bat을 실행하세요.');
                     }) }, '프로그램 종료')))),

@@ -2,7 +2,7 @@
 // 확장 프로그램이 보낸 나이스(또는 가짜 연습 화면)의 입력 칸 구조(값 없음)에 값을 정해
 // [🧪 연습 (위치만 확인)](값 안 바꿈) 또는 [나이스에 채우기]를 실행. 저장·제출 단추는 절대 누르지 않음.
 import { api } from '../api.js';
-import { el, clear, guarded, toast } from '../ui.js';
+import { el, clear, guarded, toast, askConfirm } from '../ui.js';
 import { registerView, openTab } from '../shell.js';
 
 let selected = null;                 // 고른 양식 id
@@ -92,7 +92,7 @@ function formBox(form, tab) {
         el('div.row', el('h3', { style: 'margin: 0' }, form.practice ? `🧪 ${form.title} (연습)` : form.title), el('span.spacer'),
             el('span.small.muted', `${form.host}${form.frame_path} · 구조 받은 때 ${form.captured_at}`),
             el('button.btn.small.danger', { onclick: guarded(async () => {
-                if (!confirm('이 양식을 지울까요? (화면에서 구조를 다시 보내면 다시 생깁니다)')) return;
+                if (!(await askConfirm('이 양식을 지울까요? (화면에서 구조를 다시 보내면 다시 생깁니다)', { title: '양식 지우기', ok: '지우기', danger: true }))) return;
                 await api.del(`/api/neis-fill/forms/${form.id}`);
                 selected = null;
                 tab.rerender();

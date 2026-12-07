@@ -69,3 +69,18 @@
 .lbl-btns .dock-pin { opacity: 1; filter: none; }
 .lbl-btns .dock-pin:not(.on) { filter: grayscale(1); }
 .lbl-btns .dock-pin.on::after { color: var(--accent); }
+/* 교실 화면(투표 전체 화면 덮개) 위에서도 앱 확인 창이 보이게 */
+body:has(.cl-cast) .modal-back { z-index: 1001; }
+
+/* 출처 칩 한 모양 (디자인 B3, UI 규칙 10): srcBadge(source). 이름은 ui.js SOURCE_NAMES, 색만 출처마다 */
+.src-chip {
+    --sc: var(--muted);
+    flex: none; display: inline-block; padding: 0 var(--sp-1); border: 1px solid color-mix(in srgb, var(--sc) 35%, var(--surface));
+    border-radius: var(--r-sm); background: var(--surface); color: var(--sc);
+    font-size: var(--t-sm); font-weight: 700; line-height: 1.55; white-space: nowrap; vertical-align: 1px;
+}
+.src-chip.src-cool { --sc: var(--accent); }
+.src-chip.src-cool_sent { --sc: var(--accent); background: var(--surface-2); }
+.src-chip.src-edufine { --sc: var(--c-meeting); }
+.src-chip.src-telegram { --sc: var(--ok); }
+.src-chip.src-school { --sc: var(--c-school); }

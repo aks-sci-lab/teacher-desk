@@ -421,7 +421,7 @@ function renderWeek(pane, tab) {
                 info.me != null && el('label.field.tt-me-field', el('span', "나 (오늘 내 수업·텔레그램·교체 후보 기준)"), meSel),
                 importBox(() => tab.rerender()),
                 el('button.btn.small.danger', { onclick: guarded(async () => {
-                    if (!confirm('불러온 시간표와 교체 기록을 지울까요?')) return;
+                    if (!(await askConfirm('불러온 시간표와 교체 기록을 지울까요?', { title: '시간표 지우기', ok: '지우기', danger: true }))) return;
                     await api.del('/api/timetable');
                     info = null;
                     picked = null;
