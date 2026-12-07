@@ -380,6 +380,9 @@ def fill(draft, ui=None, send=False, log=None, via="메신저", full=False):
             raise Locked(LOCKED_TEXT if closed else LOCKED_TEXT + " (열었던 쪽지 창은 PC 에 남아 있습니다.)",
                          left_open=not closed)
         mark("본문")
+        inner = getattr(ui, "body_steps", None)
+        if body and isinstance(inner, list) and inner:   # 0.6.185 본문 안 단계 (자리 잡기·신호·확인)
+            marks[-1] += f" ({'·'.join(inner)})"
         attached = _attach_all(ui, compose, draft.files, notes)
         check_recipients()
         mark("첨부")
