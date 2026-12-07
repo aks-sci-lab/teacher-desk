@@ -4,6 +4,9 @@
 - 화면이 이미 열려 있으면 새로 열지 않고 그 창을 앞으로 가져옵니다 (윈도우). 못 찾으면 새로 엽니다.
 - 열려 있는 화면은 서버가 압니다: 화면이 몇 초마다 보내는 신호(X-Desk-Client)로 확인하고, 창이 닫힐 때 알려 줍니다.
 - 그래도 두 화면이 열리면 나중에 연 화면이 이기고, 먼저 열린 화면에는 안내가 덮입니다 (화면 쪽 web/js/singleton.js).
+- 웹 게시 H4: 설정 '웹 화면으로 열기'(ui_web, 기본 켬)이면 도우미의 /open 으로 열어 공식 웹 주소의 같은 판 화면을 씀.
+  그 판 화면이 웹에 없거나 인터넷이 안 되면(3초 안에 답 없음) 지금처럼 PC 화면. 처음 한 번은 PC 화면의 칸 크기 등
+  브라우저 저장값을 웹 화면으로 넘겨주고 감(?to-web=1 → /api/ui/handoff, 이 PC 안에서만).
 """
 
 import json
@@ -17,10 +20,15 @@ import urllib.request
 import webbrowser
 from pathlib import Path
 
+from . import webhost
+
 WINDOW_TITLE = "교사 업무 데스크"   # web/index.html 의 <title> 과 같아야 앞으로 가져올 수 있음
 # 창을 가려 두면 브라우저가 신호를 1분에 한 번으로 줄이므로 넉넉히 (창이 닫힐 때는 바로 알려 줌)
 ALIVE_SECONDS = 180
 CLIENT_ID_RE = re.compile(r"^[A-Za-z0-9-]{8,64}$")
+WEB_CHECK_SECONDS = 3            # 웹 화면이 있는지 이만큼만 기다리고, 답이 없으면 PC 화면
+MOVED_MARK = "web-moved"         # 이 파일이 있으면 PC 화면 저장값을 이미 웹 화면으로 넘겨준 것
+HANDOFF_MAX = 1_000_000          # 넘겨줄 저장값 전체 크기 상한 (글자 수)
 
 
 class UiTracker:
@@ -55,6 +63,40 @@ class UiTracker:
             if self.active not in self.seen:
                 self.active = None
             return {"open": bool(self.seen), "active": self.active, "count": len(self.seen)}
+
+
+class Handoff:
+    """PC 화면 → 웹 화면으로 한 번 넘겨줄 브라우저 저장값(칸 크기·보기 방식 등). 메모리에만, 한 번 꺼내면 지움."""
+
+    def __init__(self, clock=time.monotonic):
+        self.clock = clock
+        self.lock = threading.Lock()
+        self.items, self.at = None, 0.0
+
+    @staticmethod
+    def clean(items):
+        out, size = {}, 0
+        if not isinstance(items, dict):
+            return out
+        for k, v in items.items():
+            if not (isinstance(k, str) and isinstance(v, str)) or not 0 < len(k) <= 200 or k.startswith("desk.link."):
+                continue
+            size += len(k) + len(v)
+            if size > HANDOFF_MAX:
+                break
+            out[k] = v
+        return out
+
+    def put(self, items):
+        with self.lock:
+            self.items, self.at = self.clean(items), self.clock()
+            return len(self.items)
+
+    def take(self):
+        with self.lock:
+            items = self.items if self.items is not None and self.clock() - self.at < 600 else None   # 10분 안에만
+            self.items = None
+            return items or {}
 
 
 # ---------------------------------------------------------------- 전용 창
@@ -138,15 +180,43 @@ def app_command(exe, url, profile):
             "--no-default-browser-check", *LIGHT_FLAGS, "--window-size=1380,880"]
 
 
-def open_ui(port, data_dir, app_window=True):
+def web_ready(timeout=WEB_CHECK_SECONDS, urlopen=urllib.request.urlopen):
+    """공식 웹 주소에 이 판 화면이 올라가 있고 인터넷이 되는지 (학생 정보 없이 화면 파일 하나만 물어봄)."""
+    url = f"{webhost.OFFICIAL_ORIGIN}{webhost.hosted_path()}js/boot.js"
+    req = urllib.request.Request(url, method="HEAD", headers={"User-Agent": "teacher-desk"})
+    try:
+        with urlopen(req, timeout=timeout) as r:
+            return 200 <= getattr(r, "status", 200) < 300
+    except (OSError, ValueError):
+        return False
+
+
+def start_url(port, mark_dir, web=False, ready=web_ready):
+    """화면을 열 주소. 웹 화면이면 도우미의 /open(처음 한 번은 PC 화면을 거쳐 저장값 넘겨주기), 아니면 PC 화면."""
+    base = f"http://127.0.0.1:{port}"
+    if not web or not ready():
+        return base + "/"
+    mark = Path(mark_dir) / MOVED_MARK
+    if mark.exists():
+        return base + webhost.OPEN_PATH
+    try:
+        mark.parent.mkdir(parents=True, exist_ok=True)
+        mark.write_text("PC 화면 저장값을 웹 화면으로 넘겨줌 (웹 게시 H4)\n", encoding="utf-8")
+    except OSError:
+        return base + webhost.OPEN_PATH
+    return base + "/?to-web=1"
+
+
+def open_ui(port, data_dir, app_window=True, web=False, ready=web_ready):
     """업무 데스크 화면을 새로 엶. 'window'(전용 창) 또는 'tab'(기본 브라우저 새 탭)을 돌려줌."""
-    url = f"http://127.0.0.1:{port}/"
     exe = find_browser() if app_window else None
+    url = None
     if exe:
         profile = profile_dir(exe, data_dir)
         if not is_edge(exe) and not profile.exists():   # 크롬 전용 창을 처음 열 때 엣지 쪽 자료를 가져옴
             carry_web_storage(Path(data_dir) / "app-window", profile)
         profile.mkdir(parents=True, exist_ok=True)
+        url = start_url(port, profile, web, ready)
         flags = 0
         if os.name == "nt":
             flags = subprocess.CREATE_NEW_PROCESS_GROUP | getattr(subprocess, "DETACHED_PROCESS", 0)
@@ -156,7 +226,7 @@ def open_ui(port, data_dir, app_window=True):
             return "window"
         except OSError:
             pass   # 못 열면 기본 브라우저로
-    webbrowser.open(url)
+    webbrowser.open(url or start_url(port, data_dir, web, ready))
     return "tab"
 
 
@@ -215,7 +285,7 @@ def fetch_ui_state(port):
         return None
 
 
-def show_ui(port, data_dir, app_window=True, *, fetch=fetch_ui_state, focus=focus_window, opener=open_ui,
+def show_ui(port, data_dir, app_window=True, web=False, *, fetch=fetch_ui_state, focus=focus_window, opener=open_ui,
             is_windows=os.name == "nt"):
     """켜져 있는 업무 데스크의 화면을 보여 줌. 'focused'(열려 있는 창을 앞으로) · 'already-open'(개발용: 이미 열려 있음) ·
     'window'/'tab'(새로 열었음)."""
@@ -226,4 +296,4 @@ def show_ui(port, data_dir, app_window=True, *, fetch=fetch_ui_state, focus=focu
         if not is_windows:
             return "already-open"
         # 열려 있다는 신호는 있는데 창을 못 찾으면(브라우저가 갑자기 꺼진 경우 등) 새로 엶
-    return opener(port, data_dir, app_window)
+    return opener(port, data_dir, app_window, web)

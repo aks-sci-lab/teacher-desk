@@ -816,6 +816,10 @@
 - 웹 주소(사이트 이름)는 `desk/webhost.py` 의 `SITE` **한 곳**: 배포 설정 `dist/firebase.json` 은 `tools/build_web.py` 가 거기서 만들고, 배포 확인·시험도 거기서 읽음(저장소에 firebase.json 을 따로 두지 않음).
 - 웹 머리글(`build_web.HEADERS`): 데스크 화면 CSP 와 같되 `connect-src`·`frame-src` 에 `http://127.0.0.1:*`(도우미·채점 앱), 인라인 스크립트 없음, `base-uri 'none'`·`form-action 'none'`·`frame-ancestors 'self'`(미리보기 칸), `Referrer-Policy: no-referrer`, `Cache-Control: no-cache`(ETag 로 다시 확인 — 같은 판을 다시 올려도 바로 바뀜), robots 막음. 서비스 워커는 안 씀(인터넷이 끊기면 H4 의 'PC 화면으로'가 대신, 캐시 꼬임 위험만 큼). PR 미리 보기 채널도 안 씀(Origin 예외를 늘려야 해서).
 - 자동 배포(`.github/workflows/web.yml`): main 머지(web·pass·판 번호·배포 파일이 바뀔 때)마다 만들고 올린 뒤 `versions.json` 판이 바뀌었는지 확인. 구글 열쇠 파일을 저장소에 두지 않음 — GitHub OIDC → Workload Identity Federation(풀 `github`, 공급자 `teacher-desk`, 조건 `aks-sci-lab/teacher-desk` 저장소의 `refs/heads/main` 만) → 서비스 계정 `desk-web-deploy`(Firebase Hosting 권한만) 빌려 씀. 처음 한 번 사이트·계정 만들기는 선생님 구글 로그인으로.
+- 만든 것(2026-12-07 23:47, 선생님 구글 로그인 코드 한 번, 바로 취소): 사이트 `ssaem-easy`(프로젝트 td-eval-90696), 서비스 계정 `desk-web-deploy` 는 `roles/firebasehosting.admin` 하나만(이것만으로 배포 됨 확인), Workload Identity 풀 `github`/공급자 `teacher-desk`(조건 `assertion.repository=='aks-sci-lab/teacher-desk' && assertion.ref=='refs/heads/main'`). 열쇠 파일은 없음(확인용 일회 열쇠는 쓰고 바로 지움).
+- H4 켜는 길(`desk/window.py`): 설정 `ui_web`(기본 켬, ⚙ 일반 '화면을 웹에서 받기')이면 화면을 열 때 먼저 웹에 **이 판** 화면 파일(`/v/<판>/js/boot.js`)이 있는지 3초 안에 HEAD 로 물어봄(학생 정보 없음) → 있으면 전용 창을 도우미의 `/open` 으로 열어 웹 화면, 없거나 인터넷이 안 되면 지금처럼 PC 화면. 그래서 학교 인터넷이 끊겨도 업무 데스크는 열림. 서비스 워커 대신 이것.
+- 처음 한 번 넘겨주기: 주소가 바뀌면 브라우저 저장소(localStorage: 칸 크기·보기 방식·열어 둔 한글 문서 등)가 따로라서, 처음 웹으로 열 때는 PC 화면 `/?to-web=1` 을 거침 → 그 화면이 저장값을 도우미 `/api/ui/handoff` 에 맡기고(메모리에만, 10분, 연결 열쇠 `desk.link.*` 빼고 1MB 까지) `/open` 으로 → 웹 화면이 시작하며 한 번 꺼내 아직 없는 것만 채움. 이 PC 밖으로 안 나감. 넘겨줬다는 표시는 전용 창 설정 폴더의 `web-moved` 파일(새 탭으로 열면 data 폴더).
+- `teacherdesk://` 로 꺼진 도우미 켜기는 하지 않음: 웹 화면은 도우미가 여는 전용 창에서만 쓰므로, 도우미가 꺼져 있으면 창도 없음(즐겨찾기로 연 경우는 '꺼져 있어요' 안내가 3초마다 다시 봄).
 
 ## 공문 폴더 스스로 맞추기 (선생님 2026-12-07 "폴더 자동 정렬시 공문 폴더와 일치화")
 - 왜: 학교 PC 설정의 에듀파인 공문 폴더가 옮겨진 옛 경로(바탕화면 '2026 … 업무\공문 모음')를 가리켜 수집마다 '폴더를 찾을 수 없습니다'. 업무 폴더는 이미 '천상고 업무'이고 0.6.114 부터 공문은 그 안 '에듀파인 받은 공문'에서 자동 분류된다.

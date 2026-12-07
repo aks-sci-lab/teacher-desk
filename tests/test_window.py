@@ -4,7 +4,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from desk import updater, window
+from desk import VERSION, updater, webhost, window
 from tests import test_server
 
 CID_A = "aaaaaaaa-1111-4222-8333-444444444444"
@@ -163,6 +163,63 @@ class OpenTests(unittest.TestCase):
                 web.assert_called_once()
 
 
+class WebScreenTests(unittest.TestCase):
+    """웹 게시 H4: 설정이 켜져 있고 웹에 같은 판 화면이 있으면 도우미 /open 으로, 아니면 PC 화면."""
+
+    def test_start_url_web_pc_and_first_handoff(self):
+        with tempfile.TemporaryDirectory() as d:
+            self.assertEqual(window.start_url(8770, d, web=False, ready=lambda: True), "http://127.0.0.1:8770/")
+            self.assertEqual(window.start_url(8770, d, web=True, ready=lambda: False), "http://127.0.0.1:8770/")
+            self.assertFalse((Path(d) / window.MOVED_MARK).exists())        # PC 화면으로 열면 넘겨주기 표시 안 함
+            # 처음 한 번은 PC 화면을 거쳐 저장값을 넘겨주고, 그다음부터는 바로 /open
+            self.assertEqual(window.start_url(8770, d, web=True, ready=lambda: True), "http://127.0.0.1:8770/?to-web=1")
+            self.assertTrue((Path(d) / window.MOVED_MARK).is_file())
+            self.assertEqual(window.start_url(8770, d, web=True, ready=lambda: True), "http://127.0.0.1:8770/open")
+
+    def test_open_ui_uses_web_address_in_app_window(self):
+        with tempfile.TemporaryDirectory() as data:
+            with patch.object(window, "find_browser", return_value="/b/chrome"), \
+                 patch.object(window.subprocess, "Popen") as popen, patch.object(window.webbrowser, "open") as web:
+                (Path(data) / "app-window-chrome").mkdir()
+                (Path(data) / "app-window-chrome" / window.MOVED_MARK).write_text("x", encoding="utf-8")
+                self.assertEqual(window.open_ui(8770, data, True, web=True, ready=lambda: True), "window")
+                self.assertIn("--app=http://127.0.0.1:8770/open", popen.call_args[0][0])
+                self.assertEqual(window.open_ui(8770, data, True, web=True, ready=lambda: False), "window")
+                self.assertIn("--app=http://127.0.0.1:8770/", popen.call_args[0][0])        # 웹이 안 되면 PC 화면
+                self.assertEqual(window.open_ui(8770, data, False, web=True, ready=lambda: True), "tab")
+                web.assert_called_once_with("http://127.0.0.1:8770/?to-web=1")             # 새 탭은 data 폴더에 표시
+
+    def test_web_ready_asks_only_for_this_version_screen_file(self):
+        seen = []
+
+        class Resp:
+            status = 200
+            def __enter__(self): return self
+            def __exit__(self, *a): return False
+
+        def fake(req, timeout):
+            seen.append((req.full_url, req.get_method(), timeout))
+            return Resp()
+        self.assertTrue(window.web_ready(urlopen=fake))
+        url, method, timeout = seen[0]
+        self.assertEqual(url, f"{webhost.OFFICIAL_ORIGIN}/v/{VERSION}/js/boot.js")
+        self.assertEqual((method, timeout), ("HEAD", window.WEB_CHECK_SECONDS))
+
+        def down(req, timeout):
+            raise OSError("인터넷 끊김")
+        self.assertFalse(window.web_ready(urlopen=down))
+
+    def test_handoff_once_within_limits(self):
+        clock = [0.0]
+        h = window.Handoff(clock=lambda: clock[0])
+        n = h.put({"desk.cal.mode": "week", "desk.link.port": "8770", "": "x", "num": 1, "big": "x" * 2_000_000})
+        self.assertEqual(n, 1)                                               # 연결 열쇠·이상한 값·너무 큰 값은 뺌
+        self.assertEqual(h.take(), {"desk.cal.mode": "week"})
+        self.assertEqual(h.take(), {})                                       # 한 번만
+        h.put({"a": "1"}); clock[0] = 601
+        self.assertEqual(h.take(), {})                                       # 10분 지나면 버림
+
+
 class ShowUiTests(unittest.TestCase):
     def run_show(self, state, focus, windows):
         calls = []
@@ -231,6 +288,18 @@ class ServerUiTests(unittest.TestCase):
         self.assertFalse(self.env.config["app_window"])
         self.assertEqual(self.req("PUT", "/api/settings", {"app_window": "예"})[0], 400)
         self.req("PUT", "/api/settings", {"app_window": True})
+
+    def test_web_screen_setting_and_handoff(self):
+        self.assertTrue(self.env.config["ui_web"])                   # 웹 게시 H4: 기본으로 웹 화면
+        self.assertEqual(self.req("PUT", "/api/settings", {"ui_web": False})[0], 200)
+        self.assertFalse(self.env.config["ui_web"])
+        self.req("PUT", "/api/settings", {"ui_web": True})
+        # PC 화면이 맡긴 저장값을 웹 화면이 한 번 꺼냄 (토큰 필요)
+        st, r = self.req("POST", "/api/ui/handoff", {"items": {"desk.cal.mode": "week", "desk.link.port": "1"}})
+        self.assertEqual((st, r["count"]), (200, 1))
+        self.assertEqual(self.req("GET", "/api/ui/handoff", token=False)[0], 401)
+        self.assertEqual(self.req("GET", "/api/ui/handoff")[1], {"items": {"desk.cal.mode": "week"}})
+        self.assertEqual(self.req("GET", "/api/ui/handoff")[1], {"items": {}})
 
 
 if __name__ == "__main__":
