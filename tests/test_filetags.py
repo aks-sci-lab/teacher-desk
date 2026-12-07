@@ -1,6 +1,7 @@
 """0.6.37 파일 태그·파일 탐색기·AI 채팅창 '○○ 양식 찾아줘'·업무 폴더 참고 시험 (가짜 자료만)."""
 
 import os
+from datetime import date
 import time
 import unittest
 from pathlib import Path
@@ -273,7 +274,7 @@ class TagTests(unittest.TestCase):
     def test_chat_folder_context(self):
         self.assertEqual(sidechat.folder_context(self.db, "현장체험학습 안전교육 준비"), ("", []))   # 폴더 설정 없음
         self.assertEqual(sidechat.folder_context(self.db, "현장체험학습 안전교육 준비", str(self.root / "다른")), ("", []))
-        text, paths = sidechat.folder_context(self.db, "현장체험학습 안전교육 준비", str(self.root))
+        text, paths = sidechat.folder_context(self.db, "현장체험학습 안전교육 준비", str(self.root), this_year=2026)
         self.assertIn("2026학년도/행사·체험학습/현장체험학습 계획서.txt", paths)
         self.assertIn("안전교육", text)
         self.assertLessEqual(len(text), sidechat.FOLDER_CHARS + 200)
@@ -302,7 +303,7 @@ class ChatFolderAskTests(unittest.TestCase):
                 return "답"
             with patch.object(ai, "check_local"), patch.object(ai, "pick_model", return_value="m"), \
                     patch.object(ai, "ask", side_effect=fake_ask), patch.object(ai, "work_provider", return_value="local"):
-                text, _, paths = sidechat.ask(env.db, cfg, "진로 상담 기록 정리", use_folder=True)
+                text, _, paths = sidechat.ask(env.db, cfg, "진로 상담 기록 정리", use_folder=True, today=date(2026, 12, 7))
                 self.assertEqual(paths, ["상담 기록.txt"])
                 self.assertIn("진로", sent["prompt"])
                 self.assertNotIn("가짜하나", sent["prompt"])
@@ -319,6 +320,27 @@ class FileTagsApiTests(ApiBase):
         make_folder(self.root)
         self.env.config.values["folderdoc_folder"] = str(self.root)
         folderdoc.index_folder(self.env.db, self.root)
+
+    def test_chat_api_cited_sources_and_listed(self):
+        """0.6.176 답에 쓴 파일만 sources 로, 파일마다 학년도·고른 까닭 · 화면 파일 목록(listed)은 프롬프트로."""
+        real = folderdoc.school_year
+        self.env.config.values.update(ai_enabled=True, ai_work_provider="local")
+        sent = {}
+
+        def fake_ask(base, model, prompt, **kw):
+            sent["prompt"] = prompt
+            return "버스 2대, 안전교육 실시\n참고: 현장체험학습 계획서"
+        with patch.object(folderdoc, "school_year", side_effect=lambda ts=None: real(ts) if ts else 2026), \
+                patch.object(ai, "check_local"), patch.object(ai, "pick_model", return_value="m"), \
+                patch.object(ai, "ask", side_effect=fake_ask):
+            st, r = self.req("POST", "/api/ai/chat", {"question": "현장체험학습 안전교육 준비", "screen": "", "folder": True,
+                                                      "listed": [{"path": "메모.txt", "why": "이름"}]})
+        self.assertEqual(st, 200, r)
+        self.assertEqual([f["path"] for f in r["sources"]], ["2026학년도/행사·체험학습/현장체험학습 계획서.txt"])
+        self.assertEqual(r["sources"][0]["year"], 2026)
+        self.assertTrue(r["sources"][0]["why"])
+        self.assertGreaterEqual(r["folder"]["read"], 1)
+        self.assertIn("1. 메모.txt", sent["prompt"])
 
     def test_api(self):
         st, r = self.req("GET", "/api/filetags")

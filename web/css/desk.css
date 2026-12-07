@@ -1696,6 +1696,10 @@ mark { background: #fff1a8; color: inherit; border-radius: 3px; padding: 0 1px; 
     display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .dock-file-tags { display: flex; flex-wrap: wrap; gap: 3px; margin-top: 2px; }
 .dock-file-btns { display: flex; gap: 4px; margin-top: 4px; }
+.dock-file-why { font-size: var(--t-sm); color: var(--ink); margin-top: 2px; }
+.dock-file-match { font-size: var(--t-sm); color: var(--ink); line-height: 1.45; margin-top: 2px; background: var(--surface-2); border-radius: var(--r-sm); padding: 2px 6px; }
+.dock-file-match span { color: var(--muted); }
+.dock-folder-note { color: var(--ink); }
 /* 0.6.38 AI 채팅창: 일 시키기 카드·저장한 대화 */
 .dock-msg-card { width: 100%; max-width: 100%; }
 .dock-card { display: flex; flex-direction: column; gap: 6px; }
@@ -2493,7 +2497,7 @@ body.desk-file-dragging #app.dock-float #dock-rail .dock-rail-tab { background: 
 .ecl-st[data-st="open"] { background: #e3f5e8; color: #17703a; }
 .ecl-st[data-st="closed"] { background: #f1f1f1; color: #666; }
 
-/* 단추 옆 작은 창 (0.6.177 popover.js): 폴더 고르기 · 누구에게 보낼까요 · 올릴 파일 추천 */
+/* 단추 옆 작은 창 (0.6.178 popover.js): 폴더 고르기 · 누구에게 보낼까요 · 올릴 파일 추천 */
 .pop-card { position: fixed; z-index: 3200; max-width: calc(100vw - 16px); max-height: calc(100vh - 16px); overflow: auto; padding: var(--sp-3) var(--sp-4) var(--sp-4); background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-lg); box-shadow: var(--shadow-float); font-size: var(--t-sm); }
 .pop-title { margin: 0 0 var(--sp-2); font-size: var(--t-md); }
 .fp-body { display: flex; flex-direction: column; }

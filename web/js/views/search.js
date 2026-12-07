@@ -203,7 +203,7 @@ function buildSearchPanel({ onNavigate = null, popup = false } = {}) {
                                     type: 'button',
                                     onclick: e => { e.stopPropagation(); nav(() => openSearchFile(f))(); },
                                 }, isHwp ? '편집기' : '열기'),
-                                // 0.6.177 선생님 "좀 더 간소화시켜": 찾은 파일을 바로 쪽지에 붙이거나 AI 채팅에
+                                // 0.6.178 선생님 "좀 더 간소화시켜": 찾은 파일을 바로 쪽지에 붙이거나 AI 채팅에
                                 el('button.btn.small', {
                                     type: 'button',
                                     title: '이 파일을 붙여 💬 메신저 새 쪽지 쓰기',

@@ -310,7 +310,7 @@ export function openFiles(opts = {}) {
                         el('div.fl2-quick',
                             el('button.btn.small.primary', { type: 'button', title: isEditable(f.path) ? '편집기 창으로 열기' : '앱 안에서 보기',
                                 ondblclick: e => e.stopPropagation(), onclick: openInApp(f) }, isEditable(f.path) ? '✎ 열기' : '열기'),
-                            // 0.6.177 선생님 "좀 더 간소화시켜": 끌어 놓지 않아도 단추 한 번으로 쪽지에 붙이기
+                            // 0.6.178 선생님 "좀 더 간소화시켜": 끌어 놓지 않아도 단추 한 번으로 쪽지에 붙이기
                             el('button.btn.small', { type: 'button', title: '이 파일을 붙여 💬 메신저 새 쪽지 쓰기',
                                 ondblclick: e => e.stopPropagation(),
                                 onclick: e => { e.stopPropagation(); sendToPopup(e.currentTarget, [{ path: f.path, name: f.name, ext: f.ext }]); } }, '✉ 쪽지로'),

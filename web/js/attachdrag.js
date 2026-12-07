@@ -48,7 +48,7 @@ export function folderDropZone(node, dir, onSaved) {
     return node;
 }
 
-// where = 폴더 경로(글자) 또는 { dir } · { newName }(새 폴더 만들어 저장, 0.6.177)
+// where = 폴더 경로(글자) 또는 { dir } · { newName }(새 폴더 만들어 저장, 0.6.178)
 export const saveAttach = guarded(async (info, where) => {
     const pick = typeof where === 'string' || where == null ? { dir: where || '' } : where;
     toast(info.received ? `📁 ${info.name} 옮기는 중…` : `📥 쿨메신저에서 ${info.name} 받는 중… (1분쯤 걸릴 수 있어요)`, 'info', 4000);

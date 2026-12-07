@@ -201,7 +201,7 @@ body:has(#mdock.slid) #mnotify { left: calc(var(--mdock-w) + 12px); }
 .mn-more { border: 1px dashed var(--accent); background: var(--surface); color: var(--accent); border-radius: var(--r-sm); padding: 6px 10px;
     font: inherit; font-size: var(--t-sm); cursor: pointer; text-align: left; }
 
-/* 📁 첨부 옆 [… 에 저장] · [▾] (0.6.177, 안 B) */
+/* 📁 첨부 옆 [… 에 저장] · [▾] (0.6.178, 안 B) */
 .msgr .md-chipwrap { display: inline-flex; align-items: center; flex-wrap: wrap; gap: var(--sp-1); max-width: 100%; }
 .msgr .md-save { display: inline-flex; align-items: center; gap: var(--sp-1); }
 .msgr .md-save-main { border-top-right-radius: 0; border-bottom-right-radius: 0; }
