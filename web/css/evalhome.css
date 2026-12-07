@@ -77,7 +77,7 @@ span.eh-sub, div.eh-sub { color: var(--muted); }
 .eh-seg[data-owner="other"] { border-color: var(--line-strong); color: var(--muted); }
 .eh-seg[data-owner="split"] { background: linear-gradient(90deg, var(--accent-soft) 50%, var(--surface-2) 50%); }
 .eh-legend { display: flex; align-items: center; gap: var(--sp-2); margin-top: var(--sp-2); font-size: var(--t-sm); color: var(--muted); }
-.eh-key { display: inline-block; width: 14px; height: 14px; border-radius: var(--sp-1); border: 1px solid var(--accent); background: var(--accent-soft); }
+.eh-key { display: inline-block; width: 22px; height: 8px;   /* 막대 조각 모양 — 체크 칸처럼 보이지 않게 (12-08 점검 2어-3) */ border-radius: var(--sp-1); border: 1px solid var(--accent); background: var(--accent-soft); }
 .eh-key[data-owner="other"] { border-color: var(--line-strong); }
 .eh-key + * { margin-right: var(--sp-2); }
 
@@ -143,6 +143,7 @@ span.eh-sub, div.eh-sub { color: var(--muted); }
 
 /* 과목·영역 줄 팝업 */
 .ep-form { display: flex; flex-direction: column; gap: var(--sp-3); min-width: min(520px, 80vw); }
+.modal.small .ep-form { min-width: 0; }   /* 과목 더하기(작은 팝업, 440px)에서 칸이 넘쳐 왼쪽 여백 없이 잘리던 것 (12-08 점검 2고-2) */
 .ep-field { display: flex; flex-direction: column; gap: var(--sp-1); }
 .ep-field > span:first-child { font-weight: 600; }
 .ep-field input { width: 100%; }
