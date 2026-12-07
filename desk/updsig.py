@@ -16,7 +16,7 @@ import os
 import sys
 
 # 공개 키(base64, 32바이트). 서명 열쇠를 만들면 여기에 한 줄 더함(tools/make_update_key.py 가 알려 줌).
-TRUSTED_KEYS = ()
+TRUSTED_KEYS = ("kWnmHyWeHfEdRPy03rlR5PcZyPRh7GF/N/nKOf4JzzM=",)
 
 _P = 2 ** 255 - 19
 _Q = 2 ** 252 + 27742317777372353535851937790883648493
