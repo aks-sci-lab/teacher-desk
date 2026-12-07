@@ -43,6 +43,7 @@
 - 시험(CI 와 같음): `python -m unittest discover -s tests -t .`(4~5분) · `node --test tests/*.test.cjs tests/*.test.mjs`(한글 편집기 엔진 시험은 `RHWP_DIR` 있을 때만). 한 파일만 `python -m unittest tests.test_absence -v`, 선택 기능 시험은 `pip install pypdf cryptography`. 고친 곳엔 시험을 더하고(가짜 `tests/fake_telegram.py`·`fake_google.py`·`fake_gdrive.py`), 진짜 외부 서버 접속·skip 으로 초록불 금지. `.md` 만 바꾼 PR 은 CI 가 돌지 않는다.
 - 브랜치 → PR(`main` 직접 push 금지, 관련 없는 파일·일괄 포맷 정리 금지). PR 설명 네 칸: 요구사항 / 바꾼 내용 / 실행한 시험 / 확인하지 못한 것(학교 PC·나이스·텔레그램). 화면을 바꾸면 가짜 자료 캡처.
 - **머지 = 배포**(Releases `desk-latest` ZIP 15~20분, 공유 페이지). **선생님이 승인한 PR 만 머지.** 예외: `.claude/skills/` 만 바꾼 PR 은 CI 통과 뒤 머지. 배포 끝 = Releases `latest.json` 버전이 바뀐 것 확인. 선생님 앱은 켤 때 스스로 업데이트.
+- **묶음 머지(2026-12-07)**: 머지는 **머지 전용 스레드**가 한다. 다른 스레드는 PR 만 올리고, 작은 고침·문서 PR 은 `VERSION` 을 올리지 않고 `CHANGELOG`·`WHATSNEW` 한 줄만 적은 뒤 시험이 통과하면 '묶음 대기' 로 알린다. 머지 스레드가 대기 PR 3개 이상이거나 하루 끝에 한 브랜치로 합쳐 버전·빌드를 한 번만 하고 머지, Releases 까지 확인. 급한 고침, 크거나 위험한 변경(평가·웹 게시·배포·서명·자료 옮김)은 묶지 않고 하나씩 머지. 묶음에서 시험이 깨지면 원인 PR 만 빼고 머지.
 - 앱 동작이 바뀌면 `desk/__init__.py` 의 `VERSION` +1(열린 PR 과 겹치지 않게, 큰 쪽 +1). 문서만이면 그대로. 앞 PR 이 머지되면 열린 PR 에 `main` 합치기, `CHANGELOG`·`DESIGN`·`HANDOFF` 충돌은 양쪽 줄 다 살림.
 - 마칠 때: `CHANGELOG.md` 맨 아래 한 줄 `- YYYY-MM-DD: 0.x.y 무엇을(선생님 "요청 원문"): 바뀐 점 — 도구 이름`, 앱 동작이 바뀌면 `docs/WHATSNEW.md` 맨 아래에 선생님용 쉬운 한 줄(업데이트 뒤 팝업에 뜸), 새 설계 결정은 `DESIGN.md` 한 항목, `HANDOFF.md` '지금 상태'·`PC-CHECKS.md` 고침. 다음에도 쓸 요령이면 `.claude/skills/td-*/` 에 저장(`td-skill-upkeep`).
 - 이 파일·HANDOFF 는 짧게. 규칙을 다른 파일에 옮겨 적지 않는다.
