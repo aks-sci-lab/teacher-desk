@@ -55,16 +55,81 @@ class OpenTests(unittest.TestCase):
         p.write_bytes(b"")
         return str(p)
 
-    def test_find_browser_prefers_edge_then_chrome(self):
+    def test_find_browser_prefers_chrome_then_edge(self):
         with tempfile.TemporaryDirectory() as pf, tempfile.TemporaryDirectory() as empty:
             env = {"ProgramFiles": pf, "ProgramFiles(x86)": empty, "LOCALAPPDATA": empty}
-            chrome = self.fake_install(pf, "Google", "Chrome", "Application", "chrome.exe")
+            edge = self.fake_install(pf, "Microsoft", "Edge", "Application", "msedge.exe")
             with patch.dict("os.environ", env, clear=True), patch("shutil.which", return_value=None):
-                self.assertEqual(window.find_browser(), chrome)
-                edge = self.fake_install(pf, "Microsoft", "Edge", "Application", "msedge.exe")
-                self.assertEqual(window.find_browser(), edge)
+                self.assertEqual(window.find_browser(), edge)                 # 크롬이 없으면 엣지
+                chrome = self.fake_install(empty, "Google", "Chrome", "Application", "chrome.exe")
+                self.assertEqual(window.find_browser(), chrome)               # 0.6.178 크롬이 있으면 크롬 먼저
         with patch.dict("os.environ", {}, clear=True), patch("shutil.which", return_value=None):
             self.assertIsNone(window.find_browser())
+
+    def test_each_browser_has_own_profile(self):
+        self.assertEqual(window.profile_dir(r"C:\Program Files\Microsoft\Edge\Application\msedge.exe", "D"),
+                         Path("D") / "app-window")                             # 엣지는 예전 폴더 그대로
+        for exe in (r"C:\Program Files\Google\Chrome\Application\chrome.exe", "/usr/bin/chromium"):
+            self.assertEqual(window.profile_dir(exe, "D"), Path("D") / "app-window-chrome")
+
+    def write(self, path, text="x"):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+
+    def test_first_chrome_window_carries_screen_data_from_edge(self):
+        with tempfile.TemporaryDirectory() as data:
+            old = Path(data) / "app-window" / "Default"
+            self.write(old / "IndexedDB" / "http_127.0.0.1_8771.indexeddb.leveldb" / "000003.log", "채점")
+            self.write(old / "IndexedDB" / "http_127.0.0.1_8771.indexeddb.leveldb" / "LOCK", "")
+            self.write(old / "Local Storage" / "leveldb" / "CURRENT", "MANIFEST-000001")
+            self.write(old / "Preferences", "{}")                              # 엣지 고유 설정은 안 옮김
+            self.write(old.parent / "Local State", "{}")
+            with patch.object(window, "find_browser", return_value="/b/chrome"), \
+                 patch.object(window.subprocess, "Popen") as popen, patch.object(window.webbrowser, "open"):
+                self.assertEqual(window.open_ui(8770, data, True), "window")
+            new = Path(data) / "app-window-chrome" / "Default"
+            self.assertIn(f"--user-data-dir={new.parent}", popen.call_args[0][0])
+            self.assertEqual((new / "IndexedDB" / "http_127.0.0.1_8771.indexeddb.leveldb" / "000003.log")
+                             .read_text(encoding="utf-8"), "채점")
+            self.assertFalse((new / "IndexedDB" / "http_127.0.0.1_8771.indexeddb.leveldb" / "LOCK").exists())
+            self.assertTrue((new / "Local Storage" / "leveldb" / "CURRENT").is_file())
+            self.assertFalse((new / "Preferences").exists())
+            self.assertFalse((new.parent / "Local State").exists())
+            self.assertTrue((old / "IndexedDB").is_dir())                       # 원본은 그대로
+
+            # 두 번째부터는 다시 복사하지 않음 (크롬에서 쓴 자료를 엣지 옛 자료로 덮지 않게)
+            self.write(new / "Local Storage" / "leveldb" / "CURRENT", "크롬에서 씀")
+            self.write(old / "Local Storage" / "leveldb" / "CURRENT", "엣지 옛 자료")
+            with patch.object(window, "find_browser", return_value="/b/chrome"), \
+                 patch.object(window.subprocess, "Popen"), patch.object(window.webbrowser, "open"):
+                window.open_ui(8770, data, True)
+            self.assertEqual((new / "Local Storage" / "leveldb" / "CURRENT").read_text(encoding="utf-8"), "크롬에서 씀")
+
+    def test_carry_skips_missing_edge_profile_and_cleans_failed_copy(self):
+        with tempfile.TemporaryDirectory() as data:
+            self.assertEqual(window.carry_web_storage(Path(data) / "없음", Path(data) / "새"), [])
+            old = Path(data) / "app-window" / "Default"
+            self.write(old / "IndexedDB" / "a" / "1.ldb")
+            self.write(old / "Local Storage" / "leveldb" / "CURRENT")
+            real = window.shutil.copytree
+
+            def flaky(src, dst, *a, **kw):                                      # IndexedDB 는 반쯤 복사하다 실패
+                if Path(src).name == "IndexedDB":
+                    Path(dst).mkdir(parents=True)
+                    raise OSError("다른 프로그램이 쓰는 중")
+                return real(src, dst, *a, **kw)
+
+            with patch.object(window.shutil, "copytree", side_effect=flaky):
+                done = window.carry_web_storage(Path(data) / "app-window", Path(data) / "app-window-chrome")
+            self.assertEqual(done, ["Local Storage"])
+            self.assertFalse((Path(data) / "app-window-chrome" / "Default" / "IndexedDB").exists())
+
+        with tempfile.TemporaryDirectory() as data:                            # 엣지 전용 창은 복사 없이 예전 폴더
+            self.write(Path(data) / "app-window" / "Default" / "IndexedDB" / "a" / "1.ldb")
+            with patch.object(window, "find_browser", return_value="/b/msedge.exe"), \
+                 patch.object(window.subprocess, "Popen"), patch.object(window.webbrowser, "open"):
+                window.open_ui(8770, data, True)
+            self.assertFalse((Path(data) / "app-window-chrome").exists())
 
     def test_app_command_uses_own_profile_and_app_mode(self):
         cmd = window.app_command("edge.exe", "http://127.0.0.1:8770/", "P")
@@ -89,7 +154,7 @@ class OpenTests(unittest.TestCase):
                 web.assert_called_once_with("http://127.0.0.1:8770/")
             with patch.object(window, "find_browser", return_value=None), \
                  patch.object(window.webbrowser, "open") as web:
-                self.assertEqual(window.open_ui(8770, data, True), "tab")       # 엣지·크롬이 없음
+                self.assertEqual(window.open_ui(8770, data, True), "tab")       # 크롬·엣지가 없음
                 web.assert_called_once()
             with patch.object(window, "find_browser", return_value="/b/edge"), \
                  patch.object(window.subprocess, "Popen", side_effect=OSError("no")), \
