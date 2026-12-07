@@ -11,7 +11,7 @@ const fmtRatio = n => `${Number(n || 0).toLocaleString('ko-KR', { maximumFractio
 
 // 담당 한 줄 글: '나 1~5반 · 강이든 6~10반' 처럼
 export function ownerText(a) {
-    if (a.owner === 'me') return '내 담당';
+    if (a.owner === 'me') return '내가 다';   // 줄 고치기 팝업 '담당' 단추 이름과 같게 (12-08 점검 2어-3)
     if (a.owner === 'other') return `${a.teacher || '공동 교사'} 담당`;
     const mine = [a.my_classes, a.my_items].filter(Boolean).join(' · ') || '내 몫';
     return `나 ${mine} · ${a.teacher || '공동 교사'}`;
@@ -150,7 +150,7 @@ export function planSheet(data, { reload }) {
     el('span.ep-c-ratio', fmtRatio(a.ratio)),
     el('span.ep-c-when', a.when_text || el('span.ep-empty', '시기 비어 있음')),
     el('span.ep-c-method', [KIND[a.kind], a.method].filter(Boolean).join(' · ')),
-    el('span.ep-c-owner', a.owner === 'me' ? el('b.ep-mine-txt', '내 담당') : a.owner === 'split' ? [el('b.ep-mine-txt', `나 ${[a.my_classes, a.my_items].filter(Boolean).join(' · ') || '(내 몫 비어 있음)'}`), ` · ${a.teacher || '공동 교사'}`] : `${a.teacher || '공동 교사'} 담당`));
+    el('span.ep-c-owner', a.owner === 'me' ? el('b.ep-mine-txt', '내가 다') : a.owner === 'split' ? [el('b.ep-mine-txt', `나 ${[a.my_classes, a.my_items].filter(Boolean).join(' · ') || '(내 몫 비어 있음)'}`), ` · ${a.teacher || '공동 교사'}`] : `${a.teacher || '공동 교사'} 담당`));
 
     const mine = areas.filter(a => a.owner !== 'other').length;
     return el('div.eh-scroll',
@@ -167,7 +167,7 @@ export function planSheet(data, { reload }) {
                     areas.map(row),
                     el('div.ep-row.ep-sum', { role: 'row' }, el('span'), el('b', '합계'),
                         el('b', { className: total === 100 ? '' : 'ep-bad' }, total === 100 ? '100%' : `! ${fmtRatio(total)}`),
-                        el('span'), el('span'), el('span.eh-sub', `내 담당 ${mine} · 공동 교사 몫 ${areas.filter(a => a.owner !== 'me').length}`)))
+                        el('span'), el('span'), el('span.eh-sub', `내 몫이 있는 줄 ${mine}/${areas.length} · 공동 교사 몫이 있는 줄 ${areas.filter(a => a.owner !== 'me').length}/${areas.length}`)))
                 : el('div', emptyState('아직 영역 줄이 없어요', { label: '기본 줄 넣기 (지필 2 · 수행 2)', onClick: starter, hint: '넣은 뒤 줄을 눌러 비율·시기·담당을 고쳐요.' })),
             checks.length && areas.length ? el('ul.ep-checks', checks.map(c => el('li', `! ${c}`))) : null,
             el('div.ep-notebox', el('b', '유의점'), note)));

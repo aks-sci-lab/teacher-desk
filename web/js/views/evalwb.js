@@ -273,7 +273,7 @@ export function createWorkbench({ onStep, onMode, onBack, onOpen, side } = {}) {
             el('b.wb-title', { title: d.title }, d.title),
             st.area ? el('span.chip.wb-area', { title: '계획서의 이 영역 줄' }, st.area) : null,
             el('button.wbm-modechip', { type: 'button', title: '치르는 방식 바꾸기 (태블릿 / 종이 활동지)', dataset: { mode: evalMode() }, onclick: changeMode },
-                `${MODES[evalMode()].ico} ${MODES[evalMode()].name} ▾`),
+                `${MODES[evalMode()].ico} 방식: ${MODES[evalMode()].name} ▾`),   // 평가 이름과 헷갈리지 않게 '방식:' (12-08 점검 어-9)
             d.cloud_eval ? el('span.ecl-st', { dataset: { st: d.cloud_eval.status } }, { draft: '☁ 올림(준비 중)', open: '☁ 열림', closed: '☁ 닫힘' }[d.cloud_eval.status] || '☁') : null,
             el('span.grow'),
             saveState,
