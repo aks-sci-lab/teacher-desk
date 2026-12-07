@@ -2,7 +2,7 @@
 // 상담 기록은 특히 민감: 이 PC 에만 저장, 검색·브리핑·AI·텔레그램에 쓰지 않음. 화면에서도 내용은 눌러야 펼쳐짐.
 import { api } from '../api.js';
 import { icon } from '../icons.js';
-import { el, clear, guarded, toast, todayIso, ddayInfo, longDate, dayLabel } from '../ui.js';
+import { el, clear, guarded, toast, todayIso, ddayInfo, longDate, dayLabel, askConfirm, whenLabel } from '../ui.js';
 import { refreshSide, findTab, openPopup } from '../shell.js';
 import { store } from '../store.js';
 import { createFileDropZone } from '../filedrag.js';
@@ -94,7 +94,7 @@ function taskMatrix() {
         const late = m?.status === 'done' && t.due && m.at.slice(0, 10) > t.due;
         return el('td.cl-mx-c', el('button', {
             className: `cl-mark ${m?.status || 'none'}${late ? ' late' : ''}`,
-            title: `${who(n)} · ${t.title}: ${m?.status === 'done' ? `제출 ${m.at.slice(5, 16)}${late ? ' (마감 뒤)' : ''}` : m?.status === 'exempt' ? '면제' : '미제출'} — 누르면 바뀜 (미제출 → 제출 → 면제)`,
+            title: `${who(n)} · ${t.title}: ${m?.status === 'done' ? `제출 ${whenLabel(m.at)}${late ? ' (마감 뒤)' : ''}` : m?.status === 'exempt' ? '면제' : '미제출'} — 누르면 바뀜 (미제출 → 제출 → 면제)`,
             'aria-label': `${n}번 ${t.title} ${m?.status === 'done' ? '제출' : m?.status === 'exempt' ? '면제' : '미제출'}`,
             onclick: guarded(() => mark(t, [n], MARK_NEXT[m?.status])),
         }, markLabel(m), late && el('small', '늦음')));
@@ -130,7 +130,7 @@ function taskDetail(t) {
                         await navigator.clipboard.writeText(`${t.title} 미제출: ${list}`);
                         toast('미제출 목록을 복사했습니다 (붙여넣기로 쓰세요)');
                     }) }, '미제출 목록 복사'),
-                    el('button.btn.small', { onclick: guarded(() => confirm(`미제출 ${missing.length}명을 모두 제출로 표시할까요?`) && mark(t, missing, 'done')) }, '모두 제출로'))),
+                    el('button.btn.small', { onclick: guarded(async () => (await askConfirm(`미제출 ${missing.length}명을 모두 제출로 표시할까요?`, { title: '모두 제출로', ok: '제출로 표시' })) && mark(t, missing, 'done')) }, '모두 제출로'))),
             el('div.card', el('h3', '번호로 한꺼번에'),
                 el('div.row', pick,
                     el('button.btn.small.primary', { onclick: guarded(() => { const nums = pick.value.split(/[,\s]+/).map(Number).filter(n => names.has(n)); if (!nums.length) return toast('명단에 있는 번호를 넣으세요', 'error'); return mark(t, nums, 'done'); }) }, '제출'),
@@ -145,7 +145,7 @@ function taskDetail(t) {
             el('div.row',
                 el('button.btn', { onclick: save({ closed: !t.closed }) }, t.closed ? '다시 열기' : '끝내기 (목록에서 숨김)'),
                 el('button.btn.danger', { onclick: guarded(async () => {
-                    if (!confirm(`'${t.title}' 항목과 제출 표시를 모두 지울까요?`)) return;
+                    if (!(await askConfirm(`'${t.title}' 항목과 제출 표시를 모두 지울까요?`, { title: '항목 지우기', ok: '지우기', danger: true }))) return;
                     await api.del(`/api/class/tasks/${t.id}`);
                     taskSel = null;
                     await loadTasks();
@@ -251,7 +251,7 @@ export function renderCounsel(pane) {
                 el('div.row',
                     el('button.btn.primary', { onclick: () => openCallImport(tgPending) }, '확인하고 저장하기'),
                     el('button.btn.danger', { onclick: guarded(async () => {
-                        if (!confirm('텔레그램으로 받은 초안을 모두 버릴까요? (상담 기록에는 영향 없음)')) return;
+                        if (!(await askConfirm('텔레그램으로 받은 초안을 모두 버릴까요? (상담 기록에는 영향 없음)', { title: '초안 버리기', ok: '버리기', danger: true }))) return;
                         await api.post('/api/class/calllog/pending/drop', {});
                         rerender();
                     }) }, '모두 버리기'))),
@@ -315,7 +315,7 @@ function openCounselForm(c) {
                     el('button.btn', { onclick: () => tab.close() }, '취소'),
                     el('span.spacer'),
                     edit && el('button.btn.danger', { onclick: guarded(async () => {
-                        if (!confirm('이 상담 기록을 지울까요? 되돌릴 수 없습니다.')) return;
+                        if (!(await askConfirm('이 상담 기록을 지울까요? 되돌릴 수 없습니다.', { title: '상담 기록 지우기', ok: '지우기', danger: true }))) return;
                         await api.del(`/api/class/counsel/${c.id}`);
                         tab.close();
                         rerender();

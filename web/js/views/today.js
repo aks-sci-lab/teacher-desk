@@ -4,7 +4,7 @@
 //   같은 공문에서 나온 AI 줄은 한 묶음, 칸 안은 작은 제목(내 목록·마감·확인할 것)으로 나눔.
 // 한 가지 일은 한 칸에만 — 어느 칸에 둘지는 today-merge.js 의 arrange() 가 정함.
 import { api } from '../api.js';
-import { el, guarded, todayIso, nowHm, dayLabel, parseIso, catBadge, modal } from '../ui.js';
+import { el, guarded, todayIso, nowHm, dayLabel, parseIso, catBadge, modal, whenLabel } from '../ui.js';
 import { registerView, openTab, findTab, on } from '../shell.js';
 import { store } from '../store.js';
 import { icon } from '../icons.js';
@@ -41,7 +41,7 @@ function statusChip(s, st) {
     const problem = [...(s.last_run?.error ? [s.last_run.error] : []), ...runErrors];
     const detail = () => modal({ title: '자동 수집 상태', body: el('div',
         el('dl.kvs',
-            el('dt', '마지막'), el('dd', s.last_run ? s.last_run.finished_at.slice(5, 16) : '아직 없음'),
+            el('dt', '마지막'), el('dd', s.last_run ? whenLabel(s.last_run.finished_at) : '아직 없음'),
             el('dt', '다음'), el('dd', `${st?.next_collect || '-'} (${(S.collect_times || []).join(' · ') || '예약 없음'})`),
             el('dt', '쿨메신저'), el('dd', coolOn ? '연결' : '사용 안 함'),
             el('dt', '에듀파인'), el('dd', S.edufine_folder ? '폴더 지정됨' : '사용 안 함'),

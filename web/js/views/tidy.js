@@ -10,7 +10,7 @@
 // - 0.6.107 격리 폴더: 선생님 2026-12-03 "파일 정리는 웹앱에서는 격리하는 방향(격리된 폴더 내부에서만 삭제 기능 활성화)"
 //   '삭제'·'중복 격리'는 모두 격리 폴더('_중복격리')로 옮기기만. [되돌리기]·[영구 삭제] 는 '격리 폴더' 칸에서, 영구 삭제는 여기서만
 import { api } from '../api.js';
-import { el, clear, guarded, toast, modal } from '../ui.js';
+import { el, clear, guarded, toast, modal, whenLabel } from '../ui.js';
 import { saveSettings } from '../store.js';
 import { rulesPanel } from './tidyrules-ui.js';
 import { fileIcon } from '../fileicon.js';
@@ -259,7 +259,7 @@ export function renderTidy(box, opts = {}) {
                 return el(`div.fx-file${undone ? '.dim' : ''}`, el('div.fx-main.td-row', icon(r.dst),
                     el('div.fx-body', el('div.fx-fname', r.dst.split('/').pop(), ' ',
                         undone ? el('span.td-old', '되돌림') : el('span.td-how', r.how === 'AI' ? '🤖 AI 가 고름' : r.how)),
-                        el('div.fx-meta', undone ? `${where(r.src)} 로 되돌림` : `${where(r.src)} → ${where(r.dst)} · ${r.at.slice(5).replace('-', '/')}`)),
+                        el('div.fx-meta', undone ? `${where(r.src)} 로 되돌림` : `${where(r.src)} → ${where(r.dst)} · ${whenLabel(r.at)}`)),
                     !undone && el('div.fx-acts', openBtn(r.dst), sel,
                         el('button.btn.small', { onclick: guarded(async () => {
                             await api.post('/api/tidy/auto/undo', { id: r.id });
@@ -410,7 +410,7 @@ export function renderTidy(box, opts = {}) {
         const h = (info?.history || []).slice(0, 5);
         if (!h.length) return null;
         return el('div.card.td-card.td-hist', el('h4', '↩ 최근 정리 기록'),
-            h.map(r => el('div.td-hrow', el('span', `${r.at.slice(5, 16)} · ${r.mode} · ${r.moved}개`),
+            h.map(r => el('div.td-hrow', el('span', `${whenLabel(r.at)} · ${r.mode} · ${r.moved}개`),
                 r.undone ? el('span.muted', '되돌림') : el('button.btn.small', { onclick: undoRecord(r.id) }, '되돌리기'))));
     };
 

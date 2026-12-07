@@ -1,7 +1,7 @@
 // ⚙ 설정 → 평가 클라우드 (0.6.137, D2): 수행평가를 학생 태블릿에 열고 답을 받아 오는 길(평가용 Firebase)의 선생님 쪽 연결.
 // 동작은 서버(desk/evalcloud.py)가 하고 화면은 단추·상태만. 평가 만들기(D3)·학생에게 열기(D4)가 이 위에 들어옴.
 import { api } from '../api.js';
-import { el, clear, toast, guarded, modal } from '../ui.js';
+import { el, clear, toast, guarded, modal, askConfirm, whenLabel } from '../ui.js';
 import { loadState } from '../store.js';
 import { item } from './setfields.js';
 
@@ -60,15 +60,15 @@ function evalRow(e, paint) {
     const closes = e.status === 'open' && e.closes_at ? ` · ${clock(e.closes_at)}까지` : '';
     return el('li.ecl-row',
         el('div.ecl-main', el('b', e.title), el('span.ecl-st', { dataset: { st: e.status } }, STATUS[e.status] || e.status),
-            el('span.small.muted', `입장 ${e.entered}/${e.seats} · 제출 ${e.submitted}${closes}${e.pulled_at ? ` · 받아 온 시각 ${e.pulled_at.slice(5, 16)}` : ''}`)),
+            el('span.small.muted', `입장 ${e.entered}/${e.seats} · 제출 ${e.submitted}${closes}${e.pulled_at ? ` · 받아 온 시각 ${whenLabel(e.pulled_at)}` : ''}`)),
         el('div.row',
             e.status === 'open'
                 ? el('button.btn.small', { type: 'button', onclick: () => done('close', '닫았어요. 학생은 더 쓸 수 없어요.') }, '닫기')
                 : el('button.btn.small.primary', { type: 'button', onclick: () => askHours('열기', h => done('open', `${h}시간 동안 열었어요.`, { hours: h })) }, '열기'),
             el('button.btn.small', { type: 'button', onclick: () => done('pull', r => `답 ${r.answers}개·AI 질문 ${r.questions}개를 받아 왔어요.`) }, '답 받아 오기'),
             el('button.btn.small', { type: 'button', onclick: () => { copy(e.url); toast('학생 주소를 복사했어요.'); } }, '주소 복사'),
-            el('button.btn.small.danger', { type: 'button', onclick: () => {
-                if (window.confirm('클라우드에서 이 평가를 지울까요?\n학생이 쓴 답이 클라우드에서 사라져요. 먼저 [답 받아 오기]로 이 PC 에 받아 두었는지 확인하세요. (이 PC 에 받아 둔 답은 남아요)')) done('delete', '클라우드에서 지웠어요.');
+            el('button.btn.small.danger', { type: 'button', onclick: async () => {
+                if ((await askConfirm('클라우드에서 이 평가를 지울까요?\n학생이 쓴 답이 클라우드에서 사라져요. 먼저 [답 받아 오기]로 이 PC 에 받아 두었는지 확인하세요. (이 PC 에 받아 둔 답은 남아요)', { title: '클라우드에서 평가 지우기', ok: '지우기', danger: true }))) done('delete', '클라우드에서 지웠어요.');
             } }, '클라우드에서 지우기')));
 }
 
@@ -90,7 +90,7 @@ export function evalCloudBox() {
                 }) }, '📋 규칙 복사'),
                 link('규칙 화면 열기', `${CONSOLE}/firestore/databases/-default-/rules`),
                 el('button.btn.small', { type: 'button', onclick: guarded(async () => {
-                    if (!window.confirm('연결을 끊을까요? 올려 둔 평가는 클라우드에 그대로 남아 있어요.')) return;
+                    if (!(await askConfirm('연결을 끊을까요? 올려 둔 평가는 클라우드에 그대로 남아 있어요.', { title: '평가 클라우드 연결 끊기', ok: '연결 끊기', danger: true }))) return;
                     await api.post('/api/evalcloud', { action: 'disconnect' });
                     await loadState();
                     paint();

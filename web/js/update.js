@@ -1,6 +1,6 @@
 // 화면에서 새 버전으로 업데이트 (프로그램을 따로 끄지 않아도 됨)
 import { api } from './api.js';
-import { el, toast, guarded } from './ui.js';
+import { el, toast, guarded, askConfirm } from './ui.js';
 import { store } from './store.js';
 import { emit } from './shell.js';
 
@@ -16,9 +16,9 @@ export async function checkUpdate() {
 export const startUpdate = guarded(async () => {
     const st = store.state?.update;
     if (!st?.available) return toast('새 버전이 없습니다. 설정에서 [새 버전 확인] 을 눌러 보세요.');
-    if (!window.confirm(`새 버전 ${st.latest} 으로 업데이트할까요? (지금 ${st.current})\n\n` +
+    if (!(await askConfirm(`새 버전 ${st.latest} 으로 업데이트할까요? (지금 ${st.current})\n\n` +
         '업무 데스크가 1~2분 동안 꺼졌다가 저절로 다시 켜집니다. 그동안 수집·텔레그램·알림이 멈추고, ' +
-        '학생 명단·기록·설정은 그대로 남습니다.')) return;
+        '학생 명단·기록·설정은 그대로 남습니다.', { title: '업데이트', ok: '지금 업데이트' }))) return;
     let force = false;
     for (;;) {
         try {
@@ -26,7 +26,7 @@ export const startUpdate = guarded(async () => {
             break;
         } catch (e) {
             if (!String(e.message).includes('중입니다') || force) throw e;
-            if (!window.confirm(`${e.message}\n\n그래도 지금 업데이트할까요? (하던 일이 중단됩니다)`)) return;
+            if (!(await askConfirm(`${e.message}\n\n그래도 지금 업데이트할까요? (하던 일이 중단됩니다)`, { title: '하던 일이 있어요', ok: '그래도 업데이트', danger: true }))) return;
             force = true;
         }
     }

@@ -1,7 +1,7 @@
 // ⚙ 설정 → 내 자료 (0.6.152): 이 PC 에 쌓인 자료를 한 곳에서 보고 · 백업하고 · 되살리고 · 비밀값을 지움
 // 동작은 서버(desk/mydata.py). 자료는 늘 이 PC 에만 있고, 다른 선생님께 나눠 줘도 각자 자기 PC 에서 관리합니다.
 import { api } from '../api.js';
-import { el, clear, toast, guarded, download } from '../ui.js';
+import { el, clear, toast, guarded, download, askConfirm } from '../ui.js';
 import { item } from './setfields.js';
 
 export const mydataLine = () => '용량 · 백업 · 되살리기';
@@ -27,7 +27,7 @@ function backupBox() {
         const f = pick.files[0];
         pick.value = '';
         if (!f) return;
-        if (!window.confirm(`'${f.name}' 으로 지금 자료를 통째로 바꿀까요?\n지금 자료는 data/backups 에 먼저 남겨 둬요(최근 5개). 바꾼 뒤 화면이 새로 열려요.`)) return;
+        if (!(await askConfirm(`'${f.name}' 으로 지금 자료를 통째로 바꿀까요?\n지금 자료는 data/backups 에 먼저 남겨 둬요(최근 5개). 바꾼 뒤 화면이 새로 열려요.`, { title: '백업으로 되살리기', ok: '바꾸기', danger: true }))) return;
         const r = await api.postBytes('/api/mydata/restore', {}, new Uint8Array(await f.arrayBuffer()));
         toast(`되살렸어요. 이전 자료는 data/backups/${r.kept} 에 남겨 뒀어요.`, 'info', 6000);
         setTimeout(() => location.reload(), 1500);
@@ -48,7 +48,7 @@ function secretsBox() {
         const s = await api.get('/api/mydata');
         clear(box, el('div.row',
             el('button.btn.small.danger', { type: 'button', onclick: guarded(async () => {
-                if (!window.confirm(`이 PC 에 저장된 키·토큰(${s.secrets.map(x => x.label).join(', ')})을 모두 지울까요?\n쓰던 기능은 다시 연결해야 해요. 드라이브 복구 키와 구글 로그인은 지우지 않아요.`)) return;
+                if (!(await askConfirm(`이 PC 에 저장된 키·토큰(${s.secrets.map(x => x.label).join(', ')})을 모두 지울까요?\n쓰던 기능은 다시 연결해야 해요. 드라이브 복구 키와 구글 로그인은 지우지 않아요.`, { title: '키·토큰 지우기', ok: '지우기', danger: true }))) return;
                 const r = await api.post('/api/mydata/clear-secrets', {});
                 toast(r.cleared.length ? `${r.cleared.length}개를 지웠어요.` : '지울 것이 없었어요.', 'info');
             }) }, '키·토큰 모두 지우기')));

@@ -142,6 +142,21 @@ export function dayLabel(iso, withRel = true) {
     return rel ? `${base} ${rel}` : base;
 }
 
+// 날짜·시각 글 한 규칙 (디자인 B3, UI 규칙 9): 오늘·어제·내일은 그 말로, 올해는 '12/4(금) 09:12', 다른 해는 '2025. 12. 4.'
+// at: 'YYYY-MM-DD', 'YYYY-MM-DD HH:MM(:SS)', 'YYYY-MM-DDTHH:MM…' — 시각이 있으면 붙임(다른 해는 날짜만)
+export function whenLabel(at) {
+    const s = String(at || '').trim();
+    if (!/^\d{4}-\d{2}-\d{2}/.test(s)) return s;
+    const iso = s.slice(0, 10);
+    const hm = /^\d{2}:\d{2}/.test(s.slice(11, 16)) ? s.slice(11, 16) : '';
+    const d = parseIso(iso);
+    const today = todayIso();
+    if (iso.slice(0, 4) !== today.slice(0, 4)) return `${d.getFullYear()}. ${d.getMonth() + 1}. ${d.getDate()}.`;
+    const diff = Math.round((d - parseIso(today)) / 86400000);
+    const rel = { '-1': '어제', 0: '오늘', 1: '내일' }[diff];
+    return [rel || dayLabel(iso, false), hm].filter(Boolean).join(' ');
+}
+
 export function longDate(iso) {
     const d = parseIso(iso);
     return `${d.getFullYear()}년 ${d.getMonth() + 1}월 ${d.getDate()}일 (${WD[d.getDay()]})`;
@@ -152,7 +167,8 @@ export function nowHm() {
     return `${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
-export const SOURCE_NAMES = { cool: '쿨메신저', cool_sent: '쿨메신저(보냄)', edufine: '에듀파인', paste: '직접 입력', school: '학사일정' };
+// 출처 칩 이름·모양 한 가지 (디자인 B3, UI 규칙 10): 쿨메신저 · 공문 · 직접 · 텔레그램
+export const SOURCE_NAMES = { cool: '쿨메신저', cool_sent: '쿨메신저(보냄)', edufine: '공문', paste: '직접', telegram: '텔레그램', school: '학사일정' };
 export const CATEGORIES = ['제출·마감', '회의', '연수', '행사', '수업·평가', '학사', '경조사', '참고'];
 export const CAT_VARS = {
     '제출·마감': '--c-deadline', '회의': '--c-meeting', '연수': '--c-training',
@@ -164,7 +180,7 @@ export function catBadge(cat) {
 }
 
 export function srcBadge(src) {
-    return el('span.badge', { className: `badge src-${src}` }, SOURCE_NAMES[src] || src);
+    return el('span', { className: `src-chip src-${src}` }, SOURCE_NAMES[src] || src);
 }
 
 // 일정 한 줄
@@ -347,7 +363,10 @@ export function modal({ title, body, actions = [], foot = null, wide = false, si
 
 // 앱 확인 창 (B2, 2026-12-07) — 브라우저 기본 confirm 대신. await askConfirm({...}) → true(하기) / false(그만두기·Esc·✕)
 // ok: 하는 일 이름 그대로('지우기', '발급 취소'), danger: 되돌릴 수 없는 일이면 빨간 단추. Enter = ok 단추(처음 초점)
-export function askConfirm({ title = '확인', message = '', ok = '확인', cancel = '취소', danger = false } = {}) {
+// 짧게: await askConfirm('이 메모를 지울까요?', { title: '메모 지우기', ok: '지우기', danger: true }) (B3, 예전 브라우저 확인 상자 자리)
+export function askConfirm(opts = {}, more = {}) {
+    if (typeof opts === 'string') opts = { ...more, message: opts };
+    const { title = '확인', message = '', ok = '확인', cancel = '취소', danger = false } = opts;
     return new Promise(resolve => {
         let answered = false;
         let m = null;

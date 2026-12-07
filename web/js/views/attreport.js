@@ -1,6 +1,6 @@
 // 출결 '합계' 보기(월별 통계)와 자동 자료 점검 — 출결 한 화면(0.6.164)에서 attendance.js 를 나눔
 import { api } from '../api.js';
-import { el, clear, guarded, modal, toast } from '../ui.js';
+import { el, clear, guarded, modal, toast, askConfirm } from '../ui.js';
 import { emit } from '../shell.js';
 import { openPass, passesMonth } from './passes.js';
 import { openAbsenceById } from './absence.js';
@@ -195,7 +195,7 @@ export async function autoCheck(box, month, compact = false) {
                     else await openAbsenceById(o.id);
                 }) }, o.label)),
                 n.fix && el('button.btn.small', { onclick: guarded(async () => {
-                    if (!window.confirm('결석인 날에 남은 지각·조퇴·결과 기록을 지울까요?\n(결석 기록과 결석계는 그대로 둡니다)')) return;
+                    if (!(await askConfirm('결석인 날에 남은 지각·조퇴·결과 기록을 지울까요?\n(결석 기록과 결석계는 그대로 둡니다)', { title: '남은 기록 지우기', ok: '지우기', danger: true }))) return;
                     const res = await api.post('/api/attendance/check/fix', { month, fix: n.fix });
                     toast(`출석부 기록 ${res.removed}개를 정리했습니다`);
                     emit('absences-changed');   // 통계·출석부를 다시 그리며 점검도 다시 돎

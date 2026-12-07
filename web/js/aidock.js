@@ -466,7 +466,7 @@ function build() {
         }
         log.scrollTop = log.scrollHeight;
     };
-    const reset = el('button.icon-btn', { type: 'button', title: '새 대화 (지금 대화는 🕘 기록에 남음)', 'aria-label': '새 대화', onclick: () => {
+    const reset = el('button.icon-btn', { type: 'button', title: '새 대화 (지금 대화는 🕘 기록에 남음)', 'aria-label': '새 대화', 'data-lbl': '새 대화', onclick: () => {
         setConv(newConv());
         showTurns([]);
         menuScope?.setFold(null);
@@ -501,16 +501,16 @@ function build() {
         onStatus: msg => { status.textContent = msg; },
         show: (...a) => refs.show(...a),
     });
-    const historyBtn = el('button.icon-btn', { type: 'button', title: '저장한 대화 보기', 'aria-label': '저장한 대화',
+    const historyBtn = el('button.icon-btn', { type: 'button', title: '저장한 대화 보기', 'aria-label': '저장한 대화', 'data-lbl': '기록',
         onclick: () => docScope.toggleHistory(conv) }, '🕘');
-    const gear = el('button.icon-btn', { type: 'button', title: 'AI 설정 열기 (설정 → AI)', 'aria-label': 'AI 설정', onclick: () => { showView('settings'); openSettings('ai'); } }, '⚙');
+    const gear = el('button.icon-btn', { type: 'button', title: 'AI 설정 열기 (설정 → AI)', 'aria-label': 'AI 설정', 'data-lbl': '설정', onclick: () => { showView('settings'); openSettings('ai'); } }, '⚙');
     // 📌 고정: 켜면 예전처럼 오른쪽에 늘 붙어 있고, 끄면 오른쪽 끝에서 밀려나오는 창 (0.6.51)
-    const pin = el('button.icon-btn.dock-pin', { type: 'button', onclick: () => {
+    const pin = el('button.icon-btn.dock-pin', { type: 'button', 'data-lbl': '고정', onclick: () => {
         const pinned = !getLayout().dockPinned;
         setLayout({ dockPinned: pinned });
         if (pinned) { slide.close(); } else { slide.open({ hover: false }); }
     } }, '📌');
-    const fold = el('button.icon-btn', { type: 'button', title: 'AI 채팅 닫기 (Esc)', 'aria-label': 'AI 채팅 닫기', onclick: () => {
+    const fold = el('button.icon-btn', { type: 'button', title: 'AI 채팅 닫기 (Esc)', 'aria-label': 'AI 채팅 닫기', 'data-lbl': '닫기', onclick: () => {
         if (getLayout().dockPinned) setLayout({ dockPinned: false });
         slide.close();
     } }, '»');
@@ -523,10 +523,11 @@ function build() {
     on('layout', showPin);
     showPin();
 
+    memory.button.dataset.lbl = '기억';   // 디자인 F4: 머리 단추는 그림 아래 이름
     log.append(empty);
     clear(dock,
         el('div.dock-inner',
-            el('header.dock-head', el('h2', 'AI 채팅'), el('div.dock-actions', reset, memory.button, historyBtn, gear, pin, fold)),
+            el('header.dock-head', el('h2', 'AI 채팅'), el('div.dock-actions.lbl-btns', reset, memory.button, historyBtn, gear, pin, fold)),
             memory.sheet,
             refs.sheet,
             menuScope.bar,
