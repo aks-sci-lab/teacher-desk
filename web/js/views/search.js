@@ -48,8 +48,12 @@ function splitPath(p) {
 }
 
 function itemSummaryLine(text) {
-    const s = String(text || '').trim();
+    let s = String(text || '').trim();
     if (!s) return '';
+    // AI 를 끈 요약은 ["첫 줄", "둘째 줄"] 목록 글로 저장됨 → 괄호·따옴표 없이 줄만 (12-08 가상 교사 점검 고-2)
+    if (s.startsWith('[')) {
+        try { const a = JSON.parse(s); if (Array.isArray(a)) s = a.map(x => String(x ?? '').trim()).filter(Boolean).join('\n'); } catch { /* 글 그대로 */ }
+    }
     const first = s.split(/\r?\n/).map(l => l.trim()).find(Boolean) || '';
     return first.replace(/^(한\s*줄\s*요약|요약)\s*[:：]\s*/i, '').slice(0, 140);
 }

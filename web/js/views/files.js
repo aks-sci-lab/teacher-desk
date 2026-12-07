@@ -507,7 +507,7 @@ function filesSpec(opts = {}) {
                         listBox), () => folder, () => guarded(loadFiles)()));
                 closeExplorer = () => exp?.destroy();
                 exp = openWin({
-                    id: 'files-explorer', kind: 'folder', title: asWindow ? '📂 업무 폴더' : '업무 폴더에서 찾기', body, mode: 'left', modeKey: 'desk.files.win',
+                    id: 'files-explorer', kind: 'folder', title: asWindow ? '업무 폴더' : '업무 폴더에서 찾기', body, mode: 'left', modeKey: 'desk.files.win',
                     onMode: asWindow ? undefined : splitHome,   // 창만 있을 때는 뒤 화면을 반으로 줄이지 않음
                     onDestroy: () => {
                         splitHome(null); exp = null; hideTip(); if (filesCtrl) filesCtrl.abort();
@@ -543,8 +543,8 @@ function filesSpec(opts = {}) {
                         el('h2', '업무 폴더 파일 찾기'),
                         el('p', '업무 폴더의 파일을 학년도·폴더별로 보고 이름·내용으로 찾고, 작년 같은 업무 파일도 함께 봅니다.'),
                         !state.folder
-                            ? [el('p.muted', '먼저 업무 폴더를 고르세요. 구글 드라이브(데스크톱용 Drive) 폴더도 됩니다.'), workFolderLine({ open: true, onSaved: refresh })]
-                            : [workFolderLine({ folder: state.folder, onSaved: refresh }), el('p.muted', '처음 한 번 파일 내용을 읽어 요약·태그를 만듭니다. 구글 드라이브 폴더는 PC 가 느려지지 않게 한 번에 100개씩 읽습니다.'),
+                            ? [el('p.muted', '먼저 업무 폴더를 고르세요.'), workFolderLine({ open: true, onSaved: refresh })]
+                            : [workFolderLine({ folder: state.folder, onSaved: refresh }), el('p.muted', '처음 한 번만 파일 내용을 읽어 요약·태그를 만듭니다. 다 읽으면 이 화면 대신 📂 업무 폴더 창이 떠요.'),
                                 running ? el('p', `읽는 중… ${state.job.progress?.total ? `${state.job.progress.done}/${state.job.progress.total}` : ''}`)
                                     : el('button.btn.primary', { onclick: guarded(async () => { await api.post('/api/folderdoc/index', {}); await refresh(); }) }, '업무 폴더 읽기 시작')]));
                     if (running && !poll) poll = setInterval(guarded(refresh), 3000);
