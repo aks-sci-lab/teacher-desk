@@ -62,7 +62,7 @@ class OpenTests(unittest.TestCase):
             with patch.dict("os.environ", env, clear=True), patch("shutil.which", return_value=None):
                 self.assertEqual(window.find_browser(), edge)                 # 크롬이 없으면 엣지
                 chrome = self.fake_install(empty, "Google", "Chrome", "Application", "chrome.exe")
-                self.assertEqual(window.find_browser(), chrome)               # 0.6.178 크롬이 있으면 크롬 먼저
+                self.assertEqual(window.find_browser(), chrome)               # 0.6.180 크롬이 있으면 크롬 먼저
         with patch.dict("os.environ", {}, clear=True), patch("shutil.which", return_value=None):
             self.assertIsNone(window.find_browser())
 

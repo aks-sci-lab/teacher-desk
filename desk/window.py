@@ -62,7 +62,7 @@ def _candidates():
     env = os.environ.get
     roots = [env("ProgramFiles(x86)"), env("ProgramFiles"), env("LOCALAPPDATA")]
     out = []
-    for root in filter(None, roots):   # 0.6.178 크롬 먼저 (선생님 요청)
+    for root in filter(None, roots):   # 0.6.180 크롬 먼저 (선생님 요청)
         out.append(Path(root) / "Google" / "Chrome" / "Application" / "chrome.exe")
     for root in filter(None, roots):   # 크롬이 없으면 윈도우에 기본으로 있는 엣지
         out.append(Path(root) / "Microsoft" / "Edge" / "Application" / "msedge.exe")
@@ -97,7 +97,7 @@ WEB_STORAGE = ("Local Storage", "IndexedDB", "WebStorage", "QuotaManager", "Quot
 
 
 def carry_web_storage(src, dst):
-    """0.6.178 엣지 전용 창에 쌓인 화면 자료를 새 크롬 전용 창 폴더로 한 번 복사 (원본은 그대로 둠).
+    """0.6.180 엣지 전용 창에 쌓인 화면 자료를 새 크롬 전용 창 폴더로 한 번 복사 (원본은 그대로 둠).
     잠금 파일(LOCK)은 빼고, 복사하다 실패한 항목은 반쯤 복사된 것을 지움 (망가진 자료보다 빈 자료가 나음).
     복사한 항목 이름 목록을 돌려줌."""
     src_d, dst_d = Path(src) / "Default", Path(dst) / "Default"
