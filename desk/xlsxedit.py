@@ -313,43 +313,89 @@ def _clean_sheet_name(name, idx):
     return (bad or f"Sheet{idx + 1}")[:31]
 
 
-def _cell_xml_blank(ref, val):
+def _cell_xml_blank(ref, val, style_idx=0):
+    s_attr = f' s="{style_idx}"' if style_idx else ""
     if val is None or val == "":
-        return ""
+        return f'<c r="{ref}"{s_attr}/>' if style_idx else ""
     s = str(val)
     if s.startswith("=") and len(s) > 1:
-        return f'<c r="{ref}"><f>{escape(s[1:])}</f></c>'
+        return f'<c r="{ref}"{s_attr}><f>{escape(s[1:])}</f></c>'
     if _NUM_RE.match(s) and not (len(s) > 1 and s.startswith("0") and not s.startswith("0.")):
-        return f'<c r="{ref}"><v>{s}</v></c>'
-    return f'<c r="{ref}" t="inlineStr"><is><t xml:space="preserve">{escape(s)}</t></is></c>'
+        return f'<c r="{ref}"{s_attr}><v>{s}</v></c>'
+    return f'<c r="{ref}"{s_attr} t="inlineStr"><is><t xml:space="preserve">{escape(s)}</t></is></c>'
+
+
+def _norm_hex6(color):
+    m = re.fullmatch(r"#?([0-9a-fA-F]{6})", str(color or "").strip())
+    return m.group(1).upper() if m else None
 
 
 def write_blank(sheets):
-    """새 엑셀(빈 문서)용 .xlsx 바이트를 표준 라이브러리만으로 만듭니다."""
+    """새 엑셀(빈 문서)용 .xlsx 바이트를 표준 라이브러리만으로 만듭니다 (굵게·맞춤·배경색·열 너비·병합 지원)."""
     if not sheets:
         sheets = [{"name": "Sheet1", "rows": [[""]]}]
 
-    ct_sheets = []
-    wb_sheets = []
-    wb_rels = []
-    sheet_xmls = []
+    # 동적 스타일 표: fills[0]=none, fills[1]=gray125, 이후 사용자 배경색; fonts[0]=보통, fonts[1]=굵게
+    fill_list = [None, "gray125"]
+    fill_idx = {}
+    xf_list = [(0, 0, None)]   # (fontId, fillId, align)
+    xf_map = {(0, 0, None): 0}
 
+    def get_xf(bold, fill_hex, align):
+        fid = 1 if bold else 0
+        hex6 = _norm_hex6(fill_hex)
+        if hex6:
+            if hex6 not in fill_idx:
+                fill_idx[hex6] = len(fill_list)
+                fill_list.append(hex6)
+            flid = fill_idx[hex6]
+        else:
+            flid = 0
+        al = align if align in ("center", "right", "left") else None
+        key = (fid, flid, al)
+        if key not in xf_map:
+            xf_map[key] = len(xf_list)
+            xf_list.append(key)
+        return xf_map[key]
+
+    ct_sheets, wb_sheets, wb_rels, sheet_xmls = [], [], [], []
     for i, sh in enumerate(sheets):
         sid = i + 1
         name = _clean_sheet_name(sh.get("name"), i)
         rows = sh.get("rows") or []
         merges = sh.get("merges") or []
+        sh_fills = sh.get("fills") or {}
+        sh_styles = sh.get("styles") or {}
+        sh_cols = sh.get("cols") or {}
+
+        col_items = []
+        for k, w in sorted(sh_cols.items(), key=lambda kv: int(kv[0]) if str(kv[0]).isdigit() else 9999):
+            if str(k).isdigit():
+                try:
+                    wf = float(w)
+                except (TypeError, ValueError):
+                    continue
+                if wf > 0:
+                    c1 = int(k) + 1
+                    col_items.append(f'<col min="{c1}" max="{c1}" width="{wf:.2f}" customWidth="1"/>')
+        cols_xml = f'<cols>{"".join(col_items)}</cols>' if col_items else ""
+
         row_xml = []
         for r_idx, row in enumerate(rows):
             if not isinstance(row, list):
                 continue
             cells = []
             for c_idx, val in enumerate(row):
-                cxml = _cell_xml_blank(f"{col_letter(c_idx)}{r_idx + 1}", val)
+                key = f"{r_idx},{c_idx}"
+                st = sh_styles.get(key) or {}
+                fl = sh_fills.get(key)
+                sidx = get_xf(bool(st.get("b")), fl, st.get("a")) if (st or fl) else 0
+                cxml = _cell_xml_blank(f"{col_letter(c_idx)}{r_idx + 1}", val, sidx)
                 if cxml:
                     cells.append(cxml)
             if cells:
                 row_xml.append(f'<row r="{r_idx + 1}">{"".join(cells)}</row>')
+
         merge_xml = ""
         if merges:
             items = []
@@ -359,11 +405,11 @@ def write_blank(sheets):
                     items.append(f'<mergeCell ref="{col_letter(c1)}{r1 + 1}:{col_letter(c2)}{r2 + 1}"/>')
             if items:
                 merge_xml = f'<mergeCells count="{len(items)}">{"".join(items)}</mergeCells>'
+
         sxml = (
             '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
             '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
-            f'<sheetData>{"".join(row_xml)}</sheetData>'
-            f'{merge_xml}'
+            f'{cols_xml}<sheetData>{"".join(row_xml)}</sheetData>{merge_xml}'
             '</worksheet>'
         )
         sheet_xmls.append((f"xl/worksheets/sheet{sid}.xml", sxml))
@@ -377,6 +423,25 @@ def write_blank(sheets):
             'Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" '
             f'Target="worksheets/sheet{sid}.xml"/>'
         )
+
+    fills_xml = [
+        '<fill><patternFill patternType="none"/></fill>',
+        '<fill><patternFill patternType="gray125"/></fill>',
+    ]
+    for hex6 in fill_list[2:]:
+        fills_xml.append(f'<fill><patternFill patternType="solid"><fgColor rgb="FF{hex6}"/></patternFill></fill>')
+
+    xfs_xml = []
+    for fid, flid, al in xf_list:
+        attrs = f'numFmtId="0" fontId="{fid}" fillId="{flid}" borderId="0" xfId="0"'
+        if fid:
+            attrs += ' applyFont="1"'
+        if flid:
+            attrs += ' applyFill="1"'
+        if al:
+            xfs_xml.append(f'<xf {attrs} applyAlignment="1"><alignment horizontal="{al}"/></xf>')
+        else:
+            xfs_xml.append(f'<xf {attrs}/>')
 
     content_types = (
         '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
@@ -418,12 +483,12 @@ def write_blank(sheets):
     styles = (
         '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
         '<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
-        '<fonts count="1"><font><sz val="11"/><name val="맑은 고딕"/></font></fonts>'
-        '<fills count="2"><fill><patternFill patternType="none"/></fill>'
-        '<fill><patternFill patternType="gray125"/></fill></fills>'
+        '<fonts count="2"><font><sz val="11"/><name val="맑은 고딕"/></font>'
+        '<font><b/><sz val="11"/><name val="맑은 고딕"/></font></fonts>'
+        f'<fills count="{len(fills_xml)}">{"".join(fills_xml)}</fills>'
         '<borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders>'
         '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>'
-        '<cellXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/></cellXfs>'
+        f'<cellXfs count="{len(xfs_xml)}">{"".join(xfs_xml)}</cellXfs>'
         '</styleSheet>'
     )
 
