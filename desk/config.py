@@ -62,6 +62,9 @@ DEFAULTS = {
     "ai_work_provider": "claude_cli",   # local(고급) · CLI · 0.6.50 API: openai·anthropic·gemini·compat (OpenAI 호환 주소)
     # 0.6.50 외부(CLI·API)로 보내기 전 이 PC 의 LM Studio 가 개인정보를 더 찾아 가림 (없거나 꺼져 있으면 규칙 가림만)
     "ai_external_ok": False,       # 0.6.161 일반 질문을 외부 AI 로 보내는 것에 처음 한 번 동의하면 True (설정에서 되돌림)
+    # 공유 준비 ③(2026-12-07) 평가 채점 AI 는 학생 답안 그림을 가리지 않고 외부 AI 로 보냄(DESIGN '평가 AI 처음 쓸 때 동의').
+    # 새로 설치하면 끔: [평가]를 처음 열 때 동의 팝업 한 번. 지금 쓰는 PC 는 아래 MIGRATIONS 가 켬(선생님 결정 2026-12-04 그대로)
+    "exam_ai_ok": False,
     "ai_local_guard": False,       # 고급 사용자만 (노트북에 LM Studio 를 깐 경우)
     "ai_compat_base": "",          # 0.6.50 OpenAI 호환 주소 (https 만, 예: https://openrouter.ai/api/v1)
     "ai_compat_model": "",
@@ -151,13 +154,13 @@ EDITABLE_KEYS = {
     "watch_enabled", "auto_update", "app_window", "ai_enabled", "ai_auto_item", "ai_auto_class_only", "ai_base", "ai_model", "ai_input_size",
     "ai_provider", "ai_openai_model", "ai_anthropic_model", "ai_gemini_model",
     "ai_claude_cli_model", "ai_gemini_cli_model", "ai_codex_cli_model", "ai_work_provider", "ai_chat_save",
-    "ai_openai_key", "ai_anthropic_key", "ai_gemini_key", "ai_local_guard", "ai_external_ok", "ai_compat_base", "ai_compat_model", "ai_compat_key", "setup_wizard",
+    "ai_openai_key", "ai_anthropic_key", "ai_gemini_key", "ai_local_guard", "ai_external_ok", "exam_ai_ok", "ai_compat_base", "ai_compat_model", "ai_compat_key", "setup_wizard",
     "gcal_import", "gcal_ical_url", "gcal_push", "gcal_push_url", "gcal_push_types", "gcal_mask",
     "gdrive_enabled", "gdrive_client_id", "gdrive_client_secret", "gdrive_pc_name", "usage_log", "keep_awake", "dev_mode",
     "cool_power", "cool_power_on", "cool_power_off", "cool_power_skip_off_days",
 }
 SETUP_WIZARD_STATES = ("", "later", "done", "notified")
-BOOL_KEYS = {"cool_power", "cool_power_skip_off_days", "fileorg_weekly", "cool_attach_sort", "edufine_sort", "fileorg_auto", "usage_log", "keep_awake", "gdrive_enabled", "gcal_import", "gcal_push", "gcal_mask", "telegram_photos", "telegram_cool_photo_fetch", "telegram_cool_text", "telegram_cool_summary", "telegram_calllog", "telegram_mask_names", "telegram_docwrite", "telegram_cool_send", "watch_enabled", "auto_update", "app_window", "ai_enabled", "ai_auto_item", "ai_auto_class_only", "ai_chat_save", "ai_local_guard", "ai_external_ok", "dev_mode"}
+BOOL_KEYS = {"cool_power", "cool_power_skip_off_days", "fileorg_weekly", "cool_attach_sort", "edufine_sort", "fileorg_auto", "usage_log", "keep_awake", "gdrive_enabled", "gcal_import", "gcal_push", "gcal_mask", "telegram_photos", "telegram_cool_photo_fetch", "telegram_cool_text", "telegram_cool_summary", "telegram_calllog", "telegram_mask_names", "telegram_docwrite", "telegram_cool_send", "watch_enabled", "auto_update", "app_window", "ai_enabled", "ai_auto_item", "ai_auto_class_only", "ai_chat_save", "ai_local_guard", "ai_external_ok", "exam_ai_ok", "dev_mode"}
 
 
 # 예전 기본값을 그대로 쓰던 설정은 새 기본값으로 (저장소를 옮기면서 주소가 바뀜)
@@ -171,6 +174,9 @@ MIGRATIONS = {
         "telegram_cool_photo_fetch", False,
         "설정 바꿈: '그림 첨부를 쿨메신저로 받아 보내기'를 껐습니다 (받으면 쿨메신저에서 쪽지가 '읽음'으로 바뀌어서, "
         "선생님 결정 2026-12-03). 필요하면 ⚙ 설정 → 텔레그램에서 다시 켤 수 있습니다."),
+    # 공유 준비 ③: 새 설치는 평가 채점 AI 동의를 처음에 묻지만, 이미 쓰던 PC 는 선생님이 2026-12-04 에 허락했으므로 켜 둠
+    "exam_ai_ok_done": (
+        "exam_ai_ok", True, ""),   # 하는 일이 그대로라 기록 글은 남기지 않음
 }
 
 
@@ -188,6 +194,9 @@ class Config:
                 if self.values.get(k) in olds:
                     self.values[k] = DEFAULTS[k]
             self._migrate(saved)
+        else:
+            # 새 설치: 옮기기(MIGRATIONS)는 예전 PC 용이므로 했다고 표시해 둠(처음 저장할 때 같이 적힘 — 새 기본값을 지킴)
+            self.values.update({flag: True for flag in MIGRATIONS})
 
     def _migrate(self, saved):
         """MIGRATIONS 중 아직 안 한 것을 한 번만 (표시 키가 config.json 에 없을 때)."""
@@ -195,7 +204,7 @@ class Config:
         for flag, (key, value, note) in MIGRATIONS.items():
             if flag in saved:
                 continue
-            if self.values.get(key) != value:
+            if note and self.values.get(key) != value:
                 self.notes.append(note)
             self.values[key] = value
             self.values[flag] = True
