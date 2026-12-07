@@ -277,9 +277,10 @@ class WinUI:
         while time.monotonic() < end:
             new = [h for h in self.compose_windows() if h not in before]
             if new:
-                time.sleep(0.5)   # 칩·편집기가 다 그려질 때까지
+                self.hide_new(new[0])   # 선생님 "여전히 맨 앞으로 나왔다가 발송" → 그리기를 기다리기 전에 먼저 화면 밖으로
+                time.sleep(0.3)   # 칩·편집기가 다 그려질 때까지 (0.5 → 0.3, 받는 사람은 fill 이 다시 확인)
                 return new[0]
-            time.sleep(0.2)
+            time.sleep(0.1)   # 0.2 → 0.1 (열린 창을 빨리 알아채 화면 밖으로)
         raise SendError("쪽지 쓰기 창이 열리지 않았습니다.")
 
     def _chips(self, compose):
@@ -315,6 +316,8 @@ class WinUI:
         """쓰기 창을 화면 밖으로 옮기고, 그 창이 입력 자리를 가져갔으면 쓰던 창(before_focus)으로 돌려줌. 옮겼으면 True."""
         if not HIDE_COMPOSE["on"]:
             return False
+        if self.compose_hidden(compose):   # 0.6.19x 열리자마자 이미 옮김 → 제자리 기록을 덮지 않음
+            return True
         try:
             left, top, _, _ = winui.rect(compose)
             if not winui.move_to(compose, *winui.off_screen_spot(compose)):
@@ -332,6 +335,12 @@ class WinUI:
             return winui.foreground() if winui.IS_WINDOWS else None
         except Exception:
             return None
+
+    focus_before = None   # fill 이 쓰기 창을 열기 전 입력 자리를 가진 창 (돌려줄 곳)
+
+    def hide_new(self, compose):
+        """막 열린 쓰기 창을 곧바로 화면 밖으로 (잠깐이라도 앞에 보이지 않게)."""
+        return self.hide_compose(compose, self.focus_before)
 
     def compose_hidden(self, compose):
         return bool(self._compose_home and self._compose_home[0] == compose)
