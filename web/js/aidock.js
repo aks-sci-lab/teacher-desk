@@ -16,6 +16,7 @@ import { createSlide } from './aidock-slide.js';
 import { getDockTask, onDockTask, runTask } from './aidock-task.js';
 import { setAnswer, copyAnswer, mdPlain, plainOf } from './aidock-md.js';
 import { docPutButton } from './aidock-docput.js';
+import { createSources } from './aidock-sources.js';
 import { screenText, SCREEN_LIMIT } from './aidock-screen.js';
 export { screenText };
 
@@ -126,6 +127,8 @@ function build() {
     const memory = createMemory({ menuOf: () => menuScope?.current().menu || '', onStatus: msg => { status.textContent = msg; },
         headOf: () => dock.querySelector('.dock-head') });
     const refs = createRefs({ headOf: () => dock.querySelector('.dock-head') });   // 0.6.154 참고 칩·같이 보낸 것 팝업
+    const srcs = createSources();   // 0.6.176 답에 쓴 업무 폴더 파일·학년도·고른 까닭, 화면·앞 답 파일 목록
+    let widen = null;   // [지난 학년도도 같이]·[학생 자료도 찾기] 로 다시 물을 때 한 번만
 
     const generalProvider = () => store.settings.ai_work_provider || store.settings.ai_provider || 'claude_cli';
     const hasActiveDoc = () => !!(helper?.docName && helper?.docText);
@@ -199,6 +202,7 @@ function build() {
         const m = bubble('ai', head);
         if (r.files.length) {
             m.node.append(el('ul.dock-files', r.files.map(f => fileRow(f, r.can_open))));
+            srcs.remember(r.files);
             m.node.append(el('div.dock-note', el('span', 'AI 없이 이 PC 의 색인·태그로 찾았어요 · '),
                 el('button.dock-copy', { type: 'button', onclick: () => showView('files') }, '파일 탐색기 열기')));
         }
@@ -331,6 +335,8 @@ function build() {
     const ask = async () => {
         const text = question.value.trim();
         if (!text || busy) return;
+        const wide = widen;
+        widen = null;
         if (chatFiles.loading()) { status.textContent = '첨부한 파일을 아직 읽는 중입니다. 잠시만 기다려 주세요.'; return; }
         const attachments = chatFiles.payload();
         const sendDoc = hasActiveDoc() && withDoc.checked;
@@ -341,7 +347,7 @@ function build() {
             await runTaskImpl({ me: text, note: `🧱 ${task.title} 함께 보냄`, run: history => task.ask(text, history) });
             return;
         }
-        if (!attachments.length && !sendDoc && !formMode) {
+        if (!attachments.length && !sendDoc && !formMode && !wide) {
             busy = true;
             let found = false;
             try { found = await tryAction(text) || await tryFind(text); } finally { busy = false; }
@@ -365,7 +371,7 @@ function build() {
             docBody ? `📝 ${helper.docName} 함께 보냄 (${docBody.length.toLocaleString()}자)` : '',
             shot ? `📄 ${shot.title || '지금 화면'} 함께 보냄 (${shot.text.length.toLocaleString()}자${shot.full > shot.text.length ? ', 앞부분만' : ''})` : '',
             attachments.length ? `📎 ${attachments.map(a => a.name).join(', ')}` : '',
-            withFolder.checked ? '📁 업무 폴더 참고' : '',
+            withFolder.checked ? `📁 업무 폴더 참고${wide?.all_years ? ' (지난 학년도 포함)' : ''}${wide?.personal ? ' (학생 자료 포함)' : ''}` : '',
             sharedConvs.length ? `🔗 관련 문서 대화 ${sharedConvs.length}개 참고` : ''].filter(Boolean).join(' · ');
         bubble('me', text, notes || null);
         question.value = '';
@@ -378,13 +384,15 @@ function build() {
         send.disabled = true;
         status.textContent = '';
         try {
+            let folderResult = null;
             let answer, model = '', sources = [], formFill = null, refList = [], remembered = [], extras = [];
             if (screen) {
                 // 앞 대화는 지금 메뉴 것만. 서버가 글자 예산에 맞춰 줄이고, 다른 메뉴 대화는 관계있을 때만 골라 붙임 (0.6.142)
                 const history = turns.filter(t => t.screen).slice(-12).map(({ q, a }) => ({ q, a }));
                 const r = await api.post('/api/ai/chat', { question: text, screen: combinedScreen, view: (docBody ? helper.docName : (shot ? shot.title : '')),
-                    history, folder: withFolder.checked, shared_convs: sharedConvs, attachments, form_mode: formMode,
-                    menu: menuScope.current().menu, conv });
+                    history, folder: withFolder.checked || !!wide, shared_convs: sharedConvs, attachments, form_mode: formMode,
+                    menu: menuScope.current().menu, conv, listed: srcs.listed(withScreen.checked), ...(wide || {}) });
+                folderResult = r;
                 answer = r.text;
                 model = r.model;
                 sources = r.sources || [];
@@ -419,9 +427,9 @@ function build() {
             }
             if (docHelper) pending.node.append(docPutButton({ helper: docHelper, question: text, answer, scroll: () => { log.scrollTop = log.scrollHeight; } }) || '');
             pending.node.append(...[refs.chips(refList)].filter(Boolean), ...memory.answerNotes(0, remembered), ...extras);
-            if (sources.length) {
-                pending.node.append(el('div.dock-note', '📁 함께 읽은 업무 폴더 파일'),
-                    el('ul.dock-files', sources.map(f => fileRow(f, true))));
+            if (folderResult) {
+                pending.node.append(...srcs.nodes(folderResult, opts => { widen = opts; question.value = text; ask(); }));
+                srcs.remember(sources);
             }
             pending.node.append(el('div.dock-note',
                 el('span', model ? `${model} · ` : '', 'AI 답은 틀릴 수 있어요'),
@@ -445,6 +453,7 @@ function build() {
     });
 
     const showTurns = rows => {
+        srcs.reset();
         turns = [];   // 새 배열로 (앞 배열은 다른 메뉴 대화로 보관 중일 수 있음)
         clear(log, empty);
         empty.hidden = rows.length > 0;
