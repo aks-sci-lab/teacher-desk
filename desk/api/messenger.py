@@ -64,7 +64,7 @@ def _stale(db):
 
 
 def recent_people(db, limit=8):
-    """최근에 쪽지를 주고받은 선생님 이름 (새 것부터, 0.6.178 [✉ 쪽지로] 작은 창의 첫 줄)."""
+    """최근에 쪽지를 주고받은 선생님 이름 (새 것부터, 0.6.181 [✉ 쪽지로] 작은 창의 첫 줄)."""
     from .. import extract
     out = []
     for r in db.query("SELECT body FROM items WHERE source IN ('cool', 'cool_sent') ORDER BY received_at DESC LIMIT 120"):
@@ -303,7 +303,7 @@ def _work_dir(app, sub):
 
 
 def _new_folder(app, body):
-    """폴더 고르기 창의 [＋ 새 폴더 만들어 저장] (0.6.178): 올해 학년도 폴더 아래에 만들고 그 상대 경로를 줌.
+    """폴더 고르기 창의 [＋ 새 폴더 만들어 저장] (0.6.181): 올해 학년도 폴더 아래에 만들고 그 상대 경로를 줌.
     이름에 \\ / : * ? " < > | 가 있거나 너무 길면 거절. 없으면 None (화면이 고른 폴더를 그대로 씀)."""
     from .. import fileorg
     name = text_field(body.get("new_name"), "새 폴더 이름", 60)
@@ -375,7 +375,7 @@ def _attach_of(app, body, what):
 
 @api("POST", "/api/messenger/attach-suggest")
 def messenger_attach_suggest(app, q, body):
-    """첨부 옆 [📁 ○○에 저장] 이 가리킬 폴더 (0.6.178, 선생님 2026-12-07 "좀 더 간소화시켜").
+    """첨부 옆 [📁 ○○에 저장] 이 가리킬 폴더 (0.6.181, 선생님 2026-12-07 "좀 더 간소화시켜").
     쪽지 글·파일 이름·지난 저장 자리를 보고 추천 폴더와 까닭을 줌 (AI 없이 규칙만, 저장은 save-attach)."""
     from .. import attachsuggest, extract
     it, name, names, rec = _attach_of(app, body, "저장할")
