@@ -68,6 +68,7 @@ class HiddenComposeTests(unittest.TestCase):
         self.assertIn(("뒤로", 4, 100, 50), self.moves)
         self.assertFalse(coolwin.HIDE_COMPOSE["on"])
         self.assertEqual(typed, ["내일 회의"])
+        self.assertEqual([t.rsplit(" ", 1)[0] for t in self.ui.body_steps], ["화면 밖 자리 못 잡음", "자리", "신호", "확인"])
 
 
 class FillHidesTests(unittest.TestCase):
@@ -77,11 +78,14 @@ class FillHidesTests(unittest.TestCase):
         ui.foreground = lambda: 77
         ui.hide_compose = lambda c, f=None: calls.append(("숨김", c, f)) or True
         ui.restore_compose = lambda c, behind=False: calls.append(("제자리", c)) or True
+        paste = ui.paste_body
+        ui.paste_body = lambda c, b: setattr(ui, "body_steps", ["자리 1.0", "신호 1.2", "확인 1.4"]) or paste(c, b)
         got = coolcompose.fill(coolcompose.Draft(people=[GAON], title="회의", body="내용"), ui=ui, send=True,
                                log=lambda t, level="info": logs.append(t))
         self.assertTrue(got["sent"])
         self.assertEqual(calls[0][2], 77)   # 쓰던 창에 입력 자리를 돌려줌
         self.assertIn("걸린 초", logs[-1])
+        self.assertIn("(자리 1.0·신호 1.2·확인 1.4)", logs[-1])
         for word in ("김가온", "회의", "내용"):
             self.assertNotIn(word, logs[-1])
 
