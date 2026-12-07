@@ -238,7 +238,7 @@ function build() {
         }
         const plan = { ...r.plan, cool_ready: r.cool_ready };
         if (plan.kind === 'open') {
-            if (plan.view === 'files') (await import('./views/files.js')).openFolderWin();   // 0.6.182 메뉴 화면 대신 폴더 창
+            if (plan.view === 'files') (await import('./views/files.js')).openFolderWin();   // 업무 폴더 창 메뉴 화면 대신 폴더 창
             else showView(plan.view);
             const msg = `📂 ${plan.label} 화면을 열었습니다.`;
             bubble('ai', msg);

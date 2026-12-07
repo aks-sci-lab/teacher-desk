@@ -49,14 +49,14 @@ try { const v = JSON.parse(localStorage.getItem(SORT_KEY) || 'null'); if (v && (
 const saveSort = () => { try { localStorage.setItem(SORT_KEY, JSON.stringify(sortBy)); } catch (e) { /* 무시 */ } };
 
 const cleanup = () => { clearInterval(poll); poll = null; gen++; hideTip(); onOpenedHook = null; offPicks?.(); offPicks = null; closeExplorer?.(); closeExplorer = null; };
-let winMode = false;   // 0.6.182 '📂 업무 폴더' 창만 떠 있고 화면(탭)은 없음
+let winMode = false;   // 업무 폴더 창 '📂 업무 폴더' 창만 떠 있고 화면(탭)은 없음
 
 export function openFiles(opts = {}) {
     if (winMode) { winMode = false; cleanup(); }   // 창만 띄운 것을 닫고 예전 화면으로 (정리 도우미 등)
     return openTab(filesSpec(opts));
 }
 
-// 📂 업무 폴더 창 (0.6.182, 선생님 2026-12-07 "파일탐색기도 메뉴에 꼭 필요할까? 기능만 있으면 될 거 같은"):
+// 📂 업무 폴더 창 (선생님 2026-12-07 "파일탐색기도 메뉴에 꼭 필요할까? 기능만 있으면 될 거 같은"):
 // 메뉴 화면으로 바꾸지 않고 지금 화면 위에 폴더 창(떠 있는 창)만 띄움. 파일을 누르면 떠 있는 문서 창으로 바로 열림.
 // 아직 업무 폴더를 읽기 전이면(처음 한 번) 예전 화면으로 열어 [업무 폴더 읽기 시작]을 보여 줌.
 export function openFolderWin(opts = {}) {
@@ -138,7 +138,7 @@ function filesSpec(opts = {}) {
             const listBox = el('div.fx-list');
             const tidyBtn = el('button.btn.small', { type: 'button', hidden: true, title: '이 폴더 안의 여러 판·들어갈 곳을 미리보기로',
                 onclick: () => (asWindow ? openFiles({ tidy: true, tidyFolder: folder }) : switchView('tidy', folder)) }, '🧹 이 폴더 정리');
-            // 창만 있을 때 정리 도우미는 이 창 위 단추로 (0.6.182)
+            // 창만 있을 때 정리 도우미는 이 창 위 단추로 (12-07)
             const tidyAll = asWindow ? el('button.btn.small', { type: 'button', title: '중복·여러 판·들어갈 곳을 한눈에 정리 (정리 도우미 화면)',
                 onclick: () => openFiles({ tidy: true }) }, '🧹 정리 도우미') : null;
             const viewSeg = el('div.seg.fx-viewseg');
@@ -594,5 +594,5 @@ function filesSpec(opts = {}) {
         } };
 }
 
-// 0.6.182 왼쪽 메뉴에는 단추 없음 (noMenu) — 왼쪽 아래 '📂 업무 폴더' 가 폴더 창을 띄움 (leftmenu.js)
+// 업무 폴더 창 왼쪽 메뉴에는 단추 없음 (noMenu) — 왼쪽 아래 '📂 업무 폴더' 가 폴더 창을 띄움 (leftmenu.js)
 registerView({ id: 'files', icon: '📁', label: '파일 탐색기', noSide: true, noMenu: true, renderSide() {}, open: openFiles });

@@ -3,7 +3,7 @@
 
 - 어디서 올리는지(kind)마다 찾을 낱말이 있음: 시간표 → '시간표', 교사 시수표 → '시수'(작년 것) …
 - 점수: 파일 이름에 낱말 60, 폴더 이름에 30, 한 줄 요약에 10 / 올해 학년도 20, 작년 5 / 최근 60일 안에 연 파일 15.
-- 받는 확장자(accept)만, 학년도는 올해·작년 것만(찾을 말을 직접 넣으면 모든 해).
+- 받는 확장자(accept)만, 2년 넘은 '오래된 문서'(foldersearch.is_old)는 빼고(찾을 말을 직접 넣으면 모든 해).
 - 문서 작성은 이미 [📂 양식에서]·양식 칸이 업무 폴더에서 고르게 되어 있어 붙이지 않음('💻 내 PC' 단추는 그대로).
 - 학급 기록(나이스 .xml·.csv)은 업무 폴더 색인이 그 파일을 읽지 않아 뺌.
 - 파일을 새로 열지 않고 색인(folder_files)에 있는 이름·폴더·요약·고친 날만 씀. AI 안 씀.
@@ -76,7 +76,7 @@ def suggest(db, folder, kind="", accept="", q="", this_year=None, now=None):
                 continue
             score += 50 if all(t in _norm(name) for t in qn) else 20
         else:
-            if year is not None and year < want - 1:
+            if foldersearch.is_old(r["path"], year, this_year):   # 2년 넘은 '오래된 문서'는 추천 안 함 (찾기로는 나옴)
                 continue
             nn, dn, sn = _norm(name), _norm(str(p.parent)), _norm(r["summary"])
             for w in words:
