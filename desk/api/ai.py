@@ -423,7 +423,8 @@ def cool_send(app, q, body):
     person, got = _cool_picks().take(token, body.get("person"))
     need(person, "받는 사람 확인이 오래되었거나 이미 보냈습니다. [받는 사람 찾기]를 다시 눌러 주세요.", 409)
     try:
-        sent = coolsend.send(person, title, text, log=app.db.log, via="AI 채팅창")
+        from .messenger import _a11y_retry
+        sent = _a11y_retry(app, lambda: coolsend.send(person, title, text, log=app.db.log, via="AI 채팅창"))
     except (coolsend.Locked, coolsend.Away, coolsend.Busy) as e:   # 아무것도 누르지 않았음 → 다시 누를 수 있게
         _cool_picks().give_back(token, got)
         raise ApiError(409, f"{e} (아무것도 보내지 않았습니다. 잠시 뒤 다시 눌러 주세요.)") from e
