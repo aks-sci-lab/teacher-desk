@@ -20,6 +20,7 @@ import './views/documents.js';
 import './views/files.js';
 import './views/curriculum.js';
 import './views/exam.js';
+import './examconsent.js';   // 공유 준비 ③ 평가 채점 AI 처음 쓸 때 동의
 import './views/classroom.js';
 import { openSettings } from './views/settings.js';
 import { cloudLine } from './views/cloud.js';

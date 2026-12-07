@@ -15,7 +15,7 @@ PNG = "data:image/png;base64," + base64.b64encode(b"\x89PNG fake").decode()
 
 
 def fake_config(**kw):
-    c = {"ai_enabled": True, "ai_work_provider": "anthropic",
+    c = {"ai_enabled": True, "exam_ai_ok": True, "ai_work_provider": "anthropic",
          "ai_claude_cli_model": "", "ai_gemini_cli_model": "", "ai_codex_cli_model": "",
          "ai_anthropic_key": "sk-ant-fake", "ai_anthropic_model": "claude-sonnet-5-5",
          "ai_openai_key": "", "ai_openai_model": "", "ai_gemini_key": "", "ai_gemini_model": "",
@@ -78,6 +78,13 @@ class ChatTests(unittest.TestCase):
         with self.assertRaises(examai.ExamAIError) as cm:
             examai.chat(fake_config(ai_enabled=False), {"model": "desk-cli/anthropic.x", "messages": []})
         self.assertEqual(cm.exception.status, 403)
+
+    def test_no_consent_is_refused(self):
+        """공유 준비 ③: 새 설치(동의 전)는 학생 답안을 외부로 보내지 않음."""
+        with self.assertRaises(examai.ExamAIError) as cm:
+            examai.chat(fake_config(exam_ai_ok=False), {"model": "desk-cli/anthropic.x", "messages": []})
+        self.assertEqual(cm.exception.status, 403)
+        self.assertIn("동의", str(cm.exception))
 
     def test_claude_cli_gets_images_by_stream_json_without_tools(self):
         seen = {}
