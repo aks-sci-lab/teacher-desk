@@ -172,6 +172,12 @@ class ReadPageApiTests(unittest.TestCase):
         st, r = self.raw("/api/ai/chat/read-page", b"not image", {"page": 1})
         self.assertEqual(st, 400)
 
+    def test_pasted_photo_uses_photo_prompt(self):
+        with patch("desk.scanread.read_page", return_value=("사진 글", "Claude · x")) as m:
+            st, r = self.raw("/api/ai/chat/read-page", JPEG, {"photo": 1})
+        self.assertEqual((st, r["text"]), (200, "사진 글"))
+        self.assertTrue(m.call_args.kwargs["photo"])
+
 
 if __name__ == "__main__":
     unittest.main()
