@@ -154,21 +154,27 @@ export function composer({ draft, people, reply = null, onSent = () => {}, tall 
         busy = true;
         paint();
         clear(fix);
-        status.textContent = '쿨메신저로 보내는 중… (쿨메신저 창은 앞으로 나오지 않습니다)';
+        // 0.6.173 선생님 "보내는데 걸리는 시간이 너무 길어": 누르면 쓰는 칸을 바로 비우고 뒤에서 보냄 (다른 일을 해도 됨).
+        // 못 보내면 쓴 것을 그대로 되돌려 놓음 (그 사이 새로 쓰기 시작했으면 알림만).
+        let sent = null;
         try {
             if (prepare) {
                 await prepare(draft);
                 paint();
             }
             const to = [...(asNew ? [asNew] : []), ...draft.to].map(p => ({ label: p.label, dept: p.dept }));
-            const r = await api.post('/api/messenger/send', {
+            const payload = {
                 people: to, reply_to: reply && !asNew ? reply.id : null,
                 title: asNew ? `RE: ${reply.title}`.slice(0, 120) : draft.title, body: draft.body, files: draft.files.map(f => f.id),
-            });
+            };
+            sent = { to: [...draft.to], title: draft.title, body: draft.body, files: [...draft.files] };
             Object.assign(draft, newDraft());
             text.value = '';
             if (title) title.value = '';
             grow();
+            paint();
+            status.textContent = '📨 쿨메신저로 보내는 중… 다른 일을 하셔도 됩니다 (쿨메신저 창은 앞으로 나오지 않습니다)';
+            const r = await api.post('/api/messenger/send', payload);
             status.textContent = '';
             const check = r.check || {};
             toast(`✅ ${r.text}${check.state === 'ok' ? ' ' + check.text : ''}`, 'info', 6000);
@@ -176,7 +182,15 @@ export function composer({ draft, people, reply = null, onSent = () => {}, tall 
             for (const n of r.notes || []) toast(n, 'info', 8000);
             onSent(r);
         } catch (e) {
-            status.textContent = e.message || String(e);
+            const msg = e.message || String(e);
+            if (sent && !text.value.trim() && !draft.files.length) {   // 쓴 것을 되돌림
+                Object.assign(draft, sent);
+                text.value = sent.body;
+                if (title) title.value = sent.title;
+                grow();
+            }
+            status.textContent = msg;
+            if (!box.isConnected) toast(`⚠ 쪽지를 보내지 못했습니다: ${msg}`, 'error', 12000);   // 쓰는 칸을 떠났으면 알림으로
             if (e.status === 423) restartButton(status, fix);
             if (reply && e.data?.new_memo?.length) { status.textContent = ''; newMemoButtons(e.data.new_memo); }
         } finally {
