@@ -16,6 +16,7 @@ DOWNLOAD_KEY = r"Software\Jiransoft\CoolMsg50\Option\GetFile"   # DownPath: 쿨�
 SAVE_WAIT, SETTLE = 60.0, 2.0
 LIST_WAIT = 6.0
 ATTACH_LIMIT = 10
+ROW_LIMIT = 5000   # 관리함 목록에서 읽는 줄 수 (0.6.166: 1000 → 5000, 학교 PC 목록이 1000줄을 넘으면 뒤쪽 쪽지를 못 찾음)
 
 
 class WinAttachUI(WinUI):
@@ -48,13 +49,36 @@ class WinAttachUI(WinUI):
             time.sleep(0.3)
             found = self.managers()
             if found:
+                self.hide_manager(found[0])   # 0.6.166 선생님 "백그라운드가 아니라 실제로 창을 또 호출" → 바로 화면 밖으로
                 time.sleep(0.8)
                 self.opened_manager = found[0]
                 return found[0]
         raise SendError("쿨메신저 메시지관리함이 열리지 않았습니다.")
 
+    # 0.6.166: 이 앱이 연 메시지관리함은 화면 밖으로 옮겨 두고(목록 읽기·고르기는 창 신호라 그대로 됨), 닫거나 선생님께
+    # 보여 줄 때 제자리로 (쿨메신저가 닫힐 때 창 자리를 기억하므로 화면 밖 자리로 닫지 않음). 선생님이 열어 둔 창은 그대로.
+    _home = None
+
+    def hide_manager(self, manager):
+        try:
+            left, top, _, _ = winui.rect(manager)
+            if winui.move_to(manager, *winui.off_screen_spot(manager)):
+                self._home = (manager, left, top)
+        except Exception:   # 옮기지 못해도 하던 일은 그대로 (창이 보일 뿐)
+            pass
+
+    def restore_manager(self, manager):
+        """화면 밖으로 옮겨 둔 관리함을 제자리로. 옮긴 적 없으면 아무것도 안 함."""
+        home, self._home = self._home, None
+        if home and home[0] == manager:
+            try:
+                winui.move_to(manager, home[1], home[2])
+            except Exception:
+                pass
+
     def close_manager(self, manager):
         """빈 목록으로 열린 메시지관리함을 닫음 (쓰는 글이 없는 창이라 닫아도 잃는 것 없음). 닫혔으면 True."""
+        self.restore_manager(manager)
         winui.close_window(manager)
         return self._wait_gone(manager, 3)
 
@@ -72,6 +96,16 @@ class WinAttachUI(WinUI):
             last = n
             time.sleep(0.5)
 
+    def refresh_inbox(self, manager):
+        """[보낸메시지] → [받은메시지] 를 눌러 받은 목록을 새로 채움 (0.6.166, 보기 단추만). 눌렀으면 True."""
+        cid = self.profile().extra.get("sent_box")
+        h = winui.item(manager, cid) if cid else None
+        if not h or winui.class_name(h) != "Button" or not winui.post_button(manager, h):
+            return False
+        time.sleep(1.0)
+        self.show_inbox(manager)
+        return True
+
     def state(self):
         """멈췄을 때 기록에 남길 창 모습 (내용 없이 개수만)."""
         try:
@@ -82,7 +116,7 @@ class WinAttachUI(WinUI):
             return ""
 
     def rows(self, manager):
-        return winui.list_rows(winui.item(manager, self.ids["list"]), columns=4, limit=1000)
+        return winui.list_rows(winui.item(manager, self.ids["list"]), columns=4, limit=ROW_LIMIT)
 
     def select_row(self, manager, i):
         """그 줄 자리에 클릭 신호 → 골라졌는지 확인."""
@@ -108,27 +142,50 @@ class WinAttachUI(WinUI):
 
 
 
+TITLE_DAY_MIN = 6   # 3단계(시각이 다름) 맞추기에 쓰는 제목의 최소 글자 수 (빈칸 빼고)
+
+
 def match_rows(rows, title, received_at, sender=""):
-    """메시지관리함 목록 [[보낸사람, 제목(30자에서 잘림), '2026/11/17 13:45:00 (화)', 첨부]] 에서 그 쪽지 줄 번호들."""
+    """메시지관리함 목록 [[보낸사람, 제목(30자에서 잘림), '2026/11/17 13:45:00 (화)', 첨부]] 에서 그 쪽지 줄 번호들.
+    0.6.166 (학교 PC 2026-12-07 '메시지관리함에서 그 쪽지를 찾지 못했습니다'): 세 단계로 넓혀 가며, 한 단계에서 찾으면 멈춤.
+    1) 받은 시각 1분 안 + 제목 앞 20자 + 보낸 사람 (예전 그대로)
+    2) 받은 시각 1분 안 + 보낸 사람 — 업무 데스크가 제목을 본문 첫 줄로 바꿔 둔 쪽지(제목 없이 온 쪽지)
+    3) 같은 날 안팎(24시간 안) + 제목이 통째로 같음 + 보낸 사람 — 예약전송처럼 목록 시각과 받은 시각이 다른 쪽지
+    여럿이 걸리면 그대로 여럿을 돌려줌 (부르는 쪽이 '하나로 고르지 못함'으로 멈춤)."""
     try:
-        when = datetime.strptime(received_at[:19], "%Y-%m-%d %H:%M:%S")
+        when = datetime.strptime((received_at or "")[:19], "%Y-%m-%d %H:%M:%S")
     except (TypeError, ValueError):
         return []
     want = _squash(title)
-    out = []
+    who = clean_name(sender) if sender else ""
+    cand = []   # (줄 번호, 시각 차이, 제목 줄)
     for i, row in enumerate(rows):
         if len(row) < 4:
             continue
+        if who and who not in (row[0] or ""):
+            continue
         at = coolmsg.parse_when(row[2])
-        if not at or abs(at - when) > timedelta(minutes=1):
+        if not at:
             continue
-        got = _squash(row[1])
-        if got and not (want.startswith(got[:20]) or got.startswith(want[:20])):
-            continue
-        if sender and clean_name(sender) and clean_name(sender) not in row[0]:
-            continue
-        out.append(i)
-    return out
+        cand.append((i, abs(at - when), _squash(row[1])))
+    near = [(i, got) for i, gap, got in cand if gap <= timedelta(minutes=1)]
+    first = [i for i, got in near if not got or want.startswith(got[:20]) or got.startswith(want[:20])]
+    if first:
+        return first
+    if near and who:   # 2) 보낸 사람이 맞아야만 (보낸 사람을 모르면 시각만으로 고르지 않음)
+        return [i for i, _ in near]
+    if who and len(want) >= TITLE_DAY_MIN:   # 3) 이것도 보낸 사람이 맞아야만
+        return [i for i, gap, got in cand if gap <= timedelta(days=1) and _same_title(got, want)]
+    return []
+
+
+def _same_title(got, want):
+    """목록 제목(30자에서 잘리고 끝에 '...' 가 붙을 수 있음)과 쪽지 제목이 같은지 (빈칸 뺀 글)."""
+    if not got:
+        return False
+    cut = got.rstrip(".…")
+    return got == want or (cut != got and len(cut) >= TITLE_DAY_MIN and want.startswith(cut)) or \
+        (len(got) >= 28 and want.startswith(got))
 
 
 def _files(folder):
@@ -212,6 +269,30 @@ def inbox_rows(ui, main):
     return manager, rows
 
 
+REOPEN_PAUSE = 2.0   # 다시 열기 전 쉬는 시간(초) — 닫고 1초 만에 다시 열면 목록이 1줄만 남은 일이 있었음 (학교 PC 2026-12-07)
+
+
+def find_memo(ui, main, title, received_at, sender=""):
+    """관리함 받은메시지에서 그 쪽지 → (관리함, 줄들, 찾은 줄 번호들). 0.6.166 (학교 PC 2026-12-07 진단): 쿨메신저가 관리함을
+    목록 일부(1줄 = 가장 최근 쪽지)만 채운 채 여는 때가 있어 [받은메시지]를 눌러도 그대로였음. 못 찾으면
+    ① [보낸메시지] → [받은메시지] 로 목록을 새로 채워 다시 찾고 ② 그래도 없고 이 앱이 연 창이면 닫았다가 잠깐 쉬고 다시 열어 찾음."""
+    manager, rows = inbox_rows(ui, main)
+    found = match_rows(rows, title, received_at, sender)
+    if found:
+        return manager, rows, found
+    refresh = getattr(ui, "refresh_inbox", None)
+    if refresh and refresh(manager):
+        rows = ui.rows(manager) or rows
+        found = match_rows(rows, title, received_at, sender)
+        if found:
+            return manager, rows, found
+    if getattr(ui, "opened_manager", None) == manager and ui.close_manager(manager):
+        time.sleep(REOPEN_PAUSE)
+        manager, rows = inbox_rows(ui, main)
+        found = match_rows(rows, title, received_at, sender)
+    return manager, rows, found
+
+
 def _close_opened(ui, manager):
     """이 앱이 연 메시지관리함만 닫음 (선생님이 먼저 열어 둔 창은 그대로, 0.6.109)."""
     if manager is None or getattr(ui, "opened_manager", None) != manager:
@@ -246,8 +327,7 @@ def fetch_attachments(title, received_at, sender="", ui=None, log=None, names=()
             raise SendError("쿨메신저의 받은 파일 저장 폴더를 찾지 못했습니다 (쿨메신저 설정 → 파일 받기).")
         main = ui.main_window()
         ui.preflight(main)   # 0.6.106 메인 창 모양 점검 (아무것도 누르지 않음)
-        manager, rows = inbox_rows(ui, main)
-        found = match_rows(rows, title, received_at, sender)
+        manager, rows, found = find_memo(ui, main, title, received_at, sender)
         if not found:
             raise SendError("메시지관리함 받은메시지에서 그 쪽지를 찾지 못했습니다 (오래되어 목록에 없거나 지워졌을 수 있음).")
         if len(found) > 1:
@@ -275,6 +355,8 @@ def fetch_attachments(title, received_at, sender="", ui=None, log=None, names=()
             log(f"쿨메신저 첨부 받기 멈춤: {e}" + (f" ({info})" if info else ""), "warn")
         if not picked:   # 쪽지를 누르기 전에 멈춤: 이 앱이 연 메시지관리함만 닫음 (남길 것이 없음, 기록 뒤에)
             _close_opened(ui, manager)
+        elif manager is not None and hasattr(ui, "restore_manager"):   # 누른 뒤 멈춤: 선생님이 PC 에서 보도록 제자리로
+            ui.restore_manager(manager)
         if isinstance(e, winui.Unsupported):
             raise SendError(str(e))
         raise

@@ -25,9 +25,10 @@ export function sendBye() {
 }
 
 export class ApiError extends Error {
-    constructor(status, message) {
+    constructor(status, message, data = {}) {
         super(message);
         this.status = status;
+        this.data = data;   // 서버가 오류와 같이 보낸 값 (0.6.166 답장 → 새 쪽지 받는 분 후보 등)
     }
 }
 
@@ -68,7 +69,7 @@ async function request(method, path, body, { signal } = {}) {
         return res;
     }
     const data = await res.json();
-    if (!res.ok) throw new ApiError(res.status, data.error || `요청 실패 (${res.status})`);
+    if (!res.ok) throw new ApiError(res.status, data.error || `요청 실패 (${res.status})`, data);
     return data;
 }
 

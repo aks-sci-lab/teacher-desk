@@ -355,6 +355,36 @@ class MessengerApiTests(unittest.TestCase):
         self.assertNotIn(("open", 11), self.ui.calls)
         self.assertNotIn(("open", 13), self.ui.calls)
 
+    def test_reply_not_found_offers_new_memo(self):
+        """0.6.166 학교 PC: 관리함에서 원래 쪽지를 못 찾아 [회신]이 안 열리고 같은 이름이 둘 → 409 + 받는 분 후보.
+        화면이 한 분을 골라 같은 내용·첨부로 새 쪽지(reply_to 없이, 제목 'RE: …')를 보냄."""
+        messenger.messenger_people_refresh(self.app, {}, {})
+        up = messenger.messenger_upload(self.app, {}, {"name": "안내.pdf", messenger.RAW_KEY: b"pdf"})
+        self.ui.list = [["(박민수)", "다른 쪽지", "2026/11/17 09:00:00 (화)", ""]]   # 관리함 목록에 그 쪽지가 없음
+        with self.assertRaises(ApiError) as e:
+            self.send(reply_to=self.reply_item(sender="김가온", title="모둠 자료"), body="테스트", files=[up["id"]])
+        self.assertEqual(e.exception.status, 409)
+        self.assertIn("새 쪽지", e.exception.message)
+        self.assertEqual([p["dept"] for p in e.exception.extra["new_memo"]], ["과학과", "행정실"])
+        self.assertEqual(self.ui.sent, [])
+        pick = e.exception.extra["new_memo"][1]
+        r = self.send(people=[{"label": pick["label"], "dept": pick["dept"]}], title="RE: 모둠 자료", body="테스트",
+                      files=[up["id"]])   # 실패한 동안 올린 파일은 그대로 남아 있음
+        self.assertTrue(r["sent"])
+        self.assertIn(("open", 13), self.ui.calls)
+        self.assertEqual(self.ui.sent[-1]["title"], "RE: 모둠 자료")
+        self.assertEqual(self.checks[-1]["files"], ["안내.pdf"])
+
+    def test_reply_same_person_in_two_depts_falls_back(self):
+        """조직도 글(이름·내선 번호)이 똑같으면 한 분이 여러 부서에 있는 것 → [회신]이 안 열려도 첫 부서로 새 쪽지 (0.6.166)."""
+        messenger.save_people(self.env.db, [("(김가온)1234", "과학과"), ("(김가온)1234", "교육과정부")])
+        self.ui.tree = [(11, "(김가온)1234", "과학과"), (14, "(김가온)1234", "교육과정부")]
+        self.ui.fail.add("reply")
+        r = self.send(reply_to=self.reply_item(sender="김가온"), body="네")
+        self.assertTrue(r["sent"])
+        self.assertIn(("open", 11), self.ui.calls)
+        self.assertTrue(r["notes"])
+
     def test_reply_needs_received_memo_with_sender(self):
         for item, status in ((self.reply_item(sender=""), 400), (self.reply_item(source="cool_sent"), 400)):
             with self.assertRaises(ApiError) as e:
@@ -389,7 +419,7 @@ class MessengerApiTests(unittest.TestCase):
         finally:
             coolsend._lock.release()
         with self.assertRaises(ApiError):   # 관리함에 없는 쪽지
-            messenger.messenger_show(self.app, {}, {"item_id": self.reply_item(title="다른 쪽지 아님")})
+            messenger.messenger_show(self.app, {}, {"item_id": self.reply_item(sender="김가온", title="다른 쪽지 아님")})
 
     def test_item_says_memo_and_attachment_names(self):
         """0.6.134: 쿨메신저 쪽지면 memo=True(화면이 자세히 페이지 대신 메신저로), 첨부는 이름 그대로."""

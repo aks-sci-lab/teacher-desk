@@ -49,7 +49,7 @@ KNOWN = {
             "capture": 3256, "emoticon": 1845, "chat": 4299, "phrases": 4365,
             "recv_folder_open": 3019,   # 메인 창 [받은 파일 폴더 열기]
             "reply": 3314, "reply_all": 1655, "forward": 3261,   # 메시지관리함 회신·전체 회신·전달
-            "sent_box": 4338,        # 메시지관리함 두 번째 칸 단추(보낸메시지로 보임, 학교 PC 확인 필요)
+            "sent_box": 4338,        # 메시지관리함 [보낸메시지] (학교 PC 2026-12-07 확인: 누르면 보낸 목록, 4337 로 받은 목록)
             "file_list": 1533,       # 메시지관리함 첨부 목록 (SysListView32, 평소 숨김)
         },
         "body_class": "Chrome_RenderWidgetHostHWND",   # 크롬 에디터일 때 본문 칸 (나모 에디터면 'Internet Explorer_Server')

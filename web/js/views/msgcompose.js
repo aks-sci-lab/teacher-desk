@@ -145,7 +145,8 @@ export function composer({ draft, people, reply = null, onSent = () => {}, tall 
         paint();
     }
 
-    async function send() {
+    // asNew: 답장인데 쿨메신저 [회신] 창을 못 열었을 때(원래 쪽지를 메시지관리함에서 못 찾음) 고른 분께 새 쪽지로 (0.6.166)
+    async function send(asNew = null) {
         if (busy) return;
         draft.body = text.value;
         if (!names().length) { status.textContent = '받는 사람을 더해 주세요.'; add.focus(); return; }
@@ -159,9 +160,10 @@ export function composer({ draft, people, reply = null, onSent = () => {}, tall 
                 await prepare(draft);
                 paint();
             }
+            const to = [...(asNew ? [asNew] : []), ...draft.to].map(p => ({ label: p.label, dept: p.dept }));
             const r = await api.post('/api/messenger/send', {
-                people: draft.to.map(p => ({ label: p.label, dept: p.dept })), reply_to: reply ? reply.id : null,
-                title: draft.title, body: draft.body, files: draft.files.map(f => f.id),
+                people: to, reply_to: reply && !asNew ? reply.id : null,
+                title: asNew ? `RE: ${reply.title}`.slice(0, 120) : draft.title, body: draft.body, files: draft.files.map(f => f.id),
             });
             Object.assign(draft, newDraft());
             text.value = '';
@@ -176,10 +178,20 @@ export function composer({ draft, people, reply = null, onSent = () => {}, tall 
         } catch (e) {
             status.textContent = e.message || String(e);
             if (e.status === 423) restartButton(status, fix);
+            if (reply && e.data?.new_memo?.length) { status.textContent = ''; newMemoButtons(e.data.new_memo); }
         } finally {
             busy = false;
             paint();
         }
+    }
+
+    // 원래 쪽지를 못 찾아 [회신]을 못 열었을 때: 같은 이름 분들 중 한 분을 눌러 같은 내용·첨부로 새 쪽지 (원래 글 인용 없음)
+    function newMemoButtons(list) {
+        clear(fix, el('p.small.muted', '쿨메신저 메시지관리함에서 원래 쪽지를 찾지 못해 [회신](원래 글 인용)으로 보내지 못했습니다. '
+            + '받는 분을 누르면 쓴 내용과 붙인 파일 그대로 새 쪽지로 보냅니다.'), list.map(p => el('button.btn', {
+            type: 'button', title: '원래 글 인용 없이, 쓴 내용과 붙인 파일 그대로 새 쪽지로 보냅니다',
+            onclick: () => { clear(fix); send(p); },
+        }, `✉ 새 쪽지로 보내기 → ${p.name}${list.length > 1 ? ` (${p.dept})` : ''}`)));
     }
 
     add.addEventListener('input', suggest);
@@ -191,7 +203,7 @@ export function composer({ draft, people, reply = null, onSent = () => {}, tall 
     text.addEventListener('input', () => { draft.body = text.value; grow(); });
     text.addEventListener('keydown', e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); send(); } });
     picker.addEventListener('change', () => { upload([...picker.files]); picker.value = ''; });
-    go.addEventListener('click', send);
+    go.addEventListener('click', () => send());
     // 끌어 놓기: 왼쪽 주소록의 사람 → 받는 사람, PC 의 파일 → 첨부
     box.addEventListener('dragover', e => {
         const types = [...(e.dataTransfer?.types || [])];

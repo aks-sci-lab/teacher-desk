@@ -223,6 +223,67 @@ class CoolAttachTests(unittest.TestCase):
         self.assertEqual(coolsend.match_rows(self.ROWS, "협의회 안내 자료입니다", "2026-11-17 13:50:00"), [])   # 시각이 다름
         self.assertEqual(coolsend.match_rows(self.ROWS, "협의회 안내 자료입니다", "2026-11-17 13:45:00", "김철수"), [])
 
+    def test_match_rows_wider_steps(self):
+        """0.6.166 '메시지관리함에서 그 쪽지를 찾지 못했습니다' (학교 PC 2026-12-07): 넓혀 찾되 보낸 사람이 맞고 하나일 때만."""
+        rows = [["(박민수)", "다른 쪽지", "2026/12/04 19:53:00 (금)", ""],
+                ["(이하늘)", "[시험] 업무 데스크 첨부 보내기 시험", "2026/12/04 19:53:20 (금)", "시험.txt"],
+                ["(이하늘)", "안녕하세요 내일 회의는 3시입니다", "2026/12/04 21:00:05 (금)", ""]]
+        m = coolsend.match_rows
+        # 예약전송처럼 목록 시각(19:53)과 받은 시각(20:02)이 다름 → 제목이 통째로 같고 보낸 사람이 맞으면
+        self.assertEqual(m(rows, "[시험] 업무 데스크 첨부 보내기 시험", "2026-12-04 20:02:11", "이하늘(이하늘)"), [1])
+        self.assertEqual(m(rows, "[시험] 업무 데스크 첨부 보내기 시험", "2026-12-04 20:02:11", "김가온"), [])
+        self.assertEqual(m(rows, "[시험] 업무 데스크 첨부 보내기 시험", "2026-12-04 20:02:11"), [])   # 보낸 사람 모름
+        self.assertEqual(m(rows, "[시험] 업무 데스크 첨부 보내기 시험", "2026-12-06 20:02:11", "이하늘"), [])   # 하루 넘게 차이
+        self.assertEqual(m(rows, "시험", "2026-12-04 20:02:11", "이하늘"), [])   # 너무 짧은 제목은 시각 없이 맞추지 않음
+        # 업무 데스크가 제목을 본문 첫 줄로 바꿔 둔 쪽지: 시각 1분 안 + 보낸 사람
+        self.assertEqual(m(rows, "내일 회의는 3시입니다", "2026-12-04 21:00:00", "이하늘"), [2])
+        self.assertEqual(m(rows, "내일 회의는 3시입니다", "2026-12-04 21:00:00"), [])
+        # 30자에서 잘린 목록 제목
+        cut = [["(이하늘)", "2027학년도 교육과정 편성 협의회 개최 안내 및 참석...", "2026/12/04 08:00:00 (금)", ""]]
+        self.assertEqual(m(cut, "2027학년도 교육과정 편성 협의회 개최 안내 및 참석 요청", "2026-12-04 09:30:00", "이하늘"), [0])
+
+    def test_find_memo_refills_partial_list(self):
+        """0.6.166 학교 PC 진단: 새로 연 관리함 목록이 1줄(가장 최근 쪽지)만인 때가 있음 → [보낸메시지]→[받은메시지] 로
+        다시 채우고, 그래도 없으면 이 앱이 연 창을 닫았다 다시 열어 찾음."""
+        from desk import coolfetch
+        coolfetch.REOPEN_PAUSE = 0
+        ui = FakeAttachUI(self.tmp.name, [self.ROWS[0]])
+        def refresh(m):
+            ui.list = list(self.ROWS)
+            return True
+        ui.refresh_inbox = refresh
+        _, _, found = coolfetch.find_memo(ui, 1, "협의회 안내 자료입니다", "2026-11-17 13:45:00", "이영희")
+        self.assertEqual(found, [1])
+        ui = FakeAttachUI(self.tmp.name, [self.ROWS[0]])   # 다시 채우기 단추가 안 먹으면 닫았다 다시 엶
+        ui.refresh_inbox = lambda m: False
+        def opened(main):
+            ui.opened_manager = 2
+            return 2
+        def close(m):
+            ui.list = list(self.ROWS)
+            return True
+        ui.manager_window, ui.close_manager = opened, close
+        _, _, found = coolfetch.find_memo(ui, 1, "협의회 안내 자료입니다", "2026-11-17 13:45:00", "이영희")
+        self.assertEqual(found, [1])
+
+    def test_opened_manager_moved_off_screen_and_back(self):
+        """0.6.166 선생님 "백그라운드가 아니라 실제로 창을 또 호출": 이 앱이 연 관리함은 화면 밖으로, 닫기 전·보여 줄 때 제자리로."""
+        from unittest import mock
+        from desk import coolfetch, winui
+        moves = []
+        with mock.patch.object(winui, "rect", lambda h: (100, 50, 900, 650)), \
+                mock.patch.object(winui, "off_screen_spot", lambda h: (-9000, -9000)), \
+                mock.patch.object(winui, "move_to", lambda h, x, y: moves.append((h, x, y)) or True), \
+                mock.patch.object(winui, "close_window", lambda h: True):
+            ui = coolfetch.WinAttachUI.__new__(coolfetch.WinAttachUI)
+            ui._wait_gone = lambda h, s: True
+            ui.hide_manager(7)
+            self.assertEqual(moves, [(7, -9000, -9000)])
+            ui.close_manager(7)
+            self.assertEqual(moves[-1], (7, 100, 50))   # 쿨메신저가 화면 밖 자리를 기억하지 않게 제자리로 옮긴 뒤 닫음
+            ui.restore_manager(7)                        # 이미 제자리면 더 옮기지 않음
+            self.assertEqual(len(moves), 2)
+
     def test_fetch_saves_and_returns_new_files(self):
         ui = FakeAttachUI(self.tmp.name, self.ROWS)
         (Path(self.tmp.name) / "예전.hwp").write_bytes(b"old")
@@ -332,7 +393,7 @@ class CoolAttachTests(unittest.TestCase):
         closed.clear()                               # 쪽지를 누르기 전에 멈춰도 앱이 연 창은 닫음
         with self.assertRaises(coolsend.SendError):
             coolsend.fetch_attachments("없는 쪽지", "2026-11-17 09:00:00", ui=ui)
-        self.assertEqual(closed, [2])
+        self.assertEqual(closed, [2, 2])   # 0.6.166: 못 찾으면 한 번 닫았다 다시 열어 보고, 그래도 없으면 닫음
         closed.clear()                               # 쪽지를 누른 뒤 멈추면 열어 둠 (PC 에서 확인하도록)
         ui.save_all = lambda m: False
         with self.assertRaises(coolsend.SendError):

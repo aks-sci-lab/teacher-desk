@@ -73,9 +73,10 @@ CURRICULUM_CSP = (
 
 
 class ApiError(Exception):
-    def __init__(self, status, message):
+    def __init__(self, status, message, extra=None):
         super().__init__(message)
         self.status, self.message = status, message
+        self.extra = extra or {}   # 화면이 더 쓸 값 (오류 글과 같이 보냄, 0.6.166)
 
 
 def need(cond, message, status=400):
@@ -363,7 +364,7 @@ def make_handler(app):
                 self.send_header("Content-Length", "0")
                 self.end_headers()
             except ApiError as e:
-                self.send_json(e.status, {"error": e.message})
+                self.send_json(e.status, {**e.extra, "error": e.message})
 
         def dispatch(self, method):
             start, self.sent_status = time.monotonic(), None
@@ -410,7 +411,7 @@ def make_handler(app):
                 else:
                     raise ApiError(405, "허용되지 않은 요청")
             except ApiError as e:
-                self.send_json(e.status, {"error": e.message})
+                self.send_json(e.status, {**e.extra, "error": e.message})
             except (ConnectionAbortedError, BrokenPipeError, ConnectionResetError) as e:
                 # 답을 쓰기 전에 브라우저(확장 프로그램) 탭이 닫힘: 오류가 아니므로 한 줄만 남기고 조용히 끝냄
                 applog.event("server", f"연결이 먼저 끊김 {log_path(urlparse(self.path).path)}", "info", error=type(e).__name__)

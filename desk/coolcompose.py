@@ -25,7 +25,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from . import coolprofile, winui
-from .coolfetch import WinAttachUI, _close_opened, dated_name, inbox_rows, match_rows
+from .coolfetch import WinAttachUI, _close_opened, dated_name, find_memo
 from .coolwin import (BODY_LIMIT, EXE, LOCKED_TEXT, OPEN_WAIT, TITLE_LIMIT, A11yOff, BodyEmpty, Busy, Locked, Mismatch,
                       NeedsConfirm, SendError, _lock, clean_name, mismatch_text, reply_title)
 
@@ -50,6 +50,11 @@ class Draft:
     files: list = field(default_factory=list)
     reply_to: dict = None
     more: list = field(default_factory=list)
+
+
+class ReplyNotOpened(SendError):
+    """답장에서 [회신] 창을 못 열었고(관리함에서 원래 쪽지를 못 찾음 등) 새 쪽지로 보낼 분도 한 분으로 정하지 못함 (0.6.166).
+    아무 창도 열지 않은 채 멈춘 것 → 화면이 '새 쪽지로 보내기' 받는 분 고르기를 띄움."""
 
 
 # ---- 보낼 파일 ----
@@ -218,8 +223,7 @@ class ComposeUI(WinAttachUI):
     # 관리함 [회신]·쪽지 띄우기
     def find_row(self, main, title, received_at, sender):
         """메시지관리함 받은메시지에서 그 쪽지를 골라 (manager, 줄 번호). 고른 뒤 줄이 그대로인지 확인."""
-        manager, rows = inbox_rows(self, main)
-        found = match_rows(rows, title, received_at, sender)
+        manager, rows, found = find_memo(self, main, title, received_at, sender)
         if len(found) != 1:
             raise SendError("메시지관리함에서 그 쪽지를 " + ("찾지 못했습니다." if not found else "하나로 고르지 못했습니다."))
         i = found[0]
@@ -246,6 +250,7 @@ class ComposeUI(WinAttachUI):
     def show_memo(self, main, title, received_at, sender):
         """받은 쪽지를 메시지관리함에서 골라 앞으로 띄움 (선생님이 두 번 누른 때만, 메신저 2단계). 앞으로 왔으면 True."""
         manager, _ = self.find_row(main, title, received_at, sender)
+        getattr(self, "restore_manager", lambda m: None)(manager)   # 0.6.166 화면 밖으로 옮겨 연 창이면 제자리로 (선생님이 보려고 두 번 누름)
         return winui.bring_front(manager)
 
 
@@ -324,8 +329,10 @@ def fill(draft, ui=None, send=False, log=None, via="메신저", full=False):
                 compose, manager = ui.open_reply(main, draft.reply_to)
             except (SendError, winui.Unsupported) as e:
                 _close_opened(ui, getattr(ui, "opened_manager", None))   # 쪽지를 고르다 멈춰도 이 앱이 연 관리함은 닫음
-                if not draft.people or getattr(e, "left_open", False):
+                if getattr(e, "left_open", False):
                     raise
+                if not draft.people:   # 0.6.166: 원래 보낸 분을 한 분으로 못 정함 → 화면이 새 쪽지로 보낼 분을 묻게
+                    raise ReplyNotOpened(str(e)) from e
                 notes.append("쿨메신저 [회신] 창을 열지 못해 새 쪽지 창으로 열었습니다 (원래 글 인용 없음).")
             _close_opened(ui, manager)   # 이 앱이 연 메시지관리함만 닫음
             manager = None

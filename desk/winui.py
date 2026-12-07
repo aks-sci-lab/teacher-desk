@@ -360,6 +360,7 @@ def safe_spot(hwnd):
 
 
 SWP_NOACTIVATE = 0x0010
+SWP_NOZORDER = 0x0004
 
 
 def show_on_top(hwnd):
@@ -370,6 +371,20 @@ def show_on_top(hwnd):
                                     ctypes.c_int, wintypes.UINT]
     user32.SetWindowPos(hwnd, HWND_TOPMOST, 0, 0, 0, 0, flags)
     return bool(user32.SetWindowPos(hwnd, HWND_NOTOPMOST, 0, 0, 0, 0, flags))
+
+
+def move_to(hwnd, x, y):
+    """창을 (x, y) 로 옮기기만 함 (크기·앞뒤 순서·입력 자리는 그대로, 0.6.166)."""
+    user32.SetWindowPos.argtypes = [wintypes.HWND, wintypes.HWND, ctypes.c_int, ctypes.c_int, ctypes.c_int,
+                                    ctypes.c_int, wintypes.UINT]
+    return bool(user32.SetWindowPos(hwnd, None, int(x), int(y), 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE))
+
+
+def off_screen_spot(hwnd):
+    """창이 모든 모니터 밖(왼쪽 위 바깥)에 놓일 자리 (x, y)."""
+    left, top, right, bottom = rect(hwnd)
+    vx, vy = user32.GetSystemMetrics(SM_XVIRTUALSCREEN), user32.GetSystemMetrics(SM_YVIRTUALSCREEN)
+    return vx - (right - left) - 200, vy - (bottom - top) - 200
 
 
 def raise_and_click(hwnd, wait=0.3):
