@@ -476,7 +476,7 @@ def make_handler(app):
                 return self.send_bytes(200, html.encode("utf-8"), "text/html; charset=utf-8",
                                        {"Content-Security-Policy": desk_csp(port), "Cache-Control": "no-store",
                                         "X-Frame-Options": "DENY", "Referrer-Policy": "no-referrer"})
-            if (path == "/exam" or path.startswith("/exam/")) and path != "/exam/version.json":   # 0.6.124 채점 앱은 두 번째 문에서만 (examgate)
+            if path == "/exam" or path.startswith("/exam/"):   # 0.6.124 채점 앱은 두 번째 문에서만 (examgate)
                 raise ApiError(404, "없는 파일입니다")
             if path in ("/curriculum", "/curriculum/"):
                 path = "/curriculum/index.html"
