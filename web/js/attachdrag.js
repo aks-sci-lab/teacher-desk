@@ -19,7 +19,7 @@ export function dragAttach(node, info) {
         // 끄는 동안 💬 칸·쪽지 창은 흐리게 비켜서 아래 폴더에 놓을 수 있게 (노트북은 칸이 폴더 창을 덮음). 끌기가 시작된 뒤에 바꿈
         setTimeout(() => document.body.classList.add('attach-dragging'), 0);
         if (!document.querySelector('.fx-exp .fx-node')) {
-            toast('파일 탐색기에서 [📂 폴더에서 찾기]를 열어 두고 왼쪽 폴더에 놓으면 그 폴더에 저장됩니다.', 'info', 5000);
+            toast('왼쪽 아래 📂 업무 폴더 창을 열어 두고 왼쪽 폴더에 놓으면 그 폴더에 저장됩니다. 첨부 옆 [📁 … 에 저장] 단추가 더 쉬워요.', 'info', 5000);
         }
     });
     node.addEventListener('dragend', () => document.body.classList.remove('attach-dragging'));

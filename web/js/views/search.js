@@ -10,7 +10,7 @@ import { openItem } from './inbox.js';
 import { openPass, openRoster } from './passes.js';
 import { openCalendar } from './calendar.js';
 import { openDocuments } from './documents.js';
-import { openFiles } from './files.js';
+import { openFolderWin } from './files.js';
 import { openDocument } from './fileview.js';
 import { openFolderOnce } from './files-preview.js';
 import { openDock, attachDeskFile } from '../aidock.js';
@@ -226,7 +226,7 @@ function buildSearchPanel({ onNavigate = null, popup = false } = {}) {
                         sum && el('div.sr-row-sum', hl(sum, words)));
                 })),
                 el('div.sr-group-links',
-                    el('button.fx-link.small', { type: 'button', onclick: nav(() => openFiles()) }, '파일 탐색기 ›'),
+                    el('button.fx-link.small', { type: 'button', onclick: nav(() => openFolderWin()) }, '📂 업무 폴더 ›'),
                     el('button.fx-link.small', { type: 'button', onclick: nav(() => openDocuments()) }, '문서 작성 ›'))),
             want('events') && r.events.length > 0 && group('일정', r.events.length, el('div',
                 r.events.map(e => eventLine(e, nav(ev => (ev.item_id ? openItem(ev.item_id) : openCalendar())))))),
