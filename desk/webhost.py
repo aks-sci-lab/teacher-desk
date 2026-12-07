@@ -17,8 +17,10 @@ from urllib.parse import urlencode
 
 from . import VERSION
 
-# Firebase Hosting 전용 사이트(평가 클라우드 td-eval-90696 프로젝트에 사이트만 더함). 바꾸면 이 줄 하나.
-OFFICIAL_ORIGIN = "https://td-desk-90696.web.app"
+# Firebase Hosting 전용 사이트 이름(평가 클라우드 td-eval-90696 프로젝트에 사이트만 더함, 선생님이 고른 이름 '쌤이지').
+# 웹 주소를 바꾸려면 **이 줄 하나만** 고침 — 배포 설정·배포 확인·시험이 모두 여기서 읽음.
+SITE = "ssaem-easy"
+OFFICIAL_ORIGIN = f"https://{SITE}.web.app"
 
 # 화면이 기대하는 '자료 주소 판'. 화면과 도우미 사이의 자료 주소(/api/…)를 옛 화면이 못 쓰게 바꾸면 +1.
 # 웹에 둔 여러 판 화면 중 이 숫자에 맞는 가장 새 화면을 고르는 데 씀(H3 짝 맞추기).

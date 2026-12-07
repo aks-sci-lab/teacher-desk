@@ -64,8 +64,9 @@ class WebOriginTests(unittest.TestCase):
         self.assertEqual(h.get("access-control-allow-origin"), WEB)       # (화면이 '다시 짝 맺기'를 알 수 있게 답은 읽힘)
 
     def test_other_sites_and_lookalikes_are_refused(self):
-        for bad in ("https://evil.example", "http://td-desk-90696.web.app", "https://td-desk-90696.web.app.evil.example",
-                    "https://td-desk-90696--pr1-abc.web.app", "https://aks-sci-lab.github.io", "null"):
+        site = webhost.SITE
+        for bad in ("https://evil.example", f"http://{site}.web.app", f"https://{site}.web.app.evil.example",
+                    f"https://{site}--pr1-abc.web.app", f"https://{site}.firebaseapp.com", "https://aks-sci-lab.github.io", "null"):
             st, h, _ = self.req("GET", "/api/state", origin=bad)
             self.assertEqual(st, 403, bad)
             self.assertNotIn("access-control-allow-origin", h)
