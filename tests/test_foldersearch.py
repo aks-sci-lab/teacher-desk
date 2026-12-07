@@ -68,7 +68,9 @@ class FolderSearchTests(unittest.TestCase):
         for old in ("2025 시수표.txt", "과학과 협의회 회의록.txt", "과학과 교사 연수 안내.txt"):
             self.assertNotIn(old, paths)                         # 다른 학년도는 뺌 (본문 학년도·발행일 기준)
         self.assertNotIn("1학년 자기평가서.txt", paths)          # 학생 개인 자료는 뺌
-        self.assertGreaterEqual(r["excluded"]["old"], 3)
+        self.assertGreaterEqual(r["excluded"]["old"], 2)
+        self.assertEqual(r["excluded"]["ancient"], 1)                 # 2024학년도 회의록 = 2년 넘은 오래된 문서
+        self.assertTrue(any("오래된 문서 1개" in n for n in r["notes"]))
         self.assertEqual(r["excluded"]["personal"], 1)
         for name in ("강다온", "윤서진", "조하람", "문가람", "오누리"):   # 표 전체 → 과학 교사가 모두 들어감
             self.assertIn(name, r["text"])
@@ -125,6 +127,43 @@ class FolderSearchTests(unittest.TestCase):
         self.assertNotIn("김가온", sent["prompt"])
         self.assertIn("과학과 운영 계획.txt", paths)                       # 읽은 것
         self.assertEqual([f["path"] for f in info["folder"]["files"]], ["교과별 시수표.txt"])   # 답에 쓴 것만 추천
+
+
+class OldDocTests(FolderSearchTests):
+    """0.6.182 2년 넘은 '오래된 문서'는 업무 비서·추천·AI 요약이 참고하지 않고, 이름 찾기에만 맨 뒤에 흐리게."""
+
+    def test_is_old(self):
+        self.assertTrue(foldersearch.is_old("a.txt", 2024, 2026))
+        self.assertFalse(foldersearch.is_old("a.txt", 2025, 2026))
+        self.assertFalse(foldersearch.is_old("a.txt", None, 2026))
+        self.assertTrue(foldersearch.is_old("오래된 문서/a.txt", 2026, 2026))
+
+    def test_assistant_skips_old_even_all_years(self):
+        r = self.gather("과학과 협의회 회의록", all_years=True)
+        self.assertNotIn("과학과 협의회 회의록.txt", r["paths"])
+        r2 = self.gather("2024학년도 과학과 협의회 회의록")          # 그 학년도를 꼭 집어 물으면
+        self.assertIn("과학과 협의회 회의록.txt", r2["paths"])
+
+    def test_search_find_and_related(self):
+        found = folderdoc.search(self.db, "과학과 협의회 회의록", limit=10, this_year=2026)
+        self.assertNotIn("과학과 협의회 회의록.txt", [f["path"] for f in found])
+        from desk import filetags
+        with patch.object(folderdoc, "school_year", side_effect=lambda ts=None: folderdoc.datetime.fromtimestamp(ts).year if ts else 2026):
+            r = filetags.find(self.db, "과학과 협의회 회의록 찾아줘", today_year=2026)
+        names = [f["path"] for f in r["files"]]
+        self.assertEqual(names[-1], "과학과 협의회 회의록.txt")     # 이름 찾기엔 나오지만 맨 뒤
+        self.assertTrue(r["files"][-1]["old"])
+        self.assertFalse(any(f.get("old") for f in r["files"][:-1]))
+
+    def test_index_skips_ai_summary_for_old(self):
+        put(self.root, "옛 계획.txt", "2023학년도 운영 계획\n과학", T_2025)
+        asked = []
+        with patch.object(folderdoc, "school_year", side_effect=lambda ts=None: 2026 if ts is None else time.localtime(ts).tm_year):
+            st = folderdoc.index_folder(self.db, self.root, summarize=lambda rel, text: asked.append(rel) or "한 줄 요약: 요약")
+        self.assertNotIn("옛 계획.txt", asked)
+        self.assertNotIn("과학과 협의회 회의록.txt", asked)
+        self.assertIn("과학과 운영 계획.txt", asked)
+        self.assertGreaterEqual(st["old_skipped"], 2)
 
 
 if __name__ == "__main__":

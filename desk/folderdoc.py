@@ -376,7 +376,13 @@ def index_folder(db, folder, summarize=None, progress=None, stop=None, resummari
                 applog.exception("folderdoc", "색인 파일 읽기", e)
             st["new"] += 1
         summary_at = None
+        skip_old = False
         if summarize and text.strip() and not error:
+            from . import foldersearch
+            skip_old = foldersearch.is_old_file(rel, stat.st_mtime, text)   # 0.6.182 오래된 문서는 AI 요약 안 함 (사용량 아낌)
+            if skip_old:
+                st["old_skipped"] = st.get("old_skipped", 0) + 1
+        if summarize and text.strip() and not error and not skip_old:
             if stop and stop():
                 st["stopped"] = True
             else:
@@ -661,8 +667,9 @@ def _drop_later(box):
     _arm(CACHE_IDLE + 1)
 
 
-def search(db, task, limit=8, detail=False):
+def search(db, task, limit=8, detail=False, skip_old=True, this_year=None, stats=None):
     """작업 내용과 관계있는 파일 (점수 높은 순). detail=True 면 분류·서식 추천도 함께 (0.6.35).
+    0.6.182 skip_old: 2년 넘은 '오래된 문서'(foldersearch.is_old)는 빼고, 뺀 수는 stats["old"] 에.
     0.6.99: 점수 계산은 예전(BM25, 두 글자 조각)과 같고, 파일마다 조각 표를 만드는 대신
     메모리에 둔 norm 글에서 물어본 조각만 셈 (판 번호가 바뀌면 바뀐 파일만 다시 읽음)."""
     ensure_schema(db)
@@ -709,6 +716,8 @@ def search(db, task, limit=8, detail=False):
         if s > 0:
             scored.append((s, {"path": d[0], "mtime": d[1], "summary": d[2]}))
     scored.sort(key=lambda x: -x[0])
+    if skip_old and scored:
+        scored = _drop_old(db, scored, limit, this_year, stats)
     # 0.6.35 분류: 위쪽 파일들이 가장 많이 든 정리 폴더 → 같은 분류 파일을 조금 앞으로
     category = guess_category([(s, r["path"]) for s, r in scored[:8]])
     if category:
@@ -728,6 +737,26 @@ def search(db, task, limit=8, detail=False):
     if not detail:
         return files
     return {"files": files, "category": category, "form_suggest": form_suggest(files, category)}
+
+
+def _drop_old(db, scored, limit, this_year, stats):
+    """점수 순 후보에서 오래된 문서를 빼며 limit 개(분류 짐작용으로 넉넉히)를 채울 때까지만 본문 앞부분을 읽음."""
+    from . import foldersearch
+    want, out, dropped = max(limit, 8), [], 0
+    for i in range(0, len(scored), 200):
+        part = scored[i:i + 200]
+        old = foldersearch.old_set(db, [r["path"] for _, r in part], this_year)
+        for x in part:
+            if x[1]["path"] in old:
+                dropped += 1
+            else:
+                out.append(x)
+        if len(out) >= want:
+            out += [x for x in scored[i + 200:]]   # 나머지는 순서만 지키고 (보여 줄 limit 안에 들지 않음)
+            break
+    if stats is not None:
+        stats["old"] = dropped
+    return out
 
 
 def guess_category(scored_paths):

@@ -263,8 +263,8 @@ export function fileRow(f, canOpen = true) {
     const meta = [year, f.dir || ''].filter(Boolean).join(' · ');
     const sum = (f.summary || f.snippet || '').trim();
     const fallback = f.error ? '내용을 읽지 못한 파일' : '아직 요약이 없습니다';
-    return el('li.dock-file',
-        el('div.dock-file-name', { title: f.path }, f.name || f.path),
+    return el(`li.dock-file${f.old ? '.old' : ''}`,
+        el('div.dock-file-name', { title: f.path }, f.name || f.path, f.old ? el('span.dock-file-old', '오래된 문서') : null),
         meta && el('div.dock-file-meta', meta),
         f.why && el('div.dock-file-why', `고른 까닭: ${f.why}`),
         f.match && el('div.dock-file-match', el('span', '일치: '), f.match),

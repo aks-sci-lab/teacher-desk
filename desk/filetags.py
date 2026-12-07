@@ -669,7 +669,9 @@ def _related_files(db, path, year, shown, limit):
     floor = max(MIN_RELATED_SCORE, min(top_score * 0.25, 3.0))
     kept = [p for p in kept if score[p] >= floor]
     kept.sort(key=lambda p: (-score[p], p))
-    picked = kept[:limit * 2]
+    from . import foldersearch   # 0.6.182 비슷한 파일 추천에 2년 넘은 오래된 문서는 넣지 않음
+    old = foldersearch.old_set(db, kept[:limit * 4])
+    picked = [p for p in kept[:limit * 4] if p not in old][:limit * 2]
 
     rows = {x["path"]: x for x in db.query(
         "SELECT path, mtime, size, summary, error FROM folder_files WHERE path IN (%s)" % ",".join("?" * len(picked)),
@@ -813,7 +815,7 @@ def find(db, question, today_year=None):
     # 1) 색인 점수 (이름·내용·요약)
     score = {}
     if terms:
-        for f in folderdoc.search(db, " ".join(terms), limit=2000 if year else 60):   # 학년도는 거른 뒤에 자름
+        for f in folderdoc.search(db, " ".join(terms), limit=2000 if year else 60, skip_old=False):   # 학년도는 거른 뒤에 자름
             score[f["path"]] = f["score"]
     # 2) 태그가 낱말과 맞으면 더함 (내 태그·업무 이름 등)
     nterms = [folderdoc.norm(t) for t in terms if len(folderdoc.norm(t)) >= 2]
@@ -848,7 +850,11 @@ def find(db, question, today_year=None):
             else:
                 s *= 0.5   # pdf 등은 서식으로 쓰기 어려움
         out.append((s, r["mtime"] or 0, r))
-    out.sort(key=lambda x: (-x[0], -x[1]))
+    # 0.6.182 오래된 문서(2년 넘음)는 이름 찾기에만 맨 뒤에 흐리게
+    from . import foldersearch
+    years = foldersearch.years_of(db, [r["path"] for _, _, r in out])
+    old = foldersearch.old_set(db, list(years), this_year, years)
+    out.sort(key=lambda x: (x[2]["path"] in old, -x[0], -x[1]))
     out = out[:FIND_LIMIT]
     paths = [r["path"] for _, _, r in out]
     tg = _tags_of(db, paths)
@@ -860,8 +866,14 @@ def find(db, question, today_year=None):
             need_snip,
         ):
             snips[t["path"]] = _snippet(t["body_text"], terms, size=120)
-    return {"terms": terms, "form": form, "year": year,
-            "files": [_file_info(r, tg[r["path"]], snippet=snips.get(r["path"], "")) for _, _, r in out]}
+    files = [_file_info(r, tg[r["path"]], snippet=snips.get(r["path"], "")) for _, _, r in out]
+    for f in files:
+        y, how = years.get(f["path"], (None, ""))
+        if y:   # 업무 비서와 같은 학년도(본문 학년도·발행일 먼저)
+            f["year"], f["year_from"] = y, how
+        if f["path"] in old:
+            f["old"] = True
+    return {"terms": terms, "form": form, "year": year, "files": files}
 
 
 def brief_sources(db, paths):
