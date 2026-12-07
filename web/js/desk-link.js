@@ -31,6 +31,16 @@ export function takeLink(hash) {
     return { token: /^[A-Za-z0-9_-]{16,128}$/.test(token) ? token : '', port, rest: left ? `#${left}` : '' };
 }
 
+// 웹 게시 H4: 처음 웹 화면으로 옮길 때 넘겨줄 브라우저 저장값은 **데스크 화면 것만**.
+// 같은 주소(127.0.0.1:포트)를 쓰는 교육과정 앱(교사 로그인·작업 자료)·학생 화면 미리 보기 등의 값은 넘기지 않음.
+// 데스크 값은 'desk.' 로 시작(연결 정보 desk.link.* 는 뺌) + 이름 규칙 전에 생긴 옛 이름 몇 개.
+// desk/window.py HANDOFF_OLD_KEYS 와 같게 둠 (tests/test_window.py 가 확인).
+export const HANDOFF_OLD_KEYS = ['hwpAutoSave', 'hwpShrinkPictures', 'td-hwp-shelf', 'td-hwp-shelf-list', 'td.brief.notesOpen', 'td-mpop-pos', 'td-mpop-pos-size'];
+export function isHandOffKey(k) {
+    if (typeof k !== 'string' || !k || k.length > 200 || k.startsWith('desk.link.')) return false;
+    return k.startsWith('desk.') || HANDOFF_OLD_KEYS.includes(k);
+}
+
 // 웹에 올린 판별 화면 주소(/v/0.6.190/…)에서 판 번호. 판 주소가 아니면(PC 화면·시험용 사이트) null (웹 게시 H3)
 export function builtVersion(pathname) {
     const m = /^\/v\/([0-9][0-9A-Za-z.-]{0,30})(\/|$)/.exec(pathname || '');
