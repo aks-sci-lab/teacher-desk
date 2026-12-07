@@ -1254,6 +1254,15 @@ ul.todo-list { list-style: none; margin: 0 0 6px; padding: 0; }
 .set-item.bad input { border-color: var(--danger); }
 .set-err { color: var(--danger); font-size: var(--t-sm); font-weight: 600; margin: -4px 0 8px; }
 .set-err:empty { display: none; }
+/* 설정 → 내 자료 (공유 준비 ①) */
+.md-chips { display: flex; flex-wrap: wrap; gap: var(--sp-1) var(--sp-2); margin-bottom: var(--sp-2); }
+.md-chip { padding: 2px var(--sp-3); border: 1px solid var(--line); border-radius: var(--r-pill); background: var(--surface-2); }
+.md-chip b { color: var(--accent); margin-left: 2px; }
+.md-sizes, .md-auto { margin: 0 0 var(--sp-2); }
+.md-where { align-items: center; gap: var(--sp-2); margin-bottom: var(--sp-2); }
+.md-where code { word-break: break-all; }
+.md-list { display: flex; flex-direction: column; gap: var(--sp-1); margin-bottom: var(--sp-2); }
+.md-row { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); padding: var(--sp-1) var(--sp-3); border: 1px solid var(--line); border-radius: var(--r-sm); }
 .set-good { color: var(--ok); font-weight: 700; }
 .set-cli { padding: 8px 0; border-top: 1px solid var(--line); }
 .set-cli .row { align-items: center; gap: 8px; }

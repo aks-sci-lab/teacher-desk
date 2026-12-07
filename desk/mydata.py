@@ -4,16 +4,30 @@
 - 백업 파일은 업무 DB(desk.db) 한 개의 sqlite 복사본입니다. 학생 이름·기록이 들어 있으니 내려받은 파일은 본인이 보관합니다.
 - 되살리기 전에는 지금 자료를 data/backups 에 먼저 남깁니다(최근 5개).
 - 비밀값 지우기는 이 PC 의 config.json 에서 키·토큰만 비웁니다(드라이브 복구 키는 지우지 않음 — 지우면 드라이브 자료를 못 엽니다).
+
+0.6.x 내 자료 관리 보강(공유 준비 ①):
+- 무엇이 몇 개, 어디(이 PC 의 data 폴더)에 있는지 한눈에.
+- 날마다 자동 백업(data/backups/auto-YYYYMMDD.db, 최근 7일) — 예약 수집 반복(scheduler.py)이 하루 한 번 만듦.
+- 저장된 백업(자동·되살리기 전·정리 전) 목록에서 바로 되살리기.
+- 지난 학년도 학생 자료(조퇴·외출증, 결석계, 출석부 표시, 상담 기록) 지우기 — 지우기 전에 반드시 백업을 남기고 그 이름을 돌려줌(되돌리기).
 """
 
+import re
 import sqlite3
-import time
-from datetime import datetime
+from datetime import date, datetime
 from pathlib import Path
 
 from .config import SECRET_KEYS
 
 KEEP_BEFORE_RESTORE = 5
+KEEP_AUTO = 7          # 자동 백업은 최근 7일
+KEEP_BEFORE_CLEAN = 5
+BACKUP_NAME = re.compile(r"^(auto|before-restore|before-clean)-[0-9-]+\.db$")
+BACKUP_KINDS = {"auto": "자동 백업", "before-restore": "되살리기 전", "before-clean": "학년도 정리 전"}
+# 학년도 끝에 지울 수 있는 학생 자료: (표, 날짜 칸, 화면 이름). 학생 명단·수신함·일정·평가는 여기서 지우지 않음
+YEAR_TABLES = (("passes", "date", "조퇴·외출증"), ("absences", "start_date", "결석계"),
+               ("attendance_marks", "date", "출석부 표시"), ("class_counsel", "date", "상담 기록"))
+today = date.today   # 시험에서 바꿔 끼움
 # 드라이브 복구 키·구글 로그인 정보는 지우면 자료를 못 열거나 다시 로그인해야 하므로 '비밀값 지우기'에서 뺌
 KEEP_SECRETS = {"gdrive_token", "gdrive_passphrase", "gdrive_client_secret", "evalcloud_token"}
 CLEARABLE = sorted(SECRET_KEYS - KEEP_SECRETS)
@@ -69,9 +83,13 @@ def summary(db, config):
         except sqlite3.Error:
             return 0
 
-    return {"groups": rows, "total": sum(r["bytes"] for r in rows),
-            "counts": {"학생": count("SELECT COUNT(*) AS n FROM students"), "수신함 항목": count("SELECT COUNT(*) AS n FROM items"),
-                       "조퇴·외출 기록": count("SELECT COUNT(*) AS n FROM passes")},
+    counts = {"학생": count("SELECT COUNT(*) AS n FROM students")}
+    for table, _col, label in YEAR_TABLES:
+        counts[label] = count(f"SELECT COUNT(*) AS n FROM {table}")
+    counts["수신함 항목"] = count("SELECT COUNT(*) AS n FROM items")
+    counts["일정"] = count("SELECT COUNT(*) AS n FROM events")
+    return {"groups": rows, "total": sum(r["bytes"] for r in rows), "folder": str(d),
+            "counts": counts, "backups": saved_backups(config), "years": past_years(db),
             "secrets": [{"key": k, "label": SECRET_LABELS.get(k, k)} for k in CLEARABLE]}
 
 
@@ -93,23 +111,118 @@ def backup_bytes(db, config):
             tmp.unlink()
 
 
-def _keep_current(db, config):
+def _save_copy(db, config, prefix, keep, stamp=None, group=None):
+    """data/backups/<prefix>-<시각>.db 로 지금 자료를 남기고, 같은 종류는 최근 keep 개만 둠. 파일 이름을 돌려줌."""
     folder = config.data_dir / "backups"
-    folder.mkdir(exist_ok=True)
-    out = folder / f"before-restore-{datetime.now():%Y%m%d-%H%M%S}.db"
-    dest = sqlite3.connect(str(out))
+    folder.mkdir(parents=True, exist_ok=True)
+    out = folder / f"{prefix}-{stamp or datetime.now().strftime('%Y%m%d-%H%M%S')}.db"
+    tmp = out.with_suffix(".tmp")
+    dest = sqlite3.connect(str(tmp))
     try:
         with db.lock:
             db.conn.backup(dest)
     finally:
         dest.close()
-    olds = sorted(folder.glob("before-restore-*.db"))
-    for p in olds[:-KEEP_BEFORE_RESTORE]:
+    tmp.replace(out)   # 다 쓴 뒤에만 이름을 붙여 반쯤 쓴 백업이 목록에 보이지 않게
+    olds = sorted(folder.glob(f"{group or prefix}-*.db"), key=lambda f: (f.stat().st_mtime, f.name))
+    for p in olds[:-keep]:
         try:
             p.unlink()
         except OSError:
             pass
     return out.name
+
+
+def _keep_current(db, config):
+    return _save_copy(db, config, "before-restore", KEEP_BEFORE_RESTORE)
+
+
+def saved_backups(config):
+    """data/backups 의 백업 목록(새것부터). 이름은 앱이 붙인 것만."""
+    folder = config.data_dir / "backups"
+    out = []
+    try:
+        files = [p for p in folder.iterdir() if p.is_file() and BACKUP_NAME.match(p.name)]
+    except OSError:
+        return out
+    for p in files:
+        try:
+            st = p.stat()
+        except OSError:
+            continue
+        kind = next(k for k in sorted(BACKUP_KINDS, key=len, reverse=True) if p.name.startswith(k + "-"))
+        out.append((st.st_mtime, {"name": p.name, "kind": BACKUP_KINDS[kind], "bytes": st.st_size,
+                                  "at": datetime.fromtimestamp(st.st_mtime).strftime("%Y-%m-%d %H:%M")}))
+    return [b for _t, b in sorted(out, key=lambda x: (x[0], x[1]["name"]), reverse=True)]
+
+
+def auto_backup(db, config, now=None):
+    """하루 한 번 자동 백업. 오늘 것이 이미 있으면 아무것도 안 함. 만든 파일 이름(없으면 None)."""
+    now = now or datetime.now()
+    day = now.strftime("%Y%m%d")
+    if (config.data_dir / "backups" / f"auto-{day}.db").exists():
+        return None
+    try:
+        if not db.one("SELECT COUNT(*) AS n FROM students")["n"] and not db.one("SELECT COUNT(*) AS n FROM items")["n"]:
+            return None   # 아직 자료가 없는 새 설치는 빈 백업을 만들지 않음
+    except sqlite3.Error:
+        return None
+    return _save_copy(db, config, "auto", KEEP_AUTO, stamp=day)
+
+
+def restore_saved(db, config, name):
+    """data/backups 안 백업으로 되살리기(지우기 되돌리기·자동 백업). 되살리기 전 자료를 남긴 파일 이름."""
+    if not isinstance(name, str) or not BACKUP_NAME.match(name):
+        raise MyDataError("백업 이름이 맞지 않습니다")
+    path = config.data_dir / "backups" / name
+    if not path.is_file():
+        raise MyDataError("그 백업 파일이 없습니다")
+    return restore(db, config, path.read_bytes())
+
+
+def _school_year(d):
+    d = date.fromisoformat(d[:10])
+    return d.year if d.month >= 3 else d.year - 1
+
+
+def current_year():
+    return _school_year(today().isoformat())
+
+
+def past_years(db):
+    """지난 학년도(올해 3월 1일 전)별 학생 자료 개수. [{year, counts: {이름: 개수}, total}] 옛것부터."""
+    start = f"{current_year()}-03-01"
+    years = {}
+    for table, col, label in YEAR_TABLES:
+        try:
+            rows = db.query(f"SELECT {col} AS d FROM {table} WHERE {col} < ? AND {col} >= '1900'", (start,))
+        except sqlite3.Error:
+            continue
+        for r in rows:
+            try:
+                sy = _school_year(r["d"])
+            except (TypeError, ValueError):
+                continue
+            c = years.setdefault(sy, {})
+            c[label] = c.get(label, 0) + 1
+    return [{"year": y, "counts": c, "total": sum(c.values())} for y, c in sorted(years.items())]
+
+
+def clean_year(db, config, year):
+    """지난 학년도 하나의 학생 자료를 지움. 먼저 백업을 남김. {deleted: {이름: 개수}, kept: 백업 이름}."""
+    if not isinstance(year, int) or isinstance(year, bool):
+        raise MyDataError("학년도를 다시 골라 주세요")
+    if year >= current_year():
+        raise MyDataError(f"{current_year()}학년도(올해) 자료는 지울 수 없습니다. 지난 학년도만 정리해요")
+    lo, hi = f"{year}-03-01", f"{year + 1}-03-01"
+    kept = _save_copy(db, config, f"before-clean-{year}", KEEP_BEFORE_CLEAN, group="before-clean")
+    deleted = {}
+    with db.lock, db.conn:
+        for table, col, label in YEAR_TABLES:
+            cur = db.conn.execute(f"DELETE FROM {table} WHERE {col} >= ? AND {col} < ?", (lo, hi))
+            if cur.rowcount:
+                deleted[label] = cur.rowcount
+    return {"deleted": deleted, "kept": kept}
 
 
 def restore(db, config, data):

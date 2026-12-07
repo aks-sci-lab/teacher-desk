@@ -45,3 +45,19 @@ class MyDataApiTests(ApiBase):
         self.assertEqual(r["cleared"], ["telegram_token"])
         self.assertEqual(self.env.config["telegram_token"], "")
         self.assertEqual(self.req("POST", "/api/mydata/clear-secrets", {"keys": "x"})[0], 400)
+
+    def test_clean_year_and_restore_saved(self):
+        with self.env.db.lock, self.env.db.conn:
+            self.env.db.conn.execute("INSERT INTO passes (serial, kind, student_name, date, created_at) "
+                                     "VALUES ('1', 'early', '김가온', '2020-05-01', 'x')")
+        st, r = self.req("GET", "/api/mydata")
+        self.assertIn(2020, [y["year"] for y in r["years"]])
+        self.assertIn("folder", r)
+        st, r = self.req("POST", "/api/mydata/clean-year", {"year": 2020})
+        self.assertEqual(st, 200, r)
+        self.assertEqual(r["deleted"], {"조퇴·외출증": 1})
+        self.assertEqual(self.req("POST", "/api/mydata/clean-year", {"year": "2020"})[0], 400)
+        self.assertEqual(self.req("POST", "/api/mydata/restore-saved", {"name": "../desk.db"})[0], 400)
+        st, r2 = self.req("POST", "/api/mydata/restore-saved", {"name": r["kept"]})
+        self.assertEqual(st, 200, r2)
+        self.assertEqual(len(self.env.db.query("SELECT 1 FROM passes WHERE date = '2020-05-01'")), 1)

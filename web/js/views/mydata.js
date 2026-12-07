@@ -1,24 +1,71 @@
-// ⚙ 설정 → 내 자료 (0.6.152): 이 PC 에 쌓인 자료를 한 곳에서 보고 · 백업하고 · 되살리고 · 비밀값을 지움
+// ⚙ 설정 → 내 자료 (0.6.152, 공유 준비 ①에서 보강): 이 PC 에 쌓인 내 자료가 무엇이고 어디 있는지 보고,
+// 백업·되살리기·지난 학년도 정리·키 지우기·기록 보내기를 한 곳에서 합니다.
 // 동작은 서버(desk/mydata.py). 자료는 늘 이 PC 에만 있고, 다른 선생님께 나눠 줘도 각자 자기 PC 에서 관리합니다.
 import { api } from '../api.js';
-import { el, clear, toast, guarded, download } from '../ui.js';
+import { el, clear, toast, guarded, download, askConfirm, modal, emptyState, errorState, loadingState } from '../ui.js';
 import { item } from './setfields.js';
 
-export const mydataLine = () => '용량 · 백업 · 되살리기';
+export const mydataLine = () => '무엇이 어디에 · 자동 백업 · 지난 학년도 정리';
 
 const mb = n => (n >= 1024 * 1024 * 1024 ? `${(n / 1024 / 1024 / 1024).toFixed(1)}GB` : n >= 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(1)}MB` : `${Math.max(1, Math.round(n / 1024))}KB`);
+const shortAt = at => `${Number(at.slice(5, 7))}/${Number(at.slice(8, 10))} ${at.slice(11, 16)}`;
+const countText = counts => Object.entries(counts).map(([k, v]) => `${k} ${v}`).join(' · ');
 
-function sizeBox() {
-    const box = el('div');
-    const paint = guarded(async () => {
-        const s = await api.get('/api/mydata');
+// 화면 칸들이 같은 요약을 함께 씀. 바뀐 뒤엔 refresh() 로 모두 다시 그림
+const painters = [];
+let last = null;
+async function refresh() {
+    try {
+        last = await api.get('/api/mydata');
+        painters.forEach(p => p(last));
+    } catch (e) {
+        painters.forEach(p => p(null, e));
+    }
+}
+
+// 되살린 뒤에는 화면 전체가 옛 자료를 들고 있으므로 새로 엶
+function afterRestore(r, what) {
+    toast(`${what} 지금까지의 자료는 data/backups/${r.kept} 에 남겨 뒀어요.`, 'info', 6000);
+    setTimeout(() => location.reload(), 1500);
+}
+
+function overviewBox() {
+    const box = el('div', loadingState('내 자료를 세는 중…'));
+    painters.push((s, err) => {
+        if (!s) return clear(box, errorState(err?.message || '내 자료를 읽지 못했어요', refresh));
         clear(box,
-            el('ul.small', s.groups.map(g => el('li', `${g.label}: ${mb(g.bytes)}`))),
-            el('p.hint', `모두 ${mb(s.total)} · ${Object.entries(s.counts).map(([k, v]) => `${k} ${v}`).join(' · ')}`));
+            el('div.md-chips', Object.entries(s.counts).map(([k, v]) => el('span.md-chip', k, ' ', el('b', String(v))))),
+            el('p.small.muted.md-sizes', s.groups.filter(g => g.bytes).map(g => `${g.label} ${mb(g.bytes)}`).join(' · ')),
+            el('div.row.md-where',
+                el('span.small', '📁 ', el('code', s.folder), ` · 모두 ${mb(s.total)}`),
+                el('button.btn.small', { type: 'button', onclick: guarded(async () => {
+                    await api.post('/api/mydata/open-folder', {});
+                    toast('탐색기로 열었어요. 작업 표시줄에서 창을 확인하세요.');
+                }) }, '폴더 열기')));
     });
-    paint();
-    return item('자료 용량 크기 개수 얼마나', el('div.field', el('span', '내 자료 얼마나 쌓였나'),
-        el('span.hint', '이 PC 의 data 폴더에만 있고, 어디로도 올라가지 않아요(드라이브 동기화를 켠 경우 제외).')), box);
+    return item('내 자료 무엇 어디 위치 폴더 용량 크기 개수 얼마나', el('div.field', el('span', '내 자료 한눈에'),
+        el('span.hint', '모두 이 PC 의 data 폴더에만 있고, 어디로도 올라가지 않아요(드라이브 동기화를 켠 경우 제외).')), box);
+}
+
+function savedPopup() {
+    const list = el('div.md-list');
+    const paint = s => {
+        const rows = s?.backups || [];
+        clear(list, rows.length ? rows.map(b => el('div.md-row',
+            el('span', el('b', shortAt(b.at)), ` · ${b.kind} · ${mb(b.bytes)}`),
+            el('button.btn.small', { type: 'button', onclick: guarded(async () => {
+                if (!await askConfirm({
+                    title: '이 백업으로 되살릴까요?',
+                    message: `${shortAt(b.at)} ${b.kind} 백업으로 지금 자료를 통째로 바꿔요.\n지금 자료는 data/backups 에 먼저 남겨 둬요. 바꾼 뒤 화면이 새로 열려요.`,
+                    ok: '되살리기',
+                })) return;
+                afterRestore(await api.post('/api/mydata/restore-saved', { name: b.name }), '되살렸어요.');
+            }) }, '이걸로 되살리기'))) : emptyState('아직 저장된 백업이 없어요', { hint: '자료가 생기면 날마다 한 번 자동으로 남겨요.' }));
+    };
+    paint(last);
+    const m = modal({ title: '이 PC 에 저장된 백업', body: el('div.modal-pad', el('p.hint', '자동 백업은 최근 7일, 되살리기·정리 전 백업은 최근 5개씩 남아요.'), list),
+        foot: [el('button.btn', { type: 'button', onclick: () => m.close() }, '닫기')] });
+    refresh().then(() => paint(last));
 }
 
 function backupBox() {
@@ -27,38 +74,86 @@ function backupBox() {
         const f = pick.files[0];
         pick.value = '';
         if (!f) return;
-        if (!window.confirm(`'${f.name}' 으로 지금 자료를 통째로 바꿀까요?\n지금 자료는 data/backups 에 먼저 남겨 둬요(최근 5개). 바꾼 뒤 화면이 새로 열려요.`)) return;
-        const r = await api.postBytes('/api/mydata/restore', {}, new Uint8Array(await f.arrayBuffer()));
-        toast(`되살렸어요. 이전 자료는 data/backups/${r.kept} 에 남겨 뒀어요.`, 'info', 6000);
-        setTimeout(() => location.reload(), 1500);
+        if (!await askConfirm({
+            title: '백업 파일로 되살릴까요?',
+            message: `'${f.name}' 으로 지금 자료를 통째로 바꿔요.\n지금 자료는 data/backups 에 먼저 남겨 둬요(최근 5개). 바꾼 뒤 화면이 새로 열려요.`,
+            ok: '되살리기',
+        })) return;
+        afterRestore(await api.postBytes('/api/mydata/restore', {}, new Uint8Array(await f.arrayBuffer())), '되살렸어요.');
     }));
-    return item('백업 파일 만들기 내려받기 되살리기 가져오기 복원 이사 새 PC',
-        el('div.field', el('span', '백업 파일'), el('span.hint', '학생 명단·출결·수신함·일정이 든 파일 하나예요. 새 PC 로 옮기거나 학년도 끝에 보관할 때 쓰세요. 내려받은 파일에는 학생 정보가 있으니 본인만 보관하세요.')),
+    const auto = el('p.small.muted.md-auto');
+    const savedBtn = el('button.btn.small', { type: 'button', onclick: savedPopup }, '저장된 백업 보기');
+    painters.push(s => {
+        const a = s?.backups?.find(b => b.kind === '자동 백업');
+        auto.textContent = a ? `날마다 자동 백업을 남겨요(최근 7일). 마지막 ${shortAt(a.at)}` : '날마다 한 번 자동 백업을 남겨요(최근 7일).';
+        savedBtn.textContent = `저장된 백업 보기${s?.backups?.length ? ` (${s.backups.length})` : ''}`;
+    });
+    return item('백업 파일 만들기 내려받기 내보내기 되살리기 가져오기 복원 이사 새 PC 자동 백업',
+        el('div.field', el('span', '백업'), el('span.hint', '새 PC 로 옮기거나 학년도 끝에 보관할 때 내려받으세요. 학생 정보가 든 파일이니 본인만 보관하세요.')),
         el('div.row',
             el('button.btn.small.primary', { type: 'button', onclick: guarded(async () => {
                 const res = await api.get('/api/mydata/backup');
                 download(await res.blob(), `teacher-desk-backup-${new Date().toISOString().slice(0, 10)}.db`);
             }) }, '백업 파일 내려받기'),
-            el('button.btn.small', { type: 'button', onclick: () => pick.click() }, '백업 파일에서 되살리기'), pick));
+            el('button.btn.small', { type: 'button', onclick: () => pick.click() }, '백업 파일에서 되살리기'),
+            savedBtn, pick),
+        auto);
+}
+
+async function cleanYear(y) {
+    if (!await askConfirm({
+        title: `${y.year}학년도 학생 자료를 지울까요?`,
+        message: `${countText(y.counts)} — 모두 ${y.total}건을 지워요. 학생 명단·수신함·일정은 그대로예요.\n지우기 전에 이 PC 에 백업을 남겨서 바로 되돌릴 수 있어요. 오래 보관하려면 먼저 [백업 파일 내려받기]를 해 두세요.`,
+        ok: `${y.year}학년도 자료 지우기`, danger: true,
+    })) return;
+    const r = await api.post('/api/mydata/clean-year', { year: y.year });
+    const n = Object.values(r.deleted).reduce((a, b) => a + b, 0);
+    toast(`${y.year}학년도 자료 ${n}건을 지웠어요.`, 'info', 8000, { action: { label: '되돌리기', onClick: guarded(async () => {
+        afterRestore(await api.post('/api/mydata/restore-saved', { name: r.kept }), '되돌렸어요.');
+    }) } });
+    refresh();
+}
+
+function yearsBox() {
+    const box = el('div');
+    painters.push(s => {
+        if (!s) return clear(box);
+        clear(box, s.years.length ? el('div.md-list', s.years.map(y => el('div.md-row',
+            el('span', el('b', `${y.year}학년도`), ` · ${countText(y.counts)}`),
+            el('button.btn.small.danger', { type: 'button', onclick: guarded(() => cleanYear(y)) }, '지우기'))))
+            : el('p.small.muted', '지울 지난 학년도 자료가 없어요.'));
+    });
+    return item('지난 학년도 정리 학년도 끝 지우기 삭제 조퇴 결석계 출석부 상담 기록', el('div.field', el('span', '지난 학년도 정리'),
+        el('span.hint', '3월 1일 전 학년도의 조퇴·외출증, 결석계, 출석부 표시, 상담 기록을 학년도별로 지워요.')), box);
 }
 
 function secretsBox() {
-    const box = el('div');
-    const paint = guarded(async () => {
-        const s = await api.get('/api/mydata');
-        clear(box, el('div.row',
-            el('button.btn.small.danger', { type: 'button', onclick: guarded(async () => {
-                if (!window.confirm(`이 PC 에 저장된 키·토큰(${s.secrets.map(x => x.label).join(', ')})을 모두 지울까요?\n쓰던 기능은 다시 연결해야 해요. 드라이브 복구 키와 구글 로그인은 지우지 않아요.`)) return;
-                const r = await api.post('/api/mydata/clear-secrets', {});
-                toast(r.cleared.length ? `${r.cleared.length}개를 지웠어요.` : '지울 것이 없었어요.', 'info');
-            }) }, '키·토큰 모두 지우기')));
-    });
-    paint();
     return item('비밀값 키 토큰 지우기 공용 PC 반납', el('div.field', el('span', '키·토큰 지우기'),
-        el('span.hint', 'PC 를 반납하거나 다른 사람에게 넘기기 전에 쓰세요. AI 키·텔레그램 토큰·나이스 인증키 같은 것만 지우고 학생 자료는 그대로예요.')), box);
+        el('span.hint', 'PC 를 반납하거나 넘기기 전에 쓰세요. 학생 자료는 그대로예요.')),
+    el('div.row', el('button.btn.small.danger', { type: 'button', onclick: guarded(async () => {
+        const labels = (last?.secrets || []).map(x => x.label).join(', ');
+        if (!await askConfirm({
+            title: '키·토큰을 모두 지울까요?',
+            message: `${labels}\n쓰던 기능은 다시 연결해야 해요. 드라이브 복구 키와 구글 로그인은 지우지 않아요.`,
+            ok: '키·토큰 지우기', danger: true,
+        })) return;
+        const r = await api.post('/api/mydata/clear-secrets', {});
+        toast(r.cleared.length ? `${r.cleared.length}개를 지웠어요.` : '지울 것이 없었어요.', 'info');
+    }) }, '키·토큰 모두 지우기')));
+}
+
+function logBox() {
+    return item('문제 생겼을 때 기록 보내기 로그 사용 기록 내려받기', el('div.field', el('span', '문제가 생겼을 때'),
+        el('span.hint', '최근 3일 사용 기록을 파일로 받아 만든 분께 보내 주세요. 학생 이름·내용은 가려져 있어요.')),
+    el('div.row', el('button.btn.small', { type: 'button', onclick: guarded(async () => {
+        const res = await api.get('/api/logs/usage?days=3');
+        download(await res.blob(), `teacher-desk-log-${new Date().toISOString().slice(0, 10)}.txt`);
+    }) }, '사용 기록 내려받기')));
 }
 
 export function mydataBoxes() {
-    return [sizeBox(), backupBox(), secretsBox(),
-        item('로그 기록 내려받기', el('p.small.muted', '문제가 생겼을 때 보내는 사용 기록은 ‘업데이트·고급’ 에 있어요(학생 이름은 가려져 있어요).'))];
+    painters.length = 0;
+    const boxes = [overviewBox(), backupBox(), yearsBox(), secretsBox(), logBox()];
+    refresh();
+    return boxes;
 }

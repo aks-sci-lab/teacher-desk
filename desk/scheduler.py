@@ -47,12 +47,22 @@ class Scheduler:
             return self.collector.run("schedule", due)
         return None
 
+    def daily_backup(self, now=None):
+        """내 자료 자동 백업(하루 한 번, data/backups/auto-날짜.db, 최근 7일). 오늘 것이 있으면 아무것도 안 함."""
+        from . import mydata
+        return mydata.auto_backup(self.db, self.config, now)
+
     def loop(self):
         while not self.stop_event.is_set():
             try:
                 self.tick()
             except Exception as e:  # 예약 실행이 멈추지 않게 기록만 남김
                 self.db.log(f"예약 수집 오류: {e}", "error")
+            try:
+                if self.daily_backup():
+                    self.db.log("내 자료: 오늘 자동 백업을 남김")
+            except Exception as e:  # 백업이 안 돼도 수집은 계속
+                self.db.log(f"자동 백업 오류: {e}", "error")
             self.stop_event.wait(self.interval)
 
     def start(self):
