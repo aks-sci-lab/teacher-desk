@@ -1,6 +1,6 @@
 // 수행평가 작업대 ② 만들기: 블록 목록(끌어서 순서 바꾸기, 누르면 고치기 팝업)과 블록 고치기·더하기 팝업 (0.6.144, D3)
 // 블록 모양은 학생 페이지(pass/eval/js/sheet.js)와 같음: pages → acts(활동 카드) → items(블록). 카드 하나 = 활동 하나.
-import { el, modal } from '../ui.js';
+import { el, modal, toast } from '../ui.js';
 import { circled, moveAct } from './evalwb-sheet.js';
 import { TABLET_ONLY } from './evalwb-mode.js';
 import { aiChip, openStudentAi } from './evalwb-studentai.js';
@@ -51,7 +51,7 @@ export function blockList(ctx) {
     const list = el('div.wb-blocks', rows);
     if (!sheet.pages.some(p => p.acts.length)) {
         list.append(el('div.wb-empty', el('b', '아직 블록이 없어요'),
-            el('p.small', '① 계획서에서 평가계획서를 끌어 놓으면 AI 가 첫 초안을 만들어요. 직접 만들려면 아래 [+ 블록].')));
+            el('p.small', '준비 단계에서 평가계획서를 끌어 놓으면 AI 가 첫 초안을 만들어요. 직접 만들려면 아래 [+ 블록].')));
     }
     sortable(list, ctx);
     return el('div.wb-blocks-wrap', list,
@@ -235,7 +235,7 @@ function itemForm(it, rub, ctx) {
             } }, `${circled(i + 1)} ${r.name}`);
             box.append(b);
         });
-        rows.push(el('div.wb-elrow', el('span', '채점 요소(누르면 고름)'), rub.length ? box : el('span.hint', '① 계획서의 채점 기준표에 요소를 먼저 더하세요')));
+        rows.push(el('div.wb-elrow', el('span', '채점 요소(누르면 고름)'), rub.length ? box : el('span.hint', '준비 단계의 채점 기준표에 요소를 먼저 더하세요')));
         add('note', '교사 메모(학생에게 안 보임)', txt(it.note, '', 600));
     }
     const read = () => {
@@ -275,9 +275,9 @@ export function editAct(ctx, pi, ai) {
     const sections = a.items.map((it, i) => el('fieldset.wb-item',
         el('legend', `${KIND_INFO[it.kind]?.[0] || ''} ${KIND_INFO[it.kind]?.[1] || it.kind}`,
             a.items.length > 1 && el('button.wb-mini', { type: 'button', title: '이 블록만 빼기', onclick: () => {
-                if (!window.confirm('이 블록을 뺄까요? (↩ 되돌리기로 되살릴 수 있어요)')) return;
-                m.close();
+                m.close();   // 되돌릴 수 있는 일은 묻지 않고 하고 알림에 [되돌리기] (UI 규칙 B2)
                 ctx.mutate(sh => { sh.pages[pi].acts[ai].items.splice(i, 1); }, '블록 뺌');
+                toast('블록을 뺐어요.', 'info', 6000, { action: { label: '되돌리기', onClick: () => ctx.undo() } });
                 editAct(ctx, pi, ai);
             } }, '✕')),
         forms[i].node));
@@ -292,9 +292,9 @@ export function editAct(ctx, pi, ai) {
         body: el('div.wb-form', field('활동 제목', t), field('활동 설명', d), sections,
             el('div.wb-foot',
                 el('button.btn.small.danger', { type: 'button', onclick: () => {
-                    if (!window.confirm('이 활동 카드를 지울까요? (↩ 되돌리기로 되살릴 수 있어요)')) return;
                     m.close();
                     ctx.mutate(sh => { sh.pages[pi].acts.splice(ai, 1); }, '카드 지움');
+                    toast('활동 카드를 지웠어요.', 'info', 6000, { action: { label: '되돌리기', onClick: () => ctx.undo() } });
                 } }, '카드 지우기'),
                 el('span.grow'),
                 el('button.btn.small.primary', { type: 'button', onclick: save }, '저장'))),

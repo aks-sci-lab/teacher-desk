@@ -4,7 +4,7 @@
 //     카드를 누르면 팝업 [기기 바꾸기][제출 다시 열기][질문 +2], 위쪽 줄 [⏱ 시간 늘리기][■ 마감][질문 더 주기(모두)][⬇ 답 받아 오기][📊 엑셀로 받기].
 // 학생 이름은 이 PC 에만(desk.db) — 클라우드·쪽지 QR 에는 인증코드만 들어감. 서버는 desk/api/evalseats.py.
 import { api } from '../api.js';
-import { el, clear, toast, guarded, modal, download } from '../ui.js';
+import { el, clear, toast, guarded, modal, download, askConfirm } from '../ui.js';
 import { qrDataUrl } from './passes.js';
 
 const REFRESH_MS = 30000;   // 열려 있는 동안 자리표를 저절로 새로 고치는 간격(서버는 20초보다 자주 클라우드를 읽지 않음)
@@ -42,7 +42,7 @@ function openRoster(wb) {
         el('p.hint', '같은 이름을 다시 넣으면 원래 인증코드가 그대로 남아요(쪽지를 다시 뽑지 않아도 돼요).'),
         el('div.wb-foot',
             el('button.btn', { type: 'button', onclick: () => save({ class: true }) }, '🏫 우리 반 명단 그대로'),
-            el('button.btn.ghost', { type: 'button', onclick: () => { if (window.confirm('명렬 짝을 모두 지울까요? 인증코드는 그대로예요.')) save({ clear: true }); } }, '명렬 지우기'),
+            el('button.btn.ghost', { type: 'button', onclick: async () => { if (await askConfirm({ title: '명렬 지우기', message: '명렬 짝(번호·이름)을 모두 지울까요? 인증코드는 그대로예요.', ok: '명렬 지우기', danger: true })) save({ clear: true }); } }, '명렬 지우기'),
             el('span.grow'),
             el('button.btn.primary', { type: 'button', onclick: () => { if (ta.value.trim()) save({ text: ta.value }); else ta.focus(); } }, '짝 짓기'))) });
     ta.focus();
@@ -108,7 +108,7 @@ export function seatBoard(wb) {
                         `🤖 AI 대기 ${ai.waiting || 0}${ai.busy ? ` · 답하는 중 ${ai.busy}` : ''}`) : null),
                 el('div.row',
                     el('button.btn', { type: 'button', onclick: () => askExtend(min => call('class', { action: 'extend', minutes: min }, `${min}분 늘렸어요.`)) }, '⏱ 시간 늘리기'),
-                    data.status === 'open' ? el('button.btn', { type: 'button', onclick: () => { if (window.confirm('지금 마감할까요? 학생은 더 쓸 수 없어요.')) call('class', { action: 'close' }, '마감했어요.'); } }, '■ 마감') : null,
+                    data.status === 'open' ? el('button.btn', { type: 'button', onclick: async () => { if (await askConfirm({ title: '지금 마감', message: '학생은 더 쓸 수 없어요. 필요하면 학생마다 [제출 다시 열기]로 열 수 있어요.', ok: '마감하기' })) call('class', { action: 'close' }, '마감했어요.'); } }, '■ 마감') : null,
                     data.has_ai ? el('button.btn', { type: 'button', onclick: () => askMore('모두에게 AI 질문 더 주기', k => call('class', { action: 'more', k }, `모두에게 질문을 ${k}번 더 줬어요. 학생이 [🔄 질문 더 받았으면] 단추를 누르면 늘어나요.`)) }, '🤖 질문 더 주기(모두)') : null,
                     el('span.grow'),
                     el('button.btn', { type: 'button', title: '자리표를 지금 새로 고침', onclick: guarded(() => load()) }, '⟳'),
