@@ -4,6 +4,7 @@
 같은 모양의 주소를 열고, 여기서 데스크 ⚙ 설정 → AI 에 등록한 연결(CLI·API 키)로 보냅니다.
 - API 키는 데스크 config.json 한 곳에만. 채점 앱(브라우저)에는 키가 없습니다.
 - 학생 이름·답안 그림은 가리지 않고 보냅니다(선생님 결정 2026-12-04: 팀 플랜·유료 API 만 쓰므로 채점은 그대로 보내도 됨).
+  다른 선생님 PC(새 설치)는 처음 한 번 동의해야 보냄(exam_ai_ok, 공유 준비 ③ 2026-12-07).
   채점 앱 자체의 가림 칸(답안지 이름·학번 칸 흰색)은 그대로 적용됩니다.
 - Claude Code 는 도구 없이(--tools ""), 기록을 남기지 않고(--no-session-persistence), 빈 임시 폴더에서 실행합니다.
 - 사용 기록에는 연결·모델·글자 수·그림 수·걸린 시간만 남깁니다(내용은 남기지 않음).
@@ -26,6 +27,8 @@ OUT_TOKENS = 16000
 _SLOTS = threading.BoundedSemaphore(2)   # 채점 앱은 동시에 2개까지 보냄 (데스크 다른 AI 와는 따로)
 DATA_URL = re.compile(r"^data:(image/(?:png|jpeg|jpg|webp|gif));base64,([A-Za-z0-9+/=\s]+)$")
 SYS = "학교 평가 도우미 앱의 AI입니다. 요청한 형식의 답만 출력하세요."
+CONSENT_MSG = ("평가 AI 를 쓰려면 먼저 동의가 필요합니다. 업무 데스크 [평가] 화면을 다시 열어 '학생 답안을 외부 AI 로 보내기'에 "
+               "동의하거나 ⚙ 설정 → AI 에서 켜세요.")
 
 
 class ExamAIError(ai.AIError):
@@ -104,6 +107,8 @@ def chat(config, body):
     """채점 앱의 /v1/chat/completions 요청 하나 → 답 글."""
     if not config["ai_enabled"]:
         raise ExamAIError(ai.OFF_MSG, 403)
+    if not config["exam_ai_ok"]:   # 공유 준비 ③: 학생 답안이 외부로 가므로 처음 한 번 동의(업무 데스크 [평가]를 열면 묻는 창)
+        raise ExamAIError(CONSENT_MSG, 403)
     provider, name = parse_model(config, body.get("model"))
     system, text, images = split_messages(body.get("messages"))
     if not _SLOTS.acquire(timeout=TIMEOUT):
