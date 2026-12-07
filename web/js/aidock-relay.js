@@ -6,6 +6,7 @@
 //   전체 대화에서 한 메뉴 이야기면 [↗ ○○ 대화에서 이어 가기] (그 질문·답을 들고 그 메뉴로).
 import { api } from './api.js';
 import { el, clear } from './ui.js';
+import { plainOf } from './aidock-md.js';
 
 const ICON = { drag: '📨', continue: '↗', auto: '🔔' };
 const NO_TARGET = new Set(['settings', 'ai', 'search']);
@@ -15,7 +16,7 @@ const msgOf = (node, dir) => {
     while (n && !n.classList?.contains('dock-msg')) n = n[dir];
     return n;
 };
-const textOf = n => n?.querySelector(':scope > .dock-text')?.textContent || '';
+const textOf = n => plainOf(n?.querySelector(':scope > .dock-text')) || '';
 
 export function createRelay({ current, labelOf, go, onStatus, show }) {
     let dragging = null;     // 끄는 중인 말풍선 { q, a, from }

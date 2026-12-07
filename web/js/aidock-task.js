@@ -3,6 +3,7 @@
 // 채팅창이 그 화면의 단추를 보여 주고, '지금 화면 같이 보내기'가 켜진 질문을 그 화면에 넘김.
 // 답은 카드로 보여 주고 [✅ 적용]을 눌러야 화면이 바뀜(↩ 되돌리기 가능).
 import { el } from './ui.js';
+import { setAnswer } from './aidock-md.js';
 
 let task = null;
 const subs = new Set();
@@ -27,7 +28,7 @@ export async function runTask(spec, d) {
     try {
         const res = await spec.run(d.history());
         pending.node.classList.remove('wait');
-        pending.body.textContent = res.reply || '';
+        setAnswer(pending.body, res.reply || '');
         if (res.card) pending.node.append(res.card);
         pending.node.append(el('div.dock-note', `${res.model ? `${res.model} · ` : ''}AI 답은 틀릴 수 있어요`));
         d.done(spec.me, res.reply || '', res.model || '');
