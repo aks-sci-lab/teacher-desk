@@ -2,7 +2,7 @@
 const CIRCLED = '①②③④⑤⑥⑦⑧⑨⑩⑪⑫⑬⑭⑮⑯⑰⑱⑲⑳';
 export const circled = n => CIRCLED[n - 1] || `(${n})`;
 export const cloneSheet = s => JSON.parse(JSON.stringify(s));
-export const ANSWER_KINDS = ['lines', 'choice', 'table', 'sort', 'photo', 'draw', 'ai'];
+export const ANSWER_KINDS = ['lines', 'choice', 'scale', 'table', 'sort', 'photo', 'draw', 'ai'];
 
 export const blockCount = s => (s?.pages || []).reduce((n, p) => n + p.acts.reduce((m, a) => m + a.items.length, 0), 0);
 export const isEmptySheet = s => !blockCount(s) && !(s?.rubric || []).length;
@@ -38,6 +38,7 @@ export function checkSheet(s) {
         (it.el || []).forEach(n => usedEl.add(n));
         if (ANSWER_KINDS.includes(it.kind) && !(it.el || []).length && (s.rubric || []).length) out.push(`'${it.ask || a.t || it.kind}' 에 채점 요소가 없어요`);
         if (it.kind === 'choice' && (it.opts || []).length < 2) out.push(`'${it.ask || a.t}' 보기가 2개보다 적어요`);
+        if (it.kind === 'scale' && !(it.rows || []).length) out.push(`'${it.ask || a.t}' 척도에 문장이 없어요`);
     }
     (s.rubric || []).forEach((r, i) => { if (!usedEl.has(i + 1)) out.push(`채점 요소 ${circled(i + 1)} ${r.name} 을(를) 쓰는 블록이 없어요`); });
     if (!blockCount(s)) out.push('블록이 하나도 없어요');

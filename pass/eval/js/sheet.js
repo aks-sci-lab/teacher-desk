@@ -2,6 +2,7 @@
 // EvalAI 45.0 의 S.design.sheet(pages → acts → items, el=채점 요소, kind lines/box/table)를 넓혀 쓴다.
 //   옛 kind: lines(줄 칸) → 서술, box(빈 상자) → 그리기, table → 표
 //   새 kind: info(안내 글·그림) choice(선택형) sort(분류 끌어 놓기) photo(사진 올리기) ai(AI 대화 과제) submit(제출)
+//            scale(척도: 문장 여러 줄 × '아주 그렇다~전혀 아니다' 단계 — 학생 자기 평가서, 0.6.167)
 // 평가 기본 형식 = 학생도 AI 를 쓰고 그 질문(프롬프트)을 평가: ai 칸이 질문마다 시각·걸린 시간·붙여넣기 시도·긴 입력을 남기고,
 // 쪽 전체는 화면을 벗어난 횟수·붙여넣기 시도를 남긴다(trace). 이 기록은 교사가 '확인할 것'으로 보는 참고용이다.
 // 이 파일은 화면(document)을 쓰지 않는다 → node 에서 그대로 시험한다.
@@ -10,9 +11,10 @@ import { normalizeAiSettings } from './studentai/rules.js';
 
 export const SHEET_VERSION = 1;
 export const BIG_INPUT = 20; // 한글 조합이 아닌데 한 번에 이만큼 넘게 들어오면 '긴 입력'
-export const KINDS = ['info', 'lines', 'choice', 'table', 'sort', 'photo', 'draw', 'ai', 'submit'];
+export const KINDS = ['info', 'lines', 'choice', 'scale', 'table', 'sort', 'photo', 'draw', 'ai', 'submit'];
 // 답을 받는 문항(진행률에 셈). info·ai·submit 은 안 셈.
-export const ANSWER_KINDS = ['lines', 'choice', 'table', 'sort', 'photo', 'draw', 'ai'];
+export const ANSWER_KINDS = ['lines', 'choice', 'scale', 'table', 'sort', 'photo', 'draw', 'ai'];
+export const SCALE_LEVELS = ['아주 그렇다', '그렇다', '아니다', '전혀 아니다'];
 const KIND_ALIAS = { box: 'draw' };
 const IMG_RE = /^data:image\/(png|jpe?g|gif|webp);base64,[A-Za-z0-9+/=]+$/;
 
@@ -54,6 +56,12 @@ export function normalizeItem(raw, auto, rules = DEFAULT_RULES) {
     } else if (kind === 'choice') {
         it.opts = strList(r.opts);
         it.multi = r.multi === true;
+    } else if (kind === 'scale') {
+        it.rows = strList(r.rows).slice(0, 20);
+        if (!it.rows.length) it.rows = ['문장 1'];
+        it.lv = strList(r.lv).slice(0, 7);
+        if (it.lv.length < 2) it.lv = SCALE_LEVELS.slice();
+        it.wide = true;
     } else if (kind === 'table') {
         it.cols = strList(r.cols);
         if (!it.cols.length) it.cols = ['내용'];
@@ -144,7 +152,7 @@ export function labelOf(sheet, item) {
 }
 
 // ---- 답 모양 -------------------------------------------------------------
-// lines: 글 / choice: [고른 번호…] / table: [[칸…]…] / sort: [칸 번호|-1 …](카드마다)
+// lines: 글 / choice: [고른 번호…] / scale: [줄마다 고른 단계 번호|-1 …](0 = 맨 앞 '아주 그렇다') / table: [[칸…]…] / sort: [칸 번호|-1 …](카드마다)
 // photo: [{w,h,data}…] / draw: {strokes:[{t,c,w,p}]}
 // ai: {log:[{r:'me'|'ai', t, n, (me 만) at ms pa big, (ai 만) wait}], used, ack} — n=평가 전체 질문 번호 at=보낸 시각 ms=쓰는 데 걸린 시간 pa=붙여넣기 시도 big=긴 입력 수
 
@@ -152,6 +160,7 @@ export function blankAnswer(item) {
     switch (item.kind) {
         case 'lines': return '';
         case 'choice': return [];
+        case 'scale': return item.rows.map(() => -1);
         case 'table': return item.rows.map(() => item.cols.map(() => ''));
         case 'sort': return item.cards.map(() => -1);
         case 'photo': return [];
@@ -176,6 +185,11 @@ export function statusOf(item, ans) {
             return n >= item.min ? 'done' : 'partial';
         }
         case 'choice': return Array.isArray(ans) && ans.length ? 'done' : 'empty';
+        case 'scale': {
+            const picked = (Array.isArray(ans) ? ans : []).filter((x) => Number.isInteger(x) && x >= 0).length;
+            if (!picked) return 'empty';
+            return picked >= item.rows.length ? 'done' : 'partial';
+        }
         case 'table': {
             let filled = 0, total = 0;
             (item.rows || []).forEach((_, r) => item.cols.forEach((_c, c) => {
@@ -225,6 +239,8 @@ export function cleanAnswers(sheet, answers) {
         else if (it.kind === 'choice') {
             const ok = (Array.isArray(a) ? a : []).filter((n) => Number.isInteger(n) && n >= 0 && n < it.opts.length);
             out[it.id] = it.multi ? [...new Set(ok)].sort((x, y) => x - y) : ok.slice(0, 1);
+        } else if (it.kind === 'scale') {
+            out[it.id] = it.rows.map((_, r) => (Number.isInteger(a[r]) && a[r] >= 0 && a[r] < it.lv.length ? a[r] : -1));
         } else if (it.kind === 'table') {
             out[it.id] = it.rows.map((_, r) => it.cols.map((_c, c) => (isGiven(it, r, c) ? '' : String((a[r] && a[r][c]) || '').slice(0, 300))));
         } else if (it.kind === 'sort') {
