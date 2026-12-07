@@ -226,14 +226,19 @@ def checks(plan, rows, subject):
     total = round(sum(r["ratio"] for r in rows), 1)
     if total != 100:
         out.append(f"반영 비율 합이 {total:g}%예요. 100%가 되게 맞춰 주세요.")
+    no_when = []   # 시기 빈 줄은 한 줄로 모음 (12-08 가상 교사 점검 2어-4: 줄마다 따로면 노트북에서 표보다 길어짐)
     for r in rows:
         name = r["label"] + (f" {r['title']}" if r["title"] else "")
         if not r["when_text"]:
-            out.append(f"'{name}' 시기가 비어 있어요.")
+            no_when.append(name)
         if r["owner"] != "me" and not r["teacher"]:
             out.append(f"'{name}' 공동 교사 몫인데 누가 맡는지 비어 있어요.")
         if r["owner"] == "split" and not (r["my_classes"] or r["my_items"]):
             out.append(f"'{name}' 내 몫(반이나 문항)이 비어 있어요.")
+    if len(no_when) == 1:
+        out.insert(1 if total != 100 else 0, f"'{no_when[0]}' 시기가 비어 있어요.")
+    elif no_when:
+        out.insert(1 if total != 100 else 0, f"시기가 빈 줄 {len(no_when)}개: " + ", ".join(no_when))
     if not (plan["note"] or "").strip():
         out.append("유의점(결시생·전입생 처리 등)이 비어 있어요.")
     return out
