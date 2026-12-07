@@ -1,11 +1,12 @@
 """서버 API: AI 채팅창 넘겨주기 (0.6.156, Claude 프로젝트처럼 3단계) — 동작은 desk/chatrelay.py.
+0.6.171 AI 답을 열린 한글 문서 칸에 바로 넣기(/api/ai/docput) — 동작은 desk/docput.py, 화면은 web/js/aidock-docput.js.
 
 화면은 web/js/aidock-relay.js (말풍선을 위쪽 메뉴·💬 메신저 띠에 끌어 놓기, 받은 쪽 줄, [↗ ○○ 대화에서 이어 가기]).
 desk/server.py 맨 아래에서 불러 길(@api)을 등록합니다.
 """
 
 from ..server import *  # noqa: F401,F403  공통 도우미(need·api 등)
-from .. import chatrelay
+from .. import chatrelay, docput
 
 _MENU = r"[a-z-]{1,30}"
 
@@ -42,3 +43,19 @@ def ai_chat_relay_delete(app, q, body):
     need(rid.isdigit(), "번호가 잘못되었습니다")
     chatrelay.delete(app.db, int(rid))
     return {"ok": True}
+
+
+# ---------------- 0.6.171 AI 답 → 문서 칸에 바로 넣기 ----------------
+@api("POST", "/api/ai/docput")
+def ai_docput(app, q, body):
+    answer = text_field(body.get("answer"), "답", 20000, True)
+    question = text_field(body.get("question"), "질문", 4000)
+    doc = text_field(body.get("doc"), "문서 이름", 300)
+    cells = text_field(body.get("cells"), "문서 칸", 20000, True)
+    raw_ids = body.get("ids") if isinstance(body.get("ids"), list) else []
+    ids = [i for i in raw_ids if isinstance(i, int) and 0 < i < 100000][:5000]
+    need(ids, "문서 칸 번호가 없습니다")
+    try:
+        return docput.plan(app.db, app.config, doc, question, answer, cells, ids)
+    except docput.DocPutError as e:
+        raise ApiError(400, str(e)) from e

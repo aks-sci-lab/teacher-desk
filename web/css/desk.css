@@ -643,6 +643,32 @@ body:has(#app.dock-float.dock-slid) #toasts { right: calc(var(--dock-slide-w) + 
 .dock-msg.wait .dock-text { color: var(--muted); }
 .dock-msg.err { background: var(--danger-soft); color: var(--danger); }
 .dock-text { white-space: pre-wrap; overflow-wrap: anywhere; }
+.dock-text.dock-md { white-space: normal; }   /* 0.6.171 AI 답 마크다운을 글처럼 (aidock-md.js) */
+.dock-md .md > :first-child { margin-top: 0; }
+.dock-md .md > :last-child { margin-bottom: 0; }
+.dock-md p { margin: 0 0 var(--sp-2); }
+.dock-md .md-h { font-weight: 700; margin: var(--sp-2) 0 var(--sp-1); }
+.dock-md .md-h1 { font-size: var(--t-lg); }
+.dock-md .md-list { margin: 0 0 var(--sp-2); padding-left: 1.3em; }
+.dock-md .md-list li { margin: 2px 0; }
+.dock-md .md-quote { border-left: 3px solid var(--line-strong); padding-left: var(--sp-2); color: var(--muted); margin: 0 0 var(--sp-2); }
+.dock-md code { background: var(--surface); border: 1px solid var(--line); border-radius: 4px; padding: 0 3px; }
+.dock-md .md-pre { white-space: pre-wrap; background: var(--surface); border: 1px solid var(--line); border-radius: 4px; padding: var(--sp-1) var(--sp-2); margin: 0 0 var(--sp-2); }
+.dock-md .md-table { border-collapse: collapse; margin: 0 0 var(--sp-2); }
+.dock-md .md-table td { border: 1px solid var(--line-strong); padding: 2px 6px; vertical-align: top; }
+.dock-md hr { border: 0; border-top: 1px solid var(--line-strong); margin: var(--sp-2) 0; }
+/* 0.6.171 [📝 문서에 넣기] 미리보기 카드 (aidock-docput.js) */
+.dock-put { margin-top: var(--sp-2); }
+.dock-put-title { font-weight: 700; margin-bottom: var(--sp-1); }
+.dock-put-list { display: flex; flex-direction: column; gap: var(--sp-2); margin-bottom: var(--sp-2); }
+.dock-put-item { background: var(--surface); border: 1px solid var(--line-strong); border-radius: var(--r-sm); padding: 6px 8px; }
+.dock-put-item.off { opacity: .55; }
+.dock-put-head { display: flex; justify-content: space-between; align-items: center; gap: var(--sp-2); }
+.dock-put-head label.check { margin: 0; min-width: 0; flex: 1; display: flex; align-items: center; gap: 6px; flex-wrap: nowrap; }
+.dock-put-head .dock-copy { white-space: nowrap; flex: none; }
+.dock-put-old { font-size: var(--t-sm); color: var(--muted); margin: 2px 0 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dock-put-text { width: 100%; box-sizing: border-box; resize: vertical; font: inherit; line-height: 1.5; min-height: 2.6em; }
+.dock-put-done { margin-top: var(--sp-2); }
 .dock-note { margin-top: 4px; font-size: var(--t-xs); color: var(--muted); display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .dock-copy { border: 0; background: none; padding: 0; color: var(--accent); cursor: pointer; font-size: inherit; }
 .dock-input { border-top: 1px solid var(--line); padding: 8px var(--pad) 10px; display: flex; flex-direction: column; gap: 6px; }

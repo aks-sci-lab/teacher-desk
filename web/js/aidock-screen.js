@@ -1,0 +1,42 @@
+// 오른쪽 AI 채팅창 '지금 화면 같이 보내기'에 보낼 화면 글 (aidock.js 에서 나눔, 0.6.171 — 600줄 넘지 않게)
+const $ = id => document.getElementById(id);
+export const SCREEN_LIMIT = 12000;   // 서버가 업무자료 AI 에 맞춰 다시 자름 (LM Studio 6,000자 · CLI 12,000자)
+
+// 보이는 글만 (단추·고르기 칸 글자는 빼서 AI 가 읽기 쉽게)
+function visibleText(root) {
+    if (!root) return '';
+    const out = [];
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+        const t = n.nodeValue.trim();
+        const p = n.parentElement;
+        if (!t || !p || p.closest('button, select, script, style, [aria-hidden="true"]')) continue;
+        if (!p.getClientRects().length) continue;   // 숨은 칸
+        out.push(t);
+    }
+    return out.join('\n');
+}
+
+// 지금 보고 있는 화면: 열린 팝업 > 앞에 있는 떠 있는 문서 창(0.6.136) > 작업 영역의 탭 > 목록 패널
+export function screenText() {
+    const popup = [...document.querySelectorAll('.popup-pane')].pop();
+    const win = !popup ? document.querySelector('#dw-layer .dw.focus:not([hidden])') : null;
+    const tab = document.querySelector('#tab-list .tab.on');
+    const pane = popup || win?.querySelector('.dw-body > *') || document.querySelector('#editor .pane.on');
+    let title = popup ? (popup.closest('.modal')?.querySelector('.modal-head h2')?.textContent || '')
+        : win ? (win.querySelector('.dw-title')?.textContent || '') : (tab?.title || '');
+    let text = visibleText(pane);
+    if (pane) {
+        // 입력 칸에 쓴 글(문서 작성 등)도 함께. 비밀번호·숨은 칸은 뺌
+        const typed = [...pane.querySelectorAll('textarea, input[type=text], input[type=search]')]
+            .filter(f => f.value.trim() && f.offsetParent !== null).map(f => f.value.trim());
+        if (typed.length) text += '\n[입력한 글]\n' + typed.join('\n');
+    }
+    // 목록 패널(수신함 목록·출석부 반 목록 등)이 보이면 그 글도 뒤에 붙임
+    const side = $('side');
+    const sideText = !popup && side && side.offsetParent !== null ? visibleText($('side-body')).trim() : '';
+    if (sideText) text = `${text.trim()}\n[왼쪽 목록: ${$('side-title')?.textContent || ''}]\n${sideText.slice(0, 2500)}`;
+    if (!title) title = $('side-title')?.textContent || '';
+    text = text.replace(/[ \t]+/g, ' ').replace(/\n\s*\n+/g, '\n').trim();
+    return { title: title.trim(), text: text.length > SCREEN_LIMIT ? text.slice(0, SCREEN_LIMIT) : text, full: text.length };
+}
