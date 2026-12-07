@@ -1,0 +1,174 @@
+// 과목별 학기 평가계획서 (V1): 평가 홈의 [계획서] 보기 — 영역 줄 표 + 과목·영역 줄 팝업
+// - 영역 줄: 지필/수행 · 비율 · 시기 · 방법 · 담당(내가 다 / 나눠서 / 공동 교사만). 줄을 누르면 고치기 팝업, ⠿ 끌어서 순서.
+// - 공동 교사 몫 줄은 빗금으로 흐리게(전체 계획서는 다 쓰되 진행은 내 몫만). '내 몫'은 반(예: 1~5반)이나 문항·영역(예: 1~13번) — 둘 다 됨.
+// - 빈 곳·비율 합은 서버(desk/evalplan.py checks)가 규칙으로 찾아 주황 한 줄씩. AI 와 같이 쓰기·학교 양식 한글 내보내기는 V1b.
+import { api } from '../api.js';
+import { el, toast, guarded, modal, askConfirm, emptyState } from '../ui.js';
+
+const KIND = { written: '지필', perf: '수행' };
+const OWNER = { me: '내가 다', split: '나눠서', other: '공동 교사만' };
+const fmtRatio = n => `${Number(n || 0).toLocaleString('ko-KR', { maximumFractionDigits: 1 })}%`;
+
+// 담당 한 줄 글: '나 1~5반 · 강이든 6~10반' 처럼
+export function ownerText(a) {
+    if (a.owner === 'me') return '내 담당';
+    if (a.owner === 'other') return `${a.teacher || '공동 교사'} 담당`;
+    const mine = [a.my_classes, a.my_items].filter(Boolean).join(' · ') || '내 몫';
+    return `나 ${mine} · ${a.teacher || '공동 교사'}`;
+}
+
+const field = (label, input, hint = '') => el('label.ep-field', el('span', label), input, hint ? el('span.ep-hint', hint) : null);
+const text = (value, attrs = {}) => el('input', { type: 'text', value: value || '', ...attrs });
+
+// 고르기 단추 줄(스마트폰 같은 칸 나눔 단추) → { node, get value() }
+function segPick(options, value, onPick) {
+    let cur = value;
+    const btns = Object.entries(options).map(([k, label]) => el('button', { type: 'button', className: k === cur ? 'on' : '', ariaPressed: String(k === cur),
+        onclick: () => { cur = k; btns.forEach(b => { const on = b.dataset.k === k; b.className = on ? 'on' : ''; b.ariaPressed = String(on); }); onPick?.(k); },
+        dataset: { k } }, label));
+    return { node: el('div.seg.ep-seg', btns), get value() { return cur; } };
+}
+
+// 과목 더하기·고치기 팝업. onDeleted 가 있으면 [과목 지우기]
+export function editSubject(s, onSaved, onDeleted) {
+    const name = text(s?.name, { maxLength: 40, placeholder: '예) 통합과학1' });
+    const grade = text(s?.grade, { maxLength: 20, placeholder: '예) 1학년' });
+    const classes = text(s?.classes, { maxLength: 60, placeholder: '예) 1~10반' });
+    const teachers = text(s?.teachers, { maxLength: 100, placeholder: '없으면 비워 두기 · 여럿이면 쉼표' });
+    const save = guarded(async () => {
+        if (!name.value.trim()) { name.focus(); toast('과목 이름을 써 주세요.', 'error'); return; }
+        const body = { name: name.value, grade: grade.value, classes: classes.value, teachers: teachers.value };
+        const r = s ? await api.put(`/api/evalplan/subject/${s.id}`, body) : await api.post('/api/evalplan/subject', body);
+        m.close();
+        toast(s ? '과목 정보를 고쳤어요.' : `'${r.name}' 을(를) 더했어요. 이 학기 평가계획서를 써 보세요.`);
+        await onSaved?.(r);
+    });
+    const remove = guarded(async () => {
+        const ok = await askConfirm({ title: '과목 지우기', ok: '과목 지우기', danger: true,
+            message: `'${s.name}' 과목과 학기마다의 계획서·영역 줄을 지울까요?\n만든 평가(블록·답)는 지우지 않고 '계획서에 안 붙은 평가' 로 옮겨요.` });
+        if (!ok) return;
+        await api.del(`/api/evalplan/subject/${s.id}`);
+        m.close();
+        toast('과목을 지웠어요. 평가는 남겨 두었어요.');
+        await onDeleted?.();
+    });
+    const m = modal({
+        title: s ? '과목 정보' : '과목 더하기', size: 'small',
+        body: el('form.modal-pad.ep-form', { onsubmit: e => { e.preventDefault(); save(); } },
+            field('과목 이름', name), field('학년', grade), field('이 과목을 듣는 반 전체', classes, '공동 교사 반까지 모두'),
+            field('공동 교사', teachers, '계획서 영역 줄에서 누가 어느 몫인지 고를 때 써요')),
+        foot: [s && onDeleted ? el('span.foot-left', el('button.btn.ghost.danger', { type: 'button', onclick: remove }, '과목 지우기')) : null,
+            el('button.btn', { type: 'button', onclick: () => m.close() }, '취소'),
+            el('button.btn.primary', { type: 'button', onclick: save }, s ? '저장' : '더하기')],
+    });
+    name.focus();
+}
+
+// 영역 줄 더하기·고치기 팝업
+function editArea({ plan, subject, area, reload }) {
+    const a = area || { kind: 'perf', owner: 'me' };
+    const label = text(a.label, { maxLength: 20, placeholder: '예) 수행 A' });
+    const title = text(a.title, { maxLength: 80, placeholder: '예) 산과 염기 탐구 보고서' });
+    const ratio = el('input', { type: 'number', min: 0, max: 100, step: 0.5, value: area ? a.ratio : '', placeholder: '20' });
+    const when = text(a.when_text, { maxLength: 30, placeholder: '예) 5월 2주 · 4/28' });
+    const method = text(a.method, { maxLength: 120, placeholder: '예) 태블릿 · 교사 안내 · 조별 / 선택형 20·서술형 5' });
+    const myClasses = text(a.my_classes, { maxLength: 60, placeholder: '예) 1~5반' });
+    const myItems = text(a.my_items, { maxLength: 60, placeholder: '예) 1~13번 · 실험 영역' });
+    const names = (subject.teachers || '').split(',').map(x => x.trim()).filter(Boolean);
+    const listId = `ep-teachers-${Date.now()}`;
+    const teacher = text(a.teacher || (names.length === 1 ? names[0] : ''), { maxLength: 40, placeholder: '공동 교사 이름', list: listId });
+    const mineBox = el('div.ep-mine', field('내 몫 반', myClasses, '비우면 반 구분 없음'), field('내 몫 문항·영역', myItems, '둘 중 하나만 써도 돼요'));
+    const teacherBox = field('공동 교사', el('span.ep-inline', teacher, el('datalist', { id: listId }, names.map(n => el('option', { value: n })))));
+    const showOwner = k => { mineBox.hidden = k !== 'split'; teacherBox.hidden = k === 'me'; };
+    const kind = segPick(KIND, a.kind);
+    const owner = segPick(OWNER, a.owner, showOwner);
+    showOwner(a.owner);
+    const save = guarded(async () => {
+        const body = { kind: kind.value, label: label.value, title: title.value, ratio: Number(ratio.value) || 0, when_text: when.value,
+            method: method.value, owner: owner.value, my_classes: owner.value === 'split' ? myClasses.value : '',
+            my_items: owner.value === 'split' ? myItems.value : '', teacher: owner.value === 'me' ? '' : teacher.value };
+        if (area) await api.put(`/api/evalplan/area/${area.id}`, body);
+        else await api.post(`/api/evalplan/plan/${plan.id}/area`, body);
+        m.close();
+        await reload();
+    });
+    const remove = guarded(async () => {
+        const ok = await askConfirm({ title: '영역 줄 지우기', ok: '줄 지우기', danger: true,
+            message: `'${area.label}' 줄을 지울까요?${area.drafts?.length ? '\n붙어 있던 평가는 지우지 않고 이 과목의 \'줄 없음\' 카드로 남겨요.' : ''}` });
+        if (!ok) return;
+        await api.del(`/api/evalplan/area/${area.id}`);
+        m.close();
+        toast('영역 줄을 지웠어요.');
+        await reload();
+    });
+    const m = modal({
+        title: area ? `영역 줄 고치기 · ${area.label}` : '영역 줄 더하기',
+        body: el('form.modal-pad.ep-form', { onsubmit: e => { e.preventDefault(); save(); } },
+            field('종류', kind.node),
+            el('div.ep-two', field('짧은 이름', label), field('반영 비율(%)', ratio)),
+            field('내용', title),
+            el('div.ep-two', field('시기', when), field('방법', method)),
+            field('담당', owner.node, '공동 교사가 있어도 계획서는 전체를 쓰고, 진행은 내 몫만 카드가 돼요'),
+            mineBox, teacherBox),
+        foot: [area ? el('span.foot-left', el('button.btn.ghost.danger', { type: 'button', onclick: remove }, '줄 지우기')) : null,
+            el('button.btn', { type: 'button', onclick: () => m.close() }, '취소'),
+            el('button.btn.primary', { type: 'button', onclick: save }, area ? '저장' : '더하기')],
+    });
+    (area ? title : label).focus();
+}
+
+// 계획서 한 장: data = GET /api/evalhome 결과
+export function planSheet(data, { reload }) {
+    const { subject, plan, areas, checks } = data;
+    const total = Math.round(areas.reduce((n, a) => n + Number(a.ratio || 0), 0) * 10) / 10;
+    const setStatus = guarded(async status => { await api.put(`/api/evalplan/plan/${plan.id}`, { status }); await reload(); });
+    const status = segPick({ draft: '작성 중', done: '결재 끝' }, plan.status, k => setStatus(k));
+    const note = el('textarea.ep-note', { rows: 3, maxLength: 2000, placeholder: '예) 결시생은 인정점(같은 영역 평균의 ○%), 전입생은 전 학교 성적 환산…' }, plan.note || '');
+    note.addEventListener('change', guarded(async () => { await api.put(`/api/evalplan/plan/${plan.id}`, { note: note.value }); toast('유의점을 저장했어요.'); await reload(); }));
+    const open = a => editArea({ plan, subject, area: a, reload });
+    const starter = guarded(async () => { await api.post(`/api/evalplan/plan/${plan.id}/starter`); await reload(); });
+
+    // ⠿ 끌어서 줄 순서 바꾸기
+    let dragId = 0;
+    const reorder = guarded(async (from, to) => {
+        const ids = areas.map(a => a.id).filter(id => id !== from);
+        ids.splice(ids.indexOf(to) + (areas.findIndex(a => a.id === from) < areas.findIndex(a => a.id === to) ? 1 : 0), 0, from);
+        await api.post(`/api/evalplan/plan/${plan.id}/order`, { ids });
+        await reload();
+    });
+    const row = a => el('div.ep-row', {
+        role: 'row', tabIndex: 0, dataset: { owner: a.owner }, title: '누르면 고치기',
+        draggable: 'true',
+        onclick: () => open(a), onkeydown: e => { if (e.key === 'Enter') open(a); },
+        ondragstart: e => { dragId = a.id; e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', String(a.id)); },
+        ondragover: e => { if (dragId && dragId !== a.id) { e.preventDefault(); e.currentTarget.classList.add('drop-on'); } },
+        ondragleave: e => e.currentTarget.classList.remove('drop-on'),
+        ondrop: e => { e.preventDefault(); e.currentTarget.classList.remove('drop-on'); if (dragId && dragId !== a.id) reorder(dragId, a.id); dragId = 0; },
+    },
+    el('span.ep-grip', { 'aria-hidden': 'true', title: '끌어서 순서 바꾸기' }, '⠿'),
+    el('span.ep-c-name', el('b', a.label), a.title ? ` ${a.title}` : ''),
+    el('span.ep-c-ratio', fmtRatio(a.ratio)),
+    el('span.ep-c-when', a.when_text || el('span.ep-empty', '시기 비어 있음')),
+    el('span.ep-c-method', [KIND[a.kind], a.method].filter(Boolean).join(' · ')),
+    el('span.ep-c-owner', a.owner === 'me' ? el('b.ep-mine-txt', '내 담당') : a.owner === 'split' ? [el('b.ep-mine-txt', `나 ${[a.my_classes, a.my_items].filter(Boolean).join(' · ') || '(내 몫 비어 있음)'}`), ` · ${a.teacher || '공동 교사'}`] : `${a.teacher || '공동 교사'} 담당`));
+
+    const mine = areas.filter(a => a.owner !== 'other').length;
+    return el('div.eh-scroll',
+        el('section.eh-card.ep-sheet',
+            el('div.eh-row.ep-head',
+                el('b.eh-h', `${subject.name} 평가계획서`),
+                el('span.eh-sub', [subject.grade, subject.classes, subject.teachers ? `공동 교사 ${subject.teachers}` : ''].filter(Boolean).join(' · ')),
+                el('span.grow'),
+                status.node,
+                el('button.btn.primary', { type: 'button', onclick: () => open(null) }, '+ 영역 줄')),
+            areas.length
+                ? el('div.ep-table', { role: 'table', 'aria-label': '평가 영역' },
+                    el('div.ep-row.ep-th', { role: 'row' }, el('span'), el('span', '영역'), el('span', '비율'), el('span', '시기'), el('span', '방법'), el('span', '담당')),
+                    areas.map(row),
+                    el('div.ep-row.ep-sum', { role: 'row' }, el('span'), el('b', '합계'),
+                        el('b', { className: total === 100 ? '' : 'ep-bad' }, total === 100 ? '100%' : `! ${fmtRatio(total)}`),
+                        el('span'), el('span'), el('span.eh-sub', `내 담당 ${mine} · 공동 교사 몫 ${areas.filter(a => a.owner !== 'me').length}`)))
+                : el('div', emptyState('아직 영역 줄이 없어요', { label: '기본 줄 넣기 (지필 2 · 수행 2)', onClick: starter, hint: '넣은 뒤 줄을 눌러 비율·시기·담당을 고쳐요.' })),
+            checks.length && areas.length ? el('ul.ep-checks', checks.map(c => el('li', `! ${c}`))) : null,
+            el('div.ep-notebox', el('b', '유의점'), note)));
+}

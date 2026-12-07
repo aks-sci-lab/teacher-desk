@@ -1,6 +1,6 @@
 // 수행평가 작업대 ① 계획서: 채점 기준표(요소 × 상·중·하) 보기·고치기 팝업 (0.6.144, D3)
 // 블록의 채점 요소 번호(el)는 기준표의 순서 번호와 같음 → 요소를 지우면 뒤 번호를 당겨 맞춤.
-import { el, modal } from '../ui.js';
+import { el, modal, toast } from '../ui.js';
 import { KIND_INFO } from './evalwb-blocks.js';
 import { circled, removeElement, totalPoints } from './evalwb-sheet.js';
 
@@ -63,9 +63,9 @@ function editElement(ctx, i) {
             el('div.wb-levels', rows.map(x => el('div.wb-level', x.lv, x.desc, el('label.wb-pts', x.pts, el('span', '점'))))),
             el('div.wb-foot',
                 el('button.btn.small.danger', { type: 'button', onclick: () => {
-                    if (!window.confirm('이 채점 요소를 지울까요? 블록에 붙은 이 요소 표시도 빠져요. (↩ 되돌리기 가능)')) return;
                     m.close();
                     ctx.mutate(sh => removeElement(sh, i + 1), '요소 지움');
+                    toast('채점 요소를 지웠어요. 블록에 붙은 이 요소 표시도 빠졌어요.', 'info', 6000, { action: { label: '되돌리기', onClick: () => ctx.undo() } });
                 } }, '요소 지우기'),
                 el('span.grow'),
                 el('button.btn.small.primary', { type: 'button', onclick: save }, '저장'))),
