@@ -1,7 +1,7 @@
 // 📁 파일 탐색기 오른쪽 클릭 메뉴의 일 (0.6.136 files.js 에서 나눔): 이름 바꾸기 · 다른 폴더로 옮기기 · 격리 폴더로 · 복사
 // 0.6.107 선생님 2026-12-03 "격리된 폴더 내부에서만 삭제": 여기서는 격리 폴더로 옮기기만 (영구 삭제는 정리 도우미 › 격리 폴더에서만)
 import { api } from '../api.js';
-import { el, clear, guarded, toast, modal } from '../ui.js';
+import { el, clear, guarded, toast, modal, askConfirm } from '../ui.js';
 import { workFolderLine } from './workfolder.js';
 
 export function fileActions({ getTree, afterChange }) {
@@ -75,7 +75,7 @@ export function indexStatus({ getState, refresh, miniStatus }) {
         let r = await api.post('/api/folderdoc/index', { ai });
         if (r && r.need_confirm) {
             // 0.6.99 유료 API 로 30개 넘게 요약할 때만 한 번 물어봄 (계속 → confirm: true 로 다시)
-            if (!window.confirm(r.message || `AI 로 ${r.count}개 파일을 요약합니다. 유료 API 크레딧이 쓰입니다. 계속할까요?`)) return;
+            if (!(await askConfirm(r.message || `AI 로 ${r.count}개 파일을 요약합니다. 유료 API 크레딧이 쓰입니다. 계속할까요?`, { title: 'AI 요약', ok: '요약하기' }))) return;
             r = await api.post('/api/folderdoc/index', { ai, confirm: true });
         }
         toast('업무 폴더를 읽기 시작했습니다. 바뀐 파일만 읽습니다.');

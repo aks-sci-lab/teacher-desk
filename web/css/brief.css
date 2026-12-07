@@ -172,8 +172,7 @@
 .inb-at { flex: none; font-size: var(--b-meta); color: var(--muted); font-variant-numeric: tabular-nums; }
 .inb-row > .to-todo { position: absolute; right: 8px; top: 7px; }
 .inb-row.movable:hover .inb-at { visibility: hidden; }
-.src { flex: none; padding: 0 6px; border-radius: 5px; border: 1px solid #bfd3f6; color: var(--accent); font-size: var(--b-tag); font-weight: 700; line-height: 1.55; }
-.src.src-edufine { border-color: #d8c8f3; color: var(--c-meeting); }
+.inb-top .src-chip { font-size: var(--b-tag); }   /* 출처 칩 모양은 parts.css, 글자만 브리핑 크기 */
 .inb-line { display: flex; align-items: baseline; gap: 6px; margin-top: 2px; padding-left: 2px; font-size: var(--b-meta); color: #4e5968; }
 .inb-ai { flex: 1; min-width: 0; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; word-break: keep-all; overflow-wrap: anywhere; }
 .inb-line b { color: var(--accent); }

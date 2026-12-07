@@ -7,7 +7,7 @@
 // - [열기]: 떠 있는 문서 창으로 (0.6.136 선생님 "문서가 팝업"). 한글은 한글 편집기, 그 밖은 앱 안 보기. 두 번 누르기 = 원래 프로그램
 // - 파일 아이콘을 누르면 체크 ✓ (picks.js, 문서 창 위 아이콘과 같은 모음). 끌어서 💬 메신저에 놓으면 쪽지 보내기
 import { api } from '../api.js';
-import { el, clear, guarded, toast } from '../ui.js';
+import { el, clear, guarded, toast, askConfirm } from '../ui.js';
 import { showMenu } from '../ctxmenu.js';
 import { registerView, openTab, on, findTab, closeTab } from '../shell.js';
 import { renderTidy } from './tidy.js';
@@ -258,7 +258,7 @@ function filesSpec(opts = {}) {
             const dropRecent = path => guarded(async e => {
                 e?.stopPropagation?.();
                 hideTip();
-                if (!path && !window.confirm('최근 열어본 파일 목록을 모두 비울까요?\n(실제 파일은 지워지지 않습니다)')) return;
+                if (!path && !(await askConfirm('최근 열어본 파일 목록을 모두 비울까요?\n(실제 파일은 지워지지 않습니다)', { title: '최근 파일 목록 비우기', ok: '비우기' }))) return;
                 await api.del(path ? `/api/filetags/recent?path=${encodeURIComponent(path)}` : '/api/filetags/recent');
                 memo.folders = null;
                 await loadHome();

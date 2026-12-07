@@ -1,7 +1,7 @@
 // 📅 달력: 한 달 보기, 일정 추가·끝냄, 구글 캘린더용 .ics 내보내기
 import { api } from '../api.js';
 import { icon } from '../icons.js';
-import { el, clear, toast, guarded, todayIso, isoDate, parseIso, addDays, dayLabel, download, eventLine, WD, CAT_VARS, CATEGORIES } from '../ui.js';
+import { el, clear, toast, guarded, todayIso, isoDate, parseIso, addDays, dayLabel, download, eventLine, WD, CAT_VARS, CATEGORIES, askConfirm } from '../ui.js';
 import { registerView, openTab, findTab, refreshSide, emit, on, openPopup } from '../shell.js';
 import { openItem } from './inbox.js';
 import { openSchoolCal } from './schoolcal.js';
@@ -77,7 +77,7 @@ export function openEventForm(e = {}) {
                         emit('data-changed');
                     }) }, '저장'),
                     e.id && el('button.btn.danger', { onclick: guarded(async () => {
-                        if (!confirm(e.school ? '이 학사일정을 지울까요? 지운 것도 기록에 남습니다.' : '이 일정을 지울까요?')) return;
+                        if (!(await askConfirm(e.school ? '이 학사일정을 지울까요? 지운 것도 기록에 남습니다.' : '이 일정을 지울까요?', { title: '일정 지우기', ok: '지우기', danger: true }))) return;
                         await api.del(`/api/events/${e.id}${note()}`);
                         tab.close();
                         emit('data-changed');

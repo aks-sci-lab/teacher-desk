@@ -1,7 +1,7 @@
 // 출결 '날짜별' 보기: 출석부 표 + 칸을 누르면 오른쪽에 밀려나오는 상세 칸 + 오른쪽 클릭 메뉴 (0.6.164)
 // 예전(0.5.95~)에는 칸을 누르면 가운데 팝업이었음 → 표를 가리지 않게 옆 칸으로, 다른 칸을 누르면 내용만 바뀜
 import { api } from '../api.js';
-import { el, clear, guarded, toast, todayIso, dayLabel } from '../ui.js';
+import { el, clear, guarded, toast, todayIso, dayLabel, askConfirm } from '../ui.js';
 import { emit } from '../shell.js';
 import { store } from '../store.js';
 import { openForm, openPass, openRoster, passesMonth } from './passes.js';
@@ -47,7 +47,7 @@ async function sendRegister(change) {
         await api.post('/api/attendance/register', change);
     } catch (e) {
         if (e.status !== 409) throw e;
-        if (!window.confirm(`${e.message}\n계속할까요?`)) return false;
+        if (!(await askConfirm(`${e.message}\n계속할까요?`, { title: '확인해 주세요', ok: '계속' }))) return false;
         await api.post('/api/attendance/register', { ...change, force: true });
     }
     emit('absences-changed');

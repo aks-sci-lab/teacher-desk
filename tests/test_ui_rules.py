@@ -15,12 +15,12 @@ CSS_DIR = WEB / "css"
 TOKENS = CSS_DIR / "tokens.css"
 
 # 아직 남은 옛 값(줄기만 해야 함). 파일 이름: 개수
-RATCHET_HEX = {"brief.css": 11, "desk.css": 82, "docwin.css": 14, "evalwb.css": 30, "files.css": 3,
-               "frame.css": 7, "hwpstart.css": 2, "messenger.css": 13}
+RATCHET_HEX = {"brief.css": 9, "desk.css": 74, "docwin.css": 14, "evalwb.css": 30, "files.css": 3,
+               "frame.css": 7, "hwpstart.css": 2, "messenger.css": 12}
 RATCHET_RADIUS_PX = {"desk.css": 26, "frame.css": 1, "evalwb.css": 22}      # 5px 넘는 모서리를 숫자로 직접 쓴 곳(.dock* 안쪽·평가)
 RATCHET_SMALL_FONT = {"desk.css": 3, "evalwb.css": 17}     # 13px 아래 글자(.dock* 안쪽·평가)
 RATCHET_T_XS = {"desk.css": 28}                            # 예전 이름 --t-xs (.dock* 안쪽)
-RATCHET_BROWSER_CONFIRM = 46                               # 브라우저 기본 확인 상자(B3 에서 앱 확인 창으로)
+RATCHET_BROWSER_CONFIRM = 0                                # 브라우저 기본 확인 상자: 모두 앱 확인 창으로 바뀜(평가 V1 에서 마지막 6곳)
 
 ICON_MARK = "ui-rule: 아이콘 글자"
 
