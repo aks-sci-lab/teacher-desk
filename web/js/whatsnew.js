@@ -1,0 +1,19 @@
+// 업데이트 뒤 처음 켤 때 '새로 바뀐 것' 팝업 (0.6.174, 서버 desk/whatsnew.py · 글은 docs/WHATSNEW.md)
+import { api } from './api.js';
+import { el, modal } from './ui.js';
+
+export async function maybeShowWhatsNew() {
+    let r;
+    try { r = await api.get('/api/whatsnew'); } catch { return; }
+    if (!r?.items?.length) return;
+    const done = () => { api.post('/api/whatsnew/seen', {}).catch(() => {}); };
+    let m = null;
+    m = modal({
+        title: `🎉 새로 바뀐 것 (버전 ${r.version})`,
+        body: el('div.whatsnew',
+            el('ul.whatsnew-list', r.items.map(it => el('li', el('span.whatsnew-v', it.v), el('span', it.text)))),
+            r.more ? el('p.small.muted', `이 밖에 ${r.more}가지가 더 바뀌었어요.`) : null,
+            el('div.whatsnew-foot', el('button.btn.primary', { type: 'button', onclick: () => m.close() }, '확인'))),
+        onClose: done,
+    });
+}

@@ -1,7 +1,7 @@
 """서버 API: AI 채팅창 넘겨주기 (0.6.156, Claude 프로젝트처럼 3단계) — 동작은 desk/chatrelay.py.
 0.6.171 AI 답을 열린 한글 문서 칸에 바로 넣기(/api/ai/docput) — 동작은 desk/docput.py, 화면은 web/js/aidock-docput.js.
 
-화면은 web/js/aidock-relay.js (말풍선을 위쪽 메뉴·💬 메신저 띠에 끌어 놓기, 받은 쪽 줄, [↗ ○○ 대화에서 이어 가기]).
+화면은 web/js/aidock-relay.js (받은 쪽 줄, [↗ ○○ 대화에서 이어 가기]). 말풍선 끌어 보내기는 0.6.174 에서 뺌.
 desk/server.py 맨 아래에서 불러 길(@api)을 등록합니다.
 """
 
@@ -26,8 +26,8 @@ def ai_chat_relay_list(app, q, body):
 
 @api("POST", "/api/ai/chat/relay")
 def ai_chat_relay_add(app, q, body):
-    """말풍선 끌어 놓기(drag)·[↗ 이어 가기](continue) → 그 메뉴 대화에 '○○ 대화에서 보냄'."""
-    kind = body.get("kind") if body.get("kind") in ("drag", "continue") else "drag"
+    """[↗ 이어 가기](continue) → 그 메뉴 대화에 '○○ 대화에서 보냄'."""
+    kind = body.get("kind") if body.get("kind") in ("continue",) else "continue"
     conv = body.get("conv") if isinstance(body.get("conv"), str) and re.fullmatch(r"[A-Za-z0-9_-]{0,40}", body.get("conv")) else ""
     try:
         item = chatrelay.add(app.db, _menu(body.get("to")), _menu(body.get("from"), False), kind,

@@ -26,6 +26,7 @@ import { cloudLine } from './views/cloud.js';
 import { maybeStartSetup } from './views/setup.js';
 import { api } from './api.js';
 import { startUpdate } from './update.js';
+import { maybeShowWhatsNew } from './whatsnew.js';
 import './aidock.js';
 import './docwin.js';    // 0.6.136 떠 있는 문서 창
 import './sendbar.js';   // 0.6.136 아래 '열린 창' 줄 · 끄는 동안 놓을 곳
@@ -134,6 +135,7 @@ guarded(async () => {
     showView('today');
     // 첫 실행이면 설정 도우미를 열고, 이미 설정해 쓰던 선생님께는 한 번만 안내 (0.5.79)
     if (!silentPrintId) guarded(() => maybeStartSetup(s.settings))();
+    if (!silentPrintId) maybeShowWhatsNew();   // 0.6.174 업데이트 뒤 처음 켤 때 바뀐 점
     pollLogs();
     if (silentPrintId && /^\d+$/.test(silentPrintId)) {
         window.addEventListener('afterprint', () => {
