@@ -372,8 +372,10 @@ class WinUI:
                        if winui.class_name(h) == self.profile().body_class and winui.is_visible(h)), None)
         if not target:
             raise SendError("쪽지 창의 본문 칸을 찾지 못해 보내지 않았습니다.", left_open=True)
+        self.body_steps = []   # 0.6.185 본문 넣기 안에서 어디가 오래 걸리는지 (기록용, 내용 없음)
         if winui.idle_seconds() >= WAKE_IDLE:
             self.wake_display()
+            self._step("깨움")
         got = self._type_body(compose, target, body)
         if got == "none" and self.compose_hidden(compose):   # 0.6.179 화면 밖에서는 안 들어감 → 제자리에서 한 번 더, 이번 실행은 숨기지 않음
             HIDE_COMPOSE["on"] = False
@@ -389,6 +391,16 @@ class WinUI:
                             "PC 의 쪽지 창을 확인해 주세요.", left_open=True)
         raise SendError("본문에 넣은 글이 다 들어가지 않아 보내지 않았습니다. PC 의 쪽지 창을 확인해 주세요.", left_open=True)
 
+    body_steps = ()
+
+    def _step(self, name):
+        """본문 넣기 단계 하나가 끝난 시각을 적음 (paste_body 시작부터 초)."""
+        steps = self.body_steps if isinstance(self.body_steps, list) else []
+        if not steps:
+            self._body_t0 = time.monotonic()
+            self.body_steps = steps
+        steps.append(f"{name} {time.monotonic() - self._body_t0:.1f}")
+
     def _type_body(self, compose, target, body):
         """커서 넣기 → 글자 신호 → 다 들어갈 때까지 다시 읽음. 'ok' 다 들어감, 'none' 하나도 안 들어감, 'part' 일부만."""
         hidden = self.compose_hidden(compose)
@@ -396,6 +408,7 @@ class WinUI:
             HIDE_COMPOSE["on"] = False
             self.restore_compose(compose, behind=True)
             hidden = False
+            self._step("화면 밖 자리 못 잡음")
         if not hidden and not winui.web_focus(target, wait=6.0):
             # 다른 창에 다 가려진 쪽지 창은 크롬이 본문 정보를 만들지 않는 것으로 보임(학교 PC 2026-12-04) → 보이게만 올리고 다시
             winui.show_on_top(compose)
@@ -403,17 +416,21 @@ class WinUI:
                 if winweb.WEB_ERROR == winweb.EMPTY_ERROR:   # 0.6.125 학교 PC 점검: 접근성 옵션 없이 켜진 쿨메신저
                     raise A11yOff(A11Y_TEXT, left_open=True)
                 raise SendError("쪽지 창의 본문 칸에 글 넣을 자리를 잡지 못해 보내지 않았습니다.", left_open=True)
+        self._step("자리")
         before = _squash(winui.web_text(target) or "")
         if not winui.post_text(target, body):
             raise SendError("본문 글을 넣지 못해 보내지 않았습니다.", left_open=True)
+        self._step("신호")
         want = _squash(body)
         last = before
         end = time.monotonic() + BODY_WAIT + len(body) / 400
         while time.monotonic() < end:   # 신호는 차례로 처리되므로 다 들어갈 때까지 기다림
-            time.sleep(0.4)
+            time.sleep(0.2)   # 0.6.185 0.4 → 0.2 (다 들어간 것을 더 빨리 알아챔)
             last = _squash(winui.web_text(target) or "")
             if want in last:
+                self._step("확인")
                 return "ok"
+        self._step("확인 못 함")
         return "none" if last == before else "part"
 
     def _wait_gone(self, window, seconds):

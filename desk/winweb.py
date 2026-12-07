@@ -199,7 +199,7 @@ def _with_editor(hwnd, work, wait, again=None):
                 WEB_ERROR = "본문 칸 접근성 정보 없음"
             if time.monotonic() >= end:
                 return got if again is not None else None
-            time.sleep(0.5)
+            time.sleep(0.2)   # 0.6.185 0.5 → 0.2 (본문 정보가 생기면 더 빨리 씀)
 
 
 def web_focus(hwnd, wait=20.0):
