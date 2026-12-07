@@ -1700,6 +1700,8 @@ mark { background: #fff1a8; color: inherit; border-radius: 3px; padding: 0 1px; 
 .dock-file-match { font-size: var(--t-sm); color: var(--ink); line-height: 1.45; margin-top: 2px; background: var(--surface-2); border-radius: var(--r-sm); padding: 2px 6px; }
 .dock-file-match span { color: var(--muted); }
 .dock-folder-note { color: var(--ink); }
+.dock-file.old { opacity: .55; }
+.dock-file-old { margin-left: 6px; font-weight: 400; font-size: var(--t-sm); color: var(--muted); }
 /* 0.6.38 AI 채팅창: 일 시키기 카드·저장한 대화 */
 .dock-msg-card { width: 100%; max-width: 100%; }
 .dock-card { display: flex; flex-direction: column; gap: 6px; }

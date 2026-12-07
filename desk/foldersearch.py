@@ -23,6 +23,8 @@ HEAD_CHARS = 4000          # 학년도·개인 자료를 볼 때 읽는 본문 �
 TITLE_CHARS = 300          # 이 안에 '○○학년도' 가 있으면 제목으로 보고 그 해
 SEARCH_POOL = 80           # 학년도·개인 자료를 거르기 전 후보 수
 LISTED_MAX = 40            # 화면·앞 답 파일 목록 최대 개수
+OLD_AFTER = 2              # 0.6.178 올해보다 이만큼 이상 앞 학년도 = '오래된 문서' (업무 비서·추천·AI 요약이 참고 안 함)
+OLD_DIR = re.compile(r"^오래된\s*(문서|자료)")   # 폴더 정리가 만든 '오래된 문서' 폴더 안도 오래된 문서
 MIN_SCORE = 0.5            # 남은 파일 중 맨 위 점수의 절반은 넘어야 (sidechat.FOLDER_MIN 과 같음)
 TABLE_NAME = re.compile(r"시수|시간표|담당\s*(교과|과목|교사|표)|교과\s*담당|업무\s*분장|교원\s*배정|교사\s*명단|교직원\s*명단|배정표")
 PEOPLE_ASK = re.compile(r"명단|누구|누가|교사|선생님|담당|몇\s*명|시수|시간표")
@@ -97,6 +99,33 @@ def file_year(path, mtime, text="", summary=""):
     if mtime:
         return folderdoc.school_year(mtime), "고친 날"
     return None, ""
+
+
+# ---------------- 오래된 문서 (0.6.178, 선생님 2026-12-07 "2년 이상 된 문서는 오래된 문서로 분류하고 따로 참고 안하도록") ----------------
+def is_old(path, year, this_year=None):
+    """학년도가 올해보다 OLD_AFTER 이상 앞이거나 '오래된 문서' 폴더 안이면 오래된 문서."""
+    if any(OLD_DIR.match(x) for x in Path(path).parts[:-1]):
+        return True
+    this_year = this_year or folderdoc.school_year()
+    return bool(year) and year <= this_year - OLD_AFTER
+
+
+def is_old_file(path, mtime, text="", summary="", this_year=None):
+    y, _ = file_year(path, mtime, text, summary)
+    return is_old(path, y, this_year)
+
+
+def years_of(db, paths):
+    """색인에 읽어 둔 글로 {경로: (학년도, 무엇으로 정했는지)} (파일을 새로 열지 않음)."""
+    rows = _rows(db, list(dict.fromkeys(paths)))
+    return {p: file_year(p, r["mtime"], r["body"], r["summary"]) for p, r in rows.items()}
+
+
+def old_set(db, paths, this_year=None, years=None):
+    """오래된 문서 경로만 골라 냄."""
+    this_year = this_year or folderdoc.school_year()
+    years = years if years is not None else years_of(db, paths)
+    return {p for p, (y, _) in years.items() if is_old(p, y, this_year)}
 
 
 # ---------------- 학생 개인 자료 ----------------
@@ -222,12 +251,14 @@ def gather(db, question, folder, files=5, budget=2400, table_budget=4000, this_y
         return empty
     this_year = this_year or folderdoc.school_year()
     year = None if all_years else target_year(question, this_year)
+    skip_old = not (year and year <= this_year - OLD_AFTER)   # 질문에 그 학년도를 꼭 집어 말했을 때만 오래된 문서도
     personal = personal or bool(PERSONAL_ASK.search(question or ""))
     terms = folderdoc.query_terms(question)
     try:
-        found = folderdoc.search(db, question, limit=SEARCH_POOL)
+        stats = {}
+        found = folderdoc.search(db, question, limit=SEARCH_POOL, skip_old=skip_old, this_year=this_year, stats=stats)
     except Exception:   # 색인이 아직 없어도 채팅은 그대로
-        found = []
+        found, stats = [], {}
     score = {f["path"]: f["score"] for f in found}
     subj = subject_words(question)
     people = bool(PEOPLE_ASK.search(question or ""))
@@ -238,12 +269,16 @@ def gather(db, question, folder, files=5, budget=2400, table_budget=4000, this_y
                 score[r["path"]] = 0.0
                 extra.add(r["path"])
     rows = _rows(db, list(score))
-    kept, excluded = [], {"old": 0, "personal": 0, "old_names": []}
+    kept, excluded = [], {"old": 0, "personal": 0, "old_names": [], "ancient": stats.get("old", 0)}
     for p, s in score.items():
         r = rows.get(p)
         if not r:
             continue
         y, how = file_year(p, r["mtime"], r["body"], r["summary"])
+        if skip_old and is_old(p, y, this_year):
+            if p in extra:
+                excluded["ancient"] += 1
+            continue
         if year and y != year:
             if s >= 0.3 or (people and is_table_file(p)):
                 excluded["old"] += 1
@@ -267,7 +302,7 @@ def gather(db, question, folder, files=5, budget=2400, table_budget=4000, this_y
     kept = [k for k in kept if pinned(k) or (top and k["raw"] >= MIN_SCORE * top)]
     kept.sort(key=lambda k: (-pinned(k), -k["score"], -(k["row"]["mtime"] or 0)))
     kept = kept[:files]
-    out = dict(empty, year=year, excluded={"old": excluded["old"], "personal": excluded["personal"]})
+    out = dict(empty, year=year, excluded={"old": excluded["old"], "personal": excluded["personal"], "ancient": excluded["ancient"]})
     missing = ""
     if people and subj and not any(k["table"] for k in kept):
         missing = f"{year or this_year}학년도 시수표·시간표(교과 담당표)"
@@ -313,6 +348,8 @@ def _notes(year, excluded, missing, n):
     notes = []
     if year and excluded["old"]:
         notes.append(f"{year}학년도 자료만 찾았어요 · 다른 학년도 {excluded['old']}개는 뺐어요")
+    if excluded.get("ancient"):
+        notes.append(f"2년 넘은 오래된 문서 {excluded['ancient']}개는 참고하지 않았어요")
     if excluded["personal"]:
         notes.append(f"학생 개인 자료 {excluded['personal']}개는 뺐어요")
     if year and not n:
@@ -330,6 +367,8 @@ def prompt_block(found):
     ex = found.get("excluded") or {}
     if ex.get("old"):
         lines.append(f"- 다른 학년도 파일 {ex['old']}개는 뺐다.")
+    if ex.get("ancient"):
+        lines.append(f"- 2년 넘은 오래된 문서 {ex['ancient']}개는 참고하지 않았다(선생님 결정).")
     if ex.get("personal"):
         lines.append(f"- 학생 개인 자료 {ex['personal']}개는 뺐다(선생님이 요청할 때만 찾음).")
     if found.get("missing"):
