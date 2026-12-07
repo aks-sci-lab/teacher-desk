@@ -597,7 +597,8 @@ body.layout-edit [data-region]::after {
 }
 #app.dock-float #dock-rail:hover .dock-rail-tab { background: var(--accent); color: var(--accent-ink); }
 .dock-rail-ico { font-size: .95em; }
-.dock-rail-lbl { writing-mode: vertical-rl; text-orientation: upright; font-size: var(--t-sm); letter-spacing: .08em; }
+/* 디자인 F4: 세로 글씨 대신 가로 글씨(띠 폭에 맞는 짧은 이름) */
+.dock-rail-lbl { font-size: var(--t-sm); font-weight: 800; letter-spacing: 0; line-height: 1.1; white-space: nowrap; }
 #app.dock-float { --dock-slide-w: max(300px, min(var(--dock-w), 40vw)); }
 #app.dock-float #dock {
     position: fixed; top: var(--top-h, 0px); right: 0; bottom: 0; z-index: 40;

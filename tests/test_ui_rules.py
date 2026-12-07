@@ -16,7 +16,7 @@ TOKENS = CSS_DIR / "tokens.css"
 
 # 아직 남은 옛 값(줄기만 해야 함). 파일 이름: 개수
 RATCHET_HEX = {"brief.css": 11, "desk.css": 82, "docwin.css": 14, "evalwb.css": 30, "files.css": 3,
-               "frame.css": 7, "hwpstart.css": 2, "messenger.css": 13}
+               "frame.css": 7, "hwpstart.css": 2, "messenger.css": 12}
 RATCHET_RADIUS_PX = {"desk.css": 26, "frame.css": 1, "evalwb.css": 22}      # 5px 넘는 모서리를 숫자로 직접 쓴 곳(.dock* 안쪽·평가)
 RATCHET_SMALL_FONT = {"desk.css": 3, "evalwb.css": 17}     # 13px 아래 글자(.dock* 안쪽·평가)
 RATCHET_T_XS = {"desk.css": 28}                            # 예전 이름 --t-xs (.dock* 안쪽)
