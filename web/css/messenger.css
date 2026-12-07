@@ -199,7 +199,13 @@ body:has(#mdock.slid) #mnotify { left: calc(var(--mdock-w) + 12px); }
 /* 쪽지 창 크기 바꾸기 (선생님 2026-12-07 "창 크기도 더 키울 수 있게"): 가장자리 끌기·[⤢] 크게 펼치기 */
 #mpop .mcol-head .mpop-big { margin-left: auto; font-size: var(--t-md); }
 #mpop .mcol-head .mpop-big + .mpop-x { margin-left: 0; }
-#mpop.sized .md-scroll { flex: 1 1 auto; }   /* 높이를 정하면 쪽지 글이 늘어나고 답장 칸은 아래 끝 */
+/* 높이를 정하면(가장자리 끌기·[⤢]) 쓰기·답장 칸이 남는 높이를 다 차지: 내용 칸이 늘어나고 [파일 붙이기]·[보내기] 줄은 창 맨 아래
+   (선생님 2026-12-08 "키워도 입력 창이 내려가진 않아"). 받은 쪽지 글은 내용만큼, 넘치면 그 칸만 굴림 */
+#mpop.sized .md-scroll { flex: 0 1 auto; }
+#mpop.sized .mc, #mpop.sized .mc.tall { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; overflow-y: auto; }
+#mpop.sized .mc .mc-body, #mpop.sized .mc.tall .mc-body { flex: 1 1 auto; min-height: 90px; }
+#mpop.sized .mc > * { flex-shrink: 0; }
+#mpop.sized .mc > .mc-body { flex-shrink: 1; }
 #mpop.fn-rs-e, #mpop.fn-rs-e * , #mpop.fn-rs-w, #mpop.fn-rs-w * { cursor: ew-resize !important; }
 #mpop.fn-rs-s, #mpop.fn-rs-s * { cursor: ns-resize !important; }
 #mpop.fn-rs-se, #mpop.fn-rs-se * { cursor: nwse-resize !important; }
