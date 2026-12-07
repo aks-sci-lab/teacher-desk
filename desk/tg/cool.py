@@ -241,7 +241,7 @@ class CoolMixin:
         except coolsend.Away:     # 창을 앞으로 못 올림(아무것도 누르지 않음) → 1분마다 다시
             return self.queue_cool(cid, person, dialog, away=True)
         except coolsend.A11yOff as e:   # 0.6.125 쿨메신저가 접근성 옵션 없이 켜짐 (보낸 것 없음)
-            if not retried:   # 0.6.167 선생님 "단추를 누르지 않아도 되게": 묻지 않고 옵션을 붙여 다시 켠 뒤 이어서 보냄
+            if not retried:   # 0.6.168 선생님 "단추를 누르지 않아도 되게": 묻지 않고 옵션을 붙여 다시 켠 뒤 이어서 보냄
                 self.reply(cid, "🔄 PC 의 쿨메신저를 접근성 옵션으로 다시 켜는 중입니다(1~2분). 켜지면 이어서 보냅니다.")
                 return self._cool_restart_send(cid, person, dialog)
             text = f"⚠ 쿨메신저를 다시 켰지만 아직 본문에 글을 넣지 못했습니다. 보낸 것은 없습니다. ({type(e).__name__})"
@@ -256,7 +256,7 @@ class CoolMixin:
         self.reply(cid, text)
         return text
 
-    # ---- 쿨메신저가 접근성 옵션 없이 켜졌을 때: 다시 켜고 보내기 (0.6.125, 0.6.167 부터 묻지 않고 바로) ----
+    # ---- 쿨메신저가 접근성 옵션 없이 켜졌을 때: 다시 켜고 보내기 (0.6.125, 0.6.168 부터 묻지 않고 바로) ----
     def _cool_restart_send(self, cid, person, dialog):
         try:
             ok, message = (self.cool_restart or coolpower.restart_with_a11y)()
@@ -376,12 +376,12 @@ class CoolMixin:
                 return len(self.cool_queue)
             text = (f"⚠ {q['at']} 에 대기해 둔 쪽지({who} 님께)를 {q['tries']}번 해 봐도 보내지 못해 그만두었습니다: {e}\n"
                     "PC 앞에서 쿨메신저 창이 보이는지 확인한 뒤 다시 보내 주세요.")
-        except coolsend.A11yOff:   # 0.6.125 대기 쪽지도 다시 켜고 보냄 (0.6.167 묻지 않음)
+        except coolsend.A11yOff:   # 0.6.125 대기 쪽지도 다시 켜고 보냄 (0.6.168 묻지 않음)
             with self.cool_queue_lock:
                 if q in self.cool_queue:
                     self.cool_queue.remove(q)
                 left = len(self.cool_queue)
-            self._cool_restart_send(q["cid"], q["person"], q)   # 0.6.167 묻지 않고 다시 켜고 보냄
+            self._cool_restart_send(q["cid"], q["person"], q)   # 0.6.168 묻지 않고 다시 켜고 보냄
             return left
         except coolsend.SendError as e:
             text = f"⚠ {q['at']} 에 대기해 둔 쪽지({who} 님께)를 보내지 못했습니다: {e}"

@@ -154,7 +154,7 @@ export function composer({ draft, people, reply = null, onSent = () => {}, tall 
         busy = true;
         paint();
         clear(fix);
-        // 0.6.167 선생님 "보내는데 걸리는 시간이 너무 길어": 누르면 쓰는 칸을 바로 비우고 뒤에서 보냄 (다른 일을 해도 됨).
+        // 0.6.168 선생님 "보내는데 걸리는 시간이 너무 길어": 누르면 쓰는 칸을 바로 비우고 뒤에서 보냄 (다른 일을 해도 됨).
         // 못 보내면 쓴 것을 그대로 되돌려 놓음 (그 사이 새로 쓰기 시작했으면 알림만).
         let sent = null;
         try {
