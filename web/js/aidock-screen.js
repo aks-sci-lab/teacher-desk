@@ -1,4 +1,4 @@
-// 오른쪽 AI 채팅창 '지금 화면 같이 보내기'에 보낼 화면 글 (aidock.js 에서 나눔, 0.6.169 — 600줄 넘지 않게)
+// 오른쪽 AI 채팅창 '지금 화면 같이 보내기'에 보낼 화면 글 (aidock.js 에서 나눔, 0.6.171 — 600줄 넘지 않게)
 const $ = id => document.getElementById(id);
 export const SCREEN_LIMIT = 12000;   // 서버가 업무자료 AI 에 맞춰 다시 자름 (LM Studio 6,000자 · CLI 12,000자)
 

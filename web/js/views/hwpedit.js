@@ -1619,7 +1619,7 @@ class Editor {
         return true;
     }
 
-    // 0.6.169 여러 칸을 한 번에 (되돌리기 한 번에 모두 돌아감). items: [{ key, text }] → { done, missing, rev }
+    // 0.6.171 여러 칸을 한 번에 (되돌리기 한 번에 모두 돌아감). items: [{ key, text }] → { done, missing, rev }
     putMany(items) {
         this.flushTyping();
         const todo = items.map(it => ({ it, s: this.slots.find(x => x.key === it.key) }));
@@ -2216,7 +2216,7 @@ class Editor {
             }
             return parts.join('\n').slice(0, 12000);
         };
-        // 0.6.169 AI 답을 문서 칸에 바로 넣기 (aidock-docput.js): 칸 지도 · 여러 칸 한 번에 넣기(되돌리기 한 번) · 그 칸 보여 주기
+        // 0.6.171 AI 답을 문서 칸에 바로 넣기 (aidock-docput.js): 칸 지도 · 여러 칸 한 번에 넣기(되돌리기 한 번) · 그 칸 보여 주기
         const put = {
             cells: () => cellMap(this.slots || [], slotLabel),
             putMany: items => this.putMany(items),

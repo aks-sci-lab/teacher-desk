@@ -1,4 +1,4 @@
-"""0.6.169 AI 답을 한글 문서 칸에 바로 넣기 (desk/docput.py, /api/ai/docput) — 가짜 이름·가짜 AI."""
+"""0.6.171 AI 답을 한글 문서 칸에 바로 넣기 (desk/docput.py, /api/ai/docput) — 가짜 이름·가짜 AI."""
 import json
 import unittest
 from unittest.mock import patch

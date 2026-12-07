@@ -1,0 +1,98 @@
+"""한 평가를 여러 반에(반 칩)·학생 자기 평가서 모아 보기·AI 요약(desk/selfeval.py·desk/api/selfeval.py, 0.6.170) 시험 — 가짜 Firebase."""
+import json
+import unittest
+from unittest.mock import patch
+
+from desk import selfeval
+from tests import test_server
+from tests.fake_firebase import FakeFirebase
+
+ITEMS = [{"id": "s1", "kind": "scale", "ask": "나를 돌아보기", "rows": ["이해", "참여"], "lv": ["아주 그렇다", "그렇다", "아니다", "전혀 아니다"]},
+         {"id": "s2", "kind": "lines", "ask": "잘한 점"}]
+
+
+class PromptTests(unittest.TestCase):
+    def test_prompt_has_numbers_not_names(self):
+        data = {"items": ITEMS, "students": [
+            {"serial": 1, "label": "1 김가온", "code": "AAA", "answers": {"s1": [0, 1], "s2": "그래프를 그렸다"}},
+            {"serial": 2, "label": "2 이하늘", "code": "BBB", "answers": {}}]}
+        n, p = selfeval.summary_prompt("과학 자기 평가", "1학년 3반", data)
+        self.assertEqual(n, 1)                       # 답이 없는 학생은 빼고 셈
+        self.assertIn("[1번]", p)
+        self.assertIn("이해: 아주 그렇다 / 참여: 그렇다", p)
+        self.assertIn("그래프를 그렸다", p)
+        self.assertNotIn("김가온", p)
+        self.assertNotIn("이하늘", p)
+        with self.assertRaises(selfeval.SelfEvalError):
+            selfeval.summary_prompt("t", "", {"items": ITEMS, "students": [data["students"][1]]})
+
+    def test_summarize_uses_desk_ai_and_needs_ai_on(self):
+        data = {"items": ITEMS, "students": [{"serial": 1, "label": "1 김가온", "code": "A", "answers": {"s2": "잘함"}}]}
+        with self.assertRaises(selfeval.SelfEvalError):
+            selfeval.summarize(None, {"ai_enabled": False}, "t", "", data)
+        cfg = {"ai_enabled": True, "ai_base": "http://x"}
+        with patch.object(selfeval.ai, "work_provider", return_value="claude_cli"), \
+                patch.object(selfeval.ai, "pick_model", return_value="m"), patch.object(selfeval.ai, "model_label", return_value="M"), \
+                patch.object(selfeval.ai, "ask", return_value=" 요약 ") as ask:
+            r = selfeval.summarize(None, cfg, "t", "3반", data)
+        self.assertEqual((r["reply"], r["model"], r["students"]), ("요약", "M", 1))
+        self.assertNotIn("김가온", ask.call_args.args[2])
+
+
+class ApiTests(test_server.ServerTests):
+    def test_classes_view_and_summary(self):
+        st, d = self.req("POST", "/api/evalwb", {"mode": "self"})
+        did = d["id"]
+        fake = FakeFirebase()
+        try:
+            self.env.config.values.update(fake.config_values())
+            self.req("POST", "/api/evalcloud", {"action": "create", "email": "a@b.kr", "password": "pw-123456"})
+            self.assertEqual(self.req("POST", f"/api/evalwb/{did}/classes", {"action": "add", "name": "2반", "count": 2})[0], 400)  # 첫 반 전
+            st, r = self.req("POST", f"/api/evalwb/{did}/publish", {"count": 2, "class_name": "1반"})
+            first = r["eval_id"]
+            st, d = self.req("GET", f"/api/evalwb/{did}")
+            self.assertEqual([(c["name"], c["current"], c["seats"]) for c in d["classes"]], [("1반", True, 2)])
+            st, r = self.req("POST", f"/api/evalwb/{did}/classes", {"action": "add", "name": "2반", "count": 3})
+            self.assertEqual(st, 200)
+            self.assertEqual([(c["name"], c["current"], c["seats"]) for c in r["classes"]], [("1반", False, 2), ("2반", True, 3)])
+            self.assertEqual(self.req("POST", f"/api/evalwb/{did}/classes", {"action": "add", "name": "2반", "count": 3})[0], 400)  # 같은 이름
+            second = self.req("GET", f"/api/evalwb/{did}")[1]["eval_id"]
+            self.assertNotEqual(first, second)
+            # 고친 문항 다시 올리기 = 두 반 모두
+            d = self.req("GET", f"/api/evalwb/{did}")[1]
+            sheet = d["sheet"]
+            sheet["pages"][0]["acts"][0]["items"][0]["rows"].append("새 문장")
+            self.req("PUT", f"/api/evalwb/{did}", {"sheet": sheet})
+            self.assertEqual(self.req("POST", f"/api/evalwb/{did}/publish", {"count": 0})[0], 200)
+            for eid in (first, second):
+                self.assertIn("새 문장", json.dumps(fake.docs[f"evals/{eid}/pub/sheet"], ensure_ascii=False))
+            # 반 바꾸기·이름 바꾸기
+            self.assertEqual(self.req("POST", f"/api/evalwb/{did}/classes", {"action": "pick", "eval_id": "남의것"})[0], 400)
+            st, r = self.req("POST", f"/api/evalwb/{did}/classes", {"action": "pick", "eval_id": first})
+            self.assertTrue(r["classes"][0]["current"])
+            st, r = self.req("POST", f"/api/evalwb/{did}/classes", {"action": "rename", "eval_id": first, "name": "1학년 1반"})
+            self.assertEqual(r["classes"][0]["name"], "1학년 1반")
+            # 모아 보기: 받아 온 답(가짜로 이 PC 에 넣음)
+            code = self.app.db.one("SELECT code FROM eval_seat WHERE eval_id = ? ORDER BY rowid", (first,))["code"]
+            self.app.db.execute("UPDATE eval_seat SET label = '1 김가온', serial = 1, status = 'submitted' WHERE eval_id = ? AND code = ?", (first, code))
+            self.app.db.execute("INSERT INTO eval_answer (eval_id, code, item, t) VALUES (?,?,?,?)", (first, code, "s1", json.dumps([0, 1, 3, 2, 0])))
+            self.app.db.execute("INSERT INTO eval_answer (eval_id, code, item, t) VALUES (?,?,?,?)", (first, code, "s2", json.dumps("그래프를 그렸다")))
+            st, v = self.req("GET", f"/api/evalwb/{did}/selfview")
+            self.assertEqual(st, 200)
+            self.assertEqual([it["kind"] for it in v["items"]], ["scale", "lines", "lines", "lines"])
+            s = v["students"][0]
+            self.assertEqual((s["label"], s["answers"]["s1"][0], s["answers"]["s2"]), ("1 김가온", 0, "그래프를 그렸다"))
+            with patch("desk.selfeval.summarize", return_value={"reply": "요약", "model": "가짜", "students": 1}) as sm:
+                st, r = self.req("POST", f"/api/evalwb/{did}/selfsum", {})
+            self.assertEqual((st, r["reply"]), (200, "요약"))
+            self.assertEqual(sm.call_args.args[3], "1학년 1반")
+            # 평가를 지우면 반 칩도
+            self.assertEqual(self.req("DELETE", f"/api/evalwb/{did}")[0], 200)
+            self.assertIsNone(self.app.db.one("SELECT 1 FROM eval_class WHERE draft_id = ?", (did,)))
+        finally:
+            self.req("POST", "/api/evalcloud", {"action": "disconnect"})
+            fake.close()
+
+
+if __name__ == "__main__":
+    unittest.main()

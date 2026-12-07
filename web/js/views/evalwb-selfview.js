@@ -1,0 +1,114 @@
+// 학생 자기 평가서 ③ 받은 답 — 모아 보기 (0.6.170).
+// 반 칩(evalwb-classes.js) → 위: 입장·제출 수와 [⬇ 답 받아 오기][📊 엑셀로 받기][🤖 이 반 AI 요약]
+// → 척도 문항마다 문장별 막대(분포·평균) → 학생 표(척도 점·글 첫머리). 줄을 누르면 그 학생 글 전체 팝업.
+// AI 요약은 오른쪽 AI 채팅창 카드(데스크 AI 설정 하나, 학생 이름 없이 번호만). 학생 이름은 이 PC 화면에만.
+import { api } from '../api.js';
+import { el, clear, toast, guarded, modal } from '../ui.js';
+import { runDockTask } from '../aidock.js';
+import { classChips } from './evalwb-classes.js';
+import { saveCsv } from './evalwb-seats.js';
+
+// 명렬 짝 이름은 '번호 이름' 모양 → 번호 칸이 따로 있으니 이름만
+const nameOf = s => (s.label || '').replace(/^\d+\s+/, '') || s.code;
+const LABEL = { new: '입장 전', in: '입장', writing: '쓰는 중', submitted: '제출' };
+const short = (s, n = 40) => { const t = String(s || '').replace(/\s+/g, ' ').trim(); return t.length > n ? `${t.slice(0, n)}…` : t; };
+// 척도 점수: 맨 위 단계(가장 좋음) = 단계 수, 맨 아래 = 1
+const pts = (it, i) => (Number.isInteger(i) && i >= 0 && i < it.lv.length ? it.lv.length - i : null);
+
+export function scaleStats(it, students) {
+    return it.rows.map((_, r) => {
+        const counts = it.lv.map(() => 0);
+        let sum = 0, n = 0;
+        for (const s of students) {
+            const i = (s.answers[it.id] || [])[r];
+            const p = pts(it, i);
+            if (p === null) continue;
+            counts[i]++;
+            sum += p;
+            n++;
+        }
+        return { counts, n, avg: n ? sum / n : 0 };
+    });
+}
+
+function answerText(it, v) {
+    if (v === undefined || v === null) return '';
+    if (it.kind === 'lines') return String(v);
+    if (it.kind === 'choice') return (v || []).map(i => it.opts?.[i] ?? '').filter(Boolean).join(', ');
+    if (it.kind === 'scale') return it.rows.map((row, r) => (pts(it, v[r]) ? `${row}: ${it.lv[v[r]]}` : '')).filter(Boolean).join('\n');
+    if (it.kind === 'table') return (v || []).map(r => r.join(' | ')).filter(x => x.replace(/[|\s]/g, '')).join('\n');
+    return '';
+}
+
+export function selfView(wb) {
+    const d = wb.cur;
+    const root = el('div.sv');
+    const body = el('div.sv-body', el('p.small.muted', '받은 답을 불러오는 중…'));
+    const cls = (d.classes || []).find(c => c.current) || {};
+    const pull = guarded(async () => {
+        const r = await api.post(`/api/evalwb/${d.id}/class`, { action: 'pull' });
+        if (r.pulled) toast(`답 ${r.pulled.answers}개를 받아 왔어요.`);
+        await load();
+        await wb.reload();
+    });
+    const summary = () => runDockTask({
+        me: `🤖 ${cls.name || '이 반'} 자기 평가 요약해 줘`, note: '📝 받은 답 같이 보냄 · 학생 이름은 빼고 번호만',
+        wait: 'AI 가 학생 글을 읽고 요약하는 중… (1~2분)',
+        run: () => api.post(`/api/evalwb/${d.id}/selfsum`, {}),
+    });
+    root.append(classChips(wb),
+        el('div.wb-card-box.sv-top',
+            el('div.wb-st',
+                el('span.ecl-st', { dataset: { st: d.cloud_eval.status } }, { draft: '준비 중', open: '열림', closed: '닫힘' }[d.cloud_eval.status] || d.cloud_eval.status),
+                el('span.small.muted', `입장 ${d.cloud_eval.entered}/${d.cloud_eval.seats} · 제출 ${d.cloud_eval.submitted}`),
+                el('span.grow'),
+                el('button.btn.primary', { type: 'button', onclick: pull }, '⬇ 답 받아 오기'),
+                el('button.btn', { type: 'button', title: '받아 온 답을 학생마다 한 줄로(엑셀에서 열림)', onclick: guarded(() => saveCsv(d.id, `${d.title}${cls.name ? `_${cls.name}` : ''}`)) }, '📊 엑셀로 받기'),
+                el('button.btn', { type: 'button', title: '오른쪽 AI 채팅창에 요약 — 데스크 AI 설정 그대로, 학생 이름은 보내지 않아요', onclick: summary }, '🤖 이 반 AI 요약'))),
+        body);
+    async function load() {
+        const v = await api.get(`/api/evalwb/${d.id}/selfview`);
+        paint(v);
+    }
+    function paint(v) {
+        const got = v.students.filter(s => Object.keys(s.answers).length);
+        if (!got.length) {
+            clear(body, el('div.wb-card-box', el('h3', '아직 받아 온 답이 없어요'),
+                el('p.small', '학생이 제출하면 [⬇ 답 받아 오기]를 눌러 주세요. 받은 답은 이 PC 에만 저장돼요.')));
+            return;
+        }
+        const scales = v.items.filter(it => it.kind === 'scale');
+        const texts = v.items.filter(it => it.kind !== 'scale').slice(0, 3);
+        const bars = scales.map(it => el('section.wb-card-box.sv-scale',
+            el('div.wb-st', el('b', it.ask || '척도'), el('span.small.muted', `${got.length}명`)),
+            scaleStats(it, got).map((st, r) => el('div.sv-bar',
+                el('span.sv-q', { title: it.rows[r] }, it.rows[r]),
+                el('span.sv-track', st.counts.map((c, i) => (c ? el('i', { dataset: { lv: String(Math.round(i * 3 / Math.max(1, it.lv.length - 1))) }, style: `width:${c / Math.max(1, st.n) * 100}%`, title: `${it.lv[i]} ${c}명` }) : null))),
+                el('b.sv-avg', st.n ? st.avg.toFixed(1) : '–'))),
+            el('div.sv-legend', it.lv.map((l, i) => el('span', el('i', { dataset: { lv: String(Math.round(i * 3 / Math.max(1, it.lv.length - 1))) } }), l)),
+                el('span.small.muted', `평균은 ${it.lv.length}점 만점`))));
+        const low = s => scales.some(it => {
+            const p = (s.answers[it.id] || []).map(i => pts(it, i)).filter(x => x !== null);
+            return p.length && p.reduce((a, b) => a + b, 0) / p.length <= (it.lv.length + 1) / 2 - 0.5;
+        });
+        const table = el('table.sv-table',
+            el('thead', el('tr', el('th', '번호'), el('th', '이름'), scales.map(it => el('th', it.ask || '척도')), texts.map(it => el('th', it.ask || it.id)), el('th', ''))),
+            el('tbody', v.students.map(s => el('tr', { tabIndex: 0, onclick: () => studentPopup(v, s), onkeydown: e => { if (e.key === 'Enter') studentPopup(v, s); } },
+                el('td', s.serial ?? ''), el('td', nameOf(s)),
+                scales.map(it => el('td.sv-pts', (s.answers[it.id] || []).map(i => {
+                    const p = pts(it, i);
+                    return el('span.sv-pt', { dataset: { low: p !== null && p <= it.lv.length / 2 ? '1' : '' } }, p === null ? '·' : String(p));
+                }))),
+                texts.map(it => el('td.sv-txt', short(answerText(it, s.answers[it.id])))),
+                el('td', Object.keys(s.answers).length ? (low(s) ? el('span.sv-flag', '살펴보기') : '') : el('span.small.muted', LABEL[s.status] || s.status))))));
+        clear(body, bars, el('section.wb-card-box.sv-list', table,
+            el('p.hint', `줄을 누르면 그 학생 글 전체 · 척도 점은 맨 위 단계가 ${scales[0]?.lv.length || 4}점 · 학생 이름은 이 PC 에만${v.pulled_at ? ` · 받아 온 때 ${v.pulled_at.slice(5, 16).replace('T', ' ')}` : ''}`)));
+    }
+    function studentPopup(v, s) {
+        modal({ title: `${s.serial ? `${s.serial}번 ` : ''}${nameOf(s)}`, wide: true, body: el('div.sv-pop',
+            v.items.map(it => el('section', el('b', it.ask || it.id), el('p', answerText(it, s.answers[it.id]) || '(안 씀)'))),
+            el('p.small.muted', `${LABEL[s.status] || s.status} · 인증코드 ${s.code}`)) });
+    }
+    load().catch(e => clear(body, el('div.wb-card-box', el('h3', '받은 답을 불러오지 못했어요'), el('p.small', e.message || String(e)))));
+    return root;
+}

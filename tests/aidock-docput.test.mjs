@@ -1,4 +1,4 @@
-// 0.6.169 AI 답 마크다운 → 평문, 한글 편집기 칸 지도 (가짜 문서)
+// 0.6.171 AI 답 마크다운 → 평문, 한글 편집기 칸 지도 (가짜 문서)
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mdPlain, looksMd } from '../web/js/aidock-md.js';

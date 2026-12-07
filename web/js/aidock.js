@@ -176,7 +176,7 @@ function build() {
     const bubble = (who, text, note) => {
         empty.hidden = true;
         const body = el('div.dock-text');
-        if (who === 'ai') setAnswer(body, text); else body.textContent = text ?? '';   // 0.6.169 AI 답은 마크다운을 글처럼
+        if (who === 'ai') setAnswer(body, text); else body.textContent = text ?? '';   // 0.6.171 AI 답은 마크다운을 글처럼
         const node = el(`div.dock-msg.${who}`, body, note ? el('div.dock-note', note) : null);
         if (text) memory.grip(node, () => plainOf(body));   // ⠿ 끌어서 🧠 에 놓기 · 누르면 [🧠 기억하기]
         log.append(node);
@@ -371,7 +371,7 @@ function build() {
         question.value = '';
         const confirmed = !!store.settings.ai_external_ok;
         const target = screen && helper?.label ? helper : null;
-        const docHelper = docBody ? helper : null;   // 0.6.169 [📝 문서에 넣기] 는 보낼 때 문서로   // 보낼 때의 칸 — 답 기다리는 동안 다른 칸으로 옮겨도 이 칸에 넣음 (리뷰 반영)
+        const docHelper = docBody ? helper : null;   // 0.6.171 [📝 문서에 넣기] 는 보낼 때 문서로   // 보낼 때의 칸 — 답 기다리는 동안 다른 칸으로 옮겨도 이 칸에 넣음 (리뷰 반영)
         const pending = bubble('ai', '답을 만드는 중…');
         pending.node.classList.add('wait');
         busy = true;
