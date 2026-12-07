@@ -91,7 +91,7 @@ export function openSchoolCal() {
                             clear(preview, el('p', { style: 'color: var(--danger)' }, e.message));
                         }
                     });
-                    const input = el('input', { type: 'file', accept, hidden: true });
+                    const input = el('input', { type: 'file', accept, hidden: true, dataset: { suggest: 'schoolcal', suggestTitle: '📎 어떤 학사일정 파일을 올릴까요?' } });
                     input.addEventListener('change', () => {
                         const f = input.files[0];
                         input.value = '';

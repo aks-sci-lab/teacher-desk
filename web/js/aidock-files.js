@@ -196,7 +196,7 @@ export function createChatFiles({ dock, question, onChange, onStatus, onAttach, 
     }
 
     // 1) 파일 고르기 단추 (📎)
-    const input = el('input', { type: 'file', accept: ACCEPT, multiple: true, hidden: true });
+    const input = el('input', { type: 'file', accept: ACCEPT, multiple: true, hidden: true, dataset: { suggest: 'ai', suggestTitle: '📎 AI 에게 어떤 파일을 줄까요?' } });
     input.onchange = () => {
         if (input.files?.length) addFiles(input.files);
         input.value = '';

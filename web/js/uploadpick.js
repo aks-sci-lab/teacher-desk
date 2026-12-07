@@ -1,0 +1,127 @@
+// 📎 파일 올리는 곳에 업무 폴더 파일 추천 (선생님 2026-12-07 "업로드할 파일이 있으면 자동으로 파일 추천 되서
+// 그중에 선택할 수 있거나 탐색기로 바로 검색 가능하게", "모든 메뉴는 아니고 필요하다고 판단되는 메뉴에서").
+// - 원래 '파일 올리기' 칸(<input type=file>)은 그대로 두고, 그 칸이 열리려 할 때 이 작은 창이 먼저 뜹니다.
+//   추천 파일을 누르면 그 파일을 원래 칸에 넣어 주므로 각 화면의 올리기 코드는 바꿀 것이 없습니다.
+// - 쓰는 곳: 칸에 suggestUpload(input, 'timetable', '제목') 으로 표시 (data-suggest). 교육과정(같은 주소의 iframe)은
+//   hookUploads(그 문서, 칸 → 종류) 로 칸 id 를 보고 붙입니다.
+// - [💻 내 PC 에서 고르기] 는 원래 파일 고르기 창을 엽니다. 업무 폴더가 없으면 이 창 없이 바로 원래 창.
+import { api } from './api.js';
+import { el, clear, toast } from './ui.js';
+import { openPopover, closePopover, replacePopover } from './popover.js';
+import { fileIcon } from './fileicon.js';
+
+let bypass = null;          // [내 PC 에서 고르기] 로 원래 창을 열 때는 가로채지 않음
+let noIndexUntil = 0;       // 업무 폴더 색인이 없으면 잠시 이 창을 건너뜀
+
+export function suggestUpload(input, kind, title = '') {
+    input.dataset.suggest = kind;
+    if (title) input.dataset.suggestTitle = title;
+    return input;
+}
+
+// doc 안의 '파일 올리기' 칸을 누르면 추천 창 (kindOf(칸) → 종류, 없으면 원래대로)
+export function hookUploads(doc = document, kindOf = inp => inp.dataset.suggest || '') {
+    if (!doc || doc.__tdUploadHook) return;
+    doc.__tdUploadHook = true;
+    let pointer = null;
+    doc.addEventListener('pointerdown', e => { pointer = e.target; }, true);
+    doc.addEventListener('click', e => {
+        const inp = e.target;
+        if (inp?.tagName !== 'INPUT' || inp.type !== 'file' || inp.disabled) return;
+        if (bypass === inp) { bypass = null; return; }
+        const kind = kindOf(inp);
+        if (!kind || Date.now() < noIndexUntil) return;
+        e.preventDefault();
+        openUploadPick(anchorOf(doc, pointer, inp), inp, kind);
+    }, true);
+}
+
+function anchorOf(doc, pointer, inp) {
+    const target = [pointer, inp].find(n => n?.isConnected && n.getBoundingClientRect().width > 0);
+    if (!target) return null;
+    const frame = doc.defaultView?.frameElement;
+    if (!frame) return target;
+    // 교육과정 iframe 안 단추: 바깥 화면 좌표로 옮김
+    const f = frame.getBoundingClientRect(), r = target.getBoundingClientRect();
+    return {
+        getBoundingClientRect: () => ({ left: f.left + r.left, right: f.left + r.right, top: f.top + r.top, bottom: f.top + r.bottom }),
+        contains: () => false,
+        focus: () => target.focus?.(),
+    };
+}
+
+const dateOf = t => { if (!t) return ''; const d = new Date(t * 1000); return `${d.getMonth() + 1}월 ${d.getDate()}일`; };
+const dirLabel = d => (d ? d.replace(/\//g, ' › ') : '업무 폴더');
+
+export function openUploadPick(anchor, input, kind) {
+    const accept = input.accept || '';
+    const title = input.dataset.suggestTitle || '📎 어떤 파일을 올릴까요?';
+    const list = el('div.up-list', el('p.small.muted.fp-none', '업무 폴더에서 찾는 중…'));
+    const search = el('input.fp-find', { type: 'search', placeholder: '업무 폴더에서 찾기 (파일 이름)', 'aria-label': '업무 폴더에서 파일 이름으로 찾기' });
+    const fromPc = () => {
+        closePopover();
+        bypass = input;
+        input.click();
+    };
+    const pick = async f => {
+        clear(list, el('p.small.muted.fp-none', `${f.name} 가져오는 중…`));
+        try {
+            const res = await api.get(`/api/uploadpick/file?path=${encodeURIComponent(f.path)}`);
+            const blob = await res.blob();
+            const W = input.ownerDocument.defaultView || window;   // iframe 칸이면 그 창의 File 로
+            const file = new W.File([blob], f.name, { lastModified: Math.round((f.mtime || 0) * 1000) || Date.now() });
+            const dt = new W.DataTransfer();
+            dt.items.add(file);
+            input.files = dt.files;
+            closePopover();
+            input.dispatchEvent(new W.Event('input', { bubbles: true }));
+            input.dispatchEvent(new W.Event('change', { bubbles: true }));
+        } catch (e) {
+            toast(e.message || '파일을 가져오지 못했습니다', 'error');
+            load('');
+        }
+    };
+    const row = f => el('button.up-row', { type: 'button', title: `${dirLabel(f.dir)} › ${f.name}`, onclick: () => pick(f) },
+        fileIcon(f.name),
+        el('span.up-main',
+            el('b.up-name', f.name),
+            el('span.small.muted.up-sub', [dirLabel(f.dir), ...(f.why || [])].join(' · '))),
+        el('span.small.muted.up-date', dateOf(f.mtime)));
+    let seq = 0;
+    const load = async q => {
+        const my = ++seq;
+        let data;
+        try {
+            data = await api.get(`/api/uploadpick/suggest?${new URLSearchParams({ kind, accept, q })}`);
+        } catch (e) {
+            if (my === seq) clear(list, el('p.small.muted.fp-none', e.message));
+            return;
+        }
+        if (my !== seq) return;
+        head.textContent = q ? `'${q}' 찾은 파일` : data.matched ? '업무 폴더 추천'
+            : data.words ? '이름이 맞는 파일이 없어 최근·올해 파일을 보여 드려요' : '최근 연 파일 · 올해 파일';
+        if (!data.indexed) {
+            noIndexUntil = Date.now() + 60_000;
+            clear(list, el('p.small.muted.fp-none', '업무 폴더를 아직 정하지 않아 추천할 파일이 없어요. 내 PC 에서 골라 주세요.'));
+            return;
+        }
+        clear(list, data.files.length
+            ? data.files.map(row)
+            : el('p.small.muted.fp-none', q ? `'${q}' 가 든 파일이 없어요.` : '맞는 파일을 못 찾았어요. 아래 칸에 이름으로 찾아 보세요.'));
+        if (!q) replacePopover();
+    };
+    let timer = 0;
+    search.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(() => load(search.value.trim()), 250); });
+    const head = el('div.fp-sec.small.muted', '업무 폴더 추천');
+    const body = el('div.fp-body',
+        head,
+        list,
+        search,
+        el('div.up-foot',
+            el('button.btn.small', { type: 'button', onclick: fromPc }, '💻 내 PC 에서 고르기')));
+    openPopover(anchor, { title, body, width: 420 });
+    load('');
+}
+
+// 데스크 화면의 표시된 칸 (교육과정 iframe 은 views/curriculum.js 가 따로 붙임)
+hookUploads(document);

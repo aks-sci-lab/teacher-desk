@@ -78,7 +78,7 @@ export function composer({ draft, people, reply = null, onSent = () => {}, tall 
         placeholder: reply ? `${reply.sender} 선생님께 답장 (Ctrl+Enter 로 보내기)` : '내용 (Ctrl+Enter 로 보내기)',
     });
     const files = el('div.mc-files');
-    const picker = el('input', { type: 'file', multiple: true, hidden: true });
+    const picker = el('input', { type: 'file', multiple: true, hidden: true, dataset: { suggest: 'msg', suggestTitle: '📎 어떤 파일을 붙일까요?' } });
     const status = el('p.mc-status.small.muted', { role: 'status' }, '');
     const fix = el('div.md-fix');
     const go = el('button.btn.primary.mc-send', { type: 'button' });
@@ -236,7 +236,7 @@ export function composer({ draft, people, reply = null, onSent = () => {}, tall 
         reply ? el('div.mc-re.small.muted', `제목: RE: ${reply.title}`) : title,
         text, files,
         el('div.mc-foot',
-            el('button.btn.small', { type: 'button', title: 'PC 의 파일을 붙입니다 (끌어 놓아도 됩니다)', onclick: () => picker.click() }, '📎 파일 붙이기'),
+            el('button.btn.small', { type: 'button', title: '업무 폴더 추천 파일이나 PC 의 파일을 붙입니다 (끌어 놓아도 됩니다)', onclick: () => picker.click() }, '📎 파일 붙이기'),
             picker, status, go),
         fix);
     paint();

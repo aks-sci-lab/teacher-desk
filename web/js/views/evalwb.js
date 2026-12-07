@@ -9,6 +9,7 @@
 // - 0.6.147(D3b) 치르는 방식(📱 태블릿 / 📄 종이) 고르기 팝업·이름 옆 칩, [문서 작성]·한글 편집기에서 보낸 문서로 새 평가(evalwb-mode.js).
 import { api } from '../api.js';
 import { el, clear, toast, guarded, modal } from '../ui.js';
+import { openUploadPick } from '../uploadpick.js';
 import { applyCard, setDockTask } from '../aidock-task.js';
 import { runDockTask } from '../aidock.js';
 import { blockList, addBlock, editAct } from './evalwb-blocks.js';
@@ -202,9 +203,10 @@ export function createWorkbench({ onStep, onMode } = {}) {
             wait: 'AI 가 계획서를 읽고 블록과 채점 기준표를 만드는 중… (1~3분)',
             run: h => aiCall('draft', { plan_name: file.name, plan_text: ex.text }, h) });
     });
-    const pickFile = () => {
-        const input = el('input', { type: 'file', accept: '.hwp,.hwpx,.pdf,.docx,.txt,.md', onchange: () => { if (input.files[0]) planDrop(input.files[0]); } });
-        input.click();
+    const pickFile = e => {
+        const input = el('input', { type: 'file', accept: '.hwp,.hwpx,.pdf,.docx,.txt,.md', dataset: { suggestTitle: '📎 어떤 평가 계획서를 올릴까요?' },
+            onchange: () => { if (input.files[0]) planDrop(input.files[0]); } });
+        openUploadPick(e?.currentTarget, input, 'eval-plan');   // 업무 폴더 추천 먼저, [내 PC 에서 고르기] 는 원래 창
     };
 
     // 끌어 놓기(바탕화면·탐색기 파일): ①② 어디에 놓아도

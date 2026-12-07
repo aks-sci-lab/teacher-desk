@@ -3,6 +3,26 @@
 // 로컬 기능은 오프라인으로 이 PC 브라우저(IndexedDB)에 저장되며, 웹 수강신청만 Supabase 로그인으로 연결됩니다.
 import { el, clear } from '../ui.js';
 import { registerView, openTab } from '../shell.js';
+import { hookUploads } from '../uploadpick.js';
+
+// 교육과정 화면의 '파일 올리기' 칸 id → [추천 종류, 창 제목] (선생님 2026-12-07 "교육과정 관리…업로드할 파일 자동 추천").
+// 교육과정 앱 파일(web/curriculum)은 다른 저장소에서 그대로 가져오므로 고치지 않고, 여기서 칸 id 로만 붙입니다.
+// 백업 되살리기·코드 파일 칸은 뺌.
+const CUR_UPLOADS = [
+    [/^curriculumPlanInput$/, 'cur-plan', '📎 어떤 편제표를 올릴까요?'],
+    [/^hoursPreviousUploadInput/, 'cur-hours', '📎 어떤 교사 시수표를 올릴까요? (작년 것 먼저)'],
+    [/^(classSectionsAssignImport|classSectionsClassMap)$/, 'cur-sections', '📎 어떤 반 배정표를 올릴까요?'],
+    [/^classSectionsTeacherImport$/, 'cur-teachers', '📎 어떤 교사 명단을 올릴까요?'],
+    [/^(rosterInput|cloudRosterInput|cloudRosterLocalInput|classSectionsRosterInput)$/, 'cur-roster', '📎 어떤 명렬을 올릴까요?'],
+    [/^courseCheckPriorInput$/, 'cur-prior', '📎 어떤 수강 신청 자료를 올릴까요?'],
+];
+export function curUploadKind(inp) {
+    const hit = CUR_UPLOADS.find(([re]) => re.test(inp.id || ''));
+    if (!hit) return '';
+    inp.dataset.suggestTitle = hit[2];
+    return hit[1];
+}
+
 
 let cachedVer = '';
 
@@ -24,6 +44,7 @@ export function openCurriculum() {
             const frame = el('iframe.cur-frame', {
                 src: '/curriculum/index.html',
                 title: '교육과정 관리',
+                onload: () => { try { hookUploads(frame.contentDocument, curUploadKind); } catch { /* 다른 주소면 건너뜀 */ } },
             });
             const bar = el('div.cur-bar',
                 el('div.cur-bar-left',

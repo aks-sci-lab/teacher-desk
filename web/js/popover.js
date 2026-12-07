@@ -38,6 +38,11 @@ export function openPopover(anchor, { title = '', body = null, width = 360, onCl
     return { close: closePopover, box };
 }
 
+// 내용이 늦게 채워져 키가 바뀐 뒤 다시 자리 잡기
+export function replacePopover() {
+    if (current) place(current.box, current.anchor);
+}
+
 function place(box, anchor) {
     const a = anchor?.getBoundingClientRect?.() || { left: innerWidth / 2 - 180, right: innerWidth / 2 + 180, top: 80, bottom: 80 };
     const h = box.offsetHeight, w = box.offsetWidth;

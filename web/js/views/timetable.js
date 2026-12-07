@@ -52,7 +52,7 @@ function importBox(after) {
         emit('timetable-changed');
         after?.();
     });
-    const file = el('input', { type: 'file', accept: '.xlsx,.xlsm', hidden: true, onchange: e => {
+    const file = el('input', { type: 'file', accept: '.xlsx,.xlsm', hidden: true, dataset: { suggest: 'timetable', suggestTitle: '📎 어떤 시간표 파일을 올릴까요?' }, onchange: e => {
         const f = e.target.files[0];
         e.target.value = '';
         upload(f);
