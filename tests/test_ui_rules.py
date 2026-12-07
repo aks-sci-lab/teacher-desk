@@ -20,7 +20,7 @@ RATCHET_HEX = {"brief.css": 9, "desk.css": 74, "docwin.css": 14, "evalwb.css": 3
 RATCHET_RADIUS_PX = {"desk.css": 26, "frame.css": 1, "evalwb.css": 22}      # 5px 넘는 모서리를 숫자로 직접 쓴 곳(.dock* 안쪽·평가)
 RATCHET_SMALL_FONT = {"desk.css": 3, "evalwb.css": 17}     # 13px 아래 글자(.dock* 안쪽·평가)
 RATCHET_T_XS = {"desk.css": 28}                            # 예전 이름 --t-xs (.dock* 안쪽)
-RATCHET_BROWSER_CONFIRM = 6                                # 브라우저 기본 확인 상자: 평가 작업대(evalwb*)만 남음, 평가 개편 줄기가 바꿈
+RATCHET_BROWSER_CONFIRM = 0                                # 브라우저 기본 확인 상자: 모두 앱 확인 창으로 바뀜(평가 V1 에서 마지막 6곳)
 
 ICON_MARK = "ui-rule: 아이콘 글자"
 

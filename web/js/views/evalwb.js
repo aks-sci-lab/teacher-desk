@@ -1,4 +1,6 @@
-// 수행평가 작업대 (0.6.144, D3): [평가] 단계 띠의 ① 계획서 · ② 만들기 · ③ 열기 · ④ 응시.
+// 수행평가 작업대 (0.6.144, D3) = 평가 하나 화면. V1(평가 홈)부터 4단계 준비 · 만들기 · 진행 · 채점 막대(evalwb-steps.js).
+// - 평가 홈(evalhome.js)에서 카드를 누르면 openDraft(번호, 단계)로 열리고, 머리 줄 [← 과목] 으로 홈에 돌아감.
+// - 진행 = 예전 ③ 열기 + ④ 응시를 한 화면에(V2 에서 반별 진행 화면으로 다시 짬). 채점 = EvalAI(exam.js 가 준 side 칸).
 // - ① 계획서(한글·PDF·워드)를 끌어 놓으면 데스크 AI(⚙ 설정 → AI 하나)가 블록 + 채점 기준표 첫 초안을 만들고,
 //   오른쪽 AI 채팅창에 카드로 보여 줌([✅ 적용]·[↩ 되돌리기]). 작업대 안에는 AI 칸이 없음(선생님 2026-12-04 "AI 채팅은 하나").
 // - ② 블록 목록(끌어서 순서, 누르면 고치기 팝업) + 학생 태블릿 미리보기(학생 페이지 코드 그대로, web/evalprev.html).
@@ -8,18 +10,18 @@
 //   ① 계획서·채점 기준표 없이 ① 문항(맨 위에 평가 정보) → ② 열기 → ③ 받은 답.
 // - 0.6.147(D3b) 치르는 방식(📱 태블릿 / 📄 종이) 고르기 팝업·이름 옆 칩, [문서 작성]·한글 편집기에서 보낸 문서로 새 평가(evalwb-mode.js).
 import { api } from '../api.js';
-import { el, clear, toast, guarded, modal } from '../ui.js';
+import { el, clear, toast, guarded } from '../ui.js';
 import { openUploadPick } from '../uploadpick.js';
 import { applyCard, setDockTask } from '../aidock-task.js';
 import { runDockTask } from '../aidock.js';
 import { blockList, addBlock, editAct } from './evalwb-blocks.js';
 import { rubricTable } from './evalwb-rubric.js';
-import { openStep, runStep } from './evalwb-cloud.js';
+import { openStep, runBoard } from './evalwb-cloud.js';
+import { stepBar } from './evalwb-steps.js';
 import { selfView } from './evalwb-selfview.js';
 import { blockCount, cloneSheet, isEmptySheet, totalPoints } from './evalwb-sheet.js';
 import { MODES, TABLET_ONLY, askMode, modeOf, paperStep } from './evalwb-mode.js';
 
-const CUR_KEY = 'desk.evalwb.cur';
 const ORIENT_KEY = 'desk.evalwb.orient';
 const DEVICES = { portrait: ['세로', 820], landscape: ['가로', 1180] };   // 태블릿(아이패드 기준) 너비
 const PLAN_EXT = /\.(hwpx?|pdf|docx|txt|md)$/i;
@@ -45,14 +47,16 @@ async function basicTemplate(title) {
     return s;
 }
 
-export function createWorkbench({ onStep, onMode } = {}) {
-    const wb = { list: [], cur: null, undo: [], redo: [], selected: null, step: 'build', loaded: false };
+// side: 채점 단계에 보일 칸({ box, load() }, exam.js 의 EvalAI). onBack: 머리 줄 [← 과목] (평가 홈으로). onOpen: 평가를 열었을 때
+export function createWorkbench({ onStep, onMode, onBack, onOpen, side } = {}) {
+    const wb = { cur: null, undo: [], redo: [], selected: null, step: 'build', loaded: false };
     const root = el('div.wb');
     const head = el('div.wb-head');
+    const bar = el('nav.stepbar', { 'aria-label': '평가 단계' });
     const body = el('div.wb-body');
     const saveState = el('span.small.muted.wb-save');
     const dropCover = el('div.wb-dropcover', { hidden: true }, el('div', '📥 여기에 놓으면 이 계획서로 AI 가 블록과 채점 기준표 초안을 만들어요'));
-    root.append(head, body, dropCover);
+    root.append(head, bar, body, ...(side ? [side.box] : []), dropCover);
     const sheet = () => wb.cur.sheet;
 
     // ---------------------------------------------------------------- 저장·되돌리기
@@ -64,7 +68,7 @@ export function createWorkbench({ onStep, onMode } = {}) {
         const d = wb.cur;
         saveState.textContent = '저장 중…';
         const r = await api.put(`/api/evalwb/${d.id}`, { title: d.title, sheet: d.sheet, plan_name: d.plan_name });
-        if (wb.cur?.id === d.id) d.updated_at = r.updated_at;
+        if (wb.cur?.id === d.id) { d.updated_at = r.updated_at; d.stages = r.stages; paintBar(); }
         saveState.textContent = `✓ 저장됨 ${r.updated_at.slice(11, 16)}`;
     });
     const scheduleSave = () => { clearTimeout(saveTimer); saveState.textContent = '고치는 중…'; saveTimer = setTimeout(saveNow, 700); };
@@ -96,67 +100,25 @@ export function createWorkbench({ onStep, onMode } = {}) {
     };
     const evalMode = () => modeOf(wb.cur?.sheet);
     const ctx = {
-        sheet, mutate, mode: () => evalMode(),
+        sheet, mutate, undo: () => undo(), mode: () => evalMode(),
         get selected() { return wb.selected; },
         select(id) { wb.selected = id; preview.focus(id); },
     };
 
-    // ---------------------------------------------------------------- 평가 고르기
+    // ---------------------------------------------------------------- 평가 열기 (평가 홈 카드에서)
     async function load(id) {
         if (saveTimer) await saveNow();
         const d = await api.get(`/api/evalwb/${id}`);
         if (wb.cur?.id !== d.id) { wb.undo.length = 0; wb.redo.length = 0; wb.selected = null; }
         wb.cur = d;
-        remember(CUR_KEY, String(d.id));
+        wb.loaded = true;
         saveState.textContent = '';
         onMode?.(evalMode());
+        onOpen?.(d);
         render();
     }
     wb.reload = () => load(wb.cur.id);
     wb.sheet = sheet;
-
-    // 처음 한 번만 (여러 곳에서 불러도 팝업이 겹치지 않게)
-    let starting = null;
-    const ensureStarted = () => (starting ||= start().catch(e => { starting = null; throw e; }));
-    async function start() {
-        const r = await api.get('/api/evalwb');
-        wb.list = r.drafts;
-        if (!wb.list.length && wb.docPending) { wb.loaded = true; return; }   // 보낸 문서로 첫 평가를 만들 참
-        if (!wb.list.length) {
-            // 처음 평가: 방식을 한 번 묻고(닫으면 태블릿) 만듦
-            const m = await askMode({ closeAs: 'tablet' });
-            wb.list = [await api.post('/api/evalwb', { title: m === 'self' ? '자기 평가서' : '새 수행평가', mode: m || 'tablet' })];
-        }
-        const want = Number(recall(CUR_KEY));
-        await load((wb.list.find(x => x.id === want) || wb.list[0]).id);
-        wb.loaded = true;
-    }
-
-    const newEval = guarded(async () => {
-        const m = await askMode();
-        if (!m) return;
-        const d = await api.post('/api/evalwb', { title: m === 'self' ? '자기 평가서' : '새 수행평가', mode: m });
-        wb.list.unshift(d);
-        await load(d.id);
-        show(m === 'self' ? 'build' : 'plan');
-    });
-
-    function pickEval() {
-        const m = modal({ title: '평가 고르기', body: el('div.wb-pick', el('ul.wb-pick-list', wb.list.map(d => el('li',
-            el('button.wb-pick-row', { type: 'button', ariaCurrent: d.id === wb.cur.id ? 'true' : null, onclick: guarded(async () => { m.close(); await load(d.id); }) },
-                el('b', d.title), el('span.small.muted', `${MODES[d.mode]?.ico || '📱'} ${MODES[d.mode]?.name || '태블릿'} · ${d.updated_at.slice(0, 16)}${d.eval_id ? ' · ☁ 올림' : ''}${d.plan_name ? ` · 📄 ${d.plan_name}` : ''}`)),
-            el('button.wb-mini', { type: 'button', title: '이 평가 지우기(이 PC 에서만)', onclick: guarded(async () => {
-                if (!window.confirm(`'${d.title}' 을(를) 지울까요? 이 PC 의 작업만 지워지고, 이미 올린 평가는 ⚙ 설정 → 평가 클라우드에 남아요.`)) return;
-                await api.del(`/api/evalwb/${d.id}`);
-                wb.list = wb.list.filter(x => x.id !== d.id);
-                m.close();
-                if (d.id === wb.cur.id) {
-                    if (!wb.list.length) wb.list = [await api.post('/api/evalwb', { title: '새 수행평가', mode: 'tablet' })];
-                    await load(wb.list[0].id);
-                }
-            }) }, '🗑')))),
-        el('div.wb-foot', el('span.grow'), el('button.btn.primary', { type: 'button', onclick: () => { m.close(); newEval(); } }, '+ 새 평가'))) });
-    }
 
     // ---------------------------------------------------------------- AI (오른쪽 채팅창으로)
     async function aiCall(mode, extra, history, question = '') {
@@ -235,27 +197,19 @@ export function createWorkbench({ onStep, onMode } = {}) {
         onMode?.(next);
         const n = conflicts(sheet());
         if (next === 'paper' && n) toast(`AI 대화·사진 블록 ${n}개는 종이에서 못 써서 흐리게 표시했어요(지우지 않았어요).`, 'info', 6000);
-        else if (next === 'self') toast('📝 자기 평가서로 바꿨어요. 채점 기준표·채점 단계는 숨겨요(지우지 않음).');
-        else toast(`${MODES[next].ico} ${MODES[next].title} 치르게 바꿨어요. 단계 띠 ③④ 도 바뀌었어요.`);
+        else if (next === 'self') toast('📝 자기 평가서로 바꿨어요. 준비(채점 기준표)·채점 단계는 숨겨요(지우지 않음).');
+        else toast(`${MODES[next].ico} ${MODES[next].title} 치르게 바꿨어요. 진행 단계도 그 방식에 맞게 바뀌었어요.`);
     });
 
     // [문서 작성]·한글 편집기에서 [📤 수행평가로 보내기] (D3b): 방식 고르기 → 새 평가(원본 붙여 둠) → AI 초안을 채팅창 카드로
+    // 새 평가는 어느 과목에도 안 붙은 채로 생기고, 평가 홈 '계획서에 안 붙은 평가' 에서 영역 줄에 붙임
     const receiveDoc = guarded(async doc => {
-        wb.docPending = true;
-        try { await ensureStarted(); } finally { wb.docPending = false; }
         const m = await askMode({ docName: doc.name });
-        if (!m) {
-            if (!wb.cur) {   // 첫 평가를 만들 참이었으면 빈 태블릿 평가로
-                wb.list = [await api.post('/api/evalwb', { title: '새 수행평가', mode: 'tablet' })];
-                await load(wb.list[0].id);
-            }
-            return;
-        }
+        if (!m) return false;
         if (saveTimer) await saveNow();
         const r = await api.postBytes('/api/evalwb/from-doc', { name: doc.name, mode: m }, doc.bytes);
-        wb.list.unshift(r.draft);
+        wb.step = 'plan';
         await load(r.draft.id);
-        show('plan');
         runDockTask({ me: `📤 ${doc.name} 을(를) 수행평가로 바꿔 줘 (${MODES[m].title})`,
             note: `📄 문서 ${Number(r.chars || 0).toLocaleString()}자${r.truncated ? '(앞부분)' : ''} 함께 보냄`,
             wait: 'AI 가 문서의 문항을 블록과 채점 기준표로 바꾸는 중… (1~3분)',
@@ -313,16 +267,24 @@ export function createWorkbench({ onStep, onMode } = {}) {
     // ---------------------------------------------------------------- 화면
     function header() {
         const d = wb.cur;
+        const st = d.stages || {};
         clear(head,
-            el('button.wb-evalpick', { type: 'button', title: '다른 평가 고르기 · 새 평가', onclick: pickEval }, el('span', '📝'), el('b', d.title), el('span', '▾')),
+            el('button.btn.small.wb-back', { type: 'button', title: '평가 홈으로 (과목 카드)', onclick: () => onBack?.() }, `← ${st.subject || '평가 홈'}`),
+            el('b.wb-title', { title: d.title }, d.title),
+            st.area ? el('span.chip.wb-area', { title: '계획서의 이 영역 줄' }, st.area) : null,
             el('button.wbm-modechip', { type: 'button', title: '치르는 방식 바꾸기 (태블릿 / 종이 활동지)', dataset: { mode: evalMode() }, onclick: changeMode },
                 `${MODES[evalMode()].ico} ${MODES[evalMode()].name} ▾`),
             d.cloud_eval ? el('span.ecl-st', { dataset: { st: d.cloud_eval.status } }, { draft: '☁ 올림(준비 중)', open: '☁ 열림', closed: '☁ 닫힘' }[d.cloud_eval.status] || '☁') : null,
-            saveState,
             el('span.grow'),
+            saveState,
             el('button.btn.small', { type: 'button', title: '되돌리기 (Ctrl+Z)', disabled: !wb.undo.length, onclick: undo }, '↩ 되돌리기'),
-            el('button.btn.small', { type: 'button', title: '다시 하기 (Ctrl+Y)', disabled: !wb.redo.length, onclick: redo }, '↪'),
+            el('button.btn.small', { type: 'button', title: '다시 하기 (Ctrl+Y)', 'aria-label': '다시 하기', disabled: !wb.redo.length, onclick: redo }, '↪'),
             planSteps() ? el('button.btn.small', { type: 'button', title: '오른쪽 AI 채팅창에서 오류·논란·모호한 기준을 찾아요', onclick: review }, '🔎 AI 검토') : null);
+        paintBar();
+    }
+    function paintBar() {
+        if (!wb.cur) return;
+        stepBar(bar, { stages: wb.cur.stages, mode: evalMode(), cur: wb.step, go: id => goStep(id) });
     }
 
     function infoFields() {
@@ -353,7 +315,7 @@ export function createWorkbench({ onStep, onMode } = {}) {
                 el('button.btn.small', { type: 'button', onclick: () => { show('build'); addBlock(ctx); } }, '빈 평가에 블록 더하기')) : null,
             el('section.wb-sec', el('div.wb-sec-h', el('b', '📝 평가 정보')), infoFields()),
             el('section.wb-sec', el('div.wb-sec-h', el('b', '🧮 채점 기준표'), el('span.small.muted', '줄을 누르면 고치기 · 블록에 붙인 채점 요소 번호와 같아요')), rubricTable(ctx)),
-            el('div.wb-next', el('button.btn.primary', { type: 'button', onclick: () => show('build') }, '② 수행평가 만들기 →')));
+            el('div.wb-next', el('button.btn.primary', { type: 'button', onclick: () => show('build') }, '만들기로 →')));
     }
 
     function buildView() {
@@ -366,17 +328,28 @@ export function createWorkbench({ onStep, onMode } = {}) {
 
     function render() {
         if (!wb.cur) return;
+        if (wb.step === 'plan' && evalMode() === 'self') wb.step = 'build';
+        if (wb.step === 'grade' && evalMode() === 'self') wb.step = 'run';
         header();
-        if (wb.step === 'plan' && evalMode() === 'self') { show('build'); return; }
+        const grading = wb.step === 'grade';
+        body.hidden = grading;
+        if (side) {
+            if (grading && side.box.parentNode !== root) root.insertBefore(side.box, dropCover);   // 홈에서 따로 열었던 채점 앱 칸을 다시 데려옴
+            side.box.hidden = !grading;
+        }
+        if (grading) { side?.load(); syncTask(); return; }
         if (wb.step === 'plan') clear(body, planView());
         else if (wb.step === 'build') clear(body, buildView());
-        else if (evalMode() === 'paper' && (wb.step === 'open' || wb.step === 'run')) {
-            clear(body, el('div.wb-scroll', paperStep(wb.step, { go: id => goStep(id), hasSrc: !!wb.cur.src, srcName: wb.cur.plan_name })));
-        } else if (wb.step === 'open') clear(body, el('div.wb-scroll', openStep(wb)));
-        else if (wb.step === 'run' && evalMode() === 'self' && wb.cur.cloud_eval) clear(body, el('div.wb-scroll', selfView(wb)));   // 자기 평가서: 모아 보기
-        else if (wb.step === 'run') clear(body, el('div.wb-scroll', runStep(wb)));
+        else clear(body, el('div.wb-scroll', runView()));
         preview.refresh();
         syncTask();
+    }
+    // 진행 = 올리기·열기(반 칩·명렬·QR) + 받은 답·자리표를 한 화면에 (V1, 반별 진행 화면은 V2)
+    function runView() {
+        const d = wb.cur;
+        if (evalMode() === 'paper') return paperStep({ go: id => goStep(id), hasSrc: !!d.src, srcName: d.plan_name });
+        if (evalMode() === 'self' && d.cloud_eval) return el('div', openStep(wb), selfView(wb));   // 자기 평가서: 모아 보기
+        return el('div', openStep(wb), d.cloud && d.cloud_eval ? runBoard(wb) : null);
     }
 
     // ---------------------------------------------------------------- 채팅창에 '이 화면의 일' 알리기
@@ -387,7 +360,7 @@ export function createWorkbench({ onStep, onMode } = {}) {
         buttons: [{ label: '🔎 AI 검토', title: '오류·논란·모호한 기준 찾기', run: () => review() }],
         ask: (q, history) => aiCall('edit', {}, history, q),
     };
-    function syncTask() { setDockTask(active && wb.cur && planSteps() ? task : null); }
+    function syncTask() { setDockTask(active && root.isConnected && !root.hidden && wb.cur && planSteps() ? task : null); }
 
     window.addEventListener('keydown', e => {
         if (!active || !root.isConnected || root.offsetParent === null || !(e.ctrlKey || e.metaKey) || e.altKey) return;
@@ -400,14 +373,17 @@ export function createWorkbench({ onStep, onMode } = {}) {
         onStep?.(step);
         if (wb.loaded) render();
     }
-    // ⑤⑥ 처럼 작업대 밖 단계로 갈 때는 단계 띠(exam.js)가 옮김
-    const goStep = id => (onStep ? onStep(id, true) : show(id));
+    const goStep = id => show(id);
     return {
         node: root,
-        show: guarded(async step => {
-            wb.step = step;
-            if (!wb.loaded) await ensureStarted(); else render();
+        get cur() { return wb.cur; },
+        // 평가 홈 카드에서: 그 평가를 그 단계로 열기
+        openDraft: guarded(async (id, step) => {
+            if (step) wb.step = step;
+            await load(id);
+            onStep?.(wb.step);
         }),
+        show(step) { show(step); },
         setActive(v) { active = v; if (wb.loaded) syncTask(); else if (!v) setDockTask(null); },
         flush: () => saveTimer && saveNow(),
         receiveDoc,

@@ -5,7 +5,7 @@ desk/server.py 맨 아래에서 불러 길(@api)을 등록합니다.
 """
 
 from ..server import *  # noqa: F401,F403  공통 도우미(need·api 등)
-from .. import evalcloud, evalwb, selfeval
+from .. import evalcloud, evalplan, evalwb, selfeval
 
 
 def _id(s):
@@ -38,7 +38,9 @@ def evalwb_list(app, q, body):
 def evalwb_create(app, q, body):
     mode = body.get("mode")
     need(mode is None or mode in evalwb.EVAL_MODES, "치르는 방식이 맞지 않아요")
-    d = _wb(evalwb.create_draft, app.db, body.get("title"), body.get("sheet") if isinstance(body.get("sheet"), dict) else None, mode)
+    area_id, subject_id = _link_ids(app, body)
+    d = _wb(evalwb.create_draft, app.db, body.get("title"), body.get("sheet") if isinstance(body.get("sheet"), dict) else None, mode,
+            "", area_id, subject_id)
     app.db.log("평가 작업대: 새 평가")
     return d
 
@@ -73,7 +75,7 @@ def evalwb_from_doc(app, q, body):
 def evalwb_get(app, q, body, did):
     d = _wb(evalwb.get_draft, app.db, _id(did))
     row = _cloud_row(app, d["eval_id"])
-    return {**d, "cloud_eval": row, "cloud": app.evalcloud.connected(), "seats": _seats(app, d["eval_id"]) if row else [],
+    return {**d, "cloud_eval": row, "cloud": app.evalcloud.connected(), "stages": evalplan.draft_stages(app.db, d["id"]), "seats": _seats(app, d["eval_id"]) if row else [],
             "classes": selfeval.classes(app.db, d["id"], d["eval_id"]) if row else [],
             "src": evalwb.src_file(app.config.data_dir, d["id"]) is not None}
 
@@ -90,7 +92,8 @@ def _seats(app, eval_id):
 def evalwb_save(app, q, body, did):
     sheet = body.get("sheet")
     need(sheet is None or isinstance(sheet, dict), "평가 모양이 맞지 않아요")
-    return _wb(evalwb.save_draft, app.db, _id(did), body.get("title"), sheet, body.get("plan_name"))
+    d = _wb(evalwb.save_draft, app.db, _id(did), body.get("title"), sheet, body.get("plan_name"))
+    return {**d, "stages": evalplan.draft_stages(app.db, d["id"])}
 
 
 @api("DELETE", r"/api/evalwb/(\d+)")
@@ -145,3 +148,101 @@ def evalwb_publish(app, q, body, did):
         selfeval.add_class(app.db, d["id"], r["eval_id"], name)   # 처음 올릴 때 적은 반 이름(0.6.170 반 칩)
     app.db.log(f"평가 작업대: 평가 올림({len(r['codes'])}자리)")
     return {**r, "cloud_eval": _cloud_row(app, r["eval_id"]), "seats": _seats(app, r["eval_id"])}
+
+
+# ---------------------------------------------------------------- V1 평가 홈·과목별 학기 평가계획서 (desk/evalplan.py)
+def _plan(fn, *args):
+    try:
+        return fn(*args)
+    except evalplan.PlanError as e:
+        raise ApiError(400, str(e))
+
+
+def _opt_id(v, label):
+    if v is None or v == "":
+        return None
+    need(isinstance(v, int) and not isinstance(v, bool) and v > 0, f"{label} 번호가 맞지 않아요")
+    return v
+
+
+def _link_ids(app, body):
+    """새 평가·붙이기: area_id 를 주면 그 줄의 과목도, subject_id 만 주면 과목에만."""
+    area_id, subject_id = _opt_id(body.get("area_id"), "영역 줄"), _opt_id(body.get("subject_id"), "과목")
+    if area_id is not None:
+        a = _plan(evalplan.get_area, app.db, area_id)
+        subject_id = app.db.one("SELECT subject_id FROM eval_plan WHERE id = ?", (a["plan_id"],))["subject_id"]
+    elif subject_id is not None:
+        _plan(evalplan.get_subject, app.db, subject_id)
+    return area_id, subject_id
+
+
+def _qint(q, key):
+    v = q.get(key) or ""
+    need(v == "" or v.isdigit(), "번호가 맞지 않아요")
+    return int(v) if v else None
+
+
+@api("GET", "/api/evalhome")
+def evalhome(app, q, body):
+    """평가 홈: 과목 칩·고른 과목의 학기 계획서·영역 줄(붙은 평가의 4단계)·빈 곳 점검·계획서에 안 붙은 평가."""
+    return _plan(evalplan.home, app.db, _qint(q, "subject"), _qint(q, "year"), _qint(q, "term"))
+
+
+@api("POST", "/api/evalplan/subject")
+def evalplan_subject_add(app, q, body):
+    r = _plan(evalplan.save_subject, app.db, None, body)
+    app.db.log("평가 홈: 과목 더함")
+    return r
+
+
+@api("PUT", r"/api/evalplan/subject/(\d+)")
+def evalplan_subject_save(app, q, body, sid):
+    return _plan(evalplan.save_subject, app.db, _id(sid), body)
+
+
+@api("DELETE", r"/api/evalplan/subject/(\d+)")
+def evalplan_subject_delete(app, q, body, sid):
+    _plan(evalplan.delete_subject, app.db, _id(sid))
+    app.db.log("평가 홈: 과목 지움(평가는 남김)")
+    return {"ok": True}
+
+
+@api("PUT", r"/api/evalplan/plan/(\d+)")
+def evalplan_plan_save(app, q, body, pid):
+    return _plan(evalplan.save_plan, app.db, _id(pid), body)
+
+
+@api("POST", r"/api/evalplan/plan/(\d+)/area")
+def evalplan_area_add(app, q, body, pid):
+    return _plan(evalplan.add_area, app.db, _id(pid), body)
+
+
+@api("POST", r"/api/evalplan/plan/(\d+)/starter")
+def evalplan_starter(app, q, body, pid):
+    _plan(evalplan.add_starter, app.db, _id(pid))
+    return {"ok": True}
+
+
+@api("POST", r"/api/evalplan/plan/(\d+)/order")
+def evalplan_order(app, q, body, pid):
+    _plan(evalplan.order_areas, app.db, _id(pid), body.get("ids"))
+    return {"ok": True}
+
+
+@api("PUT", r"/api/evalplan/area/(\d+)")
+def evalplan_area_save(app, q, body, aid):
+    return _plan(evalplan.save_area, app.db, _id(aid), body)
+
+
+@api("DELETE", r"/api/evalplan/area/(\d+)")
+def evalplan_area_delete(app, q, body, aid):
+    _plan(evalplan.delete_area, app.db, _id(aid))
+    return {"ok": True}
+
+
+@api("PUT", r"/api/evalwb/(\d+)/link")
+def evalwb_link(app, q, body, did):
+    """평가를 계획서 영역 줄이나 과목에 붙이기(옛 평가 잇기)·떼기."""
+    area_id, subject_id = _link_ids(app, body)
+    _plan(evalplan.link_draft, app.db, _id(did), area_id, subject_id)
+    return {"ok": True}

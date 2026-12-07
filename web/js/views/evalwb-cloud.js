@@ -1,5 +1,5 @@
-// 수행평가 작업대 ③ 열기 · ④ 응시 (0.6.144, D3): 평가 올리기(인증코드 자리 만들기) → 학생에게 열기/닫기 → 답 받아 오기.
-// 동작은 서버(desk/api/evalwb.py 의 publish, desk/api/evalcloud.py 의 open·close). 명렬·QR 쪽지·④ 자리표는 evalwb-seats.js(D4).
+// 수행평가 '진행' 단계(V1, 예전 ③ 열기 · ④ 응시를 한 화면에) (0.6.144, D3): 평가 올리기(인증코드 자리 만들기) → 학생에게 열기/닫기 → 답 받아 오기.
+// 동작은 서버(desk/api/evalwb.py 의 publish, desk/api/evalcloud.py 의 open·close). 명렬·QR 쪽지·자리표는 evalwb-seats.js(D4).
 import { api } from '../api.js';
 import { el, toast, guarded, modal } from '../ui.js';
 import { openSettings } from './settings.js';
@@ -41,7 +41,7 @@ function askHours(run) {
         el('div.row', [1, 2, 3, 24].map(h => el('button.btn.primary', { type: 'button', onclick: guarded(async () => { m.close(); await run(h); }) }, h === 24 ? '하루' : `${h}시간`)))) });
 }
 
-// ③ 열기. wb: { cur, reload(), sheet() }
+// 진행 위쪽: 올리기·열기. wb: { cur, reload(), sheet() }
 export function openStep(wb) {
     const d = wb.cur;
     if (!d.cloud) return needCloud();
@@ -80,10 +80,8 @@ export function openStep(wb) {
         rosterCard(wb));
 }
 
-// ④ 응시: 자리표(evalwb-seats.js) — 진행·질문 수·확인할 것, 시간 늘리기·마감·제출 다시 열기·질문 더 주기, 답 받아 오기·엑셀
-export function runStep(wb) {
-    const d = wb.cur;
-    if (!d.cloud) return needCloud();
-    if (!d.cloud_eval) return el('div.wb-card-box', el('h3', '아직 올리지 않은 평가예요'), el('p.small', '③ 열기에서 [☁ 평가 올리기]를 먼저 눌러 주세요.'));
-    return el('div', classChips(wb), seatBoard(wb), aiStatusLine(wb.sheet(), d.cloud_eval.status, aiState));
+// 진행 아래쪽: 자리표(evalwb-seats.js) — 진행·질문 수·확인할 것, 시간 늘리기·마감·제출 다시 열기·질문 더 주기, 답 받아 오기·엑셀.
+// 반 칩·학생 AI 한 줄은 위쪽(openStep)에 있어 여기서는 빼고 자리표만
+export function runBoard(wb) {
+    return seatBoard(wb);
 }
