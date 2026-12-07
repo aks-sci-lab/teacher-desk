@@ -1,4 +1,4 @@
-// 업데이트 뒤 처음 켤 때 '새로 바뀐 것' 팝업 (0.6.177, 서버 desk/whatsnew.py · 글은 docs/WHATSNEW.md)
+// 업데이트 뒤 처음 켤 때 '새로 바뀐 것' 팝업 (0.6.178, 서버 desk/whatsnew.py · 글은 docs/WHATSNEW.md)
 import { api } from './api.js';
 import { el, modal } from './ui.js';
 

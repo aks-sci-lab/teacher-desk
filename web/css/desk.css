@@ -2495,7 +2495,7 @@ body.desk-file-dragging #app.dock-float #dock-rail .dock-rail-tab { background: 
 .ecl-st[data-st="open"] { background: #e3f5e8; color: #17703a; }
 .ecl-st[data-st="closed"] { background: #f1f1f1; color: #666; }
 
-/* 0.6.177 업데이트 뒤 '새로 바뀐 것' 팝업 (whatsnew.js) */
+/* 0.6.178 업데이트 뒤 '새로 바뀐 것' 팝업 (whatsnew.js) */
 .whatsnew { width: min(520px, 86vw); padding: 12px 20px 16px; }
 .whatsnew-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
 .whatsnew-list li { display: flex; gap: 8px; align-items: baseline; line-height: 1.5; }
