@@ -177,7 +177,7 @@ def ai_chat_read_page(app, q, body):
     page = body.get("page") if isinstance(body.get("page"), int) and 0 < body.get("page") < 10000 else 0
     need(_AI_CHAT_LOCK.acquire(blocking=False), "앞의 AI 답을 아직 만드는 중입니다. 끝나면 다시 해 주세요.", 409)
     try:
-        text, model = scanread.read_page(app.db, app.config, bytes(raw), page)
+        text, model = scanread.read_page(app.db, app.config, bytes(raw), page, photo=body.get("photo") in (1, "1", True))
     except ai.AIError as e:
         raise ApiError(400, str(e)) from e
     finally:

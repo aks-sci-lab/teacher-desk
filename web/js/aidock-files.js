@@ -10,9 +10,11 @@ import { bindDropZone } from './filedrag.js';
 
 const MAX_FILES = 5;
 const MAX_BYTES = 50 * 1024 * 1024;
-const ACCEPT = '.xlsx,.pdf,.hwp,.hwpx,.docx,.csv,.txt,.md,.html,.htm';
+const ACCEPT = '.xlsx,.pdf,.hwp,.hwpx,.docx,.csv,.txt,.md,.html,.htm,.png,.jpg,.jpeg,.gif,.webp,.bmp';
+const IMG_EXT = /\.(?:png|jpe?g|gif|webp|bmp)$/i;
+const isImage = f => (f.type || '').startsWith('image/') || IMG_EXT.test(f.name || '');
 const FORM_EXT = /\.(?:hwp|hwpx|docx)$/i;
-const ICON = { 엑셀: '📊', PDF: '📕', 'PDF(스캔)': '📕', 한글: '📝', 워드: '📘', CSV: '📊', 텍스트: '📄', 웹: '🌐' };
+const ICON = { 사진: '🖼️',  엑셀: '📊', PDF: '📕', 'PDF(스캔)': '📕', 한글: '📝', 워드: '📘', CSV: '📊', 텍스트: '📄', 웹: '🌐' };
 
 export function createChatFiles({ dock, question, onChange, onStatus, onAttach, onUseAsForm }) {
     const bar = el('div.dock-attach-bar', { hidden: true });
@@ -121,8 +123,46 @@ export function createChatFiles({ dock, question, onChange, onStatus, onAttach, 
         }
     }
 
+    // 0.6.157 사진·캡처 붙여넣기: 화면이 긴 변 1800px JPEG 로 줄여 서버로 보내면 업무자료 AI(사진 읽기)가 글로 옮겨 적음
+    async function imageJpeg(blob) {
+        const bmp = await createImageBitmap(blob);
+        const scale = Math.min(1, 1800 / Math.max(bmp.width, bmp.height));
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.max(1, Math.round(bmp.width * scale));
+        canvas.height = Math.max(1, Math.round(bmp.height * scale));
+        const ctx = canvas.getContext('2d');
+        ctx.fillStyle = '#fff';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.drawImage(bmp, 0, 0, canvas.width, canvas.height);
+        bmp.close?.();
+        const out = await new Promise(res => canvas.toBlob(res, 'image/jpeg', 0.85));
+        canvas.width = canvas.height = 0;
+        if (!out) throw new Error('사진을 읽을 수 있는 크기로 줄이지 못했습니다.');
+        return new Uint8Array(await out.arrayBuffer());
+    }
+
+    async function readPhoto(getBlob) {
+        const jpeg = await imageJpeg(await getBlob());
+        for (let tries = 0; ; tries++) {   // 채팅 질문과 같은 자물쇠라 겹치면(409) 기다렸다 다시
+            try {
+                const r = await api.postBytes('/api/ai/chat/read-page', { photo: 1 }, jpeg);
+                return { name: '', kind: '사진', chars: r.text.length, text: r.text.slice(0, 40000), truncated: r.text.length > 40000 };
+            } catch (e) {
+                if (e.status !== 409 || tries >= 20) throw e;
+                await new Promise(res => setTimeout(res, 3000));
+            }
+        }
+    }
+
+    let photoSeq = 0;
+    async function addPhoto(name, getBlob) {
+        const label = (!name || /^image\.\w+$/i.test(name)) ? `붙인 사진 ${++photoSeq}` : name;
+        await addWithLoader(label, async () => ({ ...(await readPhoto(getBlob)), name: label }));
+    }
+
     async function addOne(file) {
         if (!file) return;
+        if (isImage(file)) return addPhoto(file.name, async () => file);
         if (file.size > MAX_BYTES) {
             onStatus?.(`'${file.name}' 파일이 너무 큽니다 (50MB 이하만 가능).`);
             return;
@@ -136,6 +176,12 @@ export function createChatFiles({ dock, question, onChange, onStatus, onAttach, 
     async function addDeskFile(file) {
         if (!file || !file.path) return;
         const name = file.name || file.path.split('/').pop() || file.path;
+        if (IMG_EXT.test(name)) {
+            return addPhoto(name, async () => {
+                const res = await api.get(`/api/filetags/raw?from=chat&path=${encodeURIComponent(file.path)}`);
+                return res.blob();
+            });
+        }
         await addWithLoader(name, () => api.post('/api/ai/chat/extract-path', { path: file.path }),
             FORM_EXT.test(name) ? { deskPath: file.path } : {}, async () => {
                 const res = await api.get(`/api/filetags/raw?from=chat&path=${encodeURIComponent(file.path)}`);
@@ -157,7 +203,7 @@ export function createChatFiles({ dock, question, onChange, onStatus, onAttach, 
     };
     const pickBtn = el('button.btn.small.dock-attach-btn', {
         type: 'button',
-        title: '엑셀(.xlsx)·PDF·한글·워드·텍스트 파일 첨부 (또는 Ctrl+V 붙여넣기·파일 탐색기에서 끌어다 놓기)',
+        title: '엑셀(.xlsx)·PDF·한글·워드·텍스트 파일, 사진 첨부 (또는 Ctrl+V 붙여넣기·파일 탐색기에서 끌어다 놓기)',
         'aria-label': '파일 첨부',
         onclick: () => input.click(),
     }, '📎 파일');
