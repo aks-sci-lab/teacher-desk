@@ -705,8 +705,15 @@ class Collector:
                     rescan_events(self.db)
                 except Exception as e:  # 예전 자료 정리가 실패해도 수집은 계속
                     stats["errors"].append(f"예전 자료 정리 실패: {e}")
+                from . import edufolder   # 공문 폴더가 옮겨져 없어졌으면 업무 폴더 안 알맞은 폴더로 스스로 맞춤
+                healed = edufolder.heal(self.config)
+                if healed:
+                    self.db.log(f"에듀파인 공문 폴더가 없어 업무 폴더 안 '{Path(healed[1]).name}' 폴더로 맞췄습니다")
                 for source, key in SOURCES.items():
                     folder = self.config[key]
+                    if source == "edufine" and self.config["edufine_sort"] and edufolder.is_edu_dir(self.config, folder):
+                        stats["sources"].append(source)
+                        continue   # '에듀파인 받은 공문' 은 자동 분류(attachfile.scan_edufine)가 읽어 수신함에 넣음 — 두 번 넣지 않게
                     if folder:
                         stats["sources"].append(source)
                         scan_folder(self.db, source, folder, stats, retry_failed=reason in ("manual", "telegram"))
