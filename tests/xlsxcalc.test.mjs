@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { evalFormula, colLetter } from '../web/js/views/xlsxcalc.js';
+import { evalFormula, colLetter, rangeBounds, rangeRefText, rangeStats, rangeToTsv } from '../web/js/views/xlsxcalc.js';
 
 const sampleRows = [
     ['이름', '국어', '수학', '총점'],
@@ -45,4 +45,16 @@ test('unknown functions and unsupported ops return ok:false so UI uses cached va
     assert.equal(evalFormula('=VLOOKUP(A2,A2:B3,2,0)', sampleRows).ok, false);
     assert.equal(evalFormula('=SUMIF(B2:B3, ">80")', sampleRows).ok, false);
     assert.equal(evalFormula('=A2&" 학생"', sampleRows).ok, false);
+});
+
+test('multi-cell range helpers: ref, stats, tsv', () => {
+    const b = rangeBounds({ r: 2, c: 2 }, { r: 1, c: 1 });
+    assert.deepEqual(b, { r1: 1, c1: 1, r2: 2, c2: 2 });
+    assert.equal(rangeRefText({ r: 1, c: 1 }, { r: 1, c: 1 }), 'B2');
+    assert.equal(rangeRefText({ r: 2, c: 2 }, { r: 1, c: 1 }), 'B2:C3');
+    const sh = { rows: sampleRows };
+    const st = rangeStats(sh, b, (s, r, c) => s.rows[r][c]);
+    assert.match(st, /4칸/);
+    assert.match(st, /합계 345/);
+    assert.equal(rangeToTsv(sh, b, (s, r, c) => s.rows[r][c]), '90\t85\n78\t92');
 });
