@@ -855,6 +855,9 @@ button.link:hover { text-decoration: underline; }
 .modal-head h2 { flex: 1; min-width: 0; font-size: var(--t-lg); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .modal-actions { display: flex; gap: 6px; align-items: center; }
 .modal-body { overflow: auto; padding: 0; }
+/* 0.6.177: 글만 넣는 확인 창 본문 여백(본문이 팝업 왼쪽 테두리에 붙지 않게) */
+.modal-body > .modal-pad { padding: var(--sp-2) var(--sp-5) var(--sp-5); }
+.modal-pad > p { margin: 0 0 var(--sp-3); }
 .raw-text { padding: 20px 28px 28px; font-size: var(--t-lg); line-height: 1.75; }
 .raw-text .rl { white-space: pre-wrap; overflow-wrap: anywhere; tab-size: 4; }
 .raw-text .rl.blank { height: 0.9em; }

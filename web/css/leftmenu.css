@@ -124,10 +124,12 @@ body:has(#mdock.slid) #mnotify { left: calc(var(--lm-w) + var(--mdock-w) + 12px)
 
 /* ---------- 접힌 칸: 아이콘만 ---------- */
 html.lm-folded #topbar { padding: var(--sp-2) var(--sp-2) var(--sp-2); align-items: stretch; }
-html.lm-folded #brand, html.lm-folded #find kbd, html.lm-folded #find-input { display: none; }
+html.lm-folded #brand, html.lm-folded #find kbd { display: none; }
+/* 0.6.177: 접힌 칸에서도 찾기 칸은 커서를 받을 수 있게(숨기면 Ctrl+K·누르기가 안 먹음) — 폭만 0 으로 */
+html.lm-folded #find-input { flex: 0 0 0; width: 0; opacity: 0; }
 html.lm-folded #find { justify-content: center; padding: 0; }
 html.lm-folded #find:focus-within { position: fixed; left: var(--sp-2); top: var(--sp-2); width: 260px; z-index: 61; padding: 0 var(--sp-2) 0 var(--sp-3); justify-content: flex-start; box-shadow: var(--shadow-float); }
-html.lm-folded #find:focus-within #find-input { display: block; }
+html.lm-folded #find:focus-within #find-input { flex: 1; width: auto; opacity: 1; }
 html.lm-folded #topbar .act, html.lm-folded #lm-msg .dock-rail-tab { justify-content: center; padding: 0; position: relative; }
 html.lm-folded #topbar .act .lbl, html.lm-folded #lm-msg .dock-rail-lbl { display: none; }
 html.lm-folded #topbar .act .badge, html.lm-folded #lm-msg .mdock-badge { position: absolute; top: 1px; right: 2px; margin: 0; min-width: 18px; line-height: 18px; }
