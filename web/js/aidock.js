@@ -14,6 +14,11 @@ import { createMenuScope } from './aidock-scope.js';
 import { openSettings } from './views/settings.js';
 import { createSlide } from './aidock-slide.js';
 import { getDockTask, onDockTask, runTask } from './aidock-task.js';
+import { setAnswer, copyAnswer, mdPlain, plainOf } from './aidock-md.js';
+import { docPutButton } from './aidock-docput.js';
+import { createSources } from './aidock-sources.js';
+import { screenText, SCREEN_LIMIT } from './aidock-screen.js';
+export { screenText };
 
 const $ = id => document.getElementById(id);
 const WORK = { local: '이 PC의 LM Studio', claude_cli: 'Claude Code CLI', gemini_cli: 'Gemini CLI', codex_cli: 'Codex CLI',
@@ -24,7 +29,6 @@ const EXTERNAL = new Set(['openai', 'anthropic', 'gemini', 'compat', 'claude_cli
 const SCREEN_KEY = 'desk.dock.screen';
 const DOC_KEY = 'desk.dock.doc';
 const FOLDER_KEY = 'desk.dock.folder';
-const SCREEN_LIMIT = 12000;   // 서버가 업무자료 AI 에 맞춰 다시 자름 (LM Studio 6,000자 · CLI 12,000자)
 const CONV_KEY = 'desk.dock.conv';
 
 // 0.6.46 한글 편집기가 앞에 있으면 고른 칸을 알려 줌: { label, key, text, empty[], title, context, insert(text), insertByLabel(label, text) }
@@ -44,7 +48,7 @@ const HELP = {
     all: ['빈칸 전부', '이 문서의 빈칸에 들어갈 글을 문서의 다른 칸과 참고 자료를 보고 써 줘. 자료에 없는 날짜·이름·숫자는 (확인 필요)라고 써. '
         + '한 칸에 한 줄씩 "칸이름: 넣을 글" 모양으로만 답해. 채울 빈칸: '],
 };
-const cleanAnswer = t => String(t || '').trim().replace(/^```\w*\n?|```$/g, '').replace(/^(다듬은|줄인|바꾼|넣을)\s*글\s*[:：]\s*/, '')
+const cleanAnswer = t => mdPlain(t).trim().replace(/^```\w*\n?|```$/g, '').replace(/^(다듬은|줄인|바꾼|넣을)\s*글\s*[:：]\s*/, '')
     .replace(/^["'“”‘’「」]+|["'“”‘’「」]+$/g, '').trim();
 
 let turns = [];   // 지금 메뉴(문서) 대화만. { q, a, screen } — 화면을 같이 보낸 대화는 화면 질문에만, 일반 질문은 일반 질문에만 붙임
@@ -64,45 +68,6 @@ function saveTurn(q, a, opts = {}) {
         conv, q, a: String(a || '').slice(0, 20000), screen: !!opts.screen, note: opts.note || '', kind: opts.kind || 'ai',
         doc_key: d?.key || '', doc_title: d?.title || '', menu: menuScope?.current().menu || '',
     }).catch(() => {});
-}
-
-// 보이는 글만 (단추·고르기 칸 글자는 빼서 AI 가 읽기 쉽게)
-function visibleText(root) {
-    if (!root) return '';
-    const out = [];
-    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
-    for (let n = walker.nextNode(); n; n = walker.nextNode()) {
-        const t = n.nodeValue.trim();
-        const p = n.parentElement;
-        if (!t || !p || p.closest('button, select, script, style, [aria-hidden="true"]')) continue;
-        if (!p.getClientRects().length) continue;   // 숨은 칸
-        out.push(t);
-    }
-    return out.join('\n');
-}
-
-// 지금 보고 있는 화면: 열린 팝업 > 앞에 있는 떠 있는 문서 창(0.6.136) > 작업 영역의 탭 > 목록 패널
-export function screenText() {
-    const popup = [...document.querySelectorAll('.popup-pane')].pop();
-    const win = !popup ? document.querySelector('#dw-layer .dw.focus:not([hidden])') : null;
-    const tab = document.querySelector('#tab-list .tab.on');
-    const pane = popup || win?.querySelector('.dw-body > *') || document.querySelector('#editor .pane.on');
-    let title = popup ? (popup.closest('.modal')?.querySelector('.modal-head h2')?.textContent || '')
-        : win ? (win.querySelector('.dw-title')?.textContent || '') : (tab?.title || '');
-    let text = visibleText(pane);
-    if (pane) {
-        // 입력 칸에 쓴 글(문서 작성 등)도 함께. 비밀번호·숨은 칸은 뺌
-        const typed = [...pane.querySelectorAll('textarea, input[type=text], input[type=search]')]
-            .filter(f => f.value.trim() && f.offsetParent !== null).map(f => f.value.trim());
-        if (typed.length) text += '\n[입력한 글]\n' + typed.join('\n');
-    }
-    // 목록 패널(수신함 목록·출석부 반 목록 등)이 보이면 그 글도 뒤에 붙임
-    const side = $('side');
-    const sideText = !popup && side && side.offsetParent !== null ? visibleText($('side-body')).trim() : '';
-    if (sideText) text = `${text.trim()}\n[왼쪽 목록: ${$('side-title')?.textContent || ''}]\n${sideText.slice(0, 2500)}`;
-    if (!title) title = $('side-title')?.textContent || '';
-    text = text.replace(/[ \t]+/g, ' ').replace(/\n\s*\n+/g, '\n').trim();
-    return { title: title.trim(), text: text.length > SCREEN_LIMIT ? text.slice(0, SCREEN_LIMIT) : text, full: text.length };
 }
 
 // 처음 한 번만: 외부 AI 로 일반 질문을 보내도 되는지 팝업으로 묻고, 동의하면 설정에 저장
@@ -162,6 +127,8 @@ function build() {
     const memory = createMemory({ menuOf: () => menuScope?.current().menu || '', onStatus: msg => { status.textContent = msg; },
         headOf: () => dock.querySelector('.dock-head') });
     const refs = createRefs({ headOf: () => dock.querySelector('.dock-head') });   // 0.6.154 참고 칩·같이 보낸 것 팝업
+    const srcs = createSources();   // 0.6.176 답에 쓴 업무 폴더 파일·학년도·고른 까닭, 화면·앞 답 파일 목록
+    let widen = null;   // [지난 학년도도 같이]·[학생 자료도 찾기] 로 다시 물을 때 한 번만
 
     const generalProvider = () => store.settings.ai_work_provider || store.settings.ai_provider || 'claude_cli';
     const hasActiveDoc = () => !!(helper?.docName && helper?.docText);
@@ -211,9 +178,10 @@ function build() {
 
     const bubble = (who, text, note) => {
         empty.hidden = true;
-        const body = el('div.dock-text', text);
+        const body = el('div.dock-text');
+        if (who === 'ai') setAnswer(body, text); else body.textContent = text ?? '';   // 0.6.171 AI 답은 마크다운을 글처럼
         const node = el(`div.dock-msg.${who}`, body, note ? el('div.dock-note', note) : null);
-        if (text) memory.grip(node, () => body.textContent);   // ⠿ 끌어서 🧠 에 놓기 · 누르면 [🧠 기억하기]
+        if (text) memory.grip(node, () => plainOf(body));   // ⠿ 끌어서 🧠 에 놓기 · 누르면 [🧠 기억하기]
         log.append(node);
         log.scrollTop = log.scrollHeight;
         return { node, body };
@@ -234,6 +202,7 @@ function build() {
         const m = bubble('ai', head);
         if (r.files.length) {
             m.node.append(el('ul.dock-files', r.files.map(f => fileRow(f, r.can_open))));
+            srcs.remember(r.files);
             m.node.append(el('div.dock-note', el('span', 'AI 없이 이 PC 의 색인·태그로 찾았어요 · '),
                 el('button.dock-copy', { type: 'button', onclick: () => showView('files') }, '파일 탐색기 열기')));
         }
@@ -320,7 +289,7 @@ function build() {
                 }
                 if (!pending.node.querySelector('.dock-fill')) pending.body.textContent = answer;
             } else {
-                pending.body.textContent = answer;
+                setAnswer(pending.body, answer);
                 const put = el('button.btn.small.primary', { type: 'button', onclick: () => {
                     if (h.insert(answer, h.key)) { put.disabled = true; put.textContent = '넣었음'; }
                 } }, '칸에 넣기');
@@ -366,6 +335,8 @@ function build() {
     const ask = async () => {
         const text = question.value.trim();
         if (!text || busy) return;
+        const wide = widen;
+        widen = null;
         if (chatFiles.loading()) { status.textContent = '첨부한 파일을 아직 읽는 중입니다. 잠시만 기다려 주세요.'; return; }
         const attachments = chatFiles.payload();
         const sendDoc = hasActiveDoc() && withDoc.checked;
@@ -376,7 +347,7 @@ function build() {
             await runTaskImpl({ me: text, note: `🧱 ${task.title} 함께 보냄`, run: history => task.ask(text, history) });
             return;
         }
-        if (!attachments.length && !sendDoc && !formMode) {
+        if (!attachments.length && !sendDoc && !formMode && !wide) {
             busy = true;
             let found = false;
             try { found = await tryAction(text) || await tryFind(text); } finally { busy = false; }
@@ -400,25 +371,28 @@ function build() {
             docBody ? `📝 ${helper.docName} 함께 보냄 (${docBody.length.toLocaleString()}자)` : '',
             shot ? `📄 ${shot.title || '지금 화면'} 함께 보냄 (${shot.text.length.toLocaleString()}자${shot.full > shot.text.length ? ', 앞부분만' : ''})` : '',
             attachments.length ? `📎 ${attachments.map(a => a.name).join(', ')}` : '',
-            withFolder.checked ? '📁 업무 폴더 참고' : '',
+            withFolder.checked ? `📁 업무 폴더 참고${wide?.all_years ? ' (지난 학년도 포함)' : ''}${wide?.personal ? ' (학생 자료 포함)' : ''}` : '',
             sharedConvs.length ? `🔗 관련 문서 대화 ${sharedConvs.length}개 참고` : ''].filter(Boolean).join(' · ');
         bubble('me', text, notes || null);
         question.value = '';
         const confirmed = !!store.settings.ai_external_ok;
-        const target = screen && helper?.label ? helper : null;   // 보낼 때의 칸 — 답 기다리는 동안 다른 칸으로 옮겨도 이 칸에 넣음 (리뷰 반영)
+        const target = screen && helper?.label ? helper : null;
+        const docHelper = docBody ? helper : null;   // 0.6.171 [📝 문서에 넣기] 는 보낼 때 문서로   // 보낼 때의 칸 — 답 기다리는 동안 다른 칸으로 옮겨도 이 칸에 넣음 (리뷰 반영)
         const pending = bubble('ai', '답을 만드는 중…');
         pending.node.classList.add('wait');
         busy = true;
         send.disabled = true;
         status.textContent = '';
         try {
+            let folderResult = null;
             let answer, model = '', sources = [], formFill = null, refList = [], remembered = [], extras = [];
             if (screen) {
                 // 앞 대화는 지금 메뉴 것만. 서버가 글자 예산에 맞춰 줄이고, 다른 메뉴 대화는 관계있을 때만 골라 붙임 (0.6.142)
                 const history = turns.filter(t => t.screen).slice(-12).map(({ q, a }) => ({ q, a }));
                 const r = await api.post('/api/ai/chat', { question: text, screen: combinedScreen, view: (docBody ? helper.docName : (shot ? shot.title : '')),
-                    history, folder: withFolder.checked, shared_convs: sharedConvs, attachments, form_mode: formMode,
-                    menu: menuScope.current().menu, conv });
+                    history, folder: withFolder.checked || !!wide, shared_convs: sharedConvs, attachments, form_mode: formMode,
+                    menu: menuScope.current().menu, conv, listed: srcs.listed(withScreen.checked), ...(wide || {}) });
+                folderResult = r;
                 answer = r.text;
                 model = r.model;
                 sources = r.sources || [];
@@ -438,7 +412,7 @@ function build() {
             turns.push({ q: text, a: answer, screen, provider: screen ? '' : g });
             saveTurn(text, answer, { screen, note: [model, notes].filter(Boolean).join(' · ') });
             pending.node.classList.remove('wait');
-            pending.body.textContent = answer;
+            setAnswer(pending.body, answer);
             if (formFill && formFill.items?.length) {
                 pending.node.append(chatForm.fillCard(formFill, {
                     scroll: () => { log.scrollTop = log.scrollHeight; },
@@ -451,15 +425,16 @@ function build() {
                 } }, `'${h.label}' 칸에 넣기`);
                 pending.node.append(el('div.hwp-row', put));
             }
+            if (docHelper) pending.node.append(docPutButton({ helper: docHelper, question: text, answer, scroll: () => { log.scrollTop = log.scrollHeight; } }) || '');
             pending.node.append(...[refs.chips(refList)].filter(Boolean), ...memory.answerNotes(0, remembered), ...extras);
-            if (sources.length) {
-                pending.node.append(el('div.dock-note', '📁 함께 읽은 업무 폴더 파일'),
-                    el('ul.dock-files', sources.map(f => fileRow(f, true))));
+            if (folderResult) {
+                pending.node.append(...srcs.nodes(folderResult, opts => { widen = opts; question.value = text; ask(); }));
+                srcs.remember(sources);
             }
             pending.node.append(el('div.dock-note',
                 el('span', model ? `${model} · ` : '', 'AI 답은 틀릴 수 있어요'),
                 el('button.dock-copy', { type: 'button', title: '답 복사', onclick: async e => {
-                    try { await navigator.clipboard.writeText(answer); e.target.textContent = '복사됨'; } catch { e.target.textContent = '복사 안 됨'; }
+                    try { await copyAnswer(answer); e.target.textContent = '복사됨'; } catch { e.target.textContent = '복사 안 됨'; }
                 } }, '복사')));
         } catch (e) {
             pending.node.classList.remove('wait');
@@ -478,6 +453,7 @@ function build() {
     });
 
     const showTurns = rows => {
+        srcs.reset();
         turns = [];   // 새 배열로 (앞 배열은 다른 메뉴 대화로 보관 중일 수 있음)
         clear(log, empty);
         empty.hidden = rows.length > 0;

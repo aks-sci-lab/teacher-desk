@@ -882,7 +882,7 @@ def list_outputs(out_dir, limit=20):
     d = Path(out_dir)
     if not d.is_dir():
         return []
-    files = [p for p in d.iterdir() if p.is_file() and p.suffix.lower() in (".docx", ".hwpx", ".hwp")]
+    files = [p for p in d.iterdir() if p.is_file() and p.suffix.lower() in (".docx", ".hwpx", ".hwp", ".xlsx")]
     files.sort(key=lambda p: p.stat().st_mtime, reverse=True)
     return [{"name": p.name, "size": p.stat().st_size,
              "at": datetime.fromtimestamp(p.stat().st_mtime).strftime("%Y-%m-%d %H:%M")} for p in files[:limit]]
@@ -916,7 +916,7 @@ def output_path(out_dir, name):
     if not name or "/" in name or "\\" in name or name.startswith("."):
         raise FolderDocError("파일 이름이 잘못되었습니다")
     p = Path(out_dir) / name
-    if not p.is_file() or p.suffix.lower() not in (".docx", ".hwpx", ".hwp"):
+    if not p.is_file() or p.suffix.lower() not in (".docx", ".hwpx", ".hwp", ".xlsx"):
         raise FolderDocError("파일이 없습니다")
     return p
 

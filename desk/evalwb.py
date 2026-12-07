@@ -18,15 +18,16 @@ from pathlib import Path
 
 from . import ai, studentai
 
-KINDS = ("info", "lines", "choice", "table", "sort", "photo", "draw", "ai", "submit")
+KINDS = ("info", "lines", "choice", "scale", "table", "sort", "photo", "draw", "ai", "submit")
 KIND_ALIAS = {"box": "draw"}
-ANSWER_KINDS = ("lines", "choice", "table", "sort", "photo", "draw", "ai")
+ANSWER_KINDS = ("lines", "choice", "scale", "table", "sort", "photo", "draw", "ai")
 ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,30}$")
 PLAN_CHARS = 12000          # 계획서 글은 앞에서 이만큼만 (CLI 업무자료 한도와 같음)
 SHEET_CHARS = 60000         # AI 에 보내는 지금 블록 JSON 한도
 MAX_SHEET = 900_000         # 저장 한도 (클라우드 문서 한도와 같음)
 LEVELS = ("상", "중", "하")
-EVAL_MODES = ("tablet", "paper")
+EVAL_MODES = ("tablet", "paper", "self")   # self = 학생 자기 평가서(0.6.167, 점수·채점 없음)
+SCALE_LEVELS = ("아주 그렇다", "그렇다", "아니다", "전혀 아니다")
 TABLET_ONLY = ("ai", "photo")   # 종이 활동지에서는 못 쓰는 블록
 SRC_EXTS = (".hwp", ".hwpx", ".docx", ".pdf", ".txt", ".md")
 MAX_SRC = 30 * 1024 * 1024
@@ -113,6 +114,10 @@ def clean_item(raw, used):
             keep = sorted({int(a) for a in ans if isinstance(a, (int, float)) and not isinstance(a, bool) and 0 <= a < len(it["opts"])})
             if keep:
                 it["ans"] = keep if it["multi"] else keep[:1]
+    elif kind == "scale":
+        it["rows"] = _strs(r.get("rows"), 120, 20) or ["문장 1"]
+        lv = _strs(r.get("lv"), 20, 7)
+        it["lv"] = lv if len(lv) >= 2 else list(SCALE_LEVELS)
     elif kind == "table":
         it["cols"] = _strs(r.get("cols"), 60, 8) or ["내용"]
         rows = r.get("rows")
@@ -254,9 +259,21 @@ def get_draft(db, did):
     return {**_row(r), "sheet": json.loads(r["sheet"])}
 
 
+def self_template(title):
+    """학생 자기 평가서 기본 틀(0.6.167): 안내 + 척도 5줄 + 글쓰기 3칸(마지막은 안 써도 됨). 채점 기준표 없음."""
+    return clean_sheet({"title": title, "mode": "self", "intro": "솔직하게 써 주세요. 점수에 들어가지 않아요.", "pages": [{"per": "", "acts": [
+        {"t": "1. 나를 돌아보기", "d": "", "items": [{"id": "s1", "kind": "scale", "ask": "나를 돌아보기", "rows": [
+            "이번 단원(활동)의 목표를 이해했다", "활동에 적극적으로 참여했다", "모둠 친구와 생각을 나누었다",
+            "AI 를 내 생각을 넓히는 데 썼다", "배운 것을 다른 상황에 쓸 수 있다"]}]},
+        {"t": "2. 가장 잘한 점", "d": "", "items": [{"id": "s2", "kind": "lines", "ask": "이번에 가장 잘한 점은 무엇인가요?", "n": 4, "min": 20, "max": 600}]},
+        {"t": "3. 아쉬운 점과 다음에 바꿀 점", "d": "", "items": [{"id": "s3", "kind": "lines", "ask": "아쉬운 점과 다음에 바꿀 점은?", "n": 4, "min": 20, "max": 600}]},
+        {"t": "4. 선생님께 하고 싶은 말", "d": "안 써도 돼요.", "items": [{"id": "s4", "kind": "lines", "ask": "선생님께 하고 싶은 말", "n": 3, "max": 400}]},
+    ]}]})
+
+
 def create_draft(db, title, sheet=None, mode=None, plan_name=""):
-    title = _s(title, 80) or "새 수행평가"
-    s = clean_sheet(sheet) if sheet else blank_sheet(title)
+    title = _s(title, 80) or ("자기 평가서" if mode == "self" else "새 수행평가")
+    s = clean_sheet(sheet) if sheet else self_template(title) if mode == "self" else blank_sheet(title)
     if mode is not None:
         s["mode"] = clean_mode(mode)
     s["title"] = s["title"] or title
@@ -317,6 +334,7 @@ def save_draft(db, did, title=None, sheet=None, plan_name=None):
 def delete_draft(db, did):
     get_draft(db, did)
     db.execute("DELETE FROM eval_draft WHERE id = ?", (did,))
+    db.execute("DELETE FROM eval_class WHERE draft_id = ?", (did,))   # 반 칩(0.6.170)
 
 
 def set_eval_id(db, did, eval_id):
@@ -337,6 +355,7 @@ SCHEMA = """[평가 JSON 모양]
 - info: 안내 글 {"text"}
 - lines: 서술 칸 {"ask", "n"(줄 수), "min", "max"(글자 수), "ex"(예시 문장), "el": [채점 요소 번호]}
 - choice: 선택형 {"ask", "opts": [보기], "multi": 여러 개 고르기면 true, "ans": [정답 보기 번호(0부터)], "el"}
+- scale: 척도 {"ask", "rows": [학생이 스스로 답할 문장], "lv": [단계 이름, 기본 아주 그렇다·그렇다·아니다·전혀 아니다]} (자기 평가용)
 - table: 표 채우기 {"ask", "cols": [열 이름], "rows": [행 이름], "el"}
 - sort: 분류 끌어 놓기 {"ask", "cards": [카드], "bins": [칸 이름], "el"}
 - photo: 사진 올리기 {"ask", "max"(장 수)}
@@ -359,6 +378,8 @@ MODE_NOTE = {
     "tablet": "[치르는 방식] 태블릿: 학생이 태블릿에서 답한다. 블록 9종 모두 쓸 수 있다.",
     "paper": ("[치르는 방식] 종이 활동지: 인쇄해서 손으로 쓰고 스캔해 채점한다. ai(AI 대화)·photo(사진) 블록은 쓰지 않는다. "
               "AI 대화 과제 대신 '질문 계획 쓰기' lines 칸을 쓰고, 그림은 draw 빈 칸으로 둔다. 서술 칸 줄 수(n)는 손글씨에 맞게 넉넉히."),
+    "self": ("[종류] 학생 자기 평가서: 점수·채점이 없는 돌아보기다. rubric 은 빈 목록 [], el 은 쓰지 않는다. "
+             "scale(척도) 블록과 짧은 lines(잘한 점·아쉬운 점·다음에 바꿀 점)로 짜고, ai·photo·sort 블록은 쓰지 않는다."),
 }
 ANSWER = ('답 모양: {"reply": "교사에게 할 말(쉬운 한국어, 5줄 이내, 검토면 ✅/⚠ 목록)", "sheet": 고친 평가 JSON 전체 또는 고칠 것이 없으면 null}')
 

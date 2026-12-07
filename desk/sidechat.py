@@ -26,6 +26,8 @@ TIMEOUT = 300
 FOLDER_FILES = 5        # 업무 폴더에서 붙일 파일 수 (LM Studio 기준, 0.6.38 3 → 5)
 FOLDER_CHARS = 2400     # 업무 폴더 글 전체 (색인에 읽어 둔 글에서 관계있는 줄만, 파일을 새로 열지 않음)
 FOLDER_MIN = 0.5        # 맨 위 파일 점수의 절반은 넘어야 함 (관계 적은 파일은 빼기)
+TABLE_CHARS = 4000      # 0.6.176 시수표·시간표는 표 전체 (LM Studio 기준)
+LISTED_CHARS = 2500     # 0.6.176 지금 화면·앞 답의 파일 목록
 SHARED_CHARS = 1500     # 태그가 겹치는 문서에서 공유해 온 대화 참고량 (LM Studio 기준)
 ATTACH_CHARS = 6000     # 채팅창 첨부 파일 참고량 (LM Studio 기준)
 ATTACH_MAX_FILES = 5
@@ -37,7 +39,7 @@ ATTACH_KIND = {
 ATTACH_IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp"}
 # CLI(Claude Code·Gemini·Codex)는 긴 글도 빨리 읽으므로 더 많이. 그래도 상한을 둬 이용 한도·시간을 아낌
 CLI_LIMITS = {"screen": 12000, "turns": 10, "turn_chars": 1200, "files": 8,
-              "folder_chars": 6000, "shared_chars": 3500, "attach_chars": 16000,
+              "folder_chars": 6000, "table_chars": 14000, "shared_chars": 3500, "attach_chars": 16000,
               "history_chars": 7000, "cross_chars": 3000, "memory_chars": chatmem.BUDGET_CLI,
               "summary_chars": chatsum.SUM_CLI, "news_chars": chatsum.NEWS_CLI, "relay_chars": 2000}
 HISTORY_CHARS = 2400    # 0.6.142 앞 대화 전체 글자 예산 (LM Studio 기준, chatctx.compact_history)
@@ -55,7 +57,8 @@ def limits(config):
     return {"screen": MAX_SCREEN, "turns": MAX_TURNS, "turn_chars": MAX_TURN_CHARS, "files": FOLDER_FILES,
             "folder_chars": FOLDER_CHARS, "shared_chars": SHARED_CHARS, "attach_chars": ATTACH_CHARS,
             "history_chars": HISTORY_CHARS, "cross_chars": CROSS_CHARS, "memory_chars": chatmem.BUDGET_LOCAL,
-            "summary_chars": chatsum.SUM_LOCAL, "news_chars": chatsum.NEWS_LOCAL, "relay_chars": 800}
+            "summary_chars": chatsum.SUM_LOCAL, "news_chars": chatsum.NEWS_LOCAL, "relay_chars": 800,
+            "table_chars": TABLE_CHARS}
 
 SYSTEM_CHAT = (
     "너는 한국 중·고등학교 담임 교사의 업무 비서다. 교사가 업무 앱의 한 화면을 보면서 묻는다. "
@@ -197,24 +200,23 @@ def attach_context(attachments, question="", budget=ATTACH_CHARS):
     return "\n\n".join(blocks)
 
 
-def folder_context(db, question, folder=None, files=FOLDER_FILES, budget=FOLDER_CHARS):
+def folder_context(db, question, folder=None, files=FOLDER_FILES, budget=FOLDER_CHARS, table_budget=TABLE_CHARS,
+                   this_year=None, all_years=False, personal=False, names=(), found=None):
     """업무 폴더 색인에서 질문과 관계있는 파일 → (붙일 글, [경로]). 색인이 없거나 맞는 파일이 없으면 ('', []).
-    folder: 지금 설정의 업무 폴더. 비었거나 색인이 다른(바꾸기 전) 폴더 것이면 보내지 않음."""
-    from . import folderdoc
-    if not folder:
-        return "", []
-    folderdoc.ensure_schema(db)
-    if db.one("SELECT 1 FROM folder_files WHERE folder != ? LIMIT 1", (folderdoc.index_key(folder),)):
-        return "", []
+    folder: 지금 설정의 업무 폴더. 비었거나 색인이 다른(바꾸기 전) 폴더 것이면 보내지 않음.
+    0.6.176 올해 학년도만·학생 개인 자료 빼기·시수표/시간표는 표 전체 (foldersearch.gather). found 에 화면용 결과를 채움."""
+    from . import foldersearch
     try:
-        found = folderdoc.search(db, question, limit=files)
-    except Exception:  # 색인이 아직 없어도 채팅은 그대로
+        r = foldersearch.gather(db, question, folder, files, budget, table_budget, this_year=this_year,
+                                all_years=all_years, personal=personal, names=names)
+    except Exception:   # 색인이 아직 없어도 채팅은 그대로
         return "", []
-    paths = [f["path"] for f in found if f["score"] >= FOLDER_MIN]
-    if not paths:
-        return "", []
-    # 리뷰 반영: 문서 작성의 상한(COMPACT_MAX)에 막혀 채팅에서 늘린 참고량이 그대로였음 → 채팅은 정한 만큼
-    return folderdoc.compact_materials(db, paths, question, budget=budget, cap=budget), paths
+    if found is not None:
+        found.update(r)
+    head = foldersearch.prompt_block(r)
+    if not r["text"]:
+        return (f"(맞는 파일 없음)\n{head}" if head else ""), []
+    return (head + "\n\n" if head else "") + r["text"], r["paths"]
 
 
 def shared_context(db, convs, budget=SHARED_CHARS):
@@ -256,7 +258,7 @@ def shared_context(db, convs, budget=SHARED_CHARS):
 
 
 def build_prompt(question, screen="", view="", history=(), today=None, folder="", lim=None, shared="", attached="", form_meta=None,
-                 cross="", memory="", summary=None, news="", relay=""):
+                 cross="", memory="", summary=None, news="", relay="", listed=""):
     today = today or date.today()
     lim = lim or {"screen": MAX_SCREEN, "turns": MAX_TURNS, "turn_chars": MAX_TURN_CHARS,
                   "folder_chars": FOLDER_CHARS, "shared_chars": SHARED_CHARS, "attach_chars": ATTACH_CHARS}
@@ -282,9 +284,12 @@ def build_prompt(question, screen="", view="", history=(), today=None, folder=""
                      + _clip(cross, lim.get("cross_chars", CROSS_CHARS) + 100))
     if news:   # 0.6.154 전체 대화: 메뉴마다 최근 대화 한두 줄 (chatsum.news_context)
         parts.append("[메뉴별 소식 — 최근 7일 메뉴마다 나눈 대화. 메뉴를 넘나드는 질문에 쓸 것]\n" + _clip(news, lim.get("news_chars", 1200) + 100))
+    if listed:   # 0.6.176 지금 화면·바로 앞 답에 있던 파일 목록 ('이 목록 기준이 뭐야?')
+        parts.append("[지금 화면·바로 앞 답에 있던 파일 목록 — 목록·기준을 물으면 이것으로 답할 것]\n" + _clip(listed, LISTED_CHARS))
     if folder:
-        parts.append("[업무 폴더에서 찾은 관련 파일 — 질문과 관계없으면 쓰지 말 것. 이 자료를 쓰면 답 끝에 '참고: 파일 이름']\n"
-                     + _clip(folder, lim["folder_chars"] + 200))
+        parts.append("[업무 폴더에서 찾은 관련 파일 — 질문과 관계없으면 쓰지 말 것. 실제로 쓴 파일만 답 끝에 '참고: 파일 이름'"
+                     "(쓰지 않았으면 '참고' 줄을 쓰지 말 것)]\n"
+                     + _clip(folder, lim["folder_chars"] + lim.get("table_chars", TABLE_CHARS) + 600))
     # 0.6.142 앞 대화는 글자 예산 안에서 (최근 두 번은 넉넉히, 그 앞은 첫 문장만, 넘치면 오래된 것부터 뺌)
     hist_budget, _ = chatctx.budgets(lim, len(screen), len(attached or ""))
     if summary:   # 0.6.154 넘친 앞 대화를 AI 가 줄여 둔 것 (chatsum.fold)
@@ -297,7 +302,7 @@ def build_prompt(question, screen="", view="", history=(), today=None, folder=""
 
 
 def ask(db, config, question, screen="", view="", history=(), today=None, use_folder=False, shared_convs=(), attachments=(), form_meta=None,
-        menu=None, conv="", info=None):
+        menu=None, conv="", info=None, listed=(), all_years=False, personal=False):
     """menu 를 주면(0.6.142, ''=일반 대화) 다른 메뉴 대화 중 관계있는 것을 골라 붙이고 info["cross"] 에 무엇을 붙였는지 적음.
     0.6.147 기억: 관계있는 기억을 붙이고(info["memory"] = 개수), 대화 저장이 켜져 있으면 답 끝 [기억할 것] 을 저절로 저장(info["remembered"]).
     화면 글(과 첨부 파일·업무 폴더 관련 파일·공유한 관련 문서 대화·채울 양식)을 곁들인 질문 → (답 글, 쓴 모델 이름, 참고한 파일 경로)."""
@@ -311,8 +316,14 @@ def ask(db, config, question, screen="", view="", history=(), today=None, use_fo
         ai.check_local(base)
     names = [s["name"] for s in db.students()]
     lim = limits(config)
-    folder, paths = (folder_context(db, question, config["folderdoc_folder"], lim["files"], lim["folder_chars"])
+    found = {}
+    from . import folderdoc, foldersearch
+    this_year = folderdoc.school_year(datetime(today.year, today.month, today.day).timestamp()) if today else None
+    folder, paths = (folder_context(db, question, config["folderdoc_folder"], lim["files"], lim["folder_chars"],
+                                    lim.get("table_chars", TABLE_CHARS), this_year=this_year, all_years=all_years,
+                                    personal=personal, names=names, found=found)
                      if use_folder else ("", []))
+    listed_text = foldersearch.listed_context(db, listed, names, this_year) if listed else ""
     shared = shared_context(db, shared_convs, lim.get("shared_chars", SHARED_CHARS)) if shared_convs else ""
     attached = attach_context(attachments, question, lim.get("attach_chars", ATTACH_CHARS)) if attachments else ""
     cross, used, summary, news, n_news, relay, n_relay = "", [], None, "", 0, "", 0
@@ -342,11 +353,18 @@ def ask(db, config, question, screen="", view="", history=(), today=None, use_fo
         if summary:
             info["summary"] = chatsum.brief(summary)
     prompt = ai.mask_names(build_prompt(question, screen, view, history, today, folder, lim, shared=shared, attached=attached,
-                                        form_meta=form_meta, cross=cross, memory=memory, summary=summary, news=news, relay=relay), names)
+                                        form_meta=form_meta, cross=cross, memory=memory, summary=summary, news=news, relay=relay,
+                                        listed=listed_text), names)
     model = ai.pick_model(config)
     text = ai.ask(base, model, prompt, timeout=TIMEOUT, system=SYSTEM_CHAT + (chatmem.GUIDE if auto else ""),
                   max_tokens=1600 if form_meta else 1200, db=db)
     text, facts = chatmem.split_answer(ai.unmask_names(text, names))
+    if info is not None and use_folder:   # 0.6.176 답에 쓴 파일만 추천 · 파일별 학년도·고른 까닭·일치 부분 · 뺀 것
+        used_paths = foldersearch.cited(text, paths)
+        by = {f["path"]: f for f in found.get("files", [])}
+        info["folder"] = {"files": [by[p] for p in used_paths if p in by], "read": len(paths),
+                          "notes": found.get("notes", []), "excluded": found.get("excluded", {}),
+                          "year": found.get("year"), "missing": found.get("missing", "")}
     if auto and facts:
         try:
             saved = chatmem.save_auto(db, facts, menu or "", conv, names)

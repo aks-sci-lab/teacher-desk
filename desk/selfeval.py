@@ -1,0 +1,143 @@
+"""한 평가를 여러 반에(반 칩)·학생 자기 평가서 모아 보기·AI 요약 (0.6.170, 선생님 2026-12-07 '한 서식에 반 칩으로').
+
+- 반 = 클라우드 평가 하나(eval_id). 문항은 작업대의 평가 하나를 같이 쓰고, 명렬·인증코드·열기·답은 반마다 따로.
+  eval_draft.eval_id 는 '지금 고른 반'이라 ③ 열기·④ 자리표·답 받아 오기는 그대로 그 반에 대해 돎.
+- 모아 보기: 받아 온 답(eval_answer)을 학생마다 문항별 값으로. 척도 평균·분포는 화면이 셈.
+- AI 요약: 학생 이름은 보내지 않고 번호만(`3번`). 데스크 AI 설정 하나(ai.ask, 외부면 privacy 가 한 번 더 가림).
+"""
+
+import json
+import threading
+
+from . import ai
+
+ANSWER_KINDS = ("lines", "choice", "scale", "table", "sort", "photo", "draw", "ai")
+SUM_CHARS = 30000          # AI 에 보내는 답 글 한도
+_LOCK = threading.Lock()
+
+
+class SelfEvalError(Exception):
+    pass
+
+
+# ---------------------------------------------------------------- 반 칩
+def classes(db, draft_id, cur_eval_id=None):
+    """[{eval_id, name, status, seats, entered, submitted, current}] — 만든 순서. 반 이름 없이 올린 옛 평가도 한 칸으로."""
+    rows = [dict(r) for r in db.query("SELECT eval_id, name FROM eval_class WHERE draft_id = ? ORDER BY rowid", (draft_id,))]
+    if cur_eval_id and not any(r["eval_id"] == cur_eval_id for r in rows):
+        rows.insert(0, {"eval_id": cur_eval_id, "name": ""})
+    out = []
+    for r in rows:
+        c = db.one("SELECT status FROM eval_cloud WHERE eval_id = ?", (r["eval_id"],))
+        if not c or c["status"] == "deleted":
+            continue
+        n = db.one("SELECT COUNT(*) AS n, SUM(uid IS NOT NULL AND uid != '') AS e, SUM(status = 'submitted') AS s "
+                   "FROM eval_seat WHERE eval_id = ?", (r["eval_id"],))
+        out.append({"eval_id": r["eval_id"], "name": r["name"], "status": c["status"], "seats": n["n"] or 0,
+                    "entered": n["e"] or 0, "submitted": n["s"] or 0, "current": r["eval_id"] == cur_eval_id})
+    return out
+
+
+def add_class(db, draft_id, eval_id, name):
+    db.execute("INSERT INTO eval_class (draft_id, eval_id, name) VALUES (?,?,?) "
+               "ON CONFLICT(draft_id, eval_id) DO UPDATE SET name = excluded.name", (draft_id, eval_id, name))   # 순서(rowid)는 그대로
+
+
+def recorded(db, draft_id, eval_id):
+    return db.one("SELECT 1 FROM eval_class WHERE draft_id = ? AND eval_id = ?", (draft_id, eval_id)) is not None
+
+
+# ---------------------------------------------------------------- 모아 보기
+def _items(sheet):
+    return [it for p in sheet.get("pages", []) for a in p.get("acts", []) for it in a.get("items", [])
+            if it.get("kind") in ANSWER_KINDS and not (it.get("kind") == "ai" and it.get("off"))]
+
+
+def view(db, eval_id):
+    """{items:[{id, kind, ask, rows?, lv?, opts?}], students:[{serial, label, code, status, answers:{id: 값}}], pulled_at}"""
+    row = db.one("SELECT sheet, pulled_at FROM eval_cloud WHERE eval_id = ?", (eval_id,))
+    if not row:
+        raise SelfEvalError("아직 올리지 않은 반이에요.")
+    try:
+        sheet = json.loads(row["sheet"] or "{}")
+    except ValueError:
+        sheet = {}
+    items = []
+    for it in _items(sheet):
+        o = {"id": it["id"], "kind": it["kind"], "ask": it.get("ask") or ""}
+        for k in ("rows", "lv", "opts"):
+            if k in it:
+                o[k] = it[k]
+        items.append(o)
+    ids = {it["id"] for it in items}
+    ans = {}
+    for a in db.query("SELECT code, item, t FROM eval_answer WHERE eval_id = ?", (eval_id,)):
+        if a["item"] not in ids:
+            continue
+        try:
+            ans.setdefault(a["code"], {})[a["item"]] = json.loads(a["t"])
+        except (TypeError, ValueError):
+            pass
+    students = [{"serial": s["serial"], "label": s["label"] or "", "code": s["code"], "status": s["status"] or "new",
+                 "answers": ans.get(s["code"], {})}
+                for s in db.query("SELECT code, label, serial, status FROM eval_seat WHERE eval_id = ? "
+                                  "ORDER BY serial IS NULL, serial, rowid", (eval_id,))]
+    return {"items": items, "students": students, "pulled_at": row["pulled_at"] or ""}
+
+
+def _answer_line(it, v):
+    k = it["kind"]
+    if k == "scale" and isinstance(v, list):
+        lv, rows = it.get("lv") or [], it.get("rows") or []
+        return " / ".join(f"{rows[r] if r < len(rows) else r + 1}: {lv[i]}" for r, i in enumerate(v)
+                          if isinstance(i, int) and 0 <= i < len(lv))
+    if k == "lines":
+        return str(v or "").strip()
+    if k == "choice" and isinstance(v, list):
+        opts = it.get("opts") or []
+        return ", ".join(opts[i] for i in v if isinstance(i, int) and 0 <= i < len(opts))
+    if k == "table" and isinstance(v, list):
+        return " / ".join(" | ".join(str(c) for c in r) for r in v if isinstance(r, list) and any(str(c).strip() for c in r))
+    return ""
+
+
+def summary_prompt(title, class_name, data):
+    """학생 이름 없이 번호만 — '3번: …'"""
+    parts = []
+    n = 0
+    for i, s in enumerate(data["students"]):
+        lines = []
+        for it in data["items"]:
+            t = _answer_line(it, s["answers"].get(it["id"]))
+            if t:
+                lines.append(f"- {it['ask'] or it['id']}: {t}")
+        if not lines:
+            continue
+        n += 1
+        parts.append(f"[{s['serial'] or i + 1}번]\n" + "\n".join(lines))
+    if not n:
+        raise SelfEvalError("받아 온 답이 없어요. 먼저 [⬇ 답 받아 오기]를 눌러 주세요.")
+    body = "\n\n".join(parts)[:SUM_CHARS]
+    return n, (f"[할 일] 아래는 '{title}' 학생 자기 평가서{f' ({class_name})' if class_name else ''}에 학생 {n}명이 쓴 답이다. "
+               "교사가 이 반을 한눈에 보도록 쉬운 한국어로 요약해 줘. 다음 네 묶음, 각 2~4줄:\n"
+               "1) 잘한 점(많이 나온 것과 몇 명인지)\n2) 어려워한 점·아쉬운 점\n3) 척도 문항에서 눈에 띄는 것(낮게 답한 문장)\n"
+               "4) 살펴볼 학생(번호로만, 척도가 모두 낮거나 도움을 청한 글)\n"
+               "학생 글에 없는 것은 지어내지 말고, 학생은 '3번'처럼 번호로만 부른다.\n\n" + body)
+
+
+def summarize(db, config, title, class_name, data):
+    if not config["ai_enabled"]:
+        raise SelfEvalError("AI 가 꺼져 있어요. ⚙ 설정 → AI 에서 'AI 쓰기'를 켜 주세요.")
+    n, prompt = summary_prompt(title, class_name, data)
+    if not _LOCK.acquire(blocking=False):
+        raise SelfEvalError("앞의 요약을 아직 만드는 중이에요. 끝나면 다시 해 주세요.")
+    try:
+        if ai.work_provider(config) == "local":
+            ai.check_local(config["ai_base"])
+        model = ai.pick_model(config)
+        text = ai.ask(config["ai_base"], model, prompt, timeout=600, max_tokens=2000, db=db)
+    except ai.AIError as e:
+        raise SelfEvalError(str(e)) from e
+    finally:
+        _LOCK.release()
+    return {"reply": (text or "").strip(), "model": ai.model_label(model), "students": n}

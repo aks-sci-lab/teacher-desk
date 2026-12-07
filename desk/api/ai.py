@@ -245,7 +245,12 @@ def ai_chat(app, q, body):
             form_meta = meta
     need(_AI_CHAT_LOCK.acquire(blocking=False), "앞의 AI 답을 아직 만드는 중입니다. 끝나면 다시 보내 주세요.", 409)
     try:
-        kw = {"use_folder": body.get("folder") is True}
+        kw = {"use_folder": body.get("folder") is True,
+              "all_years": body.get("all_years") is True, "personal": body.get("personal") is True}
+        raw_listed = body.get("listed") if isinstance(body.get("listed"), list) else []   # 0.6.176 화면·앞 답의 파일 목록
+        listed = [x for x in raw_listed[:60] if isinstance(x, (str, dict))]
+        if listed:
+            kw["listed"] = listed
         if shared_convs:
             kw["shared_convs"] = shared_convs
         if attachments:
@@ -256,8 +261,8 @@ def ai_chat(app, q, body):
         menu = _menu_param(body.get("menu"))
         if menu is not None:   # 0.6.142 메뉴별 대화: 다른 메뉴 대화 중 관계있는 것만 골라 붙임
             conv = body.get("conv") if isinstance(body.get("conv"), str) else ""
-            kw.update(menu=menu, conv=conv if re.fullmatch(r"[A-Za-z0-9_-]{0,40}", conv) else "", info=info)
-        text, model, paths = sidechat.ask(app.db, app.config, question, screen, view, history, **kw)
+            kw.update(menu=menu, conv=conv if re.fullmatch(r"[A-Za-z0-9_-]{0,40}", conv) else "")
+        text, model, paths = sidechat.ask(app.db, app.config, question, screen, view, history, info=info, **kw)
     except ai.AIError as e:
         raise ApiError(400, str(e)) from e
     finally:
@@ -266,7 +271,16 @@ def ai_chat(app, q, body):
     form_fill = None
     if form_meta:
         text, form_fill = sidechat.extract_form_fill(text, form_meta)
-    out = {"text": text, "model": model, "sources": filetags.brief_sources(app.db, paths)}
+    fold = info.get("folder")
+    if fold is not None:   # 0.6.176 답에 쓴 파일만 + 파일마다 학년도·고른 까닭·일치 부분
+        view = {f["path"]: f for f in fold["files"]}
+        sources = [dict(b, **{k: view[b["path"]][k] for k in ("year", "year_from", "why", "match", "table")})
+                   for b in filetags.brief_sources(app.db, list(view))]
+    else:
+        sources = filetags.brief_sources(app.db, paths)
+    out = {"text": text, "model": model, "sources": sources}
+    if fold is not None:
+        out["folder"] = {k: fold[k] for k in ("read", "notes", "year", "excluded", "missing")}
     if info.get("cross"):
         out["cross"] = info["cross"]
     if info.get("memory"):   # 0.6.147 관계있는 기억 몇 개를 같이 보냈는지 · AI 가 저절로 남긴 기억
@@ -409,7 +423,8 @@ def cool_send(app, q, body):
     person, got = _cool_picks().take(token, body.get("person"))
     need(person, "받는 사람 확인이 오래되었거나 이미 보냈습니다. [받는 사람 찾기]를 다시 눌러 주세요.", 409)
     try:
-        sent = coolsend.send(person, title, text, log=app.db.log, via="AI 채팅창")
+        from .messenger import _a11y_retry
+        sent = _a11y_retry(app, lambda: coolsend.send(person, title, text, log=app.db.log, via="AI 채팅창"))
     except (coolsend.Locked, coolsend.Away, coolsend.Busy) as e:   # 아무것도 누르지 않았음 → 다시 누를 수 있게
         _cool_picks().give_back(token, got)
         raise ApiError(409, f"{e} (아무것도 보내지 않았습니다. 잠시 뒤 다시 눌러 주세요.)") from e

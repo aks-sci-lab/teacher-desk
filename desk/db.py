@@ -292,6 +292,14 @@ CREATE TABLE IF NOT EXISTS eval_answer (
     PRIMARY KEY (eval_id, code, item)
 );
 
+-- 0.6.170 한 평가를 여러 반에(반 칩): 반마다 클라우드 평가(eval_id)가 하나씩. eval_draft.eval_id 는 지금 고른 반
+CREATE TABLE IF NOT EXISTS eval_class (
+    draft_id INTEGER NOT NULL,
+    eval_id TEXT NOT NULL,
+    name TEXT NOT NULL,               -- 반 이름(예: 1학년 3반)
+    PRIMARY KEY (draft_id, eval_id)
+);
+
 CREATE TABLE IF NOT EXISTS eval_question (
     eval_id TEXT NOT NULL,
     code TEXT NOT NULL,

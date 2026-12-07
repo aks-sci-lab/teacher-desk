@@ -1,0 +1,341 @@
+/* 엑셀(.xlsx) 편집기 — tokens.css 기준값만 사용 */
+.xlsx-wrap {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    min-height: 0;
+    background: var(--bg);
+    color: var(--ink);
+}
+
+.xlsx-bar {
+    display: flex;
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: var(--sp-1);
+    padding: var(--sp-2) var(--sp-3);
+    background: var(--surface);
+    border-bottom: 1px solid var(--line);
+    overflow-x: auto;
+    flex: none;
+}
+
+.xlsx-bar button {
+    flex: none;
+    white-space: nowrap;
+}
+
+.xlsx-badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: var(--sp-1) var(--sp-2);
+    border-radius: var(--r-sm);
+    background: var(--ok-soft);
+    color: var(--ok);
+    font-size: var(--t-sm);
+    font-weight: 700;
+    flex: none;
+}
+
+.xlsx-title {
+    min-width: 110px;
+    max-width: 200px;
+    height: var(--btn-h-sm);
+    padding: 0 var(--sp-2);
+    border: 1px solid var(--line);
+    border-radius: var(--r-sm);
+    background: var(--surface-2);
+    color: var(--ink);
+    font: inherit;
+    font-size: var(--t-md);
+    font-weight: 700;
+    flex: 0 1 170px;
+}
+
+.xlsx-title:focus {
+    outline: none;
+    border-color: var(--accent);
+    background: var(--surface);
+}
+
+.xlsx-title[readonly] {
+    border-color: transparent;
+    background: transparent;
+    cursor: default;
+}
+
+.xlsx-state {
+    font-size: var(--t-sm);
+    color: var(--muted);
+    white-space: nowrap;
+    flex: none;
+}
+
+.xlsx-state.dirty {
+    color: var(--warn);
+    font-weight: 600;
+}
+
+.xlsx-note {
+    font-size: var(--t-sm);
+    color: var(--muted);
+    background: var(--surface-2);
+    border: 1px solid var(--line);
+    border-radius: var(--r-sm);
+    padding: 2px var(--sp-2);
+    white-space: nowrap;
+    flex: none;
+}
+
+.xlsx-sep {
+    width: 1px;
+    height: 20px;
+    background: var(--line);
+    margin: 0 var(--sp-1);
+    flex: none;
+}
+
+.xlsx-grow {
+    flex: 1;
+    min-width: var(--sp-2);
+}
+
+.xlsx-banner {
+    padding: var(--sp-1) var(--sp-3);
+    background: var(--warn-soft);
+    color: var(--warn);
+    font-size: var(--t-sm);
+    font-weight: 600;
+    border-bottom: 1px solid var(--line);
+    flex: none;
+}
+
+.xlsx-fx {
+    display: flex;
+    align-items: center;
+    gap: var(--sp-2);
+    padding: var(--sp-2) var(--sp-3);
+    background: var(--surface-2);
+    border-bottom: 1px solid var(--line);
+    flex: none;
+}
+
+.xlsx-ref {
+    min-width: 56px;
+    height: var(--btn-h-sm);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border: 1px solid var(--line);
+    border-radius: var(--r-sm);
+    background: var(--surface);
+    color: var(--ink);
+    font-size: var(--t-sm);
+    font-weight: 700;
+}
+
+.xlsx-fx-lbl {
+    font-size: var(--t-sm);
+    font-weight: 700;
+    color: var(--muted);
+}
+
+.xlsx-fx-inp {
+    flex: 1;
+    min-width: 0;
+    height: var(--btn-h-sm);
+    padding: 0 var(--sp-2);
+    border: 1px solid var(--line);
+    border-radius: var(--r-sm);
+    background: var(--surface);
+    color: var(--ink);
+    font: inherit;
+    font-size: var(--t-md);
+}
+
+.xlsx-fx-inp:focus {
+    outline: none;
+    border-color: var(--accent);
+}
+
+.xlsx-grid-wrap {
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
+    background: var(--surface);
+}
+
+.xlsx-grid-wrap:focus {
+    outline: none;
+}
+
+.xlsx-tbl {
+    border-collapse: collapse;
+    table-layout: fixed;
+    width: max-content;
+    min-width: 100%;
+    font-size: var(--t-sm);
+}
+
+.xlsx-tbl th,
+.xlsx-tbl td {
+    border: 1px solid var(--line);
+    padding: 0;
+    height: 30px;
+    box-sizing: border-box;
+}
+
+.xlsx-tbl thead th {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    background: var(--surface-2);
+    color: var(--muted);
+    font-weight: 700;
+    text-align: center;
+    width: 112px;
+    user-select: none;
+}
+
+.xlsx-col-rz {
+    position: absolute;
+    top: 0;
+    right: -3px;
+    width: 6px;
+    height: 100%;
+    cursor: col-resize;
+    z-index: 3;
+}
+
+.xlsx-col-rz:hover {
+    background: var(--accent);
+}
+
+.xlsx-tbl th.xlsx-rn,
+.xlsx-tbl thead th.xlsx-corner {
+    position: sticky;
+    left: 0;
+    z-index: 3;
+    width: 44px;
+    min-width: 44px;
+    background: var(--surface-2);
+    color: var(--muted);
+    font-weight: 600;
+    text-align: center;
+    user-select: none;
+}
+
+.xlsx-tbl thead th.xlsx-corner {
+    z-index: 4;
+}
+
+.xlsx-tbl th.on {
+    background: var(--accent-soft);
+    color: var(--accent);
+}
+
+.xlsx-cell {
+    position: relative;
+    background: var(--surface);
+    cursor: cell;
+    vertical-align: middle;
+}
+
+.xlsx-cell-txt {
+    display: block;
+    width: 100%;
+    padding: var(--sp-1) var(--sp-2);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    color: var(--ink);
+    font-size: var(--t-sm);
+    line-height: 1.4;
+}
+
+.xlsx-cell.num .xlsx-cell-txt {
+    text-align: right;
+}
+
+.xlsx-cell.al-center .xlsx-cell-txt {
+    text-align: center;
+}
+
+.xlsx-cell.al-right .xlsx-cell-txt {
+    text-align: right;
+}
+
+.xlsx-cell.bold .xlsx-cell-txt {
+    font-weight: 700;
+}
+
+.xlsx-cell.locked {
+    background: var(--surface-2);
+    cursor: not-allowed;
+}
+
+.xlsx-cell.sel {
+    outline: 2px solid var(--accent);
+    outline-offset: -2px;
+    background: var(--accent-soft);
+}
+
+.xlsx-cell-inp {
+    width: 100%;
+    height: 100%;
+    border: 0;
+    padding: var(--sp-1) var(--sp-2);
+    margin: 0;
+    background: var(--surface);
+    color: var(--ink);
+    font: inherit;
+    font-size: var(--t-sm);
+    outline: none;
+}
+
+.xlsx-sheets {
+    display: flex;
+    align-items: center;
+    gap: var(--sp-1);
+    padding: var(--sp-2) var(--sp-3);
+    background: var(--surface-2);
+    border-top: 1px solid var(--line);
+    overflow-x: auto;
+    flex: none;
+}
+
+.xlsx-shtab {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--sp-1);
+    height: var(--btn-h-sm);
+    padding: 0 var(--sp-3);
+    border: 1px solid var(--line);
+    border-radius: var(--r-sm);
+    background: var(--surface);
+    color: var(--muted);
+    font: inherit;
+    font-size: var(--t-sm);
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.xlsx-shtab.on {
+    border-color: var(--accent);
+    background: var(--accent-soft);
+    color: var(--accent);
+}
+
+.xlsx-shtab-x {
+    border: 0;
+    background: none;
+    color: var(--muted);
+    cursor: pointer;
+    padding: 0 var(--sp-1);
+    font-size: var(--t-sm);
+}
+
+.xlsx-shtab-x:hover {
+    color: var(--danger);
+}
