@@ -14,7 +14,7 @@ function fit(area) { area.style.height = 'auto'; area.style.height = `${Math.min
 export function docPutButton({ helper, question, answer, scroll }) {
     if (!helper?.cells || !helper?.putMany) return null;
     const box = el('div.dock-put');
-    const btn = el('button.btn.small.primary', { type: 'button', title: `AI 가 이 답을 '${helper.docName}' 의 알맞은 칸에 나눠 넣을 곳을 골라 미리 보여 줘요` }, '📝 문서에 넣기');
+    const btn = el('button.btn.small.primary', { type: 'button', title: `AI 가 이 답을 '${helper.docName}' 의 알맞은 칸에 나눠 넣을 곳을 골라 미리 보여 줘요` }, '📝 여러 칸에 나눠 넣기');
     btn.onclick = () => plan(helper, { question, answer, box, btn, scroll });
     box.append(el('div.hwp-row', btn));
     return box;
