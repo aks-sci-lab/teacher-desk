@@ -115,8 +115,8 @@ class WinAttachUI(WinUI):
         except Exception:
             return ""
 
-    def rows(self, manager):
-        return winui.list_rows(winui.item(manager, self.ids["list"]), columns=4, limit=ROW_LIMIT)
+    def rows(self, manager, stop=None, limit=ROW_LIMIT):
+        return winui.list_rows(winui.item(manager, self.ids["list"]), columns=4, limit=limit, stop=stop)
 
     def select_row(self, manager, i):
         """그 줄 자리에 클릭 신호 → 골라졌는지 확인."""
@@ -251,19 +251,51 @@ def _put_back(moved, renamed, today=None):
             pass
 
 
-def inbox_rows(ui, main):
+OLDER_THAN = timedelta(days=1, minutes=5)   # 찾는 쪽지보다 이만큼 오래된 줄이 나오면 그만 읽음 (match_rows 3단계가 24시간)
+
+
+def older_stop(received_at):
+    """관리함은 최근 쪽지가 맨 위 → 받은 시각보다 하루 넘게 오래된 줄에서 읽기를 멈추는 판정 (0.6.167 보내기 빠르게).
+    시각을 모르면 None (끝까지 읽음)."""
+    try:
+        when = datetime.strptime((received_at or "")[:19], "%Y-%m-%d %H:%M:%S")
+    except (TypeError, ValueError):
+        return None
+
+    last, prev = [None, True], [None]   # 앞 줄 시각, 지금까지 최근 것부터 내려오는지 (선생님이 다른 칸으로 정렬해 두었으면 끝까지 읽음)
+
+    def stop(row):
+        at = coolmsg.parse_when(row[2]) if len(row) > 2 else None
+        if not at:
+            return False
+        first, last[0] = last[0] is None, at
+        if not first and at > prev[0]:
+            last[1] = False
+        prev[0] = at
+        return not first and last[1] and at < when - OLDER_THAN   # 첫 줄에서는 멈추지 않음 (위아래 순서를 아직 모름)
+    return stop
+
+
+def _rows(ui, manager, **kw):
+    try:
+        return ui.rows(manager, **kw)
+    except TypeError:   # 시험용 가짜 등 옛 모양
+        return ui.rows(manager)
+
+
+def inbox_rows(ui, main, make_stop=None):
     """메시지관리함 받은메시지 (관리함, 줄들). 목록이 비어 있으면(예전에 억지로 띄운 빈 창이 남아 있을 때 등) 닫고
     쿨메신저가 새로 열게 한 번 더 (0.6.40). 0.6.115: [회신]·쪽지 띄우기도 같은 길 (8차 점검에서 미리 열려 있던 관리함이 빈 목록)."""
     manager = ui.manager_window(main)
     ui.check_manager(manager)
     ui.show_inbox(manager)
-    rows = ui.rows(manager)
+    rows = _rows(ui, manager, stop=make_stop and make_stop())
     if not rows:
         if not ui.close_manager(manager):
             raise SendError("메시지관리함 목록이 비어 있습니다. PC 의 메시지관리함 창을 닫은 뒤 다시 해 주세요.")
         manager = ui.manager_window(main)
         ui.show_inbox(manager)
-        rows = ui.rows(manager)
+        rows = _rows(ui, manager, stop=make_stop and make_stop())
     if not rows:
         raise SendError("메시지관리함 받은메시지 목록이 비어 있습니다. PC 의 메시지관리함 창을 닫은 뒤 다시 해 주세요.")
     return manager, rows
@@ -276,19 +308,21 @@ def find_memo(ui, main, title, received_at, sender=""):
     """관리함 받은메시지에서 그 쪽지 → (관리함, 줄들, 찾은 줄 번호들). 0.6.166 (학교 PC 2026-12-07 진단): 쿨메신저가 관리함을
     목록 일부(1줄 = 가장 최근 쪽지)만 채운 채 여는 때가 있어 [받은메시지]를 눌러도 그대로였음. 못 찾으면
     ① [보낸메시지] → [받은메시지] 로 목록을 새로 채워 다시 찾고 ② 그래도 없고 이 앱이 연 창이면 닫았다가 잠깐 쉬고 다시 열어 찾음."""
-    manager, rows = inbox_rows(ui, main)
+    def stop():   # 읽을 때마다 새로 (판정이 앞 줄 시각을 기억함)
+        return older_stop(received_at)
+    manager, rows = inbox_rows(ui, main, stop)
     found = match_rows(rows, title, received_at, sender)
     if found:
         return manager, rows, found
     refresh = getattr(ui, "refresh_inbox", None)
     if refresh and refresh(manager):
-        rows = ui.rows(manager) or rows
+        rows = _rows(ui, manager, stop=stop()) or rows
         found = match_rows(rows, title, received_at, sender)
         if found:
             return manager, rows, found
     if getattr(ui, "opened_manager", None) == manager and ui.close_manager(manager):
         time.sleep(REOPEN_PAUSE)
-        manager, rows = inbox_rows(ui, main)
+        manager, rows = inbox_rows(ui, main, stop)
         found = match_rows(rows, title, received_at, sender)
     return manager, rows, found
 
@@ -370,7 +404,7 @@ def _save_and_wait(ui, manager, folder, rows, i):
     if not ui.select_row(manager, i):
         raise SendError("메시지관리함에서 그 쪽지를 고르지 못했습니다.")
     # 고른 뒤 다시 읽어 같은 쪽지인지 확인 (그 사이 새 쪽지가 와서 줄이 밀렸을 수 있음)
-    again = ui.rows(manager)
+    again = _rows(ui, manager, limit=i + 1)
     if i >= len(again) or again[i] != rows[i]:
         raise SendError("그 사이 목록이 바뀌어 멈췄습니다. 다시 보내 주세요.")
     if not ui.save_all(manager):

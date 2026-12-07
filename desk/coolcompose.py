@@ -25,7 +25,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from . import coolprofile, winui
-from .coolfetch import WinAttachUI, _close_opened, dated_name, find_memo
+from .coolfetch import WinAttachUI, _close_opened, _rows, dated_name, find_memo
 from .coolwin import (BODY_LIMIT, EXE, LOCKED_TEXT, OPEN_WAIT, TITLE_LIMIT, A11yOff, BodyEmpty, Busy, Locked, Mismatch,
                       NeedsConfirm, SendError, _lock, clean_name, mismatch_text, reply_title)
 
@@ -229,7 +229,7 @@ class ComposeUI(WinAttachUI):
         i = found[0]
         if not self.select_row(manager, i):
             raise SendError("메시지관리함에서 그 쪽지를 고르지 못했습니다.")
-        again = self.rows(manager)
+        again = _rows(self, manager, limit=i + 1)
         if i >= len(again) or again[i] != rows[i]:
             raise SendError("그 사이 메시지관리함 목록이 바뀌어 멈췄습니다. 다시 해 주세요.")
         return manager, i

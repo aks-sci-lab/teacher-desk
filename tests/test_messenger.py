@@ -119,18 +119,41 @@ class MessengerApiTests(unittest.TestCase):
         self.assertIn("열어 두었습니다", str(e.exception))
 
     def test_compose_body_accessibility_off(self):
-        """0.6.125: 본문을 넣으려다 쿨메신저 접근성이 꺼져 있으면 423 (화면이 [🔄 쿨메신저 다시 켜기]를 보여 줌)."""
+        """0.6.125 본문을 넣으려다 쿨메신저 접근성이 꺼져 있으면 → 0.6.167 묻지 않고 옵션으로 다시 켠 뒤 한 번 더.
+        다시 켜지 못하면 423 (까닭과 함께, 보낸 것 없음)."""
         from desk import coolwin
         messenger.messenger_people_refresh(self.app, {}, {})
+        tries = []
+        real = self.ui.paste_body
 
-        def no_body(compose, body):
-            raise coolwin.A11yOff(coolwin.A11Y_TEXT, left_open=True)
-        self.ui.paste_body = no_body
-        with self.assertRaises(ApiError) as e:
-            messenger.messenger_compose(self.app, {}, {"people": [{"label": "(이하늘)2345(2-3, 담임)", "dept": "2학년"}],
-                                                       "body": "내용"})
-        self.assertEqual(e.exception.status, 423)
-        self.assertEqual(self.ui.open, [])   # 본문이 빈 이 앱의 창은 닫아 둠
+        def no_body_once(compose, body):
+            tries.append(1)
+            if len(tries) == 1:
+                raise coolwin.A11yOff(coolwin.A11Y_TEXT, left_open=True)
+            return real(compose, body)
+        self.ui.paste_body = no_body_once
+        restarts = []
+        old = messenger.RESTART
+        messenger.RESTART = lambda: restarts.append(1) or (True, "다시 켰습니다.")
+        try:
+            r = messenger.messenger_compose(self.app, {}, {"people": [{"label": "(이하늘)2345(2-3, 담임)", "dept": "2학년"}],
+                                                           "body": "내용"})
+            self.assertIn("열었습니다", r["text"])
+            self.assertEqual((len(tries), restarts), (2, [1]))
+
+            def no_body(compose, body):
+                raise coolwin.A11yOff(coolwin.A11Y_TEXT, left_open=True)
+            self.ui.paste_body = no_body
+            self.ui.open = []
+            messenger.RESTART = lambda: (False, "쓰기 창이 열려 있어 다시 켜지 않았습니다.")
+            with self.assertRaises(ApiError) as e:
+                messenger.messenger_compose(self.app, {}, {"people": [{"label": "(이하늘)2345(2-3, 담임)", "dept": "2학년"}],
+                                                           "body": "내용"})
+            self.assertEqual(e.exception.status, 423)
+            self.assertIn("쓰기 창이 열려", e.exception.message)
+            self.assertEqual(self.ui.open, [])   # 본문이 빈 이 앱의 창은 닫아 둠
+        finally:
+            messenger.RESTART = old
 
     def test_restart_route(self):
         calls = []

@@ -115,7 +115,7 @@ def messenger_compose(app, q, body):
     draft = coolcompose.Draft(people=people, title=text_field(body.get("title"), "제목", coolsend.TITLE_LIMIT),
                               body=text_field(body.get("body"), "내용", coolsend.BODY_LIMIT))
     try:
-        got = coolcompose.fill(draft, ui=_ui(), send=False, log=app.db.log, via="메신저")
+        got = _a11y_retry(app, lambda: coolcompose.fill(draft, ui=_ui(), send=False, log=app.db.log, via="메신저"))
     except coolsend.Busy as e:
         raise ApiError(409, str(e)) from e
     except coolsend.A11yOff as e:   # 0.6.125 본문을 넣으려다 쿨메신저 접근성이 꺼져 있음
@@ -123,6 +123,20 @@ def messenger_compose(app, q, body):
     except coolsend.SendError as e:
         raise ApiError(400, str(e) + (" 쪽지 창은 PC 에 열어 두었습니다." if e.left_open else "")) from e
     return {"text": "쿨메신저 쪽지 창을 열었습니다. 쓰고 [보내기]를 눌러 주세요.", "notes": got["notes"]}
+
+
+def _a11y_retry(app, send):
+    """0.6.167 선생님 "단추를 누르지 않아도 되게": 쿨메신저가 접근성 옵션 없이 켜져 본문을 못 넣었으면(보낸 것 없음)
+    묻지 않고 옵션을 붙여 다시 켠 뒤(1~2분, 쓰기 창이 열려 있으면 안 함) 한 번 더. 다시 켜지 못하면 그 까닭으로 A11yOff."""
+    from .. import coolpower, coolsend
+    try:
+        return send()
+    except coolsend.A11yOff:
+        ok, text = (RESTART or coolpower.restart_with_a11y)()
+        app.db.log(f"쿨메신저 다시 켜기(접근성 옵션, 보내다가 저절로): {text}", "info" if ok else "warn")
+        if not ok:
+            raise coolsend.A11yOff(f"쿨메신저가 접근성 옵션 없이 켜져 있어 다시 켜 보려 했지만 안 됐습니다: {text} 보낸 것은 없습니다.")
+    return send()
 
 
 def _received_memo(app, body, what):
@@ -469,8 +483,8 @@ def messenger_send(app, q, body):
     if not in_cool:
         check.before()
     try:
-        got = coolcompose.fill(draft, ui=_ui(), send=not in_cool, full=True, log=app.db.log,
-                               via="메신저 답장" if reply else "메신저")
+        got = _a11y_retry(app, lambda: coolcompose.fill(draft, ui=_ui(), send=not in_cool, full=True, log=app.db.log,
+                                                        via="메신저 답장" if reply else "메신저"))
     except coolsend.Busy as e:
         raise ApiError(409, str(e)) from e
     except coolsend.A11yOff as e:   # 0.6.125 본문을 넣으려다 쿨메신저 접근성이 꺼져 있음

@@ -56,6 +56,9 @@ A11Y_SWITCH = "--force-renderer-accessibility"   # 0.6.125 쿨메신저 안 크�
 LAUNCH_SWITCHES = (A11Y_SWITCH,)
 RESTART_OFF_WAIT = 40.0              # [쿨메신저 다시 켜기]: 꺼지기를 기다리는 시간 (초)
 RESTART_ON_WAIT = 120.0              # 다시 켠 뒤 로그인·메인 창을 기다리는 시간 (초)
+A11Y_CHECK = 5 * 60                  # 0.6.167 옵션 없이 켜진 쿨메신저를 살펴보는 간격 (초)
+A11Y_IDLE = 3 * 60                   # 선생님이 이만큼(초) 마우스·키보드를 안 쓰거나 화면이 잠겼을 때만 다시 켬
+A11Y_DAY_LIMIT = 3                   # 하루에 저절로 다시 켜는 최대 횟수 (로그인 창에서 멈추는 PC 등에서 되풀이하지 않게)
 
 # 트레이 메뉴 [종료] 명령 번호 — 설치 파일을 읽어 확인한 버전에서만 씀 (다른 버전은 WM_CLOSE: 같은 끝내기 순서, 번호와 무관)
 EXIT_COMMAND = {"5.75.80.2": 0x802A}
@@ -226,6 +229,28 @@ class WinPower:
         subprocess.Popen([exe, *args], cwd=os.path.dirname(exe) or None, stdin=subprocess.DEVNULL,
                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, close_fds=True, creationflags=flags)
 
+    def command_lines(self):
+        """켜져 있는 쿨메신저 프로세스들의 명령줄 (읽기만, 0.6.167). 못 읽으면 None."""
+        import subprocess
+        if os.name != "nt":
+            return None
+        script = (f"Get-CimInstance Win32_Process -Filter \"Name='{EXE}'\" | "
+                  "ForEach-Object { $_.CommandLine }")
+        try:
+            out = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", script],
+                                 capture_output=True, timeout=30, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        except (OSError, subprocess.SubprocessError):
+            return None
+        if out.returncode != 0:
+            return None
+        text = out.stdout.decode("utf-8", "replace") if b"\x00" not in out.stdout else out.stdout.decode("utf-16-le", "replace")
+        return [line.strip() for line in text.splitlines() if line.strip()]
+
+    def idle_ok(self):
+        """선생님이 PC 를 안 쓰는 때 (화면 잠김 또는 A11Y_IDLE 초 넘게 손 안 씀)."""
+        from . import winui
+        return winui.screen_locked() or winui.idle_seconds() >= A11Y_IDLE
+
     def compose_open(self):
         """쪽지 쓰기 창이 열려 있으면 True (쓰던 글이 있을 수 있음)."""
         return bool(coolsend.WinUI().compose_windows())
@@ -348,6 +373,8 @@ class CoolPower:
                 except Exception:   # 학사일정을 못 읽으면 주말만 (학교 가는 날 꺼져 있지 않게)
                     off = school_off(None, now.date())
             what = plan(now, cfg, state, off)
+            if what is None:
+                return self.a11y_check(state, now)
             if what == "start":
                 return self.start(state, now)
             if what == "stop":
@@ -355,6 +382,34 @@ class CoolPower:
                     return None
                 return self.stop(state, now, cfg)
             return None
+
+    def a11y_check(self, state, now):
+        """0.6.167 (선생님 2026-12-07 "단추를 누르지 않아도 되게"): 쿨메신저가 접근성 옵션 없이 켜져 있으면(윈도우 시작 때
+        저절로 켜짐·선생님이 직접 켬 등) 선생님이 PC 를 안 쓰는 때 옵션을 붙여 다시 켬. 쓰기 창이 열려 있거나 쪽지를 보내는 중이면
+        안 함, 하루 A11Y_DAY_LIMIT 번까지. 한 일을 글로 (안 했으면 None)."""
+        if time.monotonic() < getattr(self, "next_a11y", 0.0):
+            return None
+        self.next_a11y = time.monotonic() + A11Y_CHECK
+        try:
+            if not self.ui.running():
+                return None
+            lines = self.ui.command_lines()
+            if lines is None or not lines or any(A11Y_SWITCH in line for line in lines):
+                return None   # 못 읽었거나 이미 옵션이 있음
+            today = now.date().isoformat()
+            count = state.get("a11y_restart", {}).get(today, 0)
+            if count >= A11Y_DAY_LIMIT or not self.ui.idle_ok() or self.busy():
+                return None
+        except Exception:
+            return None
+        ok, message = self.restart()
+        state["a11y_restart"] = {today: count + 1}
+        self.save(state)
+        self.log(f"쿨메신저가 접근성 옵션 없이 켜져 있어 저절로 다시 켬: {message}", "info" if ok else "warn")
+        return message
+
+    def restart(self):
+        return restart_with_a11y(power=self.ui)
 
     def start(self, state, now, mark=True):
         try:
@@ -525,60 +580,7 @@ def status(config, ui=None, db=None, today=None):
     return out
 
 
-def _wait(check, seconds, sleep, step=1.0):
-    end = time.monotonic() + seconds
-    while True:
-        if check():
-            return True
-        if time.monotonic() >= end:
-            return False
-        sleep(step)
-
-
-def _main_ready(ui):
-    try:
-        ui.main_window()
-        return True
-    except coolsend.SendError:
-        return False
-
-
-def restart_with_a11y(power=None, ui=None, sleep=time.sleep, wait_off=RESTART_OFF_WAIT, wait_on=RESTART_ON_WAIT):
-    """[🔄 쿨메신저 다시 켜기] (0.6.125, 선생님 결정 2026-12-04 '쿨메신저 다시 켜서 시험' → 점검 5/5): 쿨메신저를 크롬 접근성
-    옵션(A11Y_SWITCH)을 붙여 다시 켬. 쪽지 쓰기 창이 열려 있으면 손대지 않음, 끄기는 자동 끄기와 같은 [종료] 신호,
-    꺼진 뒤에만 켬(강제로 끝내지 않음). 쪽지 보내기·첨부 받기와 겹치지 않게 같은 자물쇠.
-    돌려줌: (됐으면 True, 선생님께 보일 쉬운 말 한 줄)."""
-    power = power or WinPower()
-    ui = ui or coolsend.WinUI()
-    if not coolsend._lock.acquire(blocking=False):
-        return False, "쿨메신저로 쪽지를 보내거나 첨부를 받는 중이라 다시 켜지 않았습니다. 끝난 뒤 다시 눌러 주세요."
-    try:
-        paths = power.running()
-        if paths:
-            if power.compose_open():
-                return False, ("쿨메신저 쪽지 쓰기 창이 열려 있어(쓰던 글이 있을 수 있음) 다시 켜지 않았습니다. "
-                               "그 창을 닫은 뒤 다시 눌러 주세요.")
-            exe = paths[0]
-            problem = power.close()
-            if problem:
-                return False, f"쿨메신저를 끄지 못해 다시 켜지 않았습니다 ({problem})."
-            if not _wait(lambda: not power.running(), wait_off, sleep):
-                return False, "쿨메신저가 꺼지지 않아(확인 창이 떠 있을 수 있음) 켜진 그대로 두었습니다. PC 의 쿨메신저를 확인해 주세요."
-            sleep(2.0)   # 한 번만 켜지는 프로그램이라 앞 프로세스가 다 끝난 뒤에
-        else:   # 꺼져 있으면 옵션을 붙여 켜기만 (평소처럼 켜면 옵션이 빠지므로)
-            try:
-                texts = power.registry_texts()
-            except Exception:
-                texts = []
-            exe = pick_exe(candidates(None, texts, os.environ), power.is_file)
-            if not exe:
-                return False, "쿨메신저가 꺼져 있고 실행 파일도 찾지 못했습니다. PC 에서 쿨메신저를 직접 켜 주세요."
-        try:
-            power.launch(exe, *LAUNCH_SWITCHES)
-        except OSError as e:
-            return False, f"쿨메신저를 다시 켜지 못했습니다 ({type(e).__name__}). PC 에서 쿨메신저를 직접 켜 주세요."
-        if not _wait(lambda: _main_ready(ui), wait_on, sleep):
-            return False, "쿨메신저를 다시 켰지만 메인 창이 뜨지 않았습니다(로그인 창에서 멈췄을 수 있음). PC 의 쿨메신저를 확인해 주세요."
-        return True, "🔄 쿨메신저를 접근성 옵션으로 다시 켰습니다."
-    finally:
-        coolsend._lock.release()
+def restart_with_a11y(*args, **kw):
+    """[🔄 쿨메신저 다시 켜기] — 본체는 coolrestart.py (0.6.167 이 파일이 600줄을 넘어 나눔)."""
+    from .coolrestart import restart_with_a11y as run
+    return run(*args, **kw)

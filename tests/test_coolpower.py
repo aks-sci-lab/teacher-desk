@@ -357,5 +357,37 @@ class CoolPowerTests(unittest.TestCase):
         self.assertRegex(src, r"KEY_READ")
 
 
+class A11yWatchTests(unittest.TestCase):
+    """0.6.167 선생님 "단추를 누르지 않아도 되게": 옵션 없이 켜진 쿨메신저를 PC 를 안 쓸 때 저절로 다시 켬."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.config = Config(Path(self.tmp.name) / "config.json")
+        self.logs = []
+
+    def run_check(self, lines, idle=True, busy=None, compose=False, times=1):
+        ui = FakePower(running=True, compose=compose)
+        ui.command_lines = lambda: lines
+        ui.idle_ok = lambda: idle
+        power = coolpower.CoolPower(self.config, ui=ui, busy=busy, log=lambda m, level="info": self.logs.append(m))
+        restarts = []
+        power.restart = lambda: restarts.append(1) or (True, "다시 켰습니다")
+        for _ in range(times):
+            power.next_a11y = 0.0
+            power.tick(at(WED, "10:00"))
+        return restarts
+
+    def test_restarts_only_when_switch_missing_and_idle(self):
+        self.assertEqual(self.run_check([f'"{EXE}"']), [1])
+        self.assertEqual(self.run_check([f'"{EXE}" {coolpower.A11Y_SWITCH}']), [])   # 이미 옵션 있음
+        self.assertEqual(self.run_check(None), [])                                    # 명령줄을 못 읽음
+        self.assertEqual(self.run_check([f'"{EXE}"'], idle=False), [])                 # 선생님이 PC 를 쓰는 중
+        self.assertEqual(self.run_check([f'"{EXE}"'], busy=lambda: "보내는 중"), [])   # 쪽지를 보내는 중
+
+    def test_day_limit(self):
+        self.assertEqual(len(self.run_check([f'"{EXE}"'], times=5)), coolpower.A11Y_DAY_LIMIT)
+
+
 if __name__ == "__main__":
     unittest.main()
