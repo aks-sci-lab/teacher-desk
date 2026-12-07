@@ -41,6 +41,24 @@
         window.location.reload();
       }
     });
+
+    // 3) 0.6.167 교육과정에서 엑셀(.xlsx) 내보내기 시 업무 데스크 엑셀 편집기에서도 바로 열 수 있게 전달
+    const origClick = HTMLAnchorElement.prototype.click;
+    HTMLAnchorElement.prototype.click = function (...args) {
+      try {
+        const dl = (this.getAttribute("download") || this.download || "").trim();
+        const href = this.getAttribute("href") || "";
+        if (/\.xlsx$/i.test(dl) && href.startsWith("blob:")) {
+          fetch(href).then((r) => r.arrayBuffer()).then((buf) => {
+            window.top.postMessage(
+              { type: "desk-curriculum-xlsx", name: dl, bytes: new Uint8Array(buf) },
+              window.location.origin
+            );
+          }).catch(() => { /* 전달 실패해도 원래 내려받기는 그대로 */ });
+        }
+      } catch { /* 무시 */ }
+      return origClick.apply(this, args);
+    };
     return;
   }
 

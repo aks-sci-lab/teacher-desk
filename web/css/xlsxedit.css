@@ -10,13 +10,19 @@
 
 .xlsx-bar {
     display: flex;
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
     align-items: center;
-    gap: var(--sp-2);
+    gap: var(--sp-1);
     padding: var(--sp-2) var(--sp-3);
     background: var(--surface);
     border-bottom: 1px solid var(--line);
+    overflow-x: auto;
     flex: none;
+}
+
+.xlsx-bar button {
+    flex: none;
+    white-space: nowrap;
 }
 
 .xlsx-badge {
@@ -29,11 +35,12 @@
     color: var(--ok);
     font-size: var(--t-sm);
     font-weight: 700;
+    flex: none;
 }
 
 .xlsx-title {
-    min-width: 140px;
-    max-width: 260px;
+    min-width: 110px;
+    max-width: 190px;
     height: var(--btn-h-sm);
     padding: 0 var(--sp-2);
     border: 1px solid var(--line);
@@ -43,6 +50,7 @@
     font: inherit;
     font-size: var(--t-md);
     font-weight: 700;
+    flex: 0 1 160px;
 }
 
 .xlsx-title:focus {
@@ -54,6 +62,8 @@
 .xlsx-state {
     font-size: var(--t-sm);
     color: var(--muted);
+    white-space: nowrap;
+    flex: none;
 }
 
 .xlsx-state.dirty {
@@ -66,10 +76,12 @@
     height: 20px;
     background: var(--line);
     margin: 0 var(--sp-1);
+    flex: none;
 }
 
 .xlsx-grow {
     flex: 1;
+    min-width: var(--sp-2);
 }
 
 .xlsx-fx {
@@ -127,6 +139,10 @@
     background: var(--surface);
 }
 
+.xlsx-grid-wrap:focus {
+    outline: none;
+}
+
 .xlsx-tbl {
     border-collapse: collapse;
     table-layout: fixed;
@@ -153,6 +169,20 @@
     text-align: center;
     width: 112px;
     user-select: none;
+}
+
+.xlsx-col-rz {
+    position: absolute;
+    top: 0;
+    right: -3px;
+    width: 6px;
+    height: 100%;
+    cursor: col-resize;
+    z-index: 3;
+}
+
+.xlsx-col-rz:hover {
+    background: var(--accent);
 }
 
 .xlsx-tbl th.xlsx-rn,

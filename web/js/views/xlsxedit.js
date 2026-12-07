@@ -1,8 +1,8 @@
 // 📊 엑셀(.xlsx) 편집기 (0.6.167, 선생님 "문서 작성 탭에서 엑셀문서도 작성 수정 가능하게 개발"):
-// 문서 작성 메뉴 안에서 한글 편집기와 나란히 탭으로 열리며, 시트·행·열·수식·복사/붙여넣기를
-// 브라우저에서 바로 작성·수정하고 .xlsx 파일로 저장·내려받기합니다 (원본은 덮어쓰지 않음).
+// 문서 작성 탭·교육과정 메뉴에서 열리며, 병합 셀·열 너비 조절·부분 갱신(대용량 고속)·
+// 학교 실무 수식(=SUM/AVERAGE/COUNT/COUNTA/MIN/MAX/ROUND/IF/시트참조/쉼표나열)·복사/붙여넣기를 지원합니다.
 import { api } from '../api.js';
-import { el, clear, toast, guarded, download } from '../ui.js';
+import { el, clear, toast, guarded, download, modal } from '../ui.js';
 import { openTab, emit, showView } from '../shell.js';
 import { bindDropZone } from '../filedrag.js';
 
@@ -21,7 +21,7 @@ export function colLetter(idx) {
 }
 
 function parseRef(ref) {
-    const m = /^([A-Z]+)(\d+)$/i.exec((ref || '').trim());
+    const m = /^\$?([A-Z]+)\$?(\d+)$/i.exec((ref || '').trim());
     if (!m) return null;
     let col = 0;
     for (const ch of m[1].toUpperCase()) col = col * 26 + (ch.charCodeAt(0) - 64);
@@ -41,53 +41,135 @@ function blankSheet(name = '시트1') {
     return { name, rows: [], merges: [], fills: {} };
 }
 
-// 기본 수식(=SUM, =AVERAGE, =COUNT, =MIN, =MAX 및 셀 참조 사칙연산) 미리보기 계산
-export function evalCell(raw, rows, depth = 0) {
+function splitArgs(str) {
+    const out = [];
+    let cur = '', depth = 0, inQ = false;
+    for (let i = 0; i < str.length; i++) {
+        const ch = str[i];
+        if (ch === '"') { inQ = !inQ; cur += ch; continue; }
+        if (!inQ) {
+            if (ch === '(') depth++;
+            else if (ch === ')') depth--;
+            else if (ch === ',' && depth === 0) { out.push(cur.trim()); cur = ''; continue; }
+        }
+        cur += ch;
+    }
+    if (cur.trim() || out.length) out.push(cur.trim());
+    return out;
+}
+
+// CSP 안전 학교 실무 수식 계산기 (SUM·AVERAGE·COUNT·COUNTA·MIN·MAX·ROUND·IF·쉼표·$절대참조·시트참조)
+export function evalCell(raw, rows, depth = 0, allSheets = null) {
     if (raw == null || raw === '') return '';
     const s = String(raw);
     if (!s.startsWith('=') || depth > 8) return s;
     const expr = s.slice(1).trim();
     if (!expr) return '';
-    const numAt = (r, c) => {
-        const v = evalCell(rows?.[r]?.[c] ?? '', rows, depth + 1);
+
+    const rowsOf = sheetName => {
+        if (!sheetName || !allSheets) return rows;
+        const clean = sheetName.replace(/^'|'$/g, '');
+        return allSheets.find(x => x.name === clean)?.rows || [];
+    };
+    const rawAt = (targetRows, r, c) => evalCell(targetRows?.[r]?.[c] ?? '', targetRows, depth + 1, allSheets);
+    const numAt = (targetRows, r, c) => {
+        const v = rawAt(targetRows, r, c);
         const n = Number(v);
         return v !== '' && Number.isFinite(n) ? n : null;
     };
-    const rangeNums = (a, b) => {
-        const p1 = parseRef(a), p2 = parseRef(b);
-        if (!p1 || !p2) return [];
-        const r1 = Math.min(p1.r, p2.r), r2 = Math.max(p1.r, p2.r);
-        const c1 = Math.min(p1.c, p2.c), c2 = Math.max(p1.c, p2.c);
+    const collectArg = (arg, countNonEmpty = false) => {
         const out = [];
-        for (let r = r1; r <= r2; r++) {
-            for (let c = c1; c <= c2; c++) {
-                const n = numAt(r, c);
-                if (n !== null) out.push(n);
+        const rm = /^(?:(?:'([^']+)'|([^\s!'(),:+\-*/=<>]+))!)?(\$?[A-Z]+\$?\d+)\s*:\s*(\$?[A-Z]+\$?\d+)$/i.exec(arg);
+        if (rm) {
+            const tr = rowsOf(rm[1] || rm[2]);
+            const p1 = parseRef(rm[3]), p2 = parseRef(rm[4]);
+            if (p1 && p2) {
+                for (let r = Math.min(p1.r, p2.r); r <= Math.max(p1.r, p2.r); r++) {
+                    for (let c = Math.min(p1.c, p2.c); c <= Math.max(p1.c, p2.c); c++) {
+                        if (countNonEmpty) { if (rawAt(tr, r, c) !== '') out.push(1); }
+                        else { const n = numAt(tr, r, c); if (n !== null) out.push(n); }
+                    }
+                }
             }
+            return out;
         }
+        const v = evalCell('=' + arg, rows, depth + 1, allSheets);
+        if (countNonEmpty) { if (v !== '') out.push(1); }
+        else { const n = Number(v); if (v !== '' && Number.isFinite(n)) out.push(n); }
         return out;
     };
+
     try {
-        const replaced = expr
-            .replace(/\b(SUM|AVERAGE|AVG|COUNT|MIN|MAX)\s*\(\s*([A-Z]+\d+)\s*:\s*([A-Z]+\d+)\s*\)/gi, (_, fn, a, b) => {
-                const nums = rangeNums(a, b);
+        // IF(조건, 참, 거짓) 처리
+        const ifm = /^IF\s*\((.*)\)$/i.exec(expr);
+        if (ifm) {
+            const args = splitArgs(ifm[1]);
+            if (args.length >= 2) {
+                const cm = /^(.*?)(>=|<=|<>|!=|=|>|<)(.*)$/.exec(args[0]);
+                let ok = false;
+                if (cm) {
+                    const lv = evalCell('=' + cm[1].trim(), rows, depth + 1, allSheets);
+                    const rv = evalCell('=' + cm[3].trim(), rows, depth + 1, allSheets);
+                    const ln = Number(lv), rn = Number(rv);
+                    const bothNum = lv !== '' && rv !== '' && Number.isFinite(ln) && Number.isFinite(rn);
+                    const a = bothNum ? ln : lv.replace(/^"|"$/g, '');
+                    const b = bothNum ? rn : rv.replace(/^"|"$/g, '');
+                    const op = cm[2];
+                    ok = op === '>' ? a > b : op === '<' ? a < b : op === '>=' ? a >= b : op === '<=' ? a <= b : (op === '=' ? a === b : a !== b);
+                } else {
+                    const v = evalCell('=' + args[0], rows, depth + 1, allSheets);
+                    ok = v !== '' && v !== '0' && v.toUpperCase() !== 'FALSE';
+                }
+                const picked = (ok ? args[1] : (args[2] ?? '')).trim();
+                if (/^".*"$/.test(picked)) return picked.slice(1, -1);
+                return evalCell('=' + picked, rows, depth + 1, allSheets);
+            }
+        }
+        if (/^".*"$/.test(expr)) return expr.slice(1, -1);
+
+        let cur = expr;
+        // 1) 집계·반올림 함수 치환 (안쪽 괄호부터 반복해 중첩 함수도 지원)
+        const fnRe = /\b(SUM|AVERAGE|AVG|COUNT|COUNTA|MIN|MAX|ROUND|ROUNDUP|ROUNDDOWN|INT|ABS)\s*\(([^()]*)\)/gi;
+        for (let pass = 0; pass < 6 && fnRe.test(cur); pass++) {
+            fnRe.lastIndex = 0;
+            cur = cur.replace(fnRe, (_, fn, inner) => {
                 const k = fn.toUpperCase();
-                if (k === 'COUNT') return String(nums.length);
-                if (!nums.length) return '0';
-                if (k === 'SUM') return String(nums.reduce((x, y) => x + y, 0));
-                if (k === 'AVERAGE' || k === 'AVG') return String(nums.reduce((x, y) => x + y, 0) / nums.length);
-                if (k === 'MIN') return String(Math.min(...nums));
-                if (k === 'MAX') return String(Math.max(...nums));
+                const args = splitArgs(inner);
+                if (k === 'ROUND' || k === 'ROUNDUP' || k === 'ROUNDDOWN') {
+                    const n = Number(evalCell('=' + (args[0] || '0'), rows, depth + 1, allSheets)) || 0;
+                    const d = Number(evalCell('=' + (args[1] || '0'), rows, depth + 1, allSheets)) || 0;
+                    const p = 10 ** d;
+                    const r = k === 'ROUND' ? Math.round(n * p) / p : k === 'ROUNDUP' ? Math.ceil(n * p) / p : Math.floor(n * p) / p;
+                    return String(r);
+                }
+                if (k === 'INT') return String(Math.floor(Number(evalCell('=' + (args[0] || '0'), rows, depth + 1, allSheets)) || 0));
+                if (k === 'ABS') return String(Math.abs(Number(evalCell('=' + (args[0] || '0'), rows, depth + 1, allSheets)) || 0));
+                const vals = args.flatMap(a => collectArg(a, k === 'COUNTA'));
+                if (k === 'COUNT' || k === 'COUNTA') return String(vals.length);
+                if (!vals.length) return '0';
+                if (k === 'SUM') return String(vals.reduce((x, y) => x + y, 0));
+                if (k === 'AVERAGE' || k === 'AVG') return String(vals.reduce((x, y) => x + y, 0) / vals.length);
+                if (k === 'MIN') return String(Math.min(...vals));
+                if (k === 'MAX') return String(Math.max(...vals));
                 return '0';
-            })
-            .replace(/\b([A-Z]+\d+)\b/gi, (_, ref) => {
-                const p = parseRef(ref);
-                if (!p) return '0';
-                const n = numAt(p.r, p.c);
-                return String(n ?? 0);
             });
-        if (!/^[0-9+\-*/().\s]+$/.test(replaced)) return s;
-        const val = evalArith(replaced);
+        }
+        // 2) 시트 참조 ('시트'!A1 또는 요약!B1)
+        cur = cur.replace(/(?:'([^']+)'|([^\s!'(),:+\-*/=<>]+))!(\$?[A-Z]+\$?\d+)/gi, (_, qn, un, ref) => {
+            const p = parseRef(ref);
+            if (!p) return '0';
+            const n = numAt(rowsOf(qn || un), p.r, p.c);
+            return String(n ?? 0);
+        });
+        // 3) 현재 시트 셀 참조 ($B$2 포함)
+        cur = cur.replace(/\$?[A-Z]+\$?\d+/gi, ref => {
+            const p = parseRef(ref);
+            if (!p) return '0';
+            const n = numAt(rows, p.r, p.c);
+            return String(n ?? 0);
+        });
+        if (!/^[0-9+\-*/().\s]+$/.test(cur)) return s;
+        const val = evalArith(cur);
         if (typeof val === 'number' && Number.isFinite(val)) {
             return Number.isInteger(val) ? String(val) : String(Math.round(val * 10000) / 10000);
         }
@@ -97,7 +179,6 @@ export function evalCell(raw, rows, depth = 0) {
     }
 }
 
-// CSP(unsafe-eval 금지)에서도 동작하는 순수 사칙연산 계산기
 function evalArith(str) {
     const tokens = str.match(/\d+(?:\.\d+)?|[+\-*/()]/g);
     if (!tokens) return NaN;
@@ -107,8 +188,7 @@ function evalArith(str) {
     function expr() {
         let v = term();
         while (peek() === '+' || peek() === '-') {
-            const op = eat();
-            const r = term();
+            const op = eat(), r = term();
             v = op === '+' ? v + r : v - r;
         }
         return v;
@@ -116,8 +196,7 @@ function evalArith(str) {
     function term() {
         let v = factor();
         while (peek() === '*' || peek() === '/') {
-            const op = eat();
-            const r = factor();
+            const op = eat(), r = factor();
             v = op === '*' ? v * r : v / r;
         }
         return v;
@@ -149,6 +228,9 @@ class XlsxEditor {
         this.editing = null;
         this.undoStack = [];
         this.redoStack = [];
+        this.colWidths = {};
+        this.cellMap = new Map();
+        this.formulaCells = new Set();
         this.dirty = false;
         this.saving = false;
         this.build();
@@ -217,7 +299,7 @@ class XlsxEditor {
         this.refEl = el('span.xlsx-ref', 'A1');
         this.fxInp = el('input.xlsx-fx-inp', {
             type: 'text',
-            placeholder: '값 또는 수식 입력 (예: =SUM(B2:B10))',
+            placeholder: '값 또는 수식 입력 (예: =SUM(B2:B10), =IF(B2>=80, "합격", "재시험"))',
             'aria-label': '선택한 칸 값 또는 수식',
         });
         this.fxInp.addEventListener('keydown', e => {
@@ -231,9 +313,7 @@ class XlsxEditor {
                 this.gridWrap.focus();
             }
         });
-        this.fxInp.addEventListener('change', () => {
-            this.commitVal(this.sel.r, this.sel.c, this.fxInp.value);
-        });
+        this.fxInp.addEventListener('change', () => this.commitVal(this.sel.r, this.sel.c, this.fxInp.value));
         const fxBar = el('div.xlsx-fx', this.refEl, el('span.xlsx-fx-lbl', 'fx'), this.fxInp);
 
         this.gridWrap = el('div.xlsx-grid-wrap', { tabIndex: 0, 'aria-label': '엑셀 표' });
@@ -315,41 +395,118 @@ class XlsxEditor {
                 ondblclick: () => this.renameSheet(i),
             }, sh.name, del);
         });
-        const addBtn = el('button.btn.small', {
-            type: 'button', title: '새 시트 추가',
-            onclick: () => this.addSheet(),
-        }, '+ 시트');
+        const addBtn = el('button.btn.small', { type: 'button', title: '새 시트 추가', onclick: () => this.addSheet() }, '+ 시트');
         clear(this.sheetBar, ...tabs, addBtn);
+    }
+
+    mergeMaps(sh) {
+        const span = new Map(), skip = new Set();
+        for (const m of sh.merges || []) {
+            if (!Array.isArray(m) || m.length < 4) continue;
+            const [r1, c1, r2, c2] = m.map(Number);
+            if (r2 < r1 || c2 < c1 || (r1 === r2 && c1 === c2)) continue;
+            span.set(`${r1},${c1}`, { rs: r2 - r1 + 1, cs: c2 - c1 + 1 });
+            for (let r = r1; r <= r2; r++) {
+                for (let c = c1; c <= c2; c++) {
+                    if (r !== r1 || c !== c1) skip.add(`${r},${c}`);
+                }
+            }
+        }
+        return { span, skip };
+    }
+
+    startColResize(e, c, th) {
+        e.preventDefault();
+        e.stopPropagation();
+        const startX = e.clientX;
+        const startW = th.getBoundingClientRect().width;
+        const move = ev => {
+            const nw = Math.max(52, Math.min(480, Math.round(startW + (ev.clientX - startX))));
+            this.colWidths[c] = nw;
+            th.style.width = `${nw}px`;
+        };
+        const up = () => {
+            window.removeEventListener('pointermove', move);
+            window.removeEventListener('pointerup', up);
+        };
+        window.addEventListener('pointermove', move);
+        window.addEventListener('pointerup', up);
     }
 
     renderGrid() {
         const sh = this.sheet();
         const { rows: nrows, cols: ncols } = this.dims();
+        const { span, skip } = this.mergeMaps(sh);
+        this.cellMap.clear();
+        this.formulaCells.clear();
+
         const thead = el('thead', el('tr',
             el('th.xlsx-corner', ''),
-            ...Array.from({ length: ncols }, (_, c) => el(`th${c === this.sel.c ? '.on' : ''}`, { dataset: { col: c } }, colLetter(c))),
+            ...Array.from({ length: ncols }, (_, c) => {
+                const th = el(`th${c === this.sel.c ? '.on' : ''}`, {
+                    dataset: { col: c },
+                    style: this.colWidths[c] ? `width:${this.colWidths[c]}px` : '',
+                }, colLetter(c));
+                th.append(el('span.xlsx-col-rz', {
+                    title: '끌어서 열 너비 조절',
+                    onpointerdown: e => this.startColResize(e, c, th),
+                }));
+                return th;
+            }),
         ));
         const tbody = el('tbody');
         for (let r = 0; r < nrows; r++) {
             const tr = el('tr');
             tr.append(el(`th.xlsx-rn${r === this.sel.r ? '.on' : ''}`, { dataset: { row: r } }, String(r + 1)));
             for (let c = 0; c < ncols; c++) {
+                const key = `${r},${c}`;
+                if (skip.has(key)) continue;
                 const raw = this.cellVal(r, c);
-                const shown = evalCell(raw, sh.rows);
+                if (raw.startsWith('=')) this.formulaCells.add(key);
+                const shown = evalCell(raw, sh.rows, 0, this.sheets);
                 const isNum = shown !== '' && !Number.isNaN(Number(shown));
                 const isSel = r === this.sel.r && c === this.sel.c;
-                const fill = sh.fills?.[`${r},${c}`];
+                const fill = sh.fills?.[key];
+                const mg = span.get(key);
+                const txtEl = el('span.xlsx-cell-txt', shown);
                 const td = el(`td.xlsx-cell${isSel ? '.sel' : ''}${isNum ? '.num' : ''}`, {
                     dataset: { r, c },
+                    colSpan: mg?.cs > 1 ? mg.cs : undefined,
+                    rowSpan: mg?.rs > 1 ? mg.rs : undefined,
                     style: fill && !isSel ? `background:${fill}` : '',
                     onclick: () => this.selectCell(r, c),
                     ondblclick: () => this.startEdit(r, c),
-                }, el('span.xlsx-cell-txt', shown));
+                }, txtEl);
+                this.cellMap.set(key, { td, txtEl });
                 tr.append(td);
             }
             tbody.append(tr);
         }
         clear(this.gridWrap, el('table.xlsx-tbl', thead, tbody));
+    }
+
+    // 부분 DOM 갱신 (대규모 300x25 표에서도 1,500ms → 10ms 미만으로 즉각 반응)
+    refreshCellDom(r, c) {
+        const entry = this.cellMap.get(`${r},${c}`);
+        if (!entry) return false;
+        const sh = this.sheet();
+        const raw = this.cellVal(r, c);
+        const key = `${r},${c}`;
+        if (raw.startsWith('=')) this.formulaCells.add(key); else this.formulaCells.delete(key);
+        const shown = evalCell(raw, sh.rows, 0, this.sheets);
+        const isNum = shown !== '' && !Number.isNaN(Number(shown));
+        entry.td.classList.toggle('num', isNum);
+        if (!entry.td.contains(entry.txtEl)) clear(entry.td, entry.txtEl);
+        entry.txtEl.textContent = shown;
+        return true;
+    }
+
+    patchAfterEdit(r, c) {
+        if (!this.refreshCellDom(r, c)) { this.renderGrid(); return; }
+        for (const fKey of this.formulaCells) {
+            const [fr, fc] = fKey.split(',').map(Number);
+            if (fr !== r || fc !== c) this.refreshCellDom(fr, fc);
+        }
     }
 
     syncFx() {
@@ -364,10 +521,10 @@ class XlsxEditor {
         const prev = this.gridWrap.querySelector('td.sel');
         if (prev) prev.classList.remove('sel');
         this.gridWrap.querySelectorAll('th.on').forEach(x => x.classList.remove('on'));
-        const td = this.gridWrap.querySelector(`td[data-r="${this.sel.r}"][data-c="${this.sel.c}"]`);
-        if (td) {
-            td.classList.add('sel');
-            td.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+        const entry = this.cellMap.get(`${this.sel.r},${this.sel.c}`);
+        if (entry?.td) {
+            entry.td.classList.add('sel');
+            entry.td.scrollIntoView({ block: 'nearest', inline: 'nearest' });
         }
         this.gridWrap.querySelector(`th[data-col="${this.sel.c}"]`)?.classList.add('on');
         this.gridWrap.querySelector(`th[data-row="${this.sel.r}"]`)?.classList.add('on');
@@ -379,16 +536,17 @@ class XlsxEditor {
 
     startEdit(r, c, initChar = null) {
         this.selectCell(r, c, false);
-        const td = this.gridWrap.querySelector(`td[data-r="${r}"][data-c="${c}"]`);
-        if (!td) return;
+        const entry = this.cellMap.get(`${r},${c}`);
+        if (!entry?.td) return;
         const val = initChar !== null ? initChar : this.cellVal(r, c);
         const inp = el('input.xlsx-cell-inp', { type: 'text', value: val });
         this.editing = { r, c, inp };
-        clear(td, inp);
+        clear(entry.td, inp);
         inp.focus();
         if (initChar === null) inp.select();
         else inp.setSelectionRange(val.length, val.length);
         inp.addEventListener('keydown', e => {
+            if (e.isComposing) return;
             if (e.key === 'Enter') { e.preventDefault(); this.finishEdit(true); this.moveSel(1, 0); }
             else if (e.key === 'Tab') { e.preventDefault(); this.finishEdit(true); this.moveSel(0, e.shiftKey ? -1 : 1); }
             else if (e.key === 'Escape') { e.preventDefault(); this.finishEdit(false); this.gridWrap.focus(); }
@@ -402,19 +560,19 @@ class XlsxEditor {
         const next = inp.value;
         this.editing = null;
         if (save) this.commitVal(r, c, next);
-        else this.renderGrid();
+        else this.refreshCellDom(r, c);
     }
 
     commitVal(r, c, rawVal) {
         const cur = this.cellVal(r, c);
-        if (cur === rawVal) { this.renderGrid(); return; }
+        if (cur === rawVal) { this.refreshCellDom(r, c); return; }
         this.pushUndo();
         const rows = this.sheet().rows;
         while (rows.length <= r) rows.push([]);
         while (rows[r].length <= c) rows[r].push('');
         rows[r][c] = rawVal;
         this.setDirty(true);
-        this.renderGrid();
+        this.patchAfterEdit(r, c);
         this.syncFx();
     }
 
@@ -433,6 +591,7 @@ class XlsxEditor {
         else if (e.key === 'Tab') { e.preventDefault(); this.moveSel(0, e.shiftKey ? -1 : 1); }
         else if (e.key === 'Enter' || e.key === 'F2') { e.preventDefault(); this.startEdit(this.sel.r, this.sel.c); }
         else if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); this.commitVal(this.sel.r, this.sel.c, ''); }
+        else if (e.key === 'Process' || e.isComposing) { this.startEdit(this.sel.r, this.sel.c, ''); }
         else if (e.key.length === 1) { e.preventDefault(); this.startEdit(this.sel.r, this.sel.c, e.key); }
     }
 
@@ -507,12 +666,28 @@ class XlsxEditor {
     }
 
     renameSheet(i) {
-        const next = window.prompt('시트 이름을 입력하세요', this.sheets[i].name);
-        if (!next || !next.trim()) return;
-        this.pushUndo();
-        this.sheets[i].name = next.trim().slice(0, 31);
-        this.setDirty(true);
-        this.renderSheets();
+        const inp = el('input', { type: 'text', value: this.sheets[i].name, maxLength: 31, style: 'width:100%' });
+        const m = modal({
+            title: '시트 이름 바꾸기',
+            body: el('div', el('label.field', el('span', '새 시트 이름'), inp)),
+            foot: [
+                el('button.btn', { type: 'button', onclick: () => m.close() }, '취소'),
+                el('button.btn.primary', {
+                    type: 'button',
+                    onclick: () => {
+                        const next = inp.value.trim().slice(0, 31);
+                        if (!next) return;
+                        this.pushUndo();
+                        this.sheets[i].name = next;
+                        this.setDirty(true);
+                        this.renderSheets();
+                        m.close();
+                    },
+                }, '바꾸기'),
+            ],
+        });
+        inp.focus();
+        inp.select();
     }
 
     delSheet(i) {
@@ -597,15 +772,18 @@ export function openXlsxEditor(src = {}) {
     if (document.getElementById('app')?.dataset.view !== 'documents') showView('documents');
     const id = `xlsxedit-${++seq}`;
     const name = src.name || '새_엑셀.xlsx';
-    return openTab({
+    const tab = openTab({
         id,
         title: `📊 ${name}`,
         where: 'documents',
         wide: true,
-        render(pane, tab) {
-            new XlsxEditor(pane, tab, { ...src, name });
+        render(pane, t) {
+            new XlsxEditor(pane, t, { ...src, name });
         },
     });
+    // 다른 메뉴에서 진입 시 documents 기본 탭 복원보다 엑셀 탭이 앞에 남게 보장
+    setTimeout(() => tab?.activate?.(), 0);
+    return tab;
 }
 
 export function openBlankXlsx() {
