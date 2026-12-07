@@ -1,4 +1,5 @@
 """업무 데스크 화면을 전용 창 하나로 (0.5.43)."""
+import re
 import tempfile
 import unittest
 from pathlib import Path
@@ -216,8 +217,33 @@ class WebScreenTests(unittest.TestCase):
         self.assertEqual(n, 1)                                               # 연결 열쇠·이상한 값·너무 큰 값은 뺌
         self.assertEqual(h.take(), {"desk.cal.mode": "week"})
         self.assertEqual(h.take(), {})                                       # 한 번만
-        h.put({"a": "1"}); clock[0] = 601
+        h.put({"desk.a": "1"}); clock[0] = 601
         self.assertEqual(h.take(), {})                                       # 10분 지나면 버림
+
+    def test_handoff_only_desk_screen_values(self):
+        """같은 주소의 교육과정 앱(교사 로그인·작업 자료)·학생 화면 값은 웹 화면으로 넘기지 않음 (데스크 값만)."""
+        h = window.Handoff()
+        h.put({"desk.cal.mode": "week", "td-mpop-pos": '{"x":1}', "hwpAutoSave": "off",
+               "curriculum-teacher-session-v1": "로그인", "course-certificate-studio-v1": "{}",
+               "curriculum-cloud-links:a@b": "x", "sb-abc-auth-token": "x", "td-eval:auth:v1": "x", "desk.link.token": "t", "desk.link.port": "8770"})
+        self.assertEqual(h.take(), {"desk.cal.mode": "week", "td-mpop-pos": '{"x":1}', "hwpAutoSave": "off"})
+
+    def test_handoff_rule_same_in_screen_and_covers_every_desk_key(self):
+        """화면(desk-link.js)과 도우미가 같은 옛 이름 목록을 쓰고, 데스크 화면이 쓰는 저장값 이름은 모두 넘길 수 있음."""
+        web = Path(__file__).resolve().parent.parent / "web" / "js"
+        src = (web / "desk-link.js").read_text(encoding="utf-8")
+        m = re.search(r"HANDOFF_OLD_KEYS = \[([^\]]*)\]", src)
+        self.assertEqual(tuple(re.findall(r"'([^']+)'", m.group(1))), window.HANDOFF_OLD_KEYS)
+        keys = set()
+        for f in web.rglob("*.js"):
+            s = f.read_text(encoding="utf-8")
+            keys |= set(re.findall(r"\b[A-Z_]*KEY\s*=\s*'([^']+)'", s))      # const MODE_KEY = 'desk.cal.mode'
+            keys |= set(re.findall(r"floatNote\([^)]*?key:\s*'([^']+)'", s))  # 떠 있는 칸 자리
+            keys |= set(re.findall(r"modeKey:\s*'([^']+)'", s))                # 문서 창 크기
+        keys.discard("__archive__")                                           # 저장값 이름이 아닌 상수 (파일 화면 '오래된 폴더')
+        self.assertGreater(len(keys), 20)
+        missed = sorted(k for k in keys if not k.startswith("desk.link.") and not window.handoff_key(k))
+        self.assertEqual(missed, [], "새 저장값 이름은 'desk.' 로 시작하게 (웹 화면으로 넘어가도록)")
 
 
 class ShowUiTests(unittest.TestCase):

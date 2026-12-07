@@ -114,14 +114,14 @@ async function start() {
     return connect();
 }
 
-// 웹 게시 H4: 처음 웹 화면으로 옮길 때 PC 화면의 브라우저 저장값(칸 크기·보기 방식 등)을 도우미에 맡기고 웹 화면으로 감.
+// 웹 게시 H4: 처음 웹 화면으로 옮길 때 PC 화면의 브라우저 저장값 중 데스크 화면 것(칸 크기·보기 방식 등)만 도우미에 맡기고 웹 화면으로 감.
 // (주소가 바뀌면 브라우저 저장소가 따로라서. 도우미 메모리에만 10분, 이 PC 밖으로 안 나감)
 async function handOffToWeb() {
     const items = {};
     try {
         for (let i = 0; i < localStorage.length; i++) {
             const k = localStorage.key(i);
-            if (k && !k.startsWith('desk.link.')) items[k] = localStorage.getItem(k);
+            if (link.isHandOffKey(k)) items[k] = localStorage.getItem(k);   // 데스크 화면 값만 (교육과정 앱 등은 뺌)
         }
         await fetch('/api/ui/handoff', {
             method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Desk-Token': link.TOKEN },
@@ -138,7 +138,7 @@ async function takeHandOff() {
         if (!r.ok) return;
         const { items } = await r.json();
         for (const [k, v] of Object.entries(items || {})) {
-            if (typeof v === 'string' && localStorage.getItem(k) === null) localStorage.setItem(k, v);
+            if (link.isHandOffKey(k) && typeof v === 'string' && localStorage.getItem(k) === null) localStorage.setItem(k, v);
         }
     } catch { /* 없으면 그냥 시작 */ }
 }

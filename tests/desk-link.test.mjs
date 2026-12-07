@@ -1,7 +1,7 @@
 // 웹 게시 H2: 화면이 PC 도우미와 이어지는 규칙 (web/js/desk-link.js)
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { isWebMeta, validPort, takeLink, pairUrl, builtVersion, compareVersion, IS_WEB, BASE, BUILD } from '../web/js/desk-link.js';
+import { isWebMeta, validPort, takeLink, pairUrl, builtVersion, compareVersion, isHandOffKey, IS_WEB, BASE, BUILD } from '../web/js/desk-link.js';
 
 test('도우미가 준 화면이면 토큰이 박혀 있고, 웹 주소에서 받은 그대로면 자리표', () => {
     assert.equal(isWebMeta('__DESK_TOKEN__'), true);
@@ -53,4 +53,10 @@ test('판 번호는 숫자로 비교 (0.6.190 > 0.6.99)', () => {
     assert.equal(compareVersion('0.6.190', '0.6.190'), 0);
     assert.equal(compareVersion('0.7.0', '0.6.999'), 1);
     assert.equal(compareVersion('0.6', '0.6.0'), 0);
+});
+
+test('웹 화면으로 넘겨줄 저장값은 데스크 화면 것만 (교육과정 앱·연결 정보는 뺌)', () => {
+    for (const k of ['desk.cal.mode', 'desk.hwp.session.v1', 'td-mpop-pos', 'hwpAutoSave', 'td.brief.notesOpen']) assert.equal(isHandOffKey(k), true, k);
+    for (const k of ['desk.link.token', 'desk.link.port', 'curriculum-teacher-session-v1', 'course-certificate-studio-v1',
+        'curriculum-cloud-links:a@b', 'sb-abc-auth-token', 'td-eval:auth:v1', 'tt-board', '', null, 'desk.' + 'x'.repeat(300)]) assert.equal(isHandOffKey(k), false, String(k));
 });

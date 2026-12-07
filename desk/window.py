@@ -29,6 +29,17 @@ CLIENT_ID_RE = re.compile(r"^[A-Za-z0-9-]{8,64}$")
 WEB_CHECK_SECONDS = 3            # 웹 화면이 있는지 이만큼만 기다리고, 답이 없으면 PC 화면
 MOVED_MARK = "web-moved"         # 이 파일이 있으면 PC 화면 저장값을 이미 웹 화면으로 넘겨준 것
 HANDOFF_MAX = 1_000_000          # 넘겨줄 저장값 전체 크기 상한 (글자 수)
+# 넘겨줄 저장값은 데스크 화면 것만: 'desk.' 로 시작(desk.link.* 빼고) + 옛 이름 몇 개.
+# 같은 주소를 쓰는 교육과정 앱(교사 로그인·작업 자료) 등은 넘기지 않음. web/js/desk-link.js HANDOFF_OLD_KEYS 와 같게.
+HANDOFF_OLD_KEYS = ("hwpAutoSave", "hwpShrinkPictures", "td-hwp-shelf", "td-hwp-shelf-list", "td.brief.notesOpen",
+                    "td-mpop-pos", "td-mpop-pos-size")
+
+
+def handoff_key(k):
+    """처음 웹 화면으로 넘겨줘도 되는 저장값 이름인지 (데스크 화면 것만)."""
+    if not isinstance(k, str) or not 0 < len(k) <= 200 or k.startswith("desk.link."):
+        return False
+    return k.startswith("desk.") or k in HANDOFF_OLD_KEYS
 
 
 class UiTracker:
@@ -79,7 +90,7 @@ class Handoff:
         if not isinstance(items, dict):
             return out
         for k, v in items.items():
-            if not (isinstance(k, str) and isinstance(v, str)) or not 0 < len(k) <= 200 or k.startswith("desk.link."):
+            if not (handoff_key(k) and isinstance(v, str)):
                 continue
             size += len(k) + len(v)
             if size > HANDOFF_MAX:
