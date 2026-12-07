@@ -199,7 +199,13 @@ body:has(#mdock.slid) #mnotify { left: calc(var(--mdock-w) + 12px); }
 /* 쪽지 창 크기 바꾸기 (선생님 2026-12-07 "창 크기도 더 키울 수 있게"): 가장자리 끌기·[⤢] 크게 펼치기 */
 #mpop .mcol-head .mpop-big { margin-left: auto; font-size: var(--t-md); }
 #mpop .mcol-head .mpop-big + .mpop-x { margin-left: 0; }
-#mpop.sized .md-scroll { flex: 1 1 auto; }   /* 높이를 정하면 쪽지 글이 늘어나고 답장 칸은 아래 끝 */
+/* 높이를 정하면(가장자리 끌기·[⤢]) 쓰기·답장 칸이 남는 높이를 다 차지: 내용 칸이 늘어나고 [파일 붙이기]·[보내기] 줄은 창 맨 아래
+   (선생님 2026-12-08 "키워도 입력 창이 내려가진 않아"). 받은 쪽지 글은 내용만큼, 넘치면 그 칸만 굴림 */
+#mpop.sized .md-scroll { flex: 0 1 auto; }
+#mpop.sized .mc, #mpop.sized .mc.tall { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; overflow-y: auto; }
+#mpop.sized .mc .mc-body, #mpop.sized .mc.tall .mc-body { flex: 1 1 auto; min-height: 90px; }
+#mpop.sized .mc > * { flex-shrink: 0; }
+#mpop.sized .mc > .mc-body { flex-shrink: 1; }
 #mpop.fn-rs-e, #mpop.fn-rs-e * , #mpop.fn-rs-w, #mpop.fn-rs-w * { cursor: ew-resize !important; }
 #mpop.fn-rs-s, #mpop.fn-rs-s * { cursor: ns-resize !important; }
 #mpop.fn-rs-se, #mpop.fn-rs-se * { cursor: nwse-resize !important; }
@@ -208,7 +214,7 @@ body:has(#mdock.slid) #mnotify { left: calc(var(--mdock-w) + 12px); }
 #mpop.resizing * { pointer-events: none; }
 #mpop.big .md-body { font-size: var(--t-md); }
 /* 🔗 관련 자료: 쪽지 낱말로 고른 업무 폴더 파일 (맞는 파일이 없으면 줄이 없음) */
-.msgr .md-rel { margin: var(--sp-2) var(--sp-3) 0; padding: var(--sp-2) 10px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface-2); }
+.msgr .md-rel { flex: none; margin: var(--sp-1) var(--sp-3) var(--sp-1); padding: var(--sp-1) 10px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface-2); }
 .msgr .md-rel[hidden] { display: none; }
 .msgr .md-rel-list { display: flex; flex-direction: column; gap: var(--sp-1); margin-top: var(--sp-1); }
 .msgr .md-rel-row { display: flex; align-items: center; gap: var(--sp-1); min-width: 0; }
@@ -216,3 +222,10 @@ body:has(#mdock.slid) #mnotify { left: calc(var(--mdock-w) + 12px); }
 .msgr .md-rel-row .btn { flex: none; }
 .msgr .md-rel-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 0 1 auto; min-width: 0; }
 .msgr .md-rel-why { text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1 1 0; min-width: 0; }
+.msgr .md-rel-head { display: flex; align-items: center; gap: var(--sp-1); width: 100%; min-width: 0; border: 0; background: none; padding: 2px 0;
+    font: inherit; font-size: var(--t-sm); color: var(--ink); cursor: pointer; text-align: left; white-space: nowrap; }
+.msgr .md-rel-head:hover { color: var(--accent); }
+.msgr .md-rel-arrow { flex: none; width: 1em; color: var(--muted); }
+.msgr .md-rel-peek { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.msgr .md-rel.open .md-rel-list { margin-bottom: var(--sp-1); }
+.msgr .md-rel-list[hidden] { display: none; }

@@ -109,5 +109,14 @@ class RelatedApiTests(ApiBase):
         self.assertEqual(self.req("POST", "/api/messenger/related", {"item_id": "1"})[0], 400)
 
 
+class SizedComposerCssTests(unittest.TestCase):
+    """선생님 2026-12-08 "키워도 입력 창이 내려가진 않아": 쪽지 창 높이를 정하면 쓰기·답장 칸이 남는 높이를 채움."""
+
+    def test_sized_popup_grows_composer(self):
+        css = (Path(__file__).resolve().parent.parent / "web" / "css" / "messenger.css").read_text(encoding="utf-8")
+        self.assertRegex(css, r"#mpop\.sized \.mc, #mpop\.sized \.mc\.tall \{[^}]*flex: 1 1 auto")
+        self.assertRegex(css, r"#mpop\.sized \.mc \.mc-body, #mpop\.sized \.mc\.tall \.mc-body \{[^}]*flex: 1 1 auto")
+
+
 if __name__ == "__main__":
     unittest.main()

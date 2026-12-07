@@ -290,6 +290,9 @@ async function renderDetail(box) {
         el('div.md-scroll',
             el('h3.md-title', it.title),
             m.ai_line ? el('div.md-ai', '✦ ', m.ai_line) : null,
+            // 🔗 관련 자료: 쪽지 글 위 접힌 한 줄(개수), 누르면 펼침 — 글이 길어도 늘 보이게 (선생님 2026-12-08). 맞는 파일 없으면 안 보임
+            relatedRow(it, { beforeOpen: () => pop.classList.add('behind'),
+                onAttach: write ? f => attachWorkFiles(draftFor(`reply:${id}`), [f]) : null }),
             el('div.md-body', body.trim()),
             // 0.6.134 선생님 "첨부파일은 있는 그대로 표시": 글로 풀지 않고 파일 이름 그대로 (AI 요약도 하지 않음)
             names.length ? el('div.md-files', el('strong.small', `📎 첨부 ${names.length}개`),
@@ -297,8 +300,6 @@ async function renderDetail(box) {
                 el('p.small.muted.md-files-tip', it.source === 'cool'
                     ? '이름을 누르면 떠 있는 문서 창으로 열립니다 (안 받은 첨부는 쿨메신저가 받아 옴). 창 위 [↩ 이 파일 붙여 답장]으로 고친 파일을 붙여 답장하고, [📁 … 에 저장]은 추천 폴더에 바로 넣습니다 ([▾] 로 다른 폴더).'
                     : '받아 둔 첨부는 누르면 떠 있는 문서 창으로 열립니다.')) : null,
-            relatedRow(it, { beforeOpen: () => pop.classList.add('behind'),   // 🔗 관련 자료 (맞는 파일 없으면 안 보임)
-                onAttach: write ? f => attachWorkFiles(draftFor(`reply:${id}`), [f]) : null }),
             el('div.md-actions',
                 state.box === 'cool' && who.length ? el('button.btn', {
                     title: '보낸 분에게 새 쪽지를 씁니다 (원래 글 인용 없음)',
