@@ -146,7 +146,7 @@ function drawDetail(box, student, day, entries, row) {
                     ? el('button.btn', { onclick: guarded(() => openAbsenceById(absence.id)) }, '결석계 열기')
                     : el('button.btn', { onclick: () => absenceFor(student, day) }, '결석계'),
                 // 증이 있는 날: 출석부에서도 조퇴증을 취소할 수 있게 ([체크 지우기]는 체크만 풀고 증은 남김, 0.6.30)
-                earlyPass && el('button.btn.danger', { onclick: guarded(async () => {
+                earlyPass && el('button.btn.danger', { title: `조퇴증 ${earlyPass.serial} 발급 취소 (알림에서 되돌리기)`, onclick: guarded(async () => {
                     // B2·UI 규칙 13: 되돌릴 수 있어 묻지 않고 취소, 알림에 [되돌리기] (통계·출석부에서 빠지고 기록은 '취소'로 남음)
                     const setStatus = async status => {
                         await api.patch(`/api/passes/${earlyPass.id}`, { status });
@@ -156,7 +156,7 @@ function drawDetail(box, student, day, entries, row) {
                     await setStatus('cancelled');
                     toast(`조퇴증 ${earlyPass.serial} 발급을 취소했어요`, 'info', 6000,
                         { action: { label: '되돌리기', onClick: guarded(() => setStatus('issued')) } });
-                }) }, '조퇴증 취소'))),
+                }) }, '발급 취소'))),   // 이달 증 목록과 같은 이름 (12-08 점검 어-13)
         el('dl.att-detail-month',
             el('dt', '이번 달'), el('dd', `결석 ${n.absent} · 지각 ${n.late} · 조퇴 ${n.early} · 결과 ${n.result} · 외출 ${n.out}`),
             phone && el('dt', '보호자'), phone && el('dd', phone)),

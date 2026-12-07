@@ -423,7 +423,7 @@ function build() {
             if (h) {
                 const put = el('button.btn.small', { type: 'button', onclick: () => {
                     if (h.insert(cleanAnswer(answer), h.key)) { put.disabled = true; put.textContent = '넣었음'; }
-                } }, `'${h.label}' 칸에 넣기`);
+                } }, `'${h.label}' 칸에 통째로 넣기`);
                 pending.node.append(el('div.hwp-row', put));
             }
             if (docHelper) pending.node.append(docPutButton({ helper: docHelper, question: text, answer, scroll: () => { log.scrollTop = log.scrollHeight; } }) || '');
