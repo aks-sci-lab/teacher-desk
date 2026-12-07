@@ -97,6 +97,7 @@ export function makeDeskFileDraggable(node, { path, name, ext = '', onStart, get
     if (!node || (!path && !getFile)) return node;
     node.draggable = true;
     node.classList.add('desk-draggable');
+    if (path) node.dataset.deskPath = path;   // 0.6.176 AI 채팅창이 '지금 화면의 파일 목록'으로 같이 보냄
     node.addEventListener('dragstart', e => {
         const inner = e.target && e.target !== node ? e.target.closest?.('button, input, textarea, select, a') : null;
         if (inner && inner !== node) {

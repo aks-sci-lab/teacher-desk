@@ -6,6 +6,7 @@
 마지막 갱신: 2026-12-05 (한국 시각), main 0.6.155.
 
 ## 지금 상태
+- 0.6.176(PR, 머지는 선생님 승인 뒤): 업무 비서(AI 채팅창) '업무 폴더도 참고' — 올해 학년도만 기본·학생 개인 자료 제외·시수표/시간표 표 전체·파일마다 학년도·고른 까닭·일치 부분·화면/앞 답 파일 목록 같이 보냄·답에 쓴 파일만 추천(`desk/foldersearch.py`·`web/js/aidock-sources.js`, `DESIGN.md` '업무 비서 폴더 검색').
 - 0.6.172(#291 머지): 엑셀(.xlsx) 편집기 — `docs/XLSX-EDITOR-PLAN.md` 대로 원본 서식 보존 ZIP/XML 패치(`desk/xlsxedit.py`·`desk/xlsxpatch.py`·`desk/api/xlsxedit.py`), 내 PC 열기(`RAW_PATHS`), 떠 있는 문서 창·파일 탐색기·새로 시작 2×2 타일 지연 불러오기(`web/js/views/xlsxedit.js`·`xlsxcalc.js`, `DESIGN.md` '엑셀 편집기: 원본 고쳐 쓰기'). 학교 PC 확인은 `PC-CHECKS.md`.
 - 0.6.171(#287 머지): AI 채팅창 답 마크다운을 글처럼(복사도 평문), '지금 문서 같이 보내기' 답 아래 [📝 문서에 넣기] → 넣을 칸 미리보기 카드 → 한 번에 넣기·되돌리기(`desk/docput.py`·`web/js/aidock-docput.js`·`web/js/aidock-md.js`·`web/js/hwp/docput.js`, `DESIGN.md` 'AI 답을 한글 문서 칸에 바로 넣기'). `aidock.js` 화면 글 부분은 `aidock-screen.js` 로 나눔.
 - 0.6.170(PR, 머지는 선생님 승인 뒤): 학생 자기 평가서 2단계 — 반 칩(한 평가 여러 반, `desk/selfeval.py`·`web/js/views/evalwb-classes.js`)·③ 모아 보기·AI 요약(`evalwb-selfview.js`). 0.6.167(#284 머지)이 1단계(척도 블록·기본 틀). `DESIGN.md` '학생 자기 평가서'.
