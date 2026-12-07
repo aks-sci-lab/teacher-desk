@@ -480,7 +480,7 @@ class MessengerApiTests(unittest.TestCase):
         main = (root / "js" / "main.js").read_text(encoding="utf-8")
         self.assertIn("import './views/messenger.js';", main)
         self.assertIn("'today', 'messenger', 'inbox'", main)
-        self.assertIn('href="/css/messenger.css"', (root / "index.html").read_text(encoding="utf-8"))
+        self.assertIn('href="css/messenger.css"', (root / "index.html").read_text(encoding="utf-8"))
 
 
 if __name__ == "__main__":

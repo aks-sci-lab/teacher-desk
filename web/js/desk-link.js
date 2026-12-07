@@ -31,6 +31,23 @@ export function takeLink(hash) {
     return { token: /^[A-Za-z0-9_-]{16,128}$/.test(token) ? token : '', port, rest: left ? `#${left}` : '' };
 }
 
+// 웹에 올린 판별 화면 주소(/v/0.6.190/…)에서 판 번호. 판 주소가 아니면(PC 화면·시험용 사이트) null (웹 게시 H3)
+export function builtVersion(pathname) {
+    const m = /^\/v\/([0-9][0-9A-Za-z.-]{0,30})(\/|$)/.exec(pathname || '');
+    return m ? m[1] : null;
+}
+
+// 판 번호 크기 비교 ('0.6.190' > '0.6.99'). 앞이 크면 1
+export function compareVersion(a, b) {
+    const pa = String(a || '').split(/[^0-9]+/).filter(Boolean).map(Number);
+    const pb = String(b || '').split(/[^0-9]+/).filter(Boolean).map(Number);
+    for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
+        const d = (pa[i] || 0) - (pb[i] || 0);
+        if (d) return d > 0 ? 1 : -1;
+    }
+    return 0;
+}
+
 // 도우미에게 토큰을 다시 받으러 가는 주소 (돌아올 경로는 지금 경로만, 도우미가 한 번 더 거름)
 export function pairUrl(base, path) {
     const next = /^\/[A-Za-z0-9._~/-]{0,200}$/.test(path || '') && !String(path).includes('//') ? path : '/';
@@ -64,6 +81,7 @@ export const PORT = link.port;
 export const BASE = link.base;          // 요청 주소 앞에 붙일 도우미 주소 (PC 화면이면 '')
 export const TOKEN = link.token;
 export const hasToken = () => !!link.token;
+export const BUILD = link.web && typeof location !== 'undefined' ? builtVersion(location.pathname) : null;   // 이 웹 화면의 판
 
 // 도우미 쪽 화면 주소 (PC 화면으로 열기·교육과정 창 등). PC 화면이면 같은 주소 그대로.
 export const helperPage = (path = '/') => `http://127.0.0.1:${PORT}${path}`;
@@ -89,6 +107,16 @@ export function pairedOk() {
     if (!IS_WEB || !repairMarked) return;
     repairMarked = false;
     store('session')?.removeItem(REPAIR_KEY);
+}
+
+// 웹에 올려 둔 판 목록 (웹 주소 맨 위 versions.json). 못 받으면 null
+export async function hostedVersions() {
+    try {
+        const r = await fetch(new URL('/versions.json', location.origin), { cache: 'no-cache' });
+        if (!r.ok) return null;
+        const j = await r.json();
+        return Array.isArray(j?.versions) ? j : null;
+    } catch { return null; }
 }
 
 // 도우미가 켜져 있는지 (토큰 없이 묻는 인사). 답: { ok, info } 또는 { ok:false, error }

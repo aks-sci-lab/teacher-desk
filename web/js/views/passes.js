@@ -321,7 +321,7 @@ export function openPass(p, refresh = false) {
                     qrBox,
                     el('div.row', { style: 'margin-top: 8px' },
                         el('button.btn', { onclick: guarded(async () => { await navigator.clipboard.writeText(url); toast('링크를 복사했습니다'); }) }, '링크 복사'),
-                        el('a.btn', { href: `/pass/#${url.split('#')[1]}`, target: '_blank', rel: 'noopener' }, '학생 화면 미리보기')))
+                        el('a.btn', { href: `pass/#${url.split('#')[1]}`, target: '_blank', rel: 'noopener' }, '학생 화면 미리보기')))
                     : el('p.muted', '설정에서 공유 페이지 주소를 입력하면 QR 이 만들어집니다.'),
                 el('h2', '미리보기'),
                 previewBox);

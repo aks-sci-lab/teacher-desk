@@ -69,6 +69,22 @@ function showPairFail() {
     ], [['다시 시도', () => link.repair(true), true], pcButton()]);
 }
 
+// 웹 화면과 PC 업무 데스크의 판이 다를 때 (웹 게시 H3): 웹에 그 판 화면이 있으면 그리로, 없으면 안내
+async function matchVersion(want) {
+    const list = await link.hostedVersions();
+    if (list?.versions.includes(want)) {
+        if (!link.repair()) showPairFail();       // 도우미의 /open 이 자기 판 화면(/v/판/)으로 보내 줌 (20초에 한 번만)
+        return;
+    }
+    const newer = list && link.compareVersion(want, list.latest) > 0;
+    overlay(newer ? '웹 화면을 올리는 중이에요' : '업무 데스크를 새 판으로 바꿔 주세요', newer ? [
+        `이 PC 의 업무 데스크(${want})에 맞는 웹 화면을 지금 올리고 있어요. 몇 분 뒤 [다시 시도]를 눌러 주세요.`,
+    ] : [
+        `이 PC 의 업무 데스크(${want})는 웹 화면이 없는 옛 판이에요.`,
+        '업무 데스크를 껐다 켜면 새 판으로 바뀌어요. 그 전에는 [PC 화면으로 열기]로 쓰시면 돼요.',
+    ], [['다시 시도', () => start(), true], pcButton()]);
+}
+
 function askFirst() {
     overlay('PC 의 업무 데스크와 연결할게요', [
         '업무 데스크 화면은 웹에서 받고, 학생 기록·파일은 이 PC 에만 있어요.',
@@ -80,6 +96,8 @@ async function connect() {
     const hi = await link.hello();
     if (hi.ok) {
         document.querySelector('.desk-link-gate')?.remove();
+        const want = hi.info?.version;
+        if (link.BUILD && want && want !== link.BUILD) return matchVersion(want);   // 화면 판 ≠ 도우미 판 (토큰 받기 전에 먼저)
         if (!link.hasToken()) { if (!link.repair()) showPairFail(); return; }   // 토큰 받으러 도우미의 /open 으로 갔다 옴
         await import('./main.js');
         return;

@@ -30,7 +30,7 @@ const recall = k => { try { return localStorage.getItem(k); } catch { return nul
 
 // 기본 틀: 학생도 AI 를 쓰고 그 질문을 평가 (선생님 2026-12-04)
 async function basicTemplate(title) {
-    const { DEMO_SHEET } = await import('/pass/eval/js/demo.js');
+    const { DEMO_SHEET } = await import('../../pass/eval/js/demo.js');
     const s = cloneSheet(DEMO_SHEET);
     delete s.id;
     s.title = title;
@@ -219,7 +219,7 @@ export function createWorkbench({ onStep, onMode, onBack, onOpen, side } = {}) {
     // ---------------------------------------------------------------- 미리보기 (학생 태블릿)
     const preview = (() => {
         let orient = recall(ORIENT_KEY) === 'landscape' ? 'landscape' : 'portrait';
-        const frame = el('iframe.wb-frame', { src: '/evalprev.html', title: '학생 화면 미리보기' });
+        const frame = el('iframe.wb-frame', { src: 'evalprev.html', title: '학생 화면 미리보기' });
         const stage = el('div.wb-stage', frame);
         let ready = false;
         let focusId = null;

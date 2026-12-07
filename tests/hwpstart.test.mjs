@@ -31,5 +31,5 @@ test('문서 작성 메뉴는 첫 화면 카드 대신 새 문서로 열고, 편
     assert.match(ed, /export function openDocHome/);
     assert.match(ed, /mountShelf\(this\)/);
     assert.match(ed, /this\.shelf\?\.dispose\(\)/);
-    assert.match(html, /\/css\/hwpstart\.css/);
+    assert.match(html, /"css\/hwpstart\.css"/);
 });
