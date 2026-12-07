@@ -212,12 +212,19 @@ class XlsxEditAndPatchTests(unittest.TestCase):
             "name": "명단",
             "rows": [["이름", "전화", "점수", "합계"], ["김가온", "010-1234-5678", "95", "=C2+5"], ["이하늘", "<특수&문자>", "88", "=SUM(C2:C3)"]],
             "merges": [[0, 0, 0, 1]],
+            "styles": {"0,0": {"b": True, "a": "center"}, "1,2": {"a": "right"}},
+            "fills": {"0,0": "#FFF2CC"},
+            "cols": {"0": 18.0},
         }])
         sheets = xlsxedit.read_editable(raw)
         self.assertEqual(sheets[0]["name"], "명단")
         self.assertEqual(sheets[0]["rows"][1], ["김가온", "010-1234-5678", "95", "=C2+5"])
         self.assertEqual(sheets[0]["rows"][2][1], "<특수&문자>")
         self.assertEqual(sheets[0]["merges"], [[0, 0, 0, 1]])
+        self.assertEqual(sheets[0]["styles"]["0,0"], {"b": True, "a": "center"})
+        self.assertEqual(sheets[0]["styles"]["1,2"], {"a": "right"})
+        self.assertEqual(sheets[0]["fills"]["0,0"], "#FFF2CC")
+        self.assertEqual(sheets[0]["cols"]["0"], 18.0)
 
 
 class XlsxApiTests(unittest.TestCase):
