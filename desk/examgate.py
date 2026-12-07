@@ -9,7 +9,7 @@
 - 0.6.127 AI 연결: 이 문이 EvalAI 데스크톱 프로그램(EvalAI.exe)과 같은 모양의 'CLI 중계' 주소를 엽니다
   (/v1/models · /v1/chat/completions). 요청은 desk/examai.py 가 데스크 ⚙ 설정 → AI 의 연결로 보냅니다.
   암호(token)는 켤 때마다 새로 만들어 화면 파일에만 넣어 주고, 모든 AI 요청은 이 암호가 있어야 받습니다.
-- 데스크 화면(127.0.0.1:<데스크 포트>) 안에서만 iframe 으로 띄울 수 있습니다(frame-ancestors).
+- 데스크 화면(127.0.0.1:<데스크 포트>, 웹 게시 뒤에는 공식 웹 주소 화면도) 안에서만 iframe 으로 띄울 수 있습니다(frame-ancestors).
 """
 
 import hmac
@@ -21,6 +21,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlparse
 
+from . import webhost
 from .config import APP_DIR
 
 EXAM_DIR = APP_DIR / "web" / "exam"
@@ -40,7 +41,7 @@ def exam_csp(desk_port):
             "style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' data: https://cdn.jsdelivr.net; "
             "img-src 'self' data: blob:; media-src 'self' data: blob:; worker-src 'self' blob:; "
             "connect-src 'self' data: blob: https://cdn.jsdelivr.net; "
-            f"frame-ancestors http://127.0.0.1:{d} http://localhost:{d}; "
+            f"frame-ancestors http://127.0.0.1:{d} http://localhost:{d} {webhost.OFFICIAL_ORIGIN}; "   # 웹 게시 H1: 공식 웹 화면 안에서도
             "object-src 'none'; base-uri 'none'; form-action 'none'")
 
 
