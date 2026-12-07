@@ -3,7 +3,7 @@
 // 칸을 누르면 오른쪽에 그 학생 그날 상세가 밀려나오고(표는 그대로), 오른쪽 클릭으로 증·결석계를 바로 씀
 import { api } from '../api.js';
 import { icon } from '../icons.js';
-import { el, clear, guarded, modal, monthKey, todayIso } from '../ui.js';
+import { el, clear, guarded, modal, monthKey, todayIso, stepNav } from '../ui.js';
 import { registerView, openTab, findTab, on, emit } from '../shell.js';
 import { openForm, openPass, openPassList, openRoster, passesMonth, setPassesMonth } from './passes.js';
 import { openAbsenceForm, openAbsenceList, setAbsenceMonth } from './absence.js';
@@ -54,11 +54,10 @@ function headRow() {
     }, label);
     return el('div.att-head',
         el('h1', '출결'),
-        el('div.att-month',
-            el('button.icon-btn', { title: '전달', 'aria-label': '전달', onclick: () => goMonth(shiftMonth(key, -1)) }, '◀'),
-            el('b', `${y}년 ${Number(m)}월`),
-            el('button.icon-btn', { title: '다음 달', 'aria-label': '다음 달', onclick: () => goMonth(shiftMonth(key, 1)) }, '▶'),
-            key !== thisMonth && el('button.chip', { onclick: () => goMonth(thisMonth) }, '이번 달')),
+        stepNav({   // B2 날짜 이동 부품
+            label: `${y}년 ${Number(m)}월`, onStep: d => goMonth(shiftMonth(key, d)),
+            atToday: key === thisMonth, onToday: () => goMonth(thisMonth), todayLabel: '이번 달',
+            prevTitle: '전달', nextTitle: '다음 달' }),
         el('span.spacer'),
         el('span.seg.att-view', { role: 'group', 'aria-label': '보기 바꾸기' },
             viewBtn('date', '날짜별', '학생 × 날짜 출석부 (칸을 눌러 체크)'),

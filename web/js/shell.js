@@ -1,6 +1,6 @@
 // 화면 틀: ① 왼쪽 세로 메뉴(leftmenu.js, 0.6.163) ② 목록 패널 ③ 탭 ④ 작업 영역 ⑤ 하단 패널 ⑥ 상태 표시줄 + 🧩 화면 배치 모드
 import { api } from './api.js';
-import { el, clear, guarded, modal } from './ui.js';
+import { el, clear, guarded, modal, closeModals } from './ui.js';
 import { icon } from './icons.js';
 import { logUse, setUseView } from './uselog.js';
 
@@ -215,6 +215,7 @@ function enterView(id) {
     app.classList.remove('side-hidden');
     app.classList.toggle('no-side', !!view.noSide);   // 목록이 필요 없는 화면은 빈 목록 패널을 숨김
     if (app.dataset) app.dataset.view = id;
+    if (currentView && currentView !== id) closeModals();   // B2: 메뉴를 바꾸면 앞 메뉴의 팝업은 닫음(입력 중인 것은 남김, UI 규칙 3)
     if (currentView !== id) { setUseView(id); queueMicrotask(() => emit('view', id)); }   // 사용 기록 (0.6.13), 0.6.142 AI 채팅창 메뉴별 대화
     currentView = id;
     for (const v of views.values()) v.button.classList.toggle('on', v.id === id);
@@ -379,9 +380,10 @@ export function openPopup(spec) {
         id: spec.id, pane, spec, popup: true,
         setTitle(t) { const h = m.box.querySelector('.modal-head h2'); if (h) h.textContent = plainTitle(t); },
         close: () => m.close(),
-        rerender: () => { clear(pane); tab.spec.render(pane, tab); },
+        setFoot: (...nodes) => m.setFoot(...nodes),   // B2: 아래 단추 줄(늘 보임) — render 안에서 tab.setFoot(취소, 저장)
+        rerender: () => { clear(pane); m.setFoot(); tab.spec.render(pane, tab); },
     };
-    const m = modal({ title: plainTitle(spec.title), body: pane, wide: spec.wide !== false, backdropClose: false,
+    const m = modal({ title: plainTitle(spec.title), body: pane, wide: spec.wide !== false, backdropClose: false, keep: !!spec.keep,
         onClose: () => { popups.delete(spec.id); spec.onClose?.(); emit('popup-closed', spec.id); } });
     tab.box = m.box;
     popups.set(spec.id, tab);
