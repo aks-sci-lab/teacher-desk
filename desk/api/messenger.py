@@ -63,10 +63,25 @@ def _stale(db):
         return True
 
 
+def recent_people(db, limit=8):
+    """최근에 쪽지를 주고받은 선생님 이름 (새 것부터, 0.6.181 [✉ 쪽지로] 작은 창의 첫 줄)."""
+    from .. import extract
+    out = []
+    for r in db.query("SELECT body FROM items WHERE source IN ('cool', 'cool_sent') ORDER BY received_at DESC LIMIT 120"):
+        text = (r["body"] or "").rstrip()
+        m = extract.P_MEMO_FROM.search(text) or extract.P_MEMO_TO.search(text)
+        who = m.group(1).strip() if m else ""
+        if who and who not in out:
+            out.append(who)
+        if len(out) >= limit:
+            break
+    return out
+
+
 @api("GET", "/api/messenger/people")
 def messenger_people(app, q, body):
     return {"people": people_rows(app.db), "read_at": app.db.get_meta("cool_people_at", ""),
-            "stale": _stale(app.db), "can_read": bool(UI_FACTORY) or os.name == "nt"}
+            "recent": recent_people(app.db), "stale": _stale(app.db), "can_read": bool(UI_FACTORY) or os.name == "nt"}
 
 
 @api("POST", "/api/messenger/people/refresh")
@@ -287,6 +302,26 @@ def _work_dir(app, sub):
     return root, d
 
 
+def _new_folder(app, body):
+    """폴더 고르기 창의 [＋ 새 폴더 만들어 저장] (0.6.181): 올해 학년도 폴더 아래에 만들고 그 상대 경로를 줌.
+    이름에 \\ / : * ? " < > | 가 있거나 너무 길면 거절. 없으면 None (화면이 고른 폴더를 그대로 씀)."""
+    from .. import fileorg
+    name = text_field(body.get("new_name"), "새 폴더 이름", 60)
+    if not name:
+        return None
+    need(not fileorg.BAD_NAME.search(name) and name not in (".", ".."), '폴더 이름에 쓸 수 없는 글자가 있습니다 (\\ / : * ? " < > |)')
+    folder = app.config["folderdoc_folder"]
+    need(folder and Path(folder).is_dir(), "업무 폴더를 먼저 정해 주세요 (설정)")
+    org = getattr(app, "fileorg", None)
+    by_year = org.ai_settings()["by_year"] if hasattr(org, "ai_settings") else True
+    sub = f"{fileorg.school_year(time.time())}학년도/{name}" if by_year else name
+    try:
+        (Path(folder) / sub).mkdir(parents=True, exist_ok=True)
+    except OSError as e:
+        raise ApiError(400, f"새 폴더를 만들지 못했습니다 ({e.strerror or type(e).__name__})") from e
+    return sub
+
+
 def _rel(root, p):
     try:
         return Path(p).resolve().relative_to(Path(root).resolve()).as_posix()
@@ -338,6 +373,18 @@ def _attach_of(app, body, what):
     return it, name, names, rec
 
 
+@api("POST", "/api/messenger/attach-suggest")
+def messenger_attach_suggest(app, q, body):
+    """첨부 옆 [📁 ○○에 저장] 이 가리킬 폴더 (0.6.181, 선생님 2026-12-07 "좀 더 간소화시켜").
+    쪽지 글·파일 이름·지난 저장 자리를 보고 추천 폴더와 까닭을 줌 (AI 없이 규칙만, 저장은 save-attach)."""
+    from .. import attachsuggest, extract
+    it, name, names, rec = _attach_of(app, body, "저장할")
+    m = extract.P_MEMO_FROM.search((it["body"] or "").rstrip())
+    sender = m.group(1).strip() if m else ""
+    return attachsuggest.suggest(app.db, app.config, getattr(app, "fileorg", None),
+                                 name=name, title=it["title"] or "", body=it["body"] or "", sender=sender)
+
+
 @api("POST", "/api/messenger/save-attach")
 def messenger_save_attach(app, q, body):
     """받은 쪽지의 첨부를 끌어 업무 폴더의 폴더에 놓기 (0.6.145, 선생님 2026-12-04 "쪽지의 첨부파일 클릭해서 드래그 앤 드롭 해서
@@ -346,7 +393,7 @@ def messenger_save_attach(app, q, body):
     import shutil
     from .. import fileorg
     it, name, names, rec = _attach_of(app, body, "저장할")
-    root, dst_dir = _work_dir(app, text_field(body.get("dir"), "폴더", 500))
+    root, dst_dir = _work_dir(app, _new_folder(app, body) or text_field(body.get("dir"), "폴더", 500))
     src = Path(rec["path"]) if rec else _fetch_one(app, it, name, names)
     if src.parent.resolve() == dst_dir.resolve():
         where = _rel(root, src) or src.name

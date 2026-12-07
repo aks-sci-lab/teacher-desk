@@ -380,6 +380,32 @@ def move_to(hwnd, x, y):
     return bool(user32.SetWindowPos(hwnd, None, int(x), int(y), 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE))
 
 
+HWND_BOTTOM = 1
+
+
+def move_behind(hwnd, x, y):
+    """창을 (x, y) 로 옮기며 다른 창들 맨 뒤로 (입력 자리는 안 가져감, 0.6.179). 화면 밖에 두었던 창을 되돌릴 때
+    선생님이 보던 창 위로 번쩍 뜨지 않게."""
+    user32.SetWindowPos.argtypes = [wintypes.HWND, wintypes.HWND, ctypes.c_int, ctypes.c_int, ctypes.c_int,
+                                    ctypes.c_int, wintypes.UINT]
+    return bool(user32.SetWindowPos(hwnd, HWND_BOTTOM, int(x), int(y), 0, 0, SWP_NOSIZE | SWP_NOACTIVATE))
+
+
+def give_focus_back(hwnd, away_from):
+    """away_from(쿨메신저 창)이 입력 자리를 가져갔으면 hwnd(선생님이 쓰던 창)로 돌려줌 (0.6.179). 진짜 키·클릭 없이
+    쿨메신저 창의 입력에 잠깐 붙어 SetForegroundWindow 만. 돌려줬으면 True."""
+    if not hwnd or hwnd == away_from or not user32.IsWindow(hwnd) or user32.GetForegroundWindow() != away_from:
+        return False
+    me = kernel32.GetCurrentThreadId()
+    other = user32.GetWindowThreadProcessId(away_from, None)
+    if other and other != me and user32.AttachThreadInput(me, other, True):
+        try:
+            user32.SetForegroundWindow(hwnd)
+        finally:
+            user32.AttachThreadInput(me, other, False)
+    return user32.GetForegroundWindow() == hwnd
+
+
 def off_screen_spot(hwnd):
     """창이 모든 모니터 밖(왼쪽 위 바깥)에 놓일 자리 (x, y)."""
     left, top, right, bottom = rect(hwnd)

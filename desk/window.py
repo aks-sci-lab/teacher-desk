@@ -1,6 +1,6 @@
 """업무 데스크 화면을 '전용 창' 하나로 열기 (0.5.43).
 
-- 주소창 없는 전용 창(크롬·엣지의 --app)으로 열면, 다른 브라우저 창을 닫을 때 같이 닫히지 않습니다.
+- 주소창 없는 전용 창(크롬, 없으면 엣지의 --app)으로 열면, 다른 브라우저 창을 닫을 때 같이 닫히지 않습니다.
 - 화면이 이미 열려 있으면 새로 열지 않고 그 창을 앞으로 가져옵니다 (윈도우). 못 찾으면 새로 엽니다.
 - 열려 있는 화면은 서버가 압니다: 화면이 몇 초마다 보내는 신호(X-Desk-Client)로 확인하고, 창이 닫힐 때 알려 줍니다.
 - 그래도 두 화면이 열리면 나중에 연 화면이 이기고, 먼저 열린 화면에는 안내가 덮입니다 (화면 쪽 web/js/singleton.js).
@@ -62,23 +62,68 @@ def _candidates():
     env = os.environ.get
     roots = [env("ProgramFiles(x86)"), env("ProgramFiles"), env("LOCALAPPDATA")]
     out = []
-    for root in filter(None, roots):   # 엣지는 윈도우에 기본으로 있으므로 먼저
-        out.append(Path(root) / "Microsoft" / "Edge" / "Application" / "msedge.exe")
-    for root in filter(None, roots):
+    for root in filter(None, roots):   # 0.6.180 크롬 먼저 (선생님 요청)
         out.append(Path(root) / "Google" / "Chrome" / "Application" / "chrome.exe")
+    for root in filter(None, roots):   # 크롬이 없으면 윈도우에 기본으로 있는 엣지
+        out.append(Path(root) / "Microsoft" / "Edge" / "Application" / "msedge.exe")
     return out
 
 
 def find_browser():
-    """전용 창으로 열 수 있는 브라우저(엣지·크롬) 실행 파일. 없으면 None."""
+    """전용 창으로 열 수 있는 브라우저(크롬, 없으면 엣지) 실행 파일. 없으면 None."""
     for p in _candidates():
         if p.is_file():
             return str(p)
-    for name in ("msedge", "microsoft-edge", "google-chrome", "chromium", "chromium-browser", "chrome"):
+    for name in ("google-chrome", "chrome", "chromium", "chromium-browser", "msedge", "microsoft-edge"):
         found = shutil.which(name)
         if found:
             return found
     return None
+
+
+def is_edge(exe):
+    return "edge" in Path(exe).name.lower()
+
+
+def profile_dir(exe, data_dir):
+    """전용 창 설정 폴더. 브라우저마다 따로 (엣지는 예전 그대로 data/app-window, 크롬은 data/app-window-chrome).
+    한 폴더를 두 브라우저가 번갈아 쓰면 서로 설정 파일을 덮어써 망가질 수 있음."""
+    return Path(data_dir) / ("app-window" if is_edge(exe) else "app-window-chrome")
+
+
+# 화면이 브라우저 안에 저장한 자료: 평가 채점 앱(IndexedDB 'essay-grader')·교육과정 앱 자료, 화면 설정(localStorage).
+# 브라우저 고유 파일(Preferences·Local State·쿠키·방문 기록)은 옮기지 않음.
+WEB_STORAGE = ("Local Storage", "IndexedDB", "WebStorage", "QuotaManager", "QuotaManager-journal", "File System")
+
+
+def carry_web_storage(src, dst):
+    """0.6.180 엣지 전용 창에 쌓인 화면 자료를 새 크롬 전용 창 폴더로 한 번 복사 (원본은 그대로 둠).
+    잠금 파일(LOCK)은 빼고, 복사하다 실패한 항목은 반쯤 복사된 것을 지움 (망가진 자료보다 빈 자료가 나음).
+    복사한 항목 이름 목록을 돌려줌."""
+    src_d, dst_d = Path(src) / "Default", Path(dst) / "Default"
+    done = []
+    if not src_d.is_dir():
+        return done
+    for name in WEB_STORAGE:
+        s, d = src_d / name, dst_d / name
+        if not s.exists() or d.exists():
+            continue
+        try:
+            dst_d.mkdir(parents=True, exist_ok=True)
+            if s.is_dir():
+                shutil.copytree(s, d, ignore=shutil.ignore_patterns("LOCK"))
+            else:
+                shutil.copy2(s, d)
+            done.append(name)
+        except OSError:
+            if d.is_dir():
+                shutil.rmtree(d, ignore_errors=True)
+            elif d.exists():
+                try:
+                    d.unlink()
+                except OSError:
+                    pass
+    return done
 
 
 # 0.6.39 전용 창을 가볍게: 학교 PC 전용 창 설정 폴더에 엣지 동기화로 확장 프로그램 15개·엣지 부품이 받아져
@@ -98,7 +143,9 @@ def open_ui(port, data_dir, app_window=True):
     url = f"http://127.0.0.1:{port}/"
     exe = find_browser() if app_window else None
     if exe:
-        profile = Path(data_dir) / "app-window"
+        profile = profile_dir(exe, data_dir)
+        if not is_edge(exe) and not profile.exists():   # 크롬 전용 창을 처음 열 때 엣지 쪽 자료를 가져옴
+            carry_web_storage(Path(data_dir) / "app-window", profile)
         profile.mkdir(parents=True, exist_ok=True)
         flags = 0
         if os.name == "nt":

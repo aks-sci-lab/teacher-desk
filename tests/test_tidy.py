@@ -88,6 +88,22 @@ class VersionTests(Base):
         self.assertTrue((self.work / d / "회의록_최종.hwp").exists())
         self.assertFalse((self.work / d / "이전 판").exists())   # 새로 만든 폴더는 비면 지움
 
+    def test_screenshots_with_similar_names_are_not_versions(self):
+        d = f"{self.year}학년도/전자기유도"
+        self.put(f"{d}/스크린샷 2026-11-25 191016.png", age=3 * 86400, text="")
+        self.put(f"{d}/스크린샷 2026-11-25 191029.png", age=2 * 86400, text="")
+        plan = tidy.preview_versions(self.env.db, self.org)
+        self.assertEqual([x for x in plan["vgroups"] if x["kind"] == "versions"], [])
+        self.assertEqual(plan["moves"], [])
+
+    def test_same_content_keeps_name_without_copy_mark(self):
+        self.put("받은 파일/중복의심/시간표(안) (1).hwpx", age=1 * 86400, data=b"s", h="H2")
+        self.put("받은 파일/시험/시간표(안).hwpx", age=5 * 86400, data=b"s", h="H2")
+        plan = tidy.preview_versions(self.env.db, self.org)
+        g = [x for x in plan["vgroups"] if x["kind"] == "same"]
+        self.assertEqual(len(g), 1)
+        self.assertEqual([f["name"] for f in g[0]["files"] if f["keep"]], ["시간표(안).hwpx"])
+
     def test_different_content_not_selected_and_picks_choose_keep(self):
         self.put("계획서_최종.hwp", age=3 * 86400, text="1학년 현장체험학습 계획 버스 출발 시간 장소")
         self.put("계획서_수정.hwp", age=2 * 86400, text="3학년 진로 박람회 안내 대학 학과 체험 신청")

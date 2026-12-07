@@ -294,7 +294,7 @@ async function renderDetail(box) {
             names.length ? el('div.md-files', el('strong.small', `📎 첨부 ${names.length}개`),
                 el('div.md-chips', names.map(n => attachChip(n, recFor(got, n), it, canReply ? m.who.name : ''))),
                 el('p.small.muted.md-files-tip', it.source === 'cool'
-                    ? '누르면 떠 있는 문서 창으로 열립니다 (안 받은 첨부는 쿨메신저가 받아 옴). 창 위 [↩ 이 파일 붙여 답장]으로 고친 파일을 붙여 답장하고, 끌어서 [📂 폴더에서 찾기] 창의 폴더에 놓으면 그 폴더에 저장.'
+                    ? '이름을 누르면 떠 있는 문서 창으로 열립니다 (안 받은 첨부는 쿨메신저가 받아 옴). 창 위 [↩ 이 파일 붙여 답장]으로 고친 파일을 붙여 답장하고, [📁 … 에 저장]은 추천 폴더에 바로 넣습니다 ([▾] 로 다른 폴더).'
                     : '받아 둔 첨부는 누르면 떠 있는 문서 창으로 열립니다.')) : null,
             el('div.md-actions',
                 state.box === 'cool' && who.length ? el('button.btn', {

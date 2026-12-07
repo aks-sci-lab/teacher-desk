@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>업무 데스크 웹 게시 시험 (H0)</title>
+<!-- 웹 게시 계획 H0: 학교 PC 엣지에서 ① 웹 주소가 열리는지 ② 이 PC(127.0.0.1) 허락 창 ③ 업무 데스크 연결을 5분 안에 본다.
+     아무 자료도 보내지 않음: 웹 주소는 '닿는지'만(no-cors), 업무 데스크는 아이콘 파일 하나만 부른다. 결과는 화면과 복사 단추로만. -->
+<style>
+body { font-family: "Pretendard", "Malgun Gothic", sans-serif; max-width: 780px; margin: 24px auto; padding: 0 16px; color: #1b1f24; font-size: 17px; line-height: 1.55; }
+h1 { font-size: 24px; margin: 0 0 4px; }
+.note { color: #555; font-size: 15px; }
+.box { background: #f3f6fb; border: 1px solid #d6e0f0; border-radius: 10px; padding: 12px 16px; margin: 14px 0; }
+.box ol { margin: 0; padding-left: 22px; }
+button { font: inherit; font-size: 18px; padding: 10px 22px; border-radius: 8px; border: 1px solid #1767db; background: #1767db; color: #fff; cursor: pointer; }
+button.sub { background: #fff; color: #1767db; }
+button:disabled { opacity: .45; cursor: default; }
+input { font: inherit; width: 5em; padding: 4px 6px; }
+table { border-collapse: collapse; width: 100%; margin-top: 12px; }
+td { border-bottom: 1px solid #e3e7ee; padding: 8px 6px; vertical-align: top; }
+td.r { font-weight: 600; }
+.ok { color: #137a3a; } .no { color: #c62828; } .wait { color: #8a6d00; } .info { color: #333; }
+#done { display: none; }
+textarea { width: 100%; height: 160px; font-size: 13px; margin-top: 8px; display: none; }
+</style>
+</head>
+<body>
+<h1>업무 데스크 웹 게시 시험 (H0)</h1>
+<p class="note">이 페이지는 아무 자료도 보내지 않아요. 웹 주소 몇 곳에 닿는지, 이 PC 의 업무 데스크(127.0.0.1)에 연결되는지만 봐요. 학교 PC 의 <b>엣지</b>에서 열어 주세요.</p>
+<div class="box">
+<ol>
+<li><b>[시험 시작]</b>을 누르세요. 화면 위에 <b>'이 기기의 다른 앱 및 서비스'</b> 또는 <b>'로컬 네트워크'</b>에 연결해도 되느냐는 허락 창이 뜨면 <b>[허용]</b>을 눌러 주세요. 창이 안 뜨면 그대로 두세요(그것도 결과예요).</li>
+<li>끝나면 <b>[결과 복사]</b>를 눌러 스레드에 붙여 넣어 주세요. 화면 캡처도 괜찮아요.</li>
+<li><b>F5</b>로 새로 고침한 뒤 [시험 시작]을 한 번 더 눌러 주세요. 이번엔 허락 창이 안 뜨면 브라우저가 기억한 거예요.</li>
+</ol>
+</div>
+<p>
+  <button id="go" type="button">시험 시작</button>
+  <button id="copy" class="sub" type="button" disabled>결과 복사</button>
+  <span class="note">업무 데스크 포트 <input id="port" value="8770" inputmode="numeric" aria-label="업무 데스크 포트"></span>
+</p>
+<table id="out"></table>
+<p id="done" class="note"></p>
+<textarea id="fallback" readonly></textarea>
+<script>
+'use strict';
+const out = document.getElementById('out');
+const go = document.getElementById('go');
+const copyBtn = document.getElementById('copy');
+const done = document.getElementById('done');
+let lines = [];
+
+function row(name, cls, text) {
+  const tr = document.createElement('tr');
+  const a = document.createElement('td');
+  const b = document.createElement('td');
+  a.textContent = name;
+  b.className = 'r ' + cls;
+  b.textContent = text;
+  tr.append(a, b);
+  out.append(tr);
+  const item = { name, text };
+  lines.push(item);
+  return (c, t) => { b.className = 'r ' + c; b.textContent = t; item.text = t; };
+}
+
+async function browserInfo() {
+  try {
+    if (navigator.userAgentData && navigator.userAgentData.getHighEntropyValues) {
+      const v = await navigator.userAgentData.getHighEntropyValues(['fullVersionList', 'platformVersion']);
+      const list = (v.fullVersionList || []).filter(b => !/Not|Chromium/i.test(b.brand)).map(b => b.brand + ' ' + b.version);
+      if (list.length) return list.join(', ') + ' · ' + (navigator.userAgentData.platform || '') + ' ' + (v.platformVersion || '');
+    }
+  } catch (e) { /* 아래로 */ }
+  return navigator.userAgent;
+}
+
+async function permState() {
+  const res = [];
+  for (const name of ['loopback-network', 'local-network-access', 'local-network']) {
+    try {
+      const s = await navigator.permissions.query({ name });
+      res.push(name + '=' + s.state);
+    } catch (e) {
+      res.push(name + '=모름');
+    }
+  }
+  return res.join(', ');
+}
+
+async function reach(url, ms = 8000) {
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), ms);
+  const t0 = performance.now();
+  try {
+    await fetch(url, { mode: 'no-cors', cache: 'no-store', credentials: 'omit', signal: ctl.signal });
+    return [true, '열림 (' + Math.round(performance.now() - t0) + 'ms)'];
+  } catch (e) {
+    return [false, e.name === 'AbortError' ? '안 열림 (8초 시간 초과)' : '안 열림 (막힘)'];
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+// 이 PC 업무 데스크: 아이콘 파일 하나만 부름 (no-cors: 내용은 이 페이지가 읽을 수 없음, 닿았는지만 앎)
+async function desk(port, ms = 90000) {
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), ms);
+  const t0 = performance.now();
+  const opts = { mode: 'no-cors', cache: 'no-store', credentials: 'omit', signal: ctl.signal };
+  try {
+    try { opts.targetAddressSpace = 'loopback'; } catch (e) { /* 모르는 브라우저 */ }
+    await fetch('http://127.0.0.1:' + port + '/icons/favicon.svg?t=' + Date.now(), opts);
+    return [true, (performance.now() - t0) / 1000];
+  } catch (e) {
+    return [false, (performance.now() - t0) / 1000, e.name === 'AbortError' ? 'timeout' : 'error'];
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function run() {
+  go.disabled = true;
+  copyBtn.disabled = true;
+  out.textContent = '';
+  lines = [];
+  done.style.display = 'none';
+  const runNo = Number(localStorage.getItem('h0-run') || 0) + 1;
+  localStorage.setItem('h0-run', String(runNo));
+  const port = String(document.getElementById('port').value || '8770').replace(/\D/g, '') || '8770';
+
+  row('몇 번째 시험', 'info', runNo + '번째 (' + new Date().toLocaleString('ko-KR') + ')');
+  row('브라우저', 'info', await browserInfo());
+  row('이 페이지 주소', 'info', location.origin);
+  row('허락 상태 (시험 전)', 'info', await permState());
+
+  const sites = [
+    ['웹 주소: Firebase 웹 사이트 (web.app)', 'https://td-eval-90696.web.app/'],
+    ['웹 주소: Firebase 예비 주소 (firebaseapp.com)', 'https://td-eval-90696.firebaseapp.com/'],
+    ['웹 주소: GitHub Pages (지금 조퇴증·평가 페이지)', 'https://aks-sci-lab.github.io/teacher-desk/'],
+    ['웹 주소: 구글 로그인 (accounts.google.com)', 'https://accounts.google.com/favicon.ico'],
+    ['웹 주소: 구글 드라이브 고르기 창 (apis.google.com)', 'https://apis.google.com/js/api.js'],
+    ['웹 주소: 평가 클라우드 (firestore.googleapis.com)', 'https://firestore.googleapis.com/'],
+  ];
+  const setters = sites.map(([name]) => row(name, 'wait', '확인 중…'));
+  await Promise.all(sites.map(async ([, url], i) => {
+    const [ok, text] = await reach(url);
+    setters[i](ok ? 'ok' : 'no', (ok ? '✓ ' : '✗ ') + text);
+  }));
+
+  const setDesk = row('이 PC 업무 데스크 (127.0.0.1:' + port + ')', 'wait', '연결 중… 허락 창이 뜨면 [허용]을 눌러 주세요');
+  const [ok, sec, why] = await desk(port);
+  if (ok) {
+    setDesk('ok', '✓ 연결됨 (' + sec.toFixed(1) + '초' + (sec > 1.5 ? ', 허락 창을 기다린 시간 포함' : ', 허락 창 없이 바로') + ')');
+  } else if (why === 'timeout') {
+    setDesk('no', '✗ 90초 동안 답이 없음 (허락 창을 누르지 않았거나 업무 데스크가 꺼져 있음)');
+  } else {
+    setDesk('no', '✗ 연결 안 됨 (' + sec.toFixed(1) + '초) — [차단]을 눌렀거나, 학교 정책이 막았거나, 업무 데스크가 꺼져 있거나 포트가 다름');
+  }
+  row('허락 상태 (시험 뒤)', 'info', await permState());
+
+  done.textContent = runNo === 1
+    ? '끝났어요. [결과 복사]를 눌러 붙여 넣어 주시고, F5 로 새로 고침한 뒤 한 번 더 시험해 주세요.'
+    : '끝났어요. [결과 복사]를 눌러 붙여 넣어 주세요. 이번에 허락 창이 다시 떴는지도 한마디 적어 주세요.';
+  done.style.display = 'block';
+  go.disabled = false;
+  copyBtn.disabled = false;
+}
+
+function resultText() {
+  return '[H0 결과]\n' + lines.map(l => '- ' + l.name + ': ' + l.text).join('\n');
+}
+
+copyBtn.addEventListener('click', async () => {
+  const text = resultText();
+  try {
+    await navigator.clipboard.writeText(text);
+    copyBtn.textContent = '복사했어요 ✓';
+    setTimeout(() => { copyBtn.textContent = '결과 복사'; }, 2500);
+  } catch (e) {
+    const ta = document.getElementById('fallback');
+    ta.value = text;
+    ta.style.display = 'block';
+    ta.select();
+    copyBtn.textContent = '아래 글을 Ctrl+C 로 복사해 주세요';
+  }
+});
+go.addEventListener('click', run);
+</script>
+</body>
+</html>

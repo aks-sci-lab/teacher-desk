@@ -274,13 +274,14 @@ class CoolAttachTests(unittest.TestCase):
         with mock.patch.object(winui, "rect", lambda h: (100, 50, 900, 650)), \
                 mock.patch.object(winui, "off_screen_spot", lambda h: (-9000, -9000)), \
                 mock.patch.object(winui, "move_to", lambda h, x, y: moves.append((h, x, y)) or True), \
+                mock.patch.object(winui, "move_behind", lambda h, x, y: moves.append((h, x, y, "뒤")) or True), \
                 mock.patch.object(winui, "close_window", lambda h: True):
             ui = coolfetch.WinAttachUI.__new__(coolfetch.WinAttachUI)
             ui._wait_gone = lambda h, s: True
             ui.hide_manager(7)
             self.assertEqual(moves, [(7, -9000, -9000)])
             ui.close_manager(7)
-            self.assertEqual(moves[-1], (7, 100, 50))   # 쿨메신저가 화면 밖 자리를 기억하지 않게 제자리로 옮긴 뒤 닫음
+            self.assertEqual(moves[-1], (7, 100, 50, "뒤"))   # 쿨메신저가 화면 밖 자리를 기억하지 않게 제자리(다른 창 뒤)로 옮긴 뒤 닫음
             ui.restore_manager(7)                        # 이미 제자리면 더 옮기지 않음
             self.assertEqual(len(moves), 2)
 

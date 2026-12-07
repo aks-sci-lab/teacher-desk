@@ -122,7 +122,7 @@ function notesBox(t) {   // 할 일 메모: 쓴 시각 · 고치기 · 지우기
 // 할 일 칸 본문. r: arrange() 결과 (mine 내 목록 · soon 7일 안 마감 · checks 날짜 없는 AI 할 일과 묶음 · todos 끝낸 것까지)
 export function todoBox(r) {
     const del = guarded(async t => { await api.del(`/api/todos/${t.id}`); rerender(); });
-    const input = el('input', { type: 'text', placeholder: '+ 할 일 쓰기 (Enter) · 다른 칸의 줄을 여기로 끌어 놓기', onkeydown: guarded(async e => {
+    const input = el('input', { type: 'text', placeholder: '+ 할 일 쓰기 (Enter)', title: '할 일을 쓰고 Enter · 다른 칸의 줄을 여기로 끌어 놓아도 돼요', onkeydown: guarded(async e => {
         if (e.key !== 'Enter' || !input.value.trim()) return;
         await api.post('/api/todos', { text: input.value.trim(), origin: 'manual' });
         rerender();
