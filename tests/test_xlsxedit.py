@@ -1,0 +1,299 @@
+"""엑셀(.xlsx) 편집기 시험: 서식 보존 패치·잠금 칸·날짜·접두어·API 경로 보안·내 PC 열기(RAW_PATHS)."""
+
+import io
+import json
+import tempfile
+import unittest
+import urllib.request
+import zipfile
+from pathlib import Path
+from types import SimpleNamespace
+
+from desk import config, db, folderdoc, server, xlsx, xlsxedit, xlsxpatch
+
+
+def _make_formatted_xlsx(with_calc_pr=True):
+    """styles·cols·merge·mc:Ignorable·x14ac·calcChain·공유수식·날짜·<x:c> 접두어·drawing 이 든 xlsx 생성."""
+    content_types = (
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+        '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
+        '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
+        '<Default Extension="xml" ContentType="application/xml"/>'
+        '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>'
+        '<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>'
+        '<Override PartName="/xl/sharedStrings.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sharedStrings+xml"/>'
+        '<Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>'
+        '<Override PartName="/xl/worksheets/sheet2.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>'
+        '<Override PartName="/xl/calcChain.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.calcChain+xml"/>'
+        '</Types>'
+    )
+    root_rels = (
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+        '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+        '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>'
+        '</Relationships>'
+    )
+    calc_pr = '<calcPr calcId="191029"/>' if with_calc_pr else ''
+    workbook = (
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+        '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" '
+        'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">'
+        '<sheets>'
+        '<sheet name="출결" sheetId="1" r:id="rId1"/>'
+        '<sheet name="접두어시트" sheetId="2" r:id="rId2"/>'
+        '</sheets>'
+        f'{calc_pr}'
+        '<extLst><ext uri="{00000000-0000-0000-0000-000000000000}"/></extLst>'
+        '</workbook>'
+    )
+    wb_rels = (
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+        '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+        '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>'
+        '<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet2.xml"/>'
+        '<Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>'
+        '<Relationship Id="rId4" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/sharedStrings" Target="sharedStrings.xml"/>'
+        '<Relationship Id="rId5" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/calcChain" Target="calcChain.xml"/>'
+        '</Relationships>'
+    )
+    # xf 0: 기본, xf 1: 굵게+노란배경+가운데맞춤, xf 2: 날짜(numFmtId 14), xf 3: 사용자 지정 날짜(164)+오른쪽맞춤
+    styles = (
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+        '<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+        '<numFmts count="1"><numFmt numFmtId="164" formatCode="yyyy-mm-dd"/></numFmts>'
+        '<fonts count="2"><font><sz val="11"/><name val="맑은 고딕"/></font><font><b/><sz val="11"/><name val="맑은 고딕"/></font></fonts>'
+        '<fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill>'
+        '<fill><patternFill patternType="solid"><fgColor rgb="FFFFF2CC"/></patternFill></fill></fills>'
+        '<borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders>'
+        '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>'
+        '<cellXfs count="4">'
+        '<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>'
+        '<xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0"><alignment horizontal="center"/></xf>'
+        '<xf numFmtId="14" fontId="0" fillId="0" borderId="0" xfId="0"/>'
+        '<xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0"><alignment horizontal="right"/></xf>'
+        '</cellXfs>'
+        '</styleSheet>'
+    )
+    shared_strings = (
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+        '<sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" count="3" uniqueCount="3">'
+        '<si><t>이름</t></si>'
+        '<si><t>김가온</t></si>'
+        '<si><t>이하늘</t></si>'
+        '</sst>'
+    )
+    # 46363 = 2026-12-07
+    sheet1 = (
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+        '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" '
+        'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" '
+        'xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" '
+        'mc:Ignorable="x14ac" '
+        'xmlns:x14ac="http://schemas.microsoft.com/office/spreadsheetml/2009/9/ac">'
+        '<cols><col min="1" max="1" width="18.5" customWidth="1"/><col min="2" max="3" width="12.0"/></cols>'
+        '<sheetData>'
+        '<row r="1" spans="1:4"><c r="A1" s="1" t="s"><v>0</v></c><c r="C1" s="2"><v>46363</v></c></row>'
+        '<row r="2" spans="1:4"><c r="A2" t="s"><v>1</v></c><c r="B2"><v>90</v></c>'
+        '<c r="D2"><f t="shared" ref="D2:D3" si="0">B2+10</f><v>100</v></c></row>'
+        '<row r="3" spans="1:4"><c r="A3" t="s"><v>2</v></c><c r="B3"><v>80</v></c>'
+        '<c r="D3"><f t="shared" si="0"/><v>90</v></c></row>'
+        '<row r="4" spans="1:4"><c r="B4"><f>VLOOKUP(A2,A2:B3,2,0)</f><v>90</v></c></row>'
+        '</sheetData>'
+        '<mergeCells count="1"><mergeCell ref="A1:B1"/></mergeCells>'
+        '<pageSetup orientation="landscape" paperSize="9"/>'
+        '</worksheet>'
+    )
+    sheet2 = (
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+        '<x:worksheet xmlns:x="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+        '<x:sheetData>'
+        '<x:row r="1" spans="1:2"><x:c r="A1" s="1" t="inlineStr"><x:is><x:t>메모</x:t></x:is></x:c></x:row>'
+        '</x:sheetData>'
+        '</x:worksheet>'
+    )
+    calc_chain = (
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+        '<calcChain xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><c r="D2" i="1"/></calcChain>'
+    )
+    drawing = b'<xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing"/>'
+
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+        z.writestr("[Content_Types].xml", content_types.encode("utf-8"))
+        z.writestr("_rels/.rels", root_rels.encode("utf-8"))
+        z.writestr("xl/workbook.xml", workbook.encode("utf-8"))
+        z.writestr("xl/_rels/workbook.xml.rels", wb_rels.encode("utf-8"))
+        z.writestr("xl/styles.xml", styles.encode("utf-8"))
+        z.writestr("xl/sharedStrings.xml", shared_strings.encode("utf-8"))
+        z.writestr("xl/worksheets/sheet1.xml", sheet1.encode("utf-8"))
+        z.writestr("xl/worksheets/sheet2.xml", sheet2.encode("utf-8"))
+        z.writestr("xl/calcChain.xml", calc_chain.encode("utf-8"))
+        z.writestr("xl/drawings/drawing1.xml", drawing)
+    return buf.getvalue()
+
+
+class XlsxEditAndPatchTests(unittest.TestCase):
+    def test_read_editable_formats_and_locked(self):
+        raw = _make_formatted_xlsx()
+        sheets = xlsxedit.read_editable(raw)
+        self.assertEqual(len(sheets), 2)
+        s1 = sheets[0]
+        self.assertEqual(s1["part"], "xl/worksheets/sheet1.xml")
+        self.assertEqual(s1["cols"]["0"], 18.5)
+        self.assertEqual(s1["fills"]["0,0"], "#FFF2CC")
+        self.assertEqual(s1["styles"]["0,0"], {"b": True, "a": "center"})
+        self.assertEqual(s1["rows"][0][2], "2026-12-07")
+        self.assertIn("0,2", s1["dateCells"])
+        self.assertIn("1,3", s1["locked"])   # D2 공유 수식 첫 칸
+        self.assertIn("2,3", s1["locked"])   # D3 공유 수식 따라가는 칸
+        self.assertEqual(s1["cached"]["3,1"], "90")   # B4 VLOOKUP 캐시 값
+        self.assertEqual(s1["merges"], [[0, 0, 0, 1]])
+
+    def test_patch_preserves_zip_bytes_styles_order_and_recalc(self):
+        orig = _make_formatted_xlsx(with_calc_pr=True)
+        patched = xlsxpatch.patch(orig, [
+            {"part": "xl/worksheets/sheet1.xml", "r": 0, "c": 0, "v": "학생 이름"},   # A1 (s="1" 유지)
+            {"part": "xl/worksheets/sheet1.xml", "r": 0, "c": 1, "v": "새칸"},        # B1 (A1과 C1 사이에 끼워 넣기)
+            {"part": "xl/worksheets/sheet1.xml", "r": 0, "c": 2, "v": "2026-12-25"},  # C1 날짜 → 일련번호
+            {"part": "xl/worksheets/sheet1.xml", "r": 5, "c": 0, "v": "010-1234-5678"},  # 새 줄 6
+            {"part": "xl/worksheets/sheet2.xml", "r": 0, "c": 0, "v": "고친 메모"},   # <x:c> 접두어 시트
+        ])
+        with zipfile.ZipFile(io.BytesIO(orig)) as z1, zipfile.ZipFile(io.BytesIO(patched)) as z2:
+            # 고치지 않은 항목은 바이트가 100% 같아야 함
+            for keep in ("xl/styles.xml", "xl/sharedStrings.xml", "xl/drawings/drawing1.xml", "_rels/.rels"):
+                self.assertEqual(z1.read(keep), z2.read(keep), keep)
+            # calcChain 제거 확인
+            self.assertNotIn("xl/calcChain.xml", z2.namelist())
+            self.assertNotIn("calcChain.xml", z2.read("[Content_Types].xml").decode("utf-8"))
+            self.assertNotIn("calcChain.xml", z2.read("xl/_rels/workbook.xml.rels").decode("utf-8"))
+            # fullCalcOnLoad="1" 확인
+            wb_xml = z2.read("xl/workbook.xml").decode("utf-8")
+            self.assertIn('fullCalcOnLoad="1"', wb_xml)
+
+            s1_xml = z2.read("xl/worksheets/sheet1.xml").decode("utf-8")
+            self.assertIn('mc:Ignorable="x14ac"', s1_xml)
+            self.assertIn('<pageSetup orientation="landscape" paperSize="9"/>', s1_xml)
+            self.assertIn('<c r="A1" s="1" t="inlineStr">', s1_xml)
+            # A1 → B1 → C1 순서 확인
+            self.assertLess(s1_xml.index('r="A1"'), s1_xml.index('r="B1"'))
+            self.assertLess(s1_xml.index('r="B1"'), s1_xml.index('r="C1"'))
+            # 고친 1행은 spans 빠지고, 안 고친 2행은 spans 유지
+            self.assertIn('<row r="1"><c r="A1"', s1_xml)
+            self.assertIn('<row r="2" spans="1:4">', s1_xml)
+            # 날짜 2026-12-25 → 일련번호 46381
+            self.assertIn(f'<c r="C1" s="2"><v>{xlsxedit.serial_from_date("2026-12-25")}</v></c>', s1_xml)
+            # <x:c> 접두어 유지
+            s2_xml = z2.read("xl/worksheets/sheet2.xml").decode("utf-8")
+            self.assertIn('<x:c r="A1" s="1" t="inlineStr"><x:is><x:t xml:space="preserve">고친 메모</x:t></x:is></x:c>', s2_xml)
+
+        # 다시 읽었을 때 값·날짜·앞자리 0 확인
+        re_sheets = xlsxedit.read_editable(patched)
+        self.assertEqual(re_sheets[0]["rows"][0][0], "학생 이름")
+        self.assertEqual(re_sheets[0]["rows"][0][1], "새칸")
+        self.assertEqual(re_sheets[0]["rows"][0][2], "2026-12-25")
+        self.assertEqual(re_sheets[0]["rows"][5][0], "010-1234-5678")
+        self.assertEqual(re_sheets[1]["rows"][0][0], "고친 메모")
+
+    def test_patch_inserts_calc_pr_in_schema_order_when_missing(self):
+        orig = _make_formatted_xlsx(with_calc_pr=False)
+        patched = xlsxpatch.patch(orig, [{"part": "xl/worksheets/sheet1.xml", "r": 1, "c": 1, "v": "95"}])
+        with zipfile.ZipFile(io.BytesIO(patched)) as z:
+            wb_xml = z.read("xl/workbook.xml").decode("utf-8")
+            self.assertIn('<calcPr fullCalcOnLoad="1"/>', wb_xml)
+            self.assertLess(wb_xml.index("<calcPr"), wb_xml.index("<extLst"))
+
+    def test_patch_rejects_locked_shared_formula(self):
+        orig = _make_formatted_xlsx()
+        with self.assertRaises(xlsx.XlsxError):
+            xlsxpatch.patch(orig, [{"part": "xl/worksheets/sheet1.xml", "r": 1, "c": 3, "v": "999"}])
+
+    def test_write_blank_roundtrip(self):
+        raw = xlsxedit.write_blank([{
+            "name": "명단",
+            "rows": [["이름", "전화", "점수", "합계"], ["김가온", "010-1234-5678", "95", "=C2+5"], ["이하늘", "<특수&문자>", "88", "=SUM(C2:C3)"]],
+            "merges": [[0, 0, 0, 1]],
+        }])
+        sheets = xlsxedit.read_editable(raw)
+        self.assertEqual(sheets[0]["name"], "명단")
+        self.assertEqual(sheets[0]["rows"][1], ["김가온", "010-1234-5678", "95", "=C2+5"])
+        self.assertEqual(sheets[0]["rows"][2][1], "<특수&문자>")
+        self.assertEqual(sheets[0]["merges"], [[0, 0, 0, 1]])
+
+
+class XlsxApiTests(unittest.TestCase):
+    def setUp(self):
+        from tests.test_classroom_api import ApiBase
+        self._base = ApiBase("run")
+        self._base.setUp()
+        self.env = self._base.env
+        self.app = self._base.app
+        self.port = self._base.port
+        self.work = Path(self.env.tmp.name) / "work"
+        self.work.mkdir(exist_ok=True)
+        self.env.config.values["folderdoc_folder"] = str(self.work)
+        self.sample = self.work / "출결표.xlsx"
+        self.sample.write_bytes(_make_formatted_xlsx())
+        folderdoc.index_folder(self.env.db, self.work)
+
+    def tearDown(self):
+        self._base.tearDown()
+
+    def test_path_traversal_rejected(self):
+        with self.assertRaises(server.ApiError) as ctx:
+            server.route(self.app, "GET", "/api/xlsxedit/file", {"path": "../secret.xlsx"}, {})
+        self.assertEqual(ctx.exception.status, 400)
+
+    def test_save_never_overwrites_original_or_handmade_gochim(self):
+        handmade = self.work / "출결표_고침.xlsx"
+        handmade.write_bytes(b"HANDMADE-KEEP-ME")
+
+        r1 = server.route(self.app, "POST", "/api/xlsxedit/save", {}, {
+            "source": "folder", "path": "출결표.xlsx", "name": "출결표.xlsx",
+            "target_path": "출결표_고침.xlsx",
+            "diffs": [{"part": "xl/worksheets/sheet1.xml", "r": 1, "c": 1, "v": "99"}],
+        })
+        self.assertEqual(r1["saved_as"], "출결표_고침2.xlsx")
+        self.assertEqual(handmade.read_bytes(), b"HANDMADE-KEEP-ME")
+        self.assertEqual(xlsxedit.read_editable(self.sample.read_bytes())[0]["rows"][1][1], "90")
+
+        r2 = server.route(self.app, "POST", "/api/xlsxedit/save", {}, {
+            "source": "folder", "path": "출결표.xlsx", "name": "출결표.xlsx",
+            "target_path": r1["target_path"],
+            "diffs": [{"part": "xl/worksheets/sheet1.xml", "r": 1, "c": 1, "v": "100"}],
+        })
+        self.assertEqual(r2["saved_as"], "출결표_고침2.xlsx")
+        saved_p = self.work / "출결표_고침2.xlsx"
+        self.assertEqual(xlsxedit.read_editable(saved_p.read_bytes())[0]["rows"][1][1], "100")
+
+    def test_local_open_raw_http_and_save_to_outputs(self):
+        import http.client
+        raw = _make_formatted_xlsx()
+        conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
+        conn.request("POST", "/api/xlsxedit/open", body=raw, headers={
+            "Host": f"127.0.0.1:{self.port}",
+            "Content-Type": "application/octet-stream",
+            "X-Desk-Token": self.app.token,
+            "X-Desk-Meta": "%7B%22name%22%3A%22%EC%84%B1%EC%A0%81%ED%91%9C.xlsx%22%7D",
+        })
+        resp = conn.getresponse()
+        body = resp.read().decode("utf-8")
+        conn.close()
+        self.assertEqual(resp.status, 200, body)
+        opened = json.loads(body)
+        self.assertEqual(opened["name"], "성적표.xlsx")
+        self.assertTrue(opened["tmp_id"])
+
+        saved = server.route(self.app, "POST", "/api/xlsxedit/save", {}, {
+            "source": "local", "tmp_id": opened["tmp_id"], "name": opened["name"],
+            "diffs": [{"part": "xl/worksheets/sheet1.xml", "r": 1, "c": 1, "v": "97"}],
+        })
+        self.assertEqual(saved["where"], "output")
+        out_dir = self.env.config.data_dir / "documents"
+        names = [o["name"] for o in folderdoc.list_outputs(out_dir)]
+        self.assertIn(saved["saved_as"], names)
+        p = folderdoc.output_path(out_dir, saved["saved_as"])
+        self.assertEqual(xlsxedit.read_editable(p.read_bytes())[0]["rows"][1][1], "97")
+
+
+if __name__ == "__main__":
+    unittest.main()
