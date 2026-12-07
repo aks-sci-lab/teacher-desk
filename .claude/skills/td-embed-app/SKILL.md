@@ -1,11 +1,11 @@
 ---
 name: td-embed-app
-description: 다른 저장소의 웹앱(교육과정 curriculum-planner, 수행평가 채점 앱 exam_manage·EvalAI 등)을 teacher-desk 안에 넣거나(iframe), 넣는 계획을 세우거나, 넣은 앱을 새 판으로 동기화할 때. "○○ 앱을 데스크 안에 통합", "sync_curriculum", "/exam/", "web/curriculum 업데이트" 같은 말을 들었을 때.
+description: 다른 저장소의 웹앱을 teacher-desk 안에 넣거나(iframe), 넣는 계획을 세우거나, 넣은 앱을 바깥 저장소와 끊을 때. "○○ 앱을 데스크 안에 통합", "/exam/" 같은 말을 들었을 때. (교육과정 앱 자체를 고칠 때는 td-curriculum)
 ---
 
 # 다른 웹앱을 데스크 안에 넣기 (점검·계획·동기화)
 
-앞선 예: 교육과정(0.6.79, `tools/sync_curriculum.py` → `web/curriculum/`, `web/js/views/curriculum.js` iframe), 수행평가 채점 앱 계획(`docs/REVAMP.md` 부록 H, EX0~EX5).
+앞선 예: 교육과정(0.6.79 에 `tools/sync_curriculum.py` 로 들여왔다가 2026-12-08 바깥 저장소와 끊고 데스크가 원본 — 지금은 스킬 `td-curriculum`, `web/js/views/curriculum.js` iframe), 수행평가 채점 앱 계획(`docs/REVAMP.md` 부록 H, EX0~EX5).
 
 ## 1. 먼저 읽을 것 (그 앱 저장소는 읽기 전용으로)
 아래 항목을 표로 만든다. 빠지면 나중에 깨진다.

@@ -348,3 +348,4 @@
 - 2026-12-08: 0.6.194 #319(웹 게시 H2)를 따로 머지 — 머지 전용 스레드
 - 2026-12-07: 0.6.195 웹 게시 3단계 H3 — 웹에 올리기(선생님 "1번부터 순서대로 진행해"): 판마다 웹 화면을 `/v/<판>/` 에 따로 두고 PC 도우미의 `/open` 이 늘 같은 판 화면으로 보냄(`tools/build_web.py` 가 지난 판을 git 기록에서 다시 만듦, `versions.json`·`go.js`), 판이 다르면 맞는 판으로 옮기거나 '올리는 중'·'새 판으로 바꿔 주세요' 안내, 배포 설정 `dist/firebase.json` 을 웹 주소 한 곳(`webhost.SITE`)에서 만듦(전용 사이트·CSP), main 머지 때 열쇠 없이 자동 배포(`.github/workflows/web.yml`), 화면 파일 주소를 상대 주소로 — Claude Code
 - 2026-12-08: 0.6.195 #329(웹 게시 H3)를 따로 머지 — 머지 전용 스레드
+- 2026-12-08: (묶음 대기·따로 머지, 버전은 머지 때) 교육과정 C0 — 교육과정 앱을 바깥 저장소와 끊고 데스크가 원본(선생님 "교육과정도 분리하자"): 가져오기 도구 `tools/sync_curriculum.py` 없앰, curriculum-planner 에서 npm 없이 도는 시험 668개(`tests/curriculum/`, CI)·설계 문서와 Supabase SQL(참고용, `docs/curriculum/`)·설명서만 가져옴, 자료 이름 지킴이 시험, 스킬 `td-curriculum`. 앱 화면·주소·저장 이름은 그대로 — Claude Code
