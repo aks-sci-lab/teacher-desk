@@ -212,7 +212,7 @@ class Seats:
         """학생마다 한 줄: 일련번호·이름·코드·상태·제출 시각·문항별 답(글로 풀어)·AI 질문 수·확인할 것. 답은 받아 온 것(eval_answer)만."""
         row = self._row(eval_id)
         sheet = json.loads(row["sheet"] or "{}")
-        items = [it for it in studentai._items(sheet) if it.get("kind") in ("lines", "choice", "table", "sort", "photo", "draw", "ai")
+        items = [it for it in studentai._items(sheet) if it.get("kind") in ("lines", "choice", "scale", "table", "sort", "photo", "draw", "ai")
                  and not (it.get("kind") == "ai" and it.get("off"))]
         heads = ["일련번호", "학생", "인증코드", "상태", "제출 시각"] + [f"{i + 1}. {(it.get('ask') or it.get('id'))[:30]}" for i, it in enumerate(items)] + ["AI 질문 수", "확인할 것"]
         ans = {}
@@ -245,6 +245,10 @@ def answer_text(item, raw):
     if k == "choice":
         opts = item.get("opts") or []
         return ", ".join(opts[i] if isinstance(i, int) and 0 <= i < len(opts) else str(i) for i in (v or []))
+    if k == "scale":
+        rows, lv = item.get("rows") or [], item.get("lv") or []
+        return " / ".join(f"{rows[r] if r < len(rows) else r + 1}: {lv[i]}" for r, i in enumerate(v or [])
+                          if isinstance(i, int) and 0 <= i < len(lv))
     if k == "table":
         return " / ".join(" | ".join(str(c) for c in r) for r in (v or []) if any(str(c).strip() for c in r))
     if k == "sort":

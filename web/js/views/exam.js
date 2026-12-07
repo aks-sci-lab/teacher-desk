@@ -69,8 +69,9 @@ export function openExam(step) {
             const ai = evalAiPane();
             const band = el('nav.exam-band', { 'aria-label': '평가 단계' });
             let steps = STEPS;
+            let mode = 'tablet';
             const paint = () => {
-                band.dataset.mode = steps === STEPS ? 'tablet' : 'paper';
+                band.dataset.mode = mode;
                 clear(band, steps.map(([id, label, desc]) => el('button.exam-step', { type: 'button', title: desc, ariaCurrent: id === cur ? 'step' : null, onclick: () => go(id) }, label)));
             };
             const visible = () => pane.isConnected && pane.offsetParent !== null;
@@ -81,7 +82,13 @@ export function openExam(step) {
                     try { localStorage.setItem(STEP_KEY, id); } catch { /* 저장 못 해도 됨 */ }
                     paint();
                 },
-                onMode: m => { steps = m === 'paper' ? stepsFor('paper') : STEPS; paint(); },
+                // 자기 평가서(0.6.167)는 ① 문항 ② 열기 ③ 받은 답 세 단계 — 없는 단계에 있었으면 가까운 단계로
+                onMode: m => {
+                    mode = m;
+                    steps = stepsFor(m);
+                    if (!steps.some(s => s[0] === cur)) { go(cur === 'plan' ? 'build' : 'run'); return; }
+                    paint();
+                },
             });
             const go = id => {
                 cur = id;

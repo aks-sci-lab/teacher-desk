@@ -533,3 +533,36 @@ test('기본 틀(#demo)은 AI 대화 과제 → 자기 말로 정리 → 돌아�
     assert.ok(items.slice(0, 3).every((i) => i.noPaste));
     assert.ok(items[0].noCopy);
 });
+
+// ---------------------------------------------------------------- 척도 블록(학생 자기 평가서, 0.6.167)
+test('척도: 기본 단계 4개·줄마다 하나 고르기·진행률·정리', () => {
+    const s = normalizeSheet({ v: 1, title: '자기 평가', pages: [{ acts: [{ items: [{ id: 's1', kind: 'scale', rows: ['목표를 이해했다', '참여했다'] }, { id: 's2', kind: 'scale', rows: [], lv: ['예'] }] }] }] });
+    const [a, b] = allItems(s);
+    assert.deepEqual(a.lv, ['아주 그렇다', '그렇다', '아니다', '전혀 아니다']);
+    assert.equal(b.rows.length, 1);                 // 빈 문장 → 한 줄
+    assert.equal(b.lv.length, 4);                   // 단계가 2개보다 적으면 기본값
+    assert.deepEqual(blankAnswer(a), [-1, -1]);
+    assert.equal(statusOf(a, [-1, -1]), 'empty');
+    assert.equal(statusOf(a, [0, -1]), 'partial');
+    assert.equal(statusOf(a, [0, 3]), 'done');
+    assert.deepEqual(cleanAnswers(s, { s1: [1, 9, 2] }).s1, [1, -1]);   // 모르는 단계·넘친 줄은 버림
+    assert.equal(progress(s, { s1: [0, 1] }).done, 1);
+});
+
+test('척도 블록: 눌러서 고르고 다시 누르면 풀린다', async () => {
+    const body = installDom();
+    const { mountSheet } = await import('../pass/eval/js/render.js');
+    const sheet = normalizeSheet({ v: 1, title: 'T', pages: [{ acts: [{ items: [{ id: 's1', kind: 'scale', rows: ['가', '나'] }] }] }] });
+    const root = new FNode('div');
+    body.appendChild(root);
+    const changes = [];
+    mountSheet(root, sheet, { answers: { s1: [-1, 2] }, onChange: (x) => changes.push(JSON.parse(JSON.stringify(x))) });
+    const opts = root.querySelectorAll('.scale-opt');
+    assert.equal(opts.length, 8);
+    assert.ok(opts[6].hasClass('on'));              // 저장한 답(둘째 줄 '아니다')
+    opts[0].fire('click');
+    assert.deepEqual(changes.at(-1).s1, [0, 2]);
+    assert.ok(opts[0].hasClass('on'));
+    opts[0].fire('click');
+    assert.deepEqual(changes.at(-1).s1, [-1, 2]);
+});

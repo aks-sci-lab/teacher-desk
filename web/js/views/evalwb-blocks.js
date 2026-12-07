@@ -9,6 +9,7 @@ export const KIND_INFO = {
     ai: ['🤖', 'AI 대화 과제', '학생이 AI 에게 질문하고, 질문 자체를 평가해요(기본 형식)'],
     lines: ['✍', '서술 칸', '자기 말로 쓰기 · 글자 수 · 붙여넣기 막힘'],
     choice: ['☑', '선택형', '보기 고르기 · 정답을 넣으면 자동 채점'],
+    scale: ['📊', '척도', '문장마다 아주 그렇다~전혀 아니다 고르기(자기 평가)'],
     table: ['▦', '표 채우기', '칸을 눌러 쓰는 표'],
     sort: ['🗂', '분류 끌어 놓기', '카드를 끌어 알맞은 칸에'],
     draw: ['✏', '그리기', '손가락·펜으로 그리기'],
@@ -24,6 +25,7 @@ export function blockSummary(it) {
     case 'ai': return `${it.off ? '⏸ 꺼 둠 · ' : ''}${it.goal ? `목표: ${it.goal}` : '목표 없음'}`;
     case 'lines': return `${it.min ? `${it.min}~` : ''}${it.max ?? 1000}자${it.noPaste === false ? ' · 붙여넣기 허용' : ''}`;
     case 'choice': return `${(it.opts || []).join(' / ')}${it.ans?.length ? ` · 정답 ${it.ans.map(a => a + 1).join(',')}번` : ''}`;
+    case 'scale': return `${(it.rows || []).length}줄 × ${(it.lv || []).length || 4}단계 (${(it.lv || ['아주 그렇다', '전혀 아니다']).join(' · ')})`;
     case 'table': return `${(it.cols || []).join(' · ')} × ${(it.rows || []).length}줄`;
     case 'sort': return `카드 ${(it.cards || []).length}장 → ${(it.bins || []).join(' · ')}`;
     case 'photo': return `${it.max || 1}장까지`;
@@ -65,6 +67,7 @@ function actCard(ctx, a, pi, ai, rub) {
     const sel = a.items.some(it => it.id === ctx.selected);
     // 종이 활동지에서 못 쓰는 블록(AI 대화·사진)은 지우지 않고 흐리게 + 까닭 (D3b)
     const off = ctx.mode?.() === 'paper' && a.items.some(it => TABLET_ONLY.has(it.kind));
+    const self = ctx.mode?.() === 'self';   // 자기 평가서는 채점 요소가 없음
     return el(`div.wb-card${sel ? '.on' : ''}${off ? '.paperoff' : ''}`, { dataset: { pi, ai }, tabIndex: 0,
         title: off ? '종이 활동지에서는 못 쓰는 블록이에요(태블릿에서만) · 누르면 고치기 · ⠿ 끌어서 순서' : '누르면 고치기 · ⠿ 를 끌면 순서 바꾸기',
         onkeydown: e => { if (e.key === 'Enter') editAct(ctx, pi, ai); } },
@@ -74,7 +77,7 @@ function actCard(ctx, a, pi, ai, rub) {
             el('div.wb-card-t', a.t || a.items[0]?.ask || '(제목 없음)'),
             a.items.map(it => blockSummary(it) && el('div.wb-card-s', `${a.items.length > 1 ? `${it.ask || KIND_INFO[it.kind]?.[1]}: ` : ''}${blockSummary(it)}`)),
             els.length ? el('div.wb-els', els.map(n => el('span.wb-el', { title: rub[n - 1]?.name || '' }, `${circled(n)} ${rub[n - 1]?.name || ''}`)))
-                : a.items.some(it => ['lines', 'choice', 'table', 'sort', 'draw', 'photo', 'ai'].includes(it.kind)) && el('div.wb-els', el('span.wb-el.warn', '채점 요소 없음'))));
+                : !self && a.items.some(it => ['lines', 'choice', 'scale', 'table', 'sort', 'draw', 'photo', 'ai'].includes(it.kind)) && el('div.wb-els', el('span.wb-el.warn', '채점 요소 없음'))));
 }
 
 // 포인터 하나로 끌기(마우스·터치펜): 8px 넘게 움직이면 끌기, 아니면 누르기 = 고치기 팝업
@@ -163,6 +166,7 @@ export function addBlock(ctx) {
             if (k === 'choice') it.opts = ['보기 1', '보기 2', '보기 3', '보기 4'];
             if (k === 'sort') Object.assign(it, { cards: ['카드 1', '카드 2'], bins: ['칸 1', '칸 2'] });
             if (k === 'table') Object.assign(it, { cols: ['내용'], rows: ['', '', ''] });
+            if (k === 'scale') Object.assign(it, { ask: '나를 돌아보기', rows: ['문장 1', '문장 2', '문장 3'], lv: ['아주 그렇다', '그렇다', '아니다', '전혀 아니다'] });
             if (k === 'lines') Object.assign(it, { n: 6, max: 1000 });
             ctx.mutate(sh => { sh.pages[pi].acts.push({ t: k === 'submit' ? '' : `${ai + 1}. ${name}`, d: '', items: [it] }); }, '블록 더함');
             editAct(ctx, pi, ai);
@@ -197,6 +201,10 @@ function itemForm(it, rub, ctx) {
         f.multi = multi;
         rows.push(el('label.check', multi, el('span', '여러 개 고르기')));
     }
+    if (it.kind === 'scale') {
+        add('srows', '문장(한 줄에 하나, 20줄까지)', area(lines(it.rows), 5, '예) 활동에 적극적으로 참여했다'));
+        add('lv', '단계 이름(한 줄에 하나, 2~7개 · 위가 가장 좋음)', area(lines(it.lv || ['아주 그렇다', '그렇다', '아니다', '전혀 아니다']), 4));
+    }
     if (it.kind === 'table') {
         add('cols', '열 이름(한 줄에 하나)', area(lines(it.cols), 3));
         add('rows', '행 이름(한 줄에 하나, 비우면 빈 줄 3개)', area(lines(it.rows), 3));
@@ -215,7 +223,8 @@ function itemForm(it, rub, ctx) {
         if (ctx) rows.push(el('p.hint', '질문 횟수·글자 수·복사 막기는 모든 AI 칸이 같이 써요 → ',
             el('button.btn.small', { type: 'button', onclick: () => openStudentAi(ctx) }, '🤖 학생 AI 설정')));
     }
-    if (it.kind !== 'info' && it.kind !== 'submit') {
+    if (it.kind !== 'info' && it.kind !== 'submit' && ctx?.mode?.() === 'self') add('note', '교사 메모(학생에게 안 보임)', txt(it.note, '', 600));
+    else if (it.kind !== 'info' && it.kind !== 'submit') {
         const box = el('div.wb-elpick');
         const on = new Set(it.el || []);
         f.el = on;
@@ -239,6 +248,8 @@ function itemForm(it, rub, ctx) {
         if (f.opts) out.opts = splitLines(f.opts.value);
         if (f.cols) out.cols = splitLines(f.cols.value);
         if (f.rows) out.rows = f.rows.value.trim() ? f.rows.value.split('\n').map(x => x.trim()) : ['', '', ''];
+        if (f.srows) out.rows = splitLines(f.srows.value).slice(0, 20);
+        if (f.lv) out.lv = splitLines(f.lv.value).slice(0, 7);
         if (f.cards) out.cards = splitLines(f.cards.value);
         if (f.bins) out.bins = splitLines(f.bins.value);
         if (f.multi) out.multi = f.multi.checked;

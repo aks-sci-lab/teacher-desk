@@ -4,6 +4,8 @@
 // - ② 블록 목록(끌어서 순서, 누르면 고치기 팝업) + 학생 태블릿 미리보기(학생 페이지 코드 그대로, web/evalprev.html).
 // - 채팅창에 '지금 화면 같이 보내기'를 켜고 말하면("2번 카드 하나를 헷갈리는 걸로") 작업대가 받아 고친 평가를 카드로.
 // - 저장은 이 PC(data/desk.db eval_draft)에 저절로. 올리기·열기는 evalwb-cloud.js.
+// - 0.6.167 학생 자기 평가서(mode 'self'): 새로 만들기 팝업의 세 번째 카드. 서버가 기본 틀(척도 + 글쓰기)로 만들고,
+//   ① 계획서·채점 기준표 없이 ① 문항(맨 위에 평가 정보) → ② 열기 → ③ 받은 답.
 // - 0.6.147(D3b) 치르는 방식(📱 태블릿 / 📄 종이) 고르기 팝업·이름 옆 칩, [문서 작성]·한글 편집기에서 보낸 문서로 새 평가(evalwb-mode.js).
 import { api } from '../api.js';
 import { el, clear, toast, guarded, modal } from '../ui.js';
@@ -121,7 +123,7 @@ export function createWorkbench({ onStep, onMode } = {}) {
         if (!wb.list.length) {
             // 처음 평가: 방식을 한 번 묻고(닫으면 태블릿) 만듦
             const m = await askMode({ closeAs: 'tablet' });
-            wb.list = [await api.post('/api/evalwb', { title: '새 수행평가', mode: m || 'tablet' })];
+            wb.list = [await api.post('/api/evalwb', { title: m === 'self' ? '자기 평가서' : '새 수행평가', mode: m || 'tablet' })];
         }
         const want = Number(recall(CUR_KEY));
         await load((wb.list.find(x => x.id === want) || wb.list[0]).id);
@@ -131,16 +133,16 @@ export function createWorkbench({ onStep, onMode } = {}) {
     const newEval = guarded(async () => {
         const m = await askMode();
         if (!m) return;
-        const d = await api.post('/api/evalwb', { title: '새 수행평가', mode: m });
+        const d = await api.post('/api/evalwb', { title: m === 'self' ? '자기 평가서' : '새 수행평가', mode: m });
         wb.list.unshift(d);
         await load(d.id);
-        show('plan');
+        show(m === 'self' ? 'build' : 'plan');
     });
 
     function pickEval() {
         const m = modal({ title: '평가 고르기', body: el('div.wb-pick', el('ul.wb-pick-list', wb.list.map(d => el('li',
             el('button.wb-pick-row', { type: 'button', ariaCurrent: d.id === wb.cur.id ? 'true' : null, onclick: guarded(async () => { m.close(); await load(d.id); }) },
-                el('b', d.title), el('span.small.muted', `${d.mode === 'paper' ? '📄 종이 · ' : '📱 태블릿 · '}${d.updated_at.slice(0, 16)}${d.eval_id ? ' · ☁ 올림' : ''}${d.plan_name ? ` · 📄 ${d.plan_name}` : ''}`)),
+                el('b', d.title), el('span.small.muted', `${MODES[d.mode]?.ico || '📱'} ${MODES[d.mode]?.name || '태블릿'} · ${d.updated_at.slice(0, 16)}${d.eval_id ? ' · ☁ 올림' : ''}${d.plan_name ? ` · 📄 ${d.plan_name}` : ''}`)),
             el('button.wb-mini', { type: 'button', title: '이 평가 지우기(이 PC 에서만)', onclick: guarded(async () => {
                 if (!window.confirm(`'${d.title}' 을(를) 지울까요? 이 PC 의 작업만 지워지고, 이미 올린 평가는 ⚙ 설정 → 평가 클라우드에 남아요.`)) return;
                 await api.del(`/api/evalwb/${d.id}`);
@@ -230,6 +232,7 @@ export function createWorkbench({ onStep, onMode } = {}) {
         onMode?.(next);
         const n = conflicts(sheet());
         if (next === 'paper' && n) toast(`AI 대화·사진 블록 ${n}개는 종이에서 못 써서 흐리게 표시했어요(지우지 않았어요).`, 'info', 6000);
+        else if (next === 'self') toast('📝 자기 평가서로 바꿨어요. 채점 기준표·채점 단계는 숨겨요(지우지 않음).');
         else toast(`${MODES[next].ico} ${MODES[next].title} 치르게 바꿨어요. 단계 띠 ③④ 도 바뀌었어요.`);
     });
 
@@ -351,14 +354,17 @@ export function createWorkbench({ onStep, onMode } = {}) {
     }
 
     function buildView() {
+        // 자기 평가서는 ① 계획서 단계가 없어 평가 정보(이름·안내)를 블록 위에 둠
+        const selfInfo = evalMode() === 'self' ? el('details.wb-sec', { open: isEmptySheet(sheet()) || null }, el('summary', el('b', '📝 평가 정보'), el('span.small.muted', ' 이름·학생 안내')), infoFields()) : null;
         return el('div.wb-build',
-            el('section.wb-scroll.wb-list', el('div.wb-sec-h', el('b', '🧱 블록'), el('span.small.muted', `${blockCount(sheet())}개 · ⠿ 끌어서 순서 · 누르면 고치기`)), blockList(ctx)),
+            el('section.wb-scroll.wb-list', selfInfo, el('div.wb-sec-h', el('b', '🧱 블록'), el('span.small.muted', `${blockCount(sheet())}개 · ⠿ 끌어서 순서 · 누르면 고치기`)), blockList(ctx)),
             preview.box);
     }
 
     function render() {
         if (!wb.cur) return;
         header();
+        if (wb.step === 'plan' && evalMode() === 'self') { show('build'); return; }
         if (wb.step === 'plan') clear(body, planView());
         else if (wb.step === 'build') clear(body, buildView());
         else if (evalMode() === 'paper' && (wb.step === 'open' || wb.step === 'run')) {
