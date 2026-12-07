@@ -2,13 +2,14 @@
 //   ① 계획서 → ② 만들기 → ③ 열기 → ④ 응시 : 데스크 수행평가 작업대(evalwb.js)
 //   ⑤ 채점 → ⑥ 세특 : 수행평가 채점 앱 EvalAI(aks-sci-lab/exam_manage) 내장
 // 채점 앱은 데스크와 다른 주소(포트+1)에서 열려 데스크 자료를 만질 수 없고, 채점 자료는 이 PC 브라우저에만 저장됩니다.
-import { el, clear } from '../ui.js';
+import { el, clear, emptyState } from '../ui.js';
+import { IS_WEB, examOrigin } from '../desk-link.js';
 import { registerView, openTab, on } from '../shell.js';
 import { createWorkbench } from './evalwb.js';
 import { stepsFor } from './evalwb-mode.js';
 
 let cachedVer = '';
-const examUrl = () => `${location.protocol}//${location.hostname}:${Number(location.port || 80) + 1}/exam/`;
+const examUrl = () => `${examOrigin()}/exam/`;
 const STEP_KEY = 'desk.exam.step';
 // 단계 띠: ③④ 는 치르는 방식에 따라 '열기·응시'(태블릿) 또는 '인쇄·스캔·글 읽기'(종이) (0.6.147, D3b)
 export const STEPS = stepsFor('tablet');
@@ -27,7 +28,7 @@ function evalAiPane() {
         el('div.cur-bar-left', el('b', '채점·세특 (EvalAI)'), verEl,
             el('span.small.muted.cur-note', '평가 자료는 이 PC 브라우저에만 저장 · 평가마다 ⋯ 관리 → 💾 백업 저장 권장')),
         el('div.cur-bar-acts',
-            el('button.btn.small', { type: 'button', title: '평가 화면만 다시 불러오기', onclick: () => { if (frame) frame.src = url; } }, '↻ 새로고침'),
+            el('button.btn.small', { type: 'button', title: '평가 화면만 다시 불러오기', hidden: IS_WEB, onclick: () => { if (frame) frame.src = url; } }, '↻ 새로고침'),
             el('button.btn.small', { type: 'button', title: '넓게 쓰고 싶을 때 새 창으로 (같은 자료 — 한 번에 한 창에서만 쓸 수 있음)', onclick: () => window.open(url, '_blank') }, '↗ 새 창에서 열기')));
     box.append(bar);
     return {
@@ -35,6 +36,15 @@ function evalAiPane() {
         // 처음 볼 때만 불러옴(①~④만 쓰는 날엔 채점 앱을 켜지 않음)
         load() {
             if (frame) return;
+            if (IS_WEB) {
+                // 웹 화면(웹 게시 H2): 채점 자료는 PC 화면(127.0.0.1) 브라우저 저장소에 있고, 웹 화면 안 칸에서는
+                // 브라우저가 저장소를 따로 나눠(제3자 저장소 분리) 자료가 안 보임 → 같은 자료가 보이는 따로 창으로 엶
+                frame = emptyState('채점·세특 자료는 이 PC 브라우저에 있어서 따로 창에서 열려요.', {
+                    label: '채점 창 열기', onClick: () => window.open(url, 'td-evalai', 'popup,width=1440,height=900'),
+                    hint: '창을 닫아도 자료는 그대로예요.' });
+                box.append(frame);
+                return;
+            }
             frame = el('iframe.cur-frame', { src: url, title: '평가 (EvalAI)' });
             box.append(frame);
             if (!cachedVer) {

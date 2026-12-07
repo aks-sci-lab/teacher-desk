@@ -6,7 +6,7 @@
 마지막 갱신: 2026-12-05 (한국 시각), main 0.6.155.
 
 ## 지금 상태
-- 웹 게시(화면만 웹, 기록은 PC) H1 PR(묶음 대기·따로 머지): 도우미가 공식 웹 주소 `ssaem-easy.web.app` 의 `/api/` 요청·`/api/hello`·`/open` 을 받음(`desk/webhost.py`, `DESIGN.md` '웹 화면 + PC 도우미'). 화면은 아직 PC 에서 열림. 다음 H2 화면(api.js 등) → H3 Firebase 배포 → H4 켜는 길.
+- 웹 게시(화면만 웹, 기록은 PC) H1(#312, 0.6.188 머지): 도우미가 공식 웹 주소 `ssaem-easy.web.app` 의 `/api/` 요청·`/api/hello`·`/open` 을 받음(`desk/webhost.py`, `DESIGN.md` '웹 화면 + PC 도우미'). 화면은 아직 PC 에서 열림. H2(묶음 대기·따로 머지): 화면이 웹 주소에서도 열리게 `web/js/desk-link.js`·`boot.js`. 다음 H3 Firebase 배포 → H4 켜는 길.
 - (묶음 대기, 버전은 머지 때): 쪽지 창 '🔗 관련 자료'(쪽지 낱말이 이름에 든 업무 폴더 파일 2~3개, 없으면 줄 없음, `desk/memorelated.py`·`web/js/views/msgrelated.js`) + 쪽지 창 가장자리 끌어 넓히기·[⤢] 크게 펼치기(`floatnote.js`, `DESIGN.md` '쪽지 창 관련 자료·크기 바꾸기').
 - (묶음 대기) 디자인 B2 공통 부품: `modal({ foot })`·`tab.setFoot`(아래 단추 줄), `askConfirm`(앱 확인 창), 되돌리기 알림, `emptyState`·`errorState`·`loadingState`·`stepNav`, 메뉴 바꾸면 팝업 닫힘 — 쓰는 법 `docs/UI-RULES.md` '공통 부품'. 다음: 평가 화면 개편 V1(이 부품으로), 그 뒤 B3(confirm 46곳 바꿔 끼우기)·F2.
 - 0.6.182(#298, 선생님 승인 머지): 2년 넘은 '오래된 문서'는 업무 비서·문서 작성 참고·비슷한 파일·색인 AI 요약에서 뺌, 이름 찾기엔 흐리게(`foldersearch.is_old`, `DESIGN.md` '오래된 문서는 참고하지 않기').

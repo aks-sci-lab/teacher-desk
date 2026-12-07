@@ -1,0 +1,40 @@
+// 웹 게시 H2: 화면이 PC 도우미와 이어지는 규칙 (web/js/desk-link.js)
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { isWebMeta, validPort, takeLink, pairUrl, IS_WEB, BASE } from '../web/js/desk-link.js';
+
+test('도우미가 준 화면이면 토큰이 박혀 있고, 웹 주소에서 받은 그대로면 자리표', () => {
+    assert.equal(isWebMeta('__DESK_TOKEN__'), true);
+    assert.equal(isWebMeta(''), true);
+    assert.equal(isWebMeta('Abc_def-123456789012345678901234'), false);
+});
+
+test('브라우저 밖(시험)에서는 PC 화면처럼 같은 주소', () => {
+    assert.equal(IS_WEB, false);
+    assert.equal(BASE, '');
+});
+
+test('포트는 1024~65534 정수만 (채점 앱이 포트+1)', () => {
+    assert.equal(validPort('8770'), 8770);
+    for (const bad of ['80', '65535', 'abc', '8770.5', '', null, '-1']) assert.equal(validPort(bad), null, String(bad));
+});
+
+test("주소 '#' 뒤에서 토큰·포트만 꺼내고 나머지는 남김", () => {
+    const tok = 'A'.repeat(32);
+    assert.deepEqual(takeLink(`#desk-token=${tok}&desk-port=8770`), { token: tok, port: 8770, rest: '' });
+    assert.deepEqual(takeLink(`#desk-token=${tok}&desk-port=8770&view=exam`), { token: tok, port: 8770, rest: '#view=exam' });
+    assert.deepEqual(takeLink('#view=exam'), { token: '', port: null, rest: '#view=exam' });
+    assert.deepEqual(takeLink(''), { token: '', port: null, rest: '' });
+    // 이상한 토큰·포트는 버림
+    assert.deepEqual(takeLink('#desk-token=<script>&desk-port=99999'), { token: '', port: null, rest: '' });
+    assert.equal(takeLink('#desk-token=short').token, '');
+});
+
+test('토큰 다시 받기 주소: 도우미의 /open, 돌아올 경로는 안전한 것만', () => {
+    const base = 'http://127.0.0.1:8770';
+    assert.equal(pairUrl(base, '/'), 'http://127.0.0.1:8770/open?next=%2F');
+    assert.equal(pairUrl(base, '/v/0.6.190/'), 'http://127.0.0.1:8770/open?next=%2Fv%2F0.6.190%2F');
+    for (const bad of ['//evil.example/', 'https://evil.example', '/a b', '', null]) {
+        assert.equal(pairUrl(base, bad), 'http://127.0.0.1:8770/open?next=%2F', String(bad));
+    }
+});
