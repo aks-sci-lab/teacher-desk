@@ -2,7 +2,7 @@
 // 위쪽 '찾기'를 누르거나 Ctrl+K 를 누르면 현재 화면을 바꾸지 않고 검색창에 커서만 들어가고,
 // 검색어를 입력하면 결과가 끌어서 옮길 수 있는 팝업으로 뜹니다.
 import { api } from '../api.js';
-import { el, clear, guarded, debounce, dayLabel, catBadge, srcBadge, eventLine, toast, makeDraggable } from '../ui.js';
+import { el, clear, guarded, debounce, dayLabel, catBadge, srcBadge, eventLine, toast, makeDraggable, whenLabel } from '../ui.js';
 import { icon } from '../icons.js';
 import { registerView, openTab } from '../shell.js';
 import { store } from '../store.js';
@@ -178,7 +178,7 @@ function buildSearchPanel({ onNavigate = null, popup = false } = {}) {
                     return el('li.sr-row', { onclick: nav(() => openItem(it.id)) },
                         el('div.sr-row-top',
                             el('span.ttl', hl(it.title, words)),
-                            el('span.sr-date', (it.received_at || '').slice(0, 10))),
+                            el('span.sr-date', whenLabel((it.received_at || '').slice(0, 10)))),
                         el('div.sr-row-meta', srcBadge(it.source), catBadge(it.category),
                             sum && el('span.sr-row-sum', hl(sum, words))));
                 }))),

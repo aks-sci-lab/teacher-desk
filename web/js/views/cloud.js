@@ -1,7 +1,7 @@
 // ☁ 여러 PC 이어 쓰기 (0.5.96): 선생님 본인 구글 드라이브의 숨은 앱 폴더에 암호화해 올리고 받기
 // 설정 → 드라이브 묶음과 설정 도우미(선택 단계)가 함께 씀. 동작은 서버(desk/cloudsync.py)가 하고 화면은 상태·단추만.
 import { api } from '../api.js';
-import { el, clear, toast, guarded } from '../ui.js';
+import { el, clear, toast, guarded, askConfirm } from '../ui.js';
 import { on } from '../shell.js';
 import { store, loadState } from '../store.js';
 import { item, textField, checkField, secretField } from './setfields.js';
@@ -121,11 +121,11 @@ function statusBox() {
             c.mode === 'conflict' && el('div.cloud-choice',
                 el('p', '이 PC 에도, 드라이브에도 서로 다른 변경이 있습니다. 어느 쪽을 쓸까요? 고르지 않은 쪽도 이 PC 의 data\\cloud-backups 폴더에 남습니다.'),
                 el('div.row',
-                    el('button.btn.primary', { type: 'button', onclick: (e) => confirm('드라이브 자료로 이 PC 자료를 바꿀까요? (지금 이 PC 자료는 보관해 둡니다)') && act('resolve', { choice: 'drive' }, () => location.reload())(e) }, '드라이브 자료 쓰기'),
-                    el('button.btn', { type: 'button', onclick: (e) => confirm('이 PC 자료를 드라이브에 올릴까요? (지금 드라이브 자료는 이 PC 에 보관해 둡니다)') && act('resolve', { choice: 'local' })(e) }, '이 PC 자료 쓰기'))),
+                    el('button.btn.primary', { type: 'button', onclick: async (e) => (await askConfirm('드라이브 자료로 이 PC 자료를 바꿀까요? (지금 이 PC 자료는 보관해 둡니다)', { title: '드라이브 자료로 바꾸기', ok: '바꾸기', danger: true })) && act('resolve', { choice: 'drive' }, () => location.reload())(e) }, '드라이브 자료 쓰기'),
+                    el('button.btn', { type: 'button', onclick: async (e) => (await askConfirm('이 PC 자료를 드라이브에 올릴까요? (지금 드라이브 자료는 이 PC 에 보관해 둡니다)', { title: '이 PC 자료 올리기', ok: '올리기' })) && act('resolve', { choice: 'local' })(e) }, '이 PC 자료 쓰기'))),
             c.mode === 'readonly' && el('div.cloud-choice',
                 el('p', `${c.holder?.pc_name || '다른 PC'} 에서 쓰는 중입니다 (마지막 사용 ${c.holder?.active_at || '-'}). 이 PC 는 보기만 하고 저장·수집·텔레그램은 쉽니다.`),
-                el('button.btn.primary', { type: 'button', onclick: (e) => confirm('이 PC 에서 쓰기로 가져올까요? 다른 PC 는 곧 읽기 전용이 되고, 그 PC 에서 아직 올리지 않은 변경은 반영되지 않을 수 있습니다.') && act('takeover', {}, () => location.reload())(e) }, '이 PC 에서 쓰기 (강제로 가져오기)')),
+                el('button.btn.primary', { type: 'button', onclick: async (e) => (await askConfirm('이 PC 에서 쓰기로 가져올까요? 다른 PC 는 곧 읽기 전용이 되고, 그 PC 에서 아직 올리지 않은 변경은 반영되지 않을 수 있습니다.', { title: '이 PC 에서 쓰기', ok: '가져오기' })) && act('takeover', {}, () => location.reload())(e) }, '이 PC 에서 쓰기 (강제로 가져오기)')),
             el('div.row',
                 c.mode === 'ok' && el('button.btn.small', { type: 'button', onclick: act('sync', {}, () => toast('드라이브에 올렸습니다')) }, '지금 올리기'),
                 (c.mode === 'error' || c.mode === 'off') && c.enabled && el('button.btn.small', { type: 'button', onclick: act('sync') }, '다시 연결')));
@@ -142,7 +142,7 @@ function loginBox() {
             c.logged_in
                 ? el('p', '✅ 구글 로그인됨 ',
                     el('button.btn.small', { type: 'button', onclick: guarded(async () => {
-                        if (!confirm('구글 로그아웃할까요? 이 PC 의 드라이브 이어 쓰기가 꺼집니다. 드라이브에 올린 자료는 남습니다.')) return;
+                        if (!(await askConfirm('구글 로그아웃할까요? 이 PC 의 드라이브 이어 쓰기가 꺼집니다. 드라이브에 올린 자료는 남습니다.', { title: '구글 로그아웃', ok: '로그아웃', danger: true }))) return;
                         draw(await api.post('/api/cloud', { action: 'logout' }));
                         await loadState();
                     }) }, '로그아웃'),
@@ -211,7 +211,7 @@ function backupBox() {
                 el('b', b.date), b.kind === 'restore' ? el('span.small.muted', ' (되살리기 직전 모습)') : null,
                 el('span.small.muted', ` · ${kb(b.size)}`),
                 r.mode === 'ok' && el('button.btn.small', { type: 'button', onclick: guarded(async ev => {
-                    if (!confirm(`${b.date} 백업으로 되살릴까요?\n\n지금 자료는 이 PC(data\\cloud-backups)와 드라이브("되살리기 직전 모습")에 남겨 두고, 되살린 자료를 드라이브에 새 판으로 올립니다. 다른 PC 는 다음에 켤 때 이 자료를 받습니다.`)) return;
+                    if (!(await askConfirm(`${b.date} 백업으로 되살릴까요?\n\n지금 자료는 이 PC(data\\cloud-backups)와 드라이브("되살리기 직전 모습")에 남겨 두고, 되살린 자료를 드라이브에 새 판으로 올립니다. 다른 PC 는 다음에 켤 때 이 자료를 받습니다.`, { title: '백업으로 되살리기', ok: '되살리기', danger: true }))) return;
                     ev.target.disabled = true;
                     try {
                         await api.post('/api/cloud', { action: 'restore', name: b.name });

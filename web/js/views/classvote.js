@@ -1,7 +1,7 @@
 // 학급 투표 (0.5.81): 교실 PC 화면(TV)에 띄우고 학생이 한 명씩 나와 비밀 투표 · 손들기·종이 결과 직접 입력
 // 인터넷·학생 폰 없이 이 PC 안에서만. 누가 무엇을 골랐는지는 저장하지 않음 (서버 desk/classvote.py).
 import { api } from '../api.js';
-import { el, clear, guarded, toast, longDate, todayIso } from '../ui.js';
+import { el, clear, guarded, toast, longDate, todayIso, askConfirm, whenLabel } from '../ui.js';
 import { refreshSide, findTab } from '../shell.js';
 import { store } from '../store.js';
 
@@ -24,7 +24,7 @@ export function renderVoteSide(body) {
     body.append(el('ul.list', votes.map(v => el('li', {
         className: v.id === selected ? 'on' : '', onclick: () => { selected = v.id; refreshSide(); rerender(); },
     }, el('span.ttl', v.title), el('span.meta', v.status === 'open' ? (v.mode === 'secret' ? `투표 중 · ${v.voted}명` : '결과 입력 전') : '끝남',
-        ` · ${v.created_at.slice(5, 16)}`)))));
+        ` · ${whenLabel(v.created_at)}`)))));
 }
 
 export function renderVotes(pane) {
@@ -87,17 +87,17 @@ function newVoteForm(edit = null) {
 // ---------------------------------------------------------------- 투표 하나 보기
 function voteDetail(v) {
     const post = (path, ask) => guarded(async () => {
-        if (ask && !confirm(ask)) return;
+        if (ask && !(await askConfirm(ask, { title: '투표', ok: '계속' }))) return;
         const r = await api.post(`/api/class/votes/${v.id}/${path}`, {});
         if (r.id && r.id !== v.id) selected = r.id;   // 결선 투표로 이동
         refreshSide();
         rerender();
     });
     const head = el('div.cl-head', el('h1', v.title),
-        el('span.muted', `${MODE[v.mode]} · ${v.status === 'open' ? '진행 중' : `끝남 ${v.closed_at?.slice(5, 16) || ''}`}`),
+        el('span.muted', `${MODE[v.mode]} · ${v.status === 'open' ? '진행 중' : `끝남 ${whenLabel(v.closed_at)}`}`),
         el('span.spacer'),
         el('button.btn.danger.small', { onclick: guarded(async () => {
-            if (!confirm(`'${v.title}' 투표를 지울까요? 결과도 함께 지워집니다.`)) return;
+            if (!(await askConfirm(`'${v.title}' 투표를 지울까요? 결과도 함께 지워집니다.`, { title: '투표 지우기', ok: '지우기', danger: true }))) return;
             await api.del(`/api/class/votes/${v.id}`);
             selected = null;
             refreshSide();
@@ -192,10 +192,10 @@ function overlay(onExit) {
         if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
         onExit?.();
     };
-    const onKey = e => {
-        if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); if (confirm('선생님: 투표 화면을 닫을까요?')) exit(); }
+    const onKey = async e => {
+        if (e.key === 'Escape' && !document.querySelector('.modal-back')) { e.preventDefault(); e.stopPropagation(); if ((await askConfirm('선생님: 투표 화면을 닫을까요?', { title: '투표 화면 닫기', ok: '닫기' }))) exit(); }
     };
-    box.append(el('button.cl-cast-exit', { type: 'button', onclick: () => { if (confirm('선생님: 투표 화면을 닫을까요?')) exit(); } }, '선생님: 끝내기'), stage);
+    box.append(el('button.cl-cast-exit', { type: 'button', onclick: async () => { if ((await askConfirm('선생님: 투표 화면을 닫을까요?', { title: '투표 화면 닫기', ok: '닫기' }))) exit(); } }, '선생님: 끝내기'), stage);
     document.body.append(box);
     document.addEventListener('keydown', onKey, true);
     document.documentElement.requestFullscreen?.().catch(() => {});   // 안 되면 창 안에서만 덮음

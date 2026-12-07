@@ -1,6 +1,6 @@
 // 📥 업무 수신함: 쿨메신저·에듀파인·직접 입력 → 날짜·마감 추출 → 분류 → 일정
 import { api } from '../api.js';
-import { el, clear, toast, guarded, dayLabel, debounce, catBadge, srcBadge, todayIso, parseIso, ddayInfo, markDates, modal, WD, CATEGORIES, SOURCE_NAMES } from '../ui.js';
+import { el, clear, toast, guarded, dayLabel, debounce, catBadge, srcBadge, todayIso, parseIso, ddayInfo, markDates, modal, WD, CATEGORIES, SOURCE_NAMES, askConfirm, whenLabel } from '../ui.js';
 import { icon } from '../icons.js';
 import { registerView, openTab, pinTab, refreshSide, findTab, setBadge, emit, on, openPopup, showTabWhere } from '../shell.js';
 import { loadState, store } from '../store.js';
@@ -49,14 +49,14 @@ function renderSide(body, actions) {
     }, label);
     body.append(
         el('div.filters', chip('status', 'active', '진행 중'), chip('status', 'done', '완료'), chip('status', 'archived', '보관'), chip('status', 'all', '전체')),
-        el('div.filters', chip('source', '', '받은 자료 전체'), chip('source', 'cool', '쿨메신저 받음'), chip('source', 'cool_sent', '쿨메신저 보냄'), chip('source', 'edufine', '에듀파인'), chip('source', 'paste', '직접 입력')));
+        el('div.filters', chip('source', '', '받은 자료 전체'), chip('source', 'cool', '쿨메신저 받음'), chip('source', 'cool_sent', '쿨메신저 보냄'), chip('source', 'edufine', '공문'), chip('source', 'paste', '직접')));
     const unread = items.filter(it => it.status === 'new');
     if (unread.length) {
         const label = [filter.source && (SOURCE_NAMES[filter.source] || filter.source), `안 읽은 ${unread.length}건`].filter(Boolean).join(' ');
         body.append(el('div.row', { style: 'padding: 2px 4px 6px' },
             el('button.btn.small', { title: '지금 목록에 보이는 안 읽은 항목만 읽음으로 바꿉니다. 일정 등록·완료 처리는 바뀌지 않습니다.',
                 onclick: guarded(async () => {
-                    if (!window.confirm(`${label}을 모두 읽음으로 바꿀까요?\n(일정 등록·업무 완료는 바뀌지 않고, 이후 새로 도착한 자료는 안 읽음으로 남습니다)`)) return;
+                    if (!(await askConfirm(`${label}을 모두 읽음으로 바꿀까요?\n(일정 등록·업무 완료는 바뀌지 않고, 이후 새로 도착한 자료는 안 읽음으로 남습니다)`, { title: '모두 읽음으로', ok: '읽음으로' }))) return;
                     const r = await api.post('/api/items/mark-read', { ids: unread.map(it => it.id) });
                     toast(`${r.marked}건을 읽음으로 바꿨습니다`);
                     await loadItems();
@@ -67,7 +67,7 @@ function renderSide(body, actions) {
     if (pickMode) {   // 고르기 줄: 몇 건 골랐는지 · 모두 고르기 · 지우기 · 취소
         const deleteNow = guarded(async () => {
             if (!picked.size) return toast('지울 항목을 먼저 고르세요');
-            if (!window.confirm(`고른 ${picked.size}건을 지울까요?\n각 항목의 일정 후보도 함께 지워지고, 되돌릴 수 없습니다.\n(같은 파일·쪽지를 다시 가져오지는 않습니다)`)) return;
+            if (!(await askConfirm(`고른 ${picked.size}건을 지울까요?\n각 항목의 일정 후보도 함께 지워지고, 되돌릴 수 없습니다.\n(같은 파일·쪽지를 다시 가져오지는 않습니다)`, { title: '고른 자료 지우기', ok: '지우기', danger: true }))) return;
             const r = await api.post('/api/items/delete', { ids: [...picked] });
             toast(`${r.deleted}건을 지웠습니다`);
             pickMode = false;
@@ -100,7 +100,7 @@ function renderSide(body, actions) {
             : null,
         !pickMode && el('button.row-del', { title: '이 항목 지우기', onclick: guarded(async e => {
             e.stopPropagation();
-            if (!window.confirm(`「${it.title}」을(를) 지울까요?\n일정 후보도 함께 지워지고, 되돌릴 수 없습니다.`)) return;
+            if (!(await askConfirm(`「${it.title}」을(를) 지울까요?\n일정 후보도 함께 지워지고, 되돌릴 수 없습니다.`, { title: '자료 지우기', ok: '지우기', danger: true }))) return;
             await api.del(`/api/items/${it.id}`);
             closeItemTabs(it.id);
             await loadItems();
@@ -109,7 +109,7 @@ function renderSide(body, actions) {
         }) }, icon('trash')),
         el('div.body',
             // 0.6.52 맨 위 줄: 어디서(출처) · 누가(보낸 사람) · 언제 — 메일 프로그램처럼 보낸 사람을 먼저
-            el('div.from-row', srcBadge(it.source), whoInline(it.who, it.source === 'edufine'), el('span.when', it.received_at.slice(5, 16))),
+            el('div.from-row', srcBadge(it.source), whoInline(it.who, it.source === 'edufine'), el('span.when', whenLabel(it.received_at))),
             el('span.ttl', it.title),
             (it.ai_line || it.preview) && el('span', { className: it.ai_line ? 'ai-line' : 'ai-line preview' }, it.ai_line || it.preview),
             el('span.meta', catBadge(it.category),
@@ -295,14 +295,14 @@ function renderItem(pane, tab, it) {
         ['edufine', 'cool', 'paste'].includes(it.source) && el('button.btn', { title: '이 공문을 보면서 오른쪽 AI 채팅창에서 보고서 초안을 쓰거나 양식을 채웁니다',
             onclick: () => startFormChat({ useScreen: true, prompt: `${reportTask(it)} — 지금 보고 있는 공문을 참고해서 작성해 줘. 양식이 필요하면 끌어다 놓을게.` }) }, '📝 보고서 초안'),
         el('button.btn.danger', { title: '이 항목과 일정 지우기', onclick: guarded(async () => {
-            if (!confirm('이 항목과 일정을 지울까요?')) return;
+            if (!(await askConfirm('이 항목과 일정을 지울까요?', { title: '항목 지우기', ok: '지우기', danger: true }))) return;
             await api.del(`/api/items/${it.id}`);
             closeItemTabs(it.id);
             emit('data-changed');
         }) }, icon('trash'), '삭제'));
 
     const head = el('header.item-head',
-        el('div.item-kicker', srcBadge(it.source), catSel, el('span', `받은 때 ${it.received_at.slice(0, 16)}`)),
+        el('div.item-kicker', srcBadge(it.source), catSel, el('span', `받은 때 ${whenLabel(it.received_at)}`)),
         titleBox, whoBlock(it), actions);
 
     // ---- 일정 후보 (내용 아래)
@@ -361,7 +361,7 @@ function renderItem(pane, tab, it) {
         it.related.length > 0 && el('section.card.info',
             el('h3', '관련 항목 (같은 문서번호)'),
             el('ul.list.compact', it.related.map(r => el('li', { onclick: () => openItem(r.id) },
-                el('span.ttl', r.title), el('span.meta', srcBadge(r.source), r.received_at.slice(0, 16)))))),
+                el('span.ttl', r.title), el('span.meta', srcBadge(r.source), whenLabel(r.received_at)))))),
         it.images && it.images.length > 0 && el('section.card.info', el('h3', `사진 ${it.images.length}장`), imageGrid(it)),
         // 0.6.36 받은 첨부가 업무 폴더 어디로 분류됐는지
         it.attach_files && it.attach_files.length > 0 && el('section.card.info',

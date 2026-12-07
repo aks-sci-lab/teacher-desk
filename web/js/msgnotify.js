@@ -3,7 +3,7 @@
 // [열기] = 왼쪽 💬 칸에서 그 쪽지, [↩ 답장] = 열고 답장 칸에 커서. 카드는 15초 뒤 사라짐(마우스를 올리면 기다림).
 // 메신저를 보고 있을 때는 카드 없이 목록만 바뀜. 띠의 숫자(안 읽은 쪽지)는 늘 고침. 처음 켤 때는 기준만 잡고 알리지 않음.
 import { api } from './api.js';
-import { el, clear, guarded, dayLabel } from './ui.js';
+import { el, clear, guarded, dayLabel, whenLabel } from './ui.js';
 import { on } from './shell.js';
 import { msgDock } from './msgdock.js';
 import { pickFresh } from './memo-new.js';
@@ -25,7 +25,7 @@ function card(m) {
         onpointerenter: () => clearTimeout(timer), onpointerleave: arm,
         onclick: e => { if (!e.target.closest('button')) open(false); } },
         el('div.mn-top', el('span.mn-ico', '💬'), el('strong.mn-who', who),
-            el('span.mn-at', dayLabel(m.received_at.slice(0, 10), false), ' ', m.received_at.slice(11, 16)),
+            el('span.mn-at', whenLabel(m.received_at)),
             el('button.icon-btn.mn-x', { type: 'button', title: '알림 닫기', 'aria-label': '알림 닫기', onclick: close }, '✕')),
         el('div.mn-title', m.title || '(제목 없음)'),
         el('div.mn-line', (m.ai_line || m.preview || '').replace(/\(첨부 파일:[^)]*\)?/g, '📎')),

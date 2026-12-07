@@ -78,20 +78,20 @@ function open({ hover = false } = {}) {
     if (slide.isShown()) handlers.onShow();
 }
 
-const pinBtn = el('button.icon-btn.dock-pin', { type: 'button', onclick: () => {
+const pinBtn = el('button.icon-btn.dock-pin', { type: 'button', 'data-lbl': '고정', onclick: () => {
     const on = !pinned();
     setLayout({ msgPinned: on });
     if (!on) slide.open({ hover: false });
 } }, '📌');
-const foldBtn = el('button.icon-btn', { type: 'button', title: '메신저 닫기 (Esc)', 'aria-label': '메신저 닫기', onclick: () => {
+const foldBtn = el('button.icon-btn', { type: 'button', title: '메신저 닫기 (Esc)', 'aria-label': '메신저 닫기', 'data-lbl': '닫기', onclick: () => {
     if (pinned()) setLayout({ msgPinned: false });
     slide.close();
 } }, '«');
 head.append(
     el('h2', '💬 메신저'),
-    el('div.dock-actions',
+    el('div.dock-actions.lbl-btns',
         el('button.btn.small.primary', { type: 'button', title: '새 쪽지 쓰기', onclick: () => handlers.newMemo() }, '✉ 새 쪽지'),
-        el('button.icon-btn', { type: 'button', title: '크게 보기 (사람 | 쪽지 목록 | 쪽지 — 여러 쪽지를 한꺼번에 정리할 때)', 'aria-label': '크게 보기',
+        el('button.icon-btn', { type: 'button', title: '크게 보기 (사람 | 쪽지 목록 | 쪽지 — 여러 쪽지를 한꺼번에 정리할 때)', 'aria-label': '크게 보기', 'data-lbl': '크게',
             onclick: () => { slide.close(); handlers.big(); } }, '⤢'),
         pinBtn, foldBtn));
 

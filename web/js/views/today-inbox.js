@@ -6,7 +6,6 @@ import { findTab, showView } from '../shell.js';
 import { openItem } from './inbox.js';
 import { card, movable, hideAi } from './today-todo.js';
 
-const SRC_SHORT = { cool: '쿨', edufine: '공문', paste: '붙임' };
 const NOTES_KEY = 'td.brief.notesOpen';
 const shortAt = at => (at.slice(0, 10) === todayIso() ? at.slice(11, 16) : dayLabel(at.slice(0, 10)).split(' ')[1] || dayLabel(at.slice(0, 10), false));
 
@@ -26,7 +25,7 @@ function inboxRow(x) {
     const it = x.item;
     const where = x.where ? el('span.where', { title: `이 자료의 일은 '${x.where}' 칸에 있습니다` }, `→ ${x.where}`) : null;
     return movable(el('li.inb-row', { onclick: () => openItem(it.id), dataset: { item: it.id } },
-        el('div.inb-top', el('span', { className: `src src-${it.source}` }, SRC_SHORT[it.source] || srcBadge(it.source).textContent),
+        el('div.inb-top', srcBadge(it.source),
             el('span.inb-title', { title: it.title }, it.title),
             el('span.inb-at', shortAt(it.received_at))),
         x.line || where ? el('div.inb-line',
