@@ -88,7 +88,7 @@ def extract_attachment(name, data):
     if ext == ".xls":
         raise docs.DocError("옛 엑셀(.xls)은 읽을 수 없습니다. 엑셀에서 .xlsx 로 다시 저장해 올려 주세요.")
     if ext in ATTACH_IMAGE_EXTS:
-        raise docs.DocError("사진·그림 파일은 채팅창에 바로 붙일 수 없습니다. 엑셀(.xlsx)·PDF·한글·워드·CSV·텍스트 파일을 붙여 넣어 주세요.")
+        raise docs.DocError("사진·그림은 화면이 먼저 그림으로 줄여 AI 로 읽습니다. 이 길로는 읽을 수 없으니 채팅창에 다시 붙여 넣어 주세요.")
     if ext not in ATTACH_KIND:
         raise docs.DocError(f"지원하지 않는 파일 형식입니다({ext or '확장자 없음'}). "
                             "엑셀(.xlsx)·PDF·한글(.hwp/.hwpx)·워드(.docx)·CSV·텍스트(.txt)를 붙여 넣어 주세요.")

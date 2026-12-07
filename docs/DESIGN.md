@@ -413,7 +413,7 @@
 
 ## AI 채팅창 파일 붙여넣기·첨부 (0.6.68, 선생님 2026-12-02 "채팅창에 파일 붙여넣고 엑셀이나 pdf도 참고할 수 있도록 해")
 - 입력 방식(`web/js/aidock-files.js`): 채팅창에서 `Ctrl+V` 파일 붙여넣기(윈도우 탐색기에서 복사한 파일), 채팅창 위로 끌어다 놓기(Drag & Drop), `📎 파일` 단추(최대 5개, 파일당 50MB 이하). 붙인 파일은 칩으로 남아 이어서 질문할 때도 계속 참고하며 `✕` 나 `⟲ 새 대화` 로 비움.
-- 추출(`POST /api/ai/chat/extract`, `RAW_PATHS` 로 원본 바이트 전송, `sidechat.extract_attachment`): 엑셀(`.xlsx`, `desk/xlsx.py` 시트별 빈 줄·뒤 빈 칸 정리)·PDF(`pypdf`)·한글(`.hwp`/`.hwpx`)·워드(`.docx`)·CSV·텍스트(`.txt`/`.md`/`.html`)를 디스크·DB 에 저장하지 않고 메모리에서만 읽음. 사진·그림은 여기서 받지 않음(사진 읽기는 LM Studio 전용 규칙 유지).
+- 추출(`POST /api/ai/chat/extract`, `RAW_PATHS` 로 원본 바이트 전송, `sidechat.extract_attachment`): 엑셀(`.xlsx`, `desk/xlsx.py` 시트별 빈 줄·뒤 빈 칸 정리)·PDF(`pypdf`)·한글(`.hwp`/`.hwpx`)·워드(`.docx`)·CSV·텍스트(`.txt`/`.md`/`.html`)를 디스크·DB 에 저장하지 않고 메모리에서만 읽음. 사진·그림은 여기서 받지 않음. 0.6.165 부터 사진·캡처 붙여넣기·끌어 놓기는 화면이 긴 변 1800px JPEG 로 줄여 `read-page`(`photo:1`, scanread.PHOTO_PROMPT)로 업무자료 AI(사진 읽기 설정)가 글로 옮겨 적고 그 글이 첨부(칩 🖼️)가 됨 — 그림 자체는 저장·재전송 안 함.
 - 개인정보·참고 방식: 파일이 1개라도 붙어 있으면 반드시 업무자료 AI(`POST /api/ai/chat` → `sidechat.ask` → `ai.mask_names` → `ai.ask`)로만 보내 학생 이름·개인정보를 가림(일반 질문/외부 AI 우회 불가). 예산(LM Studio 6,000자 · CLI/API 16,000자)보다 긴 파일은 앞부분 45%(표 머리글·개요) + 질문 낱말이 든 줄을 추려 붙임. 한글 편집기 칸 도움([빈칸 채우기] 등)에도 첨부 파일이 함께 전달됨.
 
 ## 나이스 자동 입력 1단계: 구조 진단·가짜 연습 화면·연습 모드 (0.6.81, 확장 0.3.2)

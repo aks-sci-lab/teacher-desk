@@ -24,6 +24,10 @@ PAGE_SYSTEM = "너는 스캔한 문서 쪽 그림의 글자를 정확히 옮겨 
 PAGE_PROMPT = ("이 그림은 스캔한 문서의 한 쪽이다. 글을 위에서 아래로, 줄 바꿈을 살려 그대로 옮겨 적어 줘. "
                "표는 '| 칸 | 칸 |' 모양으로, 손글씨도 읽을 수 있으면 옮겨 적고 못 읽는 글자는 ■ 로. "
                "도장·서명·그림은 [도장] [서명] [그림] 처럼 짧게. 글이 전혀 없으면 '(글자 없음)' 한 줄만. 앞뒤 인사말 없이.")
+PHOTO_SYSTEM = "너는 교사가 채팅창에 붙인 사진·캡처 그림을 보고 내용을 정확히 글로 옮기는 도우미다. 그림에 없는 내용은 쓰지 않는다."
+PHOTO_PROMPT = ("이 그림은 교사가 AI 채팅창에 붙인 사진 또는 화면 캡처다. 먼저 한 줄로 무슨 그림인지 말하고, "
+                "그림 속 글자는 줄 바꿈을 살려 그대로 옮겨 적고(표는 '| 칸 | 칸 |' 모양, 못 읽는 글자는 ■), "
+                "글이 없으면 보이는 것을 짧게 설명해 줘. 앞뒤 인사말 없이.")
 
 
 def pages_text(data):
@@ -77,22 +81,23 @@ def check_image(data):
         raise ai.AIError("쪽 그림은 JPEG·PNG 만 받습니다.")
 
 
-def read_page(db, config, data, page=0):
+def read_page(db, config, data, page=0, photo=False):
     """쪽 그림 하나를 업무자료 AI(사진 읽기)로 옮겨 적은 글 → (글, 쓴 모델 이름)."""
     check_image(data)
     if not config["ai_enabled"]:
-        raise ai.AIError("AI 가 꺼져 있어 스캔한 PDF 를 읽을 수 없습니다. ⚙ 설정 → AI 에서 'AI 쓰기' 를 켜세요.")
+        raise ai.AIError("AI 가 꺼져 있어 그림을 읽을 수 없습니다. ⚙ 설정 → AI 에서 'AI 쓰기' 를 켜세요.")
     base = config["ai_base"]
     external = ai.work_provider(config) != "local"
     model = ai.vision_model(config)
     names = [s["name"] for s in db.students()]
-    with applog.timed("ai", "스캔 PDF 쪽 읽기", page=page or None, to=ai.model_label(model)):
+    prompt, system = (PHOTO_PROMPT, PHOTO_SYSTEM) if photo else (PAGE_PROMPT, PAGE_SYSTEM)
+    with applog.timed("ai", "채팅창 사진 읽기" if photo else "스캔 PDF 쪽 읽기", page=page or None, to=ai.model_label(model)):
         if external:
-            text = ai.ask(base, model, PAGE_PROMPT, timeout=PAGE_TIMEOUT, system=PAGE_SYSTEM,
+            text = ai.ask(base, model, prompt, timeout=PAGE_TIMEOUT, system=system,
                           max_tokens=3000, db=db, images=[data])
         else:
             text = ai.read_image(base, model, data, names=(), db=db, timeout=PAGE_TIMEOUT,
-                                 prompt=PAGE_PROMPT, system=PAGE_SYSTEM)
+                                 prompt=prompt, system=system)
     text = docs.tidy(ai.unmask_names(text, names))
     if not text:
         raise ai.AIError("AI 가 이 쪽에서 글을 옮겨 적지 못했습니다.")
