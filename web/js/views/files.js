@@ -35,8 +35,8 @@ on('file-opened', () => { memo.folders = null; onOpenedHook?.(); });
 const CHUNK = 40;   // 긴 목록은 이만큼씩 그림 (아래로 내리면 이어서)
 document.addEventListener('scroll', () => hideTip(), true);
 
-// 앱 안에서 고칠 수 있는 파일 (문서 작성의 한글 편집기)
-export const isEditable = p => /\.hwpx?$/i.test(p || '');
+// 앱 안에서 고칠 수 있는 파일 (한글·엑셀 편집기)
+export const isEditable = p => /\.(hwpx?|xlsx)$/i.test(p || '');
 const isSplit = mode => mode === 'left' || mode === 'right';
 
 const SORT_KEY = 'desk.files.sort';
@@ -246,7 +246,7 @@ export function openFiles(opts = {}) {
                 hideTip();
                 const winOk = !!state?.can_open;
                 showMenu(e.clientX, e.clientY, [
-                    { label: isEditable(f.path) ? '열기 (한글 편집기 창)' : '열기 (앱 안 창)', onclick: () => openInApp(f)() },
+                    { label: isEditable(f.path) ? '열기 (편집기 창)' : '열기 (앱 안 창)', onclick: () => openInApp(f)() },
                     { label: '원래 프로그램으로 열기', disabled: !winOk, title: winOk ? '' : '윈도우에서만 됩니다', onclick: () => openNative(f)() },
                     { label: '탐색기에서 위치 보기', disabled: !winOk, title: winOk ? '' : '윈도우에서만 됩니다', onclick: () => openFile(f.path, true)() },
                     { label: isPicked(f.path) ? '✓ 체크 풀기' : '✓ 체크하기', onclick: () => togglePick(f) },
@@ -307,7 +307,7 @@ export function openFiles(opts = {}) {
                         past ? el('span.fx-past', '작년') : null,
                         el('span.fl2-date', { title: whenTitle }, when),
                         el('div.fl2-quick',
-                            el('button.btn.small.primary', { type: 'button', title: isEditable(f.path) ? '문서 작성의 한글 편집기로 열기' : '앱 안에서 보기',
+                            el('button.btn.small.primary', { type: 'button', title: isEditable(f.path) ? '편집기 창으로 열기' : '앱 안에서 보기',
                                 ondblclick: e => e.stopPropagation(), onclick: openInApp(f) }, isEditable(f.path) ? '✎ 열기' : '열기'),
                             isRecent && el('button.icon-btn.fl-drop', { type: 'button', title: '열어본 목록에서 빼기 (파일은 그대로)', 'aria-label': '목록에서 빼기',
                                 ondblclick: e => e.stopPropagation(), onclick: dropRecent(f.path) }, '✕'))),
