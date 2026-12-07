@@ -138,6 +138,7 @@ export function bindDropZone(zone, {
     onDeskFiles,
     onReject,
 } = {}) {
+    if (acceptDesk && zone.dataset) zone.dataset.dropDesk = '1';   // 업무 폴더 파일을 받는 자리 (views/folderwin.js 가 창을 접을지 볼 때)
     let depth = 0;
     const exts = acceptExts(accept);
     const badMsg = () => exts.length
