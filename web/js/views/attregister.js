@@ -4,7 +4,7 @@ import { api } from '../api.js';
 import { el, clear, guarded, toast, todayIso, dayLabel } from '../ui.js';
 import { emit } from '../shell.js';
 import { store } from '../store.js';
-import { openForm, openPass, passesMonth } from './passes.js';
+import { openForm, openPass, openRoster, passesMonth } from './passes.js';
 import { openAbsenceForm, openAbsenceById } from './absence.js';
 import { autoCheck } from './attreport.js';
 
@@ -248,7 +248,10 @@ export function renderRegister(pane) {
         if (request !== registerRequest) return;
         lastData = data;
         autoCheck(checkBox, selectedMonth, true);
-        if (!data.students.length) return clear(box, el('p.empty', '학생 명단이 없습니다. 위 오른쪽 [학생 명단] 단추에서 넣으세요.'));
+        // 0.6.174: 위 👥 아이콘을 찾게 하지 않고 빈 화면 가운데에 주 단추 하나 (UI-RULES 빈 화면)
+        if (!data.students.length) return clear(box, el('div.empty',
+            el('p', '아직 학생 명단이 없어요. 명단을 넣으면 출석부가 만들어져요.'),
+            el('button.btn.primary', { type: 'button', onclick: openRoster }, '👥 학생 명단 넣기')));
         if (!data.days.length) return clear(box, el('p.empty', '이 달에는 수업일이 없습니다.'));
         const today = todayIso();
         const offDay = data.off_day || [];

@@ -12,7 +12,8 @@ function show(raw, focus) {
     const y = window.scrollY;
     view?.destroy();
     let sheet;
-    try { sheet = normalizeSheet(raw); } catch { app.textContent = '미리 볼 수 없는 모양이에요.'; return; }
+    // 0.6.174: 블록이 아직 없을 때 개발자식 문구 대신 다음에 할 일을 알려 줌
+    try { sheet = normalizeSheet(raw); } catch { view = null; showEmpty(); return; }
     view = mountSheet(app, sheet, {
         meta: '미리보기 · 인증 ABC123',
         askAI: async () => { await new Promise(r => setTimeout(r, 400)); return demoReply(n++); },
@@ -21,6 +22,18 @@ function show(raw, focus) {
     view.setSaveStatus('미리보기 (저장 안 함)');
     window.scrollTo(0, y);
     if (focus) view.jumpTo(focus);
+}
+
+function showEmpty() {
+    app.replaceChildren();
+    const box = document.createElement('div');
+    box.className = 'prev-empty';
+    const b = document.createElement('b');
+    b.textContent = '학생 화면이 여기에 나타나요';
+    const p = document.createElement('p');
+    p.textContent = '왼쪽에서 [+ 블록]을 더해 보세요. 평가계획서를 끌어 놓으면 AI 가 첫 초안을 만들어 줘요.';
+    box.append(b, p);
+    app.append(box);
 }
 
 window.addEventListener('message', e => {
