@@ -1786,9 +1786,7 @@ body.dock-dragging .dock-mem-btn { outline: 2px dashed var(--accent); outline-of
 .dock-refs-sec h3 span { font-weight: 400; color: var(--muted); }
 .dock-refs-text { white-space: pre-wrap; font-size: var(--t-xs); line-height: 1.5; overflow-wrap: anywhere; }
 .dock-refs-foot { display: flex; gap: 8px; align-items: center; justify-content: space-between; padding: 6px var(--pad) 10px; border-top: 1px solid var(--line); font-size: var(--t-xs); }
-/* 0.6.156 넘겨주기: 말풍선을 끄는 동안 위쪽 메뉴·💬 메신저 띠가 놓을 곳, 받은 쪽 줄, [↗ 이어 가기] (aidock-relay.js) */
-body.dock-dragging button.act[data-view]:not([data-view="settings"]):not([data-view="ai"]):not([data-view="search"]), body.dock-dragging #mdock-rail { outline: 2px dashed var(--accent); outline-offset: -2px; }
-button.act.relay-on, #mdock-rail.relay-on { background: var(--accent-soft); outline-style: solid; }
+/* 0.6.156 넘겨주기: 받은 쪽 줄, [↗ 이어 가기] (aidock-relay.js) */
 .dock-relay { margin: 6px var(--pad) 0; border: 1px solid var(--line); border-left: 3px solid var(--accent); border-radius: 8px; background: var(--surface); padding: 4px 8px; font-size: var(--t-xs); }
 .dock-relay[hidden] { display: none; }
 .dock-relay-head { display: flex; align-items: center; gap: 2px; color: var(--muted); }
@@ -2496,3 +2494,10 @@ body.desk-file-dragging #app.dock-float #dock-rail .dock-rail-tab { background: 
 .ecl-st { font-size: var(--t-sm); font-weight: 600; padding: 1px 8px; border-radius: var(--r-sm); background: var(--bg-soft, #eef1f5); }
 .ecl-st[data-st="open"] { background: #e3f5e8; color: #17703a; }
 .ecl-st[data-st="closed"] { background: #f1f1f1; color: #666; }
+
+/* 0.6.178 업데이트 뒤 '새로 바뀐 것' 팝업 (whatsnew.js) */
+.whatsnew { width: min(520px, 86vw); padding: 12px 20px 16px; }
+.whatsnew-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.whatsnew-list li { display: flex; gap: 8px; align-items: baseline; line-height: 1.5; }
+.whatsnew-v { flex: none; font-size: var(--t-sm); color: var(--accent); font-weight: 600; min-width: 44px; }
+.whatsnew-foot { display: flex; justify-content: flex-end; margin-top: 12px; }
