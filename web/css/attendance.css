@@ -1,8 +1,6 @@
 /* 출결 한 화면 (0.6.164): 머리 한 줄 · 요약 칩 · 출석부 표 + 오른쪽에 밀려나오는 칸 · 오른쪽 클릭 메뉴 */
 .att-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-3); margin-bottom: var(--sp-2); }
 .att-head h1 { margin: 0; font-size: var(--t-xl); }
-.att-month { display: inline-flex; align-items: center; gap: var(--sp-1); }
-.att-month b { font-size: var(--t-lg); min-width: 7.5em; text-align: center; }
 .att-head .seg button { padding: 6px 14px; }
 
 .att-chips { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); margin-bottom: var(--sp-2); }
@@ -58,9 +56,6 @@
 .att-pop-head { padding: var(--sp-1) 0 var(--sp-2); gap: var(--sp-2); align-items: center; }
 .popup-pane .att-pop-list, .att-pop .att-pop-list { margin: 0; }
 
-/* 증·결석계 팝업: 아래 단추 줄은 굴려도 늘 보이게 (노트북 150% 에서 '발급하고 인쇄'가 잘리던 것) */
-.popup-pane .pass-actions { position: sticky; bottom: 0; z-index: 2; margin: 0 calc(-1 * var(--sp-2));
-    padding: var(--sp-2); background: var(--surface); border-top: 1px solid var(--line); }
 
 /* 번호 칸 폭을 고정해 이름 칸(left: 56px)이 첫 날짜 칸을 가리지 않게 */
 .reg-table .col-no { box-sizing: border-box; width: 56px; min-width: 56px; max-width: 56px; }

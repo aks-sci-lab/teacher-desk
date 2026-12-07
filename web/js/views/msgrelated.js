@@ -1,0 +1,51 @@
+// 🔗 쪽지 창 '관련 자료' 줄 (선생님 2026-12-07 "관련 문서나 파일이 나오게")
+// - 쪽지 낱말로 업무 폴더에서 고른 파일 2~3개 (서버 desk/memorelated.py: 올해 먼저, 학생 개인 자료·오래된 문서 빼고).
+// - 맞는 파일이 없으면 줄 자체를 보이지 않음 ("필요하면 추천, 필요 없으면 추천하지 않음").
+// - 파일 이름을 누르면 떠 있는 문서 창으로 열림. 옆 [📎 답장에 붙이기](답장할 수 있는 쪽지)·[✉ 쪽지로](다른 분께).
+//   끌어서 답장 칸·폴더에 놓아도 됨(보조).
+import { api } from '../api.js';
+import { el, clear, guarded } from '../ui.js';
+import { fileMark } from './msgcompose.js';
+import { openDocument } from './fileview.js';
+import { makeDeskFileDraggable } from '../filedrag.js';
+import { sendToPopup } from '../sendto.js';
+
+const cache = new Map();   // 쪽지마다 한 번만 물어봄 (창을 다시 그려도)
+
+async function ask(id) {
+    if (!cache.has(id)) cache.set(id, api.post('/api/messenger/related', { item_id: id }).catch(() => ({ files: [] })));
+    return cache.get(id);
+}
+
+// it: 쪽지, onAttach(file): 답장 칸에 붙이기 (없으면 단추 없음), beforeOpen(): 문서 창을 열기 전 (쪽지 창을 뒤로)
+export function relatedRow(it, { onAttach = null, beforeOpen = null } = {}) {
+    const box = el('div.md-rel', { hidden: true });
+    if (!it?.id || !['cool', 'cool_sent'].includes(it.source)) return box;
+    ask(it.id).then(r => {
+        const files = r?.files || [];
+        if (!files.length) return;
+        clear(box,
+            el('strong.small', '🔗 관련 자료'),
+            el('div.md-rel-list', files.map(f => fileLine(f, onAttach, beforeOpen))));
+        box.hidden = false;
+    });
+    return box;
+}
+
+function fileLine(f, onAttach, beforeOpen) {
+    const file = { path: f.path, name: f.name, ext: f.ext };
+    const open = el('button.md-file.open.md-rel-file', {
+        type: 'button',
+        title: `${f.dir ? `📁 ${f.dir.replace(/\//g, ' › ')}\n` : ''}${f.why}\n누르면 떠 있는 문서 창으로 엽니다 (끌어서 답장 칸에 놓아도 붙어요)`,
+        onclick: guarded(async () => { beforeOpen?.(); await openDocument(file, { winMode: 'right', canOpen: true }); }),
+    }, fileMark(f.name), ' ', el('span.md-rel-name', f.name), el('span.muted.small.md-rel-why', ` · ${f.why}`));
+    makeDeskFileDraggable(open, file);
+    return el('div.md-rel-row', open,
+        onAttach ? el('button.btn.small', {
+            type: 'button', title: '이 파일을 아래 답장 칸에 붙입니다 (답장에 붙이기)', onclick: guarded(() => onAttach(file)),
+        }, '📎 붙이기') : null,
+        el('button.btn.small', {
+            type: 'button', title: '이 파일을 다른 분께 새 쪽지로 보냅니다 (누구에게 고르기)',
+            onclick: e => sendToPopup(e.currentTarget, [file]),
+        }, '✉ 쪽지로'));
+}

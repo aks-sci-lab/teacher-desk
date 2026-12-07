@@ -208,3 +208,23 @@ body:has(#mdock.slid) #mnotify { left: calc(var(--mdock-w) + 12px); }
 .msgr .md-save-more { border-top-left-radius: 0; border-bottom-left-radius: 0; padding-left: var(--sp-2); padding-right: var(--sp-2); border-left: 1px solid rgba(255, 255, 255, .45); }
 .msgr .md-save-main + .md-save-more { margin-left: -1px; }
 .msgr .md-where { color: var(--ok); font-weight: 600; }
+/* 쪽지 창 크기 바꾸기 (선생님 2026-12-07 "창 크기도 더 키울 수 있게"): 가장자리 끌기·[⤢] 크게 펼치기 */
+#mpop .mcol-head .mpop-big { margin-left: auto; font-size: var(--t-md); }
+#mpop .mcol-head .mpop-big + .mpop-x { margin-left: 0; }
+#mpop.sized .md-scroll { flex: 1 1 auto; }   /* 높이를 정하면 쪽지 글이 늘어나고 답장 칸은 아래 끝 */
+#mpop.fn-rs-e, #mpop.fn-rs-e * , #mpop.fn-rs-w, #mpop.fn-rs-w * { cursor: ew-resize !important; }
+#mpop.fn-rs-s, #mpop.fn-rs-s * { cursor: ns-resize !important; }
+#mpop.fn-rs-se, #mpop.fn-rs-se * { cursor: nwse-resize !important; }
+#mpop.fn-rs-sw, #mpop.fn-rs-sw * { cursor: nesw-resize !important; }
+#mpop.resizing { user-select: none; box-shadow: var(--shadow-float); }
+#mpop.resizing * { pointer-events: none; }
+#mpop.big .md-body { font-size: var(--t-md); }
+/* 🔗 관련 자료: 쪽지 낱말로 고른 업무 폴더 파일 (맞는 파일이 없으면 줄이 없음) */
+.msgr .md-rel { margin: var(--sp-2) var(--sp-3) 0; padding: var(--sp-2) 10px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface-2); }
+.msgr .md-rel[hidden] { display: none; }
+.msgr .md-rel-list { display: flex; flex-direction: column; gap: var(--sp-1); margin-top: var(--sp-1); }
+.msgr .md-rel-row { display: flex; align-items: center; gap: var(--sp-1); min-width: 0; }
+.msgr .md-rel-row .md-rel-file { flex: 1 1 auto; min-width: 0; justify-content: flex-start; }
+.msgr .md-rel-row .btn { flex: none; }
+.msgr .md-rel-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 0 1 auto; min-width: 0; }
+.msgr .md-rel-why { text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1 1 0; min-width: 0; }

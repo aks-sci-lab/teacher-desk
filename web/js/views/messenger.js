@@ -17,6 +17,7 @@ import { setPicked } from '../picks.js';
 import { listWins } from '../docwin.js';
 import { msgDock } from '../msgdock.js';
 import { floatNote } from '../floatnote.js';
+import { relatedRow } from './msgrelated.js';
 import { attachChip, recFor, setupAttach, prepareFiles, MAX_FILES } from './msgattach.js';
 
 const TWO_COLUMNS_BELOW = 1600;   // 화면 너비가 이보다 좁으면 2칸 (15.6인치 노트북 125~150% = 2칸, 24인치 = 3칸, REVAMP Q5)
@@ -296,6 +297,8 @@ async function renderDetail(box) {
                 el('p.small.muted.md-files-tip', it.source === 'cool'
                     ? '이름을 누르면 떠 있는 문서 창으로 열립니다 (안 받은 첨부는 쿨메신저가 받아 옴). 창 위 [↩ 이 파일 붙여 답장]으로 고친 파일을 붙여 답장하고, [📁 … 에 저장]은 추천 폴더에 바로 넣습니다 ([▾] 로 다른 폴더).'
                     : '받아 둔 첨부는 누르면 떠 있는 문서 창으로 열립니다.')) : null,
+            relatedRow(it, { beforeOpen: () => pop.classList.add('behind'),   // 🔗 관련 자료 (맞는 파일 없으면 안 보임)
+                onAttach: write ? f => attachWorkFiles(draftFor(`reply:${id}`), [f]) : null }),
             el('div.md-actions',
                 state.box === 'cool' && who.length ? el('button.btn', {
                     title: '보낸 분에게 새 쪽지를 씁니다 (원래 글 인용 없음)',
@@ -340,8 +343,12 @@ const pop = el('aside#mpop.msgr.pop', { role: 'dialog', 'aria-label': '쪽지 �
 document.body.append(pop);
 // 처음 자리: 💬 칸이 펼쳐져 있으면 칸 옆, 접혀 있으면(책갈피로 연 쪽지) 띠 옆
 // (칸은 밀려나오는 중일 수 있어 화면 위 자리 대신 칸 너비로 셈 — 칸은 늘 왼쪽 끝에 붙음)
-const note = floatNote(pop, { key: 'td-mpop-pos', defaultPos: () => ({
+// 0.6.18x 선생님 "창 크기도 더 키울 수 있게": 가장자리를 끌어 넓히고, 머리 두 번(또는 [⤢])이면 크게 펼침
+const note = floatNote(pop, { key: 'td-mpop-pos', resize: { minW: 340, minH: 260, bigW: 980 }, onBig: syncBigBtn, defaultPos: () => ({
     x: Math.round(msgDock.isShown() ? msgDock.panel.offsetWidth + 10 : msgDock.rail.getBoundingClientRect().right + 10) }) });
+function syncBigBtn(big, b = pop.querySelector('.mpop-big')) {
+    if (b) { b.textContent = big ? '⤡' : '⤢'; b.title = big ? '원래 크기로 (머리 두 번 누르기)' : '크게 펼치기 (머리 두 번 누르기) — 가장자리를 끌어 넓혀도 됩니다'; }
+}
 // 떠 있는 문서 창(첨부 열기 등)과 겹치면 마지막에 누른 쪽이 앞으로 (팝업은 문서 창 층 바로 아래·위를 오감)
 document.addEventListener('pointerdown', e => { if (!pop.hidden && e.target.closest?.('#dw-layer .dw')) pop.classList.add('behind'); }, true);
 
@@ -358,12 +365,15 @@ function showPop(section) {
 function closePop() {
     state.pick = null;
     state.writing = false;
+    if (note.isBig()) note.toggleBig();   // 다음에 열면 원래 크기
     showPop(null);
     for (const row of root.querySelectorAll('.mm-row.on')) row.classList.remove('on');
 }
 function popCloseBtn() {
     if (root.dataset.mode !== 'one') return null;
-    return el('button.icon-btn.mpop-x', { type: 'button', title: '닫기 (Esc) — 쓰던 글은 남겨 둡니다', 'aria-label': '쪽지 닫기', onclick: closePop }, '✕');
+    const big = el('button.icon-btn.mpop-big', { type: 'button', 'aria-label': '쪽지 창 크기', onclick: () => note.toggleBig() });
+    syncBigBtn(note.isBig(), big);
+    return [big, el('button.icon-btn.mpop-x', { type: 'button', title: '닫기 (Esc) — 쓰던 글은 남겨 둡니다', 'aria-label': '쪽지 닫기', onclick: closePop }, '✕')];
 }
 // 이 쪽지·쓰기 칸이 지금 그려져 있는 곳 (없으면 null)
 function detailEl() {

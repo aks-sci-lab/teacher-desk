@@ -452,7 +452,6 @@ ul.summary li { margin: 2px 0; }
 .pass-form .chips .chip { padding: 4px 12px; }
 .pass-checks { padding: 10px 12px 0; margin-bottom: 14px; border-radius: var(--radius); background: var(--surface-2); }
 .pass-checks label.check { margin-bottom: 10px; }
-.pass-actions .btn.primary { flex: 1; justify-content: center; }
 .pass-preview { position: sticky; top: 0; max-width: 720px; }
 .pass-preview .hint { margin-top: 8px; color: var(--muted); }
 .seg { display: inline-flex; border: 1px solid var(--line); border-radius: var(--r-sm); overflow: hidden; }

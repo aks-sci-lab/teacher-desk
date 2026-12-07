@@ -1,7 +1,7 @@
 // 시간표: 학교 시간표 엑셀 → 내 시간표(주마다, 교체 반영) · 내 수업 교체 후보 · 교체 부탁 글 · 교체 기록(달력)
 import { api } from '../api.js';
 import { icon } from '../icons.js';
-import { el, clear, toast, guarded, todayIso, planDay, thisWeekLabel, addDays, parseIso, modal } from '../ui.js';
+import { el, clear, toast, guarded, todayIso, planDay, thisWeekLabel, addDays, parseIso, modal, askConfirm } from '../ui.js';
 import { registerView, openTab, refreshSide, findTab, emit, on } from '../shell.js';
 import { store } from '../store.js';
 import { createFileDropZone } from '../filedrag.js';
@@ -506,7 +506,7 @@ function renderSide(body, actions) {
             el('span.meta', `${m0.cls} ${m0.subj}`, `${new Set(sw.moves.map(m => m.name)).size}명`,
                 el('button.btn.small', { onclick: guarded(async e => {
                     e.stopPropagation();
-                    if (!confirm('이 교체 기록을 지울까요? (달력의 교체 일정도 지웁니다)')) return;
+                    if (!await askConfirm({ title: '교체 기록 지우기', message: '이 교체 기록을 지울까요?\n달력의 교체 일정도 함께 지워지고, 되돌릴 수 없어요.', ok: '지우기', danger: true })) return;
                     await api.del(`/api/timetable/swaps/${sw.id}`);
                     await loadTimetable();
                     emit('data-changed');
