@@ -1,0 +1,132 @@
+"""📁 쪽지 첨부를 어디에 저장할지 추천 (0.6.177, 선생님 2026-12-07 안 B "추천 폴더에 한 번").
+
+AI 없이 규칙만으로 고르는지, 까닭이 사람이 읽을 말인지, 새 폴더 만들어 저장·추천 API 가 도는지 봅니다.
+"""
+
+import tempfile
+import unittest
+from pathlib import Path
+from types import SimpleNamespace
+
+from desk import attachsuggest, folderdoc
+from desk.api import messenger
+from desk.collect import add_text_item
+from desk.server import ApiError
+from tests.test_collect import Env
+
+RULES = "평가: 수행평가, 지필\n학년부: 방학, 학년\n"
+
+
+def index(db, paths):
+    """색인에 파일이 있는 것처럼 (폴더 나무는 색인된 경로로 만들어짐)."""
+    folderdoc.ensure_schema(db)
+    for p in paths:
+        db.execute("INSERT OR REPLACE INTO folder_files(path, folder, indexed_at) VALUES(?, '/w', '2026-12-04 10:00')", (p,))
+
+
+class SuggestTests(unittest.TestCase):
+    def setUp(self):
+        self.env = Env()
+        self.db = self.env.db
+        self.org = SimpleNamespace(ai_settings=lambda: {"folders": RULES, "by_year": True})
+        index(self.db, ["2026학년도/학년부/지난 계획서.hwpx", "2026학년도/평가/문항정보표.hwpx",
+                        "2026학년도/담임·학급/상담.xlsx", "2025학년도/학년부/작년.hwpx"])
+        self.now = 1796515200.0   # 2026-12-06 (2026학년도)
+
+    def tearDown(self):
+        self.env.close()
+
+    def ask(self, **kw):
+        return attachsuggest.suggest(self.db, self.env.config, self.org, now=self.now, **kw)
+
+    def test_folder_name_in_memo_text_wins(self):
+        r = self.ask(name="겨울방학_계획서_양식.hwpx", title="학급별 겨울방학 계획서 제출 요청",
+                     body="학년부로 제출해 주세요.", sender="윤가람")
+        self.assertEqual(r["best"]["dir"], "2026학년도/학년부")
+        self.assertIn("학년부", r["best"]["why"])
+        self.assertTrue(all(s["dir"] != s.get("why") for s in r["suggest"]))
+        self.assertIn("2026학년도/평가", r["dirs"])
+        self.assertTrue(r["dirs"].index("2026학년도/평가") < r["dirs"].index("2025학년도/학년부"))   # 올해가 먼저
+
+    def test_keyword_rule_when_memo_has_no_folder_name(self):
+        r = self.ask(name="2학년 지필 자료.hwp", title="자료 보냅니다", body="참고하세요.", sender="김바다")
+        self.assertEqual(r["best"]["dir"], "2026학년도/평가")
+        self.assertIn("낱말", r["best"]["why"])
+
+    def test_sender_and_recent_places(self):
+        from desk import attachfile
+        attachfile.ensure_schema(self.db)
+        it = add_text_item(self.db, "cool", "자료\n(첨부 파일: 전.hwp)\n\n(보낸 사람: 장새벽)",
+                           title="자료", received_at="2026-12-01 09:00:00", file_path="C:\\가짜.udb#3")["id"]
+        self.db.execute("INSERT INTO attach_files(item_id, name, path, category, how, at) VALUES(?, '전.hwp', '/w/x', ?, '직접', '2026-12-01 09:10')",
+                        (it, "2026학년도/담임·학급"))
+        r = self.ask(name="사진.jpg", title="사진 공유", body="올렸습니다.", sender="장새벽")
+        self.assertEqual(r["best"]["dir"], "2026학년도/담임·학급")
+        self.assertIn("장새벽", r["best"]["why"])
+        self.assertEqual(r["recent"], ["2026학년도/담임·학급"])
+        # 보낸 사람이 다르면 '최근 저장한 곳' 으로만 (까닭도 그렇게)
+        r2 = self.ask(name="사진.jpg", title="사진", body="", sender="임보라")
+        self.assertEqual(r2["best"]["why"], "최근 저장한 곳")
+
+    def test_no_clue_gives_nothing(self):
+        r = self.ask(name="사진.jpg", title="안내", body="확인 바랍니다.")
+        self.assertIsNone(r["best"])
+        self.assertEqual(r["suggest"], [])
+
+    def test_broken_rules_do_not_break_suggestion(self):
+        self.org.ai_settings = lambda: {"folders": "평가: 수행평가\n나쁜/이름: 가, 나\n", "by_year": True}
+        r = self.ask(name="수행평가 계획.hwp", title="평가 계획", body="")
+        self.assertEqual(r["best"]["dir"], "2026학년도/평가")   # 규칙이 잘못돼도 다른 까닭으로
+
+
+class SuggestApiTests(unittest.TestCase):
+    """/api/messenger/attach-suggest 와 [＋ 새 폴더 만들어 저장]"""
+
+    def setUp(self):
+        self.env = Env()
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self.tmp.name)
+        (self.root / "2026학년도/평가").mkdir(parents=True)
+        (self.root / "받은 파일").mkdir()
+        (self.root / "받은 파일/수행평가 자료.hwp").write_bytes(b"x")
+        self.env.config.update({"folderdoc_folder": str(self.root)})
+        self.app = SimpleNamespace(db=self.env.db, config=self.env.config,
+                                   fileorg=SimpleNamespace(ai_settings=lambda: {"folders": RULES, "by_year": True},
+                                                           _moved=lambda root, pairs: None))
+        index(self.env.db, ["2026학년도/평가/문항정보표.hwpx"])
+        from desk import attachfile
+        attachfile.ensure_schema(self.env.db)
+        self.it = add_text_item(self.env.db, "cool", "자료\n(첨부 파일: 수행평가 자료.hwp)\n\n(보낸 사람: 김가온)",
+                                title="수행평가 자료", received_at="2026-12-04 11:00:00", file_path="C:\\가짜.udb#1")["id"]
+        self.env.db.execute("INSERT INTO attach_files(item_id, name, path, category, how, at) VALUES(?, '수행평가 자료.hwp', ?, '', '받은 파일', '2026-12-04 11:01')",
+                            (self.it, str(self.root / "받은 파일/수행평가 자료.hwp")))
+
+    def tearDown(self):
+        self.tmp.cleanup()
+        self.env.close()
+
+    def test_api_suggests_and_rejects_other_memo(self):
+        r = messenger.messenger_attach_suggest(self.app, {}, {"item_id": self.it, "name": "수행평가 자료.hwp"})
+        self.assertEqual(r["best"]["dir"], "2026학년도/평가")
+        with self.assertRaises(ApiError):
+            messenger.messenger_attach_suggest(self.app, {}, {"item_id": self.it, "name": "다른 파일.hwp"})
+
+    def test_new_folder_is_made_under_this_school_year(self):
+        r = messenger.messenger_save_attach(self.app, {}, {"item_id": self.it, "name": "수행평가 자료.hwp", "new_name": "겨울방학"})
+        year = r["path"].split("/")[0]
+        self.assertRegex(year, r"^20\d\d학년도$")
+        self.assertEqual(r["path"], f"{year}/겨울방학/수행평가 자료.hwp")
+        self.assertTrue((self.root / r["path"]).is_file())
+        for bad in ("../밖", "가/나", "이름:안됨"):
+            with self.assertRaises(ApiError):
+                messenger.messenger_save_attach(self.app, {}, {"item_id": self.it, "name": "수행평가 자료.hwp", "new_name": bad})
+
+    def test_recent_people_newest_first(self):
+        add_text_item(self.env.db, "cool_sent", "보냄\n\n(받는 사람: 이하람)", title="보냄",
+                      received_at="2026-12-05 10:00:00", file_path="C:\\가짜.udb#sent:1")
+        self.assertEqual(messenger.recent_people(self.env.db), ["이하람", "김가온"])
+        self.assertEqual(messenger.messenger_people(self.app, {}, {})["recent"], ["이하람", "김가온"])
+
+
+if __name__ == "__main__":
+    unittest.main()

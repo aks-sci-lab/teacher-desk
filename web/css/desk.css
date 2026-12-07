@@ -2492,3 +2492,24 @@ body.desk-file-dragging #app.dock-float #dock-rail .dock-rail-tab { background: 
 .ecl-st { font-size: var(--t-sm); font-weight: 600; padding: 1px 8px; border-radius: var(--r-sm); background: var(--bg-soft, #eef1f5); }
 .ecl-st[data-st="open"] { background: #e3f5e8; color: #17703a; }
 .ecl-st[data-st="closed"] { background: #f1f1f1; color: #666; }
+
+/* 단추 옆 작은 창 (0.6.177 popover.js): 폴더 고르기 · 누구에게 보낼까요 · 올릴 파일 추천 */
+.pop-card { position: fixed; z-index: 3200; max-width: calc(100vw - 16px); max-height: calc(100vh - 16px); overflow: auto; padding: var(--sp-3) var(--sp-4) var(--sp-4); background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-lg); box-shadow: var(--shadow-float); font-size: var(--t-sm); }
+.pop-title { margin: 0 0 var(--sp-2); font-size: var(--t-md); }
+.fp-body { display: flex; flex-direction: column; }
+.fp-sec { margin: var(--sp-2) 0 var(--sp-1); }
+.fp-row { display: flex; align-items: center; gap: var(--sp-2); width: 100%; padding: var(--sp-2); border: 0; border-radius: var(--r-sm); background: none; font: inherit; font-size: var(--t-sm); color: var(--ink); text-align: left; cursor: pointer; }
+.fp-row:hover, .fp-row:focus-visible { background: var(--accent-soft); }
+.fp-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fp-why { flex: none; }
+.fp-list { display: flex; flex-direction: column; }
+.fp-none { margin: var(--sp-1) var(--sp-2); }
+.fp-find { width: 100%; box-sizing: border-box; padding: var(--sp-2); border: 1px solid var(--line); border-radius: var(--r-sm); font: inherit; font-size: var(--t-sm); }
+.fp-newbtn { margin-top: var(--sp-2); padding: var(--sp-2); border: 0; border-radius: var(--r-sm); background: none; color: var(--accent); font: inherit; font-size: var(--t-sm); text-align: left; cursor: pointer; }
+.fp-newbtn:hover { background: var(--accent-soft); }
+.fp-new { display: flex; gap: var(--sp-2); align-items: center; margin-top: var(--sp-1); }
+.st-files { margin: 0 0 var(--sp-1); }
+.st-people { display: flex; flex-wrap: wrap; gap: var(--sp-1); margin-bottom: var(--sp-2); }
+.st-person { padding: var(--sp-1) var(--sp-3); border: 1px solid var(--line); border-radius: var(--r-pill); background: var(--surface); font: inherit; font-size: var(--t-sm); cursor: pointer; }
+.st-person:hover, .st-person:focus-visible { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
+.st-foot { display: flex; justify-content: flex-end; margin-top: var(--sp-2); }

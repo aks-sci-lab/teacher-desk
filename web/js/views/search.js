@@ -13,7 +13,8 @@ import { openDocuments } from './documents.js';
 import { openFiles } from './files.js';
 import { openDocument } from './fileview.js';
 import { openFolderOnce } from './files-preview.js';
-import { openDock } from '../aidock.js';
+import { openDock, attachDeskFile } from '../aidock.js';
+import { sendToPopup } from '../sendto.js';
 
 let query = '';
 let kind = 'all';
@@ -202,6 +203,17 @@ function buildSearchPanel({ onNavigate = null, popup = false } = {}) {
                                     type: 'button',
                                     onclick: e => { e.stopPropagation(); nav(() => openSearchFile(f))(); },
                                 }, isHwp ? '편집기' : '열기'),
+                                // 0.6.177 선생님 "좀 더 간소화시켜": 찾은 파일을 바로 쪽지에 붙이거나 AI 채팅에
+                                el('button.btn.small', {
+                                    type: 'button',
+                                    title: '이 파일을 붙여 💬 메신저 새 쪽지 쓰기',
+                                    onclick: e => { e.stopPropagation(); sendToPopup(e.currentTarget, [{ path: f.path, name }]); },
+                                }, '✉ 쪽지로'),
+                                el('button.btn.small', {
+                                    type: 'button',
+                                    title: '오른쪽 AI 채팅창에 첨부',
+                                    onclick: e => { e.stopPropagation(); attachDeskFile({ path: f.path, name }); },
+                                }, '📎 AI'),
                                 el('button.btn.small', {
                                     type: 'button',
                                     title: '파일 경로를 클립보드에 복사',

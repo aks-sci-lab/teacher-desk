@@ -5,12 +5,15 @@
 // - 문서 창 머리 아래 [↩ 이 파일 붙여 답장]: 고친 내용이 있으면 먼저 저장(원본은 그대로, '_고침' 새 파일)하고 그 파일을
 //   그 쪽지의 답장 칸에 붙인 뒤 쪽지 창을 앞으로 → 내용을 쓰고 [보내기].
 // - [보내기] 때(prepareFiles) 열린 문서에서 붙인 파일은 마지막으로 저장한 내용으로 다시 붙임 (붙인 뒤에 더 고쳤어도).
-// - 첨부를 끌어 폴더에 놓아 저장하기는 attachdrag.js (0.6.145).
+// - 첨부 옆 [📁 ○○에 저장] (0.6.177, 선생님 2026-12-07 "좀 더 간소화시켜" 안 B): 추천 폴더에 한 번에 저장, [▾] 로 다른 폴더.
+//   추천은 desk/attachsuggest.py (쪽지 글·낱말 규칙·지난 저장 자리), 폴더 고르기 창은 web/js/folderpick.js.
+// - 첨부를 끌어 폴더에 놓아 저장하기도 그대로 됩니다 (attachdrag.js, 0.6.145).
 import { api } from '../api.js';
-import { el, toast, guarded } from '../ui.js';
+import { el, clear, toast, guarded } from '../ui.js';
 import { fileMark } from './msgcompose.js';
 import { openDocument } from './fileview.js';
-import { dragAttach } from '../attachdrag.js';
+import { dragAttach, saveAttach } from '../attachdrag.js';
+import { pickFolder } from '../folderpick.js';
 
 const VIEWABLE = /\.(hwpx?|pdf|xlsx|txt|html?|odt|docx)$/i;   // 앱 안에서 여는 종류 (desk/folderdoc.py SUPPORTED 와 같게)
 export const MAX_FILES = 20;   // 서버 _upload_paths 와 같게
@@ -44,12 +47,68 @@ export function attachChip(name, rec, it, sender = '') {
         rel ? `열기 — 업무 폴더 ${rel}` : '받아서 열기 — 쿨메신저가 받아 업무 폴더에 둔 뒤 엽니다 (1분쯤, 쿨메신저에서 이 쪽지가 읽음으로 바뀜)',
         view ? (sender ? '떠 있는 문서 창으로 열리고, 창 위 [↩ 이 파일 붙여 답장]으로 고친 파일을 붙여 답장합니다' : '떠 있는 문서 창으로 엽니다')
             : '이 PC 의 원래 프로그램으로 엽니다',
-        cool ? '끌어서 [📂 폴더에서 찾기] 창의 폴더에 놓으면 그 폴더에 저장' : '',
+        cool ? '옆 [📁 … 에 저장] 으로 업무 폴더에 넣기 (끌어서 폴더에 놓아도 됩니다)' : '',
     ].filter(Boolean).join('\n');
     const chip = el('button.md-file.open', { type: 'button', title: tip, onclick: () => openAttach(it, name, rec, sender) },
         fileMark(name), ' ', name, el('span.muted.small', rel ? ' · 열기' : ' · 받아서 열기'));
-    return cool ? dragAttach(chip, { item: it.id, name, received: !!rec?.exists }) : chip;
+    const one = cool ? dragAttach(chip, { item: it.id, name, received: !!rec?.exists }) : chip;
+    return cool ? el('span.md-chipwrap', one, saveButtons(it, name, rec)) : one;
 }
+
+// [📁 ○○에 저장] + [▾] (0.6.177, 선생님 2026-12-07 안 B): 추천 폴더에 한 번에 저장하고, ▾ 로 다른 폴더를 고름.
+// 이미 업무 폴더의 제자리에 있으면 어디에 있는지만 보여 주고 [옮기기] 로 바꿀 수 있게 합니다
+// ('받은 파일' 은 아직 분류 전이라 그대로 [저장] 단추).
+function saveButtons(it, name, rec) {
+    const dir = dirOf(workRel(rec));
+    const sorted = dir && !dir.split('/').includes(INBOX_DIR);
+    const box = el('span.md-save');
+    if (sorted) {
+        clear(box, el('span.md-where.small', `✓ 📁 ${dir.replace(/\//g, ' › ')}`),
+            el('button.btn.small', { type: 'button', title: '다른 폴더로 옮기기',
+                onclick: e => openPick(e.currentTarget, it, name, '📁 어디로 옮길까요?') }, '옮기기'));
+        return box;
+    }
+    let best = null;
+    const main = el('button.btn.small.primary.md-save-main', {
+        type: 'button',
+        title: dir ? `지금은 '${dir}' 에 있어요. 누르면 추천 폴더로 옮깁니다.` : '추천 폴더에 바로 저장 (아직 안 받은 첨부는 쿨메신저가 받아 옵니다)',
+        onclick: guarded(async e => {
+            if (!best) await load();
+            if (best) await saveAttach({ item: it.id, name, received: !!rec?.exists }, best.dir);
+            else openPick(e.currentTarget, it, name);
+        }),
+    }, '📁 저장');
+    const more = el('button.btn.small.primary.md-save-more', {
+        type: 'button', title: '다른 폴더 고르기', 'aria-label': '다른 폴더 고르기',
+        onclick: e => openPick(e.currentTarget, it, name),
+    }, '▾');
+    clear(box, main, more);
+    const load = async () => {
+        const info = await ask(it, name);
+        best = info.best;
+        if (best) {
+            main.textContent = `📁 ${best.dir.split('/').pop()}에 저장`;
+            main.title = `${best.why} → 📁 ${best.dir.replace(/\//g, ' › ')} 에 바로 저장합니다. 다른 곳이면 옆 [▾] 를 누르세요.`;
+        }
+    };
+    load().catch(() => { /* 추천을 못 받으면 [📁 저장] 그대로 (누르면 폴더 고르기 창) */ });
+    return box;
+}
+
+const INBOX_DIR = '받은 파일';   // desk/attachfile.py INBOX_DIR (아직 분류하지 않은 자리)
+const dirOf = rel => (rel && rel.includes('/') ? rel.slice(0, rel.lastIndexOf('/')) : '');
+const cache = new Map();   // 첨부마다 한 번만 추천을 물어봄
+
+async function ask(it, name) {
+    const key = `${it.id}\u0000${name}`;
+    if (!cache.has(key)) cache.set(key, await api.post('/api/messenger/attach-suggest', { item_id: it.id, name }));
+    return cache.get(key);
+}
+
+const openPick = guarded(async (anchor, it, name, title) => {
+    const info = await ask(it, name);
+    pickFolder(anchor, info, choice => saveAttach({ item: it.id, name }, choice), title ? { title } : {});
+});
 
 const opening = new Set();   // 같은 첨부를 두 번 눌러 쿨메신저가 두 번 받지 않게
 export const openAttach = guarded(async (it, name, rec, sender = '') => {
