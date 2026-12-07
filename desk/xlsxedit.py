@@ -1,0 +1,439 @@
+"""엑셀(.xlsx) 편집기용 읽기·새 파일 쓰기 (표준 라이브러리만 사용).
+
+- read_editable(data): 서식(병합·배경색·열 너비·굵게·맞춤·날짜·수식 캐시 값·잠금 칸)을 함께 읽어 화면 편집기에 넘깁니다.
+- write_blank(sheets): '새 엑셀' 빈 문서 저장용 .xlsx 생성(원본이 있는 파일은 desk/xlsxpatch.py 가 원본을 고쳐 씁니다).
+"""
+
+import datetime
+import io
+import re
+import zipfile
+import xml.etree.ElementTree as ET
+from xml.sax.saxutils import escape
+
+from . import safezip
+from .xlsx import NS, THEME, XlsxError, _text, _tint, col_index
+
+MAX_EDIT_ROWS = 2000
+MAX_EDIT_COLS = 60
+MAX_READ_CELLS = 500_000
+
+_DATE_EPOCH = datetime.date(1899, 12, 30)
+_DATE_RE = re.compile(r"^(\d{4})-(\d{2})-(\d{2})$")
+_NUM_RE = re.compile(r"^-?(?:0|[1-9]\d*)(?:\.\d+)?$")
+# Excel 내장 날짜 서식 번호 (14~22, 27~36 CJK, 45~47 시간, 50~58 CJK 날짜)
+_BUILTIN_DATE_FMTS = set(range(14, 23)) | set(range(27, 37)) | {45, 46, 47} | set(range(50, 59))
+
+
+def col_letter(idx):
+    """0 → 'A', 25 → 'Z', 26 → 'AA'."""
+    out = []
+    n = idx + 1
+    while n > 0:
+        n, rem = divmod(n - 1, 26)
+        out.append(chr(65 + rem))
+    return "".join(reversed(out))
+
+
+def date_from_serial(val):
+    """엑셀 날짜 일련번호 → 'YYYY-MM-DD' (변환 못 하면 None)."""
+    try:
+        n = float(val)
+    except (TypeError, ValueError):
+        return None
+    if n < 1 or n > 2958465:   # 1900-01-01 ~ 9999-12-31
+        return None
+    days = int(n)
+    # 1900년 윤년 버그 보정: 1~59 는 1899-12-31 기준, 60 이상은 1899-12-30 기준
+    base = datetime.date(1899, 12, 31) if days < 60 else _DATE_EPOCH
+    try:
+        return (base + datetime.timedelta(days=days)).isoformat()
+    except OverflowError:
+        return None
+
+
+def serial_from_date(text):
+    """'YYYY-MM-DD' → 엑셀 날짜 일련번호(정수). 날짜가 아니면 None."""
+    m = _DATE_RE.match(str(text or "").strip())
+    if not m:
+        return None
+    try:
+        d = datetime.date(int(m.group(1)), int(m.group(2)), int(m.group(3)))
+    except ValueError:
+        return None
+    if d < datetime.date(1900, 1, 1):
+        return None
+    days = (d - _DATE_EPOCH).days
+    return days - 1 if d < datetime.date(1900, 3, 1) else days
+
+
+def _is_date_format_code(code):
+    """사용자 지정 숫자 서식 코드가 날짜 모양인지 판별."""
+    if not code:
+        return False
+    # 큰따옴표 글자, 대괄호 로캘/색, 이스케이프 문자 제거
+    s = re.sub(r'"[^"]*"', "", code)
+    s = re.sub(r"\[[^\]]*\]", "", s)
+    s = re.sub(r"\\.", "", s)
+    low = s.lower()
+    if any(ch in low for ch in ("y", "d")):
+        return True
+    if "년" in code or "월" in code or "일" in code:
+        return True
+    return False
+
+
+def _read_styles(z, names):
+    """xl/styles.xml 에서 cellXfs 별 {fill, bold, align, date} 목록을 뽑습니다."""
+    if "xl/styles.xml" not in names:
+        return []
+    root = ET.fromstring(safezip.read(z, "xl/styles.xml", XlsxError))
+
+    fills = []
+    for f in root.findall("m:fills/m:fill", NS):
+        pf = f.find("m:patternFill", NS)
+        color = None
+        if pf is not None and pf.get("patternType") not in (None, "none", "gray125"):
+            fg = pf.find("m:fgColor", NS)
+            if fg is None:
+                fg = pf.find("m:bgColor", NS)
+            if fg is not None:
+                if fg.get("rgb"):
+                    hex6 = fg.get("rgb")[-6:].upper()
+                    color = None if hex6 == "FFFFFF" else "#" + hex6
+                elif fg.get("theme") is not None:
+                    t = int(fg.get("theme"))
+                    color = _tint(THEME[t] if t < len(THEME) else "CCCCCC", float(fg.get("tint") or 0))
+                    color = None if color.upper() == "#FFFFFF" else color
+                elif fg.get("indexed") is not None:
+                    color = None if fg.get("indexed") in ("64", "9", "1") else "#C9C9C9"
+        fills.append(color)
+
+    bolds = []
+    for fn in root.findall("m:fonts/m:font", NS):
+        b = fn.find("m:b", NS)
+        is_b = b is not None and (b.get("val") or "1").lower() not in ("0", "false")
+        bolds.append(is_b)
+
+    custom_fmts = {}
+    for nf in root.findall("m:numFmts/m:numFmt", NS):
+        fid = nf.get("numFmtId")
+        if fid and fid.isdigit():
+            custom_fmts[int(fid)] = nf.get("formatCode") or ""
+
+    out = []
+    for xf in root.findall("m:cellXfs/m:xf", NS):
+        fill_id = int(xf.get("fillId") or 0)
+        font_id = int(xf.get("fontId") or 0)
+        num_id = int(xf.get("numFmtId") or 0)
+        al = xf.find("m:alignment", NS)
+        horiz = (al.get("horizontal") or "").lower() if al is not None else ""
+        align = horiz if horiz in ("center", "right") else None
+        is_date = num_id in _BUILTIN_DATE_FMTS or _is_date_format_code(custom_fmts.get(num_id, ""))
+        out.append({
+            "fill": fills[fill_id] if fill_id < len(fills) else None,
+            "bold": bolds[font_id] if font_id < len(bolds) else False,
+            "align": align,
+            "date": is_date,
+        })
+    return out
+
+
+def _fmt_num(text):
+    """XML 숫자 문자열을 화면에 보기 좋게 (정수면 소수점 없이)."""
+    if text is None or text == "":
+        return ""
+    try:
+        num = float(text)
+    except ValueError:
+        return text
+    if num.is_integer() and abs(num) < 1e15:
+        return str(int(num))
+    return text
+
+
+def _read_cols(root):
+    """<cols>/<col> 에서 열 너비(문자 폭)를 {열번호문자열: 폭} 으로 읽습니다."""
+    cols = {}
+    for col in root.findall("m:cols/m:col", NS):
+        try:
+            c1 = int(col.get("min") or 0) - 1
+            c2 = int(col.get("max") or 0) - 1
+            w = float(col.get("width") or 0)
+        except ValueError:
+            continue
+        if w <= 0 or c1 < 0:
+            continue
+        for c in range(c1, min(c2 + 1, MAX_EDIT_COLS)):
+            cols[str(c)] = round(w, 2)
+    return cols
+
+
+def read_editable(data):
+    """편집용 시트 목록 반환. 각 시트는 part·rows·merges·fills·styles·cols·cached·locked·dateCells·truncated 포함."""
+    try:
+        z = zipfile.ZipFile(safezip.as_file(data))
+    except zipfile.BadZipFile:
+        raise XlsxError("엑셀(.xlsx) 파일이 아닙니다. 예전 .xls 는 엑셀에서 .xlsx 로 다시 저장해 주세요.")
+    names = set(z.namelist())
+    shared = []
+    if "xl/sharedStrings.xml" in names:
+        root = ET.fromstring(safezip.read(z, "xl/sharedStrings.xml", XlsxError))
+        shared = [_text(si) for si in root.findall("m:si", NS)]
+    wb = ET.fromstring(safezip.read(z, "xl/workbook.xml", XlsxError))
+    rels = {}
+    if "xl/_rels/workbook.xml.rels" in names:
+        for r in ET.fromstring(safezip.read(z, "xl/_rels/workbook.xml.rels", XlsxError)).findall("rel:Relationship", NS):
+            target = r.get("Target").lstrip("/")
+            rels[r.get("Id")] = target if target.startswith("xl/") else "xl/" + target
+    xf_styles = _read_styles(z, names)
+
+    sheets, total_cells = [], 0
+    for i, sh in enumerate(wb.findall("m:sheets/m:sheet", NS)):
+        part = rels.get(sh.get(f"{{{NS['r']}}}id"), f"xl/worksheets/sheet{i + 1}.xml")
+        if part not in names:
+            continue
+        root = ET.fromstring(safezip.read(z, part, XlsxError))
+        cols = _read_cols(root)
+        grid, fills, styles, cached = {}, {}, {}, {}
+        locked, date_cells = [], []
+        max_r, max_c = -1, -1
+        truncated = False
+
+        for c in root.iter(f"{{{NS['m']}}}c"):
+            total_cells += 1
+            if total_cells > MAX_READ_CELLS:
+                truncated = True
+                break
+            ref = c.get("r")
+            if not ref:
+                continue
+            r, col = col_index(ref)
+            if r >= MAX_EDIT_ROWS or col >= MAX_EDIT_COLS:
+                truncated = True
+                continue
+            if r > max_r:
+                max_r = r
+            if col > max_c:
+                max_c = col
+
+            key = f"{r},{col}"
+            st = c.get("s")
+            xf = xf_styles[int(st)] if st and st.isdigit() and int(st) < len(xf_styles) else None
+            is_date = bool(xf and xf["date"])
+            if xf:
+                if xf["fill"]:
+                    fills[key] = xf["fill"]
+                if xf["bold"] or xf["align"]:
+                    st_obj = {}
+                    if xf["bold"]:
+                        st_obj["b"] = True
+                    if xf["align"]:
+                        st_obj["a"] = xf["align"]
+                    styles[key] = st_obj
+            if is_date:
+                date_cells.append(key)
+
+            t = c.get("t")
+            f_el = c.find("m:f", NS)
+            v_el = c.find("m:v", NS)
+
+            if f_el is not None:
+                ft = (f_el.get("t") or "").lower()
+                if (ft == "shared" and f_el.get("ref")) or ft == "array":
+                    locked.append(key)
+                cval = ""
+                if v_el is not None and v_el.text is not None:
+                    if t in ("str", "e", "b"):
+                        cval = v_el.text
+                    elif is_date:
+                        cval = date_from_serial(v_el.text) or _fmt_num(v_el.text)
+                    else:
+                        cval = _fmt_num(v_el.text)
+                if cval != "":
+                    cached[key] = cval
+                ftxt = (f_el.text or "").strip()
+                if ftxt:
+                    val = "=" + ftxt.lstrip("=")
+                else:
+                    # 공유 수식의 따라가는 칸(<f t="shared" si="0"/>): 수식 본문이 없으므로 캐시 값을 보여 주고 잠금
+                    if ft == "shared":
+                        locked.append(key)
+                    val = cval
+            else:
+                if t == "s" and v_el is not None and v_el.text is not None:
+                    idx = int(v_el.text)
+                    val = shared[idx] if idx < len(shared) else ""
+                elif t == "inlineStr":
+                    val = _text(c.find("m:is", NS))
+                elif t in ("str", "e", "b"):
+                    val = v_el.text if v_el is not None and v_el.text is not None else ""
+                elif v_el is not None and v_el.text is not None and v_el.text != "":
+                    val = (date_from_serial(v_el.text) or _fmt_num(v_el.text)) if is_date else _fmt_num(v_el.text)
+                else:
+                    val = ""
+
+            if val != "":
+                grid[(r, col)] = val
+
+        merges = []
+        for m in root.iter(f"{{{NS['m']}}}mergeCell"):
+            ref = m.get("ref") or ""
+            if not ref:
+                continue
+            a, _, b = ref.partition(":")
+            r1, c1 = col_index(a)
+            r2, c2 = col_index(b or a)
+            if r1 < MAX_EDIT_ROWS and c1 < MAX_EDIT_COLS:
+                merges.append([r1, c1, min(r2, MAX_EDIT_ROWS - 1), min(c2, MAX_EDIT_COLS - 1)])
+                max_r = max(max_r, min(r2, MAX_EDIT_ROWS - 1))
+                max_c = max(max_c, min(c2, MAX_EDIT_COLS - 1))
+
+        nrows = max(max_r + 1, 1)
+        ncols = max(max_c + 1, 1)
+        rows = [[grid.get((r, col), "") for col in range(ncols)] for r in range(nrows)]
+        sheets.append({
+            "name": sh.get("name") or f"Sheet{i + 1}",
+            "part": part,
+            "rows": rows,
+            "merges": merges,
+            "fills": fills,
+            "styles": styles,
+            "cols": cols,
+            "cached": cached,
+            "locked": sorted(set(locked)),
+            "dateCells": sorted(set(date_cells)),
+            "truncated": truncated,
+        })
+    return sheets
+
+
+def _clean_sheet_name(name, idx):
+    bad = re.sub(r'[:\\/?*\[\]]', "_", str(name or "").strip())
+    return (bad or f"Sheet{idx + 1}")[:31]
+
+
+def _cell_xml_blank(ref, val):
+    if val is None or val == "":
+        return ""
+    s = str(val)
+    if s.startswith("=") and len(s) > 1:
+        return f'<c r="{ref}"><f>{escape(s[1:])}</f></c>'
+    if _NUM_RE.match(s) and not (len(s) > 1 and s.startswith("0") and not s.startswith("0.")):
+        return f'<c r="{ref}"><v>{s}</v></c>'
+    return f'<c r="{ref}" t="inlineStr"><is><t xml:space="preserve">{escape(s)}</t></is></c>'
+
+
+def write_blank(sheets):
+    """새 엑셀(빈 문서)용 .xlsx 바이트를 표준 라이브러리만으로 만듭니다."""
+    if not sheets:
+        sheets = [{"name": "Sheet1", "rows": [[""]]}]
+
+    ct_sheets = []
+    wb_sheets = []
+    wb_rels = []
+    sheet_xmls = []
+
+    for i, sh in enumerate(sheets):
+        sid = i + 1
+        name = _clean_sheet_name(sh.get("name"), i)
+        rows = sh.get("rows") or []
+        merges = sh.get("merges") or []
+        row_xml = []
+        for r_idx, row in enumerate(rows):
+            if not isinstance(row, list):
+                continue
+            cells = []
+            for c_idx, val in enumerate(row):
+                cxml = _cell_xml_blank(f"{col_letter(c_idx)}{r_idx + 1}", val)
+                if cxml:
+                    cells.append(cxml)
+            if cells:
+                row_xml.append(f'<row r="{r_idx + 1}">{"".join(cells)}</row>')
+        merge_xml = ""
+        if merges:
+            items = []
+            for m in merges:
+                if len(m) == 4:
+                    r1, c1, r2, c2 = m
+                    items.append(f'<mergeCell ref="{col_letter(c1)}{r1 + 1}:{col_letter(c2)}{r2 + 1}"/>')
+            if items:
+                merge_xml = f'<mergeCells count="{len(items)}">{"".join(items)}</mergeCells>'
+        sxml = (
+            '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+            '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+            f'<sheetData>{"".join(row_xml)}</sheetData>'
+            f'{merge_xml}'
+            '</worksheet>'
+        )
+        sheet_xmls.append((f"xl/worksheets/sheet{sid}.xml", sxml))
+        ct_sheets.append(
+            f'<Override PartName="/xl/worksheets/sheet{sid}.xml" '
+            'ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>'
+        )
+        wb_sheets.append(f'<sheet name="{escape(name)}" sheetId="{sid}" r:id="rId{sid}"/>')
+        wb_rels.append(
+            f'<Relationship Id="rId{sid}" '
+            'Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" '
+            f'Target="worksheets/sheet{sid}.xml"/>'
+        )
+
+    content_types = (
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+        '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
+        '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
+        '<Default Extension="xml" ContentType="application/xml"/>'
+        '<Override PartName="/xl/workbook.xml" '
+        'ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>'
+        '<Override PartName="/xl/styles.xml" '
+        'ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>'
+        f'{"".join(ct_sheets)}'
+        '</Types>'
+    )
+    root_rels = (
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+        '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+        '<Relationship Id="rId1" '
+        'Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" '
+        'Target="xl/workbook.xml"/>'
+        '</Relationships>'
+    )
+    workbook = (
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+        '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" '
+        'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">'
+        f'<sheets>{"".join(wb_sheets)}</sheets>'
+        '<calcPr fullCalcOnLoad="1"/>'
+        '</workbook>'
+    )
+    wb_rels_xml = (
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+        '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+        f'{"".join(wb_rels)}'
+        f'<Relationship Id="rId{len(sheets) + 1}" '
+        'Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" '
+        'Target="styles.xml"/>'
+        '</Relationships>'
+    )
+    styles = (
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+        '<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+        '<fonts count="1"><font><sz val="11"/><name val="맑은 고딕"/></font></fonts>'
+        '<fills count="2"><fill><patternFill patternType="none"/></fill>'
+        '<fill><patternFill patternType="gray125"/></fill></fills>'
+        '<borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders>'
+        '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>'
+        '<cellXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/></cellXfs>'
+        '</styleSheet>'
+    )
+
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+        z.writestr("[Content_Types].xml", content_types.encode("utf-8"))
+        z.writestr("_rels/.rels", root_rels.encode("utf-8"))
+        z.writestr("xl/workbook.xml", workbook.encode("utf-8"))
+        z.writestr("xl/_rels/workbook.xml.rels", wb_rels_xml.encode("utf-8"))
+        z.writestr("xl/styles.xml", styles.encode("utf-8"))
+        for path, sxml in sheet_xmls:
+            z.writestr(path, sxml.encode("utf-8"))
+    return buf.getvalue()

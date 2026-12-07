@@ -248,7 +248,7 @@ export function renderRegister(pane) {
         if (request !== registerRequest) return;
         lastData = data;
         autoCheck(checkBox, selectedMonth, true);
-        // 0.6.174: 위 👥 아이콘을 찾게 하지 않고 빈 화면 가운데에 주 단추 하나 (UI-RULES 빈 화면)
+        // 0.6.177: 위 👥 아이콘을 찾게 하지 않고 빈 화면 가운데에 주 단추 하나 (UI-RULES 빈 화면)
         if (!data.students.length) return clear(box, el('div.empty',
             el('p', '아직 학생 명단이 없어요. 명단을 넣으면 출석부가 만들어져요.'),
             el('button.btn.primary', { type: 'button', onclick: openRoster }, '👥 학생 명단 넣기')));

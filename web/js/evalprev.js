@@ -12,7 +12,7 @@ function show(raw, focus) {
     const y = window.scrollY;
     view?.destroy();
     let sheet;
-    // 0.6.174: 블록이 아직 없을 때 개발자식 문구 대신 다음에 할 일을 알려 줌
+    // 0.6.177: 블록이 아직 없을 때 개발자식 문구 대신 다음에 할 일을 알려 줌
     try { sheet = normalizeSheet(raw); } catch { view = null; showEmpty(); return; }
     view = mountSheet(app, sheet, {
         meta: '미리보기 · 인증 ABC123',

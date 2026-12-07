@@ -6,7 +6,7 @@ import { el, clear, guarded, toast, download } from '../ui.js';
 import { on } from '../shell.js';
 import { bindDropZone } from '../filedrag.js';
 import { startFormChat } from '../aidock.js';
-import { openHwpEditor, openBlank, pickForm, pickLocal } from './hwpedit.js';
+import { openHwpEditor, openBlank, pickForm } from './hwpedit.js';
 import { shelfDocked } from '../hwp/shelfmode.js';
 
 const FOLD_KEY = 'td-hwp-shelf';
@@ -59,15 +59,28 @@ export function mountShelf(ed) {
     }
     const done = () => drawer(false);   // 무엇을 고르면 밀려나온 칸은 닫음
 
-    // ① 새로 시작: 큰 단추 세 개 (스마트폰 앱 바로가기처럼)
+    // ① 새로 시작: 큰 단추 네 개 (2×2, 엑셀 편집기는 누를 때만 lazy import)
+    const xlsxMod = () => import('./xlsxedit.js');
+    const localInput = el('input', { type: 'file', accept: '.hwp,.hwpx,.xlsx', hidden: true,
+        onchange: guarded(async e => {
+            const f = e.target.files[0]; e.target.value = '';
+            if (!f) return;
+            if (/\.xlsx$/i.test(f.name)) await (await xlsxMod()).openLocalXlsxFile(f);
+            else if (/\.hwpx?$/i.test(f.name)) await openHwpEditor({ name: f.name, bytes: new Uint8Array(await f.arrayBuffer()) });
+            else toast('한글(.hwp · .hwpx) 또는 엑셀(.xlsx) 파일만 열 수 있어요', 'error');
+            done();
+        }) });
     const startTile = (ico, label, tip, fn) => el('button.hwp-shelf-tile', { type: 'button', title: tip, onclick: guarded(async e => { await fn(e); done(); }) },
         el('span.ico', ico), el('span', label));
     const start = el('section.hwp-shelf-sec',
         el('h4', '새로 시작', el('button.hwp-shelf-fold', { type: 'button', title: '이 칸 접기 (오른쪽 위 단추로 다시 열기)', onclick: () => (shelf.classList.contains('drawer') ? drawer(false) : setFold(true)) }, '접기 ›')),
         el('div.hwp-shelf-tiles', { style: 'position: relative' },
-            startTile('📄', '새 문서', '빈 문서를 새 탭으로', () => openBlank()),
+            startTile('📄', '새 한글', '빈 한글 문서를 새 탭으로', () => openBlank()),
+            startTile('📊', '새 엑셀', '빈 엑셀 문서를 새 탭으로', async () => (await xlsxMod()).openBlankXlsx()),
             startTile('📂', '양식에서', "'양식' 폴더·업무 폴더의 한글 파일을 복사본으로", e => pickForm(e.currentTarget)),
-            startTile('💻', '내 PC 파일', '내 PC 의 한글 파일 열기', () => pickLocal())),
+            el('button.hwp-shelf-tile', { type: 'button', title: '내 PC 의 한글(.hwp · .hwpx)·엑셀(.xlsx) 파일 열기', onclick: () => localInput.click() },
+                el('span.ico', '💻'), el('span', '내 PC 파일')),
+            localInput),
         el('p.hwp-shelf-hint', '⬇ 한글 파일(.hwp · .hwpx)을 문서 위에 끌어 놓아도 열려요'));
 
     // ② AI 로 쓰기: 할 일을 적으면 오른쪽 AI 채팅창이 초안을 / 양식을 끌어 놓으면 물어보고 원본 모양 그대로 채움
@@ -112,12 +125,16 @@ export function mountShelf(ed) {
         ...btns);
     const outRow = (o, sendEval) => {
         const hwp = /\.hwpx?$/i.test(o.name);
+        const xlsx = /\.xlsx$/i.test(o.name);
         const take = el('button.hwp-shelf-mini', { type: 'button', title: '내 PC 로 받기', 'aria-label': '받기', onclick: guarded(async () => download(await outputBytes(o.name), o.name)) }, '⬇');
         const toEval = sendEval && /\.(hwpx?|docx|pdf|txt)$/i.test(o.name)
             ? el('button.hwp-shelf-mini', { type: 'button', title: '이 문서를 수행평가로 — [평가] 에 새 평가가 열려요', 'aria-label': '수행평가로 보내기',
                 onclick: guarded(async () => sendEval({ name: o.name, bytes: new Uint8Array(await (await outputBytes(o.name)).arrayBuffer()) })) }, '📤')
             : null;
-        return row(o.name, o.at, hwp ? () => openHwpEditor({ output: o.name }) : async () => download(await outputBytes(o.name), o.name), toEval, take);
+        const openFn = hwp ? () => openHwpEditor({ output: o.name })
+            : xlsx ? async () => (await xlsxMod()).openXlsxEditor({ output: o.name })
+            : async () => download(await outputBytes(o.name), o.name);
+        return row(o.name, o.at, openFn, toEval, take);
     };
     const draw = async () => {
         clear(seg, ...LISTS.map(([k, n]) => el('button', { type: 'button', role: 'tab', 'aria-selected': String(k === which), class: k === which ? 'on' : '',

@@ -155,14 +155,14 @@ initQuickSearch();   // 0.6.95 위쪽 '찾기': 화면 이동 없이 검색어�
 
 window.addEventListener('keydown', e => {
     // Ctrl+K: 위쪽 검색창에 커서 바로 위치 (화면 이동 없음)
-    // 0.6.174: 한글 입력 중엔 e.key 가 'ㅏ' 라 못 알아듣고 AI 채팅창에 글자가 들어가던 것 → 자판 자리(e.code)로도 봄
+    // 0.6.177: 한글 입력 중엔 e.key 가 'ㅏ' 라 못 알아듣고 AI 채팅창에 글자가 들어가던 것 → 자판 자리(e.code)로도 봄
     if ((e.ctrlKey || e.metaKey) && !e.altKey && (e.code === 'KeyK' || e.key.toLowerCase() === 'k')) {
         e.preventDefault();
         focusQuickSearch();
     }
 });
 
-// 0.6.174: 한글 엔진(28MB)을 앱을 켜고 한가할 때 미리 받아 둠 → [문서 작성]을 처음 열 때 빈 화면으로 기다리지 않게.
+// 0.6.177: 한글 엔진(28MB)을 앱을 켜고 한가할 때 미리 받아 둠 → [문서 작성]을 처음 열 때 빈 화면으로 기다리지 않게.
 // 받지 못해도 조용히 넘어가고, 문서를 열 때 다시 받음(core.js loadRhwp 가 실패하면 다음에 다시 시도).
 setTimeout(() => {
     const go = () => import('./hwp/core.js').then(m => m.loadRhwp()).catch(() => {});

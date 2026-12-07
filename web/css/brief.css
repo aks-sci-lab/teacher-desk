@@ -22,7 +22,7 @@
 @media (max-width: 1100px) { .brief3 { grid-template-columns: minmax(0, 1fr); } }
 .brief3 .card h3 { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; font-size: 1.2em; font-weight: 800; letter-spacing: -0.02em; }
 .brief3 .card h3 .count { font-size: var(--t-sm); }
-/* 0.6.174: 칸이 좁아져도(노트북 + AI 채팅창) 제목은 한 줄로 — '할 / 일' 로 꺾이지 않게, 오른쪽 설명만 줄임표 */
+/* 0.6.177: 칸이 좁아져도(노트북 + AI 채팅창) 제목은 한 줄로 — '할 / 일' 로 꺾이지 않게, 오른쪽 설명만 줄임표 */
 .brief3 .card h3 > span:first-child, .brief3 .card h3 .count { flex: none; white-space: nowrap; }
 .brief3 .card-side { margin-left: auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--b-meta); font-weight: 400; color: var(--muted); letter-spacing: 0; }
 /* 0.6.146 '새로 받은 자료' 칸 [전체 보기 ›] — 위쪽 메뉴에서 뺀 수신함(지난 쪽지·공문 전체 목록)으로 */
@@ -149,7 +149,7 @@
 .up-rel { margin-left: 6px; padding: 0 6px; border-radius: var(--r-sm); background: var(--surface-2); font-size: max(var(--t-min), .9em); font-weight: 700; }
 .up-row > a { min-width: 0; font-weight: 600; }
 .up-row > .to-todo, .up-row > .ai-x { margin-left: auto; }
-/* 0.6.174: 칸이 좁을 때(노트북 + AI 채팅창) 마우스를 올려야 보이는 단추가 자리를 먹어 글이 세로로 꺾이던 것 → 글 위에 떠서 나옴 */
+/* 0.6.177: 칸이 좁을 때(노트북 + AI 채팅창) 마우스를 올려야 보이는 단추가 자리를 먹어 글이 세로로 꺾이던 것 → 글 위에 떠서 나옴 */
 .up-row { position: relative; }
 .up-row { flex-wrap: wrap; }
 .up-row > a { flex: 1 1 9em; }   /* 남은 폭이 9글자쯤 안 되면 날짜 밑 줄로 내려 가로로 읽히게 */
