@@ -1,7 +1,10 @@
 // 📎 파일 올리는 곳에 업무 폴더 파일 추천 (선생님 2026-12-07 "업로드할 파일이 있으면 자동으로 파일 추천 되서
 // 그중에 선택할 수 있거나 탐색기로 바로 검색 가능하게", "모든 메뉴는 아니고 필요하다고 판단되는 메뉴에서").
 // - 원래 '파일 올리기' 칸(<input type=file>)은 그대로 두고, 그 칸이 열리려 할 때 이 작은 창이 먼저 뜹니다.
-//   추천 파일을 누르면 그 파일을 원래 칸에 넣어 주므로 각 화면의 올리기 코드는 바꿀 것이 없습니다.
+//   줄의 [📎 고르기]를 누르면 그 파일을 원래 칸에 넣어 주므로 각 화면의 올리기 코드는 바꿀 것이 없습니다.
+// - 파일 이름을 누르면 오른쪽에 원본이 떠 있는 문서 창으로 뜸(선생님 2026-12-07 "첨부하기전에 열어볼 수 있도록",
+//   "누르면 오른쪽에 원본이 팝업으로"). 다른 줄을 누르면 미리 보기만 바뀌고, 창 머리 아래 [📎 이 파일로 올리기]로도 고름.
+//   추천 창은 미리 보기 왼쪽으로 비켜 가리지 않게 하고, 추천 창을 닫으면 미리 보기도 닫힘(원래 열려 있던 창은 그대로).
 // - 쓰는 곳: 칸에 suggestUpload(input, 'timetable', '제목') 으로 표시 (data-suggest). 교육과정(같은 주소의 iframe)은
 //   hookUploads(그 문서, 칸 → 종류) 로 칸 id 를 보고 붙입니다.
 // - [💻 내 PC 에서 고르기] 는 원래 파일 고르기 창을 엽니다. 업무 폴더가 없으면 이 창 없이 바로 원래 창.
@@ -56,8 +59,51 @@ const dirLabel = d => (d ? d.replace(/\//g, ' › ') : '업무 폴더');
 export function openUploadPick(anchor, input, kind) {
     const accept = input.accept || '';
     const title = input.dataset.suggestTitle || '📎 어떤 파일을 올릴까요?';
-    const list = el('div.up-list', el('p.small.muted.fp-none', '업무 폴더에서 찾는 중…'));
+    const verb = ['msg', 'ai'].includes(kind) ? '붙이기' : '올리기';   // 쪽지·AI 첨부는 '관련 자료'처럼 [📎 붙이기]
+    const list = el('div.upk-list', el('p.small.muted.fp-none', '업무 폴더에서 찾는 중…'));
     const search = el('input.fp-find', { type: 'search', placeholder: '업무 폴더에서 찾기 (파일 이름)', 'aria-label': '업무 폴더에서 파일 이름으로 찾기' });
+    // 오른쪽 원본 미리 보기 (한 번에 하나)
+    let preview = null;   // { path, tab, mine }
+    const endPreview = async () => {
+        const p = preview;
+        preview = null;
+        list.querySelectorAll('.upk-row.on').forEach(r => r.classList.remove('on'));
+        if (p?.mine && p.tab?.id) (await import('./shell.js')).closeTab(p.tab.id);
+    };
+    const showPreview = async (f, row) => {
+        if (preview?.path === f.path) { preview.tab?.win?.focus?.(); return; }
+        await endPreview();
+        row.classList.add('on');
+        const { listWins } = await import('./docwin.js');
+        const wasOpen = listWins().some(w => w.file?.path === f.path);
+        const me = { path: f.path, tab: null, mine: !wasOpen };
+        preview = me;
+        try {
+            const { openDocument } = await import('./views/fileview.js');
+            const tab = await openDocument({ path: f.path, name: f.name, ext: (f.name.match(/\.[^.]+$/) || [''])[0].slice(1) }, { winMode: 'right', canOpen: true });
+            if (preview !== me) { if (me.mine && tab?.id) (await import('./shell.js')).closeTab(tab.id); return; }
+            me.tab = tab;
+            if (tab) {
+                tab.winAction = () => el('div.dw-act-in', { style: 'display: contents' },
+                    el('span.dw-act-text', `👀 ${verb === '붙이기' ? '붙일' : '올릴'} 파일 미리 보기`),
+                    el('button.btn.small.primary', { type: 'button', title: '이 파일을 원래 올리기 칸에 넣습니다', onclick: () => pick(f) }, `📎 이 파일 ${verb}`));
+                tab.win?.setAction(tab.winAction());
+                sideStep(tab.win?.box);
+            }
+        } catch (e) {
+            toast(e.message || '파일을 열지 못했습니다', 'error');
+            if (preview === me) { preview = null; row.classList.remove('on'); }
+        }
+    };
+    // 미리 보기 창과 겹치면 추천 창을 그 왼쪽으로 (자리가 모자라면 그대로)
+    const sideStep = winBox => {
+        const card = document.querySelector('.pop-card');
+        if (!card || !winBox) return;
+        const w = winBox.getBoundingClientRect(), c = card.getBoundingClientRect();
+        if (c.right <= w.left - 8 || c.left >= w.right + 8) return;
+        const left = w.left - c.width - 8;
+        if (left >= 8) card.style.left = `${Math.round(left)}px`;
+    };
     const fromPc = () => {
         closePopover();
         bypass = input;
@@ -81,12 +127,17 @@ export function openUploadPick(anchor, input, kind) {
             load('');
         }
     };
-    const row = f => el('button.up-row', { type: 'button', title: `${dirLabel(f.dir)} › ${f.name}`, onclick: () => pick(f) },
-        fileIcon(f.name),
-        el('span.up-main',
-            el('b.up-name', f.name),
-            el('span.small.muted.up-sub', [dirLabel(f.dir), ...(f.why || [])].join(' · '))),
-        el('span.small.muted.up-date', dateOf(f.mtime)));
+    const row = f => {
+        const line = el('div.upk-row');
+        line.append(
+            el('button.upk-open', { type: 'button', title: `${dirLabel(f.dir)} › ${f.name}\n누르면 오른쪽에 원본을 띄워 봅니다`, onclick: () => showPreview(f, line) },
+                fileIcon(f.name),
+                el('span.upk-main',
+                    el('b.upk-name', f.name),
+                    el('span.small.muted.upk-sub', [...(f.why || []), dirLabel(f.dir), dateOf(f.mtime)].filter(Boolean).join(' · ')))),
+            el('button.btn.small.upk-pick', { type: 'button', title: `이 파일을 ${verb === '붙이기' ? '붙입' : '올립'}니다`, onclick: () => pick(f) }, `📎 ${verb}`));
+        return line;
+    };
     let seq = 0;
     const load = async q => {
         const my = ++seq;
@@ -117,9 +168,9 @@ export function openUploadPick(anchor, input, kind) {
         head,
         list,
         search,
-        el('div.up-foot',
+        el('div.upk-foot',
             el('button.btn.small', { type: 'button', onclick: fromPc }, '💻 내 PC 에서 고르기')));
-    openPopover(anchor, { title, body, width: 420 });
+    openPopover(anchor, { title, body, width: 440, keepIn: ['#dw-layer'], onClose: endPreview });
     load('');
 }
 
