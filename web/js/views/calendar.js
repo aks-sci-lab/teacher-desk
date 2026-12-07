@@ -54,9 +54,9 @@ export function openEventForm(e = {}) {
                 note: el('input', { type: 'text', maxLength: 200, placeholder: '예: 학교 안내로 날짜 바뀜 (적지 않아도 됩니다)' }),
             };
             const note = () => (e.school ? `?note=${encodeURIComponent(f.note.value.trim())}` : '');
-            pane.append(
-                el('h1', head),
-                e.school && el('p.small.muted', '나이스·파일에서 가져온 학사일정입니다. 고치거나 지우면 언제·무엇을 바꿨는지 기록에 남고, 학사일정을 다시 가져와도 고친 대로 유지됩니다.'),
+            // 12-08 점검 2고-1·2어-9: 'undefined' 글자(e.school 이 없을 때 그대로 찍힘)·제목 두 번 없애고, 단추는 아래 단추 줄(B2)로
+            pane.append(el('div.modal-pad',
+                e.school ? el('p.small.muted', '나이스·파일에서 가져온 학사일정입니다. 고치거나 지우면 언제·무엇을 바꿨는지 기록에 남고, 학사일정을 다시 가져와도 고친 대로 유지됩니다.') : null,
                 el('div.grid2',
                     el('label.field', el('span', '날짜'), f.date),
                     el('label.field', el('span', '끝 날짜 (기간일 때)'), f.end),
@@ -64,9 +64,16 @@ export function openEventForm(e = {}) {
                     el('label.field', el('span', '종류'), f.kind),
                     el('label.field', el('span', '분류'), f.cat)),
                 el('label.field', el('span', '내용'), f.text),
-                e.school && el('label.field', el('span', '고친 이유 (선택, 기록에 남음)'), f.note),
-                el('div.row',
-                    el('button.btn.primary', { onclick: guarded(async () => {
+                e.school ? el('label.field', el('span', '고친 이유 (선택, 기록에 남음)'), f.note) : null));
+            tab.setFoot(
+                e.id ? el('span.foot-left', el('button.btn.ghost.danger', { type: 'button', onclick: guarded(async () => {
+                    if (!(await askConfirm(e.school ? '이 학사일정을 지울까요? 지운 것도 기록에 남습니다.' : '이 일정을 지울까요?', { title: '일정 지우기', ok: '지우기', danger: true }))) return;
+                    await api.del(`/api/events/${e.id}${note()}`);
+                    tab.close();
+                    emit('data-changed');
+                }) }, '지우기')) : null,
+                el('button.btn', { type: 'button', onclick: () => tab.close() }, '취소'),
+                el('button.btn.primary', { type: 'button', onclick: guarded(async () => {
                         const body = { date: f.date.value, end_date: f.end.value || null, time: f.time.value || null,
                             kind: f.kind.value, category: f.cat.value, text: f.text.value };
                         if (e.school) body.note = f.note.value;
@@ -75,13 +82,7 @@ export function openEventForm(e = {}) {
                         toast('저장했습니다');
                         tab.close();
                         emit('data-changed');
-                    }) }, '저장'),
-                    e.id && el('button.btn.danger', { onclick: guarded(async () => {
-                        if (!(await askConfirm(e.school ? '이 학사일정을 지울까요? 지운 것도 기록에 남습니다.' : '이 일정을 지울까요?', { title: '일정 지우기', ok: '지우기', danger: true }))) return;
-                        await api.del(`/api/events/${e.id}${note()}`);
-                        tab.close();
-                        emit('data-changed');
-                    }) }, '삭제')));
+                    }) }, '저장'));
             setTimeout(() => f.text.focus(), 0);
         },
     });

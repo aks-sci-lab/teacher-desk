@@ -98,8 +98,9 @@ export function createHome({ openEval, openEvalAi }) {
                 el('div.eh-row', el('button.linkbtn', { type: 'button', onclick: toPlan }, '계획서 보기 ›'),
                     checks.length ? el('button.eh-warnchip', { type: 'button', title: checks.join('\n'), onclick: toPlan }, `! 채울 곳 ${checks.length}`) : null)),
             areas.length ? el('div.eh-summary-r', ratioBar(areas),
-                el('div.eh-legend', el('span.eh-key', { dataset: { owner: 'me' } }), `내 몫 ${mine}`,
-                    other ? [el('span.eh-key', { dataset: { owner: 'other' } }), `공동 교사 몫 ${other}`] : null))
+                // 12-08 점검 2어-3: 3+4≠4 로 헷갈리지 않게 '몫이 있는 줄 n / 전체' (공동 줄은 양쪽에 셈)
+                el('div.eh-legend', el('span.eh-key', { dataset: { owner: 'me' } }), `내 몫이 있는 줄 ${mine}/${areas.length}`,
+                    other ? [el('span.eh-key', { dataset: { owner: 'other' } }), `공동 교사 몫이 있는 줄 ${other}/${areas.length}`] : null))
                 : el('div.eh-summary-r', emptyState('아직 영역 줄이 없어요', { label: '계획서 쓰기', onClick: toPlan })));
     }
 
@@ -173,7 +174,7 @@ export function createHome({ openEval, openEvalAi }) {
         if (a.kind === 'written') {
             return el('article.eh-card.eh-evcard', top, chipsFor(a),
                 el('p.eh-status', a.owner === 'split' ? `공동 출제 · 내 몫 ${a.my_items || a.my_classes || '(계획서에서 정하기)'}` : '내가 출제'),
-                el('p.eh-soon', '문항 표시·원안 검토는 다음 판에서 이 카드로 이어져요.'),
+                el('p.eh-soon', '문항 출제·채점은 아래 [출제·채점 앱 열기]에서 해요.'),   // 12-08 점검 2어-5: '다음 판' 약속 글 대신 지금 할 수 있는 것
                 el('div.eh-acts', el('button.btn', { type: 'button', onclick: openEvalAi }, '출제·채점 앱 열기')));
         }
         const [c, ...more] = a.drafts;
