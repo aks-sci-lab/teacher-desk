@@ -541,7 +541,7 @@ TEXT_AT, TEXT_CHARS = 1024, 2048
 
 def list_rows(hwnd, columns=4, limit=200, stop=None):
     """ListView(32비트 프로세스) 앞쪽 limit 줄의 글 [[열1, 열2, …], …].
-    stop(줄) 이 참이면 그 줄까지 읽고 멈춤 (0.6.172 관리함은 최근 쪽지가 위라, 찾는 쪽지보다 오래된 줄에서 멈춰 빨리)."""
+    stop(줄) 이 참이면 그 줄까지 읽고 멈춤 (0.6.173 관리함은 최근 쪽지가 위라, 찾는 쪽지보다 오래된 줄에서 멈춰 빨리)."""
     count = user32.SendMessageW(hwnd, LVM_GETITEMCOUNT, 0, 0)
     rows = []
     with Remote(hwnd) as r:

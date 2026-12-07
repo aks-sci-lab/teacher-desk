@@ -119,7 +119,7 @@ class MessengerApiTests(unittest.TestCase):
         self.assertIn("열어 두었습니다", str(e.exception))
 
     def test_compose_body_accessibility_off(self):
-        """0.6.125 본문을 넣으려다 쿨메신저 접근성이 꺼져 있으면 → 0.6.172 묻지 않고 옵션으로 다시 켠 뒤 한 번 더.
+        """0.6.125 본문을 넣으려다 쿨메신저 접근성이 꺼져 있으면 → 0.6.173 묻지 않고 옵션으로 다시 켠 뒤 한 번 더.
         다시 켜지 못하면 423 (까닭과 함께, 보낸 것 없음)."""
         from desk import coolwin
         messenger.messenger_people_refresh(self.app, {}, {})

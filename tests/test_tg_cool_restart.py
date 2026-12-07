@@ -1,4 +1,4 @@
-"""텔레그램 쪽지: 쿨메신저가 크롬 접근성 옵션 없이 켜져 본문에 글을 못 넣으면(보낸 것 없음) 0.6.172 부터 묻지 않고
+"""텔레그램 쪽지: 쿨메신저가 크롬 접근성 옵션 없이 켜져 본문에 글을 못 넣으면(보낸 것 없음) 0.6.173 부터 묻지 않고
 옵션을 붙여 다시 켠 뒤 같은 쪽지를 보냄 (예전 0.6.125 는 [🔄 쿨메신저 다시 켜고 보내기] 단추).
 실제 다시 켜기(coolpower.restart_with_a11y)는 tests/test_cool_restart_a11y.py, 학교 PC 확인은 PC-CHECKS."""
 
@@ -36,7 +36,7 @@ class CoolRestartTests(TelegramBase):
         self.bot.handle_update(press(self.buttons()[0]["callback_data"]))
 
     def test_restarts_without_asking_and_sends(self):
-        """0.6.172 선생님 "단추를 누르지 않아도 되게": 묻지 않고 다시 켠 뒤 같은 쪽지를 보냄."""
+        """0.6.173 선생님 "단추를 누르지 않아도 되게": 묻지 않고 다시 켠 뒤 같은 쪽지를 보냄."""
         A11yUI(self.ui)
         self.press_send()
         self.assertEqual(self.restarts, [1])

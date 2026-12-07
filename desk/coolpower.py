@@ -56,7 +56,7 @@ A11Y_SWITCH = "--force-renderer-accessibility"   # 0.6.125 쿨메신저 안 크�
 LAUNCH_SWITCHES = (A11Y_SWITCH,)
 RESTART_OFF_WAIT = 40.0              # [쿨메신저 다시 켜기]: 꺼지기를 기다리는 시간 (초)
 RESTART_ON_WAIT = 120.0              # 다시 켠 뒤 로그인·메인 창을 기다리는 시간 (초)
-A11Y_CHECK = 5 * 60                  # 0.6.172 옵션 없이 켜진 쿨메신저를 살펴보는 간격 (초)
+A11Y_CHECK = 5 * 60                  # 0.6.173 옵션 없이 켜진 쿨메신저를 살펴보는 간격 (초)
 A11Y_IDLE = 3 * 60                   # 선생님이 이만큼(초) 마우스·키보드를 안 쓰거나 화면이 잠겼을 때만 다시 켬
 A11Y_DAY_LIMIT = 3                   # 하루에 저절로 다시 켜는 최대 횟수 (로그인 창에서 멈추는 PC 등에서 되풀이하지 않게)
 
@@ -230,7 +230,7 @@ class WinPower:
                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, close_fds=True, creationflags=flags)
 
     def command_lines(self):
-        """켜져 있는 쿨메신저 프로세스들의 명령줄 (읽기만, 0.6.172). 못 읽으면 None."""
+        """켜져 있는 쿨메신저 프로세스들의 명령줄 (읽기만, 0.6.173). 못 읽으면 None."""
         import subprocess
         if os.name != "nt":
             return None
@@ -384,7 +384,7 @@ class CoolPower:
             return None
 
     def a11y_check(self, state, now):
-        """0.6.172 (선생님 2026-12-07 "단추를 누르지 않아도 되게"): 쿨메신저가 접근성 옵션 없이 켜져 있으면(윈도우 시작 때
+        """0.6.173 (선생님 2026-12-07 "단추를 누르지 않아도 되게"): 쿨메신저가 접근성 옵션 없이 켜져 있으면(윈도우 시작 때
         저절로 켜짐·선생님이 직접 켬 등) 선생님이 PC 를 안 쓰는 때 옵션을 붙여 다시 켬. 쓰기 창이 열려 있거나 쪽지를 보내는 중이면
         안 함, 하루 A11Y_DAY_LIMIT 번까지. 한 일을 글로 (안 했으면 None)."""
         if time.monotonic() < getattr(self, "next_a11y", 0.0):
@@ -581,6 +581,6 @@ def status(config, ui=None, db=None, today=None):
 
 
 def restart_with_a11y(*args, **kw):
-    """[🔄 쿨메신저 다시 켜기] — 본체는 coolrestart.py (0.6.172 이 파일이 600줄을 넘어 나눔)."""
+    """[🔄 쿨메신저 다시 켜기] — 본체는 coolrestart.py (0.6.173 이 파일이 600줄을 넘어 나눔)."""
     from .coolrestart import restart_with_a11y as run
     return run(*args, **kw)

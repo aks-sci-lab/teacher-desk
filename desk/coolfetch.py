@@ -255,7 +255,7 @@ OLDER_THAN = timedelta(days=1, minutes=5)   # 찾는 쪽지보다 이만큼 오�
 
 
 def older_stop(received_at):
-    """관리함은 최근 쪽지가 맨 위 → 받은 시각보다 하루 넘게 오래된 줄에서 읽기를 멈추는 판정 (0.6.172 보내기 빠르게).
+    """관리함은 최근 쪽지가 맨 위 → 받은 시각보다 하루 넘게 오래된 줄에서 읽기를 멈추는 판정 (0.6.173 보내기 빠르게).
     시각을 모르면 None (끝까지 읽음)."""
     try:
         when = datetime.strptime((received_at or "")[:19], "%Y-%m-%d %H:%M:%S")

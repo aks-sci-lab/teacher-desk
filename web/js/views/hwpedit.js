@@ -17,6 +17,7 @@ import * as PN from './hwppanel.js';
 import * as TX from '../hwp/textops.js';
 import { shrinkHwpx, SHRINK_SIDE } from '../hwp/shrink.js';
 import { loadRhwp, scopeSvgIds, pageSlots, readSlot, writeSlot, slotLabel, charProps, paraProps, indentProps, rulerMarks, rulerProps, pxToPt, PARA_UNIT_PER_PT, applyChar, applyPara, hasMerged, TABLE, PIC, HU_PER_CM } from '../hwp/core.js';
+import { cellMap } from '../hwp/docput.js';
 import { toSessionEntry, entryKey, entryToSrc, entryAfterSave, loadSession, saveSession } from '../hwp/session.js';
 import { bindDropZone } from '../filedrag.js';
 import { mountShelf } from './hwpstart.js';
@@ -1618,6 +1619,18 @@ class Editor {
         return true;
     }
 
+    // 0.6.171 여러 칸을 한 번에 (되돌리기 한 번에 모두 돌아감). items: [{ key, text }] → { done, missing, rev }
+    putMany(items) {
+        this.flushTyping();
+        const todo = items.map(it => ({ it, s: this.slots.find(x => x.key === it.key) }));
+        const missing = todo.filter(x => !x.s).length;
+        const real = todo.filter(x => x.s && x.s.text !== x.it.text);
+        if (!real.length) return { done: 0, missing, rev: null };
+        try { this.change(() => { for (const { it, s } of real) writeSlot(this.doc, s, it.text); }); }
+        catch (e) { toast(`넣지 못했습니다: ${e.message}`, 'error'); return { done: 0, missing, rev: null, error: e.message }; }
+        return { done: real.length, missing, rev: this.rev };
+    }
+
     tool(fn) {
         this.flushTyping();
         const s = this.curSlot();
@@ -2203,10 +2216,17 @@ class Editor {
             }
             return parts.join('\n').slice(0, 12000);
         };
+        // 0.6.171 AI 답을 문서 칸에 바로 넣기 (aidock-docput.js): 칸 지도 · 여러 칸 한 번에 넣기(되돌리기 한 번) · 그 칸 보여 주기
+        const put = {
+            cells: () => cellMap(this.slots || [], slotLabel),
+            putMany: items => this.putMany(items),
+            undoPut: rev => { if (this.rev !== rev || !this.history.length) return false; this.undo(); return true; },
+            showCell: key => { if (this.slots.some(x => x.key === key)) { showTabWhere(t => editors.get(t.id) === this); this.select(key, true); } },
+        };
         if (!s) {
             return {
                 docName: this.src.name,
-                docText,
+                docText, ...put,
                 label: '', key: '', text: '', empty: [],
                 title: `한글 편집기 · ${this.src.name}`,
                 context: '',
@@ -2219,7 +2239,7 @@ class Editor {
         const empty = this.slots.filter(x => x.label && !x.text.trim());
         return {
             docName: this.src.name,
-            docText,
+            docText, ...put,
             label: slotLabel(s), key: s.key, text: s.text, empty: empty.map(x => x.label),
             title: `한글 편집기 · ${this.src.name}`,
             context: `[문서] ${this.src.name}\n[고른 칸] ${slotLabel(s)}\n[고른 칸 지금 글]\n${s.text || '(빈칸)'}\n[문서의 칸들 (▶ 가 고른 칸)]\n${lines.join('\n')}`,
