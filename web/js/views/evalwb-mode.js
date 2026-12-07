@@ -47,7 +47,7 @@ export function askMode({ cur = null, docName = '', conflicts = 0, closeAs = nul
         };
         const note = cur
             ? (conflicts && cur === 'tablet' ? `종이로 바꾸면 AI 대화·사진 블록 ${conflicts}개는 흐리게 남아요(지우지 않음). 다시 태블릿으로 바꾸면 그대로 써요.` : '만든 블록은 그대로 남고, 그 방식에서 못 쓰는 블록만 알려 드려요.')
-            : '평가 이름 옆 [📱 태블릿 ▾] 에서 나중에 바꿀 수 있어요. 만든 블록은 그대로 남고, 못 쓰는 블록만 알려 드려요. 자기 평가서는 기본 틀로 시작해요.';
+            : '평가 이름 옆 [📱 방식: 태블릿 ▾] 에서 나중에 바꿀 수 있어요. 만든 블록은 그대로 남고, 못 쓰는 블록만 알려 드려요. 자기 평가서는 기본 틀로 시작해요.';
         const box = modal({
             title: cur ? '치르는 방식 바꾸기' : docName ? `📤 ${docName} — 어떻게 치를까요?` : '새로 만들기 — 무엇을 만들까요?',
             wide: true,
