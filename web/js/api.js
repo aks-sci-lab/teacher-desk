@@ -1,6 +1,10 @@
 // 로컬 서버와 주고받기. 서버가 화면에 심어 준 토큰을 함께 보냅니다.
+// 웹 게시 H2: 웹 주소에서 연 화면이면 도우미 주소(http://127.0.0.1:포트)로 보내고 토큰은 desk-link.js 가 받아 둔 것.
 import { logUse } from './uselog.js';
-const TOKEN = document.querySelector('meta[name="desk-token"]').content;
+import { BASE, TOKEN, IS_WEB, repair, pairedOk } from './desk-link.js';
+const OFFLINE_MSG = IS_WEB
+    ? 'PC 의 업무 데스크와 연결되지 않았습니다. 바탕화면의 업무 데스크가 켜져 있는지 확인하세요.'
+    : '업무 데스크 프로그램이 꺼져 있습니다. start-desk.bat 을 다시 실행하세요.';
 
 // 이 화면의 번호: 서버가 '열려 있는 화면'과 '쓰는 화면'을 알 수 있게 모든 요청에 실어 보냄 (자동 인쇄 창은 제외)
 export const CLIENT_ID = new URLSearchParams(location.search).has('silent-print') ? null : crypto.randomUUID();
@@ -18,7 +22,7 @@ const clientHeaders = () => {
 export function sendBye() {
     if (!CLIENT_ID) return;
     try {
-        fetch('/api/ui/bye', { method: 'POST', keepalive: true,
+        fetch(`${BASE}/api/ui/bye`, { method: 'POST', keepalive: true,
             headers: { 'X-Desk-Token': TOKEN, 'Content-Type': 'application/json', ...clientHeaders() },
             body: JSON.stringify({ id: CLIENT_ID }) });
     } catch (e) { /* 이미 닫히는 중 */ }
@@ -54,13 +58,15 @@ async function request(method, path, body, { signal } = {}) {
     // 사용 기록: 주소만 (? 뒤 검색어는 빼고, 번호는 #, 한글 등이 든 칸은 *)
     const where = `${method} ${path.split('?')[0].split('/').map(p => /^\d+$/.test(p) ? '#' : /^[A-Za-z0-9._-]*$/.test(p) ? p : '*').join('/')}`;
     try {
-        res = await fetch(path, opts);
+        res = await fetch(BASE + path, opts);
     } catch (e) {
         if (e && e.name === 'AbortError') throw e;   // 일부러 취소한 요청: '프로그램이 꺼짐' 이 아님
         logUse('api', where, { status: 'offline' });
-        throw new ApiError(0, '업무 데스크 프로그램이 꺼져 있습니다. start-desk.bat 을 다시 실행하세요.');
+        throw new ApiError(0, OFFLINE_MSG);
     }
     const ms = performance.now() - started;
+    if (res.status === 401 && IS_WEB) repair();   // 도우미가 다시 켜져 토큰이 바뀜 → 다시 받으러 감 (웹 화면만)
+    else if (res.ok) pairedOk();
     if (!res.ok) logUse('api', where, { status: String(res.status), ms });
     else if (ms > 3000) logUse('slow', where, { ms });
     const type = res.headers.get('Content-Type') || '';

@@ -1,7 +1,7 @@
 // 사용 기록 (0.6.15): 화면에서 연 메뉴·누른 단추·오류·느린 요청을 모아 서버의 사용 기록 파일(data/logs)로 보냄.
 // 내용은 보내지 않음: 단추는 짧은 이름(24자까지)만, 탭은 번호를 # 로, 자료 제목·입력한 글은 보내지 않음.
 // 학생 이름·전화번호는 서버(desk/applog.py)가 한 번 더 가림.
-const TOKEN = document.querySelector('meta[name="desk-token"]')?.content || '';
+import { BASE, TOKEN } from './desk-link.js';   // 웹 게시 H2: 웹 화면이면 도우미 주소로
 const OFF = new URLSearchParams(location.search).has('silent-print');   // 자동 인쇄 창은 남기지 않음
 const queue = [];
 let view = '';
@@ -25,7 +25,7 @@ export function flush(keepalive = false) {
     if (!queue.length || OFF) return;
     const events = queue.splice(0, queue.length);
     try {
-        fetch('/api/log/client', {
+        fetch(`${BASE}/api/log/client`, {
             method: 'POST', keepalive,
             headers: { 'X-Desk-Token': TOKEN, 'Content-Type': 'application/json' },
             body: JSON.stringify({ events }),
