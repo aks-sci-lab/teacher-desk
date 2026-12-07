@@ -258,13 +258,17 @@ async function openFile(path, select, btn) {
     }
 }
 export function fileRow(f, canOpen = true) {
-    const meta = [f.year ? `${f.year}학년도` : '', f.dir || ''].filter(Boolean).join(' · ');
+    // 0.6.176 학년도는 무엇으로 정했는지(본문 학년도·발행일·폴더·고친 날)까지, 고른 까닭·일치 부분
+    const year = f.year ? `${f.year}학년도${f.year_from ? `(${f.year_from})` : ''}` : '';
+    const meta = [year, f.dir || ''].filter(Boolean).join(' · ');
     const sum = (f.summary || f.snippet || '').trim();
     const fallback = f.error ? '내용을 읽지 못한 파일' : '아직 요약이 없습니다';
     return el('li.dock-file',
         el('div.dock-file-name', { title: f.path }, f.name || f.path),
         meta && el('div.dock-file-meta', meta),
-        sum ? el('div.dock-file-sum', sum) : el('div.dock-file-meta', fallback),
+        f.why && el('div.dock-file-why', `고른 까닭: ${f.why}`),
+        f.match && el('div.dock-file-match', el('span', '일치: '), f.match),
+        !f.match && (sum ? el('div.dock-file-sum', sum) : el('div.dock-file-meta', fallback)),
         canOpen && el('div.dock-file-btns',
             el('button.btn.small', { type: 'button', onclick: e => openFile(f.path, false, e.target) }, '열기'),
             el('button.btn.small', { type: 'button', onclick: e => openFile(f.path, true, e.target) }, '폴더에서 보기'),
