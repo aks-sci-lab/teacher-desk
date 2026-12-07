@@ -253,7 +253,7 @@ export async function pickForm(anchor, { onPick, title } = {}) {
     const r = await api.get('/api/hwpedit/forms');
     if (onPick && !r.forms.length && !(r.recent || []).length) {
         toast(r.folder ? "업무 폴더에 서식으로 쓸 한글 파일이 아직 없어요. [내 PC 파일 올리기]로 골라 주세요."
-            : '파일 탐색기에서 업무 폴더를 먼저 고르거나 [내 PC 파일 올리기]로 골라 주세요.', 'error', 6000);
+            : '왼쪽 아래 📂 업무 폴더에서 업무 폴더를 먼저 고르거나 [내 PC 파일 올리기]로 골라 주세요.', 'error', 6000);
         return;
     }
     // 양식 폴더가 비었으면 고를 것 없이 바로 빈 문서에서 쓰기 시작 (선생님 "선택하면 빈 문서에 바로 작성할 수 있게")
@@ -280,7 +280,7 @@ export async function pickForm(anchor, { onPick, title } = {}) {
         const hit = f => !q || `${f.name} ${f.dir || ''}`.includes(q);
         const forms = r.forms.filter(hit), recent = r.recent.filter(hit);
         const kids = [];
-        if (!r.folder) kids.push(el('p.small.muted', '파일 탐색기에서 업무 폴더를 정하면 그 안의 한글 파일도 여기서 바로 고를 수 있어요.'));
+        if (!r.folder) kids.push(el('p.small.muted', '왼쪽 아래 📂 업무 폴더에서 업무 폴더를 정하면 그 안의 한글 파일도 여기서 바로 고를 수 있어요.'));
         else {
             kids.push(el('h4', `📁 양식 폴더 ${r.forms.length ? `(${r.forms.length})` : ''}`));
             if (forms.length) kids.push(...forms.slice(0, q ? 50 : 20).map(f => item(f, f.year ? `${f.year}학년도` : '')));
@@ -289,7 +289,7 @@ export async function pickForm(anchor, { onPick, title } = {}) {
                 kids.push(el('h4', q ? `업무 폴더의 한글 파일 — '${q}' ${recent.length}개` : '업무 폴더의 한글 파일 (최근 고친 순)'));
                 kids.push(...recent.slice(0, q ? 50 : 12).map(f => item(f, [f.dir, f.year ? `${f.year}학년도` : ''].filter(Boolean).join(' · '))));
                 if (!q && r.recent.length > 12) kids.push(el('p.small.muted', `… ${r.recent.length - 12}개 더 — 위 찾기 칸에 이름을 적어 보세요`));
-            } else if (!q) kids.push(el('p.small.muted', '업무 폴더에서 읽어 둔 한글 파일이 아직 없어요. 파일 탐색기에서 [읽기 시작]을 누르면 나와요.'));
+            } else if (!q) kids.push(el('p.small.muted', '업무 폴더에서 읽어 둔 한글 파일이 아직 없어요. 📂 업무 폴더에서 [업무 폴더 읽기 시작]을 누르면 나와요.'));
             if (q && !forms.length && !recent.length) kids.push(el('p.small.muted', `'${q}' 이(가) 이름에 든 한글 파일이 없어요.`));
         }
         if (r.outputs.length && !q && !onPick) {

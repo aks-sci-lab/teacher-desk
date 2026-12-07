@@ -146,10 +146,10 @@ export function mountShelf(ed) {
             empty = 'AI 로 채운 양식이나 편집기에서 저장한 문서가 여기에 모여요.';
         } else if (which === 'form') {
             rows = data.forms.slice(0, LIST_MAX).map(f => row(f.name, f.year ? `${f.year}학년도` : '', () => openHwpEditor({ path: f.path, name: f.name, copy: true })));
-            empty = data.folder ? "업무 폴더 '양식' 폴더가 비어 있어요. 편집기 [★ 양식으로]로 넣을 수 있어요." : '파일 탐색기에서 업무 폴더를 먼저 정해 주세요.';
+            empty = data.folder ? "업무 폴더 '양식' 폴더가 비어 있어요. 편집기 [★ 양식으로]로 넣을 수 있어요." : '왼쪽 아래 📂 업무 폴더에서 업무 폴더를 먼저 정해 주세요.';
         } else {
             rows = data.recent.slice(0, LIST_MAX).map(f => row(f.name, f.dir || '', () => openHwpEditor({ path: f.path, name: f.name, copy: true })));
-            empty = data.folder ? '업무 폴더에서 읽어 둔 한글 파일이 아직 없어요.' : '파일 탐색기에서 업무 폴더를 먼저 정해 주세요.';
+            empty = data.folder ? '업무 폴더에서 읽어 둔 한글 파일이 아직 없어요.' : '왼쪽 아래 📂 업무 폴더에서 업무 폴더를 먼저 정해 주세요.';
         }
         const more = which === 'out' ? data.outputs.length : which === 'form' ? data.forms.length : data.recent.length;
         clear(list, ...(rows.length ? rows : [el('p.hwp-shelf-empty', empty)]),

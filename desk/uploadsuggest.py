@@ -1,0 +1,108 @@
+"""파일 올리는 곳에 업무 폴더 파일 추천 (선생님 2026-12-07 "교육과정 관리, 평가 업무에서 업로드할 파일이 있으면
+자동으로 파일 추천 되서 그중에 선택할 수 있거나 탐색기로 바로 검색 가능하게", "필요하다고 판단되는 메뉴에서").
+
+- 어디서 올리는지(kind)마다 찾을 낱말이 있음: 시간표 → '시간표', 교사 시수표 → '시수'(작년 것) …
+- 점수: 파일 이름에 낱말 60, 폴더 이름에 30, 한 줄 요약에 10 / 올해 학년도 20, 작년 5 / 최근 60일 안에 연 파일 15.
+- 받는 확장자(accept)만, 2년 넘은 '오래된 문서'(foldersearch.is_old)는 빼고(찾을 말을 직접 넣으면 모든 해).
+- 문서 작성은 이미 [📂 양식에서]·양식 칸이 업무 폴더에서 고르게 되어 있어 붙이지 않음('💻 내 PC' 단추는 그대로).
+- 학급 기록(나이스 .xml·.csv)은 업무 폴더 색인이 그 파일을 읽지 않아 뺌.
+- 파일을 새로 열지 않고 색인(folder_files)에 있는 이름·폴더·요약·고친 날만 씀. AI 안 씀.
+"""
+
+import time
+from pathlib import Path
+
+from . import fileopened, folderdoc, foldersearch
+
+# kind → (찾을 낱말, 학년도 차이: -1 이면 작년 자료를 먼저)
+KINDS = {
+    "timetable": (("시간표",), 0),
+    "schoolcal": (("학사일정", "학사 일정", "학사력", "연간 일정", "연간일정"), 0),
+    "msg": ((), 0),
+    "ai": ((), 0),
+    "eval-plan": (("평가 계획", "평가계획", "수행평가", "평가 기준", "평가기준"), 0),
+    "cur-plan": (("편제표", "편제", "교육과정", "편성표"), 0),
+    "cur-hours": (("시수",), -1),
+    "cur-sections": (("반 배정", "반배정", "배정표"), 0),
+    "cur-teachers": (("교사 명단", "교사명단", "교원 명단", "교직원", "업무 분장", "업무분장"), 0),
+    "cur-roster": (("명렬", "학생 명단", "학생명단", "명부"), 0),
+    "cur-prior": (("수강 신청", "수강신청", "선택 과목", "선택과목", "과목 선택"), -1),
+}
+LIMIT = 6
+SEARCH_LIMIT = 20
+RECENT_DAYS = 60
+
+
+def _exts(accept):
+    out = set()
+    for a in (accept or "").split(","):
+        a = a.strip().lower()
+        if a.startswith(".") and len(a) <= 8:
+            out.add(a)
+    return out
+
+
+def _norm(s):
+    return (s or "").replace(" ", "").lower()
+
+
+def suggest(db, folder, kind="", accept="", q="", this_year=None, now=None):
+    """→ {"indexed": bool, "matched": bool, "words": bool, "files": [{path, name, dir, mtime, year, why[], score}]}"""
+    if not folder:
+        return {"indexed": False, "files": []}
+    now = now or time.time()
+    this_year = this_year or folderdoc.school_year(now)
+    words, offset = KINDS.get(kind, ((), 0))
+    want = this_year + offset
+    exts = _exts(accept)
+    fileopened.ensure_schema(db)
+    rows = db.query(
+        "SELECT f.path, f.mtime, f.summary, o.opened_at FROM folder_files f "
+        "LEFT JOIN file_opened o ON o.path = f.path WHERE f.folder = ?", (folderdoc.index_key(folder),))
+    if not rows:
+        return {"indexed": False, "files": []}
+    qn = [_norm(x) for x in (q or "").split() if x.strip()]
+    out = []
+    for r in rows:
+        p = Path(r["path"])
+        name = p.name
+        if name.startswith("~$") or (exts and p.suffix.lower() not in exts):
+            continue
+        year, _how = foldersearch.file_year(r["path"], r["mtime"], "", r["summary"] or "")
+        why, score, hit = [], 0.0, False
+        if qn:
+            hay = _norm(r["path"]) + " " + _norm(r["summary"])
+            if not all(t in hay for t in qn):
+                continue
+            score += 50 if all(t in _norm(name) for t in qn) else 20
+        else:
+            if foldersearch.is_old(r["path"], year, this_year):   # 2년 넘은 '오래된 문서'는 추천 안 함 (찾기로는 나옴)
+                continue
+            nn, dn, sn = _norm(name), _norm(str(p.parent)), _norm(r["summary"])
+            for w in words:
+                wn = _norm(w)
+                if wn in nn:
+                    score += 60; why.append(f"이름에 '{w}'"); hit = True; break
+                if wn in dn:
+                    score += 30; why.append(f"'{w}' 폴더"); hit = True; break
+                if wn in sn:
+                    score += 10; why.append(f"내용에 '{w}'"); hit = True; break
+        if year == want:
+            score += 20; why.append("올해 자료" if offset == 0 else f"{want}학년도 자료")
+        elif year == want - 1:
+            score += 5
+        opened = r["opened_at"] or 0
+        if opened and now - opened < RECENT_DAYS * 86400:
+            score += 15; why.append("최근 연 파일")
+        out.append({"path": r["path"], "name": name, "dir": str(p.parent).replace("\\", "/") if str(p.parent) != "." else "",
+                    "mtime": r["mtime"], "year": year, "why": why[:2], "score": score, "_hit": hit,
+                    "_sort": (score, opened, r["mtime"] or 0)})
+    out.sort(key=lambda f: f["_sort"], reverse=True)
+    matched = bool(words) and not qn and any(f["_hit"] for f in out)
+    if matched:
+        # 낱말이 맞는 파일이 있으면 그것만 (올해 자료라는 까닭만으로 엉뚱한 파일을 올리지 않게)
+        out = [f for f in out if f["_hit"]]
+    for f in out:
+        f.pop("_sort"); f.pop("_hit")
+    # matched: 이름·폴더가 맞는 추천인지(아니면 최근·올해 파일을 보여 줌 → 화면 제목이 달라짐)
+    return {"indexed": True, "matched": matched, "words": bool(words), "files": out[:SEARCH_LIMIT if qn else LIMIT]}

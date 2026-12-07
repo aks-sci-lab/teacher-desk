@@ -97,6 +97,15 @@ function showFly(btn) {
     fly.style.left = `${Math.round(r.right + 8)}px`;
     fly.style.top = `${Math.max(8, Math.round(top))}px`;
 }
+// ---------------------------------------------------------------- 📂 업무 폴더 (12-07)
+// 선생님 2026-12-07 "파일탐색기도 메뉴에 꼭 필요할까? 기능만 있으면 될 거 같은": 파일 탐색기 메뉴 화면 대신
+// 💬 메신저 위 한 줄. 누르면 지금 화면은 그대로 두고 업무 폴더 창(떠 있는 창)만 뜸.
+const folderBtn = el('button.act#lm-folder', {
+    type: 'button', title: '업무 폴더 창 열기 (지금 화면은 그대로)', 'aria-label': '업무 폴더',
+    onclick: async () => (await import('./views/files.js')).openFolderWin(),
+}, el('span.ico', icon('files')), el('span.lbl', '업무 폴더'));
+document.getElementById('lm-msg')?.prepend(folderBtn);
+
 const menuButton = t => t?.closest?.('#topbar .act, #lm-msg .dock-rail-tab');
 const topbar = document.getElementById('topbar');
 topbar.addEventListener('mouseover', e => { const b = menuButton(e.target); if (b) showFly(b.closest('.act') || b); });

@@ -2526,3 +2526,11 @@ body.desk-file-dragging #app.dock-float #dock-rail .dock-rail-tab { background: 
 .st-person { padding: var(--sp-1) var(--sp-3); border: 1px solid var(--line); border-radius: var(--r-pill); background: var(--surface); font: inherit; font-size: var(--t-sm); cursor: pointer; }
 .st-person:hover, .st-person:focus-visible { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
 .st-foot { display: flex; justify-content: flex-end; margin-top: var(--sp-2); }
+/* 📎 파일 올리는 곳 업무 폴더 추천 (uploadpick.js) */
+.up-list { display: flex; flex-direction: column; margin-bottom: var(--sp-2); }
+.up-row { display: flex; align-items: center; gap: var(--sp-2); width: 100%; padding: var(--sp-2); border: 0; border-radius: var(--r-sm); background: none; font: inherit; font-size: var(--t-sm); color: var(--ink); text-align: left; cursor: pointer; }
+.up-row:hover, .up-row:focus-visible { background: var(--accent-soft); }
+.up-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.up-name, .up-sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.up-date { flex: none; }
+.up-foot { display: flex; justify-content: flex-end; margin-top: var(--sp-2); }

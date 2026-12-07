@@ -18,7 +18,7 @@ const ICON = { 사진: '🖼️',  엑셀: '📊', PDF: '📕', 'PDF(스캔)': '
 
 export function createChatFiles({ dock, question, onChange, onStatus, onAttach, onUseAsForm }) {
     const bar = el('div.dock-attach-bar', { hidden: true });
-    const dropBanner = el('div.dock-drop-banner', { hidden: true }, '📎 파일을 여기에 놓으면 함께 참고해요 (윈도우 탐색기 · 앱 파일 탐색기 모두 가능)');
+    const dropBanner = el('div.dock-drop-banner', { hidden: true }, '📎 파일을 여기에 놓으면 함께 참고해요 (윈도우 탐색기 · 📂 업무 폴더 창 모두 가능)');
     const items = [];   // [{ id, name, kind, chars, truncated, text, loading?, rawFile?, deskPath? }]
     let seq = 0;
 
@@ -196,7 +196,7 @@ export function createChatFiles({ dock, question, onChange, onStatus, onAttach, 
     }
 
     // 1) 파일 고르기 단추 (📎)
-    const input = el('input', { type: 'file', accept: ACCEPT, multiple: true, hidden: true });
+    const input = el('input', { type: 'file', accept: ACCEPT, multiple: true, hidden: true, dataset: { suggest: 'ai', suggestTitle: '📎 AI 에게 어떤 파일을 줄까요?' } });
     input.onchange = () => {
         if (input.files?.length) addFiles(input.files);
         input.value = '';

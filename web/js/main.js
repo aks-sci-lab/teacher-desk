@@ -29,6 +29,7 @@ import { startUpdate } from './update.js';
 import { maybeShowWhatsNew } from './whatsnew.js';
 import './aidock.js';
 import './docwin.js';    // 0.6.136 떠 있는 문서 창
+import './uploadpick.js';  // 파일 올리는 곳 업무 폴더 추천 (선생님 2026-12-07)
 import './sendbar.js';   // 0.6.136 아래 '열린 창' 줄 · 끄는 동안 놓을 곳
 import './msgnotify.js';  // 0.6.145 왼쪽 💬 메신저 칸 · 새 쪽지 알림
 import './leftmenu.js';   // 0.6.163 왼쪽 세로 메뉴: 접기·하위 메뉴·접힌 칸 팝업

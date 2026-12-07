@@ -14,7 +14,7 @@ export function workFolderLine({ folder = '', open = false, onSaved } = {}) {
         const path = input.value.trim();
         if (!path) return toast('폴더를 적거나 [찾아보기]로 고르세요', 'error');
         await saveSettings({ folderdoc_folder: path });
-        toast('업무 폴더를 저장했습니다. 파일 탐색기에서 [읽기 시작]을 누르면 파일을 읽습니다.');
+        toast('업무 폴더를 저장했습니다. [업무 폴더 읽기 시작]을 누르면 파일을 읽습니다.');
         await onSaved?.(path);
     });
     const browse = el('button.btn.small', { type: 'button', onclick: guarded(async () => {

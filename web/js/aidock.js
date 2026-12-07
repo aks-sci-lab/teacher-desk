@@ -115,7 +115,7 @@ function build() {
     const docLabel = el('label.check.dock-opt', { hidden: true, title: '열려 있는 한글 문서 전체 본문을 AI 에 함께 보내 묻습니다 (학생 이름 가림)' },
         withDoc, docSpan);
     const withFolder = el('input', { type: 'checkbox' });
-    const folderLabel = el('label.check.dock-opt', { title: '파일 탐색기에서 읽어 둔 업무 폴더 파일 중 질문과 관계있는 것을 함께 읽고 답합니다' },
+    const folderLabel = el('label.check.dock-opt', { title: '읽어 둔 업무 폴더 파일 중 질문과 관계있는 것을 함께 읽고 답합니다' },
         withFolder, el('span', '업무 폴더도 참고'));
     const where = el('p.dock-where');
     const question = el('textarea', { rows: 3, maxLength: 2000, placeholder: '질문 입력 · 파일 Ctrl+V 붙여넣기/끌어다 놓기 · Enter 보내기', 'aria-label': 'AI 에게 질문' });
@@ -197,14 +197,14 @@ function build() {
         const what = [r.year ? `${r.year}학년도` : '', r.form ? '양식' : ''].filter(Boolean).join(' · ');
         const head = r.files.length
             ? `업무 폴더에서 찾은 파일 ${r.files.length}개${what ? ` (${what})` : ''}`
-            : !r.indexed ? '업무 폴더 파일을 아직 읽지 않았습니다. 📁 파일 탐색기에서 업무 폴더를 고르고 [읽기 시작]을 눌러 주세요.'
-                : `업무 폴더에서 맞는 파일을 못 찾았습니다${what ? ` (${what})` : ''}. 다른 낱말로 적어 보거나 🏷 파일 탐색기에서 태그로 찾아 보세요.`;
+            : !r.indexed ? '업무 폴더 파일을 아직 읽지 않았습니다. 왼쪽 아래 📂 업무 폴더에서 [업무 폴더 읽기 시작]을 눌러 주세요.'
+                : `업무 폴더에서 맞는 파일을 못 찾았습니다${what ? ` (${what})` : ''}. 다른 낱말로 적어 보거나 왼쪽 아래 📂 업무 폴더에서 찾아 보세요.`;
         const m = bubble('ai', head);
         if (r.files.length) {
             m.node.append(el('ul.dock-files', r.files.map(f => fileRow(f, r.can_open))));
             srcs.remember(r.files);
             m.node.append(el('div.dock-note', el('span', 'AI 없이 이 PC 의 색인·태그로 찾았어요 · '),
-                el('button.dock-copy', { type: 'button', onclick: () => showView('files') }, '파일 탐색기 열기')));
+                el('button.dock-copy', { type: 'button', onclick: async () => (await import('./views/files.js')).openFolderWin() }, '📂 업무 폴더 열기')));
         }
         turns.push({ q: text, a: head, screen: true });   // 업무 폴더 파일 이름이라 업무자료 AI 질문에만 이어 붙임
         saveTurn(text, head + (r.files.length ? '\n' + r.files.map(f => `- ${f.name || f.path}`).join('\n') : ''), { kind: 'find' });
@@ -238,7 +238,8 @@ function build() {
         }
         const plan = { ...r.plan, cool_ready: r.cool_ready };
         if (plan.kind === 'open') {
-            showView(plan.view);
+            if (plan.view === 'files') (await import('./views/files.js')).openFolderWin();   // 업무 폴더 창 메뉴 화면 대신 폴더 창
+            else showView(plan.view);
             const msg = `📂 ${plan.label} 화면을 열었습니다.`;
             bubble('ai', msg);
             saveTurn(text, msg, { kind: 'act' });

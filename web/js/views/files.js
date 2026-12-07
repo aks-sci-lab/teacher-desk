@@ -9,7 +9,7 @@
 import { api } from '../api.js';
 import { el, clear, guarded, toast } from '../ui.js';
 import { showMenu } from '../ctxmenu.js';
-import { registerView, openTab, on } from '../shell.js';
+import { registerView, openTab, on, findTab, closeTab } from '../shell.js';
 import { renderTidy } from './tidy.js';
 import { openDocument, openOriginal } from './fileview.js';
 import { workFolderLine } from './workfolder.js';
@@ -48,9 +48,30 @@ let sortBy = { key: 'mtime', desc: true };
 try { const v = JSON.parse(localStorage.getItem(SORT_KEY) || 'null'); if (v && (v.key === 'name' || v.key === 'mtime')) sortBy = { key: v.key, desc: !!v.desc }; } catch (e) { /* 기본 정렬 */ }
 const saveSort = () => { try { localStorage.setItem(SORT_KEY, JSON.stringify(sortBy)); } catch (e) { /* 무시 */ } };
 
+const cleanup = () => { clearInterval(poll); poll = null; gen++; hideTip(); onOpenedHook = null; offPicks?.(); offPicks = null; closeExplorer?.(); closeExplorer = null; };
+let winMode = false;   // 업무 폴더 창 '📂 업무 폴더' 창만 떠 있고 화면(탭)은 없음
+
 export function openFiles(opts = {}) {
-    return openTab({ id: 'files', title: '파일 탐색기', menu: true, wide: true,
-        onClose: () => { clearInterval(poll); poll = null; gen++; hideTip(); onOpenedHook = null; offPicks?.(); offPicks = null; closeExplorer?.(); closeExplorer = null; },
+    if (winMode) { winMode = false; cleanup(); }   // 창만 띄운 것을 닫고 예전 화면으로 (정리 도우미 등)
+    return openTab(filesSpec(opts));
+}
+
+// 📂 업무 폴더 창 (선생님 2026-12-07 "파일탐색기도 메뉴에 꼭 필요할까? 기능만 있으면 될 거 같은"):
+// 메뉴 화면으로 바꾸지 않고 지금 화면 위에 폴더 창(떠 있는 창)만 띄움. 파일을 누르면 떠 있는 문서 창으로 바로 열림.
+// 아직 업무 폴더를 읽기 전이면(처음 한 번) 예전 화면으로 열어 [업무 폴더 읽기 시작]을 보여 줌.
+export function openFolderWin(opts = {}) {
+    if (winMode && closeExplorer) { winOpen?.(); return; }
+    const screen = findTab('files');
+    if (screen) closeTab(screen.id);   // 정리 도우미 화면이 열려 있으면 닫고 창으로
+    cleanup();
+    winMode = true;
+    filesSpec({ ...opts, asWindow: true }).render(el('div'));   // 화면에 붙지 않는 자리에 그림 → 폴더 창만 보임
+}
+let winOpen = null;
+
+function filesSpec(opts = {}) {
+    return { id: 'files', title: '파일 탐색기', menu: true, wide: true,
+        onClose: cleanup,
         render(pane) {
             const myGen = ++gen;
             const alive = () => myGen === gen;
@@ -67,7 +88,8 @@ export function openFiles(opts = {}) {
             let exp = null;              // 열려 있는 폴더 찾기 창 (docwin)
             let shown = [];              // 폴더 창에 지금 보이는 파일 차례 (Shift+클릭 범위)
             let anchor = null;
-            let wantExplorer = !!opts.folder && !opts.tidy;   // 다른 화면에서 폴더를 정해 부르면 팝업부터
+            let wantExplorer = (!!opts.folder || !!opts.asWindow) && !opts.tidy;
+            const asWindow = !!opts.asWindow;   // 다른 화면에서 폴더를 정해 부르면 팝업부터
             const built = () => !!wrap && pane.contains(wrap) && inner.contains(wrap);
             // 위쪽 두 탭: 📁 파일 | 🧹 정리 도우미
             let view = opts.tidy ? 'tidy' : 'browse';
@@ -76,7 +98,7 @@ export function openFiles(opts = {}) {
             const inner = el('div.fx-inner');
             const segBar = el('div.fx-seg');
             const drawSeg = () => clear(segBar, el('div.seg.fx-tabs', { role: 'tablist' },
-                el(`button${view === 'browse' ? '.on' : ''}`, { type: 'button', role: 'tab', 'aria-selected': String(view === 'browse'), onclick: () => switchView('browse') }, '📁 파일'),
+                el(`button${view === 'browse' ? '.on' : ''}`, { type: 'button', role: 'tab', 'aria-selected': String(view === 'browse'), onclick: () => openFolderWin() }, '📂 업무 폴더'),
                 el(`button${view === 'tidy' ? '.on' : ''}`, { type: 'button', role: 'tab', 'aria-selected': String(view === 'tidy'), onclick: () => switchView('tidy', '') }, '🧹 정리 도우미')),
                 el('span.muted.small', view === 'tidy' ? '지우는 대신 격리 폴더로 옮김 · 영구 삭제는 격리 폴더 안에서만' : ''));
             const switchView = (v, f = tidyFolder) => {
@@ -115,7 +137,10 @@ export function openFiles(opts = {}) {
             const search = el('input', { type: 'search', placeholder: '이 폴더에서 찾기 (이름·내용)', 'aria-label': '이 폴더에서 찾기' });
             const listBox = el('div.fx-list');
             const tidyBtn = el('button.btn.small', { type: 'button', hidden: true, title: '이 폴더 안의 여러 판·들어갈 곳을 미리보기로',
-                onclick: () => switchView('tidy', folder) }, '🧹 이 폴더 정리');
+                onclick: () => (asWindow ? openFiles({ tidy: true, tidyFolder: folder }) : switchView('tidy', folder)) }, '🧹 이 폴더 정리');
+            // 창만 있을 때 정리 도우미는 이 창 위 단추로 (12-07)
+            const tidyAll = asWindow ? el('button.btn.small', { type: 'button', title: '중복·여러 판·들어갈 곳을 한눈에 정리 (정리 도우미 화면)',
+                onclick: () => openFiles({ tidy: true }) }, '🧹 정리 도우미') : null;
             const viewSeg = el('div.seg.fx-viewseg');
             const drawViewSeg = () => clear(viewSeg,
                 el(`button${iconView ? '' : '.on'}`, { type: 'button', title: '목록으로 보기', onclick: () => setIconView(false) }, '☰ 목록'),
@@ -284,6 +309,7 @@ export function openFiles(opts = {}) {
                         hideTip();
                         if (e.ctrlKey || e.metaKey || e.shiftKey) { pickClick(f, e); return; }
                         anchor = f.path;
+                        if (asWindow) { selectedPath = f.path; markSelected(); openInApp(f)(); return; }   // 창만 있을 때: 바로 문서 창
                         if (optsRow.inPopup && !isSplit(exp?.mode)) exp?.minimize();   // 반쪽이면 창은 두고 옆 첫 화면에 요약
                         selectFile(f);
                     },
@@ -474,15 +500,21 @@ export function openFiles(opts = {}) {
                 const body = el('div.fx-exp',
                     el('aside.fx-exp-side', treeBox, statusBox),
                     folderDropZone(el('section.fx-exp-main',   // 지금 보는 폴더에 쪽지 첨부 놓기 (0.6.145)
-                        el('div.fx-top', crumb, tidyBtn, viewSeg, search),
-                        el('p.small.muted.fx-exp-hint', '누르면 옆에 요약 · [열기]는 떠 있는 문서 창 · [✉ 쪽지로]는 그 파일을 붙여 새 쪽지 · 아이콘을 누르면 체크 ✓ · 두 번 누르면 원래 프로그램'),
+                        el('div.fx-top', crumb, tidyBtn, tidyAll, viewSeg, search),
+                        el('p.small.muted.fx-exp-hint', asWindow
+                            ? '누르면 문서 창으로 열기 · [✉ 쪽지로]는 그 파일을 붙여 새 쪽지 · 아이콘을 누르면 체크 ✓ · 두 번 누르면 원래 프로그램'
+                            : '누르면 옆에 요약 · [열기]는 떠 있는 문서 창 · [✉ 쪽지로]는 그 파일을 붙여 새 쪽지 · 아이콘을 누르면 체크 ✓ · 두 번 누르면 원래 프로그램'),
                         listBox), () => folder, () => guarded(loadFiles)()));
                 closeExplorer = () => exp?.destroy();
                 exp = openWin({
-                    id: 'files-explorer', kind: 'folder', title: '업무 폴더에서 찾기', body, mode: 'left', modeKey: 'desk.files.win',
-                    onMode: splitHome,
-                    onDestroy: () => { splitHome(null); exp = null; hideTip(); if (filesCtrl) filesCtrl.abort(); },
+                    id: 'files-explorer', kind: 'folder', title: asWindow ? '📂 업무 폴더' : '업무 폴더에서 찾기', body, mode: 'left', modeKey: 'desk.files.win',
+                    onMode: asWindow ? undefined : splitHome,   // 창만 있을 때는 뒤 화면을 반으로 줄이지 않음
+                    onDestroy: () => {
+                        splitHome(null); exp = null; hideTip(); if (filesCtrl) filesCtrl.abort();
+                        if (asWindow && winMode) { winMode = false; closeExplorer = null; cleanup(); }
+                    },
                 });
+                if (asWindow) winOpen = () => { exp?.restore(); exp?.focus(); };
                 drawViewSeg();
                 const parts = folder ? folder.split('/') : [];
                 parts.forEach((_, i) => expanded.add(parts.slice(0, i + 1).join('/')));
@@ -504,6 +536,7 @@ export function openFiles(opts = {}) {
                 if (view === 'tidy') { if (!inner.firstChild) switchView('tidy'); return; }
                 if (!state.folder || !state.index.files) {
                     clearInterval(poll); poll = null;
+                    if (asWindow) { exp?.destroy(); openFiles({ fromWin: true }); return; }   // 처음 한 번 읽기는 화면에서
                     exp?.destroy();
                     const running = state.job.running === 'index';
                     clear(inner, el('div.fx-empty.card',
@@ -518,6 +551,7 @@ export function openFiles(opts = {}) {
                     wrap = null;
                     return;
                 }
+                if (opts.fromWin && !asWindow) { openFolderWin(); return; }   // 다 읽었으면 화면 대신 폴더 창으로
                 const fresh = !built();
                 if (fresh) build();
                 renderStatus();
@@ -557,7 +591,8 @@ export function openFiles(opts = {}) {
             };
 
             guarded(refresh)();
-        } });
+        } };
 }
 
-registerView({ id: 'files', icon: '📁', label: '파일 탐색기', noSide: true, renderSide() {}, open: openFiles });
+// 업무 폴더 창 왼쪽 메뉴에는 단추 없음 (noMenu) — 왼쪽 아래 '📂 업무 폴더' 가 폴더 창을 띄움 (leftmenu.js)
+registerView({ id: 'files', icon: '📁', label: '파일 탐색기', noSide: true, noMenu: true, renderSide() {}, open: openFiles });
