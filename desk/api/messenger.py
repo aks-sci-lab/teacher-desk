@@ -455,7 +455,9 @@ def messenger_send(app, q, body):
         first = coolsend.clean_name(sender)
         same = app.db.query("SELECT label, dept, name FROM cool_people WHERE name = ?", (first,))
         more = [p for p in people if p["name"] != first]
-        draft = coolcompose.Draft(people=same if len(same) == 1 else [], more=more, title=title, body=text,
+        # 0.6.166: 조직도 글(이름·내선 번호)이 똑같으면 한 분이 여러 부서에 있는 것 → [회신]이 안 열릴 때 첫 부서로 새 쪽지
+        one = same[:1] if len({r["label"] for r in same}) == 1 else []
+        draft = coolcompose.Draft(people=one, more=more, title=title, body=text,
                                   files=[str(f) for f in files], reply_to=reply)
         names = [first] + [p["name"] for p in more]
     else:
@@ -473,6 +475,11 @@ def messenger_send(app, q, body):
         raise ApiError(409, str(e)) from e
     except coolsend.A11yOff as e:   # 0.6.125 본문을 넣으려다 쿨메신저 접근성이 꺼져 있음
         raise ApiError(423, str(e)) from e
+    except coolcompose.ReplyNotOpened as e:   # 0.6.166 화면이 같은 이름 분들 중 받을 분을 골라 새 쪽지로 다시 보냄
+        why = (f"같은 이름이 {len(same)}명이라 받는 분을 골라 새 쪽지로 보내 주세요." if same else
+               "보낸 분이 주소록에 없어 새 쪽지로도 보내지 못했습니다. 쿨메신저에서 직접 답장해 주세요.")
+        raise ApiError(409, f"{e} 그래서 [회신](원래 글 인용) 대신 새 쪽지로 보내야 하는데, {why}",
+                       extra={"new_memo": [{"label": r["label"], "dept": r["dept"], "name": r["name"]} for r in same]}) from e
     except coolsend.SendError as e:
         raise ApiError(400, str(e) + (" 쪽지 창은 PC 에 열어 두었습니다." if e.left_open else "")) from e
     if in_cool:

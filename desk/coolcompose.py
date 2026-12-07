@@ -52,6 +52,11 @@ class Draft:
     more: list = field(default_factory=list)
 
 
+class ReplyNotOpened(SendError):
+    """답장에서 [회신] 창을 못 열었고(관리함에서 원래 쪽지를 못 찾음 등) 새 쪽지로 보낼 분도 한 분으로 정하지 못함 (0.6.166).
+    아무 창도 열지 않은 채 멈춘 것 → 화면이 '새 쪽지로 보내기' 받는 분 고르기를 띄움."""
+
+
 # ---- 보낼 파일 ----
 def check_attachment(path, install_dirs=None):
     """첨부로 보낼 파일의 기본 안전 점검 (중계기화 4-4). 문제가 있으면 쉬운 말 까닭, 괜찮으면 ''.
@@ -324,8 +329,10 @@ def fill(draft, ui=None, send=False, log=None, via="메신저", full=False):
                 compose, manager = ui.open_reply(main, draft.reply_to)
             except (SendError, winui.Unsupported) as e:
                 _close_opened(ui, getattr(ui, "opened_manager", None))   # 쪽지를 고르다 멈춰도 이 앱이 연 관리함은 닫음
-                if not draft.people or getattr(e, "left_open", False):
+                if getattr(e, "left_open", False):
                     raise
+                if not draft.people:   # 0.6.166: 원래 보낸 분을 한 분으로 못 정함 → 화면이 새 쪽지로 보낼 분을 묻게
+                    raise ReplyNotOpened(str(e)) from e
                 notes.append("쿨메신저 [회신] 창을 열지 못해 새 쪽지 창으로 열었습니다 (원래 글 인용 없음).")
             _close_opened(ui, manager)   # 이 앱이 연 메시지관리함만 닫음
             manager = None

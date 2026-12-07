@@ -16,6 +16,7 @@ DOWNLOAD_KEY = r"Software\Jiransoft\CoolMsg50\Option\GetFile"   # DownPath: 쿨�
 SAVE_WAIT, SETTLE = 60.0, 2.0
 LIST_WAIT = 6.0
 ATTACH_LIMIT = 10
+ROW_LIMIT = 5000   # 관리함 목록에서 읽는 줄 수 (0.6.166: 1000 → 5000, 학교 PC 목록이 1000줄을 넘으면 뒤쪽 쪽지를 못 찾음)
 
 
 class WinAttachUI(WinUI):
@@ -82,7 +83,7 @@ class WinAttachUI(WinUI):
             return ""
 
     def rows(self, manager):
-        return winui.list_rows(winui.item(manager, self.ids["list"]), columns=4, limit=1000)
+        return winui.list_rows(winui.item(manager, self.ids["list"]), columns=4, limit=ROW_LIMIT)
 
     def select_row(self, manager, i):
         """그 줄 자리에 클릭 신호 → 골라졌는지 확인."""
@@ -108,27 +109,50 @@ class WinAttachUI(WinUI):
 
 
 
+TITLE_DAY_MIN = 6   # 3단계(시각이 다름) 맞추기에 쓰는 제목의 최소 글자 수 (빈칸 빼고)
+
+
 def match_rows(rows, title, received_at, sender=""):
-    """메시지관리함 목록 [[보낸사람, 제목(30자에서 잘림), '2026/11/17 13:45:00 (화)', 첨부]] 에서 그 쪽지 줄 번호들."""
+    """메시지관리함 목록 [[보낸사람, 제목(30자에서 잘림), '2026/11/17 13:45:00 (화)', 첨부]] 에서 그 쪽지 줄 번호들.
+    0.6.166 (학교 PC 2026-12-07 '메시지관리함에서 그 쪽지를 찾지 못했습니다'): 세 단계로 넓혀 가며, 한 단계에서 찾으면 멈춤.
+    1) 받은 시각 1분 안 + 제목 앞 20자 + 보낸 사람 (예전 그대로)
+    2) 받은 시각 1분 안 + 보낸 사람 — 업무 데스크가 제목을 본문 첫 줄로 바꿔 둔 쪽지(제목 없이 온 쪽지)
+    3) 같은 날 안팎(24시간 안) + 제목이 통째로 같음 + 보낸 사람 — 예약전송처럼 목록 시각과 받은 시각이 다른 쪽지
+    여럿이 걸리면 그대로 여럿을 돌려줌 (부르는 쪽이 '하나로 고르지 못함'으로 멈춤)."""
     try:
-        when = datetime.strptime(received_at[:19], "%Y-%m-%d %H:%M:%S")
+        when = datetime.strptime((received_at or "")[:19], "%Y-%m-%d %H:%M:%S")
     except (TypeError, ValueError):
         return []
     want = _squash(title)
-    out = []
+    who = clean_name(sender) if sender else ""
+    cand = []   # (줄 번호, 시각 차이, 제목 줄)
     for i, row in enumerate(rows):
         if len(row) < 4:
             continue
+        if who and who not in (row[0] or ""):
+            continue
         at = coolmsg.parse_when(row[2])
-        if not at or abs(at - when) > timedelta(minutes=1):
+        if not at:
             continue
-        got = _squash(row[1])
-        if got and not (want.startswith(got[:20]) or got.startswith(want[:20])):
-            continue
-        if sender and clean_name(sender) and clean_name(sender) not in row[0]:
-            continue
-        out.append(i)
-    return out
+        cand.append((i, abs(at - when), _squash(row[1])))
+    near = [(i, got) for i, gap, got in cand if gap <= timedelta(minutes=1)]
+    first = [i for i, got in near if not got or want.startswith(got[:20]) or got.startswith(want[:20])]
+    if first:
+        return first
+    if near and who:   # 2) 보낸 사람이 맞아야만 (보낸 사람을 모르면 시각만으로 고르지 않음)
+        return [i for i, _ in near]
+    if who and len(want) >= TITLE_DAY_MIN:   # 3) 이것도 보낸 사람이 맞아야만
+        return [i for i, gap, got in cand if gap <= timedelta(days=1) and _same_title(got, want)]
+    return []
+
+
+def _same_title(got, want):
+    """목록 제목(30자에서 잘리고 끝에 '...' 가 붙을 수 있음)과 쪽지 제목이 같은지 (빈칸 뺀 글)."""
+    if not got:
+        return False
+    cut = got.rstrip(".…")
+    return got == want or (cut != got and len(cut) >= TITLE_DAY_MIN and want.startswith(cut)) or \
+        (len(got) >= 28 and want.startswith(got))
 
 
 def _files(folder):

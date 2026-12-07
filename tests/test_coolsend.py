@@ -223,6 +223,25 @@ class CoolAttachTests(unittest.TestCase):
         self.assertEqual(coolsend.match_rows(self.ROWS, "협의회 안내 자료입니다", "2026-11-17 13:50:00"), [])   # 시각이 다름
         self.assertEqual(coolsend.match_rows(self.ROWS, "협의회 안내 자료입니다", "2026-11-17 13:45:00", "김철수"), [])
 
+    def test_match_rows_wider_steps(self):
+        """0.6.166 '메시지관리함에서 그 쪽지를 찾지 못했습니다' (학교 PC 2026-12-07): 넓혀 찾되 보낸 사람이 맞고 하나일 때만."""
+        rows = [["(박민수)", "다른 쪽지", "2026/12/04 19:53:00 (금)", ""],
+                ["(이하늘)", "[시험] 업무 데스크 첨부 보내기 시험", "2026/12/04 19:53:20 (금)", "시험.txt"],
+                ["(이하늘)", "안녕하세요 내일 회의는 3시입니다", "2026/12/04 21:00:05 (금)", ""]]
+        m = coolsend.match_rows
+        # 예약전송처럼 목록 시각(19:53)과 받은 시각(20:02)이 다름 → 제목이 통째로 같고 보낸 사람이 맞으면
+        self.assertEqual(m(rows, "[시험] 업무 데스크 첨부 보내기 시험", "2026-12-04 20:02:11", "이하늘(이하늘)"), [1])
+        self.assertEqual(m(rows, "[시험] 업무 데스크 첨부 보내기 시험", "2026-12-04 20:02:11", "김가온"), [])
+        self.assertEqual(m(rows, "[시험] 업무 데스크 첨부 보내기 시험", "2026-12-04 20:02:11"), [])   # 보낸 사람 모름
+        self.assertEqual(m(rows, "[시험] 업무 데스크 첨부 보내기 시험", "2026-12-06 20:02:11", "이하늘"), [])   # 하루 넘게 차이
+        self.assertEqual(m(rows, "시험", "2026-12-04 20:02:11", "이하늘"), [])   # 너무 짧은 제목은 시각 없이 맞추지 않음
+        # 업무 데스크가 제목을 본문 첫 줄로 바꿔 둔 쪽지: 시각 1분 안 + 보낸 사람
+        self.assertEqual(m(rows, "내일 회의는 3시입니다", "2026-12-04 21:00:00", "이하늘"), [2])
+        self.assertEqual(m(rows, "내일 회의는 3시입니다", "2026-12-04 21:00:00"), [])
+        # 30자에서 잘린 목록 제목
+        cut = [["(이하늘)", "2027학년도 교육과정 편성 협의회 개최 안내 및 참석...", "2026/12/04 08:00:00 (금)", ""]]
+        self.assertEqual(m(cut, "2027학년도 교육과정 편성 협의회 개최 안내 및 참석 요청", "2026-12-04 09:30:00", "이하늘"), [0])
+
     def test_fetch_saves_and_returns_new_files(self):
         ui = FakeAttachUI(self.tmp.name, self.ROWS)
         (Path(self.tmp.name) / "예전.hwp").write_bytes(b"old")
