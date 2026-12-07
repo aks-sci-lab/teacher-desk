@@ -160,7 +160,7 @@ function askMore(title, run) {
 }
 
 // 엑셀로 받기: 받아 온 답을 CSV(엑셀이 한글을 바로 읽게 BOM)로. 답은 [⬇ 답 받아 오기] 한 것만.
-async function saveCsv(id, title) {
+export async function saveCsv(id, title) {
     const t = await api.get(`/api/evalwb/${id}/answers`);
     const cell = v => { const s = String(v ?? ''); return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
     const csv = [t.heads, ...t.rows].map(r => r.map(cell).join(',')).join('\r\n');

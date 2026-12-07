@@ -285,7 +285,7 @@ class CoolAttachTests(unittest.TestCase):
             self.assertEqual(len(moves), 2)
 
     def test_older_stop_reads_only_recent_rows(self):
-        """0.6.168 보내기 빠르게: 관리함은 최근 쪽지가 위 → 찾는 쪽지보다 하루 넘게 오래된 줄에서 읽기를 멈춤."""
+        """0.6.172 보내기 빠르게: 관리함은 최근 쪽지가 위 → 찾는 쪽지보다 하루 넘게 오래된 줄에서 읽기를 멈춤."""
         from desk import coolfetch
         def run(times):
             stop = coolfetch.older_stop("2026-12-04 20:02:11")

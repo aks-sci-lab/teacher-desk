@@ -358,7 +358,7 @@ class CoolPowerTests(unittest.TestCase):
 
 
 class A11yWatchTests(unittest.TestCase):
-    """0.6.168 선생님 "단추를 누르지 않아도 되게": 옵션 없이 켜진 쿨메신저를 PC 를 안 쓸 때 저절로 다시 켬."""
+    """0.6.172 선생님 "단추를 누르지 않아도 되게": 옵션 없이 켜진 쿨메신저를 PC 를 안 쓸 때 저절로 다시 켬."""
 
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
