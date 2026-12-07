@@ -1,0 +1,120 @@
+// 화면이 PC 의 업무 데스크(도우미)와 이어지는 방법 한 곳 (웹 게시 H2).
+// - PC 화면(http://127.0.0.1:포트): 도우미가 화면 HTML 에 토큰을 심어 줌 → 지금과 똑같이 같은 주소로 요청.
+// - 웹 화면(공식 웹 주소): 토큰이 없으므로 도우미의 /open 이 주소 '#' 뒤에 실어 준 토큰을 받아
+//   이 탭에만(sessionStorage) 두고 주소창에서 바로 지움. 요청은 http://127.0.0.1:포트 로 보냄.
+//   도우미가 다시 켜져 토큰이 바뀌면(401) /open 으로 다시 받음.
+const DEFAULT_PORT = 8770;
+export const PORT_KEY = 'desk.link.port';      // 포트는 비밀이 아니라 다음에 열 때도 쓰게 localStorage
+export const TOKEN_KEY = 'desk.link.token';    // 토큰은 이 탭에만 (탭을 닫으면 사라짐)
+const REPAIR_KEY = 'desk.link.repairAt';
+
+// 화면 HTML 의 토큰 칸: 도우미가 준 화면이면 진짜 토큰, 웹 주소에서 받은 그대로면 자리표(__DESK_TOKEN__)
+export function isWebMeta(meta) {
+    return !meta || /^__[A-Z_]+__$/.test(meta);
+}
+
+export function validPort(v) {
+    const n = Number(v);
+    return Number.isInteger(n) && n >= 1024 && n <= 65534 ? n : null;   // 채점 앱이 포트+1 을 쓰므로 65534 까지
+}
+
+// 주소 '#' 뒤에서 desk-token·desk-port 만 꺼내고, 나머지 '#' 내용은 그대로 남김
+export function takeLink(hash) {
+    const raw = String(hash || '').replace(/^#/, '');
+    if (!raw.includes('desk-token=') && !raw.includes('desk-port=')) return { token: '', port: null, rest: hash || '' };
+    const params = new URLSearchParams(raw);
+    const token = params.get('desk-token') || '';
+    const port = validPort(params.get('desk-port'));
+    params.delete('desk-token');
+    params.delete('desk-port');
+    const left = params.toString();
+    return { token: /^[A-Za-z0-9_-]{16,128}$/.test(token) ? token : '', port, rest: left ? `#${left}` : '' };
+}
+
+// 도우미에게 토큰을 다시 받으러 가는 주소 (돌아올 경로는 지금 경로만, 도우미가 한 번 더 거름)
+export function pairUrl(base, path) {
+    const next = /^\/[A-Za-z0-9._~/-]{0,200}$/.test(path || '') && !String(path).includes('//') ? path : '/';
+    return `${base}/open?next=${encodeURIComponent(next)}`;
+}
+
+const store = (kind) => { try { return kind === 'local' ? window.localStorage : window.sessionStorage; } catch { return null; } };
+
+function init() {
+    if (typeof document === 'undefined') return { web: false, port: DEFAULT_PORT, token: '', base: '' };
+    const meta = document.querySelector('meta[name="desk-token"]')?.content || '';
+    if (!isWebMeta(meta)) {
+        const port = validPort(location.port) || DEFAULT_PORT;
+        return { web: false, port, token: meta, base: '' };
+    }
+    const got = takeLink(location.hash);
+    if (got.token || got.port) {
+        if (got.token) store('session')?.setItem(TOKEN_KEY, got.token);
+        if (got.port) store('local')?.setItem(PORT_KEY, String(got.port));
+        // 토큰이 방문 기록·화면 공유·즐겨찾기에 남지 않게 바로 지움
+        history.replaceState(history.state, '', location.pathname + location.search + got.rest);
+    }
+    const port = got.port || validPort(store('local')?.getItem(PORT_KEY)) || DEFAULT_PORT;
+    const token = got.token || store('session')?.getItem(TOKEN_KEY) || '';
+    return { web: true, port, token, base: `http://127.0.0.1:${port}` };
+}
+
+const link = init();
+export const IS_WEB = link.web;
+export const PORT = link.port;
+export const BASE = link.base;          // 요청 주소 앞에 붙일 도우미 주소 (PC 화면이면 '')
+export const TOKEN = link.token;
+export const hasToken = () => !!link.token;
+
+// 도우미 쪽 화면 주소 (PC 화면으로 열기·교육과정 창 등). PC 화면이면 같은 주소 그대로.
+export const helperPage = (path = '/') => `http://127.0.0.1:${PORT}${path}`;
+// 평가 채점 앱(포트+1)
+export const examOrigin = () => (IS_WEB ? `http://127.0.0.1:${PORT + 1}` : `${location.protocol}//${location.hostname}:${PORT + 1}`);
+
+// 토큰이 없거나 낡았을 때(웹 화면): 도우미의 /open 으로 갔다가 토큰을 받아 돌아옴.
+// 도우미가 계속 다른 토큰을 주는 이상한 경우에 무한히 오가지 않게 20초에 한 번만.
+export function repair(force = false) {
+    if (!IS_WEB) return false;
+    const now = Date.now();
+    const last = Number(store('session')?.getItem(REPAIR_KEY) || 0);
+    if (!force && now - last < 20000) return false;
+    store('session')?.setItem(REPAIR_KEY, String(now));
+    store('session')?.removeItem(TOKEN_KEY);
+    location.href = pairUrl(BASE, location.pathname);
+    return true;
+}
+
+// 토큰이 맞아 자료를 받았으면 '방금 다시 받았음' 표시를 지움 → 다음에 도우미가 또 다시 켜져도 바로 다시 받음
+let repairMarked = true;
+export function pairedOk() {
+    if (!IS_WEB || !repairMarked) return;
+    repairMarked = false;
+    store('session')?.removeItem(REPAIR_KEY);
+}
+
+// 도우미가 켜져 있는지 (토큰 없이 묻는 인사). 답: { ok, info } 또는 { ok:false, error }
+export async function hello(timeoutMs = 3000) {
+    const ctl = new AbortController();
+    const timer = setTimeout(() => ctl.abort(), timeoutMs);
+    try {
+        const r = await fetch(`${BASE}/api/hello`, { cache: 'no-store', signal: ctl.signal });
+        if (!r.ok) return { ok: false, error: `status ${r.status}` };
+        return { ok: true, info: await r.json() };
+    } catch (e) {
+        return { ok: false, error: e?.name || 'error' };
+    } finally {
+        clearTimeout(timer);
+    }
+}
+
+// 브라우저의 '이 기기의 다른 앱에 연결' 허락 상태 (크롬 145+ loopback-network, 그 전·엣지 local-network-access).
+// 'granted' | 'prompt' | 'denied' | 'unknown'(이 브라우저는 묻지 않음)
+export async function permission() {
+    if (!navigator.permissions?.query) return 'unknown';
+    for (const name of ['loopback-network', 'local-network-access', 'local-network']) {
+        try {
+            const st = await navigator.permissions.query({ name });
+            return st.state;
+        } catch { /* 이 이름을 모르는 브라우저 */ }
+    }
+    return 'unknown';
+}

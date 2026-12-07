@@ -3,6 +3,7 @@ import { api } from './api.js';
 import { el, toast, guarded, askConfirm } from './ui.js';
 import { store } from './store.js';
 import { emit } from './shell.js';
+import { BASE } from './desk-link.js';
 
 // 새 버전을 확인하고 결과 글을 돌려줌
 export async function checkUpdate() {
@@ -43,7 +44,7 @@ function waitForRestart(version) {
     const began = Date.now();
     const timer = setInterval(async () => {
         try {
-            const r = await fetch('/', { cache: 'no-store' });
+            const r = await fetch(`${BASE}/api/hello`, { cache: 'no-store' });   // 토큰 없이 '켜져 있음'만 (웹 화면에서도)
             if (r.ok && wentDown) { clearInterval(timer); location.reload(); return; }
         } catch (e) {
             wentDown = true;

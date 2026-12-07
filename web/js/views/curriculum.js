@@ -1,7 +1,8 @@
 // 📚 교육과정 관리 (0.6.79, aks-sci-lab/curriculum-planner 내장):
 // 편제표 관리 · 외부/웹 수강신청 · 확인서 발급 · 집계·개설 확정 · 다음 학년도 시수 통계 · 반편성 · 시간표.
 // 로컬 기능은 오프라인으로 이 PC 브라우저(IndexedDB)에 저장되며, 웹 수강신청만 Supabase 로그인으로 연결됩니다.
-import { el, clear } from '../ui.js';
+import { el, clear, emptyState } from '../ui.js';
+import { IS_WEB, helperPage } from '../desk-link.js';
 import { registerView, openTab } from '../shell.js';
 import { hookUploads } from '../uploadpick.js';
 
@@ -41,6 +42,16 @@ export function openCurriculum() {
             hostPane = pane;
             pane.classList.add('cur-pane');
             const verEl = el('span.small.muted', cachedVer ? `v${cachedVer}` : '');
+            if (IS_WEB) {
+                // 웹 화면(웹 게시 H2): 교육과정 자료(IndexedDB)는 PC 화면 브라우저 저장소에 있어 웹 화면 안 칸에서는
+                // 안 보임(제3자 저장소 분리) → 같은 자료가 보이는 따로 창으로 엶
+                const url = helperPage('/curriculum/index.html');
+                clear(pane, el('div.cur-bar', el('div.cur-bar-left', el('b', '교육과정 관리'))),
+                    emptyState('교육과정 자료는 이 PC 브라우저에 있어서 따로 창에서 열려요.', {
+                        label: '교육과정 창 열기', onClick: () => window.open(url, 'td-curriculum', 'popup,width=1440,height=900'),
+                        hint: '창을 닫아도 자료는 그대로예요.' }));
+                return;
+            }
             const frame = el('iframe.cur-frame', {
                 src: '/curriculum/index.html',
                 title: '교육과정 관리',
