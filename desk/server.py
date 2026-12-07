@@ -25,7 +25,7 @@ import socket
 import urllib.error
 import urllib.request
 
-from . import VERSION, applog, aiclass, evalcloud, examgate, attcheck, cliconnect, fileorg, folderdoc, register, cloudcrypt, cloudsync, gdrive, schoolshare, gcal, calllog, classrecords, classroom, classvote, visits, neisfill, capture as capture_mod, updater, window as window_mod, absence, ai, bell, coolmsg, extract, holidays, localai, neis, picker, printing, preview, providers, queries, schoolcal, timetable, weekplan
+from . import VERSION, applog, webhost, aiclass, evalcloud, examgate, attcheck, cliconnect, fileorg, folderdoc, register, cloudcrypt, cloudsync, gdrive, schoolshare, gcal, calllog, classrecords, classroom, classvote, visits, neisfill, capture as capture_mod, updater, window as window_mod, absence, ai, bell, coolmsg, extract, holidays, localai, neis, picker, printing, preview, providers, queries, schoolcal, timetable, weekplan
 from .collect import SOURCES, add_text_item, cool_me, diagnose, item_file
 from .config import APP_DIR
 from .db import now_str
@@ -229,13 +229,14 @@ def make_handler(app):
             pass
 
         # ---- 공통 ----
-        def guard(self, capture=False):
+        def guard(self, capture=False, web=False):
             host = self.headers.get("Host", "")
             if host not in allowed_hosts:
                 raise ApiError(403, "허용되지 않은 주소입니다")
             origin = self.headers.get("Origin")
             if origin and origin not in allowed_origins:
-                if not (capture and capture_mod.is_extension_origin(origin)):
+                if not (capture and capture_mod.is_extension_origin(origin)) \
+                        and not (web and webhost.is_web_origin(origin)):   # 웹 게시 H1: 공식 웹 주소 하나, 자료 주소(/api/)만
                     raise ApiError(403, "다른 사이트의 요청은 받지 않습니다")
 
         def send_json(self, status, obj):
@@ -250,9 +251,11 @@ def make_handler(app):
             self.wfile.write(body)
 
         def send_cors(self):
-            """/capture 는 브라우저 확장 프로그램의 요청만 (그 확장의 origin 하나만 돌려 줌)."""
+            """/capture 는 브라우저 확장 프로그램의 요청만 (그 확장의 origin 하나만 돌려 줌).
+            /api/ 는 공식 웹 주소에서 연 화면에만 (웹 게시 H1, 화면 파일 자체에는 붙이지 않음)."""
             origin = self.headers.get("Origin")
-            if self.path.startswith("/capture") and capture_mod.is_extension_origin(origin):
+            if (self.path.startswith("/capture") and capture_mod.is_extension_origin(origin)) \
+                    or (self.path.startswith("/api/") and webhost.is_web_origin(origin)):
                 self.send_header("Access-Control-Allow-Origin", origin)
                 self.send_header("Vary", "Origin")
 
@@ -264,6 +267,7 @@ def make_handler(app):
             self.send_header("X-Content-Type-Options", "nosniff")
             for k, v in (extra or {}).items():
                 self.send_header(k, v)
+            self.send_cors()   # 파일로 주는 자료(/api/…)도 웹 화면이 읽을 수 있게
             self.end_headers()
             self.wfile.write(body)
 
@@ -347,18 +351,23 @@ def make_handler(app):
             raise ApiError(405, "허용되지 않은 요청")
 
         def do_OPTIONS(self):
-            """확장 프로그램의 사전 확인 (그 외 요청은 모두 거절)."""
+            """사전 확인: 확장 프로그램(/capture)과 공식 웹 주소 화면(/api/, 웹 게시 H1)만. 그 외는 모두 거절."""
             try:
                 path = urlparse(self.path).path
-                self.guard(capture=path.startswith("/capture"))
+                is_web = path.startswith("/api/")
+                self.guard(capture=path.startswith("/capture"), web=is_web)
                 origin = self.headers.get("Origin")
-                if not (path.startswith("/capture") and capture_mod.is_extension_origin(origin)):
+                if is_web and webhost.is_web_origin(origin):
+                    methods, headers = webhost.CORS_METHODS, webhost.CORS_HEADERS
+                elif path.startswith("/capture") and capture_mod.is_extension_origin(origin):
+                    methods, headers = "GET, POST", "content-type, x-desk-capture-key"
+                else:
                     raise ApiError(403, "허용되지 않은 요청")
                 self.send_response(204)
                 self.send_header("Access-Control-Allow-Origin", origin)
                 self.send_header("Vary", "Origin")
-                self.send_header("Access-Control-Allow-Methods", "GET, POST")
-                self.send_header("Access-Control-Allow-Headers", "content-type, x-desk-capture-key")
+                self.send_header("Access-Control-Allow-Methods", methods)
+                self.send_header("Access-Control-Allow-Headers", headers)
                 self.send_header("Access-Control-Allow-Private-Network", "true")
                 self.send_header("Access-Control-Max-Age", "600")
                 self.send_header("Content-Length", "0")
@@ -383,9 +392,13 @@ def make_handler(app):
             try:
                 url = urlparse(self.path)
                 is_capture = url.path in ("/capture", "/capture/ping", "/capture/form", "/capture/fill", "/capture/fill/result")
-                self.guard(capture=is_capture)
+                self.guard(capture=is_capture, web=url.path.startswith("/api/"))
                 if is_capture:
                     return self.capture(method, url.path)
+                if url.path == webhost.HELLO_PATH and method == "GET":
+                    return self.send_json(200, webhost.hello(port))   # 웹 게시 H1: 토큰 없이 '도우미 있음·판'만
+                if url.path == webhost.OPEN_PATH and method == "GET":
+                    return self.open_web(url)
                 if url.path == gdrive.REDIRECT_PATH and method == "GET":
                     return self.oauth_return(url)   # 구글 로그인에서 돌아옴 (토큰 대신 한 번 쓰는 state 로 확인)
                 if url.path.startswith("/api/"):
@@ -422,6 +435,17 @@ def make_handler(app):
                     self.send_json(500, {"error": f"서버 오류: {type(e).__name__}"})
                 except (ConnectionAbortedError, BrokenPipeError, ConnectionResetError):
                     pass   # 알려 줄 상대가 이미 없음
+
+        def open_web(self, url):
+            """웹 게시 H1: 공식 웹 주소로 되돌려 보내며 토큰을 '#' 뒤에 실어 줌 (그 주소로만)."""
+            q = {k: v[-1] for k, v in parse_qs(url.query).items()}
+            self.sent_status = 303
+            self.send_response(303)
+            self.send_header("Location", webhost.open_location(app.token, port, q.get("next")))
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Referrer-Policy", "no-referrer")
+            self.send_header("Content-Length", "0")
+            self.end_headers()
 
         def oauth_return(self, url):
             q = {k: v[-1] for k, v in parse_qs(url.query).items()}
