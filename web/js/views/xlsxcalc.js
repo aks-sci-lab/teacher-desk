@@ -335,7 +335,57 @@ export function evalFormula(raw, rows, depth = 0, allSheets = null) {
     return evalExpr(s.slice(1), rows, depth, allSheets);
 }
 
-export const XLSX_LIMITS = { DEFAULT_ROWS: 20, DEFAULT_COLS: 8, MAX_ROWS: 2000, MAX_COLS: 60 };
+export const XLSX_LIMITS = { DEFAULT_ROWS: 50, DEFAULT_COLS: 16, MAX_ROWS: 2000, MAX_COLS: 60 };
+
+export function rangeBounds(a, b) {
+    return {
+        r1: Math.min(a.r, b.r),
+        c1: Math.min(a.c, b.c),
+        r2: Math.max(a.r, b.r),
+        c2: Math.max(a.c, b.c),
+    };
+}
+
+export function rangeRefText(a, b) {
+    const { r1, c1, r2, c2 } = rangeBounds(a, b);
+    const start = `${colLetter(c1)}${r1 + 1}`;
+    return (r1 === r2 && c1 === c2) ? start : `${start}:${colLetter(c2)}${r2 + 1}`;
+}
+
+export function rangeStats(sh, bounds, displayFn) {
+    const { r1, c1, r2, c2 } = bounds;
+    const total = (r2 - r1 + 1) * (c2 - c1 + 1);
+    if (total <= 1) return '';
+    let nonEmpty = 0, numCount = 0, sum = 0;
+    for (let r = r1; r <= r2; r++) {
+        for (let c = c1; c <= c2; c++) {
+            const v = String(displayFn(sh, r, c) ?? '').trim();
+            if (!v) continue;
+            nonEmpty++;
+            const n = Number(v.replace(/,/g, ''));
+            if (Number.isFinite(n)) { numCount++; sum += n; }
+        }
+    }
+    const parts = [`${total}칸`];
+    if (nonEmpty) parts.push(`값 ${nonEmpty}`);
+    if (numCount) {
+        const avg = Math.round((sum / numCount) * 100) / 100;
+        const sumFmt = Math.round(sum * 1e6) / 1e6;
+        parts.push(`합계 ${sumFmt.toLocaleString('ko-KR')}`, `평균 ${avg.toLocaleString('ko-KR')}`);
+    }
+    return parts.join(' · ');
+}
+
+export function rangeToTsv(sh, bounds, displayFn) {
+    const { r1, c1, r2, c2 } = bounds;
+    const lines = [];
+    for (let r = r1; r <= r2; r++) {
+        const cols = [];
+        for (let c = c1; c <= c2; c++) cols.push(String(displayFn(sh, r, c) ?? ''));
+        lines.push(cols.join('\t'));
+    }
+    return lines.join('\n');
+}
 
 export function isNumericText(s) {
     return /^-?\d+(?:\.\d+)?$/.test(String(s ?? '').trim());
@@ -344,8 +394,8 @@ export function isNumericText(s) {
 export function normalizeSheet(sh, idx) {
     const { DEFAULT_ROWS, DEFAULT_COLS, MAX_ROWS, MAX_COLS } = XLSX_LIMITS;
     const rawRows = Array.isArray(sh.rows) && sh.rows.length ? sh.rows : [['']];
-    const extraR = sh.part ? 10 : 0;
-    const extraC = sh.part ? 5 : 0;
+    const extraR = sh.part ? 15 : 0;
+    const extraC = sh.part ? 6 : 0;
     const nrows = Math.min(MAX_ROWS, Math.max(DEFAULT_ROWS, rawRows.length + extraR));
     let maxC = DEFAULT_COLS;
     for (const r of rawRows) if (Array.isArray(r) && r.length + extraC > maxC) maxC = r.length + extraC;
