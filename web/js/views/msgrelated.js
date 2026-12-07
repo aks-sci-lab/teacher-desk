@@ -1,5 +1,6 @@
 // 🔗 쪽지 창 '관련 자료' 줄 (선생님 2026-12-07 "관련 문서나 파일이 나오게")
 // - 쪽지 낱말로 업무 폴더에서 고른 파일 2~3개 (서버 desk/memorelated.py: 올해 먼저, 학생 개인 자료·오래된 문서 빼고).
+// - 쪽지 글 위에 접힌 한 줄('▸ 🔗 관련 자료 2개 · 파일 이름…'), 누르면 펼침 (선생님 2026-12-08 "펼쳤다 접었다", 글이 길어도 보이게).
 // - 맞는 파일이 없으면 줄 자체를 보이지 않음 ("필요하면 추천, 필요 없으면 추천하지 않음").
 // - 파일 이름을 누르면 떠 있는 문서 창으로 열림. 옆 [📎 답장에 붙이기](답장할 수 있는 쪽지)·[✉ 쪽지로](다른 분께).
 //   끌어서 답장 칸·폴더에 놓아도 됨(보조).
@@ -10,6 +11,8 @@ import { openDocument } from './fileview.js';
 import { makeDeskFileDraggable } from '../filedrag.js';
 import { sendToPopup } from '../sendto.js';
 
+const OPEN_KEY = 'td-mrel-open';   // 펼침/접힘 기억 (처음엔 접힘 — 쪽지 글이 먼저)
+const isOpen = () => { try { return localStorage.getItem(OPEN_KEY) === '1'; } catch { return false; } };
 const cache = new Map();   // 쪽지마다 한 번만 물어봄 (창을 다시 그려도)
 
 async function ask(id) {
@@ -24,9 +27,23 @@ export function relatedRow(it, { onAttach = null, beforeOpen = null } = {}) {
     ask(it.id).then(r => {
         const files = r?.files || [];
         if (!files.length) return;
-        clear(box,
-            el('strong.small', '🔗 관련 자료'),
-            el('div.md-rel-list', files.map(f => fileLine(f, onAttach, beforeOpen))));
+        const list = el('div.md-rel-list', files.map(f => fileLine(f, onAttach, beforeOpen)));
+        const head = el('button.md-rel-head', { type: 'button', 'aria-expanded': 'false',
+            title: '누르면 펼치고, 한 번 더 누르면 접어요 (고른 것은 기억해요)' });
+        const draw = open => {
+            box.classList.toggle('open', open);
+            list.hidden = !open;
+            head.setAttribute('aria-expanded', String(open));
+            clear(head, el('span.md-rel-arrow', open ? '▾' : '▸'), ' 🔗 관련 자료 ', el('b', `${files.length}개`),
+                open ? null : el('span.muted.small.md-rel-peek', ` · ${files.map(f => f.name).join(', ')}`));
+        };
+        head.addEventListener('click', () => {
+            const open = list.hidden;
+            try { localStorage.setItem(OPEN_KEY, open ? '1' : '0'); } catch { /* 기억 못 해도 이번엔 그대로 */ }
+            draw(open);
+        });
+        draw(isOpen());
+        clear(box, head, list);
         box.hidden = false;
     });
     return box;
