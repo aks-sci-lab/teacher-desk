@@ -2,6 +2,7 @@
 // 확장 프로그램이 보낸 나이스(또는 가짜 연습 화면)의 입력 칸 구조(값 없음)에 값을 정해
 // [🧪 연습 (위치만 확인)](값 안 바꿈) 또는 [나이스에 채우기]를 실행. 저장·제출 단추는 절대 누르지 않음.
 import { api } from '../api.js';
+import { helperPage } from '../desk-link.js';
 import { el, clear, guarded, toast, askConfirm } from '../ui.js';
 import { registerView, openTab } from '../shell.js';
 
@@ -54,7 +55,7 @@ function renderNeis(pane, tab) {
                 el('h1', { style: 'margin: 0' }, '나이스 입력'),
                 el('button.btn.primary', {
                     type: 'button',
-                    onclick: () => window.open('/neis-practice.html', '_blank'),
+                    onclick: () => window.open(helperPage('/neis-practice.html'), '_blank'),   // 확장 프로그램은 이 PC 주소의 연습 화면만 읽음(웹 화면이어도)
                 }, '🧪 가짜 나이스 연습 화면 열기')),
             el('p.sub', '시험 단계 · 먼저 가짜 연습 화면이나 [🧪 연습 (위치만 확인)]으로 안전하게 확인한 뒤 사용하세요. 저장·제출 단추는 절대 누르지 않으니 나이스에서 확인하고 직접 저장하세요.'),
             el('section.card', { style: 'padding: 12px 16px; margin-bottom: 12px' },

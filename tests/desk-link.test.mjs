@@ -1,7 +1,7 @@
 // 웹 게시 H2: 화면이 PC 도우미와 이어지는 규칙 (web/js/desk-link.js)
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { isWebMeta, validPort, takeLink, pairUrl, IS_WEB, BASE } from '../web/js/desk-link.js';
+import { isWebMeta, validPort, takeLink, pairUrl, builtVersion, compareVersion, IS_WEB, BASE, BUILD } from '../web/js/desk-link.js';
 
 test('도우미가 준 화면이면 토큰이 박혀 있고, 웹 주소에서 받은 그대로면 자리표', () => {
     assert.equal(isWebMeta('__DESK_TOKEN__'), true);
@@ -37,4 +37,20 @@ test('토큰 다시 받기 주소: 도우미의 /open, 돌아올 경로는 안�
     for (const bad of ['//evil.example/', 'https://evil.example', '/a b', '', null]) {
         assert.equal(pairUrl(base, bad), 'http://127.0.0.1:8770/open?next=%2F', String(bad));
     }
+});
+
+test('웹 게시 H3: 판별 화면 주소(/v/판/)에서 판 번호 읽기', () => {
+    assert.equal(builtVersion('/v/0.6.190/'), '0.6.190');
+    assert.equal(builtVersion('/v/0.6.190/index.html'), '0.6.190');
+    assert.equal(builtVersion('/v/0.6.190'), '0.6.190');
+    for (const bad of ['/', '/index.html', '/v/', '/v/x/', '/vv/0.6.1/', '/a/v/0.6.1/', '']) assert.equal(builtVersion(bad), null, bad);
+    assert.equal(BUILD, null);   // PC 화면(시험)은 판 주소가 아님
+});
+
+test('판 번호는 숫자로 비교 (0.6.190 > 0.6.99)', () => {
+    assert.equal(compareVersion('0.6.190', '0.6.99'), 1);
+    assert.equal(compareVersion('0.6.99', '0.6.190'), -1);
+    assert.equal(compareVersion('0.6.190', '0.6.190'), 0);
+    assert.equal(compareVersion('0.7.0', '0.6.999'), 1);
+    assert.equal(compareVersion('0.6', '0.6.0'), 0);
 });

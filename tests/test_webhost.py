@@ -109,7 +109,7 @@ class WebOriginTests(unittest.TestCase):
         self.assertEqual(st, 200)
         self.assertEqual(h.get("access-control-allow-origin"), WEB)
         self.assertEqual(body, {"app": "teacher-desk", "version": VERSION, "api": webhost.API_LEVEL,
-                                "port": self.port, "web": WEB})
+                                "port": self.port, "web": WEB, "path": f"/v/{VERSION}/"})
         self.assertEqual(self.req("GET", "/api/hello", origin="https://evil.example", token=False)[0], 403)
         self.assertEqual(self.req("POST", "/api/hello", origin=WEB, token=False, body={})[0], 401)  # 인사는 읽기만
 
@@ -118,25 +118,37 @@ class WebOriginTests(unittest.TestCase):
         self.assertEqual(st, 303)
         loc = urlparse(h["location"])
         self.assertEqual(f"{loc.scheme}://{loc.netloc}", WEB)
-        self.assertEqual(loc.path, "/")
+        self.assertEqual(loc.path, f"/v/{VERSION}/")                     # H3: 늘 이 도우미와 같은 판 화면으로
         self.assertEqual(loc.query, "")                                   # 토큰은 '#' 뒤에만 (웹 서버로 안 감)
         frag = parse_qs(loc.fragment)
         self.assertEqual(frag["desk-token"], [self.app.token])
         self.assertEqual(frag["desk-port"], [str(self.port)])
         self.assertEqual(h.get("cache-control"), "no-store")
         self.assertEqual(h.get("referrer-policy"), "no-referrer")
-        # 돌아갈 경로는 공식 주소 안에서만
-        st, h, _ = self.req("GET", "/open?next=/v/0.6.190/", token=False)
-        self.assertTrue(h["location"].startswith(WEB + "/v/0.6.190/#"))
+        # 돌아갈 경로는 공식 주소 안에서만, 다른 판 화면에서 왔어도 이 도우미의 판으로
+        here = f"{WEB}/v/{VERSION}"
+        st, h, _ = self.req("GET", "/open?next=/v/0.6.1/", token=False)
+        self.assertTrue(h["location"].startswith(here + "/#"))
+        st, h, _ = self.req("GET", "/open?next=/v/0.6.1/neis-practice.html", token=False)
+        self.assertTrue(h["location"].startswith(here + "/neis-practice.html#"))
+        st, h, _ = self.req("GET", "/open?next=/v/0.6.1", token=False)
+        self.assertTrue(h["location"].startswith(here + "/#"))
         for bad in ("//evil.example/", "https://evil.example/", "@evil.example", "/../x", "/a b", "javascript:alert(1)"):
             st, h, _ = self.req("GET", "/open?next=" + bad.replace(" ", "%20"), token=False)
-            self.assertTrue(h["location"].startswith(WEB + "/#"), bad)
+            self.assertTrue(h["location"].startswith(here + "/#"), bad)
         # 다른 사이트가 자료로 부르거나 주소를 속이면 거절
         self.assertEqual(self.req("GET", "/open", origin="https://evil.example", token=False)[0], 403)
         self.assertEqual(self.req("GET", "/open", host="evil.example", token=False)[0], 403)
 
 
 class WebhostUnitTests(unittest.TestCase):
+    def test_hosted_path_is_always_this_version(self):
+        self.assertEqual(webhost.hosted_path(), f"/v/{VERSION}/")
+        self.assertEqual(webhost.hosted_path("/v/9.9.9/index.html"), f"/v/{VERSION}/index.html")
+        self.assertEqual(webhost.hosted_path("/index.html"), f"/v/{VERSION}/index.html")
+        self.assertEqual(webhost.hosted_path("/v/x/"), f"/v/{VERSION}/v/x/")       # 판 번호 모양이 아니면 떼지 않음
+        self.assertEqual(webhost.hosted_path(".."), f"/v/{VERSION}/")
+
     def test_origin_is_fixed_https_and_unique(self):
         self.assertTrue(WEB.startswith("https://"))
         self.assertTrue(WEB.endswith(".web.app"))                           # 다른 페이지와 같이 쓰지 않는 전용 주소

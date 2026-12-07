@@ -42,7 +42,7 @@ class UiCssTests(unittest.TestCase):
 
     def test_brief_three_columns(self):   # 0.6.113 선생님 "브리핑 정보가 파편화되어 있어" → 안A 세 칸
         brief = (WEB / "css" / "brief.css").read_text(encoding="utf-8")
-        self.assertIn('href="/css/brief.css"', (WEB / "index.html").read_text(encoding="utf-8"))
+        self.assertIn('href="css/brief.css"', (WEB / "index.html").read_text(encoding="utf-8"))
         self.assertRegex(brief, r"\.brief3 \{ display: grid; grid-template-columns: minmax\(0, [\d.]+fr\) minmax\(0, [\d.]+fr\) minmax\(0, [\d.]+fr\)")
         self.assertRegex(brief, r"@media \(max-width: 1100px\) \{ \.brief3 \{ grid-template-columns: minmax\(0, 1fr\)")   # 좁으면 한 칸씩
         self.assertIn(".today-card", brief)   # 오늘 칸을 가장 눈에 띄게

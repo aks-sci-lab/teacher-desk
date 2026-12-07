@@ -70,7 +70,7 @@ def small_font_lines(path):
 class TokensFileTests(unittest.TestCase):
     def test_tokens_loaded_first(self):
         html = (WEB / "index.html").read_text(encoding="utf-8")
-        links = re.findall(r'<link rel="stylesheet" href="/css/([^"]+)"', html)
+        links = re.findall(r'<link rel="stylesheet" href="css/([^"]+)"', html)
         self.assertEqual(links[0], "tokens.css", "기준값 파일을 가장 먼저 불러와야 함")
         on_disk = {p.name for p in CSS_DIR.glob("*.css")}
         self.assertEqual(set(links), on_disk, "web/css 의 CSS 파일은 모두 index.html 에서 불러옴")
