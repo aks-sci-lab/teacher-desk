@@ -130,7 +130,7 @@ class FolderSearchTests(unittest.TestCase):
 
 
 class OldDocTests(FolderSearchTests):
-    """0.6.178 2년 넘은 '오래된 문서'는 업무 비서·추천·AI 요약이 참고하지 않고, 이름 찾기에만 맨 뒤에 흐리게."""
+    """0.6.182 2년 넘은 '오래된 문서'는 업무 비서·추천·AI 요약이 참고하지 않고, 이름 찾기에만 맨 뒤에 흐리게."""
 
     def test_is_old(self):
         self.assertTrue(foldersearch.is_old("a.txt", 2024, 2026))

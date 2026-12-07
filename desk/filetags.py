@@ -669,7 +669,7 @@ def _related_files(db, path, year, shown, limit):
     floor = max(MIN_RELATED_SCORE, min(top_score * 0.25, 3.0))
     kept = [p for p in kept if score[p] >= floor]
     kept.sort(key=lambda p: (-score[p], p))
-    from . import foldersearch   # 0.6.178 비슷한 파일 추천에 2년 넘은 오래된 문서는 넣지 않음
+    from . import foldersearch   # 0.6.182 비슷한 파일 추천에 2년 넘은 오래된 문서는 넣지 않음
     old = foldersearch.old_set(db, kept[:limit * 4])
     picked = [p for p in kept[:limit * 4] if p not in old][:limit * 2]
 
@@ -850,7 +850,7 @@ def find(db, question, today_year=None):
             else:
                 s *= 0.5   # pdf 등은 서식으로 쓰기 어려움
         out.append((s, r["mtime"] or 0, r))
-    # 0.6.178 오래된 문서(2년 넘음)는 이름 찾기에만 맨 뒤에 흐리게
+    # 0.6.182 오래된 문서(2년 넘음)는 이름 찾기에만 맨 뒤에 흐리게
     from . import foldersearch
     years = foldersearch.years_of(db, [r["path"] for _, _, r in out])
     old = foldersearch.old_set(db, list(years), this_year, years)

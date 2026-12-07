@@ -379,7 +379,7 @@ def index_folder(db, folder, summarize=None, progress=None, stop=None, resummari
         skip_old = False
         if summarize and text.strip() and not error:
             from . import foldersearch
-            skip_old = foldersearch.is_old_file(rel, stat.st_mtime, text)   # 0.6.178 오래된 문서는 AI 요약 안 함 (사용량 아낌)
+            skip_old = foldersearch.is_old_file(rel, stat.st_mtime, text)   # 0.6.182 오래된 문서는 AI 요약 안 함 (사용량 아낌)
             if skip_old:
                 st["old_skipped"] = st.get("old_skipped", 0) + 1
         if summarize and text.strip() and not error and not skip_old:
@@ -669,7 +669,7 @@ def _drop_later(box):
 
 def search(db, task, limit=8, detail=False, skip_old=True, this_year=None, stats=None):
     """작업 내용과 관계있는 파일 (점수 높은 순). detail=True 면 분류·서식 추천도 함께 (0.6.35).
-    0.6.178 skip_old: 2년 넘은 '오래된 문서'(foldersearch.is_old)는 빼고, 뺀 수는 stats["old"] 에.
+    0.6.182 skip_old: 2년 넘은 '오래된 문서'(foldersearch.is_old)는 빼고, 뺀 수는 stats["old"] 에.
     0.6.99: 점수 계산은 예전(BM25, 두 글자 조각)과 같고, 파일마다 조각 표를 만드는 대신
     메모리에 둔 norm 글에서 물어본 조각만 셈 (판 번호가 바뀌면 바뀐 파일만 다시 읽음)."""
     ensure_schema(db)
