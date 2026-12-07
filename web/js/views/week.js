@@ -1,7 +1,7 @@
 // 🗓 주간 계획: 월~금 다섯 칸에 일정·마감·꼭 할 일·학사일정, 날짜 없는 꼭 할 일은 '이번 주 안에'
 // 학사일정 줄을 누르면 고칠 수 있고, 고친 것은 기록에 남음 (0.6.18)
 import { api } from '../api.js';
-import { el, clear, guarded, todayIso, planDay, thisWeekLabel, addDays, parseIso, dayLabel, ddayInfo, catBadge, CAT_VARS } from '../ui.js';
+import { el, clear, guarded, todayIso, planDay, thisWeekLabel, addDays, parseIso, dayLabel, ddayInfo, catBadge, CAT_VARS, whenLabel } from '../ui.js';
 import { registerView, openTab, findTab, on, openPopup } from '../shell.js';
 import { openItem } from './inbox.js';
 import { openEventForm } from './calendar.js';
@@ -75,7 +75,7 @@ export function openSchoolEdits() {
                 clear(box, rows.length ? el('table.tbl',
                     el('thead', el('tr', el('th', '언제'), el('th', '무엇을'), el('th', '고치기 전'), el('th', '고친 뒤'), el('th', '이유'))),
                     el('tbody', rows.map(r => el('tr',
-                        el('td.small', r.at.slice(0, 16)), el('td', ACTION[r.action] || r.action),
+                        el('td.small', whenLabel(r.at)), el('td', ACTION[r.action] || r.action),
                         el('td.small', evText(r.before)), el('td.small', r.after ? evText(r.after) : '— (지움)'),
                         el('td.small', r.note || ''))))) : el('div.empty', '아직 고친 학사일정이 없습니다.'));
             })();

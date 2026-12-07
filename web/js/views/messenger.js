@@ -7,7 +7,7 @@
 // [💬 쪽지 | 👥 조직도] 로 바꿔 봄), 쪽지·새 쪽지는 칸 옆 팝업(#mpop: 쪽지·첨부·아래 답장 칸, 선생님 "메시지 클릭하면 팝업으로
 // 해당 메세지 및 첨부파일"). [⤢ 크게 보기]는 예전처럼 3칸·2칸 화면. 같은 화면(root)을 칸과 큰 화면 사이로 옮겨 씀.
 import { api } from '../api.js';
-import { el, clear, toast, guarded, dayLabel, ddayInfo, debounce } from '../ui.js';
+import { el, clear, toast, guarded, dayLabel, ddayInfo, debounce, whenLabel } from '../ui.js';
 import { composer, fileMark, newDraft, PERSON_TYPE, personKey } from './msgcompose.js';
 import { registerView, openTab, on, showView } from '../shell.js';
 import { reportTask } from './inbox.js';
@@ -211,7 +211,7 @@ function memoRow(m) {
             el('strong.mm-who', m.who?.name || (state.box === 'cool' ? '보낸 사람 모름' : '받는 사람 모름')),
             replyDue(m) ? el('span.mm-due', { title: '답장해야 할 쪽지 (그분께 쪽지를 보내면 저절로 풀림, [✓ 끝냄]으로도 풀림)' }, '↩ 답장') : null,
             d ? el(`span.dday${d.cls ? '.' + d.cls : ''}`, d.label) : null,
-            el('span.mm-at', dayLabel(m.received_at.slice(0, 10), false), ' ', m.received_at.slice(11, 16))),
+            el('span.mm-at', whenLabel(m.received_at))),
         el('div.mm-title', m.title),
         el('div.mm-line.muted', (m.ai_line || m.preview || '').replace(/\(첨부 파일:[^)]*\)?/g, '📎')));
 }
@@ -285,7 +285,7 @@ async function renderDetail(box) {
         el('div.mcol-head',
             el('strong', it.who?.name || ''),
             replyDue(m) ? el('span.mm-due', '↩ 답장할 쪽지') : null,
-            el('span.muted.small', it.received_at.slice(0, 16)),
+            el('span.muted.small', whenLabel(it.received_at)),
             popCloseBtn()),
         el('div.md-scroll',
             el('h3.md-title', it.title),

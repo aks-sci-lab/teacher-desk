@@ -1,7 +1,7 @@
 // 일반 질문 전용: 수신함·명단·출결·브리핑 자료를 자동으로 붙이지 않음.
 import { api } from '../api.js';
 import { askBrowser, browserAvailability } from '../browser-ai.js';
-import { el, clear, guarded, toast } from '../ui.js';
+import { el, clear, guarded, toast, askConfirm } from '../ui.js';
 import { registerView, openTab } from '../shell.js';
 import { store, saveSettings } from '../store.js';
 import { modelPicker } from './setfields.js';
@@ -87,7 +87,7 @@ export function openAI() {
             } finally { busy(false); }
         }) }, '선택·API 설정 저장');
         const removeKey = el('button.btn.small.danger', { onclick: guarded(async () => {
-            if (!window.confirm('이 서비스의 저장된 API 키를 지울까요?')) return;
+            if (!(await askConfirm('이 서비스의 저장된 API 키를 지울까요?', { title: 'API 키 지우기', ok: '지우기', danger: true }))) return;
             busy(true);
             try {
                 await saveSettings({ [`ai_${mode.value}_key`]: '' });

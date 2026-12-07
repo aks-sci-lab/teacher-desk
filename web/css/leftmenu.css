@@ -87,18 +87,22 @@
 #lm-msg #mdock-rail:hover .dock-rail-tab { background: var(--surface-2); color: var(--ink); }
 #lm-msg #mdock-rail.drop-hint .dock-rail-tab, #lm-msg #mdock-rail.drop-active .dock-rail-tab { background: var(--accent-soft); outline: 2px dashed var(--accent); outline-offset: -2px; }
 body:has(#mdock.slid) #lm-msg .dock-rail-tab { background: var(--accent-soft); color: var(--accent); font-weight: 700; }
-/* 보낸 사람 책갈피: 이름 앞 두 글자 동그라미, 누르면 그 쪽지만 작은 창으로 */
-#mdock-marks { position: static; display: flex; flex-direction: row; flex-wrap: wrap; gap: var(--sp-1); width: auto; padding: 0 var(--sp-1) var(--sp-1) 36px; }
-#mdock-marks:empty { display: none; }
+/* 보낸 사람 책갈피(msgdock.js): 이름 앞 두 글자 가로 동그라미 3개까지 + 나머지 '+N', 누르면 그 쪽지만 작은 창으로
+   (디자인 F4: 예전 세로 글씨 책갈피는 없앰. 메신저 칸이 펼쳐져 있으면 숨김) */
+#mdock-marks { display: flex; flex-direction: row; flex-wrap: wrap; gap: var(--sp-1); padding: 0 var(--sp-1) var(--sp-1) 36px; }
+#mdock-marks:empty, body:has(#mdock.slid) #mdock-marks { display: none; }
 .mdock-mark {
-    position: relative; writing-mode: horizontal-tb; width: 32px; height: 32px; padding: 0;
+    position: relative; width: 32px; height: 32px; padding: 0;
     display: grid; place-items: center; border: 1.5px solid var(--accent); border-radius: var(--r-pill);
     background: var(--surface); color: var(--accent); font: inherit; font-size: var(--t-sm); font-weight: 800; letter-spacing: -0.04em;
-    cursor: pointer; box-shadow: none; transition: background .12s;
+    cursor: pointer; transition: background .12s;
 }
-.mdock-mark:hover, .mdock-mark:focus-visible { background: var(--accent); color: var(--accent-ink); transform: none; outline: none; }
-.mdock-mark-n { position: absolute; top: -5px; right: -6px; margin: 0; min-width: 18px; padding: 0 var(--sp-1); line-height: 18px; }
+.mdock-mark:hover { background: var(--accent); color: var(--accent-ink); }
+.mdock-mark:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.mdock-mark-n { position: absolute; top: -5px; right: -6px; min-width: 18px; padding: 0 var(--sp-1); border-radius: var(--r-pill);
+    background: var(--danger); color: var(--accent-ink); font-size: var(--t-sm); line-height: 18px; text-align: center; }
 .mdock-mark.more { border-color: var(--line-strong); color: var(--muted); font-weight: 700; }
+@media (max-width: 760px) { #mdock-marks { display: none; } }
 
 /* 💬 메신저 칸·쪽지 창·새 쪽지 알림은 메뉴 오른쪽에서 (messenger.css 의 왼쪽 끝 띠 자리 대신) */
 #mdock { left: var(--lm-w); z-index: 41; }

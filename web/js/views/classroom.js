@@ -2,7 +2,7 @@
 // 자료는 이 PC 의 desk.db 에만 (검색·AI·텔레그램에 쓰지 않음). 학생은 학생 명단의 번호로 연결.
 import { api } from '../api.js';
 import { icon } from '../icons.js';
-import { el, clear, guarded, toast, longDate, todayIso } from '../ui.js';
+import { el, clear, guarded, toast, longDate, todayIso, askConfirm, whenLabel } from '../ui.js';
 import { registerView, openTab, refreshSide, findTab, on, emit, showView } from '../shell.js';
 import { store } from '../store.js';
 import { renderVotes, renderVoteSide } from './classvote.js';
@@ -345,14 +345,14 @@ function renderSeatSide(body) {
     body.append(el('ul.list', seatHistory.map(h => el('li', { title: '누르면 이 배치를 불러옵니다 (지금 배치는 기록에 남김)',
         onclick: guarded(async () => {
             const r = await api.get(`/api/class/seats/history/${h.id}`);
-            if (!confirm(`${h.created_at.slice(0, 16)} 기록을 불러올까요? 지금 배치는 기록에 남습니다.`)) return;
+            if (!(await askConfirm(`${whenLabel(h.created_at)} 기록을 불러올까요? 지금 배치는 기록에 남습니다.`, { title: '자리 기록 불러오기', ok: '불러오기' }))) return;
             await saveSeats({ ...r.data, view: seatState?.view || r.data.view }, { record: '불러오기 전' });
             toast('기록을 불러왔습니다');
         }) },
-        el('span.ttl', h.label || '기록'), el('span.meta', h.created_at.slice(0, 16),
+        el('span.ttl', h.label || '기록'), el('span.meta', whenLabel(h.created_at),
             el('button.icon-btn', { title: '이 기록 지우기', onclick: guarded(async e => {
                 e.stopPropagation();
-                if (!confirm('이 기록을 지울까요?')) return;
+                if (!(await askConfirm('이 기록을 지울까요?', { title: '자리 기록 지우기', ok: '지우기', danger: true }))) return;
                 await api.del(`/api/class/seats/history/${h.id}`);
                 seatHistory = seatHistory.filter(x => x.id !== h.id);
                 refreshSide();
@@ -425,7 +425,7 @@ function renderRot(body, kind) {
                 el('span.muted', `${cfg.period === 'month' ? '매월' : '매주'} 돌림 · 이번 기간 ${r.label}`),
                 el('span.spacer'),
                 el('button.btn', { disabled: !cfg.items.length, title: `이번 기간을 다시 무작위로 (같은 ${word} 연속은 피함)`, onclick: guarded(async () => {
-                    if (r.current && !confirm(`이번 기간(${r.label}) 배정을 새로 섞을까요?`)) return;
+                    if (r.current && !(await askConfirm(`이번 기간(${r.label}) 배정을 새로 섞을까요?`, { title: '배정 새로 섞기', ok: '새로 섞기' }))) return;
                     rotCache[kind] = await api.post(`/api/class/rot/${kind}/shuffle`, {});
                     findTab('classroom')?.rerender();
                 }) }, icon('shuffle'), '다시 섞기'),
@@ -538,7 +538,7 @@ function renderGroups(pane) {
             findTab('classroom')?.rerender();
         });
         const make = guarded(async () => {
-            if (g.groups.length && !confirm('새로 나눌까요? 지금 모둠은 기록으로 남아 다음에 덜 겹치게 하는 데 씁니다.')) return;
+            if (g.groups.length && !(await askConfirm('새로 나눌까요? 지금 모둠은 기록으로 남아 다음에 덜 겹치게 하는 데 씁니다.', { title: '모둠 새로 나누기', ok: '새로 나누기' }))) return;
             const r = await api.post('/api/class/groups/make', cfgOf());
             groupProblems = r.problems || [];
             groupState = r;
@@ -558,7 +558,7 @@ function renderGroups(pane) {
         const t = classTitle();
         clear(body,
             el('div.cl-head', el('h1', '모둠'),
-                el('span.muted', g.at ? `${g.at.slice(0, 16)} 나눔 · 학생을 끌어서 다른 모둠으로 옮길 수 있습니다` : '아직 나누지 않았습니다'),
+                el('span.muted', g.at ? `${whenLabel(g.at)} 나눔 · 학생을 끌어서 다른 모둠으로 옮길 수 있습니다` : '아직 나누지 않았습니다'),
                 el('span.spacer'),
                 el('button.btn.primary', { onclick: make }, icon('shuffle'), '모둠 나누기'),
                 el('button.btn', { disabled: !g.groups.length, onclick: () => printNode(el('div', el('h1', `${t} 모둠`),
