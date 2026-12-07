@@ -21,6 +21,7 @@ import { fileIcon } from '../fileicon.js';
 import { folderDropZone } from '../attachdrag.js';
 import { makeDeskFileDraggable } from '../filedrag.js';
 import { openWin, sendFiles } from '../docwin.js';
+import { sendToPopup } from '../sendto.js';
 import { isPicked, togglePick, addPicks, onPicks, filesToCarry } from '../picks.js';
 
 let poll = null;
@@ -309,6 +310,10 @@ export function openFiles(opts = {}) {
                         el('div.fl2-quick',
                             el('button.btn.small.primary', { type: 'button', title: isEditable(f.path) ? '편집기 창으로 열기' : '앱 안에서 보기',
                                 ondblclick: e => e.stopPropagation(), onclick: openInApp(f) }, isEditable(f.path) ? '✎ 열기' : '열기'),
+                            // 0.6.181 선생님 "좀 더 간소화시켜": 끌어 놓지 않아도 단추 한 번으로 쪽지에 붙이기
+                            el('button.btn.small', { type: 'button', title: '이 파일을 붙여 💬 메신저 새 쪽지 쓰기',
+                                ondblclick: e => e.stopPropagation(),
+                                onclick: e => { e.stopPropagation(); sendToPopup(e.currentTarget, [{ path: f.path, name: f.name, ext: f.ext }]); } }, '✉ 쪽지로'),
                             isRecent && el('button.icon-btn.fl-drop', { type: 'button', title: '열어본 목록에서 빼기 (파일은 그대로)', 'aria-label': '목록에서 빼기',
                                 ondblclick: e => e.stopPropagation(), onclick: dropRecent(f.path) }, '✕'))),
                     sum ? el('div.fl2-sum', sum) : el('div.fl2-sum.muted', fallback));
@@ -470,7 +475,7 @@ export function openFiles(opts = {}) {
                     el('aside.fx-exp-side', treeBox, statusBox),
                     folderDropZone(el('section.fx-exp-main',   // 지금 보는 폴더에 쪽지 첨부 놓기 (0.6.145)
                         el('div.fx-top', crumb, tidyBtn, viewSeg, search),
-                        el('p.small.muted.fx-exp-hint', '누르면 옆에 요약 · 아이콘을 누르면 체크 ✓ (끌어서 💬 메신저에 놓으면 쪽지) · [열기]는 떠 있는 문서 창 · 두 번 누르면 원래 프로그램 · 쪽지 첨부를 폴더에 놓으면 저장'),
+                        el('p.small.muted.fx-exp-hint', '누르면 옆에 요약 · [열기]는 떠 있는 문서 창 · [✉ 쪽지로]는 그 파일을 붙여 새 쪽지 · 아이콘을 누르면 체크 ✓ · 두 번 누르면 원래 프로그램'),
                         listBox), () => folder, () => guarded(loadFiles)()));
                 closeExplorer = () => exp?.destroy();
                 exp = openWin({
