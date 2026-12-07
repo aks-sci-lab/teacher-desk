@@ -311,13 +311,20 @@ export async function pickForm(anchor, { onPick, title } = {}) {
     setTimeout(() => { document.addEventListener('mousedown', outside, true); document.addEventListener('keydown', esc, true); }, 0);
 }
 
-// 내 PC 에서 파일 고르기 (저장은 만든 문서로)
+// 내 PC 에서 파일 고르기 (저장은 만든 문서로, 한글·엑셀 모두 지원)
 export function pickLocal() {
-    const input = el('input', { type: 'file', accept: '.hwp,.hwpx', hidden: true });
+    const input = el('input', { type: 'file', accept: '.hwp,.hwpx,.xlsx', hidden: true });
     input.onchange = async () => {
         const f = input.files[0];
         input.remove();
-        if (f) openHwpEditor({ name: f.name, bytes: new Uint8Array(await f.arrayBuffer()) });
+        if (!f) return;
+        const bytes = new Uint8Array(await f.arrayBuffer());
+        if (/\.xlsx$/i.test(f.name)) {
+            const { openXlsxEditor } = await import('./xlsxedit.js');
+            openXlsxEditor({ name: f.name, bytes });
+            return;
+        }
+        openHwpEditor({ name: f.name, bytes });
     };
     document.body.append(input);
     input.click();
@@ -521,11 +528,24 @@ class Editor {
         this.desk.addEventListener('contextmenu', e => MN.contextMenu(this, e));
         MN.bindPictureDrop(this);
         this.dropZone = bindDropZone(this.pane, {
-            accept: '.hwp,.hwpx', acceptDesk: true,
+            accept: '.hwp,.hwpx,.xlsx', acceptDesk: true,
             onOsFiles: guarded(async ([file]) => {
-                openHwpEditor({ name: file.name, bytes: new Uint8Array(await file.arrayBuffer()) });
+                const bytes = new Uint8Array(await file.arrayBuffer());
+                if (/\.xlsx$/i.test(file.name)) {
+                    const { openXlsxEditor } = await import('./xlsxedit.js');
+                    openXlsxEditor({ name: file.name, bytes });
+                    return;
+                }
+                openHwpEditor({ name: file.name, bytes });
             }),
-            onDeskFile: f => openHwpEditor({ path: f.path, name: f.name }),
+            onDeskFile: guarded(async f => {
+                if (/\.xlsx$/i.test(f.name || f.path || '')) {
+                    const { openXlsxEditor } = await import('./xlsxedit.js');
+                    openXlsxEditor({ path: f.path, name: f.name });
+                    return;
+                }
+                openHwpEditor({ path: f.path, name: f.name });
+            }),
             onReject: msg => toast(msg, 'error'),
         });
         this.setupIme();
