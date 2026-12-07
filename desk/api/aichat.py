@@ -1,7 +1,7 @@
 """서버 API: AI 채팅창 넘겨주기 (0.6.156, Claude 프로젝트처럼 3단계) — 동작은 desk/chatrelay.py.
 0.6.171 AI 답을 열린 한글 문서 칸에 바로 넣기(/api/ai/docput) — 동작은 desk/docput.py, 화면은 web/js/aidock-docput.js.
 
-화면은 web/js/aidock-relay.js (받은 쪽 줄, [↗ ○○ 대화에서 이어 가기]). 말풍선 끌어 보내기는 0.6.174 에서 뺌.
+화면은 web/js/aidock-relay.js (받은 쪽 줄, [↗ ○○ 대화에서 이어 가기]). 말풍선 끌어 보내기는 0.6.177 에서 뺌.
 desk/server.py 맨 아래에서 불러 길(@api)을 등록합니다.
 """
 
