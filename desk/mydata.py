@@ -62,6 +62,7 @@ def summary(db, config):
         ("만든 문서·받은 파일", ["documents", "hwpedit_versions", "attachments", "received", "uploads"]),
         ("사용 기록(로그)", ["logs"]),
         ("되돌리기용 백업", ["backups", "cloud-backups"]),
+        ("교육과정 백업", ["curriculum-backups"]),
     ]
     used, rows = set(), []
     for label, names in groups:

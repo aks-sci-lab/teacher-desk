@@ -36,6 +36,8 @@ NAMES = {
         "POPUP_FLAG": "desk_curriculum_oauth_popup",
     },
     "class-sections-view.js": {"CLASS_SECTIONS_MANUAL_KEY": "class-sections-manual-open"},
+    # C1 PC 자동 백업: 원본 보관소는 앱과 같은 이름(새로 만들지 않음), 되살리기 물음은 탭마다 한 번(sessionStorage)
+    "desk-backup.js": {"ARCHIVE_DB": "curriculum-original-workbooks", "ASKED_KEY": "desk-curriculum-restore-asked"},
     "workspace-header.js": {"PREFERENCE_KEY": "curriculum-workspace-header-collapsed"},
     "test-bot.js": {"OPTIONS_KEY": "curriculum-test-bot-options-v1"},
     "test-bot-core.js": {
@@ -49,11 +51,13 @@ IDB_OPEN = {
     "workspace-store.js": ["WORKSPACE_DB_NAME, 1"],
     "workspace-file.js": ["WORKSPACE_FILE_DB, 1"],
     "curriculum-workbook.js": ['"curriculum-original-workbooks",1'],
+    "desk-backup.js": ["ARCHIVE_DB, 1"],
 }
 IDB_STORES = {
     "workspace-store.js": {"meta", "blobs"},
     "workspace-file.js": {"handles"},
     "curriculum-workbook.js": {"archives"},
+    "desk-backup.js": {"archives"},
 }
 
 CONST_RE = re.compile(r"\b(?:const|var|let)\s+([A-Z][A-Z0-9_]*(?:KEY|DB|DB_NAME|FLAG))\s*=\s*[\"'`]([^\"'`]+)[\"'`]")
@@ -90,7 +94,7 @@ class CurriculumNamesTest(unittest.TestCase):
         for name, stores in IDB_STORES.items():
             self.assertEqual(set(re.findall(r"createObjectStore\(\"([^\"]+)\"\)", read(name))), stores, name)
         all_js = "".join(p.read_text(encoding="utf-8") for p in APP.glob("*.js"))
-        self.assertEqual(len(re.findall(r"indexedDB\.open\(", all_js)), 3, "새 IndexedDB 가 생기면 이 목록에도")
+        self.assertEqual(len(re.findall(r"indexedDB\.open\(", all_js)), 4, "새 IndexedDB 가 생기면 이 목록에도")
 
     def test_backup_restore_reads_backup_version_number(self):
         """판 번호(APP_VERSION)는 화면·기록용, 되살리기는 backupVersion 숫자만 본다 → 예전 백업도 그대로 됨."""
@@ -105,7 +109,8 @@ class CurriculumNamesTest(unittest.TestCase):
         server = (ROOT / "desk" / "server.py").read_text(encoding="utf-8")
         self.assertIn('if path in ("/curriculum", "/curriculum/"):\n                path = "/curriculum/index.html"', server)
         view = (ROOT / "web" / "js" / "views" / "curriculum.js").read_text(encoding="utf-8")
-        self.assertIn("src: '/curriculum/index.html'", view, "데스크 화면 안 칸은 같은 주소")
+        self.assertIn("const curUrl = (restore = '') => `/curriculum/index.html", view, "데스크 화면 안 칸은 같은 주소")
+        self.assertIn("src: curUrl(restore)", view)
         self.assertIn("helperPage('/curriculum/index.html')", view, "웹 화면에서는 127.0.0.1 따로 창")
         link = (ROOT / "web" / "js" / "desk-link.js").read_text(encoding="utf-8")
         self.assertIn("export const helperPage = (path = '/') => `http://127.0.0.1:${PORT}${path}`;", link)
