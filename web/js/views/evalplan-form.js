@@ -1,5 +1,5 @@
 // 평가계획서 표 → 학교 양식 채우기 (선생님 2026-12-08 "평가 계획서 작성도 문서작성 기능을 호출하는건 어때")
-// - 계획서 카드 [🪄 학교 양식 채우기]: 넣어 둔 작년 계획서·양식(한글)이나 새로 고른 양식을 '올해 이름'의 사본으로
+// - 계획서 카드 [학교 양식으로 내보내기](12-07 시안 이름): 넣어 둔 작년 계획서·양식(한글)이나 새로 고른 양식을 '올해 이름'의 사본으로
 //   오른쪽 떠 있는 문서 창에 열고, 그 탭에 계획서 표 글을 붙인 뒤(memoctx.js) AI 채팅창이 알맞은 칸을 골라 미리보기 카드.
 //   빈칸은 채우고 작년 값이 든 칸은 올해 값으로 바꿈. 넣기는 선생님이 카드에서 보고 누름, 저장은 편집기에서(원본은 그대로).
 // - 새로 만들지 않고 문서 작성 공통 부품을 불러 씀: 칸 나눠 넣기(aidock-docput.js), 탭 자료(memoctx.js).
@@ -50,7 +50,7 @@ function pickForm(e, data) {
     openUploadPick(e?.currentTarget, input, 'eval-plan');
 }
 
-// [🪄 학교 양식 채우기]: 넣어 둔 한글 파일이 있으면 그걸로 할지 묻고, 없으면 양식 고르기
+// [학교 양식으로 내보내기]: 넣어 둔 한글 파일이 있으면 그걸로 할지 묻고, 없으면 양식 고르기
 export async function fillForm(e, data) {
     if (!data.areas.length) { toast('계획서 표에 영역 줄이 있어야 양식을 채울 수 있어요.', 'error'); return; }
     const anchor = e?.currentTarget;
@@ -66,7 +66,7 @@ export async function fillForm(e, data) {
         await openForm(plan.src_name, new Uint8Array(await res.arrayBuffer()), data);
     });
     const m = modal({
-        title: '🪄 학교 양식 채우기', size: 'small',
+        title: '학교 양식으로 내보내기', size: 'small',
         body: el('div.modal-pad.eps',
             el('p.eps-lead', '계획서 표의 영역·비율·시기·방법으로 한글 양식을 채워 결재용 문서를 만들어요. 원본 파일은 바뀌지 않고 올해 이름의 사본이 열려요.'),
             el('div.eps-choice',
