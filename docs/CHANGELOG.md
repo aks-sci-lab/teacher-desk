@@ -409,3 +409,4 @@
 - 2026-12-08: 0.6.208 묶음 머지(#375·#376·#377, 선생님 "모아서 하는 규칙은 알아서 정해"): 알림 묶기·빠른 답, 찾기에서 할 수 있는 일·설정, 뒤로 단추, 첨부 칩→원본 보기 — td-bundle-merge
 - 2026-12-08: 0.6.209 교육과정 C0 — 교육과정 앱을 바깥 저장소와 끊고 데스크가 원본(선생님 "교육과정도 분리하자"): 가져오기 도구 `tools/sync_curriculum.py` 없앰, curriculum-planner 에서 npm 없이 도는 시험 668개(`tests/curriculum/`, CI)·설계 문서와 Supabase SQL(참고용, `docs/curriculum/`)·설명서만 가져옴, 자료 이름 지킴이 시험, 스킬 `td-curriculum`. 앱 화면·주소·저장 이름은 그대로 — Claude Code
 - 2026-12-08: (버전 그대로, 묶음 대기) 디자인 개편 안티그래비티 이관 문서(선생님 "디자인 개편은 안티그래비에게 맡길거야 이관문서 만들어"): `docs/DESIGN-HANDOFF.md`(정해진 디자인·거절한 시안·남은 일 D1~D7·손대지 말 곳·진행 규칙), 그림·가짜 자료 도구 `docs/mockups/design-0.6.207/`, AGENTS·HANDOFF·ANTIGRAVITY·`.agents/rules` 에서 연결 — Claude Code
+- 2026-12-08: (버전 그대로, 묶음 대기) 나이스 자동입력 확장 들이기(선생님 "4세대 나이스 자동입력 & 화면 구조 분석 크롬 확장 프로그램 개발 현황"): 안티그래비티 임시 폴더의 `neis-work-auto` 를 저장소 `neis-work-auto/` 로, 저장·승인요청·마감·제출·삭제 단추 막기 한 곳, 지킴이 시험 `tests/neis-work-auto.test.cjs`, 설치 경로를 앱 폴더로 — Claude Code

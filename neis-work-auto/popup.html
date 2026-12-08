@@ -1,0 +1,346 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>나이스 개인근무상황 자동입력</title>
+  <link rel="stylesheet" href="popup.css" />
+</head>
+<body>
+  <header class="header">
+    <div class="title-row">
+      <h1>나이스 근무상황 자동입력</h1>
+      <span id="statusBadge" class="badge badge-wait">확인 중...</span>
+    </div>
+    <div id="statusMsg" class="status-msg">나이스 개인근무상황관리 탭을 확인하고 있습니다.</div>
+  </header>
+
+  <nav class="tabs">
+    <button class="tab-btn active" data-tab="single">근무(단건)</button>
+    <button class="tab-btn" data-tab="batch">근무(다건)</button>
+    <button class="tab-btn" data-tab="edcoh">편제·개설</button>
+    <button class="tab-btn" data-tab="inspect">화면 분석</button>
+  </nav>
+
+  <!-- 탭 1: 단건 및 프리셋 -->
+  <section id="tab-single" class="tab-panel active">
+    <div class="preset-bar">
+      <div class="preset-header">
+        <span class="label-sm">빠른 프리셋</span>
+        <button id="btnSavePreset" class="btn-link" type="button">+ 현재 입력값 저장</button>
+      </div>
+      <div id="presetList" class="preset-chips"></div>
+    </div>
+
+    <form id="singleForm" class="form-grid">
+      <div class="row-2">
+        <label>
+          <span>근무상황 대분류</span>
+          <select id="lclf">
+            <option value="W01">연가</option>
+            <option value="W02">병가</option>
+            <option value="W03">공가</option>
+            <option value="W04">특별휴가</option>
+            <option value="W05">대체휴무</option>
+            <option value="W08">연수</option>
+            <option value="W99">기타</option>
+          </select>
+        </label>
+        <label>
+          <span>근무상황 소분류</span>
+          <select id="sclf"></select>
+        </label>
+      </div>
+
+      <div class="row-2" id="rowAnnualOptions">
+        <label>
+          <span>연가종류</span>
+          <select id="avAplySc">
+            <option value="1">금년도연가</option>
+            <option value="2">저축연가</option>
+            <option value="3">연가당겨쓰기</option>
+          </select>
+        </label>
+        <label id="avRsnWrap">
+          <span>연가사유 구분</span>
+          <select id="avRsn">
+            <option value="">선택</option>
+            <option value="00">휴업일</option>
+            <option value="01">1호 : 본인 및 배우자 직계존속의 생일</option>
+            <option value="02">2호 : 배우자, 본인 및 배우자 직계존속의 기일</option>
+            <option value="03">3호 : 가족 질병·부상 등 일시적 간호·위로</option>
+            <option value="04">4호 : 병가 소진 후 직무수행 불가·계속 요양</option>
+            <option value="05">5호 : 방통대 출석수업·일반대학원 시험</option>
+            <option value="06">6호 : 본인·배우자 부모의 형제·자매 장례식</option>
+            <option value="07">7호 : 본인·배우자 형제·자매의 배우자 장례식</option>
+            <option value="08">8호 : 본인 자녀의 입영일</option>
+            <option value="09" selected>9호 : 기타 상당한 이유 (학교장 인정)</option>
+          </select>
+        </label>
+      </div>
+
+      <div class="row-2">
+        <label>
+          <span>시작일자</span>
+          <input type="date" id="startDate" required />
+        </label>
+        <label>
+          <span>종료일자</span>
+          <input type="date" id="endDate" required />
+        </label>
+      </div>
+
+      <div class="row-2">
+        <label>
+          <span>시작 시각</span>
+          <div class="time-pair">
+            <select id="startHour"></select>
+            <span>:</span>
+            <select id="startMin"></select>
+          </div>
+        </label>
+        <label>
+          <span>종료 시각</span>
+          <div class="time-pair">
+            <select id="endHour"></select>
+            <span>:</span>
+            <select id="endMin"></select>
+          </div>
+        </label>
+      </div>
+
+      <div class="repeat-box">
+        <div class="repeat-row">
+          <label class="chk-inline">
+            <input type="checkbox" id="dailyRepeat" />
+            <span>일반복</span>
+          </label>
+          <label class="chk-inline">
+            <input type="checkbox" id="weeklyRepeat" />
+            <span>요일반복</span>
+          </label>
+        </div>
+        <div id="weekdayRow" class="weekday-row" style="display: none;">
+          <label class="chk-inline"><input type="checkbox" name="repeatDay" value="Mon" /><span>월</span></label>
+          <label class="chk-inline"><input type="checkbox" name="repeatDay" value="Tue" /><span>화</span></label>
+          <label class="chk-inline"><input type="checkbox" name="repeatDay" value="Wed" /><span>수</span></label>
+          <label class="chk-inline"><input type="checkbox" name="repeatDay" value="Thu" /><span>목</span></label>
+          <label class="chk-inline"><input type="checkbox" name="repeatDay" value="Fri" /><span>금</span></label>
+          <label class="chk-inline"><input type="checkbox" name="repeatDay" value="Sat" /><span>토</span></label>
+          <label class="chk-inline"><input type="checkbox" name="repeatDay" value="Sun" /><span>일</span></label>
+        </div>
+      </div>
+
+      <label>
+        <span>사유 또는 용무</span>
+        <input type="text" id="reason" placeholder="예: 개인 용무 / 병원 진료" />
+      </label>
+
+      <div class="row-2">
+        <label>
+          <span>연락처 (선택, 비우면 유지)</span>
+          <input type="text" id="phone" placeholder="01012345678" />
+        </label>
+        <label>
+          <span>목적지 (선택)</span>
+          <input type="text" id="destination" placeholder="연수/외출 등 필요 시" />
+        </label>
+      </div>
+
+      <div class="actions">
+        <button id="btnOpenPopup" class="btn-secondary" type="button">신청 창 열기</button>
+        <button id="btnFillSingle" class="btn-primary" type="submit">나이스에 자동 입력</button>
+      </div>
+    </form>
+  </section>
+
+  <!-- 탭 2: 다건 일괄입력 -->
+  <section id="tab-batch" class="tab-panel">
+    <p class="hint">
+      엑셀이나 메모장에서 <strong>탭(Tab) 또는 쉼표(,)</strong>로 구분해 붙여넣으세요.<br />
+      형식: <code>대분류, 소분류, 시작일, 종료일, 시작시각, 종료시각, 사유</code>
+    </p>
+    <textarea
+      id="batchText"
+      rows="7"
+      placeholder="연가, 조퇴, 2026-12-10, 2026-12-10, 14:30, 16:30, 병원 진료
+연가, 연가, 2026-12-15, 2026-12-15, 08:30, 16:30, 개인 용무"
+    ></textarea>
+
+    <div class="row-2 batch-defaults">
+      <label>
+        <span>기본 연가종류</span>
+        <select id="batchAvAplySc">
+          <option value="1">금년도연가</option>
+          <option value="2">저축연가</option>
+          <option value="3">연가당겨쓰기</option>
+        </select>
+      </label>
+      <label>
+        <span>기본 연가사유</span>
+        <select id="batchAvRsn">
+          <option value="09" selected>9호: 기타 상당한 이유</option>
+          <option value="00">휴업일</option>
+          <option value="">선택안함</option>
+        </select>
+      </label>
+    </div>
+
+    <div class="actions">
+      <button id="btnBatchFill" class="btn-primary full" type="button">행추가 반복하며 일괄 입력</button>
+    </div>
+  </section>
+
+  <!-- 탭 3: 편제 및 과목개설 관리 (2단계 / 3단계 / 5단계 통합) -->
+  <section id="tab-edcoh" class="tab-panel">
+    <div class="subtabs">
+      <button class="subtab-btn active" data-subtab="chcsug" type="button">2단계 선택과목군</button>
+      <button class="subtab-btn" data-subtab="classroom" type="button">3단계 강의실</button>
+      <button class="subtab-btn" data-subtab="students" type="button">5단계 수강생편성</button>
+    </div>
+
+    <!-- 2단계: 선택과목군편성 -->
+    <div id="subtab-chcsug" class="subtab-panel active">
+      <p class="hint">
+        <strong>① 과목군 일괄 추가</strong> — 형식: <code>과목군명, 선택과목수, 학점, 학기당학점, 무학년제(Y/N)</code>
+      </p>
+      <textarea
+        id="chcSugGroupText"
+        rows="4"
+        placeholder="탐구선택A, 2, 3, 6, N
+예체능선택, 1, 2, 2, N"
+      ></textarea>
+      <div class="actions">
+        <button id="btnChcSugGroupFill" class="btn-primary full" type="button">과목군 행추가 일괄 입력</button>
+      </div>
+
+      <hr class="divider" />
+
+      <p class="hint">
+        <strong>② 편제과목 자동 체크·추가</strong> — 상단 과목군 선택 후 과목명(줄바꿈/쉼표 구분) 입력
+      </p>
+      <textarea
+        id="chcSugSubjectText"
+        rows="3"
+        placeholder="물리학Ⅰ, 화학Ⅰ, 생명과학Ⅰ"
+      ></textarea>
+      <div class="actions">
+        <button id="btnChcSugSubjectAdd" class="btn-secondary full" type="button">편제과목 자동 체크 후 [추가]</button>
+      </div>
+    </div>
+
+    <!-- 3단계: 강의실관리 -->
+    <div id="subtab-classroom" class="subtab-panel">
+      <p class="hint">
+        형식: <code>강의실명, 정원, 정렬순서, 비고</code> (정원·정렬순서·비고 생략 가능)
+      </p>
+      <textarea
+        id="classroomText"
+        rows="7"
+        placeholder="미술실, 30, 1, 본관 3층
+음악실, 30, 2, 본관 4층
+과학실1"
+      ></textarea>
+
+      <div class="row-2 batch-defaults">
+        <label>
+          <span>기본 정원 (생략 시)</span>
+          <input type="number" id="defaultClassroomCap" value="30" min="1" />
+        </label>
+        <label>
+          <span>정렬순서 시작번호 (생략 시 자동증가)</span>
+          <input type="number" id="defaultClassroomOrder" value="1" min="1" />
+        </label>
+      </div>
+
+      <div class="actions">
+        <button id="btnClassroomFill" class="btn-primary full" type="button">행추가 반복하며 강의실 일괄 입력</button>
+      </div>
+    </div>
+
+    <!-- 5단계: 수강생편성 -->
+    <div id="subtab-students" class="subtab-panel">
+      <p class="hint">
+        좌측 개설과목 선택 + 미편성학생 조회 후, 학생 명단을 붙여넣으세요.<br />
+        지원 형식: <code>학년-반-번호</code> (예: <code>1-2-15</code>), <code>학년,반,번호,성명</code>, 또는 <code>성명</code>
+      </p>
+      <div class="inspect-options">
+        <label class="chk-inline">
+          <input type="radio" name="stuMode" value="grade" checked />
+          <span>성적 편성학생</span>
+        </label>
+        <label class="chk-inline">
+          <input type="radio" name="stuMode" value="attendance" />
+          <span>출결 편성학생</span>
+        </label>
+      </div>
+      <textarea
+        id="studentListText"
+        rows="7"
+        placeholder="1-2-1
+1-2-5
+1, 2, 12, 홍길동
+김철수"
+      ></textarea>
+      <div class="actions">
+        <button id="btnStudentAdd" class="btn-primary full" type="button">미편성학생 자동 체크 후 [추가]</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- 탭 4: 화면 구조 자동 분석기 -->
+  <section id="tab-inspect" class="tab-panel">
+    <p class="hint">
+      현재 열려 있는 나이스 업무 화면·팝업의 <strong>eXBuilder6 컨트롤·그리드·데이터셋 구조</strong>를 자동 추출합니다. (실제 입력값 및 개인정보 제외)
+    </p>
+    <div class="inspect-options">
+      <label class="chk-inline">
+        <input type="checkbox" id="chkMaskPii" checked />
+        <span>개인정보 자동 마스킹</span>
+      </label>
+      <label class="chk-inline">
+        <input type="checkbox" id="chkIncludeHidden" />
+        <span>숨김 컨트롤 포함</span>
+      </label>
+    </div>
+    <div class="actions">
+      <button id="btnRunInspect" class="btn-primary" type="button">현재 화면 분석</button>
+      <button id="btnInspectEdcoh" class="btn-secondary" type="button">편제 1~6단계 순차 분석</button>
+    </div>
+    <textarea
+      id="inspectOutput"
+      class="inspect-output"
+      rows="10"
+      readonly
+      placeholder="위 버튼을 누르면 AI(클로드/제미나이)에 바로 공유할 수 있는 Markdown 명세가 생성됩니다."
+    ></textarea>
+    <div class="actions">
+      <button id="btnCopyMd" class="btn-secondary" type="button" disabled>Markdown 복사</button>
+      <button id="btnCopyJson" class="btn-secondary" type="button" disabled>JSON 복사</button>
+      <button id="btnDownloadMd" class="btn-secondary" type="button" disabled>.md 저장</button>
+    </div>
+
+    <hr class="divider" />
+
+    <p class="hint">
+      <strong>업로드 파일 양식 일괄 다운로드</strong> (<code>파일올리기</code> 팝업 내 양식 포함)
+    </p>
+    <div class="inspect-options">
+      <label class="chk-inline">
+        <input type="checkbox" id="chkIncludeExcel" />
+        <span>엑셀내려받기 버튼도 포함</span>
+      </label>
+    </div>
+    <div class="actions">
+      <button id="btnDownloadTemplates" class="btn-secondary" type="button">현재 화면 양식 다운</button>
+      <button id="btnDownloadEdcohTemplates" class="btn-primary" type="button">편제 1~6단계 양식 다운</button>
+    </div>
+  </section>
+
+  <footer class="footer">
+    <div id="logBox" class="log-box">안전을 위해 [승인요청]은 자동으로 누르지 않습니다.</div>
+  </footer>
+
+  <script src="popup.js"></script>
+</body>
+</html>
