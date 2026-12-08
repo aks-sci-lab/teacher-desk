@@ -556,7 +556,7 @@ class Sync:
         rows = self.db.query(
             "SELECT e.id, e.item_id, e.date, e.end_date, e.time, e.kind, e.category, e.text, e.done, "
             "CASE WHEN i.source = 'school' THEN NULL ELSE i.title END AS item_title, i.source AS item_source, "
-            "i.status AS item_status, i.registered AS item_registered "
+            "i.status AS item_status, (i.registered = 1 OR e.picked = 1) AS item_registered "
             "FROM events e LEFT JOIN items i ON i.id = e.item_id")
         synced = {r["event_id"]: r for r in self.db.query("SELECT * FROM gcal_sync")}
         lo, hi = (today - timedelta(days=PAST_DAYS)).isoformat(), (today + timedelta(days=FUTURE_DAYS)).isoformat()

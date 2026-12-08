@@ -379,8 +379,10 @@ def apply_summary(db, text, ids, today=None):
             if not d:
                 continue
             t = extract.find_time(when + " " + what)
-            same = db.one("SELECT id, kind, time FROM events WHERE item_id = ? AND date = ? ORDER BY id LIMIT 1",
+            same = db.one("SELECT id, kind, time, picked FROM events WHERE item_id = ? AND date = ? ORDER BY id LIMIT 1",
                           (item["id"], d.isoformat()))
+            if same and same["picked"]:
+                continue   # 선생님이 골라 넣은 날짜는 그대로 (12-09 A3)
             if same:
                 # 마감은 일정으로 낮추지 않음 (같은 일이 '할 일'과 '행사'에 함께 나오기도 함)
                 to_deadline = ev_kind == "deadline" and same["kind"] != "deadline"

@@ -1,14 +1,14 @@
 // ⚡ 찾기(Ctrl+K)에 '할 수 있는 일'·'설정' (12-08 갤럭시·아이폰식 사용성 점검 ①, 선생님 '묶음 1 작게 바로'):
 // 폰 검색처럼 낱말을 치면 자료보다 먼저 '조퇴증 쓰기'·'시간표 열기'·'설정 › 텔레그램' 같은 줄이 나오고, 누르면 바로 그 일.
 // 고르는 법은 자료 찾기와 같음: 띄어 쓴 낱말이 모두 이름·낱말 목록에 들어 있어야 함(대소문자 무시). 화면에 없는 기능은 넣지 않음.
-import { el, toast } from '../ui.js';
+import { el, toast, todayIso } from '../ui.js';
 import { icon } from '../icons.js';
 import { menuList, showView } from '../shell.js';
 import { msgDock } from '../msgdock.js';
 import { openDock } from '../aidock.js';
 import { openForm } from './passes.js';
 import { openAbsenceForm } from './absence.js';
-import { openEventForm } from './calendar.js';
+import { openEventPop } from '../eventpop.js';
 import { openPaste, collectNow } from './inbox.js';
 import { openFolderWin } from './files.js';
 import { openSettings, settingsIndex } from './settings.js';
@@ -27,7 +27,7 @@ const ACTIONS = [
     { ico: 'passes', label: '외출증 쓰기', words: '외출 외출증 증 새 쓰기 써 발급 만들기', run: () => openForm({ kind: 'out' }) },
     { ico: 'attendance', label: '결석계 쓰기', words: '결석 결석계 결석신고서 신고서 새 쓰기 써 만들기', run: () => openAbsenceForm() },
     { ico: 'messenger', label: '새 쪽지 쓰기', words: '쪽지 메신저 쿨메신저 메시지 새 쓰기 써 보내기 답장', run: () => msgDock.newMemo() },
-    { ico: 'calendar', label: '일정 더하기', words: '일정 달력 행사 회의 약속 새 더하기 추가 넣기 등록', run: () => openEventForm() },
+    { ico: 'calendar', label: '일정 더하기', words: '일정 달력 행사 회의 약속 새 더하기 추가 넣기 등록', run: () => openEventPop(null, { date: todayIso() }) },
     { ico: 'check', label: '할 일 쓰기', words: '할 일 할일 투두 새 쓰기 써 추가 더하기', run: focusTodo },
     { ico: 'plus', label: '받은 자료 붙여넣기', words: '붙여넣기 붙여 넣기 붙이기 공문 쪽지 글 복사', run: () => openPaste() },
     { ico: 'refresh', label: '지금 수집 (쪽지·공문 새로 읽기)', words: '수집 지금 새로 읽기 고침 가져오기 쿨메신저 에듀파인 공문 쪽지', run: () => collectNow() },

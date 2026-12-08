@@ -252,7 +252,10 @@ class RegisterApiTests(unittest.TestCase):
         self.assertEqual((st, it["registered"]), (200, 1))
         other = add_text_item(self.env.db, "edufine", "공문 본문", received_at=recent())["id"]
         self.req("POST", "/api/events", {"item_id": other, "date": date.today().isoformat(), "text": "직접 넣은 일정"})
-        self.assertEqual(self.env.db.one("SELECT registered FROM items WHERE id = ?", (other,))["registered"], 1)
+        # 12-09 A3: 직접 넣은 날짜 하나만 달력에(picked), 자료 전체를 '등록'으로 바꾸지는 않음
+        self.assertEqual(self.env.db.one("SELECT registered FROM items WHERE id = ?", (other,))["registered"], 0)
+        self.assertEqual([e["text"] for e in self.req("GET", f"/api/events?from={date.today()}&to={date.today()}")[1]
+                          if e["item_id"] == other], ["직접 넣은 일정"])
         # AI 요약: 꺼져 있으면 안내, 켜면 LM Studio 로
         self.assertEqual(self.req("POST", "/api/ai/weekly", {})[0], 400)
         fake = FakeLMStudio()

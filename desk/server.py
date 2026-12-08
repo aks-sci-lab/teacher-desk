@@ -822,7 +822,8 @@ SELECT i.id, i.source, i.title, i.received_at, i.category, i.status, i.registere
        substr(i.body, 1, 300) AS body_head, substr(i.body, -400) AS body_tail, i.file_path,
        (SELECT MIN(e.date) FROM events e WHERE e.item_id = i.id AND e.kind = 'deadline' AND e.done = 0
           AND e.date >= ?) AS next_deadline,
-       (SELECT COUNT(*) FROM events e WHERE e.item_id = i.id) AS event_count
+       (SELECT COUNT(*) FROM events e WHERE e.item_id = i.id) AS event_count,
+       (SELECT COUNT(*) FROM events e WHERE e.item_id = i.id AND e.picked = 1) AS picked_count
 FROM items i WHERE 1 = 1
 """
 
@@ -1158,6 +1159,9 @@ def update_item(app, q, body, item_id):
         f["registered"] = int(body["registered"])
     if f:
         app.db.execute(f"UPDATE items SET {', '.join(k + ' = ?' for k in f)} WHERE id = ?", (*f.values(), item_id))
+    if body.get("registered") is False:
+        # 자료를 달력에서 빼면 날짜 하나씩 골라 넣은 것도 같이 뺌 (일정 자체는 후보로 남음, 12-09 A3)
+        app.db.execute("UPDATE events SET picked = 0 WHERE item_id = ?", (item_id,))
     return app.db.item(int(item_id))
 
 

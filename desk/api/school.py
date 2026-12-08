@@ -25,6 +25,10 @@ def event_fields(body, partial=False):
         f["text"] = text_field(body.get("text"), "내용", 300, True)
     if "done" in body:
         f["done"] = 1 if body["done"] else 0
+    if partial and "picked" in body:
+        # 받은 자료의 일정 후보 하나를 달력에 넣기(True)·도로 후보로(False) — 일정 창 [넣기]·[되돌리기]
+        need(isinstance(body["picked"], bool), "넣음 값이 잘못되었습니다")
+        f["picked"] = int(body["picked"])
     if f.get("end_date") and f.get("date"):
         need(f["end_date"] >= f["date"], "끝 날짜가 시작보다 빠릅니다")
     return f
@@ -46,12 +50,11 @@ def create_event(app, q, body):
         need(it, "없는 항목입니다", 404)
         f["item_id"] = body["item_id"]
         if not it["registered"]:
-            # 12-09: 아직 등록 안 한 자료에 규칙이 찾아 둔 같은 날 일정 후보(손대지 않은 것)는 지움 —
-            # 등록하면 후보도 달력에 나와서 방금 넣은 일정과 두 번 보이지 않게 (쪽지 날짜 [일정에 넣기])
-            app.db.execute("DELETE FROM events WHERE item_id = ? AND date = ? AND source IS NULL AND done = 0",
+            # 12-09: 규칙이 찾아 둔 같은 날 일정 후보(손대지 않은 것)는 지움 — 방금 넣은 일정과 후보가 겹쳐 남지 않게
+            app.db.execute("DELETE FROM events WHERE item_id = ? AND date = ? AND source IS NULL AND done = 0 AND picked = 0",
                            (body["item_id"], f.get("date")))
-        # 일정을 직접 더하면 그 항목은 등록한 것으로 (더한 일정이 달력에 보이게)
-        app.db.execute("UPDATE items SET registered = 1 WHERE id = ?", (body["item_id"],))
+        # 12-09 A3: 자료 전체를 '등록'으로 바꾸지 않음 — 넣은 이 날짜만 달력에 보이고(insert_event 가 picked=1),
+        # 같은 자료의 다른 날짜 후보는 그대로 후보 (예전에는 날짜 하나만 넣어도 다른 후보까지 달력에 떴음)
     ev = queries.insert_event(app.db, f)
     app.gcal.poke()
     return ev
@@ -65,6 +68,8 @@ def update_event(app, q, body, eid):
     school = schoolcal.is_school_event(app.db, eid)   # 학사일정이면 고친 것을 기록하고 다시 가져와도 유지
     if f:
         app.db.execute(f"UPDATE events SET {', '.join(k + ' = ?' for k in f)} WHERE id = ?", (*f.values(), eid))
+        if "picked" in f:
+            queries.bump_events_rev(app.db)   # 달력에 새로 보이거나 빠짐 → 다른 창도 알게
         app.gcal.poke()
     after = app.db.one("SELECT * FROM events WHERE id = ?", (eid,))
     if school and any(school[k] != after[k] for k in schoolcal.EDIT_FIELDS):

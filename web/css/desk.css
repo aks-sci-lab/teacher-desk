@@ -830,6 +830,7 @@ button.link:hover { text-decoration: underline; }
 .evc-tools input { margin: 0 6px 0 0; cursor: pointer; }
 .evc-tools .icon-btn { color: var(--muted); }
 .evc-tools .icon-btn:hover { color: var(--ink); }
+.evc-in { font-size: var(--t-sm); color: var(--ok); font-weight: 600; margin-right: 6px; white-space: nowrap; }
 .evc-edit { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0 10px; }
 .evc-edit .field.wide { grid-column: 1 / -1; }
 .evc-edit .row { grid-column: 1 / -1; }

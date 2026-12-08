@@ -89,7 +89,8 @@ CREATE TABLE IF NOT EXISTS events (
     category TEXT,
     text TEXT,
     done INTEGER DEFAULT 0,
-    source TEXT                      -- NULL: 규칙으로 찾음 / ai: 브리핑 AI 요약에서 찾음
+    source TEXT,                     -- NULL: 규칙으로 찾음 / ai: 브리핑 AI 요약에서 찾음
+    picked INTEGER DEFAULT 0         -- 1: 선생님이 이 날짜 하나를 골라 넣음 (자료 전체를 넣지 않아도 달력에 보임, 12-09 A3)
 );
 CREATE INDEX IF NOT EXISTS events_date ON events(date);
 
@@ -386,6 +387,10 @@ class DB:
             self.conn.execute("ALTER TABLE files_seen ADD COLUMN error TEXT")  # 0.5.5
         if "source" not in {r[1] for r in self.conn.execute("PRAGMA table_info(events)")}:
             self.conn.execute("ALTER TABLE events ADD COLUMN source TEXT")  # 0.5.11
+        if "picked" not in {r[1] for r in self.conn.execute("PRAGMA table_info(events)")}:
+            # 12-09 A3: 날짜 하나만 넣기. 예전 자료는 바꾸지 않음 — 등록한 자료의 일정은 registered 로 그대로 보이고,
+            # 따로 넣은 일정(자료 없음)도 그대로. 그래서 옮길 것이 없어 칸만 더함 (보이던 일정이 사라지지 않게)
+            self.conn.execute("ALTER TABLE events ADD COLUMN picked INTEGER DEFAULT 0")
         if "images" not in cols:
             self.conn.execute("ALTER TABLE items ADD COLUMN images TEXT")  # 0.5.2: 쿨메신저 사진
         for col in ("ai_summary", "ai_summary_hash", "ai_summary_at", "ai_summary_model"):   # 0.5.35: 항목별 AI 요약
@@ -533,15 +538,16 @@ class DB:
                 raise
 
     def replace_events(self, item_id, events):
-        """한 항목의 일정을 새로 찾은 것으로 바꿈."""
+        """한 항목의 일정 후보를 새로 찾은 것으로 바꿈. 선생님이 골라 넣은 날짜(picked)는 그대로 두고, 그 날짜 후보는 다시 만들지 않음."""
         with self.lock:
             self.conn.execute("BEGIN IMMEDIATE")
             try:
-                self.conn.execute("DELETE FROM events WHERE item_id = ?", (item_id,))
+                self.conn.execute("DELETE FROM events WHERE item_id = ? AND picked = 0", (item_id,))
+                kept = {r[0] for r in self.conn.execute("SELECT date FROM events WHERE item_id = ?", (item_id,))}
                 self.conn.executemany(
                     "INSERT INTO events(item_id, date, end_date, time, kind, category, text) VALUES(?,?,?,?,?,?,?)",
                     [(item_id, e["date"], e.get("end_date"), e.get("time"), e["kind"], e["category"], e["text"])
-                     for e in events])
+                     for e in events if e["date"] not in kept])
                 self.conn.commit()
             except Exception:
                 self.conn.rollback()

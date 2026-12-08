@@ -1,0 +1,115 @@
+// 📅 일정 창 하나 (12-09 흐름 검토 A3, 공통 규칙 6 '날짜는 어디서나 같은 일정 창')
+// 쪽지 글 속 날짜·공문 일정 후보·달력 빈 날짜 어디서 눌러도 이 작은 창 하나: [일정 | 마감 | 할 일] 칩, 내용·날짜·시각, [넣기].
+// - 넣으면 바로 되고 아래 알림에 [되돌리기] (규칙 5). 화면은 옮기지 않음.
+// - 받은 자료(item_id)에서 넣으면 그 날짜 하나만 달력에 들어가고, 같은 자료의 다른 날짜 후보는 그대로 후보 (서버 events.picked).
+// - 후보(candidate: 규칙이 찾아 둔 일정 한 줄)가 있으면 새로 만들지 않고 그 후보를 고쳐서 '넣음'으로 바꿈.
+// - '할 일'은 달력 일정을 만들지 않고 날짜가 붙은 할 일 하나 (브리핑 할 일 칸).
+//
+// openEventPop(누른 것, { item_id, candidate, date, end_date, time, text, kind, category, added, onDone, onUndo })
+//   kind: 'event' | 'deadline' | 'todo'. added: 이미 달력에 있는 날짜면 ✓ 만 보여 줌.
+//   onDone({ kind, id, date, time, text }) 넣은 뒤, onUndo() 되돌린 뒤 (부른 화면이 ✓ 를 다시 그림).
+import { api } from './api.js';
+import { el, guarded, toast } from './ui.js';
+import { emit, showView } from './shell.js';
+import { openPopover, closePopover } from './popover.js';
+
+const KINDS = [['event', '일정'], ['deadline', '마감'], ['todo', '할 일']];
+
+export const shortDay = iso => {
+    const d = new Date(`${iso}T00:00`);
+    return `${d.getMonth() + 1}/${d.getDate()}(${'일월화수목금토'[d.getDay()]})`;
+};
+const label = (date, time, text) => `${shortDay(date)}${time ? ' ' + time : ''} ${text}`;
+
+export function openEventPop(anchor, o = {}) {
+    if (o.added) return openAdded(anchor, o);
+    let kind = KINDS.some(([k]) => k === o.kind) ? o.kind : 'event';
+    const text = el('input.evp-text', { type: 'text', value: o.text || '', maxLength: 300, placeholder: '예: 학년 협의회', 'aria-label': '내용' });
+    const date = el('input', { type: 'date', value: o.date || '', 'aria-label': '날짜' });
+    const time = el('input', { type: 'time', value: o.time || '', 'aria-label': '시각 (없으면 하루 종일)' });
+    const end = el('input', { type: 'date', value: o.end_date || '', 'aria-label': '끝 날짜 (여러 날이면)' });
+    const endBox = el('label.small.muted', '끝 날짜', end);
+    const chips = KINDS.map(([k, name]) => el('button', { type: 'button', role: 'radio', 'data-kind': k,
+        onclick: () => { kind = k; draw(); } }, name));
+    const go = el('button.btn.primary', { type: 'button' }, '넣기');
+    const draw = () => {
+        for (const c of chips) {
+            const on = c.dataset.kind === kind;
+            c.classList.toggle('on', on);
+            c.setAttribute('aria-checked', on ? 'true' : 'false');
+        }
+        endBox.hidden = kind === 'todo';   // 할 일은 하루 (끝 날짜 없음)
+    };
+    draw();
+
+    go.addEventListener('click', guarded(async () => {
+        const t = text.value.trim();
+        if (!t) throw new Error('내용을 적어 주세요.');
+        if (!date.value && kind !== 'todo') throw new Error('날짜를 골라 주세요.');
+        go.disabled = true;
+        try {
+            const done = kind === 'todo' ? await putTodo(o, t, date.value, time.value)
+                : await putEvent(o, { kind, text: t, date: date.value, time: time.value || null,
+                    end_date: end.value && end.value > date.value ? end.value : null });
+            closePopover();
+            emit('data-changed');
+            o.onDone?.(done.result);
+            const r = done.result;
+            toast(`${kind === 'todo' ? '✅ 할 일에 넣었어요' : '📅 일정에 넣었어요'} — ${r.date ? label(r.date, r.time, r.text) : r.text}`,
+                'ok', 6000, { action: { label: '되돌리기', onClick: guarded(async () => {
+                await done.undo();
+                emit('data-changed');
+                o.onUndo?.();
+                toast('되돌렸어요', 'info', 2500);
+            }) } });
+        } finally {
+            go.disabled = false;
+        }
+    }));
+    text.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing) go.click(); });
+
+    openPopover(anchor, { title: '📅 일정·할 일', width: 340, body: el('div.fp-body.evp-body',
+        el('div.seg.evp-kinds', { role: 'radiogroup', 'aria-label': '종류' }, chips),
+        text,
+        el('div.evp-row', el('label.small.muted', '날짜', date), el('label.small.muted', '시각', time)),
+        el('div.evp-row', endBox),
+        el('div.evp-foot', go)) });
+    setTimeout(() => text.focus(), 0);
+}
+
+// 일정·마감: 후보가 있으면 그 줄을 고쳐 '넣음'으로, 없으면 새로 (받은 자료에 이어서)
+async function putEvent(o, f) {
+    const cat = f.kind === 'deadline' ? '제출·마감' : (o.category && o.category !== '제출·마감' ? o.category : '참고');
+    const body = { date: f.date, end_date: f.end_date, time: f.time, kind: f.kind, category: cat, text: f.text };
+    const c = o.candidate;
+    if (c?.id && !c.picked) {
+        const before = { date: c.date, end_date: c.end_date || null, time: c.time || null, kind: c.kind, category: c.category || '참고', text: c.text };
+        const ev = await api.patch(`/api/events/${c.id}`, { ...body, picked: true });
+        return { result: { kind: f.kind, id: ev.id, date: ev.date, time: ev.time, text: ev.text },
+            undo: () => api.patch(`/api/events/${c.id}`, { ...before, picked: false }) };
+    }
+    if (!body.end_date) delete body.end_date;
+    if (!body.time) delete body.time;
+    if (o.item_id != null) body.item_id = o.item_id;
+    const ev = await api.post('/api/events', body);
+    return { result: { kind: f.kind, id: ev.id, date: ev.date, time: ev.time, text: ev.text },
+        undo: () => api.del(`/api/events/${ev.id}`) };
+}
+
+// 할 일: 날짜(있으면)가 붙은 할 일 하나. 받은 자료에서 만들면 그 자료에 이어 둠 (자료 칩)
+async function putTodo(o, text, date, time) {
+    const body = { text, origin: 'manual' };
+    if (date) body.date = date;
+    if (date && time) body.time = time;
+    if (o.item_id != null) body.item_id = o.item_id;
+    const t = await api.post('/api/todos', body);
+    return { result: { kind: 'todo', id: t.id, date: t.date, time: t.time, text: t.text },
+        undo: () => api.del(`/api/todos/${t.id}`) };
+}
+
+function openAdded(anchor, o) {
+    openPopover(anchor, { title: '📅 일정·할 일', width: 320, body: el('div.fp-body.evp-body',
+        el('p.evp-added', '✓ 달력에 있어요'),
+        el('p.small', label(o.date, o.time, o.text || '')),
+        el('div.evp-foot', el('button.btn.small', { type: 'button', onclick: () => { closePopover(); showView('calendar'); } }, '달력에서 보기'))) });
+}

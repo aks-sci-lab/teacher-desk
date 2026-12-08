@@ -7,6 +7,7 @@ import { loadState, store } from '../store.js';
 import { startFormChat } from '../aidock.js';
 import { itemReader, aiSummary, openItemFile } from '../readable.js';
 import { openOriginal, openFile, imageGrid } from './inbox-original.js';
+import { openEventPop } from '../eventpop.js';
 
 let filter = { status: 'active', source: '' };
 let items = [];
@@ -33,7 +34,7 @@ export const collectNow = guarded(async () => {
 // 체크 = 이 메시지의 일정을 달력·브리핑에 등록 (체크를 풀면 빠짐, 일정 자체는 남음)
 const setRegistered = guarded(async (id, on) => {
     await api.patch(`/api/items/${id}`, { registered: on });
-    toast(on ? '일정을 달력에 넣었습니다' : '일정을 달력에서 뺐습니다');
+    toast(on ? '일정 후보를 모두 달력에 넣었어요' : '이 자료의 일정을 달력에서 뺐어요');
     emit('data-changed');
     findTab(`item-${id}`)?.rerender();
 });
@@ -118,12 +119,14 @@ function renderSide(body, actions) {
                 // 달력에 넣기: 예전 체크 칸은 '고르기'로 헷갈려서 글자 단추로 (0.6.20). 일정이 있는 자료에만
                 !pickMode && (it.event_count || it.registered) ? el('button', {
                     className: `cal-chip${it.registered ? ' on' : ''}`, 'aria-pressed': it.registered ? 'true' : 'false',
-                    title: it.registered ? '달력·브리핑에 들어가 있습니다. 누르면 뺍니다' : `누르면 일정 ${it.event_count}건을 달력·브리핑에 넣습니다 (자료는 그대로)`,
+                    title: it.registered ? '달력·브리핑에 들어가 있습니다. 누르면 뺍니다' : `누르면 일정 후보 ${it.event_count}건을 모두 달력·브리핑에 넣습니다 (자료는 그대로)`,
                     onclick: e => { e.stopPropagation(); setRegistered(it.id, !it.registered); },
-                }, icon('calendar'), it.registered ? `달력에 있음 ${it.event_count || ''}`.trim() : `달력에 넣기 ${it.event_count}`) : null,
+                }, icon('calendar'), it.registered ? `달력에 있음 ${it.event_count || ''}`.trim()
+                    // 12-09 A3: 날짜 하나씩 골라 넣은 자료는 'N/M 넣음' (누르면 나머지도 모두 넣기)
+                    : it.picked_count ? `${it.picked_count}/${it.event_count} 넣음` : `모두 넣기 ${it.event_count}`) : null,
                 it.next_deadline && el('span.dl', `마감 ${dayLabel(it.next_deadline)}`)))));
     }
-    body.append(el('p.small.muted', { style: 'margin: 6px var(--pad)' }, '[달력에 넣기]를 누른 자료의 일정만 달력·브리핑에 들어갑니다.'), list);
+    body.append(el('p.small.muted', { style: 'margin: 6px var(--pad)' }, '넣은 일정만 달력·브리핑에 들어갑니다. 자료를 열어 날짜마다 [넣기], 또는 여기서 [모두 넣기].'), list);
 }
 
 // 보낸 사람 (보낸 쪽지는 받는 사람): 목록 한 줄용. '이창헌(이창헌)' 은 서버에서 한 번만으로 정리됨
@@ -307,9 +310,9 @@ function renderItem(pane, tab, it) {
             if (pinTab(tab.id, `item-${it.id}`) === tab) tab.rerender();
         } }, icon('pin'), '고정'),
         it.registered
-            ? el('button.btn.ok', { onclick: () => patch({ registered: false }), title: '누르면 이 메시지의 일정을 달력·브리핑에서 뺍니다' }, icon('check'), '달력에 넣음')
-            // 0.6.134 일정 후보가 없으면 단추를 숨김 (선생님 2026-12-04: 답장 속 원글 날짜 때문에 넣으라는 것처럼 보임). ＋ 일정 추가 뒤에는 나타남
-            : it.events.length > 0 && el('button.btn.primary', { onclick: () => patch({ registered: true }), title: '이 메시지의 일정을 달력·브리핑에 넣습니다' }, icon('calendar'), '달력에 넣기'),
+            ? el('button.btn.ok', { onclick: () => patch({ registered: false }), title: '누르면 이 메시지의 일정을 달력·브리핑에서 모두 뺍니다' }, icon('check'), '모두 넣음')
+            // 0.6.134 일정 후보가 없으면 단추를 숨김 (선생님 2026-12-04: 답장 속 원글 날짜 때문에 넣으라는 것처럼 보임). 12-09 A3: 날짜 하나는 아래 후보 줄의 [넣기]
+            : it.events.some(e => !e.picked) && el('button.btn', { onclick: () => patch({ registered: true }), title: '이 메시지의 일정 후보를 모두 달력·브리핑에 넣습니다' }, icon('calendar'), '모두 넣기'),
         it.status !== 'done'
             ? el('button.btn', { onclick: () => patch({ status: 'done' }) }, icon('check'), '처리 완료')
             : el('button.btn', { onclick: () => patch({ status: 'read' }) }, '↺ 다시 진행 중으로'),
@@ -330,23 +333,25 @@ function renderItem(pane, tab, it) {
         titleBox, whoBlock(it), actions);
 
     // ---- 일정 후보 (내용 아래)
-    const open = it.events.filter(e => !e.done).length;
+    const open = it.events.filter(e => !e.done && !e.picked).length;
+    const nPicked = it.events.filter(e => e.picked).length;
+    const after = () => { emit('data-changed'); tab.rerender(); };
+    const addBtn = el('button.btn.small', { type: 'button', title: '이 자료에 일정·마감·할 일을 직접 넣습니다',
+        onclick: () => openEventPop(addBtn, { item_id: it.id, date: todayIso(), kind: 'event', category: it.category, text: it.title,
+            onDone: after, onUndo: after }) }, '📅 일정·할 일');
     const evSec = el('section.item-sec',
         el('div.sec-head',
             el('h2', it.registered ? '일정' : '일정 후보', el('span.count', it.events.length)),
             it.events.length > 0 && (it.registered
                 ? el('span.pill.ok', '달력·브리핑에 들어감')
-                : el('span.pill.warn', '아직 달력에 넣지 않음')),
+                : nPicked ? el('span.pill.ok', `${nPicked}개 달력에 넣음`)
+                    : el('span.pill.warn', '아직 달력에 넣지 않음')),
             el('span.spacer'),
-            el('button.btn.small', { onclick: guarded(async () => {
-                await api.post('/api/events', { item_id: it.id, date: todayIso(), kind: 'event', category: it.category, text: it.title });
-                emit('data-changed');
-                tab.rerender();
-            }) }, icon('plus'), '일정 추가')),
+            addBtn),
         it.events.length
             ? el('div.evcs', it.events.map(e => eventCard(e, it, tab)))
-            : el('p.muted', '글에서 날짜를 찾지 못했습니다. 필요하면 ＋ 일정 추가로 직접 넣으세요.'),
-        !it.registered && open > 0 && el('p.small.muted', '맞으면 위의 [달력에 넣기]를 누르세요. 틀린 것은 ✎ 고치기·지우기, 끝난 일정은 오른쪽 체크 칸(끝냄).'));
+            : el('p.muted', '글에서 날짜를 찾지 못했습니다. 필요하면 [📅 일정·할 일]로 직접 넣으세요.'),
+        !it.registered && open > 0 && el('p.small.muted', '넣을 날짜의 [넣기]를 누르면 그 날짜만 달력에 들어가요. 틀린 것은 ✎ 고치기·지우기.'));
 
     // ---- 내용 요약
     const rules = it.summary.length
@@ -454,6 +459,10 @@ function eventCard(e, it, tab) {
         ? { label: '진행 중', cls: 'soon' } : ddayInfo(e.kind === 'deadline' && e.end_date ? e.end_date : e.date);
     const time = e.time ? (e.kind === 'deadline' ? `${e.time}까지` : e.time) : (e.kind === 'deadline' ? '까지' : '');
     const ctx = e.context;
+    const putBtn = el('button.btn.small', { type: 'button', title: '이 날짜를 달력에 넣기 (내용을 고쳐서 넣을 수 있어요)',
+        onclick: () => openEventPop(putBtn, { item_id: it.id, candidate: e, date: e.date, end_date: e.end_date, time: e.time,
+            kind: e.kind, category: e.category, text: e.text, onDone: () => { emit('data-changed'); tab.rerender(); },
+            onUndo: () => tab.rerender() }) }, '넣기');
     const view = () => clear(card,
         el('div.evc-when',
             el('span.md', short(e.date) + (e.end_date ? `~${short(e.end_date)}` : '')),
@@ -468,6 +477,9 @@ function eventCard(e, it, tab) {
             ctx && el('button.evc-ctx', { title: [ctx.before, ctx.line, ctx.after].filter(Boolean).join('\n') + '\n\n누르면 원문에서 이 줄을 보여 줍니다',
                 onclick: () => openOriginal(it, { line: ctx.index }) }, el('span.c-from', '원문'), markDates(ctx.line))),
         el('div.evc-tools',
+            // 12-09 A3: 후보 한 줄마다 [넣기] → 같은 일정 창(내용 고쳐서 넣기), 넣은 줄은 ✓
+            it.registered || e.picked ? el('span.evc-in', { title: '달력·브리핑에 들어가 있어요' }, '✓ 달력')
+                : e.done ? null : putBtn,
             el('label.evc-done', { title: '끝난 일정으로 표시' },
                 el('input', { type: 'checkbox', checked: !!e.done, onchange: ev => save({ done: ev.target.checked }) }), '끝냄'),
             el('button.icon-btn', { title: '고치기', onclick: edit }, icon('edit')),

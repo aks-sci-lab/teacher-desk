@@ -6,6 +6,7 @@ import { registerView, openTab, findTab, refreshSide, emit, on, openPopup } from
 import { openItem } from './inbox.js';
 import { openSchoolCal } from './schoolcal.js';
 import { renderWeek, openSchoolEdits } from './week.js';
+import { openEventPop } from '../eventpop.js';
 
 const MODE_KEY = 'desk.cal.mode';
 let calMode = (() => { try { return localStorage.getItem(MODE_KEY) === 'week' ? 'week' : 'month'; } catch { return 'month'; } })();
@@ -99,8 +100,9 @@ function renderMonth(pane, tab) {
         const cell = el('div', {
             className: ['day', d.slice(0, 7) !== month && 'other', d === todayIso() && 'today',
                 dt.getDay() === 0 && 'sun', dt.getDay() === 6 && 'sat'].filter(Boolean).join(' '),
-            ondblclick: () => openEventForm({ date: d }),
-            title: '두 번 누르면 일정 추가',
+            // 12-09 A3: 새 일정은 어디서나 같은 일정 창 (그 칸 옆에 작게). 넣은 일정 고치기는 원래 창
+            ondblclick: ev => { if (!ev.target.closest('.ev, button')) openEventPop(cell, { date: d }); },
+            title: '두 번 누르면 일정·할 일 넣기',
         }, el('div.num', dt.getDate()));
         cells.set(d, cell);
         grid.append(cell);
@@ -120,13 +122,13 @@ function renderMonth(pane, tab) {
             el('button.btn.small', { onclick: () => { month = todayIso().slice(0, 7); tab.rerender(); } }, '오늘'),
             el('button.btn.small', { onclick: move(1) }, '▶'),
             el('span.spacer'),
-            el('button.btn.small', { onclick: () => openEventForm() }, icon('plus'), '일정'),
+            el('button.btn.small', { onclick: e => openEventPop(e.currentTarget, { date: todayIso() }) }, '📅 일정·할 일'),
             el('button.btn.small', { onclick: openSchoolCal, title: '학교 학사일정을 한꺼번에 넣기' }, '학사일정 가져오기'),
             el('button.btn.small', { onclick: openSchoolEdits, title: '학사일정을 언제·어떻게 고쳤는지 보기' }, '고친 기록'),
             el('button.btn.small', { onclick: exportIcs, title: '구글 캘린더 가져오기용' }, '.ics 내보내기')),
         grid,
         el('p.small.muted', '공휴일 표: 2026~2028년. 2028년은 한국천문연구원의 공식 발표 전 자료입니다. 그 밖의 연도와 임시공휴일은 직접 확인해 주세요.'),
-        el('p.small.muted', '날짜 칸을 두 번 누르면 일정을 추가합니다. 일정을 누르면 원래 메시지·공문이 열립니다.'));
+        el('p.small.muted', '날짜 칸을 두 번 누르면 일정·할 일을 넣습니다. 일정을 누르면 원래 메시지·공문이 열립니다.'));
     guarded(async () => {
         const [evs, holidayNames, gevs] = await Promise.all([
             api.get(`/api/events?from=${days[0]}&to=${days[41]}`),
@@ -191,7 +193,7 @@ async function loadUpcoming() {
 registerView({
     id: 'calendar', icon: '📅', label: '달력',
     renderSide(body, actions) {
-        actions.append(el('button.icon-btn', { title: '새 일정', onclick: () => openEventForm() }, icon('plus')));
+        actions.append(el('button.icon-btn', { title: '일정·할 일 넣기', onclick: e => openEventPop(e.currentTarget, { date: todayIso() }) }, icon('plus')));
         const pending = upcoming.filter(e => !e.done);
         if (!pending.length) return body.append(el('div.empty', '30일 안에 일정이 없습니다'));
         const list = el('div', { style: 'padding: 4px 12px' });

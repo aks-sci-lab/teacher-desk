@@ -148,7 +148,7 @@ def drop_admin_events(db):
     if db.get_meta("admin_events") == 1:
         return 0
     rows = db.query("SELECT e.id, e.date, e.text, i.body, i.received_at FROM events e JOIN items i ON i.id = e.item_id "
-                    "WHERE i.registered = 0 AND e.source IS NULL")
+                    "WHERE i.registered = 0 AND e.source IS NULL AND e.picked = 0")
     gone = []
     for r in rows:
         body = r["body"] or ""
@@ -470,14 +470,14 @@ def rescan_events(db):
         return 0
     items = db.query("SELECT id, title, body, received_at FROM items WHERE registered = 0 AND source != 'school'")
     events = {}
-    for e in db.query("SELECT item_id, date, end_date, time, kind, category, text, done, source FROM events "
+    for e in db.query("SELECT item_id, date, end_date, time, kind, category, text, done, source, picked FROM events "
                       "WHERE item_id IS NOT NULL ORDER BY id"):
         events.setdefault(e["item_id"], []).append(e)
     changed = 0
     for it in items:
         old = events.get(it["id"])
         body = it["body"] or ""
-        if not old or any(e["done"] or e["source"] for e in old):
+        if not old or any(e["done"] or e["source"] or e["picked"] for e in old):
             continue
         try:
             ref = datetime.strptime(it["received_at"][:10], "%Y-%m-%d").date()
@@ -547,7 +547,7 @@ def drop_head_events(db):
     달력에 넣지 않았고, 끝냄·손으로 더함·고침이 없는 후보 가운데 내용이 머리줄인 것만."""
     n = 0
     for e in db.query("SELECT e.id, e.text, e.date, e.end_date, e.time, i.received_at FROM events e JOIN items i ON i.id = e.item_id "
-                      "WHERE i.source = 'cool' AND i.registered = 0 AND e.done = 0 AND e.source IS NULL "
+                      "WHERE i.source = 'cool' AND i.registered = 0 AND e.done = 0 AND e.source IS NULL AND e.picked = 0 "
                       "AND (e.text LIKE '%보낸글%' OR e.text LIKE '%보낸 글%' OR e.text LIKE '%보낸 메시지%')"):
         if not extract.is_cool_head(e["text"]) or e["end_date"]:
             continue

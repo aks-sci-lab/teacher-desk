@@ -5,6 +5,7 @@ import { el, clear, guarded, todayIso, planDay, thisWeekLabel, addDays, parseIso
 import { registerView, openTab, findTab, on, openPopup } from '../shell.js';
 import { openItem } from './inbox.js';
 import { openEventForm } from './calendar.js';
+import { openEventPop } from '../eventpop.js';
 
 const KEY = 'desk.week.days';
 const monday = iso => addDays(iso, -((parseIso(iso).getDay() + 6) % 7));
@@ -48,8 +49,8 @@ function dayCol(c, off = false) {
     // '확인 필요' 글이 학사일정 줄과 같으면 그 줄에 표시만 (같은 글이 두 번 나오지 않게)
     const checkInLine = check && school.some(e => e.text === check);
     const empty = !c.events.length && !c.todos.length && !school.length;
-    return el('section', { className: `wk-col${today ? ' today' : ''}${off ? ' off' : ''}`, dataset: { date: c.date }, title: '두 번 누르면 이 날짜에 일정 추가',
-        ondblclick: e => { if (!e.target.closest('button')) openEventForm({ date: c.date }); } },
+    return el('section', { className: `wk-col${today ? ' today' : ''}${off ? ' off' : ''}`, dataset: { date: c.date }, title: '두 번 누르면 이 날짜에 일정·할 일 넣기',
+        ondblclick: e => { if (!e.target.closest('button')) openEventPop(e.currentTarget.querySelector('h3') || e.currentTarget, { date: c.date }); } },
         el('h3', dayLabel(c.date, !today), today && el('span.badge', '오늘'), off && parseIso(c.date).getDay() % 6 !== 0 && el('span.badge.off', '수업 없음')),
         check && !checkInLine && el('div.wk-check', `⚠ 확인 필요: ${check}`),
         off && c.reason && !school.some(e => e.text === c.reason) && el('div.wk-check.muted', c.reason),
