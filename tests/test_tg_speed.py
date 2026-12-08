@@ -1,6 +1,8 @@
-"""텔레그램 단추 반응 속도 (0.5.87): 연결을 다시 써서 단추 한 번에 새 HTTPS 연결을 열지 않음."""
+"""텔레그램 단추 반응 속도 (0.5.87): 연결을 다시 써서 단추 한 번에 새 HTTPS 연결을 열지 않음.
+2026-12-08: 스레드가 달라도 연결을 같이 씀, 단추 표시 끄기는 기다리지 않음, 오래 걸리는 일은 '입력 중' 표시."""
 
 import http.client
+import threading
 import ssl
 import time
 import unittest
@@ -66,8 +68,11 @@ class TelegramSpeedTests(unittest.TestCase):
 
     def plant(self, error):
         dead = DeadConnection(error)
-        self.bot.local.__dict__.setdefault("conns", {})[self.fake.base] = dead   # 쉬는 동안 닫힌 '다시 쓰는 연결'
+        self.bot.pool[self.fake.base] = [(dead, time.monotonic())]   # 쉬는 동안 닫힌 '다시 쓰는 연결'
         return dead
+
+    def idle(self):
+        return [c for c, _ in self.bot.pool.get(self.fake.base) or []]
 
     def test_reconnects_once_for_every_closed_connection_error(self):
         # 0.5.88: 윈도우는 닫힌 연결에 ConnectionAbortedError(WinError 10053) — 0.5.87 은 이것을 잡지 않아 첫 동작이 실패
@@ -77,13 +82,14 @@ class TelegramSpeedTests(unittest.TestCase):
                   ssl.SSLEOFError(8, "EOF occurred in violation of protocol")]
         for error in errors:
             with self.subTest(error=type(error).__name__):
-                self.bot.local.__dict__.pop("conns", None)
+                self.bot.pool.clear()
                 self.fake.connections = 0
                 dead = self.plant(error)
                 self.assertTrue(self.bot.api("getMe"))        # 새 연결로 다시 보내서 성공
                 self.assertTrue(dead.closed)
                 self.assertEqual(self.fake.connections, 1)    # 새 연결은 한 번만
-                self.assertIsNot(self.bot.local.conns[self.fake.base], dead)
+                self.assertEqual(len(self.idle()), 1)
+                self.assertIsNot(self.idle()[0], dead)
 
     def test_retries_only_once_and_not_for_other_errors(self):
         self.plant(ConnectionAbortedError(10053, "aborted"))
@@ -96,13 +102,13 @@ class TelegramSpeedTests(unittest.TestCase):
             with self.assertRaises(urllib.error.URLError):
                 self.bot.api("getMe")
         self.assertEqual(len(made), 1)
-        self.assertFalse(self.bot.local.conns)
+        self.assertFalse(self.idle())
         for error in (TimeoutError("timed out"), ValueError("bad")):   # 시간 초과 등은 보낸 글이 갔을 수 있어 다시 보내지 않음
             with self.subTest(error=type(error).__name__):
                 self.plant(error)
                 with self.assertRaises(type(error)):
                     self.bot.api("getMe")
-                self.assertFalse(self.bot.local.conns)
+                self.assertFalse(self.idle())
         self.assertEqual(self.fake.connections, 0)
 
     def test_http_errors_are_still_http_errors(self):
@@ -118,7 +124,54 @@ class TelegramSpeedTests(unittest.TestCase):
         self.bot.api("getMe")
         self.bot.api("getMe")
         self.assertEqual(self.fake.connections, 2)   # 프록시 PC: 예전처럼 urllib (프록시 설정을 따름)
-        self.assertFalse(getattr(self.bot.local, "conns", None))
+        self.assertFalse(self.idle())
+
+    # ---- 2026-12-08 선생님 "텔레그램 반응 속도 빠르게 해줘" (달력·메뉴 단추가 1초 뒤 반응) ----
+    def test_other_threads_share_warm_connection(self):
+        self.bot.api("getMe")                # 폴링 스레드가 연 연결
+        self.fake.connect_delay = 0.3
+        before = self.fake.connections
+        t = threading.Thread(target=self.bot.api, args=("getMe",))   # 쪽지 요약·AI 답처럼 새로 만든 스레드
+        t.start()
+        t.join(5)
+        self.assertEqual(self.fake.connections, before)   # 예전에는 새 스레드마다 새 연결(약 1초)
+
+    def test_long_idle_connection_is_not_reused(self):
+        self.bot.api("getMe")
+        conn, _ = self.bot.pool[self.fake.base][0]
+        self.bot.pool[self.fake.base] = [(conn, time.monotonic() - 600)]   # 10분 쉰 연결: 공유기가 말없이 끊었을 수 있음
+        before = self.fake.connections
+        self.bot.api("getMe")
+        self.assertEqual(self.fake.connections, before + 1)
+
+    def test_button_does_not_wait_for_answer_callback(self):
+        self.bot.sync = False
+        self.bot.api("getMe")
+        took, _ = self.timed(msg("일정 추가"))
+        did = self.bot.dialog["id"]
+        self.fake.reply_delay = {"answerCallbackQuery": 0.6}   # 단추 표시 끄기가 느린 텔레그램
+        took, _ = self.timed(press(f"dlg:{did}:cm:202612"))
+        self.assertLess(took, 0.5)                              # 화면 고침은 그것을 기다리지 않음
+        self.assertIn("editMessageText", self.fake.calls)
+        deadline = time.monotonic() + 3
+        while "answerCallbackQuery" not in self.fake.calls and time.monotonic() < deadline:
+            time.sleep(0.05)
+        self.assertIn("answerCallbackQuery", self.fake.calls)   # 따로 보내긴 함
+
+    def test_typing_shown_while_long_work_runs(self):
+        self.bot.sync = False
+        started, release = threading.Event(), threading.Event()
+
+        def slow(cid):
+            started.set()
+            release.wait(3)
+        self.bot.background(slow, (CHAT,), "test-slow")
+        self.assertTrue(started.wait(2))
+        deadline = time.monotonic() + 2
+        while "sendChatAction" not in self.fake.calls and time.monotonic() < deadline:
+            time.sleep(0.05)
+        release.set()
+        self.assertIn("sendChatAction", self.fake.calls)   # 기다리는 동안 '입력 중…'
 
 
 if __name__ == "__main__":
