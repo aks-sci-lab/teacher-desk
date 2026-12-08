@@ -99,6 +99,53 @@ def src_text(data_dir, pid, name=""):
     return text
 
 
+# ---------------------------------------------------------------- 작년 계획서 찾기 (선생님 12-08 "작년 계획서가 자동으로 표시되게")
+PLAN_WORDS = ("평가계획", "평가 계획", "수행평가계획", "평가 운영 계획")
+FIND_LIMIT = 3
+
+
+def _subject_keys(name):
+    """'통합과학1' → ['통합과학1', '통합과학'] (뒤 숫자·Ⅰ·Ⅱ 는 빼고도 찾음)."""
+    n = re.sub(r"\s+", "", name or "").lower()
+    base = re.sub(r"[0-9ⅠⅡⅢ]+$", "", n)
+    return [k for k in dict.fromkeys((n, base)) if len(k) >= 2]
+
+
+def find_last_year(db, folder, subject, year):
+    """업무 폴더 색인에서 이 과목의 작년(year-1) 평가계획서 후보 1~3개. 파일은 열지 않고 이름·폴더·요약·학년도만 봄.
+    과목 이름이 맞는 것만(아니면 엉뚱한 과목 계획서가 뜸). 2년 넘은 '오래된 문서' 폴더 안 파일은 뺌."""
+    from . import folderdoc, foldersearch
+    if not folder:
+        return []
+    folderdoc.ensure_schema(db)   # 색인을 한 번도 안 만든 PC
+    keys = _subject_keys(subject.get("name", ""))
+    grade = re.sub(r"\s+", "", subject.get("grade", "") or "")
+    rows = db.query("SELECT path, mtime, summary FROM folder_files WHERE folder = ?", (folderdoc.index_key(folder),))
+    out = []
+    for r in rows:
+        path = Path(r["path"])
+        if path.suffix.lower() not in SRC_EXTS or path.name.startswith("~$"):
+            continue
+        name, where = path.name.replace(" ", "").lower(), str(path.parent).replace(" ", "").lower()
+        summ = (r["summary"] or "").replace(" ", "").lower()
+        plan_hit = any(w.replace(" ", "") in name for w in PLAN_WORDS) or any(w.replace(" ", "") in where for w in PLAN_WORDS)
+        sub_hit = next((k for k in keys if k in name or k in where), None)
+        if not (plan_hit and sub_hit):
+            continue
+        y, _how = foldersearch.file_year(r["path"], r["mtime"], "", r["summary"] or "")
+        if y and y < year - 1 or any(foldersearch.OLD_DIR.match(x) for x in path.parts[:-1]):
+            continue
+        score = (50 if sub_hit in name else 20) + (10 if sub_hit == keys[0] else 0) + (30 if y == year - 1 else 10 if y == year else 0)
+        if grade and (grade in name or grade in where or grade in summ):
+            score += 5
+        out.append({"path": r["path"], "name": path.name, "dir": str(path.parent).replace("\\", "/") if str(path.parent) != "." else "",
+                    "year": y, "_s": (score, r["mtime"] or 0)})
+    out.sort(key=lambda f: f["_s"], reverse=True)
+    for f in out:
+        f.pop("_s")
+    return out[:FIND_LIMIT]
+
+
 # ---------------------------------------------------------------- 규칙으로 읽기
 def _kind(text):
     if any(w in text for w in WRITTEN_WORDS):

@@ -16,11 +16,13 @@ export function firstCard(addSubject) {
         el('div.gd-main', bigBtn('＋ 맡은 과목 더하기', '과목 이름·학년·반만 적으면 돼요', addSubject)));
 }
 
-// 빈 계획서: 끌어 놓기 칸(누르면 파일 고르기) + 처음부터 쓰기
-export function emptyPlan({ pick, starter }) {
+// 빈 계획서: 끌어 놓기 칸(누르면 파일 고르기, 안에 찾은 작년 계획서 found) + 처음부터 쓰기
+export function emptyPlan({ pick, starter, found = null }) {
     return el('div.gd-start',
-        el('button.gd-drop', { type: 'button', onclick: pick },
-            el('b', '📄 작년 계획서나 학교 양식을 여기에 끌어 놓기'),
-            el('small', '누르면 파일을 골라요 · 영역·비율을 읽어 표를 채워 드려요')),
+        el('div.gd-dropbox',
+            el('button.gd-drop', { type: 'button', onclick: pick },
+                el('b', '📄 작년 계획서나 학교 양식을 여기에 끌어 놓기'),
+                el('small', '누르면 파일을 골라요 · 영역·비율을 읽어 표를 채워 드려요')),
+            found),
         bigBtn('✏️ 처음부터 쓰기', '지필 2 · 수행 2 줄로 시작', starter, false));
 }

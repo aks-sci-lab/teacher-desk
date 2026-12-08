@@ -162,6 +162,26 @@ class StoreTests(unittest.TestCase):
         self.assertEqual(rows[0]["title"], "발표")
         self.assertIn("수행평가 발표 20", ask.call_args[0][2])
 
+    def test_find_last_year(self):
+        from desk import folderdoc
+        self.assertEqual(evalplan_src.find_last_year(self.db, "/work", {"name": "통합과학1"}, 2027), [])   # 색인 없음
+        folderdoc.ensure_schema(self.db)
+        rows = [
+            ("2026학년도/평가/2026 통합과학1 평가계획서.hwpx", 1),      # 작년 · 과목·낱말 맞음 → 첫째
+            ("2026학년도/평가/통합과학 수행평가 계획.hwp", 1),         # 과목 뒤 숫자 없이도
+            ("2026학년도/평가/2026 물리학 평가계획서.hwpx", 1),        # 다른 과목 → 안 나옴
+            ("2026학년도/통합과학1 수업 자료.hwpx", 1),                # 평가계획 낱말 없음 → 안 나옴
+            ("2024학년도/평가/2024 통합과학1 평가계획서.hwpx", 1),      # 너무 옛것 → 안 나옴
+            ("오래된 문서/통합과학1 평가계획서.hwpx", 1),               # 오래된 문서 폴더 → 안 나옴
+            ("2026학년도/평가/~$통합과학1 평가계획서.hwpx", 1),         # 임시 파일
+        ]
+        for path, _ in rows:
+            self.db.execute("INSERT INTO folder_files(path, folder, mtime, summary) VALUES(?,?,?,?)", (path, str(Path("/work")), 1.7e9, ""))
+        got = evalplan_src.find_last_year(self.db, "/work", {"name": "통합과학1", "grade": "1학년"}, 2027)
+        self.assertEqual([f["name"] for f in got], ["2026 통합과학1 평가계획서.hwpx", "통합과학 수행평가 계획.hwp"])
+        self.assertEqual(got[0]["year"], 2026)
+        self.assertEqual(evalplan_src.find_last_year(self.db, "", {"name": "통합과학1"}, 2027), [])
+
     def test_old_db_gets_columns(self):
         import sqlite3
         from desk.db import DB
@@ -189,6 +209,7 @@ class SrcApiTests(test_server.ServerTests):
         self.assertEqual((st, r["plan"]["src_name"], len(r["rows"])), (200, "작년.txt", 4))
         self.assertEqual(self.req("POST", f"/api/evalplan/plan/{pid}/source", {"name": "a.txt", "data": "!!"})[0], 400)
         self.assertEqual(self.req("POST", f"/api/evalplan/plan/{pid}/source", {"name": "a.png", "data": b64})[0], 400)
+        self.assertEqual(self.req("GET", f"/api/evalplan/plan/{pid}/lastyear"), (200, {"files": []}))   # 업무 폴더 없음
         st, raw = self.req("GET", f"/api/evalplan/plan/{pid}/source")
         self.assertEqual((st, raw), (200, SAME_LINE.encode("utf-8")))
         self.assertEqual(len(self.req("POST", f"/api/evalplan/plan/{pid}/source/rules")[1]["rows"]), 4)

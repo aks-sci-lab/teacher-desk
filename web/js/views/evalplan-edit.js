@@ -5,7 +5,7 @@
 // - 작년 계획서·학교 양식 넣기(끌어 놓기·미리 보기·'파일에서' 표시)는 evalplan-src.js.
 import { api } from '../api.js';
 import { el, toast, guarded, modal, askConfirm } from '../ui.js';
-import { srcLine, dropZone, pickSrc } from './evalplan-src.js';
+import { srcLine, dropZone, pickSrc, lastYearList } from './evalplan-src.js';
 import { fillForm } from './evalplan-form.js';
 import { emptyPlan } from './evalplan-guide.js';
 
@@ -174,7 +174,7 @@ export function planSheet(data, { reload }) {
                 areas.length ? el('button.btn.primary', { type: 'button', onclick: e => fillForm(e, ctx),
                     title: '이 표의 영역·비율·시기·방법으로 학교 한글 양식을 채워 결재용 문서를 만들어요(원본은 그대로, 올해 이름의 사본)' }, '학교 양식으로 내보내기') : null),
             // 빈 계획서: 큰 끌어 놓기 칸 + [처음부터 쓰기] (12-06 '평가 처음' 시안, evalplan-guide.js)
-            areas.length ? null : emptyPlan({ pick: e => pickSrc(e, ctx), starter }),
+            areas.length ? null : emptyPlan({ pick: e => pickSrc(e, ctx), starter, found: lastYearList(ctx) }),
             srcLine(ctx),
             areas.length
                 ? el('div.ep-table', { role: 'table', 'aria-label': '평가 영역' },
