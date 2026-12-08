@@ -6,6 +6,7 @@
 // 평가 화면은 교육과정 화면 틀(.cur-pane)과 떼어 .eval-pane 을 쓰고, 채점 앱 머리 줄만 같은 .cur-bar 부품을 씀.
 import { el, clear, emptyState } from '../ui.js';
 import { IS_WEB, examOrigin } from '../desk-link.js';
+import { openDataWindow } from '../datawin.js';
 import { registerView, openTab, on } from '../shell.js';
 import { createWorkbench } from './evalwb.js';
 import { createHome } from './evalhome.js';
@@ -27,7 +28,7 @@ function evalAiPane() {
             el('span.small.muted.cur-note', '평가 자료는 이 PC 브라우저에만 저장 · 평가마다 ⋯ 관리 → 💾 백업 저장 권장')),
         el('div.cur-bar-acts',
             el('button.btn.small', { type: 'button', title: '평가 화면만 다시 불러오기', hidden: IS_WEB, onclick: () => { if (frame) frame.src = url; } }, '↻ 새로고침'),
-            el('button.btn.small', { type: 'button', title: '넓게 쓰고 싶을 때 새 창으로 (같은 자료 — 한 번에 한 창에서만 쓸 수 있음)', onclick: () => window.open(url, '_blank') }, '↗ 새 창에서 열기')));
+            el('button.btn.small', { type: 'button', title: '넓게 쓰고 싶을 때 새 창으로 (같은 자료 — 한 번에 한 창에서만 쓸 수 있음)', onclick: () => (IS_WEB ? openDataWindow(url, 'td-evalai', '채점') : window.open(url, '_blank')) }, '↗ 새 창에서 열기')));
     box.append(bar);
     return {
         box,
@@ -40,7 +41,7 @@ function evalAiPane() {
                 // 웹 화면(웹 게시 H2): 채점 자료는 PC 화면(127.0.0.1) 브라우저 저장소에 있고, 웹 화면 안 칸에서는
                 // 브라우저가 저장소를 따로 나눠(제3자 저장소 분리) 자료가 안 보임 → 같은 자료가 보이는 따로 창으로 엶
                 frame = emptyState('채점·세특 자료는 이 PC 브라우저에 있어서 따로 창에서 열려요.', {
-                    label: '채점 창 열기', onClick: () => window.open(url, 'td-evalai', 'popup,width=1440,height=900'),
+                    label: '채점 창 열기', onClick: () => openDataWindow(url, 'td-evalai', '채점'),
                     hint: '창을 닫아도 자료는 그대로예요.' });
                 box.append(frame);
                 return;

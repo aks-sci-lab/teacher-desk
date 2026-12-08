@@ -62,7 +62,7 @@ def main(argv=None):
             if not first:
                 if not args.no_browser:   # 열려 있는 창이 있으면 그 창을 앞으로, 없으면 전용 창을 새로
                     from desk import window
-                    window.show_ui(config["port"], config.data_dir, config["app_window"])
+                    window.show_ui(config["port"], config.data_dir, config["app_window"], config.get("ui_web", True))
                 print("업무 데스크가 이미 실행 중입니다.")
                 return 0
             return run(args, config, db)

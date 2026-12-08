@@ -27,7 +27,7 @@ class BackgroundTests(unittest.TestCase):
             config = _Cfg({"port": 8770, "app_window": True})
             self.assertEqual(background.launch(config, ["--background"]), 0)
             start.assert_not_called()   # 두 번째 프로세스를 만들지 않고, 열린 창을 앞으로(없으면 전용 창을 새로)
-            show.assert_called_once_with(8770, "data", True)
+            show.assert_called_once_with(8770, "data", True, True)   # 웹 게시 H4: 설정이 없으면 웹 화면(기본 켬)
 
     @unittest.skipUnless(os.name == "nt", "Windows 실행 방식 검사")
     def test_new_process_has_no_console_and_startup_failure_is_reported(self):

@@ -716,7 +716,7 @@ function menuEditorPanel() {
 // 설정 묶음: 왼쪽 목록에 이름·지금 상태, 오른쪽에 내용
 const GROUPS = [
     {
-        id: 'general', icon: '🏫', title: '일반', desc: '학교·학급·담임 이름, 창 열기 방식, 학교 공통 설정',
+        id: 'general', icon: '🏫', title: '일반', desc: '학교·학급·담임 이름, 창 열기 방식(전용 창·웹 화면), 학교 공통 설정',
         status: s => (s.school_name ? `${s.school_name}${s.grade && s.class_no ? ` ${s.grade}-${s.class_no}` : ''}` : '학교 정보 없음'),
         build: () => [
             el('div.grid2',
@@ -726,6 +726,8 @@ const GROUPS = [
                 textField('class_no', '반', '숫자만 (예: 3)', { placeholder: '예: 3', inputmode: 'numeric' })),
             checkField('app_window', '전용 창으로 열기 (권장)',
                 '주소창 없는 전용 창(크롬, 없으면 엣지)으로 엽니다. 끄면 기본 브라우저의 새 탭. 다음에 켤 때부터 적용.'),
+            checkField('ui_web', '화면을 웹에서 받기 (권장)',
+                '화면만 웹 주소에서 받고, 학생 기록·파일은 지금처럼 이 PC 에만 둡니다. 인터넷이 안 되거나 웹에 맞는 화면이 없으면 저절로 이 PC 화면으로 엽니다. 다음에 켤 때부터 적용.'),
             // 학교 공통 설정 파일 (0.5.92): 같은 학교 선생님께 나눠 줄 때
             item('학교 공통 설정 내보내기 불러오기 다른 선생님 나눠 주기 파일 시간표 학사일정 교시',
                 el('div.field', el('span', '학교 공통 설정 (다른 선생님께 나눠 주기)'),
