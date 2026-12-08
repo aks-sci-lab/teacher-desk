@@ -52,7 +52,12 @@ class FilerTests(unittest.TestCase):
         where = {r["name"]: (r["where"], r["how"]) for r in recs}
         self.assertEqual(where["수행평가 기준.hwp"], (f"{self.year}학년도/평가/수행평가 기준.hwp", "낱말"))
         self.assertEqual(where["신청서 양식.hwp"], (f"{self.year}학년도/양식/신청서 양식.hwp", "낱말"))
-        self.assertEqual(where["일정표.pdf"], (f"{self.year}학년도/행사·체험학습/일정표.pdf", "AI"))
+        # F1(정할 것 ④): AI 가 고른 자리는 바로 옮기지 않고 '받은 파일' 에서 정리 기다림
+        self.assertEqual(where["일정표.pdf"], (f"{self.year}학년도/받은 파일/일정표.pdf", attachfile.PENDING))
+        self.assertEqual({r["name"]: r["wait_for"] for r in recs}["일정표.pdf"], "행사·체험학습")
+        pend = self.env.db.one("SELECT src, dst FROM auto_tidy WHERE state = 'pending'")
+        self.assertEqual((pend["src"], pend["dst"]), (f"{self.year}학년도/받은 파일/일정표.pdf",
+                                                      f"{self.year}학년도/행사·체험학습/일정표.pdf"))
         self.assertFalse(a.exists())
         self.assertTrue((self.work / f"{self.year}학년도" / "평가" / "수행평가 기준.hwp").exists())
         self.assertEqual(len(self.ai.prompts), 1)                 # 낱말로 정한 것은 AI 에 묻지 않음

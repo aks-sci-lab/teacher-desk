@@ -184,8 +184,13 @@ class CoolMixin:
         if not recs:
             return files, ""
         moved = {Path(r["src"]): Path(r["path"]) for r in recs}
-        lines = [f"  {self.mask(r['where'])}" + (f" ({r['how']})" if r["how"] in ("AI", "받은 파일") else "") for r in recs]
-        return [moved.get(Path(p), p) for p in files], "\n📁 업무 폴더에 분류해 두었습니다:\n" + "\n".join(lines)
+        lines = [f"  {self.mask(r['where'])}" + (f" ({r['how']})" if r["how"] in ("AI", "받은 파일") else "")
+                 + (f" (정리 기다림 → {self.mask(r['wait_for'])})" if r.get("wait_for") else "") for r in recs]
+        text = "\n📁 업무 폴더에 분류해 두었습니다:\n" + "\n".join(lines)
+        waiting = sum(1 for r in recs if r.get("wait_for"))
+        if waiting:   # F1: AI 가 고른 자리는 선생님이 승인해야 옮김 (정할 것 ④)
+            text += f"\n🕒 정리 기다림 {waiting}개 — AI 가 고른 자리는 앱의 🧹 정리 도우미에서 [옮기기]를 눌러야 옮깁니다."
+        return [moved.get(Path(p), p) for p in files], text
 
     def cool_view(self, dialog):
         people = dialog["people"]

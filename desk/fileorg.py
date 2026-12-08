@@ -84,6 +84,33 @@ SYNC_QUIET = 120                # 최근 2분 안에 바뀐 파일이 있으면 
 AI_PLAN_TTL = 24 * 3600         # AI 미리보기는 하루 (파일마다 크기·시각을 다시 보고 옮기므로 안전)
 WEEKLY_PLAN_TTL = 4 * 24 * 3600  # 금요일 미리보기는 월요일까지
 YEAR_DIR = re.compile(r"^(20\d\d)학년도$")
+# 0.6.182 '오래된 문서' (선생님 2026-12-07 "2년 이상 된 문서는 오래된 문서로 분류하고 따로 참고 안하도록").
+# F1(2026-12-08 파일 정리 한 곳): 폴더 이름으로 학년도를 읽는 규칙을 여기 하나로 (색인·검색·정리가 같이 씀)
+OLD_AFTER = 2                                        # 올해보다 이만큼 이상 앞 학년도 = 오래된 문서
+OLD_DIR = re.compile(r"^오래된\s*(문서|자료)")          # 폴더 정리가 만든 '오래된 문서' 폴더
+_FOLDER_YEAR = re.compile(r"^\s*(20\d\d)(?!\d)")      # '2026학년도' · '2026 수행평가' · '2026-11' (폴더 나무와 같은 읽기)
+
+
+def folder_year(name):
+    """폴더 이름 앞의 연도 (없으면 None)."""
+    m = _FOLDER_YEAR.match(name or "")
+    return int(m.group(1)) if m else None
+
+
+def old_place(dir_parts, this_year=None):
+    """폴더 경로(폴더 이름 목록)만 보고 오래된 문서 자리인지 (파일을 열지 않음).
+    '오래된 문서' 폴더 안이거나, 연도가 붙은 가장 바깥 폴더가 올해-2 이하이면 오래된 문서."""
+    parts = list(dir_parts)
+    if any(OLD_DIR.match(x) for x in parts):
+        return True
+    for x in parts:
+        y = folder_year(x)
+        if y is not None:
+            this_year = this_year or school_year(time.time())
+            return y <= this_year - OLD_AFTER
+    return False
+
+
 CLASSIFY_SYSTEM = ("너는 한국 중·고등학교 교사의 업무 파일 정리 비서다. 파일 이름과 짧은 요약만 보고 "
                    "정해진 폴더 중 하나를 고른다. 확실하지 않으면 '모름'이라고 답한다.")
 CLASSIFY_INSTRUCTION = """아래 파일마다 들어갈 폴더를 [폴더 목록]에서 하나만 골라 '번호: 폴더이름' 한 줄씩 답해 줘 (앞뒤 인사말 없이).
@@ -168,13 +195,23 @@ def target_dir(p, st, mode, rules):
     raise OrgError("정리 방식이 잘못되었습니다")
 
 
+def skip_file(name):
+    """정리가 건드리지 않는 파일: 임시·숨김 파일, 정리가 남긴 되돌리기 기록(이동기록…bat·정리기록…)."""
+    low = name.lower()
+    return low.startswith(SKIP_PREFIX) or low.startswith(("이동기록", "정리기록"))
+
+
 def _files(root, recursive):
+    """정리할 파일 후보. 하위 폴더까지면 격리 폴더·오래된 문서(F1)는 들어가지 않음."""
     if not recursive:
         for p in sorted(root.iterdir()):
             yield p
         return
+    year = school_year(time.time())
     for dirpath, dirs, names in os.walk(root):
-        dirs[:] = sorted(d for d in dirs if not d.startswith(".") and d not in EXCLUDED_DIRS)
+        here = Path(dirpath).relative_to(root).parts
+        dirs[:] = sorted(d for d in dirs if not d.startswith(".") and d not in EXCLUDED_DIRS
+                         and not old_place(here + (d,), year))
         for n in sorted(names):
             yield Path(dirpath) / n
 
@@ -268,7 +305,7 @@ def make_plan(folder, mode, rules_text="", recursive=False, app_dir=None, ai_opt
     folder_names = {_norm(n) for n, _ in folders}
     found, kept, recent = [], 0, 0
     for p in _files(root, recursive):
-        if p.name.lower().startswith(SKIP_PREFIX):
+        if skip_file(p.name):
             continue
         try:
             if not p.is_file() or p.is_symlink():
@@ -440,7 +477,7 @@ class Organizer:
             raise OrgError("AI 를 쓸 수 없습니다")
         if self.busy and self.busy():
             raise OrgError("문서 작성 색인·문서 만들기가 도는 중입니다. 끝난 뒤 다시 하세요")
-        root = check_folder(self.folder(folder), self.app_dir)
+        root = self._not_old(check_folder(self.folder(folder), self.app_dir))
         ask = self.ask_factory()        # AI 가 꺼져 있으면 여기서 오류 (뒤로 넘기지 않음)
         settings = self.ai_settings()
         names = [s["name"] for s in self.db.students()]
@@ -520,6 +557,17 @@ class Organizer:
     def folder(self, folder=None):
         return folder or self.config["folderdoc_folder"]
 
+    def _not_old(self, root):
+        """F1: 업무 폴더 안의 오래된 문서 폴더는 정리하지 않음 (선생님 12-07 '오래된 문서는 따로')."""
+        base = self.config["folderdoc_folder"]
+        try:
+            rel = Path(root).resolve().relative_to(Path(base).resolve()).parts if base else ()
+        except (ValueError, OSError):
+            rel = ()
+        if rel and old_place(rel):
+            raise OrgError("오래된 문서 폴더는 정리하지 않습니다")
+        return root
+
     def rules(self):
         return self.db.get_meta(RULES_META) or ""
 
@@ -532,7 +580,7 @@ class Organizer:
             raise OrgError("AI 분류는 뒤에서 만듭니다 (start_ai_preview)")
         if rules_text is not None:
             self.set_rules(rules_text)
-        plan = make_plan(self.folder(folder), mode, self.rules(), recursive, self.app_dir)
+        plan = make_plan(self._not_old(self.folder(folder)), mode, self.rules(), recursive, self.app_dir)
         with self.lock:
             self.plan = plan
         return plan

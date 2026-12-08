@@ -10,6 +10,9 @@
 - 이름은 바꾸지 않음 (같은 이름이 있으면 '(2)'). 덮어쓰지 않음. 받은 지 2분 안에 바뀐(아직 받는 중인) 파일은 기다림.
 - 옮긴 곳은 attach_files 표에 남겨 수신함 쪽지 화면·텔레그램에 보임. 설정 cool_attach_sort 로 끔.
 - 기능을 켠 뒤 생긴 파일만 (예전에 받아 둔 파일은 건드리지 않음).
+- F1(2026-12-08 '파일 정리 한 곳'): AI 가 정한 자리는 바로 옮기지 않고 '정리 기다림'(정리 도우미에서 승인, 선생님 정할 것 ④).
+  옮기는 동안 정리 도우미와 같은 '옮기는 중' 표시를 켜고, 업무 폴더 안에서 옮기면 색인·태그·첨부 기록 경로가 따라감.
+  쿨메신저 받은 파일 폴더가 업무 폴더 안이면 1분마다 살피기는 새 파일 자동 정리(tidy.AutoTidy, desk/tidycool.py)가 맡음.
 """
 
 import os
@@ -48,6 +51,8 @@ EDU_IGNORE = (".ozd",)                   # OZ 서식 첨부: 선생님 "ozd는 �
 EDU_SETTLE_SECONDS = 30                  # 저장이 끝났다고 볼 때까지
 EDU_KEY = re.compile(r"^\(([^()]*?)\s*\((?:본문|붙임\s*\d*|첨부\s*\d*)\)")   # '(천상고등학교-13551 (본문) 기관) 제목', PC 저장은 '(천상고등학교-15315 (첨부)) 이름'
 DATE_SUFFIX = re.compile(r"_\d{4}-\d{2}-\d{2}(?:_\d+)?$")   # 0.6.27 같은 이름이면 붙인 날짜
+PENDING = "정리 기다림"                   # F1: AI 가 정한 자리는 선생님이 [옮기기]를 눌러야 옮김
+HOLD_WAIT = 10                           # 다른 정리가 옮기는 중이면 이만큼(초) 기다려 봄
 
 
 def edufine_key(name):
@@ -66,6 +71,25 @@ def original_name(name):
     """'안내_2026-11-29.hwp' → '안내.hwp' (쪽지 글의 첨부 이름과 맞춰 보기)."""
     p = Path(name)
     return DATE_SUFFIX.sub("", p.stem) + p.suffix
+
+
+def find_item(db, name):
+    """파일 이름이 글에 적힌 가장 최근 쿨메신저 쪽지 (새 파일 자동 정리도 같이 씀)."""
+    base = original_name(name)
+    # 파일 이름의 _ · % 가 아무 글자로 읽히지 않게 (예: '안내_1.hwp' 가 '안내A1.hwp' 쪽지에 붙지 않게)
+    for it in db.query("SELECT id, title, body, ai_summary FROM items WHERE source = 'cool' "
+                       "AND (instr(body, ?) > 0 OR instr(body, ?) > 0) ORDER BY id DESC LIMIT 1",
+                       (name, base)):
+        return dict(it)
+    return None
+
+
+def _rel_in(real_root, p):
+    """p 가 업무 폴더(실제 경로) 안이면 '/' 로 쓴 상대 경로, 밖이면 None."""
+    try:
+        return Path(p).resolve().relative_to(real_root).as_posix()
+    except (ValueError, OSError):
+        return None
 
 
 def for_item(db, item_id):
@@ -149,9 +173,7 @@ class Filer:
             # 이미 다룬 파일 (같은 자리·크기·시각): 옮기지 못한 파일을 1분마다 다시 기록하지 않게.
             # 옮긴 뒤 같은 이름으로 새로 받은 파일은 크기·시각이 달라 다시 다룸
             # 옮기지 못한 파일은 다음에 다시 해 봄 (기록은 한 줄만, 실패 알림도 처음 한 번만)
-            rows = self.db.query("SELECT src, src_size, src_mtime, how FROM attach_files WHERE src IS NOT NULL")
-            done = {(r["src"], r["src_size"], r["src_mtime"]) for r in rows if r["how"] != FAILED}
-            failed = {(r["src"], r["src_size"], r["src_mtime"]) for r in rows if r["how"] == FAILED}
+            done, failed = self._seen()
             stats, todo = {}, []
             for p in map(Path, files):
                 try:
@@ -166,60 +188,128 @@ class Filer:
             files = todo
             if not files:
                 return []
-            target, by_year = self._target(files, item)
-            year = fileorg.school_year(time.time())
-            out = []
-            for p in files:
-                if cloudsync.paused():   # AI 에 묻는 사이 다른 PC 가 쓰기 시작함: 남은 파일은 다음에
-                    break
-                cat, how = target.get(p, ("", "받은 파일"))
-                sub = cat or INBOX_DIR
-                dst_dir = root / (f"{year}학년도/{sub}" if by_year else sub)
-                dst = None
-                try:
-                    dst_dir.mkdir(parents=True, exist_ok=True)
-                    dst = fileorg._free_name(dst_dir / p.name, set())
-                    shutil.move(str(p), str(dst))       # 다른 드라이브(구글 드라이브 등)면 복사 뒤 원본 지움
-                except (OSError, fileorg.OrgError) as e:
-                    if dst is not None and _copied(p, dst, stats[p].st_size):
-                        # 복사는 됐는데 원본을 못 지움 (쿨메신저가 잡고 있는 등): 복사본을 쓰고 다시 옮기지 않음
-                        self.db.log(f"{label}를 업무 폴더에 복사함 (받은 곳의 원본은 남음)", "warn")
-                    else:
-                        if dst is not None and dst.exists() and p.exists():
-                            try:   # 이번에 만들다 만 복사본은 지움 (다시 해 볼 때 '(2)' 가 쌓이지 않게)
-                                dst.unlink()
-                            except OSError:
-                                pass
-                        dst = None
-                if dst is None:
-                    key = (str(p), stats[p].st_size, stats[p].st_mtime)
-                    if key in failed:
-                        continue
-                    self.db.log(f"{label}를 업무 폴더로 옮기지 못함", "warn")
-                    dst, cat, how = p, "", FAILED
-                if how != FAILED:   # 다시 해 봐서 옮김: 예전 실패 기록은 지움
-                    self.db.execute("DELETE FROM attach_files WHERE src = ? AND src_size = ? AND src_mtime = ? AND how = ?",
-                                    (str(p), stats[p].st_size, stats[p].st_mtime, FAILED))
-                rec = {"item_id": (item or {}).get("id"), "name": dst.name, "src": str(p), "path": str(dst),
-                       "src_size": stats[p].st_size, "src_mtime": stats[p].st_mtime,
-                       "category": cat, "how": how, "at": datetime.now().strftime("%Y-%m-%d %H:%M")}
-                self.db.execute("INSERT INTO attach_files(item_id, name, src, src_size, src_mtime, path, category, how, at) "
-                                "VALUES(:item_id, :name, :src, :src_size, :src_mtime, :path, :category, :how, :at)", rec)
-                out.append({**rec, "where": where_text(rec, root)})
-            if out:
-                self.db.log(f"{label} {len(out)}개를 업무 폴더로 분류함")
-            return out
+            target, by_year = self._target(files, item)   # AI 는 '옮기는 중' 표시 전에 (오래 붙잡지 않게)
+            if not self._hold():
+                self.db.log(f"{label}: 다른 정리가 파일을 옮기는 중이라 다음에 분류함")
+                return []
+            try:
+                return self._file(root, files, stats, failed, target, by_year, item, label)
+            finally:
+                with self.org.lock:
+                    self.org.running = False
+
+    def _seen(self):
+        rows = self.db.query("SELECT src, src_size, src_mtime, how FROM attach_files WHERE src IS NOT NULL")
+        done = {(r["src"], r["src_size"], r["src_mtime"]) for r in rows if r["how"] != FAILED}
+        failed = {(r["src"], r["src_size"], r["src_mtime"]) for r in rows if r["how"] == FAILED}
+        return done, failed
+
+    def _hold(self, wait=None):
+        """F1: 정리 도우미 [옮기기]·되돌리기·새 파일 자동 정리와 같은 '옮기는 중' 표시 (같은 때 옮기지 않게).
+        잠깐 기다려도 다른 정리가 끝나지 않으면 False (받은 파일은 그 자리에 남고 다음에 다시)."""
+        end = time.time() + (HOLD_WAIT if wait is None else wait)
+        while True:
+            with self.org.lock:
+                if not self.org.running:
+                    self.org.running = True
+                    return True
+            if time.time() >= end or self.stop_event.is_set():
+                return False
+            time.sleep(0.5)
+
+    def _file(self, root, files, stats, failed, target, by_year, item, label):
+        year = fileorg.school_year(time.time())
+        real = root.resolve()
+        out, follow = [], []
+        for p in files:
+            if cloudsync.paused():   # AI 에 묻는 사이 다른 PC 가 쓰기 시작함: 남은 파일은 다음에
+                break
+            cat, how = target.get(p, ("", "받은 파일"))
+            inside = _rel_in(real, p)
+            wait_for = None
+            if how == "AI":   # F1 정할 것 ④: AI 가 정한 자리는 선생님이 승인해야
+                wait_for, cat = cat, ""
+                if inside is not None:   # 이미 업무 폴더 안(쿨메신저 받은 파일 폴더·에듀파인 받은 공문): 제자리에서 기다림
+                    out.append(self._wait_here(root, real, p, inside, stats[p], wait_for, by_year, year, item))
+                    continue
+            sub = cat or INBOX_DIR
+            dst_dir = root / (f"{year}학년도/{sub}" if by_year else sub)
+            dst = None
+            try:
+                dst_dir.mkdir(parents=True, exist_ok=True)
+                dst = fileorg._free_name(dst_dir / p.name, set())
+                shutil.move(str(p), str(dst))       # 다른 드라이브(구글 드라이브 등)면 복사 뒤 원본 지움
+            except (OSError, fileorg.OrgError) as e:
+                if dst is not None and _copied(p, dst, stats[p].st_size):
+                    # 복사는 됐는데 원본을 못 지움 (쿨메신저가 잡고 있는 등): 복사본을 쓰고 다시 옮기지 않음
+                    self.db.log(f"{label}를 업무 폴더에 복사함 (받은 곳의 원본은 남음)", "warn")
+                else:
+                    if dst is not None and dst.exists() and p.exists():
+                        try:   # 이번에 만들다 만 복사본은 지움 (다시 해 볼 때 '(2)' 가 쌓이지 않게)
+                            dst.unlink()
+                        except OSError:
+                            pass
+                    dst = None
+            if dst is None:
+                key = (str(p), stats[p].st_size, stats[p].st_mtime)
+                if key in failed:
+                    continue
+                self.db.log(f"{label}를 업무 폴더로 옮기지 못함", "warn")
+                dst, cat, how, wait_for = p, "", FAILED, None
+            if how != FAILED:   # 다시 해 봐서 옮김: 예전 실패 기록은 지움
+                self.db.execute("DELETE FROM attach_files WHERE src = ? AND src_size = ? AND src_mtime = ? AND how = ?",
+                                (str(p), stats[p].st_size, stats[p].st_mtime, FAILED))
+                if inside is not None and not p.exists():   # 업무 폴더 안에서 옮김: 색인·태그·기록이 따라가게 (다시 읽지 않음)
+                    new = _rel_in(real, dst)
+                    if new:
+                        follow.append((inside, new))
+            if wait_for:   # 밖에서 받은 파일: '받은 파일' 에 두고 AI 가 고른 자리는 승인 대기
+                self._add_pending(real, dst, wait_for, by_year, year)
+                how = PENDING
+            rec = {"item_id": (item or {}).get("id"), "name": dst.name, "src": str(p), "path": str(dst),
+                   "src_size": stats[p].st_size, "src_mtime": stats[p].st_mtime,
+                   "category": cat, "how": how, "at": datetime.now().strftime("%Y-%m-%d %H:%M")}
+            self._insert(rec)
+            out.append({**rec, "where": where_text(rec, root), "wait_for": wait_for})
+        if follow:
+            self.org._moved(root, follow)
+        if out:
+            self.db.log(f"{label} {len(out)}개를 업무 폴더로 분류함")
+        return out
+
+    def _insert(self, rec):
+        self.db.execute("INSERT INTO attach_files(item_id, name, src, src_size, src_mtime, path, category, how, at) "
+                        "VALUES(:item_id, :name, :src, :src_size, :src_mtime, :path, :category, :how, :at)", rec)
+
+    def _add_pending(self, real, path, cat, by_year, year):
+        """정리 도우미의 'AI 가 고른 자리' 승인 목록(auto_tidy pending)에 넣음. [옮기기]를 누르면 그때 옮김."""
+        from . import tidy
+        src = _rel_in(real, path)
+        if not src:
+            return None
+        tidy.ensure_schema(self.db)
+        if self.db.one("SELECT 1 FROM auto_tidy WHERE root = ? AND src = ? AND state = 'pending'", (str(real), src)):
+            return None
+        st = Path(path).stat()
+        tgt = f"{year}학년도/{cat}" if by_year else cat
+        dst = tidy._free(real, f"{tgt}/{Path(path).name}", set())
+        self.db.execute("INSERT INTO auto_tidy(root, src, dst, size, mtime, how, state, at) VALUES(?,?,?,?,?,?,?,?)",
+                        (str(real), src, dst, st.st_size, st.st_mtime, "AI", "pending",
+                         datetime.now().strftime("%Y-%m-%d %H:%M")))
+        return dst
+
+    def _wait_here(self, root, real, p, inside, st, cat, by_year, year, item):
+        self._add_pending(real, p, cat, by_year, year)
+        rec = {"item_id": (item or {}).get("id"), "name": p.name, "src": str(p), "path": str(p),
+               "src_size": st.st_size, "src_mtime": st.st_mtime, "category": "", "how": PENDING,
+               "at": datetime.now().strftime("%Y-%m-%d %H:%M")}
+        self._insert(rec)
+        return {**rec, "where": where_text(rec, root), "wait_for": cat}
 
     # ---- 선생님이 쿨메신저에서 직접 저장한 파일 (1분마다)
     def find_item(self, name):
         """파일 이름이 글에 적힌 가장 최근 쿨메신저 쪽지."""
-        base = original_name(name)
-        # 파일 이름의 _ · % 가 아무 글자로 읽히지 않게 (예: '안내_1.hwp' 가 '안내A1.hwp' 쪽지에 붙지 않게)
-        for it in self.db.query("SELECT id, title, body, ai_summary FROM items WHERE source = 'cool' "
-                                "AND (instr(body, ?) > 0 OR instr(body, ?) > 0) ORDER BY id DESC LIMIT 1",
-                                (name, base)):
-            return dict(it)
-        return None
+        return find_item(self.db, name)
 
     def scan(self, now=None):
         if not self.config["cool_attach_sort"]:
@@ -236,13 +326,16 @@ class Filer:
         if since is None:   # 처음 켰을 때: 그 전에 받아 둔 파일은 건드리지 않음
             self.db.set_meta(START_META, now)
             return 0
-        root = Path(self.config["folderdoc_folder"])
+        try:   # 실제 경로끼리 견줌 (윈도우 짧은 이름 'RUNNER~1'·드라이브 글자 모양이 달라도 같은 폴더로)
+            root = Path(self.config["folderdoc_folder"]).resolve()
+        except OSError:
+            return 0
         groups = {}
         for p in Path(folder).iterdir():
             try:
                 if p.name.lower().startswith(SKIP) or not p.is_file():
                     continue
-                if root in p.resolve().parents:
+                if root in p.resolve().parents:   # 업무 폴더 안이면 새 파일 자동 정리가 맡음 (F1, desk/tidycool.py)
                     continue
                 st = p.stat()
             except OSError:
@@ -276,6 +369,7 @@ class Filer:
             return 0
         now = now or time.time()
         groups, young = {}, set()
+        done, _ = self._seen()   # F1: 정리 기다림으로 제자리에 남은 파일은 다시 읽지 않음
         for dirpath, dirs, names in os.walk(folder):
             dirs[:] = [d for d in dirs if not d.startswith(".")]
             for name in names:
@@ -285,6 +379,8 @@ class Filer:
                 try:
                     st = p.stat()
                 except OSError:
+                    continue
+                if (str(p), st.st_size, st.st_mtime) in done:
                     continue
                 key = edufine_key(name) or f"파일:{p}"
                 if now - st.st_mtime < EDU_SETTLE_SECONDS:

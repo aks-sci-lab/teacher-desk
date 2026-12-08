@@ -27,7 +27,7 @@ from collections import Counter
 from datetime import datetime
 from pathlib import Path
 
-from . import cloudsync, fileorg
+from . import cloudsync, fileorg, tidycool
 
 PREV_DIR = "이전 판"
 INBOX_DIR = "받은 파일"
@@ -116,19 +116,23 @@ def _skip_dir(name):
 
 
 def _skip_file(name):
-    low = name.lower()
-    return low.startswith(fileorg.SKIP_PREFIX) or low.endswith(SKIP_EXT) or low.startswith(("이동기록", "정리기록"))
+    return fileorg.skip_file(name) or name.lower().endswith(SKIP_EXT)
 
 
 def listing(root, sub="", recursive=True):
-    """[(상대 경로, 크기, 시각)] — 이름·크기·시각만 (파일을 열지 않으므로 드라이브 스트리밍에서도 내려받지 않음)."""
+    """[(상대 경로, 크기, 시각)] — 이름·크기·시각만 (파일을 열지 않으므로 드라이브 스트리밍에서도 내려받지 않음).
+    F1(12-08): 오래된 문서('오래된 문서' 폴더·올해-2 이하 학년도 폴더) 안은 들어가지 않음."""
     base = Path(root) / sub if sub else Path(root)
     out = []
     if not base.is_dir():
         return out
+    year = fileorg.school_year(time.time())
+    if sub and fileorg.old_place(Path(sub).parts, year):
+        return out
     walker = os.walk(base) if recursive else [(str(base), [], [p.name for p in base.iterdir()])]
     for dirpath, dirs, names in walker:
-        dirs[:] = sorted(d for d in dirs if not _skip_dir(d))
+        here = Path(dirpath).relative_to(root).parts
+        dirs[:] = sorted(d for d in dirs if not _skip_dir(d) and not fileorg.old_place(here + (d,), year))
         for n in sorted(names):
             if _skip_file(n):
                 continue
@@ -769,6 +773,8 @@ def preview_folder(db, org, sub, ask=None):
     if (not sub or ".." in sub.split("/") or not (root / sub).is_dir()
             or not fileorg._inside(root.resolve(), root / sub)):
         raise TidyError("정리할 폴더를 찾을 수 없습니다")
+    if fileorg.old_place(sub.split("/")):
+        raise TidyError("오래된 문서 폴더는 정리하지 않습니다")
     files = listing(root)
     inside = [f for f in files if f[0].startswith(sub + "/")]
     groups = find_versions(db, root, files=inside)
@@ -852,8 +858,9 @@ class AutoTidy:
     예전 시각 그대로 복사해 온 파일도 새 파일로 봄). 고친 지 2분 안 된 파일은 다 받을 때까지 기다림.
     한 번에 20개·AI 는 한 번만. 기록은 auto_tidy 표 (업무 폴더별, 한 파일씩 되돌리기)."""
 
-    def __init__(self, db, config, org, ask_factory=None):
+    def __init__(self, db, config, org, ask_factory=None, download_dir=None):
         self.db, self.config, self.org, self.ask_factory = db, config, org, ask_factory
+        self.download_dir = download_dir   # F1: () → 쿨메신저 받은 파일 폴더 (업무 폴더 안이면 그 폴더도 감시)
         self.lock = threading.Lock()
         self.stop_event = threading.Event()
         self.thread = None
@@ -883,6 +890,8 @@ class AutoTidy:
             return None
         if real == base or not real.is_dir() or (base / d).is_symlink():
             return None
+        if fileorg.old_place(real.relative_to(base).parts):   # F1: 오래된 문서 폴더는 감시하지 않음
+            return None
         return real.relative_to(base).as_posix()
 
     def set_dirs(self, dirs):
@@ -894,12 +903,24 @@ class AutoTidy:
                 self._baseline(root, added)   # 새로 고른 폴더에 이미 있던 파일은 건드리지 않음
             self.db.set_meta(AUTO_META_DIRS, clean)
 
+    def _top_on(self):
+        return bool(self.config["fileorg_auto"])
+
+    def cool_sub(self, root):
+        """F1: 업무 폴더 안의 쿨메신저 받은 파일 폴더 (첨부 자동 분류가 켜져 있을 때만)."""
+        return tidycool.cool_sub(self.config, self.download_dir, root)
+
     def _watch(self, root):
-        out = [""]
-        for d in self.dirs():
-            safe = self._safe_sub(root, d)
-            if safe:
-                out.append(safe)
+        out = []
+        if self._top_on():
+            out.append("")
+            for d in self.dirs():
+                safe = self._safe_sub(root, d)
+                if safe:
+                    out.append(safe)
+        cool = self.cool_sub(root)
+        if cool and cool not in out:
+            out.append(cool)
         return out
 
     # ---- 켜기·끄기 (앱 시작·정리 도우미·설정 화면에서 바로 부름)
@@ -911,24 +932,53 @@ class AutoTidy:
                 if rel not in known:
                     self._record(root, rel, rel, size, mtime, "", "base", at)
 
+    def _clear(self):
+        """끄면 기준을 지워, 다시 켤 때 그때 있던 파일을 새로 적음."""
+        if self.db.get_meta(AUTO_META_SINCE) is not None or self.db.get_meta(tidycool.COOL_META) is not None:
+            self.db.execute("DELETE FROM meta WHERE key IN (?, ?)", (AUTO_META_SINCE, tidycool.COOL_META))
+            self.db.execute("DELETE FROM auto_tidy WHERE state = 'base'")
+
     def sync(self):
-        """설정에 맞춰 기준 목록을 만들거나 지움. 켜져 있고 목록이 없으면 지금 있는 파일을 적어 둠."""
+        """설정에 맞춰 기준 목록을 만들거나 지움. 켜져 있고 목록이 없으면 지금 있는 파일을 적어 둠.
+        F1: 맨 위(+고른 하위 폴더)는 '새 파일 자동 정리'(fileorg_auto), 업무 폴더 안의 쿨메신저 받은 파일 폴더는
+        '쿨메신저 첨부 자동 분류'(cool_attach_sort)가 켜져 있을 때. 둘의 기준 목록은 따로 시작함."""
         with self.lock:
-            if not self.config["fileorg_auto"] or not self.config["folderdoc_folder"]:
-                if self.db.get_meta(AUTO_META_SINCE) is not None:   # 끄면 기준을 지워, 다시 켤 때 그때 있던 파일을 새로 적음
-                    self.db.execute("DELETE FROM meta WHERE key = ?", (AUTO_META_SINCE,))
-                    self.db.execute("DELETE FROM auto_tidy WHERE state = 'base'")
+            cool_on = tidycool.wanted(self.config, self.download_dir)
+            if not self.config["folderdoc_folder"] or not (self._top_on() or cool_on):
+                self._clear()
                 return False
             try:
                 root = _root(self.org)
             except fileorg.OrgError:
                 return False
+            top, cool = self._top_on(), self.cool_sub(root)
+            if not top and not cool:
+                self._clear()
+                return False
             mark = self.db.get_meta(AUTO_META_SINCE)
-            if mark is None or (isinstance(mark, dict) and mark.get("root") != str(root)) or not isinstance(mark, dict):
+            if not isinstance(mark, dict) or mark.get("root") != str(root):
                 self.db.execute("DELETE FROM auto_tidy WHERE state = 'base'")
                 self._baseline(root, self._watch(root))
-                self.db.set_meta(AUTO_META_SINCE, {"root": str(root), "at": time.time()})
+                self.db.set_meta(AUTO_META_SINCE, {"root": str(root), "at": time.time(), "top": top})
+                self._cool_mark(root, cool)
+                return True
+            if top != mark.get("top", True):   # 맨 위 감시를 (다시) 켬: 그때 있던 파일은 건드리지 않음
+                if top:
+                    self._baseline(root, [""] + [d for d in (self._safe_sub(root, x) for x in self.dirs()) if d])
+                self.db.set_meta(AUTO_META_SINCE, {**mark, "top": top})
+            got = self.db.get_meta(tidycool.COOL_META)
+            if cool and (not isinstance(got, dict) or got.get("root") != str(root) or got.get("sub") != cool):
+                self._baseline(root, [cool])   # 쿨메신저 폴더를 처음 감시: 이미 받아 둔 파일은 그대로
+                self._cool_mark(root, cool)
+            elif not cool and got is not None:
+                self._cool_mark(root, None)
             return True
+
+    def _cool_mark(self, root, cool):
+        if cool:
+            self.db.set_meta(tidycool.COOL_META, {"root": str(root), "sub": cool, "at": time.time()})
+        else:
+            self.db.execute("DELETE FROM meta WHERE key = ?", (tidycool.COOL_META,))
 
     ASK_META = "auto_tidy_ask"
 
@@ -940,7 +990,8 @@ class AutoTidy:
         self.db.set_meta(self.ASK_META, bool(on))
 
     def enabled(self):
-        return bool(self.config["fileorg_auto"] and self.config["folderdoc_folder"]) and not cloudsync.paused()
+        on = self._top_on() or tidycool.wanted(self.config, self.download_dir)
+        return bool(on and self.config["folderdoc_folder"]) and not cloudsync.paused()
 
     def _known(self, root):
         """이미 다룬 파일 (켤 때 있던 것·그대로 둔 것·되돌린 것). 옮긴 파일의 원래 자리는 비었으니 새 파일이 오면 다시 봄."""
@@ -952,10 +1003,14 @@ class AutoTidy:
 
     def candidates(self, root, now):
         known = self._known(root)
+        cool = self.cool_sub(root)
+        done = tidycool.handled(self.db) if cool else set()
         out = []
         for sub in self._watch(root):
             for rel, size, mtime in listing(root, sub, recursive=False):
                 if rel in known or now - mtime < AUTO_SETTLE:
+                    continue
+                if sub == cool and (_name(rel), size, mtime) in done:   # 텔레그램 '첨부 n' 등으로 이미 다룬 첨부
                     continue
                 out.append((rel, size, mtime))
         return out[:AUTO_BATCH]
@@ -976,6 +1031,8 @@ class AutoTidy:
             if not todo:
                 return 0
             dec = Decider(self.db, self.config, self.org, root)
+            cool = self.cool_sub(root)
+            links = tidycool.link_items(self.db, dec, [rel for rel, _, _ in todo if tidycool.under(rel, cool)])
             ask = None
             if self.ask_factory and self.config["ai_enabled"]:
                 try:
@@ -992,7 +1049,7 @@ class AutoTidy:
             if not self._hold():
                 return 0
             try:
-                return self._move_all(root, dec, todo, got, now)
+                return self._move_all(root, dec, todo, got, now, cool, links)
             finally:
                 self._release()
 
@@ -1008,8 +1065,9 @@ class AutoTidy:
         with self.org.lock:
             self.org.running = False
 
-    def _move_all(self, root, dec, todo, got, now):
+    def _move_all(self, root, dec, todo, got, now, cool=None, links=None):
         moved, taken = [], set()
+        links = links or {}
         ask = self.ask_first()
         at = datetime.now().strftime("%Y-%m-%d %H:%M")
         for rel, size, mtime in todo:
@@ -1031,8 +1089,11 @@ class AutoTidy:
             real = root.resolve()
             if not fileorg._inside(real, root / rel) or not fileorg._inside(real, root / dst):
                 continue                            # 바로가기(링크) 폴더로 업무 폴더 밖에 닿는 곳은 건드리지 않음
+            from_cool = tidycool.under(rel, cool)
             if how == "AI" or ask:                  # 0.6.93 AI 가 정한 위치는 선생님이 승인해야 옮김 (0.6.94 '먼저 물어보기' 를 켜면 모두)
                 self._record(root, rel, dst, size, mtime, how, "pending", at)
+                if from_cool:
+                    tidycool.record(self.db, root, rel, dst, size, mtime, links.get(rel), how, "pending")
                 continue
             try:
                 (root / dst).parent.mkdir(parents=True, exist_ok=True)
@@ -1048,6 +1109,9 @@ class AutoTidy:
                     self._record(root, rel, rel, size, mtime, how, "failed", at)
                 continue
             self._record(root, rel, dst, size, mtime, how, "moved", at)
+            if from_cool:   # 쪽지 화면·텔레그램에 '어디로 갔는지' (옮긴 뒤 자리로 적음)
+                tidycool.record(self.db, root, rel, dst, size, mtime, links.get(rel), how, "moved",
+                                category=dec.category_of(_dir(dst)))
             moved.append((rel, dst))
         if moved:
             self.org._moved(root, moved)
@@ -1107,6 +1171,7 @@ class AutoTidy:
                 continue
             if not yes:
                 self.db.execute("UPDATE auto_tidy SET state = 'kept', dst = src, how = '거절' WHERE id = ?", (r["id"],))
+                tidycool.settle(self.db, root, r["src"])
                 moved += 1
                 continue
             if st.st_size != r["size"] or st.st_mtime != r["mtime"]:   # 그 사이 고친 파일: 다음 1분에 다시 정함
@@ -1518,6 +1583,7 @@ class AutoTidy:
     def start(self):
         try:
             self.sync()          # 켤 때 바로 기준 목록 (첫 1분 사이 저장한 파일도 새 파일로)
+            tidycool.log_place(self.db, self.config, self.download_dir)
         except Exception as e:
             self.db.log(f"새 파일 자동 정리 준비 오류: {type(e).__name__}", "warn")
         self.thread = threading.Thread(target=self.loop, name="auto-tidy", daemon=True)
