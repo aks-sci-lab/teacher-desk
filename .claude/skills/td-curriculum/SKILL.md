@@ -54,6 +54,7 @@ python -m unittest tests.test_curriculum_names -v   # 자료 이름 지킴이
 - 클라우드 자리에는 학년·반·번호·과목만. **이름·학번 칸이 오면 거절**(시험 `tests/test_coursecloud.py`). 이름은 창이 명렬로 붙임.
 - 규칙은 `desk/evalcloud.rules` 의 `courses` 부분. 고치면 `npx --yes firebase-tools@13.35.1 emulators:exec --config tests/firebase.json --project demo-td-eval --only firestore,auth "node --test --test-concurrency=1 tests/eval-rules.test.mjs tests/course-rules.test.mjs"`(java 필요, 이 클라우드 세션에 있음). **두 파일을 동시에 돌리면 규칙을 서로 덮어 실패**하므로 `--test-concurrency=1`. 규칙을 바꾸면 선생님이 [규칙 복사]로 다시 게시해야 함 → `_rules/c2` 판 이름도 올릴 것.
 - 학생 페이지 `pass/course/`(계산 `js/pick.js` — node 시험 `tests/course-student.test.mjs`, 클라우드 `js/course.js` — 에뮬레이터 시험). 화면 확인은 에뮬레이터 안에서 Playwright `page.route(/googleapis\.com/)` 로 에뮬레이터에 넘기면 CSP 를 안 건드리고 진짜 흐름 그대로 볼 수 있음.
+- 교육과정 창 쪽은 `web/curriculum/desk-course.js`(127.0.0.1+데스크 토큰일 때만, 앱 전역 함수 재사용·`window.deskCourseCloud`). Playwright 로 볼 때는 `switchWorkflowStep(2)` 뒤 `#applicationOnlineTab` 을 눌러야 칸이 보임. 새 저장 이름을 만들면 `tests/test_curriculum_names.py` 목록에 더할 것.
 - 가짜 Firebase(`tests/fake_firebase.py`)는 규칙을 흉내 내지 않음. runQuery 는 조건 없음·EQUAL·시각 GREATER_THAN_OR_EQUAL 만.
 
 ## 아직 남은 계획 (C2~C3)

@@ -29,7 +29,7 @@ PURGE_DAYS = 30               # 마감 30일 뒤 클라우드에서 지움(결�
 OVERLAP_MS = 5000             # '바뀐 자리만 읽기'를 서버 시각 기준 몇 초 겹쳐 읽어 경계에서 빠지지 않게
 ID_RE = re.compile(r"^[a-z0-9]{20}$")
 CODE_RE = re.compile(rf"^[{CODE_ALPHABET}]{{{CODE_LEN}}}$")
-GROUP_ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,30}$")
+GROUP_ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,40}$")   # 교육과정 창 그룹 번호는 UUID(36자)
 SEAT_KEYS = {"grade", "classroom", "number"}   # 자리에 받는 칸(이름·학번은 받지 않음)
 now_ms = lambda: int(time.time() * 1000)   # noqa: E731  시험에서 바꿔 끼움
 
@@ -117,8 +117,24 @@ def clean_setup(setup):
     seats = clean_seats(setup.get("seats"), subjects)
     days = _int(setup.get("days", 7), "열어 둘 날 수", 1, 60)
     courses = clean_courses(setup.get("courses"), subjects)
-    return {"title": title, "year": year, "round": rnd, "subjects": subjects, "groups": groups, "seats": seats, "days": days,
+    local = setup.get("local")
+    if local is not None and (not isinstance(local, dict) or len(json.dumps(local, ensure_ascii=False)) > 2_000_000):
+        raise _err("이 PC 에 남길 편제 정보 모양이 맞지 않아요.")
+    if local is not None and json.dumps(local, ensure_ascii=False).find('"name"') >= 0 and _has_student_rows(local):
+        raise _err("이 PC 에 남길 편제 정보에 학생 명단을 넣지 않아요.")
+    return {"local": local or {}, "title": title, "year": year, "round": rnd, "subjects": subjects, "groups": groups, "seats": seats, "days": days,
             "courses": courses}
+
+
+def _has_student_rows(v):
+    """학생 명단 모양(반·번호·이름이 같이 있는 칸)이 섞였나 — 편제 정보는 과목만."""
+    if isinstance(v, dict):
+        if {"classroom", "number", "name"} <= set(v):
+            return True
+        return any(_has_student_rows(x) for x in v.values())
+    if isinstance(v, list):
+        return any(_has_student_rows(x) for x in v)
+    return False
 
 
 COURSE_TEXT = ("label", "area", "groupSubject", "family")
@@ -303,7 +319,7 @@ class CourseCloud:
         writes += [make_write(self._name(self._rel(cid, c)), seat_doc(seat), create=True) for c, seat in zip(codes, s["seats"])]
         self.cloud.commit(writes)
         rec = {"id": cid, "title": s["title"], "year": s["year"], "round": s["round"], "status": status, "closes_at": closes,
-               "created_at": now_ms(), "subjects": s["subjects"], "groups": s["groups"], "courses": s["courses"],
+               "created_at": now_ms(), "subjects": s["subjects"], "groups": s["groups"], "courses": s["courses"], "local": s["local"],
                "seats": {c: {**seat, "sel": [], "prev": [], "n": 0, "by": "", "entered": False, "updated_at": 0, "submitted_at": 0,
                              "keep": [], "can_change": True}
                          for c, seat in zip(codes, s["seats"])},
@@ -379,7 +395,7 @@ class CourseCloud:
                          "prev": s["prev"], "n": s["n"], "by": s["by"], "entered": s["entered"], "submitted": bool(s["submitted_at"]),
                          "submitted_at": iso(s["submitted_at"]), "updated_at": iso(s["updated_at"]), "check": bad,
                          "keep": s.get("keep", []), "can_change": s.get("can_change", True)})
-        return {**self.summary(cid), "groups": rec["groups"], "subjects": rec["subjects"], "courses": rec.get("courses") or {}, "rows": rows}
+        return {**self.summary(cid), "groups": rec["groups"], "subjects": rec["subjects"], "courses": rec.get("courses") or {}, "local": rec.get("local") or {}, "rows": rows}
 
     def summary(self, cid, with_codes=False):
         rec = self._load(cid)
@@ -388,7 +404,8 @@ class CourseCloud:
                "closes_at": iso(rec["closes_at"]), "created_at": iso(rec["created_at"]), "pulled_at": iso(rec["pulled_at"]),
                "deleted": rec.get("deleted", False), "seats": len(rec["seats"]),
                "entered": sum(1 for s in seats if s["entered"]), "submitted": sum(1 for s in seats if s["submitted_at"]),
-               "url": self.student_url(cid), "prev_id": rec.get("prev_id", "")}
+               "url": self.student_url(cid), "prev_id": rec.get("prev_id", ""),
+               "grades": sorted({s["grade"] for s in rec["seats"].values()}), "cancelled": rec.get("cancelled", []), "mode": rec.get("mode", "")}
         if with_codes:
             out["codes"] = [{"code": c, "grade": s["grade"], "classroom": s["classroom"], "number": s["number"],
                              "url": self.student_url(cid, c)}
@@ -488,7 +505,7 @@ class CourseCloud:
                                "keep": keep, "can_change": can}
         self.cloud.commit(writes)
         nrec = {"id": nid, "title": rec["title"], "year": rec["year"], "round": rec["round"] + 1, "status": "open", "closes_at": closes,
-                "created_at": now_ms(), "subjects": subjects, "groups": groups, "courses": courses, "seats": new_seats, "since": 0, "pulled_at": 0,
+                "created_at": now_ms(), "subjects": subjects, "groups": groups, "courses": courses, "local": rec.get("local") or {}, "seats": new_seats, "since": 0, "pulled_at": 0,
                 "deleted": False, "reads": 0, "prev_id": cid, "cancelled": sorted(cancelled), "mode": mode}
         with self._lock:
             self._save(nrec)
