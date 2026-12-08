@@ -12,7 +12,7 @@ from .tidybase import (
     AUTO_BATCH, AUTO_KEEP_DAYS, AUTO_META_DIRS, AUTO_META_SINCE, AUTO_SCAN, AUTO_SETTLE, INBOX_DIR, TidyError,
     _dir, _free, _name, _root, _summary_cache, ensure_schema, listing,
 )
-from .tidydecide import Decider
+from .tidydecide import Decider, needs_ask
 from .tidyops import TidyFileOps
 
 
@@ -254,7 +254,7 @@ class AutoTidy(TidyFileOps):
             if not fileorg._inside(real, root / rel) or not fileorg._inside(real, root / dst):
                 continue                            # 바로가기(링크) 폴더로 업무 폴더 밖에 닿는 곳은 건드리지 않음
             from_cool = tidycool.under(rel, cool)
-            if how == "AI" or ask:                  # 0.6.93 AI 가 정한 위치는 선생님이 승인해야 옮김 (0.6.94 '먼저 물어보기' 를 켜면 모두)
+            if needs_ask(how) or ask:               # 0.6.93 AI·F2 유사도만으로 정한 위치는 선생님이 승인해야 옮김 (0.6.94 '먼저 물어보기' 를 켜면 모두)
                 self._record(root, rel, dst, size, mtime, how, "pending", at)
                 if from_cool:
                     tidycool.record(self.db, root, rel, dst, size, mtime, links.get(rel), how, "pending")
@@ -295,7 +295,7 @@ class AutoTidy(TidyFileOps):
             root = str(_root(self.org))
         except fileorg.OrgError:
             return []
-        rows = self.db.query("SELECT id, src, dst, at FROM auto_tidy WHERE root = ? AND state = 'pending' ORDER BY id DESC LIMIT 200",
+        rows = self.db.query("SELECT id, src, dst, how, at FROM auto_tidy WHERE root = ? AND state = 'pending' ORDER BY id DESC LIMIT 200",
                              (root,))
         return [dict(r) for r in rows]
 
@@ -349,7 +349,8 @@ class AutoTidy(TidyFileOps):
             except TidyError:
                 skipped += 1
                 continue
-            self.db.execute("UPDATE auto_tidy SET state = 'moved', dst = ?, how = 'AI(승인)', at = ? WHERE id = ?", (new, at, r["id"]))
+            done = "비슷한 파일(승인)" if r["how"] == "비슷한 파일" else "AI(승인)"
+            self.db.execute("UPDATE auto_tidy SET state = 'moved', dst = ?, how = ?, at = ? WHERE id = ?", (new, done, at, r["id"]))
             moved += 1
         _summary_cache.clear()
         return {"ok": True, "done": moved, "skipped": skipped}

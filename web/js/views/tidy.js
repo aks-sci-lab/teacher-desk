@@ -205,11 +205,12 @@ export function renderTidy(box, opts = {}) {
             info = await api.get('/api/tidy?fresh=1'); draw();
         });
         return el('div.card.td-card.td-pending',
-            el('h4', `🤖 AI 가 정한 위치 — 승인을 기다리는 파일 ${list.length}개`),
-            el('p.small.muted', 'AI 가 고른 폴더는 마음대로 옮기지 않고 여기서 물어봅니다. 체크한 파일만 옮기고, 승인하지 않은 파일은 제자리에 두며 다시 묻지 않습니다. (낱말·출처로 정한 파일은 바로 옮깁니다)'),
+            el('h4', `🕒 옮기기 전에 묻는 파일 ${list.length}개`),
+            el('p.small.muted', '비슷한 파일이 있는 폴더나 AI 가 고른 폴더는 마음대로 옮기지 않고 여기서 물어봅니다. 체크한 파일만 옮기고, 승인하지 않은 파일은 제자리에 두며 다시 묻지 않습니다. (같은 보낸 사람·전에 둔 곳·낱말로 정한 파일은 바로 옮깁니다)'),
             list.map(r => el('label.td-dir',
                 el('input', { type: 'checkbox', checked: true, onchange: e => { if (e.target.checked) chosen.add(r.id); else chosen.delete(r.id); } }),
-                el('span', `${r.src.split('/').pop()}  →  ${r.dst.split('/').slice(0, -1).join(' › ')}`))),
+                el('span', `${r.src.split('/').pop()}  →  ${r.dst.split('/').slice(0, -1).join(' › ')}`),
+                el('span.td-how', r.how === '비슷한 파일' ? '🔎 비슷한 파일' : '🤖 AI'))),
             el('div.td-start', el('button.btn.primary', { onclick: act('/api/tidy/auto/approve', true) }, '체크한 파일 옮기기'),
                 el('button.btn', { onclick: act('/api/tidy/auto/reject', false) }, '체크한 파일은 옮기지 않기')));
     };
@@ -258,7 +259,7 @@ export function renderTidy(box, opts = {}) {
                 const undone = r.state === 'undone';
                 return el(`div.fx-file${undone ? '.dim' : ''}`, el('div.fx-main.td-row', icon(r.dst),
                     el('div.fx-body', el('div.fx-fname', r.dst.split('/').pop(), ' ',
-                        undone ? el('span.td-old', '되돌림') : el('span.td-how', r.how === 'AI' ? '🤖 AI 가 고름' : r.how)),
+                        undone ? el('span.td-old', '되돌림') : el('span.td-how', r.how === 'AI' ? '🤖 AI 가 고름' : r.how === '비슷한 파일' ? '🔎 비슷한 파일' : r.how)),
                         el('div.fx-meta', undone ? `${where(r.src)} 로 되돌림` : `${where(r.src)} → ${where(r.dst)} · ${whenLabel(r.at)}`)),
                     !undone && el('div.fx-acts', openBtn(r.dst), sel,
                         el('button.btn.small', { onclick: guarded(async () => {

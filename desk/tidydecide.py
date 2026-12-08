@@ -8,6 +8,13 @@ F2 '정하는 법 하나' (선생님 2026-12-08 안 A, 정할 것 ① '선생님
   ⑦ 파일 이름에 폴더 이름이 나옴 ⑧ 분류 폴더 목록의 낱말 → 그래도 모르면 AI(파일 이름만, 학생 이름 가림) → 모르면 그대로.
   (①~⑤ 가 계획의 '선생님이 전에 둔 곳'. 같은 선생님이 여러 폴더에 나눠 둔 첨부·최근 저장한 곳은 [📁 저장] 추천 칩에만.)
 폴더는 분류 이름이 아니라 업무 폴더의 실제 경로로 배우고 추천함(검토 7, 재료는 desk/tidyplace.py).
+
+유사도 (선생님 12-08 "유사도를 측정해서", "파일 정리할때도 이 기준으로", desk/tidysim.py):
+  모든 폴더에 '이 파일과 얼마나 닮았나'(0~1)를 매겨 위 근거와 합친 한 점수로 줄 세움.
+  - 근거가 있는 폴더는 닮은 만큼 더함(SIM_BONUS) — 약한 근거 둘(가끔 보낸 곳 + 닮음)이 맞으면 자동으로 옮길 만해짐.
+  - 근거 없이 닮기만 한 폴더는 '비슷한 파일' (20 + 60×닮음, AUTO_OK 아래로 묶음) → 추천 칩에는 바로, 자동 정리·첨부 분류에서는
+    AI 처럼 '정리 기다림'(묻기). 가짜 업무 폴더에서 유사도 혼자 1등은 열에 둘쯤 틀려서 혼자서는 옮기지 않음.
+  - 닮은 곳이 있으면 AI 를 부르지 않음 (AI 는 근거도 닮은 곳도 없을 때만).
 """
 
 import json
@@ -16,13 +23,21 @@ import time
 from collections import Counter
 from pathlib import Path
 
-from . import fileorg, tidyplace
+from . import fileorg, tidyplace, tidysim
 from .tidybase import INBOX_DIR, TidyError, _dir, _free, _name, _split, base_name, index_key_for, listing
 
 # 순위 점수 (높을수록 먼저). AUTO_OK 이상이면 자동으로 옮겨도 되는 근거 (그 아래는 [📁 저장] 추천 칩에만)
 SCORE = {"같은 문서": 100, "양식": 95, "출처": 90, "보낸 사람": 80, "전에 둔 곳": 75, "쪽지 글": 70,
-         "파일 이름": 65, "낱말": 60, "가끔 보낸 곳": 55, "최근": 30}
+         "파일 이름": 65, "낱말": 60, "가끔 보낸 곳": 55, "최근": 30, "비슷한 파일": 20}
 AUTO_OK = 60   # 이 점수 이상이면 저절로 옮겨도 되는 근거. 아래(같은 선생님이 여러 곳에 둔 것·최근 저장한 곳)는 추천 칩에만
+SIM_SPAN = 60  # 닮기만 한 폴더: 20 + 60×닮음 (AUTO_OK 아래로 묶음)
+SIM_BONUS = 30  # 근거가 있는 폴더가 닮기도 하면 30×닮음 더함
+ASK_SIM = 0.2   # 근거 없이 이만큼 닮았으면 AI 대신 이 폴더로 '정리 기다림'(묻기)
+ASK = ("AI", "비슷한 파일")   # 이렇게 정한 자리는 선생님이 승인해야 옮김 (정할 것 ④)
+
+
+def needs_ask(how):
+    return how in ASK
 
 
 def _title_key(title):
@@ -89,6 +104,7 @@ class Decider:
         self.places = tidyplace.Places(db, self.root, present, self.incoming)
         self._present = present
         self._items = {}
+        self._sim = False   # 처음 쓸 때 불러옴 (색인 판이 같으면 다시 쓰기)
 
     def category_of(self, rel_dir):
         """폴더 경로 안에서 분류 폴더 이름 (학년도 폴더는 건너뜀). 없으면 ''."""
@@ -166,10 +182,32 @@ class Decider:
             parts += [it.get("title") or "", summary_line(it["ai_summary"]) if it.get("ai_summary") else ""]
         return " / ".join(x for x in parts if x)
 
-    def rank(self, name, rel=None, item_id=None, sender="", text="", ts=None, limit=3, recent=()):
+    def sim_model(self):
+        if self._sim is False:
+            try:
+                self._sim = tidysim.load(self.db, self.root) if self.config["folderdoc_folder"] else None
+            except Exception as e:  # 색인이 깨졌거나 아직 없음: 유사도 없이
+                self.db.log(f"유사도 재료 건너뜀: {type(e).__name__}", "warn")
+                self._sim = None
+        return self._sim
+
+    def similar(self, name, rel=None, it=None, text="", file_text="", k=3):
+        """닮은 폴더 [(폴더, 닮음 0~1, 가장 닮은 파일 이름)] — 지금 있는 폴더·오래된 문서·들어오는 자리는 뺌."""
+        model = self.sim_model()
+        if not model:
+            return []
+        here = _dir(rel) if rel else None
+        body = " ".join(x for x in (file_text or (tidysim.head_text(self.db, self.root, rel) if rel else ""),
+                                    (it or {}).get("title"), text[:300] if text else "") if x)
+        got = model.query(tidysim.features(name, body), k=k, skip={rel} if rel else (),
+                          dir_ok=lambda d: d != here and d in self.dirs)
+        return [(d, s, _name(best) if best else "") for d, s, best in got]
+
+    def rank(self, name, rel=None, item_id=None, sender="", text="", ts=None, limit=3, recent=(), file_text=""):
         """들어갈 만한 폴더 [{dir, how, why, score}] 점수 순 (AI 없이, 바로 답함).
         rel = 업무 폴더 안 파일이면 그 경로(지금 폴더는 빼고), item_id·sender·text = 쪽지·공문에서 온 파일이면 그 정보,
-        recent = [📁 저장] 추천 칩을 채울 '최근 저장한 곳'."""
+        recent = [📁 저장] 추천 칩을 채울 '최근 저장한 곳', file_text = 읽어 둔 파일 앞부분 (업무 폴더 안 파일은 색인에서 읽음).
+        닮음은 근거에 더하거나(SIM_BONUS) 근거 없는 폴더면 '비슷한 파일'로 (모듈 설명)."""
         ts = ts or time.time()
         here = _dir(rel) if rel else None
         stem, ext = _split(name)
@@ -217,13 +255,29 @@ class Decider:
         for i, d in enumerate(recent):
             if self.is_place(d) and (self.root / d).is_dir():
                 add(d, "최근", "최근 저장한 곳", bonus=-i)
-        out = sorted(({"dir": d, "how": how, "why": w, "score": s} for d, (s, how, w) in cands.items()),
-                     key=lambda c: (-c["score"], c["dir"]))
+        for d, sim, best in self.similar(name, rel, it, text=memo, file_text=file_text, k=max(limit, 3) + 2):
+            d = self._year(d, ts)
+            like = f"비슷한 파일: {best}" if best else "비슷한 파일이 있는 곳"
+            if d in cands:   # 근거도 있고 닮기도 함 → 더함
+                score, how, why = cands[d]
+                cands[d] = (round(score + SIM_BONUS * sim, 1), how, f"{why} · {like}")
+            elif d and d != here:
+                cands[d] = (round(min(SCORE["비슷한 파일"] + SIM_SPAN * sim, AUTO_OK - 1), 1), "비슷한 파일", like, sim)
+        out = sorted(({"dir": d, "how": v[1], "why": v[2], "score": v[0], **({"sim": v[3]} if len(v) > 3 else {})}
+                      for d, v in cands.items()), key=lambda c: (-c["score"], c["dir"]))
         return out[:limit] if limit else out
 
-    def _best(self, name, rel, item_id, ts):
-        got = [c for c in self.rank(name, rel=rel, item_id=item_id, ts=ts, limit=0) if c["score"] >= AUTO_OK]
-        return (got[0]["dir"], got[0]["how"]) if got else None
+    def _best(self, name, rel, item_id, ts, file_text=""):
+        """(폴더, 어떻게) — AUTO_OK 넘는 근거면 바로, 근거 없이 닮기만 하면 ('비슷한 파일' = 묻기), 아니면 None (AI 로)."""
+        got = self.rank(name, rel=rel, item_id=item_id, ts=ts, limit=1, file_text=file_text)
+        if not got:
+            return None
+        top = got[0]
+        if top["score"] >= AUTO_OK:
+            return top["dir"], top["how"]
+        if top["how"] == "비슷한 파일" and top.get("sim", 0) >= ASK_SIM:
+            return top["dir"], "비슷한 파일"
+        return None
 
     def _ask_ai(self, left, ask, max_calls):
         """left = [(열쇠, 파일 이름, 짧은 글, ts)] → {열쇠: (폴더, 'AI')}. AI 에는 파일 이름과 짧은 글만 (학생 이름 가림)."""
@@ -277,7 +331,10 @@ class Decider:
             bundle_dir = f"{base_dir}/{folder_name}" if base_dir else folder_name
             for rel in members:
                 how = out[rel][1] if rel in out else "공문 묶음"
-                out[rel] = (bundle_dir, "공문 묶음" if how in ("낱말", "출처", "AI", "폴더 이름", "보낸 사람", "전에 둔 곳") else how)
+                if needs_ask(how):   # AI·유사도로 정한 공문은 묶음 폴더로 가되 여전히 묻기
+                    out[rel] = (bundle_dir, how)
+                else:
+                    out[rel] = (bundle_dir, "공문 묶음" if how in ("낱말", "출처", "폴더 이름", "보낸 사람", "전에 둔 곳") else how)
 
     def decide(self, rels, ask=None, max_calls=1, now=None):
         """업무 폴더 안 파일 {상대 경로: (들어갈 폴더 상대 경로, 어떻게)} — 못 정한 파일은 빠짐. ts 는 학년도 계산용 (새 파일은 지금)."""
@@ -295,15 +352,15 @@ class Decider:
         self._bundle_official_docs(rels, out, stat, now)
         return out
 
-    def place(self, names, item=None, ask=None, max_calls=1, now=None):
+    def place(self, names, item=None, ask=None, max_calls=1, now=None, texts=None):
         """업무 폴더 밖에서 들어오는 파일 이름들 (쿨메신저·에듀파인·텔레그램 첨부) → {번호: (들어갈 폴더, 어떻게)}.
-        모르면 빠짐 (부르는 쪽이 '받은 파일'에 둠). AI 는 남은 것만 한 번."""
+        texts = 이름과 같은 순서로 읽어 둔 파일 앞부분 (없어도 됨). 모르면 빠짐 (부르는 쪽이 '받은 파일'에 둠). AI 는 남은 것만 한 번."""
         now = now or time.time()
         iid = (item or {}).get("id")
         it = self.item(iid) if iid else item
         out, left = {}, []
         for i, name in enumerate(names):
-            got = self._best(name, None, iid, now)
+            got = self._best(name, None, iid, now, file_text=(texts[i] if texts and i < len(texts) else ""))
             if got:
                 out[i] = got
             else:
