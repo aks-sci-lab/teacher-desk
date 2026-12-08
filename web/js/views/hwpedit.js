@@ -367,7 +367,7 @@ class Editor {
         this.stopDrag?.();
         this.stopPicDrag?.();
         clearTimeout(this.autoTimer); clearTimeout(this.staleTimer); clearTimeout(this.listTimer);
-        clearTimeout(this.typingTimer); clearTimeout(this.pumpTimer);
+        clearTimeout(this.typingTimer); clearTimeout(this.pumpTimer); clearTimeout(this.textTimer); cancelAnimationFrame(this.textRaf);
         for (const h of [...this.history, ...this.future]) try { this.doc?.discardSnapshot(h.snap); } catch { /* 이미 닫힘 */ }
         this.doc?.free?.(); this.doc = null;
     }
@@ -862,6 +862,7 @@ class Editor {
         const typing = !ime && e.target.closest('textarea, input, select');
         const go = (fn) => { e.preventDefault(); e.stopPropagation(); guarded(fn)(); };
         if (ime && (e.isComposing || e.keyCode === 229)) return;   // 한글 조합 중인 글쇠는 입력기에 맡김
+        if (this.pendingText && !(e.key?.length === 1 && !ctrl && !alt)) this.flushText();   // 지우기·방향키·단축키 전에 모아 둔 글자 먼저
         if (ime && this.caret && !ctrl && !alt && this.caretKey(e, go)) return;
         // 어디서든 (글 고치는 칸 안에서도)
         if ((ctrl && !alt && c === 'KeyS') || (alt && !ctrl && !shift && c === 'KeyS')) return go(() => this.save());
@@ -988,7 +989,7 @@ class Editor {
             const selWrap = el('div.hwp-sels');
             const inner = el('div.hwp-inner', { style: `width:${info.width}px;height:${info.height}px;transform:scale(${this.scale})` }, svgWrap, hitWrap, selWrap);
             const page = p;
-            inner.addEventListener('mousedown', e => { if (e.button === 0) this.clickAt(e, page, inner); });
+            inner.addEventListener('mousedown', e => { if (e.button === 0) { this.flushText(); this.clickAt(e, page, inner); } });
             const pageEl = el('div.hwp-page', { style: `width:${info.width * this.scale}px;height:${info.height * this.scale}px` }, inner);
             if (!this.ruler) this.desk.append(this.ruler = el('div.hwp-ruler', { style: `width:${info.width * this.scale}px` }));
             this.desk.append(pageEl);
@@ -1411,7 +1412,26 @@ class Editor {
         this.typingTimer = setTimeout(() => this.flushTyping(true), 260);
     }
 
+    // 조합 없는 글자(영어·숫자·기호)는 모았다가 화면을 한 번 그릴 때 한꺼번에 넣음 (2026-12-08 선생님 "영어로 치면 여러 단어가
+    // 한꺼번에 들어와": 글자마다 넣고 그리느라 밀린 글쇠를 브라우저가 먼저 처리해 화면이 1초 넘게 멈췄다가 한꺼번에 바뀜)
+    queueText(t) {
+        this.pendingText = (this.pendingText || '') + t;
+        if (this.textRaf) return;
+        this.textRaf = requestAnimationFrame(() => this.flushText());
+        this.textTimer = setTimeout(() => this.flushText(), 120);   // 창이 가려져 그리기가 멈춰도
+    }
+
+    flushText() {
+        cancelAnimationFrame(this.textRaf);
+        clearTimeout(this.textTimer);
+        this.textRaf = 0;
+        const t = this.pendingText;
+        this.pendingText = '';
+        if (t) this.typeText(t);
+    }
+
     flushTyping(updateUi = false) {
+        this.flushText();
         clearTimeout(this.typingTimer);
         if (this.composing) { this.scheduleAfterTyping(); return; }
         if (!this.doc || !this.pageCache) return;
@@ -1857,6 +1877,7 @@ class Editor {
         this.composing = false;
         const clearLater = () => setTimeout(() => { if (!this.composing) ime.value = ''; }, 0);
         ime.addEventListener('compositionstart', () => {
+            this.flushText();
             this.composing = true;
             clearTimeout(this.typingTimer);
             this.readComposeStyle();
@@ -1871,7 +1892,7 @@ class Editor {
         });
         ime.addEventListener('input', e => {
             if (e.isComposing || this.composing) return;
-            if (e.inputType === 'insertText' && e.data) this.typeText(e.data);
+            if (e.inputType === 'insertText' && e.data) this.queueText(e.data);
             clearLater();
         });
         ime.addEventListener('paste', e => {
@@ -2061,6 +2082,7 @@ class Editor {
     }
 
     setCaret(pos, keepX = false, extend = false) {
+        this.flushText();   // 커서를 옮기기 전에 모아 둔 글자는 옛 자리에
         if (this.selPic) this.selectPic(null);
         if (extend) {
             if (!this.anchor) this.anchor = this.caret;
