@@ -34,7 +34,7 @@
 .msgr .mm-list { flex: 1; overflow-y: auto; }
 .msgr .mm-row { padding: 8px 12px; border-bottom: 1px solid var(--line); cursor: pointer; }
 .msgr .mm-row:hover { background: var(--surface-2); }
-.msgr .mm-row.on { background: var(--accent-soft); box-shadow: inset 3px 0 0 var(--accent); }
+.msgr .mm-row.on { background: var(--accent-soft); }
 .msgr .mm-row.done { opacity: .6; }
 .msgr .mm-top { display: flex; align-items: center; gap: 6px; }
 .msgr .mm-at { margin-left: auto; color: var(--muted); font-size: var(--t-sm); white-space: nowrap; }
@@ -173,7 +173,7 @@ body:has(#mpop:not([hidden])) #mnotify { visibility: hidden; }
     width: min(340px, calc(100vw - 60px)); pointer-events: none; }
 #mnotify > * { pointer-events: auto; }
 body:has(#mdock.slid) #mnotify { left: calc(var(--mdock-w) + 12px); }
-.mn-card { background: var(--surface); border: 1px solid var(--line-strong, var(--line)); border-left: 4px solid var(--accent); border-radius: var(--r-lg);
+.mn-card { background: var(--surface); border: 1px solid var(--line-strong, var(--line)); border-radius: var(--r-lg);
     box-shadow: 0 12px 36px rgba(16, 24, 40, .22); padding: 8px 10px 10px 12px; cursor: pointer; animation: mn-in .2s ease-out; }
 .mn-card:hover { border-color: var(--accent); }
 @keyframes mn-in { from { transform: translateX(-16px); opacity: 0; } to { transform: none; opacity: 1; } }
