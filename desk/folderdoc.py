@@ -910,6 +910,16 @@ def safe_name(text, limit=40):
     return re.sub(r"\s+", "_", s)[:limit] or "문서"
 
 
+DOC_KIND = re.compile(r"(?:\S+\s+){0,2}\S*(?:회의록|협의록|계획서|계획안|보고서|안내문|통신문|기안문|결과\s*보고|협조\s*요청|공문|초안)$")
+
+
+def doc_title(task):
+    """파일 이름에 쓸 짧은 제목: '2027 … 안건으로 과학과 협의회 회의록' → '과학과 협의회 회의록' (2026-12-09 진짜 PC 점검: 할 작업 문장 전체가 이름이 됐음)."""
+    t = re.sub(r"\s+", " ", (task or "").strip()).rstrip(" .")
+    m = DOC_KIND.search(t)
+    return m.group(0) if m else t
+
+
 def make_document(db, config, task, paths, form=None, fmt="hwpx", out_dir=None, ask=None, today=None, extras=()):
     """문서 하나를 만들어 out_dir 에 저장. form = (이름, 바이트) 이면 그 서식을 채움. ask(prompt, system, max_tokens).
     extras: 텔레그램으로 받은 참고자료 [{"name", "text"}] (메모리에만, 0.6.11)."""
@@ -960,7 +970,7 @@ def make_document(db, config, task, paths, form=None, fmt="hwpx", out_dir=None, 
     text += "\n※ 업무 데스크가 AI 로 만든 초안입니다. 날짜·숫자·이름은 원본과 꼭 맞춰 보세요."
     # 0.6.92 새 초안은 한글(hwpx)만 — 워드(docx)로 새로 만드는 것은 없앰(선생님 2026-12-03). fmt 는 옛 부름과 맞추려 남겨 둠
     data = docwrite.hwpx_bytes(text, title=task)
-    name = f"{safe_name(task)}_{stamp}.hwpx"
+    name = f"{safe_name(doc_title(task))}_{stamp}.hwpx"
     (out_dir / name).write_bytes(data)
     res.update({"file": name, "prompt_chars": len(prompt), "text": text})
     return res
