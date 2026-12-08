@@ -1,0 +1,110 @@
+// 전자칠판 수업 화면 계산(수업 진도표 R3, desk/lessonboard.py 가 올린 진도표). 화면(document)을 쓰지 않아 node 에서 시험한다.
+// 학생 정보는 없음: 과목·반·차시·자료 주소·반별 진도·내 시간표 칸만.
+import { createClient, makeWrite, SERVER } from '../../eval/js/cloud/fs.js';
+
+// #p=프로젝트&k=공개키&b=칠판열쇠(24글자)
+export function parseHash(hash) {
+    const out = { p: '', k: '', b: '' };
+    for (const part of String(hash || '').replace(/^#/, '').split('&')) {
+        const i = part.indexOf('=');
+        if (i < 1) continue;
+        let v = '';
+        try { v = decodeURIComponent(part.slice(i + 1)); } catch (e) { continue; }
+        const key = part.slice(0, i);
+        if (key === 'p' && /^[a-z0-9-]{4,40}$/.test(v)) out.p = v;
+        else if (key === 'k' && /^[A-Za-z0-9_-]{10,80}$/.test(v)) out.k = v;
+        else if (key === 'b' && /^[a-z0-9]{24}$/.test(v)) out.b = v;
+    }
+    return out;
+}
+
+const toMin = hm => { const [h, m] = String(hm || '').split(':').map(Number); return Number.isFinite(h) ? h * 60 + (m || 0) : null; };
+
+// 지금 수업(또는 곧 할 수업): 쉬는 시간이면 다음 교시, 수업이 끝났으면 그날 마지막. 오늘 수업 목록도 같이
+export function pickNow(snap, now = new Date()) {
+    const d = (now.getDay() + 6) % 7;          // 월 0 … 일 6
+    const today = (snap.slots || []).filter(s => s.d === d).sort((a, b) => a.p - b.p);
+    const t = now.getHours() * 60 + now.getMinutes();
+    const per = snap.periods || {};
+    let cur = null;
+    for (const s of today) {
+        const p = per[String(s.p)] || {};
+        const end = toMin(p.end);
+        if (end == null || t <= end) { cur = s; break; }
+    }
+    return { today, cur: cur || today[today.length - 1] || null };
+}
+
+export const courseOf = (snap, subj) => (snap.courses || []).find(c => c.subj === subj) || null;
+
+// 다음 차시 = 마지막 ✓ 다음 줄 (desk/lessons.py next_step 과 같음)
+export function nextStep(course, cls) {
+    const done = (course.done || {})[cls] || {};
+    let last = -1;
+    course.steps.forEach((s, i) => { if (done[String(s.id)]) last = i; });
+    return course.steps[last + 1] || null;
+}
+
+// 칠판에서 누른 체크를 화면에 바로 보이게(진짜 반영은 PC 가 2분 안에). desk/lessons.py mark 와 같은 규칙
+export function applyMark(course, cls, stepId, mode = 'upto', day = '') {
+    const ids = course.steps.map(s => String(s.id));
+    const before = { ...((course.done || {})[cls] || {}) };
+    let after = { ...before };
+    const sid = String(stepId);
+    if (mode === 'toggle') {
+        if (after[sid]) delete after[sid]; else after[sid] = day;
+    } else {
+        const i = ids.indexOf(sid);
+        const last = Math.max(-1, ...Object.keys(before).map(k => ids.indexOf(k)));
+        if (last === i && before[sid]) delete after[sid];
+        else { after = {}; ids.slice(0, i + 1).forEach(k => { after[k] = before[k] || day; }); }
+    }
+    course.done = { ...(course.done || {}), [cls]: after };
+    return course;
+}
+
+export function openBoard(h, env = {}) {
+    const storage = env.storage === undefined ? (typeof localStorage !== 'undefined' ? localStorage : null) : env.storage;
+    const client = createClient({ apiKey: h.k, projectId: h.p, ...(env.hosts ? { hosts: env.hosts } : {}) },
+        { fetch: env.fetch, storage, now: env.now, authKey: `td-board:auth:v1:${h.p}` });
+    const rel = `boards/${h.b}`;
+    return {
+        client,
+        // → 진도표(snap) 또는 null(링크가 바뀌었거나 꺼짐)
+        async load() {
+            const d = await client.get(rel);
+            if (!d || !d.snap) return null;
+            return { ...JSON.parse(d.snap), at: d.at || d._updated || 0 };
+        },
+        async mark(courseId, cls, stepId, mode = 'upto') {
+            const id = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
+            await client.commit([makeWrite(client.docName(`${rel}/marks/${id}`), { c: courseId, k: cls, s: stepId, m: mode, at: SERVER }, { create: true })]);
+        },
+    };
+}
+
+// ---- 짧은 주소 + 6자리 연결 번호(칠판엔 카메라가 없고 긴 주소를 치기 어려움)
+const SAVED = 'td-board:link:v1';
+
+// 이 칠판에 기억한 링크 {p,k,b} 또는 null
+export function savedLink(storage) {
+    try { const h = parseHash(`#${(storage && storage.getItem(SAVED)) || ''}`); return h.p && h.k && h.b ? h : null; } catch (e) { return null; }
+}
+export function saveLink(storage, h) {
+    try { if (h) storage.setItem(SAVED, `p=${h.p}&k=${h.k}&b=${h.b}`); else storage.removeItem(SAVED); } catch (e) { /* 저장 못 해도 이번엔 열림 */ }
+}
+export const cleanCode = (s) => String(s || '').replace(/\D/g, '').slice(0, 6);
+
+// 번호 → {p,k,b} 또는 null(틀렸거나 10분 지남 — 규칙이 막으므로 둘을 가리지 않음)
+export async function lookupCode(cloud, code, env = {}) {
+    if (cleanCode(code).length !== 6) return null;
+    const client = createClient({ apiKey: cloud.k, projectId: cloud.p, ...(env.hosts ? { hosts: env.hosts } : {}) },
+        { fetch: env.fetch, storage: env.storage, now: env.now, authKey: `td-board:auth:v1:${cloud.p}` });
+    try {
+        const d = await client.get(`pairs/${cleanCode(code)}`);
+        return d && /^[a-z0-9]{24}$/.test(d.b || '') ? { p: cloud.p, k: cloud.k, b: d.b } : null;
+    } catch (e) {
+        if (e.kind === 'denied') return null;
+        throw e;
+    }
+}

@@ -11,6 +11,7 @@
 만드는 모양 (https://<SITE>.web.app):
   /v/<판>/            그 판의 화면 (web/ 에서 exam·curriculum 빼고 + pass/ 에서 timetable 빼고 pass/ 에)
   /versions.json      올린 판 목록 {latest, versions[새 것부터], api}
+  /b/index.html     전자칠판 짧은 주소 → 학생 페이지 자리의 칠판 화면(pass/board/, 번호로 연결)
   /index.html, /go.js 맨 위 주소나 웹에 없는 판 주소로 오면 가장 새 판 화면으로 보냄('#' 뒤 연결 열쇠는 그대로)
   /404.html, /robots.txt(검색에 안 나오게)
 
@@ -170,6 +171,20 @@ NOT_FOUND = """<!DOCTYPE html>
 """
 
 
+# 전자칠판 짧은 주소(수업 진도표 R3): 칠판에서 손으로 칠 /b → 칠판 화면. 칠판 화면은 Firebase 에 연결하므로
+# 도우미만 여는 이 사이트 CSP 가 아니라 학생 페이지 자리(GitHub Pages)에서 연다. 스크립트 없이 옮김
+BOARD_PAGE = """<!DOCTYPE html>
+<html lang="ko"><head><meta charset="UTF-8"><meta name="robots" content="noindex">
+<meta http-equiv="refresh" content="0; url={url}"><title>전자칠판 수업 화면</title></head>
+<body><p><a href="{url}">전자칠판 수업 화면 열기</a></p></body></html>
+"""
+
+
+def board_url():
+    from desk.config import DEFAULTS
+    return DEFAULTS["pass_page_url"].rstrip("/") + "/board/"
+
+
 def build(out=OUT, keep=KEEP, repo=ROOT):
     """웹에 올릴 폴더를 만들고 올린 판 목록(새 것부터)을 돌려줌."""
     out = Path(out)
@@ -199,6 +214,8 @@ def build(out=OUT, keep=KEEP, repo=ROOT):
     (out / "go.js").write_text(GO_JS.format(latest=current), encoding="utf-8")
     (out / "index.html").write_text(ROOT_PAGE.format(latest=current), encoding="utf-8")
     (out / "404.html").write_text(NOT_FOUND, encoding="utf-8")
+    (out / "b").mkdir()
+    (out / "b" / "index.html").write_text(BOARD_PAGE.format(url=board_url()), encoding="utf-8")
     (out / "robots.txt").write_text("User-agent: *\nDisallow: /\n", encoding="utf-8")
     (out.parent / "firebase.json").write_text(json.dumps(hosting_config(out.name), ensure_ascii=False, indent=1),
                                               encoding="utf-8")

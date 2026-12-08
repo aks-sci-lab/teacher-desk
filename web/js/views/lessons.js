@@ -7,6 +7,7 @@ import { api } from '../api.js';
 import { icon } from '../icons.js';
 import { el, clear, toast, guarded, modal, askConfirm } from '../ui.js';
 import { openPopover, closePopover } from '../popover.js';
+import { qrDataUrl } from './passes.js';
 
 // 시간표 칸의 반 글('2-3'·'2학년 3반'·'203')을 진도표 반 이름으로 (desk/lessons.py class_key 와 같게)
 export function classKey(v) {
@@ -73,6 +74,9 @@ function courseChips() {
         onclick: () => { state.cid = c.id; state.cls = ''; render(); } },
         el('b', c.title), el('span', c.classes.length ? `${c.classes.length}개 반` : '반 없음'))),
         el('button.btn.small.lp-add', { type: 'button', onclick: e => courseForm(e.currentTarget) }, icon('plus'), '과목'),
+        el('span.spacer'),
+        el('button.btn.small', { type: 'button', title: '전자칠판에서 지금 반 자료를 열고 진도를 체크하는 화면', onclick: e => boardPop(e.currentTarget) },
+            icon('school'), '전자칠판'),
         cur() && el('button.icon-btn.lp-more', { type: 'button', title: '과목 이름·반 바꾸기, 지우기', 'aria-label': '과목 설정',
             onclick: e => courseForm(e.currentTarget, cur()) }, icon('edit')));
 }
@@ -146,6 +150,40 @@ function classChip(c, k) {
 function linkChip(l) {
     return el('a.lp-link', { href: l.url, target: '_blank', rel: 'noopener noreferrer', title: l.url, draggable: false },
         el('span.lp-k', KIND_ICON[l.kind] || '🔗'), l.title);
+}
+
+// ---------------------------------------------------------------- R3 전자칠판 링크·QR (desk/lessonboard.py)
+async function boardPop(anchor) {
+    const body = el('div.lp-board', el('p.muted', '불러오는 중…'));
+    openPopover(anchor, { title: '전자칠판 수업 화면', body, width: 380 });
+    const draw = guarded(async (r = null) => {
+        r ||= await api.get('/api/lessons/board');
+        if (!r.connected) return clear(body, el('p', '평가 클라우드에 선생님 계정을 먼저 연결해 주세요.'), el('p.muted', '⚙ 설정 → 평가 클라우드'));
+        if (!r.url) return clear(body, el('p', '전자칠판에서 이 진도표를 열 링크를 만들어요. 칠판에는 학생 정보 없이 과목·반·차시·자료 주소·진도만 올라가요.'),
+            el('div.row', el('span.spacer'), el('button.btn.small.primary', { type: 'button', onclick: guarded(async () => draw(await api.post('/api/lessons/board/start'))) }, '링크 만들기')));
+        const img = el('img.lp-qr', { alt: '전자칠판에서 찍을 QR' });
+        qrDataUrl(r.url).then(src => { if (src) img.src = src; });
+        clear(body,
+            r.rules_ok === false && el('p.lp-warn', '평가 클라우드 규칙을 새로 게시해야 칠판이 열려요: ⚙ 설정 → 평가 클라우드 → [규칙 복사] 뒤 콘솔에 붙여 넣기'),
+            r.error && el('p.lp-warn', r.error),
+            el('ol.lp-steps', el('li', '전자칠판 브라우저 주소 칸에 ', el('b', r.short), ' 입력'),
+                el('li', '아래 번호 6자리를 칠판 숫자 판에 누르기 — 한 번이면 그 칠판이 기억해요')),
+            r.pair ? el('div.lp-code', el('b', r.pair.code.replace(/(\d{3})(\d{3})/, '$1 $2')), el('span.muted', `${Math.ceil(r.pair.left / 60)}분 동안`))
+                : el('p.muted', '번호 시간이 지났어요.'),
+            el('div.row', el('button.btn.small', { type: 'button', onclick: guarded(async () => draw(await api.post('/api/lessons/board/pair'))) }, icon('refresh'), '새 번호'),
+                el('span.spacer'), el('span.muted', '칠판에서 누른 체크는 2분 안에 여기에 들어와요')),
+            el('details.lp-qr-more', el('summary', '휴대폰·태블릿으로 열기 (QR)'), img),
+            el('div.row',
+                el('button.btn.small', { type: 'button', onclick: guarded(async () => { await navigator.clipboard.writeText(r.url); toast('칠판 링크를 복사했어요'); }) }, icon('copy'), '긴 링크 복사'),
+                el('button.btn.small', { type: 'button', onclick: guarded(async () => { const x = await api.post('/api/lessons/board/sync'); toast(`칠판 체크 ${x.pulled}개 반영`); load(); }) }, icon('refresh'), '지금 맞추기')),
+            el('div.row',
+                el('button.btn.small', { type: 'button', title: '옛 링크는 더 열리지 않아요',
+                    onclick: guarded(async () => { if (await askConfirm('새 링크를 만들까요?\n전에 연결한 칠판에서는 더 열리지 않아요(번호를 다시 넣어야 해요).', { title: '링크 새로 만들기', ok: '새로 만들기' })) draw(await api.post('/api/lessons/board/start')); }) }, '링크 새로 만들기'),
+                el('span.spacer'),
+                el('button.btn.small.danger', { type: 'button',
+                    onclick: guarded(async () => { if (await askConfirm('전자칠판 링크를 끌까요?\n칠판에 올린 진도표를 클라우드에서 지워요.', { title: '칠판 링크 끄기', ok: '끄기', danger: true })) { await api.post('/api/lessons/board/stop'); draw(); } }) }, '끄기')));
+    });
+    draw();
 }
 
 // ---------------------------------------------------------------- 진도표

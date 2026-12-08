@@ -7,7 +7,8 @@ from tests.test_collect import Env
 
 
 def fake_timetable(db):
-    lesson = lambda cls, subj, locked=False: {"cls": cls, "subj": subj, "locked": locked}
+    n = iter(range(100))
+    lesson = lambda cls, subj, locked=False: {"id": f"L{next(n)}", "cls": cls, "subj": subj, "locked": locked}
     tt = {"days": ["월", "화", "수", "목", "금"], "slots": [],
           "teachers": [
               {"id": 0, "name": "정한결", "dept": "과학", "lessons": {
@@ -178,3 +179,79 @@ class LessonTelegram(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+class LessonBoard(unittest.TestCase):
+    """R3 전자칠판: 비밀 링크 문서에 진도표(학생 정보 없음)를 올리고, 칠판 체크를 읽어 반영·지움."""
+
+    def setUp(self):
+        from desk import evalcloud as ec
+        from tests.fake_firebase import FakeFirebase
+        self.env = Env()
+        self.fake = FakeFirebase()
+        self.env.config.values.update(self.fake.config_values())
+        self.env.config.values["pass_page_url"] = "https://example.test/teacher-desk/"
+        self.ec = ec.EvalCloud(self.env.db, self.env.config)
+        self.ec.sign_in("t@school.kr", "pw-123456", create=True)
+        fake_timetable(self.env.db)
+
+    def tearDown(self):
+        self.fake.close()
+        self.env.close()
+
+    def test_start_sync_stop(self):
+        import json as _j
+        from desk import lessonboard as lb
+        from desk.evalcloud import enc
+        db = self.env.db
+        sci = next(c for c in lessons.all_courses(db) if c["subj"] == "통합과학")
+        a, b, c = lessons.add_steps(db, sci["id"], [("1", "원소"), ("1", "별"), ("2", "지구")])
+        lessons.add_link(db, a, "https://docs.google.com/presentation/d/x/edit", "슬라이드")
+        lb.start(db, self.ec)
+        key = lb.key(db)
+        self.assertEqual(len(key), 24)
+        self.assertIn(f"/board/#p=td-eval-test&k=KEY&b={key}", lb.url(db, self.env.config))
+        doc = self.ec.get(f"boards/{key}")
+        snap = _j.loads(doc["snap"])
+        self.assertEqual({s["cls"] for s in snap["slots"]}, {"2-1", "2-2", "2-3"})          # 잠긴 창체는 빠짐
+        self.assertNotRegex(doc["snap"], "name|number|student")                              # 학생 정보 칸 없음
+        self.assertFalse(lb.push(db, self.ec))                                               # 안 바뀌면 안 올림
+        # 칠판이 남긴 체크 두 개(하나는 없는 차시)
+        for mid, s in (("m1", b), ("m2", 99999)):
+            self.fake.docs[f"boards/{key}/marks/{mid}"] = {"c": enc(sci["id"]), "k": enc("2-3"), "s": enc(s), "m": enc("upto"), "at": enc(1)}
+        r = lb.sync(db, self.ec)
+        self.assertEqual((r["pulled"], r["pushed"]), (1, True))
+        self.assertEqual(set(lessons.course(db, sci["id"])["done"]["2-3"]), {a, b})
+        self.assertEqual(self.ec.list(f"boards/{key}/marks"), [])
+        lb.start(db, self.ec)                                                                # 새 링크 → 옛 문서 지움
+        self.assertIsNone(self.ec.get(f"boards/{key}"))
+        new = lb.key(db)
+        lb.stop(db, self.ec)
+        self.assertIsNone(self.ec.get(f"boards/{new}"))
+        self.assertIsNone(lb.url(db, self.env.config))
+
+    def test_pair_code(self):
+        """칠판엔 카메라가 없으니 짧은 주소 + 6자리 번호(10분)로 연결: 번호 문서엔 칠판 열쇠만, 다시 만들면 옛 번호 지움."""
+        from desk import lessonboard as lb
+        db = self.env.db
+        with self.assertRaises(lb.BoardError):
+            lb.pair(db, self.ec)                                   # 링크 먼저
+        lb.start(db, self.ec)
+        p = lb.pair(db, self.ec, now=1000)
+        self.assertRegex(p["code"], r"^\d{6}$")
+        self.assertEqual(p["left"], 600)
+        doc = self.ec.get(f"pairs/{p['code']}")
+        self.assertEqual(set(doc) - {"id", "_updated"}, {"b", "exp"})
+        self.assertEqual(doc["b"], lb.key(db))
+        self.assertIsNone(lb.pair_info(db, now=1601))              # 10분 지남
+        q = lb.pair(db, self.ec)
+        if q["code"] != p["code"]:
+            self.assertIsNone(self.ec.get(f"pairs/{p['code']}"))
+        self.assertTrue(lb.short_url().endswith(".web.app/b"))
+        lb.stop(db, self.ec)
+        self.assertIsNone(self.ec.get(f"pairs/{q['code']}"))
+        self.assertIsNone(lb.pair_info(db))
+
+    def test_needs_cloud(self):
+        from desk import lessonboard as lb
+        self.ec.sign_out()
+        with self.assertRaises(lb.BoardError):
+            lb.start(self.env.db, self.ec)

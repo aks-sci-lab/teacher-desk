@@ -200,6 +200,8 @@ class App:
         from . import coursecloud
         self.coursecloud = coursecloud.CourseCloud(self.evalcloud, config)   # 교육과정 C2 웹 수강신청(같은 Firebase)
         self.studentai.course = self.coursecloud   # 하루 한 번 지울 때 마감 30일 지난 수강신청도
+        from . import lessonboard
+        self.lessonboard = lessonboard.BoardSync(db, self.evalcloud)   # 수업 진도표 R3 전자칠판(링크를 만들었을 때만 2분마다)
         self.cloud = cloudsync.Sync(db, config)   # 여러 PC 이어 쓰기·구글 드라이브 (desk.py 가 켤 때 받고 끌 때 올림)
         # 0.6.0 문서 작성: 폴더 색인·문서 만들기는 선생님이 눌렀을 때만 뒤에서 하나씩
         self.folderdoc = folderdoc.Job(db, config, Path(config.data_dir) / "documents")

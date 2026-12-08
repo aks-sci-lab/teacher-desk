@@ -163,6 +163,7 @@ def run(args, config, db):
     auto_index = AutoIndex(db, config, app.folderdoc, hold=lambda: app.fileorg.running)
     auto_index.start()
     app.studentai.start()   # 0.6.150 수행평가가 열려 있으면 학생 AI 질문에 데스크 AI 가 답함(D5)
+    app.lessonboard.start()   # 수업 진도표 R3: 전자칠판 체크 읽기·진도표 올리기(링크가 있을 때만)
     app.gcal.start()   # 선생님 구글 캘린더 가져오기·올리기 (설정에서 켠 경우만 실제로 보냄)
     cloud.start()      # 드라이브: 5분마다 잠금 표시·10분마다 바뀐 것 올림 (켠 경우만)
     awake = KeepAwake(config)   # 앱이 켜진 동안 PC 가 저절로 절전에 들어가지 않게 (설정 keep_awake, 0.6.28)

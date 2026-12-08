@@ -14,10 +14,13 @@
 - PUT/DELETE /api/lessons/links/<id>
 - POST /api/lessons/mark                 : 진도 체크 {course, cls, step, mode: upto|toggle} → 되돌리기용 이전 기록
 - POST /api/lessons/undo                 : {course, cls, done}
+- GET  /api/lessons/board                : R3 전자칠판 링크·연결 상태
+- POST /api/lessons/board/start|stop|sync : 링크 만들기(새로)·끄기·지금 맞추기
+- POST /api/lessons/board/pair            : 칠판에서 칠 6자리 연결 번호(10분) 새로
 """
 
 from ..server import *  # noqa: F401,F403  공통 도우미(need·api·ApiError 등)
-from .. import lessons
+from .. import lessons, lessonboard, evalcloud
 
 
 def _int(v, name):
@@ -150,3 +153,56 @@ def lessons_undo(app, q, body):
     need(isinstance(cls, str) and isinstance(done, dict) and len(done) <= lessons.MAX_STEPS, "되돌릴 기록이 잘못되었습니다")
     _run(lessons.set_done, app.db, _int(body.get("course"), "과목"), cls, done)
     return {"ok": True}
+
+
+def _board(fn, *a):
+    try:
+        return fn(*a)
+    except lessonboard.BoardError as e:
+        raise ApiError(400, str(e))
+    except evalcloud.EvalCloudError as e:
+        raise ApiError(400 if e.kind != "offline" else 503, str(e))
+
+
+@api("GET", "/api/lessons/board")
+def lessons_board(app, q, body):
+    ec = app.evalcloud
+    out = {"connected": ec.connected(), "url": lessonboard.url(app.db, app.config),
+           "error": app.lessonboard.last_error, "rules_ok": None,
+           "short": lessonboard.short_url(), "pair": lessonboard.pair_info(app.db)}
+    if out["url"] and out["connected"]:
+        try:
+            ec.get("_rules/r3")          # 없음(None) = 새 규칙, 막힘 = 옛 규칙
+            out["rules_ok"] = True
+        except evalcloud.EvalCloudError as e:
+            out["rules_ok"] = False if e.kind == "denied" else None
+    return out
+
+
+@api("POST", "/api/lessons/board/start")
+def lessons_board_start(app, q, body):
+    with app.lessonboard.lock:
+        _board(lessonboard.start, app.db, app.evalcloud)
+        _board(lessonboard.pair, app.db, app.evalcloud)
+    return lessons_board(app, q, {})
+
+
+@api("POST", "/api/lessons/board/pair")
+def lessons_board_pair(app, q, body):
+    with app.lessonboard.lock:
+        _board(lessonboard.pair, app.db, app.evalcloud)
+    return lessons_board(app, q, {})
+
+
+@api("POST", "/api/lessons/board/stop")
+def lessons_board_stop(app, q, body):
+    with app.lessonboard.lock:
+        _board(lessonboard.stop, app.db, app.evalcloud)
+    return {"ok": True}
+
+
+@api("POST", "/api/lessons/board/sync")
+def lessons_board_sync(app, q, body):
+    with app.lessonboard.lock:
+        r = _board(lessonboard.sync, app.db, app.evalcloud)
+    return {"pulled": r["pulled"], "pushed": r["pushed"]}

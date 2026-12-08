@@ -169,9 +169,38 @@ service cloud.firestore {
       }
     }
 
+    // 수업 진도표 전자칠판(R3, desk/lessonboard.py): 문서 이름이 24글자 비밀 열쇠. 학생 정보 없음(과목·반·차시·자료 주소·진도)
+    //   boards/{열쇠}             snap(진도표 JSON 글)·at      읽기: 열쇠를 아는 기기(익명 로그인) · 쓰기: 선생님
+    //   boards/{열쇠}/marks/{번호} 칠판의 진도 체크 하나(c 과목·k 반·s 차시·m 방법·at)  칠판은 만들기만, 읽고 지우기는 선생님
+    function boardPath(b) { return /databases/$(database)/documents/boards/$(b); }
+    match /boards/{b} {
+      allow get: if signedIn() && b.size() == 24;
+      allow list: if false;
+      allow create, update, delete: if isTeacher();
+
+      match /marks/{mid} {
+        allow create: if signedIn() && b.size() == 24 && exists(boardPath(b))
+          && request.resource.data.keys().hasOnly(['c', 'k', 's', 'm', 'at'])
+          && request.resource.data.c is int && request.resource.data.s is int
+          && request.resource.data.k is string && request.resource.data.k.size() <= 20
+          && request.resource.data.m in ['upto', 'toggle']
+          && request.resource.data.at == request.time;
+        allow get, list, delete: if isTeacher();
+      }
+    }
+
+    // 칠판 연결 번호(6자리, 10분): 칠판이 짧은 주소에서 번호를 치면 칠판 열쇠를 받음. 학생 정보 없음
+    //   pairs/{번호}  b 칠판 열쇠 · exp 끝 시각   읽기: 로그인한 기기가 번호 하나씩(끝나기 전만) · 목록 막힘 · 쓰기: 선생님
+    match /pairs/{code} {
+      allow get: if signedIn() && code.size() == 6 && resource.data.exp > request.time;
+      allow list: if false;
+      allow create, update, delete: if isTeacher();
+    }
+
     // 규칙 판 확인 자리(문서는 없음): 새 규칙이면 선생님 get 이 '없음', 옛 규칙이면 '막힘' → 데스크가 [규칙 복사]를 띄움
+    //   c2 = 수강신청(C2), r3 = 전자칠판(R3). 새 판을 더할 때 옛 이름도 남겨 옛 확인이 그대로 되게
     match /_rules/{v} {
-      allow get: if isTeacher() && v == 'c2';
+      allow get: if isTeacher() && v in ['c2', 'r3'];
     }
 
     match /{other=**} {
