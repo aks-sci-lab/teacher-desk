@@ -293,7 +293,7 @@ def plan_doc(db, text, config=None):
         from . import folderdoc
         folderdoc.ensure_schema(db)
         files = [{"path": f["path"], "name": f.get("name") or f["path"].replace("\\", "/").rsplit("/", 1)[-1],
-                  "score": f.get("score", 0)} for f in folderdoc.search(db, task, limit=5)]
+                  "score": f.get("score", 0)} for f in folderdoc.search(db, task, limit=5, one_copy=True)]
     except Exception:   # 색인이 없어도 카드는 보여 줌
         files = []
     return {"kind": "doc", "task": task[:300], "files": files,

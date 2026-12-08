@@ -5,6 +5,8 @@ Bot 이 이 클래스를 물려받아 씁니다 (desk/telegram.py).
 
 from .common import *  # noqa: F401,F403  명령 낱말·한도·도우미 함수
 
+UPDATE_NOTE_LOCK = threading.Lock()   # 새 버전 알림을 두 곳에서 동시에 보내지 않게
+
 
 class NotifyMixin:
     def mask(self, text):
@@ -540,11 +542,14 @@ class NotifyMixin:
     def notify_update(self, info):
         """새 버전이 나왔다고 텔레그램으로 한 번 알림 (같은 버전은 다시 보내지 않음). 바꾸는 것은 화면에서 직접 눌러야 함."""
         version = str(info.get("version", ""))[:20]
-        if not version or not self.chat_id or self.db.get_meta("telegram_update_notified") == version:
-            return False
-        sent = self.send(f"⬆ 업무 데스크 새 버전 {version} 이 나왔습니다 (지금 {VERSION}).\n"
-                         "직접 누르기 전에는 바뀌지 않습니다. 업무 데스크 PC 가 켜져 있을 때만 단추가 응답합니다.",
-                         buttons=self.update_buttons(version))
-        if sent:
-            self.db.set_meta("telegram_update_notified", version)
-        return sent
+        # 뒤에서 도는 확인과 화면·텔레그램의 [새 버전 확인] 이 같은 순간에 겹치면 같은 알림이 1초 안에 두 번 갔음
+        # (학교 PC 기록 12-01 22:36·23:20) → 확인·보내기·적기를 한 번에 하나만
+        with UPDATE_NOTE_LOCK:
+            if not version or not self.chat_id or self.db.get_meta("telegram_update_notified") == version:
+                return False
+            sent = self.send(f"⬆ 업무 데스크 새 버전 {version} 이 나왔습니다 (지금 {VERSION}).\n"
+                             "직접 누르기 전에는 바뀌지 않습니다. 업무 데스크 PC 가 켜져 있을 때만 단추가 응답합니다.",
+                             buttons=self.update_buttons(version))
+            if sent:
+                self.db.set_meta("telegram_update_notified", version)
+            return sent

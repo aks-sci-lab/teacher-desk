@@ -6,6 +6,7 @@ import { registerView, openTab, refreshSide, findTab, emit, on } from '../shell.
 import { store } from '../store.js';
 import { createFileDropZone } from '../filedrag.js';
 import { openPopover, closePopover } from '../popover.js';
+import { openLessons, nextChip, classKey } from './lessons.js';
 
 // 시간표 담당용 전체 교체 도구 (사용자가 준 파일, GitHub Pages)
 const WEB_TOOL = 'https://aks-sci-lab.github.io/teacher-desk/timetable/';
@@ -349,6 +350,10 @@ function renderWeek(pane, tab) {
         const tid = viewTid ?? 0;
         const wk = await api.get(`/api/timetable/week?teacher=${tid}&date=${week}`);
         if (!current()) return;
+        // 수업 진도표(R1): 내 시간표 수업 칸에 '다음 N차시' 칩
+        const lessonSlots = tid === info.me && !teacherReadOnly
+            ? ((await api.get('/api/lessons/slots').catch(() => null))?.slots || {}) : {};
+        if (!current()) return;
         const mon = wk.monday;
         const periods = Math.max(...info.slots.map(s => s.p));
         const slotSet = new Set(info.slots.map(s => s.key));
@@ -396,7 +401,8 @@ function renderWeek(pane, tab) {
                 return el('td', { className: cls, style: l.locked && l.color ? `--lc: ${l.color}` : '',
                     title: l.locked ? `잠금 (${l.why})` : l.block ? `${l.block} — 바꿀 수 없음` : (mine ? '눌러서 바꿀 자리 찾기' : ''),
                     onclick: mine ? () => pick(key, l) : null },
-                    el('span.c', l.cls || ''), el('span.s', l.subj), l.moved && el('span.mv', '교체'), l.locked && el('span.lk', '잠금'));
+                    el('span.c', l.cls || ''), el('span.s', l.subj), l.moved && el('span.mv', '교체'), l.locked && el('span.lk', '잠금'),
+                    !l.locked && nextChip(lessonSlots[`${l.subj}|${classKey(l.cls)}`], l.subj, l.cls, () => tab.rerender()));
             })));
         }
 
@@ -428,6 +434,7 @@ function renderWeek(pane, tab) {
                     el('button.btn.small', { onclick: () => { week = planDay(); picked = null; tab.rerender(); } }, thisWeekLabel())),
                 el('span.spacer'),
                 viewSwitch(tab), el('label.tt-view', '선생님 ', teacherSel),
+                mine && el('button.btn.small', { onclick: () => openLessons({ onClose: () => tab.rerender() }), title: '반별 진도·차시마다 수업 자료' }, icon('check'), '진도표'),
                 !mine && !teacherReadOnly && el('button.btn.small.primary', { onclick: () => setMe(tid), title: '브리핑의 오늘 내 수업·텔레그램·교체 후보를 이 선생님 기준으로' }, `이 선생님을 '나'로`)),
             info.me == null && el('div.tt-me',
                 '내 이름을 시간표에서 고르세요 (설정의 담임 이름과 같으면 저절로 찾습니다): ', meSel),
