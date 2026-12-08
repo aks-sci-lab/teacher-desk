@@ -268,7 +268,7 @@ function fileorgCard(plan, ctx) {
     }
     const c = card('🗂 업무 폴더 파일 정리', el('p.dock-card-hint', '🤖 AI 가 분류 폴더 목록 안에서 나눠 봅니다.'),
         el('p.dock-card-hint', '먼저 옮길 목록만 보여 드립니다. [옮기기]를 눌러야 옮기고, 옮긴 뒤에도 [되돌리기]로 되돌릴 수 있습니다. 지우거나 덮어쓰지 않습니다.'),
-        el('div.dock-card-btns', look, el('button.btn.small', { type: 'button', onclick: () => openFiles({ tidy: true, tidySection: 'split' }) }, '파일 정리 화면')), list);
+        el('div.dock-card-btns', look, el('button.btn.small', { type: 'button', onclick: () => openFiles({ tidy: true, tidySection: 'split' }) }, '🧹 정리 열기')), list);
     const run = runner(c.status, ctx);
     const show = p => {
         if (!p.count) { clear(list); c.status.textContent = '옮길 파일이 없습니다. 이미 정리되어 있어요.'; return; }

@@ -107,3 +107,53 @@ body.attach-dragging #mdock { opacity: .12; }
 .td-hbody .fx-meta { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .td-hwhy { font-size: var(--t-sm); color: var(--warn); }
 .td-hmore { align-self: flex-start; margin: 4px 6px 0; }
+
+/* ---------- 🧹 정리 팝업 (F3, 2026-12-09 파일 정리 한 곳): 업무 폴더 창 옆 떠 있는 창 하나 ---------- */
+.tp { display: flex; flex-direction: column; height: 100%; min-height: 0; }
+.seg.tp-tabs { display: flex; flex: none; margin: var(--sp-2) var(--sp-3) 0; }
+.seg.tp-tabs button { flex: 1; padding: 6px 8px; white-space: nowrap; display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+.tp-body { flex: 1; min-height: 0; overflow: auto; }
+.tp-body .td-wrap { padding: var(--sp-3); gap: var(--sp-3); max-width: none; }
+.td-pop .td-head { margin: 0; }
+.seg.td-seg { display: flex; flex-wrap: wrap; }
+.seg.td-seg button { flex: 1; padding: 5px 10px; white-space: nowrap; display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+.td-segnum { min-width: 20px; padding: 0 6px; border-radius: var(--r-pill); background: var(--surface-2); color: var(--muted); font-size: var(--t-sm); font-weight: 700; line-height: 20px; }
+.seg button.on .td-segnum, .tp-tabs .td-segnum { background: var(--accent); color: var(--accent-ink); }
+
+/* [🧹 정리 N] 단추 (업무 폴더 창 위) · 왼쪽 메뉴 📂 업무 폴더 숫자 */
+.td-open.has { border-color: var(--accent); color: var(--accent); font-weight: 700; }
+.td-btn-n { font-weight: 800; }
+#lm-folder .badge.lm-tidy { background: var(--accent); }
+
+/* 정리 기다리는 파일 칸 */
+.tw { display: flex; flex-direction: column; gap: 2px; padding: var(--sp-2) var(--sp-3) var(--sp-4); }
+.tw-head { display: flex; align-items: center; gap: var(--sp-3); padding: 2px 4px var(--sp-2); }
+.tw-head p { flex: 1; margin: 0; line-height: 1.5; }
+.tw-head .btn { flex: none; }
+.tw-sec { margin: var(--sp-3) 4px 2px; font-size: var(--t-sm); color: var(--muted); font-weight: 700; }
+.tw-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: var(--sp-2) var(--sp-3);
+    padding: 7px 8px; border-radius: var(--r-sm); cursor: grab; transition: background-color .15s ease; }
+.tw-row:hover { background: var(--surface-2); }
+.tw-row:active { cursor: grabbing; }
+.tw-row .fi { width: 20px; height: 24px; }
+.tw-body { min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.tw-top { display: flex; align-items: center; gap: var(--sp-2); min-width: 0; }
+.tw-name { min-width: 0; border: 0; padding: 0; background: none; font: inherit; font-weight: 600; color: var(--ink); text-align: left; cursor: pointer;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tw-name:hover { color: var(--accent); text-decoration: underline; }
+.tw-how { flex: none; font-size: var(--t-sm); font-weight: 700; padding: 0 8px; border-radius: var(--r-sm); background: var(--accent-soft); color: var(--accent); }
+.tw-meta { font-size: var(--t-sm); color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tw-acts { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+.tw-fold { margin: var(--sp-3) 4px 0; border: 1px dashed var(--line-strong); border-radius: var(--r-sm); background: none; padding: 8px 12px;
+    font: inherit; color: var(--ink); text-align: left; cursor: pointer; }
+.tw-fold:hover { border-color: var(--accent); color: var(--accent); }
+.tw-empty { margin: var(--sp-4) 0; }
+.tw-load { display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-4); }
+/* 좁은 창(노트북 반쪽): 단추 줄을 이름 아래로 */
+@container tidypop (max-width: 560px) { .tw-row { grid-template-columns: auto minmax(0, 1fr); } .tw-acts { grid-column: 2; justify-content: flex-start; } }
+.tp-body { container: tidypop / inline-size; }
+
+/* 끄는 동안: 폴더 나무 줄이 놓을 곳처럼 보이게 */
+body.tidy-dragging .fx-exp .fx-node, body.tidy-dragging .fx-exp .fx-row { outline: 1px dashed var(--line-strong); outline-offset: -2px; }
+body.tidy-dragging .tw-row { opacity: .6; }
+.dw-tidy .dw-handle { visibility: hidden; }   /* 정리 팝업은 파일 창이 아님: 가운데 파일 손잡이 없음 */

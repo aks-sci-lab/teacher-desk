@@ -9,7 +9,7 @@ import { api } from '../api.js';
 import { el, clear, guarded, toast, askConfirm } from '../ui.js';
 import { showMenu } from '../ctxmenu.js';
 import { registerView, openTab, on, findTab, closeTab } from '../shell.js';
-import { renderTidy } from './tidy.js';
+import { openTidyPop, tidyButton } from './tidypop.js';   // F3 '🧹 정리' 팝업
 import { openDocument, openOriginal } from './fileview.js';
 import { workFolderLine } from './workfolder.js';
 import { ARCHIVE_KEY, groupFolders, isArchivedFolder, createNameTip, createPreviewPane, openFolderOnce } from './files-preview.js';
@@ -33,6 +33,8 @@ let onOpenedHook = null;   // 0.6.65 열어본 파일이 바뀌면 탐색기가 
 let offPicks = null;      // 체크 표시 듣기 (탭을 닫거나 다시 그리면 풂)
 let closeExplorer = null; // 다른 메뉴로 가면 폴더 찾기 창을 닫음 (문서 창은 그대로)
 on('file-opened', () => { memo.folders = null; onOpenedHook?.(); });
+let onTidyHook = null;   // F3 '🧹 정리' 팝업에서 옮기면 폴더 창 목록·나무 숫자도 바로
+on('tidy-changed', () => { memo.folders = null; onTidyHook?.(); });
 const CHUNK = 40;   // 긴 목록은 이만큼씩 그림 (아래로 내리면 이어서)
 document.addEventListener('scroll', () => hideTip(), true);
 
@@ -48,12 +50,13 @@ let sortBy = { key: 'mtime', desc: true };
 try { const v = JSON.parse(localStorage.getItem(SORT_KEY) || 'null'); if (v && (v.key === 'name' || v.key === 'mtime')) sortBy = { key: v.key, desc: !!v.desc }; } catch (e) { /* 기본 정렬 */ }
 const saveSort = () => { try { localStorage.setItem(SORT_KEY, JSON.stringify(sortBy)); } catch (e) { /* 무시 */ } };
 
-const cleanup = () => { clearInterval(poll); poll = null; gen++; hideTip(); onOpenedHook = null; offPicks?.(); offPicks = null; closeExplorer?.(); closeExplorer = null; };
+const cleanup = () => { clearInterval(poll); poll = null; gen++; hideTip(); onOpenedHook = null; onTidyHook = null; offPicks?.(); offPicks = null; closeExplorer?.(); closeExplorer = null; };
 let winMode = false;   // 업무 폴더 창 '📂 업무 폴더' 창만 떠 있고 화면(탭)은 없음
 
 export function openFiles(opts = {}) {
     if (folderOff()) return null;   // F4 업무 폴더 쓰기 끔: 설정을 엶
-    if (winMode) { winMode = false; cleanup(); }   // 창만 띄운 것을 닫고 예전 화면으로 (정리 도우미 등)
+    if (opts.tidy) return openTidyPop({ folder: opts.tidyFolder, section: opts.tidySection, tab: opts.tidySection === 'split' ? 'more' : '' });   // F3 예전 화면 대신 팝업
+    if (winMode) { winMode = false; cleanup(); }   // 창만 띄운 것을 닫고 예전 화면으로
     return openTab(filesSpec(opts));
 }
 
@@ -92,31 +95,12 @@ function filesSpec(opts = {}) {
             let wantExplorer = (!!opts.folder || !!opts.asWindow) && !opts.tidy;
             const asWindow = !!opts.asWindow;   // 다른 화면에서 폴더를 정해 부르면 팝업부터
             const built = () => !!wrap && pane.contains(wrap) && inner.contains(wrap);
-            // 위쪽 두 탭: 📁 파일 | 🧹 정리 도우미
-            let view = opts.tidy ? 'tidy' : 'browse';
-            let tidyFolder = opts.tidyFolder || '';
-            let tidySection = opts.tidySection || '';
+            // 위쪽 두 탭: 📂 업무 폴더 | 🧹 정리 (F3: 누르면 업무 폴더 창 옆 팝업)
             const inner = el('div.fx-inner');
             const segBar = el('div.fx-seg');
             const drawSeg = () => clear(segBar, el('div.seg.fx-tabs', { role: 'tablist' },
-                el(`button${view === 'browse' ? '.on' : ''}`, { type: 'button', role: 'tab', 'aria-selected': String(view === 'browse'), onclick: () => openFolderWin() }, '📂 업무 폴더'),
-                (tidyOn() || view === 'tidy') && el(`button${view === 'tidy' ? '.on' : ''}`, { type: 'button', role: 'tab', 'aria-selected': String(view === 'tidy'), onclick: () => switchView('tidy', '') }, '🧹 정리 도우미')),
-                el('span.muted.small', view === 'tidy' ? '지우는 대신 격리 폴더로 옮김 · 영구 삭제는 격리 폴더 안에서만' : ''));
-            const switchView = (v, f = tidyFolder) => {
-                view = v; tidyFolder = f;
-                hideTip();
-                exp?.destroy();
-                drawSeg();
-                if (v === 'tidy') {
-                    clearInterval(poll); poll = null; wrap = null;
-                    const tb = el('div');
-                    clear(inner, tb);
-                    renderTidy(tb, { folder: tidyFolder, section: tidySection, canOpen: state ? state.can_open : false });
-                    tidySection = '';
-                } else {
-                    guarded(refresh)();
-                }
-            };
+                el('button.on', { type: 'button', role: 'tab', 'aria-selected': 'true', onclick: () => openFolderWin() }, '📂 업무 폴더'),
+                tidyOn() && el('button', { type: 'button', role: 'tab', 'aria-selected': 'false', onclick: () => openTidyPop() }, '🧹 정리')));   // F3 정리는 팝업
             clear(pane, el('div.fx-outer', segBar, inner));
             drawSeg();
             const expanded = new Set();
@@ -138,10 +122,9 @@ function filesSpec(opts = {}) {
             const search = el('input', { type: 'search', placeholder: '이 폴더에서 찾기 (이름·내용)', 'aria-label': '이 폴더에서 찾기' });
             const listBox = el('div.fx-list');
             const tidyBtn = el('button.btn.small', { type: 'button', hidden: true, title: '이 폴더 안의 여러 판·들어갈 곳을 미리보기로',
-                onclick: () => (asWindow ? openFiles({ tidy: true, tidyFolder: folder }) : switchView('tidy', folder)) }, '🧹 이 폴더 정리'), makeBtn = el('button.btn.small', { type: 'button', hidden: true, title: '이 폴더의 최근 문서를 AI 가 읽고 새 한글 문서로 (12-08)', onclick: guarded(async () => (await import('../docmake.js')).makeDocFromFolder(folder)) }, '📝 이 폴더 자료로 문서 만들기');
-            // 창만 있을 때 정리 도우미는 이 창 위 단추로 (12-07)
-            const tidyAll = asWindow && tidyOn() ? el('button.btn.small', { type: 'button', title: '중복·여러 판·들어갈 곳을 한눈에 정리 (정리 도우미 화면)',
-                onclick: () => openFiles({ tidy: true }) }, '🧹 정리 도우미') : null;
+                onclick: () => openTidyPop({ folder }) }, '🧹 이 폴더 정리'), makeBtn = el('button.btn.small', { type: 'button', hidden: true, title: '이 폴더의 최근 문서를 AI 가 읽고 새 한글 문서로 (12-08)', onclick: guarded(async () => (await import('../docmake.js')).makeDocFromFolder(folder)) }, '📝 이 폴더 자료로 문서 만들기');
+            // F3 창 위 [🧹 정리 N]: N = 정리 기다리는 파일 중 새로 온 것, 누르면 창 옆 팝업
+            const tidyAll = asWindow && tidyOn() ? tidyButton() : null;
             const viewSeg = el('div.seg.fx-viewseg');
             const drawViewSeg = () => clear(viewSeg,
                 el(`button${iconView ? '' : '.on'}`, { type: 'button', title: '목록으로 보기', onclick: () => setIconView(false) }, '☰ 목록'),
@@ -535,7 +518,6 @@ function filesSpec(opts = {}) {
                 const st = await api.get('/api/filetags');
                 if (!alive()) return;
                 state = st;
-                if (view === 'tidy') { if (!inner.firstChild) switchView('tidy'); return; }
                 if (!state.folder || !state.index.files) {
                     clearInterval(poll); poll = null;
                     if (asWindow) { exp?.destroy(); openFiles({ fromWin: true }); return; }   // 처음 한 번 읽기는 화면에서
@@ -587,8 +569,9 @@ function filesSpec(opts = {}) {
                 clear(inner, wrap);
             };
 
+            onTidyHook = () => { if (alive() && built()) guarded(reload)(); };
             onOpenedHook = () => {
-                if (!alive() || !built() || view !== 'browse') return;
+                if (!alive() || !built()) return;
                 if (!homeSearch.value.trim()) guarded(loadHome)();
             };
 

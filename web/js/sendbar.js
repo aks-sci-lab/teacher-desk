@@ -24,7 +24,8 @@ function drawStrip() {
             type: 'button', title: `${w.title}${w.min ? ' (접어 둠 — 누르면 다시 보임)' : ''}`,
             onclick: () => { w.restore(); w.focus(); w.o.onFocus?.(); },
             oncontextmenu: e => winMenu(w, e),
-        }, w.o.kind === 'folder' ? el('span.dws-folder', '📂') : fileIcon(w.file?.ext || w.file?.name || w.title), el('span.dws-name', w.title));
+        }, w.o.kind === 'folder' ? el('span.dws-folder', '📂') : w.o.kind === 'tidy' ? null   // F3 정리 팝업: 제목의 🧹 하나로
+            : fileIcon(w.file?.ext || w.file?.name || w.title), el('span.dws-name', w.title));
         if (w.file) makeDeskFileDraggable(chip, { getFile: () => w.file, getFiles: () => filesToCarry(w.file) });
         return chip;
     }));

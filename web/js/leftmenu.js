@@ -104,8 +104,18 @@ function showFly(btn) {
 const folderBtn = el('button.act#lm-folder', {
     type: 'button', title: '업무 폴더 창 열기 (지금 화면은 그대로)', 'aria-label': '업무 폴더',
     onclick: async () => (await import('./views/files.js')).openFolderWin(),
-}, el('span.ico', icon('files')), el('span.lbl', '업무 폴더'));
+}, el('span.ico', icon('files')), el('span.lbl', '업무 폴더'), el('span.badge.lm-tidy', { hidden: true }));
 document.getElementById('lm-msg')?.prepend(folderBtn);
+// F3: 정리 기다리는 파일 N (새로 온 것만) 을 스마트폰 앱 숫자처럼. 누르면 업무 폴더 창 → 창 위 [🧹 정리 N]
+const tidyBadge = folderBtn.querySelector('.badge');
+setTimeout(async () => {   // 첫 화면이 다 그려진 뒤
+    const m = await import('./views/tidypop.js');
+    m.onTidyCount(n => {
+        tidyBadge.hidden = !n; tidyBadge.textContent = n > 99 ? '99+' : String(n);
+        folderBtn.title = n ? `업무 폴더 창 열기 · 🧹 정리 기다리는 파일 ${n}개` : '업무 폴더 창 열기 (지금 화면은 그대로)';
+    }, folderBtn);
+    m.refreshCount();
+}, 3000);
 // F4: ⚙ 설정 › 📂 업무 폴더 '업무 폴더 쓰기'를 끄면 이 줄을 숨김 (다시 켜면 바로 보임)
 const showFolderBtn = () => { folderBtn.hidden = !folderUse(); };
 on('settings', showFolderBtn);

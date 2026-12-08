@@ -154,7 +154,7 @@ def run(args, config, db):
     bot.start()
     bell = LessonBell(db, config, bot)   # 수업 시작 알림 (시간표의 교시 시간)
     bell.start()
-    weekly_tidy = fileorg.WeeklyTidy(db, config, app.fileorg, bot)   # 0.6.35 금요일 방과 후 정리 미리보기 → 텔레그램
+    weekly_tidy = fileorg.WeeklyTidy(db, config, app.fileorg, bot, auto=app.auto_tidy)   # F3 금요일 방과 후 '정리 기다리는 파일 N개' → 텔레그램
     weekly_tidy.start()
     app.attach_filer.start()   # 0.6.37 선생님이 쿨메신저에서 직접 저장한 첨부도 1분 안에 분류
     bot.attach_filer = app.attach_filer
