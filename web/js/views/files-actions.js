@@ -8,7 +8,7 @@ export function fileActions({ getTree, afterChange }) {
     const askRename = f => {
         const input = el('input.rn-input', { type: 'text', value: f.name, maxlength: 150, 'aria-label': '새 파일 이름' });
         const m = modal({ title: '파일 이름 바꾸기', body: el('div',
-            el('p.small.muted', '같은 폴더 안에서 이름만 바뀝니다. 같은 이름 파일이 있으면 바꾸지 않아요. 정리 도우미 기록에서 되돌릴 수 있습니다.'), input),
+            el('p.small.muted', '이름만 바뀌고 정리 도우미 기록에서 되돌릴 수 있습니다.'), input),
             actions: [el('button.btn.primary', { type: 'button', onclick: guarded(async () => {
                 const name = input.value.trim();
                 if (!name || name === f.name) { m.close(); return; }
@@ -41,7 +41,7 @@ export function fileActions({ getTree, afterChange }) {
         const sel = el('select', { 'aria-label': '옮길 폴더', size: 10, style: 'width:100%' },
             dirs.map(d => el('option', { value: d, disabled: d === (f.dir || ''), selected: false }, d ? d.replace(/\//g, ' › ') : '(업무 폴더 맨 위)')));
         const m = modal({ title: `'${f.name}' 옮기기`, body: el('div',
-            el('p.small.muted', '업무 폴더 안의 있는 폴더로만 옮깁니다. 같은 이름 파일이 있으면 옮기지 않고, 정리 도우미 기록에서 되돌릴 수 있어요. 옮긴 것은 다음 정리 규칙 제안에 참고됩니다.'), sel),
+            el('p.small.muted', '정리 도우미 기록에서 되돌릴 수 있어요.'), sel),
             actions: [el('button.btn.primary', { type: 'button', onclick: guarded(async () => {
                 if (sel.selectedIndex < 0) { toast('옮길 폴더를 고르세요'); return; }
                 await api.post('/api/tidy/move-file', { path: f.path, dir: sel.value });
@@ -52,7 +52,7 @@ export function fileActions({ getTree, afterChange }) {
     const askTrash = f => {
         const m = modal({ title: '격리 폴더로 보내기', body: el('div',
             el('p', `'${f.name}' 을(를) 업무 폴더 안 격리 폴더('_중복격리')로 옮깁니다.`),
-            el('p.small.muted', '진짜로 지우지 않아요. 격리 폴더는 검색·색인에서 빠지고, 정리 도우미 › 격리 폴더에서 되돌리거나 그곳에서만 영구 삭제할 수 있습니다.')),
+            el('p.small.muted', '지우지 않고 격리 폴더로 옮깁니다. 정리 도우미 › 격리 폴더에서 되돌릴 수 있어요.')),
             actions: [el('button.btn.danger', { type: 'button', onclick: guarded(async () => {
                 await api.post('/api/tidy/trash', { paths: [f.path] });
                 m.close(); toast('격리 폴더로 옮겼습니다'); await afterChange();
@@ -101,7 +101,7 @@ export function indexStatus({ getState, refresh, miniStatus }) {
                 : state.tagging ? '태그 맞추는 중… (끝나면 저절로 바뀜)'
                 : `파일 ${ix.files.toLocaleString()}개${ix.last ? ` · ${ix.last.slice(5)} 읽음` : ''}`),
             j.running === 'index' && p && p.total
-                ? el('div.small.muted', `이미 읽은 파일은 건너뛰고 바뀐 파일만 새로 읽습니다 (새로 읽음 ${p.fresh || 0}개)`) : null,
+                ? el('div.small.muted', `바뀐 파일만 새로 읽습니다 (새로 읽음 ${p.fresh || 0}개)`) : null,
             r && r.stopped && !j.running ? el('div.small.muted', '중간에 멈췄습니다. [다시 읽기]를 누르면 이어서 읽습니다.') : null,
             r && r.cloud_later ? el('div.small.muted', `드라이브 파일 ${r.cloud_later}개는 다음에 (한 번에 100개씩, 다시 누르면 이어서)`) : null,
             r && r.error_files && r.error_files.length ? el('details.small',

@@ -44,7 +44,7 @@ function overviewBox() {
                 }) }, '폴더 열기')));
     });
     return item('내 자료 무엇 어디 위치 폴더 용량 크기 개수 얼마나', el('div.field', el('span', '내 자료 한눈에'),
-        el('span.hint', '모두 이 PC 의 data 폴더에만 있고, 어디로도 올라가지 않아요(드라이브 동기화를 켠 경우 제외).')), box);
+        el('span.hint', '모두 이 PC 에만 있어요(드라이브 동기화를 켠 경우 제외).')), box);
 }
 
 function savedPopup() {

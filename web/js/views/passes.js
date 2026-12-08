@@ -251,7 +251,7 @@ export function openForm(init = {}) {
 
             pane.append(
                 el('h1', editing ? `${KIND[p.kind]}증 고치기` : `${KIND[p.kind]}증 쓰기`),
-                el('p.sub', '미리보기가 그대로 인쇄됩니다. A4 한 장에 학생 보관용·담임 보관용 2장이 나옵니다.'),
+                el('p.sub', 'A4 한 장에 학생 보관용·담임 보관용 2장이 나옵니다.'),
                 el('div.pass-layout',
                     el('div.pass-form',
                         el('div.field', el('span', '종류'), kindSeg),
