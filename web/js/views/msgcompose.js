@@ -78,7 +78,9 @@ export function composer({ draft, people, reply = null, onSent = () => {}, tall 
         placeholder: reply ? `${reply.sender} 선생님께 답장 (Ctrl+Enter 로 보내기)` : '내용 (Ctrl+Enter 로 보내기)',
     });
     const files = el('div.mc-files');
-    const picker = el('input', { type: 'file', multiple: true, hidden: true, dataset: { suggest: 'msg', suggestTitle: '📎 어떤 파일을 붙일까요?' } });
+    // 답장이면 그 쪽지 번호도 넘김 → 파일 고르기 창 맨 위에 그 쪽지에 맞는 파일 (uploadpick.js, 12-08)
+    const picker = el('input', { type: 'file', multiple: true, hidden: true,
+        dataset: { suggest: 'msg', suggestTitle: '📎 어떤 파일을 붙일까요?', ...(reply?.id ? { suggestItem: String(reply.id) } : {}) } });
     const status = el('p.mc-status.small.muted', { role: 'status' }, '');
     const fix = el('div.md-fix');
     const go = el('button.btn.primary.mc-send', { type: 'button' });

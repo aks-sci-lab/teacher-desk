@@ -1,6 +1,7 @@
 """서버 API: 파일 올리는 곳에 업무 폴더 파일 추천 (선생님 2026-12-07 "업로드할 파일이 있으면 자동으로 파일 추천").
 
-- /api/uploadpick/suggest?kind=&accept=&q= : 추천 파일 (desk/uploadsuggest.py, 색인만 읽음)
+- /api/uploadpick/suggest?kind=&accept=&q=&item= : 추천 파일 (desk/uploadsuggest.py, 색인만 읽음).
+  item(쪽지 번호, kind=msg 답장 칸)이 있으면 그 쪽지의 관련 자료(desk/memorelated.py)를 memo 로 맨 위에.
 - /api/uploadpick/file?path=&kind= : 고른 업무 폴더 파일의 내용. 화면이 그 바이트로 File 을 만들어 원래 '파일 올리기' 칸에 넣음.
   색인에 있는 업무 폴더 파일만(filetags.file_path), 50MB 까지, 내려받기 꼴(attachment·nosniff)로만 보냄.
 """
@@ -13,10 +14,18 @@ FILE_MAX = 50 * 1024 * 1024
 @api("GET", "/api/uploadpick/suggest")
 def get_uploadpick_suggest(app, q, body):
     from .. import uploadsuggest
-    return uploadsuggest.suggest(app.db, app.config["folderdoc_folder"],
-                                 kind=text_field(q.get("kind"), "종류", 30) or "",
+    kind = text_field(q.get("kind"), "종류", 30) or ""
+    memo = None
+    item = text_field(q.get("item"), "쪽지", 20) or ""
+    if kind == "msg" and item.isdigit():   # 12-08 답장 칸: 그 쪽지의 관련 자료를 맨 위에 (쪽지 창 '자료' 탭과 같은 목록)
+        from .msgrelated import related_for
+        try:
+            memo = related_for(app, int(item))
+        except ApiError:
+            memo = None   # 없는 쪽지·쿨메신저 쪽지가 아니면 그냥 추천만
+    return uploadsuggest.suggest(app.db, app.config["folderdoc_folder"], kind=kind,
                                  accept=text_field(q.get("accept"), "파일 종류", 200) or "",
-                                 q=text_field(q.get("q"), "찾을 말", 100) or "")
+                                 q=text_field(q.get("q"), "찾을 말", 100) or "", memo=memo)
 
 
 @api("GET", "/api/uploadpick/file")
