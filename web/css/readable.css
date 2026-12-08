@@ -1,0 +1,40 @@
+/* 받은 자료 읽기 좋게 (web/js/readable.js, 선생님 12-08): 본문 글자 크기 그대로, 줄 사이 촘촘하게 */
+.rd { line-height: 1.6; overflow-wrap: anywhere; }
+.rd > * + * { margin-top: 2px; }
+.rd-p { margin: 0; }
+.rd-h1 { font-weight: 700; font-size: var(--t-lg); margin-top: 10px; color: var(--ink); }
+.rd-h2 { font-weight: 700; margin-top: 6px; }
+.rd-label { font-weight: 700; color: var(--accent); margin-top: 8px; }
+.rd > :first-child { margin-top: 0; }
+.rd-list { margin: 0; padding-left: 0; list-style: none; }
+.rd-list li { position: relative; padding-left: 1.2em; }
+.rd-list li::before { content: attr(data-mark); position: absolute; left: 0.2em; color: var(--muted); }
+.rd-tbl { border-collapse: collapse; width: 100%; margin: 8px 0; background: var(--surface); }
+.rd-tbl td, .rd-tbl th { border: 1px solid var(--line-strong); padding: 6px 10px; vertical-align: top; text-align: left; }
+.rd-tbl th { background: var(--surface-2); font-weight: 700; white-space: nowrap; width: 1%; }
+.rd-compact .rd-h1 { font-size: var(--t-md); margin-top: 6px; }
+.rd-compact .rd-h1:first-child, .rd-compact .rd-label:first-child { margin-top: 0; }
+
+/* 본문 칸: 길면 접어 둠 */
+.rd-wrap { white-space: normal; }
+.rd-fold { max-height: 32em; overflow: hidden; position: relative; }
+.rd-fold.open { max-height: none; }
+.rd-more { display: block; margin-top: 6px; }
+
+/* AI 요약: 핵심 한 줄 → 이름표 칸 → 세부 */
+.ais { line-height: 1.55; }
+.ais-head { display: flex; flex-wrap: wrap; gap: 6px; align-items: baseline; font-size: var(--t-lg); font-weight: 700; margin-bottom: 6px; }
+.ais-headtxt { flex: 1 1 12em; }
+.ais-pill { flex: none; font-size: var(--t-sm); font-weight: 700; padding: 1px 8px; border-radius: var(--r-pill); }
+.ais-pill.urgent { background: var(--danger-soft); color: var(--danger); }
+.ais-pill.reply { background: var(--accent-soft); color: var(--accent); }
+.ais-rows { display: grid; grid-template-columns: max-content 1fr; gap: 3px 12px; margin: 0; }
+.ais-rows dt { color: var(--muted); font-weight: 700; white-space: nowrap; }
+.ais-rows dd { margin: 0; }
+.ais-rows dd.due { font-weight: 700; }
+.ais-details { margin: 8px 0 0; padding-left: 0; list-style: none; border-top: 1px dashed var(--line-strong); padding-top: 6px; }
+.ais-details li { position: relative; padding-left: 1.1em; }
+.ais-details li::before { content: '•'; position: absolute; left: 0.2em; color: var(--muted); }
+.ais-rest p { margin: 4px 0 0; }
+.ais-tail { margin: 6px 0 0; color: var(--muted); font-size: var(--t-sm); }
+.ai-item-text:has(.ais, .rd, .md) { white-space: normal; }
