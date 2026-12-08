@@ -108,21 +108,30 @@ export function fillBlanks({ helper, question = '', node, scroll }) {
 }
 
 // 글이 하나도 없는 새 문서: 칸 고르기 없이 답을 기호 없는 글로 통째로 (가상 교사 점검 어-8, 선생님 12-08 '정할 것 C')
+function putWhole(helper, answer, box, btn, scroll) {
+    const res = helper.putBody(mdPlain(answer));
+    if (!res.done) { clear(box, el('div.dock-note', res.error ? '넣지 못했어요.' : '넣을 본문 줄을 찾지 못했어요.'), el('div.hwp-row', btn)); return; }
+    helper.showCell(res.key);
+    const undo = el('button.btn.small', { type: 'button', onclick: () => {
+        if (helper.undoPut(res.rev)) clear(box, el('span', '되돌렸어요.'), el('div.hwp-row', btn));
+        else { undo.disabled = true; undo.textContent = '그 뒤에 고친 게 있어 편집기에서 Ctrl+Z 로'; }
+    } }, '↩ 되돌리기');
+    clear(box, el('div.dock-put-done', el('span', '✅ 문서에 넣었어요. 제목·글자 모양은 편집기에서 다듬고 저장하세요.'), el('div.hwp-row', undo)));
+    scroll?.();
+}
+
 export function bodyPutButton({ helper, answer, scroll }) {
     if (!helper?.putBody) return null;
     const box = el('div.dock-put');
     const btn = el('button.btn.small.primary', { type: 'button', title: `이 답을 기호 없이 '${helper.docName}' 본문에 줄마다 문단으로 넣어요` }, '📝 빈 문서에 넣기');
-    btn.onclick = () => {
-        const res = helper.putBody(mdPlain(answer));
-        if (!res.done) { clear(box, el('div.dock-note', res.error ? '넣지 못했어요.' : '넣을 본문 줄을 찾지 못했어요.'), el('div.hwp-row', btn)); return; }
-        helper.showCell(res.key);
-        const undo = el('button.btn.small', { type: 'button', onclick: () => {
-            if (helper.undoPut(res.rev)) clear(box, el('span', '되돌렸어요.'), el('div.hwp-row', btn));
-            else { undo.disabled = true; undo.textContent = '그 뒤에 고친 게 있어 편집기에서 Ctrl+Z 로'; }
-        } }, '↩ 되돌리기');
-        clear(box, el('div.dock-put-done', el('span', '✅ 문서에 넣었어요. 제목·글자 모양은 편집기에서 다듬고 저장하세요.'), el('div.hwp-row', undo)));
-        scroll?.();
-    };
+    btn.onclick = () => putWhole(helper, answer, box, btn, scroll);
     box.append(el('div.hwp-row', btn));
     return box;
+}
+
+// 자료로 새 문서 만들기(docmake.js): 누르지 않아도 바로 넣고 [↩ 되돌리기] 를 보여 줌
+export function writeInto({ helper, answer, scroll }) {
+    const box = bodyPutButton({ helper, answer, scroll });
+    box?.querySelector('button')?.click();
+    return box || '';
 }
