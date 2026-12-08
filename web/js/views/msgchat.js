@@ -11,7 +11,7 @@ import { datedBody } from './msgdates.js';
 
 // 답장 속 겹겹 인용('…님이 보낸글 >>' 아래)은 대화 말풍선에 이미 있으니 새로 쓴 글만
 export const freshText = text => { const i = text.search(/^.*님이\s*보낸\s*글\s*>>/m); return i < 0 ? text : text.slice(0, i); };
-const VIEW_KEY = 'td-mview';
+const VIEW_KEY = 'desk.mview';
 export const viewMode = () => { try { return localStorage.getItem(VIEW_KEY) === 'memo' ? 'memo' : 'chat'; } catch { return 'chat'; } };
 
 // 보기 바꾸기 단추 (지금이 채팅이면 '✉ 쪽지로 보기')
