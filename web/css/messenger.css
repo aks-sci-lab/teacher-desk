@@ -313,7 +313,7 @@ body:has(#mdock.slid) #mnotify { left: calc(var(--mdock-w) + 12px); }
 .msgr .md-bub.cur .md-body { padding: 0; margin: 0; }
 .msgr .md-bub.cur .md-files, .msgr .md-bub.cur .md-actions, #mpop .md-bub.cur .md-actions, .msgr .md-bub.cur .md-ai { margin-left: 0; margin-right: 0; padding-left: 0; padding-right: 0; }
 .msgr .md-bub-title { font-weight: 600; margin-bottom: 2px; }
-.msgr .md-bub-text { max-height: 12em; overflow: hidden; }
+.msgr .md-bub-text { overflow: visible; }
 .msgr .md-bub-moretxt { display: block; color: var(--accent); font-size: var(--t-sm); margin-top: 2px; }
 .msgr .md-bub-files { display: flex; flex-wrap: wrap; gap: var(--sp-1); margin-top: var(--sp-1); }
 .msgr .md-bub-file { font-size: var(--t-sm); padding: 1px var(--sp-2); border-radius: var(--r-pill); background: var(--surface-2); }

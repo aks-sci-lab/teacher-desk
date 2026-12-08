@@ -130,7 +130,7 @@ class CoolMixin:
         args = (cid, it, m.group(1) if m else "", pdf)
         if self.sync:
             return self._cool_attach(*args)
-        threading.Thread(target=self._cool_attach, args=args, name="telegram-coolattach", daemon=True).start()
+        self.background(self._cool_attach, args, "telegram-coolattach", action="upload_document")
         return "받는 중"
 
     def _cool_attach(self, cid, it, sender, pdf=False):
@@ -226,8 +226,7 @@ class CoolMixin:
             self.show(cid, message_id, "⏳ PC 의 쿨메신저를 접근성 옵션으로 다시 켜는 중… (1~2분, 다 켜지면 이 쪽지를 보냅니다)", [])
             if self.sync:
                 return self._cool_restart_send(cid, person, dialog)
-            threading.Thread(target=self._cool_restart_send, args=(cid, person, dialog), name="telegram-coolrestart",
-                             daemon=True).start()
+            self.background(self._cool_restart_send, (cid, person, dialog), "telegram-coolrestart")
             return "다시 켜는 중"
         if not action.isdigit() or int(action) >= len(dialog["people"]):
             return self.show(cid, message_id, "알 수 없는 선택입니다. 다시 보내 주세요.", [])
@@ -235,7 +234,7 @@ class CoolMixin:
         self.show(cid, message_id, f"⏳ {self.mask(person['name'])}({self.mask(person['dept'])}) 에게 보내는 중…", [])
         if self.sync:
             return self._cool_send(cid, person, dialog)
-        threading.Thread(target=self._cool_send, args=(cid, person, dialog), name="telegram-coolsend", daemon=True).start()
+        self.background(self._cool_send, (cid, person, dialog), "telegram-coolsend")
         return "보내는 중"
 
     def _cool_send(self, cid, person, dialog, retried=False):

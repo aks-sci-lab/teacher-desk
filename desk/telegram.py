@@ -17,6 +17,7 @@ from .tg.docs import DocsMixin
 from .tg.cool import CoolMixin
 from .tg.notify import NotifyMixin
 from .tg.remind import RemindMixin
+from .tg.net import NetMixin
 
 
 def retry_after_seconds(err, default=15, low=1, high=120):
@@ -29,7 +30,7 @@ def retry_after_seconds(err, default=15, low=1, high=120):
     return max(low, min(high, sec))
 
 
-class Bot(MenuMixin, DialogMixin, TimetableMixin, DocsMixin, CoolMixin, NotifyMixin, RemindMixin):
+class Bot(NetMixin, MenuMixin, DialogMixin, TimetableMixin, DocsMixin, CoolMixin, NotifyMixin, RemindMixin):
     def __init__(self, db, config, collector=None):
         self.db, self.config, self.collector = db, config, collector
         self.stop_event = threading.Event()
@@ -50,8 +51,7 @@ class Bot(MenuMixin, DialogMixin, TimetableMixin, DocsMixin, CoolMixin, NotifyMi
         self.sync = False       # 시험: 질문의 답을 기다렸다가 돌려줌
         self.choice_requests = {}
         self.dialog = None
-        self.local = threading.local()   # 스레드마다 다시 쓰는 텔레그램 연결 (0.5.87)
-        self.direct_cache = {}
+        self.net_setup()   # 텔레그램 연결 묶음·빠른 보내기 (desk/tg/net.py)
         self.cool_ui = None     # 시험: 쿨메신저 창 조작을 가짜로 (None 이면 실제 윈도우)
         self.cool_attach_ui = None
         self.cool_restart = None   # 시험: [🔄 쿨메신저 다시 켜고 보내기]를 가짜로 (None 이면 coolpower.restart_with_a11y)
@@ -64,92 +64,7 @@ class Bot(MenuMixin, DialogMixin, TimetableMixin, DocsMixin, CoolMixin, NotifyMi
         self.item_ai = None     # desk.py 가 연결: 화면과 같은 항목별 AI 요약 대기열 (ai.ItemJob, 0.6.8 쪽지 요약)
         self.cool_summary_wait = COOL_SUMMARY_WAIT
 
-    # ---- 텔레그램 API ----
-    @property
-    def token(self):
-        return self.config["telegram_token"]
-
-    def api(self, method, params=None, timeout=35):
-        if method == "getUpdates":   # 25초마다 묻는 것은 기록하지 않음 (오류는 note_error 가 바뀔 때만 남김)
-            return self._api(method, params, timeout)
-        start, params = time.monotonic(), params or {}
-        text = params.get("text") or ""
-        fields = {"chars": len(text) or None, "h": applog.fingerprint(text) if text else None,
-                  "buttons": bool(params.get("reply_markup")) or None, "from": applog.caller(SEND_WRAPPERS)}
-        try:
-            result = self._api(method, params, timeout)
-        except Exception as e:
-            applog.event("tg.out", method, "warn", ms=(time.monotonic() - start) * 1000, error=self.describe_error(e), **fields)
-            raise
-        applog.event("tg.out", method, ms=(time.monotonic() - start) * 1000, **fields)
-        return result
-
-    def _api(self, method, params=None, timeout=35):
-        base = self.config['telegram_api_base'].rstrip('/')
-        url = f"{base}/bot{self.token}/{method}"
-        data = json.dumps(params or {}).encode("utf-8")
-        if self.direct(base):
-            raw = self.keepalive_post(base, url, data, timeout)
-        else:   # 프록시를 쓰는 PC: 예전 방식 (urllib 가 프록시 설정을 따름)
-            req = urllib.request.Request(url, data=data, headers={"Content-Type": "application/json"})
-            with urllib.request.urlopen(req, timeout=timeout) as r:
-                raw = r.read()
-        body = json.loads(raw.decode("utf-8"))
-        if not body.get("ok"):
-            raise RuntimeError(body.get("description", "텔레그램 오류"))
-        return body["result"]
-
-    # ---- 연결 다시 쓰기 (0.5.87): 부를 때마다 새 HTTPS 연결(TCP+TLS)을 열면 단추 한 번에 왕복이 여러 번 늘어 느림 ----
-    def direct(self, base):
-        """프록시 없이 바로 연결하는 주소인지 (5분마다 다시 확인). 프록시가 있으면 예전 urllib 방식."""
-        now = time.monotonic()
-        hit = self.direct_cache.get(base)
-        if hit and now - hit[1] < 300:
-            return hit[0]
-        parts = urllib.parse.urlsplit(base)
-        try:
-            proxied = bool(urllib.request.getproxies().get(parts.scheme)) and not urllib.request.proxy_bypass(parts.hostname or "")
-        except Exception:
-            proxied = True   # 확인하지 못하면 안전하게 예전 방식
-        self.direct_cache[base] = (not proxied and parts.scheme in ("http", "https"), now)
-        return self.direct_cache[base][0]
-
-    def keepalive_post(self, base, url, data, timeout):
-        """같은 스레드에서는 한 연결을 계속 씀. 오래 쉬어 서버가 닫은 연결이면 새로 열어 한 번만 다시 보냄."""
-        parts = urllib.parse.urlsplit(url)
-        path = parts.path + (f"?{parts.query}" if parts.query else "")
-        conns = self.local.__dict__.setdefault("conns", {})
-        for attempt in (0, 1):
-            conn = conns.get(base)
-            reused = conn is not None
-            if conn is None:
-                cls = http.client.HTTPSConnection if parts.scheme == "https" else http.client.HTTPConnection
-                conn = conns[base] = cls(parts.hostname, parts.port, timeout=timeout)
-            try:
-                conn.timeout = timeout
-                if conn.sock:
-                    conn.sock.settimeout(timeout)
-                conn.request("POST", path, body=data, headers={"Content-Type": "application/json", "Connection": "keep-alive"})
-                r = conn.getresponse()
-                raw = r.read()
-            except BaseException as e:
-                conn.close()
-                conns.pop(base, None)
-                # 쉬는 동안 서버가 닫은 연결 (0.5.88: 윈도우는 ConnectionAbortedError·WinError 10053 으로 옴 → ConnectionError 전체).
-                # TLS 가 끊겨 SSL 오류로 오는 것은 다시 쓴 연결일 때만 (새 연결의 SSL 오류는 인증서 문제일 수 있어 그대로)
-                stale = isinstance(e, STALE_ERRORS) or (reused and isinstance(e, ssl.SSLError))
-                if not stale:
-                    raise
-                if reused and attempt == 0:
-                    continue   # 새 연결로 한 번만
-                raise urllib.error.URLError(e) from e
-            if r.getheader("Connection", "").lower() == "close":
-                conn.close()
-                conns.pop(base, None)
-            if r.status >= 400:   # 예전과 같게 HTTPError (409 Conflict 처리·오류 문구가 그대로 동작)
-                raise urllib.error.HTTPError(url, r.status, r.reason, r.headers, io.BytesIO(raw))
-            return raw
-        raise urllib.error.URLError("연결 실패")
+    # ---- 텔레그램 API: desk/tg/net.py (NetMixin) ----
 
     def send(self, text, chat_id=None, buttons=None, keyboard=False):
         chat_id = chat_id or self.chat_id
@@ -394,10 +309,8 @@ class Bot(MenuMixin, DialogMixin, TimetableMixin, DocsMixin, CoolMixin, NotifyMi
         cid = (msg.get("chat") or {}).get("id")
         if cid is None or cid != self.chat_id or (cq.get("from") or {}).get("id", cid) != cid:
             return None
-        try:
-            self.api("answerCallbackQuery", {"callback_query_id": cq.get("id")}, timeout=10)
-        except (urllib.error.URLError, OSError, RuntimeError):
-            pass
+        # 단추의 '기다리는 중' 표시 끄기는 기다리지 않고 따로 보냄 → 바로 화면을 고쳐 약 0.45초 빨라짐 (2026-12-08)
+        self.quick("answerCallbackQuery", {"callback_query_id": cq.get("id")})
         data = cq.get("data") or ""
         kind, _, rest = data.partition(":")
         if kind == "general":

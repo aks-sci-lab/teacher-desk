@@ -42,6 +42,15 @@ export const hideAi = guarded(async (key, hide = true) => {
     if (hide) undoable('요약에서 숨겼습니다', () => api.post('/api/ai/hidden', { key, hide: false }));
     rerender();
 });
+// 여러 줄(묶음 통째)을 한 번에 숨기고 [되돌리기] 한 번으로 모두 되살림
+export const hideAiRows = guarded(async rows => {
+    for (const x of rows) await api.post('/api/ai/hidden', { key: x.key, hide: true });
+    undoable(`${rows.length}줄을 요약에서 숨겼습니다`, async () => {
+        for (const x of rows) await api.post('/api/ai/hidden', { key: x.key, hide: false });
+    });
+    rerender();
+});
+
 // 지운 할 일·메모: 서버가 준 되돌리기 표(undo)로 같은 번호 그대로 되살림 (메모까지, desk/api/today.py)
 const undoDelete = (msg, r) => r?.undo && undoable(msg, () => api.post('/api/todos/undo', { undo: r.undo }));
 
@@ -187,13 +196,7 @@ export function todoBox(r) {
     const group = g => {
         const isOpen = openGroups.has(g.key);
         const fresh = g.rows.find(x => x.fresh)?.fresh;
-        const hideAll = guarded(async () => {
-            for (const x of g.rows) await api.post('/api/ai/hidden', { key: x.key, hide: true });
-            undoable(`${g.rows.length}줄을 요약에서 숨겼습니다`, async () => {
-                for (const x of g.rows) await api.post('/api/ai/hidden', { key: x.key, hide: false });
-            });
-            rerender();
-        });
+        const hideAll = () => hideAiRows(g.rows);
         const toggle = e => {
             if (e.target.closest('button, a')) return;
             isOpen ? openGroups.delete(g.key) : openGroups.add(g.key);
