@@ -1,0 +1,152 @@
+"""서버 API: 수업 진도표 (R1, desk/lessons.py).
+
+- GET  /api/lessons                      : 과목마다 반·차시·자료·반별 진도 (내 시간표 과목은 저절로 생김)
+- GET  /api/lessons/slots                : 시간표 칸에 띄울 '다음 차시' {'과목|반': …}
+- POST /api/lessons/courses              : 과목 더하기 {subj, classes, title}
+- PUT  /api/lessons/courses/<id>         : 이름·반 바꾸기 {title?, classes?}
+- DELETE /api/lessons/courses/<id>
+- POST /api/lessons/courses/<id>/steps   : 차시 붙여 넣기 {text, after?} 또는 한 줄 {unit, title, after?}
+- PUT  /api/lessons/steps/<id>           : {unit?, title?}
+- DELETE /api/lessons/steps/<id>         : 지운 내용(되살리기용)을 돌려줌
+- POST /api/lessons/steps/restore        : {saved}
+- POST /api/lessons/steps/<id>/move      : 끌어 놓기 {before}
+- POST /api/lessons/steps/<id>/links     : 자료 붙이기 {url, title?}
+- PUT/DELETE /api/lessons/links/<id>
+- POST /api/lessons/mark                 : 진도 체크 {course, cls, step, mode: upto|toggle} → 되돌리기용 이전 기록
+- POST /api/lessons/undo                 : {course, cls, done}
+"""
+
+from ..server import *  # noqa: F401,F403  공통 도우미(need·api·ApiError 등)
+from .. import lessons
+
+
+def _int(v, name):
+    need(isinstance(v, int) and not isinstance(v, bool), f"{name}이(가) 잘못되었습니다")
+    return v
+
+
+def _run(fn, *a, **k):
+    try:
+        return fn(*a, **k)
+    except lessons.LessonError as e:
+        raise ApiError(400, str(e))
+
+
+@api("GET", "/api/lessons")
+def lessons_all(app, q, body):
+    courses = _run(lessons.all_courses, app.db)
+    return {"courses": courses, "timetable": bool(lessons.my_subjects(app.db))}
+
+
+@api("GET", "/api/lessons/slots")
+def lessons_slots(app, q, body):
+    return {"slots": _run(lessons.slot_map, app.db)}
+
+
+@api("POST", "/api/lessons/courses")
+def lessons_course_add(app, q, body):
+    lessons.ensure_schema(app.db)
+    cid = _run(lessons.add_course, app.db, body.get("subj") if isinstance(body.get("subj"), str) else "",
+               body.get("classes") or [], body.get("title") if isinstance(body.get("title"), str) else "")
+    app.db.log("진도표 과목 하나 더함")
+    return {"id": cid}
+
+
+@api("PUT", r"/api/lessons/courses/(\d+)")
+def lessons_course_put(app, q, body, cid):
+    lessons.ensure_schema(app.db)
+    _run(lessons.update_course, app.db, int(cid), title=body.get("title"), classes=body.get("classes"))
+    return {"ok": True}
+
+
+@api("DELETE", r"/api/lessons/courses/(\d+)")
+def lessons_course_del(app, q, body, cid):
+    lessons.ensure_schema(app.db)
+    _run(lessons.delete_course, app.db, int(cid))
+    app.db.log("진도표 과목 하나 지움")
+    return {"ok": True}
+
+
+@api("POST", r"/api/lessons/courses/(\d+)/steps")
+def lessons_steps_add(app, q, body, cid):
+    lessons.ensure_schema(app.db)
+    after = body.get("after")
+    need(after is None or (isinstance(after, int) and not isinstance(after, bool)), "넣을 자리가 잘못되었습니다")
+    if isinstance(body.get("text"), str):
+        rows = _run(lessons.parse_lines, body["text"])
+        need(rows, "차시로 읽을 줄이 없어요. 한 줄에 차시 하나씩 붙여 넣어 주세요")
+    else:
+        unit, title = body.get("unit") or "", body.get("title") or ""
+        need(isinstance(unit, str) and isinstance(title, str), "차시가 잘못되었습니다")
+        rows = [(unit, title)]
+    ids = _run(lessons.add_steps, app.db, int(cid), rows, after=after)
+    return {"ids": ids}
+
+
+@api("PUT", r"/api/lessons/steps/(\d+)")
+def lessons_step_put(app, q, body, sid):
+    lessons.ensure_schema(app.db)
+    _run(lessons.update_step, app.db, int(sid), unit=body.get("unit"), title=body.get("title"))
+    return {"ok": True}
+
+
+@api("DELETE", r"/api/lessons/steps/(\d+)")
+def lessons_step_del(app, q, body, sid):
+    lessons.ensure_schema(app.db)
+    return {"saved": _run(lessons.delete_step, app.db, int(sid))}
+
+
+@api("POST", "/api/lessons/steps/restore")
+def lessons_step_restore(app, q, body):
+    lessons.ensure_schema(app.db)
+    return {"id": _run(lessons.restore_step, app.db, body.get("saved"))}
+
+
+@api("POST", r"/api/lessons/steps/(\d+)/move")
+def lessons_step_move(app, q, body, sid):
+    lessons.ensure_schema(app.db)
+    before = body.get("before")
+    need(before is None or (isinstance(before, int) and not isinstance(before, bool)), "놓을 자리가 잘못되었습니다")
+    _run(lessons.move_step, app.db, int(sid), before)
+    return {"ok": True}
+
+
+@api("POST", r"/api/lessons/steps/(\d+)/links")
+def lessons_link_add(app, q, body, sid):
+    lessons.ensure_schema(app.db)
+    title = body.get("title") if isinstance(body.get("title"), str) else ""
+    return {"id": _run(lessons.add_link, app.db, int(sid), body.get("url"), title)}
+
+
+@api("PUT", r"/api/lessons/links/(\d+)")
+def lessons_link_put(app, q, body, lid):
+    lessons.ensure_schema(app.db)
+    _run(lessons.update_link, app.db, int(lid), body.get("title"))
+    return {"ok": True}
+
+
+@api("DELETE", r"/api/lessons/links/(\d+)")
+def lessons_link_del(app, q, body, lid):
+    lessons.ensure_schema(app.db)
+    r = _run(lessons.delete_link, app.db, int(lid))
+    return {"saved": {"step": r["step_id"], "title": r["title"], "url": r["url"]}}
+
+
+@api("POST", "/api/lessons/mark")
+def lessons_mark(app, q, body):
+    lessons.ensure_schema(app.db)
+    cls = body.get("cls")
+    need(isinstance(cls, str) and cls, "반이 잘못되었습니다")
+    mode = body.get("mode") or "upto"
+    need(mode in ("upto", "toggle"), "체크 방법이 잘못되었습니다")
+    before = _run(lessons.mark, app.db, _int(body.get("course"), "과목"), cls, _int(body.get("step"), "차시"), mode)
+    return {"before": before}
+
+
+@api("POST", "/api/lessons/undo")
+def lessons_undo(app, q, body):
+    lessons.ensure_schema(app.db)
+    cls, done = body.get("cls"), body.get("done")
+    need(isinstance(cls, str) and isinstance(done, dict) and len(done) <= lessons.MAX_STEPS, "되돌릴 기록이 잘못되었습니다")
+    _run(lessons.set_done, app.db, _int(body.get("course"), "과목"), cls, done)
+    return {"ok": True}

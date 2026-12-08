@@ -59,12 +59,15 @@ export function registerView(view) {
         },
     },
         el('span.ico', icon(view.id) || view.icon), el('span.lbl', label), el('span.badge', { hidden: true }));
+    // dev: 개발 중 기능(12-09 선생님 "개발자 모드에서 개발한 뒤 필요한 메뉴에 넣기") — 개발자 모드에서만 메뉴에 보이고 '개발 중' 이 붙음
+    if (view.dev) { btn.classList.add('dev-only'); btn.dataset.dev = '1'; }
     if (!view.noMenu) $(view.bottom ? 'activity-bottom' : 'activity-top').append(btn);   // noMenu: 위쪽 메뉴에 단추 없음 (💬 메신저는 왼쪽 칸)
     view.button = btn;
 }
 
 // 활동 막대 버튼 순서 정하기 (모듈을 불러오는 순서와 상관없이)
-export const viewById = id => views.get(id);   // 왼쪽 메뉴(leftmenu.js)가 하위 메뉴를 그릴 때
+export const viewById = id => views.get(id);
+export const devViews = () => [...views.values()].filter(v => v.dev);   // 설정 '개발 중 기능' 목록   // 왼쪽 메뉴(leftmenu.js)가 하위 메뉴를 그릴 때
 
 export function orderViews(ids) {
     defaultViewOrder = ids.filter(id => views.has(id));

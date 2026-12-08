@@ -4,7 +4,8 @@
 - 쪽지 글에서 날짜(12/15, 12월 15일(화), 2026. 12. 15., 다음 주 수요일, 내일 …)를 규칙으로 찾음 — 공문 일정 뽑기와 같은
   `extract.find_dates`·`extract_events`. 날짜 뒤 시각(15:30, 오후 3시)도 같이.
 - 날짜마다 미리 채운 일정(제목·날짜·끝 날짜·시각·마감/행사)을 줌. 제목은 그 줄의 내용(이름표 줄이면 행사 이름).
-- 이미 같은 날짜로 넣은 일정이 있으면 added=True (같은 쪽지에서 넣었거나, 같은 날 같은 내용) → 두 번 안 들어가게.
+- 이미 같은 날짜로 넣은 일정이 달력에 있으면 added=True (같은 쪽지에서 넣었거나, 같은 날 같은 내용) → 두 번 안 들어가게.
+  받을 때 규칙이 찾아 둔 '일정 후보'(자료 미등록, 달력에 안 보임)는 넣은 것으로 치지 않음 (12-09).
 - 날짜가 없으면 빈 목록 → 화면에 아무것도 안 보임. AI 는 쓰지 않음(빠르고 밖으로 안 나감).
 """
 
@@ -81,9 +82,15 @@ def clean_title(line, ref):
     return s[:80] if len(s) >= 2 else ""
 
 
+# 달력에 실제로 보이는 일정만 (queries.events_between 과 같은 조건): 따로 넣었거나 [달력에 넣기]한 자료의 일정, 보관한 자료는 뺌.
+# 12-09 업무 지도: 쪽지를 받을 때 규칙이 찾아 둔 '일정 후보'(자료를 아직 등록 안 함)는 달력에 없는데도 ✓ '이미 넣은 일정'으로 보였음
+_SHOWN = ("FROM events e LEFT JOIN items i ON i.id = e.item_id "
+          "WHERE (i.status IS NULL OR i.status != 'archived') AND (i.id IS NULL OR i.registered = 1) AND ")
+
+
 def _existing(db, item_id, ev):
-    """같은 쪽지에서 그 날짜로 넣은 일정, 또는 같은 날 같은 내용 일정."""
-    row = db.one("SELECT id FROM events WHERE item_id = ? AND date = ?", (item_id, ev["date"]))
+    """같은 쪽지에서 그 날짜로 넣은 일정, 또는 같은 날 같은 내용 일정 — 달력에 보이는 것만."""
+    row = db.one(f"SELECT e.id {_SHOWN} e.item_id = ? AND e.date = ?", (item_id, ev["date"]))
     if row:
         return row
-    return db.one("SELECT id FROM events WHERE date = ? AND text = ?", (ev["date"], ev["text"]))
+    return db.one(f"SELECT e.id {_SHOWN} e.date = ? AND e.text = ?", (ev["date"], ev["text"]))
