@@ -7,7 +7,7 @@
 
 ## 지금 상태
 - (급한 고침·따로 머지 대기): 한글 편집기 영어 입력 몰림 — 조합 없는 글자를 모았다가 화면 그릴 때 한꺼번에(`hwpedit.js` `queueText`/`flushText`).
-- (묶음 대기): 파일 정리 한 곳 F1 — 업무 폴더 안 쿨메신저 받은 파일 폴더를 새 파일 자동 정리가 감시(`desk/tidycool.py`), AI 자리는 정리 기다림, 옮길 때 경로 따라가기, 오래된 문서 빼기(`DESIGN.md` '파일 정리 한 곳 F1'). 계획 https://claude.ai/artifact/EUSmmdWZtYW7bETXsjnj53 · 순서 F1 → F4(업무 폴더 쓰기·자료 정리 스위치 둘) → 학교 PC 2~3일 → F2 → F5 → F3 → F6. 정할 것 ①(폴더 체계)·②(나누기 방식 빼기)는 선생님 답 대기.
+- (묶음 대기): 파일 정리 F4 — ⚙ 설정 '📂 업무 폴더' 스위치 둘(업무 폴더 쓰기 `folder_use`·자료 정리 `tidy_use`, 예전 셋 합침, `DESIGN.md` '파일 정리 F4'). F1 은 0.6.203 머지. 계획 https://claude.ai/artifact/EUSmmdWZtYW7bETXsjnj53 · 다음 학교 PC 2~3일 → F2 → F5 → F3 → F6. 정할 것 ①(폴더 체계)·②(나누기 방식 빼기)는 선생님 답 대기.
 - (묶음 대기): 업무 폴더 읽기 — 오래된 문서는 이름만·3,000 상한에 안 셈·넘친 수 알림(`desk/folderdoc.py` scan).
 - (묶음 대기): 찾기 결과 업무 폴더 파일 줄 — 이름 한 줄·가운데 줄이기·단추는 마우스 올릴 때·오른쪽 클릭(`web/js/views/search-filerow.js`).
 - (묶음 대기, 버전은 머지 때): 한글 편집기 글자 입력 지연 — 글자마다 쪽 통째 대신 바뀐 줄만 바꿔 넣기(`web/js/hwp/svgpatch.js`, `DESIGN.md` '바뀐 줄만 바꿔 넣기'). 학교 PC 체감 확인 남음.

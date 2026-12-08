@@ -188,7 +188,7 @@ class WeeklyTests(unittest.TestCase):
         self.env = Env()
         self.root = Path(self.env.tmp.name) / "업무"
         touch(self.root / "협의회 회의록.hwp", OLD)
-        self.env.config.values.update({"folderdoc_folder": str(self.root), "ai_enabled": True, "fileorg_weekly": True})
+        self.env.config.values.update({"folderdoc_folder": str(self.root), "ai_enabled": True, "fileorg_weekly": True, "tidy_use": True})
         self.org = fileorg.Organizer(self.env.db, self.env.config, Path(self.env.tmp.name) / "fo",
                                      ask_factory=lambda: FakeAI({}))
         self.org.set_ai_settings(FOLDERS)
@@ -272,7 +272,7 @@ class TelegramAiTests(unittest.TestCase):
         self.env.config.values.update(telegram_token="TEST:TOKEN", telegram_api_base=self.fake.base, ai_enabled=True)
         self.root = Path(self.env.tmp.name) / "업무"
         touch(self.root / "11월 행사 계획.hwpx", OLD)
-        self.env.config.values["folderdoc_folder"] = str(self.root)
+        self.env.config.values.update(folderdoc_folder=str(self.root), tidy_use=True)
         self.bot = Bot(self.env.db, self.env.config, self.env.collector)
         self.bot.sync = True
         self.bot.fileorg = fileorg.Organizer(self.env.db, self.env.config, Path(self.env.tmp.name) / "fo",

@@ -1294,6 +1294,11 @@ ul.todo-list { list-style: none; margin: 0 0 6px; padding: 0; }
 .set-steps { margin: 0 0 12px; padding-left: 1.3em; }
 .set-menus { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 0 12px; margin-bottom: 10px; }
 .set-adv { border-top: 1px dashed var(--line-strong); margin: 8px 0 10px; padding-top: 8px; }
+/* ⚙ 설정 › 📂 업무 폴더 큰 스위치 둘 (파일 정리 F4) */
+.set-fold-card { border: 1px solid var(--line); border-radius: var(--r-lg); padding: 10px 12px 4px; margin-bottom: 10px; background: var(--surface); }
+.set-fold-card > .set-item:first-child label.check > span:not(.hint) { font-weight: 700; }
+.set-fold-card.set-off > .set-item { opacity: .55; }
+.set-fold-note { margin: 0 0 8px; color: var(--muted); }
 .set-adv > summary { cursor: pointer; color: var(--muted); font-weight: 600; padding: 4px 0; }
 .set-adv[open] > summary { margin-bottom: 10px; }
 .searching .set-sec { padding-bottom: 6px; }

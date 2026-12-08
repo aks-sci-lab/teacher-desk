@@ -15,6 +15,7 @@ import { openDocument } from './fileview.js';
 import { dragAttach, saveAttach } from '../attachdrag.js';
 import { pickFolder } from '../folderpick.js';
 import { setTabSource, memoSource } from '../memoctx.js';
+import { folderOn } from '../store.js';
 
 const VIEWABLE = /\.(hwpx?|pdf|xlsx|txt|html?|odt|docx)$/i;   // 앱 안에서 여는 종류 (desk/folderdoc.py SUPPORTED 와 같게)
 export const MAX_FILES = 20;   // 서버 _upload_paths 와 같게
@@ -48,12 +49,12 @@ export function attachChip(name, rec, it, sender = '') {
         rel ? `열기 — 업무 폴더 ${rel}` : '받아서 열기 — 쿨메신저가 받아 업무 폴더에 둔 뒤 엽니다 (1분쯤, 쿨메신저에서 이 쪽지가 읽음으로 바뀜)',
         view ? (sender ? '떠 있는 문서 창으로 열리고, 창 위 [↩ 이 파일 붙여 답장]으로 고친 파일을 붙여 답장합니다' : '떠 있는 문서 창으로 엽니다')
             : '이 PC 의 원래 프로그램으로 엽니다',
-        cool ? '옆 [📁 … 에 저장] 으로 업무 폴더에 넣기 (끌어서 폴더에 놓아도 됩니다)' : '',
+        cool && folderOn() ? '옆 [📁 … 에 저장] 으로 업무 폴더에 넣기 (끌어서 폴더에 놓아도 됩니다)' : '',
     ].filter(Boolean).join('\n');
     const chip = el('button.md-file.open', { type: 'button', title: tip, onclick: () => openAttach(it, name, rec, sender) },
         fileMark(name), ' ', name, el('span.muted.small', rel ? ' · 열기' : ' · 받아서 열기'));
     const one = cool ? dragAttach(chip, { item: it.id, name, received: !!rec?.exists }) : chip;
-    return cool ? el('span.md-chipwrap', one, saveButtons(it, name, rec)) : one;
+    return cool && folderOn() ? el('span.md-chipwrap', one, saveButtons(it, name, rec)) : one;   // F4 업무 폴더 쓰기 끔: [📁 저장] 없음
 }
 
 // [📁 ○○에 저장] + [▾] (0.6.181, 선생님 2026-12-07 안 B): 추천 폴더에 한 번에 저장하고, ▾ 로 다른 폴더를 고름.

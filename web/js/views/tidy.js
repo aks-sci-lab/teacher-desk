@@ -60,7 +60,7 @@ export function renderTidy(box, opts = {}) {
             card('versions', '같은 문서 여러 판 (최종·최종2·수정)', s ? `${s.versions + s.same} 묶음` : '…',
                 s ? (s.old_files ? `옛 판 ${s.old_files}개를 '이전 판' 으로` : '정리할 옛 판이 없습니다') : ''),
             card('source', '받은 파일·맨 위 파일', s ? `${s.inbox}개` : '…', '쪽지·공문 번호로 들어갈 곳 제안'),
-            card('auto', '새 파일 자동 정리', a ? (a.on ? '켜짐' : '꺼짐') : '…',
+            card('auto', '자료 정리 (자동으로 옮기기)', a ? (a.on ? '켜짐' : '꺼짐') : '…',
                 a ? `최근 7일 ${a.recent.filter(r => r.state === 'moved').length}개 옮김` : ''),
             card('split', '한꺼번에 나누기·분류 폴더 목록', '종류·달·주제·AI', '하위 폴더로 나눠 옮기기'),
             card('dups', '중복 파일 격리·삭제', '하나만 남기기', '나머지·지울 파일은 격리 폴더로'),
@@ -219,7 +219,7 @@ export function renderTidy(box, opts = {}) {
         const toggle = el('input', { type: 'checkbox', checked: a.on, onchange: guarded(async e => {
             await api.post('/api/tidy/auto', { on: e.target.checked });
             info = await api.get('/api/tidy');
-            toast(e.target.checked ? '켰습니다. 지금부터 새로 생기는 파일만 정리합니다.' : '껐습니다.');
+            toast(e.target.checked ? '켰습니다. 지금부터 새로 들어오는 파일만 정리합니다 (⚙ 설정 › 📂 업무 폴더의 자료 정리와 같은 스위치).' : '자료 정리를 껐습니다.');
             draw();
         }) });
         const chosen = new Set(a.dirs);
@@ -231,8 +231,8 @@ export function renderTidy(box, opts = {}) {
         const moved = a.recent;
         return [
             drawPending(a),
-            el('div.td-head', el('h3', '새 파일 자동 정리'), el('label.td-switch', toggle, el('span', a.on ? '켜짐' : '꺼짐'))),
-            el('p.muted.td-p', '업무 폴더 맨 위에 새로 저장하거나 끌어다 놓은 파일을 1분 안에 학년도 › 분류 폴더로 옮깁니다. ',
+            el('div.td-head', el('h3', '자료 정리'), el('label.td-switch', toggle, el('span', a.on ? '켜짐' : '꺼짐'))),
+            el('p.muted.td-p', '업무 폴더 맨 위에 새로 저장한 파일, 쿨메신저로 받은 첨부, 에듀파인에서 PC 저장한 공문 파일을 1분 안에 학년도 › 분류 폴더로 옮깁니다 (⚙ 설정 › 📂 업무 폴더와 같은 스위치). ',
                 '같은 문서의 다른 판이 있는 폴더 → 같은 쪽지·공문 번호 → 폴더 목록 낱말 → AI(파일 이름만) 순서로 정하고, 모르면 \'받은 파일\' 에 둡니다. ',
                 '하위 폴더에 직접 넣은 파일은 건드리지 않습니다. 만든 지 2분 안 된 파일·열려 있는 파일은 기다립니다.'),
             el('label.td-dir', el('input', { type: 'checkbox', checked: !!a.ask, onchange: guarded(async e => {

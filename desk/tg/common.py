@@ -19,6 +19,7 @@ from pathlib import Path
 
 from .. import VERSION, absence, ai, register, applog, calllog, assist, coolmsg, coolpower, coolsend, docs, fileorg, folderdoc, formfill, holidays, passlink, preview, printing, providers, queries, timetable, weekplan
 from ..collect import SOURCE_NAMES, item_file
+from ..config import folder_on, folder_off_text, tidy_on
 
 HELP = (
     "📋 업무 데스크 명령 (웹 화면 왼쪽 메뉴와 같은 순서)\n"
@@ -55,6 +56,7 @@ HELP = (
     "   매주 금요일 방과 후 AI 분류 미리보기가 옵니다 ([옮기기]를 눌러야 옮김, 설정에서 끔)\n"
     "   /정리 되돌리기 — 마지막 정리를 제자리로\n"
     "   쿨메신저 첨부는 받으면 업무 폴더로 옮겨 둡니다. AI 가 고른 자리는 '정리 기다림' — 앱의 🧹 정리 도우미에서 [옮기기]\n"
+    "   업무 폴더·자료 정리는 앱 ⚙ 설정 → 📂 업무 폴더에서 켜고 끕니다 (끄면 /정리·/문서 의 폴더 찾기도 쉼)\n"
     "📎 파일 보내기 — 문서 작성 중이면 서식(칸 채우기) 또는 참고자료 · 통화·문자 기록 파일은 업무 데스크에 저장 (설정에서 켠 경우)\n"
     "\n⚙ 기타: 메뉴 · 도움말 · 취소 · 상태 · 업데이트(새 버전 확인·바꾸기)\n"
     "로그 — 사용 기록 파일 받기 (최근 3일, '로그 7'·'로그 전체'). 이름·내용 없이 동작만 담겨 점검을 맡길 때 씀\n"

@@ -37,8 +37,7 @@ class Base(unittest.TestCase):
         self.work = tmp / "업무"
         self.cool = self.work / "쿨메신저 받은파일"
         self.cool.mkdir(parents=True)
-        self.env.config.values.update(folderdoc_folder=str(self.work), ai_enabled=True,
-                                      fileorg_auto=False, cool_attach_sort=True)
+        self.env.config.values.update(folderdoc_folder=str(self.work), ai_enabled=True, tidy_use=True)
         self.org = fileorg.Organizer(self.db, self.env.config, tmp / "fo",
                                      on_moved=lambda root, pairs: fileorg_moved(self.db, self.env.config, root, pairs))
         self.ai = FakeAI("1: 행사·체험학습")
@@ -108,12 +107,12 @@ class CoolInsideWorkTests(Base):
         self.put("쿨메신저 받은파일/수행평가 기준.hwp", age=600)
         self.put("쿨메신저 받은파일/일정표.pdf", age=600)
         self.put("쿨메신저 받은파일/방금.hwp", age=10)   # 아직 받는 중
-        self.put("맨위 평가 계획.hwp", age=600)          # 새 파일 자동 정리(맨 위)는 꺼져 있음
-        self.assertEqual(self.auto.scan(), 1)
+        self.put("맨위 평가 계획.hwp", age=600)          # F4: 자료 정리 하나로 맨 위도 같이 살핌
+        self.assertEqual(self.auto.scan(), 2)
         self.assertTrue((self.work / f"{self.year}학년도/평가/수행평가 기준.hwp").exists())
         self.assertTrue((self.cool / "일정표.pdf").exists())
         self.assertTrue((self.cool / "방금.hwp").exists())
-        self.assertTrue((self.work / "맨위 평가 계획.hwp").exists())
+        self.assertTrue((self.work / f"{self.year}학년도/평가/맨위 평가 계획.hwp").exists())
         recs = {r["name"]: r for r in attachfile.for_item(self.db, self.iid)}   # 쪽지에 '어디로 갔는지'
         self.assertEqual(recs["수행평가 기준.hwp"]["category"], "평가")
         self.assertEqual(recs["일정표.pdf"]["how"], attachfile.PENDING)
@@ -138,12 +137,15 @@ class CoolInsideWorkTests(Base):
         rows = {r["path"]: r["summary"] for r in self.db.query("SELECT path, summary FROM folder_files")}
         self.assertEqual(rows, {f"{self.year}학년도/평가/수행평가 기준.hwp": "요약"})
 
-    def test_turning_top_on_later_keeps_files_already_there(self):
+    def test_turning_tidy_on_later_keeps_files_already_there(self):
+        self.env.config.values["tidy_use"] = False
         self.auto.scan()
         self.put("평가 계획.hwp", age=600)
-        self.assertEqual(self.auto.scan(), 0)           # 맨 위 감시는 꺼짐
-        self.env.config.values["fileorg_auto"] = True
-        self.assertEqual(self.auto.scan(), 0)           # 켤 때 있던 파일은 그대로
+        self.put("쿨메신저 받은파일/평가 안내.hwp", age=600)
+        self.assertEqual(self.auto.scan(), 0)           # 자료 정리 꺼짐
+        self.env.config.values["tidy_use"] = True
+        self.assertEqual(self.auto.scan(), 0)           # 켤 때 있던 파일은 그대로 (맨 위·쿨메신저 폴더 둘 다)
+        self.assertTrue((self.cool / "평가 안내.hwp").exists())
         self.assertTrue((self.work / "평가 계획.hwp").exists())
         self.put("평가 기준표.hwp", age=600)
         self.assertEqual(self.auto.scan(), 1)
@@ -152,10 +154,10 @@ class CoolInsideWorkTests(Base):
     def test_off_or_outside_is_not_watched(self):
         self.auto.scan()
         self.assertIsNotNone(self.db.get_meta(tidycool.COOL_META))
-        self.env.config.values["cool_attach_sort"] = False
+        self.env.config.values["tidy_use"] = False
         self.assertFalse(self.auto.sync())
         self.assertIsNone(self.db.get_meta(tidycool.COOL_META))
-        self.env.config.values["cool_attach_sort"] = True
+        self.env.config.values["tidy_use"] = True
         outside = Path(self.env.tmp.name).resolve() / "밖"
         outside.mkdir()
         self.assertIsNone(tidycool.cool_sub(self.env.config, lambda: outside, self.work))
@@ -196,7 +198,6 @@ class CoolInsideWorkTests(Base):
 
 class EdufinePendingTests(Base):
     def test_waiting_notice_file_is_not_read_again(self):
-        self.env.config.values["edufine_sort"] = True
         p = self.put(f"{attachfile.EDU_DIR}/(가짜고등학교-1 (붙임1)) 일정표.pdf", age=600)
         calls = []
         real = attachfile.Filer._edufine_item
@@ -232,7 +233,6 @@ class OldDocumentTests(Base):
         self.assertEqual(tidy.listing(self.work, "오래된 문서", recursive=False), [])
         with self.assertRaises(fileorg.OrgError):
             tidy.preview_folder(self.db, self.org, "오래된 문서")
-        self.env.config.values["fileorg_auto"] = True
         self.auto.set_dirs(["오래된 문서", f"{old}학년도", f"{self.year - 1}학년도"])
         self.assertEqual(self.auto.dirs(), [f"{self.year - 1}학년도"])
 
