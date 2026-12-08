@@ -201,8 +201,9 @@ export function openItem(id) {
     guarded(async () => {
         const it = await api.get(`/api/items/${id}`);
         if (it.memo) {
-            const { showMemo } = await import('./messenger.js');
-            await showMemo(it);
+            // 0.6.200 목록은 그대로 두고 떠 있는 작은 쪽지 창으로 (메신저 칸을 열어 목록을 덮지 않음)
+            const { openMemoNote } = await import('./messenger.js');
+            await openMemoNote(it);
             emit('item-read', id);
             return;
         }

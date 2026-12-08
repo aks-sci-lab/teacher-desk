@@ -438,9 +438,11 @@ export async function openMemoNote(it) {
     if (messengerVisible() && root.parentElement !== msgDock.body) return showMemo(it);
     if (root.parentElement !== msgDock.body) mount(msgDock.body);   // 접힌 칸 안에 그려 두어야 한 칸 모양 + 쪽지 창
     await ensureLoaded();
-    if (state.box !== 'cool' || !state.memos.some(x => x.id === it.id)) {
-        if (state.box !== 'cool') state.box = 'cool'; else state.status = 'all';
+    const box = it.source === 'cool_sent' ? 'cool_sent' : 'cool';   // 보낸 쪽지도 목록 화면 그대로 작은 창으로
+    if (state.box !== box || !state.memos.some(x => x.id === it.id)) {
+        if (state.box !== box) state.box = box; else state.status = 'all';
         await loadMemos();
+        if (!state.memos.some(x => x.id === it.id)) { state.status = 'all'; await loadMemos(); }
         render();
     }
     pickMemo(it.id);
