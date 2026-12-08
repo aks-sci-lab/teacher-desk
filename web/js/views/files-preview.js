@@ -4,24 +4,14 @@
 // - 오른쪽 고른 파일 카드 (요약 · 관련 파일, 본문 앞부분은 접어 둠 0.6.136). 0.6.111 태그 보기·고치기는 뺌 (선생님 2026-12-04 '태그는 화면에서 숨김', 자동 태그는 비슷한 파일 고르기에만 씀)
 // - '연관된 파일 모두 보기' 팝업 (화면 이동 없이 팝업으로 확인)
 import { api } from '../api.js';
-import { el, clear, guarded, toast } from '../ui.js';
+import { el, clear, guarded } from '../ui.js';
 import { openPopup } from '../shell.js';
 import { attachDeskFile } from '../aidock.js';
 import { makeDeskFileDraggable, matchesAccept } from '../filedrag.js';
 import { fileIcon } from '../fileicon.js';
+import { folderChip } from '../filerow.js';
 
 const CHAT_ACCEPT = '.xlsx,.pdf,.hwp,.hwpx,.docx,.csv,.txt,.md,.html,.htm';
-// 0.6.99 📁 폴더 열기: 눌렀다는 표시(짧은 알림) + 0.8초 안에 또 누르면 무시 (사용 기록에 2초 안 4번 연타가 있었음)
-const FOLDER_OPEN_GAP = 800;
-let folderOpenedAt = 0;
-export async function openFolderOnce(dir) {
-    const now = Date.now();
-    if (now - folderOpenedAt < FOLDER_OPEN_GAP) return;
-    folderOpenedAt = now;
-    await api.post('/api/filetags/open-folder', { dir });
-    toast('탐색기에서 열었어요');
-}
-
 export const ARCHIVE_KEY = '__archive__';
 // F5(2026-12-08): 서버의 '오래된 문서' 기준(desk/fileorg.py folder_year·old_place)과 같게 — 폴더 이름 앞 연도가
 // 올해 학년도-2 이하이거나 '오래된 문서'·'오래된 자료' 폴더. 예전엔 '폴더 중 최근 2개 연도'라 검색·추천과 어긋났음.
@@ -133,21 +123,14 @@ export function openRelatedPopup({ path, name, canOpen, dateText, openInApp, ope
                                 el('div.fl2-top',
                                     fileIcon(f.ext || f.name),
                                     el('span.fl-text', { title: f.path }, f.name),
-                                    f.dir && el('button.fl-dir', {
-                                        type: 'button',
-                                        title: `클릭하면 윈도우 탐색기에서 '${f.dir}' 폴더 열기`,
-                                        onclick: guarded(async e => {
-                                            e.stopPropagation();
-                                            await openFolderOnce(f.dir);
-                                        }),
-                                    }, `📁 ${f.dir.replace(/\//g, ' › ')}`),
+                                    folderChip(f.dir, 'fl-dir', () => () => { tab.close(); onLocate(f); }),   // 12-09 폴더 칩은 앱 안 업무 폴더 창에서
                                     f.past_same_work && el('span.fx-past', '작년'),
                                     el('span.fl2-date', dateText(f.mtime))),
                                 sum ? el('div.fl2-sum', sum) : el('div.fl2-sum.muted', f.error ? '내용을 읽지 못한 파일' : '아직 요약이 없습니다'),
                                 why && el('div.fl2-why', `공통: ${why}`)),
                             el('div.fx-relpop-acts',
                                 el('button.btn.small.primary', { type: 'button', onclick: e => { tab.close(); openInApp(f)(e); } }, '열기'),
-                                canOpen && el('button.btn.small', { type: 'button', onclick: openFile(f.path, true) }, '폴더'),
+                                canOpen && el('button.btn.small', { type: 'button', title: '윈도우 탐색기에서 이 파일을 골라 보여 줌', onclick: openFile(f.path, true) }, '폴더에서 보기'),
                                 el('button.btn.small', { type: 'button', onclick: () => { tab.close(); onLocate(f); } }, '요약 보기'))),
                         { path: f.path, name: f.name, ext: f.ext });
                     }) : el('div.empty', q ? '찾는 말이 든 연관 파일이 없습니다' : '연관된 파일이 없습니다'));

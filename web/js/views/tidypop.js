@@ -57,10 +57,11 @@ export async function refreshCount() {
 export function onTidyCount(fn, node = null) { shows.set(fn, node); fn(count); }
 
 // 업무 폴더 창 위 [🧹 정리 N] 단추 (files.js) — 누르면 팝업
+// opts 는 함수여도 됨: 누를 때 지금 숫자로 (예: 기다리는 파일이 없고 폴더를 골랐으면 '이 폴더 정리', 12-09 🧹 단추 하나)
 export function tidyButton(opts = {}) {
     const n = el('span.td-btn-n');
-    const btn = el('button.btn.small.td-open', { type: 'button', title: '정리 기다리는 파일·겹친 파일·되돌리기 (업무 폴더 창 옆 팝업)',
-        onclick: () => openTidyPop(opts) }, '🧹 정리', n);
+    const btn = el('button.btn.small.td-open', { type: 'button', title: '정리 기다리는 파일·겹친 파일·되돌리기·이 폴더 정리 (업무 폴더 창 옆 팝업)',
+        onclick: () => openTidyPop(typeof opts === 'function' ? opts(count) : opts) }, '🧹 정리', n);
     onTidyCount(k => { n.textContent = k ? ` ${k}` : ''; btn.classList.toggle('has', k > 0); }, btn);
     requestAnimationFrame(() => { btn.dataset.drawn = '1'; });
     refreshCount();

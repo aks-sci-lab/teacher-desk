@@ -13,7 +13,7 @@ import { openDocuments } from './documents.js';
 import { openFolderWin } from './files.js';
 import { openDocument } from './fileview.js';
 import { openDock } from '../aidock.js';
-import { fileRow } from './search-filerow.js';   // 업무 폴더 파일 한 줄 (이름 우선, 단추는 올릴 때)
+import { fileRow } from '../filerow.js';   // 업무 폴더 파일 한 줄 (이름 우선, 단추는 올릴 때 — 모든 파일 목록이 같은 부품, 12-09)
 import { findActions, actionList } from './search-actions.js';   // 맨 위 '할 수 있는 일'·설정 (12-08 사용성 점검 ①)
 
 let query = '';
@@ -192,7 +192,7 @@ function buildSearchPanel({ onNavigate = null, popup = false } = {}) {
             want('files') && files.length > 0 && group('업무 폴더 파일', files.length,
                 el('ul.list.sr-list', files.map(f => {
                     const { name, dir } = splitPath(f.path);
-                    return fileRow(f, { name, dir, words, hl, open: nav(() => openSearchFile(f)) });
+                    return fileRow(f, { name, dir, words, hl, open: nav(() => openSearchFile(f)), nav });
                 })),
                 el('div.sr-group-links',
                     el('button.fx-link.small', { type: 'button', onclick: nav(() => openFolderWin()) }, '📂 업무 폴더 ›'),
