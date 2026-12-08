@@ -263,7 +263,25 @@ class ItemApiTests(ApiBase):
         f = it["attach_files"][0]
         self.assertTrue(f["where"].endswith("/평가/수행평가.hwp"))
         self.assertTrue(f["exists"])
+        self.assertFalse(f["incoming"])                 # 정리된 자리
         self.assertEqual(self.req("POST", "/api/attach-files/999/open")[0], 404)
+
+    def test_file_in_cool_folder_inside_work_folder_is_incoming(self):
+        """업무 폴더 안 '쿨메신저 받은파일' 에 그대로 있는 첨부는 아직 저장 전(incoming) → 화면이 저장 칩을 띄움 (가상 교사 점검 378-2)."""
+        work = Path(self.env.tmp.name) / "업무"
+        cool = work / "쿨메신저 받은파일"
+        cool.mkdir(parents=True)
+        self.env.config.values.update(folderdoc_folder=str(work))
+        iid = self.env.db.add_item("cool", "평가 안내", "본문 (첨부 파일: 수행평가.hwp)", "2026-11-30 10:00:00", analyze("본문"))
+        (cool / "수행평가.hwp").write_bytes(b"x")
+        attachfile.ensure_schema(self.env.db)
+        self.env.db.execute("INSERT INTO attach_files(item_id, name, path, category, how, at) VALUES(?, '수행평가.hwp', ?, '', '받은 파일', '2026-11-30 10:01')",
+                            (iid, str(cool / "수행평가.hwp")))
+        code, it = self.req("GET", f"/api/items/{iid}")
+        self.assertEqual(code, 200)
+        f = it["attach_files"][0]
+        self.assertEqual(f["where"], "쿨메신저 받은파일/수행평가.hwp")
+        self.assertTrue(f["incoming"])
 
 
 if __name__ == "__main__":

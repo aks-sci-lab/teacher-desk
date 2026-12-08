@@ -397,7 +397,7 @@ def post_hwpedit_place(app, q, body):
     from .messenger import _new_folder, _work_dir
     with _SAVE_LOCK:   # 저장과 겹치지 않게 (옮기는 중에 자동 저장이 옛 자리에 쓰지 않게)
         d, meta, src = _output_doc(app, body)
-        root, dst_dir = _work_dir(app, _new_folder(app, body) or text_field(body.get("dir"), "폴더", 500))
+        root, dst_dir = _work_dir(app, _new_folder(app, body) or text_field(body.get("dir"), "폴더", 500), make=bool(body.get("make")))
         dst = fileorg._free_name(dst_dir / src.name, set())
         try:
             shutil.move(str(src), str(dst))   # 다른 드라이브면 복사 뒤 원본 지움

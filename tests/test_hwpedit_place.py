@@ -74,6 +74,16 @@ class HwpPlaceTests(HwpEditBase):
         self.assertEqual(st, 200, p)
         self.assertTrue(p["path"].endswith("겨울방학/방학 안내_고침.hwpx"), p["path"])
 
+    def test_new_chip_makes_missing_folder(self):
+        """추천 칩 '+ 새 폴더'(make): 없는 올해 폴더를 만들어 옮김. make 없으면 그대로 거절."""
+        r = self.dragged()
+        st, e = self.req("POST", "/api/hwpedit/place", {"doc": r["doc"], "dir": "2026학년도/행사"})
+        self.assertEqual(st, 400, e)
+        st, p = self.req("POST", "/api/hwpedit/place", {"doc": r["doc"], "dir": "2026학년도/행사", "make": True})
+        self.assertEqual(st, 200, p)
+        self.assertEqual(p["path"], "2026학년도/행사/겨울 현장체험학습 안내_고침.hwpx")
+        self.assertTrue((self.root / p["path"]).is_file())
+
     def test_refuses_outside_and_bad_doc(self):
         r = self.dragged()
         for d in ("../밖", "없는 폴더"):

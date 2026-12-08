@@ -8,29 +8,40 @@ import { openPopover, closePopover } from './popover.js';
 const label = d => (d ? d.replace(/\//g, ' › ') : '업무 폴더 맨 위');
 const MAX_LIST = 8;
 
-// 칩 이름은 폴더 끝 이름. 끝이 '2026학년도' 처럼 해만 있으면 앞 폴더까지 (선생님 "너무 이질적인대" 뒤 칩으로, 잘리지 않게 짧게)
 const YEAR_ONLY = /^\s*20\d\d\s*(학년도|년)?\s*$/;
-export function chipLabel(dir) {
+const YEAR_HEAD = /^\s*(20\d\d)(?!\d)/;
+// 학년도 (3월 시작) — files-preview.js schoolYear 와 같음
+const schoolYear = (d = new Date()) => (d.getMonth() >= 2 ? d.getFullYear() : d.getFullYear() - 1);
+
+// 칩 이름은 폴더 끝 이름. 끝이 '2026학년도' 처럼 해만 있으면 앞 폴더까지 (선생님 "너무 이질적인대" 뒤 칩으로, 잘리지 않게 짧게).
+// 가상 교사 점검 바(선생님 12-09 "추천대로"): 올해가 아닌 학년도 폴더면 짧은 해를 앞에 ('23 교무부) — 같은 이름이 해마다 있어서
+export function chipLabel(dir, thisYear = schoolYear()) {
     const parts = (dir || '').split('/').filter(Boolean);
     if (!parts.length) return '업무 폴더 맨 위';
     const leaf = parts[parts.length - 1];
-    return YEAR_ONLY.test(leaf) && parts.length > 1 ? parts.slice(-2).join(' › ') : leaf;
+    const name = YEAR_ONLY.test(leaf) && parts.length > 1 ? parts.slice(-2).join(' › ') : leaf;
+    const m = parts.map(x => YEAR_HEAD.exec(x)).find(Boolean);
+    const year = m ? Number(m[1]) : null;
+    return year && year !== thisYear && !name.includes(String(year)) ? `'${String(year).slice(2)} ${name}` : name;
 }
 
-// 추천 폴더 칩 [폴더][폴더][폴더]: 누르면 onPick(dir). 마우스를 올리면 까닭·전체 경로 (verb: '저장'·'옮기기', now: 지금 있는 폴더)
+// 추천 폴더 칩 [폴더][폴더][폴더]: 누르면 onPick(dir, 추천). 마우스를 올리면 까닭·전체 경로 (verb: '저장'·'옮기기', now: 지금 있는 폴더)
+// s.new = 업무 폴더에 아직 없는 폴더 (있는 폴더 추천이 하나도 없을 때만 옴): '+ 새 폴더' 로 다르게 보임
 export function dirChips(suggest, onPick, { max = 3, verb = '저장', now = '' } = {}) {
-    return (suggest || []).slice(0, max).map(s => el('button.dirchip', {
+    return (suggest || []).slice(0, max).map(s => el(`button.dirchip${s.new ? '.new' : ''}`, {
         type: 'button',
-        title: `${s.why}\n→ 📁 ${label(s.dir)} 에 바로 ${verb}${now ? ` (지금은 '${now}')` : ''}`,
-        onclick: () => onPick(s.dir),
-    }, chipLabel(s.dir)));
+        title: `${s.why}\n→ 📁 ${label(s.dir)} ${s.new ? '폴더를 새로 만들어' : '에 바로'} ${verb}${now ? ` (지금은 '${now}')` : ''}`,
+        onclick: () => onPick(s.dir, s),   // s.new 면 받는 쪽이 make 로 (서버가 폴더를 만듦)
+    }, s.new ? `+ 새 폴더 ${chipLabel(s.dir)}` : chipLabel(s.dir)));
 }
 
 // anchor 옆에 폴더 고르기 창. info = { suggest: [{dir, why}], recent: [dir], dirs: [dir] }
 export function pickFolder(anchor, info, onPick, { title = '📁 어디에 저장할까요?' } = {}) {
     const choose = choice => { closePopover(); onPick(typeof choice === 'string' ? { dir: choice } : choice); };
-    const row = (dir, why) => el('button.fp-row', { type: 'button', title: `📁 ${label(dir)}${why ? `\n${why}` : ''}`, onclick: () => choose(dir) },
-        el('span.fp-name', '📁 ', el('b', label(dir))),
+    // make: 아직 없는 추천 폴더(칩의 '+ 새 폴더')는 고르면 서버가 만들어 저장
+    const row = (dir, why, make = false) => el('button.fp-row', { type: 'button',
+        title: `📁 ${label(dir)}${make ? ' (새로 만들어요)' : ''}${why ? `\n${why}` : ''}`, onclick: () => choose(make ? { dir, make } : dir) },
+        el('span.fp-name', make ? '＋ ' : '📁 ', el('b', label(dir)), make ? el('span.small.muted', ' 새 폴더') : null),
         why ? el('span.fp-why.small.muted', why) : null);
 
     const found = el('div.fp-list');
@@ -56,7 +67,7 @@ export function pickFolder(anchor, info, onPick, { title = '📁 어디에 저�
 
     const body = el('div.fp-body',
         info.suggest?.length ? el('div.fp-sec.small.muted', '추천') : null,
-        ...(info.suggest || []).map(s => row(s.dir, s.why)),
+        ...(info.suggest || []).map(s => row(s.dir, s.why, !!s.new)),
         info.recent?.length ? el('div.fp-sec.small.muted', '최근 저장한 곳') : null,
         ...(info.recent || []).filter(d => !(info.suggest || []).some(s => s.dir === d)).map(d => row(d, '')),
         el('div.fp-sec.small.muted', '다른 폴더'),
