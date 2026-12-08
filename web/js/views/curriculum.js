@@ -3,6 +3,7 @@
 // 로컬 기능은 오프라인으로 이 PC 브라우저(IndexedDB)에 저장되며, 웹 수강신청만 Supabase 로그인으로 연결됩니다.
 import { el, clear, emptyState } from '../ui.js';
 import { IS_WEB, helperPage } from '../desk-link.js';
+import { openDataWindow } from '../datawin.js';
 import { registerView, openTab } from '../shell.js';
 import { hookUploads } from '../uploadpick.js';
 
@@ -48,7 +49,7 @@ export function openCurriculum() {
                 const url = helperPage('/curriculum/index.html');
                 clear(pane, el('div.cur-bar', el('div.cur-bar-left', el('b', '교육과정 관리'))),
                     emptyState('교육과정 자료는 이 PC 브라우저에 있어서 따로 창에서 열려요.', {
-                        label: '교육과정 창 열기', onClick: () => window.open(url, 'td-curriculum', 'popup,width=1440,height=900'),
+                        label: '교육과정 창 열기', onClick: () => openDataWindow(url, 'td-curriculum', '교육과정'),
                         hint: '창을 닫아도 자료는 그대로예요.' }));
                 return;
             }

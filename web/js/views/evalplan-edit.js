@@ -2,8 +2,14 @@
 // - 영역 줄: 지필/수행 · 비율 · 시기 · 방법 · 담당(내가 다 / 나눠서 / 공동 교사만). 줄을 누르면 고치기 팝업, ⠿ 끌어서 순서.
 // - 공동 교사 몫 줄은 빗금으로 흐리게(전체 계획서는 다 쓰되 진행은 내 몫만). '내 몫'은 반(예: 1~5반)이나 문항·영역(예: 1~13번) — 둘 다 됨.
 // - 빈 곳·비율 합은 서버(desk/evalplan.py checks)가 규칙으로 찾아 주황 한 줄씩. AI 와 같이 쓰기·학교 양식 한글 내보내기는 V1b.
+// - 작년 계획서·학교 양식 넣기(끌어 놓기·미리 보기·'파일에서' 표시)는 evalplan-src.js.
 import { api } from '../api.js';
-import { el, toast, guarded, modal, askConfirm, emptyState } from '../ui.js';
+import { el, toast, guarded, modal, askConfirm } from '../ui.js';
+import { srcLine, dropZone, pickSrc, lastYearList } from './evalplan-src.js';
+import { fillForm } from './evalplan-form.js';
+import { emptyPlan } from './evalplan-guide.js';
+
+const FILLED = { file: '파일에서', ai: 'AI' };
 
 const KIND = { written: '지필', perf: '수행' };
 const OWNER = { me: '내가 다', split: '나눠서', other: '공동 교사만' };
@@ -137,7 +143,8 @@ export function planSheet(data, { reload }) {
         await reload();
     });
     const row = a => el('div.ep-row', {
-        role: 'row', tabIndex: 0, dataset: { owner: a.owner }, title: '누르면 고치기',
+        role: 'row', tabIndex: 0, dataset: { owner: a.owner, filled: a.filled || '' },
+        title: a.filled ? `넣은 파일에서 채운 줄${a.filled === 'ai' ? '(AI 가 읽음)' : ''} · 누르면 고치기(고치면 표시가 없어져요)` : '누르면 고치기',
         draggable: 'true',
         onclick: () => open(a), onkeydown: e => { if (e.key === 'Enter') open(a); },
         ondragstart: e => { dragId = a.id; e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', String(a.id)); },
@@ -146,21 +153,29 @@ export function planSheet(data, { reload }) {
         ondrop: e => { e.preventDefault(); e.currentTarget.classList.remove('drop-on'); if (dragId && dragId !== a.id) reorder(dragId, a.id); dragId = 0; },
     },
     el('span.ep-grip', { 'aria-hidden': 'true', title: '끌어서 순서 바꾸기' }, '⠿'),
-    el('span.ep-c-name', el('b', a.label), a.title ? ` ${a.title}` : ''),
+    el('span.ep-c-name', el('b', a.label), a.title ? ` ${a.title}` : '', a.filled ? el('span.ep-filled', FILLED[a.filled] || '파일에서') : null),
     el('span.ep-c-ratio', fmtRatio(a.ratio)),
     el('span.ep-c-when', a.when_text || el('span.ep-empty', '시기 비어 있음')),
     el('span.ep-c-method', [KIND[a.kind], a.method].filter(Boolean).join(' · ')),
     el('span.ep-c-owner', a.owner === 'me' ? el('b.ep-mine-txt', '내가 다') : a.owner === 'split' ? [el('b.ep-mine-txt', `나 ${[a.my_classes, a.my_items].filter(Boolean).join(' · ') || '(내 몫 비어 있음)'}`), ` · ${a.teacher || '공동 교사'}`] : `${a.teacher || '공동 교사'} 담당`));
 
     const mine = areas.filter(a => a.owner !== 'other').length;
+    const ctx = { subject, plan, areas, reload };
     return el('div.eh-scroll',
-        el('section.eh-card.ep-sheet',
+        dropZone(el('section.eh-card.ep-sheet',
             el('div.eh-row.ep-head',
                 el('b.eh-h', `${subject.name} 평가계획서`),
+                checks.length && areas.length ? el('span.gd-chip', { title: checks.join('\n') }, `채울 곳 ${checks.length}`) : null,
                 el('span.eh-sub', [subject.grade, subject.classes, subject.teachers ? `공동 교사 ${subject.teachers}` : ''].filter(Boolean).join(' · ')),
                 el('span.grow'),
                 status.node,
-                el('button.btn.primary', { type: 'button', onclick: () => open(null) }, '+ 영역 줄')),
+                areas.length ? el('button.btn', { type: 'button', onclick: () => open(null) }, '+ 영역 줄') : null,
+                // 12-07 시안: 다 쓰면 오른쪽 위 하나로 학교 양식 한글을 만듦 (evalplan-form.js)
+                areas.length ? el('button.btn.primary', { type: 'button', onclick: e => fillForm(e, ctx),
+                    title: '이 표의 영역·비율·시기·방법으로 학교 한글 양식을 채워 결재용 문서를 만들어요(원본은 그대로, 올해 이름의 사본)' }, '학교 양식으로 내보내기') : null),
+            // 빈 계획서: 큰 끌어 놓기 칸 + [처음부터 쓰기] (12-06 '평가 처음' 시안, evalplan-guide.js)
+            areas.length ? null : emptyPlan({ pick: e => pickSrc(e, ctx), starter, found: lastYearList(ctx) }),
+            srcLine(ctx),
             areas.length
                 ? el('div.ep-table', { role: 'table', 'aria-label': '평가 영역' },
                     el('div.ep-row.ep-th', { role: 'row' }, el('span'), el('span', '영역'), el('span', '비율'), el('span', '시기'), el('span', '방법'), el('span', '담당')),
@@ -168,7 +183,7 @@ export function planSheet(data, { reload }) {
                     el('div.ep-row.ep-sum', { role: 'row' }, el('span'), el('b', '합계'),
                         el('b', { className: total === 100 ? '' : 'ep-bad' }, total === 100 ? '100%' : `! ${fmtRatio(total)}`),
                         el('span'), el('span'), el('span.eh-sub', `내 몫이 있는 줄 ${mine}/${areas.length} · 공동 교사 몫이 있는 줄 ${areas.filter(a => a.owner !== 'me').length}/${areas.length}`)))
-                : el('div', emptyState('아직 영역 줄이 없어요', { label: '기본 줄 넣기 (지필 2 · 수행 2)', onClick: starter, hint: '넣은 뒤 줄을 눌러 비율·시기·담당을 고쳐요.' })),
+                : null,
             checks.length && areas.length ? el('ul.ep-checks', checks.map(c => el('li', `! ${c}`))) : null,
-            el('div.ep-notebox', el('b', '유의점'), note)));
+            areas.length ? el('div.ep-notebox', el('b', '유의점'), note) : null), ctx));
 }

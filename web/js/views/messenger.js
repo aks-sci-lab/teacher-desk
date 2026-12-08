@@ -11,13 +11,16 @@ import { el, clear, toast, guarded, dayLabel, ddayInfo, debounce, whenLabel } fr
 import { composer, fileMark, newDraft, PERSON_TYPE, personKey } from './msgcompose.js';
 import { registerView, openTab, on, showView } from '../shell.js';
 import { reportTask } from './inbox.js';
-import { startFormChat } from '../aidock.js';
+import { makeDocFrom } from '../docmake.js';
+import { memoSource } from '../memoctx.js';
 import { bindDropZone } from '../filedrag.js';
 import { setPicked } from '../picks.js';
 import { listWins } from '../docwin.js';
 import { msgDock } from '../msgdock.js';
 import { floatNote } from '../floatnote.js';
-import { relatedRow } from './msgrelated.js';
+import { memoTabs } from './msgrelated.js';
+import { memoView, viewToggle } from './msgchat.js';
+import { memoImages } from './msgimages.js';
 import { attachChip, recFor, setupAttach, prepareFiles, MAX_FILES } from './msgattach.js';
 
 const TWO_COLUMNS_BELOW = 1600;   // 화면 너비가 이보다 좁으면 2칸 (15.6인치 노트북 125~150% = 2칸, 24인치 = 3칸, REVAMP Q5)
@@ -287,31 +290,43 @@ async function renderDetail(box) {
             replyDue(m) ? el('span.mm-due', '↩ 답장할 쪽지') : null,
             el('span.muted.small', whenLabel(it.received_at)),
             popCloseBtn()),
-        el('div.md-scroll',
-            el('h3.md-title', it.title),
-            m.ai_line ? el('div.md-ai', '✦ ', m.ai_line) : null,
-            el('div.md-body', body.trim()),
+        // [💬 메시지 | 🔗 자료 N] 탭 (12-08): 메시지 = 채팅으로 보기(그분과 주고받은 쪽지 말풍선) 또는 쪽지로 보기(이 쪽지 하나)
+        memoTabs(it, memoView(it, { title: it.title, ai: m.ai_line ? el('div.md-ai', '✦ ', m.ai_line) : null, body, rest: [
+            memoImages(it),   // 12-08 쪽지 안 그림(공문 캡처·QR)을 글 아래에
             // 0.6.134 선생님 "첨부파일은 있는 그대로 표시": 글로 풀지 않고 파일 이름 그대로 (AI 요약도 하지 않음)
             names.length ? el('div.md-files', el('strong.small', `📎 첨부 ${names.length}개`),
                 el('div.md-chips', names.map(n => attachChip(n, recFor(got, n), it, canReply ? m.who.name : ''))),
                 el('p.small.muted.md-files-tip', it.source === 'cool'
                     ? '이름을 누르면 떠 있는 문서 창으로 열립니다 (안 받은 첨부는 쿨메신저가 받아 옴). 창 위 [↩ 이 파일 붙여 답장]으로 고친 파일을 붙여 답장하고, [📁 … 에 저장]은 추천 폴더에 바로 넣습니다 ([▾] 로 다른 폴더).'
                     : '받아 둔 첨부는 누르면 떠 있는 문서 창으로 열립니다.')) : null,
-            relatedRow(it, { beforeOpen: () => pop.classList.add('behind'),   // 🔗 관련 자료 (맞는 파일 없으면 안 보임)
-                onAttach: write ? f => attachWorkFiles(draftFor(`reply:${id}`), [f]) : null }),
             el('div.md-actions',
                 state.box === 'cool' && who.length ? el('button.btn', {
                     title: '보낸 분에게 새 쪽지를 씁니다 (원래 글 인용 없음)',
                     onclick: () => startWrite([who[0]]),
                 }, '✉ 새 쪽지') : null,
-                el('button.btn', { title: '이 쪽지를 보면서 오른쪽 AI 채팅창에서 보고서 초안을 쓰거나 양식을 채웁니다',
-                    onclick: () => startFormChat({ useScreen: true, prompt: `${reportTask(it)} — 지금 보고 있는 쪽지를 참고해서 작성해 줘. 양식이 필요하면 끌어다 놓을게.` }) },
-                '📝 보고서 초안'),
+                // 선생님 12-08 "메신저에서 메신저 내용으로 이 기능": 새 한글 문서를 열고 AI 가 이 쪽지 내용으로 쓴 글을 바로 넣음 (docmake.js)
+                el('button.btn', { title: '새 한글 문서를 열고, AI 가 이 쪽지 내용으로 쓴 회신·보고 글을 바로 넣어요 (넣은 뒤 [↩ 되돌리기] 됨). 첨부 양식이 있으면 양식을 열어 [🪄 쪽지 내용으로 빈칸 채우기]',
+                    onclick: guarded(async () => { pop.classList.add('behind'); await makeDocFrom(memoSource(it), { task: reportTask(it) }); }) },
+                '📝 쪽지로 문서 만들기'),
                 it.status === 'done'
                     ? el('button.btn', { onclick: guarded(async () => { await api.patch(`/api/items/${id}`, { status: 'read' }); await loadMemos(); render(); }) }, '↺ 다시 할 일로')
                     : el('button.btn.ok', { title: '할 일·답장할 쪽지에서 뺍니다', onclick: guarded(async () => { await api.patch(`/api/items/${id}`, { status: 'done' }); toast('끝낸 쪽지로 옮겼습니다.'); await loadMemos(); render(); }) }, '✓ 끝냄')),
-            who.length > 1 ? el('p.small.muted', `같은 이름이 ${who.length}명 있어 [✉ 새 쪽지]는 첫 사람(${who[0].dept})으로 씁니다. 다른 분이면 왼쪽 조직도에서 두 번 눌러 주세요.`) : null),
+            ] },
+            { onPick: pickAny }),
+            { extra: viewToggle(redrawDetail), beforeOpen: () => pop.classList.add('behind'),
+                onAttach: write ? f => attachWorkFiles(draftFor(`reply:${id}`), [f]) : null }),
         write?.node);
+}
+
+// 대화의 다른 말풍선을 누르면 그 쪽지로 (보낸 쪽지면 보낸 쪽지함으로)
+async function pickAny(m) {
+    const box = m.mine ? 'cool_sent' : 'cool';
+    if (state.box !== box || !state.memos.some(x => x.id === m.id)) {
+        state.box = box; state.status = 'all';
+        await loadMemos();
+        render();
+    }
+    pickMemo(m.id);
 }
 
 // '✉ 새 쪽지' 쓰기 칸 (사람 두 번 누르기·[✉ 쓰기]·[✉ 새 쪽지])
@@ -344,8 +359,13 @@ document.body.append(pop);
 // 처음 자리: 💬 칸이 펼쳐져 있으면 칸 옆, 접혀 있으면(책갈피로 연 쪽지) 띠 옆
 // (칸은 밀려나오는 중일 수 있어 화면 위 자리 대신 칸 너비로 셈 — 칸은 늘 왼쪽 끝에 붙음)
 // 0.6.18x 선생님 "창 크기도 더 키울 수 있게": 가장자리를 끌어 넓히고, 머리 두 번(또는 [⤢])이면 크게 펼침
-const note = floatNote(pop, { key: 'td-mpop-pos', resize: { minW: 340, minH: 260, bigW: 980 }, onBig: syncBigBtn, defaultPos: () => ({
+const note = floatNote(pop, { key: 'td-mpop-pos', resize: { minW: 340, minH: 260, bigW: 980, defaultSize: memoSize }, onBig: syncBigBtn, defaultPos: () => ({
     x: Math.round(msgDock.isShown() ? msgDock.panel.offsetWidth + 10 : msgDock.rail.getBoundingClientRect().right + 10) }) });
+// 처음 크기: 24인치는 너비 560·높이 화면의 70%, 낮은 노트북 화면은 높이를 더 씀 (선생님 12-08 "메시지 창이 더 커도")
+function memoSize() {
+    const h = window.innerHeight;
+    return { w: Math.min(560, window.innerWidth - 120), h: Math.round(h * (h < 800 ? 0.86 : 0.7)) };
+}
 function syncBigBtn(big, b = pop.querySelector('.mpop-big')) {
     if (b) { b.textContent = big ? '⤡' : '⤢'; b.title = big ? '원래 크기로 (머리 두 번 누르기)' : '크게 펼치기 (머리 두 번 누르기) — 가장자리를 끌어 넓혀도 됩니다'; }
 }
@@ -437,9 +457,11 @@ export async function openMemoNote(it) {
     if (messengerVisible() && root.parentElement !== msgDock.body) return showMemo(it);
     if (root.parentElement !== msgDock.body) mount(msgDock.body);   // 접힌 칸 안에 그려 두어야 한 칸 모양 + 쪽지 창
     await ensureLoaded();
-    if (state.box !== 'cool' || !state.memos.some(x => x.id === it.id)) {
-        if (state.box !== 'cool') state.box = 'cool'; else state.status = 'all';
+    const box = it.source === 'cool_sent' ? 'cool_sent' : 'cool';   // 보낸 쪽지도 목록 화면 그대로 작은 창으로
+    if (state.box !== box || !state.memos.some(x => x.id === it.id)) {
+        if (state.box !== box) state.box = box; else state.status = 'all';
         await loadMemos();
+        if (!state.memos.some(x => x.id === it.id)) { state.status = 'all'; await loadMemos(); }
         render();
     }
     pickMemo(it.id);

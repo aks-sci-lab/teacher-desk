@@ -5,6 +5,7 @@
 import { api } from './api.js';
 import { el, clear } from './ui.js';
 import { cellMapText } from './hwp/docput.js';
+import { mdPlain } from './aidock-md.js';
 
 const where = c => [c.head, c.top].filter(Boolean).join(' · ') || c.label || `칸 ${c.id}`;
 
@@ -20,17 +21,19 @@ export function docPutButton({ helper, question, answer, scroll }) {
     return box;
 }
 
-async function plan(helper, { question, answer, box, btn, scroll }) {
+async function plan(helper, { question, answer, box, btn, scroll, fill = false }) {
     const map = helper.cells();
     if (!map.length) { clear(box, el('div.dock-note', '문서 칸을 아직 읽는 중이에요. 잠시 뒤 다시 눌러 주세요.'), el('div.hwp-row', btn)); return; }
+    const again = fill ? '🪄 다시 채우기' : '📝 다시 찾기';
     btn.disabled = true;
-    btn.textContent = '넣을 칸 찾는 중…';
+    btn.textContent = fill ? '문서를 읽고 빈칸 채우는 중…' : '넣을 칸 찾는 중…';
     let r;
     try {
-        r = await api.post('/api/ai/docput', { answer, question, doc: helper.docName, cells: cellMapText(map), ids: map.map(c => c.id) });
+        const base = { question, doc: helper.docName, cells: cellMapText(map), ids: map.map(c => c.id) };
+        r = await api.post('/api/ai/docput', fill ? { ...base, mode: 'fill', doc_text: String(helper.docText?.() || '') } : { ...base, answer });
     } catch (e) {
         btn.disabled = false;
-        btn.textContent = '📝 다시 찾기';
+        btn.textContent = again;
         clear(box, el('div.dock-note.err', e.message || String(e)), el('div.hwp-row', btn));
         scroll?.();
         return;
@@ -38,16 +41,17 @@ async function plan(helper, { question, answer, box, btn, scroll }) {
     const byId = new Map(map.map(c => [c.id, c]));
     const rows = r.items.map(it => ({ ...it, cell: byId.get(it.id), on: true })).filter(x => x.cell);
     btn.disabled = false;
-    btn.textContent = '📝 다시 찾기';
+    btn.textContent = again;
     if (!rows.length) {
-        clear(box, el('div.dock-note', '넣을 칸을 찾지 못했어요. ', r.note || '문서에서 넣을 칸을 누른 뒤 [칸에 넣기]를 써 보세요.'), el('div.hwp-row', btn));
+        clear(box, el('div.dock-note', fill ? '채울 빈칸을 찾지 못했어요. ' : '넣을 칸을 찾지 못했어요. ',
+            r.note || (fill ? '' : '문서에서 넣을 칸을 누른 뒤 [칸에 넣기]를 써 보세요.')), el('div.hwp-row', btn));
         scroll?.();
         return;
     }
-    showCard(helper, rows, { box, btn, note: r.note, model: r.model, scroll });
+    showCard(helper, rows, { box, btn, note: r.note, model: r.model, scroll, fill });
 }
 
-function showCard(helper, rows, { box, btn, note, model, scroll }) {
+function showCard(helper, rows, { box, btn, note, model, scroll, fill }) {
     const count = el('span');
     const go = el('button.btn.small.primary', { type: 'button' });
     const recount = () => {
@@ -84,10 +88,50 @@ function showCard(helper, rows, { box, btn, note, model, scroll }) {
     };
     recount();
     clear(box,
-        el('div.dock-put-title', `📝 ${helper.docName} 에 넣을 곳 ${rows.length}칸`, el('span.small.muted', ' · 글을 고치거나 체크를 끄고 넣어도 돼요')),
+        el('div.dock-put-title', `${fill ? '🪄' : '📝'} ${helper.docName} 에 ${fill ? '채울 빈칸' : '넣을 곳'} ${rows.length}칸`, el('span.small.muted', ' · 글을 고치거나 체크를 끄고 넣어도 돼요')),
         list,
         note ? el('div.dock-note', `확인할 점: ${note}`) : null,
         el('div.hwp-row', go, btn, count),
         el('div.dock-note', `${model ? `${model} · ` : ''}글자 모양·글머리는 그 칸 것 그대로 · 넣은 뒤 [↩ 되돌리기] 됨`));
     scroll?.();
+}
+
+// 문서 전체를 읽고 빈칸 모두 채우기 (선생님 12-08 "문서가 있어도 전체 내용을 파악한 다음 빈칸을 적절히 채우는 것도 해"):
+// 앞선 답 없이 바로 AI 에게 → 같은 미리보기 카드. node: 카드를 붙일 말풍선
+export function fillBlanks({ helper, question = '', node, scroll }) {
+    if (!helper?.cells || !helper?.putMany) return;
+    const box = el('div.dock-put');
+    const btn = el('button.btn.small.primary', { type: 'button' }, '🪄 다시 채우기');
+    btn.onclick = () => plan(helper, { question, box, btn, scroll, fill: true });
+    node.append(box);
+    return plan(helper, { question, box, btn, scroll, fill: true });
+}
+
+// 글이 하나도 없는 새 문서: 칸 고르기 없이 답을 기호 없는 글로 통째로 (가상 교사 점검 어-8, 선생님 12-08 '정할 것 C')
+function putWhole(helper, answer, box, btn, scroll) {
+    const res = helper.putBody(mdPlain(answer));
+    if (!res.done) { clear(box, el('div.dock-note', res.error ? '넣지 못했어요.' : '넣을 본문 줄을 찾지 못했어요.'), el('div.hwp-row', btn)); return; }
+    helper.showCell(res.key);
+    const undo = el('button.btn.small', { type: 'button', onclick: () => {
+        if (helper.undoPut(res.rev)) clear(box, el('span', '되돌렸어요.'), el('div.hwp-row', btn));
+        else { undo.disabled = true; undo.textContent = '그 뒤에 고친 게 있어 편집기에서 Ctrl+Z 로'; }
+    } }, '↩ 되돌리기');
+    clear(box, el('div.dock-put-done', el('span', '✅ 문서에 넣었어요. 제목·글자 모양은 편집기에서 다듬고 저장하세요.'), el('div.hwp-row', undo)));
+    scroll?.();
+}
+
+export function bodyPutButton({ helper, answer, scroll }) {
+    if (!helper?.putBody) return null;
+    const box = el('div.dock-put');
+    const btn = el('button.btn.small.primary', { type: 'button', title: `이 답을 기호 없이 '${helper.docName}' 본문에 줄마다 문단으로 넣어요` }, '📝 빈 문서에 넣기');
+    btn.onclick = () => putWhole(helper, answer, box, btn, scroll);
+    box.append(el('div.hwp-row', btn));
+    return box;
+}
+
+// 자료로 새 문서 만들기(docmake.js): 누르지 않아도 바로 넣고 [↩ 되돌리기] 를 보여 줌
+export function writeInto({ helper, answer, scroll }) {
+    const box = bodyPutButton({ helper, answer, scroll });
+    box?.querySelector('button')?.click();
+    return box || '';
 }

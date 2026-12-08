@@ -27,7 +27,7 @@ import urllib.request
 
 from . import VERSION, applog, webhost, aiclass, evalcloud, examgate, attcheck, cliconnect, fileorg, folderdoc, register, cloudcrypt, cloudsync, gdrive, schoolshare, gcal, calllog, classrecords, classroom, classvote, visits, neisfill, capture as capture_mod, updater, window as window_mod, absence, ai, bell, coolmsg, extract, holidays, localai, neis, picker, printing, preview, providers, queries, schoolcal, timetable, weekplan
 from .collect import SOURCES, add_text_item, cool_me, diagnose, item_file
-from .config import APP_DIR
+from .config import APP_DIR, folder_on, folder_off_text, tidy_on
 from .db import now_str
 from .ics import to_ics
 from .scheduler import next_slot
@@ -183,7 +183,8 @@ class App:
         self.db, self.config, self.collector, self.bot = db, config, collector, bot
         self.token = secrets.token_urlsafe(24)
         self.neis = neisfill.NeisFill(db)   # 나이스 입력 칸 채우기 (시험 단계)
-        self.ui = window_mod.UiTracker()   # 지금 열려 있는 화면들 (전용 창 하나만 쓰게)
+        self.ui = window_mod.UiTracker()
+        self.handoff = window_mod.Handoff()   # 웹 게시 H4: PC 화면 → 웹 화면 저장값 한 번 넘겨주기   # 지금 열려 있는 화면들 (전용 창 하나만 쓰게)
         self.watcher = None
         self.shutdown = None
         self.update_checker = None   # desk.py 가 켬 (시험에서는 없음)
@@ -210,7 +211,9 @@ class App:
                                              download_dir=lambda: coolsend.WinAttachUI().download_dir())
         # 0.6.43 새 파일 자동 정리: 업무 폴더 맨 위(+ 고른 하위 폴더)의 새 파일을 1분 안에 (desk.py 가 켬)
         from . import tidy
-        self.auto_tidy = tidy.AutoTidy(db, config, self.fileorg, ask_factory=self.folderdoc.ask_factory)
+        # F1(12-08): 쿨메신저 받은 파일 폴더가 업무 폴더 안이면 그 폴더도 감시 (첨부 자동 분류가 거기서 멈춰 있었음)
+        self.auto_tidy = tidy.AutoTidy(db, config, self.fileorg, ask_factory=self.folderdoc.ask_factory,
+                                       download_dir=lambda: coolsend.WinAttachUI().download_dir())
         try:   # 예전에 같은 날이 결석계 두 장(초안+작성 완료)에 들어간 것 정리 (0.6.22)
             register.absorb_all(db, config["grade"])
         except Exception as e:   # 정리가 안 돼도 통계는 겹친 날을 한 번만 셈
@@ -441,7 +444,7 @@ def make_handler(app):
             q = {k: v[-1] for k, v in parse_qs(url.query).items()}
             self.sent_status = 303
             self.send_response(303)
-            self.send_header("Location", webhost.open_location(app.token, port, q.get("next")))
+            self.send_header("Location", webhost.open_location(app.token, port, q.get("next"), home=q.get("home") == "1"))
             self.send_header("Cache-Control", "no-store")
             self.send_header("Referrer-Policy", "no-referrer")
             self.send_header("Content-Length", "0")
@@ -476,7 +479,7 @@ def make_handler(app):
                 return self.send_bytes(200, html.encode("utf-8"), "text/html; charset=utf-8",
                                        {"Content-Security-Policy": desk_csp(port), "Cache-Control": "no-store",
                                         "X-Frame-Options": "DENY", "Referrer-Policy": "no-referrer"})
-            if (path == "/exam" or path.startswith("/exam/")) and path != "/exam/version.json":   # 0.6.124 채점 앱은 두 번째 문에서만 (examgate)
+            if path == "/exam" or path.startswith("/exam/"):   # 0.6.124 채점 앱은 두 번째 문에서만 (examgate)
                 raise ApiError(404, "없는 파일입니다")
             if path in ("/curriculum", "/curriculum/"):
                 path = "/curriculum/index.html"
@@ -591,9 +594,9 @@ def put_settings(app, q, body):
         app.config.update(body)
     except ValueError as e:
         raise ApiError(400, str(e))
-    if "fileorg_auto" in body or "folderdoc_folder" in body:
+    if {"tidy_use", "folder_use", "folderdoc_folder"} & set(body):
         try:
-            app.auto_tidy.sync()   # 0.6.43 새 파일 자동 정리: 켜면 그때 있던 파일을 바로 적어 둠, 끄면 지움
+            app.auto_tidy.sync()   # 0.6.43 새 파일 자동 정리: 켜면 그때 있던 파일을 바로 적어 둠, 끄면 지움 (F4 자료 정리·업무 폴더 쓰기)
         except Exception as e:
             app.db.log(f"새 파일 자동 정리 준비 오류: {type(e).__name__}", "warn")
     if any(k.startswith("gcal_") for k in body):
@@ -652,6 +655,17 @@ def ui_claim(app, q, body):
     """이 화면을 '쓰는 화면'으로 (가장 나중에 연 화면이 이김, 다른 화면에는 안내가 덮임)."""
     app.ui.claim(ui_id(body))
     return app.ui.state()
+
+
+@api("POST", "/api/ui/handoff")
+def ui_handoff_put(app, q, body):
+    """웹 게시 H4: PC 화면이 자기 브라우저 저장값(칸 크기·보기 방식)을 웹 화면에 한 번 넘겨줌 (메모리에만, 10분)."""
+    return {"count": app.handoff.put(body.get("items"))}
+
+
+@api("GET", "/api/ui/handoff")
+def ui_handoff_take(app, q, body):
+    return {"items": app.handoff.take()}
 
 
 @api("POST", "/api/ui/bye")
@@ -1484,10 +1498,10 @@ def serve(app, open_browser=True):
     print(f"업무 데스크가 켜졌습니다: {url}")
     print("브라우저를 닫아도 계속 실행됩니다. 완전히 끄려면 설정의 '프로그램 종료'를 누르세요.")
     if open_browser:
-        window_mod.open_ui(port, app.config.data_dir, app.config["app_window"])
+        window_mod.open_ui(port, app.config.data_dir, app.config["app_window"], app.config["ui_web"])
     return httpd
 
 
 # 기능별 API (0.6.41): 위의 도우미를 다 만든 뒤에 불러야 서로 불러 쓸 수 있음
-from .api import whatsnew as _api_whatsnew, ai as _api_ai, aichat as _api_aichat, attendance as _api_attendance, evalcloud as _api_evalcloud, evalseats as _api_evalseats, evalwb as _api_evalwb, selfeval as _api_selfeval, files as _api_files, hwpedit as _api_hwpedit, messenger as _api_messenger, mydata as _api_mydata, school as _api_school, timetable as _api_timetable, today as _api_today, uploadpick as _api_uploadpick, msgrelated as _api_msgrelated, xlsxedit as _api_xlsxedit  # noqa: E402,F401
+from .api import whatsnew as _api_whatsnew, ai as _api_ai, aichat as _api_aichat, attendance as _api_attendance, evalcloud as _api_evalcloud, evalseats as _api_evalseats, evalwb as _api_evalwb, selfeval as _api_selfeval, files as _api_files, hwpedit as _api_hwpedit, messenger as _api_messenger, mydata as _api_mydata, school as _api_school, timetable as _api_timetable, today as _api_today, uploadpick as _api_uploadpick, msgrelated as _api_msgrelated, docsource as _api_docsource, msgdates as _api_msgdates, xlsxedit as _api_xlsxedit, docshape as _api_docshape  # noqa: E402,F401
 from .api.files import fileorg_moved  # noqa: E402,F401  (위에서 씀)

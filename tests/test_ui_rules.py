@@ -15,7 +15,7 @@ CSS_DIR = WEB / "css"
 TOKENS = CSS_DIR / "tokens.css"
 
 # 아직 남은 옛 값(줄기만 해야 함). 파일 이름: 개수
-RATCHET_HEX = {"brief.css": 9, "desk.css": 74, "docwin.css": 14, "evalwb.css": 30, "files.css": 3,
+RATCHET_HEX = {"brief.css": 5, "desk.css": 74, "docwin.css": 14, "evalwb.css": 30, "files.css": 3,
                "frame.css": 7, "hwpstart.css": 2, "messenger.css": 12}
 RATCHET_RADIUS_PX = {"desk.css": 26, "frame.css": 1, "evalwb.css": 22}      # 5px 넘는 모서리를 숫자로 직접 쓴 곳(.dock* 안쪽·평가)
 RATCHET_SMALL_FONT = {"desk.css": 3, "evalwb.css": 5}     # 13px 아래 글자(.dock* 안쪽·평가)
@@ -93,11 +93,11 @@ class TokensFileTests(unittest.TestCase):
 
     def test_role_colors_and_shapes(self):
         t = TOKENS.read_text(encoding="utf-8")
-        for name in ("--bg", "--surface", "--ink", "--muted", "--line", "--accent", "--ok", "--warn", "--danger"):
+        for name in ("--bg", "--surface", "--ink", "--muted", "--line", "--accent", "--ok", "--warn", "--danger", "--surface-head", "--bar", "--bar-ink", "--bar-line"):   # 12-08 왼쪽 막대·머리 줄 색 포함
             self.assertRegex(t, rf"{name}:\s*#[0-9a-f]{{6}};", name)
         self.assertIn("--accent: #1767db;", t)                          # 강조 파랑 하나
         self.assertIn("--r-sm: 8px;", t)
-        self.assertIn("--r-lg: 14px;", t)
+        self.assertIn("--r-lg: 18px;", t)
         for n in range(1, 7):
             self.assertIn(f"--sp-{n}: {n * 4}px;", t)                    # 간격 4px 단위
         self.assertIn("--shadow-card:", t)
@@ -174,6 +174,31 @@ class RuleKeeperTests(unittest.TestCase):
             src = (WEB / "js" / "views" / name).read_text(encoding="utf-8")
             self.assertIn("tab.setFoot(", src, name)
             self.assertNotIn("pass-actions", src, name)
+
+
+class MotionRuleTests(unittest.TestCase):
+    """움직임과 손맛(2026-12-08, UI-RULES '움직임과 손맛'): 기준값은 tokens.css, 가속·튀는 곡선 없음, 동작 줄이기 지킴."""
+
+    def test_motion_tokens(self):
+        t = TOKENS.read_text(encoding="utf-8")
+        for name in ("--ease-out", "--ease-in-out", "--ease-drawer", "--dur-press", "--dur-pop", "--dur-modal", "--dur-drawer"):
+            self.assertIn(name + ":", t, name)
+        for m in re.finditer(r"--dur-[a-z]+:\s*(\d+)ms", t):
+            self.assertLessEqual(int(m.group(1)), 300, m.group(0))   # 화면 안 움직임은 300ms 안
+
+    def test_no_ease_in_or_bounce(self):
+        for p in css_files():
+            code = strip_comments(p.read_text(encoding="utf-8"))
+            self.assertNotRegex(code, r"\bease-in\b(?!-)", f"{p.name}: 가속 곡선(ease-in) 대신 var(--ease-out)")
+            for m in re.finditer(r"cubic-bezier\(([^)]*)\)", code):
+                ys = [float(v) for v in m.group(1).split(",")[1::2]]
+                self.assertTrue(all(0 <= y <= 1 for y in ys), f"{p.name}: 튀는 곡선 {m.group(0)}")
+
+    def test_press_and_popup_respect_reduced_motion(self):
+        parts = (CSS_DIR / "parts.css").read_text(encoding="utf-8")
+        self.assertIn(".btn:active:not(:disabled) { scale: .97; }", parts)
+        self.assertIn("motion-sheet", parts)
+        self.assertIn("prefers-reduced-motion: reduce", parts)
 
 
 if __name__ == "__main__":

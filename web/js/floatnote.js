@@ -9,7 +9,7 @@ const EDGE = 7;   // 가장자리에서 이만큼 안쪽까지 '크기 바꾸기
 const EDGE_CLASSES = ['fn-rs-e', 'fn-rs-w', 'fn-rs-s', 'fn-rs-se', 'fn-rs-sw'];
 
 // defaultPos(): 옮긴 적이 없을 때 처음 자리 {x, y?} (y 가 없으면 위쪽 메뉴 바로 아래). 없으면 CSS 가 정한 곳
-// resize: {minW, minH, bigW} 를 주면 크기 바꾸기를 켬. onBig(big): 크게/원래로 바뀔 때
+// resize: {minW, minH, bigW, defaultSize?} 를 주면 크기 바꾸기를 켬. defaultSize(): 바꾼 적 없을 때 처음 크기 {w, h} (선생님 12-08 "더 커도"). onBig(big): 크게/원래로 바뀔 때
 export function floatNote(box, { key, handle = '.mcol-head', margin = 8, defaultPos = null, resize = null, onBig = null } = {}) {
     let pos = load(key);
     let size = resize ? load(`${key}-size`, 'w') : null;
@@ -30,9 +30,11 @@ export function floatNote(box, { key, handle = '.mcol-head', margin = 8, default
         store(key, pos);
         if (resize) store(`${key}-size`, size);
     }
+    const curSize = () => size || resize?.defaultSize?.() || null;   // 기억한 크기, 없으면 처음 크기(기억은 안 함)
     const narrow = () => !!window.matchMedia?.(NARROW).matches;
     const topLimit = () => 0 /* 0.6.163 위쪽 막대 없음(메뉴는 왼쪽) */ + margin;
     function applySize(y) {
+        const size = curSize();
         if (!size || narrow()) {
             box.style.width = box.style.height = '';
             box.classList.remove('sized');
@@ -112,7 +114,7 @@ export function floatNote(box, { key, handle = '.mcol-head', margin = 8, default
                 x = nx;
             }
             if (edge.includes('s')) h = Math.max(minH, Math.min(ev.clientY - r.top, window.innerHeight - r.top - margin));
-            size = { w, h: edge.includes('s') || size?.h ? h : null };
+            size = { w, h: edge.includes('s') || curSize()?.h ? h : null };
             pos = { x, y: r.top };
             place();
         };

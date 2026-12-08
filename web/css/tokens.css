@@ -23,9 +23,10 @@
     --fs-small: var(--t-sm);                    /* 예전 이름 */
 
     /* ── 색: 역할별 ── (강조는 파랑 하나, 어두운 화면 없음) */
-    --bg: #f6f7fb;            /* 바탕 */
+    --bg: #e9eef4;            /* 바탕: 옅은 푸른 회색 (12-08 선생님 고른 '섞은 안 3 + One UI') */
     --surface: #ffffff;       /* 카드·팝업 */
     --surface-2: #f2f4f6;     /* 옅은 칸(입력 칸 뒤, 고른 줄) */
+    --surface-head: #eef2f7;  /* 칸 머리 줄(브리핑 '# 오늘' 줄) */
     --ink: #191f28;           /* 글 */
     --muted: #6b7684;         /* 흐린 글(보조) */
     --line: #eceef2;          /* 줄 */
@@ -39,6 +40,9 @@
     --warn-soft: #fff3e2;
     --danger: #d92d3a;        /* 오류·위험 */
     --danger-soft: #ffeef0;
+    --bar: #d5dbe4;           /* 왼쪽 메뉴 막대: 옅은 회청색 (12-08 선생님 '많이 연하게') */
+    --bar-ink: #2b3340;       /* 왼쪽 막대 글 */
+    --bar-line: #c3cbd7;      /* 왼쪽 막대 안 줄·칸 테두리 */
     --activity: #fafbfc;      /* (예전 왼쪽 막대) */
     --activity-ink: #6b7280;
     --activity-on: #1e3a6e;
@@ -61,7 +65,7 @@
 
     /* ── 모서리: 두 가지 + 알약 ── */
     --r-sm: 8px;              /* 단추·입력 칸·칩·작은 상자 */
-    --r-lg: 14px;             /* 카드·팝업·떠 있는 창 */
+    --r-lg: 18px;             /* 카드·팝업·떠 있는 창 (12-08 One UI 처럼 더 둥글게, 14→18) */
     --r-pill: 999px;          /* 알약(숫자 배지·걸러 보기 칩) */
     --radius: var(--r-lg);    /* 예전 이름 */
     --radius-card: var(--r-lg);
@@ -74,6 +78,15 @@
     --sp-5: 20px;
     --sp-6: 24px;
     --pad: var(--sp-3);
+
+    /* ── 움직임: 빠르게, 들어올 때 감속(ease-out) ── docs/UI-RULES.md '움직임과 손맛' */
+    --ease-out: cubic-bezier(0.23, 1, 0.32, 1);        /* 나타나기·사라지기 (기본) */
+    --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);    /* 화면 안에서 자리 옮기기 */
+    --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);     /* 옆 칸 밀려나오기 */
+    --dur-press: 120ms;       /* 단추 누름 */
+    --dur-pop: 160ms;         /* 작은 메뉴·풍선 */
+    --dur-modal: 200ms;       /* 가운데 팝업 */
+    --dur-drawer: 240ms;      /* 옆 칸 */
 
     /* ── 그림자: 두 가지 ── */
     --shadow-card: 0 1px 2px rgba(25, 31, 40, .04), 0 2px 8px rgba(25, 31, 40, .04);   /* 카드 */

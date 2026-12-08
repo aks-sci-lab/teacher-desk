@@ -10,6 +10,7 @@ import { openPopover, closePopover } from '../popover.js';
 import { askMode, MODES } from './evalwb-mode.js';
 import { miniBar } from './evalwb-steps.js';
 import { editSubject, planSheet, ownerText } from './evalplan-edit.js';
+import { firstCard } from './evalplan-guide.js';
 
 const SUB_KEY = 'desk.evalhome.subject';
 const VIEW_KEY = 'desk.evalhome.view';
@@ -43,7 +44,7 @@ export function createHome({ openEval, openEvalAi }) {
     });
 
     // ---------------------------------------------------------------- 위 한 줄
-    const addSubject = () => editSubject(null, async s => { st.subject = s.id; await load(); });
+    const addSubject = () => editSubject(null, async s => { st.subject = s.id; st.view = 'plan'; remember(VIEW_KEY, 'plan'); await load(); });   // 새 과목은 바로 계획서 보기(작년 계획서 넣기부터)
     function header() {
         const d = st.data;
         const [y0, t0] = d.now;
@@ -243,9 +244,7 @@ export function createHome({ openEval, openEvalAi }) {
         header();
         if (!st.data.subject) {
             clear(body, el('div.eh-scroll',
-                el('section.eh-card.eh-first', emptyState('맡은 과목을 더하면 과목마다 학기 평가계획서가 생겨요', {
-                    label: '+ 과목 더하기', onClick: addSubject,
-                    hint: '공동 교사가 있어도 계획서는 전체를 쓰고, 진행은 내 몫만 카드로 보여요.' })),
+                firstCard(addSubject),   // 단계 안내 ① 과목 (evalplan-guide.js)
                 looseList()));
             return;
         }

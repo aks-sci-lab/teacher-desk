@@ -6,13 +6,16 @@
 - 받는 확장자(accept)만, 2년 넘은 '오래된 문서'(foldersearch.is_old)는 빼고(찾을 말을 직접 넣으면 모든 해).
 - 문서 작성은 이미 [📂 양식에서]·양식 칸이 업무 폴더에서 고르게 되어 있어 붙이지 않음('💻 내 PC' 단추는 그대로).
 - 학급 기록(나이스 .xml·.csv)은 업무 폴더 색인이 그 파일을 읽지 않아 뺌.
+- 12-08 배우기(desk/filefeedback.py): 이 올리는 곳에서 전에 고른 파일·비슷한 쪽지에서 맞았던 파일은 앞으로, '관련 없음'이 쌓인 파일은 뒤로.
+- 12-08 "답장 관련 파일 보내는게 많이 미흡": 답장 칸(kind msg)은 그 쪽지의 관련 자료를 맨 위 칸(memo)으로,
+  같은 파일·같은 문서의 여러 판은 한 줄로(desk/filegroup.py).
 - 파일을 새로 열지 않고 색인(folder_files)에 있는 이름·폴더·요약·고친 날만 씀. AI 안 씀.
 """
 
 import time
 from pathlib import Path
 
-from . import fileopened, folderdoc, foldersearch
+from . import filefeedback, filegroup, fileopened, folderdoc, foldersearch
 
 # kind → (찾을 낱말, 학년도 차이: -1 이면 작년 자료를 먼저)
 KINDS = {
@@ -33,6 +36,15 @@ SEARCH_LIMIT = 20
 RECENT_DAYS = 60
 
 
+FEEDBACK_W = 8   # 배우기 점수 1 = 이만큼 (이름 낱말 60 과 견주어 작게)
+
+
+def feedback_terms(kind):
+    """배우기 기록·비교에 쓰는 낱말: 올리는 곳 이름 + 그곳 찾을 낱말."""
+    words, _ = KINDS.get(kind, ((), 0))
+    return [f"upload{kind}", *words] if kind else []
+
+
 def _exts(accept):
     out = set()
     for a in (accept or "").split(","):
@@ -46,8 +58,11 @@ def _norm(s):
     return (s or "").replace(" ", "").lower()
 
 
-def suggest(db, folder, kind="", accept="", q="", this_year=None, now=None):
-    """→ {"indexed": bool, "matched": bool, "words": bool, "files": [{path, name, dir, mtime, year, why[], score}]}"""
+def suggest(db, folder, kind="", accept="", q="", this_year=None, now=None, memo=None):
+    """→ {"indexed": bool, "matched": bool, "words": bool, "files": [{path, name, dir, mtime, year, why[], score, others[]}],
+          "memo": {"files": [...]} (memo 를 줬을 때만)}
+
+    memo: 답장하는 쪽지의 관련 자료(memorelated.related 결과). 받는 확장자만 남겨 맨 위 칸으로, 아래 목록에서는 뺌."""
     if not folder:
         return {"indexed": False, "files": []}
     now = now or time.time()
@@ -62,6 +77,7 @@ def suggest(db, folder, kind="", accept="", q="", this_year=None, now=None):
     if not rows:
         return {"indexed": False, "files": []}
     qn = [_norm(x) for x in (q or "").split() if x.strip()]
+    sc = filefeedback.scores(db, feedback_terms(kind)) if kind else None
     out = []
     for r in rows:
         p = Path(r["path"])
@@ -91,18 +107,35 @@ def suggest(db, folder, kind="", accept="", q="", this_year=None, now=None):
             score += 20; why.append("올해 자료" if offset == 0 else f"{want}학년도 자료")
         elif year == want - 1:
             score += 5
+        fb = filefeedback.boost(sc, r["path"]) if sc else 0.0
+        if fb <= filefeedback.BAD_DROP and not qn:
+            continue
+        if fb >= 1:
+            score += FEEDBACK_W * min(fb, 6); why.insert(0, "전에 고른 파일")
+        elif fb < 0:
+            score += FEEDBACK_W * fb
         opened = r["opened_at"] or 0
         if opened and now - opened < RECENT_DAYS * 86400:
             score += 15; why.append("최근 연 파일")
         out.append({"path": r["path"], "name": name, "dir": str(p.parent).replace("\\", "/") if str(p.parent) != "." else "",
-                    "mtime": r["mtime"], "year": year, "why": why[:2], "score": score, "_hit": hit,
+                    "mtime": r["mtime"], "year": year, "why": why[:2], "score": score, "_hit": hit, "learned": fb >= 1,
                     "_sort": (score, opened, r["mtime"] or 0)})
     out.sort(key=lambda f: f["_sort"], reverse=True)
+    top = None
+    if memo is not None:
+        mf = [f for f in memo.get("files") or [] if not exts or Path(f["path"]).suffix.lower() in exts]
+        top = {"files": mf}
+        out = filegroup.drop_same(db, out, mf)   # 맨 위와 같은 파일(다른 폴더 사본·다른 판 포함)은 아래에서 뺌
     matched = bool(words) and not qn and any(f["_hit"] for f in out)
     if matched:
         # 낱말이 맞는 파일이 있으면 그것만 (올해 자료라는 까닭만으로 엉뚱한 파일을 올리지 않게)
         out = [f for f in out if f["_hit"]]
     for f in out:
         f.pop("_sort"); f.pop("_hit")
+    # 12-08 같은 파일(지문)은 한 줄, 같은 문서의 여러 판은 '최종'·최신 하나 + others (desk/filegroup.py)
+    out = filegroup.collapse(db, out)
     # matched: 이름·폴더가 맞는 추천인지(아니면 최근·올해 파일을 보여 줌 → 화면 제목이 달라짐)
-    return {"indexed": True, "matched": matched, "words": bool(words), "files": out[:SEARCH_LIMIT if qn else LIMIT]}
+    res = {"indexed": True, "matched": matched, "words": bool(words), "files": out[:SEARCH_LIMIT if qn else LIMIT]}
+    if top is not None:
+        res["memo"] = top
+    return res

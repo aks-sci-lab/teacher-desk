@@ -65,7 +65,11 @@ def hosted_path(inner="/"):
     return f"{HOSTED_PREFIX}{VERSION}{inner}"
 
 
-def open_location(token, port, next_path=None):
-    """도우미의 /open 이 되돌려 보낼 주소: 공식 웹 주소의 같은 판 화면 + '#' 뒤에 토큰·포트."""
-    return (OFFICIAL_ORIGIN + hosted_path(next_path) + "#"
-            + urlencode({"desk-token": token, "desk-port": int(port)}))
+def open_location(token, port, next_path=None, home=False):
+    """도우미의 /open 이 되돌려 보낼 주소: 공식 웹 주소의 같은 판 화면 + '#' 뒤에 토큰·포트.
+    home: 업무 데스크가 스스로 연 창(/open?home=1)이라는 표시 — 화면이 이 브라우저에 기억해 두고, 표시가 없는
+    다른 브라우저에서는 교육과정·채점 창(자료가 업무 데스크 창 브라우저에 있음)을 열기 전에 막음 (H4)."""
+    params = {"desk-token": token, "desk-port": int(port)}
+    if home:
+        params["desk-home"] = 1
+    return OFFICIAL_ORIGIN + hosted_path(next_path) + "#" + urlencode(params)

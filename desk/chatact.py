@@ -12,6 +12,7 @@ import re
 from datetime import date, datetime, timedelta
 
 from . import absence, assist, extract
+from .config import folder_on, folder_off_text, tidy_on
 
 # 끝이 '해 줘·넣어 줘·보내 줘' 처럼 시키는 말 (묻는 말은 빼기)
 P_DO = re.compile(r"(?:넣어|추가해|추가|등록해|등록|잡아|적어|기록해|저장해|만들어|써|작성해|작성|보내|전해|전달해|발급해|끊어|"
@@ -52,7 +53,8 @@ VIEWS = [
     ("attendance", "출결", r"출결|출석부|결석계\s*목록|월별\s*통계|조퇴\s*목록"),
     ("classroom", "학급", r"학급|좌석|자리\s*배치|모둠|상담\s*기록"),
     ("search", "검색", r"검색"),
-    ("documents", "문서 작성", r"문서\s*작성|파일\s*정리\s*화면"),
+    ("documents", "문서 작성", r"문서\s*작성"),
+    ("tidy", "정리 도우미", r"파일\s*정리(?:\s*도우미)?|정리\s*도우미"),   # F1: 예전엔 '파일 정리 화면' 이 문서 작성을 열었음
     ("files", "업무 폴더", r"업무\s*폴더|파일\s*탐색기|태그"),   # 업무 폴더 창 메뉴 화면 대신 떠 있는 폴더 창
     ("neis-fill", "나이스 입력", r"나이스\s*입력|나이스"),
     ("settings", "설정", r"설정|환경\s*설정"),
@@ -261,12 +263,14 @@ def plan_fileorg(text):
     return {"kind": "fileorg", "mode": mode, "warn": []}
 
 
-def plan_doc(db, text):
+def plan_doc(db, text, config=None):
     if not P_DOC.search(text) or not P_DOC_DO.search(text):
         return None
     task = _squash(P_DOC_DO.sub("", text))
     task = _squash(re.sub(r"^(?:업무\s*폴더\s*(?:보고|참고해서|참고해)\s*)", "", task))
     files = []
+    if config is not None and not folder_on(config):   # F4 업무 폴더 쓰기 끔: 색인에서 찾지 않음
+        return {"kind": "doc", "task": task[:300], "files": [], "warn": [folder_off_text(config) + "."]}
     try:
         from . import folderdoc
         folderdoc.ensure_schema(db)
@@ -305,11 +309,21 @@ def plan(db, config, text, today=None, item=None):
         return None   # '쪽지 김철수 내용'·'7번 조퇴 1시 30분' 같은 텔레그램 모양은 끝말 없이도
     for fn in (lambda: plan_absence(db, text, today, config), lambda: plan_pass(db, text, today),
                lambda: plan_cool(text, item), lambda: plan_fileorg(text), lambda: plan_todo(text, today),
-               lambda: plan_event(text, today), lambda: plan_doc(db, text)):
+               lambda: plan_event(text, today), lambda: plan_doc(db, text, config)):
         p = fn()
         if p:
-            return p
+            return _tidy_gate(p, config)
     return None
+
+
+TIDY_OFF = "자료 정리가 꺼져 있습니다. ⚙ 설정 → 📂 업무 폴더에서 켠 뒤 다시 말해 주세요."
+
+
+def _tidy_gate(p, config):
+    """F4: 자료 정리를 끈 PC 에서는 파일 정리 카드에 알림을 붙임 (화면은 [실행]을 막음)."""
+    if p.get("kind") == "fileorg" and config is not None and not tidy_on(config):
+        p = {**p, "warn": [*p.get("warn", []), TIDY_OFF if folder_on(config) else folder_off_text(config) + "."], "off": True}
+    return p
 
 
 # ---------------------------------------------------------------- 바로 답하는 읽기 명령 (텔레그램과 같은 글)

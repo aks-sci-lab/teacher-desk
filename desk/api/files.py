@@ -57,6 +57,7 @@ def fileorg_moved(db, config, root, pairs):
     full = [(Path(root) / a, Path(root) / b) for a, b in pairs]
     folderdoc.move_paths(db, config["folderdoc_folder"], full)
     _attach_moved(db, root, full)
+    _items_moved(db, full)
     for key in ("edufine_folder", "coolmessenger_folder"):
         if not config[key]:
             continue
@@ -96,8 +97,29 @@ def _attach_moved(db, root, full):
             cat = "" if cat == "받은 파일" else cat
         except (ValueError, OSError):
             cat = ""
-        for i in ids:
-            db.execute("UPDATE attach_files SET path = ?, category = ? WHERE id = ?", (str(b), cat, i))
+        for i in ids:   # F1: '정리 기다림' 이던 첨부를 승인해 옮기면 'AI(승인)'
+            db.execute("UPDATE attach_files SET path = ?, category = ?, "
+                       "how = CASE WHEN how = ? THEN 'AI(승인)' ELSE how END WHERE id = ?",
+                       (str(b), cat, attachfile.PENDING, i))
+
+
+def _items_moved(db, full):
+    """F1: 에듀파인 공문 본문 파일 자리(items.file_path)도 따라감 (승인해 옮긴 공문을 수신함에서 열 수 있게)."""
+    rows = db.query("SELECT id, file_path FROM items WHERE file_path IS NOT NULL AND file_path != ''")
+    if not rows:
+        return
+
+    def key(p):
+        try:
+            return str(Path(p).resolve()).lower()
+        except OSError:
+            return str(p).lower()
+    by_path = {}
+    for r in rows:
+        by_path.setdefault(key(r["file_path"]), []).append(r["id"])
+    for a, b in full:
+        for i in by_path.get(key(a), []):
+            db.execute("UPDATE items SET file_path = ? WHERE id = ?", (str(b), i))
 
 
 def _plan_view(plan):
@@ -166,6 +188,8 @@ def post_fileorg_undo(app, q, body):
 @api("GET", "/api/folderdoc/search")
 def get_folderdoc_search(app, q, body):
     task = text_field(q.get("q"), "작업 내용", 300)
+    if not folder_on(app.config):   # F4 업무 폴더 쓰기 끔: 색인은 남아 있어도 찾기(Ctrl+K)에 파일을 보이지 않음
+        return {"files": [], "category": "", "form_suggest": None}
     return folderdoc.search(app.db, task, limit=10, detail=True)   # 0.6.35 분류·서식 후보도
 
 
@@ -531,7 +555,7 @@ def get_tidy(app, q, body):
         except OSError:
             pass
     return {"folder": root, "summary": tidy.summary(app.db, app.fileorg, fresh=bool(q.get("fresh"))),
-            "auto": {"on": bool(app.config["fileorg_auto"]), "dirs": app.auto_tidy.dirs(), "all_dirs": dirs[:300],
+            "auto": {"on": tidy_on(app.config), "dirs": app.auto_tidy.dirs(), "all_dirs": dirs[:300],
                      "recent": app.auto_tidy.recent(), "options": _tidy_options(app), "pending": app.auto_tidy.pending(),
                      "ask": app.auto_tidy.ask_first()},
             "history": app.fileorg.history(), "ai_enabled": bool(app.config["ai_enabled"]),
@@ -598,8 +622,8 @@ def post_tidy_apply(app, q, body):
 def post_tidy_auto(app, q, body):
     """자동 정리 켜기·끄기와 넣을 하위 폴더."""
     from .. import tidy
-    if "on" in body:
-        app.config.update({"fileorg_auto": bool(body["on"])})
+    if "on" in body:   # F4: 정리 도우미의 켜기도 ⚙ 설정 › 📂 업무 폴더의 '자료 정리' 하나를 켜고 끔
+        app.config.update({"tidy_use": bool(body["on"])})
         app.auto_tidy.sync()   # 켤 때 그때 있던 파일을 바로 적어 둠, 끄면 지움
     if "ask" in body:
         app.auto_tidy.set_ask_first(bool(body["ask"]))
@@ -610,7 +634,7 @@ def post_tidy_auto(app, q, body):
             app.auto_tidy.set_dirs(body["dirs"])
         except fileorg.OrgError as e:
             raise ApiError(400, str(e))
-    return {"on": bool(app.config["fileorg_auto"]), "dirs": app.auto_tidy.dirs(), "ask": app.auto_tidy.ask_first()}
+    return {"on": tidy_on(app.config), "dirs": app.auto_tidy.dirs(), "ask": app.auto_tidy.ask_first()}
 
 
 @api("POST", "/api/tidy/auto/undo")

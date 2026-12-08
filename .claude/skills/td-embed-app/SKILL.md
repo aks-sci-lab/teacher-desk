@@ -1,11 +1,13 @@
 ---
 name: td-embed-app
-description: 다른 저장소의 웹앱을 teacher-desk 안에 넣거나(iframe), 넣는 계획을 세우거나, 넣은 앱을 바깥 저장소와 끊을 때. "○○ 앱을 데스크 안에 통합", "/exam/" 같은 말을 들었을 때. (교육과정 앱 자체를 고칠 때는 td-curriculum)
+description: 다른 저장소의 웹앱을 teacher-desk 안에 새로 들여오거나(iframe), 들여오는 계획을 세울 때. "○○ 앱을 데스크 안에 통합" 같은 말을 들었을 때. 이미 들여온 채점 앱(web/exam)·교육과정 앱(web/curriculum, 스킬 td-curriculum)은 2026-12-08 부터 데스크에서 직접 고치므로 이 스킬 대상이 아님.
 ---
 
 # 다른 웹앱을 데스크 안에 넣기 (점검·계획·동기화)
 
-앞선 예: 교육과정(0.6.79 에 `tools/sync_curriculum.py` 로 들여왔다가 2026-12-08 바깥 저장소와 끊고 데스크가 원본 — 지금은 스킬 `td-curriculum`, `web/js/views/curriculum.js` iframe), 수행평가 채점 앱 계획(`docs/REVAMP.md` 부록 H, EX0~EX5).
+앞선 예: 교육과정(0.6.79 에 `tools/sync_curriculum.py` 로 들여왔다가 2026-12-08 끊음 — 지금은 스킬 `td-curriculum`), 수행평가 채점 앱(0.6.124, `docs/REVAMP.md` 부록 H).
+
+**들여온 뒤 원본과 끊기(2026-12-08 채점 앱 예)**: 선생님이 "여기서 독립적으로" 라고 하면 동기화 도구·`version.json`·지문 시험을 지우고, 판 표시는 데스크 판으로, 원본 저장소에서 아직 안 들어온 PR 은 patch 로 붙여 넣는다(`git diff origin/main...<갈래> -- app/index.html` 의 경로만 바꿔 `patch -p1`). 원본 저장소 PR 닫기·보관은 선생님께 따로 여쭙고 하지 않는다. 그 뒤 web/exam 고치는 법은 평가 앱 옮기기 계획(M1 에서 만들 td-exam-app 스킬).
 
 ## 1. 먼저 읽을 것 (그 앱 저장소는 읽기 전용으로)
 아래 항목을 표로 만든다. 빠지면 나중에 깨진다.

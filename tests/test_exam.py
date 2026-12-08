@@ -1,62 +1,29 @@
-"""0.6.124 수행평가 채점 앱(EvalAI) 내장: 가져오기 도구 · 두 번째 문(포트+1) · 데스크 문의 막기."""
+"""0.6.124 수행평가 채점 앱 내장: 데스크 사본 · 두 번째 문(포트+1) · 데스크 문의 막기."""
 
-import hashlib
 import http.client
-import json
-import tempfile
 import threading
 import unittest
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 
 from desk import examgate
-from tools import sync_exam
 
-FAKE = ('<!doctype html><html><head><meta charset="utf-8"><meta name="evalai-ver" content="9.1">\n'
-        '<meta http-equiv="Content-Security-Policy" content="default-src \'self\'; connect-src https://api.anthropic.com">\n'
-        '<title>가짜 채점 앱</title></head><body>채점</body></html>')
+class ShippedCopyTests(unittest.TestCase):
+    """2026-12-08: 채점 앱은 데스크에서 직접 고침(가져오기 도구·판 지문 없음)."""
 
+    def test_no_app_csp_and_name_mask_check(self):
+        body = (Path(__file__).resolve().parents[1] / "web" / "exam" / "index.html").read_text(encoding="utf-8")
+        self.assertNotIn('http-equiv="Content-Security-Policy"', body)   # 보안 규칙은 두 번째 문(examgate)이 보냄
+        self.assertNotIn("api.anthropic.com", body.split("</head>")[0])
+        # 활동지 양식 저장 전 '가린 모습' 확인(예전 exam_manage #38)
+        self.assertIn("가린 모습 보기", body)
+        self.assertIn("if(E.masks.length&&!E.ok){E.pv=1;E.ask=1;", body)
+        self.assertIn("✓ 이름이 안 보여요 · 저장", body)
 
-def fake_repo(root, html=FAKE, ver="9.1", sha=None):
-    app = Path(root) / "app"
-    app.mkdir(parents=True)
-    (app / "index.html").write_text(html, encoding="utf-8", newline="\n")
-    digest = sha or hashlib.sha256(html.encode("utf-8")).hexdigest()
-    (app / "version.json").write_text(json.dumps({"app": ver, "sha256": digest}), encoding="utf-8")
-    return Path(root)
-
-
-class SyncTests(unittest.TestCase):
-    def test_copies_and_removes_app_csp(self):
-        with tempfile.TemporaryDirectory() as t:
-            src, dest = fake_repo(Path(t) / "src"), Path(t) / "out"
-            info = sync_exam.sync(src, dest)
-            out = (dest / "index.html").read_text(encoding="utf-8")
-            self.assertNotIn("Content-Security-Policy", out)
-            self.assertNotIn("api.anthropic.com", out)
-            self.assertIn("가짜 채점 앱", out)
-            self.assertEqual(info["evalai"], "9.1")
-            self.assertEqual(json.loads((dest / "version.json").read_text(encoding="utf-8"))["evalai"], "9.1")
-
-    def test_stops_when_fingerprint_differs(self):
-        with tempfile.TemporaryDirectory() as t:
-            src = fake_repo(Path(t) / "src", sha="0" * 64)
-            with self.assertRaises(sync_exam.SyncError):
-                sync_exam.sync(src, Path(t) / "out")
-            self.assertFalse((Path(t) / "out").exists())
-
-    def test_stops_when_patch_place_missing(self):
-        html = FAKE.replace('<meta http-equiv="Content-Security-Policy"', '<meta name="x"')
-        with tempfile.TemporaryDirectory() as t:
-            with self.assertRaises(sync_exam.SyncError):
-                sync_exam.sync(fake_repo(Path(t) / "src", html=html), Path(t) / "out")
-
-    def test_shipped_copy_matches_its_version_file(self):
-        root = Path(__file__).resolve().parents[1] / "web" / "exam"
-        body = (root / "index.html").read_bytes()
-        info = json.loads((root / "version.json").read_text(encoding="utf-8"))
-        self.assertEqual(hashlib.sha256(body).hexdigest(), info["sha256"])
-        self.assertNotIn(b'http-equiv="Content-Security-Policy"', body)
+    def test_old_sync_files_gone(self):
+        root = Path(__file__).resolve().parents[1]
+        self.assertFalse((root / "tools" / "sync_exam.py").exists())
+        self.assertFalse((root / "web" / "exam" / "version.json").exists())
 
 
 class GateTests(unittest.TestCase):
@@ -114,7 +81,7 @@ class GateTests(unittest.TestCase):
 
 
 class DeskDoorTests(unittest.TestCase):
-    """데스크 문(같은 주소)으로는 채점 화면을 주지 않음 — version.json 만."""
+    """데스크 문(같은 주소)으로는 /exam/ 을 하나도 주지 않음."""
 
     def test_main_server_blocks_exam_page(self):
         from tests.test_server import ServerTests
@@ -123,8 +90,6 @@ class DeskDoorTests(unittest.TestCase):
             t = ServerTests("test_state_hides_secrets")
             self.assertEqual(t.req("GET", "/exam/index.html", token=False)[0], 404)
             self.assertEqual(t.req("GET", "/exam/", token=False)[0], 404)
-            status, data = t.req("GET", "/exam/version.json", token=False)
-            self.assertEqual(status, 200)
-            self.assertIn("evalai", data)
+            self.assertEqual(t.req("GET", "/exam/version.json", token=False)[0], 404)
         finally:
             ServerTests.tearDownClass()

@@ -142,3 +142,5 @@ body.has-dw-strip .msgr { height: calc(100vh - 136px); }
     .dws-picks .btn.small { padding: 0 8px; }
     #drop-bar { flex-direction: column; bottom: 70px; }
 }
+/* 올릴 파일 추천에서 원본 미리 보기 중 (uploadpick.js): 쪽지 창(41)·가운데 팝업(60) 위로, 추천 작은 창(3200)보다는 아래 */
+#dw-layer.dw-front { z-index: 3100; }

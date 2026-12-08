@@ -12,9 +12,8 @@ import { openCalendar } from './calendar.js';
 import { openDocuments } from './documents.js';
 import { openFolderWin } from './files.js';
 import { openDocument } from './fileview.js';
-import { openFolderOnce } from './files-preview.js';
-import { openDock, attachDeskFile } from '../aidock.js';
-import { sendToPopup } from '../sendto.js';
+import { openDock } from '../aidock.js';
+import { fileRow } from './search-filerow.js';   // 업무 폴더 파일 한 줄 (이름 우선, 단추는 올릴 때)
 
 let query = '';
 let kind = 'all';
@@ -189,45 +188,7 @@ function buildSearchPanel({ onNavigate = null, popup = false } = {}) {
             want('files') && files.length > 0 && group('업무 폴더 파일', files.length,
                 el('ul.list.sr-list', files.map(f => {
                     const { name, dir } = splitPath(f.path);
-                    const sum = (f.summary || f.snippet || '').trim();
-                    const isHwp = /\.hwpx?$/i.test(f.path);
-                    return el('li.sr-row.sr-file-row', { title: f.path, onclick: nav(() => openSearchFile(f)) },
-                        el('div.sr-row-top',
-                            el('span.ttl', hl(name, words)),
-                            dir && el('button.fl-dir', {
-                                type: 'button',
-                                title: `클릭하면 윈도우 탐색기에서 '${dir}' 폴더 열기`,
-                                onclick: guarded(async e => {
-                                    e.stopPropagation();
-                                    await openFolderOnce(dir);
-                                }),
-                            }, `📁 ${dir.replace(/\//g, ' › ')}`),
-                            el('div.sr-row-acts',
-                                el('button.btn.small.primary', {
-                                    type: 'button',
-                                    onclick: e => { e.stopPropagation(); nav(() => openSearchFile(f))(); },
-                                }, isHwp ? '편집기' : '열기'),
-                                // 0.6.181 선생님 "좀 더 간소화시켜": 찾은 파일을 바로 쪽지에 붙이거나 AI 채팅에
-                                el('button.btn.small', {
-                                    type: 'button',
-                                    title: '이 파일을 붙여 💬 메신저 새 쪽지 쓰기',
-                                    onclick: e => { e.stopPropagation(); sendToPopup(e.currentTarget, [{ path: f.path, name }]); },
-                                }, '✉ 쪽지로'),
-                                el('button.btn.small', {
-                                    type: 'button',
-                                    title: '오른쪽 AI 채팅창에 첨부',
-                                    onclick: e => { e.stopPropagation(); attachDeskFile({ path: f.path, name }); },
-                                }, '📎 AI'),
-                                el('button.btn.small', {
-                                    type: 'button',
-                                    title: '파일 경로를 클립보드에 복사',
-                                    onclick: guarded(async e => {
-                                        e.stopPropagation();
-                                        await navigator.clipboard.writeText(f.path);
-                                        toast('파일 경로를 복사했습니다');
-                                    }),
-                                }, '경로 복사'))),
-                        sum && el('div.sr-row-sum', hl(sum, words)));
+                    return fileRow(f, { name, dir, words, hl, open: nav(() => openSearchFile(f)) });
                 })),
                 el('div.sr-group-links',
                     el('button.fx-link.small', { type: 'button', onclick: nav(() => openFolderWin()) }, '📂 업무 폴더 ›'),
@@ -316,6 +277,14 @@ export function focusQuickSearch() {
     if (!inp) return openSearch();
     inp.focus();
     if (inp.value) inp.select();
+}
+
+// 브리핑 [전체 보기]·상태줄: 지난 쪽지·공문은 찾기의 '받은 자료'로 (수신함 화면 대신, 12-08)
+export function searchItems() {
+    kind = 'items';
+    for (const b of document.querySelectorAll('.sr-kinds .chip')) b.classList.toggle('on', b.dataset.k === 'items');
+    focusQuickSearch();
+    toast('찾을 낱말을 쓰면 지난 쪽지·공문(받은 자료)에서 찾아요', 'info', 4000);
 }
 
 export function initQuickSearch() {

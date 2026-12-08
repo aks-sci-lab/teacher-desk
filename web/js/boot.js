@@ -99,6 +99,7 @@ async function connect() {
         const want = hi.info?.version;
         if (link.BUILD && want && want !== link.BUILD) return matchVersion(want);   // 화면 판 ≠ 도우미 판 (토큰 받기 전에 먼저)
         if (!link.hasToken()) { if (!link.repair()) showPairFail(); return; }   // 토큰 받으러 도우미의 /open 으로 갔다 옴
+        await takeHandOff();
         await import('./main.js');
         return;
     }
@@ -113,5 +114,38 @@ async function start() {
     return connect();
 }
 
-if (!link.IS_WEB) await import('./main.js');
-else await start();
+// 웹 게시 H4: 처음 웹 화면으로 옮길 때 PC 화면의 브라우저 저장값 중 데스크 화면 것(칸 크기·보기 방식 등)만 도우미에 맡기고 웹 화면으로 감.
+// (주소가 바뀌면 브라우저 저장소가 따로라서. 도우미 메모리에만 10분, 이 PC 밖으로 안 나감)
+async function handOffToWeb() {
+    const items = {};
+    try {
+        for (let i = 0; i < localStorage.length; i++) {
+            const k = localStorage.key(i);
+            if (link.isHandOffKey(k)) items[k] = localStorage.getItem(k);   // 데스크 화면 값만 (교육과정 앱 등은 뺌)
+        }
+        await fetch('/api/ui/handoff', {
+            method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Desk-Token': link.TOKEN },
+            body: JSON.stringify({ items }),
+        });
+    } catch { /* 못 넘겨도 웹 화면은 열림 (칸 크기만 처음부터) */ }
+    location.replace('/open?home=1');   // 업무 데스크가 연 창 (교육과정·채점 자료가 있는 브라우저)
+}
+
+// 웹 화면: 도우미가 맡아 둔 저장값이 있으면 아직 없는 것만 채움 (한 번만)
+async function takeHandOff() {
+    try {
+        const r = await fetch(`${link.BASE}/api/ui/handoff`, { headers: { 'X-Desk-Token': link.TOKEN }, cache: 'no-store' });
+        if (!r.ok) return;
+        const { items } = await r.json();
+        for (const [k, v] of Object.entries(items || {})) {
+            if (link.isHandOffKey(k) && typeof v === 'string' && localStorage.getItem(k) === null) localStorage.setItem(k, v);
+        }
+    } catch { /* 없으면 그냥 시작 */ }
+}
+
+if (!link.IS_WEB) {
+    if (new URLSearchParams(location.search).has('to-web')) await handOffToWeb();
+    else await import('./main.js');
+} else {
+    await start();
+}

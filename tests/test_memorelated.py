@@ -60,8 +60,17 @@ class RelatedTests(unittest.TestCase):
         self.assertNotIn("회의록 모음.hwpx", names)                 # 본문에만 우연히 겹침
         f = r["files"][0]
         self.assertIn("이름에", f["why"])
-        self.assertIn("올해 자료", f["why"])
+        self.assertIn("2026학년도", f["why"])   # 12-08 쪽지가 2027 을 찾으면 2026 을 '올해 자료'라 하지 않음
         self.assertTrue(f["dir"].startswith("2026학년도/"))
+
+    def test_this_year_only_like_assistant(self):
+        index(self.db, [("2025학년도/교육과정/2026 편제표 행성우주과학 최종.xlsx", NOW - 300 * DAY, "2025학년도 편제표 행성우주과학", "")])
+        last = "2026 편제표 행성우주과학 최종.xlsx"
+        self.assertNotIn(last, [f["name"] for f in self.ask()["files"]])          # 올해 학년도만
+        r = self.ask(body=MEMO_BODY.replace("의견 부탁드립니다", "작년 편제표도 같이 보고 의견 부탁드립니다"))
+        self.assertIn(last, [f["name"] for f in memorelated.related(
+            self.db, "/w", MEMO_TITLE, "작년 편제표 행성우주과학 참고", this_year=2026, limit=5)["files"]])
+        self.assertIsInstance(r["files"], list)
 
     def test_nothing_fits_gives_empty(self):
         r = self.ask(title="내일 회의 안내", body="선생님 내일 3시 회의 참석 부탁드립니다.\n(보낸 사람: 이하늘)")
@@ -107,6 +116,15 @@ class RelatedApiTests(ApiBase):
         self.assertEqual(self.req("POST", "/api/messenger/related", {"item_id": self.mail})[0], 400)
         self.assertEqual(self.req("POST", "/api/messenger/related", {"item_id": 99999})[0], 404)
         self.assertEqual(self.req("POST", "/api/messenger/related", {"item_id": "1"})[0], 400)
+
+
+class SizedComposerCssTests(unittest.TestCase):
+    """선생님 2026-12-08 "키워도 입력 창이 내려가진 않아": 쪽지 창 높이를 정하면 쓰기·답장 칸이 남는 높이를 채움."""
+
+    def test_sized_popup_grows_composer(self):
+        css = (Path(__file__).resolve().parent.parent / "web" / "css" / "messenger.css").read_text(encoding="utf-8")
+        self.assertRegex(css, r"#mpop\.sized \.mc, #mpop\.sized \.mc\.tall \{[^}]*flex: 1 1 auto")
+        self.assertRegex(css, r"#mpop\.sized \.mc \.mc-body, #mpop\.sized \.mc\.tall \.mc-body \{[^}]*flex: 1 1 auto")
 
 
 if __name__ == "__main__":

@@ -16,6 +16,7 @@ import { openShareExport, openShareImport } from './share.js';
 import { cloudBox, cloudLine } from './cloud.js';
 import { evalCloudBox, evalCloudLine } from './evalcloud.js';
 import { mydataBoxes, mydataLine } from './mydata.js';
+import { folderGroup } from './settings-folder.js';   // 📂 업무 폴더 칸 (파일 정리 F4)
 import {
     item, textField, pathField, checkField, selectField, secretField, autoSave, saveStateBox,
     coolConnect, folderCheck, telegramStatus, refreshTelegramBoxes, aiCheck, aiWindowLine, localModelField, TELEGRAM_STEPS, modelPicker,
@@ -465,7 +466,8 @@ function aiWork(pane) {
                 el('p.small', el('a', { href: API_LINKS[p], target: '_blank', rel: 'noopener noreferrer' }, 'API 키 받는 곳 열기')),
                 modelBox(p),
                 el('p.small.muted', '보낸 만큼 요금이 나옵니다(구독과 별개). ', p === 'gemini'
-                    ? el('b.set-bad', '무료 키는 보낸 글을 Google 이 학습에 쓸 수 있으니 결제 등록한 키를 권합니다.') : ''));
+                    ? el('b.set-bad', '무료 키는 보낸 글을 Google 이 학습에 쓸 수 있으니 결제 등록한 키를 권합니다.') : ''),
+                cacheLine());
         }
     };
     markAll();
@@ -479,6 +481,19 @@ function aiWork(pane) {
     });
     return item('사용할 AI 업무자료 보낼 곳 CLI API 키 OpenAI Claude Gemini 호환 OpenRouter 모델',
         el('div.ai-tiles.two', radios), area);
+}
+
+// 2026-12-08 프롬프트 캐시 진단: API 키로 쓸 때만, 최근 7일 요청의 캐시 적중 비율 한 줄 (요청이 없으면 안 보임)
+function cacheLine() {
+    const line = el('p.small.muted.ai-cache');
+    line.hidden = true;
+    api.get('/api/ai/cache').then(r => {
+        if (!r.calls) return;
+        line.hidden = false;
+        clear(line, `최근 캐시 적중 ${r.hit_pct}% (요청 ${r.calls}번)`,
+            r.reason ? ` · 자주 어긋난 까닭: ${r.reason}` : '');
+    }).catch(() => {});
+    return line;
 }
 
 // 0.6.98: 처음엔 묻지 않음. 고급 — 로컬 AI 를 펼치거나 [다시 확인]을 누를 때 (LM Studio 를 쓰는 설정이면 바로)
@@ -634,7 +649,7 @@ const MENU_DESC = {
     timetable: '내 시간표·수업 교체·공동 빈 시간',
     classroom: '우리 반 자리·제출물·상담 기록',
     attendance: '조퇴·외출증, 결석계, 월간 출석부',
-    files: '업무 폴더 검색·미리 보기·정리 도우미',
+    files: '업무 폴더 검색·미리 보기·정리 도우미 (⚙ 설정 › 📂 업무 폴더에서 켜고 끔)',
     documents: '한글 편집기·만든 문서 보관함',
     curriculum: '교육과정 편제표·수강신청·반편성',
     neisfill: '나이스 화면 구조 진단·입력 칸 채우기',
@@ -716,7 +731,7 @@ function menuEditorPanel() {
 // 설정 묶음: 왼쪽 목록에 이름·지금 상태, 오른쪽에 내용
 const GROUPS = [
     {
-        id: 'general', icon: '🏫', title: '일반', desc: '학교·학급·담임 이름, 창 열기 방식, 학교 공통 설정',
+        id: 'general', icon: '🏫', title: '일반', desc: '학교·학급·담임 이름, 창 열기 방식(전용 창·웹 화면), 학교 공통 설정',
         status: s => (s.school_name ? `${s.school_name}${s.grade && s.class_no ? ` ${s.grade}-${s.class_no}` : ''}` : '학교 정보 없음'),
         build: () => [
             el('div.grid2',
@@ -726,6 +741,8 @@ const GROUPS = [
                 textField('class_no', '반', '숫자만 (예: 3)', { placeholder: '예: 3', inputmode: 'numeric' })),
             checkField('app_window', '전용 창으로 열기 (권장)',
                 '주소창 없는 전용 창(크롬, 없으면 엣지)으로 엽니다. 끄면 기본 브라우저의 새 탭. 다음에 켤 때부터 적용.'),
+            checkField('ui_web', '화면을 웹에서 받기 (권장)',
+                '화면만 웹 주소에서 받고, 학생 기록·파일은 지금처럼 이 PC 에만 둡니다. 인터넷이 안 되거나 웹에 맞는 화면이 없으면 저절로 이 PC 화면으로 엽니다. 다음에 켤 때부터 적용.'),
             // 학교 공통 설정 파일 (0.5.92): 같은 학교 선생님께 나눠 줄 때
             item('학교 공통 설정 내보내기 불러오기 다른 선생님 나눠 주기 파일 시간표 학사일정 교시',
                 el('div.field', el('span', '학교 공통 설정 (다른 선생님께 나눠 주기)'),
@@ -769,6 +786,7 @@ const GROUPS = [
                 item('PDF 읽기 pypdf', el('p.small.muted', `PDF 읽기: ${st.pdf_ready ? '준비됨' : '꺼짐 — 명령 프롬프트에서  pip install pypdf  실행 후 다시 시작'}`))),
         ],
     },
+    folderGroup,
     {
         id: 'schedule', icon: '📅', title: '일정·시간표', desc: '시간표 엑셀, 학사일정(파일·나이스), 내 구글 캘린더와 공유',
         status: s => [s.neis_school?.name ? `나이스: ${s.neis_school.name}` : (s.neis_key_set ? '나이스 인증키 있음' : '파일로 불러오기'),
@@ -814,6 +832,8 @@ const GROUPS = [
             selectField('telegram_detail', '수집 알림에 담을 내용',
                 [['counts', '개수만 (가장 안전)'], ['titles', '제목까지 (기본)'], ['summary', '요약까지']],
                 '새 자료가 들어왔을 때 저절로 보내는 알림. 공문 내용이 텔레그램 서버를 거치는 것이 걱정되면 "개수만".', 'titles'),
+            checkField('telegram_remind', '다가오는 일정·할 일을 텔레그램으로 알리기',
+                '시각이 정해진 일정·마감·할 일은 30분 전에, 날짜만 있는 일은 그날 아침 7시 30분에 한 번 묶어서 보냅니다. 같은 일은 두 번 보내지 않고, 끝낸(체크한) 일은 보내지 않습니다. 텔레그램에서 \'알림\' 을 보내도 켜고 끌 수 있습니다.'),
             checkField('telegram_photos', '쿨메신저 쪽지에 사진이 있으면 텔레그램으로도 보내기',
                 '새 쪽지의 사진(쪽지 안 그림·인터넷 주소 사진 포함)을 한 번에 10장까지 보냅니다. 사진 속 내용은 가릴 수 없으니 학생 정보가 든 사진이 걱정되면 끄세요.'),
             checkField('telegram_cool_photo_fetch', '그림 첨부를 쿨메신저로 자동으로 받아 보내기 (쪽지가 \'읽음\'으로 바뀜)',
@@ -826,14 +846,6 @@ const GROUPS = [
                 '폰의 백업 앱이 내보낸 통화·문자 파일(calls.xml·sms.xml·CSV)을 봇에게 보내면 학부모 번호와 맞는 것만 상담 초안으로 만들어 PC 의 상담 화면에 쌓아 둡니다(14일 뒤 지움, PC 에서 확인해야 저장). 연결된 선생님 채팅에서 온 파일만 받고, 처리한 뒤 봇이 그 파일 메시지를 지웁니다. 답장은 건수만. 단, 보낸 파일은 텔레그램 서버를 거치며 그쪽 보관은 막을 수 없습니다.'),
             checkField('telegram_docwrite', '텔레그램에서 문서 작성 쓰기 (/문서)',
                 '"/문서 2학기 과학과 협의회 회의록" 처럼 보내면 관련 파일 후보를 보여 주고, 업무자료 AI 로 만든 문서(새 한글 문서 또는 보낸 서식에 채운 파일)를 텔레그램으로 돌려보냅니다. 문서 작성 중에 보낸 파일·사진·글("참고 내용")도 참고자료로 함께 씁니다 (이 PC 메모리에만, 사진 속 글은 설정한 AI 가 읽음). 달라고 할 때만 보내며, 만든 문서에 학생 이름이 들어 있으면 보내지 않고 PC 에서 받으라고 안내합니다. 보낸 서식·참고자료·만든 문서는 텔레그램 서버를 거칩니다.'),
-            checkField('cool_attach_sort', '쿨메신저 첨부를 받으면 업무 폴더에 분류해 두기',
-                '업무 데스크가 받은 첨부(텔레그램 \'첨부 n\'·그림 자동 받기)와 쿨메신저에서 직접 저장한 첨부를 문서 작성의 업무 폴더/학년도/분류 폴더로 옮깁니다. 분류는 파일 정리의 폴더 목록(양식·담임·평가 …)을 쓰고, 낱말로 모르면 AI 에 파일 이름과 쪽지 제목만 보냅니다. 수신함 쪽지 화면과 텔레그램에 옮긴 곳을 보여 줍니다. 켠 뒤 받은 파일만 옮깁니다.'),
-            checkField('edufine_sort', '에듀파인에서 PC 저장한 공문을 수신함에 넣고 업무 폴더에 분류해 두기',
-                '에듀파인 공문 창의 [PC 저장]에서 업무 폴더 안 \'에듀파인 받은 공문\' 폴더를 고르면(업무 데스크가 미리 만들어 둠), 1분 안에 본문은 수신함 공문으로 넣고 본문·붙임 파일은 업무 폴더/학년도/분류 폴더로 옮깁니다. 분류는 위 쿨메신저 첨부와 같은 폴더 목록을 쓰고, 수신함 공문 화면에 옮긴 곳을 보여 줍니다.'),
-            checkField('fileorg_auto', '업무 폴더에 새로 생긴 파일을 자동으로 정리하기',
-                '업무 폴더 맨 위에 새로 저장하거나 끌어다 놓은 파일을 1분 안에 학년도/분류 폴더로 옮깁니다 (같은 문서의 다른 판이 있는 폴더 → 같은 쪽지·공문 번호 → 폴더 목록 낱말 → AI 에 파일 이름만 순서, 모르면 \'받은 파일\'). 하위 폴더에 직접 넣은 파일은 건드리지 않고, 자동 정리할 하위 폴더는 파일 탐색기 → 🧹 정리 도우미에서 고릅니다. 켠 뒤 생긴 파일만, 한 파일씩 되돌릴 수 있습니다.'),
-            checkField('fileorg_weekly', '매주 금요일 방과 후 업무 폴더 정리 미리보기 보내기',
-                '금요일 16:40 뒤 한 번, 업무 폴더의 흩어진 파일을 AI 가 정한 폴더 목록 안에서 나눠 본 미리보기만 보냅니다. 파일은 [옮기기]를 눌러야 옮기며 월요일까지 누를 수 있습니다. 폴더 목록은 문서 작성 → 파일 정리에서 고칩니다.'),
             checkField('telegram_cool_send', '텔레그램에서 쿨메신저 쪽지·답장 보내기',
                 '"쪽지 이름 내용"·"답장 3 내용" 처럼 보내면 받는 사람·제목·내용을 보여 주고, [보내기]를 누르면 이 PC 의 쿨메신저 창을 대신 눌러 보냅니다. 쿨메신저가 켜져 있어야 하고, 보내는 동안 쿨메신저 창이 잠깐 앞으로 나옵니다. PC 화면이 잠겨 있으면 대기해 두었다가 잠금이 풀린 뒤(잠깐 마우스·키보드를 쉴 때) 보내며, 그날 안에 풀리지 않으면 버립니다.'),
             checkField('telegram_mask_names', '텔레그램에서 학생 이름 가리기',
@@ -961,7 +973,7 @@ function navStatus(g) {
 }
 
 // 설정 묶음 아이콘 (이모지 대신 선 아이콘, 0.6.0)
-const SET_ICON = { general: 'school', collect: 'inbox', schedule: 'calendar', attendance: 'attendance', telegram: 'send',
+const SET_ICON = { general: 'school', collect: 'inbox', folder: 'files', schedule: 'calendar', attendance: 'attendance', telegram: 'send',
     ai: 'spark', capture: 'globe', cloud: 'cloud', update: 'wrench' };
 
 function renderSettings(pane) {

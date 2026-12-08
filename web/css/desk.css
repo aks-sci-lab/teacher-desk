@@ -1294,6 +1294,11 @@ ul.todo-list { list-style: none; margin: 0 0 6px; padding: 0; }
 .set-steps { margin: 0 0 12px; padding-left: 1.3em; }
 .set-menus { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 0 12px; margin-bottom: 10px; }
 .set-adv { border-top: 1px dashed var(--line-strong); margin: 8px 0 10px; padding-top: 8px; }
+/* ⚙ 설정 › 📂 업무 폴더 큰 스위치 둘 (파일 정리 F4) */
+.set-fold-card { border: 1px solid var(--line); border-radius: var(--r-lg); padding: 10px 12px 4px; margin-bottom: 10px; background: var(--surface); }
+.set-fold-card > .set-item:first-child label.check > span:not(.hint) { font-weight: 700; }
+.set-fold-card.set-off > .set-item { opacity: .55; }
+.set-fold-note { margin: 0 0 8px; color: var(--muted); }
 .set-adv > summary { cursor: pointer; color: var(--muted); font-weight: 600; padding: 4px 0; }
 .set-adv[open] > summary { margin-bottom: 10px; }
 .searching .set-sec { padding-bottom: 6px; }
@@ -1680,6 +1685,15 @@ details.tt-periods > summary { cursor: pointer; } details.tt-periods[open] > sum
 .sr-row-meta { display: flex; align-items: center; gap: 6px; min-width: 0; font-size: var(--t-sm); color: var(--muted); }
 .sr-row-sum { font-size: var(--t-sm); color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .sr-file-row .sr-row-sum { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.sr-file-row .sr-row-top { position: relative; }
+/* 찾기 결과 파일 줄 (search-filerow.js, 12-08 "정작 보여야 할 파일 이름이 안보여"): 이름이 한 줄을 다 쓰고 길면 가운데를 줄임, 단추는 올릴 때 이름 위에 겹쳐 */
+.sr-row-top .ttl.sr-name { display: flex; min-width: 0; flex: 1 1 auto; white-space: nowrap; }
+.sr-name-head { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: pre; }
+.sr-name-tail { flex: none; white-space: pre; }
+.sr-file-row .sr-row-acts { position: absolute; right: 0; top: 50%; transform: translateY(-50%); display: none; padding-left: var(--sp-4); background: linear-gradient(to right, transparent, var(--surface-2) var(--sp-4)); }   /* 올렸을 때 줄 바탕(.list li:hover)과 같게 */
+.sr-file-row:hover .sr-row-acts, .sr-file-row:focus-within .sr-row-acts { display: inline-flex; }
+.sr-dir { margin-right: var(--sp-1); padding: 0; border: 0; background: none; font: inherit; color: var(--muted); cursor: pointer; }
+.sr-dir:hover { color: var(--accent); text-decoration: underline; }
 @media (max-width: 960px) {
     .sr-results.sr-cols-2 { grid-template-columns: minmax(0, 1fr); }
     .sr-row-top .fl-dir { display: none; }
@@ -2541,3 +2555,13 @@ body.desk-file-dragging #app.dock-float #dock-rail .dock-rail-tab { background: 
 .upk-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .upk-name, .upk-sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .upk-foot { display: flex; justify-content: flex-end; margin-top: var(--sp-2); }
+/* 12-08 쪽지에 맞는 파일(맨 위)·다른 판 접기 */
+.upk-memo { margin-bottom: var(--sp-1); padding-bottom: var(--sp-1); border-bottom: 1px solid var(--line); }
+.upk-memo-head { margin-top: 0; color: var(--accent); font-weight: 600; }
+.upk-ver { display: block; margin: -2px 0 var(--sp-1) 44px; padding: 0; border: 0; background: none; font: inherit; font-size: var(--t-sm); color: var(--muted); cursor: pointer; }
+.upk-ver:hover { color: var(--accent); text-decoration: underline; }
+.upk-more { margin-left: var(--sp-4); border-left: 2px solid var(--line); }
+.upk-head { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); }
+.upk-sort { display: inline-flex; gap: 2px; flex: none; }
+.upk-sort-b { padding: 1px var(--sp-2); border: 1px solid var(--line-strong); border-radius: var(--r-pill); background: none; font: inherit; font-size: var(--t-sm); color: var(--muted); cursor: pointer; }
+.upk-sort-b.on { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }

@@ -3,7 +3,7 @@ import { api } from './api.js';
 import { askBrowser } from './browser-ai.js';
 import { el, clear, modal } from './ui.js';
 import { on, showView, getLayout, setLayout, activeTabInfo } from './shell.js';
-import { store, saveSettings } from './store.js';
+import { store, saveSettings, folderUse, folderOn, tidyOn } from './store.js';
 import { actionCard } from './aidock-actions.js';
 import { createDocScope } from './aidock-docs.js';
 import { createChatFiles, fileRow } from './aidock-files.js';
@@ -15,7 +15,8 @@ import { openSettings } from './views/settings.js';
 import { createSlide } from './aidock-slide.js';
 import { getDockTask, onDockTask, runTask } from './aidock-task.js';
 import { setAnswer, copyAnswer, mdPlain, plainOf } from './aidock-md.js';
-import { docPutButton } from './aidock-docput.js';
+import { docPutButton, bodyPutButton } from './aidock-docput.js';
+import { fillJob, writeDocJob, putTableJob } from './aidock-docjobs.js';
 import { createSources } from './aidock-sources.js';
 import { screenText, SCREEN_LIMIT } from './aidock-screen.js';
 export { screenText };
@@ -37,6 +38,8 @@ let helperRender = null;
 let attachDeskFileImpl = null;
 let startFormChatImpl = null;
 let runTaskImpl = null;
+let writeDocImpl = null;
+let putTableImpl = null;
 export function setDockHelper(h) { helper = h; helperRender?.(); }
 
 // 편집기 칸 도움 질문 (업무자료 AI 로만 — 문서 글이라서). 답은 [칸에 넣기] 를 눌러야 문서에 들어감
@@ -45,8 +48,6 @@ const HELP = {
     fill: ['빈칸 채우기', '[고른 칸]에 들어갈 글을 문서의 다른 칸과 참고 자료를 보고 써 줘. 자료에 없는 날짜·이름·숫자는 지어내지 말고 (확인 필요)라고 써. 칸에 넣을 글만 답해 (설명 없이).'],
     short: ['짧게', '[고른 칸]의 글을 뜻은 그대로 두고 짧게 줄여 줘. 줄인 글만 답해 (설명 없이).'],
     formal: ['공문체로', '[고른 칸]의 글을 개조식 공문체(~함, ~임, ~예정)로 바꿔 줘. 바꾼 글만 답해 (설명 없이).'],
-    all: ['빈칸 전부', '이 문서의 빈칸에 들어갈 글을 문서의 다른 칸과 참고 자료를 보고 써 줘. 자료에 없는 날짜·이름·숫자는 (확인 필요)라고 써. '
-        + '한 칸에 한 줄씩 "칸이름: 넣을 글" 모양으로만 답해. 채울 빈칸: '],
 };
 const cleanAnswer = t => mdPlain(t).trim().replace(/^```\w*\n?|```$/g, '').replace(/^(다듬은|줄인|바꾼|넣을)\s*글\s*[:：]\s*/, '')
     .replace(/^["'“”‘’「」]+|["'“”‘’「」]+$/g, '').trim();
@@ -117,6 +118,13 @@ function build() {
     const withFolder = el('input', { type: 'checkbox' });
     const folderLabel = el('label.check.dock-opt', { title: '읽어 둔 업무 폴더 파일 중 질문과 관계있는 것을 함께 읽고 답합니다' },
         withFolder, el('span', '업무 폴더도 참고'));
+    // F4: ⚙ 설정 › 📂 업무 폴더 '업무 폴더 쓰기'를 끄면 '업무 폴더도 참고'를 숨기고 끔 (다시 켜면 전에 고른 대로)
+    const syncFolderOpt = () => {
+        const ok = folderOn();
+        if (!ok) withFolder.checked = false;
+        else if (folderLabel.hidden) { const f = remembered(FOLDER_KEY); withFolder.checked = f === null ? !!store.settings.ai_enabled : f; }
+        folderLabel.hidden = !ok;
+    };
     const where = el('p.dock-where');
     const question = el('textarea', { rows: 3, maxLength: 2000, placeholder: '질문 입력 · 파일 Ctrl+V 붙여넣기/끌어다 놓기 · Enter 보내기', 'aria-label': 'AI 에게 질문' });
     const send = el('button.btn.primary.small', { type: 'button' }, '보내기');
@@ -238,9 +246,14 @@ function build() {
         }
         const plan = { ...r.plan, cool_ready: r.cool_ready };
         if (plan.kind === 'open') {
-            if (plan.view === 'files') (await import('./views/files.js')).openFolderWin();   // 업무 폴더 창 메뉴 화면 대신 폴더 창
+            // F4: 업무 폴더 쓰기·자료 정리를 끈 PC 는 그 화면 대신 ⚙ 설정 › 📂 업무 폴더를 엶
+            const off = (plan.view === 'files' && !folderUse()) || (plan.view === 'tidy' && !tidyOn());
+            if (off) openSettings('folder');
+            else if (plan.view === 'files') (await import('./views/files.js')).openFolderWin();   // 업무 폴더 창 메뉴 화면 대신 폴더 창
+            else if (plan.view === 'tidy') (await import('./views/files.js')).openFiles({ tidy: true });   // F1 정리 도우미
             else showView(plan.view);
-            const msg = `📂 ${plan.label} 화면을 열었습니다.`;
+            const msg = off ? `${plan.view === 'tidy' ? '자료 정리' : '업무 폴더 쓰기'}가 꺼져 있어 ⚙ 설정 › 📂 업무 폴더를 열었습니다. 켜면 쓸 수 있어요.`
+                : `📂 ${plan.label} 화면을 열었습니다.`;
             bubble('ai', msg);
             saveTurn(text, msg, { kind: 'act' });
             return true;
@@ -262,7 +275,7 @@ function build() {
         const h = helper;
         if (!h || busy) return;
         const [label, prompt] = HELP[kind];
-        const q = kind === 'all' ? prompt + (h.empty.join(', ') || '(없음)') : prompt;
+        const q = prompt;
         bubble('me', `✎ ${h.label}: ${label}`, `📄 ${h.title} 함께 보냄`);
         const pending = bubble('ai', '답을 만드는 중…');
         pending.node.classList.add('wait');
@@ -276,26 +289,11 @@ function build() {
             const answer = cleanAnswer(r.text);
             pending.node.classList.remove('wait');
             saveTurn(`✎ ${h.label}: ${label}`, answer, { screen: true, note: r.model || '' });
-            if (kind === 'all') {
-                pending.body.textContent = '빈칸에 넣을 글이에요. 하나씩 보고 넣으세요.';
-                const lines = answer.split('\n').map(x => x.replace(/^[-*·\s]+/, '').match(/^\[?([^:：\]]{1,20})\]?\s*[:：]\s*(.+)$/)).filter(Boolean);
-                for (const [, name, val] of lines) {
-                    const want = name.replace(/\s/g, '');
-                    const lab = h.empty.find(x => x.replace(/\s/g, '') === want);
-                    if (!lab) continue;
-                    const put = el('button.btn.small', { type: 'button', onclick: () => {
-                        if (h.insertByLabel(lab, val.trim())) { put.disabled = true; put.textContent = '넣었음'; }
-                    } }, '넣기');
-                    pending.node.append(el('div.dock-fill', el('div', el('b', lab), el('div', val.trim())), put));
-                }
-                if (!pending.node.querySelector('.dock-fill')) pending.body.textContent = answer;
-            } else {
-                setAnswer(pending.body, answer);
-                const put = el('button.btn.small.primary', { type: 'button', onclick: () => {
-                    if (h.insert(answer, h.key)) { put.disabled = true; put.textContent = '넣었음'; }
-                } }, '칸에 넣기');
-                pending.node.append(el('div.hwp-row', put));
-            }
+            setAnswer(pending.body, answer);
+            const put = el('button.btn.small.primary', { type: 'button', onclick: () => {
+                if (h.insert(answer, h.key)) { put.disabled = true; put.textContent = '넣었음'; }
+            } }, '칸에 넣기');
+            pending.node.append(el('div.hwp-row', put));
             pending.node.append(...memory.answerNotes(0, r.remembered),
                 el('div.dock-note', `${r.model ? `${r.model} · ` : ''}AI 답은 틀릴 수 있어요 · 넣은 뒤에도 [되돌리기] 됨`));
         } catch (e) {
@@ -317,20 +315,33 @@ function build() {
         scroll: () => { log.scrollTop = log.scrollHeight; }, status: msg => { status.textContent = msg; },
     };
     runTaskImpl = spec => runTask(spec, taskDeps);
+    // 🪄 빈칸 모두 채우기·📝 자료로 새 문서 쓰기 (aidock-docjobs.js)
+    const jobDeps = { ...taskDeps, helper: () => helper, saveTurn,
+        takeQuestion: () => { const v = question.value.trim(); question.value = ''; return v; },
+        chatExtra: () => ({ menu: menuScope.current().menu, conv }) };
+    const askFill = () => fillJob(jobDeps);
+    writeDocImpl = opts => writeDocJob(jobDeps, opts);
+    putTableImpl = opts => putTableJob(jobDeps, opts);
+    let lastSig = '', lastTask = null;
     helperRender = () => {
         const task = getDockTask();
         const hasSlot = !!(helper && helper.label);
-        helperBox.hidden = !hasSlot && !task;
+        const canFill = !!(helper?.cells && helper.docName && !helper.isEmpty?.());
+        helperBox.hidden = !hasSlot && !task && !canFill;
         refresh();
+        // 같은 모습이면 다시 그리지 않음: 단추를 누르는 순간(마우스 누름) 문서 창이 다시 알려 와도 단추가 바뀌어 눌림이 사라지지 않게
+        const sig = JSON.stringify([hasSlot && helper.label, canFill && [helper.docName, helper.source?.kind], task && [task.title, task.hint, (task.buttons || []).map(b => b.label)], withScreen.checked]);
+        if (sig === lastSig && task === lastTask) return;
+        lastSig = sig; lastTask = task;
         if (!hasSlot && task) {
             clear(helperBox, el('div', `🧱 ${task.title}`, el('span.small.muted', withScreen.checked ? ` · ${task.hint || '말로 시키면 이 화면을 고쳐요'}` : " · '지금 화면 같이 보내기'를 켜면 이 화면이 받아요")),
                 el('div.hwp-row', (task.buttons || []).map(b => el('button.btn.small', { type: 'button', title: b.title || '', onclick: () => b.run() }, b.label))));
             return;
         }
-        if (!hasSlot) return;
+        const fillBtn = canFill && el('button.btn.small', { type: 'button', title: '문서 전체를 읽고 비어 있는 칸을 알맞게 채워 미리 보여 줘요 (입력 칸에 쓴 글은 요청으로 같이 보냄)', onclick: askFill }, helper.source ? `🪄 ${helper.source.kind} 내용으로 빈칸 채우기` : '🪄 빈칸 모두 채우기');
+        if (!hasSlot) { if (canFill) clear(helperBox, el('div', '📝 ', el('b', helper.docName)), el('div.hwp-row', fillBtn)); return; }
         clear(helperBox, el('div', '✎ 고른 칸: ', el('b', helper.label)),
-            el('div.hwp-row', Object.entries(HELP).filter(([k]) => k !== 'all' || helper.empty.length)
-                .map(([k, [label]]) => el('button.btn.small', { type: 'button', onclick: () => askHelper(k) }, label))));
+            el('div.hwp-row', Object.entries(HELP).map(([k, [label]]) => el('button.btn.small', { type: 'button', onclick: () => askHelper(k) }, label)), fillBtn));
     };
 
     const ask = async () => {
@@ -378,7 +389,8 @@ function build() {
         question.value = '';
         const confirmed = !!store.settings.ai_external_ok;
         const target = screen && helper?.label ? helper : null;
-        const docHelper = docBody ? helper : null;   // 0.6.171 [📝 문서에 넣기] 는 보낼 때 문서로   // 보낼 때의 칸 — 답 기다리는 동안 다른 칸으로 옮겨도 이 칸에 넣음 (리뷰 반영)
+        const docHelper = docBody ? helper : null;
+        const blankHelper = !docBody && helper?.isEmpty?.() ? helper : null;   // 글 없는 새 문서: 답을 통째로 (어-8)   // 0.6.171 [📝 문서에 넣기] 는 보낼 때 문서로   // 보낼 때의 칸 — 답 기다리는 동안 다른 칸으로 옮겨도 이 칸에 넣음 (리뷰 반영)
         const pending = bubble('ai', '답을 만드는 중…');
         pending.node.classList.add('wait');
         busy = true;
@@ -426,6 +438,7 @@ function build() {
                 } }, `'${h.label}' 칸에 통째로 넣기`);
                 pending.node.append(el('div.hwp-row', put));
             }
+            if (blankHelper) pending.node.append(bodyPutButton({ helper: blankHelper, answer, scroll: () => { log.scrollTop = log.scrollHeight; } }) || '');
             if (docHelper) pending.node.append(docPutButton({ helper: docHelper, question: text, answer, scroll: () => { log.scrollTop = log.scrollHeight; } }) || '');
             pending.node.append(...[refs.chips(refList)].filter(Boolean), ...memory.answerNotes(0, remembered), ...extras);
             if (folderResult) {
@@ -542,7 +555,7 @@ function build() {
 
     startFormChatImpl = async ({ file, path, prompt, useScreen } = {}) => {
         if (useScreen) { withScreen.checked = true; remember(true); }
-        if (store.settings?.folderdoc_folder) { withFolder.checked = true; remember(true, FOLDER_KEY); }
+        if (folderOn()) { withFolder.checked = true; remember(true, FOLDER_KEY); }
         refresh();
         if (file) await chatForm.setFromOsFile(file);
         else if (path) await chatForm.setFromDeskPath(path);
@@ -562,8 +575,10 @@ function build() {
             const f = remembered(FOLDER_KEY);
             withFolder.checked = f === null ? !!store.settings.ai_enabled : f;
         }
+        syncFolderOpt();
         refresh();
     });
+    on('settings', () => { syncFolderOpt(); refresh(); });
     on('settings', refresh);
     refresh();
     menuScope.sync(true);
@@ -579,4 +594,6 @@ export function openDock(opts = { focus: true }) { slide.open(opts); }
 export function attachDeskFile(file) { slide.open({ hover: false, focus: true }); attachDeskFileImpl?.(file); }
 export function startFormChat(opts = {}) { slide.open({ hover: false, focus: true }); return startFormChatImpl?.(opts); }
 // 0.6.144 화면(수행평가 작업대)이 채팅창에 일을 맡김: 계획서 끌어 놓기 → 초안 카드 등
+export function writeDocFrom(opts) { slide.open({ hover: false }); return writeDocImpl?.(opts); }
+export function putTableInto(opts) { slide.open({ hover: false }); return putTableImpl?.(opts); }   // 평가계획서 표 → 학교 양식 (evalplan-form.js)
 export function runDockTask(spec) { slide.open({ hover: false }); return runTaskImpl?.(spec); }

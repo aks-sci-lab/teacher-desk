@@ -12,7 +12,8 @@
 | 서버 API | `desk/api/*.py` 에 `@api` (새 파일은 `from ..server import *`, `desk/server.py` 맨 아래 불러오기 줄에 추가). 공통·수신함 `server.py`, 설정 `config.py`(+`config.example.json`), DB `db.py`(표 바꾸면 옛 DB 옮기기 코드도), 수집 `collect.py`, AI `ai.py`, 출결 통계 `register.py` |
 | 텔레그램 | 기능 `desk/tg/*.py`, 메뉴·낱말 `desk/tg/common.py`, 연결 `desk/telegram.py` |
 | 화면 | `web/js/views/<화면>.js`, 공통 `web/js/ui.js`·`api.js`·`shell.js`, 기준값(글자·색·모서리) `web/css/tokens.css`·규칙 `docs/UI-RULES.md`. 한글 편집기 `web/js/hwp/`(+스킬 `td-hwp-editor`) |
-| 기타 | 학생 폰 증 `pass/`(공개, 내용은 주소 `#` 뒤에만), 확장 `browser-extension/`, 윈도우 ZIP `tools/build_portable.py`, `.bat` 은 `tools/make_bats.py` 로만 |
+| 기타 | 웹 화면 게시 `desk/webhost.py`(주소 `SITE` 한 줄)·`tools/build_web.py`(+스킬 `td-web-hosting`), 학생 폰 증 `pass/`(공개, 내용은 주소 `#` 뒤에만), 확장 `browser-extension/`, 윈도우 ZIP `tools/build_portable.py`, `.bat` 은 `tools/make_bats.py` 로만 |
+| 교육과정 | `web/curriculum/` 를 데스크에서 직접 고침(저장 이름·주소 바꾸지 않기, 지킴이 `tests/test_curriculum_names.py`), 시험 `tests/curriculum/`, 스킬 `td-curriculum` |
 | 문서 | `docs/HANDOFF.md` 지금 상태, `PC-CHECKS.md` 학교 PC 에서 볼 것, `DESIGN.md` 설계 이유(**고치는 기능 항목만** 읽기), `CHANGELOG.md` 기록(맨 아래만), `REVAMP.md` 개편 목록, `COPILOT.md`·`ANTIGRAVITY.md` 선생님용 안내 |
 
 ## 지킬 것
@@ -31,6 +32,7 @@
 ## 화면
 
 - **가장 직관적으로**: 스마트폰처럼(끌어 놓기·팝업), 화면이 조각나지 않게, 단추 이름은 하는 일 그대로.
+- 화면을 고치면 `docs/UI-RULES.md` 의 'AI 티 나는 화면 잡기'(Impeccable)·'움직임과 손맛'(에밀 코왈스키)도 따른다.
 - 밝은 카드형·왼쪽 세로 메뉴(24인치 펼침·노트북 아이콘만), **다크 모드 없음**. 기준 **15.6인치 노트북(FHD 125~150%)·24인치(FHD·QHD)**, 가로 스크롤 없이. 여백 촘촘, 강조색 `#1767db`, 글꼴 Pretendard. 개발자용은 `.dev-only`(설정 '지금 버전' 7번).
 
 ## 선생님 PC

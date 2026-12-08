@@ -48,14 +48,16 @@ def ai_chat_relay_delete(app, q, body):
 # ---------------- 0.6.171 AI 답 → 문서 칸에 바로 넣기 ----------------
 @api("POST", "/api/ai/docput")
 def ai_docput(app, q, body):
-    answer = text_field(body.get("answer"), "답", 20000, True)
+    mode = "fill" if body.get("mode") == "fill" else "answer"   # fill: 앞선 답 없이 문서 전체를 읽고 빈칸 채우기
+    answer = text_field(body.get("answer"), "답", 20000, mode == "answer")
     question = text_field(body.get("question"), "질문", 4000)
+    doc_text = text_field(body.get("doc_text"), "문서 글", 20000)
     doc = text_field(body.get("doc"), "문서 이름", 300)
     cells = text_field(body.get("cells"), "문서 칸", 20000, True)
     raw_ids = body.get("ids") if isinstance(body.get("ids"), list) else []
     ids = [i for i in raw_ids if isinstance(i, int) and 0 < i < 100000][:5000]
     need(ids, "문서 칸 번호가 없습니다")
     try:
-        return docput.plan(app.db, app.config, doc, question, answer, cells, ids)
+        return docput.plan(app.db, app.config, doc, question, answer, cells, ids, mode=mode, doc_text=doc_text)
     except docput.DocPutError as e:
         raise ApiError(400, str(e)) from e

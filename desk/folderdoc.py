@@ -30,6 +30,7 @@ from . import ai, applog, docs, docwrite, fileorg, formfill
 SUPPORTED = tuple(docs.SUPPORTED) + (".docx",)
 SKIP_PREFIX = ("~$", ".")          # 오피스 임시 잠금 파일, 숨은 파일
 MAX_FILES = 3000
+OLD_MAX_FILES = 20000   # 오래된 문서는 이름만 올리므로 넉넉히
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS folder_files (
     path TEXT PRIMARY KEY,          -- 고른 폴더 안의 상대 경로 (/ 로)
@@ -183,24 +184,43 @@ def check_folder(folder):
     return p
 
 
-def scan(folder):
+def _old_place(rel, this_year):
+    """경로만 보고 '오래된 문서'인지 (파일을 열지 않음): '오래된 문서' 폴더 안이거나 2년 넘은 학년도 폴더 안.
+    F1(12-08): 정리·검색과 같은 규칙 하나 (fileorg.old_place)."""
+    return fileorg.old_place(Path(rel).parts[:-1], this_year)
+
+
+def scan(folder, info=None):
+    """읽을 문서 목록. 선생님 2026-12-08 "전체는 2191 인데 왜 읽는게 계속 올라가?":
+    오래된 문서(경로로 판단)는 내용을 읽지 않고 이름만 올리므로 MAX_FILES 에 세지 않고 맨 뒤에 둠.
+    지금 문서가 MAX_FILES 를 넘으면 넘는 것은 건너뛰고 그 수를 info['over'] 에 (예전엔 이름 순으로 끊겨 뒤쪽 폴더가 통째로 빠졌음)."""
     folder = Path(folder)
-    found, skipped = [], 0
+    this_year = school_year()
+    found, old, skipped, over = [], [], 0, 0
     for p in sorted(folder.rglob("*")):
         try:
             if not p.is_file():
                 continue
-            if any(part in fileorg.EXCLUDED_DIRS for part in p.relative_to(folder).parts[:-1]):
+            parts = p.relative_to(folder).parts
+            if any(part in fileorg.EXCLUDED_DIRS for part in parts[:-1]):
                 continue   # 0.6.93 격리한 중복 파일·휴지통은 색인에 넣지 않음
         except (OSError, ValueError):
             continue
         if p.name.startswith(SKIP_PREFIX) or p.suffix.lower() not in SUPPORTED:
             skipped += 1
             continue
-        found.append(p)
-        if len(found) >= MAX_FILES:
-            break
-    return found, skipped
+        if _old_place("/".join(parts), this_year):
+            if len(old) < OLD_MAX_FILES:
+                old.append(p)
+            else:
+                over += 1
+        elif len(found) < MAX_FILES:
+            found.append(p)
+        else:
+            over += 1
+    if info is not None:
+        info.update(old=set(old), over=over)
+    return found + old, skipped
 
 
 def read_text(p):
@@ -227,6 +247,7 @@ STREAM_READS_PER_INDEX = 100       # 0.6.36 동기화 폴더(구글 드라이브
 STREAM_MAX_BYTES = docs.FILE_MAX_BYTES  # 동기화 폴더에서 이보다 큰 파일은 읽지 않음. 0.6.60 30MB → 문서 한도와 같게
                                        # (선생님 2026-12-02 "드라이브는 실시간 아니어도 되니 상관없어")
 STREAM_PAUSE = 0.2                   # 동기화 폴더 파일을 읽을 때마다 잠깐 쉼
+EMPTY_ERROR = "글자가 없음"
 ERROR_FILES_SHOWN = 20   # 0.6.49 색인 결과에 읽지 못한 파일 이름을 이만큼 보여 줌
 RESUMMARY_MAX = 100   # 0.6.35 예전 모양 요약을 새 모양으로 다시 만드는 것은 한 번에 이만큼 (PC 부담)
 SUMMARY_FAIL_STOP = 3  # 색인 AI 요약이 이만큼 잇달아 실패하면 멈추고 까닭을 보임 (CLI 로그인 풀림·API 키 틀림 등)
@@ -285,9 +306,12 @@ def index_folder(db, folder, summarize=None, progress=None, stop=None, resummari
         db.execute("DELETE FROM folder_files WHERE folder != ?", (key,))   # 다른 폴더의 옛 색인
         from . import filetags   # 0.6.37 옛 폴더의 태그도 (같은 상대 경로의 새 파일에 넘어가지 않게)
         filetags.clear_all(db)
-    files, skipped = scan(folder)
+    info = {}
+    files, skipped = scan(folder, info)
+    old_files = info["old"]
     st = {"files": len(files), "skipped": skipped, "new": 0, "unchanged": 0, "errors": 0, "summarized": 0,
-          "removed": 0, "limit": len(files) >= MAX_FILES, "resummarized": 0, "old_left": 0, "error_files": []}
+          "removed": 0, "limit": info["over"] > 0, "over": info["over"], "old_names": 0,
+          "resummarized": 0, "old_left": 0, "error_files": []}
     seen = set()
     present = {p.relative_to(folder).as_posix() for p in files}
     from .cloudfs import is_stream, needs_download
@@ -302,6 +326,29 @@ def index_folder(db, folder, summarize=None, progress=None, stop=None, resummari
         seen.add(rel)
         if progress:
             progress(n, len(files), rel, st["new"])
+        if p in old_files:
+            # 오래된 문서: 내용은 읽지 않고 이름·크기만 (찾기 이름·폴더 나무에는 나옴, 업무 비서·추천·AI 요약은 원래 안 씀)
+            try:
+                stat = p.stat()
+            except OSError:
+                continue
+            row = db.one("SELECT size, mtime FROM folder_files WHERE path = ?", (rel,))
+            if row and row["size"] == stat.st_size and row["mtime"] == stat.st_mtime:
+                st["unchanged"] += 1
+                continue
+            if not row:
+                moved = _moved_by_stat(db, stat, rel, present)
+                if moved:   # '오래된 문서' 로 옮긴 파일: 읽어 둔 글·태그는 그대로 자리만
+                    db.execute("UPDATE folder_files SET path = ? WHERE path = ?", (rel, moved))
+                    _tags_follow(db, moved, rel)
+                    st["moved"] = st.get("moved", 0) + 1
+                    continue
+            db.execute("INSERT INTO folder_files(path, folder, size, mtime, hash, text, summary, error, chars, indexed_at) "
+                       "VALUES(?,?,?,?,NULL,'',NULL,NULL,0,?) ON CONFLICT(path) DO UPDATE SET folder = excluded.folder, "
+                       "size = excluded.size, mtime = excluded.mtime, indexed_at = excluded.indexed_at",
+                       (rel, key, stat.st_size, stat.st_mtime, datetime.now().strftime("%Y-%m-%d %H:%M")))
+            st["old_names"] += 1
+            continue
         stat = None
         try:
             stat = p.stat()
@@ -368,7 +415,7 @@ def index_folder(db, folder, summarize=None, progress=None, stop=None, resummari
             try:
                 text = read_text(p)
                 if not text.strip():
-                    error = "글자가 없음 (스캔한 그림 pdf 이면 글을 읽을 수 없음)"
+                    error = EMPTY_ERROR + " (스캔한 그림 pdf 이면 글을 읽을 수 없음)"
             except docs.DocError as e:
                 error = str(e)
             except Exception as e:  # 0.6.49 예상 못 한 오류도 이 파일만 건너뜀 (전체 색인은 계속)
@@ -398,7 +445,9 @@ def index_folder(db, folder, summarize=None, progress=None, stop=None, resummari
                     st["stopped"] = True   # 0.6.99 [멈추기]: 이 파일은 요약 없이 저장하고 다음 차례에 멈춤
                 except Exception as e:  # 0.6.49 이 파일 요약만 건너뜀
                     applog.exception("folderdoc", "색인 AI 요약", e)
-        if error:
+        if error and error.startswith(EMPTY_ERROR):
+            st["empty"] = st.get("empty", 0) + 1   # 선생님 2026-12-08 사진: 스캔 PDF·빈 파일은 고칠 게 없어 목록에 안 넣고 수만
+        elif error:
             st["errors"] += 1
             if len(st["error_files"]) < ERROR_FILES_SHOWN:
                 st["error_files"].append({"path": rel, "error": error})
