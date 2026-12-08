@@ -88,7 +88,7 @@ function mapError(status, body) {
     return new CloudError(`요청이 맞지 않아요${msg ? ` (${msg.slice(0, 80)})` : ''}.`, 'bad');
 }
 
-// config: {apiKey, projectId, hosts?}  opts: {fetch, storage, now}
+// config: {apiKey, projectId, hosts?}  opts: {fetch, storage, now, authKey}
 export function createClient(config, opts = {}) {
     const hosts = { ...DEFAULT_HOSTS, ...(config.hosts || {}) };
     const f = opts.fetch || ((...a) => fetch(...a));
@@ -96,11 +96,13 @@ export function createClient(config, opts = {}) {
     const now = opts.now || Date.now;
     const root = `projects/${config.projectId}/databases/(default)/documents`;
     let tok = null; // {uid, idToken, exp}
+    // 로그인 열쇠를 둘 저장 이름(같은 주소의 다른 학생 페이지와 섞이지 않게 — 수강신청은 'td-course:auth:v1:<프로젝트>')
+    const authKey = opts.authKey || AUTH_KEY;
 
     function readAuth() {
-        try { const d = JSON.parse(storage.getItem(AUTH_KEY) || 'null'); return d && d.refreshToken ? d : null; } catch (e) { return null; }
+        try { const d = JSON.parse(storage.getItem(authKey) || 'null'); return d && d.refreshToken ? d : null; } catch (e) { return null; }
     }
-    function writeAuth(d) { try { storage.setItem(AUTH_KEY, JSON.stringify(d)); } catch (e) { /* 저장 못 해도 이번 접속은 됨 */ } }
+    function writeAuth(d) { try { storage.setItem(authKey, JSON.stringify(d)); } catch (e) { /* 저장 못 해도 이번 접속은 됨 */ } }
 
     async function rawFetch(url, init) {
         let res;
@@ -158,6 +160,8 @@ export function createClient(config, opts = {}) {
         config,
         root,
         ensureAuth,
+        // 이 기기의 로그인 열쇠를 지움(수강신청 [끝내기]) — 다음 접속은 새 익명 로그인
+        forget: () => { tok = null; try { storage.removeItem(authKey); } catch (e) { /* 없음 */ } },
         uid: () => (tok ? tok.uid : (readAuth() || {}).uid || ''),
         docName: (rel) => `${root}/${rel}`,
         // → 필드 객체 또는 null(없음). 규칙이 막으면 denied 를 던짐

@@ -38,6 +38,8 @@ NAMES = {
     "class-sections-view.js": {"CLASS_SECTIONS_MANUAL_KEY": "class-sections-manual-open"},
     # C1 PC 자동 백업: 원본 보관소는 앱과 같은 이름(새로 만들지 않음), 되살리기 물음은 탭마다 한 번(sessionStorage)
     "desk-backup.js": {"ARCHIVE_DB": "curriculum-original-workbooks", "ASKED_KEY": "desk-curriculum-restore-asked"},
+    # C2-3 데스크 수강신청: 교육과정 회차 ↔ 클라우드 신청 연결 기억(새 이름, 옛 자료 없음)
+    "desk-course.js": {"LINKS_KEY": "curriculum-desk-course-links-v1"},
     "workspace-header.js": {"PREFERENCE_KEY": "curriculum-workspace-header-collapsed"},
     "test-bot.js": {"OPTIONS_KEY": "curriculum-test-bot-options-v1"},
     "test-bot-core.js": {

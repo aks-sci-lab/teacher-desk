@@ -42,3 +42,14 @@
   .cc-chip-main{flex:1;justify-content:flex-start}
   .cc-chip-state{max-width:5em}
 }
+
+/* 웹 수강신청 데스크 판(desk-course.js, 교육과정 C2-3): 카드 = 제목 줄 · 단추 한 줄 · 펼친 현황 */
+.desk-course-card { display: block; }
+.desk-course-card > .cloud-action-row { margin-top: 8px; }
+.desk-course-card .cloud-application-status { margin-top: 10px; }
+.cloud-status-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.cloud-status-table th, .cloud-status-table td { border-bottom: 1px solid #e0e6f2; padding: 6px 8px; text-align: left; vertical-align: middle; }
+.cloud-status-table td:last-child { white-space: nowrap; }
+.cloud-status-table .button { min-height: 32px; padding: 0 9px; font-size: 12px; }
+.cloud-edit-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+#cloudTeacherAccount[data-state="warn"] { color: #9a3440; font-weight: 700; }

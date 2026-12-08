@@ -7,6 +7,8 @@ import urllib.parse
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
+from desk.evalcloud import dec
+
 PROJECT = "td-eval-test"
 
 
@@ -107,16 +109,27 @@ class FakeFirebase:
                     fake.docs.update(staged)
                     return self._send(200, {"commitTime": now, "writeResults": [{} for _ in writes]})
                 if rel.endswith(":runQuery") and method == "POST" and rel.startswith(prefix):
-                    # 바로 아래 컬렉션에서 fieldFilter EQUAL 하나만(desk/evalcloud.py query 가 쓰는 모양)
+                    # 바로 아래 컬렉션에서 fieldFilter 하나(EQUAL — desk/evalcloud.py query, GREATER_THAN_OR_EQUAL 시각 —
+                    # desk/coursecloud.py 바뀐 자리만) 또는 조건 없음
                     parent = rel[len(prefix):-len(":runQuery")].strip("/")
                     sq = json.loads(raw)["structuredQuery"]
                     col = sq["from"][0]["collectionId"]
-                    ff = sq["where"]["fieldFilter"]
+                    ff = (sq.get("where") or {}).get("fieldFilter")
                     base = f"{parent}/{col}" if parent else col
                     depth = len(base.split("/")) + 1
                     fake.queries += 1
+
+                    def ok(doc):
+                        if not ff:
+                            return True
+                        got = doc.get(ff["field"]["fieldPath"])
+                        if ff["op"] == "EQUAL":
+                            return got == ff["value"]
+                        if ff["op"] == "GREATER_THAN_OR_EQUAL" and got and "timestampValue" in got:
+                            return dec(got) >= dec(ff["value"])
+                        return False
                     hits = [k for k in sorted(fake.docs) if k.startswith(base + "/") and len(k.split("/")) == depth
-                            and fake.docs[k].get(ff["field"]["fieldPath"]) == ff["value"]][:sq.get("limit", 1000)]
+                            and ok(fake.docs[k])][:sq.get("limit", 1000)]
                     rows = [{"document": {"name": f"{prefix}/{k}", "fields": fake.docs[k]}, "readTime": "x"} for k in hits]
                     return self._send(200, rows or [{"readTime": "x"}])
                 if not rel.startswith(prefix + "/") or method != "GET":
