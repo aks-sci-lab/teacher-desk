@@ -66,9 +66,9 @@ def recent_dirs(db, root, dec, limit=MAX_RECENT):
     return out
 
 
-def suggest(db, config, org, name="", title="", body="", sender="", now=None, item_id=None):
+def suggest(db, config, org, name="", title="", body="", sender="", now=None, item_id=None, file_text=""):
     """{'best': {'dir','why'} | None, 'suggest': [{'dir','why'}], 'recent': [dir], 'dirs': [dir]}
-    업무 폴더가 없거나 꺼져 있으면 빈 추천."""
+    file_text = 그 파일 앞부분(한글 편집기 '업무 폴더로' 처럼 쪽지 없이 파일만 있을 때 닮은 폴더 찾기에). 업무 폴더가 없거나 꺼져 있으면 빈 추천."""
     from .tidydecide import Decider
     root = config["folderdoc_folder"]
     if not root or not Path(root).is_dir() or org is None:
@@ -76,7 +76,8 @@ def suggest(db, config, org, name="", title="", body="", sender="", now=None, it
     now = now or time.time()
     dec = Decider(db, config, org, root)
     recent = recent_dirs(db, root, dec)
-    ranked = dec.rank(name, item_id=item_id, sender=sender, text=f"{title} {body}", ts=now, limit=0, recent=recent)
+    ranked = dec.rank(name, item_id=item_id, sender=sender, text=f"{title} {body}".strip(), ts=now, limit=0, recent=recent,
+                      file_text=file_text)
     got = ranked[:MAX_SUGGEST]
     like = next((c for c in ranked if c["how"] == "비슷한 파일"), None)
     if like and like not in got and len(got) == MAX_SUGGEST:   # 마지막 칩은 이 파일과 닮은 폴더 (쪽지 글 근거는 첨부 모두에 같아서)

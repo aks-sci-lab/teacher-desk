@@ -245,14 +245,8 @@ body:has(#mdock.slid) #mnotify { left: calc(var(--mdock-w) + 12px); }
     .msgr .md-chipwrap { flex-wrap: wrap; }
 }
 .msgr .md-save { display: inline-flex; align-items: center; flex-wrap: wrap; gap: var(--sp-1); }
-/* F2 저장할 폴더 칩: 첨부 칩(.md-file)과 같은 알약, 옅은 파랑 — 누르면 그 폴더에 저장 */
+/* F2 저장할 폴더 칩 모양은 desk.css .dirchip (한글 편집기와 같이 씀) */
 .msgr .md-save-lbl { color: var(--muted); font-size: var(--t-sm); margin-left: var(--sp-1); }
-.msgr .md-dirchip { display: inline-block; max-width: 11em; padding: 2px var(--sp-2); border: 1px solid transparent; border-radius: var(--r-pill);
-    background: var(--accent-soft); color: var(--accent); font: inherit; font-size: var(--t-sm); line-height: 1.5;
-    overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
-.msgr .md-dirchip:hover { border-color: var(--accent); }
-.msgr .md-dirchip.other { background: transparent; color: var(--muted); border-color: var(--line-strong); border-style: dashed; }
-.msgr .md-dirchip.other:hover { color: var(--accent); border-color: var(--accent); }
 .msgr .md-where { color: var(--ok); font-weight: 600; }
 /* 쪽지 창 크기 바꾸기 (선생님 2026-12-07 "창 크기도 더 키울 수 있게"): 가장자리 끌기·[⤢] 크게 펼치기 */
 #mpop .mcol-head .mpop-big { margin-left: auto; font-size: var(--t-md); }

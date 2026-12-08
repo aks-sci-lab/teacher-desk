@@ -1,0 +1,99 @@
+"""F2 한글 편집기 '만든 문서 → 업무 폴더' 시험 (가짜 자료만, 선생님 2026-12-08 "외부에서 드래그 해서 가져온 문서야").
+
+밖에서 끌어 온 문서는 '만든 문서'(data/documents)에 저장됨 → 추천 폴더(place-suggest)를 받고, 고른 폴더로 옮기면(place)
+판 기록이 새 자리를 가리켜 그 뒤 저장도 거기에 이어서 됨. 업무 폴더 밖·없는 문서·이미 옮긴 문서는 거절.
+"""
+
+import base64
+from pathlib import Path
+from urllib.parse import quote
+
+from desk import docwrite, folderdoc
+from tests.test_hwpedit_api import HwpEditBase, put
+
+
+class HwpPlaceTests(HwpEditBase):
+    def setUp(self):
+        super().setUp()
+        # 비슷한 파일이 있는 폴더 (이름·글이 닮음) — 추천 칩에 나와야 함
+        put(self.root, "2026학년도/현장체험학습/가을 현장체험학습 안내.hwpx",
+            docwrite.hwpx_bytes("가을 현장체험학습 안내\n일시: 10월\n장소: 국립과천과학관", title="t"))
+        folderdoc.index_folder(self.env.db, self.root)
+
+    def save(self, data, **kw):
+        st, r = self.req("POST", "/api/hwpedit/save", {"data": base64.b64encode(data).decode(), **kw})
+        self.assertEqual(st, 200, r)
+        return r
+
+    def dragged(self):
+        """밖에서 끌어 온 문서를 처음 저장 (원본 경로 없음 → 만든 문서)."""
+        data = docwrite.hwpx_bytes("겨울 현장체험학습 안내\n일시: 12월\n장소: 과학관", title="t")
+        r = self.save(data, name="겨울 현장체험학습 안내.hwpx")
+        self.assertEqual(r["where"], "outputs")
+        return r
+
+    def test_suggest_similar_folder(self):
+        r = self.dragged()
+        st, info = self.req("POST", "/api/hwpedit/place-suggest", {"doc": r["doc"]})
+        self.assertEqual(st, 200, info)
+        dirs = [s["dir"] for s in info["suggest"]]
+        self.assertIn("2026학년도/현장체험학습", dirs)
+        self.assertIn("2026학년도/현장체험학습", info["dirs"])   # [다른 곳…] 폴더 고르기 목록도 같이
+
+    def test_place_moves_and_later_saves_follow(self):
+        r = self.dragged()
+        out = Path(self.env.config.data_dir) / "documents" / r["name"]
+        self.assertTrue(out.is_file())
+        st, p = self.req("POST", "/api/hwpedit/place", {"doc": r["doc"], "dir": "2026학년도/현장체험학습"})
+        self.assertEqual(st, 200, p)
+        self.assertEqual((p["where"], p["path"], p["doc"]), ("folder", "2026학년도/현장체험학습/겨울 현장체험학습 안내_고침.hwpx", r["doc"]))
+        self.assertFalse(out.exists())                                   # 만든 문서에서는 빠지고
+        dst = self.root / p["path"]
+        self.assertTrue(dst.is_file())                                   # 업무 폴더 그 자리에
+        # 그 뒤 저장은 새 자리에 이어서 (판 기록 그대로)
+        again = docwrite.hwpx_bytes("겨울 현장체험학습 안내\n일시: 12월 20일", title="t")
+        r2 = self.save(again, name="겨울 현장체험학습 안내.hwpx", doc=r["doc"])
+        self.assertEqual((r2["where"], r2["path"]), ("folder", p["path"]))
+        self.assertEqual(dst.read_bytes(), again)
+        st, v = self.req("GET", "/api/hwpedit/versions?path=" + quote(p["path"]))
+        self.assertEqual((v["doc"], len(v["versions"])), (r["doc"], 2))
+        # 이미 옮긴 문서는 다시 못 옮김
+        st, e = self.req("POST", "/api/hwpedit/place", {"doc": r["doc"], "dir": "양식"})
+        self.assertEqual(st, 400, e)
+
+    def test_same_name_not_overwritten_and_new_folder(self):
+        r = self.dragged()
+        put(self.root, "2026학년도/현장체험학습/겨울 현장체험학습 안내_고침.hwpx", b"PK\x03\x04 old")
+        st, p = self.req("POST", "/api/hwpedit/place", {"doc": r["doc"], "dir": "2026학년도/현장체험학습"})
+        self.assertEqual(st, 200, p)
+        self.assertNotEqual(p["path"], "2026학년도/현장체험학습/겨울 현장체험학습 안내_고침.hwpx")
+        self.assertEqual((self.root / "2026학년도/현장체험학습/겨울 현장체험학습 안내_고침.hwpx").read_bytes(), b"PK\x03\x04 old")
+        # [＋ 새 폴더 만들어 저장]
+        r = self.save(docwrite.hwpx_bytes("방학 안내", title="t"), name="방학 안내.hwpx")
+        st, p = self.req("POST", "/api/hwpedit/place", {"doc": r["doc"], "new_name": "겨울방학"})
+        self.assertEqual(st, 200, p)
+        self.assertTrue(p["path"].endswith("겨울방학/방학 안내_고침.hwpx"), p["path"])
+
+    def test_refuses_outside_and_bad_doc(self):
+        r = self.dragged()
+        for d in ("../밖", "없는 폴더"):
+            st, e = self.req("POST", "/api/hwpedit/place", {"doc": r["doc"], "dir": d})
+            self.assertEqual(st, 400, (d, e))
+        self.assertTrue((Path(self.env.config.data_dir) / "documents" / r["name"]).is_file())   # 거절이면 그대로
+        st, _ = self.req("POST", "/api/hwpedit/place", {"doc": "0" * 16, "dir": "양식"})
+        self.assertEqual(st, 404)
+        st, _ = self.req("POST", "/api/hwpedit/place-suggest", {"doc": "나쁜 번호"})
+        self.assertEqual(st, 400)
+        # 업무 폴더에서 연 파일을 고쳐 저장한 것(이미 업무 폴더)은 옮기기 대상이 아님
+        src = "2026학년도/과학과·협의회/2학기 협의회 회의록.hwpx"
+        f = self.save(docwrite.hwpx_bytes("고친 판", title="t"), name="2학기 협의회 회의록.hwpx", path=src)
+        st, e = self.req("POST", "/api/hwpedit/place", {"doc": f["doc"], "dir": "양식"})
+        self.assertEqual(st, 400, e)
+
+    def test_work_folder_off(self):
+        r = self.dragged()
+        self.env.config.values["folderdoc_folder"] = ""
+        st, info = self.req("POST", "/api/hwpedit/place-suggest", {"doc": r["doc"]})
+        self.assertEqual((st, info["suggest"]), (200, []))
+        st, e = self.req("POST", "/api/hwpedit/place", {"doc": r["doc"], "dir": "양식"})
+        self.assertEqual(st, 400, e)

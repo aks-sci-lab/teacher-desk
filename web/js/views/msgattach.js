@@ -13,7 +13,7 @@ import { el, clear, toast, guarded } from '../ui.js';
 import { fileMark } from './msgcompose.js';
 import { openDocument } from './fileview.js';
 import { dragAttach, saveAttach } from '../attachdrag.js';
-import { pickFolder } from '../folderpick.js';
+import { pickFolder, dirChips } from '../folderpick.js';
 import { setTabSource, memoSource } from '../memoctx.js';
 import { folderOn } from '../store.js';
 
@@ -97,16 +97,9 @@ function fitAct(wrap, acts) {
 
 // 저장할 폴더 칩 (F2, 선생님 2026-12-08 "너무 이질적인대", "유사도를 측정해서"): 추천 폴더 2~3개를 작은 칩으로,
 // 누르면 그 폴더에 저장, [다른 곳…] 은 폴더 고르기 창. 추천은 정하는 법 하나(desk/tidydecide.py rank — 전에 둔 곳·같은
-// 보낸 사람·쪽지 글·비슷한 파일). 칩 이름은 폴더 끝 이름(끝이 '2026학년도' 처럼 해만 있으면 앞 폴더까지), 마우스를 올리면 까닭·전체 경로.
+// 보낸 사람·쪽지 글·비슷한 파일). 칩 모양·이름은 folderpick.js dirChips (한글 편집기 '업무 폴더로'와 같음).
 // 이미 업무 폴더의 제자리에 있으면 어디에 있는지만 보여 주고 [옮기기] 로 바꿀 수 있게 합니다
 // ('받은 파일' 은 아직 분류 전이라 칩). { box, load } — load() 는 처음 한 번만 추천을 물어보고, 칩을 넣은 뒤 끝나는 약속(Promise)을 돌려줌.
-const YEAR_ONLY = /^\s*20\d\d\s*(학년도|년)?\s*$/;
-export function chipLabel(dir) {
-    const parts = (dir || '').split('/').filter(Boolean);
-    if (!parts.length) return '업무 폴더 맨 위';
-    const leaf = parts[parts.length - 1];
-    return YEAR_ONLY.test(leaf) && parts.length > 1 ? parts.slice(-2).join(' › ') : leaf;
-}
 
 function saveButtons(it, name, rec) {
     const dir = dirOf(workRel(rec));
@@ -114,24 +107,18 @@ function saveButtons(it, name, rec) {
     const box = el('span.md-save');
     if (sorted) {
         clear(box, el('span.md-where.small', `✓ 📁 ${dir.replace(/\//g, ' › ')}`),
-            el('button.md-dirchip.other', { type: 'button', title: '다른 폴더로 옮기기',
+            el('button.dirchip.other', { type: 'button', title: '다른 폴더로 옮기기',
                 onclick: e => openPick(e.currentTarget, it, name, '📁 어디로 옮길까요?') }, '옮기기'));
         return { box, load: () => Promise.resolve() };
     }
-    const other = el('button.md-dirchip.other', {
+    const other = el('button.dirchip.other', {
         type: 'button', title: '다른 폴더 고르기 · 새 폴더 만들기',
         onclick: e => openPick(e.currentTarget, it, name),
     }, '다른 곳…');
-    const save = d => guarded(() => saveAttach({ item: it.id, name, received: !!rec?.exists }, d));
     clear(box, el('span.md-save-lbl', '📁 저장'), other);
     let asked = null;
     const load = () => (asked ||= ask(it, name).then(info => {
-            const chips = (info.suggest || []).slice(0, 3).map(s => el('button.md-dirchip', {
-                type: 'button',
-                title: `${s.why}\n→ 📁 ${s.dir.replace(/\//g, ' › ')} 에 바로 저장${dir ? ` (지금은 '${dir}')` : ''}`,
-                onclick: save(s.dir),
-            }, chipLabel(s.dir)));
-            other.before(...chips);
+            other.before(...dirChips(info.suggest, d => saveAttach({ item: it.id, name, received: !!rec?.exists }, d), { now: dir }));
         }).catch(() => { /* 추천을 못 받으면 [다른 곳…] 만 (누르면 폴더 고르기 창) */ }));
     return { box, load };
 }
