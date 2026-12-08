@@ -87,3 +87,6 @@ body.attach-dragging .fx-exp-side .fx-row, body.attach-dragging .fx-exp-side .fx
 .fx-row.attach-over, .fx-node.attach-over, .fx-exp-main.attach-over { outline: 2px solid var(--accent) !important; outline-offset: -2px; background: var(--accent-soft); }
 body.attach-dragging #mdock, body.attach-dragging #mpop { opacity: .3; pointer-events: none; transition: opacity .15s; }
 body.attach-dragging #mdock { opacity: .12; }
+/* 📂 업무 폴더 창: 줄에 올리면 뜨는 [열기]·[✉ 쪽지로]는 이름 위에 겹쳐 띄워 이름·날짜 자리를 줄이지 않음 (가상 교사 점검 어-1) */
+.dw-folder .fl2-top { position: relative; }
+.dw-folder .fl2-quick { position: absolute; right: 0; top: 50%; transform: translateY(-50%); margin: 0; padding-left: var(--sp-4); background: linear-gradient(to right, transparent, var(--accent-soft) var(--sp-4)); }

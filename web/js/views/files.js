@@ -22,6 +22,7 @@ import { folderDropZone } from '../attachdrag.js';
 import { makeDeskFileDraggable } from '../filedrag.js';
 import { openWin, sendFiles } from '../docwin.js';
 import { sendToPopup } from '../sendto.js';
+import { setFolderWin } from './folderwin.js';   // 메뉴를 바꾸면 저절로 접기·Esc 로 접기
 import { isPicked, togglePick, addPicks, onPicks, filesToCarry } from '../picks.js';
 
 let poll = null;
@@ -294,7 +295,7 @@ function filesSpec(opts = {}) {
             // optsRow.recent: 열어본 때 표시 · optsRow.inPopup: 누르면 팝업을 닫고 오른쪽 카드에
             const fileRow = (f, past, optsRow = {}) => {
                 const isRecent = !!optsRow.recent;
-                const here = optsRow.inPopup && (folder || '') === (f.dir || '');
+                const here = optsRow.inPopup && (!!folder || !f.dir);   // 폴더 칩은 '전체'에서만 (왼쪽에서 폴더를 골랐으면 자리 아낌, 어-1)
                 const when = isRecent ? openedText(f.opened_at) : dateText(f.mtime);
                 const whenTitle = isRecent && f.opened_at
                     ? `열어본 때: ${new Date(f.opened_at * 1000).toLocaleString('ko-KR')}${f.open_count > 1 ? ` (${f.open_count}번)` : ''}`
@@ -507,14 +508,15 @@ function filesSpec(opts = {}) {
                         listBox), () => folder, () => guarded(loadFiles)()));
                 closeExplorer = () => exp?.destroy();
                 exp = openWin({
-                    id: 'files-explorer', kind: 'folder', title: asWindow ? '업무 폴더' : '업무 폴더에서 찾기', body, mode: 'left', modeKey: 'desk.files.win',
+                    id: 'files-explorer', kind: 'folder', title: asWindow ? '업무 폴더' : '업무 폴더에서 찾기', body,   // 창만: 가운데 넓게(어-1)
+                    mode: asWindow ? 'normal' : 'left', wide: asWindow, modeKey: asWindow ? 'desk.files.win2' : 'desk.files.win',
                     onMode: asWindow ? undefined : splitHome,   // 창만 있을 때는 뒤 화면을 반으로 줄이지 않음
                     onDestroy: () => {
-                        splitHome(null); exp = null; hideTip(); if (filesCtrl) filesCtrl.abort();
+                        splitHome(null); exp = null; hideTip(); if (filesCtrl) filesCtrl.abort(); if (asWindow) setFolderWin(null);
                         if (asWindow && winMode) { winMode = false; closeExplorer = null; cleanup(); }
                     },
                 });
-                if (asWindow) winOpen = () => { exp?.restore(); exp?.focus(); };
+                if (asWindow) { winOpen = () => { exp?.restore(); exp?.focus(); }; setFolderWin(exp); }
                 drawViewSeg();
                 const parts = folder ? folder.split('/') : [];
                 parts.forEach((_, i) => expanded.add(parts.slice(0, i + 1).join('/')));

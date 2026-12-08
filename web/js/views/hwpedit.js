@@ -1013,6 +1013,7 @@ class Editor {
         this.drawCaret();
         BL.draw(this);
         if (this.pageCache.some(c => c.unrendered)) this.pumpPages();
+        else syncDock();   // 다 그렸으면 AI 채팅창에도 알림 (열자마자 [🪄 빈칸 모두 채우기]·문서 같이 보내기)
     }
 
     // 한 쪽 그리기: SVG 만 갈아끼우고, skipHits 면 칸 자리는 손을 멈춘 뒤 한 번에
@@ -1359,7 +1360,7 @@ class Editor {
             if (!this.doc || !this.pageCache) return;
             if (Date.now() - (this.editAt || 0) < 350) return this.pumpPages();
             const p = this.pageCache.findIndex(c => c.unrendered);
-            if (p < 0) { this.renderList(); return; }
+            if (p < 0) { this.renderList(); syncDock(); return; }   // 다 읽으면 AI 채팅창에도 알림
             this.fillPage(p, this.doc.renderPageSvg(p));
             this.slots = this.pageCache.flatMap(x => x.slots);
             this.pumpPages();
@@ -1637,6 +1638,16 @@ class Editor {
         try { this.change(() => { for (const { it, s } of real) writeSlot(this.doc, s, it.text); }); }
         catch (e) { toast(`넣지 못했습니다: ${e.message}`, 'error'); return { done: 0, missing, rev: null, error: e.message }; }
         return { done: real.length, missing, rev: this.rev };
+    }
+
+    // 빈 새 문서에 AI 답을 통째로 (가상 교사 점검 어-8, 선생님 12-08 '정할 것 C'): 맨 앞 본문 줄부터, 줄마다 문단 하나(그 문단 모양 그대로)
+    putBody(text) {
+        this.flushTyping();
+        const s = (this.slots || []).filter(x => x.kind === 'para').sort((a, b) => a.sec - b.sec || a.para - b.para)[0];
+        if (!s || !String(text || '').trim()) return { done: 0, rev: null };
+        try { this.change(() => writeSlot(this.doc, s, String(text).replace(/\r/g, ''))); }
+        catch (e) { toast(`넣지 못했습니다: ${e.message}`, 'error'); return { done: 0, rev: null, error: e.message }; }
+        return { done: 1, rev: this.rev, key: s.key };
     }
 
     tool(fn) {
@@ -2228,6 +2239,8 @@ class Editor {
         const put = {
             cells: () => cellMap(this.slots || [], slotLabel),
             putMany: items => this.putMany(items),
+            isEmpty: () => !!this.slots?.length && !this.slots.some(x => String(x.text || '').trim()),   // 글이 하나도 없는 새 문서
+            putBody: text => this.putBody(text),
             undoPut: rev => { if (this.rev !== rev || !this.history.length) return false; this.undo(); return true; },
             showCell: key => { if (this.slots.some(x => x.key === key)) { showTabWhere(t => editors.get(t.id) === this); this.select(key, true); } },
         };

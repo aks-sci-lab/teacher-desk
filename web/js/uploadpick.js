@@ -68,6 +68,7 @@ export function openUploadPick(anchor, input, kind) {
         const p = preview;
         preview = null;
         list.querySelectorAll('.upk-row.on').forEach(r => r.classList.remove('on'));
+        document.getElementById('dw-layer')?.classList.remove('dw-front');
         if (p?.mine && p.tab?.id) (await import('./shell.js')).closeTab(p.tab.id);
     };
     const showPreview = async (f, row) => {
@@ -80,9 +81,13 @@ export function openUploadPick(anchor, input, kind) {
         preview = me;
         try {
             const { openDocument } = await import('./views/fileview.js');
-            const tab = await openDocument({ path: f.path, name: f.name, ext: (f.name.match(/\.[^.]+$/) || [''])[0].slice(1) }, { winMode: 'right', canOpen: true });
+            // ext 는 점까지 ('.pdf'): 점이 빠지면 문서 창이 PDF·엑셀 '원본 모양'을 못 알아보고 읽은 글자만 보여 줌 (12-08 학교 PC 확인)
+            const ext = (f.name.match(/\.[^.]+$/) || [''])[0].toLowerCase();
+            const tab = await openDocument({ path: f.path, name: f.name, ext }, { winMode: 'right', canOpen: true });
             if (preview !== me) { if (me.mine && tab?.id) (await import('./shell.js')).closeTab(tab.id); return; }
             me.tab = tab;
+            // 쪽지 창·가운데 팝업 안에서 연 추천이면 미리 보기 창이 그 뒤에 가려지지 않게 잠깐 앞으로 (추천 창보다는 뒤)
+            document.getElementById('dw-layer')?.classList.add('dw-front');
             if (tab) {
                 tab.winAction = () => el('div.dw-act-in', { style: 'display: contents' },
                     el('span.dw-act-text', `👀 ${verb === '붙이기' ? '붙일' : '올릴'} 파일 미리 보기`),
