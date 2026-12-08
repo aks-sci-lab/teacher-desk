@@ -2550,3 +2550,13 @@ body.desk-file-dragging #app.dock-float #dock-rail .dock-rail-tab { background: 
 .upk-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .upk-name, .upk-sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .upk-foot { display: flex; justify-content: flex-end; margin-top: var(--sp-2); }
+/* 12-08 쪽지에 맞는 파일(맨 위)·다른 판 접기 */
+.upk-memo { margin-bottom: var(--sp-1); padding-bottom: var(--sp-1); border-bottom: 1px solid var(--line); }
+.upk-memo-head { margin-top: 0; color: var(--accent); font-weight: 600; }
+.upk-ver { display: block; margin: -2px 0 var(--sp-1) 44px; padding: 0; border: 0; background: none; font: inherit; font-size: var(--t-sm); color: var(--muted); cursor: pointer; }
+.upk-ver:hover { color: var(--accent); text-decoration: underline; }
+.upk-more { margin-left: var(--sp-4); border-left: 2px solid var(--line); }
+.upk-head { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); }
+.upk-sort { display: inline-flex; gap: 2px; flex: none; }
+.upk-sort-b { padding: 1px var(--sp-2); border: 1px solid var(--line-strong); border-radius: var(--r-pill); background: none; font: inherit; font-size: var(--t-sm); color: var(--muted); cursor: pointer; }
+.upk-sort-b.on { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }

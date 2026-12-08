@@ -60,7 +60,7 @@ class RelatedTests(unittest.TestCase):
         self.assertNotIn("회의록 모음.hwpx", names)                 # 본문에만 우연히 겹침
         f = r["files"][0]
         self.assertIn("이름에", f["why"])
-        self.assertIn("올해 자료", f["why"])
+        self.assertIn("2026학년도", f["why"])   # 12-08 쪽지가 2027 을 찾으면 2026 을 '올해 자료'라 하지 않음
         self.assertTrue(f["dir"].startswith("2026학년도/"))
 
     def test_this_year_only_like_assistant(self):
