@@ -26,6 +26,8 @@
 <link rel="stylesheet" href="css/leftmenu.css">
 <link rel="stylesheet" href="css/parts.css">
 <link rel="stylesheet" href="css/readable.css">
+<!-- 아래 파란 상태 줄: 다른 칸의 아래 끝을 줄 높이만큼 올리므로 맨 뒤에 -->
+<link rel="stylesheet" href="css/footbar.css">
 </head>
 <body>
 <!-- 0.6.163 앱 메뉴는 왼쪽 세로 칸 (위에서부터 이름·접기 · 찾기 · 메뉴 · 💬 메신저와 보낸 사람 · 상태·설정) -->
@@ -40,7 +42,6 @@
     </nav>
     <div id="lm-msg"></div>
     <div id="topbar-right">
-        <div id="statusbar" data-region="⑥ 상태"></div>
         <div id="activity-bottom"></div>
     </div>
 </header>
@@ -68,6 +69,8 @@
     <div class="splitter" id="split-dock" title="끌어서 AI 채팅 너비 조절"></div>
     <aside id="dock" data-region="⑦ AI 채팅" aria-label="AI 채팅"></aside>
 </div>
+<!-- 12-08 디자인 D1: 화면 맨 아래 파란 상태 줄(VS Code 처럼) — 쿨메신저·수집·안 읽은 쪽지 · 오른쪽 AI·버전 (footbar.css) -->
+<footer id="statusbar" data-region="⑥ 상태" aria-label="상태"></footer>
 <div id="toasts" aria-live="polite"></div>
 <div id="print-area" aria-hidden="true"></div>
 <script src="pass/pass-codec.js"></script>

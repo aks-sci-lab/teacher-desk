@@ -1,4 +1,4 @@
-// 상태 표시줄(위쪽 오른쪽 작은 글자들)과 하단 패널 '기록' (0.6.136 shell.js 가 600줄을 넘어 따로 뺌, 동작은 그대로)
+// 상태 표시줄(12-08 디자인 D1: 화면 맨 아래 파란 한 줄, 왼쪽 상태·오른쪽 AI·버전)과 하단 패널 '기록' (0.6.136 shell.js 가 600줄을 넘어 따로 뺌, 동작은 그대로)
 import { api } from './api.js';
 import { el, whenLabel } from './ui.js';
 
@@ -22,11 +22,17 @@ export async function pollLogs() {
 
 // ---------------------------------------------------------------- 상태 표시줄
 const status = {};
+let rightBox = null;   // 오른쪽 끝 묶음 (AI 이름·버전)
 export function statusItem(id, opts = {}) {
     const node = el(opts.onclick ? 'button.sb' : 'span.sb', { title: opts.title || '', onclick: opts.onclick });
+    if (opts.onclick) node.type = 'button';
     node.dataset.id = id;
     if (opts.dev) node.classList.add('dev-only');   // 0.6.42 개발자 모드에서만 보임 (선생님 "개발자용 기능은 나만 보이게")
-    $('statusbar').append(node);
+    if (opts.right) {
+        if (!rightBox) { rightBox = el('span.sb-right'); $('statusbar').append(rightBox); }
+        rightBox.append(node);
+    } else if (rightBox) rightBox.before(node);
+    else $('statusbar').append(node);
     status[id] = node;
     return node;
 }

@@ -46,8 +46,9 @@
     --activity: #fafbfc;      /* (예전 왼쪽 막대) */
     --activity-ink: #6b7280;
     --activity-on: #1e3a6e;
-    --status: #fafbfc;        /* 아래 상태 표시줄(개발자용) */
-    --status-ink: #5b6472;
+    --status: var(--accent);  /* 화면 맨 아래 파란 상태 줄 (12-08 디자인 D1, VS Code 처럼) */
+    --status-ink: var(--accent-ink);
+    --status-ok: #86efac;     /* 상태 줄 위 '연결됨' 초록 점 (파란 바탕에서 보이게 밝게) */
 
     /* 분류 색 (배지는 옅은 바탕 + 진한 글자) */
     --c-deadline: #c0392b;
@@ -100,7 +101,7 @@
 
     /* ── 틀 크기 ── */
     --top-h: 0px;                           /* 위쪽 막대 없음(0.6.163 메뉴는 왼쪽 세로 칸) */
-    --status-h: calc(var(--fs) * 1.8);
+    --status-h: 26px;                       /* 아래 상태 줄 높이: 노트북 세로 공간을 아끼려 26px 을 넘기지 않음 */
     --side-w: 300px;
     --bottom-h: 150px;
     --dock-w: 340px;                        /* 오른쪽 AI 채팅창 */
