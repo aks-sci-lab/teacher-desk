@@ -18,6 +18,7 @@ import { listWins } from '../docwin.js';
 import { msgDock } from '../msgdock.js';
 import { floatNote } from '../floatnote.js';
 import { relatedRow } from './msgrelated.js';
+import { datedBody } from './msgdates.js';
 import { attachChip, recFor, setupAttach, prepareFiles, MAX_FILES } from './msgattach.js';
 
 const TWO_COLUMNS_BELOW = 1600;   // 화면 너비가 이보다 좁으면 2칸 (15.6인치 노트북 125~150% = 2칸, 24인치 = 3칸, REVAMP Q5)
@@ -293,7 +294,7 @@ async function renderDetail(box) {
             // 🔗 관련 자료: 쪽지 글 위 접힌 한 줄(개수), 누르면 펼침 — 글이 길어도 늘 보이게 (선생님 2026-12-08). 맞는 파일 없으면 안 보임
             relatedRow(it, { beforeOpen: () => pop.classList.add('behind'),
                 onAttach: write ? f => attachWorkFiles(draftFor(`reply:${id}`), [f]) : null }),
-            el('div.md-body', body.trim()),
+            datedBody(it, body.trim()),   // 📅 글 속 날짜에 밑줄, 누르면 일정에 넣기 (12-08)
             // 0.6.134 선생님 "첨부파일은 있는 그대로 표시": 글로 풀지 않고 파일 이름 그대로 (AI 요약도 하지 않음)
             names.length ? el('div.md-files', el('strong.small', `📎 첨부 ${names.length}개`),
                 el('div.md-chips', names.map(n => attachChip(n, recFor(got, n), it, canReply ? m.who.name : ''))),

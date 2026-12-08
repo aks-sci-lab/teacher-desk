@@ -231,3 +231,15 @@ body:has(#mdock.slid) #mnotify { left: calc(var(--mdock-w) + 12px); }
 .msgr .md-rel-list[hidden] { display: none; }
 .msgr .md-rel-row .md-rel-x { flex: none; color: var(--muted); font-size: var(--t-sm); }
 .msgr .md-rel-row .md-rel-x:hover { color: var(--danger); }
+/* 📅 쪽지 글 속 날짜: 살짝 밑줄, 누르면 일정에 넣기 작은 창 (넣은 날짜는 ✓) */
+.msgr .md-date { display: inline; padding: 0 2px; margin: 0; border: 0; border-bottom: 2px dotted var(--accent); border-radius: 0; background: none;
+    font: inherit; color: inherit; cursor: pointer; }
+.msgr .md-date:hover { background: var(--accent-soft); color: var(--accent); }
+.msgr .md-date.added { border-bottom-style: solid; border-bottom-color: var(--ok); }
+.msgr .md-date.added::after { content: ' ✓'; color: var(--ok); font-weight: 700; }
+.mdt-body { gap: var(--sp-2); }
+.mdt-body .mdt-text { width: 100%; box-sizing: border-box; }
+.mdt-body .mdt-row { display: flex; gap: var(--sp-2); }
+.mdt-body .mdt-row label { flex: 1 1 0; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.mdt-body .mdt-row input, .mdt-body .mdt-row select { width: 100%; box-sizing: border-box; }
+.mdt-body .mdt-foot { display: flex; justify-content: flex-end; }
