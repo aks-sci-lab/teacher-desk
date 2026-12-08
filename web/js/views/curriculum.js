@@ -4,7 +4,7 @@
 import { el, clear, emptyState } from '../ui.js';
 import { IS_WEB, helperPage } from '../desk-link.js';
 import { openDataWindow } from '../datawin.js';
-import { registerView, openTab } from '../shell.js';
+import { registerView, openTab, closeTab, showView } from '../shell.js';
 import { hookUploads } from '../uploadpick.js';
 
 // 교육과정 화면의 '파일 올리기' 칸 id → [추천 종류, 창 제목] (선생님 2026-12-07 "교육과정 관리…업로드할 파일 자동 추천").
@@ -27,6 +27,18 @@ export function curUploadKind(inp) {
 
 
 let cachedVer = '';
+let pendingRestore = '';   // ⚙ 설정 → 내 자료에서 고른 교육과정 PC 백업 이름(교육과정 C1) — 다음에 여는 교육과정 칸이 되살림
+
+const curUrl = (restore = '') => `/curriculum/index.html${restore ? `?desk_restore=${encodeURIComponent(restore)}` : ''}`;
+
+// 교육과정 PC 백업으로 되살리기(교육과정 C1): 교육과정 칸을 새로 열어 그 안에서 앱의 확인 창으로 묻고 되살림.
+// 열려 있던 칸은 닫음(옛 자료를 든 칸이 나중에 덮어쓰지 않게).
+export function openCurriculumRestore(name) {
+    if (IS_WEB) return openDataWindow(helperPage(curUrl(name)), 'td-curriculum', '교육과정');
+    closeTab('curriculum');
+    pendingRestore = name;
+    showView('curriculum');
+}
 
 export function openCurriculum() {
     let hostPane = null;
@@ -53,8 +65,10 @@ export function openCurriculum() {
                         hint: '창을 닫아도 자료는 그대로예요.' }));
                 return;
             }
+            const restore = pendingRestore;
+            pendingRestore = '';
             const frame = el('iframe.cur-frame', {
-                src: '/curriculum/index.html',
+                src: curUrl(restore),
                 title: '교육과정 관리',
                 onload: () => { try { hookUploads(frame.contentDocument, curUploadKind); } catch { /* 다른 주소면 건너뜀 */ } },
             });

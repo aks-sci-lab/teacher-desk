@@ -44,8 +44,12 @@ python -m unittest tests.test_curriculum_names -v   # 자료 이름 지킴이
 - 화면 조작 처리기에서는 `persistState()` 대신 `persistStateSoon()`, 표를 다시 그리면 `preserveViewDuring(...)`.
 - 데스크에서 고친 곳(0.6.103): 1단계 입학생 편제표 카드 → 작은 칩(`cc-chip`), 업로드 옆 '더보기' 메뉴(`#curriculumMoreMenu`). 원래 저장소 판으로 되돌리지 않는다.
 
-## 아직 남은 계획 (C1~C3)
-- C1: 교육과정 창이 저장할 때 PC(데스크 data/ 안)로 백업 보내기 + 저장소가 비었는데 PC 백업이 있으면 '되살릴까요?'.
+## PC 자동 백업 (C1, 2026-12-08)
+- 창 쪽 `web/curriculum/desk-backup.js`(127.0.0.1 + 서버가 심은 `<meta name="desk-token">` 일 때만), 서버 `desk/api/curriculum.py`·`desk/curbackup.py`, 폴더 `data/curriculum-backups/`(하루 한 개·7일, `originals/` 원본 엑셀).
+- 앱 전역 함수(`buildWorkspaceBackup`·`workspaceBackupGzip`·`restoreWorkspaceBackup(file, afterWrite, {confirmed})`·`workspaceHasWork`·`workspaceStartupReady`)를 그대로 부름 → **이 이름을 바꾸면 백업이 조용히 멈춤**. 고치면 아래 Playwright 확인을 다시.
+- 확인 요령: 가짜 설정으로 앱을 켜고(td-ui-check) 창 A 에서 `state.students.push({id,name:'김가온',grade:'1',selections:[]}); persistState(); await deskCurriculumBackup.sendBackup({force:true})` → 새 브라우저 창 B 에서 열면 '되살릴까요?' → [되살리기] 뒤 `state.students.length`·원본 보관소 열쇠 확인.
+
+## 아직 남은 계획 (C2~C3)
 - C2(크고 위험한 변경 — 시작 전에 멈추고 설계를 검토 스레드에 먼저): 수강신청 서버를 Supabase → Firebase(평가 클라우드와 같은 선생님 프로젝트)로, 학생 화면은 작은 새 학생 페이지 `pass/course/`. 공유본에서는 꺼 두고 그 업무를 하는 분만 자기 Firebase.
 - **C0·C1 에서는 Supabase 쪽 코드(`supabase-config.js`·`supabase-client.js`·`desk-bridge.js`·`desk/server.py` `CURRICULUM_CSP` 의 supabase 주소)를 모으거나 고치지 않는다**(C2 에서 바뀜).
 - C3: 화면 기준값 맞추기, 600줄 넘는 파일 나누기(app.js 9,500줄 — 함수 이름 표시 시험과 같이 옮길 것).
