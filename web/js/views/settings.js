@@ -1010,12 +1010,23 @@ function refreshNav() {
     }
 }
 
-export function openSettings(group) {
+// query: 찾기(Ctrl+K)에서 고른 설정이면 그 낱말로 칸까지 걸러 보여 줌. 걸린 칸이 없으면 그 묶음만 (12-08 사용성 점검 ①)
+export function openSettings(group, query = '') {
     if (group && GROUPS.some(g => g.id === group)) activeGroup = group;
     const tab = openTab({ id: 'settings', title: '설정', menu: true, render: renderSettings });
-    if (group && tab?.pane.querySelector('.set-nav')) showGroup(tab.pane, activeGroup);
+    const pane = tab?.pane;
+    if (group && pane?.querySelector('.set-nav')) showGroup(pane, activeGroup);
+    const box = pane?.querySelector('.set-search');
+    if (box && query.trim()) {
+        box.value = query;
+        applySearch(pane, query);
+        if (![...pane.querySelectorAll('.set-item')].some(it => !it.hidden)) { box.value = ''; applySearch(pane, ''); }
+    }
     return tab;
 }
+
+// 찾기(Ctrl+K)용 설정 묶음 목록: id·이름·설명만 (views/search-actions.js)
+export const settingsIndex = () => GROUPS.map(({ id, title, desc }) => ({ id, title, desc }));
 
 registerView({
     id: 'settings', icon: '⚙', label: '설정', bottom: true, noSide: true,
