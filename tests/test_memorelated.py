@@ -63,6 +63,15 @@ class RelatedTests(unittest.TestCase):
         self.assertIn("올해 자료", f["why"])
         self.assertTrue(f["dir"].startswith("2026학년도/"))
 
+    def test_this_year_only_like_assistant(self):
+        index(self.db, [("2025학년도/교육과정/2026 편제표 행성우주과학 최종.xlsx", NOW - 300 * DAY, "2025학년도 편제표 행성우주과학", "")])
+        last = "2026 편제표 행성우주과학 최종.xlsx"
+        self.assertNotIn(last, [f["name"] for f in self.ask()["files"]])          # 올해 학년도만
+        r = self.ask(body=MEMO_BODY.replace("의견 부탁드립니다", "작년 편제표도 같이 보고 의견 부탁드립니다"))
+        self.assertIn(last, [f["name"] for f in memorelated.related(
+            self.db, "/w", MEMO_TITLE, "작년 편제표 행성우주과학 참고", this_year=2026, limit=5)["files"]])
+        self.assertIsInstance(r["files"], list)
+
     def test_nothing_fits_gives_empty(self):
         r = self.ask(title="내일 회의 안내", body="선생님 내일 3시 회의 참석 부탁드립니다.\n(보낸 사람: 이하늘)")
         self.assertEqual(r, {"files": []})
