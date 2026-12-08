@@ -6,10 +6,12 @@
 마지막 갱신: 2026-12-05 (한국 시각), main 0.6.155.
 
 ## 지금 상태
+- **디자인 개편은 안티그래비티가 맡음(12-08)**: 정해진 것·남은 일(D1 위쪽 탭·아래 상태 줄 → D2 시간표·일정 합치기 → D3~D7)·손대지 말 곳은 `docs/DESIGN-HANDOFF.md`. Claude 스레드는 디자인 PR 을 새로 시작하지 않음.
 - (묶음 대기): 스마트폰식 사용성 묶음 1 앞쪽 — 새 쪽지 알림 한 장(`msgnotify.js`), 답장 칸 빠른 답 칩(`desk/quickreply.py`·`views/msgquick.js`, 칸에 채우기만), 브리핑 지우기·끝냄·숨기기 [되돌리기](`/api/todos/undo`). 다음 PR: Ctrl+K 에 할 수 있는 일·설정, 마우스 뒤로 단추(`DESIGN.md` '스마트폰식 사용성 묶음 1'). 묶음 2·3 은 선생님 말씀 뒤.
 - (묶음 대기): 스마트폰식 사용성 묶음 1 뒤쪽 — 찾기(Ctrl+K) 맨 위 '할 수 있는 일'·설정 바로 가기(`views/search-actions.js`), 마우스 뒤로 단추·Alt+← = 팝업 닫기 → 전 메뉴(`goback.js`). 앞쪽(알림 한 장·빠른 답·되돌리기)은 PR #375. 묶음 2·3 은 선생님 말씀 뒤(`DESIGN.md` '스마트폰식 사용성 묶음 1').
+- (묶음 대기): 텔레그램 반응 빠르게 — 단추 표시 끄기를 기다리지 않음·스레드끼리 연결 묶음·오래 걸리는 일 '입력 중…'(`desk/tg/net.py`, `DESIGN.md` '텔레그램 반응 빠르게'). 학교 PC 체감 확인 남음.
 - 0.6.209 교육과정 C0(#338 머지): 교육과정 앱 원본은 이제 이 저장소 `web/curriculum`(가져오기 도구 없앰, 주소·저장 이름 그대로). 시험 `tests/curriculum/`(CI)·자료 이름 지킴이 `tests/test_curriculum_names.py`, 설계 문서·Supabase SQL(참고용) `docs/curriculum/`, 스킬 `td-curriculum`(`DESIGN.md` '교육과정 앱을 바깥 저장소와 끊기'). 다음 C1 PC 자동 백업 → C2 수강신청 Firebase 로(시작 전 검토).
-- (묶음 대기·따로 머지) 교육과정 C1 PC 자동 백업: 교육과정 창이 저장하면 `data/curriculum-backups` 에 하루 한 개·7일(+원본 엑셀), 빈 브라우저면 "되살릴까요?", ⚙ 설정 → 내 자료 [교육과정 백업]. 다음 C2(수강신청 Firebase)는 시작 전 설계 검토.
+- 0.6.211 교육과정 C1(#384 머지) PC 자동 백업: 교육과정 창이 저장하면 `data/curriculum-backups` 에 하루 한 개·7일(+원본 엑셀), 빈 브라우저면 "되살릴까요?", ⚙ 설정 → 내 자료 [교육과정 백업]. 다음 C2(수강신청 Firebase)는 시작 전 설계 검토.
 - (따로 머지) 교육과정 C2-1 수강신청 Firebase 데스크 쪽: `desk/coursecloud.py`·`/api/coursecloud`, 규칙 `desk/evalcloud.rules` 의 courses 부분(+`tests/course-rules.test.mjs`, CI eval-rules 단계), 결과 원본 `data/course-results`. 화면·학생 페이지 없음 → 다음 C2-2 학생 페이지 `pass/course/`, C2-3 교육과정 화면, 그 뒤 선생님 규칙 다시 게시·학교 예행연습, C2-4 Supabase 걷어 내기(`DESIGN.md` '웹 수강신청 서버 Supabase → Firebase').
 - (따로 머지, C2-1 뒤) 교육과정 C2-2 수강신청 학생 페이지 `pass/course/`(쪽지 주소·QR → 과목 칩 고르기·[내기]·🔒 남길 과목·[끝내기]). 다음 C2-3 교육과정 화면(만들기·쪽지 인쇄·결과 가져오기·규칙 다시 게시 안내).
 - (따로 머지, C2-2 뒤) 교육과정 C2-3 교육과정 창 연결 `web/curriculum/desk-course.js`(데스크 안에서만, 공개 사이트는 Supabase 그대로). 다음: 선생님 규칙 다시 게시 → 학교 예행연습 → C2-4 Supabase 걷어 내기(승인 뒤)

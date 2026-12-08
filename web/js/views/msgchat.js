@@ -44,6 +44,7 @@ function quoteFold(old) {
     return el('div.md-quotes', btn, list);
 }
 
+const MAXLINES = 8;
 const LONG = 360;   // 이보다 긴 글은 접어 둠 (지금 연 쪽지는 늘 다)
 const dayOf = w => (w || '').slice(0, 10);
 const timeOf = w => (w || '').slice(11, 16);
@@ -94,8 +95,11 @@ function bubble(m, current, onPick) {
     const meta = el('div.md-bub-meta',
         m.quoted ? el('span', '↩ 답장') : null, el('span', timeOf(m.when)));
     if (current) return el(`div.md-bub-row.${side}`, el(`div.md-bub.cur.${side}`, current), meta);
-    const long = (m.text || '').length > LONG;
-    const text = el('div.md-bub-text', long ? `${m.text.slice(0, LONG)}…` : (m.text || '(글 없음)'));
+    const full = m.text || '';
+    const lines = full.split('\n');
+    const long = full.length > LONG || lines.length > MAXLINES;   // 글자 수나 줄 수가 많으면 접고 [더 보기] (잘린 채 숨기지 않음)
+    const cut = lines.slice(0, MAXLINES).join('\n').slice(0, LONG);
+    const text = el('div.md-bub-text', long ? `${cut.trimEnd()}…` : (full || '(글 없음)'));
     const title = m.title && !/^(?:RE|FW)\s*:/i.test(m.title) && !(m.text || '').startsWith(m.title) ? el('div.md-bub-title', m.title) : null;
     const box = el(`button.md-bub.${side}`, { type: 'button', title: '누르면 이 쪽지를 열어요 (첨부 받기·답장)', onclick: () => onPick(m) },
         m.group > 1 ? el('div.md-bub-group', `👥 단체 쪽지 · ${m.group}명에게`) : null, title, text,
