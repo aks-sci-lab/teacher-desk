@@ -117,6 +117,7 @@ export const msgDock = {
     isShown: () => pinned() || slide.isShown(),
     engage: () => slide.engage(),
     setHandlers(h) { handlers = { ...handlers, ...h }; if (pinned()) handlers.onShow(); },
+    newMemo() { open(); handlers.newMemo(); },   // 찾기(Ctrl+K) '새 쪽지 쓰기' (12-08 사용성 점검 ①)
     // 받은 쪽지 목록 → 띠의 숫자 + 보낸 사람 책갈피
     setUnread(memos) {
         lastMarks = unreadMarks(memos);

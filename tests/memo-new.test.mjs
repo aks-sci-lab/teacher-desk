@@ -44,5 +44,6 @@ test('책갈피: 안 읽은 받은 쪽지를 보낸 사람마다 하나로, 새�
     assert.deepEqual(r.map(x => [x.who, x.n, x.id]), [['?', 1, 9], ['이하늘', 1, 8], ['김가온', 2, 6]]);
     assert.equal(r[2].title, '급식');   // 그 사람의 가장 새 쪽지부터 엶
     assert.equal(r[1].m, list[2]);
+    assert.deepEqual(r[2].ids, [6, 3]);   // 알림 한 장으로 묶기(12-08): 그 사람의 쪽지 번호 모두 (새것부터)
     assert.deepEqual(unreadMarks(null), []);
 });
