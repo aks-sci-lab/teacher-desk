@@ -10,12 +10,23 @@
 - 최근에 첨부를 저장한 폴더
 같은 점수면 올해 학년도 폴더를 먼저 올립니다.
 """
+import re
+import time
 from pathlib import Path
 
 from . import fileorg
 
 MAX_SUGGEST = 3      # 팝업 맨 위에 보여 줄 추천 수
 MAX_RECENT = 4       # '최근 저장한 곳'
+_YEAR_ONLY = re.compile(r"\s*20\d\d\s*(학년도|년)?\s*")   # '2026' · '2026학년도' 처럼 해만 있는 폴더 이름
+
+
+def _place_ok(d, year=None):
+    """추천·목록에 올려도 되는 폴더 (12-08 학교 PC "너무 이질적인데"): 오래된 문서('오래된 문서' 폴더·올해-2 이하 학년도),
+    이전 판·격리·정리 도구 폴더는 빼기 (오래된 문서는 추천·참고에서 빼기로 한 12-07 원칙)."""
+    from .tidy import _skip_dir
+    parts = [x for x in (d or "").split("/") if x]
+    return bool(parts) and not fileorg.old_place(parts, year) and not any(_skip_dir(x) for x in parts)
 
 
 def _dirs_in_use(db):
@@ -23,12 +34,15 @@ def _dirs_in_use(db):
     from . import filetags
     filetags.ensure_schema(db)
     out = {}
+    year = fileorg.school_year(time.time())
     for r in db.query("SELECT path FROM folder_files"):
         parts = Path(r["path"]).parts[:-1]
         acc = []
         for x in parts:
             acc.append(x)
             d = "/".join(acc)
+            if d not in out and not _place_ok(d, year):
+                break   # 오래된 문서 등은 그 아래도 모두 뺌
             out[d] = out.get(d, 0) + 1
     return out
 
@@ -40,7 +54,7 @@ def _recent_dirs(db, limit=MAX_RECENT):
     out = []
     for r in db.query("SELECT category FROM attach_files WHERE category <> '' ORDER BY id DESC LIMIT 200"):
         d = (r["category"] or "").replace("\\", "/").strip("/")
-        if d and d not in out:
+        if d and d not in out and _place_ok(d):
             out.append(d)
         if len(out) >= limit:
             break
@@ -59,7 +73,7 @@ def _sender_dirs(db, sender, limit=2):
     out = []
     for r in rows:
         d = (r["c"] or "").replace("\\", "/").strip("/")
-        if d and d not in out:
+        if d and d not in out and _place_ok(d):
             out.append(d)
         if len(out) >= limit:
             break
@@ -93,7 +107,7 @@ def suggest(db, config, org, name="", title="", body="", sender="", now=None):
     # ① 쪽지 글·제목에 폴더 이름이 그대로 (가장 믿을 만함)
     for d in dirs:
         leaf = _leaf(d)
-        if len(leaf) >= 2 and not fileorg.YEAR_DIR.match(leaf) and fileorg._norm(leaf) in text:
+        if len(leaf) >= 2 and not _YEAR_ONLY.fullmatch(leaf) and fileorg._norm(leaf) in text:
             add(d, 100 + (10 if d.startswith(year) else 0), f"쪽지에 '{leaf}'")
 
     # ② 설정의 낱말 규칙 (파일 자동 정리와 같은 규칙)

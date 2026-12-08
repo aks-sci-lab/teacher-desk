@@ -73,6 +73,18 @@ class SuggestTests(unittest.TestCase):
         self.assertIsNone(r["best"])
         self.assertEqual(r["suggest"], [])
 
+    def test_old_documents_and_year_only_folders_not_suggested(self):
+        # 12-08 학교 PC "너무 이질적인데": '오래된 문서 › 쿨메신저 받은파일 › …' 와 이름이 '2026' 뿐인 폴더가 추천에 나왔음
+        index(self.db, ["오래된 문서/쿨메신저 받은파일/2023학년도/1학년/옛.hwp", "2022학년도/학년부/아주옛.hwp",
+                        "2026 교육과정/편제표/2026/편제.hwp", "2026학년도/이전 판/옛판.hwp"])
+        r = self.ask(name="2026학년도 1학년 일과운영표.hwp", title="2026학년도 1학년 일과 안내",
+                     body="1학년 담임 선생님들께 2026학년도 일과를 보냅니다.")
+        dirs = [s["dir"] for s in r["suggest"]] + r["dirs"]
+        self.assertFalse([d for d in dirs if d.startswith(("오래된 문서", "2022학년도"))], dirs)
+        self.assertNotIn("2026 교육과정/편제표/2026", [s["dir"] for s in r["suggest"]])   # '2026' 만으로 맞추지 않음
+        self.assertNotIn("2026학년도/이전 판", r["dirs"])
+        self.assertIn("2026 교육과정/편제표/2026", r["dirs"])   # 목록에서는 고를 수 있음
+
     def test_broken_rules_do_not_break_suggestion(self):
         self.org.ai_settings = lambda: {"folders": "평가: 수행평가\n나쁜/이름: 가, 나\n", "by_year": True}
         r = self.ask(name="수행평가 계획.hwp", title="평가 계획", body="")
