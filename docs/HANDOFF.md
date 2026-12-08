@@ -6,6 +6,8 @@
 마지막 갱신: 2026-12-05 (한국 시각), main 0.6.155.
 
 ## 지금 상태
+- (묶음 대기): 📂 업무 폴더 창 — 올리는 곳 없는 메뉴로 가면 접기·Esc 접기·넓게(`web/js/views/folderwin.js`).
+- (묶음 대기, 버전은 머지 때): 한글 편집기 AI — 빈 새 문서면 답 아래 [📝 빈 문서에 넣기](통째로), 글이 있는 문서는 채팅창 [🪄 빈칸 모두 채우기](문서 전체를 읽고 빈칸만 미리보기 카드로), 열자마자 채팅창이 문서를 앎(`DESIGN.md` 'AI 답을 한글 문서 칸에 바로 넣기', 가상 교사 점검 어-8).
 - (묶음 대기, 추천 배우기 뒤): 쪽지 날짜 → 일정 — 글 속 날짜 점선 밑줄, 누르면 미리 채운 작은 창 [📅 일정에 넣기](`desk/memodates.py`·`web/js/views/msgdates.js`, `DESIGN.md` '쪽지 날짜를 일정에 넣기').
 - (묶음 대기, #337 뒤): 추천 파일 배우기 — 관련 자료 ✕·열기·붙이기, 올릴 파일 고름을 `file_feedback` 에 적어 다음 추천에 반영(`desk/filefeedback.py`, `DESIGN.md` '추천 파일 배우기').
 - 웹 게시(화면만 웹, 기록은 PC) H1(#312, 0.6.188 머지): 도우미가 공식 웹 주소 `ssaem-easy.web.app` 의 `/api/` 요청·`/api/hello`·`/open` 을 받음(`desk/webhost.py`, `DESIGN.md` '웹 화면 + PC 도우미'). H2(#319, 0.6.194 머지): 화면이 웹 주소에서도 열리게 `web/js/desk-link.js`·`boot.js`. H3(묶음 대기·따로 머지): 판별 웹 화면 `/v/<판>/`·자동 배포 `.github/workflows/web.yml`(`tools/build_web.py`, 웹 주소는 `webhost.SITE` 한 곳) — Firebase 사이트·배포 계정은 선생님 구글 로그인 한 번으로 만듦. 다음 H4 켜는 길.

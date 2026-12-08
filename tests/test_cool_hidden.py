@@ -13,7 +13,7 @@ from tests.test_coolcompose import GAON, FakeComposeUI
 class HiddenComposeTests(unittest.TestCase):
     def setUp(self):
         self.moves = []
-        self.ui = coolwin.WinUI(profile=SimpleNamespace(body_class="Chrome_RenderWidgetHostHWND", ids={"send": 3249}))
+        self.ui = coolwin.WinUI(profile=SimpleNamespace(body_class="Chrome_RenderWidgetHostHWND", ids={"send": 3249, "tree": 3013}))
         coolwin.HIDE_COMPOSE["on"] = True
         self.addCleanup(coolwin.HIDE_COMPOSE.__setitem__, "on", True)
         st = contextlib.ExitStack()
@@ -33,6 +33,33 @@ class HiddenComposeTests(unittest.TestCase):
         self.assertTrue(self.ui.restore_compose(4, behind=True))
         self.assertEqual(self.moves[-1], ("뒤로", 4, 100, 50))   # 쿨메신저가 화면 밖 자리를 기억하지 않게, 다른 창 뒤로
         self.assertFalse(self.ui.restore_compose(4))           # 한 번만
+
+    def test_second_hide_keeps_first_home(self):
+        """열리자마자 숨긴 창을 fill 이 다시 숨겨도 제자리 기록(화면 안 자리)을 덮지 않음."""
+        self.ui.hide_compose(4)
+        with mock.patch.object(winui, "rect", lambda h: (-9000, -9000, -8200, -8400)):
+            self.assertTrue(self.ui.hide_compose(4))
+        self.ui.restore_compose(4, behind=True)
+        self.assertEqual(self.moves[-1], ("뒤로", 4, 100, 50))
+
+    def test_open_compose_hides_before_waiting(self):
+        """선생님 "여전히 맨 앞으로 나왔다가 발송": 새 쓰기 창을 찾자마자(그리기 기다림 전에) 화면 밖으로."""
+        order = []
+        seen = iter([[], [], [4]])
+        self.ui.compose_windows = lambda: next(seen, [4])
+        self.ui.focus_before = 77
+        with contextlib.ExitStack() as st:
+            p = lambda name, fn: st.enter_context(mock.patch.object(winui, name, fn))   # noqa: E731
+            p("item", lambda w, cid: 5)
+            p("tree_item_point", lambda t, h: (1, 1))
+            p("tree_hit_point", lambda t, pt, h: True)
+            p("post_click", lambda *a, **k: True)
+            st.enter_context(mock.patch.object(coolwin, "time", SimpleNamespace(
+                monotonic=lambda: 0, sleep=lambda s: order.append(("쉼", s, len(self.moves))))))
+            self.assertEqual(self.ui.open_compose(1, 9, "(김가온)"), 4)
+        self.assertEqual(self.moves[0], ("옮김", 4, -9000, -9000))
+        self.assertEqual(self.moves[1], ("입력 돌려줌", 77, 4))
+        self.assertEqual(order[-1][2], 2)   # 마지막 쉼(그리기 기다림)은 옮긴 뒤
 
     def test_restore_for_teacher_shows_on_top(self):
         self.ui.hide_compose(4)

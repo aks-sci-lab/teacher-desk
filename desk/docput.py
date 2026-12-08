@@ -43,6 +43,27 @@ PROMPT = """[할 일]
 {cells}
 """
 
+FILL_PROMPT = """[할 일]
+이 한글 문서(양식)를 처음부터 끝까지 읽고 무엇을 쓰는 문서인지 파악한 뒤, 비어 있는 칸을 알맞게 채울 계획을 낸다.
+- '문서 칸 지도'에서 (빈칸)인 칸 가운데 채워야 할 칸만 #번호로 고른다. 머리 칸·장식 칸·일부러 비워 둔 칸(서명·도장 자리)은 고르지 않는다.
+- 문서의 다른 칸·문장·선생님 요청에서 알 수 있는 내용으로 쓴다. 자료에 없는 날짜·이름·숫자는 지어내지 말고 '(확인 필요)'라고 쓴다.
+- 마크다운 기호(**, #, `, - 목록 표시)는 쓰지 않는다. 줄을 나눌 곳은 \\n 으로.
+- 같은 열 다른 칸의 모양을 그대로 따른다(글머리 기호 ∘·◦·-·○, 줄 나눔, 끝맺음 말투).
+- 이미 글이 든 칸은 고르지 않는다. 채울 곳이 확실하지 않으면 빼고 note 에 적는다.
+
+[답 모양] {{"items": [{{"id": 12, "text": "넣을 글"}}], "note": "확인할 점(없으면 빈 글)"}}
+
+[문서] {doc}
+[선생님 요청]
+{question}
+
+[문서 전체 글]
+{doc_text}
+
+[문서 칸 지도] (#번호 (줄: 그 줄 맨 왼쪽 칸 · 열: 그 열 위 칸) = 지금 글, ⏎ 는 줄 나눔)
+{cells}
+"""
+
 _MD_LINE = re.compile(r"^\s{0,3}#{1,6}\s+")
 _MD_BULLET = re.compile(r"^(\s*)[-*+]\s+")
 
@@ -68,6 +89,11 @@ def strip_md(text):
 def build_prompt(doc, question, answer, cells):
     return PROMPT.format(doc=doc or "(이름 없음)", question=(question or "").strip()[:2000] or "(없음)",
                          answer=(answer or "").strip()[:8000], cells=cells.strip()[:16000])
+
+
+def build_fill_prompt(doc, question, doc_text, cells):
+    return FILL_PROMPT.format(doc=doc or "(이름 없음)", question=(question or "").strip()[:2000] or "(없음 — 빈칸을 알맞게 채워 줘)",
+                              doc_text=(doc_text or "").strip()[:12000] or "(칸 지도와 같음)", cells=cells.strip()[:16000])
 
 
 def parse_answer(text, ids):
@@ -110,19 +136,23 @@ def parse_answer(text, ids):
     return items, note.strip()[:500]
 
 
-def plan(db, config, doc, question, answer, cells, ids):
-    """데스크 AI 설정 하나로 '어느 칸에 무슨 글' → {items, note, model}."""
+def plan(db, config, doc, question, answer, cells, ids, mode="answer", doc_text=""):
+    """데스크 AI 설정 하나로 '어느 칸에 무슨 글' → {items, note, model}.
+    mode="fill"(선생님 12-08 "문서가 있어도 전체 내용을 파악한 다음 빈칸을 적절히 채우는 것"): 앞선 답 없이 문서 전체를 읽고 빈칸 채우기."""
     if not config["ai_enabled"]:
         raise DocPutError("AI 가 꺼져 있어요. ⚙ 설정 → AI 에서 'AI 쓰기'를 켜 주세요.")
-    if not (answer or "").strip() or not cells.strip():
+    if not cells.strip() or (mode != "fill" and not (answer or "").strip()):
         raise DocPutError("넣을 답이나 문서 칸이 비어 있어요.")
+    if mode == "fill" and "(빈칸)" not in cells:
+        raise DocPutError("이 문서에는 비어 있는 칸이 없어요.")
+    prompt = build_fill_prompt(doc, question, doc_text, cells) if mode == "fill" else build_prompt(doc, question, answer, cells)
     if not _LOCK.acquire(blocking=False):
         raise DocPutError("앞의 '문서에 넣기'를 아직 처리하는 중이에요. 끝나면 다시 눌러 주세요.")
     try:
         if ai.work_provider(config) == "local":
             ai.check_local(config["ai_base"])
         model = ai.pick_model(config)
-        text = ai.ask(config["ai_base"], model, build_prompt(doc, question, answer, cells),
+        text = ai.ask(config["ai_base"], model, prompt,
                       timeout=300, system=SYSTEM, max_tokens=3000, db=db)
     except ai.AIError as e:
         raise DocPutError(str(e)) from e

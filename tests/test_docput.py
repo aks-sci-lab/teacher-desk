@@ -52,3 +52,30 @@ class ApiTests(test_server.ServerTests):
         with patch("desk.docput.plan", side_effect=DocPutError("AI 가 꺼져 있어요")):
             st, r = self.req("POST", "/api/ai/docput", {"answer": "답", "cells": CELLS, "ids": [5]})
         self.assertEqual(st, 400)
+
+    def test_fill_api_needs_no_answer(self):
+        with patch("desk.docput.plan", return_value={"items": [], "note": "", "model": "가짜"}) as plan:
+            st, _ = self.req("POST", "/api/ai/docput", {"mode": "fill", "cells": CELLS, "ids": [5], "doc_text": "본문"})
+        self.assertEqual(st, 200)
+        self.assertEqual((plan.call_args.kwargs["mode"], plan.call_args.kwargs["doc_text"]), ("fill", "본문"))
+        self.assertEqual(self.req("POST", "/api/ai/docput", {"cells": CELLS, "ids": [5]})[0], 400)   # 보통 넣기는 답이 꼭 있어야
+
+
+class FillTests(unittest.TestCase):
+    """선생님 12-08: 문서가 있어도 전체 내용을 파악한 다음 빈칸을 적절히 채우기 (mode=fill)."""
+    def test_fill_prompt_and_guard(self):
+        cfg = {"ai_enabled": True, "ai_base": "http://127.0.0.1:1"}
+        ans = json.dumps({"items": [{"id": 5, "text": "(확인 필요)"}], "note": "날짜 확인"})
+        with patch.object(docput.ai, "work_provider", return_value="claude_cli"), \
+                patch.object(docput.ai, "pick_model", return_value="m"), \
+                patch.object(docput.ai, "model_label", return_value="M"), \
+                patch.object(docput.ai, "ask", return_value=ans) as ask:
+            r = docput.plan(None, cfg, "계획.hwp", "", "", CELLS, [1, 5, 6], mode="fill", doc_text="2027 연수 계획(가짜)")
+            self.assertEqual(r["items"], [{"id": 5, "text": "(확인 필요)"}])
+            prompt = ask.call_args.args[2]
+            self.assertIn("처음부터 끝까지 읽고", prompt)
+            self.assertIn("2027 연수 계획(가짜)", prompt)
+            with self.assertRaises(DocPutError):   # 빈칸이 없으면 AI 에 보내지 않음
+                docput.plan(None, cfg, "a", "", "", "#1 = 가득", [1], mode="fill")
+            self.assertEqual(ask.call_count, 1)
+
