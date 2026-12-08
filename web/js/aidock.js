@@ -15,7 +15,8 @@ import { openSettings } from './views/settings.js';
 import { createSlide } from './aidock-slide.js';
 import { getDockTask, onDockTask, runTask } from './aidock-task.js';
 import { setAnswer, copyAnswer, mdPlain, plainOf } from './aidock-md.js';
-import { docPutButton, bodyPutButton, fillBlanks } from './aidock-docput.js';
+import { docPutButton, bodyPutButton } from './aidock-docput.js';
+import { fillJob, writeDocJob } from './aidock-docjobs.js';
 import { createSources } from './aidock-sources.js';
 import { screenText, SCREEN_LIMIT } from './aidock-screen.js';
 export { screenText };
@@ -37,6 +38,7 @@ let helperRender = null;
 let attachDeskFileImpl = null;
 let startFormChatImpl = null;
 let runTaskImpl = null;
+let writeDocImpl = null;
 export function setDockHelper(h) { helper = h; helperRender?.(); }
 
 // 편집기 칸 도움 질문 (업무자료 AI 로만 — 문서 글이라서). 답은 [칸에 넣기] 를 눌러야 문서에 들어감
@@ -292,28 +294,6 @@ function build() {
             menuScope.flush();   // 답을 기다리는 동안 메뉴를 바꿨으면 이제 그 메뉴 대화로
         }
     };
-    // 🪄 빈칸 모두 채우기 (선생님 12-08 "문서가 있어도 전체 내용을 파악한 다음 빈칸을 적절히 채우는 것"): 문서 전체 → 미리보기 카드.
-    // 입력 칸에 쓴 글이 있으면 요청으로 같이 보냄 (예: "12월 협의회 내용으로")
-    const askFill = async () => {
-        const h = helper;
-        if (!h?.cells || busy) return;
-        const req = question.value.trim();
-        bubble('me', `🪄 빈칸 모두 채우기${req ? `: ${req}` : ''}`, `📝 ${h.docName} 전체를 읽고`);
-        question.value = '';
-        const pending = bubble('ai', '문서 전체를 읽고 비어 있는 칸을 채우는 중이에요…');
-        busy = true;
-        send.disabled = true;
-        try {
-            await fillBlanks({ helper: h, question: req, node: pending.node, scroll: () => { log.scrollTop = log.scrollHeight; } });
-            pending.body.textContent = '문서 전체를 읽고 빈칸에 넣을 글을 골랐어요. 보고 고친 뒤 넣으세요.';
-            saveTurn(`🪄 빈칸 모두 채우기${req ? `: ${req}` : ''}`, pending.node.querySelector('.dock-put')?.innerText || '', { screen: true, kind: 'act' });
-        } finally {
-            busy = false;
-            send.disabled = false;
-            log.scrollTop = log.scrollHeight;
-            menuScope.flush();
-        }
-    };
     // 0.6.144 화면의 일(수행평가 작업대 등): 그 화면 단추 + '지금 화면 같이 보내기' 켠 질문은 그 화면이 받음
     const taskDeps = {
         bubble, busy: () => busy, setBusy: v => { busy = v; send.disabled = v; if (!v) menuScope.flush(); },
@@ -322,6 +302,12 @@ function build() {
         scroll: () => { log.scrollTop = log.scrollHeight; }, status: msg => { status.textContent = msg; },
     };
     runTaskImpl = spec => runTask(spec, taskDeps);
+    // 🪄 빈칸 모두 채우기·📝 자료로 새 문서 쓰기 (aidock-docjobs.js)
+    const jobDeps = { ...taskDeps, helper: () => helper, saveTurn,
+        takeQuestion: () => { const v = question.value.trim(); question.value = ''; return v; },
+        chatExtra: () => ({ menu: menuScope.current().menu, conv }) };
+    const askFill = () => fillJob(jobDeps);
+    writeDocImpl = opts => writeDocJob(jobDeps, opts);
     let lastSig = '', lastTask = null;
     helperRender = () => {
         const task = getDockTask();
@@ -338,7 +324,7 @@ function build() {
                 el('div.hwp-row', (task.buttons || []).map(b => el('button.btn.small', { type: 'button', title: b.title || '', onclick: () => b.run() }, b.label))));
             return;
         }
-        const fillBtn = canFill && el('button.btn.small', { type: 'button', title: '문서 전체를 읽고 비어 있는 칸을 알맞게 채워 미리 보여 줘요 (입력 칸에 쓴 글은 요청으로 같이 보냄)', onclick: askFill }, '🪄 빈칸 모두 채우기');
+        const fillBtn = canFill && el('button.btn.small', { type: 'button', title: '문서 전체를 읽고 비어 있는 칸을 알맞게 채워 미리 보여 줘요 (입력 칸에 쓴 글은 요청으로 같이 보냄)', onclick: askFill }, helper.source ? `🪄 ${helper.source.kind} 내용으로 빈칸 채우기` : '🪄 빈칸 모두 채우기');
         if (!hasSlot) { if (canFill) clear(helperBox, el('div', '📝 ', el('b', helper.docName)), el('div.hwp-row', fillBtn)); return; }
         clear(helperBox, el('div', '✎ 고른 칸: ', el('b', helper.label)),
             el('div.hwp-row', Object.entries(HELP).map(([k, [label]]) => el('button.btn.small', { type: 'button', onclick: () => askHelper(k) }, label)), fillBtn));
@@ -592,4 +578,5 @@ export function openDock(opts = { focus: true }) { slide.open(opts); }
 export function attachDeskFile(file) { slide.open({ hover: false, focus: true }); attachDeskFileImpl?.(file); }
 export function startFormChat(opts = {}) { slide.open({ hover: false, focus: true }); return startFormChatImpl?.(opts); }
 // 0.6.144 화면(수행평가 작업대)이 채팅창에 일을 맡김: 계획서 끌어 놓기 → 초안 카드 등
+export function writeDocFrom(opts) { slide.open({ hover: false }); return writeDocImpl?.(opts); }
 export function runDockTask(spec) { slide.open({ hover: false }); return runTaskImpl?.(spec); }

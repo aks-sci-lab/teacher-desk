@@ -11,7 +11,8 @@ import { el, clear, toast, guarded, dayLabel, ddayInfo, debounce, whenLabel } fr
 import { composer, fileMark, newDraft, PERSON_TYPE, personKey } from './msgcompose.js';
 import { registerView, openTab, on, showView } from '../shell.js';
 import { reportTask } from './inbox.js';
-import { startFormChat } from '../aidock.js';
+import { makeDocFrom } from '../docmake.js';
+import { memoSource } from '../memoctx.js';
 import { bindDropZone } from '../filedrag.js';
 import { setPicked } from '../picks.js';
 import { listWins } from '../docwin.js';
@@ -305,13 +306,13 @@ async function renderDetail(box) {
                     title: '보낸 분에게 새 쪽지를 씁니다 (원래 글 인용 없음)',
                     onclick: () => startWrite([who[0]]),
                 }, '✉ 새 쪽지') : null,
-                el('button.btn', { title: '이 쪽지를 보면서 오른쪽 AI 채팅창에서 보고서 초안을 쓰거나 양식을 채웁니다',
-                    onclick: () => startFormChat({ useScreen: true, prompt: `${reportTask(it)} — 지금 보고 있는 쪽지를 참고해서 작성해 줘. 양식이 필요하면 끌어다 놓을게.` }) },
-                '📝 보고서 초안'),
+                // 선생님 12-08 "메신저에서 메신저 내용으로 이 기능": 새 한글 문서를 열고 AI 가 이 쪽지 내용으로 쓴 글을 바로 넣음 (docmake.js)
+                el('button.btn', { title: '새 한글 문서를 열고, AI 가 이 쪽지 내용으로 쓴 회신·보고 글을 바로 넣어요 (넣은 뒤 [↩ 되돌리기] 됨). 첨부 양식이 있으면 양식을 열어 [🪄 쪽지 내용으로 빈칸 채우기]',
+                    onclick: guarded(async () => { pop.classList.add('behind'); await makeDocFrom(memoSource(it), { task: reportTask(it) }); }) },
+                '📝 쪽지로 문서 만들기'),
                 it.status === 'done'
                     ? el('button.btn', { onclick: guarded(async () => { await api.patch(`/api/items/${id}`, { status: 'read' }); await loadMemos(); render(); }) }, '↺ 다시 할 일로')
-                    : el('button.btn.ok', { title: '할 일·답장할 쪽지에서 뺍니다', onclick: guarded(async () => { await api.patch(`/api/items/${id}`, { status: 'done' }); toast('끝낸 쪽지로 옮겼습니다.'); await loadMemos(); render(); }) }, '✓ 끝냄')),
-            who.length > 1 ? el('p.small.muted', `같은 이름이 ${who.length}명 있어 [✉ 새 쪽지]는 첫 사람(${who[0].dept})으로 씁니다. 다른 분이면 왼쪽 조직도에서 두 번 눌러 주세요.`) : null),
+                    : el('button.btn.ok', { title: '할 일·답장할 쪽지에서 뺍니다', onclick: guarded(async () => { await api.patch(`/api/items/${id}`, { status: 'done' }); toast('끝낸 쪽지로 옮겼습니다.'); await loadMemos(); render(); }) }, '✓ 끝냄'))),
         write?.node);
 }
 

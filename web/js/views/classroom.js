@@ -317,7 +317,7 @@ function seatSettings(s) {
             el('label.field', el('span', '줄 수 (앞뒤)'), num(s.rows, 1, 12, e => resize(+e.target.value, s.cols), '줄 수')),
             el('label.field', el('span', '칸 수 (옆으로)'), num(s.cols, 1, 12, e => resize(s.rows, +e.target.value), '칸 수')),
             el('label.check', el('input', { type: 'checkbox', checked: s.pair, onchange: e => save({ pair: e.target.checked })() }),
-                '두 칸씩 붙여 짝으로 앉기 (분단)', el('span.hint', '끄면 바로 옆 사람이 짝입니다')),
+                '두 칸씩 붙여 짝으로 앉기 (분단)'),
             el('label.field', el('span', '앞자리에 앉힐 학생 번호'),
                 listInput(numsText(s.front), '예: 3, 7, 12', e => save({ front: parseNums(e.target.value) })()),
                 el('span.hint', namesHint(s.front) || '시력·키 등으로 앞에 앉아야 하는 학생')),
@@ -327,7 +327,7 @@ function seatSettings(s) {
                 el('span.hint', s.apart.length ? s.apart.map(p => p.map(who).join(' ↔ ')).join(' · ') : '앞뒤·옆·대각선으로 붙지 않게')),
             el('label.check', el('input', { type: 'checkbox', checked: s.avoid_mates, onchange: e => save({ avoid_mates: e.target.checked })() }),
                 '지난 배치의 짝과 다시 짝이 되지 않게')),
-        el('p.small.muted', '자물쇠를 누른 자리는 무작위 배치 때 그대로 남습니다. 무작위 배치를 하면 그 전 배치가 왼쪽 기록에 저장됩니다(최근 30개).'));
+        el('p.small.muted', '자물쇠를 누른 자리는 무작위 배치에서 그대로 남습니다.'));
 }
 
 function printSeats(view) {
@@ -434,7 +434,7 @@ function renderRot(body, kind) {
             !cfg.items.length
                 ? el('div.card.cl-empty', el('p', `아래 '${word} 목록'에 한 줄에 하나씩 넣으면 학생에게 자동으로 나눕니다.`))
                 : rotTable(r, true),
-            cfg.items.length > 0 && el('p.small.muted', `학생을 끌어서 다른 ${word}·'맡지 않음'으로 옮길 수 있습니다. 새 ${cfg.period === 'month' ? '달' : '주'}이 되면 자동으로 돌아갑니다 — 맡은 횟수가 고르게, 바로 전과 같은 ${word}은 피합니다.`),
+            cfg.items.length > 0 && el('p.small.muted', `학생을 끌어서 다른 ${word}·'맡지 않음'으로 옮길 수 있습니다.`),
             foldBox(`rot-set-${kind}`, !cfg.items.length,
                 el('summary', `${word} 목록 · 돌리는 주기`),
                 el('div.cl-set-grid',
@@ -489,7 +489,7 @@ function renderDuty(body) {
             el('thead', el('tr', el('th', '주'), el('th', '주번'))),
             el('tbody', r.weeks.map((w, k) => el('tr', { className: k === 0 ? 'today' : '' }, el('th', w.label), el('td', line(w.nums))))));
         clear(body,
-            el('div.cl-head', el('h1', '주번 · 일일 당번'), el('span.muted', '번호 순서대로 돌아갑니다 (주말·공휴일·학사일정 휴업일은 건너뜀)'),
+            el('div.cl-head', el('h1', '주번 · 일일 당번'), el('span.muted', '번호 순서대로 돌아갑니다'),
                 el('span.spacer'),
                 el('button.btn', { onclick: () => printNode(el('div', el('h1', `${t} 주번 · 일일 당번`),
                     cfg.day.on && dayTable.cloneNode(true), cfg.week.on && weekTable.cloneNode(true))) }, '인쇄')),

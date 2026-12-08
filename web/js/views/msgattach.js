@@ -14,6 +14,7 @@ import { fileMark } from './msgcompose.js';
 import { openDocument } from './fileview.js';
 import { dragAttach, saveAttach } from '../attachdrag.js';
 import { pickFolder } from '../folderpick.js';
+import { setTabSource, memoSource } from '../memoctx.js';
 
 const VIEWABLE = /\.(hwpx?|pdf|xlsx|txt|html?|odt|docx)$/i;   // 앱 안에서 여는 종류 (desk/folderdoc.py SUPPORTED 와 같게)
 export const MAX_FILES = 20;   // 서버 _upload_paths 와 같게
@@ -117,20 +118,21 @@ export const openAttach = guarded(async (it, name, rec, sender = '') => {
     opening.add(key);
     try {
         const memo = sender ? { id: it.id, sender, status: it.status } : null;
-        if (it.source !== 'cool') { await openWin({ path: workRel(rec), name, ext: extOf(name) }, null); return; }
+        if (it.source !== 'cool') { await openWin({ path: workRel(rec), name, ext: extOf(name) }, null, it); return; }
         if (!workRel(rec)) toast(`📥 쿨메신저에서 '${name}' 받는 중… (1분쯤 걸릴 수 있어요)`, 'info', 8000);
         const r = await api.post('/api/messenger/open-attach', { item_id: it.id, name, original: !VIEWABLE.test(name) });
         if (r.fetched) ctx.onFetched?.(it.id);   // 쪽지 창의 첨부 칸을 '열기'로
         if (r.opened) { toast(`'${r.name}' 을 이 PC 의 원래 프로그램으로 열었어요 (작업 표시줄의 새 창). 업무 폴더 ${r.path}`, 'info', 7000); return; }
-        await openWin(r, memo);
+        await openWin(r, memo, it);
     } finally {
         opening.delete(key);
     }
 });
 
-async function openWin(f, memo) {
+async function openWin(f, memo, it = null) {
     ctx.beforeOpen?.();   // 쪽지 창은 문서 창 뒤로 (누르면 다시 앞으로)
     const tab = await openDocument({ path: f.path, name: f.name, ext: f.ext }, { winMode: 'right', canOpen: true });
+    if (it && tab?.id) setTabSource(tab.id, memoSource(it));   // AI 채팅창 [🪄 쪽지 내용으로 빈칸 채우기] (memoctx.js)
     if (memo && tab) offerReply(tab, memo);
 }
 

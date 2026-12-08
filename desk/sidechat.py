@@ -266,8 +266,6 @@ def build_prompt(question, screen="", view="", history=(), today=None, folder=""
     form_block = form_context(form_meta)
     if form_block:
         parts.append(form_block)
-    if memory:   # 0.6.147 모든 메뉴가 같이 쓰는 기억 (chatmem.pick 이 관계있는 것 먼저 골라 줌)
-        parts.append("[기억 — 선생님이 전에 정하거나 알려 준 것. 질문과 관계있을 때만 쓸 것]\n" + _clip(memory, lim.get("memory_chars", 600) + 100))
     screen = _clip(screen, lim["screen"])
     if screen:
         parts.append(f"[지금 화면: {_clip(view, 40) or '업무 데스크'}]\n{screen}")
@@ -279,11 +277,15 @@ def build_prompt(question, screen="", view="", history=(), today=None, folder=""
                      + _clip(shared, lim.get("shared_chars", SHARED_CHARS) + 100))
     if relay:   # 0.6.156 다른 메뉴에서 넘겨받은 것 (chatrelay: 끌어 놓기·이어 가기·저절로 알림)
         parts.append("[다른 메뉴 대화에서 이 메뉴로 넘겨받은 것 — 선생님이 보냈거나 이 메뉴 이야기가 나온 것]\n" + _clip(relay, lim.get("relay_chars", 800) + 100))
+    if news:   # 0.6.154 전체 대화: 메뉴마다 최근 대화 한두 줄 (chatsum.news_context)
+        parts.append("[메뉴별 소식 — 최근 7일 메뉴마다 나눈 대화. 메뉴를 넘나드는 질문에 쓸 것]\n" + _clip(news, lim.get("news_chars", 1200) + 100))
+    # 2026-12-08 캐시: 여기까지는 같은 대화에서 잘 안 바뀌는 칸(앞부분 캐시 대상). 아래는 질문마다 바뀌는 칸 —
+    # 기억은 질문과 관계있는 것부터 골라 순서가 바뀌므로 앞에 두면 캐시가 늘 어긋남 (providers._DYNAMIC_MARKS)
+    if memory:   # 0.6.147 모든 메뉴가 같이 쓰는 기억 (chatmem.pick 이 관계있는 것 먼저 골라 줌)
+        parts.append("[기억 — 선생님이 전에 정하거나 알려 준 것. 질문과 관계있을 때만 쓸 것]\n" + _clip(memory, lim.get("memory_chars", 600) + 100))
     if cross:
         parts.append("[다른 메뉴에서 나눈 대화 중 이 질문과 관계있어 보이는 것 — 관계없으면 쓰지 말 것]\n"
                      + _clip(cross, lim.get("cross_chars", CROSS_CHARS) + 100))
-    if news:   # 0.6.154 전체 대화: 메뉴마다 최근 대화 한두 줄 (chatsum.news_context)
-        parts.append("[메뉴별 소식 — 최근 7일 메뉴마다 나눈 대화. 메뉴를 넘나드는 질문에 쓸 것]\n" + _clip(news, lim.get("news_chars", 1200) + 100))
     if listed:   # 0.6.176 지금 화면·바로 앞 답에 있던 파일 목록 ('이 목록 기준이 뭐야?')
         parts.append("[지금 화면·바로 앞 답에 있던 파일 목록 — 목록·기준을 물으면 이것으로 답할 것]\n" + _clip(listed, LISTED_CHARS))
     if folder:

@@ -7,7 +7,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-from . import ai, applog, cliai
+from . import ai, aicache, applog, cliai
 
 PROVIDERS = {"local": "로컬", "browser": "브라우저 내장", "openai": "OpenAI",
              "anthropic": "Claude", "gemini": "Gemini", "compat": "OpenAI 호환",
@@ -255,7 +255,7 @@ def ask(db, config, question, *, provider=None, confirmed=False, memory=""):
     check_public(db, config, question)
     if provider in CLI:
         return cliai.ask(provider, config[f"ai_{provider}_model"], note + "질문:\n" + question, SYSTEM)
-    return api_chat(config, provider, config[f"ai_{provider}_model"], SYSTEM, note + question, 1600, 90)
+    return api_chat(config, provider, config[f"ai_{provider}_model"], SYSTEM, note + question, 1600, 90, db=db)
 
 
 def compat_base(config):
@@ -272,8 +272,12 @@ def check_compat_base(base):
 
 
 # 0.6.76 프롬프트 캐싱: 채팅의 고정 문맥(규칙·지금 화면·첨부 파일·공유 대화)과 매 턴 바뀌는 앞 대화·질문을 나눔
-_DYNAMIC_MARKS = (
+_DYNAMIC_MARKS = (   # 2026-12-08 질문마다 바뀌는 칸(기억·다른 메뉴 대화·파일 목록)도 뒤쪽으로 (sidechat.build_prompt 순서)
+    "\n\n[기억 — ",
+    "\n\n[다른 메뉴에서 나눈 대화 중",
+    "\n\n[지금 화면·바로 앞 답에 있던 파일 목록",
     "\n\n[업무 폴더에서 찾은 관련 파일",
+    "\n\n[앞 대화 요약",
     "\n\n[앞 대화]\n",
     "\n\n질문: ",
 )
@@ -298,26 +302,6 @@ def _cache_key(sys_text, prefix):
     return f"td-{h}"
 
 
-def _log_cache_usage(provider, data):
-    """캐시 적중·생성 토큰 수만 사용 기록에 남김 (질문·답 글은 남기지 않음)."""
-    if not isinstance(data, dict):
-        return
-    read, write = 0, 0
-    if provider == "anthropic":
-        u = data.get("usage") or {}
-        read = int(u.get("cache_read_input_tokens") or 0)
-        write = int(u.get("cache_creation_input_tokens") or 0)
-    elif provider == "openai":
-        u = data.get("usage") or {}
-        det = u.get("input_tokens_details") or {}
-        read = int(det.get("cached_tokens") or 0)
-    elif provider == "gemini":
-        u = data.get("usageMetadata") or {}
-        read = int(u.get("cachedContentTokenCount") or 0)
-    if read or write:
-        applog.event("ai", "프롬프트 캐시", to=provider, cache_read=read or None, cache_write=write or None)
-
-
 def _with_images(provider, text_parts, images):
     """0.6.120 스캔 PDF 쪽 그림을 함께 보낼 때 회사마다 다른 모양의 내용 칸."""
     import base64
@@ -334,9 +318,22 @@ def _with_images(provider, text_parts, images):
             + [{"type": "image_url", "image_url": {"url": f"data:{m};base64,{d}"}} for m, d in pics])
 
 
-def api_chat(config, provider, model, system, prompt, max_tokens=1600, timeout=90, images=()):
+def _post_diag(provider, url, headers, payload, chain, timeout):
+    """캐시 진단 칸을 붙여 보냄. 서비스가 그 칸을 몰라 400 을 주면 한 번만 빼고 다시 보내고, 이번 실행 동안 끔."""
+    extra = aicache.request_fields(provider, chain)
+    try:
+        return _request(url, headers, {**payload, **extra}, timeout=timeout)
+    except APIError as e:
+        if not extra or e.status != 400 or e.fatal:
+            raise
+        aicache.refuse(provider)
+        return _request(url, headers, payload, timeout=timeout)
+
+
+def api_chat(config, provider, model, system, prompt, max_tokens=1600, timeout=90, images=(), db=None):
     """API 키로 외부 AI 에 한 번 묻고 글만 돌려줌. 일반 질문과 업무자료 AI(0.6.50, 가린 뒤)가 같이 씀.
-    images: 0.6.120 함께 보낼 그림(JPEG·PNG 바이트) — 스캔 PDF 쪽 읽기."""
+    images: 0.6.120 함께 보낼 그림(JPEG·PNG 바이트) — 스캔 PDF 쪽 읽기.
+    db: 캐시 적중 통계를 남길 곳 (설정 → AI 한 줄, aicache)."""
     if provider not in EXTERNAL:
         raise ai.AIError("AI 사용 방식이 잘못되었습니다.")
     key = config[f"ai_{provider}_key"]
@@ -348,6 +345,7 @@ def api_chat(config, provider, model, system, prompt, max_tokens=1600, timeout=9
     prefix, tail = _split_cache_prefix(question)
     if images:
         prefix, tail = "", question   # 그림 질문은 짧아 캐시 나누기를 하지 않음
+    chain = aicache.chain_key(provider, model, sys_text)
     messages = [{"role": "user", "content": _with_images(provider, [question], images) if images else question}]
     # 0.6.89: 한국어 답변·문서 초안·양식 채우기는 1200토큰(한글 약 600~800자)으로 자주 잘림 → 외부 API 최소 4096 확보 (실제 쓴 만큼만 과금)
     out_tokens = max(int(max_tokens or 0), 4096 if provider in ("anthropic", "openai", "gemini") else 2048)
@@ -355,6 +353,7 @@ def api_chat(config, provider, model, system, prompt, max_tokens=1600, timeout=9
         data = _request(compat_base(config) + "/chat/completions", {"Authorization": f"Bearer {key}"},
                         {"model": model, "max_tokens": out_tokens, "stream": False,
                          "messages": ([{"role": "system", "content": sys_text}] if sys_text else []) + messages}, timeout=timeout)
+        aicache.record(provider, model, chain, sys_text, prefix, data, db)
         try:
             text = data["choices"][0]["message"]["content"]
             if not isinstance(text, str) or not text.strip():
@@ -367,7 +366,8 @@ def api_chat(config, provider, model, system, prompt, max_tokens=1600, timeout=9
                    "max_output_tokens": out_tokens, "store": False}
         if sys_text or prefix:
             payload["prompt_cache_key"] = _cache_key(sys_text, prefix)
-        data = _request("https://api.openai.com/v1/responses", {"Authorization": f"Bearer {key}"}, payload, timeout=timeout)
+        data = _post_diag(provider, "https://api.openai.com/v1/responses", {"Authorization": f"Bearer {key}"},
+                          payload, chain, timeout)
     elif provider == "anthropic":
         # 0.6.76 Claude 프롬프트 캐싱: system 과 고정 문맥 블록에 ephemeral 캐시 지점 표시 (5분 자동 연장, 읽기 90% 할인)
         anth_messages = ([{"role": "user", "content": [
@@ -377,8 +377,9 @@ def api_chat(config, provider, model, system, prompt, max_tokens=1600, timeout=9
         payload = {"model": model, "messages": anth_messages, "max_tokens": out_tokens}
         if sys_text:
             payload["system"] = [{"type": "text", "text": sys_text, "cache_control": {"type": "ephemeral"}}]
-        data = _request("https://api.anthropic.com/v1/messages",
-                        {"x-api-key": key, "anthropic-version": "2023-06-01"}, payload, timeout=timeout)
+        # 2026-12-08 캐시 진단: diagnostics.previous_message_id 로 앞 요청과 견줌 (콘솔 '캐시 진단' 칸에도 쌓임)
+        data = _post_diag(provider, "https://api.anthropic.com/v1/messages",
+                          {"x-api-key": key, "anthropic-version": "2023-06-01"}, payload, chain, timeout)
     else:
         user_parts = ([{"text": prefix}, {"text": tail}] if prefix else
                       _with_images(provider, [question], images) if images else [{"text": question}])
@@ -387,7 +388,7 @@ def api_chat(config, provider, model, system, prompt, max_tokens=1600, timeout=9
                         {"systemInstruction": {"parts": [{"text": sys_text}]},
                          "contents": [{"role": "user", "parts": user_parts}],
                          "generationConfig": {"maxOutputTokens": out_tokens}}, timeout=timeout)
-    _log_cache_usage(provider, data)
+    aicache.record(provider, model, chain, sys_text, prefix, data, db, cached=bool(sys_text or prefix))
     reason = ""
     truncated = False
     try:

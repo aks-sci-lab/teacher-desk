@@ -158,7 +158,7 @@ export function openSchoolCal() {
 
             pane.append(
                 el('h1', '학사일정 가져오기'),
-                el('p.sub', '학교마다 양식이 달라도 됩니다. 읽은 결과를 먼저 보여 드리고, 고친 뒤 달력에 넣습니다.'),
+                el('p.sub', '읽은 결과를 먼저 보여 드리고, 고친 뒤 달력에 넣습니다.'),
                 el('div.grid2', el('label.field', el('span', '학년도'), yearSel), el('div.field', el('span', '가져올 곳'), seg)),
                 el('section.card', sourceBox),
                 preview,

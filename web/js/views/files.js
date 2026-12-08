@@ -138,7 +138,7 @@ function filesSpec(opts = {}) {
             const search = el('input', { type: 'search', placeholder: '이 폴더에서 찾기 (이름·내용)', 'aria-label': '이 폴더에서 찾기' });
             const listBox = el('div.fx-list');
             const tidyBtn = el('button.btn.small', { type: 'button', hidden: true, title: '이 폴더 안의 여러 판·들어갈 곳을 미리보기로',
-                onclick: () => (asWindow ? openFiles({ tidy: true, tidyFolder: folder }) : switchView('tidy', folder)) }, '🧹 이 폴더 정리');
+                onclick: () => (asWindow ? openFiles({ tidy: true, tidyFolder: folder }) : switchView('tidy', folder)) }, '🧹 이 폴더 정리'), makeBtn = el('button.btn.small', { type: 'button', hidden: true, title: '이 폴더의 최근 문서를 AI 가 읽고 새 한글 문서로 (12-08)', onclick: guarded(async () => (await import('../docmake.js')).makeDocFromFolder(folder)) }, '📝 이 폴더 자료로 문서 만들기');
             // 창만 있을 때 정리 도우미는 이 창 위 단추로 (12-07)
             const tidyAll = asWindow ? el('button.btn.small', { type: 'button', title: '중복·여러 판·들어갈 곳을 한눈에 정리 (정리 도우미 화면)',
                 onclick: () => openFiles({ tidy: true }) }, '🧹 정리 도우미') : null;
@@ -279,7 +279,7 @@ function filesSpec(opts = {}) {
                     { label: isPicked(f.path) ? '✓ 체크 풀기' : '✓ 체크하기', onclick: () => togglePick(f) },
                     { label: filesToCarry(f).length > 1 ? `✉ 쪽지로 보내기 (체크한 ${filesToCarry(f).length}개)…` : '✉ 쪽지로 보내기…',
                         onclick: () => sendFiles(filesToCarry(f)) },
-                    { label: '📎 AI 채팅에 첨부', onclick: () => filesToCarry(f).forEach(x => attachDeskFile({ path: x.path, name: x.name })) },
+                    { label: '📎 AI 채팅에 첨부', onclick: () => filesToCarry(f).forEach(x => attachDeskFile({ path: x.path, name: x.name })) }, ...(/\.(hwpx?|docx|pdf|txt|md)$/i.test(f.path) ? [{ label: '📝 이 파일처럼 새로 만들기', onclick: guarded(async () => (await import('../docmake.js')).makeDocLikeFile(f)) }] : []),
                     '-',
                     { label: '이름 바꾸기', onclick: () => askRename(f) },
                     { label: '다른 폴더로 옮기기…', onclick: () => askMove(f) },
@@ -421,7 +421,7 @@ function filesSpec(opts = {}) {
 
             // ---------- 폴더 팝업 오른쪽: 폴더 파일 목록 ----------
             const renderCrumb = r => {
-                tidyBtn.hidden = !folder;
+                tidyBtn.hidden = makeBtn.hidden = !folder;
                 const parts = folder ? folder.split('/') : [];
                 const items = [el('button.fx-link', { type: 'button', onclick: () => pick('') }, '전체')];
                 parts.forEach((p, i) => {
@@ -501,7 +501,7 @@ function filesSpec(opts = {}) {
                 const body = el('div.fx-exp',
                     el('aside.fx-exp-side', treeBox, statusBox),
                     folderDropZone(el('section.fx-exp-main',   // 지금 보는 폴더에 쪽지 첨부 놓기 (0.6.145)
-                        el('div.fx-top', crumb, tidyBtn, tidyAll, viewSeg, search),
+                        el('div.fx-top', crumb, tidyBtn, makeBtn, tidyAll, viewSeg, search),
                         el('p.small.muted.fx-exp-hint', asWindow
                             ? '누르면 문서 창으로 열기 · [✉ 쪽지로]는 그 파일을 붙여 새 쪽지 · 아이콘을 누르면 체크 ✓ · 두 번 누르면 원래 프로그램'
                             : '누르면 옆에 요약 · [열기]는 떠 있는 문서 창 · [✉ 쪽지로]는 그 파일을 붙여 새 쪽지 · 아이콘을 누르면 체크 ✓ · 두 번 누르면 원래 프로그램'),

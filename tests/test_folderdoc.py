@@ -52,6 +52,26 @@ class FolderDocTests(unittest.TestCase):
         self.assertEqual(st["removed"], 1)
         self.assertEqual(folderdoc.counts(db)["files"], 3)
 
+    def test_old_docs_names_only_and_limit_count(self):
+        """선생님 2026-12-08 "전체는 2191 인데 왜 읽는게 계속 올라가?": 오래된 문서는 이름만, 3000 상한에 안 셈, 넘친 수는 알려 줌."""
+        db = self.env.db
+        old = self.folder / "오래된 문서" / "2019학년도"
+        old.mkdir(parents=True)
+        (old / "옛 회의록.txt").write_text("옛 회의 내용", encoding="utf-8")
+        y = folderdoc.school_year() - 3
+        (self.folder / f"{y}학년도").mkdir()
+        (self.folder / f"{y}학년도" / "삼년 전 계획.txt").write_text("삼년 전", encoding="utf-8")
+        with unittest.mock.patch.object(folderdoc, "MAX_FILES", 2):
+            st = folderdoc.index_folder(db, self.folder)
+        self.assertEqual(st["old_names"], 2)          # 오래된 문서 두 개는 이름만
+        self.assertEqual(st["over"], 2)               # 지금 문서 4개 중 2개는 상한에 걸림
+        self.assertTrue(st["limit"])
+        row = db.one("SELECT text, hash FROM folder_files WHERE path = ?", ("오래된 문서/2019학년도/옛 회의록.txt",))
+        self.assertEqual((row["text"], row["hash"]), ("", None))
+        st = folderdoc.index_folder(db, self.folder)
+        self.assertEqual((st["over"], st["old_names"], st["limit"]), (0, 0, False))   # 이름만 올린 것은 다시 안 함
+        self.assertEqual(folderdoc.counts(db)["files"], 6)
+
     def test_index_with_summary_and_stop(self):
         calls = []
         st = folderdoc.index_folder(self.env.db, self.folder, summarize=lambda rel, t: calls.append(rel) or f"요약 {rel}")
