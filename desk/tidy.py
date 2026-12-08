@@ -28,6 +28,7 @@ from datetime import datetime
 from pathlib import Path
 
 from . import cloudsync, fileorg, tidycool
+from .config import tidy_on
 
 PREV_DIR = "이전 판"
 INBOX_DIR = "받은 파일"
@@ -853,7 +854,7 @@ def summary(db, org, fresh=False):
 
 # ---------------- 새 파일 자동 정리 ----------------
 class AutoTidy:
-    """업무 폴더 맨 위(+ 고른 하위 폴더)에 새로 생긴 파일을 1분 안에 학년도/분류 폴더로 (설정 fileorg_auto).
+    """업무 폴더 맨 위(+ 고른 하위 폴더)에 새로 생긴 파일을 1분 안에 학년도/분류 폴더로 (설정 '자료 정리' tidy_use).
     '새 파일' = 켤 때(·하위 폴더를 고를 때) 적어 둔 목록에 없던 파일 (고친 시각으로 판단하지 않음: 예전 파일을 고쳐도 옮기지 않고,
     예전 시각 그대로 복사해 온 파일도 새 파일로 봄). 고친 지 2분 안 된 파일은 다 받을 때까지 기다림.
     한 번에 20개·AI 는 한 번만. 기록은 auto_tidy 표 (업무 폴더별, 한 파일씩 되돌리기)."""
@@ -899,12 +900,12 @@ class AutoTidy:
         clean = sorted({x for x in (self._safe_sub(root, d) for d in (dirs or [])) if x})[:20]
         with self.lock:   # 검사와 같은 잠금: 목록에 넣는 것과 '이미 있던 파일' 적기를 한 번에
             added = [d for d in clean if d not in self.dirs()]
-            if self.config["fileorg_auto"] and self.db.get_meta(AUTO_META_SINCE) is not None:
+            if self._top_on() and self.db.get_meta(AUTO_META_SINCE) is not None:
                 self._baseline(root, added)   # 새로 고른 폴더에 이미 있던 파일은 건드리지 않음
             self.db.set_meta(AUTO_META_DIRS, clean)
 
     def _top_on(self):
-        return bool(self.config["fileorg_auto"])
+        return tidy_on(self.config)   # F4: ⚙ 설정 › 📂 업무 폴더의 '자료 정리' 하나로 (예전 fileorg_auto)
 
     def cool_sub(self, root):
         """F1: 업무 폴더 안의 쿨메신저 받은 파일 폴더 (첨부 자동 분류가 켜져 있을 때만)."""
@@ -940,8 +941,8 @@ class AutoTidy:
 
     def sync(self):
         """설정에 맞춰 기준 목록을 만들거나 지움. 켜져 있고 목록이 없으면 지금 있는 파일을 적어 둠.
-        F1: 맨 위(+고른 하위 폴더)는 '새 파일 자동 정리'(fileorg_auto), 업무 폴더 안의 쿨메신저 받은 파일 폴더는
-        '쿨메신저 첨부 자동 분류'(cool_attach_sort)가 켜져 있을 때. 둘의 기준 목록은 따로 시작함."""
+        F1: 맨 위(+고른 하위 폴더)와 업무 폴더 안의 쿨메신저 받은 파일 폴더. 둘의 기준 목록은 따로 시작함
+        (F4 부터 켜고 끄는 것은 '자료 정리' 하나지만, 쿨메신저 폴더 위치가 바뀌면 그 폴더만 새로 적음)."""
         with self.lock:
             cool_on = tidycool.wanted(self.config, self.download_dir)
             if not self.config["folderdoc_folder"] or not (self._top_on() or cool_on):

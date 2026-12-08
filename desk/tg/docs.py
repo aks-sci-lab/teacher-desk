@@ -50,11 +50,10 @@ class DocsMixin:
         # 앞에서 보낸 텔레그램 참고자료는 할 작업을 다시 보내도 그대로 둠 (0.6.11)
         refs = self.dialog.get("refs", []) if self.dialog and self.dialog.get("kind") == "doc" else []
         note, found = "", []
-        if not folderdoc.counts(self.db)["files"]:
-            if not self.config["folderdoc_folder"]:
-                note = "아직 업무 폴더를 고르지 않았습니다 (PC 의 업무 데스크 → 문서 작성에서 폴더를 한 번 고르세요)."
-            else:
-                note = "아직 폴더 색인이 없습니다 ('/색인' 을 보내면 지금 만듭니다, 파일 수에 따라 몇 분)."
+        if not folder_on(self.config):   # F4: 업무 폴더 쓰기를 끄면 색인이 남아 있어도 찾지 않음
+            note = folder_off_text(self.config) + "."
+        elif not folderdoc.counts(self.db)["files"]:
+            note = "아직 폴더 색인이 없습니다 ('/색인' 을 보내면 지금 만듭니다, 파일 수에 따라 몇 분)."
         else:
             found = folderdoc.search(self.db, task, limit=DOC_CANDIDATES)
             if not found:
@@ -346,6 +345,9 @@ class DocsMixin:
     def tidy_command(self, cid, arg):
         if not self.fileorg:
             return self.reply(cid, "파일 정리는 업무 데스크 앱이 켜져 있을 때만 됩니다.")
+        if not tidy_on(self.config):   # F4 ⚙ 설정 › 📂 업무 폴더의 '자료 정리'를 끔
+            return self.reply(cid, (folder_off_text(self.config) if not folder_on(self.config)
+                                    else "자료 정리가 꺼져 있습니다 (앱 ⚙ 설정 → 📂 업무 폴더에서 켜기)") + ".")
         if arg in ("되돌리기", "되돌려", "되돌려줘", "취소", "undo"):
             hist = [h for h in self.fileorg.history(5) if not h["undone"]]
             if not hist:

@@ -12,6 +12,7 @@ import { api } from './api.js';
 import { el, clear, toast } from './ui.js';
 import { openPopover, closePopover, replacePopover } from './popover.js';
 import { fileIcon } from './fileicon.js';
+import { folderOn } from './store.js';
 
 let bypass = null;          // [내 PC 에서 고르기] 로 원래 창을 열 때는 가로채지 않음
 let noIndexUntil = 0;       // 업무 폴더 색인이 없으면 잠시 이 창을 건너뜀
@@ -33,7 +34,7 @@ export function hookUploads(doc = document, kindOf = inp => inp.dataset.suggest 
         if (inp?.tagName !== 'INPUT' || inp.type !== 'file' || inp.disabled) return;
         if (bypass === inp) { bypass = null; return; }
         const kind = kindOf(inp);
-        if (!kind || Date.now() < noIndexUntil) return;
+        if (!kind || Date.now() < noIndexUntil || !folderOn()) return;   // F4 업무 폴더 쓰기를 끄면 원래 고르기 창 그대로
         e.preventDefault();
         openUploadPick(anchorOf(doc, pointer, inp), inp, kind);
     }, true);

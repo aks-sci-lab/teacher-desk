@@ -259,6 +259,12 @@ function fileorgCard(plan, ctx) {
     const mode = el('select', Object.entries(MODES).map(([k, v]) => el('option', { value: k, selected: k === plan.mode }, v)));
     const look = el('button.btn.primary.small', { type: 'button' }, '미리보기');
     const list = el('div');
+    if (plan.off) {   // F4: ⚙ 설정 › 📂 업무 폴더에서 자료 정리(또는 업무 폴더 쓰기)를 끈 PC
+        const off = card('🗂 업무 폴더 파일 정리', warnList(plan),
+            el('div.dock-card-btns', el('button.btn.primary.small', { type: 'button',
+                onclick: async () => (await import('./views/settings.js')).openSettings('folder') }, '⚙ 설정 › 📂 업무 폴더 열기')));
+        return off.node;
+    }
     const c = card('🗂 업무 폴더 파일 정리', field('정리 방법', mode),
         el('p.dock-card-hint', '먼저 옮길 목록만 보여 드립니다. [옮기기]를 눌러야 옮기고, 옮긴 뒤에도 [되돌리기]로 되돌릴 수 있습니다. 지우거나 덮어쓰지 않습니다.'),
         el('div.dock-card-btns', look, el('button.btn.small', { type: 'button', onclick: () => openFiles({ tidy: true, tidySection: 'split' }) }, '파일 정리 화면')), list);

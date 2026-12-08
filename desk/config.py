@@ -25,10 +25,11 @@ DEFAULTS = {
     "coolmessenger_folder": "",    # (선택) 쿨메신저가 받은 파일을 저장하는 폴더
     "edufine_folder": "",
     "folderdoc_folder": "",        # 0.6.0 문서 작성: 색인할 업무 폴더 (누를 때만 색인)
-    "fileorg_weekly": True,        # 0.6.35 매주 금요일 방과 후 AI 분류 미리보기를 텔레그램으로 (옮기기는 누를 때만)
-    "edufine_sort": True,          # 0.6.114 업무 폴더/에듀파인 받은 공문/ 에 PC 저장한 공문을 수신함에 넣고 학년도/분류 폴더로
-    "cool_attach_sort": True,      # 0.6.36 쿨메신저 첨부를 받으면 업무 폴더의 학년도/분류 폴더로 옮김
-    "fileorg_auto": True,          # 0.6.43 업무 폴더 맨 위(+ 고른 하위 폴더)에 새로 생긴 파일을 학년도/분류 폴더로 (켠 뒤 생긴 파일만)
+    # 파일 정리 F4 (선생님 2026-12-08 "업무 폴더도 사용을 할지 말지 선택하게 하고 자료 정리 기능도 켜고 끌수 있게"):
+    # ⚙ 설정 › 📂 업무 폴더의 큰 스위치 둘. 끄면 기능만 멈추고 폴더 경로·색인·기록은 그대로 둠.
+    "folder_use": True,            # ① 업무 폴더 쓰기: 끄면 서버는 업무 폴더가 없는 것처럼 (아래 Config.__getitem__), 화면은 업무 폴더 창·추천·관련 자료를 숨김
+    "tidy_use": False,             # ② 자료 정리: 쿨메신저 첨부·에듀파인 공문 파일·업무 폴더 새 파일을 학년도/분류 폴더로 (새 설치는 꺼 둠, 예전 스위치 셋을 합침)
+    "fileorg_weekly": True,        # 0.6.35 매주 금요일 방과 후 AI 분류 미리보기를 텔레그램으로 (옮기기는 누를 때만, 자료 정리가 켜져 있을 때만)
     # 실시간 감시 (쿨메신저 쪽지 파일·폴더가 바뀌면 바로 수집), 몇 초마다 살펴볼지
     "watch_enabled": True,
     "watch_interval": 20,
@@ -152,7 +153,7 @@ SECRET_KEYS = {"gdrive_token", "gdrive_passphrase", "gdrive_client_secret", "gca
 # 화면에서 바꿀 수 있는 값 (port, data_dir, api_base 는 파일에서만)
 EDITABLE_KEYS = {
     "school_name", "grade", "class_no", "teacher_name",
-    "coolmessenger_name", "coolmessenger_path", "coolmessenger_folder", "edufine_folder", "folderdoc_folder", "fileorg_weekly", "cool_attach_sort", "edufine_sort", "fileorg_auto", "collect_times",
+    "coolmessenger_name", "coolmessenger_path", "coolmessenger_folder", "edufine_folder", "folderdoc_folder", "folder_use", "tidy_use", "fileorg_weekly", "cool_attach_sort", "edufine_sort", "fileorg_auto", "collect_times",
     "pass_page_url", "telegram_token", "telegram_detail", "telegram_photos", "telegram_cool_photo_fetch", "telegram_cool_text", "telegram_cool_summary", "telegram_calllog", "telegram_mask_names", "telegram_docwrite", "telegram_remind", "telegram_cool_send", "layout", "neis_key", "neis_school",
     "watch_enabled", "auto_update", "app_window", "ui_web", "ai_enabled", "ai_auto_item", "ai_auto_class_only", "ai_base", "ai_model", "ai_input_size",
     "ai_provider", "ai_openai_model", "ai_anthropic_model", "ai_gemini_model",
@@ -163,7 +164,7 @@ EDITABLE_KEYS = {
     "cool_power", "cool_power_on", "cool_power_off", "cool_power_skip_off_days",
 }
 SETUP_WIZARD_STATES = ("", "later", "done", "notified")
-BOOL_KEYS = {"cool_power", "cool_power_skip_off_days", "fileorg_weekly", "cool_attach_sort", "edufine_sort", "fileorg_auto", "usage_log", "keep_awake", "gdrive_enabled", "gcal_import", "gcal_push", "gcal_mask", "telegram_photos", "telegram_cool_photo_fetch", "telegram_cool_text", "telegram_cool_summary", "telegram_calllog", "telegram_mask_names", "telegram_docwrite", "telegram_remind", "telegram_cool_send", "watch_enabled", "auto_update", "app_window", "ui_web", "ai_enabled", "ai_auto_item", "ai_auto_class_only", "ai_chat_save", "ai_local_guard", "ai_external_ok", "exam_ai_ok", "dev_mode"}
+BOOL_KEYS = {"cool_power", "cool_power_skip_off_days", "folder_use", "tidy_use", "fileorg_weekly", "cool_attach_sort", "edufine_sort", "fileorg_auto", "usage_log", "keep_awake", "gdrive_enabled", "gcal_import", "gcal_push", "gcal_mask", "telegram_photos", "telegram_cool_photo_fetch", "telegram_cool_text", "telegram_cool_summary", "telegram_calllog", "telegram_mask_names", "telegram_docwrite", "telegram_remind", "telegram_cool_send", "watch_enabled", "auto_update", "app_window", "ui_web", "ai_enabled", "ai_auto_item", "ai_auto_class_only", "ai_chat_save", "ai_local_guard", "ai_external_ok", "exam_ai_ok", "dev_mode"}
 
 
 # 예전 기본값을 그대로 쓰던 설정은 새 기본값으로 (저장소를 옮기면서 주소가 바뀜)
@@ -180,7 +181,11 @@ MIGRATIONS = {
     # 공유 준비 ③: 새 설치는 평가 채점 AI 동의를 처음에 묻지만, 이미 쓰던 PC 는 선생님이 2026-12-04 에 허락했으므로 켜 둠
     "exam_ai_ok_done": (
         "exam_ai_ok", True, ""),   # 하는 일이 그대로라 기록 글은 남기지 않음
+    # 파일 정리 F4: 예전 스위치 셋(첨부·공문 파일·새 파일 자동 정리) 중 하나라도 켜져 있던 PC 는 '자료 정리'를 켬 (하는 일 그대로)
+    "tidy_use_done": (
+        "tidy_use", lambda saved: any(saved.get(k, True) is not False for k in OLD_TIDY_KEYS), ""),
 }
+OLD_TIDY_KEYS = ("cool_attach_sort", "edufine_sort", "fileorg_auto")   # F4 전 스위치 (config.json 에 남아 있어도 읽지 않음)
 
 
 class Config:
@@ -207,6 +212,8 @@ class Config:
         for flag, (key, value, note) in MIGRATIONS.items():
             if flag in saved:
                 continue
+            if callable(value):   # 예전 값을 보고 정하는 것 (예: tidy_use)
+                value = bool(value(saved))
             if note and self.values.get(key) != value:
                 self.notes.append(note)
             self.values[key] = value
@@ -220,10 +227,14 @@ class Config:
 
     def __getitem__(self, key):
         with self._lock:
+            if key == "folderdoc_folder" and not self.values.get("folder_use", True):
+                return ""   # F4 ① 업무 폴더 쓰기 끔: 색인·추천·관련 자료·자동 정리가 모두 '폴더 없음'으로 멈춤 (경로는 그대로 남음)
             return self.values.get(key, DEFAULTS.get(key))
 
     def get(self, key, default=None):
         with self._lock:
+            if key == "folderdoc_folder" and not self.values.get("folder_use", True):
+                return ""
             return self.values.get(key, default)
 
     @property
@@ -359,6 +370,26 @@ class Config:
         with open(tmp, "w", encoding="utf-8") as f:
             json.dump(self.values, f, ensure_ascii=False, indent=2)
         tmp.replace(self.path)
+
+
+def folder_on(config):
+    """F4 ① 업무 폴더 쓰기가 켜져 있고 폴더를 골랐는지 (config 는 Config 또는 시험용 dict)."""
+    return bool(config.get("folder_use", True) and config.get("folderdoc_folder"))
+
+
+def tidy_on(config):
+    """F4 ② 자료 정리: 업무 폴더를 쓰고 있고 자료 정리를 켰는지. 끄면 첨부·공문 파일·새 파일 자동 정리·금요일 미리보기가 멈춤
+    (공문을 수신함에 읽어 오는 일은 그대로 — desk/collect.py)."""
+    return bool(folder_on(config) and config.get("tidy_use", False))
+
+
+def folder_off_text(config):
+    """업무 폴더를 쓸 수 없을 때 알려 줄 한 줄 (텔레그램·서버 오류 글)."""
+    if not config.get("folder_use", True):
+        return "업무 폴더 쓰기가 꺼져 있습니다 (앱 ⚙ 설정 → 📂 업무 폴더에서 켜기)"
+    if config.get("folderdoc_folder"):
+        return "업무 폴더를 찾을 수 없습니다 (폴더가 옮겨졌으면 앱 ⚙ 설정 → 📂 업무 폴더에서 다시 고르기)"
+    return "아직 업무 폴더를 고르지 않았습니다 (앱 ⚙ 설정 → 📂 업무 폴더 또는 왼쪽 아래 📂 업무 폴더에서 고르기)"
 
 
 def normalize_times(value):

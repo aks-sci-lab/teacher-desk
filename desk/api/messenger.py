@@ -293,7 +293,7 @@ def _work_dir(app, sub):
     """화면이 준 업무 폴더 안 상대 경로 → (업무 폴더, 그 폴더). 바깥·없는 폴더·바로가기는 막음."""
     from .. import fileorg
     folder = app.config["folderdoc_folder"]
-    need(folder and Path(folder).is_dir(), "업무 폴더를 먼저 정해 주세요 (설정)")
+    need(folder and Path(folder).is_dir(), folder_off_text(app.config))   # F4: 꺼짐·안 고름을 구별해 알림
     root = Path(folder)
     sub = (sub or "").replace("\\", "/").strip("/")
     need(".." not in sub.split("/"), "업무 폴더 안 폴더에만 놓을 수 있습니다")
@@ -311,7 +311,7 @@ def _new_folder(app, body):
         return None
     need(not fileorg.BAD_NAME.search(name) and name not in (".", ".."), '폴더 이름에 쓸 수 없는 글자가 있습니다 (\\ / : * ? " < > |)')
     folder = app.config["folderdoc_folder"]
-    need(folder and Path(folder).is_dir(), "업무 폴더를 먼저 정해 주세요 (설정)")
+    need(folder and Path(folder).is_dir(), folder_off_text(app.config))   # F4: 꺼짐·안 고름을 구별해 알림
     org = getattr(app, "fileorg", None)
     by_year = org.ai_settings()["by_year"] if hasattr(org, "ai_settings") else True
     sub = f"{fileorg.school_year(time.time())}학년도/{name}" if by_year else name
@@ -476,7 +476,7 @@ def messenger_open_attach(app, q, body):
     from .. import indexone
     it, name, names, rec = _attach_of(app, body, "열")
     folder = app.config["folderdoc_folder"]
-    need(folder and Path(folder).is_dir(), "업무 폴더를 먼저 정해 주세요 (설정 → 업무 폴더)")
+    need(folder and Path(folder).is_dir(), folder_off_text(app.config))
     root = Path(folder)
     p = Path(rec["path"]) if rec else None
     fetched = p is None

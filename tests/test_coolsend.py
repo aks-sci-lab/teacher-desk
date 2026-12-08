@@ -565,7 +565,7 @@ class TelegramCoolSendTests(TelegramBase):
         work.mkdir()
         down = Path(tmp.name) / "down"
         down.mkdir()
-        self.env.config.values["folderdoc_folder"] = str(work)
+        self.env.config.values.update(folderdoc_folder=str(work), tidy_use=True)   # F4 자료 정리 켬
         org = fileorg.Organizer(self.env.db, self.env.config, Path(tmp.name) / "fo")
         self.bot.attach_filer = attachfile.Filer(self.env.db, self.env.config, org)
         self.bot.cool_attach_ui = FakeAttachUI(str(down), CoolAttachTests.ROWS)

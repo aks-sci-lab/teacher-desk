@@ -1,7 +1,6 @@
 // 📁 파일 탐색기 (0.6.136 단순하게, 선생님 2026-12-04 "최근 열어본 파일과 요약 및 관련 파일만 있으면 될 거 같고 폴더 누르면 탐색기처럼 팝업"):
 // - 위: [📂 폴더에서 찾기] + 모든 파일에서 찾기 칸 + 색인 상태 한 줄
-// - 왼쪽: 최근 열어본 파일 (찾는 말을 쓰면 그 자리에 '찾은 파일')
-// - 오른쪽: 고른 파일 카드 (요약 · 관련 파일, 본문 앞부분은 접어 둠)
+// - 왼쪽: 최근 열어본 파일 (찾는 말을 쓰면 그 자리에 '찾은 파일') · 오른쪽: 고른 파일 카드 (요약 · 관련 파일, 본문 앞부분은 접어 둠)
 // - [📂 폴더에서 찾기] 창: 윈도우 탐색기처럼 왼쪽 폴더 나무 + 오른쪽 파일 목록(정렬·찾기). 떠 있는 창(docwin.js)이라 뒤 화면도 눌러짐.
 //   기본은 화면 왼쪽 반 → 파일을 누르면 오른쪽 반에 요약 카드
 // - [열기]: 떠 있는 문서 창으로 (0.6.136 선생님 "문서가 팝업"). 한글은 한글 편집기, 그 밖은 앱 안 보기. 두 번 누르기 = 원래 프로그램
@@ -22,7 +21,7 @@ import { folderDropZone } from '../attachdrag.js';
 import { makeDeskFileDraggable } from '../filedrag.js';
 import { openWin, sendFiles } from '../docwin.js';
 import { sendToPopup } from '../sendto.js';
-import { setFolderWin } from './folderwin.js';   // 메뉴를 바꾸면 저절로 접기·Esc 로 접기
+import { setFolderWin, folderOff, tidyOn } from './folderwin.js';   // 메뉴를 바꾸면 저절로 접기·Esc 로 접기, F4 스위치
 import { isPicked, togglePick, addPicks, onPicks, filesToCarry } from '../picks.js';
 
 let poll = null;
@@ -53,14 +52,15 @@ const cleanup = () => { clearInterval(poll); poll = null; gen++; hideTip(); onOp
 let winMode = false;   // 업무 폴더 창 '📂 업무 폴더' 창만 떠 있고 화면(탭)은 없음
 
 export function openFiles(opts = {}) {
+    if (folderOff()) return null;   // F4 업무 폴더 쓰기 끔: 설정을 엶
     if (winMode) { winMode = false; cleanup(); }   // 창만 띄운 것을 닫고 예전 화면으로 (정리 도우미 등)
     return openTab(filesSpec(opts));
 }
 
 // 📂 업무 폴더 창 (선생님 2026-12-07 "파일탐색기도 메뉴에 꼭 필요할까? 기능만 있으면 될 거 같은"):
-// 메뉴 화면으로 바꾸지 않고 지금 화면 위에 폴더 창(떠 있는 창)만 띄움. 파일을 누르면 떠 있는 문서 창으로 바로 열림.
-// 아직 업무 폴더를 읽기 전이면(처음 한 번) 예전 화면으로 열어 [업무 폴더 읽기 시작]을 보여 줌.
+// 지금 화면 위에 폴더 창(떠 있는 창)만 띄움, 파일은 떠 있는 문서 창으로. 읽기 전이면(처음 한 번) 예전 화면으로 [업무 폴더 읽기 시작].
 export function openFolderWin(opts = {}) {
+    if (folderOff()) return;   // F4
     if (winMode && closeExplorer) { winOpen?.(); return; }
     const screen = findTab('files');
     if (screen) closeTab(screen.id);   // 정리 도우미 화면이 열려 있으면 닫고 창으로
@@ -100,7 +100,7 @@ function filesSpec(opts = {}) {
             const segBar = el('div.fx-seg');
             const drawSeg = () => clear(segBar, el('div.seg.fx-tabs', { role: 'tablist' },
                 el(`button${view === 'browse' ? '.on' : ''}`, { type: 'button', role: 'tab', 'aria-selected': String(view === 'browse'), onclick: () => openFolderWin() }, '📂 업무 폴더'),
-                el(`button${view === 'tidy' ? '.on' : ''}`, { type: 'button', role: 'tab', 'aria-selected': String(view === 'tidy'), onclick: () => switchView('tidy', '') }, '🧹 정리 도우미')),
+                (tidyOn() || view === 'tidy') && el(`button${view === 'tidy' ? '.on' : ''}`, { type: 'button', role: 'tab', 'aria-selected': String(view === 'tidy'), onclick: () => switchView('tidy', '') }, '🧹 정리 도우미')),
                 el('span.muted.small', view === 'tidy' ? '지우는 대신 격리 폴더로 옮김 · 영구 삭제는 격리 폴더 안에서만' : ''));
             const switchView = (v, f = tidyFolder) => {
                 view = v; tidyFolder = f;
@@ -140,7 +140,7 @@ function filesSpec(opts = {}) {
             const tidyBtn = el('button.btn.small', { type: 'button', hidden: true, title: '이 폴더 안의 여러 판·들어갈 곳을 미리보기로',
                 onclick: () => (asWindow ? openFiles({ tidy: true, tidyFolder: folder }) : switchView('tidy', folder)) }, '🧹 이 폴더 정리'), makeBtn = el('button.btn.small', { type: 'button', hidden: true, title: '이 폴더의 최근 문서를 AI 가 읽고 새 한글 문서로 (12-08)', onclick: guarded(async () => (await import('../docmake.js')).makeDocFromFolder(folder)) }, '📝 이 폴더 자료로 문서 만들기');
             // 창만 있을 때 정리 도우미는 이 창 위 단추로 (12-07)
-            const tidyAll = asWindow ? el('button.btn.small', { type: 'button', title: '중복·여러 판·들어갈 곳을 한눈에 정리 (정리 도우미 화면)',
+            const tidyAll = asWindow && tidyOn() ? el('button.btn.small', { type: 'button', title: '중복·여러 판·들어갈 곳을 한눈에 정리 (정리 도우미 화면)',
                 onclick: () => openFiles({ tidy: true }) }, '🧹 정리 도우미') : null;
             const viewSeg = el('div.seg.fx-viewseg');
             const drawViewSeg = () => clear(viewSeg,
@@ -421,7 +421,7 @@ function filesSpec(opts = {}) {
 
             // ---------- 폴더 팝업 오른쪽: 폴더 파일 목록 ----------
             const renderCrumb = r => {
-                tidyBtn.hidden = makeBtn.hidden = !folder;
+                tidyBtn.hidden = !folder || !tidyOn(); makeBtn.hidden = !folder;   // F4 자료 정리 끔: 정리 단추 숨김
                 const parts = folder ? folder.split('/') : [];
                 const items = [el('button.fx-link', { type: 'button', onclick: () => pick('') }, '전체')];
                 parts.forEach((p, i) => {
