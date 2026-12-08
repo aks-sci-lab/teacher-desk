@@ -154,6 +154,27 @@ span.eh-sub, div.eh-sub { color: var(--muted); }
 .ep-seg { align-self: flex-start; }
 .ep-inline { display: flex; }
 
+/* 작년 계획서·양식 넣기 (evalplan-src.js) */
+.ep-sheet.eps-drop { outline: 2px dashed var(--accent); outline-offset: 2px; background: var(--accent-soft); }
+.eps-line { display: flex; align-items: center; gap: var(--sp-2); flex-wrap: wrap; padding: var(--sp-1) var(--sp-2);
+    border-radius: var(--r-sm); background: var(--surface-2); font-size: var(--t-sm); }
+.eps-none { color: var(--muted); }
+.eps-none > span { flex: 1 1 260px; }
+.eps-file { font-weight: 600; color: var(--ink); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 0 1 auto; max-width: 40ch; }
+.ep-row[data-filled="file"], .ep-row[data-filled="ai"] { box-shadow: inset 3px 0 0 var(--accent); }
+.ep-filled { margin-left: var(--sp-1); padding: 0 var(--sp-1); border-radius: var(--r-pill); background: var(--accent-soft); color: var(--accent);
+    font-size: var(--t-sm); font-weight: 600; }
+.eps { display: flex; flex-direction: column; gap: var(--sp-2); min-width: min(560px, 80vw); }
+.eps-lead { margin: 0; color: var(--muted); }
+.eps-list { display: flex; flex-direction: column; }
+.eps-row { display: grid; grid-template-columns: 22px 64px minmax(120px, 1fr) 56px 72px 40px; gap: var(--sp-2); align-items: center;
+    padding: var(--sp-1) var(--sp-1); border-bottom: 1px solid var(--line); cursor: pointer; }
+.eps-row > * { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.eps-row:hover { background: var(--surface-2); }
+.eps-ratio { text-align: right; font-variant-numeric: tabular-nums; }
+.eps-when, .eps-kind { color: var(--muted); font-size: var(--t-sm); }
+.eps-sum { align-self: flex-end; }
+
 /* 노트북 150%(약 1280px 폭)에서 가로 스크롤 없이 */
 @media (max-width: 1400px) {
     .eh-summary { grid-template-columns: minmax(0, 1fr); gap: var(--sp-2); }
