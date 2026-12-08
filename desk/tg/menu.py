@@ -248,7 +248,7 @@ class MenuMixin:
         if self.sync:
             return self._ask(cid, question)
         self.send("🤔 자료를 찾아 읽는 중… (이 PC 의 AI 라 1~2분 걸립니다)", cid)
-        threading.Thread(target=self._ask, args=(cid, question), name="telegram-ask", daemon=True).start()
+        self.background(self._ask, (cid, question), "telegram-ask")
         return None
 
     def _ask(self, cid, question):
@@ -384,8 +384,7 @@ class MenuMixin:
         if self.sync:
             return self._general_ask(cid, question, provider)
         self.send("일반 질문에 답하는 중… 업무자료는 찾아 붙이지 않습니다.", cid)
-        threading.Thread(target=self._general_ask, args=(cid, question, provider),
-                         name="telegram-general", daemon=True).start()
+        self.background(self._general_ask, (cid, question, provider), "telegram-general")
 
     def _general_ask(self, cid, question, provider):
         try:
@@ -588,7 +587,7 @@ class MenuMixin:
         self.reply(cid, "⏳ 이 PC 의 한글·엑셀로 PDF 로 바꾸는 중… (1분쯤 걸릴 수 있습니다)")
         if self.sync:
             return self._send_pdf(cid, p, it["title"])
-        threading.Thread(target=self._send_pdf, args=(cid, p, it["title"]), name="telegram-pdf", daemon=True).start()
+        self.background(self._send_pdf, (cid, p, it["title"]), "telegram-pdf", action="upload_document")
         return "바꾸는 중"
 
     def _send_pdf(self, cid, p, title):
@@ -674,7 +673,7 @@ class MenuMixin:
             if self.collector.lock.locked():
                 return "이미 수집 중입니다. 잠시 뒤 다시 보내 주세요."
             if not self.sync and self.chat_id:   # 수집은 몇 분 걸릴 수 있어 폴링을 막지 않게 뒤에서
-                threading.Thread(target=self._refresh, args=(self.chat_id,), name="telegram-refresh", daemon=True).start()
+                self.background(self._refresh, (self.chat_id,), "telegram-refresh")
                 return "🔄 지금 수집합니다. 끝나면 알려 드립니다. (그동안에도 다른 명령은 받습니다)"
             return self._refresh_text()
         if cmd == "summary":
