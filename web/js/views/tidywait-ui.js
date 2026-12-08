@@ -61,10 +61,12 @@ export function waitPanel({ onCount } = {}) {
 
     const pendRow = p => dragTidy(el('div.tw-row', fileIcon(p.name),
         el('div.tw-body',
-            el('div.tw-top', name(p), el('span.tw-how', p.how.includes('비슷') ? '🔎 비슷한 파일' : '🤖 AI 가 고름')),
-            el('div.tw-meta', `지금 ${p.where} → 📁 ${place(p.dst)}`)),
+            el('div.tw-top', name(p), el('span.tw-how', p.new_dir ? '＋ 새 폴더' : p.how.includes('비슷') ? '🔎 비슷한 파일' : '🤖 AI 가 고름')),
+            // F-c (선생님 12-09 '있는 폴더로만'): 들어갈 폴더가 아직 없으면 자동으로 만들지 않고 여기서 물음
+            el('div.tw-meta', p.new_dir ? `지금 ${p.where} · 새 폴더 '${place(p.dst)}' 를 만들까요?` : `지금 ${p.where} → 📁 ${place(p.dst)}`)),
         el('div.tw-acts',
-            el('button.btn.small.primary', { type: 'button', onclick: decide('/api/tidy/auto/approve', [p.id], () => `📁 ${p.name} → ${place(p.dst)}`) }, '옮기기'),
+            el('button.btn.small.primary', { type: 'button', title: p.new_dir ? `'${place(p.dst)}' 폴더를 새로 만들고 옮깁니다` : '',
+                onclick: decide('/api/tidy/auto/approve', [p.id], () => `📁 ${p.name} → ${place(p.dst)}${p.new_dir ? ' (새 폴더)' : ''}`) }, p.new_dir ? '새 폴더 만들고 옮기기' : '옮기기'),
             el('button.dirchip.other', { type: 'button', onclick: e => other(e.currentTarget, p, p.id) }, '다른 곳…'),
             el('button.btn.small.ghost', { type: 'button', title: '제자리에 두고 다시 묻지 않음',
                 onclick: decide('/api/tidy/auto/reject', [p.id], () => `${p.name} 는 그대로 둘게요`) }, '그대로'))), { id: p.id, path: p.path, name: p.name });
@@ -80,11 +82,12 @@ export function waitPanel({ onCount } = {}) {
     { path: f.path, name: f.name });
 
     const allMoves = () => (info?.files || []).filter(f => f.chips?.length).map(f => ({ path: f.path, dir: f.chips[0].dir }));
+    const newDirs = () => new Set((info?.pending || []).filter(p => p.new_dir).map(p => p.dst)).size;   // F-c 새로 만들 폴더 수
     const moveAll = guarded(async () => {
         const moves = allMoves(), ids = (info?.pending || []).map(p => p.id);
         const n = moves.length + ids.length;
         if (!n || !(await askConfirm({ title: '추천대로 모두 옮기기', ok: `${n}개 옮기기`,
-            message: `줄마다 첫 번째 추천 폴더로 ${n}개를 옮겨요. 마음에 안 들면 '되돌리기' 칸에서 되돌릴 수 있어요.` }))) return;
+            message: `줄마다 첫 번째 추천 폴더로 ${n}개를 옮겨요.${newDirs() ? ` 아직 없는 폴더 ${newDirs()}개는 새로 만들어요.` : ''} 마음에 안 들면 '되돌리기' 칸에서 되돌릴 수 있어요.` }))) return;
         if (ids.length) await api.post('/api/tidy/auto/approve', { ids });
         if (moves.length) await moveFiles(moves, `${n}개를 추천 폴더로 옮겼어요`);
         else changed();

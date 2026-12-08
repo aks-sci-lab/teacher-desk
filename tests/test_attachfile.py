@@ -10,6 +10,7 @@ from desk import attachfile, cloudsync, fileorg, folderdoc
 from desk.extract import analyze
 from tests.test_classroom_api import ApiBase
 from tests.test_collect import Env
+from tests.tidy_dirs import make_category_dirs
 
 
 class FakeAI:
@@ -29,6 +30,7 @@ class FilerTests(unittest.TestCase):
         self.down, self.work = tmp / "받은파일", tmp / "업무"
         self.down.mkdir()
         self.work.mkdir()
+        make_category_dirs(self.work)   # F-c: 선생님 분류 폴더가 이미 있는 업무 폴더 (없는 폴더는 만들지 않고 물음)
         self.env.config.values.update(folderdoc_folder=str(self.work), ai_enabled=True, tidy_use=True)
         self.org = fileorg.Organizer(self.env.db, self.env.config, tmp / "fo")
         self.ai = FakeAI("1: 행사·체험학습")
@@ -254,6 +256,7 @@ class ItemApiTests(ApiBase):
         down = Path(self.env.tmp.name) / "받은파일"
         work.mkdir()
         down.mkdir()
+        make_category_dirs(work)
         self.env.config.values.update(folderdoc_folder=str(work), tidy_use=True)
         iid = self.env.db.add_item("cool", "평가 안내", "본문 (첨부 파일: 수행평가.hwp)", "2026-11-30 10:00:00", analyze("본문"))
         (down / "수행평가.hwp").write_bytes(b"x")

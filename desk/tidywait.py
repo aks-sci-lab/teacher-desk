@@ -16,7 +16,7 @@ from .tidybase import AUTO_META_SINCE, INBOX_DIR, _dir, _name, _root, _skip_dir,
 
 LIST_MAX = 120          # 팝업에 한 번에 보여 줄 줄 (넘으면 '더 있음')
 CHIPS = 2               # 줄마다 추천 폴더 수
-HOW = {"AI": "AI 가 고름", "비슷한 파일": "비슷한 파일"}
+HOW = {"AI": "AI 가 고름", "비슷한 파일": "비슷한 파일", "새 폴더": "새 폴더"}
 KEEP_HOW = "그대로"
 # 선생님이 거기 두기로 정한 파일은 다시 세지 않음: 묻는 파일 [그대로](거절)·새 파일 [그대로]·직접 옮겨 둠.
 # 되돌림은 셈 (잘못 옮겨 되돌린 파일은 아직 제자리를 못 찾은 것, 자동 정리는 다시 옮기지 않으니 선생님이 고름)
@@ -124,7 +124,8 @@ def waiting(db, org, auto, old=False, now=None):
     dec = Decider(db, org.config, org, root) if shown or rows_old or pend else None
     pending = [{"id": p["id"], "path": p["src"], "name": _name(p["src"]), "dst": _dir(p["dst"]),
                 "how": HOW.get(p["how"], p["how"] or "AI 가 고름"), "at": p["at"],
-                "where": _dir(p["src"]).replace("/", " › ") or "업무 폴더 맨 위"} for p in pend]
+                "where": _dir(p["src"]).replace("/", " › ") or "업무 폴더 맨 위",
+                "new_dir": not (root / _dir(p["dst"])).is_dir()} for p in pend]   # F-c: [옮기기]를 누르면 이 폴더를 새로 만듦
     files = [{**_row(rel, size, mtime, kind, cool), "chips": _chips(dec, rel, now)} for rel, size, mtime, kind in shown]
     old_files = [{**_row(rel, size, mtime, kind, cool), "chips": _chips(dec, rel, now)} for rel, size, mtime, kind in rows_old]
     return {"n": len(pend) + len(new), "pending": pending, "files": files, "more": max(0, len(new) - len(shown)),
