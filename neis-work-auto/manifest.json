@@ -1,0 +1,35 @@
+{
+  "manifest_version": 3,
+  "name": "나이스 개인근무상황 자동입력",
+  "version": "0.1.0",
+  "description": "4세대 나이스(eXBuilder6) 개인근무상황관리 자동입력 및 화면 구조 자동 분석기",
+  "permissions": [
+    "storage",
+    "activeTab"
+  ],
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "나이스 근무상황 자동입력"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://*.neis.go.kr/*"
+      ],
+      "js": [
+        "content.js"
+      ],
+      "run_at": "document_idle"
+    }
+  ],
+  "web_accessible_resources": [
+    {
+      "resources": [
+        "page-bridge.js"
+      ],
+      "matches": [
+        "https://*.neis.go.kr/*"
+      ]
+    }
+  ]
+}
