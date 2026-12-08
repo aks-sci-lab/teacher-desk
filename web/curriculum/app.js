@@ -1204,7 +1204,7 @@
         : "웹앱으로 학생 신청";
       $("#applicationModeStatus").textContent = external
         ? "외부 프로그램 결과 취합 모드입니다. 과목·그룹을 확인한 뒤 결과 엑셀을 검증·반영하세요."
-        : "웹앱 신청 모드입니다. 과목·그룹을 확인한 뒤 교사 로그인 후 학생 신청을 관리하세요.";
+        : "웹앱 신청 모드입니다. 과목·그룹을 확인한 뒤 학생 신청을 만들고 관리하세요.";
       $("#applicationResultsTab").classList.toggle("hidden", !external);
       $("#applicationResultsPanel").classList.toggle("hidden", !external);
       $("#applicationOnlineTab").classList.toggle("hidden", external);
@@ -1428,7 +1428,7 @@
           action.textContent = "과목·그룹 설정 확인";
           action.dataset.nextStep = "groups";
         } else if (!gradeStudents && state.applicationMode === "web") {
-          message.textContent = `신청 과목 ${preparation.subjects}개 · 그룹 준비 완료. 웹앱으로 학생 신청을 받으려면 교사 로그인 후 신청을 생성하세요.`;
+          message.textContent = `신청 과목 ${preparation.subjects}개 · 그룹 준비 완료. 웹앱으로 학생 신청을 받으려면 [웹 수강신청 관리]에서 명렬을 올려 신청을 만드세요.`;
           action.textContent = "웹 수강신청 관리";
           action.dataset.nextStep = "online";
         } else if (!gradeStudents) {
@@ -6539,12 +6539,7 @@
     }
 
     function showStudentApplicationEntry() {
-      if (window.location.hash === "#student" || new URLSearchParams(window.location.hash.slice(1)).has("event")) {
-        $(".workspace").classList.add("hidden");
-        $("#supabaseStudentEntry").classList.remove("hidden");
-        document.title = "학생 수강신청";
-        return true;
-      }
+      // 옛 Supabase 학생 입구(#student·#event=)는 C2-4 에서 걷어 냄 — 학생은 쪽지 QR(학생 페이지 pass/course/)로 들어간다.
       const params = new URLSearchParams(window.location.hash.slice(1));
       if (!params.has("apply")) return false;
       $(".workspace").classList.add("hidden");

@@ -8,7 +8,7 @@ const { test } = require("node:test");
 
 const root = path.join(__dirname, "..", "..", "web", "curriculum");
 const app = fs.readFileSync(path.join(root, "app.js"), "utf8");
-const client = fs.readFileSync(path.join(root, "supabase-client.js"), "utf8");
+const client = fs.readFileSync(path.join(root, "desk-course.js"), "utf8");
 const html = fs.readFileSync(path.join(root, "index.html"), "utf8");
 const plain = (value) => JSON.parse(JSON.stringify(value));
 const between = (start, end) => app.slice(app.indexOf(start), app.indexOf(end));
@@ -73,15 +73,14 @@ test("작업 자료·백업·복원·전체 초기화에 연결, 큰 명렬은 I
   assert.equal(store.workspaceStoreExpand(split.core, (hash) => split.blobs.get(hash)), JSON.stringify(payload), "조각에서 같은 자료로 복원");
 });
 
-test("서버로 보내는 것은 그대로: 생성 요청 setup 모양 불변, 로컬 저장은 생성 성공 뒤, 자동 테스트(가상 학생)는 저장 안 함, 다시 올리기는 로그인·서버 없이", () => {
+test("웹 신청 만들기(데스크 판): 명렬은 이 PC에 한 곳에서만 저장, 클라우드로 가는 setup에는 이름 없음, 다시 올리기는 로그인·서버 없이", () => {
   const createAt = client.indexOf('byId("cloudCreateEvent").addEventListener("click"');
   const create = client.slice(createAt, client.indexOf('byId("cloudCreateRetake").addEventListener', createAt));
-  const rpcAt = create.indexOf('rpc("create_course_event", { p_setup: setup }, true)');
-  const storeAt = create.indexOf("storeApplicationRoster(setup.roster");
-  assert.ok(rpcAt > 0 && storeAt > rpcAt, "서버 생성이 성공한 뒤에만 이 PC에 저장");
-  const setupFn = client.slice(client.indexOf("function applicationSetup("), createAt);
-  assert.doesNotMatch(setupFn, /applicationRoster|uploadedAt/, "서버로 보내는 setup에 새 값 없음");
-  assert.equal((client.match(/storeApplicationRoster\(/g) || []).length, 1, "웹 신청 생성 한 곳에서만 저장(자동 테스트 가상 학생은 저장 안 함)");
+  const storeAt = create.indexOf("storeApplicationRoster(pendingRoster");
+  const apiAt = create.indexOf('api("create", { setup, status: "open" })');
+  assert.ok(storeAt > 0 && apiAt > storeAt, "이름을 붙일 명렬을 이 PC에 먼저 남기고 클라우드에 만듦");
+  assert.equal((client.match(/storeApplicationRoster\(/g) || []).length, 1, "웹 신청 만들기 한 곳에서만 저장");
+  assert.match(client, /seats: roster\.map\(\(s\) => \(\{ grade: target, classroom: Number\(s\.classroom\), number: Number\(s\.number\) \}\)\)/, "클라우드 자리(seats)에는 학년·반·번호만(이름 없음)");
   const local = between("async function importApplicationRosterFile(", "function downloadTextFile(");
   assert.doesNotMatch(local, /rpc\(|fetch\(|supabase/i, "다시 올리기는 서버 요청 없음");
   assert.match(html, /<input class="hidden" id="cloudRosterLocalInput" type="file" accept="\.xlsx" aria-label="명렬 올리기\(이 PC에만 저장 · 담임반 현황 미제출 확인용\)">/);

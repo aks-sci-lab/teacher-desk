@@ -323,6 +323,6 @@ test("warn only: no save blocking in settings, event payload or the student scre
   assert.equal("blockConfigured" in result, false);
   assert.equal(typeof ctx.courseCheckStudentBeforeSave, "undefined", "저장 막기 함수가 없다");
   assert.doesNotMatch(source, /courseCheckBlock|blockConfigured|prerequisiteBlock ===/);
-  assert.doesNotMatch(fs.readFileSync(path.join(root, "supabase-client.js"), "utf8"), /courseCheckStudentBeforeSave/);
+  assert.doesNotMatch(fs.readFileSync(path.join(root, "desk-course.js"), "utf8"), /courseCheckStudentBeforeSave/);
   assert.ok(!fs.existsSync(path.join(__dirname, "..", "..", "docs", "curriculum", "supabase", "proposed", "04-prerequisite-check.sql")), "서버 막기 SQL 초안은 지웠다");
 });
