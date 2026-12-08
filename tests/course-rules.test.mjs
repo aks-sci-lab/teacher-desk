@@ -7,6 +7,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createClient, makeWrite, SERVER, ts } from '../pass/eval/js/cloud/fs.js';
+import { openCourse } from '../pass/course/js/course.js';
 
 const FS = process.env.FIRESTORE_EMULATOR_HOST;
 const AUTH = process.env.FIREBASE_AUTH_EMULATOR_HOST;
@@ -180,5 +181,37 @@ if (!FS || !AUTH) {
         const s = student();
         await s.ensureAuth();
         await denied(s.get('_rules/c2'), '학생');
+    });
+
+    // 학생 페이지 코드(pass/course/js/course.js, C2-2)를 그대로 돌림
+    const pageOf = (cid, storage = newStorage()) => openCourse({ p: PROJECT, k: 'fake', e: cid }, { storage, hosts: config.hosts });
+
+    test('학생 페이지: 코드로 들어가 고르고 내고, 같은 기기는 다시 이어지고, 다른 기기는 같은 말로 막힌다', async () => {
+        const cid = 'courseaaaa1111bbbb88';
+        await make(cid, { groups: [{ id: 'g1', name: '과학', grade: '2', semester: '', courses: ['물리학', '화학', '생명과학', '지구과학'], count: 2 }] }, { PPPPPPPP: seat(4, 1), QQQQQQQQ: seat(4, 2) });
+        const st = newStorage();
+        const pg = pageOf(cid, st);
+        const { meta, seat: s0 } = await pg.enter('PPPPPPPP');
+        assert.equal(meta.title, '선택과목');
+        assert.equal(s0.uid, pg.client.uid());
+        await assert.rejects(pg.submit(['물리학']), (e) => e.kind === 'groups');
+        const s1 = await pg.submit(['물리학', '화학', '경제']);
+        assert.deepEqual([s1.sel, s1.n, s1.by], [['물리학', '화학', '경제'], 1, 'student']);
+        const s2 = await pg.submit(['물리학', '지구과학', '경제']);
+        assert.deepEqual([s2.prev, s2.n], [['물리학', '화학', '경제'], 2]);
+        assert.equal(pg.savedCode(), 'PPPPPPPP');
+        const again = pageOf(cid, st);                     // 같은 기기(저장소 같음): 다시 들어가면 이어짐
+        assert.deepEqual((await again.enter('PPPPPPPP')).seat.sel, ['물리학', '지구과학', '경제']);
+        await assert.rejects(pageOf(cid).enter('PPPPPPPP'), (e) => e.kind === 'code' && /코드를 다시 확인/.test(e.message));
+        await assert.rejects(pageOf(cid).enter('ZZZZZZZZ'), (e) => e.kind === 'code' && /코드를 다시 확인/.test(e.message));   // 없는 코드도 같은 말
+        await assert.rejects(pageOf('courseaaaa1111bbbb99').enter('PPPPPPPP'), (e) => /코드를 다시 확인/.test(e.message));     // 없는 신청도 같은 말
+        await assert.rejects(pageOf(cid).enter('PPP'), (e) => e.kind === 'short');
+        again.leave();
+        assert.equal(again.savedCode(), '');
+        assert.equal(st.getItem('td-course:auth:v1:' + PROJECT), null);
+        assert.equal(st.getItem('td-eval:auth:v1'), null);    // 평가 로그인 저장 이름과 섞이지 않음
+        await teacher.commit([W(teacher, `courses/${cid}`, { status: 'closed' }, { merge: true })]);
+        const q = pageOf(cid);
+        await assert.rejects(q.enter('QQQQQQQQ'), (e) => e.kind === 'code');    // 마감 뒤 새로 들어가기 안 됨
     });
 }
