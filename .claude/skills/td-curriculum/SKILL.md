@@ -49,7 +49,15 @@ python -m unittest tests.test_curriculum_names -v   # 자료 이름 지킴이
 - 앱 전역 함수(`buildWorkspaceBackup`·`workspaceBackupGzip`·`restoreWorkspaceBackup(file, afterWrite, {confirmed})`·`workspaceHasWork`·`workspaceStartupReady`)를 그대로 부름 → **이 이름을 바꾸면 백업이 조용히 멈춤**. 고치면 아래 Playwright 확인을 다시.
 - 확인 요령: 가짜 설정으로 앱을 켜고(td-ui-check) 창 A 에서 `state.students.push({id,name:'김가온',grade:'1',selections:[]}); persistState(); await deskCurriculumBackup.sendBackup({force:true})` → 새 브라우저 창 B 에서 열면 '되살릴까요?' → [되살리기] 뒤 `state.students.length`·원본 보관소 열쇠 확인.
 
+## 웹 수강신청 Firebase (C2, 2026-12-08~)
+- 교사 쪽 일은 데스크 서버 `desk/coursecloud.py`(평가 클라우드 `EvalCloud` 연결·REST 도우미를 빌려 씀), 길 `/api/coursecloud`(action: create·open·close·pull·results·codes·release·reissue·select·next_round·usage·delete). 교육과정 창은 데스크 API 만 부름 — 브라우저에 클라우드 열쇠 없음.
+- 클라우드 자리에는 학년·반·번호·과목만. **이름·학번 칸이 오면 거절**(시험 `tests/test_coursecloud.py`). 이름은 창이 명렬로 붙임.
+- 규칙은 `desk/evalcloud.rules` 의 `courses` 부분. 고치면 `npx --yes firebase-tools@13.35.1 emulators:exec --config tests/firebase.json --project demo-td-eval --only firestore,auth "node --test --test-concurrency=1 tests/eval-rules.test.mjs tests/course-rules.test.mjs"`(java 필요, 이 클라우드 세션에 있음). **두 파일을 동시에 돌리면 규칙을 서로 덮어 실패**하므로 `--test-concurrency=1`. 규칙을 바꾸면 선생님이 [규칙 복사]로 다시 게시해야 함 → `_rules/c2` 판 이름도 올릴 것.
+- 학생 페이지 `pass/course/`(계산 `js/pick.js` — node 시험 `tests/course-student.test.mjs`, 클라우드 `js/course.js` — 에뮬레이터 시험). 화면 확인은 에뮬레이터 안에서 Playwright `page.route(/googleapis\.com/)` 로 에뮬레이터에 넘기면 CSP 를 안 건드리고 진짜 흐름 그대로 볼 수 있음.
+- 교육과정 창 쪽은 `web/curriculum/desk-course.js`(127.0.0.1+데스크 토큰일 때만, 앱 전역 함수 재사용·`window.deskCourseCloud`). Playwright 로 볼 때는 `switchWorkflowStep(2)` 뒤 `#applicationOnlineTab` 을 눌러야 칸이 보임. 새 저장 이름을 만들면 `tests/test_curriculum_names.py` 목록에 더할 것.
+- 가짜 Firebase(`tests/fake_firebase.py`)는 규칙을 흉내 내지 않음. runQuery 는 조건 없음·EQUAL·시각 GREATER_THAN_OR_EQUAL 만.
+
 ## 아직 남은 계획 (C2~C3)
-- C2(크고 위험한 변경 — 시작 전에 멈추고 설계를 검토 스레드에 먼저): 수강신청 서버를 Supabase → Firebase(평가 클라우드와 같은 선생님 프로젝트)로, 학생 화면은 작은 새 학생 페이지 `pass/course/`. 공유본에서는 꺼 두고 그 업무를 하는 분만 자기 Firebase.
+- C2(설계 검토 끝, PR 마다 따로 머지: C2-1 데스크 쪽 → C2-2 학생 페이지 `pass/course/` → C2-3 교육과정 화면 → 선생님 규칙 게시·예행연습 → C2-4 Supabase 걷어 내기): 수강신청 서버를 Supabase → Firebase(평가 클라우드와 같은 선생님 프로젝트)로, 학생 화면은 작은 새 학생 페이지 `pass/course/`. 공유본에서는 꺼 두고 그 업무를 하는 분만 자기 Firebase.
 - **C0·C1 에서는 Supabase 쪽 코드(`supabase-config.js`·`supabase-client.js`·`desk-bridge.js`·`desk/server.py` `CURRICULUM_CSP` 의 supabase 주소)를 모으거나 고치지 않는다**(C2 에서 바뀜).
 - C3: 화면 기준값 맞추기, 600줄 넘는 파일 나누기(app.js 9,500줄 — 함수 이름 표시 시험과 같이 옮길 것).
