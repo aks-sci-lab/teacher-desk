@@ -196,7 +196,11 @@
 .inb-note.link { cursor: pointer; }
 .inb-note.link:hover .note-txt { text-decoration: underline; }
 .inb-note .note-txt { flex: 1; min-width: 0; }
-.inb-note > .ai-x { margin-left: auto; }
+.inb-note > .ai-x, .note-src > .ai-x { margin-left: auto; }
+/* ✕ 는 마우스를 올린 줄에만 (스마트폰처럼 평소엔 조용히), 손가락 화면은 연하게 늘 보임 */
+.inb-notes .ai-x { opacity: 0; }
+.inb-notes .inb-note:hover > .ai-x, .inb-notes .note-src:hover > .ai-x, .inb-notes .ai-x:focus-visible { opacity: 1; }
+@media (hover: none) { .inb-notes .ai-x { opacity: .5; } }
 .inb-notes > ul > li { border-top: 1px solid var(--line); }
 .inb-notes > ul > li:first-child { border-top: 0; }
 .note-grp { padding: 4px 0; }
