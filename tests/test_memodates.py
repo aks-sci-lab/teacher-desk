@@ -42,13 +42,25 @@ class DatesTests(unittest.TestCase):
         self.assertEqual(memodates.memo_dates(self.db, item(body="선생님 자료 보내 드립니다.\n(보낸 사람: 김가온)")), [])
 
     def test_already_added(self):
-        self.db.execute("INSERT INTO items(id, source, title, body, received_at, created_at) VALUES(1, 'cool', 't', 'b', 'x', 'x')")
+        self.db.execute("INSERT INTO items(id, source, title, body, received_at, created_at, registered) VALUES(1, 'cool', 't', 'b', 'x', 'x', 1)")
         self.db.execute("INSERT INTO events(date, kind, category, text, item_id) VALUES('2026-12-15', 'event', '회의', '아무 이름', 1)")
         self.db.execute("INSERT INTO events(date, kind, category, text) VALUES('2026-12-18', 'deadline', '제출·마감', '2학기 성적 입력 마감')")
         got = {d["match"]: d for d in memodates.memo_dates(self.db, item())}
         self.assertTrue(got["12/15(화)"]["added"])                # 같은 쪽지에서 그 날짜로 넣음
         self.assertTrue(got["12월 18일"]["added"])                # 같은 날 같은 내용
         self.assertFalse(got["다음 주 수요일"]["added"])
+
+    def test_candidate_is_not_added(self):
+        # 12-09 업무 지도: 받을 때 찾아 둔 일정 후보(자료 미등록)는 달력에 안 보이므로 ✓ '이미 넣은 일정'이 아님
+        self.db.execute("INSERT INTO items(id, source, title, body, received_at, created_at) VALUES(1, 'cool', 't', 'b', 'x', 'x')")
+        self.db.execute("INSERT INTO events(date, kind, category, text, item_id) VALUES('2026-12-15', 'event', '회의', '과학과 협의회', 1)")
+        got = {d["match"]: d for d in memodates.memo_dates(self.db, item())}
+        self.assertFalse(got["12/15(화)"]["added"])
+        self.assertIsNone(got["12/15(화)"]["event_id"])
+        # 보관한 쪽지의 일정도 달력에 안 보이므로 넣은 것으로 치지 않음
+        self.db.execute("UPDATE items SET registered = 1, status = 'archived' WHERE id = 1")
+        got = {d["match"]: d for d in memodates.memo_dates(self.db, item())}
+        self.assertFalse(got["12/15(화)"]["added"])
 
     def test_clean_title(self):
         from datetime import date
@@ -70,6 +82,27 @@ class DatesApiTests(ApiBase):
         st, r = self.req("POST", "/api/messenger/dates", {"item_id": iid})
         self.assertTrue(r["dates"][0]["added"])
         self.assertEqual(r["dates"][0]["event_id"], ev["id"])
+
+    def test_add_over_candidate(self):
+        # 후보만 있던 날짜를 [일정에 넣기] → 달력에 한 번만 보이고, 그 뒤엔 ✓
+        db = self.env.db
+        iid = db.execute(
+            "INSERT INTO items(source, title, body, received_at, created_at) VALUES('cool', '협의회', ?, '2026-12-08 08:00', 'x')", (BODY,))
+        db.execute("INSERT INTO events(date, kind, category, text, item_id) VALUES('2026-12-15', 'event', '회의', '12/15(화) 15:30 과학과 협의회 있습니다.', ?)", (iid,))
+        db.execute("INSERT INTO events(date, kind, category, text, item_id) VALUES('2026-12-18', 'deadline', '제출·마감', '성적 입력 마감', ?)", (iid,))
+        st, r = self.req("POST", "/api/messenger/dates", {"item_id": iid})
+        d = next(x for x in r["dates"] if x["date"] == "2026-12-15")
+        self.assertFalse(d["added"])
+        st, ev = self.req("POST", "/api/events", {"item_id": iid, "date": d["date"], "time": d["time"],
+                                                  "kind": d["kind"], "category": "회의", "text": d["text"]})
+        self.assertEqual(st, 200)
+        st, shown = self.req("GET", "/api/events?from=2026-12-15&to=2026-12-15")
+        self.assertEqual([e["id"] for e in shown if e["item_id"] == iid], [ev["id"]])   # 후보와 두 번 보이지 않음
+        self.assertEqual(len(db.query("SELECT id FROM events WHERE item_id = ? AND date = '2026-12-18'", (iid,))), 1)   # 다른 날 후보는 그대로
+        st, r = self.req("POST", "/api/messenger/dates", {"item_id": iid})
+        d = next(x for x in r["dates"] if x["date"] == "2026-12-15")
+        self.assertTrue(d["added"])
+        self.assertEqual(d["event_id"], ev["id"])
 
     def test_only_cool(self):
         iid = self.env.db.execute(

@@ -161,3 +161,5 @@ html.lm-folded #lm-head { justify-content: center; }
 #topbar .act.on .ico { color: var(--accent-ink); }
 #find { background: color-mix(in srgb, var(--surface) 70%, transparent); border-color: var(--bar-line); border-radius: var(--r-pill); }
 #lm-msg { border-top-color: var(--bar-line); }
+/* 개발 중 기능(registerView dev) — 개발자 모드에서만 보이고 이름 뒤에 '개발 중' (12-09) */
+#topbar .act[data-dev] .lbl::after { content: ' · 개발 중'; color: var(--muted); font-weight: 500; font-size: var(--t-sm); }

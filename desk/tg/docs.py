@@ -55,7 +55,7 @@ class DocsMixin:
         elif not folderdoc.counts(self.db)["files"]:
             note = "아직 폴더 색인이 없습니다 ('/색인' 을 보내면 지금 만듭니다, 파일 수에 따라 몇 분)."
         else:
-            found = folderdoc.search(self.db, task, limit=DOC_CANDIDATES)
+            found = folderdoc.search(self.db, task, limit=DOC_CANDIDATES, one_copy=True)
             if not found:
                 note = f"'{cut(task, 30)}' 와 관계있는 파일을 찾지 못했습니다 (낱말을 바꿔 보내거나 '/색인' 으로 색인을 새로)."
         sel = ([i for i, f in enumerate(found[:DOC_PICK]) if f["score"] >= DOC_MIN_SCORE] or [0]) if found else []
