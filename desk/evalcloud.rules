@@ -123,6 +123,57 @@ service cloud.firestore {
       }
     }
 
+    // ---- 교육과정 웹 수강신청 (교육과정 C2, 2026-12-08) — 설계 https://claude.ai/artifact/9VH2xrnZkgK9oJ6CD24Yxr ----
+    //   courses/{신청}             학년도·차수·제목·status(open/closed/draft)·closesAt·subjects{학년: [과목]}·groups      읽기: 로그인한 누구나 get(번호를 아는 사람) · 쓰기: 선생님
+    //   courses/{신청}/seats/{코드} grade·classroom·number(이름 없음)·uid(기기)·sel(고른 과목)·prev(바로 전 sel)·n(바꾼 횟수)·by(student/teacher)
+    //                              ·keep(다음 차수에서 못 바꾸는 과목)·canChange(바꿀 수 있음)·updatedAt·submittedAt     읽기: 선생님·그 자리 기기 · 학생은 차지하기·고르기만
+    function coursePath(cid) { return /databases/$(database)/documents/courses/$(cid); }
+    function course(cid) { return get(coursePath(cid)).data; }
+    function courseOpen(c) { return c.status == 'open' && request.time < c.closesAt; }
+
+    match /courses/{cid} {
+      allow get: if signedIn();
+      allow list: if isTeacher();
+      allow create, update, delete: if isTeacher();
+
+      match /seats/{code} {
+        allow get: if isTeacher() || (signedIn() && resource.data.uid == request.auth.uid);
+        allow list: if isTeacher();
+        allow create, delete: if isTeacher();
+        allow update: if isTeacher() || claimCourseSeat(cid) || chooseCourses(cid);
+
+        // 들어오기(처음 한 번): 주인 없는 자리를 이 기기 것으로. 진행 현황에 보이게 바뀐 시각도 적음
+        function claimCourseSeat(cid) {
+          return signedIn() && courseOpen(course(cid))
+            && resource.data.uid == ''
+            && request.resource.data.uid == request.auth.uid
+            && request.resource.data.updatedAt == request.time
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['uid', 'updatedAt']);
+        }
+
+        // 고르기·제출: 그 자리 기기만, 열려 있는 동안. 바꾼 기록(prev·n·by)은 꾸밀 수 없음
+        function chooseCourses(cid) {
+          let c = course(cid);
+          let o = resource.data;
+          let d = request.resource.data;
+          return signedIn() && o.uid == request.auth.uid && courseOpen(c)
+            && o.get('canChange', true) == true
+            && d.diff(o).affectedKeys().hasOnly(['sel', 'prev', 'n', 'by', 'updatedAt', 'submittedAt'])
+            && d.sel is list && d.sel.size() <= 40 && d.sel.toSet().size() == d.sel.size()
+            && d.sel.hasOnly(c.subjects[o.grade])
+            && d.sel.hasAll(o.get('keep', []))
+            && d.prev == o.sel && d.n == o.n + 1 && d.by == 'student'
+            && d.updatedAt == request.time
+            && (d.submittedAt == o.submittedAt || d.submittedAt == request.time);
+        }
+      }
+    }
+
+    // 규칙 판 확인 자리(문서는 없음): 새 규칙이면 선생님 get 이 '없음', 옛 규칙이면 '막힘' → 데스크가 [규칙 복사]를 띄움
+    match /_rules/{v} {
+      allow get: if isTeacher() && v == 'c2';
+    }
+
     match /{other=**} {
       allow read, write: if false;
     }
