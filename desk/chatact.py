@@ -69,7 +69,10 @@ def _today(today):
 P_DO_MID = re.compile(r"(?:넣어|추가해|등록해|잡아|적어|기록해|저장해|만들어|써|작성해|보내|전해|전달해|발급해|끊어|정리해)\s*(?:줘|주세요|줄래)")
 
 
-P_SPLIT = re.compile(r"(?<!\d)[:：]|[:：](?!\d)")   # 내용 구분 ':' (리뷰 반영: '15:00' 같은 시각의 ':' 는 빼고)
+P_SPLIT = re.compile(r"(?<!\d)[:：]|[:：](?!\d)")
+# 2026-12-09 진짜 PC 점검: '이번 주 마감 … 정리해 줘'·'일정 보여 줘' 가 [달력에 일정 넣기] 카드로 잘못 뜸 →
+# 일정·할 일 카드는 '넣어·추가·등록·잡아·적어·기록·저장·만들어·써' 처럼 더하는 말일 때만 (정리해·보여는 AI 가 답함)
+P_ADD = re.compile(r"(?:넣어|추가해|추가|등록해|등록|잡아|적어|기록해|저장해|만들어|써)\s*(?:줘|주세요|줄래|줄래요|주라|줘요|봐|라|요|둬|놔)?")   # 내용 구분 ':' (리뷰 반영: '15:00' 같은 시각의 ':' 는 빼고)
 
 
 def is_command(text):
@@ -127,8 +130,14 @@ def _student(db, text):
 
 
 # ---------------------------------------------------------------- 알아듣기
+def _adds(text):
+    """시키는 말이 '더하기' 인가 (':' 앞 첫 줄 기준, 따옴표 안은 보지 않음)."""
+    head = P_SPLIT.split(P_QUOTE.sub(" ", text or ""), maxsplit=1)[0].strip().splitlines()
+    return bool(head and P_ADD.search(head[0]))
+
+
 def plan_event(text, today):
-    if not P_EVENT.search(text) or P_TODO.search(text):
+    if not P_EVENT.search(text) or P_TODO.search(text) or not _adds(text):
         return None
     start, end, time, rest = _cut_dates_times(text, today)
     rest = _strip_tail(P_EVENT_WORDS.sub(" ", _strip_tail(rest)))
@@ -147,7 +156,7 @@ def plan_event(text, today):
 
 
 def plan_todo(text, today):
-    if not P_TODO.search(text):
+    if not P_TODO.search(text) or not _adds(text):
         return None
     head, colon, after = re.split(f"({P_SPLIT.pattern})", text, maxsplit=1) if P_SPLIT.search(text) else (text, "", "")
     start, _, time, rest = _cut_dates_times(head, today)
