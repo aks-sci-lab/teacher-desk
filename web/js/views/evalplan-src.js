@@ -35,7 +35,7 @@ export async function openSrc(plan) {
 }
 
 // 파일 하나 넣기 → 계획서에 붙이고 미리 보기
-export async function sendSrc(file, ctx) {
+export async function sendSrc(file, ctx, { side = true } = {}) {
     if (!new RegExp(`(${ACCEPT.split(',').map(x => x.replace('.', '\\.')).join('|')})$`, 'i').test(file.name)) {
         toast('한글(.hwp·.hwpx)·워드·PDF·글 파일만 넣을 수 있어요.', 'error');
         return;
@@ -47,7 +47,7 @@ export async function sendSrc(file, ctx) {
     }
     const bytes = new Uint8Array(await file.arrayBuffer());
     const r = await api.post(`/api/evalplan/plan/${ctx.plan.id}/source`, { name: file.name, data: toBase64(bytes) });
-    openSide(file.name, bytes);
+    if (side) openSide(file.name, bytes);   // 이미 미리 보기 창이 떠 있으면 하나 더 열지 않음
     await ctx.reload();
     preview({ ...ctx, plan: r.plan }, r.rows, { how: 'file', note: r.note });
 }
@@ -140,20 +140,47 @@ function preview(ctx, rows, { how, note = '' }) {
     }
 }
 
-// 계획서 카드 머리 아래 한 줄: 넣은 파일 이름·[열기]·[다시 읽기]·[떼기] 또는 넣기 안내
+// 계획서 카드에 넣어 둔 파일 한 줄: 이름·[열기]·[다시 읽기]·[다른 파일]·[떼기] (넣은 파일이 없으면 없음 — 넣기는 단계 안내의 큰 단추·끌어 놓기)
 export function srcLine(ctx) {
     const { plan } = ctx;
-    if (!plan.src_name) {
-        return el('div.eps-line.eps-none',
-            el('span', '📄 작년 평가계획서나 학교 양식을 이 카드에 끌어 놓으면 영역·비율을 읽어 표를 채워 드려요.'),
-            el(ctx.areas.length ? 'button.btn.small' : 'button.btn.small.primary', { type: 'button', onclick: e => pickSrc(e, ctx) }, '📄 작년 계획서·양식 넣기'));
-    }
+    if (!plan.src_name) return null;
     return el('div.eps-line',
         el('span.eps-file', { title: plan.src_name }, `📄 ${plan.src_name}`),
         el('button.btn.small', { type: 'button', onclick: guarded(() => openSrc(plan)), title: '오른쪽 떠 있는 문서 창으로 열어요' }, '열기'),
         el('button.btn.small', { type: 'button', onclick: () => rereadSrc(ctx), title: '이 파일에서 영역 줄을 다시 읽어 미리 보기' }, '다시 읽기'),
         el('button.btn.small', { type: 'button', onclick: e => pickSrc(e, ctx) }, '다른 파일'),
         el('button.btn.small.ghost', { type: 'button', onclick: () => dropSrc(ctx) }, '떼기'));
+}
+
+// 빈 계획서 끌어 놓기 칸 안: 업무 폴더에서 찾은 이 과목 작년 계획서 1~3개 (선생님 12-08 "작년 계획서가 자동으로 표시되게")
+// 이름을 누르면 오른쪽 떠 있는 창으로 미리 보기, [이걸로 시작]은 그 파일을 넣고 미리 보기 줄까지(sendSrc). 못 찾으면 아무것도 안 그림.
+export function lastYearList(ctx) {
+    const box = el('div.gd-found', { hidden: true });
+    api.get(`/api/evalplan/plan/${ctx.plan.id}/lastyear`).then(r => {
+        if (!r.files?.length) return;
+        const peeked = new Set();
+        const start = f => guarded(async () => {
+            const res = await api.get(`/api/uploadpick/file?${new URLSearchParams({ path: f.path, kind: 'eval-plan' })}`);
+            await sendSrc(new File([await res.arrayBuffer()], f.name), ctx, { side: !peeked.has(f.path) });
+        });
+        // 미리 보기 창 머리 아래에도 [이걸로 시작] (노트북에서는 창이 목록을 덮음)
+        const peek = f => guarded(async () => {
+            const tab = await (await import('./fileview.js')).openDocument({ path: f.path, name: f.name, ext: (f.name.match(/\.[^.]+$/) || [''])[0] }, { winMode: 'right' });
+            if (!tab) return;
+            peeked.add(f.path);
+            tab.winAction = () => el('div.dw-act-in', { style: 'display: contents' },
+                el('span.dw-act-text', '👀 작년 계획서 미리 보기'),
+                el('button.btn.small.primary', { type: 'button', onclick: start(f) }, '이걸로 시작'));
+            tab.win?.setAction(tab.winAction());
+        });
+        box.append(el('b.gd-found-h', '작년 계획서를 찾았어요'),
+            ...r.files.map((f, i) => el('div.gd-found-row',
+                el('button.gd-found-name', { type: 'button', onclick: peek(f), title: `${f.dir ? `${f.dir}/` : ''}${f.name} · 누르면 오른쪽에 미리 보기` },
+                    `📄 ${f.name}`, f.year ? el('small', ` ${f.year}학년도`) : null),
+                el(`button.btn.small${i === 0 ? '.primary' : ''}`, { type: 'button', onclick: start(f) }, '이걸로 시작'))));
+        box.hidden = false;
+    }).catch(() => { /* 못 찾으면 끌어 놓기 칸만 */ });
+    return box;
 }
 
 // 카드에 파일 끌어 놓기

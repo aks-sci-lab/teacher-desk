@@ -16,7 +16,7 @@ import { createSlide } from './aidock-slide.js';
 import { getDockTask, onDockTask, runTask } from './aidock-task.js';
 import { setAnswer, copyAnswer, mdPlain, plainOf } from './aidock-md.js';
 import { docPutButton, bodyPutButton } from './aidock-docput.js';
-import { fillJob, writeDocJob } from './aidock-docjobs.js';
+import { fillJob, writeDocJob, putTableJob } from './aidock-docjobs.js';
 import { createSources } from './aidock-sources.js';
 import { screenText, SCREEN_LIMIT } from './aidock-screen.js';
 export { screenText };
@@ -39,6 +39,7 @@ let attachDeskFileImpl = null;
 let startFormChatImpl = null;
 let runTaskImpl = null;
 let writeDocImpl = null;
+let putTableImpl = null;
 export function setDockHelper(h) { helper = h; helperRender?.(); }
 
 // 편집기 칸 도움 질문 (업무자료 AI 로만 — 문서 글이라서). 답은 [칸에 넣기] 를 눌러야 문서에 들어감
@@ -309,6 +310,7 @@ function build() {
         chatExtra: () => ({ menu: menuScope.current().menu, conv }) };
     const askFill = () => fillJob(jobDeps);
     writeDocImpl = opts => writeDocJob(jobDeps, opts);
+    putTableImpl = opts => putTableJob(jobDeps, opts);
     let lastSig = '', lastTask = null;
     helperRender = () => {
         const task = getDockTask();
@@ -580,4 +582,5 @@ export function attachDeskFile(file) { slide.open({ hover: false, focus: true })
 export function startFormChat(opts = {}) { slide.open({ hover: false, focus: true }); return startFormChatImpl?.(opts); }
 // 0.6.144 화면(수행평가 작업대)이 채팅창에 일을 맡김: 계획서 끌어 놓기 → 초안 카드 등
 export function writeDocFrom(opts) { slide.open({ hover: false }); return writeDocImpl?.(opts); }
+export function putTableInto(opts) { slide.open({ hover: false }); return putTableImpl?.(opts); }   // 평가계획서 표 → 학교 양식 (evalplan-form.js)
 export function runDockTask(spec) { slide.open({ hover: false }); return runTaskImpl?.(spec); }

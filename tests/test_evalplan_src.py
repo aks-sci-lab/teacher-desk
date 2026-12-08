@@ -46,7 +46,19 @@ def hwpx_table(table, title="2027학년도 1학기 통합과학1 평가 계획")
     return buf.getvalue()
 
 
+# 세로 표 + 방법 칸(앞 행의 '선택형·서술형' 이 다음 행 종류를 흔들면 안 됨)
+TALL_METHOD = [["구분", "영역", "반영 비율", "시기", "방법"], ["지필평가 1차", "중간고사", "30%", "4월", "선택형·서술형"],
+               ["지필평가 2차", "기말고사", "30%", "7월", "선택형·서술형"], ["수행평가 A", "탐구 보고서", "20%", "5월", "보고서"],
+               ["수행평가 B", "실험 발표", "20%", "6월", "발표"]]
+
+
 class RuleTests(unittest.TestCase):
+    def test_tall_table_with_method_column(self):
+        from desk import sidechat
+        rows = evalplan_src.rule_rows(sidechat.extract_attachment("작년.hwpx", hwpx_table(TALL_METHOD))["text"])
+        self.assertEqual([(r["kind"], r["title"], r["when_text"]) for r in rows], [
+            ("written", "중간고사", "4월"), ("written", "기말고사", "7월"), ("perf", "탐구 보고서", "5월"), ("perf", "실험 발표", "6월")])
+
     def test_hwpx_tables_both_ways(self):
         from desk import sidechat
         for table, when in ((WIDE, "4월"), (TALL, "4월4주")):
@@ -150,6 +162,26 @@ class StoreTests(unittest.TestCase):
         self.assertEqual(rows[0]["title"], "발표")
         self.assertIn("수행평가 발표 20", ask.call_args[0][2])
 
+    def test_find_last_year(self):
+        from desk import folderdoc
+        self.assertEqual(evalplan_src.find_last_year(self.db, "/work", {"name": "통합과학1"}, 2027), [])   # 색인 없음
+        folderdoc.ensure_schema(self.db)
+        rows = [
+            ("2026학년도/평가/2026 통합과학1 평가계획서.hwpx", 1),      # 작년 · 과목·낱말 맞음 → 첫째
+            ("2026학년도/평가/통합과학 수행평가 계획.hwp", 1),         # 과목 뒤 숫자 없이도
+            ("2026학년도/평가/2026 물리학 평가계획서.hwpx", 1),        # 다른 과목 → 안 나옴
+            ("2026학년도/통합과학1 수업 자료.hwpx", 1),                # 평가계획 낱말 없음 → 안 나옴
+            ("2024학년도/평가/2024 통합과학1 평가계획서.hwpx", 1),      # 너무 옛것 → 안 나옴
+            ("오래된 문서/통합과학1 평가계획서.hwpx", 1),               # 오래된 문서 폴더 → 안 나옴
+            ("2026학년도/평가/~$통합과학1 평가계획서.hwpx", 1),         # 임시 파일
+        ]
+        for path, _ in rows:
+            self.db.execute("INSERT INTO folder_files(path, folder, mtime, summary) VALUES(?,?,?,?)", (path, str(Path("/work")), 1.7e9, ""))
+        got = evalplan_src.find_last_year(self.db, "/work", {"name": "통합과학1", "grade": "1학년"}, 2027)
+        self.assertEqual([f["name"] for f in got], ["2026 통합과학1 평가계획서.hwpx", "통합과학 수행평가 계획.hwp"])
+        self.assertEqual(got[0]["year"], 2026)
+        self.assertEqual(evalplan_src.find_last_year(self.db, "", {"name": "통합과학1"}, 2027), [])
+
     def test_old_db_gets_columns(self):
         import sqlite3
         from desk.db import DB
@@ -177,6 +209,7 @@ class SrcApiTests(test_server.ServerTests):
         self.assertEqual((st, r["plan"]["src_name"], len(r["rows"])), (200, "작년.txt", 4))
         self.assertEqual(self.req("POST", f"/api/evalplan/plan/{pid}/source", {"name": "a.txt", "data": "!!"})[0], 400)
         self.assertEqual(self.req("POST", f"/api/evalplan/plan/{pid}/source", {"name": "a.png", "data": b64})[0], 400)
+        self.assertEqual(self.req("GET", f"/api/evalplan/plan/{pid}/lastyear"), (200, {"files": []}))   # 업무 폴더 없음
         st, raw = self.req("GET", f"/api/evalplan/plan/{pid}/source")
         self.assertEqual((st, raw), (200, SAME_LINE.encode("utf-8")))
         self.assertEqual(len(self.req("POST", f"/api/evalplan/plan/{pid}/source/rules")[1]["rows"]), 4)
