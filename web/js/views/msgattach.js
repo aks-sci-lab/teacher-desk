@@ -114,24 +114,37 @@ const openPick = guarded(async (anchor, it, name, title) => {
 const opening = new Set();   // 같은 첨부를 두 번 눌러 쿨메신저가 두 번 받지 않게
 export const openAttach = guarded(async (it, name, rec, sender = '') => {
     const key = `${it.id}\u0000${name}`;
+    let busy = null;
     if (opening.has(key)) { toast('그 첨부를 여는 중이에요…', 'info', 2500); return; }
     opening.add(key);
     try {
         const memo = sender ? { id: it.id, sender, status: it.status } : null;
         if (it.source !== 'cool') { await openWin({ path: workRel(rec), name, ext: extOf(name) }, null, it); return; }
-        if (!workRel(rec)) toast(`📥 쿨메신저에서 '${name}' 받는 중… (1분쯤 걸릴 수 있어요)`, 'info', 8000);
+        if (!workRel(rec)) busy = centerBusy(`📥 쿨메신저에서 '${name}' 받는 중…`, '1분쯤 걸릴 수 있어요. 다른 일을 하셔도 돼요.');
         const r = await api.post('/api/messenger/open-attach', { item_id: it.id, name, original: !VIEWABLE.test(name) });
         if (r.fetched) ctx.onFetched?.(it.id);   // 쪽지 창의 첨부 칸을 '열기'로
         if (r.opened) { toast(`'${r.name}' 을 이 PC 의 원래 프로그램으로 열었어요 (작업 표시줄의 새 창). 업무 폴더 ${r.path}`, 'info', 7000); return; }
+        busy?.remove();
+        busy = null;
         await openWin(r, memo, it);
     } finally {
+        busy?.remove();
         opening.delete(key);
     }
 });
 
+// 받는 중 안내: 화면 구석 알림 대신 화면 가운데 작은 카드 (누르면 닫힘, 받기는 계속)
+function centerBusy(text, sub) {
+    const card = el('div.center-busy', { role: 'status', title: '눌러서 닫기 (받기는 계속돼요)', onclick: () => card.remove() },
+        el('span.center-busy-spin'), el('div', el('b', text), el('div.center-busy-sub', sub)));
+    document.body.append(card);
+    return card;
+}
+
 async function openWin(f, memo, it = null) {
     ctx.beforeOpen?.();   // 쪽지 창은 문서 창 뒤로 (누르면 다시 앞으로)
-    const tab = await openDocument({ path: f.path, name: f.name, ext: f.ext }, { winMode: 'right', canOpen: true });
+    // 선생님 2026-12-08 "팝업을 띄울거면 화면 가운데에 잘 보이도록": 오른쪽 반쪽 대신 가운데 큰 창 (창 단추로 반쪽에 붙일 수 있음)
+    const tab = await openDocument({ path: f.path, name: f.name, ext: f.ext }, { canOpen: true });
     if (it && tab?.id) setTabSource(tab.id, memoSource(it));   // AI 채팅창 [🪄 쪽지 내용으로 빈칸 채우기] (memoctx.js)
     if (memo && tab) offerReply(tab, memo);
 }

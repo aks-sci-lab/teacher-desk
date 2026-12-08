@@ -76,7 +76,7 @@ function fileLine(f, { onAttach, beforeOpen, tell, drop }) {
     const open = el('button.md-file.open.md-rel-file', {
         type: 'button',
         title: `${f.dir ? `📁 ${f.dir.replace(/\//g, ' › ')}\n` : ''}${f.why}\n누르면 떠 있는 문서 창으로 엽니다 (끌어서 답장 칸에 놓아도 붙어요)`,
-        onclick: guarded(async () => { tell(f, 'open'); beforeOpen?.(); await openDocument(file, { winMode: 'right', canOpen: true }); }),
+        onclick: guarded(async () => { tell(f, 'open'); beforeOpen?.(); await openDocument(file, { canOpen: true }); }),
     }, fileMark(f.name), ' ', el('span.md-rel-name', f.name), el('span.muted.small.md-rel-why', ` · ${f.why}`));
     makeDeskFileDraggable(open, file);
     const row = el('div.md-rel-row', open,
