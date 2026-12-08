@@ -277,8 +277,10 @@ def plan_pass(db, text, today):
 def plan_fileorg(text):
     if not P_FILEORG.search(text):
         return None
-    # F2 정할 것 ②(선생님 12-08 "그렇게 해"): 종류·연월·주제로 나누기는 숨김 — 채팅은 늘 AI 분류 (fileorg 코드는 남김)
-    return {"kind": "fileorg", "mode": "ai", "warn": []}
+    # F-c (12-09 업무 흐름 검토 '라' = 예, 정하는 법 하나): '파일 정리해 줘' 는 업무 폴더 전체를 AI 로 다시 나누는 카드 대신
+    # 새 파일 자동 정리와 같은 '🧹 정리' 팝업(정리 기다리는 파일)을 엶. 자료 정리를 끈 PC 는 화면이 ⚙ 설정을 엶.
+    # (예전 AI 분류 카드 fileorgCard·/api/fileorg 는 코드만 남김 — 선생님 12-08 '나누기는 숨김')
+    return {"kind": "open", "view": "tidy", "label": "🧹 정리"}
 
 
 def plan_doc(db, text, config=None):
