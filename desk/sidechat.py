@@ -12,6 +12,7 @@
 """
 
 import re
+import sqlite3
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
@@ -390,18 +391,24 @@ def ask(db, config, question, screen="", view="", history=(), today=None, use_fo
 
 
 # ---------------------------------------------------------------- 대화 기록 (0.6.38 · 0.6.66 문서 단위 + 태그 공유, 이 PC 의 desk.db 에만)
+def _add_col(db, col):
+    """옛 표에 칸 더하기. 처음 켤 때 요청 두 개가 같이 오면 한쪽이 먼저 더해 'duplicate column' 이 나므로 그건 넘김 (12-09 첫 시작 500)."""
+    try:
+        db.execute(f"ALTER TABLE chat_log ADD COLUMN {col} TEXT NOT NULL DEFAULT ''")
+    except sqlite3.OperationalError as e:
+        if "duplicate column" not in str(e):
+            raise
+
+
 def ensure_log(db):
     db.execute("CREATE TABLE IF NOT EXISTS chat_log (id INTEGER PRIMARY KEY AUTOINCREMENT, conv TEXT NOT NULL, "
                "at TEXT NOT NULL, q TEXT NOT NULL DEFAULT '', a TEXT NOT NULL DEFAULT '', screen INTEGER NOT NULL DEFAULT 0, "
                "note TEXT NOT NULL DEFAULT '', kind TEXT NOT NULL DEFAULT 'ai', "
                "doc_key TEXT NOT NULL DEFAULT '', doc_title TEXT NOT NULL DEFAULT '')")
     cols = {r["name"] for r in db.query("PRAGMA table_info(chat_log)")}
-    if "doc_key" not in cols:
-        db.execute("ALTER TABLE chat_log ADD COLUMN doc_key TEXT NOT NULL DEFAULT ''")
-    if "doc_title" not in cols:
-        db.execute("ALTER TABLE chat_log ADD COLUMN doc_title TEXT NOT NULL DEFAULT ''")
-    if "menu" not in cols:   # 0.6.142 메뉴별 대화 ('' = 일반 대화, 예전 대화도 여기로)
-        db.execute("ALTER TABLE chat_log ADD COLUMN menu TEXT NOT NULL DEFAULT ''")
+    for col in ("doc_key", "doc_title", "menu"):   # menu: 0.6.142 메뉴별 대화 ('' = 일반 대화, 예전 대화도 여기로)
+        if col not in cols:
+            _add_col(db, col)
     db.execute("CREATE INDEX IF NOT EXISTS chat_log_conv ON chat_log(conv, id)")
     db.execute("CREATE INDEX IF NOT EXISTS chat_log_doc ON chat_log(doc_key, id)")
     db.execute("CREATE INDEX IF NOT EXISTS chat_log_menu ON chat_log(menu, id)")

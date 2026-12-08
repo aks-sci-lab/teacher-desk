@@ -69,7 +69,10 @@ export function inboxCard(r, sv, footer) {
         open ? el('ul', r.noteGroups.map(noteGroup)) : null) : null;
     // 12-08 수신함 화면 길을 끊어 지난 쪽지·공문은 찾기로 (예전 [전체 보기 ›] → showView('inbox'))
     const all = el('button.card-more', { type: 'button', title: '지난 쪽지·공문은 찾기(Ctrl+K)의 [받은 자료]에서 찾아요', onclick: () => import('./search.js').then(m => m.searchItems()) }, '지난 자료 찾기 ›');
-    return card('새로 받은 자료', r.inbox.length, all, el('div',
+    // 12-09 브리핑엔 최근 10개만, 수는 안 읽은 것 전체 (예전: 12개 안 읽었는데 10)
+    const more = r.inboxMore ? el('button.inb-more', { type: 'button', title: '찾기(Ctrl+K)의 [받은 자료]에서 모두 봐요', onclick: () => import('./search.js').then(m => m.searchItems()) },
+        `안 읽은 자료 ${r.inboxMore}개 더 보기 ›`) : null;
+    return card('새로 받은 자료', r.inbox.length + (r.inboxMore || 0), all, el('div',
         r.inbox.length ? el('ul.inb', r.inbox.map(inboxRow)) : el('p.muted.small', '안 읽은 쪽지·공문이 없습니다.'),
-        notes, footer), 'inbox-card');
+        more, notes, footer), 'inbox-card');
 }

@@ -12,7 +12,11 @@ class TimetableMixin:
         if queries.my_lessons(self.db, self.config, today) is None:
             return "불러온 시간표가 없습니다. 업무 데스크 → 시간표에서 학교 시간표 엑셀을 불러오세요."
         lines = []
-        for d in assist.lesson_days(text, today) or [today]:
+        days = assist.lesson_days(text, today)
+        if not days:   # 12-09 금요일 '내일 수업'(토)·주말 '오늘': 예전엔 오늘 수업을 보여 줌 → 다음 월요일
+            days = [today + timedelta(days=7 - today.weekday())]
+            lines.append("주말이라 다음 월요일을 보여 드립니다.")
+        for d in days:
             ls = queries.day_lessons(self.db, self.config, d)
             lines.append(f"📚 {fmt_day(d.isoformat(), today)} 내 수업 {len(ls)}시간")
             lines += [f"  {l['p']}교시{' ' + l['start'] if l.get('start') else ''} {l['cls']} {l['subj']}"

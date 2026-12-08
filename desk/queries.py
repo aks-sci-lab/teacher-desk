@@ -84,10 +84,12 @@ def today_summary(db, today=None):
                       (today.isoformat(),))
     new_items = [decode_item(r) for r in db.query(
         "SELECT * FROM items WHERE status = 'new' ORDER BY received_at DESC LIMIT 10")]
+    # 12-09 브리핑은 10개만 보여 주지만 수는 전체 (예전: 12개 안 읽었는데 10 으로 보임)
+    new_total = db.one("SELECT COUNT(*) AS n FROM items WHERE status = 'new'")["n"]
     last_run = db.one("SELECT * FROM runs WHERE finished_at IS NOT NULL ORDER BY id DESC LIMIT 1")
     return {"date": today.isoformat(), "overdue": overdue, "due_today": due_today, "today": todays, "week_deadlines": week,
             "week_events": week_events,
-            "passes": passes, "new_items": new_items, "last_run": last_run, "todos": todos(db, today)}
+            "passes": passes, "new_items": new_items, "new_total": new_total, "last_run": last_run, "todos": todos(db, today)}
 
 
 def todos(db, today=None):

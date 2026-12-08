@@ -312,7 +312,8 @@ class TelegramMoreTests(unittest.TestCase):
         for text in ("자료를 찾아줘", "/unknown"):
             with self.subTest(text=text), patch.object(self.bot, "ask") as ask:
                 reply = self.bot.handle_update(msg(text))
-                self.assertIn("업무 데스크 명령", reply)
+                self.assertIn("'도움말'", reply)   # 12-09 40줄 도움말 대신 한 줄 안내
+                self.assertNotIn("업무 데스크 명령", reply)
                 self.assertIn("AI가 꺼져", reply)
                 buttons = self.fake.sent[-1]["reply_markup"]["inline_keyboard"]
                 ai_choice = buttons[-1][0]["callback_data"]

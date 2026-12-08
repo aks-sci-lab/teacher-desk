@@ -160,8 +160,15 @@ def _clean_title(s):
     s = WHEN.sub(" ", s)
     s = re.sub(r"[|│┃\t]+", " ", s)
     s = re.sub(r"\(\s*\)", " ", s)
-    s = re.sub(r"\s+", " ", s).strip(" -:·,()[]")
+    s = re.sub(r"\s+", " ", s).strip(" -:·,[]")
+    # 12-09 짝 없는 괄호만 뗌 — 예전엔 '지필평가(중간)' 의 끝 ')' 까지 떼어 '(중간' 이 됐음
+    s = s.lstrip(")").rstrip("(").strip()
+    while s.endswith(")") and s.count(")") > s.count("("):
+        s = s[:-1].rstrip()
+    while s.startswith("(") and s.count("(") > s.count(")"):
+        s = s[1:].lstrip()
     s = re.sub(r"^(지필|수행)\s*평가\s*(\d\s*차)?\s*[:·-]?\s*", "", s) or s   # 앞의 '지필평가 1차' 는 짧은 이름(label)이 대신함
+    s = re.sub(r"^\(([^()]+)\)$", r"\1", s)   # '(중간)' → '중간'
     return s[:80]
 
 
