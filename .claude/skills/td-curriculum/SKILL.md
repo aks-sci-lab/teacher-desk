@@ -1,0 +1,51 @@
+---
+name: td-curriculum
+description: teacher-desk 안 교육과정 앱(web/curriculum — 편제표·수강신청·확인서·집계·시수 통계·분반 편성·시간표, 예전 curriculum-planner)을 고치거나 시험할 때. "교육과정", "편제표", "수강신청", "시수표", "분반", "web/curriculum" 같은 말을 들었을 때.
+---
+
+# 교육과정 앱 고치기 (web/curriculum)
+
+2026-12-08(C0)부터 교육과정 앱은 **업무 데스크 저장소의 `web/curriculum/` 가 원본**이다.
+예전 저장소 `aks-sci-lab/curriculum-planner` 는 공개 사이트(학생 수강신청 링크)용으로만 남아 있고, 거기서 가져오는 도구(`tools/sync_curriculum.py`)는 없앴다. 그 저장소에는 쓰지 않는다.
+
+## 가장 먼저: 선생님 자료를 지킨다
+- 편성 자료는 PC 가 아니라 **브라우저 저장소**에 있다(localStorage `course-certificate-studio-v1` 등, IndexedDB `curriculum-workspace-db`·`curriculum-original-workbooks`·`curriculum-workspace-file`).
+- 브라우저 자료는 **열린 주소(127.0.0.1:포트) + 저장 이름**에 묶인다. 주소·경로(`/curriculum/`)·저장 이름·IndexedDB 판 번호·표 이름을 바꾸면 선생님께 '빈 교육과정'이 보인다.
+- 지킴이 시험 `tests/test_curriculum_names.py` 가 이름 목록을 고정해 둔다. 깨졌다면 이름을 되돌린다. 정말 바꿔야 하면 '옛 자료 읽기 → 새 자리에 쓰기 → 같은지 확인 → 옛 자료 30일 그대로' 순서 코드와 선생님 백업 확인을 먼저 갖추고, 선생님께 묻는다.
+- 자료를 지우거나 옮기는 코드는 계획(교육과정 C0~C3, https://claude.ai/artifact/WGDbEQPGWgji4Y1xDcF9qV)에 있는 것만.
+- 웹 화면(ssaem-easy)에는 교육과정을 올리지 않는다(`tools/build_web.py` `SKIP_WEB`). 웹 화면에서는 127.0.0.1 따로 창으로 연다.
+
+## 파일 자리
+| 무엇 | 어디 |
+|---|---|
+| 앱(화면·코드, 전역 스크립트·모듈 없음) | `web/curriculum/*.js`, `index.html` |
+| 화면 모양 | `styles.css` 는 예전 tailwind 로 줄여 만든 파일 — **다시 만들지 않고 손대지 않는다.** 새 모양은 `curriculum-compact.css`(데스크가 더한 읽기 쉬운 파일)에 |
+| 데스크에 붙이는 칸 | `web/js/views/curriculum.js`(iframe·올릴 파일 추천), `web/curriculum/desk-bridge.js`(구글 로그인 팝업 다리, 이제 그냥 파일) |
+| 서버 쪽(헤더·CSP) | `desk/server.py` `CURRICULUM_CSP`, `/curriculum/` 서빙 |
+| 시험(npm 없음, CI) | `tests/curriculum/*.test.cjs` + `tests/test_curriculum_names.py` |
+| 수강신청 서버 규칙(Supabase SQL, 참고용) | `docs/curriculum/supabase/` — 고치지 않음. 첫 실제 수강신청 전에 Firebase 로 옮김(C2) |
+| 원래 설계 문서 | `docs/curriculum/`(data-flow·분반·시간표 설계), 원래 작업 요령 전체 `docs/curriculum/작업요령-원본.md` |
+| 사용 설명서 | `web/curriculum/README.md`(앱 안 링크가 가리킴) |
+
+## 명령
+```bash
+node --test tests/curriculum/*.test.cjs            # 약 70초, 668개
+python -m unittest tests.test_curriculum_names -v   # 자료 이름 지킴이
+```
+- 화면을 바꾸면 `td-ui-check` 로 데스크를 띄워 [교육과정] 화면을 눌러 본다. 가짜 학생(김가온·이하늘, '학생n')만.
+- `index.html`·`test-bot.html` 의 `?v=` 캐시 문자열은 모두 한 값(`tests/curriculum/project-integrity.test.cjs`). 스크립트를 고치면 이 값을 같이 바꿔 브라우저가 새 파일을 받게 한다.
+- `app-version.js` `APP_VERSION` 은 2026.11.34 에서 멈춤(화면·백업 기록용 글자일 뿐, 되살리기는 `backupVersion` 숫자만 봄). 교육과정은 이제 데스크 판(`desk/__init__.py` VERSION)으로 함께 나간다.
+
+## 원래 요령 중 꼭 알 것 (자세한 건 `docs/curriculum/작업요령-원본.md`)
+- **현 N학년 학생은 N+1학년 과목을 신청.** 단계 표시 번호와 내부 번호가 다르다: 1~4 같음, 7 = 5단계 시수 통계, 8 = 6단계 분반 편성, 6 = 7단계 시간표.
+- 시험은 `app.js` 등에서 **함수 이름 표시로 코드를 잘라** `vm` 에 올린다(`functionSource(src, "function a(", "function b(")`). 함수 이름·순서를 바꾸거나 새 도우미를 그 구간 밖에 두면 깨진다 → 새 도우미는 쓰는 함수 바로 옆에.
+- `app.js` 는 대부분 모듈보다 먼저 읽힌다. 다른 파일 함수는 `typeof x === "function"` 으로 확인하고 부른다.
+- 백업 JSON(`type: "curriculum-workspace-backup"`, `backupVersion`) 모양을 바꾸면 예전 백업도 읽히게.
+- 화면 조작 처리기에서는 `persistState()` 대신 `persistStateSoon()`, 표를 다시 그리면 `preserveViewDuring(...)`.
+- 데스크에서 고친 곳(0.6.103): 1단계 입학생 편제표 카드 → 작은 칩(`cc-chip`), 업로드 옆 '더보기' 메뉴(`#curriculumMoreMenu`). 원래 저장소 판으로 되돌리지 않는다.
+
+## 아직 남은 계획 (C1~C3)
+- C1: 교육과정 창이 저장할 때 PC(데스크 data/ 안)로 백업 보내기 + 저장소가 비었는데 PC 백업이 있으면 '되살릴까요?'.
+- C2(크고 위험한 변경 — 시작 전에 멈추고 설계를 검토 스레드에 먼저): 수강신청 서버를 Supabase → Firebase(평가 클라우드와 같은 선생님 프로젝트)로, 학생 화면은 작은 새 학생 페이지 `pass/course/`. 공유본에서는 꺼 두고 그 업무를 하는 분만 자기 Firebase.
+- **C0·C1 에서는 Supabase 쪽 코드(`supabase-config.js`·`supabase-client.js`·`desk-bridge.js`·`desk/server.py` `CURRICULUM_CSP` 의 supabase 주소)를 모으거나 고치지 않는다**(C2 에서 바뀜).
+- C3: 화면 기준값 맞추기, 600줄 넘는 파일 나누기(app.js 9,500줄 — 함수 이름 표시 시험과 같이 옮길 것).

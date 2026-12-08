@@ -1,4 +1,4 @@
-// 📚 교육과정 관리 (0.6.79, aks-sci-lab/curriculum-planner 내장):
+// 📚 교육과정 관리 (0.6.79 에 curriculum-planner 를 들여옴, 2026-12-08 부터 원본은 이 저장소 web/curriculum — 스킬 td-curriculum):
 // 편제표 관리 · 외부/웹 수강신청 · 확인서 발급 · 집계·개설 확정 · 다음 학년도 시수 통계 · 반편성 · 시간표.
 // 로컬 기능은 오프라인으로 이 PC 브라우저(IndexedDB)에 저장되며, 웹 수강신청만 Supabase 로그인으로 연결됩니다.
 import { el, clear, emptyState } from '../ui.js';
@@ -8,7 +8,7 @@ import { registerView, openTab } from '../shell.js';
 import { hookUploads } from '../uploadpick.js';
 
 // 교육과정 화면의 '파일 올리기' 칸 id → [추천 종류, 창 제목] (선생님 2026-12-07 "교육과정 관리…업로드할 파일 자동 추천").
-// 교육과정 앱 파일(web/curriculum)은 다른 저장소에서 그대로 가져오므로 고치지 않고, 여기서 칸 id 로만 붙입니다.
+// 교육과정 앱 파일(web/curriculum)은 이 화면 연결과 따로 고치는 앱이라, 여기서는 칸 id 로만 붙입니다.
 // 백업 되살리기·코드 파일 칸은 뺌.
 const CUR_UPLOADS = [
     [/^curriculumPlanInput$/, 'cur-plan', '📎 어떤 편제표를 올릴까요?'],
