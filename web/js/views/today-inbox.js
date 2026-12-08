@@ -21,10 +21,11 @@ function setNotesOpen(v) {
     findTab('today')?.rerender();
 }
 
-function inboxRow(x) {
+function inboxRow(x, i, all) {
     const it = x.item;
+    const same = i > 0 && all[i - 1].item.source === it.source;   // 바로 위 줄과 출처가 같으면 칩을 뺌(brief.css .same-src)
     const where = x.where ? el('span.where', { title: `이 자료의 일은 '${x.where}' 칸에 있습니다` }, `→ ${x.where}`) : null;
-    return movable(el('li.inb-row', { onclick: () => openItem(it.id), dataset: { item: it.id } },
+    return movable(el('li', { className: `inb-row${same ? ' same-src' : ''}`, onclick: () => openItem(it.id), dataset: { item: it.id } },
         el('div.inb-top', srcBadge(it.source),
             el('span.inb-title', { title: it.title }, it.title),
             el('span.inb-at', shortAt(it.received_at))),

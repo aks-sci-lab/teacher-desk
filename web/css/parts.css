@@ -84,3 +84,19 @@ body:has(.cl-cast) .modal-back { z-index: 1001; }
 .src-chip.src-edufine { --sc: var(--c-meeting); }
 .src-chip.src-telegram { --sc: var(--ok); }
 .src-chip.src-school { --sc: var(--c-school); }
+
+/* 움직임과 손맛 (2026-12-08, docs/UI-RULES.md '움직임과 손맛' — 에밀 코왈스키 지침을 우리 앱에 맞춤)
+   - 하루 수십 번 보는 것(메뉴 이동·목록·브리핑 새로 그리기·Ctrl+K)은 움직이지 않는다.
+   - 가끔 뜨는 것(가운데 팝업·작은 메뉴)만 짧게: 0 이 아닌 크기(.96)에서, 감속 곡선으로, 300ms 안.
+   - 누르면 바로 반응: 단추를 누르는 동안 살짝 작아짐(.97). */
+.btn { transition: scale var(--dur-press) var(--ease-out); }
+.btn:active:not(:disabled) { scale: .97; }   /* transform 대신 scale: 끌어 옮기는 창의 translate 와 부딪히지 않게 */
+.modal-back { animation: motion-fade var(--dur-modal) var(--ease-out); }
+.modal-back > .modal { animation: motion-pop var(--dur-modal) var(--ease-out); }
+@keyframes motion-fade { from { opacity: 0; } }
+@keyframes motion-pop { from { opacity: 0; scale: .96; } }
+/* 동작 줄이기를 켠 PC: 움직임은 빼고 나타나기(흐려졌다 또렷해지기)만 남김 */
+@media (prefers-reduced-motion: reduce) {
+    .btn, .btn:active:not(:disabled) { transition: none; scale: none; }
+    .modal-back > .modal { animation: motion-fade var(--dur-modal) var(--ease-out); }
+}

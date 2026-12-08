@@ -75,6 +75,15 @@
     --sp-6: 24px;
     --pad: var(--sp-3);
 
+    /* ── 움직임: 빠르게, 들어올 때 감속(ease-out) ── docs/UI-RULES.md '움직임과 손맛' */
+    --ease-out: cubic-bezier(0.23, 1, 0.32, 1);        /* 나타나기·사라지기 (기본) */
+    --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);    /* 화면 안에서 자리 옮기기 */
+    --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);     /* 옆 칸 밀려나오기 */
+    --dur-press: 120ms;       /* 단추 누름 */
+    --dur-pop: 160ms;         /* 작은 메뉴·풍선 */
+    --dur-modal: 200ms;       /* 가운데 팝업 */
+    --dur-drawer: 240ms;      /* 옆 칸 */
+
     /* ── 그림자: 두 가지 ── */
     --shadow-card: 0 1px 2px rgba(25, 31, 40, .04), 0 2px 8px rgba(25, 31, 40, .04);   /* 카드 */
     --shadow-float: 0 12px 32px rgba(17, 24, 39, .18);                                  /* 팝업·떠 있는 창·작은 메뉴 */
