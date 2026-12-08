@@ -17,7 +17,7 @@ import { setPicked } from '../picks.js';
 import { listWins } from '../docwin.js';
 import { msgDock } from '../msgdock.js';
 import { floatNote } from '../floatnote.js';
-import { relatedRow } from './msgrelated.js';
+import { memoTabs } from './msgrelated.js';
 import { datedBody } from './msgdates.js';
 import { attachChip, recFor, setupAttach, prepareFiles, MAX_FILES } from './msgattach.js';
 
@@ -288,12 +288,10 @@ async function renderDetail(box) {
             replyDue(m) ? el('span.mm-due', '↩ 답장할 쪽지') : null,
             el('span.muted.small', whenLabel(it.received_at)),
             popCloseBtn()),
-        el('div.md-scroll',
+        // [💬 메시지 | 🔗 자료 N] 탭: 메시지 = 글 + 첨부, 자료 = 업무 폴더 관련 자료 (선생님 2026-12-08)
+        memoTabs(it, el('div.md-scroll',
             el('h3.md-title', it.title),
             m.ai_line ? el('div.md-ai', '✦ ', m.ai_line) : null,
-            // 🔗 관련 자료: 쪽지 글 위 접힌 한 줄(개수), 누르면 펼침 — 글이 길어도 늘 보이게 (선생님 2026-12-08). 맞는 파일 없으면 안 보임
-            relatedRow(it, { beforeOpen: () => pop.classList.add('behind'),
-                onAttach: write ? f => attachWorkFiles(draftFor(`reply:${id}`), [f]) : null }),
             datedBody(it, body.trim()),   // 📅 글 속 날짜에 밑줄, 누르면 일정에 넣기 (12-08)
             // 0.6.134 선생님 "첨부파일은 있는 그대로 표시": 글로 풀지 않고 파일 이름 그대로 (AI 요약도 하지 않음)
             names.length ? el('div.md-files', el('strong.small', `📎 첨부 ${names.length}개`),
@@ -313,6 +311,8 @@ async function renderDetail(box) {
                     ? el('button.btn', { onclick: guarded(async () => { await api.patch(`/api/items/${id}`, { status: 'read' }); await loadMemos(); render(); }) }, '↺ 다시 할 일로')
                     : el('button.btn.ok', { title: '할 일·답장할 쪽지에서 뺍니다', onclick: guarded(async () => { await api.patch(`/api/items/${id}`, { status: 'done' }); toast('끝낸 쪽지로 옮겼습니다.'); await loadMemos(); render(); }) }, '✓ 끝냄')),
             who.length > 1 ? el('p.small.muted', `같은 이름이 ${who.length}명 있어 [✉ 새 쪽지]는 첫 사람(${who[0].dept})으로 씁니다. 다른 분이면 왼쪽 조직도에서 두 번 눌러 주세요.`) : null),
+            { beforeOpen: () => pop.classList.add('behind'),
+                onAttach: write ? f => attachWorkFiles(draftFor(`reply:${id}`), [f]) : null }),
         write?.node);
 }
 
