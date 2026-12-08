@@ -38,7 +38,8 @@ export async function writeDocJob(d, { tabId, name, src, task }) {
     }
     if (!h) { d.status('새 문서를 여는 데 오래 걸려요. 문서가 열리면 다시 눌러 주세요.'); return; }
     if (d.busy()) { d.status('앞의 AI 답을 기다리는 중이에요. 끝나면 다시 눌러 주세요.'); return; }
-    const label = `📝 ${src.kind}로 문서 만들기: ${src.title}`;
+    const how = { 파일: '이 파일처럼 새로 만들기', 폴더: '이 폴더 자료로 문서 만들기' }[src.kind] || `${src.kind}로 문서 만들기`;
+    const label = `📝 ${how}: ${src.title}`;
     d.bubble('me', label, `💬 ${src.kind} 내용을 함께 보냄 · ${name}`);
     const pending = d.bubble('ai', '문서를 쓰는 중이에요…');
     pending.node.classList.add('wait');
