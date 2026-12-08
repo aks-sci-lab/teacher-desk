@@ -52,7 +52,7 @@ jobs:
       - name: 수행평가 규칙 시험
         env:
           EVAL_RULES_REQUIRED: '1'
-        run: npx --yes firebase-tools@13.35.1 emulators:exec --config tests/firebase.json --project demo-td-eval --only firestore,auth "node --test tests/eval-rules.test.mjs"
+        run: npx --yes firebase-tools@13.35.1 emulators:exec --config tests/firebase.json --project demo-td-eval --only firestore,auth "node --test --test-concurrency=1 tests/eval-rules.test.mjs tests/course-rules.test.mjs"
 
   windows-zip:
     needs: tests

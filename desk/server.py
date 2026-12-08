@@ -197,6 +197,9 @@ class App:
         self.evalcloud = evalcloud.EvalCloud(db, config)   # 0.6.137 수행평가 클라우드(평가용 Firebase)
         from . import studentai
         self.studentai = studentai.Answerer(db, config, self.evalcloud)   # 0.6.155 학생 AI 질문에 데스크 AI 가 답함(desk.py 가 켬)
+        from . import coursecloud
+        self.coursecloud = coursecloud.CourseCloud(self.evalcloud, config)   # 교육과정 C2 웹 수강신청(같은 Firebase)
+        self.studentai.course = self.coursecloud   # 하루 한 번 지울 때 마감 30일 지난 수강신청도
         self.cloud = cloudsync.Sync(db, config)   # 여러 PC 이어 쓰기·구글 드라이브 (desk.py 가 켤 때 받고 끌 때 올림)
         # 0.6.0 문서 작성: 폴더 색인·문서 만들기는 선생님이 눌렀을 때만 뒤에서 하나씩
         self.folderdoc = folderdoc.Job(db, config, Path(config.data_dir) / "documents")
@@ -1507,5 +1510,5 @@ def serve(app, open_browser=True):
 
 
 # 기능별 API (0.6.41): 위의 도우미를 다 만든 뒤에 불러야 서로 불러 쓸 수 있음
-from .api import whatsnew as _api_whatsnew, ai as _api_ai, aichat as _api_aichat, attendance as _api_attendance, evalcloud as _api_evalcloud, evalseats as _api_evalseats, evalwb as _api_evalwb, selfeval as _api_selfeval, files as _api_files, hwpedit as _api_hwpedit, messenger as _api_messenger, mydata as _api_mydata, school as _api_school, timetable as _api_timetable, today as _api_today, uploadpick as _api_uploadpick, msgrelated as _api_msgrelated, docsource as _api_docsource, msgdates as _api_msgdates, xlsxedit as _api_xlsxedit, itemraw as _api_itemraw, curriculum as _api_curriculum  # noqa: E402,F401
+from .api import whatsnew as _api_whatsnew, ai as _api_ai, aichat as _api_aichat, attendance as _api_attendance, evalcloud as _api_evalcloud, evalseats as _api_evalseats, evalwb as _api_evalwb, selfeval as _api_selfeval, files as _api_files, hwpedit as _api_hwpedit, messenger as _api_messenger, mydata as _api_mydata, school as _api_school, timetable as _api_timetable, today as _api_today, uploadpick as _api_uploadpick, msgrelated as _api_msgrelated, docsource as _api_docsource, msgdates as _api_msgdates, xlsxedit as _api_xlsxedit, itemraw as _api_itemraw, curriculum as _api_curriculum, coursecloud as _api_coursecloud  # noqa: E402,F401
 from .api.files import fileorg_moved  # noqa: E402,F401  (위에서 씀)

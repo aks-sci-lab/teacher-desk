@@ -249,6 +249,16 @@ class Answerer:
         n = self.cloud.purge_old()
         if n:
             self.db.log(f"평가 클라우드: 183일 지난 평가 {n}개 지움")
+        course = getattr(self, "course", None)
+        if course is not None:
+            try:
+                m = course.purge_old()   # 교육과정 수강신청: 결과를 PC 파일에 먼저 남기고 마감 30일 뒤 지움
+            except Exception as e:  # noqa: BLE001  수강신청 지우기가 실패해도 평가 쪽은 그대로
+                self.db.log(f"수강신청 클라우드: 오래된 신청 지우기 실패({type(e).__name__})")
+                m = 0
+            if m:
+                self.db.log(f"수강신청 클라우드: 마감 30일 지난 수강신청 {m}개 지움(결과는 PC 파일에 남김)")
+                n += m
         return n
 
     def status(self):
