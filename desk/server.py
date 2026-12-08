@@ -212,6 +212,8 @@ class App:
         from . import attachfile, coolsend
         self.attach_filer = attachfile.Filer(db, config, self.fileorg, ask_factory=self.folderdoc.ask_factory,
                                              download_dir=lambda: coolsend.WinAttachUI().download_dir())
+        # F2(12-08): 정하는 법(tidy.Decider)이 쿨메신저 받은 파일 폴더를 '들어오는 자리'로 알고 배우지 않게
+        self.fileorg.download_dir = self.attach_filer.download_dir
         # 0.6.43 새 파일 자동 정리: 업무 폴더 맨 위(+ 고른 하위 폴더)의 새 파일을 1분 안에 (desk.py 가 켬)
         from . import tidy
         # F1(12-08): 쿨메신저 받은 파일 폴더가 업무 폴더 안이면 그 폴더도 감시 (첨부 자동 분류가 거기서 멈춰 있었음)

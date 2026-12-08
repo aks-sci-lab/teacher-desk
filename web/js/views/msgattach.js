@@ -5,15 +5,15 @@
 // - 문서 창 머리 아래 [↩ 이 파일 붙여 답장]: 고친 내용이 있으면 먼저 저장(원본은 그대로, '_고침' 새 파일)하고 그 파일을
 //   그 쪽지의 답장 칸에 붙인 뒤 쪽지 창을 앞으로 → 내용을 쓰고 [보내기].
 // - [보내기] 때(prepareFiles) 열린 문서에서 붙인 파일은 마지막으로 저장한 내용으로 다시 붙임 (붙인 뒤에 더 고쳤어도).
-// - 첨부 옆 [📁 ○○에 저장] (0.6.181, 선생님 2026-12-07 "좀 더 간소화시켜" 안 B): 추천 폴더에 한 번에 저장, [▾] 로 다른 폴더.
-//   추천은 desk/attachsuggest.py (쪽지 글·낱말 규칙·지난 저장 자리), 폴더 고르기 창은 web/js/folderpick.js.
+// - 첨부 옆 '📁 저장 [수행평가] [행사·체험학습] [다른 곳…]' 폴더 칩 (F2 12-08, 예전 0.6.181 [📁 ○○에 저장][▾] 을 바꿈):
+//   칩을 누르면 그 폴더에 바로 저장. 추천은 desk/attachsuggest.py → 정하는 법 하나, 폴더 고르기 창은 web/js/folderpick.js.
 // - 첨부를 끌어 폴더에 놓아 저장하기도 그대로 됩니다 (attachdrag.js, 0.6.145).
 import { api } from '../api.js';
 import { el, clear, toast, guarded } from '../ui.js';
 import { fileMark } from './msgcompose.js';
 import { openDocument } from './fileview.js';
 import { dragAttach, saveAttach } from '../attachdrag.js';
-import { pickFolder } from '../folderpick.js';
+import { pickFolder, dirChips } from '../folderpick.js';
 import { setTabSource, memoSource } from '../memoctx.js';
 import { folderOn } from '../store.js';
 
@@ -45,56 +45,82 @@ export function attachChip(name, rec, it, sender = '') {
             fileMark(name), ' ', name, rec?.where ? el('span.muted.small', ' · 받음') : null);
     }
     const view = VIEWABLE.test(name);
+    const bar = cool && folderOn();   // F4 업무 폴더 쓰기 끔: 저장 칩 없음
+    const openLabel = rel ? '열기' : '받아서 열기';
     const tip = [
         rel ? `열기 — 업무 폴더 ${rel}` : '받아서 열기 — 쿨메신저가 받아 업무 폴더에 둔 뒤 엽니다 (1분쯤, 쿨메신저에서 이 쪽지가 읽음으로 바뀜)',
         view ? (sender ? '떠 있는 문서 창으로 열리고, 창 위 [↩ 이 파일 붙여 답장]으로 고친 파일을 붙여 답장합니다' : '떠 있는 문서 창으로 엽니다')
             : '이 PC 의 원래 프로그램으로 엽니다',
-        cool && folderOn() ? '옆 [📁 … 에 저장] 으로 업무 폴더에 넣기 (끌어서 폴더에 놓아도 됩니다)' : '',
+        bar ? '마우스를 올리면 [열기]와 저장할 폴더가 나옵니다 (끌어서 폴더에 놓아도 됩니다)' : '',
     ].filter(Boolean).join('\n');
     const chip = el('button.md-file.open', { type: 'button', title: tip, onclick: () => openAttach(it, name, rec, sender) },
-        fileMark(name), ' ', name, el('span.muted.small', rel ? ' · 열기' : ' · 받아서 열기'));
+        fileMark(name), ' ', name, bar ? null : el('span.muted.small', ` · ${openLabel}`));
     const one = cool ? dragAttach(chip, { item: it.id, name, received: !!rec?.exists }) : chip;
-    return cool && folderOn() ? el('span.md-chipwrap', one, saveButtons(it, name, rec)) : one;   // F4 업무 폴더 쓰기 끔: [📁 저장] 없음
+    if (!bar) return one;
+    // F2(선생님 2026-12-08 "칩을 바로 표시하지 말고 파일에 마우스를 올리면 열기 저장하기 나오게"): 첨부 줄은 이름만,
+    // 마우스를 올리거나(키보드로 오면) 바로 아래에 [열기] + 📁 저장 폴더 칩이 떠 있는 작은 줄로. 추천은 그때 처음 물어봄.
+    // 마우스가 없는 화면(터치)은 늘 보임 (messenger.css @media (hover: none)).
+    const save = saveButtons(it, name, rec);
+    const acts = el('span.md-act', { role: 'group', 'aria-label': `${name} 열기·저장` },
+        el('button.md-act-open', { type: 'button', title: tip, onclick: () => openAttach(it, name, rec, sender) }, '열기'),   // 아직 안 받았으면 받아서 엶 (자세한 건 마우스 풍선)
+        save.box);
+    const wrap = el('span.md-chipwrap', one, acts);
+    // 추천을 받은 뒤에야(.ready) 줄이 뜸 → 뜬 다음에 칩이 더해지거나 자리가 바뀌어 마우스 밑에서 움직이지 않게
+    const show = () => {
+        if (wrap.classList.contains('ready')) {
+            if (getComputedStyle(acts).visibility !== 'visible') fitAct(wrap, acts);
+            return;
+        }
+        save.load().finally(() => { fitAct(wrap, acts); wrap.classList.add('ready'); });
+    };
+    wrap.addEventListener('mouseenter', show);
+    wrap.addEventListener('focusin', show);
+    if (matchMedia('(hover: none)').matches) save.load();
+    return wrap;
 }
 
-// [📁 ○○에 저장] + [▾] (0.6.181, 선생님 2026-12-07 안 B): 추천 폴더에 한 번에 저장하고, ▾ 로 다른 폴더를 고름.
+// 떠 있는 줄 자리 (줄이 안 보일 때만 부름):
+// - 다른 첨부를 가리지 않게: 맨 아래 줄의 첨부는 아래로, 그 위 줄의 첨부는 위로(.up) 띄움
+//   (첨부가 두 줄이면 위 줄 → 위, 아래 줄 → 아래라서 마우스를 위아래로 옮겨도 다른 첨부에 바로 닿음)
+// - 첨부 칸 밖으로 넘치지 않게: 폭은 칸 너비까지, 오른쪽으로 넘치면 왼쪽으로 당김
+function fitAct(wrap, acts) {
+    const box = wrap.closest('.md-files') || wrap.parentElement;
+    if (!box) return;
+    const lastTop = Math.max(...[...wrap.parentElement.children].map(c => c.offsetTop));
+    wrap.classList.toggle('up', wrap.offsetTop < lastTop - 4);
+    const b = box.getBoundingClientRect(), w = wrap.getBoundingClientRect();
+    acts.style.maxWidth = `${Math.max(160, Math.floor(b.width))}px`;
+    // 너비는 offsetWidth 로 (getBoundingClientRect 는 숨은 동안 작게(scale) 줄인 크기라 덜 당겨짐)
+    const over = w.left + acts.offsetWidth - b.right;
+    acts.style.left = over > 0 ? `${-Math.min(over, w.left - b.left)}px` : '0px';
+}
+
+// 저장할 폴더 칩 (F2, 선생님 2026-12-08 "너무 이질적인대", "유사도를 측정해서"): 추천 폴더 2~3개를 작은 칩으로,
+// 누르면 그 폴더에 저장, [다른 곳…] 은 폴더 고르기 창. 추천은 정하는 법 하나(desk/tidydecide.py rank — 전에 둔 곳·같은
+// 보낸 사람·쪽지 글·비슷한 파일). 칩 모양·이름은 folderpick.js dirChips (한글 편집기 '업무 폴더로'와 같음).
 // 이미 업무 폴더의 제자리에 있으면 어디에 있는지만 보여 주고 [옮기기] 로 바꿀 수 있게 합니다
-// ('받은 파일' 은 아직 분류 전이라 그대로 [저장] 단추).
+// ('받은 파일' 은 아직 분류 전이라 칩). { box, load } — load() 는 처음 한 번만 추천을 물어보고, 칩을 넣은 뒤 끝나는 약속(Promise)을 돌려줌.
+
 function saveButtons(it, name, rec) {
     const dir = dirOf(workRel(rec));
     const sorted = dir && !dir.split('/').includes(INBOX_DIR);
     const box = el('span.md-save');
     if (sorted) {
         clear(box, el('span.md-where.small', `✓ 📁 ${dir.replace(/\//g, ' › ')}`),
-            el('button.btn.small', { type: 'button', title: '다른 폴더로 옮기기',
+            el('button.dirchip.other', { type: 'button', title: '다른 폴더로 옮기기',
                 onclick: e => openPick(e.currentTarget, it, name, '📁 어디로 옮길까요?') }, '옮기기'));
-        return box;
+        return { box, load: () => Promise.resolve() };
     }
-    let best = null;
-    const main = el('button.btn.small.primary.md-save-main', {
-        type: 'button',
-        title: dir ? `지금은 '${dir}' 에 있어요. 누르면 추천 폴더로 옮깁니다.` : '추천 폴더에 바로 저장 (아직 안 받은 첨부는 쿨메신저가 받아 옵니다)',
-        onclick: guarded(async e => {
-            if (!best) await load();
-            if (best) await saveAttach({ item: it.id, name, received: !!rec?.exists }, best.dir);
-            else openPick(e.currentTarget, it, name);
-        }),
-    }, '📁 저장');
-    const more = el('button.btn.small.primary.md-save-more', {
-        type: 'button', title: '다른 폴더 고르기', 'aria-label': '다른 폴더 고르기',
+    const other = el('button.dirchip.other', {
+        type: 'button', title: '다른 폴더 고르기 · 새 폴더 만들기',
         onclick: e => openPick(e.currentTarget, it, name),
-    }, '▾');
-    clear(box, main, more);
-    const load = async () => {
-        const info = await ask(it, name);
-        best = info.best;
-        if (best) {
-            main.textContent = `📁 ${best.dir.split('/').pop()}에 저장`;
-            main.title = `${best.why} → 📁 ${best.dir.replace(/\//g, ' › ')} 에 바로 저장합니다. 다른 곳이면 옆 [▾] 를 누르세요.`;
-        }
-    };
-    load().catch(() => { /* 추천을 못 받으면 [📁 저장] 그대로 (누르면 폴더 고르기 창) */ });
-    return box;
+    }, '다른 곳…');
+    clear(box, el('span.md-save-lbl', '📁 저장'), other);
+    let asked = null;
+    const load = () => (asked ||= ask(it, name).then(info => {
+            other.before(...dirChips(info.suggest, d => saveAttach({ item: it.id, name, received: !!rec?.exists }, d), { now: dir }));
+        }).catch(() => { /* 추천을 못 받으면 [다른 곳…] 만 (누르면 폴더 고르기 창) */ }));
+    return { box, load };
 }
 
 const INBOX_DIR = '받은 파일';   // desk/attachfile.py INBOX_DIR (아직 분류하지 않은 자리)

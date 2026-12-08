@@ -381,7 +381,7 @@ def messenger_attach_suggest(app, q, body):
     it, name, names, rec = _attach_of(app, body, "저장할")
     m = extract.P_MEMO_FROM.search((it["body"] or "").rstrip())
     sender = m.group(1).strip() if m else ""
-    return attachsuggest.suggest(app.db, app.config, getattr(app, "fileorg", None),
+    return attachsuggest.suggest(app.db, app.config, getattr(app, "fileorg", None), item_id=it["id"],
                                  name=name, title=it["title"] or "", body=it["body"] or "", sender=sender)
 
 

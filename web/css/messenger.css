@@ -215,11 +215,38 @@ body:has(#mdock.slid) #mnotify { left: calc(var(--mdock-w) + 12px); }
 .mc-qchip:hover { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
 
 /* 📁 첨부 옆 [… 에 저장] · [▾] (0.6.181, 안 B) */
-.msgr .md-chipwrap { display: inline-flex; align-items: center; flex-wrap: wrap; gap: var(--sp-1); max-width: 100%; }
-.msgr .md-save { display: inline-flex; align-items: center; gap: var(--sp-1); }
-.msgr .md-save-main { border-top-right-radius: 0; border-bottom-right-radius: 0; }
-.msgr .md-save-more { border-top-left-radius: 0; border-bottom-left-radius: 0; padding-left: var(--sp-2); padding-right: var(--sp-2); border-left: 1px solid rgba(255, 255, 255, .45); }
-.msgr .md-save-main + .md-save-more { margin-left: -1px; }
+.msgr .md-chipwrap { position: relative; display: inline-flex; align-items: center; max-width: 100%; }
+/* F2 첨부에 마우스를 올리면 바로 아래 떠 있는 줄: [열기] + 📁 저장 폴더 칩 (선생님 12-08 "마우스를 올리면 열기 저장하기 나오게").
+   - 아래 칸을 밀지 않게 띄움(맨 아래 줄 첨부는 아래, 그 위 줄은 위 .up → 다른 첨부를 덜 가림).
+   - 지나가기만 하면 안 뜨게 잠깐(0.2초) 머물러야 뜨고, 벗어나면 0.1초 뒤 사라짐.
+   - 줄의 빈 곳은 마우스가 그대로 지나감(pointer-events: none) → 아래 가려진 다른 첨부에 올려도 그 첨부 줄로 바뀜.
+   - 칩과 줄 사이 틈은 ::before 다리로 이음. 쪽지 칸 밖으로 넘치지 않게 msgattach.js fitAct 가 왼쪽으로 당김 */
+.msgr .md-act { position: absolute; left: 0; top: 100%; z-index: 6; display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-1);
+    box-sizing: border-box; width: max-content; max-width: 30em; padding: var(--sp-1) var(--sp-2); margin-top: 2px;
+    background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-sm); box-shadow: var(--shadow-float);
+    pointer-events: none; transform-origin: top left;
+    opacity: 0; visibility: hidden; transform: translateY(-4px) scale(.96);
+    transition: opacity var(--dur-press) var(--ease-out) 100ms, transform var(--dur-press) var(--ease-out) 100ms,
+        visibility 0s linear calc(var(--dur-press) + 100ms); }
+.msgr .md-act button, .msgr .md-act::before { pointer-events: auto; }
+.msgr .md-act::before { content: ''; position: absolute; left: 0; right: 0; top: -8px; height: 8px; }   /* 칩 → 줄로 내려가는 틈 */
+.msgr .md-chipwrap.up .md-act { top: auto; bottom: 100%; margin: 0 0 2px; transform-origin: bottom left; transform: translateY(4px) scale(.96); }
+.msgr .md-chipwrap.up .md-act::before { top: auto; bottom: -8px; }
+.msgr .md-act .md-save { display: contents; }   /* 열기·저장 칩이 한 줄로 이어 흐르게 (모자라면 다음 줄) */
+.msgr .md-chipwrap.ready:hover .md-act, .msgr .md-chipwrap.ready:focus-within .md-act {
+    opacity: 1; visibility: visible; transform: none;
+    transition: opacity var(--dur-pop) var(--ease-out) 200ms, transform var(--dur-pop) var(--ease-out) 200ms, visibility 0s linear 200ms; }
+.msgr .md-act-open { padding: 2px var(--sp-2); border: 1px solid var(--line-strong); border-radius: var(--r-pill); background: var(--surface);
+    color: var(--ink); font: inherit; font-size: var(--t-sm); line-height: 1.5; cursor: pointer; }
+.msgr .md-act-open:hover { border-color: var(--accent); color: var(--accent); }
+@media (prefers-reduced-motion: reduce) { .msgr .md-act, .msgr .md-chipwrap.up .md-act { transform: none; } }
+@media (hover: none) {   /* 터치 화면: 마우스를 올릴 수 없으니 늘 보임 */
+    .msgr .md-act, .msgr .md-chipwrap.up .md-act { position: static; opacity: 1; visibility: visible; transform: none; pointer-events: auto; box-shadow: none; border: 0; background: none; padding: var(--sp-1) 0 0; margin: 0; }
+    .msgr .md-chipwrap { flex-wrap: wrap; }
+}
+.msgr .md-save { display: inline-flex; align-items: center; flex-wrap: wrap; gap: var(--sp-1); }
+/* F2 저장할 폴더 칩 모양은 desk.css .dirchip (한글 편집기와 같이 씀) */
+.msgr .md-save-lbl { color: var(--muted); font-size: var(--t-sm); margin-left: var(--sp-1); }
 .msgr .md-where { color: var(--ok); font-weight: 600; }
 /* 쪽지 창 크기 바꾸기 (선생님 2026-12-07 "창 크기도 더 키울 수 있게"): 가장자리 끌기·[⤢] 크게 펼치기 */
 #mpop .mcol-head .mpop-big { margin-left: auto; font-size: var(--t-md); }
