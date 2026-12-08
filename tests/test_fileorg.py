@@ -200,7 +200,10 @@ class TelegramTidyTests(unittest.TestCase):
         self.env.close()
 
     def test_tidy_preview_apply_undo(self):
-        self.assertIn("어떻게 정리할까요", self.bot.handle_update(msg("/정리")))
+        first = self.bot.handle_update(msg("/정리"))
+        self.assertIn("AI 가 파일 이름과 색인 요약만 보고", first)   # F2 ②: 종류·연월·주제 단추는 숨김
+        self.assertNotIn("종류별", first)
+        self.assertNotIn("fo:p:type", str(self.fake.sent[-1]))
         text = self.bot.handle_update(press("fo:p:type"))
         self.assertIn("안내.pdf → PDF/안내.pdf", text)
         self.assertTrue((self.root / "안내.pdf").exists())     # 미리보기만

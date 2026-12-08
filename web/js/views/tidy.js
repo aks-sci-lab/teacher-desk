@@ -62,7 +62,7 @@ export function renderTidy(box, opts = {}) {
             card('source', '받은 파일·맨 위 파일', s ? `${s.inbox}개` : '…', '쪽지·공문 번호로 들어갈 곳 제안'),
             card('auto', '자료 정리 (자동으로 옮기기)', a ? (a.on ? '켜짐' : '꺼짐') : '…',
                 a ? `최근 7일 ${a.recent.filter(r => r.state === 'moved').length}개 옮김` : ''),
-            card('split', '한꺼번에 나누기·분류 폴더 목록', '종류·달·주제·AI', '하위 폴더로 나눠 옮기기'),
+            card('split', '한꺼번에 나누기·분류 폴더 목록', '🤖 AI 로 나누기', '분류 폴더 목록 안에서 미리보기'),
             card('dups', '중복 파일 격리·삭제', '하나만 남기기', '나머지·지울 파일은 격리 폴더로'),
             card('quar', '격리 폴더', info ? `${info.quarantine || 0}개` : '…', '되돌리기 · 영구 삭제는 여기서만'),
             card('rules', '정리 규칙 키우기', '채팅으로 다듬기', '마음에 든·안 든 점을 말해 주세요'));
@@ -446,11 +446,8 @@ function splitPanel(onMoved) {
     let plan = null;
     let poll = null;
     let aiWaiting = false;   // AI 분류를 시작했음 (진행 중 상태를 한 번도 못 보고 끝났어도 결과를 보이게)
-    const orgMode = el('select',
-        el('option', { value: 'type' }, '종류별 (한글 문서·엑셀·PDF·그림…)'),
-        el('option', { value: 'month' }, '연월별 (파일을 마지막으로 고친 달: 2026-11…)'),
-        el('option', { value: 'keyword' }, '주제별 (파일 이름의 낱말로)'),
-        el('option', { value: 'ai' }, '🤖 AI 분류 (분류 폴더 목록 안에서만, 학년도별)'));
+    // F2 정할 것 ②(선생님 12-08 "그렇게 해"): 종류·연월·주제로 나누기는 화면에서 숨김 — AI 분류 하나 (서버 코드는 남김)
+    const orgMode = el('select', { hidden: true }, el('option', { value: 'ai' }, '🤖 AI 분류 (분류 폴더 목록 안에서만, 학년도별)'));
     const orgRecursive = el('input', { type: 'checkbox' });
     const orgRules = el('textarea', { rows: 4, maxLength: 3000, hidden: true,
         placeholder: '한 줄에 하나: 폴더이름: 낱말, 낱말\n예: 협의회: 협의회, 회의록' });
@@ -467,7 +464,7 @@ function splitPanel(onMoved) {
     }) }, '목록 저장');
     const aiLimits = el('p.small.muted');
     const ruleBox = el('div', { hidden: true }, el('div.field', el('span', '주제 낱말 (이 방식에서만)'), orgRules));
-    const aiBox = el('div', { hidden: true },
+    const aiBox = el('div',
         el('label.check', weekly, el('span', '매주 금요일 방과 후 미리보기를 텔레그램으로'),
             el('span.hint', '옮기지는 않고 미리보기만 보냅니다. [옮기기]를 눌러야 옮깁니다')),
         aiLimits);
@@ -552,7 +549,7 @@ function splitPanel(onMoved) {
     const wrap = el('div',
         el('div.td-head', el('h3', '한꺼번에 나누기'),
             el('span.muted', "[미리보기]로 먼저 보고 [옮기기]를 눌러야 옮깁니다. 지우거나 덮어쓰지 않습니다.")),
-        el('div.field', el('span', '나누는 방식'), orgMode),
+        orgMode,
         ruleBox,
         el('label.check', orgRecursive, el('span', '하위 폴더 안 파일도'),
             el('span.hint', '끄면 폴더 바로 아래 파일만 옮깁니다')),
