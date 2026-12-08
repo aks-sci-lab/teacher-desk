@@ -529,6 +529,7 @@
 - **한 쪽씩**: 쪽마다 `/api/ai/chat/read-page`(채팅 질문과 같은 자물쇠, 겹치면 화면이 3초 뒤 다시). 첫 쪽이 실패하면 멈추고(모델이 사진을 못 읽음 등), 뒤 쪽 실패는 그 쪽만 '읽지 못함'. 한 파일 30쪽까지(시간·이용 한도). 그림·옮긴 글은 저장하지 않고 칩(첨부)에만 — 질문할 때는 다른 첨부처럼 이름을 가려 보냄.
 ## 수행평가 채점 앱(EvalAI) 내장 (0.6.124, 선생님 2026-12-04 "데스크 화면에 넣어", 계획 `REVAMP.md` 부록 H EX0~EX2)
 - 가져오기(0.6.124~0.6.195): `tools/sync_exam.py` 로 exam_manage 사본을 받았음. **2026-12-08 부터 데스크 `web/exam/` 에서 직접 고침**(선생님 "evalai 리포지토리랑 분리해서 여기서 독립적으로", REVAMP Q12-9 나) — 도구·`version.json`·서명 없음, 판 표시는 데스크 판. 앱 안 CSP `<meta>` 는 계속 넣지 않음(두 번째 문이 보냄, `tests/test_exam.py` 가 확인).
+- 여러 파일로 나누기(M1, 2026-12-08): 틀 `index.html` + `css/` 2개 + `js/` 16개. 모듈로 바꾸지 않고 원래 인라인 스크립트 자리에 평범한 `<script src>` 를 차례로 넣어 실행 차례·전역 이름을 그대로 둠(onclick 585곳이 전역 이름을 부름). 600줄 규칙 때문에 출제 화면 `XM` 한 객체만 `Object.assign` 으로 두 파일에 나눔. 주소는 `/exam/js/…` 절대 경로(두 번째 문은 `/` 로도 열려서), 종류는 `examgate.TYPES` 로 직접(윈도우 레지스트리가 .js 를 text/plain 으로 알면 nosniff 로 막힘). 고치는 요령은 스킬 `td-exam-app`.
 - 주소 나누기: 데스크 문(포트)은 `/exam/` 을 하나도 주지 않고, 두 번째 문 `desk/examgate.py`(포트+1, 127.0.0.1, Host 검사, GET 만, `/exam/` 정적 파일만)에서 엶. 채점 앱은 `'unsafe-inline'` 이 필요해 같은 주소면 데스크 토큰·자료를 만질 수 있기 때문. 브라우저 저장소도 저절로 나뉨.
 - 채점 화면 CSP(`examgate.exam_csp`): 연결은 같은 문·jsdelivr 만 → 외부 AI·클로바 OCR·Apps Script·LM Studio 로 직접 못 보냄. `frame-ancestors` 는 데스크 주소만. 데스크 CSP `frame-src` 에 채점 주소만 더함(`server.desk_csp`).
 - 예외 하나(선생님 허용 2026-12-04): SheetJS 0.20.3 은 jsdelivr 에 없어 `cdn.sheetjs.com` 을 평가 화면 script-src 에만 허용(앱의 integrity 지문이 맞을 때만 실행).

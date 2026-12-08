@@ -25,6 +25,9 @@ from . import webhost
 from .config import APP_DIR
 
 EXAM_DIR = APP_DIR / "web" / "exam"
+# M1(2026-12-08) 채점 앱을 여러 파일로 나눔 → 종류를 직접 정함(윈도우 레지스트리가 .js 를 text/plain 으로 알면
+# nosniff 때문에 스크립트가 안 돎)
+TYPES = {".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".json": "application/json"}
 MAX_BODY = 64 * 1024 * 1024   # 답안 그림 여러 장(데이터 주소)이 한 요청에 들어감
 BRIDGE = "eval-ai-cli-bridge"  # 채점 앱이 '데스크톱 연결'로 알아보는 이름
 
@@ -122,7 +125,7 @@ def make_handler(desk_port, config=None, token=None):
             target = (EXAM_DIR / path[len("/exam/"):]).resolve()
             if root not in target.parents or not target.is_file():
                 return self.fail(404, "없는 파일입니다")
-            ctype = mimetypes.guess_type(target.name)[0] or "application/octet-stream"
+            ctype = TYPES.get(target.suffix.lower()) or mimetypes.guess_type(target.name)[0] or "application/octet-stream"
             if ctype.startswith("text/") or ctype == "application/javascript" or ctype == "application/json":
                 ctype += "; charset=utf-8"
             extra = {"Cache-Control": "no-cache"}
