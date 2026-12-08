@@ -89,8 +89,10 @@ class SuggestTests(unittest.TestCase):
 
     def test_old_documents_and_year_only_folders_not_suggested(self):
         # 12-08 학교 PC "너무 이질적인데": '오래된 문서 › 쿨메신저 받은파일 › …' 와 이름이 '2026' 뿐인 폴더가 추천에 나왔음
-        index(self.db, ["오래된 문서/쿨메신저 받은파일/2023학년도/1학년/옛.hwp", "2022학년도/학년부/아주옛.hwp",
-                        "2026 교육과정/편제표/2026/편제.hwp", "2026학년도/이전 판/옛판.hwp"])
+        old = ["오래된 문서/쿨메신저 받은파일/2023학년도/1학년/옛.hwp", "2022학년도/학년부/아주옛.hwp",
+               "2026 교육과정/편제표/2026/편제.hwp", "2026학년도/이전 판/옛판.hwp"]
+        make(self.root, old)   # F2: 추천·목록은 업무 폴더의 실제 폴더로
+        index(self.db, old)
         r = self.ask(name="2026학년도 1학년 일과운영표.hwp", title="2026학년도 1학년 일과 안내",
                      body="1학년 담임 선생님들께 2026학년도 일과를 보냅니다.")
         dirs = [s["dir"] for s in r["suggest"]] + r["dirs"]
