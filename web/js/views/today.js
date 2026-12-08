@@ -17,6 +17,8 @@ import { mergeAi, arrange } from './today-merge.js';
 import { card, movable, dropZone, todoBox, finishEvent, hideAi, evPayload, evTitle, aiPayload, dueChip, patchTodo } from './today-todo.js';
 import { inboxCard } from './today-inbox.js';
 import { loadAi, aiBlocks, aiFooter } from './today-ai.js';
+import { defineWidget, widgetBoard, boardButton, loadBoard } from './today-widgets.js';
+import { msgDock } from '../msgdock.js';
 
 const WD = ['일', '월', '화', '수', '목', '금', '토'];
 const KIND = { early: '조퇴', out: '외출' };
@@ -145,25 +147,27 @@ function timelineList(s, r) {
     return rows.length ? el('ul.tl', rows) : el('p.muted.small', '오늘은 수업·일정·조퇴가 없습니다.');
 }
 
-function todayCard(s, r) {
-    const left = r.timeline.filter(x => !x.past && x.type !== 'lesson').length + r.must.length;
-    const counts = [s.lessons?.length ? `수업 ${s.lessons.length}` : '', left ? `남은 일 ${left}` : ''].filter(Boolean).join(' · ');
+function todayCard(s, r, o = {}) {
+    const keep = x => (x.type === 'lesson' ? o.lesson : x.type === 'pass' ? o.pass : x.type === 'ai' ? o.ai : o.ev) !== false;
+    const rr = { ...r, timeline: r.timeline.filter(keep), allDay: r.allDay.filter(keep) };
+    const left = rr.timeline.filter(x => !x.past && x.type !== 'lesson').length + (o.must ? r.must.length : 0);
+    const counts = [s.lessons?.length && o.lesson !== false ? `수업 ${s.lessons.length}` : '', left ? `남은 일 ${left}` : ''].filter(Boolean).join(' · ');
     const c = s.classroom;
     const names = list => list.map(x => x.name).join(', ');
-    const classLine = c && [c.day && ['오늘 당번', c.day.length ? names(c.day) : '쉬는 날'], c.week && ['주번', names(c.week)],
+    const classLine = o.class !== false && c && [c.day && ['오늘 당번', c.day.length ? names(c.day) : '쉬는 날'], c.week && ['주번', names(c.week)],
         c.clean && [`청소(${c.clean.label})`, c.clean.areas.filter(a => a.students.length).map(a => `${a.name} ${names(a.students)}`).join(' · ')]].filter(Boolean);
     return card('오늘', null, counts, el('div',
-        mustBox(r),
-        timelineList(s, r),
+        o.must ? mustBox(r) : null,
+        timelineList(s, rr),
         classLine?.length ? el('div.tl-class', { onclick: () => openClassroom('roles', c.day || c.week ? 'duty' : 'clean'), title: '학급 메뉴에서 열기' },
             classLine.map(([k, v]) => el('span', el('b', k), ' ', v))) : null), 'today-card');
 }
 
 // 다가오는 일정 (오늘 칸 아래): 날짜를 굵게 + 내일·모레·D-n
-function laterCard(r) {
+function laterCard(r, o = {}) {
     const rel = d => { const n = Math.round((parseIso(d) - parseIso(todayIso())) / 86400000); return n === 1 ? '내일' : n === 2 ? '모레' : `D-${n}`; };
     const when = (d, t) => el('span.up-when', el('b', dayLabel(d, false)), t ? ` ${t}` : '', el('span.up-rel', rel(d)));
-    const rows = r.later.map(u => u.type === 'ev'
+    const rows = r.later.filter(u => o.ai !== false || u.type === 'ev').map(u => u.type === 'ev'
         ? movable(el('li.up-row', when(u.ev.date, u.ev.time),
             el('a', { href: '#', title: u.ev.text, onclick: e => { e.preventDefault(); openEv(u.ev); } }, evTitle(u.ev)),
             u.ev.end_date && u.ev.end_date !== u.ev.date ? el('span.muted', `~${dayLabel(u.ev.end_date, false)}`) : '', catBadge(u.ev.category)), evPayload(u.ev))
@@ -174,8 +178,75 @@ function laterCard(r) {
     return card('다가오는 일정', rows.length, '7일 안', rows.length ? el('ul.up', rows) : el('p.muted.small', '7일 안에 일정이 없습니다.'), 'later-card');
 }
 
+// ---------------------------------------------------------------- 위젯 (12-09 갤럭시 위젯처럼, today-widgets.js)
+const O = (k, label, def = true) => ({ k, label, def });
+defineWidget('now', { title: '지금', hint: '시각·지금/다음 수업', min: [1, 1], max: [3, 2], opts: [O('lesson', '지금·다음 수업'), O('date', '날짜')],
+    render: ({ r, s }, o) => {
+        const d = parseIso(todayIso());
+        const L = x => `${x.p}교시 ${x.cls || ''} ${x.subj || ''}`.replace(/\s+/g, ' ').trim();
+        const lines = o.lesson === false ? [] : [
+            r.curLesson && el('p.wg-now-l', el('span.tag.acc', '지금'), ' ', L(r.curLesson.lesson), r.curLesson.lesson.end ? el('span.muted', ` ~${r.curLesson.lesson.end}`) : ''),
+            r.nextLesson && el('p.wg-now-l', el('span.tag', '다음'), ' ', el('b', r.nextLesson.lesson.start || ''), ' ', L(r.nextLesson.lesson)),
+            !r.curLesson && !r.nextLesson && el('p.wg-now-l.muted', s.lessons?.length ? '오늘 수업 끝' : '오늘 수업 없음')];
+        return card('지금', null, null, el('div.wg-now', { onclick: openTimetable, title: '시간표 열기' },
+            el('div.wg-clock', nowHm(), o.date !== false ? el('small', `${d.getMonth() + 1}월 ${d.getDate()}일 (${WD[d.getDay()]})`) : null), ...lines), 'now-card');
+    } });
+defineWidget('must', { title: '오늘까지 할 일', hint: '기한이 오늘이거나 지난 것', min: [1, 1], max: [6, 3],
+    opts: [O('todo', '내 할 일'), O('ev', '달력의 마감'), O('ai', 'AI 가 찾은 할 일')],
+    render: ({ r }, o) => {
+        const must = r.must.filter(m => o[m.type] !== false);
+        const over = must.filter(m => m.over).length;
+        return card('오늘까지 할 일', must.length || null, over ? el('span.must-over', `기한 지남 ${over}`) : '체크하면 끝',
+            must.length ? el('ul.must-list', must.map(mustRow)) : el('div.wg-none', '✓ 오늘까지 할 일 없음'), `must-card${must.length ? ' must-on' : ''}`);
+    } });
+defineWidget('unread', { title: '안 읽은 자료', hint: '숫자 하나', min: [1, 1], max: [2, 2], opts: [O('memo', '쪽지'), O('doc', '공문·파일')],
+    render: ({ r }, o) => {
+        const u = r.unread || { total: r.inbox.length, memos: null };
+        const memos = u.memos ?? r.inbox.filter(x => x.item.source === 'cool').length;
+        const n = (o.memo !== false ? memos : 0) + (o.doc !== false ? Math.max(0, u.total - memos) : 0);
+        const label = o.memo !== false && o.doc === false ? '쪽지' : o.memo === false ? '공문·파일' : '쪽지·공문';
+        const open = () => (o.doc === false ? msgDock.open() : import('./search.js').then(m => m.searchItems()));
+        return card('안 읽은 자료', null, null, el('button.wg-num', { type: 'button', onclick: open, title: '눌러서 보기' },
+            el('b', String(n)), el('span', label), o.memo !== false && o.doc !== false && u.memos != null ? el('small', `쪽지 ${memos} · 공문·파일 ${u.total - memos}`) : null), 'num-card');
+    } });
+defineWidget('class', { title: '우리 반', hint: '당번·청소·조퇴·외출', min: [1, 1], max: [3, 2], opts: [O('day', '오늘 당번'), O('week', '주번'), O('clean', '청소'), O('pass', '조퇴·외출')],
+    render: ({ s, r }, o) => {
+        const c = s.classroom || {};
+        const names = list => list.map(x => x.name).join(', ');
+        const passes = r.timeline.concat(r.allDay).filter(x => x.type === 'pass');
+        const rows = [
+            o.day !== false && c.day && ['당번', c.day.length ? names(c.day) : '쉬는 날'],
+            o.week !== false && c.week && ['주번', names(c.week)],
+            o.clean !== false && c.clean && ['청소', c.clean.areas.filter(a => a.students.length).map(a => `${a.name} ${names(a.students)}`).join(' · ')],
+            o.pass !== false && ['조퇴·외출', passes.length ? passes.map(x => `${x.pass.student_name} ${KIND[x.pass.kind]}`).join(', ') : '없음'],
+        ].filter(Boolean);
+        return card('우리 반', null, null, el('div.wg-class', { onclick: () => openClassroom('roles', 'duty'), title: '학급 메뉴에서 열기' },
+            rows.length ? rows.map(([k, v]) => el('p', el('b', k), ' ', v)) : el('p.muted', '학급 명단을 넣으면 보여요')), 'class-card');
+    } });
+defineWidget('inbox', { title: '새로 받은 자료', hint: '안 읽은 쪽지·공문', min: [1, 2], max: [4, 4],
+    opts: [O('memo', '쪽지'), O('doc', '공문·파일'), O('ai', 'AI 한 줄 요약'), O('notes', '읽은 자료의 AI 메모')],
+    render: ({ r, s, ai, st }, o) => {
+        const pick = x => (x.item.source === 'cool' ? o.memo : o.doc) !== false;
+        const rr = { ...r, inbox: r.inbox.filter(pick).map(x => (o.ai === false ? { ...x, line: '', note: null } : x)),
+            notes: o.notes === false ? [] : r.notes, noteGroups: o.notes === false ? [] : r.noteGroups };
+        return inboxCard(rr, s.since_visit, o.notes === false ? null : aiFooter(st, ai, r.hiddenCount));
+    } });
+defineWidget('today', { title: '오늘', hint: '수업·일정·조퇴 시간순', min: [1, 2], max: [4, 4],
+    opts: [O('lesson', '수업'), O('ev', '일정'), O('pass', '조퇴·외출'), O('ai', 'AI 가 찾은 일정'), O('class', '당번·청소 줄', false), O('must', '오늘까지 할 일도 여기에', false)],
+    render: ({ s, r }, o) => todayCard(s, r, o) });
+defineWidget('todo', { title: '할 일', hint: '내 목록·마감·AI 할 일', min: [1, 2], max: [4, 4],
+    opts: [O('mine', '내 목록'), O('soon', '7일 안 마감'), O('ai', 'AI 가 찾은 할 일'), O('done', '오늘 끝낸 것')],
+    render: ({ r }, o) => {
+        const rr = { ...r, mine: o.mine === false ? [] : r.mine, soon: o.soon === false ? [] : r.soon, checks: o.ai === false ? [] : r.checks,
+            todos: o.done === false ? r.todos.filter(t => !t.done) : r.todos };
+        return dropZone(card('할 일', rr.mine.length + rr.soon.length || null, '끌어서 순서 · 체크하면 끝', todoBox(rr), 'todo-card'));
+    } });
+defineWidget('later', { title: '다가오는 일정', hint: '7일 안', min: [1, 1], max: [4, 3], opts: [O('ai', 'AI 가 찾은 일정')],
+    render: ({ r }, o) => laterCard(r, o) });
+
 // ---------------------------------------------------------------- 그리기
 function renderToday(pane) {
+    pane.classList.add('brief-pane');
     pane.append(el('p.muted', '불러오는 중…'));
     guarded(async () => {
         const [s, st] = await Promise.all([api.get('/api/today'), loadAi()]);
@@ -185,22 +256,21 @@ function renderToday(pane) {
         const r = arrange(s, todos, ai, st?.hidden || [], nowHm(), today);
         pane.replaceChildren();
         const d = parseIso(today);
-        const openCount = r.mine.length + r.upcoming.length;   // 오늘까지 할 일(오늘 칸)은 빼고 이 칸에 있는 줄 수
+        const rerender = () => findTab('today')?.rerender();
+        const hasNow = loadBoard().some(x => x.id === 'now');
         pane.append(
             el('div.brief-head',
                 el('h1', `${d.getMonth() + 1}월 ${d.getDate()}일 (${WD[d.getDay()]})`),
-                nowPill(r, s.lessons),
+                hasNow ? null : nowPill(r, s.lessons),
                 el('span.spacer'),
                 el('div.row.brief-actions',
                     statusChip(s, store.state),
                     el('button.btn.small', { onclick: () => openForm({ kind: 'early' }) }, icon('passes'), '조퇴증'),
                     el('button.btn.small', { onclick: () => openForm({ kind: 'out' }) }, icon('passes'), '외출증'),
                     el('button.btn.small', { onclick: openPaste }, icon('plus'), '붙여넣기'),
-                    el('button.btn.small', { onclick: collectNow }, icon('refresh'), '지금 수집'))),
-            el('div.brief3',
-                el('div.b3-col', todayCard(s, r), laterCard(r)),
-                el('div.b3-col', dropZone(card('할 일', openCount, '끌어서 순서 · 체크하면 끝', todoBox(r), 'todo-card'))),
-                el('div.b3-col', inboxCard(r, s.since_visit, aiFooter(st, ai, r.hiddenCount)))));
+                    el('button.btn.small', { onclick: collectNow }, icon('refresh'), '지금 수집'),
+                    boardButton(rerender))),
+            widgetBoard({ s, r, st, ai }, rerender));
     })();
 }
 
@@ -222,4 +292,4 @@ registerView({
 
 on('data-changed', () => findTab('today')?.rerender());
 // 1분마다 '지금' 줄과 지난 수업을 새로 (브리핑이 보일 때만)
-setInterval(() => { const t = findTab('today'); if (t && document.visibilityState === 'visible' && document.querySelector('.brief3') && !document.activeElement?.closest('.brief3') && !document.querySelector('.brief-pop, body.dragging-todo')) t.rerender(); }, 60000);
+setInterval(() => { const t = findTab('today'); if (t && document.visibilityState === 'visible' && document.querySelector('.wg-board') && !document.activeElement?.closest('.wg-board') && !document.querySelector('.brief-pop, .wg-pop, body.dragging-todo, body.wg-moving, .wg-sizing')) t.rerender(); }, 60000);
