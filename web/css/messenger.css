@@ -297,3 +297,8 @@ body:has(#mdock.slid) #mnotify { left: calc(var(--mdock-w) + 12px); }
 }
 @keyframes center-busy-turn { to { transform: rotate(360deg); } }
 
+/* 쪽지 안 그림 (msgimages.js, 12-08): 글 아래 칸 폭에 맞춰, 누르면 크게 */
+.md-imgs { display: grid; gap: 6px; margin: 8px 0; }
+.md-imgs img { display: block; max-width: 100%; height: auto; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface); cursor: zoom-in; }
+.md-img-big { padding: 8px; overflow: auto; max-height: 80vh; text-align: center; }
+.md-img-big img { max-width: none; }

@@ -20,6 +20,7 @@ import { msgDock } from '../msgdock.js';
 import { floatNote } from '../floatnote.js';
 import { memoTabs } from './msgrelated.js';
 import { memoView, viewToggle } from './msgchat.js';
+import { memoImages } from './msgimages.js';
 import { attachChip, recFor, setupAttach, prepareFiles, MAX_FILES } from './msgattach.js';
 
 const TWO_COLUMNS_BELOW = 1600;   // 화면 너비가 이보다 좁으면 2칸 (15.6인치 노트북 125~150% = 2칸, 24인치 = 3칸, REVAMP Q5)
@@ -291,6 +292,7 @@ async function renderDetail(box) {
             popCloseBtn()),
         // [💬 메시지 | 🔗 자료 N] 탭 (12-08): 메시지 = 채팅으로 보기(그분과 주고받은 쪽지 말풍선) 또는 쪽지로 보기(이 쪽지 하나)
         memoTabs(it, memoView(it, { title: it.title, ai: m.ai_line ? el('div.md-ai', '✦ ', m.ai_line) : null, body, rest: [
+            memoImages(it),   // 12-08 쪽지 안 그림(공문 캡처·QR)을 글 아래에
             // 0.6.134 선생님 "첨부파일은 있는 그대로 표시": 글로 풀지 않고 파일 이름 그대로 (AI 요약도 하지 않음)
             names.length ? el('div.md-files', el('strong.small', `📎 첨부 ${names.length}개`),
                 el('div.md-chips', names.map(n => attachChip(n, recFor(got, n), it, canReply ? m.who.name : ''))),
