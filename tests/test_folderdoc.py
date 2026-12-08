@@ -72,6 +72,13 @@ class FolderDocTests(unittest.TestCase):
         self.assertEqual((st["over"], st["old_names"], st["limit"]), (0, 0, False))   # 이름만 올린 것은 다시 안 함
         self.assertEqual(folderdoc.counts(db)["files"], 6)
 
+    def test_empty_files_counted_apart_from_errors(self):
+        """선생님 2026-12-08 사진 '읽지 못한 파일 102개': 글자 없는 파일(스캔 PDF·빈 파일)은 오류 목록 말고 수만."""
+        (self.folder / "빈 메모.txt").write_text("   ", encoding="utf-8")
+        st = folderdoc.index_folder(self.env.db, self.folder)
+        self.assertEqual((st["empty"], st["errors"]), (1, 1))      # 빈 메모 → empty, 깨진.hwp → errors
+        self.assertEqual([f["path"] for f in st["error_files"]], ["깨진.hwp"])
+
     def test_index_with_summary_and_stop(self):
         calls = []
         st = folderdoc.index_folder(self.env.db, self.folder, summarize=lambda rel, t: calls.append(rel) or f"요약 {rel}")
