@@ -36,3 +36,4 @@ body { font-size: 22px; }
 .bd-pad { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-top: 18px; }
 .bd-pad .btn.big { min-height: 72px; font-size: 30px; border-radius: 16px; }
 .bd-pad .btn.big:active { transform: scale(.97); }
+.bd-file { display: inline-flex; align-items: center; gap: 10px; min-height: 64px; padding: 0 22px; border-radius: 16px; border: 1.5px dashed var(--line); color: var(--muted); font-size: 22px; }

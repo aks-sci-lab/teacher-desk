@@ -454,6 +454,28 @@ def add_link(db, sid, url, title=""):
                       (sid, title or guess_title(url), url, link_kind(url), n))
 
 
+def clean_path(rel):
+    """업무 폴더 안 파일 자리(앞 폴더 기준 상대 경로)만 — 절대 경로·드라이브·'..' 는 막음. 파일은 옮기지 않고 자리만 기억(R5)."""
+    _need(isinstance(rel, str) and rel.strip(), "파일 자리가 잘못되었습니다")
+    rel = rel.strip().replace("\\", "/")
+    parts = [p for p in rel.split("/") if p not in ("", ".")]
+    _need(len(rel) <= 500 and parts and not rel.startswith("/") and ":" not in rel and ".." not in parts,
+          "업무 폴더 안 파일만 붙일 수 있어요")
+    return "/".join(parts)
+
+
+def add_file(db, sid, rel, title=""):
+    """차시에 업무 폴더 파일 붙이기(R5, 흐름 검토 '수업 가'): 파일은 그대로, 자리(상대 경로)만 lesson_links 에 kind='file'."""
+    _step_row(db, sid)
+    rel = clean_path(rel)
+    n = db.one("SELECT COUNT(*) n FROM lesson_links WHERE step_id = ?", (sid,))["n"]
+    _need(n < MAX_LINKS, f"한 차시에 자료는 {MAX_LINKS}개까지입니다")
+    _need(not db.one("SELECT id FROM lesson_links WHERE step_id = ? AND url = ?", (sid, rel)), "이미 붙인 자료입니다")
+    title = (title or "").strip()[:120] if isinstance(title, str) else ""
+    return db.execute("INSERT INTO lesson_links(step_id, title, url, kind, ord) VALUES(?, ?, ?, 'file', ?)",
+                      (sid, title or rel.rsplit("/", 1)[-1][:120], rel, n))
+
+
 def update_link(db, lid, title):
     _need(db.one("SELECT id FROM lesson_links WHERE id = ?", (lid,)), "없는 자료입니다")
     _need(isinstance(title, str) and title.strip(), "자료 이름을 적어 주세요")
@@ -461,7 +483,7 @@ def update_link(db, lid, title):
 
 
 def delete_link(db, lid):
-    r = db.one("SELECT step_id, title, url FROM lesson_links WHERE id = ?", (lid,))
+    r = db.one("SELECT step_id, title, url, kind FROM lesson_links WHERE id = ?", (lid,))
     _need(r, "없는 자료입니다")
     db.execute("DELETE FROM lesson_links WHERE id = ?", (lid,))
     return r

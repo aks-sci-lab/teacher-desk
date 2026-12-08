@@ -1,13 +1,14 @@
 // 수업 진도표 (R1, 선생님 12-07 '전자칠판 화면·진도까지', 12-09 "수업별 진도표") — desk/lessons.py
 // 한 팝업에 다 담음: 위 과목 칩 → (반을 고르면) 그 반 다음 차시·자료·[했어요] 한 줄 → 진도표(줄 = 차시, 칸 = 반).
 // - 칸 누르기 = 그 반이 '여기까지' 함(앞 차시도 ✓), 마지막 ✓ 를 다시 누르면 한 칸 되돌림. 오른쪽 클릭 = 그 칸만 켜고 끄기
-// - 차시는 여러 줄 붙여 넣기(엑셀 표도), 줄 ⠿ 를 끌어 순서 바꾸기, 자료는 주소를 끌어 놓거나 [+ 자료]
+// - 차시는 여러 줄 붙여 넣기(엑셀 표도), 줄 ⠿ 를 끌어 순서 바꾸기, 자료는 주소·업무 폴더 파일(R5, 자리만)을 끌어 놓거나 [+ 자료]
 // - 지우기·체크는 묻지 않고 하고 알림의 [되돌리기] (UI 규칙 13). 학생 정보는 없음
 import { api } from '../api.js';
 import { icon } from '../icons.js';
 import { el, clear, toast, guarded, modal, askConfirm } from '../ui.js';
 import { openPopover, closePopover } from '../popover.js';
 import { qrDataUrl } from './passes.js';
+import { DESK_FILE_MIME, currentDeskDrag, clearDeskFileDrag } from '../filedrag.js';
 
 // 시간표 칸의 반 글('2-3'·'2학년 3반'·'203')을 진도표 반 이름으로 (desk/lessons.py class_key 와 같게)
 export function classKey(v) {
@@ -28,7 +29,7 @@ export function nextChip(slot, subj, cls, onClose) {
         end ? '진도 끝' : `다음 ${slot.no}차시`);
 }
 
-const KIND_ICON = { doc: '📄', sheet: '📊', slide: '📽', form: '📝', drive: '📁', video: '▶', web: '🔗' };
+const KIND_ICON = { doc: '📄', sheet: '📊', slide: '📽', form: '📝', drive: '📁', video: '▶', web: '🔗', file: '🗂' };
 const md = iso => { const [, m, d] = iso.split('-'); return `${Number(m)}/${Number(d)}`; };
 
 let state = null;   // { courses, cid, cls, box, body }
@@ -148,6 +149,11 @@ function classChip(c, k) {
 }
 
 function linkChip(l) {
+    if (l.kind === 'file') {   // R5 업무 폴더 파일: 이 PC 의 기본 프로그램으로 열기
+        return el('a.lp-link', { href: '#', title: `업무 폴더: ${l.url}`, draggable: false,
+            onclick: guarded(async e => { e.preventDefault(); await api.post('/api/filetags/open', { path: l.url }); }) },
+            el('span.lp-k', KIND_ICON.file), l.title);
+    }
     return el('a.lp-link', { href: l.url, target: '_blank', rel: 'noopener noreferrer', title: l.url, draggable: false },
         el('span.lp-k', KIND_ICON[l.kind] || '🔗'), l.title);
 }
@@ -233,7 +239,7 @@ function stepRow(c, s, sameUnit) {
     tr.addEventListener('dragend', () => { tr.draggable = false; tr.classList.remove('lp-dragging'); clearDrop(); });
     tr.addEventListener('dragover', e => {
         const t = e.dataTransfer.types;
-        if (!t.includes('text/x-lesson-step') && !t.includes('text/uri-list') && !t.includes('text/plain')) return;
+        if (!t.includes('text/x-lesson-step') && !t.includes(DESK_FILE_MIME) && !t.includes('text/uri-list') && !t.includes('text/plain')) return;
         e.preventDefault();
         clearDrop();
         tr.classList.add(t.includes('text/x-lesson-step') ? (lowerHalf(e, tr) ? 'lp-drop-after' : 'lp-drop-before') : 'lp-drop-link');
@@ -242,6 +248,16 @@ function stepRow(c, s, sameUnit) {
     tr.addEventListener('drop', guarded(async e => {
         e.preventDefault();
         clearDrop();
+        let desk = null;   // R5 업무 폴더 창·찾기에서 끌어온 파일(여러 개도) — 파일은 그대로, 자리만 기억
+        try { desk = JSON.parse(e.dataTransfer.getData(DESK_FILE_MIME) || 'null'); } catch { desk = null; }
+        desk ||= currentDeskDrag();
+        clearDeskFileDrag();
+        if (desk?.files?.length) {
+            let n = 0;
+            for (const f of desk.files) { await api.post(`/api/lessons/steps/${s.id}/links`, { path: f.path, title: f.name }); n++; }
+            toast(`${s.no}차시에 업무 폴더 파일 ${n}개를 붙였어요`);
+            return load();
+        }
         const moved = Number(e.dataTransfer.getData('text/x-lesson-step'));
         if (moved) {
             if (moved === s.id) return;
@@ -296,7 +312,8 @@ function linkForm(anchor, s) {
         closePopover();
         load();
     }) }, el('label.field', el('span', '주소'), url), el('label.field', el('span', '이름'), title),
-        el('div.row', el('span.spacer'), el('button.btn.small.primary', { type: 'submit' }, '붙이기')));
+        el('div.row', el('span.spacer'), el('button.btn.small.primary', { type: 'submit' }, '붙이기')),
+        el('p.muted', '한글·PPT 같은 업무 폴더 파일은 업무 폴더 창이나 찾기(Ctrl+K)에서 이 차시 줄로 끌어 놓으세요. 파일은 그 자리에 그대로 있어요.'));
     openPopover(anchor, { title: `${s.no}차시 자료`, body: form, width: 380 });
     url.focus();
 }
@@ -304,7 +321,8 @@ function linkForm(anchor, s) {
 const dropLink = guarded(async l => {
     const r = await api.del(`/api/lessons/links/${l.id}`);
     toast(`'${l.title}' 자료를 뺐어요`, 'info', 3500, { action: { label: '되돌리기', onClick: guarded(async () => {
-        await api.post(`/api/lessons/steps/${r.saved.step}/links`, { url: r.saved.url, title: r.saved.title });
+        await api.post(`/api/lessons/steps/${r.saved.step}/links`, r.saved.kind === 'file'
+            ? { path: r.saved.url, title: r.saved.title } : { url: r.saved.url, title: r.saved.title });
         load();
     }) } });
     load();
