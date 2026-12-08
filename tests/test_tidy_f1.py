@@ -169,7 +169,7 @@ class CoolInsideWorkTests(Base):
         p = self.put("쿨메신저 받은파일/일정표.pdf", age=600)
         recs = self.filer.file([p], self.db.one("SELECT id, title, ai_summary FROM items WHERE id = ?", (self.iid,)))
         self.assertEqual(recs[0]["how"], attachfile.PENDING)
-        self.assertEqual(recs[0]["wait_for"], "행사·체험학습")
+        self.assertEqual(recs[0]["wait_for"], f"{self.year}학년도/행사·체험학습")   # F2: 실제 폴더 경로
         self.assertTrue(p.exists())
         self.assertEqual(self.auto.scan(), 0)
         self.assertEqual(len(self.auto.pending()), 1)

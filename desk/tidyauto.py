@@ -194,7 +194,7 @@ class AutoTidy(TidyFileOps):
             todo = self.candidates(root, now)
             if not todo:
                 return 0
-            dec = Decider(self.db, self.config, self.org, root)
+            dec = Decider(self.db, self.config, self.org, root, download_dir=self.download_dir)
             cool = self.cool_sub(root)
             links = tidycool.link_items(self.db, dec, [rel for rel, _, _ in todo if tidycool.under(rel, cool)])
             ask = None
@@ -275,7 +275,7 @@ class AutoTidy(TidyFileOps):
             self._record(root, rel, dst, size, mtime, how, "moved", at)
             if from_cool:   # 쪽지 화면·텔레그램에 '어디로 갔는지' (옮긴 뒤 자리로 적음)
                 tidycool.record(self.db, root, rel, dst, size, mtime, links.get(rel), how, "moved",
-                                category=dec.category_of(_dir(dst)))
+                                category=dec.category_of(_dir(dst)) or _dir(dst))
             moved.append((rel, dst))
         if moved:
             self.org._moved(root, moved)

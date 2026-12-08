@@ -1,4 +1,14 @@
-"""정리 도우미: 들어갈 곳 정하기 — 출처·낱말·AI (Decider) (F2 준비로 tidy.py 에서 나눔)."""
+"""정리 도우미: 들어갈 곳 정하기 (Decider) — 새 파일·받은 첨부·[📁 저장] 추천이 모두 이 하나를 씀.
+
+F2 '정하는 법 하나' (선생님 2026-12-08 안 A, 정할 것 ① '선생님 폴더를 배워 그대로'):
+예전에는 길마다 정하는 법이 달랐음 (새 파일 자동 정리·정리 도우미 = 이 파일, 쿨메신저·에듀파인 자동 분류 = 낱말·AI 만,
+[📁 저장] 추천 = attachsuggest 따로). 이제 모두 rank()/decide()/place() 를 씀. 순서 (점수가 높은 것부터):
+  ① 같은 문서의 다른 판이 있는 폴더 ② '양식' 낱말 ③ 같은 쪽지·같은 공문(작년 같은 공문 포함)의 첨부가 있는 폴더
+  ④ 비슷한 이름 파일을 전에 둔 폴더 ⑤ 같은 선생님이 보낸 첨부를 늘 두는 폴더 ⑥ 쪽지 글에 폴더 이름이 나옴
+  ⑦ 파일 이름에 폴더 이름이 나옴 ⑧ 분류 폴더 목록의 낱말 → 그래도 모르면 AI(파일 이름만, 학생 이름 가림) → 모르면 그대로.
+  (①~⑤ 가 계획의 '선생님이 전에 둔 곳'. 같은 선생님이 여러 폴더에 나눠 둔 첨부·최근 저장한 곳은 [📁 저장] 추천 칩에만.)
+폴더는 분류 이름이 아니라 업무 폴더의 실제 경로로 배우고 추천함(검토 7, 재료는 desk/tidyplace.py).
+"""
 
 import json
 import re
@@ -6,50 +16,78 @@ import time
 from collections import Counter
 from pathlib import Path
 
-from . import fileorg
+from . import fileorg, tidyplace
 from .tidybase import INBOX_DIR, TidyError, _dir, _free, _name, _split, base_name, index_key_for, listing
 
+# 순위 점수 (높을수록 먼저). AUTO_OK 이상이면 자동으로 옮겨도 되는 근거 (그 아래는 [📁 저장] 추천 칩에만)
+SCORE = {"같은 문서": 100, "양식": 95, "출처": 90, "보낸 사람": 80, "전에 둔 곳": 75, "쪽지 글": 70,
+         "파일 이름": 65, "낱말": 60, "가끔 보낸 곳": 55, "최근": 30}
+AUTO_OK = 60   # 이 점수 이상이면 저절로 옮겨도 되는 근거. 아래(같은 선생님이 여러 곳에 둔 것·최근 저장한 곳)는 추천 칩에만
 
-# ---------------- 들어갈 곳 정하기 (출처·낱말·AI) ----------------
+
 def _title_key(title):
     """작년 같은 공문을 알아보려고: 숫자·연도·괄호·띄어쓰기를 뺀 제목."""
     t = re.sub(r"\[[^\]]*\]|\([^)]*\)|20\d\d\s*학년도|20\d\d|\d+", "", title or "")
     return re.sub(r"[\s·,.\-_'\"「」『』<>]+", "", t)[:40]
 
 
-class Decider:
-    """한 번 정리할 때 쓰는 재료(폴더 목록·첨부 기록·색인 요약)를 모아 두고 파일마다 들어갈 곳을 정함."""
+def _safe_rules(text):
+    """규칙 목록 → [(폴더, 낱말들)]. 잘못 적은 줄이 있으면 그 줄만 빼고 (추천·자동 정리가 통째로 멈추지 않게)."""
+    try:
+        return fileorg.parse_rules(text)
+    except fileorg.OrgError:
+        out = []
+        for line in (text or "").splitlines():
+            try:
+                out += fileorg.parse_rules(line)
+            except fileorg.OrgError:
+                continue
+        return out
 
-    def __init__(self, db, config, org, root, files=None):
+
+def _sender_of(it):
+    from .extract import P_MEMO_FROM
+    m = P_MEMO_FROM.search(((it or {}).get("body") or "").rstrip())
+    return m.group(1).strip() if m else ""
+
+
+class Decider:
+    """한 번 정할 때 쓰는 재료(실제 폴더·옮긴 기록·첨부 기록·색인 요약)를 모아 두고 파일마다 들어갈 곳을 정함."""
+
+    def __init__(self, db, config, org, root, files=None, download_dir=None):
         from . import attachfile, folderdoc
         self.db, self.config, self.org, self.root = db, config, org, Path(root)
         attachfile.ensure_schema(db)
         settings = org.ai_settings()
-        self.folders = fileorg.parse_rules(settings["folders"])
+        text = org.rule_text() if hasattr(org, "rule_text") else settings["folders"]
+        self.folders = _safe_rules(text)
         self.by_year = settings["by_year"]
         self.cats = {fileorg._norm(n): n for n, _ in self.folders}
         self.cats.setdefault(fileorg._norm(INBOX_DIR), INBOX_DIR)
         self.files = files if files is not None else listing(root)
-        # 같은 문서(판 표시를 뗀 이름)가 이미 들어간 분류 폴더
+        self.incoming = tidyplace.incoming_dirs(root, download_dir or getattr(org, "download_dir", None))
+        present = {rel for rel, _, _ in self.files}
+        # 실제 폴더 (배우고 추천할 만한 곳만, 파일 수) · 같은 문서(판 표시를 뗀 이름)가 있는 곳
+        self.dirs = Counter()
         self.base_dirs = {}
         for rel, _, mtime in self.files:
-            cat = self.category_of(_dir(rel))
-            if cat and cat != INBOX_DIR:
-                self.base_dirs.setdefault((base_name(_split(rel)[0]), _split(rel)[1]), (_dir(rel), mtime))
+            d = _dir(rel)
+            if not tidyplace.place_ok(d, self.incoming):
+                continue
+            self.dirs[d] += 1
+            stem, ext = _split(rel)
+            self.base_dirs.setdefault((base_name(stem), ext), []).append((mtime, d, rel))
         self.hints = dict(folderdoc.hint_rows(db, index_key_for(db, root))) if config["folderdoc_folder"] else {}
-        # 첨부 기록: 지금 경로 → 쪽지, 쪽지 → 들어간 분류
-        self.attach_by_path, self.item_cats = {}, {}
-        for r in db.query("SELECT item_id, path, category FROM attach_files WHERE item_id IS NOT NULL"):
+        # 첨부 기록: 지금 경로 → 쪽지 (출처 알기)
+        self.attach_by_path = {}
+        for r in db.query("SELECT item_id, path FROM attach_files WHERE item_id IS NOT NULL"):
             try:
                 rel = Path(r["path"]).resolve().relative_to(self.root.resolve()).as_posix()
             except (ValueError, OSError):
                 continue
             self.attach_by_path[rel] = r["item_id"]
-        for rel, iid in self.attach_by_path.items():
-            cat = self.category_of(_dir(rel))
-            if cat and cat != INBOX_DIR and Path(self.root / rel).exists():
-                self.item_cats.setdefault(iid, {}).setdefault(cat, 0)
-                self.item_cats[iid][cat] += 1
+        self.places = tidyplace.Places(db, self.root, present, self.incoming)
+        self._present = present
         self._items = {}
 
     def category_of(self, rel_dir):
@@ -60,40 +98,44 @@ class Decider:
                 return name
         return ""
 
+    def is_place(self, rel_dir):
+        """배우고 추천할 만한 폴더인지 (맨 위·받은 파일·쿨메신저/에듀파인 받은 폴더·이전 판·오래된 문서가 아님)."""
+        return tidyplace.place_ok(rel_dir, self.incoming)
+
     def item(self, iid):
         if iid not in self._items:
-            r = self.db.one("SELECT id, source, title, doc_numbers, received_at, ai_summary FROM items WHERE id = ?", (iid,))
+            r = self.db.one("SELECT id, source, title, body, doc_numbers, received_at, ai_summary FROM items WHERE id = ?", (iid,))
             self._items[iid] = dict(r) if r else None
         return self._items[iid]
 
     def source_of(self, rel):
         """(쪽지 id, 공문 번호 목록, 제목) 또는 None."""
         iid = self.attach_by_path.get(rel)
-        it = self.item(iid) if iid else None
+        return self._source(self.item(iid) if iid else None)
+
+    def _source(self, it):
         if not it:
             return None
         try:
             docs = [d for d in json.loads(it.get("doc_numbers") or "[]") if isinstance(d, str)]
         except ValueError:
             docs = []
-        return {"item_id": iid, "docs": docs[:3], "title": it["title"], "source": it["source"],
+        return {"item_id": it["id"], "docs": docs[:3], "title": it["title"], "source": it["source"],
                 "at": (it.get("received_at") or "")[:10]}
 
-    def _best(self, counts):
-        return max(counts.items(), key=lambda x: x[1])[0] if counts else ""
-
-    def by_source(self, rel):
-        src = self.source_of(rel)
+    def _source_dirs(self, iid):
+        """(폴더 Counter, 까닭) — 같은 쪽지의 다른 첨부가 지금 있는 폴더, 없으면 같은 공문 번호·작년 같은 공문."""
+        src = self._source(self.item(iid) if iid else None)
         if not src:
-            return ""
-        own = self.item_cats.get(src["item_id"])
+            return Counter(), ""
+        own = self.places.by_item.get(iid)
         if own:
-            return self._best(own)
-        counts = {}
+            return own, "같은 쪽지 첨부를 둔 곳" if src["source"] == "cool" else "같은 공문 파일을 둔 곳"
+        counts = Counter()
         key = _title_key(src["title"])
-        for iid, cats in self.item_cats.items():
-            other = self.item(iid)
-            if not other or iid == src["item_id"]:
+        for other_id, dirs in self.places.by_item.items():
+            other = self.item(other_id)
+            if not other or other_id == iid:
                 continue
             try:   # 공문 번호는 목록으로 풀어 정확히 같은 것만 ('…-123' 이 '…-1234' 와 같다고 보지 않게)
                 other_docs = set(json.loads(other.get("doc_numbers") or "[]"))
@@ -102,12 +144,97 @@ class Decider:
             same_doc = bool(set(src["docs"]) & other_docs)
             same_title = len(key) >= 4 and _title_key(other["title"]) == key   # 작년 같은 공문
             if same_doc or same_title:
-                for c, n in cats.items():
-                    counts[c] = counts.get(c, 0) + n
-        return self._best(counts)
+                counts.update(dirs)
+        return counts, "같은 공문(작년 포함)을 둔 곳"
+
+    def by_source(self, rel):
+        """같은 쪽지·공문의 첨부가 있는 폴더 (이 파일의 학년도로 바꿈). 없으면 ''."""
+        counts, _ = self._source_dirs(self.attach_by_path.get(rel))
+        return self._year(counts.most_common(1)[0][0], time.time()) if counts else ""
 
     def target(self, cat, ts):
         return f"{fileorg.school_year(ts)}학년도/{cat}" if self.by_year else cat
+
+    def _year(self, d, ts):
+        return tidyplace.for_year(d, fileorg.school_year(ts))
+
+    def _hint(self, rel, it):
+        """AI·낱말에 줄 짧은 글: 색인 요약 + 쪽지·공문 제목 + AI 요약 한 줄."""
+        from .ai import summary_line
+        parts = [self.hints.get(rel, "") if rel else ""]
+        if it:
+            parts += [it.get("title") or "", summary_line(it["ai_summary"]) if it.get("ai_summary") else ""]
+        return " / ".join(x for x in parts if x)
+
+    def rank(self, name, rel=None, item_id=None, sender="", text="", ts=None, limit=3, recent=()):
+        """들어갈 만한 폴더 [{dir, how, why, score}] 점수 순 (AI 없이, 바로 답함).
+        rel = 업무 폴더 안 파일이면 그 경로(지금 폴더는 빼고), item_id·sender·text = 쪽지·공문에서 온 파일이면 그 정보,
+        recent = [📁 저장] 추천 칩을 채울 '최근 저장한 곳'."""
+        ts = ts or time.time()
+        here = _dir(rel) if rel else None
+        stem, ext = _split(name)
+        iid = item_id or (self.attach_by_path.get(rel) if rel else None)
+        it = self.item(iid) if iid else None
+        sender = sender or _sender_of(it)
+        memo = " ".join(x for x in (text, (it or {}).get("title"), (it or {}).get("body")) if x)
+        cands = {}
+
+        def add(d, kind, why, how=None, bonus=0):
+            d = (d or "").strip("/")
+            if not d or d == here:
+                return
+            score = SCORE[kind] + bonus
+            old = cands.get(d)
+            if not old or score > old[0]:
+                cands[d] = (score, how or kind, why)
+
+        same = [x for x in self.base_dirs.get((base_name(stem), ext), []) if x[2] != rel and x[1] != here]
+        if same:   # ① 같은 문서 (가장 최근에 고친 판이 있는 곳)
+            add(self._year(max(same)[1], ts), "같은 문서", "같은 문서의 다른 판이 있는 곳")
+        form = fileorg.match_folder(stem, [f for f in self.folders if f[0] == fileorg.FORM_FOLDER])
+        if form:   # ② '양식' 은 출처보다 먼저 (빈 서식은 따로 모으기로 함, 0.6.36)
+            add(self.target(form, ts), "양식", "'양식' 낱말", how="낱말")
+        counts, why = self._source_dirs(iid)
+        for i, (d, _) in enumerate(counts.most_common(2)):   # ③ 같은 쪽지·공문
+            add(self._year(d, ts), "출처", why, bonus=-i)
+        if memo:   # ⑥ 쪽지 글·제목에 폴더 이름 ("학년부로 제출해 주세요" → …/학년부)
+            for d, w in tidyplace.text_dirs(self.dirs, memo)[:3]:
+                add(self._year(d, ts), "쪽지 글", f"쪽지에 '{w}'", how="폴더 이름", bonus=min(len(w), 10) / 10)
+        by_sender = self.places.sender_dirs(sender, self._present, self.incoming)
+        steady = len(by_sender) == 1 and sum(by_sender.values()) >= 2   # 늘 한 폴더에 둠 → 저절로 옮겨도 됨
+        for i, (d, _) in enumerate(by_sender.most_common(2)):   # ⑤ 같은 선생님이 보낸 첨부를 둔 곳
+            add(self._year(d, ts), "보낸 사람" if steady else "가끔 보낸 곳", f"{sender} 선생님 첨부를 둔 곳",
+                how="보낸 사람", bonus=-i)
+        learned = self.places.by_key.get(tidyplace.name_key(stem), Counter())
+        for i, (d, _) in enumerate(learned.most_common(2)):   # ④ 비슷한 이름을 전에 둔 곳
+            add(self._year(d, ts), "전에 둔 곳", "비슷한 이름 파일을 전에 둔 곳", bonus=-i)
+        for d, w in tidyplace.text_dirs(self.dirs, stem)[:2]:   # ⑦ 파일 이름에 폴더 이름
+            add(self._year(d, ts), "파일 이름", f"이름에 '{w}'", how="폴더 이름", bonus=min(len(w), 10) / 10)
+        hint = self._hint(rel, it)
+        cat = fileorg.match_folder(stem, self.folders) or (fileorg.match_folder(hint, self.folders) if hint else None)
+        if cat:   # ⑧ 분류 폴더 목록 낱말
+            add(self.target(cat, ts), "낱말", f"'{cat}' 낱말")
+        for i, d in enumerate(recent):
+            if self.is_place(d) and (self.root / d).is_dir():
+                add(d, "최근", "최근 저장한 곳", bonus=-i)
+        out = sorted(({"dir": d, "how": how, "why": w, "score": s} for d, (s, how, w) in cands.items()),
+                     key=lambda c: (-c["score"], c["dir"]))
+        return out[:limit] if limit else out
+
+    def _best(self, name, rel, item_id, ts):
+        got = [c for c in self.rank(name, rel=rel, item_id=item_id, ts=ts, limit=0) if c["score"] >= AUTO_OK]
+        return (got[0]["dir"], got[0]["how"]) if got else None
+
+    def _ask_ai(self, left, ask, max_calls):
+        """left = [(열쇠, 파일 이름, 짧은 글, ts)] → {열쇠: (폴더, 'AI')}. AI 에는 파일 이름과 짧은 글만 (학생 이름 가림)."""
+        names = [s["name"] for s in self.db.students()]
+        cands = [{"i": i, "name": name, "hint": hint} for i, (_, name, hint, _) in enumerate(left)]
+        try:
+            got, _ = fileorg.classify_with_ai(cands, self.folders, ask, names, max_calls=max_calls)
+        except Exception as e:   # AI 가 꺼져 있거나 늦음: 낱말로 정한 것만
+            self.db.log(f"정리 도우미 AI 분류 건너뜀: {type(e).__name__}", "warn")
+            got = {}
+        return {left[i][0]: (self.target(cat, left[i][3]), "AI") for i, cat in got.items()}
 
     def _bundle_official_docs(self, rels, out, stat, now):
         """0.6.87 공문(에듀파인 또는 공문 번호가 같은 묶음)의 본문·붙임 파일들을 한 공문 폴더로 묶어 관리."""
@@ -145,52 +272,45 @@ class Decider:
                 ts = now or stat.get(members[0]) or time.time()
                 cat = doc_cat or (self.folders[0][0] if self.folders else INBOX_DIR)
                 base_dir = self.target(cat, ts)
-            bundle_dir = f"{base_dir}/{folder_name}"
+            if _name(base_dir) == folder_name:   # 이미 그 공문 폴더 (같은 공문의 다른 첨부가 들어간 곳)
+                base_dir = _dir(base_dir)
+            bundle_dir = f"{base_dir}/{folder_name}" if base_dir else folder_name
             for rel in members:
                 how = out[rel][1] if rel in out else "공문 묶음"
-                out[rel] = (bundle_dir, "공문 묶음" if how in ("낱말", "출처", "AI") else how)
+                out[rel] = (bundle_dir, "공문 묶음" if how in ("낱말", "출처", "AI", "폴더 이름", "보낸 사람", "전에 둔 곳") else how)
 
     def decide(self, rels, ask=None, max_calls=1, now=None):
-        """{상대 경로: (들어갈 폴더 상대 경로, 어떻게)} — 못 정한 파일은 빠짐. ts 는 학년도 계산용 (새 파일은 지금)."""
+        """업무 폴더 안 파일 {상대 경로: (들어갈 폴더 상대 경로, 어떻게)} — 못 정한 파일은 빠짐. ts 는 학년도 계산용 (새 파일은 지금)."""
         stat = {rel: m for rel, _, m in self.files}
         out, left = {}, []
         for rel in rels:
             ts = now or stat.get(rel) or time.time()
-            stem, ext = _split(rel)
-            hit = self.base_dirs.get((base_name(stem), ext))
-            if hit and hit[0] != _dir(rel):
-                d = hit[0]
-                if self.by_year:   # 다른 학년도의 같은 문서면 이 파일 학년도의 같은 분류로
-                    d = self.target(self.category_of(d), ts)
-                out[rel] = (d, "같은 문서")
-                continue
-            form = fileorg.match_folder(stem, [f for f in self.folders if f[0] == fileorg.FORM_FOLDER])
-            if form:   # '양식' 은 출처보다 먼저 (빈 서식은 따로 모으기로 함, 0.6.36)
-                out[rel] = (self.target(form, ts), "낱말")
-                continue
-            cat = self.by_source(rel)
-            if cat:
-                out[rel] = (self.target(cat, ts), "출처")
-                continue
-            src = self.source_of(rel)
-            hint = " ".join(x for x in (self.hints.get(rel, ""), (src or {}).get("title", "")) if x)
-            cat = fileorg.match_folder(stem, self.folders) or (fileorg.match_folder(hint, self.folders) if hint else None)
-            if cat:
-                out[rel] = (self.target(cat, ts), "낱말")
+            got = self._best(_name(rel), rel, None, ts)
+            if got:
+                out[rel] = got
             else:
-                left.append((rel, hint, ts))
+                left.append((rel, _name(rel), self._hint(rel, self.item(self.attach_by_path.get(rel))), ts))
         if left and ask:
-            names = [s["name"] for s in self.db.students()]
-            cands = [{"i": i, "name": _name(rel), "hint": hint} for i, (rel, hint, _) in enumerate(left)]
-            try:
-                got, _ = fileorg.classify_with_ai(cands, self.folders, ask, names, max_calls=max_calls)
-            except Exception as e:   # AI 가 꺼져 있거나 늦음: 낱말로 정한 것만
-                self.db.log(f"정리 도우미 AI 분류 건너뜀: {type(e).__name__}", "warn")
-                got = {}
-            for i, cat in got.items():
-                rel, _, ts = left[i]
-                out[rel] = (self.target(cat, ts), "AI")
+            out.update(self._ask_ai(left, ask, max_calls))
         self._bundle_official_docs(rels, out, stat, now)
+        return out
+
+    def place(self, names, item=None, ask=None, max_calls=1, now=None):
+        """업무 폴더 밖에서 들어오는 파일 이름들 (쿨메신저·에듀파인·텔레그램 첨부) → {번호: (들어갈 폴더, 어떻게)}.
+        모르면 빠짐 (부르는 쪽이 '받은 파일'에 둠). AI 는 남은 것만 한 번."""
+        now = now or time.time()
+        iid = (item or {}).get("id")
+        it = self.item(iid) if iid else item
+        out, left = {}, []
+        for i, name in enumerate(names):
+            got = self._best(name, None, iid, now)
+            if got:
+                out[i] = got
+            else:
+                hint = self._hint(None, it)
+                left.append((i, name, f"쪽지: {hint[:80]}" if hint else "", now))
+        if left and ask:
+            out.update(self._ask_ai(left, ask, max_calls))
         return out
 
     def options(self, ts=None):
@@ -210,11 +330,18 @@ def doc_bundle_name(title):
     return s[:44].strip(" ._-")
 
 
+def _safe_dir(d):
+    return bool(d) and ".." not in d.split("/") and not d.startswith("/") and "\\" not in d and ":" not in d
+
+
 def _allowed_dst(dec, rel, dst_dir):
-    """선생님이 고른 곳이 폴더 목록 안인지 (공문 묶음 1단계 하위 폴더까지 허용, 바깥 경로는 차단)."""
-    if not dst_dir or ".." in dst_dir.split("/") or dst_dir.startswith("/") or "\\" in dst_dir or ":" in dst_dir:
+    """선생님이 고른 곳이 폴더 목록 안인지 (공문 묶음 1단계 하위 폴더까지 허용, 바깥 경로는 차단).
+    F2: 업무 폴더에 이미 있는 폴더(선생님이 만든 '2026 수행평가' 등, 들어오는 자리·오래된 문서 빼고)도 됨."""
+    if not _safe_dir(dst_dir):
         return False
     parts = dst_dir.split("/")
+    if dec.is_place(dst_dir) and (dec.root / dst_dir).is_dir() and not (dec.root / dst_dir).is_symlink():
+        return True
     names = {fileorg._norm(n) for n, _ in dec.folders} | {fileorg._norm(INBOX_DIR)}
     if len(parts) == 3:
         return (bool(fileorg.YEAR_DIR.match(parts[0])) and fileorg._norm(parts[1]) in names
@@ -264,7 +391,7 @@ def source_moves(dec, entries, picks=None):
             if e["path"] not in picks:
                 continue
             tgt = picks[e["path"]]
-            if tgt and not _allowed_dst(dec, e["path"], tgt):
+            if tgt and tgt != e["target"] and not _allowed_dst(dec, e["path"], tgt):   # 추천한 곳은 그대로 됨
                 raise TidyError("고를 수 있는 폴더가 아닙니다. 폴더 목록에 있는 곳만 고르세요")
         if not tgt or tgt == _dir(e["path"]):
             continue
