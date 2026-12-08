@@ -29,7 +29,7 @@
 - 파일 정리 안 A(계획 https://claude.ai/artifact/EUSmmdWZtYW7bETXsjnj53): F1 0.6.203 · F4 0.6.206 · F2 정하는 법 하나(`desk/tidydecide.py`·유사도 `tidysim.py`) 0.6.212 · F5 되돌리기 기록 하나(`tidyhist.py`)+F2 칩 고침 0.6.213. (묶음 대기) F3 '🧹 정리 N' 팝업 — `views/tidypop.js`(칸 넷, 업무 폴더 창 옆)·`tidywait-ui.js`·`tidydrag.js`, 서버 `desk/tidywait.py`·`desk/api/tidywait.py`, 금요일은 '정리 기다리는 파일 N개' 알림. 22가지 기능 새 자리 표는 `DESIGN.md` 'F3'. 남은 것 F6(실제 폴더 맞추기, 선생님 승인 뒤에만).
 - (묶음 대기·따로 머지) 평가계획서 표 → 학교 양식 채우기 [학교 양식으로 내보내기](`web/js/views/evalplan-form.js`, 문서 작성 칸 나눠 넣기 부품 그대로). 0.6.201 의 작년 계획서 넣기와 짝. 같은 PR 에 처음 쓰는 길(`evalplan-guide.js`, 12-06·12-07 시안 모양) 더함.
 - (묶음 대기): 업무 폴더 읽기 — 오래된 문서는 이름만·3,000 상한에 안 셈·넘친 수 알림(`desk/folderdoc.py` scan).
-- (묶음 대기) 파일 줄 한 부품 F-a(12-09 업무 흐름 검토): Ctrl+K·AI 채팅 찾은 파일·쪽지 자료 칸이 같은 단추·메뉴(`web/js/filerow.js`), 폴더 칩은 앱 안 업무 폴더 창, 🧹 단추 하나·Esc 맨 위부터(`views/folderwin.js` topWin)·켜기는 ⚙ 한 곳. 다음 F-b(폴더 창 파일을 나무에 끌어 놓아 옮기기·되돌리기, 따로 머지) → F-c(정하는 법 하나, 자동 정리는 있는 폴더로만 + '새 폴더 만들까요?' 칩 — 선생님 12-09).
+- 0.6.220 파일 줄 한 부품 F-a(12-09 업무 흐름 검토): Ctrl+K·AI 채팅 찾은 파일·쪽지 자료 칸이 같은 단추·메뉴(`web/js/filerow.js`), 폴더 칩은 앱 안 업무 폴더 창, 🧹 단추 하나·Esc 맨 위부터(`views/folderwin.js` topWin)·켜기는 ⚙ 한 곳. F-b(폴더 창 파일을 나무에 끌어 놓아 옮기기·8초 되돌리기, `tidydrag.js` moveDeskFiles, 따로 머지) → F-c(정하는 법 하나, 자동 정리는 있는 폴더로만 + '새 폴더 만들까요?' 칩 — 선생님 12-09).
 - (묶음 대기, 버전은 머지 때): 한글 편집기 글자 입력 지연 — 글자마다 쪽 통째 대신 바뀐 줄만 바꿔 넣기(`web/js/hwp/svgpatch.js`, `DESIGN.md` '바뀐 줄만 바꿔 넣기'). 학교 PC 체감 확인 남음.
 - (묶음 대기): 쪽지 창 [💬 메시지 | 🔗 자료] 탭 + 대화 보기(1대1 말풍선, 답장 온 단체 쪽지만, `desk/memothread.py`·`web/js/views/msgchat.js`), [✉ 쪽지로 보기] 전환, 처음 창 크기 키움. 날짜 → 일정과 같은 PR
 - (묶음 대기) 받은 자료: 원본 파일이 있으면 본문 칸은 파일 칩 → 한글 창·원본 서식(`readable.js` itemReader, `/api/items/<id>/raw`), 글만 있는 자료는 제목·글머리로, AI 요약은 핵심 한 줄 → 칸 → 세부(`DESIGN.md` '받은 자료 읽기 좋게').
