@@ -876,4 +876,4 @@
 - 넣은 줄 `eval_area.filled`(file·ai) → 표에 파란 띠·'파일에서'/'AI'. 선생님이 줄을 고치면 비움(믿을 수 있는 줄과 확인할 줄 구분). [지금 줄 바꾸기]는 평가가 붙은 줄이 있으면 막음([아래에 더하기]만).
 - 파일은 base64 JSON 으로 받음(12MB): 파일 그대로 받는 주소 목록 `RAW_PATHS` 가 `desk/server.py` 에 있어 그 파일을 고치는 평가 앱 옮기기 PR(M0)과 겹치지 않게. 나중에 server.py 가 한가할 때 RAW 로 바꿔도 됨.
 - 한글 파일은 화면을 바꾸지 않고 오른쪽 떠 있는 문서 창(`openHwpEditor({bytes, float:true, winMode:'right'})`), PDF·워드는 [열기] 때 새 탭. AI 읽기는 `ai.ask` 한 곳(가림 그대로), 데스크 AI 설정 하나.
-
+- 영어 입력 몰림(2026-12-08 학교 PC "영어로 치면 여러 단어가 한꺼번에 들어와"): 조합 없는 글자는 `input` 마다 바로 넣고 그렸는데, 한 글자 처리(4배 느린 CPU 약 0.1초)보다 빨리 치면 브라우저가 밀린 글쇠를 먼저 처리하고 그리기를 미뤄 화면이 1~2초 멈췄다가 한꺼번에 바뀜(한글은 조합 미리 보기가 있어 덜 보임). → `queueText` 가 모아서 `requestAnimationFrame`(늦어도 120ms 타이머)에 `typeText` 한 번. 커서·문서를 바꾸는 모든 길(비조합 글쇠 아닌 keydown, 문서 mousedown, `setCaret`, `compositionstart`, `flushTyping`)에서 먼저 `flushText`.
