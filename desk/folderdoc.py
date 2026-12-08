@@ -185,16 +185,9 @@ def check_folder(folder):
 
 
 def _old_place(rel, this_year):
-    """경로만 보고 '오래된 문서'인지 (파일을 열지 않음): '오래된 문서' 폴더 안이거나 2년 넘은 학년도 폴더 안."""
-    from .foldersearch import OLD_AFTER, OLD_DIR
-    parts = Path(rel).parts[:-1]
-    if any(OLD_DIR.match(x) for x in parts):
-        return True
-    for x in parts:
-        m = YEAR_DIR.match(x)
-        if m:
-            return int(m.group(1)) <= this_year - OLD_AFTER
-    return False
+    """경로만 보고 '오래된 문서'인지 (파일을 열지 않음): '오래된 문서' 폴더 안이거나 2년 넘은 학년도 폴더 안.
+    F1(12-08): 정리·검색과 같은 규칙 하나 (fileorg.old_place)."""
+    return fileorg.old_place(Path(rel).parts[:-1], this_year)
 
 
 def scan(folder, info=None):

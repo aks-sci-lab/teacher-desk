@@ -360,11 +360,11 @@ class DocsMixin:
                 "ai": "ai", "AI": "ai", "에이아이": "ai", "AI 분류": "ai", "자동": "ai"}.get(arg)
         if mode:
             return self.tidy_preview(cid, mode)
-        folder = self.config["folderdoc_folder"] or "(아직 없음 — 앱의 문서 작성에서 업무 폴더를 고르세요)"
-        rules = "있음" if self.fileorg.rules() else "없음 (앱의 문서 작성 → 파일 정리에서 적습니다)"
+        folder = self.config["folderdoc_folder"] or "(아직 없음 — 앱 왼쪽 아래 📂 업무 폴더에서 고르세요)"
+        rules = "있음" if self.fileorg.rules() else "없음 (앱의 📂 업무 폴더 → 🧹 정리 도우미에서 적습니다)"
         text = (f"📂 파일 정리 — 업무 폴더: {folder}\n어떻게 정리할까요? 먼저 미리보기만 보여 드리고, "
                 f"[옮기기]를 눌러야 옮깁니다. 지우거나 덮어쓰지 않습니다.\n주제별 규칙: {rules}\n"
-                "🤖 AI 분류는 파일 이름과 색인 요약만 보고 정한 폴더 안에서만 나눕니다 (폴더 목록은 앱의 문서 작성 → 파일 정리).")
+                "🤖 AI 분류는 파일 이름과 색인 요약만 보고 정한 폴더 안에서만 나눕니다 (폴더 목록은 앱의 📂 업무 폴더 → 🧹 정리 도우미).")
         self.send(text, cid, [[{"text": "📑 종류별", "callback_data": "fo:p:type"}, {"text": "📅 연월별", "callback_data": "fo:p:month"},
                            {"text": "🏷 주제별", "callback_data": "fo:p:keyword"}],
                           [{"text": "🤖 AI 분류 (정한 폴더 안에서만)", "callback_data": "fo:p:ai"}],
