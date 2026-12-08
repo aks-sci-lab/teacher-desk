@@ -216,12 +216,12 @@ function enterView(id) {
     const view = views.get(id);
     if (!view) return false;
     app.classList.remove('side-hidden');
-    app.classList.toggle('no-side', !!view.noSide);   // 목록이 필요 없는 화면은 빈 목록 패널을 숨김
+    app.classList.toggle('no-side', noSideOf(view));   // 목록이 필요 없는 화면은 빈 목록 패널을 숨김
     if (app.dataset) app.dataset.view = id;
     if (currentView && currentView !== id) closeModals();   // B2: 메뉴를 바꾸면 앞 메뉴의 팝업은 닫음(입력 중인 것은 남김, UI 규칙 3)
     if (currentView !== id) { setUseView(id); queueMicrotask(() => emit('view', id)); }   // 사용 기록 (0.6.13), 0.6.142 AI 채팅창 메뉴별 대화
     currentView = id;
-    for (const v of views.values()) v.button.classList.toggle('on', v.id === id);
+    for (const v of views.values()) v.button.classList.toggle('on', v.id === id || v.id === view.parent);   // parent: 메뉴 단추 없는 화면이 어느 메뉴 안인지
     $('side-title').textContent = menuLabel(view);
     clear($('side-actions'));
     clear($('side-body'));
@@ -236,16 +236,25 @@ export function showView(id, fromClick = false) {
     const view = views.get(realId);
     if (!view) return;
     // 같은 버튼을 다시 누르면 목록 패널 접기/펴기 (VS Code 와 같은 동작)
-    if (fromClick && currentView === realId && !isNarrow() && !view.noSide && !subMode) {
+    if (fromClick && currentView === realId && !isNarrow() && !noSideOf(view) && !subMode) {
         app.classList.toggle('side-hidden');
         return;
     }
     const prevView = currentView;
     enterView(realId);
     const restore = prevView !== realId && !subMode ? lastViewTab.get(realId) : null;
-    if (view.open && (!isNarrow() || !fromClick || view.noSide || subMode)) view.open(subMode || undefined);
+    if (view.open && (!isNarrow() || !fromClick || noSideOf(view) || subMode)) view.open(subMode || undefined);
     if (restore && tabs.has(restore) && currentView === realId) activate(restore);
-    if (isNarrow()) app.classList.toggle('show-main', !!view.noSide);
+    if (isNarrow()) app.classList.toggle('show-main', noSideOf(view));
+}
+
+// noSide 는 참·거짓 또는 함수(학급처럼 첫 화면만 목록 칸 없이). 바뀌면 syncSide() 로 다시 맞춤
+const noSideOf = view => (typeof view.noSide === 'function' ? !!view.noSide() : !!view.noSide);
+export function syncSide() {
+    const view = views.get(currentView);
+    if (!view) return;
+    app.classList.toggle('no-side', noSideOf(view));
+    if (isNarrow()) app.classList.toggle('show-main', noSideOf(view));
 }
 
 export function refreshSide() {
