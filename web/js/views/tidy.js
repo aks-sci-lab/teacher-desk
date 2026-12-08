@@ -108,7 +108,7 @@ export function renderTidy(box, opts = {}) {
         const intro = el('div.td-head', el('h3', '같은 문서 여러 판'),
             el('span.muted', "가장 최근에 고친 판을 남기고, 옛 판은 같은 폴더 안 '이전 판' 으로 옮깁니다. 지우지 않습니다."));
         if (!plan) return [intro, resultBox(), el('div.td-start', el('button.btn.primary', { disabled: busy, onclick: () => preview('versions') },
-            busy ? '찾는 중…' : '여러 판 찾기'), el('span.muted', '파일 이름과 이미 읽어 둔 내용만 봅니다 (파일을 새로 열지 않음)'))];
+            busy ? '찾는 중…' : '여러 판 찾기'), el('span.muted', '파일 이름과 읽어 둔 내용만 봅니다'))];
         const groups = plan.vgroups;
         if (!groups.length) return [intro, el('div.empty', '이름 끝만 다른 같은 문서가 없습니다 👍')];
         const pick = groups.map(g => ({ on: g.selected, keep: g.files.find(f => f.keep).path }));
@@ -161,7 +161,7 @@ export function renderTidy(box, opts = {}) {
 
     const drawSource = () => {
         const intro = el('div.td-head', el('h3', '받은 파일·맨 위 파일 정리'),
-            el('span.muted', "'받은 파일' 폴더와 업무 폴더 맨 위의 파일을 같은 쪽지·공문 번호끼리 묶고, 같은 출처 파일이 이미 있는 폴더를 먼저 제안합니다."));
+            el('span.muted', "'받은 파일' 폴더와 업무 폴더 맨 위의 파일을 쪽지·공문 번호끼리 묶어 들어갈 폴더를 제안합니다."));
         if (!plan) return [intro, resultBox(), el('div.td-start', el('button.btn.primary', { disabled: busy, onclick: () => preview('source') },
             busy ? '제안 만드는 중…' : '들어갈 곳 제안 받기'),
             el('span.muted', info?.ai_enabled ? '출처·낱말로 모르는 파일만 AI 에 파일 이름을 보냅니다 (학생 이름은 가림)' : '출처와 낱말로만 정합니다 (AI 꺼짐)'))];
@@ -274,14 +274,14 @@ export function renderTidy(box, opts = {}) {
     let dups = null, found = null;
     const drawDups = () => {
         const out = [el('div.td-head', el('h3', '중복 파일 격리·삭제'),
-            el('span.muted', '내용이 똑같은 파일은 하나만 남기고 나머지를 업무 폴더 안 격리 폴더(\'_중복격리\')로 옮깁니다. 격리한 파일은 색인·정리·검색에서 빠지고, 지우지 않아서 [되돌리기] 됩니다.'),
+            el('span.muted', '내용이 똑같은 파일은 하나만 남기고 나머지를 격리 폴더로 옮깁니다. 지우지 않아서 [되돌리기] 됩니다.'),
             el('button.btn.small', { onclick: goQuar }, '격리 폴더 보기'))];
         const find = guarded(async () => {
             busy = true; draw();
             try { dups = await api.post('/api/tidy/dups', {}); } finally { busy = false; draw(); }
         });
         out.push(el('div.td-start', el('button.btn.primary', { disabled: busy, onclick: find }, busy ? '찾는 중…' : '중복 파일 찾기'),
-            el('span.muted', '크기가 같은 파일만 내용을 읽어 비교합니다 (내려받지 않은 클라우드 파일은 건드리지 않음)')));
+            el('span.muted', '크기가 같은 파일만 내용을 비교합니다')));
         if (dups) {
             if (!dups.groups.length) out.push(el('div.empty', '내용이 똑같은 파일이 없습니다 👍'));
             else {
@@ -309,7 +309,7 @@ export function renderTidy(box, opts = {}) {
             }
         }
         out.push(el('h4.td-h4', '파일 삭제 (격리 폴더로)'),
-            el('p.small.muted', '이름 낱말로 찾아 고른 파일을 격리 폴더로 옮깁니다. 진짜로 지우지 않으며, \'격리 폴더\' 칸에서 되돌리거나 그곳에서만 영구 삭제할 수 있습니다.'));
+            el('p.small.muted', '고른 파일을 격리 폴더로 옮깁니다. 지우지 않으며 \'격리 폴더\' 칸에서 되돌릴 수 있습니다.'));
         const q = el('input', { type: 'text', placeholder: '파일 이름 낱말 (여러 개면 띄어 쓰기)' });
         const list = el('div', { style: 'display: flex; flex-direction: column; align-items: flex-start; gap: 6px; margin: 0 6px' });
         const search = guarded(async () => {
@@ -369,7 +369,7 @@ export function renderTidy(box, opts = {}) {
     };
     const drawQuar = () => {
         const intro = el('div.td-head', el('h3', '격리 폴더'),
-            el('span.muted', "정리 도우미에서 '삭제'·'중복 격리'한 파일이 모이는 곳입니다 (업무 폴더 안 '_중복격리'). 색인·정리·검색에서 빠져 있고, [되돌리기] 하면 원래 자리로 갑니다 (같은 이름이 있으면 '(2)' 를 붙여 덮어쓰지 않음). 영구 삭제는 이 칸에서만 할 수 있어요."));
+            el('span.muted', "'삭제'·'중복 격리'한 파일이 모이는 곳입니다. [되돌리기] 하면 원래 자리로 가고, 영구 삭제는 이 칸에서만 할 수 있어요."));
         if (!quar) return [intro, el('p.muted', '불러오는 중…')];
         if (quar.error) return [intro, el('div.empty', quar.error)];
         if (!quar.items.length) return [intro, el('div.empty', '격리 폴더가 비어 있습니다 👍')];
@@ -403,7 +403,7 @@ export function renderTidy(box, opts = {}) {
     };
 
     const drawRules = () => [el('div.td-head', el('h3', '정리 규칙 키우기'),
-        el('span.muted', '채팅으로 의견을 주면 AI 가 폴더별 낱말 규칙을 고칠 제안을 합니다. AI 채팅창에서 "정리 규칙 …" 이라고 써도 됩니다.')),
+        el('span.muted', '의견을 적으면 AI 가 폴더별 낱말 규칙을 고칠 제안을 합니다.')),
         rulesPanel({ onChange: () => refreshInfo() })];
 
     const drawHistory = () => {
@@ -550,15 +550,15 @@ function splitPanel(onMoved) {
     };
     const wrap = el('div',
         el('div.td-head', el('h3', '한꺼번에 나누기'),
-            el('span.muted', "업무 폴더의 파일을 하위 폴더로 나눠 옮깁니다. [미리보기]로 먼저 보고 [옮기기]를 눌러야 옮깁니다. 지우거나 덮어쓰지 않습니다.")),
+            el('span.muted', "[미리보기]로 먼저 보고 [옮기기]를 눌러야 옮깁니다. 지우거나 덮어쓰지 않습니다.")),
         el('div.field', el('span', '나누는 방식'), orgMode),
         ruleBox,
         el('label.check', orgRecursive, el('span', '하위 폴더 안 파일도'),
-            el('span.hint', '끄면 폴더 바로 아래 흩어진 파일만 옮깁니다 (지금 있는 하위 폴더 구조는 그대로)')),
+            el('span.hint', '끄면 폴더 바로 아래 파일만 옮깁니다')),
         aiBox,
         el('div.row', { style: 'margin: 8px 0' }, previewBtn), orgBusy, orgBox,
         el('h4.td-h4', '분류 폴더 목록'),
-        el('p.small.muted', '새 파일 자동 정리·받은 파일 제안·AI 분류가 모두 이 목록 안에서만 들어갈 곳을 고릅니다. 실제 쓰는 폴더 이름으로 고쳐 주세요.'),
+        el('p.small.muted', '자동 정리·제안은 이 목록 안의 폴더로만 옮깁니다.'),
         aiFolders,
         el('div.row', { style: 'gap: 8px; align-items: center; margin-top: 6px' },
             el('label.check', byYear, el('span', '학년도 폴더 아래로'), el('span.hint', '예: 2026학년도/과학과·협의회 (3월 시작)')),

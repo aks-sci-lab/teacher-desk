@@ -101,7 +101,7 @@ function taskMatrix() {
     })));
     const foot = el('tr.rest', el('th.sticky', '미제출'), tasks.map(t => el('td.cl-mx-c', el('b', { className: t.missing.length ? 'bad' : '' }, t.missing.length))));
     return el('div',
-        el('div.cl-head', el('h1', '제출물 확인'), el('span.muted', '가정통신문 회신·서류 제출을 학생별로 표시합니다. 칸을 누르면 미제출 → ✔ 제출 → 면제 순서로 바뀝니다.')),
+        el('div.cl-head', el('h1', '제출물 확인'), el('span.muted', '칸을 누르면 미제출 → ✔ 제출 → 면제 순서로 바뀝니다.')),
         newTaskForm(),
         tasks.length
             ? el('div.cl-mx-wrap', el('table.cl-table.cl-mx', el('thead', head), el('tbody', rows, foot)))
@@ -441,7 +441,7 @@ function draftList(r, tab) {
     return el('div',
         s ? el('p.cl-call-stats', `통화 ${s.calls} · 문자 ${s.sms} 중 학부모 번호와 맞는 것 ${s.matched}건`,
             el('span.muted', ` · 맞지 않아 버림 ${s.discarded}`, s.old ? ` · 시작 날짜 전 ${s.old}` : '', s.unreadable ? ` · 날짜를 못 읽음 ${s.unreadable}` : '', s.already ? ` · 이미 저장함 ${s.already}` : ''))
-            : el('p.cl-call-stats', `텔레그램으로 받은 초안 ${drafts.length}건`, el('span.muted', ' · 고른 것을 저장하면 목록에서 빠집니다')),
+            : el('p.cl-call-stats', `텔레그램으로 받은 초안 ${drafts.length}건`),
         drafts.length ? el('div.cl-drafts', rows.map(x => x.card))
             : el('div.card.cl-empty', el('p', '학부모 번호와 맞는 통화·문자가 없습니다. 학생 명단의 학부모 연락처와 시작 날짜를 확인하세요.')),
         drafts.length > 0 && el('div.row.cl-draft-foot',

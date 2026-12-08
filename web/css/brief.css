@@ -154,6 +154,9 @@
 .up-row { flex-wrap: wrap; }
 .up-row > a { flex: 1 1 9em; }   /* 남은 폭이 9글자쯤 안 되면 날짜 밑 줄로 내려 가로로 읽히게 */
 .up-row > .to-todo { position: absolute; right: 0; top: 6px; }
+/* 0.6.19x: [할 일로] 가 칩(수업·평가·AI 등)을 반쯤 덮어 잘려 보이던 것 → 올리면 칩이 자리를 내주고 단추가 그 자리에 나옴. ✕ 는 그대로 */
+.up-row.movable:hover > :not(a):not(.up-when):not(.to-todo):not(.ai-x) { visibility: hidden; }
+.up-row > .ai-x ~ .to-todo, .up-row:has(> .ai-x) > .to-todo { right: 1.8em; }
 .brief3 .todo-list li.todo { position: relative; }
 .brief3 .todo-card { container-type: inline-size; }
 @container (max-width: 320px) {   /* 할 일 칸이 좁으면 날짜를 글 밑 줄로 */

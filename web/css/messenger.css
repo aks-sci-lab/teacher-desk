@@ -229,3 +229,5 @@ body:has(#mdock.slid) #mnotify { left: calc(var(--mdock-w) + 12px); }
 .msgr .md-rel-peek { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .msgr .md-rel.open .md-rel-list { margin-bottom: var(--sp-1); }
 .msgr .md-rel-list[hidden] { display: none; }
+.msgr .md-rel-row .md-rel-x { flex: none; color: var(--muted); font-size: var(--t-sm); }
+.msgr .md-rel-row .md-rel-x:hover { color: var(--danger); }

@@ -226,7 +226,11 @@ export function sampleNearestSvgStyle(pageInner, x, y, h) {
     const yTol = Math.max(Number(h) || 14, 18);
     let best = null;
     let bestScore = Infinity;
+    const hh = Number(h) || 14;
     for (const node of svg.querySelectorAll('text')) {
+        // 글자 기준선(y)이 커서 줄에서 먼 것은 getBBox(배치 계산) 없이 건너뜀 — 쪽에 글자가 수천 개라 자모마다 재면 느림
+        const ay = parseFloat(node.getAttribute('y'));
+        if (Number.isFinite(ay) && (ay < cy - yTol - hh * 2 || ay > cy + yTol + hh * 2)) continue;
         if (!(node.textContent || '').trim()) continue;
         let bx, by, bw, bh;
         try {
