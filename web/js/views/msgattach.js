@@ -80,19 +80,32 @@ export function attachChip(name, rec, it, sender = '') {
 }
 
 // 떠 있는 줄 자리 (줄이 안 보일 때만 부름):
-// - 다른 첨부를 가리지 않게: 맨 아래 줄의 첨부는 아래로, 그 위 줄의 첨부는 위로(.up) 띄움
-//   (첨부가 두 줄이면 위 줄 → 위, 아래 줄 → 아래라서 마우스를 위아래로 옮겨도 다른 첨부에 바로 닿음)
-// - 첨부 칸 밖으로 넘치지 않게: 폭은 칸 너비까지, 오른쪽으로 넘치면 왼쪽으로 당김
+// - 늘 위로(.up) 띄움: 아래로 띄우면 첨부 칸 바로 아래 [새 쪽지·쪽지로 문서 만들기·끝냄] 줄을 덮어
+//   마우스를 올린 동안 끝냄을 못 누름 (가상 교사 점검 378-4, 노트북). 위는 '📎 첨부' 머리·윗줄 첨부라 잠깐 가려도 됨
+// - 위에 자리가 없을 때만(쪽지 글을 내려 첨부가 칸 맨 위에 붙음) 아래로
+// - 쪽지 스크롤 칸 밖으로 넘치지 않게: 폭은 첨부 칸 왼쪽 ~ 스크롤 칸 오른쪽까지(짧은 쪽지는 말풍선이 좁아
+//   칸 너비로 막으면 칩이 두 줄로 꺾여 글을 더 가림), 오른쪽으로 넘치면 왼쪽으로 당김
 function fitAct(wrap, acts) {
     const box = wrap.closest('.md-files') || wrap.parentElement;
     if (!box) return;
-    const lastTop = Math.max(...[...wrap.parentElement.children].map(c => c.offsetTop));
-    wrap.classList.toggle('up', wrap.offsetTop < lastTop - 4);
+    const view = scrollBox(wrap);
     const b = box.getBoundingClientRect(), w = wrap.getBoundingClientRect();
-    acts.style.maxWidth = `${Math.max(160, Math.floor(b.width))}px`;
+    const lim = view ? view.getBoundingClientRect() : b;
+    const right = Math.max(b.right, lim.right - 8);
+    acts.style.maxWidth = `${Math.max(160, Math.floor(right - b.left))}px`;   // 높이는 이 폭으로 줄이 꺾인 뒤에 잼
+    wrap.classList.toggle('up', w.top - (view ? lim.top : 0) >= acts.offsetHeight + 6);
     // 너비는 offsetWidth 로 (getBoundingClientRect 는 숨은 동안 작게(scale) 줄인 크기라 덜 당겨짐)
-    const over = w.left + acts.offsetWidth - b.right;
+    const over = w.left + acts.offsetWidth - right;
     acts.style.left = over > 0 ? `${-Math.min(over, w.left - b.left)}px` : '0px';
+}
+
+// 첨부 줄을 담은 스크롤 칸 (넘치면 잘리는 곳). 없으면 null (화면 맨 위 기준)
+function scrollBox(node) {
+    for (let p = node.parentElement; p && p !== document.body; p = p.parentElement) {
+        const o = getComputedStyle(p).overflowY;
+        if (o === 'auto' || o === 'scroll' || o === 'hidden') return p;
+    }
+    return null;
 }
 
 // 저장할 폴더 칩 (F2, 선생님 2026-12-08 "너무 이질적인대", "유사도를 측정해서"): 추천 폴더 2~3개를 작은 칩으로,
@@ -103,22 +116,22 @@ function fitAct(wrap, acts) {
 
 function saveButtons(it, name, rec) {
     const dir = dirOf(workRel(rec));
-    const sorted = dir && !dir.split('/').includes(INBOX_DIR);
+    const sorted = dir && !rec?.incoming && !dir.split('/').includes(INBOX_DIR);   // incoming: 업무 폴더 안 쿨메신저 받은 파일 폴더 (서버가 알려 줌)
     const box = el('span.md-save');
     if (sorted) {
         clear(box, el('span.md-where.small', `✓ 📁 ${dir.replace(/\//g, ' › ')}`),
             el('button.dirchip.other', { type: 'button', title: '다른 폴더로 옮기기',
-                onclick: e => openPick(e.currentTarget, it, name, '📁 어디로 옮길까요?') }, '옮기기'));
+                onclick: e => openPick(e.currentTarget, it, name, rec, '📁 어디로 옮길까요?') }, '옮기기'));
         return { box, load: () => Promise.resolve() };
     }
     const other = el('button.dirchip.other', {
         type: 'button', title: '다른 폴더 고르기 · 새 폴더 만들기',
-        onclick: e => openPick(e.currentTarget, it, name),
+        onclick: e => openPick(e.currentTarget, it, name, rec),
     }, '다른 곳…');
     clear(box, el('span.md-save-lbl', '📁 저장'), other);
     let asked = null;
     const load = () => (asked ||= ask(it, name).then(info => {
-            other.before(...dirChips(info.suggest, d => saveAttach({ item: it.id, name, received: !!rec?.exists }, d), { now: dir }));
+            other.before(...dirChips(info.suggest, (d, s) => saveAttach({ item: it.id, name, received: !!rec?.exists }, { dir: d, make: !!s?.new }), { now: dir }));
         }).catch(() => { /* 추천을 못 받으면 [다른 곳…] 만 (누르면 폴더 고르기 창) */ }));
     return { box, load };
 }
@@ -133,9 +146,9 @@ async function ask(it, name) {
     return cache.get(key);
 }
 
-const openPick = guarded(async (anchor, it, name, title) => {
+const openPick = guarded(async (anchor, it, name, rec, title) => {
     const info = await ask(it, name);
-    pickFolder(anchor, info, choice => saveAttach({ item: it.id, name }, choice), title ? { title } : {});
+    pickFolder(anchor, info, choice => saveAttach({ item: it.id, name, received: !!rec?.exists }, choice), title ? { title } : {});
 });
 
 const opening = new Set();   // 같은 첨부를 두 번 눌러 쿨메신저가 두 번 받지 않게

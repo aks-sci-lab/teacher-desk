@@ -40,7 +40,7 @@ const openPlace = guarded(async (ed, keep = false) => {
     }, '다른 곳…');
     const body = el('div.hwp-place',
         el('p.small.muted', "지금은 앱의 '만든 문서'에 있어요. 고른 폴더로 옮기고, 앞으로 저장도 거기에 이어서 해요."),
-        el('div.hwp-place-chips', ...dirChips(info.suggest, dir => place(ed, { dir }), { verb: '옮기기' }), other),
+        el('div.hwp-place-chips', ...dirChips(info.suggest, (dir, s) => place(ed, { dir, make: !!s?.new }), { verb: '옮기기' }), other),
         el('button.hwp-place-no.small', { type: 'button', onclick: closePopover }, '만든 문서에 그대로 두기'));
     const back = keep ? document.activeElement : null;
     openPopover(ed.placeBtn, { title: '📁 업무 폴더에도 넣을까요?', body, width: 380 });
@@ -50,7 +50,7 @@ const openPlace = guarded(async (ed, keep = false) => {
 const place = guarded(async (ed, choice) => {
     closePopover();
     if (ed.saving) await ed.saving;   // 저장 중이면 끝난 뒤 옮김
-    const r = await api.post('/api/hwpedit/place', { doc: ed.docId, dir: choice.dir || '', new_name: choice.newName || '' });
+    const r = await api.post('/api/hwpedit/place', { doc: ed.docId, dir: choice.dir || '', new_name: choice.newName || '', make: !!choice.make });
     ed.applySaved(r);
     toast(`📁 업무 폴더 ${r.path.replace(/\//g, ' › ')} 로 옮겼어요. 이제부터 여기에 이어 저장돼요.`, 'ok', 6000);
 });

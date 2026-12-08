@@ -289,8 +289,9 @@ def _people(app, picks, limit=30):
 FETCH = None   # 시험에서 가짜 첨부 받기(coolsend.fetch_attachments 와 같은 꼴)를 끼움
 
 
-def _work_dir(app, sub):
-    """화면이 준 업무 폴더 안 상대 경로 → (업무 폴더, 그 폴더). 바깥·없는 폴더·바로가기는 막음."""
+def _work_dir(app, sub, make=False):
+    """화면이 준 업무 폴더 안 상대 경로 → (업무 폴더, 그 폴더). 바깥·없는 폴더·바로가기는 막음.
+    make = 추천 칩 '+ 새 폴더'(업무 폴더에 아직 없는 올해 폴더, 가상 교사 점검 378-3): 없으면 만듦 (4단계까지, 쓸 수 없는 글자 거절)."""
     from .. import fileorg
     folder = app.config["folderdoc_folder"]
     need(folder and Path(folder).is_dir(), folder_off_text(app.config))   # F4: 꺼짐·안 고름을 구별해 알림
@@ -298,6 +299,16 @@ def _work_dir(app, sub):
     sub = (sub or "").replace("\\", "/").strip("/")
     need(".." not in sub.split("/"), "업무 폴더 안 폴더에만 놓을 수 있습니다")
     d = root / sub if sub else root
+    if make and sub and not d.exists():
+        parts = sub.split("/")
+        need(len(parts) <= 4, "새 폴더는 4단계 안쪽에만 만들 수 있습니다")
+        need(all(x.strip() and not x.endswith((" ", ".")) and not fileorg.BAD_NAME.search(x) for x in parts),
+             '폴더 이름에 쓸 수 없는 글자가 있습니다 (\\ / : * ? " < > |, 끝의 점·빈칸)')
+        need(fileorg._inside(root.resolve(), d), "업무 폴더 안 폴더에만 놓을 수 있습니다")
+        try:
+            d.mkdir(parents=True)
+        except OSError as e:
+            raise ApiError(400, f"새 폴더를 만들지 못했습니다 ({e.strerror or type(e).__name__})") from e
     need(d.is_dir() and not d.is_symlink() and fileorg._inside(root.resolve(), d), "업무 폴더 안 폴더에만 놓을 수 있습니다")
     return root, d
 
@@ -393,7 +404,7 @@ def messenger_save_attach(app, q, body):
     import shutil
     from .. import fileorg
     it, name, names, rec = _attach_of(app, body, "저장할")
-    root, dst_dir = _work_dir(app, _new_folder(app, body) or text_field(body.get("dir"), "폴더", 500))
+    root, dst_dir = _work_dir(app, _new_folder(app, body) or text_field(body.get("dir"), "폴더", 500), make=bool(body.get("make")))
     src = Path(rec["path"]) if rec else _fetch_one(app, it, name, names)
     if src.parent.resolve() == dst_dir.resolve():
         where = _rel(root, src) or src.name

@@ -897,10 +897,16 @@ def get_item(app, q, body, item_id):
                   "preview": p.suffix.lower() == ".pdf" or (os.name == "nt" and p.suffix.lower() in preview.EXTENSIONS),
                   "can_open": hasattr(os, "startfile")} if p else None
     # 0.6.36 받은 첨부가 업무 폴더 어디로 갔는지
-    from . import attachfile
+    from . import attachfile, tidyplace
     root = app.config["folderdoc_folder"]
-    it["attach_files"] = [{**r, "where": attachfile.where_text(r, root), "exists": Path(r["path"]).exists()}
-                          for r in attachfile.for_item(app.db, it["id"])]
+    recs = [{**r, "where": attachfile.where_text(r, root), "exists": Path(r["path"]).exists()} for r in attachfile.for_item(app.db, it["id"])]
+    if root and recs:
+        # 업무 폴더 안 쿨메신저 받은 파일 폴더에 있는 첨부는 '정리됨(✓ 📁 그 폴더)'이 아니라 아직 저장 전 → 화면이 저장 칩을 보여 줌
+        inc = tidyplace.incoming_dirs(root, getattr(getattr(app, "fileorg", None), "download_dir", None))
+        for r in recs:
+            d = r["where"].rsplit("/", 1)[0] if "/" in r["where"] and not Path(r["where"]).is_absolute() else ""
+            r["incoming"] = bool(d) and tidyplace.is_incoming(d, inc)
+    it["attach_files"] = recs
     # 0.6.134 쿨메신저 쪽지(쪽지 기록 .udb#번호)는 자세히 페이지 대신 💬 메신저에서 보여 줌, 첨부는 이름 그대로
     it["memo"] = is_cool_memo(it)
     it["attach_names"] = coolmsg.files_in_text(it.get("body")) if it["memo"] else []
