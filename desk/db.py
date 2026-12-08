@@ -318,6 +318,7 @@ CREATE TABLE IF NOT EXISTS eval_plan (
     term INTEGER NOT NULL,            -- 학기 1·2
     status TEXT NOT NULL DEFAULT 'draft',   -- draft(작성 중) · done(결재 끝)
     note TEXT NOT NULL DEFAULT '',    -- 유의점(결시생 처리 등)
+    src_name TEXT NOT NULL DEFAULT '',-- 넣은 작년 계획서·양식 파일 이름(파일은 data/eval_plan_src)
     updated_at TEXT NOT NULL,
     UNIQUE (subject_id, year, term)
 );
@@ -335,6 +336,7 @@ CREATE TABLE IF NOT EXISTS eval_area (
     my_classes TEXT NOT NULL DEFAULT '',  -- 내 몫 반(예: 1~5반, 비우면 과목 반 전체)
     my_items TEXT NOT NULL DEFAULT '',    -- 내 몫 문항·영역(예: 1~13번)
     teacher TEXT NOT NULL DEFAULT '', -- 남은 몫을 맡은 공동 교사
+    filled TEXT NOT NULL DEFAULT '',  -- 넣은 파일에서 채운 줄(file·ai), 선생님이 고치면 비움
     sort REAL NOT NULL DEFAULT 0
 );
 
@@ -416,6 +418,12 @@ class DB:
         if draft_cols and "area_id" not in draft_cols:   # V1 평가 홈: 평가 → 계획서 영역 줄·과목
             self.conn.execute("ALTER TABLE eval_draft ADD COLUMN area_id INTEGER")
             self.conn.execute("ALTER TABLE eval_draft ADD COLUMN subject_id INTEGER")
+        plan_cols = {r[1] for r in self.conn.execute("PRAGMA table_info(eval_plan)")}
+        if plan_cols and "src_name" not in plan_cols:   # V1 다음: 작년 계획서·양식 넣기
+            self.conn.execute("ALTER TABLE eval_plan ADD COLUMN src_name TEXT NOT NULL DEFAULT ''")
+        area_cols = {r[1] for r in self.conn.execute("PRAGMA table_info(eval_area)")}
+        if area_cols and "filled" not in area_cols:
+            self.conn.execute("ALTER TABLE eval_area ADD COLUMN filled TEXT NOT NULL DEFAULT ''")
 
     def refresh_schema(self):
         """자료를 통째로 바꾼 뒤(드라이브에서 받기, 0.5.96): 예전 버전 자료면 새 표·칸을 더함."""
