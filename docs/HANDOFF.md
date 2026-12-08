@@ -8,8 +8,8 @@
 ## 지금 상태
 - (묶음 대기): 스마트폰식 사용성 묶음 1 앞쪽 — 새 쪽지 알림 한 장(`msgnotify.js`), 답장 칸 빠른 답 칩(`desk/quickreply.py`·`views/msgquick.js`, 칸에 채우기만), 브리핑 지우기·끝냄·숨기기 [되돌리기](`/api/todos/undo`). 다음 PR: Ctrl+K 에 할 수 있는 일·설정, 마우스 뒤로 단추(`DESIGN.md` '스마트폰식 사용성 묶음 1'). 묶음 2·3 은 선생님 말씀 뒤.
 - (묶음 대기): 스마트폰식 사용성 묶음 1 뒤쪽 — 찾기(Ctrl+K) 맨 위 '할 수 있는 일'·설정 바로 가기(`views/search-actions.js`), 마우스 뒤로 단추·Alt+← = 팝업 닫기 → 전 메뉴(`goback.js`). 앞쪽(알림 한 장·빠른 답·되돌리기)은 PR #375. 묶음 2·3 은 선생님 말씀 뒤(`DESIGN.md` '스마트폰식 사용성 묶음 1').
-- (묶음 대기·따로 머지, 선생님 백업 필요 없다고 하심 12-08) 교육과정 C0: 교육과정 앱 원본은 이제 이 저장소 `web/curriculum`(가져오기 도구 없앰, 주소·저장 이름 그대로). 시험 `tests/curriculum/`(CI)·자료 이름 지킴이 `tests/test_curriculum_names.py`, 설계 문서·Supabase SQL(참고용) `docs/curriculum/`, 스킬 `td-curriculum`(`DESIGN.md` '교육과정 앱을 바깥 저장소와 끊기'). 다음 C1 PC 자동 백업 → C2 수강신청 Firebase 로(시작 전 검토).
-- (묶음 대기·따로 머지, #338 뒤) 교육과정 C1 PC 자동 백업: 교육과정 창이 저장하면 `data/curriculum-backups` 에 하루 한 개·7일(+원본 엑셀), 빈 브라우저면 "되살릴까요?", ⚙ 설정 → 내 자료 [교육과정 백업]. 다음 C2(수강신청 Firebase)는 시작 전 설계 검토.
+- 0.6.209 교육과정 C0(#338 머지): 교육과정 앱 원본은 이제 이 저장소 `web/curriculum`(가져오기 도구 없앰, 주소·저장 이름 그대로). 시험 `tests/curriculum/`(CI)·자료 이름 지킴이 `tests/test_curriculum_names.py`, 설계 문서·Supabase SQL(참고용) `docs/curriculum/`, 스킬 `td-curriculum`(`DESIGN.md` '교육과정 앱을 바깥 저장소와 끊기'). 다음 C1 PC 자동 백업 → C2 수강신청 Firebase 로(시작 전 검토).
+- (묶음 대기·따로 머지) 교육과정 C1 PC 자동 백업: 교육과정 창이 저장하면 `data/curriculum-backups` 에 하루 한 개·7일(+원본 엑셀), 빈 브라우저면 "되살릴까요?", ⚙ 설정 → 내 자료 [교육과정 백업]. 다음 C2(수강신청 Firebase)는 시작 전 설계 검토.
 - (따로 머지, PR #373): 앱 색 분위기 '섞은 안 3 + One UI'(바탕·옅은 회청색 막대·알약 단추·아래서 올라오는 팝업, 브리핑 머리 줄·대화형 받은 자료). 다음 PR 후보: 위쪽 탭·아래 상태 줄. 디자인 지침 — `docs/UI-RULES.md` 'AI 티 나는 화면 잡기'(Impeccable)·'움직임과 손맛'(에밀 코왈스키), 움직임 기준값 `tokens.css` `--ease-*`·`--dur-*`, 첫 적용 브리핑(`brief.css`·`today-inbox.js`). 다음 화면도 이 두 항목으로 점검(`DESIGN.md` '디자인 지침: Impeccable·에밀 코왈스키').
 - (급함·따로 머지, 버전은 머지 때): 다가오는 일 텔레그램 알림 — 시각 있는 일 30분 전, 날짜만 있는 일 아침 7:30 한 통, 한 번만(`desk/tg/remind.py`, `telegram_remind` 기본 켬, 텔레그램 '알림', `DESIGN.md` '다가오는 일 텔레그램 알림').
 - (급한 고침·따로 머지 대기): 한글 편집기 영어 입력 몰림 — 조합 없는 글자를 모았다가 화면 그릴 때 한꺼번에(`hwpedit.js` `queueText`/`flushText`).
