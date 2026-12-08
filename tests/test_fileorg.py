@@ -189,7 +189,7 @@ class TelegramTidyTests(unittest.TestCase):
         self.root = Path(self.env.tmp.name) / "업무"
         self.root.mkdir()
         (self.root / "안내.pdf").write_bytes(b"x")
-        self.env.config.values["folderdoc_folder"] = str(self.root)
+        self.env.config.values.update(folderdoc_folder=str(self.root), tidy_use=True)   # F4 자료 정리 켬
         self.bot = Bot(self.env.db, self.env.config, self.env.collector)
         self.bot.sync = True
         self.bot.fileorg = fileorg.Organizer(self.env.db, self.env.config, Path(self.env.tmp.name) / "fo")

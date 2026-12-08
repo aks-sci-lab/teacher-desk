@@ -79,11 +79,12 @@ class FeedbackTests(unittest.TestCase):
         self.assertEqual(r["files"], [])
 
     def test_upload_pick_moves_file_up(self):
-        index(self.db, [("2026학년도/교무/2학기 시간표 최종.xlsx", NOW - 90 * DAY, "", ""),
-                        ("2026학년도/교무/2학기 시간표 초안.xlsx", NOW - 10 * DAY, "", "")])
+        # 12-08 '최종'·'초안'은 같은 문서의 판으로 묶이므로(desk/filegroup.py) 서로 다른 문서 둘로 봄
+        index(self.db, [("2026학년도/교무/2학기 교사별 시간표.xlsx", NOW - 90 * DAY, "", ""),
+                        ("2026학년도/교무/2학기 학급 시간표.xlsx", NOW - 10 * DAY, "", "")])
         first = uploadsuggest.suggest(self.db, "/w", kind="timetable", accept=".xlsx", now=NOW, this_year=2026)["files"]
-        self.assertEqual(first[0]["name"], "2학기 시간표 초안.xlsx")
-        pick = "2026학년도/교무/2학기 시간표 최종.xlsx"
+        self.assertEqual(first[0]["name"], "2학기 학급 시간표.xlsx")
+        pick = "2026학년도/교무/2학기 교사별 시간표.xlsx"
         filefeedback.record(self.db, pick, True, "upload", uploadsuggest.feedback_terms("timetable"), how="pick")
         after = uploadsuggest.suggest(self.db, "/w", kind="timetable", accept=".xlsx", now=NOW, this_year=2026)["files"]
         self.assertEqual(after[0]["path"], pick)

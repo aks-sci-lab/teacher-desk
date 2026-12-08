@@ -30,7 +30,7 @@ class Base(unittest.TestCase):
         tmp = Path(self.env.tmp.name)
         self.work = tmp / "업무"
         self.work.mkdir()
-        self.env.config.values.update(folderdoc_folder=str(self.work), ai_enabled=True, fileorg_auto=True)
+        self.env.config.values.update(folderdoc_folder=str(self.work), ai_enabled=True, tidy_use=True)
         self.org = fileorg.Organizer(self.env.db, self.env.config, tmp / "fo")
         self.year = fileorg.school_year(time.time())
         folderdoc.ensure_schema(self.env.db)
@@ -363,11 +363,11 @@ class AutoTests(Base):
 
     def test_off_clears_since_and_waits_for_other_work(self):
         self.auto.scan(time.time() - 3600)
-        self.env.config.values["fileorg_auto"] = False
+        self.env.config.values["tidy_use"] = False
         self.put("평가 계획.hwp", age=600)
         self.assertEqual(self.auto.scan(), 0)
         self.assertIsNone(self.env.db.get_meta(tidy.AUTO_META_SINCE))
-        self.env.config.values["fileorg_auto"] = True
+        self.env.config.values["tidy_use"] = True
         self.auto.sync()                                      # 다시 켬: 꺼진 동안 생긴 파일은 '이미 있던 파일'
         self.put("수행평가 안내.hwp", age=600)
         self.org.running = True

@@ -16,6 +16,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 
 from . import coolmsg, extract
+from .config import tidy_on
 from .db import now_str
 from .docs import SUPPORTED, DocError, fix_surrogates, read_document
 
@@ -711,7 +712,7 @@ class Collector:
                     self.db.log(f"에듀파인 공문 폴더가 없어 업무 폴더 안 '{Path(healed[1]).name}' 폴더로 맞췄습니다")
                 for source, key in SOURCES.items():
                     folder = self.config[key]
-                    if source == "edufine" and self.config["edufine_sort"] and edufolder.is_edu_dir(self.config, folder):
+                    if source == "edufine" and tidy_on(self.config) and edufolder.is_edu_dir(self.config, folder):
                         stats["sources"].append(source)
                         continue   # '에듀파인 받은 공문' 은 자동 분류(attachfile.scan_edufine)가 읽어 수신함에 넣음 — 두 번 넣지 않게
                     if folder:

@@ -7,11 +7,15 @@
 //   추천 창은 미리 보기 왼쪽으로 비켜 가리지 않게 하고, 추천 창을 닫으면 미리 보기도 닫힘(원래 열려 있던 창은 그대로).
 // - 쓰는 곳: 칸에 suggestUpload(input, 'timetable', '제목') 으로 표시 (data-suggest). 교육과정(같은 주소의 iframe)은
 //   hookUploads(그 문서, 칸 → 종류) 로 칸 id 를 보고 붙입니다.
+// - 쪽지 답장 칸(data-suggest-item=쪽지 번호)은 그 쪽지에 맞는 파일(쪽지 창 '자료' 탭과 같은 목록)을 맨 위에. 쪽지가 적은 해
+//   파일이 없으면 가장 가까운 해 것이 위로, 안내 줄은 없음 (선생님 12-08 "답장 관련 파일 보내는게 많이 미흡", "멘트도 필요 없어").
+//   같은 파일·여러 판은 서버가 한 줄로 묶고, 다른 판은 [다른 판 N개 ▸] 로 접어 둠.
 // - [💻 내 PC 에서 고르기] 는 원래 파일 고르기 창을 엽니다. 업무 폴더가 없으면 이 창 없이 바로 원래 창.
 import { api } from './api.js';
 import { el, clear, toast } from './ui.js';
 import { openPopover, closePopover, replacePopover } from './popover.js';
 import { fileIcon } from './fileicon.js';
+import { folderOn } from './store.js';
 
 let bypass = null;          // [내 PC 에서 고르기] 로 원래 창을 열 때는 가로채지 않음
 let noIndexUntil = 0;       // 업무 폴더 색인이 없으면 잠시 이 창을 건너뜀
@@ -33,7 +37,7 @@ export function hookUploads(doc = document, kindOf = inp => inp.dataset.suggest 
         if (inp?.tagName !== 'INPUT' || inp.type !== 'file' || inp.disabled) return;
         if (bypass === inp) { bypass = null; return; }
         const kind = kindOf(inp);
-        if (!kind || Date.now() < noIndexUntil) return;
+        if (!kind || Date.now() < noIndexUntil || !folderOn()) return;   // F4 업무 폴더 쓰기를 끄면 원래 고르기 창 그대로
         e.preventDefault();
         openUploadPick(anchorOf(doc, pointer, inp), inp, kind);
     }, true);
@@ -59,6 +63,7 @@ const dirLabel = d => (d ? d.replace(/\//g, ' › ') : '업무 폴더');
 export function openUploadPick(anchor, input, kind) {
     const accept = input.accept || '';
     const title = input.dataset.suggestTitle || '📎 어떤 파일을 올릴까요?';
+    const item = input.dataset.suggestItem || '';   // 답장하는 쪽지 번호 (msgcompose.js)
     const verb = ['msg', 'ai'].includes(kind) ? '붙이기' : '올리기';   // 쪽지·AI 첨부는 '관련 자료'처럼 [📎 붙이기]
     const list = el('div.upk-list', el('p.small.muted.fp-none', '업무 폴더에서 찾는 중…'));
     const search = el('input.fp-find', { type: 'search', placeholder: '업무 폴더에서 찾기 (파일 이름)', 'aria-label': '업무 폴더에서 파일 이름으로 찾기' });
@@ -132,28 +137,64 @@ export function openUploadPick(anchor, input, kind) {
             load('');
         }
     };
+    // 한 줄. 같은 문서의 다른 판(f.others, 서버 desk/filegroup.py)은 [다른 판 N개 ▸] 로 접어 둠 (12-08)
     const row = f => {
         const line = el('div.upk-row');
+        const why = Array.isArray(f.why) ? f.why : (f.why ? [f.why] : []);
         line.append(
             el('button.upk-open', { type: 'button', title: `${dirLabel(f.dir)} › ${f.name}\n누르면 오른쪽에 원본을 띄워 봅니다`, onclick: () => showPreview(f, line) },
                 fileIcon(f.name),
                 el('span.upk-main',
                     el('b.upk-name', f.name),
-                    el('span.small.muted.upk-sub', [...(f.why || []), dirLabel(f.dir), dateOf(f.mtime)].filter(Boolean).join(' · ')))),
+                    el('span.small.muted.upk-sub', [...why, dirLabel(f.dir), dateOf(f.mtime)].filter(Boolean).join(' · ')))),
             el('button.btn.small.upk-pick', { type: 'button', title: `이 파일을 ${verb === '붙이기' ? '붙입' : '올립'}니다`, onclick: () => pick(f) }, `📎 ${verb}`));
-        return line;
+        const others = f.others || [];
+        if (!others.length) return line;
+        const more = el('div.upk-more', { hidden: true }, others.map(o => row({ ...o, why: [] })));
+        const tog = el('button.upk-ver', { type: 'button', 'aria-expanded': 'false', title: '이름만 조금 다른 같은 문서 (예전 판·배부본 등)',
+            onclick: () => {
+                more.hidden = !more.hidden;
+                tog.setAttribute('aria-expanded', String(!more.hidden));
+                tog.textContent = `다른 판 ${others.length}개 ${more.hidden ? '▸' : '▾'}`;
+            } }, `다른 판 ${others.length}개 ▸`);
+        return el('div.upk-grp', line, tog, more);
     };
+    // 답장 칸이면 그 쪽지에 맞는 파일을 맨 위에 (쪽지 창 '자료' 탭과 같은 목록). 쪽지가 적은 해 파일이 없으면 가장 가까운 해 것이
+    // 그 자리에 옴 — 그 해 파일이 없다는 안내 줄은 두지 않음 (선생님 12-08 "그런 멘트도 필요 없어")
+    const memoBox = el('div.upk-memo', { hidden: true });
+    const paintMemo = memo => {
+        const files = memo?.files || [];
+        memoBox.hidden = !files.length;
+        if (!files.length) return clear(memoBox);
+        clear(memoBox,
+            el('div.fp-sec.small.upk-memo-head', '이 쪽지에 맞는 파일'),
+            el('div.upk-list', files.map(row)));
+    };
+    // 목록 정렬 (선생님 12-08 "검색한 파일 정렬할 수 있게"): 추천순(서버 점수) · 최신순(고친 날) · 이름순. 목록 위 작은 칩 셋
+    const SORTS = [['rec', '추천순'], ['new', '최신순'], ['name', '이름순']];
+    let sortBy = 'rec', shown = [];
+    const sorted = files => sortBy === 'new' ? [...files].sort((a, b) => (b.mtime || 0) - (a.mtime || 0))
+        : sortBy === 'name' ? [...files].sort((a, b) => a.name.localeCompare(b.name, 'ko', { numeric: true }))
+        : files;
+    const chips = el('span.upk-sort', { role: 'group', 'aria-label': '정렬' }, SORTS.map(([k, label]) =>
+        el(`button.upk-sort-b${k === sortBy ? '.on' : ''}`, { type: 'button', dataset: { k }, 'aria-pressed': String(k === sortBy),
+            onclick: () => {
+                sortBy = k;
+                chips.querySelectorAll('button').forEach(b => { b.classList.toggle('on', b.dataset.k === k); b.setAttribute('aria-pressed', String(b.dataset.k === k)); });
+                if (shown.length) clear(list, sorted(shown).map(row));
+            } }, label)));
     let seq = 0;
     const load = async q => {
         const my = ++seq;
         let data;
         try {
-            data = await api.get(`/api/uploadpick/suggest?${new URLSearchParams({ kind, accept, q })}`);
+            data = await api.get(`/api/uploadpick/suggest?${new URLSearchParams({ kind, accept, q, item })}`);
         } catch (e) {
             if (my === seq) clear(list, el('p.small.muted.fp-none', e.message));
             return;
         }
         if (my !== seq) return;
+        paintMemo(data.memo);
         head.textContent = q ? `'${q}' 찾은 파일` : data.matched ? '업무 폴더 추천'
             : data.words ? '이름이 맞는 파일이 없어 최근·올해 파일을 보여 드려요' : '최근 연 파일 · 올해 파일';
         if (!data.indexed) {
@@ -161,16 +202,19 @@ export function openUploadPick(anchor, input, kind) {
             clear(list, el('p.small.muted.fp-none', '업무 폴더를 아직 정하지 않아 추천할 파일이 없어요. 내 PC 에서 골라 주세요.'));
             return;
         }
-        clear(list, data.files.length
-            ? data.files.map(row)
+        shown = data.files;
+        chips.hidden = shown.length < 2;
+        clear(list, shown.length
+            ? sorted(shown).map(row)
             : el('p.small.muted.fp-none', q ? `'${q}' 가 든 파일이 없어요.` : '맞는 파일을 못 찾았어요. 아래 칸에 이름으로 찾아 보세요.'));
         if (!q) replacePopover();
     };
     let timer = 0;
     search.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(() => load(search.value.trim()), 250); });
-    const head = el('div.fp-sec.small.muted', '업무 폴더 추천');
+    const head = el('span', '업무 폴더 추천');
     const body = el('div.fp-body',
-        head,
+        memoBox,
+        el('div.fp-sec.small.muted.upk-head', head, chips),
         list,
         search,
         el('div.upk-foot',

@@ -13,13 +13,14 @@ from datetime import datetime
 from pathlib import Path
 
 from . import attachfile, fileorg
+from .config import tidy_on
 
 COOL_META = "fileorg_auto_cool"   # 기준 목록을 적어 둔 쿨메신저 받은 파일 폴더 {"root", "sub"}
 
 
 def wanted(config, download_dir):
-    """쿨메신저 첨부 자동 분류가 켜져 있고 받은 파일 폴더를 알 수 있는지."""
-    return bool(config["cool_attach_sort"] and config["folderdoc_folder"] and download_dir)
+    """자료 정리(F4 tidy_use)가 켜져 있고 받은 파일 폴더를 알 수 있는지."""
+    return bool(tidy_on(config) and download_dir)
 
 
 def cool_sub(config, download_dir, root):
@@ -115,5 +116,5 @@ def log_place(db, config, download_dir):
         where = "업무 폴더 안 (새 파일 자동 정리가 살핌)"
     except (ValueError, OSError):
         where = "업무 폴더 밖"
-    on = "켬" if config["cool_attach_sort"] else "끔"
-    db.log(f"쿨메신저 받은 파일 폴더: {where}, 맨 위 파일 {n}개, 첨부 자동 분류 {on}")
+    on = "켬" if tidy_on(config) else "끔"
+    db.log(f"쿨메신저 받은 파일 폴더: {where}, 맨 위 파일 {n}개, 자료 정리 {on}")

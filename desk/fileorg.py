@@ -30,6 +30,8 @@ import uuid
 from datetime import datetime, timedelta
 from pathlib import Path
 
+from .config import tidy_on
+
 MAX_MOVES = 2000
 PLAN_TTL = 30 * 60           # 미리보기는 30분 안에 옮겨야 함 (그 사이 폴더가 바뀌었을 수 있음)
 KEEP_LOGS = 20
@@ -743,7 +745,7 @@ WEEKLY_RETRY = 30 * 60            # 동기화 중·다른 작업 중이면 30분
 
 class WeeklyTidy:
     """금요일 방과 후 한 번: AI 분류 미리보기만 만들어 텔레그램으로 (옮기기는 선생님이 [옮기기]를 눌러야).
-    설정 fileorg_weekly 를 끄거나, 업무 폴더·텔레그램 연결·AI 가 없으면 조용히 건너뜀."""
+    설정 fileorg_weekly·자료 정리(F4 tidy_use)를 끄거나, 업무 폴더·텔레그램 연결·AI 가 없으면 조용히 건너뜀."""
 
     def __init__(self, db, config, org, bot, interval=60):
         self.db, self.config, self.org, self.bot, self.interval = db, config, org, bot, interval
@@ -752,7 +754,7 @@ class WeeklyTidy:
         self.thread = None
 
     def due(self, now):
-        if not self.config["fileorg_weekly"] or now.weekday() != WEEKLY_DAY:
+        if not (self.config["fileorg_weekly"] and tidy_on(self.config)) or now.weekday() != WEEKLY_DAY:
             return False
         if not (WEEKLY_FROM <= (now.hour, now.minute) < WEEKLY_UNTIL):
             return False

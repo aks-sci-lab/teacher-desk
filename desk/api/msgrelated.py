@@ -30,8 +30,13 @@ def _sender_name(sender):
 
 @api("POST", "/api/messenger/related")
 def messenger_related(app, q, body):
+    return related_for(app, body.get("item_id"))
+
+
+def related_for(app, item_id):
+    """쪽지 하나의 관련 자료 (쪽지 창 '자료' 탭과 답장 칸 [어떤 파일을 붙일까요?] 맨 위가 같은 목록 — 12-08)."""
     from .. import attachfile, coolmsg, memorelated
-    it, sender = _memo(app, body)
+    it, sender = _memo(app, {"item_id": item_id})
     text = it["body"] or ""
     names = list(coolmsg.files_in_text(text)) + [r["name"] for r in attachfile.for_item(app.db, it["id"])]
     return memorelated.related(app.db, app.config["folderdoc_folder"], it["title"] or "", text,
