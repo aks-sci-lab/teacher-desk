@@ -1,0 +1,299 @@
+// 수업 진도표 (R1, 선생님 12-07 '전자칠판 화면·진도까지', 12-09 "수업별 진도표") — desk/lessons.py
+// 한 팝업에 다 담음: 위 과목 칩 → (반을 고르면) 그 반 다음 차시·자료·[했어요] 한 줄 → 진도표(줄 = 차시, 칸 = 반).
+// - 칸 누르기 = 그 반이 '여기까지' 함(앞 차시도 ✓), 마지막 ✓ 를 다시 누르면 한 칸 되돌림. 오른쪽 클릭 = 그 칸만 켜고 끄기
+// - 차시는 여러 줄 붙여 넣기(엑셀 표도), 줄 ⠿ 를 끌어 순서 바꾸기, 자료는 주소를 끌어 놓거나 [+ 자료]
+// - 지우기·체크는 묻지 않고 하고 알림의 [되돌리기] (UI 규칙 13). 학생 정보는 없음
+import { api } from '../api.js';
+import { icon } from '../icons.js';
+import { el, clear, toast, guarded, modal, askConfirm } from '../ui.js';
+import { openPopover, closePopover } from '../popover.js';
+
+// 시간표 칸의 반 글('2-3'·'2학년 3반'·'203')을 진도표 반 이름으로 (desk/lessons.py class_key 와 같게)
+export function classKey(v) {
+    const t = String(v || '').replace(/\s+/g, '');
+    const m = t.match(/^(\d{1,2})(?:-|학년)(\d{1,2})반?$/);
+    if (m && +m[1] && +m[2]) return `${+m[1]}-${+m[2]}`;
+    if (/^\d{3}$/.test(t) && +t[0] && +t.slice(1)) return `${+t[0]}-${+t.slice(1)}`;
+    return t.slice(0, 20);
+}
+
+// 시간표 칸 안 '다음 N차시' 칩. slot = /api/lessons/slots 의 한 칸
+export function nextChip(slot, subj, cls, onClose) {
+    if (!slot || !slot.total) return null;
+    const end = slot.no == null;
+    return el('button', { type: 'button', className: `lp-next${end ? ' end' : ''}`,
+        title: end ? `${cls} ${subj} 진도 끝` : `다음 ${slot.no}차시 ${slot.title} — 눌러서 자료 열기·진도 체크`,
+        onclick: e => { e.stopPropagation(); openLessons({ subj, cls: classKey(cls), onClose }); } },
+        end ? '진도 끝' : `다음 ${slot.no}차시`);
+}
+
+const KIND_ICON = { doc: '📄', sheet: '📊', slide: '📽', form: '📝', drive: '📁', video: '▶', web: '🔗' };
+const md = iso => { const [, m, d] = iso.split('-'); return `${Number(m)}/${Number(d)}`; };
+
+let state = null;   // { courses, cid, cls, box, body }
+
+// 바깥에서 부르는 곳: 시간표 칸의 '다음 N차시' 칩, 시간표 머리 [진도표]
+export function openLessons({ subj = '', cls = '', onClose = null } = {}) {
+    closePopover();
+    const body = el('div.lp');
+    const m = modal({ title: '수업 진도표', body, onClose: () => { state = null; onClose?.(); } });
+    m.box.classList.add('lp-modal');
+    state = { courses: [], cid: null, cls: cls || '', body, want: subj, m };
+    load();
+}
+
+const load = guarded(async () => {
+    if (!state) return;
+    const r = await api.get('/api/lessons');
+    if (!state) return;
+    state.courses = r.courses;
+    state.hasTimetable = r.timetable;
+    if (state.want) {
+        state.cid = (r.courses.find(c => c.subj === state.want) || {}).id ?? state.cid;
+        state.want = '';
+    }
+    if (!r.courses.some(c => c.id === state.cid)) state.cid = r.courses[0]?.id ?? null;
+    const c = cur();
+    if (c && state.cls && !c.classes.includes(state.cls)) state.cls = '';
+    render();
+});
+
+const cur = () => state?.courses.find(c => c.id === state.cid) || null;
+
+function render() {
+    const { body } = state;
+    const c = cur();
+    clear(body, courseChips(), c ? [focusBar(c), table(c), addBox(c)] : noCourse());
+}
+
+// ---------------------------------------------------------------- 과목 칩
+function courseChips() {
+    return el('div.lp-courses', state.courses.map(c => el('button.lp-chip', {
+        type: 'button', className: `lp-chip${c.id === state.cid ? ' on' : ''}`,
+        onclick: () => { state.cid = c.id; state.cls = ''; render(); } },
+        el('b', c.title), el('span', c.classes.length ? `${c.classes.length}개 반` : '반 없음'))),
+        el('button.btn.small.lp-add', { type: 'button', onclick: e => courseForm(e.currentTarget) }, icon('plus'), '과목'),
+        cur() && el('button.icon-btn.lp-more', { type: 'button', title: '과목 이름·반 바꾸기, 지우기', 'aria-label': '과목 설정',
+            onclick: e => courseForm(e.currentTarget, cur()) }, icon('edit')));
+}
+
+function noCourse() {
+    return el('div.empty-state',
+        el('p', state.hasTimetable ? '진도표를 만들 과목이 없어요' : '시간표를 불러오면 내 과목·반으로 진도표가 저절로 생겨요'),
+        el('p.empty-hint', '시간표 없이 쓰려면 과목과 반을 직접 적으세요.'),
+        el('button.btn', { type: 'button', onclick: e => courseForm(e.currentTarget) }, '+ 과목 만들기'));
+}
+
+function courseForm(anchor, c = null) {
+    const subj = el('input', { value: c?.subj || '', placeholder: '과목 (예: 통합과학)', disabled: !!c, maxLength: 40 });
+    const title = el('input', { value: c && c.title !== c.subj ? c.title : '', placeholder: '보이는 이름 (비우면 과목 이름)', maxLength: 60 });
+    const classes = el('input', { value: (c?.classes || []).join(', '), placeholder: '반 (예: 2-1, 2-3)' });
+    const save = guarded(async () => {
+        const list = classes.value.split(/[,\s]+/).map(s => s.trim()).filter(Boolean);
+        if (c) await api.put(`/api/lessons/courses/${c.id}`, { title: title.value, classes: list });
+        else {
+            const r = await api.post('/api/lessons/courses', { subj: subj.value, title: title.value, classes: list });
+            state.cid = r.id;
+        }
+        closePopover();
+        load();
+    });
+    const del = c && el('button.btn.small.danger', { type: 'button', onclick: guarded(async () => {
+        closePopover();
+        if (!(await askConfirm(`'${c.title}' 진도표를 지울까요?\n차시 ${c.steps.length}개와 반별 진도·자료 주소가 모두 지워져요.`,
+            { title: '과목 지우기', ok: '지우기', danger: true }))) return;
+        await api.del(`/api/lessons/courses/${c.id}`);
+        state.cid = null;
+        load();
+    }) }, '과목 지우기');
+    const form = el('form.lp-form', { onsubmit: e => { e.preventDefault(); save(); } },
+        el('label.field', el('span', '과목'), subj), el('label.field', el('span', '이름'), title),
+        el('label.field', el('span', '반'), classes),
+        el('div.row', del, el('span.spacer'), el('button.btn.small.primary', { type: 'submit' }, c ? '저장' : '만들기')));
+    openPopover(anchor, { title: c ? '과목 바꾸기' : '과목 더하기', body: form, width: 340 });
+    (c ? title : subj).focus();
+}
+
+// ---------------------------------------------------------------- 고른 반: 다음 차시 한 줄
+function focusBar(c) {
+    const cls = state.cls;
+    if (!c.classes.length) return el('div.lp-focus.muted', '반이 없어요. 위 연필 단추에서 반을 적어 주세요.');
+    if (!cls) return el('div.lp-focus.lp-pick', el('span.muted', '반을 고르면 다음 차시와 자료가 여기 나와요'),
+        c.classes.map(k => classChip(c, k)));
+    const sid = c.next[cls];
+    const s = c.steps.find(x => x.id === sid);
+    const doneN = Object.keys(c.done[cls] || {}).length;
+    return el('div.lp-focus',
+        el('div.lp-pick', c.classes.map(k => classChip(c, k))),
+        s ? el('div.lp-now',
+            el('span.lp-now-l', `${cls} 다음`), el('b', `${s.no}차시`), el('span.lp-now-t', s.title || '(내용 없음)'),
+            el('span.lp-links', s.links.map(linkChip)),
+            el('span.spacer'),
+            el('button.btn.primary', { type: 'button', onclick: () => mark(c, cls, s.id, 'upto') }, icon('check'), `${s.no}차시 했어요`))
+          : el('div.lp-now', el('span.lp-now-l', cls),
+            el('b', c.steps.length ? `${c.steps.length}차시 모두 했어요` : '차시를 먼저 넣어 주세요'),
+            el('span.muted', c.steps.length ? ` · ${doneN}개 ✓` : '')));
+}
+
+function classChip(c, k) {
+    const sid = c.next[k];
+    const s = c.steps.find(x => x.id === sid);
+    return el('button', { type: 'button', className: `lp-cls${state.cls === k ? ' on' : ''}`,
+        onclick: () => { state.cls = state.cls === k ? '' : k; render(); } },
+        el('b', k), el('span', s ? `다음 ${s.no}` : c.steps.length ? '끝' : '—'));
+}
+
+function linkChip(l) {
+    return el('a.lp-link', { href: l.url, target: '_blank', rel: 'noopener noreferrer', title: l.url, draggable: false },
+        el('span.lp-k', KIND_ICON[l.kind] || '🔗'), l.title);
+}
+
+// ---------------------------------------------------------------- 진도표
+function table(c) {
+    if (!c.steps.length) return null;
+    const head = el('tr', el('th.lp-h'), el('th.lp-no', '차시'), el('th.lp-unit', '단원'), el('th', '내용'), el('th.lp-res', '자료'),
+        c.classes.map(k => el('th', { className: `lp-c${state.cls === k ? ' on' : ''}` },
+            el('button', { type: 'button', title: `${k} 고르기`, onclick: () => { state.cls = state.cls === k ? '' : k; render(); } }, k))),
+        el('th.lp-x'));
+    let prevUnit = null;
+    const rows = c.steps.map(s => {
+        const same = s.unit && s.unit === prevUnit;
+        prevUnit = s.unit;
+        return stepRow(c, s, same);
+    });
+    return el('div.lp-wrap', el('table.lp-table', el('thead', head), el('tbody', rows)));
+}
+
+function stepRow(c, s, sameUnit) {
+    const save = field => guarded(async e => {
+        const v = e.target.value;
+        if (v === (s[field] || '')) return;
+        await api.put(`/api/lessons/steps/${s.id}`, { [field]: v });
+        s[field] = v;
+    });
+    const unit = el('input.lp-in', { value: s.unit, className: `lp-in${sameUnit ? ' same' : ''}`, placeholder: '단원',
+        'aria-label': `${s.no}차시 단원`, onchange: save('unit') });
+    const title = el('input.lp-in', { value: s.title, placeholder: '차시 내용', 'aria-label': `${s.no}차시 내용`, onchange: save('title') });
+    const tr = el('tr', { dataset: { id: s.id } },
+        el('td.lp-h', el('span.lp-grip', { title: '끌어서 순서 바꾸기', onmousedown: () => { tr.draggable = true; } }, '⠿')),
+        el('td.lp-no', s.no),
+        el('td.lp-unit', unit),
+        el('td', title),
+        el('td.lp-res', el('div.lp-links', s.links.map(l => el('span.lp-lw', linkChip(l),
+            el('button.lp-lx', { type: 'button', title: '자료 빼기', 'aria-label': `${l.title} 빼기`, onclick: () => dropLink(l) }, '×'))),
+            el('button', { type: 'button', className: `lp-plus${s.links.length ? '' : ' show'}`, title: '자료 주소 붙이기 (주소를 이 줄에 끌어 놓아도 돼요)',
+                onclick: e => linkForm(e.currentTarget, s) }, '+ 자료'))),
+        c.classes.map(k => doneCell(c, s, k)),
+        el('td.lp-x', el('button.lp-del', { type: 'button', title: '이 차시 지우기', 'aria-label': `${s.no}차시 지우기`,
+            onclick: () => dropStep(s) }, '×')));
+    // 순서 바꾸기(⠿ 끌기) + 주소 끌어 놓기
+    tr.addEventListener('dragstart', e => {
+        e.dataTransfer.setData('text/x-lesson-step', String(s.id));
+        e.dataTransfer.effectAllowed = 'move';
+        tr.classList.add('lp-dragging');
+    });
+    tr.addEventListener('dragend', () => { tr.draggable = false; tr.classList.remove('lp-dragging'); clearDrop(); });
+    tr.addEventListener('dragover', e => {
+        const t = e.dataTransfer.types;
+        if (!t.includes('text/x-lesson-step') && !t.includes('text/uri-list') && !t.includes('text/plain')) return;
+        e.preventDefault();
+        clearDrop();
+        tr.classList.add(t.includes('text/x-lesson-step') ? (lowerHalf(e, tr) ? 'lp-drop-after' : 'lp-drop-before') : 'lp-drop-link');
+    });
+    tr.addEventListener('dragleave', e => { if (!tr.contains(e.relatedTarget)) tr.classList.remove('lp-drop-before', 'lp-drop-after', 'lp-drop-link'); });
+    tr.addEventListener('drop', guarded(async e => {
+        e.preventDefault();
+        clearDrop();
+        const moved = Number(e.dataTransfer.getData('text/x-lesson-step'));
+        if (moved) {
+            if (moved === s.id) return;
+            const ids = c.steps.map(x => x.id);
+            const before = lowerHalf(e, tr) ? (ids[ids.indexOf(s.id) + 1] ?? null) : s.id;
+            if (before === moved) return;
+            await api.post(`/api/lessons/steps/${moved}/move`, { before });
+            return load();
+        }
+        const url = (e.dataTransfer.getData('text/uri-list') || e.dataTransfer.getData('text/plain') || '').split('\n').map(x => x.trim()).find(x => /^https?:\/\//i.test(x));
+        if (!url) return toast('http 로 시작하는 주소만 끌어 놓을 수 있어요', 'error');
+        await api.post(`/api/lessons/steps/${s.id}/links`, { url });
+        toast(`${s.no}차시에 자료를 붙였어요`);
+        load();
+    }));
+    return tr;
+}
+
+const lowerHalf = (e, tr) => { const r = tr.getBoundingClientRect(); return e.clientY > r.top + r.height / 2; };
+const clearDrop = () => state?.body.querySelectorAll('.lp-drop-before, .lp-drop-after, .lp-drop-link')
+    .forEach(n => n.classList.remove('lp-drop-before', 'lp-drop-after', 'lp-drop-link'));
+
+function doneCell(c, s, k) {
+    const at = (c.done[k] || {})[s.id];
+    const next = c.next[k] === s.id;
+    return el('td', { className: `lp-c${state.cls === k ? ' on' : ''}` },
+        el('button', { type: 'button', className: `lp-d${at ? ' done' : ''}${next ? ' next' : ''}`,
+            title: at ? `${k} ${s.no}차시 ${md(at)}에 함 — 누르면 여기까지, 오른쪽 클릭은 이 칸만` : `${k} ${s.no}차시까지 했어요 (오른쪽 클릭: 이 칸만)`,
+            'aria-label': `${k} ${s.no}차시 ${at ? '함' : '안 함'}`,
+            onclick: () => mark(c, k, s.id, 'upto'),
+            oncontextmenu: e => { e.preventDefault(); mark(c, k, s.id, 'toggle'); } },
+            at ? [el('span.lp-ck', '✓'), el('small', md(at))] : next ? el('small', '다음') : ''));
+}
+
+const mark = guarded(async (c, cls, step, mode) => {
+    const r = await api.post('/api/lessons/mark', { course: c.id, cls, step, mode });
+    const no = c.steps.find(x => x.id === step)?.no;
+    await load();
+    const on = !!(cur()?.done[cls] || {})[step];
+    toast(`${cls} ${no}차시${on ? (mode === 'upto' ? '까지 ✓' : ' ✓') : ' ✓ 뺌'}`, 'info', 3500, { action: { label: '되돌리기', onClick: guarded(async () => {
+        await api.post('/api/lessons/undo', { course: c.id, cls, done: r.before });
+        load();
+    }) } });
+});
+
+function linkForm(anchor, s) {
+    const url = el('input', { type: 'url', placeholder: 'https://… (구글 문서·슬라이드·영상 주소)', required: true });
+    const title = el('input', { placeholder: '이름 (비우면 주소로 짐작)', maxLength: 120 });
+    const form = el('form.lp-form', { onsubmit: guarded(async e => {
+        e.preventDefault();
+        await api.post(`/api/lessons/steps/${s.id}/links`, { url: url.value, title: title.value });
+        closePopover();
+        load();
+    }) }, el('label.field', el('span', '주소'), url), el('label.field', el('span', '이름'), title),
+        el('div.row', el('span.spacer'), el('button.btn.small.primary', { type: 'submit' }, '붙이기')));
+    openPopover(anchor, { title: `${s.no}차시 자료`, body: form, width: 380 });
+    url.focus();
+}
+
+const dropLink = guarded(async l => {
+    const r = await api.del(`/api/lessons/links/${l.id}`);
+    toast(`'${l.title}' 자료를 뺐어요`, 'info', 3500, { action: { label: '되돌리기', onClick: guarded(async () => {
+        await api.post(`/api/lessons/steps/${r.saved.step}/links`, { url: r.saved.url, title: r.saved.title });
+        load();
+    }) } });
+    load();
+});
+
+const dropStep = guarded(async s => {
+    const r = await api.del(`/api/lessons/steps/${s.id}`);
+    toast(`${s.no}차시 '${s.title || '(내용 없음)'}' 를 지웠어요`, 'info', 3500, { action: { label: '되돌리기', onClick: guarded(async () => {
+        await api.post('/api/lessons/steps/restore', { saved: r.saved });
+        load();
+    }) } });
+    load();
+});
+
+// ---------------------------------------------------------------- 차시 붙여 넣기
+function addBox(c) {
+    const ta = el('textarea.lp-paste', { rows: c.steps.length ? 2 : 6,
+        placeholder: c.steps.length
+            ? '차시 더 넣기: 한 줄에 하나 (엑셀·한글 진도 계획표를 그대로 붙여 넣어도 돼요)'
+            : '진도 계획을 붙여 넣으세요. 한 줄에 차시 하나, 단원은 "# 단원 이름" 이나 "Ⅰ. 단원" 줄로.\n엑셀에서 [단원 | 차시 내용] 두 칸을 복사해 붙여 넣어도 돼요.' });
+    const go = guarded(async () => {
+        if (!ta.value.trim()) return ta.focus();
+        const r = await api.post(`/api/lessons/courses/${c.id}/steps`, { text: ta.value });
+        toast(`차시 ${r.ids.length}개를 넣었어요`);
+        load();
+    });
+    ta.addEventListener('keydown', e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); go(); } });
+    return el('div.lp-addbox', ta, el('button.btn.small', { type: 'button', onclick: go, title: 'Ctrl+Enter' }, icon('plus'), '차시 넣기'));
+}
+
