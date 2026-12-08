@@ -42,8 +42,14 @@ def list_events(app, q, body):
 def create_event(app, q, body):
     f = event_fields(body)
     if body.get("item_id") is not None:
-        need(app.db.one("SELECT id FROM items WHERE id = ?", (body["item_id"],)), "없는 항목입니다", 404)
+        it = app.db.one("SELECT id, registered FROM items WHERE id = ?", (body["item_id"],))
+        need(it, "없는 항목입니다", 404)
         f["item_id"] = body["item_id"]
+        if not it["registered"]:
+            # 12-09: 아직 등록 안 한 자료에 규칙이 찾아 둔 같은 날 일정 후보(손대지 않은 것)는 지움 —
+            # 등록하면 후보도 달력에 나와서 방금 넣은 일정과 두 번 보이지 않게 (쪽지 날짜 [일정에 넣기])
+            app.db.execute("DELETE FROM events WHERE item_id = ? AND date = ? AND source IS NULL AND done = 0",
+                           (body["item_id"], f.get("date")))
         # 일정을 직접 더하면 그 항목은 등록한 것으로 (더한 일정이 달력에 보이게)
         app.db.execute("UPDATE items SET registered = 1 WHERE id = ?", (body["item_id"],))
     ev = queries.insert_event(app.db, f)
