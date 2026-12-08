@@ -211,7 +211,9 @@ class App:
                                              download_dir=lambda: coolsend.WinAttachUI().download_dir())
         # 0.6.43 새 파일 자동 정리: 업무 폴더 맨 위(+ 고른 하위 폴더)의 새 파일을 1분 안에 (desk.py 가 켬)
         from . import tidy
-        self.auto_tidy = tidy.AutoTidy(db, config, self.fileorg, ask_factory=self.folderdoc.ask_factory)
+        # F1(12-08): 쿨메신저 받은 파일 폴더가 업무 폴더 안이면 그 폴더도 감시 (첨부 자동 분류가 거기서 멈춰 있었음)
+        self.auto_tidy = tidy.AutoTidy(db, config, self.fileorg, ask_factory=self.folderdoc.ask_factory,
+                                       download_dir=lambda: coolsend.WinAttachUI().download_dir())
         try:   # 예전에 같은 날이 결석계 두 장(초안+작성 완료)에 들어간 것 정리 (0.6.22)
             register.absorb_all(db, config["grade"])
         except Exception as e:   # 정리가 안 돼도 통계는 겹친 날을 한 번만 셈
@@ -1501,5 +1503,5 @@ def serve(app, open_browser=True):
 
 
 # 기능별 API (0.6.41): 위의 도우미를 다 만든 뒤에 불러야 서로 불러 쓸 수 있음
-from .api import whatsnew as _api_whatsnew, ai as _api_ai, aichat as _api_aichat, attendance as _api_attendance, evalcloud as _api_evalcloud, evalseats as _api_evalseats, evalwb as _api_evalwb, selfeval as _api_selfeval, files as _api_files, hwpedit as _api_hwpedit, messenger as _api_messenger, mydata as _api_mydata, school as _api_school, timetable as _api_timetable, today as _api_today, uploadpick as _api_uploadpick, msgrelated as _api_msgrelated, docsource as _api_docsource, xlsxedit as _api_xlsxedit  # noqa: E402,F401
+from .api import whatsnew as _api_whatsnew, ai as _api_ai, aichat as _api_aichat, attendance as _api_attendance, evalcloud as _api_evalcloud, evalseats as _api_evalseats, evalwb as _api_evalwb, selfeval as _api_selfeval, files as _api_files, hwpedit as _api_hwpedit, messenger as _api_messenger, mydata as _api_mydata, school as _api_school, timetable as _api_timetable, today as _api_today, uploadpick as _api_uploadpick, msgrelated as _api_msgrelated, docsource as _api_docsource, msgdates as _api_msgdates, xlsxedit as _api_xlsxedit, docshape as _api_docshape  # noqa: E402,F401
 from .api.files import fileorg_moved  # noqa: E402,F401  (위에서 씀)

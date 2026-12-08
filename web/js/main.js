@@ -43,7 +43,7 @@ statusItem('collect', { title: '누르면 지금 수집', onclick: collectNow })
 statusItem('telegram', { dev: true, title: '텔레그램 설정', onclick: () => { showView('settings'); openSettings('telegram'); } });
 statusItem('cloud', { dev: true, title: '드라이브 여러 PC 이어 쓰기', onclick: () => { showView('settings'); openSettings('cloud'); } });
 statusItem('update', { title: '새 버전이 있습니다. 누르면 업데이트합니다', onclick: startUpdate });
-statusItem('new', { dev: true, title: '새로 받은 자료', onclick: () => showView('inbox') });
+statusItem('new', { dev: true, title: '새로 받은 자료', onclick: () => import('./views/search.js').then(m => m.searchItems()) });
 statusItem('log', { dev: true, title: '수집·오류 기록 보기/숨기기', onclick: () => setLayout({ bottomVisible: !getLayout().bottomVisible }) });
 setStatus('log', '기록');
 statusItem('layout', { dev: true, title: '화면 배치 바꾸기 (영역 번호 보기)', onclick: toggleLayoutMode });

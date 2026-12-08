@@ -1,0 +1,82 @@
+"""📅 쪽지 글 속 날짜 → 일정 (선생님 2026-12-08 "쪽지에서 날짜를 추출하고 일정에 바로 넣을 수 있게").
+
+규칙으로 날짜·시각·마감을 찾고 제목을 다듬는지, 이미 넣은 일정은 added 로 알려 두 번 안 들어가게 하는지, 날짜 없는 쪽지는 빈 목록인지.
+이름은 가짜(김가온).
+"""
+
+import unittest
+
+from desk import memodates
+from tests.test_classroom_api import ApiBase
+from tests.test_collect import Env
+
+BODY = ("선생님, 12/15(화) 15:30 과학과 협의회 있습니다.\n2학기 성적 입력은 12월 18일까지 마감입니다.\n"
+        "다음 주 수요일 오후 3시에 교과 협의 한 번 더 해요.\n일시: 2026. 12. 22.(화) 14:00~16:00\n(보낸 사람: 김가온)")
+
+
+def item(i=1, title="과학과 협의회·성적 마감 안내", body=BODY):
+    return {"id": i, "title": title, "body": body, "received_at": "2026-12-08 08:00"}
+
+
+class DatesTests(unittest.TestCase):
+    def setUp(self):
+        self.env = Env()
+        self.db = self.env.db
+
+    def tearDown(self):
+        self.env.close()
+
+    def test_finds_dates_times_and_titles(self):
+        got = {d["match"]: d for d in memodates.memo_dates(self.db, item())}
+        self.assertEqual(set(got), {"12/15(화)", "12월 18일", "다음 주 수요일", "2026. 12. 22.(화)"})
+        a = got["12/15(화)"]
+        self.assertEqual((a["date"], a["time"], a["kind"], a["text"]), ("2026-12-15", "15:30", "event", "과학과 협의회"))
+        b = got["12월 18일"]
+        self.assertEqual((b["date"], b["kind"]), ("2026-12-18", "deadline"))
+        self.assertNotIn("까지", b["text"])
+        self.assertEqual((got["다음 주 수요일"]["date"], got["다음 주 수요일"]["time"]), ("2026-12-16", "15:00"))
+        self.assertEqual(got["2026. 12. 22.(화)"]["text"], "과학과 협의회·성적 마감 안내")   # 이름표만 남으면 쪽지 제목
+        self.assertFalse(any(d["added"] for d in got.values()))
+
+    def test_no_dates(self):
+        self.assertEqual(memodates.memo_dates(self.db, item(body="선생님 자료 보내 드립니다.\n(보낸 사람: 김가온)")), [])
+
+    def test_already_added(self):
+        self.db.execute("INSERT INTO items(id, source, title, body, received_at, created_at) VALUES(1, 'cool', 't', 'b', 'x', 'x')")
+        self.db.execute("INSERT INTO events(date, kind, category, text, item_id) VALUES('2026-12-15', 'event', '회의', '아무 이름', 1)")
+        self.db.execute("INSERT INTO events(date, kind, category, text) VALUES('2026-12-18', 'deadline', '제출·마감', '2학기 성적 입력 마감')")
+        got = {d["match"]: d for d in memodates.memo_dates(self.db, item())}
+        self.assertTrue(got["12/15(화)"]["added"])                # 같은 쪽지에서 그 날짜로 넣음
+        self.assertTrue(got["12월 18일"]["added"])                # 같은 날 같은 내용
+        self.assertFalse(got["다음 주 수요일"]["added"])
+
+    def test_clean_title(self):
+        from datetime import date
+        ref = date(2026, 12, 8)
+        self.assertEqual(memodates.clean_title("쌤, 내일 오후 2시 학년 회의 예정입니다.", ref), "학년 회의")
+        self.assertEqual(memodates.clean_title("일시: 12월 3일", ref), "")
+
+
+class DatesApiTests(ApiBase):
+    def test_dates_api_and_add(self):
+        iid = self.env.db.execute(
+            "INSERT INTO items(source, title, body, received_at, created_at) VALUES('cool', '협의회', ?, '2026-12-08 08:00', 'x')", (BODY,))
+        st, r = self.req("POST", "/api/messenger/dates", {"item_id": iid})
+        self.assertEqual(st, 200)
+        first = r["dates"][0]
+        st, ev = self.req("POST", "/api/events", {"item_id": iid, "date": first["date"], "time": first["time"],
+                                                  "kind": first["kind"], "category": "회의", "text": first["text"]})
+        self.assertEqual(st, 200)
+        st, r = self.req("POST", "/api/messenger/dates", {"item_id": iid})
+        self.assertTrue(r["dates"][0]["added"])
+        self.assertEqual(r["dates"][0]["event_id"], ev["id"])
+
+    def test_only_cool(self):
+        iid = self.env.db.execute(
+            "INSERT INTO items(source, title, body, received_at, created_at) VALUES('manual', 't', 'b', 'x', 'x')")
+        self.assertEqual(self.req("POST", "/api/messenger/dates", {"item_id": iid})[0], 400)
+        self.assertEqual(self.req("POST", "/api/messenger/dates", {"item_id": 99999})[0], 404)
+
+
+if __name__ == "__main__":
+    unittest.main()

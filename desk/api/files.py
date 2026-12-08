@@ -57,6 +57,7 @@ def fileorg_moved(db, config, root, pairs):
     full = [(Path(root) / a, Path(root) / b) for a, b in pairs]
     folderdoc.move_paths(db, config["folderdoc_folder"], full)
     _attach_moved(db, root, full)
+    _items_moved(db, full)
     for key in ("edufine_folder", "coolmessenger_folder"):
         if not config[key]:
             continue
@@ -96,8 +97,29 @@ def _attach_moved(db, root, full):
             cat = "" if cat == "받은 파일" else cat
         except (ValueError, OSError):
             cat = ""
-        for i in ids:
-            db.execute("UPDATE attach_files SET path = ?, category = ? WHERE id = ?", (str(b), cat, i))
+        for i in ids:   # F1: '정리 기다림' 이던 첨부를 승인해 옮기면 'AI(승인)'
+            db.execute("UPDATE attach_files SET path = ?, category = ?, "
+                       "how = CASE WHEN how = ? THEN 'AI(승인)' ELSE how END WHERE id = ?",
+                       (str(b), cat, attachfile.PENDING, i))
+
+
+def _items_moved(db, full):
+    """F1: 에듀파인 공문 본문 파일 자리(items.file_path)도 따라감 (승인해 옮긴 공문을 수신함에서 열 수 있게)."""
+    rows = db.query("SELECT id, file_path FROM items WHERE file_path IS NOT NULL AND file_path != ''")
+    if not rows:
+        return
+
+    def key(p):
+        try:
+            return str(Path(p).resolve()).lower()
+        except OSError:
+            return str(p).lower()
+    by_path = {}
+    for r in rows:
+        by_path.setdefault(key(r["file_path"]), []).append(r["id"])
+    for a, b in full:
+        for i in by_path.get(key(a), []):
+            db.execute("UPDATE items SET file_path = ? WHERE id = ?", (str(b), i))
 
 
 def _plan_view(plan):

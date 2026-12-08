@@ -15,7 +15,7 @@ import re
 from collections import Counter
 from pathlib import Path
 
-from . import ai, folderdoc
+from . import ai, fileorg, folderdoc
 
 HAKNYEON = re.compile(r"(20\d\d)\s*학년도")
 DATE = re.compile(r"(20\d\d)\s*[.\-/년]\s*(\d{1,2})\s*[.\-/월]\s*(\d{1,2})")
@@ -23,8 +23,9 @@ HEAD_CHARS = 4000          # 학년도·개인 자료를 볼 때 읽는 본문 �
 TITLE_CHARS = 300          # 이 안에 '○○학년도' 가 있으면 제목으로 보고 그 해
 SEARCH_POOL = 80           # 학년도·개인 자료를 거르기 전 후보 수
 LISTED_MAX = 40            # 화면·앞 답 파일 목록 최대 개수
-OLD_AFTER = 2              # 0.6.182 올해보다 이만큼 이상 앞 학년도 = '오래된 문서' (업무 비서·추천·AI 요약이 참고 안 함)
-OLD_DIR = re.compile(r"^오래된\s*(문서|자료)")   # 폴더 정리가 만든 '오래된 문서' 폴더 안도 오래된 문서
+# 0.6.182 '오래된 문서' 기준 (업무 비서·추천·AI 요약이 참고 안 함). F1(12-08): 기준은 fileorg 한 곳
+OLD_AFTER = fileorg.OLD_AFTER
+OLD_DIR = fileorg.OLD_DIR
 MIN_SCORE = 0.5            # 남은 파일 중 맨 위 점수의 절반은 넘어야 (sidechat.FOLDER_MIN 과 같음)
 TABLE_NAME = re.compile(r"시수|시간표|담당\s*(교과|과목|교사|표)|교과\s*담당|업무\s*분장|교원\s*배정|교사\s*명단|교직원\s*명단|배정표")
 PEOPLE_ASK = re.compile(r"명단|누구|누가|교사|선생님|담당|몇\s*명|시수|시간표")
@@ -93,9 +94,9 @@ def file_year(path, mtime, text="", summary=""):
     if y:
         return y, how
     for x in Path(path).parts[:-1]:
-        m = folderdoc.YEAR_DIR.match(x)
-        if m:
-            return int(m.group(1)), "폴더"
+        y = fileorg.folder_year(x)   # F1: '2026학년도' 뿐 아니라 '2026 수행평가' 도 (폴더 나무와 같은 읽기)
+        if y:
+            return y, "폴더"
     if mtime:
         return folderdoc.school_year(mtime), "고친 날"
     return None, ""

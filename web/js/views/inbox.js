@@ -5,6 +5,7 @@ import { icon } from '../icons.js';
 import { registerView, openTab, pinTab, refreshSide, findTab, setBadge, emit, on, openPopup, showTabWhere } from '../shell.js';
 import { loadState, store } from '../store.js';
 import { startFormChat } from '../aidock.js';
+import { itemReader, aiSummary } from '../readable.js';
 
 let filter = { status: 'active', source: '' };
 let items = [];
@@ -201,8 +202,9 @@ export function openItem(id) {
     guarded(async () => {
         const it = await api.get(`/api/items/${id}`);
         if (it.memo) {
-            const { showMemo } = await import('./messenger.js');
-            await showMemo(it);
+            // 0.6.200 목록은 그대로 두고 떠 있는 작은 쪽지 창으로 (메신저 칸을 열어 목록을 덮지 않음)
+            const { openMemoNote } = await import('./messenger.js');
+            await openMemoNote(it);
             emit('item-read', id);
             return;
         }
@@ -210,7 +212,27 @@ export function openItem(id) {
     })();
 }
 
+// 공문·직접 넣은 자료는 떠 있는 팝업으로 (수신함 화면으로 안 넘어감, 12-08 선생님 "찾기로 충분" → 수신함 화면 길 끊음)
 function openItemPage(id, first) {
+    const spec = {
+        id: `item-${id}`, itemId: id, title: '…', refresh: true,
+        render(pane, tab) {
+            pane.append(el('p.muted', '불러오는 중…'));
+            guarded(async () => {
+                const it = first || await api.get(`/api/items/${id}`);
+                first = null;
+                tab.setTitle(it.title);
+                clear(pane);
+                renderItem(pane, tab, it);
+                emit('item-read', id);
+            })();
+        },
+    };
+    return openPopup(spec);
+}
+
+// 쓰지 않음(12-08): 예전 수신함 화면의 탭으로 열기. 살릴 때 openItem 이 이 함수를 부르게 되돌리고, 수신함 화면(registerView)에 메뉴 단추(noMenu)를 다시 달 것
+function openItemTab(id, first) {
     const pinnedId = `item-${id}`;
     const pinned = findTab(pinnedId);
     const tabId = pinned?.id === pinnedId ? pinnedId : 'item-preview';
@@ -298,6 +320,7 @@ function renderItem(pane, tab, it) {
             if (!(await askConfirm('이 항목과 일정을 지울까요?', { title: '항목 지우기', ok: '지우기', danger: true }))) return;
             await api.del(`/api/items/${it.id}`);
             closeItemTabs(it.id);
+            if (tab.popup) tab.close();
             emit('data-changed');
         }) }, icon('trash'), '삭제'));
 
@@ -332,14 +355,10 @@ function renderItem(pane, tab, it) {
     // AI 요약이 최신으로 있으면 그것을 먼저 보이고, 규칙으로 뽑은 줄은 접어 둠 (AI 가 없거나 실패·예전 것이면 그대로 펼침)
     const aiFirst = store.settings.ai_enabled && a.text && !a.stale && !a.error && !a.running;
     // ---- 내용 (맨 위, 이 화면의 중심): AI 요약 → 원문 글 → (접어 둔) 규칙 요약
-    const BODY_PREVIEW = 1500;
     // 끝의 '(보낸 사람: …)' 줄은 위 보낸 사람 줄에 크게 나오므로 본문에서는 뺌 (원문 보기에는 그대로)
     const bodyText = (it.who ? stripWhoLine(it.body) : it.body || '').trim();
-    const bodyBox = el('div.item-body');
-    const showBody = full => clear(bodyBox, markDates(full ? bodyText : bodyText.slice(0, BODY_PREVIEW)),
-        bodyText.length > BODY_PREVIEW && el('button.btn.small.link', { onclick: () => showBody(!full) },
-            full ? '접기' : `… 전체 보기 (${bodyText.length.toLocaleString()}자)`));
-    showBody(false);
+    // 12-08 표·제목·글머리를 살려 읽기 좋게 (한글·ODT 원본은 표 모양 그대로, readable.js)
+    const bodyBox = itemReader(it, bodyText);
     const sumSec = el('section.item-sec.content-sec',
         el('div.sec-head', el('h2', '내용'), el('span.spacer'),
             el('button.btn.small', { onclick: () => openOriginal(it) }, icon('doc'), '원문 보기')),
@@ -407,7 +426,7 @@ function aiSummaryBox(it, tab) {
             el('div.ai-item-head', el('b', 'AI 요약'), el('span.muted.small', `${a.at || ''} · 틀릴 수 있으니 중요한 날짜·숫자는 원문 확인`),
                 el('span.spacer'), el('button.btn.small', { onclick: start(true) }, '다시 요약')),
             a.stale && el('p.small', { style: 'color: var(--warn)' }, '원문이 바뀐 뒤에 만든 요약이 아닙니다. 다시 요약을 눌러 갱신하세요.'),
-            el('div.ai-item-text', a.text));
+            el('div.ai-item-text', aiSummary(a.text)));
     }
     if (auto && !askedAi.has(it.id)) {   // 아직 없으면 이 항목을 맨 앞에 세우고 곧 결과를 보여 줌
         askedAi.add(it.id);
@@ -582,6 +601,8 @@ function openInboxHome() {
 
 // 0.6.146 선생님 "수신함 기능은 없어도 될거 같은데" → 결정 '위쪽 메뉴에서만 빼기': 쪽지는 왼쪽 💬 메신저, 새 쪽지·공문은 브리핑
 // '새로 받은 자료' 칸에 뜨므로 위쪽 메뉴 단추는 없앰(noMenu). 지난 자료 전체 목록은 그 칸의 [전체 보기 ›]로 이 화면. 수집은 그대로
+// 쓰지 않음(12-08, 선생님 "찾기로 충분"): 이 화면으로 부르는 길(브리핑 [전체 보기]·상태줄·쪽지·공문 열기)을 모두 끊어 둠. 지우지 않고 남김.
+// 살릴 때: today-inbox.js [전체 보기]·main.js 상태줄을 showView('inbox') 로, openItem 이 쪽지는 showMemo·공문은 openItemTab 을 부르게
 registerView({
     id: 'inbox', icon: '📥', label: '수신함', noMenu: true,
     renderSide,
