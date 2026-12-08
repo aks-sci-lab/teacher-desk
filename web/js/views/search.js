@@ -318,6 +318,14 @@ export function focusQuickSearch() {
     if (inp.value) inp.select();
 }
 
+// 브리핑 [전체 보기]·상태줄: 지난 쪽지·공문은 찾기의 '받은 자료'로 (수신함 화면 대신, 12-08)
+export function searchItems() {
+    kind = 'items';
+    for (const b of document.querySelectorAll('.sr-kinds .chip')) b.classList.toggle('on', b.dataset.k === 'items');
+    focusQuickSearch();
+    toast('찾을 낱말을 쓰면 지난 쪽지·공문(받은 자료)에서 찾아요', 'info', 4000);
+}
+
 export function initQuickSearch() {
     const inp = document.getElementById('find-input');
     if (!inp || inp.dataset.wired) return;
