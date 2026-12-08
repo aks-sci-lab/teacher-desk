@@ -126,3 +126,16 @@ class UploadPickApiTests(ApiBase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class UploadPickScreenTests(unittest.TestCase):
+    """12-08 학교 PC: 추천 파일 이름을 눌러도 PDF·엑셀 원본이 안 보이고 읽은 글자만 나옴 → 문서 창에 주는 ext 에 점이 빠졌던 것."""
+
+    def test_preview_passes_ext_with_dot(self):
+        js = (Path(__file__).resolve().parent.parent / "web" / "js" / "uploadpick.js").read_text(encoding="utf-8")
+        self.assertIn("(f.name.match(/\\.[^.]+$/) || [''])[0].toLowerCase()", js)   # '.pdf' (fileview.js 가 '.pdf' 로 견줌)
+        self.assertNotIn("[0].slice(1)", js)
+        fv = (Path(__file__).resolve().parent.parent / "web" / "js" / "views" / "fileview.js").read_text(encoding="utf-8")
+        self.assertIn("ext === '.pdf'", fv)
+        self.assertIn("classList.add('dw-front')", js)      # 쪽지 창·팝업 뒤에 가려지지 않게
+        self.assertIn("classList.remove('dw-front')", js)
