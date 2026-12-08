@@ -79,7 +79,7 @@ export function rulesPanel({ onChange, compact = false, initial = '' } = {}) {
     };
 
     box.append(
-        el('p.small.muted', '마음에 드는 점·안 드는 점을 계속 적으면 AI 가 정리 규칙(폴더별 낱말)을 고칠 제안을 합니다. [이대로 적용] 을 눌러야 바뀌고, 언제든 되돌릴 수 있어요. 파일 이름만 보며(학생 이름은 가림), 파일은 옮기지 않습니다.'),
+        el('p.small.muted', '[이대로 적용] 을 눌러야 규칙이 바뀌고, 언제든 되돌릴 수 있어요. 파일은 옮기지 않습니다.'),
         text,
         el('div.tr-btns',
             el('button.btn.primary.small', { onclick: send }, '의견 보내기'),

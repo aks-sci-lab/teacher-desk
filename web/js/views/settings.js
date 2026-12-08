@@ -465,7 +465,8 @@ function aiWork(pane) {
                 el('p.small', el('a', { href: API_LINKS[p], target: '_blank', rel: 'noopener noreferrer' }, 'API 키 받는 곳 열기')),
                 modelBox(p),
                 el('p.small.muted', '보낸 만큼 요금이 나옵니다(구독과 별개). ', p === 'gemini'
-                    ? el('b.set-bad', '무료 키는 보낸 글을 Google 이 학습에 쓸 수 있으니 결제 등록한 키를 권합니다.') : ''));
+                    ? el('b.set-bad', '무료 키는 보낸 글을 Google 이 학습에 쓸 수 있으니 결제 등록한 키를 권합니다.') : ''),
+                cacheLine());
         }
     };
     markAll();
@@ -479,6 +480,19 @@ function aiWork(pane) {
     });
     return item('사용할 AI 업무자료 보낼 곳 CLI API 키 OpenAI Claude Gemini 호환 OpenRouter 모델',
         el('div.ai-tiles.two', radios), area);
+}
+
+// 2026-12-08 프롬프트 캐시 진단: API 키로 쓸 때만, 최근 7일 요청의 캐시 적중 비율 한 줄 (요청이 없으면 안 보임)
+function cacheLine() {
+    const line = el('p.small.muted.ai-cache');
+    line.hidden = true;
+    api.get('/api/ai/cache').then(r => {
+        if (!r.calls) return;
+        line.hidden = false;
+        clear(line, `최근 캐시 적중 ${r.hit_pct}% (요청 ${r.calls}번)`,
+            r.reason ? ` · 자주 어긋난 까닭: ${r.reason}` : '');
+    }).catch(() => {});
+    return line;
 }
 
 // 0.6.98: 처음엔 묻지 않음. 고급 — 로컬 AI 를 펼치거나 [다시 확인]을 누를 때 (LM Studio 를 쓰는 설정이면 바로)

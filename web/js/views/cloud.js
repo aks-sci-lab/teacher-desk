@@ -221,7 +221,7 @@ function backupBox() {
                         ev.target.disabled = false;
                     }
                 }) }, '이 날짜로 되살리기'))))
-            : el('p.small.muted', '아직 백업이 없습니다. 날짜가 바뀐 뒤 처음 올릴 때 전날 마지막 모습이 저절로 백업됩니다. 지금 하나 만들려면 [지금 백업].'),
+            : el('p.small.muted', '아직 백업이 없습니다. [지금 백업]을 누르면 만듭니다.'),
             r.mode !== 'ok' && rows.length ? el('p.small', '되살리기는 이 PC 에서 이어 쓰는 중일 때만 됩니다.') : null);
     });
     return el('div',
