@@ -65,7 +65,7 @@ function newVoteForm(edit = null) {
     });
     return el('div.cl-vote-form',
         el('div.cl-head', el('h1', edit ? '투표 고치기' : '새 투표'),
-            el('span.muted', '교실 PC 화면(TV)에서 학생이 한 명씩 나와 투표합니다. 인터넷·학생 폰은 쓰지 않습니다.')),
+            el('span.muted', '교실 PC 화면(TV)에서 학생이 한 명씩 나와 투표합니다.')),
         el('div.card',
             el('label.field', el('span', '제목'), title),
             el('div.field', el('span', '방식'), modeSeg,
@@ -114,12 +114,12 @@ function voteDetail(v) {
                 !v.voters.length && el('button.btn.small', { onclick: () => clear(findTab('classroom').pane, newVoteForm(v)) }, '선택지 고치기')),
             el('div.card', el('h3', `투표한 학생 ${v.voters.length} / ${all.length}명`),
                 el('div.cl-vote-grid.small-grid', all.map(n => el('span', { className: voted.has(n) ? 'done' : '', title: names.get(n) }, n))),
-                el('p.small.muted', '누가 무엇을 골랐는지는 저장하지 않습니다. 투표가 끝날 때까지 몇 표인지도 보이지 않습니다.'))),
+                el('p.small.muted', '누가 무엇을 골랐는지는 저장하지 않습니다.'))),
         el('div.row.cl-tools',
             el('button.btn.primary', { onclick: () => castScreen(v) }, '▶ 교실 화면에서 투표 받기'),
             el('button.btn', { onclick: post('close', v.voters.length < all.length ? `아직 ${all.length - v.voters.length}명이 투표하지 않았습니다. 끝내고 결과를 볼까요?` : null) }, '투표 끝내고 결과 보기'),
             el('button.btn', { disabled: !v.voters.length, onclick: post('reset', '모든 표를 지우고 처음부터 다시 할까요?') }, '처음부터 다시')),
-        el('p.small.muted', '[교실 화면에서 투표 받기]를 누르면 화면 전체가 투표 화면이 됩니다. 학생이 자기 번호 → 이름 확인 → 선택 → 한 번 더 확인 순서로 누르고, 누른 뒤에는 화면이 가려집니다. 선생님은 오른쪽 위 [선생님: 끝내기] 또는 Esc 로 나옵니다.'));
+        el('p.small.muted', '투표 화면에서 나올 때는 오른쪽 위 [선생님: 끝내기] 또는 Esc 를 누르세요.'));
 }
 
 function manualForm(v) {

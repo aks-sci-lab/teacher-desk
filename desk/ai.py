@@ -454,7 +454,7 @@ def _ask_external(model, prompt, timeout, system, max_tokens, db, images):
     if model.startswith(CLI_PREFIX):
         text = cliai.ask(provider, name, safe_prompt, safe_system, timeout=timeout, images=images)
     else:
-        text = providers.api_chat(config, provider, name, safe_system, safe_prompt, max_tokens, timeout, images=images)
+        text = providers.api_chat(config, provider, name, safe_system, safe_prompt, max_tokens, timeout, images=images, db=db)
     return masker.restore(text)
 
 

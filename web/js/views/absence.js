@@ -217,7 +217,7 @@ export function openAbsenceForm(initial = {}) {
             }, TYPE_LABELS[value])));
             pane.append(
                 el('h1', editing ? '결석계 고치기' : '결석계 작성'),
-                el('p.sub', '작성 내용을 미리 보고 인쇄합니다. 이 기본 양식은 학교의 공식 서식과 다를 수 있습니다.'),
+                el('p.sub', '이 기본 양식은 학교의 공식 서식과 다를 수 있습니다.'),
                 el('div.pass-layout',
                     el('div.pass-form',
                         el('div.field', el('span', '학생'), studentField),
