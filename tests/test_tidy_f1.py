@@ -33,7 +33,7 @@ class Base(unittest.TestCase):
         self.env = Env()
         self.db = self.env.db
         self.db.replace_students([{"number": 1, "name": "가짜하나"}])
-        tmp = Path(self.env.tmp.name)
+        tmp = Path(self.env.tmp.name).resolve()
         self.work = tmp / "업무"
         self.cool = self.work / "쿨메신저 받은파일"
         self.cool.mkdir(parents=True)
@@ -81,7 +81,7 @@ class CoolInsideWorkTests(Base):
     def test_work_folder_written_another_way_is_still_inside(self):
         """설정의 업무 폴더 경로 모양이 실제와 달라도(윈도우 짧은 이름 'RUNNER~1' 등) 업무 폴더 안으로 알아봄.
         여기서는 바로가기(링크) 경로로 흉내 냄 — 예전 비교는 쌓인 파일을 Filer 가 모두 옮길 뻔함."""
-        link = Path(self.env.tmp.name) / "업무 바로가기"
+        link = Path(self.env.tmp.name).resolve() / "업무 바로가기"
         try:
             link.symlink_to(self.work, target_is_directory=True)
         except (OSError, NotImplementedError):
@@ -156,7 +156,7 @@ class CoolInsideWorkTests(Base):
         self.assertFalse(self.auto.sync())
         self.assertIsNone(self.db.get_meta(tidycool.COOL_META))
         self.env.config.values["cool_attach_sort"] = True
-        outside = Path(self.env.tmp.name) / "밖"
+        outside = Path(self.env.tmp.name).resolve() / "밖"
         outside.mkdir()
         self.assertIsNone(tidycool.cool_sub(self.env.config, lambda: outside, self.work))
         self.assertEqual(tidycool.cool_sub(self.env.config, lambda: self.cool, self.work), "쿨메신저 받은파일")
