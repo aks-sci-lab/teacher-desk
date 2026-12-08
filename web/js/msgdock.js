@@ -9,7 +9,7 @@
 import { el, clear } from './ui.js';
 import { icon } from './icons.js';
 import { unreadMarks } from './memo-new.js';
-import { getLayout, setLayout, on } from './shell.js';
+import { getLayout, setLayout, on, emit } from './shell.js';
 import { slidePanel } from './slidepanel.js';
 
 const app = document.getElementById('app');
@@ -126,5 +126,6 @@ export const msgDock = {
         badge.textContent = n > 99 ? '99+' : String(n || '');
         rail.title = n ? `💬 메신저 — 안 읽은 쪽지 ${n}개` : '💬 메신저 — 마우스를 올려 두거나 누르면 열림, 파일을 끌어 놓으면 새 쪽지에 붙음';
         drawMarks();
+        emit('memo-unread', n);   // 아래 상태 줄 '안 읽은 쪽지 N' (main.js)
     },
 };

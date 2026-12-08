@@ -38,8 +38,12 @@ import './goback.js';     // 12-08 마우스 뒤로 단추·Alt+← = 맨 위 �
 
 orderViews(['today', 'messenger', 'inbox', 'calendar', 'timetable', 'attendance', 'classroom', 'search', 'documents', 'files', 'curriculum', 'exam', 'neis-fill', 'settings']);
 
+// 12-08 디자인 D1: 화면 맨 아래 파란 상태 줄 — 왼쪽 쿨메신저·수집·안 읽은 쪽지, 오른쪽 AI·버전 (연결이 끊기면 줄 전체가 빨강)
 const connItem = statusItem('conn', { title: '업무 데스크 프로그램 연결 상태' });
+statusItem('cool', { title: '쿨메신저 쪽지 읽기', onclick: () => { showView('settings'); openSettings('folder'); } });
 statusItem('collect', { title: '누르면 지금 수집', onclick: collectNow });
+statusItem('unread', { title: '누르면 💬 메신저 칸', onclick: () => import('./msgdock.js').then(m => m.msgDock.open()) });
+on('memo-unread', n => setStatus('unread', n ? `안 읽은 쪽지 ${n > 99 ? '99+' : n}` : ''));
 // 0.6.42 위쪽 막대에는 연결·수집·업데이트만. 나머지(텔레그램·드라이브·새 자료·기록·화면 배치)는 개발자 모드에서만
 statusItem('telegram', { dev: true, title: '텔레그램 설정', onclick: () => { showView('settings'); openSettings('telegram'); } });
 statusItem('cloud', { dev: true, title: '드라이브 여러 PC 이어 쓰기', onclick: () => { showView('settings'); openSettings('cloud'); } });
@@ -49,15 +53,30 @@ statusItem('log', { dev: true, title: '수집·오류 기록 보기/숨기기', 
 setStatus('log', '기록');
 statusItem('layout', { dev: true, title: '화면 배치 바꾸기 (영역 번호 보기)', onclick: toggleLayoutMode });
 setStatus('layout', '화면 배치');
+statusItem('ai', { right: true, title: '업무자료 AI — 누르면 설정', onclick: () => { showView('settings'); openSettings('ai'); } });
+statusItem('version', { right: true, title: '지금 버전' });
+const AI_NAMES = { local: 'LM Studio', claude_cli: 'Claude', gemini_cli: 'Gemini', codex_cli: 'Codex',
+    openai: 'OpenAI', anthropic: 'Claude', gemini: 'Gemini', compat: 'OpenAI 호환' };
+const statusBar = document.getElementById('statusbar');
 
 let notifiedVersion = null;
 function updateStatus(s) {
-    setStatus('conn', '●', '업무 데스크 프로그램 연결됨');
+    setStatus('conn', '', '업무 데스크 프로그램 연결됨');
     connItem.classList.remove('bad');
+    statusBar.classList.remove('bad');
     document.body.classList.toggle('dev', !!s.settings.dev_mode);   // 0.6.42 개발자 모드 (설정 > 업데이트·고급 의 버전 글자를 7번)
     const last = s.last_run ? s.last_run.finished_at.slice(11, 16) : '없음';
     const watch = s.watch && s.watch.enabled && s.watch.running ? '실시간 감시 · ' : '';
-    setStatus('collect', `수집 ${last}`, `${watch}마지막 수집 ${last} · 다음 ${s.next_collect || '-'} · 누르면 지금 수집`);
+    const nextAt = String(s.next_collect || '').replace(/^오늘\s*/, '');
+    setStatus('collect', `수집 ${last}${nextAt ? ` · 다음 ${nextAt}` : ''}`, `${watch}마지막 수집 ${last} · 다음 ${s.next_collect || '-'} · 누르면 지금 수집`);
+    const st = s.settings;
+    const coolSet = !!(st.coolmessenger_name || st.coolmessenger_path);
+    const coolErr = coolSet && /쿨메신저|쪽지/.test((runStats(s.last_run).errors || []).join(' '));
+    setStatus('cool', !coolSet ? '쿨메신저 설정 전' : coolErr ? '쿨메신저 못 읽음' : '쿨메신저 연결됨',
+        !coolSet ? '쿨메신저를 아직 고르지 않았어요 — 누르면 설정' : coolErr ? '지난 수집에서 쿨메신저 쪽지를 읽지 못했어요 — 누르면 설정' : '쿨메신저 쪽지를 읽고 있어요');
+    statusClass('cool', coolSet && !coolErr ? 'ok' : 'off');
+    setStatus('ai', st.ai_enabled ? `AI: ${AI_NAMES[st.ai_work_provider] || st.ai_work_provider}` : 'AI 꺼짐');
+    setStatus('version', s.version || '');
     setStatus('telegram', `텔레그램 ${s.telegram.linked ? '연결됨' : s.settings.telegram_token_set ? '연결 대기' : '꺼짐'}`, s.telegram.status);
     const up = s.update;   // 새 배포가 있으면 아래 막대에 알림 (누르면 업데이트)
     setStatus('update', up && up.available ? `⬆ 새 버전 ${up.latest} · 업데이트` : '');
@@ -87,6 +106,11 @@ function cloudNotice(c) {
     cloudMode = c.mode;
 }
 on('state', updateStatus);
+function runStats(run) { try { return JSON.parse(run?.stats || '{}'); } catch { return {}; } }
+function statusClass(id, cls) {
+    const n = statusBar.querySelector(`.sb[data-id="${id}"]`);
+    if (n) { n.classList.toggle('ok', cls === 'ok'); n.classList.toggle('off', cls === 'off'); }
+}
 
 let lastRunId = null;
 let lastPass = null;
@@ -119,6 +143,7 @@ const tick = async () => {
     } catch (e) {
         setStatus('conn', '○ 연결 끊김 — start-desk.bat 실행', '업무 데스크 프로그램이 꺼져 있습니다');
         connItem.classList.add('bad');
+        statusBar.classList.add('bad');
     }
     pollLogs();
 };

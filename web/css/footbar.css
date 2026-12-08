@@ -1,0 +1,51 @@
+/* 화면 맨 아래 파란 상태 줄 (12-08 디자인 D1, docs/DESIGN-HANDOFF.md)
+   - VS Code 처럼 한 줄(26px): 왼쪽 쿨메신저 연결·수집 시각·안 읽은 쪽지, 오른쪽 AI 이름·버전. 새 버전이 있으면 흰 알약.
+   - 업무 데스크 프로그램 연결이 끊기면 줄 전체가 빨강.
+   - 왼쪽 메뉴·본문·양쪽 밀려나오는 칸·떠 있는 줄은 아래 끝을 줄 높이만큼 올림 (이 파일을 맨 뒤에 불러옴) */
+
+#statusbar {
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 45;
+    height: var(--status-h); display: flex; align-items: center; gap: 2px;
+    padding: 0 var(--sp-2); margin: 0;
+    background: var(--status); color: var(--status-ink); border: 0;
+    font-size: var(--t-sm); line-height: 1; white-space: nowrap; overflow: hidden;
+    transition: background-color var(--dur-modal) var(--ease-out);
+}
+#statusbar.bad { background: var(--danger); }
+#statusbar.bad .sb[data-id="cool"], #statusbar.bad .sb[data-id="collect"], #statusbar.bad .sb[data-id="unread"] { display: none; }   /* 끊긴 동안 옛 소식은 감춤 */
+#statusbar .sb {
+    display: inline-flex; align-items: center; height: 100%; padding: 0 var(--sp-2);
+    border: 0; border-radius: 0; background: none; color: inherit; font: inherit; white-space: nowrap;
+}
+#statusbar .sb:empty { display: none; }
+#statusbar button.sb { cursor: pointer; }
+#statusbar button.sb:hover { background: color-mix(in srgb, var(--status-ink) 16%, transparent); color: inherit; }
+#statusbar button.sb:focus-visible { outline: 2px solid var(--status-ink); outline-offset: -3px; }
+#statusbar .sb.off { opacity: .8; }
+#statusbar .sb[data-id="cool"]::before { content: '○'; margin-right: 5px; }
+#statusbar .sb[data-id="cool"].ok::before { content: '●'; color: var(--status-ok); }
+#statusbar .sb[data-id="conn"], #statusbar .sb[data-id="conn"].bad { color: inherit; font-weight: 700; }
+#statusbar .sb[data-id="update"], #statusbar button.sb[data-id="update"]:hover {
+    height: 20px; margin: 0 var(--sp-1); border-radius: var(--r-pill);
+    background: var(--status-ink); color: var(--accent); font-weight: 700;
+}
+#statusbar .sb-right { margin-left: auto; display: flex; align-items: center; height: 100%; }
+#statusbar .sb[data-id="version"] { opacity: .85; }
+/* 개발자용(.dev-only)은 개발자 모드에서만 — 줄이 좁으면 오른쪽부터 줄여 보임 */
+#statusbar .sb.dev-only { opacity: .85; }
+
+/* ---------- 다른 칸들의 아래 끝을 줄 위로 ---------- */
+#topbar { bottom: var(--status-h); }
+#app { height: calc(100% - var(--status-h)); }
+#mdock { bottom: var(--status-h); }
+#app.dock-float #dock { bottom: var(--status-h); }
+#toasts { bottom: calc(var(--status-h) + 14px); }
+#mnotify { bottom: calc(var(--status-h) + 14px); }
+#dw-strip { bottom: calc(var(--status-h) + 8px); }
+#drop-bar { bottom: calc(var(--status-h) + 62px); }
+
+/* 휴대폰처럼 아주 좁은 창: 아래는 메뉴 막대 자리라 상태 줄은 숨김 */
+@media (max-width: 760px) {
+    #statusbar { display: none; }
+    #app { height: calc(100% - 58px); }
+}

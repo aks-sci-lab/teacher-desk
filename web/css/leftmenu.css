@@ -114,13 +114,6 @@ body:has(#mdock.slid) #mnotify { left: calc(var(--lm-w) + var(--mdock-w) + 12px)
 
 /* ---------- 상태 · 설정 · 접기 ---------- */
 #topbar-right { flex: none; display: flex; flex-direction: column; gap: var(--sp-1); margin: 0; padding-top: var(--sp-2); border-top: 1px solid var(--line); }
-#statusbar { display: flex; flex-wrap: wrap; gap: 2px; height: auto; padding: 0; background: none; border: 0; color: var(--muted); font-size: var(--t-sm); overflow: visible; }
-#statusbar .sb { padding: 2px var(--sp-2); border-radius: var(--r-sm); white-space: nowrap; }
-#statusbar .sb:empty { display: none; }
-#statusbar .sb[data-id="conn"] { color: var(--ok); }
-#statusbar .sb[data-id="conn"].bad { color: var(--danger); font-weight: 700; white-space: normal; }
-#statusbar .sb[data-id="update"] { background: var(--accent); color: var(--accent-ink); font-weight: 700; white-space: normal; }
-#statusbar button.sb[data-id="update"]:hover { background: var(--accent); color: var(--accent-ink); }
 #activity-bottom { display: flex; flex-direction: column; }
 #lm-fold { flex: none; width: var(--btn-h-sm); height: var(--btn-h-sm); display: grid; place-items: center; color: var(--muted); border-radius: var(--r-sm); }
 #lm-fold:hover { background: var(--surface-2); color: var(--ink); }
@@ -139,16 +132,13 @@ html.lm-folded #topbar .act .lbl, html.lm-folded #lm-msg .dock-rail-lbl { displa
 html.lm-folded #topbar .act .badge, html.lm-folded #lm-msg .mdock-badge { position: absolute; top: 1px; right: 2px; margin: 0; min-width: 18px; line-height: 18px; }
 html.lm-folded .lm-sub:not(.lm-fly .lm-sub) { display: none; }
 html.lm-folded #mdock-marks { flex-direction: column; align-items: center; padding: 0 0 var(--sp-1); }
-html.lm-folded #statusbar { flex-direction: column; align-items: center; }
-html.lm-folded #statusbar .sb:not(.bad):not([data-id="update"]) { display: none; }
-html.lm-folded #statusbar .sb[data-id="conn"].bad, html.lm-folded #statusbar .sb[data-id="update"] { max-width: 100%; overflow: hidden; text-overflow: ellipsis; padding: 2px; }
 html.lm-folded #lm-head { justify-content: center; }
 
 /* 낮은 창(노트북 150% 640px): 줄 높이를 조금 줄여 메뉴가 굴리지 않고 다 보이게 */
 @media (max-height: 720px) {
     #topbar { gap: var(--sp-1); padding-top: var(--sp-2); }
     #topbar .act, #lm-msg .dock-rail-tab { min-height: var(--btn-h-sm); }
-    html.lm-folded #topbar .act, html.lm-folded #lm-msg .dock-rail-tab { min-height: 34px; }
+    html.lm-folded #topbar .act, html.lm-folded #lm-msg .dock-rail-tab { min-height: 32px; }   /* 12-08 아래 상태 줄 26px 만큼 아낌 */
     #find { height: var(--btn-h-sm); }
     .mdock-mark { width: 30px; height: 30px; }
     html.lm-folded #mdock-marks { gap: 2px; }
@@ -161,7 +151,6 @@ html.lm-folded #lm-head { justify-content: center; }
     #activity { position: static; height: auto; flex-direction: column; }
     #activity-top, #activity-bottom { display: flex; }
     #app { height: 100%; }
-    #statusbar { display: flex; }
 }
 
 /* 12-08 선생님 고른 디자인('섞은 안 3 + One UI', 막대 많이 연하게): 옅은 회청색 막대, 지금 메뉴는 파란 알약 */
