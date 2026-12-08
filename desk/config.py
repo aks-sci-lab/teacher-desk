@@ -96,6 +96,7 @@ DEFAULTS = {
     # 0.6.143 새로 설치하면 끔(선생님 "교사가 하는 설정 최소화·안전한 기본값"): 켜기 전엔 텔레그램으로 쿨메신저를 대신 누르지 않음.
     # 이미 config.json 에 저장된 값은 그대로(지금 쓰는 PC 는 바뀌지 않음). 메신저 화면의 [보내기]는 이 설정과 상관없이 누를 때만 보냄
     "telegram_cool_send": False,   # 텔레그램에서 쿨메신저 쪽지·답장 보내기 (0.6.5, [보내기]를 누른 것만, desk/coolsend.py)
+    "telegram_remind": True,   # 다가오는 일정·할 일을 텔레그램으로 알림 (시각 있는 일 30분 전, 날짜만 있는 일 그날 아침, 선생님 2026-12-08)
     "telegram_docwrite": True,   # 텔레그램에서 문서 작성(/문서): 관련 파일 이름·만든 문서를 선생님 채팅으로 (0.6.3, 달라고 할 때만)
     # 사용 기록 파일 (0.6.15): 동작만(기능 이름·걸린 시간·오류) data/logs 에 남김, 내용·학생 이름은 남기지 않음 (desk/applog.py)
     "usage_log": True,
@@ -152,7 +153,7 @@ SECRET_KEYS = {"gdrive_token", "gdrive_passphrase", "gdrive_client_secret", "gca
 EDITABLE_KEYS = {
     "school_name", "grade", "class_no", "teacher_name",
     "coolmessenger_name", "coolmessenger_path", "coolmessenger_folder", "edufine_folder", "folderdoc_folder", "fileorg_weekly", "cool_attach_sort", "edufine_sort", "fileorg_auto", "collect_times",
-    "pass_page_url", "telegram_token", "telegram_detail", "telegram_photos", "telegram_cool_photo_fetch", "telegram_cool_text", "telegram_cool_summary", "telegram_calllog", "telegram_mask_names", "telegram_docwrite", "telegram_cool_send", "layout", "neis_key", "neis_school",
+    "pass_page_url", "telegram_token", "telegram_detail", "telegram_photos", "telegram_cool_photo_fetch", "telegram_cool_text", "telegram_cool_summary", "telegram_calllog", "telegram_mask_names", "telegram_docwrite", "telegram_remind", "telegram_cool_send", "layout", "neis_key", "neis_school",
     "watch_enabled", "auto_update", "app_window", "ui_web", "ai_enabled", "ai_auto_item", "ai_auto_class_only", "ai_base", "ai_model", "ai_input_size",
     "ai_provider", "ai_openai_model", "ai_anthropic_model", "ai_gemini_model",
     "ai_claude_cli_model", "ai_gemini_cli_model", "ai_codex_cli_model", "ai_work_provider", "ai_chat_save",
@@ -162,7 +163,7 @@ EDITABLE_KEYS = {
     "cool_power", "cool_power_on", "cool_power_off", "cool_power_skip_off_days",
 }
 SETUP_WIZARD_STATES = ("", "later", "done", "notified")
-BOOL_KEYS = {"cool_power", "cool_power_skip_off_days", "fileorg_weekly", "cool_attach_sort", "edufine_sort", "fileorg_auto", "usage_log", "keep_awake", "gdrive_enabled", "gcal_import", "gcal_push", "gcal_mask", "telegram_photos", "telegram_cool_photo_fetch", "telegram_cool_text", "telegram_cool_summary", "telegram_calllog", "telegram_mask_names", "telegram_docwrite", "telegram_cool_send", "watch_enabled", "auto_update", "app_window", "ui_web", "ai_enabled", "ai_auto_item", "ai_auto_class_only", "ai_chat_save", "ai_local_guard", "ai_external_ok", "exam_ai_ok", "dev_mode"}
+BOOL_KEYS = {"cool_power", "cool_power_skip_off_days", "fileorg_weekly", "cool_attach_sort", "edufine_sort", "fileorg_auto", "usage_log", "keep_awake", "gdrive_enabled", "gcal_import", "gcal_push", "gcal_mask", "telegram_photos", "telegram_cool_photo_fetch", "telegram_cool_text", "telegram_cool_summary", "telegram_calllog", "telegram_mask_names", "telegram_docwrite", "telegram_remind", "telegram_cool_send", "watch_enabled", "auto_update", "app_window", "ui_web", "ai_enabled", "ai_auto_item", "ai_auto_class_only", "ai_chat_save", "ai_local_guard", "ai_external_ok", "exam_ai_ok", "dev_mode"}
 
 
 # 예전 기본값을 그대로 쓰던 설정은 새 기본값으로 (저장소를 옮기면서 주소가 바뀜)

@@ -35,6 +35,7 @@ HELP = (
     "PDF 2 — 2번 자료(쪽지면 첨부)를 이 PC 의 한글·엑셀로 PDF 로 바꿔 보냄 (자료 아래 [📄 PDF] 단추도 됨)\n"
     "\n📅 달력\n"
     "오늘 — 오늘 일정·오늘 마감·외출 인원 · 마감 — 7일 안의 마감\n"
+    "알림 — 다가오는 일 알림 (시각이 정해진 일정·마감·할 일은 30분 전, 날짜만 있는 일은 그날 아침 7:30 에 한 번) 보기·켜고 끄기\n"
     "일정 추가 (일정 등록·새 일정도 됨) — 달력에서 날짜를 누르고 내용을 보내면 등록 (등록 직후 취소 가능)\n"
     "\n▦ 시간표\n"
     "내 수업 · 내일 수업 · 금요일 시간표 — 내 수업 · 우리 반 시간표\n"
@@ -63,6 +64,7 @@ HELP = (
 COMMANDS = {
     "오늘": "today", "/today": "today",
     "마감": "deadlines", "/deadlines": "deadlines",
+    "알림": "remind", "/remind": "remind", "다가오는 일": "remind", "할 일 알림": "remind",
     "새로고침": "refresh", "/refresh": "refresh", "수집": "refresh",
     "요약": "summary", "/summary": "summary",
     "브리핑": "brief", "/brief": "brief",
@@ -123,6 +125,7 @@ BOT_MENU = [
     {"command": "menu", "description": "☰ 메뉴 단추"},
     {"command": "today", "description": "오늘 일정·마감"},
     {"command": "deadlines", "description": "7일 안의 마감"},
+    {"command": "remind", "description": "🔔 다가오는 일 알림 (보기·켜고 끄기)"},
     {"command": "addevent", "description": "일정 추가 (달력에서 날짜)"},
     {"command": "lessons", "description": "오늘 내 수업"},
     {"command": "tomorrow", "description": "내일 내 수업"},
@@ -164,7 +167,7 @@ KEY_TEXT = {"📋 브리핑": "브리핑", "🗓 주간": "주간", "📥 수신
 # 인라인 메뉴 단추 `mn:<이름>` → 같은 뜻의 글 명령 (여기 있는 이름만 받음)
 MENU_ACTIONS = {
     "brief": "브리핑", "week": "주간", "unread": "안 읽은 자료", "summary": "요약", "refresh": "새로고침",
-    "today": "오늘", "deadlines": "마감", "addevent": "일정 추가",
+    "today": "오늘", "deadlines": "마감", "addevent": "일정 추가", "remind": "알림",
     "lessons": "내 수업", "tomorrow": "내일 수업", "myclass": "우리 반 시간표",
     "early": "조퇴증", "out": "외출증", "absence": "결석계", "stats": "통계",
     "search": "자료 검색", "aisearch": "AI 검색", "ai": "AI 질문",
@@ -176,7 +179,7 @@ MAIN_MENU = [[("📋 브리핑", "brief"), ("🗓 주간", "week"), ("📥 수�
 SUBMENUS = {
     "inbox": ("📥 수신함", [[("🆕 안 읽은 자료", "unread"), ("📨 최근 받은 자료", "summary")],
                          [("💬 쿨메신저 쪽지", "cool"), ("✉ 쪽지 보내기", "memo")], [("🔄 지금 수집", "refresh")]]),
-    "calendar": ("📅 달력", [[("📅 오늘", "today"), ("⏰ 마감 7일", "deadlines")], [("➕ 일정 추가", "addevent")]]),
+    "calendar": ("📅 달력", [[("📅 오늘", "today"), ("⏰ 마감 7일", "deadlines")], [("➕ 일정 추가", "addevent"), ("🔔 다가오는 일 알림", "remind")]]),
     "timetable": ("▦ 시간표", [[("📚 오늘 내 수업", "lessons"), ("📚 내일 수업", "tomorrow")], [("🏫 우리 반 시간표", "myclass"), ("👥 같이 비는 시간", "free")]]),
     "attendance": ("☑ 출결", [[("🏃 조퇴증", "early"), ("🚶 외출증", "out")], [("📝 결석계", "absence"), ("📊 이번 달 통계", "stats")]]),
     "search": ("🔍 검색", [[("🔍 자료 검색 (AI 없이)", "search")], [("🧠 AI 검색 (이 PC 자료로 답)", "aisearch")]]),
@@ -186,7 +189,7 @@ SUBMENUS = {
 }
 GROUP_HINT = {
     "inbox": "낱말만 보내면 자료 검색 · '원문 2'·'파일 2'·'PDF 2' · 쿨메신저 쪽지는 '답장 2 내용'·'첨부 2'",
-    "calendar": "",
+    "calendar": "🔔 시각이 정해진 일은 30분 전, 날짜만 있는 일은 그날 아침에 저절로 알려 드립니다 ('알림' 으로 켜고 끄기)",
     "timetable": "학급은 '2-3 시간표'·'2-3 지금', 같이 비는 시간은 '빈 시간 이름'",
     "attendance": "글로도: 조퇴 7 13:30 · 외출 7 13:30 14:30",
     "search": "자료 검색은 제목·내용의 낱말로, AI 검색은 이 PC 의 AI 가 자료를 읽고 답합니다 ('AI 검색 질문' 으로 바로도)",
