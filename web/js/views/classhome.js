@@ -1,12 +1,13 @@
 // 🏫 학급 첫 화면 '우리 반 오늘' (2026-12-09 선생님이 고른 안: 자리 배치도 크게 + 오른쪽 좁은 칸)
 // - 자리마다 번호·이름(크게) · 역할 굵게 + 선생님 특징 메모 한 줄 · 오늘 출결 · 안 낸 제출물
-// - 자리를 누르면(또는 오른쪽 클릭) 그 학생 팝업: 특징 메모 고치기 · 증 쓰기 · 상담 기록
+// - 자리를 누르면(또는 오른쪽 클릭) 그 자리 옆 학생 팝업: 오늘 지각·결석 표시 · 증 쓰기 · 연락처 · 특징 메모 · 상담
 // - 자리를 끌어 다른 자리에 놓으면 서로 바뀜 (자리 바꾸기 화면과 같은 저장)
 // - 오른쪽: 오늘 챙길 것 · 오늘 당번·청소 · 제출물. 하위 메뉴 없이 위 단추로 자리·모둠·역할·투표·제출물·상담·이달 출석부
 // 특징 메모는 이 PC 에만(desk/classhome.py) — 검색·브리핑·AI·텔레그램으로 보내지 않음
 import { api } from '../api.js';
-import { el, clear, guarded, toast, modal, longDate } from '../ui.js';
-import { findTab, showView } from '../shell.js';
+import { el, clear, guarded, toast, longDate, askConfirm } from '../ui.js';
+import { findTab, showView, emit } from '../shell.js';
+import { openPopover, closePopover } from '../popover.js';
 import { store } from '../store.js';
 import { openForm } from './passes.js';
 import { openAbsenceForm } from './absence.js';
@@ -53,8 +54,8 @@ function seatNode(d, cells, i, nameOf, onSwap) {
     const node = el('button', {
         type: 'button', className: `ch-seat${st ? ' st-' + KIND_CLASS[st.kind] : ''}`, draggable: true,
         title: '누르면 이 학생 팝업 · 끌어서 다른 자리와 바꾸기',
-        onclick: () => openStudent(d, n, nameOf(n)),
-        oncontextmenu: e => { e.preventDefault(); openStudent(d, n, nameOf(n)); },
+        onclick: e => openStudent(d, n, nameOf(n), e.currentTarget),
+        oncontextmenu: e => { e.preventDefault(); openStudent(d, n, nameOf(n), e.currentTarget); },
         ondragstart: e => { e.dataTransfer.setData('text/plain', JSON.stringify({ seat: i })); e.dataTransfer.effectAllowed = 'move'; },
     },
     el('span.ch-name', el('i', n), nameOf(n)),
@@ -133,36 +134,73 @@ function sidePanels(d, nameOf, openSection) {
     return el('div.ch-side', todo, duty, tasks);
 }
 
-// 학생 팝업: 오늘 출결 · 역할 · 특징 메모 고치기 · 안 낸 제출물 · 증 쓰기 · 상담
-function openStudent(d, n, name) {
+// 학생 팝업 (흐름 검토 공통 규칙 7 '사람은 어디서나 같은 작은 창'): 그 자리 옆에 작게 뜨고 바깥·Esc 로 닫힘.
+// 오늘 출결([지각]·[결석] 바로 표시 + 되돌리기) · 증 쓰기 · 학부모 연락처 · 특징 메모 · 안 낸 제출물 · 상담
+const MARKS = [['late', '지각'], ['absent', '결석']];
+
+async function mark(d, n, name, kind, on) {
+    const change = { student_number: n, student_name: name, date: d.date, kind: on ? 'clear' : kind, ...(on ? { only: kind } : {}) };
+    try {
+        await api.post('/api/attendance/register', change);
+    } catch (e) {
+        if (e.status !== 409) throw e;
+        if (!(await askConfirm(`${e.message}\n계속할까요?`, { title: '확인해 주세요', ok: '계속' }))) return false;
+        await api.post('/api/attendance/register', { ...change, force: true });
+    }
+    emit('absences-changed');
+    emit('passes-changed');
+    return true;
+}
+
+function openStudent(d, n, name, anchor) {
     const st = d.status[n];
-    const input = el('input', { type: 'text', maxLength: 60, value: d.memo[n] || '', placeholder: '예: 방송부 · 앞자리 원함', 'aria-label': '특징 메모' });
-    const save = guarded(async () => {
+    const info = (store.students || []).find(x => x.number === n) || {};
+    const phones = [info.parent_phone, info.parent_phone2].filter(Boolean);
+    const input = el('input', { type: 'text', maxLength: 60, value: d.memo[n] || '', placeholder: '예: 방송부 · 앞자리 원함', 'aria-label': '간단한 특징' });
+    const saveMemo = guarded(async () => {
+        if ((d.memo[n] || '') === input.value.trim()) return;
         const r = await api.put('/api/class/memo', { number: n, text: input.value });
         if (r.text) d.memo[n] = r.text;
         else delete d.memo[n];
-        m.close();
+        toast('특징을 저장했어요 (이 PC 에만)');
         rerender();
-        toast('특징 메모를 저장했어요 (이 PC 에만)');
     });
-    input.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); save(); } });
-    const go = fn => () => { m.close(); fn(); };
-    const m = modal({
-        title: `${n} ${name}`,
-        body: el('div.ch-pop.modal-pad',
-            el('p', st ? el('span', { className: `pill st-${KIND_CLASS[st.kind]}` }, st.label) : el('span.muted', '오늘 출결 기록 없음'),
-                (d.roles[n] || []).length ? el('span.ch-pop-role', `역할: ${d.roles[n].join(', ')}`) : null),
-            el('label.field', el('span', '간단한 특징 (자리에 한 줄로 보여요)'), input,
-                el('span.hint', '이 PC 에만 저장하고 검색·AI·텔레그램으로 보내지 않아요.')),
-            (d.missing[n] || []).length ? el('p.small', el('b', '안 낸 제출물: '), d.missing[n].join(', ')) : null,
-            el('div.row',
-                el('button.btn.small', { type: 'button', onclick: go(() => openForm({ kind: 'early', student_number: n, student_name: name })) }, '조퇴증'),
-                el('button.btn.small', { type: 'button', onclick: go(() => openForm({ kind: 'out', student_number: n, student_name: name })) }, '외출증'),
-                el('button.btn.small', { type: 'button', onclick: go(() => openAbsenceForm({ student_number: n, student_name: name })) }, '결석계'),
-                el('button.btn.small', { type: 'button', onclick: go(() => d.openSection('counsel')) }, '상담 기록'))),
-        foot: [el('button.btn.primary', { type: 'button', onclick: save }, '메모 저장')],
+    input.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); saveMemo(); closePopover(); } });
+    input.addEventListener('change', saveMemo);
+    const go = fn => () => { closePopover(); fn(); };
+    const onKind = kind => (kind === 'absent' ? st?.kind === 'absent' : st?.kind === kind);
+    const markBtn = ([kind, label]) => el('button', {
+        type: 'button', className: `btn small${onKind(kind) ? ' on' : ''}`, 'aria-pressed': String(onKind(kind)),
+        title: onKind(kind) ? `${label} 표시 지우기` : `오늘 ${label}으로 표시 (이달 출석부에 바로 들어감)`,
+        onclick: guarded(async () => {
+            const on = onKind(kind);
+            closePopover();
+            if (!(await mark(d, n, name, kind, on))) return;
+            rerender();
+            toast(on ? `${n} ${name} ${label} 표시를 지웠어요` : `${n} ${name} 오늘 ${label}`, 'info', 8000, on ? {} : {
+                action: { label: '되돌리기', onClick: guarded(async () => { await mark(d, n, name, kind, true); rerender(); }) },
+            });
+        }),
+    }, label);
+    const prefill = { student_number: n, student_name: name };
+    openPopover(anchor, {
+        title: `${n} ${name}`, width: 340,
+        body: el('div.ch-pop',
+            el('div.ch-pop-row', el('span.ch-pop-k', '오늘'),
+                st ? el('span', { className: `pill st-${KIND_CLASS[st.kind]}` }, st.label) : el('span.muted', '출결 기록 없음'),
+                el('span.spacer'), MARKS.map(markBtn)),
+            el('div.ch-pop-row', el('span.ch-pop-k', '증'),
+                el('button.btn.small', { type: 'button', onclick: go(() => openForm({ kind: 'early', ...prefill })) }, '조퇴증'),
+                el('button.btn.small', { type: 'button', onclick: go(() => openForm({ kind: 'out', ...prefill })) }, '외출증'),
+                el('button.btn.small', { type: 'button', onclick: go(() => openAbsenceForm(prefill)) }, '결석계')),
+            el('div.ch-pop-row', el('span.ch-pop-k', '연락처'),
+                phones.length ? el('span', phones.join(' · ')) : el('span.muted', '없음 (이달 출석부 › 학생 명단에서 넣기)')),
+            (d.roles[n] || []).length ? el('div.ch-pop-row', el('span.ch-pop-k', '역할'), el('span', d.roles[n].join(', '))) : null,
+            (d.missing[n] || []).length ? el('div.ch-pop-row', el('span.ch-pop-k', '안 낸 것'), el('span', d.missing[n].join(', '))) : null,
+            el('label.ch-pop-memo', el('span.ch-pop-k', '특징'), input),
+            el('div.ch-pop-row.foot', el('span.muted', '특징은 이 PC 에만 · Enter 로 저장'), el('span.spacer'),
+                el('button.btn.small.soft', { type: 'button', onclick: go(() => d.openSection('counsel')) }, '상담 기록'))),
     });
-    setTimeout(() => input.focus(), 50);
 }
 
 export function renderClassHome(pane, openSection) {

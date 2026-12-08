@@ -630,6 +630,11 @@ window.addEventListener('keydown', e => {
     guarded(() => saveSeats(undo.pop(), { noUndo: true }))();
 });
 
+// 증·결석계·출석부가 바뀌면 '우리 반 오늘' 의 출결 칩도 다시 그림
+for (const name of ['passes-changed', 'absences-changed']) {
+    on(name, () => { if (section === 'home' && findTab('classroom')) setTimeout(() => findTab('classroom')?.rerender(), 0); });
+}
+
 // 학생 명단을 바꾸면 다시 불러옴
 on('students', () => {
     seatState = null;

@@ -83,6 +83,13 @@ class ClassHomeScreenTests(unittest.TestCase):
         for word in ("ai.", "telegram", ".log(", "urllib"):
             self.assertNotIn(word, py)
 
+    def test_student_popup_is_small_window_with_undo(self):
+        js = self.read("views/classhome.js")
+        self.assertIn("openPopover(anchor", js)          # 공통 규칙 7: 학생은 그 자리 옆 작은 창
+        self.assertIn("label: '되돌리기'", js)           # 공통 규칙 5: 바로 하고 되돌리기
+        self.assertIn("/api/attendance/register", js)
+        self.assertNotIn("modal(", js)
+
     def test_css_linked_and_calm(self):
         html = (ROOT / "web" / "index.html").read_text(encoding="utf-8")
         self.assertIn('href="css/classhome.css"', html)

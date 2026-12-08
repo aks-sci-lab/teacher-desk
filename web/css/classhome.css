@@ -60,9 +60,13 @@
 .ch-kv dt { color: var(--muted); font-size: var(--t-sm); }
 .ch-kv dd { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-.ch-pop { display: flex; flex-direction: column; gap: var(--sp-3); min-width: min(420px, 80vw); }
-.ch-pop p { margin: 0; display: flex; gap: var(--sp-2); align-items: center; flex-wrap: wrap; }
-.ch-pop-role { color: var(--muted); font-size: var(--t-sm); }
+.ch-pop { display: flex; flex-direction: column; gap: var(--sp-2); font-size: var(--t-md); }
+.ch-pop-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; min-height: var(--btn-h-sm); }
+.ch-pop-row.foot { font-size: var(--t-sm); border-top: 1px solid var(--line); padding-top: var(--sp-2); }
+.ch-pop-k { width: 52px; flex: none; color: var(--muted); font-size: var(--t-sm); }
+.ch-pop-memo { display: flex; align-items: center; gap: 6px; }
+.ch-pop-memo input { flex: 1; min-width: 0; }
+.ch-pop .btn.on { background: var(--accent-soft); color: var(--accent); }
 
 .cl-back { display: flex; align-items: center; gap: var(--sp-2); margin-bottom: var(--sp-2); }
 
