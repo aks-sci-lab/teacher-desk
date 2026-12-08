@@ -38,3 +38,10 @@
 .ais-rest p { margin: 4px 0 0; }
 .ais-tail { margin: 6px 0 0; color: var(--muted); font-size: var(--t-sm); }
 .ai-item-text:has(.ais, .rd, .md) { white-space: normal; }
+
+/* 원본 파일이 있는 자료: 글 대신 파일 칩 하나 (누르면 원본 모양, 12-08) */
+.rd-file { padding: 10px 12px; }
+.rd-filechip { display: flex; align-items: center; gap: 10px; width: 100%; justify-content: flex-start; padding: 12px 14px; font-size: var(--t-md); text-align: left; }
+.rd-fileicon { font-size: var(--t-lg); }
+.rd-filename { flex: 1; min-width: 0; font-weight: 700; overflow-wrap: anywhere; }
+.rd-fileopen { flex: none; color: var(--accent); font-weight: 700; }

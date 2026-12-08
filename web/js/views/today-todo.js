@@ -1,7 +1,7 @@
 // 📋 브리핑의 '할 일' 칸: 직접 쓰기 + 내 목록(끌어서 순서) · 7일 안 마감 · AI 가 찾은 할 일(같은 자료는 한 묶음), 그리고 다른 칸에서 끌어 오기
 // (0.6.132 날짜는 줄 오른쪽 작은 표시로 — 날짜 없는 줄에 빈 칸이 생기지 않게. AI·새 표시는 줄마다 대신 작은 제목·점으로)
 import { api } from '../api.js';
-import { el, guarded, toast, dayLabel, todayIso, askConfirm, whenLabel } from '../ui.js';
+import { el, guarded, toast, dayLabel, todayIso, whenLabel } from '../ui.js';
 import { findTab } from '../shell.js';
 import { openItem } from './inbox.js';
 import { openCalendar } from './calendar.js';
@@ -30,16 +30,20 @@ export const addTodo = guarded(async payload => {
 });
 
 // 일정·AI 줄을 끝냄으로: 일정은 달력에도 '끝냄', AI 줄은 요약에서 숨김 (숨긴 줄은 [요약 ⋯] 에서 되돌림)
+// 12-08 사용성 점검 ②: 폰처럼 묻지 않고 바로 한 뒤 알림의 [되돌리기] 로 그 자리에서 되살림
+const undoable = (msg, undo) => toast(msg, 'info', 6000, { action: { label: '되돌리기', onClick: guarded(async () => { await undo(); rerender(); }) } });
 export const finishEvent = guarded(async e => {
     await api.patch(`/api/events/${e.id}`, { done: true });
-    toast('끝냄으로 표시했습니다 (달력에서 되돌릴 수 있음)');
+    undoable('끝냄으로 표시했습니다', () => api.patch(`/api/events/${e.id}`, { done: false }));
     rerender();
 });
 export const hideAi = guarded(async (key, hide = true) => {
     await api.post('/api/ai/hidden', { key, hide });
-    if (hide) toast('요약에서 숨겼습니다 ([요약 ⋯] → 숨긴 줄 보기)');
+    if (hide) undoable('요약에서 숨겼습니다', () => api.post('/api/ai/hidden', { key, hide: false }));
     rerender();
 });
+// 지운 할 일·메모: 서버가 준 되돌리기 표(undo)로 같은 번호 그대로 되살림 (메모까지, desk/api/today.py)
+const undoDelete = (msg, r) => r?.undo && undoable(msg, () => api.post('/api/todos/undo', { undo: r.undo }));
 
 // 일정 이름: 규칙이 뽑은 짧은 일정 이름이 알맞으면 그것을, 너무 짧으면(예: '제출') 받은 자료 제목을
 export const evTitle = e => (e.text && e.text.replace(/\s/g, '').length >= 5 ? e.text : e.item_title || e.text);
@@ -109,9 +113,8 @@ function notesBox(t) {   // 할 일 메모: 쓴 시각 · 고치기 · 지우기
                 await api.patch(`/api/todo-notes/${n.id}`, { text: v.trim() });
                 rerender();
             }) }, '✎'),
-            el('button.ai-x', { title: '메모 지우기', onclick: guarded(async () => {
-                if (!(await askConfirm('이 메모를 지울까요?', { title: '메모 지우기', ok: '지우기', danger: true }))) return;
-                await api.del(`/api/todo-notes/${n.id}`);
+            el('button.ai-x', { title: '메모 지우기 (알림에서 되돌릴 수 있음)', onclick: guarded(async () => {
+                undoDelete('메모를 지웠습니다', await api.del(`/api/todo-notes/${n.id}`));
                 rerender();
             }) }, '✕')));
     }
@@ -121,7 +124,7 @@ function notesBox(t) {   // 할 일 메모: 쓴 시각 · 고치기 · 지우기
 
 // 할 일 칸 본문. r: arrange() 결과 (mine 내 목록 · soon 7일 안 마감 · checks 날짜 없는 AI 할 일과 묶음 · todos 끝낸 것까지)
 export function todoBox(r) {
-    const del = guarded(async t => { await api.del(`/api/todos/${t.id}`); rerender(); });
+    const del = guarded(async t => { undoDelete('할 일을 지웠습니다', await api.del(`/api/todos/${t.id}`)); rerender(); });
     const input = el('input', { type: 'text', placeholder: '+ 할 일 쓰기 (Enter)', title: '할 일을 쓰고 Enter · 다른 칸의 줄을 여기로 끌어 놓아도 돼요', onkeydown: guarded(async e => {
         if (e.key !== 'Enter' || !input.value.trim()) return;
         await api.post('/api/todos', { text: input.value.trim(), origin: 'manual' });
@@ -186,7 +189,9 @@ export function todoBox(r) {
         const fresh = g.rows.find(x => x.fresh)?.fresh;
         const hideAll = guarded(async () => {
             for (const x of g.rows) await api.post('/api/ai/hidden', { key: x.key, hide: true });
-            toast(`${g.rows.length}줄을 요약에서 숨겼습니다 ([요약 ⋯] → 숨긴 줄 보기)`);
+            undoable(`${g.rows.length}줄을 요약에서 숨겼습니다`, async () => {
+                for (const x of g.rows) await api.post('/api/ai/hidden', { key: x.key, hide: false });
+            });
             rerender();
         });
         const toggle = e => {

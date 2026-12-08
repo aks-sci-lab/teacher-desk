@@ -1694,6 +1694,13 @@ details.tt-periods > summary { cursor: pointer; } details.tt-periods[open] > sum
 .sr-file-row:hover .sr-row-acts, .sr-file-row:focus-within .sr-row-acts { display: inline-flex; }
 .sr-dir { margin-right: var(--sp-1); padding: 0; border: 0; background: none; font: inherit; color: var(--muted); cursor: pointer; }
 .sr-dir:hover { color: var(--accent); text-decoration: underline; }
+/* 찾기 맨 위 '할 수 있는 일' (12-08 사용성 점검 ①, search-actions.js): 결과 칸 폭 전체, 두 줄씩 나란히 */
+.sr-results > .sr-acts-group { grid-column: 1 / -1; }
+.sr-acts { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); column-gap: var(--sp-3); }
+.sr-act .sr-row-top { gap: var(--sp-2); }
+.sr-act-ico { flex: none; display: inline-flex; color: var(--accent); }
+.sr-act-ico svg { width: 18px; height: 18px; }
+.sr-act-sub { min-width: 0; color: var(--muted); font-size: var(--t-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @media (max-width: 960px) {
     .sr-results.sr-cols-2 { grid-template-columns: minmax(0, 1fr); }
     .sr-row-top .fl-dir { display: none; }
