@@ -1,8 +1,8 @@
 """쪽지 창 '🔗 관련 자료' (선생님 2026-12-07 "관련 문서나 파일이 나오게 하고 창 크기도 더 키울 수 있게").
 
 받은 쪽지의 제목·본문 낱말(예: '2027 편제표', '행성우주과학')로 업무 폴더 색인에서 관련 파일을 2~3개 고름.
-- 업무 비서 검색(foldersearch)·올릴 파일 추천(uploadsuggest)과 같은 기준: 올해 학년도 먼저, 학생 개인 자료 제외,
-  2년 넘은 '오래된 문서' 제외.
+- 업무 비서 검색(foldersearch)과 같은 거르기(선생님 12-08 "쪽지에서도 필터링 기능 켜기"): **올해 학년도 파일만**
+  (쪽지에 '2025학년도'·'작년'·내년 해가 적혀 있으면 그 해도, '모든 해'면 거르지 않음), 학생 개인 자료 제외, 2년 넘은 '오래된 문서' 제외.
 - 선생님 원칙 "파일은 필요하면 추천, 필요 없으면 추천하지 않음": 파일 **이름**에 쪽지의 뚜렷한 낱말이 들어 있고
   다른 곳(폴더·요약·본문)에서도 한 번 더 맞아야 고름. 맞는 파일이 없으면 빈 목록 → 화면은 줄을 보이지 않음.
 - 이 쪽지의 첨부(이미 쪽지 창에 보임)는 뺌. 파일을 새로 열지 않고 색인(folder_files)에 읽어 둔 글만, AI 안 씀.
@@ -77,6 +77,9 @@ def related(db, folder, title, body, attach_names=(), sender="", this_year=None,
     except Exception:   # 색인이 아직 없거나 읽다 실패해도 쪽지 창은 그대로
         found = []
     who = re.search(r"[가-힣]{2,4}", sender or "")
+    memo = f"{title} {_clean(body)}"
+    want = foldersearch.target_year(memo, this_year)   # 질문 학년도와 같은 규칙: 'N학년도'·'작년'·'모든 해'
+    allowed = None if foldersearch.ALL_YEARS.search(memo) else {this_year, *(y for y in years if y >= this_year - 1), *([want] if want else [])}
     sc = filefeedback.scores(db, terms, who.group(0) if who else "")
     gone = filefeedback.dismissed(db, item_id)
     seen = {f["path"] for f in found}
@@ -99,6 +102,8 @@ def related(db, folder, title, body, attach_names=(), sender="", this_year=None,
         year, _how = foldersearch.file_year(p, r["mtime"], r["body"], r["summary"])
         if foldersearch.is_old(p, year, this_year):
             continue
+        if allowed and year and year not in allowed:
+            continue   # 업무 비서처럼 올해 학년도만 (쪽지에 적힌 해·'작년'이면 그 해도) — 선생님 12-08 "쪽지에서도 필터링 기능 켜기"
         if foldersearch.is_personal(p, r["body"]):   # 학생 개인 자료(자기 평가서·상담·성적·명렬 …)는 쪽지 옆에 안 띄움
             continue
         stem = folderdoc.norm(path.stem)
