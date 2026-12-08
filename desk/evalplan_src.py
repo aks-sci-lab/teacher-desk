@@ -172,7 +172,7 @@ def _cells(lines):
             out.append(("pct", float(m.group(1)), cell))
             continue
         kind = _kind(cell) if len(cell) <= 30 and cell.replace(" ", "") not in headers and not PCT.search(cell) else ""
-        out.append(("name", kind, _clean_title(cell)) if kind else ("other", 0, cell))
+        out.append(("name", kind, _clean_title(cell), cell) if kind else ("other", 0, cell))
     return out
 
 
@@ -196,7 +196,7 @@ def _columns(cells):
     runs = [r for r in runs if len(r) == len(pcts)]
     if not runs:
         return []
-    rows = [{"kind": k, "title": t, "ratio": p, "when_text": ""} for (_, k, t), p in zip(runs[-1], pcts)]
+    rows = [{"kind": c[1], "title": c[2], "ratio": p, "when_text": ""} for c, p in zip(runs[-1], pcts)]
     # 비율 줄 다음의 시기 줄(4월·7월 1주…)이 칸 수가 같으면 함께
     whens, cur = [], []
     for c in cells[first_pct:]:
@@ -212,9 +212,19 @@ def _columns(cells):
     for r, wtext in zip(rows, whens):
         r["when_text"] = wtext
     if len(runs) > 1:   # 위 묶음(지필평가 1차·수행평가 A)이 종류를 더 잘 말함
-        for r, (_, k, _t) in zip(rows, runs[0]):
-            r["kind"] = k
+        for r, c in zip(rows, runs[0]):
+            r["kind"] = c[1]
     return rows if _ok(rows) else []
+
+
+def _row_kind(buf):
+    """한 행의 종류: '지필·수행'을 직접 말하는 칸을 먼저 믿음(앞 행의 방법 칸 '선택형·서술형' 이 섞여도 안 흔들리게)."""
+    for b in reversed(buf):
+        if "수행" in b[3]:
+            return "perf"
+        if any(w in b[3] for w in ("지필", "중간", "기말", "정기고사")):
+            return "written"
+    return buf[-1][1]
 
 
 def _rowwise(cells):
@@ -227,8 +237,7 @@ def _rowwise(cells):
             if 0 < c[1] < 100 and buf:
                 nxt = cells[i + 1][2] if i + 1 < len(cells) and cells[i + 1][0] == "other" else ""
                 w = WHEN.search(nxt) if len(nxt) <= 20 else None
-                kinds = [b[1] for b in buf]
-                rows.append({"kind": "written" if "written" in kinds else "perf", "title": buf[-1][2], "ratio": c[1],
+                rows.append({"kind": _row_kind(buf), "title": buf[-1][2], "ratio": c[1],
                              "when_text": re.sub(r"\s+", "", w.group(1)) if w else ""})
             buf = []
     return _first_100(rows) if rows else []

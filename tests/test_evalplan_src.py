@@ -46,7 +46,19 @@ def hwpx_table(table, title="2027학년도 1학기 통합과학1 평가 계획")
     return buf.getvalue()
 
 
+# 세로 표 + 방법 칸(앞 행의 '선택형·서술형' 이 다음 행 종류를 흔들면 안 됨)
+TALL_METHOD = [["구분", "영역", "반영 비율", "시기", "방법"], ["지필평가 1차", "중간고사", "30%", "4월", "선택형·서술형"],
+               ["지필평가 2차", "기말고사", "30%", "7월", "선택형·서술형"], ["수행평가 A", "탐구 보고서", "20%", "5월", "보고서"],
+               ["수행평가 B", "실험 발표", "20%", "6월", "발표"]]
+
+
 class RuleTests(unittest.TestCase):
+    def test_tall_table_with_method_column(self):
+        from desk import sidechat
+        rows = evalplan_src.rule_rows(sidechat.extract_attachment("작년.hwpx", hwpx_table(TALL_METHOD))["text"])
+        self.assertEqual([(r["kind"], r["title"], r["when_text"]) for r in rows], [
+            ("written", "중간고사", "4월"), ("written", "기말고사", "7월"), ("perf", "탐구 보고서", "5월"), ("perf", "실험 발표", "6월")])
+
     def test_hwpx_tables_both_ways(self):
         from desk import sidechat
         for table, when in ((WIDE, "4월"), (TALL, "4월4주")):

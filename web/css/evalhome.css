@@ -174,6 +174,10 @@ span.eh-sub, div.eh-sub { color: var(--muted); }
 .eps-ratio { text-align: right; font-variant-numeric: tabular-nums; }
 .eps-when, .eps-kind { color: var(--muted); font-size: var(--t-sm); }
 .eps-sum { align-self: flex-end; }
+.eps-line > .grow { flex: 1 1 0; }
+.modal.small .eps { min-width: 0; }
+.eps-choice { display: flex; flex-direction: column; gap: var(--sp-2); }
+.eps-choice .btn { justify-content: flex-start; white-space: normal; text-align: left; }
 
 /* 노트북 150%(약 1280px 폭)에서 가로 스크롤 없이 */
 @media (max-width: 1400px) {

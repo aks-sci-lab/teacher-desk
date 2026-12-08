@@ -158,7 +158,7 @@ export function planSheet(data, { reload }) {
     el('span.ep-c-owner', a.owner === 'me' ? el('b.ep-mine-txt', '내가 다') : a.owner === 'split' ? [el('b.ep-mine-txt', `나 ${[a.my_classes, a.my_items].filter(Boolean).join(' · ') || '(내 몫 비어 있음)'}`), ` · ${a.teacher || '공동 교사'}`] : `${a.teacher || '공동 교사'} 담당`));
 
     const mine = areas.filter(a => a.owner !== 'other').length;
-    const ctx = { plan, areas, reload };
+    const ctx = { subject, plan, areas, reload };
     return el('div.eh-scroll',
         dropZone(el('section.eh-card.ep-sheet',
             el('div.eh-row.ep-head',

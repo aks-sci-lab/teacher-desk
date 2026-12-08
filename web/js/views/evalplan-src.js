@@ -7,6 +7,7 @@
 import { api } from '../api.js';
 import { el, toast, guarded, modal, askConfirm, emptyState } from '../ui.js';
 import { openUploadPick } from '../uploadpick.js';
+import { fillForm } from './evalplan-form.js';
 
 const KIND = { written: '지필', perf: '수행' };
 const ACCEPT = '.hwp,.hwpx,.docx,.pdf,.txt,.md';
@@ -140,20 +141,24 @@ function preview(ctx, rows, { how, note = '' }) {
     }
 }
 
-// 계획서 카드 머리 아래 한 줄: 넣은 파일 이름·[열기]·[다시 읽기]·[떼기] 또는 넣기 안내
+// 계획서 카드 머리 아래 한 줄: 넣은 파일 이름·[열기]·[다시 읽기]·[떼기] 또는 넣기 안내 + [🪄 학교 양식 채우기](표 → 한글, evalplan-form.js)
 export function srcLine(ctx) {
     const { plan } = ctx;
+    const fillBtn = ctx.areas.length ? el('button.btn.small.primary', { type: 'button', onclick: e => fillForm(e, ctx),
+        title: '이 표의 영역·비율·시기·방법으로 학교 한글 양식을 채워 결재용 문서를 만들어요(원본은 그대로, 올해 이름의 사본)' }, '🪄 학교 양식 채우기') : null;
     if (!plan.src_name) {
         return el('div.eps-line.eps-none',
             el('span', '📄 작년 평가계획서나 학교 양식을 이 카드에 끌어 놓으면 영역·비율을 읽어 표를 채워 드려요.'),
-            el(ctx.areas.length ? 'button.btn.small' : 'button.btn.small.primary', { type: 'button', onclick: e => pickSrc(e, ctx) }, '📄 작년 계획서·양식 넣기'));
+            el(ctx.areas.length ? 'button.btn.small' : 'button.btn.small.primary', { type: 'button', onclick: e => pickSrc(e, ctx) }, '📄 작년 계획서·양식 넣기'),
+            fillBtn);
     }
     return el('div.eps-line',
         el('span.eps-file', { title: plan.src_name }, `📄 ${plan.src_name}`),
         el('button.btn.small', { type: 'button', onclick: guarded(() => openSrc(plan)), title: '오른쪽 떠 있는 문서 창으로 열어요' }, '열기'),
         el('button.btn.small', { type: 'button', onclick: () => rereadSrc(ctx), title: '이 파일에서 영역 줄을 다시 읽어 미리 보기' }, '다시 읽기'),
         el('button.btn.small', { type: 'button', onclick: e => pickSrc(e, ctx) }, '다른 파일'),
-        el('button.btn.small.ghost', { type: 'button', onclick: () => dropSrc(ctx) }, '떼기'));
+        el('button.btn.small.ghost', { type: 'button', onclick: () => dropSrc(ctx) }, '떼기'),
+        el('span.grow'), fillBtn);
 }
 
 // 카드에 파일 끌어 놓기

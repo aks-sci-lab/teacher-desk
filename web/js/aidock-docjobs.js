@@ -1,12 +1,13 @@
 // AI 채팅창이 한글 편집기에 하는 큰 일 두 가지 (aidock.js 에서 나눔, 600줄 넘지 않게).
 // - 🪄 빈칸 모두 채우기 (선생님 12-08 "문서가 있어도 전체 내용을 파악한 다음 빈칸을 적절히 채우는 것"): 문서 전체 → 미리보기 카드.
 //   쪽지 첨부 양식이면(memoctx.js) 그 쪽지 내용으로 채움 (선생님 12-08 "메신저에서 메신저 내용으로 이 기능").
+// - 📋 표 내용으로 양식 채우기 (평가계획서 표 → 학교 양식, evalplan-form.js): 이미 글이 든 칸(작년 값)도 바꿔 씀.
 // - 📝 자료로 새 문서 쓰기 (docmake.js): 새 빈 문서가 열려 채팅창이 알 때까지 기다렸다가 AI 글을 바로 넣음.
 // d: aidock.js 의 jobDeps { helper(), bubble, busy(), setBusy(v), scroll(), status(msg), saveTurn, takeQuestion(), chatExtra() }
 import { api } from './api.js';
 import { el } from './ui.js';
 import { setAnswer } from './aidock-md.js';
-import { fillBlanks, writeInto } from './aidock-docput.js';
+import { fillBlanks, writeInto, docPutButton } from './aidock-docput.js';
 import { sourceText } from './memoctx.js';
 
 export async function fillJob(d) {
@@ -61,4 +62,31 @@ export async function writeDocJob(d, { tabId, name, src, task }) {
         d.setBusy(false);
         d.scroll();
     }
+}
+
+// 문서가 열려 채팅창이 그 문서를 알 때까지 기다림 (글이 있는 문서)
+async function waitDoc(d, tabId) {
+    for (let i = 0; i < 150; i++) {
+        const cur = d.helper();
+        if (cur?.tabId === tabId && cur.cells && !cur.isEmpty?.()) return cur;
+        await new Promise(r => setTimeout(r, 200));
+    }
+    return null;
+}
+
+// 📋 표 내용으로 양식 채우기: src.body(표 글)를 '앞서 한 답' 으로 [여러 칸에 나눠 넣기]를 바로 눌러 미리보기 카드.
+// 빈칸뿐 아니라 작년 값이 든 칸도 올해 값으로 바꿀 곳을 고름. 넣기는 선생님이 카드에서 보고 누름.
+export async function putTableJob(d, { tabId, src, task }) {
+    const h = await waitDoc(d, tabId);
+    if (!h) { d.status('양식을 여는 데 오래 걸려요. 문서가 열리면 다시 눌러 주세요.'); return; }
+    if (d.busy()) { d.status('앞의 AI 답을 기다리는 중이에요. 끝나면 다시 눌러 주세요.'); return; }
+    const label = `📋 ${src.kind}로 양식 채우기: ${src.title}`;
+    d.bubble('me', label, `📝 ${h.docName} · ${src.kind}를 함께 보냄`);
+    const pending = d.bubble('ai', '표 내용을 양식의 알맞은 칸에 나눠 넣을 곳을 고르는 중이에요…');
+    const box = docPutButton({ helper: h, question: task, answer: src.body, scroll: d.scroll });
+    if (!box) { pending.body.textContent = '이 문서에는 칸에 넣을 수 없어요.'; return; }
+    pending.node.append(box);
+    d.saveTurn(label, src.body, { screen: true, kind: 'act' });
+    box.querySelector('button')?.click();
+    d.scroll();
 }
