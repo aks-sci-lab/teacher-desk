@@ -319,7 +319,11 @@ class BacklogAndWatchdogTests(unittest.TestCase):
         texts = "\n".join(m["text"] for m in self.fake.sent)
         self.assertIn("업무 데스크 상태", texts)                    # '상태' 는 답함
         self.assertNotIn("사유를 고르면", texts)                    # 1시간 전 '조퇴' 는 시작하지 않음
-        self.assertIn("2개는 실행하지 않았습니다", texts)
+        # 텔레그램 개편 T1: 글 명령에는 글 대신 😴 반응만, 반응을 달 수 없는 단추만 글로 알림
+        self.assertEqual([(r["message_id"], r["reaction"][0]["emoji"]) for r in self.fake.reactions], [(1, "😴")])
+        self.assertIn("1개는 실행하지 않았습니다", texts)
+        skipped = next(m for m in self.fake.sent if "실행하지 않았습니다" in m["text"])
+        self.assertTrue(skipped.get("disable_notification"))      # 내가 보낸 것의 결과라 소리 없이
         self.assertEqual(self.fake.edited, [])                    # 오래된 단추도 처리하지 않음 (낡은 글 편집 없음)
         self.assertEqual(len(self.env.db.get_meta("telegram_pending") or {}), 0)
 

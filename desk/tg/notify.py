@@ -4,6 +4,7 @@ Bot 이 이 클래스를 물려받아 씁니다 (desk/telegram.py).
 """
 
 from .common import *  # noqa: F401,F403  명령 낱말·한도·도우미 함수
+from .alert import RED, QUIET, BUNDLE, memo_level   # 알리기 한 곳·소리 규칙 (텔레그램 개편 T1)
 
 UPDATE_NOTE_LOCK = threading.Lock()   # 새 버전 알림을 두 곳에서 동시에 보내지 않게
 
@@ -124,12 +125,12 @@ class NotifyMixin:
                     caption = f"📷 {cut(self.mask(r['title']), 50)}" + (f" ({i}/{len(srcs)})" if len(srcs) > 1 else "")
                     if ext and len(data) <= 10 * 1024 * 1024:
                         try:
-                            self.send_file(self.chat_id, f"photo{ext}", data, caption=caption, photo=True)
+                            self.alert_file("쪽지 사진", f"photo{ext}", data, caption=caption, photo=True)
                         except (urllib.error.HTTPError, RuntimeError):   # 텔레그램이 사진으로 못 받는 그림(너무 길쭉함 등)은 파일로 다시
-                            self.send_file(self.chat_id, f"photo{ext}", data, caption=caption)
+                            self.alert_file("쪽지 사진", f"photo{ext}", data, caption=caption)
                     else:   # gif·bmp·10MB 넘는 그림은 파일로
                         ext = ext or {"image/gif": ".gif", "image/bmp": ".bmp"}.get(ctype, ".bin")
-                        self.send_file(self.chat_id, f"photo{ext}", data, caption=caption)
+                        self.alert_file("쪽지 사진", f"photo{ext}", data, caption=caption)
                     sent += 1
                 except (urllib.error.URLError, OSError, RuntimeError):
                     failed += 1
@@ -139,7 +140,7 @@ class NotifyMixin:
         if failed:
             notes.append(f"사진 {failed}장은 읽지 못해 보내지 못했습니다")
         if notes:
-            self.send("📷 " + ", ".join(notes) + ". 업무 데스크 수신함에서 보세요.")
+            self.alert(QUIET, "사진 안내", "📷 " + ", ".join(notes) + ". 업무 데스크 수신함에서 보세요.")
         return sent
 
     def cool_photo_targets(self, stats):
@@ -176,7 +177,7 @@ class NotifyMixin:
             except Exception as e:   # 하나가 실패해도 다음 쪽지는
                 self.note_error(e, "쪽지 그림 첨부")
         if len(ids) > COOL_PHOTO_LIMIT:
-            self.send(f"📷 그림이 붙은 쪽지 {len(ids) - COOL_PHOTO_LIMIT}건은 한 번에 {COOL_PHOTO_LIMIT}건까지라 받지 않았습니다. "
+            self.alert(QUIET, "그림 첨부 안내", f"📷 그림이 붙은 쪽지 {len(ids) - COOL_PHOTO_LIMIT}건은 한 번에 {COOL_PHOTO_LIMIT}건까지라 받지 않았습니다. "
                       "'쪽지' 목록에서 '첨부 n' 으로 받을 수 있습니다.")
         return sent
 
@@ -202,10 +203,10 @@ class NotifyMixin:
                 if waiting and attempt < COOL_PHOTO_TRIES - 1 and not self.stop_event.wait(0.1 if self.sync else 15):
                     continue
                 if isinstance(e, coolsend.Active):
-                    self.send(f"📷 {label}에 그림 첨부가 있습니다. 선생님이 PC 를 쓰고 있어 저절로 받지 않았습니다. "
+                    self.alert(QUIET, "그림 첨부 안내", f"📷 {label}에 그림 첨부가 있습니다. 선생님이 PC 를 쓰고 있어 저절로 받지 않았습니다. "
                               f"아래 단추로 받을 수 있습니다 ({COOL_READ_NOTE.rstrip('.')}).", buttons=retry)
                 else:
-                    self.send(f"📷 {label}의 그림 첨부를 받지 못했습니다: {e}", buttons=retry)
+                    self.alert(QUIET, "그림 첨부 안내", f"📷 {label}의 그림 첨부를 받지 못했습니다: {e}", buttons=retry)
                 return 0
         if files is None:
             return 0
@@ -223,11 +224,11 @@ class NotifyMixin:
             try:
                 if ext in (".jpg", ".jpeg", ".png", ".webp") and len(data) <= 10 * 1024 * 1024:
                     try:
-                        self.send_file(self.chat_id, p.name, data, caption=caption, photo=True)
+                        self.alert_file("그림 첨부", p.name, data, caption=caption, photo=True)
                     except (urllib.error.HTTPError, RuntimeError):   # 사진으로 못 받는 그림은 파일로
-                        self.send_file(self.chat_id, p.name, data, caption=caption)
+                        self.alert_file("그림 첨부", p.name, data, caption=caption)
                 elif len(data) <= FILE_LIMIT:
-                    self.send_file(self.chat_id, p.name, data, caption=caption)
+                    self.alert_file("그림 첨부", p.name, data, caption=caption)
                 else:
                     continue
                 sent += 1
@@ -241,7 +242,7 @@ class NotifyMixin:
         elif others:
             notes.append(f"다른 첨부 {others}개도 받았습니다")
         if notes or where:
-            self.send(f"📷 {label}: " + (", ".join(notes) + "." if notes else "그림을 보냈습니다.") + where, buttons=[[{"text": "📄 첨부 PDF 로 보기", "callback_data": f"pdf:{item_id}"},
+            self.alert(QUIET, "그림 첨부 안내", f"📷 {label}: " + (", ".join(notes) + "." if notes else "그림을 보냈습니다.") + where, buttons=[[{"text": "📄 첨부 PDF 로 보기", "callback_data": f"pdf:{item_id}"},
                                 {"text": "📎 첨부 받기", "callback_data": f"ca:{item_id}"}]] if others else None)
         return sent
 
@@ -262,12 +263,16 @@ class NotifyMixin:
                 continue
             head = self.cool_text_head(r["title"], body)
             buttons = self.cool_reply_buttons({"id": r["id"], "source": "cool", "body": r["body"]})
+            level, why = memo_level(self.db, r["id"])
             for k in range(0, len(body), 3500):
-                chunk = body[k:k + 3500]
-                self.send((head + "\n\n" if k == 0 else "") + chunk, buttons=buttons if k + 3500 >= len(body) else None)
+                text = (head + "\n\n" if k == 0 else "") + body[k:k + 3500]
+                if k + 3500 >= len(body):   # 소리·단추는 마지막 조각에만
+                    self.alert(level, "쪽지 원문", text, buttons=buttons, item_id=r["id"], why=why)
+                else:
+                    self.send(text, silent=True)
             sent += 1
         if len(rows) > 5:
-            self.send(f"📨 쪽지 {len(rows) - 5}건의 원문은 업무 데스크 수신함에서 보세요.")
+            self.alert(QUIET, "쪽지 안내", f"📨 쪽지 {len(rows) - 5}건의 원문은 업무 데스크 수신함에서 보세요.")
         return sent
 
     def cool_text_head(self, title, body):
@@ -340,7 +345,7 @@ class NotifyMixin:
         for iid in waiting:   # 너무 늦음: 요약은 뒤에서 마저 만들어 수신함에 남음
             sent += self._send_cool_summary(iid, "요약이 늦어 기다리지 않았습니다 (PC 의 AI 가 바쁨)", late=True)
         if more > 0:
-            self.send(f"🤖 쪽지 {more}건은 한 번에 {COOL_SUMMARY_LIMIT}건까지라 요약해 보내지 않았습니다. 업무 데스크 수신함에서 보세요.")
+            self.alert(QUIET, "쪽지 안내", f"🤖 쪽지 {more}건은 한 번에 {COOL_SUMMARY_LIMIT}건까지라 요약해 보내지 않았습니다. 업무 데스크 수신함에서 보세요.")
         return sent
 
     @staticmethod
@@ -380,8 +385,9 @@ class NotifyMixin:
         text, sender = self.memo_text(it["body"])
         n = self.ref_number(item_id)
         head = f"📨 쿨메신저 쪽지{' ' + str(n) + '번' if isinstance(n, int) else ''}" + (f" · 👤 {sender}" if sender else "")
-        self.send(f"{head}\n{text}", buttons=self.cool_buttons(item_id, it["body"], original=False,
-                                                              files=bool(coolmsg.files_in_text(it["body"]))))
+        level, why = memo_level(self.db, item_id)
+        self.alert(level, "짧은 쪽지", f"{head}\n{text}", item_id=item_id, why=why,
+                   buttons=self.cool_buttons(item_id, it["body"], original=False, files=bool(coolmsg.files_in_text(it["body"]))))
         return 1
 
     def _send_cool_summary(self, item_id, error=None, late=False):
@@ -400,13 +406,15 @@ class NotifyMixin:
         original = f"\n\n📨 원문\n{body}" if with_text else ""   # 원문은 가리지 않고 그대로 (원문 규칙), 긴 글은 send 가 나눔
         n = self.ref_number(item_id)
         head = f"🤖 쿨메신저 쪽지{' ' + str(n) + '번' if isinstance(n, int) else ''} · {cut(self.mask(it['title']), 40)}"
+        level, why = memo_level(self.db, item_id, ai_text="" if failed else it["ai_summary"])   # 낱말 규칙 먼저, AI 는 올리기만
         if failed:
             reason = error or "요약을 만들지 못했습니다"
-            self.send(f"{head}\n⚠ AI 요약 없음: {self.mask_always(reason)[:120]}"
-                      + (original or "\n원문은 아래 단추로 받을 수 있습니다."), buttons=buttons)
+            self.alert(level, "쪽지 요약", f"{head}\n⚠ AI 요약 없음: {self.mask_always(reason)[:120]}"
+                       + (original or "\n원문은 아래 단추로 받을 수 있습니다."), buttons=buttons, item_id=item_id, why=why)
             return 0
         if not fields:   # 모델이 다섯 칸 형식을 따르지 않음: 받은 요약을 그대로
-            self.send(f"{head}\n{self.mask(it['ai_summary']).strip()[:900]}{original}", buttons=buttons)
+            self.alert(level, "쪽지 요약", f"{head}\n{self.mask(it['ai_summary']).strip()[:900]}{original}",
+                       buttons=buttons, item_id=item_id, why=why)
             return 1
         # 다섯 칸이 읽히면 머리줄에 제목(=쪽지 첫 줄)을 다시 쓰지 않음: 업무 내용과 겹침 (0.6.16)
         lines = [f"🤖 쿨메신저 쪽지{' ' + str(n) + '번' if isinstance(n, int) else ''}"]
@@ -415,7 +423,7 @@ class NotifyMixin:
             if key == "urgent":
                 label = "🚨 긴급 여부" if value == "긴급" else "✅ 긴급 여부"
             lines.append(f"{label}: {cut(self.mask(value), 200)}")
-        self.send("\n".join(lines) + original, buttons=buttons)
+        self.alert(level, "쪽지 요약", "\n".join(lines) + original, buttons=buttons, item_id=item_id, why=why)
         return 1
 
     def notify_collect(self, stats, reason):
@@ -437,7 +445,8 @@ class NotifyMixin:
                 ids = self.db.get_meta("telegram_refs", []) if stats.get("new_ids") else []
                 shown = [i for i in ids if i not in skip]   # 요약 글에 단추가 따로 붙음
                 buttons = self.item_buttons(shown, ids) if self.config["telegram_detail"] != "counts" else None
-                self.send(msg, buttons=buttons)
+                level, red_id, why = self.list_level(shown)
+                self.alert(level, "새 자료 목록", msg, buttons=buttons, item_id=red_id, why=why)
         try:
             self.send_cool_summaries(stats)   # 알림 뒤에 뒤에서 (요약이 늦어도 알림은 먼저)
         except Exception as e:
@@ -446,6 +455,16 @@ class NotifyMixin:
             self.send_cool_attached_photos(stats)   # 그림 파일이 붙은 쪽지: 쿨메신저로 받아 그림만 (0.6.17, 뒤에서)
         except Exception as e:
             self.note_error(e, "쪽지 그림 첨부")
+
+    def list_level(self, ids):
+        """새 자료 목록 알림의 (단계, 🔴 쪽지 id, 까닭): 목록에만 나오는(따로 원문 글이 가지 않는) 쪽지 중 급한 것이 있으면 🔴.
+        없으면 📦 (모아 보내기 전까지는 소리 없이 바로)."""
+        if not self.config["telegram_cool_text"]:
+            for i in ids:
+                level, why = memo_level(self.db, i)
+                if level == RED:
+                    return RED, i, why
+        return BUNDLE, None, None
 
     def _refresh_text(self):
         stats = self.collector.run("telegram")
@@ -521,8 +540,8 @@ class NotifyMixin:
             return False
         self.db.set_meta("telegram_update_pending", None)
         if VERSION == target:
-            return self.send(f"✅ 업무 데스크가 {VERSION} 으로 업데이트되어 다시 켜졌습니다.")
-        return self.send(f"⚠ 업데이트가 끝나지 않은 것 같습니다 (목표 {target}, 지금 {VERSION}). PC 의 업데이트 창을 확인하세요.")
+            return self.alert(QUIET, "업데이트 끝남", f"✅ 업무 데스크가 {VERSION} 으로 업데이트되어 다시 켜졌습니다.")
+        return self.alert(RED, "업데이트 실패", f"⚠ 업데이트가 끝나지 않은 것 같습니다 (목표 {target}, 지금 {VERSION}). PC 의 업데이트 창을 확인하세요.")
 
     def announce_menu(self):
         """메뉴(아래 단추 판·'/' 목록·☰ 메뉴)가 바뀐 버전으로 처음 켜지면 한 번 알리고 아래 단추 판을 새것으로 바꿈 (0.6.10).
@@ -530,7 +549,7 @@ class NotifyMixin:
         if not self.chat_id or self.db.get_meta("telegram_menu_sig") == MENU_SIG:
             return False
         try:
-            sent = self.send(f"🆕 텔레그램 메뉴를 업무 데스크 {VERSION} 기능에 맞게 새로 고쳤습니다 "
+            sent = self.alert(QUIET, "메뉴 바뀜", f"🆕 텔레그램 메뉴를 업무 데스크 {VERSION} 기능에 맞게 새로 고쳤습니다 "
                              "(아래 단추 판 · '/' 명령 목록 · ☰ 메뉴).\n전체 안내는 '도움말' 을 보내세요.", keyboard=True)
         except Exception as e:   # 알림 실패가 명령 받기를 막지 않음 (다음에 켤 때 다시)
             self.note_error(e, "메뉴 알림")
@@ -547,7 +566,7 @@ class NotifyMixin:
         with UPDATE_NOTE_LOCK:
             if not version or not self.chat_id or self.db.get_meta("telegram_update_notified") == version:
                 return False
-            sent = self.send(f"⬆ 업무 데스크 새 버전 {version} 이 나왔습니다 (지금 {VERSION}).\n"
+            sent = self.alert(BUNDLE, "새 버전", f"⬆ 업무 데스크 새 버전 {version} 이 나왔습니다 (지금 {VERSION}).\n"
                              "직접 누르기 전에는 바뀌지 않습니다. 업무 데스크 PC 가 켜져 있을 때만 단추가 응답합니다.",
                              buttons=self.update_buttons(version))
             if sent:

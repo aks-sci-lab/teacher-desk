@@ -10,6 +10,7 @@ class FakeTelegram:
         self.updates, self.sent, self.calls, self.docs, self.edited = [], [], [], [], []
         self.files, self.deleted, self.fail_delete = {}, [], False   # 받은 파일 시험 (0.5.84)
         self.fail_photo = False   # 사진을 거절하는 텔레그램 (0.6.2)
+        self.reactions = []       # 메시지에 단 반응 (텔레그램 개편 T1: 꺼져 있던 동안 온 명령에 😴)
         self.next_id = 1
         self.connections = 0       # 새로 연 연결 수 (연결 다시 쓰기 시험)
         self.connect_delay = 0.0   # 새 연결마다 기다리는 초 (실제 TLS 연결 비용 흉내)
@@ -61,6 +62,8 @@ class FakeTelegram:
                     return self.reply({"message_id": len(fake.sent)})
                 if method == "editMessageText":
                     fake.edited.append(body)
+                if method == "setMessageReaction":
+                    fake.reactions.append(body)
                 if method == "getFile":
                     return self.reply({"file_id": body["file_id"], "file_path": f"documents/{body['file_id']}"})
                 if method == "deleteMessage":

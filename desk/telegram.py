@@ -18,6 +18,7 @@ from .tg.cool import CoolMixin
 from .tg.notify import NotifyMixin
 from .tg.remind import RemindMixin
 from .tg.net import NetMixin
+from .tg.alert import AlertMixin
 
 
 def retry_after_seconds(err, default=15, low=1, high=120):
@@ -30,7 +31,7 @@ def retry_after_seconds(err, default=15, low=1, high=120):
     return max(low, min(high, sec))
 
 
-class Bot(NetMixin, MenuMixin, DialogMixin, TimetableMixin, DocsMixin, CoolMixin, NotifyMixin, RemindMixin):
+class Bot(NetMixin, AlertMixin, MenuMixin, DialogMixin, TimetableMixin, DocsMixin, CoolMixin, NotifyMixin, RemindMixin):
     def __init__(self, db, config, collector=None):
         self.db, self.config, self.collector = db, config, collector
         self.stop_event = threading.Event()
@@ -43,6 +44,7 @@ class Bot(NetMixin, MenuMixin, DialogMixin, TimetableMixin, DocsMixin, CoolMixin
         self.polled_at = None      # 직전에 텔레그램에서 새 글을 받아 온 때 (epoch 초) — 오래 끊겼다 돌아왔는지 알아봄
         self.monitor = None
         self.reminder = None    # 다가오는 일 알림 스레드 (desk/tg/remind.py)
+        self.alerter = None     # '아직 안 보셨어요' 다시 알림 스레드 (desk/tg/alert.py, 텔레그램 개편 T1)
         self.asking = None      # 지금 답을 만드는 질문 (한 번에 하나)
         self.read_image = None  # desk.py 가 연결: 쿨메신저 사진 주소 → (바이트, 종류) 또는 None
         self.fileorg = None     # desk.py 가 연결: 화면과 같은 fileorg.Organizer (0.6.32 파일 정리)
@@ -64,47 +66,7 @@ class Bot(NetMixin, MenuMixin, DialogMixin, TimetableMixin, DocsMixin, CoolMixin
         self.item_ai = None     # desk.py 가 연결: 화면과 같은 항목별 AI 요약 대기열 (ai.ItemJob, 0.6.8 쪽지 요약)
         self.cool_summary_wait = COOL_SUMMARY_WAIT
 
-    # ---- 텔레그램 API: desk/tg/net.py (NetMixin) ----
-
-    def send(self, text, chat_id=None, buttons=None, keyboard=False):
-        chat_id = chat_id or self.chat_id
-        if not (self.token and chat_id):
-            return False
-        parts = chunks(text) if len(text) > TEXT_LIMIT else [text]
-        for part in parts[:-1]:   # 긴 글은 줄 단위로 나눠 보내고, 단추는 마지막 조각에만
-            self.api("sendMessage", {"chat_id": chat_id, "text": part[:4000]}, timeout=15)
-        params = {"chat_id": chat_id, "text": parts[-1][:4000]}
-        if buttons:
-            params["reply_markup"] = {"inline_keyboard": buttons}
-        elif keyboard:
-            params["reply_markup"] = {"keyboard": KEYBOARD, "resize_keyboard": True,
-                                      "is_persistent": True, "input_field_placeholder": "메뉴를 고르거나 명령을 입력하세요"}
-        self.api("sendMessage", params, timeout=15)
-        return True
-
-    def send_file(self, chat_id, name, data, caption="", photo=False):
-        """파일 하나 보내기 (sendDocument, photo=True 면 sendPhoto, multipart). 표준 라이브러리만."""
-        boundary = uuid.uuid4().hex
-        parts = []
-        for k, v in (("chat_id", str(chat_id)), ("caption", caption[:1000])):
-            parts.append(f'--{boundary}\r\nContent-Disposition: form-data; name="{k}"\r\n\r\n{v}\r\n'.encode("utf-8"))
-        quoted = urllib.parse.quote(name)
-        field, method = ("photo", "sendPhoto") if photo else ("document", "sendDocument")
-        parts.append((f'--{boundary}\r\nContent-Disposition: form-data; name="{field}"; filename="{quoted}"; '
-                      f"filename*=UTF-8''{quoted}\r\nContent-Type: application/octet-stream\r\n\r\n").encode("utf-8")
-                     + data + b"\r\n")
-        parts.append(f"--{boundary}--\r\n".encode())
-        url = f"{self.config['telegram_api_base'].rstrip('/')}/bot{self.token}/{method}"
-        req = urllib.request.Request(url, data=b"".join(parts),
-                                     headers={"Content-Type": f"multipart/form-data; boundary={boundary}"})
-        fields = {"ext": Path(name).suffix.lower()[:8], "kb": len(data) / 1024, "h": applog.fingerprint(data),
-                  "from": applog.caller(SEND_WRAPPERS)}   # 파일 이름은 남기지 않음 (학생 이름이 들어갈 수 있음)
-        with applog.timed("tg.out", method, **fields):
-            with urllib.request.urlopen(req, timeout=120) as r:
-                body = json.loads(r.read().decode("utf-8"))
-            if not body.get("ok"):
-                raise RuntimeError(body.get("description", "텔레그램 오류"))
-        return True
+    # ---- 텔레그램 API: desk/tg/net.py (NetMixin), 보내기 send·send_file·알리기 alert: desk/tg/alert.py (AlertMixin) ----
 
     # ---- 연결 (내 계정만) ----
     @property
@@ -180,6 +142,9 @@ class Bot(NetMixin, MenuMixin, DialogMixin, TimetableMixin, DocsMixin, CoolMixin
             return self.reply(cid, "연결 코드가 맞지 않습니다. 업무 데스크 ⚙ 설정의 코드를 확인하세요.")
         if cid != self.chat_id:
             return None  # 연결되지 않은 사람에게는 답하지 않음
+        mode = self.alert_mode_command(cid, text)   # '예전처럼 받기'·'새 방식으로 받기' (텔레그램 개편 T1 안전장치)
+        if mode:
+            return mode
         head = words[0].split("@")[0].lower()
         if self.dialog and self.dialog.get("kind") == "cool":
             self.dialog = None   # 다른 말을 보내면 보내지 않은 쪽지 확인은 버림 ([보내기]는 '오래된 쪽지'로 안내)
@@ -320,6 +285,8 @@ class Bot(NetMixin, MenuMixin, DialogMixin, TimetableMixin, DocsMixin, CoolMixin
         self.quick("answerCallbackQuery", {"callback_query_id": cq.get("id")})
         data = cq.get("data") or ""
         kind, _, rest = data.partition(":")
+        if kind in ("o", "rp", "f", "pdf", "ca", "rg") and rest.isdigit():
+            self.nudge_drop(int(rest))   # 쪽지 단추를 눌렀으면 본 것: '아직 안 보셨어요' 를 보내지 않음
         if kind == "general":
             request_id, _, action = rest.partition(":")
             request = self.choice_requests.get(request_id)
@@ -594,12 +561,13 @@ class Bot(NetMixin, MenuMixin, DialogMixin, TimetableMixin, DocsMixin, CoolMixin
                 now = time.time()
                 backlog = self.polled_at is None or now - self.polled_at > STALE_AFTER   # 켠 뒤 첫 묶음이거나 오래 끊겼다 돌아옴
                 self.polled_at = now
-                skipped = 0
+                stale = []
                 for u in updates:
                     offset = u["update_id"] + 1
                     self.save_offset(self.token, offset)   # 처리하기 전에 저장: 업데이트로 앱이 꺼져도 같은 단추가 다시 오지 않음
                     if self.is_stale(u, backlog, now):
-                        skipped += self.update_chat(u) == self.chat_id
+                        if self.update_chat(u) == self.chat_id:
+                            stale.append(u)
                         continue
                     what, fields = self.describe_update(u)
                     start = time.monotonic()
@@ -612,10 +580,8 @@ class Bot(NetMixin, MenuMixin, DialogMixin, TimetableMixin, DocsMixin, CoolMixin
                         self.db.log(f"텔레그램 명령 처리 오류: {self.describe_error(e)}", "error")
                         self.note_error(e, "명령 처리")
                         self.tell_error(u)
-                if skipped:
-                    applog.event("tg.in", "꺼져 있던 동안 쌓인 명령 건너뜀", "warn", count=skipped)
-                    self.send(f"PC 가 꺼져(또는 인터넷이 끊겨) 있던 동안 받은 명령·단추 {skipped}개는 실행하지 않았습니다. "
-                              "필요하면 다시 보내 주세요.")
+                if stale:   # 글 명령에는 😴 반응만, 반응을 못 다는 단추만 글로 (텔레그램 개편 T1)
+                    self.tell_skipped(stale)
             except urllib.error.HTTPError as e:
                 if e.code == 409:   # 같은 봇을 다른 곳(다른 폴더·PC)에서도 켜 둠: 오래 쉬면 명령에 답이 없으므로 짧게만
                     self.conflicts += 1
@@ -701,6 +667,9 @@ class Bot(NetMixin, MenuMixin, DialogMixin, TimetableMixin, DocsMixin, CoolMixin
         if not (self.reminder and self.reminder.is_alive()):   # 다가오는 일 알림 (2026-12-08)
             self.reminder = threading.Thread(target=self.remind_loop, name="telegram-remind", daemon=True)
             self.reminder.start()
+        if not (self.alerter and self.alerter.is_alive()):   # '아직 안 보셨어요' 다시 알림 (텔레그램 개편 T1)
+            self.alerter = threading.Thread(target=self.alert_loop, name="telegram-alert", daemon=True)
+            self.alerter.start()
 
     def watch(self):
         """폴링 스레드가 (어떤 이유로든) 끝났으면 다시 켬. loop 가 오류를 다 잡으므로 안전망."""
