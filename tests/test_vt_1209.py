@@ -195,9 +195,20 @@ class TelegramFixTests(unittest.TestCase):
         self.bot.handle_update(msg("조퇴증"))
         self.assertIn("번호만", self.bot.handle_update(msg("잘못된 번호")))   # 답하려던 말은 다시 물음
         self.assertIsNotNone(self.bot.dialog)
-        self.bot.handle_update(msg("할 일"))
+        self.bot.handle_update(msg("감독"))
         self.assertIsNone(self.bot.dialog)
         self.assertTrue(any("조퇴증 작성은 그만두었습니다" in m.get("text", "") for m in self.fake.sent))
+
+    def test_todo_word_lists_todos(self):
+        """2차 점검: '할 일' 을 보내면 '찾은 자료가 없습니다' 대신 꼭 할 일 목록 (조퇴 작성 중이어도)."""
+        self.env.db.execute("INSERT INTO todos(text, date, created_at) VALUES('상담 일지 정리', NULL, '2026-01-01 08:00')")
+        self.env.db.execute("INSERT INTO todos(text, date, done, done_at, created_at) VALUES('끝낸 일', NULL, 1, '2026-01-01 09:00', '2026-01-01 08:00')")
+        self.bot.handle_update(msg("조퇴증"))
+        reply = self.bot.handle_update(msg("할 일"))
+        self.assertIn("꼭 할 일 1건", reply)
+        self.assertIn("상담 일지 정리", reply)
+        self.assertNotIn("끝낸 일", reply)
+        self.assertIsNone(self.bot.dialog)
         self.assertIsNone(self.env.db.one("SELECT * FROM passes"))
 
 

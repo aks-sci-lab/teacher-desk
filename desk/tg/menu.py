@@ -687,6 +687,17 @@ class MenuMixin:
             early = sum(1 for p in s["passes"] if p["kind"] == "early")
             lines.append(f"\n🎫 오늘 조퇴 {early}명 · 외출 {out}명")
             return "\n".join(lines)
+        if cmd == "todos":   # 12-09 '할 일' 을 보내면 검색이 아니라 꼭 할 일 목록 (앱 브리핑 '할 일' 칸과 같은 자료)
+            rows = [t for t in queries.todos(self.db, today) if not t["done"]]
+            if not rows:
+                return "✅ 꼭 할 일이 없습니다 👍"
+            lines = [f"✅ 꼭 할 일 {len(rows)}건"]
+            for t in rows[:20]:
+                when = (fmt_day(t["date"], today) + (f" {t['time']}" if t.get("time") else "")) if t.get("date") else ""
+                lines.append(f"☐ {self.mask(t['text'])}" + (f" · {when}" if when else ""))
+            if len(rows) > 20:
+                lines.append(f"… 외 {len(rows) - 20}건 (업무 데스크 브리핑에서)")
+            return "\n".join(lines)
         if cmd == "deadlines":
             evs = [e for e in queries.events_between(self.db, today, today + timedelta(days=7), include_done=False)
                    if e["kind"] == "deadline" and (e["end_date"] or e["date"]) <= (today + timedelta(days=7)).isoformat()]
