@@ -2,6 +2,8 @@
 // - 그 선생님과 주고받은 쿨메신저 쪽지를 시간 순 말풍선으로: 받은 것 왼쪽, 보낸 것 오른쪽 (서버 desk/memothread.py).
 // - 지금 연 쪽지 말풍선만 테두리 강조 + 날짜 밑줄·첨부·[✓ 끝냄] 같은 단추가 그 안에. 다른 말풍선은 누르면 그 쪽지로 바뀜.
 // - 답장 속 겹겹 인용('…님이 보낸글 >>')은 대화에 이미 있으므로 숨기고 '↩ 답장' 표시만.
+// - [✉ 쪽지로 보기 | 💬 채팅으로 보기] 고르기 (선생님 12-08 "선택 가능하도록"): 탭 줄 오른쪽 단추, 고른 것 기억, 기본 채팅.
+//   쪽지로 보기 = 그 쪽지 하나 + 겹친 예전 글은 '▸ 앞서 주고받은 글 N개' 로 접음.
 // - 여러 명에게 보낸 쪽지는 '👥 14명에게', 긴 글은 접고 [더 보기], 오래된 쪽지는 맨 위 [이전 쪽지 더 보기].
 import { api } from '../api.js';
 import { el, clear, guarded } from '../ui.js';
@@ -9,6 +11,39 @@ import { datedBody } from './msgdates.js';
 
 // 답장 속 겹겹 인용('…님이 보낸글 >>' 아래)은 대화 말풍선에 이미 있으니 새로 쓴 글만
 export const freshText = text => { const i = text.search(/^.*님이\s*보낸\s*글\s*>>/m); return i < 0 ? text : text.slice(0, i); };
+const VIEW_KEY = 'td-mview';
+export const viewMode = () => { try { return localStorage.getItem(VIEW_KEY) === 'memo' ? 'memo' : 'chat'; } catch { return 'chat'; } };
+
+// 보기 바꾸기 단추 (지금이 채팅이면 '✉ 쪽지로 보기')
+export function viewToggle(onChange) {
+    const chat = viewMode() === 'chat';
+    return el('button.btn.small.md-view', { type: 'button',
+        title: chat ? '이 쪽지 하나만 쿨메신저처럼 봅니다 (고른 보기는 기억해요)' : '그 선생님과 주고받은 쪽지를 채팅처럼 봅니다 (고른 보기는 기억해요)',
+        onclick: () => { try { localStorage.setItem(VIEW_KEY, chat ? 'memo' : 'chat'); } catch { /* 이번만 */ } onChange(); } },
+    chat ? '✉ 쪽지로 보기' : '💬 채팅으로 보기');
+}
+
+// 쪽지 보기: 그 쪽지 하나, 답장 속 예전 글은 접어 둠
+export function memoView(it, { title, ai, body, rest }, opts) {
+    if (viewMode() === 'chat') {
+        return chatPane(it, [/^(?:RE|FW)\s*:/i.test(title || '') ? null : el('div.md-bub-title', title), ai, datedBody(it, freshText(body).trim()), rest], opts);
+    }
+    const fresh = freshText(body);
+    return el('div.md-scroll.md-one', el('h3.md-title', title), ai, datedBody(it, fresh.trim() || body.trim()), quoteFold(body.slice(fresh.length)), rest);
+}
+
+function quoteFold(old) {
+    const heads = [...old.matchAll(/^.*님이\s*보낸\s*글\s*>>.*$/gm)];
+    if (!heads.length) return null;
+    const olds = heads.map((h, i) => ({ head: h[0].trim(), text: old.slice(h.index + h[0].length, heads[i + 1]?.index ?? old.length).trim() }));
+    const list = el('div.md-quote-list', { hidden: true }, olds.map(o => el('div.md-quote', el('div.small.muted', o.head), o.text)));
+    const btn = el('button.md-quote-head', { type: 'button', title: '누르면 펼치고, 다시 누르면 접어요' });
+    const draw = () => clear(btn, list.hidden ? '▸' : '▾', ` 앞서 주고받은 글 ${olds.length}개`);
+    btn.addEventListener('click', () => { list.hidden = !list.hidden; draw(); });
+    draw();
+    return el('div.md-quotes', btn, list);
+}
+
 const LONG = 360;   // 이보다 긴 글은 접어 둠 (지금 연 쪽지는 늘 다)
 const dayOf = w => (w || '').slice(0, 10);
 const timeOf = w => (w || '').slice(11, 16);
@@ -20,7 +55,7 @@ function dayLabel(d) {
 }
 
 // it: 지금 연 쪽지, current: 그 말풍선 안에 넣을 [글(날짜 밑줄), AI 한 줄, 첨부, 단추…], onPick(id): 다른 쪽지로
-export function chatPane(it, current, { onPick }) {
+function chatPane(it, current, { onPick }) {
     const pane = el('div.md-scroll.md-chat', el('p.small.muted.md-chat-wait', '주고받은 쪽지를 불러오는 중…'));
     const list = el('div.md-chat-list');
     let oldest = null;

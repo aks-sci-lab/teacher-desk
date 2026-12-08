@@ -25,7 +25,8 @@ async function ask(id) {
 // - 열 때는 늘 메시지 탭. 자료 개수는 탭에, 없으면 탭을 흐리게(누를 수 없음).
 // it: 쪽지, onAttach(file): 답장 칸에 붙이기 (없으면 단추 없음), beforeOpen(): 문서 창을 열기 전 (쪽지 창을 뒤로)
 // 돌려줌: [탭 줄, 메시지 칸, 자료 칸] — 쿨메신저 쪽지가 아니면 [메시지 칸] 만.
-export function memoTabs(it, msgPane, { onAttach = null, beforeOpen = null } = {}) {
+// extra: 탭 줄 오른쪽 끝에 둘 단추 (쪽지로/채팅으로 보기)
+export function memoTabs(it, msgPane, { onAttach = null, beforeOpen = null, extra = null } = {}) {
     if (!it?.id || !['cool', 'cool_sent'].includes(it.source)) return [msgPane];
     const dataPane = el('div.md-scroll.md-data', { hidden: true }, el('p.small.muted.md-data-tip', '업무 폴더에서 찾는 중…'));
     const count = el('b.md-tab-n', '…');
@@ -41,7 +42,7 @@ export function memoTabs(it, msgPane, { onAttach = null, beforeOpen = null } = {
     };
     msgTab.addEventListener('click', () => show(false));
     dataTab.addEventListener('click', () => show(true));
-    const bar = el('div.md-tabs', { role: 'tablist' }, msgTab, dataTab);
+    const bar = el('div.md-tabs', { role: 'tablist' }, msgTab, dataTab, extra);
     const empty = () => {
         count.textContent = '0';
         dataTab.disabled = true; dataTab.classList.add('none');

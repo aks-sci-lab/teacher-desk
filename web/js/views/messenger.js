@@ -18,8 +18,7 @@ import { listWins } from '../docwin.js';
 import { msgDock } from '../msgdock.js';
 import { floatNote } from '../floatnote.js';
 import { memoTabs } from './msgrelated.js';
-import { datedBody } from './msgdates.js';
-import { chatPane, freshText } from './msgchat.js';
+import { memoView, viewToggle } from './msgchat.js';
 import { attachChip, recFor, setupAttach, prepareFiles, MAX_FILES } from './msgattach.js';
 
 const TWO_COLUMNS_BELOW = 1600;   // 화면 너비가 이보다 좁으면 2칸 (15.6인치 노트북 125~150% = 2칸, 24인치 = 3칸, REVAMP Q5)
@@ -289,12 +288,8 @@ async function renderDetail(box) {
             replyDue(m) ? el('span.mm-due', '↩ 답장할 쪽지') : null,
             el('span.muted.small', whenLabel(it.received_at)),
             popCloseBtn()),
-        // [💬 메시지 | 🔗 자료 N] 탭: 메시지 = 글 + 첨부, 자료 = 업무 폴더 관련 자료 (선생님 2026-12-08)
-        // 💬 메시지 탭 = 그분과 주고받은 쪽지 대화(말풍선), 지금 쪽지 말풍선 안에 글·첨부·단추 (선생님 2026-12-08 "채팅처럼")
-        memoTabs(it, chatPane(it, [
-            /^(?:RE|FW)\s*:/i.test(it.title || '') ? null : el('div.md-bub-title', it.title),
-            m.ai_line ? el('div.md-ai', '✦ ', m.ai_line) : null,
-            datedBody(it, freshText(body).trim()),   // 📅 글 속 날짜에 밑줄, 누르면 일정에 넣기 (12-08)
+        // [💬 메시지 | 🔗 자료 N] 탭 (12-08): 메시지 = 채팅으로 보기(그분과 주고받은 쪽지 말풍선) 또는 쪽지로 보기(이 쪽지 하나)
+        memoTabs(it, memoView(it, { title: it.title, ai: m.ai_line ? el('div.md-ai', '✦ ', m.ai_line) : null, body, rest: [
             // 0.6.134 선생님 "첨부파일은 있는 그대로 표시": 글로 풀지 않고 파일 이름 그대로 (AI 요약도 하지 않음)
             names.length ? el('div.md-files', el('strong.small', `📎 첨부 ${names.length}개`),
                 el('div.md-chips', names.map(n => attachChip(n, recFor(got, n), it, canReply ? m.who.name : ''))),
@@ -312,9 +307,9 @@ async function renderDetail(box) {
                 it.status === 'done'
                     ? el('button.btn', { onclick: guarded(async () => { await api.patch(`/api/items/${id}`, { status: 'read' }); await loadMemos(); render(); }) }, '↺ 다시 할 일로')
                     : el('button.btn.ok', { title: '할 일·답장할 쪽지에서 뺍니다', onclick: guarded(async () => { await api.patch(`/api/items/${id}`, { status: 'done' }); toast('끝낸 쪽지로 옮겼습니다.'); await loadMemos(); render(); }) }, '✓ 끝냄')),
-            who.length > 1 ? el('p.small.muted', `같은 이름이 ${who.length}명 있어 [✉ 새 쪽지]는 첫 사람(${who[0].dept})으로 씁니다. 다른 분이면 왼쪽 조직도에서 두 번 눌러 주세요.`) : null],
+            who.length > 1 ? el('p.small.muted', `같은 이름이 ${who.length}명 있어 [✉ 새 쪽지]는 첫 사람(${who[0].dept})으로 씁니다. 다른 분이면 왼쪽 조직도에서 두 번 눌러 주세요.`) : null] },
             { onPick: pickAny }),
-            { beforeOpen: () => pop.classList.add('behind'),
+            { extra: viewToggle(redrawDetail), beforeOpen: () => pop.classList.add('behind'),
                 onAttach: write ? f => attachWorkFiles(draftFor(`reply:${id}`), [f]) : null }),
         write?.node);
 }
