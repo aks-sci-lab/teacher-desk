@@ -140,7 +140,7 @@ class ComposeUI(WinAttachUI):
         """before 에 없던 쿨메신저 최상위 창 중 want(h) 가 참인 것을 seconds 동안 기다림."""
         end = time.monotonic() + seconds
         while time.monotonic() < end:
-            time.sleep(0.3)
+            time.sleep(0.15)   # 0.3 → 0.15 (새 창을 더 빨리 알아챔)
             for h in winui.top_windows(EXE):
                 if h not in before and want(h):
                     return h
@@ -244,7 +244,8 @@ class ComposeUI(WinAttachUI):
         compose = self._new_window(before, lambda h: bool(winui.item(h, self.ids["send"])), OPEN_WAIT)
         if not compose:
             raise SendError("[회신] 쪽지 창이 열리지 않았습니다.")
-        time.sleep(0.5)   # 칩·편집기가 다 그려질 때까지
+        self.hide_new(compose)   # 그리기를 기다리기 전에 먼저 화면 밖으로
+        time.sleep(0.3)   # 칩·편집기가 다 그려질 때까지 (0.5 → 0.3)
         return compose, manager
 
     def show_memo(self, main, title, received_at, sender):
@@ -330,6 +331,10 @@ def fill(draft, ui=None, send=False, log=None, via="메신저", full=False):
             raise SendError("쿨메신저에 열려 있던 쪽지 창을 닫지 못했습니다. 그 창을 닫은 뒤 다시 보내 주세요.")
         mark("준비")
         focus = getattr(ui, "foreground", lambda: None)()   # 쓰기 창이 입력 자리를 가져가면 돌려줄 창
+        try:
+            ui.focus_before = focus   # 창이 열리자마자 숨길 때 씀
+        except Exception:
+            pass
         names, rest = [], []
         if draft.reply_to:   # people 이 있으면 첫 사람 = 원래 보낸 분 (회신이 안 열리면 그 사람에게 새 쪽지)
             try:
@@ -362,12 +367,15 @@ def fill(draft, ui=None, send=False, log=None, via="메신저", full=False):
                                 left_open=True)
             names.append(person["name"])
 
-        def check_recipients():
+        def check_recipients(wait=0.0):
+            end = time.monotonic() + wait
+            while not _names_ok(ui.recipients(compose), names) and time.monotonic() < end:   # 칩이 아직 그려지는 중
+                time.sleep(0.15)
             if not _names_ok(ui.recipients(compose), names):
                 raise SendError("쪽지 창의 받는 사람이 예상과 달라 보내지 않았습니다. PC 의 쪽지 창을 확인해 주세요.",
                                 left_open=True)
 
-        check_recipients()
+        check_recipients(wait=1.0)
         mark("받는 사람")
         try:
             if body and not ui.paste_body(compose, body):
