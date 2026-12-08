@@ -970,7 +970,6 @@
 - **종류·연월·주제로 나누기 숨김**(정할 것 ②): 정리 도우미 '한꺼번에 나누기'·AI 채팅 카드·텔레그램 /정리 는 AI 분류만. `fileorg` 코드·예전 텔레그램 단추(fo:p:type 등)는 그대로 돎.
 - tidy.py(1,500줄)는 `tidybase`·`tidyquar`·`tidydecide`·`tidyops`·`tidyauto`(+`tidyplace`·`tidysim`)로 나누고 `desk/tidy.py` 는 예전 이름을 그대로 내보내는 겉(다른 파일의 `from .tidy import …` 그대로). 하위 파일은 서로 `tidybase` 에서 가져옴(돌림 가져오기 막기).
 
-
 ## 웹 수강신청 서버 Supabase → Firebase (교육과정 C2, 2026-12-08, PR 마다 따로 머지)
 - **왜**: 선생님 "다른 사용자의 자료가 여기에 남지 않도록" + "수강신청 업무를 하는 사람만 파이어베이스 만들게" → 서비스 하나(평가 클라우드와 같은 Firebase·선생님 계정)로 모으고, 공유본은 꺼 둠. 설계 https://claude.ai/artifact/9VH2xrnZkgK9oJ6CD24Yxr , 검토 반영 12가지.
 - **모양**: `courses/{20자}`(제목·학년도·차수·상태·마감·학년별 과목·그룹) + `courses/{신청}/seats/{8글자 코드}`(학년·반·번호·uid·sel·prev·n·by·keep·canChange·updatedAt·submittedAt). 자리 하나 = 문서 하나라 동시 신청이 한 문서에 몰리지 않음.
