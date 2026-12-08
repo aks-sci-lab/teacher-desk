@@ -19,6 +19,7 @@ import { msgDock } from '../msgdock.js';
 import { floatNote } from '../floatnote.js';
 import { memoTabs } from './msgrelated.js';
 import { datedBody } from './msgdates.js';
+import { chatPane, freshText } from './msgchat.js';
 import { attachChip, recFor, setupAttach, prepareFiles, MAX_FILES } from './msgattach.js';
 
 const TWO_COLUMNS_BELOW = 1600;   // 화면 너비가 이보다 좁으면 2칸 (15.6인치 노트북 125~150% = 2칸, 24인치 = 3칸, REVAMP Q5)
@@ -289,10 +290,11 @@ async function renderDetail(box) {
             el('span.muted.small', whenLabel(it.received_at)),
             popCloseBtn()),
         // [💬 메시지 | 🔗 자료 N] 탭: 메시지 = 글 + 첨부, 자료 = 업무 폴더 관련 자료 (선생님 2026-12-08)
-        memoTabs(it, el('div.md-scroll',
-            el('h3.md-title', it.title),
+        // 💬 메시지 탭 = 그분과 주고받은 쪽지 대화(말풍선), 지금 쪽지 말풍선 안에 글·첨부·단추 (선생님 2026-12-08 "채팅처럼")
+        memoTabs(it, chatPane(it, [
+            /^(?:RE|FW)\s*:/i.test(it.title || '') ? null : el('div.md-bub-title', it.title),
             m.ai_line ? el('div.md-ai', '✦ ', m.ai_line) : null,
-            datedBody(it, body.trim()),   // 📅 글 속 날짜에 밑줄, 누르면 일정에 넣기 (12-08)
+            datedBody(it, freshText(body).trim()),   // 📅 글 속 날짜에 밑줄, 누르면 일정에 넣기 (12-08)
             // 0.6.134 선생님 "첨부파일은 있는 그대로 표시": 글로 풀지 않고 파일 이름 그대로 (AI 요약도 하지 않음)
             names.length ? el('div.md-files', el('strong.small', `📎 첨부 ${names.length}개`),
                 el('div.md-chips', names.map(n => attachChip(n, recFor(got, n), it, canReply ? m.who.name : ''))),
@@ -310,10 +312,22 @@ async function renderDetail(box) {
                 it.status === 'done'
                     ? el('button.btn', { onclick: guarded(async () => { await api.patch(`/api/items/${id}`, { status: 'read' }); await loadMemos(); render(); }) }, '↺ 다시 할 일로')
                     : el('button.btn.ok', { title: '할 일·답장할 쪽지에서 뺍니다', onclick: guarded(async () => { await api.patch(`/api/items/${id}`, { status: 'done' }); toast('끝낸 쪽지로 옮겼습니다.'); await loadMemos(); render(); }) }, '✓ 끝냄')),
-            who.length > 1 ? el('p.small.muted', `같은 이름이 ${who.length}명 있어 [✉ 새 쪽지]는 첫 사람(${who[0].dept})으로 씁니다. 다른 분이면 왼쪽 조직도에서 두 번 눌러 주세요.`) : null),
+            who.length > 1 ? el('p.small.muted', `같은 이름이 ${who.length}명 있어 [✉ 새 쪽지]는 첫 사람(${who[0].dept})으로 씁니다. 다른 분이면 왼쪽 조직도에서 두 번 눌러 주세요.`) : null],
+            { onPick: pickAny }),
             { beforeOpen: () => pop.classList.add('behind'),
                 onAttach: write ? f => attachWorkFiles(draftFor(`reply:${id}`), [f]) : null }),
         write?.node);
+}
+
+// 대화의 다른 말풍선을 누르면 그 쪽지로 (보낸 쪽지면 보낸 쪽지함으로)
+async function pickAny(m) {
+    const box = m.mine ? 'cool_sent' : 'cool';
+    if (state.box !== box || !state.memos.some(x => x.id === m.id)) {
+        state.box = box; state.status = 'all';
+        await loadMemos();
+        render();
+    }
+    pickMemo(m.id);
 }
 
 // '✉ 새 쪽지' 쓰기 칸 (사람 두 번 누르기·[✉ 쓰기]·[✉ 새 쪽지])
@@ -346,8 +360,13 @@ document.body.append(pop);
 // 처음 자리: 💬 칸이 펼쳐져 있으면 칸 옆, 접혀 있으면(책갈피로 연 쪽지) 띠 옆
 // (칸은 밀려나오는 중일 수 있어 화면 위 자리 대신 칸 너비로 셈 — 칸은 늘 왼쪽 끝에 붙음)
 // 0.6.18x 선생님 "창 크기도 더 키울 수 있게": 가장자리를 끌어 넓히고, 머리 두 번(또는 [⤢])이면 크게 펼침
-const note = floatNote(pop, { key: 'td-mpop-pos', resize: { minW: 340, minH: 260, bigW: 980 }, onBig: syncBigBtn, defaultPos: () => ({
+const note = floatNote(pop, { key: 'td-mpop-pos', resize: { minW: 340, minH: 260, bigW: 980, defaultSize: memoSize }, onBig: syncBigBtn, defaultPos: () => ({
     x: Math.round(msgDock.isShown() ? msgDock.panel.offsetWidth + 10 : msgDock.rail.getBoundingClientRect().right + 10) }) });
+// 처음 크기: 24인치는 너비 560·높이 화면의 70%, 낮은 노트북 화면은 높이를 더 씀 (선생님 12-08 "메시지 창이 더 커도")
+function memoSize() {
+    const h = window.innerHeight;
+    return { w: Math.min(560, window.innerWidth - 120), h: Math.round(h * (h < 800 ? 0.86 : 0.7)) };
+}
 function syncBigBtn(big, b = pop.querySelector('.mpop-big')) {
     if (b) { b.textContent = big ? '⤡' : '⤢'; b.title = big ? '원래 크기로 (머리 두 번 누르기)' : '크게 펼치기 (머리 두 번 누르기) — 가장자리를 끌어 넓혀도 됩니다'; }
 }

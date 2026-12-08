@@ -16,3 +16,16 @@ def messenger_dates(app, q, body):
     need(it, "없는 쪽지입니다", 404)
     need(it["source"] in ("cool", "cool_sent"), "쿨메신저 쪽지만 날짜를 찾습니다")
     return {"dates": memodates.memo_dates(app.db, it)}
+
+
+@api("POST", "/api/messenger/thread")
+def messenger_thread(app, q, body):
+    """그 선생님과 주고받은 쪽지를 대화처럼 (선생님 2026-12-08, desk/memothread.py). before: 더 오래된 것 불러오기."""
+    from .. import memothread
+    item_id, before = body.get("item_id"), body.get("before")
+    need(isinstance(item_id, int) and not isinstance(item_id, bool), "쪽지가 잘못되었습니다")
+    need(before is None or (isinstance(before, int) and not isinstance(before, bool)), "더 불러올 자리가 잘못되었습니다")
+    it = app.db.one("SELECT id, source, title, body, received_at, status FROM items WHERE id = ?", (item_id,))
+    need(it, "없는 쪽지입니다", 404)
+    need(it["source"] in ("cool", "cool_sent"), "쿨메신저 쪽지만 대화로 봅니다")
+    return memothread.thread(app.db, it, before=before)

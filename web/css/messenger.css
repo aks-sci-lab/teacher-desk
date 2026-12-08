@@ -202,7 +202,7 @@ body:has(#mdock.slid) #mnotify { left: calc(var(--mdock-w) + 12px); }
 /* 높이를 정하면(가장자리 끌기·[⤢]) 쓰기·답장 칸이 남는 높이를 다 차지: 내용 칸이 늘어나고 [파일 붙이기]·[보내기] 줄은 창 맨 아래
    (선생님 2026-12-08 "키워도 입력 창이 내려가진 않아"). 받은 쪽지 글은 내용만큼, 넘치면 그 칸만 굴림 */
 #mpop.sized .md-scroll { flex: 0 1 auto; }
-#mpop.sized .mc, #mpop.sized .mc.tall { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; overflow-y: auto; }
+#mpop.sized .mc, #mpop.sized .mc.tall { display: flex; flex-direction: column; flex: 1 0 auto; min-height: 0; overflow-y: auto; }  /* 글이 길면 쪽지 글 칸이 줄고 답장 칸은 다 보임 (12-08) */
 #mpop.sized .mc .mc-body, #mpop.sized .mc.tall .mc-body { flex: 1 1 auto; min-height: 90px; }
 #mpop.sized .mc > * { flex-shrink: 0; }
 #mpop.sized .mc > .mc-body { flex-shrink: 1; }
@@ -246,3 +246,29 @@ body:has(#mdock.slid) #mnotify { left: calc(var(--mdock-w) + 12px); }
 .msgr .md-data { padding: var(--sp-2) var(--sp-3); gap: var(--sp-2); }
 .msgr .md-data .md-rel-list { margin: 0; }
 .msgr .md-data-tip { margin: 0; }
+/* 💬 쪽지 대화 보기 (12-08 "채팅처럼"): 받은 것 왼쪽·보낸 것 오른쪽, 지금 쪽지는 테두리 */
+.msgr .md-chat { padding: var(--sp-2) var(--sp-3); background: var(--bg); }
+.msgr .md-chat-list { display: flex; flex-direction: column; gap: var(--sp-2); }
+.msgr .md-chat-day { align-self: center; font-size: var(--t-sm); color: var(--muted); padding: 2px var(--sp-3); border-radius: var(--r-pill); background: var(--surface-2); }
+.msgr .md-chat-more { align-self: center; }
+.msgr .md-bub-row { display: flex; align-items: flex-end; gap: var(--sp-1); max-width: 100%; }
+.msgr .md-bub-row.me { flex-direction: row-reverse; }
+.msgr .md-bub { display: block; max-width: 82%; min-width: 0; text-align: left; font: inherit; color: var(--ink); white-space: pre-wrap; word-break: break-word;
+    padding: var(--sp-2) var(--sp-3); border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--surface); cursor: pointer; }
+.msgr .md-bub.me { background: var(--accent-soft); border-color: transparent; }
+.msgr button.md-bub:hover { border-color: var(--accent); }
+.msgr .md-bub.cur { cursor: default; white-space: normal; border: 2px solid var(--accent); max-width: 92%; }
+.msgr .md-bub.cur .md-body { padding: 0; margin: 0; }
+.msgr .md-bub.cur .md-files, .msgr .md-bub.cur .md-actions, #mpop .md-bub.cur .md-actions, .msgr .md-bub.cur .md-ai { margin-left: 0; margin-right: 0; padding-left: 0; padding-right: 0; }
+.msgr .md-bub-title { font-weight: 600; margin-bottom: 2px; }
+.msgr .md-bub-text { max-height: 12em; overflow: hidden; }
+.msgr .md-bub-moretxt { display: block; color: var(--accent); font-size: var(--t-sm); margin-top: 2px; }
+.msgr .md-bub-files { display: flex; flex-wrap: wrap; gap: var(--sp-1); margin-top: var(--sp-1); }
+.msgr .md-bub-file { font-size: var(--t-sm); padding: 1px var(--sp-2); border-radius: var(--r-pill); background: var(--surface-2); }
+.msgr .md-bub-meta { flex: none; display: flex; flex-direction: column; align-items: flex-end; font-size: var(--t-sm); color: var(--muted); white-space: nowrap; }
+.msgr .md-bub-row.them .md-bub-meta { align-items: flex-start; }
+.msgr .md-bub-group { display: inline-block; font-size: var(--t-sm); color: var(--accent); font-weight: 600; margin-bottom: 2px; }
+/* 대화·자료 탭이 있으면 그 칸이 남는 높이를 쓰고 답장 칸은 메신저 앱처럼 아래 작게 */
+#mpop.sized .md-chat, #mpop.sized .md-data { flex: 1 1 0; min-height: 120px; }
+#mpop.sized:has(.md-tabs) .mc, #mpop.sized:has(.md-tabs) .mc.tall { flex: 0 0 auto; }
+#mpop.sized:has(.md-tabs) .mc .mc-body { flex: none; height: 96px; min-height: 0; }

@@ -100,3 +100,4 @@ function openAdd(anchor, it, d, redraw) {
         el('div.mdt-foot', go)) });
     setTimeout(() => text.focus(), 0);
 }
+
