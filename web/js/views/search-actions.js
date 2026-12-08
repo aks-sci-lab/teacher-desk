@@ -31,6 +31,8 @@ const ACTIONS = [
     { ico: 'check', label: '할 일 쓰기', words: '할 일 할일 투두 새 쓰기 써 추가 더하기', run: focusTodo },
     { ico: 'plus', label: '받은 자료 붙여넣기', words: '붙여넣기 붙여 넣기 붙이기 공문 쪽지 글 복사', run: () => openPaste() },
     { ico: 'refresh', label: '지금 수집 (쪽지·공문 새로 읽기)', words: '수집 지금 새로 읽기 고침 가져오기 쿨메신저 에듀파인 공문 쪽지', run: () => collectNow() },
+    { ico: 'search', label: '숨긴 자료 보기', words: '숨긴 숨김 숨기기 보관 보관함 받은 자료 쪽지 공문 되살리기 다시 보이기',
+        run: () => import('./search.js').then(m => m.searchHidden()) },
     { ico: 'files', label: '업무 폴더 창 열기', words: '업무 폴더 파일 탐색기 자료 찾기 열기', run: () => openFolderWin() },
     { ico: 'spark', label: 'AI 채팅 열기', words: 'ai 채팅 질문 묻기 물어보기 비서 대화', run: () => openDock({ hover: false, focus: true }) },
     { ico: 'search', label: '글자 크게·작게 하기', words: '글자 글씨 크기 크게 작게 확대 축소 화면 키우기 줄이기',

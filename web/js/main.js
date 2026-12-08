@@ -42,13 +42,13 @@ orderViews(['today', 'messenger', 'inbox', 'calendar', 'timetable', 'attendance'
 const connItem = statusItem('conn', { title: '업무 데스크 프로그램 연결 상태' });
 statusItem('cool', { title: '쿨메신저 쪽지 읽기', onclick: () => { showView('settings'); openSettings('folder'); } });
 statusItem('collect', { title: '누르면 지금 수집', onclick: collectNow });
-statusItem('unread', { title: '누르면 💬 메신저 칸', onclick: () => import('./msgdock.js').then(m => m.msgDock.open()) });
-on('memo-unread', n => setStatus('unread', n ? `안 읽은 쪽지 ${n > 99 ? '99+' : n}` : ''));
+statusItem('unread', { title: '받은 쪽지 = 안 읽은 쪽지 + 할 일이 남은 쪽지 · 누르면 💬 메신저 칸', onclick: () => import('./msgdock.js').then(m => m.msgDock.open()) });
+on('memo-unread', n => setStatus('unread', n ? `받은 쪽지 ${n > 99 ? '99+' : n}` : ''));
 // 0.6.42 위쪽 막대에는 연결·수집·업데이트만. 나머지(텔레그램·드라이브·새 자료·기록·화면 배치)는 개발자 모드에서만
 statusItem('telegram', { dev: true, title: '텔레그램 설정', onclick: () => { showView('settings'); openSettings('telegram'); } });
 statusItem('cloud', { dev: true, title: '드라이브 여러 PC 이어 쓰기', onclick: () => { showView('settings'); openSettings('cloud'); } });
 statusItem('update', { title: '새 버전이 있습니다. 누르면 업데이트합니다', onclick: startUpdate });
-statusItem('new', { dev: true, title: '새로 받은 자료', onclick: () => import('./views/search.js').then(m => m.searchItems()) });
+statusItem('new', { dev: true, title: '받은 자료 = 안 읽은 것 + 할 일이 남은 것', onclick: () => import('./views/search.js').then(m => m.searchItems()) });
 statusItem('log', { dev: true, title: '수집·오류 기록 보기/숨기기', onclick: () => setLayout({ bottomVisible: !getLayout().bottomVisible }) });
 setStatus('log', '기록');
 statusItem('layout', { dev: true, title: '화면 배치 바꾸기 (영역 번호 보기)', onclick: toggleLayoutMode });
@@ -86,7 +86,7 @@ function updateStatus(s) {
     }
     setStatus('cloud', cloudLine(s.cloud), s.cloud?.message || '');
     cloudNotice(s.cloud);
-    setStatus('new', `새 자료 ${s.counts.new_items}`);
+    setStatus('new', `받은 자료 ${s.counts.new_items}`);   // 12-09 규칙 11: 안 읽은 것 + 할 일 남은 것
     setBadge('inbox', s.counts.new_items);
 }
 // 드라이브(0.5.96): 자료를 통째로 받아 바꿨으면 화면을 새로 고치고, 읽기 전용·고르기 필요는 한 번 알림
