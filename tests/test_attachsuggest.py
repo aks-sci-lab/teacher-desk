@@ -1,6 +1,7 @@
 """📁 쪽지 첨부를 어디에 저장할지 추천 (0.6.181, 선생님 2026-12-07 안 B "추천 폴더에 한 번").
 
 AI 없이 규칙만으로 고르는지, 까닭이 사람이 읽을 말인지, 새 폴더 만들어 저장·추천 API 가 도는지 봅니다.
+F2(12-08): 추천은 정하는 법 하나(tidy.Decider.rank)로 — 업무 폴더의 실제 폴더로 추천하므로 가짜 업무 폴더에 파일을 둠.
 """
 
 import tempfile
@@ -18,22 +19,34 @@ RULES = "평가: 수행평가, 지필\n학년부: 방학, 학년\n"
 
 
 def index(db, paths):
-    """색인에 파일이 있는 것처럼 (폴더 나무는 색인된 경로로 만들어짐)."""
+    """색인에 파일이 있는 것처럼 (요약 없이 경로만)."""
     folderdoc.ensure_schema(db)
     for p in paths:
         db.execute("INSERT OR REPLACE INTO folder_files(path, folder, indexed_at) VALUES(?, '/w', '2026-12-04 10:00')", (p,))
+
+
+def make(root, paths):
+    """가짜 업무 폴더에 파일을 만듦 (정하는 법은 실제 폴더를 봄)."""
+    for rel in paths:
+        f = Path(root) / rel
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_bytes(b"x")
+    return Path(root)
 
 
 class SuggestTests(unittest.TestCase):
     def setUp(self):
         self.env = Env()
         self.db = self.env.db
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = make(self.tmp.name, ["2026학년도/학년부/지난 계획서.hwpx", "2026학년도/평가/문항정보표.hwpx",
+                                          "2026학년도/담임·학급/상담.xlsx", "2025학년도/학년부/작년.hwpx"])
+        self.env.config.update({"folderdoc_folder": str(self.root)})
         self.org = SimpleNamespace(ai_settings=lambda: {"folders": RULES, "by_year": True})
-        index(self.db, ["2026학년도/학년부/지난 계획서.hwpx", "2026학년도/평가/문항정보표.hwpx",
-                        "2026학년도/담임·학급/상담.xlsx", "2025학년도/학년부/작년.hwpx"])
         self.now = 1796515200.0   # 2026-12-06 (2026학년도)
 
     def tearDown(self):
+        self.tmp.cleanup()
         self.env.close()
 
     def ask(self, **kw):
@@ -58,8 +71,9 @@ class SuggestTests(unittest.TestCase):
         attachfile.ensure_schema(self.db)
         it = add_text_item(self.db, "cool", "자료\n(첨부 파일: 전.hwp)\n\n(보낸 사람: 장새벽)",
                            title="자료", received_at="2026-12-01 09:00:00", file_path="C:\\가짜.udb#3")["id"]
-        self.db.execute("INSERT INTO attach_files(item_id, name, path, category, how, at) VALUES(?, '전.hwp', '/w/x', ?, '직접', '2026-12-01 09:10')",
-                        (it, "2026학년도/담임·학급"))
+        p = make(self.root, ["2026학년도/담임·학급/전.hwp"]) / "2026학년도/담임·학급/전.hwp"
+        self.db.execute("INSERT INTO attach_files(item_id, name, path, category, how, at) VALUES(?, '전.hwp', ?, ?, '직접', '2026-12-01 09:10')",
+                        (it, str(p), "2026학년도/담임·학급"))
         r = self.ask(name="사진.jpg", title="사진 공유", body="올렸습니다.", sender="장새벽")
         self.assertEqual(r["best"]["dir"], "2026학년도/담임·학급")
         self.assertIn("장새벽", r["best"]["why"])
@@ -73,10 +87,37 @@ class SuggestTests(unittest.TestCase):
         self.assertIsNone(r["best"])
         self.assertEqual(r["suggest"], [])
 
+    def test_old_documents_and_year_only_folders_not_suggested(self):
+        # 12-08 학교 PC "너무 이질적인데": '오래된 문서 › 쿨메신저 받은파일 › …' 와 이름이 '2026' 뿐인 폴더가 추천에 나왔음
+        old = ["오래된 문서/쿨메신저 받은파일/2023학년도/1학년/옛.hwp", "2022학년도/학년부/아주옛.hwp",
+               "2026 교육과정/편제표/2026/편제.hwp", "2026학년도/이전 판/옛판.hwp"]
+        make(self.root, old)   # F2: 추천·목록은 업무 폴더의 실제 폴더로
+        index(self.db, old)
+        r = self.ask(name="2026학년도 1학년 일과운영표.hwp", title="2026학년도 1학년 일과 안내",
+                     body="1학년 담임 선생님들께 2026학년도 일과를 보냅니다.")
+        dirs = [s["dir"] for s in r["suggest"]] + r["dirs"]
+        self.assertFalse([d for d in dirs if d.startswith(("오래된 문서", "2022학년도"))], dirs)
+        self.assertNotIn("2026 교육과정/편제표/2026", [s["dir"] for s in r["suggest"]])   # '2026' 만으로 맞추지 않음
+        self.assertNotIn("2026학년도/이전 판", r["dirs"])
+        self.assertIn("2026 교육과정/편제표/2026", r["dirs"])   # 목록에서는 고를 수 있음
+
     def test_broken_rules_do_not_break_suggestion(self):
         self.org.ai_settings = lambda: {"folders": "평가: 수행평가\n나쁜/이름: 가, 나\n", "by_year": True}
         r = self.ask(name="수행평가 계획.hwp", title="평가 계획", body="")
         self.assertEqual(r["best"]["dir"], "2026학년도/평가")   # 규칙이 잘못돼도 다른 까닭으로
+
+    def test_teacher_folder_and_chips(self):
+        # F2 정할 것 ①: 선생님이 만든 '2025 수행평가' 를 배워 올해 '2026 수행평가' 로 (분류 이름 '평가' 보다 먼저)
+        make(self.root, ["2025 수행평가/수행평가 채점기준표.hwp"])
+        r = self.ask(name="수행평가 채점기준표(수정).hwp", title="채점 기준", body="")
+        self.assertEqual(r["best"]["dir"], "2026 수행평가")
+        self.assertIn("같은 문서", r["best"]["why"])
+        self.assertIn("2026학년도/평가", [s["dir"] for s in r["suggest"]])   # 낱말 규칙 자리도 칩으로
+        self.assertLessEqual(len(r["suggest"]), 3)
+
+    def test_no_work_folder_gives_empty(self):
+        self.env.config.update({"folderdoc_folder": ""})
+        self.assertEqual(self.ask(name="수행평가 계획.hwp"), {"best": None, "suggest": [], "recent": [], "dirs": []})
 
 
 class SuggestApiTests(unittest.TestCase):

@@ -15,7 +15,8 @@ import { rulesPanel } from './views/tidyrules-ui.js';
 
 const TYPES = ['질병', '출석인정', '기타', '미인정'];
 const REASON = { 질병: '질병(병결)', 출석인정: '출석인정', 기타: '기타', 미인정: '미인정' };
-const MODES = { ai: '🤖 AI 분류 (정한 폴더 안에서만)', type: '종류별 (한글·엑셀·PDF…)', month: '연월별', keyword: '주제(낱말)별' };
+// F2 정할 것 ②(12-08): 종류·연월·주제로 나누기는 숨김 — AI 분류 하나만 (서버 코드는 남김)
+const MODES = { ai: '🤖 AI 분류 (정한 폴더 안에서만)' };
 const KIND = { early: '조퇴', out: '외출' };
 
 const field = (label, input) => el('label.dock-field', el('span', label), input);
@@ -265,7 +266,7 @@ function fileorgCard(plan, ctx) {
                 onclick: async () => (await import('./views/settings.js')).openSettings('folder') }, '⚙ 설정 › 📂 업무 폴더 열기')));
         return off.node;
     }
-    const c = card('🗂 업무 폴더 파일 정리', field('정리 방법', mode),
+    const c = card('🗂 업무 폴더 파일 정리', el('p.dock-card-hint', '🤖 AI 가 분류 폴더 목록 안에서 나눠 봅니다.'),
         el('p.dock-card-hint', '먼저 옮길 목록만 보여 드립니다. [옮기기]를 눌러야 옮기고, 옮긴 뒤에도 [되돌리기]로 되돌릴 수 있습니다. 지우거나 덮어쓰지 않습니다.'),
         el('div.dock-card-btns', look, el('button.btn.small', { type: 'button', onclick: () => openFiles({ tidy: true, tidySection: 'split' }) }, '파일 정리 화면')), list);
     const run = runner(c.status, ctx);
