@@ -321,7 +321,7 @@ async function renderCommonFree(pane, tab, current) {
     clear(pane, el('div.tt-head', el('h1', '같이 비는 시간'), weekNav(mon, tab), viewSwitch(tab)),
         teacherSearch(id => { if (!freeTids.includes(id)) freeTids.push(id); tab.rerender(); }, '함께 볼 선생님 추가 (이름·과목·반)'),
         selected,
-        groupRow(groups, tab),
+        groupRow(Array.isArray(groups) ? groups : [], tab),
         !freeTids.length && el('p.muted', '함께 볼 선생님을 골라 주세요.'),
         el('div.row', el('button.btn.small', { disabled: !allFree.length, onclick: guarded(() => copyText(text, '모두 비는 시간을 복사했습니다')) }, '모두 비는 시간 복사')),
         rankBox,

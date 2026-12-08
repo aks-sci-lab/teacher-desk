@@ -1,5 +1,6 @@
 """12-09 가상 교사 점검에서 찾은 고장 (가짜 자료·가짜 텔레그램, 진짜 서버 접속 없음)."""
 import unittest
+from unittest.mock import patch
 from datetime import date
 
 from desk import queries, sidechat
@@ -216,3 +217,65 @@ class TelegramFixTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class AIChatContextTests(unittest.TestCase):
+    """2차 점검 'AI 채팅 성능': 질문 10개 중 2개만 답에 필요한 자료가 AI 에게 갔던 것."""
+    config = {"ai_enabled": True, "ai_base": "http://127.0.0.1:1234/v1", "ai_model": "gemma",
+              "ai_work_provider": "local", "folderdoc_folder": "", "ai_chat_save": False}
+
+    def setUp(self):
+        self.env = Env()
+
+    def tearDown(self):
+        self.env.close()
+
+    def test_received_memo_goes_with_question(self):
+        """받은 쪽지에 답이 있는 질문: 그 쪽지 본문이 AI 에게 가고, 답에 쓴 쪽지는 화면 단추로."""
+        db = self.env.db
+        db.execute("INSERT INTO items(source, title, body, received_at, created_at, status, category, summary) VALUES"
+                   "('cool', '2학년 기말고사 감독 배정표 안내', '12월 9일(수)까지 바꾸실 분은 교무부로 알려 주세요.',"
+                   " '2026-12-02 09:00:00', '2026-12-02 09:00:00', 'new', '안내', '[]')")
+        add_item(db, "급식 안내")
+        info = {}
+        with patch("desk.ai.ask", return_value="12/9(수)까지 교무부로.\n참고: 2학년 기말고사 감독 배정표 안내") as m:
+            sidechat.ask(db, self.config, "기말고사 감독 바꾸기 신청 언제까지야?", today=date(2026, 12, 4), info=info)
+        prompt = m.call_args[0][2]
+        self.assertIn("[받은 쪽지·공문에서 찾은 것", prompt)
+        self.assertIn("12월 9일(수)까지", prompt)
+        self.assertNotIn("급식 안내", prompt)
+        self.assertEqual([x["title"] for x in info["inbox"]], ["2학년 기말고사 감독 배정표 안내"])
+
+    def test_no_match_no_inbox_block(self):
+        add_item(self.env.db, "급식 안내")
+        with patch("desk.ai.ask", return_value="답") as m:
+            sidechat.ask(self.env.db, self.config, "물리학 단위 수", today=date(2026, 12, 4))
+        self.assertNotIn("받은 쪽지·공문", m.call_args[0][2])
+
+    def test_year_without_haknyeon_word(self):
+        """'2027 편성안' 이 올해(2026) 자료만 찾아 엉뚱한 회의록을 주던 것."""
+        from desk.foldersearch import target_year
+        self.assertEqual(target_year("2027 과학과 교육과정 편성안에서 물리학은 몇 단위야?", 2026), 2027)
+        self.assertEqual(target_year("내년 교육과정 편성", 2026), 2027)
+        self.assertEqual(target_year("2026-11-17 회의록 내용", 2026), 2026)
+        self.assertEqual(target_year("2025. 3. 2. 공문", 2026), 2026)
+        self.assertEqual(target_year("작년 평가계획서", 2026), 2025)
+
+    def test_table_cells_kept_for_chat(self):
+        """한글 표는 칸마다 한 줄 → '30%' 같은 짧은 값 줄이 빠져 '지필평가 비율' 을 못 답하던 것."""
+        from desk import folderdoc
+
+        class OneDB:
+            def one(self, sql, args):
+                return {"path": args[0], "summary": "", "text": "2025학년도 물리학 평가계획서\n평가 영역\n반영 비율\n"
+                        "지필평가(중간)\n30%\n10월\n지필평가(기말)\n30%\n12월\n" + "기타 안내 문장입니다 " * 40}
+        chat = folderdoc.compact_materials(OneDB(), ["a.hwp"], "지필평가 비율", budget=500, cap=500, cells=True)
+        self.assertEqual(chat.count("30%"), 2)
+        self.assertIn("10월", chat)
+        old = folderdoc.compact_materials(OneDB(), ["a.hwp"], "지필평가 비율", budget=500, cap=500)
+        self.assertNotIn("30%", old)   # 문서 만들기 쪽은 그대로 (짧게)
+
+        class GapDB:   # 칸 사이에 빈 줄이 있는 한글 표
+            def one(self, sql, args):
+                return {"path": args[0], "summary": "", "text": "지필평가(중간)\n\n30%\n\n10월\n" + "기타 안내 문장입니다 " * 60}
+        self.assertIn("30%", folderdoc.compact_materials(GapDB(), ["b.hwp"], "지필평가 비율", budget=500, cap=500, cells=True))
