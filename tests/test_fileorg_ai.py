@@ -179,8 +179,8 @@ class FakeBot:
     def __init__(self):
         self.sent = []
 
-    def tidy_send_plan(self, cid, plan, message_id=None, weekly=False):
-        self.sent.append((plan, weekly))
+    def send(self, text, chat_id=None, buttons=None, keyboard=False):
+        self.sent.append(text)
 
 
 class WeeklyTests(unittest.TestCase):
@@ -202,17 +202,15 @@ class WeeklyTests(unittest.TestCase):
         fri = datetime(2026, 12, 4, 17, 0)
         self.assertIsNone(self.weekly.tick(datetime(2026, 12, 3, 17, 0)))   # 목요일
         self.assertIsNone(self.weekly.tick(datetime(2026, 12, 4, 14, 0)))   # 금요일 수업 시간
-        self.assertEqual(self.weekly.tick(fri), "started")
-        for _ in range(200):
-            if self.bot.sent:
-                break
-            time.sleep(0.02)
-        plan, weekly = self.bot.sent[0]
-        self.assertTrue(weekly)
-        self.assertTrue((self.root / "협의회 회의록.hwp").exists())         # 미리보기만, 옮기지 않음
+        self.bot.token = ""                                                  # 텔레그램 연결 전: 그 금요일에 연결하면 그때
+        self.assertIsNone(self.weekly.tick(fri))
+        self.assertTrue(self.weekly.due(fri))
+        self.bot.token = "t"
+        # F3(정할 것 ③): AI 분류 미리보기 대신 '정리 기다리는 파일 N개' 알림 (desk/tidywait.py, 시험은 tests/test_tidy_f3.py)
+        self.assertEqual(self.weekly.tick(fri), "none")                      # 예전부터 있던 파일은 세지 않아 안 보냄
+        self.assertEqual(self.bot.sent, [])
+        self.assertTrue((self.root / "협의회 회의록.hwp").exists())         # 옮기지 않음
         self.assertIsNone(self.weekly.tick(datetime(2026, 12, 4, 18, 0)))   # 한 주에 한 번
-        self.weekly.done(None, "방금 바뀐 파일이 있어 동기화 중으로 보입니다")   # 동기화 중이면 그 금요일 안에 다시
-        self.assertTrue(self.weekly.due(datetime(2026, 12, 4, 18, 0)))
         self.env.config.values["fileorg_weekly"] = False
         self.assertIsNone(self.weekly.tick(datetime(2026, 12, 11, 17, 0)))  # 끄면 안 함
 
@@ -287,6 +285,9 @@ class TelegramAiTests(unittest.TestCase):
     def test_ai_button_sends_preview_then_move(self):
         from tests.test_telegram_more import msg, press
         self.assertIn("AI 분류", self.bot.handle_update(msg("/정리")))
+        self.assertNotIn("정리 기다리는 파일", self.bot.handle_update(msg("/정리")))   # F3: 예전 파일은 세지 않음
+        self.env.db.set_meta("fileorg_auto_since", {"root": str(self.root.resolve()), "at": OLD - 10})
+        self.assertIn("🧹 정리 기다리는 파일 1개", self.bot.handle_update(msg("/정리")))   # 자료 정리를 켠 뒤 들어온 파일
         self.assertIn("나누는 중", self.bot.handle_update(press("fo:p:ai")))
         for _ in range(200):
             if any("옮길까요" in str(x) for x in self.fake.sent):

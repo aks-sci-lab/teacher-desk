@@ -157,9 +157,9 @@ export function openWin(o) {
         setFile(f) { w.file = f && f.path ? f : null; drawHandle(); changed(); },
         setAction(node) { clear(actBar, node || null); actBar.hidden = !node; },
         apply() { if (!w.min) { place(box, rectOf(w)); drawBtns(); } },
-        setMode(m) {
+        setMode(m, remember = true) {   // remember=false: 잠깐 옆으로 비킬 때 (F3 정리 팝업) 다음에 열 모양은 그대로
             w.mode = m;
-            try { if (o.modeKey) localStorage.setItem(o.modeKey, m); } catch (e) { /* 무시 */ }
+            try { if (o.modeKey && remember) localStorage.setItem(o.modeKey, m); } catch (e) { /* 무시 */ }
             w.apply();
             o.onMode?.(m);
             changed();

@@ -8,7 +8,7 @@ export function fileActions({ getTree, afterChange }) {
     const askRename = f => {
         const input = el('input.rn-input', { type: 'text', value: f.name, maxlength: 150, 'aria-label': '새 파일 이름' });
         const m = modal({ title: '파일 이름 바꾸기', body: el('div',
-            el('p.small.muted', '이름만 바뀌고 정리 도우미 기록에서 되돌릴 수 있습니다.'), input),
+            el('p.small.muted', '이름만 바뀌고 🧹 정리 › 되돌리기에서 되돌릴 수 있어요.'), input),
             actions: [el('button.btn.primary', { type: 'button', onclick: guarded(async () => {
                 const name = input.value.trim();
                 if (!name || name === f.name) { m.close(); return; }
@@ -41,7 +41,7 @@ export function fileActions({ getTree, afterChange }) {
         const sel = el('select', { 'aria-label': '옮길 폴더', size: 10, style: 'width:100%' },
             dirs.map(d => el('option', { value: d, disabled: d === (f.dir || ''), selected: false }, d ? d.replace(/\//g, ' › ') : '(업무 폴더 맨 위)')));
         const m = modal({ title: `'${f.name}' 옮기기`, body: el('div',
-            el('p.small.muted', '정리 도우미 기록에서 되돌릴 수 있어요.'), sel),
+            el('p.small.muted', '🧹 정리 › 되돌리기에서 되돌릴 수 있어요.'), sel),
             actions: [el('button.btn.primary', { type: 'button', onclick: guarded(async () => {
                 if (sel.selectedIndex < 0) { toast('옮길 폴더를 고르세요'); return; }
                 await api.post('/api/tidy/move-file', { path: f.path, dir: sel.value });
@@ -52,7 +52,7 @@ export function fileActions({ getTree, afterChange }) {
     const askTrash = f => {
         const m = modal({ title: '격리 폴더로 보내기', body: el('div',
             el('p', `'${f.name}' 을(를) 업무 폴더 안 격리 폴더('_중복격리')로 옮깁니다.`),
-            el('p.small.muted', '지우지 않고 격리 폴더로 옮깁니다. 정리 도우미 › 격리 폴더에서 되돌릴 수 있어요.')),
+            el('p.small.muted', '지우지 않고 격리 폴더로 옮겨요. 🧹 정리 › 되돌리기 › 격리 폴더에서 되돌릴 수 있어요.')),
             actions: [el('button.btn.danger', { type: 'button', onclick: guarded(async () => {
                 await api.post('/api/tidy/trash', { paths: [f.path] });
                 m.close(); toast('격리 폴더로 옮겼습니다'); await afterChange();
