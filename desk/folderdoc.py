@@ -718,7 +718,7 @@ def _drop_later(box):
     _arm(CACHE_IDLE + 1)
 
 
-def search(db, task, limit=8, detail=False, skip_old=True, this_year=None, stats=None):
+def search(db, task, limit=8, detail=False, skip_old=True, this_year=None, stats=None, one_copy=False):
     """작업 내용과 관계있는 파일 (점수 높은 순). detail=True 면 분류·서식 추천도 함께 (0.6.35).
     0.6.182 skip_old: 2년 넘은 '오래된 문서'(foldersearch.is_old)는 빼고, 뺀 수는 stats["old"] 에.
     0.6.99: 점수 계산은 예전(BM25, 두 글자 조각)과 같고, 파일마다 조각 표를 만드는 대신
@@ -767,6 +767,9 @@ def search(db, task, limit=8, detail=False, skip_old=True, this_year=None, stats
         if s > 0:
             scored.append((s, {"path": d[0], "mtime": d[1], "summary": d[2]}))
     scored.sort(key=lambda x: -x[0])
+    if one_copy:   # 12-09: 같은 폴더 '회의록 (2)'·'- 복사본' 은 하나만 (copyname.py)
+        from .copyname import one_copy as _one
+        scored = _one(scored, path=lambda x: x[1]["path"])
     if skip_old and scored:
         scored = _drop_old(db, scored, limit, this_year, stats)
     # 0.6.35 분류: 위쪽 파일들이 가장 많이 든 정리 폴더 → 같은 분류 파일을 조금 앞으로
