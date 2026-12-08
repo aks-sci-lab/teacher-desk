@@ -15,6 +15,7 @@ from .coolwin import (EXE, OPEN_WAIT, Active, Busy, SendError, WinUI,
 DOWNLOAD_KEY = r"Software\Jiransoft\CoolMsg50\Option\GetFile"   # DownPath: 쿨메신저가 받은 파일을 두는 폴더
 SAVE_WAIT, SETTLE = 60.0, 2.0
 LIST_WAIT = 6.0
+SELECT_TRIES, SELECT_WAIT = 3, 1.2   # 관리함 줄 고르기: 눌러 보는 횟수, 한 번에 기다리는 초 (2026-12-08)
 ATTACH_LIMIT = 10
 ROW_LIMIT = 5000   # 관리함 목록에서 읽는 줄 수 (0.6.166: 1000 → 5000, 학교 PC 목록이 1000줄을 넘으면 뒤쪽 쪽지를 못 찾음)
 
@@ -112,26 +113,39 @@ class WinAttachUI(WinUI):
         try:
             shown, every = self.managers(), self.managers(visible_only=False)
             rows = len(self.rows(shown[0])) if shown else 0
-            return f"관리함 보임 {len(shown)}·숨음 {len(every) - len(shown)}, 목록 {rows}줄, 화면 잠김 {'예' if self.is_locked() else '아니오'}"
+            note = f", {self.select_note}" if self.select_note else ""
+            return (f"관리함 보임 {len(shown)}·숨음 {len(every) - len(shown)}, 목록 {rows}줄, "
+                    f"화면 잠김 {'예' if self.is_locked() else '아니오'}{note}")
         except Exception:
             return ""
 
     def rows(self, manager, stop=None, limit=ROW_LIMIT):
         return winui.list_rows(winui.item(manager, self.ids["list"]), columns=4, limit=limit, stop=stop)
 
-    def select_row(self, manager, i):
-        """그 줄 자리에 클릭 신호 → 골라졌는지 확인."""
+    select_note = ""   # 마지막으로 못 고른 때의 모습 (기록용, 줄 번호만)
+
+    def select_row(self, manager, i, tries=SELECT_TRIES):
+        """그 줄 자리에 클릭 신호 → 골라졌는지 확인. 2026-12-08 학교 PC: 방금 온(안 읽은) 쪽지의 첨부 받기가 세 번 모두
+        '고르지 못했습니다'(목록 1004줄, 한 번 눌러 3초 기다림) → 안 읽은 쪽지는 누르면 '읽음'으로 바뀌며 목록을 다시 그려
+        고른 것이 풀리는 것으로 봄. 한 번 누르고 1.2초 안에 안 골라지면 다시 보이게 해 또 누름(모두 tries 번)."""
         lv = winui.item(manager, self.ids["list"])
-        pt = winui.list_item_point(lv, i) if lv else None
-        if not pt:
+        if not lv:
             return False
-        winui.post_click(lv, *pt)
-        end = time.monotonic() + 3
-        while time.monotonic() < end:
-            time.sleep(0.3)
-            if winui.list_selected(lv) == i:
-                time.sleep(0.7)   # 오른쪽 내용·단추가 바뀔 때까지
-                return True
+        sel = -1
+        for _ in range(tries):
+            pt = winui.list_item_point(lv, i)
+            if not pt:
+                return False
+            winui.post_click(lv, *pt)
+            end = time.monotonic() + SELECT_WAIT
+            while time.monotonic() < end:
+                time.sleep(0.2)
+                sel = winui.list_selected(lv)
+                if sel == i:
+                    self.select_note = ""
+                    time.sleep(0.5)   # 오른쪽 내용·단추가 바뀔 때까지
+                    return True
+        self.select_note = f"찾은 줄 {i}, 골라진 줄 {sel}, 누른 횟수 {tries}"
         return False
 
     def save_all(self, manager):
