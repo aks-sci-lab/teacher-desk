@@ -355,6 +355,8 @@ def quick_answer(db, config, text, bot, today=None, now=None):
     tt_intent = assist.timetable_intent(text)
     if tt_intent:
         kind, args = tt_intent
+        if kind == "progress":           # 수업 진도표 R4: '3반 진도'
+            return bot.progress_text(args.get("cls", ""))
         tt = db.get_meta("timetable")
         if not tt:
             return "불러온 시간표가 없습니다. 시간표 화면에서 학교 시간표 엑셀을 불러오세요."

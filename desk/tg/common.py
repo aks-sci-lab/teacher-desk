@@ -42,6 +42,7 @@ HELP = (
     "내 수업 · 내일 수업 · 금요일 시간표 — 내 수업 · 우리 반 시간표\n"
     "2-3 시간표 · 2-3 내일 · 2학년 3반 목요일 — 그 학급 시간표(과목·선생님)\n"
     "2-3 지금 — 지금(쉬는 시간이면 다음) 그 반 수업\n"
+    "진도 · 3반 진도 · 2-3 진도 — 반별 다음 차시와 자료 이름 (앱 시간표 [✓ 진도표] 와 같음)\n"
     "빈 시간 김철수 이영희 [다음주] — 나와 같이 비는 시간 ('빈 시간' 만 보내면 이름을 물음)\n"
     "빈 시간 과학과 협의회 — 앱 시간표 → 같이 비는 시간에서 저장한 모임 이름으로\n"
     "\n☑ 출결\n"
@@ -135,6 +136,7 @@ BOT_MENU = [
     {"command": "lessons", "description": "오늘 내 수업"},
     {"command": "tomorrow", "description": "내일 내 수업"},
     {"command": "myclass", "description": "우리 반 오늘 시간표"},
+    {"command": "progress", "description": "📘 반별 수업 진도: /progress 2-3"},
     {"command": "free", "description": "같이 비는 시간 (선생님 이름)"},
     {"command": "early", "description": "조퇴증: /early 번호 [시각]"},
     {"command": "out", "description": "외출증: /out 번호 [나감] [복귀]"},
@@ -173,7 +175,7 @@ KEY_TEXT = {"📋 브리핑": "브리핑", "🗓 주간": "주간", "📥 수신
 MENU_ACTIONS = {
     "brief": "브리핑", "week": "주간", "unread": "안 읽은 자료", "summary": "요약", "refresh": "새로고침",
     "today": "오늘", "deadlines": "마감", "todos": "할 일", "addevent": "일정 추가", "remind": "알림",
-    "lessons": "내 수업", "tomorrow": "내일 수업", "myclass": "우리 반 시간표",
+    "lessons": "내 수업", "tomorrow": "내일 수업", "myclass": "우리 반 시간표", "progress": "진도",
     "early": "조퇴증", "out": "외출증", "absence": "결석계", "stats": "통계",
     "search": "자료 검색", "aisearch": "AI 검색", "ai": "AI 질문",
     "cool": "쪽지", "memo": "쪽지 보내기", "free": "빈 시간", "doc": "/문서", "index": "/색인", "tidy": "/정리", "log": "로그", "status": "상태", "update": "업데이트", "help": "도움말", "cancel": "취소",
@@ -186,7 +188,8 @@ SUBMENUS = {
                          [("💬 쿨메신저 쪽지", "cool"), ("✉ 쪽지 보내기", "memo")], [("🔄 지금 수집", "refresh")]]),
     "calendar": ("📅 달력", [[("📅 오늘", "today"), ("⏰ 마감 7일", "deadlines")], [("✅ 꼭 할 일", "todos")],
                          [("➕ 일정 추가", "addevent"), ("🔔 다가오는 일 알림", "remind")]]),
-    "timetable": ("▦ 시간표", [[("📚 오늘 내 수업", "lessons"), ("📚 내일 수업", "tomorrow")], [("🏫 우리 반 시간표", "myclass"), ("👥 같이 비는 시간", "free")]]),
+    "timetable": ("▦ 시간표", [[("📚 오늘 내 수업", "lessons"), ("📚 내일 수업", "tomorrow")], [("🏫 우리 반 시간표", "myclass"), ("👥 같이 비는 시간", "free")],
+                         [("📘 반별 수업 진도", "progress")]]),
     "attendance": ("☑ 출결", [[("🏃 조퇴증", "early"), ("🚶 외출증", "out")], [("📝 결석계", "absence"), ("📊 이번 달 통계", "stats")]]),
     "search": ("🔍 검색", [[("🔍 자료 검색 (AI 없이)", "search")], [("🧠 AI 검색 (이 PC 자료로 답)", "aisearch")]]),
     "more": ("⚙ 기타", [[("📝 문서 작성", "doc"), ("📚 색인 만들기", "index")], [("📂 파일 정리", "tidy")],
@@ -196,7 +199,7 @@ SUBMENUS = {
 GROUP_HINT = {
     "inbox": "낱말만 보내면 자료 검색 · '원문 2'·'파일 2'·'PDF 2' · 쿨메신저 쪽지는 '답장 2 내용'·'첨부 2'",
     "calendar": "🔔 시각이 정해진 일은 30분 전, 날짜만 있는 일은 그날 아침에 저절로 알려 드립니다 ('알림' 으로 켜고 끄기)",
-    "timetable": "학급은 '2-3 시간표'·'2-3 지금', 같이 비는 시간은 '빈 시간 이름'",
+    "timetable": "학급은 '2-3 시간표'·'2-3 지금', 같이 비는 시간은 '빈 시간 이름', 진도는 '3반 진도'",
     "attendance": "글로도: 조퇴 7 13:30 · 외출 7 13:30 14:30",
     "search": "자료 검색은 제목·내용의 낱말로, AI 검색은 이 PC 의 AI 가 자료를 읽고 답합니다 ('AI 검색 질문' 으로 바로도)",
     "more": "🧾 사용 기록: 무엇을 언제 했는지(내용·이름 없이)를 파일로 받아 점검을 맡길 수 있습니다",
