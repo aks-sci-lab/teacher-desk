@@ -247,6 +247,7 @@ STREAM_READS_PER_INDEX = 100       # 0.6.36 동기화 폴더(구글 드라이브
 STREAM_MAX_BYTES = docs.FILE_MAX_BYTES  # 동기화 폴더에서 이보다 큰 파일은 읽지 않음. 0.6.60 30MB → 문서 한도와 같게
                                        # (선생님 2026-12-02 "드라이브는 실시간 아니어도 되니 상관없어")
 STREAM_PAUSE = 0.2                   # 동기화 폴더 파일을 읽을 때마다 잠깐 쉼
+EMPTY_ERROR = "글자가 없음"
 ERROR_FILES_SHOWN = 20   # 0.6.49 색인 결과에 읽지 못한 파일 이름을 이만큼 보여 줌
 RESUMMARY_MAX = 100   # 0.6.35 예전 모양 요약을 새 모양으로 다시 만드는 것은 한 번에 이만큼 (PC 부담)
 SUMMARY_FAIL_STOP = 3  # 색인 AI 요약이 이만큼 잇달아 실패하면 멈추고 까닭을 보임 (CLI 로그인 풀림·API 키 틀림 등)
@@ -414,7 +415,7 @@ def index_folder(db, folder, summarize=None, progress=None, stop=None, resummari
             try:
                 text = read_text(p)
                 if not text.strip():
-                    error = "글자가 없음 (스캔한 그림 pdf 이면 글을 읽을 수 없음)"
+                    error = EMPTY_ERROR + " (스캔한 그림 pdf 이면 글을 읽을 수 없음)"
             except docs.DocError as e:
                 error = str(e)
             except Exception as e:  # 0.6.49 예상 못 한 오류도 이 파일만 건너뜀 (전체 색인은 계속)
@@ -444,7 +445,9 @@ def index_folder(db, folder, summarize=None, progress=None, stop=None, resummari
                     st["stopped"] = True   # 0.6.99 [멈추기]: 이 파일은 요약 없이 저장하고 다음 차례에 멈춤
                 except Exception as e:  # 0.6.49 이 파일 요약만 건너뜀
                     applog.exception("folderdoc", "색인 AI 요약", e)
-        if error:
+        if error and error.startswith(EMPTY_ERROR):
+            st["empty"] = st.get("empty", 0) + 1   # 선생님 2026-12-08 사진: 스캔 PDF·빈 파일은 고칠 게 없어 목록에 안 넣고 수만
+        elif error:
             st["errors"] += 1
             if len(st["error_files"]) < ERROR_FILES_SHOWN:
                 st["error_files"].append({"path": rel, "error": error})
