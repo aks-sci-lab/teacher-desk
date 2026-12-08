@@ -78,6 +78,31 @@ class CoolInsideWorkTests(Base):
         self.assertEqual(self.db.one("SELECT COUNT(*) AS n FROM auto_tidy WHERE state = 'base'")["n"], 50)
         self.assertEqual(self.ai.prompts, [])
 
+    def test_work_folder_written_another_way_is_still_inside(self):
+        """설정의 업무 폴더 경로 모양이 실제와 달라도(윈도우 짧은 이름 'RUNNER~1' 등) 업무 폴더 안으로 알아봄.
+        여기서는 바로가기(링크) 경로로 흉내 냄 — 예전 비교는 쌓인 파일을 Filer 가 모두 옮길 뻔함."""
+        link = Path(self.env.tmp.name) / "업무 바로가기"
+        try:
+            link.symlink_to(self.work, target_is_directory=True)
+        except (OSError, NotImplementedError):
+            self.skipTest("이 PC 에서는 링크를 만들 수 없음")
+        self.env.config.values["folderdoc_folder"] = str(link)
+        self.db.set_meta(attachfile.START_META, 0)
+        for i in range(3):
+            self.put(f"쿨메신저 받은파일/평가 자료 {i}.hwp", age=20 * 86400)
+        self.assertEqual(self.filer.scan(), 0)
+        self.assertEqual(len(list(self.cool.iterdir())), 3)
+
+    def test_rejected_waiting_attachment_is_settled(self):
+        self.auto.scan()
+        self.put("쿨메신저 받은파일/일정표.pdf", age=600)
+        self.auto.scan()
+        pend = self.auto.pending()
+        self.auto.reject([pend[0]["id"]])
+        rec = {r["name"]: r for r in attachfile.for_item(self.db, self.iid)}["일정표.pdf"]
+        self.assertEqual(rec["how"], "그대로")
+        self.assertTrue((self.cool / "일정표.pdf").exists())
+
     def test_new_attachment_moves_by_word_and_ai_waits(self):
         self.auto.scan()                               # 기준 목록 (비어 있음)
         self.put("쿨메신저 받은파일/수행평가 기준.hwp", age=600)
@@ -97,7 +122,7 @@ class CoolInsideWorkTests(Base):
         self.assertIn("11월 일정", self.ai.prompts[0])   # 쪽지 제목이 AI 힌트로
         self.assertEqual(self.auto.approve([pend[0]["id"]])["done"], 1)
         rec = {r["name"]: r for r in attachfile.for_item(self.db, self.iid)}["일정표.pdf"]
-        self.assertEqual(Path(rec["path"]), self.work / f"{self.year}학년도/행사·체험학습/일정표.pdf")
+        self.assertEqual(Path(rec["path"]).resolve(), (self.work / f"{self.year}학년도/행사·체험학습/일정표.pdf").resolve())
         self.assertEqual(rec["how"], "AI(승인)")
         self.assertEqual(self.auto.scan(), 0)          # 두 번 옮기지 않음
 

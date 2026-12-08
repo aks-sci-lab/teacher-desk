@@ -79,10 +79,19 @@ def record(db, root, rel, dst, size, mtime, item_id, how, state, category=""):
                 attachfile.PENDING if waiting else how, datetime.now().strftime("%Y-%m-%d %H:%M")))
 
 
+def _key(p):
+    try:
+        return str(Path(p).resolve()).lower()
+    except OSError:
+        return str(p).lower()
+
+
 def settle(db, root, rel, how="그대로"):
-    """승인하지 않은 정리 기다림 첨부: 기록의 '정리 기다림' 을 지움."""
-    db.execute("UPDATE attach_files SET how = ? WHERE path = ? AND how = ?",
-               (how, str(Path(root) / rel), attachfile.PENDING))
+    """승인하지 않은 정리 기다림 첨부: 기록의 '정리 기다림' 을 지움 (경로 모양이 달라도 실제 경로로 견줌)."""
+    want = _key(Path(root) / rel)
+    for r in db.query("SELECT id, path FROM attach_files WHERE how = ?", (attachfile.PENDING,)):
+        if _key(r["path"]) == want:
+            db.execute("UPDATE attach_files SET how = ? WHERE id = ?", (how, r["id"]))
 
 
 def log_place(db, config, download_dir):

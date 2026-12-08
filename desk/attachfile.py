@@ -326,13 +326,16 @@ class Filer:
         if since is None:   # 처음 켰을 때: 그 전에 받아 둔 파일은 건드리지 않음
             self.db.set_meta(START_META, now)
             return 0
-        root = Path(self.config["folderdoc_folder"])
+        try:   # 실제 경로끼리 견줌 (윈도우 짧은 이름 'RUNNER~1'·드라이브 글자 모양이 달라도 같은 폴더로)
+            root = Path(self.config["folderdoc_folder"]).resolve()
+        except OSError:
+            return 0
         groups = {}
         for p in Path(folder).iterdir():
             try:
                 if p.name.lower().startswith(SKIP) or not p.is_file():
                     continue
-                if root in p.resolve().parents:
+                if root in p.resolve().parents:   # 업무 폴더 안이면 새 파일 자동 정리가 맡음 (F1, desk/tidycool.py)
                     continue
                 st = p.stat()
             except OSError:
