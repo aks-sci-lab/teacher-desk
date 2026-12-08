@@ -140,7 +140,8 @@ function coolCard(plan, ctx) {
     const send = el('button.btn.primary.small', { type: 'button', disabled: true }, '📨 보내기');
     const fix = el('div.dock-card-btns');   // 0.6.125 쿨메신저가 접근성 옵션 없이 켜졌을 때 [🔄 쿨메신저 다시 켜기]
     let token = null;
-    const c = card(plan.reply_to ? '↩ 쿨메신저 답장' : '📨 쿨메신저 쪽지', warnList(plan),
+    const warns = warnList(plan);
+    const c = card(plan.reply_to ? '↩ 쿨메신저 답장' : '📨 쿨메신저 쪽지', warns,
         el('div.dock-card-row', field('받는 사람', to), find), people, field('제목', title), field('내용', body),
         el('p.dock-card-hint', '[보내기]를 누르면 이 PC 의 쿨메신저 창이 잠깐 앞으로 나오며 보냅니다. 열려 있던 쪽지 창은 닫습니다.'),
         el('div.dock-card-btns', send, polish), fix);
@@ -170,6 +171,9 @@ function coolCard(plan, ctx) {
                 el('span', `${p.name} · ${p.dept || '부서 없음'}`)))
             : el('p.small', `조직도에서 '${to.value.trim()}' 을(를) 찾지 못했습니다. 조직도에 보이는 이름 그대로 적어 주세요.`));
         c.status.textContent = r.people.length > 1 ? `같은 이름이 ${r.people.length}명입니다. 부서를 골라 주세요.` : '';
+        // 2026-12-09 진짜 PC 점검: 이름을 찾은 뒤에도 '받는 사람을 알아듣지 못했습니다' 가 남아 있었음
+        if (r.people.length) for (const li of warns?.querySelectorAll('li') || []) if (/받는 사람|내 이름/.test(li.textContent)) li.remove();
+        if (warns && !warns.children.length) warns.remove();
         ready();
         return 'enable';
     });

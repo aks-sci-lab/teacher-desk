@@ -30,6 +30,8 @@ P_COOL = re.compile(r"쪽지|메시지|메세지|쿨메신저|답장")
 P_COOL_TO = re.compile(r"([가-힣]{2,5}?)\s*(?:선생님|선생|쌤|샘|부장님|부장|교감\s*선생님|교감님|교감|교장\s*선생님|교장님|교장|님)?\s*"
                        r"(?:에게|께|한테|앞으로)(?![가-힣])")
 P_QUOTE = re.compile(r"[\"“”'‘’「『](.+?)[\"“”'‘’」』]", re.S)
+# 2026-12-09 진짜 PC 점검: '나에게 "…" 쪽지 보내 줘' 가 받는 사람을 못 알아들었음 → 설정의 내 이름(teacher_name)
+P_COOL_ME = re.compile(r"(?:^|\s)(?:나|저|내|제)\s*(?:에게|한테|께)(?![가-힣])|(?:^|\s)(?:내게|나한테)(?![가-힣])")
 P_COOL_WORDS = re.compile(r"(?:쿨\s*메신저|쿨메)\s*(?:로|으로)?|(?:쪽지|메시지|메세지|답장)\s*(?:로|으로|를|을)?(?=\s|$)")
 P_ABSENCE = re.compile(r"결석계|결석\s*처리|결석\s*신고")
 P_ABS_TYPE = [("출석인정", re.compile(r"인정결|출석\s*인정|공결")), ("미인정", re.compile(r"미인정|무단")),
@@ -39,6 +41,8 @@ P_FILEORG = re.compile(r"(?:파일|폴더)(?:(?!쪽지|일정|할\s*일).){0,20}
 P_TIDYRULE = re.compile(r"(?:정리|분류)\s*(?:규칙|기준)")
 P_DOC = re.compile(r"보고서|회의록|계획서|계획안|안내문|가정\s*통신문|통신문|기안문?|결과\s*보고|협조\s*요청|공문\s*(?:초안|작성)|문서|초안|서식|양식에\s*맞춰")
 P_DOC_DO = re.compile(r"(?:써|작성해|작성|만들어|초안\s*(?:써|잡아|만들어))\s*(?:줘|주세요|줄래|봐)?\s*[.!~]*\s*$")
+# 2026-12-09 진짜 PC 점검: '회의록 초안 써 줘. 안건은 …' 처럼 시키는 말 뒤에 설명을 붙이면 문서 카드가 안 떴음 → 설명을 앞으로
+P_DOC_LEAD = re.compile(r"^\s*(?P<cmd>[^.!?\n]*?(?:써|작성해|만들어)\s*(?:줘|주세요))\s*[.!]\s+(?P<rest>[^\n]+?)[.!]?\s*$")
 P_TG_COOL = re.compile(r"^\s*(?:쿨\s*메신저\s*)?쪽지\s+([가-힣]{2,5})\s+(\S.*)$", re.S)
 P_TG_PASS = re.compile(r"^\s*(?:\d{1,2}\s*번?\s*(?:학생)?\s*)?(?:조퇴|외출)\s*증?\s*(?:\d|$)")
 P_NUMBER = re.compile(r"(?<!\d)(\d{1,2})\s*번(?!\s*째)")
@@ -166,7 +170,7 @@ def plan_todo(text, today):
             "warn": [] if rest else ["할 일 내용을 적어 주세요."]}
 
 
-def plan_cool(text, item=None):
+def plan_cool(text, item=None, me=""):
     """'김철수 선생님께 "내일 회의 3시" 쪽지 보내 줘' / '이 쪽지에 답장: 확인했습니다'."""
     tg = P_TG_COOL.match(text)
     if not tg and (not P_COOL.search(text) or not re.search(r"보내|전해|전달|답장", text)):
@@ -184,7 +188,11 @@ def plan_cool(text, item=None):
         rest = text
     to = ""
     m = P_COOL_TO.search(rest)
-    if m:
+    mine = None if m or reply else P_COOL_ME.search(rest)
+    if mine:
+        to = (me or "").strip()
+        rest = rest[:mine.start()] + " " + rest[mine.end():]
+    elif m:
         to = m.group(1)
         rest = rest[:m.start()] + " " + rest[m.end():]
     elif not reply:
@@ -206,7 +214,9 @@ def plan_cool(text, item=None):
         plan["warn"].append("답장할 쪽지를 수신함에서 열어 둔 채로 말하거나, 받는 사람 이름을 적어 주세요.")
     if not plan["title"] and plan["body"]:
         plan["title"] = plan["body"].splitlines()[0][:40]
-    if not plan["to"]:
+    if not plan["to"] and mine:
+        plan["warn"].append("'나에게' 는 설정의 내 이름으로 보냅니다. ⚙ 설정에서 내 이름을 넣거나 이름 칸을 채워 주세요.")
+    elif not plan["to"]:
         plan["warn"].append("받는 사람을 알아듣지 못했습니다. 이름 칸을 채워 주세요.")
     if not plan["body"]:
         plan["warn"].append("보낼 내용을 적어 주세요.")
@@ -307,6 +317,9 @@ def plan(db, config, text, today=None, item=None):
     text = (text or "").strip()
     if not text or len(text) > 2000:
         return None
+    lead = P_DOC_LEAD.match(text)
+    if lead and P_DOC.search(lead["cmd"]) and not P_ASK.search(lead["rest"]):
+        text = f"{lead['rest']} {lead['cmd'].strip()}"
     first = text.splitlines()[0]
     opened = plan_open(first)
     if opened:
@@ -316,7 +329,7 @@ def plan(db, config, text, today=None, item=None):
     if not is_command(text) and not P_TG_COOL.match(text) and not (P_TG_PASS.match(first) and assist.intent(first)):
         return None   # '쪽지 김철수 내용'·'7번 조퇴 1시 30분' 같은 텔레그램 모양은 끝말 없이도
     for fn in (lambda: plan_absence(db, text, today, config), lambda: plan_pass(db, text, today),
-               lambda: plan_cool(text, item), lambda: plan_fileorg(text), lambda: plan_todo(text, today),
+               lambda: plan_cool(text, item, (config or {}).get("teacher_name", "")), lambda: plan_fileorg(text), lambda: plan_todo(text, today),
                lambda: plan_event(text, today), lambda: plan_doc(db, text, config)):
         p = fn()
         if p:

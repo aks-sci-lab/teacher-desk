@@ -288,3 +288,17 @@ class AIChatContextTests(unittest.TestCase):
         self.assertIsNone(chatact.plan(None, {}, "일정 보여 줘"))
         self.assertEqual(chatact.plan(None, {}, "12/20 과학 보고서 마감 넣어 줘")["kind"], "event")
         self.assertEqual(chatact.plan(None, {}, "할 일에 보고서 정리 추가")["kind"], "todo")
+
+    def test_real_pc_work_round(self):
+        """진짜 PC 에서 AI 채팅으로 실제 업무 시켜 보기(12-09): '나에게' 쪽지·설명 붙은 문서 요청·문서 파일 이름."""
+        from desk import chatact, folderdoc
+        p = chatact.plan(None, {"teacher_name": "김가온"}, '나에게 "시험 쪽지" 쪽지 보내 줘')
+        self.assertEqual((p["kind"], p["to"], p["body"], p["warn"]), ("cool", "김가온", "시험 쪽지", []))
+        self.assertIn("내 이름", chatact.plan(None, {}, '나에게 "시험" 쪽지 보내 줘')["warn"][0])
+        self.assertEqual(chatact.plan(None, {}, '김철수 선생님께 "회의 자료" 쪽지 보내 줘')["to"], "김철수")
+        d = chatact.plan(None, {"folderdoc_on": False}, "과학과 협의회 회의록 초안 써 줘. 안건은 기말고사 감독")
+        self.assertEqual(d["kind"], "doc")
+        self.assertIn("기말고사 감독", d["task"])
+        self.assertIsNone(chatact.plan(None, {}, "회의록 써 줘. 이거 어떻게 해?"))
+        self.assertEqual(folderdoc.doc_title("2027 교육과정 편성과 기말고사 감독을 안건으로 과학과 협의회 회의록"), "과학과 협의회 회의록")
+        self.assertEqual(folderdoc.doc_title("내일 회의 정리"), "내일 회의 정리")
