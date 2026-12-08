@@ -336,11 +336,15 @@ function docCard(plan, ctx) {
             if (j.error && j.failed === 'draft') throw new Error(j.error);
             const r = j.result;
             if (r && r.kind === 'draft' && r.file) {
-                const get = el('button.btn.primary.small', { type: 'button', onclick: async () => {
+                // 실제 업무 점검(12-09): 받기만 있어 고치려면 내려받아 따로 열어야 했음 → 한글 문서면 편집기로 바로
+                const isHwp = /\.hwpx?$/i.test(r.file);
+                const edit = isHwp ? el('button.btn.primary.small', { type: 'button',
+                    onclick: async () => (await import('./views/hwpedit.js')).openHwpEditor({ output: r.file }) }, '✎ 편집기로 열기') : null;
+                const get = el(isHwp ? 'button.btn.small' : 'button.btn.primary.small', { type: 'button', onclick: async () => {
                     const res = await api.get(`/api/folderdoc/output?name=${encodeURIComponent(r.file)}`);
                     download(await res.blob(), r.file);
-                } }, '받기');
-                done(c.status, ctx, `✅ 문서를 만들었습니다: ${r.file} (날짜·숫자·이름은 원본과 꼭 맞춰 보세요)`, get);
+                } }, '💾 받기');
+                done(c.status, ctx, `✅ 문서를 만들었습니다: ${r.file} (날짜·숫자·이름은 원본과 꼭 맞춰 보세요)`, edit, get);
                 return;
             }
             throw new Error('문서를 만들지 못했습니다. 문서 작성 화면에서 확인해 주세요.');

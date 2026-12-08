@@ -42,6 +42,24 @@ class UpdateNotifyTests(unittest.TestCase):
             self.checker("0.5.41").check()            # 더 새 버전은 또 알림
         self.assertEqual(len(self.fake.sent), 2)
 
+    def test_same_version_from_two_checks_at_once_sent_once(self):
+        """뒤에서 도는 확인과 [새 버전 확인] 이 같은 순간에 겹쳐도 알림은 한 통 (학교 PC 기록 12-01: 1초 안에 두 번)."""
+        import threading
+        import time as _time
+        self.env.db.set_meta("telegram_chat_id", CHAT)
+        real_send = self.bot.send
+
+        def slow_send(*a, **k):   # 텔레그램 답이 늦는 동안 다른 확인이 끼어드는 상황
+            _time.sleep(0.3)
+            return real_send(*a, **k)
+        self.bot.send = slow_send
+        runs = [threading.Thread(target=self.bot.notify_update, args=({"version": "9.9.8"},)) for _ in range(3)]
+        for t in runs:
+            t.start()
+        for t in runs:
+            t.join()
+        self.assertEqual(sum("9.9.8" in m.get("text", "") for m in self.fake.sent), 1)
+
     def test_no_push_when_up_to_date_unpaired_or_offline(self):
         with patch.dict("os.environ", {"DESK_UPDATE_JSON": latest_file("0.5.40")}):
             self.checker("0.5.40").check()            # 연결 안 된 텔레그램: 보내지 않고 기록도 안 함
