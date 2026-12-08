@@ -528,8 +528,8 @@
 - **읽는 AI**: 업무자료 AI 그대로. 외부 CLI·API 는 그림을 그대로 보냄(그림 속 이름은 가릴 수 없음 — 선생님 허용 2026-12-04, 팀 플랜·유료 API). Claude Code 는 표준 입력 stream-json(그림 칸), Codex 는 `--image`, Gemini 는 `@파일`(그림은 빈 임시 폴더에만 잠깐). LM Studio 는 사진 모델(Gemma 4)이어야 함.
 - **한 쪽씩**: 쪽마다 `/api/ai/chat/read-page`(채팅 질문과 같은 자물쇠, 겹치면 화면이 3초 뒤 다시). 첫 쪽이 실패하면 멈추고(모델이 사진을 못 읽음 등), 뒤 쪽 실패는 그 쪽만 '읽지 못함'. 한 파일 30쪽까지(시간·이용 한도). 그림·옮긴 글은 저장하지 않고 칩(첨부)에만 — 질문할 때는 다른 첨부처럼 이름을 가려 보냄.
 ## 수행평가 채점 앱(EvalAI) 내장 (0.6.124, 선생님 2026-12-04 "데스크 화면에 넣어", 계획 `REVAMP.md` 부록 H EX0~EX2)
-- 가져오기: `python tools/sync_exam.py <exam_manage 폴더>` → `web/exam/index.html`·`version.json`. 서명된 `app/version.json` 의 지문과 화면이 같을 때만, 고치는 곳은 앱 안 CSP `<meta>` 빼기 하나(못 찾으면 멈춤). 원본은 exam_manage, 새 판이 나오면 도구를 다시 돌려 데스크 PR.
-- 주소 나누기: 데스크 문(포트)은 `/exam/` 을 주지 않고(`version.json` 만), 두 번째 문 `desk/examgate.py`(포트+1, 127.0.0.1, Host 검사, GET 만, `/exam/` 정적 파일만)에서 엶. 채점 앱은 `'unsafe-inline'` 이 필요해 같은 주소면 데스크 토큰·자료를 만질 수 있기 때문. 브라우저 저장소도 저절로 나뉨.
+- 가져오기(0.6.124~0.6.195): `tools/sync_exam.py` 로 exam_manage 사본을 받았음. **2026-12-08 부터 데스크 `web/exam/` 에서 직접 고침**(선생님 "evalai 리포지토리랑 분리해서 여기서 독립적으로", REVAMP Q12-9 나) — 도구·`version.json`·서명 없음, 판 표시는 데스크 판. 앱 안 CSP `<meta>` 는 계속 넣지 않음(두 번째 문이 보냄, `tests/test_exam.py` 가 확인).
+- 주소 나누기: 데스크 문(포트)은 `/exam/` 을 하나도 주지 않고, 두 번째 문 `desk/examgate.py`(포트+1, 127.0.0.1, Host 검사, GET 만, `/exam/` 정적 파일만)에서 엶. 채점 앱은 `'unsafe-inline'` 이 필요해 같은 주소면 데스크 토큰·자료를 만질 수 있기 때문. 브라우저 저장소도 저절로 나뉨.
 - 채점 화면 CSP(`examgate.exam_csp`): 연결은 같은 문·jsdelivr 만 → 외부 AI·클로바 OCR·Apps Script·LM Studio 로 직접 못 보냄. `frame-ancestors` 는 데스크 주소만. 데스크 CSP `frame-src` 에 채점 주소만 더함(`server.desk_csp`).
 - 예외 하나(선생님 허용 2026-12-04): SheetJS 0.20.3 은 jsdelivr 에 없어 `cdn.sheetjs.com` 을 평가 화면 script-src 에만 허용(앱의 integrity 지문이 맞을 때만 실행).
 - 아직 안 됨: 점수 → 데스크(EX4).
