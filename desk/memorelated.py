@@ -77,7 +77,7 @@ def related(db, folder, title, body, attach_names=(), sender="", this_year=None,
         return empty
     this_year = this_year or folderdoc.school_year()
     try:
-        found = folderdoc.search(db, " ".join(terms), limit=POOL, skip_old=True, this_year=this_year)
+        found = folderdoc.search(db, " ".join(terms), limit=POOL, skip_old=True, this_year=this_year, one_copy=True)
     except Exception:   # 색인이 아직 없거나 읽다 실패해도 쪽지 창은 그대로
         found = []
     who = re.search(r"[가-힣]{2,4}", sender or "")
