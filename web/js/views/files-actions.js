@@ -97,11 +97,12 @@ export function indexStatus({ getState, refresh, miniStatus }) {
         const r = j.result && j.result.kind === 'index' ? j.result : null;
         clear(statusBox,
             workFolderLine({ folder: state.folder, onSaved: refresh }),
-            el('div.small', j.running === 'index' ? `읽는 중… ${p && p.total ? `${p.done}/${p.total}` : ''}`
+            el('div.small', j.running === 'index' ? `파일 확인 중… ${p && p.total ? `${p.done.toLocaleString()}/${p.total.toLocaleString()}` : ''}`
                 : state.tagging ? '태그 맞추는 중… (끝나면 저절로 바뀜)'
                 : `파일 ${ix.files.toLocaleString()}개${ix.last ? ` · ${ix.last.slice(5)} 읽음` : ''}`),
             j.running === 'index' && p && p.total
-                ? el('div.small.muted', `이미 읽은 파일은 건너뛰고 바뀐 파일만 새로 읽습니다 (새로 읽음 ${p.fresh || 0}개)`) : null,
+                ? el('div.small.muted', `폴더의 문서를 하나씩 확인해 새 파일·바뀐 파일만 읽어요. 위 '전체' 수는 읽기가 끝난 파일이라 확인하는 동안 달라요 (새로 읽음 ${p.fresh || 0}개)`) : null,
+            r && r.over && !j.running ? el('div.small.muted', `문서가 많아 ${r.over.toLocaleString()}개는 읽지 않았어요 (오래된 문서를 빼고 3,000개까지)`) : null,
             r && r.stopped && !j.running ? el('div.small.muted', '중간에 멈췄습니다. [다시 읽기]를 누르면 이어서 읽습니다.') : null,
             r && r.cloud_later ? el('div.small.muted', `드라이브 파일 ${r.cloud_later}개는 다음에 (한 번에 100개씩, 다시 누르면 이어서)`) : null,
             r && r.error_files && r.error_files.length ? el('details.small',
