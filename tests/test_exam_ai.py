@@ -74,6 +74,40 @@ class ChatTests(unittest.TestCase):
         self.assertEqual(content[0]["type"], "image")
         self.assertIn("이하늘", content[-1]["text"])
 
+    def test_api_caches_grading_rules(self):
+        """채점 기준(system)은 학생마다 같아 캐시: Claude cache_control, OpenAI prompt_cache_key (providers 와 같은 방식)."""
+        seen = []
+
+        def fake_request(url, headers, payload, timeout=90):
+            seen.append(payload)
+            if "anthropic" in url:
+                return {"content": [{"type": "text", "text": "점수 8"}], "usage": {"cache_read_input_tokens": 900}}
+            return {"output": [{"type": "message", "content": [{"type": "output_text", "text": "점수 7"}]}]}
+
+        rules = "한국 고등학교 서술형 채점 보조.\n채점 기준: 가설·변인·결론을 모두 쓰면 만점. " * 12
+        msgs = [{"role": "system", "content": "요청한 JSON만 출력하세요."},
+                {"role": "user", "content": rules + "\n학생 답안 전사:\n이하늘 답안"}]
+        cfg = fake_config(ai_openai_key="sk-x", ai_openai_model="gpt-5")
+        with mock.patch.object(examai.providers, "_request", fake_request), mock.patch.object(examai.cliai, "find", no_cli):
+            examai.chat(cfg, {"model": "desk-cli/anthropic.claude-sonnet-5-5", "messages": msgs})
+            examai.chat(cfg, {"model": "desk-cli/openai.gpt-5", "messages": msgs})
+        self.assertEqual(seen[0]["system"][0]["cache_control"], {"type": "ephemeral"})
+        self.assertIn("diagnostics", seen[0])   # 캐시 진단(aicache)도 데스크 AI 와 같이
+        content = seen[0]["messages"][0]["content"]
+        self.assertEqual(content[0], {"type": "text", "text": rules, "cache_control": {"type": "ephemeral"}})
+        self.assertIn("이하늘", content[1]["text"])          # 학생 답안은 캐시 지점 뒤
+        self.assertNotIn("cache_control", content[1])
+        self.assertTrue(seen[1]["prompt_cache_key"].startswith("td-"))
+        self.assertNotIn("채점", seen[1]["prompt_cache_key"])
+
+    def test_grading_marks_match_exam_app(self):
+        """경계 글이 채점 앱(web/exam)의 채점 글과 같아야 캐시가 걸림 — 앱 글을 바꾸면 여기서 알림."""
+        from pathlib import Path
+        app = (Path(__file__).resolve().parents[1] / "web" / "exam" / "index.html").read_text(encoding="utf-8")
+        self.assertIn("\\n${INJ}학생 답안 전사:\\n", app)          # 한 명 채점
+        self.assertIn("\n학생 답안 ${items.length}건:", app)        # 묶음 채점
+        self.assertEqual(examai._split_grading("짧은 글\n학생 답안 전사:\n답"), ("", "짧은 글\n학생 답안 전사:\n답"))
+
     def test_ai_off_is_refused(self):
         with self.assertRaises(examai.ExamAIError) as cm:
             examai.chat(fake_config(ai_enabled=False), {"model": "desk-cli/anthropic.x", "messages": []})

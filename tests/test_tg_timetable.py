@@ -92,7 +92,7 @@ class TelegramTimetableTests(unittest.TestCase):
         self.assertIn("2-3", self.bot.handle_update(msg("2학년 3반 시간표")))
         self.assertIn("시간표에 9-9 학급이 없습니다", self.bot.handle_update(msg("9-9 시간표")))
         for text in ("오늘 식단표", "2-3 오늘 급식 뭐야"):
-            self.assertIn("알아듣지 못했습니다", self.bot.handle_update(msg(text)), text)
+            self.assertRegex(self.bot.handle_update(msg(text)), "알아듣지 못했습니다|찾은 자료가 없습니다", text)
         self.assertIn("업무", self.bot.handle_update(msg("오늘")))               # 기존 명령은 그대로
         self.assertIn("내 수업", self.bot.handle_update(msg("내일 수업")))
         self.bot.handle_update(msg("조퇴증"))

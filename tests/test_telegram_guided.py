@@ -131,7 +131,7 @@ class TelegramGuidedTests(unittest.TestCase):
         for text in ("오늘 식단표", "마감 언제야", "결석 인원 알려줘", "조퇴 인원 알려줘", "브리핑 자료 어디 있어", "요약 좀 길게 해줘"):
             before = len(self.fake.sent)
             reply = self.bot.handle_update(msg(text))
-            self.assertIn("알아듣지 못했습니다", reply, text)
+            self.assertRegex(reply, "알아듣지 못했습니다|찾은 자료가 없습니다", text)   # 12-09 짧은 낱말은 먼저 검색
             self.assertEqual(len(self.fake.sent), before + 1, text)
             data = [b["callback_data"] for row in self.fake.sent[-1]["reply_markup"]["inline_keyboard"] for b in row]
             self.assertTrue(any(d.endswith(":search") for d in data), text)   # AI 없이 자료 검색 단추

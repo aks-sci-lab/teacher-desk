@@ -13,6 +13,7 @@ import { api } from '../api.js';
 import { el, clear, guarded, toast, modal, whenLabel } from '../ui.js';
 import { saveSettings } from '../store.js';
 import { rulesPanel } from './tidyrules-ui.js';
+import { historyPanel } from './tidyhist-ui.js';
 import { fileIcon } from '../fileicon.js';
 
 function dateText(ts) {
@@ -407,14 +408,6 @@ export function renderTidy(box, opts = {}) {
         el('span.muted', '의견을 적으면 AI 가 폴더별 낱말 규칙을 고칠 제안을 합니다.')),
         rulesPanel({ onChange: () => refreshInfo() })];
 
-    const drawHistory = () => {
-        const h = (info?.history || []).slice(0, 5);
-        if (!h.length) return null;
-        return el('div.card.td-card.td-hist', el('h4', '↩ 최근 정리 기록'),
-            h.map(r => el('div.td-hrow', el('span', `${whenLabel(r.at)} · ${r.mode} · ${r.moved}개`),
-                r.undone ? el('span.muted', '되돌림') : el('button.btn.small', { onclick: undoRecord(r.id) }, '되돌리기'))));
-    };
-
     const draw = () => {
         drawHead();
         if (!info) { clear(body, el('p.muted', '불러오는 중…')); return; }
@@ -423,9 +416,11 @@ export function renderTidy(box, opts = {}) {
             : section === 'folder' ? drawFolder() : section === 'dups' ? drawDups() : section === 'quar' ? drawQuar() : section === 'rules' ? (rulesView ||= drawRules())
             : section === 'split' ? (split ||= splitPanel(() => refreshInfo())) : drawAuto();
         clear(body, busy && el('p.muted', el('span.spin'), ` ${busyText}`), parts);
-        hist.replaceWith(hist = drawHistory() || el('span'));
+        if (info !== histFor) { histFor = info; hist.reload(); }   // 옮기거나 되돌려 숫자를 다시 읽을 때만 기록도 다시
     };
-    let hist = el('span');
+    // F5 되돌리기 기록 하나: 정리 기록·자동 정리·삭제·쪽지 첨부 분류 (tidyhist-ui.js)
+    const hist = historyPanel({ onChange: () => refreshInfo() });
+    let histFor = null;
     let rulesView = null;
     let split = null;   // 한꺼번에 나누기 칸 (고친 폴더 목록·고른 방식이 다른 칸에 갔다 와도 남게 한 번만 만듦)
     const refreshInfo = guarded(async () => { info = await api.get('/api/tidy?fresh=1'); draw(); });

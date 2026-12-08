@@ -6,6 +6,7 @@ F2 '정하는 법 하나' (선생님 12-08 "첨부파일을 저장할 때 저장
 업무 폴더에 실제로 있는 폴더 경로로 추천(선생님이 만든 '2026 수행평가' 포함). 화면은 추천 2~3개를 칩으로 바로 보여 줌.
 """
 import os
+import re
 import time
 from pathlib import Path
 
@@ -24,6 +25,14 @@ def _year_rank(d, year):
         if y is not None:
             return 0 if y == year else 2
     return 1
+
+
+_YEAR = re.compile(r"^(\s*)20\d\d(?!\d)")
+
+
+def _year_key(d):
+    """해를 뗀 폴더 경로 ('2025 수행평가/1학기' → '# 수행평가/1학기') — 해만 다른 같은 폴더 찾기."""
+    return "/".join(_YEAR.sub(r"\1#", x, count=1) for x in d.split("/"))
 
 
 def all_dirs(root, year=None):
@@ -78,10 +87,23 @@ def suggest(db, config, org, name="", title="", body="", sender="", now=None, it
     recent = recent_dirs(db, root, dec)
     ranked = dec.rank(name, item_id=item_id, sender=sender, text=f"{title} {body}".strip(), ts=now, limit=0, recent=recent,
                       file_text=file_text)
-    got = ranked[:MAX_SUGGEST]
-    like = next((c for c in ranked if c["how"] == "비슷한 파일"), None)
+    # 가상 교사 점검 378-3: 칩은 업무 폴더에 실제로 있는 폴더와, 선생님 폴더의 해만 바꾼 폴더('2025 수행평가' → '2026 수행평가',
+    # new = 누르면 만들어 저장)만. 분류 이름으로만 있는 곳('양식'·'2026학년도/평가' 가 업무 폴더에 없을 때)은 빼고,
+    # 칩이 하나도 없을 때(새로 깐 PC)만 첫 추천을 새 폴더 칩으로
+    base = Path(root)
+    dirs = [d for d in all_dirs(root, fileorg.school_year(now)) if dec.is_place(d)]
+    keys = {_year_key(d) for d in dirs}
+    real = []
+    for c in ranked:
+        if (base / c["dir"]).is_dir():
+            real.append(c)
+        elif _year_key(c["dir"]) in keys:
+            real.append({**c, "new": True})
+    got = real[:MAX_SUGGEST]
+    like = next((c for c in real if c["how"] == "비슷한 파일"), None)
     if like and like not in got and len(got) == MAX_SUGGEST:   # 마지막 칩은 이 파일과 닮은 폴더 (쪽지 글 근거는 첨부 모두에 같아서)
         got = got[:-1] + [like]
-    out = [{"dir": c["dir"], "why": c["why"]} for c in got]
-    return {"best": out[0] if out else None, "suggest": out, "recent": recent,
-            "dirs": [d for d in all_dirs(root, fileorg.school_year(now)) if dec.is_place(d)]}
+    if not got and ranked:
+        got = [{**ranked[0], "new": True}]
+    out = [{"dir": c["dir"], "why": c["why"], **({"new": True} if c.get("new") else {})} for c in got]
+    return {"best": out[0] if out else None, "suggest": out, "recent": recent, "dirs": dirs}
