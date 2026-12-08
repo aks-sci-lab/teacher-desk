@@ -231,3 +231,20 @@ body:has(#mdock.slid) #mnotify { left: calc(var(--mdock-w) + 12px); }
 .msgr .md-rel-list[hidden] { display: none; }
 .msgr .md-rel-row .md-rel-x { flex: none; color: var(--muted); font-size: var(--t-sm); }
 .msgr .md-rel-row .md-rel-x:hover { color: var(--danger); }
+
+/* 첨부 받는 중: 화면 가운데 작은 카드 (선생님 2026-12-08 "화면 가운데에 잘 보이도록") */
+.center-busy {
+    position: fixed; left: 50%; top: 42%; transform: translate(-50%, -50%); z-index: 60;
+    display: flex; align-items: center; gap: var(--sp-3); max-width: min(520px, 90vw);
+    padding: 16px 20px; border-radius: var(--r-lg); background: var(--surface); color: var(--ink);
+    border: 1px solid var(--line); box-shadow: 0 12px 36px rgba(0,0,0,.22); cursor: pointer;
+}
+.center-busy b { display: block; word-break: break-all; }
+.center-busy-sub { color: var(--muted); font-size: var(--t-sm); margin-top: 2px; }
+.center-busy-spin {
+    flex: none; width: 22px; height: 22px; border-radius: 50%;
+    border: 3px solid color-mix(in srgb, var(--accent) 22%, transparent); border-top-color: var(--accent);
+    animation: center-busy-turn .9s linear infinite;
+}
+@keyframes center-busy-turn { to { transform: rotate(360deg); } }
+
