@@ -5,6 +5,7 @@ import { icon } from '../icons.js';
 import { registerView, openTab, pinTab, refreshSide, findTab, setBadge, emit, on, openPopup, showTabWhere } from '../shell.js';
 import { loadState, store } from '../store.js';
 import { startFormChat } from '../aidock.js';
+import { itemReader, aiSummary } from '../readable.js';
 
 let filter = { status: 'active', source: '' };
 let items = [];
@@ -354,14 +355,10 @@ function renderItem(pane, tab, it) {
     // AI 요약이 최신으로 있으면 그것을 먼저 보이고, 규칙으로 뽑은 줄은 접어 둠 (AI 가 없거나 실패·예전 것이면 그대로 펼침)
     const aiFirst = store.settings.ai_enabled && a.text && !a.stale && !a.error && !a.running;
     // ---- 내용 (맨 위, 이 화면의 중심): AI 요약 → 원문 글 → (접어 둔) 규칙 요약
-    const BODY_PREVIEW = 1500;
     // 끝의 '(보낸 사람: …)' 줄은 위 보낸 사람 줄에 크게 나오므로 본문에서는 뺌 (원문 보기에는 그대로)
     const bodyText = (it.who ? stripWhoLine(it.body) : it.body || '').trim();
-    const bodyBox = el('div.item-body');
-    const showBody = full => clear(bodyBox, markDates(full ? bodyText : bodyText.slice(0, BODY_PREVIEW)),
-        bodyText.length > BODY_PREVIEW && el('button.btn.small.link', { onclick: () => showBody(!full) },
-            full ? '접기' : `… 전체 보기 (${bodyText.length.toLocaleString()}자)`));
-    showBody(false);
+    // 12-08 표·제목·글머리를 살려 읽기 좋게 (한글·ODT 원본은 표 모양 그대로, readable.js)
+    const bodyBox = itemReader(it, bodyText);
     const sumSec = el('section.item-sec.content-sec',
         el('div.sec-head', el('h2', '내용'), el('span.spacer'),
             el('button.btn.small', { onclick: () => openOriginal(it) }, icon('doc'), '원문 보기')),
@@ -429,7 +426,7 @@ function aiSummaryBox(it, tab) {
             el('div.ai-item-head', el('b', 'AI 요약'), el('span.muted.small', `${a.at || ''} · 틀릴 수 있으니 중요한 날짜·숫자는 원문 확인`),
                 el('span.spacer'), el('button.btn.small', { onclick: start(true) }, '다시 요약')),
             a.stale && el('p.small', { style: 'color: var(--warn)' }, '원문이 바뀐 뒤에 만든 요약이 아닙니다. 다시 요약을 눌러 갱신하세요.'),
-            el('div.ai-item-text', a.text));
+            el('div.ai-item-text', aiSummary(a.text)));
     }
     if (auto && !askedAi.has(it.id)) {   // 아직 없으면 이 항목을 맨 앞에 세우고 곧 결과를 보여 줌
         askedAi.add(it.id);
