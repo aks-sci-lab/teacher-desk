@@ -495,8 +495,12 @@ def make_handler(app):
             headers = {"Cache-Control": "no-cache"}
             if path.startswith("/curriculum/") and target.suffix.lower() == ".html":
                 headers.update({"Content-Security-Policy": CURRICULUM_CSP,
-                                "X-Frame-Options": "SAMEORIGIN", "Referrer-Policy": "no-referrer"})
-            self.send_bytes(200, target.read_bytes(), ctype, headers)
+                                "X-Frame-Options": "SAMEORIGIN", "Referrer-Policy": "no-referrer", "Cache-Control": "no-store"})
+            data = target.read_bytes()
+            if path == "/curriculum/index.html":
+                # 교육과정 C1: 교육과정 창이 이 PC 로 자동 백업을 보내도록 데스크 화면과 같은 토큰을 심어 줌(화면 index.html 과 같은 방식)
+                data = data.replace(b"__DESK_TOKEN__", app.token.encode("ascii"))
+            self.send_bytes(200, data, ctype, headers)
 
         def do_GET(self):
             self.dispatch("GET")
@@ -1503,5 +1507,5 @@ def serve(app, open_browser=True):
 
 
 # 기능별 API (0.6.41): 위의 도우미를 다 만든 뒤에 불러야 서로 불러 쓸 수 있음
-from .api import whatsnew as _api_whatsnew, ai as _api_ai, aichat as _api_aichat, attendance as _api_attendance, evalcloud as _api_evalcloud, evalseats as _api_evalseats, evalwb as _api_evalwb, selfeval as _api_selfeval, files as _api_files, hwpedit as _api_hwpedit, messenger as _api_messenger, mydata as _api_mydata, school as _api_school, timetable as _api_timetable, today as _api_today, uploadpick as _api_uploadpick, msgrelated as _api_msgrelated, docsource as _api_docsource, msgdates as _api_msgdates, xlsxedit as _api_xlsxedit, itemraw as _api_itemraw  # noqa: E402,F401
+from .api import whatsnew as _api_whatsnew, ai as _api_ai, aichat as _api_aichat, attendance as _api_attendance, evalcloud as _api_evalcloud, evalseats as _api_evalseats, evalwb as _api_evalwb, selfeval as _api_selfeval, files as _api_files, hwpedit as _api_hwpedit, messenger as _api_messenger, mydata as _api_mydata, school as _api_school, timetable as _api_timetable, today as _api_today, uploadpick as _api_uploadpick, msgrelated as _api_msgrelated, docsource as _api_docsource, msgdates as _api_msgdates, xlsxedit as _api_xlsxedit, itemraw as _api_itemraw, curriculum as _api_curriculum  # noqa: E402,F401
 from .api.files import fileorg_moved  # noqa: E402,F401  (위에서 씀)
