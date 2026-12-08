@@ -23,6 +23,7 @@ import { patchSvg, sameLineYs } from '../hwp/svgpatch.js';
 import { toSessionEntry, entryKey, entryToSrc, entryAfterSave, loadSession, saveSession } from '../hwp/session.js';
 import { bindDropZone } from '../filedrag.js';
 import { mountShelf } from './hwpstart.js';
+import { placeButton, syncPlace } from './hwpplace.js';
 
 const COLORS = [['#000000', '검정'], ['#c0392b', '빨강'], ['#1f4e79', '파랑'], ['#00875a', '초록'], ['#7f7f7f', '회색']];
 // 사진 파일 → { bytes, ext, w, h, note }. 한글이 읽는 png·jpg·gif·bmp 는 그대로(줄이기를 켰고 큰 것만 jpg 로 줄임), 그 밖(webp 등)은 png 로 바꿈
@@ -384,7 +385,8 @@ class Editor {
             : this.src.output ? '만든 문서' : '내 PC 에서 연 파일';
         this.fileHead = el('div.hwp-file', { title: this.src.path || this.src.name },
             el('span.hwp-file-ico', this.ext.toUpperCase()),
-            el('div.hwp-file-text', this.headName = el('b', stem), el('span.hwp-file-where', this.headWhere = el('span', where), ' · ', this.pages), this.state));
+            el('div.hwp-file-text', this.headName = el('b', stem), el('span.hwp-file-where', this.headWhere = el('span', where), ' · ', this.pages), this.state,
+                this.placeBtn = placeButton(this)));   // F2 만든 문서 → [📁 업무 폴더로] (hwpplace.js)
         this.tools = [];   // [단추, 쓸 수 있는지(s, ctx) → true | '까닭', 눌림 상태(s, ctx) → bool]
         const tile = (ico, label, keys, fn, opt = {}) => {
             const btn = el(`button.hwp-tool${opt.cls || ''}`, { type: 'button', 'aria-label': label, onclick: guarded(fn) },
@@ -1771,13 +1773,7 @@ class Editor {
             const r = await this.saving;
             if (shrunk?.count && !auto) toast(`그림 ${shrunk.count}개를 줄여 ${mb(shrunk.before)} → ${mb(shrunk.after)} 로 저장했어요.`, 'ok', 6000);
             if (r.doc) this.docId = r.doc;
-            this.savedName = r.name;
-            this.headName.textContent = r.name.replace(/\.hwpx?$/i, '');   // 제목줄·탭에 저장한 파일 이름
-            this.tab.setTitle(`✎ ${r.name}`);
-            this.headWhere.textContent = r.where === 'folder' ? `업무 폴더${r.path.includes('/') ? ` › ${r.path.split('/').slice(0, -1).join(' › ')}` : ''}` : '만든 문서';
-            const nextEntry = entryAfterSave(r);
-            if (nextEntry) updateTabEntry(this.src.id, nextEntry);
-            if (r.where === 'folder' && r.path) this.tab.setFile?.({ path: r.path, name: r.name, ext: (r.name.match(/\.[^.]+$/) || [''])[0] });   // 쪽지로 보낼 때 저장한 파일이 가게
+            this.applySaved(r, !auto);   // 사람이 누른 저장에서만 묻기 (자동 저장 중에 창이 끼어들지 않게)
             this.savedRev = rev;
             this.savedAt = { time: new Date(), auto };
             this.autoErr = null;
@@ -1794,6 +1790,18 @@ class Editor {
             this.status();
         }
         if (this.saveAgain) { this.saveAgain = false; return this.save(); }
+    }
+
+    // 저장한 자리를 제목줄·탭에 (저장한 뒤, 또는 만든 문서를 업무 폴더로 옮긴 뒤 hwpplace.js 가 부름)
+    applySaved(r, ask = false) {
+        this.savedName = r.name;
+        this.headName.textContent = r.name.replace(/\.hwpx?$/i, '');   // 제목줄·탭에 저장한 파일 이름
+        this.tab.setTitle(`✎ ${r.name}`);
+        this.headWhere.textContent = r.where === 'folder' ? `업무 폴더${r.path.includes('/') ? ` › ${r.path.split('/').slice(0, -1).join(' › ')}` : ''}` : '만든 문서';
+        const nextEntry = entryAfterSave(r);
+        if (nextEntry) updateTabEntry(this.src.id, nextEntry);
+        if (r.where === 'folder' && r.path) this.tab.setFile?.({ path: r.path, name: r.name, ext: (r.name.match(/\.[^.]+$/) || [''])[0] });   // 쪽지로 보낼 때 저장한 파일이 가게
+        syncPlace(this, r, ask);   // F2 만든 문서면 [📁 업무 폴더로], 처음 저장 때 한 번 물어봄
     }
 
     // 자동 저장: 손을 멈추고 10초 뒤, 계속 치고 있어도 1분에 한 번은

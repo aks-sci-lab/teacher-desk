@@ -432,6 +432,7 @@ class Organizer:
         self.running = False
         self.ai_job = {"running": False, "progress": None, "error": None, "auto": False}
         self.stop_event = threading.Event()
+        self.download_dir = None        # F2: () → 쿨메신저 받은 파일 폴더 (server.py 가 넣음, 정하는 법이 '들어오는 자리'로 앎)
 
     # ---- 0.6.35 AI 분류 설정 (폴더 목록·학년도 폴더)
     def ai_settings(self):
@@ -441,6 +442,17 @@ class Organizer:
             self.db.set_meta(AI_META, v)
         return {"folders": v.get("folders") or EXAMPLE_AI_FOLDERS, "by_year": v.get("by_year", True),
                 "saved": bool(v.get("folders"))}
+
+    def rule_text(self):
+        """F2 '규칙 목록 하나' (12-08): 분류 폴더 목록 + 예전 '주제 낱말' 목록에만 있던 폴더 줄.
+        주제별 나누기를 화면에서 숨겨도 선생님이 적어 둔 낱말이 계속 쓰이게 합침. 옛 값(fileorg_rules)은 지우지 않음(검토 9)."""
+        text = self.ai_settings()["folders"]
+        try:
+            have = {_norm(n) for n, _ in parse_rules(text)}
+            extra = [f"{n}: {', '.join(w)}" for n, w in parse_rules(self.rules()) if _norm(n) not in have]
+        except OrgError:
+            extra = []
+        return text.rstrip("\n") + "\n" + "\n".join(extra) if extra else text
 
     def set_ai_settings(self, folders=None, by_year=None):
         v = self.db.get_meta(AI_META) or {}
@@ -497,7 +509,7 @@ class Organizer:
             plan = err = None
             try:
                 plan = make_plan(root, "ai", recursive=recursive, app_dir=self.app_dir, ai_opts={
-                    "folders": settings["folders"], "by_year": settings["by_year"], "ask": ask,
+                    "folders": self.rule_text(), "by_year": settings["by_year"], "ask": ask,
                     "hints": self.hints(root), "names": names, "stop": self.stop_event.is_set, "progress": progress})
                 try:   # 0.6.43 새 파일 자동 정리에서 선생님이 되돌린 파일은 다시 옮기자고 하지 않음
                     from .tidy import kept_paths

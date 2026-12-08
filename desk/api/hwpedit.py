@@ -368,6 +368,51 @@ def _start_doc(app, body, result, data, ext):
     return {**result, "doc": doc, "version": v["n"]}
 
 
+# ---- F2 만든 문서 → 업무 폴더 (선생님 2026-12-08 "문서 작성에서 저장하면 어디 저장되?", "외부에서 드래그 해서 가져온 문서야") ----
+# 밖에서 끌어 온 문서·빈 문서는 원래 자리를 몰라 '만든 문서'(data/documents)에 저장됨 → 처음 저장하면 편집기가 추천 폴더 칩을 띄우고,
+# 고르면 그 파일을 업무 폴더로 옮김. 판 기록(meta)은 새 자리를 가리키게 바꿔 그 뒤 저장도 거기에 이어서. 원본(끌어 온 파일)은 처음부터 그대로.
+def _output_doc(app, body):
+    d = _doc_dir(app, body.get("doc"))
+    meta = _read_meta(d)
+    need(meta, "판 기록을 찾을 수 없습니다. 다시 저장해 주세요", 404)
+    need(meta.get("where") == "outputs", "이미 업무 폴더에 있는 문서입니다")
+    p = _meta_target(app, meta)
+    need(p is not None and p.is_file(), "저장한 파일을 찾을 수 없습니다. 다시 저장해 주세요", 404)
+    return d, meta, p
+
+
+@api("POST", "/api/hwpedit/place-suggest")
+def post_hwpedit_place_suggest(app, q, body):
+    """{doc} → 이 문서를 넣을 만한 업무 폴더 {best, suggest:[{dir, why}], recent, dirs} (쪽지 첨부 [📁 저장] 과 같은 정하는 법)."""
+    from .. import attachsuggest, tidysim
+    _, _, p = _output_doc(app, body)
+    return attachsuggest.suggest(app.db, app.config, getattr(app, "fileorg", None), name=p.name, file_text=tidysim.file_head(p))
+
+
+@api("POST", "/api/hwpedit/place")
+def post_hwpedit_place(app, q, body):
+    """{doc, dir | new_name} → 만든 문서를 업무 폴더의 그 폴더로 옮김 (같은 이름이 있으면 '이름 (2)', 덮어쓰지 않음)."""
+    import shutil
+    from .. import fileorg
+    from .messenger import _new_folder, _work_dir
+    with _SAVE_LOCK:   # 저장과 겹치지 않게 (옮기는 중에 자동 저장이 옛 자리에 쓰지 않게)
+        d, meta, src = _output_doc(app, body)
+        root, dst_dir = _work_dir(app, _new_folder(app, body) or text_field(body.get("dir"), "폴더", 500))
+        dst = fileorg._free_name(dst_dir / src.name, set())
+        try:
+            shutil.move(str(src), str(dst))   # 다른 드라이브면 복사 뒤 원본 지움
+        except PermissionError as e:
+            raise ApiError(409, "파일이 열려 있습니다. 닫은 뒤 다시 눌러 주세요") from e
+        except OSError as e:
+            raise ApiError(400, f"업무 폴더에 넣지 못했습니다 ({e.strerror or type(e).__name__})") from e
+        rel = dst.resolve().relative_to(root.resolve()).as_posix()
+        meta.update(where="folder", rel=rel, new=False, stem=None)
+        _write_meta(d, meta)
+    applog.event("hwpedit", "업무 폴더로", ext=dst.suffix.lower())
+    app.db.log("만든 문서를 업무 폴더에 넣음")
+    return {"ok": True, "where": "folder", "name": dst.name, "path": rel, "doc": d.name}
+
+
 def _find_doc(app, where, rel):
     root = _vers_root(app)
     if not root.is_dir():

@@ -97,10 +97,16 @@ def _attach_moved(db, root, full):
             cat = "" if cat == "받은 파일" else cat
         except (ValueError, OSError):
             cat = ""
+        try:   # F2: 유사도로 정해 기다리던 것은 '비슷한 파일(승인)'
+            src = Path(a).resolve().relative_to(base).as_posix()
+            w = db.one("SELECT how FROM auto_tidy WHERE root = ? AND src = ? ORDER BY id DESC LIMIT 1", (str(base), src))
+        except (ValueError, OSError):
+            w = None
+        done = f"{w['how']}(승인)" if w and w["how"] == "비슷한 파일" else "AI(승인)"
         for i in ids:   # F1: '정리 기다림' 이던 첨부를 승인해 옮기면 'AI(승인)'
             db.execute("UPDATE attach_files SET path = ?, category = ?, "
-                       "how = CASE WHEN how = ? THEN 'AI(승인)' ELSE how END WHERE id = ?",
-                       (str(b), cat, attachfile.PENDING, i))
+                       "how = CASE WHEN how = ? THEN ? ELSE how END WHERE id = ?",
+                       (str(b), cat, attachfile.PENDING, done, i))
 
 
 def _items_moved(db, full):

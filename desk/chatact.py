@@ -267,9 +267,8 @@ def plan_pass(db, text, today):
 def plan_fileorg(text):
     if not P_FILEORG.search(text):
         return None
-    mode = ("ai" if re.search(r"AI|ai|분류|알아서", text) else "month" if re.search(r"월별|연월|날짜", text)
-            else "keyword" if re.search(r"주제|낱말|이름별", text) else "type" if re.search(r"종류|확장자", text) else "ai")
-    return {"kind": "fileorg", "mode": mode, "warn": []}
+    # F2 정할 것 ②(선생님 12-08 "그렇게 해"): 종류·연월·주제로 나누기는 숨김 — 채팅은 늘 AI 분류 (fileorg 코드는 남김)
+    return {"kind": "fileorg", "mode": "ai", "warn": []}
 
 
 def plan_doc(db, text, config=None):
