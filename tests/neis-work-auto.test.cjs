@@ -21,6 +21,7 @@ test('저장·승인요청·마감·제출·삭제 단추는 막힘', () => {
     for (const [id, text] of [
         ['btnSave', ''], ['btnDdln', '마감'], ['btnWrkAprv', '승인요청'], ['btnAprvDmnd', ''],
         ['btnX', '저장'], ['btnY', '제출'], ['btnZ', '삭제'], ['btnQ', '결재 상신'],
+        ['btnAdd2', '추가'], ['btnAtteAdd', ''], ['btnAdd', '추가'], ['btnW', ' 추가 '],
     ]) {
         assert.equal(isNeverClick(id, text, null), true, `${id} ${text}`);
     }
@@ -30,8 +31,8 @@ test('저장·승인요청·마감·제출·삭제 단추는 막힘', () => {
 test('지금 쓰는 단추(신청·행추가·추가·단계 이동·양식 내려받기)는 막히지 않음', () => {
     const isNeverClick = loadGuard();
     for (const [id, text] of [
-        ['btnAply', '신청'], ['btnRowAdd', '행추가'], ['btnAdd', '행추가'], ['btnAdd2', '추가'],
-        ['btnAtteAdd', '추가'], ['btnStep06', '확인 및 승인'], ['btnStep01-1', ''], ['btnExcelDown', '엑셀내려받기'],
+        ['btnAply', '신청'], ['btnRowAdd', '행추가'], ['btnAdd', '행추가'],
+        ['btnStep06', '확인 및 승인'], ['btnStep01-1', ''], ['btnExcelDown', '엑셀내려받기'],
         ['btnStuFrmtnFileUpload', '파일올리기'], ['btnFormDown', '양식다운로드'],
     ]) {
         assert.equal(isNeverClick(id, text, null), false, `${id} ${text}`);
@@ -50,6 +51,15 @@ test('단추 누르는 곳은 모두 안전장치를 거침', () => {
     for (const i of clicks) {
         assert.ok((i > fnStart && i < domStart) || (i > domStart && i < domEnd), `다른 곳에서 click() 직접 호출: ${i}`);
     }
+});
+
+test('2·5단계는 줄 체크까지만, [추가]는 누르지 않음', () => {
+    const src = read('page-bridge.js');
+    const body = (name) => src.slice(src.indexOf(`async function ${name}`), src.indexOf('async function', src.indexOf(`async function ${name}`) + 10));
+    for (const fn of ['handleAddChcSugSubjects', 'handleAddStudents']) {
+        assert.doesNotMatch(body(fn), /clickEkbButton\(/, `${fn} 은 단추를 누르지 않음`);
+    }
+    assert.doesNotMatch(body('handleAddChcSugSubjects'), /\.includes\(/, '과목명은 부분 일치 안 함');
 });
 
 test('권한은 나이스만, 외부 서버로 보내지 않음', () => {

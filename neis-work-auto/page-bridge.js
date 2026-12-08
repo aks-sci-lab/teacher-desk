@@ -191,10 +191,20 @@
   // 안전장치(업무 데스크에 들일 때 더함): 저장·승인요청·마감·제출·삭제·결재 단추는 어떤 기능에서도 누르지 않는다.
   const NEVER_CLICK_ID_RE = /^btn(Save|Ddln|WrkAprv|AprvDmnd|Aprv|Del|Delete|Submit|Sbmt|Sanc)/i;
   const NEVER_CLICK_TEXT_RE = /(저장|승인요청|마감|제출|삭제|결재|상신)/;
+  // 2·5단계 [추가]는 누르는 즉시 나이스 서버에 반영될 수 있어(실측 전) 줄 체크까지만 하고 선생님이 누른다.
+  // '행추가'(빈 줄 만들기)는 막지 않도록 글자가 '추가' 하나일 때와 그 단추 ID 만 막는다.
+  const NEVER_CLICK_ID_EXACT = new Set(['btnAdd2', 'btnAtteAdd']);
+  const NEVER_CLICK_EXACT_TEXT_RE = /^\s*추가\s*$/;
 
   function isNeverClick(controlId, text, ctrl) {
     const label = `${text || ''} ${ctrl?.text || ''} ${ctrl?.fieldLabel || ''}`;
-    return NEVER_CLICK_ID_RE.test(String(controlId || '')) || NEVER_CLICK_TEXT_RE.test(label);
+    return (
+      NEVER_CLICK_ID_RE.test(String(controlId || '')) ||
+      NEVER_CLICK_ID_EXACT.has(String(controlId || '')) ||
+      NEVER_CLICK_TEXT_RE.test(label) ||
+      NEVER_CLICK_EXACT_TEXT_RE.test(String(text || '')) ||
+      NEVER_CLICK_EXACT_TEXT_RE.test(String(ctrl?.text || ''))
+    );
   }
 
   function clickEkbButton(app, controlId, { ariaLabel = '', text = '', scopeDialog = false } = {}) {
@@ -671,7 +681,7 @@
   }
 
   /**
-   * 2단계 선택과목군편성(his_edcoh00_m07): 편제과목(grdOrgaSbjt)에서 과목명으로 체크 후 추가(btnAdd2)
+   * 2단계 선택과목군편성(his_edcoh00_m07): 편제과목(grdOrgaSbjt)에서 과목명이 정확히 같은 줄만 체크([추가]는 선생님이)
    */
   async function handleAddChcSugSubjects({ subjectNames = [] }) {
     if (!Array.isArray(subjectNames) || subjectNames.length === 0) {
@@ -692,6 +702,8 @@
       return { ok: false, error: '먼저 상단 목록에서 과목군을 선택해 편제과목 영역을 활성화해 주세요.' };
     }
 
+    // 띄어쓰기만 무시하고 정확히 같은 이름만(물리학Ⅰ 이 물리학Ⅱ·물리학 에 걸리지 않게)
+    const key = (v) => String(v ?? '').replace(/\s+/g, '');
     const targets = subjectNames.map((s) => s.trim()).filter(Boolean);
     const matchedNames = new Set();
     let checkedCount = 0;
@@ -701,7 +713,7 @@
     const rowCount = ds.getRowCount();
     for (let r = 0; r < rowCount; r++) {
       const sbjtNm = String(ds.getValue(r, 'sbjtNm') ?? '').trim();
-      const hit = targets.find((t) => sbjtNm === t || sbjtNm.includes(t));
+      const hit = targets.find((t) => key(sbjtNm) === key(t));
       if (hit) {
         if (typeof grd.setCheckRowIndex === 'function') {
           grd.setCheckRowIndex(r, true);
@@ -715,9 +727,7 @@
       return { ok: false, error: '편제과목 목록에서 일치하는 과목명을 찾지 못했습니다.' };
     }
 
-    await sleep(150);
-    clickEkbButton(app, 'btnAdd2', { text: '추가' });
-
+    // [추가](btnAdd2)는 누르지 않음 — 체크된 줄을 확인하고 선생님이 직접 누름
     const missing = targets.filter((t) => !matchedNames.has(t));
     return {
       ok: true,
@@ -727,7 +737,7 @@
   }
 
   /**
-   * 5단계 수강생편성(his_edcoh00_m05): 미편성학생 그리드에서 학번/성명 매칭 체크 후 추가(btnAdd/btnAtteAdd)
+   * 5단계 수강생편성(his_edcoh00_m05): 미편성학생 그리드에서 학번/성명 매칭 체크([추가]는 선생님이)
    */
   async function handleAddStudents({ students = [], mode = 'grade' }) {
     if (!Array.isArray(students) || students.length === 0) {
@@ -800,8 +810,7 @@
       };
     }
 
-    await sleep(150);
-    clickEkbButton(app, btnId, { text: '추가' });
+    // [추가](btnAdd/btnAtteAdd)는 누르지 않음 — 체크된 학생을 확인하고 선생님이 직접 누름
 
     const missing = students
       .filter((_, idx) => !matchedInputs.has(idx))

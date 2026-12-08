@@ -185,7 +185,7 @@ async function refreshStatus() {
   } else if (res.hasStuFrmtnApp) {
     badge.textContent = '수강생편성 준비됨';
     badge.className = 'badge badge-ok';
-    msg.textContent = '[편제·개설 > 5단계 수강생편성]에서 학생을 자동 추가할 수 있습니다.';
+    msg.textContent = '[편제·개설 > 5단계 수강생편성]에서 학생을 자동으로 체크할 수 있습니다.';
     activateSubtab('students');
   } else if (res.hasMainApp) {
     badge.textContent = '목록 화면';
@@ -479,11 +479,11 @@ document.addEventListener('DOMContentLoaded', async () => {
       .map((s) => s.trim())
       .filter(Boolean);
 
-    setLog(`편제과목 ${subjectNames.length}개 매칭 및 추가 중...`);
+    setLog(`편제과목 ${subjectNames.length}개 찾아서 체크하는 중...`);
     const res = await sendToActiveTab('ADD_CHC_SUG_SUBJECTS', { subjectNames });
     if (res?.ok) {
       const warn = res.warnings?.length ? `\n${res.warnings.join('\n')}` : '';
-      setLog(`편제과목 ${res.count}개 추가 완료! 확인 후 직접 [저장]을 눌러주세요.${warn}`, 'ok');
+      setLog(`편제과목 ${res.count}개 체크했어요. 체크된 줄을 확인하고 직접 [추가]를 누른 뒤 [저장]하세요.${warn}`, 'ok');
     } else {
       setLog(res?.error || '편제과목 추가 실패', 'err');
     }
@@ -531,11 +531,11 @@ document.addEventListener('DOMContentLoaded', async () => {
         return { name: line, raw: line };
       });
 
-    setLog(`학생 ${students.length}명 매칭 및 추가 중...`);
+    setLog(`학생 ${students.length}명 찾아서 체크하는 중...`);
     const res = await sendToActiveTab('ADD_STUDENTS', { students, mode });
     if (res?.ok) {
       const warn = res.warnings?.length ? `\n${res.warnings.join('\n')}` : '';
-      setLog(`학생 ${res.count}명 추가 완료! 확인 후 직접 [저장]을 눌러주세요.${warn}`, 'ok');
+      setLog(`학생 ${res.count}명 체크했어요. 체크된 학생을 확인하고 직접 [추가]를 누른 뒤 [저장]하세요.${warn}`, 'ok');
     } else {
       setLog(res?.error || '수강생 추가 실패', 'err');
     }
