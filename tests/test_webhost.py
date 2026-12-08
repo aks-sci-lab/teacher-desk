@@ -123,7 +123,14 @@ class WebOriginTests(unittest.TestCase):
         frag = parse_qs(loc.fragment)
         self.assertEqual(frag["desk-token"], [self.app.token])
         self.assertEqual(frag["desk-port"], [str(self.port)])
+        self.assertNotIn("desk-home", frag)                              # 손으로 연 /open 은 '업무 데스크 창' 표시 없음
         self.assertEqual(h.get("cache-control"), "no-store")
+        # H4: 업무 데스크가 스스로 연 창(/open?home=1)이면 '#' 뒤에 표시를 더함 (교육과정·채점 자료가 있는 브라우저)
+        st, h, _ = self.req("GET", "/open?home=1", token=False)
+        frag = parse_qs(urlparse(h["location"]).fragment)
+        self.assertEqual((frag["desk-home"], frag["desk-token"]), (["1"], [self.app.token]))
+        st, h, _ = self.req("GET", "/open?home=yes", token=False)
+        self.assertNotIn("desk-home", parse_qs(urlparse(h["location"]).fragment))
         self.assertEqual(h.get("referrer-policy"), "no-referrer")
         # 돌아갈 경로는 공식 주소 안에서만, 다른 판 화면에서 왔어도 이 도우미의 판으로
         here = f"{WEB}/v/{VERSION}"

@@ -183,7 +183,8 @@ class App:
         self.db, self.config, self.collector, self.bot = db, config, collector, bot
         self.token = secrets.token_urlsafe(24)
         self.neis = neisfill.NeisFill(db)   # 나이스 입력 칸 채우기 (시험 단계)
-        self.ui = window_mod.UiTracker()   # 지금 열려 있는 화면들 (전용 창 하나만 쓰게)
+        self.ui = window_mod.UiTracker()
+        self.handoff = window_mod.Handoff()   # 웹 게시 H4: PC 화면 → 웹 화면 저장값 한 번 넘겨주기   # 지금 열려 있는 화면들 (전용 창 하나만 쓰게)
         self.watcher = None
         self.shutdown = None
         self.update_checker = None   # desk.py 가 켬 (시험에서는 없음)
@@ -441,7 +442,7 @@ def make_handler(app):
             q = {k: v[-1] for k, v in parse_qs(url.query).items()}
             self.sent_status = 303
             self.send_response(303)
-            self.send_header("Location", webhost.open_location(app.token, port, q.get("next")))
+            self.send_header("Location", webhost.open_location(app.token, port, q.get("next"), home=q.get("home") == "1"))
             self.send_header("Cache-Control", "no-store")
             self.send_header("Referrer-Policy", "no-referrer")
             self.send_header("Content-Length", "0")
@@ -652,6 +653,17 @@ def ui_claim(app, q, body):
     """이 화면을 '쓰는 화면'으로 (가장 나중에 연 화면이 이김, 다른 화면에는 안내가 덮임)."""
     app.ui.claim(ui_id(body))
     return app.ui.state()
+
+
+@api("POST", "/api/ui/handoff")
+def ui_handoff_put(app, q, body):
+    """웹 게시 H4: PC 화면이 자기 브라우저 저장값(칸 크기·보기 방식)을 웹 화면에 한 번 넘겨줌 (메모리에만, 10분)."""
+    return {"count": app.handoff.put(body.get("items"))}
+
+
+@api("GET", "/api/ui/handoff")
+def ui_handoff_take(app, q, body):
+    return {"items": app.handoff.take()}
 
 
 @api("POST", "/api/ui/bye")
@@ -1484,7 +1496,7 @@ def serve(app, open_browser=True):
     print(f"업무 데스크가 켜졌습니다: {url}")
     print("브라우저를 닫아도 계속 실행됩니다. 완전히 끄려면 설정의 '프로그램 종료'를 누르세요.")
     if open_browser:
-        window_mod.open_ui(port, app.config.data_dir, app.config["app_window"])
+        window_mod.open_ui(port, app.config.data_dir, app.config["app_window"], app.config["ui_web"])
     return httpd
 
 
