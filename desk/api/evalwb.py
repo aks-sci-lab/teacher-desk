@@ -5,7 +5,7 @@ desk/server.py 맨 아래에서 불러 길(@api)을 등록합니다.
 """
 
 from ..server import *  # noqa: F401,F403  공통 도우미(need·api 등)
-from .. import evalcloud, evalplan, evalwb, selfeval
+from .. import evalcloud, evalplan, evalplan_src, evalwb, selfeval
 
 
 def _id(s):
@@ -202,7 +202,13 @@ def evalplan_subject_save(app, q, body, sid):
 
 @api("DELETE", r"/api/evalplan/subject/(\d+)")
 def evalplan_subject_delete(app, q, body, sid):
+    pids = [r["id"] for r in app.db.query("SELECT id FROM eval_plan WHERE subject_id = ?", (_id(sid),))]
     _plan(evalplan.delete_subject, app.db, _id(sid))
+    for pid in pids:   # 넣어 둔 작년 계획서·양식 파일도 지움
+        try:
+            evalplan_src.drop_src(app.config.data_dir, pid)
+        except OSError:
+            pass
     app.db.log("평가 홈: 과목 지움(평가는 남김)")
     return {"ok": True}
 
@@ -246,3 +252,78 @@ def evalwb_link(app, q, body, did):
     area_id, subject_id = _link_ids(app, body)
     _plan(evalplan.link_draft, app.db, _id(did), area_id, subject_id)
     return {"ok": True}
+
+
+# ---------------------------------------------------------------- 작년 계획서·양식 넣기 (desk/evalplan_src.py)
+def _src(fn, *args, **kwargs):
+    try:
+        return fn(*args, **kwargs)
+    except (evalplan.PlanError, evalplan_src.SrcError) as e:
+        raise ApiError(400, str(e))
+
+
+@api("POST", r"/api/evalplan/plan/(\d+)/source")
+def evalplan_source_put(app, q, body, pid):
+    """파일 넣기(base64): 계획서에 붙여 두고 → 규칙으로 읽은 미리 보기 줄. 못 읽으면 rows 가 비고 화면이 [AI 로 읽기] 권함.
+    (파일 그대로 받는 주소 목록 RAW_PATHS 는 desk/server.py 에 있어, 그 파일을 고치는 PR 과 겹치지 않게 base64 로 받음)"""
+    import base64
+    import binascii
+    pid = _id(pid)
+    name = text_field(body.get("name"), "파일 이름", 200, True)
+    try:
+        data = base64.b64decode(str(body.get("data") or ""), validate=True)
+    except (binascii.Error, ValueError):
+        raise ApiError(400, "파일 내용을 받지 못했어요.")
+    plan = _src(evalplan_src.save_src, app.db, app.config.data_dir, pid, name, data)
+    app.db.log("평가 홈: 작년 계획서·양식 넣음")
+    try:
+        text = evalplan_src.src_text(app.config.data_dir, pid, name)
+    except evalplan_src.SrcError as e:
+        return {"plan": plan, "rows": [], "note": str(e), "chars": 0}
+    return {"plan": plan, "rows": evalplan_src.rule_rows(text), "chars": len(text), "note": ""}
+
+
+@api("GET", r"/api/evalplan/plan/(\d+)/source")
+def evalplan_source_get(app, q, body, pid):
+    """넣어 둔 파일(떠 있는 문서 창에서 열기)."""
+    p = evalplan_src.src_file(app.config.data_dir, _id(pid))
+    if p is None:
+        raise ApiError(404, "넣은 파일이 없어요.")
+    ctype = {".hwp": "application/x-hwp", ".hwpx": "application/hwp+zip", ".pdf": "application/pdf"}.get(p.suffix.lower(), "application/octet-stream")
+    return (200, p.read_bytes(), ctype, {"Cache-Control": "no-store"})
+
+
+@api("DELETE", r"/api/evalplan/plan/(\d+)/source")
+def evalplan_source_drop(app, q, body, pid):
+    """넣은 파일 떼기(표의 줄은 그대로, '파일에서' 표시만 지움)."""
+    _src(evalplan_src.forget_src, app.db, app.config.data_dir, _id(pid))
+    return {"ok": True}
+
+
+@api("POST", r"/api/evalplan/plan/(\d+)/source/rules")
+def evalplan_source_rules(app, q, body, pid):
+    """넣어 둔 파일을 규칙으로 다시 읽기(미리 보기 창을 다시 열 때)."""
+    pid = _id(pid)
+    plan = _plan(evalplan._plan_row, app.db, pid)
+    text = _src(evalplan_src.src_text, app.config.data_dir, pid, plan["src_name"])
+    return {"rows": evalplan_src.rule_rows(text), "chars": len(text)}
+
+
+@api("POST", r"/api/evalplan/plan/(\d+)/source/ai")
+def evalplan_source_ai(app, q, body, pid):
+    """[AI 로 읽기]: 넣어 둔 파일 글을 데스크 AI 설정으로 읽어 영역 줄 뽑기(ai.ask 한 곳에서 개인정보 가림)."""
+    pid = _id(pid)
+    plan = _plan(evalplan._plan_row, app.db, pid)
+    text = _src(evalplan_src.src_text, app.config.data_dir, pid, plan["src_name"])
+    rows = _src(evalplan_src.ai_rows, app.db, app.config, text)
+    app.db.log("평가 홈: 계획서 파일 AI 로 읽음")
+    return {"rows": rows}
+
+
+@api("POST", r"/api/evalplan/plan/(\d+)/import")
+def evalplan_import(app, q, body, pid):
+    """미리 보기에서 고른 줄을 계획서 표에 넣기(replace 면 지금 줄을 바꿈). 넣은 줄에 '파일에서'·'AI' 표시."""
+    how = body.get("how") or "file"
+    ids = _src(evalplan_src.import_rows, app.db, _id(pid), body.get("rows"), bool(body.get("replace")), how)
+    app.db.log("평가 홈: 계획서 파일에서 영역 줄 넣음")
+    return {"added": len(ids)}

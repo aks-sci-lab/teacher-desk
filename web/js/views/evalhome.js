@@ -43,7 +43,7 @@ export function createHome({ openEval, openEvalAi }) {
     });
 
     // ---------------------------------------------------------------- 위 한 줄
-    const addSubject = () => editSubject(null, async s => { st.subject = s.id; await load(); });
+    const addSubject = () => editSubject(null, async s => { st.subject = s.id; st.view = 'plan'; remember(VIEW_KEY, 'plan'); await load(); });   // 새 과목은 바로 계획서 보기(작년 계획서 넣기부터)
     function header() {
         const d = st.data;
         const [y0, t0] = d.now;
