@@ -34,7 +34,7 @@ HANDOFF_MAX = 1_000_000          # 넘겨줄 저장값 전체 크기 상한 (글
 # 넘겨줄 저장값은 데스크 화면 것만: 'desk.' 로 시작(desk.link.* 빼고) + 옛 이름 몇 개.
 # 같은 주소를 쓰는 교육과정 앱(교사 로그인·작업 자료) 등은 넘기지 않음. web/js/desk-link.js HANDOFF_OLD_KEYS 와 같게.
 HANDOFF_OLD_KEYS = ("hwpAutoSave", "hwpShrinkPictures", "td-hwp-shelf", "td-hwp-shelf-list", "td.brief.notesOpen",
-                    "td-mpop-pos", "td-mpop-pos-size")
+                    "td-mpop-pos", "td-mpop-pos-size", "td-mrel-open")
 
 
 def handoff_key(k):

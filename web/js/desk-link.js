@@ -38,7 +38,7 @@ export function takeLink(hash) {
 // 같은 주소(127.0.0.1:포트)를 쓰는 교육과정 앱(교사 로그인·작업 자료)·학생 화면 미리 보기 등의 값은 넘기지 않음.
 // 데스크 값은 'desk.' 로 시작(연결 정보 desk.link.* 는 뺌) + 이름 규칙 전에 생긴 옛 이름 몇 개.
 // desk/window.py HANDOFF_OLD_KEYS 와 같게 둠 (tests/test_window.py 가 확인).
-export const HANDOFF_OLD_KEYS = ['hwpAutoSave', 'hwpShrinkPictures', 'td-hwp-shelf', 'td-hwp-shelf-list', 'td.brief.notesOpen', 'td-mpop-pos', 'td-mpop-pos-size'];
+export const HANDOFF_OLD_KEYS = ['hwpAutoSave', 'hwpShrinkPictures', 'td-hwp-shelf', 'td-hwp-shelf-list', 'td.brief.notesOpen', 'td-mpop-pos', 'td-mpop-pos-size', 'td-mrel-open'];
 export function isHandOffKey(k) {
     if (typeof k !== 'string' || !k || k.length > 200 || k.startsWith('desk.link.')) return false;
     return k.startsWith('desk.') || HANDOFF_OLD_KEYS.includes(k);
