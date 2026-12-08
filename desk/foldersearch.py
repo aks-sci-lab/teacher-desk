@@ -60,16 +60,17 @@ def target_year(question, this_year):
         return int(m.group(1))
     if ALL_YEARS.search(q):
         return None
-    # 2026-12-09 점검: '2027 편성안'·'내년 계획' 처럼 학년도 말 없이 해만 말해도 그 해 (날짜 '2026-11-17'·'2026. 3.'·'2026년 3월' 은 아님)
-    m = BARE_YEAR.search(q)
-    if m and abs(int(m.group(1)) - this_year) <= 5:
-        return int(m.group(1))
-    if "내년" in q or re.search(r"다음\s*학년도", q):
-        return this_year + 1
     if "재작년" in q:
         return this_year - 2
     if "작년" in q or "지난해" in q:
         return this_year - 1
+    # 2026-12-09 점검: '2027 편성안'·'내년 계획' 처럼 학년도 말 없이 해만 말해도 그 해 (날짜 '2026-11-17'·'2026. 3.'·'2026년 3월' 은 아님).
+    # '작년' 같은 말이 있으면 그쪽이 먼저 (쪽지 '2027 편제표 … 작년 편제표도 같이' → 작년)
+    if "내년" in q or re.search(r"다음\s*학년도", q):
+        return this_year + 1
+    m = BARE_YEAR.search(q)
+    if m and abs(int(m.group(1)) - this_year) <= 5:
+        return int(m.group(1))
     return this_year
 
 
