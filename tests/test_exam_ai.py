@@ -102,8 +102,8 @@ class ChatTests(unittest.TestCase):
 
     def test_grading_marks_match_exam_app(self):
         """경계 글이 채점 앱(web/exam)의 채점 글과 같아야 캐시가 걸림 — 앱 글을 바꾸면 여기서 알림."""
-        from pathlib import Path
-        app = (Path(__file__).resolve().parents[1] / "web" / "exam" / "index.html").read_text(encoding="utf-8")
+        from tests.test_exam import exam_source
+        app = exam_source()
         self.assertIn("\\n${INJ}학생 답안 전사:\\n", app)          # 한 명 채점
         self.assertIn("\n학생 답안 ${items.length}건:", app)        # 묶음 채점
         self.assertEqual(examai._split_grading("짧은 글\n학생 답안 전사:\n답"), ("", "짧은 글\n학생 답안 전사:\n답"))

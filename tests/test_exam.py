@@ -1,6 +1,7 @@
 """0.6.124 수행평가 채점 앱 내장: 데스크 사본 · 두 번째 문(포트+1) · 데스크 문의 막기."""
 
 import http.client
+import re
 import threading
 import unittest
 from http.server import ThreadingHTTPServer
@@ -8,17 +9,42 @@ from pathlib import Path
 
 from desk import examgate
 
+EXAM = Path(__file__).resolve().parents[1] / "web" / "exam"
+SCRIPT = re.compile(r'<script src="/exam/js/([0-9a-z-]+\.js)"></script>')
+
+
+def exam_source():
+    """채점 앱 전체 글(틀 + 프로그램 파일을 불러오는 차례대로). M1 에서 한 파일을 나눔."""
+    html = (EXAM / "index.html").read_text(encoding="utf-8")
+    return html + "".join((EXAM / "js" / n).read_text(encoding="utf-8") for n in SCRIPT.findall(html))
+
+
 class ShippedCopyTests(unittest.TestCase):
     """2026-12-08: 채점 앱은 데스크에서 직접 고침(가져오기 도구·판 지문 없음)."""
 
     def test_no_app_csp_and_name_mask_check(self):
-        body = (Path(__file__).resolve().parents[1] / "web" / "exam" / "index.html").read_text(encoding="utf-8")
+        body = exam_source()
         self.assertNotIn('http-equiv="Content-Security-Policy"', body)   # 보안 규칙은 두 번째 문(examgate)이 보냄
         self.assertNotIn("api.anthropic.com", body.split("</head>")[0])
         # 활동지 양식 저장 전 '가린 모습' 확인(예전 exam_manage #38)
         self.assertIn("가린 모습 보기", body)
         self.assertIn("if(E.masks.length&&!E.ok){E.pv=1;E.ask=1;", body)
         self.assertIn("✓ 이름이 안 보여요 · 저장", body)
+
+    def test_split_files_load_in_order_like_one_script(self):
+        """M1: 원래 스크립트 자리에 평범한 <script src>(defer·async·module 없이)를 차례로 → 한 스크립트일 때와 같은 차례로 돎."""
+        html = (EXAM / "index.html").read_text(encoding="utf-8")
+        names = SCRIPT.findall(html)
+        self.assertEqual(names, sorted(p.name for p in (EXAM / "js").glob("*.js")))   # 빠진 파일·남는 파일 없음, 번호 차례
+        self.assertGreaterEqual(len(names), 10)
+        self.assertNotRegex(html, r"<script[^>]*(defer|async|type=\"module\")")
+        self.assertNotIn("<script>", html)                    # 인라인 스크립트가 남지 않음
+        self.assertNotIn("<style>", html.split("</head>")[0])
+        self.assertIn('<link rel="stylesheet" href="/exam/css/app-1.css">\n<link rel="stylesheet" href="/exam/css/app-2.css">', html)
+        # 켜는 코드(마지막 파일)는 body 끝, 모든 dialog 마크업 뒤
+        self.assertLess(html.rfind("</dialog>"), html.find('<script src="/exam/js/'))
+        for f in list((EXAM / "js").glob("*.js")) + list((EXAM / "css").glob("*.css")) + [EXAM / "index.html"]:
+            self.assertLessEqual(len(f.read_text(encoding="utf-8").splitlines()), 600, f.name)   # AGENTS: 600줄 넘으면 나눔
 
     def test_old_sync_files_gone(self):
         root = Path(__file__).resolve().parents[1]
@@ -63,6 +89,15 @@ class GateTests(unittest.TestCase):
             self.assertIn("connect-src 'self' data: blob: https://cdn.jsdelivr.net;", csp)
             for outside in ("anthropic", "googleapis", "ntruss", "script.google", "127.0.0.1:*"):
                 self.assertNotIn(outside, csp)
+
+    def test_serves_split_files_with_types(self):
+        r, body = self.get("/exam/js/01-core.js")
+        self.assertEqual((r.status, r.getheader("Content-Type")), (200, "text/javascript; charset=utf-8"))
+        self.assertIn(b"document.querySelector", body)
+        self.assertIsNone(r.getheader("Content-Security-Policy"))   # 보안 규칙은 화면(html)에
+        r, _ = self.get("/exam/css/app-1.css")
+        self.assertEqual((r.status, r.getheader("Content-Type")), (200, "text/css; charset=utf-8"))
+        self.assertEqual(self.get("/exam/js/../../../desk/config.py")[0].status, 404)
 
     def test_refuses_other_hosts_paths_and_writes(self):
         self.assertEqual(self.get("/exam/", host="evil.example")[0].status, 403)
