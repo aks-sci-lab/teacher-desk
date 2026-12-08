@@ -219,3 +219,48 @@
 .brief-pop p { margin: 4px 10px; color: var(--muted); font-size: .88em; }
 @keyframes brief-pop-in { from { opacity: 0; scale: .96; } }
 @media (prefers-reduced-motion: reduce) { .brief-pop { animation-name: motion-fade; } }
+
+/* ---- 12-08 선생님 고른 디자인 '섞은 안 3 + One UI'(VS Code 틀 + 슬랙 대화형 + 갤럭시 둥근 모양) ----
+   칸마다 머리 줄, 숫자는 빨간 알약, 받은 자료는 대화처럼(둥근 얼굴 + 굵은 제목 + 출처·시각), 체크는 동그라미 */
+.brief3 { gap: 10px; }
+.b3-col { gap: 10px; }
+.b3-col > .card { padding: 0 14px 12px; border: 0; box-shadow: none; }
+.brief3 .card h3, .brief3 .today-card > h3 {
+    min-height: 40px; margin: 0 -14px 8px; padding: 0 14px;
+    background: var(--surface-head); border-bottom: 1px solid var(--line); border-radius: var(--r-lg) var(--r-lg) 0 0;
+    font-size: 1em; font-weight: 800; letter-spacing: -0.01em;
+}
+.brief3 .card h3 .count { background: var(--danger); color: var(--accent-ink); border-radius: var(--r-pill); padding: 0 var(--sp-2); line-height: 1.5; }
+.brief3 .card-side, .brief3 .card-more { font-size: var(--t-sm); }
+.now-pill { border-radius: var(--r-pill); box-shadow: none; }
+.must-box { margin: -8px -14px 8px; padding: 8px 14px; border-bottom: 1px solid color-mix(in srgb, var(--danger) 14%, var(--danger-soft)); }
+.must-n { border-radius: var(--r-pill); }
+.must-none { margin: -8px -14px 8px; padding: 6px 14px; }
+.sec-n, .grp-n, .up-rel, .brief3 .tag, .due .dd { border-radius: var(--r-pill); padding: 0 var(--sp-2); }
+.brief3 .todo-add input { border: 0; border-radius: var(--r-pill); background: var(--surface-2); padding: 7px 14px; }
+.todo-list li.todo-group { border-radius: var(--r-sm); }
+.tl-now span { border-radius: var(--r-pill); }
+/* 동그란 체크 (브리핑 안만) */
+.brief3 input[type=checkbox] {
+    appearance: none; -webkit-appearance: none; flex: none; width: 20px; height: 20px; margin: 0;
+    border: 2px solid var(--line-strong); border-radius: 50%; background: var(--surface); cursor: pointer; display: inline-grid; place-items: center;
+}
+.brief3 input[type=checkbox]:checked { background: var(--accent); border-color: var(--accent); }
+.brief3 input[type=checkbox]:checked::after { content: '✓'; color: var(--accent-ink); font-size: 13px; font-weight: 800; line-height: 1; }   /* ui-rule: 아이콘 글자 */
+.brief3 input[type=checkbox]:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+.brief3 .todo-list li.todo > input[type=checkbox], .must-row input { width: 20px; height: 20px; }
+/* 받은 자료: 대화처럼 — 왼쪽 둥근 얼굴(출처 첫 글자), 같은 출처가 이어지면 얼굴·출처는 첫 줄에만 */
+.inb-row { display: grid; grid-template-columns: 34px minmax(0, 1fr); column-gap: 10px; border-top: 0; padding: 7px 14px; margin: 0 -14px; border-radius: 0; }
+.inb-row > .inb-av { grid-row: 1 / 3; align-self: start; width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center;
+    background: var(--sc, var(--accent)); color: var(--accent-ink); font-weight: 800; font-size: var(--t-sm); }
+.inb-row > .inb-av.src-edufine { --sc: var(--c-event); }
+.inb-row > .inb-av.src-telegram { --sc: var(--ok); }
+.inb-row > .inb-av.src-school { --sc: var(--c-school); }
+.inb-row.same-src > .inb-av { visibility: hidden; }
+.inb-row > .inb-top, .inb-row > .inb-line { grid-column: 2; }
+.inb-top .src-chip { order: 2; border: 0; background: none; padding: 0; color: var(--muted); font-weight: 400; }
+.inb-title { flex: 0 1 auto; font-weight: 800; }
+.inb-at { order: 3; font-size: var(--t-sm); }
+.inb-line { padding-left: 0; color: var(--ink); }
+.inb-line b { color: var(--muted); }
+.inb-row > .to-todo { right: 14px; }

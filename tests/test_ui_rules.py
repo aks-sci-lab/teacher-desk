@@ -93,11 +93,11 @@ class TokensFileTests(unittest.TestCase):
 
     def test_role_colors_and_shapes(self):
         t = TOKENS.read_text(encoding="utf-8")
-        for name in ("--bg", "--surface", "--ink", "--muted", "--line", "--accent", "--ok", "--warn", "--danger"):
+        for name in ("--bg", "--surface", "--ink", "--muted", "--line", "--accent", "--ok", "--warn", "--danger", "--surface-head", "--bar", "--bar-ink", "--bar-line"):   # 12-08 왼쪽 막대·머리 줄 색 포함
             self.assertRegex(t, rf"{name}:\s*#[0-9a-f]{{6}};", name)
         self.assertIn("--accent: #1767db;", t)                          # 강조 파랑 하나
         self.assertIn("--r-sm: 8px;", t)
-        self.assertIn("--r-lg: 14px;", t)
+        self.assertIn("--r-lg: 18px;", t)
         for n in range(1, 7):
             self.assertIn(f"--sp-{n}: {n * 4}px;", t)                    # 간격 4px 단위
         self.assertIn("--shadow-card:", t)
@@ -197,7 +197,7 @@ class MotionRuleTests(unittest.TestCase):
     def test_press_and_popup_respect_reduced_motion(self):
         parts = (CSS_DIR / "parts.css").read_text(encoding="utf-8")
         self.assertIn(".btn:active:not(:disabled) { scale: .97; }", parts)
-        self.assertIn("motion-pop", parts)
+        self.assertIn("motion-sheet", parts)
         self.assertIn("prefers-reduced-motion: reduce", parts)
 
 
