@@ -17,7 +17,7 @@ import tempfile
 import threading
 from pathlib import Path
 
-from . import ai, applog, cliai, providers
+from . import ai, aicache, applog, cliai, providers
 
 PREFIX = "desk-cli/"   # 채점 앱은 '-cli/' 가 든 모델을 데스크톱 연결로 알아보고 저절로 고름
 TIMEOUT = 600          # 채점 앱은 한 요청을 10분까지 기다림
@@ -185,24 +185,49 @@ def _cli(provider, model, system, text, images):
 
 
 # ---------------- API 키 (Claude·OpenAI·Gemini·OpenAI 호환) ----------------
+# 프롬프트 캐시(선생님 2026-12-08 "api 사용할 때 캐싱 하도록 설정 되어있어?"): 채점 앱은 system 이 짧고
+# 채점 기준(문항·기준표·규칙)이 user 글 앞부분에 오며 학생 답안은 맨 뒤에 붙음(web/exam/index.html 의 채점 글).
+# 그 경계에서 앞부분을 캐시 지점으로 둠 → 같은 문항을 학생 수만큼 되풀이할 때 기준을 다시 읽는 값이 싸짐.
+_GRADE_MARKS = ("\n학생 답안 전사:\n", "\n학생 답안 ")   # 한 명 채점 · 묶음 채점('학생 답안 8건:')
+_GRADE_PREFIX_MIN = 400
+
+
+def _split_grading(text):
+    """(채점 기준 앞부분, 학생 답안 뒷부분). 경계가 없거나 앞부분이 짧으면 ('', text)."""
+    cuts = [i for i in (text.find(m) for m in _GRADE_MARKS) if i >= _GRADE_PREFIX_MIN]
+    if not cuts:
+        return "", text
+    return text[:min(cuts)], text[min(cuts):]
+
+
 def _api(config, provider, model, system, text, images):
     key = config[f"ai_{provider}_key"]
     b64 = [(mime, base64.b64encode(raw).decode("ascii")) for mime, raw in images]
+    prefix, tail = _split_grading(text) if not b64 else ("", text)   # 그림 채점은 그림이 앞이라 나누지 않음
+    chain = aicache.chain_key(provider, model, system)
     if provider == "anthropic":
         content = [{"type": "image", "source": {"type": "base64", "media_type": m, "data": d}} for m, d in b64]
-        content.append({"type": "text", "text": text})
-        data = providers._request("https://api.anthropic.com/v1/messages",
+        if prefix:
+            content += [{"type": "text", "text": prefix, "cache_control": {"type": "ephemeral"}}, {"type": "text", "text": tail}]
+        else:
+            content.append({"type": "text", "text": text})
+        data = providers._post_diag(provider, "https://api.anthropic.com/v1/messages",
                                   {"x-api-key": key, "anthropic-version": "2023-06-01"},
-                                  {"model": model, "max_tokens": OUT_TOKENS, "system": system,
-                                   "messages": [{"role": "user", "content": content}]}, timeout=TIMEOUT)
+                                  {"model": model, "max_tokens": OUT_TOKENS,
+                                   # system 과 채점 기준 앞부분에 캐시 지점(5분, 다시 읽기 90% 할인). providers.ask 와 같은 방식
+                                   **({"system": [{"type": "text", "text": system, "cache_control": {"type": "ephemeral"}}]}
+                                      if system else {}),
+                                   "messages": [{"role": "user", "content": content}]}, chain, TIMEOUT)
         parts = [p.get("text") for p in data.get("content") or [] if isinstance(p, dict) and p.get("type") == "text"]
     elif provider == "openai":
         content = [{"type": "input_text", "text": text}] + [
             {"type": "input_image", "image_url": f"data:{m};base64,{d}"} for m, d in b64]
-        data = providers._request("https://api.openai.com/v1/responses", {"Authorization": f"Bearer {key}"},
+        data = providers._post_diag(provider, "https://api.openai.com/v1/responses", {"Authorization": f"Bearer {key}"},
                                   {"model": model, "instructions": system, "store": False,
                                    "max_output_tokens": OUT_TOKENS,
-                                   "input": [{"role": "user", "content": content}]}, timeout=TIMEOUT)
+                                   # 같은 채점 기준끼리 같은 캐시로(원문 없이 해시만). OpenAI 는 앞부분이 같으면 저절로 캐시
+                                   **({"prompt_cache_key": providers._cache_key(system, prefix)} if system or prefix else {}),
+                                   "input": [{"role": "user", "content": content}]}, chain, TIMEOUT)
         parts = [c.get("text") for o in data.get("output") or [] if isinstance(o, dict) and o.get("type") == "message"
                  for c in o.get("content") or [] if isinstance(c, dict) and c.get("type") == "output_text"]
     elif provider == "gemini":
@@ -226,6 +251,8 @@ def _api(config, provider, model, system, text, images):
             parts = [data["choices"][0]["message"]["content"]]
         except (KeyError, IndexError, TypeError):
             parts = []
+    # 캐시 적중·어긋난 까닭을 데스크 AI 와 같은 곳에 (설정 → AI 한 줄·desk.log, 글은 안 남김)
+    aicache.record(provider, model, chain, system, prefix, data, cached=bool(system or prefix))
     parts = [p for p in parts if isinstance(p, str)]
     out = "\n".join(parts).strip()
     if not out:

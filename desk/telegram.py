@@ -278,7 +278,14 @@ class Bot(NetMixin, MenuMixin, DialogMixin, TimetableMixin, DocsMixin, CoolMixin
             self.dialog = None
             return self.timetable_command(cid, *found_tt)
         if self.dialog and not text.startswith("/"):
-            return self.dialog_input(cid, text)
+            d = self.dialog
+            if d.get("kind") in ("early", "out", "absence") and d.get("step") in ("number", "time") and not re.search(r"\d|번|시각|시간|분", text):
+                # 12-09 번호·시각을 묻는 중에 숫자 없는 다른 말('할 일'·'감독')이 오면 작성은 그만두고 그 말을 처리
+                # (예전: 10분 동안 '학생 번호만 보내세요' 만 되풀이)
+                self.dialog = None
+                self.send({"early": "조퇴증", "out": "외출증"}.get(d["kind"], "결석계") + " 작성은 그만두었습니다.", cid)
+            else:
+                return self.dialog_input(cid, text)
         if text.startswith("/"):
             self.dialog = None
             return self.offer_choices(cid, text)
@@ -289,7 +296,7 @@ class Bot(NetMixin, MenuMixin, DialogMixin, TimetableMixin, DocsMixin, CoolMixin
         if found:
             cmd, args = found
             return self.send_brief(cid) if cmd == "brief" else self.run_arg(cid, cmd, args)
-        return self.offer_choices(cid, text)
+        return self.word_search(cid, text) or self.offer_choices(cid, text)
 
     def show(self, cid, message_id, text, buttons):
         """단추 메시지는 새로 보내지 않고 같은 메시지를 고쳐 보여 줌 (고치지 못하면 새로 보냄)."""

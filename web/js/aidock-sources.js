@@ -1,4 +1,4 @@
-// AI 채팅창 '업무 폴더 참고' 결과 (0.6.176, 선생님 2026-12-07 업무 비서 개선 요청 — aidock.js 600줄 넘지 않게 나눔)
+// AI 채팅창 '업무 폴더 참고'·받은 자료 결과 (0.6.176, 선생님 2026-12-07 업무 비서 개선 요청 — aidock.js 600줄 넘지 않게 나눔)
 // · 답에 쓴 파일만 보여 줌(쓰지 않았으면 목록 없음) · 파일마다 학년도(무엇으로 정했는지)·고른 까닭·일치 부분
 // · 올해 자료만 찾았다·학생 개인 자료를 뺐다 알림 + [지난 학년도도 같이]·[학생 자료도 찾기] 단추로 다시 묻기
 // · 바로 앞 답·지금 화면에 있던 파일 목록을 다음 질문에 같이 보냄 ('이 목록 기준이 뭐야?')
@@ -41,6 +41,14 @@ export function createSources() {
             if (sources.length) {
                 out.push(el('div.dock-note', f ? '📁 답에 쓴 업무 폴더 파일' : '📁 함께 읽은 업무 폴더 파일'),
                     el('ul.dock-files', sources.map(s => fileRow(s, true))));
+            }
+            // 2026-12-09 답에 쓴 받은 쪽지·공문 → 누르면 떠 있는 쪽지 창·공문 화면 (desk/chatinbox.py)
+            if ((r.inbox || []).length) {
+                out.push(el('div.dock-note.dock-inbox', el('span', '💬 답에 쓴 받은 자료'),
+                    ...r.inbox.map(it => el('button.dock-copy', {
+                        type: 'button', title: `${it.title} 열기`,
+                        onclick: async () => (await import('./views/inbox.js')).openItem(it.id),
+                    }, `${it.source === 'cool' ? '💬' : '📄'} ${it.title.length > 24 ? it.title.slice(0, 24) + '…' : it.title}`))));
             }
             return out;
         },

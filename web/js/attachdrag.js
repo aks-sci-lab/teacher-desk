@@ -48,12 +48,12 @@ export function folderDropZone(node, dir, onSaved) {
     return node;
 }
 
-// where = 폴더 경로(글자) 또는 { dir } · { newName }(새 폴더 만들어 저장, 0.6.181)
+// where = 폴더 경로(글자) 또는 { dir } · { newName }(새 폴더 만들어 저장, 0.6.181) · { dir, make }(추천 칩 '+ 새 폴더': 없으면 만듦)
 export const saveAttach = guarded(async (info, where) => {
     const pick = typeof where === 'string' || where == null ? { dir: where || '' } : where;
     toast(info.received ? `📁 ${info.name} 옮기는 중…` : `📥 쿨메신저에서 ${info.name} 받는 중… (1분쯤 걸릴 수 있어요)`, 'info', 4000);
     const r = await api.post('/api/messenger/save-attach',
-        { item_id: info.item, name: info.name, dir: pick.dir || '', new_name: pick.newName || '' });
+        { item_id: info.item, name: info.name, dir: pick.dir || '', new_name: pick.newName || '', make: !!pick.make });
     toast(r.same ? `이미 그 폴더에 있어요: ${r.where}` : `📁 ${r.where} 에 저장했어요`, 'ok', 5000);
     emit('attach-saved', { ...r, item: info.item });
     return r;

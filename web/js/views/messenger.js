@@ -407,8 +407,9 @@ function detailHost() {
     return detailEl();
 }
 // Esc: 팝업 먼저 닫고 (💬 칸은 그대로), 한 번 더 누르면 칸
+// 12-09 쪽지 창 위에 뜬 작은 창(날짜 → 일정, [▾] 저장 폴더, 오른쪽 클릭 메뉴)이 있으면 그것부터 — 예전엔 쪽지 창만 닫히고 작은 창이 남았음
 window.addEventListener('keydown', e => {
-    if (e.key !== 'Escape' || pop.hidden || e.isComposing || document.querySelector('.modal-back')) return;
+    if (e.key !== 'Escape' || pop.hidden || e.isComposing || document.querySelector('.modal-back, .pop-card, .ctx-menu')) return;
     e.preventDefault();
     e.stopPropagation();
     closePop();
@@ -547,7 +548,8 @@ function render(keepFocus = false) {
     }
     // 선생님 "왼쪽 칸에 조직도와 메세지를 전환": [💬 쪽지 | 👥 조직도]
     const stack = () => el('div.mcol-stack',
-        seg([['list', `💬 쪽지 ${state.memos.length}`], ['people', '👥 조직도']], state.side === 'people' ? 'people' : 'list',
+        // 12-09 결정 다: 이 수는 '안 읽은' 이 아니라 '안 끝낸' 쪽지 — 이름을 붙여 메신저 띠·브리핑의 안 읽은 수와 헷갈리지 않게
+        seg([['list', state.status === 'all' || state.box !== 'cool' ? `💬 쪽지 ${state.memos.length}` : `💬 안 끝낸 쪽지 ${state.memos.length}`], ['people', '👥 조직도']], state.side === 'people' ? 'people' : 'list',
             v => { state.side = v; render(); }),
         state.side === 'people' ? people : list);
     const cols = mode === 'one' ? [stack()] : mode === 'two' ? [stack(), detail] : [people, list, detail];

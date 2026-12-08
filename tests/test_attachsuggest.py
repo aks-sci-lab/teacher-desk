@@ -114,6 +114,26 @@ class SuggestTests(unittest.TestCase):
         self.assertIn("같은 문서", r["best"]["why"])
         self.assertIn("2026학년도/평가", [s["dir"] for s in r["suggest"]])   # 낱말 규칙 자리도 칩으로
         self.assertLessEqual(len(r["suggest"]), 3)
+        self.assertTrue(r["best"].get("new"))                        # 올해 폴더는 아직 없음 → 만들어 저장 칩
+        self.assertNotIn("new", next(x for x in r["suggest"] if x["dir"] == "2026학년도/평가"))   # 있는 폴더는 그냥 칩
+
+    def test_cool_inbox_folder_not_suggested_even_without_registry(self):
+        # 가상 교사 점검 378-2: 첫 칩이 그 파일이 이미 있는 '쿨메신저 받은 파일' 이었음 (리눅스·레지스트리 못 읽음)
+        make(self.root, ["쿨메신저 받은 파일/겨울방학_계획서_양식.hwpx", "쿨메신저 받은파일/2026학년도/01 시험·평가/옛.hwp"])
+        r = self.ask(name="겨울방학_계획서_양식.hwpx", title="겨울방학 계획서", body="학년부로 내 주세요.")
+        dirs = [s["dir"] for s in r["suggest"]] + r["dirs"]
+        self.assertFalse([d for d in dirs if d.startswith("쿨메신저")], dirs)
+        self.assertEqual(r["best"]["dir"], "2026학년도/학년부")
+
+    def test_rule_only_folder_that_does_not_exist_is_not_a_chip(self):
+        # 가상 교사 점검 378-3: 업무 폴더에 없는 분류 이름('행사')이 칩으로 나왔음
+        self.org.ai_settings = lambda: {"folders": RULES + "행사: 체험학습\n", "by_year": True}
+        r = self.ask(name="체험학습 안내.hwp", title="체험학습", body="학년부로 내 주세요.")
+        self.assertNotIn("2026학년도/행사", [s["dir"] for s in r["suggest"]])
+        self.assertEqual(r["best"]["dir"], "2026학년도/학년부")
+        # 칩이 하나도 없을 때(새로 깐 PC)만 첫 추천을 새 폴더 칩으로
+        r = self.ask(name="체험학습 안내.hwp", title="안내", body="")
+        self.assertEqual(r["suggest"], [{"dir": "2026학년도/행사", "why": "'행사' 낱말", "new": True}])
 
     def test_no_work_folder_gives_empty(self):
         self.env.config.update({"folderdoc_folder": ""})
@@ -161,6 +181,20 @@ class SuggestApiTests(unittest.TestCase):
         for bad in ("../밖", "가/나", "이름:안됨"):
             with self.assertRaises(ApiError):
                 messenger.messenger_save_attach(self.app, {}, {"item_id": self.it, "name": "수행평가 자료.hwp", "new_name": bad})
+
+    def test_new_chip_makes_folder_only_when_asked(self):
+        """추천 칩 '+ 새 폴더'(가상 교사 점검 378-3): make 면 없는 폴더를 만들어 저장, make 없으면 예전처럼 거절."""
+        with self.assertRaises(ApiError):
+            messenger.messenger_save_attach(self.app, {}, {"item_id": self.it, "name": "수행평가 자료.hwp", "dir": "2026학년도/행사"})
+        self.assertFalse((self.root / "2026학년도/행사").exists())
+        r = messenger.messenger_save_attach(self.app, {}, {"item_id": self.it, "name": "수행평가 자료.hwp",
+                                                           "dir": "2026학년도/행사", "make": True})
+        self.assertEqual(r["path"], "2026학년도/행사/수행평가 자료.hwp")
+        self.assertTrue((self.root / r["path"]).is_file())
+        for bad in ("../밖", "2026학년도/이름:안됨", "가/나/다/라/마", "2026학년도/ /빈칸"):
+            with self.assertRaises(ApiError, msg=bad):
+                messenger.messenger_save_attach(self.app, {}, {"item_id": self.it, "name": "수행평가 자료.hwp", "dir": bad, "make": True})
+        self.assertFalse((self.root.parent / "밖").exists())
 
     def test_recent_people_newest_first(self):
         add_text_item(self.env.db, "cool_sent", "보냄\n\n(받는 사람: 이하람)", title="보냄",

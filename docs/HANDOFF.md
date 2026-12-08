@@ -6,6 +6,7 @@
 마지막 갱신: 2026-12-05 (한국 시각), main 0.6.155.
 
 ## 지금 상태
+- (묶음 대기) 선생님이 안티그래비티로 만든 나이스 자동입력 확장을 `neis-work-auto/` 로 들임(앱 ZIP 에 같이 들어감, 따로 로드). 개인근무상황·편제 2·3·5단계·화면 분석기. 단추 누르기 한 곳에서 저장·승인요청·마감·제출·삭제 막기 더함, 2·5단계 [추가]도 줄 체크까지만(선생님이 누름), 과목명 정확히 일치. 옛 '나이스 입력 칸 채우기'(`browser-extension/neis.js`)는 그대로 둠. 다음 후보(선생님 고르기): 수강신청 결과 → 5단계 명단 내보내기, 1·4단계, 600줄 넘는 두 파일 나누기(`DESIGN.md` '나이스 자동입력 확장 들이기').
 - **디자인 개편은 안티그래비티가 맡음(12-08)**: 정해진 것·남은 일(D1 위쪽 탭·아래 상태 줄 → D2 시간표·일정 합치기 → D3~D7)·손대지 말 곳은 `docs/DESIGN-HANDOFF.md`. Claude 스레드는 디자인 PR 을 새로 시작하지 않음.
 - (묶음 대기): 스마트폰식 사용성 묶음 1 앞쪽 — 새 쪽지 알림 한 장(`msgnotify.js`), 답장 칸 빠른 답 칩(`desk/quickreply.py`·`views/msgquick.js`, 칸에 채우기만), 브리핑 지우기·끝냄·숨기기 [되돌리기](`/api/todos/undo`). 다음 PR: Ctrl+K 에 할 수 있는 일·설정, 마우스 뒤로 단추(`DESIGN.md` '스마트폰식 사용성 묶음 1'). 묶음 2·3 은 선생님 말씀 뒤.
 - (묶음 대기): 스마트폰식 사용성 묶음 1 뒤쪽 — 찾기(Ctrl+K) 맨 위 '할 수 있는 일'·설정 바로 가기(`views/search-actions.js`), 마우스 뒤로 단추·Alt+← = 팝업 닫기 → 전 메뉴(`goback.js`). 앞쪽(알림 한 장·빠른 답·되돌리기)은 PR #375. 묶음 2·3 은 선생님 말씀 뒤(`DESIGN.md` '스마트폰식 사용성 묶음 1').
@@ -18,7 +19,9 @@
 - (따로 머지, PR #373): 앱 색 분위기 '섞은 안 3 + One UI'(바탕·옅은 회청색 막대·알약 단추·아래서 올라오는 팝업, 브리핑 머리 줄·대화형 받은 자료). 다음 PR 후보: 위쪽 탭·아래 상태 줄. 디자인 지침 — `docs/UI-RULES.md` 'AI 티 나는 화면 잡기'(Impeccable)·'움직임과 손맛'(에밀 코왈스키), 움직임 기준값 `tokens.css` `--ease-*`·`--dur-*`, 첫 적용 브리핑(`brief.css`·`today-inbox.js`). 다음 화면도 이 두 항목으로 점검(`DESIGN.md` '디자인 지침: Impeccable·에밀 코왈스키').
 - (급함·따로 머지, 버전은 머지 때): 다가오는 일 텔레그램 알림 — 시각 있는 일 30분 전, 날짜만 있는 일 아침 7:30 한 통, 한 번만(`desk/tg/remind.py`, `telegram_remind` 기본 켬, 텔레그램 '알림', `DESIGN.md` '다가오는 일 텔레그램 알림').
 - (급한 고침·따로 머지 대기): 한글 편집기 영어 입력 몰림 — 조합 없는 글자를 모았다가 화면 그릴 때 한꺼번에(`hwpedit.js` `queueText`/`flushText`).
-- (따로 머지 대기): 파일 정리 F2 — 정하는 법 하나(`desk/tidydecide.py` Decider: 새 파일 자동 정리·첨부 자동 분류·정리 도우미·쪽지 첨부 칩·한글 편집기 '업무 폴더로'), 유사도 TF-IDF 코사인(`desk/tidysim.py`, 재기 `tools/place_eval.py`), 닮기만 하면 정리 기다림, 쪽지 첨부는 마우스 올리면 [열기]+폴더 칩(`msgattach.js`·`folderpick.js` dirChips), 한글 편집기 첫 저장 때 '📁 업무 폴더에도 넣을까요?'(`views/hwpplace.js`·`/api/hwpedit/place`), 종류·연월·주제 나누기는 숨김(코드 남김). F1·F4 는 0.6.203·0.6.206. 계획 https://claude.ai/artifact/EUSmmdWZtYW7bETXsjnj53 · 다음 F5(되돌리기 기록 하나) → F3(정리 팝업) → F6(실제 폴더, 선생님 승인).
+- (따로 머지 대기): 파일 정리 F2 — 정하는 법 하나(`desk/tidydecide.py` Decider: 새 파일 자동 정리·첨부 자동 분류·정리 도우미·쪽지 첨부 칩·한글 편집기 '업무 폴더로'), 유사도 TF-IDF 코사인(`desk/tidysim.py`, 재기 `tools/place_eval.py`), 닮기만 하면 정리 기다림, 쪽지 첨부는 마우스 올리면 [열기]+폴더 칩(`msgattach.js`·`folderpick.js` dirChips), 한글 편집기 첫 저장 때 '📁 업무 폴더에도 넣을까요?'(`views/hwpplace.js`·`/api/hwpedit/place`), 종류·연월·주제 나누기는 숨김(코드 남김). F1·F4 는 0.6.203·0.6.206. 계획 https://claude.ai/artifact/EUSmmdWZtYW7bETXsjnj53 · 다음 F3(정리 팝업) → F6(실제 폴더, 선생님 승인).
+- (묶음 대기, F2 뒤): 파일 정리 F5 — 되돌리기 기록 하나(`desk/tidyhist.py`·`/api/tidy/history`, 화면 `views/tidyhist-ui.js` 정리 도우미 아래), 되돌릴 수 없음 까닭, 큰 정리 기록 1년(`tidyhist.trim_logs`), 폴더 나무 오래된 폴더 = `fileorg.old_place` 기준(`files-preview.js` isOldFolder). F3 팝업의 '되돌리기' 칸은 이 historyPanel 을 그대로 씀.
+- (묶음 대기, F5 와 한 PR): F2 폴더 칩 고침(가상 교사 점검 3차 #378 넷) — 짧은 해 '25, 쿨메신저 받은 폴더 빼기·그 폴더 첨부는 `incoming`, 없는 폴더는 '+ 새 폴더' 칩(`make` 로 서버가 만듦, `_work_dir`), 마우스 줄 늘 위로.
 - (묶음 대기·따로 머지) 평가계획서 표 → 학교 양식 채우기 [학교 양식으로 내보내기](`web/js/views/evalplan-form.js`, 문서 작성 칸 나눠 넣기 부품 그대로). 0.6.201 의 작년 계획서 넣기와 짝. 같은 PR 에 처음 쓰는 길(`evalplan-guide.js`, 12-06·12-07 시안 모양) 더함.
 - (묶음 대기): 업무 폴더 읽기 — 오래된 문서는 이름만·3,000 상한에 안 셈·넘친 수 알림(`desk/folderdoc.py` scan).
 - (묶음 대기): 찾기 결과 업무 폴더 파일 줄 — 이름 한 줄·가운데 줄이기·단추는 마우스 올릴 때·오른쪽 클릭(`web/js/views/search-filerow.js`).

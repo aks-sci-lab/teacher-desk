@@ -74,6 +74,8 @@ DATEISH = re.compile(r"\d{1,4}\s*[./년]\s*\d{1,2}|\d{1,2}:\d{2}|\d+\s*(명|개|
 COMPACT_CHARS = 900       # 참고 자료 전체 (선생님 요청 "참고 문서 간소화시켜서 컨텍스트 양 줄여", 예전 방식 2,600자)
 COMPACT_LINE = 90
 EXTRA_CHARS = 500         # 텔레그램 참고자료 하나마다 더 주는 글자 수 (0.6.11)
+CELL_FOLLOW = 4           # cells: 고른 줄 뒤에 붙여 줄 짧은 칸 줄 수
+CELL_SHORT = 24           # 이보다 짧은 줄만 칸으로 봄
 COMPACT_MAX = 2400        # 참고자료를 더해도 이보다 길게는 보내지 않음
 FIELD_WEIGHTS = {"path": 3.0, "text": 1.0, "summary": 1.5}
 
@@ -854,11 +856,13 @@ def _line_score(line, qgrams):
     return s
 
 
-def compact_materials(db, paths, task, names=(), budget=COMPACT_CHARS, extras=(), cap=COMPACT_MAX):
+def compact_materials(db, paths, task, names=(), budget=COMPACT_CHARS, extras=(), cap=COMPACT_MAX, cells=False):
     """파일마다 작업과 관계있는 줄(작업 낱말이 겹치거나 날짜·숫자·'제출' 같은 말이 든 줄)만 골라 짧게.
     AI 요약이 있으면 요약 줄도 후보. 원래 순서는 지키고, 같은 줄은 한 번만. 학생 이름은 가림.
     extras: 선생님이 텔레그램으로 보낸 참고자료 [{"name", "text"}] (0.6.11). 선생님이 직접 고른 자료라
-    자료마다 EXTRA_CHARS 를 더 주고, 짧으면 줄을 고르지 않고 통째로 넣음."""
+    자료마다 EXTRA_CHARS 를 더 주고, 짧으면 줄을 고르지 않고 통째로 넣음.
+    cells (AI 채팅 업무 폴더 참고, 2026-12-09 점검): 한글 표는 칸마다 한 줄이라 '30%'·'10월' 같은 짧은 값 줄이 빠졌음 →
+    자료가 몫 안에 들면 통째로, 아니면 고른 줄 바로 뒤의 짧은 칸 줄(CELL_FOLLOW 줄까지)도 같이."""
     qgrams = set()
     for t in query_terms(task):
         qgrams |= set(bigrams(t))
@@ -876,20 +880,26 @@ def compact_materials(db, paths, task, names=(), budget=COMPACT_CHARS, extras=()
             line = re.sub(r"\s+", " ", raw.strip().lstrip("-•◦·* ")).strip()
             line = re.sub(r"^한\s*줄\s*요약\s*[:：]\s*", "", line)
             key = norm(line)
-            if len(key) < (1 if r["whole"] else 4) or key in seen or line.startswith("(긴 자료라"):
+            if len(key) < (1 if r["whole"] or cells else 4) or (key in seen and not cells) or line.startswith("(긴 자료라"):
                 continue
             seen.add(key)
             cands.append((n, line[:COMPACT_LINE]))
         head = f"[자료 {i}] {r['name'][:30]}\n"
         room, keep = each - len(head), []
-        if r["whole"] and sum(len(line) + 1 for _, line in cands) <= room:
+        if (r["whole"] or cells) and sum(len(line) + 1 for _, line in cands) <= room:
             keep = cands   # 짧은 참고자료(텔레그램 글 등)는 통째로
         else:
+            pos = {c: k for k, c in enumerate(cands)}   # 빈 줄은 cands 에 없으니 '다음 칸' 은 cands 의 다음 것
             for n, line in sorted(cands, key=lambda c: -_line_score(c[1], qgrams)):
-                if _line_score(line, qgrams) <= 0 or room - len(line) - 1 < 0:
+                if _line_score(line, qgrams) <= 0 or room - len(line) - 1 < 0 or (n, line) in keep:
                     continue
                 keep.append((n, line))
                 room -= len(line) + 1
+                for nxt in (cands[pos[(n, line)] + 1:pos[(n, line)] + 1 + CELL_FOLLOW] if cells else ()):   # 표 칸: 고른 줄 뒤 짧은 값 줄
+                    if len(nxt[1]) > CELL_SHORT or nxt in keep or room - len(nxt[1]) - 1 < 0:
+                        break
+                    keep.append(nxt)
+                    room -= len(nxt[1]) + 1
         parts.append(head + "\n".join(line for _, line in sorted(keep)))
     return ai.mask_names("\n".join(parts), names)
 

@@ -55,7 +55,7 @@ function drawMarks() {
 // '김가온 선생님' → '가온', '교무부' → '교무' (동그라미 안 두 글자)
 window.addEventListener('lm-resize', () => drawMarks());
 window.addEventListener('resize', () => drawMarks());
-function shortWho(who) {
+export function shortWho(who) {
     const w = String(who || '').replace(/\s*(선생님|교사|님)$/, '').trim();
     return /^[가-힣]{3}$/.test(w) ? w.slice(1) : w.slice(0, 2);
 }

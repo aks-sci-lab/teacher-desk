@@ -22,6 +22,9 @@ SENDER_ROWS = 80
 MIN_LEAF = 2               # 쪽지 글 속 폴더 이름: 이 글자 수 이상
 PLAIN_LEAVES = {"기타", "자료", "문서", "파일", "새폴더", "임시", "백업", "보관", "사본", "복사본", "다운로드"}
 _YEAR_HEAD = re.compile(r"^(\s*)(20\d\d)(?!\d)")
+# 쿨메신저 받은 파일 폴더 이름 ('쿨메신저 받은파일'·'쿨메신저 받은 파일'): 레지스트리로 자리를 못 읽어도 들어오는 자리로 봄
+# (가상 교사 점검 378-2: 첫 추천 칩이 그 파일이 이미 있는 '쿨메신저 받은 파일' 이었음)
+COOL_IN = re.compile(r"^\s*쿨\s*메신저.*받은")
 
 
 def incoming_dirs(root, download_dir=None):
@@ -38,12 +41,20 @@ def incoming_dirs(root, download_dir=None):
     return out
 
 
+def is_incoming(rel_dir, incoming=()):
+    """아직 분류 전인 들어오는 자리인지 ('받은 파일'·쿨메신저 받은 파일 폴더·에듀파인 받은 공문)."""
+    parts = (rel_dir or "").split("/")
+    if any(p == INBOX_DIR or COOL_IN.match(p) for p in parts):
+        return True
+    return any(rel_dir == d or rel_dir.startswith(d + "/") for d in incoming)
+
+
 def place_ok(rel_dir, incoming=()):
     """배우고 추천할 만한 폴더인지 (맨 위·받은 파일·이전 판·격리·들어오는 자리·오래된 문서가 아님)."""
     if not rel_dir:
         return False
     parts = rel_dir.split("/")
-    if any(p == INBOX_DIR or p == PREV_DIR or _skip_dir(p) for p in parts):
+    if any(p == INBOX_DIR or p == PREV_DIR or _skip_dir(p) or COOL_IN.match(p) for p in parts):
         return False
     if fileorg.old_place(parts):
         return False

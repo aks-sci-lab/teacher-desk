@@ -231,8 +231,9 @@ class MenuMixin:
         ]
         buttons = [[{"text": label, "callback_data": f"choice:{request_id}:{action}"}
                     for label, action in row] for row in options]
-        message = ("입력한 내용을 명령어로 알아듣지 못했습니다.\n"
-                   "아래 목록의 명령을 보내거나 단추를 선택하세요.\n\n" + HELP
+        # 12-09 예전엔 40줄 도움말을 통째 붙였음 → 단추와 한 줄 안내만 ('도움말' 로 전체)
+        head = f"🔍 '{text.strip()}' — 찾은 자료가 없습니다." if self.wordish(text) else "입력한 내용을 명령어로 알아듣지 못했습니다."
+        message = (head + "\n아래 단추를 고르거나, 전체 명령은 '도움말' 을 보내세요."
                    + "\n\nAI 검색은 방금 보낸 내용으로 이 PC의 자료를 찾습니다."
                    + ("" if self.config["ai_enabled"] else "\n현재 AI가 꺼져 있어 검색한 자료만 보여 드립니다."))
         self.send(message, cid, buttons)
@@ -497,6 +498,32 @@ class MenuMixin:
             lines += [fmt_event(e, today, "titles") for e in events[:8]]
         return "\n".join(lines)
 
+    @staticmethod
+    def wordish(text):
+        """명령이 아닌 짧은 낱말(두 낱말·20자 안쪽, 질문 아님) — 도움말대로 바로 검색."""
+        t = (text or "").strip()
+        return bool(t) and not t.startswith("/") and len(t) <= 20 and len(t.split()) <= 2 and not P_ASKING.search(t)
+
+    def word_search(self, cid, text):
+        """12-09 도움말대로 '낱말만 보내면 메시지·공문 검색': 짧은 낱말이면 바로 찾아 보여 줌.
+        찾은 것이 없거나 문장·질문이면 None (그때는 지금처럼 고르는 단추)."""
+        t = text.strip()
+        if not self.wordish(t):
+            return None
+        r = queries.search(self.db, t, limit=8)
+        if not r["items"] and not r["events"]:
+            return None
+        text, buttons = self.search_text(t)
+        request_id = secrets.token_hex(6)
+        self.choice_requests[request_id] = {"chat_id": cid, "text": t}
+        while len(self.choice_requests) > 10:
+            del self.choice_requests[next(iter(self.choice_requests))]
+        buttons = (buttons or []) + [[{"text": "🤖 이 낱말로 AI 검색", "callback_data": f"choice:{request_id}:ai"}]]
+        parts = chunks(text)
+        for i, part in enumerate(parts):
+            self.send(part, cid, buttons if i == len(parts) - 1 else None)
+        return text
+
     def send_search(self, cid, q):
         text, buttons = self.search_text(q)
         parts = chunks(text)
@@ -659,6 +686,17 @@ class MenuMixin:
             out = sum(1 for p in s["passes"] if p["kind"] == "out")
             early = sum(1 for p in s["passes"] if p["kind"] == "early")
             lines.append(f"\n🎫 오늘 조퇴 {early}명 · 외출 {out}명")
+            return "\n".join(lines)
+        if cmd == "todos":   # 12-09 '할 일' 을 보내면 검색이 아니라 꼭 할 일 목록 (앱 브리핑 '할 일' 칸과 같은 자료)
+            rows = [t for t in queries.todos(self.db, today) if not t["done"]]
+            if not rows:
+                return "✅ 꼭 할 일이 없습니다 👍"
+            lines = [f"✅ 꼭 할 일 {len(rows)}건"]
+            for t in rows[:20]:
+                when = (fmt_day(t["date"], today) + (f" {t['time']}" if t.get("time") else "")) if t.get("date") else ""
+                lines.append(f"☐ {self.mask(t['text'])}" + (f" · {when}" if when else ""))
+            if len(rows) > 20:
+                lines.append(f"… 외 {len(rows) - 20}건 (업무 데스크 브리핑에서)")
             return "\n".join(lines)
         if cmd == "deadlines":
             evs = [e for e in queries.events_between(self.db, today, today + timedelta(days=7), include_done=False)

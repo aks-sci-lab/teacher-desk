@@ -4,6 +4,7 @@
 import { el, todayIso, dayLabel, srcBadge, SOURCE_NAMES } from '../ui.js';
 import { findTab, showView } from '../shell.js';
 import { openItem } from './inbox.js';
+import { shortWho } from '../msgdock.js';
 import { card, movable, hideAi, hideAiRows } from './today-todo.js';
 
 const NOTES_KEY = 'td.brief.notesOpen';
@@ -23,11 +24,15 @@ function setNotesOpen(v) {
 
 function inboxRow(x, i, all) {
     const it = x.item;
-    const same = i > 0 && all[i - 1].item.source === it.source;   // 바로 위 줄과 출처가 같으면 칩을 뺌(brief.css .same-src)
+    // 12-09 결정 가: 얼굴은 보낸 사람(쿨메신저, 메신저 칸과 같은 두 글자), 없으면 출처 첫 글자. 바로 위 줄과 같은 사람·출처면 얼굴을 뺌
+    const who = it.sender || '';
+    const prev = all[i - 1]?.item;
+    const same = i > 0 && prev.source === it.source && (prev.sender || '') === who;
     const where = x.where ? el('span.where', { title: `이 자료의 일은 '${x.where}' 칸에 있습니다` }, `→ ${x.where}`) : null;
     return movable(el('li', { className: `inb-row${same ? ' same-src' : ''}`, onclick: () => openItem(it.id), dataset: { item: it.id } },
-        el('span', { className: `inb-av src-${it.source}`, 'aria-hidden': 'true' }, (SOURCE_NAMES[it.source] || it.source || '?').slice(0, 1)),   // 대화처럼 둥근 얼굴(출처 첫 글자)
-        el('div.inb-top', srcBadge(it.source),
+        el('span', { className: `inb-av src-${it.source}${who ? ' who' : ''}`, title: who || SOURCE_NAMES[it.source] || '', 'aria-hidden': 'true' },
+            who ? shortWho(who) : (SOURCE_NAMES[it.source] || it.source || '?').slice(0, 1)),
+        el('div.inb-top', who ? el('span.src-chip.inb-who', { title: `${SOURCE_NAMES[it.source] || ''} · ${who}` }, who) : srcBadge(it.source),
             el('span.inb-title', { title: it.title }, it.title),
             el('span.inb-at', shortAt(it.received_at))),
         x.line || where ? el('div.inb-line',
@@ -69,7 +74,14 @@ export function inboxCard(r, sv, footer) {
         open ? el('ul', r.noteGroups.map(noteGroup)) : null) : null;
     // 12-08 수신함 화면 길을 끊어 지난 쪽지·공문은 찾기로 (예전 [전체 보기 ›] → showView('inbox'))
     const all = el('button.card-more', { type: 'button', title: '지난 쪽지·공문은 찾기(Ctrl+K)의 [받은 자료]에서 찾아요', onclick: () => import('./search.js').then(m => m.searchItems()) }, '지난 자료 찾기 ›');
-    return card('새로 받은 자료', r.inbox.length, all, el('div',
+    // 12-09 브리핑엔 최근 10개만, 수는 안 읽은 것 전체 (예전: 12개 안 읽었는데 10)
+    const more = r.inboxMore ? el('button.inb-more', { type: 'button', title: '찾기(Ctrl+K)의 [받은 자료]에서 모두 봐요', onclick: () => import('./search.js').then(m => m.searchItems()) },
+        `안 읽은 자료 ${r.inboxMore}개 더 보기 ›`) : null;
+    // 12-09 결정 다: 칸 숫자는 안 읽은 쪽지·공문 전체(위 상태 줄 '새 자료' 와 같음), 쪽지는 메신저 띠 숫자와 같아 따로 적음
+    const u = r.unread || { total: r.inbox.length + (r.inboxMore || 0), memos: null };
+    const split = u.memos != null && u.total > 0 && u.memos !== u.total
+        ? el('p.inb-split.muted.small', { title: '쪽지 수는 왼쪽 메신저 띠의 숫자와 같아요' }, `안 읽은 쪽지 ${u.memos} · 공문·파일 ${u.total - u.memos}`) : null;
+    return card('새로 받은 자료', u.total, all, el('div', split,
         r.inbox.length ? el('ul.inb', r.inbox.map(inboxRow)) : el('p.muted.small', '안 읽은 쪽지·공문이 없습니다.'),
-        notes, footer), 'inbox-card');
+        more, notes, footer), 'inbox-card');
 }
