@@ -14,6 +14,7 @@
 | 화면 | `web/js/views/<화면>.js`, 공통 `web/js/ui.js`·`api.js`·`shell.js`, 기준값(글자·색·모서리) `web/css/tokens.css`·규칙 `docs/UI-RULES.md`. 한글 편집기 `web/js/hwp/`(+스킬 `td-hwp-editor`) |
 | 기타 | 웹 화면 게시 `desk/webhost.py`(주소 `SITE` 한 줄)·`tools/build_web.py`(+스킬 `td-web-hosting`), 학생 폰 증 `pass/`(공개, 내용은 주소 `#` 뒤에만), 확장 `browser-extension/`·나이스 자동입력 확장 `neis-work-auto/`(따로 설치, 저장·승인·마감 막기 시험 `tests/neis-work-auto.test.cjs`), 윈도우 ZIP `tools/build_portable.py`, `.bat` 은 `tools/make_bats.py` 로만 |
 | 교육과정 | `web/curriculum/` 를 데스크에서 직접 고침(저장 이름·주소 바꾸지 않기, 지킴이 `tests/test_curriculum_names.py`), 시험 `tests/curriculum/`, 스킬 `td-curriculum` |
+| 평가 채점 앱 | `web/exam/`(틀 `index.html`·`css/`·`js/01~16`, 모듈 아님 — 차례 지킴)를 데스크에서 직접 고침(exam_manage 는 보관용), 열리는 문 `desk/examgate.py`, AI `desk/examai.py`, 시험 `tests/test_exam*.py`, 스킬 `td-exam-app` |
 | 문서 | `docs/HANDOFF.md` 지금 상태, `PC-CHECKS.md` 학교 PC 에서 볼 것, `DESIGN.md` 설계 이유(**고치는 기능 항목만** 읽기), `CHANGELOG.md` 기록(맨 아래만), `REVAMP.md` 개편 목록, `COPILOT.md`·`ANTIGRAVITY.md` 선생님용 안내, `DESIGN-HANDOFF.md` 디자인 개편 이어받기 |
 
 ## 지킬 것
