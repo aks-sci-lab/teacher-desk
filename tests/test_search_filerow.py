@@ -54,6 +54,7 @@ class SearchFileRowTests(unittest.TestCase):
         self.assertIn("openTidyPop", read("js/views/search-actions.js"))   # Ctrl+K '정리'
         self.assertIn("openTidyPop", read("js/leftmenu.js"))               # 숫자 누르면 팝업
         self.assertIn("'🧹 정리')", read("js/views/settings-folder.js"))
+        self.assertNotIn("정리 열기'", read("js/aidock-actions.js"))       # AI 채팅 카드도 같은 이름
 
     def test_esc_top_first(self):
         js = read("js/views/folderwin.js")
