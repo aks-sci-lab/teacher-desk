@@ -309,8 +309,7 @@ async function renderDetail(box) {
                 '📝 보고서 초안'),
                 it.status === 'done'
                     ? el('button.btn', { onclick: guarded(async () => { await api.patch(`/api/items/${id}`, { status: 'read' }); await loadMemos(); render(); }) }, '↺ 다시 할 일로')
-                    : el('button.btn.ok', { title: '할 일·답장할 쪽지에서 뺍니다', onclick: guarded(async () => { await api.patch(`/api/items/${id}`, { status: 'done' }); toast('끝낸 쪽지로 옮겼습니다.'); await loadMemos(); render(); }) }, '✓ 끝냄')),
-            who.length > 1 ? el('p.small.muted', `같은 이름이 ${who.length}명 있어 [✉ 새 쪽지]는 첫 사람(${who[0].dept})으로 씁니다. 다른 분이면 왼쪽 조직도에서 두 번 눌러 주세요.`) : null),
+                    : el('button.btn.ok', { title: '할 일·답장할 쪽지에서 뺍니다', onclick: guarded(async () => { await api.patch(`/api/items/${id}`, { status: 'done' }); toast('끝낸 쪽지로 옮겼습니다.'); await loadMemos(); render(); }) }, '✓ 끝냄'))),
         write?.node);
 }
 

@@ -56,7 +56,7 @@ export function openEventForm(e = {}) {
             const note = () => (e.school ? `?note=${encodeURIComponent(f.note.value.trim())}` : '');
             // 12-08 점검 2고-1·2어-9: 'undefined' 글자(e.school 이 없을 때 그대로 찍힘)·제목 두 번 없애고, 단추는 아래 단추 줄(B2)로
             pane.append(el('div.modal-pad',
-                e.school ? el('p.small.muted', '나이스·파일에서 가져온 학사일정입니다. 고치거나 지우면 언제·무엇을 바꿨는지 기록에 남고, 학사일정을 다시 가져와도 고친 대로 유지됩니다.') : null,
+                e.school ? el('p.small.muted', '가져온 학사일정입니다. 고치거나 지워도 다시 가져올 때 그대로 유지됩니다.') : null,
                 el('div.grid2',
                     el('label.field', el('span', '날짜'), f.date),
                     el('label.field', el('span', '끝 날짜 (기간일 때)'), f.end),
