@@ -6,13 +6,14 @@
 - 받는 확장자(accept)만, 2년 넘은 '오래된 문서'(foldersearch.is_old)는 빼고(찾을 말을 직접 넣으면 모든 해).
 - 문서 작성은 이미 [📂 양식에서]·양식 칸이 업무 폴더에서 고르게 되어 있어 붙이지 않음('💻 내 PC' 단추는 그대로).
 - 학급 기록(나이스 .xml·.csv)은 업무 폴더 색인이 그 파일을 읽지 않아 뺌.
+- 12-08 배우기(desk/filefeedback.py): 이 올리는 곳에서 전에 고른 파일·비슷한 쪽지에서 맞았던 파일은 앞으로, '관련 없음'이 쌓인 파일은 뒤로.
 - 파일을 새로 열지 않고 색인(folder_files)에 있는 이름·폴더·요약·고친 날만 씀. AI 안 씀.
 """
 
 import time
 from pathlib import Path
 
-from . import fileopened, folderdoc, foldersearch
+from . import filefeedback, fileopened, folderdoc, foldersearch
 
 # kind → (찾을 낱말, 학년도 차이: -1 이면 작년 자료를 먼저)
 KINDS = {
@@ -31,6 +32,15 @@ KINDS = {
 LIMIT = 6
 SEARCH_LIMIT = 20
 RECENT_DAYS = 60
+
+
+FEEDBACK_W = 8   # 배우기 점수 1 = 이만큼 (이름 낱말 60 과 견주어 작게)
+
+
+def feedback_terms(kind):
+    """배우기 기록·비교에 쓰는 낱말: 올리는 곳 이름 + 그곳 찾을 낱말."""
+    words, _ = KINDS.get(kind, ((), 0))
+    return [f"upload{kind}", *words] if kind else []
 
 
 def _exts(accept):
@@ -62,6 +72,7 @@ def suggest(db, folder, kind="", accept="", q="", this_year=None, now=None):
     if not rows:
         return {"indexed": False, "files": []}
     qn = [_norm(x) for x in (q or "").split() if x.strip()]
+    sc = filefeedback.scores(db, feedback_terms(kind)) if kind else None
     out = []
     for r in rows:
         p = Path(r["path"])
@@ -91,6 +102,13 @@ def suggest(db, folder, kind="", accept="", q="", this_year=None, now=None):
             score += 20; why.append("올해 자료" if offset == 0 else f"{want}학년도 자료")
         elif year == want - 1:
             score += 5
+        fb = filefeedback.boost(sc, r["path"]) if sc else 0.0
+        if fb <= filefeedback.BAD_DROP and not qn:
+            continue
+        if fb >= 1:
+            score += FEEDBACK_W * min(fb, 6); why.insert(0, "전에 고른 파일")
+        elif fb < 0:
+            score += FEEDBACK_W * fb
         opened = r["opened_at"] or 0
         if opened and now - opened < RECENT_DAYS * 86400:
             score += 15; why.append("최근 연 파일")
