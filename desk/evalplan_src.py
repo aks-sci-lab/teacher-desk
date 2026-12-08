@@ -99,6 +99,53 @@ def src_text(data_dir, pid, name=""):
     return text
 
 
+# ---------------------------------------------------------------- 작년 계획서 찾기 (선생님 12-08 "작년 계획서가 자동으로 표시되게")
+PLAN_WORDS = ("평가계획", "평가 계획", "수행평가계획", "평가 운영 계획")
+FIND_LIMIT = 3
+
+
+def _subject_keys(name):
+    """'통합과학1' → ['통합과학1', '통합과학'] (뒤 숫자·Ⅰ·Ⅱ 는 빼고도 찾음)."""
+    n = re.sub(r"\s+", "", name or "").lower()
+    base = re.sub(r"[0-9ⅠⅡⅢ]+$", "", n)
+    return [k for k in dict.fromkeys((n, base)) if len(k) >= 2]
+
+
+def find_last_year(db, folder, subject, year):
+    """업무 폴더 색인에서 이 과목의 작년(year-1) 평가계획서 후보 1~3개. 파일은 열지 않고 이름·폴더·요약·학년도만 봄.
+    과목 이름이 맞는 것만(아니면 엉뚱한 과목 계획서가 뜸). 2년 넘은 '오래된 문서' 폴더 안 파일은 뺌."""
+    from . import folderdoc, foldersearch
+    if not folder:
+        return []
+    folderdoc.ensure_schema(db)   # 색인을 한 번도 안 만든 PC
+    keys = _subject_keys(subject.get("name", ""))
+    grade = re.sub(r"\s+", "", subject.get("grade", "") or "")
+    rows = db.query("SELECT path, mtime, summary FROM folder_files WHERE folder = ?", (folderdoc.index_key(folder),))
+    out = []
+    for r in rows:
+        path = Path(r["path"])
+        if path.suffix.lower() not in SRC_EXTS or path.name.startswith("~$"):
+            continue
+        name, where = path.name.replace(" ", "").lower(), str(path.parent).replace(" ", "").lower()
+        summ = (r["summary"] or "").replace(" ", "").lower()
+        plan_hit = any(w.replace(" ", "") in name for w in PLAN_WORDS) or any(w.replace(" ", "") in where for w in PLAN_WORDS)
+        sub_hit = next((k for k in keys if k in name or k in where), None)
+        if not (plan_hit and sub_hit):
+            continue
+        y, _how = foldersearch.file_year(r["path"], r["mtime"], "", r["summary"] or "")
+        if y and y < year - 1 or any(foldersearch.OLD_DIR.match(x) for x in path.parts[:-1]):
+            continue
+        score = (50 if sub_hit in name else 20) + (10 if sub_hit == keys[0] else 0) + (30 if y == year - 1 else 10 if y == year else 0)
+        if grade and (grade in name or grade in where or grade in summ):
+            score += 5
+        out.append({"path": r["path"], "name": path.name, "dir": str(path.parent).replace("\\", "/") if str(path.parent) != "." else "",
+                    "year": y, "_s": (score, r["mtime"] or 0)})
+    out.sort(key=lambda f: f["_s"], reverse=True)
+    for f in out:
+        f.pop("_s")
+    return out[:FIND_LIMIT]
+
+
 # ---------------------------------------------------------------- 규칙으로 읽기
 def _kind(text):
     if any(w in text for w in WRITTEN_WORDS):
@@ -172,7 +219,7 @@ def _cells(lines):
             out.append(("pct", float(m.group(1)), cell))
             continue
         kind = _kind(cell) if len(cell) <= 30 and cell.replace(" ", "") not in headers and not PCT.search(cell) else ""
-        out.append(("name", kind, _clean_title(cell)) if kind else ("other", 0, cell))
+        out.append(("name", kind, _clean_title(cell), cell) if kind else ("other", 0, cell))
     return out
 
 
@@ -196,7 +243,7 @@ def _columns(cells):
     runs = [r for r in runs if len(r) == len(pcts)]
     if not runs:
         return []
-    rows = [{"kind": k, "title": t, "ratio": p, "when_text": ""} for (_, k, t), p in zip(runs[-1], pcts)]
+    rows = [{"kind": c[1], "title": c[2], "ratio": p, "when_text": ""} for c, p in zip(runs[-1], pcts)]
     # 비율 줄 다음의 시기 줄(4월·7월 1주…)이 칸 수가 같으면 함께
     whens, cur = [], []
     for c in cells[first_pct:]:
@@ -212,9 +259,19 @@ def _columns(cells):
     for r, wtext in zip(rows, whens):
         r["when_text"] = wtext
     if len(runs) > 1:   # 위 묶음(지필평가 1차·수행평가 A)이 종류를 더 잘 말함
-        for r, (_, k, _t) in zip(rows, runs[0]):
-            r["kind"] = k
+        for r, c in zip(rows, runs[0]):
+            r["kind"] = c[1]
     return rows if _ok(rows) else []
+
+
+def _row_kind(buf):
+    """한 행의 종류: '지필·수행'을 직접 말하는 칸을 먼저 믿음(앞 행의 방법 칸 '선택형·서술형' 이 섞여도 안 흔들리게)."""
+    for b in reversed(buf):
+        if "수행" in b[3]:
+            return "perf"
+        if any(w in b[3] for w in ("지필", "중간", "기말", "정기고사")):
+            return "written"
+    return buf[-1][1]
 
 
 def _rowwise(cells):
@@ -227,8 +284,7 @@ def _rowwise(cells):
             if 0 < c[1] < 100 and buf:
                 nxt = cells[i + 1][2] if i + 1 < len(cells) and cells[i + 1][0] == "other" else ""
                 w = WHEN.search(nxt) if len(nxt) <= 20 else None
-                kinds = [b[1] for b in buf]
-                rows.append({"kind": "written" if "written" in kinds else "perf", "title": buf[-1][2], "ratio": c[1],
+                rows.append({"kind": _row_kind(buf), "title": buf[-1][2], "ratio": c[1],
                              "when_text": re.sub(r"\s+", "", w.group(1)) if w else ""})
             buf = []
     return _first_100(rows) if rows else []
