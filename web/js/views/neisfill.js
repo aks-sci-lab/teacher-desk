@@ -112,4 +112,4 @@ export function openNeisFill() {
     openTab({ id: 'neis-fill', title: '나이스 입력', menu: true, wide: true, refresh: true, render: renderNeis });
 }
 
-registerView({ id: 'neis-fill', icon: '✍', label: '나이스 입력', noSide: true, renderSide() {}, open: openNeisFill });
+registerView({ id: 'neis-fill', icon: '✍', label: '나이스 입력', dev: true, noSide: true, renderSide() {}, open: openNeisFill });

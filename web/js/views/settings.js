@@ -4,7 +4,7 @@
 import { api } from '../api.js';
 import { icon } from '../icons.js';
 import { el, clear, toast, guarded, download, askConfirm } from '../ui.js';
-import { registerView, openTab, findTab, on, menuList, setMenuOn, setMenusHidden, moveMenuStep, setMenuLabel, resetMenus } from '../shell.js';
+import { registerView, openTab, findTab, on, devViews, showView, menuList, setMenuOn, setMenusHidden, moveMenuStep, setMenuLabel, resetMenus } from '../shell.js';
 import { toggleLayoutMode } from '../layoutmode.js';
 import { store, loadState, saveSettings } from '../store.js';
 import { checkUpdate, startUpdate } from '../update.js';
@@ -907,6 +907,11 @@ const GROUPS = [
                 el('div.field', el('span', '설정 도우미'), el('span.hint', '처음 설정을 단계별로 다시 확인합니다. 지금 설정은 그대로 남습니다.')),
                 el('div.row', el('button.btn.small', { type: 'button', onclick: () => openSetup() }, '설정 도우미 다시 하기'))),
             advanced(
+                devOnly(item('개발 중 기능 나이스 실험',
+                    el('div.field', el('span', '개발 중 기능'), el('span.hint', '만들고 시험하는 중인 기능은 개발자 모드에서만 보입니다. 학교 PC 에서 확인이 끝나면 쓰는 화면(학급 출석부·평가 등)에 단추로 옮깁니다.')),
+                    el('div.row', devViews().length
+                        ? devViews().map(v => el('button.btn.small', { type: 'button', onclick: () => showView(v.id, true) }, `${v.label} 열기`))
+                        : el('span.small.muted', '지금은 없습니다.')))),
                 devOnly(item('화면 배치 모드', el('div.field', el('span', '화면 배치'), el('span.hint', '목록·아래 기록 칸의 크기와 위치를 바꿉니다 (개발자 모드).')),
                     el('div.row', el('button.btn.small', { type: 'button', onclick: toggleLayoutMode }, '화면 배치 모드 열기')))),
                 item('프로그램 종료 끄기 백그라운드',
