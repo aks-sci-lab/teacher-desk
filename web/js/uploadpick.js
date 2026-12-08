@@ -112,7 +112,7 @@ export function openUploadPick(anchor, input, kind) {
     const pick = async f => {
         clear(list, el('p.small.muted.fp-none', `${f.name} 가져오는 중…`));
         try {
-            const res = await api.get(`/api/uploadpick/file?path=${encodeURIComponent(f.path)}`);
+            const res = await api.get(`/api/uploadpick/file?${new URLSearchParams({ path: f.path, kind: kind || '' })}`);   // kind: 고른 것을 배우기에 적음
             const blob = await res.blob();
             const W = input.ownerDocument.defaultView || window;   // iframe 칸이면 그 창의 File 로
             const file = new W.File([blob], f.name, { lastModified: Math.round((f.mtime || 0) * 1000) || Date.now() });
