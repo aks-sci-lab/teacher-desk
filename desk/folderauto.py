@@ -35,12 +35,14 @@ class AutoIndex:
         self.hold = hold or (lambda: False)   # 파일을 옮기는 동안은 쉼
         self.stop_event = threading.Event()
         self.thread = None
+        self.tried = set()   # 켠 동안 폴더마다 한 번만 (읽다가 실패해도 1분마다 다시 돌지 않게 — 그때는 [다시 읽기])
 
     def check(self):
         """한 번 살펴보고 시작했으면 True (시험에서 바로 부름)."""
         folder = needs_index(self.db, self.config)
-        if not folder or self.job.busy() or self.hold():
+        if not folder or folder in self.tried or self.job.busy() or self.hold():
             return False
+        self.tried.add(folder)
         self.job.start_index(with_ai=False)
         self.db.log("업무 폴더를 아직 읽지 않아 저절로 읽기 시작 (AI 요약 없이)")
         return True

@@ -116,6 +116,8 @@ class AutoIndexTests(unittest.TestCase):
         self.assertEqual(folderdoc.counts(e.db)["files"], 1)
         self.assertEqual(folderdoc.counts(e.db)["summarized"], 0)   # AI 요약은 하지 않음
         self.assertFalse(auto.check())               # 이미 읽은 폴더
+        e.db.execute("DELETE FROM folder_files")      # 읽다가 실패해 비어 있어도 켠 동안 다시 돌지 않음
+        self.assertFalse(auto.check())
 
 
 class EvalPlanTitleTests(unittest.TestCase):
