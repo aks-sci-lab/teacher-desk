@@ -201,8 +201,9 @@ export function openItem(id) {
     guarded(async () => {
         const it = await api.get(`/api/items/${id}`);
         if (it.memo) {
-            const { showMemo } = await import('./messenger.js');
-            await showMemo(it);
+            // 0.6.200 목록은 그대로 두고 떠 있는 작은 쪽지 창으로 (메신저 칸을 열어 목록을 덮지 않음)
+            const { openMemoNote } = await import('./messenger.js');
+            await openMemoNote(it);
             emit('item-read', id);
             return;
         }
@@ -210,7 +211,27 @@ export function openItem(id) {
     })();
 }
 
+// 공문·직접 넣은 자료는 떠 있는 팝업으로 (수신함 화면으로 안 넘어감, 12-08 선생님 "찾기로 충분" → 수신함 화면 길 끊음)
 function openItemPage(id, first) {
+    const spec = {
+        id: `item-${id}`, itemId: id, title: '…', refresh: true,
+        render(pane, tab) {
+            pane.append(el('p.muted', '불러오는 중…'));
+            guarded(async () => {
+                const it = first || await api.get(`/api/items/${id}`);
+                first = null;
+                tab.setTitle(it.title);
+                clear(pane);
+                renderItem(pane, tab, it);
+                emit('item-read', id);
+            })();
+        },
+    };
+    return openPopup(spec);
+}
+
+// 쓰지 않음(12-08): 예전 수신함 화면의 탭으로 열기. 살릴 때 openItem 이 이 함수를 부르게 되돌리고, 수신함 화면(registerView)에 메뉴 단추(noMenu)를 다시 달 것
+function openItemTab(id, first) {
     const pinnedId = `item-${id}`;
     const pinned = findTab(pinnedId);
     const tabId = pinned?.id === pinnedId ? pinnedId : 'item-preview';
@@ -298,6 +319,7 @@ function renderItem(pane, tab, it) {
             if (!(await askConfirm('이 항목과 일정을 지울까요?', { title: '항목 지우기', ok: '지우기', danger: true }))) return;
             await api.del(`/api/items/${it.id}`);
             closeItemTabs(it.id);
+            if (tab.popup) tab.close();
             emit('data-changed');
         }) }, icon('trash'), '삭제'));
 
@@ -582,6 +604,8 @@ function openInboxHome() {
 
 // 0.6.146 선생님 "수신함 기능은 없어도 될거 같은데" → 결정 '위쪽 메뉴에서만 빼기': 쪽지는 왼쪽 💬 메신저, 새 쪽지·공문은 브리핑
 // '새로 받은 자료' 칸에 뜨므로 위쪽 메뉴 단추는 없앰(noMenu). 지난 자료 전체 목록은 그 칸의 [전체 보기 ›]로 이 화면. 수집은 그대로
+// 쓰지 않음(12-08, 선생님 "찾기로 충분"): 이 화면으로 부르는 길(브리핑 [전체 보기]·상태줄·쪽지·공문 열기)을 모두 끊어 둠. 지우지 않고 남김.
+// 살릴 때: today-inbox.js [전체 보기]·main.js 상태줄을 showView('inbox') 로, openItem 이 쪽지는 showMemo·공문은 openItemTab 을 부르게
 registerView({
     id: 'inbox', icon: '📥', label: '수신함', noMenu: true,
     renderSide,
