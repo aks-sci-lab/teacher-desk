@@ -4,6 +4,7 @@
 // 사람은 왼쪽 주소록에서 끌어 놓거나 이름으로 더하고, 파일은 [📎 파일 붙이기]나 끌어 놓기.
 import { api } from '../api.js';
 import { el, clear, toast } from '../ui.js';
+import { quickRow } from './msgquick.js';
 
 export const PERSON_TYPE = 'application/x-desk-person';
 const UPLOAD_MAX = 190 * 1024 * 1024;   // 서버가 파일 그대로 받는 한도(200MB)보다 조금 작게
@@ -233,10 +234,18 @@ export function composer({ draft, people, reply = null, onSent = () => {}, tall 
         if (e.dataTransfer.files?.length) { e.preventDefault(); upload([...e.dataTransfer.files]); }
     });
 
+    // 12-08 사용성 점검 ④: 답장이면 빠른 답 칩 — 누르면 칸에 채우고 [보내기]에 초점(Enter 한 번), 바로 보내지는 않음
+    const quick = reply?.id ? quickRow(reply.id, phrase => {
+        text.value = text.value.trim() ? `${text.value.trimEnd()}\n${phrase}` : phrase;
+        draft.body = text.value;
+        grow();
+        go.focus();
+    }) : null;
+
     box.append(
         el('div.mc-to', el('span.mc-label', '받는 사람'), el('div.mc-tobox', chips, sug)),
         reply ? el('div.mc-re.small.muted', `제목: RE: ${reply.title}`) : title,
-        text, files,
+        quick, text, files,
         el('div.mc-foot',
             el('button.btn.small', { type: 'button', title: '업무 폴더 추천 파일이나 PC 의 파일을 붙입니다 (끌어 놓아도 됩니다)', onclick: () => picker.click() }, '📎 파일 붙이기'),
             picker, status, go),
@@ -244,4 +253,16 @@ export function composer({ draft, people, reply = null, onSent = () => {}, tall 
     paint();
     setTimeout(grow, 0);
     return { node: box, focus: () => text.focus(), addPerson };
+}
+
+// 새 쪽지 알림 [↩ 확인했습니다] (msgnotify.js): 쪽지가 열리고 답장 칸에 커서가 들어오면 글을 채우고 [보내기]에 초점.
+// 보내지는 않음. 칸에 이미 쓴 글이 있으면 건드리지 않음. 칸이 늦게 뜰 수 있어 잠깐 기다려 봄(최대 약 2초).
+export function fillReply(phrase, tries = 14) {
+    const t = document.activeElement;
+    if (t instanceof HTMLTextAreaElement && t.matches('.mc-body')) {
+        if (!t.value.trim()) { t.value = phrase; t.dispatchEvent(new Event('input')); }
+        t.closest('.mc')?.querySelector('.mc-send')?.focus();
+        return;
+    }
+    if (tries > 0) setTimeout(() => fillReply(phrase, tries - 1), 150);
 }

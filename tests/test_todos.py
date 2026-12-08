@@ -104,5 +104,35 @@ class TodoApiTests(unittest.TestCase):
         self.assertEqual(self.env.db.one("SELECT COUNT(*) AS n FROM todo_notes")["n"], 0)
 
 
+    def test_undo_delete(self):
+        """12-08 사용성 점검 ②: 묻지 않고 지운 뒤 [되돌리기] — 같은 번호·메모·AI 요약 숨김까지 그대로."""
+        db = self.env.db
+        key = "todo||되돌리기시험"
+        t = self.req("POST", "/api/todos", {"text": "되돌리기 시험 김가온", "origin": "ai", "hide_key": key, "date": "2026-12-11"})[1]
+        n1 = self.req("POST", f"/api/todos/{t['id']}/notes", {"text": "첫 메모"})[1]
+        n2 = self.req("POST", f"/api/todos/{t['id']}/notes", {"text": "둘째 메모"})[1]
+        # 메모 하나만 지우고 되돌리기
+        st, r = self.req("DELETE", f"/api/todo-notes/{n1['id']}")
+        self.assertEqual(st, 200)
+        self.assertEqual(self.req("POST", "/api/todos/undo", {"undo": r["undo"]})[0], 200)
+        self.assertEqual(db.one("SELECT text FROM todo_notes WHERE id = ?", (n1["id"],))["text"], "첫 메모")
+        # 할 일 지우기 → 메모도 같이 지워지고 요약 줄은 다시 보임 → 되돌리면 모두 제자리
+        st, r = self.req("DELETE", f"/api/todos/{t['id']}")
+        self.assertEqual(st, 200)
+        self.assertIsNone(db.one("SELECT id FROM todos WHERE id = ?", (t["id"],)))
+        self.assertNotIn(key, db.get_meta("ai_hidden", []))
+        self.assertEqual(self.req("POST", "/api/todos/undo", {"undo": r["undo"]})[0], 200)
+        back = db.one("SELECT * FROM todos WHERE id = ?", (t["id"],))
+        self.assertEqual((back["text"], back["date"], back["hide_key"]), (t["text"], "2026-12-11", key))
+        self.assertIn(key, db.get_meta("ai_hidden"))
+        self.assertEqual([x["id"] for x in db.query("SELECT id FROM todo_notes WHERE todo_id = ? ORDER BY id", (t["id"],))],
+                         [n1["id"], n2["id"]])
+        # 같은 표는 한 번만, 모르는 표·잘못된 값은 거절
+        self.assertEqual(self.req("POST", "/api/todos/undo", {"undo": r["undo"]})[0], 404)
+        self.assertEqual(self.req("POST", "/api/todos/undo", {"undo": "없는표"})[0], 404)
+        self.assertEqual(self.req("POST", "/api/todos/undo", {"undo": 3})[0], 404)
+        self.req("DELETE", f"/api/todos/{t['id']}")
+
+
 if __name__ == "__main__":
     unittest.main()
