@@ -54,7 +54,7 @@ class FilerTests(unittest.TestCase):
         self.assertEqual(where["신청서 양식.hwp"], (f"{self.year}학년도/양식/신청서 양식.hwp", "낱말"))
         # F1(정할 것 ④): AI 가 고른 자리는 바로 옮기지 않고 '받은 파일' 에서 정리 기다림
         self.assertEqual(where["일정표.pdf"], (f"{self.year}학년도/받은 파일/일정표.pdf", attachfile.PENDING))
-        self.assertEqual({r["name"]: r["wait_for"] for r in recs}["일정표.pdf"], "행사·체험학습")
+        self.assertEqual({r["name"]: r["wait_for"] for r in recs}["일정표.pdf"], f"{self.year}학년도/행사·체험학습")   # F2: 실제 폴더 경로
         pend = self.env.db.one("SELECT src, dst FROM auto_tidy WHERE state = 'pending'")
         self.assertEqual((pend["src"], pend["dst"]), (f"{self.year}학년도/받은 파일/일정표.pdf",
                                                       f"{self.year}학년도/행사·체험학습/일정표.pdf"))

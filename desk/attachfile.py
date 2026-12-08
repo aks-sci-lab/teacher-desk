@@ -134,33 +134,20 @@ class Filer:
 
     # ---- 들어갈 곳 정하기
     def _target(self, files, it):
-        """files [Path] → {Path: (분류 이름, 어떻게)}. 낱말 먼저, 남은 것은 쪽지 하나에 AI 한 번."""
-        settings = self.org.ai_settings()
-        folders = fileorg.parse_rules(settings["folders"])
-        title = (it or {}).get("title") or ""
-        summary = ""
-        if it and it.get("ai_summary"):
-            from .ai import summary_line
-            summary = summary_line(it["ai_summary"])
-        out, left = {}, []
-        for p in files:
-            name = fileorg.match_folder(p.stem, folders) or fileorg.match_folder(f"{title} {summary}", folders)
-            if name:
-                out[p] = (name, "낱말")
-            else:
-                left.append(p)
-        if left and self.ask_factory and self.config["ai_enabled"]:
+        """files [Path] → ({Path: (들어갈 폴더 상대 경로, 어떻게)}, Decider). 모르는 파일은 빠짐 ('받은 파일').
+        F2 '정하는 법 하나' (12-08): 새 파일 자동 정리·정리 도우미와 같은 Decider — 선생님이 전에 둔 실제 폴더 →
+        같은 쪽지·공문 → 폴더 이름·낱말 → 남은 것은 쪽지 하나에 AI 한 번."""
+        from .tidydecide import Decider
+        dec = Decider(self.db, self.config, self.org, Path(self.config["folderdoc_folder"]), download_dir=self.download_dir)
+        ask = None
+        if self.ask_factory and self.config["ai_enabled"]:
             try:
                 ask = self.ask_factory()
-                names = [s["name"] for s in self.db.students()]
-                hint = " / ".join(x for x in (title, summary) if x)[:80]
-                cands = [{"i": i, "name": p.name, "hint": f"쪽지: {hint}" if hint else ""} for i, p in enumerate(left)]
-                got, _ = fileorg.classify_with_ai(cands, folders, ask, names, max_calls=1)
-                for i, name in got.items():
-                    out[left[i]] = (name, "AI")
-            except Exception as e:   # AI 가 꺼져 있거나 늦음: 받은 파일 폴더로
+            except Exception as e:   # AI 가 꺼져 있음: 정한 것만, 나머지는 받은 파일 폴더로
                 self.db.log(f"쿨메신저 첨부 AI 분류 건너뜀: {type(e).__name__}", "warn")
-        return out, settings["by_year"]
+        from .tidysim import file_head   # F2 유사도: 읽을 수 있으면 첨부 앞부분 글도 견줌
+        got = dec.place([p.name for p in files], item=it, ask=ask, texts=[file_head(p) for p in files])
+        return {p: got[i] for i, p in enumerate(files) if i in got}, dec
 
     def file(self, files, item=None, label="쿨메신저 첨부", on=None):
         """받은 파일들을 업무 폴더로 옮기고 [{name, path, category, how, where}] (옮기지 못한 파일은 path 그대로).
@@ -189,12 +176,12 @@ class Filer:
             files = todo
             if not files:
                 return []
-            target, by_year = self._target(files, item)   # AI 는 '옮기는 중' 표시 전에 (오래 붙잡지 않게)
+            target, dec = self._target(files, item)   # AI 는 '옮기는 중' 표시 전에 (오래 붙잡지 않게)
             if not self._hold():
                 self.db.log(f"{label}: 다른 정리가 파일을 옮기는 중이라 다음에 분류함")
                 return []
             try:
-                return self._file(root, files, stats, failed, target, by_year, item, label)
+                return self._file(root, files, stats, failed, target, dec, item, label)
             finally:
                 with self.org.lock:
                     self.org.running = False
@@ -218,23 +205,24 @@ class Filer:
                 return False
             time.sleep(0.5)
 
-    def _file(self, root, files, stats, failed, target, by_year, item, label):
-        year = fileorg.school_year(time.time())
+    def _file(self, root, files, stats, failed, target, dec, item, label):
+        from .tidydecide import needs_ask
         real = root.resolve()
+        inbox = dec.target(INBOX_DIR, time.time())
         out, follow = [], []
         for p in files:
             if cloudsync.paused():   # AI 에 묻는 사이 다른 PC 가 쓰기 시작함: 남은 파일은 다음에
                 break
-            cat, how = target.get(p, ("", "받은 파일"))
+            sub, how = target.get(p, (inbox, "받은 파일"))
             inside = _rel_in(real, p)
             wait_for = None
-            if how == "AI":   # F1 정할 것 ④: AI 가 정한 자리는 선생님이 승인해야
-                wait_for, cat = cat, ""
+            if needs_ask(how):   # F1 정할 것 ④: AI·유사도만으로 정한 자리는 선생님이 승인해야
+                wait_for, sub = sub, inbox
                 if inside is not None:   # 이미 업무 폴더 안(쿨메신저 받은 파일 폴더·에듀파인 받은 공문): 제자리에서 기다림
-                    out.append(self._wait_here(root, real, p, inside, stats[p], wait_for, by_year, year, item))
+                    out.append(self._wait_here(root, real, p, stats[p], wait_for, item, how))
                     continue
-            sub = cat or INBOX_DIR
-            dst_dir = root / (f"{year}학년도/{sub}" if by_year else sub)
+            cat = "" if sub == inbox else (dec.category_of(sub) or sub)   # 기록·알림에 보일 분류 (선생님 폴더면 그 경로)
+            dst_dir = root / sub
             dst = None
             try:
                 dst_dir.mkdir(parents=True, exist_ok=True)
@@ -264,8 +252,8 @@ class Filer:
                     new = _rel_in(real, dst)
                     if new:
                         follow.append((inside, new))
-            if wait_for:   # 밖에서 받은 파일: '받은 파일' 에 두고 AI 가 고른 자리는 승인 대기
-                self._add_pending(real, dst, wait_for, by_year, year)
+            if wait_for:   # 밖에서 받은 파일: '받은 파일' 에 두고 AI·유사도로 고른 자리는 승인 대기
+                self._add_pending(real, dst, wait_for, how)
                 how = PENDING
             rec = {"item_id": (item or {}).get("id"), "name": dst.name, "src": str(p), "path": str(dst),
                    "src_size": stats[p].st_size, "src_mtime": stats[p].st_mtime,
@@ -282,7 +270,7 @@ class Filer:
         self.db.execute("INSERT INTO attach_files(item_id, name, src, src_size, src_mtime, path, category, how, at) "
                         "VALUES(:item_id, :name, :src, :src_size, :src_mtime, :path, :category, :how, :at)", rec)
 
-    def _add_pending(self, real, path, cat, by_year, year):
+    def _add_pending(self, real, path, tgt, how="AI"):
         """정리 도우미의 'AI 가 고른 자리' 승인 목록(auto_tidy pending)에 넣음. [옮기기]를 누르면 그때 옮김."""
         from . import tidy
         src = _rel_in(real, path)
@@ -292,20 +280,19 @@ class Filer:
         if self.db.one("SELECT 1 FROM auto_tidy WHERE root = ? AND src = ? AND state = 'pending'", (str(real), src)):
             return None
         st = Path(path).stat()
-        tgt = f"{year}학년도/{cat}" if by_year else cat
         dst = tidy._free(real, f"{tgt}/{Path(path).name}", set())
         self.db.execute("INSERT INTO auto_tidy(root, src, dst, size, mtime, how, state, at) VALUES(?,?,?,?,?,?,?,?)",
-                        (str(real), src, dst, st.st_size, st.st_mtime, "AI", "pending",
+                        (str(real), src, dst, st.st_size, st.st_mtime, how, "pending",
                          datetime.now().strftime("%Y-%m-%d %H:%M")))
         return dst
 
-    def _wait_here(self, root, real, p, inside, st, cat, by_year, year, item):
-        self._add_pending(real, p, cat, by_year, year)
+    def _wait_here(self, root, real, p, st, tgt, item, how="AI"):
+        self._add_pending(real, p, tgt, how)
         rec = {"item_id": (item or {}).get("id"), "name": p.name, "src": str(p), "path": str(p),
                "src_size": st.st_size, "src_mtime": st.st_mtime, "category": "", "how": PENDING,
                "at": datetime.now().strftime("%Y-%m-%d %H:%M")}
         self._insert(rec)
-        return {**rec, "where": where_text(rec, root), "wait_for": cat}
+        return {**rec, "where": where_text(rec, root), "wait_for": tgt}
 
     # ---- 선생님이 쿨메신저에서 직접 저장한 파일 (1분마다)
     def find_item(self, name):
