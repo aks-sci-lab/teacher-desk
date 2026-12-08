@@ -1,7 +1,7 @@
 // 받은 자료를 읽기 좋게 (선생님 12-08 "AI 요약도 그냥 텍스트만 나열", "첨부파일 미리 읽는 경우에도 서식을 만들어서 잘 읽히도록").
 // - readableText(text): 뽑은 글자를 줄 모양대로 — 번호 제목(1. / 가. / □), 글머리(- ○ ·), 이름표 줄(참석자·안건),
 //   한 글자씩 세로로 쪼개진 줄(회/의/내/용 → 회의내용), 탭으로 나뉜 줄은 표.
-// - readableBlocks(blocks): 서버가 원본(.hwp·.hwpx·.odt)에서 읽은 문단·표(desk/docshape.py)를 그대로 표로.
+// - itemReader: 원본 파일이 있으면 글 대신 파일 칩(누르면 원본 모양), 없으면 글을 다듬어서.
 // - aiSummary(text): AI 요약('칸 이름: 내용' 줄) → 핵심 한 줄(크게) → 할 일·마감 칸(이름표 + 내용) → 세부 글머리.
 // 모두 innerHTML 없이 요소를 하나씩 만들고, 날짜는 markDates 로 강조. 글자 크기는 본문 그대로(작게 줄이지 않음).
 import { el, markDates } from './ui.js';
@@ -41,38 +41,6 @@ export function readableText(text, { compact = false } = {}) {
     return box;
 }
 
-// 서버 blocks → 요소 (표는 합친 칸까지)
-export function readableBlocks(blocks) {
-    const box = el('div.rd');
-    let para = [];
-    const flush = () => {
-        if (!para.length) return;
-        box.append(...readableText(para.join('\n')).childNodes);
-        para = [];
-    };
-    for (const b of blocks || []) {
-        if (b.t === 'p') { para.push(b.x); continue; }
-        flush();
-        box.append(blockTable(b.rows));
-    }
-    flush();
-    return box;
-}
-
-function blockTable(rows) {
-    // 두 칸짜리 표에 왼쪽 칸이 짧은 이름(참석자·안건·회의내용)이면 이름표 칸으로 (흐린 바탕·굵게)
-    const two = rows.every(r => r.length <= 2) && rows.filter(r => r.length === 2).length >= Math.max(1, rows.length / 2);
-    const kv = two && rows.every(r => r.length < 2 || r[0].x.replace(/\s/g, '').length <= 10);
-    return el(kv ? 'table.rd-tbl.rd-kv' : 'table.rd-tbl',
-        rows.map(r => el('tr', r.map((c, i) => {
-            const short = !c.x.includes('\n');
-            const cell = el(kv && i === 0 && r.length === 2 ? 'th' : 'td',
-                { colSpan: c.c > 1 ? c.c : undefined, rowSpan: c.r > 1 ? c.r : undefined },
-                short ? markDates(c.x) : readableText(c.x, { compact: true }));
-            return cell;
-        }))));
-}
-
 export function aiSummary(text) {
     const s = parseSummary(text);
     // 칸 모양이 아니면(자유 글) 마크다운으로
@@ -91,25 +59,41 @@ export function aiSummary(text) {
         s.tail && el('p.ais-tail', s.tail));
 }
 
-// ---- 받은 자료 본문 칸: 원본이 한글·ODT 면 서버에서 표 모양을 받아 바꿔 끼움, 아니면 글자를 다듬어서.
-// 길면 접어 두고 [전체 보기] (한 화면에 다른 칸도 보이게)
-export function itemReader(it, text) {
+// ---- 받은 자료 본문 칸 (선생님 12-08 "첨부파일 누르면 미리보기가 되는데 읽을 필요가 있을까"):
+// 원본 파일이 있는 자료(공문 본문·첨부)는 뽑은 글을 펼치지 않고 파일 칩 하나 → 누르면 원본 모양으로 엶.
+// 뽑은 글은 찾기·AI 참고용으로 뒤에서만 씀(오른쪽 [추출한 글자]로는 볼 수 있음). 파일 없는 글(붙여 넣은 글)만 글로 보여 줌.
+const HWP = ['.hwp', '.hwpx'];
+// 원본 모양으로 열 수 있는 파일만 칩으로 (ODT·글 파일은 원본 보기가 없어 지금처럼 글로)
+const showsFile = it => !!it.file && (HWP.includes(it.file.ext) || it.file.pdf || it.file.preview);
+
+// 원본 열기: 한글은 앱 안 한글 창(가운데 떠 있는 창), 그 밖(PDF·엑셀 등)은 fallback(원문 창의 원본 모양)
+// beforeWin: 한글 창을 띄우기 직전(자료 팝업은 화면을 덮으므로 닫음 — 창 뒤에 가려지지 않게)
+export async function openItemFile(it, fallback, beforeWin = null) {
+    const ext = (it.file && it.file.ext) || '';
+    if (!HWP.includes(ext)) return fallback(it);
+    const res = await api.get(`/api/items/${it.id}/raw`);
+    const bytes = new Uint8Array(await res.arrayBuffer());
+    const { openHwpEditor } = await import('./views/hwpedit.js');
+    beforeWin?.();
+    return openHwpEditor({ name: it.file.name, bytes, float: true });
+}
+
+export function itemReader(it, text, { openOriginal, beforeWin } = {}) {
+    if (showsFile(it)) {
+        return el('div.item-body.rd-wrap.rd-file',
+            el('button.btn.rd-filechip', { type: 'button', title: '누르면 원본 모양으로 엽니다',
+                onclick: () => openItemFile(it, openOriginal, beforeWin).catch(e => openOriginal(it, { error: e.message })) },
+            el('span.rd-fileicon', HWP.includes(it.file.ext) ? '📝' : '📄'),
+            el('span.rd-filename', it.file.name),
+            el('span.rd-fileopen', '원본 보기 ›')));
+    }
     const body = el('div.rd-body');
     const fold = el('div.rd-fold', body);
     const more = el('button.btn.small.link.rd-more', { hidden: true, onclick: () => {
         const open = fold.classList.toggle('open');
         more.textContent = open ? '접기' : '… 전체 보기';
     } }, '… 전체 보기');
-    const show = node => {
-        body.replaceChildren(node);
-        requestAnimationFrame(() => { more.hidden = fold.classList.contains('open') || fold.scrollHeight <= fold.clientHeight + 4; });
-    };
-    show(readableText(text));
-    const ext = (it.file && it.file.ext) || '';
-    if (['.hwp', '.hwpx', '.odt'].includes(ext)) {
-        api.get(`/api/items/${it.id}/shape`).then(r => {
-            if (r && Array.isArray(r.blocks) && r.blocks.length && fold.isConnected) show(readableBlocks(r.blocks));
-        }).catch(() => {});
-    }
+    body.replaceChildren(readableText(text));
+    requestAnimationFrame(() => { more.hidden = fold.scrollHeight <= fold.clientHeight + 4; });
     return el('div.item-body.rd-wrap', fold, more);
 }

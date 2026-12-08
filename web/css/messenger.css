@@ -188,6 +188,31 @@ body:has(#mdock.slid) #mnotify { left: calc(var(--mdock-w) + 12px); }
 .mn-acts { display: flex; gap: 6px; justify-content: flex-end; margin-top: 6px; }
 .mn-more { border: 1px dashed var(--accent); background: var(--surface); color: var(--accent); border-radius: var(--r-sm); padding: 6px 10px;
     font: inherit; font-size: var(--t-sm); cursor: pointer; text-align: left; }
+/* 새 쪽지 알림 한 장으로 묶기 (12-08 사용성 점검 ③): 맨 위 = 가장 최근 쪽지, 아래 = 다른 사람 한 줄씩 */
+#mnotify:has(.mn-stack) { width: min(400px, calc(100vw - 60px)); }
+.mn-stack { cursor: default; padding: var(--sp-2) var(--sp-2) var(--sp-2) var(--sp-3); }
+.mn-stack .mn-top { font-size: var(--t-sm); color: var(--muted); }
+.mn-stack .mn-top b { color: var(--ink); }
+.mn-stack .mn-x { margin-left: auto; }
+.mn-lead { margin-top: var(--sp-1); padding: var(--sp-2); border-radius: var(--r-sm); background: var(--surface-2); cursor: pointer; }
+.mn-lead:hover { background: var(--accent-soft); }
+.mn-row0 { display: flex; align-items: baseline; gap: var(--sp-1); }
+.mn-row0 .mn-who { font-weight: 700; font-size: var(--t-md); }
+.mn-n { color: var(--accent); font-size: var(--t-sm); font-weight: 600; white-space: nowrap; }
+.mn-stack .mn-acts { flex-wrap: wrap; }
+.mn-quick { font-weight: 600; }
+.mn-row { display: flex; align-items: baseline; gap: var(--sp-2); padding: var(--sp-1) var(--sp-2); border-radius: var(--r-sm); cursor: pointer; min-width: 0; }
+.mn-row:hover { background: var(--accent-soft); }
+.mn-row .mn-who { font-weight: 600; white-space: nowrap; }
+.mn-rt { flex: 1; min-width: 0; color: var(--muted); font-size: var(--t-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mn-more-n { color: var(--muted); font-size: var(--t-sm); padding: 0 var(--sp-2); }
+.mn-foot { display: flex; gap: var(--sp-2); justify-content: flex-end; margin-top: var(--sp-1); padding-top: var(--sp-1); border-top: 1px solid var(--line); }
+
+/* 답장 칸 위 빠른 답 칩 (12-08 사용성 점검 ④): 누르면 칸에 채우기만, 보내기는 Enter·[보내기] */
+.mc-quick { display: flex; flex-wrap: wrap; gap: var(--sp-1); }
+.mc-qchip { border: 1px solid var(--line-strong, var(--line)); background: var(--surface); color: var(--ink); border-radius: var(--r-pill);
+    padding: 3px var(--sp-3); font: inherit; font-size: var(--t-sm); cursor: pointer; }
+.mc-qchip:hover { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
 
 /* 📁 첨부 옆 [… 에 저장] · [▾] (0.6.181, 안 B) */
 .msgr .md-chipwrap { display: inline-flex; align-items: center; flex-wrap: wrap; gap: var(--sp-1); max-width: 100%; }

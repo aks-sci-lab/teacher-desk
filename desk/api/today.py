@@ -3,6 +3,8 @@
 desk/server.py 맨 아래에서 불러 길(@api)을 등록합니다.
 """
 
+import secrets
+
 from ..server import *  # noqa: F401,F403  공통 도우미(need·check_date·api 등)와 기능 모듈
 
 # ---- 대시보드(오늘)·주간 계획 ----
@@ -113,10 +115,11 @@ def todo_delete(app, q, body, tid):
     """지우면 AI 요약에서 옮겨 온 줄은 원래 칸으로 되돌아감."""
     t = app.db.one("SELECT * FROM todos WHERE id = ?", (tid,))
     need(t, "없는 할 일입니다", 404)
+    notes = app.db.query("SELECT * FROM todo_notes WHERE todo_id = ? ORDER BY id", (tid,))
     app.db.execute("DELETE FROM todos WHERE id = ?", (tid,))
     if t["hide_key"]:
         ai.set_hidden(app.db, t["hide_key"], False)
-    return {"ok": True}
+    return {"ok": True, "undo": _stash("todo", t, notes)}
 
 
 # ---- 할 일 메모 (로컬에만, 시각·고침·지우기) ----
@@ -138,6 +141,45 @@ def todo_note_edit(app, q, body, nid):
 
 @api("DELETE", r"/api/todo-notes/(\d+)")
 def todo_note_delete(app, q, body, nid):
-    need(app.db.one("SELECT id FROM todo_notes WHERE id = ?", (nid,)), "없는 메모입니다", 404)
+    n = app.db.one("SELECT * FROM todo_notes WHERE id = ?", (nid,))
+    need(n, "없는 메모입니다", 404)
     app.db.execute("DELETE FROM todo_notes WHERE id = ?", (nid,))
+    return {"ok": True, "undo": _stash("note", None, [n])}
+
+
+# ---- 지운 할 일·메모 되돌리기 (12-08 갤럭시·아이폰식 사용성 점검 ②, 선생님 '묶음 1 작게 바로') ----
+# 폰처럼 '지울까요?' 를 묻지 않고 바로 지운 뒤 알림의 [되돌리기] 로 살림. 지운 줄은 이 앱 메모리에만 잠깐(최근 30개) 두고
+# 앱을 끄면 사라짐(DB 에 휴지통 표를 따로 만들지 않음). 화면은 받은 표(undo)만 돌려주므로 아무 칸이나 써 넣을 수 없음.
+_UNDO = {}
+UNDO_KEEP = 30
+
+
+def _stash(kind, todo, notes):
+    token = secrets.token_urlsafe(12)
+    _UNDO[token] = (kind, todo, notes)
+    while len(_UNDO) > UNDO_KEEP:
+        _UNDO.pop(next(iter(_UNDO)))
+    return token
+
+
+def _insert(db, table, row):
+    cols = list(row)
+    db.execute(f"INSERT INTO {table}({', '.join(cols)}) VALUES({', '.join('?' * len(cols))})", [row[c] for c in cols])
+
+
+@api("POST", "/api/todos/undo")
+def todo_undo(app, q, body):
+    """방금 지운 할 일(메모까지)·메모를 같은 번호로 되살림. AI 요약에서 옮겨 온 할 일이면 요약 줄을 다시 숨김."""
+    token = body.get("undo")
+    need(isinstance(token, str) and token in _UNDO, "되돌릴 수 있는 시간이 지났습니다", 404)
+    kind, todo, notes = _UNDO.pop(token)
+    with app.db.lock:
+        if kind == "todo" and not app.db.one("SELECT id FROM todos WHERE id = ?", (todo["id"],)):
+            _insert(app.db, "todos", todo)
+            if todo["hide_key"]:
+                ai.set_hidden(app.db, todo["hide_key"], True)
+        for n in notes:
+            if (app.db.one("SELECT id FROM todos WHERE id = ?", (n["todo_id"],))
+                    and not app.db.one("SELECT id FROM todo_notes WHERE id = ?", (n["id"],))):
+                _insert(app.db, "todo_notes", n)
     return {"ok": True}
