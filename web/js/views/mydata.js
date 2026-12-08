@@ -4,8 +4,9 @@
 import { api } from '../api.js';
 import { el, clear, toast, guarded, download, askConfirm, modal, emptyState, errorState, loadingState } from '../ui.js';
 import { item } from './setfields.js';
+import { openCurriculumRestore } from './curriculum.js';
 
-export const mydataLine = () => '무엇이 어디에 · 자동 백업 · 지난 학년도 정리';
+export const mydataLine = () => '무엇이 어디에 · 자동 백업(교육과정 포함) · 지난 학년도 정리';
 
 const mb = n => (n >= 1024 * 1024 * 1024 ? `${(n / 1024 / 1024 / 1024).toFixed(1)}GB` : n >= 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(1)}MB` : `${Math.max(1, Math.round(n / 1024))}KB`);
 const shortAt = at => `${Number(at.slice(5, 7))}/${Number(at.slice(8, 10))} ${at.slice(11, 16)}`;
@@ -100,6 +101,35 @@ function backupBox() {
         auto);
 }
 
+// 교육과정 PC 자동 백업(교육과정 C1): 교육과정 창이 저장할 때 이 PC 로 보낸 작업 자료(최근 7일, desk/curbackup.py).
+// 되살리기는 교육과정 칸을 새로 열어 그 앱의 확인 창에서 함(브라우저 저장소는 교육과정 앱만 바꿀 수 있음).
+function curriculumPopup(rows, folder) {
+    const m = modal({ title: '교육과정 PC 백업', body: el('div.modal-pad',
+        el('p.hint', '교육과정 창이 저장할 때 이 PC 에 남겨요(하루 한 개, 최근 7일). 원본 엑셀도 함께 남아요.'),
+        el('div.md-list', rows.map(b => el('div.md-row',
+            el('span', el('b', shortAt(b.at)), ` · 학생 ${b.students}명 · ${mb(b.bytes)}`),
+            el('button.btn.small', { type: 'button', onclick: () => { m.close(); openCurriculumRestore(b.name); } }, '이걸로 되살리기')))),
+        el('p.small.muted', '📁 ', el('code', folder))),
+    foot: [el('button.btn', { type: 'button', onclick: () => m.close() }, '닫기')] });
+}
+
+function curriculumBox() {
+    const line = el('p.small.muted', '교육과정 백업을 찾는 중…');
+    const btn = el('button.btn.small', { type: 'button', disabled: true }, 'PC 백업 보기');
+    api.get('/api/curriculum/backups').then(r => {
+        const rows = r.backups || [];
+        line.textContent = rows.length
+            ? `마지막 ${shortAt(rows[0].at)} · 학생 ${rows[0].students}명 · ${rows.length}개 보관`
+            : '아직 없어요. 교육과정 화면을 열어 작업하면 저절로 남아요.';
+        btn.disabled = !rows.length;
+        btn.onclick = () => curriculumPopup(rows, r.folder);
+    }).catch(() => { line.textContent = '교육과정 백업 목록을 읽지 못했어요.'; });
+    return item('교육과정 편제표 수강신청 백업 되살리기 복원 브라우저 비었 사라짐',
+        el('div.field', el('span', '교육과정 백업'),
+            el('span.hint', '교육과정 자료는 브라우저에 있어서, 지워져도 되살릴 수 있게 이 PC 에 날마다 남겨요.')),
+        el('div.row', btn), line);
+}
+
 async function cleanYear(y) {
     if (!await askConfirm({
         title: `${y.year}학년도 학생 자료를 지울까요?`,
@@ -153,7 +183,7 @@ function logBox() {
 
 export function mydataBoxes() {
     painters.length = 0;
-    const boxes = [overviewBox(), backupBox(), yearsBox(), secretsBox(), logBox()];
+    const boxes = [overviewBox(), backupBox(), curriculumBox(), yearsBox(), secretsBox(), logBox()];
     refresh();
     return boxes;
 }
