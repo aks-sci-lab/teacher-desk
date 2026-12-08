@@ -6,7 +6,7 @@ import { el, clear, guarded, toast, whenLabel } from '../ui.js';
 import { fileIcon } from '../fileicon.js';
 
 const SHOW = 6;
-const KIND = { org: '정리 도우미', auto: '자동 정리', attach: '쪽지 첨부' };
+const KIND = { org: '폴더 정리', auto: '자동 정리', attach: '쪽지 첨부' };
 
 const place = p => (p.includes('/') ? p.slice(0, p.lastIndexOf('/')) : '업무 폴더 맨 위').replace(/\//g, ' › ');
 
@@ -39,7 +39,8 @@ export function historyPanel({ onChange } = {}) {
     });
 
     const row = e => {
-        const label = e.kind === 'group' ? e.how : `${KIND[e.kind] || ''} · ${e.how}`;
+        // F3: 선생님이 직접 옮긴 것(🧹 정리 팝업 끌어 놓기·칩)은 '자동 정리 · 직접 옮김' 이 아니라 '직접 옮김' 하나로
+        const label = e.kind === 'group' || e.how === '직접 옮김' ? e.how : `${KIND[e.kind] || ''} · ${e.how}`;
         const act = e.undone ? el('span.td-old', '되돌림')
             : e.can_undo ? el('button.btn.small', { onclick: undo(e) }, e.undoable < e.count ? `↩ ${e.undoable}개 되돌리기` : '↩ 되돌리기')
             : el('span.td-old', '되돌릴 수 없음');
@@ -57,7 +58,7 @@ export function historyPanel({ onChange } = {}) {
         const list = all ? items : items.slice(0, SHOW);
         clear(box,
             el('div.td-hhead', el('h4', '↩ 되돌리기 기록'),
-                el('span.muted', '정리 도우미·자동 정리·삭제·쪽지 첨부 분류를 한곳에 (최근 30일, 많이 옮긴 정리는 1년)')),
+                el('span.muted', '폴더 정리·자동 정리·직접 옮김·삭제·쪽지 첨부 분류를 한곳에 (최근 30일, 많이 옮긴 정리는 1년)')),
             list.map(row),
             items.length > SHOW && el('button.btn.small.td-hmore', { onclick: () => { all = !all; draw(); } },
                 all ? '접기' : `기록 ${items.length}개 모두 보기`));

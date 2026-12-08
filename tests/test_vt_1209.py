@@ -279,3 +279,12 @@ class AIChatContextTests(unittest.TestCase):
             def one(self, sql, args):
                 return {"path": args[0], "summary": "", "text": "지필평가(중간)\n\n30%\n\n10월\n" + "기타 안내 문장입니다 " * 60}
         self.assertIn("30%", folderdoc.compact_materials(GapDB(), ["b.hwp"], "지필평가 비율", budget=500, cap=500, cells=True))
+
+    def test_summary_request_is_not_an_add_card(self):
+        """진짜 PC 점검: '이번 주 마감 … 정리해 줘' 가 [달력에 일정 넣기] 카드로 뜨던 것 → AI 가 답하게."""
+        from desk import chatact
+        self.assertIsNone(chatact.plan(None, {}, "이번 주에 내가 마감 지켜야 할 것 급한 순서대로 정리해 줘"))
+        self.assertIsNone(chatact.plan(None, {}, "이번 주 할 일 정리해 줘"))
+        self.assertIsNone(chatact.plan(None, {}, "일정 보여 줘"))
+        self.assertEqual(chatact.plan(None, {}, "12/20 과학 보고서 마감 넣어 줘")["kind"], "event")
+        self.assertEqual(chatact.plan(None, {}, "할 일에 보고서 정리 추가")["kind"], "todo")

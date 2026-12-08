@@ -5,9 +5,12 @@
 import { api } from './api.js';
 import { toast, guarded } from './ui.js';
 import { emit } from './shell.js';
+import { TIDY_TYPE, moveTidy } from './tidydrag.js';
 
 export const ATTACH_TYPE = 'application/x-teacher-desk-memo-attach';
-const carrying = e => [...(e.dataTransfer?.types || [])].includes(ATTACH_TYPE);
+const has = (e, t) => [...(e.dataTransfer?.types || [])].includes(t);
+// 쪽지 첨부 또는 (F3) '🧹 정리' 팝업의 정리 기다리는 파일 줄
+const carrying = e => has(e, ATTACH_TYPE) || has(e, TIDY_TYPE);
 
 // 첨부 칩을 끌 수 있게: info = { item: 쪽지 번호, name: 첨부 이름, received: 이미 받아 둔 첨부인지 }
 export function dragAttach(node, info) {
@@ -26,12 +29,13 @@ export function dragAttach(node, info) {
     return node;
 }
 
-// 폴더 자리(폴더 나무 한 줄·파일 목록): dir = 업무 폴더 안 상대 경로 ('' = 업무 폴더 맨 위), 함수면 놓을 때 물어봄
+// 폴더 자리(폴더 나무 한 줄·파일 목록): dir = 업무 폴더 안 상대 경로 ('' = 업무 폴더 맨 위), 함수면 놓을 때 물어봄.
+// 쪽지 첨부(저장)와 '🧹 정리' 팝업 줄(옮기기) 둘 다 받음
 export function folderDropZone(node, dir, onSaved) {
     node.addEventListener('dragover', e => {
         if (!carrying(e)) return;
         e.preventDefault();
-        e.dataTransfer.dropEffect = 'copy';
+        e.dataTransfer.dropEffect = has(e, TIDY_TYPE) ? 'move' : 'copy';
         node.classList.add('attach-over');
     });
     node.addEventListener('dragleave', e => { if (!node.contains(e.relatedTarget)) node.classList.remove('attach-over'); });
@@ -41,9 +45,16 @@ export function folderDropZone(node, dir, onSaved) {
         e.stopPropagation();
         node.classList.remove('attach-over');
         document.body.classList.remove('attach-dragging');
+        document.body.classList.remove('tidy-dragging');
+        const where = typeof dir === 'function' ? dir() : dir;
         let info = null;
+        if (has(e, TIDY_TYPE)) {
+            try { info = JSON.parse(e.dataTransfer.getData(TIDY_TYPE)); } catch { return; }
+            moveTidy(info, typeof where === 'string' ? where : where?.dir || '').then(r => { if (r) onSaved?.(r); });
+            return;
+        }
         try { info = JSON.parse(e.dataTransfer.getData(ATTACH_TYPE)); } catch { return; }
-        saveAttach(info, typeof dir === 'function' ? dir() : dir).then(r => { if (r) onSaved?.(r); });
+        saveAttach(info, where).then(r => { if (r) onSaved?.(r); });
     });
     return node;
 }

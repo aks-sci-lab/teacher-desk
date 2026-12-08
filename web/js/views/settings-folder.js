@@ -11,7 +11,7 @@ import { workFolderLine } from './workfolder.js';
 
 let current = null;   // 지금 그려진 칸 (설정이 바뀌면 흐리게·숨기기만 다시)
 
-const openTidy = async () => (await import('./files.js')).openFiles({ tidy: true });
+const openTidy = async () => (await import('./tidypop.js')).openTidyPop();   // F3 업무 폴더 창 옆 '🧹 정리' 팝업
 
 function folderBuild() {
     const pathBox = el('div.set-fold-path');
@@ -23,15 +23,15 @@ function folderBuild() {
             + '끄면 이것들이 모두 숨고 멈춥니다. 고른 폴더와 읽어 둔 내용은 지우지 않아서 다시 켜면 그대로 씁니다.'),
         item('업무 폴더 고르기 바꾸기 경로 찾아보기', pathBox));
     const tidyNote = el('p.small.muted.set-fold-note');
-    const tidyBtn = el('button.btn.small', { type: 'button', onclick: openTidy }, '🧹 정리 도우미 열기');
+    const tidyBtn = el('button.btn.small', { type: 'button', onclick: openTidy }, '🧹 정리 열기');
     const tidyBox = el('div.set-fold-card',
         checkField('tidy_use', '② 자료 정리 (들어온 파일을 학년도 › 분류 폴더로)',
             '쿨메신저로 받은 첨부, 에듀파인에서 PC 저장한 공문 파일, 업무 폴더 맨 위에 새로 생긴 파일을 1분 안에 학년도 › 분류 폴더로 옮깁니다. '
-            + '낱말·같은 쪽지로 정한 곳은 바로 옮기고, AI 가 고른 곳은 \'정리 기다림\'으로 두어 🧹 정리 도우미에서 [옮기기]를 눌러야 옮깁니다. '
-            + '켜기 전에 있던 파일과 \'오래된 문서\' 폴더는 건드리지 않습니다. 끄면 옮기기·금요일 미리보기·정리 단추가 멈추고, 공문을 수신함에 읽어 오는 일은 그대로 합니다.'),
-        checkField('fileorg_weekly', '매주 금요일 방과 후 정리 미리보기를 텔레그램으로',
-            '금요일 16:40 뒤 한 번, 흩어진 파일을 AI 가 나눠 본 미리보기만 보냅니다. [옮기기]를 눌러야 옮기며 월요일까지 누를 수 있습니다.'),
-        item('정리 도우미 중복 여러 판 격리 되돌리기', el('div.row', tidyBtn)), tidyNote);
+            + '낱말·같은 쪽지로 정한 곳은 바로 옮기고, AI 가 고른 곳은 \'정리 기다리는 파일\'로 두어 업무 폴더 창의 [🧹 정리]에서 [옮기기]를 눌러야 옮깁니다. '
+            + '켜기 전에 있던 파일과 \'오래된 문서\' 폴더는 건드리지 않습니다. 끄면 옮기기·금요일 알림·정리 단추가 멈추고, 공문을 수신함에 읽어 오는 일은 그대로 합니다.'),
+        checkField('fileorg_weekly', '매주 금요일 방과 후 \'정리 기다리는 파일\' 알림을 텔레그램으로',
+            '금요일 16:40 뒤 한 번, 정리를 기다리는 파일이 있으면 몇 개인지만 보냅니다. 옮기기는 업무 폴더 창 [🧹 정리]에서 합니다.'),
+        item('정리 기다리는 파일 겹친 파일 되돌리기 격리', el('div.row', tidyBtn)), tidyNote);
     const sync = () => {
         const use = folderUse();
         pathBox.closest('.set-item').hidden = !use;

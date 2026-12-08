@@ -16,7 +16,7 @@
   폴더 목록의 낱말에 맞는 파일은 AI 없이 먼저 나누고, 남은 파일만 50개씩 묶어 한 번에 묻습니다.
 - **선생님이 정한 폴더 목록 안에서만** 고릅니다 (AI 가 지어낸 이름·'모름'이면 그대로 둠). 학년도(3월 시작) 폴더 아래로.
 - 이름은 바꾸지 않습니다 (같은 이름이면 '(2)' 만).
-- 매주 금요일 방과 후 미리보기만 만들어 텔레그램으로 보내고, [옮기기]를 눌러야 옮깁니다 (WeeklyTidy).
+- 매주 금요일 방과 후 '🧹 정리 기다리는 파일 N개' 알림만 텔레그램으로 (WeeklyTidy, F3 — 옮기기는 업무 폴더 창 정리 팝업에서).
 - 안전장치: 동기화 중(최근 2분 안에 바뀐 파일)이면 미룸, AI 최대 20번·한 번에 300개, 최근 7일 안에 고친 파일은
   그대로, 학생 이름은 가려서 보냄, AI 는 앱 전체에서 한 번에 하나(cliai).
 """
@@ -758,11 +758,13 @@ WEEKLY_RETRY = 30 * 60            # 동기화 중·다른 작업 중이면 30분
 
 
 class WeeklyTidy:
-    """금요일 방과 후 한 번: AI 분류 미리보기만 만들어 텔레그램으로 (옮기기는 선생님이 [옮기기]를 눌러야).
-    설정 fileorg_weekly·자료 정리(F4 tidy_use)를 끄거나, 업무 폴더·텔레그램 연결·AI 가 없으면 조용히 건너뜀."""
+    """금요일 방과 후 한 번: '🧹 정리 기다리는 파일 N개' 알림을 텔레그램으로 (F3, 정할 것 ③ — 예전 AI 분류 미리보기 대신).
+    숫자는 정리 팝업의 [🧹 정리 N] 과 같은 셈(desk/tidywait.py count, AI·업무 폴더 전체 훑기 없음). 기다리는 파일이 없으면 안 보냄.
+    설정 fileorg_weekly·자료 정리(F4 tidy_use)를 끄거나, 업무 폴더·텔레그램 연결이 없으면 조용히 건너뜀."""
 
-    def __init__(self, db, config, org, bot, interval=60):
+    def __init__(self, db, config, org, bot, interval=60, auto=None):
         self.db, self.config, self.org, self.bot, self.interval = db, config, org, bot, interval
+        self.auto = auto                      # 새 파일 자동 정리 (업무 폴더 안 쿨메신저 받은 파일 폴더 자리를 앎)
         self.stop_event = threading.Event()
         self.next_try = 0
         self.thread = None
@@ -775,35 +777,21 @@ class WeeklyTidy:
         return self.db.get_meta(WEEKLY_META) != now.date().isoformat()
 
     def tick(self, now=None):
-        """돌렸으면 'started', 미뤘으면 이유, 할 때가 아니면 None."""
+        """보냈으면 'sent', 기다리는 파일이 없으면 'none', 할 때가 아니면 None."""
         now = now or datetime.now()
         if not self.due(now) or time.time() < self.next_try:
             return None
         if not (self.bot and self.bot.token and self.bot.chat_id):
             return None                       # 텔레그램을 연결하면 그때 (방과 후 시간 안에서)
-        if not self.config["folderdoc_folder"] or not self.config["ai_enabled"]:
-            self.db.set_meta(WEEKLY_META, now.date().isoformat())
+        self.db.set_meta(WEEKLY_META, now.date().isoformat())
+        if not self.config["folderdoc_folder"]:
             return "설정 없음"
-        self.db.set_meta(WEEKLY_META, now.date().isoformat())   # 시작 전에 (빨리 끝난 done() 의 재시도 표시를 덮지 않게)
-        try:
-            self.org.start_ai_preview(on_done=self.done, auto=True)
-        except OrgError as e:                 # 다른 정리·색인이 도는 중: 30분 뒤 다시
-            self.db.set_meta(WEEKLY_META, None)
-            self.next_try = time.time() + WEEKLY_RETRY
-            return str(e)
-        except Exception as e:                # AI 가 꺼져 있음 등: 이번 주는 넘김
-            self.db.log(f"금요일 파일 정리 미리보기를 만들지 못함: {type(e).__name__}", "warn")
-            return "AI 없음"
-        return "started"
-
-    def done(self, plan, err):
-        if err:
-            if "동기화" in err:   # 이번 금요일 안에 다시
-                self.db.set_meta(WEEKLY_META, None)
-                self.next_try = time.time() + WEEKLY_RETRY
-            return
-        if plan and plan["moves"] and self.bot:
-            self.bot.tidy_send_plan(None, plan, weekly=True)
+        from . import tidywait
+        text = tidywait.weekly_text(tidywait.count(self.db, self.org, self.auto))
+        if not text:
+            return "none"
+        self.bot.send(text)
+        return "sent"
 
     def loop(self):
         from .cloudsync import paused

@@ -362,9 +362,17 @@ class DocsMixin:
             return self.tidy_preview(cid, mode)
         folder = self.config["folderdoc_folder"] or "(아직 없음 — 앱 왼쪽 아래 📂 업무 폴더에서 고르세요)"
         text = (f"📂 파일 정리 — 업무 폴더: {folder}\n🤖 AI 분류 — 파일 이름과 색인 요약만 보고 분류 폴더 목록 안에서 나눠 봅니다 "
-                "(폴더 목록은 앱의 📂 업무 폴더 → 🧹 정리 도우미). 먼저 미리보기만 보여 드리고, "
+                "(폴더 목록은 앱 📂 업무 폴더 창 → 🧹 정리 › 더 보기). 먼저 미리보기만 보여 드리고, "
                 "[옮기기]를 눌러야 옮깁니다. 지우거나 덮어쓰지 않습니다.\n"
                 "새로 들어온 파일은 자료 정리가 비슷한 파일·전에 둔 곳을 보고 알아서 정리합니다.")
+        from .. import tidywait   # F3: 정리 기다리는 파일 수 (AI·업무 폴더 전체 훑기 없음, 앱 [🧹 정리 N] 과 같은 셈)
+        try:
+            waiting = tidywait.count(self.db, self.fileorg, None)
+        except Exception as e:   # 숫자를 못 세도 /정리 는 그대로
+            self.db.log(f"정리 기다리는 파일 세기 오류: {type(e).__name__}", "warn")
+            waiting = {"n": 0}
+        if waiting["n"]:
+            text += f"\n🧹 정리 기다리는 파일 {waiting['n']}개 — 앱 📂 업무 폴더 창 [🧹 정리] 에서 추천 폴더로 옮기거나 그대로 둡니다."
         self.send(text, cid, [[{"text": "🤖 AI 로 나눠 보기 (미리보기)", "callback_data": "fo:p:ai"}],
                           [{"text": "↩ 마지막 정리 되돌리기", "callback_data": "fo:ul"}, {"text": "취소", "callback_data": "fo:x"}]])
         return text

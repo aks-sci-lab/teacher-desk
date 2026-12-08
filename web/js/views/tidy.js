@@ -11,7 +11,6 @@
 //   '삭제'·'중복 격리'는 모두 격리 폴더('_중복격리')로 옮기기만. [되돌리기]·[영구 삭제] 는 '격리 폴더' 칸에서, 영구 삭제는 여기서만
 import { api } from '../api.js';
 import { el, clear, guarded, toast, modal, whenLabel } from '../ui.js';
-import { saveSettings } from '../store.js';
 import { rulesPanel } from './tidyrules-ui.js';
 import { historyPanel } from './tidyhist-ui.js';
 import { fileIcon } from '../fileicon.js';
@@ -31,10 +30,21 @@ const icon = name => fileIcon(name);   // 0.6.136 프로그램 색 아이콘 (fi
 
 const where = path => (path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : '업무 폴더 맨 위').replace(/\//g, ' › ');
 
-// opts: { folder: 고른 폴더(이 폴더 정리), canOpen, section: 처음 열 칸 }
+// F3 '🧹 정리' 팝업(tidypop.js) 칸 묶음 (파일 정리 한 곳, 2026-12-09): 예전 카드 8개 대신 칸마다 작은 고르기 단추 줄.
+// '정리 기다리는 파일' 칸은 tidywait-ui.js (예전 '받은 파일·맨 위 파일'·'옮기기 전에 묻는 파일' 자리)
+export const GROUPS = {
+    dups: [['versions', '같은 문서 여러 판'], ['dups', '똑같은 파일']],
+    undo: [['hist', '되돌리기 기록'], ['quar', '격리 폴더']],
+    more: [['folder', '이 폴더 정리'], ['auto', '자동으로 옮기기'], ['split', '한꺼번에 나누기'], ['rules', '정리 규칙 키우기']],
+};
+
+// opts: { folder: 고른 폴더(이 폴더 정리), canOpen, section: 처음 열 칸, group: 팝업 칸 묶음(GROUPS 이름) }
 export function renderTidy(box, opts = {}) {
     let info = null;            // /api/tidy
-    let section = opts.folder ? 'folder' : opts.section || 'versions';
+    const group = GROUPS[opts.group] ? opts.group : null;
+    const inGroup = key => !group || GROUPS[group].some(([k]) => k === key);
+    let section = inGroup(opts.section) && opts.section ? opts.section
+        : opts.folder && inGroup('folder') ? 'folder' : group ? GROUPS[group].find(([k]) => k !== 'folder')[0] : 'versions';
     let plan = null;            // 지금 미리보기
     let result = null;          // 옮긴 결과 {moved, record, ...}
     let busy = false;
@@ -42,7 +52,7 @@ export function renderTidy(box, opts = {}) {
     const head = el('div.td-sum');
     const body = el('div.card.td-card');
 
-    const openBtn = (path, select = false) => opts.canOpen && el('button.btn.small', { onclick: guarded(async e => {
+    const openBtn = (path, select = false) => (opts.canOpen ?? info?.can_open) && el('button.btn.small', { onclick: guarded(async e => {
         e.stopPropagation();
         await api.post('/api/tidy/open', { path, select });
     }) }, select ? '폴더' : '열기');
@@ -53,7 +63,18 @@ export function renderTidy(box, opts = {}) {
         if (key === 'quar') loadQuar();
     } }, el('span.td-lbl', label), el('b', big), el('span.td-small', small));
 
+    // 팝업: 칸 안 고르기 단추 [같은 문서 여러 판][똑같은 파일] 처럼 (숫자는 아는 것만)
+    const drawSeg = () => {
+        const s = info?.summary;
+        const num = { versions: s && s.versions + s.same, quar: info?.quarantine };
+        clear(head, el('div.seg.td-seg', { role: 'tablist' }, GROUPS[group].filter(([k]) => k !== 'folder' || opts.folder).map(([k, label]) =>
+            el(`button${section === k ? '.on' : ''}`, { type: 'button', role: 'tab', 'aria-selected': String(section === k), disabled: busy && section !== k,
+                onclick: () => { if (busy || section === k) return; section = k; plan = null; result = null; draw(); if (k === 'quar') loadQuar(); } },
+                label, num[k] ? el('span.td-segnum', String(num[k])) : null))));
+    };
+
     const drawHead = () => {
+        if (group) { drawSeg(); return; }
         const s = info?.summary;
         const a = info?.auto;
         clear(head,
@@ -232,7 +253,7 @@ export function renderTidy(box, opts = {}) {
         });
         const moved = a.recent;
         return [
-            drawPending(a),
+            opts.group ? null : drawPending(a),   // 팝업은 '정리 기다리는 파일' 칸에서 물음
             el('div.td-head', el('h3', '자료 정리'), el('label.td-switch', toggle, el('span', a.on ? '켜짐' : '꺼짐'))),
             el('p.muted.td-p', '업무 폴더 맨 위에 새로 저장한 파일, 쿨메신저로 받은 첨부, 에듀파인에서 PC 저장한 공문 파일을 1분 안에 학년도 › 분류 폴더로 옮깁니다 (⚙ 설정 › 📂 업무 폴더와 같은 스위치). ',
                 '같은 문서의 다른 판이 있는 폴더 → 같은 쪽지·공문 번호 → 폴더 목록 낱말 → AI(파일 이름만) 순서로 정하고, 모르면 \'받은 파일\' 에 둡니다. ',
@@ -412,11 +433,11 @@ export function renderTidy(box, opts = {}) {
         drawHead();
         if (!info) { clear(body, el('p.muted', '불러오는 중…')); return; }
         if (!info.folder) { clear(body, el('div.empty', "먼저 위 '📁 폴더' 에서 업무 폴더를 고르세요")); return; }
-        const parts = section === 'versions' ? drawVersions() : section === 'source' ? drawSource()
+        const parts = section === 'hist' ? [hist] : section === 'versions' ? drawVersions() : section === 'source' ? drawSource()
             : section === 'folder' ? drawFolder() : section === 'dups' ? drawDups() : section === 'quar' ? drawQuar() : section === 'rules' ? (rulesView ||= drawRules())
             : section === 'split' ? (split ||= splitPanel(() => refreshInfo())) : drawAuto();
         clear(body, busy && el('p.muted', el('span.spin'), ` ${busyText}`), parts);
-        if (info !== histFor) { histFor = info; hist.reload(); }   // 옮기거나 되돌려 숫자를 다시 읽을 때만 기록도 다시
+        if (info !== histFor && (!group || group === 'undo')) { histFor = info; hist.reload(); }   // 옮기거나 되돌려 숫자를 다시 읽을 때만 기록도 다시
     };
     // F5 되돌리기 기록 하나: 정리 기록·자동 정리·삭제·쪽지 첨부 분류 (tidyhist-ui.js)
     const hist = historyPanel({ onChange: () => refreshInfo() });
@@ -425,7 +446,7 @@ export function renderTidy(box, opts = {}) {
     let split = null;   // 한꺼번에 나누기 칸 (고친 폴더 목록·고른 방식이 다른 칸에 갔다 와도 남게 한 번만 만듦)
     const refreshInfo = guarded(async () => { info = await api.get('/api/tidy?fresh=1'); draw(); });
 
-    clear(box, el('div.td-wrap', head, body, hist));
+    clear(box, el(`div.td-wrap${group ? '.td-pop' : ''}`, head, body, group ? null : hist));
     draw();
     guarded(async () => {
         info = await api.get('/api/tidy');
@@ -449,20 +470,14 @@ function splitPanel(onMoved) {
     const aiFolders = el('textarea', { rows: 6, maxLength: 3000,
         placeholder: '한 줄에 하나: 폴더이름: 낱말, 낱말\n예: 과학과·협의회: 협의회, 회의록' });
     const byYear = el('input', { type: 'checkbox', checked: true });
-    const weekly = el('input', { type: 'checkbox', onchange: guarded(async e => {
-        await saveSettings({ fileorg_weekly: e.target.checked });
-        toast(e.target.checked ? '매주 금요일 방과 후 정리 미리보기를 텔레그램으로 보냅니다' : '금요일 미리보기를 껐습니다');
-    }) });
     const saveFolders = el('button.btn.small', { type: 'button', onclick: guarded(async () => {
         await api.post('/api/fileorg/ai-settings', { folders: aiFolders.value, by_year: byYear.checked });
         toast('분류 폴더 목록을 저장했습니다');
     }) }, '목록 저장');
     const aiLimits = el('p.small.muted');
     const ruleBox = el('div', { hidden: true }, el('div.field', el('span', '주제 낱말 (이 방식에서만)'), orgRules));
-    const aiBox = el('div',
-        el('label.check', weekly, el('span', '매주 금요일 방과 후 미리보기를 텔레그램으로'),
-            el('span.hint', '옮기지는 않고 미리보기만 보냅니다. [옮기기]를 눌러야 옮깁니다')),
-        aiLimits);
+    // F3: 금요일 알림은 '정리 기다리는 파일 N개' 로 바뀌어 ⚙ 설정 › 📂 업무 폴더 한 곳에서만 켜고 끔
+    const aiBox = el('div', aiLimits);
     orgMode.addEventListener('change', () => {
         ruleBox.hidden = orgMode.value !== 'keyword';
         aiBox.hidden = orgMode.value !== 'ai';
@@ -473,7 +488,6 @@ function splitPanel(onMoved) {
         if (!orgRules.value) orgRules.value = r.rules || r.example;
         if (!aiFolders.value) aiFolders.value = r.ai.folders;
         byYear.checked = r.ai.by_year;
-        weekly.checked = r.weekly;
         aiLimits.textContent = `AI 는 파일 이름과 읽어 둔 요약만 봅니다 (파일을 열지 않음). 한 번에 AI 최대 ${r.limits.calls}번·파일 ${r.limits.moves}개, `
             + `최근 ${r.limits.recent_days}일 안에 고친 파일·자신 없는 파일은 그대로 둡니다.` + (r.ai_enabled ? '' : ' ⚠ 설정 → AI 를 먼저 켜세요.');
         const j = r.ai_job;
