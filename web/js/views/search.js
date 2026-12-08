@@ -14,6 +14,7 @@ import { openFolderWin } from './files.js';
 import { openDocument } from './fileview.js';
 import { openDock } from '../aidock.js';
 import { fileRow } from './search-filerow.js';   // 업무 폴더 파일 한 줄 (이름 우선, 단추는 올릴 때)
+import { findActions, actionList } from './search-actions.js';   // 맨 위 '할 수 있는 일'·설정 (12-08 사용성 점검 ①)
 
 let query = '';
 let kind = 'all';
@@ -140,7 +141,8 @@ function buildSearchPanel({ onNavigate = null, popup = false } = {}) {
             setChipCounts(null);
             results.className = 'sr-results sr-cols-1';
             return clear(results, el('div.empty',
-                '받은 쪽지·공문(제목·내용·요약·문서번호), 일정, 조퇴·외출 기록, 학생 명단, 업무 폴더 파일(색인한 것)에서 찾습니다. 띄어 쓰면 모든 낱말이 들어간 것만 보여 줍니다.'));
+                '받은 쪽지·공문(제목·내용·요약·문서번호), 일정, 조퇴·외출 기록, 학생 명단, 업무 폴더 파일(색인한 것)에서 찾습니다. 띄어 쓰면 모든 낱말이 들어간 것만 보여 줍니다. '
+                + '‘조퇴증 쓰기’·‘텔레그램’처럼 할 일이나 설정 이름을 쳐도 맨 위에서 바로 열 수 있어요.'));
         }
         const words = q.split(/\s+/).filter(Boolean);
         const want = k => kind === 'all' || kind === k;
@@ -174,7 +176,9 @@ function buildSearchPanel({ onNavigate = null, popup = false } = {}) {
         counts.all = counts.items + counts.events + counts.passes + counts.students + counts.files;
         setChipCounts(counts);
 
+        const acts = kind === 'all' ? findActions(q) : [];
         const groups = [
+            acts.length > 0 && el('div.sr-acts-group', group('할 수 있는 일', acts.length, actionList(acts, nav))),
             want('items') && r.items.length > 0 && group('받은 자료', r.items.length,
                 el('ul.list.sr-list', r.items.map(it => {
                     const sum = itemSummaryLine(it.summary);
@@ -202,11 +206,11 @@ function buildSearchPanel({ onNavigate = null, popup = false } = {}) {
                 el('div.sr-row-top', el('span.ttl', hl(`${st.number}번 ${st.name}`, words))))))),
         ].filter(Boolean);
 
-        const n = groups.length;
+        const n = groups.length - (acts.length > 0 ? 1 : 0);   // 칸 나누기는 자료 묶음 수로 (할 수 있는 일은 늘 맨 위 한 줄)
         results.className = popup
             ? `sr-results ${n <= 1 ? 'sr-cols-1' : 'sr-cols-2'}`
             : `sr-results ${n <= 1 ? 'sr-cols-1' : n === 2 ? 'sr-cols-2' : 'sr-cols-many'}`;
-        clear(results, n ? groups : el('div.empty', '찾은 것이 없습니다. 낱말을 줄이거나 [AI 로 찾기]를 눌러 보세요.'));
+        clear(results, groups.length ? groups : el('div.empty', '찾은 것이 없습니다. 낱말을 줄이거나 [AI 로 찾기]를 눌러 보세요.'));
     });
     const run = debounce(runNow, 220);
     return { chips, aiBtn, aiCard: localAiCard, results, run, runNow };
