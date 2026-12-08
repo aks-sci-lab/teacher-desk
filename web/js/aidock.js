@@ -211,8 +211,8 @@ function build() {
         if (r.files.length) {
             m.node.append(el('ul.dock-files', r.files.map(f => fileRow(f, r.can_open))));
             srcs.remember(r.files);
-            m.node.append(el('div.dock-note', el('span', 'AI 없이 이 PC 의 색인·태그로 찾았어요 · '),
-                el('button.dock-copy', { type: 'button', onclick: async () => (await import('./views/files.js')).openFolderWin() }, '📂 업무 폴더 열기')));
+            m.node.append(el('div.dock-note', el('span', 'AI 없이 이 PC 에서 읽어 둔 업무 폴더로 찾았어요 · '),   // 12-09 옛 낱말 '태그' 뺌
+                el('button.dock-copy', { type: 'button', onclick: async () => (await import('./views/files.js')).openFolderWin() }, '📂 업무 폴더 창')));
         }
         turns.push({ q: text, a: head, screen: true });   // 업무 폴더 파일 이름이라 업무자료 AI 질문에만 이어 붙임
         saveTurn(text, head + (r.files.length ? '\n' + r.files.map(f => `- ${f.name || f.path}`).join('\n') : ''), { kind: 'find' });
