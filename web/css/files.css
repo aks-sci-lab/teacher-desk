@@ -90,3 +90,20 @@ body.attach-dragging #mdock { opacity: .12; }
 /* 📂 업무 폴더 창: 줄에 올리면 뜨는 [열기]·[✉ 쪽지로]는 이름 위에 겹쳐 띄워 이름·날짜 자리를 줄이지 않음 (가상 교사 점검 어-1) */
 .dw-folder .fl2-top { position: relative; }
 .dw-folder .fl2-quick { position: absolute; right: 0; top: 50%; transform: translateY(-50%); margin: 0; padding-left: var(--sp-4); background: linear-gradient(to right, transparent, var(--accent-soft) var(--sp-4)); }
+/* ---------- F5 ↩ 되돌리기 기록 (정리 도우미 아래, views/tidyhist-ui.js) ---------- */
+.td-hist { gap: 2px; }
+.td-hhead { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; margin: 0 6px 4px; }
+.td-hhead h4 { margin: 0; }
+.td-hhead .muted { font-size: var(--t-sm); }
+/* F5 되돌리기 기록 한 줄: 아이콘 · 이름(+어떤 정리) · 언제·어디서 어디로 · 되돌릴 수 없는 까닭 | 단추 */
+.td-hrow { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 6px; border-radius: var(--r-sm); }
+.td-hrow:hover { background: var(--surface-2); }
+.td-hrow.dim { opacity: .6; }
+.td-hicon { width: 20px; text-align: center; }
+.td-hbody { min-width: 0; }
+.td-htitle { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.td-htitle b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.td-htitle .td-how { flex: none; }
+.td-hbody .fx-meta { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.td-hwhy { font-size: var(--t-sm); color: var(--warn); }
+.td-hmore { align-self: flex-start; margin: 4px 6px 0; }

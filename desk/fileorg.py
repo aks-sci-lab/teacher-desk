@@ -34,7 +34,7 @@ from .config import tidy_on
 
 MAX_MOVES = 2000
 PLAN_TTL = 30 * 60           # 미리보기는 30분 안에 옮겨야 함 (그 사이 폴더가 바뀌었을 수 있음)
-KEEP_LOGS = 20
+KEEP_LOGS = 20               # F5: 50개 넘게 옮긴 큰 기록은 이 밖이어도 1년 둠 (tidyhist.trim_logs)
 PAUSE_EVERY, PAUSE_SECONDS = 50, 0.5   # 50개마다 잠깐 쉼 (동기화 프로그램이 따라올 틈)
 MODES = {"type": "종류별", "month": "연월별", "keyword": "주제(낱말)별", "ai": "AI 분류",
          # 0.6.43 정리 도우미 (desk/tidy.py)
@@ -676,26 +676,28 @@ class Organizer:
         self.log_dir.mkdir(parents=True, exist_ok=True)
         name = f"{record['at'].replace(':', '').replace(' ', '-')}_{record['id']}.json"
         (self.log_dir / name).write_text(json.dumps(record, ensure_ascii=False, indent=1), encoding="utf-8")
-        for old in sorted(self.log_dir.glob("*.json"))[:-KEEP_LOGS]:
-            old.unlink(missing_ok=True)
+        from .tidyhist import trim_logs   # 되돌리기 한 목록 (F5)
+        trim_logs(self.log_dir, KEEP_LOGS)
+
+    def records(self):
+        """정리 기록 (새것부터) [(파일, 기록)] — 되돌리기 한 목록(tidyhist)도 씀."""
+        for p in sorted(self.log_dir.glob("*.json"), reverse=True):
+            try:
+                yield p, json.loads(p.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                continue
 
     def history(self, limit=10):
         out = []
-        for p in sorted(self.log_dir.glob("*.json"), reverse=True)[:limit]:
-            try:
-                r = json.loads(p.read_text(encoding="utf-8"))
-            except (OSError, ValueError):
-                continue
+        for _p, r in self.records():
+            if len(out) >= limit:
+                break
             out.append({"id": r["id"], "at": r["at"], "folder": r["folder"], "mode": MODES.get(r["mode"], r["mode"]),
                         "moved": len(r["moves"]), "undone": r.get("undone", False)})
         return out
 
     def _find(self, record_id=None):
-        for p in sorted(self.log_dir.glob("*.json"), reverse=True):
-            try:
-                r = json.loads(p.read_text(encoding="utf-8"))
-            except (OSError, ValueError):
-                continue
+        for p, r in self.records():
             if record_id is None and not r.get("undone"):
                 return p, r
             if record_id is not None and r["id"] == record_id:

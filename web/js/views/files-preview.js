@@ -1,5 +1,5 @@
 // 📁 파일 탐색기 보조 모듈 (0.6.75):
-// - 왼쪽 폴더 나무에서 최근 2개 연도만 바로 보이고 이전 연도는 '📦 오래된 폴더' 로 묶기 (실제 파일은 건드리지 않음)
+// - 왼쪽 폴더 나무에서 오래된 문서(올해-2 학년도 이하·'오래된 문서' 폴더)는 '📦 오래된 폴더' 로 묶기 (실제 파일은 건드리지 않음)
 // - 마우스를 오래 대고 있으면 뜨는 전체 파일 이름 말풍선
 // - 오른쪽 고른 파일 카드 (요약 · 관련 파일, 본문 앞부분은 접어 둠 0.6.136). 0.6.111 태그 보기·고치기는 뺌 (선생님 2026-12-04 '태그는 화면에서 숨김', 자동 태그는 비슷한 파일 고르기에만 씀)
 // - '연관된 파일 모두 보기' 팝업 (화면 이동 없이 팝업으로 확인)
@@ -23,28 +23,35 @@ export async function openFolderOnce(dir) {
 }
 
 export const ARCHIVE_KEY = '__archive__';
-const YEAR_PREFIX = /^(20\d\d)(?:학년도|\b|[^0-9])/;
+// F5(2026-12-08): 서버의 '오래된 문서' 기준(desk/fileorg.py folder_year·old_place)과 같게 — 폴더 이름 앞 연도가
+// 올해 학년도-2 이하이거나 '오래된 문서'·'오래된 자료' 폴더. 예전엔 '폴더 중 최근 2개 연도'라 검색·추천과 어긋났음.
+const YEAR_PREFIX = /^\s*(20\d\d)(?!\d)/;
+const OLD_DIR = /^오래된\s*(문서|자료)/;
+const OLD_AFTER = 2;
 
 export function folderYear(name) {
-    const m = YEAR_PREFIX.exec(String(name || '').trim());
+    const m = YEAR_PREFIX.exec(String(name || ''));
     return m ? Number(m[1]) : null;
 }
 
-// 최근 2개 연도 폴더 + 연도 없는 폴더(양식 등)는 맨 위에, 그 이전 연도 폴더는 '📦 오래된 폴더' 안에 연도별로 묶음
-export function groupFolders(folders) {
+export function schoolYear(d = new Date()) {
+    return d.getMonth() >= 2 ? d.getFullYear() : d.getFullYear() - 1;   // 3월 시작
+}
+
+export function isOldFolder(name, thisYear = schoolYear()) {
+    if (OLD_DIR.test(String(name || ''))) return true;
+    const y = folderYear(name);
+    return y !== null && y <= thisYear - OLD_AFTER;
+}
+
+// 오래되지 않은 폴더(올해·작년 학년도, 연도 없는 폴더)는 맨 위에, 오래된 문서는 '📦 오래된 폴더' 안에 새 연도부터
+export function groupFolders(folders, thisYear = schoolYear()) {
     const list = Array.isArray(folders) ? folders : [];
-    const years = [...new Set(list.map(n => folderYear(n.name)).filter(y => y !== null))].sort((a, b) => b - a);
-    if (years.length <= 2) return { top: list, archived: [] };
-    const keep = new Set(years.slice(0, 2));
     const top = [];
     const archived = [];
-    for (const n of list) {
-        const y = folderYear(n.name);
-        if (y !== null && !keep.has(y)) archived.push(n);
-        else top.push(n);
-    }
+    for (const n of list) (isOldFolder(n.name, thisYear) ? archived : top).push(n);
     if (!archived.length) return { top: list, archived: [] };
-    archived.sort((a, b) => (folderYear(b.name) || 0) - (folderYear(a.name) || 0) || a.name.localeCompare(b.name, 'ko'));
+    archived.sort((a, b) => (folderYear(b.name) ?? 0) - (folderYear(a.name) ?? 0) || a.name.localeCompare(b.name, 'ko'));
     const total = archived.reduce((acc, n) => acc + (n.n || 0), 0);
     return {
         top: [...top, { path: ARCHIVE_KEY, name: '오래된 폴더', n: total, children: archived, virtual: true }],
