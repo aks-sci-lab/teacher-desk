@@ -4,7 +4,6 @@ import { el, clear, toast, guarded, dayLabel, debounce, catBadge, srcBadge, toda
 import { icon } from '../icons.js';
 import { registerView, openTab, pinTab, refreshSide, findTab, setBadge, emit, on, openPopup, showTabWhere } from '../shell.js';
 import { loadState, store } from '../store.js';
-import { startFormChat } from '../aidock.js';
 import { itemReader, aiSummary, openItemFile } from '../readable.js';
 import { openOriginal, openFile, imageGrid } from './inbox-original.js';
 
@@ -314,9 +313,11 @@ function renderItem(pane, tab, it) {
             ? el('button.btn', { onclick: () => patch({ status: 'done' }) }, icon('check'), '처리 완료')
             : el('button.btn', { onclick: () => patch({ status: 'read' }) }, '↺ 다시 진행 중으로'),
         it.status !== 'archived' && el('button.btn', { onclick: () => patch({ status: 'archived' }) }, icon('archive'), '보관'),
-        // 0.6.83 공문으로 보고서 초안: 공문을 본 채로 오른쪽 AI 채팅창을 열어 바로 작성·양식 채우기
-        ['edufine', 'cool', 'paste'].includes(it.source) && el('button.btn', { title: '이 공문을 보면서 오른쪽 AI 채팅창에서 보고서 초안을 쓰거나 양식을 채웁니다',
-            onclick: () => startFormChat({ useScreen: true, prompt: `${reportTask(it)} — 지금 보고 있는 공문을 참고해서 작성해 줘. 양식이 필요하면 끌어다 놓을게.` }) }, '📝 보고서 초안'),
+        // D-b 📝 문서 만들기 한 장 (docmake.js): 이 공문이 '무엇에 답하나요' — 예전 [📝 보고서 초안](채팅 칸만 채우고 공문 창이 채팅을 가림)
+        ['edufine', 'cool', 'paste'].includes(it.source) && el('button.btn', { title: '이 공문에 답하는 문서를 만들어요 — 무엇을·종류·본뜰 양식을 한 장에서 고르면 오른쪽 문서 창에 바로 써요',
+            onclick: guarded(async () => { if (tab.popup) tab.close();   // 팝업이 오른쪽 문서 창을 가리지 않게 ([↩ 공문으로]로 다시 열림)
+                (await import('../docmake.js')).openDocMaker({ task: reportTask(it),
+                src: { kind: '공문', id: it.id, title: it.title, from: it.who?.name || '', source: it.source, status: it.status, body: String(it.body || '').slice(0, 3000) } }); }) }, '📝 문서 만들기'),
         el('button.btn.danger', { title: '이 항목과 일정 지우기', onclick: guarded(async () => {
             if (!(await askConfirm('이 항목과 일정을 지울까요?', { title: '항목 지우기', ok: '지우기', danger: true }))) return;
             await api.del(`/api/items/${it.id}`);

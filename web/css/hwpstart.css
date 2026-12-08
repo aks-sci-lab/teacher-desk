@@ -34,8 +34,6 @@
 .hwp-shelf-tile .ico { font-size: 22px; line-height: 1; }
 .hwp-shelf-tile:hover { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
 .hwp-shelf-hint { margin: 8px 0 0; font-size: var(--t-sm); color: var(--muted); }
-.hwp-shelf-ask { width: 100%; box-sizing: border-box; resize: vertical; min-height: 54px; border: 1px solid var(--line-strong); border-radius: var(--r-sm); padding: 7px 9px; font: inherit; font-size: var(--t-sm); }
-.hwp-shelf-ask:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
 .hwp-shelf-row { display: flex; gap: 6px; margin: 6px 0 8px; flex-wrap: wrap; }
 .hwp-shelf-drop { display: flex; flex-direction: column; gap: 2px; padding: 9px 10px; border: 1.5px dashed var(--line-strong); border-radius: var(--r-sm); cursor: pointer; font-size: var(--t-sm); }
 .hwp-shelf-drop span { font-size: var(--t-sm); color: var(--muted); }

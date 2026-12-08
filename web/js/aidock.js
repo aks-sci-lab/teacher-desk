@@ -16,7 +16,7 @@ import { createSlide } from './aidock-slide.js';
 import { getDockTask, onDockTask, runTask } from './aidock-task.js';
 import { setAnswer, copyAnswer, mdPlain, plainOf } from './aidock-md.js';
 import { docPutButton, bodyPutButton } from './aidock-docput.js';
-import { fillJob, writeDocJob, putTableJob } from './aidock-docjobs.js';
+import { fillJob, fillDocJob, writeDocJob, putTableJob } from './aidock-docjobs.js';
 import { createSources } from './aidock-sources.js';
 import { screenText, SCREEN_LIMIT } from './aidock-screen.js';
 export { screenText };
@@ -38,7 +38,7 @@ let helperRender = null;
 let attachDeskFileImpl = null;
 let startFormChatImpl = null;
 let runTaskImpl = null;
-let writeDocImpl = null;
+let writeDocImpl = null, fillDocImpl = null;
 let putTableImpl = null;
 export function setDockHelper(h) { helper = h; helperRender?.(); }
 
@@ -320,7 +320,7 @@ function build() {
         takeQuestion: () => { const v = question.value.trim(); question.value = ''; return v; },
         chatExtra: () => ({ menu: menuScope.current().menu, conv }) };
     const askFill = () => fillJob(jobDeps);
-    writeDocImpl = opts => writeDocJob(jobDeps, opts);
+    writeDocImpl = opts => writeDocJob(jobDeps, opts); fillDocImpl = opts => fillDocJob(jobDeps, opts);   // fill: D-b 양식에 채우기
     putTableImpl = opts => putTableJob(jobDeps, opts);
     let lastSig = '', lastTask = null;
     helperRender = () => {
@@ -595,5 +595,6 @@ export function attachDeskFile(file) { slide.open({ hover: false, focus: true })
 export function startFormChat(opts = {}) { slide.open({ hover: false, focus: true }); return startFormChatImpl?.(opts); }
 // 0.6.144 화면(수행평가 작업대)이 채팅창에 일을 맡김: 계획서 끌어 놓기 → 초안 카드 등
 export function writeDocFrom(opts) { slide.open({ hover: false }); return writeDocImpl?.(opts); }
+export function fillDocFrom(opts) { slide.open({ hover: false }); return fillDocImpl?.(opts); }
 export function putTableInto(opts) { slide.open({ hover: false }); return putTableImpl?.(opts); }   // 평가계획서 표 → 학교 양식 (evalplan-form.js)
 export function runDockTask(spec) { slide.open({ hover: false }); return runTaskImpl?.(spec); }

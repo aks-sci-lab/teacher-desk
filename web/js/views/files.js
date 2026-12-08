@@ -122,7 +122,7 @@ function filesSpec(opts = {}) {
             const search = el('input', { type: 'search', placeholder: '이 폴더에서 찾기 (이름·내용)', 'aria-label': '이 폴더에서 찾기' });
             const listBox = el('div.fx-list');
             const tidyBtn = el('button.btn.small', { type: 'button', hidden: true, title: '이 폴더 안의 여러 판·들어갈 곳을 미리보기로',
-                onclick: () => openTidyPop({ folder }) }, '🧹 이 폴더 정리'), makeBtn = el('button.btn.small', { type: 'button', hidden: true, title: '이 폴더의 최근 문서를 AI 가 읽고 새 한글 문서로 (12-08)', onclick: guarded(async () => (await import('../docmake.js')).makeDocFromFolder(folder)) }, '📝 이 폴더 자료로 문서 만들기');
+                onclick: () => openTidyPop({ folder }) }, '🧹 이 폴더 정리'), makeBtn = el('button.btn.small', { type: 'button', hidden: true, title: '이 폴더의 최근 문서를 참고로 문서 만들기 한 장을 열어요 (D-b)', onclick: guarded(async () => (await import('../docmake.js')).makeDocFromFolder(folder)) }, '📝 문서 만들기');
             // F3 창 위 [🧹 정리 N]: N = 정리 기다리는 파일 중 새로 온 것, 누르면 창 옆 팝업
             const tidyAll = asWindow && tidyOn() ? tidyButton() : null;
             const viewSeg = el('div.seg.fx-viewseg');
@@ -262,7 +262,7 @@ function filesSpec(opts = {}) {
                     { label: isPicked(f.path) ? '✓ 체크 풀기' : '✓ 체크하기', onclick: () => togglePick(f) },
                     { label: filesToCarry(f).length > 1 ? `✉ 쪽지로 보내기 (체크한 ${filesToCarry(f).length}개)…` : '✉ 쪽지로 보내기…',
                         onclick: () => sendFiles(filesToCarry(f)) },
-                    { label: '📎 AI 채팅에 첨부', onclick: () => filesToCarry(f).forEach(x => attachDeskFile({ path: x.path, name: x.name })) }, ...(/\.(hwpx?|docx|pdf|txt|md)$/i.test(f.path) ? [{ label: '📝 이 파일처럼 새로 만들기', onclick: guarded(async () => (await import('../docmake.js')).makeDocLikeFile(f)) }] : []),
+                    { label: '📎 AI 채팅에 첨부', onclick: () => filesToCarry(f).forEach(x => attachDeskFile({ path: x.path, name: x.name })) }, ...(/\.(hwpx?|docx|pdf|txt|md)$/i.test(f.path) ? [{ label: '📝 문서 만들기 (이 파일 본뜨기)', onclick: guarded(async () => (await import('../docmake.js')).makeDocLikeFile(f)) }] : []),
                     '-',
                     { label: '이름 바꾸기', onclick: () => askRename(f) },
                     { label: '다른 폴더로 옮기기…', onclick: () => askMove(f) },

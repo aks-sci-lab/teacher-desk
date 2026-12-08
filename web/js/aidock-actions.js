@@ -4,12 +4,11 @@
 // - 파일 정리: [미리보기] → 옮길 목록 → [옮기기] → [되돌리기]
 // - 결석계: [저장] 또는 양식으로 열기 / 조퇴·외출증: 학부모 확인·사유가 필요해 발급 양식을 채워서 엶
 import { api } from './api.js';
-import { el, clear, download } from './ui.js';
+import { el, clear } from './ui.js';
 import { showView, emit } from './shell.js';
 import { openEventForm } from './views/calendar.js';
 import { openForm as openPassForm } from './views/passes.js';
 import { openAbsenceForm, openAbsence } from './views/absence.js';
-import { openDocuments } from './views/documents.js';
 import { openFiles } from './views/files.js';
 import { rulesPanel } from './views/tidyrules-ui.js';
 
@@ -314,38 +313,30 @@ function tidyrulesCard(plan, ctx) {
     return c.node;
 }
 
-// ---------------------------------------------------------------- 📄 문서 작성
+// ---------------------------------------------------------------- 📝 문서 만들기 (D-b, 시안 ②)
+// 채팅에서 "회의록 써 줘" → 📝 문서 만들기 한 장과 같은 칸(docsheet.js docForm)이 카드 안에. [만들기] → 오른쪽 문서 창에 바로
+// (예전: 서버가 파일만 만들고 [받기], [문서 작성 화면에서]는 채팅 칸만 채움 — 업무 흐름 검토 '반만 해 주는 단추' 없앰).
+// 참고 파일은 위 3개를 저절로 켜지 않고 누른 것만. 텔레그램 /문서 만 서버 파일 만들기 그대로.
 function docCard(plan, ctx) {
-    const task = input(plan.task, { maxLength: 300 });
-    const boxes = plan.files.map((f, i) => el('label.check', el('input', { type: 'checkbox', value: f.path, checked: i < 3 }), el('span', { title: f.path }, f.name)));
-    const go = el('button.btn.primary.small', { type: 'button', disabled: !plan.files.length }, '문서 만들기');
-    const c = card('📄 문서 초안 만들기', warnList(plan), field('할 작업', task),
-        boxes.length ? el('div.dock-card-files', el('span.small.muted', '참고할 업무 폴더 파일 (최대 8개)'), boxes) : null,
-        el('div.dock-card-btns', go, el('button.btn.small', { type: 'button', onclick: () => openDocuments({ task: task.value }) }, '문서 작성 화면에서')));
-    go.onclick = runner(c.status, ctx)(go, async () => {
-        const files = boxes.map(b => b.querySelector('input')).filter(x => x.checked).map(x => x.value).slice(0, 8);
-        if (!task.value.trim()) throw new Error('할 작업을 적어 주세요.');
-        if (!files.length) throw new Error('참고할 파일을 하나 이상 체크해 주세요.');
-        const before = (await api.get('/api/folderdoc')).job?.started;   // 예전에 만든 결과와 헷갈리지 않게
-        await api.post('/api/folderdoc/draft', { task: task.value.trim(), files });
-        for (let i = 0; i < 300; i++) {   // 최대 10분
-            await new Promise(r => setTimeout(r, 2000));
-            const s = await api.get('/api/folderdoc');
-            const j = s.job || {};
-            if (j.running || j.started === before) { c.status.textContent = '문서를 만드는 중… (AI 가 쓰는 중, 1~3분)'; continue; }
-            if (j.error && j.failed === 'draft') throw new Error(j.error);
-            const r = j.result;
-            if (r && r.kind === 'draft' && r.file) {
-                const get = el('button.btn.primary.small', { type: 'button', onclick: async () => {
-                    const res = await api.get(`/api/folderdoc/output?name=${encodeURIComponent(r.file)}`);
-                    download(await res.blob(), r.file);
-                } }, '받기');
-                done(c.status, ctx, `✅ 문서를 만들었습니다: ${r.file} (날짜·숫자·이름은 원본과 꼭 맞춰 보세요)`, get);
-                return;
-            }
-            throw new Error('문서를 만들지 못했습니다. 문서 작성 화면에서 확인해 주세요.');
-        }
-        throw new Error('시간이 오래 걸려 기다리기를 멈췄습니다. 문서 작성 화면에서 확인해 주세요.');
-    });
+    const go = el('button.btn.primary.small', { type: 'button', disabled: true }, '만들기');
+    const big = el('button.btn.small', { type: 'button', disabled: true, title: '같은 칸을 화면 아래 한 장으로 크게' }, '크게 보기');
+    const slot = el('div', el('p.small.muted', '불러오는 중…'));
+    const c = card('📝 문서 만들기', warnList(plan), slot, el('div.dock-card-btns', go, big));
+    import('./docsheet.js').then(({ docForm, openDocSheet }) => {
+        let form = null;
+        form = docForm({ task: plan.task }, { compact: true, onChange: () => { go.disabled = !form?.ok(); } });
+        clear(slot, form.node);
+        go.disabled = !form.ok();
+        big.disabled = false;
+        big.onclick = () => { const v = form.value(); openDocSheet({ ...v, refs: v.refs }); };
+        go.onclick = runner(c.status, ctx)(go, async () => {
+            const { makeDoc } = await import('./docmake.js');
+            const v = form.value();
+            c.status.textContent = '오른쪽 문서 창을 여는 중…';
+            await makeDoc(v);
+            done(c.status, ctx, `✅ 오른쪽 문서 창에 '${v.task || v.kind}' 를 써요. (확인 필요) 자리는 원본과 꼭 맞춰 보세요.`);
+        });
+        ctx.scroll();
+    }).catch(e => { clear(slot, el('p.small.err', e.message || String(e))); });
     return c.node;
 }

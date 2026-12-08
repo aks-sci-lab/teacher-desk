@@ -1,0 +1,27 @@
+/* 📝 문서 만들기 한 장 (D-b, docsheet.js — 시안 1판 ① · 2판 S). 아래서 올라오는 판은 parts.css .modal-back 그대로.
+   줄마다 [이름 | 칩] 두 칸, 고른 칩은 옅은 파랑(진한 강조 없이), 한 장에 다 보이게 촘촘히 */
+.ds { display: grid; gap: 0; }
+.ds-row { display: grid; grid-template-columns: 7.5em 1fr; gap: var(--sp-3); align-items: start; padding: var(--sp-2) 0; border-top: 1px solid var(--line); }
+.ds-row:first-child { border-top: 0; padding-top: 0; }
+.ds-row[hidden] { display: none; }
+.ds-row[hidden] + .ds-row { border-top: 0; padding-top: 0; }
+.ds-label { color: var(--muted); font-size: var(--t-sm); font-weight: 600; padding-top: 6px; }
+.ds-val { min-width: 0; display: grid; gap: var(--sp-1); }
+.ds-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.ds-chip { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; border: 1px solid var(--line-strong); background: var(--surface);
+    color: var(--ink); border-radius: var(--r-pill); padding: 4px 12px; font: inherit; font-size: var(--t-sm); cursor: pointer;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: background-color var(--dur-press, 120ms) var(--ease-out, ease); }
+.ds-chip:hover { border-color: var(--accent); color: var(--accent); }
+.ds-chip.on { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); font-weight: 600; }
+.ds-x { color: var(--muted); padding: 0 2px; border-radius: 50%; }
+.ds-x:hover { color: var(--ink); background: var(--line); }
+.ds-none { color: var(--muted); font-size: var(--t-sm); padding-top: 5px; }
+.ds-task { width: 100%; box-sizing: border-box; font: inherit; border: 1px solid var(--line-strong); border-radius: var(--r-sm); padding: 7px 11px; background: var(--surface); }
+.ds-task:focus { outline: 2px solid var(--accent); outline-offset: -1px; border-color: transparent; }
+.ds-hint { margin: 0; color: var(--muted); font-size: var(--t-sm); }
+.ds-link { border: 0; background: none; padding: 0; font: inherit; color: var(--accent); cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
+.ds-sheet .modal-foot { align-items: center; }
+.ds-foot { flex: 1; min-width: 0; color: var(--muted); font-size: var(--t-sm); }
+/* AI 채팅 카드 안 (시안 ②): 좁은 칸이라 이름을 위로 */
+.ds.compact .ds-row { grid-template-columns: 1fr; gap: var(--sp-1); padding: 6px 0; }
+.ds.compact .ds-label { padding-top: 0; }

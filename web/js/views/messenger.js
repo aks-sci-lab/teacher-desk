@@ -11,7 +11,7 @@ import { el, clear, toast, guarded, dayLabel, ddayInfo, debounce, whenLabel } fr
 import { composer, fileMark, newDraft, PERSON_TYPE, personKey } from './msgcompose.js';
 import { registerView, openTab, on, showView } from '../shell.js';
 import { reportTask } from './inbox.js';
-import { makeDocFrom } from '../docmake.js';
+import { openDocMaker } from '../docmake.js';
 import { memoSource } from '../memoctx.js';
 import { bindDropZone } from '../filedrag.js';
 import { setPicked } from '../picks.js';
@@ -21,7 +21,7 @@ import { floatNote } from '../floatnote.js';
 import { memoTabs } from './msgrelated.js';
 import { memoView, viewToggle } from './msgchat.js';
 import { memoImages } from './msgimages.js';
-import { attachChip, recFor, setupAttach, prepareFiles, MAX_FILES } from './msgattach.js';
+import { attachChip, recFor, setupAttach, prepareFiles, MAX_FILES, workRel } from './msgattach.js';
 
 const TWO_COLUMNS_BELOW = 1600;   // 화면 너비가 이보다 좁으면 2칸 (15.6인치 노트북 125~150% = 2칸, 24인치 = 3칸, REVAMP Q5)
 const ONE_COLUMN_BELOW = 700;     // 이보다 좁으면(왼쪽 💬 칸) 한 칸: 목록 ↔ 쪽지
@@ -304,10 +304,10 @@ async function renderDetail(box) {
                     title: '보낸 분에게 새 쪽지를 씁니다 (원래 글 인용 없음)',
                     onclick: () => startWrite([who[0]]),
                 }, '✉ 새 쪽지') : null,
-                // 선생님 12-08 "메신저에서 메신저 내용으로 이 기능": 새 한글 문서를 열고 AI 가 이 쪽지 내용으로 쓴 글을 바로 넣음 (docmake.js)
-                el('button.btn', { title: '새 한글 문서를 열고, AI 가 이 쪽지 내용으로 쓴 회신·보고 글을 바로 넣어요 (넣은 뒤 [↩ 되돌리기] 됨). 첨부 양식이 있으면 양식을 열어 [🪄 쪽지 내용으로 빈칸 채우기]',
-                    onclick: guarded(async () => { pop.classList.add('behind'); await makeDocFrom(memoSource(it), { task: reportTask(it) }); }) },
-                '📝 쪽지로 문서 만들기'),
+                // 📝 문서 만들기 한 장 (D-b, docmake.js): 이 쪽지가 '무엇에 답하나요', 받아 둔 한글 첨부는 '본뜰 것'(빈칸 채우기) 첫 칩
+                el('button.btn', { title: '이 쪽지에 답하는 문서를 만들어요 — 무엇을·종류·본뜰 양식을 한 장에서 고르면 오른쪽 문서 창에 바로 써요',
+                    onclick: guarded(() => openDocMaker({ src: memoSource(it), task: reportTask(it), forms: names.map(n => workRel(recFor(got, n))).filter(p => /\.hwpx?$/i.test(p)) })) },
+                '📝 문서 만들기'),
                 it.status === 'done'
                     ? el('button.btn', { onclick: guarded(async () => { await api.patch(`/api/items/${id}`, { status: 'read' }); await loadMemos(); render(); }) }, '↺ 다시 할 일로')
                     : el('button.btn.ok', { title: '할 일·답장할 쪽지에서 뺍니다', onclick: guarded(async () => { await api.patch(`/api/items/${id}`, { status: 'done' }); toast('끝낸 쪽지로 옮겼습니다.'); await loadMemos(); render(); }) }, '✓ 끝냄')),

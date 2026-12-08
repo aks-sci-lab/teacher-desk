@@ -10,10 +10,11 @@ import { setAnswer } from './aidock-md.js';
 import { fillBlanks, writeInto, docPutButton } from './aidock-docput.js';
 import { sourceText } from './memoctx.js';
 
-export async function fillJob(d) {
-    const h = d.helper();
+// opt.helper·opt.req: 📝 문서 만들기 한 장의 '양식에 채우기'(fillDocJob)가 그 양식 문서와 '무엇을' 을 넘김
+export async function fillJob(d, opt = {}) {
+    const h = opt.helper || d.helper();
     if (!h?.cells || d.busy()) return;
-    const req = d.takeQuestion();
+    const req = opt.req ?? d.takeQuestion();
     const src = h.source;
     const ask = [src ? `아래 ${src.kind} 내용으로 이 양식의 빈칸을 채워 줘.\n${sourceText(src)}` : '', req].filter(Boolean).join('\n\n').slice(0, 3900);
     const label = `🪄 ${src ? `${src.kind} 내용으로 빈칸 채우기` : '빈칸 모두 채우기'}${req ? `: ${req}` : ''}`;
@@ -39,8 +40,7 @@ export async function writeDocJob(d, { tabId, name, src, task }) {
     }
     if (!h) { d.status('새 문서를 여는 데 오래 걸려요. 문서가 열리면 다시 눌러 주세요.'); return; }
     if (d.busy()) { d.status('앞의 AI 답을 기다리는 중이에요. 끝나면 다시 눌러 주세요.'); return; }
-    const how = { 파일: '이 파일처럼 새로 만들기', 폴더: '이 폴더 자료로 문서 만들기' }[src.kind] || `${src.kind}로 문서 만들기`;
-    const label = `📝 ${how}: ${src.title}`;
+    const label = `📝 문서 만들기: ${String(name || src.title).replace(/\.hwpx$/i, "")}`;   // D-b 어디서 눌러도 같은 이름
     d.bubble('me', label, `💬 ${src.kind} 내용을 함께 보냄 · ${name}`);
     const pending = d.bubble('ai', '문서를 쓰는 중이에요…');
     pending.node.classList.add('wait');
@@ -62,6 +62,14 @@ export async function writeDocJob(d, { tabId, name, src, task }) {
         d.setBusy(false);
         d.scroll();
     }
+}
+
+// 📝 문서 만들기 '양식에 채우기' (D-b): 양식 복사본이 열려 채팅창이 알 때까지 기다렸다가 바로 🪄 빈칸 채우기 미리보기
+export async function fillDocJob(d, { tabId, req = '' }) {
+    const h = await waitDoc(d, tabId);
+    if (!h) { d.status('양식을 여는 데 오래 걸려요. 문서가 열리면 [🪄 빈칸 모두 채우기]를 눌러 주세요.'); return; }
+    if (d.busy()) { d.status('앞의 AI 답을 기다리는 중이에요. 끝나면 [🪄 빈칸 모두 채우기]를 눌러 주세요.'); return; }
+    return fillJob(d, { helper: h, req });
 }
 
 // 문서가 열려 채팅창이 그 문서를 알 때까지 기다림 (글이 있는 문서)
