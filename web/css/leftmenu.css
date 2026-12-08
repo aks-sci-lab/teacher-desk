@@ -163,3 +163,12 @@ html.lm-folded #lm-head { justify-content: center; }
     #app { height: 100%; }
     #statusbar { display: flex; }
 }
+
+/* 12-08 선생님 고른 디자인('섞은 안 3 + One UI', 막대 많이 연하게): 옅은 회청색 막대, 지금 메뉴는 파란 알약 */
+#topbar { background: var(--bar); border-right-color: var(--bar-line); color: var(--bar-ink); }
+#topbar .act { color: var(--bar-ink); border-radius: var(--r-pill); }
+#topbar .act:hover { background: color-mix(in srgb, var(--surface) 55%, transparent); color: var(--bar-ink); }
+#topbar .act.on, #topbar .act.on:hover { background: var(--accent); color: var(--accent-ink); }
+#topbar .act.on .ico { color: var(--accent-ink); }
+#find { background: color-mix(in srgb, var(--surface) 70%, transparent); border-color: var(--bar-line); border-radius: var(--r-pill); }
+#lm-msg { border-top-color: var(--bar-line); }
