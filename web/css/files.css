@@ -44,7 +44,7 @@ details.fx-pv-bodycard[open] > summary::before { content: '▾ '; }
 .fx-exp { display: grid; grid-template-columns: 250px minmax(0, 1fr); height: 100%; min-height: 0; }
 .dw-snapped.dw-folder .fx-exp, .dw-folder.narrow .fx-exp { grid-template-columns: 200px minmax(0, 1fr); }
 .fx-viewseg button { padding: 4px 10px; }
-.fl2-row.picked { background: #e3edfd; box-shadow: inset 3px 0 0 var(--accent); }
+.fl2-row.picked { background: #e3edfd; }
 /* 파일 종류 아이콘 = 체크 단추 (누르면 ✓, 문서 창 위 가운데 아이콘과 같은 모음) */
 .fx-pick { position: relative; display: inline-flex; flex: none; cursor: pointer; border-radius: var(--r-sm); padding: 1px; }
 .fx-pick:hover { background: var(--accent-soft); box-shadow: 0 0 0 2px var(--accent-soft); }

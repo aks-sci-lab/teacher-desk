@@ -40,17 +40,20 @@ class UiCssTests(unittest.TestCase):
         self.assertIn("tgError", body)
         self.assertIn("사용 안 함", body)
 
-    def test_brief_three_columns(self):   # 0.6.113 선생님 "브리핑 정보가 파편화되어 있어" → 안A 세 칸
+    def test_brief_three_columns(self):   # 0.6.113 세 칸 → 12-09 선생님 "갤럭시 위젯처럼" 6칸 위젯 바둑판(자세한 것은 test_widgets)
         brief = (WEB / "css" / "brief.css").read_text(encoding="utf-8")
-        self.assertIn('href="css/brief.css"', (WEB / "index.html").read_text(encoding="utf-8"))
-        self.assertRegex(brief, r"\.brief3 \{ display: grid; grid-template-columns: minmax\(0, [\d.]+fr\) minmax\(0, [\d.]+fr\) minmax\(0, [\d.]+fr\)")
-        self.assertRegex(brief, r"@media \(max-width: 1100px\) \{ \.brief3 \{ grid-template-columns: minmax\(0, 1fr\)")   # 좁으면 한 칸씩
+        html = (WEB / "index.html").read_text(encoding="utf-8")
+        self.assertIn('href="css/brief.css"', html)
+        self.assertIn('href="css/widgets.css"', html)
+        widgets = (WEB / "css" / "widgets.css").read_text(encoding="utf-8")
+        self.assertRegex(widgets, r"\.brief3\.wg-board \{[^}]*grid-template-columns: repeat\(6, minmax\(0, 1fr\)\)")
         self.assertIn(".today-card", brief)   # 오늘 칸을 가장 눈에 띄게
         self.assertRegex(CSS, r"\.todo-list li\.todo \{ display: grid;")          # 체크칸·날짜·제목 줄 맞춤
         js = (WEB / "js" / "views" / "today.js").read_text(encoding="utf-8")
-        self.assertIn("div.brief3", js)
+        self.assertIn("widgetBoard(", js)
+        self.assertIn("div.brief3", (WEB / "js" / "views" / "today-widgets.js").read_text(encoding="utf-8"))
         self.assertIn("arrange(", js)   # 어느 칸에 둘지는 today-merge.js 한 곳에서
-        for f in ("today.js", "today-todo.js", "today-ai.js", "today-merge.js", "today-inbox.js"):
+        for f in ("today.js", "today-widgets.js", "today-todo.js", "today-ai.js", "today-merge.js", "today-inbox.js"):
             self.assertLess(len((WEB / "js" / "views" / f).read_text(encoding="utf-8").splitlines()), 600, f)
 
 if __name__ == "__main__":
