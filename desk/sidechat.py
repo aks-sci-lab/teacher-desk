@@ -12,10 +12,13 @@
 """
 
 import re
+import sqlite3
 from datetime import date, datetime, timedelta
-from pathlib import Path
 
-from . import ai, chatctx, chatmem, chatrelay, chatsum
+from . import ai, chatctx, chatinbox, chatmem, chatrelay, chatsum
+from .chatattach import (  # noqa: F401  (2026-12-09 나눔, api/ai.py·evalwb·evalplan_src 가 sidechat.extract_attachment 로 씀)
+    ATTACH_CHARS, ATTACH_IMAGE_EXTS, ATTACH_KIND, ATTACH_MAX_EXTRACT, ATTACH_MAX_FILES, _clip, _select_lines, attach_context,
+    extract_attachment)
 from .chatform import extract_form_fill, form_context  # noqa: F401  (api/ai.py 가 sidechat.extract_form_fill 로 씀)
 
 MAX_QUESTION = 2000
@@ -29,14 +32,6 @@ FOLDER_MIN = 0.5        # 맨 위 파일 점수의 절반은 넘어야 함 (관�
 TABLE_CHARS = 4000      # 0.6.176 시수표·시간표는 표 전체 (LM Studio 기준)
 LISTED_CHARS = 2500     # 0.6.176 지금 화면·앞 답의 파일 목록
 SHARED_CHARS = 1500     # 태그가 겹치는 문서에서 공유해 온 대화 참고량 (LM Studio 기준)
-ATTACH_CHARS = 6000     # 채팅창 첨부 파일 참고량 (LM Studio 기준)
-ATTACH_MAX_FILES = 5
-ATTACH_MAX_EXTRACT = 40000
-ATTACH_KIND = {
-    ".xlsx": "엑셀", ".pdf": "PDF", ".hwp": "한글", ".hwpx": "한글",
-    ".docx": "워드", ".csv": "CSV", ".txt": "텍스트", ".md": "텍스트", ".html": "웹", ".htm": "웹",
-}
-ATTACH_IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp"}
 # CLI(Claude Code·Gemini·Codex)는 긴 글도 빨리 읽으므로 더 많이. 그래도 상한을 둬 이용 한도·시간을 아낌
 CLI_LIMITS = {"screen": 12000, "turns": 10, "turn_chars": 1200, "files": 8,
               "folder_chars": 6000, "table_chars": 14000, "shared_chars": 3500, "attach_chars": 16000,
@@ -68,136 +63,6 @@ SYSTEM_CHAT = (
 RULES = """오늘은 {today}이다.
 규칙: 첫 줄에 결론, 전체 15줄 안쪽, 인사말·맺음말 없이. 날짜는 '11/26(목)' 처럼 요일과 함께."""
 DAYS = "월화수목금토일"
-
-
-def _clip(text, limit):
-    text = (text or "").strip() if isinstance(text, str) else ""
-    return text if len(text) <= limit else text[:limit] + " …(이하 생략)"
-
-
-def extract_attachment(name, data):
-    """0.6.68 채팅창에 붙여 넣거나 첨부한 파일(엑셀·PDF·한글·워드·CSV·텍스트)에서 글자 뽑기.
-    디스크·DB 에 저장하지 않고 메모리에서만 읽음."""
-    from . import docs, docwrite, xlsx
-    import zipfile
-    import xml.etree.ElementTree as ET
-
-    clean_name = Path((name or "첨부파일").replace("\\", "/")).name[:160] or "첨부파일"
-    ext = Path(clean_name).suffix.lower()
-    if not data:
-        raise docs.DocError("빈 파일은 읽을 수 없습니다.")
-    if len(data) > docs.MAX_BYTES:
-        raise docs.DocError(f"파일이 너무 큽니다 ({docs.MAX_BYTES // (1024 * 1024)}MB 초과).")
-    if ext == ".xls":
-        raise docs.DocError("옛 엑셀(.xls)은 읽을 수 없습니다. 엑셀에서 .xlsx 로 다시 저장해 올려 주세요.")
-    if ext in ATTACH_IMAGE_EXTS:
-        raise docs.DocError("사진·그림은 화면이 먼저 그림으로 줄여 AI 로 읽습니다. 이 길로는 읽을 수 없으니 채팅창에 다시 붙여 넣어 주세요.")
-    if ext not in ATTACH_KIND:
-        raise docs.DocError(f"지원하지 않는 파일 형식입니다({ext or '확장자 없음'}). "
-                            "엑셀(.xlsx)·PDF·한글(.hwp/.hwpx)·워드(.docx)·CSV·텍스트(.txt)를 붙여 넣어 주세요.")
-
-    if ext == ".xlsx":
-        try:
-            sheets = xlsx.read(data)
-        except (xlsx.XlsxError, zipfile.BadZipFile, ET.ParseError, KeyError, ValueError) as e:
-            raise docs.DocError("엑셀 파일을 읽을 수 없습니다. Excel에서 .xlsx 로 다시 저장해 주세요.") from e
-        parts = []
-        for s in sheets:
-            rows = []
-            for row in s["rows"]:
-                vals = ["" if v is None else str(v).strip() for v in row]
-                while vals and not vals[-1]:
-                    vals.pop()
-                if any(vals):
-                    rows.append("\t".join(vals))
-            if rows:
-                parts.append(f"[시트: {s['name']}]\n" + "\n".join(rows))
-        text = docs.tidy("\n\n".join(parts))
-    elif ext == ".docx":
-        try:
-            text = docs.tidy(docwrite.docx_text(data))
-        except Exception as e:
-            raise docs.DocError(f"워드(.docx) 파일을 읽을 수 없습니다 ({type(e).__name__}).") from e
-    elif ext in (".csv", ".md"):
-        text = docs.tidy(docs.decode_text(data))
-    elif ext == ".pdf":
-        from . import scanread   # 0.6.120 스캔 PDF 면 화면이 쪽을 그림으로 바꿔 AI 로 읽음
-        scanned, text = scanread.inspect(clean_name, data)
-        if scanned:
-            return scanned
-        text = docs.tidy(text)
-    else:
-        text = docs.read_bytes(clean_name, data)
-
-    if not text.strip():
-        if ext == ".pdf":
-            raise docs.DocError("이 PDF 는 글자가 없거나 스캔한 그림 파일이라 내용을 읽을 수 없습니다.")
-        raise docs.DocError("파일에서 읽을 수 있는 글자를 찾지 못했습니다.")
-
-    full_chars = len(text)
-    truncated = full_chars > ATTACH_MAX_EXTRACT
-    return {
-        "name": clean_name,
-        "ext": ext,
-        "kind": ATTACH_KIND[ext],
-        "chars": full_chars,
-        "truncated": truncated,
-        "text": text[:ATTACH_MAX_EXTRACT],
-    }
-
-
-def _select_lines(text, question, budget):
-    """첨부 파일 글이 예산보다 길면 앞부분(표 머리글·개요) + 질문 낱말이 들어 있는 줄 위주로 추림."""
-    text = (text or "").strip()
-    if len(text) <= budget:
-        return text
-    words = [w for w in re.findall(r"[가-힣A-Za-z0-9]{2,}", question or "") if len(w) >= 2][:10]
-    head_budget = int(budget * 0.45)
-    head = text[:head_budget]
-    cut = head.rfind("\n")
-    if cut > head_budget // 2:
-        head = head[:cut]
-    if not words:
-        return _clip(text, budget)
-    rest_lines = text[len(head):].splitlines()
-    picked = []
-    used = len(head) + 30
-    for ln in rest_lines:
-        s = ln.strip()
-        if not s:
-            continue
-        low = s.lower()
-        if any(w.lower() in low for w in words):
-            if used + len(s) + 1 > budget:
-                break
-            picked.append(s)
-            used += len(s) + 1
-    if not picked:
-        return _clip(text, budget)
-    return head + "\n…(중간 생략, 질문과 관련된 줄)\n" + "\n".join(picked)
-
-
-def attach_context(attachments, question="", budget=ATTACH_CHARS):
-    """채팅창에 첨부한 파일 목록 → AI 프롬프트에 붙일 글."""
-    valid = [a for a in (attachments or []) if isinstance(a, dict) and isinstance(a.get("text"), str) and a["text"].strip()]
-    valid = valid[:ATTACH_MAX_FILES]
-    if not valid:
-        return ""
-    each = max(800, budget // len(valid))
-    blocks = []
-    used = 0
-    for a in valid:
-        name = _clip(a.get("name") or "첨부파일", 80)
-        kind = _clip(a.get("kind") or "", 16)
-        remain = budget - used
-        if remain < 200:
-            break
-        allow = min(each, remain)
-        body = _select_lines(a["text"], question, allow)
-        head = f"=== 첨부 파일: {name}" + (f" ({kind})" if kind else "") + " ==="
-        blocks.append(f"{head}\n{body}")
-        used += len(head) + len(body) + 3
-    return "\n\n".join(blocks)
 
 
 def folder_context(db, question, folder=None, files=FOLDER_FILES, budget=FOLDER_CHARS, table_budget=TABLE_CHARS,
@@ -258,7 +123,7 @@ def shared_context(db, convs, budget=SHARED_CHARS):
 
 
 def build_prompt(question, screen="", view="", history=(), today=None, folder="", lim=None, shared="", attached="", form_meta=None,
-                 cross="", memory="", summary=None, news="", relay="", listed=""):
+                 cross="", memory="", summary=None, news="", relay="", listed="", inbox=""):
     today = today or date.today()
     lim = lim or {"screen": MAX_SCREEN, "turns": MAX_TURNS, "turn_chars": MAX_TURN_CHARS,
                   "folder_chars": FOLDER_CHARS, "shared_chars": SHARED_CHARS, "attach_chars": ATTACH_CHARS}
@@ -292,6 +157,8 @@ def build_prompt(question, screen="", view="", history=(), today=None, folder=""
         parts.append("[업무 폴더에서 찾은 관련 파일 — 질문과 관계없으면 쓰지 말 것. 실제로 쓴 파일만 답 끝에 '참고: 파일 이름'"
                      "(쓰지 않았으면 '참고' 줄을 쓰지 말 것)]\n"
                      + _clip(folder, lim["folder_chars"] + lim.get("table_chars", TABLE_CHARS) + 600))
+    if inbox:   # 2026-12-09 받은 쪽지·공문 중 질문 낱말이 맞는 것 (chatinbox)
+        parts.append("[받은 쪽지·공문에서 찾은 것 — 질문과 관계없으면 쓰지 말 것. 썼으면 답 끝에 '참고: 받은 자료 제목']\n" + inbox)
     # 0.6.142 앞 대화는 글자 예산 안에서 (최근 두 번은 넉넉히, 그 앞은 첫 문장만, 넘치면 오래된 것부터 뺌)
     hist_budget, _ = chatctx.budgets(lim, len(screen), len(attached or ""))
     if summary:   # 0.6.154 넘친 앞 대화를 AI 가 줄여 둔 것 (chatsum.fold)
@@ -326,6 +193,11 @@ def ask(db, config, question, screen="", view="", history=(), today=None, use_fo
                                     personal=personal, names=names, found=found)
                      if use_folder else ("", []))
     listed_text = foldersearch.listed_context(db, listed, names, this_year) if listed else ""
+    try:   # 2026-12-09 받은 자료도 (못 읽어도 채팅은 그대로)
+        got = [] if form_meta else chatinbox.pick(db, question)
+    except Exception:
+        got = []
+    inbox = chatinbox.context(got, chatinbox.CHARS_LOCAL if ai.work_provider(config) == "local" else chatinbox.CHARS_CLI)
     shared = shared_context(db, shared_convs, lim.get("shared_chars", SHARED_CHARS)) if shared_convs else ""
     attached = attach_context(attachments, question, lim.get("attach_chars", ATTACH_CHARS)) if attachments else ""
     cross, used, summary, news, n_news, relay, n_relay = "", [], None, "", 0, "", 0
@@ -356,7 +228,7 @@ def ask(db, config, question, screen="", view="", history=(), today=None, use_fo
             info["summary"] = chatsum.brief(summary)
     prompt = ai.mask_names(build_prompt(question, screen, view, history, today, folder, lim, shared=shared, attached=attached,
                                         form_meta=form_meta, cross=cross, memory=memory, summary=summary, news=news, relay=relay,
-                                        listed=listed_text), names)
+                                        listed=listed_text, inbox=inbox), names)
     model = ai.pick_model(config)
     text = ai.ask(base, model, prompt, timeout=TIMEOUT, system=SYSTEM_CHAT + (chatmem.GUIDE if auto else ""),
                   max_tokens=1600 if form_meta else 1200, db=db)
@@ -367,6 +239,8 @@ def ask(db, config, question, screen="", view="", history=(), today=None, use_fo
         info["folder"] = {"files": [by[p] for p in used_paths if p in by], "read": len(paths),
                           "notes": found.get("notes", []), "excluded": found.get("excluded", {}),
                           "year": found.get("year"), "missing": found.get("missing", "")}
+    if info is not None and got:
+        info["inbox"] = chatinbox.cited(text, got)
     if auto and facts:
         try:
             saved = chatmem.save_auto(db, facts, menu or "", conv, names)
@@ -390,18 +264,24 @@ def ask(db, config, question, screen="", view="", history=(), today=None, use_fo
 
 
 # ---------------------------------------------------------------- 대화 기록 (0.6.38 · 0.6.66 문서 단위 + 태그 공유, 이 PC 의 desk.db 에만)
+def _add_col(db, col):
+    """옛 표에 칸 더하기. 처음 켤 때 요청 두 개가 같이 오면 한쪽이 먼저 더해 'duplicate column' 이 나므로 그건 넘김 (12-09 첫 시작 500)."""
+    try:
+        db.execute(f"ALTER TABLE chat_log ADD COLUMN {col} TEXT NOT NULL DEFAULT ''")
+    except sqlite3.OperationalError as e:
+        if "duplicate column" not in str(e):
+            raise
+
+
 def ensure_log(db):
     db.execute("CREATE TABLE IF NOT EXISTS chat_log (id INTEGER PRIMARY KEY AUTOINCREMENT, conv TEXT NOT NULL, "
                "at TEXT NOT NULL, q TEXT NOT NULL DEFAULT '', a TEXT NOT NULL DEFAULT '', screen INTEGER NOT NULL DEFAULT 0, "
                "note TEXT NOT NULL DEFAULT '', kind TEXT NOT NULL DEFAULT 'ai', "
                "doc_key TEXT NOT NULL DEFAULT '', doc_title TEXT NOT NULL DEFAULT '')")
     cols = {r["name"] for r in db.query("PRAGMA table_info(chat_log)")}
-    if "doc_key" not in cols:
-        db.execute("ALTER TABLE chat_log ADD COLUMN doc_key TEXT NOT NULL DEFAULT ''")
-    if "doc_title" not in cols:
-        db.execute("ALTER TABLE chat_log ADD COLUMN doc_title TEXT NOT NULL DEFAULT ''")
-    if "menu" not in cols:   # 0.6.142 메뉴별 대화 ('' = 일반 대화, 예전 대화도 여기로)
-        db.execute("ALTER TABLE chat_log ADD COLUMN menu TEXT NOT NULL DEFAULT ''")
+    for col in ("doc_key", "doc_title", "menu"):   # menu: 0.6.142 메뉴별 대화 ('' = 일반 대화, 예전 대화도 여기로)
+        if col not in cols:
+            _add_col(db, col)
     db.execute("CREATE INDEX IF NOT EXISTS chat_log_conv ON chat_log(conv, id)")
     db.execute("CREATE INDEX IF NOT EXISTS chat_log_doc ON chat_log(doc_key, id)")
     db.execute("CREATE INDEX IF NOT EXISTS chat_log_menu ON chat_log(menu, id)")

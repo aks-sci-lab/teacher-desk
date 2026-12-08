@@ -84,7 +84,9 @@ function chipRow() {
         const live = list => list.filter(p => p.status !== 'cancelled');
         const todayLive = live(today);
         const early = todayLive.filter(p => p.kind === 'early'), out = todayLive.filter(p => p.kind === 'out');
-        const away = out.filter(p => p.status !== 'returned');
+        // 12-09 아직 나가지 않은 외출(13:00 외출을 10:55 에 미리 발급)은 '안 돌아온 외출' 에서 뺌
+        const nowHM = new Date().toTimeString().slice(0, 5);
+        const away = out.filter(p => p.status !== 'returned' && (!p.time_out || p.time_out <= nowHM));
         const monthLive = live(month);
         const drafts = absences.filter(a => a.status === 'draft').length;
         const chip = (cls, label, title, onclick) => el(`button.att-chip${cls}`, { type: 'button', title, onclick }, ...label);

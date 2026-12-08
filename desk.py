@@ -159,6 +159,9 @@ def run(args, config, db):
     app.attach_filer.start()   # 0.6.37 선생님이 쿨메신저에서 직접 저장한 첨부도 1분 안에 분류
     bot.attach_filer = app.attach_filer
     app.auto_tidy.start()      # 0.6.43 업무 폴더에 새로 생긴 파일도 1분 안에 학년도/분류 폴더로
+    from desk.folderauto import AutoIndex   # 12-09 결정 라: 업무 폴더를 정하면 읽기를 저절로 (AI 요약 없이)
+    auto_index = AutoIndex(db, config, app.folderdoc, hold=lambda: app.fileorg.running)
+    auto_index.start()
     app.studentai.start()   # 0.6.150 수행평가가 열려 있으면 학생 AI 질문에 데스크 AI 가 답함(D5)
     app.gcal.start()   # 선생님 구글 캘린더 가져오기·올리기 (설정에서 켠 경우만 실제로 보냄)
     cloud.start()      # 드라이브: 5분마다 잠금 표시·10분마다 바뀐 것 올림 (켠 경우만)
@@ -187,6 +190,7 @@ def run(args, config, db):
         weekly_tidy.stop()
         app.attach_filer.stop()
         app.auto_tidy.stop()
+        auto_index.stop()
         app.fileorg.stop()
         app.gcal.stop()
         app.studentai.stop()

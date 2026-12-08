@@ -21,7 +21,7 @@ function setup(response) {
     };
     const context = vm.createContext({
         el, clear: (node, ...children) => { node.children = children.filter(Boolean); },
-        api: { get: async () => response },
+        api: { get: async url => String(url).startsWith('/api/timetable/groups') ? [] : response },
         todayIso: () => '2026-11-03', planDay: () => '2026-11-03', thisWeekLabel: () => '이번 주',
         parseIso: iso => new Date(iso + 'T00:00:00'),
         addDays: (iso, n) => { const d = new Date(iso + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); },

@@ -127,7 +127,7 @@
 .brief3 .todo-list li.todo.in-grp { padding-left: 18px; }
 .brief3 .todo-list li.todo.in-grp > .ai-txt { font-size: .96em; }
 .brief3 .todo-from { font-size: var(--b-tag); font-weight: 700; }
-.brief3 .todo-memo { font-size: var(--b-meta); opacity: 0; }
+.brief3 .todo-memo { font-size: var(--b-meta); opacity: 0; white-space: nowrap; }   /* 12-09 노트북에서 "메모 1" 이 두 줄로 꺾이던 것 */
 .brief3 .todo-memo.has, .brief3 li.todo:hover > .todo-memo, .brief3 .todo-memo:focus { opacity: 1; }   /* 메모가 없으면 마우스를 올렸을 때만 */
 @media (hover: none) { .brief3 .todo-memo { opacity: .85; } }
 .brief3 .todo-list li.todo-sec + li.todo { border-top: 0; }
@@ -186,6 +186,10 @@
 .inb-ai { flex: 1; min-width: 0; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; word-break: keep-all; overflow-wrap: anywhere; }
 .inb-line b { color: var(--accent); }
 .inb-row .where { flex: none; color: var(--accent); font-size: var(--b-meta); font-weight: 700; }
+.inb-split { margin: 0 0 4px; }   /* 12-09 결정 다: 안 읽은 쪽지 · 공문 나눠 보기 */
+/* 12-09 안 읽은 자료가 10개 넘을 때 나머지 */
+.inb-more { display: block; margin: 4px 0 0; padding: 4px 8px; border: 0; border-radius: var(--r-sm); background: none; font: inherit; font-size: var(--b-meta); color: var(--accent); font-weight: 700; cursor: pointer; }
+.inb-more:hover { background: var(--accent-soft); }
 /* 읽은 자료의 AI 메모 (접었다 펼침, 자료별로 묶음) */
 .inb-notes { margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--line); font-size: var(--b-meta); }
 .notes-toggle { display: flex; align-items: center; gap: 6px; width: 100%; padding: 6px 8px; margin: 0 -8px; width: calc(100% + 16px); border: 0; border-radius: var(--r-sm); background: none; font: inherit; color: var(--muted); text-align: left; cursor: pointer; }
@@ -261,6 +265,8 @@
 .inb-row > .inb-av.src-telegram { --sc: var(--ok); }
 .inb-row > .inb-av.src-school { --sc: var(--c-school); }
 .inb-row.same-src > .inb-av { visibility: hidden; }
+.inb-row > .inb-av.who { letter-spacing: -.04em; }   /* 12-09 보낸 사람 두 글자 (메신저 칸 동그라미와 같게) */
+.inb-top .src-chip.inb-who { color: var(--ink); font-weight: 700; }
 .inb-row > .inb-top, .inb-row > .inb-line { grid-column: 2; }
 .inb-top .src-chip { order: 2; border: 0; background: none; padding: 0; color: var(--muted); font-weight: 400; }
 .inb-title { flex: 0 1 auto; font-weight: 800; }

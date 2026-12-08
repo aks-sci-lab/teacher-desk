@@ -18,6 +18,7 @@ from pathlib import Path
 from . import ai, fileorg, folderdoc
 
 HAKNYEON = re.compile(r"(20\d\d)\s*학년도")
+BARE_YEAR = re.compile(r"(?<![\d.\-/])(20\d\d)(?!\s*[.\-/]\s*\d)(?!\s*년\s*\d)(?!\d)")
 DATE = re.compile(r"(20\d\d)\s*[.\-/년]\s*(\d{1,2})\s*[.\-/월]\s*(\d{1,2})")
 HEAD_CHARS = 4000          # 학년도·개인 자료를 볼 때 읽는 본문 앞부분
 TITLE_CHARS = 300          # 이 안에 '○○학년도' 가 있으면 제목으로 보고 그 해
@@ -59,6 +60,12 @@ def target_year(question, this_year):
         return int(m.group(1))
     if ALL_YEARS.search(q):
         return None
+    # 2026-12-09 점검: '2027 편성안'·'내년 계획' 처럼 학년도 말 없이 해만 말해도 그 해 (날짜 '2026-11-17'·'2026. 3.'·'2026년 3월' 은 아님)
+    m = BARE_YEAR.search(q)
+    if m and abs(int(m.group(1)) - this_year) <= 5:
+        return int(m.group(1))
+    if "내년" in q or re.search(r"다음\s*학년도", q):
+        return this_year + 1
     if "재작년" in q:
         return this_year - 2
     if "작년" in q or "지난해" in q:
@@ -334,7 +341,7 @@ def gather(db, question, folder, files=5, budget=2400, table_budget=4000, this_y
             blocks.append("\n".join(parts))
             match = (picked.splitlines()[0][:120] if picked else match_of(body, words or terms))
         else:
-            lines = folderdoc.compact_materials(db, [p], question, budget=o_each, cap=o_each)
+            lines = folderdoc.compact_materials(db, [p], question, budget=o_each, cap=o_each, cells=True)
             lines = lines.split("\n", 1)[1] if "\n" in lines else ""
             blocks.append(label + "\n" + lines)
             match = match_of(r["body"], words or terms) or match_of(r["summary"], words or terms)

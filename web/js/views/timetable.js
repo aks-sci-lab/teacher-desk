@@ -5,6 +5,7 @@ import { el, clear, toast, guarded, todayIso, planDay, thisWeekLabel, addDays, p
 import { registerView, openTab, refreshSide, findTab, emit, on } from '../shell.js';
 import { store } from '../store.js';
 import { createFileDropZone } from '../filedrag.js';
+import { openPopover, closePopover } from '../popover.js';
 
 // 시간표 담당용 전체 교체 도구 (사용자가 준 파일, GitHub Pages)
 const WEB_TOOL = 'https://aks-sci-lab.github.io/teacher-desk/timetable/';
@@ -235,8 +236,44 @@ async function renderClassWeek(pane, tab, current) {
     el('div.tt-wrap', table));
 }
 
+// 12-09 결정 마: 고른 선생님을 '모임'(예: 과학과 협의회)으로 저장해 한 번에 다시 부름 — 텔레그램 '빈 시간 모임이름' 도 같은 목록
+function groupRow(groups, tab) {
+    const mine = info.me != null ? [info.me] : [];
+    const use = g => { freeTids = [...new Set([...mine, ...g.tids])]; tab.rerender(); };
+    const drop = guarded(async g => {
+        if (!(await askConfirm(`'${g.name}' 모임을 지울까요? 선생님 시간표는 그대로예요.`, { title: '모임 지우기', ok: '지우기' }))) return;
+        await api.post('/api/timetable/groups/delete', { name: g.name });
+        toast(`'${g.name}' 모임을 지웠어요`);
+        tab.rerender();
+    });
+    const save = anchor => {
+        const input = el('input', { type: 'text', maxLength: 20, placeholder: '예: 과학과 협의회', 'aria-label': '모임 이름' });
+        const go = guarded(async () => {
+            await api.post('/api/timetable/groups', { name: input.value, tids: freeTids });
+            closePopover();
+            toast(`'${input.value.trim()}' 모임으로 저장했어요. 텔레그램에서 '빈 시간 ${input.value.trim()}' 으로도 볼 수 있어요`);
+            tab.rerender();
+        });
+        input.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing) go(); });
+        openPopover(anchor, { title: '👥 모임으로 저장', width: 300, body: el('div.fp-body.tt-group-save',
+            el('p.small.muted', `${freeTids.map(teacherName).join(', ')} — 같은 이름이 있으면 새로 고른 선생님으로 바꿔요.`),
+            el('div.row', input, el('button.btn.small.primary', { type: 'button', onclick: go }, '저장'))) });
+        input.focus();
+    };
+    const others = freeTids.filter(t => t !== info.me).length;
+    return el('div.row.tt-groups',
+        el('span.small.muted', '모임'),
+        groups.map(g => el('span.tt-group',
+            el('button.btn.small.tt-chip', { type: 'button', onclick: () => use(g),
+                title: `${g.tids.map(teacherName).join(', ')}${g.missing.length ? ` (지금 시간표에 없음: ${g.missing.join(', ')})` : ''} — 눌러서 이 선생님들과 같이 비는 시간 보기` }, `👥 ${g.name}`),
+            el('button.tt-group-x', { type: 'button', title: `'${g.name}' 모임 지우기`, 'aria-label': `${g.name} 모임 지우기`, onclick: () => drop(g) }, '×'))),
+        el('button.btn.small', { type: 'button', disabled: !others, title: others ? '지금 고른 선생님을 이름 붙여 저장' : '함께 볼 선생님을 먼저 골라 주세요',
+            onclick: e => save(e.currentTarget) }, '＋ 모임으로 저장'));
+}
+
 async function renderCommonFree(pane, tab, current) {
-    const wk = await api.get(`/api/timetable/free?tids=${freeTids.join(',')}&week=${week}`);
+    const [wk, groups] = await Promise.all([api.get(`/api/timetable/free?tids=${freeTids.join(',')}&week=${week}`),
+        api.get('/api/timetable/groups').catch(() => [])]);
     if (!current()) return;
     const mon = wk.monday;
     const slots = new Map(wk.slots.map(s => [`${s.date}-${s.period}`, s]));
@@ -284,6 +321,7 @@ async function renderCommonFree(pane, tab, current) {
     clear(pane, el('div.tt-head', el('h1', '같이 비는 시간'), weekNav(mon, tab), viewSwitch(tab)),
         teacherSearch(id => { if (!freeTids.includes(id)) freeTids.push(id); tab.rerender(); }, '함께 볼 선생님 추가 (이름·과목·반)'),
         selected,
+        groupRow(Array.isArray(groups) ? groups : [], tab),
         !freeTids.length && el('p.muted', '함께 볼 선생님을 골라 주세요.'),
         el('div.row', el('button.btn.small', { disabled: !allFree.length, onclick: guarded(() => copyText(text, '모두 비는 시간을 복사했습니다')) }, '모두 비는 시간 복사')),
         rankBox,

@@ -6,6 +6,7 @@ desk/server.py 맨 아래에서 불러 길(@api)을 등록합니다.
 import secrets
 
 from ..server import *  # noqa: F401,F403  공통 도우미(need·check_date·api 등)와 기능 모듈
+from .. import collect
 
 # ---- 대시보드(오늘)·주간 계획 ----
 @api("GET", "/api/today")
@@ -26,7 +27,8 @@ def get_today(app, q, body):
     # 0.6.113 브리핑 '새로 받은 자료' 칸: 자료마다 AI 한 줄 (본문은 화면에 안 쓰므로 보내지 않음)
     for it in s["new_items"]:
         summary = it.pop("ai_summary", None)
-        it.pop("body", None)
+        body = it.pop("body", None)
+        it["sender"] = collect.sender_of(body) if it.get("source") == "cool" else ""   # 12-09 결정 가: 얼굴에 보낸 사람
         it["ai_line"] = ai.summary_line(summary) if show_ai and summary else ""
     s["classroom"] = classroom.brief(app.db)   # 오늘 당번·이번 주 청소 (화면에만)
     return s
