@@ -2,13 +2,13 @@
 // 선생님이 단추를 눌러야 원래 화면과 같은 API 로 실행. 실행한 것은 [되돌리기]로 바로 취소할 수 있게.
 // - 쿨메신저 쪽지·답장: 받는 사람(조직도에서 찾음)·제목·내용을 보고 [📨 보내기]를 눌러야 나감 (한 카드로 한 번만)
 // - 파일 정리: [미리보기] → 옮길 목록 → [옮기기] → [되돌리기]
-// - 결석계: [저장] 또는 양식으로 열기 / 조퇴·외출증: 학부모 확인·사유가 필요해 발급 양식을 채워서 엶
+// - 결석계·조퇴·외출증: 공식 기록이라 채운 '증 쓰기' 칸을 열고 선생님이 [저장] (12-09 흐름 검토 공통 규칙 9)
 import { api } from './api.js';
 import { el, clear, download } from './ui.js';
 import { showView, emit } from './shell.js';
 import { openEventForm } from './views/calendar.js';
 import { openForm as openPassForm } from './views/passes.js';
-import { openAbsenceForm, openAbsence } from './views/absence.js';
+import { openAbsenceForm } from './views/absence.js';
 import { openDocuments } from './views/documents.js';
 import { openFiles } from './views/files.js';
 import { rulesPanel } from './views/tidyrules-ui.js';
@@ -217,25 +217,20 @@ function absenceCard(plan, ctx) {
     const start = el('input', { type: 'date', value: plan.start_date });
     const end = el('input', { type: 'date', value: plan.end_date });
     type.addEventListener('change', () => { if (!reason.value.trim() || Object.values(REASON).includes(reason.value)) reason.value = REASON[type.value]; });
-    const go = el('button.btn.primary.small', { type: 'button' }, '결석계 저장');
     const values = () => ({ student_number: number.value === '' ? null : Number(number.value), student_name: name.value.trim(),
         absence_type: type.value, reason: reason.value.trim(), start_date: start.value, end_date: end.value });
-    const form = el('button.btn.small', { type: 'button', onclick: () => openAbsenceForm(values()) }, '양식으로 열기');
+    const form = el('button.btn.primary.small', { type: 'button' }, '결석계 양식 열기');
     const c = card('📝 결석계 쓰기', warnList(plan),
         el('div.dock-card-row', field('번호', number), field('이름', name), field('종류', type)),
         el('div.dock-card-row', field('시작', start), field('끝', end)), field('사유', reason),
         plan.days != null ? el('p.dock-card-hint', `수업일 ${plan.days}일 (주말·공휴일·휴업일 제외, 날짜를 바꾸면 저장할 때 다시 셈)`) : null,
-        el('div.dock-card-btns', go, form));
-    go.onclick = runner(c.status, ctx)(go, async () => {
-        const v = values();
-        if (!v.student_name) throw new Error('학생 이름을 적어 주세요.');
-        if (!v.reason) throw new Error('결석 사유를 적어 주세요.');
-        const a = await api.post('/api/absences', v);
-        go.remove();
-        done(c.status, ctx, `✅ 결석계 ${a.serial} 저장 (${v.student_number ?? ''}번 ${a.student_name}, ${day(a.start_date)}${a.end_date !== a.start_date ? `~${day(a.end_date)}` : ''}, ${a.dates ? a.dates.length : '?'}일)`,
-            undoButton('되돌리기', () => api.del(`/api/absences/${a.id}`), c.status, ctx),
-            el('button.btn.small', { type: 'button', onclick: () => openAbsence(a) }, '결석계 열기'));
-    });
+        el('p.dock-card-hint', '결석계는 공식 기록이라 채워 둔 양식을 엽니다. 양식에서 확인하고 [저장]을 누르세요.'),
+        el('div.dock-card-btns', form));
+    form.onclick = () => {
+        openAbsenceForm(values());
+        c.status.textContent = '결석계 양식을 열었습니다.';
+        ctx.done('📝 결석계 양식을 열었습니다.');
+    };
     return c.node;
 }
 
