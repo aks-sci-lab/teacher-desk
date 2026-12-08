@@ -39,8 +39,11 @@ const shows = new Map();   // 숫자를 보여 주는 곳 fn → 그 요소 (업
 function setCount(n) {
     count = n;
     for (const [fn, node] of shows) {
-        if (node && !node.isConnected && node.dataset.drawn) shows.delete(fn);   // 창을 다시 그려 없어진 단추
-        else fn(n);
+        // 창을 다시 그려 없어진 단추는 그만 부름. 화면에 붙은 적이 있어야 '없어진 것' (12-09: 숫자를 눌러 폴더 창과 정리 창이
+        // 같이 뜰 때 폴더 창 단추가 화면에 붙기 전에 숫자가 와서 빠져 버리던 것)
+        if (node && !node.isConnected && node.dataset.drawn) { shows.delete(fn); continue; }
+        if (node?.isConnected) node.dataset.drawn = '1';
+        fn(n);
     }
 }
 
@@ -63,7 +66,6 @@ export function tidyButton(opts = {}) {
     const btn = el('button.btn.small.td-open', { type: 'button', title: '정리 기다리는 파일·겹친 파일·되돌리기·이 폴더 정리 (업무 폴더 창 옆 팝업)',
         onclick: () => openTidyPop(typeof opts === 'function' ? opts(count) : opts) }, '🧹 정리', n);
     onTidyCount(k => { n.textContent = k ? ` ${k}` : ''; btn.classList.toggle('has', k > 0); }, btn);
-    requestAnimationFrame(() => { btn.dataset.drawn = '1'; });
     refreshCount();
     return btn;
 }
