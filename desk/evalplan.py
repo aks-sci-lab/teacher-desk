@@ -179,7 +179,7 @@ def save_area(db, aid, body):
     cur = get_area(db, aid)
     v = _area_vals(body, cur)
     db.execute("UPDATE eval_area SET kind = ?, label = ?, title = ?, ratio = ?, when_text = ?, method = ?, owner = ?, "
-               "my_classes = ?, my_items = ?, teacher = ? WHERE id = ?", (*v.values(), aid))
+               "my_classes = ?, my_items = ?, teacher = ?, filled = '' WHERE id = ?", (*v.values(), aid))   # 고치면 '파일에서' 표시 지움
     _touch(db, cur["plan_id"])
     return get_area(db, aid)
 
