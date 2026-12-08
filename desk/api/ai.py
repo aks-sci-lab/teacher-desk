@@ -63,6 +63,13 @@ def ai_guard(app, q, body):
     return out
 
 
+@api("GET", "/api/ai/cache")
+def ai_cache(app, q, body):
+    """2026-12-08 설정 → AI 한 줄: 최근 API 요청의 캐시 적중 비율·잦은 어긋남 까닭 (토큰 수만, 글은 없음)."""
+    from .. import aicache
+    return aicache.summary(app.db)
+
+
 @api("POST", "/api/ai/models")
 def ai_models(app, q, body):
     """AI 모델 목록: local 은 이 PC 의 LM Studio, 그 밖은 외부 API (누를 때만, 질문·자료는 보내지 않음)."""
