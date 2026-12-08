@@ -2539,8 +2539,8 @@ body.desk-file-dragging #app.dock-float #dock-rail .dock-rail-tab { background: 
 .fp-sec { margin: var(--sp-2) 0 var(--sp-1); }
 .fp-row { display: flex; align-items: center; gap: var(--sp-2); width: 100%; padding: var(--sp-2); border: 0; border-radius: var(--r-sm); background: none; font: inherit; font-size: var(--t-sm); color: var(--ink); text-align: left; cursor: pointer; }
 .fp-row:hover, .fp-row:focus-visible { background: var(--accent-soft); }
-.fp-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.fp-why { flex: none; }
+.fp-name { flex: 0 1 auto; max-width: 65%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fp-why { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: right; }   /* F2 까닭이 길어도 폴더 이름이 먼저 보이게 */
 .fp-list { display: flex; flex-direction: column; }
 .fp-none { margin: var(--sp-1) var(--sp-2); }
 .fp-find { width: 100%; box-sizing: border-box; padding: var(--sp-2); border: 1px solid var(--line); border-radius: var(--r-sm); font: inherit; font-size: var(--t-sm); }

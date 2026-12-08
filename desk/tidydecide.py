@@ -191,14 +191,16 @@ class Decider:
                 self._sim = None
         return self._sim
 
-    def similar(self, name, rel=None, it=None, text="", file_text="", k=3):
-        """닮은 폴더 [(폴더, 닮음 0~1, 가장 닮은 파일 이름)] — 지금 있는 폴더·오래된 문서·들어오는 자리는 뺌."""
+    def similar(self, name, rel=None, it=None, file_text="", k=3):
+        """닮은 폴더 [(폴더, 닮음 0~1, 가장 닮은 파일 이름)] — 지금 있는 폴더·오래된 문서·들어오는 자리는 뺌.
+        견주는 글 = 파일 이름(무겁게) + 파일 앞부분 + 쪽지·공문 제목. 쪽지 본문은 넣지 않음 (첨부가 여럿이면 모두 같은 쪽으로 끌려서;
+        본문에 폴더 이름이 나오는 건 '쪽지 글' 근거가 따로 봄)."""
         model = self.sim_model()
         if not model:
             return []
         here = _dir(rel) if rel else None
         body = " ".join(x for x in (file_text or (tidysim.head_text(self.db, self.root, rel) if rel else ""),
-                                    (it or {}).get("title"), text[:300] if text else "") if x)
+                                    (it or {}).get("title")) if x)
         got = model.query(tidysim.features(name, body), k=k, skip={rel} if rel else (),
                           dir_ok=lambda d: d != here and d in self.dirs)
         return [(d, s, _name(best) if best else "") for d, s, best in got]
@@ -255,7 +257,7 @@ class Decider:
         for i, d in enumerate(recent):
             if self.is_place(d) and (self.root / d).is_dir():
                 add(d, "최근", "최근 저장한 곳", bonus=-i)
-        for d, sim, best in self.similar(name, rel, it, text=memo, file_text=file_text, k=max(limit, 3) + 2):
+        for d, sim, best in self.similar(name, rel, it, file_text=file_text, k=max(limit, 3) + 2):
             d = self._year(d, ts)
             like = f"비슷한 파일: {best}" if best else "비슷한 파일이 있는 곳"
             if d in cands:   # 근거도 있고 닮기도 함 → 더함

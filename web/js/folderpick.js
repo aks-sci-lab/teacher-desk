@@ -10,7 +10,7 @@ const MAX_LIST = 8;
 // anchor 옆에 폴더 고르기 창. info = { suggest: [{dir, why}], recent: [dir], dirs: [dir] }
 export function pickFolder(anchor, info, onPick, { title = '📁 어디에 저장할까요?' } = {}) {
     const choose = choice => { closePopover(); onPick(typeof choice === 'string' ? { dir: choice } : choice); };
-    const row = (dir, why) => el('button.fp-row', { type: 'button', title: `📁 ${label(dir)}`, onclick: () => choose(dir) },
+    const row = (dir, why) => el('button.fp-row', { type: 'button', title: `📁 ${label(dir)}${why ? `\n${why}` : ''}`, onclick: () => choose(dir) },
         el('span.fp-name', '📁 ', el('b', label(dir))),
         why ? el('span.fp-why.small.muted', why) : null);
 

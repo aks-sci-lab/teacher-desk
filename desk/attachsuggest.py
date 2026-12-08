@@ -76,7 +76,11 @@ def suggest(db, config, org, name="", title="", body="", sender="", now=None, it
     now = now or time.time()
     dec = Decider(db, config, org, root)
     recent = recent_dirs(db, root, dec)
-    got = dec.rank(name, item_id=item_id, sender=sender, text=f"{title} {body}", ts=now, limit=MAX_SUGGEST, recent=recent)
+    ranked = dec.rank(name, item_id=item_id, sender=sender, text=f"{title} {body}", ts=now, limit=0, recent=recent)
+    got = ranked[:MAX_SUGGEST]
+    like = next((c for c in ranked if c["how"] == "비슷한 파일"), None)
+    if like and like not in got and len(got) == MAX_SUGGEST:   # 마지막 칩은 이 파일과 닮은 폴더 (쪽지 글 근거는 첨부 모두에 같아서)
+        got = got[:-1] + [like]
     out = [{"dir": c["dir"], "why": c["why"]} for c in got]
     return {"best": out[0] if out else None, "suggest": out, "recent": recent,
-            "dirs": all_dirs(root, fileorg.school_year(now))}
+            "dirs": [d for d in all_dirs(root, fileorg.school_year(now)) if dec.is_place(d)]}

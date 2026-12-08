@@ -5,8 +5,8 @@
 // - 문서 창 머리 아래 [↩ 이 파일 붙여 답장]: 고친 내용이 있으면 먼저 저장(원본은 그대로, '_고침' 새 파일)하고 그 파일을
 //   그 쪽지의 답장 칸에 붙인 뒤 쪽지 창을 앞으로 → 내용을 쓰고 [보내기].
 // - [보내기] 때(prepareFiles) 열린 문서에서 붙인 파일은 마지막으로 저장한 내용으로 다시 붙임 (붙인 뒤에 더 고쳤어도).
-// - 첨부 옆 [📁 ○○에 저장] (0.6.181, 선생님 2026-12-07 "좀 더 간소화시켜" 안 B): 추천 폴더에 한 번에 저장, [▾] 로 다른 폴더.
-//   추천은 desk/attachsuggest.py (쪽지 글·낱말 규칙·지난 저장 자리), 폴더 고르기 창은 web/js/folderpick.js.
+// - 첨부 옆 '📁 저장 [수행평가] [행사·체험학습] [다른 곳…]' 폴더 칩 (F2 12-08, 예전 0.6.181 [📁 ○○에 저장][▾] 을 바꿈):
+//   칩을 누르면 그 폴더에 바로 저장. 추천은 desk/attachsuggest.py → 정하는 법 하나, 폴더 고르기 창은 web/js/folderpick.js.
 // - 첨부를 끌어 폴더에 놓아 저장하기도 그대로 됩니다 (attachdrag.js, 0.6.145).
 import { api } from '../api.js';
 import { el, clear, toast, guarded } from '../ui.js';
@@ -49,17 +49,27 @@ export function attachChip(name, rec, it, sender = '') {
         rel ? `열기 — 업무 폴더 ${rel}` : '받아서 열기 — 쿨메신저가 받아 업무 폴더에 둔 뒤 엽니다 (1분쯤, 쿨메신저에서 이 쪽지가 읽음으로 바뀜)',
         view ? (sender ? '떠 있는 문서 창으로 열리고, 창 위 [↩ 이 파일 붙여 답장]으로 고친 파일을 붙여 답장합니다' : '떠 있는 문서 창으로 엽니다')
             : '이 PC 의 원래 프로그램으로 엽니다',
-        cool && folderOn() ? '옆 [📁 … 에 저장] 으로 업무 폴더에 넣기 (끌어서 폴더에 놓아도 됩니다)' : '',
+        cool && folderOn() ? '옆 📁 폴더 칩을 누르면 그 폴더에 저장 (끌어서 폴더에 놓아도 됩니다)' : '',
     ].filter(Boolean).join('\n');
     const chip = el('button.md-file.open', { type: 'button', title: tip, onclick: () => openAttach(it, name, rec, sender) },
         fileMark(name), ' ', name, el('span.muted.small', rel ? ' · 열기' : ' · 받아서 열기'));
     const one = cool ? dragAttach(chip, { item: it.id, name, received: !!rec?.exists }) : chip;
-    return cool && folderOn() ? el('span.md-chipwrap', one, saveButtons(it, name, rec)) : one;   // F4 업무 폴더 쓰기 끔: [📁 저장] 없음
+    return cool && folderOn() ? el('span.md-chipwrap', one, saveButtons(it, name, rec)) : one;   // F4 업무 폴더 쓰기 끔: 폴더 칩 없음
 }
 
-// [📁 ○○에 저장] + [▾] (0.6.181, 선생님 2026-12-07 안 B): 추천 폴더에 한 번에 저장하고, ▾ 로 다른 폴더를 고름.
+// 저장할 폴더 칩 (F2, 선생님 2026-12-08 "너무 이질적인대", "유사도를 측정해서"): 추천 폴더 2~3개를 작은 칩으로 바로 보이고
+// 누르면 그 폴더에 저장, [다른 곳…] 은 폴더 고르기 창. 추천은 정하는 법 하나(desk/tidydecide.py rank — 전에 둔 곳·같은
+// 보낸 사람·쪽지 글·비슷한 파일). 칩 이름은 폴더 끝 이름(끝이 '2026학년도' 처럼 해만 있으면 앞 폴더까지), 마우스를 올리면 까닭·전체 경로.
 // 이미 업무 폴더의 제자리에 있으면 어디에 있는지만 보여 주고 [옮기기] 로 바꿀 수 있게 합니다
-// ('받은 파일' 은 아직 분류 전이라 그대로 [저장] 단추).
+// ('받은 파일' 은 아직 분류 전이라 칩).
+const YEAR_ONLY = /^\s*20\d\d\s*(학년도|년)?\s*$/;
+export function chipLabel(dir) {
+    const parts = (dir || '').split('/').filter(Boolean);
+    if (!parts.length) return '업무 폴더 맨 위';
+    const leaf = parts[parts.length - 1];
+    return YEAR_ONLY.test(leaf) && parts.length > 1 ? parts.slice(-2).join(' › ') : leaf;
+}
+
 function saveButtons(it, name, rec) {
     const dir = dirOf(workRel(rec));
     const sorted = dir && !dir.split('/').includes(INBOX_DIR);
@@ -70,30 +80,20 @@ function saveButtons(it, name, rec) {
                 onclick: e => openPick(e.currentTarget, it, name, '📁 어디로 옮길까요?') }, '옮기기'));
         return box;
     }
-    let best = null;
-    const main = el('button.btn.small.primary.md-save-main', {
-        type: 'button',
-        title: dir ? `지금은 '${dir}' 에 있어요. 누르면 추천 폴더로 옮깁니다.` : '추천 폴더에 바로 저장 (아직 안 받은 첨부는 쿨메신저가 받아 옵니다)',
-        onclick: guarded(async e => {
-            if (!best) await load();
-            if (best) await saveAttach({ item: it.id, name, received: !!rec?.exists }, best.dir);
-            else openPick(e.currentTarget, it, name);
-        }),
-    }, '📁 저장');
-    const more = el('button.btn.small.primary.md-save-more', {
-        type: 'button', title: '다른 폴더 고르기', 'aria-label': '다른 폴더 고르기',
+    const other = el('button.md-dirchip.other', {
+        type: 'button', title: '다른 폴더 고르기 · 새 폴더 만들기',
         onclick: e => openPick(e.currentTarget, it, name),
-    }, '▾');
-    clear(box, main, more);
-    const load = async () => {
-        const info = await ask(it, name);
-        best = info.best;
-        if (best) {
-            main.textContent = `📁 ${best.dir.split('/').pop()}에 저장`;
-            main.title = `${best.why} → 📁 ${best.dir.replace(/\//g, ' › ')} 에 바로 저장합니다. 다른 곳이면 옆 [▾] 를 누르세요.`;
-        }
-    };
-    load().catch(() => { /* 추천을 못 받으면 [📁 저장] 그대로 (누르면 폴더 고르기 창) */ });
+    }, '다른 곳…');
+    const save = d => guarded(() => saveAttach({ item: it.id, name, received: !!rec?.exists }, d));
+    clear(box, el('span.md-save-lbl', '📁 저장'), other);
+    ask(it, name).then(info => {
+        const chips = (info.suggest || []).slice(0, 3).map(s => el('button.md-dirchip', {
+            type: 'button',
+            title: `${s.why}\n→ 📁 ${s.dir.replace(/\//g, ' › ')} 에 바로 저장${dir ? ` (지금은 '${dir}')` : ''}`,
+            onclick: save(s.dir),
+        }, chipLabel(s.dir)));
+        other.before(...chips);
+    }).catch(() => { /* 추천을 못 받으면 [다른 곳…] 만 (누르면 폴더 고르기 창) */ });
     return box;
 }
 

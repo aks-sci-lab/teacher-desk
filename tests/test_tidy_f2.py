@@ -11,7 +11,7 @@ import time
 import unittest
 from pathlib import Path
 
-from desk import attachfile, fileorg, folderdoc, tidy, tidysim
+from desk import attachfile, attachsuggest, fileorg, folderdoc, tidy, tidysim
 from desk.server import fileorg_moved
 from desk.tidydecide import AUTO_OK, SCORE, SIM_BONUS, Decider, needs_ask
 from tests.test_collect import Env
@@ -21,6 +21,7 @@ FILES = {
     "2026 수행평가/실험 보고서 루브릭.hwp": "실험 보고서 수행평가 루브릭 채점 배점 관찰 기록",
     "2026학년도/행사·체험학습/수학여행 계획서.hwp": "수학여행 버스 인솔 안전교육 숙소 일정 학부모 동의",
     "2026학년도/행사·체험학습/체육대회 안내.hwp": "체육대회 운동장 반별 경기 안전교육 일정 안내",
+    "2026학년도/행사·체험학습/현장체험학습 참가 동의서.hwp": "현장체험학습 참가 동의서 학부모 서명 체험학습 장소 일정",
     "2026 교육과정/편제표.hwp": "교육과정 편제표 과목 학점 이수 선택 과목",
     "오래된 문서/2024 수행평가/옛 채점기준표.hwp": "수행평가 채점기준표 루브릭 배점 실험 보고서 평가 요소 성취기준",
 }
@@ -141,6 +142,19 @@ class DeciderSimilarityTests(Base):
         self.env.config.values.update(folderdoc_folder="")
         dec = Decider(self.db, self.env.config, self.org, self.work, download_dir=self.cool)
         self.assertEqual(dec.similar("붙임1.hwp", file_text=NEW_TEXT), [])
+
+
+class ChipTests(Base):
+    def test_last_chip_is_the_folder_like_this_file(self):
+        """쪽지 글은 첨부 모두에 같으니, 칩 셋 중 마지막은 이 파일과 닮은 폴더 (쪽지에 '수행평가'가 있어도 동의서는 체험학습 쪽)."""
+        r = attachsuggest.suggest(self.db, self.env.config, self.org, name="체험학습 동의서.hwp",
+                                  title="2학기 수행평가 채점기준표 보내 드립니다", body="수행평가 평가 자료입니다 (보낸 사람: 이하늘)")
+        dirs = [s["dir"] for s in r["suggest"]]
+        self.assertLessEqual(len(dirs), attachsuggest.MAX_SUGGEST)
+        self.assertIn("2026학년도/행사·체험학습", dirs)
+        like = next(s for s in r["suggest"] if s["dir"] == "2026학년도/행사·체험학습")
+        self.assertIn("비슷한 파일: 현장체험학습 참가 동의서.hwp", like["why"])
+        self.assertFalse(any(d.startswith("오래된 문서") for d in dirs + r["dirs"]))
 
 
 class AutoTidySimilarityTests(Base):
