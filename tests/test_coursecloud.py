@@ -51,6 +51,26 @@ class CleanTests(unittest.TestCase):
         self.assertEqual(cc.check_groups(groups, "2", ["물리학", "경제"]), ["과학 탐구"])
         self.assertEqual(cc.check_groups(groups, "2", ["물리학", "화학"]), ["사회 탐구"])
 
+    def test_course_info_and_checks(self):
+        d = json.loads(json.dumps(SETUP))
+        d["courses"] = {"2": [{"subject": "물리학", "credit": "4", "semester": "1", "label": "물리학(일반)", "area": "과학", "family": "과학",
+                               "core": False, "requires": [{"name": "통합과학", "options": [], "prior": "elective"}], "fill": "#fff", "name": "몰래"},
+                              {"subject": "경제", "credit": 3.5, "semester": "0"}]}
+        d["groups"][0]["checks"] = {"v": 1, "grade": "2", "semesters": {"1": {"label": "2-1", "designated": 20, "target": 29}}}
+        s = cc.clean_setup(d)
+        self.assertEqual(s["courses"]["2"][0], {"subject": "물리학", "credit": 4, "semester": "1", "label": "물리학(일반)", "area": "과학",
+                                                "family": "과학", "core": False, "requires": [{"name": "통합과학", "options": [], "prior": "elective"}]})
+        self.assertEqual(s["courses"]["2"][1]["credit"], 3.5)
+        self.assertEqual(s["groups"][0]["checks"]["v"], 1)
+        for mut in (lambda x: x["courses"]["2"].append({"subject": "없는과목"}),
+                    lambda x: x["courses"]["2"][0].update(credit="많이"),
+                    lambda x: x["courses"]["2"][0].update(semester="3"),
+                    lambda x: x["groups"][0].update(checks={"big": "가" * 9000})):
+            bad = json.loads(json.dumps(d))
+            mut(bad)
+            with self.assertRaises(EvalCloudError):
+                cc.clean_setup(bad)
+
     def test_codes(self):
         codes = cc.new_codes(300)
         self.assertEqual(len(set(codes)), 300)
@@ -151,6 +171,16 @@ class CloudTests(unittest.TestCase):
         self.assertEqual((seats[(1, 1)]["keep"], seats[(1, 1)]["sel"], seats[(1, 1)]["canChange"]), (["물리학", "경제"], ["물리학", "경제"], True))
         self.assertEqual(seats[(1, 2)]["canChange"], False)
         self.assertEqual(self.cc.summary(nid)["prev_id"], cid)
+        self.assertTrue(seats[(1, 2)]["submittedAt"])           # 그대로인 학생은 낸 것으로 남음
+        self.cc.pull(nid, full=True)
+        rows = {(r["classroom"], r["number"]): r for r in self.cc.results(nid)["rows"]}
+        self.assertEqual((rows[(1, 2)]["submitted"], rows[(1, 2)]["sel"]), (True, ["생명과학", "지구과학", "경제"]))
+        a = self.cc.next_round(cid, ["화학"], mode="all")
+        self.assertEqual(len(a["codes"]), 3)                    # 전체 다시 고르기: 모두 코드
+        aseats = [ec.dec_fields(v) for k, v in self.fake.docs.items() if k.startswith(f"courses/{a['id']}/seats/")]
+        self.assertTrue(all(x["keep"] == [] for x in aseats))
+        with self.assertRaises(EvalCloudError):
+            self.cc.next_round(cid, ["화학"], mode="몰라")
 
     def test_delete_saves_results_first(self):
         r = self.cc.create(SETUP, "open")

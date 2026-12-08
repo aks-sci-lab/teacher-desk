@@ -60,7 +60,7 @@ def coursecloud_post(app, q, body):
     if act == "select":
         return _run(cc.teacher_select, cid, body.get("code"), body.get("sel"))
     if act == "next_round":
-        r = _run(cc.next_round, cid, body.get("cancelled"), body.get("days") or 7)
+        r = _run(cc.next_round, cid, body.get("cancelled"), body.get("days") or 7, body.get("mode") or "affected")
         app.db.log(f"수강신청 클라우드: 다음 차수 만듦(다시 고를 학생 {len(r['codes'])}명)")
         return r
     if act == "usage":

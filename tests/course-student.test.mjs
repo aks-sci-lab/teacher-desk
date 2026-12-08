@@ -66,3 +66,67 @@ test('잠김 까닭: 준비 중·마감·마감 시각·다시 고를 것 없음
     assert.match(lockReason({ ...META, closesAt: 1 }, SEAT), /지났/);
     assert.match(lockReason(META, { ...SEAT, canChange: false }), /다시 고를 과목이 없/);
 });
+
+// ---- 이수 점검: 교육과정 창(web/curriculum/course-checks.js)과 같은 답인지 ----
+import { readFileSync } from 'node:fs';
+import vm from 'node:vm';
+import { applicationState, issueText, semesterText, isCore, family } from '../pass/course/js/checks.js';
+import { totals, twinOf } from '../pass/course/js/pick.js';
+
+function curriculumChecks() {
+    const ctx = { console, document: undefined, window: undefined };
+    vm.createContext(ctx);
+    vm.runInContext(readFileSync(new URL('../web/curriculum/course-checks.js', import.meta.url), 'utf8') +
+        '\n;globalThis.__cc = { courseCheckApplicationState, courseCheckIssueText, courseCheckSemesterText };', ctx);
+    return ctx.__cc;
+}
+
+const APP = {
+    student: { grade: 1 },
+    courses: [
+        { subject: '물리학', credit: 4, semester: '1', area: '과학', family: '과학', requires: [{ name: '통합과학', options: [], prior: 'elective' }] },
+        { subject: '역학과 에너지', credit: 4, semester: '1', area: '과학', family: '과학', requires: [{ name: '물리학', options: ['물리학'] }] },
+        { subject: '화학', credit: 4, semester: '2', area: '과학', family: '과학', requires: [{ name: '물리학', options: ['물리학'] }] },
+        { subject: '미적분Ⅰ', credit: 4, semester: '1', area: '수학', family: '수학', requires: [{ name: '대수', options: ['대수'], designatedSemester: '2' }] },
+        { subject: '대수', credit: 4, semester: '', area: '수학', family: '수학' },
+        { subject: '경제 (1학기)', groupSubject: '경제', credit: 3, semester: '1', area: '사회', family: '사회' },
+        { subject: '경제 (2학기)', groupSubject: '경제', credit: 3, semester: '2', area: '사회', family: '사회' },
+    ],
+    groups: [
+        { id: 'g1', name: '2-1 과학', grade: '2', semester: '1', courses: ['물리학', '역학과 에너지'], count: 1,
+            checks: { v: 1, grade: '2', semesters: { 1: { label: '2-1', designated: 20, target: 31 }, 2: { label: '2-2', designated: 22, target: 31 } },
+                families: [{ family: '과학', required: 10, base: 6, possible: 2 }, { family: '수학', required: 8, base: 4, possible: 0 }, { family: '사회', required: 8, base: 0, possible: 0 }],
+                cumulative: { before: 58, after: 58, target: 174, creative: 18, total: 192 } } },
+        { id: 'g2', name: '2-2 과학', grade: '2', semester: '2', courses: ['화학'], count: 1 },
+        { id: 'g3', name: '사회', grade: '2', semester: '0', courses: ['경제 (1학기)', '경제 (2학기)'], count: 1 },
+    ],
+};
+
+test('이수 점검: 학생 페이지 계산 = 교육과정 창 계산(같은 자료 여러 고르기)', () => {
+    const cc = curriculumChecks();
+    const picks = [[], ['물리학'], ['역학과 에너지'], ['물리학', '화학'], ['역학과 에너지', '화학', '미적분Ⅰ'], ['미적분Ⅰ', '대수', '경제 (2학기)'], ['물리학', '경제 (1학기)', '화학', '대수']];
+    for (const sel of picks) {
+        const mine = applicationState(APP, sel);
+        const theirs = JSON.parse(JSON.stringify(cc.courseCheckApplicationState(APP, sel)));
+        assert.deepEqual(JSON.parse(JSON.stringify(mine)), theirs, sel.join(','));
+        for (const issue of mine.issues) assert.equal(issueText(issue, { student: true }), cc.courseCheckIssueText(issue, { student: true }));
+        for (const row of mine.semesters) assert.equal(semesterText(row), cc.courseCheckSemesterText(row));
+    }
+    assert.equal(applicationState({ courses: [{ subject: 'a' }], groups: [] }, ['a']), null);   // 점검 정보 없으면 점검표 없음
+});
+
+test('국·영·수·교과(군)·합계·같은 과목 두 학기', () => {
+    assert.equal(isCore({ subject: '대수' }), true);
+    assert.equal(isCore({ subject: '물리학', area: '과학' }), false);
+    assert.equal(isCore({ subject: '물리학', core: true }), true);
+    assert.equal(family({ area: '기술·가정' }, '정보'), '기술·가정/정보/제2외국어/한문/교양');
+    assert.equal(family({}, '한국사1'), '한국사');
+    const meta = { courses: { 2: APP.courses } };
+    assert.deepEqual(totals(meta, '2', ['물리학', '대수']), { count: 2, credits: 8, core: 4, corePercent: 50 });
+    assert.equal(twinOf(['경제 (1학기)'], '경제 (2학기)'), '경제 (1학기)');
+    assert.equal(twinOf(['경제 (1학기)'], '경제 (1학기)'), '');
+    const meta2 = { ...META, groups: [], subjects: { 2: ['경제 (1학기)', '경제 (2학기)'] } };
+    const r = toggle(meta2, SEAT, ['경제 (1학기)'], '경제 (2학기)');
+    assert.match(r.msg, /한 학기만/);
+    assert.equal(check(meta2, '2', ['경제 (1학기)', '경제 (2학기)']).ok, false);
+});

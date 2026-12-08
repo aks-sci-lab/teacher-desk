@@ -105,15 +105,87 @@ def clean_setup(setup):
         if not isinstance(courses, list) or not courses or any(c not in subjects[g] for c in courses):
             raise _err(f"'{gr.get('name', '')}' 그룹 과목이 {g}학년 과목 목록에 없어요.")
         semester = str(gr.get("semester") or "")
-        if semester not in ("", "1", "2"):
-            raise _err("그룹 학기는 1·2 또는 비움(학기 미정)이에요.")
-        groups.append({"id": gid, "name": _text(gr.get("name"), "그룹 이름"), "grade": g, "semester": semester,
-                       "courses": list(courses), "count": _int(gr.get("count"), "고를 과목 수", 0, len(courses))})
+        if semester not in ("", "0", "1", "2"):
+            raise _err("그룹 학기는 1·2 또는 0·비움(학기 미정)이에요.")
+        row = {"id": gid, "name": _text(gr.get("name"), "그룹 이름"), "grade": g, "semester": semester,
+               "courses": list(courses), "count": _int(gr.get("count"), "고를 과목 수", 0, len(courses))}
+        if gr.get("checks") is not None:
+            row["checks"] = clean_checks(gr["checks"])
+        groups.append(row)
     if len(groups) > MAX_GROUPS or len({g["id"] for g in groups}) != len(groups):
         raise _err(f"선택 그룹은 {MAX_GROUPS}개까지, 번호는 서로 달라야 해요.")
     seats = clean_seats(setup.get("seats"), subjects)
     days = _int(setup.get("days", 7), "열어 둘 날 수", 1, 60)
-    return {"title": title, "year": year, "round": rnd, "subjects": subjects, "groups": groups, "seats": seats, "days": days}
+    courses = clean_courses(setup.get("courses"), subjects)
+    return {"title": title, "year": year, "round": rnd, "subjects": subjects, "groups": groups, "seats": seats, "days": days,
+            "courses": courses}
+
+
+COURSE_TEXT = ("label", "area", "groupSubject", "family")
+
+
+def clean_courses(courses, subjects):
+    """학생 화면이 쓸 과목 정보(학점·학기·표시 이름·교과(군)·국영수·위계). 없으면 이름만으로 보여 줌.
+    교육과정 창의 getGroupedApplicationSubjects + courseCheckAttachToSetup 이 만든 값에서 필요한 칸만 받는다."""
+    if courses is None:
+        return {}
+    if not isinstance(courses, dict):
+        raise _err("과목 정보 모양이 맞지 않아요.")
+    out = {}
+    for grade, rows in courses.items():
+        g = str(grade)
+        if g not in subjects or not isinstance(rows, list) or len(rows) > MAX_COURSES:
+            raise _err(f"{g}학년 과목 정보가 과목 목록과 맞지 않아요.")
+        clean = []
+        for c in rows:
+            if not isinstance(c, dict) or c.get("subject") not in subjects[g]:
+                raise _err(f"{g}학년 과목 정보에 목록에 없는 과목이 있어요.")
+            row = {"subject": c["subject"]}
+            if c.get("credit") is not None:
+                try:
+                    credit = float(c["credit"])
+                except (TypeError, ValueError):
+                    raise _err(f"{c['subject']} 학점은 숫자여야 해요.")
+                if not 0 <= credit <= 30:
+                    raise _err(f"{c['subject']} 학점이 너무 커요.")
+                row["credit"] = int(credit) if credit == int(credit) else credit
+            sem = str(c.get("semester") or "")
+            if sem not in ("", "0", "1", "2"):
+                raise _err(f"{c['subject']} 학기는 1·2·0(미정)이에요.")
+            row["semester"] = sem
+            for k in COURSE_TEXT:
+                if c.get(k):
+                    row[k] = _text(str(c[k]), k, 1, 80)
+            if c.get("core") is not None:
+                row["core"] = bool(c["core"])
+            req = c.get("requires") or []
+            if not isinstance(req, list) or len(req) > 10:
+                raise _err(f"{c['subject']} 위계 정보 모양이 맞지 않아요.")
+            reqs = []
+            for r in req:
+                if not isinstance(r, dict):
+                    raise _err(f"{c['subject']} 위계 정보 모양이 맞지 않아요.")
+                opts = r.get("options") or []
+                if not isinstance(opts, list) or len(opts) > 20 or any(not isinstance(o, str) or len(o) > 80 for o in opts):
+                    raise _err(f"{c['subject']} 위계 정보 모양이 맞지 않아요.")
+                item = {"name": _text(str(r.get("name", "")), "위계 과목", 1, 80), "options": list(opts)}
+                if str(r.get("designatedSemester") or "") in ("1", "2"):
+                    item["designatedSemester"] = str(r["designatedSemester"])
+                if r.get("prior"):
+                    item["prior"] = "elective"
+                reqs.append(item)
+            if reqs:
+                row["requires"] = reqs
+            clean.append(row)
+        out[g] = clean
+    return out
+
+
+def clean_checks(checks):
+    """그룹에 실린 이수 점검 정보(course-checks.js courseCheckEventPayload 의 checks) — 모양만 보고 그대로. 이름 없음."""
+    if not isinstance(checks, dict) or len(json.dumps(checks, ensure_ascii=False)) > 8000:
+        raise _err("이수 점검 정보가 너무 크거나 모양이 맞지 않아요.")
+    return json.loads(json.dumps(checks))
 
 
 def clean_seats(seats, subjects):
@@ -139,10 +211,10 @@ def clean_seats(seats, subjects):
     return out
 
 
-def seat_doc(seat, sel=(), keep=(), can_change=True):
+def seat_doc(seat, sel=(), keep=(), can_change=True, submitted=0):
     return {"grade": seat["grade"], "classroom": seat["classroom"], "number": seat["number"], "uid": "",
             "sel": list(sel), "prev": [], "n": 0, "by": "", "keep": list(keep), "canChange": bool(can_change),
-            "updatedAt": SERVER, "submittedAt": None}
+            "updatedAt": SERVER, "submittedAt": Ts(submitted) if submitted else None}
 
 
 def check_groups(groups, grade, sel):
@@ -226,12 +298,12 @@ class CourseCloud:
         codes = new_codes(len(s["seats"]))
         closes = now_ms() + s["days"] * 86400_000
         meta = {"v": 1, "title": s["title"], "year": s["year"], "round": s["round"], "status": status,
-                "closesAt": Ts(closes), "subjects": s["subjects"], "groups": s["groups"]}
+                "closesAt": Ts(closes), "subjects": s["subjects"], "groups": s["groups"], "courses": s["courses"]}
         writes = [make_write(self._name(self._rel(cid)), meta, create=True)]
         writes += [make_write(self._name(self._rel(cid, c)), seat_doc(seat), create=True) for c, seat in zip(codes, s["seats"])]
         self.cloud.commit(writes)
         rec = {"id": cid, "title": s["title"], "year": s["year"], "round": s["round"], "status": status, "closes_at": closes,
-               "created_at": now_ms(), "subjects": s["subjects"], "groups": s["groups"],
+               "created_at": now_ms(), "subjects": s["subjects"], "groups": s["groups"], "courses": s["courses"],
                "seats": {c: {**seat, "sel": [], "prev": [], "n": 0, "by": "", "entered": False, "updated_at": 0, "submitted_at": 0,
                              "keep": [], "can_change": True}
                          for c, seat in zip(codes, s["seats"])},
@@ -307,7 +379,7 @@ class CourseCloud:
                          "prev": s["prev"], "n": s["n"], "by": s["by"], "entered": s["entered"], "submitted": bool(s["submitted_at"]),
                          "submitted_at": iso(s["submitted_at"]), "updated_at": iso(s["updated_at"]), "check": bad,
                          "keep": s.get("keep", []), "can_change": s.get("can_change", True)})
-        return {**self.summary(cid), "groups": rec["groups"], "subjects": rec["subjects"], "rows": rows}
+        return {**self.summary(cid), "groups": rec["groups"], "subjects": rec["subjects"], "courses": rec.get("courses") or {}, "rows": rows}
 
     def summary(self, cid, with_codes=False):
         rec = self._load(cid)
@@ -354,7 +426,7 @@ class CourseCloud:
         rec = self._load(cid)
         old = rec["seats"][code]
         new = new_codes(1, rec["seats"].keys())[0]
-        doc = seat_doc(old, old["sel"], old.get("keep", []), old.get("can_change", True))
+        doc = seat_doc(old, old["sel"], old.get("keep", []), old.get("can_change", True), old["submitted_at"])
         doc.update(prev=old["prev"], n=old["n"], by=old["by"])
         self.cloud.commit([make_write(self._name(self._rel(cid, new)), doc, create=True),
                            {"delete": self._name(self._rel(cid, code))}])
@@ -382,9 +454,12 @@ class CourseCloud:
         return self.pull(cid)
 
     # ---- 다음 차수 ----
-    def next_round(self, cid, cancelled, days=7):
+    def next_round(self, cid, cancelled, days=7, mode="affected"):
         """폐강 과목(cancelled)을 고른 학생(과 아직 안 낸 학생)만 다시 고르는 새 신청. 폐강 안 된 과목은 keep 으로 잠겨 못 바꿈(규칙 hasAll).
-        새 코드는 바꿀 수 있는 학생 것만 돌려줌(그 쪽지만 인쇄)."""
+        새 코드는 바꿀 수 있는 학생 것만 돌려줌(그 쪽지만 인쇄).
+        mode="all"(전체 학생 재선택): 모두 다시 고름 — 폐강 안 된 과목은 미리 골라 두되 잠그지 않음."""
+        if mode not in ("affected", "all"):
+            raise _err("다시 고를 학생은 '폐강 과목 고른 학생만' 또는 '전체' 중 하나예요.")
         self.pull(cid, full=True)
         rec = self._load(cid)
         cancelled = set(cancelled or [])
@@ -394,25 +469,27 @@ class CourseCloud:
         subjects = {g: [c for c in cs if c not in cancelled] for g, cs in rec["subjects"].items()}
         groups = [{**g, "courses": [c for c in g["courses"] if c not in cancelled]} for g in rec["groups"]]
         groups = [{**g, "count": min(g["count"], len(g["courses"]))} for g in groups if g["courses"]]
+        courses = {g: [c for c in cs if c["subject"] not in cancelled] for g, cs in (rec.get("courses") or {}).items()}
         nid = new_course_id()
         seats = sorted(rec["seats"].values(), key=lambda s: (s["grade"], s["classroom"], s["number"]))
         codes = new_codes(len(seats))
         closes = now_ms() + _int(days, "열어 둘 날 수", 1, 60) * 86400_000
         meta = {"v": 1, "title": rec["title"], "year": rec["year"], "round": rec["round"] + 1, "status": "open",
-                "closesAt": Ts(closes), "subjects": subjects, "groups": groups}
+                "closesAt": Ts(closes), "subjects": subjects, "groups": groups, "courses": courses}
         writes = [make_write(self._name(self._rel(nid)), meta, create=True)]
         new_seats = {}
         for code, s in zip(codes, seats):
-            keep = [c for c in s["sel"] if c not in cancelled]
-            can = any(c in cancelled for c in s["sel"]) or not s["submitted_at"]   # 폐강 과목을 골랐거나 아직 안 낸 학생만
-            writes.append(make_write(self._name(self._rel(nid, code)), seat_doc(s, keep, keep, can), create=True))
-            new_seats[code] = {"grade": s["grade"], "classroom": s["classroom"], "number": s["number"], "sel": keep, "prev": [], "n": 0,
+            kept = [c for c in s["sel"] if c not in cancelled]
+            can = mode == "all" or any(c in cancelled for c in s["sel"]) or not s["submitted_at"]   # 폐강 과목을 골랐거나 아직 안 낸 학생만
+            keep = [] if mode == "all" else kept
+            writes.append(make_write(self._name(self._rel(nid, code)), seat_doc(s, kept, keep, can, 0 if can else s["submitted_at"]), create=True))
+            new_seats[code] = {"grade": s["grade"], "classroom": s["classroom"], "number": s["number"], "sel": kept, "prev": [], "n": 0,
                                "by": "", "entered": False, "updated_at": 0, "submitted_at": 0 if can else s["submitted_at"],
                                "keep": keep, "can_change": can}
         self.cloud.commit(writes)
         nrec = {"id": nid, "title": rec["title"], "year": rec["year"], "round": rec["round"] + 1, "status": "open", "closes_at": closes,
-                "created_at": now_ms(), "subjects": subjects, "groups": groups, "seats": new_seats, "since": 0, "pulled_at": 0,
-                "deleted": False, "reads": 0, "prev_id": cid, "cancelled": sorted(cancelled)}
+                "created_at": now_ms(), "subjects": subjects, "groups": groups, "courses": courses, "seats": new_seats, "since": 0, "pulled_at": 0,
+                "deleted": False, "reads": 0, "prev_id": cid, "cancelled": sorted(cancelled), "mode": mode}
         with self._lock:
             self._save(nrec)
         return self.summary(nid, with_codes=True)
