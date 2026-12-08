@@ -356,19 +356,16 @@ class DocsMixin:
             self.send(text, cid, [[{"text": "↩ 되돌리기", "callback_data": f"fo:u:{h['id']}"},
                                {"text": "취소", "callback_data": "fo:x"}]])
             return text
-        mode = {"종류": "type", "종류별": "type", "연월": "month", "연월별": "month", "월별": "month",
-                "주제": "keyword", "주제별": "keyword", "낱말": "keyword",
-                "ai": "ai", "AI": "ai", "에이아이": "ai", "AI 분류": "ai", "자동": "ai"}.get(arg)
+        # F2 정할 것 ②(12-08): 종류·연월·주제로 나누기는 숨김 — 단추·낱말은 AI 분류만 (예전 단추 fo:p:type 등은 그대로 돎)
+        mode = {"ai": "ai", "AI": "ai", "에이아이": "ai", "AI 분류": "ai", "자동": "ai"}.get(arg)
         if mode:
             return self.tidy_preview(cid, mode)
         folder = self.config["folderdoc_folder"] or "(아직 없음 — 앱 왼쪽 아래 📂 업무 폴더에서 고르세요)"
-        rules = "있음" if self.fileorg.rules() else "없음 (앱의 📂 업무 폴더 → 🧹 정리 도우미에서 적습니다)"
-        text = (f"📂 파일 정리 — 업무 폴더: {folder}\n어떻게 정리할까요? 먼저 미리보기만 보여 드리고, "
-                f"[옮기기]를 눌러야 옮깁니다. 지우거나 덮어쓰지 않습니다.\n주제별 규칙: {rules}\n"
-                "🤖 AI 분류는 파일 이름과 색인 요약만 보고 정한 폴더 안에서만 나눕니다 (폴더 목록은 앱의 📂 업무 폴더 → 🧹 정리 도우미).")
-        self.send(text, cid, [[{"text": "📑 종류별", "callback_data": "fo:p:type"}, {"text": "📅 연월별", "callback_data": "fo:p:month"},
-                           {"text": "🏷 주제별", "callback_data": "fo:p:keyword"}],
-                          [{"text": "🤖 AI 분류 (정한 폴더 안에서만)", "callback_data": "fo:p:ai"}],
+        text = (f"📂 파일 정리 — 업무 폴더: {folder}\n🤖 AI 분류 — 파일 이름과 색인 요약만 보고 분류 폴더 목록 안에서 나눠 봅니다 "
+                "(폴더 목록은 앱의 📂 업무 폴더 → 🧹 정리 도우미). 먼저 미리보기만 보여 드리고, "
+                "[옮기기]를 눌러야 옮깁니다. 지우거나 덮어쓰지 않습니다.\n"
+                "새로 들어온 파일은 자료 정리가 비슷한 파일·전에 둔 곳을 보고 알아서 정리합니다.")
+        self.send(text, cid, [[{"text": "🤖 AI 로 나눠 보기 (미리보기)", "callback_data": "fo:p:ai"}],
                           [{"text": "↩ 마지막 정리 되돌리기", "callback_data": "fo:ul"}, {"text": "취소", "callback_data": "fo:x"}]])
         return text
 

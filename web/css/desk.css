@@ -2535,12 +2535,19 @@ body.desk-file-dragging #app.dock-float #dock-rail .dock-rail-tab { background: 
 /* 단추 옆 작은 창 (0.6.181 popover.js): 폴더 고르기 · 누구에게 보낼까요 · 올릴 파일 추천 */
 .pop-card { position: fixed; z-index: 3200; max-width: calc(100vw - 16px); max-height: calc(100vh - 16px); overflow: auto; padding: var(--sp-3) var(--sp-4) var(--sp-4); background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-lg); box-shadow: var(--shadow-float); font-size: var(--t-sm); }
 .pop-title { margin: 0 0 var(--sp-2); font-size: var(--t-md); }
+/* F2 추천 폴더 칩 (folderpick.js dirChips): 첨부 칩과 같은 알약, 옅은 파랑 — 누르면 그 폴더에. 쪽지 첨부·한글 편집기 같이 씀 */
+.dirchip { display: inline-block; max-width: 11em; padding: 2px var(--sp-2); border: 1px solid transparent; border-radius: var(--r-pill);
+    background: var(--accent-soft); color: var(--accent); font: inherit; font-size: var(--t-sm); line-height: 1.5;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
+.dirchip:hover { border-color: var(--accent); }
+.dirchip.other { background: transparent; color: var(--muted); border-color: var(--line-strong); border-style: dashed; }
+.dirchip.other:hover { color: var(--accent); border-color: var(--accent); }
 .fp-body { display: flex; flex-direction: column; }
 .fp-sec { margin: var(--sp-2) 0 var(--sp-1); }
 .fp-row { display: flex; align-items: center; gap: var(--sp-2); width: 100%; padding: var(--sp-2); border: 0; border-radius: var(--r-sm); background: none; font: inherit; font-size: var(--t-sm); color: var(--ink); text-align: left; cursor: pointer; }
 .fp-row:hover, .fp-row:focus-visible { background: var(--accent-soft); }
-.fp-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.fp-why { flex: none; }
+.fp-name { flex: 0 1 auto; max-width: 65%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fp-why { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: right; }   /* F2 까닭이 길어도 폴더 이름이 먼저 보이게 */
 .fp-list { display: flex; flex-direction: column; }
 .fp-none { margin: var(--sp-1) var(--sp-2); }
 .fp-find { width: 100%; box-sizing: border-box; padding: var(--sp-2); border: 1px solid var(--line); border-radius: var(--r-sm); font: inherit; font-size: var(--t-sm); }
@@ -2572,3 +2579,11 @@ body.desk-file-dragging #app.dock-float #dock-rail .dock-rail-tab { background: 
 .upk-sort { display: inline-flex; gap: 2px; flex: none; }
 .upk-sort-b { padding: 1px var(--sp-2); border: 1px solid var(--line-strong); border-radius: var(--r-pill); background: none; font: inherit; font-size: var(--t-sm); color: var(--muted); cursor: pointer; }
 .upk-sort-b.on { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
+/* F2 한글 편집기: 만든 문서 → 업무 폴더 (hwpplace.js) */
+.hwp-place-btn { align-self: flex-start; margin-top: 2px; padding: 1px var(--sp-2); border: 1px dashed var(--line-strong); border-radius: var(--r-pill);
+    background: none; color: var(--accent); font: inherit; font-size: var(--t-sm); cursor: pointer; }
+.hwp-place-btn:hover { border-color: var(--accent); background: var(--accent-soft); }
+.hwp-place p { margin: 0 0 var(--sp-2); }
+.hwp-place-chips { display: flex; flex-wrap: wrap; gap: var(--sp-1); }
+.hwp-place-no { margin-top: var(--sp-2); padding: 0; border: 0; background: none; color: var(--muted); font: inherit; font-size: var(--t-sm); cursor: pointer; }
+.hwp-place-no:hover { color: var(--ink); text-decoration: underline; }

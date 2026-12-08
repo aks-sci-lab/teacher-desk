@@ -91,7 +91,7 @@ class PlanTests(unittest.TestCase):
 
     def test_fileorg_doc_open(self):
         self.assertEqual(plan("파일 정리해줘")["mode"], "ai")
-        self.assertEqual(plan("업무 폴더 월별로 정리해 줘")["mode"], "month")
+        self.assertEqual(plan("업무 폴더 월별로 정리해 줘")["mode"], "ai")   # F2 ②: 종류·연월·주제 나누기는 숨김
         self.assertEqual(plan("협의회 회의록 써줘")["task"], "협의회 회의록")
         self.assertEqual(plan("출석부 열어줘"), {"kind": "open", "view": "attendance", "label": "출결"})
         self.assertIsNone(plan("출석부 열어서 7번 학생 결석 며칠인지 세어 줘"))   # 긴 말은 화면 열기가 아님
