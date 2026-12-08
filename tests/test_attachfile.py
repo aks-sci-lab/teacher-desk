@@ -29,7 +29,7 @@ class FilerTests(unittest.TestCase):
         self.down, self.work = tmp / "받은파일", tmp / "업무"
         self.down.mkdir()
         self.work.mkdir()
-        self.env.config.values.update(folderdoc_folder=str(self.work), ai_enabled=True)
+        self.env.config.values.update(folderdoc_folder=str(self.work), ai_enabled=True, tidy_use=True)
         self.org = fileorg.Organizer(self.env.db, self.env.config, tmp / "fo")
         self.ai = FakeAI("1: 행사·체험학습")
         self.filer = attachfile.Filer(self.env.db, self.env.config, self.org, ask_factory=lambda: self.ai,
@@ -75,7 +75,7 @@ class FilerTests(unittest.TestCase):
         rec = self.filer.file([p], None)[0]
         self.assertEqual(rec["where"], f"{self.year}학년도/받은 파일/메모 (2).txt")
         self.assertEqual((self.work / f"{self.year}학년도" / "받은 파일" / "메모.txt").read_bytes(), b"old")
-        self.env.config.values["cool_attach_sort"] = False
+        self.env.config.values["tidy_use"] = False
         q = self.down / "다른.txt"
         q.write_bytes(b"x")
         self.assertEqual(self.filer.file([q], None), [])          # 끄면 옮기지 않음
@@ -122,10 +122,10 @@ class FilerTests(unittest.TestCase):
     def test_turning_off_and_on_starts_from_then(self):
         self.filer.scan(now=1000)
         self.assertEqual(self.env.db.get_meta(attachfile.START_META), 1000)
-        self.env.config.values["cool_attach_sort"] = False
+        self.env.config.values["tidy_use"] = False
         self.filer.scan(now=2000)
         self.assertIsNone(self.env.db.get_meta(attachfile.START_META))
-        self.env.config.values["cool_attach_sort"] = True
+        self.env.config.values["tidy_use"] = True
         self.filer.scan(now=3000)
         self.assertEqual(self.env.db.get_meta(attachfile.START_META), 3000)
 
@@ -158,7 +158,7 @@ class EdufineSaveTests(FilerTests):
     """0.6.114 에듀파인 [PC 저장] → 업무 폴더/에듀파인 받은 공문/ → 수신함 공문 + 학년도/분류 폴더."""
 
     def test_saved_document_goes_to_inbox_and_files_are_sorted(self):
-        self.env.config.values.update(edufine_sort=True)
+        self.env.config.values.update(tidy_use=True)
         self.assertEqual(self.filer.scan_edufine(), 0)
         box = self.work / attachfile.EDU_DIR
         self.assertTrue(box.is_dir())                                   # PC 저장에서 고를 수 있게 미리 만듦
@@ -184,7 +184,7 @@ class EdufineSaveTests(FilerTests):
         self.assertFalse(sub.exists())                                   # 빈 폴더는 지움
         self.assertTrue(new.exists())                                    # 아직 저장 중인 공문은 기다림
         self.assertEqual(self.filer.scan_edufine(), 0)
-        self.env.config.values.update(edufine_sort=False)
+        self.env.config.values.update(tidy_use=False)
         os.utime(new, (old, old))
         self.assertEqual(self.filer.scan_edufine(), 0)                   # 끄면 안 함
         self.assertTrue(new.exists())
@@ -201,7 +201,7 @@ class EdufineSaveTests(FilerTests):
 
     def test_pc_save_odt_body_and_ozd_attachment(self):
         import zipfile
-        self.env.config.values.update(edufine_sort=True)
+        self.env.config.values.update(tidy_use=True)
         box = self.work / attachfile.EDU_DIR
         box.mkdir()
         body = box / "(가짜고등학교-15315 (본문)) 정기고사 운영 관련 물품.odt"
@@ -254,7 +254,7 @@ class ItemApiTests(ApiBase):
         down = Path(self.env.tmp.name) / "받은파일"
         work.mkdir()
         down.mkdir()
-        self.env.config.values["folderdoc_folder"] = str(work)
+        self.env.config.values.update(folderdoc_folder=str(work), tidy_use=True)
         iid = self.env.db.add_item("cool", "평가 안내", "본문 (첨부 파일: 수행평가.hwp)", "2026-11-30 10:00:00", analyze("본문"))
         (down / "수행평가.hwp").write_bytes(b"x")
         self.app.attach_filer.file([down / "수행평가.hwp"], {"id": iid, "title": "평가 안내"})

@@ -7,6 +7,7 @@ import { el, clear } from './ui.js';
 import { icon } from './icons.js';
 import { on, viewById, showView, getLayout, setLayout } from './shell.js';
 import './splitters.js';
+import { folderUse } from './store.js';
 
 const root = document.documentElement;
 const FOLD_BELOW = 1560;   // 이보다 좁은 창은 저절로 접음 (노트북 FHD 125%=1536, 150%=1280)
@@ -105,6 +106,10 @@ const folderBtn = el('button.act#lm-folder', {
     onclick: async () => (await import('./views/files.js')).openFolderWin(),
 }, el('span.ico', icon('files')), el('span.lbl', '업무 폴더'));
 document.getElementById('lm-msg')?.prepend(folderBtn);
+// F4: ⚙ 설정 › 📂 업무 폴더 '업무 폴더 쓰기'를 끄면 이 줄을 숨김 (다시 켜면 바로 보임)
+const showFolderBtn = () => { folderBtn.hidden = !folderUse(); };
+on('settings', showFolderBtn);
+on('state', showFolderBtn);
 
 const menuButton = t => t?.closest?.('#topbar .act, #lm-msg .dock-rail-tab');
 const topbar = document.getElementById('topbar');

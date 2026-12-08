@@ -27,7 +27,7 @@ import urllib.request
 
 from . import VERSION, applog, webhost, aiclass, evalcloud, examgate, attcheck, cliconnect, fileorg, folderdoc, register, cloudcrypt, cloudsync, gdrive, schoolshare, gcal, calllog, classrecords, classroom, classvote, visits, neisfill, capture as capture_mod, updater, window as window_mod, absence, ai, bell, coolmsg, extract, holidays, localai, neis, picker, printing, preview, providers, queries, schoolcal, timetable, weekplan
 from .collect import SOURCES, add_text_item, cool_me, diagnose, item_file
-from .config import APP_DIR
+from .config import APP_DIR, folder_on, folder_off_text, tidy_on
 from .db import now_str
 from .ics import to_ics
 from .scheduler import next_slot
@@ -594,9 +594,9 @@ def put_settings(app, q, body):
         app.config.update(body)
     except ValueError as e:
         raise ApiError(400, str(e))
-    if "fileorg_auto" in body or "folderdoc_folder" in body:
+    if {"tidy_use", "folder_use", "folderdoc_folder"} & set(body):
         try:
-            app.auto_tidy.sync()   # 0.6.43 새 파일 자동 정리: 켜면 그때 있던 파일을 바로 적어 둠, 끄면 지움
+            app.auto_tidy.sync()   # 0.6.43 새 파일 자동 정리: 켜면 그때 있던 파일을 바로 적어 둠, 끄면 지움 (F4 자료 정리·업무 폴더 쓰기)
         except Exception as e:
             app.db.log(f"새 파일 자동 정리 준비 오류: {type(e).__name__}", "warn")
     if any(k.startswith("gcal_") for k in body):

@@ -3,7 +3,7 @@ import { api } from './api.js';
 import { askBrowser } from './browser-ai.js';
 import { el, clear, modal } from './ui.js';
 import { on, showView, getLayout, setLayout, activeTabInfo } from './shell.js';
-import { store, saveSettings } from './store.js';
+import { store, saveSettings, folderUse, folderOn, tidyOn } from './store.js';
 import { actionCard } from './aidock-actions.js';
 import { createDocScope } from './aidock-docs.js';
 import { createChatFiles, fileRow } from './aidock-files.js';
@@ -118,6 +118,13 @@ function build() {
     const withFolder = el('input', { type: 'checkbox' });
     const folderLabel = el('label.check.dock-opt', { title: '읽어 둔 업무 폴더 파일 중 질문과 관계있는 것을 함께 읽고 답합니다' },
         withFolder, el('span', '업무 폴더도 참고'));
+    // F4: ⚙ 설정 › 📂 업무 폴더 '업무 폴더 쓰기'를 끄면 '업무 폴더도 참고'를 숨기고 끔 (다시 켜면 전에 고른 대로)
+    const syncFolderOpt = () => {
+        const ok = folderOn();
+        if (!ok) withFolder.checked = false;
+        else if (folderLabel.hidden) { const f = remembered(FOLDER_KEY); withFolder.checked = f === null ? !!store.settings.ai_enabled : f; }
+        folderLabel.hidden = !ok;
+    };
     const where = el('p.dock-where');
     const question = el('textarea', { rows: 3, maxLength: 2000, placeholder: '질문 입력 · 파일 Ctrl+V 붙여넣기/끌어다 놓기 · Enter 보내기', 'aria-label': 'AI 에게 질문' });
     const send = el('button.btn.primary.small', { type: 'button' }, '보내기');
@@ -239,10 +246,14 @@ function build() {
         }
         const plan = { ...r.plan, cool_ready: r.cool_ready };
         if (plan.kind === 'open') {
-            if (plan.view === 'files') (await import('./views/files.js')).openFolderWin();   // 업무 폴더 창 메뉴 화면 대신 폴더 창
+            // F4: 업무 폴더 쓰기·자료 정리를 끈 PC 는 그 화면 대신 ⚙ 설정 › 📂 업무 폴더를 엶
+            const off = (plan.view === 'files' && !folderUse()) || (plan.view === 'tidy' && !tidyOn());
+            if (off) openSettings('folder');
+            else if (plan.view === 'files') (await import('./views/files.js')).openFolderWin();   // 업무 폴더 창 메뉴 화면 대신 폴더 창
             else if (plan.view === 'tidy') (await import('./views/files.js')).openFiles({ tidy: true });   // F1 정리 도우미
             else showView(plan.view);
-            const msg = `📂 ${plan.label} 화면을 열었습니다.`;
+            const msg = off ? `${plan.view === 'tidy' ? '자료 정리' : '업무 폴더 쓰기'}가 꺼져 있어 ⚙ 설정 › 📂 업무 폴더를 열었습니다. 켜면 쓸 수 있어요.`
+                : `📂 ${plan.label} 화면을 열었습니다.`;
             bubble('ai', msg);
             saveTurn(text, msg, { kind: 'act' });
             return true;
@@ -544,7 +555,7 @@ function build() {
 
     startFormChatImpl = async ({ file, path, prompt, useScreen } = {}) => {
         if (useScreen) { withScreen.checked = true; remember(true); }
-        if (store.settings?.folderdoc_folder) { withFolder.checked = true; remember(true, FOLDER_KEY); }
+        if (folderOn()) { withFolder.checked = true; remember(true, FOLDER_KEY); }
         refresh();
         if (file) await chatForm.setFromOsFile(file);
         else if (path) await chatForm.setFromDeskPath(path);
@@ -564,8 +575,10 @@ function build() {
             const f = remembered(FOLDER_KEY);
             withFolder.checked = f === null ? !!store.settings.ai_enabled : f;
         }
+        syncFolderOpt();
         refresh();
     });
+    on('settings', () => { syncFolderOpt(); refresh(); });
     on('settings', refresh);
     refresh();
     menuScope.sync(true);

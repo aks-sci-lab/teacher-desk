@@ -17,7 +17,7 @@ class EduFolderTests(unittest.TestCase):
         self.work.mkdir()
         self.config = Config(self.root / "config.json")
         self.config.values.update(data_dir=str(self.root / "data"), folderdoc_folder=str(self.work),
-                                  edufine_folder=str(self.root / "2026 가짜고 업무" / "공문 모음"), edufine_sort=True)
+                                  edufine_folder=str(self.root / "2026 가짜고 업무" / "공문 모음"), tidy_use=True)
 
     def tearDown(self):
         self.tmp.cleanup()

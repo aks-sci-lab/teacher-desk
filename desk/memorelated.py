@@ -8,12 +8,15 @@
 - 이 쪽지의 첨부(이미 쪽지 창에 보임)는 뺌. 파일을 새로 열지 않고 색인(folder_files)에 읽어 둔 글만, AI 안 씀.
 - 12-08 배우기(desk/filefeedback.py): 비슷한 쪽지에서 열어 보거나 붙인 파일은 앞으로(이름이 안 맞아도 넣음),
   ✕(관련 없음) 한 파일은 그 쪽지에선 바로 빠지고 비슷한 쪽지에선 내려감(여러 번 쌓이면 빠짐).
+- 12-08 "답장 관련 파일 보내는게 많이 미흡": 쪽지에 적힌 해가 맞아야 해 점수(올해라는 까닭만으론 안 줌), 같은 파일·여러 판은
+  하나로(desk/filegroup.py). 쪽지가 적은 해 파일이 없으면 한 해 차이 파일이 위로(안내 문구 없음, 선생님 "멘트도 필요 없어").
+  답장 파일 고르기 창 맨 위에도 같은 목록.
 """
 
 import re
 from pathlib import Path
 
-from . import filefeedback, folderdoc, foldersearch
+from . import filefeedback, filegroup, folderdoc, foldersearch
 
 LIMIT = 3
 POOL = 40                 # BM25 로 먼저 고를 후보 수
@@ -27,6 +30,7 @@ GENERIC = {
     "올해", "작년", "내년", "관하여", "대하여", "위한", "있습니다", "없습니다", "합니다", "입니다", "해당", "작성",
     "메신저", "쪽지", "보낸", "받는", "사람", "전달", "공유", "검토", "수정", "반영", "의견",
 }
+QUALIFIERS = {"최종", "최종본", "수정", "수정본", "초안", "확정", "배부"}
 SENDER_LINE = re.compile(r"\n*\((?:보낸|받는) 사람:[^\n]*\)\s*$")
 FILES_LINE = re.compile(r"\n*\(첨부 파일:[^\n]*\)[ \t]*")
 YEAR = re.compile(r"(?<!\d)(20\d\d)(?!\d)")
@@ -111,6 +115,7 @@ def related(db, folder, title, body, attach_names=(), sender="", this_year=None,
         summ = folderdoc.norm(r["summary"])
         head = folderdoc.norm(r["body"])
         in_name = [t for t in terms if t in stem]
+        weak = [t for t in in_name if t in QUALIFIERS]   # 12-08 '최종'·'수정'은 꾸밈말: 맞으면 조금만 (주제 낱말이 먼저)
         else_hits = [t for t in terms if t not in in_name and (t in parent or t in summ or t in head)]
         strong = any(t in title_n for t in in_name) or any(len(t) >= 3 for t in in_name)
         fb = filefeedback.boost(sc, p)
@@ -119,19 +124,25 @@ def related(db, folder, title, body, attach_names=(), sender="", this_year=None,
         named = bool(in_name) and (len(in_name) >= 2 or (strong and bool(else_hits)))
         if not named and fb < filefeedback.LEARNED_MIN:
             continue   # 이름에 쪽지 낱말이 없으면 띄우지 않음 (본문에 우연히 겹친 파일은 빼기) — 전에 맞았던 파일만 예외
-        year_hit = (years and year in years) or year == this_year or any(str(y) in path.stem for y in years)
-        score = 3 * len(in_name) + min(3, len(else_hits)) + (2 if year_hit else 0) + f["score"] + fb
+        if years:   # 12-08 쪽지에 해가 적혀 있으면(2027 시수 배정표) 그 해만 '맞음', 한 해 차이는 조금만
+            year_hit = year in years or any(str(y) in path.stem for y in years)
+            near = bool(year) and not year_hit and min(abs(year - y) for y in years) == 1
+        else:
+            year_hit, near = year == this_year, False
+        score = 3 * (len(in_name) - len(weak)) + len(weak) + min(3, len(else_hits)) + (2 if year_hit else 1 if near else 0) + f["score"] + fb
         why = ["이름에 " + "·".join(f"'{t}'" for t in in_name[:2])] if in_name else []
         if fb >= 1:
             why.insert(0, "전에 비슷한 쪽지에서 씀")
         if else_hits:
             why.append("내용에 " + "·".join(f"'{t}'" for t in else_hits[:2]))
-        if year == this_year:
+        if year == this_year and (not years or year_hit):
             why.append("올해 자료")
         elif year:
             why.append(f"{year}학년도")
         d = str(path.parent).replace("\\", "/")
         picked.append(({"path": p, "name": path.name, "dir": "" if d == "." else d, "ext": path.suffix.lower(),
-                        "year": year, "why": " · ".join(why)}, (score, r["mtime"] or 0)))
+                        "year": year, "mtime": r["mtime"], "learned": fb >= 1, "why": " · ".join(why)}, (score, r["mtime"] or 0)))
     picked.sort(key=lambda x: x[1], reverse=True)
-    return {"files": [x[0] for x in picked[:limit]]}
+    # 12-08 같은 파일(지문)은 한 줄, 같은 문서의 여러 판은 '최종'·최신 하나로 (desk/filegroup.py)
+    files = filegroup.collapse(db, [x[0] for x in picked])
+    return {"files": files[:limit]}

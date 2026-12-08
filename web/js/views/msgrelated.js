@@ -10,6 +10,7 @@ import { api } from '../api.js';
 import { el, clear, guarded, toast } from '../ui.js';
 import { fileMark } from './msgcompose.js';
 import { openDocument } from './fileview.js';
+import { folderOn } from '../store.js';
 import { makeDeskFileDraggable } from '../filedrag.js';
 import { sendToPopup } from '../sendto.js';
 
@@ -27,7 +28,7 @@ async function ask(id) {
 // 돌려줌: [탭 줄, 메시지 칸, 자료 칸] — 쿨메신저 쪽지가 아니면 [메시지 칸] 만.
 // extra: 탭 줄 오른쪽 끝에 둘 단추 (쪽지로/채팅으로 보기)
 export function memoTabs(it, msgPane, { onAttach = null, beforeOpen = null, extra = null } = {}) {
-    if (!it?.id || !['cool', 'cool_sent'].includes(it.source)) return [msgPane];
+    if (!it?.id || !['cool', 'cool_sent'].includes(it.source) || !folderOn()) return [msgPane];   // F4 업무 폴더 쓰기 끔: 자료 탭 없음
     const dataPane = el('div.md-scroll.md-data', { hidden: true }, el('p.small.muted.md-data-tip', '업무 폴더에서 찾는 중…'));
     const count = el('b.md-tab-n', '…');
     const msgTab = el('button.md-tab.on', { type: 'button', role: 'tab', 'aria-selected': 'true' }, '💬 메시지');

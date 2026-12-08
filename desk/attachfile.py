@@ -8,7 +8,7 @@
   - 먼저 낱말(파일 이름·쪽지 제목·요약), 맞는 것이 없으면 쪽지 하나에 AI 한 번 (파일 이름과 쪽지 제목·요약 한 줄만, 이름 가림).
   - AI 도 모르면 '학년도/받은 파일' 에 둠 (그래도 위치는 보임).
 - 이름은 바꾸지 않음 (같은 이름이 있으면 '(2)'). 덮어쓰지 않음. 받은 지 2분 안에 바뀐(아직 받는 중인) 파일은 기다림.
-- 옮긴 곳은 attach_files 표에 남겨 수신함 쪽지 화면·텔레그램에 보임. 설정 cool_attach_sort 로 끔.
+- 옮긴 곳은 attach_files 표에 남겨 수신함 쪽지 화면·텔레그램에 보임. ⚙ 설정 › 📂 업무 폴더의 '자료 정리'(tidy_use)로 끔 (F4).
 - 기능을 켠 뒤 생긴 파일만 (예전에 받아 둔 파일은 건드리지 않음).
 - F1(2026-12-08 '파일 정리 한 곳'): AI 가 정한 자리는 바로 옮기지 않고 '정리 기다림'(정리 도우미에서 승인, 선생님 정할 것 ④).
   옮기는 동안 정리 도우미와 같은 '옮기는 중' 표시를 켜고, 업무 폴더 안에서 옮기면 색인·태그·첨부 기록 경로가 따라감.
@@ -24,6 +24,7 @@ from datetime import datetime
 from pathlib import Path
 
 from . import cloudsync, fileorg
+from .config import tidy_on
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS attach_files (
@@ -129,7 +130,7 @@ class Filer:
 
     def enabled(self):
         # 다른 PC 가 쓰는 중(드라이브 읽기 전용)이면 기록이 버려지므로 옮기지 않음 (수집·금요일 정리와 같음)
-        return bool(self.config["cool_attach_sort"] and self.config["folderdoc_folder"]) and not cloudsync.paused()
+        return tidy_on(self.config) and not cloudsync.paused()
 
     # ---- 들어갈 곳 정하기
     def _target(self, files, it):
@@ -312,7 +313,7 @@ class Filer:
         return find_item(self.db, name)
 
     def scan(self, now=None):
-        if not self.config["cool_attach_sort"]:
+        if not tidy_on(self.config):
             if self.db.get_meta(START_META) is not None:   # 끄면 기준 시각을 지워, 다시 켤 때 그 뒤 파일만
                 self.db.execute("DELETE FROM meta WHERE key = ?", (START_META,))
             return 0
@@ -355,7 +356,7 @@ class Filer:
         return Path(root) / EDU_DIR if root else None
 
     def edufine_on(self):
-        return bool(self.config["edufine_sort"] and self.config["folderdoc_folder"]) and not cloudsync.paused()
+        return tidy_on(self.config) and not cloudsync.paused()
 
     def scan_edufine(self, now=None):
         """업무 폴더/에듀파인 받은 공문/ 에 PC 저장한 파일 → 본문은 수신함 공문으로, 본문·붙임은 학년도/분류 폴더로.
