@@ -322,12 +322,17 @@ function build() {
         scroll: () => { log.scrollTop = log.scrollHeight; }, status: msg => { status.textContent = msg; },
     };
     runTaskImpl = spec => runTask(spec, taskDeps);
+    let lastSig = '', lastTask = null;
     helperRender = () => {
         const task = getDockTask();
         const hasSlot = !!(helper && helper.label);
         const canFill = !!(helper?.cells && helper.docName && !helper.isEmpty?.());
         helperBox.hidden = !hasSlot && !task && !canFill;
         refresh();
+        // 같은 모습이면 다시 그리지 않음: 단추를 누르는 순간(마우스 누름) 문서 창이 다시 알려 와도 단추가 바뀌어 눌림이 사라지지 않게
+        const sig = JSON.stringify([hasSlot && helper.label, canFill && [helper.docName, helper.source?.kind], task && [task.title, task.hint, (task.buttons || []).map(b => b.label)], withScreen.checked]);
+        if (sig === lastSig && task === lastTask) return;
+        lastSig = sig; lastTask = task;
         if (!hasSlot && task) {
             clear(helperBox, el('div', `🧱 ${task.title}`, el('span.small.muted', withScreen.checked ? ` · ${task.hint || '말로 시키면 이 화면을 고쳐요'}` : " · '지금 화면 같이 보내기'를 켜면 이 화면이 받아요")),
                 el('div.hwp-row', (task.buttons || []).map(b => el('button.btn.small', { type: 'button', title: b.title || '', onclick: () => b.run() }, b.label))));
