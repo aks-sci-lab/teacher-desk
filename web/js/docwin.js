@@ -131,7 +131,7 @@ export function winMenu(w, e) {
 
 // openWin({ id?, title, body(요소), file?, kind?('doc'|'folder'), wide?, mode?, modeKey?, menu?(), unsaved?(),
 //           onFocus?(), onMode?(mode|'min'), onRequestClose?(), onDestroy?() })
-// 창.setAction(요소|null): 머리 아래 한 줄 (받은 쪽지 첨부를 열면 [↩ 이 파일 붙여 답장], 0.6.146)
+// 창.setAction(요소|null): 머리 아래 한 줄 (쪽지 첨부·쪽지로 만든 문서면 [↩ 쪽지로] [↩ 답장에 붙이기], docback.js)
 export function openWin(o) {
     const id = o.id || `w${++seq}`;
     const old = wins.get(id);
@@ -146,7 +146,7 @@ export function openWin(o) {
     const modeBtns = el('div.dw-btns');
     const head = el('div.dw-head', el('div.dw-left', titleEl), handle, modeBtns);
     const bodyBox = el('div.dw-body');
-    const actBar = el('div.dw-act', { hidden: true });   // 0.6.146 머리 아래 한 줄 (쪽지 첨부면 [↩ 이 파일 붙여 답장])
+    const actBar = el('div.dw-act', { hidden: true });   // 0.6.146 머리 아래 한 줄 (쪽지 첨부·쪽지로 만든 문서면 [↩ 쪽지로] [↩ 답장에 붙이기])
     const grips = ['e', 's', 'w', 'se', 'sw'].map(d => el(`div.dw-grip.dw-grip-${d}`, { dataset: { dir: d }, 'aria-hidden': 'true' }));
     const box = el(`div.dw.dw-${o.kind || 'doc'}`, { role: 'dialog', tabIndex: -1 }, head, actBar, bodyBox, ...grips);
     bodyBox.append(o.body);
@@ -222,7 +222,7 @@ export function openWin(o) {
     handle.addEventListener('click', e => {
         e.stopPropagation();
         if (o.kind === 'folder') return;
-        if (!w.file) { toast('업무 폴더에 저장한 뒤에 체크·보내기를 할 수 있어요 (만든 문서는 문서 작성에서 보내기)', 'info', 5000); return; }
+        if (!w.file) { toast('업무 폴더 파일만 체크할 수 있어요. 만든 문서는 쪽지 쓰기 칸의 [📎 열린 문서 붙이기]나 문서 작성 [만든 문서] 목록의 ✉ 로 붙여요', 'info', 6000); return; }
         if (togglePick(w.file)) unsavedNote(w);
     });
     handle.addEventListener('contextmenu', e => { if (o.kind !== 'folder') winMenu(w, e); });
