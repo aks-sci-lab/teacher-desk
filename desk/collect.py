@@ -320,6 +320,14 @@ def scan_folder(db, source, folder, stats, retry_failed=False):
                 stats["cloud_later"] = stats.get("cloud_later", 0) + 1
                 continue
         item_id, error = None, None
+        memo = memo_for_file(db, path.name) if source == "cool" else None
+        if memo:
+            # 12-09 결정 나: 쿨메신저로 받은 첨부 파일은 따로 한 줄을 만들지 않고 그 쪽지에 붙임 (쪽지 창 첨부 칸에서 열기)
+            stats["attached"] = stats.get("attached", 0) + 1
+            db.execute("INSERT INTO files_seen(path, mtime, size, item_id, error) VALUES(?,?,?,?,NULL) "
+                       "ON CONFLICT(path) DO UPDATE SET mtime=excluded.mtime, size=excluded.size, item_id=excluded.item_id, error=NULL",
+                       (key, st.st_mtime, st.st_size, memo))
+            continue
         try:
             text = read_document(long_path(path))
             received = datetime.fromtimestamp(st.st_mtime).strftime("%Y-%m-%d %H:%M:%S")
@@ -568,6 +576,18 @@ def memo_files(body):
     """수신함 쪽지 글의 첨부 파일 이름들."""
     m = re.search(re.escape(coolmsg.FILES_LABEL) + r" ([^\n]*)\)", body or "")
     return {f.strip() for f in m.group(1).split(", ")} if m else set()
+
+
+def memo_for_file(db, name):
+    """쿨메신저 받은 파일 폴더의 파일을 보낸 쪽지 번호 (그 쪽지 '첨부 파일' 줄에 같은 이름, 가장 최근 것). 없으면 None.
+    같은 이름이 또 받아져 '이름(1).hwp' 가 되어도 찾음."""
+    names = {name, re.sub(r"\s*\(\d+\)(?=\.[^.]+$)", "", name)}
+    for n in names:
+        for r in db.query("SELECT id, body FROM items WHERE source = 'cool' AND body LIKE ? ORDER BY received_at DESC, id DESC LIMIT 5",
+                          (f"%{coolmsg.FILES_LABEL}%{n}%",)):
+            if n in memo_files(r["body"]):
+                return r["id"]
+    return None
 
 
 def sender_of(body):

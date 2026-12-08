@@ -48,6 +48,76 @@ class ServerFixTests(unittest.TestCase):
         self.assertLessEqual({"menu", "doc_key", "doc_title"}, cols)
 
 
+class DecisionTests(unittest.TestCase):
+    """12-09 선생님 '정할 것은 모두 추천대로' (가~마)."""
+    def setUp(self):
+        self.env = Env()
+
+    def tearDown(self):
+        self.env.close()
+
+    def test_na_cool_folder_file_joins_its_memo(self):
+        """나: 쿨메신저로 받은 첨부 파일이 따로 한 줄(자료)이 되지 않고 그 쪽지에 붙음."""
+        from desk.collect import add_text_item, scan_folder
+        e = self.env
+        memo = add_text_item(e.db, "cool", "감독 배정표를 보내 드립니다.\n\n(첨부 파일: 감독배정표.txt, 양식.hwp)\n\n(보낸 사람: 이하늘)",
+                             file_path="C:/x/me.udb#3")["id"]
+        (e.cool / "감독배정표.txt").write_text("2학기 기말고사 감독 배정표\n12월 14일", encoding="utf-8")
+        (e.cool / "감독배정표(1).txt").write_text("2학기 기말고사 감독 배정표 다시\n12월 14일", encoding="utf-8")
+        (e.cool / "회의 안내.txt").write_text("교과 협의회 안내\n12월 3일(목) 15시", encoding="utf-8")
+        stats = {"items": 0, "events": 0, "deadlines": 0, "errors": [], "new_ids": []}
+        scan_folder(e.db, "cool", e.cool, stats)
+        titles = sorted(r["title"] for r in e.db.query("SELECT title FROM items WHERE id != ?", (memo,)))
+        self.assertEqual(titles, ["교과 협의회 안내"])   # 쪽지에 없는 파일은 지금처럼
+        self.assertEqual(stats["attached"], 2)
+        seen = e.db.one("SELECT item_id FROM files_seen WHERE path LIKE ?", ("%감독배정표.txt",))
+        self.assertEqual(seen["item_id"], memo)
+
+    def test_ga_briefing_rows_carry_sender(self):
+        """가: 브리핑 '새로 받은 자료' 줄에 보낸 사람 (얼굴 두 글자는 화면에서)."""
+        from types import SimpleNamespace
+        from desk.api.today import get_today
+        add_item(self.env.db, "회의 안내")
+        self.env.db.execute("UPDATE items SET body = ? WHERE title = '회의 안내'", ("회의 안내\n\n(보낸 사람: 이하늘)",))
+        add_item(self.env.db, "공문 안내")
+        self.env.db.execute("UPDATE items SET source = 'edufine', body = '(보낸 사람: 누구)' WHERE title = '공문 안내'")
+        s = get_today(SimpleNamespace(db=self.env.db, config=self.env.config), {}, None)
+        who = {it["title"]: it["sender"] for it in s["new_items"]}
+        self.assertEqual(who, {"회의 안내": "이하늘", "공문 안내": ""})
+        self.assertTrue(all("body" not in it for it in s["new_items"]))   # 본문은 화면으로 보내지 않음
+
+
+class AutoIndexTests(unittest.TestCase):
+    """라: 업무 폴더를 정하면 읽기를 저절로 (AI 요약 없이, 한 번 읽은 폴더는 다시 안 함)."""
+    def setUp(self):
+        self.env = Env()
+
+    def tearDown(self):
+        self.env.close()
+
+    def test_starts_once_for_unread_folder(self):
+        from pathlib import Path
+        from desk import folderdoc
+        from desk.folderauto import AutoIndex
+        e = self.env
+        work = Path(e.tmp.name) / "업무"
+        (work / "2026학년도").mkdir(parents=True)
+        (work / "2026학년도" / "회의록.txt").write_text("교과협의회 회의록\n안건: 수행평가", encoding="utf-8")
+        job = folderdoc.Job(e.db, e.config, Path(e.tmp.name) / "documents")
+        auto = AutoIndex(e.db, e.config, job)
+        e.config.values.update(folderdoc_folder="")
+        self.assertFalse(auto.check())               # 폴더를 정하기 전
+        e.config.values.update(folderdoc_folder=str(work), folder_use=True)
+        auto.hold = lambda: True
+        self.assertFalse(auto.check())               # 파일 옮기는 중이면 기다림
+        auto.hold = lambda: False
+        self.assertTrue(auto.check())
+        job.thread.join(30)
+        self.assertEqual(folderdoc.counts(e.db)["files"], 1)
+        self.assertEqual(folderdoc.counts(e.db)["summarized"], 0)   # AI 요약은 하지 않음
+        self.assertFalse(auto.check())               # 이미 읽은 폴더
+
+
 class EvalPlanTitleTests(unittest.TestCase):
     def test_bracket_in_written_exam_title_kept_whole(self):
         """고-7: 작년 계획서 '지필평가(중간)' 이 '(중간' 으로 깨지던 것."""
@@ -75,6 +145,31 @@ class TelegramFixTests(unittest.TestCase):
     def tearDown(self):
         self.fake.close()
         self.env.close()
+
+    def test_ma_saved_group_by_name_in_telegram(self):
+        """마: 화면에서 저장한 모임을 텔레그램 '빈 시간 과학과 협의회' 로 부름. 시간표를 다시 불러와 번호가 바뀌어도 이름으로."""
+        from desk import ttgroups
+        tt = self.env.db.get_meta("timetable")
+        names = [t["name"] for t in tt["teachers"]]
+        me = 0
+        others = [i for i in range(len(names)) if i != me][:2]
+        ttgroups.save(self.env.db, tt, "과학과 협의회", [me, *others])
+        with self.assertRaises(ttgroups.GroupError):
+            ttgroups.save(self.env.db, tt, " ", others)
+        g = ttgroups.listing(self.env.db, tt)
+        self.assertEqual(g[0]["name"], "과학과 협의회")
+        self.assertEqual(g[0]["tids"], [me, *others])
+        reply = self.bot.handle_update(msg("빈 시간 과학과 협의회"))
+        self.assertIn("모임 '과학과 협의회'", reply)
+        for i in others:
+            self.assertIn(names[i], reply)
+        # 시간표를 다시 불러와 번호가 바뀐 경우: 이름으로 다시 찾음
+        saved = self.env.db.get_meta(ttgroups.META)
+        saved[0]["members"][1]["id"] = 99
+        self.env.db.set_meta(ttgroups.META, saved)
+        self.assertEqual(ttgroups.listing(self.env.db, tt)[0]["tids"], [me, *others])
+        ttgroups.delete(self.env.db, tt, "과학과 협의회")
+        self.assertEqual(ttgroups.listing(self.env.db, tt), [])
 
     def test_friday_tomorrow_lessons_shows_monday_not_today(self):
         """고-5: 금요일 '내일 수업' 이 오늘(금) 수업을 보여 주던 것."""

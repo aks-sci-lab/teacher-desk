@@ -111,6 +111,18 @@ class TimetableMixin:
         if not args["names"]:
             return self.reply(cid, "같이 비는 시간을 볼 선생님 이름을 함께 보내세요. 예: 빈 시간 김철수 이영희 (나는 자동으로 들어갑니다)")
         groups = []
+        # 12-09 결정 마: 화면에서 저장한 모임 이름('빈 시간 과학과 협의회')이면 그 선생님들로 (나는 따로 들어감)
+        from .. import ttgroups
+        me = self.db.get_meta("timetable_me")
+        saved = ttgroups.find(self.db, "".join(args["names"]))
+        if saved:
+            tids, missing = ttgroups.resolve(tt, saved)
+            tids = [t for t in tids if t != me]
+            if not tids:
+                return self.reply(cid, f"'{saved['name']}' 모임의 선생님을 지금 시간표에서 찾지 못했습니다.")
+            text = self.free_text(tt, tids, args["next"], today)
+            head = f"👥 모임 '{saved['name']}'" + (f" (시간표에 없는 분: {', '.join(missing)})" if missing else "")
+            return self.reply(cid, self.mask(head + "\n" + text))
         for name in args["names"]:
             found = self.free_candidates(tt, name)
             if not found:

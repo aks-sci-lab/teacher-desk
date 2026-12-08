@@ -4,6 +4,7 @@ desk/server.py 맨 아래에서 불러 길(@api)을 등록합니다.
 """
 
 from ..server import *  # noqa: F401,F403  공통 도우미(need·check_date·api 등)와 기능 모듈
+from .. import ttgroups
 
 # ---- 내 시간표·수업 교체 ----
 def _tt(app):
@@ -191,6 +192,29 @@ def timetable_free(app, q, body):
             "slots": slots,
             "ranked": [{k: r[k] for k in ("date", "day", "period", "free", "busy", "busy_lessons", "free_n", "total", "note")}
                        for r in timetable.rank_free(slots)]}
+
+
+# 12-09 결정 마: 같이 비는 시간 '모임' 저장 (이 PC 에만, 텔레그램 '빈 시간 모임이름' 도 같음)
+@api("GET", "/api/timetable/groups")
+def timetable_groups(app, q, body):
+    return ttgroups.listing(app.db, _tt(app))
+
+
+@api("POST", "/api/timetable/groups")
+def timetable_group_save(app, q, body):
+    need(isinstance(body.get("tids"), list) and all(isinstance(t, int) for t in body["tids"]), "선생님 번호가 잘못되었습니다")
+    try:
+        return ttgroups.save(app.db, _tt(app), body.get("name"), body["tids"])
+    except ttgroups.GroupError as e:
+        need(False, str(e))
+
+
+@api("POST", "/api/timetable/groups/delete")
+def timetable_group_delete(app, q, body):
+    try:
+        return ttgroups.delete(app.db, _tt(app), str(body.get("name") or ""))
+    except ttgroups.GroupError as e:
+        need(False, str(e), 404)
 
 
 @api("GET", "/api/timetable/candidates")
