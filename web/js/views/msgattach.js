@@ -224,6 +224,15 @@ export async function attachOpenDoc(tab, memo) {
     await ctx.openReply(memo);
 }
 
+// [✉ 다른 분께] (docback.js, 선생님 12-09 "쪽지에서 연 문서는 … 다른사람에게 전송도 가능하게 / 전송 하기 전에 첨부파일 추가"):
+// 고친 내용을 저장하고 '✉ 새 쪽지' 칸에 붙여 둠 → 받는 사람·다른 첨부 더하기·[보내기]는 쓰기 칸에서 선생님이
+export async function attachToNew(tab) {
+    const draft = ctx.draftFor('new');
+    if (!(await attachDocTo(draft, tab))) return false;
+    toast(`📎 '${draft.files.at(-1).name}' 을 새 쪽지에 붙였어요. 받는 분을 더하고 [보내기]를 누르세요.`, 'ok', 5000);
+    return true;
+}
+
 // 쪽지 쓰기 칸 위 '📎 열린 문서 붙이기' 칩 줄 (D-a, 흐름 검토 '쪽지 쓰기 칸에서는 열린 문서 붙이기 칩'):
 // 지금 열려 있는 한글 문서(업무 폴더 문서·만든 문서·쪽지로 만든 새 문서)를 한 번 눌러 붙임. 열린 문서가 없으면 줄이 안 보임.
 const DOC_CHIPS = 4;

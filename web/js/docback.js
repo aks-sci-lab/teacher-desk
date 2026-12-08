@@ -2,6 +2,8 @@
 // 선생님 12-09 "문서 작성은 … 업무흐름에 맞는것도 중요해": 쪽지·공문을 보고 문서를 만든 뒤 그 쪽지로 돌아가거나
 // 만든 문서를 붙여 답장하는 길이 끊겨 있었음 → 문서 창 위 한 줄에
 //   [↩ 쪽지로] / [↩ 공문으로] (만든 곳으로) · 쪽지에서 만든 문서면 [↩ 답장에 붙이기] (그 쪽지 답장 칸이 이 문서를 붙인 채 열림)
+// 선생님 12-09 "답장은 쪽지에서 열었을때만 그냥 보내기는 항상": 다른 분께 보내기는 이 줄이 아니라 모든 문서 창 머리의
+// [✉ 보내기](docwin.js → sendTab) — 새 쪽지 칸에 붙여 열림, 받는 사람·다른 첨부 더하기·[보내기]는 쓰기 칸에서 선생님이.
 // 쪽지 첨부를 연 창(msgattach.js)도, 쪽지로 만든 새 문서(docmake.js)도 같은 줄을 씀.
 // src: memoctx.js 모양 { kind: '쪽지'|'공문', id, title, from, source, status }
 import { el, guarded } from './ui.js';
@@ -38,6 +40,13 @@ async function goBack(src) {
         return openMemoNote({ id: src.id, source: src.source || 'cool', status: src.status });
     }
     (await import('./views/inbox.js')).openItem(src.id);
+}
+
+// [✉ 보내기]: 이 문서를 '✉ 새 쪽지' 칸에 붙여 엶 (보내기는 선생님이)
+export async function sendTab(tab) {
+    const { writeWithFiles } = await import('./views/messenger.js');
+    const { attachToNew } = await import('./views/msgattach.js');
+    if (await attachToNew(tab)) await writeWithFiles([]);   // 붙여 둔 새 쪽지 칸을 엶
 }
 
 async function toReply(tab, src) {

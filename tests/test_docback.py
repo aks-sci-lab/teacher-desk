@@ -28,6 +28,19 @@ class DocBackTests(unittest.TestCase):
         self.assertIn("id: it?.id || null", ctx)
         self.assertNotIn("src.id", ctx[ctx.index("export function sourceText"):])
 
+    def test_send_always_reply_only_from_memo(self):
+        """선생님 12-09 "답장은 쪽지에서 열었을때만 그냥 보내기는 항상": 문서 창 머리 [✉ 보내기]는 업무 폴더 파일·편집기면
+        늘, 답장 단추는 쪽지에서 온 창의 줄에만."""
+        win = read("docwin.js")
+        self.assertIn("'✉ 보내기'", win)
+        self.assertIn("send: tab.file || typeof tab.spec.place === 'function' ? guardedSend(tab) : null", win)
+        self.assertIn("clear(modeBtns, sendBtn,", win)
+        back = read("docback.js")
+        self.assertIn("export async function sendTab(tab)", back)
+        self.assertNotIn("다른 분께'", back)
+        self.assertIn("canReply(src) ? el(", back)
+        self.assertIn("export async function attachToNew(tab)", read("views/msgattach.js"))
+
     def test_open_doc_chips_and_made_docs(self):
         att = read("views/msgattach.js")
         self.assertIn("setOpenDocs(openDocRow)", att)
