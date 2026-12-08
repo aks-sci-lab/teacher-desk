@@ -16,6 +16,7 @@ from .tg.timetable import TimetableMixin
 from .tg.docs import DocsMixin
 from .tg.cool import CoolMixin
 from .tg.notify import NotifyMixin
+from .tg.remind import RemindMixin
 
 
 def retry_after_seconds(err, default=15, low=1, high=120):
@@ -28,7 +29,7 @@ def retry_after_seconds(err, default=15, low=1, high=120):
     return max(low, min(high, sec))
 
 
-class Bot(MenuMixin, DialogMixin, TimetableMixin, DocsMixin, CoolMixin, NotifyMixin):
+class Bot(MenuMixin, DialogMixin, TimetableMixin, DocsMixin, CoolMixin, NotifyMixin, RemindMixin):
     def __init__(self, db, config, collector=None):
         self.db, self.config, self.collector = db, config, collector
         self.stop_event = threading.Event()
@@ -40,6 +41,7 @@ class Bot(MenuMixin, DialogMixin, TimetableMixin, DocsMixin, CoolMixin, NotifyMi
         self.last_handled = None   # 마지막으로 명령·단추를 처리한 시각
         self.polled_at = None      # 직전에 텔레그램에서 새 글을 받아 온 때 (epoch 초) — 오래 끊겼다 돌아왔는지 알아봄
         self.monitor = None
+        self.reminder = None    # 다가오는 일 알림 스레드 (desk/tg/remind.py)
         self.asking = None      # 지금 답을 만드는 질문 (한 번에 하나)
         self.read_image = None  # desk.py 가 연결: 쿨메신저 사진 주소 → (바이트, 종류) 또는 None
         self.fileorg = None     # desk.py 가 연결: 화면과 같은 fileorg.Organizer (0.6.32 파일 정리)
@@ -333,6 +335,9 @@ class Bot(MenuMixin, DialogMixin, TimetableMixin, DocsMixin, CoolMixin, NotifyMi
         if cmd == "update":
             self.dialog = None
             return self.send_update_offer(cid)
+        if cmd == "remind":
+            self.dialog = None
+            return self.send_remind(cid)
         if cmd == "lessons":
             self.dialog = None
             return self.reply(cid, self.lessons_text(""))
@@ -510,6 +515,8 @@ class Bot(MenuMixin, DialogMixin, TimetableMixin, DocsMixin, CoolMixin, NotifyMi
             return self.show(cid, msg.get("message_id"),
                              f"🎫 {p['number']}번 {self.student_name(students[0]['name'])} {KIND[p['kind']]}증 {self.pass_when(p)}\n"
                              "사유를 고르면 발급합니다.", buttons)
+        if kind == "rm":
+            return self.remind_button(cid, rest, msg.get("message_id"))
         if kind == "fo":
             return self.tidy_button(cid, rest, msg.get("message_id"))
         if kind == "evu":
@@ -771,6 +778,9 @@ class Bot(MenuMixin, DialogMixin, TimetableMixin, DocsMixin, CoolMixin, NotifyMi
         if not (self.monitor and self.monitor.is_alive()):
             self.monitor = threading.Thread(target=self.watch, name="telegram-watch", daemon=True)
             self.monitor.start()
+        if not (self.reminder and self.reminder.is_alive()):   # 다가오는 일 알림 (2026-12-08)
+            self.reminder = threading.Thread(target=self.remind_loop, name="telegram-remind", daemon=True)
+            self.reminder.start()
 
     def watch(self):
         """폴링 스레드가 (어떤 이유로든) 끝났으면 다시 켬. loop 가 오류를 다 잡으므로 안전망."""
