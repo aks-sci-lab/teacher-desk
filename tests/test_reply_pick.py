@@ -121,6 +121,11 @@ class ReplyPickScreenTests(unittest.TestCase):
         self.assertNotIn("아직 없어요", js)
         mc = (ROOT / "web" / "js" / "views" / "msgcompose.js").read_text(encoding="utf-8")
         self.assertIn("suggestItem: String(reply.id)", mc)
+        # 12-09 새 쪽지 칸에 'null' 글자: 답장이 아니면 빠른 답 칩(quick)이 null 인데 DOM append 는 null 을 글자로 넣음
+        block = mc[mc.index("box.append("):]
+        block = block[:block.index("paint();")]
+        self.assertIn("quick, text, files", block)
+        self.assertIn(".filter(Boolean)", block)
 
 
 if __name__ == "__main__":

@@ -242,14 +242,15 @@ export function composer({ draft, people, reply = null, onSent = () => {}, tall 
         go.focus();
     }) : null;
 
-    box.append(
+    // 12-09 새 쪽지(답장 아님)는 quick 이 null — DOM append 는 null 을 'null' 글자로 넣으므로 빈 칸은 빼고 넣음
+    box.append(...[
         el('div.mc-to', el('span.mc-label', '받는 사람'), el('div.mc-tobox', chips, sug)),
         reply ? el('div.mc-re.small.muted', `제목: RE: ${reply.title}`) : title,
         quick, text, files,
         el('div.mc-foot',
             el('button.btn.small', { type: 'button', title: '업무 폴더 추천 파일이나 PC 의 파일을 붙입니다 (끌어 놓아도 됩니다)', onclick: () => picker.click() }, '📎 파일 붙이기'),
             picker, status, go),
-        fix);
+        fix].filter(Boolean));
     paint();
     setTimeout(grow, 0);
     return { node: box, focus: () => text.focus(), addPerson };

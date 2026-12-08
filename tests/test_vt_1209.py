@@ -302,3 +302,29 @@ class AIChatContextTests(unittest.TestCase):
         self.assertIsNone(chatact.plan(None, {}, "회의록 써 줘. 이거 어떻게 해?"))
         self.assertEqual(folderdoc.doc_title("2027 교육과정 편성과 기말고사 감독을 안건으로 과학과 협의회 회의록"), "과학과 협의회 회의록")
         self.assertEqual(folderdoc.doc_title("내일 회의 정리"), "내일 회의 정리")
+
+    def test_copy_files_picked_once(self):
+        """실제 업무 점검(12-09): 문서 카드 참고 파일에 '회의록 (2)' 사본이 원본과 같이 골라짐 → 하나만(원래 이름)."""
+        import tempfile
+        from pathlib import Path
+        from desk import chatact, copyname, folderdoc
+        self.assertEqual(copyname.copy_key("협의회/회의록 (2).hwpx"), copyname.copy_key("협의회/회의록 - 복사본.hwpx"))
+        self.assertNotEqual(copyname.copy_key("협의회/회의록_최종.hwpx"), copyname.copy_key("협의회/회의록.hwpx"))   # 판은 그대로
+        self.assertNotEqual(copyname.copy_key("가/회의록 (1).txt"), copyname.copy_key("나/회의록.txt"))   # 다른 폴더는 그대로
+        self.assertEqual(copyname.copy_key("등사본.txt"), "/등사본.txt")
+        env = Env()
+        try:
+            root = Path(env.tmp.name) / "work" / "협의회"
+            root.mkdir(parents=True)
+            body = "과학과 협의회 회의록\n안건: 기말고사 감독 배정\n참석: 과학과 교사"
+            for n in ("과학과 협의회 회의록 (2).txt", "과학과 협의회 회의록.txt", "과학과 협의회 회의록 - 복사본.txt"):
+                (root / n).write_text(body, encoding="utf-8")
+            (root / "과학과 협의회 계획.txt").write_text("과학과 협의회 계획\n기말고사 일정", encoding="utf-8")
+            folderdoc.index_folder(env.db, root.parent)
+            names = [f["name"] for f in chatact.plan(env.db, {"folderdoc_folder": str(root.parent)}, "과학과 협의회 회의록 초안 써 줘")["files"]]
+            self.assertEqual(sum("회의록" in n for n in names), 1, names)
+            self.assertIn("과학과 협의회 회의록.txt", names)
+            self.assertIn("과학과 협의회 계획.txt", names)
+            self.assertEqual(len(folderdoc.search(env.db, "과학과 협의회 회의록")), 4)   # 기본(태그 찾기 등)은 그대로
+        finally:
+            env.close()

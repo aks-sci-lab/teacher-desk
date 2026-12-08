@@ -112,5 +112,70 @@ class RemindTests(unittest.TestCase):
         self.assertIsNone(remind.hhmm("25:00"))
 
 
+class RemindDuplicateTests(unittest.TestCase):
+    """같은 일이 여러 출처(쪽지·공문·AI 요약·할 일로 옮김)에서 와도 텔레그램 알림은 한 번 (선생님 12-08 "중복 정보가 계속 와")."""
+
+    def setUp(self):
+        self.env = Env()
+        self.fake = FakeTelegram()
+        self.env.config.values.update(telegram_token="TEST:TOKEN", telegram_api_base=self.fake.base)
+        self.bot = Bot(self.env.db, self.env.config, self.env.collector)
+        self.bot.sync = True
+        self.env.db.set_meta("telegram_chat_id", CHAT)
+
+    def tearDown(self):
+        self.fake.close()
+        self.env.close()
+
+    def item(self, source, title):
+        return self.env.db.execute(
+            "INSERT INTO items(source, title, body, received_at, created_at, registered) VALUES(?, ?, '본문', ?, ?, 1)",
+            (source, title, DAY, DAY))
+
+    def event(self, text, kind="deadline", time=None, item_id=None):
+        return self.env.db.execute("INSERT INTO events(item_id, date, time, kind, category, text) VALUES(?, ?, ?, ?, '제출', ?)",
+                                   (item_id, DAY, time, kind, text))
+
+    def test_same_deadline_from_memo_doc_and_ai_listed_once(self):
+        cool = self.item("cool", "[교무부] 학업성적관리 계획 제출")
+        edu = self.item("edufine", "학업성적관리 계획 제출")
+        self.event("학업성적관리 계획 제출", item_id=cool)
+        self.event("학업성적관리 계획 제출", item_id=edu)
+        other = self.item("cool", "방과후 신청서")
+        self.env.db.set_meta("ai_weekly", {
+            "text": "## 꼭 할 일\n- 12/8(화) · 학업성적관리 계획 제출 [1]\n- 12/8(화) · 학업성적관리계획 제출\n- 12/8 · 다른 일 [2]\n",
+            "ids": [cool, other],
+            "updates": [{"text": "## 꼭 할 일\n- 12/8 · 학업성적관리 계획 제출\n", "ids": [edu]}]})
+        text = self.bot.remind_tick(at("07:31"))[0]
+        self.assertEqual(text.count("학업성적관리"), 1, text)
+        self.assertIn("다른 일", text)
+        self.assertIn("해야 할 일 2건", text)
+
+    def test_event_moved_to_todo_listed_once(self):
+        eid = self.event("과학 보고서 제출")
+        self.env.db.execute("INSERT INTO todos(text, date, event_id, origin, created_at) VALUES('과학 보고서 제출', ?, ?, 'event', ?)",
+                            (DAY, eid, DAY))
+        ai_key = "todo|12/8|가정통신문걷기"
+        self.env.db.execute("INSERT INTO todos(text, date, origin, hide_key, created_at) VALUES('통신문 걷기', ?, 'ai', ?, ?)",
+                            (DAY, ai_key, DAY))
+        self.env.db.set_meta("ai_weekly", {"text": "## 꼭 할 일\n- 12/8 · 가정통신문 걷기\n", "ids": []})
+        text = self.bot.remind_tick(at("07:31"))[0]
+        self.assertEqual(text.count("과학 보고서"), 1, text)
+        self.assertNotIn("가정통신문", text)     # AI 줄은 할 일로 옮겼으니 할 일 줄('통신문 걷기')만
+        self.assertIn("통신문 걷기", text)
+        self.assertIn("☑ 할 일 · 과학 보고서", text)
+
+    def test_timed_same_meeting_from_two_sources_once(self):
+        a, b = self.item("cool", "협의회 안내"), self.item("edufine", "협의회 안내 공문")
+        eid = self.event("과학과 협의회", kind="event", time="14:00", item_id=a)
+        self.event("과학과 협의회", kind="event", time="14:00", item_id=b)
+        sent = self.bot.remind_tick(at("13:30"))
+        self.assertEqual(sum("과학과 협의회" in t for t in sent), 1, sent)
+        # 알림을 받은 뒤 그 일정을 할 일로 옮겨도 같은 시각·같은 글은 다시 안 옴
+        self.env.db.execute("INSERT INTO todos(text, date, time, event_id, origin, created_at) VALUES('과학과 협의회', ?, '14:00', ?, 'event', ?)",
+                            (DAY, eid, DAY))
+        self.assertEqual(self.bot.remind_tick(at("13:40")), [])
+
+
 if __name__ == "__main__":
     unittest.main()
