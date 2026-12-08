@@ -264,7 +264,7 @@ def gather(db, question, folder, files=5, budget=2400, table_budget=4000, this_y
     terms = folderdoc.query_terms(question)
     try:
         stats = {}
-        found = folderdoc.search(db, question, limit=SEARCH_POOL, skip_old=skip_old, this_year=this_year, stats=stats)
+        found = folderdoc.search(db, question, limit=SEARCH_POOL, skip_old=skip_old, this_year=this_year, stats=stats, one_copy=True)
     except Exception:   # 색인이 아직 없어도 채팅은 그대로
         found, stats = [], {}
     score = {f["path"]: f["score"] for f in found}
