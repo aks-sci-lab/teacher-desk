@@ -18,6 +18,7 @@ import * as TX from '../hwp/textops.js';
 import { shrinkHwpx, SHRINK_SIDE } from '../hwp/shrink.js';
 import { loadRhwp, scopeSvgIds, pageSlots, readSlot, writeSlot, slotLabel, charProps, paraProps, indentProps, rulerMarks, rulerProps, pxToPt, PARA_UNIT_PER_PT, applyChar, applyPara, hasMerged, TABLE, PIC, HU_PER_CM } from '../hwp/core.js';
 import { cellMap } from '../hwp/docput.js';
+import { patchSvg, sameLineYs } from '../hwp/svgpatch.js';
 import { toSessionEntry, entryKey, entryToSrc, entryAfterSave, loadSession, saveSession } from '../hwp/session.js';
 import { bindDropZone } from '../filedrag.js';
 import { mountShelf } from './hwpstart.js';
@@ -1021,7 +1022,8 @@ class Editor {
         const c = this.pageCache[p];
         c.svg = svg;
         c.unrendered = false;
-        c.svgWrap.innerHTML = scopeSvgIds(svg, `${this.uid}p${p}-`);   // 쪽·탭마다 id 를 따로 (겹치면 표 칸 글이 잘림)
+        // 쪽·탭마다 id 를 따로 (겹치면 표 칸 글이 잘림). 이미 그린 쪽은 바뀐 글자만 바꿔 넣음 (svgpatch.js)
+        patchSvg(c.svgWrap, scopeSvgIds(svg, `${this.uid}p${p}-`));
         if (skipHits) { c.hitsDirty = true; return; }
         this.fillHits(p);
     }
@@ -1375,14 +1377,23 @@ class Editor {
         if (!this.pageCache || this.pageCache.length !== n || paras < 0) return this.render();
         const shifted = paras !== hint.paras;
         this.pendingApply = null;
-        const after = C.rect(this.doc, this.caret)?.pageIndex ?? hint.page;
+        const ar = C.rect(this.doc, this.caret);
+        this.lastRect = { caret: this.caret, r: ar };   // 바로 뒤 drawCaret 가 엔진에 다시 묻지 않게 (2026-12-08)
+        const after = ar?.pageIndex ?? hint.page;
         const d = this.desk.getBoundingClientRect();
         const seen = p => { const r = this.pageCache[p].pageEl.getBoundingClientRect(); return r.bottom > d.top - 100 && r.top < d.bottom + 100; };
         for (let p = Math.max(0, Math.min(hint.page, after) - (shifted ? 1 : 0)); p < n; p++) {
             const c = this.pageCache[p];
             if (p > after + 1 && !seen(p)) { c.stale = true; continue; }
             const svg = this.doc.renderPageSvg(p);
-            if (svg !== c.svg) { this.fillPage(p, svg, skipHits && !shifted); c.stale = false; continue; }
+            if (svg !== c.svg) {
+                // 치는 중 이 쪽 줄 자리(y)가 그대로면 다음 쪽으로 밀린 글이 없음 → 다음 쪽은 손을 멈춘 뒤 확인 (2026-12-08: 글자마다 두 쪽 그리던 것)
+                const sameLines = skipHits && !shifted && p >= after && p + 1 < n && sameLineYs(c.svg, svg);
+                this.fillPage(p, svg, skipHits && !shifted);
+                c.stale = false;
+                if (sameLines) { this.pageCache[p + 1].stale = true; break; }
+                continue;
+            }
             if (shifted) { if (skipHits) c.hitsDirty = true; else this.fillHits(p); c.stale = false; continue; }
             if (p > after) break;
         }
@@ -2080,8 +2091,10 @@ class Editor {
         this.caretEl?.remove();
         this.caretEl = null;
         this.wrap?.classList.toggle('typing', !!this.caret);
+        const last = this.lastRect;
+        this.lastRect = null;
         if (!this.caret || !this.doc) return;
-        const r = C.rect(this.doc, this.caret);
+        const r = last?.caret === this.caret ? last.r : C.rect(this.doc, this.caret);
         const cEntry = r && this.pageCache?.[r.pageIndex];
         const inner = cEntry?.inner;
         if (!inner) return;
@@ -2105,7 +2118,10 @@ class Editor {
         const x = parseFloat(c.style.left) || 0;
         const y = parseFloat(c.style.top) || 0;
         const h = parseFloat(c.style.height) || 14;
-        const svgSample = C.sampleNearestSvgStyle(c.parentElement, x, y, h);
+        // 옆 글자 모양은 조합 하나(한 글자)에 한 번만 찾음: 자모마다 쪽의 모든 글자를 재면 느림 (2026-12-08)
+        const at = `${x},${y},${h}`;
+        if (this.composeSample?.at !== at) this.composeSample = { at, v: C.sampleNearestSvgStyle(c.parentElement, x, y, h) };
+        const svgSample = this.composeSample.v;
         const st = C.composeStyleCss({
             left: c.style.left, top: c.style.top, height: h,
             cp: this.composeProps, svgSample,
