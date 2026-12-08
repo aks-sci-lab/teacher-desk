@@ -7,6 +7,7 @@ const DEFAULT_PORT = 8770;
 export const PORT_KEY = 'desk.link.port';      // 포트는 비밀이 아니라 다음에 열 때도 쓰게 localStorage
 export const TOKEN_KEY = 'desk.link.token';    // 토큰은 이 탭에만 (탭을 닫으면 사라짐)
 const REPAIR_KEY = 'desk.link.repairAt';
+export const HOME_KEY = 'desk.link.home';     // 업무 데스크가 스스로 연 브라우저(전용 창)라는 표시 — 교육과정·채점 자료가 있는 곳
 
 // 화면 HTML 의 토큰 칸: 도우미가 준 화면이면 진짜 토큰, 웹 주소에서 받은 그대로면 자리표(__DESK_TOKEN__)
 export function isWebMeta(meta) {
@@ -18,17 +19,29 @@ export function validPort(v) {
     return Number.isInteger(n) && n >= 1024 && n <= 65534 ? n : null;   // 채점 앱이 포트+1 을 쓰므로 65534 까지
 }
 
-// 주소 '#' 뒤에서 desk-token·desk-port 만 꺼내고, 나머지 '#' 내용은 그대로 남김
+// 주소 '#' 뒤에서 desk-token·desk-port·desk-home 만 꺼내고, 나머지 '#' 내용은 그대로 남김
 export function takeLink(hash) {
     const raw = String(hash || '').replace(/^#/, '');
-    if (!raw.includes('desk-token=') && !raw.includes('desk-port=')) return { token: '', port: null, rest: hash || '' };
+    if (!raw.includes('desk-token=') && !raw.includes('desk-port=')) return { token: '', port: null, home: false, rest: hash || '' };
     const params = new URLSearchParams(raw);
     const token = params.get('desk-token') || '';
     const port = validPort(params.get('desk-port'));
+    const home = params.get('desk-home') === '1';
     params.delete('desk-token');
     params.delete('desk-port');
+    params.delete('desk-home');
     const left = params.toString();
-    return { token: /^[A-Za-z0-9_-]{16,128}$/.test(token) ? token : '', port, rest: left ? `#${left}` : '' };
+    return { token: /^[A-Za-z0-9_-]{16,128}$/.test(token) ? token : '', port, home, rest: left ? `#${left}` : '' };
+}
+
+// 웹 게시 H4: 처음 웹 화면으로 옮길 때 넘겨줄 브라우저 저장값은 **데스크 화면 것만**.
+// 같은 주소(127.0.0.1:포트)를 쓰는 교육과정 앱(교사 로그인·작업 자료)·학생 화면 미리 보기 등의 값은 넘기지 않음.
+// 데스크 값은 'desk.' 로 시작(연결 정보 desk.link.* 는 뺌) + 이름 규칙 전에 생긴 옛 이름 몇 개.
+// desk/window.py HANDOFF_OLD_KEYS 와 같게 둠 (tests/test_window.py 가 확인).
+export const HANDOFF_OLD_KEYS = ['hwpAutoSave', 'hwpShrinkPictures', 'td-hwp-shelf', 'td-hwp-shelf-list', 'td.brief.notesOpen', 'td-mpop-pos', 'td-mpop-pos-size', 'td-mrel-open'];
+export function isHandOffKey(k) {
+    if (typeof k !== 'string' || !k || k.length > 200 || k.startsWith('desk.link.')) return false;
+    return k.startsWith('desk.') || HANDOFF_OLD_KEYS.includes(k);
 }
 
 // 웹에 올린 판별 화면 주소(/v/0.6.190/…)에서 판 번호. 판 주소가 아니면(PC 화면·시험용 사이트) null (웹 게시 H3)
@@ -57,22 +70,24 @@ export function pairUrl(base, path) {
 const store = (kind) => { try { return kind === 'local' ? window.localStorage : window.sessionStorage; } catch { return null; } };
 
 function init() {
-    if (typeof document === 'undefined') return { web: false, port: DEFAULT_PORT, token: '', base: '' };
+    if (typeof document === 'undefined') return { web: false, port: DEFAULT_PORT, token: '', base: '', home: true };
     const meta = document.querySelector('meta[name="desk-token"]')?.content || '';
     if (!isWebMeta(meta)) {
         const port = validPort(location.port) || DEFAULT_PORT;
-        return { web: false, port, token: meta, base: '' };
+        return { web: false, port, token: meta, base: '', home: true };
     }
     const got = takeLink(location.hash);
     if (got.token || got.port) {
         if (got.token) store('session')?.setItem(TOKEN_KEY, got.token);
         if (got.port) store('local')?.setItem(PORT_KEY, String(got.port));
+        // 업무 데스크가 스스로 연 창(/open?home=1)이면 이 브라우저에 표시를 남김 (H4: 다른 브라우저에서 교육과정·채점을 열 때 막기)
+        if (got.home) store('local')?.setItem(HOME_KEY, '1');
         // 토큰이 방문 기록·화면 공유·즐겨찾기에 남지 않게 바로 지움
         history.replaceState(history.state, '', location.pathname + location.search + got.rest);
     }
     const port = got.port || validPort(store('local')?.getItem(PORT_KEY)) || DEFAULT_PORT;
     const token = got.token || store('session')?.getItem(TOKEN_KEY) || '';
-    return { web: true, port, token, base: `http://127.0.0.1:${port}` };
+    return { web: true, port, token, base: `http://127.0.0.1:${port}`, home: store('local')?.getItem(HOME_KEY) === '1' };
 }
 
 const link = init();
@@ -81,6 +96,8 @@ export const PORT = link.port;
 export const BASE = link.base;          // 요청 주소 앞에 붙일 도우미 주소 (PC 화면이면 '')
 export const TOKEN = link.token;
 export const hasToken = () => !!link.token;
+// 이 브라우저가 업무 데스크 창(교육과정·채점 자료가 저장된 곳)인지. PC 화면은 늘 참(예전 그대로)
+export const IS_HOME = link.home;
 export const BUILD = link.web && typeof location !== 'undefined' ? builtVersion(location.pathname) : null;   // 이 웹 화면의 판
 
 // 도우미 쪽 화면 주소 (PC 화면으로 열기·교육과정 창 등). PC 화면이면 같은 주소 그대로.

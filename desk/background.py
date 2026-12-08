@@ -57,7 +57,7 @@ def launch(config, argv):
     open_browser = "--no-browser" not in argv
     if is_running(port):
         if open_browser:   # 열려 있는 창이 있으면 그 창을 앞으로, 없으면 전용 창을 새로
-            window.show_ui(port, config.data_dir, config["app_window"])
+            window.show_ui(port, config.data_dir, config["app_window"], config.get("ui_web", True))
         return 0
     command = [sys.executable, str(APP_DIR / "desk.py"),
                *(arg for arg in argv if arg != "--background")]
