@@ -49,6 +49,10 @@ var updateRetakeReadiness;
   byId("applicationGuideAggregate").addEventListener("click", () => {
     if (typeof switchWorkflowStep === "function") switchWorkflowStep(4);
   });
+  // 업무 데스크 창(127.0.0.1 + 데스크 토큰)에서는 웹 수강신청을 데스크 Firebase 판(desk-course.js, 교육과정 C2-3)이 맡는다.
+  // 옛 Supabase 판은 C2-4 에서 걷어 낼 때까지 그 밖(데스크 밖에서 연 파일 등)에서만 움직인다.
+  if (/^(127\.0\.0\.1|localhost)$/.test(window.location.hostname) &&
+      /^(?!__)\S+/.test(document.querySelector('meta[name="desk-token"]')?.content || "")) return;
   function updateAccountControls() {
     const studentRoute = !!eventId || new URL(window.location.href).hash === "#student" || new URL(window.location.href).hash.startsWith("#apply=");
     const offlineWorkspace = isOfflineWorkspace();
