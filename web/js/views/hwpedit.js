@@ -18,6 +18,7 @@ import * as TX from '../hwp/textops.js';
 import { shrinkHwpx, SHRINK_SIDE } from '../hwp/shrink.js';
 import { loadRhwp, scopeSvgIds, pageSlots, readSlot, writeSlot, slotLabel, charProps, paraProps, indentProps, rulerMarks, rulerProps, pxToPt, PARA_UNIT_PER_PT, applyChar, applyPara, hasMerged, TABLE, PIC, HU_PER_CM } from '../hwp/core.js';
 import { cellMap } from '../hwp/docput.js';
+import { tabSource } from '../memoctx.js';
 import { toSessionEntry, entryKey, entryToSrc, entryAfterSave, loadSession, saveSession } from '../hwp/session.js';
 import { bindDropZone } from '../filedrag.js';
 import { mountShelf } from './hwpstart.js';
@@ -2241,6 +2242,7 @@ class Editor {
             putMany: items => this.putMany(items),
             isEmpty: () => !!this.slots?.length && !this.slots.some(x => String(x.text || '').trim()),   // 글이 하나도 없는 새 문서
             putBody: text => this.putBody(text),
+            tabId: this.src.id, source: tabSource(this.src.id),   // 쪽지 등에서 열었으면 그 자료 (memoctx.js)
             undoPut: rev => { if (this.rev !== rev || !this.history.length) return false; this.undo(); return true; },
             showCell: key => { if (this.slots.some(x => x.key === key)) { showTabWhere(t => editors.get(t.id) === this); this.select(key, true); } },
         };
