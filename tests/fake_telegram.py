@@ -13,6 +13,7 @@ class FakeTelegram:
         self.next_id = 1
         self.connections = 0       # 새로 연 연결 수 (연결 다시 쓰기 시험)
         self.connect_delay = 0.0   # 새 연결마다 기다리는 초 (실제 TLS 연결 비용 흉내)
+        self.reply_delay = {}      # 방법 이름 → 답하기 전 기다리는 초 (느린 텔레그램 흉내)
         self.drop_next = False     # 다음 답을 보낸 뒤 말없이 연결을 닫음 (오래 쉬어 서버가 닫은 연결 흉내)
         self.cond = threading.Condition()
         fake = self
@@ -45,6 +46,9 @@ class FakeTelegram:
                     fake.push(body["text"], body.get("chat_id", 111))
                     return self.reply(True)
                 fake.calls.append(method)
+                if fake.reply_delay.get(method):
+                    import time
+                    time.sleep(fake.reply_delay[method])
                 if method == "getUpdates":
                     offset = body.get("offset") or 0
                     with fake.cond:

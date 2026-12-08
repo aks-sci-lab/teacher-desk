@@ -4,7 +4,7 @@
 import { el, todayIso, dayLabel, srcBadge, SOURCE_NAMES } from '../ui.js';
 import { findTab, showView } from '../shell.js';
 import { openItem } from './inbox.js';
-import { card, movable, hideAi } from './today-todo.js';
+import { card, movable, hideAi, hideAiRows } from './today-todo.js';
 
 const NOTES_KEY = 'td.brief.notesOpen';
 const shortAt = at => (at.slice(0, 10) === todayIso() ? at.slice(11, 16) : dayLabel(at.slice(0, 10)).split(' ')[1] || dayLabel(at.slice(0, 10), false));
@@ -39,9 +39,10 @@ function inboxRow(x, i, all) {
 
 // 읽은 자료의 AI 메모: 자료 하나에 메모가 여러 줄이면 자료 제목 아래에 모아서
 function noteGroup(g) {
-    const line = n => el('li.inb-note', n.fresh && el('span.fresh-dot', { title: `${n.fresh} 에 새로 들어온 자료` }),
+    // 묶음 안 줄에는 ✕ 를 달지 않음(줄마다 ✕ 가 어수선) — 제목 줄의 ✕ 하나로 묶음 통째 숨김
+    const line = (n, solo = true) => el('li.inb-note', n.fresh && el('span.fresh-dot', { title: `${n.fresh} 에 새로 들어온 자료` }),
         el('span.note-txt', n.text),
-        el('button.ai-x', { title: '요약에서 숨기기', onclick: e => { e.stopPropagation(); hideAi(n.key); } }, '✕'));
+        solo ? el('button.ai-x', { title: '요약에서 숨기기 (알림에서 되돌릴 수 있음)', onclick: e => { e.stopPropagation(); hideAi(n.key); } }, '✕') : null);
     const open = g.itemId ? e => { if (!e.target.closest('button')) openItem(g.itemId); } : null;
     if (g.rows.length === 1) {
         const n = line(g.rows[0]);
@@ -50,8 +51,9 @@ function noteGroup(g) {
         return n;
     }
     return el('li.note-grp',
-        el('div', { className: `note-src${open ? ' link' : ''}`, onclick: open, title: open ? '자료 열기' : '' }, g.title, el('span.sec-n', g.rows.length)),
-        el('ul', g.rows.map(line)));
+        el('div', { className: `note-src${open ? ' link' : ''}`, onclick: open, title: open ? '자료 열기' : '' }, g.title, el('span.sec-n', g.rows.length),
+            el('button.ai-x', { title: `이 자료의 메모 ${g.rows.length}줄 모두 숨기기 (알림에서 되돌릴 수 있음)`, onclick: e => { e.stopPropagation(); hideAiRows(g.rows); } }, '✕')),
+        el('ul', g.rows.map(n => line(n, false))));
 }
 
 export function inboxCard(r, sv, footer) {

@@ -255,8 +255,7 @@ class DocsMixin:
         if self.sync:
             return self._doc_photo(cid, dialog, raw, f"사진 {n}")
         self.send("🔎 사진 속 글을 AI 로 읽는 중… (1분쯤 걸립니다)", cid)
-        threading.Thread(target=self._doc_photo, args=(cid, dialog, raw, f"사진 {n}"),
-                         name="telegram-docphoto", daemon=True).start()
+        self.background(self._doc_photo, (cid, dialog, raw, f"사진 {n}"), "telegram-docphoto")
         return None
 
     def _doc_photo(self, cid, dialog, raw, name):
