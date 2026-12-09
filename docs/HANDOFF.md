@@ -6,6 +6,7 @@
 마지막 갱신: 2026-12-05 (한국 시각), main 0.6.155.
 
 ## 지금 상태
+- (따로 머지) 평가 앱 옮기기 M3-1: 채점 자료 PC 쪽 저장 자리(`desk/examstore.py`·`exam_kv`·data/exam-img·두 번째 문 `/store/*`), 반별 시행 날짜 `desk/evalrun.py`(`/api/evalrun`), 꺼내기 `desk/evalexport.py`(`/api/evalexport`), `openExam({ area })`. 앱은 아직 브라우저 저장 → 다음 M3-2(앱 `tx` 를 /store 로, 처음 한 번 옮기기). [수업] L1·나이스 D2·D3 이 이 PR 머지를 기다림.
 - (급함·따로 머지) 쿨메신저 보낼 때 창 안 뜨게: 본문 칸 4초까지 다시 찾기, 새 창 0.02초 간격으로 찾아 화면 밖, 파일 고르는 창도 화면 밖, [보내기] 전에 멈추면 창 닫고 한 번 자동으로 다시(`coolcompose.fill`/`_fill_once`, `DESIGN.md` '쓰기 창도 화면 밖에서'). 학교 PC 확인 남음(`PC-CHECKS.md`).
 - (묶음 대기) 확인해 주실 것(개발자 모드): 아래 상태 줄 → 팝업에서 선생님이 `PC-CHECKS.md` 항목에 됨/안 됨·메모, `docs/ASKS.md` 물음에 선택지로 답함. 답은 학교 PC `teacher-desk\data\asks-answers.json` 에만 → **여쭐 것은 `docs/ASKS.md` 에 넣고, 답은 그 파일을 앱 폴더 읽기로 가져온다**(방법은 ASKS.md 맨 위).
 - (묶음 대기, #404 뒤) 수업 진도표 R4 텔레그램 '3반 진도'(`assist.progress_intent`·`tg/timetable.progress_text`). 다음 R3 전자칠판 → R2 드라이브 → R5 업무 폴더 파일, 브리핑 '오늘 수업' 줄은 위젯 PR 뒤.

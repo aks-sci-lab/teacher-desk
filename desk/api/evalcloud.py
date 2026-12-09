@@ -53,6 +53,8 @@ def evalcloud_post(app, q, body):
         app.db.log(f"평가 클라우드: 평가 {'열기' if act == 'open' else '닫기'}")
         if act == "open":
             app.studentai.poke()   # 학생 AI 질문을 곧바로 살피게
+            from .. import evalrun
+            evalrun.opened_eval(app.db, eval_id)   # 2026-12-09 태블릿 평가를 연 날 = 그 반 시행 날짜(이미 넣었으면 그대로)
         return r
     if act == "pull":
         return _run(ec.pull, eval_id)

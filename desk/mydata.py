@@ -63,6 +63,7 @@ def summary(db, config):
         ("사용 기록(로그)", ["logs"]),
         ("되돌리기용 백업", ["backups", "cloud-backups"]),
         ("교육과정 백업", ["curriculum-backups"]),
+        ("채점 답안 그림", ["exam-img"]),   # 평가 앱 옮기기 M3-1(지운 그림 7일 보관 포함)
     ]
     used, rows = set(), []
     for label, names in groups:
@@ -89,6 +90,7 @@ def summary(db, config):
         counts[label] = count(f"SELECT COUNT(*) AS n FROM {table}")
     counts["수신함 항목"] = count("SELECT COUNT(*) AS n FROM items")
     counts["일정"] = count("SELECT COUNT(*) AS n FROM events")
+    counts["채점 자료"] = count("SELECT COUNT(*) AS n FROM exam_kv WHERE kind = 'json'")
     return {"groups": rows, "total": sum(r["bytes"] for r in rows), "folder": str(d),
             "counts": counts, "backups": saved_backups(config), "years": past_years(db),
             "secrets": [{"key": k, "label": SECRET_LABELS.get(k, k)} for k in CLEARABLE]}
