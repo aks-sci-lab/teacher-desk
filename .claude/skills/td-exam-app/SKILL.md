@@ -5,7 +5,7 @@ description: teacher-desk 의 평가 채점 앱(web/exam — 예전 EvalAI, 2026
 
 # 평가 채점 앱(web/exam) 고치기
 
-계획: 평가 앱 옮기기 M0~M6 (Claude Doc https://claude.ai/artifact/WGDbEQPGWgji4Y1xDcF9qV). M0 들여오기(#335), M1 나누기(이 스킬).
+계획: 평가 앱 옮기기 M0~M6 (Claude Doc https://claude.ai/artifact/WGDbEQPGWgji4Y1xDcF9qV). M0 들여오기(#335), M1 나누기(이 스킬), M2 AI 를 데스크 설정 하나로(아래 '4. AI 연결').
 
 ## 1. 구조
 - `web/exam/index.html` 틀(머리·마크업·dialog 37개) + `css/app-1.css`·`app-2.css` + `js/01-core.js` ~ `16-cli-chat.js`.
@@ -17,7 +17,7 @@ description: teacher-desk 의 평가 채점 앱(web/exam — 예전 EvalAI, 2026
 | 01-core | `$`·`esc`·`S`(지금 평가)·IndexedDB `tx`·한 창 잠금 `ONE`·전체 백업·AI 역할 설정 |
 | 02-ai | AI 연결·`llm`/`llm0`·`SEM`(동시 수)·API 로그·⏳ 실행 중 창 `RUN` |
 | 03-pages | 답안지 올리기·빈 쪽·쪽 묶음·끌어 놓기 |
-| 04-grade | 클로바 OCR·프롬프트 주입 막기 `INJ`·한 명/묶음 채점(`gradeBatch`)·요소별 `EW` |
+| 04-grade | 프롬프트 주입 막기 `INJ`·한 명/묶음 채점(`gradeBatch`)·요소별 `EW` |
 | 05-flow | 10단계 흐름·자동 진행·확인 대기함 `INB`·근거표·감점자 확인집 |
 | 06-list / 07-review | 왼쪽 목록·판정 패턴 검토 / 모호 판정·태그·검토 화면 |
 | 08-perf | 한글 문서 글자 읽기·수행평가 빠른 흐름·**활동지 양식 `PF`(가림·도장·가린 모습 확인)** |
@@ -25,7 +25,7 @@ description: teacher-desk 의 평가 채점 앱(web/exam — 예전 EvalAI, 2026
 | 10-items / 11-hwpx | 성취기준·서술형 출제·수식 / hwpx 부품·화학식·수식·양식 분석 `XB` |
 | 12·13-exam-editor | 정기고사 출제 화면 `XM`(한 객체를 두 파일로: 13 은 `Object.assign(XM,{…})`)·rhwp 미리보기 `RH`·`HPV` |
 | 14-exam-check / 15-coach-report | 원안 검토 `XR` / 문제 코치 `QC`·자기 보고서 `SR` |
-| 16-cli-chat | CLI 중계 `CX`·업데이트 `UPU`(M2 에서 덜어냄)·문항 AI 채팅 `XA` |
+| 16-cli-chat | 업무 데스크 AI `CX`(`CX.desk()`)·`deskAiOpen`·문항 AI 채팅 `XA` |
 
 ## 2. 함정
 - 한 파일 안에서는 뒤에 있는 함수를 먼저 부를 수 있었지만 **파일을 넘으면 안 됨**: 불러오는 동안 곧바로 도는 줄(맨 위 `ONE.claim()`·`dbOpen`·`render()` 등)이 뒤 파일의 이름을 부르면 `ReferenceError`. 새 코드는 쓰이는 파일보다 앞 번호 파일에 두거나 함수 안에서만 부른다.
@@ -37,3 +37,10 @@ description: teacher-desk 의 평가 채점 앱(web/exam — 예전 EvalAI, 2026
 ## 3. 시험
 - `python -m unittest tests.test_exam tests.test_exam_ai -v`
 - 화면: 이 PC 에서 `desk.examgate.make_handler(포트)` 로 띄우고 Playwright 로 `/exam/` 열기. 활동지 양식은 `PF.ED={…};PF.edOpen(true)` 로 가짜 그림을 넣어 바로 열 수 있다. 나누기·옮기기 같은 큰 변경은 고치기 전 판과 **전역 이름 `typeof` 목록·첫 화면 DOM·localStorage·IndexedDB 이름·콘솔 오류**를 견준다(M1 에서 765개 이름 같음).
+
+## 4. AI 연결 (M2, 2026-12-09)
+- AI 는 업무 데스크 ⚙ 설정 → AI 하나. 채점 앱은 `CX.desk()` 가 `window.EVALAI_DESKTOP` 주소·암호로 `/v1/models` 를 읽어 `#model`(읽기)·`#modelX`(대조)·`#model2`(채점, 비우면 읽기와 같음)를 채우고 `prov=cx` 로 고정. 앞 모델 = 데스크가 고른 업무 AI.
+- 예전 연결 칸(`#prov`·`#url`·`#key`·`#model`…)은 코드가 `.value` 로 읽어서 `#deskKeep hidden` 안에 남겨 둠 — 지우지 말 것. `llm0` 의 lm·ol·gm·cl 갈래도 아직 남아 있음(나중 정리).
+- 뺀 것: 업데이트 `UPU`, CLI 설치·로그인, AI 빠른 고르기, 클로바 OCR(`#cvd`), `evalai-ver`, 8787 주소, 두 번째 문의 `/cli/*`·`/setcli`·`/update/check`.
+- [⚙ 업무 데스크 AI 설정 열기] = iframe 이면 `postMessage({type:'td-exam-open-ai-settings'})` → `web/js/views/exam.js` 가 `examOrigin()` 에서 온 것만 받아 설정 → AI 를 엶. ↗ 새 창이면 안내 글만.
+- 가짜 AI 로 화면 시험: `examai.providers._request` 를 바꿔 끼우고 `fake_config(ai_openai_key=…)` 로 두 번째 문을 띄운 뒤 `CX.desk()`·`aiTest()` 를 부르면 실제 왕복을 본다.

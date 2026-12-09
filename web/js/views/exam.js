@@ -7,7 +7,8 @@
 import { el, clear, emptyState } from '../ui.js';
 import { IS_WEB, examOrigin } from '../desk-link.js';
 import { openDataWindow } from '../datawin.js';
-import { registerView, openTab, on } from '../shell.js';
+import { registerView, openTab, on, showView } from '../shell.js';
+import { openSettings } from './settings.js';
 import { store } from '../store.js';
 import { createWorkbench } from './evalwb.js';
 import { createHome } from './evalhome.js';
@@ -16,6 +17,12 @@ const examUrl = () => `${examOrigin()}/exam/`;
 let syncActive = null;   // 탭이 바뀔 때 작업대가 채팅창 단추를 올리고 내림
 let live = null;         // 열려 있는 [평가] 화면 { wb, pane } — 다른 메뉴에서 문서를 보낼 때 씀
 on('tab', () => syncActive?.());
+// 평가 앱 옮기기 M2: 채점 앱(다른 주소 칸)의 [⚙ 업무 데스크 AI 설정 열기] → 설정 → AI 를 엶. 채점 주소에서 온 이 한 가지 알림만 받음
+window.addEventListener('message', e => {
+    if (e.origin !== examOrigin() || e.data?.type !== 'td-exam-open-ai-settings') return;
+    showView('settings');
+    openSettings('ai');
+});
 
 function evalAiPane() {
     const url = examUrl();

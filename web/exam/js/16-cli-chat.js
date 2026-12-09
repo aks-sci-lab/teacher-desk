@@ -1,83 +1,31 @@
-/* ===== CLI 중계(v15): 앱 AI 요청을 이 컴퓨터의 Claude Code·Gemini CLI로 — ai-cli-bridge.js ===== */
-
-/* ===== CLI 중계 v17: [🔗 Claude CLI 연결] 한 번 → evalai-cli:// 주소(브라우저가 '열기'를 물음) → 설치된 중계가 켜지고 이 앱을 허락 → 앱이 암호를 받아 연결 =====
-   처음 한 번은 설치 프로그램(EvalAI-CLI-Setup.exe)을 실행해야 함: 웹 페이지는 보안상 컴퓨터에 프로그램을 설치·실행할 수 없음.
-   설치 뒤에는 Windows 로그인 때 자동으로 켜지고, 꺼져 있어도 이 버튼이 주소로 켭니다. */
-
-/* ===== v34: 쉬운 업데이트 — 판 표시, [업데이트 확인], 새 화면은 새로 고침만으로, 새 프로그램(exe)은 [지금 업데이트] 한 번(받기·서명 지문 확인·바꾸기·다시 켜기를 프로그램이 함) ===== */
-var UPU={st:null,busy:false,
- cur(){return(document.querySelector('meta[name=evalai-ver]')||{}).content||'?'},
- async api(m,p){const E=window.EVALAI_DESKTOP;const r=await fetch(p,{method:m,headers:{Authorization:'Bearer '+E.token}});if(!r.ok)throw Object.assign(new Error('HTTP '+r.status),{status:r.status});return r.json()},
- badge(){let b=$('#upubadge');if(!b){b=document.createElement('div');b.id='upubadge';document.body.appendChild(b)}const E=window.EVALAI_DESKTOP,s=UPU.st;
-  b.innerHTML=`<span>앱 v${esc(UPU.cur())}${E?' · 프로그램 v'+esc(E.ver):''}</span>`+(E?`<button onclick="UPU.check(true)" ${UPU.busy?'disabled':''}>${UPU.busy?'확인 중…':'업데이트 확인'}</button>`:'')},
- bar(html){let d=$('#upubar');if(!html){d&&d.remove();return}if(!d){d=document.createElement('div');d.id='upubar';d.className='deskupd';document.body.prepend(d)}d.innerHTML=html},
- show(manual){const s=UPU.st,E=window.EVALAI_DESKTOP;if(!s)return;
-  if(/^(download|verify|install|restart)$/.test(s.step)){UPU.bar(`⏳ 프로그램 업데이트: ${esc(s.msg)}`);return}
-  const parts=[];
-  if(s.exeAvail)parts.push(`새 프로그램 <b>v${esc(s.latestExe)}</b>이 있습니다${s.must?' (꼭 필요한 업데이트)':''}. `+(s.auto?`<button onclick="UPU.exe()">지금 업데이트</button> <small>1분쯤 걸리고 저절로 다시 켜집니다</small>`:`<a href="${esc(s.url||E.exeUrl||'')}" target="_blank" rel="noopener">받으러 가기</a>`));
-  else if(s.latestApp&&UPU.gt(s.latestApp,UPU.cur())&&UPU.gt(s.app,UPU.cur()))parts.push(`새 앱 화면 <b>v${esc(s.app)}</b>을 받아 두었습니다. <button onclick="UPU.reload()">지금 적용</button> <small>(화면만 새로 고침, 자료는 그대로)</small>`);
-  if(s.step==='fail')parts.push(`<span class="warnl">${esc(s.msg)}</span>`);
-  if(parts.length)UPU.bar(parts.join('<br>')+` <button onclick="UPU.bar('')">닫기</button>`);
-  else{UPU.bar('');if(manual)msg(`최신입니다 — 앱 v${UPU.cur()} · 프로그램 v${E.ver}`)}},
- gt(a,b){const x=String(a).split('.').map(Number),y=String(b).split('.').map(Number);for(let i=0;i<Math.max(x.length,y.length);i++){if((x[i]||0)!==(y[i]||0))return(x[i]||0)>(y[i]||0)}return false},
- async check(manual){const E=window.EVALAI_DESKTOP;if(!E||UPU.busy)return;UPU.busy=true;UPU.badge();
-  try{UPU.st=await UPU.api('POST','/update/check');UPU.show(manual)}
-  catch(e){/* 예전 프로그램(v24 이하)에는 업데이트 창구가 없음 → 예전 안내 */if(e.status===404&&E.exeNew)UPU.bar(`새 데스크톱 프로그램(v${esc(E.exeNew)})이 있습니다. 이번 한 번만 직접 받아 주세요(다음부터는 앱에서 [지금 업데이트]로 됩니다). <a href="${esc(E.exeUrl)}" target="_blank" rel="noopener">받으러 가기</a> <button onclick="UPU.bar('')">닫기</button>`);else if(manual)msg('업데이트를 확인하지 못했습니다: '+e.message)}
-  finally{UPU.busy=false;UPU.badge()}},
- reload(){if(typeof busy!=='undefined'&&busy&&!confirm('작업이 진행 중입니다. 그래도 새로 고칠까요?'))return;location.reload()},
- async exe(){if(!confirm('새 프로그램으로 업데이트할까요?\n\n받기 → 서명 지문 확인 → 바꾸기 → 다시 켜기를 프로그램이 저절로 합니다(1분쯤). 그동안 AI 요청은 잠시 멈춥니다. 자료는 그대로입니다.'))return;
-  try{UPU.st=await UPU.api('POST','/update/exe');UPU.show()}catch(e){UPU.bar(`<span class="warnl">업데이트를 시작하지 못했습니다: ${esc(e.message)}</span> <button onclick="UPU.bar('')">닫기</button>`);return}
-  const t0=Date.now();while(Date.now()-t0<300000){await sleep(1500);let r=null;try{r=await fetch('/update/status',{headers:{Authorization:'Bearer '+EVALAI_DESKTOP.token},signal:AbortSignal.timeout(3000)})}catch{}
-   if(r&&r.ok){UPU.st=await r.json();UPU.show();if(UPU.st.step==='fail'||UPU.st.step==='none')return;continue}
-   /* 새 프로그램이 켜지면 암호가 바뀌어 401 → 화면을 새로 받음 */
-   if(r&&r.status===401){location.reload();return}
-   UPU.bar('⏳ 새 프로그램이 켜지기를 기다리는 중…')}
-  UPU.bar(`<span class="warnl">새 프로그램이 켜지지 않았습니다. EvalAI.exe를 다시 실행해 주세요.</span>`)},
- start(){UPU.badge();if(!window.EVALAI_DESKTOP)return;UPU.check(false);clearInterval(UPU.it);UPU.it=setInterval(()=>UPU.check(false),3600e3)}
-};
-document.addEventListener('DOMContentLoaded',()=>{if(!window.EVALAI_DESKTOP)UPU.badge()});
-var CX={info:null,busy:false,err:'',stage:'',miss:false,
- root(){const u=$('#prov').value=='cx'&&$('#url').value.trim()?$('#url').value.trim():PD.cx[0];return u.replace(/\/+$/,'').replace(/\/v1$/,'')},
- key(){return($('#prov').value=='cx'?$('#key').value.trim():'')||kGet('cx')},
- async probe(){try{const k=CX.key(),r=await fetch(CX.root()+'/',{headers:k?{Authorization:'Bearer '+k}:{},signal:AbortSignal.timeout(1500)});const d=await r.json();CX.info=d?.app==='eval-ai-cli-bridge'?d:null}catch{CX.info=null}if(CX.info)CX.miss=false;CX.show();return CX.info},
- auto(){return CX.probe()},
- /* v18 데스크톱(EvalAI.exe)으로 열렸을 때: 같은 프로그램이 CLI를 맡으므로 확인·설치 없이 바로 연결 */
- cs:null,
+/* ===== M2(2026-12-08): AI 는 업무 데스크 하나로 — 채점 앱은 늘 업무 데스크의 두 번째 문(examgate) 안에서 열리고,
+   데스크가 켤 때마다 window.EVALAI_DESKTOP={token,base,ver:'desk'} 를 넣어 줌. 모델은 데스크 ⚙ 설정 → AI 에서 고른 것(목록 맨 앞)을
+   글자 읽기·채점·AI 채팅에 함께 쓰고, 🔍 대조는 같은 AI 의 다른 모델(없으면 같은 모델)로 한 번 더 읽음.
+   예전 EvalAI.exe 연결·업데이트 확인(UPU)·CLI 설치·로그인 칩·API 키 칸·LM Studio·클로바 OCR 은 뺐음. */
+var CX={info:null,
  LAB:{claude:'Claude Code',gemini:'Gemini CLI',codex:'OpenAI Codex',agy:'Google Antigravity'},
- async cliConn(n,skip){if((n=='codex'||n=='agy')&&+EVALAI_DESKTOP.ver<22){CX.err=CX.LAB[n]+' 연결은 새 데스크톱 프로그램(v22)이 필요합니다 — 화면 위 안내대로 EvalAI.zip을 새로 받으세요.';CX.show();return}const SRC={claude:'claude.ai 공식 설치 스크립트, 필요하면 Git for Windows',gemini:'npm 패키지 @google/gemini-cli, 필요하면 Node.js',codex:'npm 패키지 @openai/codex, 필요하면 Node.js',agy:'antigravity.google 설치 스크립트'}[n];if(!skip&&!confirm(CX.info?.cli&&!CX.info.cli[n]?`${CX.LAB[n]}가 이 컴퓨터에 없습니다. 공식 방법으로 설치할까요?\n(${SRC})\n\n[확인]을 누르면 설치 창(검은 창)이 열리고 몇 분 걸립니다. 끝나면 로그인 창이 열립니다.`:CX.LAB[n]+'를 연결합니다.\n로그인이 필요하면 로그인 창이 이 컴퓨터에 열립니다. 계속할까요?'))return;CX.err='';delete ANEED[n];
-  try{const r=await fetch(CX.root()+'/cli/connect',{method:'POST',headers:{Authorization:'Bearer '+EVALAI_DESKTOP.token,'Content-Type':'application/json'},body:JSON.stringify({name:n})});
-   if(r.status===404)throw new Error('이 프로그램(v'+EVALAI_DESKTOP.ver+')에는 연결 기능이 없습니다 — 새 EvalAI.zip을 받아 압축을 풀고 그 EvalAI.exe를 실행하세요.');if(!r.ok)throw new Error('HTTP '+r.status);CX.cpoll()}catch(e){CX.err=e.message;CX.show()}},
- async cpoll(){clearTimeout(CX.pt);try{const r=await fetch(CX.root()+'/cli/status',{headers:{Authorization:'Bearer '+EVALAI_DESKTOP.token}});const d=await r.json();CX.cs=d.state;CX.show();
-   const busy=Object.values(d.state).some(s=>/^(start|ask|install|login|test)$/.test(s.step));if(busy)CX.pt=setTimeout(CX.cpoll,2000);else if(Object.values(d.state).some(s=>s.step=='ok'))await CX.desk()}catch{CX.pt=setTimeout(CX.cpoll,4000)}},
- async setcli(){const v=($('#cxpath')?.value||'').trim();CX.err='';try{const r=await fetch(CX.root()+'/setcli',{method:'POST',headers:{Authorization:'Bearer '+EVALAI_DESKTOP.token,'Content-Type':'application/json'},body:JSON.stringify({name:/gemini/i.test(v)?'gemini':/codex/i.test(v)?'codex':/(^|[\\/])agy(\.(exe|cmd))?$/i.test(v)?'agy':'claude',path:v})});const d=await r.json().catch(()=>null);
-  if(r.status===404)throw new Error('이 프로그램(v'+EVALAI_DESKTOP.ver+')은 경로 지정을 못 합니다 — 화면 위 안내대로 새 EvalAI.exe를 받으세요.');if(!r.ok)throw new Error(d?.error?.message||'HTTP '+r.status);await CX.desk()}catch(e){CX.err=e.message;CX.show()}},
- async desk(){const E=window.EVALAI_DESKTOP;if(!E)return;document.body.classList.add('desk');let first=false;try{first=!localStorage.deskInit;localStorage.deskInit='1'}catch{}
-  if(first&&$('#prov').value!='cx'){$('#prov').value='cx';prov()}
-  if($('#prov').value=='cx'&&$('#prov2').value=='cx'){const m2=$('#model2').value;$('#prov2').value='same';PVK[2]='same';prov2Vis();setModel(m2,'model2');cfgSave()}/* v43.3: 채점 연결도 같은 CLI 중계면 하나로 합침 */
-  if($('#prov').value=='cx'){await CX.probe();$('#url').value=E.base;$('#key').value=E.token;kSet('cx',E.token);PVK[1]='cx';cfgSave();const m0=$('#model').value;await models();if(!/-cli\//.test(m0)){const o=[...$('#model').options].map(x=>x.value);setModel(o.includes(PD.cx[1])?PD.cx[1]:o.find(v=>/-cli\//.test(v))||'');cfgSave()}setSum();aiDefault()}
-  else kSet('cx',E.token);
-  UPU.start();
-  CX.probe()},
- async done(token){if($('#prov').value!='cx'){$('#prov').value='cx';prov()}$('#key').value=token;kSet('cx',token);PVK[1]='cx';cfgSave();
-  await models();if(!/^(claude|gemini)-cli\//.test($('#model').value)){const o=[...$('#model').options].map(x=>x.value);setModel(o.includes(PD.cx[1])?PD.cx[1]:o.find(v=>/-cli\//.test(v))||'');cfgSave()}
-  setSum();msg('Claude CLI와 연결했습니다 — AI 요청이 이 컴퓨터의 Claude Code로 실행됩니다.')},
- /* v24: 웹(HTML 파일)에서 CLI 중계로 연결하는 기능(evalai-cli:// 주소·짝짓기·설치 파일)은 보안 때문에 뺐습니다. CLI는 데스크톱 앱(EvalAI.exe)에서만 씁니다. */
- use(){},pair(){},connect(){},
- show(){const e=$('#cxst');if(!e)return;const p=$('#prov').value,i=CX.info;
-  if(window.EVALAI_DESKTOP){e.hidden=false;const E=EVALAI_DESKTOP;if(p=='cx'){$('#url').hidden=true;$('#key').hidden=true;const n=$('#provNote');if(n)n.textContent='데스크톱 앱이 이 컴퓨터의 Claude Code·Gemini CLI를 바로 씁니다. API 키가 필요 없고, AI 요청은 그 CLI 계정으로 Anthropic·Google에 전송됩니다(이름 칸은 가림).'}
-   const miss=i&&!i.ready;
-   /* v43: CLI마다 칩 하나 — 상태를 보여 주고, 누르면 설치 → 로그인 → 시험까지 */
-   const chip=n=>{const s=CX.cs?.[n],lab=CX.LAB[n],on=s&&/^(start|ask|install|login|test)$/.test(s.step),inst=i?.cli?.[n],okd=s?.step=='ok'||(inst&&AOK[n+'-cli']),nl=inst&&!on&&s?.step!='ok'&&!AOK[n+'-cli']&&(ANEED[n]||i?.login?.[n]===false);
-     const dead=n=='gemini'&&/no longer supported|Antigravity/i.test(s?.msg||'');const [cls,txt,tip]=dead?['bad','Gemini CLI · 개인 계정은 못 씀','2026년 6월부터 개인 Google 계정·Google AI Pro로는 Gemini CLI에 로그인할 수 없습니다(Google이 Antigravity로 옮김). 위 Google Antigravity를 연결하세요. Gemini CLI는 유료 API 키로만 됩니다']:on?['busy',`⏳ ${lab} · ${{ask:'화면의 설치 확인 창에서 [예]',install:'설치 중',login:'로그인 중',test:'시험 중',start:'시작'}[s.step]||'진행 중'}`,s.msg]:nl?['bad',`⚠ ${lab} · 로그인 필요 (눌러서 로그인)`,`이 컴퓨터의 ${lab}에 로그인되어 있지 않습니다. 누르면 로그인 창이 열립니다 — 로그인을 마치고 그 창을 닫으면 자동으로 다시 확인합니다`]:s?.step=='fail'?['bad',`⚠ ${lab} · 다시 연결`,s.msg]:okd?['ok',`✔ ${lab} · 연결됨`,'시험 질문에 답했습니다. 다시 누르면 로그인·시험을 다시 합니다']:inst?['',`${lab} · 설치됨 (눌러서 확인)`,'설치되어 있습니다. 누르면 시험 질문으로 로그인 상태를 확인합니다']:['add',`＋ ${lab} 연결`,'없으면 공식 방법으로 설치 → 로그인 창 → 시험 질문까지 저절로 합니다'];
-     return`<button class="chip ${cls}" ${on?'disabled':''} onclick="CX.cliConn('${n}')" title="${esc(tip||'')}">${esc(txt)}</button>`};
-   const live=['claude','gemini','codex','agy'].map(n=>CX.cs?.[n]).find(s=>s&&s.step!='idle'&&s.step!='ok');
-   const other=['gemini','codex'],oShow=other.filter(n=>i?.cli?.[n]||(CX.cs?.[n]&&CX.cs[n].step!='idle'));
-   const chips=`<div class="aichips">${chip('claude')}${chip('agy')}${oShow.map(chip).join('')}${oShow.length<2?`<details class="chipmore"><summary class="chip add">＋ 다른 CLI</summary>${other.filter(n=>!oShow.includes(n)).map(chip).join('')}</details>`:''}</div>${live?`<small class="hint">${esc(live.msg)}</small>`:''}`;
-   e.innerHTML=p=='cx'?chips+(miss?`<details style="margin-top:6px"><summary><small>⚠ Claude Code를 찾지 못했습니다 — 이미 설치했다면 경로 직접 지정</small></summary><small>PowerShell이나 명령 프롬프트에서 <code>where.exe claude</code>를 실행하면 경로가 나옵니다. 그 경로를 아래에 붙여넣고 [저장]을 누르세요. (예: C:\\Users\\이름\\.local\\bin\\claude.exe 또는 …\\AppData\\Roaming\\npm\\claude.cmd)</small><div class="f"><input id="cxpath" placeholder="claude.exe 또는 claude.cmd 전체 경로" style="flex:1;min-width:260px"><button class="btn vio sm" onclick="CX.setcli()">저장</button><button class="btn ghost sm" onclick="CX.probe()">↻ 다시 찾기</button></div></details>`:'')+(CX.err?`<br><span class="warnl">${esc(CX.err)}</span>`:'')
-    :`💡 데스크톱 앱입니다. API 키 없이 이 컴퓨터의 CLI로 쓰려면 <button class="btn vio sm" onclick="$('#prov').value='cx';prov();CX.desk()">CLI로 바꾸기</button>`;aiPreUi();return}
-  e.hidden=p!='cx';if(e.hidden)return;
-  e.innerHTML='⚠ <b>Claude Code·Gemini CLI 연결은 데스크톱 앱(EvalAI.exe)에서만 됩니다.</b> <small>웹(HTML 파일)에서는 위 연결 종류에서 Claude·Gemini API 키나 로컬 AI를 고르세요. (보안 때문에 v24부터 웹용 CLI 중계를 뺐습니다)</small>'},
+ PROV:{claude_cli:'Claude Code',gemini_cli:'Gemini CLI',codex_cli:'Codex',anthropic:'Claude API',openai:'OpenAI API',gemini:'Gemini API',compat:'OpenAI 호환'},
+ root(){const E=window.EVALAI_DESKTOP;return E?E.base.replace(/\/+$/,'').replace(/\/v1$/,''):''},
+ lab(v){const m=/^desk-cli\/([a-z_]+)\.(.+)$/.exec(v||'');return m?`${CX.PROV[m[1]]||m[1]} · ${m[2]}`:v||''},
+ async probe(){const E=window.EVALAI_DESKTOP;if(!E){CX.info=null;return null}try{const r=await fetch(CX.root()+'/',{headers:{Authorization:'Bearer '+E.token},signal:AbortSignal.timeout(1500)});const d=await r.json();CX.info=d?.app==='eval-ai-cli-bridge'?d:null}catch{CX.info=null}return CX.info},
+ auto(){return CX.desk()},
+ ids:[],
+ /* 데스크 AI 목록을 받아(데스크가 고른 것이 맨 앞) 세 역할에 넣음 — 채점 앱 안에서는 고르지 않음 */
+ async desk(){const E=window.EVALAI_DESKTOP;if(!E){CX.say('업무 데스크 화면 안에서 열어야 AI 를 쓸 수 있어요.');return}document.body.classList.add('desk');
+  if($('#prov').value!='cx'){$('#prov').value='cx';provVis()}if($('#prov2').value!='same'){$('#prov2').value='same';PVK[2]='same';prov2Vis()}
+  $('#url').value=E.base;$('#key').value=E.token;kSet('cx',E.token);PVK[1]='cx';
+  let ids=[];try{const r=await fetch(E.base.replace(/\/+$/,'')+'/models',{headers:{Authorization:'Bearer '+E.token}});const d=await r.json();ids=(d.data||[]).map(m=>String(m.id)).filter(v=>/^desk-cli\//.test(v))}catch{}
+  CX.ids=ids;if(!ids.length){CX.say('업무 데스크에 연결된 AI 가 없어요 — 업무 데스크 ⚙ 설정 → AI 에서 연결해 주세요.',true);setSum();return}
+  const opt=ids.map(v=>`<option value="${esc(v)}">${esc(CX.lab(v))}</option>`).join('');
+  $('#model').innerHTML=opt;$('#model2').innerHTML='<option value="">(글자 읽기 모델과 같게)</option>'+opt;$('#modelX').innerHTML=opt;
+  const pv=ids[0].split('.')[0];setModel(ids[0]);setModel('','model2');$('#modelX').value=ids.find(v=>v!==ids[0]&&v.split('.')[0]===pv)||ids[0];
+  cfgSave();CX.say(CX.lab(ids[0])+($('#modelX').value!==ids[0]&&chk('xocr')?` (대조 ${CX.lab($('#modelX').value).split(' · ')[1]})`:''));CX.probe()},
+ say(t,bad){const e=$('#deskAiNow');if(e){e.textContent=t;e.classList.toggle('warnl',!!bad)}},
+ show(){},
 };
+/* [⚙ 업무 데스크 AI 설정 열기] — 데스크 화면(부모 창)에 설정 → AI 를 열어 달라고 알림. 비밀은 보내지 않음 */
+function deskAiOpen(){if(window.parent&&window.parent!==window){window.parent.postMessage({type:'td-exam-open-ai-settings'},'*');return}
+ msg('업무 데스크 화면에서 ⚙ 설정 → AI 를 여세요(이 창은 따로 열린 채점 창이에요).')}
 
 /* ===== v21: 문항 개발 AI 채팅(출제 화면 오른쪽). 설정에서 고른 AI를 씀. 보내는 것: 시험 정보·문항 내용·성취기준·대화(학생 자료 없음) ===== */
 /* ===== v39 채점 AI 채팅(GA): 서술형·수행평가 채점 화면 오른쪽 창.
