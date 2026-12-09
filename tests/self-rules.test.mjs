@@ -90,11 +90,25 @@ if (!FS || !AUTH) {
         assert.equal(await write('otherKEY1234567890abcdef', ok), 403);
     });
 
+    test('공통 QR: common 이 켜져야 학생이 학번·이름 문서를 만듦, 이름은 못 바꿈', async () => {
+        const HID = 'a1b2c3d4e5f6a1b2c3d4e5f6';
+        const first = base({ cls: '1-4', no: 7, name: '김가온' });
+        assert.equal(await write(HID, first, true), 403);   // common 꺼짐
+        await teacher.commit([makeWrite(teacher.docName(`selfs/${FID}`), { common: true }, { merge: true })]);
+        assert.equal(await write(HID, { ...first, name: '' }, true), 403);
+        assert.equal(await write(HID, { ...first, st: 5 }, true), 403);
+        assert.equal(await write('NOTHEXKEY1234567890abcd', first, true), 403);
+        assert.equal(await write(HID, first, true), 200);
+        assert.equal(await write(HID, { ...first, ar1: '물리', st: 1 }), 200);
+        assert.equal(await write(HID, { ...first, ar1: '물리', st: 1, name: '이하늘' }), 403);
+        assert.equal(await write(HID, { ...first, name: 'x'.repeat(21) }), 403);
+    });
+
     test('마감하면 학생은 못 씀, 선생님은 지울 수 있음', async () => {
         await teacher.commit([makeWrite(teacher.docName(`selfs/${FID}`), { status: 'closed' }, { merge: true })]);
         assert.equal(await write(SID, base({ ar1: '물리', ar2: '생명', st: 11, fin: true, pc: 3 })), 403);
         assert.equal(await write('newKEY1234567890abcdefgh', base(), true), 403);
         await teacher.commit([{ delete: teacher.docName(`selfs/${FID}/subs/${SID}`) }]);
-        assert.equal((await teacher.list(`selfs/${FID}/subs`)).length, 0);
+        assert.ok(!(await teacher.list(`selfs/${FID}/subs`)).some((s) => s.id === SID));
     });
 }
