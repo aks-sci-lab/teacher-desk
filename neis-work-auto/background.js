@@ -5,7 +5,7 @@
  *    주소·키는 데스크가 이 폴더에 써 두는 desk-link.json 에서 읽음. 이 PC(127.0.0.1) 말고는 보내지 않음.
  */
 const WATCH = ['manifest.json', 'background.js', 'content.js', 'verified.js', 'page-bridge.js', 'seteuk-core.js', 'page-seteuk.js',
-  'page-inspect-generic.js', 'popup.html', 'popup.js', 'popup-seteuk.js', 'popup-mock.js', 'popup-generic.js'];
+  'page-inspect-generic.js', 'popup.html', 'popup.js', 'popup-seteuk.js', 'popup-mock.js', 'popup-generic.js', 'popup-shell.js'];
 
 async function codeHash() {
   let h = 2166136261;

@@ -80,8 +80,8 @@ function genericMarkdown(res) {
     const { autoRecord } = await chrome.storage.local.get('autoRecord');
     box.checked = Boolean(autoRecord);
     const link = await chrome.runtime.sendMessage({ type: 'DESK_LINK_STATE' }).catch(() => null);
-    state.textContent = !link?.linked ? '업무 데스크 연결 파일이 없어요. 앱 폴더(teacher-desk\\neis-work-auto)에서 로드했는지, 데스크가 켜져 있는지 봐 주세요.'
-      : box.checked ? `켜짐 — 저장 위치: 업무 데스크 data/structures (${link.base})` : '꺼짐';
+    state.textContent = !link?.linked ? '업무 데스크와 연결되지 않아 저장할 수 없어요(맨 위 줄 참고).'
+      : box.checked ? '켜짐 — 새 화면을 열면 모양(값 없음)을 업무 데스크에 저장해요.' : '꺼짐 — 켜면 새 화면 모양(값 없음)을 업무 데스크에 저장해요.';
   };
   box.addEventListener('change', async () => { await chrome.storage.local.set({ autoRecord: box.checked }); show(); });
   show();
