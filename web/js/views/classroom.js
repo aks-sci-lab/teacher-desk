@@ -584,7 +584,7 @@ function renderGroups(pane) {
 // ---------------------------------------------------------------- 화면 틀
 function render(pane, tab) {
     const selected = SECTIONS.find(s => s.id === section);
-    tab.setTitle(section === 'home' ? '학급' : `학급 · ${selected.label}`);
+    tab.setTitle(section === 'home' ? '학사' : `학사 · ${selected.label}`);
     if (section === 'home') return renderClassHome(pane, sec => openClassroom(sec));
     pane.append(el('div.cl-back', el('button.btn.small.soft', { type: 'button', onclick: () => openClassroom('home') }, '← 우리 반 오늘')));
     if (section === 'seats') renderSeats(pane);
@@ -600,7 +600,7 @@ export function openClassroom(sec, sub) {
     if (sub) roleTab = sub;
     refreshSide();
     syncSide();
-    openTab({ id: 'classroom', title: '학급', menu: true, wide: true, refresh: true, render });
+    openTab({ id: 'classroom', title: '학사', menu: true, wide: true, refresh: true, render });
 }
 
 function renderSide(body) {
@@ -618,7 +618,7 @@ function renderSide(body) {
 }
 
 registerView({
-    id: 'classroom', icon: '🏫', label: '학급', renderSide, open: () => openClassroom('home'),
+    id: 'classroom', icon: '🏫', label: '학사', renderSide, open: () => openClassroom('home'),
     noSide: () => section === 'home',   // 첫 화면은 자리 배치도를 넓게(목록 칸 없이)
 });
 

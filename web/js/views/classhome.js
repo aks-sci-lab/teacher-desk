@@ -1,4 +1,4 @@
-// 🏫 학급 첫 화면 '우리 반 오늘' (2026-12-09 선생님이 고른 안: 자리 배치도 크게 + 오른쪽 좁은 칸)
+// 🏫 학사 첫 화면 '우리 반 오늘' (12-09 메뉴 이름 학급 → 학사, 위에 [시간표]·[달력] 팝업 단추) (2026-12-09 선생님이 고른 안: 자리 배치도 크게 + 오른쪽 좁은 칸)
 // - 자리마다 번호·이름(크게) · 역할 굵게 + 선생님 특징 메모 한 줄 · 오늘 출결 · 안 낸 제출물
 // - 자리를 누르면(또는 오른쪽 클릭) 그 자리 옆 학생 팝업: 오늘 지각·결석 표시 · 증 쓰기 · 연락처 · 특징 메모 · 상담
 // - 자리를 끌어 다른 자리에 놓으면 서로 바뀜 (자리 바꾸기 화면과 같은 저장)
@@ -9,6 +9,7 @@ import { el, clear, guarded, toast, longDate, askConfirm } from '../ui.js';
 import { findTab, showView, emit } from '../shell.js';
 import { openPopover, closePopover } from '../popover.js';
 import { store } from '../store.js';
+import { icon } from '../icons.js';
 import { openForm } from './passes.js';
 import { openAbsenceForm } from './absence.js';
 
@@ -216,6 +217,10 @@ export function renderClassHome(pane, openSection) {
         clear(body,
             el('div.ch-head',
                 el('h1', classTitle(), el('small', ` ${longDate(d.date)} · 출석 ${d.counts.present} / ${d.students.length}`)),
+                // 12-09 학사: 전체 시간표·달력은 메뉴 대신 여기서 큰 판 팝업으로
+                el('button.btn', { type: 'button', title: '내 시간표·학급별·같이 비는 시간·진도표', onclick: () => showView('timetable') }, icon('timetable'), '시간표'),
+                el('button.btn', { type: 'button', title: '한 달·한 주 달력, 일정 넣기', onclick: () => showView('calendar') }, icon('calendar'), '달력'),
+                el('span.ch-sep', { 'aria-hidden': 'true' }),
                 el('button.btn', { type: 'button', onclick: () => openForm({ kind: 'early' }) }, '+ 조퇴증'),
                 el('button.btn', { type: 'button', onclick: () => openForm({ kind: 'out' }) }, '+ 외출증'),
                 el('button.btn', { type: 'button', onclick: () => openAbsenceForm() }, '+ 결석계'),
