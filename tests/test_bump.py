@@ -76,6 +76,14 @@ class BumpTests(unittest.TestCase):
         left = sorted(p.name for p in (self.root / "docs" / "changes").iterdir())
         self.assertEqual(left, ["README.md"], "조각은 지우고 안내는 남김")
 
+    def test_design_toc_rebuilt(self):
+        self.w("docs/DESIGN.md", "# 설계\n\n소개.\n\n## 텔레그램 알림 (0.6.1)\n- 내용\n")
+        self.frag("2026-12-10-toc.md", "## CHANGELOG\n- 차례 — Claude Code\n")
+        self.run_bump()
+        d = self.r("docs/DESIGN.md")
+        self.assertIn("- **텔레그램**: 텔레그램 알림\n", d)
+        self.assertTrue(d.endswith("## 텔레그램 알림 (0.6.1)\n- 내용\n"), "항목 본문은 그대로")
+
     def test_whatsnew_line_readable_by_app(self):
         from desk import whatsnew
         self.frag("2026-12-10-a.md", "## CHANGELOG\n- 가 — Claude Code\n")

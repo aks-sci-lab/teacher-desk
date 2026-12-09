@@ -5,7 +5,7 @@ description: 다른 저장소의 웹앱을 teacher-desk 안에 새로 들여오�
 
 # 다른 웹앱을 데스크 안에 넣기 (점검·계획·동기화)
 
-앞선 예: 교육과정(0.6.79 에 `tools/sync_curriculum.py` 로 들여왔다가 2026-12-08 끊음 — 지금은 스킬 `td-curriculum`), 수행평가 채점 앱(0.6.124, `docs/REVAMP.md` 부록 H).
+앞선 예: 교육과정(0.6.79 에 `tools/sync_curriculum.py` 로 들여왔다가 2026-12-08 끊음 — 지금은 스킬 `td-curriculum`), 수행평가 채점 앱(0.6.124, `docs/archive/REVAMP.md` 부록 H).
 
 **들여온 뒤 원본과 끊기(2026-12-08 채점 앱 예)**: 선생님이 "여기서 독립적으로" 라고 하면 동기화 도구·`version.json`·지문 시험을 지우고, 판 표시는 데스크 판으로, 원본 저장소에서 아직 안 들어온 PR 은 patch 로 붙여 넣는다(`git diff origin/main...<갈래> -- app/index.html` 의 경로만 바꿔 `patch -p1`). 원본 저장소 PR 닫기·보관은 선생님께 따로 여쭙고 하지 않는다. 그 뒤 web/exam 고치는 법은 평가 앱 옮기기 계획(M1 에서 만들 td-exam-app 스킬).
 

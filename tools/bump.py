@@ -10,6 +10,7 @@
      PC-CHECKS 줄 → `docs/PC-CHECKS.md` 그 칸 끝에 더함(같은 줄이 이미 있으면 건너뜀)
   3. 조각 전 방식의 '(다음 판)'·'(묶음 대기)'·'(따로 머지…)' 자리표도 같은 판 번호로 바꿈(옛 방식으로 연 PR 그대로 받기)
   4. 조각 파일을 지움
+  5. `docs/DESIGN.md` 맨 위 항목 차례를 다시 만듦(tools/filemap.py, PR 이 차례를 고치지 않게)
 
 판을 CI 로봇이 아니라 사람(머지 스레드)이 부르는 까닭: 빠른 배포 U0 부터 판을 올린 머지만 배포되므로,
 판을 올리는 때가 곧 배포하는 때(하루 두 번, 선생님 12-09 결정)이기 때문.
@@ -22,6 +23,7 @@
 조각 쓰는 법: docs/changes/README.md
 """
 import argparse
+import importlib.util
 import re
 import sys
 from datetime import datetime, timedelta, timezone
@@ -42,6 +44,14 @@ KST = timezone(timedelta(hours=9))
 
 class BumpError(Exception):
     pass
+
+
+def _filemap():
+    """같은 tools 폴더의 filemap.py(DESIGN 차례). sys.path 를 건드리지 않고 파일로 불러옴."""
+    spec = importlib.util.spec_from_file_location("td_filemap", Path(__file__).resolve().parent / "filemap.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
 
 
 def _vkey(v):
@@ -242,19 +252,25 @@ def plan(root=ROOT, version=None, note=None, today=None):
     pc_new, pc_added, pc_skipped = _add_pc_lines(pc_text, [a for f in frags for a in f["pc"]])
 
     # 모양이 조금 달라 못 바꾼 자리표(예: 날짜 뒤 쌍점 없음): 줄 앞쪽에 남은 것만 알림(본문 속 설명은 빼고)
+    files = {
+        "desk/__init__.py": VERSION_LINE.sub(f'VERSION = "{new}"', init_text, count=1),
+        "docs/CHANGELOG.md": changelog,
+        "docs/WHATSNEW.md": whatsnew,
+        "docs/PC-CHECKS.md": pc_new,
+    }
+    design = docs / "DESIGN.md"
+    if design.is_file():
+        files["docs/DESIGN.md"] = _filemap().design_toc(design.read_text(encoding="utf-8"))
+
     leftover = [ln[:60] for ln in cl_lines[start:] if re.search(PLACEHOLDER, ln[:40])]
     return {
         "old": old, "new": new,
-        "files": {
-            "desk/__init__.py": VERSION_LINE.sub(f'VERSION = "{new}"', init_text, count=1),
-            "docs/CHANGELOG.md": changelog,
-            "docs/WHATSNEW.md": whatsnew,
-            "docs/PC-CHECKS.md": pc_new,
-        },
+        "files": files,
         "fragments": [f["name"] for f in frags],
         "changelog_added": cl_add, "changelog_converted": converted,
         "whatsnew_texts": wn_texts, "pc_added": pc_added, "pc_skipped": pc_skipped,
         "leftover": leftover,
+        "design_toc": "docs/DESIGN.md" in files,
     }
 
 
@@ -274,6 +290,8 @@ def report(r, wrote):
            f"WHATSNEW '{r['new']}' 줄: " + (" ".join(r["whatsnew_texts"]) or f"(줄 없음 → '{DEFAULT_WHATSNEW}')"),
            f"PC-CHECKS 더할 줄 {len(r['pc_added'])}개" + (f", 이미 있어 건너뜀 {len(r['pc_skipped'])}개" if r["pc_skipped"] else "")]
     out += [f"  · {title}: {ln[:70]}" for title, ln in r["pc_added"]]
+    if r.get("design_toc"):
+        out.append("DESIGN 맨 위 항목 차례 다시 만듦(tools/filemap.py)")
     if r["leftover"]:
         out.append("주의: 지난 판 이후 줄에 못 바꾼 자리표가 남음(손으로 판 번호로): " + " / ".join(r["leftover"]))
     if wrote:
