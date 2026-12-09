@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<!-- 학기 자기 평가서 학생 페이지. 밖으로는 Firestore 한 주소만. 서식 번호는 주소 # 뒤(#f=…). -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; connect-src https://firestore.googleapis.com; style-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'">
+<title>자기 평가서</title>
+<link rel="stylesheet" href="./self.css">
+</head>
+<body class="stu">
+<div id="app" class="wrap"></div>
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+<noscript><p style="padding:24px;font:18px sans-serif">이 페이지는 자바스크립트가 켜져 있어야 해요.</p></noscript>
+<script type="module" src="./js/student.js"></script>
+</body>
+</html>
