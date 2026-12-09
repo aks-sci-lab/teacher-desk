@@ -8,6 +8,7 @@ import { statusItem, setStatus } from './statusbar.js';
 
 const item = statusItem('asks', { dev: true, title: '확인해 주실 것 — 학교 PC 확인·여쭐 것에 답하기', onclick: () => openAsks() });
 item.classList.add('sb-asks');
+setStatus('asks', '확인해 주실 것');   // 숫자를 받기 전에도 빈 칸으로 숨지 않게
 
 let data = null;
 let filter = 'first';          // first(먼저 볼 것) · all(학교 PC 확인 전체) · done(답한 것)
@@ -23,7 +24,7 @@ async function refresh() {
     }
     const c = data.counts || {};
     const n = (c.urgent || 0) + (c.decisions || 0);
-    setStatus('asks', data.off ? '' : `확인해 주실 것 ${n}`,
+    setStatus('asks', data.off ? '확인해 주실 것' : `확인해 주실 것 ${n}`,
         data.off ? '' : `여쭐 것 ${c.decisions || 0} · 지금 꼭 볼 것 ${c.urgent || 0} · 학교 PC 확인 전체 ${c.checks || 0}`);
 }
 
@@ -158,3 +159,10 @@ export async function openAsks() {
 
 refresh();
 setInterval(refresh, 10 * 60 * 1000);
+// 개발자 모드를 방금 켰을 때(설정 '지금 버전' 7번) 10분을 기다리지 않고 바로 숫자를 받음
+let wasDev = document.body.classList.contains('dev');
+new MutationObserver(() => {
+    const dev = document.body.classList.contains('dev');
+    if (dev && !wasDev) refresh();
+    wasDev = dev;
+}).observe(document.body, { attributes: true, attributeFilter: ['class'] });

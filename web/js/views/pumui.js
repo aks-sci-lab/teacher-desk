@@ -2,12 +2,12 @@
 // 살 물건을 한 곳에 모으는 떠 있는 창 하나. 새 메뉴를 만들지 않고 문서 작성 '새로 시작'·찾기(Ctrl+K) 어디서 열어도 같은 창.
 // - 위: 품의 제목·예산(세부사업·과목 메모). 왼쪽: 물건 카드(품명·규격·수량 [−][+]·단가·금액·출처 칩·✕), 끌어서 순서 바꾸기.
 // - 오른쪽: 개요(본문) 칸 — AI 초안·공문서 규칙 검사는 다음 판(E2).
-// - 아래 줄: 합계(배송비는 판매처마다 한 번) · [새 품의] · [📋 표 복사](엑셀·산출기초조사서에 붙여 넣기).
+// - 아래 줄: 합계(배송비는 판매처마다 한 번) · [새 품의] · [📤 에듀파인 엑셀](품목 [파일] 올리기 양식) · [📋 표 복사](엑셀·산출기초조사서에 붙여 넣기).
 // - 엑셀·한글 표를 창 위에서 Ctrl+V 하거나 [엑셀 표 붙여 넣기] → 읽은 줄 미리 보기 → [N개 담기].
 // - 출처 칩은 선생님 평소 크롬 새 탭으로 엶(/api/pumui/open). 데스크는 쇼핑몰에 접속하지 않음.
 // 에듀파인에는 아직 아무것도 넣지 않음(넣기는 E3, 확장 단추로만). 쇼핑몰에서 담기는 E1b(확장).
 import { api } from '../api.js';
-import { el, clear, toast, guarded, modal } from '../ui.js';
+import { el, clear, toast, guarded, modal, download } from '../ui.js';
 import { openWin } from '../docwin.js';
 
 let win = null;
@@ -241,6 +241,16 @@ function build() {
             await navigator.clipboard.writeText(text);
             toast('표를 복사했어요. 엑셀이나 산출기초조사서에 붙여 넣으세요');
         }) }, '📋 표 복사');
+    // 에듀파인 품의등록 → 품목 표 [파일] 올리기 양식(품목내역.xlsx)과 같은 칸 차례. 내 PC '다운로드' 에 받고 '만든 문서' 에도 둠.
+    const eduBtn = el('button.btn', { type: 'button', title: '에듀파인 품의등록 품목 [파일] 올리기에 고를 엑셀(내용·규격·수량·단위·예상단가·예상금액)',
+        onclick: guarded(async () => {
+            if (!st.items.length) return toast('먼저 물건을 담아 주세요');
+            const r = await api.post('/api/pumui/edufine-xlsx');
+            const res = await api.post('/api/pumui/edufine-xlsx', { download: true });
+            download(await res.blob(), r.output);
+            toast(`에듀파인 엑셀을 받았어요(${r.rows}줄, ${won(r.total)}). 품의등록 품목 표의 [파일] 올리기에서 다운로드 폴더의 이 파일을 고르세요`, 'info', 9000,
+                { action: { label: '엑셀로 보기', onClick: () => import('./xlsxedit.js').then(m => m.openXlsxEditor({ output: r.output })) } });
+        }) }, '📤 에듀파인 엑셀');
     const body = el('div.pm',
         el('div.pm-top', title, budget),
         el('div.pm-grid',
@@ -252,7 +262,7 @@ function build() {
                 el('div.pm-tools',
                     el('button.btn.small', { type: 'button', onclick: () => openPaste() }, '📋 엑셀 표 붙여 넣기'))),
             el('section.pm-right', { 'aria-label': '개요' }, el('h4', '개요'), summary)),
-        el('div.pm-foot', sum, el('span.pm-btns', newBtn, copyBtn)));
+        el('div.pm-foot', sum, el('span.pm-btns', newBtn, eduBtn, copyBtn)));
     // 창 위에서 표를 붙여 넣으면(칸 밖) 바로 미리 보기
     body.addEventListener('paste', e => {
         if (e.target.closest('input, textarea')) return;

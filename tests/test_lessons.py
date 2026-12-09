@@ -176,9 +176,6 @@ class LessonTelegram(unittest.TestCase):
         self.assertIn("progress", [x for _, rows in SUBMENUS.values() for row in rows for _, x in row])
         self.assertIn("3반 진도", HELP)
 
-
-if __name__ == "__main__":
-    unittest.main()
 class LessonBoard(unittest.TestCase):
     """R3 전자칠판: 비밀 링크 문서에 진도표(학생 정보 없음)를 올리고, 칠판 체크를 읽어 반영·지움."""
 
@@ -255,3 +252,38 @@ class LessonBoard(unittest.TestCase):
         self.ec.sign_out()
         with self.assertRaises(lb.BoardError):
             lb.start(self.env.db, self.ec)
+
+
+class LessonFiles(unittest.TestCase):
+    """R5 차시에 업무 폴더 파일 붙이기: 파일은 그대로, 자리(상대 경로)만. 칠판에는 이름만."""
+
+    def setUp(self):
+        self.env = Env()
+        fake_timetable(self.env.db)
+
+    def tearDown(self):
+        self.env.close()
+
+    def test_add_file_and_board_shows_name_only(self):
+        from desk import lessonboard
+        db = self.env.db
+        sci = next(c for c in lessons.all_courses(db) if c["subj"] == "통합과학")
+        (a,) = lessons.add_steps(db, sci["id"], [("1", "원소")])
+        lid = lessons.add_file(db, a, "수업\\통합과학\\1차시 원소.hwp")
+        link = lessons.course(db, sci["id"])["steps"][0]["links"][0]
+        self.assertEqual((link["kind"], link["url"], link["title"]), ("file", "수업/통합과학/1차시 원소.hwp", "1차시 원소.hwp"))
+        for bad in ("C:/Users/x.hwp", "/etc/passwd", "수업/../../x.hwp", ""):
+            with self.assertRaises(lessons.LessonError, msg=bad):
+                lessons.add_file(db, a, bad)
+        with self.assertRaises(lessons.LessonError):
+            lessons.add_file(db, a, "수업/통합과학/1차시 원소.hwp")            # 같은 파일 두 번
+        snap = lessonboard.snapshot(db)
+        board_link = snap["courses"][0]["steps"][0]["links"][0] if snap["courses"][0]["steps"] else \
+            next(c for c in snap["courses"] if c["steps"])["steps"][0]["links"][0]
+        self.assertEqual(board_link["url"], "")                                  # 칠판엔 자리(경로) 안 올림
+        r = lessons.delete_link(db, lid)
+        self.assertEqual(r["kind"], "file")
+
+
+if __name__ == "__main__":
+    unittest.main()

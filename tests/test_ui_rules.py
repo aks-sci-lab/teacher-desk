@@ -22,8 +22,8 @@ RATCHET_SMALL_FONT = {"desk.css": 3, "evalwb.css": 5}     # 13px 아래 글자(.
 RATCHET_T_XS = {"desk.css": 28}                            # 예전 이름 --t-xs (.dock* 안쪽)
 RATCHET_BROWSER_CONFIRM = 0                                # 브라우저 기본 확인 상자: 모두 앱 확인 창으로 바뀜(평가 V1 에서 마지막 6곳)
 # 브라우저 기본 창(alert·prompt·confirm) 수, 폴더별(선생님 12-09 "모든 팝업은 크롬 팝업이 아니라 앱 팝업").
-# web/js 2 는 #430(앱 글 묻기 창 askText) 머지 뒤 0. 채점·교육과정 앱은 들여온 그대로라 고칠 때 줄여 나감.
-RATCHET_NATIVE_DIALOG = {"web/js": 2, "web/exam": 225, "web/curriculum": 52, "pass": 0}
+# web/js 는 0(글을 받을 때는 web/js/appdialog.js 의 askText). 채점·교육과정 앱은 들여온 그대로라 고칠 때 줄여 나감.
+RATCHET_NATIVE_DIALOG = {"web/js": 0, "web/exam": 225, "web/curriculum": 52, "pass": 0}
 # 카드 한쪽에만 굵은 색 띠(3px 넘는 왼쪽·오른쪽 선, 안쪽 그림자 inset Npx 0 0). 회색 인용 줄(var(--line…))은 뺌.
 # 선생님 12-09 "초승달 그림자처럼 보임" → 상태는 옅은 바탕·글자색으로.
 RATCHET_SIDE_STRIPE = {"desk.css": 4, "evalhome.css": 1}

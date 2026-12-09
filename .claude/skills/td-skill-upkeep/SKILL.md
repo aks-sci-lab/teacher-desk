@@ -30,15 +30,20 @@ description: 작업을 하나 마칠 때마다 쓰기. 이번 작업 방법이 �
    ```
 3. 본문은 짧게: 언제·순서·명령(그대로 복사해 쓸 수 있게)·함정. 100줄 안팎. 긴 참고는 같은 폴더의 다른 파일로.
 4. 스킬 변경은 그 작업의 PR 에 같이 넣거나, 작으면 `claude/skills` 같은 문서 PR 로.
-   - **`.claude/skills/` 만 바꾼 PR(스킬 목록·`.agents/rules` 한 줄·CHANGELOG 한 줄 정도 포함)은 CI(`tests`·`windows-zip`) 통과 뒤 바로 머지해도 된다** (선생님 2026-12-03 "스킬이 바뀌면 자동으로 머지"). 앱 코드(`desk/`·`web/`·`pass/`·`tools/`)나 버전이 바뀌면 이 예외가 아니다 → 선생님 승인 후.
+   - **`.claude/skills/` 만 바꾼 PR 은 `.md` 만 바뀌어 큰 시험이 돌지 않고 `docs` 시험(몇 초)만 돈다.** 통과하면 `묶음 대기` 라벨을 붙여 알린다(머지·버전은 머지 전용 스레드, 버전은 올리지 않음). 앱 코드(`desk/`·`web/`·`pass/`·`tools/`)가 같이 바뀌면 보통 PR 과 같다.
    - 앱 작업 PR 안에 같이 든 스킬 변경은 그 PR 의 승인을 따른다.
 5. 선생님께 보고할 때 한 줄로: "스킬 `td-...` 를 새로 만들었/고쳤습니다(무엇)". 저장할 가치가 없으면 말하지 않아도 된다.
 
 ## 지금 있는 스킬
-- `td-pr-merge` — PR 열기·여러 PR 합치기·버전·CI 기다려 머지
+- `td-pr-merge` — PR 열기·라벨·CI 기다리기·windows-zip 실패 풀기(머지는 안 함)
+- `td-bundle-merge` — 머지 전용 스레드: '묶음 대기' 모아 한 버전으로 머지·'따로 머지' 하나씩·Releases 확인
 - `td-subagent-split` — 하위 작업으로 나누고 모델 고르기·지시서 틀·독립 검토
 - `td-cli-ai-check` — Gemini·Codex·Claude CLI 를 실제로 설치해 앱처럼 실행해 보기
 - `td-hwp-editor` — 한글 편집기(rhwp) 만들기·고치기: 구조·엔진 함수·지난 함정·가짜 문서로 재고 시험 (예전 이름 `td-hwp-engine-test`)
 - `td-coolmsg-analyze` — 쿨메신저 새 버전이 나오면 설치 파일을 읽기만 해서 창·단추 번호·버전을 비교(보고서 `docs/COOLMSG-ANALYSIS-*.md`)
 - `td-ui-check` — 가짜 자료로 앱을 켜고 Playwright 로 화면을 눌러 보고 스크린샷 (예전 `td-ui-playwright-check` 합침)
 - `td-coolmsg-verify` — 쿨메신저가 켜진 학교 PC 에서 중계 기능 검증(받는사람 직접 입력·여러 명 한 통·보내기 키·첨부·관리함, 계획서 `docs/COOLMSG-VERIFY-PLAN.md`, 도구 `cool_verify.py`)
+- `td-curriculum` — 교육과정 앱(`web/curriculum`) 고치기·시험
+- `td-exam-app` — 평가 채점 앱(`web/exam`) 고치기: 파일 지도·함정·시험
+- `td-embed-app` — 다른 저장소 웹앱을 데스크 안에 새로 들여오기
+- `td-web-hosting` — 웹 화면(ssaem-easy.web.app)·PC 도우미 연결
