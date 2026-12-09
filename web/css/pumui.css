@@ -5,6 +5,10 @@
 .pm-top input { min-width: 0; }
 .pm-title { flex: 3; font-size: var(--t-lg); font-weight: 700; }
 .pm-budget { flex: 2; }
+.pm-due { display: flex; align-items: center; gap: var(--sp-1); flex: none; color: var(--muted); white-space: nowrap; }
+.pm-note { padding: 0 var(--sp-2); border-radius: var(--r-pill); }
+.pm-note.warn { color: var(--warn); background: var(--warn-soft); }
+.pm-note.ok { color: var(--ok); background: var(--ok-soft); }
 
 .pm-grid { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: var(--sp-3); padding: 0 var(--sp-3); overflow: auto; }
 .pm-left { display: flex; flex-direction: column; gap: var(--sp-2); padding-bottom: var(--sp-2); }
