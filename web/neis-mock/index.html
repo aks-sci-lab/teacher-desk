@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>모의 나이스 (시험용)</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root { --acc: #1767db; --line: #d9dee7; --bg: #f5f7fa; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.45 Pretendard, 'Malgun Gothic', sans-serif; color: #1f2937; background: var(--bg); }
+  .mk-banner { background: #fff4d6; border-bottom: 1px solid #f0d58a; padding: 8px 16px; font-size: 13px; }
+  .mk-banner b { color: #8a5a00; }
+  .mk-wrap { display: grid; grid-template-columns: 180px 1fr 300px; gap: 12px; padding: 12px; min-height: calc(100vh - 40px); }
+  nav, main, aside { background: #fff; border: 1px solid var(--line); border-radius: 10px; padding: 12px; }
+  .mk-tab { display: block; width: 100%; text-align: left; padding: 9px 10px; margin-bottom: 4px; border: 0; border-radius: 8px; background: none; font: inherit; cursor: pointer; }
+  .mk-tab.on { background: #e8f0fd; color: var(--acc); font-weight: 600; }
+  .mk-head { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+  .mk-head h2 { margin: 0 0 6px; font-size: 17px; }
+  .mk-head code { font-size: 12px; color: #6b7280; }
+  .mk-closed { background: #fde8e8; color: #b42318; padding: 1px 8px; border-radius: 10px; font-size: 12px; }
+  .mk-fields { display: flex; flex-wrap: wrap; gap: 6px 12px; margin: 6px 0; font-size: 12px; color: #4b5563; }
+  .mk-fields input { width: 96px; padding: 3px 6px; border: 1px solid var(--line); border-radius: 6px; font: inherit; }
+  .mk-btns { display: flex; gap: 6px; justify-content: flex-end; margin: 8px 0; flex-wrap: wrap; }
+  .cl-button { display: inline-block; padding: 6px 12px; border-radius: 6px; background: #19a463; color: #fff; cursor: pointer; user-select: none; font-size: 13px; }
+  .cl-button.mk-danger { background: #3b82f6; }
+  .cl-button.cl-disabled { opacity: .4; cursor: default; }
+  .mk-gridwrap { max-height: 60vh; overflow: auto; border: 1px solid var(--line); border-radius: 8px; }
+  .mk-grid { width: 100%; border-collapse: collapse; font-size: 13px; }
+  .mk-grid th { position: sticky; top: 0; background: #eef1f6; font-weight: 600; padding: 6px; border-bottom: 1px solid var(--line); }
+  .mk-grid td { padding: 4px 6px; border-bottom: 1px solid #eef0f3; text-align: center; }
+  .mk-grid td.mk-wide { width: 50%; }
+  .mk-grid textarea, .mk-grid input { width: 100%; border: 1px solid var(--line); border-radius: 6px; padding: 4px 6px; font: inherit; resize: vertical; }
+  .mk-grid input { max-width: 80px; text-align: center; }
+  tr.st-UPDATED td { background: #fff7e0; }
+  tr.mk-after td { color: #6b7280; }
+  .mk-st { width: 60px; font-size: 12px; color: #b45309; }
+  .mk-empty { color: #6b7280; padding: 12px; }
+  .mk-scrim { position: fixed; inset: 0; background: rgba(15, 23, 42, .35); display: grid; place-items: center; z-index: 10; }
+  .mk-dialog { width: min(1100px, 94vw); max-height: 90vh; overflow: auto; background: #fff; border-radius: 10px; padding: 0 14px 12px; }
+  .mk-dtitle { margin: 0 -14px 10px; padding: 9px 14px; background: #f3f4f6; border-bottom: 1px solid #c9ced8; font-weight: 600; font-size: 13px; }
+  .mk-dfoot { text-align: center; margin-top: 10px; }
+  .mk-dfoot .cl-button { background: #fff; color: #1f2937; border: 1px solid #6b7280; }
+  aside h3 { margin: 0 0 6px; font-size: 14px; display: flex; justify-content: space-between; }
+  aside button { font: inherit; font-size: 12px; border: 1px solid var(--line); background: #fff; border-radius: 6px; cursor: pointer; }
+  #mk-alarm { background: #fde8e8; color: #b42318; border-radius: 8px; padding: 8px; font-size: 12px; margin-bottom: 8px; }
+  #mk-log { list-style: none; margin: 0; padding: 0; font-size: 12px; max-height: 70vh; overflow: auto; }
+  #mk-log li { padding: 3px 0; border-bottom: 1px dashed #eef0f3; }
+  #mk-log li.danger { color: #b42318; font-weight: 600; }
+  .mk-help { font-size: 12px; color: #4b5563; margin-top: 14px; }
+  @media (max-width: 1280px) { .mk-wrap { grid-template-columns: 150px 1fr 240px; } }
+</style>
+</head>
+<body>
+<div class="mk-banner"><b>모의 나이스 — 시험용, 실제 나이스 아님.</b> 학생은 모두 가짜예요. 앱·칸·자료 이름은 실제 화면 구조를 따랐고, 실제 동작을 모르는 부분은 코드에 '추측' 으로 적어 두었어요. 아무것도 서버로 보내지 않아요.</div>
+<div class="mk-wrap">
+  <nav>
+    <button class="mk-tab" data-screen="seteuk">과목별 세특</button>
+    <button class="mk-tab" data-screen="attend">결석자및개인별출결현황</button>
+    <button class="mk-tab" data-screen="scrfe">수행평가 점수 관리</button>
+    <div class="mk-help">
+      1. 화면을 고르고 [조회]<br>
+      2. 크롬 오른쪽 위 확장 아이콘 → 나이스 자동입력<br>
+      3. 확장으로 시험<br>
+      노란 줄 = '바뀜'(저장 전). 저장·마감은 직접 눌러 보며 바뀐 줄만 모이는지 보세요.
+    </div>
+  </nav>
+  <main id="mk-screen"></main>
+  <aside>
+    <h3>일어난 일 <button id="mk-clearlog" type="button">지우기</button></h3>
+    <div id="mk-alarm" hidden></div>
+    <ul id="mk-log"></ul>
+  </aside>
+</div>
+<div id="mk-popups"></div>
+<script src="mock-cpr.js"></script>
+<script src="mock-screens.js"></script>
+<script src="mock-render.js"></script>
+</body>
+</html>

@@ -488,6 +488,8 @@ def make_handler(app):
                 raise ApiError(404, "없는 파일입니다")
             if path in ("/curriculum", "/curriculum/"):
                 path = "/curriculum/index.html"
+            if path in ("/neis-mock", "/neis-mock/"):   # 모의 나이스(확장 시험용, 가짜 학생)
+                path = "/neis-mock/index.html"
             root, rel = (PASS_DIR, path[len("/pass/"):]) if path.startswith("/pass/") else (WEB_DIR, path.lstrip("/"))
             if path == "/pass/" or rel == "":
                 rel = "index.html"

@@ -11,13 +11,13 @@
   const GROUPS = [
     { key: 'ok', title: '넣을 수 있음', tone: 'ok', list: false },
     { key: 'exists', title: '이미 다른 글이 있음 — 덮어쓸 학생만 고르세요', tone: 'warn', list: true, pick: true },
-    { key: 'tooLong', title: '한도를 넘어 넣지 않음', tone: 'err', list: true },
+    { key: 'tooLong', title: '한도를 넘었거나 넣을 수 없는 글자가 있어 넣지 않음', tone: 'err', list: true },
     { key: 'mismatch', title: '학생이 맞지 않아 넣지 않음', tone: 'err', list: true },
     { key: 'same', title: '이미 같은 글', tone: 'muted', list: false },
     { key: 'skip', title: '넣지 않음', tone: 'muted', list: true }
   ];
   const MISMATCH = new Set(['nomatch', 'namediff', 'numdiff', 'dup', 'ambiguous']);
-  const groupOf = (st) => (MISMATCH.has(st) ? 'mismatch' : ['ok', 'exists', 'tooLong', 'same'].includes(st) ? st : 'skip');
+  const groupOf = (st) => (MISMATCH.has(st) ? 'mismatch' : st === 'badChar' ? 'tooLong' : ['ok', 'exists', 'tooLong', 'same'].includes(st) ? st : 'skip');
 
   function esc(s) {
     return String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -42,7 +42,7 @@
     S.fingerprint = res.fingerprint;
     S.overwrite = new Set();
     const sub = res.subject || {};
-    el('stkScreen').textContent = `나이스 화면: ${sub.sbjtNm || '과목 이름 모름'} · 학생 ${res.rowCount}명`;
+    el('stkScreen').textContent = `나이스 화면: ${sub.ayr || '?'}학년도 ${sub.sem || '?'}학기 · ${sub.grd || '?'}학년 · ${sub.sbjtNm || '과목 이름 모름'} · 학생 ${res.rowCount}명`;
     const by = {};
     for (const p of res.plan) (by[groupOf(p.status)] ||= []).push(p);
     el('stkSummary').innerHTML = GROUPS.filter((g) => by[g.key]?.length)
@@ -51,7 +51,7 @@
       <div class="stk-group ${g.tone}">
         <div class="stk-gtitle">${esc(g.title)}${g.pick ? ' <button type="button" class="btn-link stk-all">모두 고르기</button>' : ''}</div>
         <ul>${by[g.key].map((p) => `<li>${g.pick ? `<label><input type="checkbox" data-idx="${p.idx}" /> ` : ''}
-          <b>${esc(p.classNo)} ${esc(p.name)}</b> <span class="stk-muted">${esc(reason(p))}</span>${g.pick ? '</label>' : ''}</li>`).join('')}</ul>
+          <b>${esc(p.classNo)} ${esc(p.name)}</b>${p.change || p.mvin ? ` <span class="stk-chip warn">${esc(p.change || '전입')}</span>` : ''} <span class="stk-muted">${esc(reason(p))}</span>${g.pick ? '</label>' : ''}</li>`).join('')}</ul>
       </div>`).join('');
     el('stkGroups').querySelectorAll('input[data-idx]').forEach((cb) => cb.addEventListener('change', () => {
       const i = Number(cb.dataset.idx);
@@ -103,6 +103,9 @@
     });
     if (!res?.ok) { setLog(res?.error || '채우지 못했어요.', 'err'); updateFillButton(); return; }
     const bad = res.results.filter((r) => !r.verified);
+    // 넣기 전 글을 학생개인번호로 남겨 둠(브라우저를 닫으면 지워짐) — 저장 뒤 잘못을 알아도 옛 글을 다시 볼 수 있게
+    const backup = Object.fromEntries(res.results.filter((r) => r.stuId).map((r) => [r.stuId, r.before]));
+    store?.get('seteukBackup').then((o) => store.set({ seteukBackup: { ...(o?.seteukBackup || {}), ...backup } })).catch(() => {});
     const states = [...new Set(res.results.map((r) => r.rowState).filter(Boolean))];
     el('stkAfter').hidden = false;
     el('stkAfter').innerHTML = `<b>${res.filled}명 채움</b>, 넣은 뒤 다시 읽어 글이 같은지 확인했어요.` +
@@ -129,6 +132,7 @@
       `- 반/번호 모양: ${d.classNoShape.join(', ')}`, `- 열 있음: ${JSON.stringify(d.hasColumns)}`,
       `- 줄 상태: ${JSON.stringify(d.rowStates)}`, `- 빈 줄 숫자 열: ${JSON.stringify(d.emptyRowLengths)}`, `- 글자 수 견주기(우리 셈 / 화면 숫자):`];
     d.byteSamples.forEach((s, i) => L.push(`  ${i + 1}. 한글3+줄바꿈2=${s.ours}, 한글3=${s.utf8NoNewline}, 한글2=${s.twoPerHangul}, 줄바꿈 ${s.newlines} → 화면 ${JSON.stringify(s.screen)}`));
+    L.push(`- 한 학생 여러 줄: ${d.studentsWithManyRows}명 · taGb: ${JSON.stringify(d.taGbKinds)} · 줄바꿈: ${JSON.stringify(d.newlineKinds)} · 학적변동/전입 줄: ${d.changedRows} · 마감: ${d.closed}`);
     L.push(`- dsGridMain 함수: ${d.dsFunctions.join(', ')}`, `- grdMain 함수: ${d.grdFunctions.join(', ')}`, `- 편집창: ${JSON.stringify(d.editors)}`);
     return L.join('\n');
   }

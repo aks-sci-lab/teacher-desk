@@ -127,13 +127,23 @@ function populateSclf(lclfVal, selectedSclf = '') {
   updateAnnualReasonVisibility();
 }
 
+// 진짜 나이스 + 이 PC 의 모의 나이스(시험용, 데스크 도우미 /neis-mock/)
+function isNeisTab(url) {
+  if (!url) return false;
+  try {
+    const u = new URL(url);
+    if (u.protocol === 'https:' && u.hostname.endsWith('.neis.go.kr')) return true;
+    return u.protocol === 'http:' && (u.hostname === '127.0.0.1' || u.hostname === 'localhost') && u.pathname.startsWith('/neis-mock/');
+  } catch (_) { return false; }
+}
+
 async function sendToActiveTab(action, payload = {}) {
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
   if (!tab?.id) {
     return { ok: false, error: '활성 탭을 찾을 수 없습니다.' };
   }
-  if (!tab.url || !tab.url.includes('.neis.go.kr')) {
-    return { ok: false, error: '현재 탭이 나이스(*.neis.go.kr) 페이지가 아닙니다.' };
+  if (!isNeisTab(tab.url)) {
+    return { ok: false, error: '현재 탭이 나이스(*.neis.go.kr) 페이지나 모의 나이스가 아닙니다.' };
   }
   try {
     return await chrome.tabs.sendMessage(tab.id, { action, payload });

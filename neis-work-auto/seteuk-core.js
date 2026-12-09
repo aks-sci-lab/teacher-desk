@@ -124,19 +124,23 @@
         return { ...base, status: 'nomatch' };
       }
       const g = both[0];
-      const withRow = { ...base, r: g.r, existingBytes: neisBytes(g.current) };
+      const withRow = { ...base, r: g.r, existingBytes: neisBytes(g.current), change: g.change || '', mvin: Boolean(g.mvin) };
       if (taken.has(g.r)) return { ...withRow, status: 'dup' };
       taken.add(g.r);
       if (g.enable === false) return { ...withRow, status: 'locked' };
       const text = String(inp.text ?? '').trim();
       if (!text) return { ...withRow, status: 'empty' };
       if (base.bytes > byteLimit) return { ...withRow, status: 'tooLong' };
+      if (BAD_CHAR_RE.test(text)) return { ...withRow, status: 'badChar' };
       const cur = String(g.current ?? '').replace(/\r\n/g, '\n').trim();
       if (cur === text.replace(/\r\n/g, '\n')) return { ...withRow, status: 'same' };
       if (cur) return { ...withRow, status: 'exists', existingPreview: cur.slice(0, 60) };
       return { ...withRow, status: 'ok' };
     });
   }
+
+  // 탭·제어 문자·이모지 등(나이스가 받지 않거나 글자 수가 달라질 수 있음) — 넣기 전에 알림
+  const BAD_CHAR_RE = /[\t\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]|[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\uFE0F]/u;
 
   const STATUS_TEXT = {
     ok: '넣을 수 있음',
@@ -149,7 +153,8 @@
     numdiff: '이름은 있는데 반/번호가 다름',
     dup: '같은 학생이 두 번',
     ambiguous: '같은 반/번호·이름이 둘 이상',
-    locked: '나이스에서 입력이 막힌 줄'
+    locked: '나이스에서 입력이 막힌 줄',
+    badChar: '탭·이모지 같은 글자가 있음'
   };
 
   // 화면 줄 목록이 바뀌었는지 알아보는 짧은 표(학생 순서·과목). 확인한 뒤 화면이 바뀌면 넣지 않는다.

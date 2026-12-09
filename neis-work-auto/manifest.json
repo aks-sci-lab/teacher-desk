@@ -14,7 +14,9 @@
   "content_scripts": [
     {
       "matches": [
-        "https://*.neis.go.kr/*"
+        "https://*.neis.go.kr/*",
+        "http://127.0.0.1/neis-mock/*",
+        "http://localhost/neis-mock/*"
       ],
       "js": [
         "content.js"
@@ -30,7 +32,9 @@
         "page-seteuk.js"
       ],
       "matches": [
-        "https://*.neis.go.kr/*"
+        "https://*.neis.go.kr/*",
+        "http://127.0.0.1/neis-mock/*",
+        "http://localhost/neis-mock/*"
       ]
     }
   ]

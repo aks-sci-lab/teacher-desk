@@ -66,8 +66,10 @@ test('권한은 나이스만, 외부 서버로 보내지 않음', () => {
     const m = JSON.parse(read('manifest.json'));
     assert.equal(m.manifest_version, 3);
     assert.equal(m.host_permissions, undefined);
-    for (const cs of m.content_scripts) assert.deepEqual(cs.matches, ['https://*.neis.go.kr/*']);
-    for (const w of m.web_accessible_resources) assert.deepEqual(w.matches, ['https://*.neis.go.kr/*']);
+    // 진짜 나이스 + 이 PC 의 모의 나이스(/neis-mock/)만
+    const allowed = ['https://*.neis.go.kr/*', 'http://127.0.0.1/neis-mock/*', 'http://localhost/neis-mock/*'];
+    for (const cs of m.content_scripts) assert.deepEqual(cs.matches, allowed);
+    for (const w of m.web_accessible_resources) assert.deepEqual(w.matches, allowed);
     for (const f of ['page-bridge.js', 'content.js', 'popup.js']) {
         const s = read(f);
         assert.doesNotMatch(s, /\bfetch\(|XMLHttpRequest|sendBeacon|WebSocket/, `${f} 외부 통신 없음`);
@@ -82,4 +84,13 @@ test('실제 연락처·주민번호 같은 개인정보가 들어 있지 않음
         assert.doesNotMatch(s, /\d{6}-[1-4]\d{6}/, `${f} 주민번호`);
         assert.doesNotMatch(s, /[\w.+-]+@[\w-]+\.[\w.]+/, `${f} 이메일`);
     }
+});
+
+test('모의 나이스는 바깥으로 보내지 않고 가짜 학생만', () => {
+    const dir = path.join(__dirname, '..', 'web', 'neis-mock');
+    for (const f of fs.readdirSync(dir)) {
+        const s = fs.readFileSync(path.join(dir, f), 'utf8');
+        assert.doesNotMatch(s, /\bfetch\(|XMLHttpRequest|sendBeacon|WebSocket|https?:\/\/(?!127\.0\.0\.1)/, `${f} 외부 통신 없음`);
+    }
+    assert.match(fs.readFileSync(path.join(dir, 'mock-screens.js'), 'utf8'), /김가온/);
 });

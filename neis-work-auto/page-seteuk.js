@@ -42,8 +42,13 @@
   function subjectOf(app) {
     const dm = app.lookup?.('dmSearch');
     const get = (k) => { try { return String(dm?.getValue?.(k) ?? ''); } catch (_) { return ''; } };
-    return { sbjtNm: get('sbjtNm'), sbjtCd: get('sbjtCd'), grd: get('grd'), sem: get('sem'), ayr: get('ayr') };
+    let finYn = '';
+    try { finYn = String(app.lookup?.('dmCheckTeukDesc')?.getValue?.('finYn') ?? ''); } catch (_) {}
+    return { sbjtNm: get('sbjtNm'), sbjtCd: get('sbjtCd'), grd: get('grd'), sem: get('sem'), ayr: get('ayr'), clrm: get('etbClrmCd'), finYn };
   }
+  // 지문: 과목뿐 아니라 학년도·학기·학년·강의실까지(학기를 바꿔 같은 학생이 나와도 다른 칸에 넣지 않게)
+  const fpKey = (sub) => [sub.ayr, sub.sem, sub.grd, sub.clrm, sub.sbjtCd, sub.sbjtNm].join('|');
+  const isClosed = (sub) => sub.finYn.toUpperCase() === 'Y';
 
   function readRows(ds) {
     const rows = [];
@@ -51,7 +56,8 @@
     for (let r = 0; r < n; r++) {
       const v = (c) => { try { return ds.getValue(r, c); } catch (_) { return undefined; } };
       const en = String(v('enableYn') ?? '').toUpperCase();
-      rows.push({ r, classNo: String(v(COL_NUM) ?? ''), name: String(v(COL_NAME) ?? ''), current: String(v(COL_TEXT) ?? ''), enable: en !== 'N' });
+      rows.push({ r, classNo: String(v(COL_NUM) ?? ''), name: String(v(COL_NAME) ?? ''), current: String(v(COL_TEXT) ?? ''), enable: en !== 'N',
+        stuId: String(v('stuInvlNo') ?? ''), change: String(v('codeNm') ?? '').trim(), mvin: String(v('mvinYn') ?? '').toUpperCase() === 'Y', taGb: String(v('taGb') ?? '') });
     }
     return rows;
   }
@@ -101,6 +107,12 @@
     });
     let cols = [];
     try { cols = typeof ds.getColumnNames === 'function' ? ds.getColumnNames() : []; } catch (_) {}
+    const perStu = {};
+    rows.forEach((g) => { if (g.stuId) perStu[g.stuId] = (perStu[g.stuId] || 0) + 1; });
+    const taGbKinds = {};
+    rows.forEach((g) => { taGbKinds[g.taGb || '(빈칸)'] = (taGbKinds[g.taGb || '(빈칸)'] || 0) + 1; });
+    const nl = { crlf: 0, lfOnly: 0 };
+    rows.forEach((g) => { nl.crlf += (g.current.match(/\r\n/g) || []).length; nl.lfOnly += (g.current.match(/(^|[^\r])\n/g) || []).length; });
     return {
       ok: true,
       subject: subjectOf(app),
@@ -114,7 +126,12 @@
       emptyRowLengths: firstEmpty ? lengthsOf(ds, firstEmpty.r) : null,
       dsFunctions: fnNames(ds, /(row|state|modif|update|revert|commit|value|change)/i),
       grdFunctions: fnNames(grd || {}, /(select|focus|redraw|check|edit|row)/i),
-      editors: txa
+      editors: txa,
+      studentsWithManyRows: Object.values(perStu).filter((n) => n > 1).length,
+      taGbKinds: Object.keys(taGbKinds).length > 8 ? { 종류: Object.keys(taGbKinds).length } : taGbKinds,
+      newlineKinds: nl,
+      changedRows: rows.filter((g) => g.change || g.mvin).length,
+      closed: isClosed(subjectOf(app))
     };
   }
 
@@ -125,11 +142,12 @@
     const rows = readRows(sc.ds);
     if (!rows.length) return { ok: false, error: '표에 학생이 없어요. 나이스에서 먼저 [조회]를 눌러 주세요.' };
     const subject = subjectOf(sc.app);
+    if (isClosed(subject)) return { ok: false, error: '이 과목 세특은 나이스에서 마감됐어요(finYn). 넣지 않아요.' };
     return {
       ok: true,
       subject,
       rowCount: rows.length,
-      fingerprint: C.fingerprint(rows, subject.sbjtCd + subject.sbjtNm),
+      fingerprint: C.fingerprint(rows, fpKey(subject)),
       plan: C.planSeteuk(rows, inputs, { byteLimit })
     };
   }
@@ -142,7 +160,8 @@
     const C = core();
     const rows = readRows(ds);
     const subject = subjectOf(app);
-    if (fingerprint !== C.fingerprint(rows, subject.sbjtCd + subject.sbjtNm)) {
+    if (isClosed(subject)) return { ok: false, error: '이 과목 세특은 나이스에서 마감됐어요. 넣지 않아요.' };
+    if (fingerprint !== C.fingerprint(rows, fpKey(subject))) {
       return { ok: false, error: '확인한 뒤 나이스 화면(과목·학생)이 바뀌었어요. [맞춰 보기]를 다시 눌러 주세요.' };
     }
     const allow = new Set(overwrite);
@@ -150,15 +169,19 @@
     if (onlyOne) plan = plan.slice(0, 1);
     const results = [];
     undoLog = [];
+    // 줄바꿈은 화면에 이미 있는 글과 같은 모양으로(나이스는 줄바꿈을 2바이트로 셈 → \r\n 으로 보임). 기존 글에 없으면 \n
+    const crlf = rows.some((g) => g.current.includes('\r\n'));
     for (const p of plan) {
-      const text = String(inputs[p.idx].text).replace(/\r\n?/g, '\n').trim();
+      let text = String(inputs[p.idx].text).replace(/\r\n?/g, '\n').trim();
+      if (crlf) text = text.replace(/\n/g, '\r\n');
       const before = String(ds.getValue(p.r, COL_TEXT) ?? '');
+      const stateBefore = rowStateName(ds, p.r);
       let err = '';
       try { ds.setValue(p.r, COL_TEXT, text); } catch (e) { err = e?.message || String(e); }
       const after = String(ds.getValue(p.r, COL_TEXT) ?? '');
-      const verified = !err && after.replace(/\r\n/g, '\n') === text;
-      if (after !== before) undoLog.push({ r: p.r, before, after });
-      results.push({ idx: p.idx, line: p.line, name: p.name, classNo: p.classNo, verified, error: err, rowState: rowStateName(ds, p.r), screenLen: lengthsOf(ds, p.r) });
+      const verified = !err && after === text;
+      if (after !== before) undoLog.push({ r: p.r, before, after, stateBefore });
+      results.push({ idx: p.idx, line: p.line, name: p.name, classNo: p.classNo, stuId: rows[p.r]?.stuId || '', before, verified, error: err, rowState: rowStateName(ds, p.r), screenLen: lengthsOf(ds, p.r) });
     }
     try { grd?.redraw?.(); } catch (_) {}
     return { ok: true, filled: results.filter((x) => x.verified).length, results, canUndo: undoLog.length > 0 };
@@ -173,7 +196,12 @@
     for (const u of undoLog.slice().reverse()) {
       const now = String(ds.getValue(u.r, COL_TEXT) ?? '');
       if (now !== u.after) { skipped.push(u.r); continue; } // 그사이 선생님이 고친 줄은 건드리지 않음
-      try { ds.setValue(u.r, COL_TEXT, u.before); restored++; } catch (_) { skipped.push(u.r); }
+      try {
+        // 나이스가 줄 되돌리기(revertRow)를 주면 그걸로 — 줄 상태도 '안 바뀜'으로 돌아감. 없으면 옛 글을 다시 넣음
+        if (typeof ds.revertRow === 'function' && u.stateBefore === 'UNCHANGED') ds.revertRow(u.r); else ds.setValue(u.r, COL_TEXT, u.before);
+        if (String(ds.getValue(u.r, COL_TEXT) ?? '') !== u.before) ds.setValue(u.r, COL_TEXT, u.before);
+        restored++;
+      } catch (_) { skipped.push(u.r); }
     }
     undoLog = [];
     try { grd?.redraw?.(); } catch (_) {}

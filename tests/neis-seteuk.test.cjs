@@ -12,7 +12,8 @@ const C = require(path.join(DIR, 'seteuk-core.js'));
 
 const RowState = { UNCHANGED: 0, INSERTED: 1, UPDATED: 2, DELETED: 4 };
 
-function fakeNeis(rows, { subject = '물리학Ⅰ', setValueThrows = false } = {}) {
+function fakeNeis(rows, { subject = '물리학Ⅰ', setValueThrows = false, finYn = 'N' } = {}) {
+  const search = { sbjtNm: subject, sbjtCd: 'S1', grd: '2', sem: '1', ayr: '2026', etbClrmCd: 'C3' };
   const data = rows.map((r) => ({ enableYn: 'Y', genDetaAbtSpablMteCnLength: '1500', ...r }));
   const state = data.map(() => RowState.UNCHANGED);
   const clicks = [];
@@ -25,9 +26,10 @@ function fakeNeis(rows, { subject = '물리학Ⅰ', setValueThrows = false } = {
     getColumnNames: () => ['classNo', 'stuFlnm', 'genDetaAbtSpablMteCn', 'enableYn', 'genDetaAbtSpablMteCnLength', 'totalLength'],
   };
   const grd = { id: 'grdMain', dataSet: ds, redraw() {}, click() { clicks.push('grd'); } };
-  const dm = { getValue: (k) => ({ sbjtNm: subject, sbjtCd: 'S1', grd: '2', sem: '1', ayr: '2026' }[k]) };
+  const dm = { getValue: (k) => search[k] };
+  const dmChk = { getValue: (k) => (k === 'finYn' ? finYn : '') };
   const btn = (id) => ({ id, type: 'button', click() { clicks.push(id); } });
-  const ctrls = { grdMain: grd, dsGridMain: ds, dmSearch: dm, btnSave: btn('btnSave'), btnSearch: btn('btnSearch'), btnDelete: btn('btnDelete'), txa1: { type: 'textarea' } };
+  const ctrls = { grdMain: grd, dsGridMain: ds, dmSearch: dm, dmCheckTeukDesc: dmChk, btnSave: btn('btnSave'), btnSearch: btn('btnSearch'), btnDelete: btn('btnDelete'), txa1: { type: 'textarea' } };
   const inst = { app: { id: 'edu/sw/his/scr/mc/his_scrmc50_m00' }, lookup: (id) => ctrls[id] };
 
   const listeners = [];
@@ -54,7 +56,7 @@ function fakeNeis(rows, { subject = '물리학Ⅰ', setValueThrows = false } = {
     if (got) assert.equal(got.origin, window.location.origin, '답은 같은 창으로만');
     return got ? JSON.parse(JSON.stringify(got.msg.payload)) : undefined;
   }
-  return { call, data, state, clicks };
+  return { call, data, state, clicks, search };
 }
 
 const ROWS = [
@@ -195,4 +197,31 @@ test('세특 파일: 단추 누르기·바깥 통신 없음, page-bridge 는 SET
   const m = JSON.parse(read('manifest.json'));
   assert.ok(m.web_accessible_resources[0].resources.includes('page-seteuk.js'));
   assert.ok(m.web_accessible_resources[0].resources.includes('seteuk-core.js'));
+});
+
+test('마감된 과목은 넣지 않음, 학기가 바뀌면 지문이 달라 넣지 않음', () => {
+  const closed = fakeNeis(ROWS, { finYn: 'Y' });
+  assert.equal(closed.call('SETEUK_PLAN', { inputs: [{ classNo: '3/1', name: '김가온', text: 'x' }] }).ok, false);
+  const f = fakeNeis(ROWS);
+  const inputs = [{ classNo: '3/1', name: '김가온', text: '하나' }];
+  const p = f.call('SETEUK_PLAN', { inputs });
+  f.search.sem = '2';
+  assert.equal(f.call('SETEUK_FILL', { inputs, fingerprint: p.fingerprint }).ok, false);
+  assert.equal(f.data[0].genDetaAbtSpablMteCn, '');
+});
+
+test('줄바꿈은 화면 글과 같은 모양(\\r\\n), 탭·이모지는 넣지 않음, 학적변동 표시', () => {
+  const rows = ROWS.map((r) => ({ ...r }));
+  rows[1].genDetaAbtSpablMteCn = '첫 줄\r\n둘째 줄';
+  rows[2].codeNm = '전입학';
+  const f = fakeNeis(rows);
+  const inputs = [{ classNo: '3/1', name: '김가온', text: '가\n나' }, { classNo: '3/3', name: '박나래', text: '웃음 😀' }];
+  const p = f.call('SETEUK_PLAN', { inputs });
+  assert.equal(p.plan[1].status, 'badChar');
+  assert.equal(p.plan[1].change, '전입학');
+  const r = f.call('SETEUK_FILL', { inputs, fingerprint: p.fingerprint });
+  assert.equal(r.filled, 1);
+  assert.equal(f.data[0].genDetaAbtSpablMteCn, '가\r\n나');
+  const p2 = f.call('SETEUK_PLAN', { inputs });
+  assert.equal(p2.plan[0].status, 'same', '줄바꿈 모양만 다르면 같은 글');
 });
