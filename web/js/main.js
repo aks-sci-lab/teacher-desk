@@ -36,7 +36,8 @@ import './msgnotify.js';  // 0.6.145 왼쪽 💬 메신저 칸 · 새 쪽지 알
 import './leftmenu.js';   // 0.6.163 왼쪽 세로 메뉴: 접기·하위 메뉴·접힌 칸 팝업
 import './goback.js';     // 12-08 마우스 뒤로 단추·Alt+← = 맨 위 팝업 닫기 → 바로 전 메뉴
 
-orderViews(['today', 'messenger', 'inbox', 'calendar', 'timetable', 'attendance', 'classroom', 'search', 'documents', 'files', 'curriculum', 'exam', 'neis-fill', 'settings']);
+// 12-09 메뉴 6개: 브리핑·학사·수업(id 'lessons', 처음엔 개발자 모드)·문서 작성·교육과정·평가 — 없는 id 는 건너뜀
+orderViews(['today', 'messenger', 'inbox', 'calendar', 'timetable', 'attendance', 'classroom', 'lessons', 'search', 'documents', 'files', 'curriculum', 'exam', 'neis-fill', 'settings']);
 
 // 12-08 디자인 D1: 화면 맨 아래 파란 상태 줄 — 왼쪽 쿨메신저·수집·안 읽은 쪽지, 오른쪽 AI·버전 (연결이 끊기면 줄 전체가 빨강)
 const connItem = statusItem('conn', { title: '업무 데스크 프로그램 연결 상태' });
