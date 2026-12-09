@@ -96,6 +96,57 @@ class BuildWebTests(unittest.TestCase):
         self.assertEqual(build_web.build(out, keep=1, repo=self.repo), ["0.6.5"])
         self.assertFalse((out / "v" / "0.6.4").exists())          # 다시 만들 때 옛 결과는 지움
 
+    def head(self):
+        return subprocess.run(["git", "-C", str(self.repo), "rev-parse", "HEAD"],
+                              check=True, capture_output=True, text=True).stdout.strip()
+
+    def screen(self, out, version):
+        return (out / "v" / version / "index.html").read_text(encoding="utf-8")
+
+    def test_released_builds_from_release_commit_and_skips_unreleased(self):
+        """빠른 배포 U0: 판을 안 올린 머지가 뒤에 와도 /v/<판>/ 은 배포한 그 커밋, 아직 안 나간 판은 뺌."""
+        self.commit("0.6.1")
+        self.commit("0.6.1", screen="고친 화면")          # 표시 없는 옛 판(U0 전): 예전처럼 가장 나중 커밋
+        self.commit("0.6.2")
+        shipped = self.head()
+        run(self.repo, "tag", "desk-v0.6.2", shipped)       # 배포 작업이 남긴 표시
+        self.commit("0.6.2", screen="판 안 올린 머지")    # 새벽 머지 등 — 선생님 PC 에는 안 깔림
+        self.commit("0.6.3")                                # 머지됐지만 아직 Releases 에 안 나간 판
+        out = self.tmp / "out"
+        versions = build_web.build(out, keep=40, repo=self.repo, released={"version": "0.6.2", "commit": shipped[:7]})
+        self.assertEqual(versions, ["0.6.2", "0.6.1"])
+        self.assertEqual(self.screen(out, "0.6.2"), "<p>화면 0.6.2</p>")
+        self.assertEqual(self.screen(out, "0.6.1"), "<p>고친 화면 0.6.1</p>")
+        self.assertFalse((out / "v" / "0.6.3").exists())
+        meta = json.loads((out / "versions.json").read_text(encoding="utf-8"))
+        self.assertEqual((meta["latest"], meta["versions"]), ("0.6.2", ["0.6.2", "0.6.1"]))
+        self.assertIn("var latest = '0.6.2';", (out / "go.js").read_text(encoding="utf-8"))
+        for gone in ("exam", "curriculum", "README.md"):
+            self.assertFalse((out / "v" / "0.6.2" / gone).exists(), gone)
+
+    def test_released_without_tag_uses_latest_json_commit(self):
+        self.commit("0.6.2")
+        shipped = self.head()
+        self.commit("0.6.2", screen="판 안 올린 머지")
+        out = self.tmp / "out"
+        released = {"version": "0.6.2", "commit": shipped[:7]}     # 배포 직후 표시를 아직 못 남겼을 때
+        self.assertEqual(build_web.build(out, keep=40, repo=self.repo, released=released), ["0.6.2"])
+        self.assertEqual(self.screen(out, "0.6.2"), "<p>화면 0.6.2</p>")
+        run(self.repo, "tag", "-a", "-m", "배포", "desk-v0.6.2", "HEAD")   # 표시가 있으면 표시가 먼저(설명 붙은 태그도)
+        build_web.build(out, keep=40, repo=self.repo, released=released)
+        self.assertEqual(self.screen(out, "0.6.2"), "<p>판 안 올린 머지 0.6.2</p>")
+
+    def test_released_refuses_when_release_commit_is_unknown(self):
+        self.commit("0.6.2")
+        with self.assertRaises(SystemExit):                 # 모르는 커밋 → 짐작해서 올리지 않음
+            build_web.build(self.tmp / "out", repo=self.repo, released={"version": "0.6.2", "commit": "deadbee"})
+        with self.assertRaises(SystemExit):                 # 기록에 없는 판
+            build_web.build(self.tmp / "out", repo=self.repo, released={"version": "0.6.9", "commit": self.head()[:7]})
+        bad = self.tmp / "latest.json"
+        bad.write_text("{", encoding="utf-8")
+        with self.assertRaises(SystemExit):
+            build_web.main(["--out", str(self.tmp / "out"), "--released", str(bad)])
+
     def test_refuses_without_hosted_paths(self):
         self.commit("0.6.1", hosted=False)
         with self.assertRaises(SystemExit):
@@ -110,6 +161,13 @@ class RealTreeTests(unittest.TestCase):
             for bad in ('href="/', 'src="/'):
                 self.assertNotIn(bad, html, name)
         self.assertNotIn('url("/', (ROOT / "web" / "css" / "frame.css").read_text(encoding="utf-8"))
+
+    def test_boot_never_loads_main_without_fail_notice(self):
+        """빠른 배포 U0: main.js 를 못 불러오면 빈 화면 대신 안내 — boot.js 는 늘 loadMain() 으로만 불러옴."""
+        boot = (ROOT / "web" / "js" / "boot.js").read_text(encoding="utf-8")
+        self.assertEqual(boot.count("import('./main.js')"), 1)
+        self.assertIn("link.loadScreen(() => import('./main.js')", boot)
+        self.assertEqual(boot.count("await loadMain()"), 2)       # PC 화면·웹 화면 두 길 모두
 
     def test_hosting_headers(self):
         conf = build_web.hosting_config("web")["hosting"]
