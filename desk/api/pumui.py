@@ -113,7 +113,7 @@ def post_pumui_edufine_xlsx(app, q, body):
     out_dir = Path(_folderdoc_dir(app))
     out_dir.mkdir(parents=True, exist_ok=True)
     with _SAVE_LOCK:
-        target = _unique_path(out_dir, "에듀파인_품목내역")
+        target = _unique_path(out_dir, pumui.edufine_name(st))
         _atomic_write(target, data)
         _record_created(app, "output", target.name)
     return {"output": target.name, "rows": len(pumui.edufine_rows(st)), "total": st["sum"]["total"]}

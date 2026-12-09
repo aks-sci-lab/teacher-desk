@@ -5,6 +5,7 @@
 """
 
 import unittest
+from datetime import datetime
 from urllib.parse import quote
 from unittest import mock
 
@@ -166,10 +167,14 @@ class PumuiApiTests(ApiBase):
     def test_edufine_xlsx(self):
         self.assertEqual(self.req("POST", "/api/pumui/edufine-xlsx", {})[0], 400)   # 빈 품의
         self.req("POST", "/api/pumui/items", {"name": "비커", "qty": 2, "price": 3000})
-        s, r = self.req("POST", "/api/pumui/edufine-xlsx", {})
-        self.assertEqual((s, r["output"], r["rows"], r["total"]), (200, "에듀파인_품목내역.xlsx", 1, 6000))
-        s, r2 = self.req("POST", "/api/pumui/edufine-xlsx", {})
-        self.assertEqual(r2["output"], "에듀파인_품목내역_2.xlsx")   # 겹치지 않게
+        self.req("PATCH", "/api/pumui", {"title": "과학실 실험: 물품 구입"})
+        with mock.patch.object(pumui, "datetime") as dt:
+            dt.now.return_value = datetime(2026, 12, 9, 22, 50)
+            dt.strptime = datetime.strptime
+            s, r = self.req("POST", "/api/pumui/edufine-xlsx", {})
+            s, r2 = self.req("POST", "/api/pumui/edufine-xlsx", {})
+        self.assertEqual((s, r["output"], r["rows"], r["total"]), (200, "에듀파인_품목_과학실실험물품구입_1209-2250.xlsx", 1, 6000))
+        self.assertEqual(r2["output"], "에듀파인_품목_과학실실험물품구입_1209-2250_2.xlsx")   # 겹치지 않게
         s, r3 = self.req("GET", "/api/xlsxedit/file?output=" + quote(r["output"]))   # 엑셀 편집기로 열림
         self.assertEqual(s, 200)
         self.assertEqual(r3["sheets"][0]["rows"][3][1], "비커")

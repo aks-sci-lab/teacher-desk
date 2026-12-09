@@ -308,6 +308,13 @@ def edufine_rows(st):
     return [[i, n, "", sp, q, u, p, a, ""] for i, (n, sp, q, u, p, a) in enumerate(rows, 1)]
 
 
+def edufine_name(st, now=None):
+    """다운로드 폴더에 옛 파일과 헷갈리지 않게 제목 앞 10자·시각을 넣은 이름 (예: 에듀파인_품목_과학실실험물품_1209-2250)."""
+    title = re.sub(r'[\\/:*?"<>|\s]+', "", (st["draft"].get("title") or ""))[:10]
+    stamp = (now or datetime.now()).strftime("%m%d-%H%M")
+    return "_".join(x for x in ("에듀파인_품목", title, stamp) if x)
+
+
 def edufine_sheet(st):
     """xlsxedit.write_blank 에 넘길 시트 하나 (양식과 같은 칸 차례)."""
     rows = [["품목내역"] + [""] * 8, [""] * 9, list(EDUFINE_HEAD)] + edufine_rows(st)
