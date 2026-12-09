@@ -1217,3 +1217,4 @@
 - 두 번째 문 `/store/tx`·`/store/read`(POST)·`/store/blob`(GET 그림 하나): 채점 암호(켤 때마다 새로)·Host·Origin 검사 그대로, 저장 이름은 essay-grader·-ws·-exam 셋만. 화면 주입 값에 `store: true` 를 넣어 M3-2 앱이 알아봄.
 - 반별 시행 날짜는 `eval_run(영역 줄 × 반)` 한 곳(진도표에 두면 체크·되돌리기에 덮임 — [수업] 계획 검토). 반 이름은 `evalrun.norm_class`·`expand` 한 곳에서 '1-3' 모양으로(선택 과목 반은 그대로). 태블릿 평가를 그 반에 열면 비어 있을 때만 시행 날짜를 채움.
 - 나이스 점수 파일·세특 넣기·결시 확인은 `evalexport.export(ws, area)` 하나만 부름(학생마다 점수·합계·만점·소수 자리·결시·세특 초안·학기 자기 평가서). 이름이 들어 있어 데스크 토큰이 있어야 하고 이 PC 안에서만.
+- M3-2: 앱 쪽은 저장 한 곳 tx(st,mode,f,D) 만 바꿈(`00-pcstore.js`, 01 보다 먼저 불러옴). f(s) 를 가짜 저장 칸으로 불러 put·delete·clear 를 모아 /store/tx 하나로, get·getAll·getAllKeys 는 끝난 뒤 q.result 를 채움 — 나머지 60여 곳 tx 부르는 코드는 그대로. 쓰기는 한 줄로 차례대로(IndexedDB 거래 차례), 읽기는 앞선 쓰기 뒤. 값은 부르는 순간 JSON 으로 떠 둠(넣은 뒤 고쳐도 안 바뀜). 처음 한 번 옮기기는 PC 쪽 `essay-grader` 칸이 비었을 때만, 브라우저 자료는 지우지 않음(되돌릴 길). 한 창 잠금(navigator.locks)은 같은 주소라 그대로 두되, 다른 브라우저 두 곳에서 동시에 쓰는 경우는 막지 않음(다음에 PC 쪽 잠금 필요하면).
