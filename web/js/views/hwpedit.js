@@ -20,6 +20,7 @@ import { loadRhwp, scopeSvgIds, pageSlots, readSlot, writeSlot, slotLabel, charP
 import { cellMap } from '../hwp/docput.js';
 import { tabSource } from '../memoctx.js';
 import { patchSvg, sameLineYs } from '../hwp/svgpatch.js';
+import { answerToDoc, writeBlocks, writeMany } from '../hwp/bodyput.js';
 import { toSessionEntry, entryKey, entryToSrc, entryAfterSave, loadSession, saveSession } from '../hwp/session.js';
 import { bindDropZone } from '../filedrag.js';
 import { mountShelf } from './hwpstart.js';
@@ -1691,7 +1692,7 @@ class Editor {
         const missing = todo.filter(x => !x.s).length;
         const real = todo.filter(x => x.s && x.s.text !== x.it.text);
         if (!real.length) return { done: 0, missing, rev: null };
-        try { this.change(() => { for (const { it, s } of real) writeSlot(this.doc, s, it.text); }); }
+        try { this.change(() => writeMany(this.doc, real.map(({ it, s }) => ({ s, text: it.text })))); }   // 아래 칸부터 (줄 밀림 막기)
         catch (e) { toast(`넣지 못했습니다: ${e.message}`, 'error'); return { done: 0, missing, rev: null, error: e.message }; }
         return { done: real.length, missing, rev: this.rev };
     }
@@ -1700,8 +1701,9 @@ class Editor {
     putBody(text) {
         this.flushTyping();
         const s = (this.slots || []).filter(x => x.kind === 'para').sort((a, b) => a.sec - b.sec || a.para - b.para)[0];
-        if (!s || !String(text || '').trim()) return { done: 0, rev: null };
-        try { this.change(() => writeSlot(this.doc, s, String(text).replace(/\r/g, ''))); }
+        const { blocks } = answerToDoc(text);   // 12-10 점검 정할 것 마: 제목·본문만, 표는 진짜 표 (hwp/bodyput.js)
+        if (!s || !blocks.length) return { done: 0, rev: null };
+        try { this.change(() => writeBlocks(this.doc, s, blocks)); }
         catch (e) { toast(`넣지 못했습니다: ${e.message}`, 'error'); return { done: 0, rev: null, error: e.message }; }
         return { done: 1, rev: this.rev, key: s.key };
     }

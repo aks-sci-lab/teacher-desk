@@ -5,7 +5,6 @@
 import { api } from './api.js';
 import { el, clear } from './ui.js';
 import { cellMapText } from './hwp/docput.js';
-import { mdPlain } from './aidock-md.js';
 
 const where = c => [c.head, c.top].filter(Boolean).join(' · ') || c.label || `칸 ${c.id}`;
 
@@ -109,7 +108,7 @@ export function fillBlanks({ helper, question = '', node, scroll }) {
 
 // 글이 하나도 없는 새 문서: 칸 고르기 없이 답을 기호 없는 글로 통째로 (가상 교사 점검 어-8, 선생님 12-08 '정할 것 C')
 function putWhole(helper, answer, box, btn, scroll) {
-    const res = helper.putBody(mdPlain(answer));
+    const res = helper.putBody(answer);   // 마크다운 그대로 — 편집기가 제목·본문·표로 나눔 (hwp/bodyput.js)
     if (!res.done) { clear(box, el('div.dock-note', res.error ? '넣지 못했어요.' : '넣을 본문 줄을 찾지 못했어요.'), el('div.hwp-row', btn)); return; }
     helper.showCell(res.key);
     const undo = el('button.btn.small', { type: 'button', onclick: () => {
@@ -123,7 +122,7 @@ function putWhole(helper, answer, box, btn, scroll) {
 export function bodyPutButton({ helper, answer, scroll }) {
     if (!helper?.putBody) return null;
     const box = el('div.dock-put');
-    const btn = el('button.btn.small.primary', { type: 'button', title: `이 답을 기호 없이 '${helper.docName}' 본문에 줄마다 문단으로 넣어요` }, '📝 빈 문서에 넣기');
+    const btn = el('button.btn.small.primary', { type: 'button', title: `이 답의 제목·본문·표를 '${helper.docName}' 에 넣어요 (AI 인사말·참고 줄은 빼요)` }, '📝 빈 문서에 넣기');
     btn.onclick = () => putWhole(helper, answer, box, btn, scroll);
     box.append(el('div.hwp-row', btn));
     return box;
