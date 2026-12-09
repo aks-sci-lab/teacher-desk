@@ -25,10 +25,23 @@ export const stepKey = (s) => (s.t === 'item' ? key(s.i, s.it.k) : s.t === 'feel
 // 내려받기·데스크가 읽을 칸 이름(영역 한 줄에 네 칸 + 학생마다 소감)
 export const COLS = [...ITEMS.map((it) => ({ k: it.k, name: it.name }))];
 
+// 학생 주소 …/self/#f=서식&k=학생 열쇠(개인 QR, 선생님 12-09 "개인별 큐알로") → {f, k}(맞지 않으면 '')
+const ID = /^[A-Za-z0-9]{16,40}$/;
 export function parseHash(hash) {
     const p = new URLSearchParams(String(hash || '').replace(/^#/, ''));
     const f = (p.get('f') || '').trim();
-    return /^[A-Za-z0-9]{16,40}$/.test(f) ? f : '';
+    const k = (p.get('k') || '').trim();
+    return { f: ID.test(f) ? f : '', k: ID.test(k) ? k : '' };
+}
+export const studentHash = (f, k) => `#f=${f}&k=${k}`;
+// 명렬(키 '반|번호' → 이름) 가운데 이 서식 반에 들고 아직 자리가 없는 학생 → [{cls,no}]
+export function seatsToMake(roster, classes, have) {
+    const out = [];
+    for (const k of Object.keys(roster)) {
+        const [cls, no] = k.split('|');
+        if ((classes || []).includes(cls) && !have.has(k)) out.push({ cls, no: Number(no) });
+    }
+    return out.sort((a, b) => clsSort(a.cls, b.cls) || a.no - b.no);
 }
 
 export function randomId(n = 20) {

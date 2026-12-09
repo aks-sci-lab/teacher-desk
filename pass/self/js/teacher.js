@@ -1,13 +1,14 @@
 // 학기 자기 평가서 — 선생님 페이지(모아 보기·분석). 데스크 '평가 클라우드'와 같은 이메일 계정으로 로그인.
+// 학생은 개인 QR(반·번호가 정해진 자리 열쇠)로 들어옴 — 선생님이 명렬로 자리를 만들고 쪽지를 인쇄.
 // 이름은 클라우드에 없음: [명렬]에 붙여 넣은 '학번 이름'이 이 브라우저에만 저장돼 반·번호와 맞춰진다.
 import { h, clear, toast, ask, popup } from './ui.js';
-import { AREAS, ITEMS, FEEL, FEEL_KEY, STEPS, key, clsLabel, clsSort, latest, parseRoster, CSV_HEAD, rows, toCsv, fmtTime, filledCount } from './core.js';
+import { AREAS, ITEMS, FEEL, FEEL_KEY, STEPS, key, clsLabel, clsSort, latest, parseRoster, CSV_HEAD, rows, toCsv, fmtTime, filledCount, studentHash, seatsToMake } from './core.js';
 import { teacherClient, teacherSaved, teacherLogin, teacherLogout, teacherApi } from './cloud.js';
 
 const app = document.getElementById('app');
 const ROSTER_KEY = 'td-self:roster:v1';
 const LAST_KEY = 'td-self:last-form';
-const studentUrl = (fid) => new URL(`./#f=${fid}`, location.href).href;
+const studentUrl = (fid, k) => new URL(`./${studentHash(fid, k)}`, location.href).href;
 let api = null;
 let roster = {};
 try { roster = JSON.parse(localStorage.getItem(ROSTER_KEY) || '{}'); } catch (e) { roster = {}; }
@@ -87,14 +88,14 @@ function newFormPop(onDone) {
         h('span', { class: 'lbl' }, '제목(학생 화면 맨 위)'), title,
         h('div', { class: 'row', style: { marginTop: '12px' } }, h('span', { class: 'lbl', style: { margin: 0 } }, '학년'), grade),
         h('span', { class: 'lbl', style: { marginTop: '12px' } }, '받을 반(여러 개 고르기)'), box,
-        h('p', { class: 'muted small', style: { marginTop: '10px' } }, '학생은 반·번호만 고르고 이름은 쓰지 않아요. 이름은 [명렬]로 이 브라우저에서만 맞춰요.')), foot: [ok] });
+        h('p', { class: 'muted small', style: { marginTop: '10px' } }, '학생마다 개인 QR 을 나눠 줘요(반·번호가 들어 있어 학생은 확인만). 이름은 [명렬]로 이 브라우저에서만 맞춰요.')), foot: [ok] });
     ok.addEventListener('click', async () => {
         if (!on.size) { toast('반을 하나 이상 골라 주세요.', true); return; }
         ok.disabled = true;
         try {
             const fid = await api.createForm({ title: title.value.trim() || '자기 평가서', classes: [...on].sort((a, b) => a - b).map((n) => `${Number(grade.value) || 1}-${n}`), status: 'open' });
             localStorage.setItem(LAST_KEY, fid);
-            p.close(); toast('만들었어요. 학생 주소·QR 을 나눠 주세요.'); onDone();
+            p.close(); toast('만들었어요. [👥 명렬]을 넣고 [🖨 학생 QR 쪽지 인쇄]를 눌러 주세요.'); onDone();
         } catch (e) { ok.disabled = false; toast(e.message, true); }
     });
 }
@@ -113,18 +114,51 @@ function rosterPop(onDone) {
     });
 }
 
-async function qrPop(fid) {
-    const url = studentUrl(fid);
-    const img = h('img', { class: 'qr', alt: '학생 주소 QR' });
-    const p = popup({ title: '학생 주소', body: h('div', null, h('div', { class: 'linkbox' }, url), img,
-        h('p', { class: 'muted small', style: { textAlign: 'center' } }, '화면에 띄우거나 쪽지·클래스룸에 주소를 붙여 주세요.')),
-    foot: [h('button', { class: 'btn primary', type: 'button', onClick: async () => { await navigator.clipboard.writeText(url); toast('주소를 복사했어요.'); } }, '주소 복사')] });
+async function loadQr() {
+    if (window.qrcode) return true;
     try {
-        if (!window.qrcode) await new Promise((ok, no) => { const s = document.createElement('script'); s.src = 'https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js'; s.onload = ok; s.onerror = no; document.head.append(s); });
-        const qr = window.qrcode(0, 'M'); qr.addData(url, 'Byte'); qr.make();
-        img.src = qr.createDataURL(8, 2);
-    } catch (e) { img.remove(); }
-    return p;
+        await new Promise((ok, no) => { const s = document.createElement('script'); s.src = 'https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js'; s.onload = ok; s.onerror = no; document.head.append(s); });
+        return true;
+    } catch (e) { return false; }
+}
+function qrSrc(text, cell = 6) { const qr = window.qrcode(0, 'M'); qr.addData(text, 'Byte'); qr.make(); return qr.createDataURL(cell, 2); }
+
+// 학생 한 명 QR 크게(쪽지를 잃어버렸을 때)
+async function qrPop(form, s) {
+    const url = studentUrl(form.id, s.id);
+    const img = h('img', { class: 'qr', alt: 'QR' });
+    popup({ title: `${clsLabel(s.cls)} ${s.no}번 ${nameOf(s)} QR`.replace(/\s+QR$/, ' QR'), body: h('div', null, img,
+        h('p', { class: 'muted small', style: { textAlign: 'center' } }, '이 학생만 찍게 해 주세요. 주소를 쪽지로 보내도 돼요.'), h('div', { class: 'linkbox' }, url)),
+    foot: [h('button', { class: 'btn primary', type: 'button', onClick: async () => { await navigator.clipboard.writeText(url); toast('주소를 복사했어요.'); } }, '주소 복사')] });
+    if (await loadQr()) img.src = qrSrc(url, 8); else img.remove();
+}
+
+// 개인 QR 쪽지 인쇄: 명렬에 있고 자리가 없는 학생은 먼저 자리를 만든 뒤, 고른 반(없으면 모든 반) 쪽지를 A4 에 4×6 장
+async function printSlips(form, list, fCls, reload) {
+    const have = new Set(list.map((s) => `${s.cls}|${s.no}`));
+    const make = seatsToMake(roster, form.classes, have).filter((s) => !fCls || s.cls === fCls);
+    if (!Object.keys(roster).some((k) => (form.classes || []).includes(k.split('|')[0]))) {
+        toast('먼저 [👥 명렬]에 이 반 학생들의 학번·이름을 붙여 넣어 주세요.', true);
+        return;
+    }
+    if (make.length) {
+        if (!(await ask(`학생 ${make.length}명의 QR 을 만들까요?`, '명렬에 있는데 아직 QR 이 없는 학생이에요. 클라우드에는 반·번호만 올라가요.', '만들기'))) return;
+        try { await api.createSeats(form.id, make); } catch (e) { toast(e.message, true); return; }
+        list = latest(await api.listSubs(form.id));
+        reload(list);
+    }
+    if (!(await loadQr())) { toast('QR 도구를 불러오지 못했어요. 인터넷을 확인해 주세요.', true); return; }
+    const seats = list.filter((s) => !fCls || s.cls === fCls);
+    const sheet = h('div', { id: 'print' }, seats.map((s) => h('div', { class: 'slip' },
+        h('div', { class: 'slip-t' }, form.title || '자기 평가서'),
+        h('div', { class: 'slip-n' }, `${clsLabel(s.cls)} ${s.no}번 ${nameOf(s)}`),
+        h('img', { src: qrSrc(studentUrl(form.id, s.id), 4), alt: '' }),
+        h('div', { class: 'slip-h' }, '카메라로 찍어 들어가요. 다른 사람에게 보여 주지 마세요.'))));
+    document.body.append(sheet);
+    document.body.classList.add('printing');
+    const done = () => { sheet.remove(); document.body.classList.remove('printing'); window.removeEventListener('afterprint', done); };
+    window.addEventListener('afterprint', done);
+    setTimeout(() => window.print(), 300);
 }
 
 function board(forms, cur) {
@@ -155,7 +189,7 @@ function view(body, form, list, forms) {
         h('b', { style: { fontSize: '17px' } }, form.title), h('span', { class: `pill ${open ? 'open' : 'closed'}` }, open ? '받는 중' : '마감'),
         h('span', { class: 'muted small' }, (form.classes || []).slice().sort(clsSort).map(clsLabel).join(', ')),
         h('span', { style: { flex: 1 } }),
-        h('button', { class: 'btn sm primary', type: 'button', onClick: () => qrPop(form.id) }, '학생 주소·QR'),
+        h('button', { class: 'btn sm primary', type: 'button', onClick: () => printSlips(form, list, fCls, (l) => { list = l; draw(); }) }, '🖨 학생 QR 쪽지 인쇄'),
         h('button', { class: 'btn sm', type: 'button', onClick: () => byItemPop(list, fAr) }, '항목별로 읽기'),
         h('button', { class: 'btn sm', type: 'button', onClick: () => download(form, list, fCls, fAr) }, '⬇ 엑셀로 내려받기'),
         h('button', { class: 'btn sm', type: 'button', onClick: async () => {
@@ -181,26 +215,27 @@ function view(body, form, list, forms) {
                 ...AREAS.map((a) => h('button', { type: 'button', class: `chip${fAr === a ? ' on' : ''}`, onClick: () => { fAr = a; draw(); } }, a, h('span', { class: 'n' }, count((s) => s.ar1 === a || s.ar2 === a))))));
         const inCls = (k) => !fCls || k.split('|')[0] === fCls;
         const rk = Object.keys(roster).filter((k) => (form.classes || []).includes(k.split('|')[0]) && inCls(k));
-        const have = new Set(list.map((s) => `${s.cls}|${s.no}`));
-        const missing = rk.filter((k) => !have.has(k));
+        const started = new Set(list.filter((s) => (s.st || 0) > 0).map((s) => `${s.cls}|${s.no}`));
+        const missing = rk.filter((k) => !started.has(k));
         clear(stats).append(
-            h('span', null, '시작 ', h('b', null, count((s) => !fCls || s.cls === fCls)), '명'),
+            h('span', null, 'QR ', h('b', null, count((s) => !fCls || s.cls === fCls)), '명'),
+            h('span', null, '시작 ', h('b', null, count((s) => (s.st || 0) > 0 && (!fCls || s.cls === fCls))), '명'),
             h('span', null, '다 냄 ', h('b', null, count((s) => s.fin && (!fCls || s.cls === fCls))), '명'),
-            rk.length ? h('button', { class: 'btn sm', type: 'button', onClick: () => missingPop(missing) }, `안 한 학생 ${missing.length}명`) : h('span', null, '명렬을 넣으면 이름과 안 한 학생이 보여요.'),
+            rk.length ? h('button', { class: 'btn sm', type: 'button', onClick: () => missingPop(form, list, missing) }, `시작 안 한 학생 ${missing.length}명`) : h('span', null, '[👥 명렬]을 넣으면 이름이 보이고 QR 쪽지를 뽑을 수 있어요.'),
             count((s) => s.pc > 0) ? h('span', { class: 'pill warn' }, `붙여넣기 막힘 ${count((s) => s.pc > 0)}명`) : null);
         const tb = h('tbody');
         shown.forEach((s, idx) => {
-            const tr = h('tr', { class: 'click', onClick: () => studentPop(shown, idx, fAr) },
+            const tr = h('tr', { class: 'click', onClick: () => studentPop(form, shown, idx, fAr) },
                 h('td', null, clsLabel(s.cls)), h('td', null, s.no), h('td', null, nameOf(s) || h('span', { class: 'muted' }, '—')),
                 h('td', null, [s.ar1, s.ar2].filter(Boolean).map((a) => h('span', { class: `pill ${a === fAr ? 'open' : 'closed'}`, style: { marginRight: '4px' } }, a))),
-                h('td', null, s.fin ? h('span', { class: 'pill open' }, '다 냄') : h('span', { class: 'muted' }, `${Math.min(s.st || 0, STEPS.length)}/${STEPS.length}단계`)),
+                h('td', null, s.fin ? h('span', { class: 'pill open' }, '다 냄') : (s.st || 0) === 0 ? h('span', { class: 'muted' }, '시작 전') : h('span', { class: 'muted' }, `${Math.min(s.st || 0, STEPS.length)}/${STEPS.length}단계`)),
                 h('td', null, h('div', { class: 'peek' }, (s.a || {})[FEEL_KEY] || '')),
                 h('td', { class: 'muted small' }, s.at ? fmtTime(s.at).slice(5) : ''),
                 h('td', null, s.pc ? h('span', { class: 'pill warn' }, `막힘 ${s.pc}`) : ''));
             tb.append(tr);
         });
         clear(tbl).append(shown.length ? h('table', { class: 'list' }, h('thead', null, h('tr', null, ...['반', '번호', '이름', '영역', '진행', '소감', '마지막 저장', ''].map((x) => h('th', null, x)))), tb)
-            : h('p', { class: 'muted', style: { padding: '16px' } }, list.length ? '고른 반·영역에 맞는 글이 없어요.' : '아직 쓴 학생이 없어요. [학생 주소·QR]을 나눠 주세요.'));
+            : h('p', { class: 'muted', style: { padding: '16px' } }, list.length ? '고른 반·영역에 맞는 학생이 없어요.' : '아직 학생 QR 이 없어요. [👥 명렬]을 넣고 [🖨 학생 QR 쪽지 인쇄]를 눌러 주세요.'));
     };
     draw();
     clear(body).append(tools, filt, stats, tbl);
@@ -225,7 +260,7 @@ function studentText(s) {
     out.push('', `[${FEEL.name}] ${(s.a || {})[FEEL_KEY] || ''}`);
     return out.join('\n');
 }
-function studentPop(shown, idx, hi) {
+function studentPop(form, shown, idx, hi) {
     let i = idx;
     let p = null;
     const show = () => {
@@ -235,10 +270,11 @@ function studentPop(shown, idx, hi) {
         const copy = h('button', { class: 'btn primary', type: 'button', onClick: async () => { await navigator.clipboard.writeText(studentText(s)); toast('글을 복사했어요(세특 쓸 때 붙여 넣기).'); } }, '글 복사');
         const meta = h('p', { class: 'muted small' }, `${s.fin ? '다 냄' : `${Math.min(s.st || 0, STEPS.length)}/${STEPS.length}단계 쓰는 중`} · 마지막 저장 ${s.at ? fmtTime(s.at) : '-'} · 쓴 칸 ${filledCount(s)}/9`,
             s.n > 1 ? ` · 같은 번호로 ${s.n}번 시작(마지막 것)` : '', s.pc ? ` · 붙여넣기 막힘 ${s.pc}번` : '');
+        const qr = h('button', { class: 'btn', type: 'button', onClick: () => qrPop(form, s) }, '이 학생 QR');
         p = popup({ wide: true, title: `${clsLabel(s.cls)} ${s.no}번 ${nameOf(s)}`.trim(), body: h('div', null, meta,
             h('div', { class: 'two' }, answerBlock(s, 1, hi), answerBlock(s, 2, hi)),
             h('div', { class: 'card ans' }, h('h3', null, FEEL.name), h('dd', { class: (s.a || {})[FEEL_KEY] ? '' : 'muted', style: { margin: 0 } }, (s.a || {})[FEEL_KEY] || '(빈칸)'))),
-        foot: [prev, next, copy] });
+        foot: [qr, prev, next, copy] });
     };
     show();
 }
@@ -265,9 +301,16 @@ function byItemPop(list, ar0) {
     draw();
     popup({ wide: true, title: '항목별로 읽기', body: h('div', null, head, h('div', { style: { marginTop: '10px' } }, out)) });
 }
-function missingPop(keys) {
-    popup({ title: `안 한 학생 ${keys.length}명`, body: keys.length ? h('div', null, keys.sort((a, b) => { const [x, m] = a.split('|'); const [y, n] = b.split('|'); return clsSort(x, y) || m - n; })
-        .map((k) => { const [c, no] = k.split('|'); return h('div', null, `${clsLabel(c)} ${no}번 ${roster[k]}`); })) : h('p', null, '모두 시작했어요.') });
+function missingPop(form, list, keys) {
+    const byKey = new Map(list.map((s) => [`${s.cls}|${s.no}`, s]));
+    const rowsEl = keys.sort((a, b) => { const [x, m] = a.split('|'); const [y, n] = b.split('|'); return clsSort(x, y) || m - n; }).map((k) => {
+        const [c, no] = k.split('|');
+        const s = byKey.get(k);
+        return h('div', { class: 'row', style: { justifyContent: 'space-between', borderBottom: '1px solid var(--line)', padding: '4px 0' } },
+            h('span', null, `${clsLabel(c)} ${no}번 ${roster[k]}`),
+            s ? h('button', { class: 'btn sm', type: 'button', onClick: () => qrPop(form, s) }, 'QR 보기') : h('span', { class: 'muted small' }, 'QR 아직 없음'));
+    });
+    popup({ title: `시작 안 한 학생 ${keys.length}명`, body: keys.length ? h('div', null, rowsEl) : h('p', null, '모두 시작했어요.') });
 }
 function download(form, list, fCls, fAr) {
     const shown = list.filter((s) => !fCls || s.cls === fCls);

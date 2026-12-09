@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { inserted, wordCount, newMeter, meterInput, suspicious, latest, parseRoster, rows, toCsv, CSV_HEAD, STEPS, stepKey, ITEMS, FEEL_KEY, AREAS, areaChoices, parseHash, randomId } from '../pass/self/js/core.js';
+import { inserted, wordCount, newMeter, meterInput, suspicious, latest, parseRoster, rows, toCsv, CSV_HEAD, STEPS, stepKey, ITEMS, FEEL_KEY, AREAS, areaChoices, parseHash, randomId, studentHash, seatsToMake } from '../pass/self/js/core.js';
 
 test('넣은 글 찾기·단어 수', () => {
     assert.equal(inserted('abc', 'abXYc'), 'XY');
@@ -75,7 +75,12 @@ test('칸 이름·영역이 규칙(desk/evalcloud.rules)과 같음', () => {
 });
 
 test('주소·무작위 이름', () => {
-    assert.equal(parseHash('#f=FormAAAAbbbbCCCC1234'), 'FormAAAAbbbbCCCC1234');
-    assert.equal(parseHash('#f=짧음'), '');
+    assert.deepEqual(parseHash(studentHash('FormAAAAbbbbCCCC1234', 'KeyAAAAbbbbCCCC12345678')), { f: 'FormAAAAbbbbCCCC1234', k: 'KeyAAAAbbbbCCCC12345678' });
+    assert.deepEqual(parseHash('#f=짧음&k=x'), { f: '', k: '' });
     assert.match(randomId(24), /^[A-Za-z0-9]{24}$/);
+});
+
+test('개인 QR 자리: 명렬 중 이 서식 반이고 아직 없는 학생만', () => {
+    const roster = { '1-3|2': '김가온', '1-3|1': '이하늘', '2-1|1': '박나래' };
+    assert.deepEqual(seatsToMake(roster, ['1-3'], new Set(['1-3|2'])), [{ cls: '1-3', no: 1 }]);
 });

@@ -109,3 +109,17 @@ textarea.roster { width: 100%; min-height: 220px; font: inherit; font-size: 14px
 .byitem .who { font-weight: 700; font-size: 14px; }
 .byitem .tx { white-space: pre-wrap; }
 .chip.big { min-height: 52px; padding: 0 22px; font-size: 18px; }
+
+/* 개인 QR 쪽지 인쇄(A4 4×6) */
+#print { display: none; }
+@media print {
+    @page { size: A4; margin: 8mm; }
+    body.printing { background: #fff; }
+    body.printing > *:not(#print) { display: none !important; }
+    body.printing #print { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0; }
+    .slip { border: 1px dashed #999; padding: 3mm; text-align: center; height: 46mm; break-inside: avoid; display: flex; flex-direction: column; align-items: center; justify-content: space-between; }
+    .slip-t { font-size: 8pt; color: #555; }
+    .slip-n { font-size: 11pt; font-weight: 700; }
+    .slip img { width: 26mm; height: 26mm; image-rendering: pixelated; }
+    .slip-h { font-size: 7pt; color: #555; }
+}

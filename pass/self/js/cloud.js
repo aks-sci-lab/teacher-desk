@@ -72,6 +72,12 @@ export function teacherApi(client) {
             await client.commit([makeWrite(client.docName(`selfs/${fid}`), { ...data, createdAt: SERVER }, { create: true })]);
             return fid;
         },
+        // 개인 QR 자리 만들기: [{cls,no}] → 학생마다 24자 무작위 이름의 빈 문서(이름은 안 올림)
+        async createSeats(fid, list) {
+            const ws = list.map((s) => makeWrite(client.docName(`selfs/${fid}/subs/${randomId(24)}`),
+                { cls: s.cls, no: s.no, ar1: '', ar2: '', a: {}, tm: {}, st: 0, pc: 0, fin: false, at: SERVER }, { create: true }));
+            for (let i = 0; i < ws.length; i += 400) await client.commit(ws.slice(i, i + 400));
+        },
         setForm: (fid, data) => client.commit([makeWrite(client.docName(`selfs/${fid}`), data, { merge: true })]),
         async deleteForm(fid) {
             const subs = await client.list(`selfs/${fid}/subs`);

@@ -1,14 +1,13 @@
 // 학기 자기 평가서 — 학생 페이지. 주소 …/self/#f=서식번호 (선생님 페이지의 링크·QR)
-// ① 반·번호 → ② 첫 영역 고르기 → 네 칸 → 두 번째 영역 → 네 칸 → 소감(선생님 12-09 예시 차례).
+// ① 개인 QR(반·번호가 들어 있음) → '○반 ○번 맞나요?' → ② 첫 영역 고르기 → 네 칸 → 두 번째 영역 → 네 칸 → 소감(선생님 12-09 예시 차례).
 // 칸마다 [저장하고 다음](또는 [빈칸으로 넘기기])을 눌러야 다음으로 가고, 누를 때마다 클라우드에 저장돼 새로고침·화면 꺼짐에도 이어 씀.
 // 붙여넣기·끌어 놓기는 막고, 여러 단어가 한꺼번에 들어오면 경고하고 그 칸은 저장하지 않는다(선생님 12-09).
 import { h, clear, toast, ask, popup } from './ui.js';
-import { ITEMS, FEEL, FEEL_KEY, STEPS, MAX_LEN, key, stepKey, parseHash, randomId, clsLabel, clsSort, areaChoices, newMeter, meterInput, suspicious } from './core.js';
+import { ITEMS, FEEL, FEEL_KEY, STEPS, MAX_LEN, stepKey, parseHash, clsLabel, areaChoices, newMeter, meterInput, suspicious } from './core.js';
 import { getForm, getMine, saveMine } from './cloud.js';
 
 const app = document.getElementById('app');
-const fid = parseHash(location.hash);
-const SID_KEY = `td-self:sid:${fid}`;
+const { f: fid, k: sid } = parseHash(location.hash);
 const draftKey = (sid, k) => `td-self:draft:${fid}:${sid}:${k}`;
 const ls = {
     get: (k) => { try { return localStorage.getItem(k); } catch (e) { return null; } },
@@ -25,61 +24,39 @@ function msg(title, text) {
 }
 
 async function start() {
-    if (!fid) return msg('자기 평가서', '선생님이 알려 준 주소나 QR 로 들어와 주세요.');
+    if (!fid || !sid) return msg('자기 평가서', '선생님이 나눠 준 나만의 QR 을 찍어서 들어와 주세요.');
     msg('불러오는 중…', '');
-    let form;
-    try { form = await getForm(fid); } catch (e) {
-        return msg('들어가지 못했어요', e.kind === 'notfound' ? '주소가 맞는지 선생님께 확인해 주세요.' : e.message);
+    let form, mine;
+    try { [form, mine] = await Promise.all([getForm(fid), getMine(fid, sid)]); } catch (e) {
+        return msg('들어가지 못했어요', e.kind === 'notfound' ? 'QR 이 맞는지 선생님께 확인해 주세요.' : e.message);
     }
+    if (!mine) return msg('들어가지 못했어요', 'QR 이 맞지 않아요. 선생님께 말해 주세요.');
     document.title = form.title || '자기 평가서';
-    const sid = ls.get(SID_KEY);
-    let mine = null;
-    if (sid) {
-        try { mine = await getMine(fid, sid); } catch (e) { return msg('불러오지 못했어요', e.message); }
-        if (!mine) ls.del(SID_KEY);
-    }
     if (form.status !== 'open') {
-        if (mine) return writing(form, sid, mine, true);
+        if ((mine.st || 0) > 0) return writing(form, sid, mine, true);
         return msg(form.title || '자기 평가서', '지금은 받지 않아요(마감). 선생님께 여쭤 주세요.');
     }
-    if (mine) writing(form, sid, mine, false);
-    else pick(form);
+    if ((mine.st || 0) > 0 || mine.ar1) writing(form, sid, mine, false);
+    else confirmMe(form, mine);
 }
 
-// ① 반·번호
-function pick(form) {
+// ① 나 맞나요? (반·번호는 선생님이 QR 에 넣어 둠 — 학생은 확인만)
+function confirmMe(form, mine) {
     clear(app);
-    const classes = [...(form.classes || [])].sort(clsSort);
-    let cls = classes.length === 1 ? classes[0] : '';
-    const err = h('p', { class: 'err', role: 'alert' });
-    const clsBox = h('div', { class: 'chips' });
-    const no = h('input', { class: 'num', type: 'number', inputmode: 'numeric', min: 1, max: 99, placeholder: '번호', 'aria-label': '번호' });
-    const draw = () => clear(clsBox).append(...classes.map((c) => h('button', { type: 'button', class: `chip${c === cls ? ' on' : ''}`, onClick: () => { cls = c; draw(); } }, clsLabel(c))));
-    draw();
-    const go = h('button', { class: 'btn primary big', type: 'button', style: { width: '100%', marginTop: '14px' } }, '시작하기');
-    go.addEventListener('click', async () => {
-        err.textContent = '';
-        const n = Number(no.value);
-        if (!cls) { err.textContent = '반을 골라 주세요.'; return; }
-        if (!Number.isInteger(n) || n < 1 || n > 99) { err.textContent = '번호를 써 주세요.'; return; }
-        if (!(await ask('이대로 시작할까요?', `${clsLabel(cls)} ${n}번 — 시작하면 반·번호는 바꿀 수 없어요.`, '시작'))) return;
-        go.disabled = true; go.textContent = '시작하는 중…';
-        const sid = randomId(24);
-        const data = { cls, no: n, ar1: '', ar2: '', a: {}, tm: {}, st: 0, pc: 0, fin: false };
-        try { await saveMine(fid, sid, data, true); } catch (e) { err.textContent = e.message; go.disabled = false; go.textContent = '시작하기'; return; }
-        ls.set(SID_KEY, sid);
-        writing(form, sid, data, false);
-    });
+    const yes = h('button', { class: 'btn primary big', type: 'button', style: { width: '100%', marginTop: '14px' } }, '네, 맞아요. 시작');
+    const no = h('button', { class: 'btn', type: 'button', style: { width: '100%', marginTop: '8px' } }, '아니요, 제가 아니에요');
+    yes.addEventListener('click', () => writing(form, sid, mine, false));
+    no.addEventListener('click', () => msg('선생님께 말해 주세요', '다른 사람의 QR 이에요. 내 QR 을 선생님께 다시 받아 주세요.'));
     app.append(
         h('div', { class: 'head' }, h('h1', null, form.title || '자기 평가서'),
             h('p', null, '한 학기 수업을 돌아보며 물리·화학·생명·지구 가운데 두 영역을 골라 써요. 생활기록부를 쓸 때 참고해요.')),
-        h('div', { class: 'card' },
-            h('span', { class: 'lbl' }, '반'), clsBox,
-            h('span', { class: 'lbl', style: { marginTop: '12px' } }, '번호'), no,
-            err, go),
+        h('div', { class: 'card', style: { textAlign: 'center' } },
+            h('p', { class: 'muted' }, '이 QR 은'),
+            h('p', { style: { fontSize: '28px', fontWeight: 800, margin: '4px 0' } }, `${clsLabel(mine.cls)} ${mine.no}번`),
+            h('p', { class: 'muted' }, '학생의 것이에요. 맞나요?'), yes, no),
         h('div', { class: 'card small muted' },
-            h('b', null, '이렇게 써요 '), '영역 하나 고르기 → 새로 알게 된 내용 → 발전시킨 나의 능력 → 협업 경험 → 의미 있었던 경험 → 두 번째 영역 고르기 → 같은 네 칸 → 한 학기 수업 소감',
-            h('br'), '칸마다 [저장하고 다음]을 눌러야 넘어가요. 쓸 말이 없으면 [빈칸으로 넘기기]. 이름은 적지 않아요. 붙여넣기는 할 수 없어요.'));
+            h('b', null, '이렇게 써요 '), '영역 하나 고르기 → 새로 알게 된 내용 → 발전시킨 나의 능력 → 협업 경험 → 의미 있었던 경험 → 두 번째 영역 고르기 → 같은 네 칸 → 한 학기 수업 소감 → 전체 확인',
+            h('br'), '칸마다 [저장하고 다음]을 눌러야 넘어가요. 쓸 말이 없으면 [빈칸으로 넘기기]. 붙여넣기는 할 수 없어요. 내 QR 은 다른 사람에게 보여 주지 마세요.'));
 }
 
 // 글 칸 하나(붙여넣기 막기·단어 단위 검사·이 기기 임시 저장). → {el, ta, value(), check()}
@@ -165,8 +142,6 @@ function writing(form, sid, mine, readOnly) {
                     txt ? h('p', { class: 'saved' }, txt) : null));
             }
         }
-        if (!readOnly) app.append(h('p', { class: 'muted small', style: { margin: '18px 4px 0' } },
-            '반·번호를 잘못 골랐으면 ', h('button', { class: 'btn sm', type: 'button', onClick: restart }, '처음부터 다시')));
         const ta = app.querySelector('.now textarea');
         if (ta) ta.focus({ preventScroll: true });
         window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -264,12 +239,6 @@ function writing(form, sid, mine, readOnly) {
             if (await store(() => { if (text) data.a[k] = text; else delete data.a[k]; data.tm[k] = (data.tm[k] || 0) + tb.secs(); })) { p.close(); toast('고쳤어요.'); render(); } else save.disabled = false;
         });
         tb.ta.focus();
-    }
-
-    async function restart() {
-        if (!(await ask('처음부터 다시 할까요?', '반·번호를 다시 고르고 처음부터 써요. 지금까지 쓴 글은 선생님 쪽에서 새 글로 바뀌어요.', '처음부터', true))) return;
-        ls.del(SID_KEY);
-        pick(form);
     }
 
     render();

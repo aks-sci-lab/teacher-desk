@@ -56,8 +56,13 @@ if (!FS || !AUTH) {
         assert.equal(await anon('GET', `/selfs/${FID}/subs`), 403);
     });
 
+    test('학생은 새 자리를 못 만듦, 선생님이 개인 QR 자리를 만듦', async () => {
+        assert.equal(await write(SID, base(), true), 403);
+        await teacher.commit([makeWrite(teacher.docName(`selfs/${FID}/subs/${SID}`), { ...base(), at: SERVER }, { create: true })]);
+        assert.equal(await write('otherKEY1234567890abcdef', base(), true), 403);
+    });
+
     test('학생: 시작·영역 고르기·칸 저장·소감까지', async () => {
-        assert.equal(await write(SID, base(), true), 200);
         assert.equal(await write(SID, base({ ar1: '물리', st: 1 })), 200);
         assert.equal(await write(SID, base({ ar1: '물리', st: 2, a: { a12: '에너지 보존' }, tm: { a12: 30 } })), 200);
         assert.equal(await write(SID, base({ ar1: '물리', ar2: '생명', st: 11, fin: true, a: { a12: '에너지 보존', a22: '세포', a0: '재밌었다' }, tm: { a12: 30 } })), 200);
@@ -76,14 +81,13 @@ if (!FS || !AUTH) {
         assert.equal(await write(SID, { ...done, pc: 1 }), 403);
     });
 
-    test('학생: 모양이 다르면 막힘(없는 반·같은 영역 둘·모르는 칸·긴 글·짧은 열쇠·이름 칸)', async () => {
-        assert.equal(await write('otherKEY1234567890abcdef', base({ cls: '2-1' }), true), 403);
-        assert.equal(await write('otherKEY1234567890abcdef', base({ ar1: '물리', ar2: '물리' }), true), 403);
-        assert.equal(await write('otherKEY1234567890abcdef', base({ ar2: '생명' }), true), 403);
-        assert.equal(await write('otherKEY1234567890abcdef', base({ a: { a11: '없는 칸' } }), true), 403);
-        assert.equal(await write('otherKEY1234567890abcdef', base({ a: { a12: 'x'.repeat(3001) } }), true), 403);
-        assert.equal(await write('short', base(), true), 403);
-        assert.equal(await write('otherKEY1234567890abcdef', { ...base(), name: '김가온' }, true), 403);
+    test('학생: 모양이 다르면 막힘(같은 영역 둘·모르는 칸·긴 글·이름 칸·없는 자리)', async () => {
+        const ok = base({ ar1: '물리', ar2: '생명', st: 11, fin: true, pc: 3 });
+        assert.equal(await write(SID, { ...ok, ar2: '물리' }), 403);
+        assert.equal(await write(SID, { ...ok, a: { a11: '없는 칸' } }), 403);
+        assert.equal(await write(SID, { ...ok, a: { a12: 'x'.repeat(3001) } }), 403);
+        assert.equal(await write(SID, { ...ok, name: '김가온' }), 403);
+        assert.equal(await write('otherKEY1234567890abcdef', ok), 403);
     });
 
     test('마감하면 학생은 못 씀, 선생님은 지울 수 있음', async () => {
