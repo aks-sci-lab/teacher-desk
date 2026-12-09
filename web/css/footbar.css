@@ -41,7 +41,6 @@
 #app.dock-float #dock { bottom: var(--status-h); }
 #toasts { bottom: calc(var(--status-h) + 14px); }
 #mnotify { bottom: calc(var(--status-h) + 14px); }
-#dw-strip { bottom: calc(var(--status-h) + 8px); }
 #drop-bar { bottom: calc(var(--status-h) + 62px); }
 
 /* 휴대폰처럼 아주 좁은 창: 아래는 메뉴 막대 자리라 상태 줄은 숨김 */

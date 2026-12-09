@@ -25,7 +25,7 @@ import socket
 import urllib.error
 import urllib.request
 
-from . import VERSION, applog, webhost, aiclass, evalcloud, examgate, attcheck, cliconnect, fileorg, folderdoc, register, cloudcrypt, cloudsync, gdrive, schoolshare, gcal, calllog, classrecords, classroom, classvote, visits, neisfill, capture as capture_mod, updater, window as window_mod, absence, ai, bell, coolmsg, extract, holidays, localai, neis, picker, printing, preview, providers, queries, schoolcal, timetable, weekplan
+from . import VERSION, applog, itemdone, webhost, aiclass, evalcloud, examgate, attcheck, cliconnect, fileorg, folderdoc, register, cloudcrypt, cloudsync, gdrive, schoolshare, gcal, calllog, classhome, classrecords, classroom, classvote, visits, neisfill, capture as capture_mod, updater, window as window_mod, absence, ai, bell, coolmsg, extract, holidays, localai, neis, picker, printing, preview, providers, queries, schoolcal, timetable, weekplan
 from .collect import SOURCES, add_text_item, cool_me, diagnose, item_file
 from .config import APP_DIR, folder_on, folder_off_text, tidy_on
 from .db import now_str
@@ -561,6 +561,7 @@ def pypdf_ready():
 def get_state(app, q, body):
     db, cfg = app.db, app.config
     now = datetime.now()
+    inbox = queries.inbox_counts(db)
     return {
         "version": VERSION,
         "settings": cfg.public(),
@@ -568,7 +569,9 @@ def get_state(app, q, body):
         "next_collect": next_slot(now, cfg["collect_times"]),
         "last_run": db.one("SELECT * FROM runs WHERE finished_at IS NOT NULL ORDER BY id DESC LIMIT 1"),
         "counts": {
-            "new_items": db.one("SELECT COUNT(*) AS n FROM items WHERE status = 'new'")["n"],
+            # 12-09 규칙 11: 받은 자료 숫자 = 안 읽은 것 + 할 일 남은 것 (띠·상태 줄·브리핑·텔레그램이 같은 수)
+            "new_items": inbox["total"],
+            "inbox": inbox,
             "students": db.one("SELECT COUNT(*) AS n FROM students")["n"],
             # 텔레그램으로 발급하면 화면이 알아채고 목록을 새로 고침
             # 마지막 번호 + 고치기·취소 변경 번호 (둘 다 줄지 않으므로 무엇이 바뀌든 값이 커짐)
@@ -822,7 +825,8 @@ SELECT i.id, i.source, i.title, i.received_at, i.category, i.status, i.registere
        substr(i.body, 1, 300) AS body_head, substr(i.body, -400) AS body_tail, i.file_path,
        (SELECT MIN(e.date) FROM events e WHERE e.item_id = i.id AND e.kind = 'deadline' AND e.done = 0
           AND e.date >= ?) AS next_deadline,
-       (SELECT COUNT(*) FROM events e WHERE e.item_id = i.id) AS event_count
+       (SELECT COUNT(*) FROM events e WHERE e.item_id = i.id) AS event_count,
+       (SELECT COUNT(*) FROM todos t WHERE t.item_id = i.id AND t.done = 0) AS todo_left
 FROM items i WHERE 1 = 1
 """
 
@@ -870,7 +874,7 @@ def mark_items_read(app, q, body):
     with app.db.lock:
         marks = ",".join("?" * len(ids))
         n = app.db.one(f"SELECT COUNT(*) AS n FROM items WHERE status = 'new' AND id IN ({marks})", ids)["n"]
-        app.db.execute(f"UPDATE items SET status = 'read' WHERE status = 'new' AND id IN ({marks})", ids)
+        app.db.execute(f"UPDATE items SET status = 'read', read_at = ? WHERE status = 'new' AND id IN ({marks})", [now_str(), *ids])
     return {"marked": n}
 
 
@@ -879,7 +883,7 @@ def get_item(app, q, body, item_id):
     it = app.db.item(int(item_id))
     need(it, "없는 항목입니다", 404)
     if it["status"] == "new":
-        app.db.execute("UPDATE items SET status = 'read' WHERE id = ?", (it["id"],))
+        app.db.execute("UPDATE items SET status = 'read', read_at = ? WHERE id = ?", (now_str(), it["id"]))
         it["status"] = "read"
     # 인터넷 사진은 주소 그대로, 나머지(쪽지 안 그림·PC 파일)는 /images/n 으로 받게 (큰 그림을 목록에 싣지 않음)
     it["images"] = [{"n": n, "url": s if s.lower().startswith(("http://", "https://")) else None}
@@ -1156,9 +1160,17 @@ def update_item(app, q, body, item_id):
     if "registered" in body:
         need(isinstance(body["registered"], bool), "일정 등록 값이 잘못되었습니다")
         f["registered"] = int(body["registered"])
+    # 12-09 규칙 4·5: 끝냄은 이어진 할 일·마감까지, 숨기기(예전 보관)도 되돌리기 표를 같이 돌려줌 (desk/itemdone.py)
+    done = None
+    if f.get("status") in ("done", "archived"):
+        done = itemdone.finish if f.pop("status") == "done" else itemdone.hide
     if f:
         app.db.execute(f"UPDATE items SET {', '.join(k + ' = ?' for k in f)} WHERE id = ?", (*f.values(), item_id))
-    return app.db.item(int(item_id))
+    r = done(app.db, int(item_id)) if done else None
+    it = app.db.item(int(item_id))
+    if r:   # 'todos' 는 자료 안 칸 이름과 겹칠 수 있어 done_ 을 붙여 돌려줌
+        it.update(undo=r["undo"], done_todos=r.get("todos", 0), done_deadlines=r.get("deadlines", 0))
+    return it
 
 
 @api("DELETE", r"/api/items/(\d+)")
@@ -1193,7 +1205,7 @@ def _class_route(fn):
     return handler
 
 
-for _m, _p, _fn in classroom.ROUTES + classvote.ROUTES + classrecords.ROUTES + calllog.ROUTES:   # 투표는 classvote.py
+for _m, _p, _fn in classroom.ROUTES + classvote.ROUTES + classrecords.ROUTES + calllog.ROUTES + classhome.ROUTES:   # 투표는 classvote.py
     api(_m, _p)(_class_route(_fn))
 
 

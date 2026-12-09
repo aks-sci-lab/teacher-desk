@@ -59,3 +59,7 @@
 
 /* 번호 칸 폭을 고정해 이름 칸(left: 56px)이 첫 날짜 칸을 가리지 않게 */
 .reg-table .col-no { box-sizing: border-box; width: 56px; min-width: 56px; max-width: 56px; }
+
+/* 증 쓰기 한 장 (2026-12-09): 종류 바꾸기 줄 · 학부모 연락처 옆 [확인함] */
+.slip-kinds { align-self: flex-start; }
+.slip-guardian-line { display: flex; align-items: center; gap: var(--sp-2); flex-wrap: wrap; }
