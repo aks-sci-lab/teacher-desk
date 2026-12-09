@@ -1546,3 +1546,4 @@ from .api import whatsnew as _api_whatsnew, ai as _api_ai, aichat as _api_aichat
 from .api.files import fileorg_moved  # noqa: E402,F401  (위에서 씀)
 
 from .api import asks as _api_asks  # noqa: E402,F401  선생님께 여쭐 것(2026-12-09)
+from .api import evalrun as _api_evalrun  # noqa: E402,F401  반별 평가 시행 날짜(2026-12-09)
