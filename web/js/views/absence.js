@@ -3,6 +3,8 @@ import { api } from '../api.js';
 import { el, clear, toast, guarded, todayIso, dayLabel, longDate, monthKey, dayHead, askConfirm } from '../ui.js';
 import { refreshSide, on, emit, openPopup } from '../shell.js';
 import { store } from '../store.js';
+import { openForm, fitPreview } from './passes.js';
+import { slipKindSeg } from './slipform.js';
 
 const TYPE_LABELS = { '질병': '병결', '출석인정': '인정결', '기타': '기타결', '미인정': '미인정결' };
 let absences = [];
@@ -127,10 +129,11 @@ export function openAbsenceForm(initial = {}) {
     openPopup({
         id: editing ? `absence-edit-${a.id}` : 'absence-new',
         refresh: !editing,
-        title: editing ? `${a.student_name} 결석계 수정` : '새 결석계',
+        title: editing ? `${a.student_name} 결석계 고치기` : '결석계 쓰기',
         render(pane, tab) {
             const preview = el('div.preview-box');
-            const redraw = () => clear(preview, absenceNode(a));
+            const fit = fitPreview(preview);
+            const redraw = () => { clear(preview, absenceNode(a)); fit(); };
             let dateRequest = 0;
             const updateDates = guarded(async () => {
                 const request = ++dateRequest;
@@ -148,6 +151,7 @@ export function openAbsenceForm(initial = {}) {
                     const selected = e.target.value === 'manual'
                         ? null
                         : store.students.find(s => String(s.number) === e.target.value);
+                    manual.hidden = e.target.value !== 'manual';   // 명단에서 고르면 번호·이름 칸은 숨김
                     if (selected) {
                         a.student_name = selected.name;
                         a.student_number = selected.number;
@@ -200,7 +204,7 @@ export function openAbsenceForm(initial = {}) {
                 const saved = editing
                     ? await api.patch(`/api/absences/${a.id}`, payload)
                     : await api.post('/api/absences', payload);
-                toast(`결석계 ${editing ? '저장' : '작성'} 완료 (${saved.serial})`);
+                toast(`결석계 저장 (${saved.serial})`);
                 selectedDate = saved.start_date;
                 await loadDay();
                 refreshSide();
@@ -209,17 +213,22 @@ export function openAbsenceForm(initial = {}) {
                 openAbsence(saved);
                 if (printAfter) printAbsence(saved);
             };
-            const manual = el('div.student-row', number, name);
+            const known = store.students.some(s => s.number === a.student_number && s.name === a.student_name);
+            const manual = el('div.student-row', { hidden: !!student && (known || !a.student_name) }, number, name);
+            if (student && a.student_name && !known) student.value = 'manual';
             const studentField = student ? el('div.student-row', student, manual) : manual;
             const type = el('div.seg', Object.keys(TYPE_LABELS).map(value => el('button', {
                 type: 'button', className: a.absence_type === value ? 'on' : '',
                 onclick: () => { a.absence_type = value; redraw(); tab.rerender(); },
             }, TYPE_LABELS[value])));
             pane.append(
-                el('h1', editing ? '결석계 고치기' : '결석계 작성'),
                 el('p.sub', '이 기본 양식은 학교의 공식 서식과 다를 수 있습니다.'),
                 el('div.pass-layout',
                     el('div.pass-form',
+                        !editing && el('div.field', el('span', '종류'), slipKindSeg('absence', k => {   // 증 쓰기 한 장: 조퇴·외출증으로 바꾸기
+                            tab.close();
+                            openForm({ kind: k, student_name: a.student_name, student_number: a.student_number, date: a.start_date });
+                        })),
                         el('div.field', el('span', '학생'), studentField),
                         el('div.pass-times',
                             field('결석 시작일', 'start_date', 'date'),
@@ -232,7 +241,7 @@ export function openAbsenceForm(initial = {}) {
                     el('div.pass-preview', preview)));
             // B2: 단추는 팝업 아래 줄에 — 노트북 150% 에서도 굴리지 않고 보임
             tab.setFoot(
-                el('button.btn', { type: 'button', onclick: guarded(() => save(false)) }, '저장만'),
+                el('button.btn', { type: 'button', onclick: guarded(() => save(false)) }, '저장'),
                 el('button.btn.primary', { type: 'button', onclick: guarded(() => save(true)) }, '저장하고 인쇄'));
             redraw();
             updateDates();

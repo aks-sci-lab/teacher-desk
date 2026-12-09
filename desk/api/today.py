@@ -3,10 +3,8 @@
 desk/server.py 맨 아래에서 불러 길(@api)을 등록합니다.
 """
 
-import secrets
-
 from ..server import *  # noqa: F401,F403  공통 도우미(need·check_date·api 등)와 기능 모듈
-from .. import collect
+from .. import collect, itemdone, undo
 
 # ---- 대시보드(오늘)·주간 계획 ----
 @api("GET", "/api/today")
@@ -83,6 +81,7 @@ def todo_add(app, q, body):
     f["created_at"] = now_str()
     f["sort"] = (app.db.one("SELECT MAX(sort) AS m FROM todos")["m"] or 0) + 1   # 새 것은 맨 아래
     tid = app.db.execute(f"INSERT INTO todos({', '.join(f)}) VALUES({', '.join('?' * len(f))})", tuple(f.values()))
+    itemdone.todo_added(app.db, f["item_id"])   # 끝낸 자료에서 할 일을 만들면 그 자료는 다시 '할 일'
     if key:
         ai.set_hidden(app.db, key, True)   # AI 요약에서 옮겨 온 줄은 원래 칸에서 숨김
     return app.db.one("SELECT * FROM todos WHERE id = ?", (tid,))
@@ -101,7 +100,8 @@ def todo_order(app, q, body):
 
 @api("PATCH", r"/api/todos/(\d+)")
 def todo_update(app, q, body, tid):
-    need(app.db.one("SELECT id FROM todos WHERE id = ?", (tid,)), "없는 할 일입니다", 404)
+    before = app.db.one("SELECT * FROM todos WHERE id = ?", (tid,))
+    need(before, "없는 할 일입니다", 404)
     f = todo_fields(body, partial=True)
     if "done" in body:
         need(isinstance(body["done"], bool), "끝냄 값이 잘못되었습니다")
@@ -109,7 +109,11 @@ def todo_update(app, q, body, tid):
         f["done_at"] = now_str() if body["done"] else None
     if f:
         app.db.execute(f"UPDATE todos SET {', '.join(k + ' = ?' for k in f)} WHERE id = ?", (*f.values(), tid))
-    return app.db.one("SELECT * FROM todos WHERE id = ?", (tid,))
+    t = app.db.one("SELECT * FROM todos WHERE id = ?", (tid,))
+    if "done" in f:
+        # 12-09 규칙 4: 자료에서 만든 마지막 할 일을 체크하면 자료도 끝냄 (알림의 [되돌리기] 하나로 둘 다 돌아옴)
+        t["item_done"] = itemdone.todo_changed(app.db, before, f["done"])
+    return t
 
 
 @api("DELETE", r"/api/todos/(\d+)")
@@ -121,7 +125,7 @@ def todo_delete(app, q, body, tid):
     app.db.execute("DELETE FROM todos WHERE id = ?", (tid,))
     if t["hide_key"]:
         ai.set_hidden(app.db, t["hide_key"], False)
-    return {"ok": True, "undo": _stash("todo", t, notes)}
+    return {"ok": True, "undo": undo.stash(app.db, "todo", {"todo": t, "notes": notes})}
 
 
 # ---- 할 일 메모 (로컬에만, 시각·고침·지우기) ----
@@ -146,42 +150,66 @@ def todo_note_delete(app, q, body, nid):
     n = app.db.one("SELECT * FROM todo_notes WHERE id = ?", (nid,))
     need(n, "없는 메모입니다", 404)
     app.db.execute("DELETE FROM todo_notes WHERE id = ?", (nid,))
-    return {"ok": True, "undo": _stash("note", None, [n])}
+    return {"ok": True, "undo": undo.stash(app.db, "note", {"notes": [n]})}
 
 
-# ---- 지운 할 일·메모 되돌리기 (12-08 갤럭시·아이폰식 사용성 점검 ②, 선생님 '묶음 1 작게 바로') ----
-# 폰처럼 '지울까요?' 를 묻지 않고 바로 지운 뒤 알림의 [되돌리기] 로 살림. 지운 줄은 이 앱 메모리에만 잠깐(최근 30개) 두고
-# 앱을 끄면 사라짐(DB 에 휴지통 표를 따로 만들지 않음). 화면은 받은 표(undo)만 돌려주므로 아무 칸이나 써 넣을 수 없음.
-_UNDO = {}
-UNDO_KEEP = 30
-
-
-def _stash(kind, todo, notes):
-    token = secrets.token_urlsafe(12)
-    _UNDO[token] = (kind, todo, notes)
-    while len(_UNDO) > UNDO_KEEP:
-        _UNDO.pop(next(iter(_UNDO)))
-    return token
-
-
+# ---- 되돌리기 (12-08 사용성 점검 ② → 12-09 흐름 검토 규칙 5) ----
+# 폰처럼 '지울까요?' 를 묻지 않고 바로 한 뒤 알림의 [되돌리기] 로 살림. 기록은 DB 에 30일(desk/undo.py, 앱을 껐다 켜도 남음).
+# 화면은 받은 표(undo)만 돌려주므로 아무 칸이나 써 넣을 수 없음.
 def _insert(db, table, row):
     cols = list(row)
     db.execute(f"INSERT INTO {table}({', '.join(cols)}) VALUES({', '.join('?' * len(cols))})", [row[c] for c in cols])
 
 
+def _restore_todo(db, kind, data):
+    todo, notes = data.get("todo"), data.get("notes") or []
+    if kind == "todo" and todo and not db.one("SELECT id FROM todos WHERE id = ?", (todo["id"],)):
+        _insert(db, "todos", todo)
+        if todo["hide_key"]:
+            ai.set_hidden(db, todo["hide_key"], True)
+    for n in notes:
+        if (db.one("SELECT id FROM todos WHERE id = ?", (n["todo_id"],))
+                and not db.one("SELECT id FROM todo_notes WHERE id = ?", (n["id"],))):
+            _insert(db, "todo_notes", n)
+
+
+@api("POST", "/api/undo")
+def undo_any(app, q, body):
+    """알림의 [되돌리기]: 지운 할 일·메모는 같은 번호로 되살리고, 끝냄·숨기기는 자료·할 일·마감을 예전 상태로."""
+    got = undo.take(app.db, body.get("undo"))
+    need(got, "되돌릴 수 있는 기간(30일)이 지났거나 이미 되돌렸습니다", 404)
+    kind, data = got
+    with app.db.lock:
+        if kind == "item":
+            itemdone.restore(app.db, data)
+        else:
+            _restore_todo(app.db, kind, data)
+    return {"ok": True, "kind": kind}
+
+
 @api("POST", "/api/todos/undo")
 def todo_undo(app, q, body):
-    """방금 지운 할 일(메모까지)·메모를 같은 번호로 되살림. AI 요약에서 옮겨 온 할 일이면 요약 줄을 다시 숨김."""
-    token = body.get("undo")
-    need(isinstance(token, str) and token in _UNDO, "되돌릴 수 있는 시간이 지났습니다", 404)
-    kind, todo, notes = _UNDO.pop(token)
-    with app.db.lock:
-        if kind == "todo" and not app.db.one("SELECT id FROM todos WHERE id = ?", (todo["id"],)):
-            _insert(app.db, "todos", todo)
-            if todo["hide_key"]:
-                ai.set_hidden(app.db, todo["hide_key"], True)
-        for n in notes:
-            if (app.db.one("SELECT id FROM todos WHERE id = ?", (n["todo_id"],))
-                    and not app.db.one("SELECT id FROM todo_notes WHERE id = ?", (n["id"],))):
-                _insert(app.db, "todo_notes", n)
-    return {"ok": True}
+    """예전 화면이 부르는 이름 (지운 할 일·메모 되살리기) — /api/undo 와 같음."""
+    return undo_any(app, q, body)
+
+
+# ---- 받은 자료 끝냄·숨기기 (12-09 흐름 검토 규칙 4) ----
+@api("POST", r"/api/items/(\d+)/finish")
+def item_finish(app, q, body, item_id):
+    """[✓ 끝냄]: 이어진 할 일·마감도 같이 끝냄. only_if_free 면 남은 할 일이 없을 때만 (답장 보낸 뒤)."""
+    item_id = int(item_id)
+    if body.get("only_if_free"):
+        r = itemdone.finish_if_free(app.db, item_id)
+    else:
+        r = itemdone.finish(app.db, item_id)
+        r = r and {"done": True, **r}
+    need(r, "없는 항목입니다", 404)
+    return r
+
+
+@api("POST", r"/api/items/(\d+)/hide")
+def item_hide(app, q, body, item_id):
+    """⋯ [숨기기] (예전 '보관'): 되돌리기 표를 돌려줌. 숨긴 것은 찾기(Ctrl+K) '숨긴 것' 칩에서 보임."""
+    r = itemdone.hide(app.db, int(item_id))
+    need(r, "없는 항목입니다", 404)
+    return r
