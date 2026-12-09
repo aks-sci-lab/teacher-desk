@@ -103,16 +103,20 @@ function showFly(btn) {
 // 💬 메신저 위 한 줄. 누르면 지금 화면은 그대로 두고 업무 폴더 창(떠 있는 창)만 뜸.
 const folderBtn = el('button.act#lm-folder', {
     type: 'button', title: '업무 폴더 창 열기 (지금 화면은 그대로)', 'aria-label': '업무 폴더',
-    onclick: async () => (await import('./views/files.js')).openFolderWin(),
+    // 12-09 흐름 검토: 숫자(정리 기다리는 파일)가 떠 있으면 업무 폴더 창과 🧹 정리 팝업을 함께 (숫자를 누른 뜻 그대로)
+    onclick: async () => {
+        if (!tidyBadge.hidden) return (await import('./views/tidypop.js')).openTidyPop();   // 폴더 창도 옆에 같이 뜸
+        return (await import('./views/files.js')).openFolderWin();
+    },
 }, el('span.ico', icon('files')), el('span.lbl', '업무 폴더'), el('span.badge.lm-tidy', { hidden: true }));
 document.getElementById('lm-msg')?.prepend(folderBtn);
-// F3: 정리 기다리는 파일 N (새로 온 것만) 을 스마트폰 앱 숫자처럼. 누르면 업무 폴더 창 → 창 위 [🧹 정리 N]
+// F3: 정리 기다리는 파일 N (새로 온 것만) 을 스마트폰 앱 숫자처럼. 숫자가 있을 때 누르면 업무 폴더 창 + 옆에 🧹 정리 팝업
 const tidyBadge = folderBtn.querySelector('.badge');
 setTimeout(async () => {   // 첫 화면이 다 그려진 뒤
     const m = await import('./views/tidypop.js');
     m.onTidyCount(n => {
         tidyBadge.hidden = !n; tidyBadge.textContent = n > 99 ? '99+' : String(n);
-        folderBtn.title = n ? `업무 폴더 창 열기 · 🧹 정리 기다리는 파일 ${n}개` : '업무 폴더 창 열기 (지금 화면은 그대로)';
+        folderBtn.title = n ? `업무 폴더 창과 🧹 정리 열기 · 정리 기다리는 파일 ${n}개` : '업무 폴더 창 열기 (지금 화면은 그대로)';
     }, folderBtn);
     m.refreshCount();
 }, 3000);
