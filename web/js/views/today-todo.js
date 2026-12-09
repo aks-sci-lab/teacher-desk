@@ -1,5 +1,6 @@
 // 📋 브리핑의 '할 일' 칸: 직접 쓰기 + 내 목록(끌어서 순서) · 7일 안 마감 · AI 가 찾은 할 일(같은 자료는 한 묶음), 그리고 다른 칸에서 끌어 오기
 // (0.6.132 날짜는 줄 오른쪽 작은 표시로 — 날짜 없는 줄에 빈 칸이 생기지 않게. AI·새 표시는 줄마다 대신 작은 제목·점으로)
+import { askText } from '../appdialog.js';
 import { api } from '../api.js';
 import { el, guarded, toast, dayLabel, todayIso, whenLabel } from '../ui.js';
 import { findTab } from '../shell.js';
@@ -124,8 +125,8 @@ function notesBox(t) {   // 할 일 메모: 쓴 시각 · 고치기 · 지우기
         box.append(el('div.todo-note',
             el('span.note-at', whenLabel(n.created_at) + (n.updated_at ? ' (고침)' : '')), el('span.note-txt', n.text),
             el('button.ai-x', { title: '메모 고치기', onclick: guarded(async () => {
-                const v = window.prompt('메모 고치기', n.text);
-                if (v == null || !v.trim() || v.trim() === n.text) return;
+                const v = await askText({ title: '메모 고치기', value: n.text, multiline: true, ok: '고치기' });
+                if (!v || v === n.text) return;
                 await api.patch(`/api/todo-notes/${n.id}`, { text: v.trim() });
                 rerender();
             }) }, '✎'),

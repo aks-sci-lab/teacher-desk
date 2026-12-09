@@ -138,7 +138,7 @@ function openAttendance() {
             const body = el('div.att-body');
             pane.append(headRow(), chipRow(), body);
             if (mode === 'sum') renderMonthlyReport(body);
-            else renderRegister(body);
+            else renderRegister(body, { onMonth: key => goMonth(key) });
         },
     });
 }

@@ -1,7 +1,7 @@
 // 출결 '날짜별' 보기: 출석부 표 + 칸을 누르면 오른쪽에 밀려나오는 상세 칸 + 오른쪽 클릭 메뉴 (0.6.164)
 // 예전(0.5.95~)에는 칸을 누르면 가운데 팝업이었음 → 표를 가리지 않게 옆 칸으로, 다른 칸을 누르면 내용만 바뀜
 import { api } from '../api.js';
-import { el, clear, guarded, toast, todayIso, dayLabel, askConfirm } from '../ui.js';
+import { el, clear, guarded, toast, todayIso, dayLabel, askConfirm, addDays, isoDate, monthKey } from '../ui.js';
 import { emit } from '../shell.js';
 import { store } from '../store.js';
 import { openForm, openPass, openRoster, passesMonth } from './passes.js';
@@ -14,6 +14,14 @@ const TYPE_CHAR = { '질병': '질', '출석인정': '인', '기타': '기', '�
 const TYPE_NAME = { '질병': '질병', '출석인정': '인정', '기타': '기타', '미인정': '미인정', '미정': '미정' };
 const WEEK = '일월화수목금토';
 let registerRequest = 0;
+// 12-09 선생님 "1주일 단위로 표시하게 하고 펼치면 월단위로 표시, 조퇴나 외출 결석 통계를 표시"
+// scope: 'week'(기본, 그 주 수업일만 넓게) · 'month'(한 달 다). 고른 것은 이 PC 에 기억. weekOf = 보고 있는 주의 아무 날
+const SCOPE_KEY = 'desk.att.scope';
+let scope = (() => { try { return localStorage.getItem(SCOPE_KEY) === 'month' ? 'month' : 'week'; } catch { return 'week'; } })();
+let weekOf = null;
+let expanding = false;   // 방금 '한 달로 펼치기' 를 눌렀으면 새로 나온 날짜 칸이 차례로 나타남
+let folding = false;     // 방금 접었으면 표가 살짝 나타남
+const mondayOf = iso => { const d = new Date(`${iso}T00:00:00`); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return isoDate(d); };
 let detail = null;      // 열린 옆 칸: { key, day } — 표를 다시 그려도 같은 칸을 새 내용으로 다시 엶
 let lastData = null;
 
@@ -68,6 +76,22 @@ function monthCounts(row) {
         }
     }
     return n;
+}
+
+// 오른쪽 이달 통계 칸: 결석·지각·조퇴·외출 (날 수, monthCounts 와 같은 셈). 0 은 흐린 점
+const STAT_KINDS = [['absent', '결석'], ['late', '지각'], ['early', '조퇴'], ['out', '외출']];
+function statCells(row) {
+    const n = monthCounts(row);
+    return STAT_KINDS.map(([k, name]) => el('td', { className: `reg-stat k-${k}${n[k] ? ' on' : ''}`, title: `이달 ${name} ${n[k]}일` }, n[k] ? String(n[k]) : '·'));
+}
+
+// 보이는 날: 주 보기면 weekOf 가 든 주(월~일)의 수업일. 그 달에 그 주가 없으면 오늘 주 → 첫 주
+function visibleDays(all) {
+    if (scope === 'month' || !all.length) return all;
+    const pick = [weekOf, todayIso(), all[0]].find(d => d && all.some(x => mondayOf(x) === mondayOf(d)));
+    const mon = mondayOf(pick || all[0]);
+    weekOf = mon;
+    return all.filter(d => mondayOf(d) === mon);
 }
 
 function drawDetail(box, student, day, entries, row) {
@@ -232,7 +256,8 @@ function arrowMove(e) {
 }
 
 // ---------------------------------------------------------------- 표
-export function renderRegister(pane) {
+// onMonth(key): 주를 넘기다 다른 달로 가면 attendance.js 가 그 달을 불러옴
+export function renderRegister(pane, { onMonth } = {}) {
     const box = el('div.att-table-box', el('p.muted', '출석부를 불러오는 중…'));
     // 표 바로 위에 표기 설명을 실제 칸과 같은 모양으로 (0.6.20)
     const chip = (kind, ch, label) => el('span.reg-key', el('span', { className: `reg-mark k-${kind}` }, ch), label);
@@ -258,49 +283,90 @@ export function renderRegister(pane) {
             el('p', '아직 학생 명단이 없어요. 명단을 넣으면 출석부가 만들어져요.'),
             el('button.btn.primary', { type: 'button', onclick: openRoster }, '👥 학생 명단 넣기')));
         if (!data.days.length) return clear(box, el('p.empty', '이 달에는 수업일이 없습니다.'));
-        const today = todayIso();
-        const offDay = data.off_day || [];
-        clear(box, offDay.length > 0 && el('p.small', { style: 'margin: 0 0 8px; color: var(--danger)' },
-            `수업일이 아닌 날(주말·휴업일)에 쓴 증 ${offDay.length}건은 표에 칸이 없어 따로 적습니다 (합계에는 들어갑니다). 날짜를 잘못 썼다면 위 '증' 칩에서 열어 고치세요: `,
-            offDay.map(p => `${dayLabel(p.date, false)} ${p.student_number ?? ''}번 ${KIND_NAME[p.kind]}증${p.time ? ' ' + p.time : ''}`).join(', ')),
-        el('div.att-wrap.reg-wrap', el('table.tbl.reg-table', { onkeydown: arrowMove },
-            el('thead', el('tr',
-                el('th.col-no', '번호'), el('th.col-name', '이름'),
-                data.days.map(day => {
-                    const d = new Date(`${day}T00:00:00`);
-                    return el('th', { className: `reg-day${day === today ? ' today' : ''}`, title: day },
-                        String(d.getDate()), el('small', WEEK[d.getDay()]));
-                }))),
-            el('tbody', data.students.map(s => {
-                const row = data.cells[keyOf(s)] || {};
-                return el('tr', { className: s.student_number != null ? `reg-row-${s.student_number}` : '' },
-                    el('td.col-no', s.student_number ?? '—'), el('td.col-name', s.student_name),
-                    data.days.map(day => {
-                        const entries = row[day] || [];
-                        // 칸 바탕도 종류 색으로 옅게 (결석 > 조퇴 > 외출 순, 0.6.31)
-                        const main = ['absent', 'early', 'out'].find(k => entries.some(e => e.kind === k
-                            && !(e.src === 'mark' && e.kind === 'early' && !e.no_pass)));
-                        return el('td', {
-                            className: `reg-cell${day === today ? ' today' : ''}${main ? ' has-' + main : ''}`,
-                            dataset: { key: keyOf(s), day },
-                        }, el('button', {
-                            type: 'button', title: `${s.student_name} ${day}${entries.length ? ' · ' + entries.map(entryText).join(' / ') : ''}`,
-                            onclick: () => openDetail(s, day),
-                            oncontextmenu: e => {
-                                e.preventDefault();
-                                const r = e.currentTarget.getBoundingClientRect();
-                                // 키보드 메뉴 키는 좌표가 0 → 칸 아래에
-                                openMenu(e.clientX || r.left, e.clientY || r.bottom, s, day, entries);
-                            },
-                        }, cellNode(entries)));
-                    }));
-            })))));
-        // 다시 그렸으면(저장 뒤 등) 열려 있던 칸을 새 내용으로
-        if (detail) {
-            const s = data.students.find(x => keyOf(x) === detail.key);
-            if (s && data.days.includes(detail.day)) openDetail(s, detail.day);
-            else closeDetail();
-        }
+        const draw = () => {
+            const today = todayIso();
+            const offDay = data.off_day || [];
+            const days = visibleDays(data.days);
+            const week = scope === 'week';
+            const fresh = expanding ? new Set(data.days.filter(d => mondayOf(d) !== weekOf)) : new Set();
+            const order = new Map(data.days.map((d, i) => [d, i]));
+            const fold = folding;
+            expanding = false;
+            folding = false;
+            // 주 넘기기: 달 끝을 넘으면 다음·전 달을 불러옴
+            const goWeek = (mon, n) => {
+                weekOf = mon;
+                const target = n > 0 ? monthKey(addDays(mon, 6)) : monthKey(mon);
+                if (data.days.some(d => mondayOf(d) === mon) || target === monthKey(data.days[0]) || !onMonth) draw();
+                else onMonth(target);
+            };
+            const stepWeek = n => goWeek(addDays(weekOf, 7 * n), n);
+            const setScope = next => {
+                scope = next;
+                try { localStorage.setItem(SCOPE_KEY, scope); } catch { /* 기억만 못 함 */ }
+                // 보기 바꿈 움직임(UI-RULES 움직임과 손맛): 펼치면 새 날짜 칸이 왼쪽부터 차례로, 접으면 표가 살짝 나타남. 동작 줄이기 PC 는 CSS 가 끔
+                expanding = next === 'month';
+                folding = next === 'week';
+                draw();
+            };
+            const first = days[0], last = days[days.length - 1];
+            const md = iso => `${Number(iso.slice(5, 7))}/${Number(iso.slice(8))}`;
+            const bar = el('div.reg-scope',
+                week && el('span.reg-week-nav',
+                    el('button.btn.small', { type: 'button', title: '지난주', onclick: () => stepWeek(-1) }, '◀'),
+                    el('b', `${md(first)} ~ ${md(last)}`),
+                    el('button.btn.small', { type: 'button', title: '다음 주', onclick: () => stepWeek(1) }, '▶'),
+                    mondayOf(today) !== weekOf && el('button.btn.small', { type: 'button', onclick: () => goWeek(mondayOf(today), today < data.days[0] ? -1 : 1) }, '이번 주')),
+                el('span.spacer'),
+                el('button.btn.small.reg-expand', { type: 'button', 'aria-expanded': String(!week), title: week ? '이 달 날짜를 모두 보기' : '고른 주만 넓게 보기',
+                    onclick: () => setScope(week ? 'month' : 'week') }, week ? '한 달로 펼치기 ▾' : '이번 주로 접기 ▴'));
+            clear(box, offDay.length > 0 && el('p.small', { style: 'margin: 0 0 8px; color: var(--danger)' },
+                `수업일이 아닌 날(주말·휴업일)에 쓴 증 ${offDay.length}건은 표에 칸이 없어 따로 적습니다 (합계에는 들어갑니다). 날짜를 잘못 썼다면 위 '증' 칩에서 열어 고치세요: `,
+                offDay.map(p => `${dayLabel(p.date, false)} ${p.student_number ?? ''}번 ${KIND_NAME[p.kind]}증${p.time ? ' ' + p.time : ''}`).join(', ')),
+            bar,
+            el('div.att-wrap.reg-wrap', el('table', { className: `tbl reg-table ${week ? 'week' : 'month'}${fold ? ' reg-fold' : ''}`, onkeydown: arrowMove },
+                el('thead', el('tr',
+                    el('th.col-no', '번호'), el('th.col-name', '이름'),
+                    days.map(day => {
+                        const d = new Date(`${day}T00:00:00`);
+                        return el('th', { className: `reg-day${day === today ? ' today' : ''}${fresh.has(day) ? ' reg-new' : ''}`, title: day, style: fresh.has(day) ? `--i: ${order.get(day)}` : null },
+                            week ? `${d.getMonth() + 1}/${d.getDate()}` : String(d.getDate()), el('small', WEEK[d.getDay()]));
+                    }),
+                    STAT_KINDS.map(([k, name], i) => el('th', { className: `reg-stat-h k-${k}${i === 0 ? ' first' : ''}`, title: `이달 ${name} 날 수` }, name, el('small', '이달'))))),
+                el('tbody', data.students.map(s => {
+                    const row = data.cells[keyOf(s)] || {};
+                    return el('tr', { className: s.student_number != null ? `reg-row-${s.student_number}` : '' },
+                        el('td.col-no', s.student_number ?? '—'), el('td.col-name', s.student_name),
+                        days.map(day => {
+                            const entries = row[day] || [];
+                            // 칸 바탕도 종류 색으로 옅게 (결석 > 조퇴 > 외출 순, 0.6.31)
+                            const main = ['absent', 'early', 'out'].find(k => entries.some(e => e.kind === k
+                                && !(e.src === 'mark' && e.kind === 'early' && !e.no_pass)));
+                            return el('td', {
+                                className: `reg-cell${day === today ? ' today' : ''}${main ? ' has-' + main : ''}${fresh.has(day) ? ' reg-new' : ''}`,
+                                style: fresh.has(day) ? `--i: ${order.get(day)}` : null,
+                                dataset: { key: keyOf(s), day },
+                            }, el('button', {
+                                type: 'button', title: `${s.student_name} ${day}${entries.length ? ' · ' + entries.map(entryText).join(' / ') : ''}`,
+                                onclick: () => openDetail(s, day),
+                                oncontextmenu: e => {
+                                    e.preventDefault();
+                                    const r = e.currentTarget.getBoundingClientRect();
+                                    // 키보드 메뉴 키는 좌표가 0 → 칸 아래에
+                                    openMenu(e.clientX || r.left, e.clientY || r.bottom, s, day, entries);
+                                },
+                            }, cellNode(entries)));
+                        }),
+                        statCells(row));
+                })))));
+            // 다시 그렸으면(저장 뒤 등) 열려 있던 칸을 새 내용으로
+            if (detail) {
+                const s = data.students.find(x => keyOf(x) === detail.key);
+                if (s && days.includes(detail.day)) openDetail(s, detail.day);
+                else closeDetail();
+            }
+        };
+        draw();
     })();
 }
 
