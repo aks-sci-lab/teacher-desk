@@ -120,7 +120,7 @@ var SEM={c:{},q:{},max(k){const v=k=='gemini-cli'?$('#cxCG')?.value:k=='claude-c
 /* v44.1: CLI가 '로그인 안 됨'(Not logged in · Please run /login)이면 다시 시도하지 않고, 칩을 '로그인 필요'로 바꾸고 로그인 창을 열지 물음 */
 const NOLOGIN=/\[로그인 필요:|not logged in|please run \/login|login required|invalid api key|oauth token has expired|authentication_error|not authenticated/i;
 function cliNoLogin(err,M){if(!NOLOGIN.test(err||''))return'';const k=(/\[로그인 필요:(\w+)\]/.exec(err)||[])[1]||String(M||'').split('-cli')[0];if(!CX.LAB[k])return'';ANEED[k]=1;delete AOK[k+'-cli'];if(CX.info)CX.show();return k}
-let LOGQ=0;function loginOffer(k){if(Date.now()-LOGQ<60000)return;LOGQ=Date.now();setTimeout(()=>{if(confirm(`${CX.LAB[k]}에 로그인되어 있지 않습니다(이 컴퓨터의 ${CX.LAB[k]}가 'Not logged in'이라고 답함).\n\n지금 로그인 창을 열까요? 창에서 로그인을 마치고 그 창을 닫으면 자동으로 다시 확인합니다.`))CX.cliConn(k,true)},50)}
+let LOGQ=0;function loginOffer(k){if(Date.now()-LOGQ<60000)return;LOGQ=Date.now();msg(`${CX.LAB[k]||'AI'}에 로그인되어 있지 않습니다 — 업무 데스크 ⚙ 설정 → AI 에서 다시 연결해 주세요.`);setTimeout(()=>{if(confirm(`${CX.LAB[k]||'AI'}에 로그인되어 있지 않습니다.\n\n업무 데스크 ⚙ 설정 → AI 를 열까요?`))deskAiOpen()},50)}/* M2: CLI 로그인은 업무 데스크가 맡음 */
 async function llm0(content,role,raw,o={}){const n=role=='think'&&sep2()?2:1,M=o.model||(role=='think'?($('#model2').value||(n==1?$('#model').value:'')):$('#model').value);
  if(!M)throw new Error(n==2?'채점 모델을 고르세요(⚙ 설정 → AI 연결 → ✅ 채점).':'글자 읽기 모델을 고르세요(⚙ 설정 → AI 연결 → 📝 글자 읽기).');
  /* 출력 한도를 넉넉히 지정. 정상 응답(200)인데 비었거나 잘렸거나 JSON이 깨졌으면 한 번 더 시도 */
@@ -133,7 +133,7 @@ async function llm0(content,role,raw,o={}){const n=role=='think'&&sep2()?2:1,M=o
   else try{r=await post(base(n)+'/chat/completions',{method:'POST',headers:hdr(n),body:JSON.stringify(B)});http=r.status;
    d=await r.json().catch(()=>null);const eo=(Array.isArray(d)?d[0]:d)?.error;/* Gemini는 오류를 [{error:…}] 배열로 보내기도 함 */
    if(!r.ok||eo){const em=typeof eo=='string'?eo:eo?.message||'';err=FATAL[http]?FATAL[http]+(em?' (서버: '+em.slice(0,120)+')':''):`HTTP ${http}${em?': '+em:''}`;if(http==401&&deskCx(n))err='프로그램(EvalAI)이 다시 켜져 연결 암호가 바뀌었습니다. 화면을 새로 고친 뒤(F5) 다시 하세요 — 자료는 그대로입니다.'}}catch(e){err=e.message||String(e)}
-  {const lk=deskCx(n)&&cliNoLogin(err,M);if(lk){logCall({n,M,content,d,ms:Date.now()-t0,tries:r?._tries||0,status:http,err,fr:'',role});const e=new Error(`${CX.LAB[lk]}에 로그인되어 있지 않습니다. ⚙ 설정 · AI 연결에서 '${CX.LAB[lk]}' 칩을 눌러 로그인하세요.`);e.fatal=true;loginOffer(lk);throw e}}
+  {const lk=deskCx(n)&&cliNoLogin(err,M);if(lk){logCall({n,M,content,d,ms:Date.now()-t0,tries:r?._tries||0,status:http,err,fr:'',role});const e=new Error(`${CX.LAB[lk]}에 로그인되어 있지 않습니다. 업무 데스크 ⚙ 설정 → AI 에서 다시 연결하세요.`);e.fatal=true;loginOffer(lk);throw e}}
   if(Array.isArray(d))d=null;
   const ch=d?.choices?.[0],m=ch?.message||{},fr=String(ch?.finish_reason||'');let t=m.content;if(Array.isArray(t))t=t.map(x=>x?.text||'').join('');t=String(t??'');
   if(!t.trim()&&m.reasoning_content)t=String(m.reasoning_content);/* 일부 로컬 추론 모델은 답을 reasoning_content에만 넣음 */

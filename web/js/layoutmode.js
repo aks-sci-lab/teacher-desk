@@ -1,4 +1,5 @@
 // 🧩 화면 배치 모드 (0.6.136 shell.js 가 600줄을 넘어 따로 뺌, 동작은 그대로)
+import { askText } from './appdialog.js';
 import { el, clear, toast } from './ui.js';
 import { getLayout, setLayout, applyLayout, DEFAULT_LAYOUT, viewOrderInfo } from './shell.js';
 
@@ -82,7 +83,7 @@ export function toggleLayoutMode() {
                         await navigator.clipboard.writeText(text);
                         toast('배치 설명을 복사했습니다. Claude Code 에게 붙여넣고 바라는 점을 적어 주세요.');
                     } catch (e) {
-                        prompt('아래 글을 복사하세요', text);
+                        askText({ title: '배치 설명 복사', value: text, copyOnly: true });
                     }
                 } }, '배치 설명 복사'),
                 el('button.btn', { onclick: () => { applyLayout(DEFAULT_LAYOUT); render(); } }, '처음대로'),

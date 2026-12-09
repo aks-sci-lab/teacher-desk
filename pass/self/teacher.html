@@ -1,0 +1,18 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<!-- 학기 자기 평가서 선생님 페이지(로그인한 선생님만 자료를 읽음 — 규칙 desk/evalcloud.rules). QR 만 jsdelivr. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://cdn.jsdelivr.net; connect-src 'self' https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firestore.googleapis.com; style-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'">
+<title>자기 평가서 모아 보기</title>
+<link rel="stylesheet" href="./self.css">
+</head>
+<body class="tch">
+<div id="app" class="wrap wide"></div>
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+<script type="module" src="./js/teacher.js"></script>
+</body>
+</html>

@@ -13,6 +13,7 @@
   const APP_CHC_SUG_ID = 'edu/sw/his/edc/oh/his_edcoh00_m07';
   const APP_CLASSROOM_ID = 'edu/sw/his/edc/oh/his_edcoh00_m03';
   const APP_STU_FRMTN_ID = 'edu/sw/his/edc/oh/his_edcoh00_m05';
+  const APP_SETEUK_ID = 'edu/sw/his/scr/mc/his_scrmc50_m00'; // 세특 넣기는 page-seteuk.js
 
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -181,6 +182,7 @@
       hasChcSugApp: Boolean(chcSugApp),
       hasClassroomApp: Boolean(classroomApp),
       hasStuFrmtnApp: Boolean(stuFrmtnApp),
+      hasSeteukApp: Boolean(findApp(APP_SETEUK_ID)),
       options
     };
   }
@@ -1244,9 +1246,11 @@
   }
 
   window.addEventListener('message', async (event) => {
-    if (event.source !== window) return;
+    if (event.source !== window || event.origin !== window.location.origin) return;
     const data = event.data;
     if (!data || data.source !== SOURCE_CONTENT || !data.requestId) return;
+    if (String(data.action || '').startsWith('SETEUK_')) return; // page-seteuk.js 가 답함
+    if (['INSPECT_GENERIC', 'SCREEN_SIGNATURE', 'REQ_COUNT'].includes(data.action)) return; // page-inspect-generic.js 가 답함
 
     let result;
     try {
@@ -1294,7 +1298,7 @@
         requestId: data.requestId,
         payload: result
       },
-      '*'
+      window.location.origin
     );
   });
 })();

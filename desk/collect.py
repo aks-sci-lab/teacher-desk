@@ -15,7 +15,7 @@ import time
 from datetime import datetime, timedelta
 from pathlib import Path
 
-from . import coolmsg, extract
+from . import coolmsg, extract, memohtml
 from .config import tidy_on
 from .db import now_str
 from .docs import SUPPORTED, DocError, fix_surrogates, read_document
@@ -648,6 +648,7 @@ def scan_cool_memo(db, name, stats, path=""):
         key = f"cool_last_rowid:{path}"
         last = repair_comp_items(db, path, db.get_meta(key))
         fill_missing_images(db, path)
+        memohtml.fill_missing(db, path, lambda p, ids: {r: m.get("raw") for r, m in coolmsg.memos_for_rowids(p, ids).items()})
         try:
             reclean_cool_items(db, path)
         except coolmsg.CoolError:
@@ -664,6 +665,8 @@ def scan_cool_memo(db, name, stats, path=""):
         sent = m.get("mine")
         res = add_text_item(db, "cool_sent" if sent else "cool", text, title=cool_title(m["title"], m["body"]), received_at=received,
                             file_path=f"{path}#{m['rowid']}", images=m.get("images") or [])
+        if res:   # 12-09 원문처럼 보이게: 표·굵게·밑줄·색·링크를 걸러 둔 원문 (desk/memohtml.py)
+            memohtml.save(db, res["id"], m.get("raw"))
         if res and not sent:   # 내가 보낸 쪽지는 새 자료 수·알림에 세지 않음
             archive_resent(db, res["id"], text, received)
             stats["items"] += 1

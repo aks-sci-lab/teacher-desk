@@ -106,11 +106,39 @@ P_TT_DAY = re.compile(r"시간표|오늘|내일|모레|[월화수목금]요일|(
 P_TT_FREE_STRIP = re.compile(r"다음\s*주|차주|이번\s*주|금주|같이|비는|빈|시간|공강|알려\s*줘|보여\s*줘|좀|[,，]")
 
 
+P_PROGRESS_CMD = re.compile(r"^/progress(?:@\S+)?(?:\s+(.*))?$")
+P_PROGRESS_STRIP = re.compile(r"수업|진도표?|알려\s*줘|보여\s*줘|어디까지|나갔어|했어|좀|은|는|[?？!.]")
+P_CLASS_ONLY = re.compile(r"^(\d{1,2})\s*반$")
+
+
+def progress_intent(text):
+    """반별 수업 진도(수업 진도표 R4): '진도'·'2-3 진도'·'3반 진도 어디까지'·'/progress 2-3' → ('progress', {cls}).
+    cls 는 '2-3'·'3'(반만)·''(모든 반). 진도·반 말고 다른 말이 있으면 None."""
+    t = (text or "").strip()
+    m = P_PROGRESS_CMD.match(t)
+    if m:
+        rest = (m.group(1) or "").strip()
+    elif "진도" in t and len(t) <= 30:
+        rest = P_PROGRESS_STRIP.sub(" ", t).strip()
+    else:
+        return None
+    if not rest:
+        return "progress", {"cls": ""}
+    m = P_CLASS_A.fullmatch(rest) or P_CLASS_B.fullmatch(rest)
+    if m:
+        return "progress", {"cls": f"{m.group(1)}-{m.group(2)}"}
+    m = P_CLASS_ONLY.match(rest)
+    return ("progress", {"cls": m.group(1)}) if m else None
+
+
 def timetable_intent(text):
     """시간표 말 → ('free', {names, next}) · ('class_now', {cls}) · ('class_day', {cls, text}) 또는 None.
     '빈 시간'으로 시작하거나, 학급 표기('2-3'·'2학년 3반')에 시간표·요일·오늘·내일·지금이 함께 있고 다른 말이 없을 때만.
     그 밖은 None 이라 지금처럼 검색·질문으로 간다."""
     t = (text or "").strip()
+    found = progress_intent(t)
+    if found:
+        return found
     if not t or len(t) > 40 or t.startswith("/"):
         return None
     m = P_FREE.match(t)

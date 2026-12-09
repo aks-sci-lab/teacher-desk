@@ -209,3 +209,74 @@ class CaptureApiTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ExtLinkTests(unittest.TestCase):
+    """확장 자동 연결(desk-link.json)과 화면 구조 자동 기록 (2026-12-09)."""
+
+    def setUp(self):
+        import tempfile
+        from pathlib import Path
+        from desk.config import Config
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self.tmp.name)
+        for d in ("browser-extension", "neis-work-auto"):
+            (self.root / d).mkdir()
+            (self.root / d / "manifest.json").write_text("{}", encoding="utf-8")
+        self.cfg = Config(self.root / "config.json")
+        self.app = type("A", (), {"config": self.cfg})()
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def test_sync_writes_key_and_removes_when_off(self):
+        from desk import extlink
+        extlink.sync(self.app)
+        key = self.cfg["capture_key"]
+        self.assertTrue(key)
+        for d in ("browser-extension", "neis-work-auto"):
+            link = json.loads((self.root / d / "desk-link.json").read_text(encoding="utf-8"))
+            self.assertEqual(link["key"], key)
+            self.assertTrue(link["base"].startswith("http://127.0.0.1:"))
+        self.cfg.set_value("capture_auto", False)
+        self.cfg.set_value("capture_key", "")
+        extlink.sync(self.app)
+        self.assertFalse((self.root / "neis-work-auto" / "desk-link.json").exists())
+        self.assertEqual(self.cfg["capture_key"], "", "끈 뒤에는 저절로 다시 만들지 않음")
+
+    def test_save_structure_safe_name_and_scrub(self):
+        from desk import extlink
+        r = extlink.save_structure(self.app, {"site": "edufine", "screen": "../../A00_품의목록", "title": "t",
+                                              "structure": {"x": "연락 010-1234-5678 a@b.kr"}})
+        self.assertNotIn("/", r["screen"])
+        f = self.cfg.data_dir / "structures" / "edufine" / f"{r['screen']}.json"
+        self.assertTrue(f.is_file())
+        text = f.read_text(encoding="utf-8")
+        self.assertNotIn("010-1234-5678", text)
+        self.assertNotIn("a@b.kr", text)
+        idx = json.loads((f.parent / "index.json").read_text(encoding="utf-8"))
+        self.assertIn(r["screen"], idx)
+        with self.assertRaises(ValueError):
+            extlink.save_structure(self.app, {"site": "neis", "screen": "a", "structure": "글"})
+
+
+class CaptureStructureApiTests(unittest.TestCase):
+    setUpClass = classmethod(test_server.ServerTests.setUpClass.__func__)
+    tearDownClass = classmethod(test_server.ServerTests.tearDownClass.__func__)
+    req = CaptureApiTests.req
+    raw = CaptureApiTests.raw
+    enable = CaptureApiTests.enable
+    setUp = CaptureApiTests.setUp
+
+    def test_structure_needs_key_and_saves(self):
+        status, _, _ = self.raw("POST", "/capture/structure", {"site": "neis", "screen": "s", "structure": {}}, {"Origin": EXT})
+        self.assertNotEqual(status, 200)
+        self.enable()
+        key = self.env.config["capture_key"]
+        status, body, hdrs = self.raw("POST", "/capture/structure", {"site": "neis", "screen": "his_scrmc50_m00", "structure": {"apps": []}},
+                                      {"Origin": EXT, "X-Desk-Capture-Key": key})
+        self.assertEqual(status, 200, body)
+        self.assertTrue((self.env.config.data_dir / "structures" / "neis" / "his_scrmc50_m00.json").is_file())
+        status, _, _ = self.raw("POST", "/capture/structure", {"site": "neis", "screen": "x", "structure": {}},
+                                {"Origin": "https://evil.example", "X-Desk-Capture-Key": key})
+        self.assertEqual(status, 403)

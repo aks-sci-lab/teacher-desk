@@ -3,12 +3,14 @@
 import { api } from '../api.js';
 import { icon } from '../icons.js';
 import { el, clear, guarded, toast, longDate, todayIso, askConfirm, whenLabel } from '../ui.js';
-import { registerView, openTab, refreshSide, findTab, on, emit, showView } from '../shell.js';
+import { registerView, openTab, refreshSide, findTab, on, showView, syncSide } from '../shell.js';
 import { store } from '../store.js';
 import { renderVotes, renderVoteSide } from './classvote.js';
 import { renderTasks, renderTaskSide, renderCounsel, renderCounselSide } from './classrecords.js';
+import { renderClassHome, resetClassHome } from './classhome.js';
 
 const SECTIONS = [
+    { id: 'home', label: '우리 반 오늘' },
     { id: 'seats', label: '좌석' },
     { id: 'roles', label: '역할' },
     { id: 'groups', label: '모둠' },
@@ -16,24 +18,15 @@ const SECTIONS = [
     { id: 'tasks', label: '제출물' },
     { id: 'counsel', label: '상담' },
 ];
-// 0.6.163 왼쪽 메뉴 아래 하위 메뉴는 3개로 묶음(선생님 2026-12-06 '정리하고 모두 왼쪽 아래로'):
-// 자리·모둠(좌석·역할·모둠) · 활동(투표·제출물) · 상담. 묶음 안 여럿은 왼쪽 목록 위 '보기 바꾸기'
-const GROUPS = [
-    { id: 'seat', label: '자리·모둠', secs: ['seats', 'roles', 'groups'] },
-    { id: 'act', label: '활동', secs: ['votes', 'tasks'] },
-    { id: 'counsel', label: '상담', secs: ['counsel'] },
-];
-const groupOf = sec => GROUPS.find(g => g.secs.includes(sec)) || GROUPS[0];
-const lastInGroup = {};
+// 2026-12-09 학급 하위 메뉴 없앰(선생님이 고른 '자리 배치도 크게' 안): 학급을 누르면 늘 '우리 반 오늘'(classhome.js),
+// 자리·역할·모둠·투표·제출물·상담은 그 화면 위 단추로 들어가고 '← 우리 반' 으로 돌아옴
 const ROLE_TABS = [
     { id: 'clean', label: '청소 구역' },
     { id: 'role', label: '1인 1역' },
     { id: 'duty', label: '주번·당번' },
 ];
-const KEY = 'desk.class.section';
-let section = (() => { try { return localStorage.getItem(KEY) || 'seats'; } catch { return 'seats'; } })();
+let section = 'home';
 let roleTab = 'clean';
-if (!SECTIONS.some(s => s.id === section)) section = 'seats';
 
 // ---------------------------------------------------------------- 공통 도우미
 let names = new Map();
@@ -103,8 +96,8 @@ function foldBox(key, openByDefault, ...children) {
 }
 
 const noRoster = () => el('div.card.cl-empty',
-    el('p', '학생 명단이 비어 있습니다. 학급 기능은 출결 메뉴의 학생 명단(번호·이름)을 그대로 씁니다.'),
-    el('button.btn.primary', { onclick: () => showView('attendance') }, '출결 메뉴로 가기'));
+    el('p', '학생 명단이 비어 있습니다. 학급 기능은 이달 출석부의 학생 명단(번호·이름)을 그대로 씁니다.'),
+    el('button.btn.primary', { onclick: () => showView('attendance', true) }, '이달 출석부 열기'));
 
 // ---------------------------------------------------------------- 좌석 배치도
 let seatState = null;     // 서버의 지금 배치
@@ -591,7 +584,9 @@ function renderGroups(pane) {
 // ---------------------------------------------------------------- 화면 틀
 function render(pane, tab) {
     const selected = SECTIONS.find(s => s.id === section);
-    tab.setTitle(`학급 · ${selected.label}`);
+    tab.setTitle(section === 'home' ? '학사' : `학사 · ${selected.label}`);
+    if (section === 'home') return renderClassHome(pane, sec => openClassroom(sec));
+    pane.append(el('div.cl-back', el('button.btn.small.soft', { type: 'button', onclick: () => openClassroom('home') }, '← 우리 반 오늘')));
     if (section === 'seats') renderSeats(pane);
     else if (section === 'roles') renderRoles(pane);
     else if (section === 'votes') renderVotes(pane);
@@ -603,26 +598,13 @@ function render(pane, tab) {
 export function openClassroom(sec, sub) {
     if (sec) section = sec;
     if (sub) roleTab = sub;
-    lastInGroup[groupOf(section).id] = section;
-    try { localStorage.setItem(KEY, section); } catch { /* 저장 못 해도 화면은 그대로 */ }
-    emit('subs');
-    openTab({ id: 'classroom', title: '학급', menu: true, wide: true, refresh: true, render });
-}
-
-function pickSection(id) {
-    if (id === section) return;
-    section = id;
-    picked = null;
     refreshSide();
-    openClassroom();
+    syncSide();
+    openTab({ id: 'classroom', title: '학사', menu: true, wide: true, refresh: true, render });
 }
 
 function renderSide(body) {
-    const inGroup = SECTIONS.filter(s => groupOf(section).secs.includes(s.id));
-    if (inGroup.length > 1) body.append(el('div.seg.attendance-sections.cl-sections', { role: 'group', 'aria-label': '보기 바꾸기' }, inGroup.map(s => el('button', {
-        className: s.id === section ? 'on' : '', type: 'button',
-        onclick: () => pickSection(s.id),
-    }, s.label))));
+    if (section === 'home') return;
     if (section === 'seats') renderSeatSide(body);
     else if (section === 'roles') body.append(el('ul.list', ROLE_TABS.map(t => el('li', {
         className: t.id === roleTab ? 'on' : '', onclick: () => openClassroom('roles', t.id),
@@ -636,12 +618,8 @@ function renderSide(body) {
 }
 
 registerView({
-    id: 'classroom', icon: '🏫', label: '학급', renderSide, open: () => openClassroom(),
-    subs: () => GROUPS.map(g => ({ id: g.id, label: g.label, on: g.secs.includes(section) })),
-    openSub: id => {
-        const g = GROUPS.find(x => x.id === id);
-        if (g) pickSection(lastInGroup[g.id] || g.secs[0]);
-    },
+    id: 'classroom', icon: '🏫', label: '학사', renderSide, open: () => openClassroom('home'),
+    noSide: () => section === 'home',   // 첫 화면은 자리 배치도를 넓게(목록 칸 없이)
 });
 
 // 좌석 화면에서 Ctrl+Z = 되돌리기 (글 입력 중에는 브라우저 기본 동작)
@@ -652,10 +630,16 @@ window.addEventListener('keydown', e => {
     guarded(() => saveSeats(undo.pop(), { noUndo: true }))();
 });
 
+// 증·결석계·출석부가 바뀌면 '우리 반 오늘' 의 출결 칩도 다시 그림
+for (const name of ['passes-changed', 'absences-changed']) {
+    on(name, () => { if (section === 'home' && findTab('classroom')) setTimeout(() => findTab('classroom')?.rerender(), 0); });
+}
+
 // 학생 명단을 바꾸면 다시 불러옴
 on('students', () => {
     seatState = null;
     groupState = null;
+    resetClassHome();
     for (const k of Object.keys(rotCache)) delete rotCache[k];
     findTab('classroom')?.rerender();
 });

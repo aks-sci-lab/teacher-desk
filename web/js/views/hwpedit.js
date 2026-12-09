@@ -24,6 +24,7 @@ import { toSessionEntry, entryKey, entryToSrc, entryAfterSave, loadSession, save
 import { bindDropZone } from '../filedrag.js';
 import { mountShelf } from './hwpstart.js';
 import { placeButton, syncPlace } from './hwpplace.js';
+import { viewKeyOk, viewHint, viewButton, drawViewButton } from '../hwp/viewmode.js';
 
 const COLORS = [['#000000', '검정'], ['#c0392b', '빨강'], ['#1f4e79', '파랑'], ['#00875a', '초록'], ['#7f7f7f', '회색']];
 // 사진 파일 → { bytes, ext, w, h, note }. 한글이 읽는 png·jpg·gif·bmp 는 그대로(줄이기를 켰고 큰 것만 jpg 로 줄임), 그 밖(webp 등)은 png 로 바꿈
@@ -210,6 +211,10 @@ export async function openHwpEditor(src) {
         unsaved: () => { const ed = editors.get(id); return !!(ed && (ed.dirty || ed.pendingApply)); },
         save: () => editors.get(id)?.save(),   // 0.6.146 쪽지 [↩ 답장에 붙이기]·보내기 전에 고친 내용 저장 (views/msgattach.js)
         place: () => editors.get(id)?.placeRef() || null,   // D-a 저장된 자리 {path}·{output} — 만든 문서도 쪽지에 붙게
+        // 12-09 미리보기([열기]로 띄운 창)면 머리에 [✎ 고치기] (hwp/viewmode.js). 처음부터 고치려고 연 문서는 단추 없음
+        viewBtn: src.view ? viewButton(() => editors.get(id)) : null,
+        headTool() { return this.viewBtn; },
+        onUnfloat: () => { if (editors.get(id)?.viewing) editors.get(id).setViewing(false); },
         // B3: 브라우저 확인 상자 대신 앱 확인 창. 묻는 동안은 닫지 않고, [저장 안 하고 닫기]면 다시 닫음
         beforeClose: () => {
             const ed = editors.get(id);
@@ -235,6 +240,7 @@ export async function openHwpEditor(src) {
         lastActiveEditorId = id;
         editors.get(id)?.ensureLoaded();
     }
+    if (!src.view && editors.get(id)?.viewing) editors.get(id).setViewing(false);   // 미리보기로 열어 둔 문서를 고치려고 다시 열면
     persistSession();
     return tab;
 }
@@ -343,6 +349,7 @@ class Editor {
         this.uid = `h${++uidSeq}`;
         this.scale = 1; this.cur = null; this.anchor = null; this.selPic = null; this.selPages = new Set();
         this.slots = []; this.history = []; this.future = []; this.rev = 0; this.revSeq = 0; this.savedRev = 0;
+        this.viewing = !!src.view;   // 미리보기 (hwp/viewmode.js)
         this.build();
         this.loadStarted = false;
         if (!src.lazy) this.ensureLoaded();
@@ -510,7 +517,6 @@ class Editor {
         this.menuTabs = PN.menuTabs(tabs);
         const panel = el('aside.hwp-panel',
             this.fileHead, quick, this.menuTabs.el,
-            el('details.hwp-slots', { open: true }, el('summary', '색인', el('span.muted', ' — 누르면 그 자리로')), this.findBox, this.list),
             el('details.hwp-keys', el('summary', '⌨ 한글 단축키'), ...KEYS.map(([g, rows]) => el('div', el('b', g),
                 el('dl', ...rows.flatMap(([k, d]) => [el('dt', el('kbd', k)), el('dd', d)]))))));
         this.wrap = el(`div.hwp-wrap.${barPlace()}`, panel, this.desk);
@@ -532,7 +538,8 @@ class Editor {
         }, { passive: true });
         this.pane.addEventListener('keydown', e => this.key(e));
         // 0.6.118 오른쪽 클릭 빠른 메뉴 · 사진 파일 끌어 놓기 (한글처럼)
-        this.desk.addEventListener('contextmenu', e => MN.contextMenu(this, e));
+        this.desk.addEventListener('contextmenu', e => { if (!this.viewing) MN.contextMenu(this, e); });
+        this.desk.addEventListener('dblclick', e => { if (this.viewing && e.target.closest('.hwp-page')) this.setViewing(false); });
         MN.bindPictureDrop(this);
         this.dropZone = bindDropZone(this.pane, {
             accept: '.hwp,.hwpx', acceptDesk: true,
@@ -544,6 +551,17 @@ class Editor {
         });
         this.setupIme();
         this.refreshTools();
+        this.setViewing(this.viewing);
+    }
+
+    // 미리보기 ↔ 고치기: 왼쪽 편집 칸·눈금자·커서는 CSS(.hwp-wrap.viewing)로 숨기고, 글 넣는 칸은 읽기만
+    setViewing(v) {
+        this.viewing = !!v;
+        this.wrap.classList.toggle('viewing', this.viewing);
+        this.ime.readOnly = this.viewing;
+        if (this.viewing) this.selectPic(null);
+        drawViewButton(this.tab.spec?.viewBtn, this.viewing);
+        if (!this.viewing && this.caret) this.ime.focus({ preventScroll: true });
     }
 
     place(v, quiet) {
@@ -864,6 +882,7 @@ class Editor {
         const ime = e.target === this.ime;
         const typing = !ime && e.target.closest('textarea, input, select');
         const go = (fn) => { e.preventDefault(); e.stopPropagation(); guarded(fn)(); };
+        if (this.viewing && !typing && !viewKeyOk(e)) return viewHint(e);   // 미리보기: 고르기·복사·찾기·쪽 넘기기만
         if (ime && (e.isComposing || e.keyCode === 229)) return;   // 한글 조합 중인 글쇠는 입력기에 맡김
         if (this.pendingText && !(e.key?.length === 1 && !ctrl && !alt)) this.flushText();   // 지우기·방향키·단축키 전에 모아 둔 글자 먼저
         if (ime && this.caret && !ctrl && !alt && this.caretKey(e, go)) return;
@@ -1105,6 +1124,7 @@ class Editor {
     }
 
     selectPic(key, focusDesk = false) {
+        if (this.viewing && key) return;   // 미리보기에선 그림 옮기기·크기 바꾸기 없음
         this.selPic = key || null;
         if (this.selPic) {
             this.closeBox();
@@ -1537,6 +1557,7 @@ class Editor {
     }
 
     renderList() {
+        if (!this.list.isConnected) { this.mark(); return; }   // 12-09 선생님 "색인 없애기" — 왼쪽 색인 목록은 그리지 않음 (findBox·list 는 다른 데서 쓸 때를 위해 남김)
         const q = (this.findBox.value || '').trim();
         const row = (s, name, text, level = 1) => el(`button.hwp-slot.lv${level}`, { type: 'button', dataset: { key: s.key },
             onclick: () => { this.select(s.key, true); this.caretToSlot(s); } },
@@ -1913,6 +1934,7 @@ class Editor {
             clearLater();
         });
         ime.addEventListener('paste', e => {
+            if (this.viewing) { e.preventDefault(); return; }
             const t = e.clipboardData?.getData('text/plain');
             const img = [...(e.clipboardData?.files || [])].find(f => /^image\//.test(f.type));
             e.preventDefault();
@@ -1931,7 +1953,7 @@ class Editor {
             const txt = S.selectedText(this.doc, this.anchor, this.caret);
             e.preventDefault();
             if (txt) e.clipboardData?.setData('text/plain', txt);
-            this.deleteSel();
+            if (!this.viewing) this.deleteSel();   // 미리보기에선 복사만
         });
         ime.addEventListener('blur', () => { this.composing = false; this.showCompose(''); this.flushTyping(true); this.pane.querySelector('.hwp-caret')?.classList.add('off'); });
         ime.addEventListener('focus', () => this.pane.querySelector('.hwp-caret')?.classList.remove('off'));

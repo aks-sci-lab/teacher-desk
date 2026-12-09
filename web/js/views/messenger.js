@@ -22,6 +22,7 @@ import { memoTabs } from './msgrelated.js';
 import { memoView, viewToggle } from './msgchat.js';
 import { memoImages } from './msgimages.js';
 import { attachChip, recFor, setupAttach, prepareFiles, MAX_FILES, workRel } from './msgattach.js';
+import { undoToast, finishedText } from '../undo.js';
 
 const TWO_COLUMNS_BELOW = 1600;   // 화면 너비가 이보다 좁으면 2칸 (15.6인치 노트북 125~150% = 2칸, 24인치 = 3칸, REVAMP Q5)
 const ONE_COLUMN_BELOW = 700;     // 이보다 좁으면(왼쪽 💬 칸) 한 칸: 목록 ↔ 쪽지
@@ -310,7 +311,12 @@ async function renderDetail(box) {
                 '📝 문서 만들기'),
                 it.status === 'done'
                     ? el('button.btn', { onclick: guarded(async () => { await api.patch(`/api/items/${id}`, { status: 'read' }); await loadMemos(); render(); }) }, '↺ 다시 할 일로')
-                    : el('button.btn.ok', { title: '할 일·답장할 쪽지에서 뺍니다', onclick: guarded(async () => { await api.patch(`/api/items/${id}`, { status: 'done' }); toast('끝낸 쪽지로 옮겼습니다.'); await loadMemos(); render(); }) }, '✓ 끝냄')),
+                    // 12-09 규칙 4·5: 이 쪽지에서 만든 할 일·마감도 같이 끝내고, 알림의 [되돌리기] 하나로 모두 돌아옴
+                    : el('button.btn.ok', { title: '할 일·답장할 쪽지에서 뺍니다. 이 쪽지에서 만든 할 일·마감도 같이 끝내요 (알림의 [되돌리기]로 살림)', onclick: guarded(async () => {
+                        const r = await api.patch(`/api/items/${id}`, { status: 'done' });
+                        undoToast(finishedText('쪽지를', r), r.undo, async () => { await loadMemos(); render(); });
+                        await loadMemos(); render();
+                    }) }, '✓ 끝냄')),
             ] },
             { onPick: pickAny }),
             { extra: viewToggle(redrawDetail), beforeOpen: () => pop.classList.add('behind'),

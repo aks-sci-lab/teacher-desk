@@ -80,3 +80,29 @@ body.wg-moving, body.wg-moving * { cursor: grabbing !important; user-select: non
 .wg-class p { margin: 2px 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .wg-class b { color: var(--muted); font-size: var(--t-sm); margin-right: 2px; }
 .wg-board .card.wg > ul, .wg-board .card.wg > .tl, .wg-board .card.wg > div:not(.wg-num):not(.wg-now) { align-content: start; }
+
+/* ---- 오늘 수업 (12-09 학사: '지금' 을 넓히면 교시 카드 한 줄, today-lessons.js) ---- */
+.tl-strip { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(104px, 1fr); gap: var(--sp-2); overflow-x: auto; align-items: stretch; padding-bottom: 2px; }
+.tl-card { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-width: 0; padding: var(--sp-1) var(--sp-2); border: 1px solid var(--line); border-radius: var(--r-sm);
+    background: var(--surface); font: inherit; color: inherit; text-align: left; cursor: pointer; transition: background var(--dur-press) var(--ease-out), border-color var(--dur-press) var(--ease-out); }
+.tl-card:hover { background: var(--surface-2); }
+.tl-card:active { scale: .98; }
+.tl-card.cur { border-color: var(--accent); background: var(--accent-soft); }
+.tl-card.past { color: var(--muted); }
+.tl-card.past .tl-card-n { opacity: .6; }
+.tl-card-p { display: flex; gap: var(--sp-1); align-items: baseline; font-size: var(--t-sm); font-weight: 700; color: var(--muted); }
+.tl-card-p small { font-weight: 600; font-variant-numeric: tabular-nums; }
+.tl-card.cur .tl-card-p { color: var(--accent); }
+.tl-card-c { font-size: var(--t-sm); max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tl-card-c b { font-size: var(--t-md); }
+.tl-card-n { margin-top: auto; padding: 0 var(--sp-2); border-radius: var(--r-pill); background: var(--accent-soft); color: var(--accent); font-size: var(--t-sm); font-weight: 700; }
+.tl-card.cur .tl-card-n { background: var(--surface); }
+.tl-card-note { font-size: var(--t-sm); color: var(--warn); }
+.tl-card-note.off { color: var(--danger); }
+.wg-board > .card.wg.now-wide > div.tl-strip { overflow-x: auto; overflow-y: hidden; align-content: stretch; }   /* 위젯 칸 높이만큼 카드를 늘림 */
+.tl-card-t { display: none; max-width: 100%; color: var(--muted); font-size: var(--t-sm); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+@media (min-height: 800px) { .tl-card-t { display: block; } }
+.tl-pop-kv { display: grid; grid-template-columns: auto 1fr; gap: var(--sp-1) var(--sp-3); margin: 0 0 var(--sp-3); font-size: var(--t-sm); }
+.tl-pop-kv dt { color: var(--muted); }
+.tl-pop-kv dd { margin: 0; display: flex; flex-wrap: wrap; gap: var(--sp-1); align-items: center; }
+.tl-pop-btns { display: flex; flex-wrap: wrap; gap: var(--sp-2); }

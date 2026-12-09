@@ -1,0 +1,120 @@
+"""학급 첫 화면 '우리 반 오늘' (2026-12-09 선생님이 고른 '자리 배치도 크게 + 오른쪽 좁은 칸').
+
+자리마다: 번호·이름(크게) · 역할(당번·청소·1인 1역) · 선생님 특징 메모 한 줄 · 오늘 출결 · 안 낸 제출물.
+오른쪽: 오늘 챙길 것 · 오늘 당번·청소 · 제출물.
+특징 메모는 이 PC 의 class_data('memo') 에만 두고 검색·브리핑·AI·텔레그램·기록(로그)에 쓰지 않는다(상담 기록과 같은 원칙).
+"""
+
+from datetime import date, timedelta
+
+from .classroom import brief, get, need, put, roster, rot_state, seats_state
+from .classrecords import tasks_state
+
+MEMO_MAX = 60
+
+
+def _today_status(db, today):
+    """번호 → 오늘 출결 한 가지 (결석 > 조퇴 > 외출 > 지각·결과)."""
+    d = today.isoformat()
+    out = {}
+    for r in db.query("SELECT student_number, absence_type FROM absences WHERE start_date <= ? AND end_date >= ?", (d, d)):
+        if r["student_number"] is not None:
+            out[r["student_number"]] = {"kind": "absent", "label": f"결석 {r['absence_type']}".strip()}
+    for r in db.query("SELECT student_number, kind, time_out, status FROM passes WHERE date = ? AND status != 'cancelled'", (d,)):
+        n = r["student_number"]
+        if n is None or n in out:
+            continue
+        if r["kind"] == "early":
+            out[n] = {"kind": "early", "label": f"조퇴 {r['time_out'] or ''}".strip()}
+        else:
+            back = r["status"] == "returned"
+            out[n] = {"kind": "out", "label": "외출 복귀" if back else "외출 중", "back": back}
+    for r in db.query("SELECT student_number, kind, mark_type FROM attendance_marks WHERE date = ?", (d,)):
+        n = r["student_number"]
+        if n is None or n in out:
+            continue
+        label = {"late": "지각", "early": "조퇴", "result": "결과"}.get(r["kind"], r["kind"])
+        out[n] = {"kind": "early" if r["kind"] == "early" else "late", "label": label}
+    return out
+
+
+def _roles(db, today):
+    """번호 → 오늘 역할 이름들 (일일 당번·주번·청소 구역·1인 1역). 설정한 것만."""
+    roles = {}
+    add = lambda n, label: roles.setdefault(n, []).append(label)
+    b = brief(db, today) or {}
+    for s in b.get("day", []):
+        add(s["number"], "당번")
+    for s in b.get("week", []):
+        add(s["number"], "주번")
+    for area in (b.get("clean") or {}).get("areas", []):
+        for s in area["students"]:
+            add(s["number"], area["name"])
+    if get(db, "cfg_role") or get(db, "rot_role"):
+        st = rot_state(db, "role", today)
+        for name, nums in ((st.get("current") or {}).get("assign") or {}).items():
+            for n in nums:
+                add(n, name)
+    return roles, b
+
+
+def memos(db):
+    return {int(k): v for k, v in (get(db, "memo") or {}).items() if str(k).isdigit()}
+
+
+def put_memo(db, body):
+    need(isinstance(body, dict), "잘못된 요청입니다")
+    n = body.get("number")
+    need(isinstance(n, int) and n in {r["number"] for r in roster(db)}, "명단에 없는 학생입니다")
+    text = " ".join(str(body.get("text") or "").split())[:MEMO_MAX]
+    m = {str(k): v for k, v in memos(db).items()}
+    if text:
+        m[str(n)] = text
+    else:
+        m.pop(str(n), None)
+    put(db, "memo", m)
+    return {"number": n, "text": text}
+
+
+def home(db, today=None):
+    today = today or date.today()
+    students = roster(db)
+    status = _today_status(db, today)
+    roles, duty = _roles(db, today)
+    tasks = tasks_state(db)["tasks"]
+    soon = (today + timedelta(days=7)).isoformat()
+    missing = {}
+    for t in tasks:
+        for n in t["missing"]:
+            missing.setdefault(n, []).append(t["title"])
+    todo = []
+    for n, s in sorted(status.items()):
+        if s["kind"] == "out" and not s.get("back"):
+            todo.append({"kind": "out", "number": n, "title": "외출 복귀 확인", "sub": "외출 중"})
+    for t in tasks:
+        if t["missing"] and t["due"] and t["due"] <= soon:
+            todo.append({"kind": "task", "task_id": t["id"], "title": f"{t['title']} 안 낸 {len(t['missing'])}명",
+                         "sub": f"{t['due'][5:].replace('-', '/')}까지", "over": t["due"] < today.isoformat()})
+    counts = {"absent": 0, "early": 0, "out": 0, "late": 0}
+    for s in status.values():
+        counts[s["kind"]] = counts.get(s["kind"], 0) + 1
+    return {
+        "date": today.isoformat(),
+        "students": students,
+        "seats": seats_state(db)["seats"],
+        "status": {str(k): v for k, v in status.items()},
+        "roles": {str(k): v for k, v in roles.items()},
+        "missing": {str(k): v for k, v in missing.items()},
+        "memo": {str(k): v for k, v in memos(db).items()},
+        "duty": duty,
+        "tasks": [{"id": t["id"], "title": t["title"], "due": t["due"], "done": t["done"], "total": t["total"] - t["exempt"],
+                   "missing": len(t["missing"])} for t in tasks][:4],
+        "todo": todo,
+        "counts": {**counts, "present": len(students) - counts["absent"]},
+    }
+
+
+ROUTES = [
+    ("GET", "/api/class/home", lambda db, q, b: home(db)),
+    ("PUT", "/api/class/memo", lambda db, q, b: put_memo(db, b)),
+]

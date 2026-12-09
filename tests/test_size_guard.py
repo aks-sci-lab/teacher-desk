@@ -1,0 +1,96 @@
+"""규칙 지킴이: 600줄 넘는 파일은 나눈다(AGENTS.md '코드').
+
+- 600줄 아래 파일이 600줄을 넘으면 빨간불 → 새 파일로 나눠서 불러온다.
+- 이미 넘은 파일(CEILING)은 '지금 줄 수 + 20' 을 50 단위로 올린 값이 천장. 그보다 길어지면 빨간불.
+  고쳐서 많이 줄었으면 숫자도 낮춰 둔다(줄이기만 하는 목록).
+- 남이 만든 파일(vendor 폴더)·시험 파일(tests/)은 세지 않는다.
+"""
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+LIMIT = 600
+SCAN = ("desk", "web", "pass", "tools", "browser-extension", "neis-work-auto")
+EXT = {".py", ".js", ".mjs", ".cjs", ".css", ".html"}
+
+# 이미 600줄을 넘은 파일: 줄 수 천장(2026-12-09, main 0.6.226 기준)
+CEILING = {
+    "desk/ai.py": 1150,
+    "desk/api/files.py": 950,
+    "desk/api/messenger.py": 650,     # 지금 582줄, 열린 PR #428·#437 을 함께 넣으면 600 을 조금 넘음 → 다음에 고칠 때 나누기
+    "desk/classroom.py": 850,
+    "desk/collect.py": 900,
+    "desk/fileorg.py": 850,
+    "desk/filetags.py": 950,
+    "desk/folderdoc.py": 1250,
+    "desk/formfill.py": 900,
+    "desk/gcal.py": 750,
+    "desk/server.py": 1600,
+    "desk/telegram.py": 750,
+    "desk/tg/menu.py": 800,
+    "desk/winui.py": 850,
+    "neis-work-auto/page-bridge.js": 1350,
+    "neis-work-auto/popup.js": 800,
+    "pass/timetable/index.html": 1550,
+    "web/css/desk.css": 2650,
+    "web/js/hwp/core.js": 800,
+    "web/js/views/classroom.js": 700,
+    "web/js/views/hwpedit.js": 2400,
+    "web/js/views/messenger.js": 650,
+    "web/js/views/settings.js": 1100,
+    # 교육과정 앱(예전 curriculum-planner 에서 들여온 그대로, 고칠 때 조금씩 나눔)
+    "web/curriculum/app.js": 9550,
+    "web/curriculum/class-sections-print.js": 1750,
+    "web/curriculum/class-sections-view.js": 2100,
+    "web/curriculum/class-sections.js": 3150,
+    "web/curriculum/course-checks.js": 1700,
+    "web/curriculum/course-groups.js": 750,
+    "web/curriculum/curriculum-annual.js": 750,
+    "web/curriculum/curriculum-compliance.js": 1800,
+    "web/curriculum/curriculum-data-view.js": 1000,
+    "web/curriculum/curriculum-data.js": 2100,
+    "web/curriculum/curriculum-office-format.js": 1050,
+    "web/curriculum/curriculum-subject-actions.js": 650,
+    "web/curriculum/curriculum-subject-list.js": 1150,
+    "web/curriculum/hours-stats.js": 2900,
+    "web/curriculum/index.html": 1150,
+    "web/curriculum/result-import.js": 650,
+    "web/curriculum/supabase-client.js": 2150,
+    "web/curriculum/test-bot-core.js": 1400,
+    "web/curriculum/test-bot.js": 700,
+    "web/curriculum/timetable-solve.js": 1800,
+    "web/curriculum/timetable-view.js": 2400,
+    "web/curriculum/timetable.js": 1100,
+}
+
+
+def source_files():
+    for top in SCAN:
+        for p in (ROOT / top).rglob("*"):
+            if p.suffix in EXT and p.is_file() and "vendor" not in p.parts and "node_modules" not in p.parts:
+                yield p
+
+
+def line_count(p):
+    return len(p.read_text(encoding="utf-8", errors="replace").splitlines())
+
+
+class SizeGuardTests(unittest.TestCase):
+    def test_files_not_over_limit(self):
+        bad = []
+        for p in source_files():
+            rel = p.relative_to(ROOT).as_posix()
+            n = line_count(p)
+            cap = CEILING.get(rel, LIMIT)
+            if n > cap:
+                bad.append(f"{rel}: {n}줄 (한도 {cap})")
+        self.assertEqual(bad, [], "600줄 넘는 파일은 새 파일로 나눠 불러오기, 이미 넘은 파일은 더 길어지지 않게\n" + "\n".join(bad))
+
+    def test_ceiling_list_is_only_for_long_files(self):
+        for rel, cap in CEILING.items():
+            self.assertGreater(cap, LIMIT, f"{rel}: 600줄 아래 파일은 목록에 넣지 않음")
+            self.assertEqual(cap % 50, 0, f"{rel}: 천장은 50 단위")
+
+
+if __name__ == "__main__":
+    unittest.main()

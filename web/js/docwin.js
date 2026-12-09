@@ -6,7 +6,7 @@
 // - 위 가운데 아이콘(파일 종류 그림): 한 번 누르면 체크 ✓ (picks.js), 다시 누르면 풀림. 오른쪽 클릭 = 메뉴.
 //   아이콘을 끌어 💬 메신저(위쪽 메뉴·놓을 곳)에 놓으면 쪽지 보내기 창. 체크한 파일이 여럿이면 함께 감.
 // - 탭(한글 편집기·파일 보기)을 창으로 띄우는 일은 shell.js 의 float 탭이 이 파일의 setFloatHost 로 부탁함.
-// - 아래 가운데 '열린 창' 줄은 sendbar.js.
+// - 열린 창 목록은 위쪽 탭 막대(sendbar.js, 2026-12-09 선생님 고른 안 A: 창은 떠 있는 그대로, 탭 = 창 모으기).
 import { el, clear, toast } from './ui.js';
 import { fileIcon } from './fileicon.js';
 import { showMenu } from './ctxmenu.js';
@@ -18,7 +18,6 @@ const MIN_W = 380;
 const MIN_H = 240;
 const STEP = 28;      // 새 창을 조금씩 비껴 엶
 const SNAP = 12;      // 화면 끝에서 이만큼 안이면 반쪽·전체로 붙음
-const STRIP_H = 54;   // 아래 '열린 창' 줄 자리
 
 const wins = new Map();   // id → 창
 const listeners = new Set();
@@ -43,12 +42,15 @@ function getLayer() {
     return layer;
 }
 
-// 창이 놓일 수 있는 곳: 위쪽 메뉴 아래부터 오른쪽 AI 채팅 막대 앞까지, 아래 '열린 창' 줄 위까지
+// 창이 놓일 수 있는 곳: 위쪽 탭 막대 아래부터 오른쪽 AI 채팅 막대 앞까지, 아래 파란 상태 줄 위까지
 export function bounds() {
-    const top = 0 /* 0.6.163 위쪽 막대 없음(메뉴는 왼쪽) */;
     const main = document.getElementById('main')?.getBoundingClientRect();
+    // 탭 막대를 가리지 않게(탭을 눌러 창을 앞으로). 첫 창을 열 때는 막대가 아직 숨어 있어 그 높이만큼 미리 비움
+    const tabsH = document.getElementById('tabs')?.offsetHeight || 46;
+    const top = Math.round((main?.top || 0) + tabsH);
     const right = Math.round(main && main.right > 300 ? main.right : window.innerWidth);
-    const bottom = window.innerHeight - STRIP_H;
+    const bar = document.getElementById('statusbar')?.getBoundingClientRect();
+    const bottom = Math.round(bar && bar.height > 0 ? bar.top : window.innerHeight) - 4;
     // 왼쪽 💬 메신저 띠(·고정한 칸)는 가리지 않게 일하는 칸(#main) 왼쪽부터 (0.6.145, 오른쪽 AI 띠와 같음)
     const left = Math.round(main && main.right > 300 ? Math.max(0, main.left) : 0);
     return { left, top, right, bottom, w: right - left, h: bottom - top };
@@ -111,7 +113,7 @@ export async function attachFiles(files) {
 
 const unsavedNote = w => { if (w.o.unsaved?.()) toast('저장하지 않은 고침은 쪽지·AI 에 들어가지 않아요. 먼저 저장해 주세요.', 'info', 6000); };
 
-// 위 가운데 아이콘·아래 줄 칩의 오른쪽 클릭 메뉴
+// 위 가운데 아이콘·위쪽 탭의 오른쪽 클릭 메뉴
 export function winMenu(w, e) {
     e.preventDefault();
     const f = w.file;
@@ -124,13 +126,14 @@ export function winMenu(w, e) {
         items.push('-');
     }
     for (const it of w.o.menu?.() || []) items.push(it);
-    items.push({ label: w.min ? '창 다시 보기' : '접기 (아래 줄에 남음)', onclick: () => { if (w.min) { w.restore(); w.focus(); } else w.minimize(); } });
+    items.push({ label: w.min ? '창 다시 보기' : '접기 (위쪽 탭에 남음)', onclick: () => { if (w.min) { w.restore(); w.focus(); } else w.minimize(); } });
     items.push({ label: '창 닫기', onclick: () => w.requestClose() });
     showMenu(e.clientX, e.clientY, items);
 }
 
 // openWin({ id?, title, body(요소), file?, kind?('doc'|'folder'), wide?, mode?, modeKey?, menu?(), unsaved?(),
 //           onFocus?(), onMode?(mode|'min'), onRequestClose?(), onDestroy?(), send?() })
+// tool: 머리 오른쪽 [✉ 보내기] 앞에 둘 단추 하나 (한글 미리보기 [✎ 고치기], hwp/viewmode.js)
 // send: 머리 오른쪽 [✉ 보내기] (선생님 12-09 "그냥 보내기는 항상") — 어떤 문서 창에서나 새 쪽지 칸에 붙여 엶
 // 창.setAction(요소|null): 머리 아래 한 줄 (쪽지 첨부·쪽지로 만든 문서면 [↩ 쪽지로] [↩ 답장에 붙이기], docback.js)
 export function openWin(o) {
@@ -234,11 +237,11 @@ export function openWin(o) {
 
     const drawBtns = () => {
         const isMax = w.mode === 'max';
-        clear(modeBtns, sendBtn,
+        clear(modeBtns, o.tool || null, sendBtn,
             svgBtn('left', '화면 왼쪽 반에 붙이기 (화면 분할)', () => w.setMode(w.mode === 'left' ? 'normal' : 'left')),
             svgBtn('right', '화면 오른쪽 반에 붙이기 (화면 분할)', () => w.setMode(w.mode === 'right' ? 'normal' : 'right')),
             svgBtn(isMax ? 'normal' : 'max', isMax ? '원래 크기로' : '전체 화면', () => w.setMode(isMax ? 'normal' : 'max')),
-            svgBtn('min', '접기 (아래 줄에 남음)', () => w.minimize()),
+            svgBtn('min', '접기 (위쪽 탭에 남음)', () => w.minimize()),
             svgBtn('close', '닫기', () => w.requestClose()));
         modeBtns.querySelector('.dw-btn-left')?.classList.toggle('on', w.mode === 'left');
         modeBtns.querySelector('.dw-btn-right')?.classList.toggle('on', w.mode === 'right');
@@ -346,10 +349,10 @@ function showSnap(mode) {
     snapBox.hidden = false;
 }
 
-// 창 밖(아래 탭 화면)을 누르면 창 강조를 풂 — AI 채팅창·아래 줄·메뉴·팝업은 그대로
+// 창 밖(아래 탭 화면)을 누르면 창 강조를 풂 — AI 채팅창·위쪽 탭·메뉴·팝업은 그대로
 document.addEventListener('pointerdown', e => {
     const t = e.target;
-    if (!focused || !t?.closest || t.closest('.dw, #dw-strip, #drop-bar, #dock, #dock-rail, .ctx-menu, .modal-back, #toasts')) return;
+    if (!focused || !t?.closest || t.closest('.dw, #dw-strip, #tabs, #drop-bar, #dock, #dock-rail, .ctx-menu, .modal-back, #toasts')) return;
     focused.box.classList.remove('focus');
     focused = null;
     blurFloatTabs();
@@ -382,12 +385,14 @@ setFloatHost({
             menu: () => [{ label: tab.view === 'documents' ? '⇲ 문서 작성 탭으로 옮기기' : '⇲ 탭으로 옮기기', onclick: () => dockTab(tab.id) }],
             // 업무 폴더 파일이거나 저장 자리를 아는 편집기(만든 문서 포함)면 늘 [✉ 보내기] (docback.js)
             send: tab.file || typeof tab.spec.place === 'function' ? guardedSend(tab) : null,
+            tool: tab.spec.headTool?.() || null,
         });
         if (tab.winAction) tab.win.setAction(tab.winAction());   // 탭으로 옮겼다 다시 띄워도 (msgattach.js)
     },
     detach(tab) {
         const w = tab.win;
         tab.win = null;
+        tab.spec.onUnfloat?.();   // 창 머리 단추가 사라지므로 (한글 미리보기는 고치기 상태로)
         w?.destroy();
     },
     focus(tab) {

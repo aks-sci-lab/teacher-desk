@@ -32,6 +32,7 @@
 .hwp-shelf-tile { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 10px 2px 8px; border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--surface-2);
     font: inherit; font-size: var(--t-sm); font-weight: 600; color: var(--ink); cursor: pointer; }
 .hwp-shelf-tile .ico { font-size: 22px; line-height: 1; }
+.hwp-shelf-tile.wide { grid-column: span 2; flex-direction: row; justify-content: center; gap: var(--sp-2); padding: 8px 2px; }   /* 🧾 품의 (E1a) */
 .hwp-shelf-tile:hover { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
 .hwp-shelf-hint { margin: 8px 0 0; font-size: var(--t-sm); color: var(--muted); }
 .hwp-shelf-row { display: flex; gap: 6px; margin: 6px 0 8px; flex-wrap: wrap; }

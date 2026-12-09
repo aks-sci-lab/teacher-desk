@@ -82,17 +82,44 @@ def today_summary(db, today=None):
     week_events = [e for e in upcoming if e["kind"] != "deadline" and e["date"] > today.isoformat()]
     passes = db.query("SELECT * FROM passes WHERE date = ? AND status != 'cancelled' ORDER BY time_out, id",
                       (today.isoformat(),))
+    # 12-09 흐름 검토 A1 (공문 카 답): 받은 자료 칸 = 안 읽은 것(14일 안, 10개) + 아래 '오래된 N'·'오늘 본 것 N' 접힘.
+    # 할 일이 남은 자료는 '할 일' 칸에 자료 칩을 달고 보이므로 여기 줄로는 두 번 안 나옴. 숫자는 inbox_counts 하나
+    old_cut = (today - timedelta(days=OLD_DAYS)).isoformat()
+    unread = f"FROM items i WHERE i.status = 'new' AND i.source NOT IN ('cool_sent', 'school')"
     new_items = [decode_item(r) for r in db.query(
-        "SELECT * FROM items WHERE status = 'new' ORDER BY received_at DESC LIMIT 10")]
-    # 12-09 브리핑은 10개만 보여 주지만 수는 전체 (예전: 12개 안 읽었는데 10 으로 보임)
-    new_total = db.one("SELECT COUNT(*) AS n FROM items WHERE status = 'new'")["n"]
-    # 12-09 결정 다: 어디서나 같은 수 — 메신저 띠 숫자(안 읽은 쪽지)와 맞춰 볼 수 있게 쪽지 수도 따로
-    new_memos = db.one("SELECT COUNT(*) AS n FROM items WHERE status = 'new' AND source = 'cool' "
-                       "AND (file_path IS NULL OR LOWER(file_path) LIKE '%.udb#%')")["n"]
+        f"SELECT i.* {unread} AND i.received_at >= ? ORDER BY i.received_at DESC LIMIT 10", (old_cut,))]
+    recent_unread = db.one(f"SELECT COUNT(*) AS n {unread} AND i.received_at >= ?", (old_cut,))["n"]
+    old_items = db.query(f"SELECT i.id, i.source, i.title, i.received_at {unread} AND i.received_at < ? "
+                         "ORDER BY i.received_at DESC LIMIT 20", (old_cut,))
+    old_total = db.one(f"SELECT COUNT(*) AS n {unread} AND i.received_at < ?", (old_cut,))["n"]
+    seen_today = db.query("SELECT id, source, title, received_at, status FROM items WHERE substr(read_at, 1, 10) = ? "
+                          "AND status IN ('read', 'done') AND source NOT IN ('cool_sent', 'school') "
+                          "ORDER BY read_at DESC LIMIT 20", (today.isoformat(),))
+    inbox = inbox_counts(db)
     last_run = db.one("SELECT * FROM runs WHERE finished_at IS NOT NULL ORDER BY id DESC LIMIT 1")
     return {"date": today.isoformat(), "overdue": overdue, "due_today": due_today, "today": todays, "week_deadlines": week,
             "week_events": week_events,
-            "passes": passes, "new_items": new_items, "new_total": new_total, "new_memos": new_memos, "last_run": last_run, "todos": todos(db, today)}
+            "passes": passes, "new_items": new_items, "recent_unread": recent_unread, "old_items": old_items, "old_total": old_total,
+            "seen_today": seen_today, "new_total": inbox["total"], "new_memos": inbox["memos"], "inbox": inbox,
+            "last_run": last_run, "todos": todos(db, today)}
+
+
+OLD_DAYS = 14   # 이보다 오래 안 읽은 자료는 브리핑에서 '오래된 N' 칩으로 접음 (12-09 공문 카 답)
+
+# 받은 자료 숫자 (12-09 흐름 검토 규칙 11): '안 읽은 것 + 할 일 남은 것' 하나로 띠·상태 줄·브리핑·텔레그램이 같은 수.
+# 할 일 남은 것 = 읽었지만 이 자료에서 만든 할 일 중 체크 안 한 것이 있는 자료. 내가 보낸 쪽지·학사일정은 빼고,
+# 쪽지는 쿨메신저 쪽지 기록(.udb#번호)에서 온 것만 (받은 파일 폴더의 첨부 파일은 쪽지가 아님)
+INBOX_WHERE = ("i.source NOT IN ('cool_sent', 'school') AND (i.status = 'new' OR (i.status = 'read' AND EXISTS "
+               "(SELECT 1 FROM todos t WHERE t.item_id = i.id AND t.done = 0)))")
+MEMO_WHERE = "i.source = 'cool' AND (i.file_path IS NULL OR LOWER(i.file_path) LIKE '%.udb#%')"
+
+
+def inbox_counts(db):
+    """{'total': 받은 자료 전체, 'memos': 그중 쪽지, 'unread': 안 읽은 것, 'todo_left': 할 일 남은 것}."""
+    r = db.one(f"SELECT COUNT(*) AS total, COALESCE(SUM(CASE WHEN {MEMO_WHERE} THEN 1 ELSE 0 END), 0) AS memos, "
+               "COALESCE(SUM(CASE WHEN i.status = 'new' THEN 1 ELSE 0 END), 0) AS unread "
+               f"FROM items i WHERE {INBOX_WHERE}")
+    return {"total": r["total"], "memos": r["memos"], "unread": r["unread"], "todo_left": r["total"] - r["unread"]}
 
 
 def todos(db, today=None):
@@ -187,13 +214,16 @@ def _terms_where(fields, terms):
 
 
 def search(db, q, limit=30):
-    """모든 자료에서 찾기: 수신 항목(제목·본문·요약·문서번호·분류·파일), 일정, 조퇴·외출, 학생 명단."""
+    """모든 자료에서 찾기: 수신 항목(제목·본문·요약·문서번호·분류·파일), 일정, 조퇴·외출, 학생 명단, 숨긴 자료."""
     terms = q.split()[:5]
     if not terms:
-        return {"items": [], "events": [], "passes": [], "students": []}
+        return {"items": [], "events": [], "passes": [], "students": [], "hidden": []}
     w, a = _terms_where(["title", "body", "summary", "doc_numbers", "category", "file_path"], terms)
     items = db.query("SELECT id, source, title, received_at, category, status, summary FROM items "
-                     f"WHERE {w} ORDER BY received_at DESC LIMIT ?", (*a, limit))
+                     f"WHERE {w} AND status != 'archived' ORDER BY received_at DESC LIMIT ?", (*a, limit))
+    # 12-09 규칙 타: 숨긴 자료(예전 '보관')는 따로 — 찾기(Ctrl+K)의 '숨긴 것' 칩에서만 보임
+    hidden = db.query("SELECT id, source, title, received_at, category, status, summary FROM items "
+                      f"WHERE {w} AND status = 'archived' ORDER BY received_at DESC LIMIT ?", (*a, limit))
     w, a = _terms_where(["e.text", "e.category", "e.date", "i.title"], terms)
     events = db.query(f"SELECT {EVENT_COLS} FROM events e LEFT JOIN items i ON i.id = e.item_id "
                       f"WHERE {w} AND {REGISTERED} ORDER BY e.date DESC LIMIT ?", (*a, limit))
@@ -202,4 +232,4 @@ def search(db, q, limit=30):
     passes = db.query(f"SELECT * FROM passes WHERE {w} ORDER BY date DESC, id DESC LIMIT ?", (*a, limit))
     w, a = _terms_where(["name", "CAST(number AS TEXT)"], terms)
     students = db.query(f"SELECT * FROM students WHERE {w} ORDER BY number LIMIT ?", (*a, limit))
-    return {"items": items, "events": events, "passes": passes, "students": students}
+    return {"items": items, "events": events, "passes": passes, "students": students, "hidden": hidden}

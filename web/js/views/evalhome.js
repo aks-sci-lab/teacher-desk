@@ -205,6 +205,23 @@ export function createHome({ openEval, openEvalAi }) {
         const d = await api.post('/api/evalwb', { mode: 'self', subject_id: st.data.subject.id });
         openEval(d.id, 'build');
     });
+    // 학기 자기 평가서(선생님 2026-12-09): 평가마다가 아니라 과목·학기에 하나 — 소감·배운 것·키운 능력·협업·의미 있던 경험, 세특 참고
+    const openTermSelf = guarded(async () => {
+        const d = await api.post(`/api/evalplan/plan/${st.data.plan.id}/self`, {});
+        openEval(d.id, st.data.self ? st.data.self.now : 'build');
+    });
+    function selfCard() {
+        const c = st.data.self;
+        if (!c) {
+            return el('button.eh-card.eh-addcard', { type: 'button', onclick: openTermSelf },
+                el('b', '📝 학기 자기 평가서 만들기'), el('span', '소감 · 새로 알게 된 것 · 키운 능력 · 협업 · 의미 있던 경험 → 세특 참고'));
+        }
+        return el('article.eh-card.eh-evcard',
+            el('div.eh-card-top', el('span.eh-label', '학기에 하나'), el('b.eh-card-title', c.title)),
+            miniBar(c, c.mode),
+            el('div.eh-acts', el('button.btn', { type: 'button', onclick: () => openEval(c.id, c.now) }, c.next), el('span.grow'),
+                el('button.icon-btn', { type: 'button', title: '붙이기·떼기·지우기', 'aria-label': '더 보기', onclick: e => cardMenu(e, c, { attached: true }) }, '⋯')));
+    }
 
     function looseList() {
         const { loose } = st.data;
@@ -232,9 +249,10 @@ export function createHome({ openEval, openEvalAi }) {
             planSummary(),
             el('div.eh-grid',
                 areas.map(areaCard),
+                st.data.plan ? selfCard() : null,
                 extra.map(extraCard),
                 el('button.eh-card.eh-addcard', { type: 'button', onclick: newSelf },
-                    el('b', '+ 점수 없는 활동'), el('span', '자기 평가서 · 입장 연습처럼 계획서에 없는 것'))),
+                    el('b', '+ 점수 없는 활동'), el('span', '입장 연습처럼 계획서에 없는 것'))),
             looseList());
     }
 

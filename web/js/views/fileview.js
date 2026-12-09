@@ -13,7 +13,8 @@ let floatSeq = 0;
 
 // [열기] 공통 (0.6.136 선생님 "문서가 팝업"): 한글은 한글 편집기, 그 밖은 앱 안 보기 — 둘 다 떠 있는 창으로
 export function openDocument(f, opts = {}) {
-    if (/\.hwpx?$/i.test(f.path || '')) return openHwpEditor({ path: f.path, name: f.name, float: opts.float !== false, winMode: opts.winMode });
+    // 12-09 선생님 "미리보기에서는 편집창 안띄우기": 떠 있는 창으로 열면 보기 상태(view), 창 머리 [✎ 고치기]로 편집 칸
+    if (/\.hwpx?$/i.test(f.path || '')) return openHwpEditor({ path: f.path, name: f.name, float: opts.float !== false, view: opts.float !== false, winMode: opts.winMode });
     if (/\.xlsx$/i.test(f.path || '')) return import('./xlsxedit.js').then(m => m.openXlsxEditor({ path: f.path, name: f.name, float: opts.float !== false, winMode: opts.winMode }));
     return openFileView(f, { ...opts, float: opts.float !== false });
 }
@@ -97,7 +98,7 @@ export function openFileView(f, opts = {}) {
                     el('div.fv-title', el('b', f.name), f.dir ? el('span.muted.small', ` · ${f.dir.replace(/\//g, ' › ')}`) : null),
                     seg,
                     opts.canOpen && el('button.btn.small', { type: 'button', onclick: guarded(() => openOriginal(f.path)) }, '원래 프로그램으로'),
-                    opts.canOpen && el('button.btn.small', { type: 'button', onclick: guarded(() => api.post('/api/filetags/open', { path: f.path, select: true })) }, '폴더')),
+                    opts.canOpen && el('button.btn.small', { type: 'button', onclick: guarded(() => api.post('/api/filetags/open', { path: f.path, select: true })) }, '폴더에서 보기')),
                 body));
             if (canPdf) showPdf(); else showText();
         } });
