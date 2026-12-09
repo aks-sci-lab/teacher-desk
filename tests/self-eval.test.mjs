@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { inserted, wordCount, newMeter, meterInput, suspicious, latest, parseRoster, rows, toCsv, CSV_HEAD, STEPS, stepKey, ITEMS, FEEL_KEY, AREAS, areaChoices, parseHash, randomId, studentHash, seatsToMake } from '../pass/self/js/core.js';
+import { inserted, wordCount, newMeter, meterInput, suspicious, latest, parseRoster, rows, toCsv, CSV_HEAD, STEPS, stepKey, ITEMS, FEEL_KEY, AREAS, areaChoices, parseHash, randomId, studentHash, seatsToMake, parseHakbun, cleanName, studentId } from '../pass/self/js/core.js';
 
 test('넣은 글 찾기·단어 수', () => {
     assert.equal(inserted('abc', 'abXYc'), 'XY');
@@ -30,6 +30,24 @@ test('여러 단어가 한꺼번에 들어오면 의심·붙여넣기 종류도'
     const m2 = newMeter();
     assert.equal(meterInput(m2, 0, '', '한단어', 'insertFromPaste'), true);
     assert.notEqual(suspicious(m2), '');
+});
+
+test('공통 QR: 학번 읽기·이름 다듬기·문서 이름(같은 학번·이름이면 같음)', async () => {
+    assert.deepEqual(parseHakbun('10315'), { cls: '1-3', no: 15 });
+    assert.deepEqual(parseHakbun(' 2 11 02 '), { cls: '2-11', no: 2 });
+    assert.equal(parseHakbun('1031'), null);
+    assert.equal(parseHakbun('40315'), null);
+    assert.equal(cleanName(' 김 가온 '), '김가온');
+    const a = await studentId('FormAAAAbbbbCCCC1234', '10315', '김가온');
+    assert.match(a, /^[a-f0-9]{24}$/);
+    assert.equal(a, await studentId('FormAAAAbbbbCCCC1234', '10315', '김 가온'));
+    assert.notEqual(a, await studentId('FormAAAAbbbbCCCC1234', '10315', '이하늘'));
+});
+
+test('같은 반·번호에 다른 이름이면 둘 다 남기고 dup 표시', () => {
+    const l = latest([{ cls: '1-3', no: 2, name: '김가온', at: 1 }, { cls: '1-3', no: 2, name: '이하늘', at: 2 }, { cls: '1-3', no: 2, name: '김가온', at: 3 }]);
+    assert.equal(l.length, 2);
+    assert.deepEqual(l.map((s) => [s.name, s.n, s.dup]), [['김가온', 2, 2], ['이하늘', 1, 2]]);
 });
 
 test('같은 반·번호는 마지막 것만, 횟수 셈', () => {

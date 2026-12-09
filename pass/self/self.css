@@ -123,3 +123,6 @@ textarea.roster { width: 100%; min-height: 220px; font: inherit; font-size: 14px
     .slip img { width: 26mm; height: 26mm; image-rendering: pixelated; }
     .slip-h { font-size: 7pt; color: #555; }
 }
+.big-in { width: 100%; height: 52px; font-size: 22px; }
+table.list td:nth-child(-n+5), table.list th { white-space: nowrap; }
+table.list td:nth-last-child(-n+2) { white-space: nowrap; }
