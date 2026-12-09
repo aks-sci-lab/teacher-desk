@@ -20,10 +20,10 @@ description: teacher-desk 안 교육과정 앱(web/curriculum — 편제표·수
 |---|---|
 | 앱(화면·코드, 전역 스크립트·모듈 없음) | `web/curriculum/*.js`, `index.html` |
 | 화면 모양 | `styles.css` 는 예전 tailwind 로 줄여 만든 파일 — **다시 만들지 않고 손대지 않는다.** 새 모양은 `curriculum-compact.css`(데스크가 더한 읽기 쉬운 파일)에 |
-| 데스크에 붙이는 칸 | `web/js/views/curriculum.js`(iframe·올릴 파일 추천), `web/curriculum/desk-bridge.js`(구글 로그인 팝업 다리, 이제 그냥 파일) |
+| 데스크에 붙이는 칸 | `web/js/views/curriculum.js`(iframe·올릴 파일 추천), 웹 수강신청 `web/curriculum/desk-course.js`(데스크 안에서만, 패널 id `supabaseTeacherPanel` 은 옛 이름 그대로) |
 | 서버 쪽(헤더·CSP) | `desk/server.py` `CURRICULUM_CSP`, `/curriculum/` 서빙 |
 | 시험(npm 없음, CI) | `tests/curriculum/*.test.cjs` + `tests/test_curriculum_names.py` |
-| 수강신청 서버 규칙(Supabase SQL, 참고용) | `docs/curriculum/supabase/` — 고치지 않음. 첫 실제 수강신청 전에 Firebase 로 옮김(C2) |
+| 옛 수강신청 서버 규칙(Supabase SQL, 기록용) | `docs/curriculum/supabase/` — 데스크는 C2-4(2026-12-09)부터 안 씀. 지금 규칙은 `desk/evalcloud.rules` 의 courses |
 | 원래 설계 문서 | `docs/curriculum/`(data-flow·분반·시간표 설계), 원래 작업 요령 전체 `docs/curriculum/작업요령-원본.md` |
 | 사용 설명서 | `web/curriculum/README.md`(앱 안 링크가 가리킴) |
 
@@ -58,6 +58,5 @@ python -m unittest tests.test_curriculum_names -v   # 자료 이름 지킴이
 - 가짜 Firebase(`tests/fake_firebase.py`)는 규칙을 흉내 내지 않음. runQuery 는 조건 없음·EQUAL·시각 GREATER_THAN_OR_EQUAL 만.
 
 ## 아직 남은 계획 (C2~C3)
-- C2(설계 검토 끝, PR 마다 따로 머지: C2-1 데스크 쪽 → C2-2 학생 페이지 `pass/course/` → C2-3 교육과정 화면 → 선생님 규칙 게시·예행연습 → C2-4 Supabase 걷어 내기): 수강신청 서버를 Supabase → Firebase(평가 클라우드와 같은 선생님 프로젝트)로, 학생 화면은 작은 새 학생 페이지 `pass/course/`. 공유본에서는 꺼 두고 그 업무를 하는 분만 자기 Firebase.
-- **C0·C1 에서는 Supabase 쪽 코드(`supabase-config.js`·`supabase-client.js`·`desk-bridge.js`·`desk/server.py` `CURRICULUM_CSP` 의 supabase 주소)를 모으거나 고치지 않는다**(C2 에서 바뀜).
+- C2 끝(0.6.214 + C2-4): Supabase 코드·구글 로그인·테스트봇·옛 학생 입구(#student)는 없음. 데스크 밖(file://)에서 열면 웹 수강신청 칸은 '업무 데스크 안에서만' 안내. 진짜 Firebase 예행연습 요령: 교사 쪽은 선생님 gcloud 로그인(관리자 권한)으로 `CourseCloud` 를 부르고, 학생 쪽은 node 로 `pass/course/js/course.js` 를 진짜 프로젝트에(익명). 관리자 서명 토큰으로 교사 흉내는 막힘 — 교사 규칙은 에뮬레이터 시험으로.
 - C3: 화면 기준값 맞추기, 600줄 넘는 파일 나누기(app.js 9,500줄 — 함수 이름 표시 시험과 같이 옮길 것).

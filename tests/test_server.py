@@ -117,21 +117,23 @@ class ServerTests(unittest.TestCase):
             self.assertIn("frame-ancestors 'none'", main_csp)
             self.assertNotIn("supabase.co", main_csp)
 
-            # 2) /curriculum, /curriculum/, /curriculum/index.html 모두 200 + 전용 CSP(SAMEORIGIN + Supabase)
+            # 2) /curriculum, /curriculum/, /curriculum/index.html 모두 200 + 전용 CSP(SAMEORIGIN, 바깥 주소 없음 — C2-4)
             for p in ("/curriculum", "/curriculum/", "/curriculum/index.html"):
                 c.request("GET", p, headers={"Host": f"127.0.0.1:{self.port}"})
                 r = c.getresponse()
                 body = r.read()
                 self.assertEqual(r.status, 200, p)
-                self.assertIn(b"desk-bridge.js", body)
+                self.assertIn(b"desk-course.js", body)
+                self.assertNotIn(b"supabase-client.js", body)
                 self.assertEqual(r.getheader("X-Frame-Options"), "SAMEORIGIN")
                 csp = r.getheader("Content-Security-Policy") or ""
                 self.assertIn("script-src 'self'", csp)
                 self.assertIn("frame-ancestors 'self'", csp)
-                self.assertIn("https://hapfkdkbhnqpfjdepozv.supabase.co", csp)
+                self.assertIn("connect-src 'self';", csp)
+                self.assertNotIn("supabase", csp)
 
             # 3) 정적 스크립트·버전 파일 응답 및 경로 탈출 차단
-            for p in ("/curriculum/app.js", "/curriculum/desk-bridge.js", "/curriculum/version.json"):
+            for p in ("/curriculum/app.js", "/curriculum/desk-course.js", "/curriculum/version.json"):
                 c.request("GET", p, headers={"Host": f"127.0.0.1:{self.port}"})
                 r = c.getresponse()
                 r.read()
