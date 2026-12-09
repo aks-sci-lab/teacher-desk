@@ -3,6 +3,8 @@ const $ = id => document.getElementById(id);
 export const SCREEN_LIMIT = 12000;   // 서버가 업무자료 AI 에 맞춰 다시 자름 (LM Studio 6,000자 · CLI 12,000자)
 
 // 보이는 글만 (단추·고르기 칸 글자는 빼서 AI 가 읽기 쉽게)
+// 12-10 점검: 학급 자리처럼 내용이 든 단추(data-ai-keep)는 넣고, 한글 문서 쪽 그림(글자 하나씩 쪼개짐)·눈금자·접힌 도움말은 뺌
+const SKIP = 'button:not([data-ai-keep]), select, script, style, svg, .hwp-page, .hwp-ruler, details:not([open]) > :not(summary), [data-ai-skip], [aria-hidden="true"]';
 function visibleText(root) {
     if (!root) return '';
     const out = [];
@@ -10,7 +12,7 @@ function visibleText(root) {
     for (let n = walker.nextNode(); n; n = walker.nextNode()) {
         const t = n.nodeValue.trim();
         const p = n.parentElement;
-        if (!t || !p || p.closest('button, select, script, style, [aria-hidden="true"]')) continue;
+        if (!t || !p || p.closest(SKIP)) continue;
         if (!p.getClientRects().length) continue;   // 숨은 칸
         out.push(t);
     }
@@ -18,7 +20,8 @@ function visibleText(root) {
 }
 
 // 지금 보고 있는 화면: 열린 팝업 > 앞에 있는 떠 있는 문서 창(0.6.136) > 작업 영역의 탭 > 목록 패널
-export function screenText() {
+// docText: 화면에 한글 문서가 열려 있으면 그 글(문단 그대로)을 쪽 그림 대신 한 번만 넣음
+export function screenText(docText = null) {
     const popup = [...document.querySelectorAll('.popup-pane')].pop();
     const win = !popup ? document.querySelector('#dw-layer .dw.focus:not([hidden])') : null;
     const tab = document.querySelector('#tab-list .tab.on');
@@ -26,6 +29,8 @@ export function screenText() {
     let title = popup ? (popup.closest('.modal')?.querySelector('.modal-head h2')?.textContent || '')
         : win ? (win.querySelector('.dw-title')?.textContent || '') : (tab?.title || '');
     let text = visibleText(pane);
+    const doc = pane?.querySelector('.hwp-page') && docText ? String(docText() || '').trim() : '';
+    if (doc) text += '\n[열린 문서 글]\n' + doc;
     if (pane) {
         // 입력 칸에 쓴 글(문서 작성 등)도 함께. 비밀번호·숨은 칸은 뺌
         const typed = [...pane.querySelectorAll('textarea, input[type=text], input[type=search]')]
