@@ -1,2 +1,0 @@
-## CHANGELOG
-- 바뀐 점 조각과 판 올리기 도구 — 뼈대 줄기 S0(선생님 "현시점에서 리빌딩 한번 하는게 어떨까" → 카드 '뼈대만 단계적으로', 규칙 7 검토 반영): PR 은 CHANGELOG·WHATSNEW 맨 아래 줄 대신 `docs/changes/<날짜>-<주제>.md` 조각 하나를 더하고, 판을 올릴 때 머지 스레드가 `tools/bump.py --write` 로 판 +1·조각 모으기(CHANGELOG·WHATSNEW 한 줄·PC-CHECKS 칸 새 줄)·조각 지우기를 한 커밋에. 조각 전 방식 '(다음 판)' 자리표도 지난 판 이후 줄만 같은 판으로 바꿈, 조각 모양은 `tests/test_docs_guard.py` 가 PR 에서 미리 봄, 쓰는 법 안내 9곳(AGENTS·PR 틀·Copilot·안티그래비티·스킬 5개) 고침 — Claude Code
