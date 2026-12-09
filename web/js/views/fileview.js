@@ -97,7 +97,7 @@ export function openFileView(f, opts = {}) {
                     el('div.fv-title', el('b', f.name), f.dir ? el('span.muted.small', ` · ${f.dir.replace(/\//g, ' › ')}`) : null),
                     seg,
                     opts.canOpen && el('button.btn.small', { type: 'button', onclick: guarded(() => openOriginal(f.path)) }, '원래 프로그램으로'),
-                    opts.canOpen && el('button.btn.small', { type: 'button', onclick: guarded(() => api.post('/api/filetags/open', { path: f.path, select: true })) }, '폴더')),
+                    opts.canOpen && el('button.btn.small', { type: 'button', onclick: guarded(() => api.post('/api/filetags/open', { path: f.path, select: true })) }, '폴더에서 보기')),
                 body));
             if (canPdf) showPdf(); else showText();
         } });

@@ -1686,7 +1686,7 @@ details.tt-periods > summary { cursor: pointer; } details.tt-periods[open] > sum
 .sr-row-sum { font-size: var(--t-sm); color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .sr-file-row .sr-row-sum { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 .sr-file-row .sr-row-top { position: relative; }
-/* 찾기 결과 파일 줄 (search-filerow.js, 12-08 "정작 보여야 할 파일 이름이 안보여"): 이름이 한 줄을 다 쓰고 길면 가운데를 줄임, 단추는 올릴 때 이름 위에 겹쳐 */
+/* 찾기 결과 파일 줄 (filerow.js — 모든 파일 목록이 같은 부품, 12-08 "정작 보여야 할 파일 이름이 안보여"): 이름이 한 줄을 다 쓰고 길면 가운데를 줄임, 단추는 올릴 때 이름 위에 겹쳐 */
 .sr-row-top .ttl.sr-name { display: flex; min-width: 0; flex: 1 1 auto; white-space: nowrap; }
 .sr-name-head { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: pre; }
 .sr-name-tail { flex: none; white-space: pre; }
