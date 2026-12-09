@@ -48,5 +48,7 @@ RHWP_DIR=/tmp/rp/package node --test tests/*.test.cjs tests/*.test.mjs
 - 시험 도중 갑자기 "exit code 1" 로 끝나면 대개 **뒤에서 도는 작업(스레드)이 시험이 끝난 뒤에도 남은 것**. 윈도우 CI 는 느려서 "10초 안에 끝나겠지" 가 깨짐 → 가짜(mock)를 건 채로 끝날 때까지 기다리게 고침(예: `tests/test_ai_errors.py` ConfirmApiTests, 2026-12-03).
 - 윈도우에서만 `PermissionError: [WinError 32] … desk.db` 로 tearDown 이 깨지면: `tearDown` 의 `tmp.cleanup()` 이 `addCleanup(db.close)` 보다 **먼저** 돈 것(cleanup 은 tearDown 뒤에 돎). 임시 폴더는 setUp 맨 앞에서 `self.addCleanup(self.tmp.cleanup)` 로 등록(나중에 실행됨). 리눅스는 열린 파일도 지워져서 안 드러남(0.6.108).
 - 윈도우에서만 기록(db)을 못 찾는 시험: 러너의 임시 폴더가 짧은 이름(`C:\Users\RUNNER~1\…`)이라 앱이 `resolve()` 한 업무 폴더 경로와 글자가 다름. 시험에서 기록을 넣을 때도 앱과 같은 함수(예: `tidy._root(self.org)`)로 경로를 만든다(0.6.107).
+- 저장소 파일을 읽는 시험이 windows-zip 에서만 깨지면: 이 시험은 ZIP 을 푼 `check/TeacherDesk/teacher-desk` 안에서 돈다. 거기엔 `.github` 가 없고 `pass/` 는 `teacher-desk` **옆**에 있다(`tools/build_portable.py` `SKIP_NAMES`). `.github` 확인은 `test_build_web` 처럼 파일이 없으면 건너뛰고(저장소 시험 tests·docs 가 확인), `pass/` 는 `ROOT.parent` 에서 찾는다(`tests/test_docs_guard.py`, 12-09).
+- 시험은 모두 OK 인데 '화면 열림 확인' 단계가 `Stop-Process … Cannot find a process` 로 깨지면: PR 의 판(VERSION)이 Releases 최신보다 낮아 앱이 켜지자마자 스스로 업데이트하러 꺼진 것(로그에 '새 버전 … 이 있습니다'). main 을 합치면 풀린다(#455, 12-09).
 - PR 이 `dirty`(main 과 충돌)면 GitHub 가 **CI 를 아예 돌리지 않는다** → 기다리지 말고 `mergeable_state` 를 먼저 보고 main 을 합친다.
 - 같은 커밋이 main 에서는 통과했으면 가끔 생기는 실패. 그래도 원인을 고쳐 둠.
