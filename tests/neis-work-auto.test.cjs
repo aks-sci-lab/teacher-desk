@@ -122,7 +122,8 @@ test('content.js 가 실제 나이스에서 세특 넣기를 한 명으로 줄�
         setTimeout: () => 0,
         URL,
         document: { getElementById: () => true, createElement: () => ({}), head: { appendChild() {} } },
-        chrome: { runtime: { getURL: (f) => f, onMessage: { addListener: (f) => { onMsg = f; } } } },
+        chrome: { runtime: { getURL: (f) => f, onMessage: { addListener: (f) => { onMsg = f; } } }, storage: { local: { get: () => Promise.resolve({}) }, onChanged: { addListener() {} } } },
+        setInterval: () => 0,
     };
     win.window = win; win.self = win;
     const ctx = vm.createContext(win);
@@ -215,7 +216,8 @@ test('에듀파인에서는 화면 분석 말고는 받지 않음', () => {
         location: { protocol: 'https:', hostname: 'klef.use.go.kr', href: 'https://klef.use.go.kr/keris_ui/main.do', origin: 'https://klef.use.go.kr' },
         addEventListener: () => {}, postMessage: (m) => sent.push(m), setTimeout: () => 0, URL,
         document: { getElementById: () => true },
-        chrome: { runtime: { getURL: (f) => f, onMessage: { addListener: (f) => { onMsg = f; } } } },
+        chrome: { runtime: { getURL: (f) => f, onMessage: { addListener: (f) => { onMsg = f; } } }, storage: { local: { get: () => Promise.resolve({}) }, onChanged: { addListener() {} } } },
+        setInterval: () => 0,
     };
     win.window = win; win.self = win;
     const ctx = vm.createContext(win);
@@ -227,4 +229,59 @@ test('에듀파인에서는 화면 분석 말고는 받지 않음', () => {
     assert.equal(sent.length, 0);
     onMsg({ action: 'INSPECT_GENERIC', payload: {} }, {}, () => {});
     assert.equal(sent.length, 1);
+});
+
+function loadBackground(link) {
+    const vm = require('node:vm');
+    const L = {};
+    const posts = [];
+    const store = { autoRecord: true };
+    const chrome = {
+        runtime: { getURL: (f) => `ext://${f}`, reload() { L.reloaded = true; },
+            onInstalled: { addListener: (f) => { L.installed = f; } }, onStartup: { addListener() {} },
+            onMessage: { addListener: (f) => { L.msg = f; } } },
+        storage: { local: { get: async (k) => (typeof k === 'string' ? { [k]: store[k] } : store), set: async (o) => Object.assign(store, o) } },
+        alarms: { create() {}, onAlarm: { addListener: (f) => { L.alarm = f; } } },
+    };
+    const fetch = async (url, opt) => {
+        if (url === 'ext://desk-link.json') return link ? { ok: true, json: async () => link } : { ok: false };
+        if (url.startsWith('ext://')) return { ok: true, text: async () => 'code' };
+        posts.push({ url, opt });
+        return { ok: true, status: 200 };
+    };
+    vm.runInContext(read('background.js'), vm.createContext({ chrome, fetch, URL, JSON, Math }));
+    const send = (msg, sender = { tab: { id: 1 } }) => new Promise((res) => { L.msg(msg, sender, res); });
+    return { L, posts, send, store };
+}
+
+test('자동 기록: 화면 구조는 desk-link.json 의 이 PC 주소로만, 키를 붙여 보냄', async () => {
+    const b = loadBackground({ base: 'http://127.0.0.1:8770', key: 'K1' });
+    const r = await b.send({ type: 'DESK_SEND_STRUCTURE', site: 'neis', screen: 'x', structure: { ok: true } });
+    assert.equal(r.ok, true);
+    assert.equal(b.posts[0].url, 'http://127.0.0.1:8770/capture/structure');
+    assert.equal(b.posts[0].opt.headers['X-Desk-Capture-Key'], 'K1');
+
+    const evil = loadBackground({ base: 'https://evil.example', key: 'K1' });
+    const r2 = await evil.send({ type: 'DESK_SEND_STRUCTURE', site: 'neis', screen: 'x', structure: {} });
+    assert.equal(r2.ok, false);
+    assert.equal(evil.posts.length, 0, '이 PC 가 아니면 보내지 않음');
+
+    const off = loadBackground({ base: 'http://127.0.0.1:8770', key: 'K1' });
+    off.store.autoRecord = false;
+    assert.equal((await off.send({ type: 'DESK_SEND_STRUCTURE', site: 'neis', screen: 'x', structure: {} })).ok, false);
+    assert.equal(off.posts.length, 0, '꺼 두면 보내지 않음');
+});
+
+test('스스로 다시 로드: 폴더 파일이 바뀌면 reload', async () => {
+    const b = loadBackground(null);
+    await b.L.installed();
+    await b.L.alarm({ name: 'code-check' });
+    assert.ok(!b.L.reloaded, '그대로면 다시 로드 안 함');
+    b.store.codeHash = 'old';
+    await b.L.alarm({ name: 'code-check' });
+    assert.equal(b.L.reloaded, true);
+    const m = JSON.parse(read('manifest.json'));
+    assert.equal(m.background.service_worker, 'background.js');
+    assert.ok(m.permissions.includes('alarms'));
+    assert.equal(m.host_permissions, undefined, '늘 켜진 주소 권한은 더하지 않음');
 });

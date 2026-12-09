@@ -81,6 +81,7 @@ DEFAULTS = {
     "ai_gemini_key": "",
     # 브라우저 단축키로 화면 보내기 (설정에서 켜면 만들어지는 연결 키, 비어 있으면 꺼짐)
     "capture_key": "",
+    "capture_auto": True,   # 2026-12-09 확장 자동 연결: 켜질 때 키를 만들고 확장 폴더에 desk-link.json (desk/extlink.py)
     # 텔레그램
     "telegram_token": "",
     "telegram_detail": "titles",  # counts: 개수만 / titles: 제목까지 / summary: 요약까지

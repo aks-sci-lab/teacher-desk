@@ -51,3 +51,20 @@ function genericMarkdown(res) {
   win(res.page, '이 화면');
   return L.join('\n');
 }
+
+// 자동 기록 켜기·끄기(chrome.storage.local.autoRecord) + 업무 데스크 연결 상태
+(() => {
+  if (typeof document === 'undefined') return;
+  const box = document.getElementById('chkAutoRecord');
+  const state = document.getElementById('autoRecordState');
+  if (!box || !chrome.storage) return;
+  const show = async () => {
+    const { autoRecord } = await chrome.storage.local.get('autoRecord');
+    box.checked = Boolean(autoRecord);
+    const link = await chrome.runtime.sendMessage({ type: 'DESK_LINK_STATE' }).catch(() => null);
+    state.textContent = !link?.linked ? '업무 데스크 연결 파일이 없어요. 앱 폴더(teacher-desk\\neis-work-auto)에서 로드했는지, 데스크가 켜져 있는지 봐 주세요.'
+      : box.checked ? `켜짐 — 저장 위치: 업무 데스크 data/structures (${link.base})` : '꺼짐';
+  };
+  box.addEventListener('change', async () => { await chrome.storage.local.set({ autoRecord: box.checked }); show(); });
+  show();
+})();

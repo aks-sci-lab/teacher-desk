@@ -6,7 +6,8 @@
   "permissions": [
     "storage",
     "activeTab",
-    "scripting"
+    "scripting",
+    "alarms"
   ],
   "action": {
     "default_popup": "popup.html",
@@ -49,5 +50,8 @@
   "optional_host_permissions": [
     "http://127.0.0.1/*",
     "http://localhost/*"
-  ]
+  ],
+  "background": {
+    "service_worker": "background.js"
+  }
 }

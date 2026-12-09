@@ -1250,7 +1250,7 @@
     const data = event.data;
     if (!data || data.source !== SOURCE_CONTENT || !data.requestId) return;
     if (String(data.action || '').startsWith('SETEUK_')) return; // page-seteuk.js 가 답함
-    if (data.action === 'INSPECT_GENERIC') return; // page-inspect-generic.js 가 답함
+    if (data.action === 'INSPECT_GENERIC' || data.action === 'SCREEN_SIGNATURE') return; // page-inspect-generic.js 가 답함
 
     let result;
     try {

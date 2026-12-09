@@ -140,12 +140,35 @@
     return { ok: true, generic: true, analyzedAt: new Date().toISOString(), page: inspectWindow(window, maskPii !== false, 0) };
   }
 
+  // 자동 기록용 '지금 열린 화면' 목록(가벼움): 나이스 = 돌고 있는 앱 ID, 에듀파인 = 업무·떠 있는 창의 폼 파일 이름
+  function handleSignature() {
+    const keys = [];
+    const apps = tryv(() => window.cpr.core.Platform.INSTANCE.getAllRunningAppInstances(), []) || [];
+    for (const a of apps) { const id = tryv(() => a.app.id, ''); if (id) keys.push(String(id)); }
+    const nx = window.nexacro;
+    if (nx) {
+      const app = tryv(() => nx.getApplication());
+      const formKey = (fr) => String(tryv(() => fr.form?._url || '', '') || '').split('?')[0].split('/').pop().replace(/\.xfdl\.js$/, '');
+      // 열린 업무 화면 목록: 에듀파인은 app.gdsOpenMenu(winId·menuId·title, 2026-12-09 확인)에 적어 둠. 없으면 업무 틀 이름
+      const om = tryv(() => app.gdsOpenMenu);
+      const n = tryv(() => om.getRowCount(), 0) || 0;
+      for (let r = 0; r < n; r++) {
+        const mid = tryv(() => om.getColumn(r, 'menuId'), '');
+        const title = String(tryv(() => om.getColumn(r, 'title'), '') || '').replace(/[^0-9A-Za-z가-힣()]+/g, '').slice(0, 30);
+        if (mid) keys.push(`${mid}_${title}`);
+      }
+      if (!n) for (const fr of listOf(tryv(() => app.gv_workFrame?.frames))) keys.push(`${tryv(() => fr.name, '')}_${formKey(fr)}`);
+      for (const p of listOf(tryv(() => nx.getPopupFrames()))) keys.push(`popup:${formKey(p)}`);
+    }
+    return { ok: true, keys: keys.filter(Boolean), cpr: apps.length > 0, nexacro: Boolean(nx) };
+  }
+
   window.addEventListener('message', (event) => {
     if (event.source !== window || event.origin !== window.location.origin) return;
     const data = event.data;
-    if (!data || data.source !== SOURCE_CONTENT || !data.requestId || data.action !== 'INSPECT_GENERIC') return;
+    if (!data || data.source !== SOURCE_CONTENT || !data.requestId || !['INSPECT_GENERIC', 'SCREEN_SIGNATURE'].includes(data.action)) return;
     let result;
-    try { result = handleInspectGeneric(data.payload || {}); } catch (err) { result = { ok: false, error: err?.message || String(err) }; }
+    try { result = data.action === 'SCREEN_SIGNATURE' ? handleSignature() : handleInspectGeneric(data.payload || {}); } catch (err) { result = { ok: false, error: err?.message || String(err) }; }
     window.postMessage({ source: SOURCE_PAGE, requestId: data.requestId, payload: result }, window.location.origin);
   });
 })();

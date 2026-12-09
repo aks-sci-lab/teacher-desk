@@ -83,10 +83,33 @@
     });
   }
 
+  // 자동 기록(팝업 [화면 분석] 탭에서 켬): 새 화면이 열리면 그 구조(값 없음)를 업무 데스크로. 5초마다 열린 화면 목록만 가볍게 봄
+  const SITE = IS_NEIS ? 'neis' : IS_EDU ? 'edufine' : 'other';
+  const seen = new Set();
+  let recording = false;
+  async function recordTick() {
+    if (!recording || document.hidden) return;
+    const sig = await callPageBridge('SCREEN_SIGNATURE', {}, 5000);
+    if (!sig?.ok) return;
+    const fresh = sig.keys.filter((k) => !seen.has(k));
+    if (!fresh.length) return;
+    const structure = sig.cpr ? await callPageBridge('INSPECT_SCREEN', { includeHidden: false, maskPii: true }, 20000)
+      : await callPageBridge('INSPECT_GENERIC', { maskPii: true }, 20000);
+    if (!structure?.ok) return;
+    const res = await chrome.runtime.sendMessage({ type: 'DESK_SEND_STRUCTURE', site: SITE, screen: fresh[fresh.length - 1],
+      title: document.title.slice(0, 60), structure }).catch(() => null);
+    if (res?.ok) fresh.forEach((k) => seen.add(k)); // 못 보냈으면 다음에 다시
+  }
+  if (IS_NEIS || IS_EDU) {
+    chrome.storage.local.get('autoRecord').then((o) => { recording = Boolean(o?.autoRecord); }).catch(() => {});
+    chrome.storage.onChanged.addListener((ch) => { if (ch.autoRecord) recording = Boolean(ch.autoRecord.newValue); });
+    setInterval(() => { recordTick().catch(() => {}); }, 5000);
+  }
+
   chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
     if (!message || !message.action) return false;
 
-    if (IS_EDU && message.action !== 'INSPECT_GENERIC') { sendResponse({ ok: false, error: '에듀파인에서는 화면 분석만 돼요.' }); return false; }
+    if (IS_EDU && !['INSPECT_GENERIC', 'SCREEN_SIGNATURE'].includes(message.action)) { sendResponse({ ok: false, error: '에듀파인에서는 화면 분석만 돼요.' }); return false; }
     const g = gatePayload(message.action, message.payload || {});
     if (g.error) { sendResponse({ ok: false, error: g.error }); return false; }
     callPageBridge(message.action, g.payload)
