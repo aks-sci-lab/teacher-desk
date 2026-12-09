@@ -14,6 +14,7 @@
 - (급함·따로 머지) 학기 자기 평가서 독립 웹앱 `pass/self/`(학생)·`pass/self/teacher.html`(선생님), 규칙 `desk/evalcloud.rules` selfs, 머지 뒤 선생님이 규칙 다시 게시(`DESIGN.md` '학기 자기 평가서 독립 웹앱'). 데스크 평가 쪽으로 불러오기는 평가 M 줄기에서.
 - (묶음 대기) 쪽지 원문처럼: `desk/memohtml.py`(걸러서 `items.body_html`)·`web/js/views/msghtml.js`(표·굵게·색·링크, 날짜 밑줄 `markDatesIn`), 링크는 `msgdates.linkify`. 학교 PC 에서 진짜 쪽지 모양 확인 남음.
 - (#413 머지 뒤 PR, 묶음 대기) 출석부 이번 주 기본·[한 달로 펼치기]·오른쪽 이달 결석·지각·조퇴·외출 칸, 데스크 화면의 브라우저 기본 prompt → `appdialog.js` askText(`DESIGN.md` '출석부 한 주·한 달'). 다음: 평가·교육과정 앱의 alert·confirm·prompt 바꾸기(따로).
+- (묶음 대기) 학생 자기 평가서 = 과목·학기에 하나(`eval_plan.self_id`, `evalplan.make_self`, 틀 `evalwb.SELF_ITEMS` 다섯 칸), 학생 팝업 [📋 세특 참고로 복사]. 다음: M3-1 `evalexport` 에 자기 평가서 답도 넣어 세특 초안에 잇기.
 - (묶음 대기) 수업 진도표 R1: 시간표 [진도표] 팝업(과목 칩·고른 반 다음 차시·반별 ✓ 표·차시 붙여 넣기·자료 링크), 수업 칸 '다음 N차시' 칩(`desk/lessons.py`·`web/js/views/lessons.js`, `DESIGN.md` '수업 진도표 R1'). 다음 R2 드라이브에서 고르기(구글 로그인, drive.file) → R3 전자칠판 `/board`(Firestore, 학생 정보 없음) → R4 브리핑·텔레그램 '3반 진도'.
 - (묶음 대기) 증 쓰기 한 장(`views/slipform.js`): 조퇴증·외출증·결석계 위 같은 종류 줄, [저장]/[저장하고 인쇄], 새 증은 연락처 옆 [확인함] 눌러야 저장, AI 결석계는 채운 칸 열기. 다음: 이달 출석부 팝업('빠진 서류 N').
 - (묶음 대기) 위쪽 탭 = 열린 창 모으기(선생님 안 A): 떠 있는 창마다 위쪽 탭, 아래 '열린 창' 줄 없앰(`sendbar.js`·`docwin.js bounds`). 다음 D2 시간표·일정.

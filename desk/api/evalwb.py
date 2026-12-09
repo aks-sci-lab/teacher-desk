@@ -223,6 +223,14 @@ def evalplan_area_add(app, q, body, pid):
     return _plan(evalplan.add_area, app.db, _id(pid), body)
 
 
+@api("POST", r"/api/evalplan/plan/(\d+)/self")
+def evalplan_self(app, q, body, pid):
+    """이 과목·학기 학생 자기 평가서(학기에 하나): 있으면 그것, 없으면 새로."""
+    d = _plan(evalplan.make_self, app.db, _id(pid))
+    app.db.log("평가 홈: 학기 자기 평가서")
+    return d
+
+
 @api("POST", r"/api/evalplan/plan/(\d+)/starter")
 def evalplan_starter(app, q, body, pid):
     _plan(evalplan.add_starter, app.db, _id(pid))
