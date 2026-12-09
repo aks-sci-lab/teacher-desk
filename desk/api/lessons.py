@@ -171,11 +171,7 @@ def lessons_board(app, q, body):
            "error": app.lessonboard.last_error, "rules_ok": None,
            "short": lessonboard.short_url(), "pair": lessonboard.pair_info(app.db)}
     if out["url"] and out["connected"]:
-        try:
-            ec.get("_rules/r3")          # 없음(None) = 새 규칙, 막힘 = 옛 규칙
-            out["rules_ok"] = True
-        except evalcloud.EvalCloudError as e:
-            out["rules_ok"] = False if e.kind == "denied" else None
+        out["rules_ok"] = ec.rules_ok()   # 합친 규칙 판 하나로 봄(True·False·모르면 None)
     return out
 
 

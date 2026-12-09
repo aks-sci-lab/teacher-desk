@@ -164,7 +164,7 @@ async function boardPop(anchor) {
         const img = el('img.lp-qr', { alt: '전자칠판에서 찍을 QR' });
         qrDataUrl(r.url).then(src => { if (src) img.src = src; });
         clear(body,
-            r.rules_ok === false && el('p.lp-warn', '평가 클라우드 규칙을 새로 게시해야 칠판이 열려요: ⚙ 설정 → 평가 클라우드 → [규칙 복사] 뒤 콘솔에 붙여 넣기'),
+            r.rules_ok === false && el('p.lp-warn', '게시된 Firebase 규칙이 예전 것이라 칠판이 안 열려요: ⚙ 설정 → 평가 클라우드 → [규칙 복사] 뒤 콘솔에 붙여 넣고 [게시] 한 번(모든 기능 규칙이 하나로 들어 있어요)'),
             r.error && el('p.lp-warn', r.error),
             el('ol.lp-steps', el('li', '전자칠판 브라우저 주소 칸에 ', el('b', r.short), ' 입력'),
                 el('li', '아래 번호 6자리를 칠판 숫자 판에 누르기 — 한 번이면 그 칠판이 기억해요')),

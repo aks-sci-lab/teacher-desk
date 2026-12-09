@@ -63,8 +63,8 @@ export function teacherLogout() { localStorage.removeItem(TKEY); }
 export function teacherApi(client) {
     return {
         uid: () => client.uid(),
-        // 규칙 판: 새 규칙이면 '없음'(null), 옛 규칙이면 막힘
-        async rulesOk() { try { await client.get('_rules/s1'); return true; } catch (e) { if (e.kind === 'denied') return false; throw e; } },
+        // 규칙 판: 합친 규칙(desk/evalcloud.rules) 맨 위 '규칙 판' 이름 하나로 봄. 새 규칙이면 '없음'(null), 옛 규칙이면 막힘
+        async rulesOk(mark) { try { await client.get(`_rules/${mark || 's1'}`); return true; } catch (e) { if (e.kind === 'denied') return false; throw e; } },
         listForms: () => client.list('selfs'),
         listSubs: (fid) => client.list(`selfs/${fid}/subs`),
         async createForm(data) {
@@ -87,3 +87,9 @@ export function teacherApi(client) {
     };
 }
 export { enc };
+
+// 합친 규칙 글에서 '규칙 판' 이름(v1 …)을 읽음(desk/evalcloud.py rules_mark 와 같음). 없으면 null
+export function rulesMark(text) {
+    const m = /^\/\/ 규칙 판: ([a-z0-9]+)\s*$/m.exec(text || '');
+    return m ? m[1] : null;
+}
