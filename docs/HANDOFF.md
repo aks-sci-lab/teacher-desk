@@ -29,8 +29,8 @@
 - 주의: `pass/`·Firebase 규칙이 바뀌면 따로 머지 + 선생님 규칙 다시 게시, 평가가 열린 시간엔 머지 안 함. 스킬 `td-exam-app`.
 
 ## 교육과정
-- 지금: 원본이 `web/curriculum`, PC 자동 백업, 수강신청 Firebase(규칙 게시·예행연습 통과 12-09), 옛 Supabase 수강신청·구글 로그인 걷어 냄(C2-4).
-- 다음: C2-5 자료 원본을 PC 로(메뉴 안에 바로). 학급 편성 G0 → G1 → G3 → G2 시안 → G2 → G4.
+- 지금: 원본이 `web/curriculum`, 자료 원본은 PC(C2-5), 수강신청 Firebase. 학급 편성 계산 `homeroom-assign.js`·올해 엑셀 읽기 `yearfile-import.js`, 6단계 [올해 파일 올리기] 팝업 `yearfile-view.js`.
+- 다음: G2 학급 편성 팝업 `homeroom-view.js`(개발자 모드) 학교 PC 확인 → 쓰는 화면으로. G4 보고서. 2단계 결과 반영은 압핀 모양(블록 글자·학적 포함)도 읽음. 성적·분리 묶음은 `store.homeroom` 에만(이름 없음).
 - 주의: 학교 PC 에서 '규칙 다시 게시' 경고가 없는지 확인 남음. Supabase 프로젝트 멈춤·curriculum-planner 보관은 선생님 승인 뒤. 스킬 `td-curriculum`.
 
 ## 웹 게시
@@ -68,8 +68,8 @@
 - 주의: 판 안 올린 머지에서 `release` 가 '내보내지 않음' 으로 끝나는 건 정상. 계획·이유는 `docs/DESIGN.md` '빠른 배포 U0'.
 
 ## 일하는 틀(지침·시험·머지)
-- 지금: 규칙은 `AGENTS.md` 한 곳, 머지 라벨 셋, 지킴이 시험(파일 길이·브라우저 기본 창·한쪽 색 띠·겹침 표시·문서 모양·조각 모양·파일 맨 위 설명). 바뀐 점은 `docs/changes/` 조각 → 판 올릴 때 `tools/bump.py`(DESIGN 차례도), 옛 계획·기록은 `docs/archive/`, 파일 지도는 `tools/filemap.py`.
-- 다음: 뼈대 줄기(계획 'https://claude.ai/artifact/B1QJv1pSX2pm1cA9RR7PtP' '검토 반영 뒤 순서') S2a server.py 안 고쳐도 되게(API 목록 한 줄씩·`@api` 표시, 옮기지 않음) → S2b 옮기기(점심 판 직후·windows-zip 통과 뒤) → S5 지킴이.
+- 지금: 규칙은 `AGENTS.md` 한 곳, 머지 라벨 셋, 지킴이 시험(파일 길이·브라우저 기본 창·한쪽 색 띠·겹침 표시·문서 모양·조각 모양·파일 맨 위 설명). 바뀐 점은 `docs/changes/` 조각 → 판 올릴 때 `tools/bump.py`(DESIGN 차례도), 옛 계획·기록은 `docs/archive/`, 파일 지도는 `tools/filemap.py`. 새 API 파일은 `desk/api/__init__.py` 목록에 한 줄(`server.py` 안 고침).
+- 다음: 뼈대 줄기(계획 'https://claude.ai/artifact/B1QJv1pSX2pm1cA9RR7PtP' '검토 반영 뒤 순서') S2b HTTP 처리를 새 파일 webguard.py 로 옮기기(첫 커밋에 공개 이름 지킴 시험, 점심 판 직후·windows-zip 통과 뒤, 머지 스레드가 server.py 고치는 PR 반나절 멈춤) → S5 지킴이.
 - 주의: 머지는 머지 전용 스레드만(스킬 `td-bundle-merge`).
 
 ## 나중 과제 (선생님이 다시 말하면)

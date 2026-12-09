@@ -1,6 +1,6 @@
 """서버 API: 내 자료 관리 (0.6.152) — 용량 보기·백업 내려받기·백업에서 되살리기·비밀값 지우기. 동작은 desk/mydata.py.
 
-화면은 web/js/views/mydata.js (⚙ 설정 → 내 자료). desk/server.py 맨 아래에서 불러 길(@api)을 등록합니다.
+화면은 web/js/views/mydata.js (⚙ 설정 → 내 자료). desk/api/__init__.py 의 MODULES 목록으로 불러 길(@api)을 등록합니다.
 """
 
 from ..server import *  # noqa: F401,F403  공통 도우미(need·api 등)
@@ -20,7 +20,7 @@ def mydata_backup(app, q, body):
             {"Content-Disposition": f'attachment; filename="{name}"', "Cache-Control": "no-store"})
 
 
-@api("POST", "/api/mydata/restore")
+@api("POST", "/api/mydata/restore", raw=True)
 def mydata_restore(app, q, body):
     raw = body.get(RAW_KEY)
     need(isinstance(raw, bytes) and raw, "백업 파일을 골라 주세요")

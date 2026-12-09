@@ -61,3 +61,12 @@ python -m unittest tests.test_curriculum_names -v   # 자료 이름 지킴이
 - C2 끝(0.6.214 + C2-4): Supabase 코드·구글 로그인·테스트봇·옛 학생 입구(#student)는 없음. 데스크 밖(file://)에서 열면 웹 수강신청 칸은 '업무 데스크 안에서만' 안내. 진짜 Firebase 예행연습 요령: 교사 쪽은 선생님 gcloud 로그인(관리자 권한)으로 `CourseCloud` 를 부르고, 학생 쪽은 node 로 `pass/course/js/course.js` 를 진짜 프로젝트에(익명). 관리자 서명 토큰으로 교사 흉내는 막힘 — 교사 규칙은 에뮬레이터 시험으로.
 - C2-5: 자료 원본은 PC(`web/curriculum/desk-backup.js` + `desk/curbackup.py` current.json 판 번호). 앱 저장 코드는 그대로 두고 저장 시각(`workspaceBrowserSavedAt`)을 보고 3초 안에 PC 로, 열 때는 `restoreWorkspaceBackup(…, {confirmed:true})` 로 맞춤(창이 다시 열림 → sessionStorage `desk-curriculum-pc-restoring` 로 판 기록). 두 브라우저 맞추기 시험: Playwright `browser.newContext()` 두 개(저장소가 따로)로 A 저장 → B 열기 → B 고침 → A `deskCurriculumBackup.syncWithPc()`. 웹 화면 흉내: `tools/build_web.py --out /tmp/webdist --keep 1` 뒤 `context.route(/ssaem-easy\.web\.app/)` 로 dist 파일을 주고, `/open` 의 Location 으로 바로 `goto`(리다이렉트는 route 안 걸림), 크롬 실행 인자 `--disable-features=LocalNetworkAccessChecks`.
 - C3: 화면 기준값 맞추기, 600줄 넘는 파일 나누기(app.js 9,500줄 — 함수 이름 표시 시험과 같이 옮길 것).
+
+## 학급 편성·압핀·시간표 시뮬레이션 (G0~G4, 2026-12-09~)
+- 계획 https://claude.ai/artifact/KH55psnXiEQ729REkU2Gr7 (rev 4 가 검토 반영), 검토 https://claude.ai/artifact/SaUgcQMzSkEFgv6SbhCCGE.
+- G1 계산 = `web/curriculum/homeroom-assign.js`(순수 계산, 담금질, `index.html` 에 아직 안 넣음), 시험 `tests/curriculum/homeroom-assign.test.cjs`(가짜 307명·11반). 꼭 지킬 것(분리·합반·고정·학급 단위 과목·반 인원)은 결과에서 다시 셈(`metrics.*Violations`).
+- 결과는 새 저장 자리가 아니라 6단계 내년 반 배정표 `state.classSections.classMaps[현학년]`(`homeroomNumbering` 이 `{classroom, number}` 모양을 만듦)과 `entry.classUnit.assign`(`result.unitAssign`)에 쓴다(G2). 명렬은 `state.applicationRosters`.
+- 성적은 이 PC 안에서만, 원본 성적 엑셀은 원본 보관소에 넣지 않음. 선생님이 올린 실제 엑셀(실명)은 저장소·시험에 넣지 않는다.
+- 데스크 CSP 가 `blob:` Worker 를 막음(G0 에서 `worker-src 'self' blob:`). 일꾼이 없으면 `homeroomAssignStart(...).step(n)` 으로 조금씩.
+- 올해 파일: 읽기 `yearfile-import.js`(순수, 시험 `yearfile-import.test.cjs`) + 팝업 `yearfile-view.js`(6단계 [올해 파일 올리기]). 반 편성 결과의 성별·성적·분리/합반은 `state.classSections.homeroom[현학년]`(이름 없음, `classSectionsRestore` 가 이 열쇠를 살림). 블록 배정 → `yearfilePins` 가 과목별로 파일 분반(블록·순번)과 앱 분반(ord)을 짝지어 `pins.sections`·`pins.students`. Playwright `setInputFiles` 는 한글 파일 이름이면 change 가 안 올 수 있음 → 시험 파일은 영어 이름.
+- G2 화면 `homeroom-view.js`: 6단계 [학급 편성](개발자 모드만 — 데스크 `/api/state` 의 `settings.dev_mode`, 시험은 주소 `?dev=1`). 편성안은 `homeroom[현학년].plan`(assign·rooms·maxSize·priority·numbering), 이름은 저장 안 하고 창 메모리(차수 명렬·올린 파일)에서만. 끌기는 pointer 이벤트 + `homeroomMoveTargets`. Playwright 확인은 가짜 300명 엑셀을 [올해 파일 올리기]로 넣은 뒤.

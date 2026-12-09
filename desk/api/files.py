@@ -1,6 +1,6 @@
 """서버 API: 업무 폴더 색인·문서 작성(서식)·파일 정리·태그 파일 탐색기.
 
-desk/server.py 맨 아래에서 불러 길(@api)을 등록합니다.
+desk/api/__init__.py 의 MODULES 목록으로 불러 길(@api)을 등록합니다.
 """
 
 from ..server import *  # noqa: F401,F403  공통 도우미(need·check_date·api 등)와 기능 모듈

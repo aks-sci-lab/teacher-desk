@@ -2622,9 +2622,12 @@
 
       const creditRow = rows[headerIndex] || [];
       const findColumn = (matcher) => creditRow.findIndex((value) => matcher(String(value ?? "").trim()));
-      const gradeColumn = findColumn((value) => value === "학년");
-      const classColumn = findColumn((value) => value === "반");
-      const numberColumn = findColumn((value) => value.includes("번호"));
+      // 압핀 '학적 포함' 모양(2026-12-10): 학년·반·번호는 내년 반, 현재학년·현재반·현재번호가 지금 반 → 지금 반을 쓴다(명렬·6단계가 현 학년 기준).
+      const current = (label) => findColumn((value) => value.replace(/\s+/g, "") === label);
+      const hasCurrent = current("현재학년") >= 0 && current("현재반") >= 0 && current("현재번호") >= 0;
+      const gradeColumn = hasCurrent ? current("현재학년") : findColumn((value) => value === "학년");
+      const classColumn = hasCurrent ? current("현재반") : findColumn((value) => value === "반");
+      const numberColumn = hasCurrent ? current("현재번호") : (findColumn((value) => value === "번호") >= 0 ? findColumn((value) => value === "번호") : findColumn((value) => value.includes("번호")));
       const nameColumn = findColumn((value) => value.includes("성명"));
       if ([gradeColumn, classColumn, numberColumn, nameColumn].some((column) => column < 0)) {
         throw new Error("학년/반/번호/성명 열을 자동으로 찾지 못했습니다. 헤더명을 확인해 주세요.");
@@ -2662,7 +2665,18 @@
       if (!courses.length) throw new Error("과목명과 학점이 있는 열을 찾지 못했습니다.");
       const titleIndex = titleRow === firstCandidate ? headerIndex - 1 : headerIndex - 2;
       applyResultHeaderHints(rows, courses, { titleIndex, headerIndex, gradeColumn, merges, sheetName });
-      labelRepeatedCourseColumns(courses);
+      // 압핀 블록 배정 모양: 칸에 블록 글자(A~Z). 같은 과목 열이 둘이면 학기가 아니라 같은 블록의 두 번째 분반(교사 2명 자리)이라 한 과목으로 합친다.
+      const blockCells = rows.slice(headerIndex + 1).flatMap((row) => courses.map((course) => String(row?.[course.column] ?? "").trim()).filter((value) => value && value !== "0"));
+      const blockMode = blockCells.length > 0 && blockCells.filter((value) => /^[A-Za-z](블록)?$/.test(value)).length / blockCells.length >= 0.9;
+      if (blockMode) {
+        const seen = new Map();
+        for (const course of [...courses]) {
+          const first = seen.get(course.name);
+          if (!first) { seen.set(course.name, course); continue; }
+          (first.extraColumns ||= []).push(course.column);
+          courses.splice(courses.indexOf(course), 1);
+        }
+      } else labelRepeatedCourseColumns(courses);
 
       const students = [];
       const skippedRows = [];
@@ -2681,7 +2695,7 @@
           }
           continue;
         }
-        const selections = courses.filter((course) => isSelected(row[course.column]));
+        const selections = courses.filter((course) => isSelected(row[course.column]) || (course.extraColumns || []).some((column) => isSelected(row[column])));
         students.push({
           id: `${grade}-${classroom}-${number}-${name}`,
           grade, classroom, number, name, selections,

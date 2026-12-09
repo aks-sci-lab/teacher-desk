@@ -1,6 +1,6 @@
 """서버 API: 오늘(브리핑)·주간 계획·꼭 할 일.
 
-desk/server.py 맨 아래에서 불러 길(@api)을 등록합니다.
+desk/api/__init__.py 의 MODULES 목록으로 불러 길(@api)을 등록합니다.
 """
 
 from ..server import *  # noqa: F401,F403  공통 도우미(need·check_date·api 등)와 기능 모듈

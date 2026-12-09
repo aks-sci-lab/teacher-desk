@@ -1,6 +1,6 @@
 """서버 API: AI 요약·질문·오른쪽 채팅창·CLI 연결·AI 검색·쿨메신저 보내기(채팅창).
 
-desk/server.py 맨 아래에서 불러 길(@api)을 등록합니다.
+desk/api/__init__.py 의 MODULES 목록으로 불러 길(@api)을 등록합니다.
 """
 
 from ..server import *  # noqa: F401,F403  공통 도우미(need·check_date·api 등)와 기능 모듈
@@ -160,7 +160,7 @@ def ai_question(app, q, body):
 _AI_CHAT_LOCK = threading.Lock()
 
 
-@api("POST", "/api/ai/chat/extract")
+@api("POST", "/api/ai/chat/extract", raw=True)
 def ai_chat_extract(app, q, body):
     """채팅창에 붙여 넣거나 끌어다 놓은 파일(엑셀·PDF·한글·워드·CSV·텍스트)에서 글자만 뽑아 돌려줌 (0.6.68).
     디스크·DB·로그에 파일 내용을 저장하지 않음."""
@@ -174,7 +174,7 @@ def ai_chat_extract(app, q, body):
         raise ApiError(400, str(e)) from e
 
 
-@api("POST", "/api/ai/chat/read-page")
+@api("POST", "/api/ai/chat/read-page", raw=True)
 def ai_chat_read_page(app, q, body):
     """0.6.120 스캔 PDF 의 한 쪽 그림(화면의 pdf.js 가 만든 JPEG)을 사진 읽는 AI 로 옮겨 적음.
     그림·글은 저장하지 않음. 한 번에 한 쪽만 (채팅 질문과 같은 자물쇠)."""

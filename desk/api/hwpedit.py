@@ -179,7 +179,7 @@ def _new_name(folder, stem, ext):
     raise ApiError(400, "같은 이름의 고친 파일이 너무 많습니다")
 
 
-@api("POST", "/api/hwpedit/save")
+@api("POST", "/api/hwpedit/save", raw=True)
 def post_hwpedit_save(app, q, body):
     """{name, data(base64), path?: 업무 폴더에서 연 원본}. 원본 옆(또는 만든 문서 폴더)에 새 파일로만 저장."""
     name = text_field(body.get("name"), "파일 이름", 200, required=True)
