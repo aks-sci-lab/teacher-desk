@@ -33,7 +33,7 @@ test("all shipped scripts, styles and local download links exist", () => {
 test("static UI bindings refer to unique shipped or dynamically generated IDs", () => {
   const ids = [...html.matchAll(/\bid="([^"]+)"/g)].map((match) => match[1]);
   assert.equal(new Set(ids).size, ids.length, "HTML IDs must be unique");
-  const filenames = ["app.js", "course-groups.js", "supabase-client.js", "result-import.js", "round-status.js",
+  const filenames = ["app.js", "course-groups.js", "result-import.js", "round-status.js",
     "curriculum-versions.js", "hours-stats.js", "curriculum-subject-actions.js", "curriculum-choice-blocks.js", "curriculum-data.js", "curriculum-data-view.js",
     "curriculum-subject-list.js", "curriculum-annual.js", "workspace-file.js", "app-version.js", "course-checks.js", "curriculum-compliance.js",
     "workspace-store.js", "view-keep.js", "workspace-header.js", "neis-enrollment.js", "curriculum-reconvert.js", "curriculum-office-format.js", "course-semester-picks.js", "round-copy.js",
@@ -69,6 +69,4 @@ test("index.html loads every app script once, the shared helpers before app.js, 
   assert.ok(at("timetable-view.js") > at("class-sections-view.js"), "timetable-view.js after class-sections-view.js");
   const versions = new Set(scripts.filter((item) => item.version).map((item) => item.version));
   assert.equal(versions.size, 1, `one cache version: ${[...versions].join(", ")}`);
-  const testBot = fs.readFileSync(path.join(root, "test-bot.html"), "utf8");
-  for (const match of testBot.matchAll(/\?v=([^"]+)"/g)) assert.ok(versions.has(match[1]), `test-bot.html uses the same cache version (${match[1]})`);
 });

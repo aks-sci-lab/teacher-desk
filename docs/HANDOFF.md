@@ -1,6 +1,6 @@
 # 인수인계 — 줄기별 지금 상태
 
-기준: main 0.6.230 (2026-12-09). 규칙은 `AGENTS.md`, 학교 PC 확인은 `docs/PC-CHECKS.md`, 선생님께 여쭐 것은 `docs/ASKS.md`, 열린 PR 은 GitHub 라벨(`묶음 대기`·`따로 머지`·`선생님 판단`).
+기준: main 0.6.232 (2026-12-09). 규칙은 `AGENTS.md`, 학교 PC 확인은 `docs/PC-CHECKS.md`, 선생님께 여쭐 것은 `docs/ASKS.md`, 열린 PR 은 GitHub 라벨(`묶음 대기`·`따로 머지`·`선생님 판단`).
 
 **읽는 법**: 내 일의 줄기 칸만 읽는다. **고치는 법**: 그 칸의 줄을 바꿔 쓴다(더하지 않는다). 한 줄기는 '지금'·'다음'·'주의' 세 줄까지, 끝난 일은 지운다(기록은 `docs/CHANGELOG.md`). PR 상태(묶음 대기 등)는 여기 적지 않고 라벨로. 새 줄기는 맨 아래 '나중 과제' 위에 칸을 만든다. 머지 전용 스레드가 묶음 머지 때 기준 버전을 맞춘다. 길이·모양은 `tests/test_docs_guard.py` 가 지킨다.
 
@@ -29,9 +29,9 @@
 - 주의: `pass/`·Firebase 규칙이 바뀌면 따로 머지 + 선생님 규칙 다시 게시, 평가가 열린 시간엔 머지 안 함. 스킬 `td-exam-app`.
 
 ## 교육과정
-- 지금: 원본이 `web/curriculum`, PC 자동 백업, 수강신청 Firebase(규칙 게시·예행연습 통과 12-09).
-- 다음: C2-4 옛 Supabase 걷어 내기 → C2-5 자료 원본을 PC 로(메뉴 안에 바로). 학급 편성 G0 → G1 → G3 → G2 시안 → G2 → G4.
-- 주의: Supabase 프로젝트 멈춤·curriculum-planner 보관은 선생님 승인 뒤. 스킬 `td-curriculum`.
+- 지금: 원본이 `web/curriculum`, PC 자동 백업, 수강신청 Firebase(규칙 게시·예행연습 통과 12-09), 옛 Supabase 수강신청·구글 로그인 걷어 냄(C2-4).
+- 다음: C2-5 자료 원본을 PC 로(메뉴 안에 바로). 학급 편성 G0 → G1 → G3 → G2 시안 → G2 → G4.
+- 주의: 학교 PC 에서 '규칙 다시 게시' 경고가 없는지 확인 남음. Supabase 프로젝트 멈춤·curriculum-planner 보관은 선생님 승인 뒤. 스킬 `td-curriculum`.
 
 ## 웹 게시
 - 지금: 화면은 `ssaem-easy.web.app/v/<판>/`(main 머지 때 `web.yml` 자동 배포), 기록은 127.0.0.1 도우미. H1~H5 끝.

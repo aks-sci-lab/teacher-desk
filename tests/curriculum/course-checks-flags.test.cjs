@@ -282,15 +282,12 @@ test("web application status: teacher review is computed on screen from student 
   const legacy = ctx.courseCheckTeacherReview({ subjects: { "2": names.map((subject) => ({ subject })) }, groups: [], entries: data.entries }, "1");
   assert.equal(legacy.available, false);
   assert.equal(legacy.violators, 0);
-  // 화면 연결: 신청 현황 패널(위계 경고만 필터·요약), 과목 변경 목록 표시. 서버 함수는 새로 부르지 않는다.
-  const client = fs.readFileSync(path.join(root, "supabase-client.js"), "utf8");
-  const panel = functionSource(client, "async function showApplicationStatusPanel(", "function codeLockStatus(");
-  assert.match(panel, /rpc\("get_teacher_course_applications"/);
-  assert.match(panel, /courseCheckTeacherReview\(data, grade\)/);
-  assert.match(panel, / 위계 경고만/);
-  assert.match(panel, /위계 경고 \$\{review\.violators\}명/);
-  assert.doesNotMatch(panel, /rpc\("(?!get_teacher_course_applications)/);
-  assert.match(client, /⚠ 위계 경고/);
+  // 화면 연결(데스크 판 신청 현황): 같은 계산으로 위계 경고를 보여 주고, 막지는 않는다.
+  const client = fs.readFileSync(path.join(root, "desk-course.js"), "utf8");
+  const panel = functionSource(client, "async function showStatus(", "function editFor(");
+  assert.match(panel, /courseCheckTeacherReview\(\{ subjects: r\.courses, groups: r\.groups/);
+  assert.match(panel, /⚠ 위계 경고 \$\{warned\}명/);
+  assert.match(panel, /⚠ 위계 경고 \$\{v\.course\}/);
 });
 
 test("Korean·math·English limit: one shared setting drives step 2 warning, popup list, certificate line, step 4 header and checklist note", () => {

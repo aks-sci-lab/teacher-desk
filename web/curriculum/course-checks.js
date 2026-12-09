@@ -1208,72 +1208,7 @@ function courseCheckAttachToSetup(setup) {
   return setup;
 }
 
-let courseCheckStudentApp = null;
-
-function courseCheckStudentSelected() {
-  return [...document.querySelectorAll("#cloudStudentChoices input:checked")].map((box) => box.value);
-}
-
-// 학생 화면을 그린 뒤(renderStudentApplication) 한 번 부른다.
-function courseCheckStudentRender(application, { preview = false } = {}) {
-  courseCheckStudentApp = application ? { application, preview } : null;
-  courseCheckStudentUpdate();
-}
-
-// 과목을 고를 때마다(updateSummary) 점검표와 과목 옆 경고를 다시 그린다.
-function courseCheckStudentUpdate() {
-  const panel = document.getElementById("courseCheckStudentPanel");
-  if (!panel) return;
-  document.querySelectorAll("#cloudStudentChoices .course-check-flag").forEach((flag) => flag.remove());
-  const result = courseCheckStudentApp ? courseCheckApplicationState(courseCheckStudentApp.application, courseCheckStudentSelected()) : null;
-  if (!result) {
-    panel.replaceChildren();
-    panel.classList.add("hidden");
-    return;
-  }
-  const esc = courseCheckEscape;
-  for (const issue of result.issues) {
-    const box = [...document.querySelectorAll("#cloudStudentChoices input")].find((input) => input.value === issue.courseSubject);
-    if (!box || box.closest("label")?.querySelector(`.course-check-flag[data-requires="${CSS.escape(issue.requires)}"]`)) continue;
-    const flag = document.createElement("span");
-    flag.className = `course-check-flag ${issue.status === "violation" ? "is-violation" : "is-unknown"}`;
-    flag.dataset.requires = issue.requires;
-    flag.textContent = issue.status === "violation" ? `선이수 필요: ${issue.requires}` : `확인: ${issue.requires} 이수`;
-    box.closest("label")?.appendChild(flag);
-  }
-  const semesterRows = result.semesters.map((row) => {
-    const percent = row.target ? Math.min(100, Math.round(row.earned / row.target * 100)) : 0;
-    const state = row.diff === 0 ? "ok" : row.diff < 0 ? "short" : "over";
-    return `<li class="course-check-semester" data-state="${state}"><div><strong>${esc(row.label)}</strong><span>${esc(courseCheckSemesterText(row).replace(/^\S+\s/, ""))}</span></div>
-      <span class="student-summary-track" role="progressbar" aria-label="${esc(row.label)} 학기 이수 학점" aria-valuemin="0" aria-valuemax="${row.target}" aria-valuenow="${row.earned}"><span style="width:${percent}%"></span></span></li>`;
-  }).join("");
-  const groupRows = result.groups.filter((group) => group.pick > 0).map((group) => {
-    const left = group.pick - group.chosen;
-    return `<li data-state="${left === 0 ? "ok" : left > 0 ? "short" : "over"}">${esc(`${group.semester ? `${result.grade}-${group.semester} ` : ""}${group.name.replace(/^\d-\d\s*/, "")}`)} <b>${group.chosen}/${group.pick}</b>${left > 0 ? ` · ${left}개 더` : left < 0 ? ` · ${-left}개 초과` : " ✓"}</li>`;
-  }).join("");
-  const issueRows = [...result.violations, ...result.unknowns].map((issue) =>
-    `<li class="${issue.status === "violation" ? "is-violation" : "is-unknown"}">${esc(courseCheckIssueText(issue, { student: true }))}</li>`).join("");
-  const familyRows = result.families.map((family) => `<tr data-state="${family.status}"><th scope="row">${esc(family.family)}</th><td>${family.earned}/${family.required}</td><td>${family.status === "ok" ? "충족" : family.status === "pending" ? "다른 학년 선택에 따라 충족 가능" : "부족"}</td></tr>`).join("");
-  const familyShort = result.families.filter((family) => !family.ok).length;
-  panel.innerHTML = `<h3>이수 점검 <small>저장 전 확인</small></h3>
-    ${semesterRows ? `<ul class="course-check-semesters">${semesterRows}</ul>` : ""}
-    ${groupRows ? `<ul class="course-check-groups" aria-label="선택 그룹별 남은 선택 수">${groupRows}</ul>` : ""}
-    ${issueRows ? `<ul class="course-check-issues" role="alert">${issueRows}</ul>` : `<p class="course-check-ok">위계(선이수) 점검: 이상 없음</p>`}
-    ${result.violations.length ? `<p class="course-check-warn-note">위계(선이수) 경고는 확인용입니다. 그대로 저장할 수 있으니 담당 선생님과 상의하세요.</p>` : ""}
-    ${result.cumulative ? `<p class="course-check-total">3년 누계(앞·뒤 학년은 편제표 기준) <b>${result.cumulative.earned}/${result.cumulative.target}학점</b> · 창의적 체험활동 ${result.cumulative.creative}학점 포함 총 ${result.cumulative.earned + result.cumulative.creative}/${result.cumulative.total}</p>` : ""}
-    ${familyRows ? `<details class="course-check-families"${familyShort ? " open" : ""}><summary>교과(군) 필수 이수 학점 ${familyShort ? `· 부족 ${familyShort}개` : "· 모두 충족"}</summary>
-      <table><thead><tr><th scope="col">교과(군)</th><th scope="col">이수/필수</th><th scope="col">상태</th></tr></thead><tbody>${familyRows}</tbody></table>
-      <p class="note">3년 지정 과목, 같은 교과(군)끼리 묶인 다른 학년 선택과목군, 지금 고른 과목으로 계산합니다.</p></details>` : ""}`;
-  panel.classList.remove("hidden");
-}
-
-// 신청 저장 뒤 안내에 덧붙일 위계 경고(저장은 막지 않는다). 예전 이벤트의 막기 값·서버 표시가 있어도 경고만 한다.
-function courseCheckStudentSaveNote(selected) {
-  if (!courseCheckStudentApp) return "";
-  const result = courseCheckApplicationState(courseCheckStudentApp.application, selected);
-  const count = result?.violations.length || 0;
-  return count ? ` 위계(선이수) 경고 ${count}건이 있는 채로 저장했습니다. ${courseCheckIssueText(result.violations[0], { student: true })}${count > 1 ? ` (외 ${count - 1}건)` : ""}` : "";
-}
+// 옛 Supabase 학생 화면용 점검표(courseCheckStudentRender 등)는 C2-4 에서 뺌 — 학생 페이지는 pass/course/js/checks.js(같은 계산, 같음 시험 tests/course-student.test.mjs).
 
 // ---- 2단계 '위계·학점 점검' 팝업
 
