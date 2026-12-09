@@ -155,29 +155,42 @@ async function sendToActiveTab(action, payload = {}) {
   }
 }
 
+// 맨 위 한 줄: 어디(나이스·에듀파인·모의 나이스) · 무슨 화면. 그 화면에서 할 일 칸을 바로 띄움(popup-shell.js 의 autoPanel — 선생님이 [다른 일]을 고른 뒤엔 바꾸지 않음)
 async function refreshStatus() {
   const badge = $('statusBadge');
   const msg = $('statusMsg');
+  const show = (name) => (window.autoPanel ? window.autoPanel(name) : null);
+  const [tab] = await chrome.tabs.query({ active: true, currentWindow: true }).catch(() => []);
+  const mock = /^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?\/neis-mock\//.test(tab?.url || '');
+  const site = mock ? '모의 나이스' : '나이스';
 
   const res = await sendToActiveTab('GET_STATUS');
-  if (!res?.ok && res?.edufine) {   // 에듀파인: 나이스 기능은 없고 화면 분석·자동 기록만 — '미연결'이 아님 (12-09 선생님 "연결 안됨이라고 뜨는데 괜찮아?")
+  if (!res?.ok && res?.edufine) {   // 에듀파인: 나이스 기능은 없고 화면 기록·분석만 — '미연결'이 아님 (12-09 선생님 "연결 안됨이라고 뜨는데 괜찮아?")
     badge.textContent = '에듀파인';
-    badge.className = 'badge badge-ok';
-    msg.textContent = '에듀파인에서는 [화면 분석]·자동 기록·요청 세기만 써요. 나이스 입력 기능은 나이스 화면에서 돼요.';
+    msg.textContent = '';
+    show('edufine');
     return;
   }
   if (!res?.ok) {
-    badge.textContent = '미연결';
-    badge.className = 'badge badge-err';
-    msg.textContent = res?.error || '나이스 페이지를 열어주세요.';
+    if (tab && isNeisTab(tab.url)) {   // 나이스 탭인데 연결이 안 됨 → 새로고침 안내
+      badge.textContent = site;
+      msg.textContent = '새로고침(F5) 해 주세요';
+      $('singleHint').textContent = '';
+      show('single');
+    } else {
+      badge.textContent = '다른 페이지';
+      msg.textContent = '';
+      show('none');
+    }
     return;
   }
+  badge.textContent = site;
+  const hint = $('singleHint');
 
   if (res.hasPopupApp) {
-    badge.textContent = '신청 창 준비됨';
-    badge.className = 'badge badge-ok';
-    msg.textContent = '개인근무상황 신청 팝업이 열려 있습니다. 바로 입력할 수 있습니다.';
-
+    msg.textContent = '근무상황 신청 창';
+    hint.textContent = '신청 창이 열려 있어요';
+    show('single');
     // 실제 나이스 신청 팝업의 연가사유 목록으로 실시간 동기화
     if (Array.isArray(res.options?.avRsn) && res.options.avRsn.length > 0) {
       const prev = $('avRsn').value;
@@ -189,33 +202,28 @@ async function refreshStatus() {
       }
     }
   } else if (res.hasChcSugApp) {
-    badge.textContent = '선택과목군 준비됨';
-    badge.className = 'badge badge-ok';
-    msg.textContent = '[편제·개설 > 2단계 선택과목군]에서 일괄 입력할 수 있습니다.';
+    msg.textContent = '편제 2단계 선택과목군';
+    show('edcoh');
     activateSubtab('chcsug');
   } else if (res.hasClassroomApp) {
-    badge.textContent = '강의실관리 준비됨';
-    badge.className = 'badge badge-ok';
-    msg.textContent = '[편제·개설 > 3단계 강의실]에서 일괄 등록할 수 있습니다.';
+    msg.textContent = '편제 3단계 강의실';
+    show('edcoh');
     activateSubtab('classroom');
   } else if (res.hasStuFrmtnApp) {
-    badge.textContent = '수강생편성 준비됨';
-    badge.className = 'badge badge-ok';
-    msg.textContent = '[편제·개설 > 5단계 수강생편성]에서 학생을 자동으로 체크할 수 있습니다.';
+    msg.textContent = '편제 5단계 수강생편성';
+    show('edcoh');
     activateSubtab('students');
   } else if (res.hasSeteukApp) {
-    badge.textContent = '세특 화면';
-    badge.className = 'badge badge-ok';
-    msg.textContent = '[세특] 탭에서 붙여 넣은 표로 칸을 채울 수 있어요. [저장]은 직접 눌러 주세요.';
-    document.querySelector('.tab-btn[data-tab="seteuk"]')?.click();
+    msg.textContent = '세특 화면';
+    show('seteuk');
   } else if (res.hasMainApp) {
-    badge.textContent = '목록 화면';
-    badge.className = 'badge badge-warn';
-    msg.textContent = '입력 실행 시 [신청] 창을 자동으로 연 뒤 입력합니다.';
+    msg.textContent = '근무상황 목록';
+    hint.textContent = '누르면 [신청] 창을 열고 채워요';
+    show('single');
   } else {
-    badge.textContent = '자동 이동 가능';
-    badge.className = 'badge badge-warn';
-    msg.textContent = '실행 시 [복무 > 개인근무상황관리 > 신청] 창까지 자동으로 엽니다.';
+    msg.textContent = '';
+    hint.textContent = '누르면 [복무 > 개인근무상황관리 > 신청] 창까지 열어요';
+    show('single');
   }
 }
 
@@ -779,4 +787,5 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   await loadPresets();
   await refreshStatus();
+  window.refreshLink?.();
 });

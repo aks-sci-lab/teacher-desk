@@ -3,32 +3,27 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>나이스 개인근무상황 자동입력</title>
+  <title>나이스·에듀파인 자동입력</title>
   <link rel="stylesheet" href="popup.css" />
 </head>
 <body>
-  <header class="header">
-    <div class="title-row">
-      <h1>나이스 근무상황 자동입력</h1>
-      <span id="statusBadge" class="badge badge-wait">확인 중...</span>
-    </div>
-    <div id="statusMsg" class="status-msg">나이스 개인근무상황관리 탭을 확인하고 있습니다.</div>
+  <header class="top">
+    <span id="linkDot" class="dot wait" aria-hidden="true"></span>
+    <span id="statusBadge" class="where">확인 중</span>
+    <span class="sub"><span id="statusMsg"></span><span id="linkState"></span></span>
+    <button id="btnDev" class="gear" type="button" title="개발자 도구 (화면 분석·양식 받기·시험용)" aria-label="개발자 도구">⚙</button>
   </header>
+  <div id="oldBanner" class="warn" hidden></div>
 
-  <nav class="tabs">
-    <button class="tab-btn active" data-tab="single">근무(단건)</button>
-    <button class="tab-btn" data-tab="batch">근무(다건)</button>
-    <button class="tab-btn" data-tab="edcoh">편제·개설</button>
-    <button class="tab-btn" data-tab="seteuk">세특</button>
-    <button class="tab-btn" data-tab="inspect">화면 분석</button>
-  </nav>
+  <main class="card">
 
   <!-- 탭 1: 단건 및 프리셋 -->
   <section id="tab-single" class="tab-panel active">
+    <h2>근무 신청 <small id="singleHint"></small></h2>
     <div class="preset-bar">
       <div class="preset-header">
-        <span class="label-sm">빠른 프리셋</span>
-        <button id="btnSavePreset" class="btn-link" type="button">+ 현재 입력값 저장</button>
+        <span class="label-sm">자주 쓰는 것</span>
+        <button id="btnSavePreset" class="btn-link" type="button">+ 지금 값 저장</button>
       </div>
       <div id="presetList" class="preset-chips"></div>
     </div>
@@ -110,6 +105,13 @@
         </label>
       </div>
 
+      <label>
+        <span>사유 또는 용무</span>
+        <input type="text" id="reason" placeholder="예: 개인 용무 / 병원 진료" />
+      </label>
+
+      <details class="more">
+        <summary>반복·연락처·목적지</summary>
       <div class="repeat-box">
         <div class="repeat-row">
           <label class="chk-inline">
@@ -132,11 +134,6 @@
         </div>
       </div>
 
-      <label>
-        <span>사유 또는 용무</span>
-        <input type="text" id="reason" placeholder="예: 개인 용무 / 병원 진료" />
-      </label>
-
       <div class="row-2">
         <label>
           <span>연락처 (선택, 비우면 유지)</span>
@@ -148,15 +145,18 @@
         </label>
       </div>
 
+      </details>
+
       <div class="actions">
         <button id="btnOpenPopup" class="btn-secondary" type="button">신청 창 열기</button>
-        <button id="btnFillSingle" class="btn-primary" type="submit">나이스에 자동 입력</button>
+        <button id="btnFillSingle" class="btn-primary" type="submit">나이스 칸 채우기</button>
       </div>
     </form>
   </section>
 
   <!-- 탭 2: 다건 일괄입력 -->
   <section id="tab-batch" class="tab-panel">
+    <h2>근무 여러 건 한꺼번에</h2>
     <p class="hint">
       엑셀이나 메모장에서 <strong>탭(Tab) 또는 쉼표(,)</strong>로 구분해 붙여넣으세요.<br />
       형식: <code>대분류, 소분류, 시작일, 종료일, 시작시각, 종료시각, 사유</code>
@@ -194,6 +194,7 @@
 
   <!-- 탭 3: 편제 및 과목개설 관리 (2단계 / 3단계 / 5단계 통합) -->
   <section id="tab-edcoh" class="tab-panel">
+    <h2>편제·개설</h2>
     <div class="subtabs">
       <button class="subtab-btn active" data-subtab="chcsug" type="button">2단계 선택과목군</button>
       <button class="subtab-btn" data-subtab="classroom" type="button">3단계 강의실</button>
@@ -291,6 +292,7 @@
 
   <!-- 탭: 세특 넣기 (popup-seteuk.js) — 칸만 채우고 [저장]은 선생님이 -->
   <section id="tab-seteuk" class="tab-panel">
+    <h2>세특 넣기</h2>
     <div id="stkScreen" class="stk-screen">나이스 [과목별 세부능력 및 특기사항]에서 과목을 고르고 [조회]를 눌러 주세요.</div>
     <label class="stk-drop" id="stkDrop">
       <textarea id="stkInput" rows="6" spellcheck="false"
@@ -320,8 +322,85 @@
       <p id="stkAfter" class="hint" hidden></p>
     </div>
 
-    <details class="stk-diag">
-      <summary>읽기 진단 (화면은 바꾸지 않아요)</summary>
+  </section>
+
+
+
+  <!-- 에듀파인: 화면 기록만(품의 넣기는 생기면 여기) -->
+  <section id="tab-edufine" class="tab-panel">
+    <h2>에듀파인에서 하는 일</h2>
+    <div id="autoRecordHome">
+    <div id="autoRecordRow" class="tg">
+      <div><b>화면 기록</b><div id="autoRecordState" class="muted">새 화면을 열면 모양(값 없음)을 업무 데스크에 저장해요.</div></div>
+      <label class="sw" title="화면 기록 켜기·끄기"><input type="checkbox" id="chkAutoRecord" /><span></span></label>
+    </div>
+    </div>
+    <p class="muted">나이스 일(근무 신청·세특·편제)은 나이스 화면에서 열면 여기에 떠요.</p>
+  </section>
+
+  <!-- 나이스·에듀파인이 아닌 페이지 -->
+  <section id="tab-none" class="tab-panel">
+    <h2>여기서는 할 일이 없어요</h2>
+    <p class="muted">나이스나 에듀파인 화면에서 이 단추를 누르면, 그 화면에서 할 수 있는 일이 바로 떠요. 아래 [다른 일]에서 미리 적어 둘 수는 있어요.</p>
+  </section>
+  </main>
+
+  <div id="othersWrap">
+    <div class="lab">다른 일</div>
+    <nav class="tabs others">
+      <button class="tab-btn active" data-tab="single" type="button">근무 신청</button>
+      <button class="tab-btn" data-tab="batch" type="button">여러 건</button>
+      <button class="tab-btn" data-tab="edcoh" type="button">편제·개설</button>
+      <button class="tab-btn" data-tab="seteuk" type="button">세특</button>
+    </nav>
+  </div>
+
+  <footer class="footer">
+    <div id="logBox" class="log-box">[저장]·[승인요청]·[마감]은 선생님이 직접 눌러요.</div>
+  </footer>
+
+  <!-- 톱니: 개발자 도구(아래서 올라오는 칸). 평소엔 안 씀 -->
+  <div id="devScrim" class="scrim" hidden></div>
+  <section id="devSheet" class="sheet" hidden role="dialog" aria-label="개발자 도구">
+    <div class="grab"></div>
+    <div class="sheet-head"><b>개발자 도구</b><button id="btnDevClose" class="x" type="button" aria-label="닫기">✕</button></div>
+    <p class="muted">화면 모양을 읽어 Claude 에게 보내거나, 업로드 양식을 받을 때만 써요. 학생 이름 같은 값은 담지 않아요.</p>
+    <div id="autoRecordDev"></div>
+    <details class="dev-item" open>
+      <summary>지금 화면 분석 → 복사</summary>
+      <div class="inspect-options">
+        <label class="chk-inline"><input type="checkbox" id="chkMaskPii" checked /><span>개인정보 가리기</span></label>
+        <label class="chk-inline"><input type="checkbox" id="chkIncludeHidden" /><span>숨은 칸도</span></label>
+      </div>
+      <div class="actions">
+        <button id="btnInspectEdcoh" class="btn-secondary" type="button">편제 1~6단계 차례로</button>
+        <button id="btnRunInspect" class="btn-primary" type="button">지금 화면 분석</button>
+      </div>
+      <textarea id="inspectOutput" class="inspect-output" rows="6" readonly
+        placeholder="분석하면 Claude·제미나이에 붙여 넣을 글이 여기 나와요."></textarea>
+      <div class="actions">
+        <button id="btnCopyMd" class="btn-secondary" type="button" disabled>글로 복사</button>
+        <button id="btnCopyJson" class="btn-secondary" type="button" disabled>JSON 복사</button>
+        <button id="btnDownloadMd" class="btn-secondary" type="button" disabled>.md 저장</button>
+      </div>
+    </details>
+
+    <details class="dev-item">
+      <summary>요청 세기 <span class="muted">단추가 서버로 무엇을 보내나</span></summary>
+      <p id="reqCountState" class="hint">[세기 시작] → 화면 단추를 직접 누름 → [지금 화면 분석]</p>
+      <div class="actions"><button id="btnReqCount" class="btn-secondary" type="button">세기 시작</button></div>
+    </details>
+
+    <details class="dev-item">
+      <summary>업로드 양식 내려받기</summary>
+      <label class="chk-inline"><input type="checkbox" id="chkIncludeExcel" /><span>[엑셀내려받기] 단추 것도</span></label>
+      <div class="actions">
+        <button id="btnDownloadTemplates" class="btn-secondary" type="button">이 화면 양식</button>
+        <button id="btnDownloadEdcohTemplates" class="btn-secondary" type="button">편제 1~6단계 양식</button>
+      </div>
+    </details>
+    <details class="dev-item">
+      <summary>세특 읽기 진단 (화면은 바꾸지 않아요)</summary>
       <p class="hint">나이스 화면 구조와 글자 수 셈법을 숫자로만 읽어요. 이름·세특 글은 담기지 않으니 복사해서 Claude 에게 보내 주시면 돼요.</p>
       <div class="actions">
         <button id="stkDiag" class="btn-secondary" type="button">진단하기</button>
@@ -330,7 +409,7 @@
       <textarea id="stkDiagOut" class="inspect-output" rows="6" readonly hidden></textarea>
     </details>
 
-    <details class="stk-diag">
+    <details class="dev-item">
       <summary>시험용: 모의 나이스</summary>
       <p class="hint">데스크 도우미가 켜진 PC 에서 <b>http://127.0.0.1:포트/neis-mock/</b> 을 열고 이 확장을 시험해요(가짜 학생). 켜면 크롬이 이 PC 주소 허락을 한 번 물어요. 진짜 나이스에는 영향이 없어요.</p>
       <div class="actions">
@@ -339,69 +418,9 @@
       </div>
       <p id="mockState" class="hint"></p>
     </details>
+    <p id="verLine" class="muted ver"></p>
   </section>
 
-  <!-- 탭 4: 화면 구조 자동 분석기 -->
-  <section id="tab-inspect" class="tab-panel">
-    <p class="hint">
-      현재 열려 있는 나이스(eXBuilder6)·에듀파인(넥사크로) 업무 화면·팝업의 <strong>컨트롤·그리드·데이터셋 구조</strong>를 자동 추출합니다. (실제 입력값 및 개인정보 제외)
-    </p>
-    <div class="inspect-options">
-      <label class="chk-inline">
-        <input type="checkbox" id="chkMaskPii" checked />
-        <span>개인정보 자동 마스킹</span>
-      </label>
-      <label class="chk-inline">
-        <input type="checkbox" id="chkIncludeHidden" />
-        <span>숨김 컨트롤 포함</span>
-      </label>
-    </div>
-    <label class="chk-inline">
-      <input type="checkbox" id="chkAutoRecord" />
-      <span>자동 기록: 나이스·에듀파인에서 새 화면을 열면 구조(값 없음)를 업무 데스크에 저장</span>
-    </label>
-    <p id="autoRecordState" class="hint"></p>
-    <div class="actions">
-      <button id="btnRunInspect" class="btn-primary" type="button">현재 화면 분석</button>
-      <button id="btnInspectEdcoh" class="btn-secondary" type="button">편제 1~6단계 순차 분석</button>
-    </div>
-    <div class="actions">
-      <button id="btnReqCount" class="btn-secondary" type="button">요청 세기 시작</button>
-    </div>
-    <p id="reqCountState" class="hint">에듀파인 [행추가] 같은 단추가 서버로 무엇을 보내는지 볼 때: 이 단추 → 화면 단추를 직접 누름 → [현재 화면 분석]</p>
-    <textarea
-      id="inspectOutput"
-      class="inspect-output"
-      rows="10"
-      readonly
-      placeholder="위 버튼을 누르면 AI(클로드/제미나이)에 바로 공유할 수 있는 Markdown 명세가 생성됩니다."
-    ></textarea>
-    <div class="actions">
-      <button id="btnCopyMd" class="btn-secondary" type="button" disabled>Markdown 복사</button>
-      <button id="btnCopyJson" class="btn-secondary" type="button" disabled>JSON 복사</button>
-      <button id="btnDownloadMd" class="btn-secondary" type="button" disabled>.md 저장</button>
-    </div>
-
-    <hr class="divider" />
-
-    <p class="hint">
-      <strong>업로드 파일 양식 일괄 다운로드</strong> (<code>파일올리기</code> 팝업 내 양식 포함)
-    </p>
-    <div class="inspect-options">
-      <label class="chk-inline">
-        <input type="checkbox" id="chkIncludeExcel" />
-        <span>엑셀내려받기 버튼도 포함</span>
-      </label>
-    </div>
-    <div class="actions">
-      <button id="btnDownloadTemplates" class="btn-secondary" type="button">현재 화면 양식 다운</button>
-      <button id="btnDownloadEdcohTemplates" class="btn-primary" type="button">편제 1~6단계 양식 다운</button>
-    </div>
-  </section>
-
-  <footer class="footer">
-    <div id="logBox" class="log-box">안전을 위해 [승인요청]은 자동으로 누르지 않습니다.</div>
-  </footer>
 
   <script src="verified.js"></script>
   <script src="popup-generic.js"></script>
@@ -409,5 +428,6 @@
   <script src="seteuk-core.js"></script>
   <script src="popup-seteuk.js"></script>
   <script src="popup-mock.js"></script>
+  <script src="popup-shell.js"></script>
 </body>
 </html>
