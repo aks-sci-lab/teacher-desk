@@ -289,3 +289,30 @@ def table_text(st):
         lines.append("\t".join(str(x) for x in (n, label, "", "식", 1, s["ship"], s["ship"], s["seller"])))
     lines.append("\t".join(["", "합계", "", "", "", "", str(st["sum"]["total"]), ""]))
     return "\n".join(lines)
+
+
+# 에듀파인 품의등록 품목 [파일] 올리기 양식(선생님이 준 '품목내역.xlsx', 2026-12-09):
+# 1줄 '품목내역'(A1:I1 병합) · 2줄 빈칸(병합) · 3줄 머리 · 4줄부터 물건. C(S2B물품번호)·I(수수료)는 숨은 칸이라 비움.
+EDUFINE_HEAD = ["순번", "* 내용", "S2B물품번호", "규격", "수량", "단위", "예상단가", "* 예상금액", "수수료"]
+EDUFINE_FIRST_ROW = 3  # 0부터 센 물건 첫 줄(엑셀 4줄)
+
+
+def edufine_rows(st):
+    """[순번, 내용, '', 규격, 수량, 단위, 예상단가, 예상금액, ''] 목록 — 배송비는 판매처마다 한 줄('식' 1)."""
+    rows = []
+    for r in st["items"]:
+        rows.append([r["name"], r["spec"], r["qty"], r["unit"] or "개", r["price"], r["qty"] * r["price"]])
+    for s in st["sum"]["ships"]:
+        label = f"배송비({s['seller']})" if s["seller"] else f"배송비({s.get('item', '')})"
+        rows.append([label, "", 1, "식", s["ship"], s["ship"]])
+    return [[i, n, "", sp, q, u, p, a, ""] for i, (n, sp, q, u, p, a) in enumerate(rows, 1)]
+
+
+def edufine_sheet(st):
+    """xlsxedit.write_blank 에 넘길 시트 하나 (양식과 같은 칸 차례)."""
+    rows = [["품목내역"] + [""] * 8, [""] * 9, list(EDUFINE_HEAD)] + edufine_rows(st)
+    styles = {f"0,0": {"b": True, "a": "center"}}
+    styles.update({f"2,{c}": {"b": True, "a": "center"} for c in range(9)})
+    return {"name": "Sheet1", "rows": rows, "merges": [[0, 0, 0, 8], [1, 0, 1, 8]],
+            "styles": styles, "cols": {"0": 7.25, "1": 66.9, "2": 0.5, "3": 11.75, "4": 17.75, "5": 13.4,
+                                       "6": 22.25, "7": 24.6, "8": 0.5}}

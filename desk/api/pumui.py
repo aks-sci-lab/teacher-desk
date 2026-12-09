@@ -8,6 +8,7 @@
 - POST   /api/pumui/new             : 지금 품의를 끝내 두고 새 품의 → {undo: 끝낸 품의 번호}
 - POST   /api/pumui/reopen          : [되돌리기] {id}
 - GET    /api/pumui/table           : 엑셀·산출기초조사서에 붙일 탭 표 글
+- POST   /api/pumui/edufine-xlsx    : 에듀파인 품목 [파일] 올리기 양식 엑셀 — 만든 문서에 저장 {output}, {download:true} 면 파일 바이트
 - POST   /api/pumui/open            : 링크를 선생님 평소 크롬 새 탭으로 {url} (데스크는 쇼핑몰에 접속하지 않음)
 """
 
@@ -96,3 +97,23 @@ def post_pumui_open(app, q, body):
     need(window_mod.PAGE_URL_RE.match(url), "http:// 또는 https:// 로 시작하는 주소만 열 수 있어요")
     need(window_mod.open_normal(url), "브라우저를 열지 못했어요", 503)
     return {"ok": True}
+
+
+@api("POST", "/api/pumui/edufine-xlsx")
+def post_pumui_edufine_xlsx(app, q, body):
+    """에듀파인 품목 [파일] 올리기용 엑셀을 '만든 문서' 폴더에 저장 → 엑셀 편집기로 열 이름을 돌려줌."""
+    from .. import xlsxedit
+    from .xlsxedit import _SAVE_LOCK, _atomic_write, _record_created, _unique_path
+    from .files import _folderdoc_dir
+    st = pumui.state(app.db)
+    need(st["items"], "먼저 물건을 담아 주세요")
+    data = xlsxedit.write_blank([pumui.edufine_sheet(st)])
+    if body.get("download"):
+        return (200, data, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", {"Cache-Control": "no-store"})
+    out_dir = Path(_folderdoc_dir(app))
+    out_dir.mkdir(parents=True, exist_ok=True)
+    with _SAVE_LOCK:
+        target = _unique_path(out_dir, "에듀파인_품목내역")
+        _atomic_write(target, data)
+        _record_created(app, "output", target.name)
+    return {"output": target.name, "rows": len(pumui.edufine_rows(st)), "total": st["sum"]["total"]}
