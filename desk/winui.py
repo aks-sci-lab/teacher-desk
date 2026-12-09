@@ -373,6 +373,30 @@ def show_on_top(hwnd):
     return bool(user32.SetWindowPos(hwnd, HWND_NOTOPMOST, 0, 0, 0, 0, flags))
 
 
+GWL_EXSTYLE, WS_EX_TOPMOST = -20, 0x0008
+NO_PIN_CLASSES = ("Progman", "WorkerW", "Shell_TrayWnd")   # 바탕 화면·작업 표시줄은 건드리지 않음
+
+
+def pin_top(hwnd):
+    """선생님이 쓰던 창(hwnd)을 잠깐 '늘 맨 위'로 — 그동안 새로 뜨는 다른 프로그램 창은 이 창 아래에 깔려 가려짐
+    (선생님 12-09 "그 번쩍임도 싫어"). 입력 자리·크기·자리는 그대로. 이 함수가 올렸으면 True (unpin_top 으로 되돌릴 것),
+    이미 늘 맨 위였거나 바탕 화면이면 False."""
+    if not hwnd or not user32.IsWindow(hwnd) or class_name(hwnd) in NO_PIN_CLASSES:
+        return False
+    if user32.GetWindowLongW(hwnd, GWL_EXSTYLE) & WS_EX_TOPMOST:
+        return False
+    user32.SetWindowPos.argtypes = [wintypes.HWND, wintypes.HWND, ctypes.c_int, ctypes.c_int, ctypes.c_int,
+                                    ctypes.c_int, wintypes.UINT]
+    return bool(user32.SetWindowPos(hwnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOSIZE | SWP_NOMOVE | SWP_NOACTIVATE))
+
+
+def unpin_top(hwnd):
+    """pin_top 으로 올린 창을 보통 창으로 되돌림 (보통 창 중 맨 위에 그대로 남음)."""
+    user32.SetWindowPos.argtypes = [wintypes.HWND, wintypes.HWND, ctypes.c_int, ctypes.c_int, ctypes.c_int,
+                                    ctypes.c_int, wintypes.UINT]
+    return bool(user32.SetWindowPos(hwnd, HWND_NOTOPMOST, 0, 0, 0, 0, SWP_NOSIZE | SWP_NOMOVE | SWP_NOACTIVATE))
+
+
 def move_to(hwnd, x, y):
     """창을 (x, y) 로 옮기기만 함 (크기·앞뒤 순서·입력 자리는 그대로, 0.6.166)."""
     user32.SetWindowPos.argtypes = [wintypes.HWND, wintypes.HWND, ctypes.c_int, ctypes.c_int, ctypes.c_int,
