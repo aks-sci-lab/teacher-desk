@@ -319,7 +319,6 @@ const ocrFig=`그림 규칙:
 8. 수식이 있으면 $...$ 안에 LaTeX로, 학생이 쓴 그대로 쓰세요.
 `;
 async function doOcr(r,q,force){if(isRub(q)&&r.parts?.length>1)return PF.ocr(r,q,force);const P=await prep(r.crop);if(chk('blank')&&P.blank&&!force){r.text='';r.ocr=true;r.blank=true;return}r.blank=false;ocrN++;const t=typeOf(q);
- if(useClova(q)){r.text=await clovaOcr(P.url,q.id);r.ocr=true;return}/* 네이버 클로바 OCR: 글자만 읽음(줄바꿈 유지) */
  const intro=`한국 고등학교 서술형 답안지 판독 보조. 이미지는 문항 ${q.id}의 학생 손글씨 답안 칸입니다. 채점하지 말고 전사만 하세요.\n[문제 — 어느 문항인지 알려 주는 참고일 뿐, 이 내용에 맞춰 글자를 읽지 마세요] ${q.text||'(없음)'}\n${OCRLIT}${ocrRule}`;
  if(t=='text'){const C=[img(P.url),{type:'text',text:intro+'JSON만: {"text":"전사(줄바꿈은 \\n)"}'}];r.text=String((await llm(C,'ocr')).text||'');await XO.run(r,C)}
  else r.text=await llm([img(P.url),{type:'text',text:intro+(t=='math'?ocrMath:ocrFig)+'출력: 전사문만 그대로 쓰세요(설명·인사말·코드블록·JSON 없이).'}],'ocr',true);
