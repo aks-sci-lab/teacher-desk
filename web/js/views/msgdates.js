@@ -22,7 +22,7 @@ const day = iso => {
 
 // 쪽지 본문 칸: 글을 그대로 보여 주고, 날짜를 찾으면 그 글자만 눌러지는 밑줄로 바꿈
 export function datedBody(it, text) {
-    const box = el('div.md-body', text);
+    const box = el('div.md-body', ...withLinks(text));
     if (!it?.id || !['cool', 'cool_sent'].includes(it.source)) return box;
     ask(it.id).then(r => {
         const dates = r?.dates || [];
@@ -42,13 +42,65 @@ export function datedBody(it, text) {
         const parts = [];
         let pos = 0;
         for (const m of marks) {
-            parts.push(text.slice(pos, m.at), dateChip(it, m.d, text.slice(m.at, m.end)));
+            parts.push(...withLinks(text.slice(pos, m.at)), dateChip(it, m.d, text.slice(m.at, m.end)));
             pos = m.end;
         }
-        parts.push(text.slice(pos));
+        parts.push(...withLinks(text.slice(pos)));
         clear(box, ...parts);
     });
     return box;
+}
+
+// 링크 (12-09 "링크도 깨졌어"): 새 창(바깥 브라우저)으로, 마우스를 올리면 주소 전체, 글자 옆에는 사이트 이름만
+export function linkify(a) {
+    const href = a.getAttribute('href');
+    a.target = '_blank';
+    a.rel = 'noopener noreferrer';
+    a.title = `${href}\n(누르면 바깥 브라우저 새 창으로 열려요)`;
+    a.classList.add('md-link');
+    let host = '';
+    try { host = href.startsWith('mailto:') ? href.slice(7) : new URL(href).host; } catch { host = ''; }
+    if (host && !a.textContent.includes(host)) a.after(el('span.md-link-host', { title: href }, host));
+    return a;
+}
+
+// 글로만 남은 본문 속 주소(https://…)도 눌러지는 링크로 (끝의 마침표·괄호는 주소에서 뺌)
+const URL_RE = /https?:\/\/[^\s<>"'\u3000]+/gi;
+export function withLinks(text) {
+    const out = [];
+    let pos = 0;
+    for (const m of String(text).matchAll(URL_RE)) {
+        const url = m[0].replace(/[.,;:!?)\]}>'"]+$/, '');
+        out.push(text.slice(pos, m.index), linkify(el('a', { href: url }, url)));
+        pos = m.index + url.length;
+    }
+    out.push(String(text).slice(pos));
+    return out.filter(x => x !== '');
+}
+
+// 원문 모양(HTML) 본문에도 같은 밑줄 (12-09 "원문처럼 보이게"): 글 조각(text node) 안에서 날짜 글자를 찾아 바꿈.
+// 날짜 글자가 굵게·밑줄 경계로 쪼개져 있으면 그 날짜는 밑줄 없이 둠(글 보기와 같은 날짜 목록·같은 작은 창)
+export function markDatesIn(it, root) {
+    if (!it?.id || !['cool', 'cool_sent'].includes(it.source)) return;
+    ask(it.id).then(r => {
+        const dates = r?.dates || [];
+        if (!dates.length) return;
+        const texts = () => {
+            const out = [];
+            const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, { acceptNode: n => (n.parentElement?.closest('a, .md-date') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT) });
+            while (w.nextNode()) out.push(w.currentNode);
+            return out;
+        };
+        for (const d of dates) {
+            const flat = n => n.data.replace(/\u00a0/g, ' ');   // 원문 빈칸(&nbsp;)도 같은 글자로 (자리 수는 같음)
+            const node = texts().find(n => flat(n).includes(d.match));
+            if (!node) continue;
+            const at = flat(node).indexOf(d.match);
+            const rest = node.splitText(at);
+            rest.splitText(d.match.length);
+            rest.replaceWith(dateChip(it, d, d.match));
+        }
+    });
 }
 
 function dateChip(it, d, label) {
