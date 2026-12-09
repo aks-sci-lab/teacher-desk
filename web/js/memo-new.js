@@ -21,3 +21,9 @@ export function unreadMarks(memos) {
     }
     return [...by.values()];
 }
+
+// 12-09 흐름 검토 규칙 11: 띠·상태 줄 숫자 = 안 읽은 쪽지 + 읽었지만 이 쪽지에서 만든 할 일이 남은 쪽지
+// (서버 desk/queries.py inbox_counts 의 memos 와 같은 셈. todo_left 는 /api/items 목록이 줌)
+export function inboxMemoCount(memos) {
+    return (Array.isArray(memos) ? memos : []).filter(m => m.status === 'new' || (m.status === 'read' && m.todo_left > 0)).length;
+}
