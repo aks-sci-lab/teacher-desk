@@ -42,6 +42,7 @@ RHWP_DIR=/tmp/rp/package node --test tests/*.test.cjs tests/*.test.mjs
 
 ## 머지
 1. **두 개 다** 성공해야 함: `tests`(몇 분) 와 `windows-zip`(20~30분). 하나만 보고 머지하지 않음.
+   - 빠른 배포 U0(2026-12-09)부터 main 의 `release` 작업은 **판(VERSION)을 올린 머지만** Releases·웹에 내보냄. 판을 안 올린 머지(새벽 머지)는 시험만 하고 `release` 가 '내보내지 않음' 으로 끝남(실패 아님). 그래서 판은 정한 때(아침·점심, 급한 고침은 바로) 한 번 올려 머지하면 됨. 배포 확인 = `release` 작업 성공 + Releases `latest.json` 판 + 태그 `desk-v<판>`.
    ```bash
    gh api repos/aks-sci-lab/teacher-desk/commits/<sha>/check-runs --jq '.check_runs[]|[.name,.status,.conclusion]|@tsv'
    ```

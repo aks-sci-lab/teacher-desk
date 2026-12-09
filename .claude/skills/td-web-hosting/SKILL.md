@@ -12,6 +12,7 @@ description: teacher-desk 웹 화면(공식 웹 주소 ssaem-easy.web.app, Fireb
 - 도우미 `/open` → 303 → 공식 주소 + `/v/<도우미 판>/` + `#desk-token=…&desk-port=…`. 화면이 받자마자 주소창에서 지움.
 - 화면 시작 문 `web/js/boot.js`: 허락 상태(prompt/denied) 안내 → hello → 판이 다르면 맞는 판으로 → 토큰 없으면 `/open` → `main.js`.
 - 웹 배포: `python3 tools/build_web.py` → `dist/web`(지난 40판을 git 기록에서) + `dist/firebase.json`(사이트·CSP). main 머지 때 `.github/workflows/web.yml` 이 열쇠 없이(Workload Identity) 올림.
+- 빠른 배포 U0(2026-12-09): Actions 는 `--released <Releases 의 latest.json>` 로 돌림 → **Releases 에 나간 판까지만**, 판마다 배포한 커밋(태그 `desk-v<판>`, 없으면 latest.json 의 commit)으로 만듦. 판을 올리고 머지한 새 판은 `desk-portable.yml` 의 `release` 작업이 ZIP 을 올리고 태그를 남긴 뒤 `web.yml` 을 불러(`expect=<판>`) 그때 올라감. 손으로 `--released` 없이 돌리면 예전처럼 작업 폴더가 지금 판(미리 보기용). 시험: `tests/test_build_web.py`·`tests/test_release_gate.py`.
 - 처음 웹으로 열 때 `/?to-web=1` → PC 화면 저장값을 `/api/ui/handoff` 로 넘겨줌(H4, `desk/window.py start_url`). **넘기는 건 데스크 화면 값만**: `desk.` 로 시작(`desk.link.*` 빼고) + 옛 이름 목록 `HANDOFF_OLD_KEYS`(화면 `desk-link.js`·도우미 `window.py` 두 곳, 시험이 같은지 확인). 새 저장값 이름은 `desk.` 로 시작하게 — 아니면 `tests/test_window.py` 가 실패함(같은 주소의 교육과정 앱 값이 섞이지 않게).
 - 업무 데스크가 여는 길만 `/open?home=1`(`window.HOME_OPEN`) → `#desk-home=1` → 화면이 그 브라우저에 `desk.link.home` 을 기억(`IS_HOME`). 교육과정·채점 따로 창은 `web/js/datawin.js openDataWindow` 로만 열기: 표시 없는 브라우저(평소 크롬)면 '업무 데스크 창에서 열어 주세요'로 막음(자료가 그 브라우저엔 없어 비어 보이고 두 곳으로 갈림).
 

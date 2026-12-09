@@ -2,7 +2,8 @@ name: 업무 데스크 윈도우용 ZIP
 
 # 교사 업무 데스크를 "Python 설치 없이" 쓰는 윈도우용 ZIP 으로 만들고, 윈도우에서 실제로 켜 봅니다.
 # - PR: 만든 ZIP 을 Actions 실행 화면의 Artifacts 에 올림 (머지 전 시험용)
-# - main 반영: Releases 의 "desk-latest" 에 올림 → 선생님은 항상 같은 주소에서 받음
+# - main 반영: 판(VERSION)을 올린 머지만 Releases 의 "desk-latest" 에 올림 → 선생님은 항상 같은 주소에서 받음
+#   (빠른 배포 U0, 2026-12-09: 판을 안 올린 머지는 시험만. 배포는 줄을 서서 하나씩, main 에서만 서명)
 
 on:
   pull_request:
@@ -15,7 +16,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read     # 쓰기 권한(Releases·표시)은 맨 아래 release 작업에만
 
 jobs:
   tests:
@@ -32,7 +33,7 @@ jobs:
         with:
           node-version: '22'
       - name: 학생 공유 링크·브라우저 AI 시험
-        run: node --test tests/pass-codec.test.cjs tests/browser-ai.test.cjs tests/capture-extension.test.cjs tests/neis-extension.test.cjs tests/neis-work-auto.test.cjs tests/neis-seteuk.test.cjs tests/timetable-view.test.cjs tests/setup-rules.test.cjs tests/hwpedit-core.test.mjs tests/file-drag.test.mjs tests/eval-student.test.mjs tests/eval-cloud.test.mjs tests/self-eval.test.mjs tests/board.test.mjs
+        run: node --test tests/pass-codec.test.cjs tests/browser-ai.test.cjs tests/capture-extension.test.cjs tests/neis-extension.test.cjs tests/neis-work-auto.test.cjs tests/neis-seteuk.test.cjs tests/timetable-view.test.cjs tests/setup-rules.test.cjs tests/hwpedit-core.test.mjs tests/file-drag.test.mjs tests/eval-student.test.mjs tests/eval-cloud.test.mjs tests/self-eval.test.mjs tests/board.test.mjs tests/desk-link.test.mjs
       - name: 교육과정 앱 시험 (web/curriculum, npm 없이)
         run: node --test tests/curriculum/*.test.cjs
 
@@ -193,14 +194,65 @@ jobs:
           path: dist/teacher-desk-windows.zip
           retention-days: 30
 
-      - name: 배포 (Releases 의 desk-latest)
-        if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
-        shell: bash
+  # 빠른 배포 U0(2026-12-09): 윈도우에서 시험한 바로 그 ZIP 을, 판을 올린 main 머지일 때만 Releases 에 올림.
+  # - main 에서만 (손으로 돌린 다른 가지는 서명 열쇠를 쓰지 않음)
+  # - 배포끼리 줄을 섬(concurrency). 올리기 직전에 지금 올라간 판보다 큰 판인지 다시 봄 → 늦게 끝난 옛 커밋이 새 배포를 덮지 않음
+  # - 올린 커밋에 표시(태그 desk-v<판>)를 남기고 웹 화면(web.yml)을 이 판으로 올리게 부름 → 웹 /v/<판>/ 도 같은 커밋
+  release:
+    needs: windows-zip
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write    # Releases 올리기·배포 표시(태그)
+      actions: write     # 웹 화면 올리기(web.yml) 부르기
+    concurrency:
+      group: ${{ github.ref == 'refs/heads/main' && 'desk-release' || format('desk-release-{0}', github.run_id) }}
+      cancel-in-progress: false
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: 지금 Releases 에 올라간 판 읽기 (못 읽으면 멈춤 — 모르고 덮어쓰지 않게)
+        run: |
+          mkdir -p dist
+          gh release download desk-latest -p latest.json -O dist/published.json --clobber
+          cat dist/published.json
+
+      - name: 내보낼지 정하기 (판을 올린 머지만, 더 새 판이 이미 나갔으면 안 함)
+        id: gate
+        run: python tools/release_gate.py --published dist/published.json
+
+      - name: 지금 올라간 판에 표시가 없으면 채우기 (U0 전 배포·표시 남기기 실패 대비)
+        if: steps.gate.outputs.published_commit != ''
         env:
-          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.gate.outputs.published_tag }}
+          COMMIT: ${{ steps.gate.outputs.published_commit }}
+        run: |
+          if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" > /dev/null 2>&1; then echo "표시 $TAG 있음"; exit 0; fi
+          sha=$(gh api "repos/$GITHUB_REPOSITORY/commits/$COMMIT" --jq .sha) \
+            && gh api -X POST "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$TAG" -f sha="$sha" > /dev/null \
+            && echo "표시 $TAG → $sha" || echo "표시 $TAG 를 남기지 못함 (배포는 계속, 웹은 latest.json 의 커밋을 씀)"
+
+      - name: 윈도우에서 시험한 ZIP 받기
+        if: steps.gate.outputs.release == 'true'
+        uses: actions/download-artifact@v4
+        with:
+          name: teacher-desk-windows
+          path: dist
+
+      - name: 배포 (Releases 의 desk-latest)
+        if: steps.gate.outputs.release == 'true'
+        env:
+          VERSION: ${{ steps.gate.outputs.version }}
+          TAG: ${{ steps.gate.outputs.tag }}
           DESK_UPDATE_SIGN_KEY: ${{ secrets.DESK_UPDATE_SIGN_KEY }}   # 0.6.158: 서명 열쇠(개인 키)는 이 비밀값에만 있음
         run: |
-          version=$(python -c "import desk; print(desk.VERSION)")
+          version="$VERSION"
           # sha256: 업데이트 창이 받은 ZIP 이 이 배포의 것인지 확인하는 값 (0.6.29)
           sha=$(sha256sum dist/teacher-desk-windows.zip | cut -d' ' -f1)
           printf '{"version": "%s", "commit": "%s", "sha256": "%s"}\n' "$version" "${GITHUB_SHA::7}" "$sha" > dist/latest.json
@@ -216,3 +268,12 @@ jobs:
           if [ -f dist/latest.json.sig ]; then gh release upload desk-latest dist/latest.json.sig --clobber; fi   # 서명을 먼저 올림
           gh release upload desk-latest dist/latest.json --clobber
           gh release edit desk-latest --notes "$notes"
+          # 배포한 커밋 표시 (웹 /v/<판>/ 을 이 커밋으로 만듦, tools/build_web.py)
+          gh api -X POST "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$TAG" -f sha="$GITHUB_SHA" > /dev/null \
+            && echo "표시 $TAG → $GITHUB_SHA" || echo "표시 $TAG 를 남기지 못함 (다음 배포 때 채움)"
+
+      - name: 웹 화면도 이 판으로 올리기 (web.yml 부르기)
+        if: steps.gate.outputs.release == 'true'
+        env:
+          VERSION: ${{ steps.gate.outputs.version }}
+        run: gh api -X POST "repos/$GITHUB_REPOSITORY/actions/workflows/web.yml/dispatches" -f ref=main -f "inputs[expect]=$VERSION"

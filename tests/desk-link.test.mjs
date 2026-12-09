@@ -1,7 +1,8 @@
 // 웹 게시 H2: 화면이 PC 도우미와 이어지는 규칙 (web/js/desk-link.js)
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { isWebMeta, validPort, takeLink, pairUrl, builtVersion, compareVersion, isHandOffKey, IS_WEB, IS_HOME, BASE, BUILD } from '../web/js/desk-link.js';
+import { isWebMeta, validPort, takeLink, pairUrl, builtVersion, compareVersion, isHandOffKey, IS_WEB, IS_HOME, BASE, BUILD,
+    LOAD_FAIL_TITLE, loadFailLines, loadScreen } from '../web/js/desk-link.js';
 
 test('도우미가 준 화면이면 토큰이 박혀 있고, 웹 주소에서 받은 그대로면 자리표', () => {
     assert.equal(isWebMeta('__DESK_TOKEN__'), true);
@@ -61,4 +62,22 @@ test('웹 화면으로 넘겨줄 저장값은 데스크 화면 것만 (교육과
     for (const k of ['desk.cal.mode', 'desk.hwp.session.v1', 'td-mpop-pos', 'hwpAutoSave', 'td.brief.notesOpen']) assert.equal(isHandOffKey(k), true, k);
     for (const k of ['desk.link.token', 'desk.link.port', 'curriculum-teacher-session-v1', 'course-certificate-studio-v1',
         'curriculum-cloud-links:a@b', 'sb-abc-auth-token', 'td-eval:auth:v1', 'tt-board', '', null, 'desk.' + 'x'.repeat(300)]) assert.equal(isHandOffKey(k), false, String(k));
+});
+
+test('빠른 배포 U0: 화면 본체를 못 불러오면 빈 화면 대신 안내를 부름', async () => {
+    const quiet = console.error;
+    console.error = () => {};
+    try {
+        let failed = null;
+        assert.equal(await loadScreen(async () => { throw new TypeError('Failed to fetch dynamically imported module'); }, (e) => { failed = e; }), false);
+        assert.equal(failed?.name, 'TypeError');
+        let called = false;
+        assert.equal(await loadScreen(async () => {}, () => { called = true; }), true);
+        assert.equal(called, false);                       // 잘 불러오면 안내 없음
+    } finally {
+        console.error = quiet;
+    }
+    assert.equal(LOAD_FAIL_TITLE, '화면을 불러오지 못했어요');
+    assert.match(loadFailLines(true).join(' '), /\[PC 화면으로 열기\]/);   // 웹 화면: PC 화면으로 쓸 길
+    assert.doesNotMatch(loadFailLines(false).join(' '), /PC 화면으로 열기/);  // PC 화면: 이미 PC 화면
 });
