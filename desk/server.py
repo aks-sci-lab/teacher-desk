@@ -68,8 +68,8 @@ CURRICULUM_CSP = (
     "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
     "font-src 'self' data:; img-src 'self' data: blob:; "
     "connect-src 'self'; "
-    "frame-src 'self' blob:; frame-ancestors 'self'; base-uri 'self'; form-action 'self'"
-)
+    "frame-src 'self' blob:; frame-ancestors 'self' " + webhost.OFFICIAL_ORIGIN + "; base-uri 'self'; form-action 'self'"
+)   # C2-5: 자료 원본이 PC 라서 공식 웹 화면 안 칸에서도 같은 자료 → 그 화면 안에서만 띄울 수 있게
 
 
 class ApiError(Exception):
@@ -508,8 +508,9 @@ def make_handler(app):
                 ctype += "; charset=utf-8"
             headers = {"Cache-Control": "no-cache"}
             if path.startswith("/curriculum/") and target.suffix.lower() == ".html":
+                # 어디에 끼울 수 있는지는 CSP frame-ancestors 가 정함(데스크 화면·공식 웹 화면만, C2-5). X-Frame-Options 는 웹 화면을 막아 뺌
                 headers.update({"Content-Security-Policy": CURRICULUM_CSP,
-                                "X-Frame-Options": "SAMEORIGIN", "Referrer-Policy": "no-referrer", "Cache-Control": "no-store"})
+                                "Referrer-Policy": "no-referrer", "Cache-Control": "no-store"})
             data = target.read_bytes()
             if path == "/curriculum/index.html":
                 # 교육과정 C1: 교육과정 창이 이 PC 로 자동 백업을 보내도록 데스크 화면과 같은 토큰을 심어 줌(화면 index.html 과 같은 방식)

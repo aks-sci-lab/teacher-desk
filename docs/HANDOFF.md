@@ -41,6 +41,9 @@
 - (따로 머지) 교육과정 C2-1 수강신청 Firebase 데스크 쪽: `desk/coursecloud.py`·`/api/coursecloud`, 규칙 `desk/evalcloud.rules` 의 courses 부분(+`tests/course-rules.test.mjs`, CI eval-rules 단계), 결과 원본 `data/course-results`. 화면·학생 페이지 없음 → 다음 C2-2 학생 페이지 `pass/course/`, C2-3 교육과정 화면, 그 뒤 선생님 규칙 다시 게시·학교 예행연습, C2-4 Supabase 걷어 내기(`DESIGN.md` '웹 수강신청 서버 Supabase → Firebase').
 - (따로 머지, C2-1 뒤) 교육과정 C2-2 수강신청 학생 페이지 `pass/course/`(쪽지 주소·QR → 과목 칩 고르기·[내기]·🔒 남길 과목·[끝내기]). 다음 C2-3 교육과정 화면(만들기·쪽지 인쇄·결과 가져오기·규칙 다시 게시 안내).
 - (따로 머지, C2-2 뒤) 교육과정 C2-3 교육과정 창 연결 `web/curriculum/desk-course.js`(데스크 안에서만, 공개 사이트는 Supabase 그대로). 다음: 선생님 규칙 다시 게시 → 학교 예행연습 → C2-4 Supabase 걷어 내기(승인 뒤)
+- 0.6.214 교육과정 C2(#396 머지) 웹 수강신청 Firebase: 데스크 `desk/coursecloud.py`·학생 페이지 `pass/course/`·교육과정 창 `web/curriculum/desk-course.js`. 12-09 선생님 로그인 코드로 규칙 게시·가짜 3명 예행연습 통과.
+- (따로 머지) 교육과정 C2-4 Supabase 걷어 내기: 옛 수강신청 파일(supabase-*·desk-bridge·test-bot*)·구글 로그인·옛 학생 입구 뺌, CSP 바깥 주소 없음, 신청 현황에 위계 경고. 남은 것: 학교에서 데스크 연결 뒤 '규칙' 경고 없는지, Supabase 프로젝트 멈춤·curriculum-planner 보관은 선생님 승인 뒤
+- (따로 머지, C2-4 뒤) 교육과정 C2-5: 자료 원본 = PC(`desk-backup.js`·`desk/curbackup.py` current.json, 저장 3초 안에·열 때 맞춤·두 곳 수정은 물음), 웹 화면 [교육과정]은 칸 안에 바로(따로 창 없음). 학교 PC 크롬에서 칸 안 '로컬 네트워크' 허락이 따로 뜨는지 확인 필요
 - (따로 머지, PR #373): 앱 색 분위기 '섞은 안 3 + One UI'(바탕·옅은 회청색 막대·알약 단추·아래서 올라오는 팝업, 브리핑 머리 줄·대화형 받은 자료). 다음 PR 후보: 위쪽 탭·아래 상태 줄. 디자인 지침 — `docs/UI-RULES.md` 'AI 티 나는 화면 잡기'(Impeccable)·'움직임과 손맛'(에밀 코왈스키), 움직임 기준값 `tokens.css` `--ease-*`·`--dur-*`, 첫 적용 브리핑(`brief.css`·`today-inbox.js`). 다음 화면도 이 두 항목으로 점검(`DESIGN.md` '디자인 지침: Impeccable·에밀 코왈스키').
 - (급함·따로 머지, 버전은 머지 때): 다가오는 일 텔레그램 알림 — 시각 있는 일 30분 전, 날짜만 있는 일 아침 7:30 한 통, 한 번만(`desk/tg/remind.py`, `telegram_remind` 기본 켬, 텔레그램 '알림', `DESIGN.md` '다가오는 일 텔레그램 알림').
 - (급한 고침·따로 머지 대기): 한글 편집기 영어 입력 몰림 — 조합 없는 글자를 모았다가 화면 그릴 때 한꺼번에(`hwpedit.js` `queueText`/`flushText`).
