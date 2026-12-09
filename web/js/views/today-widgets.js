@@ -14,18 +14,28 @@ const KINDS = new Map();
 export function defineWidget(id, def) { KINDS.set(id, { id, min: [1, 1], max: [COLS, ROWS], opts: [], ...def }); }
 export const widgetKinds = () => [...KINDS.values()];
 
-// 처음 배치: 6칸 × 4줄을 꼭 채움 (첫 줄: 지금 · 오늘까지 할 일 · 숫자 둘 / 아래: 받은 자료 · 오늘 · 할 일 · 다가오는 일정)
+// 처음 배치: 6칸 × 4줄을 꼭 채움 (첫 줄: 오늘 수업(넓게) · 오늘까지 할 일 / 아래: 받은 자료 · 오늘 · 할 일 · 다가오는 일정)
+// 12-09 학사: 전체 시간표가 학사 팝업으로 가면서 '지금' 을 4칸 '오늘 수업' 으로 넓힘. 숫자 위젯(안 읽은 자료·우리 반)은 [위젯] 에서 다시 넣기
 export const DEFAULT_BOARD = [
-    { id: 'now', w: 2, h: 1 }, { id: 'must', w: 2, h: 1 }, { id: 'unread', w: 1, h: 1 }, { id: 'class', w: 1, h: 1 },
+    { id: 'now', w: 4, h: 1 }, { id: 'must', w: 2, h: 1 },
     { id: 'inbox', w: 2, h: 3 }, { id: 'today', w: 2, h: 3 }, { id: 'todo', w: 2, h: 2 }, { id: 'later', w: 2, h: 1 },
 ];
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
 // 저장된 배치 읽기: 모르는 위젯은 빼고, 크기는 범위 안으로, 표시할 정보는 기본값 위에 덮음
+// 옛 처음 배치(v1, 12-09 0.6.218) 를 손대지 않은 PC 는 새 처음 배치로. 손댄 PC 는 그대로 두고 '지금' 만 넓은 '오늘 수업' 으로
+const OLD_DEFAULT = 'now:2x1,must:2x1,unread:1x1,class:1x1,inbox:2x3,today:2x3,todo:2x2,later:2x1';
+const sig = list => list.map(x => `${x.id}:${x.w}x${x.h}`).join(',');
+function migrate(saved) {
+    if (!Array.isArray(saved?.list)) return DEFAULT_BOARD;
+    if ((saved.v || 1) >= 2) return saved.list;
+    if (sig(saved.list) === OLD_DEFAULT) return DEFAULT_BOARD;
+    return saved.list.map(x => (x?.id === 'now' && (x.w || 0) < 4 ? { ...x, w: 4 } : x));
+}
+
 export function loadBoard() {
-    const saved = getLayout().brief;
-    const list = Array.isArray(saved?.list) ? saved.list : DEFAULT_BOARD;
+    const list = migrate(getLayout().brief);
     const seen = new Set();
     return list.filter(x => KINDS.has(x?.id) && !seen.has(x.id) && seen.add(x.id)).map(x => fit({ ...x }));
 }
@@ -37,7 +47,7 @@ function fit(x) {
     return x;
 }
 function saveBoard(list) {
-    setLayout({ brief: { v: 1, list: list.map(({ id, w, h, opts }) => ({ id, w, h, opts })) } });
+    setLayout({ brief: { v: 2, list: list.map(({ id, w, h, opts }) => ({ id, w, h, opts })) } });
 }
 
 // ---------------------------------------------------------------- 바둑판 그리기

@@ -2,7 +2,7 @@
 import { api } from '../api.js';
 import { icon } from '../icons.js';
 import { el, clear, toast, guarded, todayIso, planDay, thisWeekLabel, addDays, parseIso, modal, askConfirm } from '../ui.js';
-import { registerView, openTab, refreshSide, findTab, emit, on } from '../shell.js';
+import { registerView, openPopup, findPopup, findTab, emit, on } from '../shell.js';
 import { store } from '../store.js';
 import { createFileDropZone } from '../filedrag.js';
 import { openPopover, closePopover } from '../popover.js';
@@ -529,28 +529,25 @@ function teacherSearch(onPick, placeholder = '선생님 찾기 (이름·과목·
 
 const viewTeacher = (id, readOnly = false) => { viewTid = id; picked = null; viewMode = 'teacher'; teacherReadOnly = readOnly; };
 
+// 12-09 학사: 메뉴 대신 큰 판 팝업 (학사 [시간표] 단추·브리핑 '오늘 수업'·설정·찾기에서 엶)
 export function openTimetable() {
-    openTab({ id: 'timetable', title: '시간표', menu: true, wide: true, refresh: true, render: renderWeek });
+    openPopup({ id: 'timetable', title: '시간표', size: 'big', render: renderWeek,
+        actions: [el('button.btn.small', { type: 'button', title: '지금까지 기록한 내 수업 교체', onclick: e => swapsPop(e.currentTarget) }, '교체 기록')] });
 }
 
-// ---------------------------------------------------------------- 목록 패널: 교체 기록
-function renderSide(body, actions) {
-    actions.append(el('button.icon-btn', { title: '시간표 열기', onclick: openTimetable }, icon('timetable')));
-    if (!info || !info.loaded) {
-        body.append(el('div.empty', '불러온 시간표가 없습니다.'), el('div', { style: 'padding: 0 12px' }, el('button.btn', { onclick: openTimetable }, '시간표 엑셀 불러오기')));
-        return;
-    }
-    body.append(el('div', { style: 'padding: 8px 12px' }, teacherSearch(id => { viewTeacher(id); openTimetable(); refreshSide(); }, '선생님 찾아 시간표 보기')));
-    const list = el('ul.list');
-    const swaps = [...info.swaps].reverse();
+// 교체 기록: 예전 왼쪽 목록 칸 → 팝업 머리 [교체 기록] 의 작은 창
+function swapsPop(anchor) {
+    const swaps = [...(info?.swaps || [])].reverse();
+    const list = el('ul.list.tt-swaps');
     if (!swaps.length) list.append(el('li.empty', '아직 기록한 교체가 없습니다. 내 시간표에서 바꿀 수업을 누르세요.'));
     for (const sw of swaps) {
         const m0 = sw.moves[0];
-        list.append(el('li', { onclick: () => { week = m0.from_date; openTimetable(); } },
+        list.append(el('li', { onclick: () => { closePopover(); week = m0.from_date; picked = null; viewMode = 'teacher'; findPopup('timetable')?.rerender(); } },
             el('span.ttl', `${m0.from_label} → ${m0.to_label}`),
             el('span.meta', `${m0.cls} ${m0.subj}`, `${new Set(sw.moves.map(m => m.name)).size}명`,
                 el('button.btn.small', { onclick: guarded(async e => {
                     e.stopPropagation();
+                    closePopover();
                     if (!await askConfirm({ title: '교체 기록 지우기', message: '이 교체 기록을 지울까요?\n달력의 교체 일정도 함께 지워지고, 되돌릴 수 없어요.', ok: '지우기', danger: true })) return;
                     await api.del(`/api/timetable/swaps/${sw.id}`);
                     await loadTimetable();
@@ -558,13 +555,13 @@ function renderSide(body, actions) {
                     emit('timetable-changed');
                 }) }, '지우기'))));
     }
-    body.append(el('div.group-title', '교체 기록'), list);
+    openPopover(anchor, { title: `교체 기록 ${swaps.length}`, body: list, width: 380 });
 }
 
 export async function initTimetable() {
     try { await loadTimetable(); } catch (e) { info = { loaded: false }; }
 }
 
-on('timetable-changed', () => { refreshSide(); findTab('today')?.rerender(); });
+on('timetable-changed', () => { findPopup('timetable')?.rerender(); findTab('today')?.rerender(); });
 
-registerView({ id: 'timetable', icon: '▦', label: '시간표', renderSide, open: openTimetable });
+registerView({ id: 'timetable', icon: '▦', label: '시간표', popup: true, parent: 'classroom', renderSide() {}, open: openTimetable });

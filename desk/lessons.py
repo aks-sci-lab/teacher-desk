@@ -302,7 +302,8 @@ def all_courses(db):
 
 
 def slot_map(db):
-    """시간표 칸에 띄울 '다음 차시' : {'과목|반': {course, no, title}} (반은 class_key)."""
+    """시간표 칸·브리핑 '오늘 수업' 에 띄울 '다음 차시' : {'과목|반': {course, step, no, title, links}} (반은 class_key).
+    step·links 는 브리핑 수업 작은 창의 [N차시 했어요]·자료 열기용 (12-09 학사)."""
     ensure_schema(db)
     out = {}
     for c in all_courses(db):
@@ -310,8 +311,9 @@ def slot_map(db):
         for cls in c["classes"]:
             sid = c["next"].get(cls)
             s = by_id.get(sid)
-            out[f"{c['subj']}|{cls}"] = {"course": c["id"], "no": s["no"] if s else None,
+            out[f"{c['subj']}|{cls}"] = {"course": c["id"], "step": sid if s else None, "no": s["no"] if s else None,
                                          "title": s["title"] if s else "", "total": len(c["steps"]),
+                                         "links": (s.get("links") or [])[:3] if s else [],
                                          "done": len(c["done"].get(cls) or {})}
     return out
 

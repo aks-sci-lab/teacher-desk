@@ -109,11 +109,9 @@ def make_handler(desk_port, config=None, token=None):
                                             "cli": {"claude": bool(cliai.find("claude_cli")),
                                                     "gemini": bool(cliai.find("gemini_cli")),
                                                     "codex": bool(cliai.find("codex_cli")), "agy": False}})
-            if path in ("/v1/models", "/cli/status"):
+            if path == "/v1/models":   # M2: 채점 앱의 CLI 설치·로그인·따로 업데이트 길은 없앰 — AI 는 데스크 설정 하나
                 if not self.authed():
                     return
-                if path == "/cli/status":
-                    return self.send_json(200, {"state": {}})
                 from . import examai
                 return self.send_json(200, {"object": "list", "data": [
                     {"id": m, "object": "model", "owned_by": "teacher-desk"} for m in examai.models(config)]})
@@ -143,7 +141,7 @@ def make_handler(desk_port, config=None, token=None):
             if not self.host_ok():
                 return
             path = urlparse(self.path).path
-            if not ai_on or not (path.startswith("/v1/") or path in ("/update/check", "/cli/connect", "/setcli")):
+            if not ai_on or not (path.startswith("/v1/")):
                 return self.fail(405, "허용되지 않은 요청")
             origin = self.headers.get("Origin")
             if origin is not None and origin not in allowed_origins:
@@ -157,10 +155,6 @@ def make_handler(desk_port, config=None, token=None):
             if size < 0 or size > MAX_BODY:
                 return self.error_json(413, "보낼 자료가 너무 큽니다(64MB 넘음). 그림 수를 줄여 다시 하세요.")
             raw = self.rfile.read(size) if size else b""
-            if path == "/update/check":   # 채점 앱 업데이트는 데스크 업데이트가 함께 함
-                return self.send_json(200, {"step": "none", "desk": True})
-            if path in ("/cli/connect", "/setcli"):
-                return self.error_json(403, "업무 데스크 안에서는 ⚙ 설정 → AI 에서 연결을 고릅니다(평가 화면에서 설치·로그인하지 않음).")
             if path != "/v1/chat/completions":
                 return self.error_json(404, "없는 주소입니다")
             try:
