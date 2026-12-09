@@ -13,6 +13,7 @@ import { openDocument } from './fileview.js';
 import { folderOn } from '../store.js';
 import { makeDeskFileDraggable } from '../filedrag.js';
 import { sendToPopup } from '../sendto.js';
+import { fileActs } from '../filerow.js';
 
 const cache = new Map();   // 쪽지마다 한 번만 물어봄 (창을 다시 그려도)
 
@@ -80,7 +81,9 @@ function fileLine(f, { onAttach, beforeOpen, tell, drop }) {
         onclick: guarded(async () => { tell(f, 'open'); beforeOpen?.(); await openDocument(file, { canOpen: true }); }),
     }, fileMark(f.name), ' ', el('span.md-rel-name', f.name), el('span.muted.small.md-rel-why', ` · ${f.why}`));
     makeDeskFileDraggable(open, file);
-    const row = el('div.md-rel-row', open,
+    // 오른쪽 클릭 메뉴는 모든 파일 목록과 같은 '파일 줄' 메뉴 (열기·✉ 쪽지로·📎 AI 채팅에·폴더에서 보기·경로 복사, 12-09)
+    const acts = fileActs(file, { open: () => open.click() });
+    const row = el('div.md-rel-row', { oncontextmenu: acts.menu }, open,
         onAttach ? el('button.btn.small', {
             type: 'button', title: '이 파일을 아래 답장 칸에 붙입니다 (답장에 붙이기)', onclick: guarded(() => { tell(f, 'attach'); return onAttach(file); }),
         }, '📎 붙이기') : null,

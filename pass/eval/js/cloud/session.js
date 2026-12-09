@@ -8,6 +8,17 @@ export const AI_WAIT_MS = 60000; // 질문을 보낸 뒤 AI 답을 기다리는 
 export const AI_POLL_MS = 2500;
 export const MAX_DOC = 900_000; // 문서 하나(1MiB) 안에 들어가게 남기는 여유
 
+// 클라우드 저장 간격(선생님 2026-12-09 "2분마다 저장, 변동이 있을 때만"): 바뀐 것이 있을 때만 2분마다.
+// 마감 5분 전부터는 30초마다(마감 뒤에는 규칙이 쓰기를 막아, 마지막 몇 분 글이 선생님께 안 갈 수 있어서).
+// 제출·다른 화면으로 나갈 때는 이 간격과 상관없이 바로 보낸다(main.js).
+export const CLOUD_EVERY_MS = 120_000;
+export const CLOUD_LAST_MS = 30_000;
+export const CLOUD_LAST_WINDOW_MS = 5 * 60_000;
+export function cloudDelay(now, closesAt) {
+    const left = Number(closesAt) - Number(now);
+    return Number.isFinite(left) && closesAt > 0 && left <= CLOUD_LAST_WINDOW_MS ? CLOUD_LAST_MS : CLOUD_EVERY_MS;
+}
+
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const PHOTO_SUFFIX = (i) => `-p${i}`;
 
@@ -78,6 +89,8 @@ export function createSession(client, evalId, rawCode, opts = {}) {
     const seatRel = `${evalRel}/seats/${code}`;
     const name = (rel) => client.docName(rel);
     const sent = new Map(); // 문서 이름 → 마지막으로 보낸 내용(바뀐 것만 다시 보내려고)
+    let seatSent = ''; // 자리 칸(상태·진행·기록)을 마지막으로 보낸 내용 — 답도 자리도 그대로면 아예 안 보냄
+    let lastAt = 0;
     let sheetRef = null;
     let chain = Promise.resolve(); // 저장은 한 번에 하나씩
 
@@ -119,6 +132,10 @@ export function createSession(client, evalId, rawCode, opts = {}) {
         const docs = await client.list(`${seatRel}/ans`);
         for (const d of docs) sent.set(d.id, JSON.stringify({ t: d.t, p: d.p }));
         const seat = await client.get(seatRel);
+        if (seat && (seat.status === 'writing' || seat.status === 'submitted')) {
+            seatSent = seatKey(seat.status, seat.done, seat.total, seat.trace);
+            lastAt = seat.savedAt || 0;
+        }
         return {
             answers: joinAnswers(sheet, docs),
             trace: seat && seat.trace ? seat.trace : null,
@@ -146,10 +163,15 @@ export function createSession(client, evalId, rawCode, opts = {}) {
                 done: Math.min(500, pr.done), total: Math.min(500, pr.total),
                 savedAt: SERVER, updatedAt: SERVER, trace: cleanTrace(trace),
             };
+            const key = seatKey(seat.status, seat.done, seat.total, seat.trace);
+            // 바뀐 답이 없고 자리 칸도 지난번과 같으면 보내지 않음(쓰기 0번). 제출·force 는 늘 보냄
+            if (!o.force && !o.submit && !writes.length && key === seatSent) return { at: lastAt || Date.now(), skipped: true };
             if (o.submit) seat.submittedAt = SERVER;
             writes.push(makeWrite(name(seatRel), seat, { merge: true }));
             const r = await client.commit(writes);
-            for (const [id, key] of marks) sent.set(id, key);
+            for (const [id, k] of marks) sent.set(id, k);
+            seatSent = key;
+            lastAt = r.at;
             return r;
         };
         const p = chain.then(run, run);
@@ -197,4 +219,9 @@ export function createSession(client, evalId, rawCode, opts = {}) {
     }
 
     return { code, enter, load, save, askAI, checkAI, aiLimit };
+}
+
+// 자리 칸 비교용 글(같으면 다시 안 보냄)
+function seatKey(status, done, total, trace) {
+    return JSON.stringify([status, Number(done) || 0, Number(total) || 0, cleanTrace(trace)]);
 }

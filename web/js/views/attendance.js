@@ -4,7 +4,7 @@
 import { api } from '../api.js';
 import { icon } from '../icons.js';
 import { el, clear, guarded, modal, monthKey, todayIso, stepNav } from '../ui.js';
-import { registerView, openTab, findTab, on, emit } from '../shell.js';
+import { registerView, openTab, findTab, on, emit, showView } from '../shell.js';
 import { openForm, openPass, openPassList, openRoster, passesMonth, setPassesMonth } from './passes.js';
 import { openAbsenceForm, openAbsenceList, setAbsenceMonth } from './absence.js';
 import { renderRegister, closeDetail } from './attregister.js';
@@ -53,7 +53,8 @@ function headRow() {
         onclick: () => setMode(id),
     }, label);
     return el('div.att-head',
-        el('h1', '출결'),
+        el('button.btn.small.soft', { type: 'button', title: '학급 첫 화면으로', onclick: () => showView('classroom') }, '← 우리 반'),
+        el('h1', '이달 출석부'),
         stepNav({   // B2 날짜 이동 부품
             label: `${y}년 ${Number(m)}월`, onStep: d => goMonth(shiftMonth(key, d)),
             atToday: key === thisMonth, onToday: () => goMonth(thisMonth), todayLabel: '이번 달',
@@ -137,13 +138,14 @@ function openAttendance() {
             const body = el('div.att-body');
             pane.append(headRow(), chipRow(), body);
             if (mode === 'sum') renderMonthlyReport(body);
-            else renderRegister(body);
+            else renderRegister(body, { onMonth: key => goMonth(key) });
         },
     });
 }
 
 registerView({
-    id: 'attendance', icon: '☑', label: '출결', noSide: true,
+    // 2026-12-09 출결은 학급 안으로: 왼쪽 메뉴 단추 없이 학급 '이달 출석부' 단추로 들어옴
+    id: 'attendance', icon: '☑', label: '이달 출석부', noSide: true, noMenu: true, parent: 'classroom',
     renderSide() {},
     open: openAttendance,
 });

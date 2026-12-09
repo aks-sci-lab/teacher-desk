@@ -26,26 +26,12 @@ NAMES = {
         "WORKSPACE_FILE_DB": "curriculum-workspace-file",
         "WORKSPACE_FILE_SYNC_KEY": "course-certificate-studio-file-sync",
     },
-    "supabase-client.js": {
-        "SESSION_KEY": "curriculum-teacher-session-v1",
-        "PKCE_STORAGE_KEY": "curriculum-google-pkce",
-        "TEST_BOT_LINK_KEY": "curriculum-test-bot-link-v1",
-    },
-    "desk-bridge.js": {
-        "SESSION_KEY": "curriculum-teacher-session-v1",
-        "POPUP_FLAG": "desk_curriculum_oauth_popup",
-    },
     "class-sections-view.js": {"CLASS_SECTIONS_MANUAL_KEY": "class-sections-manual-open"},
     # C1 PC 자동 백업: 원본 보관소는 앱과 같은 이름(새로 만들지 않음), 되살리기 물음은 탭마다 한 번(sessionStorage)
     "desk-backup.js": {"ARCHIVE_DB": "curriculum-original-workbooks", "ASKED_KEY": "desk-curriculum-restore-asked"},
     # C2-3 데스크 수강신청: 교육과정 회차 ↔ 클라우드 신청 연결 기억(새 이름, 옛 자료 없음)
     "desk-course.js": {"LINKS_KEY": "curriculum-desk-course-links-v1"},
     "workspace-header.js": {"PREFERENCE_KEY": "curriculum-workspace-header-collapsed"},
-    "test-bot.js": {"OPTIONS_KEY": "curriculum-test-bot-options-v1"},
-    "test-bot-core.js": {
-        "WORKSPACE_KEY": "course-certificate-studio-v1",
-        "GROUP_KEY": "curriculum-color-semester-groups-v3",
-    },
 }
 
 # 파일 → indexedDB.open(...) 안의 글자(이름, 판 번호) / 만드는 표 이름
@@ -83,8 +69,7 @@ class CurriculumNamesTest(unittest.TestCase):
         self.assertIn('const key = "curriculum-color-semester-groups-v3"', groups)
         self.assertIn("function cohortStorageKey(year) { return year ? `${key}:${year}` : key; }", groups)
         self.assertIn('"-seeded"', groups)
-        client = read("supabase-client.js")
-        self.assertEqual(client.count("`curriculum-cloud-links:${"), 2)
+        # 옛 Supabase 연결 기록(curriculum-cloud-links:*)은 C2-4 에서 만드는 곳이 없어짐 — 전체 초기화는 남은 것도 지움
         app = read("app.js")
         self.assertIn('const WORKSPACE_RESET_KEYS = /^(?:course-certificate-studio-|curriculum-color-semester-groups-v3|'
                       'curriculum-last-backup-at$|curriculum-cloud-links:)/;', app,
@@ -117,7 +102,7 @@ class CurriculumNamesTest(unittest.TestCase):
         link = (ROOT / "web" / "js" / "desk-link.js").read_text(encoding="utf-8")
         self.assertIn("export const helperPage = (path = '/') => `http://127.0.0.1:${PORT}${path}`;", link)
         build_web = (ROOT / "tools" / "build_web.py").read_text(encoding="utf-8")
-        self.assertIn('SKIP_WEB = {"exam", "curriculum"}', build_web, "교육과정은 웹 주소에 올리지 않음")
+        self.assertRegex(build_web, r'SKIP_WEB = \{[^}]*"curriculum"', "교육과정은 웹 주소에 올리지 않음")
 
 
 if __name__ == "__main__":

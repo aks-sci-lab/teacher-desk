@@ -284,7 +284,7 @@ function hsetOpen(){hsetDlg();aiMove(true);const d=$('#hsetd');if(!d.open)d.show
 /* v15: 기초 설정(AI 연결 칸)은 첫 화면에 두고, 평가 안 ⚙ 설정을 열 때만 그 창으로 옮김(같은 칸 하나라 값·동작이 같음) */
 function aiMove(home){const a=$('#aiSec'),t=home?$('#homeAi'):$('#aiSlot');if(a&&t&&a.parentNode!==t)t.appendChild(a);hsetSum();if(window.CX&&home&&($('#prov').value=='cx'||!aiReady()))CX.probe().then(i=>{if(i&&i.ready&&!aiReady())hsetSum()})}
 function aiReady(){const p=$('#prov').value;return!!$('#model').value&&(!!$('#key').value.trim()||!(cloud(p)||p=='cx'))}
-function hsetSum(){const e=$('#hsetsum');if(!e)return;const m=$('#model').value;e.innerHTML=!aiReady()&&m?'<b style="color:var(--red)">'+esc(PN[$('#prov').value]||'')+' 연결에 API 키(또는 중계 암호)가 없습니다 — 여기서 넣으세요</b>':m?esc(`${PN[$('#prov').value]||''} · ${aiSumTxt()}`):'<b style="color:var(--red)">AI 모델을 아직 고르지 않았습니다 — 여기서 정하세요</b>'}
+function hsetSum(){const e=$('#hsetsum');if(!e)return;const m=$('#model').value;e.innerHTML=!aiReady()&&m?'<b style="color:var(--red)">업무 데스크와 연결이 끊겼습니다 — 업무 데스크 창에서 채점 앱을 다시 여세요</b>':m?esc(`${PN[$('#prov').value]||''} · ${aiSumTxt()}`):'<b style="color:var(--red)">쓸 AI 가 없습니다 — 업무 데스크 ⚙ 설정 → AI 에서 연결하세요</b>'}
 let WSE=null;
 function wsForm(w){const d=wsDef(),Y=new Date().getFullYear(),ys=[...new Set([Y+1,Y,Y-1,Y-2,w.year].filter(Boolean))].sort((a,b)=>b-a),perf=w.kind=='perf';
  const yS=`<select id="wsy">${perf?'<option value="">(지정 안 함)</option>':''}${ys.map(y=>`<option value="${y}"${(w.year??(perf?d.year:d.year))==y?' selected':''}>${y}학년도</option>`).join('')}</select>`,sS=`<select id="wss">${[1,2].map(s=>`<option value="${s}"${(w.sem??d.sem)==s?' selected':''}>${s}학기</option>`).join('')}</select>`;

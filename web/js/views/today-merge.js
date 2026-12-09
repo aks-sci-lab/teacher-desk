@@ -228,8 +228,13 @@ export function arrange(s, todos, ai, hidden, now, today) {
     const restNotes = notes.filter(r => !r.used);
     const noteGroups = groupBySource(restNotes, titles, 1);
 
-    const inboxMore = Math.max(0, (s.new_total || 0) - (s.new_items || []).length);   // 12-09 10개 넘게 안 읽었으면 나머지 수
-    const unread = { total: s.new_total ?? (s.new_items || []).length, memos: s.new_memos ?? null };   // 12-09 결정 다: 칸 숫자 = 안 읽은 것 전체
-    return { must, timeline, allDay, nowAt, curLesson, nextLesson, todos, mine, soon, checks, upcoming, later, inbox, inboxMore, unread,
+    // 12-09 10개 넘게 안 읽었으면 나머지 수 (14일 안, 그보다 오래된 것은 '오래된 N' 접힘)
+    const inboxMore = Math.max(0, (s.recent_unread ?? s.new_total ?? 0) - (s.new_items || []).length);
+    // 12-09 흐름 검토 규칙 11: 칸 숫자 = 받은 자료(안 읽은 것 + 할 일 남은 것), 아래 상태 줄·메신저 띠와 같은 셈
+    const unread = { total: s.new_total ?? (s.new_items || []).length, memos: s.new_memos ?? null,
+        unread: s.inbox?.unread ?? null, todoLeft: s.inbox?.todo_left || 0 };
+    const old = { rows: s.old_items || [], total: s.old_total || 0 };
+    const seen = s.seen_today || [];
+    return { must, timeline, allDay, nowAt, curLesson, nextLesson, todos, mine, soon, checks, upcoming, later, inbox, inboxMore, unread, old, seen,
              notes: restNotes, noteGroups, hiddenCount };
 }

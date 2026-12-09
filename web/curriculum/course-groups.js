@@ -636,7 +636,7 @@ function validateApplicationGroupData(groups, seeded) {
   };
   const gradeTabs = ["1", "2"].map((grade) => document.getElementById(`applicationGrade${grade}Tab`));
   // 온라인 신청 작업(연동·목록 갱신 등) 중에는 학년이 바뀌면 안 되므로 탭을 aria-disabled로 두고, 그동안 누른 학년은
-  // 기억했다가 작업이 끝나면(flushPendingApplicationMenuGrade, supabase-client.js teacherAction) 바꾼다. 클릭을 조용히 버리지 않는다.
+  // 기억했다가 작업이 끝나면(flushPendingApplicationMenuGrade — 탭을 잠그는 쪽이 부름. 데스크 판 desk-course.js 는 탭을 잠그지 않음) 바꾼다. 클릭을 조용히 버리지 않는다.
   let pendingMenuGrade = null;
   const gradeTabsBusy = () => gradeTabs.some((tab) => tab.getAttribute("aria-disabled") === "true");
   flushPendingApplicationMenuGrade = () => {

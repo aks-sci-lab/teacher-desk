@@ -24,7 +24,7 @@ export function setDeskFileDrag(e, file, files = null) {
     if (e?.dataTransfer) {
         try { e.dataTransfer.setData(DESK_FILE_MIME, JSON.stringify(payload)); } catch { /* 일부 브라우저 */ }
         try { e.dataTransfer.setData('text/plain', payload.files.map(f => f.name).join('\n')); } catch { /* 무시 */ }
-        try { e.dataTransfer.effectAllowed = 'copy'; } catch { /* 무시 */ }
+        try { e.dataTransfer.effectAllowed = 'copyMove'; } catch { /* 무시 */ }   // F-b 폴더 나무에 놓으면 옮기기
     }
 }
 

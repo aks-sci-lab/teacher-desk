@@ -29,7 +29,7 @@ export function nextChip(slot, subj, cls, onClose) {
         end ? '진도 끝' : `다음 ${slot.no}차시`);
 }
 
-const KIND_ICON = { doc: '📄', sheet: '📊', slide: '📽', form: '📝', drive: '📁', video: '▶', web: '🔗', file: '🗂' };
+export const KIND_ICON = { doc: '📄', sheet: '📊', slide: '📽', form: '📝', drive: '📁', video: '▶', web: '🔗', file: '🗂' };
 const md = iso => { const [, m, d] = iso.split('-'); return `${Number(m)}/${Number(d)}`; };
 
 let state = null;   // { courses, cid, cls, box, body }
@@ -148,7 +148,8 @@ function classChip(c, k) {
         el('b', k), el('span', s ? `다음 ${s.no}` : c.steps.length ? '끝' : '—'));
 }
 
-function linkChip(l) {
+// 자료 칩 하나(웹 주소는 새 탭, R5 업무 폴더 파일은 이 PC 프로그램으로) — 브리핑 '오늘 수업' 카드도 씀
+export function linkChip(l) {
     if (l.kind === 'file') {   // R5 업무 폴더 파일: 이 PC 의 기본 프로그램으로 열기
         return el('a.lp-link', { href: '#', title: `업무 폴더: ${l.url}`, draggable: false,
             onclick: guarded(async e => { e.preventDefault(); await api.post('/api/filetags/open', { path: l.url }); }) },

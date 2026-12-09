@@ -2,15 +2,18 @@
 // 첨부한 상태로 답장하는 기능", 앞서 "메신저의 첨부파일을 문서 편집기로 열면 문서 편집기에 답장하기로 보내는 기능")
 // - 쪽지 창의 첨부를 누르면: 업무 폴더에 받아 둔 파일은 바로, 아직이면 쿨메신저가 받아 업무 폴더(자동 분류 자리)에 둔 뒤
 //   떠 있는 문서 창으로 엶 (한글은 한글 편집기, PDF·엑셀은 보기). 앱 안에서 못 보는 종류는 이 PC 의 원래 프로그램으로.
-// - 문서 창 머리 아래 [↩ 이 파일 붙여 답장]: 고친 내용이 있으면 먼저 저장(원본은 그대로, '_고침' 새 파일)하고 그 파일을
-//   그 쪽지의 답장 칸에 붙인 뒤 쪽지 창을 앞으로 → 내용을 쓰고 [보내기].
+// - 문서 창 머리 아래 [↩ 쪽지로] [↩ 답장에 붙이기] (docback.js, D-a 에서 이름 맞춤 — 예전 [↩ 이 파일 붙여 답장]): 고친 내용이
+//   있으면 먼저 저장(원본은 그대로, '_고침' 새 파일)하고 그 파일을 그 쪽지의 답장 칸에 붙인 뒤 쪽지 창을 앞으로 → [보내기].
+// - D-a: 문서 작성 '만든 문서'(업무 폴더 밖)도 붙음, 쪽지 쓰기 칸 위 '📎 열린 문서 붙이기' 칩(openDocRow).
 // - [보내기] 때(prepareFiles) 열린 문서에서 붙인 파일은 마지막으로 저장한 내용으로 다시 붙임 (붙인 뒤에 더 고쳤어도).
 // - 첨부 옆 '📁 저장 [수행평가] [행사·체험학습] [다른 곳…]' 폴더 칩 (F2 12-08, 예전 0.6.181 [📁 ○○에 저장][▾] 을 바꿈):
 //   칩을 누르면 그 폴더에 바로 저장. 추천은 desk/attachsuggest.py → 정하는 법 하나, 폴더 고르기 창은 web/js/folderpick.js.
 // - 첨부를 끌어 폴더에 놓아 저장하기도 그대로 됩니다 (attachdrag.js, 0.6.145).
 import { api } from '../api.js';
 import { el, clear, toast, guarded } from '../ui.js';
-import { fileMark } from './msgcompose.js';
+import { fileMark, setOpenDocs } from './msgcompose.js';
+import { listTabs } from '../shell.js';
+import { offerBack } from '../docback.js';
 import { openDocument } from './fileview.js';
 import { dragAttach, saveAttach } from '../attachdrag.js';
 import { pickFolder, dirChips } from '../folderpick.js';
@@ -36,7 +39,7 @@ export function recFor(recs, name) {
 
 const extOf = name => (name.match(/\.[^.]+$/) || [''])[0].toLowerCase();
 
-// 받은 첨부 한 개 (쪽지 창): 누르면 열기, 끌면 폴더에 저장. sender 가 있으면 연 창에 [↩ 이 파일 붙여 답장]
+// 받은 첨부 한 개 (쪽지 창): 누르면 열기, 끌면 폴더에 저장. sender 가 있으면 연 창에 [↩ 쪽지로] [↩ 답장에 붙이기]
 export function attachChip(name, rec, it, sender = '') {
     const rel = workRel(rec);
     const cool = it.source === 'cool';
@@ -49,7 +52,7 @@ export function attachChip(name, rec, it, sender = '') {
     const openLabel = rel ? '열기' : '받아서 열기';
     const tip = [
         rel ? `열기 — 업무 폴더 ${rel}` : '받아서 열기 — 쿨메신저가 받아 업무 폴더에 둔 뒤 엽니다 (1분쯤, 쿨메신저에서 이 쪽지가 읽음으로 바뀜)',
-        view ? (sender ? '떠 있는 문서 창으로 열리고, 창 위 [↩ 이 파일 붙여 답장]으로 고친 파일을 붙여 답장합니다' : '떠 있는 문서 창으로 엽니다')
+        view ? (sender ? '떠 있는 문서 창으로 열리고, 창 위 [↩ 답장에 붙이기]로 고친 파일을 붙여 답장합니다' : '떠 있는 문서 창으로 엽니다')
             : '이 PC 의 원래 프로그램으로 엽니다',
         bar ? '마우스를 올리면 [열기]와 저장할 폴더가 나옵니다 (끌어서 폴더에 놓아도 됩니다)' : '',
     ].filter(Boolean).join('\n');
@@ -186,52 +189,83 @@ async function openWin(f, memo, it = null) {
     // 선생님 2026-12-08 "팝업을 띄울거면 화면 가운데에 잘 보이도록": 오른쪽 반쪽 대신 가운데 큰 창 (창 단추로 반쪽에 붙일 수 있음)
     const tab = await openDocument({ path: f.path, name: f.name, ext: f.ext }, { canOpen: true });
     if (it && tab?.id) setTabSource(tab.id, memoSource(it));   // AI 채팅창 [🪄 쪽지 내용으로 빈칸 채우기] (memoctx.js)
-    if (memo && tab) offerReply(tab, memo);
+    if (memo && tab) offerBack(tab, { ...memoSource(it), from: memo.sender, source: 'cool' }, { note: `📎 ${memo.sender} 선생님 쪽지의 첨부` });
 }
 
-// 연 문서 창 머리 아래 한 줄: '📎 ○○ 선생님 쪽지의 첨부 [↩ 이 파일 붙여 답장]' (탭으로 옮겼다 다시 띄워도 남게 tab.winAction)
-function offerReply(tab, memo) {
-    tab.winAction = () => el('div.dw-act-in', { style: 'display: contents' },
-        el('span.dw-act-text', `📎 ${memo.sender} 선생님 쪽지의 첨부`),
-        el('button.btn.small.primary', {
-            type: 'button',
-            title: `이 파일을 붙여 ${memo.sender} 선생님께 답장합니다. 고친 내용이 있으면 먼저 저장(원본은 그대로)한 뒤 붙고, 쪽지 창 아래 답장 칸에서 내용을 쓰고 [보내기]`,
-            onclick: guarded(() => attachOpenDoc(tab, memo)),
-        }, '↩ 이 파일 붙여 답장'));
-    tab.win?.setAction(tab.winAction());
-}
-
-// 고친 내용이 있으면 저장하고 그 파일 (한글 편집기는 처음 저장 때 '_고침' 새 파일 → tab.file 이 그 파일로 바뀜)
-async function savedFile(tab) {
+// 고친 내용이 있으면 저장하고 그 문서가 저장된 자리 {path}(업무 폴더) · {output}(만든 문서, D-a)
+// (한글 편집기는 처음 저장 때 '_고침' 새 파일 → 자리가 그 파일로 바뀜)
+async function savedPlace(tab) {
     if (tab.spec.unsaved?.()) {
         if (!tab.spec.save) throw new Error('저장하지 않은 고침이 있어요. 저장한 뒤 다시 눌러 주세요.');
         toast('고친 내용을 먼저 저장하는 중…', 'info', 3000);
         await tab.spec.save();
         if (tab.spec.unsaved?.()) throw new Error('고친 내용을 저장하지 못해 붙이지 않았어요. 저장한 뒤 다시 눌러 주세요.');
     }
-    if (!tab.file?.path) throw new Error('업무 폴더에 있는 파일만 붙일 수 있어요');
-    return tab.file;
+    const p = tab.spec.place?.() || (tab.file?.path ? { path: tab.file.path, name: tab.file.name } : null);
+    if (!p) throw new Error('아직 한 번도 저장하지 않은 빈 문서예요. 내용을 쓰고 저장한 뒤 다시 눌러 주세요.');
+    return p;
+}
+const attachPlace = p => api.post('/api/messenger/attach-work', p.output ? { output: p.output } : { path: p.path });
+
+// 열린 문서 하나를 쓰던 쪽지에 붙임 (같은 창에서 붙인 것은 바꿈). 붙였으면 true
+export async function attachDocTo(draft, tab) {
+    const got = await attachPlace(await savedPlace(tab));
+    draft.files = draft.files.filter(x => x.tab !== tab && !(got.path && x.path === got.path));
+    if (draft.files.length >= MAX_FILES) { toast(`쪽지 하나에 파일은 ${MAX_FILES}개까지 붙일 수 있어요`, 'error'); return false; }
+    draft.files.push({ ...got, tab, note: DOC_NOTE });
+    return true;
 }
 
-// [↩ 이 파일 붙여 답장]: 그 쪽지 답장 칸에 붙이고(같은 창에서 붙인 것은 바꿈) 쪽지 창을 앞으로
+// [↩ 답장에 붙이기] (docback.js): 그 쪽지 답장 칸에 붙이고 쪽지 창을 앞으로
 export async function attachOpenDoc(tab, memo) {
-    const f = await savedFile(tab);
     const draft = ctx.draftFor(`reply:${memo.id}`);
-    const got = await api.post('/api/messenger/attach-work', { path: f.path });
-    draft.files = draft.files.filter(x => x.tab !== tab && x.path !== got.path);
-    if (draft.files.length >= MAX_FILES) { toast(`쪽지 하나에 파일은 ${MAX_FILES}개까지 붙일 수 있어요`, 'error'); return; }
-    draft.files.push({ ...got, tab, note: DOC_NOTE });
-    toast(`📎 '${got.name}' 을 답장 칸에 붙였어요. 내용을 쓰고 [보내기]를 누르세요.`, 'ok', 5000);
+    if (!(await attachDocTo(draft, tab))) return;
+    toast(`📎 '${draft.files.at(-1).name}' 을 답장 칸에 붙였어요. 내용을 쓰고 [보내기]를 누르세요.`, 'ok', 5000);
     await ctx.openReply(memo);
 }
+
+// [✉ 다른 분께] (docback.js, 선생님 12-09 "쪽지에서 연 문서는 … 다른사람에게 전송도 가능하게 / 전송 하기 전에 첨부파일 추가"):
+// 고친 내용을 저장하고 '✉ 새 쪽지' 칸에 붙여 둠 → 받는 사람·다른 첨부 더하기·[보내기]는 쓰기 칸에서 선생님이
+export async function attachToNew(tab) {
+    const draft = ctx.draftFor('new');
+    if (!(await attachDocTo(draft, tab))) return false;
+    toast(`📎 '${draft.files.at(-1).name}' 을 새 쪽지에 붙였어요. 받는 분을 더하고 [보내기]를 누르세요.`, 'ok', 5000);
+    return true;
+}
+
+// 쪽지 쓰기 칸 위 '📎 열린 문서 붙이기' 칩 줄 (D-a, 흐름 검토 '쪽지 쓰기 칸에서는 열린 문서 붙이기 칩'):
+// 지금 열려 있는 한글 문서(업무 폴더 문서·만든 문서·쪽지로 만든 새 문서)를 한 번 눌러 붙임. 열린 문서가 없으면 줄이 안 보임.
+const DOC_CHIPS = 4;
+const docName = t => (t.head?.title || '').replace(/^✎\s*/, '') || '열린 문서';
+// 아무것도 안 쓴 빈 새 문서(문서 작성 첫 화면)는 붙일 것이 없어 빼고, 저장한 적 있거나 쓰고 있는 문서만
+const openDocTabs = () => listTabs().filter(t => t.view === 'documents' && typeof t.spec?.place === 'function' && (t.spec.place() || t.spec.unsaved?.()));
+export function openDocRow(draft, repaint) {
+    const row = el('div.mc-opendocs', { hidden: true });
+    let last = null;
+    const refresh = () => {
+        const docs = openDocTabs().filter(t => !draft.files.some(f => f.tab === t));
+        const key = docs.map(t => `${t.id}\u0000${docName(t)}`).join('\u0001');
+        if (key === last) return;   // 같으면 다시 그리지 않음 (누르는 중인 칩이 바뀌지 않게)
+        last = key;
+        row.hidden = !docs.length;
+        if (!docs.length) return clear(row);
+        clear(row, el('span.mc-opendocs-lbl', '📎 열린 문서 붙이기'),
+            docs.slice(0, DOC_CHIPS).map(t => el('button.mc-opendoc', {
+                type: 'button', title: `'${docName(t)}' 을 이 쪽지에 붙입니다 (고친 내용은 먼저 저장, 보낼 때 마지막으로 저장한 내용으로)`,
+                onclick: guarded(async () => { if (await attachDocTo(draft, t)) toast(`📎 '${docName(t)}' 을 붙였어요`, 'ok', 3000); repaint(); }),
+            }, fileMark(docName(t)), ' ', docName(t))),
+            docs.length > DOC_CHIPS ? el('span.muted.small', `외 ${docs.length - DOC_CHIPS}개`) : null);
+    };
+    return { node: row, refresh };
+}
+setOpenDocs(openDocRow);
 
 // [보내기] 바로 전 (msgcompose.js prepare): 열린 문서에서 붙인 파일은 저장하고 마지막으로 저장한 내용으로 다시 붙임
 export async function prepareFiles(draft) {
     for (let i = 0; i < draft.files.length; i++) {
         const f = draft.files[i];
         if (!f.tab) continue;   // 올린 파일·끌어 놓은 파일은 붙인 그대로
-        const file = await savedFile(f.tab);
-        const got = await api.post('/api/messenger/attach-work', { path: file.path });
+        const got = await attachPlace(await savedPlace(f.tab));
         draft.files[i] = { ...got, tab: f.tab, note: f.note };
     }
 }

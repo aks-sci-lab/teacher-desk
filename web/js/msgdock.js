@@ -8,7 +8,7 @@
 //   누르면 칸을 펼치지 않고 그 쪽지만 작은 쪽지 창으로
 import { el, clear } from './ui.js';
 import { icon } from './icons.js';
-import { unreadMarks } from './memo-new.js';
+import { unreadMarks, inboxMemoCount } from './memo-new.js';
 import { getLayout, setLayout, on, emit } from './shell.js';
 import { slidePanel } from './slidepanel.js';
 
@@ -118,13 +118,13 @@ export const msgDock = {
     engage: () => slide.engage(),
     setHandlers(h) { handlers = { ...handlers, ...h }; if (pinned()) handlers.onShow(); },
     newMemo() { open(); handlers.newMemo(); },   // 찾기(Ctrl+K) '새 쪽지 쓰기' (12-08 사용성 점검 ①)
-    // 받은 쪽지 목록 → 띠의 숫자 + 보낸 사람 책갈피
+    // 받은 쪽지 목록 → 띠의 숫자 + 보낸 사람 책갈피(안 읽은 것만)
     setUnread(memos) {
         lastMarks = unreadMarks(memos);
-        const n = lastMarks.reduce((a, x) => a + x.n, 0);   // 쪽지 수 (책갈피는 사람 수)
+        const n = inboxMemoCount(memos);   // 12-09 규칙 11: 안 읽은 쪽지 + 할 일이 남은 쪽지 (서버 queries.inbox_counts 와 같은 셈)
         badge.hidden = !n;
         badge.textContent = n > 99 ? '99+' : String(n || '');
-        rail.title = n ? `💬 메신저 — 안 읽은 쪽지 ${n}개` : '💬 메신저 — 마우스를 올려 두거나 누르면 열림, 파일을 끌어 놓으면 새 쪽지에 붙음';
+        rail.title = n ? `💬 메신저 — 받은 쪽지 ${n}개 (안 읽은 것 + 할 일이 남은 것)` : '💬 메신저 — 마우스를 올려 두거나 누르면 열림, 파일을 끌어 놓으면 새 쪽지에 붙음';
         drawMarks();
         emit('memo-unread', n);   // 아래 상태 줄 '안 읽은 쪽지 N' (main.js)
     },

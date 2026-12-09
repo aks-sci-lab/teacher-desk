@@ -12,7 +12,7 @@ import { registerView, openTab, on, findTab, closeTab } from '../shell.js';
 import { openTidyPop, tidyButton } from './tidypop.js';   // F3 '🧹 정리' 팝업
 import { openDocument, openOriginal } from './fileview.js';
 import { workFolderLine } from './workfolder.js';
-import { ARCHIVE_KEY, groupFolders, isArchivedFolder, createNameTip, createPreviewPane, openFolderOnce } from './files-preview.js';
+import { ARCHIVE_KEY, groupFolders, isArchivedFolder, createNameTip, createPreviewPane } from './files-preview.js';
 import { fileActions, indexStatus } from './files-actions.js';
 import { SORT_COLS, RECENT_COLS, sizeText, dateText, openedText, collator, sortList } from './files-util.js';
 import { attachDeskFile } from '../aidock.js';
@@ -64,7 +64,7 @@ export function openFiles(opts = {}) {
 // 지금 화면 위에 폴더 창(떠 있는 창)만 띄움, 파일은 떠 있는 문서 창으로. 읽기 전이면(처음 한 번) 예전 화면으로 [업무 폴더 읽기 시작].
 export function openFolderWin(opts = {}) {
     if (folderOff()) return;   // F4
-    if (winMode && closeExplorer) { winOpen?.(); return; }
+    if (winMode && closeExplorer) { winOpen?.(opts); return; }   // 떠 있으면 그 창을 앞으로 (폴더 칩이면 그 폴더로)
     const screen = findTab('files');
     if (screen) closeTab(screen.id);   // 정리 도우미 화면이 열려 있으면 닫고 창으로
     cleanup();
@@ -121,10 +121,10 @@ function filesSpec(opts = {}) {
             const crumb = el('div.fx-crumb');
             const search = el('input', { type: 'search', placeholder: '이 폴더에서 찾기 (이름·내용)', 'aria-label': '이 폴더에서 찾기' });
             const listBox = el('div.fx-list');
-            const tidyBtn = el('button.btn.small', { type: 'button', hidden: true, title: '이 폴더 안의 여러 판·들어갈 곳을 미리보기로',
-                onclick: () => openTidyPop({ folder }) }, '🧹 이 폴더 정리'), makeBtn = el('button.btn.small', { type: 'button', hidden: true, title: '이 폴더의 최근 문서를 AI 가 읽고 새 한글 문서로 (12-08)', onclick: guarded(async () => (await import('../docmake.js')).makeDocFromFolder(folder)) }, '📝 이 폴더 자료로 문서 만들기');
-            // F3 창 위 [🧹 정리 N]: N = 정리 기다리는 파일 중 새로 온 것, 누르면 창 옆 팝업
-            const tidyAll = asWindow && tidyOn() ? tidyButton() : null;
+            const makeBtn = el('button.btn.small', { type: 'button', hidden: true, title: '이 폴더의 최근 문서를 AI 가 읽고 새 한글 문서로 (12-08)', onclick: guarded(async () => (await import('../docmake.js')).makeDocFromFolder(folder)) }, '📝 이 폴더 자료로 문서 만들기');
+            // F3 창 위 [🧹 정리 N]: N = 정리 기다리는 파일 중 새로 온 것, 누르면 창 옆 팝업.
+            // 12-09 흐름 검토 '🧹 단추는 하나': 예전 '이 폴더 정리' 단추를 합침 — 기다리는 파일이 없고 폴더를 골랐으면 '이 폴더 정리'(더 보기 칸)로
+            const tidyAll = asWindow && tidyOn() ? tidyButton(n => (!n && folder ? { folder } : {})) : null;
             const viewSeg = el('div.seg.fx-viewseg');
             const drawViewSeg = () => clear(viewSeg,
                 el(`button${iconView ? '' : '.on'}`, { type: 'button', title: '목록으로 보기', onclick: () => setIconView(false) }, '☰ 목록'),
@@ -256,20 +256,20 @@ function filesSpec(opts = {}) {
                 hideTip();
                 const winOk = !!state?.can_open;
                 showMenu(e.clientX, e.clientY, [
-                    { label: isEditable(f.path) ? '열기 (편집기 창)' : '열기 (앱 안 창)', onclick: () => openInApp(f)() },
+                    { label: isEditable(f.path) ? '열기 (편집기 창)' : '열기', onclick: () => openInApp(f)() },
                     { label: '원래 프로그램으로 열기', disabled: !winOk, title: winOk ? '' : '윈도우에서만 됩니다', onclick: () => openNative(f)() },
-                    { label: '탐색기에서 위치 보기', disabled: !winOk, title: winOk ? '' : '윈도우에서만 됩니다', onclick: () => openFile(f.path, true)() },
+                    { label: '폴더에서 보기', disabled: !winOk, title: winOk ? '' : '윈도우에서만 됩니다', onclick: () => openFile(f.path, true)() },
                     { label: isPicked(f.path) ? '✓ 체크 풀기' : '✓ 체크하기', onclick: () => togglePick(f) },
-                    { label: filesToCarry(f).length > 1 ? `✉ 쪽지로 보내기 (체크한 ${filesToCarry(f).length}개)…` : '✉ 쪽지로 보내기…',
+                    { label: filesToCarry(f).length > 1 ? `✉ 쪽지로 (체크한 ${filesToCarry(f).length}개)…` : '✉ 쪽지로…',
                         onclick: () => sendFiles(filesToCarry(f)) },
-                    { label: '📎 AI 채팅에 첨부', onclick: () => filesToCarry(f).forEach(x => attachDeskFile({ path: x.path, name: x.name })) }, ...(/\.(hwpx?|docx|pdf|txt|md)$/i.test(f.path) ? [{ label: '📝 이 파일처럼 새로 만들기', onclick: guarded(async () => (await import('../docmake.js')).makeDocLikeFile(f)) }] : []),
+                    { label: '📎 AI 채팅에', onclick: () => filesToCarry(f).forEach(x => attachDeskFile({ path: x.path, name: x.name })) }, ...(/\.(hwpx?|docx|pdf|txt|md)$/i.test(f.path) ? [{ label: '📝 이 파일처럼 새로 만들기', onclick: guarded(async () => (await import('../docmake.js')).makeDocLikeFile(f)) }] : []),
                     '-',
                     { label: '이름 바꾸기', onclick: () => askRename(f) },
                     { label: '다른 폴더로 옮기기…', onclick: () => askMove(f) },
                     { label: '격리 폴더로 보내기…', danger: true, onclick: () => askTrash(f) },
                     '-',
                     { label: '파일 이름 복사', onclick: () => copyText(f.name, '파일 이름') },
-                    { label: '폴더 안 경로 복사', onclick: () => copyText(f.path, '경로') },
+                    { label: '경로 복사', onclick: () => copyText(f.path, '경로') },
                     ...(isRecent ? ['-', { label: '열어본 목록에서 빼기', onclick: () => dropRecent(f.path)() }] : []),
                 ]);
             };
@@ -308,18 +308,19 @@ function filesSpec(opts = {}) {
                         f.error ? el('span.fl-warn', { title: '내용을 못 읽어 찾기·요약에서 빠질 수 있음' }, '⚠') : null,
                         dirLabel ? el('button.fl-dir', {
                             type: 'button',
-                            title: `클릭하면 윈도우 탐색기에서 '${f.dir}' 폴더 열기`,
+                            title: `누르면 이 창에서 '${f.dir}' 폴더로 (윈도우 탐색기는 오른쪽 클릭 › 폴더에서 보기)`,
                             ondblclick: e => e.stopPropagation(),
-                            onclick: guarded(async e => {
+                            onclick: e => {   // 12-09 폴더 칩은 앱 안 업무 폴더 창에서 (파일 줄 부품과 같게)
                                 e.stopPropagation();
-                                await openFolderOnce(f.dir);
-                            }),
+                                hideTip();
+                                if (exp) pick(f.dir); else { folder = f.dir; openExplorer(); }
+                            },
                         }, dirLabel) : null,
                         past ? el('span.fx-past', '작년') : null,
                         el('span.fl2-date', { title: whenTitle }, when),
                         el('div.fl2-quick',
                             el('button.btn.small.primary', { type: 'button', title: isEditable(f.path) ? '편집기 창으로 열기' : '앱 안에서 보기',
-                                ondblclick: e => e.stopPropagation(), onclick: openInApp(f) }, isEditable(f.path) ? '✎ 열기' : '열기'),
+                                ondblclick: e => e.stopPropagation(), onclick: openInApp(f) }, '열기'),
                             // 0.6.181 선생님 "좀 더 간소화시켜": 끌어 놓지 않아도 단추 한 번으로 쪽지에 붙이기
                             el('button.btn.small', { type: 'button', title: '이 파일을 붙여 💬 메신저 새 쪽지 쓰기',
                                 ondblclick: e => e.stopPropagation(),
@@ -404,7 +405,7 @@ function filesSpec(opts = {}) {
 
             // ---------- 폴더 팝업 오른쪽: 폴더 파일 목록 ----------
             const renderCrumb = r => {
-                tidyBtn.hidden = !folder || !tidyOn(); makeBtn.hidden = !folder;   // F4 자료 정리 끔: 정리 단추 숨김
+                makeBtn.hidden = !folder;
                 const parts = folder ? folder.split('/') : [];
                 const items = [el('button.fx-link', { type: 'button', onclick: () => pick('') }, '전체')];
                 parts.forEach((p, i) => {
@@ -484,9 +485,9 @@ function filesSpec(opts = {}) {
                 const body = el('div.fx-exp',
                     el('aside.fx-exp-side', treeBox, statusBox),
                     folderDropZone(el('section.fx-exp-main',   // 지금 보는 폴더에 쪽지 첨부 놓기 (0.6.145)
-                        el('div.fx-top', crumb, tidyBtn, makeBtn, tidyAll, viewSeg, search),
+                        el('div.fx-top', crumb, makeBtn, tidyAll, viewSeg, search),
                         el('p.small.muted.fx-exp-hint', asWindow
-                            ? '누르면 문서 창으로 열기 · [✉ 쪽지로]는 그 파일을 붙여 새 쪽지 · 아이콘을 누르면 체크 ✓ · 두 번 누르면 원래 프로그램'
+                            ? '누르면 문서 창으로 열기 · 왼쪽 폴더에 끌어 놓으면 그리로 옮김 · [✉ 쪽지로]는 그 파일을 붙여 새 쪽지 · 아이콘을 누르면 체크 ✓'
                             : '누르면 옆에 요약 · [열기]는 떠 있는 문서 창 · [✉ 쪽지로]는 그 파일을 붙여 새 쪽지 · 아이콘을 누르면 체크 ✓ · 두 번 누르면 원래 프로그램'),
                         listBox), () => folder, () => guarded(loadFiles)()));
                 closeExplorer = () => exp?.destroy();
@@ -499,7 +500,7 @@ function filesSpec(opts = {}) {
                         if (asWindow && winMode) { winMode = false; closeExplorer = null; cleanup(); }
                     },
                 });
-                if (asWindow) { winOpen = () => { exp?.restore(); exp?.focus(); }; setFolderWin(exp); }
+                if (asWindow) { winOpen = (o = {}) => { exp?.restore(); exp?.focus(); if (o.folder != null && o.folder !== folder) pick(o.folder); }; setFolderWin(exp); }
                 drawViewSeg();
                 const parts = folder ? folder.split('/') : [];
                 parts.forEach((_, i) => expanded.add(parts.slice(0, i + 1).join('/')));

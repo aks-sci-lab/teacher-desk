@@ -1,0 +1,27 @@
+name: 문서 지킴이
+
+# .md 만 바꾼 PR 은 큰 시험(desk-portable.yml)이 돌지 않아서, 문서·스킬 규칙만 몇 초 만에 확인합니다.
+# - 겹침 표시(<<<<<<<)가 남았는지, AGENTS.md 길이, 스킬 머리말(tests/test_docs_guard.py)
+# - 화면 규칙 문서에 꼭 있어야 할 낱말(tests/test_ui_rules.py)
+
+on:
+  pull_request:
+    paths:
+      - '**.md'
+      - 'tests/test_docs_guard.py'
+      - 'tests/test_ui_rules.py'
+      - '.github/workflows/docs.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  docs:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: 문서·화면 규칙 시험
+        run: python -m unittest tests.test_docs_guard tests.test_ui_rules -v

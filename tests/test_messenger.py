@@ -110,6 +110,27 @@ class MessengerApiTests(unittest.TestCase):
                 with self.assertRaises(ApiError):
                     messenger.messenger_attach_work(self.app, {}, {"path": bad})
 
+    def test_attach_made_document(self):
+        """D-a(12-09 흐름 검토 '만든 문서를 쪽지에 못 붙임'): 문서 작성 '만든 문서'(업무 폴더 밖 data/documents)도
+        이름(output)으로 붙여 보냄. 폴더를 벗어나는 이름·없는 이름·다른 종류는 거절."""
+        from pathlib import Path
+        messenger.messenger_people_refresh(self.app, {}, {})
+        out = Path(self.app.config.data_dir) / "documents"
+        out.mkdir(parents=True, exist_ok=True)
+        (out / "회신 보고서.hwpx").write_bytes(b"made")
+        (out / "메모.txt").write_bytes(b"x")
+        r = messenger.messenger_attach_work(self.app, {}, {"output": "회신 보고서.hwpx"})
+        self.assertEqual((r["name"], r["size"], r["output"]), ("회신 보고서.hwpx", 4, "회신 보고서.hwpx"))
+        self.assertNotIn("path", r)
+        self.assertEqual((messenger._outbox(self.app) / r["id"]).read_bytes(), b"made")
+        sent = messenger.messenger_send(self.app, {}, {"people": [{"label": "(이하늘)2345(2-3, 담임)", "dept": "2학년"}],
+                                                       "body": "보고서 보냅니다", "files": [r["id"]]})
+        self.assertIn("보냈", sent["text"])
+        self.assertEqual(self.checks[-1]["files"], ["회신 보고서.hwpx"])
+        for bad in ("../회신 보고서.hwpx", "없는 문서.hwpx", "메모.txt", ".숨김.hwpx"):
+            with self.assertRaises(ApiError):
+                messenger.messenger_attach_work(self.app, {}, {"output": bad})
+
     def test_compose_error_says_window_left_open(self):
         messenger.messenger_people_refresh(self.app, {}, {})
         self.ui.fail.add("title")

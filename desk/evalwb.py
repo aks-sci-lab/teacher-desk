@@ -259,16 +259,22 @@ def get_draft(db, did):
     return {**_row(r), "sheet": json.loads(r["sheet"])}
 
 
+SELF_ITEMS = (   # 선생님 2026-12-09: 학기에 한 번, 과목 수업 전체를 돌아봄 → 세특(생기부) 참고 자료
+    ("한 학기 수업을 들은 소감", "이 과목 수업을 한 학기 동안 들으며 든 생각을 자유롭게 써 주세요."),
+    ("새로 알게 된 내용", "새로 알게 되었거나 생각이 바뀐 내용을 구체적으로 써 주세요(어느 단원·활동에서인지도)."),
+    ("발전시킨 나의 능력", "이 수업으로 키운 나의 능력(탐구·글쓰기·발표·자료 해석 등)과 그렇게 생각한 까닭을 써 주세요."),
+    ("협업 경험", "친구와 함께한 활동에서 내가 맡은 일과 함께하며 느낀 점을 써 주세요."),
+    ("의미 있었던 경험", "가장 기억에 남거나 의미 있었던 수업·활동과 그 까닭을 써 주세요."),
+)
+
+
 def self_template(title):
-    """학생 자기 평가서 기본 틀(0.6.167): 안내 + 척도 5줄 + 글쓰기 3칸(마지막은 안 써도 됨). 채점 기준표 없음."""
-    return clean_sheet({"title": title, "mode": "self", "intro": "솔직하게 써 주세요. 점수에 들어가지 않아요.", "pages": [{"per": "", "acts": [
-        {"t": "1. 나를 돌아보기", "d": "", "items": [{"id": "s1", "kind": "scale", "ask": "나를 돌아보기", "rows": [
-            "이번 단원(활동)의 목표를 이해했다", "활동에 적극적으로 참여했다", "모둠 친구와 생각을 나누었다",
-            "AI 를 내 생각을 넓히는 데 썼다", "배운 것을 다른 상황에 쓸 수 있다"]}]},
-        {"t": "2. 가장 잘한 점", "d": "", "items": [{"id": "s2", "kind": "lines", "ask": "이번에 가장 잘한 점은 무엇인가요?", "n": 4, "min": 20, "max": 600}]},
-        {"t": "3. 아쉬운 점과 다음에 바꿀 점", "d": "", "items": [{"id": "s3", "kind": "lines", "ask": "아쉬운 점과 다음에 바꿀 점은?", "n": 4, "min": 20, "max": 600}]},
-        {"t": "4. 선생님께 하고 싶은 말", "d": "안 써도 돼요.", "items": [{"id": "s4", "kind": "lines", "ask": "선생님께 하고 싶은 말", "n": 3, "max": 400}]},
-    ]}]})
+    """학생 자기 평가서 기본 틀(2026-12-09 바꿈): 과목·학기 단위 돌아보기 글쓰기 다섯 칸. 채점 기준표 없음."""
+    return clean_sheet({"title": title, "mode": "self",
+                        "intro": "한 학기 이 과목 수업을 돌아보며 솔직하게 써 주세요. 점수에 들어가지 않고, 선생님이 생활기록부를 쓸 때 참고해요.",
+                        "pages": [{"per": "", "acts": [
+                            {"t": f"{n}. {t}", "d": "", "items": [{"id": f"s{n}", "kind": "lines", "ask": ask, "n": 5, "min": 30, "max": 800}]}
+                            for n, (t, ask) in enumerate(SELF_ITEMS, 1)]}]})
 
 
 def create_draft(db, title, sheet=None, mode=None, plan_name="", area_id=None, subject_id=None):
@@ -335,6 +341,7 @@ def delete_draft(db, did):
     get_draft(db, did)
     db.execute("DELETE FROM eval_draft WHERE id = ?", (did,))
     db.execute("DELETE FROM eval_class WHERE draft_id = ?", (did,))   # 반 칩(0.6.170)
+    db.execute("UPDATE eval_plan SET self_id = NULL WHERE self_id = ?", (did,))   # 학기 자기 평가서였으면
 
 
 def set_eval_id(db, did, eval_id):
@@ -379,7 +386,8 @@ MODE_NOTE = {
     "paper": ("[치르는 방식] 종이 활동지: 인쇄해서 손으로 쓰고 스캔해 채점한다. ai(AI 대화)·photo(사진) 블록은 쓰지 않는다. "
               "AI 대화 과제 대신 '질문 계획 쓰기' lines 칸을 쓰고, 그림은 draw 빈 칸으로 둔다. 서술 칸 줄 수(n)는 손글씨에 맞게 넉넉히."),
     "self": ("[종류] 학생 자기 평가서: 점수·채점이 없는 돌아보기다. rubric 은 빈 목록 [], el 은 쓰지 않는다. "
-             "scale(척도) 블록과 짧은 lines(잘한 점·아쉬운 점·다음에 바꿀 점)로 짜고, ai·photo·sort 블록은 쓰지 않는다."),
+             "학기에 한 번 과목 수업 전체를 돌아보는 글쓰기(lines) 위주로 짜고(기본: 한 학기 소감·새로 알게 된 내용·발전시킨 나의 능력·협업 경험·의미 있었던 경험), "
+             "답은 교사가 생활기록부(세특)를 쓸 때 참고한다. scale(척도)은 교사가 원할 때만, ai·photo·sort 블록은 쓰지 않는다."),
 }
 ANSWER = ('답 모양: {"reply": "교사에게 할 말(쉬운 한국어, 5줄 이내, 검토면 ✅/⚠ 목록)", "sheet": 고친 평가 JSON 전체 또는 고칠 것이 없으면 null}')
 

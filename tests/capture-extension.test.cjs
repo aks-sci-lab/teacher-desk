@@ -92,3 +92,18 @@ test('목록 표: 고른 줄만 보냄 — 체크한 줄 → 없으면 눌러서
     assert.match(resultMessage({ rows: 2, added: 0 }), /모두 이미/);
     assert.match(resultMessage({ duplicate: true }), /이미 수신함/);
 });
+
+test('자동 연결: 키를 넣지 않았으면 데스크가 넣어 둔 desk-link.json 을 씀, 직접 넣은 키가 먼저', async () => {
+    const { loadSettings } = await load();
+    const stored = {};
+    globalThis.chrome = { storage: { local: { get: async (d) => ({ ...d, ...stored }) } }, runtime: { getURL: (f) => `ext://${f}` } };
+    globalThis.fetch = async (u) => (u === 'ext://desk-link.json' ? { ok: true, json: async () => ({ base: 'http://127.0.0.1:9999', key: 'AUTO' }) } : { ok: false });
+    let s = await loadSettings();
+    assert.equal(s.key, 'AUTO');
+    assert.equal(s.base, 'http://127.0.0.1:9999');
+    assert.equal(s.autoLinked, true);
+    stored.key = 'MINE';
+    s = await loadSettings();
+    assert.equal(s.key, 'MINE');
+    delete globalThis.chrome; delete globalThis.fetch;
+});

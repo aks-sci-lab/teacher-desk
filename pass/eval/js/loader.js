@@ -17,7 +17,7 @@ export function makeCloud(evalId, code, env = {}) {
     return { client, session: createSession(client, evalId, code, env.session || {}) };
 }
 
-// → {sheet(원본 JSON), meta, askAI(itemId, q, rec), checkAI(n), aiLimit(), submit(payload), cloud:{load, save}|null, demo:boolean}
+// → {sheet(원본 JSON), meta, closesAt, askAI(itemId, q, rec), checkAI(n), aiLimit(), submit(payload), cloud:{load, save}|null, demo:boolean}
 export async function openEval(evalId, code, env = {}) {
     const c = normCode(code);
     if (c.length < 4) throw new OpenError('인증코드를 모두 써 주세요.', 'short');
@@ -41,6 +41,7 @@ export async function openEval(evalId, code, env = {}) {
         sheet,
         meta: `인증코드 ${c}`,
         evalTitle: meta.title || sheet.title,
+        closesAt: Number(meta.closesAt) || 0, // 마감 시각(ms) — 마감 5분 전부터 클라우드 저장을 자주(main.js)
         cloud: { load: () => session.load(sheet), save: (answers, trace, o) => session.save(sheet, answers, trace, o) },
         askAI: (itemId, q, rec) => session.askAI(itemId, q, rec),
         checkAI: (n) => session.checkAI(n),

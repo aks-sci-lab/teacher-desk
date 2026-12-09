@@ -4,6 +4,8 @@ import { el, clear, toast, guarded, todayIso, addDays, dayLabel, longDate, nowHm
 import { refreshSide, emit, on, showView, openPopup } from '../shell.js';
 import { openSettings } from './settings.js';
 import { store, loadStudents } from '../store.js';
+import { openAbsenceForm } from './absence.js';
+import { slipKindSeg, guardianRow } from './slipform.js';
 
 const KIND = { early: '조퇴', out: '외출' };
 const REASONS = {
@@ -74,9 +76,9 @@ export function slipNode(p, copyLabel, qr) {
 }
 
 // 미리보기 칸 폭에 맞춰 양식을 줄여 보여 줌 (인쇄 크기는 그대로)
-function fitPreview(box) {
+export function fitPreview(box) {   // 증·결석계 미리 보기를 칸 너비에 맞춰 줄임
     const fit = () => {
-        const slip = box.querySelector('.slip');
+        const slip = box.querySelector('.slip, .absence-paper');
         if (!slip || !box.clientWidth) return;
         slip.style.zoom = '';
         const room = box.clientWidth - 24;
@@ -178,25 +180,30 @@ export function openForm(init = {}) {
     if (p.kind === 'out' && !p.time_return) p.time_return = plusHour(p.time_out);
     const id = editing ? `pass-edit-${init.id}` : 'pass-new';
     openPopup({
-        id, refresh: !editing, title: editing ? `${init.student_name}` : `새 ${KIND[p.kind]}증`,
+        id, refresh: !editing, title: editing ? `${init.student_name} ${KIND[p.kind]}증 고치기` : `${KIND[p.kind]}증 쓰기`,
         render(pane, tab) {
             const preview = el('div.preview-box');
             const fit = fitPreview(preview);
+            const guardian = guardianRow(p, () => redraw());   // 연락처 옆 [확인함] (학생을 바꾸면 연락처도 바뀜)
             const redraw = () => {
                 clear(preview, slipNode({ ...p, serial: p.serial || '(저장하면 번호가 붙습니다)' }, null, null));
                 fit();
-                tab.setTitle(editing ? `${p.student_name}` : `새 ${KIND[p.kind]}증`);
+                guardian.refresh();
+                tab.setTitle(editing ? `${p.student_name} ${KIND[p.kind]}증 고치기` : `${KIND[p.kind]}증 쓰기`);
             };
             const set = (k, v) => { p[k] = v; redraw(); };
 
-            const kindSeg = el('div.seg', ['early', 'out'].map(k => el('button', {
-                className: p.kind === k ? 'on' : '',
-                onclick: () => {
-                    p.kind = k;
-                    if (k === 'out' && !p.time_return) p.time_return = plusHour(p.time_out || roundedNow());
-                    tab.rerender();
-                },
-            }, `${KIND[k]}증`)));
+            // 증 쓰기 한 장(2026-12-09 흐름 검토): 조퇴증·외출증·결석계를 같은 자리에서 바꿈. 결석계는 학생·날짜를 들고 결석계 칸으로
+            const kindSeg = slipKindSeg(p.kind, k => {
+                if (k === 'absence') {
+                    tab.close();
+                    openAbsenceForm({ student_name: p.student_name, student_number: p.student_number, start_date: p.date, end_date: p.date });
+                    return;
+                }
+                p.kind = k;
+                if (k === 'out' && !p.time_return) p.time_return = plusHour(p.time_out || roundedNow());
+                tab.rerender();
+            }, { absence: !editing });
 
             // 학생 고르기: 명단이 있으면 선택, 없거나 '직접 입력'이면 글자 입력
             const nameInput = el('input', { type: 'text', value: p.student_name, placeholder: '이름', oninput: e => set('student_name', e.target.value) });
@@ -226,13 +233,15 @@ export function openForm(init = {}) {
             const reasonInput = el('input', { type: 'text', value: p.reason, placeholder: '사유', oninput: e => set('reason', e.target.value) });
             const save = async printAfter => {
                 if (!p.student_name.trim()) return toast('학생을 고르거나 이름을 입력하세요', 'error');
+                // 학부모 확인을 눌러야 저장(선생님 10-30 결정·텔레그램과 같은 규칙, 12-09 흐름 검토 '가')
+                if (!editing && !p.guardian_ok) return toast('학부모 연락처 옆 [확인함]을 먼저 눌러 주세요', 'error');
                 const body = {
                     kind: p.kind, student_name: p.student_name.trim(), student_number: p.student_number,
                     date: p.date, time_out: p.time_out || null, time_return: p.kind === 'out' ? (p.time_return || null) : null,
                     reason: p.reason, note: p.note, guardian_ok: p.guardian_ok, share_reason: p.share_reason,
                 };
                 const saved = editing ? await api.patch(`/api/passes/${init.id}`, body) : await api.post('/api/passes', body);
-                toast(`${KIND[saved.kind]}증 ${editing ? '수정' : '발급'} (${saved.serial})`);
+                toast(`${KIND[saved.kind]}증 저장 (${saved.serial})`);
                 sideDate = saved.date;
                 await loadDay();
                 refreshSide();
@@ -250,12 +259,12 @@ export function openForm(init = {}) {
                 el('input', { type: 'time', value: p[key], onchange: e => set(key, e.target.value) }));
 
             pane.append(
-                el('h1', editing ? `${KIND[p.kind]}증 고치기` : `${KIND[p.kind]}증 쓰기`),
                 el('p.sub', 'A4 한 장에 학생 보관용·담임 보관용 2장이 나옵니다.'),
                 el('div.pass-layout',
                     el('div.pass-form',
                         el('div.field', el('span', '종류'), kindSeg),
                         el('div.field', el('span', '학생'), studentField),
+                        guardian,   // 학생 바로 아래: 노트북에서도 굴리지 않고 보이게
                         el('div.pass-times', { className: p.kind === 'out' ? 'pass-times three' : 'pass-times' },
                             el('label.field', el('span', '날짜'), el('input', { type: 'date', value: p.date, onchange: e => set('date', e.target.value) })),
                             timeField(p.kind === 'out' ? '나가는 시각' : '조퇴 시각', 'time_out'),
@@ -264,7 +273,6 @@ export function openForm(init = {}) {
                             el('div.chips', REASONS[p.kind].map(r => el('button.chip', { onclick: () => { reasonInput.value = r; set('reason', r); } }, r)))),
                         el('label.field', el('span', '비고 (선택)'), el('input', { type: 'text', value: p.note, onchange: e => set('note', e.target.value) })),
                         el('div.pass-checks',
-                            el('label.check', el('input', { type: 'checkbox', checked: p.guardian_ok, onchange: e => set('guardian_ok', e.target.checked) }), '보호자 연락(동의) 확인'),
                             el('label.check', el('input', { type: 'checkbox', checked: p.share_reason, onchange: e => set('share_reason', e.target.checked) }),
                                 '학생 공유 링크에 사유 포함', el('span.hint', '(기본: 빼기 — 링크가 다른 사람에게 전달될 수 있어서)')))),
                     el('div.pass-preview',
@@ -273,8 +281,8 @@ export function openForm(init = {}) {
                             el('a', { href: '#', onclick: e => { e.preventDefault(); showView('settings'); openSettings(); } }, '설정에서 넣기')))));
             // B2: 단추는 팝업 아래 줄에 — 노트북 150% 에서도 굴리지 않고 보임
             tab.setFoot(
-                el('button.btn', { type: 'button', onclick: guarded(() => save(false)) }, editing ? '저장' : '발급만'),
-                el('button.btn.primary', { type: 'button', onclick: guarded(() => save(true)) }, editing ? '저장하고 인쇄' : '발급하고 인쇄'));
+                el('button.btn', { type: 'button', onclick: guarded(() => save(false)) }, '저장'),
+                el('button.btn.primary', { type: 'button', onclick: guarded(() => save(true)) }, '저장하고 인쇄'));
             redraw();
         },
     });
