@@ -7,6 +7,8 @@ import { loadState, store } from '../store.js';
 import { startFormChat } from '../aidock.js';
 import { itemReader, aiSummary, openItemFile } from '../readable.js';
 import { openOriginal, openFile, imageGrid } from './inbox-original.js';
+import { openPopover, closePopover } from '../popover.js';
+import { undoToast, finishedText } from '../undo.js';
 
 let filter = { status: 'active', source: '' };
 let items = [];
@@ -50,7 +52,7 @@ function renderSide(body, actions) {
         onclick: guarded(async () => { filter[key] = value; await loadItems(); refreshSide(); }),
     }, label);
     body.append(
-        el('div.filters', chip('status', 'active', '진행 중'), chip('status', 'done', '완료'), chip('status', 'archived', '보관'), chip('status', 'all', '전체')),
+        el('div.filters', chip('status', 'active', '안 끝냄'), chip('status', 'done', '끝냄'), chip('status', 'archived', '숨긴 것'), chip('status', 'all', '전체')),
         el('div.filters', chip('source', '', '받은 자료 전체'), chip('source', 'cool', '쿨메신저 받음'), chip('source', 'cool_sent', '쿨메신저 보냄'), chip('source', 'edufine', '공문'), chip('source', 'paste', '직접')));
     const unread = items.filter(it => it.status === 'new');
     if (unread.length) {
@@ -277,6 +279,31 @@ function closeItemTabs(id) {
     if (preview && String(preview.itemId) === String(id)) preview.close();
 }
 
+// ⋯ 안 (규칙 3): 숨기기(예전 '보관', 되돌리기 붙음) · 지우기는 맨 끝 (되돌릴 수 없어 확인 창)
+function moreMenu(e, it, tab) {
+    const row = (label, fn, cls = '') => el(`button.pop-row${cls}`, { type: 'button', onclick: () => { closePopover(); fn(); } }, label);
+    const hide = guarded(async () => {
+        const r = await api.post(`/api/items/${it.id}/hide`, {});
+        emit('data-changed');
+        tab.rerender();
+        undoToast("숨겼어요. 찾기(Ctrl+K)의 '숨긴 것'에서 다시 볼 수 있어요", r.undo, () => tab.rerender());
+    });
+    const unhide = () => api.patch(`/api/items/${it.id}`, { status: 'read' }).then(() => { emit('data-changed'); tab.rerender(); });
+    const remove = guarded(async () => {
+        if (!(await askConfirm('이 항목과 일정을 지울까요? 지우면 되돌릴 수 없어요.', { title: '항목 지우기', ok: '지우기', danger: true }))) return;
+        await api.del(`/api/items/${it.id}`);
+        closeItemTabs(it.id);
+        if (tab.popup) tab.close();
+        emit('data-changed');
+    });
+    openPopover(e.currentTarget, {
+        title: '더 보기', width: 240,
+        body: el('div.pop-list',
+            it.status === 'archived' ? row('다시 보이기', guarded(unhide)) : row('숨기기', hide),
+            row('지우기…', remove, '.danger')),
+    });
+}
+
 function renderItem(pane, tab, it) {
     const patch = guarded(async change => {
         await api.patch(`/api/items/${it.id}`, change);
@@ -310,20 +337,19 @@ function renderItem(pane, tab, it) {
             ? el('button.btn.ok', { onclick: () => patch({ registered: false }), title: '누르면 이 메시지의 일정을 달력·브리핑에서 뺍니다' }, icon('check'), '달력에 넣음')
             // 0.6.134 일정 후보가 없으면 단추를 숨김 (선생님 2026-12-04: 답장 속 원글 날짜 때문에 넣으라는 것처럼 보임). ＋ 일정 추가 뒤에는 나타남
             : it.events.length > 0 && el('button.btn.primary', { onclick: () => patch({ registered: true }), title: '이 메시지의 일정을 달력·브리핑에 넣습니다' }, icon('calendar'), '달력에 넣기'),
+        // 12-09 흐름 검토 규칙 2·4: '처리 완료' → [✓ 끝냄](이어진 할 일·마감도 같이, 알림의 [되돌리기]), '보관' → ⋯ 안 '숨기기'
         it.status !== 'done'
-            ? el('button.btn', { onclick: () => patch({ status: 'done' }) }, icon('check'), '처리 완료')
-            : el('button.btn', { onclick: () => patch({ status: 'read' }) }, '↺ 다시 진행 중으로'),
-        it.status !== 'archived' && el('button.btn', { onclick: () => patch({ status: 'archived' }) }, icon('archive'), '보관'),
+            ? el('button.btn.ok', { title: '이 자료에서 만든 할 일·마감도 같이 끝내요 (알림의 [되돌리기]로 살림)', onclick: guarded(async () => {
+                const r = await api.patch(`/api/items/${it.id}`, { status: 'done' });
+                emit('data-changed');
+                tab.rerender();
+                undoToast(finishedText(it.source === 'edufine' ? '공문을' : '자료를', r), r.undo, () => tab.rerender());
+            }) }, '✓ 끝냄')
+            : el('button.btn', { onclick: () => patch({ status: 'read' }) }, '↺ 다시 할 일로'),
         // 0.6.83 공문으로 보고서 초안: 공문을 본 채로 오른쪽 AI 채팅창을 열어 바로 작성·양식 채우기
         ['edufine', 'cool', 'paste'].includes(it.source) && el('button.btn', { title: '이 공문을 보면서 오른쪽 AI 채팅창에서 보고서 초안을 쓰거나 양식을 채웁니다',
             onclick: () => startFormChat({ useScreen: true, prompt: `${reportTask(it)} — 지금 보고 있는 공문을 참고해서 작성해 줘. 양식이 필요하면 끌어다 놓을게.` }) }, '📝 보고서 초안'),
-        el('button.btn.danger', { title: '이 항목과 일정 지우기', onclick: guarded(async () => {
-            if (!(await askConfirm('이 항목과 일정을 지울까요?', { title: '항목 지우기', ok: '지우기', danger: true }))) return;
-            await api.del(`/api/items/${it.id}`);
-            closeItemTabs(it.id);
-            if (tab.popup) tab.close();
-            emit('data-changed');
-        }) }, icon('trash'), '삭제'));
+        el('button.icon-btn', { type: 'button', title: '숨기기·지우기', 'aria-label': '더 보기', onclick: e => moreMenu(e, it, tab) }, '⋯'));
 
     const head = el('header.item-head',
         el('div.item-kicker', srcBadge(it.source), catSel, el('span', `받은 때 ${whenLabel(it.received_at)}`)),
