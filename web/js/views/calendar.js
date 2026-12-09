@@ -180,8 +180,7 @@ export function openCalendar(mode) {
         calMode = mode;
         try { localStorage.setItem(MODE_KEY, calMode); } catch { /* 무시 */ }
     }
-    openPopup({ id: 'calendar', title: '달력', size: 'big', refresh: !!mode, render: renderCalendar,
-        actions: [el('button.btn.small.primary', { type: 'button', onclick: () => openEventForm() }, icon('plus'), '일정')] });
+    openPopup({ id: 'calendar', title: '달력', size: 'big', refresh: !!mode, render: renderCalendar });   // [+ 일정] 은 달력 안 단추 줄에 이미 있음
 }
 
 // 12-09 학사: 메뉴 대신 큰 판 팝업 (학사 [달력] 단추·브리핑·쪽지 날짜·찾기에서 엶). 30일 일정 목록은 브리핑 '다가오는 일정' 위젯이 맡음
