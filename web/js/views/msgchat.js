@@ -8,6 +8,7 @@
 import { api } from '../api.js';
 import { el, clear, guarded } from '../ui.js';
 import { datedBody } from './msgdates.js';
+import { htmlBody } from './msghtml.js';
 
 // 답장 속 겹겹 인용('…님이 보낸글 >>' 아래)은 대화 말풍선에 이미 있으니 새로 쓴 글만
 export const freshText = text => { const i = text.search(/^.*님이\s*보낸\s*글\s*>>/m); return i < 0 ? text : text.slice(0, i); };
@@ -25,11 +26,13 @@ export function viewToggle(onChange) {
 
 // 쪽지 보기: 그 쪽지 하나, 답장 속 예전 글은 접어 둠
 export function memoView(it, { title, ai, body, rest }, opts) {
-    if (viewMode() === 'chat') {
-        return chatPane(it, [/^(?:RE|FW)\s*:/i.test(title || '') ? null : el('div.md-bub-title', title), ai, datedBody(it, freshText(body).trim()), rest], opts);
-    }
     const fresh = freshText(body);
-    return el('div.md-scroll.md-one', el('h3.md-title', title), ai, datedBody(it, fresh.trim() || body.trim()), quoteFold(body.slice(fresh.length)), rest);
+    // 12-09 "원문처럼 보이게": 원문 모양(표·굵게·밑줄·색·링크)이 있으면 그것, 없으면 지금처럼 글 (msghtml.js)
+    const html = () => htmlBody(it, { quoted: fresh.length < body.length });
+    if (viewMode() === 'chat') {
+        return chatPane(it, [/^(?:RE|FW)\s*:/i.test(title || '') ? null : el('div.md-bub-title', title), ai, html() || datedBody(it, fresh.trim()), rest], opts);
+    }
+    return el('div.md-scroll.md-one', el('h3.md-title', title), ai, html() || datedBody(it, fresh.trim() || body.trim()), quoteFold(body.slice(fresh.length)), rest);
 }
 
 function quoteFold(old) {
