@@ -120,7 +120,8 @@ def snapshot(db, today=None):
         courses.append({
             "id": c["id"], "subj": c["subj"], "title": c["title"], "classes": c["classes"],
             "steps": [{"id": s["id"], "no": s["no"], "unit": s["unit"], "title": s["title"],
-                       "links": [{"title": l["title"], "url": l["url"], "kind": l["kind"]} for l in s["links"]]}
+                       "links": [{"title": l["title"], "url": "" if l["kind"] == "file" else l["url"], "kind": l["kind"]}
+                                 for l in s["links"]]}
                       for s in c["steps"]],
             "done": {cls: {str(k): v for k, v in d.items()} for cls, d in c["done"].items()},
         })
