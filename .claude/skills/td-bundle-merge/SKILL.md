@@ -20,7 +20,7 @@ description: teacher-desk 저장소에서 '묶음 대기' PR 을 모아 한 버�
    - HANDOFF: 양쪽 줄을 쌓지 말고 그 줄기 칸을 하나로 합쳐 3줄 안으로 다시 쓴다. PC-CHECKS: 같은 기능 줄은 하나로.
    - `desk/__init__.py`: VERSION 줄은 하나만, `python -c "import desk;print(desk.VERSION)"` 로 확인.
    - 겹침 표시가 남으면 `tests/test_docs_guard.py` 가 빨간불을 낸다.
-4. **판 올리기**(판을 내보낼 때만 — 아침·점심 판, 급한 고침. 새벽 머지는 판 없이): 묶음 브랜치에서 `python tools/bump.py` 로 미리 보고 `python tools/bump.py --write --note "#A·#B 를 한 번에 합침"` → `git add -A desk/__init__.py docs` 커밋 하나. 도구가 판 +1(main 판 기준, 더 큰 번호는 `--version`), `docs/changes/` 조각을 CHANGELOG·WHATSNEW(`- 판: …` 한 줄, 시험이 찾음)·PC-CHECKS 칸으로 모으고 조각을 지우며, 지난 판 이후의 옛 '(다음 판)'·'(묶음 대기)' 자리표도 그 판으로 바꾼다. '못 바꾼 자리표' 주의가 뜨면 그 줄만 손으로. 조각 모양이 틀리면 멈추니 그 조각을 고친다(`--check`).
+4. **판 올리기**(판을 내보낼 때만 — 아침·점심 판, 급한 고침. 새벽 머지는 판 없이): 묶음 브랜치에서 `python tools/bump.py` 로 미리 보고 `python tools/bump.py --write --note "#A·#B 를 한 번에 합침"` → `git add -A desk/__init__.py docs` 커밋 하나. 도구가 판 +1(main 판 기준, 더 큰 번호는 `--version`), `docs/changes/` 조각을 CHANGELOG·WHATSNEW(`- 판: …` 한 줄, 시험이 찾음)·PC-CHECKS 칸으로 모으고 조각을 지우며, 지난 판 이후의 옛 '(다음 판)'·'(묶음 대기)' 자리표도 그 판으로 바꾸고, DESIGN 맨 위 항목 차례도 다시 만든다. '못 바꾼 자리표' 주의가 뜨면 그 줄만 손으로. 조각 모양이 틀리면 멈추니 그 조각을 고친다(`--check`).
 5. **시험·PR**: `python3 -m unittest discover -s tests -t .`(약 6분)·`node --test tests/*.test.cjs tests/*.test.mjs`. 푸시 뒤 묶음 PR 을 연다(`.github/pull_request_template.md` 칸대로, 쉬운 한국어).
 6. **CI 기다리기**: tests·eval-rules·windows-zip 모두 success(windows-zip 25~35분). 기다림은 포그라운드 반복. `mergeable_state` 가 dirty 면 main 을 합쳐 다시 푸시.
 7. **머지**: `gh api -X PUT repos/aks-sci-lab/teacher-desk/pulls/N/merge -f merge_method=merge`. 머지 뒤 각 PR head 가 main 에 들어갔는지 `git merge-base --is-ancestor <sha> origin/main` 로 확인. 원래 PR 에 "묶음 PR #N(0.6.x)에 들어가 머지됐어요" 댓글을 달고 닫는다(이미 머지됨이면 그대로).

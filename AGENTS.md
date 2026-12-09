@@ -7,7 +7,7 @@
 
 1. `git fetch origin main`·`git status`. 모르는 미커밋 변경은 지우지 말고 출처 확인.
 2. `docs/HANDOFF.md` 에서 **내 일의 줄기 칸만** 읽는다. 열린 PR 은 GitHub 라벨(`묶음 대기`·`따로 머지`·`선생님 판단`)로 본다.
-3. 화면이면 `docs/UI-RULES.md`, 설계 이유는 `DESIGN.md` 의 그 항목만(`grep`), 요령은 스킬 `.claude/skills/td-*`.
+3. 화면이면 `docs/UI-RULES.md`, 설계 이유는 `DESIGN.md` 의 그 항목만(맨 위 차례에서 찾아 `grep`), 파일 지도는 `python tools/filemap.py`, 요령은 스킬 `.claude/skills/td-*`.
 
 ## 고칠 곳
 
@@ -21,7 +21,7 @@
 | 나이스·에듀파인 | 확장 `neis-work-auto/`(단추 막기 시험 `tests/neis-work-auto.test.cjs`)·`browser-extension/`. 실험은 모의 나이스 `web/neis-mock/`, 실제 화면 구조는 학교 PC `data/structures/`(읽기만) |
 | 웹·학생 페이지 | 웹 화면 `desk/webhost.py`(주소 `SITE` 한 줄)·`tools/build_web.py`(스킬 `td-web-hosting`), 학생 페이지 `pass/`(공개, 머지하면 바로 바뀜) |
 | 윈도우 ZIP·배치 | `tools/build_portable.py`, `.bat` 은 `tools/make_bats.py` 로만(CP949·CRLF, `if ( … )` 안 echo 괄호 금지). ZIP 안 `TeacherDesk/teacher-desk` + `TeacherDesk/pass` |
-| 문서 | `docs/HANDOFF.md` 지금 상태, `PC-CHECKS.md` 학교 PC 에서 볼 것, `ASKS.md` 선생님께 여쭐 것(앱에서 답, 답 읽는 법), `DESIGN.md` 설계 이유, 바뀐 점 조각 `docs/changes/`(판 올릴 때 `CHANGELOG.md`·`WHATSNEW.md` 로 모임), `COPILOT.md`·`ANTIGRAVITY.md` 선생님용 안내. 맨 위에 '보관' 이라 적힌 문서는 옛 계획(읽지 않음) |
+| 문서 | `docs/HANDOFF.md` 지금 상태, `PC-CHECKS.md` 학교 PC 에서 볼 것, `ASKS.md` 선생님께 여쭐 것(앱에서 답, 답 읽는 법), `DESIGN.md` 설계 이유, 바뀐 점 조각 `docs/changes/`(판 올릴 때 `CHANGELOG.md`·`WHATSNEW.md` 로 모임), `COPILOT.md`·`ANTIGRAVITY.md` 선생님용 안내. 옛 계획·기록은 `docs/archive/`(읽지 않음) |
 
 ## 넘지 않는 선
 
