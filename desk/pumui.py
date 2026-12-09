@@ -1,0 +1,291 @@
+"""🧾 품의 바구니 (에듀파인 품의 자동 작성 E1a, 계획 2026-12-09).
+
+선생님이 살 물건을 한 곳에 모으고(직접 쓰기·엑셀 표 붙여 넣기), 금액·배송비·합계를 계산해 표로 복사한다.
+에듀파인·쇼핑몰에는 닿지 않는다(쇼핑몰에서 담기는 E1b 확장, 에듀파인에 넣기는 E3). 바깥 접속 없음.
+
+- 품의(pumui_drafts): 지금 쓰는 것 하나(state='open'). [새 품의] 는 지금 것을 'done' 으로 두고 새로 — 되돌리면 다시 'open'.
+  끝낸 품의는 E4(지난 품의 배우기)·E2(개요 초안)가 다시 쓸 수 있게 지우지 않는다.
+- 물건(pumui_items): 품명·규격·단위·수량·단가(일반 판매가, 원)·배송비·판매처·링크·담은 시각. 지우기는 deleted_at(되돌리기).
+- 배송비는 판매처마다 한 번(같은 판매처 물건 여러 개면 가장 큰 배송비 하나). 판매처를 모르면 물건마다.
+- 가격은 담은 시각 기준, 7일 넘으면 old=True (화면이 노랗게).
+"""
+
+import re
+from datetime import datetime, timedelta
+from urllib.parse import urlparse
+
+from .db import now_str
+
+MAX_ITEMS = 200
+FIELDS = ("name", "spec", "unit", "qty", "price", "ship", "seller", "url", "note")
+OLD_DAYS = 7
+
+# 링크 주소 → 판매처 이름 (계획: 읽는 곳 G마켓·옥션·11번가·예스24, 네이버는 그곳에 없을 때만, 학교장터는 공식 연계)
+SELLERS = [
+    ("gmarket.co.kr", "G마켓"), ("auction.co.kr", "옥션"), ("11st.co.kr", "11번가"), ("yes24.com", "예스24"),
+    ("smartstore.naver.com", "네이버"), ("shopping.naver.com", "네이버"), ("brand.naver.com", "네이버"),
+    ("s2b.kr", "학교장터"), ("coupang.com", "쿠팡"),
+]
+
+# 붙여 넣은 표 머리 → 칸 (엑셀·산출기초조사서·견적서에서 흔한 이름)
+HEADS = {
+    "name": ("품명", "품목", "물품명", "상품명", "품목명", "이름", "도서명", "책 이름", "책이름"),
+    "spec": ("규격", "옵션", "사양", "규격/사양", "모델", "저자"),
+    "unit": ("단위",),
+    "qty": ("수량", "개수", "수"),
+    "price": ("단가", "가격", "판매가", "금액(단가)"),
+    "amount": ("금액", "합계", "소계", "공급가액"),
+    "ship": ("배송비", "택배비"),
+    "seller": ("판매처", "구입처", "쇼핑몰", "업체"),
+    "url": ("링크", "주소", "url", "URL"),
+}
+
+
+def seller_of(url):
+    host = (urlparse(url or "").hostname or "").lower()
+    for dom, name in SELLERS:
+        if host == dom or host.endswith("." + dom):
+            return name
+    return host.removeprefix("www.")[:30] if host else ""
+
+
+def to_int(v, default=0):
+    """'12,300원'·'1.2만'·12300.0 → 12300. 못 읽으면 default."""
+    if isinstance(v, bool):
+        return default
+    if isinstance(v, (int, float)):
+        return int(round(v))
+    s = str(v or "").strip().replace(",", "").replace(" ", "")
+    m = re.match(r"^(\d+(?:\.\d+)?)(만)?", s)
+    if not m:
+        return default
+    n = float(m.group(1)) * (10000 if m.group(2) else 1)
+    return int(round(n))
+
+
+def _clean(d):
+    out = {}
+    for k in FIELDS:
+        if k not in d:
+            continue
+        v = d[k]
+        if k in ("qty", "price", "ship"):
+            v = max(0, min(to_int(v, 0), 10**10))
+            if k == "qty":
+                v = max(1, min(v, 100000))
+        else:
+            # 남이 쓴 글(쇼핑몰 상품명)일 수 있음: 글자로만, 줄바꿈·제어 글자 빼고 길이 자르기
+            v = re.sub(r"[\x00-\x1f\x7f]", " ", str(v or "")).strip()
+            v = v[:500] if k == "url" else v[:120]
+            if k == "url" and v and not re.match(r"^https?://", v, re.I):
+                v = ""
+        out[k] = v
+    return out
+
+
+def current(db, make=True):
+    row = db.one("SELECT * FROM pumui_drafts WHERE state = 'open' ORDER BY id DESC LIMIT 1")
+    if row or not make:
+        return row
+    now = now_str()
+    did = db.execute("INSERT INTO pumui_drafts(title, budget, summary, state, created_at, updated_at) VALUES ('', '', '', 'open', ?, ?)",
+                     (now, now))
+    return db.one("SELECT * FROM pumui_drafts WHERE id = ?", (did,))
+
+
+def items(db, draft_id):
+    return db.query("SELECT * FROM pumui_items WHERE draft_id = ? AND deleted_at IS NULL ORDER BY sort, id", (draft_id,))
+
+
+def totals(rows):
+    """{sub: 물건 값 합, ship: 배송비 합, total, ships: [{seller, ship}]} — 배송비는 판매처마다 한 번."""
+    sub = sum(r["qty"] * r["price"] for r in rows)
+    by_seller, ships = {}, []
+    for r in rows:
+        if not r["ship"]:
+            continue
+        key = (r["seller"] or "").strip()
+        if key:
+            by_seller[key] = max(by_seller.get(key, 0), r["ship"])
+        else:
+            ships.append({"seller": "", "ship": r["ship"], "item": r["name"]})
+    ships = [{"seller": k, "ship": v} for k, v in by_seller.items()] + ships
+    ship = sum(s["ship"] for s in ships)
+    return {"sub": sub, "ship": ship, "total": sub + ship, "ships": ships}
+
+
+def _is_old(at, now=None):
+    try:
+        t = datetime.strptime(at, "%Y-%m-%d %H:%M:%S")
+    except (TypeError, ValueError):
+        return False
+    return (now or datetime.now()) - t > timedelta(days=OLD_DAYS)
+
+
+def state(db):
+    d = current(db)
+    rows = items(db, d["id"])
+    out = []
+    for r in rows:
+        r = dict(r)
+        r["amount"] = r["qty"] * r["price"]
+        r["old"] = _is_old(r["price_at"])
+        out.append(r)
+    return {"draft": d, "items": out, "sum": totals(rows)}
+
+
+def add(db, data, source="직접"):
+    d = current(db)
+    n = db.one("SELECT COUNT(*) AS n FROM pumui_items WHERE draft_id = ? AND deleted_at IS NULL", (d["id"],))["n"]
+    if n >= MAX_ITEMS:
+        raise ValueError(f"한 품의에 물건은 {MAX_ITEMS}개까지예요")
+    v = _clean(data)
+    if not v.get("name"):
+        raise ValueError("품명을 적어 주세요")
+    v.setdefault("qty", 1)
+    if v.get("url") and not v.get("seller"):
+        v["seller"] = seller_of(v["url"])
+    top = db.one("SELECT MAX(sort) AS s FROM pumui_items WHERE draft_id = ?", (d["id"],))["s"]
+    now = now_str()
+    iid = db.execute(
+        "INSERT INTO pumui_items(draft_id, name, spec, unit, qty, price, ship, seller, url, note, source, sort, added_at, price_at)"
+        " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+        (d["id"], v["name"], v.get("spec", ""), v.get("unit", "개"), v["qty"], v.get("price", 0), v.get("ship", 0),
+         v.get("seller", ""), v.get("url", ""), v.get("note", ""), source, (top or 0) + 1, now, now))
+    _touch(db, d["id"])
+    return iid
+
+
+def update(db, iid, data):
+    row = db.one("SELECT * FROM pumui_items WHERE id = ?", (iid,))
+    if not row:
+        raise KeyError(iid)
+    v = _clean(data)
+    if "name" in v and not v["name"]:
+        raise ValueError("품명을 적어 주세요")
+    if "sort" in data:
+        v["sort"] = float(data["sort"])
+    if "deleted" in data:
+        v["deleted_at"] = now_str() if data["deleted"] else None
+    if "price" in v and v["price"] != row["price"]:
+        v["price_at"] = now_str()   # 가격을 고쳐 쓰면 그때가 기준
+    if not v:
+        return row
+    sets = ", ".join(f"{k} = ?" for k in v)
+    db.execute(f"UPDATE pumui_items SET {sets} WHERE id = ?", (*v.values(), iid))
+    _touch(db, row["draft_id"])
+    return db.one("SELECT * FROM pumui_items WHERE id = ?", (iid,))
+
+
+def set_draft(db, data):
+    d = current(db)
+    v = {}
+    for k, lim in (("title", 200), ("budget", 200), ("summary", 4000)):
+        if k in data:
+            v[k] = str(data[k] or "")[:lim]
+    if v:
+        sets = ", ".join(f"{k} = ?" for k in v)
+        db.execute(f"UPDATE pumui_drafts SET {sets}, updated_at = ? WHERE id = ?", (*v.values(), now_str(), d["id"]))
+    return current(db)
+
+
+def new_draft(db):
+    """지금 품의를 끝내 두고(지우지 않음) 빈 품의를 엶. 되돌리기용으로 끝낸 품의 번호를 돌려줌."""
+    d = current(db)
+    if not items(db, d["id"]) and not (d["title"] or d["summary"]):
+        return None   # 이미 빈 품의
+    db.execute("UPDATE pumui_drafts SET state = 'done', updated_at = ? WHERE id = ?", (now_str(), d["id"]))
+    current(db)
+    return d["id"]
+
+
+def reopen(db, did):
+    row = db.one("SELECT * FROM pumui_drafts WHERE id = ?", (did,))
+    if not row:
+        raise KeyError(did)
+    cur = current(db, make=False)
+    if cur and cur["id"] != did:
+        if items(db, cur["id"]) or cur["title"] or cur["summary"]:
+            db.execute("UPDATE pumui_drafts SET state = 'done', updated_at = ? WHERE id = ?", (now_str(), cur["id"]))
+        else:
+            db.execute("DELETE FROM pumui_drafts WHERE id = ?", (cur["id"],))
+    db.execute("UPDATE pumui_drafts SET state = 'open', updated_at = ? WHERE id = ?", (now_str(), did))
+
+
+def _touch(db, did):
+    db.execute("UPDATE pumui_drafts SET updated_at = ? WHERE id = ?", (now_str(), did))
+
+
+# ---------------------------------------------------------------- 엑셀 표 붙여 넣기
+def _split(line):
+    if "\t" in line:
+        return [c.strip() for c in line.split("\t")]
+    if "|" in line:
+        return [c.strip() for c in line.strip().strip("|").split("|")]
+    return [c.strip() for c in re.split(r"\s{2,}", line.strip())]
+
+
+def _head_map(cells):
+    m = {}
+    for i, c in enumerate(cells):
+        key = re.sub(r"\s|\(.*?\)", "", c) or c
+        for f, names in HEADS.items():
+            if f not in m and (c in names or key in names):
+                m[f] = i
+                break
+    return m if "name" in m and len(m) >= 2 else None
+
+
+def parse_table(text):
+    """엑셀·한글 표를 복사해 붙인 글 → [{name, spec, unit, qty, price, ship, seller, url}].
+    머리 줄(품명·규격·수량·단가…)이 있으면 그 차례로, 없으면 품명·규격·수량·단가 차례로 본다.
+    합계·소계·배송비 줄과 품명이 빈 줄은 뺀다. 단가가 없고 금액만 있으면 금액 ÷ 수량."""
+    lines = [ln for ln in (text or "").replace("\r\n", "\n").split("\n") if ln.strip() and not re.fullmatch(r"[\s|:\-+]+", ln)]
+    if not lines:
+        return []
+    head = None
+    for i, ln in enumerate(lines[:3]):
+        hm = _head_map(_split(ln))
+        if hm:
+            head, lines = hm, lines[i + 1:]
+            break
+    out = []
+    for ln in lines[:MAX_ITEMS]:
+        cells = _split(ln)
+        if head:
+            get = lambda f: cells[head[f]] if f in head and head[f] < len(cells) else ""  # noqa: E731
+        else:
+            # 머리 없음: 첫 칸이 번호면 건너뜀. 품명·규격·수량·단가 (칸이 셋이면 품명·수량·단가)
+            if cells and re.fullmatch(r"\d{1,3}\.?", cells[0]) and len(cells) > 2:
+                cells = cells[1:]
+            order = ["name", "spec", "qty", "price"] if len(cells) >= 4 else ["name", "qty", "price"]
+            pos = dict(zip(order, range(len(cells))))
+            get = lambda f: cells[pos[f]] if f in pos else ""  # noqa: E731
+        name = get("name")
+        if not name or re.fullmatch(r"(합\s*계|소\s*계|총\s*계|계|배송비|부가세|합계금액).*", name):
+            continue
+        qty = max(1, to_int(get("qty"), 1))
+        price = to_int(get("price"), 0)
+        if not price and get("amount"):
+            price = to_int(get("amount"), 0) // qty
+        row = {"name": name, "spec": get("spec"), "unit": get("unit") or "개", "qty": qty, "price": price,
+               "ship": to_int(get("ship"), 0), "seller": get("seller"), "url": get("url")}
+        out.append(_clean(row) | {"qty": qty})
+    return out
+
+
+# ---------------------------------------------------------------- 표 복사
+def table_text(st):
+    """엑셀·산출기초조사서에 붙여 넣을 탭 표: 번호·품명·규격·단위·수량·단가·금액·판매처 + 배송비 줄 + 합계."""
+    head = ["번호", "품명", "규격", "단위", "수량", "단가", "금액", "판매처"]
+    lines = ["\t".join(head)]
+    for i, r in enumerate(st["items"], 1):
+        lines.append("\t".join(str(x) for x in (i, r["name"], r["spec"], r["unit"], r["qty"], r["price"],
+                                                r["qty"] * r["price"], r["seller"])))
+    n = len(st["items"])
+    for s in st["sum"]["ships"]:
+        n += 1
+        label = f"배송비({s['seller']})" if s["seller"] else f"배송비({s.get('item', '')})"
+        lines.append("\t".join(str(x) for x in (n, label, "", "식", 1, s["ship"], s["ship"], s["seller"])))
+    lines.append("\t".join(["", "합계", "", "", "", "", str(st["sum"]["total"]), ""]))
+    return "\n".join(lines)

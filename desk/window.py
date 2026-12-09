@@ -243,6 +243,29 @@ def open_ui(port, data_dir, app_window=True, web=False, ready=web_ready):
     return "tab"
 
 
+PAGE_URL_RE = re.compile(r"^https?://[^\s\x00-\x1f\x7f\"<>\\^`{|}]{1,490}\Z", re.I)
+
+
+def open_normal(url, find=find_browser, popen=subprocess.Popen, web=webbrowser.open):
+    """주소를 선생님 평소 크롬(확장·쇼핑 로그인이 있는 창)의 새 탭으로 엶 (품의 바구니 출처 칩, 2026-12-09).
+    업무 데스크 전용 창은 따로 만든 크롬 설정 폴더라 확장이 없으므로 --user-data-dir 없이 크롬을 부름.
+    크롬이 없으면(엣지만) 기본 브라우저로. http(s) 주소만 열고, 열었으면 True."""
+    if not isinstance(url, str) or not PAGE_URL_RE.match(url):
+        return False
+    exe = find()
+    if exe and not is_edge(exe):
+        flags = 0
+        if os.name == "nt":
+            flags = subprocess.CREATE_NEW_PROCESS_GROUP | getattr(subprocess, "DETACHED_PROCESS", 0)
+        try:
+            popen([exe, url], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                  creationflags=flags, close_fds=True)
+            return True
+        except OSError:
+            pass
+    return bool(web(url))
+
+
 def focus_window(title=WINDOW_TITLE):
     """윈도우: 제목에 title 이 든 창(전용 창 또는 브라우저 탭)을 앞으로 가져옴. 찾아서 가져왔으면 True."""
     if os.name != "nt":

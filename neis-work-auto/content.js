@@ -109,7 +109,7 @@
   chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
     if (!message || !message.action) return false;
 
-    if (IS_EDU && !['INSPECT_GENERIC', 'SCREEN_SIGNATURE'].includes(message.action)) { sendResponse({ ok: false, error: '에듀파인에서는 화면 분석만 돼요.' }); return false; }
+    if (IS_EDU && !['INSPECT_GENERIC', 'SCREEN_SIGNATURE', 'REQ_COUNT'].includes(message.action)) { sendResponse({ ok: false, error: '에듀파인에서는 화면 분석만 돼요.' }); return false; }
     const g = gatePayload(message.action, message.payload || {});
     if (g.error) { sendResponse({ ok: false, error: g.error }); return false; }
     callPageBridge(message.action, g.payload)

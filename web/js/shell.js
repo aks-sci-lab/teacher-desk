@@ -507,6 +507,7 @@ export function activeTabInfo() {
     return tab ? { id: tab.id, itemId: tab.itemId ?? null, doc: tab.doc ?? null, view: currentView } : null;
 }
 
+export const listTabs = () => [...tabs.values()];   // D-a 쪽지 쓰기 칸 '📎 열린 문서 붙이기' (msgattach.js)
 export function findTab(id) {
     const tab = tabs.get(id);
     if (tab) return tab;

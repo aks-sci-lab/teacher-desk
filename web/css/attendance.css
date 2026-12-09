@@ -63,3 +63,33 @@
 /* 증 쓰기 한 장 (2026-12-09): 종류 바꾸기 줄 · 학부모 연락처 옆 [확인함] */
 .slip-kinds { align-self: flex-start; }
 .slip-guardian-line { display: flex; align-items: center; gap: var(--sp-2); flex-wrap: wrap; }
+
+/* ---- 출석부 주·달 보기·이달 통계 (12-09 선생님 "1주일 단위로 표시, 펼치면 월단위, 조퇴·외출·결석 통계") ---- */
+.reg-scope { display: flex; align-items: center; gap: var(--sp-2); margin: 0 0 var(--sp-2); }
+.reg-week-nav { display: inline-flex; align-items: center; gap: var(--sp-2); }
+.reg-week-nav b { font-variant-numeric: tabular-nums; }
+.reg-table.week { width: 100%; table-layout: fixed; }
+.reg-table.week .col-no { width: 56px; }
+.reg-table.week .col-name { width: 120px; }
+.reg-table.week .reg-cell button { height: 40px; }
+.reg-table.week .reg-day { font-size: var(--t-md); }
+.reg-table.week .reg-stat-h, .reg-table.week .reg-stat { width: 52px; }
+/* 이달 통계 네 칸은 오른쪽에 붙어 있음: 한 달로 펼쳐 표가 넓어져도 가로로 굴리지 않고 늘 보임 */
+.reg-stat-h, .reg-stat { position: sticky; z-index: 1; box-sizing: border-box; width: 52px; min-width: 52px; max-width: 52px; background: var(--surface); }
+.reg-stat-h { z-index: 3; background: var(--surface-2); }
+.k-absent.reg-stat-h, .k-absent.reg-stat { right: 156px; } .k-late.reg-stat-h, .k-late.reg-stat { right: 104px; }
+.k-early.reg-stat-h, .k-early.reg-stat { right: 52px; } .k-out.reg-stat-h, .k-out.reg-stat { right: 0; }
+.reg-stat-h { font-size: var(--t-sm); line-height: 1.1; }
+.reg-stat-h small { display: block; font-weight: 400; color: var(--muted); }
+.reg-stat-h.first, .reg-stat.k-absent { box-shadow: inset 2px 0 0 var(--line-strong); }   /* 날짜 칸과 통계 칸 사이 */
+.reg-stat { color: var(--muted); font-variant-numeric: tabular-nums; }
+.reg-stat.on { color: var(--ink); font-weight: 700; }
+.reg-stat.on.k-absent { color: var(--reg-absent); }
+.reg-stat.on.k-early { color: var(--reg-early); }
+.reg-stat.on.k-out { color: var(--reg-out); }
+/* 펼칠 때 새로 나온 날짜 칸이 왼쪽부터 차례로 나타남 (에밀 코왈스키: 짧고 부드럽게, 한 칸 12ms 씩) */
+.reg-new { animation: reg-col-in var(--dur-drawer) var(--ease-out) both; animation-delay: calc(var(--i, 0) * 12ms); }
+@keyframes reg-col-in { from { opacity: 0; translate: -6px 0; } }
+.reg-fold { animation: reg-fold-in var(--dur-modal) var(--ease-out); }
+@keyframes reg-fold-in { from { opacity: .4; scale: .995; } }
+@media (prefers-reduced-motion: reduce) { .reg-new, .reg-fold { animation: none; } }

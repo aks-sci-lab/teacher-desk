@@ -77,7 +77,13 @@ test('권한은 나이스만, 외부 서버로 보내지 않음', () => {
     assert.deepEqual(m.optional_host_permissions, ['http://127.0.0.1/*', 'http://localhost/*']);
     assert.match(read('popup-mock.js'), /\/neis-mock\/\*/);
     for (const f of ['page-bridge.js', 'content.js', 'popup.js', 'verified.js', 'popup-mock.js', 'page-inspect-generic.js', 'popup-generic.js']) {
-        const s = read(f);
+        let s = read(f);
+        if (f === 'page-inspect-generic.js') {   // 요청 세기 칸(E0)은 화면이 보내는 요청을 세기만: 새 요청·바깥 주소 없음
+            const m = s.match(/\/\/ \[요청 세기 시작\][\s\S]*?\/\/ \[요청 세기 끝\]/);
+            assert.ok(m, '요청 세기 칸 표시');
+            assert.doesNotMatch(m[0], /new XMLHttpRequest|\bfetch\(|https?:\/\/|WebSocket|\.send\(\s*[^a]/, '요청 세기 칸은 새 요청을 만들지 않음');
+            s = s.replace(m[0], '');
+        }
         assert.doesNotMatch(s, /\bfetch\(|XMLHttpRequest|sendBeacon|WebSocket/, `${f} 외부 통신 없음`);
     }
 });
@@ -284,4 +290,44 @@ test('스스로 다시 로드: 폴더 파일이 바뀌면 reload', async () => {
     assert.equal(m.background.service_worker, 'background.js');
     assert.ok(m.permissions.includes('alarms'));
     assert.equal(m.host_permissions, undefined, '늘 켜진 주소 권한은 더하지 않음');
+});
+
+test('요청 세기(에듀파인 품의 E0): 시작한 뒤 보낸 요청 수와 주소 끝만, 내용·물음표 뒤는 담지 않음', async () => {
+    const vm = require('node:vm');
+    const replies = [];
+    let listener = null;
+    class FakeXHR { open() {} send() {} }
+    const fetched = [];
+    const win = {
+        location: { origin: 'https://klef.use.go.kr', pathname: '/keris_ui/main.do', href: 'https://klef.use.go.kr/keris_ui/main.do' },
+        nexacro: { getApplication: () => null, getPopupFrames: () => ({ length: 0 }) },
+        document: { title: '에듀파인', querySelectorAll: () => [] },
+        addEventListener: (t, f) => { if (t === 'message') listener = f; },
+        postMessage: (m) => replies.push(m),
+        XMLHttpRequest: FakeXHR, URL,
+        fetch: (u) => { fetched.push(u); return Promise.resolve('ok'); },
+    };
+    win.window = win;
+    const ctx = vm.createContext(win);
+    vm.runInContext(read('page-inspect-generic.js'), ctx);
+    const inner = vm.runInContext('window', ctx);
+    const call = (action, payload = {}) => {
+        listener({ source: inner, origin: win.location.origin, data: { source: 'NEIS_AUTO_CONTENT', requestId: 'r', action, payload } });
+        return JSON.parse(JSON.stringify(replies.pop().payload));
+    };
+    assert.equal(call('INSPECT_GENERIC').requests, null);   // 세기 전엔 없음
+    assert.equal(call('REQ_COUNT', { start: true }).counting, true);
+    assert.equal(call('INSPECT_GENERIC').requests.count, 0);   // '새 요청 0개'
+    vm.runInContext(`const x = new XMLHttpRequest(); x.open('POST', '/keris/pumui/addRow.do?secret=김가온'); x.send('body=비밀');
+        fetch('https://klef.use.go.kr/a/b/c.do?q=1');`, ctx);
+    const r = call('INSPECT_GENERIC');
+    assert.equal(r.requests.count, 2);
+    assert.deepEqual(r.requests.list, [{ method: 'POST', path: 'pumui/addRow.do' }, { method: 'GET', path: 'b/c.do' }]);
+    assert.doesNotMatch(JSON.stringify(r), /김가온|비밀|secret/);
+    assert.equal(fetched.length, 1);   // 요청은 막지 않고 그대로 보냄
+    const md = new Function(read('popup-generic.js') + '; return genericMarkdown;')()(r);
+    assert.match(md, /새 요청 2개/);
+    assert.equal(call('REQ_COUNT', { start: true }).counting, true);
+    assert.equal(call('INSPECT_GENERIC').requests.count, 0);   // 다시 시작하면 0부터
+    assert.doesNotMatch(read('page-inspect-generic.js'), /\.click\(|dispatchEvent/);
 });

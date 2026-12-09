@@ -139,9 +139,11 @@ class ModeTests(unittest.TestCase):
         s = evalwb.self_template("과학 자기 평가")
         self.assertEqual((s["mode"], s["rubric"]), ("self", []))
         kinds = [it["kind"] for a in s["pages"][0]["acts"] for it in a["items"]]
-        self.assertEqual(kinds, ["scale", "lines", "lines", "lines"])
-        sc = s["pages"][0]["acts"][0]["items"][0]
-        self.assertEqual((len(sc["rows"]), sc["lv"]), (5, list(evalwb.SCALE_LEVELS)))
+        # 2026-12-09 선생님: 학기에 한 번 — 소감·새로 알게 된 내용·발전시킨 능력·협업·의미 있었던 경험(세특 참고)
+        self.assertEqual(kinds, ["lines"] * 5)
+        self.assertEqual([a["t"] for a in s["pages"][0]["acts"]],
+                         [f"{n}. {t}" for n, (t, _) in enumerate(evalwb.SELF_ITEMS, 1)])
+        self.assertIn("협업 경험", s["pages"][0]["acts"][3]["t"])
         used = set()
         it = evalwb.clean_item({"kind": "scale", "rows": "가\n나", "lv": ["예"]}, used)
         self.assertEqual((it["rows"], it["lv"]), (["가", "나"], list(evalwb.SCALE_LEVELS)))
@@ -204,7 +206,7 @@ class ApiTests(test_server.ServerTests):
     def test_new_self_eval(self):
         st, d = self.req("POST", "/api/evalwb", {"mode": "self"})
         self.assertEqual((st, d["title"], d["sheet"]["mode"]), (200, "자기 평가서", "self"))
-        self.assertEqual(d["sheet"]["pages"][0]["acts"][0]["items"][0]["kind"], "scale")
+        self.assertEqual(d["sheet"]["pages"][0]["acts"][0]["items"][0]["kind"], "lines")
         self.assertIn("self", [x["mode"] for x in self.req("GET", "/api/evalwb")[1]["drafts"]])
 
     def test_draft_crud_ai_and_publish(self):
@@ -311,6 +313,25 @@ class PlanTests(unittest.TestCase):
         self.assertEqual(evalplan.parse_classes("1~5반, 7반"), [1, 2, 3, 4, 5, 7])
         self.assertEqual(evalplan.parse_classes("6-10반"), [6, 7, 8, 9, 10])
         self.assertEqual(evalplan.parse_classes(""), [])
+
+    def test_term_self_eval_one_per_subject_term(self):
+        """2026-12-09: 자기 평가서는 과목·학기에 하나 — 홈 카드, 다시 눌러도 같은 것, 다른 학기에는 안 보임."""
+        from desk import evalplan
+        s = evalplan.save_subject(self.db, None, {"name": "통합과학1", "grade": "1학년", "classes": "1~2반"})
+        h = evalplan.home(self.db, s["id"], 2027, 1)
+        self.assertIsNone(h["self"])
+        d = evalplan.make_self(self.db, h["plan"]["id"])
+        self.assertEqual((d["title"], d["sheet"]["mode"]), ("통합과학1 1학기 자기 평가서", "self"))
+        self.assertEqual(evalplan.make_self(self.db, h["plan"]["id"])["id"], d["id"])
+        h = evalplan.home(self.db, s["id"], 2027, 1)
+        self.assertEqual(h["self"]["id"], d["id"])
+        self.assertEqual(h["extra"], [])                     # 점수 없는 활동 칸에 겹쳐 나오지 않음
+        h2 = evalplan.home(self.db, s["id"], 2027, 2)
+        self.assertIsNone(h2["self"])
+        self.assertEqual(h2["extra"], [])                    # 1학기 것은 2학기에 안 보임
+        evalwb.delete_draft(self.db, d["id"])
+        self.assertIsNone(evalplan.home(self.db, s["id"], 2027, 1)["self"])
+        self.assertNotEqual(evalplan.make_self(self.db, h["plan"]["id"])["id"], d["id"])
 
     def test_plan_areas_checks_and_cards(self):
         from desk import evalplan

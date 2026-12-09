@@ -26,6 +26,8 @@ class TimetableMixin:
     # ---- 시간표: 학급 시간표·지금 수업·같이 비는 시간 (0.5.65, 선생님 이름·학급·과목·교시만, 학생 이름 없음) ----
     def timetable_command(self, cid, kind, args, today=None, now=None):
         today = today or date.today()
+        if kind == "progress":       # 수업 진도표 R4 — 시간표 없이 진도표만으로도
+            return self.reply(cid, self.progress_text(args.get("cls", "")))
         tt = self.db.get_meta("timetable")
         if not tt:
             return self.reply(cid, "불러온 시간표가 없습니다. 업무 데스크 → 시간표에서 학교 시간표 엑셀을 불러오세요.")
@@ -44,6 +46,28 @@ class TimetableMixin:
         if weekend:
             text = "주말이라 다음 월요일을 보여 드립니다.\n" + text
         return self.reply(cid, self.mask(text))
+
+    def progress_text(self, want=""):
+        """반별 다음 차시(수업 진도표 R4). 과목·반·차시 제목·자료 이름만 — 학생 정보 없음, 자료 주소는 안 보냄."""
+        from .. import lessons
+        rows = []
+        for c in lessons.all_courses(self.db):
+            for cls in c["classes"]:
+                if want and cls != want and not (want.isdigit() and cls.endswith(f"-{want}")):
+                    continue
+                steps = {s["id"]: s for s in c["steps"]}
+                s = steps.get(c["next"].get(cls))
+                n = len(c["done"].get(cls) or {})
+                if s:
+                    links = ", ".join(l["title"] for l in s["links"][:3])
+                    rows.append(f"• {cls} {c['title']}: 다음 {s['no']}차시 {s['title']}" + (f" (자료: {links})" if links else "")
+                                + f" — {n}/{len(c['steps'])}")
+                else:
+                    rows.append(f"• {cls} {c['title']}: " + ("모두 했어요" if c["steps"] else "차시를 아직 안 넣었어요"))
+        if not rows:
+            return (f"{want}{'' if '-' in want or not want else '반'} 진도표가 없습니다. " if want else "진도표가 없습니다. ") + \
+                "업무 데스크 → 시간표 → [✓ 진도표] 에서 만들 수 있습니다."
+        return "📘 반별 수업 진도\n" + "\n".join(rows[:30])
 
     def period_span(self, p):
         t = (self.db.get_meta("timetable_periods") or {}).get(str(p)) or {}

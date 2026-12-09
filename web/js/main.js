@@ -36,7 +36,8 @@ import './msgnotify.js';  // 0.6.145 왼쪽 💬 메신저 칸 · 새 쪽지 알
 import './leftmenu.js';   // 0.6.163 왼쪽 세로 메뉴: 접기·하위 메뉴·접힌 칸 팝업
 import './goback.js';     // 12-08 마우스 뒤로 단추·Alt+← = 맨 위 팝업 닫기 → 바로 전 메뉴
 
-orderViews(['today', 'messenger', 'inbox', 'calendar', 'timetable', 'attendance', 'classroom', 'search', 'documents', 'files', 'curriculum', 'exam', 'neis-fill', 'settings']);
+// 12-09 메뉴 6개: 브리핑·학사·수업(id 'lessons', 처음엔 개발자 모드)·문서 작성·교육과정·평가 — 없는 id 는 건너뜀
+orderViews(['today', 'messenger', 'inbox', 'calendar', 'timetable', 'attendance', 'classroom', 'lessons', 'search', 'documents', 'files', 'curriculum', 'exam', 'neis-fill', 'settings']);
 
 // 12-08 디자인 D1: 화면 맨 아래 파란 상태 줄 — 왼쪽 쿨메신저·수집·안 읽은 쪽지, 오른쪽 AI·버전 (연결이 끊기면 줄 전체가 빨강)
 const connItem = statusItem('conn', { title: '업무 데스크 프로그램 연결 상태' });
@@ -53,6 +54,7 @@ statusItem('log', { dev: true, title: '수집·오류 기록 보기/숨기기', 
 setStatus('log', '기록');
 statusItem('layout', { dev: true, title: '화면 배치 바꾸기 (영역 번호 보기)', onclick: toggleLayoutMode });
 setStatus('layout', '화면 배치');
+import('./asks.js');   // 12-09 확인해 주실 것(개발자 모드만): 답은 이 PC data/asks-answers.json 에만
 statusItem('ai', { right: true, title: '업무자료 AI — 누르면 설정', onclick: () => { showView('settings'); openSettings('ai'); } });
 statusItem('version', { right: true, title: '지금 버전' });
 const AI_NAMES = { local: 'LM Studio', claude_cli: 'Claude', gemini_cli: 'Gemini', codex_cli: 'Codex',

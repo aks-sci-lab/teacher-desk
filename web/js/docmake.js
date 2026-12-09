@@ -3,6 +3,7 @@
 // 지금은 한글(hwpx)만. 엑셀은 칸 채우기를 이은 뒤 같은 자리에서 넓힘.
 import { openHwpEditor } from './views/hwpedit.js';
 import { setTabSource } from './memoctx.js';
+import { offerBack } from './docback.js';
 import { writeDocFrom } from './aidock.js';
 import { api } from './api.js';
 import { el, guarded, modal, toast } from './ui.js';
@@ -14,6 +15,7 @@ export async function makeDocFrom(src, { task = '', name = '' } = {}) {
     const fileName = `${safeName(name || src.title)}.hwpx`;
     const tab = await openHwpEditor({ blank: true, name: fileName, float: true, winMode: 'right' });
     if (tab?.id) setTabSource(tab.id, src);
+    offerBack(tab, src);   // D-a 쪽지·공문에서 만들었으면 창 위 [↩ 쪽지로]·[↩ 답장에 붙이기]
     return writeDocFrom({ tabId: tab?.id, name: fileName, src, task });
 }
 

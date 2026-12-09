@@ -19,7 +19,7 @@
 .dw.focus .dw-head { background: var(--accent-soft); }
 .dw-left { min-width: 0; display: flex; align-items: center; }
 .dw-title { font-weight: 700; font-size: var(--t-sm); color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-/* 0.6.146 머리 아래 한 줄: 받은 쪽지 첨부를 열면 '📎 ○○ 선생님 쪽지의 첨부 [↩ 이 파일 붙여 답장]' */
+/* 0.6.146 머리 아래 한 줄: 받은 쪽지 첨부를 열면 '📎 ○○ 선생님 쪽지의 첨부 [↩ 쪽지로] [↩ 답장에 붙이기]' (D-a 쪽지로 만든 문서도) */
 .dw-act { display: flex; align-items: center; gap: 8px; flex: none; padding: 5px 10px 5px 14px; background: #f4f8ff; border-bottom: 1px solid var(--line); font-size: var(--t-sm); }
 .dw-act[hidden] { display: none; }
 .dw-act .dw-act-text { flex: 1; min-width: 0; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -46,6 +46,9 @@
 .dw-folder .dw-handle { cursor: grab; }
 .dw-folder-ico { font-size: 18px; line-height: 1; }
 .dw-btns { justify-self: end; display: flex; gap: 1px; }
+/* 머리 오른쪽 [✉ 보내기] (12-09 "그냥 보내기는 항상"): 창 단추 앞 작은 글자 단추, 진한 강조 없이 */
+.dw-send { height: 28px; align-self: center; margin-right: 6px; padding: 0 10px; border: 1px solid var(--line); border-radius: var(--r-pill); background: var(--surface); color: var(--ink); font: inherit; font-size: var(--t-sm); cursor: pointer; white-space: nowrap; }
+.dw-send:hover { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
 .dw-btn { width: 32px; height: 32px; display: grid; place-items: center; padding: 0; border: 0; border-radius: var(--r-sm); background: none; color: var(--muted); cursor: pointer; }
 .dw-btn:hover { background: var(--line); color: var(--ink); }
 .dw-btn.on { background: #dce8fb; color: var(--accent); }

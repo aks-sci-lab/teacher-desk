@@ -1991,6 +1991,9 @@ body.dock-dragging .dock-mem-btn { outline: 2px dashed var(--accent); outline-of
 .hwp-wrap.top .hwp-grp-body > .hwp-tools { grid-row: span 2; }
 .hwp-wrap.top .hwp-file { flex: none; width: 200px; padding: 4px 10px 4px 0; border-bottom: 0; border-right: 1px solid var(--line); align-items: center; }
 .hwp-wrap.top .hwp-slots, .hwp-wrap.top .hwp-keys, .hwp-wrap.top .hwp-picked, .hwp-wrap.top .hwp-note { display: none; }
+/* 12-09 미리보기(보기 상태, hwp/viewmode.js): 편집 칸·눈금자·칸 너비 손잡이·커서·오른쪽 새로 시작 칸 없이 문서만 넓게 */
+.hwp-wrap.viewing:is(.left, .right, .top) { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }   /* hwpstart.css 의 막대 자리 칸보다 앞서게 */
+.hwp-wrap.viewing .hwp-panel, .hwp-wrap.viewing .hwp-ruler, .hwp-wrap.viewing .hwp-colgrip, .hwp-wrap.viewing .hwp-caret, .hwp-wrap.viewing .hwp-shelf { display: none; }
 .hwp-panel { background: var(--surface); padding: 8px 10px; font-size: var(--t-sm); }
 .hwp-grp { padding: 8px 0 10px; border-bottom: 1px solid var(--line); }
 .hwp-grp h4 { display: flex; align-items: center; justify-content: space-between; font-size: var(--t-sm); color: var(--ink-2, var(--ink)); font-weight: 700; margin: 0 0 6px; }
