@@ -3,6 +3,7 @@
 import { api } from '../api.js';
 import { el, clear, guarded, toast, modal, askConfirm } from '../ui.js';
 import { workFolderLine } from './workfolder.js';
+import { moveDeskFiles } from '../tidydrag.js';   // F-b 끌어 놓기와 같은 옮기기·[되돌리기]
 
 export function fileActions({ getTree, afterChange }) {
     const askRename = f => {
@@ -41,11 +42,12 @@ export function fileActions({ getTree, afterChange }) {
         const sel = el('select', { 'aria-label': '옮길 폴더', size: 10, style: 'width:100%' },
             dirs.map(d => el('option', { value: d, disabled: d === (f.dir || ''), selected: false }, d ? d.replace(/\//g, ' › ') : '(업무 폴더 맨 위)')));
         const m = modal({ title: `'${f.name}' 옮기기`, body: el('div',
-            el('p.small.muted', '🧹 정리 › 되돌리기에서 되돌릴 수 있어요.'), sel),
+            el('p.small.muted', '옮긴 뒤 알림의 [되돌리기]나 🧹 정리 › 되돌리기에서 되돌릴 수 있어요. 왼쪽 폴더 나무에 끌어 놓아도 옮겨져요.'), sel),
             actions: [el('button.btn.primary', { type: 'button', onclick: guarded(async () => {
                 if (sel.selectedIndex < 0) { toast('옮길 폴더를 고르세요'); return; }
-                await api.post('/api/tidy/move-file', { path: f.path, dir: sel.value });
-                m.close(); toast('옮겼습니다'); await afterChange();
+                // F-b: 폴더 나무에 끌어 놓기와 같은 길·같은 알림 [되돌리기] (공통 규칙 12)
+                const r = await moveDeskFiles([f], sel.value);
+                m.close(); if (r) await afterChange();
             }) }, '여기로 옮기기')] });
     };
     // 0.6.107 선생님 2026-12-03 "격리된 폴더 내부에서만 삭제": 여기서는 격리 폴더로 옮기기만 (영구 삭제는 정리 도우미 › 격리 폴더에서만)
