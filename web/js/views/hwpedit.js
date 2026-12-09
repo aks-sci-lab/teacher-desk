@@ -208,7 +208,8 @@ export async function openHwpEditor(src) {
         float: !!src.float && !src.background, floatable: true, winMode: src.winMode,
         file: src.path && !src.copy ? { path: src.path, name, ext: (name.match(/\.[^.]+$/) || [''])[0] } : null,
         unsaved: () => { const ed = editors.get(id); return !!(ed && (ed.dirty || ed.pendingApply)); },
-        save: () => editors.get(id)?.save(),   // 0.6.146 쪽지 [↩ 이 파일 붙여 답장]·보내기 전에 고친 내용 저장 (views/msgattach.js)
+        save: () => editors.get(id)?.save(),   // 0.6.146 쪽지 [↩ 답장에 붙이기]·보내기 전에 고친 내용 저장 (views/msgattach.js)
+        place: () => editors.get(id)?.placeRef() || null,   // D-a 저장된 자리 {path}·{output} — 만든 문서도 쪽지에 붙게
         // B3: 브라우저 확인 상자 대신 앱 확인 창. 묻는 동안은 닫지 않고, [저장 안 하고 닫기]면 다시 닫음
         beforeClose: () => {
             const ed = editors.get(id);
@@ -1800,8 +1801,16 @@ class Editor {
         this.headWhere.textContent = r.where === 'folder' ? `업무 폴더${r.path.includes('/') ? ` › ${r.path.split('/').slice(0, -1).join(' › ')}` : ''}` : '만든 문서';
         const nextEntry = entryAfterSave(r);
         if (nextEntry) updateTabEntry(this.src.id, nextEntry);
+        this.savedPlace = r.where === 'folder' && r.path ? { path: r.path, name: r.name } : { output: r.name, name: r.name };
         if (r.where === 'folder' && r.path) this.tab.setFile?.({ path: r.path, name: r.name, ext: (r.name.match(/\.[^.]+$/) || [''])[0] });   // 쪽지로 보낼 때 저장한 파일이 가게
         syncPlace(this, r, ask);   // F2 만든 문서면 [📁 업무 폴더로], 처음 저장 때 한 번 물어봄
+    }
+
+    // D-a 이 문서가 지금 저장된 자리: 업무 폴더 {path} · 만든 문서 {output} · 아직 한 번도 저장 안 한 새 문서면 null
+    placeRef() {
+        if (this.savedPlace) return this.savedPlace;
+        if (this.src.path && !this.src.copy) return { path: this.src.path, name: this.src.name };
+        return this.src.output ? { output: this.src.output, name: this.src.name } : null;
     }
 
     // 자동 저장: 손을 멈추고 10초 뒤, 계속 치고 있어도 1분에 한 번은

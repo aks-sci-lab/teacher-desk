@@ -127,6 +127,9 @@ export function mountShelf(ed) {
         const hwp = /\.hwpx?$/i.test(o.name);
         const xlsx = /\.xlsx$/i.test(o.name);
         const take = el('button.hwp-shelf-mini', { type: 'button', title: '내 PC 로 받기', 'aria-label': '받기', onclick: guarded(async () => download(await outputBytes(o.name), o.name)) }, '⬇');
+        // D-a 만든 문서를 쪽지에: 💬 칸 '✉ 새 쪽지'에 붙여 열림 (받는 사람·내용은 선생님이, 보내기도 선생님이)
+        const mail = el('button.hwp-shelf-mini', { type: 'button', title: '이 문서를 붙여 새 쪽지 쓰기 (답장에 붙이려면 쪽지 창 쓰기 칸의 📎 열린 문서 붙이기)', 'aria-label': '쪽지로',
+            onclick: guarded(async () => (await import('./messenger.js')).writeWithFiles([{ output: o.name, name: o.name }])) }, '✉');
         const toEval = sendEval && /\.(hwpx?|docx|pdf|txt)$/i.test(o.name)
             ? el('button.hwp-shelf-mini', { type: 'button', title: '이 문서를 수행평가로 — [평가] 에 새 평가가 열려요', 'aria-label': '수행평가로 보내기',
                 onclick: guarded(async () => sendEval({ name: o.name, bytes: new Uint8Array(await (await outputBytes(o.name)).arrayBuffer()) })) }, '📤')
@@ -134,7 +137,7 @@ export function mountShelf(ed) {
         const openFn = hwp ? () => openHwpEditor({ output: o.name })
             : xlsx ? async () => (await xlsxMod()).openXlsxEditor({ output: o.name })
             : async () => download(await outputBytes(o.name), o.name);
-        return row(o.name, o.at, openFn, toEval, take);
+        return row(o.name, o.at, openFn, toEval, mail, take);
     };
     const draw = async () => {
         clear(seg, ...LISTS.map(([k, n]) => el('button', { type: 'button', role: 'tab', 'aria-selected': String(k === which), class: k === which ? 'on' : '',

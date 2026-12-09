@@ -69,12 +69,12 @@ function startWrite(people) {
 async function attachWorkFiles(draft, files) {
     let added = 0;
     for (const f of files || []) {
-        if (!f?.path) continue;
-        if (draft.files.some(x => x.path === f.path)) { setPicked(f, false); continue; }
+        if (!f?.path && !f?.output) continue;   // output: 문서 작성 '만든 문서' (D-a)
+        if (draft.files.some(x => (f.path ? x.path === f.path : x.output === f.output))) { if (f.path) setPicked(f, false); continue; }
         if (draft.files.length >= MAX_FILES) { toast(`쪽지 하나에 파일은 ${MAX_FILES}개까지 붙일 수 있어요`, 'error'); break; }
         try {
-            draft.files.push(await api.post('/api/messenger/attach-work', { path: f.path }));
-            setPicked(f, false);
+            draft.files.push(await api.post('/api/messenger/attach-work', f.path ? { path: f.path } : { output: f.output }));
+            if (f.path) setPicked(f, false);
             added++;
         } catch (e) {
             toast(`${f.name}: ${e.message || e}`, 'error');
@@ -298,7 +298,7 @@ async function renderDetail(box) {
             names.length ? el('div.md-files', el('strong.small', `📎 첨부 ${names.length}개`),
                 el('div.md-chips', names.map(n => attachChip(n, recFor(got, n), it, canReply ? m.who.name : ''))),
                 el('p.small.muted.md-files-tip', it.source === 'cool'
-                    ? '이름을 누르면 떠 있는 문서 창으로 열립니다 (안 받은 첨부는 쿨메신저가 받아 옴). 창 위 [↩ 이 파일 붙여 답장]으로 고친 파일을 붙여 답장하고, [📁 … 에 저장]은 추천 폴더에 바로 넣습니다 ([▾] 로 다른 폴더).'
+                    ? '이름을 누르면 떠 있는 문서 창으로 열립니다 (안 받은 첨부는 쿨메신저가 받아 옴). 창 위 [↩ 답장에 붙이기]로 고친 파일을 붙여 답장하고, [📁 … 에 저장]은 추천 폴더에 바로 넣습니다 ([▾] 로 다른 폴더).'
                     : '받아 둔 첨부는 누르면 떠 있는 문서 창으로 열립니다.')) : null,
             el('div.md-actions',
                 state.box === 'cool' && who.length ? el('button.btn', {
@@ -446,7 +446,7 @@ export async function showMemo(it, { reply = false } = {}) {
     if (reply) setTimeout(() => detailEl()?.querySelector('.mc-body')?.focus(), 400);
 }
 
-// 0.6.146 문서 창 [↩ 이 파일 붙여 답장] 뒤: 그 쪽지 창(답장 칸)을 앞으로, 답장 칸에 커서 (msgattach.js)
+// 0.6.146 문서 창 [↩ 답장에 붙이기] 뒤: 그 쪽지 창(답장 칸)을 앞으로, 답장 칸에 커서 (msgattach.js)
 async function openReply(memo) {
     if (state.pick === memo.id && !state.writing && detailEl()) redrawDetail();
     else await openMemoNote({ id: memo.id, source: 'cool', status: memo.status });

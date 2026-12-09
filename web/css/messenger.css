@@ -213,6 +213,13 @@ body:has(#mdock.slid) #mnotify { left: calc(var(--mdock-w) + 12px); }
 .mc-qchip { border: 1px solid var(--line-strong, var(--line)); background: var(--surface); color: var(--ink); border-radius: var(--r-pill);
     padding: 3px var(--sp-3); font: inherit; font-size: var(--t-sm); cursor: pointer; }
 .mc-qchip:hover { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
+/* D-a 쓰기 칸 위 '📎 열린 문서 붙이기' 칩 (msgattach.js openDocRow): 빠른 답 칩과 같은 모양, 열린 문서가 없으면 안 보임 */
+.mc-opendocs { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1); }
+.mc-opendocs[hidden] { display: none; }
+.mc-opendocs-lbl { color: var(--muted); font-size: var(--t-sm); margin-right: 2px; }
+.mc-opendoc { border: 1px dashed var(--line-strong, var(--line)); background: var(--surface); color: var(--ink); border-radius: var(--r-pill);
+    padding: 3px var(--sp-3); font: inherit; font-size: var(--t-sm); cursor: pointer; max-width: 22em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mc-opendoc:hover { border-style: solid; border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
 
 /* 📁 첨부 옆 [… 에 저장] · [▾] (0.6.181, 안 B) */
 .msgr .md-chipwrap { position: relative; display: inline-flex; align-items: center; max-width: 100%; }
