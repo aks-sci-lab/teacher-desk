@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { enc, dec, decFields, makeWrite, SERVER, ts, createClient, CloudError } from '../pass/eval/js/cloud/fs.js';
-import { createSession, splitAnswers, joinAnswers, answerDocIds, MAX_DOC } from '../pass/eval/js/cloud/session.js';
+import { createSession, splitAnswers, joinAnswers, answerDocIds, MAX_DOC, cloudDelay, CLOUD_EVERY_MS, CLOUD_LAST_MS } from '../pass/eval/js/cloud/session.js';
 import { normalizeSheet, allItems } from '../pass/eval/js/sheet.js';
 import { openEval, OpenError } from '../pass/eval/js/loader.js';
 
@@ -199,6 +199,56 @@ test('저장: 바뀐 답만 올리고, 진행 칸·기록을 고치고, 다시 �
     assert.equal(again.answers.q1, '답');
     assert.equal(again.trace.away, 1);
     assert.ok(calls() >= 2);
+});
+
+test('저장: 답도 진행·기록도 그대로면 클라우드에 아예 안 보낸다(쓰기 0번), 하나라도 바뀌면 보낸다', async () => {
+    const f = fakeFirebase(); seedEval(f);
+    const s = mk(f); await s.enter();
+    const sheet = normalizeSheet(SHEET);
+    const commits = () => f.calls.filter((c) => c.includes(':commit')).length;
+    const tr = { away: 1, awayMs: 3000, pa: 0, big: 0 };
+    const first = await s.save(sheet, { q1: '답' }, tr);
+    const n = commits();
+    const same = await s.save(sheet, { q1: '답' }, { ...tr });
+    assert.equal(commits(), n); // 같은 내용 → 안 보냄
+    assert.equal(same.skipped, true);
+    assert.equal(same.at, first.at); // '전달됨' 시각은 마지막으로 보낸 때 그대로
+    await s.save(sheet, { q1: '답' }, { ...tr, away: 2 }); // 다른 화면으로 나간 기록만 바뀜 → 보냄
+    assert.equal(commits(), n + 1);
+    assert.equal(f.get(`evals/${EID}/seats/AAAAAA`).trace.away, 2);
+    await s.save(sheet, { q1: '답2' }, { ...tr, away: 2 }); // 답이 바뀜 → 보냄
+    assert.equal(commits(), n + 2);
+    await s.save(sheet, { q1: '답2' }, { ...tr, away: 2 }, { submit: true, force: true }); // 제출은 늘 보냄
+    assert.equal(commits(), n + 3);
+    assert.equal(f.get(`evals/${EID}/seats/AAAAAA`).status, 'submitted');
+});
+
+test('저장: 다시 들어와 불러온 뒤 그대로면 다시 안 보낸다', async () => {
+    const f = fakeFirebase(); seedEval(f);
+    const sheet = normalizeSheet(SHEET);
+    const tr = { away: 0, awayMs: 0, pa: 0, big: 0 };
+    const box = memStore(); // 같은 기기 = 같은 익명 로그인 열쇠
+    const s1 = createSession(client(f, box), EID, 'AAAAAA'); await s1.enter();
+    await s1.save(sheet, { q1: '답' }, tr);
+    const s2 = createSession(client(f, box), EID, 'AAAAAA'); await s2.enter(); // 새로 고침·다시 들어옴
+    const loaded = await s2.load(sheet);
+    const n = f.calls.filter((c) => c.includes(':commit')).length;
+    const r = await s2.save(sheet, loaded.answers, loaded.trace);
+    assert.equal(r.skipped, true);
+    assert.equal(f.calls.filter((c) => c.includes(':commit')).length, n);
+});
+
+test('저장 간격: 평소 2분, 마감 5분 전부터 30초, 마감 시각을 모르면 2분', () => {
+    const now = Date.UTC(2026, 11, 9, 0, 0, 0);
+    assert.equal(CLOUD_EVERY_MS, 120_000);
+    assert.equal(CLOUD_LAST_MS, 30_000);
+    assert.equal(cloudDelay(now, now + 60 * 60_000), CLOUD_EVERY_MS);
+    assert.equal(cloudDelay(now, now + 5 * 60_000 + 1), CLOUD_EVERY_MS);
+    assert.equal(cloudDelay(now, now + 5 * 60_000), CLOUD_LAST_MS);
+    assert.equal(cloudDelay(now, now + 1000), CLOUD_LAST_MS);
+    assert.equal(cloudDelay(now, now - 1000), CLOUD_LAST_MS); // 마감 지남(규칙이 막지만 재시도는 짧게)
+    assert.equal(cloudDelay(now, 0), CLOUD_EVERY_MS);
+    assert.equal(cloudDelay(now, undefined), CLOUD_EVERY_MS);
 });
 
 test('저장은 한 번에 하나씩 차례로, 실패하면 다음에 다시 보낸다', async () => {

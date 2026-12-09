@@ -1,6 +1,6 @@
 """수행평가 클라우드 (0.6.137, D2): 평가용 Firebase(Firestore)에 평가를 올리고 학생 답을 받아 오는 선생님 쪽.
 
-- 학생 쪽은 pass/eval/js/cloud/ (익명 로그인, 인증코드로 자리 잡기, 30초 저장). 규칙은 desk/evalcloud.rules, 설명은 docs/EVAL-CLOUD-SETUP.md.
+- 학생 쪽은 pass/eval/js/cloud/ (익명 로그인, 인증코드로 자리 잡기, 바뀐 것이 있을 때만 2분마다 저장·마감 5분 전부터 30초). 규칙은 desk/evalcloud.rules, 설명은 docs/EVAL-CLOUD-SETUP.md.
 - 클라우드에는 문항·인증코드·답만 올라갑니다. 인증코드 ↔ 학생 이름(label)은 이 PC 의 data/desk.db 에만 둡니다.
 - 선생님 계정은 이메일/비밀번호 로그인 하나. 비밀번호는 저장하지 않고, 로그인 유지 열쇠(config.json)로 새 출입증을 받습니다.
 - 표준 라이브러리(urllib)만 씁니다. 주소는 설정의 evalcloud_*_base 로 바꿀 수 있어 시험은 가짜 서버로 합니다.
