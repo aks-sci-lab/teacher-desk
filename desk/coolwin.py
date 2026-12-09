@@ -49,6 +49,9 @@ ID_LIST, ID_INBOX, ID_SAVE_ALL = _BASE["list"], _BASE["inbox"], _BASE["save_all"
 BODY_CLASS = coolprofile.KNOWN[coolprofile.BASELINE]["body_class"]
 OPEN_WAIT, CLOSE_WAIT, BODY_WAIT = 6.0, 10.0, 4.0
 HIDE_COMPOSE = {"on": True}   # 0.6.179 쓰기 창을 화면 밖에서 채우기 (화면 밖에서 본문이 안 들어가면 앱을 다시 켤 때까지 끔)
+NEW_WINDOW_POLL = 0.02   # 새로 뜬 쿨메신저 창을 이 간격(초)으로 찾아 곧바로 화면 밖으로 (0.1 → 0.02, 선생님 12-09 "계속 앞으로 나와")
+BODY_FIND_WAIT = 4.0     # 쓰기 창 본문 칸이 그려질 때까지 기다리는 시간(초) — 학교 PC 12-09: 한 번만 찾다가 "본문 칸을 찾지 못해" 멈춤
+QUIET_IDLE, QUIET_WAIT = 1.5, 8.0   # 다시 해 보기 전: 마우스·키보드가 이만큼(초) 조용해질 때까지, 길어도 이만큼만 기다림
 WAKE_IDLE, WAKE_SETTLE = 30.0, 2.0   # 본문 넣기 전: PC 를 이만큼(초) 안 만졌으면 모니터를 깨우고 이만큼 기다림 (0.6.134)
 TITLE_LIMIT, BODY_LIMIT = 100, 4000
 REPLY_PREFIX = "RE: "
@@ -280,7 +283,7 @@ class WinUI:
                 self.hide_new(new[0])   # 선생님 "여전히 맨 앞으로 나왔다가 발송" → 그리기를 기다리기 전에 먼저 화면 밖으로
                 time.sleep(0.3)   # 칩·편집기가 다 그려질 때까지 (0.5 → 0.3, 받는 사람은 fill 이 다시 확인)
                 return new[0]
-            time.sleep(0.1)   # 0.2 → 0.1 (열린 창을 빨리 알아채 화면 밖으로)
+            time.sleep(NEW_WINDOW_POLL)   # 열린 창을 빨리 알아채 화면 밖으로
         raise SendError("쪽지 쓰기 창이 열리지 않았습니다.")
 
     def _chips(self, compose):
@@ -292,6 +295,25 @@ class WinUI:
         body = next((h for h in winui.children(compose)
                      if winui.class_name(h) == self.profile().body_class and winui.is_visible(h)), None)
         return winui.rect(body)[1] if body else None
+
+    def body_box(self, compose, wait=0.0):
+        """쓰기 창의 본문 칸(크롬 편집기). 창이 막 열려 아직 안 그려졌으면 wait 초까지 다시 찾음 (없으면 None)."""
+        end = time.monotonic() + wait
+        while True:
+            box = next((h for h in winui.children(compose)
+                        if winui.class_name(h) == self.profile().body_class and winui.is_visible(h)), None)
+            if box or time.monotonic() >= end:
+                return box
+            time.sleep(0.1)
+
+    def wait_quiet(self):
+        """선생님이 마우스·키보드를 잠깐 멈출 때까지 기다림 (채우다 멈춘 쪽지를 다시 해 보기 전, 길어도 QUIET_WAIT 초)."""
+        end = time.monotonic() + QUIET_WAIT
+        try:
+            while winui.IS_WINDOWS and winui.idle_seconds() < QUIET_IDLE and time.monotonic() < end:
+                time.sleep(0.2)
+        except Exception:
+            pass
 
     def recipients(self, compose):
         """보이는 받는 사람·참조 칩의 글. 0.6.134 학교 PC(2026-12-04): 첨부한 파일 줄('이름 (1 KB)')도 같은 칩이라
@@ -377,8 +399,7 @@ class WinUI:
         본문을 다시 읽어 그 글이 다 들어갔는지 확인. 못 하면 까닭을 담은 SendError (쪽지 창은 열어 둠).
         0.6.134: PC 를 WAKE_IDLE 초 넘게 안 만졌으면 먼저 모니터를 깨움. 글이 하나도 안 들어갔으면 깨우고 한 번만 다시
         (일부만 들어갔으면 글이 겹치지 않게 다시 넣지 않음)."""
-        target = next((h for h in winui.children(compose)
-                       if winui.class_name(h) == self.profile().body_class and winui.is_visible(h)), None)
+        target = self.body_box(compose, BODY_FIND_WAIT)
         if not target:
             raise SendError("쪽지 창의 본문 칸을 찾지 못해 보내지 않았습니다.", left_open=True)
         self.body_steps = []   # 0.6.185 본문 넣기 안에서 어디가 오래 걸리는지 (기록용, 내용 없음)

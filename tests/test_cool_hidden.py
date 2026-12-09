@@ -6,7 +6,7 @@ import unittest
 from types import SimpleNamespace
 from unittest import mock
 
-from desk import coolcompose, coolwin, winui
+from desk import coolcompose, coolsend, coolwin, winui
 from tests.test_coolcompose import GAON, FakeComposeUI
 
 
@@ -123,6 +123,122 @@ class FillHidesTests(unittest.TestCase):
         ui.restore_compose = lambda c, behind=False: calls.append((c, behind)) or True
         got = coolcompose.fill(coolcompose.Draft(people=[GAON], title="t", body="b"), ui=ui, send=False)
         self.assertEqual(calls, [(got["window"], False)])   # 선생님이 보고 [보내기]를 누를 창
+
+
+class RetryTests(unittest.TestCase):
+    """선생님 12-09 "그때 움직이면 전송 실패해": 채우다 멈추면 창을 닫고 한 번만 처음부터 다시, [보내기] 뒤에는 다시 안 함."""
+
+    def setUp(self):
+        self.logs = []
+
+    def log(self, text, level="info"):
+        self.logs.append(text)
+
+    def send(self, ui, **kw):
+        return coolcompose.fill(coolcompose.Draft(people=[GAON], title="회의", body="내용", **kw), ui=ui, send=True,
+                                full=True, log=self.log)
+
+    def test_body_fails_once_then_sent(self):
+        ui = FakeComposeUI()
+        waits, tries = [], []
+        ui.wait_quiet = lambda: waits.append(1)
+        paste = ui.paste_body
+
+        def flaky(compose, body):
+            tries.append(compose)
+            if len(tries) == 1:
+                raise coolsend.SendError("쪽지 창의 본문 칸을 찾지 못해 보내지 않았습니다.", left_open=True)
+            return paste(compose, body)
+        ui.paste_body = flaky
+        got = self.send(ui)
+        self.assertTrue(got["sent"])
+        self.assertEqual(len(tries), 2)
+        self.assertNotEqual(tries[0], tries[1])       # 새 창에서 다시
+        self.assertNotIn(tries[0], ui.open)            # 멈춘 창은 닫음 (앞으로 띄우지 않음)
+        self.assertEqual(waits, [1])                   # 손이 멈출 때까지 한 번 기다림
+        self.assertEqual(len(ui.sent), 1)              # 한 통만
+        self.assertIn("한 번 더", self.logs[0])
+        for word in ("김가온", "회의", "내용"):
+            self.assertNotIn(word, self.logs[0])
+
+    def test_fails_twice_leaves_window_for_teacher(self):
+        ui = FakeComposeUI()
+        ui.fail.add("body")
+        shown = []
+        ui.restore_compose = lambda c, behind=False: shown.append((c, behind)) or True
+        with self.assertRaises(coolsend.SendError) as e:
+            self.send(ui)
+        self.assertTrue(e.exception.left_open)
+        self.assertEqual(len([c for c in ui.calls if isinstance(c, tuple) and c[0] == "open"]), 2)
+        self.assertEqual(len(ui.open), 1)              # 두 번째 창만 남겨 선생님께 보여 줌
+        self.assertEqual(shown[-1], (ui.open[0], False))
+        self.assertEqual(ui.sent, [])
+
+    def test_never_again_after_send_pressed(self):
+        ui = FakeComposeUI()
+        ui.fail.add("send")
+        with self.assertRaises(coolsend.SendError):
+            self.send(ui)
+        self.assertEqual(len([c for c in ui.calls if isinstance(c, tuple) and c[0] == "open"]), 1)
+
+    def test_no_retry_when_accessibility_off_or_new_version(self):
+        for make in (lambda: coolsend.A11yOff("꺼짐", left_open=True), lambda: coolsend.Mismatch("다름", left_open=True)):
+            ui = FakeComposeUI()
+
+            def stop(compose, body, make=make):
+                raise make()
+            ui.paste_body = stop
+            with self.assertRaises(coolsend.SendError):
+                self.send(ui)
+            self.assertEqual(len([c for c in ui.calls if isinstance(c, tuple) and c[0] == "open"]), 1)
+
+
+class BodyBoxAndDialogTests(unittest.TestCase):
+    def test_body_box_waits_until_drawn(self):
+        """학교 PC 12-09 14:36 '본문 칸을 찾지 못해': 창이 막 열려 본문 칸이 아직 없으면 조금 기다렸다 다시 찾음."""
+        ui = coolwin.WinUI(profile=SimpleNamespace(body_class="Chrome_RenderWidgetHostHWND", ids={}))
+        looks = iter([[], [], [31]])
+        clock = iter(range(100))
+        with contextlib.ExitStack() as st:
+            p = lambda name, fn: st.enter_context(mock.patch.object(winui, name, fn))   # noqa: E731
+            p("children", lambda w: next(looks, [31]))
+            p("class_name", lambda h: "Chrome_RenderWidgetHostHWND")
+            p("is_visible", lambda h: True)
+            st.enter_context(mock.patch.object(coolwin, "time", SimpleNamespace(
+                monotonic=lambda: next(clock) * 0.1, sleep=lambda s: None)))
+            self.assertEqual(ui.body_box(4, wait=4.0), 31)
+            looks = iter([])
+            p("children", lambda w: [])
+            self.assertIsNone(ui.body_box(4, wait=0.5))
+
+    def test_file_dialog_goes_off_screen_and_comes_back_behind(self):
+        """파일 고르는 창도 뜨자마자 화면 밖으로, 입력 자리는 쓰던 창에, [열기] 전에는 제자리(다른 창 뒤)로."""
+        ui = coolcompose.ComposeUI(profile=SimpleNamespace(extra={"attach": 7}, ids={"send": 3249}))
+        ui.focus_before = 77
+        ui.foreground = lambda: 77
+        ui._press_extra = lambda w, name, left_open=False: True
+        ui._file_box = lambda dlg: 61
+        ui._wait_gone = lambda w, s: True
+        tops = iter([[4], [4, 60]])
+        moves = []
+        coolwin.HIDE_COMPOSE["on"] = True
+        with contextlib.ExitStack() as st:
+            p = lambda name, fn: st.enter_context(mock.patch.object(winui, name, fn, create=True))   # noqa: E731
+            p("top_windows", lambda exe, visible_only=True: next(tops, [4]))
+            p("class_name", lambda h: "#32770")
+            p("rect", lambda h: (300, 200, 900, 600))
+            p("off_screen_spot", lambda h: (-9000, -9000))
+            p("move_to", lambda h, x, y: moves.append(("옮김", h, x, y)) or True)
+            p("move_behind", lambda h, x, y: moves.append(("뒤로", h, x, y)) or True)
+            p("give_focus_back", lambda h, away: moves.append(("입력 돌려줌", h, away)) or True)
+            p("set_text", lambda h, v: moves.append(("경로",)) or True)
+            p("item", lambda w, cid: cid)
+            p("post_button", lambda w, b: moves.append(("누름", b)) or True)
+            st.enter_context(mock.patch.object(coolcompose, "time", SimpleNamespace(
+                monotonic=iter(x * 0.01 for x in range(10000)).__next__, sleep=lambda s: None)))
+            self.assertTrue(ui.attach_file(4, "C:/보낼 파일/계획서.hwp"))
+        self.assertEqual(moves[:5], [("옮김", 60, -9000, -9000), ("입력 돌려줌", 77, 60), ("경로",),
+                                     ("뒤로", 60, 300, 200), ("누름", coolcompose.IDOK)])
 
 
 if __name__ == "__main__":
