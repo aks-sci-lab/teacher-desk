@@ -12,7 +12,7 @@ from .tidybase import (
     AUTO_BATCH, AUTO_KEEP_DAYS, AUTO_META_DIRS, AUTO_META_SINCE, AUTO_SCAN, AUTO_SETTLE, INBOX_DIR, TidyError,
     _dir, _free, _name, _root, _summary_cache, ensure_schema, listing,
 )
-from .tidydecide import Decider, needs_ask
+from .tidydecide import NEW_DIR, Decider, ask_new_dir, needs_ask
 from .tidyops import TidyFileOps
 
 
@@ -234,6 +234,7 @@ class AutoTidy(TidyFileOps):
         links = links or {}
         ask = self.ask_first()
         at = datetime.now().strftime("%Y-%m-%d %H:%M")
+        inbox = dec.target(INBOX_DIR, now)   # 앱이 받는 자리 '학년도/받은 파일' 은 없으면 만들어도 됨 (분류 폴더가 아님)
         for rel, size, mtime in todo:
             if not self.enabled():                  # AI 를 기다리는 사이 다른 PC 가 쓰기 시작했거나 껐음: 남은 것은 다음에
                 break
@@ -245,10 +246,11 @@ class AutoTidy(TidyFileOps):
                 continue
             tgt, how = got.get(rel, (None, "모름"))
             if not tgt and "/" not in rel:          # 맨 위 파일은 모르면 '받은 파일' 로
-                tgt = dec.target(INBOX_DIR, now)
+                tgt = inbox
             if not tgt or tgt == _dir(rel):         # 고른 하위 폴더에서 모르는 파일·이미 제자리는 그대로
                 self._record(root, rel, rel, size, mtime, how, "kept", at)
                 continue
+            how = ask_new_dir(root, tgt, how, inbox)   # F-c: 없는 폴더면 만들지 않고 '새 폴더 만들까요?' 로 물음
             dst = _free(root, f"{tgt}/{_name(rel)}", taken)
             real = root.resolve()
             if not fileorg._inside(real, root / rel) or not fileorg._inside(real, root / dst):
@@ -349,7 +351,7 @@ class AutoTidy(TidyFileOps):
             except TidyError:
                 skipped += 1
                 continue
-            done = "비슷한 파일(승인)" if r["how"] == "비슷한 파일" else "AI(승인)"
+            done = {"비슷한 파일": "비슷한 파일(승인)", NEW_DIR: "새 폴더(승인)"}.get(r["how"], "AI(승인)")   # 새 폴더는 여기서 만듦
             self.db.execute("UPDATE auto_tidy SET state = 'moved', dst = ?, how = ?, at = ? WHERE id = ?", (new, done, at, r["id"]))
             moved += 1
         _summary_cache.clear()

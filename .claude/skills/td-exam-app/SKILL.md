@@ -44,3 +44,8 @@ description: teacher-desk 의 평가 채점 앱(web/exam — 예전 EvalAI, 2026
 - 뺀 것: 업데이트 `UPU`, CLI 설치·로그인, AI 빠른 고르기, 클로바 OCR(`#cvd`), `evalai-ver`, 8787 주소, 두 번째 문의 `/cli/*`·`/setcli`·`/update/check`.
 - [⚙ 업무 데스크 AI 설정 열기] = iframe 이면 `postMessage({type:'td-exam-open-ai-settings'})` → `web/js/views/exam.js` 가 `examOrigin()` 에서 온 것만 받아 설정 → AI 를 엶. ↗ 새 창이면 안내 글만.
 - 가짜 AI 로 화면 시험: `examai.providers._request` 를 바꿔 끼우고 `fake_config(ai_openai_key=…)` 로 두 번째 문을 띄운 뒤 `CX.desk()`·`aiTest()` 를 부르면 실제 왕복을 본다.
+
+## 5. PC 쪽 저장 (M3-1, 2026-12-09)
+- 서버: `desk/examstore.py`(apply 한 거래·get·get_all·keys·sweep), 표 `exam_kv`, 그림 data/exam-img(.trash 7일). 두 번째 문 `/store/tx` `{db, store, ops:[{op:put,key,value}|{op:put,key,blob:base64,type}|{op:delete,key}|{op:clear}]}`, `/store/read` `{db, store, op:get|all|keys, key}`(그림이면 `{blob:true}` → `/store/blob?db&store&key`).
+- 앱 쪽(M3-2)은 `01-core.js` 의 `tx(st,mode,f,D)` 한 곳: f 가 부르는 put·delete·clear 를 모아 한 요청으로, get·getAll·getAllKeys 는 read 로. `D`(DBM·dbWs()) → db 이름, 'k'·'img' → store.
+- 꺼내기 `desk/evalexport.py`(나이스·세특용), 반별 시행 날짜 `desk/evalrun.py`. 시험 `tests/test_examstore.py`.

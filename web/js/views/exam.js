@@ -4,7 +4,8 @@
 //   채점 앱(web/exam, 2026-12-08 부터 데스크에서 직접 고침 — 예전 exam_manage 사본): 평가 하나의 '채점' 단계, 또는 지필 카드에서 따로
 // 채점 앱은 데스크와 다른 주소(포트+1)에서 열려 데스크 자료를 만질 수 없고, 채점 자료는 이 PC 브라우저에만 저장됩니다.
 // 평가 화면은 교육과정 화면 틀(.cur-pane)과 떼어 .eval-pane 을 쓰고, 채점 앱 머리 줄만 같은 .cur-bar 부품을 씀.
-import { el, clear, emptyState } from '../ui.js';
+import { el, clear, emptyState, toast } from '../ui.js';
+import { api } from '../api.js';
 import { IS_WEB, examOrigin } from '../desk-link.js';
 import { openDataWindow } from '../datawin.js';
 import { registerView, openTab, on, showView } from '../shell.js';
@@ -58,7 +59,24 @@ function evalAiPane() {
     };
 }
 
-export function openExam() {
+// opts.area = 계획서 영역 줄 번호(2026-12-09, [수업] 메뉴 등에서 그 평가를 바로 엶). 붙은 평가가 없으면 평가 홈에 알림.
+export function openExam(opts = {}) {
+    const r = openExamTab();
+    if (opts && Number.isInteger(opts.area) && opts.area > 0) setTimeout(() => openArea(opts.area), 0);
+    return r;
+}
+async function openArea(area) {
+    if (!live) return;
+    try {
+        const { drafts } = await api.get('/api/evalwb');
+        const d = (drafts || []).find(x => x.area_id === area);
+        if (d) await live.wb.openDraft(d.id);
+        else toast('이 평가 줄에는 아직 만든 평가가 없어요. 평가 홈 카드에서 [평가 만들기]를 눌러 주세요.');
+    } catch (e) {
+        toast(e.message || String(e), 'error');
+    }
+}
+function openExamTab() {
     let hostPane = null;
     let wb = null;
     return openTab({
@@ -136,4 +154,4 @@ export function sendDocToEval(doc) {
     live.wb.receiveDoc(doc);
 }
 
-registerView({ id: 'exam', icon: '평가', label: '평가', noSide: true, renderSide() {}, open: openExam });
+registerView({ id: 'exam', icon: '평가', label: '평가', noSide: true, renderSide() {}, open: () => openExam() });

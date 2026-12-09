@@ -9,6 +9,7 @@ from pathlib import Path
 from desk import attachfile, fileorg, folderdoc, tidy
 from desk.extract import analyze
 from tests.test_collect import Env
+from tests.tidy_dirs import make_category_dirs
 
 
 class FakeAI:
@@ -299,6 +300,7 @@ class AutoTests(Base):
         super().setUp()
         self.ai = FakeAI("1: 행사·체험학습")
         self.auto = tidy.AutoTidy(self.env.db, self.env.config, self.org, ask_factory=lambda: self.ai)
+        make_category_dirs(self.work)   # F-c: 분류 폴더가 이미 있는 업무 폴더 (없는 폴더는 만들지 않고 물음)
 
     def test_only_new_settled_top_files_move(self):
         self.put("예전 파일.hwp", age=86400)
