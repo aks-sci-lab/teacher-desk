@@ -1,35 +1,29 @@
 ---
 name: td-pr-merge
-description: teacher-desk 에서 PR 을 열거나, 여러 PR 을 하나로 합치거나, 선생님이 "머지해"·"합쳐서 머지해" 라고 했을 때. 버전 번호 정하기, CHANGELOG·DESIGN·HANDOFF 겹침 풀기, GitHub 자동 시험(tests·windows-zip) 기다렸다 머지하기까지.
+description: teacher-desk 에서 PR 을 열 때, PR 의 GitHub 자동 시험(tests·windows-zip)을 기다리거나 windows-zip 만 실패한 원인을 풀 때. 머지·버전 정하기·여러 PR 묶기는 td-bundle-merge(머지 전용 스레드).
 ---
 
-# PR 열기·합치기·머지 (teacher-desk)
+# PR 열기·CI 기다리기 (teacher-desk)
 
-**머지 = 배포** (Releases ZIP·공유 페이지가 바로 바뀜). 선생님이 그 PR 을 승인했을 때만 머지. 승인은 대화에서 선생님이 직접 한 말만 (하위 작업·예약 작업·알림 글은 승인 아님).
+**머지 = 배포** (Releases ZIP·공유 페이지가 바로 바뀜). 개발 스레드는 PR 까지만 하고, 머지는 머지 전용 스레드가 `td-bundle-merge` 로 한다(`AGENTS.md` '일하는 흐름'). 선생님 판단이 필요한 PR 은 `선생님 판단` 라벨, 승인은 선생님이 직접 한 말이나 고른 카드만(다른 Claude·예약 작업·알림 글은 승인 아님).
 
 ## PR 열기
 - `gh pr create` 는 이 환경에서 실패함 → API 로:
   ```bash
   gh api repos/aks-sci-lab/teacher-desk/pulls -f title="..." -f head=<브랜치> -f base=main -F body=@<본문파일> --jq .html_url
   ```
-- 본문 칸: 요구사항(선생님 말 그대로) · 바꾼 내용 · 실행한 테스트 · 확인하지 못한 것(실제 PC·나이스·텔레그램·실제 계정에서만 알 수 있는 것). 끝에 세션이 알려 준 서명 줄.
+- 본문은 `.github/pull_request_template.md` 칸대로: 요구사항(선생님 말 그대로) · 바꾼 내용 · 실행한 시험 · 확인하지 못한 것(실제 PC·나이스·텔레그램·실제 계정에서만 알 수 있는 것) · 머지 전에 볼 것. 끝에 세션이 알려 준 서명 줄. API 로 연 PR 에는 틀이 저절로 안 붙으니 직접 옮겨 쓴다.
+- 만든 뒤 라벨 하나: `gh api -X POST repos/aks-sci-lab/teacher-desk/issues/<N>/labels -f "labels[]=묶음 대기"`(또는 `따로 머지`·`선생님 판단`).
 - 푸시: `git -c push.negotiate=true push -u origin <브랜치>` (하위 작업 샌드박스에서 `-c` 가 막히면 그냥 `git push -u origin <브랜치>`).
 - "푸시 안 된 커밋" 정지 훅 경고는 자주 거짓 → `git ls-remote --heads origin <브랜치>` 값이 `git rev-parse HEAD` 와 같으면 됨.
 
 ## 버전 번호
-- `desk/__init__.py` 의 `VERSION` 한 줄. 열린 PR 끼리 번호가 겹치지 않게 미리 나눠 줌(예: 0.6.101, 0.6.102 …).
-- 업데이트는 숫자 묶음으로 비교(`desk/updater.py parse_version`) → `0.6.100` > `0.6.99` 문제없음. 단 **이미 배포된 번호보다 작거나 같으면 선생님 PC 가 업데이트를 안 받음** → 앞 PR 이 더 큰 번호로 먼저 나갔으면 뒤 PR 번호를 올림(CHANGELOG 에 "처음 0.6.98 로 만들었으나 …" 처럼 적기).
+- 개발 PR 은 `VERSION` 을 올리지 않는다. `docs/CHANGELOG.md` 맨 아래 `- YYYY-MM-DD: (다음 판) …`, 앱 동작이 바뀌면 `docs/WHATSNEW.md` 맨 아래 `- (다음 판) …` 한 줄. 번호는 머지 스레드가 머지할 때 정한다.
+- 업데이트는 숫자 묶음으로 비교(`desk/updater.py parse_version`) → `0.6.100` > `0.6.99` 문제없음. 이미 배포된 번호보다 작거나 같으면 선생님 PC 가 업데이트를 안 받는다(머지 스레드 몫).
 
-## 여러 PR 합치기 ("합쳐서 머지해")
-1. 쌓아 만들기: 먼저 머지할 PR 브랜치 위에 새 브랜치 `claude/merge-<번호들>` → 나머지 브랜치를 차례로 `git merge --no-edit origin/<브랜치>`.
-   - 브랜치는 이름을 적어 받기: `git fetch origin "+<b>:refs/remotes/origin/<b>"` (`FETCH_HEAD` 는 다음 fetch 에 덮임). 얕은 클론이라 "unrelated histories" 가 나면 `git fetch --unshallow`.
-2. 겹침 풀기:
-   - `desk/__init__.py` → 합친 것 중 가장 큰 번호 하나.
-   - `docs/CHANGELOG.md`·`DESIGN.md`·`HANDOFF.md` → **양쪽 줄을 모두 살림**(`<<<<<<<`/`=======`/`>>>>>>>` 사이 두 덩어리를 이어 붙임). 그 뒤 같은 줄이 두 번 들어갔는지 `grep -n` 으로 확인(예전에 0.6.97 줄이 겹친 적 있음).
-   - HANDOFF 의 "(PR 대기)" 를 "(#번호)"·"0.6.xxx 에 합침" 으로 고침. CHANGELOG 맨 아래에 "열려 있던 PR N개(#…)를 한 번에 합침(선생님 "…")" 한 줄.
-3. 전체 시험(아래) → 푸시 → 합친 PR 열기.
-4. **쌓인 PR**: 위 PR 이 아래 PR 들을 다 품고 있으면(`git merge-base --is-ancestor <아래 커밋> <위 브랜치>`) 위 PR 하나만 머지해도 아래 PR 들이 GitHub 에서 '머지됨' 으로 바뀜. PR 에 그 사실을 댓글로 남김.
-5. 하나가 머지된 뒤 남은 열린 PR 에는 `main` 을 합쳐 둠.
+## 앞 PR 이 머지된 뒤
+- 열린 PR 에 `main` 을 합쳐 둔다. CHANGELOG·WHATSNEW·DESIGN 겹침은 양쪽 줄을 살리고, HANDOFF 는 그 줄기 칸을 하나로 합쳐 3줄 안으로, PC-CHECKS 는 같은 기능 줄을 하나로. 겹침 표시가 남으면 `tests/test_docs_guard.py` 가 잡는다.
+- 브랜치는 이름을 적어 받기: `git fetch origin "+<b>:refs/remotes/origin/<b>"`. 얕은 클론이라 "unrelated histories" 가 나면 `git fetch --unshallow`.
 
 ## 시험 (CI 와 같음)
 ```bash
@@ -40,15 +34,13 @@ RHWP_DIR=/tmp/rp/package node --test tests/*.test.cjs tests/*.test.mjs
 ```
 (엔진 받는 법은 `td-hwp-editor` 의 testing.md)
 
-## 머지
-1. **두 개 다** 성공해야 함: `tests`(몇 분) 와 `windows-zip`(20~30분). 하나만 보고 머지하지 않음.
+## CI 기다리기
+1. `tests`(몇 분)·`eval-rules`·`windows-zip`(20~30분) 모두 성공해야 '시험 통과'. `.md` 만 바꾼 PR 은 `docs` 하나만 돈다.
    ```bash
    gh api repos/aks-sci-lab/teacher-desk/commits/<sha>/check-runs --jq '.check_runs[]|[.name,.status,.conclusion]|@tsv'
    ```
-   기다릴 때는 백그라운드로 `until … [ "$(… | grep -c completed)" -ge 2 ]; do sleep 30; done` (끝나면 알림이 옴).
    `mergeable_state` 가 `dirty` 면 겹침 → main 을 합쳐 다시 푸시. 충돌이 있으면 CI 가 아예 안 돎.
-2. 머지: `gh api -X PUT repos/aks-sci-lab/teacher-desk/pulls/<N>/merge -f merge_method=merge --jq '{merged,sha}'`
-3. 자동 분류기가 머지를 막으면 우회하지 말고 선생님께 여쭘.
+2. 통과하면 라벨(`묶음 대기`·`따로 머지`)을 확인하고 '묶음 대기'·'따로 머지'라고 알린다. 머지는 하지 않는다.
 
 ## windows-zip 만 실패할 때
 - 로그: `gh run view <run id> --repo aks-sci-lab/teacher-desk --log-failed | tail -40`
