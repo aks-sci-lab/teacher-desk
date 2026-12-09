@@ -234,8 +234,8 @@ function captureBox() {
         clear(box,
             c.enabled
                 ? el('div',
-                    el('p', { style: 'color: var(--ok); font-weight: 700' }, '✅ 연결이 켜져 있습니다'),
-                    el('label.field', el('span', '연결 키 (확장 프로그램 옵션에 붙여 넣기)'),
+                    el('p', { style: 'color: var(--ok); font-weight: 700' }, '✅ 연결이 켜져 있습니다 — 앱 폴더의 확장은 키를 저절로 읽어요'),
+                    el('label.field', el('span', '연결 키 (앱 폴더의 확장은 붙여 넣지 않아도 됨 — 다른 폴더의 확장만 옵션에 붙여 넣기)'),
                         el('input', { type: 'text', readonly: true, value: c.key, onclick: ev => ev.target.select() }),
                         el('span.hint', `업무 데스크 주소: ${c.url} — 이 키를 아는 프로그램만 화면을 보낼 수 있습니다. 다른 사람에게 알려 주지 마세요.`)),
                     el('div.row',
@@ -247,7 +247,7 @@ function captureBox() {
                         el('li', '오른쪽 위 "개발자 모드"를 켭니다.'),
                         el('li', ['"압축해제된 확장 프로그램을 로드합니다"(엣지: "압축 풀린 항목 로드")를 누르고 이 폴더를 고릅니다: ',
                             el('code', c.folder)]),
-                        el('li', '확장 프로그램 "업무 데스크로 보내기"의 옵션(세부 정보 → 확장 프로그램 옵션)에 위 연결 키를 붙여 넣고 [저장하고 연결 확인]을 누릅니다.'),
+                        el('li', '처음 한 번만 하면 됩니다. 연결 키는 데스크가 확장 폴더에 넣어 두어 저절로 연결되고, 업데이트 뒤에도 확장이 스스로 다시 읽습니다. 나이스 자동입력 확장(neis-work-auto 폴더)도 같은 방법으로 로드합니다.'),
                         el('li', '에듀파인 화면에서 Alt+Shift+S 를 누르면 지금 보이는 글이 수신함(출처: 에듀파인)으로 들어옵니다. 글을 드래그로 고른 뒤 누르면 고른 글만 보냅니다.')),
                     !c.folder_exists && el('p.small', { style: 'color: var(--danger)' }, '확장 프로그램 폴더를 찾지 못했습니다. 업데이트 뒤에 다시 확인하세요.'))
                 : el('div',

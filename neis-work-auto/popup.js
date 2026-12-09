@@ -127,13 +127,23 @@ function populateSclf(lclfVal, selectedSclf = '') {
   updateAnnualReasonVisibility();
 }
 
+// 진짜 나이스 + 이 PC 의 모의 나이스(시험용, 데스크 도우미 /neis-mock/)
+function isNeisTab(url) {
+  if (!url) return false;
+  try {
+    const u = new URL(url);
+    if (u.protocol === 'https:' && (u.hostname.endsWith('.neis.go.kr') || u.hostname.endsWith('.use.go.kr'))) return true;
+    return u.protocol === 'http:' && (u.hostname === '127.0.0.1' || u.hostname === 'localhost') && u.pathname.startsWith('/neis-mock/');
+  } catch (_) { return false; }
+}
+
 async function sendToActiveTab(action, payload = {}) {
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
   if (!tab?.id) {
     return { ok: false, error: '활성 탭을 찾을 수 없습니다.' };
   }
-  if (!tab.url || !tab.url.includes('.neis.go.kr')) {
-    return { ok: false, error: '현재 탭이 나이스(*.neis.go.kr) 페이지가 아닙니다.' };
+  if (!isNeisTab(tab.url)) {
+    return { ok: false, error: '현재 탭이 나이스(*.neis.go.kr)·에듀파인(*.use.go.kr)·모의 나이스가 아닙니다.' };
   }
   try {
     return await chrome.tabs.sendMessage(tab.id, { action, payload });
@@ -187,6 +197,11 @@ async function refreshStatus() {
     badge.className = 'badge badge-ok';
     msg.textContent = '[편제·개설 > 5단계 수강생편성]에서 학생을 자동으로 체크할 수 있습니다.';
     activateSubtab('students');
+  } else if (res.hasSeteukApp) {
+    badge.textContent = '세특 화면';
+    badge.className = 'badge badge-ok';
+    msg.textContent = '[세특] 탭에서 붙여 넣은 표로 칸을 채울 수 있어요. [저장]은 직접 눌러 주세요.';
+    document.querySelector('.tab-btn[data-tab="seteuk"]')?.click();
   } else if (res.hasMainApp) {
     badge.textContent = '목록 화면';
     badge.className = 'badge badge-warn';
@@ -660,10 +675,15 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   $('btnRunInspect').addEventListener('click', async () => {
     setLog('현재 나이스 화면 구조를 분석 중...');
-    const res = await sendToActiveTab('INSPECT_SCREEN', {
+    let res = await sendToActiveTab('INSPECT_SCREEN', {
       includeHidden: $('chkIncludeHidden').checked,
       maskPii: $('chkMaskPii').checked
     });
+    // eXBuilder6(나이스)가 아니면 일반 분석기(에듀파인 넥사크로·HTML·iframe)로
+    if (!res?.ok) {
+      const g = await sendToActiveTab('INSPECT_GENERIC', { maskPii: $('chkMaskPii').checked });
+      if (g?.ok) res = g;
+    }
 
     if (!res?.ok) {
       setLog(res?.error || '화면 분석 실패', 'err');
@@ -671,12 +691,12 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
 
     lastInspectData = res;
-    lastInspectMarkdown = buildMarkdownSpec(res);
+    lastInspectMarkdown = res.generic ? genericMarkdown(res) : buildMarkdownSpec(res);
     $('inspectOutput').value = lastInspectMarkdown;
     $('btnCopyMd').disabled = false;
     $('btnCopyJson').disabled = false;
     $('btnDownloadMd').disabled = false;
-    setLog(`분석 완료! 앱 ${res.apps.length}개의 구조가 추출되었습니다.`, 'ok');
+    setLog(res.generic ? '분석 완료! 일반 화면 구조(틀·iframe·표·입력 칸)를 뽑았어요. 값은 담지 않았어요.' : `분석 완료! 앱 ${res.apps.length}개의 구조가 추출되었습니다.`, 'ok');
   });
 
   $('btnInspectEdcoh').addEventListener('click', async () => {
