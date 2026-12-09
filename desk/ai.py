@@ -270,6 +270,11 @@ def weekly_summary(db, config, today=None, timeout=TIMEOUT, since=None):
     result = {"at": datetime.now().strftime("%Y-%m-%d %H:%M"), "count": len(items), "used": 0,
               "model": "", "days": DAYS, "text": "", "seen_id": top, "updates": [],
               "range": "visit" if since else "week", "since": since}
+    prev = db.get_meta("ai_weekly") or {}
+    if not items and prev.get("text"):   # 12-10 가: 새 자료가 없다고 앞 요약(찾아 둔 할 일)을 덮지 않음 — 확인한 시각만 남김
+        prev["checked"] = {"at": result["at"], "since": since, "range": result["range"]}
+        db.set_meta("ai_weekly", prev)
+        return prev
     if not items:
         result["text"] = (f"{since} 이후 새로 받은 쿨메신저 쪽지·업무포털 공문이 없습니다." if since
                           else "지난 1주일 동안 받은 쿨메신저 쪽지·업무포털 공문이 없습니다.")
@@ -286,7 +291,7 @@ def weekly_summary(db, config, today=None, timeout=TIMEOUT, since=None):
     return result
 
 
-def update_summary(db, config, today=None, timeout=TIMEOUT):
+def update_summary(db, config, today=None, timeout=TIMEOUT, since=None):
     """요약 뒤 새로 들어온 자료만 요약해 '🆕 새로 들어온 것'으로 덧붙임 (전체 요약이 없으면 전체)."""
     check_local(config["ai_base"])
     result = db.get_meta("ai_weekly")
@@ -295,6 +300,8 @@ def update_summary(db, config, today=None, timeout=TIMEOUT):
     top = last_item_id(db)
     items = new_items(db, result)
     if not items:
+        result["checked"] = {"at": datetime.now().strftime("%Y-%m-%d %H:%M"), "since": since, "range": "visit" if since else "week"}
+        db.set_meta("ai_weekly", result)
         return result
     model = pick_model(config)
     prompt, used = build_prompt(items, [s["name"] for s in db.students()], config["ai_input_size"], today, new=True)
@@ -304,6 +311,7 @@ def update_summary(db, config, today=None, timeout=TIMEOUT):
     update["applied"] = apply_summary(db, text, update["ids"], today)
     result["updates"] = ([update] + result.get("updates", []))[:MAX_UPDATES]
     result["seen_id"] = max([top] + [it["id"] for it in items])
+    result["checked"] = {"at": update["at"], "since": since, "range": "visit" if since else "week", "added": used}
     db.set_meta("ai_weekly", result)
     db.log(f"AI 요약: 새로 들어온 자료 {used}건 덧붙임 ({model})")
     return result
@@ -565,7 +573,7 @@ class Job:
     def _run(self):
         try:
             if self.kind == "new":
-                update_summary(self.db, self.config)
+                update_summary(self.db, self.config, since=self.since)
             else:
                 weekly_summary(self.db, self.config, since=self.since)
         except AIError as e:

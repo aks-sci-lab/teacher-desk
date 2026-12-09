@@ -43,6 +43,13 @@ class VisitTests(unittest.TestCase):
         self.assertTrue(visits.record_active(self.db, monday + timedelta(hours=6, minutes=1)))   # 3시간 넘게 쉼 → 새 접속
         self.assertEqual(visits.info(self.db)["prev_end"], "2026-11-02 11:40")
 
+    def test_first_day_since_does_not_roll_every_minute(self):
+        # 12-10 점검 고-2: 처음 쓰는 날 기준이 '지금 - 7일' 이면 분마다 바뀌어 브리핑이 요약을 1분마다 다시 시킴
+        visits.record_active(self.db, T0)
+        later = T0 + timedelta(minutes=17)
+        visits.record_active(self.db, later)
+        self.assertEqual(visits.since(self.db, later), visits.since(self.db, T0))
+
     def test_long_break_is_capped_at_fourteen_days(self):
         visits.record_active(self.db, T0)
         later = T0 + timedelta(days=40)                                    # 방학
@@ -150,6 +157,19 @@ class VisitSummaryTests(unittest.TestCase):
         res = ai.weekly_summary(self.env.db, self.env.config, since=since)
         self.assertIn("이후 새로 받은", res["text"])
         self.assertEqual(self.lm.requests, [])                             # AI 를 부르지 않음
+
+    def test_nothing_new_keeps_morning_summary(self):
+        # 12-10 점검 고-1·정할 것 가: 수업 중 다시 열었는데 새 자료가 없으면 아침 요약(할 일)을 덮지 않음
+        add_text_item(self.env.db, "cool", "11월 3일까지 협의록 제출 부탁드립니다 감사합니다", title="협의록",
+                      received_at=(datetime.now() - timedelta(hours=1)).strftime("%Y-%m-%d %H:%M:%S"))
+        first = ai.weekly_summary(self.env.db, self.env.config, since=(datetime.now() - timedelta(days=1)).strftime(visits.FMT))
+        since = datetime.now().strftime(visits.FMT)
+        res = ai.weekly_summary(self.env.db, self.env.config, since=since)
+        self.assertEqual(res["text"], first["text"])
+        self.assertEqual(res["checked"]["since"], since)
+        self.assertEqual(self.env.db.get_meta("ai_weekly")["text"], first["text"])
+        res = ai.update_summary(self.env.db, self.env.config, since=since)   # 새 것만 요약도 없으면 확인 시각만
+        self.assertEqual((res["text"], res["checked"]["since"]), (first["text"], since))
 
 
 class VisitApiTests(unittest.TestCase):

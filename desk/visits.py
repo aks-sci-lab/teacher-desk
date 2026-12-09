@@ -76,9 +76,12 @@ def app_started(db):
 def since(db, now=None):
     """브리핑이 분석할 시작 시각 'YYYY-MM-DD HH:MM' (마지막으로 닫은·떠난 시각, 처음이면 7일 전, 길어도 14일)."""
     now = now or datetime.now()
-    prev = _parse(current(db).get("prev_end"))
-    floor = now - timedelta(days=MAX_DAYS)
-    start = prev if prev else now - timedelta(days=FIRST_DAYS)
+    v = current(db)
+    prev = _parse(v.get("prev_end"))
+    # 12-10 점검: 기준을 '이번 접속을 시작한 시각'으로 — '지금'으로 재면 분마다 값이 바뀌어 브리핑이 요약을 1분마다 다시 시킴
+    base = _parse(v.get("start")) or now.replace(second=0, microsecond=0)
+    floor = base - timedelta(days=MAX_DAYS)
+    start = prev if prev else base - timedelta(days=FIRST_DAYS)
     return max(start, floor).strftime(FMT)
 
 

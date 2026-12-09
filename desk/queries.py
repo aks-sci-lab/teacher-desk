@@ -183,7 +183,8 @@ def my_lessons(db, config, day):
     me = db.get_meta("timetable_me")
     if not tt or me is None or me >= len(tt["teachers"]):
         return None
-    periods = db.get_meta("timetable_periods") or {}
+    from .bell import DEFAULT_PERIODS
+    periods = db.get_meta("timetable_periods") or DEFAULT_PERIODS   # 12-10 종 시각을 안 넣었으면 기본 교시표(화면마다 같은 기준)
     out = timetable.lessons_on(tt, me, day, db.get_meta("timetable_swaps") or [])
     for l in out:   # 교시 시간을 정했으면 시작·끝 시각도
         t = periods.get(str(l["p"])) or {}
