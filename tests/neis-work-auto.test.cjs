@@ -232,6 +232,7 @@ test('에듀파인에서는 화면 분석 말고는 받지 않음', () => {
     let got = null;
     onMsg({ action: 'FILL_ENTRIES', payload: {} }, {}, (r) => { got = r; });
     assert.equal(got.ok, false);
+    assert.equal(got.edufine, true);   // 팝업이 '미연결' 대신 '에듀파인'으로 보임
     assert.equal(sent.length, 0);
     onMsg({ action: 'INSPECT_GENERIC', payload: {} }, {}, () => {});
     assert.equal(sent.length, 1);
@@ -330,4 +331,26 @@ test('요청 세기(에듀파인 품의 E0): 시작한 뒤 보낸 요청 수와 
     assert.equal(call('REQ_COUNT', { start: true }).counting, true);
     assert.equal(call('INSPECT_GENERIC').requests.count, 0);   // 다시 시작하면 0부터
     assert.doesNotMatch(read('page-inspect-generic.js'), /\.click\(|dispatchEvent/);
+});
+
+test('팝업 틀(12-09 시안 A): 스크립트가 찾는 칸이 모두 있고, 분석 도구는 톱니 칸 안에', () => {
+    const html = read('popup.html');
+    const ids = new Set([...html.matchAll(/id="([^"]+)"/g)].map((m) => m[1]));
+    for (const f of ['popup.js', 'popup-generic.js', 'popup-seteuk.js', 'popup-mock.js', 'popup-shell.js']) {
+        const src = read(f);
+        for (const m of src.matchAll(/(?:\$|el|getElementById)\('([A-Za-z][\w-]*)'\)/g)) {
+            assert.ok(ids.has(m[1]), `${f} 가 찾는 #${m[1]} 이 popup.html 에 없음`);
+        }
+    }
+    const sheet = html.slice(html.indexOf('id="devSheet"'));
+    for (const id of ['btnRunInspect', 'btnInspectEdcoh', 'btnReqCount', 'btnDownloadTemplates', 'stkDiag', 'mockOn']) {
+        assert.ok(sheet.includes(`id="${id}"`), `#${id} 는 개발자 도구 칸 안에`);
+    }
+    for (const p of ['single', 'batch', 'edcoh', 'seteuk', 'edufine', 'none']) assert.ok(ids.has(`tab-${p}`), `tab-${p} 칸`);
+    assert.match(html, /\[저장\]·\[승인요청\]·\[마감\]은 선생님이 직접/);
+    assert.match(html, /<script src="popup-shell\.js"><\/script>/);
+    assert.match(read('background.js'), /'popup-shell\.js'/);   // 고치면 스스로 다시 로드
+    const shell = read('popup-shell.js');
+    assert.match(shell, /http:\/\/127\.0\.0\.1:\$\{DESK_PORT\}\//);   // 옛 폴더 알아보기는 이 PC 로만
+    assert.match(shell, /mode: 'no-cors'/);
 });

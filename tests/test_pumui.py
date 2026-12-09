@@ -5,6 +5,8 @@
 """
 
 import unittest
+from datetime import datetime
+from urllib.parse import quote
 from unittest import mock
 
 from desk import pumui, window
@@ -101,6 +103,21 @@ class PumuiLogicTests(unittest.TestCase):
         self.assertEqual(t[3].split("\t")[1], "합계")
         self.assertEqual(t[3].split("\t")[6], "9000")
 
+    def test_edufine_sheet_matches_upload_form(self):
+        """에듀파인 품목 [파일] 올리기 양식(품목내역.xlsx): 1줄 제목·2줄 빈칸·3줄 머리·4줄부터 물건, 9칸 차례 그대로."""
+        from desk import xlsx, xlsxedit
+        pumui.add(self.db, {"name": "비커", "spec": "500mL", "qty": 2, "price": 3000, "ship": 3000, "seller": "G마켓"})
+        pumui.add(self.db, {"name": "과학 도감", "unit": "권", "price": 18000})
+        sheet = pumui.edufine_sheet(pumui.state(self.db))
+        self.assertEqual(sheet["rows"][2], pumui.EDUFINE_HEAD)
+        self.assertEqual(sheet["rows"][3], [1, "비커", "", "500mL", 2, "개", 3000, 6000, ""])
+        self.assertEqual(sheet["rows"][4], [2, "과학 도감", "", "", 1, "권", 18000, 18000, ""])
+        self.assertEqual(sheet["rows"][5], [3, "배송비(G마켓)", "", "", 1, "식", 3000, 3000, ""])
+        rows = xlsx.read(xlsxedit.write_blank([sheet]))[0]["rows"]
+        self.assertEqual(rows[0][0], "품목내역")
+        self.assertEqual(rows[2][:9], ["순번", "* 내용", "S2B물품번호", "규격", "수량", "단위", "예상단가", "* 예상금액", "수수료"])
+        self.assertEqual(rows[3][:8], [1, "비커", "", "500mL", 2, "개", 3000, 6000])   # 숫자는 숫자 칸으로
+
     def test_to_int(self):
         self.assertEqual([pumui.to_int(x) for x in ("12,300원", "1.2만", 12300.4, "", None, True)], [12300, 12000, 12300, 0, 0, 0])
 
@@ -146,6 +163,21 @@ class PumuiApiTests(ApiBase):
         self.assertEqual(r["items"], [])
         s, r = self.req("POST", "/api/pumui/reopen", {"id": r["undo"]})
         self.assertEqual(len(r["items"]), 3)
+
+    def test_edufine_xlsx(self):
+        self.assertEqual(self.req("POST", "/api/pumui/edufine-xlsx", {})[0], 400)   # 빈 품의
+        self.req("POST", "/api/pumui/items", {"name": "비커", "qty": 2, "price": 3000})
+        self.req("PATCH", "/api/pumui", {"title": "과학실 실험: 물품 구입"})
+        with mock.patch.object(pumui, "datetime") as dt:
+            dt.now.return_value = datetime(2026, 12, 9, 22, 50)
+            dt.strptime = datetime.strptime
+            s, r = self.req("POST", "/api/pumui/edufine-xlsx", {})
+            s, r2 = self.req("POST", "/api/pumui/edufine-xlsx", {})
+        self.assertEqual((s, r["output"], r["rows"], r["total"]), (200, "에듀파인_품목_과학실실험물품구입_1209-2250.xlsx", 1, 6000))
+        self.assertEqual(r2["output"], "에듀파인_품목_과학실실험물품구입_1209-2250_2.xlsx")   # 겹치지 않게
+        s, r3 = self.req("GET", "/api/xlsxedit/file?output=" + quote(r["output"]))   # 엑셀 편집기로 열림
+        self.assertEqual(s, 200)
+        self.assertEqual(r3["sheets"][0]["rows"][3][1], "비커")
 
     def test_errors(self):
         self.assertEqual(self.req("POST", "/api/pumui/items", {"name": ""})[0], 400)

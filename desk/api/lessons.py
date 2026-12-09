@@ -10,7 +10,7 @@
 - DELETE /api/lessons/steps/<id>         : 지운 내용(되살리기용)을 돌려줌
 - POST /api/lessons/steps/restore        : {saved}
 - POST /api/lessons/steps/<id>/move      : 끌어 놓기 {before}
-- POST /api/lessons/steps/<id>/links     : 자료 붙이기 {url, title?}
+- POST /api/lessons/steps/<id>/links     : 자료 붙이기 {url, title?} 또는 업무 폴더 파일 {path, title?}(R5)
 - PUT/DELETE /api/lessons/links/<id>
 - POST /api/lessons/mark                 : 진도 체크 {course, cls, step, mode: upto|toggle} → 되돌리기용 이전 기록
 - POST /api/lessons/undo                 : {course, cls, done}
@@ -118,6 +118,8 @@ def lessons_step_move(app, q, body, sid):
 def lessons_link_add(app, q, body, sid):
     lessons.ensure_schema(app.db)
     title = body.get("title") if isinstance(body.get("title"), str) else ""
+    if body.get("path") is not None:        # R5 업무 폴더 파일(자리만 기억)
+        return {"id": _run(lessons.add_file, app.db, int(sid), body.get("path"), title)}
     return {"id": _run(lessons.add_link, app.db, int(sid), body.get("url"), title)}
 
 
@@ -132,7 +134,7 @@ def lessons_link_put(app, q, body, lid):
 def lessons_link_del(app, q, body, lid):
     lessons.ensure_schema(app.db)
     r = _run(lessons.delete_link, app.db, int(lid))
-    return {"saved": {"step": r["step_id"], "title": r["title"], "url": r["url"]}}
+    return {"saved": {"step": r["step_id"], "title": r["title"], "url": r["url"], "kind": r["kind"]}}
 
 
 @api("POST", "/api/lessons/mark")

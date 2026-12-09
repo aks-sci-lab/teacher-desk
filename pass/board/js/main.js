@@ -57,7 +57,9 @@ function render() {
     app.append(el('div', { class: 'bd-card' },
         el('div', { class: 'bd-cls' }, sel.cls, el('small', c.title)),
         s ? [el('div', { class: 'bd-step' }, el('span', `다음 ${s.no}차시`), s.title || ''), s.unit && el('div', { class: 'bd-unit' }, s.unit),
-            el('div', { class: 'bd-res' }, s.links.length ? s.links.map(l => el('a', { href: l.url, target: '_blank', rel: 'noopener noreferrer' }, KIND[l.kind] || '🔗', l.title))
+            el('div', { class: 'bd-res' }, s.links.length ? s.links.map(l => l.kind === 'file' || !l.url
+                ? el('span', { class: 'bd-file', title: '학교 PC 업무 폴더 파일 — 칠판에서는 이름만 보여요' }, '🗂', l.title)
+                : el('a', { href: l.url, target: '_blank', rel: 'noopener noreferrer' }, KIND[l.kind] || '🔗', l.title))
                 : el('span', { class: 'none' }, '이 차시에 붙인 자료가 없어요')),
             el('div', { class: 'bd-do' }, el('button', { class: 'btn primary big', onclick: () => mark(c, sel.cls, s.id, 'upto', `${s.no}차시 했어요`) }, `✓ ${s.no}차시 했어요`),
                 msg && el('span', { class: 'bd-msg' }, msg))]

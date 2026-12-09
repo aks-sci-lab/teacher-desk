@@ -6,7 +6,7 @@ import { api } from '../api.js';
 import { el, guarded, toast, nowHm } from '../ui.js';
 import { showView } from '../shell.js';
 import { openPopover, closePopover } from '../popover.js';
-import { openLessons, classKey, KIND_ICON } from './lessons.js';
+import { openLessons, classKey, linkChip } from './lessons.js';
 
 let slots = null;          // /api/lessons/slots 결과 (브리핑을 다시 그릴 때마다 새로 읽음)
 let slotsAt = 0;
@@ -46,8 +46,7 @@ function lessonPop(anchor, l, x, redraw) {
             l.note && [el('dt', '확인'), el('dd', l.note.text)],
             el('dt', '진도'), el('dd', !slot || !slot.total ? el('span.muted', '진도표가 아직 없어요')
                 : slot.no == null ? '진도 끝' : [el('b', `${slot.no}차시`), ` ${slot.title || ''}`]),
-            slot?.links?.length ? [el('dt', '자료'), el('dd', slot.links.map(k => el('a.lp-link', { href: k.url, target: '_blank', rel: 'noopener noreferrer', title: k.url },
-                el('span.lp-k', KIND_ICON[k.kind] || '🔗'), k.title || k.url)))] : null),
+            slot?.links?.length ? [el('dt', '자료'), el('dd', slot.links.map(k => linkChip({ ...k, title: k.title || k.url })))] : null),
         el('div.tl-pop-btns',
             slot?.step ? el('button.btn.small.primary', { type: 'button', onclick: mark }, `✓ ${slot.no}차시 했어요`) : null,
             el('button.btn.small', { type: 'button', onclick: () => { closePopover(); openLessons({ subj: l.subj, cls, onClose: () => { loadSlots(true).then(redraw); } }); } }, '진도표'),

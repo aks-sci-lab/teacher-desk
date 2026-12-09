@@ -32,8 +32,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: 학생 공유 링크·브라우저 AI 시험
-        run: node --test tests/pass-codec.test.cjs tests/browser-ai.test.cjs tests/capture-extension.test.cjs tests/neis-extension.test.cjs tests/neis-work-auto.test.cjs tests/neis-seteuk.test.cjs tests/timetable-view.test.cjs tests/setup-rules.test.cjs tests/hwpedit-core.test.mjs tests/file-drag.test.mjs tests/eval-student.test.mjs tests/eval-cloud.test.mjs tests/self-eval.test.mjs tests/board.test.mjs tests/desk-link.test.mjs
+      - name: 화면·확장·학생 페이지 node 시험 (tests/*.test.*)
+        run: node --test tests/*.test.cjs tests/*.test.mjs   # tests 의 node 시험 전부(빠뜨리지 않게, 규칙 시험은 에뮬레이터가 없으면 건너뛰고 아래 eval-rules 가 돌림)
       - name: 교육과정 앱 시험 (web/curriculum, npm 없이)
         run: node --test tests/curriculum/*.test.cjs
 
