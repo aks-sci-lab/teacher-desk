@@ -62,6 +62,9 @@ class PlanTests(unittest.TestCase):
         self.assertEqual((p["kind"], p["to"], p["body"], p["reply_to"]), ("cool", "김철수", "내일 회의 3시로 바뀌었습니다", None))
         self.assertEqual(plan("박영희에게 내일 회의 3시로 바뀌었다고 쪽지 보내 줘")["body"], "내일 회의 3시로 바뀌었다.")
         self.assertEqual(plan("쪽지 김철수 내일 회의 몇 시예요")["to"], "김철수")   # 텔레그램 모양
+        g = plan('교육연구부 선생님들께 "협의회는 3시입니다" 쪽지 보내 줘')   # 12-10 점검 부장 고-8
+        self.assertEqual(g["to"], "교육연구부")
+        self.assertTrue(any("한 분씩" in w for w in g["warn"]))
         item = {"id": 5, "source": "cool", "title": "회의 안내", "body": "내용\n(보낸 사람: 민은영(민은영))"}
         p = plan("답장 보내줘: 확인했습니다", item)
         self.assertEqual((p["to"], p["title"], p["body"], p["reply_to"]), ("민은영", "RE: 회의 안내", "확인했습니다", 5))

@@ -40,7 +40,7 @@ export function historyPanel({ onChange } = {}) {
 
     const row = e => {
         // F3: 선생님이 직접 옮긴 것(🧹 정리 팝업 끌어 놓기·칩)은 '자동 정리 · 직접 옮김' 이 아니라 '직접 옮김' 하나로
-        const label = e.kind === 'group' || e.how === '직접 옮김' ? e.how : `${KIND[e.kind] || ''} · ${e.how}`;
+        const label = e.kind === 'group' || e.how === '직접 옮김' ? e.how : `${e.what || KIND[e.kind] || ''} · ${e.how}`;
         const act = e.undone ? el('span.td-old', '되돌림')
             : e.can_undo ? el('button.btn.small', { onclick: undo(e) }, e.undoable < e.count ? `↩ ${e.undoable}개 되돌리기` : '↩ 되돌리기')
             : el('span.td-old', '되돌릴 수 없음');

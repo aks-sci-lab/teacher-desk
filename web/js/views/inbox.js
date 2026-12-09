@@ -5,6 +5,7 @@ import { icon } from '../icons.js';
 import { registerView, openTab, pinTab, refreshSide, findTab, setBadge, emit, on, openPopup, showTabWhere } from '../shell.js';
 import { loadState, store } from '../store.js';
 import { startFormChat } from '../aidock.js';
+import { screenText, holdScreen } from '../aidock-screen.js';
 import { itemReader, aiSummary, openItemFile } from '../readable.js';
 import { openOriginal, openFile, imageGrid } from './inbox-original.js';
 import { openPopover, closePopover } from '../popover.js';
@@ -348,7 +349,7 @@ function renderItem(pane, tab, it) {
             : el('button.btn', { onclick: () => patch({ status: 'read' }) }, '↺ 다시 할 일로'),
         // 0.6.83 공문으로 보고서 초안: 공문을 본 채로 오른쪽 AI 채팅창을 열어 바로 작성·양식 채우기
         ['edufine', 'cool', 'paste'].includes(it.source) && el('button.btn', { title: '이 공문을 보면서 오른쪽 AI 채팅창에서 보고서 초안을 쓰거나 양식을 채웁니다',
-            onclick: () => startFormChat({ useScreen: true, prompt: `${reportTask(it)} — 지금 보고 있는 공문을 참고해서 작성해 줘. 양식이 필요하면 끌어다 놓을게.` }) }, '📝 보고서 초안'),
+            onclick: () => { if (tab.popup) { holdScreen(screenText()); tab.close(); } startFormChat({ useScreen: true, prompt: `${reportTask(it)} — 지금 보고 있는 공문을 참고해서 작성해 줘. 양식이 필요하면 끌어다 놓을게.` }); } }, '📝 보고서 초안'),   // 12-10 점검 부장 고-7: 팝업이면 닫고(채팅창을 가림) 공문 글은 붙들어 다음 질문에
         el('button.icon-btn', { type: 'button', title: '숨기기·지우기', 'aria-label': '더 보기', onclick: e => moreMenu(e, it, tab) }, '⋯'));
 
     const head = el('header.item-head',

@@ -29,6 +29,8 @@ P_TODO_WORDS = re.compile(r"(?:할\s*일|투두|todo)\s*(?:목록|칸)?\s*(?:에
 P_COOL = re.compile(r"쪽지|메시지|메세지|쿨메신저|답장")
 P_COOL_TO = re.compile(r"([가-힣]{2,5}?)\s*(?:선생님|선생|쌤|샘|부장님|부장|교감\s*선생님|교감님|교감|교장\s*선생님|교장님|교장|님)?\s*"
                        r"(?:에게|께|한테|앞으로)(?![가-힣])")
+# 12-10 점검 부장 고-8: '교육연구부 선생님들께' 가 받는 사람 '선생님들' 이 됐음 → 부서 이름으로 (부서 통째 보내기는 아직 없음)
+P_COOL_GROUP = re.compile(r"([가-힣]{1,10}(?:부|학년|과|실))\s*(?:선생님들|선생님\s*(?:전체|모두)|전체|모두|분들)\s*(?:에게|께|한테)(?![가-힣])")
 P_QUOTE = re.compile(r"[\"“”'‘’「『](.+?)[\"“”'‘’」』]", re.S)
 # 2026-12-09 진짜 PC 점검: '나에게 "…" 쪽지 보내 줘' 가 받는 사람을 못 알아들었음 → 설정의 내 이름(teacher_name)
 P_COOL_ME = re.compile(r"(?:^|\s)(?:나|저|내|제)\s*(?:에게|한테|께)(?![가-힣])|(?:^|\s)(?:내게|나한테)(?![가-힣])")
@@ -187,9 +189,13 @@ def plan_cool(text, item=None, me=""):
     else:
         rest = text
     to = ""
-    m = P_COOL_TO.search(rest)
-    mine = None if m or reply else P_COOL_ME.search(rest)
-    if mine:
+    group = P_COOL_GROUP.search(rest)
+    m = None if group else P_COOL_TO.search(rest)
+    mine = None if m or group or reply else P_COOL_ME.search(rest)
+    if group:
+        to = group.group(1)
+        rest = rest[:group.start()] + " " + rest[group.end():]
+    elif mine:
         to = (me or "").strip()
         rest = rest[:mine.start()] + " " + rest[mine.end():]
     elif m:
@@ -214,6 +220,8 @@ def plan_cool(text, item=None, me=""):
         plan["warn"].append("답장할 쪽지를 수신함에서 열어 둔 채로 말하거나, 받는 사람 이름을 적어 주세요.")
     if not plan["title"] and plan["body"]:
         plan["title"] = plan["body"].splitlines()[0][:40]
+    if group:
+        plan["warn"].append(f"'{to}' 전체에게 한 번에 보내기는 아직 없어요. [찾기]로 받는 분을 한 분씩 골라 주세요.")
     if not plan["to"] and mine:
         plan["warn"].append("'나에게' 는 설정의 내 이름으로 보냅니다. ⚙ 설정에서 내 이름을 넣거나 이름 칸을 채워 주세요.")
     elif not plan["to"]:

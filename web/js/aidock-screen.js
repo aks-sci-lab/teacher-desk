@@ -21,7 +21,12 @@ function visibleText(root) {
 
 // 지금 보고 있는 화면: 열린 팝업 > 앞에 있는 떠 있는 문서 창(0.6.136) > 작업 영역의 탭 > 목록 패널
 // docText: 화면에 한글 문서가 열려 있으면 그 글(문단 그대로)을 쪽 그림 대신 한 번만 넣음
+// 12-10 점검 부장 고-7: 팝업을 닫고 채팅을 열 때(공문 [보고서 초안]) 닫기 전 화면을 한 번 붙들어 둠 — 다음 질문 한 번에만 씀
+let held = null;
+export function holdScreen(shot) { held = shot && shot.text ? { shot, at: Date.now() } : null; }
+
 export function screenText(docText = null) {
+    if (held) { const h = held; held = null; if (Date.now() - h.at < 10 * 60e3) return h.shot; }   // 10분 지나면 지금 화면
     const popup = [...document.querySelectorAll('.popup-pane')].pop();
     const win = !popup ? document.querySelector('#dw-layer .dw.focus:not([hidden])') : null;
     const tab = document.querySelector('#tab-list .tab.on');

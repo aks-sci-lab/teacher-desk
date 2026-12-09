@@ -438,7 +438,11 @@ def cited(answer, paths):
     if not answer or not paths:
         return []
     m = list(re.finditer(r"참고\s*[:：]", answer))
-    tail = folderdoc.norm(answer[m[-1].start():] if m else answer)
+    # 12-10 점검 부장 고-11: 끝에 '참고:' 줄이 둘(파일·받은 자료)이면 마지막 줄만 봐서 파일 칸이 안 나왔음 → 끝에 붙은 참고 줄 모두
+    k = len(m) - 1
+    while k > 0 and m[k].start() - m[k - 1].start() < 400:
+        k -= 1
+    tail = folderdoc.norm(answer[m[k].start():] if m else answer)
     out = []
     for p in paths:
         stem = folderdoc.norm(Path(p).stem)
