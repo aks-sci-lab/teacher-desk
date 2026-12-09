@@ -30,6 +30,7 @@ coolsend.py(예전 이름 그대로 부르는 입구). 텔레그램·AI 채팅�
   처음 보는 쿨메신저 버전이면 첫 보내기는 [보내기] 직전에 멈추고 선생님이 눈으로 확인 (NeedsConfirm)
 """
 
+import contextlib
 import re
 import threading
 import time
@@ -275,16 +276,20 @@ class WinUI:
         pt = winui.tree_item_point(tree, handle)
         if not pt or not winui.tree_hit_point(tree, pt, handle):
             raise SendError("조직도에서 받는 사람 자리를 확인하지 못해 멈췄습니다.")
-        winui.post_click(tree, *pt, double=True)
-        end = time.monotonic() + OPEN_WAIT
-        while time.monotonic() < end:
-            new = [h for h in self.compose_windows() if h not in before]
-            if new:
-                self.hide_new(new[0])   # 선생님 "여전히 맨 앞으로 나왔다가 발송" → 그리기를 기다리기 전에 먼저 화면 밖으로
-                time.sleep(0.3)   # 칩·편집기가 다 그려질 때까지 (0.5 → 0.3, 받는 사람은 fill 이 다시 확인)
-                return new[0]
-            time.sleep(NEW_WINDOW_POLL)   # 열린 창을 빨리 알아채 화면 밖으로
-        raise SendError("쪽지 쓰기 창이 열리지 않았습니다.")
+        with self.cover():   # 쓰던 창이 잠깐 맨 위 → 새 쓰기 창은 그 아래에 깔려 뜸 (번쩍임 없이)
+            winui.post_click(tree, *pt, double=True)
+            end = time.monotonic() + OPEN_WAIT
+            new = []
+            while not new and time.monotonic() < end:
+                new = [h for h in self.compose_windows() if h not in before]
+                if new:
+                    self.hide_new(new[0])   # 선생님 "여전히 맨 앞으로 나왔다가 발송" → 그리기를 기다리기 전에 먼저 화면 밖으로
+                else:
+                    time.sleep(NEW_WINDOW_POLL)   # 열린 창을 빨리 알아채 화면 밖으로
+        if not new:
+            raise SendError("쪽지 쓰기 창이 열리지 않았습니다.")
+        time.sleep(0.3)   # 칩·편집기가 다 그려질 때까지 (0.5 → 0.3, 받는 사람은 fill 이 다시 확인)
+        return new[0]
 
     def _chips(self, compose):
         """지우기 단추(8010)가 붙은 보이는 칸 [(글, 위쪽 y)] — 받는 사람·참조 칩과 첨부한 파일 줄이 같은 모양."""
@@ -359,6 +364,27 @@ class WinUI:
             return None
 
     focus_before = None   # fill 이 쓰기 창을 열기 전 입력 자리를 가진 창 (돌려줄 곳)
+
+    @contextlib.contextmanager
+    def cover(self, window=None):
+        """이 안에서 쿨메신저 창이 새로 뜨는 동안, 선생님이 쓰던 창을 잠깐 '늘 맨 위'로 올려 새 창을 가림 (12-09 "그 번쩍임도
+        싫어"). 새 창을 화면 밖으로 옮긴 뒤(나올 때) 되돌림. 쓰던 창이 쿨메신저 창이거나 못 올리면 아무것도 안 함."""
+        pinned = None
+        try:
+            hwnd = window or self.foreground() or self.focus_before
+            if HIDE_COMPOSE["on"] and hwnd and hwnd not in winui.top_windows(EXE, visible_only=False) \
+                    and winui.pin_top(hwnd):
+                pinned = hwnd
+        except Exception:
+            pinned = None
+        try:
+            yield pinned
+        finally:
+            if pinned:
+                try:
+                    winui.unpin_top(pinned)
+                except Exception:
+                    pass
 
     def hide_new(self, compose):
         """막 열린 쓰기 창을 곧바로 화면 밖으로 (잠깐이라도 앞에 보이지 않게)."""

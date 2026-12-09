@@ -25,6 +25,26 @@ class HiddenComposeTests(unittest.TestCase):
         p("move_behind", lambda h, x, y: self.moves.append(("뒤로", h, x, y)) or True)
         p("show_on_top", lambda h: self.moves.append(("위로", h)))
         p("give_focus_back", lambda h, away: self.moves.append(("입력 돌려줌", h, away)) or True)
+        p("top_windows", lambda exe, visible_only=True: [4])
+        p("foreground", lambda: 77)
+        p("IS_WINDOWS", True)
+        p("pin_top", lambda h: self.moves.append(("맨 위로", h)) or True)
+        p("unpin_top", lambda h: self.moves.append(("되돌림", h)) or True)
+
+    def test_cover_pins_teachers_window_only(self):
+        """선생님 "그 번쩍임도 싫어": 쓰던 창을 잠깐 맨 위로 올려 새 쿨메신저 창을 가리고, 끝나면(멈춰도) 되돌림."""
+        with self.assertRaises(coolwin.SendError):
+            with self.ui.cover() as pinned:
+                self.assertEqual(pinned, 77)
+                raise coolwin.SendError("멈춤")
+        self.assertEqual(self.moves, [("맨 위로", 77), ("되돌림", 77)])
+        self.moves.clear()
+        with self.ui.cover(4) as pinned:      # 쓰던 창이 쿨메신저 창이면 건드리지 않음
+            self.assertIsNone(pinned)
+        coolwin.HIDE_COMPOSE["on"] = False    # 숨기기를 끈 동안에도
+        with self.ui.cover() as pinned:
+            self.assertIsNone(pinned)
+        self.assertEqual(self.moves, [])
 
     def test_hide_then_restore_behind(self):
         self.assertTrue(self.ui.hide_compose(4, before_focus=77))
@@ -57,9 +77,8 @@ class HiddenComposeTests(unittest.TestCase):
             st.enter_context(mock.patch.object(coolwin, "time", SimpleNamespace(
                 monotonic=lambda: 0, sleep=lambda s: order.append(("쉼", s, len(self.moves))))))
             self.assertEqual(self.ui.open_compose(1, 9, "(김가온)"), 4)
-        self.assertEqual(self.moves[0], ("옮김", 4, -9000, -9000))
-        self.assertEqual(self.moves[1], ("입력 돌려줌", 77, 4))
-        self.assertEqual(order[-1][2], 2)   # 마지막 쉼(그리기 기다림)은 옮긴 뒤
+        self.assertEqual(self.moves, [("맨 위로", 77), ("옮김", 4, -9000, -9000), ("입력 돌려줌", 77, 4), ("되돌림", 77)])
+        self.assertEqual(order[-1][2], 4)   # 마지막 쉼(그리기 기다림)은 옮기고 되돌린 뒤
 
     def test_restore_for_teacher_shows_on_top(self):
         self.ui.hide_compose(4)
@@ -219,7 +238,7 @@ class BodyBoxAndDialogTests(unittest.TestCase):
         ui._press_extra = lambda w, name, left_open=False: True
         ui._file_box = lambda dlg: 61
         ui._wait_gone = lambda w, s: True
-        tops = iter([[4], [4, 60]])
+        tops = iter([[4], [4], [4, 60]])
         moves = []
         coolwin.HIDE_COMPOSE["on"] = True
         with contextlib.ExitStack() as st:
@@ -234,11 +253,13 @@ class BodyBoxAndDialogTests(unittest.TestCase):
             p("set_text", lambda h, v: moves.append(("경로",)) or True)
             p("item", lambda w, cid: cid)
             p("post_button", lambda w, b: moves.append(("누름", b)) or True)
+            p("pin_top", lambda h: moves.append(("맨 위로", h)) or True)
+            p("unpin_top", lambda h: moves.append(("되돌림", h)) or True)
             st.enter_context(mock.patch.object(coolcompose, "time", SimpleNamespace(
                 monotonic=iter(x * 0.01 for x in range(10000)).__next__, sleep=lambda s: None)))
             self.assertTrue(ui.attach_file(4, "C:/보낼 파일/계획서.hwp"))
-        self.assertEqual(moves[:5], [("옮김", 60, -9000, -9000), ("입력 돌려줌", 77, 60), ("경로",),
-                                     ("뒤로", 60, 300, 200), ("누름", coolcompose.IDOK)])
+        self.assertEqual(moves[:7], [("맨 위로", 77), ("옮김", 60, -9000, -9000), ("입력 돌려줌", 77, 60), ("되돌림", 77),
+                                     ("경로",), ("뒤로", 60, 300, 200), ("누름", coolcompose.IDOK)])
 
 
 if __name__ == "__main__":

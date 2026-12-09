@@ -215,13 +215,14 @@ class ComposeUI(WinAttachUI):
         focus = self.foreground()
         if not focus or focus == compose:
             focus = self.focus_before
-        if not self._press_extra(compose, "attach", left_open=True):
-            raise SendError("쪽지 창의 [파일첨부]를 누르지 못했습니다.", left_open=True)
-        dlg = self._new_window(before, lambda h: winui.class_name(h) == DIALOG_CLASS and self._file_box(h), OPEN_WAIT,
-                               poll=coolwin.NEW_WINDOW_POLL)
-        if not dlg:
-            raise SendError("파일 고르는 창이 열리지 않았습니다.", left_open=True)
-        home = self._tuck(dlg, focus)   # 뜨자마자 화면 밖으로 (경로 넣기·[열기]는 창 신호라 자리와 상관없음)
+        with self.cover(focus):   # 쓰던 창이 잠깐 맨 위 → 파일 고르는 창은 그 아래에 깔려 뜸
+            if not self._press_extra(compose, "attach", left_open=True):
+                raise SendError("쪽지 창의 [파일첨부]를 누르지 못했습니다.", left_open=True)
+            dlg = self._new_window(before, lambda h: winui.class_name(h) == DIALOG_CLASS and self._file_box(h), OPEN_WAIT,
+                                   poll=coolwin.NEW_WINDOW_POLL)
+            if not dlg:
+                raise SendError("파일 고르는 창이 열리지 않았습니다.", left_open=True)
+            home = self._tuck(dlg, focus)   # 뜨자마자 화면 밖으로 (경로 넣기·[열기]는 창 신호라 자리와 상관없음)
         box = self._file_box(dlg)
         if not winui.set_text(box, str(Path(path))):
             self._untuck(dlg, home)
@@ -270,12 +271,14 @@ class ComposeUI(WinAttachUI):
         manager, _ = self.find_row(main, reply_to.get("title", ""), reply_to.get("received_at", ""),
                                    reply_to.get("sender", ""))
         before = set(self.compose_windows())
-        if not self._press_extra(manager, "reply"):
-            raise SendError("메시지관리함의 [회신]을 누르지 못했습니다.")
-        compose = self._new_window(before, lambda h: bool(winui.item(h, self.ids["send"])), OPEN_WAIT)
-        if not compose:
-            raise SendError("[회신] 쪽지 창이 열리지 않았습니다.")
-        self.hide_new(compose)   # 그리기를 기다리기 전에 먼저 화면 밖으로
+        with self.cover():   # 쓰던 창이 잠깐 맨 위 → [회신] 창은 그 아래에 깔려 뜸
+            if not self._press_extra(manager, "reply"):
+                raise SendError("메시지관리함의 [회신]을 누르지 못했습니다.")
+            compose = self._new_window(before, lambda h: bool(winui.item(h, self.ids["send"])), OPEN_WAIT,
+                                       poll=coolwin.NEW_WINDOW_POLL)
+            if not compose:
+                raise SendError("[회신] 쪽지 창이 열리지 않았습니다.")
+            self.hide_new(compose)   # 그리기를 기다리기 전에 먼저 화면 밖으로
         time.sleep(0.3)   # 칩·편집기가 다 그려질 때까지 (0.5 → 0.3)
         return compose, manager
 
