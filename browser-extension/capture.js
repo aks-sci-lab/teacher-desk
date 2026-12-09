@@ -15,9 +15,25 @@ export const MODE_NAMES = {
     auto: '보고 있는 목록 자동', pick: '한 번 고른 칸', selection: '마우스로 고른 글만', all: '화면 전체',
 };
 
+// 확장 자동 연결(2026-12-09): 데스크가 켜질 때 이 폴더에 써 두는 desk-link.json(주소·키)을 읽음.
+// 옵션에 키를 직접 넣었으면 그것이 먼저. 파일이 없으면(다른 폴더에서 로드 등) 옛 방식 그대로.
+export async function readDeskLink() {
+    try {
+        const r = await fetch(chrome.runtime.getURL('desk-link.json'), { cache: 'no-store' });
+        if (!r.ok) return null;
+        const j = await r.json();
+        return j && typeof j.key === 'string' && j.key ? { base: String(j.base || ''), key: j.key } : null;
+    } catch { return null; }
+}
+
 export async function loadSettings() {
     const got = await chrome.storage.local.get(DEFAULTS);
-    return { ...DEFAULTS, ...got };
+    const s = { ...DEFAULTS, ...got };
+    if (!s.key) {
+        const link = await readDeskLink();
+        if (link) { s.key = link.key; if (link.base) s.base = link.base; s.autoLinked = true; }
+    }
+    return s;
 }
 
 // 업무 데스크 주소는 이 PC 만 허용

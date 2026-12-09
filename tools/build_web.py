@@ -40,7 +40,7 @@ if str(ROOT) not in sys.path:
 from desk import webhost  # noqa: E402  (웹 주소 한 곳)
 OUT = ROOT / "dist" / "web"
 KEEP = 40                                   # 지난 판을 몇 개까지 둘지 (하루 몇 판씩 나가므로 넉넉히)
-SKIP_WEB = {"exam", "curriculum"}           # 이 PC 주소에서만 여는 앱
+SKIP_WEB = {"exam", "curriculum", "neis-mock"}  # 이 PC 주소에서만 여는 앱(모의 나이스는 시험용)
 SKIP_PASS = {"timetable"}                   # 학생 공유 페이지(GitHub Pages)에만 쓰는 것
 SKIP_FILES = (".md", ".py", ".pyc")
 MARK = 'HOSTED_PREFIX = "/v/"'              # 이 줄이 있는 판부터 웹에 올림

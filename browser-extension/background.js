@@ -79,3 +79,25 @@ chrome.alarms.onAlarm.addListener(async alarm => {
     polling = true;
     try { await fillNow({ auto: true, toast }); } catch (e) { /* 업무 데스크가 꺼져 있거나 연결 전: 다음 차례에 다시 */ } finally { polling = false; }
 });
+
+// 스스로 다시 로드(2026-12-09): 앱 업데이트로 이 폴더 파일이 바뀌면 확장을 다시 로드(선생님이 ↻ 누르지 않게)
+const WATCH = ['manifest.json', 'background.js', 'capture.js', 'neis.js', 'popup.js', 'options.js', 'popup.html', 'options.html'];
+async function codeHash() {
+    let h = 2166136261;
+    for (const f of WATCH) {
+        let t = '';
+        try { t = await (await fetch(chrome.runtime.getURL(f), { cache: 'no-store' })).text(); } catch { t = `(없음 ${f})`; }
+        for (let i = 0; i < t.length; i++) { h ^= t.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0; }
+    }
+    return h.toString(16);
+}
+const ensureCodeAlarm = () => chrome.alarms.get('code-check').then(a => a || chrome.alarms.create('code-check', { periodInMinutes: 2 }));
+chrome.runtime.onInstalled.addListener(async () => { await chrome.storage.local.set({ codeHash: await codeHash() }); ensureCodeAlarm(); });
+ensureCodeAlarm();
+chrome.alarms.onAlarm.addListener(async alarm => {
+    if (alarm.name !== 'code-check') return;
+    const { codeHash: old } = await chrome.storage.local.get('codeHash');
+    const now = await codeHash();
+    if (old && old !== now) chrome.runtime.reload();
+    else if (!old) await chrome.storage.local.set({ codeHash: now });
+});

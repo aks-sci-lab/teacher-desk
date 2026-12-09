@@ -25,7 +25,7 @@ import socket
 import urllib.error
 import urllib.request
 
-from . import VERSION, applog, itemdone, webhost, aiclass, evalcloud, examgate, attcheck, cliconnect, fileorg, folderdoc, register, cloudcrypt, cloudsync, gdrive, schoolshare, gcal, calllog, classhome, classrecords, classroom, classvote, visits, neisfill, capture as capture_mod, updater, window as window_mod, absence, ai, bell, coolmsg, extract, holidays, localai, neis, picker, printing, preview, providers, queries, schoolcal, timetable, weekplan
+from . import VERSION, applog, itemdone, webhost, aiclass, evalcloud, examgate, attcheck, cliconnect, fileorg, folderdoc, register, cloudcrypt, cloudsync, gdrive, schoolshare, gcal, calllog, classhome, classrecords, classroom, classvote, visits, neisfill, capture as capture_mod, extlink, updater, window as window_mod, absence, ai, bell, coolmsg, extract, holidays, localai, neis, picker, printing, preview, providers, queries, schoolcal, timetable, weekplan
 from .collect import SOURCES, add_text_item, cool_me, diagnose, item_file
 from .config import APP_DIR, folder_on, folder_off_text, tidy_on
 from .db import now_str
@@ -329,6 +329,11 @@ def make_handler(app):
                                     "지금 쓰는 PC 에서 보내거나, 이 PC 의 ⚙ 설정 → 드라이브에서 [이 PC 에서 쓰기]를 누르세요")
             if path == "/capture" and method == "POST":
                 return self.send_json(200, capture_mod.receive(app, self.read_json()))
+            if path == "/capture/structure" and method == "POST":   # 확장 '자동 기록': 화면 구조(값 없음) → data/structures
+                try:
+                    return self.send_json(200, extlink.save_structure(app, self.read_json()))
+                except ValueError as e:
+                    raise ApiError(400, str(e))
             try:
                 # 나이스 입력 칸 채우기: 구조 받기 · 채우기 요청 가져가기(기다려 받기) · 결과 받기
                 if path == "/capture/form" and method == "POST":
@@ -399,7 +404,7 @@ def make_handler(app):
         def _dispatch(self, method):
             try:
                 url = urlparse(self.path)
-                is_capture = url.path in ("/capture", "/capture/ping", "/capture/form", "/capture/fill", "/capture/fill/result")
+                is_capture = url.path in ("/capture", "/capture/ping", "/capture/form", "/capture/fill", "/capture/fill/result", "/capture/structure")
                 self.guard(capture=is_capture, web=url.path.startswith("/api/"))
                 if is_capture:
                     return self.capture(method, url.path)
@@ -488,6 +493,8 @@ def make_handler(app):
                 raise ApiError(404, "없는 파일입니다")
             if path in ("/curriculum", "/curriculum/"):
                 path = "/curriculum/index.html"
+            if path in ("/neis-mock", "/neis-mock/"):   # 모의 나이스(확장 시험용, 가짜 학생)
+                path = "/neis-mock/index.html"
             root, rel = (PASS_DIR, path[len("/pass/"):]) if path.startswith("/pass/") else (WEB_DIR, path.lstrip("/"))
             if path == "/pass/" or rel == "":
                 rel = "index.html"
@@ -641,12 +648,14 @@ def set_capture(app, q, body):
     """브라우저 단축키 연결: enable(켜기·이미 켜져 있으면 그대로), renew(키 새로 만들기), disable(끄기)."""
     action = body.get("action")
     need(action in ("enable", "renew", "disable"), "동작이 잘못되었습니다")
+    app.config.set_value("capture_auto", action != "disable")
     if action == "disable":
         app.config.set_value("capture_key", "")
         app.db.log("브라우저 단축키 연결을 껐습니다")
     elif action == "renew" or not app.config["capture_key"]:
         app.config.set_value("capture_key", capture_mod.new_key())
         app.db.log("브라우저 단축키 연결 키를 만들었습니다")
+    extlink.sync(app)   # 확장 폴더의 연결 파일도 맞춤
     return capture_state(app)
 
 
@@ -1521,6 +1530,7 @@ def shutdown_app(app, q, body):
 def serve(app, open_browser=True):
     port = app.config["port"]
     httpd = ThreadingHTTPServer(("127.0.0.1", port), make_handler(app))
+    extlink.sync(app)   # 확장 자동 연결(키·desk-link.json)
     url = f"http://127.0.0.1:{port}/"
     print(f"업무 데스크가 켜졌습니다: {url}")
     print("브라우저를 닫아도 계속 실행됩니다. 완전히 끄려면 설정의 '프로그램 종료'를 누르세요.")
