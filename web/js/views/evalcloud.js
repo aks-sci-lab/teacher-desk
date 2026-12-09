@@ -72,6 +72,13 @@ function evalRow(e, paint) {
             } }, '클라우드에서 지우기')));
 }
 
+// 게시된 규칙이 이 데스크의 합친 규칙(같은 판)인가 — 한 줄로
+function rulesLine(st) {
+    if (st.rules_ok === true) return el('p.small.ecl-rules', { dataset: { st: 'ok' } }, `✅ 규칙 최신(판 ${st.rules_mark}) · 모든 기능이 이 규칙 하나로 돌아가요`);
+    if (st.rules_ok === false) return el('p.small.ecl-rules', { dataset: { st: 'old' } }, '⚠️ 게시된 규칙이 예전 것이에요. [📋 규칙 복사] → [규칙 화면 열기]에서 전부 바꿔 붙여 넣고 [게시]를 한 번만 눌러 주세요.');
+    return el('p.small.muted.ecl-rules', '규칙 판을 확인하지 못했어요(인터넷 연결 확인).');
+}
+
 export function evalCloudBox() {
     const box = el('div.ecl');
     const paint = guarded(async () => {
@@ -82,11 +89,14 @@ export function evalCloudBox() {
         }
         clear(box,
             el('p', el('b', '✅ 연결됨'), ` · ${st.email}`),
+            rulesLine(st),
             el('div.row',
-                el('button.btn.small.primary', { type: 'button', onclick: guarded(async () => {
+                el('button.btn.small' + (st.rules_ok === true ? '' : '.primary'), { type: 'button', onclick: guarded(async () => {
                     const r = await api.post('/api/evalcloud', { action: 'rules' });
                     await copy(r.text);
-                    toast('규칙을 복사했어요. Firestore → 규칙에 붙여 넣고 [게시]를 누르세요.', 'info', 8000);
+                    toast(st.rules_ok === true
+                        ? '복사했어요. 지금 게시된 규칙이 이미 최신이라 다시 게시하지 않아도 돼요.'
+                        : '합친 규칙을 복사했어요. Firestore → 규칙 칸을 전부 지우고 붙여 넣은 뒤 [게시]를 누르세요.', 'info', 8000);
                 }) }, '📋 규칙 복사'),
                 link('규칙 화면 열기', `${CONSOLE}/firestore/databases/-default-/rules`),
                 el('button.btn.small', { type: 'button', onclick: guarded(async () => {
@@ -95,7 +105,7 @@ export function evalCloudBox() {
                     await loadState();
                     paint();
                 }) }, '연결 끊기')),
-            el('p.hint', '규칙은 처음 한 번, 또는 계정을 바꿨을 때만 붙여 넣으면 돼요.'),
+            el('p.hint', '규칙은 하나로 합쳐져 있어요. 수행평가·수강신청·자기 평가서·전자칠판이 모두 들어 있어, 어느 화면에서 복사해도 같은 규칙이고 한 번만 게시하면 돼요.'),
             el('h4.ecl-h', '올린 평가'),
             st.evals.length
                 ? el('ul.ecl-list', st.evals.map(e => evalRow(e, paint)))

@@ -6,6 +6,7 @@
 마지막 갱신: 2026-12-05 (한국 시각), main 0.6.155.
 
 ## 지금 상태
+- (따로 머지, #446 R3 뒤, 규칙 판 바뀜) Firebase 규칙 하나: `desk/evalcloud.rules` 맨 위 `// 규칙 판: v1` 하나를 모든 화면이 `_rules/v1` 로 봄(`EvalCloud.rules_ok`, 자기 평가서 `rulesMark`), 설정 '평가 클라우드'에 ✅/⚠️ 한 줄. 규칙을 고치면 판 올리기·`_rules` 목록·`tests/test_rules_one.py` 지문. 머지 뒤 선생님이 한 번 게시.
 - (급함·따로 머지) 쿨메신저 보낼 때 창 안 뜨게: 본문 칸 4초까지 다시 찾기, 새 창 0.02초 간격으로 찾아 화면 밖, 파일 고르는 창도 화면 밖, [보내기] 전에 멈추면 창 닫고 한 번 자동으로 다시(`coolcompose.fill`/`_fill_once`, `DESIGN.md` '쓰기 창도 화면 밖에서'). 학교 PC 확인 남음(`PC-CHECKS.md`).
 - (묶음 대기) 확인해 주실 것(개발자 모드): 아래 상태 줄 → 팝업에서 선생님이 `PC-CHECKS.md` 항목에 됨/안 됨·메모, `docs/ASKS.md` 물음에 선택지로 답함. 답은 학교 PC `teacher-desk\data\asks-answers.json` 에만 → **여쭐 것은 `docs/ASKS.md` 에 넣고, 답은 그 파일을 앱 폴더 읽기로 가져온다**(방법은 ASKS.md 맨 위).
 - (묶음 대기, #404 뒤) 수업 진도표 R4 텔레그램 '3반 진도'(`assist.progress_intent`·`tg/timetable.progress_text`). 다음 R3 전자칠판 → R2 드라이브 → R5 업무 폴더 파일, 브리핑 '오늘 수업' 줄은 위젯 PR 뒤.

@@ -175,12 +175,15 @@ if (!FS || !AUTH) {
         assert.equal(await teacher.get(`${cRel}/seats/CCCCCCCC`), null);
     });
 
-    test('규칙 판 확인: _rules/c2 는 교사만 읽기가 허락된다(없음 = 새 규칙)', async () => {
-        assert.equal(await teacher.get('_rules/c2'), null);
+    test('규칙 판 확인: 합친 규칙의 판(맨 위 한 줄)과 옛 기능별 이름은 교사만 읽기가 허락된다(없음 = 새 규칙)', async () => {
+        const rules = readFileSync(new URL('../desk/evalcloud.rules', import.meta.url), 'utf8');
+        const mark = /^\/\/ 규칙 판: ([a-z0-9]+)\s*$/m.exec(rules)[1];
+        for (const v of [mark, 'c2', 's1', 'r3']) assert.equal(await teacher.get(`_rules/${v}`), null, v);
         await denied(teacher.get('_rules/c1'), '다른 판');
+        await denied(teacher.get('_rules/v999'), '아직 없는 판');
         const s = student();
         await s.ensureAuth();
-        await denied(s.get('_rules/c2'), '학생');
+        await denied(s.get(`_rules/${mark}`), '학생');
     });
 
     // 학생 페이지 코드(pass/course/js/course.js, C2-2)를 그대로 돌림

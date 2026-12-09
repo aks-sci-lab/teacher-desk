@@ -296,14 +296,11 @@ class CourseCloud:
 
     # ---- 규칙 판 ----
     def rules_ok(self):
-        """새 규칙(C2)이 게시됐나. _rules/c2 가 '없음'이면 새 규칙, '막힘'이면 옛 규칙."""
-        try:
-            self.cloud.get("_rules/c2")
-        except EvalCloudError as e:
-            if e.kind == "denied":
-                return False
-            raise
-        return True
+        """게시된 규칙이 최신인가(합친 규칙 판 하나로 봄, desk/evalcloud.py rules_ok). 모르면 오류를 그대로 올림."""
+        ok = self.cloud.rules_ok()
+        if ok is None:
+            raise EvalCloudError("규칙 판을 확인하지 못했어요(인터넷 연결 확인).", "offline")
+        return ok
 
     # ---- 만들기·열기·닫기 ----
     def create(self, setup, status="draft"):
