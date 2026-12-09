@@ -55,7 +55,7 @@ export function renderTidy(box, opts = {}) {
     const openBtn = (path, select = false) => (opts.canOpen ?? info?.can_open) && el('button.btn.small', { onclick: guarded(async e => {
         e.stopPropagation();
         await api.post('/api/tidy/open', { path, select });
-    }) }, select ? '폴더' : '열기');
+    }) }, select ? '폴더에서 보기' : '열기');
 
     const card = (key, label, big, small) => el(`button.card.td-stat${section === key ? '.on' : ''}`, { type: 'button', disabled: busy, onclick: () => {
         if (busy) return;   // 미리보기를 만드는 중에는 다른 칸으로 가지 않음 (늦게 온 답이 다른 칸에 섞이지 않게)
@@ -239,12 +239,9 @@ export function renderTidy(box, opts = {}) {
 
     const drawAuto = () => {
         const a = info.auto;
-        const toggle = el('input', { type: 'checkbox', checked: a.on, onchange: guarded(async e => {
-            await api.post('/api/tidy/auto', { on: e.target.checked });
-            info = await api.get('/api/tidy');
-            toast(e.target.checked ? '켰습니다. 지금부터 새로 들어오는 파일만 정리합니다 (⚙ 설정 › 📂 업무 폴더의 자료 정리와 같은 스위치).' : '자료 정리를 껐습니다.');
-            draw();
-        }) });
+        // 12-09 업무 흐름 검토 규칙 11 '켜고 끄기는 ⚙ 한 곳': 여기 있던 켜기 스위치를 빼고 지금 상태 + ⚙ 설정으로 가는 단추만
+        const toSettings = el('button.btn.small', { type: 'button', title: '⚙ 설정 › 📂 업무 폴더 › ② 자료 정리에서 켜고 끕니다',
+            onclick: async () => (await import('./settings.js')).openSettings('folder') }, a.on ? '켜짐 · ⚙ 설정에서 끄기' : '꺼짐 · ⚙ 설정에서 켜기');
         const chosen = new Set(a.dirs);
         const saveDirs = guarded(async () => {
             const r = await api.post('/api/tidy/auto', { dirs: [...chosen] });
@@ -254,8 +251,8 @@ export function renderTidy(box, opts = {}) {
         const moved = a.recent;
         return [
             opts.group ? null : drawPending(a),   // 팝업은 '정리 기다리는 파일' 칸에서 물음
-            el('div.td-head', el('h3', '자료 정리'), el('label.td-switch', toggle, el('span', a.on ? '켜짐' : '꺼짐'))),
-            el('p.muted.td-p', '업무 폴더 맨 위에 새로 저장한 파일, 쿨메신저로 받은 첨부, 에듀파인에서 PC 저장한 공문 파일을 1분 안에 학년도 › 분류 폴더로 옮깁니다 (⚙ 설정 › 📂 업무 폴더와 같은 스위치). ',
+            el('div.td-head', el('h3', '자료 정리'), el('span.td-switch', toSettings)),
+            el('p.muted.td-p', '업무 폴더 맨 위에 새로 저장한 파일, 쿨메신저로 받은 첨부, 에듀파인에서 PC 저장한 공문 파일을 1분 안에 학년도 › 분류 폴더로 옮깁니다 (켜고 끄기는 ⚙ 설정 › 📂 업무 폴더 한 곳). ',
                 '같은 문서의 다른 판이 있는 폴더 → 같은 쪽지·공문 번호 → 폴더 목록 낱말 → AI(파일 이름만) 순서로 정하고, 모르면 \'받은 파일\' 에 둡니다. ',
                 '하위 폴더에 직접 넣은 파일은 건드리지 않습니다. 만든 지 2분 안 된 파일·열려 있는 파일은 기다립니다.'),
             el('label.td-dir', el('input', { type: 'checkbox', checked: !!a.ask, onchange: guarded(async e => {
