@@ -66,11 +66,15 @@ test('권한은 나이스만, 외부 서버로 보내지 않음', () => {
     const m = JSON.parse(read('manifest.json'));
     assert.equal(m.manifest_version, 3);
     assert.equal(m.host_permissions, undefined);
-    // 진짜 나이스 + 이 PC 의 모의 나이스(/neis-mock/)만
-    const allowed = ['https://*.neis.go.kr/*', 'http://127.0.0.1/neis-mock/*', 'http://localhost/neis-mock/*'];
-    for (const cs of m.content_scripts) assert.deepEqual(cs.matches, allowed);
-    for (const w of m.web_accessible_resources) assert.deepEqual(w.matches, allowed);
-    for (const f of ['page-bridge.js', 'content.js', 'popup.js']) {
+    // 배포 주소 목록은 진짜 나이스만. 모의 나이스는 선생님이 켤 때만 받는 이 PC 주소 허락(optional)으로
+    for (const cs of m.content_scripts) {
+        assert.deepEqual(cs.matches, ['https://*.neis.go.kr/*']);
+        assert.deepEqual(cs.js, ['verified.js', 'content.js']);
+    }
+    for (const w of m.web_accessible_resources) assert.deepEqual(w.matches, ['https://*.neis.go.kr/*']);
+    assert.deepEqual(m.optional_host_permissions, ['http://127.0.0.1/*', 'http://localhost/*']);
+    assert.match(read('popup-mock.js'), /\/neis-mock\/\*/);
+    for (const f of ['page-bridge.js', 'content.js', 'popup.js', 'verified.js', 'popup-mock.js']) {
         const s = read(f);
         assert.doesNotMatch(s, /\bfetch\(|XMLHttpRequest|sendBeacon|WebSocket/, `${f} 외부 통신 없음`);
     }
@@ -93,4 +97,61 @@ test('모의 나이스는 바깥으로 보내지 않고 가짜 학생만', () =>
         assert.doesNotMatch(s, /\bfetch\(|XMLHttpRequest|sendBeacon|WebSocket|https?:\/\/(?!127\.0\.0\.1)/, `${f} 외부 통신 없음`);
     }
     assert.match(fs.readFileSync(path.join(dir, 'mock-screens.js'), 'utf8'), /김가온/);
+});
+
+test('실제 나이스는 확인 전 쓰기를 줄이거나 끔(주소로만 가림)', () => {
+    const V = require(path.join(__dirname, '..', 'neis-work-auto', 'verified.js'));
+    assert.equal(V.modeOf('seteukFill', 'http://127.0.0.1:8770/neis-mock/'), 'full');
+    assert.equal(V.modeOf('seteukFill', 'https://sen.neis.go.kr/x'), V.VERIFIED.seteukFill.ok ? 'full' : 'one');
+    assert.equal(V.modeOf('scoreUpload', 'https://sen.neis.go.kr/x'), V.VERIFIED.scoreUpload.ok ? 'full' : 'off');
+    assert.equal(V.modeOf('seteukFill', 'https://evil.example/neis-mock/'), 'off');
+    assert.equal(V.modeOf('seteukFill', 'http://127.0.0.1:8770/other/'), 'off');
+    assert.equal(V.modeOf('seteukFill', 'https://neis.go.kr.evil.example/'), 'off');
+});
+
+test('content.js 가 실제 나이스에서 세특 넣기를 한 명으로 줄임', async () => {
+    const vm = require('node:vm');
+    const sent = [];
+    let onMsg = null;
+    const win = {
+        location: { protocol: 'https:', hostname: 'sen.neis.go.kr', href: 'https://sen.neis.go.kr/x', origin: 'https://sen.neis.go.kr' },
+        addEventListener: () => {},
+        postMessage: (m) => { sent.push(m); },
+        setTimeout: () => 0,
+        URL,
+        document: { getElementById: () => true, createElement: () => ({}), head: { appendChild() {} } },
+        chrome: { runtime: { getURL: (f) => f, onMessage: { addListener: (f) => { onMsg = f; } } } },
+    };
+    win.window = win; win.self = win;
+    const ctx = vm.createContext(win);
+    vm.runInContext(read('verified.js'), ctx);
+    vm.runInContext(read('content.js'), ctx);
+    onMsg({ action: 'SETEUK_FILL', payload: { onlyOne: false, inputs: [] } }, {}, () => {});
+    assert.equal(sent.length, 1);
+    assert.equal(sent[0].payload.onlyOne, !require(path.join(__dirname, '..', 'neis-work-auto', 'verified.js')).VERIFIED.seteukFill.ok);
+});
+
+test('이름 지킴이: 확장이 쓰는 세특 화면 이름은 모두 실제에서 본 모양 파일(known)에 있음', () => {
+    const shapes = require(path.join(__dirname, '..', 'web', 'neis-mock', 'neis-shapes.js'));
+    const known = new Set();
+    for (const [id, a] of Object.entries(shapes.apps)) {
+        if (!a.guess?.appId) known.add(id);
+        for (const part of ['datasets', 'datamaps']) for (const [k, cols] of Object.entries(a.known[part] || {})) { known.add(k); cols.forEach((c) => known.add(c)); }
+        for (const k of Object.keys(a.known.grids || {})) known.add(k);
+        for (const k of Object.keys(a.known.buttons || {})) known.add(k);
+        for (const k of Object.keys(a.known.combos || {})) known.add(k);
+        (a.known.controls || []).forEach((k) => known.add(k));
+    }
+    const src = read('page-seteuk.js');
+    const names = new Set();
+    for (const re of [/const (?:APP_ID|GRID_ID|COL_\w+) = '([^']+)'/g, /lookup\?\.\('([^']+)'\)/g, /get\('([^']+)'\)/g, /v\('([^']+)'\)/g, /getValue\?\.\('([^']+)'\)/g]) {
+        for (const m of src.matchAll(re)) names.add(m[1]);
+    }
+    for (const arr of [/LEN_COLS = \[([^\]]+)\]/, /NEED_COLS = \[([^\]]+)\]/, /\[('txa[^\]]+)\]/]) {
+        const m = src.match(arr);
+        if (m) for (const q of m[1].matchAll(/'([^']+)'/g)) names.add(q[1]);
+    }
+    assert.ok(names.size > 15, `이름을 충분히 찾음(${names.size})`);
+    const unknown = [...names].filter((n) => !known.has(n));
+    assert.deepEqual(unknown, [], `모양 파일에 없는 이름: ${unknown.join(', ')}`);
 });

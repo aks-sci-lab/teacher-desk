@@ -329,6 +329,16 @@
       </div>
       <textarea id="stkDiagOut" class="inspect-output" rows="6" readonly hidden></textarea>
     </details>
+
+    <details class="stk-diag">
+      <summary>시험용: 모의 나이스</summary>
+      <p class="hint">데스크 도우미가 켜진 PC 에서 <b>http://127.0.0.1:포트/neis-mock/</b> 을 열고 이 확장을 시험해요(가짜 학생). 켜면 크롬이 이 PC 주소 허락을 한 번 물어요. 진짜 나이스에는 영향이 없어요.</p>
+      <div class="actions">
+        <button id="mockOn" class="btn-secondary" type="button">모의 나이스에서 켜기</button>
+        <button id="mockOff" class="btn-secondary" type="button" hidden>끄기</button>
+      </div>
+      <p id="mockState" class="hint"></p>
+    </details>
   </section>
 
   <!-- 탭 4: 화면 구조 자동 분석기 -->
@@ -384,8 +394,10 @@
     <div id="logBox" class="log-box">안전을 위해 [승인요청]은 자동으로 누르지 않습니다.</div>
   </footer>
 
+  <script src="verified.js"></script>
   <script src="popup.js"></script>
   <script src="seteuk-core.js"></script>
   <script src="popup-seteuk.js"></script>
+  <script src="popup-mock.js"></script>
 </body>
 </html>

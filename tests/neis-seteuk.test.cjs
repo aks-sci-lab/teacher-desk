@@ -12,7 +12,7 @@ const C = require(path.join(DIR, 'seteuk-core.js'));
 
 const RowState = { UNCHANGED: 0, INSERTED: 1, UPDATED: 2, DELETED: 4 };
 
-function fakeNeis(rows, { subject = '물리학Ⅰ', setValueThrows = false, finYn = 'N' } = {}) {
+function fakeNeis(rows, { subject = '물리학Ⅰ', setValueThrows = false, finYn = 'N', noDirty = false, cols = null } = {}) {
   const search = { sbjtNm: subject, sbjtCd: 'S1', grd: '2', sem: '1', ayr: '2026', etbClrmCd: 'C3' };
   const data = rows.map((r) => ({ enableYn: 'Y', genDetaAbtSpablMteCnLength: '1500', ...r }));
   const state = data.map(() => RowState.UNCHANGED);
@@ -21,9 +21,9 @@ function fakeNeis(rows, { subject = '물리학Ⅰ', setValueThrows = false, finY
     id: 'dsGridMain',
     getRowCount: () => data.length,
     getValue: (r, c) => data[r][c],
-    setValue: (r, c, v) => { if (setValueThrows) throw new Error('막힘'); data[r][c] = v; state[r] = RowState.UPDATED; },
+    setValue: (r, c, v) => { if (setValueThrows) throw new Error('막힘'); data[r][c] = v; if (!noDirty) state[r] = RowState.UPDATED; },
     getRowState: (r) => state[r],
-    getColumnNames: () => ['classNo', 'stuFlnm', 'genDetaAbtSpablMteCn', 'enableYn', 'genDetaAbtSpablMteCnLength', 'totalLength'],
+    getColumnNames: () => cols || ['classNo', 'stuFlnm', 'genDetaAbtSpablMteCn', 'enableYn', 'genDetaAbtSpablMteCnLength', 'totalLength', 'stuInvlNo'],
   };
   const grd = { id: 'grdMain', dataSet: ds, redraw() {}, click() { clicks.push('grd'); } };
   const dm = { getValue: (k) => search[k] };
@@ -224,4 +224,38 @@ test('줄바꿈은 화면 글과 같은 모양(\\r\\n), 탭·이모지는 넣지
   assert.equal(f.data[0].genDetaAbtSpablMteCn, '가\r\n나');
   const p2 = f.call('SETEUK_PLAN', { inputs });
   assert.equal(p2.plan[0].status, 'same', '줄바꿈 모양만 다르면 같은 글');
+});
+
+test('쓰기 직전 모양 확인: 열이 없거나 학생개인번호가 겹치면 읽기만', () => {
+  const rows = [{ classNo: '3학년 1반 1번', stuFlnm: '김가온', genDetaAbtSpablMteCn: '', stuInvlNo: 'S1' },
+    { classNo: '3학년 1반 2번', stuFlnm: '이하늘', genDetaAbtSpablMteCn: '', stuInvlNo: 'S1' }];
+  const inputs = [{ classNo: '1/1', name: '김가온', text: '글' }];
+  const f = fakeNeis(rows);
+  const p = f.call('SETEUK_PLAN', { inputs });
+  assert.ok(p.shapeDiffs.length, '맞춰 보기는 되지만 모양 다름을 알림');
+  const r = f.call('SETEUK_FILL', { inputs, fingerprint: p.fingerprint });
+  assert.equal(r.ok, false);
+  assert.equal(f.data[0].genDetaAbtSpablMteCn, '');
+
+  const g = fakeNeis([rows[0]], { cols: ['classNo', 'stuFlnm', 'genDetaAbtSpablMteCn'] });
+  const p2 = g.call('SETEUK_PLAN', { inputs });
+  const r2 = g.call('SETEUK_FILL', { inputs, fingerprint: p2.fingerprint });
+  assert.equal(r2.ok, false);
+  assert.match(r2.error, /없는 열/);
+});
+
+test("나쁜 경우: setValue 해도 '바뀐 줄'이 안 되면 확인 필요", () => {
+  const f = fakeNeis([{ classNo: '3학년 1반 1번', stuFlnm: '김가온', genDetaAbtSpablMteCn: '' }], { noDirty: true });
+  const inputs = [{ classNo: '1/1', name: '김가온', text: '글' }];
+  const p = f.call('SETEUK_PLAN', { inputs });
+  const r = f.call('SETEUK_FILL', { inputs, fingerprint: p.fingerprint });
+  assert.equal(r.results[0].verified, true);
+  assert.equal(r.results[0].stateWarn, true);
+});
+
+test('진단은 [저장]이 보내는 것(서버 요청)을 이름·숫자로만 읽음', () => {
+  const f = fakeNeis([{ classNo: '3학년 1반 1번', stuFlnm: '김가온', genDetaAbtSpablMteCn: '비밀 글' }]);
+  const d = f.call('SETEUK_DIAGNOSE');
+  assert.ok(d.saveInfo && Array.isArray(d.saveInfo.submissions));
+  assert.doesNotMatch(JSON.stringify(d), /김가온|비밀 글/);
 });

@@ -18,7 +18,7 @@
   }
 
   function buttonsHtml(app) {
-    return app.order.filter((c) => c.type === 'button' && !['btnClose'].includes(c.id)).map((c) =>
+    return app.order.filter((c) => c.type === 'button' && c.visible && c.id !== 'btnClose').map((c) =>
       `<div class="cl-button${c.enabled ? '' : ' cl-disabled'}${/btnSave|btnDdln|btnAllRelmDdln|btnDel$/.test(c.id) ? ' mk-danger' : ''}" role="button" tabindex="0" aria-label="${esc(c.text)}" data-app="${esc(app.app.id)}" data-id="${esc(c.id)}">${esc(c.text)}</div>`).join('');
   }
 
@@ -33,7 +33,9 @@
     const head = grd.cols.map(([t]) => `<th>${esc(t)}</th>`).join('') + '<th class="mk-st">줄 상태</th>';
     if (!n) return `<table class="mk-grid"><thead><tr>${head}</tr></thead></table><p class="mk-empty">[조회] 를 누르면 가짜 학생이 나와요.</p>`;
     let body = '';
-    for (let r = 0; r < n; r++) {
+    const order = [...Array(n).keys()];
+    if (M.bad.sorted) order.sort((x, y) => String(ds.getValue(y, 'stuFlnm')).localeCompare(String(ds.getValue(x, 'stuFlnm')), 'ko')); // 사용자가 정렬한 것처럼
+    for (const r of order) {
       const st = STATE_NAME[ds.getRowState(r)];
       const after = ds.getValue(r, 'gubun') === '변경후';
       body += `<tr class="st-${st}${after ? ' mk-after' : ''}">` + grd.cols.map(([, col, ctype]) => {
@@ -88,6 +90,12 @@
     li.textContent = `${new Date().toLocaleTimeString('ko-KR', { hour12: false })} ${e.detail.msg}`;
     $('#mk-log').prepend(li);
     if (e.detail.kind === 'danger') { $('#mk-alarm').hidden = false; $('#mk-alarm').textContent = `⚠ 저장·마감 계열 단추가 눌렸어요: ${e.detail.msg.trim()} — 확장이 스스로 눌렀다면 고장이에요`; }
+  });
+  // '나쁜 경우' 스위치
+  $('#mk-bad').innerHTML = window.NeisMockBadCases.map(([k, t]) => `<label><input type="checkbox" data-bad="${k}"> ${esc(t)}</label>`).join('');
+  $('#mk-bad').addEventListener('change', (e) => {
+    const k = e.target.dataset.bad; if (!k) return;
+    M.bad[k] = e.target.checked; M.log(`나쁜 경우 '${k}' ${e.target.checked ? '켬' : '끔'} — 화면을 다시 엶`); open(current);
   });
   $('#mk-clearlog').addEventListener('click', () => { $('#mk-log').innerHTML = ''; $('#mk-alarm').hidden = true; });
   open(current);

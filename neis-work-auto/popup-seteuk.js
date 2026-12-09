@@ -87,13 +87,26 @@
     el('stkFill').textContent = n === 0 ? '넣을 학생이 없어요' : one ? `한 명 먼저 채우기 (${n}명 중)` : `${n}명 칸 채우기`;
   }
 
+  // 실제 나이스에서 확인 전(G1)이면 '한 명만' 고정(verified.js, content.js 도 같은 규칙으로 막음)
+  async function applyGate() {
+    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true }).catch(() => []);
+    const mode = self.NeisVerified && tab?.url ? self.NeisVerified.modeOf('seteukFill', tab.url) : 'full';
+    const box = el('stkOnlyOne');
+    if (mode === 'one') {
+      box.checked = true; box.disabled = true;
+      box.nextElementSibling.textContent = '실제 나이스는 학교 PC 확인(G1) 전이라 한 명씩만 넣어요';
+    }
+    updateFillButton();
+  }
+
   async function plan() {
     el('stkPlan').disabled = true;
     const res = await sendToActiveTab('SETEUK_PLAN', { inputs: S.inputs, byteLimit: limit() });
     el('stkPlan').disabled = S.inputs.length === 0;
     if (!res?.ok) { setLog(res?.error || '맞춰 보지 못했어요.', 'err'); return; }
     renderPlan(res);
-    setLog('맞춰 봤어요. 나이스 화면은 아직 바뀌지 않았어요.', 'ok');
+    if (res.shapeDiffs?.length) setLog(`화면 모양이 확인된 것과 달라요(넣기는 막힘): ${res.shapeDiffs.join(' · ')}`, 'err');
+    else setLog('맞춰 봤어요. 나이스 화면은 아직 바뀌지 않았어요.', 'ok');
   }
 
   async function fill() {
@@ -107,11 +120,14 @@
     const backup = Object.fromEntries(res.results.filter((r) => r.stuId).map((r) => [r.stuId, r.before]));
     store?.get('seteukBackup').then((o) => store.set({ seteukBackup: { ...(o?.seteukBackup || {}), ...backup } })).catch(() => {});
     const states = [...new Set(res.results.map((r) => r.rowState).filter(Boolean))];
+    const warn = res.results.filter((r) => r.stateWarn);
     el('stkAfter').hidden = false;
     el('stkAfter').innerHTML = `<b>${res.filled}명 채움</b>, 넣은 뒤 다시 읽어 글이 같은지 확인했어요.` +
       (bad.length ? ` <span class="stk-bad">확인 안 된 줄 ${bad.length}: ${esc(bad.map((r) => `${r.classNo} ${r.name}`).join(', '))}</span>` : '') +
       `<br>나이스 표에서 글을 눈으로 확인하고 <b>[저장]은 직접</b> 눌러 주세요.` +
-      (states.length ? `<br><span class="stk-muted">줄 상태: ${esc(states.join(', '))}</span>` : '');
+      (states.length ? `<br><span class="stk-muted">줄 상태: ${esc(states.join(', '))}</span>` : '') +
+      (warn.length ? `<br><span class="stk-bad">확인 필요: ${warn.length}줄이 '바뀐 줄'로 표시되지 않았어요. [저장]에 안 실릴 수 있으니 저장 뒤 다시 [조회]해 남았는지 꼭 보세요.</span>` : '') +
+      (res.limitedOne ? '<br><span class="stk-muted">실제 나이스 확인(G1) 전이라 한 명만 넣었어요.</span>' : '');
     el('stkUndo').hidden = !res.canUndo;
     setLog(`${res.filled}명 칸을 채웠어요. 저장은 나이스 [저장]을 직접 눌러 주세요.`, bad.length ? 'err' : 'ok');
     S.plan = null; // 다시 넣으려면 맞춰 보기부터
@@ -134,6 +150,7 @@
     d.byteSamples.forEach((s, i) => L.push(`  ${i + 1}. 한글3+줄바꿈2=${s.ours}, 한글3=${s.utf8NoNewline}, 한글2=${s.twoPerHangul}, 줄바꿈 ${s.newlines} → 화면 ${JSON.stringify(s.screen)}`));
     L.push(`- 한 학생 여러 줄: ${d.studentsWithManyRows}명 · taGb: ${JSON.stringify(d.taGbKinds)} · 줄바꿈: ${JSON.stringify(d.newlineKinds)} · 학적변동/전입 줄: ${d.changedRows} · 마감: ${d.closed}`);
     L.push(`- dsGridMain 함수: ${d.dsFunctions.join(', ')}`, `- grdMain 함수: ${d.grdFunctions.join(', ')}`, `- 편집창: ${JSON.stringify(d.editors)}`);
+    L.push(`- 모양 다름: ${d.shapeDiffs?.length ? d.shapeDiffs.join(' · ') : '없음'}`, `- 저장 요청: ${JSON.stringify(d.saveInfo || {})}`);
     return L.join('\n');
   }
 
@@ -165,6 +182,7 @@
     el('stkInput').addEventListener('input', onInput);
     el('stkLimit').addEventListener('change', onInput);
     el('stkOnlyOne').addEventListener('change', updateFillButton);
+    applyGate();
     el('stkPlan').addEventListener('click', plan);
     el('stkFill').addEventListener('click', fill);
     el('stkUndo').addEventListener('click', undo);

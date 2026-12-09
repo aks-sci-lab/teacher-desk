@@ -30,7 +30,8 @@
       if (!this.rows[r] || !this.columns.includes(c)) return false;
       if (String(this.rows[r][c] ?? '') === String(v ?? '')) return true;
       this.rows[r][c] = v;
-      if (this.state[r] === RowState.UNCHANGED) this.state[r] = RowState.UPDATED;
+      // '나쁜 경우' noDirty: setValue 해도 '바뀐 줄'이 안 됨(실제가 이럴 수도 있음)
+      if (this.state[r] === RowState.UNCHANGED && !window.NeisMock.bad.noDirty) this.state[r] = RowState.UPDATED;
       this.fire(r);
       return true;
     }
@@ -102,5 +103,5 @@
     data: { tabledata: { RowState } },
     events: { CMouseEvent: class { constructor(type) { this.type = type; } } }
   };
-  window.NeisMock = { apps, AppInstance, RowState, log, addApp: (a) => { apps.push(a); return a; } };
+  window.NeisMock = { bad: {}, apps, AppInstance, RowState, log, addApp: (a) => { apps.push(a); return a; } };
 })();

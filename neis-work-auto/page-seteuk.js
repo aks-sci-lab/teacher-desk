@@ -86,6 +86,43 @@
     return [...out].sort();
   }
 
+  // 쓰기 직전 모양 확인(검토 고칠 것 25): 확인된 모양(실제 [화면 분석] 2026-12-09)과 다르면 읽기 전용으로
+  const NEED_COLS = [COL_NUM, COL_NAME, COL_TEXT, 'stuInvlNo', 'enableYn'];
+  function shapeCheck(sc, rows) {
+    const diffs = [];
+    let cols = null;
+    try { cols = typeof sc.ds.getColumnNames === 'function' ? sc.ds.getColumnNames() : null; } catch (_) {}
+    if (cols) { const miss = NEED_COLS.filter((c) => !cols.includes(c)); if (miss.length) diffs.push(`없는 열 ${miss.length}개(${miss.join(', ')})`); }
+    if (!sc.grd) diffs.push('그리드(grdMain) 없음');
+    else if (sc.grd.dataSet && sc.grd.dataSet !== sc.ds) diffs.push('그리드가 다른 표에 묶임');
+    let gridRows = null;
+    try { gridRows = typeof sc.grd?.getRowCount === 'function' ? sc.grd.getRowCount() : null; } catch (_) {}
+    if (gridRows !== null && gridRows !== rows.length) diffs.push(`그리드 줄 ${gridRows} ≠ 표 줄 ${rows.length}`);
+    const seen = new Map();
+    rows.forEach((g) => { if (g.stuId) seen.set(g.stuId, (seen.get(g.stuId) || 0) + 1); });
+    const dupIds = [...seen.values()].filter((n) => n > 1).length;
+    if (dupIds) diffs.push(`학생개인번호가 겹치는 학생 ${dupIds}명`);
+    return diffs;
+  }
+
+  // [저장]이 무엇을 보내는지(검토 고칠 것 28): 서버 요청(submission)이 어떤 표를, 모든 줄인지 바뀐 줄만인지. 읽기만.
+  // eXBuilder6 함수 이름을 모르니 있는 것만 찾아 이름·숫자로 돌려줌(주소·값은 안 담음)
+  function saveInfo(app) {
+    const out = { appFunctions: fnNames(app, /submission|submit/i), submissions: [] };
+    let subs = [];
+    try { if (typeof app.getAllSubmissions === 'function') subs = app.getAllSubmissions() || []; } catch (_) {}
+    for (const sm of subs.slice(0, 20)) {
+      const o = { id: String(sm?.id ?? ''), functions: fnNames(sm || {}, /request|data|payload|send/i), requests: [] };
+      let n = 0;
+      try { n = typeof sm.getRequestDataCount === 'function' ? sm.getRequestDataCount() : 0; } catch (_) {}
+      for (let i = 0; i < Math.min(n, 10); i++) {
+        try { const rd = sm.getRequestData(i); o.requests.push({ data: String(rd?.data?.id ?? rd?.alias ?? ''), payload: String(rd?.payloadType ?? '') }); } catch (_) {}
+      }
+      out.submissions.push(o);
+    }
+    return out;
+  }
+
   // 읽기 진단: 이름·글은 돌려주지 않고 숫자와 구조만(선생님이 복사해 Claude 에게 보내도 됨)
   function handleDiagnose() {
     const hasCpr = typeof window.cpr !== 'undefined';
@@ -131,7 +168,9 @@
       taGbKinds: Object.keys(taGbKinds).length > 8 ? { 종류: Object.keys(taGbKinds).length } : taGbKinds,
       newlineKinds: nl,
       changedRows: rows.filter((g) => g.change || g.mvin).length,
-      closed: isClosed(subjectOf(app))
+      closed: isClosed(subjectOf(app)),
+      shapeDiffs: shapeCheck(sc, rows),
+      saveInfo: saveInfo(app)
     };
   }
 
@@ -143,10 +182,12 @@
     if (!rows.length) return { ok: false, error: '표에 학생이 없어요. 나이스에서 먼저 [조회]를 눌러 주세요.' };
     const subject = subjectOf(sc.app);
     if (isClosed(subject)) return { ok: false, error: '이 과목 세특은 나이스에서 마감됐어요(finYn). 넣지 않아요.' };
+    const shapeDiffs = shapeCheck(sc, rows);
     return {
       ok: true,
       subject,
       rowCount: rows.length,
+      shapeDiffs,
       fingerprint: C.fingerprint(rows, fpKey(subject)),
       plan: C.planSeteuk(rows, inputs, { byteLimit })
     };
@@ -164,6 +205,8 @@
     if (fingerprint !== C.fingerprint(rows, fpKey(subject))) {
       return { ok: false, error: '확인한 뒤 나이스 화면(과목·학생)이 바뀌었어요. [맞춰 보기]를 다시 눌러 주세요.' };
     }
+    const diffs = shapeCheck(sc, rows);
+    if (diffs.length) return { ok: false, shapeDiffs: diffs, error: `나이스 화면 모양이 확인된 것과 달라 넣지 않아요(읽기만): ${diffs.join(' · ')}` };
     const allow = new Set(overwrite);
     let plan = C.planSeteuk(rows, inputs, { byteLimit }).filter((p) => p.status === 'ok' || (p.status === 'exists' && allow.has(p.idx)));
     if (onlyOne) plan = plan.slice(0, 1);
@@ -181,7 +224,10 @@
       const after = String(ds.getValue(p.r, COL_TEXT) ?? '');
       const verified = !err && after === text;
       if (after !== before) undoLog.push({ r: p.r, before, after, stateBefore });
-      results.push({ idx: p.idx, line: p.line, name: p.name, classNo: p.classNo, stuId: rows[p.r]?.stuId || '', before, verified, error: err, rowState: rowStateName(ds, p.r), screenLen: lengthsOf(ds, p.r) });
+      const rowState = rowStateName(ds, p.r);
+      // 줄 상태를 읽을 수 있는데 '바뀐 줄'이 아니면 [저장]에 안 실릴 수 있음 → 확인 필요
+      const stateWarn = verified && after !== before && rowState !== null && !['UPDATED', 'INSERTED'].includes(rowState);
+      results.push({ idx: p.idx, line: p.line, name: p.name, classNo: p.classNo, stuId: rows[p.r]?.stuId || '', before, verified, error: err, rowState, stateWarn, screenLen: lengthsOf(ds, p.r) });
     }
     try { grd?.redraw?.(); } catch (_) {}
     return { ok: true, filled: results.filter((x) => x.verified).length, results, canUndo: undoLog.length > 0 };

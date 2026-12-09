@@ -23,7 +23,19 @@
     }
   }
 
-  injectPageBridge();
+  // 진짜 나이스에서만 이렇게 넣음. 모의 나이스(시험용)는 팝업 [모의 나이스에서 켜기]가 MAIN 쪽 파일을 따로 등록함
+  if (location.protocol === 'https:' && location.hostname.endsWith('.neis.go.kr')) injectPageBridge();
+
+  // 실제 나이스에서 확인 안 된 쓰기는 여기서 막거나 줄임(팝업이 무엇을 보내든). 주소는 페이지가 못 바꿈
+  const WRITE_GATES = { SETEUK_FILL: 'seteukFill' };
+  function gatePayload(action, payload) {
+    const feature = WRITE_GATES[action];
+    if (!feature) return { payload };
+    const mode = self.NeisVerified ? self.NeisVerified.modeOf(feature, location.href) : 'off';
+    if (mode === 'off') return { error: '실제 나이스에서 아직 확인되지 않은 기능이라 꺼 두었어요(모의 나이스에서만 돼요).' };
+    if (mode === 'one') return { payload: { ...payload, onlyOne: true }, limited: true };
+    return { payload };
+  }
 
   const pending = new Map();
   let reqSeq = 0;
@@ -70,8 +82,10 @@
   chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
     if (!message || !message.action) return false;
 
-    callPageBridge(message.action, message.payload || {})
-      .then((res) => sendResponse(res))
+    const g = gatePayload(message.action, message.payload || {});
+    if (g.error) { sendResponse({ ok: false, error: g.error }); return false; }
+    callPageBridge(message.action, g.payload)
+      .then((res) => sendResponse(g.limited && res && typeof res === 'object' ? { ...res, limitedOne: true } : res))
       .catch((err) => sendResponse({ ok: false, error: String(err) }));
 
     return true; // 비동기 sendResponse 유지
