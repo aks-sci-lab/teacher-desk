@@ -7,7 +7,7 @@
 
 1. `git fetch origin main`·`git status`. 모르는 미커밋 변경은 지우지 말고 출처 확인.
 2. `docs/HANDOFF.md` 에서 **내 일의 줄기 칸만** 읽는다. 열린 PR 은 GitHub 라벨(`묶음 대기`·`따로 머지`·`선생님 판단`)로 본다.
-3. 화면이면 `docs/UI-RULES.md`, 설계 이유는 `DESIGN.md` 의 그 항목만(`grep`), 요령은 스킬 `.claude/skills/td-*`.
+3. 화면이면 `docs/UI-RULES.md`, 설계 이유는 `DESIGN.md` 의 그 항목만(맨 위 차례에서 찾아 `grep`), 파일 지도는 `python tools/filemap.py`, 요령은 스킬 `.claude/skills/td-*`.
 
 ## 고칠 곳
 
@@ -21,7 +21,7 @@
 | 나이스·에듀파인 | 확장 `neis-work-auto/`(단추 막기 시험 `tests/neis-work-auto.test.cjs`)·`browser-extension/`. 실험은 모의 나이스 `web/neis-mock/`, 실제 화면 구조는 학교 PC `data/structures/`(읽기만) |
 | 웹·학생 페이지 | 웹 화면 `desk/webhost.py`(주소 `SITE` 한 줄)·`tools/build_web.py`(스킬 `td-web-hosting`), 학생 페이지 `pass/`(공개, 머지하면 바로 바뀜) |
 | 윈도우 ZIP·배치 | `tools/build_portable.py`, `.bat` 은 `tools/make_bats.py` 로만(CP949·CRLF, `if ( … )` 안 echo 괄호 금지). ZIP 안 `TeacherDesk/teacher-desk` + `TeacherDesk/pass` |
-| 문서 | `docs/HANDOFF.md` 지금 상태, `PC-CHECKS.md` 학교 PC 에서 볼 것, `ASKS.md` 선생님께 여쭐 것(앱에서 답, 답 읽는 법), `DESIGN.md` 설계 이유, `CHANGELOG.md`(맨 아래만), `WHATSNEW.md`, `COPILOT.md`·`ANTIGRAVITY.md` 선생님용 안내. 맨 위에 '보관' 이라 적힌 문서는 옛 계획(읽지 않음) |
+| 문서 | `docs/HANDOFF.md` 지금 상태, `PC-CHECKS.md` 학교 PC 에서 볼 것, `ASKS.md` 선생님께 여쭐 것(앱에서 답, 답 읽는 법), `DESIGN.md` 설계 이유, 바뀐 점 조각 `docs/changes/`(판 올릴 때 `CHANGELOG.md`·`WHATSNEW.md` 로 모임), `COPILOT.md`·`ANTIGRAVITY.md` 선생님용 안내. 옛 계획·기록은 `docs/archive/`(읽지 않음) |
 
 ## 넘지 않는 선
 
@@ -45,22 +45,22 @@
 
 ## 일하는 흐름
 
-- 브랜치 → PR(`main` 직접 push·관련 없는 파일·일괄 포맷 금지). **같은 파일을 고치는 PR 은 앞 PR 이 머지된 뒤**(기록 문서 CHANGELOG·WHATSNEW·HANDOFF·PC-CHECKS 는 예외).
+- 브랜치 → PR(`main` 직접 push·관련 없는 파일·일괄 포맷 금지). **같은 파일을 고치는 PR 은 앞 PR 이 머지된 뒤**(기록 문서 HANDOFF·PC-CHECKS 는 예외).
 - 시험(CI 와 같음): `python -m unittest discover -s tests -t .`(5~6분) · `node --test tests/*.test.cjs tests/*.test.mjs`(한글 편집기 엔진 시험은 `RHWP_DIR` 있을 때만). 한 파일만 `python -m unittest tests.test_absence -v`, 선택 기능 시험은 `pip install pypdf cryptography`. 고친 곳엔 시험을 더하고(가짜 `tests/fake_*.py`), 진짜 외부 서버 접속·skip 으로 초록불 금지. `.md` 만 바꾼 PR 은 문서 시험(`docs`)만 돈다.
-- 앞 PR 이 머지되면 열린 PR 에 `main` 을 합친다. CHANGELOG·WHATSNEW·DESIGN 겹침은 양쪽 줄 다 살리고, HANDOFF 는 그 줄기 칸을 하나로, PC-CHECKS 는 같은 기능 줄을 하나로.
-- **VERSION 은 올리지 않는다.** 버전은 머지 때 붙는다. 대신 `docs/CHANGELOG.md` 맨 아래 `- YYYY-MM-DD: (다음 판) 무엇을(선생님 "요청 원문"): 바뀐 점 — 도구 이름`, 앱 동작이 바뀌면 `docs/WHATSNEW.md` 맨 아래 `- (다음 판) 선생님용 쉬운 한 줄`.
+- 앞 PR 이 머지되면 열린 PR 에 `main` 을 합친다. DESIGN 겹침은 양쪽 줄 다 살리고, HANDOFF 는 그 줄기 칸을 하나로, PC-CHECKS 는 같은 기능 줄을 하나로.
+- **`VERSION`·CHANGELOG·WHATSNEW 는 고치지 않는다.** 대신 바뀐 점 조각 `docs/changes/<날짜>-<주제>.md` 하나(모양 `docs/changes/README.md`): CHANGELOG 줄 `무엇을(선생님 "요청 원문"): 바뀐 점 — 도구 이름`, 앱 동작이 바뀌면 WHATSNEW 쉬운 한 줄, 학교 PC 에서 새로 볼 줄. 판 번호·모으기는 머지 스레드가 `tools/bump.py` 로.
 - PR 설명은 `.github/pull_request_template.md` 칸대로. 화면을 바꾸면 가짜 자료 캡처와 UI-RULES 10가지 점수.
 - **머지 라벨**: `묶음 대기`(작은 고침·문서) · `따로 머지`(급함, 평가·웹 게시·배포·업데이트·서명·자료 옮김·Firebase 규칙) · `선생님 판단`(여러 안 고르기, 요청에 없던 변경, 실제 파일 옮기기·지우기 → 머지 전에 여쭘).
-- **머지는 머지 전용 스레드만**(스킬 `td-bundle-merge`). 다른 스레드·안티그래비티·Copilot 은 PR 까지. `선생님 판단` 이 아닌 PR 은 시험이 통과하면 묻지 않고 머지한다. 머지 = 배포, 끝 = Releases `latest.json` 버전이 바뀐 것 확인.
+- **머지는 머지 전용 스레드만**(스킬 `td-bundle-merge`). 다른 스레드·안티그래비티·Copilot 은 PR 까지. `선생님 판단` 이 아닌 PR 은 시험이 통과하면 묻지 않고 머지한다. 판을 올린 머지 = 배포, 끝 = Releases `latest.json` 판이 바뀐 것 확인.
 - **선생님께 여쭐 것**은 앱(개발자 모드) '확인해 주실 것' 창으로: 학교 PC 에서 볼 것은 `docs/PC-CHECKS.md`, 고를 것은 `docs/ASKS.md`. 답은 학교 PC `data/asks-answers.json`(읽기만, 읽는 법 `ASKS.md`).
 - **실측 우선**: 학교 PC 확인이 밀린 기능 위에 새 기능을 크게 쌓지 않는다. 여러 PR 로 이어지는 큰 계획은 구현 전에 따로 검토받는다.
 - **다른 의견 내기**: 지시가 앞선 결정·안전과 어긋나 보이면 짧게 의견을 먼저 말하고, 그 뒤엔 선생님 결정을 따른다.
 
 ## 마칠 때
 
-- CHANGELOG·WHATSNEW 한 줄(위), 새 설계 결정은 `DESIGN.md` 한 항목.
+- 바뀐 점 조각(위), 새 설계 결정은 `DESIGN.md` 한 항목.
 - `docs/HANDOFF.md` 는 **내 줄기 칸의 줄을 바꿔 쓴다**(더하지 않음, 한 줄기 3줄까지, 끝난 것은 지움).
-- 학교 PC 에서만 알 수 있는 것은 `docs/PC-CHECKS.md` 의 그 기능 칸에(같은 기능 줄이 있으면 그 줄을 고침).
+- 학교 PC 에서만 알 수 있는 것: 새 줄은 조각에, 있는 줄 고치기·지우기·새 칸은 `docs/PC-CHECKS.md` 를 바로.
 - 다음에도 쓸 요령이면 `.claude/skills/td-*/` 에(스킬 `td-skill-upkeep`).
 - 이 파일·HANDOFF 는 짧게(지킴이 `tests/test_docs_guard.py`). 규칙을 다른 파일에 옮겨 적지 않는다.
 

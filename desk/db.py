@@ -7,7 +7,7 @@ from datetime import datetime
 
 from . import applog
 from .db_exam import EXAM_SCHEMA
-from .db_pumui import PUMUI_SCHEMA
+from .db_pumui import PUMUI_SCHEMA, migrate_pumui
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT);
@@ -394,6 +394,7 @@ class DB:
         self.conn.commit()
 
     def _migrate(self):
+        migrate_pumui(self.conn)   # 🧾 품의 E3-0 칸
         cols = {r[1] for r in self.conn.execute("PRAGMA table_info(items)")}
         if "registered" not in cols:
             # 0.4.2: 수신함에서 체크한 메시지만 일정 등록 (사용자 요청). 직접 입력·학사일정은 등록된 것으로

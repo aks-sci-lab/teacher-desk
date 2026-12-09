@@ -1,4 +1,6 @@
-"""DB 표: 🧾 품의 바구니 (에듀파인 품의 E1a, 2026-12-09). db.py 의 SCHEMA 에 붙여 함께 만든다(새 표라 옮기기 코드 없음)."""
+"""DB 표: 🧾 품의 바구니 (에듀파인 품의 E1a, 2026-12-09). db.py 의 SCHEMA 에 붙여 함께 만든다.
+
+E3-0(12-09 밤): 품의에 언제까지·판 번호·에듀파인 엑셀·넣은 기록 칸 → 옛 DB 는 migrate_pumui 가 칸을 더함."""
 
 PUMUI_SCHEMA = """
 -- 🧾 품의 바구니 (에듀파인 품의 E1a, 2026-12-09): 지금 쓰는 품의 하나(open) + 끝낸 품의(done, 지난 품의로 다시 씀)
@@ -8,6 +10,10 @@ CREATE TABLE IF NOT EXISTS pumui_drafts (
     budget TEXT NOT NULL DEFAULT '',  -- 예산(세부사업·과목) 메모. 에듀파인 [예산선택]은 선생님이 고름
     summary TEXT NOT NULL DEFAULT '', -- 개요(본문)
     state TEXT NOT NULL DEFAULT 'open',
+    due TEXT NOT NULL DEFAULT '',     -- 완료요구일자(YYYY-MM-DD), 비면 화면이 오늘+2주를 권함
+    rev INTEGER NOT NULL DEFAULT 1,   -- 판: 품의·물건을 고칠 때마다 +1 (에듀파인 넣기 지문)
+    xlsx_name TEXT NOT NULL DEFAULT '', xlsx_rev INTEGER NOT NULL DEFAULT 0,  -- 마지막으로 받은 에듀파인 엑셀과 그때 판
+    edufine_at TEXT NOT NULL DEFAULT '', edufine_fp TEXT NOT NULL DEFAULT '', -- 확장이 에듀파인에 넣은 시각·지문
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL
 );
@@ -31,3 +37,15 @@ CREATE TABLE IF NOT EXISTS pumui_items (
 );
 CREATE INDEX IF NOT EXISTS pumui_items_draft ON pumui_items(draft_id, deleted_at);
 """
+
+NEW_DRAFT_COLS = {"due": "TEXT NOT NULL DEFAULT ''", "rev": "INTEGER NOT NULL DEFAULT 1",
+                  "xlsx_name": "TEXT NOT NULL DEFAULT ''", "xlsx_rev": "INTEGER NOT NULL DEFAULT 0",
+                  "edufine_at": "TEXT NOT NULL DEFAULT ''", "edufine_fp": "TEXT NOT NULL DEFAULT ''"}
+
+
+def migrate_pumui(conn):
+    """옛 DB(E1a 판)의 pumui_drafts 에 E3-0 칸을 더함."""
+    cols = {r[1] for r in conn.execute("PRAGMA table_info(pumui_drafts)")}
+    for col, decl in NEW_DRAFT_COLS.items():
+        if col not in cols:
+            conn.execute(f"ALTER TABLE pumui_drafts ADD COLUMN {col} {decl}")
