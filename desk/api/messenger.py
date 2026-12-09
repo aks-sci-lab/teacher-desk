@@ -8,7 +8,7 @@
 - 0.6.145 받은 쪽지의 첨부를 끌어 업무 폴더의 폴더에 놓으면 /api/messenger/save-attach 가 그 폴더에 저장
   (받아 둔 첨부는 옮기고, 아직이면 쿨메신저가 받게 한 뒤 — 학교 PC).
 - 0.6.146 받은 쪽지의 첨부를 누르면 /api/messenger/open-attach 가 업무 폴더에 둔 그 파일 경로를 줌(아직이면 쿨메신저가 받아
-  자동 분류 자리로, 색인에도 바로) → 화면이 떠 있는 문서 창으로 열고 창 머리 [↩ 이 파일 붙여 답장] (선생님 "첨부한 상태로 답장").
+  자동 분류 자리로, 색인에도 바로) → 화면이 떠 있는 문서 창으로 열고 창 머리 [↩ 답장에 붙이기] (D-a 에서 이름 바꿈) (선생님 "첨부한 상태로 답장").
 - 쪽지 목록은 /api/items?source=cool(받은)·cool_sent(보낸) 를 그대로 씀. 공문·직접 넣은 자료는 '받은 일'.
 """
 
@@ -235,17 +235,27 @@ def messenger_upload(app, q, body):
 def messenger_attach_work(app, q, body):
     """업무 폴더 파일 하나를 쪽지에 붙이기 (0.6.136, 문서 창 아이콘·파일을 메신저에 끌어 놓을 때): 업로드와 같은 꾸러미
     (data/cool_outbox/<번호>/<이름>)에 복사해 번호를 돌려줌. 색인에 있는 파일, 또는 한글 편집기로 방금 업무 폴더에 저장해
-    아직 색인 전인 파일만 받음 (업무 폴더 밖·폴더·.udb 는 안 됨)."""
+    아직 색인 전인 파일만 받음 (업무 폴더 밖·폴더·.udb 는 안 됨).
+    D-a(12-09 흐름 검토 '만든 문서를 쪽지에 못 붙임'): path 대신 output(문서 작성 '만든 문서' 이름)도 받음."""
     import shutil
-    from .. import coolcompose, filetags
-    rel = text_field(body.get("path"), "붙일 파일", 500, True)
-    folder = app.config["folderdoc_folder"]
-    try:
-        src = Path(filetags.file_path(app.db, folder, rel))
-    except filetags.TagError as e:
-        src = _fresh_work_file(folder, rel)
-        if not src:
+    from .. import coolcompose, filetags, folderdoc
+    from .files import _folderdoc_dir
+    output = text_field(body.get("output"), "만든 문서", 200)
+    rel = ""
+    if output:
+        try:
+            src = folderdoc.output_path(_folderdoc_dir(app), output)
+        except folderdoc.FolderDocError as e:
             raise ApiError(400, str(e)) from e
+    else:
+        rel = text_field(body.get("path"), "붙일 파일", 500, True)
+        folder = app.config["folderdoc_folder"]
+        try:
+            src = Path(filetags.file_path(app.db, folder, rel))
+        except filetags.TagError as e:
+            src = _fresh_work_file(folder, rel)
+            if not src:
+                raise ApiError(400, str(e)) from e
     need(src.is_file(), "붙일 파일을 찾지 못했습니다")
     size = src.stat().st_size
     need(size <= WORK_FILE_MAX, "파일이 너무 큽니다 (190MB 까지)")
@@ -257,6 +267,8 @@ def messenger_attach_work(app, q, body):
     dest = out / key / name
     dest.parent.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(src, dest)
+    if output:
+        return {"id": f"{key}/{name}", "name": name, "size": size, "output": src.name}
     return {"id": f"{key}/{name}", "name": name, "size": size, "path": rel}
 
 

@@ -12,6 +12,10 @@ const SUGGEST = 8;
 
 export const personKey = p => `${p.label}\u0000${p.dept}`;
 
+// D-a 쓰기 칸 위 '📎 열린 문서 붙이기' 칩 줄을 만드는 함수 (msgattach.js openDocRow 가 넣어 줌 — 서로 부르지 않게)
+let docRowMaker = null;
+export const setOpenDocs = fn => { docRowMaker = fn; };
+
 export function newDraft() {
     return { to: [], title: '', body: '', files: [] };
 }
@@ -85,6 +89,7 @@ export function composer({ draft, people, reply = null, onSent = () => {}, tall 
     const status = el('p.mc-status.small.muted', { role: 'status' }, '');
     const fix = el('div.md-fix');
     const go = el('button.btn.primary.mc-send', { type: 'button' });
+    const docs = docRowMaker ? docRowMaker(draft, () => paint()) : null;
     let busy = false;
 
     const names = () => [...(reply ? [reply.sender] : []), ...draft.to.map(p => p.name)];
@@ -110,6 +115,7 @@ export function composer({ draft, people, reply = null, onSent = () => {}, tall 
                 type: 'button', title: '빼기', 'aria-label': `${f.name} 빼기`,
                 onclick: () => { draft.files = draft.files.filter(x => x.id !== f.id); paint(); },
             }, '×'))));
+        docs?.refresh();
         const who = namesText(names());
         go.textContent = who ? `보내기 → ${who}` : '보내기';
         go.disabled = busy || !who;
@@ -218,6 +224,7 @@ export function composer({ draft, people, reply = null, onSent = () => {}, tall 
         if (e.key === 'Backspace' && !add.value && draft.to.length) { draft.to.pop(); paint(); }
     });
     text.addEventListener('input', () => { draft.body = text.value; grow(); });
+    if (docs) { box.addEventListener('pointerenter', docs.refresh); box.addEventListener('focusin', docs.refresh); }   // 그 사이 연 문서도 보이게
     text.addEventListener('keydown', e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); send(); } });
     picker.addEventListener('change', () => { upload([...picker.files]); picker.value = ''; });
     go.addEventListener('click', () => send());
@@ -251,6 +258,7 @@ export function composer({ draft, people, reply = null, onSent = () => {}, tall 
             el('button.btn.small', { type: 'button', title: '업무 폴더 추천 파일이나 PC 의 파일을 붙입니다 (끌어 놓아도 됩니다)', onclick: () => picker.click() }, '📎 파일 붙이기'),
             picker, status, go),
         fix].filter(Boolean));
+    if (docs) text.before(docs.node);   // D-a '📎 열린 문서 붙이기' 줄은 쓰는 칸 바로 위
     paint();
     setTimeout(grow, 0);
     return { node: box, focus: () => text.focus(), addPerson };

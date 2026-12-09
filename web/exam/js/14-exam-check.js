@@ -379,7 +379,7 @@ XR.syncInfo=async w=>{const R=await xtx('k','readonly',s=>s.get('R:'+w.id));if(!
  $('#blind').addEventListener('change',setSum);
  $('#ed').addEventListener('cancel',e=>{e.preventDefault();edClose()});
  $('#pvd').addEventListener('cancel',e=>{e.preventDefault();pvClose(true)});/* Esc = 취소(규칙도 되돌림) */
- ['ocrEng','cvUrl','cvKey','cvVia','cvGas','cvMath'].forEach(i=>$('#'+i).addEventListener('change',()=>{cvVis();cfgSave()}));cvVis();
+
  ['url','key','model','url2','key2','model2','imgw','conc','cxCG','cxCC','batchN','rzEff','shortWhy','dedAuto','pipe','elemMode','delay','per','mode','scale','contrast','imgh','trim','blank'].forEach(i=>$('#'+i).addEventListener('change',cfgSave));
  [['model','ast1'],['modelX','astX'],['model2','ast2']].forEach(([i,a])=>$('#'+i).addEventListener('change',()=>{const e=$('#'+a);if(e){e.textContent='';e.className='ast'}}));
  $('#url2').addEventListener('change',()=>models2());$('#key2').addEventListener('change',()=>models2());

@@ -350,8 +350,24 @@ def home(db, sid=None, year=None, term=None):
     # 다른 학기 영역 줄에 붙은 평가는 그 학기에서 보이므로 뺌
     other_terms = {r["id"] for r in db.query("SELECT a.id FROM eval_area a JOIN eval_plan p ON a.plan_id = p.id "
                                              "WHERE p.subject_id = ? AND p.id != ?", (sub["id"], plan["id"]))}
-    out["extra"] = [_draft_card(db, d) for d in extra if d["area_id"] not in other_terms]
+    self_row = db.one("SELECT * FROM eval_draft WHERE id = ?", (plan["self_id"],)) if plan.get("self_id") else None
+    out["self"] = _draft_card(db, self_row) if self_row else None
+    # 다른 학기의 자기 평가서도 그 학기에서만 보임
+    self_ids = {r["self_id"] for r in db.query("SELECT self_id FROM eval_plan WHERE subject_id = ? AND self_id IS NOT NULL", (sub["id"],))}
+    out["extra"] = [_draft_card(db, d) for d in extra if d["area_id"] not in other_terms and d["id"] not in self_ids]
     return out
+
+
+def make_self(db, pid):
+    """이 과목·학기 학생 자기 평가서(학기에 하나, 선생님 2026-12-09): 있으면 그것, 없으면 기본 틀로 새로 만들어 계획서에 붙임."""
+    from . import evalwb
+    plan = _plan_row(db, pid)
+    if plan.get("self_id") and db.one("SELECT 1 FROM eval_draft WHERE id = ?", (plan["self_id"],)):
+        return evalwb.get_draft(db, plan["self_id"])
+    sub = get_subject(db, plan["subject_id"])
+    d = evalwb.create_draft(db, f"{sub['name']} {plan['term']}학기 자기 평가서", None, "self", subject_id=sub["id"])
+    db.execute("UPDATE eval_plan SET self_id = ? WHERE id = ?", (d["id"], pid))
+    return d
 
 
 def link_draft(db, did, area_id=None, subject_id=None):

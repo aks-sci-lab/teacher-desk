@@ -25,7 +25,7 @@ import socket
 import urllib.error
 import urllib.request
 
-from . import VERSION, applog, webhost, aiclass, evalcloud, examgate, attcheck, cliconnect, fileorg, folderdoc, register, cloudcrypt, cloudsync, gdrive, schoolshare, gcal, calllog, classrecords, classroom, classvote, visits, neisfill, capture as capture_mod, updater, window as window_mod, absence, ai, bell, coolmsg, extract, holidays, localai, neis, picker, printing, preview, providers, queries, schoolcal, timetable, weekplan
+from . import VERSION, applog, itemdone, webhost, aiclass, evalcloud, examgate, attcheck, cliconnect, fileorg, folderdoc, register, cloudcrypt, cloudsync, gdrive, schoolshare, gcal, calllog, classhome, classrecords, classroom, classvote, visits, neisfill, capture as capture_mod, extlink, updater, window as window_mod, absence, ai, bell, coolmsg, extract, holidays, localai, neis, picker, printing, preview, providers, queries, schoolcal, timetable, weekplan
 from .collect import SOURCES, add_text_item, cool_me, diagnose, item_file
 from .config import APP_DIR, folder_on, folder_off_text, tidy_on
 from .db import now_str
@@ -331,6 +331,11 @@ def make_handler(app):
                                     "지금 쓰는 PC 에서 보내거나, 이 PC 의 ⚙ 설정 → 드라이브에서 [이 PC 에서 쓰기]를 누르세요")
             if path == "/capture" and method == "POST":
                 return self.send_json(200, capture_mod.receive(app, self.read_json()))
+            if path == "/capture/structure" and method == "POST":   # 확장 '자동 기록': 화면 구조(값 없음) → data/structures
+                try:
+                    return self.send_json(200, extlink.save_structure(app, self.read_json()))
+                except ValueError as e:
+                    raise ApiError(400, str(e))
             try:
                 # 나이스 입력 칸 채우기: 구조 받기 · 채우기 요청 가져가기(기다려 받기) · 결과 받기
                 if path == "/capture/form" and method == "POST":
@@ -401,7 +406,7 @@ def make_handler(app):
         def _dispatch(self, method):
             try:
                 url = urlparse(self.path)
-                is_capture = url.path in ("/capture", "/capture/ping", "/capture/form", "/capture/fill", "/capture/fill/result")
+                is_capture = url.path in ("/capture", "/capture/ping", "/capture/form", "/capture/fill", "/capture/fill/result", "/capture/structure")
                 self.guard(capture=is_capture, web=url.path.startswith("/api/"))
                 if is_capture:
                     return self.capture(method, url.path)
@@ -490,6 +495,8 @@ def make_handler(app):
                 raise ApiError(404, "없는 파일입니다")
             if path in ("/curriculum", "/curriculum/"):
                 path = "/curriculum/index.html"
+            if path in ("/neis-mock", "/neis-mock/"):   # 모의 나이스(확장 시험용, 가짜 학생)
+                path = "/neis-mock/index.html"
             root, rel = (PASS_DIR, path[len("/pass/"):]) if path.startswith("/pass/") else (WEB_DIR, path.lstrip("/"))
             if path == "/pass/" or rel == "":
                 rel = "index.html"
@@ -563,6 +570,7 @@ def pypdf_ready():
 def get_state(app, q, body):
     db, cfg = app.db, app.config
     now = datetime.now()
+    inbox = queries.inbox_counts(db)
     return {
         "version": VERSION,
         "settings": cfg.public(),
@@ -570,7 +578,9 @@ def get_state(app, q, body):
         "next_collect": next_slot(now, cfg["collect_times"]),
         "last_run": db.one("SELECT * FROM runs WHERE finished_at IS NOT NULL ORDER BY id DESC LIMIT 1"),
         "counts": {
-            "new_items": db.one("SELECT COUNT(*) AS n FROM items WHERE status = 'new'")["n"],
+            # 12-09 규칙 11: 받은 자료 숫자 = 안 읽은 것 + 할 일 남은 것 (띠·상태 줄·브리핑·텔레그램이 같은 수)
+            "new_items": inbox["total"],
+            "inbox": inbox,
             "students": db.one("SELECT COUNT(*) AS n FROM students")["n"],
             # 텔레그램으로 발급하면 화면이 알아채고 목록을 새로 고침
             # 마지막 번호 + 고치기·취소 변경 번호 (둘 다 줄지 않으므로 무엇이 바뀌든 값이 커짐)
@@ -640,12 +650,14 @@ def set_capture(app, q, body):
     """브라우저 단축키 연결: enable(켜기·이미 켜져 있으면 그대로), renew(키 새로 만들기), disable(끄기)."""
     action = body.get("action")
     need(action in ("enable", "renew", "disable"), "동작이 잘못되었습니다")
+    app.config.set_value("capture_auto", action != "disable")
     if action == "disable":
         app.config.set_value("capture_key", "")
         app.db.log("브라우저 단축키 연결을 껐습니다")
     elif action == "renew" or not app.config["capture_key"]:
         app.config.set_value("capture_key", capture_mod.new_key())
         app.db.log("브라우저 단축키 연결 키를 만들었습니다")
+    extlink.sync(app)   # 확장 폴더의 연결 파일도 맞춤
     return capture_state(app)
 
 
@@ -824,7 +836,8 @@ SELECT i.id, i.source, i.title, i.received_at, i.category, i.status, i.registere
        substr(i.body, 1, 300) AS body_head, substr(i.body, -400) AS body_tail, i.file_path,
        (SELECT MIN(e.date) FROM events e WHERE e.item_id = i.id AND e.kind = 'deadline' AND e.done = 0
           AND e.date >= ?) AS next_deadline,
-       (SELECT COUNT(*) FROM events e WHERE e.item_id = i.id) AS event_count
+       (SELECT COUNT(*) FROM events e WHERE e.item_id = i.id) AS event_count,
+       (SELECT COUNT(*) FROM todos t WHERE t.item_id = i.id AND t.done = 0) AS todo_left
 FROM items i WHERE 1 = 1
 """
 
@@ -872,7 +885,7 @@ def mark_items_read(app, q, body):
     with app.db.lock:
         marks = ",".join("?" * len(ids))
         n = app.db.one(f"SELECT COUNT(*) AS n FROM items WHERE status = 'new' AND id IN ({marks})", ids)["n"]
-        app.db.execute(f"UPDATE items SET status = 'read' WHERE status = 'new' AND id IN ({marks})", ids)
+        app.db.execute(f"UPDATE items SET status = 'read', read_at = ? WHERE status = 'new' AND id IN ({marks})", [now_str(), *ids])
     return {"marked": n}
 
 
@@ -881,7 +894,7 @@ def get_item(app, q, body, item_id):
     it = app.db.item(int(item_id))
     need(it, "없는 항목입니다", 404)
     if it["status"] == "new":
-        app.db.execute("UPDATE items SET status = 'read' WHERE id = ?", (it["id"],))
+        app.db.execute("UPDATE items SET status = 'read', read_at = ? WHERE id = ?", (now_str(), it["id"]))
         it["status"] = "read"
     # 인터넷 사진은 주소 그대로, 나머지(쪽지 안 그림·PC 파일)는 /images/n 으로 받게 (큰 그림을 목록에 싣지 않음)
     it["images"] = [{"n": n, "url": s if s.lower().startswith(("http://", "https://")) else None}
@@ -1158,9 +1171,17 @@ def update_item(app, q, body, item_id):
     if "registered" in body:
         need(isinstance(body["registered"], bool), "일정 등록 값이 잘못되었습니다")
         f["registered"] = int(body["registered"])
+    # 12-09 규칙 4·5: 끝냄은 이어진 할 일·마감까지, 숨기기(예전 보관)도 되돌리기 표를 같이 돌려줌 (desk/itemdone.py)
+    done = None
+    if f.get("status") in ("done", "archived"):
+        done = itemdone.finish if f.pop("status") == "done" else itemdone.hide
     if f:
         app.db.execute(f"UPDATE items SET {', '.join(k + ' = ?' for k in f)} WHERE id = ?", (*f.values(), item_id))
-    return app.db.item(int(item_id))
+    r = done(app.db, int(item_id)) if done else None
+    it = app.db.item(int(item_id))
+    if r:   # 'todos' 는 자료 안 칸 이름과 겹칠 수 있어 done_ 을 붙여 돌려줌
+        it.update(undo=r["undo"], done_todos=r.get("todos", 0), done_deadlines=r.get("deadlines", 0))
+    return it
 
 
 @api("DELETE", r"/api/items/(\d+)")
@@ -1195,7 +1216,7 @@ def _class_route(fn):
     return handler
 
 
-for _m, _p, _fn in classroom.ROUTES + classvote.ROUTES + classrecords.ROUTES + calllog.ROUTES:   # 투표는 classvote.py
+for _m, _p, _fn in classroom.ROUTES + classvote.ROUTES + classrecords.ROUTES + calllog.ROUTES + classhome.ROUTES:   # 투표는 classvote.py
     api(_m, _p)(_class_route(_fn))
 
 
@@ -1511,6 +1532,7 @@ def shutdown_app(app, q, body):
 def serve(app, open_browser=True):
     port = app.config["port"]
     httpd = ThreadingHTTPServer(("127.0.0.1", port), make_handler(app))
+    extlink.sync(app)   # 확장 자동 연결(키·desk-link.json)
     url = f"http://127.0.0.1:{port}/"
     print(f"업무 데스크가 켜졌습니다: {url}")
     print("브라우저를 닫아도 계속 실행됩니다. 완전히 끄려면 설정의 '프로그램 종료'를 누르세요.")
@@ -1520,5 +1542,7 @@ def serve(app, open_browser=True):
 
 
 # 기능별 API (0.6.41): 위의 도우미를 다 만든 뒤에 불러야 서로 불러 쓸 수 있음
-from .api import whatsnew as _api_whatsnew, ai as _api_ai, aichat as _api_aichat, attendance as _api_attendance, evalcloud as _api_evalcloud, evalseats as _api_evalseats, evalwb as _api_evalwb, selfeval as _api_selfeval, files as _api_files, hwpedit as _api_hwpedit, messenger as _api_messenger, mydata as _api_mydata, school as _api_school, timetable as _api_timetable, today as _api_today, uploadpick as _api_uploadpick, msgrelated as _api_msgrelated, docsource as _api_docsource, msgdates as _api_msgdates, xlsxedit as _api_xlsxedit, itemraw as _api_itemraw, curriculum as _api_curriculum, tidyhist as _api_tidyhist, coursecloud as _api_coursecloud, tidywait as _api_tidywait, lessons as _api_lessons  # noqa: E402,F401
+from .api import whatsnew as _api_whatsnew, ai as _api_ai, aichat as _api_aichat, attendance as _api_attendance, evalcloud as _api_evalcloud, evalseats as _api_evalseats, evalwb as _api_evalwb, selfeval as _api_selfeval, files as _api_files, hwpedit as _api_hwpedit, messenger as _api_messenger, mydata as _api_mydata, school as _api_school, timetable as _api_timetable, today as _api_today, uploadpick as _api_uploadpick, msgrelated as _api_msgrelated, docsource as _api_docsource, msgdates as _api_msgdates, xlsxedit as _api_xlsxedit, itemraw as _api_itemraw, curriculum as _api_curriculum, tidyhist as _api_tidyhist, coursecloud as _api_coursecloud, tidywait as _api_tidywait, lessons as _api_lessons, pumui as _api_pumui  # noqa: E402,F401
 from .api.files import fileorg_moved  # noqa: E402,F401  (위에서 씀)
+
+from .api import asks as _api_asks  # noqa: E402,F401  선생님께 여쭐 것(2026-12-09)

@@ -21,6 +21,12 @@ RATCHET_RADIUS_PX = {"desk.css": 26, "frame.css": 1, "evalwb.css": 22}      # 5p
 RATCHET_SMALL_FONT = {"desk.css": 3, "evalwb.css": 5}     # 13px 아래 글자(.dock* 안쪽·평가)
 RATCHET_T_XS = {"desk.css": 28}                            # 예전 이름 --t-xs (.dock* 안쪽)
 RATCHET_BROWSER_CONFIRM = 0                                # 브라우저 기본 확인 상자: 모두 앱 확인 창으로 바뀜(평가 V1 에서 마지막 6곳)
+# 브라우저 기본 창(alert·prompt·confirm) 수, 폴더별(선생님 12-09 "모든 팝업은 크롬 팝업이 아니라 앱 팝업").
+# web/js 2 는 #430(앱 글 묻기 창 askText) 머지 뒤 0. 채점·교육과정 앱은 들여온 그대로라 고칠 때 줄여 나감.
+RATCHET_NATIVE_DIALOG = {"web/js": 2, "web/exam": 225, "web/curriculum": 52, "pass": 0}
+# 카드 한쪽에만 굵은 색 띠(3px 넘는 왼쪽·오른쪽 선, 안쪽 그림자 inset Npx 0 0). 회색 인용 줄(var(--line…))은 뺌.
+# 선생님 12-09 "초승달 그림자처럼 보임" → 상태는 옅은 바탕·글자색으로.
+RATCHET_SIDE_STRIPE = {"desk.css": 4, "evalhome.css": 1}
 
 ICON_MARK = "ui-rule: 아이콘 글자"
 
@@ -147,6 +153,29 @@ class RuleKeeperTests(unittest.TestCase):
         n = sum(len(re.findall(r"(?<![\w.])confirm\(|window\.confirm\(", p.read_text(encoding="utf-8")))
                 for p in (WEB / "js").rglob("*.js"))
         self.assertLessEqual(n, RATCHET_BROWSER_CONFIRM, "브라우저 기본 확인 상자 대신 앱 확인 팝업")
+
+    def test_native_dialogs_not_growing(self):
+        pat = re.compile(r"(?<![\w.$])(?:alert|prompt|confirm)\(|window\.(?:alert|prompt|confirm)\(")
+        for folder, cap in RATCHET_NATIVE_DIALOG.items():
+            n = 0
+            for p in (ROOT / folder).rglob("*"):
+                if p.suffix not in (".js", ".mjs", ".html") or "vendor" in p.parts:
+                    continue
+                for ln in p.read_text(encoding="utf-8", errors="replace").split("\n"):
+                    if not ln.lstrip().startswith(("//", "*", "/*")):        # 설명 주석은 세지 않음
+                        n += len(pat.findall(ln))
+            self.assertLessEqual(n, cap, f"{folder}: 브라우저 기본 창(alert·prompt·confirm) 대신 앱 팝업(ui.js askConfirm 등)")
+
+    def test_side_stripes_not_growing(self):
+        pat = re.compile(r"border-(?:left|right)(?:-width)?:\s*(\d+)px[^;}]*|box-shadow:[^;}]*?inset\s+(-?\d+)px\s+0\s+0[^;}]*")
+        for p in css_files():
+            n = 0
+            for m in pat.finditer(strip_comments(p.read_text(encoding="utf-8"))):
+                width = abs(int(m.group(1) or m.group(2)))
+                if width >= 3 and "var(--line" not in m.group(0):
+                    n += 1
+            self.assertLessEqual(n, RATCHET_SIDE_STRIPE.get(p.name, 0),
+                                 f"{p.name}: 카드 한쪽 굵은 색 띠 대신 옅은 바탕(var(--accent-soft) 등)·글자색")
 
     def test_rules_doc_exists(self):
         doc = (ROOT / "docs" / "UI-RULES.md").read_text(encoding="utf-8")

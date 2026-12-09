@@ -206,7 +206,7 @@ export const IMAGE_RE = /\.(png|jpe?g|gif|bmp|webp)$/i;
 export function bindPictureDrop(ed) {
     ed.desk.addEventListener('drop', e => {
         const files = [...(e.dataTransfer?.files || [])].filter(f => /^image\//.test(f.type) || IMAGE_RE.test(f.name));
-        if (!files.length || !ed.doc) return;
+        if (!files.length || !ed.doc || ed.viewing) return;   // 미리보기에선 그림 넣기 없음
         e.preventDefault(); e.stopPropagation();
         ed.dropZone?.reset?.();
         const hit = ed.pageAtClient(e.clientX, e.clientY);

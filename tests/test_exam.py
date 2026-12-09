@@ -51,6 +51,21 @@ class ShippedCopyTests(unittest.TestCase):
         self.assertFalse((root / "tools" / "sync_exam.py").exists())
         self.assertFalse((root / "web" / "exam" / "version.json").exists())
 
+    def test_m2_one_ai_from_desk(self):
+        """M2: 채점 앱의 AI 는 업무 데스크 설정 하나. 따로 업데이트·CLI 설치·클로바·주소 칸은 뺌."""
+        src = exam_source()
+        for gone in ("function cxSplit(", "id=\"cvd\"", "upubadge", "evalai-ver", "localhost:8787",
+                     "function clovaOcr", "UPU={", "ocrEng"):
+            self.assertFalse(gone in src, gone)
+        self.assertIn('id="deskAiNow"', src)
+        self.assertIn("function deskAiOpen()", src)
+        self.assertIn("td-exam-open-ai-settings", src)
+        self.assertIn('<div id="deskKeep" hidden>', src)   # 예전 칸은 숨겨 두고 값만 씀(코드가 그 칸을 읽음)
+        root = Path(__file__).resolve().parents[1]
+        view = (root / "web" / "js" / "views" / "exam.js").read_text(encoding="utf-8")
+        self.assertIn("e.origin !== examOrigin()", view)   # 채점 주소에서 온 알림만
+        self.assertIn("openSettings('ai')", view)
+
 
 class GateTests(unittest.TestCase):
     @classmethod

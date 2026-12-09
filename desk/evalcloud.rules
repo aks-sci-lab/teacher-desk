@@ -169,6 +169,53 @@ service cloud.firestore {
       }
     }
 
+    // 학기 자기 평가서(독립 웹 페이지 pass/self, 12-09). 학생은 로그인 없이 씀(학교 와이파이 익명 로그인 한도를 피함).
+    // 공통 QR(선생님 12-09 "공통 큐알 코드로 주고 학번 이름 입력하게"): 서식 common 이 참이면 학생이 학번·이름으로 문서를 만듦
+    // (문서 이름 = 서식·학번·이름의 SHA-256 앞 24자 → 같은 학번·이름이면 어느 기기에서든 이어 씀). 이름이 클라우드에 올라감(선생님 허용).
+    // 개인 QR(선생님 12-09, 선택): 선생님이 명렬로 학생마다 자리 문서(반·번호, 이름 24자 무작위)를 만들고, 그 이름이 든 QR 을 나눠 줌.
+    // 학생은 새 문서를 못 만들고 자기 자리만 고쳐 씀(목록 읽기는 선생님만이라 남의 열쇠를 알 수 없음).
+    // 칸마다 [저장]할 때 그 문서를 고쳐 씀. 반·번호는 못 바꾸고, 영역은 고를 때 한 번 정하면 못 바꿈. 이름은 올리지 않음.
+    //   selfs/{서식}            제목·반 목록(classes)·열림(status)          읽기: 누구나(주소를 아는 사람) · 쓰기: 선생님
+    //   selfs/{서식}/subs/{열쇠}  반·번호·두 영역(ar1·ar2)·글 9칸(a: a12~a15·a22~a25·소감 a0)·칸별 쓴 초(tm)·마친 단계(st)·붙여넣기 막힌 수(pc)·다 냄(fin)
+    match /selfs/{fid} {
+      allow get: if true;
+      allow list, create, update, delete: if isTeacher();
+
+      match /subs/{sid} {
+        allow list, delete: if isTeacher();
+        allow get: if isTeacher() || sid.size() >= 16;
+        // 공통 QR(서식 common == true): 학생이 학번·이름으로 자기 문서를 처음 만듦(이름 칸 있음)
+        allow create: if isTeacher() || (sid.matches('[a-f0-9]{24}')
+          && get(/databases/$(database)/documents/selfs/$(fid)).data.get('common', false) == true
+          && selfOk(get(/databases/$(database)/documents/selfs/$(fid)).data, request.resource.data)
+          && request.resource.data.get('name', '') != '' && request.resource.data.st == 0 && request.resource.data.pc == 0);
+        allow update: if isTeacher() || selfOk(get(/databases/$(database)/documents/selfs/$(fid)).data, request.resource.data)
+          && request.resource.data.cls == resource.data.cls && request.resource.data.no == resource.data.no
+          && request.resource.data.get('name', '') == resource.data.get('name', '')
+          && (resource.data.ar1 == '' || request.resource.data.ar1 == resource.data.ar1)
+          && (resource.data.ar2 == '' || request.resource.data.ar2 == resource.data.ar2)
+          && request.resource.data.pc >= resource.data.pc;
+      }
+    }
+    function selfText(a, k) { return a.get(k, '') is string && a.get(k, '').size() <= 3000; }
+    function selfOk(f, d) {
+      let areas = ['물리', '화학', '생명', '지구', ''];
+      let ks = ['a0', 'a12', 'a13', 'a14', 'a15', 'a22', 'a23', 'a24', 'a25'];
+      let fs = ['cls', 'no', 'ar1', 'ar2', 'a', 'tm', 'st', 'pc', 'fin', 'at'];
+      return f.status == 'open'
+        && d.keys().hasOnly(fs.concat(['name'])) && d.keys().hasAll(fs)
+        && d.get('name', '') is string && d.get('name', '').size() <= 20
+        && d.cls is string && d.cls in f.classes
+        && d.no is int && d.no >= 1 && d.no <= 99
+        && d.ar1 in areas && d.ar2 in areas && (d.ar2 == '' || (d.ar1 != '' && d.ar1 != d.ar2))
+        && d.st is int && d.st >= 0 && d.st <= 11
+        && d.pc is int && d.pc >= 0 && d.pc <= 100000
+        && d.fin is bool && d.at == request.time
+        && d.a is map && d.a.keys().hasOnly(ks) && d.tm is map && d.tm.keys().hasOnly(ks)
+        && selfText(d.a, 'a0') && selfText(d.a, 'a12') && selfText(d.a, 'a13') && selfText(d.a, 'a14') && selfText(d.a, 'a15')
+        && selfText(d.a, 'a22') && selfText(d.a, 'a23') && selfText(d.a, 'a24') && selfText(d.a, 'a25');
+    }
+
     // 수업 진도표 전자칠판(R3, desk/lessonboard.py): 문서 이름이 24글자 비밀 열쇠. 학생 정보 없음(과목·반·차시·자료 주소·진도)
     //   boards/{열쇠}             snap(진도표 JSON 글)·at      읽기: 열쇠를 아는 기기(익명 로그인) · 쓰기: 선생님
     //   boards/{열쇠}/marks/{번호} 칠판의 진도 체크 하나(c 과목·k 반·s 차시·m 방법·at)  칠판은 만들기만, 읽고 지우기는 선생님
@@ -198,9 +245,9 @@ service cloud.firestore {
     }
 
     // 규칙 판 확인 자리(문서는 없음): 새 규칙이면 선생님 get 이 '없음', 옛 규칙이면 '막힘' → 데스크가 [규칙 복사]를 띄움
-    //   c2 = 수강신청(C2), r3 = 전자칠판(R3). 새 판을 더할 때 옛 이름도 남겨 옛 확인이 그대로 되게
+    // c2 = 수강신청(데스크가 봄), s1 = 학기 자기 평가서(pass/self 선생님 페이지가 봄), r3 = 전자칠판(데스크가 봄)
     match /_rules/{v} {
-      allow get: if isTeacher() && v in ['c2', 'r3'];
+      allow get: if isTeacher() && (v == 'c2' || v == 's1' || v == 'r3');
     }
 
     match /{other=**} {

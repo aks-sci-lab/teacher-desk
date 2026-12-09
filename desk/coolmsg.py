@@ -460,6 +460,7 @@ def _rows(conn, info, where="", args=(), order="ASC", limit=MAX_ROWS_PER_RUN, me
         out.append({
             "rowid": rec["rowid"],
             "body": clean_body(rec[info["body"]]),
+            "raw": raw_body(rec[info["body"]]),   # 12-09 원문 모양(HTML)을 걸러 보여 주려고 (desk/memohtml.py)
             "images": body_images(rec[info["body"]]),
             "title": clean_body(rec[info["title"]]) if info["title"] else "",
             "sender": clean_body(rec[info["sender"]]) if info["sender"] else "",

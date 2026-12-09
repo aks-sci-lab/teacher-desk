@@ -6,13 +6,28 @@
 마지막 갱신: 2026-12-05 (한국 시각), main 0.6.155.
 
 ## 지금 상태
+- (급함·따로 머지) 쿨메신저 보낼 때 창 안 뜨게: 본문 칸 4초까지 다시 찾기, 새 창 0.02초 간격으로 찾아 화면 밖, 파일 고르는 창도 화면 밖, [보내기] 전에 멈추면 창 닫고 한 번 자동으로 다시(`coolcompose.fill`/`_fill_once`, `DESIGN.md` '쓰기 창도 화면 밖에서'). 학교 PC 확인 남음(`PC-CHECKS.md`).
+- (묶음 대기) 확인해 주실 것(개발자 모드): 아래 상태 줄 → 팝업에서 선생님이 `PC-CHECKS.md` 항목에 됨/안 됨·메모, `docs/ASKS.md` 물음에 선택지로 답함. 답은 학교 PC `teacher-desk\data\asks-answers.json` 에만 → **여쭐 것은 `docs/ASKS.md` 에 넣고, 답은 그 파일을 앱 폴더 읽기로 가져온다**(방법은 ASKS.md 맨 위).
 - (묶음 대기, #404 뒤) 수업 진도표 R4 텔레그램 '3반 진도'(`assist.progress_intent`·`tg/timetable.progress_text`). 다음 R3 전자칠판 → R2 드라이브 → R5 업무 폴더 파일, 브리핑 '오늘 수업' 줄은 위젯 PR 뒤.
+- (묶음 대기) 에듀파인 품의 R0·E1a: 공문서 규칙 검사기 `desk/gongmun.py`(함수·시험만) + 🧾 품의 창(`views/pumui.js`, 문서 작성 '새로 시작'·Ctrl+K, 물건 모으기·표 붙여 넣기·합계·표 복사, 판매처 칩은 평소 크롬). `DESIGN.md` '에듀파인 품의 R0·E1a'. 다음: E0 확장 화면 분석기(#423 머지 뒤, 확장 파일) → E1b → E2·G1.
+- (묶음 대기) 에듀파인 품의 R0·E1a: 공문서 규칙 검사기 `desk/gongmun.py`(함수·시험만) + 🧾 품의 창(`views/pumui.js`, 문서 작성 '새로 시작'·Ctrl+K, 물건 모으기·표 붙여 넣기·합계·표 복사, 판매처 칩은 평소 크롬). `DESIGN.md` '에듀파인 품의 R0·E1a'. 같은 PR 에 E0: 나이스 자동입력 확장 [요청 세기 시작](`page-inspect-generic.js` REQ_COUNT). 다음: 선생님 캡처 3장(PC-CHECKS) → E1b → E2·G1.
+- (따로 머지) 평가 앱 옮기기 M2: 채점 앱 AI = 데스크 설정 하나(`web/exam/js/16-cli-chat.js` `CX.desk()`, 예전 칸은 `#deskKeep hidden`), 앱 안 업데이트·CLI 설치·클로바 뺌. 다음: 학교 PC 확인(PC-CHECKS '평가 앱 M2') → M3-1(채점 자료 PC 로). 스킬 `td-exam-app` 4절.
+- (#413 머지 뒤 PR, 따로 머지) 학사 합치기: 메뉴 '학급' → '학사', 달력·시간표 메뉴 없앰 → 학사 머리 [시간표]·[달력] 큰 판 팝업(`registerView({ popup: true })`), 브리핑 '지금' 위젯을 넓히면 '오늘 수업' 교시 카드(`today-lessons.js`). `DESIGN.md` '학사 합치기'. 다음: A3 일정 창으로 바꾸기, 수업 작은 창에 교체 부탁 쓰기.
+- (급함·따로 머지) 학기 자기 평가서 독립 웹앱 `pass/self/`(학생)·`pass/self/teacher.html`(선생님), 규칙 `desk/evalcloud.rules` selfs, 머지 뒤 선생님이 규칙 다시 게시(`DESIGN.md` '학기 자기 평가서 독립 웹앱'). 데스크 평가 쪽으로 불러오기는 평가 M 줄기에서.
+- (묶음 대기) 쪽지 원문처럼: `desk/memohtml.py`(걸러서 `items.body_html`)·`web/js/views/msghtml.js`(표·굵게·색·링크, 날짜 밑줄 `markDatesIn`), 링크는 `msgdates.linkify`. 학교 PC 에서 진짜 쪽지 모양 확인 남음.
+- (#413 머지 뒤 PR, 묶음 대기) 출석부 이번 주 기본·[한 달로 펼치기]·오른쪽 이달 결석·지각·조퇴·외출 칸, 데스크 화면의 브라우저 기본 prompt → `appdialog.js` askText(`DESIGN.md` '출석부 한 주·한 달'). 다음: 평가·교육과정 앱의 alert·confirm·prompt 바꾸기(따로).
+- (묶음 대기) 학생 자기 평가서 = 과목·학기에 하나(`eval_plan.self_id`, `evalplan.make_self`, 틀 `evalwb.SELF_ITEMS` 다섯 칸), 학생 팝업 [📋 세특 참고로 복사]. 다음: M3-1 `evalexport` 에 자기 평가서 답도 넣어 세특 초안에 잇기.
 - (따로 머지, R4 뒤, Firestore 규칙 다시 게시) 수업 진도표 R3 전자칠판: 진도표 [전자칠판] QR → `pass/board/`(# 에 칠판 열쇠, 익명 로그인), 도우미 2분마다 올리고 칠판 체크 받기(`desk/lessonboard.py`, `DESIGN.md` '수업 진도표 R3'). 다음 R4 브리핑·텔레그램.
 - (묶음 대기) 수업 진도표 R1: 시간표 [진도표] 팝업(과목 칩·고른 반 다음 차시·반별 ✓ 표·차시 붙여 넣기·자료 링크), 수업 칸 '다음 N차시' 칩(`desk/lessons.py`·`web/js/views/lessons.js`, `DESIGN.md` '수업 진도표 R1'). 다음 R2 드라이브에서 고르기(구글 로그인, drive.file) → R3 전자칠판 `/board`(Firestore, 학생 정보 없음) → R4 브리핑·텔레그램 '3반 진도'.
+- (묶음 대기) 증 쓰기 한 장(`views/slipform.js`): 조퇴증·외출증·결석계 위 같은 종류 줄, [저장]/[저장하고 인쇄], 새 증은 연락처 옆 [확인함] 눌러야 저장, AI 결석계는 채운 칸 열기. 다음: 이달 출석부 팝업('빠진 서류 N').
+- (묶음 대기) 위쪽 탭 = 열린 창 모으기(선생님 안 A): 떠 있는 창마다 위쪽 탭, 아래 '열린 창' 줄 없앰(`sendbar.js`·`docwin.js bounds`). 다음 D2 시간표·일정.
+- (따로 머지) 흐름 검토 A1: 쪽지·공문 [✓ 끝냄] = 이어진 할 일·마감까지 + [되돌리기] 하나, 마지막 할 일 체크 → 자료 끝냄, 되돌리기 DB 30일(`desk/undo.py`·`/api/undo`), 받은 자료 숫자 = 안 읽은 것 + 할 일 남은 것(`queries.inbox_counts`, 브리핑·상태 줄·띠), 브리핑 '오래된 것'·'오늘 본 것' 접힘(`items.read_at`), ⋯ 숨기기·지우기, Ctrl+K '숨긴 것'(`desk/itemdone.py`, `DESIGN.md` '받은 자료 끝냄 하나'). 다음: A2 쪽지 창 행동 줄(D-a 뒤), A4 공문 창(A3 뒤), 텔레그램 숫자는 T 줄기.
 - (묶음 대기) 선생님이 안티그래비티로 만든 나이스 자동입력 확장을 `neis-work-auto/` 로 들임(앱 ZIP 에 같이 들어감, 따로 로드). 개인근무상황·편제 2·3·5단계·화면 분석기. 단추 누르기 한 곳에서 저장·승인요청·마감·제출·삭제 막기 더함, 2·5단계 [추가]도 줄 체크까지만(선생님이 누름), 과목명 정확히 일치. 옛 '나이스 입력 칸 채우기'(`browser-extension/neis.js`)는 그대로 둠. 다음 후보(선생님 고르기): 수강신청 결과 → 5단계 명단 내보내기, 1·4단계, 600줄 넘는 두 파일 나누기(`DESIGN.md` '나이스 자동입력 확장 들이기').
+- (따로 머지) 나이스 세특 넣기 첫 단계: 확장 [세특] 탭(`seteuk-core.js`·`page-seteuk.js`·`popup-seteuk.js`) — 붙여 넣은 표 → 맞춰 보기 → 칸 채우기(한 명 먼저)·되돌리기·읽기 진단, 단추는 안 누름. 다음: 학교 PC 진단 결과로 글자 수 셈법·저장 길 확인 → 출결 '결석자및개인별출결현황'(his_srgas00_m06) 읽기로 수행평가 결시자 후보 → 데스크 평가 화면 [세특 넣기]·결시자 확인과 잇기(계획 뒤, 규칙 7 검토)(`DESIGN.md` '나이스 세특 넣기 첫 단계'). 성적 입력 기간이 끝나 **모의 나이스** `web/neis-mock/`(데스크 `/neis-mock/`, 가짜 window.cpr·세특·출결 m06·수행평가 scrfe30 + 파일일괄등록 팝업 변경전/변경후, 웹 게시 제외)에서 먼저 시험 — 모의 주소는 배포 주소 목록에 넣지 않고 확장 [모의 나이스에서 켜기](optional 허락 + 동적 등록)로만, 이름은 모양 파일 `web/neis-mock/neis-shapes.js`(known/guess, 이름 지킴이 시험), '나쁜 경우' 스위치, 실제 나이스 쓰기는 `neis-work-auto/verified.js` 표(세특 G1 전 한 명만, 점수 올리기 G2·'가' 전 끔), 쓰기 직전 모양 확인·진단에 저장 요청 읽기(검토 고칠 것 22~29). 같은 PR 에 에듀파인 화면 분석(`page-inspect-generic.js`, 넥사크로), 확장 자동 연결(`desk/extlink.py` → 확장 폴더 desk-link.json), 두 확장 스스로 다시 로드, 자동 기록(`/capture/structure` → `data/structures/`).
 - **디자인 개편은 다시 Claude 가 맡음(12-09, 선생님 "디자인도 여기서 해")**: 정해진 것·남은 일(D1 위쪽 탭 → D2 시간표·일정 합치기 → D3~D7)·손대지 말 곳은 `docs/DESIGN-HANDOFF.md`. 안티그래비티는 디자인 PR 을 새로 시작하지 않음.
 - (묶음 대기) 디자인 D1 앞쪽: 화면 맨 아래 파란 상태 줄(26px, `web/css/footbar.css`·`statusbar.js` `right` 칸) — 쿨메신저 연결·수집 시각·다음 수집·안 읽은 쪽지(`msgdock` 가 `memo-unread` 알림)·새 버전 흰 알약, 오른쪽 AI 이름·버전, 연결 끊기면 줄 전체 빨강. 왼쪽 메뉴 아래 작은 상태 글자는 없앰. 다음: 위쪽 탭(떠 있는 창·아래 '열린 창' 줄과 섞는 시안 먼저).
-- (따로 머지) 브리핑 위젯 바둑판(`today-widgets.js`·`widgets.css`, 6칸×4줄, 끌어 자리·모서리 크기·⋯ 표시할 정보, `layout.brief` 저장)·둥근 카드 한쪽 색 띠 앱 전체에서 뺌. 다음: 학급 = 자리 배치도 한 화면(선생님 고름, 출결 안으로·하위 메뉴 없앰).
+- (따로 머지) 브리핑 위젯 바둑판(`today-widgets.js`·`widgets.css`, 6칸×4줄, 끌어 자리·모서리 크기·⋯ 표시할 정보, `layout.brief` 저장)·둥근 카드 한쪽 색 띠 앱 전체에서 뺌. 
+- (#407 머지 뒤 PR) 학급 첫 화면 '우리 반 오늘'(`classhome.js`·`desk/classhome.py`): 자리 배치도 크게 + 오른쪽 챙길 것·당번·제출물, 학급 하위 메뉴 없앰, 출결은 학급 안 '이달 출석부'(`noMenu`+`parent`). 다음: 증 쓰기 팝업 하나(진입 7곳).
 - 개발 중 기능은 개발자 모드에서만(`registerView({ dev: true })`, 설정 '개발 중 기능'): 첫 대상 나이스 입력. 학교 PC 확인이 끝나면 쓰는 화면에 단추로 내보냄.
 - (묶음 대기): 스마트폰식 사용성 묶음 1 앞쪽 — 새 쪽지 알림 한 장(`msgnotify.js`), 답장 칸 빠른 답 칩(`desk/quickreply.py`·`views/msgquick.js`, 칸에 채우기만), 브리핑 지우기·끝냄·숨기기 [되돌리기](`/api/todos/undo`). 다음 PR: Ctrl+K 에 할 수 있는 일·설정, 마우스 뒤로 단추(`DESIGN.md` '스마트폰식 사용성 묶음 1'). 묶음 2·3 은 선생님 말씀 뒤.
 - (묶음 대기): 스마트폰식 사용성 묶음 1 뒤쪽 — 찾기(Ctrl+K) 맨 위 '할 수 있는 일'·설정 바로 가기(`views/search-actions.js`), 마우스 뒤로 단추·Alt+← = 팝업 닫기 → 전 메뉴(`goback.js`). 앞쪽(알림 한 장·빠른 답·되돌리기)은 PR #375. 묶음 2·3 은 선생님 말씀 뒤(`DESIGN.md` '스마트폰식 사용성 묶음 1').
@@ -29,7 +44,7 @@
 - 파일 정리 안 A(계획 https://claude.ai/artifact/EUSmmdWZtYW7bETXsjnj53): F1 0.6.203 · F4 0.6.206 · F2 정하는 법 하나(`desk/tidydecide.py`·유사도 `tidysim.py`) 0.6.212 · F5 되돌리기 기록 하나(`tidyhist.py`)+F2 칩 고침 0.6.213. (묶음 대기) F3 '🧹 정리 N' 팝업 — `views/tidypop.js`(칸 넷, 업무 폴더 창 옆)·`tidywait-ui.js`·`tidydrag.js`, 서버 `desk/tidywait.py`·`desk/api/tidywait.py`, 금요일은 '정리 기다리는 파일 N개' 알림. 22가지 기능 새 자리 표는 `DESIGN.md` 'F3'. 남은 것 F6(실제 폴더 맞추기, 선생님 승인 뒤에만).
 - (묶음 대기·따로 머지) 평가계획서 표 → 학교 양식 채우기 [학교 양식으로 내보내기](`web/js/views/evalplan-form.js`, 문서 작성 칸 나눠 넣기 부품 그대로). 0.6.201 의 작년 계획서 넣기와 짝. 같은 PR 에 처음 쓰는 길(`evalplan-guide.js`, 12-06·12-07 시안 모양) 더함.
 - (묶음 대기): 업무 폴더 읽기 — 오래된 문서는 이름만·3,000 상한에 안 셈·넘친 수 알림(`desk/folderdoc.py` scan).
-- (묶음 대기): 찾기 결과 업무 폴더 파일 줄 — 이름 한 줄·가운데 줄이기·단추는 마우스 올릴 때·오른쪽 클릭(`web/js/views/search-filerow.js`).
+- (묶음 대기) 파일 줄 한 부품 F-a(12-09 업무 흐름 검토): Ctrl+K·AI 채팅 찾은 파일·쪽지 자료 칸이 같은 단추·메뉴(`web/js/filerow.js`), 폴더 칩은 앱 안 업무 폴더 창, 🧹 단추 하나·Esc 맨 위부터(`views/folderwin.js` topWin)·켜기는 ⚙ 한 곳. 다음 F-b(폴더 창 파일을 나무에 끌어 놓아 옮기기·되돌리기, 따로 머지) → F-c(정하는 법 하나, 자동 정리는 있는 폴더로만 + '새 폴더 만들까요?' 칩 — 선생님 12-09).
 - (묶음 대기, 버전은 머지 때): 한글 편집기 글자 입력 지연 — 글자마다 쪽 통째 대신 바뀐 줄만 바꿔 넣기(`web/js/hwp/svgpatch.js`, `DESIGN.md` '바뀐 줄만 바꿔 넣기'). 학교 PC 체감 확인 남음.
 - (묶음 대기): 쪽지 창 [💬 메시지 | 🔗 자료] 탭 + 대화 보기(1대1 말풍선, 답장 온 단체 쪽지만, `desk/memothread.py`·`web/js/views/msgchat.js`), [✉ 쪽지로 보기] 전환, 처음 창 크기 키움. 날짜 → 일정과 같은 PR
 - (묶음 대기) 받은 자료: 원본 파일이 있으면 본문 칸은 파일 칩 → 한글 창·원본 서식(`readable.js` itemReader, `/api/items/<id>/raw`), 글만 있는 자료는 제목·글머리로, AI 요약은 핵심 한 줄 → 칸 → 세부(`DESIGN.md` '받은 자료 읽기 좋게').

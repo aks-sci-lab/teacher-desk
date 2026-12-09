@@ -16,6 +16,10 @@
 
 /* 앱 확인 창: 작은 팝업 */
 .modal.small { width: min(440px, 100%); }
+/* 큰 판(12-09 학사 [시간표]·[달력]): 화면 거의 다 덮고 아래에서 올라옴. 안쪽 표가 길면 판 안에서 굴림 */
+.modal.big { width: min(1480px, calc(100% - var(--sp-6) * 2)); height: calc(100vh - var(--sp-6)); max-height: none; }
+.modal.big > .modal-body { flex: 1; min-height: 0; overflow: auto; }
+.modal.big .popup-pane { padding: var(--sp-2) var(--sp-4) var(--sp-4); }
 .confirm-body p { margin: 0 0 var(--sp-2); line-height: 1.55; }
 .confirm-body p:first-child { font-size: var(--t-md); }
 .confirm-body p + p { color: var(--muted); font-size: var(--t-sm); }

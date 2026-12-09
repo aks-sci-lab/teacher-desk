@@ -214,10 +214,12 @@ class GateAITests(unittest.TestCase):
                                    {"model": "desk-cli/gemini.x", "messages": [{"role": "user", "content": "a"}]})
         self.assertEqual(status, 400)
         self.assertIn("설정", json.loads(raw)["error"]["message"])
-        status, raw = self.req("POST", "/cli/connect", {"name": "claude"})
-        self.assertEqual(status, 403)
-        self.assertEqual(json.loads(self.req("POST", "/update/check", {})[1])["step"], "none")
-        self.assertEqual(json.loads(self.req("GET", "/cli/status")[1]), {"state": {}})
+
+    def test_old_cli_and_update_doors_are_gone(self):
+        # M2: 채점 앱 안의 CLI 설치·로그인·따로 업데이트 길은 없앰 — 두 번째 문도 받지 않음
+        for path in ("/cli/connect", "/setcli", "/update/check"):
+            self.assertEqual(self.req("POST", path, {})[0], 405, path)
+        self.assertEqual(self.req("GET", "/cli/status")[0], 404)
 
 
 if __name__ == "__main__":

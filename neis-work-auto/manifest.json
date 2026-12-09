@@ -5,7 +5,9 @@
   "description": "4세대 나이스(eXBuilder6) 개인근무상황관리 자동입력 및 화면 구조 자동 분석기",
   "permissions": [
     "storage",
-    "activeTab"
+    "activeTab",
+    "scripting",
+    "alarms"
   ],
   "action": {
     "default_popup": "popup.html",
@@ -14,9 +16,11 @@
   "content_scripts": [
     {
       "matches": [
-        "https://*.neis.go.kr/*"
+        "https://*.neis.go.kr/*",
+        "https://*.use.go.kr/*"
       ],
       "js": [
+        "verified.js",
         "content.js"
       ],
       "run_at": "document_idle"
@@ -25,11 +29,29 @@
   "web_accessible_resources": [
     {
       "resources": [
-        "page-bridge.js"
+        "page-bridge.js",
+        "seteuk-core.js",
+        "page-seteuk.js",
+        "page-inspect-generic.js"
       ],
       "matches": [
         "https://*.neis.go.kr/*"
       ]
+    },
+    {
+      "resources": [
+        "page-inspect-generic.js"
+      ],
+      "matches": [
+        "https://*.use.go.kr/*"
+      ]
     }
-  ]
+  ],
+  "optional_host_permissions": [
+    "http://127.0.0.1/*",
+    "http://localhost/*"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  }
 }

@@ -1,0 +1,164 @@
+"""🧾 품의 바구니 E1a (desk/pumui.py, desk/api/pumui.py, window.open_normal).
+
+물건 더하기·고치기·지우기(되돌리기), 배송비는 판매처마다 한 번, 엑셀 표 붙여 넣기, 표 복사, 새 품의·되돌리기,
+링크는 평소 크롬으로만(데스크가 쇼핑몰에 접속하지 않음), 남이 쓴 글은 글자로만·길이 자르기. 쇼핑몰 접속 없음.
+"""
+
+import unittest
+from unittest import mock
+
+from desk import pumui, window
+from tests.test_classroom_api import ApiBase
+from tests.test_collect import Env
+
+PASTE = "번호\t품명\t규격\t단위\t수량\t단가\t금액\n1\t비커\t500mL\t개\t10\t3,200\t32,000\n2\t온도계\t알코올 100℃\t개\t5\t\t12,500\n\t합계\t\t\t\t\t44,500"
+
+
+class PumuiLogicTests(unittest.TestCase):
+    def setUp(self):
+        self.env = Env()
+        self.db = self.env.db
+
+    def tearDown(self):
+        self.env.close()
+
+    def test_add_and_totals_ship_once_per_seller(self):
+        pumui.add(self.db, {"name": "비커", "qty": 10, "price": "3,200원", "ship": 3000, "url": "https://item.gmarket.co.kr/Item?goodscode=1"})
+        pumui.add(self.db, {"name": "스포이트", "qty": 20, "price": 500, "ship": 2500, "url": "https://www.gmarket.co.kr/x"})
+        pumui.add(self.db, {"name": "과학 도감", "price": 18000, "ship": 0, "url": "https://www.yes24.com/Product/Goods/1"})
+        pumui.add(self.db, {"name": "자", "price": 1000, "ship": 1500})
+        st = pumui.state(self.db)
+        self.assertEqual([i["seller"] for i in st["items"]], ["G마켓", "G마켓", "예스24", ""])
+        s = st["sum"]
+        self.assertEqual(s["sub"], 32000 + 10000 + 18000 + 1000)
+        self.assertEqual(s["ship"], 3000 + 1500)   # G마켓은 큰 것 하나, 판매처 모르는 물건은 따로
+        self.assertEqual(s["total"], s["sub"] + s["ship"])
+        self.assertEqual(st["items"][0]["amount"], 32000)
+
+    def test_clean_text_and_url(self):
+        iid = pumui.add(self.db, {"name": "<b>비커</b>\n" + "가" * 300, "url": "javascript:alert(1)", "qty": -3, "price": "abc"})
+        row = self.db.one("SELECT * FROM pumui_items WHERE id = ?", (iid,))
+        self.assertEqual(len(row["name"]), 120)
+        self.assertNotIn("\n", row["name"])
+        self.assertEqual(row["url"], "")
+        self.assertEqual(row["qty"], 1)
+        self.assertEqual(row["price"], 0)
+        with self.assertRaises(ValueError):
+            pumui.add(self.db, {"name": "  "})
+
+    def test_update_delete_undo_and_price_time(self):
+        iid = pumui.add(self.db, {"name": "비커", "price": 3000})
+        self.db.execute("UPDATE pumui_items SET price_at = '2026-11-01 08:00:00' WHERE id = ?", (iid,))
+        self.assertTrue(pumui.state(self.db)["items"][0]["old"])
+        pumui.update(self.db, iid, {"price": 3300, "qty": 4})
+        it = pumui.state(self.db)["items"][0]
+        self.assertEqual((it["price"], it["qty"], it["old"]), (3300, 4, False))
+        pumui.update(self.db, iid, {"deleted": True})
+        self.assertEqual(pumui.state(self.db)["items"], [])
+        pumui.update(self.db, iid, {"deleted": False})
+        self.assertEqual(len(pumui.state(self.db)["items"]), 1)
+
+    def test_sort(self):
+        a = pumui.add(self.db, {"name": "가"})
+        b = pumui.add(self.db, {"name": "나"})
+        pumui.update(self.db, b, {"sort": 0.5})
+        self.assertEqual([i["id"] for i in pumui.state(self.db)["items"]], [b, a])
+
+    def test_new_draft_and_reopen(self):
+        pumui.set_draft(self.db, {"title": "과학실 실험 물품 구입", "budget": "과학교육 운영"})
+        pumui.add(self.db, {"name": "비커"})
+        old = pumui.new_draft(self.db)
+        st = pumui.state(self.db)
+        self.assertEqual((st["draft"]["title"], st["items"]), ("", []))
+        self.assertIsNone(pumui.new_draft(self.db))   # 빈 품의는 그대로
+        pumui.reopen(self.db, old)
+        st = pumui.state(self.db)
+        self.assertEqual(st["draft"]["title"], "과학실 실험 물품 구입")
+        self.assertEqual(len(st["items"]), 1)
+        self.assertEqual(self.db.one("SELECT COUNT(*) AS n FROM pumui_drafts WHERE state = 'open'")["n"], 1)
+
+    def test_parse_table_with_head(self):
+        rows = pumui.parse_table(PASTE)
+        self.assertEqual([r["name"] for r in rows], ["비커", "온도계"])   # 합계 줄은 뺌
+        self.assertEqual((rows[0]["spec"], rows[0]["qty"], rows[0]["price"]), ("500mL", 10, 3200))
+        self.assertEqual(rows[1]["price"], 2500)   # 단가 없으면 금액 ÷ 수량
+
+    def test_parse_table_without_head(self):
+        rows = pumui.parse_table("비커\t500mL\t10\t3200\n시험관  18mm  50  300")
+        self.assertEqual([(r["name"], r["spec"], r["qty"], r["price"]) for r in rows],
+                         [("비커", "500mL", 10, 3200), ("시험관", "18mm", 50, 300)])
+        rows = pumui.parse_table("| 품목 | 수량 | 가격 | 링크 |\n|---|---|---|---|\n| 자석 | 3 | 1.2만 | https://www.11st.co.kr/p/1 |")
+        self.assertEqual((rows[0]["name"], rows[0]["qty"], rows[0]["price"], rows[0]["url"]),
+                         ("자석", 3, 12000, "https://www.11st.co.kr/p/1"))
+        self.assertEqual(pumui.parse_table("  \n"), [])
+
+    def test_table_text(self):
+        pumui.add(self.db, {"name": "비커", "spec": "500mL", "qty": 2, "price": 3000, "ship": 3000, "seller": "G마켓"})
+        t = pumui.table_text(pumui.state(self.db)).split("\n")
+        self.assertEqual(t[0].split("\t")[:7], ["번호", "품명", "규격", "단위", "수량", "단가", "금액"])
+        self.assertEqual(t[1].split("\t")[:7], ["1", "비커", "500mL", "개", "2", "3000", "6000"])
+        self.assertEqual(t[2].split("\t")[1:7], ["배송비(G마켓)", "", "식", "1", "3000", "3000"])
+        self.assertEqual(t[3].split("\t")[1], "합계")
+        self.assertEqual(t[3].split("\t")[6], "9000")
+
+    def test_to_int(self):
+        self.assertEqual([pumui.to_int(x) for x in ("12,300원", "1.2만", 12300.4, "", None, True)], [12300, 12000, 12300, 0, 0, 0])
+
+
+class OpenNormalTests(unittest.TestCase):
+    def test_opens_chrome_without_profile(self):
+        popen = mock.Mock()
+        ok = window.open_normal("https://www.yes24.com/Product/Goods/1", find=lambda: "/opt/chrome/chrome", popen=popen, web=mock.Mock())
+        self.assertTrue(ok)
+        cmd = popen.call_args[0][0]
+        self.assertEqual(cmd, ["/opt/chrome/chrome", "https://www.yes24.com/Product/Goods/1"])
+        self.assertFalse(any("user-data-dir" in c for c in cmd))
+
+    def test_edge_or_none_uses_default_browser(self):
+        web = mock.Mock(return_value=True)
+        self.assertTrue(window.open_normal("https://a.kr/", find=lambda: r"C:\Edge\msedge.exe", popen=mock.Mock(), web=web))
+        web.assert_called_once()
+
+    def test_rejects_non_web(self):
+        for bad in ("file:///C:/x", "javascript:alert(1)", "https://a.kr/ x", "", None, "https://a.kr/\n"):
+            self.assertFalse(window.open_normal(bad, find=lambda: "/c", popen=mock.Mock(), web=mock.Mock()), bad)
+
+
+class PumuiApiTests(ApiBase):
+    def test_flow(self):
+        s, r = self.req("GET", "/api/pumui")
+        self.assertEqual((s, r["items"]), (200, []))
+        s, r = self.req("POST", "/api/pumui/items", {"name": "비커", "qty": 2, "price": 3000})
+        self.assertEqual(s, 200)
+        iid = r["id"]
+        s, r = self.req("PATCH", f"/api/pumui/items/{iid}", {"qty": 3})
+        self.assertEqual(r["sum"]["sub"], 9000)
+        s, r = self.req("PATCH", "/api/pumui", {"title": "실험 물품 구입"})
+        self.assertEqual(r["draft"]["title"], "실험 물품 구입")
+        s, r = self.req("POST", "/api/pumui/paste", {"text": PASTE, "preview": True})
+        self.assertEqual(len(r["rows"]), 2)
+        self.assertEqual(len(self.req("GET", "/api/pumui")[1]["items"]), 1)   # 미리 보기는 넣지 않음
+        s, r = self.req("POST", "/api/pumui/paste", {"text": PASTE})
+        self.assertEqual(len(r["items"]), 3)
+        s, r = self.req("GET", "/api/pumui/table")
+        self.assertIn("비커", r["text"])
+        s, r = self.req("POST", "/api/pumui/new", {})
+        self.assertEqual(r["items"], [])
+        s, r = self.req("POST", "/api/pumui/reopen", {"id": r["undo"]})
+        self.assertEqual(len(r["items"]), 3)
+
+    def test_errors(self):
+        self.assertEqual(self.req("POST", "/api/pumui/items", {"name": ""})[0], 400)
+        self.assertEqual(self.req("PATCH", "/api/pumui/items/999", {"qty": 1})[0], 404)
+        self.assertEqual(self.req("POST", "/api/pumui/paste", {"text": "\n"})[0], 400)
+        self.assertEqual(self.req("POST", "/api/pumui/open", {"url": "file:///C:/Windows"})[0], 400)
+
+    def test_open_uses_normal_browser(self):
+        with mock.patch.object(window, "open_normal", return_value=True) as op:
+            s, r = self.req("POST", "/api/pumui/open", {"url": "https://www.11st.co.kr/products/1"})
+        self.assertEqual(s, 200)
+        op.assert_called_once_with("https://www.11st.co.kr/products/1")
+
+
+if __name__ == "__main__":
+    unittest.main()

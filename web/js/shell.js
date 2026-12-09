@@ -21,7 +21,9 @@ export const on = (name, fn) => bus.addEventListener(name, e => fn(e.detail));
 
 // ---------------------------------------------------------------- 활동 막대·목록 패널
 // view = { id, icon, label, bottom?, noSide?(목록 패널 없이 작업 영역만), renderSide(body, actions), open?() }
+// popup: 메뉴 단추 없이 팝업으로만 뜨는 화면(12-09 학사: 시간표·달력). showView 로 불러도 지금 화면은 그대로 두고 open() 만
 export function registerView(view) {
+    if (view.popup) view.noMenu = true;
     views.set(view.id, view);
     const label = menuLabel(view);
     const btn = el('button.act', {
@@ -216,12 +218,12 @@ function enterView(id) {
     const view = views.get(id);
     if (!view) return false;
     app.classList.remove('side-hidden');
-    app.classList.toggle('no-side', !!view.noSide);   // 목록이 필요 없는 화면은 빈 목록 패널을 숨김
+    app.classList.toggle('no-side', noSideOf(view));   // 목록이 필요 없는 화면은 빈 목록 패널을 숨김
     if (app.dataset) app.dataset.view = id;
     if (currentView && currentView !== id) closeModals();   // B2: 메뉴를 바꾸면 앞 메뉴의 팝업은 닫음(입력 중인 것은 남김, UI 규칙 3)
     if (currentView !== id) { setUseView(id); queueMicrotask(() => emit('view', id)); }   // 사용 기록 (0.6.13), 0.6.142 AI 채팅창 메뉴별 대화
     currentView = id;
-    for (const v of views.values()) v.button.classList.toggle('on', v.id === id);
+    for (const v of views.values()) v.button.classList.toggle('on', v.id === id || v.id === view.parent);   // parent: 메뉴 단추 없는 화면이 어느 메뉴 안인지
     $('side-title').textContent = menuLabel(view);
     clear($('side-actions'));
     clear($('side-body'));
@@ -235,17 +237,27 @@ export function showView(id, fromClick = false) {
     const realId = subMode ? 'calendar' : id;
     const view = views.get(realId);
     if (!view) return;
+    if (view.popup) { view.open?.(subMode || undefined); return; }
     // 같은 버튼을 다시 누르면 목록 패널 접기/펴기 (VS Code 와 같은 동작)
-    if (fromClick && currentView === realId && !isNarrow() && !view.noSide && !subMode) {
+    if (fromClick && currentView === realId && !isNarrow() && !noSideOf(view) && !subMode) {
         app.classList.toggle('side-hidden');
         return;
     }
     const prevView = currentView;
     enterView(realId);
     const restore = prevView !== realId && !subMode ? lastViewTab.get(realId) : null;
-    if (view.open && (!isNarrow() || !fromClick || view.noSide || subMode)) view.open(subMode || undefined);
+    if (view.open && (!isNarrow() || !fromClick || noSideOf(view) || subMode)) view.open(subMode || undefined);
     if (restore && tabs.has(restore) && currentView === realId) activate(restore);
-    if (isNarrow()) app.classList.toggle('show-main', !!view.noSide);
+    if (isNarrow()) app.classList.toggle('show-main', noSideOf(view));
+}
+
+// noSide 는 참·거짓 또는 함수(학급처럼 첫 화면만 목록 칸 없이). 바뀌면 syncSide() 로 다시 맞춤
+const noSideOf = view => (typeof view.noSide === 'function' ? !!view.noSide() : !!view.noSide);
+export function syncSide() {
+    const view = views.get(currentView);
+    if (!view) return;
+    app.classList.toggle('no-side', noSideOf(view));
+    if (isNarrow()) app.classList.toggle('show-main', noSideOf(view));
 }
 
 export function refreshSide() {
@@ -366,6 +378,7 @@ export function pinTab(id, pinnedId) {
 // 같은 id 가 열려 있으면 그 팝업을 앞으로 (refresh 면 새 내용으로). 바깥을 눌러도 닫히지 않음 (✕·Esc·양식의 닫기 단추로)
 const popups = new Map();
 export const popupOpen = id => popups.has(id);
+export const findPopup = id => popups.get(id) || null;
 
 export function openPopup(spec) {
     const open = popups.get(spec.id);
@@ -386,7 +399,7 @@ export function openPopup(spec) {
         setFoot: (...nodes) => m.setFoot(...nodes),   // B2: 아래 단추 줄(늘 보임) — render 안에서 tab.setFoot(취소, 저장)
         rerender: () => { clear(pane); m.setFoot(); tab.spec.render(pane, tab); },
     };
-    const m = modal({ title: plainTitle(spec.title), body: pane, wide: spec.wide !== false, backdropClose: false, keep: !!spec.keep,
+    const m = modal({ title: plainTitle(spec.title), body: pane, wide: spec.wide !== false, size: spec.size || '', backdropClose: false, keep: !!spec.keep, actions: spec.actions || [],
         onClose: () => { popups.delete(spec.id); spec.onClose?.(); emit('popup-closed', spec.id); } });
     tab.box = m.box;
     popups.set(spec.id, tab);
@@ -494,6 +507,7 @@ export function activeTabInfo() {
     return tab ? { id: tab.id, itemId: tab.itemId ?? null, doc: tab.doc ?? null, view: currentView } : null;
 }
 
+export const listTabs = () => [...tabs.values()];   // D-a 쪽지 쓰기 칸 '📎 열린 문서 붙이기' (msgattach.js)
 export function findTab(id) {
     const tab = tabs.get(id);
     if (tab) return tab;
