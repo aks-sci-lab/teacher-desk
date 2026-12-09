@@ -2526,6 +2526,9 @@ body.desk-file-dragging #app.dock-float #dock-rail .dock-rail-tab { background: 
 .ecl-st { font-size: var(--t-sm); font-weight: 600; padding: 1px 8px; border-radius: var(--r-sm); background: var(--bg-soft, #eef1f5); }
 .ecl-st[data-st="open"] { background: #e3f5e8; color: #17703a; }
 .ecl-st[data-st="closed"] { background: #f1f1f1; color: #666; }
+.ecl-rules { margin: 4px 0 6px; padding: 4px 8px; border-radius: var(--r-sm); }
+.ecl-rules[data-st="ok"] { background: var(--ok-soft); color: var(--ok); }
+.ecl-rules[data-st="old"] { background: var(--warn-soft); color: var(--warn); }
 
 /* 0.6.178 업데이트 뒤 '새로 바뀐 것' 팝업 (whatsnew.js) */
 .whatsnew { width: min(520px, 86vw); padding: 12px 20px 16px; }

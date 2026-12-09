@@ -17,7 +17,8 @@ def _run(fn, *args, **kwargs):
 
 def _state(app):
     ec = app.evalcloud
-    return {**ec.status(), "evals": ec.list_evals() if ec.connected() else []}
+    return {**ec.status(), "evals": ec.list_evals() if ec.connected() else [],
+            "rules_ok": ec.rules_ok(), "rules_mark": evalcloud.rules_mark()}
 
 
 @api("GET", "/api/evalcloud")

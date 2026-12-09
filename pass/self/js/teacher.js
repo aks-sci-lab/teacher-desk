@@ -3,7 +3,7 @@
 // 이름은 클라우드에 없음: [명렬]에 붙여 넣은 '학번 이름'이 이 브라우저에만 저장돼 반·번호와 맞춰진다.
 import { h, clear, toast, ask, popup } from './ui.js';
 import { AREAS, ITEMS, FEEL, FEEL_KEY, STEPS, key, clsLabel, clsSort, latest, parseRoster, CSV_HEAD, rows, toCsv, fmtTime, filledCount, studentHash, seatsToMake } from './core.js';
-import { teacherClient, teacherSaved, teacherLogin, teacherLogout, teacherApi } from './cloud.js';
+import { teacherClient, teacherSaved, teacherLogin, teacherLogout, teacherApi, rulesMark } from './cloud.js';
 
 const app = document.getElementById('app');
 const ROSTER_KEY = 'td-self:roster:v1';
@@ -41,25 +41,19 @@ function login(errText) {
         form, h('div', { class: 'row', style: { marginTop: '10px' } }, make)));
 }
 
-async function rulesHelp() {
-    let text = '';
-    try { text = await (await fetch('./rules.txt', { cache: 'no-store' })).text(); } catch (e) { text = ''; }
-    const copy = h('button', { class: 'btn primary', type: 'button' }, '📋 규칙 복사');
-    copy.addEventListener('click', async () => {
-        if (!text.includes('__TEACHER_UID__')) { toast('규칙 파일을 불러오지 못했어요. 새로고침해 주세요.', true); return; }
-        await navigator.clipboard.writeText(text.replace('__TEACHER_UID__', api.uid()));
-        toast('복사했어요. 콘솔 규칙 칸에 전부 바꿔 붙여 넣고 [게시]를 누르세요.');
-    });
+// 합친 규칙(desk/evalcloud.rules 를 Pages 가 rules.txt 로 올림)에서 '규칙 판'만 읽음. 복사·게시는 데스크 ⚙ 설정 한 곳(선생님 12-09)
+async function loadRules() {
+    try { return await (await fetch('./rules.txt', { cache: 'no-store' })).text(); } catch (e) { return ''; }
+}
+
+function rulesHelp() {
     clear(app);
     app.append(h('div', { class: 'card login', style: { maxWidth: '640px' } },
-        h('h1', { style: { fontSize: '20px' } }, '처음 한 번: Firebase 규칙 다시 게시'),
-        h('p', { style: { margin: '8px 0' } }, '자기 평가서를 받을 자리가 아직 규칙에 없어요. 두 단계면 끝나요.'),
-        h('ol', null,
-            h('li', null, '아래 [📋 규칙 복사]를 누릅니다(선생님 계정 번호가 들어가 있어요).'),
-            h('li', null, h('a', { href: 'https://console.firebase.google.com/project/td-eval-90696/firestore/databases/-default-/rules', target: '_blank', rel: 'noopener' }, 'Firebase 규칙 화면'),
-                ' 을 열어 규칙 칸을 전부 지우고 붙여 넣은 뒤 [게시].')),
-        h('p', { class: 'muted small' }, '데스크의 수행평가·수강신청 규칙도 같이 들어 있어 그대로 계속 쓸 수 있어요.'),
-        h('div', { class: 'row', style: { marginTop: '10px' } }, copy, h('button', { class: 'btn', type: 'button', onClick: main }, '게시했어요 — 다시 확인'))));
+        h('h1', { style: { fontSize: '20px' } }, '한 번만: Firebase 규칙 새로 게시'),
+        h('p', { style: { margin: '8px 0' } }, '게시된 규칙이 예전 것이라 자기 평가서를 받을 자리가 아직 없어요.'),
+        h('p', { style: { margin: '8px 0' } }, h('b', null, '업무 데스크 ⚙ 설정 → 📝 평가 클라우드'), '에서 [📋 규칙 복사] → [규칙 화면 열기]에 전부 바꿔 붙여 넣고 [게시]해 주세요.'),
+        h('p', { class: 'muted small' }, '규칙 복사는 설정 한 곳에만 있어요. 수행평가·수강신청·자기 평가서·전자칠판 규칙이 하나로 합쳐져 있어 한 번만 게시하면 돼요.'),
+        h('div', { class: 'row', style: { marginTop: '10px' } }, h('button', { class: 'btn primary', type: 'button', onClick: main }, '게시했어요 — 다시 확인'))));
 }
 
 async function main() {
@@ -67,7 +61,8 @@ async function main() {
     api = teacherApi(teacherClient());
     clear(app).append(h('p', { class: 'muted', style: { padding: '20px' } }, '불러오는 중…'));
     try {
-        if (!(await api.rulesOk())) return rulesHelp();
+        const rules = await loadRules();
+        if (!(await api.rulesOk(rulesMark(rules)))) return rulesHelp();
         const forms = (await api.listForms()).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
         const last = localStorage.getItem(LAST_KEY);
         const cur = forms.find((f) => f.id === last) || forms[0] || null;
