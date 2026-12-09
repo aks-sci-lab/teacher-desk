@@ -67,6 +67,29 @@ export function pairUrl(base, path) {
     return `${base}/open?next=${encodeURIComponent(next)}`;
 }
 
+// 빠른 배포 U0: 화면 본체(main.js)를 불러오다 실패하면(웹에 올린 파일이 빠졌거나 인터넷이 끊김) 빈 화면 대신 안내 (web/js/boot.js)
+export const LOAD_FAIL_TITLE = '화면을 불러오지 못했어요';
+export function loadFailLines(isWeb) {
+    return isWeb ? [
+        '웹에서 화면 파일을 받다가 멈췄어요. 인터넷이 잠깐 끊겼거나 새 화면을 올리는 중일 수 있어요.',
+        '[다시 시도]를 누르거나, 지금 바로 쓰시려면 [PC 화면으로 열기]를 눌러 주세요. 기록은 PC 에 그대로 있어요.',
+    ] : [
+        '화면 파일을 불러오다 멈췄어요. [다시 시도]를 눌러도 같으면 업무 데스크를 껐다 켜 주세요.',
+    ];
+}
+
+// load() 가 실패하면 오류를 개발자 도구에 남기고 onFail(오류) 을 부름. 됐으면 true
+export async function loadScreen(load, onFail) {
+    try {
+        await load();
+        return true;
+    } catch (err) {
+        console.error('[desk] 화면을 불러오지 못했어요', err);
+        onFail(err);
+        return false;
+    }
+}
+
 const store = (kind) => { try { return kind === 'local' ? window.localStorage : window.sessionStorage; } catch { return null; } };
 
 function init() {
