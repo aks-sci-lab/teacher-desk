@@ -86,3 +86,42 @@ test("여러 파일을 순서와 상관없이 종류별로", () => {
   assert.deepEqual(all.unknown, ["모름.xlsx"]);
   assert.equal(all.homeroom, null);
 });
+
+test("6단계에 넣을 모양: 학번 열쇠·배정표·학급 편성 자료(이름 없음)·블록 시간", () => {
+  assert.equal(Y.yearfileKeyFromId("20312"), "2-3-12");
+  assert.equal(Y.yearfileKeyFromId("abc"), "");
+  const homeroom = { students: [
+    { name: "김가온", gender: "F", current: { grade: "2", classroom: "01", number: "1" }, next: { grade: "3", classroom: "2", number: "2" }, score: 88.5, tier: 0, subjects: { ko: 90 }, courses: ["기하"] },
+    { name: "이하늘", gender: "M", current: { grade: "2", classroom: "1", number: "2" }, next: { grade: "3", classroom: "11", number: "3" }, score: 61, tier: 2, subjects: {}, courses: [] }],
+    separate: [["20101", "20102"], ["20101", "29999"]], together: [] };
+  assert.deepEqual(Y.yearfileClassMapFromHomeroom(homeroom), { "2-1-1": { classroom: "2", number: 2 }, "2-1-2": { classroom: "11", number: 3 } });
+  const data = Y.yearfileHomeroomData(homeroom, "결과.xlsx");
+  assert.equal(data.grade, "2");
+  assert.equal(data.students.length, 2);
+  assert.ok(!JSON.stringify(data).includes("김가온"), "이름은 저장하지 않음");
+  assert.deepEqual(data.separate, [["2-1-1", "2-1-2"]], "맞추지 못한 학번 쌍은 뺌");
+  assert.ok(data.issues.length === 1);
+  assert.deepEqual(Y.yearfileBlockTimes({ blocks: { B: ["월2"], A: ["월5", "화2"] } }), { A: "월5,화2", B: "월2" });
+});
+
+test("블록 배정 파일 → 6단계 분반·학생 고정(같은 블록 두 분반 = 순번대로)", () => {
+  const read = Y.yearfileReadBlocks([blockSheet()]);
+  const result = {
+    blocks: [{ id: "b1", letter: "A" }, { id: "b3", letter: "C" }, { id: "b4", letter: "D" }, { id: "b5", letter: "E" }],
+    sections: [
+      { id: "s1", courseName: "스포츠생활2", ord: 1 }, { id: "s2", courseName: "스포츠생활2", ord: 2 },
+      { id: "s3", courseName: "주제 탐구 독서", ord: 1 }, { id: "s4", courseName: "주제 탐구 독서", ord: 2 },
+      { id: "s5", courseName: "심화 영어", ord: 1 }, { id: "s6", courseName: "심화 영어", ord: 2 }] };
+  const pins = Y.yearfilePins(read, result);
+  assert.deepEqual(pins.sections, { s1: "b3", s2: "b3", s3: "b1", s4: "b4", s5: "b1", s6: "b5" });
+  assert.deepEqual(pins.students["2-6-4"], ["s1", "s3", "s6"]);
+  assert.deepEqual(pins.students["2-8-5"], ["s2", "s4"], "구분 2 = 그 블록 두 번째 분반");
+  assert.ok(pins.problems.some((p) => p.includes("융합과학")), "6단계에 없는 과목은 알려 줌");
+  // 분반 수가 다르면 그 과목은 넘김
+  const fewer = Y.yearfilePins(read, { blocks: result.blocks, sections: result.sections.filter((s) => s.id !== "s6") });
+  assert.ok(fewer.problems.some((p) => p.startsWith("심화 영어")));
+  assert.ok(!("s5" in fewer.sections));
+  // 블록이 모자라면 알려 줌
+  const noE = Y.yearfilePins(read, { blocks: result.blocks.filter((b) => b.letter !== "E"), sections: result.sections });
+  assert.ok(noE.problems.some((p) => p.includes("E블록이 없습니다")));
+});

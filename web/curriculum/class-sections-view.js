@@ -126,7 +126,7 @@ function classSectionsRestore(saved) {
   const result = {};
   for (const [key, value] of Object.entries(saved)) {
     if (key === "settings" && classSectionsPlain(value)) result.settings = value;
-    else if (key === "classMaps" && classSectionsPlain(value)) result.classMaps = value;
+    else if ((key === "classMaps" || key === "homeroom") && classSectionsPlain(value)) result[key] = value;
     else if (/^\d+$/.test(key) && classSectionsPlain(value)) {
       result[key] = Object.fromEntries(Object.entries(value).filter(([, entry]) => classSectionsPlain(entry)));
     }
