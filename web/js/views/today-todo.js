@@ -6,6 +6,7 @@ import { findTab } from '../shell.js';
 import { openItem } from './inbox.js';
 import { openCalendar } from './calendar.js';
 import { ddayOf } from './today-merge.js';
+import { undoToast } from '../undo.js';
 
 export const DRAG_TYPE = 'application/x-desk-todo';
 const REORDER = 'application/x-desk-reorder';
@@ -21,7 +22,13 @@ export function card(title, count, side, body, cls = '') {
         body);
 }
 
-export const patchTodo = guarded(async (t, change) => { await api.patch(`/api/todos/${t.id}`, change); rerender(); });
+export const patchTodo = guarded(async (t, change) => {
+    const r = await api.patch(`/api/todos/${t.id}`, change);
+    rerender();
+    // 12-09 규칙 4: 쪽지·공문에서 만든 마지막 할 일을 체크하면 그 자료도 끝냄 → 알림 한 줄, [되돌리기] 하나로 둘 다 돌아옴
+    const d = r?.item_done;
+    if (d?.undo) undoToast(`할 일을 다 해서 '${String(d.title || '').slice(0, 24)}'도 끝냈어요`, d.undo, rerender);
+});
 
 export const addTodo = guarded(async payload => {
     await api.post('/api/todos', payload);

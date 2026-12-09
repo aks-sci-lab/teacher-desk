@@ -23,7 +23,7 @@ function folderBuild() {
             + '끄면 이것들이 모두 숨고 멈춥니다. 고른 폴더와 읽어 둔 내용은 지우지 않아서 다시 켜면 그대로 씁니다.'),
         item('업무 폴더 고르기 바꾸기 경로 찾아보기', pathBox));
     const tidyNote = el('p.small.muted.set-fold-note');
-    const tidyBtn = el('button.btn.small', { type: 'button', onclick: openTidy }, '🧹 정리 열기');
+    const tidyBtn = el('button.btn.small', { type: 'button', onclick: openTidy }, '🧹 정리');
     const tidyBox = el('div.set-fold-card',
         checkField('tidy_use', '② 자료 정리 (들어온 파일을 학년도 › 분류 폴더로)',
             '쿨메신저로 받은 첨부, 에듀파인에서 PC 저장한 공문 파일, 업무 폴더 맨 위에 새로 생긴 파일을 1분 안에 학년도 › 분류 폴더로 옮깁니다. '

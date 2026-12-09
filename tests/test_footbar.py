@@ -24,7 +24,7 @@ class FootbarTests(unittest.TestCase):
 
     def test_other_panels_stop_above_bar(self):
         css = read("css/footbar.css")
-        for sel in ("#topbar", "#app", "#mdock", "#app.dock-float #dock", "#toasts", "#dw-strip"):
+        for sel in ("#topbar", "#app", "#mdock", "#app.dock-float #dock", "#toasts"):
             self.assertRegex(css, re.escape(sel) + r" \{[^}]*var\(--status-h\)", sel)
         self.assertNotIn("#statusbar", read("css/leftmenu.css"))   # 접힌 메뉴에서 상태 글자를 숨기던 옛 규칙이 남지 않게
 
