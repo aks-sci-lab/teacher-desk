@@ -34,7 +34,7 @@ class DocBackTests(unittest.TestCase):
         win = read("docwin.js")
         self.assertIn("'✉ 보내기'", win)
         self.assertIn("send: tab.file || typeof tab.spec.place === 'function' ? guardedSend(tab) : null", win)
-        self.assertIn("clear(modeBtns, sendBtn,", win)
+        self.assertIn("clear(modeBtns, o.tool || null, sendBtn,", win)   # [✎ 고치기](미리보기) 다음
         back = read("docback.js")
         self.assertIn("export async function sendTab(tab)", back)
         self.assertNotIn("다른 분께'", back)

@@ -133,6 +133,7 @@ export function winMenu(w, e) {
 
 // openWin({ id?, title, body(요소), file?, kind?('doc'|'folder'), wide?, mode?, modeKey?, menu?(), unsaved?(),
 //           onFocus?(), onMode?(mode|'min'), onRequestClose?(), onDestroy?(), send?() })
+// tool: 머리 오른쪽 [✉ 보내기] 앞에 둘 단추 하나 (한글 미리보기 [✎ 고치기], hwp/viewmode.js)
 // send: 머리 오른쪽 [✉ 보내기] (선생님 12-09 "그냥 보내기는 항상") — 어떤 문서 창에서나 새 쪽지 칸에 붙여 엶
 // 창.setAction(요소|null): 머리 아래 한 줄 (쪽지 첨부·쪽지로 만든 문서면 [↩ 쪽지로] [↩ 답장에 붙이기], docback.js)
 export function openWin(o) {
@@ -236,7 +237,7 @@ export function openWin(o) {
 
     const drawBtns = () => {
         const isMax = w.mode === 'max';
-        clear(modeBtns, sendBtn,
+        clear(modeBtns, o.tool || null, sendBtn,
             svgBtn('left', '화면 왼쪽 반에 붙이기 (화면 분할)', () => w.setMode(w.mode === 'left' ? 'normal' : 'left')),
             svgBtn('right', '화면 오른쪽 반에 붙이기 (화면 분할)', () => w.setMode(w.mode === 'right' ? 'normal' : 'right')),
             svgBtn(isMax ? 'normal' : 'max', isMax ? '원래 크기로' : '전체 화면', () => w.setMode(isMax ? 'normal' : 'max')),
@@ -384,12 +385,14 @@ setFloatHost({
             menu: () => [{ label: tab.view === 'documents' ? '⇲ 문서 작성 탭으로 옮기기' : '⇲ 탭으로 옮기기', onclick: () => dockTab(tab.id) }],
             // 업무 폴더 파일이거나 저장 자리를 아는 편집기(만든 문서 포함)면 늘 [✉ 보내기] (docback.js)
             send: tab.file || typeof tab.spec.place === 'function' ? guardedSend(tab) : null,
+            tool: tab.spec.headTool?.() || null,
         });
         if (tab.winAction) tab.win.setAction(tab.winAction());   // 탭으로 옮겼다 다시 띄워도 (msgattach.js)
     },
     detach(tab) {
         const w = tab.win;
         tab.win = null;
+        tab.spec.onUnfloat?.();   // 창 머리 단추가 사라지므로 (한글 미리보기는 고치기 상태로)
         w?.destroy();
     },
     focus(tab) {
