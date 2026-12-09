@@ -39,6 +39,9 @@ const ACTIONS = [
     // 12-09 흐름 검토: Ctrl+K '정리' 가 설정만 찾던 것 → 🧹 정리 팝업을 바로 (업무 폴더 창도 옆에 같이 뜸)
     { ico: 'files', label: '🧹 정리 (정리 기다리는 파일·겹친 파일·되돌리기)', words: '정리 파일 정리 기다리는 파일 겹친 중복 같은 파일 여러 판 되돌리기 격리 옮기기 자동 정리 정리 도우미',
         run: async () => (await import('./tidypop.js')).openTidyPop() },
+    // 에듀파인 품의 E1a (12-09): 살 물건 모으기·합계·표 복사 창
+    { ico: 'files', label: '🧾 품의 창 열기 (살 물건 모으기·합계·표 복사)', words: '품의 품의서 에듀파인 구입 구매 물품 물건 사기 장바구니 바구니 견적 견적서 산출기초조사서 산출 학교회계',
+        run: async () => (await import('./pumui.js')).openPumui() },
     { ico: 'spark', label: 'AI 채팅 열기', words: 'ai 채팅 질문 묻기 물어보기 비서 대화', run: () => openDock({ hover: false, focus: true }) },
     { ico: 'search', label: '글자 크게·작게 하기', words: '글자 글씨 크기 크게 작게 확대 축소 화면 키우기 줄이기',
         run: () => toast('Ctrl 과 + 를 같이 누르면 글자가 커지고, Ctrl 과 - 는 작아져요. Ctrl 과 0 은 원래대로예요.', 'info', 9000) },
