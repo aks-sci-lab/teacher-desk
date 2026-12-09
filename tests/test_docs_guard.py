@@ -3,6 +3,9 @@
 - 합치기 겹침 표시(<<<<<<< / >>>>>>>)가 커밋된 채 남지 않게(12-09 한 PR 에서 CHANGELOG·DESIGN·HANDOFF 에 남았던 일).
 - AGENTS.md 는 10KB 안쪽(모든 도구가 일을 시작할 때마다 읽음).
 - 저장소 스킬(.claude/skills/*/SKILL.md)은 맨 위에 name·description 이 있어야 도구가 찾음.
+- docs/HANDOFF.md 는 8KB 안쪽, 줄기 칸마다 3줄까지, PR 상태 꼬리표 없이(2026-12-09 새 틀: 줄을 더하지 않고 바꿔 씀).
+- docs/PC-CHECKS.md 는 같은 줄 두 번·PR 상태 꼬리표 없이, '지금 꼭 볼 것' 10개까지(앱 '확인해 주실 것' 창이 그대로 읽음).
+- AGENTS.md·HANDOFF.md 가 가리키는 저장소 파일이 실제로 있는지, CI 가 node 시험을 빠짐없이 돌리는지.
 
 .md 만 바꾼 PR 에서도 .github/workflows/docs.yml 이 이 시험을 돌린다.
 """
@@ -14,6 +17,9 @@ ROOT = Path(__file__).resolve().parent.parent
 TEXT_EXT = {".md", ".py", ".js", ".mjs", ".cjs", ".css", ".html", ".json", ".yml", ".yaml", ".txt", ".bat"}
 SKIP_DIRS = {".git", "data", "node_modules", "vendor", "dist", "build", "__pycache__"}
 AGENTS_MAX_BYTES = 10 * 1024
+HANDOFF_MAX_BYTES = 8 * 1024
+PR_TAG = re.compile(r"\((?:[^()]*?(?:묶음 대기|따로 머지|다음 판)[^()]*?)\)")
+REPO_TOPS = ("desk/", "web/", "tests/", "tools/", "docs/", "pass/", "neis-work-auto/", "browser-extension/", ".github/", ".claude/")
 MARKER = re.compile(r"^(<<<<<<< |>>>>>>> )", re.M)
 
 
@@ -44,6 +50,49 @@ class DocsGuardTests(unittest.TestCase):
             self.assertTrue(head.startswith("---"), f"{p.parent.name}: 맨 위 --- 머리말")
             self.assertRegex(head, r"(?m)^name:\s*\S", f"{p.parent.name}: name")
             self.assertRegex(head, r"(?m)^description:\s*\S", f"{p.parent.name}: description")
+
+
+    def test_handoff_short_and_rewritten(self):
+        path = ROOT / "docs" / "HANDOFF.md"
+        self.assertLessEqual(len(path.read_bytes()), HANDOFF_MAX_BYTES, "HANDOFF 는 8KB 안쪽 — 끝난 줄은 지우고 그 줄기 칸을 바꿔 쓰기")
+        section, rows = None, {}
+        for ln in path.read_text(encoding="utf-8").splitlines():
+            if ln.startswith("## "):
+                section = ln[3:]
+                rows[section] = 0
+            elif section and ln.startswith("- "):
+                rows[section] += 1
+                self.assertNotRegex(ln, PR_TAG, f"HANDOFF '{section}': PR 상태는 라벨로, 여기엔 적지 않음")
+        self.assertGreaterEqual(len(rows), 5, "줄기 칸('## ')이 있어야 함")
+        for name, n in rows.items():
+            self.assertLessEqual(n, 3, f"HANDOFF '{name}' 칸이 {n}줄 — 지금·다음·주의 세 줄까지")
+
+    def test_pc_checks_tidy(self):
+        lines = (ROOT / "docs" / "PC-CHECKS.md").read_text(encoding="utf-8").splitlines()
+        items = [ln for ln in lines if re.match(r"(- |\d+\. )", ln)]
+        self.assertEqual(len(items), len(set(items)), "PC-CHECKS 에 같은 줄이 두 번 — 같은 기능 줄은 하나로")
+        for ln in items:
+            self.assertNotRegex(ln, PR_TAG, "PC-CHECKS 에 PR 상태 꼬리표 — 라벨로: " + ln[:60])
+        top, urgent = "", 0
+        for ln in lines:
+            if ln.startswith("## "):
+                top = ln[3:]
+            elif top.startswith("지금 꼭 볼 것") and re.match(r"(- |\d+\. )", ln):
+                urgent += 1
+        self.assertTrue(any(ln.startswith("## 지금 꼭 볼 것") for ln in lines))
+        self.assertLessEqual(urgent, 10, "'지금 꼭 볼 것'은 10개까지(넘으면 선생님께 먼저 알림, 지침 규칙 3)")
+
+    def test_paths_in_agents_and_handoff_exist(self):
+        for name in ("AGENTS.md", "docs/HANDOFF.md"):
+            for ref in re.findall(r"`([^`\s]+)`", (ROOT / name).read_text(encoding="utf-8")):
+                if not ref.startswith(REPO_TOPS) or "<" in ref:
+                    continue
+                hits = list(ROOT.glob(ref.rstrip("/"))) if "*" in ref else [ROOT / ref.rstrip("/")]
+                self.assertTrue(hits and all(h.exists() for h in hits), f"{name}: `{ref}` 가 저장소에 없음")
+
+    def test_ci_runs_every_node_test(self):
+        wf = (ROOT / ".github" / "workflows" / "desk-portable.yml").read_text(encoding="utf-8")
+        self.assertIn("node --test tests/*.test.cjs tests/*.test.mjs", wf, "CI 가 tests 의 node 시험을 빠짐없이 돌려야 함")
 
 
 if __name__ == "__main__":
