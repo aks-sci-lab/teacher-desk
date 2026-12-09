@@ -5,7 +5,7 @@ description: teacher-desk 저장소에서 '묶음 대기' PR 을 모아 한 버�
 
 # 묶음 머지 (teacher-desk 머지 전용 스레드)
 
-개발 스레드는 `VERSION` 을 올리지 않고 PR 에 라벨(`묶음 대기`·`따로 머지`·`선생님 판단`)을 붙여 둔다. 머지는 이 스레드만 한다.
+개발 스레드는 `VERSION`·CHANGELOG·WHATSNEW 를 고치지 않고 바뀐 점 조각(`docs/changes/<날짜>-<주제>.md`)을 더한 뒤 PR 에 라벨(`묶음 대기`·`따로 머지`·`선생님 판단`)을 붙여 둔다. 머지는 이 스레드만 한다.
 
 - 묶음: `묶음 대기` 가 3개 이상 모였거나 하루 작업을 마칠 때. 버전 한 번·빌드 한 번.
 - 따로: `따로 머지`(급한 고침, 평가·웹 게시·배포·서명·자료 옮김 같은 크거나 위험한 변경). CI 통과 뒤 하나씩.
@@ -15,12 +15,12 @@ description: teacher-desk 저장소에서 '묶음 대기' PR 을 모아 한 버�
 
 1. **대기 PR 찾기**: `gh api -X GET repos/aks-sci-lab/teacher-desk/issues -f labels='묶음 대기' -f state=open -f per_page=100 --jq '.[]|select(.pull_request)|.number'`. 각 PR 에 `gh api repos/aks-sci-lab/teacher-desk/pulls/N --jq '[.state,.head.ref,.head.sha,.mergeable_state]|@tsv'`. main 의 VERSION 도 확인(`git show origin/main:desk/__init__.py`).
 2. **묶음 브랜치**: `git checkout -B <브랜치> origin/main`, 각 PR 브랜치를 `git fetch origin "+<b>:refs/remotes/origin/<b>"` 로 받아 `git merge --no-edit`. 받기 직전에 head sha 를 다시 읽는다(옛 head 를 합친 일이 세 번 있었음).
-3. **충돌 풀기**: 거의 `desk/__init__.py`·`docs/CHANGELOG.md`·`docs/WHATSNEW.md`·DESIGN·HANDOFF·PC-CHECKS.
+3. **충돌 풀기**: 거의 DESIGN·HANDOFF·PC-CHECKS(조각 전 방식으로 연 PR 이면 CHANGELOG·WHATSNEW 도).
    - CHANGELOG·WHATSNEW·DESIGN: 겹침 표시 줄만 지워 양쪽 줄을 다 살린다.
    - HANDOFF: 양쪽 줄을 쌓지 말고 그 줄기 칸을 하나로 합쳐 3줄 안으로 다시 쓴다. PC-CHECKS: 같은 기능 줄은 하나로.
    - `desk/__init__.py`: VERSION 줄은 하나만, `python -c "import desk;print(desk.VERSION)"` 로 확인.
    - 겹침 표시가 남으면 `tests/test_docs_guard.py` 가 빨간불을 낸다.
-4. **버전·바뀐 점**: main·열린 PR 중 가장 큰 번호 +1 하나. 각 PR 의 '(다음 판)'·'(묶음 대기)' 자리표를 그 번호로 바꾸고, CHANGELOG 맨 아래에 "0.6.x 에 #A·#B 를 한 번에 합침" 한 줄. `docs/WHATSNEW.md` 맨 아래에 그 버전 줄이 꼭 있어야 한다(시험이 찾음).
+4. **판 올리기**(판을 내보낼 때만 — 아침·점심 판, 급한 고침. 새벽 머지는 판 없이): 묶음 브랜치에서 `python tools/bump.py` 로 미리 보고 `python tools/bump.py --write --note "#A·#B 를 한 번에 합침"` → `git add -A desk/__init__.py docs` 커밋 하나. 도구가 판 +1(main 판 기준, 더 큰 번호는 `--version`), `docs/changes/` 조각을 CHANGELOG·WHATSNEW(`- 판: …` 한 줄, 시험이 찾음)·PC-CHECKS 칸으로 모으고 조각을 지우며, 지난 판 이후의 옛 '(다음 판)'·'(묶음 대기)' 자리표도 그 판으로 바꾼다. '못 바꾼 자리표' 주의가 뜨면 그 줄만 손으로. 조각 모양이 틀리면 멈추니 그 조각을 고친다(`--check`).
 5. **시험·PR**: `python3 -m unittest discover -s tests -t .`(약 6분)·`node --test tests/*.test.cjs tests/*.test.mjs`. 푸시 뒤 묶음 PR 을 연다(`.github/pull_request_template.md` 칸대로, 쉬운 한국어).
 6. **CI 기다리기**: tests·eval-rules·windows-zip 모두 success(windows-zip 25~35분). 기다림은 포그라운드 반복. `mergeable_state` 가 dirty 면 main 을 합쳐 다시 푸시.
 7. **머지**: `gh api -X PUT repos/aks-sci-lab/teacher-desk/pulls/N/merge -f merge_method=merge`. 머지 뒤 각 PR head 가 main 에 들어갔는지 `git merge-base --is-ancestor <sha> origin/main` 로 확인. 원래 PR 에 "묶음 PR #N(0.6.x)에 들어가 머지됐어요" 댓글을 달고 닫는다(이미 머지됨이면 그대로).

@@ -69,7 +69,7 @@
 
 ## 일하는 틀(지침·시험·머지)
 - 지금: 규칙은 `AGENTS.md` 한 곳, 머지 라벨 셋, 지킴이 시험(파일 길이·브라우저 기본 창·한쪽 색 띠·겹침 표시·문서 모양), 선생님께 여쭐 것은 앱 '확인해 주실 것' 창(답은 학교 PC `data/asks-answers.json`).
-- 다음: 머지 때 버전 번호를 자동으로 붙이기(계획·검토 먼저).
+- 다음: 뼈대 줄기(계획·검토 끝, 문서 'https://claude.ai/artifact/B1QJv1pSX2pm1cA9RR7PtP') S0 바뀐 점 조각(`docs/changes/`·`tools/bump.py`) → S1a 보관·DESIGN 차례 → S2a server.py 안 고쳐도 되게 → S2b 옮기기(판 직후·windows-zip 뒤) → S5 지킴이.
 - 주의: 머지는 머지 전용 스레드만(스킬 `td-bundle-merge`).
 
 ## 나중 과제 (선생님이 다시 말하면)

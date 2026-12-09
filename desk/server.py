@@ -25,7 +25,7 @@ import socket
 import urllib.error
 import urllib.request
 
-from . import VERSION, applog, itemdone, webhost, aiclass, evalcloud, examgate, attcheck, cliconnect, fileorg, folderdoc, register, cloudcrypt, cloudsync, gdrive, schoolshare, gcal, calllog, classhome, classrecords, classroom, classvote, visits, neisfill, capture as capture_mod, extlink, updater, window as window_mod, absence, ai, bell, coolmsg, extract, holidays, localai, neis, picker, printing, preview, providers, queries, schoolcal, timetable, weekplan
+from . import VERSION, applog, itemdone, webhost, aiclass, evalcloud, examgate, attcheck, cliconnect, fileorg, folderdoc, register, cloudcrypt, cloudsync, gdrive, schoolshare, gcal, calllog, classhome, classrecords, classroom, classvote, visits, neisfill, pumui as pumui_mod, capture as capture_mod, extlink, updater, window as window_mod, absence, ai, bell, coolmsg, extract, holidays, localai, neis, picker, printing, preview, providers, queries, schoolcal, timetable, weekplan
 from .collect import SOURCES, add_text_item, cool_me, diagnose, item_file
 from .config import APP_DIR, folder_on, folder_off_text, tidy_on
 from .db import now_str
@@ -336,6 +336,13 @@ def make_handler(app):
                     return self.send_json(200, extlink.save_structure(app, self.read_json()))
                 except ValueError as e:
                     raise ApiError(400, str(e))
+            if path == "/capture/pumui" and method == "GET":   # 에듀파인 품의 넣기(E3): 지금 품의 읽기
+                return self.send_json(200, pumui_mod.capture_view(app.db))
+            if path == "/capture/pumui/done" and method == "POST":   # 넣기를 마친 기록(지문)
+                try:
+                    return self.send_json(200, pumui_mod.mark_inserted(app.db, self.read_json().get("fp")))
+                except ValueError as e:
+                    raise ApiError(409, str(e))
             try:
                 # 나이스 입력 칸 채우기: 구조 받기 · 채우기 요청 가져가기(기다려 받기) · 결과 받기
                 if path == "/capture/form" and method == "POST":
@@ -406,7 +413,8 @@ def make_handler(app):
         def _dispatch(self, method):
             try:
                 url = urlparse(self.path)
-                is_capture = url.path in ("/capture", "/capture/ping", "/capture/form", "/capture/fill", "/capture/fill/result", "/capture/structure")
+                is_capture = url.path in ("/capture", "/capture/ping", "/capture/form", "/capture/fill", "/capture/fill/result", "/capture/structure",
+                                           "/capture/pumui", "/capture/pumui/done")
                 self.guard(capture=is_capture, web=url.path.startswith("/api/"))
                 if is_capture:
                     return self.capture(method, url.path)

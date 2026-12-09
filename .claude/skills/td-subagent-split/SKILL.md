@@ -21,7 +21,7 @@ description: teacher-desk 작업이 여러 갈래이거나 오래 걸릴 때, �
 3. 관련 파일·함수 이름, 이미 아는 것·의심 가는 원인(가설은 "확인할 것" 으로, 결론처럼 쓰지 않기).
 4. 목표(끝났을 때 모습)와 지킬 것(기존 기능 안 깨기, 폰 폭, 학생 자료는 가짜만, 실제 경로·이름 금지).
 5. 확인 방법: 시험 명령 2개, 엔진 시험(`RHWP_DIR=/tmp/rp/package`), Playwright(Chromium 깔려 있음, `require('playwright')`, 가짜 자료로 따로 포트·설정).
-6. 전달: 브랜치 이름, 기준(`origin/main` 또는 쌓을 PR 브랜치), **VERSION 은 올리지 않음**, CHANGELOG 맨 아래 `(다음 판)` 한 줄(`— Claude Code`)·앱 동작이 바뀌면 WHATSNEW `(다음 판)` 한 줄, DESIGN·HANDOFF 그 줄기 칸, 커밋 끝 서명 줄, 푸시 명령, `gh api` 로 PR 열기, **머지 금지**.
+6. 전달: 브랜치 이름, 기준(`origin/main` 또는 쌓을 PR 브랜치), **VERSION·CHANGELOG·WHATSNEW 는 고치지 않음**, 바뀐 점 조각 `docs/changes/<날짜>-<주제>.md` 하나(CHANGELOG 줄 끝 `— Claude Code`, 앱 동작이 바뀌면 WHATSNEW 줄), DESIGN·HANDOFF 그 줄기 칸, 커밋 끝 서명 줄, 푸시 명령, `gh api` 로 PR 열기, **머지 금지**.
 7. 보고 받을 것: 원인(잰 값), 바꾼 것, 시험 결과, PR 주소, 확인 못 한 것.
 
 ## 독립 검토

@@ -18,7 +18,7 @@ description: teacher-desk 에서 PR 을 열 때, PR 의 GitHub 자동 시험(tes
 - "푸시 안 된 커밋" 정지 훅 경고는 자주 거짓 → `git ls-remote --heads origin <브랜치>` 값이 `git rev-parse HEAD` 와 같으면 됨.
 
 ## 버전 번호
-- 개발 PR 은 `VERSION` 을 올리지 않는다. `docs/CHANGELOG.md` 맨 아래 `- YYYY-MM-DD: (다음 판) …`, 앱 동작이 바뀌면 `docs/WHATSNEW.md` 맨 아래 `- (다음 판) …` 한 줄. 번호는 머지 스레드가 머지할 때 정한다.
+- 개발 PR 은 `VERSION`·CHANGELOG·WHATSNEW 를 고치지 않고 바뀐 점 조각 `docs/changes/<날짜>-<주제>.md` 하나를 더한다(모양 `docs/changes/README.md`, 검사 `python tools/bump.py --check`). 번호와 모으기는 머지 스레드가 판을 올릴 때 `tools/bump.py` 로.
 - 업데이트는 숫자 묶음으로 비교(`desk/updater.py parse_version`) → `0.6.100` > `0.6.99` 문제없음. 이미 배포된 번호보다 작거나 같으면 선생님 PC 가 업데이트를 안 받는다(머지 스레드 몫).
 
 ## 앞 PR 이 머지된 뒤
