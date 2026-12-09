@@ -975,7 +975,7 @@ def item_ai_summary(app, q, body, item_id):
 
 
 def _item_file(app, it):
-    return item_file(app.config, it.get("file_path"))
+    return item_file(app.config, it.get("file_path"), app.db)
 
 
 @api("GET", r"/api/items/(\d+)/file")

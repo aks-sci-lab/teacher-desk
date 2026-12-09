@@ -274,8 +274,8 @@ class Decider:
             d = self._year(d, ts)
             like = f"비슷한 파일: {best}" if best else "비슷한 파일이 있는 곳"
             if d in cands:   # 근거도 있고 닮기도 함 → 더함
-                score, how, why = cands[d]
-                cands[d] = (round(score + SIM_BONUS * sim, 1), how, f"{why} · {like}")
+                score, how, why = cands[d][:3]   # 12-10 점검 고-3: 같은 폴더에 비슷한 파일이 둘이면 4칸(sim 붙음) → 500
+                cands[d] = (round(score + SIM_BONUS * sim, 1), how, f"{why} · {like}", *cands[d][3:])
             elif d and d != here:
                 cands[d] = (round(min(SCORE["비슷한 파일"] + SIM_SPAN * sim, AUTO_OK - 1), 1), "비슷한 파일", like, sim)
         out = sorted(({"dir": d, "how": v[1], "why": v[2], "score": v[0], **({"sim": v[3]} if len(v) > 3 else {})}

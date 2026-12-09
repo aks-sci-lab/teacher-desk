@@ -131,6 +131,8 @@ def read(data):
             else:
                 try:
                     val = float(v.text) if v is not None and v.text else ""
+                    if isinstance(val, float) and val.is_integer() and abs(val) < 1e15:
+                        val = int(val)   # 12-10 점검 고-6: 2400000.0·교시 1.0 → 2400000·1 (요약·찾기·AI 에 그대로 감)
                 except ValueError:
                     val = v.text
             if val != "":
