@@ -6,6 +6,7 @@ import threading
 from datetime import datetime
 
 from . import applog
+from .db_pumui import PUMUI_SCHEMA
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT);
@@ -365,7 +366,11 @@ CREATE TABLE IF NOT EXISTS eval_question (
     answered_at TEXT,
     PRIMARY KEY (eval_id, code, item, n)
 );
+
 """
+
+
+SCHEMA += PUMUI_SCHEMA   # 🧾 품의 바구니 표는 db_pumui.py (이 파일이 600줄을 넘지 않게)
 
 
 def now_str():
