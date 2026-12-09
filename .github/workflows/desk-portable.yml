@@ -32,7 +32,7 @@ jobs:
         with:
           node-version: '22'
       - name: 학생 공유 링크·브라우저 AI 시험
-        run: node --test tests/pass-codec.test.cjs tests/browser-ai.test.cjs tests/capture-extension.test.cjs tests/neis-extension.test.cjs tests/neis-work-auto.test.cjs tests/neis-seteuk.test.cjs tests/timetable-view.test.cjs tests/setup-rules.test.cjs tests/hwpedit-core.test.mjs tests/file-drag.test.mjs tests/eval-student.test.mjs tests/eval-cloud.test.mjs tests/self-eval.test.mjs
+        run: node --test tests/pass-codec.test.cjs tests/browser-ai.test.cjs tests/capture-extension.test.cjs tests/neis-extension.test.cjs tests/neis-work-auto.test.cjs tests/neis-seteuk.test.cjs tests/timetable-view.test.cjs tests/setup-rules.test.cjs tests/hwpedit-core.test.mjs tests/file-drag.test.mjs tests/eval-student.test.mjs tests/eval-cloud.test.mjs tests/self-eval.test.mjs tests/board.test.mjs
       - name: 교육과정 앱 시험 (web/curriculum, npm 없이)
         run: node --test tests/curriculum/*.test.cjs
 
@@ -52,7 +52,7 @@ jobs:
       - name: 수행평가 규칙 시험
         env:
           EVAL_RULES_REQUIRED: '1'
-        run: npx --yes firebase-tools@13.35.1 emulators:exec --config tests/firebase.json --project demo-td-eval --only firestore,auth "node --test --test-concurrency=1 tests/eval-rules.test.mjs tests/course-rules.test.mjs tests/self-rules.test.mjs"
+        run: npx --yes firebase-tools@13.35.1 emulators:exec --config tests/firebase.json --project demo-td-eval --only firestore,auth "node --test --test-concurrency=1 tests/eval-rules.test.mjs tests/course-rules.test.mjs tests/self-rules.test.mjs tests/board-rules.test.mjs"
 
   windows-zip:
     needs: tests
