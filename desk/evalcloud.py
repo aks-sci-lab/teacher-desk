@@ -23,6 +23,15 @@ from pathlib import Path
 from . import studentai
 
 RULES_FILE = Path(__file__).with_name("evalcloud.rules")
+RULES_MARK_RE = re.compile(r"^// 규칙 판: ([a-z0-9]+)\s*$", re.M)
+
+
+def rules_mark():
+    """합친 규칙 파일 맨 위 '규칙 판' 이름(v1 …). 모든 기능이 _rules/<이 이름> 하나로 게시된 규칙이 최신인지 본다."""
+    m = RULES_MARK_RE.search(RULES_FILE.read_text(encoding="utf-8"))
+    if not m:
+        raise RuntimeError("desk/evalcloud.rules 에 '// 규칙 판:' 줄이 없습니다")
+    return m.group(1)
 TIMEOUT = 30
 CODE_ALPHABET = "23456789ABCDEFGHJKMNPQRSTUVWXYZ"   # 0·O·1·I·L 처럼 헷갈리는 글자는 뺌
 MAX_SEATS = 120
@@ -336,6 +345,17 @@ class EvalCloud:
         if not self.connected():
             raise EvalCloudError("먼저 선생님 계정을 연결해 주세요(규칙에 계정 번호가 들어가요).", "auth")
         return RULES_FILE.read_text(encoding="utf-8").replace("__TEACHER_UID__", self.config["evalcloud_uid"])
+
+    def rules_ok(self):
+        """게시된 규칙이 이 데스크의 합친 규칙(같은 판 이상)인가. True·False, 인터넷이 끊기는 등 모르면 None.
+        _rules/<판> 이 '없음'이면 새 규칙(읽기는 허락됨), '막힘'이면 옛 규칙 → [규칙 복사] 뒤 한 번 게시."""
+        if not self.connected():
+            return None
+        try:
+            self.get(f"_rules/{rules_mark()}")
+        except EvalCloudError as e:
+            return False if e.kind == "denied" else None
+        return True
 
     # ---- Firestore ----
     def _fs(self, method, rel, body=None, retried=False):

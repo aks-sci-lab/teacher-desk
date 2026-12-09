@@ -92,7 +92,7 @@ var updateRetakeReadiness = () => {};
     if (!status.connected) {
       box.textContent = "업무 데스크 ⚙ 설정 → 평가 클라우드에서 선생님 계정을 먼저 연결해 주세요(수강신청도 같은 계정을 써요).";
     } else if (status.rules_ok === false) {
-      box.textContent = "클라우드 규칙이 예전 것이에요. 업무 데스크 ⚙ 설정 → 평가 클라우드 → [규칙 복사] 뒤 Firebase 콘솔 → Firestore → 규칙에 붙여 넣고 [게시]해 주세요. 그 전에는 학생이 들어오지 못해요.";
+      box.textContent = "게시된 Firebase 규칙이 예전 것이에요. 업무 데스크 ⚙ 설정 → 평가 클라우드 → [규칙 복사] 뒤 Firebase 콘솔 → Firestore → 규칙에 전부 바꿔 붙여 넣고 [게시]해 주세요(모든 기능 규칙이 하나로 들어 있어 한 번이면 돼요). 그 전에는 학생이 들어오지 못해요.";
     } else {
       box.textContent = "업무 데스크 평가 클라우드 계정으로 연결됨 · 학생 이름은 클라우드에 올라가지 않아요.";
     }

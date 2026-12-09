@@ -5,6 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createClient, makeWrite, SERVER } from '../pass/eval/js/cloud/fs.js';
+import { rulesMark } from '../pass/self/js/cloud.js';
 
 const FS = process.env.FIRESTORE_EMULATOR_HOST;
 const AUTH = process.env.FIREBASE_AUTH_EMULATOR_HOST;
@@ -46,7 +47,10 @@ if (!FS || !AUTH) {
         await teacher.commit([makeWrite(teacher.docName(`selfs/${FID}`), { title: '자기 평가서', classes: ['1-3', '1-4'], status: 'open', createdAt: SERVER }, { create: true })]);
     });
 
-    test('선생님: 규칙 판 s1 은 없음(막히지 않음)', async () => {
+    test('선생님: 합친 규칙의 판(페이지가 rules.txt 에서 읽는 이름)과 옛 이름 s1 은 없음(막히지 않음)', async () => {
+        const mark = rulesMark(readFileSync(new URL('../desk/evalcloud.rules', import.meta.url), 'utf8'));
+        assert.match(mark, /^v\d+$/);
+        assert.equal(await teacher.get(`_rules/${mark}`), null);
         assert.equal(await teacher.get('_rules/s1'), null);
     });
 
