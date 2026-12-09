@@ -69,3 +69,4 @@ python -m unittest tests.test_curriculum_names -v   # 자료 이름 지킴이
 - 성적은 이 PC 안에서만, 원본 성적 엑셀은 원본 보관소에 넣지 않음. 선생님이 올린 실제 엑셀(실명)은 저장소·시험에 넣지 않는다.
 - 데스크 CSP 가 `blob:` Worker 를 막음(G0 에서 `worker-src 'self' blob:`). 일꾼이 없으면 `homeroomAssignStart(...).step(n)` 으로 조금씩.
 - 올해 파일: 읽기 `yearfile-import.js`(순수, 시험 `yearfile-import.test.cjs`) + 팝업 `yearfile-view.js`(6단계 [올해 파일 올리기]). 반 편성 결과의 성별·성적·분리/합반은 `state.classSections.homeroom[현학년]`(이름 없음, `classSectionsRestore` 가 이 열쇠를 살림). 블록 배정 → `yearfilePins` 가 과목별로 파일 분반(블록·순번)과 앱 분반(ord)을 짝지어 `pins.sections`·`pins.students`. Playwright `setInputFiles` 는 한글 파일 이름이면 change 가 안 올 수 있음 → 시험 파일은 영어 이름.
+- G2 화면 `homeroom-view.js`: 6단계 [학급 편성](개발자 모드만 — 데스크 `/api/state` 의 `settings.dev_mode`, 시험은 주소 `?dev=1`). 편성안은 `homeroom[현학년].plan`(assign·rooms·maxSize·priority·numbering), 이름은 저장 안 하고 창 메모리(차수 명렬·올린 파일)에서만. 끌기는 pointer 이벤트 + `homeroomMoveTargets`. Playwright 확인은 가짜 300명 엑셀을 [올해 파일 올리기]로 넣은 뒤.

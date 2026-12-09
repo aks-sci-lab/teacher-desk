@@ -429,6 +429,7 @@
             <h3 id="classSectionsTitle" title="4단계에서 정한 개설 과목·분반 수와 학생 신청으로 블록(같은 시간 분반 묶음)·학생 분반·교사를 편성합니다. 요일·교시 전체 시간표는 7단계에서 만듭니다.">6단계 · 분반 편성 <span class="count-pill" id="classSectionsRoundBadge"></span></h3>
           </div>
           <div class="hours-toolbar">
+            <button class="button" id="classSectionsHomeroomOpen" type="button" aria-haspopup="dialog" hidden title="새 학년 반을 성적·성별·선택과목·분리 조건으로 고르게 나누고, 학생을 끌어 옮겨 고칩니다(개발 중 기능).">학급 편성</button>
             <button class="button" id="classSectionsYearFilesOpen" type="button" aria-haspopup="dialog" title="올해 쓰던 블록 배정·반 편성 결과·블록 시간표 엑셀을 끌어 놓아 6단계에 넣습니다.">올해 파일 올리기</button>
             <button class="button" id="classSectionsTeachersOpen" type="button" aria-haspopup="dialog">교사·시간 설정</button>
           </div>
@@ -986,6 +987,8 @@ function courseClient_() {
   <script src="class-sections-print.js?v=20261120-autosections" defer></script>
   <script src="yearfile-import.js" defer></script>
   <script src="yearfile-view.js" defer></script>
+  <script src="homeroom-assign.js" defer></script>
+  <script src="homeroom-view.js" defer></script>
   <script src="timetable-view.js?v=20261120-autosections" defer></script>
   <script src="curriculum-subject-actions.js?v=20261120-autosections" defer></script>
   <script src="workspace-file.js?v=20261120-autosections" defer></script>
