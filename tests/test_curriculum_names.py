@@ -117,7 +117,7 @@ class CurriculumNamesTest(unittest.TestCase):
         link = (ROOT / "web" / "js" / "desk-link.js").read_text(encoding="utf-8")
         self.assertIn("export const helperPage = (path = '/') => `http://127.0.0.1:${PORT}${path}`;", link)
         build_web = (ROOT / "tools" / "build_web.py").read_text(encoding="utf-8")
-        self.assertIn('SKIP_WEB = {"exam", "curriculum"}', build_web, "교육과정은 웹 주소에 올리지 않음")
+        self.assertRegex(build_web, r'SKIP_WEB = \{[^}]*"curriculum"', "교육과정은 웹 주소에 올리지 않음")
 
 
 if __name__ == "__main__":

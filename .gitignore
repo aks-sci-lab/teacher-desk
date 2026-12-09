@@ -15,3 +15,7 @@ node_modules/
 *.log
 .DS_Store
 Thumbs.db
+
+# 확장 자동 연결 파일(데스크가 켜질 때 씀, 연결 키 포함)
+browser-extension/desk-link.json
+neis-work-auto/desk-link.json

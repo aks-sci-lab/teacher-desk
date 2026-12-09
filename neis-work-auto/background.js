@@ -1,0 +1,62 @@
+/**
+ * background.js (서비스 워커) — 나이스 자동입력 확장의 뒤쪽 일 두 가지 (2026-12-09).
+ * 1) 스스로 다시 로드: 앱 업데이트로 이 폴더 파일이 바뀌면 확장을 다시 로드(선생님이 ↻ 누르지 않게).
+ * 2) 자동 기록: content.js 가 보낸 화면 구조(값 없음)를 이 PC 의 업무 데스크(/capture/structure)로만 보냄.
+ *    주소·키는 데스크가 이 폴더에 써 두는 desk-link.json 에서 읽음. 이 PC(127.0.0.1) 말고는 보내지 않음.
+ */
+const WATCH = ['manifest.json', 'background.js', 'content.js', 'verified.js', 'page-bridge.js', 'seteuk-core.js', 'page-seteuk.js',
+  'page-inspect-generic.js', 'popup.html', 'popup.js', 'popup-seteuk.js', 'popup-mock.js', 'popup-generic.js'];
+
+async function codeHash() {
+  let h = 2166136261;
+  for (const f of WATCH) {
+    let t = '';
+    try { t = await (await fetch(chrome.runtime.getURL(f), { cache: 'no-store' })).text(); } catch (_) { t = `(없음 ${f})`; }
+    for (let i = 0; i < t.length; i++) { h ^= t.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0; }
+  }
+  return h.toString(16);
+}
+
+async function readDeskLink() {
+  try {
+    const r = await fetch(chrome.runtime.getURL('desk-link.json'), { cache: 'no-store' });
+    if (!r.ok) return null;
+    const j = await r.json();
+    const u = new URL(String(j.base || ''));
+    if (u.protocol !== 'http:' || !['127.0.0.1', 'localhost'].includes(u.hostname) || !j.key) return null; // 이 PC 로만
+    return { base: u.origin, key: String(j.key) };
+  } catch (_) { return null; }
+}
+
+chrome.runtime.onInstalled.addListener(async () => {
+  await chrome.storage.local.set({ codeHash: await codeHash() });
+  chrome.alarms.create('code-check', { periodInMinutes: 2 });
+});
+chrome.runtime.onStartup.addListener(() => chrome.alarms.create('code-check', { periodInMinutes: 2 }));
+chrome.alarms.onAlarm.addListener(async (a) => {
+  if (a.name !== 'code-check') return;
+  const { codeHash: old } = await chrome.storage.local.get('codeHash');
+  const now = await codeHash();
+  if (old && old !== now) chrome.runtime.reload(); // 다시 로드되면 onInstalled 가 새 값을 적음
+  else if (!old) await chrome.storage.local.set({ codeHash: now });
+});
+
+chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
+  if (msg?.type === 'DESK_LINK_STATE') {
+    readDeskLink().then((l) => sendResponse({ ok: true, linked: Boolean(l), base: l?.base || '' }));
+    return true;
+  }
+  if (msg?.type !== 'DESK_SEND_STRUCTURE' || !sender.tab) return false;
+  (async () => {
+    const { autoRecord } = await chrome.storage.local.get('autoRecord');
+    if (!autoRecord) return { ok: false, error: '자동 기록이 꺼져 있어요' };
+    const link = await readDeskLink();
+    if (!link) return { ok: false, error: '업무 데스크 연결 파일이 없어요(데스크를 켜 주세요)' };
+    const r = await fetch(`${link.base}/capture/structure`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Desk-Capture-Key': link.key },
+      body: JSON.stringify({ site: msg.site, screen: msg.screen, title: msg.title, structure: msg.structure })
+    });
+    return r.ok ? { ok: true } : { ok: false, error: `업무 데스크가 받지 않았어요(${r.status})` };
+  })().then(sendResponse, (e) => sendResponse({ ok: false, error: String(e?.message || e) }));
+  return true;
+});
