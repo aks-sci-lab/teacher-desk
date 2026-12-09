@@ -80,6 +80,9 @@ class BuildWebTests(unittest.TestCase):
         self.assertIn("location.replace('/v/' + latest + '/' + location.hash)", go)
         self.assertIn("Disallow: /", (out / "robots.txt").read_text(encoding="utf-8"))
         self.assertTrue((out / "404.html").is_file())
+        board = (out / "b" / "index.html").read_text(encoding="utf-8")   # 전자칠판 짧은 주소(R3): 스크립트 없이 칠판 화면으로
+        self.assertIn('content="0; url=https://aks-sci-lab.github.io/teacher-desk/board/"', board)
+        self.assertNotIn("<script", board)
         conf = json.loads((self.tmp / "firebase.json").read_text(encoding="utf-8"))["hosting"]   # 배포 설정도 같이
         self.assertEqual((conf["site"], conf["public"]), (build_web.webhost.SITE, "out"))
 
