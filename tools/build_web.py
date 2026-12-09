@@ -20,6 +20,13 @@ PC 의 /open 이 늘 **자기와 같은 판** 화면(/v/<판>/)으로 보내므�
 지난 판은 git 기록(main 의 첫째 부모 줄)에서 판마다 가장 나중 커밋을 꺼내 만듭니다. 그래서 따로 보관할 곳이 없어도
 배포할 때마다 같은 결과가 나옵니다. 웹에 올릴 수 있게 된 판(webhost.py 에 HOSTED_PREFIX 가 있는 판)부터만 올립니다.
 
+빠른 배포 U0(2026-12-09): GitHub Actions 는 --released <Releases 의 latest.json> 을 줍니다. 그러면
+  - Releases 에 나간 판까지만 올립니다(판을 올리고 머지했지만 아직 ZIP 이 안 나간 판은 뺌).
+  - 판마다 '배포한 그 커밋'(태그 desk-v<판>, 없으면 latest.json 의 commit)으로 만듭니다. 판을 올리지 않은 머지가
+    뒤에 와도 /v/<판>/ 은 선생님 PC 에 깔린 ZIP 과 같은 커밋 그대로입니다.
+  - 태그가 없는 옛 판(U0 전)은 예전처럼 그 판의 가장 나중 커밋.
+--released 없이 손으로 돌리면 예전처럼 작업 폴더가 지금 판입니다(개발·미리 보기용).
+
 평가 채점 앱(web/exam)·교육과정(web/curriculum)은 브라우저 저장소가 주소마다 따로라서, 웹 화면에서도
 이 PC 주소(127.0.0.1)의 따로 창으로 엽니다(H2). 그래서 웹에는 올리지 않습니다.
 """
@@ -39,6 +46,8 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 from desk import webhost  # noqa: E402  (웹 주소 한 곳)
+from desk.updater import parse_version  # noqa: E402  (판 크기 비교는 업데이트 창과 같은 규칙)
+from tools import release_gate  # noqa: E402  (배포한 커밋 표시 desk-v<판>, latest.json 읽기)
 OUT = ROOT / "dist" / "web"
 KEEP = 40                                   # 지난 판을 몇 개까지 둘지 (하루 몇 판씩 나가므로 넉넉히)
 SKIP_WEB = {"exam", "curriculum", "neis-mock"}  # 이 PC 주소에서만 여는 앱(모의 나이스는 시험용)
@@ -105,6 +114,59 @@ def past_versions(keep, skip, repo=ROOT):
         order.append((version, rev))
         if len(order) >= keep:
             break
+    return order
+
+
+def release_tags(repo=ROOT):
+    """배포한 커밋 표시(태그 desk-v<판>) → {판: 커밋} (빠른 배포 U0)."""
+    try:
+        out = git("for-each-ref", "--format=%(refname:strip=2) %(objectname) %(*objectname)",
+                  f"refs/tags/{release_gate.TAG_PREFIX}*", repo=repo)
+    except subprocess.CalledProcessError:
+        return {}
+    tags = {}
+    for line in out.splitlines():
+        parts = line.split()
+        if len(parts) < 2:
+            continue
+        version = parts[0][len(release_gate.TAG_PREFIX):]
+        if SAFE_VERSION.match(version):
+            tags[version] = parts[-1]                 # 설명 붙은 태그면 마지막 칸(*objectname)이 커밋
+    return tags
+
+
+def resolve_commit(rev, repo=ROOT):
+    """짧은 커밋 번호 → 전체 번호 (git 기록에 없으면 None)."""
+    if not rev or not release_gate.COMMIT_RE.match(rev):
+        return None
+    try:
+        return git("rev-parse", "--verify", "--quiet", f"{rev}^{{commit}}", repo=repo).strip() or None
+    except subprocess.CalledProcessError:
+        return None
+
+
+def released_versions(keep, released, repo=ROOT):
+    """빠른 배포 U0: Releases 에 나간 판만, 배포한 그 커밋으로 [(판, 커밋)] 새 것부터.
+
+    released = {'version', 'commit'} (Releases 의 latest.json). 판을 올리지 않은 머지가 뒤에 와도 같은 결과.
+    """
+    top = released["version"]
+    tags = release_tags(repo)
+    if top not in tags:                               # 배포 직후 표시를 아직 못 남겼으면 latest.json 의 커밋
+        sha = resolve_commit(released.get("commit"), repo)
+        if not sha:
+            raise SystemExit(f"Releases 에 나간 판 {top} 의 커밋({released.get('commit') or '없음'})을 "
+                             "git 기록에서 찾지 못해 웹에 올리지 않습니다.")
+        tags[top] = sha
+    order = []
+    for version, rev in past_versions(keep + 20, None, repo):
+        if parse_version(version) > parse_version(top):
+            continue                                  # 머지는 됐지만 아직 Releases 에 안 나간 판
+        order.append((version, tags.get(version, rev)))
+        if len(order) >= keep:
+            break
+    if not order or order[0][0] != top:
+        raise SystemExit(f"Releases 에 나간 판 {top} 을 main 기록에서 찾지 못해 웹에 올리지 않습니다.")
     return order
 
 
@@ -185,9 +247,13 @@ def board_url():
     return DEFAULTS["pass_page_url"].rstrip("/") + "/board/"
 
 
-def build(out=OUT, keep=KEEP, repo=ROOT):
-    """웹에 올릴 폴더를 만들고 올린 판 목록(새 것부터)을 돌려줌."""
+def build(out=OUT, keep=KEEP, repo=ROOT, released=None):
+    """웹에 올릴 폴더를 만들고 올린 판 목록(새 것부터)을 돌려줌.
+
+    released(Releases 의 latest.json 내용)를 주면 나간 판만, 배포한 커밋으로 만듦(빠른 배포 U0).
+    """
     out = Path(out)
+    repo = Path(repo)
     current = read_version((repo / "desk" / "__init__.py").read_text(encoding="utf-8"))
     if not current:
         raise SystemExit("desk/__init__.py 에서 VERSION 을 읽지 못했습니다.")
@@ -199,10 +265,14 @@ def build(out=OUT, keep=KEEP, repo=ROOT):
         shutil.rmtree(out)
     (out / "v").mkdir(parents=True)
 
-    lay_out(repo / "web", repo / "pass", out / "v" / current)        # 지금 판은 작업 폴더 그대로
-    versions = [current]
+    if released:
+        plan = released_versions(keep, released, repo)
+        current, versions = plan[0][0], []
+    else:
+        lay_out(repo / "web", repo / "pass", out / "v" / current)    # 지금 판은 작업 폴더 그대로 (손으로 돌릴 때)
+        plan, versions = past_versions(keep - 1, current, repo), [current]
     with tempfile.TemporaryDirectory() as tmp:
-        for version, rev in past_versions(keep - 1, current, repo):
+        for version, rev in plan:
             part = Path(tmp) / version
             part.mkdir()
             web_dir, pass_dir = export_rev(rev, part, repo)
@@ -226,8 +296,15 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description="업무 데스크 화면을 웹에 올릴 폴더로 만들기 (웹 게시 H3)")
     ap.add_argument("--out", default=str(OUT), help="만들 폴더 (기본 dist/web)")
     ap.add_argument("--keep", type=int, default=KEEP, help=f"둘 판 개수 (지금 판 포함, 기본 {KEEP})")
+    ap.add_argument("--released", default="",
+                    help="Releases 에 있는 latest.json 파일 — 주면 나간 판만, 배포한 커밋으로 만듦 (GitHub Actions)")
     args = ap.parse_args(argv)
-    versions = build(Path(args.out), max(1, args.keep))
+    released = None
+    if args.released:
+        released = release_gate.read_published(args.released)
+        if not released:
+            raise SystemExit(f"{args.released} 에서 Releases 판을 읽지 못해 웹에 올리지 않습니다.")
+    versions = build(Path(args.out), max(1, args.keep), released=released)
     print(f"웹 화면 {len(versions)}개 판: {', '.join(versions)} → {args.out} ({webhost.OFFICIAL_ORIGIN})")
     return 0
 
