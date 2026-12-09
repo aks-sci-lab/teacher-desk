@@ -121,7 +121,7 @@ class PumuiLogicTests(unittest.TestCase):
         self.assertEqual(rows[0][0], "품목내역")
         self.assertEqual(rows[2][:9], ["순번", "* 내용", "S2B물품번호", "규격", "수량", "단위", "예상단가", "* 예상금액", "수수료"])
         self.assertEqual(rows[3][:8], [1, "비커", "", "500mL", 2, "개", 3000, 6000])   # 숫자는 숫자 칸으로
-        self.assertEqual(str(rows[3][7]), "6000")   # 12-10 점검 고-6: '6000.0' 으로 읽혀 요약·AI 에 가던 것
+        self.assertEqual(xlsx.cell_text(rows[3][7]), "6000")   # 12-10 점검 고-6: '6000.0' 으로 읽혀 요약·AI 에 가던 것
 
     def test_rev_due_and_fingerprint(self):
         """E3-0: 고칠 때마다 판 +1, 지문 = 번호-판-합계, 엑셀을 받은 뒤 고치면 '다시 받기'."""

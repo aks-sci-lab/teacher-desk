@@ -85,6 +85,16 @@ def _fill_colors(z, names):
     return out
 
 
+def cell_text(v):
+    """칸 값을 글자로: 소수점 아래가 없는 숫자는 '.0' 없이 (12-10 점검 고-6: 2400000.0·교시 1.0 이 요약·찾기·AI 에 그대로 갔음).
+    read() 는 숫자를 float 그대로 돌려줌(학사일정 날짜 일련번호 등이 float 로 알아봄)."""
+    if v is None:
+        return ""
+    if isinstance(v, float) and v.is_integer() and abs(v) < 1e15:
+        return str(int(v))
+    return str(v)
+
+
 def read(data):
     """[{name, rows: [[값...]], merges: [(r1, c1, r2, c2)], fills: {(행, 열): '#RRGGBB'}}]  값은 str 또는 float."""
     try:
@@ -131,8 +141,6 @@ def read(data):
             else:
                 try:
                     val = float(v.text) if v is not None and v.text else ""
-                    if isinstance(val, float) and val.is_integer() and abs(val) < 1e15:
-                        val = int(val)   # 12-10 점검 고-6: 2400000.0·교시 1.0 → 2400000·1 (요약·찾기·AI 에 그대로 감)
                 except ValueError:
                     val = v.text
             if val != "":

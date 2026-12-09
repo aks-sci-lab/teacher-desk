@@ -104,7 +104,7 @@ def _read_bytes(ext, data):
         except (xlsx.XlsxError, zipfile.BadZipFile, ET.ParseError, KeyError, ValueError) as e:
             raise DocError("엑셀 파일을 읽을 수 없습니다. Excel에서 .xlsx로 다시 저장해 주세요.") from e
         text = "\n\n".join(s["name"] + "\n" + "\n".join(
-            "\t".join(str(v) if v is not None else "" for v in row) for row in s["rows"]
+            "\t".join(xlsx.cell_text(v) for v in row) for row in s["rows"]
         ) for s in sheets)
     elif ext in (".html", ".htm"):
         text = html_text(decode_text(data))
