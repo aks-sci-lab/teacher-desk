@@ -62,12 +62,12 @@ def desk_csp(port):
     p = examgate.exam_port(port)
     return CSP.replace("frame-src 'self' blob:", f"frame-src 'self' blob: http://127.0.0.1:{p} http://localhost:{p}")
 
-# 0.6.79 교육과정 관리(curriculum-planner 내장): 로컬 기능은 오프라인으로,
-# 웹 수강신청(교사 로그인·온라인 학생 신청)만 curriculum-planner 의 Supabase 서버로 연결 (선생님 허용)
+# 0.6.79 교육과정 관리: 화면은 이 PC 안에서만. 웹 수강신청도 창은 데스크 API(/api/coursecloud)만 부르고
+# 클라우드(Firebase)는 데스크 서버가 대신 연결하므로 바깥 주소가 필요 없음(C2-4 에서 Supabase 주소 뺌)
 CURRICULUM_CSP = (
     "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
     "font-src 'self' data:; img-src 'self' data: blob:; "
-    "connect-src 'self' https://hapfkdkbhnqpfjdepozv.supabase.co wss://hapfkdkbhnqpfjdepozv.supabase.co; "
+    "connect-src 'self'; "
     "frame-src 'self' blob:; frame-ancestors 'self'; base-uri 'self'; form-action 'self'"
 )
 

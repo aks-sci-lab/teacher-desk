@@ -1,15 +1,45 @@
 "use strict";
-// 웹 수강신청 관리 — 업무 데스크 Firebase 판 (교육과정 C2-3, 2026-12-08).
-// 업무 데스크 창(127.0.0.1 + 서버가 심은 토큰)에서는 옛 Supabase 쪽(supabase-client.js)이 물러나고 이 파일이 같은 패널(#supabaseTeacherPanel)을 맡는다.
+// 웹 수강신청 관리 — 업무 데스크 Firebase 판 (교육과정 C2-3, 2026-12-08 · C2-4 에서 옛 Supabase 판을 걷어 냄).
+// 업무 데스크 창(127.0.0.1 + 서버가 심은 토큰)에서만 움직이고, 패널(#supabaseTeacherPanel — 이름은 옛것 그대로)을 맡는다.
 // - 클라우드 일은 모두 데스크 API(/api/coursecloud → desk/coursecloud.py)가 한다. 이 창에는 클라우드 열쇠가 없다.
 // - 클라우드에는 학년·반·번호와 과목만 올라간다. 이름은 이 PC 의 명렬(state.applicationRosters)로 이 창이 붙인다.
 // - 학생은 쪽지의 QR(학생 페이지 pass/course/)로 들어간다. 실시간 구독 없이 연동한 신청만 2분마다 바뀐 자리를 받아 집계표에 반영한다.
+
+// app.js·course-groups.js 가 부르는 이름(예전엔 supabase-client.js 가 만듦). 데스크 밖이면 아래 기본값 그대로.
+var requireTeacherLogin = () => {
+  const box = document.getElementById("cloudTeacherMessage");
+  if (box) box.textContent = "웹 수강신청은 업무 데스크 안에서 교육과정을 열었을 때만 쓸 수 있어요.";
+  return false;
+};
+var unlinkApplicationRound = () => {};
+var updateApplicationGradeControls = () => {};
+var updateRetakeReadiness = () => {};
+
 (() => {
   if (typeof window === "undefined" || typeof document === "undefined") return;
-  const token = document.querySelector('meta[name="desk-token"]')?.content || "";
-  if (!/^(127\.0\.0\.1|localhost)$/.test(window.location.hostname) || !token || token.startsWith("__")) return;
-
   const byId = (id) => document.getElementById(id);
+  // 학년 탭 안내 단추(어느 창이든): 그룹 확인 → 신청 관리(또는 결과 엑셀) → 집계
+  byId("applicationGuideGroups")?.addEventListener("click", () => byId("applicationGroupsTab").click());
+  byId("applicationGuideResults")?.addEventListener("click", () => {
+    byId(state.applicationMode === "web" ? "applicationOnlineTab" : "applicationResultsTab").click();
+  });
+  byId("applicationGuideAggregate")?.addEventListener("click", () => {
+    if (typeof switchWorkflowStep === "function") switchWorkflowStep(4);
+  });
+  // 옛 Supabase 판이 이 브라우저에 남긴 로그인 값은 지움(C2-4, 쓸 곳 없음)
+  try {
+    for (const key of ["curriculum-teacher-session-v1", "curriculum-google-pkce"]) localStorage.removeItem(key);
+    sessionStorage.removeItem("curriculum-test-bot-link-v1");
+  } catch { /* 저장소를 못 쓰면 지울 것도 없음 */ }
+
+  const token = document.querySelector('meta[name="desk-token"]')?.content || "";
+  if (!/^(127\.0\.0\.1|localhost)$/.test(window.location.hostname) || !token || token.startsWith("__")) {
+    const box = byId("cloudTeacherAccount");
+    if (box) box.textContent = "웹 수강신청은 업무 데스크 안에서 교육과정을 열었을 때만 쓸 수 있어요.";
+    byId("cloudTeacherControls")?.querySelectorAll("button, input, select").forEach((el) => { el.disabled = true; });
+    return;
+  }
+
   const LINKS_KEY = "curriculum-desk-course-links-v1";   // 집계표에 연동한 신청 번호(이 브라우저에만, 이름 없음)
   const SYNC_MS = 2 * 60 * 1000;
   let status = { connected: false, rules_ok: null, courses: [] };
@@ -54,27 +84,7 @@
 
   // ---- 화면 틀: 구글 로그인 대신 업무 데스크 연결 ----
   function setupChrome() {
-    byId("cloudTeacherLogin").classList.add("hidden");
-    byId("cloudTeacherControls").classList.remove("hidden");
-    byId("cloudTeacherLogout").classList.add("hidden");
     byId("applicationOnlineTab").textContent = "웹 수강신청 관리";
-    for (const id of ["curriculumGoogleLogin", "headerTeacherLogout"]) byId(id)?.classList.add("hidden");
-    const loginStatus = byId("curriculumLoginStatus");
-    if (loginStatus) loginStatus.textContent = "업무 데스크 · 웹 수강신청은 데스크가 대신 연결";
-    for (const id of ["cloudAutoTest", "cloudSendTestBot", "cloudPreviewStudent"]) {
-      const el = byId(id);
-      (el?.closest("p.cloud-auto-test") || el)?.classList.add("hidden");
-    }
-    byId("cloudStudentLink")?.closest("p")?.classList.add("hidden");
-    // 옛 학생 입구(#student)는 Supabase 판 — 데스크 판 학생은 쪽지 QR(학생 페이지)로 들어가므로 숨김
-    document.querySelector('a.file-button[href="#student"]')?.classList.add("hidden");
-    byId("cloudCodeFile")?.previousElementSibling?.classList.add("hidden");
-    byId("cloudDownloadCodes").textContent = "학생 코드 엑셀 저장";
-    byId("cloudPrintCodes").textContent = "코드 쪽지 인쇄(QR)";
-    const sync = byId("cloudSyncStatus");
-    if (sync) sync.textContent = "연동한 신청은 이 창이 열려 있는 동안 2분마다 집계표에 반영됩니다.";
-    const old = byId("supabaseTeacherPanel").querySelector('a[href^="README.md#supabase"]')?.closest("p");
-    if (old) old.textContent = "학생 결과 원본은 이 PC(업무 데스크 data\\course-results)에 남고, 클라우드에서는 마감 30일 뒤 저절로 지워집니다.";
   }
 
   function renderAccount() {
@@ -318,7 +328,15 @@
     const head = document.createElement("h5");
     const late = r.rows.filter((x) => !x.submitted).length;
     const bad = r.rows.filter((x) => x.check.length).length;
-    head.textContent = `신청 현황 · 낸 학생 ${r.rows.length - late}/${r.rows.length}${bad ? ` · 그룹 수 다시 확인 ${bad}명` : ""} · 받은 시각 ${r.pulled_at.slice(11, 16)}`;
+    // 위계(선이수) 경고: 옛 판과 같은 계산(course-checks.js). 경고만 하고 막지 않음
+    const prereq = new Map(r.rows.map((x) => {
+      if (!x.submitted || typeof courseCheckTeacherReview !== "function") return [x.code, []];
+      const cur = String(Number(x.grade) - 1);
+      const review = courseCheckTeacherReview({ subjects: r.courses, groups: r.groups, entries: [{ grade: cur, selections: x.sel, submittedAt: x.submitted_at }] }, cur);
+      return [x.code, review.available ? (review.rows[0]?.violations || []) : []];
+    }));
+    const warned = [...prereq.values()].filter((v) => v.length).length;
+    head.textContent = `신청 현황 · 낸 학생 ${r.rows.length - late}/${r.rows.length}${bad ? ` · 그룹 수 다시 확인 ${bad}명` : ""}${warned ? ` · ⚠ 위계 경고 ${warned}명` : ""} · 받은 시각 ${r.pulled_at.slice(11, 16)}`;
     panel.appendChild(head);
     const cardTitle = parent.querySelector(".cloud-event-title");
     if (cardTitle) cardTitle.textContent = cardTitle.textContent.replace(/낸 학생 \d+\/\d+/, `낸 학생 ${r.rows.length - late}/${r.rows.length}`);
@@ -330,7 +348,7 @@
       const tr = document.createElement("tr");
       const name = nameOf(r, x.grade, x.classroom, x.number);
       const cells = [x.classroom, x.number, name || "(명렬 없음)", x.submitted ? x.sel.join(", ") : "아직 안 냄",
-        [x.check.length ? `그룹 수 다름: ${x.check.join(", ")}` : "", x.by === "teacher" ? "교사가 고침" : "", x.entered ? "" : "기기 없음", x.can_change ? "" : "이번 차수 그대로"].filter(Boolean).join(" · ")];
+        [x.check.length ? `그룹 수 다름: ${x.check.join(", ")}` : "", ...prereq.get(x.code).map((v) => `⚠ 위계 경고 ${v.course}: ${v.brief}`), x.by === "teacher" ? "교사가 고침" : "", x.entered ? "" : "기기 없음", x.can_change ? "" : "이번 차수 그대로"].filter(Boolean).join(" · ")];
       for (const v of cells) { const td = document.createElement("td"); td.textContent = String(v); tr.appendChild(td); }
       const tools = document.createElement("td");
       if (!c.deleted && !r.deleted) {

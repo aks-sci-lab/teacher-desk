@@ -1,6 +1,6 @@
 // 📚 교육과정 관리 (0.6.79 에 curriculum-planner 를 들여옴, 2026-12-08 부터 원본은 이 저장소 web/curriculum — 스킬 td-curriculum):
 // 편제표 관리 · 외부/웹 수강신청 · 확인서 발급 · 집계·개설 확정 · 다음 학년도 시수 통계 · 반편성 · 시간표.
-// 로컬 기능은 오프라인으로 이 PC 브라우저(IndexedDB)에 저장되며, 웹 수강신청만 Supabase 로그인으로 연결됩니다.
+// 로컬 기능은 이 PC 브라우저(IndexedDB)에 저장되며, 웹 수강신청은 업무 데스크가 평가 클라우드(Firebase)로 대신 연결합니다(로그인 없음).
 import { el, clear, emptyState } from '../ui.js';
 import { IS_WEB, helperPage } from '../desk-link.js';
 import { openDataWindow } from '../datawin.js';
