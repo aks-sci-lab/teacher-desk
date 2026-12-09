@@ -105,7 +105,7 @@ function backupBox() {
 // 되살리기는 교육과정 칸을 새로 열어 그 앱의 확인 창에서 함(브라우저 저장소는 교육과정 앱만 바꿀 수 있음).
 function curriculumPopup(rows, folder) {
     const m = modal({ title: '교육과정 PC 백업', body: el('div.modal-pad',
-        el('p.hint', '교육과정 창이 저장할 때 이 PC 에 남겨요(하루 한 개, 최근 7일). 원본 엑셀도 함께 남아요.'),
+        el('p.hint', '교육과정 자료는 저장할 때마다 이 PC 에 남아요(날마다 한 개씩 최근 7일). 원본 엑셀도 함께 남아요.'),
         el('div.md-list', rows.map(b => el('div.md-row',
             el('span', el('b', shortAt(b.at)), ` · 학생 ${b.students}명 · ${mb(b.bytes)}`),
             el('button.btn.small', { type: 'button', onclick: () => { m.close(); openCurriculumRestore(b.name); } }, '이걸로 되살리기')))),

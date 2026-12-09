@@ -59,4 +59,5 @@ python -m unittest tests.test_curriculum_names -v   # 자료 이름 지킴이
 
 ## 아직 남은 계획 (C2~C3)
 - C2 끝(0.6.214 + C2-4): Supabase 코드·구글 로그인·테스트봇·옛 학생 입구(#student)는 없음. 데스크 밖(file://)에서 열면 웹 수강신청 칸은 '업무 데스크 안에서만' 안내. 진짜 Firebase 예행연습 요령: 교사 쪽은 선생님 gcloud 로그인(관리자 권한)으로 `CourseCloud` 를 부르고, 학생 쪽은 node 로 `pass/course/js/course.js` 를 진짜 프로젝트에(익명). 관리자 서명 토큰으로 교사 흉내는 막힘 — 교사 규칙은 에뮬레이터 시험으로.
+- C2-5: 자료 원본은 PC(`web/curriculum/desk-backup.js` + `desk/curbackup.py` current.json 판 번호). 앱 저장 코드는 그대로 두고 저장 시각(`workspaceBrowserSavedAt`)을 보고 3초 안에 PC 로, 열 때는 `restoreWorkspaceBackup(…, {confirmed:true})` 로 맞춤(창이 다시 열림 → sessionStorage `desk-curriculum-pc-restoring` 로 판 기록). 두 브라우저 맞추기 시험: Playwright `browser.newContext()` 두 개(저장소가 따로)로 A 저장 → B 열기 → B 고침 → A `deskCurriculumBackup.syncWithPc()`. 웹 화면 흉내: `tools/build_web.py --out /tmp/webdist --keep 1` 뒤 `context.route(/ssaem-easy\.web\.app/)` 로 dist 파일을 주고, `/open` 의 Location 으로 바로 `goto`(리다이렉트는 route 안 걸림), 크롬 실행 인자 `--disable-features=LocalNetworkAccessChecks`.
 - C3: 화면 기준값 맞추기, 600줄 넘는 파일 나누기(app.js 9,500줄 — 함수 이름 표시 시험과 같이 옮길 것).

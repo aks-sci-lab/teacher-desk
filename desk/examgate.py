@@ -9,6 +9,8 @@
 - 0.6.127 AI 연결: 이 문이 EvalAI 데스크톱 프로그램(EvalAI.exe)과 같은 모양의 'CLI 중계' 주소를 엽니다
   (/v1/models · /v1/chat/completions). 요청은 desk/examai.py 가 데스크 ⚙ 설정 → AI 의 연결로 보냅니다.
   암호(token)는 켤 때마다 새로 만들어 화면 파일에만 넣어 주고, 모든 AI 요청은 이 암호가 있어야 받습니다.
+- M3-1(2026-12-09) 저장 주소: /store/tx(넣기·지우기 한 거래)·/store/read(읽기)·/store/blob(그림 하나). 같은 암호·Host·Origin 검사,
+  채점 자료 표(exam_kv)·그림 폴더(data/exam-img)만 다룸(desk/examstore.py). 조퇴·상담·쪽지 같은 다른 자료에는 닿지 않음.
 - 데스크 화면(127.0.0.1:<데스크 포트>, 웹 게시 뒤에는 공식 웹 주소 화면도) 안에서만 iframe 으로 띄울 수 있습니다(frame-ancestors).
 """
 
@@ -19,9 +21,9 @@ import secrets
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import urlparse
+from urllib.parse import parse_qs, urlparse
 
-from . import webhost
+from . import examstore, webhost
 from .config import APP_DIR
 
 EXAM_DIR = APP_DIR / "web" / "exam"
@@ -48,15 +50,16 @@ def exam_csp(desk_port):
             "object-src 'none'; base-uri 'none'; form-action 'none'")
 
 
-def make_handler(desk_port, config=None, token=None):
-    """config·token 이 없으면 화면 파일만 줌(AI 주소는 꺼짐)."""
+def make_handler(desk_port, config=None, token=None, db=None, data_dir=None):
+    """config·token 이 없으면 화면 파일만 줌(AI 주소는 꺼짐). db·data_dir 까지 주면 채점 자료 저장 주소(/store/*)도 엶."""
     port = exam_port(desk_port)
     allowed_hosts = {f"127.0.0.1:{port}", f"localhost:{port}"}
     allowed_origins = {f"http://{h}" for h in allowed_hosts}
     csp = exam_csp(desk_port)
     ai_on = config is not None and bool(token)
+    store_on = ai_on and db is not None and data_dir is not None
     inject = ("<script>window.EVALAI_DESKTOP=" + json.dumps(
-        {"token": token, "base": f"http://127.0.0.1:{port}/v1", "ver": "desk"}) + "</script>").encode() if ai_on else b""
+        {"token": token, "base": f"http://127.0.0.1:{port}/v1", "ver": "desk", "store": store_on}) + "</script>").encode() if ai_on else b""
 
     class Handler(BaseHTTPRequestHandler):
         server_version = "TeacherDesk-Exam"
@@ -115,6 +118,17 @@ def make_handler(desk_port, config=None, token=None):
                 from . import examai
                 return self.send_json(200, {"object": "list", "data": [
                     {"id": m, "object": "model", "owned_by": "teacher-desk"} for m in examai.models(config)]})
+            if path == "/store/blob" and store_on:   # 그림 하나(바이트 그대로)
+                if not self.authed():
+                    return
+                qs = parse_qs(urlparse(self.path).query)
+                try:
+                    got = examstore.get(db, data_dir, *(qs.get(k, [""])[0] for k in ("db", "store", "key")))
+                except examstore.StoreError as e:
+                    return self.error_json(e.status, str(e))
+                if not got or got[0] != "blob":
+                    return self.error_json(404, "없는 그림입니다")
+                return self.send(200, got[1], got[2] or "application/octet-stream", {"Cache-Control": "no-store"})
             if path in ("/", "/exam", "/exam/"):
                 path = "/exam/index.html"
             if not path.startswith("/exam/"):
@@ -141,7 +155,7 @@ def make_handler(desk_port, config=None, token=None):
             if not self.host_ok():
                 return
             path = urlparse(self.path).path
-            if not ai_on or not (path.startswith("/v1/")):
+            if not ai_on or not (path.startswith("/v1/") or (store_on and path in ("/store/tx", "/store/read"))):
                 return self.fail(405, "허용되지 않은 요청")
             origin = self.headers.get("Origin")
             if origin is not None and origin not in allowed_origins:
@@ -155,6 +169,8 @@ def make_handler(desk_port, config=None, token=None):
             if size < 0 or size > MAX_BODY:
                 return self.error_json(413, "보낼 자료가 너무 큽니다(64MB 넘음). 그림 수를 줄여 다시 하세요.")
             raw = self.rfile.read(size) if size else b""
+            if path.startswith("/store/"):
+                return self.store(path, raw)
             if path != "/v1/chat/completions":
                 return self.error_json(404, "없는 주소입니다")
             try:
@@ -175,6 +191,34 @@ def make_handler(desk_port, config=None, token=None):
                                  "choices": [{"index": 0, "finish_reason": "stop",
                                               "message": {"role": "assistant", "content": text}}]})
 
+        def store(self, path, raw):
+            """채점 자료 저장 주소(M3-1). 한 요청 = 한 거래."""
+            try:
+                body = json.loads(raw.decode("utf-8"))
+                if not isinstance(body, dict):
+                    raise ValueError
+            except (UnicodeDecodeError, ValueError):
+                return self.error_json(400, "요청 모양이 잘못되었습니다.")
+            dbn, st = body.get("db"), body.get("store")
+            try:
+                if path == "/store/tx":
+                    return self.send_json(200, examstore.apply(db, data_dir, dbn, st, body.get("ops")))
+                op = body.get("op")
+                if op == "get":
+                    got = examstore.get(db, data_dir, dbn, st, body.get("key"))
+                    if got and got[0] == "blob":
+                        return self.send_json(200, {"found": True, "blob": True, "type": got[2], "size": len(got[1])})
+                    return self.send_json(200, {"found": bool(got), "value": got[1] if got else None})
+                if op == "all":
+                    return self.send_json(200, {"values": examstore.get_all(db, dbn, st)})
+                if op == "keys":
+                    return self.send_json(200, {"keys": examstore.keys(db, dbn, st)})
+                return self.error_json(400, "알 수 없는 읽기입니다.")
+            except examstore.StoreError as e:
+                return self.error_json(e.status, str(e))
+            except Exception as e:   # noqa: BLE001 — 앱이 읽을 수 있는 모양으로
+                return self.error_json(500, f"채점 자료를 저장하지 못했습니다({type(e).__name__}). 잠시 뒤 다시 하세요.")
+
         def do_PUT(self):
             self.fail(405, "허용되지 않은 요청")
 
@@ -183,15 +227,22 @@ def make_handler(desk_port, config=None, token=None):
     return Handler
 
 
-def start(desk_port, log=print, config=None):
+def start(desk_port, log=print, config=None, db=None):
     """뒤에서 두 번째 문을 엶. 포트를 못 쓰면 None(채점 화면만 안 열리고 데스크는 그대로).
     config 를 주면 AI 연결 주소도 엶(암호는 켤 때마다 새로)."""
     if not (EXAM_DIR / "index.html").is_file():
         return None
     try:
-        httpd = ThreadingHTTPServer(("127.0.0.1", exam_port(desk_port)), make_handler(desk_port, config, secrets.token_urlsafe(32) if config is not None else None))
+        httpd = ThreadingHTTPServer(("127.0.0.1", exam_port(desk_port)), make_handler(
+            desk_port, config, secrets.token_urlsafe(32) if config is not None else None,
+            db=db, data_dir=config.data_dir if (config is not None and db is not None) else None))
     except OSError:
         log(f"수행평가 채점 화면용 {exam_port(desk_port)}번 포트를 쓸 수 없어 채점 화면을 열지 않습니다.")
         return None
+    if db is not None and config is not None:
+        try:   # 지운 채점 그림 7일 지난 것 비우기·남은 파일 정리
+            examstore.sweep(db, config.data_dir)
+        except OSError as e:
+            log(f"채점 그림 폴더 정리를 건너뜀({type(e).__name__})")
     threading.Thread(target=httpd.serve_forever, name="exam-gate", daemon=True).start()
     return httpd

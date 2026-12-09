@@ -232,7 +232,7 @@ export function renderTidy(box, opts = {}) {
             list.map(r => el('label.td-dir',
                 el('input', { type: 'checkbox', checked: true, onchange: e => { if (e.target.checked) chosen.add(r.id); else chosen.delete(r.id); } }),
                 el('span', `${r.src.split('/').pop()}  →  ${r.dst.split('/').slice(0, -1).join(' › ')}`),
-                el('span.td-how', r.how === '비슷한 파일' ? '🔎 비슷한 파일' : '🤖 AI'))),
+                el('span.td-how', r.how === '새 폴더' ? '＋ 새 폴더' : r.how === '비슷한 파일' ? '🔎 비슷한 파일' : '🤖 AI'))),
             el('div.td-start', el('button.btn.primary', { onclick: act('/api/tidy/auto/approve', true) }, '체크한 파일 옮기기'),
                 el('button.btn', { onclick: act('/api/tidy/auto/reject', false) }, '체크한 파일은 옮기지 않기')));
     };

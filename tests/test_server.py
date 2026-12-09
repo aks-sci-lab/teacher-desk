@@ -117,7 +117,7 @@ class ServerTests(unittest.TestCase):
             self.assertIn("frame-ancestors 'none'", main_csp)
             self.assertNotIn("supabase.co", main_csp)
 
-            # 2) /curriculum, /curriculum/, /curriculum/index.html 모두 200 + 전용 CSP(SAMEORIGIN, 바깥 주소 없음 — C2-4)
+            # 2) /curriculum, /curriculum/, /curriculum/index.html 모두 200 + 전용 CSP(데스크·공식 웹 화면 안에서만, 바깥 주소 없음 — C2-4·C2-5)
             for p in ("/curriculum", "/curriculum/", "/curriculum/index.html"):
                 c.request("GET", p, headers={"Host": f"127.0.0.1:{self.port}"})
                 r = c.getresponse()
@@ -125,10 +125,10 @@ class ServerTests(unittest.TestCase):
                 self.assertEqual(r.status, 200, p)
                 self.assertIn(b"desk-course.js", body)
                 self.assertNotIn(b"supabase-client.js", body)
-                self.assertEqual(r.getheader("X-Frame-Options"), "SAMEORIGIN")
+                self.assertIsNone(r.getheader("X-Frame-Options"))   # C2-5: 끼울 곳은 frame-ancestors 로만
                 csp = r.getheader("Content-Security-Policy") or ""
                 self.assertIn("script-src 'self'", csp)
-                self.assertIn("frame-ancestors 'self'", csp)
+                self.assertIn("frame-ancestors 'self' https://ssaem-easy.web.app;", csp)
                 self.assertIn("connect-src 'self';", csp)
                 self.assertNotIn("supabase", csp)
 

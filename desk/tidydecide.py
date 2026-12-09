@@ -33,11 +33,24 @@ AUTO_OK = 60   # 이 점수 이상이면 저절로 옮겨도 되는 근거. 아�
 SIM_SPAN = 60  # 닮기만 한 폴더: 20 + 60×닮음 (AUTO_OK 아래로 묶음)
 SIM_BONUS = 30  # 근거가 있는 폴더가 닮기도 하면 30×닮음 더함
 ASK_SIM = 0.2   # 근거 없이 이만큼 닮았으면 AI 대신 이 폴더로 '정리 기다림'(묻기)
-ASK = ("AI", "비슷한 파일")   # 이렇게 정한 자리는 선생님이 승인해야 옮김 (정할 것 ④)
+# F-c (선생님 2026-12-09 06:55 KST 카드 '아니요, 있는 폴더로만'): 자동 정리·첨부 분류는 업무 폴더에 없는 폴더를 만들지 않음.
+# 들어갈 곳이 아직 없는 폴더면 옮기지 않고 정리 목록에 '새 폴더 만들까요?' 로 남김 — [옮기기]를 누를 때만 그 폴더를 만듦.
+NEW_DIR = "새 폴더"
+ASK = ("AI", "비슷한 파일", NEW_DIR)   # 이렇게 정한 자리는 선생님이 승인해야 옮김 (정할 것 ④)
 
 
 def needs_ask(how):
     return how in ASK
+
+
+def ask_new_dir(root, tgt, how, inbox=""):
+    """들어갈 폴더가 업무 폴더에 아직 없으면 '새 폴더'(묻기)로 바꿈. 이미 묻는 자리·받은 파일 자리(앱이 쓰는 받는 곳)는 그대로."""
+    if not tgt or tgt == inbox or needs_ask(how):
+        return how
+    try:
+        return how if (root / tgt).is_dir() else NEW_DIR
+    except OSError:
+        return NEW_DIR
 
 
 def _title_key(title):
