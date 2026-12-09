@@ -26,6 +26,7 @@ from pathlib import Path
 
 from . import coolprofile, winui
 from .coolfetch import WinAttachUI, _close_opened, _rows, dated_name, find_memo
+from . import coolwin
 from .coolwin import (BODY_LIMIT, EXE, LOCKED_TEXT, OPEN_WAIT, TITLE_LIMIT, A11yOff, BodyEmpty, Busy, Locked, Mismatch,
                       NeedsConfirm, SendError, _lock, clean_name, mismatch_text, reply_title)
 
@@ -136,11 +137,11 @@ class ComposeUI(WinAttachUI):
         self.extra_button(window, name, left_open)
         return self._press(window, self.profile().extra[name])
 
-    def _new_window(self, before, want, seconds):
+    def _new_window(self, before, want, seconds, poll=0.15):
         """before 에 없던 쿨메신저 최상위 창 중 want(h) 가 참인 것을 seconds 동안 기다림."""
         end = time.monotonic() + seconds
         while time.monotonic() < end:
-            time.sleep(0.15)   # 0.3 → 0.15 (새 창을 더 빨리 알아챔)
+            time.sleep(poll)   # 0.3 → 0.15 (새 창을 더 빨리 알아챔), 곧바로 숨길 창은 더 촘촘히
             for h in winui.top_windows(EXE):
                 if h not in before and want(h):
                     return h
@@ -172,6 +173,29 @@ class ComposeUI(WinAttachUI):
         return False
 
     # 파일 첨부
+    def _tuck(self, window, focus):
+        """막 뜬 창(파일 고르는 창)을 화면 밖으로 옮기고 입력 자리를 쓰던 창(focus)에 돌려줌. 제자리 (x, y), 안 옮겼으면 None.
+        선생님 12-09 "전송할 때 계속 메신저가 앞으로 나와, 그때 움직이면 전송 실패": 쓰기 창은 화면 밖인데 이 창만 앞에 떴음."""
+        if not coolwin.HIDE_COMPOSE["on"]:
+            return None
+        try:
+            left, top, _, _ = winui.rect(window)
+            if not winui.move_to(window, *winui.off_screen_spot(window)):
+                return None
+            if focus:
+                winui.give_focus_back(focus, window)
+            return left, top
+        except Exception:   # 못 옮겨도 하던 일은 그대로 (창이 보일 뿐)
+            return None
+
+    def _untuck(self, window, home):
+        """화면 밖으로 옮긴 창을 닫기 전에 제자리(다른 창들 뒤)로 — 윈도우가 화면 밖 자리를 기억하지 않게."""
+        if home:
+            try:
+                winui.move_behind(window, *home)
+            except Exception:
+                pass
+
     def _file_box(self, dlg):
         for cid in (ID_FILE_BOX, ID_FILE_BOX_OLD):
             h = winui.item(dlg, cid)
@@ -188,15 +212,23 @@ class ComposeUI(WinAttachUI):
         """[파일첨부] → '열기' 창 파일 이름 칸에 전체 경로 → [열기]. '열기' 창이 닫히면 True.
         닫히지 않으면 [취소]로 닫고 SendError (쓰기 창은 열어 둠). 쿨메신저 안내 창(크기 제한 등)이 뜨면 그대로 두고 멈춤."""
         before = set(winui.top_windows(EXE))
-        if not self._press_extra(compose, "attach", left_open=True):
-            raise SendError("쪽지 창의 [파일첨부]를 누르지 못했습니다.", left_open=True)
-        dlg = self._new_window(before, lambda h: winui.class_name(h) == DIALOG_CLASS and self._file_box(h), OPEN_WAIT)
-        if not dlg:
-            raise SendError("파일 고르는 창이 열리지 않았습니다.", left_open=True)
+        focus = self.foreground()
+        if not focus or focus == compose:
+            focus = self.focus_before
+        with self.cover(focus):   # 쓰던 창이 잠깐 맨 위 → 파일 고르는 창은 그 아래에 깔려 뜸
+            if not self._press_extra(compose, "attach", left_open=True):
+                raise SendError("쪽지 창의 [파일첨부]를 누르지 못했습니다.", left_open=True)
+            dlg = self._new_window(before, lambda h: winui.class_name(h) == DIALOG_CLASS and self._file_box(h), OPEN_WAIT,
+                                   poll=coolwin.NEW_WINDOW_POLL)
+            if not dlg:
+                raise SendError("파일 고르는 창이 열리지 않았습니다.", left_open=True)
+            home = self._tuck(dlg, focus)   # 뜨자마자 화면 밖으로 (경로 넣기·[열기]는 창 신호라 자리와 상관없음)
         box = self._file_box(dlg)
         if not winui.set_text(box, str(Path(path))):
+            self._untuck(dlg, home)
             winui.post_button(dlg, winui.item(dlg, IDCANCEL))
             raise SendError("파일 고르는 창에 경로를 넣지 못했습니다.", left_open=True)
+        self._untuck(dlg, home)
         self.attach_method = "열기 단추"
         winui.post_button(dlg, winui.item(dlg, IDOK))
         if not self._wait_gone(dlg, ATTACH_WAIT / 2):
@@ -239,12 +271,14 @@ class ComposeUI(WinAttachUI):
         manager, _ = self.find_row(main, reply_to.get("title", ""), reply_to.get("received_at", ""),
                                    reply_to.get("sender", ""))
         before = set(self.compose_windows())
-        if not self._press_extra(manager, "reply"):
-            raise SendError("메시지관리함의 [회신]을 누르지 못했습니다.")
-        compose = self._new_window(before, lambda h: bool(winui.item(h, self.ids["send"])), OPEN_WAIT)
-        if not compose:
-            raise SendError("[회신] 쪽지 창이 열리지 않았습니다.")
-        self.hide_new(compose)   # 그리기를 기다리기 전에 먼저 화면 밖으로
+        with self.cover():   # 쓰던 창이 잠깐 맨 위 → [회신] 창은 그 아래에 깔려 뜸
+            if not self._press_extra(manager, "reply"):
+                raise SendError("메시지관리함의 [회신]을 누르지 못했습니다.")
+            compose = self._new_window(before, lambda h: bool(winui.item(h, self.ids["send"])), OPEN_WAIT,
+                                       poll=coolwin.NEW_WINDOW_POLL)
+            if not compose:
+                raise SendError("[회신] 쪽지 창이 열리지 않았습니다.")
+            self.hide_new(compose)   # 그리기를 기다리기 전에 먼저 화면 밖으로
         time.sleep(0.3)   # 칩·편집기가 다 그려질 때까지 (0.5 → 0.3)
         return compose, manager
 
@@ -300,11 +334,28 @@ def _check_input(draft, send, full=False):
     return title, body
 
 
+NO_RETRY = (Busy, Locked, A11yOff, NeedsConfirm, Mismatch, ReplyNotOpened)   # 다시 해도 같은 결과이거나 선생님이 봐야 하는 멈춤
+
+
 def fill(draft, ui=None, send=False, log=None, via="메신저", full=False):
     """쿨메신저 쓰기 창 하나를 채움. send 면 [보내기]까지(full 이면 여러 명·첨부·답장도). 못 하면 SendError
-    (left_open 이면 쓰던 창이 PC 에 열려 있음). 돌려줌: {'window', 'sent', 'attached', 'people', 'notes', 'message'}."""
+    (left_open 이면 쓰던 창이 PC 에 열려 있음). 돌려줌: {'window', 'sent', 'attached', 'people', 'notes', 'message'}.
+    선생님 12-09 "그때 움직이면 전송 실패해": 채우다가([보내기]를 누르기 전에) 멈추면 그 창을 닫고, 마우스·키보드가 잠깐
+    조용해진 뒤 한 번만 처음부터 다시 함. [보내기]를 누른 뒤에는 다시 하지 않음 (두 번 보내지 않게)."""
     ui = ui or ComposeUI()
+    try:
+        return _fill_once(draft, ui, send, log, via, full, again=True)
+    except SendError as e:
+        if not getattr(e, "try_again", False):
+            raise
+    getattr(ui, "wait_quiet", lambda: None)()
+    return _fill_once(draft, ui, send, log, via, full, again=False)
+
+
+def _fill_once(draft, ui, send, log, via, full, again):
+    """fill 한 번. again 이면 채우다 멈췄을 때 창을 닫고 SendError 에 try_again 표시를 남김 (fill 이 한 번 더 부름)."""
     title, body = _check_input(draft, send, full)
+    pressed = False   # [보내기]를 눌렀는지 — 누른 뒤에는 다시 하지 않음
     if not _lock.acquire(blocking=False):
         raise Busy("다른 쪽지를 보내는 중입니다. 끝나면 다시 보내 주세요.")
     manager, notes, compose = None, [], None
@@ -405,6 +456,7 @@ def fill(draft, ui=None, send=False, log=None, via="메신저", full=False):
                                "PC 의 쪽지 창에서 받는 사람·제목·내용이 맞으면 [보내기]를 직접 눌러 주세요. "
                                "잘 보내졌다면 PC 에서 'py tools\\cool_diag.py 확인' 을 한 번 실행하면 다음부터 자동으로 보냅니다.",
                                left_open=True)
+        pressed = True
         if not ui.press_send(compose):
             raise SendError("[보내기]를 누르지 못했거나 창이 닫히지 않았습니다. PC 의 쪽지 창을 확인해 주세요.",
                             left_open=True)
@@ -422,6 +474,18 @@ def fill(draft, ui=None, send=False, log=None, via="메신저", full=False):
                 e.left_open = not ui.close_compose(compose)
             except Exception:
                 pass
+        if (again and compose is not None and not pressed and not isinstance(e, NO_RETRY)
+                and not (locked or ui.is_locked())):
+            try:   # 채우다 멈춤 → 앞으로 띄우지 않고 닫은 뒤 다시 (닫히지 않으면 예전처럼 선생님께 보여 줌)
+                closed = not getattr(e, "left_open", False) or ui.close_compose(compose)
+            except Exception:
+                closed = False
+            if closed:
+                e.left_open, e.try_again = False, True
+                if log:
+                    log(f"쿨메신저 쪽지 {'보내기' if send else '창 채우기'}가 멈춰 창을 닫고 한 번 더 해 봅니다: {e} "
+                        f"(걸린 초: {', '.join(marks) or '0'})", "warn")
+                raise
         if compose is not None and getattr(e, "left_open", False):   # 선생님이 확인할 창 → 화면 밖이면 제자리에 보이게
             try:
                 getattr(ui, "restore_compose", lambda c: False)(compose)
