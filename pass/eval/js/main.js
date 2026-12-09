@@ -3,6 +3,7 @@ import { normalizeSheet } from './sheet.js';
 import { createStore } from './store.js';
 import { openEval } from './loader.js';
 import { mountSheet } from './render.js';
+import { cloudDelay } from './cloud/session.js';
 
 const app = document.getElementById('app');
 // 주소 # 뒤가 평가 이름: #demo = 미리보기(가짜 평가), 그 밖은 선생님이 올린 평가(클라우드).
@@ -51,7 +52,6 @@ function showCode(message) {
     input.focus();
 }
 
-const CLOUD_EVERY = 30000; // 클라우드 저장은 바뀐 것이 있을 때 30초마다(무료 사용량을 아끼려고)
 const CLOUD_RETRY = [8000, 15000, 30000, 60000];
 
 async function enter(code) {
@@ -85,7 +85,7 @@ async function enter(code) {
         paintStatus();
     };
 
-    // ---- 클라우드 저장(30초마다·바뀔 때만) ----
+    // ---- 클라우드 저장(바뀐 것이 있을 때만 2분마다, 마감 5분 전부터 30초마다 — cloud/session.js cloudDelay) ----
     let cTimer = 0, cDirty = false, cBusy = false, cFail = 0;
     const schedule = (ms) => { if (res.cloud && !cTimer) cTimer = setTimeout(() => { cTimer = 0; syncCloud(); }, ms); };
     async function syncCloud() {
@@ -105,11 +105,11 @@ async function enter(code) {
             if (!(e && (e.kind === 'toobig' || e.kind === 'denied'))) schedule(CLOUD_RETRY[Math.min(cFail - 1, CLOUD_RETRY.length - 1)]);
         } finally {
             cBusy = false;
-            if (cDirty && cFail === 0) schedule(CLOUD_EVERY);
+            if (cDirty && cFail === 0) schedule(cloudDelay(Date.now(), res.closesAt));
         }
         paintStatus();
     }
-    const markCloud = () => { cDirty = true; schedule(CLOUD_EVERY); };
+    const markCloud = () => { cDirty = true; schedule(cloudDelay(Date.now(), res.closesAt)); };
 
     view = mountSheet(app, sheet, {
         answers: draft && draft.answers,
@@ -131,7 +131,7 @@ async function enter(code) {
     });
     if (res.cloud) {
         if (draft) st.cloud = `☁ 이어서 쓰는 중 · ${clock(draft.savedAt || Date.now())}에 저장한 글`;
-        else st.cloud = '☁ 쓴 글은 30초마다 선생님께 전달돼요';
+        else st.cloud = '☁ 쓴 글은 2분마다 선생님께 전달돼요(제출하면 바로)';
         st.kind = 'ok';
         paintStatus();
         if (useLocal && local && (!hasCloud || local.savedAt > cloud.savedAt)) markCloud(); // 이 기기에만 있던 글을 올림
