@@ -204,3 +204,25 @@ test("조금씩 돌리기(step)는 한 번에 돌린 것과 같은 답", () => {
   assert.equal(runner.progress(), 1);
   assert.deepEqual(runner.result().assign, H.homeroomAssign(input, { ...fast, seed: 11 }).assign);
 });
+
+test("끌어 옮기기: 놓을 수 있는 반만 ok, 옮긴 뒤 지표 다시 계산", () => {
+  const input = fake({ n: 120, rooms: 4, pairs: 0, together: 1, unit: false });
+  const k = input.students.map((s) => s.key);
+  input.students.forEach((s, i) => { if (i % 2 === 0) s.courses = ["체육A", ...s.courses]; });
+  const result = H.homeroomAssign({ ...input, unitCourses: { 체육A: 2 } }, { ...fast, seed: 1 });
+  const full = { ...input, unitCourses: { 체육A: 2 } };
+  // 분리 조건 하나 더한 입력으로 옮길 곳 보기
+  const other = k.find((key) => result.assign[key] !== result.assign[k[0]] && input.students.find((s) => s.key === key).courses.includes("체육A"));
+  const targets = H.homeroomMoveTargets({ ...full, separate: [[k[0], other]] }, result.assign, k[0]);
+  assert.equal(Object.keys(targets).length, 3);
+  assert.equal(targets[result.assign[other]].ok, false);
+  assert.ok(targets[result.assign[other]].reasons.some((r) => r.includes("분리")));
+  const unitFree = Object.entries(result.unitAssign).find(([, v]) => v === "")[0];
+  assert.equal(targets[unitFree].ok, false, "학급 단위 과목 고른 학생은 이동 반에 못 감");
+  const tg = input.together[0];
+  assert.deepEqual(H.homeroomMoveTargets(full, result.assign, tg[0])[Object.keys(H.homeroomMoveTargets(full, result.assign, tg[0]))[0]].members.sort(), tg.slice().sort());
+  const moved = { ...result.assign, [k[0]]: Object.keys(targets).find((id) => targets[id].ok) };
+  const after = H.homeroomEvaluate(full, moved);
+  assert.equal(after.metrics.sizeDev, 2);
+  assert.equal(after.ok, false);
+});

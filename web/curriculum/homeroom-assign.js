@@ -526,3 +526,33 @@ if (typeof module !== "undefined" && module.exports) {
   module.exports = { homeroomAssign, homeroomAssignStart, homeroomAssignPlans, homeroomPrecheck, homeroomModel, homeroomCost, homeroomCostFast, homeroomAgg, homeroomAggAdd,
     homeroomNumbering, homeroomTiers, homeroomGuessDirection, homeroomNormalizeScore, homeroomSignature, homeroomPairsFromRows, homeroomWorkerSource, HOMEROOM_PRIORITIES };
 }
+
+// 끌어 옮기기(G2): 학생 하나(합반이면 묶음 전체)를 놓을 수 있는 반. 꼭 지킬 것(분리·고정·학급 단위 과목)에 걸리면 놓을 수 없음,
+// 인원은 끌어 놓은 뒤 '인원 차'로 알려 줌(맞바꾸기면 그대로). 반환 { 반: { ok, reasons:[...] } }, 지금 반은 빠짐.
+function homeroomMoveTargets(input, assign, key) {
+  const model = homeroomModel(input);
+  const i = model.raw.findIndex((s) => homeroomText(s.key) === homeroomText(key));
+  if (i < 0) return {};
+  const block = model.blocks[model.blockOf[i]];
+  const roomOf = model.raw.map((s) => model.rooms.findIndex((room) => room.id === String(assign?.[homeroomText(s.key)] ?? "")));
+  const from = roomOf[i];
+  const out = {};
+  model.rooms.forEach((room, r) => {
+    if (r === from) return;
+    const reasons = [];
+    if (block.fixed >= 0 && block.fixed !== r) reasons.push("고정 학생");
+    else if (!block.allowed[r]) reasons.push(model.label[r] ? `학급 단위 과목 '${model.label[r]}' 반` : "학급 단위 과목을 고른 학생");
+    for (const m of block.members) for (const p of model.partners[m]) if (roomOf[p] === r) reasons.push(`분리 조건(학번 ${homeroomText(model.raw[p].key)})`);
+    out[room.id] = { ok: !reasons.length, reasons: [...new Set(reasons)], members: block.members.map((m) => homeroomText(model.raw[m].key)) };
+  });
+  return out;
+}
+
+// 손으로 옮긴 뒤 지표 다시 계산(꼭 지킬 것 검사 포함).
+function homeroomEvaluate(input, assign, info = {}) {
+  const model = homeroomModel(input);
+  const roomOf = Int32Array.from(model.raw.map((s) => Math.max(0, model.rooms.findIndex((room) => room.id === String(assign?.[homeroomText(s.key)] ?? "")))));
+  return homeroomBuildResult(model, roomOf, { ...info, signature: homeroomSignature(input), hard: model.issues.filter((issue) => issue.severity === "error") });
+}
+
+if (typeof module !== "undefined" && module.exports) Object.assign(module.exports, { homeroomMoveTargets, homeroomEvaluate });
