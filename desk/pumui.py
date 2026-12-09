@@ -131,7 +131,48 @@ def state(db):
         r["amount"] = r["qty"] * r["price"]
         r["old"] = _is_old(r["price_at"])
         out.append(r)
-    return {"draft": d, "items": out, "sum": totals(rows)}
+    sm = totals(rows)
+    d = dict(d)
+    d["due_default"] = (datetime.now() + timedelta(days=DUE_DAYS)).strftime("%Y-%m-%d")
+    d["fp"] = fingerprint(d, sm["total"])
+    d["xlsx_stale"] = bool(d["xlsx_name"]) and d["xlsx_rev"] != d["rev"]
+    return {"draft": d, "items": out, "sum": sm}
+
+
+# ---------------------------------------------------------------- 에듀파인 넣기 준비 (E3-0, 검토 고칠 것 3·5)
+DUE_DAYS = 14   # 완료요구일자 처음 값: 오늘부터 2주 뒤 (선생님 12-09 '다' 권하는 답)
+
+
+def fingerprint(d, total):
+    """두 번 넣기 막기 지문: 품의 번호 + 판 + 합계 (시각은 넣지 않음 — 넣으면 늘 새 지문)."""
+    return f"{d['id']}-{d['rev']}-{total}"
+
+
+def mark_xlsx(db, name):
+    d = current(db)
+    db.execute("UPDATE pumui_drafts SET xlsx_name = ?, xlsx_rev = rev WHERE id = ?", (name, d["id"]))
+
+
+def capture_view(db):
+    """확장(연결 키)이 읽어 가는 지금 품의: 넣을 칸·견줄 품목 줄·합계·고를 엑셀 이름뿐 (판매처 링크·메모 없음)."""
+    st = state(db)
+    d = st["draft"]
+    return {"id": d["id"], "rev": d["rev"], "fp": d["fp"], "title": d["title"], "summary": d["summary"],
+            "due": d["due"] or d["due_default"], "total": st["sum"]["total"],
+            "rows": [{"name": r[1], "spec": r[3], "qty": r[4], "unit": r[5], "price": r[6], "amount": r[7]}
+                     for r in edufine_rows(st)],
+            "xlsx_name": d["xlsx_name"], "xlsx_stale": d["xlsx_stale"],
+            "edufine_at": d["edufine_at"], "edufine_fp": d["edufine_fp"]}
+
+
+def mark_inserted(db, fp):
+    """확장이 에듀파인에 다 넣은 뒤 부름. 그 사이 품의가 바뀌었으면(지문 다름) 거절."""
+    d = current(db)
+    if fingerprint(d, totals(items(db, d["id"]))["total"]) != str(fp or ""):
+        raise ValueError("그 사이 품의가 바뀌었어요. 엑셀을 다시 받아 주세요")
+    now = now_str()
+    db.execute("UPDATE pumui_drafts SET edufine_at = ?, edufine_fp = ? WHERE id = ?", (now, fp, d["id"]))
+    return {"ok": True, "at": now}
 
 
 def add(db, data, source="직접"):
@@ -183,9 +224,18 @@ def set_draft(db, data):
     for k, lim in (("title", 200), ("budget", 200), ("summary", 4000)):
         if k in data:
             v[k] = str(data[k] or "")[:lim]
+    if "due" in data:
+        due = str(data["due"] or "").strip()
+        if due:
+            try:
+                due = datetime.strptime(due, "%Y-%m-%d").strftime("%Y-%m-%d")
+            except ValueError:
+                raise ValueError("언제까지는 2026-12-23 꼴 날짜로 적어 주세요")
+        v["due"] = due
+    v = {k: x for k, x in v.items() if x != d[k]}
     if v:
         sets = ", ".join(f"{k} = ?" for k in v)
-        db.execute(f"UPDATE pumui_drafts SET {sets}, updated_at = ? WHERE id = ?", (*v.values(), now_str(), d["id"]))
+        db.execute(f"UPDATE pumui_drafts SET {sets}, updated_at = ?, rev = rev + 1 WHERE id = ?", (*v.values(), now_str(), d["id"]))
     return current(db)
 
 
@@ -213,7 +263,7 @@ def reopen(db, did):
 
 
 def _touch(db, did):
-    db.execute("UPDATE pumui_drafts SET updated_at = ? WHERE id = ?", (now_str(), did))
+    db.execute("UPDATE pumui_drafts SET updated_at = ?, rev = rev + 1 WHERE id = ?", (now_str(), did))
 
 
 # ---------------------------------------------------------------- 엑셀 표 붙여 넣기

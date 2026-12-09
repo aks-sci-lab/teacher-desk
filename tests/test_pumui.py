@@ -4,6 +4,8 @@
 링크는 평소 크롬으로만(데스크가 쇼핑몰에 접속하지 않음), 남이 쓴 글은 글자로만·길이 자르기. 쇼핑몰 접속 없음.
 """
 
+import http.client
+import json
 import unittest
 from datetime import datetime
 from urllib.parse import quote
@@ -12,6 +14,8 @@ from unittest import mock
 from desk import pumui, window
 from tests.test_classroom_api import ApiBase
 from tests.test_collect import Env
+from tests import test_server
+from tests.test_neisfill import EXT
 
 PASTE = "번호\t품명\t규격\t단위\t수량\t단가\t금액\n1\t비커\t500mL\t개\t10\t3,200\t32,000\n2\t온도계\t알코올 100℃\t개\t5\t\t12,500\n\t합계\t\t\t\t\t44,500"
 
@@ -118,6 +122,45 @@ class PumuiLogicTests(unittest.TestCase):
         self.assertEqual(rows[2][:9], ["순번", "* 내용", "S2B물품번호", "규격", "수량", "단위", "예상단가", "* 예상금액", "수수료"])
         self.assertEqual(rows[3][:8], [1, "비커", "", "500mL", 2, "개", 3000, 6000])   # 숫자는 숫자 칸으로
 
+    def test_rev_due_and_fingerprint(self):
+        """E3-0: 고칠 때마다 판 +1, 지문 = 번호-판-합계, 엑셀을 받은 뒤 고치면 '다시 받기'."""
+        st = pumui.state(self.db)
+        self.assertEqual(st["draft"]["due"], "")
+        self.assertEqual(len(st["draft"]["due_default"]), 10)
+        r0 = st["draft"]["rev"]
+        iid = pumui.add(self.db, {"name": "비커", "qty": 2, "price": 3000})
+        pumui.set_draft(self.db, {"title": "실험 물품", "due": "2026-12-23"})
+        pumui.set_draft(self.db, {"title": "실험 물품"})   # 같은 값은 판을 올리지 않음
+        d = pumui.state(self.db)["draft"]
+        self.assertEqual((d["rev"], d["due"]), (r0 + 2, "2026-12-23"))
+        self.assertEqual(d["fp"], f"{d['id']}-{d['rev']}-6000")
+        with self.assertRaises(ValueError):
+            pumui.set_draft(self.db, {"due": "12월 23일"})
+        pumui.mark_xlsx(self.db, "에듀파인_품목_실험물품_1209-2250.xlsx")
+        v = pumui.capture_view(self.db)
+        self.assertEqual((v["xlsx_stale"], v["due"], v["total"]), (False, "2026-12-23", 6000))
+        self.assertEqual(v["rows"], [{"name": "비커", "spec": "", "qty": 2, "unit": "개", "price": 3000, "amount": 6000}])
+        self.assertNotIn("url", str(v["rows"]))
+        pumui.update(self.db, iid, {"qty": 3})
+        v2 = pumui.capture_view(self.db)
+        self.assertTrue(v2["xlsx_stale"])
+        with self.assertRaises(ValueError):          # 옛 지문으로 넣었다고 하면 거절
+            pumui.mark_inserted(self.db, v["fp"])
+        self.assertTrue(pumui.mark_inserted(self.db, v2["fp"])["ok"])
+        self.assertEqual(pumui.capture_view(self.db)["edufine_fp"], v2["fp"])
+
+    def test_old_db_gets_new_columns(self):
+        from desk.db_pumui import migrate_pumui, NEW_DRAFT_COLS
+        import sqlite3
+        c = sqlite3.connect(":memory:")
+        c.execute("CREATE TABLE pumui_drafts (id INTEGER PRIMARY KEY, title TEXT, state TEXT)")
+        c.execute("INSERT INTO pumui_drafts(title, state) VALUES ('옛 품의', 'open')")
+        migrate_pumui(c)
+        migrate_pumui(c)   # 두 번 불러도 됨
+        cols = {r[1] for r in c.execute("PRAGMA table_info(pumui_drafts)")}
+        self.assertTrue(set(NEW_DRAFT_COLS) <= cols)
+        self.assertEqual(c.execute("SELECT rev, due FROM pumui_drafts").fetchone(), (1, ""))
+
     def test_to_int(self):
         self.assertEqual([pumui.to_int(x) for x in ("12,300원", "1.2만", 12300.4, "", None, True)], [12300, 12000, 12300, 0, 0, 0])
 
@@ -180,6 +223,7 @@ class PumuiApiTests(ApiBase):
         self.assertEqual(r3["sheets"][0]["rows"][3][1], "비커")
 
     def test_errors(self):
+        self.assertEqual(self.req("PATCH", "/api/pumui", {"due": "내일"})[0], 400)
         self.assertEqual(self.req("POST", "/api/pumui/items", {"name": ""})[0], 400)
         self.assertEqual(self.req("PATCH", "/api/pumui/items/999", {"qty": 1})[0], 404)
         self.assertEqual(self.req("POST", "/api/pumui/paste", {"text": "\n"})[0], 400)
@@ -194,3 +238,35 @@ class PumuiApiTests(ApiBase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class PumuiCaptureTests(unittest.TestCase):
+    """확장이 연결 키로만 지금 품의를 읽고, 넣은 기록을 남김 (E3-0)."""
+    setUpClass = classmethod(test_server.ServerTests.setUpClass.__func__)
+    tearDownClass = classmethod(test_server.ServerTests.tearDownClass.__func__)
+    req = test_server.ServerTests.req
+
+    def ext(self, method, path, body=None, key=True):
+        c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
+        h = {"Host": f"127.0.0.1:{self.port}", "Origin": EXT, "Content-Type": "application/json"}
+        if key:
+            h["X-Desk-Capture-Key"] = self.env.config["capture_key"]
+        c.request(method, path, body=json.dumps(body) if body is not None else None, headers=h)
+        r = c.getresponse()
+        data = json.loads(r.read() or b"{}")
+        c.close()
+        return r.status, data
+
+    def test_capture_pumui(self):
+        self.req("POST", "/api/capture", {"action": "enable"})
+        try:
+            self.req("POST", "/api/pumui/items", {"name": "비커", "qty": 2, "price": 3000})
+            self.assertEqual(self.ext("GET", "/capture/pumui", key=False)[0], 401)
+            st, v = self.ext("GET", "/capture/pumui")
+            self.assertEqual((st, v["total"], len(v["rows"])), (200, 6000, 1))
+            self.assertEqual(self.ext("POST", "/capture/pumui/done", {"fp": "0-0-0"})[0], 409)
+            st, r = self.ext("POST", "/capture/pumui/done", {"fp": v["fp"]})
+            self.assertEqual(st, 200)
+            self.assertEqual(self.req("GET", "/api/pumui")[1]["draft"]["edufine_fp"], v["fp"])
+        finally:
+            self.req("POST", "/api/capture", {"action": "disable"})

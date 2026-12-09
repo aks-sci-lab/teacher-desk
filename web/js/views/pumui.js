@@ -198,13 +198,16 @@ function drawSum() {
         el('span', `물건 ${st.items.length}개`),
         el('span', '물건 값 ', el('b', won(s.sub))),
         el('span', { title: ships ? `판매처마다 한 번: ${ships}` : '' }, '배송비 ', el('b', won(s.ship))),
-        el('span.pm-total', '합계 ', el('b', won(s.total))));
+        el('span.pm-total', '합계 ', el('b', won(s.total))),
+        st.draft.xlsx_stale ? el('span.pm-note.warn', { title: st.draft.xlsx_name }, '엑셀을 받은 뒤 고쳤어요 · 에듀파인 엑셀을 다시 받아 주세요') : '',
+        st.draft.edufine_at ? el('span.pm-note.ok', `에듀파인에 넣음 ${st.draft.edufine_at.slice(5, 16).replace('-', '/')}`) : '');
 }
 
 function draw() {
     if (!parts) return;
     parts.title.value = st.draft.title || '';
     parts.budget.value = st.draft.budget || '';
+    parts.due.value = st.draft.due || st.draft.due_default || '';
     parts.summary.value = st.draft.summary || '';
     drawList();
     drawSum();
@@ -214,6 +217,7 @@ const saveDraft = key => guarded(async e => {
     const v = e.target.value;
     if ((st.draft[key] || '') === v) return;
     setState(await api.patch('/api/pumui', { [key]: v }));
+    drawSum();
 });
 
 function build() {
@@ -222,6 +226,9 @@ function build() {
     const summary = el('textarea.pm-summary', { placeholder: '개요 (본문)\n예) 1. 관련: ○○고등학교-1234(2026. 3. 2.)\n2. 과학 실험 수업에 필요한 물품을 다음과 같이 구입하고자 합니다.', 'aria-label': '개요', maxLength: 4000 });
     title.addEventListener('change', saveDraft('title'));
     budget.addEventListener('change', saveDraft('budget'));
+    // 에듀파인 완료요구일자(필수 칸). 비어 있으면 오늘+2주를 보여 주고 그대로 씀
+    const due = el('input.pm-due-in', { type: 'date', 'aria-label': '언제까지 (완료요구일자)' });
+    due.addEventListener('change', saveDraft('due'));
     summary.addEventListener('change', saveDraft('summary'));
     const list = el('ol.pm-list');
     const sum = el('div.pm-sum');
@@ -248,11 +255,12 @@ function build() {
             const r = await api.post('/api/pumui/edufine-xlsx');
             const res = await api.post('/api/pumui/edufine-xlsx', { download: true });
             download(await res.blob(), r.output);
+            setState(await api.get('/api/pumui')); drawSum();
             toast(`에듀파인 엑셀을 받았어요(${r.rows}줄, ${won(r.total)}). 품의등록 품목 표의 [파일] 올리기에서 다운로드 폴더의 이 파일을 고르세요`, 'info', 9000,
                 { action: { label: '엑셀로 보기', onClick: () => import('./xlsxedit.js').then(m => m.openXlsxEditor({ output: r.output })) } });
         }) }, '📤 에듀파인 엑셀');
     const body = el('div.pm',
-        el('div.pm-top', title, budget),
+        el('div.pm-top', title, budget, el('label.pm-due', { title: '에듀파인 완료요구일자' }, '언제까지', due)),
         el('div.pm-grid',
             el('section.pm-left', { 'aria-label': '물건' },
                 el('div.pm-head', { 'aria-hidden': 'true' }, el('span'), el('span'), el('span', '품명 · 규격 · 판매처'), el('span', '수량'),
@@ -271,7 +279,7 @@ function build() {
         e.preventDefault();
         openPaste(t);
     });
-    parts = { title, budget, summary, list, sum };
+    parts = { title, budget, due, summary, list, sum };
     return body;
 }
 

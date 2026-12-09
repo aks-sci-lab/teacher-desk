@@ -1,7 +1,7 @@
 """서버 API: 🧾 품의 바구니 (에듀파인 품의 E1a, 2026-12-09, desk/pumui.py).
 
 - GET    /api/pumui                 : 지금 품의 {draft, items, sum}
-- PATCH  /api/pumui                 : 제목·예산·개요 {title, budget, summary}
+- PATCH  /api/pumui                 : 제목·예산·개요·언제까지 {title, budget, summary, due}
 - POST   /api/pumui/items           : 물건 하나 더하기 {name, spec, unit, qty, price, ship, seller, url}
 - PATCH  /api/pumui/items/<id>      : 칸 고치기·순서(sort)·지우기/되돌리기(deleted)
 - POST   /api/pumui/paste           : 엑셀·한글 표 붙여 넣기 {text, preview?} — preview 면 읽은 줄만 돌려주고 넣지 않음
@@ -28,7 +28,10 @@ def get_pumui(app, q, body):
 
 @api("PATCH", "/api/pumui")
 def patch_pumui(app, q, body):
-    pumui.set_draft(app.db, _body_items(body))
+    try:
+        pumui.set_draft(app.db, _body_items(body))
+    except ValueError as e:
+        raise ApiError(400, str(e))
     return pumui.state(app.db)
 
 
@@ -116,4 +119,5 @@ def post_pumui_edufine_xlsx(app, q, body):
         target = _unique_path(out_dir, pumui.edufine_name(st))
         _atomic_write(target, data)
         _record_created(app, "output", target.name)
+    pumui.mark_xlsx(app.db, target.name)
     return {"output": target.name, "rows": len(pumui.edufine_rows(st)), "total": st["sum"]["total"]}
