@@ -5,8 +5,8 @@
 import { api } from './api.js';
 import { readScannedPdf } from './pdfscan.js';
 import { el, clear } from './ui.js';
-import { emit } from './shell.js';
-import { bindDropZone } from './filedrag.js';
+import { bindDropZone, makeDeskFileDraggable } from './filedrag.js';
+import { fileActs, fileButtons, folderChip } from './filerow.js';
 
 const MAX_FILES = 5;
 const MAX_BYTES = 50 * 1024 * 1024;
@@ -247,31 +247,20 @@ export function createChatFiles({ dock, question, onChange, onStatus, onAttach, 
     };
 }
 
-// 업무 폴더 파일 한 줄 + [열기]·[폴더에서 보기] (0.6.37)
-async function openFile(path, select, btn) {
-    try {
-        await api.post('/api/filetags/open', { path, select });
-        if (!select) emit('file-opened', path);
-    } catch (e) {
-        btn.textContent = '⚠';
-        btn.title = e.message || String(e);
-    }
-}
+// 업무 폴더 파일 한 줄 (0.6.37) — 단추·오른쪽 클릭 메뉴는 Ctrl+K 찾기와 같은 '파일 줄' 부품(filerow.js, 12-09 흐름 검토 규칙 7)
 export function fileRow(f, canOpen = true) {
     // 0.6.176 학년도는 무엇으로 정했는지(본문 학년도·발행일·폴더·고친 날)까지, 고른 까닭·일치 부분
     const year = f.year ? `${f.year}학년도${f.year_from ? `(${f.year_from})` : ''}` : '';
-    const meta = [year, f.dir || ''].filter(Boolean).join(' · ');
     const sum = (f.summary || f.snippet || '').trim();
     const fallback = f.error ? '내용을 읽지 못한 파일' : '아직 요약이 없습니다';
-    return el(`li.dock-file${f.old ? '.old' : ''}`,
+    const a = fileActs(f, { canOpen });
+    const row = el(`li.dock-file${f.old ? '.old' : ''}`, { oncontextmenu: a.menu },
         el('div.dock-file-name', { title: f.path }, f.name || f.path, f.old ? el('span.dock-file-old', '오래된 문서') : null),
-        meta && el('div.dock-file-meta', meta),
+        (year || f.dir) && el('div.dock-file-meta', year, year && f.dir ? ' · ' : '', folderChip(f.dir, 'sr-dir')),
         f.why && el('div.dock-file-why', `고른 까닭: ${f.why}`),
         f.match && el('div.dock-file-match', el('span', '일치: '), f.match),
         !f.match && (sum ? el('div.dock-file-sum', sum) : el('div.dock-file-meta', fallback)),
-        canOpen && el('div.dock-file-btns',
-            el('button.btn.small', { type: 'button', onclick: e => openFile(f.path, false, e.target) }, '열기'),
-            el('button.btn.small', { type: 'button', onclick: e => openFile(f.path, true, e.target) }, '폴더에서 보기'),
-            /\.hwpx?$/i.test(f.path) && el('button.btn.small', { type: 'button', title: '앱 안 한글 편집기로 열기',
-                onclick: async () => (await import('./views/hwpedit.js')).openHwpEditor({ path: f.path, name: f.name }) }, '✎ 편집기로')));
+        el('div.dock-file-btns', fileButtons(a, { noAi: true })));
+    makeDeskFileDraggable(row, a.file);
+    return row;
 }

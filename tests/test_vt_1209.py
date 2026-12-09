@@ -1,7 +1,7 @@
 """12-09 가상 교사 점검에서 찾은 고장 (가짜 자료·가짜 텔레그램, 진짜 서버 접속 없음)."""
 import unittest
 from unittest.mock import patch
-from datetime import date
+from datetime import date, datetime
 
 from desk import queries, sidechat
 from desk import timetable as T
@@ -78,9 +78,10 @@ class DecisionTests(unittest.TestCase):
         """가: 브리핑 '새로 받은 자료' 줄에 보낸 사람 (얼굴 두 글자는 화면에서)."""
         from types import SimpleNamespace
         from desk.api.today import get_today
-        add_item(self.env.db, "회의 안내")
+        now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")   # 14일 넘은 것은 '오래된 N' 으로 접히므로 (12-09 A1) 오늘 받은 것으로
+        add_item(self.env.db, "회의 안내", at=now)
         self.env.db.execute("UPDATE items SET body = ? WHERE title = '회의 안내'", ("회의 안내\n\n(보낸 사람: 이하늘)",))
-        add_item(self.env.db, "공문 안내")
+        add_item(self.env.db, "공문 안내", at=now)
         self.env.db.execute("UPDATE items SET source = 'edufine', body = '(보낸 사람: 누구)' WHERE title = '공문 안내'")
         s = get_today(SimpleNamespace(db=self.env.db, config=self.env.config), {}, None)
         who = {it["title"]: it["sender"] for it in s["new_items"]}

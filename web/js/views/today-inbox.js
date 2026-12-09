@@ -61,6 +61,21 @@ function noteGroup(g) {
         el('ul', g.rows.map(n => line(n, false))));
 }
 
+// 12-09 흐름 검토 A1 (공문 카 답): 오늘 연 자료는 '오늘 본 것 N', 14일 넘게 안 읽은 것은 '오래된 N' 으로 접어 둠 (화면을 연 동안만 펼침 기억)
+const folds = { old: false, seen: false };
+function foldBox(key, label, rows, total, hint) {
+    if (!total) return null;
+    const open = folds[key];
+    const row = it => el('li.inb-note.link', { onclick: () => openItem(it.id), title: `${it.title} (눌러서 열기)` },
+        el('span.note-txt', it.title),
+        it.status === 'done' ? el('span.sec-hint', { title: '끝냄' }, '✓ 끝냄') : null,
+        el('span.sec-hint', shortAt(it.received_at)));
+    return el('div.inb-notes',
+        el('button.notes-toggle', { type: 'button', onclick: () => { folds[key] = !open; findTab('today')?.rerender(); }, title: open ? '접기' : '펼쳐 보기' },
+            el('span.grp-caret', open ? '▾' : '▸'), el('b', label), el('span.sec-n', total), el('span.sec-hint', hint)),
+        open ? el('ul', rows.map(row), total > rows.length ? el('li.inb-note.muted', `… ${total - rows.length}개 더 (찾기에서)`) : null) : null);
+}
+
 export function inboxCard(r, sv, footer) {
     const n = r.notes.length;
     const fresh = r.notes.some(x => x.fresh);
@@ -77,11 +92,19 @@ export function inboxCard(r, sv, footer) {
     // 12-09 브리핑엔 최근 10개만, 수는 안 읽은 것 전체 (예전: 12개 안 읽었는데 10)
     const more = r.inboxMore ? el('button.inb-more', { type: 'button', title: '찾기(Ctrl+K)의 [받은 자료]에서 모두 봐요', onclick: () => import('./search.js').then(m => m.searchItems()) },
         `안 읽은 자료 ${r.inboxMore}개 더 보기 ›`) : null;
-    // 12-09 결정 다: 칸 숫자는 안 읽은 쪽지·공문 전체(위 상태 줄 '새 자료' 와 같음), 쪽지는 메신저 띠 숫자와 같아 따로 적음
+    // 12-09 흐름 검토 규칙 11: 칸 숫자 = 받은 자료(안 읽은 것 + 할 일이 남은 것). 아래 상태 줄·메신저 띠(쪽지만)와 같은 셈.
+    // 할 일이 남은 자료는 '할 일' 칸에 [받은 자료] 칩을 달고 보이므로 여기 줄로는 안 나옴 → 숫자가 줄 수보다 큰 까닭을 한 줄로
     const u = r.unread || { total: r.inbox.length + (r.inboxMore || 0), memos: null };
-    const split = u.memos != null && u.total > 0 && u.memos !== u.total
-        ? el('p.inb-split.muted.small', { title: '쪽지 수는 왼쪽 메신저 띠의 숫자와 같아요' }, `안 읽은 쪽지 ${u.memos} · 공문·파일 ${u.total - u.memos}`) : null;
-    return card('새로 받은 자료', u.total, all, el('div', split,
-        r.inbox.length ? el('ul.inb', r.inbox.map(inboxRow)) : el('p.muted.small', '안 읽은 쪽지·공문이 없습니다.'),
-        more, notes, footer), 'inbox-card');
+    const memoSplit = u.memos != null ? `쪽지 ${u.memos} · 공문·파일 ${u.total - u.memos}` : '';
+    const split = u.todoLeft > 0
+        ? el('p.inb-split.muted.small', { title: `할 일이 남은 자료는 '할 일' 칸에 있어요${memoSplit ? ` · ${memoSplit}` : ''}` }, `안 읽은 ${u.unread ?? u.total - u.todoLeft} · 할 일 남은 ${u.todoLeft}`)
+        : u.memos != null && u.total > 0 && u.memos !== u.total
+            ? el('p.inb-split.muted.small', { title: '쪽지 수는 왼쪽 메신저 띠의 숫자와 같아요' }, memoSplit) : null;
+    const old = r.old || { rows: [], total: 0 };
+    return card('받은 자료', u.total, all, el('div', split,
+        r.inbox.length ? el('ul.inb', r.inbox.map(inboxRow)) : el('p.muted.small', '새로 안 읽은 쪽지·공문이 없습니다.'),
+        more,
+        foldBox('old', '오래된 것', old.rows, old.total, '14일 넘게 안 읽음'),
+        foldBox('seen', '오늘 본 것', r.seen || [], (r.seen || []).length, '오늘 연 자료'),
+        notes, footer), 'inbox-card');
 }
