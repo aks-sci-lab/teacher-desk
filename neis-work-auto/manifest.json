@@ -25,7 +25,9 @@
   "web_accessible_resources": [
     {
       "resources": [
-        "page-bridge.js"
+        "page-bridge.js",
+        "seteuk-core.js",
+        "page-seteuk.js"
       ],
       "matches": [
         "https://*.neis.go.kr/*"

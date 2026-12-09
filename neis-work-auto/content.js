@@ -7,12 +7,20 @@
   const SOURCE_PAGE = 'NEIS_AUTO_PAGE';
 
   // MAIN world로 page-bridge.js 주입 (모든 크롬/웨일/엣지 MV3 호환)
+  // seteuk-core.js(세특 계산) → page-seteuk.js(세특 넣기) 차례 지킴(async=false)
   function injectPageBridge() {
     if (document.getElementById('neis-auto-page-bridge')) return;
-    const script = document.createElement('script');
-    script.id = 'neis-auto-page-bridge';
-    script.src = chrome.runtime.getURL('page-bridge.js');
-    (document.head || document.documentElement).appendChild(script);
+    for (const [id, file] of [
+      ['neis-auto-page-bridge', 'page-bridge.js'],
+      ['neis-auto-seteuk-core', 'seteuk-core.js'],
+      ['neis-auto-page-seteuk', 'page-seteuk.js']
+    ]) {
+      const script = document.createElement('script');
+      script.id = id;
+      script.async = false;
+      script.src = chrome.runtime.getURL(file);
+      (document.head || document.documentElement).appendChild(script);
+    }
   }
 
   injectPageBridge();
@@ -21,7 +29,7 @@
   let reqSeq = 0;
 
   window.addEventListener('message', (event) => {
-    if (event.source !== window) return;
+    if (event.source !== window || event.origin !== window.location.origin) return;
     const data = event.data;
     if (!data || data.source !== SOURCE_PAGE || !data.requestId) return;
 
@@ -54,7 +62,7 @@
           action,
           payload
         },
-        '*'
+        window.location.origin // 같은 창 안에서만(예전엔 아무 곳)
       );
     });
   }

@@ -1,0 +1,197 @@
+/**
+ * page-seteuk.js (MAIN world) — 나이스 '과목별 세부능력 및 특기사항'(his_scrmc50_m00) 화면에 세특 글 넣기.
+ *
+ * 지키는 것
+ * - 어떤 단추도 누르지 않는다([조회]·[저장]·[삭제] 모두 선생님이). 이 파일에는 단추를 누르는 코드가 없다(시험이 지킴).
+ * - 읽기 진단(SETEUK_DIAGNOSE)·맞춰 보기(SETEUK_PLAN)는 화면 값을 바꾸지 않는다.
+ * - 넣기(SETEUK_FILL)는 맞춰 보기를 다시 한 뒤, 반/번호와 이름이 둘 다 맞고 한도 안인 줄만,
+ *   이미 글이 있는 줄은 선생님이 고른 것만 넣고, 넣은 뒤 다시 읽어 견준다.
+ * - 바깥 통신 없음. 답은 같은 창(content.js)으로만.
+ */
+(() => {
+  if (window.__neisSeteukBridge) return;
+  window.__neisSeteukBridge = true;
+
+  const SOURCE_CONTENT = 'NEIS_AUTO_CONTENT';
+  const SOURCE_PAGE = 'NEIS_AUTO_PAGE';
+  const APP_ID = 'edu/sw/his/scr/mc/his_scrmc50_m00';
+  const GRID_ID = 'grdMain';
+  const COL_TEXT = 'genDetaAbtSpablMteCn';
+  const COL_NUM = 'classNo';
+  const COL_NAME = 'stuFlnm';
+  const LEN_COLS = ['genDetaAbtSpablMteCnLength', 'totalLength', 'othSemInputLen01', 'othSemInputLen02', 'comSbjtGenRalLen'];
+
+  const core = () => window.NeisSeteukCore;
+  let undoLog = []; // { r, before, after } — 이 탭 메모리에만
+
+  function findApp() {
+    const apps = window.cpr?.core?.Platform?.INSTANCE?.getAllRunningAppInstances?.() || [];
+    for (let i = apps.length - 1; i >= 0; i--) if (apps[i]?.app?.id === APP_ID) return apps[i];
+    return null;
+  }
+
+  function getScreen() {
+    const app = findApp();
+    if (!app) return { error: '나이스 [과목별 세부능력 및 특기사항] 화면이 열려 있지 않아요.' };
+    const grd = app.lookup?.(GRID_ID);
+    const ds = grd?.dataSet || app.lookup?.('dsGridMain');
+    if (!ds || typeof ds.getRowCount !== 'function') return { error: '세특 표(grdMain)를 찾지 못했어요.' };
+    return { app, grd, ds };
+  }
+
+  function subjectOf(app) {
+    const dm = app.lookup?.('dmSearch');
+    const get = (k) => { try { return String(dm?.getValue?.(k) ?? ''); } catch (_) { return ''; } };
+    return { sbjtNm: get('sbjtNm'), sbjtCd: get('sbjtCd'), grd: get('grd'), sem: get('sem'), ayr: get('ayr') };
+  }
+
+  function readRows(ds) {
+    const rows = [];
+    const n = ds.getRowCount();
+    for (let r = 0; r < n; r++) {
+      const v = (c) => { try { return ds.getValue(r, c); } catch (_) { return undefined; } };
+      const en = String(v('enableYn') ?? '').toUpperCase();
+      rows.push({ r, classNo: String(v(COL_NUM) ?? ''), name: String(v(COL_NAME) ?? ''), current: String(v(COL_TEXT) ?? ''), enable: en !== 'N' });
+    }
+    return rows;
+  }
+
+  function rowStateName(ds, r) {
+    if (typeof ds.getRowState !== 'function') return null;
+    let s;
+    try { s = ds.getRowState(r); } catch (_) { return null; }
+    const RS = window.cpr?.data?.tabledata?.RowState;
+    if (RS) for (const k of Object.keys(RS)) if (RS[k] === s) return k;
+    return String(s);
+  }
+
+  function lengthsOf(ds, r) {
+    const o = {};
+    for (const c of LEN_COLS) { try { const v = ds.getValue(r, c); if (v !== undefined && v !== null && v !== '') o[c] = String(v); } catch (_) {} }
+    return o;
+  }
+
+  function fnNames(obj, re) {
+    const out = new Set();
+    let p = obj;
+    for (let d = 0; p && d < 4; d++, p = Object.getPrototypeOf(p)) {
+      for (const k of Object.getOwnPropertyNames(p)) { try { if (re.test(k) && typeof obj[k] === 'function') out.add(k); } catch (_) {} }
+    }
+    return [...out].sort();
+  }
+
+  // 읽기 진단: 이름·글은 돌려주지 않고 숫자와 구조만(선생님이 복사해 Claude 에게 보내도 됨)
+  function handleDiagnose() {
+    const hasCpr = typeof window.cpr !== 'undefined';
+    const sc = getScreen();
+    if (sc.error) return { ok: false, hasCpr, error: sc.error };
+    const { app, grd, ds } = sc;
+    const C = core();
+    const rows = readRows(ds);
+    const states = {};
+    rows.forEach((g) => { const s = rowStateName(ds, g.r) ?? '알 수 없음'; states[s] = (states[s] || 0) + 1; });
+    const samples = rows.filter((g) => g.current.trim()).slice(0, 5).map((g) => ({
+      ours: C.neisBytes(g.current), utf8NoNewline: C.bytesUtf8Plain(g.current), twoPerHangul: C.bytesTwoPerHangul(g.current),
+      newlines: (g.current.match(/\n/g) || []).length, screen: lengthsOf(ds, g.r)
+    }));
+    const firstEmpty = rows.find((g) => !g.current.trim());
+    const txa = ['txa1', 'txa2', 'txa3', 'txa4'].map((id) => {
+      const c = app.lookup?.(id);
+      return c ? { id, type: c.type || '', enabled: c.enabled !== false, readOnly: Boolean(c.readOnly) } : { id, missing: true };
+    });
+    let cols = [];
+    try { cols = typeof ds.getColumnNames === 'function' ? ds.getColumnNames() : []; } catch (_) {}
+    return {
+      ok: true,
+      subject: subjectOf(app),
+      rowCount: rows.length,
+      enabledRows: rows.filter((g) => g.enable).length,
+      filledRows: rows.filter((g) => g.current.trim()).length,
+      hasColumns: Object.fromEntries([COL_NUM, COL_NAME, COL_TEXT, 'enableYn', ...LEN_COLS].map((c) => [c, cols.length ? cols.includes(c) : null])),
+      classNoShape: rows.slice(0, 3).map((g) => g.classNo.replace(/\d/g, '9')),
+      rowStates: states,
+      byteSamples: samples,
+      emptyRowLengths: firstEmpty ? lengthsOf(ds, firstEmpty.r) : null,
+      dsFunctions: fnNames(ds, /(row|state|modif|update|revert|commit|value|change)/i),
+      grdFunctions: fnNames(grd || {}, /(select|focus|redraw|check|edit|row)/i),
+      editors: txa
+    };
+  }
+
+  function handlePlan({ inputs = [], byteLimit = 1500 } = {}) {
+    const sc = getScreen();
+    if (sc.error) return { ok: false, error: sc.error };
+    const C = core();
+    const rows = readRows(sc.ds);
+    if (!rows.length) return { ok: false, error: '표에 학생이 없어요. 나이스에서 먼저 [조회]를 눌러 주세요.' };
+    const subject = subjectOf(sc.app);
+    return {
+      ok: true,
+      subject,
+      rowCount: rows.length,
+      fingerprint: C.fingerprint(rows, subject.sbjtCd + subject.sbjtNm),
+      plan: C.planSeteuk(rows, inputs, { byteLimit })
+    };
+  }
+
+  function handleFill({ inputs = [], byteLimit = 1500, overwrite = [], fingerprint = '', onlyOne = false } = {}) {
+    const sc = getScreen();
+    if (sc.error) return { ok: false, error: sc.error };
+    const { ds, grd, app } = sc;
+    if (typeof ds.setValue !== 'function') return { ok: false, error: '이 나이스 화면은 값 바꾸기(setValue)를 쓸 수 없어요.' };
+    const C = core();
+    const rows = readRows(ds);
+    const subject = subjectOf(app);
+    if (fingerprint !== C.fingerprint(rows, subject.sbjtCd + subject.sbjtNm)) {
+      return { ok: false, error: '확인한 뒤 나이스 화면(과목·학생)이 바뀌었어요. [맞춰 보기]를 다시 눌러 주세요.' };
+    }
+    const allow = new Set(overwrite);
+    let plan = C.planSeteuk(rows, inputs, { byteLimit }).filter((p) => p.status === 'ok' || (p.status === 'exists' && allow.has(p.idx)));
+    if (onlyOne) plan = plan.slice(0, 1);
+    const results = [];
+    undoLog = [];
+    for (const p of plan) {
+      const text = String(inputs[p.idx].text).replace(/\r\n?/g, '\n').trim();
+      const before = String(ds.getValue(p.r, COL_TEXT) ?? '');
+      let err = '';
+      try { ds.setValue(p.r, COL_TEXT, text); } catch (e) { err = e?.message || String(e); }
+      const after = String(ds.getValue(p.r, COL_TEXT) ?? '');
+      const verified = !err && after.replace(/\r\n/g, '\n') === text;
+      if (after !== before) undoLog.push({ r: p.r, before, after });
+      results.push({ idx: p.idx, line: p.line, name: p.name, classNo: p.classNo, verified, error: err, rowState: rowStateName(ds, p.r), screenLen: lengthsOf(ds, p.r) });
+    }
+    try { grd?.redraw?.(); } catch (_) {}
+    return { ok: true, filled: results.filter((x) => x.verified).length, results, canUndo: undoLog.length > 0 };
+  }
+
+  function handleUndo() {
+    const sc = getScreen();
+    if (sc.error) return { ok: false, error: sc.error };
+    const { ds, grd } = sc;
+    let restored = 0;
+    const skipped = [];
+    for (const u of undoLog.slice().reverse()) {
+      const now = String(ds.getValue(u.r, COL_TEXT) ?? '');
+      if (now !== u.after) { skipped.push(u.r); continue; } // 그사이 선생님이 고친 줄은 건드리지 않음
+      try { ds.setValue(u.r, COL_TEXT, u.before); restored++; } catch (_) { skipped.push(u.r); }
+    }
+    undoLog = [];
+    try { grd?.redraw?.(); } catch (_) {}
+    return { ok: true, restored, skipped: skipped.length };
+  }
+
+  const HANDLERS = { SETEUK_DIAGNOSE: handleDiagnose, SETEUK_PLAN: handlePlan, SETEUK_FILL: handleFill, SETEUK_UNDO: handleUndo };
+
+  window.addEventListener('message', (event) => {
+    if (event.source !== window || event.origin !== window.location.origin) return;
+    const data = event.data;
+    if (!data || data.source !== SOURCE_CONTENT || !data.requestId || !HANDLERS[data.action]) return;
+    let result;
+    try {
+      result = core() ? HANDLERS[data.action](data.payload || {}) : { ok: false, error: 'seteuk-core.js 를 불러오지 못했어요. 나이스 탭을 새로고침해 주세요.' };
+    } catch (err) {
+      result = { ok: false, error: err?.message || String(err) };
+    }
+    window.postMessage({ source: SOURCE_PAGE, requestId: data.requestId, payload: result }, window.location.origin);
+  });
+})();

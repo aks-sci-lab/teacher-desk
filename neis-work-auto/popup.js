@@ -187,6 +187,11 @@ async function refreshStatus() {
     badge.className = 'badge badge-ok';
     msg.textContent = '[편제·개설 > 5단계 수강생편성]에서 학생을 자동으로 체크할 수 있습니다.';
     activateSubtab('students');
+  } else if (res.hasSeteukApp) {
+    badge.textContent = '세특 화면';
+    badge.className = 'badge badge-ok';
+    msg.textContent = '[세특] 탭에서 붙여 넣은 표로 칸을 채울 수 있어요. [저장]은 직접 눌러 주세요.';
+    document.querySelector('.tab-btn[data-tab="seteuk"]')?.click();
   } else if (res.hasMainApp) {
     badge.textContent = '목록 화면';
     badge.className = 'badge badge-warn';

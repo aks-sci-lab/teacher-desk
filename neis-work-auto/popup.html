@@ -19,6 +19,7 @@
     <button class="tab-btn active" data-tab="single">근무(단건)</button>
     <button class="tab-btn" data-tab="batch">근무(다건)</button>
     <button class="tab-btn" data-tab="edcoh">편제·개설</button>
+    <button class="tab-btn" data-tab="seteuk">세특</button>
     <button class="tab-btn" data-tab="inspect">화면 분석</button>
   </nav>
 
@@ -288,6 +289,48 @@
     </div>
   </section>
 
+  <!-- 탭: 세특 넣기 (popup-seteuk.js) — 칸만 채우고 [저장]은 선생님이 -->
+  <section id="tab-seteuk" class="tab-panel">
+    <div id="stkScreen" class="stk-screen">나이스 [과목별 세부능력 및 특기사항]에서 과목을 고르고 [조회]를 눌러 주세요.</div>
+    <label class="stk-drop" id="stkDrop">
+      <textarea id="stkInput" rows="6" spellcheck="false"
+        placeholder="엑셀에서 [반/번호 · 이름 · 세특] 칸을 골라 복사(Ctrl+C) → 여기 붙여 넣기(Ctrl+V)&#10;.txt·.csv 파일을 끌어 놓아도 돼요.&#10;예) 3/1	김가온	실험 보고서에서 …"></textarea>
+    </label>
+    <div class="stk-row">
+      <span id="stkParsed" class="stk-muted">붙여 넣으면 몇 명인지 바로 보여요.</span>
+      <label class="stk-limit" title="나이스 한 칸 한도(바이트). 한글 한 글자 3, 영문·숫자 1, 줄바꿈 2 로 셉니다.">
+        한도 <input type="number" id="stkLimit" min="100" max="6000" step="100" value="1500" /> 바이트
+      </label>
+    </div>
+    <div class="actions">
+      <button id="stkPlan" class="btn-primary" type="button" disabled>맞춰 보기</button>
+    </div>
+
+    <div id="stkResult" class="stk-result" hidden>
+      <div id="stkSummary" class="stk-summary"></div>
+      <div id="stkGroups"></div>
+      <label class="chk-inline stk-one">
+        <input type="checkbox" id="stkOnlyOne" checked />
+        <span>먼저 한 명만 넣어 보기 (학교 PC 확인 전 권함)</span>
+      </label>
+      <div class="actions">
+        <button id="stkFill" class="btn-primary" type="button" disabled>칸 채우기</button>
+        <button id="stkUndo" class="btn-secondary" type="button" hidden>되돌리기</button>
+      </div>
+      <p id="stkAfter" class="hint" hidden></p>
+    </div>
+
+    <details class="stk-diag">
+      <summary>읽기 진단 (화면은 바꾸지 않아요)</summary>
+      <p class="hint">나이스 화면 구조와 글자 수 셈법을 숫자로만 읽어요. 이름·세특 글은 담기지 않으니 복사해서 Claude 에게 보내 주시면 돼요.</p>
+      <div class="actions">
+        <button id="stkDiag" class="btn-secondary" type="button">진단하기</button>
+        <button id="stkDiagCopy" class="btn-secondary" type="button" disabled>진단 결과 복사</button>
+      </div>
+      <textarea id="stkDiagOut" class="inspect-output" rows="6" readonly hidden></textarea>
+    </details>
+  </section>
+
   <!-- 탭 4: 화면 구조 자동 분석기 -->
   <section id="tab-inspect" class="tab-panel">
     <p class="hint">
@@ -342,5 +385,7 @@
   </footer>
 
   <script src="popup.js"></script>
+  <script src="seteuk-core.js"></script>
+  <script src="popup-seteuk.js"></script>
 </body>
 </html>
