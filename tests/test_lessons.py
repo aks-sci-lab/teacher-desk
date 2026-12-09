@@ -126,5 +126,55 @@ class LessonsApi(ApiBase):
         self.assertEqual(s, 400)
 
 
+
+class LessonTelegram(unittest.TestCase):
+    """R4 텔레그램 '3반 진도': 반별 다음 차시·자료 이름만(주소·학생 정보 없음)."""
+
+    def setUp(self):
+        from desk.telegram import Bot
+        from tests.fake_telegram import FakeTelegram
+        self.env = Env()
+        self.fake = FakeTelegram()
+        self.env.config.values.update(telegram_token="TEST:TOKEN", telegram_api_base=self.fake.base)
+        self.bot = Bot(self.env.db, self.env.config, self.env.collector)
+        self.bot.sync = True
+        from tests.test_telegram_more import CHAT
+        self.env.db.set_meta("telegram_chat_id", CHAT)
+        fake_timetable(self.env.db)
+
+    def tearDown(self):
+        self.fake.close()
+        self.env.close()
+
+    def test_intent(self):
+        from desk import assist
+        yes = {"진도": "", "/progress": "", "/progress 2-3": "2-3", "2-3 진도": "2-3", "3반 진도": "3",
+               "3반 진도 어디까지 나갔어?": "3", "2학년 3반 진도표": "2-3", "수업 진도 알려줘": ""}
+        for text, cls in yes.items():
+            self.assertEqual(assist.timetable_intent(text), ("progress", {"cls": cls}), text)
+        for text in ("진도 계획 짜 줘", "진도표 만들어 줘", "2-3 시간표"):
+            self.assertNotEqual((assist.timetable_intent(text) or ("",))[0], "progress", text)
+
+    def test_reply(self):
+        from desk.tg.common import BOT_MENU, HELP, SUBMENUS
+        from tests.test_telegram_more import msg
+        db = self.env.db
+        sci = next(c for c in lessons.all_courses(db) if c["subj"] == "통합과학")
+        a, b = lessons.add_steps(db, sci["id"], [("1", "원소"), ("1", "별")])
+        lessons.add_link(db, b, "https://docs.google.com/presentation/d/secret123/edit", "별 슬라이드")
+        lessons.mark(db, sci["id"], "2-3", a)
+        out = self.bot.handle_update(msg("3반 진도"))
+        self.assertIn("2-3", out)
+        self.assertIn("다음 2차시 별", out)
+        self.assertIn("별 슬라이드", out)
+        self.assertNotIn("secret123", out)                       # 자료 주소는 안 보냄
+        self.assertNotIn("2-1", out)
+        self.assertIn("2-1", self.bot.handle_update(msg("진도")))
+        self.assertIn("진도표가 없습니다", self.bot.handle_update(msg("9-9 진도")))
+        self.assertIn("progress", [c["command"] for c in BOT_MENU])
+        self.assertIn("progress", [x for _, rows in SUBMENUS.values() for row in rows for _, x in row])
+        self.assertIn("3반 진도", HELP)
+
+
 if __name__ == "__main__":
     unittest.main()
