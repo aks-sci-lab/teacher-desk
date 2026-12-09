@@ -132,7 +132,7 @@ function isNeisTab(url) {
   if (!url) return false;
   try {
     const u = new URL(url);
-    if (u.protocol === 'https:' && u.hostname.endsWith('.neis.go.kr')) return true;
+    if (u.protocol === 'https:' && (u.hostname.endsWith('.neis.go.kr') || u.hostname.endsWith('.use.go.kr'))) return true;
     return u.protocol === 'http:' && (u.hostname === '127.0.0.1' || u.hostname === 'localhost') && u.pathname.startsWith('/neis-mock/');
   } catch (_) { return false; }
 }
@@ -143,7 +143,7 @@ async function sendToActiveTab(action, payload = {}) {
     return { ok: false, error: '활성 탭을 찾을 수 없습니다.' };
   }
   if (!isNeisTab(tab.url)) {
-    return { ok: false, error: '현재 탭이 나이스(*.neis.go.kr) 페이지나 모의 나이스가 아닙니다.' };
+    return { ok: false, error: '현재 탭이 나이스(*.neis.go.kr)·에듀파인(*.use.go.kr)·모의 나이스가 아닙니다.' };
   }
   try {
     return await chrome.tabs.sendMessage(tab.id, { action, payload });
@@ -675,10 +675,15 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   $('btnRunInspect').addEventListener('click', async () => {
     setLog('현재 나이스 화면 구조를 분석 중...');
-    const res = await sendToActiveTab('INSPECT_SCREEN', {
+    let res = await sendToActiveTab('INSPECT_SCREEN', {
       includeHidden: $('chkIncludeHidden').checked,
       maskPii: $('chkMaskPii').checked
     });
+    // eXBuilder6(나이스)가 아니면 일반 분석기(에듀파인 넥사크로·HTML·iframe)로
+    if (!res?.ok) {
+      const g = await sendToActiveTab('INSPECT_GENERIC', { maskPii: $('chkMaskPii').checked });
+      if (g?.ok) res = g;
+    }
 
     if (!res?.ok) {
       setLog(res?.error || '화면 분석 실패', 'err');
@@ -686,12 +691,12 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
 
     lastInspectData = res;
-    lastInspectMarkdown = buildMarkdownSpec(res);
+    lastInspectMarkdown = res.generic ? genericMarkdown(res) : buildMarkdownSpec(res);
     $('inspectOutput').value = lastInspectMarkdown;
     $('btnCopyMd').disabled = false;
     $('btnCopyJson').disabled = false;
     $('btnDownloadMd').disabled = false;
-    setLog(`분석 완료! 앱 ${res.apps.length}개의 구조가 추출되었습니다.`, 'ok');
+    setLog(res.generic ? '분석 완료! 일반 화면 구조(틀·iframe·표·입력 칸)를 뽑았어요. 값은 담지 않았어요.' : `분석 완료! 앱 ${res.apps.length}개의 구조가 추출되었습니다.`, 'ok');
   });
 
   $('btnInspectEdcoh').addEventListener('click', async () => {

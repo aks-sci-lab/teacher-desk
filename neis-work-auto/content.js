@@ -5,16 +5,20 @@
 (() => {
   const SOURCE_CONTENT = 'NEIS_AUTO_CONTENT';
   const SOURCE_PAGE = 'NEIS_AUTO_PAGE';
+  const IS_NEIS = location.protocol === 'https:' && location.hostname.endsWith('.neis.go.kr');
+  const IS_EDU = location.protocol === 'https:' && location.hostname.endsWith('.use.go.kr'); // 에듀파인: 화면 분석만
 
   // MAIN world로 page-bridge.js 주입 (모든 크롬/웨일/엣지 MV3 호환)
   // seteuk-core.js(세특 계산) → page-seteuk.js(세특 넣기) 차례 지킴(async=false)
   function injectPageBridge() {
-    if (document.getElementById('neis-auto-page-bridge')) return;
-    for (const [id, file] of [
+    if (document.getElementById('neis-auto-generic')) return;
+    const files = IS_NEIS ? [
       ['neis-auto-page-bridge', 'page-bridge.js'],
       ['neis-auto-seteuk-core', 'seteuk-core.js'],
-      ['neis-auto-page-seteuk', 'page-seteuk.js']
-    ]) {
+      ['neis-auto-page-seteuk', 'page-seteuk.js'],
+      ['neis-auto-generic', 'page-inspect-generic.js']
+    ] : [['neis-auto-generic', 'page-inspect-generic.js']]; // 에듀파인 등: 읽기만 하는 일반 분석기 하나
+    for (const [id, file] of files) {
       const script = document.createElement('script');
       script.id = id;
       script.async = false;
@@ -23,8 +27,8 @@
     }
   }
 
-  // 진짜 나이스에서만 이렇게 넣음. 모의 나이스(시험용)는 팝업 [모의 나이스에서 켜기]가 MAIN 쪽 파일을 따로 등록함
-  if (location.protocol === 'https:' && location.hostname.endsWith('.neis.go.kr')) injectPageBridge();
+  // 진짜 나이스·에듀파인에서만 이렇게 넣음. 모의 나이스(시험용)는 팝업 [모의 나이스에서 켜기]가 MAIN 쪽 파일을 따로 등록함
+  if (IS_NEIS || IS_EDU) injectPageBridge();
 
   // 실제 나이스에서 확인 안 된 쓰기는 여기서 막거나 줄임(팝업이 무엇을 보내든). 주소는 페이지가 못 바꿈
   const WRITE_GATES = { SETEUK_FILL: 'seteukFill' };
@@ -82,6 +86,7 @@
   chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
     if (!message || !message.action) return false;
 
+    if (IS_EDU && message.action !== 'INSPECT_GENERIC') { sendResponse({ ok: false, error: '에듀파인에서는 화면 분석만 돼요.' }); return false; }
     const g = gatePayload(message.action, message.payload || {});
     if (g.error) { sendResponse({ ok: false, error: g.error }); return false; }
     callPageBridge(message.action, g.payload)

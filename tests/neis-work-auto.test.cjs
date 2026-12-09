@@ -67,14 +67,16 @@ test('권한은 나이스만, 외부 서버로 보내지 않음', () => {
     assert.equal(m.manifest_version, 3);
     assert.equal(m.host_permissions, undefined);
     // 배포 주소 목록은 진짜 나이스만. 모의 나이스는 선생님이 켤 때만 받는 이 PC 주소 허락(optional)으로
+    // 에듀파인(*.use.go.kr)은 화면 분석만(일반 분석기 하나)
     for (const cs of m.content_scripts) {
-        assert.deepEqual(cs.matches, ['https://*.neis.go.kr/*']);
+        assert.deepEqual(cs.matches, ['https://*.neis.go.kr/*', 'https://*.use.go.kr/*']);
         assert.deepEqual(cs.js, ['verified.js', 'content.js']);
     }
-    for (const w of m.web_accessible_resources) assert.deepEqual(w.matches, ['https://*.neis.go.kr/*']);
+    assert.deepEqual(m.web_accessible_resources.map((w) => w.matches), [['https://*.neis.go.kr/*'], ['https://*.use.go.kr/*']]);
+    assert.deepEqual(m.web_accessible_resources[1].resources, ['page-inspect-generic.js']);
     assert.deepEqual(m.optional_host_permissions, ['http://127.0.0.1/*', 'http://localhost/*']);
     assert.match(read('popup-mock.js'), /\/neis-mock\/\*/);
-    for (const f of ['page-bridge.js', 'content.js', 'popup.js', 'verified.js', 'popup-mock.js']) {
+    for (const f of ['page-bridge.js', 'content.js', 'popup.js', 'verified.js', 'popup-mock.js', 'page-inspect-generic.js', 'popup-generic.js']) {
         const s = read(f);
         assert.doesNotMatch(s, /\bfetch\(|XMLHttpRequest|sendBeacon|WebSocket/, `${f} 외부 통신 없음`);
     }
@@ -154,4 +156,75 @@ test('이름 지킴이: 확장이 쓰는 세특 화면 이름은 모두 실제�
     assert.ok(names.size > 15, `이름을 충분히 찾음(${names.size})`);
     const unknown = [...names].filter((n) => !known.has(n));
     assert.deepEqual(unknown, [], `모양 파일에 없는 이름: ${unknown.join(', ')}`);
+});
+
+function fakeNexacroPage() {
+    const vm = require('node:vm');
+    const coll = (arr) => Object.assign([...arr], {});
+    const ds = { name: 'dsList', _type_name: 'Dataset', getColCount: () => 2, getColID: (i) => ['docNo', 'docSj'][i], getRowCount: () => 3, getColumn: () => '비밀 제목' };
+    const grid = { name: 'grdList', _type_name: 'Grid', binddataset: 'dsList', getCellCount: (b) => 2,
+        getCellProperty: (b, i) => (b === 'head' ? ['문서번호', '제목'][i] : ['bind:docNo', 'bind:docSj'][i]) };
+    const sta = { name: 'staUserNm', _type_name: 'Static', text: "<b v='true'>김가온</b>님" };
+    const btn = { name: 'btnSave', _type_name: 'Button', text: '저장', click() { throw new Error('누르면 안 됨'); } };
+    const edit = { name: 'edtSj', _type_name: 'Edit', value: '입력한 비밀 값', readonly: false };
+    const form = { name: 'KAAP001', _url: 'https://x.use.go.kr/a/KAAP001.xfdl.js?v=1', objects: coll([ds]), components: coll([grid, sta, btn, edit]) };
+    const child = { name: 'WorkFrame', _type_name: 'ChildFrame', form };
+    const set = { name: 'MainVFrameSet', _type_name: 'VFrameSet', frames: coll([child]) };
+    const mainframe = { name: 'mainframe', _type_name: 'MainFrame', frame: set };
+    const replies = [];
+    let listener = null;
+    const win = {
+        location: { origin: 'https://klef.use.go.kr', pathname: '/keris_ui/main.do' },
+        nexacro: { getApplication: () => ({ mainframe }), getPopupFrames: () => coll([]) },
+        document: { title: '에듀파인', querySelectorAll: () => [] },
+        addEventListener: (t, f) => { if (t === 'message') listener = f; },
+        postMessage: (m) => replies.push(m),
+    };
+    win.window = win;
+    const ctx = vm.createContext(win);
+    vm.runInContext(read('page-inspect-generic.js'), ctx);
+    const inner = vm.runInContext('window', ctx);
+    return (payload) => {
+        listener({ source: inner, origin: win.location.origin, data: { source: 'NEIS_AUTO_CONTENT', requestId: 'g1', action: 'INSPECT_GENERIC', payload } });
+        return JSON.parse(JSON.stringify(replies.pop().payload));
+    };
+}
+
+test('일반 분석기: 넥사크로 틀·데이터셋 열·그리드 머리글은 읽고 값·이름은 담지 않음, 단추는 안 누름', () => {
+    const run = fakeNexacroPage();
+    const r = run({ maskPii: true });
+    assert.equal(r.ok, true);
+    const form = r.page.nexacro.mainframe.frames[0].frames[0].form;
+    assert.deepEqual(form.datasets[0].columns, ['docNo', 'docSj']);
+    assert.equal(form.datasets[0].rowCount, 3);
+    const g = form.components.find((c) => c.id === 'grdList');
+    assert.deepEqual(g.headers, ['문서번호', '제목']);
+    const s = JSON.stringify(r);
+    assert.doesNotMatch(s, /김가온|비밀 제목|입력한 비밀 값/);
+    const md = new Function(read('popup-generic.js') + '; return genericMarkdown;')()(r);
+    assert.match(md, /dsList/);
+    assert.doesNotMatch(md, /김가온/);
+    assert.doesNotMatch(read('page-inspect-generic.js'), /\.click\(|dispatchEvent/);
+});
+
+test('에듀파인에서는 화면 분석 말고는 받지 않음', () => {
+    const vm = require('node:vm');
+    const sent = [];
+    let onMsg = null;
+    const win = {
+        location: { protocol: 'https:', hostname: 'klef.use.go.kr', href: 'https://klef.use.go.kr/keris_ui/main.do', origin: 'https://klef.use.go.kr' },
+        addEventListener: () => {}, postMessage: (m) => sent.push(m), setTimeout: () => 0, URL,
+        document: { getElementById: () => true },
+        chrome: { runtime: { getURL: (f) => f, onMessage: { addListener: (f) => { onMsg = f; } } } },
+    };
+    win.window = win; win.self = win;
+    const ctx = vm.createContext(win);
+    vm.runInContext(read('verified.js'), ctx);
+    vm.runInContext(read('content.js'), ctx);
+    let got = null;
+    onMsg({ action: 'FILL_ENTRIES', payload: {} }, {}, (r) => { got = r; });
+    assert.equal(got.ok, false);
+    assert.equal(sent.length, 0);
+    onMsg({ action: 'INSPECT_GENERIC', payload: {} }, {}, () => {});
+    assert.equal(sent.length, 1);
 });

@@ -15,7 +15,8 @@
   "content_scripts": [
     {
       "matches": [
-        "https://*.neis.go.kr/*"
+        "https://*.neis.go.kr/*",
+        "https://*.use.go.kr/*"
       ],
       "js": [
         "verified.js",
@@ -29,10 +30,19 @@
       "resources": [
         "page-bridge.js",
         "seteuk-core.js",
-        "page-seteuk.js"
+        "page-seteuk.js",
+        "page-inspect-generic.js"
       ],
       "matches": [
         "https://*.neis.go.kr/*"
+      ]
+    },
+    {
+      "resources": [
+        "page-inspect-generic.js"
+      ],
+      "matches": [
+        "https://*.use.go.kr/*"
       ]
     }
   ],

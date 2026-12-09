@@ -25,7 +25,7 @@
     await chrome.scripting.unregisterContentScripts({ ids: IDS }).catch(() => {});
     await chrome.scripting.registerContentScripts([
       { id: IDS[0], matches: MATCHES, js: ['verified.js', 'content.js'], runAt: 'document_idle' },
-      { id: IDS[1], matches: MATCHES, js: ['page-bridge.js', 'seteuk-core.js', 'page-seteuk.js'], runAt: 'document_idle', world: 'MAIN' }
+      { id: IDS[1], matches: MATCHES, js: ['page-bridge.js', 'seteuk-core.js', 'page-seteuk.js', 'page-inspect-generic.js'], runAt: 'document_idle', world: 'MAIN' }
     ]);
     show();
   }
