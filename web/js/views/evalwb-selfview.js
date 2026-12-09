@@ -78,7 +78,8 @@ export function selfView(wb) {
             return;
         }
         const scales = v.items.filter(it => it.kind === 'scale');
-        const texts = v.items.filter(it => it.kind !== 'scale').slice(0, 3);
+        const texts = v.items.filter(it => it.kind !== 'scale').slice(0, 5);   // 학기 자기 평가서 다섯 칸
+        const cut = texts.length > 3 ? 22 : 40;
         const bars = scales.map(it => el('section.wb-card-box.sv-scale',
             el('div.wb-st', el('b', it.ask || '척도'), el('span.small.muted', `${got.length}명`)),
             scaleStats(it, got).map((st, r) => el('div.sv-bar',
@@ -99,15 +100,19 @@ export function selfView(wb) {
                     const p = pts(it, i);
                     return el('span.sv-pt', { dataset: { low: p !== null && p <= it.lv.length / 2 ? '1' : '' } }, p === null ? '·' : String(p));
                 }))),
-                texts.map(it => el('td.sv-txt', short(answerText(it, s.answers[it.id])))),
+                texts.map(it => el('td.sv-txt', short(answerText(it, s.answers[it.id]), cut))),
                 el('td', Object.keys(s.answers).length ? (low(s) ? el('span.sv-flag', '살펴보기') : '') : el('span.small.muted', LABEL[s.status] || s.status))))));
         clear(body, bars, el('section.wb-card-box.sv-list', table,
             el('p.hint', `줄을 누르면 그 학생 글 전체 · 척도 점은 맨 위 단계가 ${scales[0]?.lv.length || 4}점 · 학생 이름은 이 PC 에만${v.pulled_at ? ` · 받아 온 때 ${v.pulled_at.slice(5, 16).replace('T', ' ')}` : ''}`)));
     }
     function studentPopup(v, s) {
+        // 세특 쓸 때 참고: 그 학생 글 전체를 한 번에 복사(문항 이름 + 답)
+        const plain = v.items.map(it => `[${it.ask || it.id}]\n${answerText(it, s.answers[it.id]) || '(안 씀)'}`).join('\n\n');
+        const copy = guarded(async () => { await navigator.clipboard.writeText(plain); toast('세특 참고용으로 복사했어요.'); });
         modal({ title: `${s.serial ? `${s.serial}번 ` : ''}${nameOf(s)}`, wide: true, body: el('div.sv-pop',
             v.items.map(it => el('section', el('b', it.ask || it.id), el('p', answerText(it, s.answers[it.id]) || '(안 씀)'))),
-            el('p.small.muted', `${LABEL[s.status] || s.status} · 인증코드 ${s.code}`)) });
+            el('div.row', el('span.small.muted', `${LABEL[s.status] || s.status} · 인증코드 ${s.code}`), el('span.grow'),
+                el('button.btn.small', { type: 'button', title: '생활기록부(세특) 쓸 때 참고하도록 이 학생 글 전체를 복사', onclick: copy }, '📋 세특 참고로 복사'))) });
     }
     load().catch(e => clear(body, el('div.wb-card-box', el('h3', '받은 답을 불러오지 못했어요'), el('p.small', e.message || String(e)))));
     return root;

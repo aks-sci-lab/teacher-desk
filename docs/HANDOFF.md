@@ -7,6 +7,7 @@
 
 ## 지금 상태
 - (따로 머지) 평가 앱 옮기기 M2: 채점 앱 AI = 데스크 설정 하나(`web/exam/js/16-cli-chat.js` `CX.desk()`, 예전 칸은 `#deskKeep hidden`), 앱 안 업데이트·CLI 설치·클로바 뺌. 다음: 학교 PC 확인(PC-CHECKS '평가 앱 M2') → M3-1(채점 자료 PC 로). 스킬 `td-exam-app` 4절.
+- (묶음 대기) 학생 자기 평가서 = 과목·학기에 하나(`eval_plan.self_id`, `evalplan.make_self`, 틀 `evalwb.SELF_ITEMS` 다섯 칸), 학생 팝업 [📋 세특 참고로 복사]. 다음: M3-1 `evalexport` 에 자기 평가서 답도 넣어 세특 초안에 잇기.
 - (묶음 대기) 수업 진도표 R1: 시간표 [진도표] 팝업(과목 칩·고른 반 다음 차시·반별 ✓ 표·차시 붙여 넣기·자료 링크), 수업 칸 '다음 N차시' 칩(`desk/lessons.py`·`web/js/views/lessons.js`, `DESIGN.md` '수업 진도표 R1'). 다음 R2 드라이브에서 고르기(구글 로그인, drive.file) → R3 전자칠판 `/board`(Firestore, 학생 정보 없음) → R4 브리핑·텔레그램 '3반 진도'.
 - (묶음 대기) 증 쓰기 한 장(`views/slipform.js`): 조퇴증·외출증·결석계 위 같은 종류 줄, [저장]/[저장하고 인쇄], 새 증은 연락처 옆 [확인함] 눌러야 저장, AI 결석계는 채운 칸 열기. 다음: 이달 출석부 팝업('빠진 서류 N').
 - (묶음 대기) 위쪽 탭 = 열린 창 모으기(선생님 안 A): 떠 있는 창마다 위쪽 탭, 아래 '열린 창' 줄 없앰(`sendbar.js`·`docwin.js bounds`). 다음 D2 시간표·일정.

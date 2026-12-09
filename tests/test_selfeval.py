@@ -61,7 +61,7 @@ class ApiTests(test_server.ServerTests):
             # 고친 문항 다시 올리기 = 두 반 모두
             d = self.req("GET", f"/api/evalwb/{did}")[1]
             sheet = d["sheet"]
-            sheet["pages"][0]["acts"][0]["items"][0]["rows"].append("새 문장")
+            sheet["pages"][0]["acts"][0]["items"][0]["ask"] += " 새 문장"
             self.req("PUT", f"/api/evalwb/{did}", {"sheet": sheet})
             self.assertEqual(self.req("POST", f"/api/evalwb/{did}/publish", {"count": 0})[0], 200)
             for eid in (first, second):
@@ -79,7 +79,7 @@ class ApiTests(test_server.ServerTests):
             self.app.db.execute("INSERT INTO eval_answer (eval_id, code, item, t) VALUES (?,?,?,?)", (first, code, "s2", json.dumps("그래프를 그렸다")))
             st, v = self.req("GET", f"/api/evalwb/{did}/selfview")
             self.assertEqual(st, 200)
-            self.assertEqual([it["kind"] for it in v["items"]], ["scale", "lines", "lines", "lines"])
+            self.assertEqual([it["kind"] for it in v["items"]], ["lines"] * 5)   # 2026-12-09 학기 자기 평가서 다섯 칸
             s = v["students"][0]
             self.assertEqual((s["label"], s["answers"]["s1"][0], s["answers"]["s2"]), ("1 김가온", 0, "그래프를 그렸다"))
             with patch("desk.selfeval.summarize", return_value={"reply": "요약", "model": "가짜", "students": 1}) as sm:

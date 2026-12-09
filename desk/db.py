@@ -328,6 +328,7 @@ CREATE TABLE IF NOT EXISTS eval_plan (
     status TEXT NOT NULL DEFAULT 'draft',   -- draft(작성 중) · done(결재 끝)
     note TEXT NOT NULL DEFAULT '',    -- 유의점(결시생 처리 등)
     src_name TEXT NOT NULL DEFAULT '',-- 넣은 작년 계획서·양식 파일 이름(파일은 data/eval_plan_src)
+    self_id INTEGER,                  -- 이 과목·학기 학생 자기 평가서(eval_draft.id, 학기에 하나 — 2026-12-09)
     updated_at TEXT NOT NULL,
     UNIQUE (subject_id, year, term)
 );
@@ -432,6 +433,8 @@ class DB:
         plan_cols = {r[1] for r in self.conn.execute("PRAGMA table_info(eval_plan)")}
         if plan_cols and "src_name" not in plan_cols:   # V1 다음: 작년 계획서·양식 넣기
             self.conn.execute("ALTER TABLE eval_plan ADD COLUMN src_name TEXT NOT NULL DEFAULT ''")
+        if plan_cols and "self_id" not in plan_cols:   # 2026-12-09 자기 평가서는 과목·학기에 하나
+            self.conn.execute("ALTER TABLE eval_plan ADD COLUMN self_id INTEGER")
         area_cols = {r[1] for r in self.conn.execute("PRAGMA table_info(eval_area)")}
         if area_cols and "filled" not in area_cols:
             self.conn.execute("ALTER TABLE eval_area ADD COLUMN filled TEXT NOT NULL DEFAULT ''")
