@@ -2,7 +2,7 @@
 
 동작은 desk/coursecloud.py. 선생님 계정 연결은 평가 클라우드와 같은 것(⚙ 설정 → 평가 클라우드)을 씀.
 클라우드에 올리는 것은 학년·반·번호·과목뿐 — 이름·학번 칸이 있으면 coursecloud 가 거절한다.
-desk/server.py 맨 아래에서 불러 길(@api)을 등록합니다.
+desk/api/__init__.py 의 MODULES 목록으로 불러 길(@api)을 등록합니다.
 """
 
 from ..server import *  # noqa: F401,F403  공통 도우미(need·api 등)

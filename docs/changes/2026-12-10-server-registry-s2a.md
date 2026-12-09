@@ -1,0 +1,2 @@
+## CHANGELOG
+- server.py 를 안 고쳐도 되게 — 뼈대 줄기 S2a(선생님 "현시점에서 리빌딩 한번 하는게 어떨까" → 카드 '뼈대만 단계적으로', 규칙 7 검토 반영): API 파일 목록을 `desk/api/__init__.py` MODULES(한 줄에 하나)로, 파일 그대로 받는 길·기록 안 남기는 길·읽기 전용 중 여는 길을 `@api(raw=/quiet=/cloud_open=)` 표시로, 브라우저 확장 길(/capture…)을 `@capture_api`(`desk/api/capture.py`)로 옮겨 새 기능 PR 이 `desk/server.py` 를 고치지 않게 함. 맨 위 import 는 첫 글자별 한 줄, 지킴이 `tests/test_api_registry.py`(목록 빠짐·길 겹침·표시 목록) — Claude Code

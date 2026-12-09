@@ -1,7 +1,7 @@
 """서버 API: 한 평가를 여러 반에(반 칩)·학생 자기 평가서 모아 보기·AI 요약 (0.6.170).
 
 동작은 desk/selfeval.py. 화면은 web/js/views/evalwb-classes.js·evalwb-selfview.js.
-desk/server.py 맨 아래에서 불러 길(@api)을 등록합니다.
+desk/api/__init__.py 의 MODULES 목록으로 불러 길(@api)을 등록합니다.
 """
 
 from ..server import *  # noqa: F401,F403  공통 도우미(need·api 등)
