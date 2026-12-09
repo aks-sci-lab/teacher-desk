@@ -232,6 +232,7 @@ test('에듀파인에서는 화면 분석 말고는 받지 않음', () => {
     let got = null;
     onMsg({ action: 'FILL_ENTRIES', payload: {} }, {}, (r) => { got = r; });
     assert.equal(got.ok, false);
+    assert.equal(got.edufine, true);   // 팝업이 '미연결' 대신 '에듀파인'으로 보임
     assert.equal(sent.length, 0);
     onMsg({ action: 'INSPECT_GENERIC', payload: {} }, {}, () => {});
     assert.equal(sent.length, 1);

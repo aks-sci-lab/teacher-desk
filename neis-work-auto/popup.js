@@ -160,6 +160,12 @@ async function refreshStatus() {
   const msg = $('statusMsg');
 
   const res = await sendToActiveTab('GET_STATUS');
+  if (!res?.ok && res?.edufine) {   // 에듀파인: 나이스 기능은 없고 화면 분석·자동 기록만 — '미연결'이 아님 (12-09 선생님 "연결 안됨이라고 뜨는데 괜찮아?")
+    badge.textContent = '에듀파인';
+    badge.className = 'badge badge-ok';
+    msg.textContent = '에듀파인에서는 [화면 분석]·자동 기록·요청 세기만 써요. 나이스 입력 기능은 나이스 화면에서 돼요.';
+    return;
+  }
   if (!res?.ok) {
     badge.textContent = '미연결';
     badge.className = 'badge badge-err';
