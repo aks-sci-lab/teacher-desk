@@ -1,8 +1,8 @@
 // 📅 달력: 한 달 보기, 일정 추가·끝냄, 구글 캘린더용 .ics 내보내기
 import { api } from '../api.js';
 import { icon } from '../icons.js';
-import { el, clear, toast, guarded, todayIso, isoDate, parseIso, addDays, dayLabel, download, eventLine, WD, CAT_VARS, CATEGORIES, askConfirm } from '../ui.js';
-import { registerView, openTab, findTab, refreshSide, emit, on, openPopup } from '../shell.js';
+import { el, clear, toast, guarded, todayIso, isoDate, parseIso, addDays, download, WD, CAT_VARS, CATEGORIES, askConfirm } from '../ui.js';
+import { registerView, findPopup, emit, on, openPopup } from '../shell.js';
 import { openItem } from './inbox.js';
 import { openSchoolCal } from './schoolcal.js';
 import { renderWeek, openSchoolEdits } from './week.js';
@@ -10,7 +10,6 @@ import { renderWeek, openSchoolEdits } from './week.js';
 const MODE_KEY = 'desk.cal.mode';
 let calMode = (() => { try { return localStorage.getItem(MODE_KEY) === 'week' ? 'week' : 'month'; } catch { return 'month'; } })();
 let month = todayIso().slice(0, 7);  // 'YYYY-MM'
-let upcoming = [];
 
 function setCalMode(m, tab) {
     calMode = m === 'week' ? 'week' : 'month';
@@ -181,40 +180,13 @@ export function openCalendar(mode) {
         calMode = mode;
         try { localStorage.setItem(MODE_KEY, calMode); } catch { /* 무시 */ }
     }
-    openTab({ id: 'calendar', title: '달력', menu: true, wide: true, refresh: !!mode, render: renderCalendar });
+    openPopup({ id: 'calendar', title: '달력', size: 'big', refresh: !!mode, render: renderCalendar,
+        actions: [el('button.btn.small.primary', { type: 'button', onclick: () => openEventForm() }, icon('plus'), '일정')] });
 }
 
-async function loadUpcoming() {
-    upcoming = await api.get(`/api/events?from=${todayIso()}&to=${addDays(todayIso(), 30)}`);
-}
+// 12-09 학사: 메뉴 대신 큰 판 팝업 (학사 [달력] 단추·브리핑·쪽지 날짜·찾기에서 엶). 30일 일정 목록은 브리핑 '다가오는 일정' 위젯이 맡음
+registerView({ id: 'calendar', icon: '📅', label: '달력', popup: true, parent: 'classroom', renderSide() {}, open: openCalendar });
 
-registerView({
-    id: 'calendar', icon: '📅', label: '달력',
-    renderSide(body, actions) {
-        actions.append(el('button.icon-btn', { title: '새 일정', onclick: () => openEventForm() }, icon('plus')));
-        const pending = upcoming.filter(e => !e.done);
-        if (!pending.length) return body.append(el('div.empty', '30일 안에 일정이 없습니다'));
-        const list = el('div', { style: 'padding: 4px 12px' });
-        let last = '';
-        for (const e of pending) {
-            const d = e.date < todayIso() ? todayIso() : e.date;
-            if (d !== last) {
-                list.append(el('div.small', { style: 'font-weight: 700; margin-top: 8px' }, dayLabel(d)));
-                last = d;
-            }
-            list.append(eventLine(e, openEvent));
-        }
-        body.append(list);
-    },
-    open: openCalendar,
-});
+on('data-changed', () => findPopup('calendar')?.rerender());
 
-on('data-changed', guarded(async () => {
-    await loadUpcoming();
-    refreshSide();
-    findTab('calendar')?.rerender();
-}));
-
-export async function initCalendar() {
-    await loadUpcoming();
-}
+export async function initCalendar() { /* 12-09: 왼쪽 목록 칸이 없어져 미리 불러올 것 없음 (main.js 가 부름) */ }

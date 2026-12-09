@@ -27,7 +27,7 @@ export function nextChip(slot, subj, cls, onClose) {
         end ? '진도 끝' : `다음 ${slot.no}차시`);
 }
 
-const KIND_ICON = { doc: '📄', sheet: '📊', slide: '📽', form: '📝', drive: '📁', video: '▶', web: '🔗' };
+export const KIND_ICON = { doc: '📄', sheet: '📊', slide: '📽', form: '📝', drive: '📁', video: '▶', web: '🔗' };
 const md = iso => { const [, m, d] = iso.split('-'); return `${Number(m)}/${Number(d)}`; };
 
 let state = null;   // { courses, cid, cls, box, body }

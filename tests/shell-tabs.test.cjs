@@ -357,3 +357,20 @@ test('0.6.136 좁은 화면(휴대폰)이면 float 를 줘도 예전처럼 탭',
     assert.equal(vm.runInContext("tabs.get('hwpedit-9').float", context), false);
     assert.equal(vm.runInContext('activeTab', context), 'hwpedit-9');
 });
+
+test('12-09 학사: popup 화면(시간표·달력)은 메뉴 단추가 없고, showView 로 불러도 지금 화면은 그대로 두고 open 만', () => {
+    const { context } = setup();
+    vm.runInContext(`
+        var opened = [];
+        registerView({ id: 'files', icon: '', label: '파일 탐색기', noSide: true, renderSide() {},
+            open: () => openTab({ id: 'files', title: '파일 탐색기', menu: true, render() {} }) });
+        registerView({ id: 'calendar', icon: '', label: '달력', popup: true, parent: 'classroom', renderSide() {}, open: m => opened.push(m || 'month') });
+        showView('files');
+        showView('calendar', true);
+        showView('week');
+    `, context);
+    assert.equal(vm.runInContext('currentView', context), 'files');
+    assert.deepEqual(JSON.parse(vm.runInContext('JSON.stringify(opened)', context)), ['month', 'week']);
+    assert.equal(vm.runInContext("views.get('calendar').noMenu", context), true);
+    assert.equal(vm.runInContext("menuList().some(m => m.id === 'calendar')", context), false);
+});
