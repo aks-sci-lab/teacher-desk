@@ -6,9 +6,11 @@
 - docs/HANDOFF.md 는 8KB 안쪽, 줄기 칸마다 3줄까지, PR 상태 꼬리표 없이(2026-12-09 새 틀: 줄을 더하지 않고 바꿔 씀).
 - docs/PC-CHECKS.md 는 같은 줄 두 번·PR 상태 꼬리표 없이, '지금 꼭 볼 것' 10개까지(앱 '확인해 주실 것' 창이 그대로 읽음).
 - AGENTS.md·HANDOFF.md 가 가리키는 저장소 파일이 실제로 있는지, CI 가 node 시험을 빠짐없이 돌리는지.
+- 바뀐 점 조각(docs/changes/*.md)이 판 올리기 도구(tools/bump.py)가 읽을 수 있는 모양인지(뼈대 줄기 S0).
 
 .md 만 바꾼 PR 에서도 .github/workflows/docs.yml 이 이 시험을 돌린다.
 """
+import importlib.util
 import re
 import unittest
 from pathlib import Path
@@ -100,6 +102,14 @@ class DocsGuardTests(unittest.TestCase):
             self.skipTest("윈도우 ZIP 안에는 .github 가 없음 (저장소 시험에서 확인)")
         wf = wf_path.read_text(encoding="utf-8")
         self.assertIn("node --test tests/*.test.cjs tests/*.test.mjs", wf, "CI 가 tests 의 node 시험을 빠짐없이 돌려야 함")
+
+    def test_change_fragments(self):
+        # 조각 모양이 틀리면 판을 올리는 날 도구가 멈춤 → PR 에서 미리 잡는다(모양: docs/changes/README.md)
+        spec = importlib.util.spec_from_file_location("td_bump", ROOT / "tools" / "bump.py")
+        bump = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(bump)
+        errs = bump.check(ROOT)
+        self.assertEqual(errs, [], "바뀐 점 조각 모양 — docs/changes/README.md 대로\n" + "\n".join(errs))
 
 
 if __name__ == "__main__":
