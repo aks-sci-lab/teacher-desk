@@ -62,6 +62,11 @@
 - 다음: 설정 도우미 질문 3개 이하.
 - 주의: 공유본은 다른 선생님 자료가 이쪽(Firebase·GitHub·이 PC)에 남지 않게.
 
+## 빠른 배포(빌드 기다림 줄이기)
+- 지금: U0 — main 머지 중 판(VERSION)을 올린 것만 Releases·웹에 나감(`tools/release_gate.py`, `desk-portable.yml` `release` 작업: main 만·줄 세우기·서명·태그 `desk-v<판>`), 웹 `/v/<판>/` 은 배포한 커밋으로(`build_web.py --released`), 화면 불러오기 실패 안내(`boot.js`).
+- 다음: 서명 열쇠를 Environment `release` 로(새 열쇠로 바꿈, 선생님 손 단계 먼저) → U1 시험 나누기 → U3b 안 켜지면 이전 판 → U2a·U2b 화면 빠른 길 → U3a.
+- 주의: 판 안 올린 머지에서 `release` 가 '내보내지 않음' 으로 끝나는 건 정상. 계획·이유는 `docs/DESIGN.md` '빠른 배포 U0'.
+
 ## 일하는 틀(지침·시험·머지)
 - 지금: 규칙은 `AGENTS.md` 한 곳, 머지 라벨 셋, 지킴이 시험(파일 길이·브라우저 기본 창·한쪽 색 띠·겹침 표시·문서 모양), 선생님께 여쭐 것은 앱 '확인해 주실 것' 창(답은 학교 PC `data/asks-answers.json`).
 - 다음: 머지 때 버전 번호를 자동으로 붙이기(계획·검토 먼저).
