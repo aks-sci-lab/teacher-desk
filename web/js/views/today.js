@@ -18,6 +18,7 @@ import { card, movable, dropZone, todoBox, finishEvent, hideAi, evPayload, evTit
 import { inboxCard } from './today-inbox.js';
 import { loadAi, aiBlocks, aiFooter } from './today-ai.js';
 import { defineWidget, widgetBoard, boardButton, loadBoard } from './today-widgets.js';
+import { lessonStrip, lessonSide } from './today-lessons.js';
 import { msgDock } from '../msgdock.js';
 
 const WD = ['일', '월', '화', '수', '목', '금', '토'];
@@ -180,8 +181,10 @@ function laterCard(r, o = {}) {
 
 // ---------------------------------------------------------------- 위젯 (12-09 갤럭시 위젯처럼, today-widgets.js)
 const O = (k, label, def = true) => ({ k, label, def });
-defineWidget('now', { title: '지금', hint: '시각·지금/다음 수업', min: [1, 1], max: [3, 2], opts: [O('lesson', '지금·다음 수업'), O('date', '날짜')],
-    render: ({ r, s }, o) => {
+// '지금' 위젯: 좁으면(가로 1~2칸) 시각·지금/다음 수업, 넓히면(3칸 이상) '오늘 수업' 교시 카드 한 줄 (12-09 학사, today-lessons.js)
+defineWidget('now', { title: '오늘 수업', hint: '오늘 내 수업·다음 차시 (좁히면 시각·지금/다음)', min: [1, 1], max: [6, 2], opts: [O('lesson', '지금·다음 수업'), O('date', '날짜')],
+    render: ({ r, s }, o, x) => {
+        if (x?.w >= 3 && o.lesson !== false) return card('오늘 수업', null, lessonSide(r), lessonStrip(r, s), 'now-card now-wide');
         const d = parseIso(todayIso());
         const L = x => `${x.p}교시 ${x.cls || ''} ${x.subj || ''}`.replace(/\s+/g, ' ').trim();
         const lines = o.lesson === false ? [] : [
@@ -293,4 +296,4 @@ registerView({
 
 on('data-changed', () => findTab('today')?.rerender());
 // 1분마다 '지금' 줄과 지난 수업을 새로 (브리핑이 보일 때만)
-setInterval(() => { const t = findTab('today'); if (t && document.visibilityState === 'visible' && document.querySelector('.wg-board') && !document.activeElement?.closest('.wg-board') && !document.querySelector('.brief-pop, .wg-pop, body.dragging-todo, body.wg-moving, .wg-sizing')) t.rerender(); }, 60000);
+setInterval(() => { const t = findTab('today'); if (t && document.visibilityState === 'visible' && document.querySelector('.wg-board') && !document.activeElement?.closest('.wg-board') && !document.querySelector('.brief-pop, .wg-pop, .pop-card, body.dragging-todo, body.wg-moving, .wg-sizing')) t.rerender(); }, 60000);
