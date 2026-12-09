@@ -1,5 +1,5 @@
 """서버 API: 업데이트 뒤 '새로 바뀐 것' 팝업 (0.6.178) — 동작은 desk/whatsnew.py.
-desk/server.py 맨 아래에서 불러 길(@api)을 등록합니다."""
+desk/api/__init__.py 의 MODULES 목록으로 불러 길(@api)을 등록합니다."""
 
 from ..server import *  # noqa: F401,F403
 from .. import whatsnew

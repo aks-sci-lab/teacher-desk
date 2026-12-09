@@ -7,14 +7,13 @@
 from ..server import *  # noqa: F401,F403  공통 도우미(need·api 등)
 from .. import curbackup
 
-RAW_PATHS.update({"/api/curriculum/backup", "/api/curriculum/original"})   # 파일 그대로(octet-stream) 받는 주소
 
 
 def _err(e):
     return ApiError(400, str(e))
 
 
-@api("POST", "/api/curriculum/backup")
+@api("POST", "/api/curriculum/backup", raw=True)   # 파일 그대로(octet-stream) 받음
 def curriculum_backup_save(app, q, body):
     try:
         r = curbackup.save(app.config.data_dir, body.get(RAW_KEY), body.get("saved_at"), body.get("base"))
@@ -44,7 +43,7 @@ def curriculum_backup_get(app, q, body):
     return (200, raw, "application/gzip", {"Cache-Control": "no-store"})
 
 
-@api("POST", "/api/curriculum/original")
+@api("POST", "/api/curriculum/original", raw=True)   # 파일 그대로(octet-stream) 받음
 def curriculum_original_save(app, q, body):
     try:
         return curbackup.save_original(app.config.data_dir, body.get("key"), body.get(RAW_KEY), body.get("kind"))

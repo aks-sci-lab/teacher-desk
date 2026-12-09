@@ -1,0 +1,71 @@
+"""브라우저 확장 프로그램이 부르는 길(/capture…) — 단축키 화면 보내기·나이스 칸 채우기·에듀파인 품의 넣기.
+
+예전엔 desk/server.py 의 Handler.capture 안 if 줄이었다(새 길마다 server.py 를 고침). 뼈대 줄기 S2a(2026-12-10)부터
+`@capture_api(방법, 주소)` 로 등록하고, 연결 키 확인·읽기 전용 막기·확장 출처 확인은 server.py 가 한 곳에서 한다.
+함수 모양은 @api 와 같다: fn(app, q, body) → JSON 으로 줄 dict. body 는 POST 일 때만.
+"""
+
+from ..server import *  # noqa: F401,F403
+
+
+@capture_api("GET", "/capture/ping")
+def capture_ping(app, q, body):
+    return {"ok": True, "version": VERSION, "read_only": cloudsync.paused()}
+
+
+@capture_api("POST", "/capture")
+def capture_screen(app, q, body):
+    return capture_mod.receive(app, body)
+
+
+@capture_api("POST", "/capture/structure")
+def capture_structure(app, q, body):
+    """확장 '자동 기록': 화면 구조(값 없음) → data/structures"""
+    try:
+        return extlink.save_structure(app, body)
+    except ValueError as e:
+        raise ApiError(400, str(e))
+
+
+@capture_api("GET", "/capture/pumui")
+def capture_pumui(app, q, body):
+    """에듀파인 품의 넣기(E3): 지금 품의 읽기"""
+    return pumui_mod.capture_view(app.db)
+
+
+@capture_api("POST", "/capture/pumui/done")
+def capture_pumui_done(app, q, body):
+    """넣기를 마친 기록(지문)"""
+    try:
+        return pumui_mod.mark_inserted(app.db, body.get("fp"))
+    except ValueError as e:
+        raise ApiError(409, str(e))
+
+
+# ---- 나이스 입력 칸 채우기: 구조 받기 · 채우기 요청 가져가기(기다려 받기) · 결과 받기 ----
+@capture_api("POST", "/capture/form")
+def capture_form(app, q, body):
+    form = app.neis.save_form(body.get("host"), body.get("frame_path"), body.get("title"), body.get("fields"))
+    app.db.log(f"나이스 입력 칸 구조를 받았습니다: {form['title']} ({len(form['fields'])}칸)")
+    return {"ok": True, "id": form["id"], "fields": len(form["fields"])}
+
+
+@capture_api("GET", "/capture/fill")
+def capture_fill(app, q, body):
+    if q.get("peek", "0") == "1":   # 가져가지 않고 대기 중인 요청만 확인
+        return {"job": app.neis.peek()}
+    try:
+        wait = float(q.get("wait", "0"))
+    except ValueError:
+        wait = 0
+    return {"job": app.neis.take(wait)}
+
+
+@capture_api("POST", "/capture/fill/result")
+def capture_fill_result(app, q, body):
+    job = app.neis.report(str(body.get("id") or ""), body)
+    what = "위치 확인(연습)" if job["result"].get("dry_run") else "채움"
+    app.db.log(f"나이스 채우기 결과: {job['title']} · {job['result']['filled']}칸 {what}"
+               + (f" · 못 찾음 {len(job['result']['missing'])}칸" if job['result']['missing'] else "")
+               + (f" · {job['result']['error']}" if job['result']['error'] else ""))
+    return {"ok": True}

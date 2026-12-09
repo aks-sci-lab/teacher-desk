@@ -25,7 +25,26 @@ import socket
 import urllib.error
 import urllib.request
 
-from . import VERSION, applog, itemdone, webhost, aiclass, evalcloud, examgate, attcheck, cliconnect, fileorg, folderdoc, register, cloudcrypt, cloudsync, gdrive, schoolshare, gcal, calllog, classhome, classrecords, classroom, classvote, visits, neisfill, pumui as pumui_mod, capture as capture_mod, extlink, updater, window as window_mod, absence, ai, bell, coolmsg, extract, holidays, localai, neis, picker, printing, preview, providers, queries, schoolcal, timetable, weekplan
+from . import (  # 첫 글자별 한 줄, abc 차례(뼈대 S2a: 새 모듈을 더하는 두 PR 이 같은 줄을 고쳐 겹치지 않게)
+    VERSION, absence, ai, aiclass, applog, attcheck,
+    bell,
+    calllog, capture as capture_mod, classhome, classrecords, classroom, classvote, cliconnect, cloudcrypt, cloudsync, coolmsg,
+    evalcloud, examgate, extlink, extract,
+    fileorg, folderdoc,
+    gcal, gdrive,
+    holidays,
+    itemdone,
+    localai,
+    neis, neisfill,
+    picker, preview, printing, providers, pumui as pumui_mod,
+    queries,
+    register,
+    schoolcal, schoolshare,
+    timetable,
+    updater,
+    visits,
+    webhost, weekplan, window as window_mod,
+)
 from .collect import SOURCES, add_text_item, cool_me, diagnose, item_file
 from .config import APP_DIR, folder_on, folder_off_text, tidy_on
 from .db import now_str
@@ -44,7 +63,7 @@ TIME_RE = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
 CATEGORIES = set(extract.CATEGORIES)
 MAX_BODY = 20 * 1024 * 1024  # 학사일정 파일 올리기(base64) 때문에 넉넉히
 RAW_MAX = 200 * 1024 * 1024   # 0.6.60 파일 그대로 받는 요청(한글 편집기 저장) 한도
-RAW_PATHS = {"/api/hwpedit/save", "/api/xlsxedit/open", "/api/ai/chat/extract", "/api/ai/chat/read-page", "/api/messenger/upload", "/api/evalwb/from-doc", "/api/mydata/restore"}
+RAW_PATHS = set()             # 파일 그대로 받는 주소: @api(..., raw=True) 가 채움(뼈대 S2a, 예전엔 여기 목록)
 RAW_KEY = "\0raw"            # JSON 에서는 만들 수 없는 이름 (값이 bytes 인지도 따로 봄)
 
 CSP = ("default-src 'self'; script-src 'self' https://cdn.jsdelivr.net 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; "
@@ -318,59 +337,24 @@ def make_handler(app):
             return data
 
         def capture(self, method, path):
-            """브라우저 확장 프로그램이 단축키로 보낸 화면 (연결 키 필요, 설정에서 켠 경우만)."""
+            """브라우저 확장 프로그램이 부른 길(연결 키 필요, 설정에서 켠 경우만). 길마다 하는 일은 desk/api/capture.py(@capture_api)."""
             key = app.config["capture_key"]
             if not key:
                 raise ApiError(403, "업무 데스크 ⚙ 설정에서 '브라우저 단축키 연결'을 먼저 켜세요")
             if not secrets.compare_digest(self.headers.get("X-Desk-Capture-Key", "").encode("utf-8"), key.encode("utf-8")):
                 raise ApiError(401, "연결 키가 맞지 않습니다 (설정에서 키를 다시 복사하세요)")
-            if path == "/capture/ping" and method == "GET":
-                return self.send_json(200, {"ok": True, "version": VERSION, "read_only": cloudsync.paused()})
+            fn = CAPTURE.get((method, path))
+            if fn is None:
+                raise ApiError(405, "허용되지 않은 요청")
             if method == "POST" and cloudsync.paused():   # 다른 PC 가 쓰는 중(드라이브 읽기 전용, 0.5.96): 받아도 버려지므로 받지 않음
                 raise ApiError(423, "업무 데스크가 다른 PC 에서 사용 중이라 이 PC 는 받지 않았습니다. "
                                     "지금 쓰는 PC 에서 보내거나, 이 PC 의 ⚙ 설정 → 드라이브에서 [이 PC 에서 쓰기]를 누르세요")
-            if path == "/capture" and method == "POST":
-                return self.send_json(200, capture_mod.receive(app, self.read_json()))
-            if path == "/capture/structure" and method == "POST":   # 확장 '자동 기록': 화면 구조(값 없음) → data/structures
-                try:
-                    return self.send_json(200, extlink.save_structure(app, self.read_json()))
-                except ValueError as e:
-                    raise ApiError(400, str(e))
-            if path == "/capture/pumui" and method == "GET":   # 에듀파인 품의 넣기(E3): 지금 품의 읽기
-                return self.send_json(200, pumui_mod.capture_view(app.db))
-            if path == "/capture/pumui/done" and method == "POST":   # 넣기를 마친 기록(지문)
-                try:
-                    return self.send_json(200, pumui_mod.mark_inserted(app.db, self.read_json().get("fp")))
-                except ValueError as e:
-                    raise ApiError(409, str(e))
+            q = {k: v[-1] for k, v in parse_qs(urlparse(self.path).query).items()}
+            body = self.read_json() if method == "POST" else {}
             try:
-                # 나이스 입력 칸 채우기: 구조 받기 · 채우기 요청 가져가기(기다려 받기) · 결과 받기
-                if path == "/capture/form" and method == "POST":
-                    b = self.read_json()
-                    form = app.neis.save_form(b.get("host"), b.get("frame_path"), b.get("title"), b.get("fields"))
-                    app.db.log(f"나이스 입력 칸 구조를 받았습니다: {form['title']} ({len(form['fields'])}칸)")
-                    return self.send_json(200, {"ok": True, "id": form["id"], "fields": len(form["fields"])})
-                if path == "/capture/fill" and method == "GET":
-                    query = parse_qs(urlparse(self.path).query)
-                    if query.get("peek", ["0"])[-1] == "1":   # 가져가지 않고 대기 중인 요청만 확인
-                        return self.send_json(200, {"job": app.neis.peek()})
-                    wait = query.get("wait", ["0"])[-1]
-                    try:
-                        wait = float(wait)
-                    except ValueError:
-                        wait = 0
-                    return self.send_json(200, {"job": app.neis.take(wait)})
-                if path == "/capture/fill/result" and method == "POST":
-                    b = self.read_json()
-                    job = app.neis.report(str(b.get("id") or ""), b)
-                    what = "위치 확인(연습)" if job["result"].get("dry_run") else "채움"
-                    app.db.log(f"나이스 채우기 결과: {job['title']} · {job['result']['filled']}칸 {what}"
-                               + (f" · 못 찾음 {len(job['result']['missing'])}칸" if job['result']['missing'] else "")
-                               + (f" · {job['result']['error']}" if job['result']['error'] else ""))
-                    return self.send_json(200, {"ok": True})
+                return self.send_json(200, fn(app, q, body))
             except neisfill.FillError as e:
                 raise ApiError(400, str(e))
-            raise ApiError(405, "허용되지 않은 요청")
 
         def do_OPTIONS(self):
             """사전 확인: 확장 프로그램(/capture)과 공식 웹 주소 화면(/api/, 웹 게시 H1)만. 그 외는 모두 거절."""
@@ -413,8 +397,7 @@ def make_handler(app):
         def _dispatch(self, method):
             try:
                 url = urlparse(self.path)
-                is_capture = url.path in ("/capture", "/capture/ping", "/capture/form", "/capture/fill", "/capture/fill/result", "/capture/structure",
-                                           "/capture/pumui", "/capture/pumui/done")
+                is_capture = any(url.path == p for _, p in CAPTURE)   # 확장 출처를 받아 주는 주소는 등록된 /capture 길만
                 self.guard(capture=is_capture, web=url.path.startswith("/api/"))
                 if is_capture:
                     return self.capture(method, url.path)
@@ -433,7 +416,7 @@ def make_handler(app):
                         if self.headers.get("X-Desk-Active") == "1":
                             visits.record_active(app.db)   # 선생님이 화면을 쓰는 중 (브리핑 '마지막으로 닫은 이후' 기준)
                             app.cloud.touch()   # 드라이브 잠금: 이 PC 를 선생님이 쓰는 중
-                    if method != "GET" and cloudsync.paused() and not url.path.startswith(CLOUD_OPEN):
+                    if method != "GET" and cloudsync.paused() and not (url.path.startswith(CLOUD_OPEN) or url.path in CLOUD_OPEN_PATHS):
                         raise ApiError(423, cloud_block_message(app))
                     q = {k: v[-1] for k, v in parse_qs(url.query).items()}
                     body = self.read_body(url.path) if method in ("POST", "PUT", "PATCH") else {}
@@ -546,7 +529,9 @@ def make_handler(app):
 # ---------------------------------------------------------------- API
 ROUTES = []
 # 0.6.15 사용 기록: 화면이 몇 초마다 묻는 요청과 기록 받기 자체는 남기지 않음
-QUIET_PATHS = {"/api/log/client", "/api/ui/bye", "/api/logs"}
+QUIET_PATHS = set()           # @api(..., quiet=True) 가 채움
+CLOUD_OPEN_PATHS = set()      # @api(..., cloud_open=True) 가 채움(아래 CLOUD_OPEN 앞부분과 함께 봄)
+CAPTURE = {}                  # (방법, 주소) → 함수: @capture_api 가 채움(desk/api/capture.py)
 SLOW_GET_MS = 1500
 
 
@@ -555,9 +540,25 @@ def log_path(path):
     return "/".join(p if re.fullmatch(r"[A-Za-z0-9._-]*", p) else "*" for p in path.split("/"))[:80]
 
 
-def api(method, pattern):
+def api(method, pattern, raw=False, quiet=False, cloud_open=False):
+    """길 등록. raw: 파일 그대로 받음 · quiet: 사용 기록에 안 남김 · cloud_open: 드라이브 읽기 전용 중에도 받음(셋 다 정확한 주소에만)."""
+    if (raw or quiet or cloud_open) and not re.fullmatch(r"/api/[A-Za-z0-9/_.-]+", pattern):
+        raise ValueError(f"raw·quiet·cloud_open 은 정확한 주소에만: {pattern}")
     def deco(fn):
         ROUTES.append((method, re.compile("^" + pattern + "$"), fn))
+        for flag, bucket in ((raw, RAW_PATHS), (quiet, QUIET_PATHS), (cloud_open, CLOUD_OPEN_PATHS)):
+            if flag:
+                bucket.add(pattern)
+        return fn
+    return deco
+
+
+def capture_api(method, path):
+    """브라우저 확장 프로그램이 부르는 길(/capture…) 등록. 연결 키·확장 출처 확인은 Handler 가 함."""
+    if not re.fullmatch(r"/capture(/[a-z/]+)?", path):
+        raise ValueError(f"확장 길은 /capture 로 시작하는 정확한 주소만: {path}")
+    def deco(fn):
+        CAPTURE[(method, path)] = fn
         return fn
     return deco
 
@@ -700,7 +701,7 @@ def ui_handoff_take(app, q, body):
     return {"items": app.handoff.take()}
 
 
-@api("POST", "/api/ui/bye")
+@api("POST", "/api/ui/bye", quiet=True)
 def ui_bye(app, q, body):
     """화면이 닫힐 때 (바로 알려 줘야 다음에 켤 때 새 창을 엶)."""
     app.ui.bye(ui_id(body))
@@ -736,7 +737,7 @@ def neis_fill_cancel(app, q, body, job_id):
     return {"ok": True}
 
 
-@api("GET", "/api/logs")
+@api("GET", "/api/logs", quiet=True)
 def get_logs(app, q, body):
     after = int(q.get("after") or 0)
     return app.db.query("SELECT * FROM logs WHERE id > ? ORDER BY id DESC LIMIT 100", (after,))[::-1]
@@ -746,7 +747,7 @@ def get_logs(app, q, body):
 CLIENT_KINDS = {"view", "tab", "click", "error", "api", "toast", "slow"}
 
 
-@api("POST", "/api/log/client")
+@api("POST", "/api/log/client", quiet=True)
 def post_client_log(app, q, body):
     """화면에서 모아 보낸 동작 (연 메뉴·누른 단추·오류). 글은 짧게 자르고 이름은 applog 가 가림."""
     events = body.get("events")
@@ -1550,9 +1551,7 @@ def serve(app, open_browser=True):
     return httpd
 
 
-# 기능별 API (0.6.41): 위의 도우미를 다 만든 뒤에 불러야 서로 불러 쓸 수 있음
-from .api import whatsnew as _api_whatsnew, ai as _api_ai, aichat as _api_aichat, attendance as _api_attendance, evalcloud as _api_evalcloud, evalseats as _api_evalseats, evalwb as _api_evalwb, selfeval as _api_selfeval, files as _api_files, hwpedit as _api_hwpedit, messenger as _api_messenger, mydata as _api_mydata, school as _api_school, timetable as _api_timetable, today as _api_today, uploadpick as _api_uploadpick, msgrelated as _api_msgrelated, docsource as _api_docsource, msgdates as _api_msgdates, xlsxedit as _api_xlsxedit, itemraw as _api_itemraw, curriculum as _api_curriculum, tidyhist as _api_tidyhist, coursecloud as _api_coursecloud, tidywait as _api_tidywait, lessons as _api_lessons, pumui as _api_pumui  # noqa: E402,F401
+# 기능별 API (0.6.41): 위의 도우미를 다 만든 뒤에 불러야 서로 불러 쓸 수 있음.
+# 목록은 desk/api/__init__.py 의 MODULES(한 줄에 하나) — 새 API 파일 때 이 파일은 고치지 않음(뼈대 S2a).
+from .api import load_all as _load_api; _load_api()  # noqa: E402,E702
 from .api.files import fileorg_moved  # noqa: E402,F401  (위에서 씀)
-
-from .api import asks as _api_asks  # noqa: E402,F401  선생님께 여쭐 것(2026-12-09)
-from .api import evalrun as _api_evalrun  # noqa: E402,F401  반별 평가 시행 날짜(2026-12-09)

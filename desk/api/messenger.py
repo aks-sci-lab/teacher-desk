@@ -213,7 +213,7 @@ def _clean_outbox(folder, now=None):
             pass
 
 
-@api("POST", "/api/messenger/upload")
+@api("POST", "/api/messenger/upload", raw=True)
 def messenger_upload(app, q, body):
     """💬 메신저에서 붙일 파일 하나 (0.6.134, 파일 그대로 받음): data/cool_outbox/<번호>/<이름> 에 두고 번호를 돌려줌.
     보낼 때는 이 번호만 받으므로 화면이 PC 의 아무 경로나 쿨메신저로 보내게 할 수 없음."""

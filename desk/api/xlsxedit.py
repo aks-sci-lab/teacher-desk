@@ -200,7 +200,7 @@ def get_xlsxedit_file(app, q, body):
     return {"name": p.name, "source": "folder", "path": rel, "editable_existing": True, "sheets": sheets}
 
 
-@api("POST", "/api/xlsxedit/open")
+@api("POST", "/api/xlsxedit/open", raw=True)
 def post_xlsxedit_open(app, q, body):
     """내 PC 엑셀 파일 열기: 바이트 그대로(RAW_PATHS) 받아 임시 원본 저장 후 편집용 구조 반환."""
     raw = body.get(RAW_KEY)

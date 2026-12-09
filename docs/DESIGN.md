@@ -1250,3 +1250,11 @@
 - **DESIGN 은 영역별로 나누지 않음**: 0.5.x 부터 시간 차례 139항목·467KB 를 다시 나누면 열린 PR 의 DESIGN 줄이 모두 겹친다. 대신 맨 위에 영역별 항목 차례(제목에 든 낱말로 11영역 + 그 밖). 차례를 PR 이 고치면 맨 위가 새 겹침이 되므로 **판을 올릴 때 `tools/bump.py` 가 `tools/filemap.py` 로 다시 만든다**(PR 은 맨 아래에 항목만 더함). 영역을 진짜로 나누는 일은 DESIGN 을 고치는 열린 PR 이 없는 날 따로.
 - **파일 지도는 저장하지 않고 뽑음**: 손으로 쓴 지도는 새 파일 PR 마다 고쳐야 해 겹치거나 낡는다. `python tools/filemap.py [글자]` 가 파일 맨 위 설명(파이썬 docstring·JS 첫 주석)으로 그때그때 만든다. 지금 desk 183·tools 16·web/js 165 파일 모두 설명이 있고, 지킴이 `tests/test_filemap.py` 가 설명 없는 새 파일을 막는다.
 
+## server.py 를 안 고쳐도 되게 (뼈대 줄기 S2a, 2026-12-10, 계획 규칙 7 검토 '꼭 고칠 것 8')
+- **왜**: 12-04 뒤 server.py 를 고친 커밋 32개의 고친 덩어리는 맨 아래 API 불러오기 한 줄 17, HTTP 처리(capture 주소 등) 14, 맨 위 import 줄 4 였고 API 함수는 12쯤. 새 기능 PR 마다 같은 줄을 고쳐 겹쳤다(evalwb 는 RAW_PATHS 를 안 고치려고 base64 로 돌아가기까지 함). 옮기기(S2b) 전에 고칠 일부터 없앰.
+- **API 파일 목록은 `desk/api/__init__.py` 의 MODULES**(한 줄에 하나, abc 차례). server.py 맨 아래는 `load_all()` 한 번. 폴더를 훑는 자동 등록은 안 함: 학교 PC 업데이트가 robocopy /E 라 지운 파일이 남아 다시 불려 옴. 빠진 파일은 `tests/test_api_registry.py` 가 잡고, 다른 파일의 길끼리 겹치지 않는지도 봄(abc 차례로 바꿔도 같은 함수로 감 — 지금 376길 겹침 없음).
+- **길 표시는 `@api` 칸**: `raw=True`(파일 그대로 받음, 예전 RAW_PATHS 목록·curriculum.py 의 RAW_PATHS.update), `quiet=True`(사용 기록에 안 남김, 예전 QUIET_PATHS), `cloud_open=True`(드라이브 읽기 전용 중에도, 예전 CLOUD_OPEN 앞부분 목록은 그대로 두고 함께 봄). 셋 다 정확한 주소에만(정규식 주소에 달면 어느 주소가 열리는지 흐려져 ValueError). 표시된 길 목록이 S2a 전과 같은지 시험이 지킴.
+- **확장 길(/capture…)은 `@capture_api`**(`desk/api/capture.py`). 연결 키·확장 출처(Origin)·읽기 전용 막기는 server.py Handler 한 곳이 그대로 하고, 확장 출처를 받아 주는 주소는 등록된 길만(예전 is_capture 목록과 같은 8개). 달라진 점 하나: 읽기 전용 중 확장이 없는 방법(예: POST /capture/ping)을 부르면 423 대신 405.
+- **맨 위 `from . import`** 는 첫 글자별 한 줄(한 줄에 하나로 하면 server.py 가 45줄 늘어 '넘은 파일은 더 늘리지 않음'을 어김). server.py 는 1,558 → 1,557줄.
+- 하지 않은 것(S2b): HTTP 처리를 새 파일(`desk/webguard.py`)로 옮기기, 공개 이름 180개 지킴 시험, 보안 시험이 바꿔 끼우는 이름 옮기기, 크기 천장 낮추기.
+

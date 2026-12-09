@@ -13,7 +13,7 @@
 
 | 하려는 일 | 고칠 곳 |
 |---|---|
-| 서버 API | `desk/api/*.py` 에 `@api` (새 파일은 `from ..server import *`, `desk/server.py` 맨 아래 불러오기 줄에 추가). 설정 `config.py`(+`config.example.json`), DB `db.py`(표 바꾸면 옛 DB 옮기기 코드도), 수집 `collect.py`, AI `ai.py`, 출결 통계 `register.py` |
+| 서버 API | `desk/api/*.py` 에 `@api` (새 파일은 `from ..server import *`, `desk/api/__init__.py` 목록에 한 줄 — `server.py` 는 안 고침). 설정 `config.py`(+`config.example.json`), DB `db.py`(표 바꾸면 옛 DB 옮기기 코드도), 수집 `collect.py`, AI `ai.py`, 출결 통계 `register.py` |
 | 텔레그램 | 기능 `desk/tg/*.py`, 메뉴·낱말 `desk/tg/common.py`(`BOT_MENU`·`SUBMENUS`·`HELP` 도 같이), 연결 `desk/telegram.py` |
 | 화면 | `web/js/views/<화면>.js`, 공통 `web/js/ui.js`·`api.js`·`shell.js`, 기준값 `web/css/tokens.css`. 한글 편집기 `web/js/hwp/`(스킬 `td-hwp-editor`) |
 | 평가 채점 앱 | `web/exam/`(`js/01~16` 은 모듈 아님 — 차례 지킴), 문 `desk/examgate.py`, AI `desk/examai.py`, 시험 `tests/test_exam*.py`, 스킬 `td-exam-app`. exam_manage 는 보관용 |

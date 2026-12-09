@@ -1,7 +1,7 @@
 """서버 API: 수행평가 작업대 (0.6.144, D3) — 만드는 중인 평가 저장, AI 초안·고치기·검토, 평가 올리기.
 
 동작은 desk/evalwb.py(블록·기준표·AI)와 desk/evalcloud.py(클라우드). 화면은 web/js/views/evalwb*.js([평가] ①~④).
-desk/server.py 맨 아래에서 불러 길(@api)을 등록합니다.
+desk/api/__init__.py 의 MODULES 목록으로 불러 길(@api)을 등록합니다.
 """
 
 from ..server import *  # noqa: F401,F403  공통 도우미(need·api 등)
@@ -45,7 +45,7 @@ def evalwb_create(app, q, body):
     return d
 
 
-@api("POST", "/api/evalwb/from-doc")
+@api("POST", "/api/evalwb/from-doc", raw=True)
 def evalwb_from_doc(app, q, body):
     """0.6.147(D3b) [문서 작성]·한글 편집기의 [📤 수행평가로 보내기]: 문서 바이트를 받아 새 평가를 만들고(고른 방식),
     원본은 data/eval_src 에 붙여 두고(D7 종이 인쇄용), 글자를 뽑아 돌려줌. AI 초안은 화면이 채팅창으로 따로 부름."""
