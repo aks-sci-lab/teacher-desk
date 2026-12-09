@@ -15,6 +15,8 @@ from desk import evalcloud
 
 ROOT = Path(__file__).resolve().parents[1]
 RULES = ROOT / "desk" / "evalcloud.rules"
+# 윈도우 ZIP 안에서는 pass/ 가 teacher-desk 옆(TeacherDesk/pass)에 있음
+PASS = next((d for d in (ROOT / "pass", ROOT.parent / "pass") if (d / "self").is_dir()), ROOT / "pass")
 
 # 판 → 규칙 본문 지문(주석·빈칸·선생님 자리표를 뺀 글의 sha256 앞 16자)
 FINGERPRINTS = {
@@ -60,24 +62,25 @@ class RulesOneTest(unittest.TestCase):
     def test_copy_only_in_desk_settings(self):
         # [규칙 복사]는 데스크 ⚙ 설정 → 평가 클라우드 한 곳(선생님 12-09 "설정에꺼 함께 쓰면"). 다른 화면은 안내만
         self.assertEqual(evalcloud.RULES_FILE.resolve(), RULES.resolve())
-        has_copy = sorted(p.relative_to(ROOT).as_posix() for rel in ("pass", "web/js", "web/curriculum")
-                          for p in (ROOT / rel).rglob("*.js")
+        has_copy = sorted(p.relative_to(base).as_posix() for base in (PASS, ROOT / "web" / "js", ROOT / "web" / "curriculum")
+                          for p in base.rglob("*.js")
                           if re.search(r"['\"]📋 규칙 복사['\"]\)", p.read_text(encoding="utf-8", errors="ignore")))
-        self.assertEqual(has_copy, ["web/js/views/evalcloud.js"])
-        teacher = (ROOT / "pass" / "self" / "js" / "teacher.js").read_text(encoding="utf-8")
+        self.assertEqual(has_copy, ["views/evalcloud.js"])
+        teacher = (PASS / "self" / "js" / "teacher.js").read_text(encoding="utf-8")
         self.assertNotIn("__TEACHER_UID__", teacher)   # 규칙에 계정 번호를 넣어 복사하는 길이 없어야 함
         self.assertIn("⚙ 설정 → 📝 평가 클라우드", teacher)
-        pages = (ROOT / ".github" / "workflows" / "pages.yml").read_text(encoding="utf-8")
-        self.assertIn("cp desk/evalcloud.rules pass/self/rules.txt", pages)   # 페이지는 판만 읽음
+        pages = ROOT / ".github" / "workflows" / "pages.yml"     # 윈도우 ZIP 에는 없음
+        if pages.is_file():
+            self.assertIn("cp desk/evalcloud.rules pass/self/rules.txt", pages.read_text(encoding="utf-8"))   # 페이지는 판만 읽음
 
     def test_every_check_uses_the_one_mark(self):
         # 기능별 이름(_rules/c2 처럼 글자로 박은 것)으로 따로 보는 곳이 없어야 함
-        for rel in ("desk", "pass", "web/js", "web/curriculum"):
-            for p in (ROOT / rel).rglob("*"):
+        for base in (ROOT / "desk", PASS, ROOT / "web" / "js", ROOT / "web" / "curriculum"):
+            for p in base.rglob("*"):
                 if p.suffix in (".py", ".js", ".mjs") and p.is_file():
                     src = p.read_text(encoding="utf-8", errors="ignore")
-                    self.assertNotRegex(src, r"_rules/(c2|s1|r3)\b", p.relative_to(ROOT).as_posix())
-        cloud = (ROOT / "pass" / "self" / "js" / "cloud.js").read_text(encoding="utf-8")
+                    self.assertNotRegex(src, r"_rules/(c2|s1|r3)\b", p.name)
+        cloud = (PASS / "self" / "js" / "cloud.js").read_text(encoding="utf-8")
         self.assertIn("규칙 판: ([a-z0-9]+)", cloud)        # 페이지도 같은 줄에서 판을 읽음
 
     def test_rules_ok_reads_the_mark(self):
