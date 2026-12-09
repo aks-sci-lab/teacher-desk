@@ -32,7 +32,7 @@ jobs:
         with:
           node-version: '22'
       - name: 화면·확장·학생 페이지 node 시험 (tests/*.test.*)
-        run: node --test tests/*.test.cjs tests/*.test.mjs   # tests 의 node 시험 전부(빠뜨리지 않게, 규칙 시험 셋은 에뮬레이터가 없으면 건너뛰고 아래 eval-rules 가 돌림)
+        run: node --test tests/*.test.cjs tests/*.test.mjs   # tests 의 node 시험 전부(빠뜨리지 않게, 규칙 시험은 에뮬레이터가 없으면 건너뛰고 아래 eval-rules 가 돌림)
       - name: 교육과정 앱 시험 (web/curriculum, npm 없이)
         run: node --test tests/curriculum/*.test.cjs
 
@@ -52,7 +52,7 @@ jobs:
       - name: 수행평가 규칙 시험
         env:
           EVAL_RULES_REQUIRED: '1'
-        run: npx --yes firebase-tools@13.35.1 emulators:exec --config tests/firebase.json --project demo-td-eval --only firestore,auth "node --test --test-concurrency=1 tests/eval-rules.test.mjs tests/course-rules.test.mjs tests/self-rules.test.mjs"
+        run: npx --yes firebase-tools@13.35.1 emulators:exec --config tests/firebase.json --project demo-td-eval --only firestore,auth "node --test --test-concurrency=1 tests/eval-rules.test.mjs tests/course-rules.test.mjs tests/self-rules.test.mjs tests/board-rules.test.mjs"
 
   windows-zip:
     needs: tests
