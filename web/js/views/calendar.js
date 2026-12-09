@@ -25,8 +25,7 @@ function modeSwitchEl(tab) {
 
 function openEvent(e) {
     if (e.item_source === 'school') openEventForm({ ...e, school: true });   // 학사일정은 묶음 항목 대신 그 줄을 고치기 (0.6.18)
-    else if (e.item_id) openItem(e.item_id);
-    else openEventForm(e);
+    else openEventForm(e);   // 12-10 점검 고-8: 쪽지로 만든 일정도 고치기 창부터(쪽지 창이 달력 뒤에 숨던 것) — [📨 쪽지 보기]로 원래 쪽지
 }
 
 export const exportIcs = guarded(async () => {
@@ -70,7 +69,7 @@ export function openEventForm(e = {}) {
                     await api.del(`/api/events/${e.id}${note()}`);
                     tab.close();
                     emit('data-changed');
-                }) }, '지우기')) : null,
+                }) }, '지우기'), e.item_id ? el('button.btn.ghost', { type: 'button', onclick: () => { tab.close(); openItem(e.item_id); } }, '📨 쪽지 보기') : null) : null,
                 el('button.btn', { type: 'button', onclick: () => tab.close() }, '취소'),
                 el('button.btn.primary', { type: 'button', onclick: guarded(async () => {
                         const body = { date: f.date.value, end_date: f.end.value || null, time: f.time.value || null,
