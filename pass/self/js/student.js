@@ -150,9 +150,8 @@ function writing(form, sid, mine, readOnly) {
         app.append(h('div', { class: 'head' }, h('h1', null, form.title || '자기 평가서'),
             h('p', null, `${clsLabel(data.cls)} ${data.no}번${data.ar1 ? ` · ${[data.ar1, data.ar2].filter(Boolean).join('·')}` : ''}`)));
         app.append(h('div', { class: 'prog' }, h('span', null, `${st}/${STEPS.length}단계`), h('div', { class: 'bar' }, h('i', { style: { width: `${(st / STEPS.length) * 100}%` } }))));
-        if (readOnly) app.append(h('div', { class: 'card' }, h('b', null, '마감됐어요. '), '아래는 저장한 글이에요(고칠 수 없어요).'));
-        else if (data.fin) app.append(h('div', { class: 'card done' }, h('b', null, '다 냈어요. 수고했어요! '), '고칠 칸이 있으면 아래에서 [고치기]를 누르세요. 마지막에 저장한 글이 선생님께 가요.'));
-        else app.append(stepCard(STEPS[st]));
+        if (readOnly || data.fin) { review(); return; }
+        app.append(stepCard(STEPS[st]));
         // 지난 단계(저장한 것) — 최근 것이 위
         const past = STEPS.slice(0, st).filter((s) => s.t !== 'area');
         if (past.length) {
@@ -170,6 +169,28 @@ function writing(form, sid, mine, readOnly) {
             '반·번호를 잘못 골랐으면 ', h('button', { class: 'btn sm', type: 'button', onClick: restart }, '처음부터 다시')));
         const ta = app.querySelector('.now textarea');
         if (ta) ta.focus({ preventScroll: true });
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    // 다 쓴 뒤(또는 마감 뒤): 전체 내용을 쓴 차례대로 한눈에 확인하고, 칸마다 [고치기]
+    function review() {
+        app.append(readOnly
+            ? h('div', { class: 'card' }, h('b', null, '마감됐어요. '), '아래는 저장한 글이에요(고칠 수 없어요).')
+            : h('div', { class: 'card done' }, h('b', null, '다 냈어요. 수고했어요! '), '아래에서 쓴 내용 전체를 확인하세요. 고칠 칸은 [고치기]를 누르면 돼요. 마지막에 저장한 글이 선생님께 가요.'));
+        app.append(h('h2', { class: 'area-t' }, '전체 내용 확인'));
+        const cell = (s) => {
+            const k = stepKey(s);
+            const txt = data.a[k] || '';
+            const fix = !readOnly && h('button', { class: 'btn sm', type: 'button', onClick: () => fixPop(s) }, '고치기');
+            return h('div', { class: 'cell' },
+                h('div', { class: 'cell-h' }, h('b', null, s.t === 'feel' ? FEEL.name : s.it.name), h('span', { class: `st ${txt ? 'ok' : 'lk'}` }, txt ? '' : '빈칸'), fix || null),
+                txt ? h('p', { class: 'saved' }, txt) : null);
+        };
+        for (const i of [1, 2]) {
+            app.append(h('h2', { class: 'area-t' }, `${i}. ${data[`ar${i}`] || '(안 고름)'}`));
+            for (const s of STEPS.filter((x) => x.t === 'item' && x.i === i)) app.append(cell(s));
+        }
+        app.append(h('div', { style: { height: '10px' } }), cell(STEPS[STEPS.length - 1]));
         window.scrollTo({ top: 0, behavior: 'smooth' });
     }
 
