@@ -14,8 +14,11 @@ import { toast } from './ui.js';
 
 const safeName = t => (String(t || '').replace(/[\\/:*?"<>|「」]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 40) || '새 문서');
 
-// 종류 (2판 S). 기안문·품의는 D-c 에서 같은 줄에 더함
-export const KINDS = ['보고서', '결과 보고서', '계획서', '회의록', '가정통신문', '한 장 요약'];
+// 종류 (2판 S). 기안문·품의는 D-c 에서 같은 줄에 더함. '활동지' 는 [수업] 메뉴(L4)가 setKindMaker 로 자기 만들기를 붙일 자리
+export const KINDS = ['보고서', '결과 보고서', '계획서', '회의록', '가정통신문', '한 장 요약', '활동지'];
+const kindMakers = {};
+// 종류마다 따로 만드는 길(예: L4 활동지). fn(v) 가 한 장의 값 { src, task, kind, model, refs } 를 받음 — 없으면 보통 문서로
+export const setKindMaker = (kind, fn) => { kindMakers[kind] = fn; };
 // 「받은 자료 제목」 안의 낱말은 빼고 봄 (예: 「…계획서 제출 요청」 보고서 작성 → 보고서)
 export function guessKind(t) {
     const s = String(t || '').replace(/「[^」]*」/g, ' ');
@@ -30,6 +33,7 @@ export async function openDocMaker(init = {}) {
 
 // 한 장(또는 채팅 카드)에서 [만들기]. 참고 자료는 색인에 읽어 둔 글로(/api/docmake/source, 파일을 새로 열지 않음)
 export async function makeDoc({ src = null, task = '', kind = '', model = null, refs = [] } = {}) {
+    if (kindMakers[kind]) return kindMakers[kind]({ src, task, kind, model, refs });
     const what = [String(task).trim(), kind && !String(task).includes(kind) ? kind : ''].filter(Boolean).join(' — ') || '문서';
     const extra = [];
     for (const r of refs.slice(0, 4)) {

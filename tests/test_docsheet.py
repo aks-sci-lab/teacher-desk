@@ -51,6 +51,9 @@ class DocSheetTests(unittest.TestCase):
         mk = read("docmake.js")
         self.assertIn("replace(/「[^」]*」/g, ' ')", mk)
         self.assertTrue(re.search(r"export const KINDS = \[[^\]]*'회의록'", mk))
+        # [수업] L4 활동지 자리 (코디네이터 12-09 [수업] 계획): 종류 칩 + 종류별 만들기 걸이
+        self.assertTrue(re.search(r"export const KINDS = \[[^\]]*'활동지'", mk))
+        self.assertIn("if (kindMakers[kind]) return kindMakers[kind]", mk)
 
 
 if __name__ == "__main__":
