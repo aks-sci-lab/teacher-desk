@@ -10,7 +10,7 @@
 - [ ] `docs/PC-CHECKS.md` 그 기능 칸에 적었다
 
 ## 머지 전에 볼 것
-- [ ] `VERSION` 그대로, `CHANGELOG`·`WHATSNEW` 에 '(다음 판)' 한 줄
+- [ ] `VERSION`·`CHANGELOG`·`WHATSNEW` 그대로, 바뀐 점 조각 `docs/changes/<날짜>-<주제>.md` 하나(`python tools/bump.py --check`)
 - [ ] Firebase 규칙이 바뀜 → 머지 뒤 선생님이 규칙 다시 게시
 - [ ] `pass/` 가 바뀜 → 평가가 열린 시간엔 머지하지 않음
 - [ ] 화면을 바꿈 → 가짜 자료 캡처(노트북 150%·24인치)와 UI-RULES 10가지 점검

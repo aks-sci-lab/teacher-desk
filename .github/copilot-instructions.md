@@ -14,6 +14,6 @@
 
 ## Copilot 만
 
-- `docs/CHANGELOG.md` 맨 아래 줄 끝은 `— Copilot`.
+- 바뀐 점 조각(`docs/changes/`, 모양은 그 폴더 `README.md`)의 CHANGELOG 줄 끝은 `— Copilot`.
 - 이슈 하나 = PR 하나. 관련 없는 파일 고치기·큰 이름 바꾸기·일괄 포맷 정리 금지(다른 PR 과 충돌).
 - 선생님이 일 맡기는 법·맡길 거리 목록은 `docs/COPILOT.md`(사람용 안내라 작업 때 읽을 필요 없음).
