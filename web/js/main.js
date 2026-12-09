@@ -53,6 +53,7 @@ statusItem('log', { dev: true, title: '수집·오류 기록 보기/숨기기', 
 setStatus('log', '기록');
 statusItem('layout', { dev: true, title: '화면 배치 바꾸기 (영역 번호 보기)', onclick: toggleLayoutMode });
 setStatus('layout', '화면 배치');
+import('./asks.js');   // 12-09 확인해 주실 것(개발자 모드만): 답은 이 PC data/asks-answers.json 에만
 statusItem('ai', { right: true, title: '업무자료 AI — 누르면 설정', onclick: () => { showView('settings'); openSettings('ai'); } });
 statusItem('version', { right: true, title: '지금 버전' });
 const AI_NAMES = { local: 'LM Studio', claude_cli: 'Claude', gemini_cli: 'Gemini', codex_cli: 'Codex',

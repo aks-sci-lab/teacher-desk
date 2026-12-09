@@ -1,0 +1,29 @@
+/* 확인해 주실 것 팝업 (2026-12-09, web/js/asks.js) — 개발자 모드에서만. 한 팝업 안에서 걸러 보기 칩 + 줄마다 답 단추 */
+.asks { display: flex; flex-direction: column; min-height: 0; }
+.asks-filters { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1); padding: var(--sp-2) var(--sp-5);
+    border-bottom: 1px solid var(--line); position: sticky; top: 0; background: var(--surface); z-index: 1; }
+.asks-filters .chip { padding: var(--sp-1) var(--sp-3); border-radius: var(--r-pill); }
+.asks-where { margin-left: auto; font-size: var(--t-sm); color: var(--muted); }
+.asks-list { list-style: none; margin: 0; padding: 0 var(--sp-5) var(--sp-4); }
+.asks-sec { padding: var(--sp-3) 0 var(--sp-1); font-size: var(--t-sm); font-weight: 700; color: var(--muted); }
+.asks-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--sp-1) var(--sp-3); align-items: start;
+    padding: var(--sp-2) 0; border-top: 1px solid var(--line); }
+.asks-sec + .asks-row { border-top: 0; }
+.asks-title { font-weight: 600; line-height: 1.4; }
+.asks-tag { margin-left: var(--sp-2); padding: 0 var(--sp-2); border-radius: var(--r-pill); background: var(--surface-2);
+    color: var(--muted); font-size: var(--t-sm); font-weight: 400; white-space: nowrap; }
+.asks-tag.warn { background: var(--warn-soft); color: var(--warn); }
+.asks-text { margin-top: 2px; color: var(--muted); font-size: var(--t-sm); line-height: 1.5; cursor: pointer;
+    display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.asks-text.open { display: block; cursor: auto; color: var(--ink); }
+.asks-side { display: flex; align-items: center; gap: var(--sp-1); white-space: nowrap; }
+.asks-done { font-weight: 700; font-size: var(--t-sm); }
+.asks-done.ok { color: var(--ok); }
+.asks-done.fail { color: var(--danger); }
+.asks-when { color: var(--muted); font-size: var(--t-sm); }
+.asks-row.answered .asks-title { color: var(--muted); font-weight: 400; }
+.asks-memo { grid-column: 1 / -1; width: 100%; max-width: var(--read-w); height: var(--btn-h-sm);
+    padding: 0 var(--sp-2); border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface); }
+.asks-choices { display: flex; flex-wrap: wrap; gap: var(--sp-1); margin-top: var(--sp-2); }
+.asks-choices .chip { padding: var(--sp-1) var(--sp-3); border-radius: var(--r-pill); font-size: var(--t-md); }
+.asks-rec { margin-left: var(--sp-1); font-size: var(--t-sm); color: var(--accent); font-weight: 600; }
