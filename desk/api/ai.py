@@ -407,8 +407,9 @@ def cool_people(app, q, body):
     from .. import coolsend
     name = text_field(body.get("name"), "받는 사람", 30, True)
     need(os.name == "nt", "쿨메신저 쪽지 보내기는 학교 PC(윈도우)에서만 됩니다")
-    try:
-        people = coolsend.find_people(name)
+    try:   # 12-10 부서 전체(나 빼고)는 한 줄로 — 고르면 한 통에 모두
+        group = coolsend.find_dept(name, app.config.get("teacher_name") or "") if body.get("group") else None
+        people = ([group] if group else []) if body.get("group") else coolsend.find_people(name)
     except coolsend.SendError as e:
         raise ApiError(400, str(e)) from e
     except Exception as e:   # 창 읽기 실패는 종류만
@@ -417,7 +418,8 @@ def cool_people(app, q, body):
     if not people:
         return {"token": None, "people": []}
     people = people[:8]
-    return {"token": _cool_picks().put(people), "people": [{"name": p["name"], "dept": p["dept"]} for p in people]}
+    show = [{"name": f"{p[0]['dept']} 전체 {len(p)}명", "dept": "나 빼고", "names": [x["name"] for x in p]} if isinstance(p, list) else {"name": p["name"], "dept": p["dept"]} for p in people]
+    return {"token": _cool_picks().put(people), "people": show}
 
 
 @api("POST", "/api/cool/send")
@@ -431,7 +433,7 @@ def cool_send(app, q, body):
     need(person, "받는 사람 확인이 오래되었거나 이미 보냈습니다. [받는 사람 찾기]를 다시 눌러 주세요.", 409)
     try:
         from .messenger import _a11y_retry
-        sent = _a11y_retry(app, lambda: coolsend.send(person, title, text, log=app.db.log, via="AI 채팅창"))
+        sent = _a11y_retry(app, lambda: coolsend.send_many(person, title, text, log=app.db.log) if isinstance(person, list) else coolsend.send(person, title, text, log=app.db.log, via="AI 채팅창"))
     except (coolsend.Locked, coolsend.Away, coolsend.Busy) as e:   # 아무것도 누르지 않았음 → 다시 누를 수 있게
         _cool_picks().give_back(token, got)
         raise ApiError(409, f"{e} (아무것도 보내지 않았습니다. 잠시 뒤 다시 눌러 주세요.)") from e

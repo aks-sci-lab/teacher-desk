@@ -148,6 +148,23 @@ class CoolSendTests(unittest.TestCase):
         self.assertEqual([p["dept"] for p in found], ["과학과", "행정실"])
         self.assertEqual(coolsend.find_people("박없음", ui=ui), [])
 
+    def test_find_dept_all_but_me(self):   # 12-10 선생님 '○○부 선생님들께' 한번에 보내기
+        ui = FakeUI(people=[(11, "(김철수)1234", "교육연구부"), (12, "(이영희)2345", "교육연구부"),
+                            (13, "(한서진)3456", "교육연구부"), (14, "(박나래)4567", "교무부")])
+        self.assertEqual([p["name"] for p in coolsend.find_dept("교육연구부", "한서진", ui=ui)], ["김철수", "이영희"])
+        self.assertEqual(coolsend.find_dept("없는부", ui=ui), [])
+
+    def test_send_many_one_memo_checks_every_chip(self):
+        class ManyUI(FakeUI):
+            def add_recipient(self, compose, person):
+                self.chips[compose].append(person["name"] + " 선생님")
+                return True
+        ui = ManyUI(people=[(11, "(김철수)1234", "교육연구부"), (12, "(이영희)2345", "교육연구부")])
+        group = coolsend.find_dept("교육연구부", ui=ui)
+        self.assertIn("보냈습니다", coolsend.send_many(group, "협의회", "3시입니다", ui=ui))
+        self.assertEqual(len(ui.sent), 1)   # 한 통
+        self.assertEqual(list(ui.chips.values()), [["김철수 선생님", "이영희 선생님"]])   # 받는 사람 둘 다 칩으로 확인
+
     def test_send_checks_and_sends_once(self):
         ui = FakeUI()
         person = coolsend.find_people("이영희", ui=ui)[0]

@@ -20,6 +20,8 @@
     font-weight: 700; color: var(--muted); padding: 7px 6px 3px; cursor: pointer; text-align: left; }
 .msgr .mp-dept.fixed { cursor: default; color: var(--accent); }
 .msgr .mp-dept .n { margin-left: auto; font-weight: 400; }
+.msgr .mp-group { position: relative; }
+.msgr .mp-all { position: absolute; top: 1px; right: 34px; padding: 0 6px; font-size: var(--t-sm); }   /* 부서 이름 줄 오른쪽 [✉ 전체] (사람 수 앞) */
 .msgr .mp-row { display: flex; align-items: center; gap: 6px; padding: 4px 8px; border-radius: var(--r-sm); cursor: default; user-select: none; }
 .msgr .mp-row:hover, .msgr .mp-row:focus { background: var(--accent-soft); outline: none; }
 .msgr .mp-name { font-weight: 600; white-space: nowrap; }

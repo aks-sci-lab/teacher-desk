@@ -64,7 +64,8 @@ class PlanTests(unittest.TestCase):
         self.assertEqual(plan("쪽지 김철수 내일 회의 몇 시예요")["to"], "김철수")   # 텔레그램 모양
         g = plan('교육연구부 선생님들께 "협의회는 3시입니다" 쪽지 보내 줘')   # 12-10 점검 부장 고-8
         self.assertEqual(g["to"], "교육연구부")
-        self.assertTrue(any("한 분씩" in w for w in g["warn"]))
+        self.assertTrue(g["group"])
+        self.assertFalse(plan('김철수 선생님께 "안녕" 쪽지 보내 줘').get("group"))
         item = {"id": 5, "source": "cool", "title": "회의 안내", "body": "내용\n(보낸 사람: 민은영(민은영))"}
         p = plan("답장 보내줘: 확인했습니다", item)
         self.assertEqual((p["to"], p["title"], p["body"], p["reply_to"]), ("민은영", "RE: 회의 안내", "확인했습니다", 5))
@@ -169,6 +170,18 @@ class ChatApiTests(unittest.TestCase):
         self.assertEqual(status, 409)   # 같은 카드로 두 번 보내지 않음
         self.assertEqual(m.call_count, 1)
         self.assertEqual(self.req("POST", "/api/cool/send", {"token": "nope", "person": 0, "body": "x"})[0], 409)
+
+    def test_cool_send_whole_department(self):   # 12-10 선생님 '한번에 보내게'
+        group = [{"label": "(김철수)1", "dept": "교육연구부", "name": "김철수"}, {"label": "(이영희)2", "dept": "교육연구부", "name": "이영희"}]
+        with patch("desk.server.os.name", "nt"), patch("desk.coolsend.find_dept", return_value=group) as fd:
+            status, r = self.req("POST", "/api/cool/people", {"name": "교육연구부", "group": True})
+        self.assertEqual(status, 200)
+        self.assertEqual(r["people"], [{"name": "교육연구부 전체 2명", "dept": "나 빼고", "names": ["김철수", "이영희"]}])
+        self.assertEqual(fd.call_args[0][0], "교육연구부")
+        with patch("desk.coolsend.send_many", return_value="✅ 쿨메신저로 보냈습니다.") as m:
+            status, _ = self.req("POST", "/api/cool/send", {"token": r["token"], "person": 0, "title": "t", "body": "내용"})
+        self.assertEqual(status, 200)
+        self.assertEqual(m.call_args[0][0], group)
 
     def test_chat_log_saved_listed_and_cleared(self):
         self.env.config.values["ai_chat_save"] = True
