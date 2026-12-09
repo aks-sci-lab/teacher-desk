@@ -226,3 +226,19 @@ test("끌어 옮기기: 놓을 수 있는 반만 ok, 옮긴 뒤 지표 다시 �
   assert.equal(after.metrics.sizeDev, 2);
   assert.equal(after.ok, false);
 });
+
+test("한 학급 최대 35명(기본): 넘으면 계산 전에 알리고, 다 찬 반으로는 못 옮김", () => {
+  const big = fake({ n: 108, rooms: 3, pairs: 0, together: 0, unit: false });
+  const issues = H.homeroomPrecheck(big);
+  assert.ok(issues.some((i) => i.type === "maxSize" && i.severity === "error"), "108명/3반 = 36명");
+  assert.ok(!H.homeroomPrecheck({ ...big, maxSize: 36 }).some((i) => i.type === "maxSize"));
+  const input = fake({ n: 105, rooms: 3, pairs: 0, together: 0, unit: false });
+  const result = H.homeroomAssign(input, { ...fast, seed: 3 });
+  assert.equal(result.ok, true);
+  assert.equal(result.metrics.maxSize, 35);
+  const key = input.students[0].key;
+  const targets = H.homeroomMoveTargets(input, result.assign, key);
+  for (const t of Object.values(targets)) { assert.equal(t.ok, false); assert.ok(t.reasons.some((r) => r.includes("35명"))); }
+  const moved = { ...result.assign, [key]: Object.keys(targets)[0] };
+  assert.equal(H.homeroomEvaluate(input, moved).metrics.maxSizeViolations, 1);
+});

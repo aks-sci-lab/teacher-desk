@@ -11,6 +11,7 @@
 //   separate: [[key, key, ...]]  묶음 안 전원 서로 다른 반,
 //   together: [[key, key, ...]]  묶음 전원 같은 반,
 //   unitCourses: { 과목 key: 맡을 반 수 }  학급 단위 과목(그 반 전원이 그 과목),
+//   maxSize: 한 학급 최대 인원(기본 35, 꼭 지킬 것),
 //   priority: 'balanced' | 'grades' | 'choices', seed, iterations, restarts
 // }
 var HOMEROOM_ASSIGN_VERSION = 1;
@@ -20,6 +21,7 @@ var HOMEROOM_PRIORITIES = {
   choices: { label: "선택과목·성별 우선", mean: 10, std: 1, subj: 2, tier: 2, gender: 6, course: 6, old: 0.5 },
 };
 var HOMEROOM_SIZE_COST = 1000;
+var HOMEROOM_MAX_SIZE = 35; // 한 학급 최대 인원(선생님 12-09 "한 학급에 최대 35명까지"), 조건 화면에서 바꿀 수 있음
 var HOMEROOM_SEPARATE_COST = 100000;
 
 function homeroomText(value) {
@@ -145,6 +147,8 @@ function homeroomModel(input) {
   const base = R ? Math.floor((N - adjustSum) / R) : 0;
   const rest = R ? (N - adjustSum) - base * R : 0;
   const target = rooms.map((room, r) => base + room.adjust + (r < rest ? 1 : 0));
+  const maxSize = Math.max(1, Math.floor(Number(src.maxSize) || HOMEROOM_MAX_SIZE));
+  if (target.some((t) => t > maxSize)) issues.push({ type: "maxSize", severity: "error", message: `${N}명을 반 ${R}개로 나누면 한 반이 ${Math.max(...target)}명이라 최대 ${maxSize}명을 넘습니다. 반 수를 늘리거나 최대 인원을 바꿔 주세요.` });
   if (target.some((t) => t < 0)) issues.push({ type: "rooms", severity: "error", message: "반 인원 조절 값이 너무 커서 인원이 0보다 작은 반이 생깁니다." });
   // 학급 단위 과목 → 반 이름표(앞 반부터). 남는 반은 '' (이동).
   const label = new Array(R).fill("");
@@ -221,7 +225,7 @@ function homeroomModel(input) {
       if (!partners[x].includes(y)) { partners[x].push(y); partners[y].push(x); pairCount += 1; }
     }
   }
-  return { raw, N, R, rooms, target, label, unitKeys, score: score.values, subj: subj.map((c) => c.values), hasSubj, tier, gender, courses, courseCount: courseIds.size,
+  return { raw, N, R, rooms, target, maxSize, label, unitKeys, score: score.values, subj: subj.map((c) => c.values), hasSubj, tier, gender, courses, courseCount: courseIds.size,
     courseNames: [...courseIds.keys()], oldRoom, oldCount: oldIds.size, blocks, blockOf, partners, pairCount, issues, studentUnit };
 }
 
@@ -452,6 +456,7 @@ function homeroomBuildResult(model, roomOf, info = {}) {
   model.blocks.forEach((block) => { if (block.members.some((i) => roomOf[i] !== roomOf[block.members[0]])) togetherViolations += 1; });
   let unitMismatch = 0;
   model.raw.forEach((_, i) => { const units = model.studentUnit[i]; const l = model.label[roomOf[i]]; if (units.length ? units[0] !== l : (l !== "" && model.label.includes(""))) unitMismatch += 1; });
+  const maxSizeViolations = model.rooms.filter((room, r) => agg.n[r] > model.maxSize).length;
   let fixedViolations = 0;
   model.blocks.forEach((block) => { if (block.fixed >= 0 && block.members.some((i) => roomOf[i] !== block.fixed)) fixedViolations += 1; });
   const assign = {};
@@ -466,8 +471,8 @@ function homeroomBuildResult(model, roomOf, info = {}) {
   const courseRanges = Object.fromEntries(model.courseNames.map((name, c) => [name, st.courseRanges[c]]));
   const metrics = { meanRange: st.meanRange, stdRange: st.stdRange, subjRange: st.subjRange, tierRange: st.tierRange, femaleRange: st.femaleRange,
     courseRanges, courseMax: st.courseMax, courseSum: st.courseSum, sizeDev: st.sizeDev, separatePairs: model.pairCount,
-    separateViolations, togetherViolations, unitMismatch, fixedViolations };
-  const ok = !info.hard?.length && !separateViolations && !togetherViolations && !fixedViolations && !st.sizeDev;
+    separateViolations, togetherViolations, unitMismatch, fixedViolations, maxSize: model.maxSize, maxSizeViolations };
+  const ok = !info.hard?.length && !maxSizeViolations && !separateViolations && !togetherViolations && !fixedViolations && !st.sizeDev;
   const unitAssign = Object.fromEntries(model.rooms.map((room, r) => [room.id, model.label[r]]));
   return { ...base, ok, rooms, assign, unitAssign, metrics };
 }
@@ -519,7 +524,7 @@ function homeroomWorkerSource() {
   const fns = [homeroomText, homeroomRng, homeroomHash, homeroomSignature, homeroomGuessDirection, homeroomNormalizeScore, homeroomTiers, homeroomRoomList,
     homeroomPrecheck, homeroomModel, homeroomAgg, homeroomAggAdd, homeroomRange, homeroomStats, homeroomCost, homeroomCostFast, homeroomSepOf,
     homeroomPlaceBlock, homeroomInitial, homeroomAssignStart, homeroomAssign, homeroomBuildResult, homeroomAssignPlans];
-  return `"use strict";\nvar HOMEROOM_ASSIGN_VERSION = ${HOMEROOM_ASSIGN_VERSION};\nvar HOMEROOM_PRIORITIES = ${JSON.stringify(HOMEROOM_PRIORITIES)};\nvar HOMEROOM_SIZE_COST = ${HOMEROOM_SIZE_COST};\nvar HOMEROOM_SEPARATE_COST = ${HOMEROOM_SEPARATE_COST};\n${fns.map((fn) => fn.toString()).join("\n")}\nself.onmessage = function (event) { var d = event.data || {}; try { self.postMessage({ id: d.id, ok: true, value: homeroomAssignPlans(d.input, d.priorities, d.options) }); } catch (error) { self.postMessage({ id: d.id, ok: false, error: String(error && error.message || error) }); } };`;
+  return `"use strict";\nvar HOMEROOM_ASSIGN_VERSION = ${HOMEROOM_ASSIGN_VERSION};\nvar HOMEROOM_PRIORITIES = ${JSON.stringify(HOMEROOM_PRIORITIES)};\nvar HOMEROOM_SIZE_COST = ${HOMEROOM_SIZE_COST};\nvar HOMEROOM_MAX_SIZE = ${HOMEROOM_MAX_SIZE};\nvar HOMEROOM_SEPARATE_COST = ${HOMEROOM_SEPARATE_COST};\n${fns.map((fn) => fn.toString()).join("\n")}\nself.onmessage = function (event) { var d = event.data || {}; try { self.postMessage({ id: d.id, ok: true, value: homeroomAssignPlans(d.input, d.priorities, d.options) }); } catch (error) { self.postMessage({ id: d.id, ok: false, error: String(error && error.message || error) }); } };`;
 }
 
 if (typeof module !== "undefined" && module.exports) {
@@ -540,6 +545,8 @@ function homeroomMoveTargets(input, assign, key) {
   model.rooms.forEach((room, r) => {
     if (r === from) return;
     const reasons = [];
+    const size = roomOf.filter((x) => x === r).length;
+    if (size + block.members.length > model.maxSize) reasons.push(`최대 ${model.maxSize}명이 다 참`);
     if (block.fixed >= 0 && block.fixed !== r) reasons.push("고정 학생");
     else if (!block.allowed[r]) reasons.push(model.label[r] ? `학급 단위 과목 '${model.label[r]}' 반` : "학급 단위 과목을 고른 학생");
     for (const m of block.members) for (const p of model.partners[m]) if (roomOf[p] === r) reasons.push(`분리 조건(학번 ${homeroomText(model.raw[p].key)})`);
