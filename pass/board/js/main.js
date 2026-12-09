@@ -1,0 +1,130 @@
+// 전자칠판 수업 화면(R3): 지금 교시 반의 다음 차시·자료 큰 단추·[했어요]. 2분마다 다시 읽음.
+// 처음엔 짧은 주소(ssaem-easy.web.app/b)로 와서 PC 진도표의 6자리 번호를 치면 연결되고, 이 칠판이 기억한다.
+import { parseHash, openBoard, pickNow, courseOf, nextStep, applyMark, savedLink, saveLink, cleanCode, lookupCode } from './board.js';
+import { FIREBASE } from '../../eval/js/cloud/config.js';
+
+const app = document.getElementById('app');
+const store = (() => { try { return localStorage; } catch (e) { return null; } })();
+const fromHash = parseHash(location.hash);
+const h = fromHash.b ? fromHash : savedLink(store);
+if (fromHash.b && fromHash.p && fromHash.k) saveLink(store, fromHash);     // QR·링크로 연 칠판도 다음엔 짧은 주소로 바로
+const board = h && h.p && h.k && h.b ? openBoard(h) : null;
+const KIND = { doc: '📄', sheet: '📊', slide: '📽', form: '📝', drive: '📁', video: '▶', web: '🔗' };
+let snap = null;
+let pick = null;      // 선생님이 고른 {subj, cls} (없으면 지금 교시)
+let msg = '';
+const pending = [];   // 칠판에서 누른 체크(PC 가 반영하기 전까지 다시 읽어도 보이게)
+
+function el(tag, attrs = {}, ...kids) {
+    if (attrs == null || typeof attrs !== 'object' || attrs instanceof Node || Array.isArray(attrs)) { kids.unshift(attrs); attrs = {}; }   // el('b', '글') 도 되게
+    const n = document.createElement(tag);
+    for (const [k, v] of Object.entries(attrs)) {
+        if (v == null || v === false) continue;
+        if (k.startsWith('on')) n.addEventListener(k.slice(2), v); else if (k === 'class') n.className = v; else n.setAttribute(k, v);
+    }
+    for (const c of kids.flat()) if (c != null && c !== false) n.append(c instanceof Node ? c : String(c));
+    return n;
+}
+const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+
+function render() {
+    app.replaceChildren();
+    if (!board) return codeScreen();
+    if (!snap) return app.append(el('p', { class: 'bd-empty' }, '불러오는 중…'));
+    const now = new Date();
+    const { today: list, cur } = pickNow(snap, now);
+    const sel = pick || (cur && { subj: cur.subj, cls: cur.cls });
+    const per = snap.periods || {};
+    app.append(el('div', { class: 'bd-top' },
+        el('b', `${now.getMonth() + 1}/${now.getDate()} ${'일월화수목금토'[now.getDay()]}`),
+        cur && el('span', `${cur.p}교시 ${(per[String(cur.p)] || {}).start || ''}`),
+        el('span', { class: 'sp' }),
+        el('button', { class: 'btn small', onclick: refresh }, '새로 고침'),
+        el('button', { class: 'btn small', title: '이 칠판의 연결을 지우고 번호를 다시 넣어요', onclick: unlink }, '연결 바꾸기')));
+    app.append(el('div', { class: 'bd-today' }, list.map(s => el('button', {
+        class: `bd-chip${sel && sel.subj === s.subj && sel.cls === s.cls ? ' on' : ''}`,
+        onclick: () => { pick = { subj: s.subj, cls: s.cls }; msg = ''; render(); } }, `${s.p}교시 ${s.cls}`)),
+    !list.length && el('span', { class: 'bd-unit' }, '오늘은 시간표 수업이 없어요. 아래에서 반을 고르세요.')));
+    const c = sel && courseOf(snap, sel.subj);
+    if (!c || !c.classes.includes(sel.cls)) {
+        app.append(el('div', { class: 'bd-card' }, el('p', { class: 'bd-unit' }, '반을 고르세요'),
+            el('div', { class: 'bd-today' }, (snap.courses || []).flatMap(x => x.classes.map(k => el('button', { class: 'bd-chip',
+                onclick: () => { pick = { subj: x.subj, cls: k }; render(); } }, `${k} ${x.title}`))))));
+        return;
+    }
+    const s = nextStep(c, sel.cls);
+    const done = (c.done || {})[sel.cls] || {};
+    app.append(el('div', { class: 'bd-card' },
+        el('div', { class: 'bd-cls' }, sel.cls, el('small', c.title)),
+        s ? [el('div', { class: 'bd-step' }, el('span', `다음 ${s.no}차시`), s.title || ''), s.unit && el('div', { class: 'bd-unit' }, s.unit),
+            el('div', { class: 'bd-res' }, s.links.length ? s.links.map(l => el('a', { href: l.url, target: '_blank', rel: 'noopener noreferrer' }, KIND[l.kind] || '🔗', l.title))
+                : el('span', { class: 'none' }, '이 차시에 붙인 자료가 없어요')),
+            el('div', { class: 'bd-do' }, el('button', { class: 'btn primary big', onclick: () => mark(c, sel.cls, s.id, 'upto', `${s.no}차시 했어요`) }, `✓ ${s.no}차시 했어요`),
+                msg && el('span', { class: 'bd-msg' }, msg))]
+          : el('div', { class: 'bd-step' }, c.steps.length ? '진도를 모두 마쳤어요' : '진도표에 차시가 아직 없어요'),
+        el('details', { class: 'bd-steps', open: true }, el('summary', '차시 전체 보기 (누르면 그 차시까지 체크)'),
+            c.steps.map(x => el('button', { class: `bd-row${s && x.id === s.id ? ' next' : ''}`, onclick: () => mark(c, sel.cls, x.id, 'upto', `${x.no}차시까지`) },
+                el('span', { class: 'n' }, `${x.no}`), el('span', { class: 'ck' }, done[String(x.id)] ? '✓' : ''), x.title)))));
+}
+
+async function mark(c, cls, sid, mode, label) {
+    try {
+        await board.mark(c.id, cls, sid, mode);
+        applyMark(c, cls, sid, mode, today());
+        pending.push({ c: c.id, cls, sid, mode, t: Date.now() });
+        msg = `${label} — 업무 데스크에 2분 안에 반영돼요`;
+    } catch (e) { msg = ''; alertLine(e.message || '보내지 못했어요'); }
+    render();
+}
+
+function alertLine(t) { app.prepend(el('p', { class: 'bd-empty', role: 'alert' }, t)); }
+
+async function refresh() {
+    try {
+        snap = board ? await board.load() : null;
+        if (snap) {
+            const left = pending.filter(m => m.t > (snap.at || 0) - 5000);   // PC 가 이미 반영해 올린 것은 뺌
+            pending.splice(0, pending.length, ...left);
+            for (const m of left) { const c = (snap.courses || []).find(x => x.id === m.c); if (c) applyMark(c, m.cls, m.sid, m.mode, today()); }
+        }
+        if (board && !snap) { saveLink(store, null); codeScreen('이 칠판 연결이 꺼졌거나 바뀌었어요. 업무 데스크 진도표의 새 번호를 넣어 주세요.'); return; }
+    } catch (e) { if (!snap) { app.replaceChildren(el('p', { class: 'bd-empty' }, e.message || '불러오지 못했어요')); return; } }
+    render();
+}
+
+function unlink() {
+    saveLink(store, null);
+    location.replace(location.pathname);
+}
+
+// 번호 넣기: 큰 숫자 판(칠판 터치) + 자판으로도
+function codeScreen(note = '') {
+    let code = '';
+    const cloud = { p: fromHash.p || FIREBASE.projectId, k: fromHash.k || FIREBASE.apiKey };
+    const box = el('div', { class: 'bd-code', 'aria-live': 'polite' });
+    const out = el('p', { class: 'bd-unit' }, note);
+    const draw = () => box.replaceChildren(...Array.from({ length: 6 }, (_, i) => el('span', { class: code[i] ? 'on' : '' }, code[i] || '')));
+    const go = async () => {
+        if (code.length !== 6) return;
+        out.textContent = '확인하는 중…';
+        try {
+            const link = await lookupCode(cloud, code, { storage: store });
+            if (!link) { out.textContent = '번호가 틀렸거나 10분이 지났어요. 업무 데스크에서 [새 번호]를 눌러 주세요.'; code = ''; draw(); return; }
+            saveLink(store, link);
+            location.replace(`${location.pathname}#p=${link.p}&k=${link.k}&b=${link.b}`);
+            location.reload();
+        } catch (e) { out.textContent = e.message || '연결하지 못했어요'; }
+    };
+    const press = (k) => { if (k === '⌫') code = code.slice(0, -1); else if (code.length < 6) code += k; draw(); if (code.length === 6) go(); };
+    app.replaceChildren(el('div', { class: 'bd-card bd-pair' },
+        el('div', { class: 'bd-step' }, '연결 번호를 넣어 주세요'),
+        el('p', { class: 'bd-unit' }, '업무 데스크 → 시간표 → [✓ 진도표] → [전자칠판] 에 보이는 6자리 숫자예요. 한 번 넣으면 이 칠판이 기억해요.'),
+        box, out,
+        el('div', { class: 'bd-pad' }, ['1', '2', '3', '4', '5', '6', '7', '8', '9', '', '0', '⌫'].map(k => k
+            ? el('button', { class: 'btn big', type: 'button', onclick: () => press(k) }, k) : el('span')))));
+    draw();
+    document.onkeydown = (e) => { if (/^\d$/.test(e.key)) press(e.key); else if (e.key === 'Backspace') press('⌫'); };
+}
+
+refresh();
+if (board) setInterval(refresh, 120000);

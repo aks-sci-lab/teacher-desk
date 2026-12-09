@@ -102,3 +102,14 @@ td.lp-c.on { background: var(--accent-soft); }
     .lp-res { width: 22%; }
     .lp-d { width: 44px; }
 }
+
+/* R3 전자칠판 링크 */
+.lp-board { display: flex; flex-direction: column; gap: var(--sp-2); }
+.lp-board .row { display: flex; gap: var(--sp-2); align-items: center; }
+.lp-qr { width: 200px; height: 200px; align-self: center; image-rendering: pixelated; }
+.lp-warn { padding: var(--sp-2); border-radius: var(--r-sm); background: var(--warn-soft); color: var(--warn); }
+/* 전자칠판 연결 번호(R3): 칠판에서 칠 짧은 주소 + 6자리 */
+.lp-steps { margin: 0; padding-left: 20px; display: grid; gap: 4px; }
+.lp-code { display: flex; align-items: baseline; gap: 10px; justify-content: center; padding: 8px 0; }
+.lp-code b { font-size: var(--t-2xl); letter-spacing: .08em; font-variant-numeric: tabular-nums; }
+.lp-qr-more summary { cursor: pointer; color: var(--muted); }
