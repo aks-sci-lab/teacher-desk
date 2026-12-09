@@ -91,15 +91,32 @@ export function suspicious(m) {
     return m.bad ? `여러 단어가 한꺼번에 들어왔어요(붙여넣기로 보여요).` : '';
 }
 
-// 같은 학생(반·번호)이 여러 번 냈으면 마지막 것만, 낸 횟수(n)를 붙임
+// 같은 학생(반·번호·이름)이 여러 번 냈으면 마지막 것만(n = 횟수). 같은 반·번호에 다른 이름이 있으면 dup = 이름 수(선생님 화면 표시)
 export function latest(subs) {
     const m = new Map();
     for (const s of [...subs].sort((a, b) => (a.at || 0) - (b.at || 0))) {
-        const k = `${s.cls}|${s.no}`;
+        const k = `${s.cls}|${s.no}|${s.name || ''}`;
         const prev = m.get(k);
         m.set(k, { ...s, n: prev ? prev.n + 1 : 1 });
     }
-    return [...m.values()].sort((a, b) => clsSort(a.cls, b.cls) || a.no - b.no);
+    const names = new Map();
+    for (const s of m.values()) { const k = `${s.cls}|${s.no}`; names.set(k, (names.get(k) || 0) + (s.name ? 1 : 0)); }
+    return [...m.values()].map((s) => ({ ...s, dup: names.get(`${s.cls}|${s.no}`) || 0 }))
+        .sort((a, b) => clsSort(a.cls, b.cls) || a.no - b.no || String(a.name || '').localeCompare(String(b.name || '')));
+}
+
+// 공통 QR(선생님 12-09 "공통 큐알 코드로 주고 학번 이름 입력하게"): 학번 5자리 → {cls:'1-3', no:15}
+export function parseHakbun(v) {
+    const s = String(v || '').replace(/\D/g, '');
+    if (!/^[1-3]\d{4}$/.test(s)) return null;
+    const c = Number(s.slice(1, 3)), no = Number(s.slice(3));
+    return c >= 1 && no >= 1 ? { cls: `${s[0]}-${c}`, no } : null;
+}
+export const cleanName = (v) => String(v || '').replace(/\s+/g, '').slice(0, 20);
+// 학생 문서 이름 = 서식·학번·이름의 SHA-256 앞 24자(같은 학번·이름이면 어느 기기에서든 이어 씀, 다른 이름이면 다른 문서)
+export async function studentId(fid, hakbun, name) {
+    const buf = await globalThis.crypto.subtle.digest('SHA-256', new TextEncoder().encode(`${fid}|${hakbun}|${cleanName(name)}`));
+    return Array.from(new Uint8Array(buf), (b) => b.toString(16).padStart(2, '0')).join('').slice(0, 24);
 }
 
 // 명렬 붙여 넣기: 한 줄에 '학번 이름'(10315 김가온) 또는 '반 번호 이름'(1-3 15 김가온 / 1 3 15 김가온). 엑셀에서 복사한 탭도 됨
@@ -127,7 +144,7 @@ export function rows(list, roster = {}, areaFilter = '') {
         for (const i of [1, 2]) {
             const ar = s[`ar${i}`];
             if (!ar || (areaFilter && ar !== areaFilter)) continue;
-            out.push([s.cls, s.no, roster[`${s.cls}|${s.no}`] || '', ar, ...ITEMS.map((it) => (s.a || {})[key(i, it.k)] || ''), (s.a || {})[FEEL_KEY] || '',
+            out.push([s.cls, s.no, s.name || roster[`${s.cls}|${s.no}`] || '', ar, ...ITEMS.map((it) => (s.a || {})[key(i, it.k)] || ''), (s.a || {})[FEEL_KEY] || '',
                 s.fin ? '예' : '쓰는 중', s.at ? fmtTime(s.at) : '', s.n || 1, s.pc || 0]);
         }
     }

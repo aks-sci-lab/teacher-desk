@@ -3,11 +3,12 @@
 // 칸마다 [저장하고 다음](또는 [빈칸으로 넘기기])을 눌러야 다음으로 가고, 누를 때마다 클라우드에 저장돼 새로고침·화면 꺼짐에도 이어 씀.
 // 붙여넣기·끌어 놓기는 막고, 여러 단어가 한꺼번에 들어오면 경고하고 그 칸은 저장하지 않는다(선생님 12-09).
 import { h, clear, toast, ask, popup } from './ui.js';
-import { ITEMS, FEEL, FEEL_KEY, STEPS, MAX_LEN, stepKey, parseHash, clsLabel, areaChoices, newMeter, meterInput, suspicious } from './core.js';
+import { ITEMS, FEEL, FEEL_KEY, STEPS, MAX_LEN, stepKey, parseHash, clsLabel, areaChoices, newMeter, meterInput, suspicious, parseHakbun, cleanName, studentId } from './core.js';
 import { getForm, getMine, saveMine } from './cloud.js';
 
 const app = document.getElementById('app');
-const { f: fid, k: sid } = parseHash(location.hash);
+const { f: fid, k: qrKey } = parseHash(location.hash);
+let sid = qrKey;   // 개인 QR 이면 주소의 열쇠, 공통 QR 이면 학번·이름으로 만든 이름
 const draftKey = (sid, k) => `td-self:draft:${fid}:${sid}:${k}`;
 const ls = {
     get: (k) => { try { return localStorage.getItem(k); } catch (e) { return null; } },
@@ -24,20 +25,64 @@ function msg(title, text) {
 }
 
 async function start() {
-    if (!fid || !sid) return msg('자기 평가서', '선생님이 나눠 준 나만의 QR 을 찍어서 들어와 주세요.');
+    if (!fid) return msg('자기 평가서', '선생님이 보여 준 QR 을 찍어서 들어와 주세요.');
     msg('불러오는 중…', '');
-    let form, mine;
-    try { [form, mine] = await Promise.all([getForm(fid), getMine(fid, sid)]); } catch (e) {
+    let form, mine = null;
+    try { [form, mine] = await Promise.all([getForm(fid), qrKey ? getMine(fid, qrKey) : null]); } catch (e) {
         return msg('들어가지 못했어요', e.kind === 'notfound' ? 'QR 이 맞는지 선생님께 확인해 주세요.' : e.message);
     }
-    if (!mine) return msg('들어가지 못했어요', 'QR 이 맞지 않아요. 선생님께 말해 주세요.');
     document.title = form.title || '자기 평가서';
+    if (!qrKey) return who(form);   // 공통 QR: 학번·이름 쓰기
+    if (!mine) return msg('들어가지 못했어요', 'QR 이 맞지 않아요. 선생님께 말해 주세요.');
     if (form.status !== 'open') {
         if ((mine.st || 0) > 0) return writing(form, sid, mine, true);
         return msg(form.title || '자기 평가서', '지금은 받지 않아요(마감). 선생님께 여쭤 주세요.');
     }
     if ((mine.st || 0) > 0 || mine.ar1) writing(form, sid, mine, false);
     else confirmMe(form, mine);
+}
+
+// ① 공통 QR: 학번·이름 → '○학년 ○반 ○번 ○○○ 맞나요?' → 같은 학번·이름이면 이어 쓰기
+function who(form) {
+    clear(app);
+    const hb = h('input', { class: 'txt big-in', type: 'text', inputmode: 'numeric', maxlength: 5, autocomplete: 'off', placeholder: '예) 10315', 'aria-label': '학번' });
+    const nm = h('input', { class: 'txt big-in', type: 'text', maxlength: 20, autocomplete: 'off', placeholder: '이름', 'aria-label': '이름' });
+    const err = h('p', { class: 'err', role: 'alert' });
+    const go = h('button', { class: 'btn primary big', type: 'button', style: { width: '100%', marginTop: '14px' } }, '시작하기');
+    go.addEventListener('click', async () => {
+        err.textContent = '';
+        const p = parseHakbun(hb.value);
+        const name = cleanName(nm.value);
+        if (!p) { err.textContent = '학번 다섯 자리를 써 주세요(예: 1학년 3반 15번 → 10315).'; return; }
+        if (!(form.classes || []).includes(p.cls)) { err.textContent = `${clsLabel(p.cls)}은 이번 자기 평가서 대상이 아니에요. 학번을 확인해 주세요.`; return; }
+        if (!name) { err.textContent = '이름을 써 주세요.'; return; }
+        if (!(await ask('이 학생이 맞나요?', `${clsLabel(p.cls)} ${p.no}번 ${name}`, '네, 맞아요'))) return;
+        go.disabled = true; go.textContent = '들어가는 중…';
+        try {
+            sid = await studentId(fid, hb.value.replace(/\D/g, ''), name);
+            let mine = await getMine(fid, sid);
+            if (form.status !== 'open') {
+                if (mine && (mine.st || 0) > 0) return writing(form, sid, mine, true);
+                return msg(form.title || '자기 평가서', '지금은 받지 않아요(마감). 선생님께 여쭤 주세요.');
+            }
+            if (!mine) {
+                mine = { cls: p.cls, no: p.no, name, ar1: '', ar2: '', a: {}, tm: {}, st: 0, pc: 0, fin: false };
+                await saveMine(fid, sid, mine, true);
+            } else toast('앞에서 쓰던 것을 이어서 써요.');
+            writing(form, sid, mine, false);
+        } catch (e) { err.textContent = e.message; go.disabled = false; go.textContent = '시작하기'; }
+    });
+    app.append(
+        h('div', { class: 'head' }, h('h1', null, form.title || '자기 평가서'),
+            h('p', null, '한 학기 수업을 돌아보며 물리·화학·생명·지구 가운데 두 영역을 골라 써요. 생활기록부를 쓸 때 참고해요.')),
+        h('div', { class: 'card' },
+            h('span', { class: 'lbl' }, '학번'), hb,
+            h('span', { class: 'lbl', style: { marginTop: '12px' } }, '이름'), nm, err, go,
+            h('p', { class: 'muted small', style: { marginTop: '8px' } }, '쓰다가 나가도 같은 학번·이름으로 다시 들어오면 이어서 써요. 다른 사람의 학번으로 쓰지 마세요.')),
+        h('div', { class: 'card small muted' },
+            h('b', null, '이렇게 써요 '), '영역 하나 고르기 → 새로 알게 된 내용 → 발전시킨 나의 능력 → 협업 경험 → 의미 있었던 경험 → 두 번째 영역 고르기 → 같은 네 칸 → 한 학기 수업 소감 → 전체 확인',
+            h('br'), '칸마다 [저장하고 다음]을 눌러야 넘어가요. 쓸 말이 없으면 [빈칸으로 넘기기]. 붙여넣기는 할 수 없어요.'));
+    hb.focus();
 }
 
 // ① 나 맞나요? (반·번호는 선생님이 QR 에 넣어 둠 — 학생은 확인만)
@@ -106,7 +151,7 @@ function textBox(dk, startText, label, hint, onWarn) {
 
 // ② 단계마다 쓰고 저장
 function writing(form, sid, mine, readOnly) {
-    const data = { cls: mine.cls, no: mine.no, ar1: mine.ar1 || '', ar2: mine.ar2 || '', a: { ...(mine.a || {}) }, tm: { ...(mine.tm || {}) }, st: mine.st || 0, pc: mine.pc || 0, fin: !!mine.fin };
+    const data = { cls: mine.cls, no: mine.no, ...(mine.name ? { name: mine.name } : {}), ar1: mine.ar1 || '', ar2: mine.ar2 || '', a: { ...(mine.a || {}) }, tm: { ...(mine.tm || {}) }, st: mine.st || 0, pc: mine.pc || 0, fin: !!mine.fin };
     const label = (s) => (s.t === 'item' ? `${data[`ar${s.i}`]} · ${s.it.name}` : s.t === 'feel' ? FEEL.name : `${s.i === 1 ? '첫' : '두'} 번째 영역`);
 
     async function store(change, failMsg) {
@@ -125,7 +170,7 @@ function writing(form, sid, mine, readOnly) {
         clear(app);
         const st = Math.min(data.st, STEPS.length);
         app.append(h('div', { class: 'head' }, h('h1', null, form.title || '자기 평가서'),
-            h('p', null, `${clsLabel(data.cls)} ${data.no}번${data.ar1 ? ` · ${[data.ar1, data.ar2].filter(Boolean).join('·')}` : ''}`)));
+            h('p', null, `${clsLabel(data.cls)} ${data.no}번${data.name ? ` ${data.name}` : ''}${data.ar1 ? ` · ${[data.ar1, data.ar2].filter(Boolean).join('·')}` : ''}`)));
         app.append(h('div', { class: 'prog' }, h('span', null, `${st}/${STEPS.length}단계`), h('div', { class: 'bar' }, h('i', { style: { width: `${(st / STEPS.length) * 100}%` } }))));
         if (readOnly || data.fin) { review(); return; }
         app.append(stepCard(STEPS[st]));
