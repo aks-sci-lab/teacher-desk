@@ -64,3 +64,39 @@
 .yf-issues summary { cursor: pointer; font-size: 12px; color: #8a4a00; }
 .yf-issues ul { margin: 4px 0 0; padding-left: 18px; font-size: 12px; max-height: 160px; overflow: auto; }
 .yf-done { background: #eef6f0; color: #1f5f3a; border-radius: 8px; padding: 6px 10px; }
+/* 6단계 [학급 편성] 팝업(homeroom-view.js, 개발 중 기능) — A안 반 카드 + 투명한 두 칸 자리 */
+#classSectionsHomeroomOpen[hidden] { display: none; }
+.hr-dialog { width: min(1560px, 100vw - 24px); height: min(940px, 100vh - 24px); padding: 12px 14px; }
+.hr-dialog[open] { display: flex; flex-direction: column; gap: 6px; }
+.hr-top { display: flex; align-items: center; gap: 10px; }
+.hr-top h3 { margin: 0; font-size: 16px; white-space: nowrap; }
+.hr-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; flex: 1; font-size: 13px; }
+.hr-controls label { display: inline-flex; align-items: center; gap: 4px; }
+.hr-controls select, .hr-controls .cs-num { height: 32px; }
+.hr-controls .button { min-height: 34px; }
+.hr-metrics { display: flex; flex-wrap: wrap; gap: 4px; }
+.hr-pill { background: #f1f4fa; color: #3a4a66; border-radius: 999px; padding: 2px 9px; font-size: 12px; font-variant-numeric: tabular-nums; }
+.hr-pill.is-bad { background: #fdecea; color: #a12d22; }
+.hr-grid { --hr-row: 24px; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(236px, 100%), 1fr)); gap: 8px; overflow: auto; flex: 1; align-content: start; user-select: none; }
+.hr-card { border: 1px solid #dfe5f0; border-radius: 10px; background: #fff; padding: 6px 8px 8px; transition: opacity .15s ease, border-color .15s ease, background .15s ease; }
+.hr-card header { display: flex; align-items: baseline; gap: 6px; white-space: nowrap; overflow: hidden; }
+.hr-card header span { font-weight: 700; color: #1767db; font-variant-numeric: tabular-nums; }
+.hr-card header em { font-style: normal; color: #6a768c; font-size: 11px; margin-left: auto; overflow: hidden; text-overflow: ellipsis; }
+.hr-card.is-over header span { color: #a12d22; }
+.hr-why { margin: 0; min-height: 0; font-size: 11px; color: #8a4a00; }
+.hr-why:empty { display: none; }
+.hr-seats { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-auto-flow: column; gap: 2px 6px; margin-top: 4px; }
+.hr-chip, .hr-seat { height: var(--hr-row); border-radius: 6px; }
+.hr-chip { display: flex; align-items: center; gap: 5px; padding: 0 6px; font-size: 13px; background: #f7f9fd; cursor: grab; touch-action: none; transition: transform .12s ease, background .12s ease; }
+.hr-chip:hover { background: #eaf1fd; }
+.hr-chip:active { transform: scale(.97); }
+.hr-chip.is-f .hr-no { color: #b04a7a; }
+.hr-chip.is-m .hr-no { color: #2f62b5; }
+.hr-no { width: 18px; text-align: right; font-size: 11px; font-weight: 700; font-variant-numeric: tabular-nums; flex: none; }
+.hr-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hr-grid.is-dragging .hr-seat { outline: 1px dashed #c3cee2; outline-offset: -1px; }
+.hr-grid.is-dragging .hr-card.is-blocked { opacity: .38; }
+.hr-grid.is-dragging .hr-card.is-over-ok { border-color: #1767db; background: #f3f8ff; }
+.hr-chip.is-moving { opacity: .35; }
+.hr-ghost { position: fixed; left: 0; top: 0; z-index: 1000; pointer-events: none; box-shadow: 0 6px 18px #17233b33; background: #fff; width: 120px; }
+.hr-more { margin-left: auto; font-size: 11px; color: #1767db; }

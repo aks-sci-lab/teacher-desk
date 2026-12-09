@@ -30,7 +30,7 @@
 
 ## 교육과정
 - 지금: 원본이 `web/curriculum`, 자료 원본은 PC(C2-5), 수강신청 Firebase. 학급 편성 계산 `homeroom-assign.js`·올해 엑셀 읽기 `yearfile-import.js`, 6단계 [올해 파일 올리기] 팝업 `yearfile-view.js`.
-- 다음: G2 학급 편성 화면(반 카드 끌어 옮기기, 개발자 모드, 시안 A) → G4 보고서. 2단계 결과 반영이 압핀 모양 엑셀을 읽는지 시험. 성적·분리 묶음은 `store.homeroom` 에만(이름 없음).
+- 다음: G2 학급 편성 팝업 `homeroom-view.js`(개발자 모드) 학교 PC 확인 → 쓰는 화면으로. G4 보고서. 2단계 결과 반영이 압핀 모양 엑셀을 읽는지 시험. 성적·분리 묶음은 `store.homeroom` 에만(이름 없음).
 - 주의: 학교 PC 에서 '규칙 다시 게시' 경고가 없는지 확인 남음. Supabase 프로젝트 멈춤·curriculum-planner 보관은 선생님 승인 뒤. 스킬 `td-curriculum`.
 
 ## 웹 게시
