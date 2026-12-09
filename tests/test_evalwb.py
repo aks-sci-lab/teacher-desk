@@ -70,6 +70,11 @@ class SheetTests(unittest.TestCase):
         self.assertEqual((reply, s), ("그냥 글", None))
         reply, s = evalwb.parse_answer("{깨진")
         self.assertIsNone(s)
+        # 12-10 점검 고-3: 길어서 끊긴 답은 JSON 원문 대신 말만
+        reply, s = evalwb.parse_answer('{"reply": "✅ 사실 오류 없음\\n⚠ 기준 모호", "sheet": {"pages": [{"acts": [')
+        self.assertIsNone(s)
+        self.assertNotIn('"sheet"', reply)
+        self.assertIn("⚠ 기준 모호", reply)
 
     def test_prompt_clips_plan_and_includes_sheet(self):
         p = evalwb.build_prompt("draft", "", evalwb.clean_sheet(SHEET), "계획.hwp", "가" * (evalwb.PLAN_CHARS + 50),
@@ -201,7 +206,7 @@ class ApiTests(test_server.ServerTests):
 
         with patch("desk.evalwb.ask", return_value={"reply": "됨", "sheet": None, "model": "가짜"}) as ask:
             self.req("POST", "/api/evalwb/ai", {"mode": "draft", "plan_text": "문항", "eval_mode": "paper"})
-        self.assertEqual(ask.call_args.args[-1], "paper")
+        self.assertEqual(ask.call_args.args[-2], "paper")
 
     def test_new_self_eval(self):
         st, d = self.req("POST", "/api/evalwb", {"mode": "self"})
@@ -303,6 +308,27 @@ class PlanTests(unittest.TestCase):
     def tearDown(self):
         self.db.close()
         self.tmp.cleanup()
+
+    def test_ai_draft_knows_its_plan_row(self):
+        """12-10 점검 고-1: 수행 C 카드에서 만든 평가는 AI 에 그 줄(이름·비율·방법)이 같이 가서 맨 앞 수행 A 로 만들지 않음. 파일 없이도 초안."""
+        from desk import evalplan
+        s = evalplan.save_subject(self.db, None, {"name": "통합과학1", "grade": "1학년", "classes": "1~2반"})
+        pid = evalplan.home(self.db, s["id"], 2026, 2)["plan"]["id"]
+        evalplan.add_area(self.db, pid, {"kind": "perf", "label": "수행 A", "title": "산과 염기 탐구 보고서", "ratio": 20})
+        c = evalplan.add_area(self.db, pid, {"kind": "perf", "label": "수행 C", "title": "기후 변화 자료 해석 토론", "ratio": 15, "method": "토론·보고서"})
+        d = evalwb.create_draft(self.db, "기후 변화 자료 해석 토론", area_id=c["id"], subject_id=s["id"])
+        t = evalwb.target_text(self.db, d["id"])
+        self.assertIn("수행 C · 기후 변화 자료 해석 토론 · 반영 15%", t)
+        self.assertIn("방법 토론·보고서", t)
+        p = evalwb.build_prompt("draft", "", evalwb.blank_sheet(), "계획.hwp", "수행 A 산과 염기…", (), t)
+        self.assertIn("[이 평가]", p)
+        seen = []
+        config = {"ai_enabled": True, "ai_base": "http://127.0.0.1:1"}
+        with patch.object(evalwb.ai, "work_provider", lambda c: "api"), patch.object(evalwb.ai, "pick_model", lambda c: "m"), \
+                patch.object(evalwb.ai, "model_label", lambda m: m), \
+                patch.object(evalwb.ai, "ask", lambda *a, **k: seen.append(a[2]) or '{"reply": "됐어요", "sheet": null}'):
+            evalwb.ask(self.db, config, "draft", draft_id=d["id"])   # 파일·요청 없이 줄만으로
+        self.assertIn("기후 변화 자료 해석 토론", seen[0])
 
     def test_term_and_classes(self):
         from datetime import date

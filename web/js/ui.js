@@ -350,7 +350,8 @@ export function modal({ title, body, actions = [], foot = null, wide = false, si
     setFoot(foot);
     drag = makeDraggable(box, head);
     const back = el('div.modal-back', { onclick: e => { if (backdropClose && e.target === back) requestClose(); } }, box);
-    const markDirty = e => { if (e.isTrusted && /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) dirty = true; };
+    // data-autosave 칸(고치면 바로 저장되는 칸)은 닫을 때 묻지 않음 (12-10 점검 고-9: 진도표 차시 이름)
+    const markDirty = e => { if (e.isTrusted && /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) && !e.target.closest('[data-autosave]')) dirty = true; };
     box.addEventListener('input', markDirty);
     box.addEventListener('change', markDirty);
     const entry = { close, keep, isDirty: () => dirty, box };
