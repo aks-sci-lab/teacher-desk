@@ -21,7 +21,9 @@ export const on = (name, fn) => bus.addEventListener(name, e => fn(e.detail));
 
 // ---------------------------------------------------------------- 활동 막대·목록 패널
 // view = { id, icon, label, bottom?, noSide?(목록 패널 없이 작업 영역만), renderSide(body, actions), open?() }
+// popup: 메뉴 단추 없이 팝업으로만 뜨는 화면(12-09 학사: 시간표·달력). showView 로 불러도 지금 화면은 그대로 두고 open() 만
 export function registerView(view) {
+    if (view.popup) view.noMenu = true;
     views.set(view.id, view);
     const label = menuLabel(view);
     const btn = el('button.act', {
@@ -235,6 +237,7 @@ export function showView(id, fromClick = false) {
     const realId = subMode ? 'calendar' : id;
     const view = views.get(realId);
     if (!view) return;
+    if (view.popup) { view.open?.(subMode || undefined); return; }
     // 같은 버튼을 다시 누르면 목록 패널 접기/펴기 (VS Code 와 같은 동작)
     if (fromClick && currentView === realId && !isNarrow() && !noSideOf(view) && !subMode) {
         app.classList.toggle('side-hidden');
@@ -375,6 +378,7 @@ export function pinTab(id, pinnedId) {
 // 같은 id 가 열려 있으면 그 팝업을 앞으로 (refresh 면 새 내용으로). 바깥을 눌러도 닫히지 않음 (✕·Esc·양식의 닫기 단추로)
 const popups = new Map();
 export const popupOpen = id => popups.has(id);
+export const findPopup = id => popups.get(id) || null;
 
 export function openPopup(spec) {
     const open = popups.get(spec.id);
@@ -395,7 +399,7 @@ export function openPopup(spec) {
         setFoot: (...nodes) => m.setFoot(...nodes),   // B2: 아래 단추 줄(늘 보임) — render 안에서 tab.setFoot(취소, 저장)
         rerender: () => { clear(pane); m.setFoot(); tab.spec.render(pane, tab); },
     };
-    const m = modal({ title: plainTitle(spec.title), body: pane, wide: spec.wide !== false, backdropClose: false, keep: !!spec.keep,
+    const m = modal({ title: plainTitle(spec.title), body: pane, wide: spec.wide !== false, size: spec.size || '', backdropClose: false, keep: !!spec.keep, actions: spec.actions || [],
         onClose: () => { popups.delete(spec.id); spec.onClose?.(); emit('popup-closed', spec.id); } });
     tab.box = m.box;
     popups.set(spec.id, tab);

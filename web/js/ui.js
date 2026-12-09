@@ -299,7 +299,7 @@ export function closeModals({ keepDirty = true } = {}) {
 // 팝업 창: modal({ title, body, actions, foot }) → { close, box, setFoot }. Esc·바깥을 누르면 닫힘, 머리줄로 끌어 옮기기 가능
 // actions: 머리 오른쪽 작은 단추(예전 방식). foot: 아래 단추 줄 — 내용이 길어도 늘 보임(UI 규칙 3, 주 단추는 오른쪽 끝)
 // backdropClose: 바깥(어두운 곳)을 누르면 닫기 — 입력 중인 양식은 false (잘못 눌러 쓴 내용을 잃지 않게)
-// size: 'small'(확인 창) · 'wide' / keep: 메뉴를 바꿔도 닫지 않음
+// size: 'small'(확인 창) · 'wide' · 'big'(학사 시간표·달력처럼 화면 거의 다) / keep: 메뉴를 바꿔도 닫지 않음
 export function modal({ title, body, actions = [], foot = null, wide = false, size = '', onClose, backdropClose = true, keep = false }) {
     const prev = document.activeElement;
     let drag = null;
@@ -342,7 +342,7 @@ export function modal({ title, body, actions = [], foot = null, wide = false, si
         clear(footEl, ...nodes);
         footEl.hidden = !footEl.children.length;
     };
-    const cls = ['modal', wide || size === 'wide' ? 'wide' : '', size === 'small' ? 'small' : ''].filter(Boolean).join(' ');
+    const cls = ['modal', wide || size === 'wide' ? 'wide' : '', size === 'small' ? 'small' : '', size === 'big' ? 'big' : ''].filter(Boolean).join(' ');
     const box = el('div.modal', { role: 'dialog', ariaModal: 'true', tabIndex: -1, className: cls },
         head,
         el('div.modal-body', body),

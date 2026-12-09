@@ -4,6 +4,7 @@
 .ch-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); }
 .ch-head h1 { margin: 0 var(--sp-2) 0 0; font-size: var(--t-xl); }
 .ch-head h1 small { font-size: var(--t-sm); font-weight: 500; color: var(--muted); }
+.ch-sep { width: 1px; align-self: stretch; margin: var(--sp-1) var(--sp-1); background: var(--line); }   /* [시간표][달력] 과 증 쓰기 단추 사이 */
 .ch-empty { padding: var(--sp-6); background: var(--surface); border-radius: var(--r-lg); color: var(--muted); }
 
 .ch-main { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) clamp(250px, 22%, 320px); gap: var(--sp-3); }
@@ -75,4 +76,10 @@
     .ch-main { grid-template-columns: 1fr; }
     .ch-side { flex-direction: row; flex-wrap: wrap; }
     .ch-side > .ch-pane { flex: 1 1 220px; }
+}
+/* 노트북(창 폭 1500 아래): [시간표][달력] 이 더해져도 위 단추 줄이 한 줄에 들도록 — 날짜·출석 수는 '교실 자리' 머리에도 있어 숨김 */
+@media (max-width: 1500px) {
+    .ch-head h1 small { display: none; }
+    .ch-head { gap: var(--sp-1); }
+    .ch-head .btn { padding-inline: var(--sp-2); }
 }

@@ -27,6 +27,8 @@ const ACTIONS = [
     { ico: 'passes', label: '외출증 쓰기', words: '외출 외출증 증 새 쓰기 써 발급 만들기', run: () => openForm({ kind: 'out' }) },
     { ico: 'attendance', label: '결석계 쓰기', words: '결석 결석계 결석신고서 신고서 새 쓰기 써 만들기', run: () => openAbsenceForm() },
     { ico: 'messenger', label: '새 쪽지 쓰기', words: '쪽지 메신저 쿨메신저 메시지 새 쓰기 써 보내기 답장', run: () => msgDock.newMemo() },
+    { ico: 'timetable', label: '시간표 열기', words: '시간표 수업 교체 빈 시간 진도 진도표 학사 열기 보기', run: () => showView('timetable') },
+    { ico: 'calendar', label: '달력 열기', words: '달력 일정 학사일정 한 달 주간 학사 열기 보기', run: () => showView('calendar') },
     { ico: 'calendar', label: '일정 더하기', words: '일정 달력 행사 회의 약속 새 더하기 추가 넣기 등록', run: () => openEventForm() },
     { ico: 'check', label: '할 일 쓰기', words: '할 일 할일 투두 새 쓰기 써 추가 더하기', run: focusTodo },
     { ico: 'plus', label: '받은 자료 붙여넣기', words: '붙여넣기 붙여 넣기 붙이기 공문 쪽지 글 복사', run: () => openPaste() },
