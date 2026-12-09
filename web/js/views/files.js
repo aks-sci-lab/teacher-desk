@@ -487,7 +487,7 @@ function filesSpec(opts = {}) {
                     folderDropZone(el('section.fx-exp-main',   // 지금 보는 폴더에 쪽지 첨부 놓기 (0.6.145)
                         el('div.fx-top', crumb, makeBtn, tidyAll, viewSeg, search),
                         el('p.small.muted.fx-exp-hint', asWindow
-                            ? '누르면 문서 창으로 열기 · [✉ 쪽지로]는 그 파일을 붙여 새 쪽지 · 아이콘을 누르면 체크 ✓ · 두 번 누르면 원래 프로그램'
+                            ? '누르면 문서 창으로 열기 · 왼쪽 폴더에 끌어 놓으면 그리로 옮김 · [✉ 쪽지로]는 그 파일을 붙여 새 쪽지 · 아이콘을 누르면 체크 ✓'
                             : '누르면 옆에 요약 · [열기]는 떠 있는 문서 창 · [✉ 쪽지로]는 그 파일을 붙여 새 쪽지 · 아이콘을 누르면 체크 ✓ · 두 번 누르면 원래 프로그램'),
                         listBox), () => folder, () => guarded(loadFiles)()));
                 closeExplorer = () => exp?.destroy();
