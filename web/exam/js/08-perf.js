@@ -244,7 +244,6 @@ var PF={
   r.abs=ABS;const absT=ABS.map(pg=>`[${pg}쪽] (미제출 — 이 쪽 없음)`).join('\n');
   if(!U.length){r.text='';r.ocr=true;r.blank=true;return}/* 쓰는 쪽을 모두 내지 않음 → 미제출(평가계획서 미제출 점수) */
   if(chk('blank')&&blank&&!force){r.text='';r.ocr=true;r.blank=true;return}r.blank=false;ocrN++;
-  if(useClova(q)){const T=[];for(const x of U)T.push(`[${x.pg}쪽]\n`+await clovaOcr(x.u,q.id));r.text=[T.join('\n'),absT].filter(Boolean).join('\n');r.ocr=true;return}
   const L=U.map(x=>x.pg).join('·'),intro=`한국 고등학교 수행평가 활동지 판독 보조. 이미지 ${U.length}장은 한 학생 활동지의 ${L}쪽(순서대로, 인쇄된 양식 + 학생 손글씨)입니다. 채점하지 말고 전사만 하세요.
 [활동 — 참고일 뿐, 이 내용에 맞춰 글자를 읽지 마세요] ${q.text||'(없음)'}
 ${OCRLIT}전사 규칙:
