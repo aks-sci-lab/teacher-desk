@@ -58,6 +58,13 @@ class HaksaScreens(unittest.TestCase):
         self.assertIn("openPopover(", strip)          # 수업 작은 창 = 학생 팝업과 같은 부품
         self.assertNotIn("student", strip)            # 학생 정보 없음
 
+    def test_lessons_menu_slot(self):
+        # [수업] 메뉴 자리(학사 바로 다음)와 아이콘 — 화면은 수업 계획 L2 가 registerView({ id: 'lessons' }) 로 붙임
+        order = re.search(r"orderViews\(\[(.*?)\]\)", read("web/js/main.js")).group(1)
+        ids = re.findall(r"'([\w-]+)'", order)
+        self.assertEqual(ids[ids.index("classroom") + 1], "lessons")
+        self.assertIn("    lessons: 'M3 4h18v12H3z", read("web/js/icons.js"))
+
     def test_search_actions(self):
         src = read("web/js/views/search-actions.js")
         self.assertIn("label: '시간표 열기'", src)
