@@ -33,7 +33,7 @@ class CurBackupTests(unittest.TestCase):
 
     def test_save_then_same_content_is_not_rewritten(self):
         r = curbackup.save(self.dir, pack())
-        self.assertEqual(r, {"saved": True, "name": "교육과정-20261208.json.gz", "students": 2})
+        self.assertEqual(r, {"saved": True, "name": "교육과정-20261208.json.gz", "students": 2, "version": 1, "saved_at": 0})
         # 만든 시각만 다르고 내용이 같으면 다시 쓰지 않음
         r = curbackup.save(self.dir, pack(created="2026-12-08T10:00:00Z"))
         self.assertFalse(r["saved"])
@@ -41,6 +41,29 @@ class CurBackupTests(unittest.TestCase):
         rows = curbackup.listing(self.dir)
         self.assertEqual([x["students"] for x in rows], [2])
         self.assertNotIn("김가온", json.dumps(rows, ensure_ascii=False))   # 목록에 학생 이름은 없음
+
+    def test_pc_is_source_versions_and_conflict(self):
+        """C2-5: 저장마다 판 +1, 같은 내용은 판 그대로, 모르는 새 판을 덮으려 하면 거절."""
+        self.assertEqual(curbackup.current(self.dir), {})
+        r1 = curbackup.save(self.dir, pack(), saved_at=1000, base=0)
+        self.assertEqual((r1["saved"], r1["version"]), (True, 1))
+        self.assertEqual(curbackup.current(self.dir), {"version": 1, "saved_at": 1000, "name": r1["name"]})
+        same = curbackup.save(self.dir, pack(created="2026-12-08T10:00:00Z"), saved_at=2000, base=0)   # 같은 내용: 낡은 base 여도 괜찮음
+        self.assertEqual((same["saved"], same["version"], curbackup.current(self.dir)["saved_at"]), (False, 1, 2000))
+        r2 = curbackup.save(self.dir, pack(students=("김가온",)), saved_at=3000, base=1)
+        self.assertEqual(r2["version"], 2)
+        with self.assertRaises(curbackup.CurBackupConflict) as c:   # 판 1 을 보고 있던 다른 창
+            curbackup.save(self.dir, pack(students=("이하늘",)), saved_at=4000, base=1)
+        self.assertEqual(c.exception.current["version"], 2)
+        self.assertEqual(curbackup.save(self.dir, pack(students=("이하늘",)), saved_at=4000, base=2)["version"], 3)
+        self.assertEqual(curbackup.save(self.dir, pack(students=("김가온", "이하늘", "김가온")), 5000)["version"], 4)   # base 없음(옛 창) = 그냥 씀
+
+    def test_old_c1_backups_count_as_version_zero(self):
+        curbackup.save(self.dir, pack())
+        (self.dir / curbackup.FOLDER / curbackup.CURRENT).unlink()
+        cur = curbackup.current(self.dir)
+        self.assertEqual((cur["version"], cur["saved_at"]), (0, 0))
+        self.assertTrue(cur["name"].startswith("교육과정-"))
 
     def test_empty_workspace_does_not_push_out_old_backups(self):
         curbackup.save(self.dir, pack())
@@ -116,6 +139,16 @@ class CurBackupApiTests(ApiBase):
         self.assertEqual(resp.getheader("Content-Type"), "application/gzip")
         self.assertEqual(self.call("GET", "/api/curriculum/backup?name=" + quote("../desk.db"))[0], 400)
         self.assertEqual(self.call("POST", "/api/curriculum/backup", b"junk")[0], 400)
+
+    def test_conflict_is_409_with_current(self):
+        st, body, _ = self.call("POST", "/api/curriculum/backup", pack(), {"saved_at": 10, "base": 0})
+        self.assertEqual((st, json.loads(body)["version"]), (200, 1))
+        st, body, _ = self.call("POST", "/api/curriculum/backup", pack(students=("김가온",)), {"saved_at": 20, "base": 1})
+        self.assertEqual(json.loads(body)["version"], 2)
+        st, body, _ = self.call("POST", "/api/curriculum/backup", pack(students=("이하늘",)), {"saved_at": 30, "base": 1})
+        self.assertEqual(st, 409)
+        self.assertEqual(json.loads(body)["current"]["version"], 2)
+        self.assertEqual(self.req("GET", "/api/curriculum/backups")[1]["current"]["version"], 2)
 
     def test_original_round_trip(self):
         key = "origin:0f8e2b6c-1111-2222-3333-444455556666"

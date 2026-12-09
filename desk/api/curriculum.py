@@ -17,7 +17,9 @@ def _err(e):
 @api("POST", "/api/curriculum/backup")
 def curriculum_backup_save(app, q, body):
     try:
-        r = curbackup.save(app.config.data_dir, body.get(RAW_KEY))
+        r = curbackup.save(app.config.data_dir, body.get(RAW_KEY), body.get("saved_at"), body.get("base"))
+    except curbackup.CurBackupConflict as e:
+        raise ApiError(409, str(e), {"current": e.current})
     except curbackup.CurBackupError as e:
         raise _err(e)
     if r["saved"]:
@@ -29,6 +31,7 @@ def curriculum_backup_save(app, q, body):
 def curriculum_backup_list(app, q, body):
     return {"backups": curbackup.listing(app.config.data_dir),
             "originals": curbackup.original_keys(app.config.data_dir),
+            "current": curbackup.current(app.config.data_dir),
             "folder": str(curbackup.folder(app.config.data_dir))}
 
 

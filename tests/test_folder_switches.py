@@ -114,9 +114,8 @@ class WorkersFollowSwitchTests(unittest.TestCase):
     def test_chat_cards_say_when_off(self):
         self.env.config.values["tidy_use"] = False
         p = chatact.plan(self.env.db, self.env.config, "업무 폴더 파일 정리해 줘")
-        self.assertEqual(p["kind"], "fileorg")
-        self.assertTrue(p["off"])
-        self.assertIn("자료 정리가 꺼져", p["warn"][-1])
+        # F-c: '파일 정리' 는 정리 기다리는 파일 팝업으로 (자료 정리를 끈 PC 는 화면이 ⚙ 설정을 엶, aidock.js)
+        self.assertEqual((p["kind"], p["view"]), ("open", "tidy"))
         self.env.config.values["folder_use"] = False
         p = chatact.plan(self.env.db, self.env.config, "협의회 회의록 문서 만들어 줘")
         self.assertEqual(p["kind"], "doc")

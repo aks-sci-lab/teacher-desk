@@ -184,12 +184,12 @@ class CoolMixin:
         if not recs:
             return files, ""
         moved = {Path(r["src"]): Path(r["path"]) for r in recs}
-        lines = [f"  {self.mask(r['where'])}" + (f" ({r['how']})" if r["how"] in ("AI", "비슷한 파일", "받은 파일") else "")
+        lines = [f"  {self.mask(r['where'])}" + (f" ({r['how']})" if r["how"] in ("AI", "비슷한 파일", "새 폴더", "받은 파일") else "")
                  + (f" (정리 기다림 → {self.mask(r['wait_for'])})" if r.get("wait_for") else "") for r in recs]
         text = "\n📁 업무 폴더에 분류해 두었습니다:\n" + "\n".join(lines)
         waiting = sum(1 for r in recs if r.get("wait_for"))
         if waiting:   # F1: AI 가 고른 자리는 선생님이 승인해야 옮김 (정할 것 ④)
-            text += f"\n🕒 정리 기다리는 파일 {waiting}개 — 비슷한 파일·AI 로만 고른 자리는 앱 📂 업무 폴더 창 [🧹 정리] 에서 [옮기기]를 눌러야 옮깁니다."
+            text += f"\n🕒 정리 기다리는 파일 {waiting}개 — 비슷한 파일·AI 로만 고른 자리와 아직 없는 폴더(새로 만들지 물어봄)는 앱 📂 업무 폴더 창 [🧹 정리] 에서 [옮기기]를 눌러야 옮깁니다."
         return [moved.get(Path(p), p) for p in files], text
 
     def cool_view(self, dialog):

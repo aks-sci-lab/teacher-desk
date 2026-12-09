@@ -4,7 +4,7 @@
 - AGENTS.md 는 10KB 안쪽(모든 도구가 일을 시작할 때마다 읽음).
 - 저장소 스킬(.claude/skills/*/SKILL.md)은 맨 위에 name·description 이 있어야 도구가 찾음.
 - docs/HANDOFF.md 는 8KB 안쪽, 줄기 칸마다 3줄까지, PR 상태 꼬리표 없이(2026-12-09 새 틀: 줄을 더하지 않고 바꿔 씀).
-- docs/PC-CHECKS.md 는 같은 줄 두 번·PR 상태 꼬리표 없이, '지금 꼭 볼 것' 10개까지(앱 '확인해 주실 것' 창이 그대로 읽음).
+- docs/PC-CHECKS.md 는 같은 줄 두 번·PR 상태 꼬리표 없이, '지금 꼭 볼 것' 10개까지, '### 소제목'은 '나중에 한꺼번에' 아래만(앱 '확인해 주실 것' 창이 그대로 읽음).
 - AGENTS.md·HANDOFF.md 가 가리키는 저장소 파일이 실제로 있는지, CI 가 node 시험을 빠짐없이 돌리는지.
 
 .md 만 바꾼 PR 에서도 .github/workflows/docs.yml 이 이 시험을 돌린다.
@@ -77,6 +77,10 @@ class DocsGuardTests(unittest.TestCase):
         for ln in lines:
             if ln.startswith("## "):
                 top = ln[3:]
+            elif ln.startswith("### "):
+                # 앱은 항목을 '## 칸 · ### 소제목' 으로 묶음. 소제목 사이에 다른 '## ' 칸이 끼면
+                # 뒤 소제목이 그 칸 밑으로 들어감(12-09 '평가 · AI' 로 보이던 일) → 소제목은 '나중에 한꺼번에' 아래만
+                self.assertTrue(top.startswith("나중에 한꺼번에"), f"PC-CHECKS '{ln}' 가 '## {top}' 밑에 있음")
             elif top.startswith("지금 꼭 볼 것") and re.match(r"(- |\d+\. )", ln):
                 urgent += 1
         self.assertTrue(any(ln.startswith("## 지금 꼭 볼 것") for ln in lines))

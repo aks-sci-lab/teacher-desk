@@ -41,6 +41,12 @@ function overlay(title, lines, buttons) {
 
 const pcButton = () => ['PC 화면으로 열기', { href: link.helperPage('/') }];
 
+// 빠른 배포 U0: 화면 본체를 불러오다 실패하면 빈 화면 대신 안내 (웹 화면이면 [PC 화면으로 열기]도)
+const loadMain = () => link.loadScreen(() => import('./main.js'), () => {
+    const again = ['다시 시도', () => location.reload(), true];
+    overlay(link.LOAD_FAIL_TITLE, link.loadFailLines(link.IS_WEB), link.IS_WEB ? [again, pcButton()] : [again]);
+});
+
 function showBlocked() {
     overlay('브라우저가 연결을 막고 있어요', [
         '전에 연결 묻는 창에서 [차단]을 누르셨던 것 같아요. 아래처럼 한 번만 풀어 주세요.',
@@ -100,7 +106,7 @@ async function connect() {
         if (link.BUILD && want && want !== link.BUILD) return matchVersion(want);   // 화면 판 ≠ 도우미 판 (토큰 받기 전에 먼저)
         if (!link.hasToken()) { if (!link.repair()) showPairFail(); return; }   // 토큰 받으러 도우미의 /open 으로 갔다 옴
         await takeHandOff();
-        await import('./main.js');
+        await loadMain();
         return;
     }
     if (await link.permission() === 'denied') showBlocked();
@@ -145,7 +151,7 @@ async function takeHandOff() {
 
 if (!link.IS_WEB) {
     if (new URLSearchParams(location.search).has('to-web')) await handOffToWeb();
-    else await import('./main.js');
+    else await loadMain();
 } else {
     await start();
 }

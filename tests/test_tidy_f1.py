@@ -17,6 +17,7 @@ from desk import attachfile, chatact, fileorg, folderdoc, foldersearch, tidy, ti
 from desk.server import fileorg_moved   # 서버가 쓰는 경로 따라가기 그대로
 from desk.extract import analyze
 from tests.test_collect import Env
+from tests.tidy_dirs import make_category_dirs
 
 
 class FakeAI:
@@ -37,6 +38,7 @@ class Base(unittest.TestCase):
         self.work = tmp / "업무"
         self.cool = self.work / "쿨메신저 받은파일"
         self.cool.mkdir(parents=True)
+        make_category_dirs(self.work)   # F-c: 분류 폴더가 이미 있는 업무 폴더 (없는 폴더는 만들지 않고 물음)
         self.env.config.values.update(folderdoc_folder=str(self.work), ai_enabled=True, tidy_use=True)
         self.org = fileorg.Organizer(self.db, self.env.config, tmp / "fo",
                                      on_moved=lambda root, pairs: fileorg_moved(self.db, self.env.config, root, pairs))
