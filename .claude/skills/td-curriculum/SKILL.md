@@ -68,3 +68,4 @@ python -m unittest tests.test_curriculum_names -v   # 자료 이름 지킴이
 - 결과는 새 저장 자리가 아니라 6단계 내년 반 배정표 `state.classSections.classMaps[현학년]`(`homeroomNumbering` 이 `{classroom, number}` 모양을 만듦)과 `entry.classUnit.assign`(`result.unitAssign`)에 쓴다(G2). 명렬은 `state.applicationRosters`.
 - 성적은 이 PC 안에서만, 원본 성적 엑셀은 원본 보관소에 넣지 않음. 선생님이 올린 실제 엑셀(실명)은 저장소·시험에 넣지 않는다.
 - 데스크 CSP 가 `blob:` Worker 를 막음(G0 에서 `worker-src 'self' blob:`). 일꾼이 없으면 `homeroomAssignStart(...).step(n)` 으로 조금씩.
+- 올해 파일: 읽기 `yearfile-import.js`(순수, 시험 `yearfile-import.test.cjs`) + 팝업 `yearfile-view.js`(6단계 [올해 파일 올리기]). 반 편성 결과의 성별·성적·분리/합반은 `state.classSections.homeroom[현학년]`(이름 없음, `classSectionsRestore` 가 이 열쇠를 살림). 블록 배정 → `yearfilePins` 가 과목별로 파일 분반(블록·순번)과 앱 분반(ord)을 짝지어 `pins.sections`·`pins.students`. Playwright `setInputFiles` 는 한글 파일 이름이면 change 가 안 올 수 있음 → 시험 파일은 영어 이름.

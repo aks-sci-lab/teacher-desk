@@ -53,3 +53,14 @@
 .cloud-status-table .button { min-height: 32px; padding: 0 9px; font-size: 12px; }
 .cloud-edit-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
 #cloudTeacherAccount[data-state="warn"] { color: #9a3440; font-weight: 700; }
+/* 6단계 [올해 파일 올리기] 팝업(yearfile-view.js) */
+.yf-dialog { width: min(760px, 100vw - 32px); }
+.yf-dialog .button[hidden] { display: none; }
+.yf-dialog .yf-drop { min-height: 96px; margin: 8px 0; cursor: pointer; }
+.yf-row { border: 1px solid #e0e6f2; border-radius: 10px; padding: 8px 12px; margin: 6px 0; background: #fbfcff; }
+.yf-row p { margin: 2px 0 4px; font-size: 13px; }
+.yf-option { display: flex; align-items: center; gap: 6px; min-height: 32px; font-size: 13px; }
+.yf-option.is-off { color: #7a8599; }
+.yf-issues summary { cursor: pointer; font-size: 12px; color: #8a4a00; }
+.yf-issues ul { margin: 4px 0 0; padding-left: 18px; font-size: 12px; max-height: 160px; overflow: auto; }
+.yf-done { background: #eef6f0; color: #1f5f3a; border-radius: 8px; padding: 6px 10px; }

@@ -200,6 +200,99 @@ function yearfileReadAll(files) {
   return out;
 }
 
+// ---- 6단계에 넣을 모양으로 바꾸기(화면은 yearfile-view.js) ----
+
+// 학번(예 10312 = 1학년 3반 12번)을 '현학년-반-번호' 열쇠로. 모양이 다르면 빈 글자.
+function yearfileKeyFromId(id) {
+  const digits = yearfileText(id).replace(/[^0-9]/g, "");
+  const m = digits.match(/^(\d)(\d{2})(\d{2})$/);
+  return m ? `${Number(m[1])}-${Number(m[2])}-${Number(m[3])}` : "";
+}
+
+function yearfileCurrentKey(current) {
+  if (!current || !current.grade || !current.classroom || !current.number) return "";
+  const part = (v) => { const s = yearfileCompact(v).replace(/(학년|반|번)$/, ""); return /^\d+$/.test(s) ? String(Number(s)) : s; };
+  return `${part(current.grade)}-${part(current.classroom)}-${part(current.number)}`;
+}
+
+// 반 편성 결과 → 내년 반 배정표 { '현학년-반-번호': { classroom, number } }
+function yearfileClassMapFromHomeroom(homeroom) {
+  const map = {};
+  for (const s of homeroom?.students || []) {
+    const key = yearfileCurrentKey(s.current);
+    if (key && s.next?.classroom) map[key] = { classroom: s.next.classroom, number: Number(s.next.number) || s.next.number };
+  }
+  return map;
+}
+
+// 반 편성 결과 → 학급 편성(G2)이 쓸 자료. 이름은 빼고 열쇠(현학년-반-번호)로만. 성적은 이 PC 교육과정 자료에만 둔다.
+function yearfileHomeroomData(homeroom, file = "") {
+  const students = [];
+  const issues = [];
+  for (const s of homeroom?.students || []) {
+    const key = yearfileCurrentKey(s.current);
+    if (!key) { issues.push("현재 반·번호가 빈 학생이 있어 뺐습니다."); continue; }
+    students.push({ key, gender: s.gender || "", score: s.score ?? null, tier: s.tier ?? null, subjects: s.subjects || {}, courses: s.courses || [],
+      next: s.next?.classroom ? { classroom: s.next.classroom, number: s.next.number || "" } : null });
+  }
+  const known = new Set(students.map((s) => s.key));
+  const pairs = (list) => (list || []).map((ids) => ids.map(yearfileKeyFromId)).filter((keys) => {
+    const ok = keys.length >= 2 && keys.every((k) => known.has(k));
+    if (!ok) issues.push(`학번을 학생과 맞추지 못한 쌍이 있습니다(${keys.filter((k) => !known.has(k)).length}명).`);
+    return ok;
+  });
+  const grade = students[0]?.key.split("-")[0] || "";
+  return { grade, file, savedAt: new Date().toISOString(), students, separate: pairs(homeroom?.separate), together: pairs(homeroom?.together), issues: [...new Set(issues)] };
+}
+
+// 블록 시간표 → 6단계 '블록 요일·교시' 칸 글자 { A: '월5,화3,…' }
+function yearfileBlockTimes(timetable) {
+  return Object.fromEntries(Object.entries(timetable?.blocks || {}).sort(([a], [b]) => a.localeCompare(b)).map(([letter, times]) => [letter, times.join(",")]));
+}
+
+// 블록 배정 파일 → 6단계 지금 결과의 분반·학생 고정.
+// result: 6단계 sectionResult(sections[id, courseName, ord, blockId, blockLetter], blocks[id, letter]).
+// 과목마다 파일의 분반(블록·순번 차례)과 앱의 분반(ord 차례)을 하나씩 짝짓는다. 분반 수가 다르면 그 과목은 넘기고 알려 준다.
+function yearfilePins(blocksRead, result) {
+  const problems = [];
+  const sections = {};
+  const students = {};
+  const blockOf = new Map((result?.blocks || []).map((b) => [String(b.letter).toUpperCase(), b.id]));
+  const appByCourse = new Map();
+  for (const s of result?.sections || []) {
+    const name = yearfileCompact(s.courseName);
+    if (!appByCourse.has(name)) appByCourse.set(name, []);
+    appByCourse.get(name).push(s);
+  }
+  const fileByCourse = new Map();
+  for (const s of blocksRead?.sections || []) {
+    const name = yearfileCompact(s.course);
+    if (!fileByCourse.has(name)) fileByCourse.set(name, []);
+    fileByCourse.get(name).push(s);
+  }
+  const idOf = new Map();
+  const skipped = [];
+  for (const [name, list] of fileByCourse) {
+    const app = (appByCourse.get(name) || []).slice().sort((a, b) => a.ord - b.ord);
+    if (!app.length) { skipped.push(list[0].course); continue; }
+    if (app.length !== list.length) { problems.push(`${list[0].course}: 파일 ${list.length}분반, 6단계 ${app.length}분반이라 넘겼습니다(4단계·6단계 분반 수를 맞추세요).`); continue; }
+    const missing = [...new Set(list.map((s) => s.block).filter((letter) => !blockOf.has(letter)))];
+    if (missing.length) { problems.push(`${list[0].course}: 6단계에 ${missing.join("·")}블록이 없습니다(블록 수를 늘리세요).`); continue; }
+    list.forEach((s, i) => { sections[app[i].id] = blockOf.get(s.block); idOf.set(`${name}|${s.block}|${s.slot}`, app[i].id); });
+  }
+  if (skipped.length) problems.push(`6단계 이동 분반에 없는 과목(학급 단위 등이면 괜찮음): ${skipped.join(", ")}`);
+  let missingKey = 0;
+  for (const st of blocksRead?.students || []) {
+    const key = st.currentKey ? yearfileCurrentKey(st.current) : "";
+    if (!key) { missingKey += 1; continue; }
+    const ids = st.picks.map((p) => idOf.get(`${yearfileCompact(p.course)}|${p.block}|${p.slot}`)).filter(Boolean);
+    if (ids.length) students[key] = ids;
+  }
+  if (missingKey) problems.push(`현재 반·번호가 없는 학생 ${missingKey}명은 고정하지 못했습니다(학적 포함 시트를 올리세요).`);
+  return { sections, students, problems };
+}
+
 if (typeof module !== "undefined" && module.exports) {
-  module.exports = { yearfileDetect, yearfileReadBlocks, yearfileClassMap, yearfileReadHomeroom, yearfileReadPairs, yearfileReadTimetable, yearfileReadAll };
+  module.exports = { yearfileDetect, yearfileReadBlocks, yearfileClassMap, yearfileReadHomeroom, yearfileReadPairs, yearfileReadTimetable, yearfileReadAll,
+    yearfileKeyFromId, yearfileCurrentKey, yearfileClassMapFromHomeroom, yearfileHomeroomData, yearfileBlockTimes, yearfilePins };
 }
