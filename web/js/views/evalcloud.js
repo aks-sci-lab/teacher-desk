@@ -105,7 +105,7 @@ export function evalCloudBox() {
                     await loadState();
                     paint();
                 }) }, '연결 끊기')),
-            el('p.hint', '규칙은 하나로 합쳐져 있어요. 수행평가·수강신청·자기 평가서·전자칠판이 모두 들어 있어, 어느 화면에서 복사해도 같은 규칙이고 한 번만 게시하면 돼요.'),
+            el('p.hint', '규칙 복사는 여기 한 곳뿐이에요. 수행평가·수강신청·자기 평가서·전자칠판 규칙이 하나로 합쳐져 있어 한 번만 게시하면 돼요.'),
             el('h4.ecl-h', '올린 평가'),
             st.evals.length
                 ? el('ul.ecl-list', st.evals.map(e => evalRow(e, paint)))

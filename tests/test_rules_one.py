@@ -57,12 +57,18 @@ class RulesOneTest(unittest.TestCase):
         self.assertEqual(FINGERPRINTS.get(self.mark), fp,
                          f"규칙 본문이 바뀌었어요. 판을 올리고 FINGERPRINTS 에 '{self.mark if self.mark not in FINGERPRINTS else '새 판'}': '{fp}' 를 적으세요")
 
-    def test_every_copy_button_uses_this_file(self):
-        pages = (ROOT / ".github" / "workflows" / "pages.yml").read_text(encoding="utf-8")
-        self.assertIn("cp desk/evalcloud.rules pass/self/rules.txt", pages)
-        teacher = (ROOT / "pass" / "self" / "js" / "teacher.js").read_text(encoding="utf-8")
-        self.assertIn("fetch('./rules.txt'", teacher)
+    def test_copy_only_in_desk_settings(self):
+        # [규칙 복사]는 데스크 ⚙ 설정 → 평가 클라우드 한 곳(선생님 12-09 "설정에꺼 함께 쓰면"). 다른 화면은 안내만
         self.assertEqual(evalcloud.RULES_FILE.resolve(), RULES.resolve())
+        has_copy = sorted(p.relative_to(ROOT).as_posix() for rel in ("pass", "web/js", "web/curriculum")
+                          for p in (ROOT / rel).rglob("*.js")
+                          if re.search(r"['\"]📋 규칙 복사['\"]\)", p.read_text(encoding="utf-8", errors="ignore")))
+        self.assertEqual(has_copy, ["web/js/views/evalcloud.js"])
+        teacher = (ROOT / "pass" / "self" / "js" / "teacher.js").read_text(encoding="utf-8")
+        self.assertNotIn("__TEACHER_UID__", teacher)   # 규칙에 계정 번호를 넣어 복사하는 길이 없어야 함
+        self.assertIn("⚙ 설정 → 📝 평가 클라우드", teacher)
+        pages = (ROOT / ".github" / "workflows" / "pages.yml").read_text(encoding="utf-8")
+        self.assertIn("cp desk/evalcloud.rules pass/self/rules.txt", pages)   # 페이지는 판만 읽음
 
     def test_every_check_uses_the_one_mark(self):
         # 기능별 이름(_rules/c2 처럼 글자로 박은 것)으로 따로 보는 곳이 없어야 함
