@@ -83,15 +83,22 @@ class DocsGuardTests(unittest.TestCase):
         self.assertLessEqual(urgent, 10, "'지금 꼭 볼 것'은 10개까지(넘으면 선생님께 먼저 알림, 지침 규칙 3)")
 
     def test_paths_in_agents_and_handoff_exist(self):
+        # 윈도우 ZIP(windows-zip 시험)은 저장소와 모양이 다름: pass/ 는 teacher-desk 옆, .github/ 는 없음
+        # (tools/build_portable.py SKIP_NAMES). .github/ 줄은 저장소 시험(tests·docs)에서 확인한다.
+        in_zip = not (ROOT / ".github").is_dir()
         for name in ("AGENTS.md", "docs/HANDOFF.md"):
             for ref in re.findall(r"`([^`\s]+)`", (ROOT / name).read_text(encoding="utf-8")):
-                if not ref.startswith(REPO_TOPS) or "<" in ref:
+                if not ref.startswith(REPO_TOPS) or "<" in ref or (in_zip and ref.startswith(".github/")):
                     continue
-                hits = list(ROOT.glob(ref.rstrip("/"))) if "*" in ref else [ROOT / ref.rstrip("/")]
+                base = ROOT.parent if in_zip and ref.startswith("pass/") else ROOT
+                hits = list(base.glob(ref.rstrip("/"))) if "*" in ref else [base / ref.rstrip("/")]
                 self.assertTrue(hits and all(h.exists() for h in hits), f"{name}: `{ref}` 가 저장소에 없음")
 
     def test_ci_runs_every_node_test(self):
-        wf = (ROOT / ".github" / "workflows" / "desk-portable.yml").read_text(encoding="utf-8")
+        wf_path = ROOT / ".github" / "workflows" / "desk-portable.yml"
+        if not wf_path.is_file():
+            self.skipTest("윈도우 ZIP 안에는 .github 가 없음 (저장소 시험에서 확인)")
+        wf = wf_path.read_text(encoding="utf-8")
         self.assertIn("node --test tests/*.test.cjs tests/*.test.mjs", wf, "CI 가 tests 의 node 시험을 빠짐없이 돌려야 함")
 
 
