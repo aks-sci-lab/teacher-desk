@@ -206,7 +206,7 @@ class Filer:
             time.sleep(0.5)
 
     def _file(self, root, files, stats, failed, target, dec, item, label):
-        from .tidydecide import needs_ask
+        from .tidydecide import ask_new_dir, needs_ask
         real = root.resolve()
         inbox = dec.target(INBOX_DIR, time.time())
         out, follow = [], []
@@ -214,6 +214,7 @@ class Filer:
             if cloudsync.paused():   # AI 에 묻는 사이 다른 PC 가 쓰기 시작함: 남은 파일은 다음에
                 break
             sub, how = target.get(p, (inbox, "받은 파일"))
+            how = ask_new_dir(root, sub, how, inbox)   # F-c 선생님 12-09 '있는 폴더로만': 없는 폴더면 만들지 않고 물음
             inside = _rel_in(real, p)
             wait_for = None
             if needs_ask(how):   # F1 정할 것 ④: AI·유사도만으로 정한 자리는 선생님이 승인해야
