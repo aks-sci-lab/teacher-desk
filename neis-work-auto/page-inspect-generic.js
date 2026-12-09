@@ -136,8 +136,47 @@
     return res;
   }
 
+  // ── 새 요청 세기 (에듀파인 품의 E0, 2026-12-09): 선생님이 [요청 세기 시작] → [행추가] 같은 단추를 직접 누름 → [현재 화면 분석]
+  // 하면 그사이 이 화면이 서버로 보낸 요청 수가 같이 나옴('0개'면 빈 줄만 만드는 단추). F12 를 열지 않아도 됨.
+  // 세기만 함: 요청 내용·주소 뒤 물음표 부분·답은 담지 않고 방식(GET·POST)과 주소 끝 두 칸만. 요청을 막거나 바꾸지 않음.
+  // [요청 세기 시작] — 이 칸만 XMLHttpRequest·fetch·sendBeacon 이름을 씀(세기만, 새 요청을 만들지 않음: tests/neis-work-auto.test.cjs)
+  const reqs = { on: false, since: '', n: 0, list: [] };
+  const reqPath = (u) => tryv(() => new URL(String(u), window.location.href).pathname.split('/').filter(Boolean).slice(-2).join('/'), '') || '';
+  function noteReq(method, url) {
+    if (!reqs.on) return;
+    reqs.n++;
+    if (reqs.list.length < 30) reqs.list.push({ method: String(method || 'GET').toUpperCase().slice(0, 8), path: reqPath(url).slice(0, 80) });
+  }
+  let wrapped = false;
+  function wrapRequests() {
+    if (wrapped) return;
+    wrapped = true;
+    const X = window.XMLHttpRequest;
+    if (X?.prototype) {
+      const open = X.prototype.open, send = X.prototype.send;
+      X.prototype.open = function (m, u, ...rest) { this.__nxReqInfo = [m, u]; return open.call(this, m, u, ...rest); };
+      X.prototype.send = function (...args) { const i = this.__nxReqInfo || []; noteReq(i[0], i[1]); return send.apply(this, args); };
+    }
+    if (typeof window.fetch === 'function') {
+      const f = window.fetch;
+      window.fetch = function (input, init) { noteReq(init?.method || input?.method || 'GET', input?.url || input); return f.apply(this, arguments); };
+    }
+    const nav = window.navigator;
+    if (nav && typeof nav.sendBeacon === 'function') {
+      const sb = nav.sendBeacon.bind(nav);
+      nav.sendBeacon = (u, d) => { noteReq('BEACON', u); return sb(u, d); };
+    }
+  }
+  function handleReqCount({ start = true } = {}) {
+    if (start) { wrapRequests(); Object.assign(reqs, { on: true, since: new Date().toISOString(), n: 0, list: [] }); }
+    else reqs.on = false;
+    return { ok: true, counting: reqs.on, since: reqs.since };
+  }
+  const reqSummary = () => (reqs.since ? { counting: reqs.on, since: reqs.since, count: reqs.n, list: reqs.list.slice() } : null);
+  // [요청 세기 끝]
+
   function handleInspectGeneric({ maskPii = true } = {}) {
-    return { ok: true, generic: true, analyzedAt: new Date().toISOString(), page: inspectWindow(window, maskPii !== false, 0) };
+    return { ok: true, generic: true, analyzedAt: new Date().toISOString(), page: inspectWindow(window, maskPii !== false, 0), requests: reqSummary() };
   }
 
   // 자동 기록용 '지금 열린 화면' 목록(가벼움): 나이스 = 돌고 있는 앱 ID, 에듀파인 = 업무·떠 있는 창의 폼 파일 이름
@@ -166,9 +205,11 @@
   window.addEventListener('message', (event) => {
     if (event.source !== window || event.origin !== window.location.origin) return;
     const data = event.data;
-    if (!data || data.source !== SOURCE_CONTENT || !data.requestId || !['INSPECT_GENERIC', 'SCREEN_SIGNATURE'].includes(data.action)) return;
+    if (!data || data.source !== SOURCE_CONTENT || !data.requestId || !['INSPECT_GENERIC', 'SCREEN_SIGNATURE', 'REQ_COUNT'].includes(data.action)) return;
     let result;
-    try { result = data.action === 'SCREEN_SIGNATURE' ? handleSignature() : handleInspectGeneric(data.payload || {}); } catch (err) { result = { ok: false, error: err?.message || String(err) }; }
+    try {
+      result = data.action === 'SCREEN_SIGNATURE' ? handleSignature() : data.action === 'REQ_COUNT' ? handleReqCount(data.payload || {}) : handleInspectGeneric(data.payload || {});
+    } catch (err) { result = { ok: false, error: err?.message || String(err) }; }
     window.postMessage({ source: SOURCE_PAGE, requestId: data.requestId, payload: result }, window.location.origin);
   });
 })();

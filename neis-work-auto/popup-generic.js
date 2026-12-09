@@ -49,8 +49,26 @@ function genericMarkdown(res) {
     });
   }
   win(res.page, '이 화면');
+  const q = res.requests;
+  if (q) {
+    L.push('', '## 새 요청 (세기 시작 뒤)', `- 세기 시작: ${q.since}${q.counting ? '' : ' (멈춤)'}`, `- **새 요청 ${q.count}개**${q.count ? '' : ' — 서버로 아무것도 보내지 않았어요'}`);
+    q.list.forEach((r) => L.push(`  - ${r.method} ${code(r.path || '(주소 없음)')}`));
+    if (q.count > q.list.length) L.push(`  - …그 밖 ${q.count - q.list.length}개`);
+  }
   return L.join('\n');
 }
+
+// [요청 세기 시작] (에듀파인 품의 E0): 누른 뒤 선생님이 [행추가] 같은 단추를 직접 누르고 [현재 화면 분석] → '새 요청 N개'
+(() => {
+  if (typeof document === 'undefined') return;
+  const btn = document.getElementById('btnReqCount');
+  if (!btn) return;
+  btn.addEventListener('click', async () => {   // sendToActiveTab 은 뒤에 불러오는 popup.js 에 있음(누를 때 찾음)
+    const r = await sendToActiveTab('REQ_COUNT', { start: true });
+    const log = document.getElementById('reqCountState');
+    if (log) log.textContent = r?.ok ? '세는 중 — 이제 화면에서 단추를 직접 누른 뒤 [현재 화면 분석]을 눌러 주세요.' : (r?.error || '세기를 시작하지 못했어요.');
+  });
+})();
 
 // 자동 기록 켜기·끄기(chrome.storage.local.autoRecord) + 업무 데스크 연결 상태
 (() => {
