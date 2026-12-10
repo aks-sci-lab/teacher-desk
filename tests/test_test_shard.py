@@ -79,10 +79,18 @@ class RealTreeTests(unittest.TestCase):
             self.assertEqual(sorted(n for s in shards for n in s), sorted(self.names))
             self.assertEqual(sum(table[n].countTestCases() for s in shards for n in s), total)
 
-    def test_timings_file_is_valid(self):
-        data = json.loads((ROOT / "tests" / "timings.json").read_text(encoding="utf-8"))
-        self.assertTrue(all(isinstance(v, (int, float)) and v >= 0 for v in data.values()))
-        self.assertTrue(all(k.startswith("tests.") for k in data))
+    def test_timings_files_are_valid(self):
+        for name in ("timings.json", "timings-windows.json"):
+            path = ROOT / "tests" / name
+            if name == "timings.json" or path.exists():
+                data = json.loads(path.read_text(encoding="utf-8"))
+                self.assertTrue(all(isinstance(v, (int, float)) and v >= 0 for v in data.values()), name)
+                self.assertTrue(all(k.startswith("tests.") for k in data), name)
+
+    def test_windows_uses_its_own_timings_when_present(self):
+        self.assertEqual(test_shard.default_timings(is_windows=False), test_shard.TIMINGS)
+        expect = test_shard.TIMINGS_WINDOWS if test_shard.TIMINGS_WINDOWS.exists() else test_shard.TIMINGS
+        self.assertEqual(test_shard.default_timings(is_windows=True), expect)
 
     def test_windows_smoke_list_names_real_files(self):
         names = test_shard.read_list(ROOT / "tests" / "windows_smoke.txt", dict(self.modules))
@@ -131,6 +139,7 @@ class WorkflowTests(unittest.TestCase):
         self.assertIn("github.event_name != 'pull_request'", block, "main·손으로 돌리기에서는 늘")
         self.assertIn("full-windows", block, "PR 은 라벨이 있을 때만")
         self.assertIn("build_portable.py", block, "들어 있는 Python 으로 시험")
+        self.assertIn("--timings-out", block, "윈도우 시간 표를 다시 쓸 수 있게 갈래마다 시간을 올림")
 
     def test_release_waits_for_every_test_job(self):
         block = job_block(self.wf, "release")

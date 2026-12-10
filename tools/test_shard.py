@@ -6,8 +6,10 @@ GitHub 자동 시험이 시험 1,900여 개를 한 줄로 도는 대신, 같은 
 - 기준 목록은 `python -m unittest discover -s tests -t .` 가 찾는 것과 같습니다(파일 이름을 따로 찾지 않음).
 - 시험 파일 하나는 통째로 한 갈래에만 들어갑니다. 갈래마다 같은 목록·같은 규칙으로 나누므로
   모든 갈래를 합치면 전체와 정확히 같습니다(시험 tests/test_test_shard.py 가 확인).
-- 고르게 나누려고 시험 파일마다 걸린 시간 표(tests/timings.json)를 씁니다. 표에 없는 새 파일은
-  시험 개수 × 평균 시간으로 어림합니다. 표는 `--timings-out` 으로 다시 만들 수 있습니다.
+- 고르게 나누려고 시험 파일마다 걸린 시간 표를 씁니다: 리눅스 tests/timings.json, 윈도우 tests/timings-windows.json
+  (윈도우는 파일마다 느려지는 정도가 달라 따로 잼 — 파일 이름·경로를 많이 다루는 시험이 특히 느림).
+  표에 없는 새 파일은 시험 개수 × 평균 시간으로 어림합니다. 표는 `--timings-out` 으로 다시 만들 수 있고,
+  윈도우 표는 GitHub 의 windows-full 갈래가 Artifacts(timings-windows-N)로 올린 것을 모아 씁니다.
 
   python tools/test_shard.py --shard 2/3                 # 셋으로 나눈 것 중 둘째 갈래만 돌림
   python tools/test_shard.py --shard 1/1 --timings-out tests/timings.json   # 전체를 돌리며 시간 표 새로 쓰기
@@ -17,6 +19,7 @@ GitHub 자동 시험이 시험 1,900여 개를 한 줄로 도는 대신, 같은 
 
 import argparse
 import json
+import os
 import sys
 import time
 import unittest
@@ -24,6 +27,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 TIMINGS = ROOT / "tests" / "timings.json"
+TIMINGS_WINDOWS = ROOT / "tests" / "timings-windows.json"
 GUESS_PER_TEST = 0.25          # 시간 표에 없는 새 시험 파일: 시험 하나에 0.25초로 어림
 FAILED_PREFIX = "unittest.loader._FailedTest."
 
@@ -63,7 +67,15 @@ def iter_cases(test):
         yield test
 
 
-def load_timings(path=TIMINGS):
+def default_timings(is_windows=None):
+    """이 컴퓨터에 맞는 시간 표 (윈도우 표가 없으면 리눅스 표)."""
+    if is_windows is None:
+        is_windows = os.name == "nt"
+    return TIMINGS_WINDOWS if is_windows and TIMINGS_WINDOWS.exists() else TIMINGS
+
+
+def load_timings(path=None):
+    path = default_timings() if path is None else path
     try:
         data = json.loads(Path(path).read_text(encoding="utf-8"))
     except (OSError, ValueError):
@@ -155,13 +167,14 @@ def main(argv=None):
     pick.add_argument("--shard", help="돌릴 갈래, 예: 2/3")
     pick.add_argument("--only", help="목록 파일에 적힌 시험 파일만 돌림")
     pick.add_argument("--list", type=int, metavar="N", help="N 갈래로 나눈 모습만 보여 줌")
+    ap.add_argument("--timings", help="나눌 때 쓸 시간 표(기본: 리눅스 tests/timings.json, 윈도우 tests/timings-windows.json)")
     ap.add_argument("--timings-out", help="돌린 시험 파일마다 걸린 시간을 이 파일에 씀")
     ap.add_argument("-q", "--quiet", action="store_true", help="시험 이름을 하나하나 찍지 않음")
     args = ap.parse_args(argv)
 
     modules = discover()
     total = sum(s.countTestCases() for _, s in modules)
-    weights = weigh(modules, load_timings())
+    weights = weigh(modules, load_timings(args.timings))
     table = dict(modules)
 
     if args.list:
