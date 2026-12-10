@@ -399,3 +399,7 @@ body.wide { width: 560px; }
 .more summary { cursor: pointer; color: #1767db; font-weight: 600; padding: 2px 0; }
 .more[open] summary { margin-bottom: 6px; }
 .more .repeat-box { border: 0; padding: 0; background: none; }
+
+/* 🧾 품의에 담기 (E1b) 결과 한 줄 */
+#shopState.good { color: #15803d; }
+#shopState.bad { color: #92400e; }
