@@ -3,6 +3,7 @@
 import base64
 import http.client
 import json
+from pathlib import Path
 import subprocess
 import threading
 import unittest
@@ -139,6 +140,27 @@ class ChatTests(unittest.TestCase):
         self.assertIn("--no-session-persistence", cmd)
         msg = json.loads(seen["input"])
         self.assertEqual([c["type"] for c in msg["message"]["content"]], ["text", "image"])
+
+    def test_codex_and_gemini_cli_run_without_tools(self):
+        """2026-12-10 보안: 채점 앱의 Codex·Gemini CLI 도 명령 실행·파일 읽기·웹 검색 도구를 끈 채로."""
+        seen = {}
+
+        def fake_run(cmd, *, input, timeout, cwd, env):  # noqa: A002
+            seen[cmd[0]] = list(cmd)
+            if "--admin-policy" in cmd:
+                seen["policy"] = Path(cmd[cmd.index("--admin-policy") + 1]).read_text(encoding="utf-8")
+            return subprocess.CompletedProcess(cmd, 0, "채점 끝", "")
+
+        found = {"codex_cli": "/bin/codex", "gemini_cli": "/bin/gemini"}
+        with mock.patch.object(examai.cliai, "find", found.get), mock.patch.object(examai.cliai, "_run", fake_run):
+            for model in ("desk-cli/codex_cli.gpt-5", "desk-cli/gemini_cli.gemini-2.5-pro"):
+                out = examai.chat(fake_config(), {"model": model, "messages": [
+                    {"role": "user", "content": [{"type": "text", "text": "채점"}]}]})
+                self.assertEqual(out, "채점 끝")
+        codex = " ".join(seen["/bin/codex"])
+        for part in ("--sandbox read-only", "--disable shell_tool", "--disable unified_exec", "-c web_search=disabled"):
+            self.assertIn(part, codex)
+        self.assertIn('decision = "deny"', seen["policy"])
 
 
 class GateAITests(unittest.TestCase):

@@ -240,6 +240,7 @@
 - 받는 주소·설치 명령은 코드에 정해 둔 것만: Claude 공식 `install.ps1`, npm `@google/gemini-cli`·`@openai/codex`, Node 는 nodejs.org `latest-v24.x` 를 SHASUMS256 로 확인.
 - 로그인은 선생님 계정 보안 때문에 대신하지 않음: 빈 폴더에서 보이는 창으로 CLI 를 켜고, 로그인 기록 파일(`~/.claude/.credentials.json`, `~/.gemini/oauth_creds.json`, `~/.codex/auth.json`)이 생기면 시험 질문 한 번. 파일을 못 알아채도 [로그인 끝났어요]로 넘어감.
 - 시험 질문에는 학교 자료를 넣지 않음. 업무자료 AI 로 쓰기는 연결된 뒤 따로 누르는 단추(내용이 밖으로 나가는 선택이므로 저절로 바꾸지 않음).
+- **CLI 도구 끄기(2026-12-10, 에이전트 모드 검토에서 찾은 보안 구멍)**: 쪽지·공문 등 남이 쓴 글이 질문에 들어가므로, 그 글 속 지시로 AI 가 파일을 읽거나 명령·검색을 하지 못하게 세 CLI 모두 도구를 끔. 가짜 서버로 CLI 가 보내는 도구 목록을 세어 확인(Claude Code 2.1.337·Gemini 0.73·Codex 0.175). Claude: `--tools ""`(0개), 옵션 모르는 예전 판은 다시 묻지 않고 업데이트 안내. Gemini: 화면 없이 불러도 파일 읽기·구글 검색이 켜져 있었음 → 임시 폴더에 `toolName="*" deny` 규칙 파일 + `--admin-policy`·`-e none`·`--allowed-mcp-server-names none`(0개). `--approval-mode plan` 은 오히려 파일 쓰기가 켜져 쓰지 않음. Codex: `--sandbox read-only` 여도 명령 실행 도구가 있었음 → `--disable shell_tool/unified_exec/view_image/multi_agent`·`-c web_search=disabled`·`--ignore-user-config`·`--ephemeral`(남는 파일 고치기 도구는 읽기 전용이라 못 씀). 모르는 `-c` 키나 기능 이름은 실행 자체가 멈추므로 확인한 것만 넣음. 채점 앱(`desk/examai.py`)도 같은 `cliai.command` 를 씀.
 - 0.6.102: CLI 는 매번 빈 임시 폴더에서 부르므로, 새 Gemini CLI 의 '믿는 폴더' 검사(아니면 화면 없이 부를 때 멈춤)를 `GEMINI_CLI_TRUST_WORKSPACE=true` 로 넘김. 믿는 폴더는 빈 임시 폴더라 학교 자료가 보이지 않음. 명령 줄 옵션(`--skip-trust`)이 아닌 환경 변수로 넘겨 예전 Gemini CLI 에서도 '모르는 옵션' 오류가 나지 않게.
 - 0.6.102: Codex 로그인은 검은 창 대신 숨겨 켜고 Codex 가 찍는 로그인 주소(`auth.openai.com/oauth/authorize` 모양만)를 화면 단추로 넘김 — 선생님이 쓰는 브라우저에서 열려 확실하고, 창에서 잘린 긴 주소를 복사할 일이 없음. 로그인 자체는 여전히 선생님이 브라우저에서 직접. 로그인 기록 파일의 바뀐 시각(`login_at`)으로 끝났는지 보므로 [로그인 다시]도 같은 흐름.
 
@@ -302,7 +303,7 @@
 
 ## 사용량 줄이기 (0.6.39, 선생님 2026-12-01 "Pc 사용량과 개발을 위한 클로드 사용량 점검")
 - 실측(학교 PC desk.log 11/20~12/01): CLI 호출 평소 하루 7~36번, 12/01 70번(파일 정리 AI 상한 20번 지킴). 11/30 1,664번은 0.6.32 뒤 재발 없음.
-- Claude CLI(`cliai.CLAUDE_LIGHT`): `--tools "" --strict-mcp-config --disable-slash-commands --no-session-persistence --system-prompt <짧은 영어>`. 진짜 안내문(한국어)은 표준 입력 그대로(윈도우 cmd 가 명령 줄의 긴 한국어·줄바꿈을 깨뜨릴 수 있음). 'unknown option' 이면 옵션 없이 한 번 더, 앱을 끌 때까지 그대로. 모델은 선생님 설정 그대로(요약·분류는 haiku 를 추천만).
+- Claude CLI(`cliai.CLAUDE_LIGHT`): `--tools "" --strict-mcp-config --disable-slash-commands --no-session-persistence --system-prompt <짧은 영어>`. 진짜 안내문(한국어)은 표준 입력 그대로(윈도우 cmd 가 명령 줄의 긴 한국어·줄바꿈을 깨뜨릴 수 있음). 'unknown option' 이면 옵션 없이 다시 묻지 않음(도구가 켜지므로, 아래 '도구 끄기'). 모델은 선생님 설정 그대로(요약·분류는 haiku 를 추천만).
 - 전용 창·인쇄 창(`window.LIGHT_FLAGS`): `--disable-extensions --disable-sync --disable-component-update --disable-background-networking --disable-default-apps`. 이미 받아진 폴더(data/app-window)는 지우지 않음.
 - 실시간 감시(`Watcher(hold=)`): 파일 정리가 옮기는 동안(`fileorg.running`) 쉼. 끝난 뒤 평소처럼 한 번 기다렸다 수집하므로 그 사이 온 쪽지도 놓치지 않음.
 
