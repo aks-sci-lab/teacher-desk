@@ -268,16 +268,15 @@ function build() {
             await navigator.clipboard.writeText(text);
             toast('표를 복사했어요. 엑셀이나 산출기초조사서에 붙여 넣으세요');
         }) }, '📋 표 복사');
-    // 에듀파인 품의등록 → 품목 표 [파일] 올리기 양식(품목내역.xlsx)과 같은 칸 차례. 내 PC '다운로드' 에 받고 '만든 문서' 에도 둠.
-    const eduBtn = el('button.btn', { type: 'button', title: '에듀파인 품의등록 품목 [파일] 올리기에 고를 엑셀(내용·규격·수량·단위·예상단가·예상금액)',
+    // 에듀파인 품의등록 → 품목 표 [파일] 올리기 양식(품목내역통합.xls: 내용·규격·단위·수량·예상단가)과 같은 옛 엑셀. 내 PC '다운로드' 에 받고 '만든 문서' 에도 둠.
+    const eduBtn = el('button.btn', { type: 'button', title: '에듀파인 품의등록 품목 [파일] 올리기에 고를 엑셀(.xls: 내용·규격·단위·수량·예상단가)',
         onclick: guarded(async () => {
             if (!st.items.length) return toast('먼저 물건을 담아 주세요');
             const r = await api.post('/api/pumui/edufine-xlsx');
             const res = await api.post('/api/pumui/edufine-xlsx', { download: true });
             download(await res.blob(), r.output);
             setState(await api.get('/api/pumui')); drawSum();
-            toast(`에듀파인 엑셀을 받았어요(${r.rows}줄, ${won(r.total)}). 품의등록 품목 표의 [파일] 올리기에서 다운로드 폴더의 이 파일을 고르세요`, 'info', 9000,
-                { action: { label: '엑셀로 보기', onClick: () => import('./xlsxedit.js').then(m => m.openXlsxEditor({ output: r.output })) } });
+            toast(`에듀파인 엑셀(.xls)을 받았어요(${r.rows}줄, ${won(r.total)}). 품의등록 품목 표의 [파일] 올리기에서 다운로드 폴더의 이 파일을 고르세요`, 'info', 9000);
         }) }, '📤 에듀파인 엑셀');
     const body = el('div.pm',
         el('div.pm-top', title, budget, el('label.pm-due', { title: '에듀파인 완료요구일자' }, '언제까지', due)),
