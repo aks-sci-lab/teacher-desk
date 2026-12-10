@@ -17,7 +17,7 @@
       ['neis-auto-seteuk-core', 'seteuk-core.js'],
       ['neis-auto-page-seteuk', 'page-seteuk.js'],
       ['neis-auto-generic', 'page-inspect-generic.js']
-    ] : [['neis-auto-generic', 'page-inspect-generic.js']]; // 에듀파인 등: 읽기만 하는 일반 분석기 하나
+    ] : [['neis-auto-generic', 'page-inspect-generic.js'], ['neis-auto-edufine', 'page-edufine.js']]; // 에듀파인: 읽기만 하는 분석기 + 🧾 품의 넣기(page-edufine.js, 카드에서 누를 때만)
     for (const [id, file] of files) {
       const script = document.createElement('script');
       script.id = id;
@@ -83,6 +83,8 @@
     });
   }
 
+  if (IS_EDU) self.__neisCallPage = callPageBridge;   // 🧾 품의 넣기 카드(edufine-card.js, 같은 ISOLATED 쪽)가 씀
+
   // 자동 기록(팝업 [화면 분석] 탭에서 켬): 새 화면이 열리면 그 구조(값 없음)를 업무 데스크로. 5초마다 열린 화면 목록만 가볍게 봄
   const SITE = IS_NEIS ? 'neis' : IS_EDU ? 'edufine' : 'other';
   const seen = new Set();
@@ -108,6 +110,7 @@
 
   chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
     if (!message || !message.action) return false;
+    if (message.action === 'EDU_CARD_OPEN') return false;   // 카드(edufine-card.js)가 받음
 
     if (IS_EDU && !['INSPECT_GENERIC', 'SCREEN_SIGNATURE', 'REQ_COUNT'].includes(message.action)) { sendResponse({ ok: false, edufine: true, error: '에듀파인에서는 화면 분석만 돼요.' }); return false; }
     const g = gatePayload(message.action, message.payload || {});

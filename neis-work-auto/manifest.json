@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "나이스·에듀파인 자동입력",
-  "version": "0.2.2",
+  "version": "0.2.3",
   "description": "4세대 나이스(eXBuilder6) 개인근무상황관리 자동입력 및 화면 구조 자동 분석기",
   "permissions": [
     "storage",
@@ -21,7 +21,8 @@
       ],
       "js": [
         "verified.js",
-        "content.js"
+        "content.js",
+        "edufine-card.js"
       ],
       "run_at": "document_idle"
     },
@@ -56,7 +57,8 @@
     },
     {
       "resources": [
-        "page-inspect-generic.js"
+        "page-inspect-generic.js",
+        "page-edufine.js"
       ],
       "matches": [
         "https://*.use.go.kr/*"
