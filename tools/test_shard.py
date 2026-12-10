@@ -9,7 +9,11 @@ GitHub 자동 시험이 시험 1,900여 개를 한 줄로 도는 대신, 같은 
 - 고르게 나누려고 시험 파일마다 걸린 시간 표를 씁니다: 리눅스 tests/timings.json, 윈도우 tests/timings-windows.json
   (윈도우는 파일마다 느려지는 정도가 달라 따로 잼 — 파일 이름·경로를 많이 다루는 시험이 특히 느림).
   표에 없는 새 파일은 시험 개수 × 평균 시간으로 어림합니다. 표는 `--timings-out` 으로 다시 만들 수 있고,
-  윈도우 표는 GitHub 의 windows-full 갈래가 Artifacts(timings-windows-N)로 올린 것을 모아 씁니다.
+  돌릴 때마다 로그 맨 끝에 'TIMINGS {…}' 한 줄로 파일마다 걸린 시간을 찍으므로, 윈도우 표는
+  GitHub 의 windows-full 네 갈래 로그를 받아 `--collect-log` 로 모읍니다.
+
+  gh api repos/aks-sci-lab/teacher-desk/actions/jobs/<갈래 작업 번호>/logs > w1.log   # 네 갈래 모두
+  python tools/test_shard.py --collect-log w1.log w2.log w3.log w4.log --timings-out tests/timings-windows.json
 
   python tools/test_shard.py --shard 2/3                 # 셋으로 나눈 것 중 둘째 갈래만 돌림
   python tools/test_shard.py --shard 1/1 --timings-out tests/timings.json   # 전체를 돌리며 시간 표 새로 쓰기
@@ -30,6 +34,7 @@ TIMINGS = ROOT / "tests" / "timings.json"
 TIMINGS_WINDOWS = ROOT / "tests" / "timings-windows.json"
 GUESS_PER_TEST = 0.25          # 시간 표에 없는 새 시험 파일: 시험 하나에 0.25초로 어림
 FAILED_PREFIX = "unittest.loader._FailedTest."
+LOG_MARK = "TIMINGS "            # 로그에 찍는 시간 표 한 줄의 머리
 
 
 def discover(root=ROOT):
@@ -161,16 +166,41 @@ def run(names, modules, verbosity=2, timings_out=None):
     return result
 
 
+def collect_logs(paths, out):
+    """CI 로그들의 'TIMINGS {…}' 줄을 모아 시간 표 파일에 합침 → 모은 파일 수."""
+    merged = load_timings(out) if Path(out).exists() else {}
+    found = 0
+    for path in paths:
+        for line in Path(path).read_text(encoding="utf-8", errors="replace").splitlines():
+            at = line.find(LOG_MARK + "{")
+            if at < 0:
+                continue
+            data = json.loads(line[at + len(LOG_MARK):])
+            merged.update({k: round(float(v), 2) for k, v in data.items() if k.startswith("tests.")})
+            found += 1
+    if not found:
+        raise SystemExit("로그에서 'TIMINGS {…}' 줄을 찾지 못했습니다")
+    Path(out).write_text(json.dumps(dict(sorted(merged.items())), ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+    return found
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     pick = ap.add_mutually_exclusive_group(required=True)
     pick.add_argument("--shard", help="돌릴 갈래, 예: 2/3")
     pick.add_argument("--only", help="목록 파일에 적힌 시험 파일만 돌림")
     pick.add_argument("--list", type=int, metavar="N", help="N 갈래로 나눈 모습만 보여 줌")
+    pick.add_argument("--collect-log", nargs="+", metavar="LOG", help="CI 로그의 TIMINGS 줄을 모아 --timings-out 에 씀")
     ap.add_argument("--timings", help="나눌 때 쓸 시간 표(기본: 리눅스 tests/timings.json, 윈도우 tests/timings-windows.json)")
     ap.add_argument("--timings-out", help="돌린 시험 파일마다 걸린 시간을 이 파일에 씀")
     ap.add_argument("-q", "--quiet", action="store_true", help="시험 이름을 하나하나 찍지 않음")
     args = ap.parse_args(argv)
+
+    if args.collect_log:
+        if not args.timings_out:
+            raise SystemExit("--collect-log 는 --timings-out 과 같이 써야 합니다")
+        print(f"로그 {collect_logs(args.collect_log, args.timings_out)}개의 시간을 {args.timings_out} 에 모았습니다")
+        return 0
 
     modules = discover()
     total = sum(s.countTestCases() for _, s in modules)
@@ -195,6 +225,7 @@ def main(argv=None):
     result = run(names, modules, verbosity=1 if args.quiet else 2, timings_out=args.timings_out)
     slow = sorted(result.module_seconds.items(), key=lambda kv: -kv[1])[:5]
     print(f"{label} 끝: 시험 {result.testsRun}개 · 오래 걸린 파일 " + ", ".join(f"{k} {v:.0f}초" for k, v in slow))
+    print(LOG_MARK + json.dumps({k: round(v, 2) for k, v in sorted(result.module_seconds.items())}, ensure_ascii=False))
     return 0 if result.wasSuccessful() else 1
 
 

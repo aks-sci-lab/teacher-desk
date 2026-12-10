@@ -238,15 +238,8 @@ jobs:
         run: Expand-Archive dist/teacher-desk-windows.zip -DestinationPath check
       - name: 들어 있는 Python 으로 시험 (갈래 ${{ matrix.shard }}/4)
         working-directory: check/TeacherDesk/teacher-desk
-        run: python\python.exe -X utf8 tools\test_shard.py --shard ${{ matrix.shard }}/4 --timings-out "$env:RUNNER_TEMP\timings-windows-${{ matrix.shard }}.json"
-      - name: 시험 파일마다 걸린 시간 올리기 (갈래가 쏠리면 tests/timings-windows.json 을 이것으로 다시 씀)
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: timings-windows-${{ matrix.shard }}
-          path: ${{ runner.temp }}/timings-windows-${{ matrix.shard }}.json
-          retention-days: 14
-          if-no-files-found: ignore
+        # 로그 맨 끝 'TIMINGS {…}' 한 줄 = 파일마다 걸린 시간. 갈래가 쏠리면 네 갈래 로그로 tests/timings-windows.json 을 다시 씀(tools/test_shard.py --collect-log)
+        run: python\python.exe -X utf8 tools\test_shard.py --shard ${{ matrix.shard }}/4
 
   release:
     needs: [tests, node, eval-rules, windows-zip, windows-full]   # 모든 시험 갈래가 통과해야 배포

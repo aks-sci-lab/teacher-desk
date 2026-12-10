@@ -37,7 +37,7 @@ RHWP_DIR=/tmp/rp/package node --test tests/*.test.cjs tests/*.test.mjs
 ## CI 기다리기
 1. PR 에서는 `tests (1/3)`~`(3/3)`·`node`·`eval-rules`·`windows-zip` 모두 성공해야 '시험 통과'(빠른 배포 U1, 2026-12-10 — 모두 동시에 시작, 약 6분). `.md` 만 바꾼 PR 은 `docs` 하나만 돈다.
    - `windows-zip` 은 이제 윈도우 짧은 묶음(`tests/windows_smoke.txt`)·켜기·업데이트 확인만. 윈도우 **전체** 시험은 `windows-full (1/4)`~`(4/4)` 가 main 머지 뒤에 돌고 배포 관문(실패하면 그 판은 안 나감). 배치 파일·업데이트·백그라운드처럼 윈도우에 민감한 PR 은 라벨 `full-windows` 를 붙이고 푸시하면 PR 에서도 돈다(또는 `gh api -X POST repos/aks-sci-lab/teacher-desk/actions/workflows/desk-portable.yml/dispatches -f ref=<브랜치>`).
-   - 시험 나누기는 `tools/test_shard.py`(빼지 않고 나누기만, 시간 표 `tests/timings.json`). 한 갈래만 손으로: `python tools/test_shard.py --shard 2/3`, 나눔 보기 `--list 4`. 새 시험 파일이 많이 늘어 갈래가 한쪽으로 쏠리면 `--shard 1/1 --timings-out tests/timings.json` 으로 표를 다시 씀.
+   - 시험 나누기는 `tools/test_shard.py`(빼지 않고 나누기만, 시간 표 `tests/timings.json`). 한 갈래만 손으로: `python tools/test_shard.py --shard 2/3`, 나눔 보기 `--list 4`. 새 시험 파일이 많이 늘어 갈래가 한쪽으로 쏠리면 리눅스는 `--shard 1/1 --timings-out tests/timings.json` 으로, 윈도우는 main 실행의 `windows-full` 네 갈래 로그를 받아(`gh api repos/aks-sci-lab/teacher-desk/actions/jobs/<작업 번호>/logs > w1.log`) `python tools/test_shard.py --collect-log w1.log w2.log w3.log w4.log --timings-out tests/timings-windows.json` 으로 다시 씀(Artifacts 받기는 이 작업 환경에서 막힘).
    - 빠른 배포 U0(2026-12-09)부터 main 의 `release` 작업은 **판(VERSION)을 올린 머지만** Releases·웹에 내보냄. 판을 안 올린 머지(새벽 머지)는 시험만 하고 `release` 가 '내보내지 않음' 으로 끝남(실패 아님). 그래서 판은 정한 때(아침·점심, 급한 고침은 바로) 한 번 올려 머지하면 됨. 배포 확인 = `release` 작업 성공 + Releases `latest.json` 판 + 태그 `desk-v<판>`.
    ```bash
    gh api repos/aks-sci-lab/teacher-desk/commits/<sha>/check-runs --jq '.check_runs[]|[.name,.status,.conclusion]|@tsv'

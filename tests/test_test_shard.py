@@ -97,6 +97,21 @@ class RealTreeTests(unittest.TestCase):
         self.assertIn("tests.test_import_all", names)
         self.assertNotIn("tests.test_background", names, "windows-zip 의 따로 된 단계가 이미 돌림")
 
+    def test_collect_log_merges_timings_lines(self):
+        with tempfile.TemporaryDirectory() as d:
+            d = Path(d)
+            (d / "w1.log").write_text("2026-12-10T02:30:00Z 갈래 1/4 끝\n2026-12-10T02:30:00Z TIMINGS "
+                                      '{"tests.test_a": 12.345, "nope": 1}\n', encoding="utf-8")
+            (d / "w2.log").write_text('TIMINGS {"tests.test_b": 3}\n', encoding="utf-8")
+            out = d / "t.json"
+            out.write_text('{"tests.test_old": 1.0, "tests.test_a": 99}', encoding="utf-8")
+            self.assertEqual(test_shard.collect_logs([d / "w1.log", d / "w2.log"], out), 2)
+            self.assertEqual(json.loads(out.read_text(encoding="utf-8")),
+                             {"tests.test_a": 12.35, "tests.test_b": 3.0, "tests.test_old": 1.0})
+            (d / "empty.log").write_text("시험만\n", encoding="utf-8")
+            with self.assertRaises(SystemExit):
+                test_shard.collect_logs([d / "empty.log"], out)
+
     def test_unknown_name_in_list_stops(self):
         with tempfile.TemporaryDirectory() as d:
             p = Path(d) / "list.txt"
@@ -139,7 +154,7 @@ class WorkflowTests(unittest.TestCase):
         self.assertIn("github.event_name != 'pull_request'", block, "main·손으로 돌리기에서는 늘")
         self.assertIn("full-windows", block, "PR 은 라벨이 있을 때만")
         self.assertIn("build_portable.py", block, "들어 있는 Python 으로 시험")
-        self.assertIn("--timings-out", block, "윈도우 시간 표를 다시 쓸 수 있게 갈래마다 시간을 올림")
+        self.assertIn("--collect-log", block, "윈도우 시간 표를 다시 쓰는 법이 적혀 있어야 함")
 
     def test_release_waits_for_every_test_job(self):
         block = job_block(self.wf, "release")
