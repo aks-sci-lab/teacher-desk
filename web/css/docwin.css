@@ -12,7 +12,8 @@
 
 /* 머리: 왼쪽 제목 | 가운데 아이콘(체크·끌기) | 오른쪽 창 단추 */
 .dw-head {
-    display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 8px;
+    /* 12-10 점검 고-11: 좁은 창(430px)에서 오른쪽 단추가 가운데 끌기 손잡이와 겹치지 않게 — 줄어드는 것은 제목만 */
+    display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 8px;
     height: 42px; flex: none; padding: 0 6px 0 14px; background: var(--surface-2); border-bottom: 1px solid var(--line);
     cursor: grab; user-select: none; touch-action: none;
 }

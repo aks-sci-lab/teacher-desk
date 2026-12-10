@@ -33,6 +33,30 @@ class ItemRawTests(unittest.TestCase):
         with self.assertRaises(ApiError):
             api.item_raw(app, {}, {}, str(it["id"]))
 
+    def test_raw_follows_tidy_move(self):
+        """12-10 점검 고-4: 자료 정리가 공문 파일을 업무 폴더로 옮겨도 [원문 보기]가 원본을 찾음 (업무 폴더 밖은 여전히 안 줌)."""
+        from desk import attachfile
+        from desk.api import itemraw as api
+        e = self.env
+        src = e.edu / "연수 안내.hwp"
+        shutil.copy(FIX / "minutes.hwp", src)
+        e.collector.run("manual")
+        it = e.db.one("SELECT id FROM items WHERE file_path = ?", (str(src),))
+        work = Path(e.tmp.name) / "업무"
+        (work / "연수").mkdir(parents=True)
+        moved = work / "연수" / "연수 안내.hwp"
+        shutil.move(str(src), moved)
+        attachfile.ensure_schema(e.db)
+        e.db.execute("INSERT INTO attach_files(item_id, name, src, path, category, how, at) VALUES(?,?,?,?,?,?,?)",
+                     (it["id"], moved.name, str(src), str(moved), "연수", "낱말", "2026-12-10 09:30"))
+        app = types.SimpleNamespace(db=e.db, config=e.config)
+        e.config.values["folderdoc_folder"] = ""
+        with self.assertRaises(ApiError):
+            api.item_raw(app, {}, {}, str(it["id"]))
+        e.config.values["folderdoc_folder"] = str(work)
+        status, data, _, _ = api.item_raw(app, {}, {}, str(it["id"]))
+        self.assertEqual((status, data), (200, moved.read_bytes()))
+
 
 if __name__ == "__main__":
     unittest.main()

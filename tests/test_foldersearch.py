@@ -106,6 +106,8 @@ class FolderSearchTests(unittest.TestCase):
         paths = ["교과별 시수표.txt", "과학과 운영 계획.txt"]
         self.assertEqual(foldersearch.cited("과학 교사는 5명입니다.\n참고: 교과별 시수표", paths), ["교과별 시수표.txt"])
         self.assertEqual(foldersearch.cited("내일 일정은 없습니다.", paths), [])
+        two = "잔액은 6만 원입니다.\n참고: 교과별 시수표\n참고: 받은 자료 「예산 안내」"   # 12-10 점검 부장 고-11
+        self.assertEqual(foldersearch.cited(two, paths), ["교과별 시수표.txt"])
 
     def test_ask_sends_whole_table_and_reports_cited_only(self):
         cfg = {"ai_enabled": True, "ai_base": "http://127.0.0.1:1234/v1", "ai_work_provider": "cli",

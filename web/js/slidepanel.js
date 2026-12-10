@@ -99,6 +99,7 @@ export function slidePanel({ name, app, panel, rail, slidClass, floating, stayOp
         if (e.key === 'Escape' && shown && floating() && !e.isComposing) {
             const inPanel = panel.contains(e.target);
             if (!inPanel && document.querySelector('.modal-back')) return;   // 확인 창이 떠 있으면 그 창부터
+            if (!inPanel && e.target.closest?.('.dw')) return;   // 12-10 점검: 위에 떠 있는 문서 창에서 누른 Esc 는 그 창 몫(밑의 쪽지 창을 닫지 않음)
             if (inPanel) e.preventDefault();
             close();
         }

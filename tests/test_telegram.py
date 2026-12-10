@@ -1,6 +1,6 @@
 import time
 import unittest
-from datetime import date
+from datetime import date, timedelta
 
 from desk.telegram import Bot
 from tests.fake_telegram import FakeTelegram
@@ -67,6 +67,22 @@ class BotTests(unittest.TestCase):
         self.assertIn("조퇴 1명 · 외출 1명", text)
         self.assertNotIn("비밀", text)
         self.assertNotIn("병원", text)
+
+    def test_today_and_todos_include_ai_summary_todos(self):
+        """12-10 점검 고-5: 웹 브리핑에 보이는 AI 할 일이 텔레그램 '오늘'·'할 일'에도 (지운 줄·7일 넘는 것은 빼고)."""
+        t = date.today()
+        md = lambda d: f"{d.month}/{d.day}"   # noqa: E731
+        self.env.db.set_meta("ai_weekly", {"at": "x", "text": (
+            f"### 꼭 할 일\n- {md(t)} 16:00 · 부장회의 안건 제출 [1]\n- {md(t + timedelta(days=20))} · 먼 일\n- 연수 신청서 확인\n"
+            f"### 알아 둘 내용\n- 실험실 열쇠"), "ids": [1]})
+        self.env.db.set_meta("ai_hidden", [])
+        today = self.bot.answer("today")
+        self.assertIn("🤖 AI 가 찾은 할 일 2건", today)
+        self.assertIn("16:00 · 부장회의 안건 제출", today)
+        self.assertNotIn("먼 일", today)
+        todos = self.bot.answer("todos")
+        self.assertIn("부장회의 안건 제출", todos)
+        self.assertNotIn("꼭 할 일이 없습니다", todos)
 
     def test_detail_levels(self):
         (self.env.edu / "연수 안내.txt").write_text("신청: 2099년 1월 2일까지\n대상: 전 교원", encoding="utf-8")

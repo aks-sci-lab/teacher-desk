@@ -121,10 +121,17 @@ export function createWorkbench({ onStep, onMode, onBack, onOpen, side } = {}) {
     wb.sheet = sheet;
 
     // ---------------------------------------------------------------- AI (오른쪽 채팅창으로)
-    async function aiCall(mode, extra, history, question = '') {
+    // 12-10 점검 고-6: [평가] 대화는 메뉴 하나로 이어지므로, 이 평가에서 한 말만 '앞 대화'로 (새 초안은 앞 대화 없이)
+    const asked = new Map();   // 평가 번호 → 그 평가에서 보낸 말
+    const said = (id, q) => { if (!asked.has(id)) asked.set(id, new Set()); asked.get(id).add(q); };
+    async function aiCall(mode, extra, history, question = '', me = question) {
         const d = wb.cur;
         const wasEmpty = isEmptySheet(d.sheet);
-        const r = await api.post('/api/evalwb/ai', { mode, question, sheet: d.sheet, eval_mode: modeOf(d.sheet), history, ...extra });
+        const mine = asked.get(d.id) || new Set();
+        history = mode === 'draft' ? [] : (history || []).filter(h => mine.has(h.q));
+        said(d.id, me);
+        // 고-1: 이 평가가 붙은 계획서 줄(이름·비율·시기·방법)을 서버가 같이 보냄 → 다른 영역으로 초안을 만들지 않게
+        const r = await api.post('/api/evalwb/ai', { mode, question, sheet: d.sheet, eval_mode: modeOf(d.sheet), history, draft_id: d.id, ...extra });
         if (!r.sheet) return r;
         const s = r.sheet;
         const summary = `블록 ${blockCount(s)}개 · 채점 요소 ${(s.rubric || []).length}개${totalPoints(s) ? ` · 만점 ${totalPoints(s)}점` : ''}`;
@@ -150,8 +157,15 @@ export function createWorkbench({ onStep, onMode, onBack, onOpen, side } = {}) {
             }),
         };
     }
-    const review = () => runDockTask({ me: '🔎 이 평가 검토해 줘 (오류·논란·모호한 기준)', note: `🧱 ${wb.cur.title} 함께 보냄`,
-        run: h => aiCall('review', {}, h) });
+    const REVIEW_ME = '🔎 이 평가 검토해 줘 (오류·논란·모호한 기준)';
+    const review = () => runDockTask({ me: REVIEW_ME, note: `🧱 ${wb.cur.title} 함께 보냄`,
+        run: h => aiCall('review', {}, h, '', REVIEW_ME) });
+    // 정할 것 가: 계획서 파일 없이 계획서 표의 이 줄로 바로 초안
+    const rowDraft = () => {
+        const me = `📋 계획서 표의 '${wb.cur.title}' 줄로 수행평가 초안 만들어 줘`;
+        runDockTask({ me, note: '📋 계획서 줄(이름·비율·시기·방법) 함께 보냄', wait: 'AI 가 계획서 줄에 맞춰 블록과 채점 기준표를 만드는 중… (1~3분)',
+            run: h => aiCall('draft', {}, h, '', me) });
+    };
 
     const planDrop = guarded(async file => {
         if (!PLAN_EXT.test(file.name)) throw new Error('한글(.hwp·.hwpx)·PDF·워드(.docx)·글(.txt) 파일을 끌어 놓아 주세요.');
@@ -161,9 +175,10 @@ export function createWorkbench({ onStep, onMode, onBack, onOpen, side } = {}) {
         wb.cur.plan_name = file.name;
         scheduleSave();
         render();
-        runDockTask({ me: `📎 ${file.name} 으로 수행평가 초안 만들어 줘`, note: `📄 계획서 ${ex.chars.toLocaleString()}자${ex.truncated ? '(앞부분)' : ''} 함께 보냄`,
+        const me = `📎 ${file.name} 으로 수행평가 초안 만들어 줘`;
+        runDockTask({ me, note: `📄 계획서 ${ex.chars.toLocaleString()}자${ex.truncated ? '(앞부분)' : ''} 함께 보냄`,
             wait: 'AI 가 계획서를 읽고 블록과 채점 기준표를 만드는 중… (1~3분)',
-            run: h => aiCall('draft', { plan_name: file.name, plan_text: ex.text }, h) });
+            run: h => aiCall('draft', { plan_name: file.name, plan_text: ex.text }, h, '', me) });
     });
     const pickFile = e => {
         const input = el('input', { type: 'file', accept: '.hwp,.hwpx,.pdf,.docx,.txt,.md', dataset: { suggestTitle: '📎 어떤 평가 계획서를 올릴까요?' },
@@ -210,10 +225,11 @@ export function createWorkbench({ onStep, onMode, onBack, onOpen, side } = {}) {
         const r = await api.postBytes('/api/evalwb/from-doc', { name: doc.name, mode: m }, doc.bytes);
         wb.step = 'plan';
         await load(r.draft.id);
-        runDockTask({ me: `📤 ${doc.name} 을(를) 수행평가로 바꿔 줘 (${MODES[m].title})`,
+        const me = `📤 ${doc.name} 을(를) 수행평가로 바꿔 줘 (${MODES[m].title})`;
+        runDockTask({ me,
             note: `📄 문서 ${Number(r.chars || 0).toLocaleString()}자${r.truncated ? '(앞부분)' : ''} 함께 보냄`,
             wait: 'AI 가 문서의 문항을 블록과 채점 기준표로 바꾸는 중… (1~3분)',
-            run: h => aiCall('draft', { plan_name: doc.name, plan_text: r.text }, h) });
+            run: h => aiCall('draft', { plan_name: doc.name, plan_text: r.text }, h, '', me) });
     });
 
     // ---------------------------------------------------------------- 미리보기 (학생 태블릿)
@@ -310,7 +326,8 @@ export function createWorkbench({ onStep, onMode, onBack, onOpen, side } = {}) {
                     ? el('div', el('b', `📄 ${d.plan_name}`), el('span.small.muted', ' · 다른 계획서를 끌어 놓거나 눌러서 고르면 AI 가 다시 만들어요(지금 것은 [↩ 되돌리기]로 살릴 수 있어요)'))
                     : el('div', el('div.wb-drop-big', '📥 평가계획서를 여기에 끌어 놓으세요'),
                         el('div.small.muted', '한글(.hwp·.hwpx)·PDF·워드 · 누르면 파일 고르기 · AI 가 블록과 채점 기준표 첫 초안을 만들어 오른쪽 AI 채팅창에 보여 줘요'))),
-            empty ? el('div.row.wb-or', el('span.small.muted', '계획서 없이 시작하려면'),
+            empty ? el('div.row.wb-or', el('span.small.muted', '계획서 파일 없이 시작하려면'),
+                d.area_id ? el('button.btn.small.primary', { type: 'button', onclick: rowDraft, title: '앱 안 계획서 표의 이 평가 줄(이름·비율·시기·방법)로 AI 초안' }, '📋 계획서 표의 이 줄로 AI 초안') : null,
                 evalMode() === 'tablet' ? el('button.btn.small', { type: 'button', onclick: guarded(async () => { setSheet(await basicTemplate(wb.cur.title), '기본 틀'); show('build'); }) }, '기본 틀(AI 대화 → 정리 → 돌아보기)로 시작') : null,
                 el('button.btn.small', { type: 'button', onclick: () => { show('build'); addBlock(ctx); } }, '빈 평가에 블록 더하기')) : null,
             el('section.wb-sec', el('div.wb-sec-h', el('b', '📝 평가 정보')), infoFields()),
@@ -358,7 +375,7 @@ export function createWorkbench({ onStep, onMode, onBack, onOpen, side } = {}) {
         get title() { return `수행평가 작업대 · ${wb.cur?.title || ''}`; },
         hint: '예) "2번 카드 하나를 헷갈리는 걸로 바꿔 줘"',
         buttons: [{ label: '🔎 AI 검토', title: '오류·논란·모호한 기준 찾기', run: () => review() }],
-        ask: (q, history) => aiCall('edit', {}, history, q),
+        ask: (q, history) => aiCall('edit', {}, history, q, q),
     };
     function syncTask() { setDockTask(active && root.isConnected && !root.hidden && wb.cur && planSteps() ? task : null); }
 

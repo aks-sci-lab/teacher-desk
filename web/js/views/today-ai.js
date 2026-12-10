@@ -1,7 +1,7 @@
 // 📋 브리핑의 AI 요약: 요약 상태를 받아 오고, 저절로 요약을 시작하고, 받은 자료 칸 아래 작은 줄 + [요약 ⋯] 팝업으로 보여 줌
 // (0.6.113 전에는 요약이 큰 카드 하나였음 → 이제 요약 줄은 할 일·오늘·받은 자료 칸에 나눠 들어가고 여기엔 상태와 단추만)
 import { api } from '../api.js';
-import { el, clear, guarded, dayLabel, modal, whenLabel } from '../ui.js';
+import { el, clear, guarded, dayLabel, modal, whenLabel, todayIso } from '../ui.js';
 import { store } from '../store.js';
 import { rerender, hideAi } from './today-todo.js';
 
@@ -24,7 +24,9 @@ function popMenu(anchor, rows) {
     const box = el('div.brief-pop', rows.filter(Boolean));
     document.body.append(box);
     const r = anchor.getBoundingClientRect();
-    box.style.top = `${r.bottom + 4 + window.scrollY}px`;
+    // 12-10 점검: 칸 맨 아래 단추라 아래로만 펴면 창 밖으로 잘림 → 아래 자리가 모자라면 위로 폄
+    const up = r.bottom + 4 + box.offsetHeight > window.innerHeight && r.top - 4 - box.offsetHeight >= 0;
+    box.style.top = `${(up ? r.top - 4 - box.offsetHeight : r.bottom + 4) + window.scrollY}px`;
     box.style.left = `${Math.max(8, r.right - box.offsetWidth + window.scrollX)}px`;
     const close = e => { if (!box.contains(e.target) && e.target !== anchor) { box.remove(); document.removeEventListener('mousedown', close, true); } };
     setTimeout(() => document.addEventListener('mousedown', close, true), 0);
@@ -49,7 +51,7 @@ export function aiFooter(st, ai, hiddenCount) {
     const draw = (running, note) => {
         const more = el('button.btn.small', { title: '요약 다시 만들기·범위·숨긴 줄', onclick: () => popMenu(more, [
             st.new_count ? el('button', { onclick: () => run('new') }, `새 것만 요약 (${st.new_count}건)`) : null,
-            el('button', { onclick: () => run('full', res.range === 'week' ? 'week' : 'visit') }, '전체 다시 요약'),
+            el('button', { onclick: () => run('full', res.range === 'week' ? 'week' : 'visit') }, res.text ? '전체 다시 요약' : '요약하기'),
             res.range === 'week' ? el('button', { onclick: () => run('full', 'visit') }, '마지막으로 닫은 이후로 요약')
                 : el('button', { onclick: () => run('full', 'week') }, '지난 1주일로 요약'),
             hiddenCount ? el('button', { onclick: () => hiddenModal(ai, st.hidden || []) }, `숨긴 줄 ${hiddenCount}개 보기`) : null,
@@ -58,7 +60,9 @@ export function aiFooter(st, ai, hiddenCount) {
         ]) }, '요약 ⋯');
         clear(foot,
             running ? el('span.ai-run', el('span.spin'), running) : el('span', res.at ? `AI 요약 ${res.at.slice(11, 16)}${dayLabel(res.at.slice(0, 10)).includes('오늘') ? '' : ` (${dayLabel(res.at.slice(0, 10), false)})`} · ${res.used ?? res.count ?? 0}건` : 'AI 요약 아직 없음',
-                st.new_count && !running ? el('b', ` · 새 자료 ${st.new_count}건`) : ''),
+                st.new_count && !running ? el('b', ` · 새 자료 ${st.new_count}건`) : '',
+                !running && !st.new_count && res.checked && !res.checked.added && res.checked.at > (res.updates?.[0]?.at || res.at || '')
+                    ? el('span.muted', ` · ${res.checked.at.slice(11, 16)} 뒤 새 자료 없음`) : ''),
             note ? el('span.bad', note) : null,
             el('span.spacer'), more);
     };
@@ -77,12 +81,16 @@ export function aiFooter(st, ai, hiddenCount) {
         if (auto) {
             const want = st.visit?.since;
             const madeThisVisit = res.at && st.visit?.start && res.at >= st.visit.start;
-            const same = (res.range === 'visit' && res.since === want) || (res.range === 'week' && madeThisVisit);
+            // 12-10 점검: 이번 접속에서 이미 새 자료를 확인했으면(없었어도) 같은 것으로 봄 — 1분마다 다시 시키지 않게
+            const same = (res.range === 'visit' && res.since === want) || (res.range === 'week' && madeThisVisit)
+                || (!!want && res.checked?.since === want);
+            // 오늘 만든 요약이 있으면 다시 열어도 덮지 않고 그 뒤 새 것만 덧붙임 (아침에 찾은 할 일이 사라지지 않게)
+            const todayMade = res.text && res.at?.slice(0, 10) === todayIso();
             const last = (res.updates?.[0]?.at || res.at || '').replace(' ', 'T');
             const recent = last && Date.now() - new Date(last) < AUTO_GAP_MS;
             if (same && (!st.new_count || recent)) return;
-            kind = same ? 'new' : 'full';
-            if (!same) range = 'visit';
+            kind = same || todayMade ? 'new' : 'full';
+            range = 'visit';
             if (st.auto_window && !st.auto_window.allowed) return;   // 0.5.98: 저절로 하는 요약은 내 수업 시간에만
             if (st.error) return;   // 방금 실패했으면 열 때마다 다시 하지 않음 ([요약 ⋯] 로 직접)
         }

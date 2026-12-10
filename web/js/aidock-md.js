@@ -108,7 +108,10 @@ export function renderMd(text) {
         if (k.kind === 'li' || k.kind === 'ol') {
             para = null; table = null;
             const tag = k.kind === 'li' ? 'ul' : 'ol';
-            if (!list || listTag !== tag) { list = add(tag, 'md-list'); listTag = tag; }
+            if (!list || listTag !== tag) {
+                list = add(tag, 'md-list'); listTag = tag;
+                if (tag === 'ol' && parseInt(k.mark, 10) > 1) list.start = parseInt(k.mark, 10);   // 12-10 점검 고-14: 5번부터면 5부터
+            }
             const li = document.createElement('li');
             if (k.depth) li.style.marginLeft = `${k.depth}em`;
             if (k.kind === 'ol') li.dataset.mark = k.mark;

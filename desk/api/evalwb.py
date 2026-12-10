@@ -119,7 +119,8 @@ def evalwb_ai(app, q, body):
     history = body.get("history") if isinstance(body.get("history"), list) else []
     sheet = body.get("sheet") if isinstance(body.get("sheet"), dict) else None
     eval_mode = body.get("eval_mode") if body.get("eval_mode") in evalwb.EVAL_MODES else None
-    r = _wb(evalwb.ask, app.db, app.config, mode, question, sheet, plan_name, plan_text, history[:10], eval_mode)
+    did = body.get("draft_id") if isinstance(body.get("draft_id"), int) else None
+    r = _wb(evalwb.ask, app.db, app.config, mode, question, sheet, plan_name, plan_text, history[:10], eval_mode, did)
     app.db.log(f"평가 작업대: AI {({'draft': '초안', 'edit': '고치기', 'review': '검토'})[mode]}")
     return r
 

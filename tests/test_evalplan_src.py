@@ -58,6 +58,7 @@ class RuleTests(unittest.TestCase):
         rows = evalplan_src.rule_rows(sidechat.extract_attachment("작년.hwpx", hwpx_table(TALL_METHOD))["text"])
         self.assertEqual([(r["kind"], r["title"], r["when_text"]) for r in rows], [
             ("written", "중간고사", "4월"), ("written", "기말고사", "7월"), ("perf", "탐구 보고서", "5월"), ("perf", "실험 발표", "6월")])
+        self.assertEqual([r.get("method") for r in rows], ["선택형·서술형", "선택형·서술형", "보고서", "발표"])   # 12-10 점검 고-10
 
     def test_hwpx_tables_both_ways(self):
         from desk import sidechat

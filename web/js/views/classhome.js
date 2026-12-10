@@ -53,17 +53,17 @@ function seatNode(d, cells, i, nameOf, onSwap) {
     const memo = d.memo[n] || '';
     const miss = d.missing[n] || [];
     const node = el('button', {
-        type: 'button', className: `ch-seat${st ? ' st-' + KIND_CLASS[st.kind] : ''}`, draggable: true,
+        type: 'button', className: `ch-seat${st ? ' st-' + KIND_CLASS[st.kind] : ''}`, draggable: true, 'data-ai-keep': '',   // AI 에 이름·출결이 감(이름은 가려서), 메모는 안 감
         title: '누르면 이 학생 팝업 · 끌어서 다른 자리와 바꾸기',
         onclick: e => openStudent(d, n, nameOf(n), e.currentTarget),
         oncontextmenu: e => { e.preventDefault(); openStudent(d, n, nameOf(n), e.currentTarget); },
         ondragstart: e => { e.dataTransfer.setData('text/plain', JSON.stringify({ seat: i })); e.dataTransfer.effectAllowed = 'move'; },
     },
     el('span.ch-name', el('i', n), nameOf(n)),
-    el('span.ch-memo', roles.length ? el('b', roles.join('·')) : null, roles.length && memo ? ' · ' : '', memo),
+    el('span.ch-memo', { 'data-ai-skip': '' }, roles.length ? el('b', roles.join('·')) : null, roles.length && memo ? ' · ' : '', memo),
     el('span.ch-chips',
         st && el('span', { className: `pill st-${KIND_CLASS[st.kind]}` }, st.label),
-        miss.length ? el('span.ch-miss', { title: miss.join(', ') }, miss.length > 1 ? `안 낸 것 ${miss.length}` : miss[0]) : null));
+        miss.length ? el('span.ch-miss', { title: miss.join(', ') }, miss.length > 1 ? `안 낸 것 ${miss.length}` : `안 냄 · ${miss[0]}`) : null));
     dropOn(node, from => onSwap(from, i));
     return node;
 }

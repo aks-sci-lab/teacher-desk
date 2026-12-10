@@ -49,6 +49,10 @@ class LessonsCore(unittest.TestCase):
         cs = lessons.all_courses(self.db)
         self.assertEqual([(c["subj"], c["classes"]) for c in cs], [("통합과학", ["2-1"])])
 
+    def test_paste_skips_table_head(self):
+        rows = lessons.parse_lines("단원\t차시\t수업 내용\nⅠ. 물질\t1\t원소의 생성\n\t2\t주기율표")
+        self.assertEqual(rows, [("Ⅰ. 물질", "원소의 생성"), ("Ⅰ. 물질", "주기율표")])
+
     def test_progress_upto_and_undo(self):
         cid = lessons.add_course(self.db, "통합과학", ["2-1", "2-3"])
         ids = lessons.add_steps(self.db, cid, [("1", "가"), ("1", "나"), ("2", "다"), ("2", "라")])
@@ -60,7 +64,9 @@ class LessonsCore(unittest.TestCase):
         lessons.mark(self.db, cid, "2-1", ids[2])                       # 마지막 ✓ 다시 누름 → 한 칸 되돌림
         self.assertEqual(set(lessons.course(self.db, cid)["done"]["2-1"]), set(ids[:2]))
         lessons.mark(self.db, cid, "2-1", ids[3], mode="toggle")       # 건너뛰고 4차시만
-        self.assertEqual(lessons.course(self.db, cid)["next"]["2-1"], None)
+        c = lessons.course(self.db, cid)
+        self.assertEqual(c["next"]["2-1"], ids[2])                      # 12-10 정할 것 라: 안 한 차시 가운데 가장 앞이 다음
+        self.assertEqual(c["skipped"]["2-1"], [ids[2]])
         lessons.set_done(self.db, cid, "2-1", before)                   # 되돌리기
         self.assertEqual(lessons.course(self.db, cid)["done"]["2-1"], {})
         with self.assertRaises(lessons.LessonError):

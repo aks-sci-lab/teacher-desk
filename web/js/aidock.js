@@ -372,7 +372,7 @@ function build() {
             status.textContent = '동의하지 않아 보내지 않았어요.';
             return;
         }
-        const shot = withScreen.checked ? screenText() : null;
+        const shot = withScreen.checked ? screenText(!sendDoc && helper?.docText ? () => helper.docText() : null) : null;
         const docBody = sendDoc ? String(helper.docText() || '').trim() : '';
         const combinedScreen = [
             docBody ? `[지금 작성 중인 문서: ${helper.docName}]\n${docBody}` : '',

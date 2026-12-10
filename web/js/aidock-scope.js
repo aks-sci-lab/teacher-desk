@@ -12,7 +12,8 @@ import { activeTabInfo, menuList, showView, on } from './shell.js';
 import { createRelay } from './aidock-relay.js';
 
 const currentViewId = () => document.getElementById('app')?.dataset.view || '';
-const EXTRA_LABELS = { messenger: '메신저', inbox: '수신함', files: '업무 폴더' };   // 메뉴 단추가 없는 화면 (files: 12-08 점검 고-3, 정리 도우미·처음 업무 폴더 화면)
+// 12-10 점검 고-13: 합쳐져 메뉴 단추가 없어진 옛 메뉴(시간표·출결·달력·수신함)도 영어 이름 대신 한국어로
+const EXTRA_LABELS = { messenger: '메신저', inbox: '받은 자료', files: '업무 폴더', timetable: '시간표', attendance: '출결', calendar: '달력' };   // 메뉴 단추가 없는 화면 (files: 12-08 점검 고-3, 정리 도우미·처음 업무 폴더 화면)
 const viewLabel = id => menuList().find(m => m.id === id)?.label || EXTRA_LABELS[id] || '';
 // 0.6.156 왼쪽 💬 메신저 칸(쪽지 창)을 쓰는 중이면 '메신저 대화'로
 const msgOpen = () => !!document.querySelector('#mdock.slid, #mpop:not([hidden])');

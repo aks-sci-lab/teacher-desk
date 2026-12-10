@@ -66,10 +66,10 @@ export function openStep(wb) {
     return el('div.wb-open',
         classChips(wb),
         el('div.wb-card-box',
-            el('div.wb-st', el('span.ecl-st', { dataset: { st: e.status } }, STATUS[e.status] || e.status), el('span.small.muted', `입장 ${e.entered}/${e.seats} · 제출 ${e.submitted}${until}`)),
+            // 12-10 점검 고-4·어-15: 열려 있는 동안 상태·숫자·[■ 마감]은 아래 자리표 한 곳에서(30초마다 새로 고침) — 위에는 열기 전 상태만
+            e.status === 'open' ? null : el('div.wb-st', el('span.ecl-st', { dataset: { st: e.status } }, STATUS[e.status] || e.status), el('span.small.muted', `입장 ${e.entered}/${e.seats} · 제출 ${e.submitted}${until}`)),
             el('div.row',
-                e.status === 'open'
-                    ? el('button.btn.primary', { type: 'button', onclick: guarded(async () => { await post('close'); toast('닫았어요. 학생은 더 쓸 수 없어요.'); await wb.reload(); }) }, '■ 닫기')
+                e.status === 'open' ? null
                     : el('button.btn.primary', { type: 'button', onclick: () => askHours(async h => { await post('open', { hours: h }); toast(`${h}시간 동안 열었어요.`); await wb.reload(); }) }, '▶ 학생에게 열기'),
                 el('button.btn', { type: 'button', onclick: () => copy(e.url, '학생 주소를 복사했어요.') }, '🔗 학생 주소 복사'),
                 el('button.btn', { type: 'button', title: '블록을 고쳤으면 다시 올려야 학생 화면에 나와요(모든 반에 같이)', onclick: () => publish(0) }, '⟳ 고친 문항 다시 올리기'),

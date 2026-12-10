@@ -164,11 +164,11 @@ function coolCard(plan, ctx) {
     find.onclick = run(find, async () => {
         if (!plan.cool_ready) throw new Error('쿨메신저 쪽지 보내기는 학교 PC(윈도우)에서만 됩니다.');
         if (!to.value.trim()) throw new Error('받는 사람 이름을 적어 주세요.');
-        const r = await api.post('/api/cool/people', { name: to.value.trim() });
+        const r = await api.post('/api/cool/people', { name: to.value.trim(), group: !!plan.group && to.value.trim() === plan.to });   // 12-10 '○○부 선생님들께' = 부서 전체(나 빼고) 한 통
         token = r.token;
         clear(people, r.people.length
             ? r.people.map((p, i) => el('label.check', el('input', { type: 'radio', name: `cool-${r.token}`, value: i, checked: r.people.length === 1, onchange: ready }),
-                el('span', `${p.name} · ${p.dept || '부서 없음'}`)))
+                el('span', `${p.name} · ${p.dept || '부서 없음'}`, p.names ? el('small.muted', ` (${p.names.join(', ')})`) : null)))
             : el('p.small', `조직도에서 '${to.value.trim()}' 을(를) 찾지 못했습니다. 조직도에 보이는 이름 그대로 적어 주세요.`));
         c.status.textContent = r.people.length > 1 ? `같은 이름이 ${r.people.length}명입니다. 부서를 골라 주세요.` : '';
         // 2026-12-09 진짜 PC 점검: 이름을 찾은 뒤에도 '받는 사람을 알아듣지 못했습니다' 가 남아 있었음

@@ -192,8 +192,9 @@ def _auto_entries(db, root, days, budget):
 def _attach_entries(db, root, days, seen, budget):
     """첨부 자동 분류: 업무 폴더 밖(쿨메신저 받은 폴더)에서 옮겨 온 것. 자동 정리 기록과 같은 파일이면 그쪽 한 줄만."""
     out = []
-    for r in db.query("SELECT * FROM attach_files WHERE at >= ? AND src IS NOT NULL ORDER BY id DESC LIMIT 1000",
-                      (_cut(days),)):
+    # 12-10 점검 부장 고-10: 에듀파인 공문 파일도 '쪽지 첨부'로 보였음 → 자료 출처(what)를 같이
+    for r in db.query("SELECT a.*, i.source AS item_source FROM attach_files a LEFT JOIN items i ON i.id = a.item_id "
+                      "WHERE a.at >= ? AND a.src IS NOT NULL ORDER BY a.id DESC LIMIT 1000", (_cut(days),)):
         r = dict(r)
         undone = r["how"] == UNDONE
         if r["how"] in ATTACH_SKIP - {UNDONE} or (not undone and _norm(r["src"]) == _norm(r["path"])):
@@ -206,8 +207,27 @@ def _attach_entries(db, root, days, seen, budget):
         how = "되돌림" if undone else HOW.get(r["how"], r["how"] or "분류")
         e = _entry(f"attach:{r['id']}", "attach", r["at"] or "", r["name"], how,
                    [(_short(root, r["src"]), _short(root, r["path"]))], 1 if st == "ok" else 0, st, undone)
+        e["what"] = "공문 파일" if r.get("item_source") == "edufine" else "쪽지 첨부"
         out.append(e)
     return out
+
+
+def attach_count(db, org, days=7):
+    """최근 며칠 쪽지 첨부·공문 파일을 자동으로 옮긴 수 (정리 창 '최근 7일' 칸이 이것도 같이 셈 — 12-10 점검 부장 고-10).
+    업무 폴더 안 쿨메신저 폴더에서 자동 정리가 옮긴 것(auto_tidy 에 있는 것)은 거기서 이미 세므로 뺌."""
+    try:
+        root = _root(org)
+    except Exception:  # noqa: BLE001 — 업무 폴더 없음
+        return 0
+    seen = set()
+    for r in db.query("SELECT src, dst FROM auto_tidy WHERE root = ? AND at >= ?", (str(root), _cut(days))):
+        seen.update((_norm(root / r["src"]), _norm(root / r["dst"])))
+    n = 0
+    for r in db.query("SELECT src, path, how FROM attach_files WHERE at >= ? AND src IS NOT NULL", (_cut(days),)):
+        if r["how"] in ATTACH_SKIP or _norm(r["src"]) == _norm(r["path"]) or {_norm(r["src"]), _norm(r["path"])} & seen:
+            continue
+        n += 1
+    return n
 
 
 def _short(root, p):

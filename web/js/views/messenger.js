@@ -22,7 +22,7 @@ import { memoTabs } from './msgrelated.js';
 import { memoView, viewToggle } from './msgchat.js';
 import { memoImages } from './msgimages.js';
 import { attachChip, recFor, setupAttach, prepareFiles, MAX_FILES } from './msgattach.js';
-import { undoToast, finishedText } from '../undo.js';
+import { undoToast, finishedText } from '../undo.js'; import { store } from '../store.js';
 
 const TWO_COLUMNS_BELOW = 1600;   // 화면 너비가 이보다 좁으면 2칸 (15.6인치 노트북 125~150% = 2칸, 24인치 = 3칸, REVAMP Q5)
 const ONE_COLUMN_BELOW = 700;     // 이보다 좁으면(왼쪽 💬 칸) 한 칸: 목록 ↔ 쪽지
@@ -158,7 +158,7 @@ function renderPeople(box) {
                     'aria-expanded': String(!folded),
                     onclick: () => { state.folded.has(dept) ? state.folded.delete(dept) : state.folded.add(dept); render(); },
                 }, folded ? '▸ ' : '▾ ', dept || '부서 없음', el('span.n', ps.length)),
-                folded ? null : ps.map(personRow)));
+                ps.length > 1 ? el('button.btn.small.mp-all', { type: 'button', title: `${dept} 사람 모두(나 빼고)를 받는 사람에 넣고 새 쪽지를 써요 — 한 통으로 보냄`, onclick: () => startWrite(ps.filter(p => p.name !== (store.settings?.teacher_name || '').trim())) }, '✉ 전체') : null, folded ? null : ps.map(personRow)));   // 12-10 선생님 '한번에 보내게'
         }
         if (!groups.size) list.append(el('div.empty', '찾는 사람이 없습니다.'));
     }

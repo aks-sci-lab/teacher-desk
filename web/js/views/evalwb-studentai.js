@@ -109,7 +109,8 @@ export function aiStatusLine(sheet, evalStatus, get) {
         line.textContent = '🤖 학생 AI: 평가를 열면 이 PC 의 데스크 AI 가 학생 질문에 답해요(평가 중엔 데스크를 켜 두세요).';
         return line;
     }
-    get().then(st => {
+    const load = () => get().then(st => {
+        line.className = 'wb-aistat';
         if (!st.connected) { line.textContent = '🤖 학생 AI: 평가 클라우드 연결이 끊겨 답하지 못해요. ⚙ 설정 → 평가 클라우드에서 다시 연결해 주세요.'; line.classList.add('warn'); return; }
         const parts = [`답 ${st.answered}개`];
         if (st.failed) parts.push(`못 한 것 ${st.failed}개`);
@@ -117,6 +118,9 @@ export function aiStatusLine(sheet, evalStatus, get) {
         line.textContent = `🤖 학생 AI: 데스크가 답하는 중 · ${parts.join(' · ')}`;
         line.classList.add('on');
         if (st.last_error && st.failed) { line.append(el('span.hint', ` (최근 문제: ${st.last_error.slice(0, 80)} — ⚙ 설정 → AI 확인)`)); line.classList.add('warn'); }
-    }).catch(() => { line.textContent = '🤖 학생 AI: 상태를 읽지 못했어요.'; });
+    }).catch(() => { line.textContent = '🤖 학생 AI: 상태를 읽지 못했어요.'; })
+        // 12-10 점검 고-4: 열려 있는 동안 30초마다 다시 (화면을 떠나면 멈춤)
+        .finally(() => setTimeout(() => { if (line.isConnected && document.visibilityState === 'visible') load(); else if (line.isConnected) setTimeout(load, 30000); }, 30000));
+    load();
     return line;
 }

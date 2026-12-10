@@ -376,7 +376,8 @@ SCHEMA = """[평가 JSON 모양]
 MODES = {
     "draft": ("아래 문서를 읽고 이 수행평가의 첫 초안(블록과 채점 기준표)을 만들어 줘. 문서가 평가계획서이면 계획에 맞게 블록을 짜고, "
               "활동지·문제지(양식)이면 그 문항을 순서대로 알맞은 블록으로 옮긴다(문항 글은 그대로, 채점 기준표는 새로). "
-              "계획서에 여러 평가가 있으면 교사 요청이나 맨 앞 수행평가 하나만."),
+              "계획서에 여러 평가가 있으면 [이 평가] 에 적힌 줄의 평가 하나만(없으면 교사 요청, 그것도 없으면 맨 앞 수행평가). "
+              "계획서 파일 없이 [이 평가] 줄만 있으면 그 줄(이름·비율·시기·방법)에 맞게 짠다."),
     "edit": "교사 요청대로 지금 평가를 고쳐 줘. 요청과 관계없는 블록·기준은 그대로 둔다.",
     "review": ("지금 평가를 검토해 줘: 사실 오류, 논란이 될 내용, 모호한 채점 기준(상·중·하가 겹치거나 관찰할 수 없는 말), "
                "채점 요소가 없는 블록, 기준표에만 있고 블록이 없는 요소, 학생 태블릿에서 어려울 점. 고칠 것이 있으면 고친 평가도 준다."),
@@ -392,8 +393,26 @@ MODE_NOTE = {
 ANSWER = ('답 모양: {"reply": "교사에게 할 말(쉬운 한국어, 5줄 이내, 검토면 ✅/⚠ 목록)", "sheet": 고친 평가 JSON 전체 또는 고칠 것이 없으면 null}')
 
 
-def build_prompt(mode, question="", sheet=None, plan_name="", plan_text="", history=()):
+def target_text(db, did):
+    """12-10 점검 고-1: 이 평가가 붙은 계획서 줄 — AI 가 계획서 맨 앞 수행평가로 만들지 않게 이름·영역 줄을 같이 보냄."""
+    try:
+        d = db.one("SELECT title, area_id FROM eval_draft WHERE id = ?", (int(did),))
+    except (TypeError, ValueError):
+        return ""
+    if not d:
+        return ""
+    a = db.one("SELECT label, title, ratio, when_text, method FROM eval_area WHERE id = ?", (d["area_id"],)) if d["area_id"] else None
+    rows = [f"평가 이름: {d['title']}"] if d["title"] else []
+    if a:
+        rows.append("계획서 줄: " + " · ".join(x for x in (a["label"], a["title"], f"반영 {a['ratio']:g}%" if a["ratio"] else "",
+                                                       f"시기 {a['when_text']}" if a["when_text"] else "", f"방법 {a['method']}" if a["method"] else "") if x))
+    return "\n".join(rows)
+
+
+def build_prompt(mode, question="", sheet=None, plan_name="", plan_text="", history=(), target=""):
     parts = [SCHEMA, f"[할 일]\n{MODES[mode]}", MODE_NOTE[clean_mode((sheet or {}).get("mode"))]]
+    if target:
+        parts.append(f"[이 평가]\n{target}")
     if question:
         parts.append(f"[교사 요청]\n{question.strip()}")
     if plan_text:
@@ -415,17 +434,29 @@ def build_prompt(mode, question="", sheet=None, plan_name="", plan_text="", hist
     return "\n\n".join(parts)
 
 
+def _cut_reply(t):
+    m = re.search(r'"reply"\s*:\s*"((?:[^"\\]|\\.)*)"', t)
+    said = ""
+    if m:
+        try:
+            said = json.loads(f'"{m.group(1)}"')
+        except ValueError:
+            said = m.group(1)
+    return ("AI 답이 길어서 끝까지 오지 않아 [적용] 카드를 만들지 못했어요. 한 번 더 해 보거나, 고칠 곳을 나눠서 말해 보세요."
+            + (f"\n\n{said[:2000]}" if said else ""))
+
+
 def parse_answer(text):
     """AI 답 → (reply, sheet|None). JSON 앞뒤 군말·코드 울타리는 떼고, 못 읽으면 글 그대로 reply."""
     t = (text or "").strip()
     t = re.sub(r"^```(?:json)?\s*|\s*```$", "", t)
     start, end = t.find("{"), t.rfind("}")
-    if start < 0 or end <= start:
+    if start < 0 or (end <= start and '"reply"' not in t):
         return t[:2000] or "AI 답이 비어 있어요.", None
     try:
         data = json.loads(t[start:end + 1])
-    except ValueError:
-        return "AI 답을 평가 모양으로 읽지 못했어요. 한 번 더 말해 보세요.\n\n" + t[:800], None
+    except ValueError:   # 12-10 점검 고-3: 답이 길어 끊긴 JSON — 원문 대신 읽을 수 있는 말(reply)만
+        return _cut_reply(t), None
     if isinstance(data, dict) and "pages" in data and "reply" not in data:
         data = {"reply": "평가를 만들었어요.", "sheet": data}
     if not isinstance(data, dict):
@@ -445,11 +476,12 @@ def parse_answer(text):
     return reply, sheet
 
 
-def ask(db, config, mode, question="", sheet=None, plan_name="", plan_text="", history=(), eval_mode=None):
+def ask(db, config, mode, question="", sheet=None, plan_name="", plan_text="", history=(), eval_mode=None, draft_id=None):
     """데스크 AI 설정 하나로 묻고 → {reply, sheet|None, model}."""
     if mode not in MODES:
         raise WbError("알 수 없는 요청이에요.")
-    if mode == "draft" and not (plan_text or "").strip() and not (question or "").strip():
+    target = target_text(db, draft_id) if draft_id else ""
+    if mode == "draft" and not (plan_text or "").strip() and not (question or "").strip() and "계획서 줄" not in target:
         raise WbError("계획서 글을 읽지 못했어요. 한글·PDF·워드 파일을 끌어 놓아 주세요.")
     if mode == "edit" and not (question or "").strip():
         raise WbError("무엇을 바꿀지 써 주세요.")
@@ -459,7 +491,7 @@ def ask(db, config, mode, question="", sheet=None, plan_name="", plan_text="", h
     if eval_mode in EVAL_MODES:
         cur = cur or blank_sheet()
         cur["mode"] = eval_mode
-    prompt = build_prompt(mode, question, cur, plan_name, plan_text, history)
+    prompt = build_prompt(mode, question, cur, plan_name, plan_text, history, target)
     if not _LOCK.acquire(blocking=False):
         raise WbError("앞의 AI 요청을 아직 처리하는 중이에요. 끝나면 다시 해 주세요.")
     try:

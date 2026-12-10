@@ -48,7 +48,7 @@ def extract_attachment(name, data):
         for s in sheets:
             rows = []
             for row in s["rows"]:
-                vals = ["" if v is None else str(v).strip() for v in row]
+                vals = [xlsx.cell_text(v).strip() for v in row]
                 while vals and not vals[-1]:
                     vals.pop()
                 if any(vals):

@@ -99,12 +99,24 @@ def long_path(path):
     return Path(path)
 
 
-def item_file(config, file_path):
-    """항목의 원본 파일 (에듀파인·받은 파일 폴더 안에 아직 있는 문서만), 없으면 None. 화면·텔레그램 공용."""
+def item_file(config, file_path, db=None):
+    """항목의 원본 파일 (에듀파인·받은 파일 폴더 안에 아직 있는 문서), 없으면 None. 화면·텔레그램 공용.
+    12-10 점검 고-4: 자료 정리가 업무 폴더로 옮겼으면 옮긴 기록(attach_files)을 따라감 — 업무 폴더 안만."""
     fp = file_path or ""
     if not fp or "#" in fp:
         return None
     roots = [config[k] for k in SOURCES.values() if config[k]]
+    got = _inside(fp, roots)
+    if got or db is None or not config.get("folderdoc_folder"):
+        return got
+    try:
+        r = db.one("SELECT path FROM attach_files WHERE src = ? AND how != '되돌림' ORDER BY id DESC LIMIT 1", (fp,))
+    except Exception:   # 표가 없는 옛 DB
+        return None
+    return _inside(r["path"], [config["folderdoc_folder"]]) if r else None
+
+
+def _inside(fp, roots):
     try:
         p = Path(fp).resolve()
         allowed = [os.path.normcase(str(Path(r).resolve())).rstrip("\\/") + os.sep for r in roots]
