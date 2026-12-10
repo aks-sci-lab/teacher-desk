@@ -264,3 +264,57 @@ class BodyBoxAndDialogTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class FocusGuardTests(unittest.TestCase):
+    """12-10 원격 시험: 쪽지 채우는 동안 쿨메신저 쓰기·'열기' 창이 입력 자리를 가져감 → 지킴이가 곧바로 쓰던 창에 돌려줌."""
+
+    def setUp(self):
+        self.ui = coolwin.WinUI(profile=SimpleNamespace(body_class="Chrome_RenderWidgetHostHWND", ids={}))
+        coolwin.HIDE_COMPOSE["on"] = True
+        self.addCleanup(coolwin.HIDE_COMPOSE.__setitem__, "on", True)
+        self.fg = [77]
+        self.back = []
+        st = contextlib.ExitStack()
+        self.addCleanup(st.close)
+        p = lambda name, fn: st.enter_context(mock.patch.object(winui, name, fn, create=True))   # noqa: E731
+        p("IS_WINDOWS", True)
+        p("top_windows", lambda exe, visible_only=True: [4, 5])   # 쿨메신저 창 4(쓰기)·5(열기)
+        p("foreground", lambda: self.fg[0])
+        p("give_focus_back", lambda h, away: self.back.append((h, away)) or self.fg.__setitem__(0, h) or True)
+        st.enter_context(mock.patch.object(coolwin, "FOCUS_GUARD_POLL", 0.005))
+
+    def wait_for(self, n):
+        import time
+        end = time.monotonic() + 2
+        while len(self.back) < n and time.monotonic() < end:
+            time.sleep(0.01)
+
+    def test_gives_focus_back_from_cool_windows(self):
+        stop = self.ui.guard_focus(77)
+        try:
+            self.fg[0] = 4
+            self.wait_for(1)
+            self.fg[0] = 5
+            self.wait_for(2)
+        finally:
+            stop()
+        self.assertEqual(self.back, [(77, 4), (77, 5)])
+        self.assertEqual(self.ui.focus_returns, 2)
+
+    def test_leaves_other_programs_alone(self):
+        stop = self.ui.guard_focus(77)
+        self.fg[0] = 900   # 선생님이 다른 프로그램으로 옮김 → 건드리지 않음
+        import time
+        time.sleep(0.05)
+        stop()
+        self.assertEqual(self.back, [])
+
+    def test_no_guard_when_teacher_was_in_cool_or_hiding_off(self):
+        self.assertIsNone(self.ui.guard_focus(4)())   # 쓰던 창이 쿨메신저 창
+        coolwin.HIDE_COMPOSE["on"] = False
+        self.assertIsNone(self.ui.guard_focus(77)())
+        self.fg[0] = 4
+        import time
+        time.sleep(0.05)
+        self.assertEqual(self.back, [])

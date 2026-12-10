@@ -50,7 +50,8 @@ ID_LIST, ID_INBOX, ID_SAVE_ALL = _BASE["list"], _BASE["inbox"], _BASE["save_all"
 BODY_CLASS = coolprofile.KNOWN[coolprofile.BASELINE]["body_class"]
 OPEN_WAIT, CLOSE_WAIT, BODY_WAIT = 6.0, 10.0, 4.0
 HIDE_COMPOSE = {"on": True}   # 0.6.179 쓰기 창을 화면 밖에서 채우기 (화면 밖에서 본문이 안 들어가면 앱을 다시 켤 때까지 끔)
-NEW_WINDOW_POLL = 0.02   # 새로 뜬 쿨메신저 창을 이 간격(초)으로 찾아 곧바로 화면 밖으로 (0.1 → 0.02, 선생님 12-09 "계속 앞으로 나와")
+FOCUS_GUARD_POLL = 0.03   # 12-10 쪽지 채우는 동안 쿨메신저 창이 입력 자리를 가져갔는지 보는 간격(초)
+NEW_WINDOW_POLL = 0.02  # 새로 뜬 쿨메신저 창을 이 간격(초)으로 찾아 곧바로 화면 밖으로 (0.1 → 0.02, 선생님 12-09 "계속 앞으로 나와")
 BODY_FIND_WAIT = 4.0     # 쓰기 창 본문 칸이 그려질 때까지 기다리는 시간(초) — 학교 PC 12-09: 한 번만 찾다가 "본문 칸을 찾지 못해" 멈춤
 QUIET_IDLE, QUIET_WAIT = 1.5, 8.0   # 다시 해 보기 전: 마우스·키보드가 이만큼(초) 조용해질 때까지, 길어도 이만큼만 기다림
 WAKE_IDLE, WAKE_SETTLE = 30.0, 2.0   # 본문 넣기 전: PC 를 이만큼(초) 안 만졌으면 모니터를 깨우고 이만큼 기다림 (0.6.134)
@@ -385,6 +386,37 @@ class WinUI:
                     winui.unpin_top(pinned)
                 except Exception:
                     pass
+
+    focus_returns = 0   # guard_focus 가 입력 자리를 되찾아 준 횟수 (기록용)
+
+    def guard_focus(self, before):
+        """쪽지를 채우는 동안 쿨메신저 창(쓰기·파일 고르기)이 입력 자리를 가져가면 곧바로 쓰던 창(before)에 돌려줌.
+        멈추는 함수를 돌려줌(여러 번 불러도 됨). 12-10 원격 시험(0.6.238): 쓰기 창을 화면 밖으로 옮긴 직후에는 아직
+        앞 창이 아니어서 한 번 돌려주기가 헛돌고, 그 뒤 쓰기 창이 약 3초·'열기' 창이 0.6초 앞 창이 됨 → 치던 글이 샐 수 있었음.
+        화면 밖에서 본문이 안 들어가 숨기기를 끄면(HIDE_COMPOSE) 더 돌려주지 않음(창을 보이게 두고 넣는 길이라)."""
+        self.focus_returns = 0
+        if not winui.IS_WINDOWS or not before or not HIDE_COMPOSE["on"]:
+            return lambda: None
+        try:
+            if before in winui.top_windows(EXE, visible_only=False):   # 쓰던 창이 쿨메신저 창이면 지키지 않음
+                return lambda: None
+        except Exception:
+            return lambda: None
+        done = threading.Event()
+
+        def watch():
+            while not done.wait(FOCUS_GUARD_POLL):
+                if not HIDE_COMPOSE["on"]:
+                    return
+                try:
+                    fg = winui.foreground()
+                    if fg and fg != before and fg in winui.top_windows(EXE, visible_only=False) \
+                            and winui.give_focus_back(before, fg):
+                        self.focus_returns += 1
+                except Exception:
+                    pass
+        threading.Thread(target=watch, name="cool-focus-guard", daemon=True).start()
+        return done.set
 
     def hide_new(self, compose):
         """막 열린 쓰기 창을 곧바로 화면 밖으로 (잠깐이라도 앞에 보이지 않게)."""
