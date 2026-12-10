@@ -260,6 +260,7 @@ class PumuiCaptureTests(unittest.TestCase):
     def test_capture_pumui(self):
         self.req("POST", "/api/capture", {"action": "enable"})
         try:
+            self.req("POST", "/api/pumui/new", {})   # 같은 서버를 쓰는 다른 시험과 섞이지 않게 빈 품의로
             self.req("POST", "/api/pumui/items", {"name": "비커", "qty": 2, "price": 3000})
             self.assertEqual(self.ext("GET", "/capture/pumui", key=False)[0], 401)
             st, v = self.ext("GET", "/capture/pumui")
@@ -268,5 +269,21 @@ class PumuiCaptureTests(unittest.TestCase):
             st, r = self.ext("POST", "/capture/pumui/done", {"fp": v["fp"]})
             self.assertEqual(st, 200)
             self.assertEqual(self.req("GET", "/api/pumui")[1]["draft"]["edufine_fp"], v["fp"])
+        finally:
+            self.req("POST", "/api/capture", {"action": "disable"})
+
+    def test_capture_item(self):
+        """🧾 품의에 담기(E1b): 확장이 보낸 물건 하나를 지금 품의에 (판매처는 주소로, 남이 쓴 글은 걸러서)."""
+        self.req("POST", "/api/capture", {"action": "enable"})
+        try:
+            body = {"name": "<b>비커</b>\n500mL", "spec": "BK-500", "qty": 2, "price": "3,200원", "ship": 3000,
+                    "url": "https://item.gmarket.co.kr/Item?goodscode=1", "seller": "가짜", "note": "배송지"}
+            self.assertEqual(self.ext("POST", "/capture/item", body, key=False)[0], 401)
+            st, r = self.ext("POST", "/capture/item", body)
+            self.assertEqual(st, 200, r)
+            it = next(i for i in self.req("GET", "/api/pumui")[1]["items"] if i["id"] == r["id"])
+            self.assertEqual((it["seller"], it["price"], it["qty"], it["source"], it["note"]), ("G마켓", 3200, 2, "확장", ""))
+            self.assertNotIn("\n", it["name"])
+            self.assertEqual(self.ext("POST", "/capture/item", {"name": ""})[0], 400)
         finally:
             self.req("POST", "/api/capture", {"action": "disable"})

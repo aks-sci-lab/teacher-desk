@@ -338,10 +338,26 @@
     <p class="muted">나이스 일(근무 신청·세특·편제)은 나이스 화면에서 열면 여기에 떠요.</p>
   </section>
 
+  <!-- 쇼핑몰 상품 페이지: 🧾 품의에 담기 (E1b) -->
+  <section id="tab-shop" class="tab-panel">
+    <h2>🧾 품의에 담기 <small id="shopWhere"></small></h2>
+    <form id="shopForm" class="form-grid">
+      <label><span>품명</span><input id="shopName" type="text" maxlength="120" autocomplete="off" /></label>
+      <label><span>규격·옵션</span><input id="shopSpec" type="text" maxlength="120" autocomplete="off" placeholder="예: 500mL, 파랑" /></label>
+      <div class="row-2">
+        <label><span>수량</span><input id="shopQty" type="text" inputmode="numeric" value="1" /></label>
+        <label><span>단가(할인 전, 원)</span><input id="shopPrice" type="text" inputmode="numeric" /></label>
+      </div>
+      <label><span>배송비(원)</span><input id="shopShip" type="text" inputmode="numeric" value="0" /></label>
+      <p id="shopState" class="muted"></p>
+      <button id="btnShopAdd" class="btn-primary full" type="submit">🧾 품의에 담기</button>
+    </form>
+  </section>
+
   <!-- 나이스·에듀파인이 아닌 페이지 -->
   <section id="tab-none" class="tab-panel">
     <h2>여기서는 할 일이 없어요</h2>
-    <p class="muted">나이스나 에듀파인 화면에서 이 단추를 누르면, 그 화면에서 할 수 있는 일이 바로 떠요. 아래 [다른 일]에서 미리 적어 둘 수는 있어요.</p>
+    <p class="muted">나이스나 에듀파인 화면에서 이 단추를 누르면, 그 화면에서 할 수 있는 일이 바로 떠요. G마켓·옥션·11번가·예스24·네이버 상품 페이지에서는 🧾 품의에 담기가 떠요. 아래 [다른 일]에서 미리 적어 둘 수는 있어요.</p>
   </section>
   </main>
 
@@ -424,6 +440,7 @@
 
   <script src="verified.js"></script>
   <script src="popup-generic.js"></script>
+  <script src="popup-shop.js"></script>
   <script src="popup.js"></script>
   <script src="seteuk-core.js"></script>
   <script src="popup-seteuk.js"></script>
