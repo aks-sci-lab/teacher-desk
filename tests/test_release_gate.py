@@ -84,7 +84,7 @@ class WorkflowTests(unittest.TestCase):
 
     def test_release_is_its_own_job_main_only_and_queued(self):
         rel = job_block(self.portable, "release")
-        self.assertIn("needs: windows-zip", rel)                    # 윈도우 시험을 다 통과한 ZIP 만
+        self.assertRegex(rel, r"needs: \[[^\]]*windows-zip[^\]]*windows-full")   # 윈도우 확인·전체 시험을 다 통과한 ZIP 만 (U1)
         self.assertIn("if: github.ref == 'refs/heads/main' &&", rel)   # 손으로 돌린 다른 가지는 서명·배포 안 함
         self.assertIn("'desk-release'", rel)                        # 배포끼리 줄 세우기
         self.assertIn("cancel-in-progress: false", rel)
