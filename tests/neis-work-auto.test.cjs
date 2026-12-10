@@ -68,15 +68,19 @@ test('권한은 나이스만, 외부 서버로 보내지 않음', () => {
     assert.equal(m.host_permissions, undefined);
     // 배포 주소 목록은 진짜 나이스만. 모의 나이스는 선생님이 켤 때만 받는 이 PC 주소 허락(optional)으로
     // 에듀파인(*.use.go.kr)은 화면 분석만(일반 분석기 하나)
-    for (const cs of m.content_scripts) {
-        assert.deepEqual(cs.matches, ['https://*.neis.go.kr/*', 'https://*.use.go.kr/*']);
-        assert.deepEqual(cs.js, ['verified.js', 'content.js']);
-    }
+    // 쇼핑몰 칸(Alt+클릭 담기)은 학교 구입처 상품 주소만, 읽기·담기 두 파일만(쿠팡 없음)
+    assert.equal(m.content_scripts.length, 2);
+    const [neis, shop] = m.content_scripts;
+    assert.deepEqual(neis.matches, ['https://*.neis.go.kr/*', 'https://*.use.go.kr/*']);
+    assert.deepEqual(neis.js, ['verified.js', 'content.js']);
+    assert.deepEqual(shop.js, ['shop-read.js', 'shop-click.js']);
+    for (const u of shop.matches) assert.match(u, /^https:\/\/[\w*.-]*(gmarket|auction|11st|yes24|naver)\.(co\.kr|com)\//, u);
+    assert.doesNotMatch(JSON.stringify(shop.matches), /coupang|neis|use\.go/);
     assert.deepEqual(m.web_accessible_resources.map((w) => w.matches), [['https://*.neis.go.kr/*'], ['https://*.use.go.kr/*']]);
     assert.deepEqual(m.web_accessible_resources[1].resources, ['page-inspect-generic.js']);
     assert.deepEqual(m.optional_host_permissions, ['http://127.0.0.1/*', 'http://localhost/*']);
     assert.match(read('popup-mock.js'), /\/neis-mock\/\*/);
-    for (const f of ['page-bridge.js', 'content.js', 'popup.js', 'verified.js', 'popup-mock.js', 'page-inspect-generic.js', 'popup-generic.js', 'popup-shop.js', 'shop-read.js']) {
+    for (const f of ['page-bridge.js', 'content.js', 'popup.js', 'verified.js', 'popup-mock.js', 'page-inspect-generic.js', 'popup-generic.js', 'popup-shop.js', 'shop-read.js', 'shop-click.js']) {
         let s = read(f);
         if (f === 'page-inspect-generic.js') {   // 요청 세기 칸(E0)은 화면이 보내는 요청을 세기만: 새 요청·바깥 주소 없음
             const m = s.match(/\/\/ \[요청 세기 시작\][\s\S]*?\/\/ \[요청 세기 끝\]/);
@@ -373,9 +377,76 @@ test('🧾 품의에 담기(E1b): 상품 정보만 읽고, 누르기·통신 없
     assert.deepEqual([a.ok, a.name, a.spec, a.price, a.ship, a.from], [true, '비커 500mL 실험용', 'BK-500', 3200, 3000, '상품 정보']);
     assert.equal(a.url, 'https://item.gmarket.co.kr/Item?goodscode=1');   // 주소 뒤 # 은 뺌
     const b = run([], { 'og:title': '스포이트 3mL', 'product:price:amount': '500' });
-    assert.deepEqual([b.name, b.price, b.from], ['스포이트 3mL', 500, '페이지 태그']);
+    assert.deepEqual([b.name, b.spec, b.price, b.from], ['스포이트', '3mL', 500, '페이지 태그'], '용량은 규격으로');
     const c = run([], {}, '과학 도감 - 예스24');
     assert.deepEqual([c.name, c.price, c.from], ['과학 도감', 0, '창 제목']);
+});
+
+test('🧾 품명 다듬기: 광고 괄호·말은 빼고 용량·개수는 규격으로', () => {
+    const vm = require('node:vm');
+    const ctx = vm.createContext({ document: { title: '', querySelectorAll: () => [], querySelector: () => null }, location: { href: 'https://x.test/' }, URL, JSON });
+    vm.runInContext(read('shop-read.js'), ctx);
+    const t = (raw, spec) => JSON.parse(JSON.stringify(ctx.pumuiTidyName(raw, spec)));
+    assert.deepEqual(t('[12/10, 단하루 적립5%] [단독혜택] 이니스프리 레티놀 그린티 PDRN 앰플 30mL'), { name: '이니스프리 레티놀 그린티 PDRN 앰플', spec: '30mL' });
+    assert.deepEqual(t('★오늘출발★ 3M 포스트잇 76x76mm 10패드'), { name: '3M 포스트잇', spec: '76x76mm, 10패드' });
+    assert.deepEqual(t('A4 복사용지 80g 2500매 1박스'), { name: 'A4 복사용지', spec: '80g, 2500매, 1박스' });
+    assert.deepEqual(t('비커 500mL', 'BK-500'), { name: '비커 500mL', spec: 'BK-500' }, '규격이 이미 있으면 품명 그대로');
+    assert.deepEqual(t('(주)과학사 스포이트'), { name: '(주)과학사 스포이트', spec: '' }, '광고 아닌 괄호는 남김');
+});
+
+test('🧾 Alt+클릭 담기: Alt 만 눌렀을 때, 상품 페이지에서만', () => {
+    const vm = require('node:vm');
+    const src = read('shop-click.js');
+    assert.doesNotMatch(src, /\bfetch\(|XMLHttpRequest|sendBeacon|\.click\(|dispatchEvent|cart|basket/i, '누르기·통신·장바구니 읽기 없음');
+    const run = (href, ev, stored = {}) => {
+        let handler; const sent = []; const toasts = [];
+        const el = () => ({ style: {}, attachShadow: () => ({ appendChild() {} }), remove() {} });
+        const document = { addEventListener: (k, f, cap) => { if (k === 'click' && cap) handler = f; }, createElement: el,
+            documentElement: { appendChild: (h) => toasts.push(h) }, querySelector: () => null };
+        const chrome = { storage: { local: { get: async () => stored }, onChanged: { addListener() {} } },
+            runtime: { sendMessage: async (m) => { sent.push(m); return { ok: true, count: 1, total: 3200 }; } } };
+        const ctx = vm.createContext({ window: {}, document, location: { href }, chrome, setTimeout: () => 0, Date, Number, String,
+            pumuiShopRead: () => ({ ok: true, name: '비커', spec: '500mL', price: 3200, ship: 0, url: href }) });
+        vm.runInContext(src, ctx);
+        const e = { altKey: false, ctrlKey: false, metaKey: false, shiftKey: false, button: 0, isTrusted: true, ...ev,
+            stopped: false, preventDefault() { this.stopped = true; }, stopImmediatePropagation() {} };
+        handler(e);
+        return { e, sent, toasts };
+    };
+    const item = 'https://item.gmarket.co.kr/Item?goodscode=1';
+    const plain = run(item, {});
+    assert.equal(plain.e.stopped, false, '그냥 클릭은 평소대로');
+    assert.equal(plain.sent.length, 0);
+    assert.equal(run(item, { altKey: true, shiftKey: true }).sent.length, 0, 'Alt+Shift 는 아님');
+    assert.equal(run(item, { altKey: true, isTrusted: false }).sent.length, 0, '페이지가 만든 클릭은 무시');
+    const ok = run(item, { altKey: true });
+    assert.equal(ok.e.stopped, true, 'Alt+클릭은 쇼핑몰 동작 막음');
+    assert.equal(ok.sent[0].type, 'DESK_PUMUI_CLICK');
+    assert.deepEqual(Object.keys(ok.sent[0].item).sort(), ['name', 'price', 'qty', 'ship', 'spec', 'url']);
+    const list = run('https://browse.gmarket.co.kr/search?keyword=비커', { altKey: true });
+    assert.equal(list.sent.length, 0, '검색 목록에선 안내만');
+    assert.equal(list.toasts.length, 1);
+});
+
+test('🧾 Alt+클릭 담기: 쇼핑몰 탭에서 온 것만, 끄면 안 받음', async () => {
+    const item = { name: '비커', qty: 1, price: 3200, ship: 0, url: 'https://item.gmarket.co.kr/Item?goodscode=1' };
+    const b = loadBackground({ base: 'http://127.0.0.1:8770', key: 'K1' });
+    const r = await b.send({ type: 'DESK_PUMUI_CLICK', item }, { tab: { id: 3, url: 'https://item.gmarket.co.kr/Item?goodscode=1' } });
+    assert.equal(r.ok, true);
+    assert.equal(b.posts[0].url, 'http://127.0.0.1:8770/capture/item');
+    const late = (p) => Promise.race([p, new Promise((res) => setTimeout(() => res('없음'), 50))]);
+    for (const url of ['https://evil.example/', 'http://item.gmarket.co.kr/Item', 'https://www.coupang.com/vp/products/1', 'https://neis.go.kr/']) {
+        const x = loadBackground({ base: 'http://127.0.0.1:8770', key: 'K1' });
+        await late(x.send({ type: 'DESK_PUMUI_CLICK', item }, { tab: { id: 3, url } }));
+        assert.equal(x.posts.length, 0, `${url} 에선 안 받음`);
+    }
+    const off = loadBackground({ base: 'http://127.0.0.1:8770', key: 'K1' });
+    off.store.altClickPumui = false;
+    const r3 = await late(off.send({ type: 'DESK_PUMUI_CLICK', item }, { tab: { id: 3, url: item.url } }));
+    assert.equal(off.posts.length, 0, '꺼 두면 안 보냄');
+    assert.notEqual(r3?.ok, true);
+    assert.match(read('popup.html'), /id="chkAltClick"/);
+    assert.match(read('background.js'), /'shop-click\.js'/);
 });
 
 test('🧾 품의에 담기: 팝업에서만 데스크(/capture/item)로, 페이지 스크립트는 못 보냄', async () => {

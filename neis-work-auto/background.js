@@ -6,7 +6,7 @@
  *    주소·키는 데스크가 이 폴더에 써 두는 desk-link.json 에서 읽음. 이 PC(127.0.0.1) 말고는 보내지 않음.
  */
 const WATCH = ['manifest.json', 'background.js', 'content.js', 'verified.js', 'page-bridge.js', 'seteuk-core.js', 'page-seteuk.js',
-  'page-inspect-generic.js', 'popup.html', 'popup.js', 'popup-seteuk.js', 'popup-mock.js', 'popup-generic.js', 'popup-shell.js', 'popup-shop.js', 'shop-read.js'];
+  'page-inspect-generic.js', 'popup.html', 'popup.js', 'popup-seteuk.js', 'popup-mock.js', 'popup-generic.js', 'popup-shell.js', 'popup-shop.js', 'shop-read.js', 'shop-click.js'];
 
 async function codeHash() {
   let h = 2166136261;
@@ -29,6 +29,27 @@ async function readDeskLink() {
   } catch (_) { return null; }
 }
 
+// 쇼핑몰(🧾 품의에 담기를 받는 곳) — manifest 의 shop-click.js 주소와 같게
+const SHOP_HOSTS = ['gmarket.co.kr', 'auction.co.kr', '11st.co.kr', 'yes24.com', 'smartstore.naver.com', 'brand.naver.com', 'shopping.naver.com'];
+function isShopUrl(url) {
+  try {
+    const u = new URL(url);
+    return u.protocol === 'https:' && SHOP_HOSTS.some((d) => u.hostname === d || u.hostname.endsWith(`.${d}`));
+  } catch (_) { return false; }
+}
+
+async function postItem(it) {
+  const link = await readDeskLink();
+  if (!link) return { ok: false, error: '업무 데스크 연결 파일이 없어요(데스크를 켜 주세요)' };
+  const r = await fetch(`${link.base}/capture/item`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Desk-Capture-Key': link.key },
+    body: JSON.stringify({ name: it.name, spec: it.spec, qty: it.qty, price: it.price, ship: it.ship, url: it.url })
+  });
+  let j = {};
+  try { j = await r.json(); } catch (_) { /* 답이 JSON 이 아님 */ }
+  return r.ok ? { ok: true, ...j } : { ok: false, error: j.error || `업무 데스크가 받지 않았어요(${r.status})` };
+}
+
 chrome.runtime.onInstalled.addListener(async () => {
   await chrome.storage.local.set({ codeHash: await codeHash() });
   chrome.alarms.create('code-check', { periodInMinutes: 2 });
@@ -47,18 +68,16 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     readDeskLink().then((l) => sendResponse({ ok: true, linked: Boolean(l), base: l?.base || '' }));
     return true;
   }
-  if (msg?.type === 'DESK_PUMUI_ADD' && !sender.tab) {   // 팝업에서만(페이지 스크립트는 못 보냄)
+  // 🧾 품의에 담기: 팝업(탭 없음) 또는 쇼핑몰 상품 페이지의 Alt+클릭(shop-click.js, 쇼핑몰 탭에서 온 것만·켜 둔 때만)
+  const fromPopup = msg?.type === 'DESK_PUMUI_ADD' && !sender.tab;
+  const fromClick = msg?.type === 'DESK_PUMUI_CLICK' && sender.tab && isShopUrl(sender.tab.url);
+  if (fromPopup || fromClick) {
     (async () => {
-      const link = await readDeskLink();
-      if (!link) return { ok: false, error: '업무 데스크 연결 파일이 없어요(데스크를 켜 주세요)' };
-      const it = msg.item || {};
-      const r = await fetch(`${link.base}/capture/item`, {
-        method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Desk-Capture-Key': link.key },
-        body: JSON.stringify({ name: it.name, spec: it.spec, qty: it.qty, price: it.price, ship: it.ship, url: it.url })
-      });
-      let j = {};
-      try { j = await r.json(); } catch (_) { /* 답이 JSON 이 아님 */ }
-      return r.ok ? { ok: true, ...j } : { ok: false, error: j.error || `업무 데스크가 받지 않았어요(${r.status})` };
+      if (fromClick) {
+        const { altClickPumui } = await chrome.storage.local.get('altClickPumui');
+        if (altClickPumui === false) return { ok: false, error: 'Alt+클릭 담기가 꺼져 있어요' };
+      }
+      return postItem(msg.item || {});
     })().then(sendResponse, (e) => sendResponse({ ok: false, error: String(e?.message || e) }));
     return true;
   }
