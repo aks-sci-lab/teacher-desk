@@ -272,6 +272,35 @@ class XlsxApiTests(unittest.TestCase):
         saved_p = self.work / "출결표_고침2.xlsx"
         self.assertEqual(xlsxedit.read_editable(saved_p.read_bytes())[0]["rows"][1][1], "100")
 
+    def test_save_in_place_keeps_versions_and_restore(self):
+        """12-10 점검 부장 어-7·정할 것 라: 업무 폴더 엑셀은 그 파일에 바로 저장, 옛 판은 판 기록에서 되돌림."""
+        diff = lambda v: [{"part": "xl/worksheets/sheet1.xml", "r": 1, "c": 1, "v": v}]
+        cell = lambda: xlsxedit.read_editable(self.sample.read_bytes())[0]["rows"][1][1]
+        r1 = server.route(self.app, "POST", "/api/xlsxedit/save", {}, {"source": "folder", "path": "출결표.xlsx", "name": "출결표.xlsx", "diffs": diff("99")})
+        self.assertEqual((r1["saved_as"], r1["path"], r1["in_place"]), ("출결표.xlsx", "출결표.xlsx", True))
+        self.assertEqual(cell(), "99")
+        self.assertFalse(list(self.work.glob("*_고침*")))                     # 사본이 쌓이지 않음
+        server.route(self.app, "POST", "/api/xlsxedit/save", {}, {"source": "folder", "path": "출결표.xlsx", "name": "출결표.xlsx",
+                                                                 "target_path": r1["target_path"], "diffs": diff("100")})
+        self.assertEqual(cell(), "100")
+        vs = server.route(self.app, "GET", "/api/xlsxedit/versions", {"path": "출결표.xlsx"}, {})["versions"]
+        self.assertEqual(len(vs), 2)                                          # 처음 것(90)·99
+        server.route(self.app, "POST", "/api/xlsxedit/restore", {}, {"path": "출결표.xlsx", "id": vs[-1]["id"]})
+        self.assertEqual(cell(), "90")
+        self.assertEqual(len(server.route(self.app, "GET", "/api/xlsxedit/versions", {"path": "출결표.xlsx"}, {})["versions"]), 3)
+        with self.assertRaises(server.ApiError):
+            server.route(self.app, "POST", "/api/xlsxedit/restore", {}, {"path": "출결표.xlsx", "id": "../x"})
+
+    def test_form_folder_excel_still_saves_copy(self):
+        (self.work / "서식").mkdir()
+        form = self.work / "서식" / "예산 서식.xlsx"
+        form.write_bytes(_make_formatted_xlsx())
+        folderdoc.index_folder(self.env.db, self.work)
+        r = server.route(self.app, "POST", "/api/xlsxedit/save", {}, {"source": "folder", "path": "서식/예산 서식.xlsx", "name": "예산 서식.xlsx",
+                                                                     "diffs": [{"part": "xl/worksheets/sheet1.xml", "r": 1, "c": 1, "v": "5"}]})
+        self.assertEqual(r["saved_as"], "예산 서식_고침.xlsx")
+        self.assertEqual(xlsxedit.read_editable(form.read_bytes())[0]["rows"][1][1], "90")   # 서식은 그대로
+
     def test_local_open_raw_http_and_save_to_outputs(self):
         import http.client
         raw = _make_formatted_xlsx()

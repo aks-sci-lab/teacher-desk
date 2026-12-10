@@ -352,3 +352,7 @@
     color: var(--muted);
     background: var(--surface);
 }
+
+/* 🕘 판 기록 (12-10 점검 부장 어-7) */
+.xlsx-vers { display: grid; gap: 4px; min-width: 320px; padding: 4px 20px 16px; }
+.xlsx-ver { display: grid; grid-template-columns: 1fr auto auto; gap: 10px; align-items: center; padding: 4px 0; border-bottom: 1px solid var(--line); }

@@ -1,5 +1,6 @@
 // 📊 엑셀 편집기 왼쪽 막대(한글 편집기와 같은 .hwp-panel·.hwp-file·.hwp-tabs·.hwp-tool 구조)·서식·수식·오른쪽 클릭 메뉴
-import { el, guarded, toast, modal } from '../ui.js';
+import { el, guarded, toast, modal, askConfirm } from '../ui.js';
+import { api } from '../api.js';
 import { showMenu } from '../ctxmenu.js';
 import { colLetter, isNumericText } from './xlsxcalc.js';
 
@@ -41,10 +42,10 @@ function makeSwatches(ed) {
 export function buildPanel(ed) {
     ed.titleInp = el('input.xlsx-title', {
         type: 'text', value: ed.name.replace(/\.xlsx$/i, ''), readOnly: ed.existing,
-        title: ed.existing ? '기존 파일은 원본 옆에 _고침 파일로 저장됩니다' : '파일 이름',
+        title: ed.existing ? (inPlace(ed) ? '저장하면 이 파일에 바로 저장돼요 (옛 판은 [판 기록])' : '기존 파일은 원본 옆에 _고침 파일로 저장됩니다') : '파일 이름',
         oninput: () => { if (!ed.existing) { ed.name = (ed.titleInp.value.trim() || '새 엑셀') + '.xlsx'; ed.markDirty(); } },
     });
-    const whereText = ed.source === 'folder' ? '업무 폴더 · 저장하면 _고침 파일'
+    const whereText = ed.source === 'folder' ? (inPlace(ed) ? '업무 폴더 · 이 파일에 바로 저장' : '서식 폴더 · 저장하면 _고침 파일')
         : ed.source === 'output' ? '만든 문서'
         : ed.source === 'local' ? '내 PC 파일 · 저장하면 만든 문서에'
         : '새 문서 — 저장하면 만든 문서에';
@@ -59,8 +60,9 @@ export function buildPanel(ed) {
     ed.undoBtn.disabled = true;
     const copyBtn = toolBtn('📋', '복사', '선택 칸 복사 (Ctrl+C)', () => ed.copyRange());
     ed.exportBtn = toolBtn('⬇', '받기', '내 PC 로 내려받기', guarded(() => ed.exportFile()));
-    const quickTools = el('div.hwp-tools', { style: 'grid-template-columns: repeat(4, minmax(0, 1fr)); padding: 6px 0; border-bottom: 1px solid var(--line);' },
-        ed.saveBtn, ed.undoBtn, copyBtn, ed.exportBtn);
+    const versBtn = inPlace(ed) ? toolBtn('🕘', '판 기록', '저장하기 전 옛 판 보기·되돌리기', guarded(() => openVersions(ed))) : null;
+    const quickTools = el('div.hwp-tools', { style: `grid-template-columns: repeat(${versBtn ? 5 : 4}, minmax(0, 1fr)); padding: 6px 0; border-bottom: 1px solid var(--line);` },
+        ed.saveBtn, ed.undoBtn, copyBtn, ed.exportBtn, versBtn);
 
     // 늘 보이는 빠른 서식 줄 (새 엑셀)
     let quickFmt = null;
@@ -268,4 +270,27 @@ export function promptRenameSheet(ed, idx) {
         ],
     });
     inp.focus(); inp.select();
+}
+
+
+// 12-10 점검 부장 어-7·정할 것 라: 업무 폴더 엑셀은 그 파일에 바로 저장('양식'·'서식' 폴더만 _고침 사본), 옛 판은 판 기록에서 되돌리기
+export function inPlace(ed) {
+    return ed.source === 'folder' && !String(ed.src.path || '').split('/').slice(0, -1).some(d => d === '양식' || d === '서식');
+}
+
+async function openVersions(ed) {
+    const { versions } = await api.get(`/api/xlsxedit/versions?path=${encodeURIComponent(ed.src.path)}`);
+    const restore = async (v, m) => {
+        if (ed.dirty && !(await askConfirm({ title: '저장 안 한 고침이 있어요', message: '되돌리면 지금 화면에서 저장하지 않은 고침은 사라져요.', ok: '되돌리기', cancel: '그만두기' }))) return;
+        await api.post('/api/xlsxedit/restore', { path: ed.src.path, id: v.id });
+        m.close();
+        ed.undoStack.length = 0;
+        await ed.load();
+        toast(`${v.at} 판으로 되돌렸어요. 되돌리기 전 내용도 판 기록에 남아 있어요.`, 'ok');
+    };
+    const rows = versions.map(v => el('div.xlsx-ver', el('span', v.at), el('span.small.muted', `${Math.max(1, Math.round(v.size / 1024))}KB`),
+        el('button.btn.small', { type: 'button', onclick: guarded(() => restore(v, m)) }, '이 판으로 되돌리기')));
+    const m = modal({ title: '🕘 판 기록', body: el('div.xlsx-vers',
+        el('p.small.muted', versions.length ? '저장하기 바로 전 내용이에요 (새것 먼저). 되돌려도 지금 내용은 판 기록에 남아요.'
+            : '아직 남은 옛 판이 없어요. 이 편집기로 저장하면 그 전 내용이 여기에 생겨요.'), ...rows) });
 }

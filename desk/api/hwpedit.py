@@ -94,6 +94,20 @@ RECENT_LIMIT = 300
 
 
 FORM_DIR_NAMES = (folderdoc.FORM_CATEGORY, "서식")   # 12-10 점검 부장 어-6: 학교마다 '서식' 폴더라고도 부름
+
+
+def is_form_rel(rel):
+    """업무 폴더 안 '양식'·'서식' 폴더(어디 아래든)에 든 파일인지 — 서식은 고쳐도 그 폴더에 사본을 쌓지 않음 (12-10 부장 어-7)."""
+    return bool(set(Path(rel or "").parts[:-1]) & set(FORM_DIR_NAMES))
+
+
+def form_doc_stem(title, stem):
+    """서식을 채운 문서의 새 이름: 문서 첫 줄 제목, 없거나 '서식'·'양식'이면 서식 이름에서 '서식'·'양식'을 뺀 것."""
+    t = BAD_NAME.sub(" ", str(title or "")).strip(" .")[:60]
+    if t and not re.search(r"서식|양식", t):
+        return t
+    s = re.sub(r"\s*[_(\[]?(?:서식|양식)[)\]]?\s*", " ", re.sub(r"_고침\d*$", "", stem or "")).strip(" ._") or "새 문서"
+    return f"{s} {date.today():%m%d}"
 FORM_FILE = re.compile(r"양식|서식")                 # 담임 어-27: 이름에 '양식'·'서식' 이 든 업무 폴더 파일도 양식으로
 
 
@@ -232,6 +246,12 @@ def _save_locked(app, body, name, ext, data):
         target = _form_name(d, Path(name).stem, ext)
         where = "form"
         rel = target.resolve().relative_to(Path(base).resolve()).as_posix()
+    elif src and is_form_rel(src):   # 12-10 점검 부장 어-7: 서식을 채운 문서는 서식 폴더에 '서식_고침' 대신 '만든 문서'에 제목 이름으로
+        _folder_file(app, text_field(src, "파일", 500, required=True))   # 업무 폴더 안 파일인지만 확인
+        out = _folderdoc_dir(app)
+        out.mkdir(parents=True, exist_ok=True)
+        target = _form_name(out, form_doc_stem(body.get("title"), Path(name).stem), ext)
+        where, rel = "outputs", target.name   # 처음 저장하면 편집기가 넣을 업무 폴더를 한 번 물음 (F2 추천 폴더 칩)
     elif src:
         p = _folder_file(app, text_field(src, "파일", 500, required=True))
         target = _new_name(p.parent, Path(name).stem, ext)
