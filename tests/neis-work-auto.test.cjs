@@ -72,15 +72,15 @@ test('권한은 나이스만, 외부 서버로 보내지 않음', () => {
     assert.equal(m.content_scripts.length, 2);
     const [neis, shop] = m.content_scripts;
     assert.deepEqual(neis.matches, ['https://*.neis.go.kr/*', 'https://*.use.go.kr/*']);
-    assert.deepEqual(neis.js, ['verified.js', 'content.js']);
+    assert.deepEqual(neis.js, ['verified.js', 'content.js', 'edufine-card.js']);   // 카드는 에듀파인 주소에서만 깨어남
     assert.deepEqual(shop.js, ['shop-read.js', 'shop-click.js']);
     for (const u of shop.matches) assert.match(u, /^https:\/\/[\w*.-]*(gmarket|auction|11st|yes24|naver)\.(co\.kr|com)\//, u);
     assert.doesNotMatch(JSON.stringify(shop.matches), /coupang|neis|use\.go/);
     assert.deepEqual(m.web_accessible_resources.map((w) => w.matches), [['https://*.neis.go.kr/*'], ['https://*.use.go.kr/*']]);
-    assert.deepEqual(m.web_accessible_resources[1].resources, ['page-inspect-generic.js']);
+    assert.deepEqual(m.web_accessible_resources[1].resources, ['page-inspect-generic.js', 'page-edufine.js']);
     assert.deepEqual(m.optional_host_permissions, ['http://127.0.0.1/*', 'http://localhost/*']);
     assert.match(read('popup-mock.js'), /\/neis-mock\/\*/);
-    for (const f of ['page-bridge.js', 'content.js', 'popup.js', 'verified.js', 'popup-mock.js', 'page-inspect-generic.js', 'popup-generic.js', 'popup-shop.js', 'shop-read.js', 'shop-click.js']) {
+    for (const f of ['page-bridge.js', 'content.js', 'popup.js', 'verified.js', 'popup-mock.js', 'page-inspect-generic.js', 'popup-generic.js', 'popup-shop.js', 'shop-read.js', 'shop-click.js', 'page-edufine.js', 'edufine-card.js']) {
         let s = read(f);
         if (f === 'page-inspect-generic.js') {   // 요청 세기 칸(E0)은 화면이 보내는 요청을 세기만: 새 요청·바깥 주소 없음
             const m = s.match(/\/\/ \[요청 세기 시작\][\s\S]*?\/\/ \[요청 세기 끝\]/);

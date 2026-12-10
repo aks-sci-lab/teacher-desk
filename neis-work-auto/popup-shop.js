@@ -72,3 +72,11 @@
     else say(r?.error || '담지 못했어요', 'bad');
   });
 })();
+
+// 에듀파인 🧾 품의 넣기(E3-1): 지금 탭(에듀파인)에 카드를 띄우라고만 알리고 팝업은 닫음. 넣기는 카드(edufine-card.js)에서 선생님이 누를 때만.
+document.getElementById('btnEduPumui')?.addEventListener('click', async () => {
+  const [tab] = await chrome.tabs.query({ active: true, currentWindow: true }).catch(() => []);
+  if (!tab?.id || !/^https:\/\/[^/]+\.use\.go\.kr\//.test(tab.url || '')) return;
+  await chrome.tabs.sendMessage(tab.id, { action: 'EDU_CARD_OPEN' }).catch(() => null);
+  window.close();
+});

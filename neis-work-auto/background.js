@@ -6,7 +6,7 @@
  *    주소·키는 데스크가 이 폴더에 써 두는 desk-link.json 에서 읽음. 이 PC(127.0.0.1) 말고는 보내지 않음.
  */
 const WATCH = ['manifest.json', 'background.js', 'content.js', 'verified.js', 'page-bridge.js', 'seteuk-core.js', 'page-seteuk.js',
-  'page-inspect-generic.js', 'popup.html', 'popup.js', 'popup-seteuk.js', 'popup-mock.js', 'popup-generic.js', 'popup-shell.js', 'popup-shop.js', 'shop-read.js', 'shop-click.js'];
+  'page-inspect-generic.js', 'popup.html', 'popup.js', 'popup-seteuk.js', 'popup-mock.js', 'popup-generic.js', 'popup-shell.js', 'popup-shop.js', 'shop-read.js', 'shop-click.js', 'page-edufine.js', 'edufine-card.js'];
 
 async function codeHash() {
   let h = 2166136261;
@@ -35,6 +35,13 @@ function isShopUrl(url) {
   try {
     const u = new URL(url);
     return u.protocol === 'https:' && SHOP_HOSTS.some((d) => u.hostname === d || u.hostname.endsWith(`.${d}`));
+  } catch (_) { return false; }
+}
+
+function isEduUrl(url) {
+  try {
+    const u = new URL(url);
+    return u.protocol === 'https:' && u.hostname.endsWith('.use.go.kr');
   } catch (_) { return false; }
 }
 
@@ -78,6 +85,20 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         if (altClickPumui === false) return { ok: false, error: 'Alt+클릭 담기가 꺼져 있어요' };
       }
       return postItem(msg.item || {});
+    })().then(sendResponse, (e) => sendResponse({ ok: false, error: String(e?.message || e) }));
+    return true;
+  }
+  // 🧾 품의 넣기 카드(edufine-card.js): 에듀파인(https *.use.go.kr) 탭에서 온 것만. 데스크 품의 읽기·'넣음' 적기 둘뿐
+  if ((msg?.type === 'DESK_PUMUI_GET' || msg?.type === 'DESK_PUMUI_DONE') && sender.tab && isEduUrl(sender.tab.url)) {
+    (async () => {
+      const link = await readDeskLink();
+      if (!link) return { ok: false, error: '업무 데스크 연결 파일이 없어요(데스크를 켜 주세요)' };
+      const get = msg.type === 'DESK_PUMUI_GET';
+      const r = await fetch(`${link.base}/capture/pumui${get ? '' : '/done'}`, get ? { headers: { 'X-Desk-Capture-Key': link.key } }
+        : { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Desk-Capture-Key': link.key }, body: JSON.stringify({ fp: String(msg.fp || '') }) });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) return { ok: false, error: j.error || `업무 데스크가 받지 않았어요(${r.status})` };
+      return get ? { ok: true, draft: j } : { ok: true, at: j.at };
     })().then(sendResponse, (e) => sendResponse({ ok: false, error: String(e?.message || e) }));
     return true;
   }
