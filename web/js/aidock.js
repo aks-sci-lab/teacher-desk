@@ -383,7 +383,7 @@ function build() {
             docBody ? `📝 ${helper.docName} 함께 보냄 (${docBody.length.toLocaleString()}자)` : '',
             shot ? `📄 ${shot.title || '지금 화면'} 함께 보냄 (${shot.text.length.toLocaleString()}자${shot.full > shot.text.length ? ', 앞부분만' : ''})` : '',
             attachments.length ? `📎 ${attachments.map(a => a.name).join(', ')}` : '',
-            withFolder.checked ? `📁 업무 폴더 참고${wide?.all_years ? ' (지난 학년도 포함)' : ''}${wide?.personal ? ' (학생 자료 포함)' : ''}` : '',
+            withFolder.checked ? `📁 업무 폴더 참고${wide?.all_years ? ' (다른 학년도 포함)' : ''}${wide?.personal ? ' (학생 자료 포함)' : ''}` : '',
             sharedConvs.length ? `🔗 관련 문서 대화 ${sharedConvs.length}개 참고` : ''].filter(Boolean).join(' · ');
         bubble('me', text, notes || null);
         question.value = '';
