@@ -79,3 +79,40 @@ class FillTests(unittest.TestCase):
                 docput.plan(None, cfg, "a", "", "", "#1 = 가득", [1], mode="fill")
             self.assertEqual(ask.call_count, 1)
 
+
+
+    def test_fill_gets_my_info_related_files_and_label_only_cells(self):
+        """12-10 점검 담임 정할 것 바: 빈칸 채우기에 내 정보(오늘·학교·이름·담임 반)와 업무 폴더 관련 자료를 같이 줌.
+        '학년 반:'처럼 이름 뒤 값이 빈 칸도 빈칸으로 봄."""
+        from datetime import date
+        from pathlib import Path
+        from desk import folderdoc
+        from tests.test_collect import Env
+        from tests.test_folderdoc import FAKE, make_folder
+        env = Env()
+        self.addCleanup(env.close)
+        env.db.replace_students(FAKE)
+        root = Path(env.tmp.name) / "work"
+        root.mkdir()
+        make_folder(root)
+        folderdoc.index_folder(env.db, root)
+        env.config.values.update(ai_enabled=True, school_name="가짜고", teacher_name="정한결", grade="2", class_no="3")
+        me = docput.my_info(env.config, date(2026, 12, 10))
+        self.assertIn("2026-12-10(목) · 2026학년도", me)
+        self.assertIn("담임: 2학년 3반", me)
+        self.assertIn("학교: 가짜고", me)
+        self.assertIn("2026학년도", docput.my_info(env.config, date(2027, 2, 1)))   # 3월 전은 지난 학년도
+        self.assertIn("담임 아님", docput.my_info({"grade": "", "class_no": ""}))
+        mats = docput.related_materials(env.db, "과학과 협의회 회의록", "")
+        self.assertIn("협의회", mats)
+        self.assertNotIn("가짜하나", mats)                                    # 학생 이름은 가림
+        cells = "#1 (이름: 학년 반) = 학년 반: (빈칸: 이름 뒤 값 없음)"
+        with patch.object(docput.ai, "work_provider", return_value="claude_cli"), \
+                patch.object(docput.ai, "pick_model", return_value="m"), \
+                patch.object(docput.ai, "model_label", return_value="M"), \
+                patch.object(docput.ai, "ask", return_value='{"items": [], "note": ""}') as ask:
+            docput.plan(env.db, env.config, "과학과 협의회 회의록.hwp", "", "", cells, [1], mode="fill")
+            prompt = ask.call_args.args[2]
+        self.assertIn("담임: 2학년 3반", prompt)
+        self.assertIn("[관련 자료]", prompt)
+        self.assertIn("이름 뒤 값이 빈 칸도 빈칸", prompt)

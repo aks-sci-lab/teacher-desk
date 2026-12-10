@@ -31,7 +31,9 @@ export function cellMapText(map, limit = 14000) {
     let n = 0;
     for (const c of map) {
         const where = [c.head && `줄: ${c.head}`, c.top && `열: ${c.top}`, c.label && !c.head && `이름: ${c.label}`].filter(Boolean).join(' · ');
-        const line = `#${c.id}${where ? ` (${where})` : ''} = ${c.text.trim() ? short(c.text.replace(/\n/g, ' ⏎ '), 220) : '(빈칸)'}`;
+        const t = c.text.trim();   // '학년 반:'처럼 이름 뒤 값이 빈 칸도 빈칸 (12-10 점검 담임 어)
+        const value = !t ? '(빈칸)' : /^[^:：\n]{1,20}[:：]$/.test(t) ? `${t} (빈칸: 이름 뒤 값 없음)` : short(c.text.replace(/\n/g, ' ⏎ '), 220);
+        const line = `#${c.id}${where ? ` (${where})` : ''} = ${value}`;
         n += line.length + 1;
         if (n > limit) break;
         lines.push(line);

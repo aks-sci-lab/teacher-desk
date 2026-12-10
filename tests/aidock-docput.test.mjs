@@ -35,3 +35,9 @@ test('칸 지도: 줄 머리·열 머리·지금 글', () => {
     assert.match(text, /#\d+ \(줄: 물리\(이하늘\) · 열: 연수주제\) = \(빈칸\)/);
     assert.match(text, /= ∘ 첫째 ⏎ ∘ 둘째/);
 });
+
+test('이름 뒤 값이 빈 칸(학년 반:)도 빈칸으로 (12-10 점검 담임)', () => {
+    const text = cellMapText([{ id: 3, key: 'x', text: '학년 반:', label: '' }, { id: 4, key: 'y', text: '일시: 12. 10.', label: '' }]);
+    assert.match(text, /#3 = 학년 반: \(빈칸: 이름 뒤 값 없음\)/);
+    assert.match(text, /#4 = 일시: 12\. 10\.$/);
+});
