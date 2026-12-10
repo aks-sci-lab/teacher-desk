@@ -25,7 +25,7 @@ CEILING = {
     "desk/folderdoc.py": 1250,
     "desk/formfill.py": 900,
     "desk/gcal.py": 750,
-    "desk/server.py": 1600,
+    "desk/server.py": 1200,
     "desk/telegram.py": 750,
     "desk/tg/menu.py": 800,
     "desk/winui.py": 850,

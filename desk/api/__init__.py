@@ -1,4 +1,4 @@
-"""서버 API 를 기능별로 나눈 부분 (0.6.41). 각 파일의 @api 가 desk/server.py 의 길 목록(ROUTES)에 등록됩니다.
+"""서버 API 를 기능별로 나눈 부분 (0.6.41). 각 파일의 @api 가 길 목록(ROUTES, desk/webguard.py — server.py 가 다시 내보냄)에 등록됩니다.
 
 새 API 파일을 만들면 아래 MODULES 에 **한 줄**만 더합니다(abc 차례). desk/server.py 는 고치지 않습니다(뼈대 줄기 S2a, 2026-12-10).
 - 파일 맨 위는 `from ..server import *` (도우미 need·check_date·api·capture_api 등).

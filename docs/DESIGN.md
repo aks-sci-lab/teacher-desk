@@ -1297,3 +1297,11 @@ AI 가 새로 쓰는 한글 초안(`desk/docwrite.py` `hwpx_bytes`, 지시문 `d
 | 문서 밖 | '참고한 파일' 목록·'AI 초안' 안내는 결과 카드·텔레그램 설명에만 | 12-10 점검 부장 어-8 |
 - 진한 색·한쪽 굵은 띠는 쓰지 않는다(선생님 취향). 글꼴은 한글 기본(함초롬바탕) — 학교 PC 에서 휴먼명조 등으로 바꾸는 것은 선생님 몫.
 - 학교 업무 폴더의 실제 붙임 양식으로 맞추는 것은 [양식에서]·서식 채우기 몫이고, 이 틀은 양식이 없을 때만 쓴다.
+
+## HTTP 문지기를 따로 (뼈대 줄기 S2b, 2026-12-10)
+- **왜**: server.py(1,557줄)에 요청 받기·보안 검사·길 등록과 공통 API 가 섞여, 보안 검사를 보려면 1,500줄을 뒤져야 했고 크기 천장(1,600)에 닿아 있었다. S2a 로 새 기능이 server.py 를 안 고치게 한 뒤, 같은 날 점심 판 직후(머지 스레드가 server.py PR 을 잠시 멈춤) 옮김.
+- **`desk/webguard.py`(417줄)** 로 옮긴 것: 화면 파일 자리(WEB_DIR·PASS_DIR)·확장자 등록, 받는 크기(MAX_BODY·RAW_MAX·RAW_KEY), CSP 셋, ApiError·need, 길 등록(ROUTES·api·capture_api·route·표시 목록 넷·log_path), 읽기 전용 중 여는 길(CLOUD_OPEN·cloud_block_message), make_handler. 이름 `http.py` 는 표준 라이브러리 `http` 와 헷갈려서 안 씀.
+- **server.py 는 옮긴 이름을 하나씩 적어 다시 내보냄**(`from .webguard import (...)`). `import *` 가 아니라 목록이라 어디서 왔는지 보이고, 밑줄 이름은 건너가지 않음. webguard 는 server 를 부르지 않음(거꾸로만). server.py 1,557 → 1,170줄, 천장 1,600 → 1,200.
+- **지킴이 `tests/test_server_names.py`**: S2b 직전 공개 이름 184개가 다 있는지(api/*.py 가 `from ..server import *` 로 받음, 첫 커밋에서 옮기기 전에 통과), 옮긴 이름이 같은 물건인지(ROUTES·RAW_PATHS 가 두 벌이면 등록이 사라짐), webguard 가 server 를 안 부르는지, 시험이 옮긴 이름을 `desk.server` 쪽에서 바꿔 끼우지 않는지(그러면 HTTP 처리에 안 닿아 보안 시험이 헛돎 — 지금은 없음, 그림 받기 `_open_web_image` 등은 server 에 남아 그대로).
+- 코드는 한 글자도 안 바꾸고 자리만 옮김(검사 순서·문구·상태 번호 그대로). App·serve·공통 길·입력 검사 도우미(check_date 등)·그림 받기는 server.py 에 남김.
+

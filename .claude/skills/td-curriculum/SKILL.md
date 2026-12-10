@@ -21,7 +21,7 @@ description: teacher-desk 안 교육과정 앱(web/curriculum — 편제표·수
 | 앱(화면·코드, 전역 스크립트·모듈 없음) | `web/curriculum/*.js`, `index.html` |
 | 화면 모양 | `styles.css` 는 예전 tailwind 로 줄여 만든 파일 — **다시 만들지 않고 손대지 않는다.** 새 모양은 `curriculum-compact.css`(데스크가 더한 읽기 쉬운 파일)에 |
 | 데스크에 붙이는 칸 | `web/js/views/curriculum.js`(iframe·올릴 파일 추천), 웹 수강신청 `web/curriculum/desk-course.js`(데스크 안에서만, 패널 id `supabaseTeacherPanel` 은 옛 이름 그대로) |
-| 서버 쪽(헤더·CSP) | `desk/server.py` `CURRICULUM_CSP`, `/curriculum/` 서빙 |
+| 서버 쪽(헤더·CSP) | `desk/webguard.py` `CURRICULUM_CSP`, `/curriculum/` 서빙(`serve_static`) |
 | 시험(npm 없음, CI) | `tests/curriculum/*.test.cjs` + `tests/test_curriculum_names.py` |
 | 옛 수강신청 서버 규칙(Supabase SQL, 기록용) | `docs/curriculum/supabase/` — 데스크는 C2-4(2026-12-09)부터 안 씀. 지금 규칙은 `desk/evalcloud.rules` 의 courses |
 | 원래 설계 문서 | `docs/curriculum/`(data-flow·분반·시간표 설계), 원래 작업 요령 전체 `docs/curriculum/작업요령-원본.md` |

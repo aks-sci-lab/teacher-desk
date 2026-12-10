@@ -68,8 +68,8 @@
 - 주의: 판 안 올린 머지에서 `release` 가 '내보내지 않음' 은 정상. 윈도우 전체는 PR 에서 안 돎(라벨 `full-windows` 면 돎). 이유는 `docs/DESIGN.md` '빠른 배포 U0'·'U1'.
 
 ## 일하는 틀(지침·시험·머지)
-- 지금: 규칙은 `AGENTS.md` 한 곳, 머지 라벨 셋, 지킴이 시험(파일 길이·브라우저 기본 창·한쪽 색 띠·겹침 표시·문서 모양·조각 모양·파일 맨 위 설명). 바뀐 점은 `docs/changes/` 조각 → 판 올릴 때 `tools/bump.py`(DESIGN 차례도), 옛 계획·기록은 `docs/archive/`, 파일 지도는 `tools/filemap.py`. 새 API 파일은 `desk/api/__init__.py` 목록에 한 줄(`server.py` 안 고침).
-- 다음: 뼈대 줄기(계획 'https://claude.ai/artifact/B1QJv1pSX2pm1cA9RR7PtP' '검토 반영 뒤 순서') S2b HTTP 처리를 새 파일 webguard.py 로 옮기기(첫 커밋에 공개 이름 지킴 시험, 점심 판 직후·windows-zip 통과 뒤, 머지 스레드가 server.py 고치는 PR 반나절 멈춤) → S5 지킴이.
+- 지금: 규칙은 `AGENTS.md` 한 곳, 머지 라벨 셋, 지킴이 시험(파일 길이·브라우저 기본 창·한쪽 색 띠·겹침 표시·문서 모양·조각 모양·파일 맨 위 설명). 바뀐 점은 `docs/changes/` 조각 → 판 올릴 때 `tools/bump.py`(DESIGN 차례도), 옛 계획·기록은 `docs/archive/`, 파일 지도는 `tools/filemap.py`. 새 API 파일은 `desk/api/__init__.py` 목록에 한 줄(`server.py` 안 고침). 요청 받기·보안 검사는 `desk/webguard.py`(server.py 가 이름을 다시 내보냄).
+- 다음: 뼈대 줄기(계획 'https://claude.ai/artifact/B1QJv1pSX2pm1cA9RR7PtP' '검토 반영 뒤 순서') S2b PR 머지(windows-zip 통과 뒤, 그동안 server.py 고치는 PR 멈춤) → S5 지킴이(글자 수 천장·z 숫자·DB 표 한 곳).
 - 주의: 머지는 머지 전용 스레드만(스킬 `td-bundle-merge`).
 
 ## 나중 과제 (선생님이 다시 말하면)

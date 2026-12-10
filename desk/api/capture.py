@@ -1,7 +1,7 @@
 """브라우저 확장 프로그램이 부르는 길(/capture…) — 단축키 화면 보내기·나이스 칸 채우기·에듀파인 품의 넣기.
 
 예전엔 desk/server.py 의 Handler.capture 안 if 줄이었다(새 길마다 server.py 를 고침). 뼈대 줄기 S2a(2026-12-10)부터
-`@capture_api(방법, 주소)` 로 등록하고, 연결 키 확인·읽기 전용 막기·확장 출처 확인은 server.py 가 한 곳에서 한다.
+`@capture_api(방법, 주소)` 로 등록하고, 연결 키 확인·읽기 전용 막기·확장 출처 확인은 desk/webguard.py(S2b) 한 곳에서 한다.
 함수 모양은 @api 와 같다: fn(app, q, body) → JSON 으로 줄 dict. body 는 POST 일 때만.
 """
 
