@@ -4,6 +4,10 @@ name: 업무 데스크 윈도우용 ZIP
 # - PR: 만든 ZIP 을 Actions 실행 화면의 Artifacts 에 올림 (머지 전 시험용)
 # - main 반영: 판(VERSION)을 올린 머지만 Releases 의 "desk-latest" 에 올림 → 선생님은 항상 같은 주소에서 받음
 #   (빠른 배포 U0, 2026-12-09: 판을 안 올린 머지는 시험만. 배포는 줄을 서서 하나씩, main 에서만 서명)
+# - 빠른 배포 U1(2026-12-10): 시험을 나눠 동시에 돌림(tools/test_shard.py — 빼지 않고 나누기만).
+#   리눅스 파이썬 세 갈래 + node + 평가 규칙 + 윈도우 확인(ZIP·짧은 묶음·켜기·업데이트)이 한꺼번에 시작하고,
+#   윈도우 전체 시험 네 갈래는 main(과 손으로 돌리기·라벨 full-windows PR)에서만 — 배포 관문.
+#   PR 약 6분, main → Releases 약 12분 (예전엔 둘 다 40~50분: 윈도우에서 전체를 한 줄로 다시 돌았음)
 
 on:
   pull_request:
@@ -20,15 +24,25 @@ permissions:
 
 jobs:
   tests:
+    name: tests (${{ matrix.shard }}/3)
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false   # 한 갈래가 깨져도 나머지 갈래 결과를 끝까지 봄
+      matrix:
+        shard: [1, 2, 3]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
       - run: pip install pypdf==6.17.0 cryptography==50.0.1
-      - name: 업무 데스크 시험
-        run: python -m unittest discover -s tests -t . -v
+      - name: 업무 데스크 시험 (갈래 ${{ matrix.shard }}/3)
+        run: python tools/test_shard.py --shard ${{ matrix.shard }}/3
+
+  node:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
@@ -55,8 +69,8 @@ jobs:
           EVAL_RULES_REQUIRED: '1'
         run: npx --yes firebase-tools@13.35.1 emulators:exec --config tests/firebase.json --project demo-td-eval --only firestore,auth "node --test --test-concurrency=1 tests/eval-rules.test.mjs tests/course-rules.test.mjs tests/self-rules.test.mjs tests/board-rules.test.mjs"
 
+  # 윈도우 확인: 리눅스 시험을 기다리지 않고 바로. 전체 시험 대신 윈도우에서 다르게 도는 짧은 묶음 + 켜기·업데이트 확인.
   windows-zip:
-    needs: tests
     runs-on: windows-latest
     env:
       PYTHONUTF8: '1'  # 로그에 한글을 찍을 수 있게
@@ -75,9 +89,9 @@ jobs:
         shell: pwsh
         run: Expand-Archive dist/teacher-desk-windows.zip -DestinationPath check
 
-      - name: 들어 있는 Python 으로 시험 전체 실행
+      - name: 들어 있는 Python 으로 윈도우 짧은 묶음 (전체는 windows-full 네 갈래)
         working-directory: check/TeacherDesk/teacher-desk
-        run: python\python.exe -X utf8 -m unittest discover -s tests -t . -v
+        run: python\python.exe -X utf8 tools\test_shard.py --only tests\windows_smoke.txt
 
       - name: 들어 있는 Python 으로 드라이브 암호화 한 번 (cryptography 불러오기·암호화·풀기)
         working-directory: check/TeacherDesk/teacher-desk
@@ -194,12 +208,40 @@ jobs:
           path: dist/teacher-desk-windows.zip
           retention-days: 30
 
-  # 빠른 배포 U0(2026-12-09): 윈도우에서 시험한 바로 그 ZIP 을, 판을 올린 main 머지일 때만 Releases 에 올림.
+  # 빠른 배포 U0(2026-12-09): 윈도우 확인(켜기·업데이트)을 거친 바로 그 ZIP 을, 판을 올린 main 머지이고 모든 시험 갈래가 통과했을 때만 Releases 에 올림.
   # - main 에서만 (손으로 돌린 다른 가지는 서명 열쇠를 쓰지 않음)
   # - 배포끼리 줄을 섬(concurrency). 올리기 직전에 지금 올라간 판보다 큰 판인지 다시 봄 → 늦게 끝난 옛 커밋이 새 배포를 덮지 않음
   # - 올린 커밋에 표시(태그 desk-v<판>)를 남기고 웹 화면(web.yml)을 이 판으로 올리게 부름 → 웹 /v/<판>/ 도 같은 커밋
+  # 윈도우 전체 시험 네 갈래(갈래마다 약 8분). main·손으로 돌리기에서는 늘 돌고 배포 관문이에요.
+  # PR 에서는 라벨 full-windows 가 붙어 있을 때만(배치 파일·업데이트·백그라운드처럼 윈도우에 민감한 고침).
+  # 윈도우 확인과 같은 커밋·같은 방법(tools/build_portable.py)으로 ZIP 을 만들어 들어 있는 Python 으로 돌림
+  # → 윈도우 확인을 기다리지 않고 바로 시작.
+  windows-full:
+    name: windows-full (${{ matrix.shard }}/4)
+    if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'full-windows')
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    env:
+      PYTHONUTF8: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: 윈도우용 ZIP 만들기 (윈도우 확인과 같은 방법)
+        run: python tools/build_portable.py --out dist
+      - name: 받은 사람처럼 압축 풀기
+        shell: pwsh
+        run: Expand-Archive dist/teacher-desk-windows.zip -DestinationPath check
+      - name: 들어 있는 Python 으로 시험 (갈래 ${{ matrix.shard }}/4)
+        working-directory: check/TeacherDesk/teacher-desk
+        run: python\python.exe -X utf8 tools\test_shard.py --shard ${{ matrix.shard }}/4
+
   release:
-    needs: windows-zip
+    needs: [tests, node, eval-rules, windows-zip, windows-full]   # 모든 시험 갈래가 통과해야 배포
     if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-latest
     permissions:

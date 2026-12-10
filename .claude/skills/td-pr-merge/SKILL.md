@@ -1,6 +1,6 @@
 ---
 name: td-pr-merge
-description: teacher-desk 에서 PR 을 열 때, PR 의 GitHub 자동 시험(tests·windows-zip)을 기다리거나 windows-zip 만 실패한 원인을 풀 때. 머지·버전 정하기·여러 PR 묶기는 td-bundle-merge(머지 전용 스레드).
+description: teacher-desk 에서 PR 을 열 때, PR 의 GitHub 자동 시험(tests 세 갈래·node·windows-zip·main 의 windows-full)을 기다리거나 윈도우 시험만 실패한 원인을 풀 때. 머지·버전 정하기·여러 PR 묶기는 td-bundle-merge(머지 전용 스레드).
 ---
 
 # PR 열기·CI 기다리기 (teacher-desk)
@@ -35,7 +35,9 @@ RHWP_DIR=/tmp/rp/package node --test tests/*.test.cjs tests/*.test.mjs
 (엔진 받는 법은 `td-hwp-editor` 의 testing.md)
 
 ## CI 기다리기
-1. `tests`(몇 분)·`eval-rules`·`windows-zip`(20~30분) 모두 성공해야 '시험 통과'. `.md` 만 바꾼 PR 은 `docs` 하나만 돈다.
+1. PR 에서는 `tests (1/3)`~`(3/3)`·`node`·`eval-rules`·`windows-zip` 모두 성공해야 '시험 통과'(빠른 배포 U1, 2026-12-10 — 모두 동시에 시작, 약 6분). `.md` 만 바꾼 PR 은 `docs` 하나만 돈다.
+   - `windows-zip` 은 이제 윈도우 짧은 묶음(`tests/windows_smoke.txt`)·켜기·업데이트 확인만. 윈도우 **전체** 시험은 `windows-full (1/4)`~`(4/4)` 가 main 머지 뒤에 돌고 배포 관문(실패하면 그 판은 안 나감). 배치 파일·업데이트·백그라운드처럼 윈도우에 민감한 PR 은 라벨 `full-windows` 를 붙이고 푸시하면 PR 에서도 돈다(또는 `gh api -X POST repos/aks-sci-lab/teacher-desk/actions/workflows/desk-portable.yml/dispatches -f ref=<브랜치>`).
+   - 시험 나누기는 `tools/test_shard.py`(빼지 않고 나누기만, 시간 표 `tests/timings.json`). 한 갈래만 손으로: `python tools/test_shard.py --shard 2/3`, 나눔 보기 `--list 4`. 새 시험 파일이 많이 늘어 갈래가 한쪽으로 쏠리면 `--shard 1/1 --timings-out tests/timings.json` 으로 표를 다시 씀.
    - 빠른 배포 U0(2026-12-09)부터 main 의 `release` 작업은 **판(VERSION)을 올린 머지만** Releases·웹에 내보냄. 판을 안 올린 머지(새벽 머지)는 시험만 하고 `release` 가 '내보내지 않음' 으로 끝남(실패 아님). 그래서 판은 정한 때(아침·점심, 급한 고침은 바로) 한 번 올려 머지하면 됨. 배포 확인 = `release` 작업 성공 + Releases `latest.json` 판 + 태그 `desk-v<판>`.
    ```bash
    gh api repos/aks-sci-lab/teacher-desk/commits/<sha>/check-runs --jq '.check_runs[]|[.name,.status,.conclusion]|@tsv'
@@ -43,7 +45,8 @@ RHWP_DIR=/tmp/rp/package node --test tests/*.test.cjs tests/*.test.mjs
    `mergeable_state` 가 `dirty` 면 겹침 → main 을 합쳐 다시 푸시. 충돌이 있으면 CI 가 아예 안 돎.
 2. 통과하면 라벨(`묶음 대기`·`따로 머지`)을 확인하고 '묶음 대기'·'따로 머지'라고 알린다. 머지는 하지 않는다.
 
-## windows-zip 만 실패할 때
+## 윈도우 시험(windows-zip·windows-full)만 실패할 때
+- 갈래 하나만 깨졌으면 그 갈래 로그의 시험 이름을 보고, 리눅스에서 `python tools/test_shard.py --shard N/4` 로 같은 갈래를 돌려 보면 '다른 시험 파일과 같이 돌 때만' 생기는 문제인지 가릴 수 있다.
 - 로그: `gh run view <run id> --repo aks-sci-lab/teacher-desk --log-failed | tail -40`
 - 시험 도중 갑자기 "exit code 1" 로 끝나면 대개 **뒤에서 도는 작업(스레드)이 시험이 끝난 뒤에도 남은 것**. 윈도우 CI 는 느려서 "10초 안에 끝나겠지" 가 깨짐 → 가짜(mock)를 건 채로 끝날 때까지 기다리게 고침(예: `tests/test_ai_errors.py` ConfirmApiTests, 2026-12-03).
 - 윈도우에서만 `PermissionError: [WinError 32] … desk.db` 로 tearDown 이 깨지면: `tearDown` 의 `tmp.cleanup()` 이 `addCleanup(db.close)` 보다 **먼저** 돈 것(cleanup 은 tearDown 뒤에 돎). 임시 폴더는 setUp 맨 앞에서 `self.addCleanup(self.tmp.cleanup)` 로 등록(나중에 실행됨). 리눅스는 열린 파일도 지워져서 안 드러남(0.6.108).

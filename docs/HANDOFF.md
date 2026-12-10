@@ -63,9 +63,9 @@
 - 주의: 공유본은 다른 선생님 자료가 이쪽(Firebase·GitHub·이 PC)에 남지 않게.
 
 ## 빠른 배포(빌드 기다림 줄이기)
-- 지금: U0 — main 머지 중 판(VERSION)을 올린 것만 Releases·웹에 나감(`tools/release_gate.py`, `desk-portable.yml` `release` 작업: main 만·줄 세우기·서명·태그 `desk-v<판>`), 웹 `/v/<판>/` 은 배포한 커밋으로(`build_web.py --released`), 화면 불러오기 실패 안내(`boot.js`).
-- 다음: 서명 열쇠를 Environment `release` 로(새 열쇠로 바꿈, 선생님 손 단계 먼저) → U1 시험 나누기 → U3b 안 켜지면 이전 판 → U2a·U2b 화면 빠른 길 → U3a.
-- 주의: 판 안 올린 머지에서 `release` 가 '내보내지 않음' 으로 끝나는 건 정상. 계획·이유는 `docs/DESIGN.md` '빠른 배포 U0'.
+- 지금: U0 판을 올린 머지만 배포(`tools/release_gate.py`, `release` 작업·태그 `desk-v<판>`, 웹 `/v/<판>/` 은 배포한 커밋), U1 시험을 나눠 동시에(`tools/test_shard.py`, 리눅스 3·윈도우 전체 4갈래는 main 만, PR 약 6분·main → Releases 약 12분).
+- 다음: 서명 열쇠를 Environment `release` 로(선생님이 새 열쇠·비밀값 넣은 뒤) → U3b 안 켜지면 이전 판 → U2a·U2b 화면 빠른 길 → U3a.
+- 주의: 판 안 올린 머지에서 `release` 가 '내보내지 않음' 은 정상. 윈도우 전체는 PR 에서 안 돎(라벨 `full-windows` 면 돎). 이유는 `docs/DESIGN.md` '빠른 배포 U0'·'U1'.
 
 ## 일하는 틀(지침·시험·머지)
 - 지금: 규칙은 `AGENTS.md` 한 곳, 머지 라벨 셋, 지킴이 시험(파일 길이·브라우저 기본 창·한쪽 색 띠·겹침 표시·문서 모양·조각 모양·파일 맨 위 설명). 바뀐 점은 `docs/changes/` 조각 → 판 올릴 때 `tools/bump.py`(DESIGN 차례도), 옛 계획·기록은 `docs/archive/`, 파일 지도는 `tools/filemap.py`. 새 API 파일은 `desk/api/__init__.py` 목록에 한 줄(`server.py` 안 고침).
