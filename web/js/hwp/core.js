@@ -319,6 +319,20 @@ export const TABLE = {
         return check(doc.resizeTableCells(a, b, c, J([...left.map(k => ({ cellIdx: k.cellIdx, widthDelta: d })),
             ...right.map(k => ({ cellIdx: k.cellIdx, widthDelta: -d }))])));
     },
+    // 가로선 끌기 (선생님 2026-12-10 "셀 높이 변경이 안되"): 경계 y 위쪽 줄의 높이를 dy 만큼. 줄 높이는 그 줄에서 시작하고 한 줄만 차지하는 칸이 정함
+    // (합친 칸은 높이를 못 바꿈) → 합친 칸뿐인 줄이면 오류
+    resizeRowBorder(doc, table, y, dy) {
+        const [a, b, c] = table.split('|').map(Number);
+        const cells = JSON.parse(doc.getTableCellBboxes(a, b, c, 0));
+        const above = cells.find(k => Math.abs(k.y + k.h - y) < 1.5);
+        if (!above) throw new Error('칸 경계를 찾지 못했습니다');
+        const row = above.row + above.rowSpan - 1;
+        const rowCells = cells.filter(k => k.row === row && k.rowSpan === 1);
+        if (!rowCells.length) throw new Error('이 줄은 합친 칸뿐이라 높이를 바꿀 수 없어요. 아래 줄 경계를 끌어 보세요.');
+        const d = Math.round(Math.max(dy, 12 - Math.min(...rowCells.map(k => k.h))) * PX_TO_HWPUNIT);
+        if (!d) return;
+        return check(doc.resizeTableCells(a, b, c, J(rowCells.map(k => ({ cellIdx: k.cellIdx, heightDelta: d })))));
+    },
     // 0.6.116 (선생님 "셀 내부 세로정렬을 위 가운데 아래로 정할 수 있게해"): 고른 칸의 세로 정렬. 엔진 값 0 위 · 1 가운데 · 2 아래
     // 칸이 다음 쪽으로 이어질 때 '가운데'면 엔진이 이어진 부분의 글·커서를 그 쪽 칸 한가운데에 둠 → '위' 로 바꾸면 칸 맨 위부터
     cellVAlign(doc, s) {

@@ -14,7 +14,7 @@ import * as BL from './hwpblock.js';
 import * as MN from './hwpmenu.js';
 import * as TT from './hwptext.js';
 import * as PN from './hwppanel.js';
-import * as TX from '../hwp/textops.js'; import * as RD from '../hwp/rowdel.js';
+import * as TX from '../hwp/textops.js'; import * as RD from '../hwp/rowdel.js'; import * as G from '../hwp/grips.js';
 import { shrinkHwpx, SHRINK_SIDE } from '../hwp/shrink.js';
 import { loadRhwp, scopeSvgIds, pageSlots, readSlot, writeSlot, slotLabel, charProps, paraProps, indentProps, rulerMarks, rulerProps, pxToPt, PARA_UNIT_PER_PT, applyChar, applyPara, hasMerged, TABLE, PIC, HU_PER_CM } from '../hwp/core.js';
 import { cellMap } from '../hwp/docput.js';
@@ -646,37 +646,8 @@ class Editor {
         this.desk.append(this.guideEl);
     }
 
-    // 고른 칸이 든 표의 세로 경계선마다 끌 손잡이 (한글처럼 선을 끌어 칸 너비 바꾸기)
-    drawGrips() {
-        for (const g of this.pane.querySelectorAll('.hwp-colgrip')) g.remove();
-        const s = this.doc && this.curSlot();
-        if (!s || s.table == null) return;
-        const [a, b, c] = s.table.split('|').map(Number);
-        let cells;
-        try { cells = JSON.parse(this.doc.getTableCellBboxesAtPage(a, b, c, s.page)); } catch { return; }
-        if (!cells.length) return;
-        const inner = this.pane.querySelectorAll('.hwp-inner')[s.page];
-        const x1 = Math.min(...cells.map(k => k.x)), y1 = Math.min(...cells.map(k => k.y)), y2 = Math.max(...cells.map(k => k.y + k.h));
-        const xs = [...new Set(cells.map(k => Math.round((k.x + k.w) * 10) / 10))].filter(x => x > x1 + 1).sort((p, q) => p - q);
-        for (const x of xs) {
-            const g = el('div.hwp-colgrip', { title: '끌어서 칸 너비 바꾸기', style: `left:${x - 4}px;top:${y1}px;height:${y2 - y1}px` });
-            g.addEventListener('pointerdown', e => {
-                e.preventDefault(); e.stopPropagation();
-                g.setPointerCapture(e.pointerId);
-                const start = e.clientX;
-                const move = ev => { g.style.left = `${x - 4 + (ev.clientX - start) / this.scale}px`; g.classList.add('drag'); this.guide(ev.clientX); };
-                const up = ev => {
-                    g.removeEventListener('pointermove', move); g.removeEventListener('pointerup', up);
-                    this.guide(null);
-                    const dx = (ev.clientX - start) / this.scale;
-                    if (Math.abs(dx) < 1) { g.style.left = `${x - 4}px`; g.classList.remove('drag'); return; }
-                    guarded(() => this.tool(() => TABLE.resizeBorder(this.doc, s.table, x, dx)))();
-                };
-                g.addEventListener('pointermove', move); g.addEventListener('pointerup', up);
-            });
-            inner.append(g);
-        }
-    }
+    // 고른 칸이 든 표의 경계선마다 끌 손잡이 (세로선=칸 너비, 가로선=줄 높이) — 본체는 ../hwp/grips.js
+    drawGrips() { G.drawGrips(this); }
 
     hasSel() { return !!(this.doc && S.normalize(this.anchor, this.caret)); }
 

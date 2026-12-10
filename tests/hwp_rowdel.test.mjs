@@ -52,3 +52,21 @@ test('합친 칸이 있는 표의 빈 마지막 줄만 지워지고 윗줄 칸�
     assert.ok(Math.abs(at(1, 0).w - before) < 1, '열 너비 그대로');
     assert.equal(p.cell.path[0].cellIndex, at(2, 2).cellIdx, '커서는 윗줄 같은 칸');
 });
+
+test('가로선 끌기: 합친 칸이 덮은 줄도 높이가 바뀜(그 줄에서 시작하는 칸이 정함), 합친 칸뿐인 줄은 알림 (resizeRowBorder)', { skip: !dir && 'RHWP_DIR 없음' }, async () => {
+    const { TABLE } = await import('../web/js/hwp/core.js');
+    const { default: init, HwpDocument } = await import(path.join(dir, 'rhwp.js'));
+    globalThis.measureTextWidth = (f, t) => 10 * t.length;
+    await init({ module_or_path: fs.readFileSync(path.join(dir, 'rhwp_bg.wasm')) });
+    const doc = new HwpDocument(new Uint8Array(execFileSync('python3', ['-c', PY], { cwd: root })));
+    const cells = () => JSON.parse(doc.getTableCellBboxes(0, 1, 0, 0));
+    const at = (row, col) => cells().find(c => c.row === row && c.col === col);
+    const bottom = at(2, 2).y + at(2, 2).h;   // 둘째 데이터 줄 아래 경계(합친 칸이 덮은 줄)
+    const h0 = at(2, 2).h, total0 = at(1, 0).h;
+    TABLE.resizeRowBorder(doc, '0|1|0', bottom, 20);
+    assert.ok(Math.abs(at(2, 2).h - h0 - 20) < 1, '그 줄 높이 +20');
+    assert.ok(Math.abs(at(1, 0).h - total0 - 20) < 1, '합친 칸도 따라 커짐');
+    TABLE.resizeRowBorder(doc, '0|1|0', bottom + 20, -200);   // 너무 줄이면 최소 높이에서 멈춤
+    assert.ok(at(2, 2).h >= 11);
+    assert.throws(() => TABLE.resizeRowBorder(doc, '0|1|0', 99999, 5), /경계/);
+});
