@@ -30,7 +30,7 @@ SELLERS = [
 # 붙여 넣은 표 머리 → 칸 (엑셀·산출기초조사서·견적서에서 흔한 이름)
 HEADS = {
     "name": ("품명", "품목", "물품명", "상품명", "품목명", "이름", "도서명", "책 이름", "책이름"),
-    "spec": ("규격", "옵션", "사양", "규격/사양", "모델", "저자"),
+    "spec": ("규격", "옵션", "사양", "규격/사양", "모델"),
     "unit": ("단위",),
     "qty": ("수량", "개수", "수"),
     "price": ("단가", "가격", "판매가", "금액(단가)"),
@@ -39,6 +39,8 @@ HEADS = {
     "seller": ("판매처", "구입처", "쇼핑몰", "업체"),
     "url": ("링크", "주소", "url", "URL"),
 }
+# 규격 칸에 덧붙이는 칸(여럿 가능): 도서 목록의 출판사·저자 등이 말없이 빠지던 것(12-10 가상 부장 점검 어-20)
+EXTRA_HEADS = ("출판사", "출판사명", "저자", "지은이", "제조사", "브랜드", "색상", "크기")
 
 
 def seller_of(url):
@@ -136,7 +138,21 @@ def state(db):
     d["due_default"] = (datetime.now() + timedelta(days=DUE_DAYS)).strftime("%Y-%m-%d")
     d["fp"] = fingerprint(d, sm["total"])
     d["xlsx_stale"] = bool(d["xlsx_name"]) and d["xlsx_rev"] != d["rev"]
+    left = budget_left(d["budget"])
+    sm = dict(sm, left=left, over=max(0, sm["total"] - left) if left else 0)
     return {"draft": d, "items": out, "sum": sm}
+
+
+def budget_left(text):
+    """예산 칸 글에서 남은 금액 읽기: '도서구입비 잔액 60,000원'·'6만원' → 60000. 금액이 없으면 0(견주지 않음).
+    12-10 가상 부장 점검 '사': 도서 250,000원이 남은 예산 60,000원을 넘었는데 품의 창에서는 알 수 없었음.
+    '원'·'만' 이 붙은 수만 금액으로 봄(세부사업 번호·연도와 헷갈리지 않게), 여럿이면 마지막 것."""
+    found = re.findall(r"(\d[\d,]*(?:\.\d+)?)\s*(만\s*원|만|원)", str(text or ""))
+    if not found:
+        return 0
+    num, unit = found[-1]
+    n = float(num.replace(",", "") or 0) * (10000 if unit.startswith("만") else 1)
+    return int(round(n))
 
 
 # ---------------------------------------------------------------- 에듀파인 넣기 준비 (E3-0, 검토 고칠 것 3·5)
@@ -277,13 +293,20 @@ def _split(line):
 
 def _head_map(cells):
     m = {}
+    extra = []
     for i, c in enumerate(cells):
         key = re.sub(r"\s|\(.*?\)", "", c) or c
         for f, names in HEADS.items():
             if f not in m and (c in names or key in names):
                 m[f] = i
                 break
-    return m if "name" in m and len(m) >= 2 else None
+        else:
+            if c in EXTRA_HEADS or key in EXTRA_HEADS:
+                extra.append(i)
+    if "name" not in m or len(m) + len(extra) < 2:
+        return None
+    m["_extra"] = extra
+    return m
 
 
 def parse_table(text):
@@ -293,10 +316,11 @@ def parse_table(text):
     lines = [ln for ln in (text or "").replace("\r\n", "\n").split("\n") if ln.strip() and not re.fullmatch(r"[\s|:\-+]+", ln)]
     if not lines:
         return []
-    head = None
+    head, head_names = None, {}
     for i, ln in enumerate(lines[:3]):
         hm = _head_map(_split(ln))
         if hm:
+            head_names = {"name": _split(ln)[hm["name"]]}
             head, lines = hm, lines[i + 1:]
             break
     out = []
@@ -318,7 +342,11 @@ def parse_table(text):
         price = to_int(get("price"), 0)
         if not price and get("amount"):
             price = to_int(get("amount"), 0) // qty
-        row = {"name": name, "spec": get("spec"), "unit": get("unit") or "개", "qty": qty, "price": price,
+        spec = get("spec")
+        unit = get("unit") or ("권" if head and re.search(r"도서|책", head_names.get("name", "")) else "개")
+        if head and head["_extra"]:
+            spec = ", ".join(x for x in [spec] + [cells[i] for i in head["_extra"] if i < len(cells)] if x)
+        row = {"name": name, "spec": spec, "unit": unit, "qty": qty, "price": price,
                "ship": to_int(get("ship"), 0), "seller": get("seller"), "url": get("url")}
         out.append(_clean(row) | {"qty": qty})
     return out

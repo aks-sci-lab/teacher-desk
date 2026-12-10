@@ -85,5 +85,25 @@ export function htmlBody(it, { quoted = false } = {}) {
     if (quoted && !trimQuotes(box)) return null;
     if (!box.textContent.trim()) return null;
     markDatesIn(it, box);
+    for (const t of box.querySelectorAll('table')) pumuiButton(t);
     return box;
+}
+
+// 물품 표(머리에 품명·도서명 + 수량·단가)가 든 쪽지: 표 위에 [🧾 품의로] — 누르면 품의 창 붙여 넣기 미리 보기로
+// (12-10 가상 부장 점검 '사'·어-17: 쪽지의 도서 목록을 품의 창으로 옮길 길이 없었음). 담기는 미리 보기에서 선생님이.
+const NAME_HEAD = /품\s*명|품\s*목|물품|상품명|도서명|책\s*이름/;
+const NUM_HEAD = /수\s*량|단\s*가|가\s*격|금\s*액/;
+export function tableTsv(table) {
+    return [...table.rows].map(r => [...r.cells].map(c => c.textContent.replace(/\s+/g, ' ').trim()).join('\t')).join('\n');
+}
+export function isItemTable(table) {
+    const head = [...table.rows].slice(0, 2).map(r => [...r.cells].map(c => c.textContent.trim()).join(' ')).join(' ');
+    return NAME_HEAD.test(head) && NUM_HEAD.test(head) && table.rows.length >= 2;
+}
+function pumuiButton(table) {
+    if (!isItemTable(table)) return;
+    const wrap = table.closest('.md-tbl') || table;
+    const btn = el('button.btn.small.md-pumui', { type: 'button', title: '이 표의 물건을 품의 창에 담기(미리 보고 담아요)',
+        onclick: () => import('./pumui.js').then(m => m.openPumuiPaste(tableTsv(table))) }, '🧾 품의로');
+    wrap.before(btn);
 }

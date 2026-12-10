@@ -84,7 +84,13 @@ button.pm-src:hover { background: var(--accent-soft); color: var(--accent); }
 /* 좁은 창(노트북·반쪽 창): 물건 줄을 두 줄로, 칸 이름은 칸 위에 */
 @container pumui (max-width: 700px) {
     .pm-head { display: none; }
-    .pm-item { grid-template-columns: 14px minmax(0, 1fr) auto auto 28px; grid-template-areas: "grip main main amt del" "grip qty price ship ship"; row-gap: var(--sp-1); padding: var(--sp-1) var(--sp-2); }
+    .pm-item { grid-template-columns: 14px minmax(0, 1fr) auto auto 28px; grid-template-areas: "grip main main amt del" "grip qty price ship ship"; row-gap: 2px; padding: var(--sp-1) var(--sp-2); }
+    /* 품명·규격을 한 줄에: 한 물건이 세 줄이라 노트북에서 3개만 보이던 것(12-10 가상 부장 점검 어-20) */
+    .pm-main { flex-direction: row; align-items: center; gap: var(--sp-1); }
+    .pm-main > .pm-name { flex: 3 1 0; }
+    .pm-main > .pm-sub { flex: 2 1 0; }
+    .pm-step { width: 24px; height: 24px; }
+    .pm-del { width: 24px; height: 24px; }
     .pm-price > span, .pm-ship > span { display: inline; }
     .pm-price, .pm-ship { flex-direction: row; align-items: center; gap: var(--sp-1); }
     .pm-price input { width: 6.5em; }

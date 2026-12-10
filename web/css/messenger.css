@@ -368,6 +368,7 @@ body:has(#mdock.slid) #mnotify { left: calc(var(--mdock-w) + 12px); }
 .msgr .md-body.md-html { white-space: normal; }
 .md-html p { margin: 0 0 4px; }
 .md-html .md-tbl { max-width: 100%; overflow-x: auto; margin: 6px 0; }
+.md-html .md-pumui { display: block; margin: 6px 0 -2px auto; }   /* 물품 표 위 [🧾 품의로] (msghtml.js) */
 .md-html table { border-collapse: collapse; }
 .md-html table[border]:not([border="0"]) :is(td, th) { border: 1px solid var(--line-strong); }
 .md-html :is(td, th) { padding: 3px 8px; vertical-align: middle; }

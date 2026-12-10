@@ -89,6 +89,26 @@ class PumuiLogicTests(unittest.TestCase):
         self.assertEqual((rows[0]["spec"], rows[0]["qty"], rows[0]["price"]), ("500mL", 10, 3200))
         self.assertEqual(rows[1]["price"], 2500)   # 단가 없으면 금액 ÷ 수량
 
+    def test_parse_book_list_keeps_publisher(self):
+        """12-10 가상 부장 점검 어-20: 도서 목록의 출판사 칸이 말없이 빠지던 것 → 규격에, 단위는 권."""
+        rows = pumui.parse_table("도서명\t출판사\t저자\t수량\t단가\n질문이 있는 교실\t가짜출판사\t김가온\t5\t17,000")
+        self.assertEqual([(r["name"], r["spec"], r["unit"], r["qty"], r["price"]) for r in rows],
+                         [("질문이 있는 교실", "가짜출판사, 김가온", "권", 5, 17000)])
+        rows = pumui.parse_table("품명\t규격\t제조사\t수량\t단가\n비커\t500mL\t가짜과학\t2\t3000")
+        self.assertEqual((rows[0]["spec"], rows[0]["unit"]), ("500mL, 가짜과학", "개"))
+
+    def test_budget_left(self):
+        """12-10 가상 부장 점검 '사': 예산 칸의 남은 금액과 합계를 견줌('원'·'만' 붙은 수만)."""
+        self.assertEqual(pumui.budget_left("도서구입비 잔액 60,000원"), 60000)
+        self.assertEqual(pumui.budget_left("6만원 남음"), 60000)
+        self.assertEqual(pumui.budget_left("2026 교과 운영 3-1"), 0)
+        pumui.add(self.db, {"name": "질문이 있는 교실", "qty": 5, "price": 17000})
+        pumui.set_draft(self.db, {"budget": "도서구입비 잔액 60,000원"})
+        sm = pumui.state(self.db)["sum"]
+        self.assertEqual((sm["left"], sm["over"]), (60000, 25000))
+        pumui.set_draft(self.db, {"budget": "도서구입비"})
+        self.assertEqual(pumui.state(self.db)["sum"]["over"], 0)
+
     def test_parse_table_without_head(self):
         rows = pumui.parse_table("비커\t500mL\t10\t3200\n시험관  18mm  50  300")
         self.assertEqual([(r["name"], r["spec"], r["qty"], r["price"]) for r in rows],
