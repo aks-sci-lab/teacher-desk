@@ -47,5 +47,6 @@ description: teacher-desk 의 평가 채점 앱(web/exam — 예전 EvalAI, 2026
 
 ## 5. PC 쪽 저장 (M3-1, 2026-12-09)
 - 서버: `desk/examstore.py`(apply 한 거래·get·get_all·keys·sweep), 표 `exam_kv`, 그림 data/exam-img(.trash 7일). 두 번째 문 `/store/tx` `{db, store, ops:[{op:put,key,value}|{op:put,key,blob:base64,type}|{op:delete,key}|{op:clear}]}`, `/store/read` `{db, store, op:get|all|keys, key}`(그림이면 `{blob:true}` → `/store/blob?db&store&key`).
-- 앱 쪽(M3-2)은 `01-core.js` 의 `tx(st,mode,f,D)` 한 곳: f 가 부르는 put·delete·clear 를 모아 한 요청으로, get·getAll·getAllKeys 는 read 로. `D`(DBM·dbWs()) → db 이름, 'k'·'img' → store.
+- 앱 쪽(M3-2): `js/00-pcstore.js` 의 `PCS` — 데스크 안(`EVALAI_DESKTOP.store`)이면 `dbOpen` 이 `{pcName}` 을 돌려주고 `tx` 가 `PCS.tx` 로. 주소는 상대 경로(`/store/*`, 화면이 localhost 로 열려도 같은 주소). 401 → `/exam/index.html` 다시 받아 암호 읽기. 처음 한 번 옮기기 표시 `localStorage['desk.exam.pcMoved']`. 설정은 키 `CFG3`(API 키 뺌).
+- 시험: `tests/exam-pcstore.test.cjs`(가짜 문). 진짜 브라우저로는 examgate 를 임시 desk.db 로 띄우고 Playwright 로 열어 `tx(...)`·`PCS.ready` 를 `page.evaluate` 로 부름(옮기기 시험은 첫 열기 때 주입 줄을 route 로 지워 IndexedDB 에 먼저 넣기).
 - 꺼내기 `desk/evalexport.py`(나이스·세특용), 반별 시행 날짜 `desk/evalrun.py`. 시험 `tests/test_examstore.py`.
