@@ -190,3 +190,22 @@ test('0.6.67 표 칸 빠른 입력: 지연 페이지네이션 사용 및 흐름 
     C.flushPagination(doc);
     assert.equal(flushed, 2);
 });
+
+test('한글 조합 중 글자를 가운데에 끼워 바꾸면 뒤 글자가 밀림 (delRange, 2026-12-10)', { skip: !dir && 'RHWP_DIR 없음' }, async () => {
+    const { default: init, HwpDocument } = await import(path.join(dir, 'rhwp.js'));
+    globalThis.measureTextWidth = (f, t) => 10 * t.length;
+    await init({ module_or_path: fs.readFileSync(path.join(dir, 'rhwp_bg.wasm')) });
+    const py = "import sys; from desk import docwrite; sys.stdout.buffer.write(docwrite.hwpx_bytes('', title='새 문서'))";
+    const doc = new HwpDocument(new Uint8Array(execFileSync('python', ['-c', py], { cwd: path.resolve(import.meta.dirname, '..') })));
+    let p = C.insert(doc, { sec: 0, para: 0, off: 0, cell: null }, '천상등학교');
+    const base = { ...p, off: 2 };
+    let len = 0;
+    for (const t of ['ㄱ', '고']) {   // 조합이 ㄱ → 고 로 바뀜
+        C.delRange(doc, base, len);
+        C.insert(doc, base, t);
+        len = t.length;
+        assert.equal(text(doc, p), t === 'ㄱ' ? '천상ㄱ등학교' : '천상고등학교');
+    }
+    C.delRange(doc, base, 0);   // 0 글자는 아무 일 없음
+    assert.equal(text(doc, p), '천상고등학교');
+});
