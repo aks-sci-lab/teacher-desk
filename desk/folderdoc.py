@@ -25,7 +25,7 @@ from contextlib import contextmanager
 from datetime import date, datetime
 from pathlib import Path
 
-from . import ai, applog, docs, docwrite, fileorg, formfill
+from . import ai, applog, docs, docwrite, fileorg, formfill, gongmun
 
 SUPPORTED = tuple(docs.SUPPORTED) + (".docx",)
 SKIP_PREFIX = ("~$", ".")          # 오피스 임시 잠금 파일, 숨은 파일
@@ -57,12 +57,12 @@ CREATE TRIGGER IF NOT EXISTS folder_files_v_del AFTER DELETE ON folder_files
 DRAFT_SYSTEM = ("너는 한국 중·고등학교 교사의 문서 작성 비서다. 주어진 참고 자료에 있는 사실만 써서 학교 문서 초안을 쓴다. "
                 "자료에 없는 날짜·숫자·이름은 지어내지 말고 '(확인 필요)' 라고 쓴다.")
 DRAFT_INSTRUCTION = """[초안 작성] 오늘은 {today}이다. 교사가 할 작업: "{task}"
-아래 참고 자료만 바탕으로 문서 초안을 이 모양으로만 써 줘 (앞뒤 인사말 없이):
-# 문서 제목
-## 소제목
-- 항목 (한 줄에 하나, 날짜·숫자는 자료 그대로)
-| 칸 | 칸 |  (표가 어울릴 때만, 첫 줄은 머리줄)
-소제목은 3~5개. 자료에 없는 내용은 '(확인 필요)'.
+아래 참고 자료만 바탕으로 학교 문서 초안을 이 모양으로만 써 줘 (앞뒤 인사말 없이, 제목·소제목에 번호·기호는 붙이지 않음 — 프로그램이 교육청 계획 모양 Ⅰ. □ ○ - 를 붙임):
+# 문서 제목 (예: 2027학년도 ○○ 운영 계획)
+## 큰 제목 (3~5개, 예: 추진 배경·목적, 운영 방침, 세부 추진 계획, 예산, 기대 효과 — 첫째에 목적·기간·대상·장소를 | 항목 | 내용 | 표로)   / ### 대항목 (큰 제목 안을 나눌 때)
+- 항목: 개조식 한 줄에 한 내용, 끝은 명사형('운영', '지원 예정')이나 '~함' / 아래 단계는 두 칸 들여 쓴 '  - 항목', 그 아래는 네 칸 '    - 항목' / 덧붙임은 '※ …'
+| 칸 | 칸 |  (일정·역할 나누기·예산·명단처럼 여러 줄이 같은 모양이면 표로, 첫 줄은 머리줄, 칸은 6개 이하)
+날짜 '2026. 12. 10.(목)', 시간 '14:00', 금액 '1,000원'. 같은 말을 되풀이하지 말고 자료에 없는 내용은 '(확인 필요)'.
 
 참고 자료:
 {materials}
@@ -966,16 +966,16 @@ def make_document(db, config, task, paths, form=None, fmt="hwpx", out_dir=None, 
             {"id": k, "label": labels.get(k, ""), "text": values[k]} for k in filled],
             "not_filled": [x["label"] for x in fields if x["id"] not in filled and not x["text"]]})
         return res
-    prompt = DRAFT_INSTRUCTION.format(today=f"{today:%Y-%m-%d}", task=task, materials=materials)
+    gian = gongmun.is_gian(task)   # 12-10 점검 부장 어-1: '기안문'·'품의'면 기안문 모양 + 공문서 규칙
+    prompt = (gongmun.GIAN_INSTRUCTION if gian else DRAFT_INSTRUCTION).format(today=f"{today:%Y-%m-%d}", task=task, materials=materials)
     text = ai.blank_names(ai.unmask_names(ask(ai.mask_names(prompt, names), DRAFT_SYSTEM, 1200), names), names).strip()
-    # 참고한 파일 목록은 AI 가 아니라 프로그램이 붙임 (선생님이 원본을 확인할 수 있게)
-    text += "\n## 참고한 파일\n" + "\n".join([f"- {p}" for p in paths] + [f"- (텔레그램) {e['name']}" for e in extras])
-    text += "\n※ 업무 데스크가 AI 로 만든 초안입니다. 날짜·숫자·이름은 원본과 꼭 맞춰 보세요."
+    title, text = gongmun.gian_draft(text) if gian else (None, text)
+    res["refs"] = list(paths) + [f"(텔레그램) {e['name']}" for e in extras]   # 12-10 어-8: 참고 목록·'AI 초안' 줄은 문서 밖(카드·텔레그램)
     # 0.6.92 새 초안은 한글(hwpx)만 — 워드(docx)로 새로 만드는 것은 없앰(선생님 2026-12-03). fmt 는 옛 부름과 맞추려 남겨 둠
     # 12-10 점검 부장 어-8: 이름이 시킨 말의 끝 낱말('운영_계획_기안문')이었음 → AI 가 쓴 첫 제목 줄(# …)이 있으면 그것으로
     head = re.match(r"\s*#{1,3}\s*(\S[^\n]{1,60})\n", text)
-    title = head.group(1).strip() if head else doc_title(task)
-    data = docwrite.hwpx_bytes(text, title=title)
+    title = title or (head.group(1).strip() if head else doc_title(task))
+    data = docwrite.hwpx_bytes(text, title=title)   # 12-10 기본 틀(번호 소제목·단계 항목·표)
     name = f"{safe_name(title)}_{stamp}.hwpx"
     (out_dir / name).write_bytes(data)
     res.update({"file": name, "prompt_chars": len(prompt), "text": text})

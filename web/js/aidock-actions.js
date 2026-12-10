@@ -339,7 +339,8 @@ function docCard(plan, ctx) {
                     const res = await api.get(`/api/folderdoc/output?name=${encodeURIComponent(r.file)}`);
                     download(await res.blob(), r.file);
                 } }, '💾 받기');
-                done(c.status, ctx, `✅ 문서를 만들었습니다: ${r.file} (날짜·숫자·이름은 원본과 꼭 맞춰 보세요)`, edit, get);
+                const refs = (r.refs || []).map(x => String(x).split(/[\\/]/).pop()).join(', ');   // 12-10 어-8: 참고 목록은 문서 밖, 여기에
+                done(c.status, ctx, `✅ AI 초안을 만들었습니다: ${r.file} (날짜·숫자·이름은 원본과 꼭 맞춰 보세요)${refs ? ` · 참고한 파일: ${refs}` : ''}`, edit, get);
                 return;
             }
             throw new Error('문서를 만들지 못했습니다. 문서 작성 화면에서 확인해 주세요.');

@@ -211,8 +211,27 @@ class FolderDocTests(unittest.TestCase):
         text = docs.hwpx_text((self.out / res["file"]).read_bytes())
         self.assertIn("2026. 10. 15.", text)
         self.assertNotIn("가짜두리", text)           # AI 답에 이름이 나와도 가림
-        self.assertIn("참고한 파일", text)
+        self.assertNotIn("참고한 파일", text)        # 12-10 어-8: 참고 목록·'AI 초안' 줄은 문서 밖으로
+        self.assertNotIn("AI 로 만든 초안", text)
+        self.assertEqual(res["refs"], paths)
         self.assertEqual(folderdoc.list_outputs(self.out)[0]["name"], res["file"])
+
+    def test_gian_task_uses_gian_shape(self):
+        """12-10 점검 부장 어-1: '기안문'을 시키면 기안문 모양으로 시키고, 들여쓴 '가.' 줄과 '끝.' 이 문서에 남음."""
+        db = self.env.db
+        folderdoc.index_folder(db, self.folder)
+        sent = []
+
+        def ask(prompt, system, max_tokens):
+            sent.append(prompt)
+            return "# 2학기 협의회 운영 계획\n수신  내부결재\n1. 협의회를 아래와 같이 운영하고자 합니다.\n  가. 일시: 2026.10.15."
+        res = folderdoc.make_document(db, self.env.config, "2학기 협의회 운영 기안문", ["협의회/2학기 과학과 협의회 계획.txt"],
+                                      out_dir=self.out, ask=ask, today=date(2026, 11, 16))
+        self.assertIn("[기안문 작성]", sent[0])
+        self.assertTrue(res["file"].startswith("2학기_협의회_운영_계획_"), res["file"])
+        text = docs.hwpx_text((self.out / res["file"]).read_bytes())
+        self.assertIn("제목  2학기 협의회 운영 계획", text)
+        self.assertIn("  가. 일시: 2026. 10. 15.  끝.", text)
 
     def test_make_document_fills_hwp_form(self):
         db = self.env.db
