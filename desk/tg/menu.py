@@ -230,6 +230,8 @@ class MenuMixin:
             [("조퇴증 작성", "early"), ("외출증 작성", "out"), ("결석계 작성", "absence")],
             [("이 내용으로 AI 검색", "ai"), ("AI 없이 자료 검색", "search")],
         ]
+        if not (str(self.config.get("grade") or "").strip() and str(self.config.get("class_no") or "").strip()):
+            del options[1]   # 12-10 점검 부장 정할 것 가: 학년·반이 비면(부장·전담) 조퇴증·외출증·결석계 단추 빼기
         buttons = [[{"text": label, "callback_data": f"choice:{request_id}:{action}"}
                     for label, action in row] for row in options]
         # 12-09 예전엔 40줄 도움말을 통째 붙였음 → 단추와 한 줄 안내만 ('도움말' 로 전체)

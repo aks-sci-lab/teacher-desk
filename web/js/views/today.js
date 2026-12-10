@@ -269,8 +269,8 @@ function renderToday(pane) {
                 el('span.spacer'),
                 el('div.row.brief-actions',
                     statusChip(s, store.state),
-                    el('button.btn.small', { onclick: () => openForm({ kind: 'early' }) }, icon('passes'), '조퇴증'),
-                    el('button.btn.small', { onclick: () => openForm({ kind: 'out' }) }, icon('passes'), '외출증'),
+                    el('button.btn.small', { 'data-hr': '', onclick: () => openForm({ kind: 'early' }) }, icon('passes'), '조퇴증'),   // 담임만 (data-hr)
+                    el('button.btn.small', { 'data-hr': '', onclick: () => openForm({ kind: 'out' }) }, icon('passes'), '외출증'),
                     el('button.btn.small', { onclick: openPaste }, icon('plus'), '붙여넣기'),
                     el('button.btn.small', { onclick: collectNow }, icon('refresh'), '지금 수집'),
                     boardButton(rerender))),
