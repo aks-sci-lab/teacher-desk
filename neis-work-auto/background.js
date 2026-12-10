@@ -1,11 +1,12 @@
 /**
  * background.js (서비스 워커) — 나이스 자동입력 확장의 뒤쪽 일 두 가지 (2026-12-09).
  * 1) 스스로 다시 로드: 앱 업데이트로 이 폴더 파일이 바뀌면 확장을 다시 로드(선생님이 ↻ 누르지 않게).
+ * 3) 🧾 품의에 담기(E1b): 팝업이 쇼핑몰 페이지에서 읽고 선생님이 확인한 물건 하나를 데스크(/capture/item)로만 보냄.
  * 2) 자동 기록: content.js 가 보낸 화면 구조(값 없음)를 이 PC 의 업무 데스크(/capture/structure)로만 보냄.
  *    주소·키는 데스크가 이 폴더에 써 두는 desk-link.json 에서 읽음. 이 PC(127.0.0.1) 말고는 보내지 않음.
  */
 const WATCH = ['manifest.json', 'background.js', 'content.js', 'verified.js', 'page-bridge.js', 'seteuk-core.js', 'page-seteuk.js',
-  'page-inspect-generic.js', 'popup.html', 'popup.js', 'popup-seteuk.js', 'popup-mock.js', 'popup-generic.js', 'popup-shell.js'];
+  'page-inspect-generic.js', 'popup.html', 'popup.js', 'popup-seteuk.js', 'popup-mock.js', 'popup-generic.js', 'popup-shell.js', 'popup-shop.js', 'shop-read.js'];
 
 async function codeHash() {
   let h = 2166136261;
@@ -44,6 +45,21 @@ chrome.alarms.onAlarm.addListener(async (a) => {
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   if (msg?.type === 'DESK_LINK_STATE') {
     readDeskLink().then((l) => sendResponse({ ok: true, linked: Boolean(l), base: l?.base || '' }));
+    return true;
+  }
+  if (msg?.type === 'DESK_PUMUI_ADD' && !sender.tab) {   // 팝업에서만(페이지 스크립트는 못 보냄)
+    (async () => {
+      const link = await readDeskLink();
+      if (!link) return { ok: false, error: '업무 데스크 연결 파일이 없어요(데스크를 켜 주세요)' };
+      const it = msg.item || {};
+      const r = await fetch(`${link.base}/capture/item`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Desk-Capture-Key': link.key },
+        body: JSON.stringify({ name: it.name, spec: it.spec, qty: it.qty, price: it.price, ship: it.ship, url: it.url })
+      });
+      let j = {};
+      try { j = await r.json(); } catch (_) { /* 답이 JSON 이 아님 */ }
+      return r.ok ? { ok: true, ...j } : { ok: false, error: j.error || `업무 데스크가 받지 않았어요(${r.status})` };
+    })().then(sendResponse, (e) => sendResponse({ ok: false, error: String(e?.message || e) }));
     return true;
   }
   if (msg?.type !== 'DESK_SEND_STRUCTURE' || !sender.tab) return false;

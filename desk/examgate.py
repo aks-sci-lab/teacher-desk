@@ -12,6 +12,10 @@
 - M3-1(2026-12-09) 저장 주소: /store/tx(넣기·지우기 한 거래)·/store/read(읽기)·/store/blob(그림 하나). 같은 암호·Host·Origin 검사,
   채점 자료 표(exam_kv)·그림 폴더(data/exam-img)만 다룸(desk/examstore.py). 조퇴·상담·쪽지 같은 다른 자료에는 닿지 않음.
 - 데스크 화면(127.0.0.1:<데스크 포트>, 웹 게시 뒤에는 공식 웹 주소 화면도) 안에서만 iframe 으로 띄울 수 있습니다(frame-ancestors).
+- M4-1(2026-12-10) 태블릿 답 넘기기: /tablet/pack(평가 하나의 꾸러미)·/tablet/img(답 그림 하나)·/tablet/busy(수업 중인지)는
+  읽기만 합니다(desk/evaltake.py, 같은 암호·Host·Origin 검사). 채점 앱이 '자동 채점'(X-Grade-Auto: 1)으로 보낸 AI 요청은
+  학생 AI 칸이 있는 평가가 열려 있는 동안 503 '수업 중'으로 돌려보냅니다 — 수업 중 학생 질문과 채점 CLI 가 겹치지 않게.
+  선생님이 직접 누른 채점은 지금처럼 받습니다.
 """
 
 import hmac
@@ -129,6 +133,8 @@ def make_handler(desk_port, config=None, token=None, db=None, data_dir=None):
                 if not got or got[0] != "blob":
                     return self.error_json(404, "없는 그림입니다")
                 return self.send(200, got[1], got[2] or "application/octet-stream", {"Cache-Control": "no-store"})
+            if path.startswith("/tablet/") and store_on:   # M4-1 태블릿 답 꾸러미(읽기만)
+                return self.tablet(path)
             if path in ("/", "/exam", "/exam/"):
                 path = "/exam/index.html"
             if not path.startswith("/exam/"):
@@ -179,6 +185,13 @@ def make_handler(desk_port, config=None, token=None, db=None, data_dir=None):
                     raise ValueError
             except (UnicodeDecodeError, ValueError):
                 return self.error_json(400, "요청 모양이 잘못되었습니다.")
+            if store_on and self.headers.get("X-Grade-Auto") == "1":   # 자동 채점은 수업이 끝난 뒤에
+                from . import evaltake
+                b = evaltake.busy(db)
+                if b["open"]:
+                    return self.send(503, json.dumps({"error": {"message": "학생 평가가 열려 있어 평가가 끝난 뒤 채점해요.",
+                                                                "type": "class_in_session"}, "busy": b}, ensure_ascii=False).encode("utf-8"),
+                                     "application/json; charset=utf-8", {"Cache-Control": "no-store", "Retry-After": str(b["retry"])})
             from . import examai
             try:
                 text = examai.chat(config, body)
@@ -190,6 +203,30 @@ def make_handler(desk_port, config=None, token=None, db=None, data_dir=None):
                                  "model": body.get("model"),
                                  "choices": [{"index": 0, "finish_reason": "stop",
                                               "message": {"role": "assistant", "content": text}}]})
+
+        def tablet(self, path):
+            """태블릿 답 꾸러미 주소(M4-1). 읽기만 — 평가 클라우드에도 채점 자료에도 쓰지 않음."""
+            origin = self.headers.get("Origin")
+            if origin is not None and origin not in allowed_origins:
+                return self.fail(403, "허용되지 않은 요청")
+            if not self.authed():
+                return
+            from . import evaltake
+            qs = parse_qs(urlparse(self.path).query)
+            arg = lambda k: (qs.get(k) or [""])[0]   # noqa: E731
+            try:
+                if path == "/tablet/busy":
+                    return self.send_json(200, evaltake.busy(db))
+                if path == "/tablet/pack":
+                    return self.send_json(200, evaltake.pack(db, arg("draft")))
+                if path == "/tablet/img":
+                    raw, mime = evaltake.image(db, arg("draft"), arg("eval"), arg("code"), arg("key"))
+                    return self.send(200, raw, mime, {"Cache-Control": "no-store"})
+            except evaltake.TakeError as e:
+                return self.send_json(e.status, {"error": {"message": str(e), "type": "desk_error", "code": e.code}})
+            except Exception as e:   # noqa: BLE001 — 앱이 읽을 수 있는 모양으로
+                return self.error_json(500, f"태블릿 답을 묶지 못했습니다({type(e).__name__}). 잠시 뒤 다시 하세요.")
+            return self.error_json(404, "없는 주소입니다")
 
         def store(self, path, raw):
             """채점 자료 저장 주소(M3-1). 한 요청 = 한 거래."""
