@@ -219,6 +219,8 @@ function drawSum() {
         el('span', '물건 값 ', el('b', won(s.sub))),
         el('span', { title: ships ? `판매처마다 한 번: ${ships}` : '' }, '배송비 ', el('b', won(s.ship))),
         el('span.pm-total', '합계 ', el('b', won(s.total))),
+        s.left ? (s.over ? el('span.pm-note.warn', { title: '예산 칸에 적은 남은 금액과 견줬어요' }, `남은 예산 ${won(s.left)}보다 ${won(s.over)} 많아요`)
+            : el('span', { title: '예산 칸에 적은 남은 금액과 견줬어요' }, `남은 예산 ${won(s.left)} 안`)) : '',
         st.draft.xlsx_stale ? el('span.pm-note.warn', { title: st.draft.xlsx_name }, '엑셀을 받은 뒤 고쳤어요 · 에듀파인 엑셀을 다시 받아 주세요') : '',
         st.draft.edufine_at ? el('span.pm-note.ok', `에듀파인에 넣음 ${st.draft.edufine_at.slice(5, 16).replace('-', '/')}`) : '');
 }
@@ -242,7 +244,7 @@ const saveDraft = key => guarded(async e => {
 
 function build() {
     const title = el('input.pm-title', { type: 'text', placeholder: '품의 제목 (예: 과학실 실험 물품 구입)', 'aria-label': '품의 제목', maxLength: 200 });
-    const budget = el('input.pm-budget', { type: 'text', placeholder: '예산 (세부사업·과목)', 'aria-label': '예산', maxLength: 200 });
+    const budget = el('input.pm-budget', { type: 'text', placeholder: '예산 (세부사업·남은 금액, 예: 도서구입 잔액 60,000원)', 'aria-label': '예산', maxLength: 200 });
     const summary = el('textarea.pm-summary', { placeholder: '개요 (본문)\n예) 1. 관련: ○○고등학교-1234(2026. 3. 2.)\n2. 과학 실험 수업에 필요한 물품을 다음과 같이 구입하고자 합니다.', 'aria-label': '개요', maxLength: 4000 });
     title.addEventListener('change', saveDraft('title'));
     budget.addEventListener('change', saveDraft('budget'));
@@ -313,4 +315,10 @@ export async function openPumui() {
     clearInterval(watch);
     watch = setInterval(refresh, 3000);
     return win;
+}
+
+// 쪽지 물품 표 [🧾 품의로](msghtml.js): 품의 창을 열고 그 표로 붙여 넣기 미리 보기
+export async function openPumuiPaste(text) {
+    await openPumui();
+    openPaste(text);
 }
