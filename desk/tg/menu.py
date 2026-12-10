@@ -36,7 +36,7 @@ class MenuMixin:
             self.send(HELP, cid, keyboard=True)
             return HELP
         # 아래 단추 판을 새것으로 바꾸고(예전 2줄 판이 남아 있을 수 있음), 같은 묶음의 인라인 메뉴를 한 번 더
-        self.send("📋 업무 데스크 — 아래 단추 판은 웹 화면 왼쪽 메뉴와 같은 순서입니다.", cid, keyboard=True)
+        self.send("📋 업무 데스크 — 아래 단추를 눌러 고르세요.", cid, keyboard=True)
         text, buttons = self.main_menu()
         self.send(text, cid, buttons)
         return text
@@ -251,7 +251,7 @@ class MenuMixin:
         self.asking = question
         if self.sync:
             return self._ask(cid, question)
-        self.send("🤔 자료를 찾아 읽는 중… (이 PC 의 AI 라 1~2분 걸립니다)", cid)
+        self.send("🤔 자료를 찾아 읽는 중… (잠시 걸립니다)", cid)
         self.background(self._ask, (cid, question), "telegram-ask")
         return None
 

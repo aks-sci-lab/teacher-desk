@@ -22,7 +22,7 @@ from ..collect import SOURCE_NAMES, item_file
 from ..config import folder_on, folder_off_text, tidy_on
 
 HELP = (
-    "📋 업무 데스크 명령 (웹 화면 왼쪽 메뉴와 같은 순서)\n"
+    "📋 업무 데스크 명령\n"
     "아래 단추 판이나 '☰ 메뉴' 의 단추로 대부분 글 없이 할 수 있습니다.\n"
     "\n📋 브리핑 — 오늘 + 지난 접속 이후 AI 요약\n"
     "🗓 주간 — 이번 주 날짜별 일정·마감·할 일 (다음 주 단추)\n"
