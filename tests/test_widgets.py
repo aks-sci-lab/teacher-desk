@@ -22,12 +22,14 @@ class WidgetBoardTest(unittest.TestCase):
         self.css = read("css/widgets.css")
 
     def test_default_board_fills_one_screen(self):
-        m = re.search(r"DEFAULT_BOARD = \[(.*?)\];", self.eng, re.S)
-        self.assertTrue(m)
-        cells = [(i, int(w), int(h)) for i, w, h in re.findall(r"id: '(\w+)', w: (\d), h: (\d)", m.group(1))]
-        self.assertEqual(sum(w * h for _, w, h in cells), 6 * 4, "처음 배치는 6칸 × 4줄을 빈틈없이")
-        # 1순위(지금 해야 할 것)가 맨 앞 줄에
-        self.assertIn("must", [i for i, _, _ in cells[:3]])
+        for name in ("DEFAULT_BOARD", "HOMEROOM_BOARD"):   # 담임이면 '우리 반' 도 (12-10)
+            m = re.search(name + r" = \[(.*?)\];", self.eng, re.S)
+            self.assertTrue(m, name)
+            cells = [(i, int(w), int(h)) for i, w, h in re.findall(r"id: '(\w+)', w: (\d), h: (\d)", m.group(1))]
+            self.assertEqual(sum(w * h for _, w, h in cells), 6 * 4, "처음 배치는 6칸 × 4줄을 빈틈없이")
+            # 1순위(지금 해야 할 것)가 맨 앞 줄에
+            self.assertIn("must", [i for i, _, _ in cells[:3]])
+        self.assertIn("class", re.search(r"HOMEROOM_BOARD = \[(.*?)\];", self.eng, re.S).group(1))
 
     def test_every_default_widget_defined_with_options(self):
         ids = re.findall(r"id: '(\w+)', w:", self.eng)

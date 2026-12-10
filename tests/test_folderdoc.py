@@ -207,6 +207,7 @@ class FolderDocTests(unittest.TestCase):
                                       out_dir=self.out, ask=ask, today=date(2026, 11, 16))
         self.assertNotIn("가짜하나", sent[0])
         self.assertTrue(res["file"].endswith(".hwpx"))      # 0.6.92 새 초안은 한글만
+        self.assertTrue(res["file"].startswith("2학기_과학과_협의회_회의록_") or res["file"].startswith("2학기 과학과 협의회 회의록_"), res["file"])   # AI 첫 제목 줄
         text = docs.hwpx_text((self.out / res["file"]).read_bytes())
         self.assertIn("2026. 10. 15.", text)
         self.assertNotIn("가짜두리", text)           # AI 답에 이름이 나와도 가림

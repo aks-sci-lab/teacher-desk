@@ -36,7 +36,7 @@ class MenuMixin:
             self.send(HELP, cid, keyboard=True)
             return HELP
         # 아래 단추 판을 새것으로 바꾸고(예전 2줄 판이 남아 있을 수 있음), 같은 묶음의 인라인 메뉴를 한 번 더
-        self.send("📋 업무 데스크 — 아래 단추 판은 웹 화면 왼쪽 메뉴와 같은 순서입니다.", cid, keyboard=True)
+        self.send("📋 업무 데스크 — 아래 단추를 눌러 고르세요.", cid, keyboard=True)
         text, buttons = self.main_menu()
         self.send(text, cid, buttons)
         return text
@@ -230,6 +230,8 @@ class MenuMixin:
             [("조퇴증 작성", "early"), ("외출증 작성", "out"), ("결석계 작성", "absence")],
             [("이 내용으로 AI 검색", "ai"), ("AI 없이 자료 검색", "search")],
         ]
+        if not (str(self.config.get("grade") or "").strip() and str(self.config.get("class_no") or "").strip()):
+            del options[1]   # 12-10 점검 부장 정할 것 가: 학년·반이 비면(부장·전담) 조퇴증·외출증·결석계 단추 빼기
         buttons = [[{"text": label, "callback_data": f"choice:{request_id}:{action}"}
                     for label, action in row] for row in options]
         # 12-09 예전엔 40줄 도움말을 통째 붙였음 → 단추와 한 줄 안내만 ('도움말' 로 전체)
@@ -249,7 +251,7 @@ class MenuMixin:
         self.asking = question
         if self.sync:
             return self._ask(cid, question)
-        self.send("🤔 자료를 찾아 읽는 중… (이 PC 의 AI 라 1~2분 걸립니다)", cid)
+        self.send("🤔 자료를 찾아 읽는 중… (잠시 걸립니다)", cid)
         self.background(self._ask, (cid, question), "telegram-ask")
         return None
 

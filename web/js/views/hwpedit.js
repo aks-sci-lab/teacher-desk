@@ -17,10 +17,8 @@ import * as PN from './hwppanel.js';
 import * as TX from '../hwp/textops.js';
 import { shrinkHwpx, SHRINK_SIDE } from '../hwp/shrink.js';
 import { loadRhwp, scopeSvgIds, pageSlots, readSlot, writeSlot, slotLabel, charProps, paraProps, indentProps, rulerMarks, rulerProps, pxToPt, PARA_UNIT_PER_PT, applyChar, applyPara, hasMerged, TABLE, PIC, HU_PER_CM } from '../hwp/core.js';
-import { cellMap } from '../hwp/docput.js';
-import { tabSource } from '../memoctx.js';
-import { patchSvg, sameLineYs } from '../hwp/svgpatch.js';
-import { answerToDoc, writeBlocks, writeMany } from '../hwp/bodyput.js';
+import { cellMap } from '../hwp/docput.js'; import { answerToDoc, writeBlocks, writeMany } from '../hwp/bodyput.js';
+import { tabSource } from '../memoctx.js'; import { patchSvg, sameLineYs } from '../hwp/svgpatch.js';
 import { toSessionEntry, entryKey, entryToSrc, entryAfterSave, loadSession, saveSession } from '../hwp/session.js';
 import { bindDropZone } from '../filedrag.js';
 import { mountShelf } from './hwpstart.js';
@@ -278,7 +276,7 @@ export async function pickForm(anchor, { onPick, title } = {}) {
     // 양식 폴더가 비었으면 고를 것 없이 바로 빈 문서에서 쓰기 시작 (선생님 "선택하면 빈 문서에 바로 작성할 수 있게")
     if (!onPick && !r.forms.length) {
         openBlank();
-        toast("'양식' 폴더가 비어 있어 빈 문서로 시작했어요. 다 쓴 뒤 왼쪽 [★ 양식으로]를 누르면 다음부터 양식 목록에 나와요.", 'ok', 7000);
+        toast("'양식'·'서식' 폴더에 한글 서식이 없어 빈 문서로 시작했어요. 다 쓴 뒤 왼쪽 [★ 양식으로]를 누르면 다음부터 양식 목록에 나와요.", 'ok', 7000);
         return;
     }
     const close = () => { pop.remove(); document.removeEventListener('mousedown', outside, true); document.removeEventListener('keydown', esc, true); };
