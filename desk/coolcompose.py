@@ -359,6 +359,7 @@ def _fill_once(draft, ui, send, log, via, full, again):
     if not _lock.acquire(blocking=False):
         raise Busy("다른 쪽지를 보내는 중입니다. 끝나면 다시 보내 주세요.")
     manager, notes, compose = None, [], None
+    stop_guard = lambda: None   # 12-10 쿨메신저 창이 입력 자리를 가져가면 돌려주는 지킴이 (coolwin.guard_focus)
     started, marks = time.monotonic(), []   # 0.6.179 어디서 오래 걸리는지 기록 (내용 없이 초만)
 
     def mark(step):
@@ -386,6 +387,7 @@ def _fill_once(draft, ui, send, log, via, full, again):
             ui.focus_before = focus   # 창이 열리자마자 숨길 때 씀
         except Exception:
             pass
+        stop_guard = getattr(ui, "guard_focus", lambda f: (lambda: None))(focus)
         names, rest = [], []
         if draft.reply_to:   # people 이 있으면 첫 사람 = 원래 보낸 분 (회신이 안 열리면 그 사람에게 새 쪽지)
             try:
@@ -445,6 +447,7 @@ def _fill_once(draft, ui, send, log, via, full, again):
         attached = _attach_all(ui, compose, draft.files, notes)
         check_recipients()
         mark("첨부")
+        stop_guard()   # 여기부터는 창을 보여 주거나 [보내기]만 (입력 자리를 가져가지 않음)
         if not send:
             getattr(ui, "restore_compose", lambda c: False)(compose)   # 선생님이 보고 [보내기]를 누를 창 → 제자리에 보이게
             if log:
@@ -461,12 +464,16 @@ def _fill_once(draft, ui, send, log, via, full, again):
             raise SendError("[보내기]를 누르지 못했거나 창이 닫히지 않았습니다. PC 의 쪽지 창을 확인해 주세요.",
                             left_open=True)
         mark("보내기")
+        back = getattr(ui, "focus_returns", 0)
+        if isinstance(back, int) and back:
+            marks.append(f"입력 자리 되찾음 {back}번")
         if log:
             log(f"쿨메신저 쪽지를 보냈습니다 ({via}에서 확인함, 받는 사람 {len(names)}명·첨부 {attached}개, "
                 f"걸린 초: {', '.join(marks)})")
         return {"window": None, "sent": True, "attached": attached, "people": len(names), "notes": notes,
                 "message": "✅ 쿨메신저로 보냈습니다."}
     except SendError as e:
+        stop_guard()   # 멈춘 창을 선생님께 보여 줄 수 있으니 먼저 끔
         if manager is not None:
             _close_opened(ui, manager)
         if isinstance(e, A11yOff) and compose is not None:   # 본문이 빈 이 앱의 창 → 닫아 두어야 쿨메신저를 다시 켤 수 있음
@@ -497,6 +504,7 @@ def _fill_once(draft, ui, send, log, via, full, again):
     except winui.Unsupported as e:
         raise SendError(str(e))
     finally:
+        stop_guard()
         _lock.release()
 
 
