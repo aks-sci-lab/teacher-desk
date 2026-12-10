@@ -210,7 +210,21 @@ export async function ping() {
 }
 
 // 탭의 글을 골라 만든 뒤(prepare) 보냄(send). confirm 을 주면 보내기 전에 물어봄 (미리 보기)
+// 쇼핑몰(장바구니·배송지·연락처가 섞일 수 있음)에서는 화면을 통째로 보내지 않음 (에듀파인 품의 E1b, 2026-12-10).
+// 물건은 '나이스·에듀파인 자동입력' 확장의 🧾 품의에 담기가 상품 정보만 읽어 담음.
+const SHOP_HOSTS = ['gmarket.co.kr', 'auction.co.kr', '11st.co.kr', 'yes24.com', 'smartstore.naver.com', 'brand.naver.com', 'shopping.naver.com', 'pay.naver.com', 'coupang.com', 's2b.kr',
+    'ssg.com', 'lotteon.com', 'interpark.com', 'kyobobook.co.kr', 'aladin.co.kr', 'tmon.co.kr', 'wemakeprice.com'];
+export function isShopUrl(url) {
+    try {
+        const h = new URL(url).hostname.toLowerCase();
+        return SHOP_HOSTS.some(d => h === d || h.endsWith('.' + d));
+    } catch { return false; }
+}
+export const SHOP_REFUSE = '쇼핑몰 화면은 보내지 않아요(장바구니·주소 같은 개인정보가 섞일 수 있어요). 물건은 나이스·에듀파인 자동입력 확장의 🧾 품의에 담기로 담아 주세요';
+
 export async function prepareTab(tabId, pickPath = null) {
+    const tab = await chrome.tabs.get(tabId).catch(() => null);
+    if (tab && isShopUrl(tab.url)) throw new Error(SHOP_REFUSE);
     const s = await loadSettings();
     const c = combine(await readTab(tabId), s, pickPath);
     if (!c.text) throw new Error('보낼 글이 없습니다 (이 화면은 글자를 읽을 수 없는 형태일 수 있습니다)');

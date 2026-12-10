@@ -14,7 +14,7 @@ import * as BL from './hwpblock.js';
 import * as MN from './hwpmenu.js';
 import * as TT from './hwptext.js';
 import * as PN from './hwppanel.js';
-import * as TX from '../hwp/textops.js';
+import * as TX from '../hwp/textops.js'; import * as RD from '../hwp/rowdel.js'; import * as G from '../hwp/grips.js';
 import { shrinkHwpx, SHRINK_SIDE } from '../hwp/shrink.js';
 import { loadRhwp, scopeSvgIds, pageSlots, readSlot, writeSlot, slotLabel, charProps, paraProps, indentProps, rulerMarks, rulerProps, pxToPt, PARA_UNIT_PER_PT, applyChar, applyPara, hasMerged, TABLE, PIC, HU_PER_CM } from '../hwp/core.js';
 import { cellMap } from '../hwp/docput.js'; import { answerToDoc, writeBlocks, writeMany } from '../hwp/bodyput.js';
@@ -644,37 +644,8 @@ class Editor {
         this.desk.append(this.guideEl);
     }
 
-    // 고른 칸이 든 표의 세로 경계선마다 끌 손잡이 (한글처럼 선을 끌어 칸 너비 바꾸기)
-    drawGrips() {
-        for (const g of this.pane.querySelectorAll('.hwp-colgrip')) g.remove();
-        const s = this.doc && this.curSlot();
-        if (!s || s.table == null) return;
-        const [a, b, c] = s.table.split('|').map(Number);
-        let cells;
-        try { cells = JSON.parse(this.doc.getTableCellBboxesAtPage(a, b, c, s.page)); } catch { return; }
-        if (!cells.length) return;
-        const inner = this.pane.querySelectorAll('.hwp-inner')[s.page];
-        const x1 = Math.min(...cells.map(k => k.x)), y1 = Math.min(...cells.map(k => k.y)), y2 = Math.max(...cells.map(k => k.y + k.h));
-        const xs = [...new Set(cells.map(k => Math.round((k.x + k.w) * 10) / 10))].filter(x => x > x1 + 1).sort((p, q) => p - q);
-        for (const x of xs) {
-            const g = el('div.hwp-colgrip', { title: '끌어서 칸 너비 바꾸기', style: `left:${x - 4}px;top:${y1}px;height:${y2 - y1}px` });
-            g.addEventListener('pointerdown', e => {
-                e.preventDefault(); e.stopPropagation();
-                g.setPointerCapture(e.pointerId);
-                const start = e.clientX;
-                const move = ev => { g.style.left = `${x - 4 + (ev.clientX - start) / this.scale}px`; g.classList.add('drag'); this.guide(ev.clientX); };
-                const up = ev => {
-                    g.removeEventListener('pointermove', move); g.removeEventListener('pointerup', up);
-                    this.guide(null);
-                    const dx = (ev.clientX - start) / this.scale;
-                    if (Math.abs(dx) < 1) { g.style.left = `${x - 4}px`; g.classList.remove('drag'); return; }
-                    guarded(() => this.tool(() => TABLE.resizeBorder(this.doc, s.table, x, dx)))();
-                };
-                g.addEventListener('pointermove', move); g.addEventListener('pointerup', up);
-            });
-            inner.append(g);
-        }
-    }
+    // 고른 칸이 든 표의 경계선마다 끌 손잡이 (세로선=칸 너비, 가로선=줄 높이) — 본체는 ../hwp/grips.js
+    drawGrips() { G.drawGrips(this); }
 
     hasSel() { return !!(this.doc && S.normalize(this.anchor, this.caret)); }
 
@@ -1502,14 +1473,19 @@ class Editor {
         }, 60);
     }
 
-    changed(s) { return this.original?.has(s.key) && this.original.get(s.key) !== s.text; }
+    // AI 가 채운 칸만 옅은 초록으로 몇 초 보여 줌 (선생님 2026-12-10: 직접 고친 칸은 표시 안 함, 끄는 단추 없음)
+    flashAi(keys) {
+        this.aiKeys = new Set(keys); this.mark();
+        clearTimeout(this.aiTimer);
+        this.aiTimer = setTimeout(() => { this.aiKeys = null; this.mark(); }, 4000);
+    }
 
     mark() {
         // 칸 자리를 한 번에 훑음 (칸마다 찾으면 쪽이 많을 때 아주 느림, 0.6.56)
         const byKey = new Map(this.slots.map(s => [s.key, s]));
         for (const n of this.pane.querySelectorAll('[data-key]')) {
             const s = byKey.get(n.dataset.key);
-            n.classList.toggle('changed', !!s && this.changed(s));
+            n.classList.toggle('changed', !!s && !!this.aiKeys?.has(s.key));
             n.classList.toggle('on', !!s && s.key === this.cur);
         }
     }
@@ -1680,7 +1656,7 @@ class Editor {
         const s = this.slots.find(x => x.key === key);
         if (!s || s.text === text) return false;
         try { this.change(() => writeSlot(this.doc, s, text)); } catch (e) { toast(`고치지 못했습니다: ${e.message}`, 'error'); return false; }
-        return true;
+        this.flashAi([key]); return true;
     }
 
     // 0.6.171 여러 칸을 한 번에 (되돌리기 한 번에 모두 돌아감). items: [{ key, text }] → { done, missing, rev }
@@ -1692,6 +1668,7 @@ class Editor {
         if (!real.length) return { done: 0, missing, rev: null };
         try { this.change(() => writeMany(this.doc, real.map(({ it, s }) => ({ s, text: it.text })))); }   // 아래 칸부터 (줄 밀림 막기)
         catch (e) { toast(`넣지 못했습니다: ${e.message}`, 'error'); return { done: 0, missing, rev: null, error: e.message }; }
+        this.flashAi(real.map(x => x.it.key));
         return { done: real.length, missing, rev: this.rev };
     }
 
@@ -1703,7 +1680,7 @@ class Editor {
         if (!s || !blocks.length) return { done: 0, rev: null };
         try { this.change(() => writeBlocks(this.doc, s, blocks)); }
         catch (e) { toast(`넣지 못했습니다: ${e.message}`, 'error'); return { done: 0, rev: null, error: e.message }; }
-        return { done: 1, rev: this.rev, key: s.key };
+        this.flashAi([s.key]); return { done: 1, rev: this.rev, key: s.key };
     }
 
     tool(fn) {
@@ -2177,18 +2154,14 @@ class Editor {
     // 한글 조합 중 글자를 문서에 바로 넣고 조합마다 바꿈 (2026-12-10 "겹쳐서 보여": 끼워 칠 때 미리 보기가 뒤 글자에 겹쳤음)
     applyCompose(t) {
         if (this.viewing || !this.caret || !this.doc) return this.showCompose(t);
-        const live = this.live ||= { pos: this.caret, len: 0 };
-        if (live.len === 0 && !t) return;
+        const live = this.live ||= { pos: this.caret, len: 0 }; if (live.len === 0 && !t) return;
         const keep = this.caret !== live.pos ? this.caret : null;   // 조합 중 커서를 딴 곳으로 옮겼으면 그대로 둠
         this.caret = live.pos;
         this.caretEdit(p => {
-            const base = { ...p, off: p.off - live.len };
-            C.delRange(this.doc, base, live.len);
-            live.len = t.length;
-            return t ? C.insert(this.doc, base, t) : base;
+            const base = { ...p, off: p.off - live.len }; C.delRange(this.doc, base, live.len);
+            live.len = t.length; return t ? C.insert(this.doc, base, t) : base;
         }, true, true);
-        live.pos = this.caret;
-        if (keep) this.caret = keep;
+        live.pos = this.caret; if (keep) this.caret = keep;
     }
 
     // 한글 조합 중인 글자 미리 보기 (커서 자리의 글자 모양 + 바로 옆 SVG 글꼴·굵기·크기·색 그대로, 0.6.84)
@@ -2267,6 +2240,8 @@ class Editor {
         const move = (p, keepX) => go(() => this.setCaret(p, keepX, sh));
         if (k === 'Backspace') {
             if (this.hasSel()) { go(() => this.deleteSel()); return true; }
+            const emp = RD.emptyRow(d, this.caret);   // 줄 전체가 빈 표 칸이면 줄 지우기를 물음
+            if (emp) { go(() => RD.ask(this, () => this.caretEdit(() => RD.deleteRow(d, emp)))); return true; }
             const fast = this.caret.off > 0;
             go(() => this.caretEdit(p => C.backspace(d, p), fast, fast));
             return true;

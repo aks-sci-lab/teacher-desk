@@ -76,7 +76,7 @@ test('권한은 나이스만, 외부 서버로 보내지 않음', () => {
     assert.deepEqual(m.web_accessible_resources[1].resources, ['page-inspect-generic.js']);
     assert.deepEqual(m.optional_host_permissions, ['http://127.0.0.1/*', 'http://localhost/*']);
     assert.match(read('popup-mock.js'), /\/neis-mock\/\*/);
-    for (const f of ['page-bridge.js', 'content.js', 'popup.js', 'verified.js', 'popup-mock.js', 'page-inspect-generic.js', 'popup-generic.js']) {
+    for (const f of ['page-bridge.js', 'content.js', 'popup.js', 'verified.js', 'popup-mock.js', 'page-inspect-generic.js', 'popup-generic.js', 'popup-shop.js', 'shop-read.js']) {
         let s = read(f);
         if (f === 'page-inspect-generic.js') {   // 요청 세기 칸(E0)은 화면이 보내는 요청을 세기만: 새 요청·바깥 주소 없음
             const m = s.match(/\/\/ \[요청 세기 시작\][\s\S]*?\/\/ \[요청 세기 끝\]/);
@@ -336,7 +336,7 @@ test('요청 세기(에듀파인 품의 E0): 시작한 뒤 보낸 요청 수와 
 test('팝업 틀(12-09 시안 A): 스크립트가 찾는 칸이 모두 있고, 분석 도구는 톱니 칸 안에', () => {
     const html = read('popup.html');
     const ids = new Set([...html.matchAll(/id="([^"]+)"/g)].map((m) => m[1]));
-    for (const f of ['popup.js', 'popup-generic.js', 'popup-seteuk.js', 'popup-mock.js', 'popup-shell.js']) {
+    for (const f of ['popup.js', 'popup-generic.js', 'popup-seteuk.js', 'popup-mock.js', 'popup-shell.js', 'popup-shop.js']) {
         const src = read(f);
         for (const m of src.matchAll(/(?:\$|el|getElementById)\('([A-Za-z][\w-]*)'\)/g)) {
             assert.ok(ids.has(m[1]), `${f} 가 찾는 #${m[1]} 이 popup.html 에 없음`);
@@ -346,11 +346,49 @@ test('팝업 틀(12-09 시안 A): 스크립트가 찾는 칸이 모두 있고, �
     for (const id of ['btnRunInspect', 'btnInspectEdcoh', 'btnReqCount', 'btnDownloadTemplates', 'stkDiag', 'mockOn']) {
         assert.ok(sheet.includes(`id="${id}"`), `#${id} 는 개발자 도구 칸 안에`);
     }
-    for (const p of ['single', 'batch', 'edcoh', 'seteuk', 'edufine', 'none']) assert.ok(ids.has(`tab-${p}`), `tab-${p} 칸`);
+    for (const p of ['single', 'batch', 'edcoh', 'seteuk', 'edufine', 'shop', 'none']) assert.ok(ids.has(`tab-${p}`), `tab-${p} 칸`);
     assert.match(html, /\[저장\]·\[승인요청\]·\[마감\]은 선생님이 직접/);
     assert.match(html, /<script src="popup-shell\.js"><\/script>/);
     assert.match(read('background.js'), /'popup-shell\.js'/);   // 고치면 스스로 다시 로드
     const shell = read('popup-shell.js');
     assert.match(shell, /http:\/\/127\.0\.0\.1:\$\{DESK_PORT\}\//);   // 옛 폴더 알아보기는 이 PC 로만
     assert.match(shell, /mode: 'no-cors'/);
+});
+
+test('🧾 품의에 담기(E1b): 상품 정보만 읽고, 누르기·통신 없음', () => {
+    const vm = require('node:vm');
+    const src = read('shop-read.js');
+    assert.doesNotMatch(src, /\.click\(|dispatchEvent|\bfetch\(|XMLHttpRequest|sendBeacon|innerText|\.value\s*=/, '읽기만');
+    const run = (scripts, metas = {}, title = '') => {
+        const doc = {
+            title,
+            querySelectorAll: (q) => (q.includes('ld+json') ? scripts.map((t) => ({ textContent: t })) : []),
+            querySelector: (q) => { const k = Object.keys(metas).find((n) => q.includes(`"${n}"`)); return k ? { content: metas[k] } : null; },
+        };
+        return JSON.parse(JSON.stringify(vm.runInContext(src, vm.createContext({ document: doc, location: { href: 'https://item.gmarket.co.kr/Item?goodscode=1#rv' }, URL, JSON }))));
+    };
+    const ld = JSON.stringify({ '@context': 'https://schema.org', '@graph': [{ '@type': 'Organization' },
+        { '@type': 'Product', name: '비커\n500mL 실험용', model: 'BK-500', offers: { '@type': 'Offer', price: '3,200', shippingDetails: { shippingRate: { value: 3000 } } } }] });
+    const a = run(['{깨진', ld]);
+    assert.deepEqual([a.ok, a.name, a.spec, a.price, a.ship, a.from], [true, '비커 500mL 실험용', 'BK-500', 3200, 3000, '상품 정보']);
+    assert.equal(a.url, 'https://item.gmarket.co.kr/Item?goodscode=1');   // 주소 뒤 # 은 뺌
+    const b = run([], { 'og:title': '스포이트 3mL', 'product:price:amount': '500' });
+    assert.deepEqual([b.name, b.price, b.from], ['스포이트 3mL', 500, '페이지 태그']);
+    const c = run([], {}, '과학 도감 - 예스24');
+    assert.deepEqual([c.name, c.price, c.from], ['과학 도감', 0, '창 제목']);
+});
+
+test('🧾 품의에 담기: 팝업에서만 데스크(/capture/item)로, 페이지 스크립트는 못 보냄', async () => {
+    const b = loadBackground({ base: 'http://127.0.0.1:8770', key: 'K1' });
+    const item = { name: '비커', qty: 2, price: 3200, ship: 0, url: 'https://item.gmarket.co.kr/Item?goodscode=1', extra: '배송지' };
+    assert.equal(await Promise.race([b.send({ type: 'DESK_PUMUI_ADD', item }), new Promise((r) => setTimeout(() => r('없음'), 50))]), '없음', '탭(페이지)에서 온 건 받지 않음');
+    const r = await b.send({ type: 'DESK_PUMUI_ADD', item }, {});
+    assert.equal(r.ok, true);
+    assert.equal(b.posts[0].url, 'http://127.0.0.1:8770/capture/item');
+    assert.equal(b.posts[0].opt.headers['X-Desk-Capture-Key'], 'K1');
+    assert.doesNotMatch(b.posts[0].opt.body, /배송지/, '정한 칸만 보냄');
+    const shop = read('popup-shop.js');
+    assert.doesNotMatch(shop, /coupang/, '쿠팡은 학교 구입처가 아니라 뺌');
+    assert.match(read('popup.html'), /<script src="popup-shop\.js"><\/script>/);
+    assert.match(read('background.js'), /'shop-read\.js'/);
 });
