@@ -1,0 +1,23 @@
+# 빠른 배포 U1: windows-zip 이 PR 마다 윈도우에서 도는 짧은 시험 묶음 (python tools/test_shard.py --only 이 파일)
+# 윈도우 전체 시험은 main 에서 windows-full 네 갈래가 늘 돌림(배포 관문). 여기엔 윈도우에서 다르게 도는 것만.
+# 이름이 틀리면 test_shard.py 가 멈춤(오타로 빠지지 않게). test_background 는 windows-zip 의 따로 된 단계가 돌림.
+test_import_all        # desk 모듈 모두 불러오기 (윈도우 전용 부품 포함)
+test_localai           # 윈도우에서만 도는 부분 있음
+test_preview           # 윈도우에서만 도는 부분 있음
+test_bats              # .bat (CP949·CRLF)
+test_window
+test_window_tabs
+test_winui_signals
+test_update_notify     # 업데이트 알림
+test_update_ui
+test_updater_watch
+test_updsig            # 업데이트 서명 확인
+test_coolpower         # 쿨메신저 창·절전
+test_cool_hidden
+test_cool_restart_a11y
+test_coolprofile
+test_coolcompose
+test_filetags          # 윈도우 경로·파일 이름
+test_fileorg
+test_cloudfs
+test_attachfile
