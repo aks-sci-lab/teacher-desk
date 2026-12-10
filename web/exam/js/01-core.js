@@ -103,10 +103,10 @@ const ONE=(()=>{const NAME='evalai-one-window',L=navigator.locks;let bc=null;try
    else for(let k=0;k<25&&!done;k++)await new Promise(r=>setTimeout(r,200));
    location.reload()}}})();
 ONE.claim();
-const dbOpen=(n,v)=>new Promise((r,no)=>{const q=indexedDB.open(n,v);q.onupgradeneeded=()=>{const d=q.result;for(const s of['k','img'])if(!d.objectStoreNames.contains(s))d.createObjectStore(s)};q.onsuccess=()=>r(q.result);q.onerror=()=>no(q.error)});
+const dbOpen=(n,v)=>PCS.on?Promise.resolve({pcName:n})/* M3-2: 데스크 안이면 PC 저장(00-pcstore.js) */:new Promise((r,no)=>{const q=indexedDB.open(n,v);q.onupgradeneeded=()=>{const d=q.result;for(const s of['k','img'])if(!d.objectStoreNames.contains(s))d.createObjectStore(s)};q.onsuccess=()=>r(q.result);q.onerror=()=>no(q.error)});
 const DBM=dbOpen('essay-grader',2);let DBW=null;const dbWs=()=>DBW||(DBW=dbOpen('essay-grader-ws',1));
 let db=DBM,SK='S',WS={list:[],last:''},WSCUR=null;
-const tx=(st,mode,f,D)=>(mode==='readwrite'?ONE.gate():Promise.resolve()).then(()=>D||db).then(d=>new Promise((ok,no)=>{const t=d.transaction(st,mode),q=f(t.objectStore(st));t.oncomplete=()=>ok(q?.result);t.onerror=t.onabort=()=>no(t.error||new Error('저장 실패'))}));
+const tx=(st,mode,f,D)=>(mode==='readwrite'?ONE.gate():Promise.resolve()).then(()=>D||db).then(d=>d.pcName?PCS.tx(d.pcName,st,mode,f):new Promise((ok,no)=>{const t=d.transaction(st,mode),q=f(t.objectStore(st));t.oncomplete=()=>ok(q?.result);t.onerror=t.onabort=()=>no(t.error||new Error('저장 실패'))}));
 const uid=()=>crypto.randomUUID?.()||Date.now().toString(36)+Math.random().toString(36).slice(2);
 const toBlob=(c,q=.92)=>new Promise(r=>c.toBlob(r,'image/jpeg',q));
 const dataToBlob=async u=>(await fetch(u)).blob();
@@ -218,5 +218,5 @@ function setOpen(){aiMove(false);setSum();cxSplitUi();ocrWarnUi();$('#setp').sho
 function setSum(){setTimeout(()=>{hsetSum();const b=$('#setb');if(b){b.title='설정 — '+$('#setsum').textContent;b.classList.toggle('warnb',!$('#model').value)}});$('#setsum').textContent=aiSumTxt()+` · 배율 ${$('#scale').value} · 가림 ${num('blind')}%`}
 /* v43: 요약 — 읽기 · 대조 · 채점 */
 function aiSumTxt(){const m=$('#model').value,m2=$('#model2').value,x=chk('xocr')&&$('#modelX').value;return`${'읽기 '}${m?mShort(m):'모델 미선택'}${x?' · 대조 '+mShort(x):''} · 채점 ${sep2()?PN[$('#prov2').value]+' ':''}${m2?mShort(m2):sep2()?'모델 미선택':mShort(m)}`}
-function cfgSave(){setSum();cxSplitUi();ocrWarnUi();localStorage.cfg3=JSON.stringify({...Object.fromEntries(CF.map(i=>[i,$('#'+i).value])),...Object.fromEntries(CB.map(i=>[i,chk(i)]))})}
+function cfgSave(){setSum();cxSplitUi();ocrWarnUi();localStorage.cfg3=JSON.stringify({...Object.fromEntries(CF.map(i=>[i,$('#'+i).value])),...Object.fromEntries(CB.map(i=>[i,chk(i)]))});clearTimeout(cfgSave.t);cfgSave.t=setTimeout(PCS.cfgPush,800)}
 const PD={lm:['http://localhost:1234/v1',''],ol:['http://localhost:11434/v1',''],gm:['https://generativelanguage.googleapis.com/v1beta/openai','gemini-2.5-flash'],cl:['https://api.anthropic.com/v1','claude-opus-5-5'],cx:['','']}/* M2: 주소·암호는 업무 데스크가 넣어 줌(EVALAI_DESKTOP) — 예전 8787 중계 없음 */;
