@@ -25,14 +25,22 @@ const rerender = () => findTab('classroom')?.rerender();
 export function resetClassHome() { data = null; }
 
 // 자리 순서: 저장된 배치가 있으면 그대로(교사 쪽 보기는 180도), 아무도 안 앉았으면 번호 순서로 채움
+// 12-10 원격 확인 고장: 기본 5줄×6칸(30자리)에 35명 반이면 31~35번이 안 보였음 → 아직 안 앉았으면 모두 들어가게 줄을 늘리고,
+// 책상 없는 칸(off)은 건너뛰어 채움
 function layout(d) {
-    const s = d.seats;
-    const total = s.rows * s.cols;
+    let s = d.seats;
     const seated = s.cells.some(n => n != null);
+    let total = s.rows * s.cols;
     let cells = s.cells.slice(0, total);
     if (!seated) {
         const nums = d.students.map(x => x.number);
-        cells = Array.from({ length: total }, (_, i) => nums[i] ?? null);
+        const free = n => [...Array(n).keys()].filter(i => !s.off.includes(i)).length;
+        let rows = s.rows;
+        while (free(rows * s.cols) < nums.length && rows < 30) rows++;
+        if (rows !== s.rows) s = { ...s, rows };
+        total = s.rows * s.cols;
+        let k = 0;
+        cells = Array.from({ length: total }, (_, i) => (s.off.includes(i) ? null : nums[k++] ?? null));
     }
     const order = [...Array(total).keys()];
     if (s.view === 'teacher') order.reverse();
