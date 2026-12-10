@@ -1916,15 +1916,17 @@ class Editor {
         const clearLater = () => setTimeout(() => { if (!this.composing) ime.value = ''; }, 0);
         ime.addEventListener('compositionstart', () => {
             this.flushText();
-            this.composing = true;
+            if (this.hasSel() && !this.viewing) this.deleteSel();
+            this.composing = true; this.live = null;
             clearTimeout(this.typingTimer);
             this.readComposeStyle();
         });
-        ime.addEventListener('compositionupdate', e => this.showCompose(e.data || ''));
+        ime.addEventListener('compositionupdate', e => this.applyCompose(e.data || ''));
         ime.addEventListener('compositionend', e => {
-            this.composing = false;
-            this.showCompose('');
-            if (e.data) this.typeText(e.data);
+            if (this.live) this.applyCompose(e.data || '');
+            else if (e.data) this.typeText(e.data);
+            this.live = null; this.composing = false;
+            this.showCompose(''); this.scheduleAfterTyping();
             ime.value = '';
             clearLater();
         });
@@ -2170,6 +2172,23 @@ class Editor {
             const d = this.desk.getBoundingClientRect();
             if (b.top < d.top + 20 || b.bottom > d.bottom - 40) c.scrollIntoView({ block: 'nearest' });
         }
+    }
+
+    // 한글 조합 중 글자를 문서에 바로 넣고 조합마다 바꿈 (2026-12-10 "겹쳐서 보여": 끼워 칠 때 미리 보기가 뒤 글자에 겹쳤음)
+    applyCompose(t) {
+        if (this.viewing || !this.caret || !this.doc) return this.showCompose(t);
+        const live = this.live ||= { pos: this.caret, len: 0 };
+        if (live.len === 0 && !t) return;
+        const keep = this.caret !== live.pos ? this.caret : null;   // 조합 중 커서를 딴 곳으로 옮겼으면 그대로 둠
+        this.caret = live.pos;
+        this.caretEdit(p => {
+            const base = { ...p, off: p.off - live.len };
+            C.delRange(this.doc, base, live.len);
+            live.len = t.length;
+            return t ? C.insert(this.doc, base, t) : base;
+        }, true, true);
+        live.pos = this.caret;
+        if (keep) this.caret = keep;
     }
 
     // 한글 조합 중인 글자 미리 보기 (커서 자리의 글자 모양 + 바로 옆 SVG 글꼴·굵기·크기·색 그대로, 0.6.84)

@@ -66,6 +66,13 @@ export function insert(doc, pos, text, opt = {}) {
     return { ...pos, off: r.charOffset ?? pos.off + text.length };
 }
 
+// pos 자리부터 n 글자 지우기 (한글 조합 중인 글자를 새 조합으로 바꿀 때, 2026-12-10)
+export function delRange(doc, pos, n) {
+    if (n <= 0) return;
+    ok(pos.cell ? doc.deleteTextInCellByPath(pos.sec, pos.cell.pp, J(pos.cell.path), pos.off, n)
+        : doc.deleteText(pos.sec, pos.para, pos.off, n));
+}
+
 // Enter: 그 자리에서 문단 나누기 → 다음 문단 맨 앞
 export function split(doc, pos) {
     if (pos.cell) {
