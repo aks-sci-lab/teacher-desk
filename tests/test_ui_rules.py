@@ -27,6 +27,10 @@ RATCHET_NATIVE_DIALOG = {"web/js": 0, "web/exam": 225, "web/curriculum": 52, "pa
 # 카드 한쪽에만 굵은 색 띠(3px 넘는 왼쪽·오른쪽 선, 안쪽 그림자 inset Npx 0 0). 회색 인용 줄(var(--line…))은 뺌.
 # 선생님 12-09 "초승달 그림자처럼 보임" → 상태는 옅은 바탕·글자색으로.
 RATCHET_SIDE_STRIPE = {"desk.css": 4, "evalhome.css": 1}
+# 겹침 순서(z-index) 숫자: 데스크 화면(web/css·web/js·web/index.html)이 지금 쓰는 35가지 밖의 새 숫자는 막음(뼈대 S5, 2026-12-10).
+# 숫자가 제각각(1~1000000)이라 새 창이 어디에 겹칠지 몰랐음. 디자인 줄기(S4)가 층 몇 단계(기준값)로 줄이면 이 목록도 줄임.
+Z_INDEX_KNOWN = {-1, 1, 2, 3, 4, 5, 6, 7, 8, 20, 30, 34, 35, 36, 40, 41, 42, 45, 46, 50, 55, 60, 61, 70, 75, 80, 90,
+                 1000, 1001, 3000, 3100, 3200, 9999, 10000, 1000000}
 
 ICON_MARK = "ui-rule: 아이콘 글자"
 
@@ -176,6 +180,18 @@ class RuleKeeperTests(unittest.TestCase):
                     n += 1
             self.assertLessEqual(n, RATCHET_SIDE_STRIPE.get(p.name, 0),
                                  f"{p.name}: 카드 한쪽 굵은 색 띠 대신 옅은 바탕(var(--accent-soft) 등)·글자색")
+
+    def test_z_index_no_new_numbers(self):
+        """겹침 순서 숫자는 지금 쓰는 것 중에서 고름(새 숫자가 늘면 창끼리 겹치는 차례가 또 헝클어짐)."""
+        pat = re.compile(r"z-index\s*:\s*['\"]?(-?\d+)|zIndex\s*[:=]\s*['\"]?(-?\d+)")
+        files = [*sorted(CSS_DIR.glob("*.css")), WEB / "index.html",
+                 *sorted(p for p in (WEB / "js").rglob("*") if p.suffix in (".js", ".mjs") and "vendor" not in p.parts)]
+        bad = []
+        for p in files:
+            for m in pat.finditer(strip_comments(p.read_text(encoding="utf-8"))):
+                if int(m.group(1) or m.group(2)) not in Z_INDEX_KNOWN:
+                    bad.append(f"{p.relative_to(ROOT).as_posix()}: {m.group(0)}")
+        self.assertEqual(bad, [], "겹침 순서(z-index)는 Z_INDEX_KNOWN 안의 숫자로(새 층이 꼭 필요하면 디자인 줄기와 맞춤)")
 
     def test_rules_doc_exists(self):
         doc = (ROOT / "docs" / "UI-RULES.md").read_text(encoding="utf-8")

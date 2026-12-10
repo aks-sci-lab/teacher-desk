@@ -13,7 +13,7 @@
 
 | 하려는 일 | 고칠 곳 |
 |---|---|
-| 서버 API | `desk/api/*.py` 에 `@api` (새 파일은 `from ..server import *`, `desk/api/__init__.py` 목록에 한 줄 — `server.py` 는 안 고침). 설정 `config.py`(+`config.example.json`), DB `db.py`(표 바꾸면 옛 DB 옮기기 코드도), 수집 `collect.py`, AI `ai.py`, 출결 통계 `register.py` |
+| 서버 API | `desk/api/*.py` 에 `@api` (새 파일은 `from ..server import *`, `desk/api/__init__.py` 목록에 한 줄 — `server.py` 는 안 고침). 설정 `config.py`(+`config.example.json`), DB `db.py`·`db_<주제>.py`(새 표는 여기서만, 표 바꾸면 옛 DB 옮기기 코드도), 수집 `collect.py`, AI `ai.py`, 출결 통계 `register.py` |
 | 텔레그램 | 기능 `desk/tg/*.py`, 메뉴·낱말 `desk/tg/common.py`(`BOT_MENU`·`SUBMENUS`·`HELP` 도 같이), 연결 `desk/telegram.py` |
 | 화면 | `web/js/views/<화면>.js`, 공통 `web/js/ui.js`·`api.js`·`shell.js`, 기준값 `web/css/tokens.css`. 한글 편집기 `web/js/hwp/`(스킬 `td-hwp-editor`) |
 | 평가 채점 앱 | `web/exam/`(`js/01~16` 은 모듈 아님 — 차례 지킴), 문 `desk/examgate.py`, AI `desk/examai.py`, 시험 `tests/test_exam*.py`, 스킬 `td-exam-app`. exam_manage 는 보관용 |
@@ -35,7 +35,7 @@
 ## 코드
 
 - Python 표준 라이브러리만(선택 `pypdf`·`cryptography`, 없으면 그 기능만 꺼짐). 화면은 순수 HTML/CSS/JS ES 모듈, 빌드 도구·npm·프레임워크 없음. 외부는 jsdelivr CDN 만(예외 rhwp WASM·평가 화면 SheetJS `cdn.sheetjs.com`, 지문 확인). 경로 `pathlib`, 파일 `encoding="utf-8"`.
-- 600줄 넘는 파일은 새로 만들지 않고, 이미 넘은 파일은 더 늘리지 않는다(지킴이 `tests/test_size_guard.py`).
+- 600줄·4만 자 넘는 파일은 새로 만들지 않고, 이미 넘은 파일은 더 늘리지 않는다(지킴이 `tests/test_size_guard.py`).
 
 ## 화면
 
