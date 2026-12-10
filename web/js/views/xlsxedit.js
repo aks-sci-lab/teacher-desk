@@ -481,7 +481,7 @@ class XlsxEditor {
             this.savedName = res.saved_as;
             this.setState(`저장됨 · ${res.saved_as}`, false);
             emit('outputs-changed');
-            toast(`저장했습니다: ${res.saved_as}`);
+            toast(res.in_place ? `${res.saved_as} 에 바로 저장했어요. 저장 전 내용은 [판 기록]에서 되돌릴 수 있어요.` : `저장했습니다: ${res.saved_as}`);
             return true;
         } catch (err) {
             this.setState('저장 실패', true);
