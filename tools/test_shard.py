@@ -10,10 +10,10 @@ GitHub 자동 시험이 시험 1,900여 개를 한 줄로 도는 대신, 같은 
   (윈도우는 파일마다 느려지는 정도가 달라 따로 잼 — 파일 이름·경로를 많이 다루는 시험이 특히 느림).
   표에 없는 새 파일은 시험 개수 × 평균 시간으로 어림합니다. 표는 `--timings-out` 으로 다시 만들 수 있고,
   돌릴 때마다 로그 맨 끝에 'TIMINGS {…}' 한 줄로 파일마다 걸린 시간을 찍으므로, 윈도우 표는
-  GitHub 의 windows-full 네 갈래 로그를 받아 `--collect-log` 로 모읍니다.
+  GitHub 의 windows-full 다섯 갈래 로그를 받아 `--collect-log` 로 모읍니다.
 
-  gh api repos/aks-sci-lab/teacher-desk/actions/jobs/<갈래 작업 번호>/logs > w1.log   # 네 갈래 모두
-  python tools/test_shard.py --collect-log w1.log w2.log w3.log w4.log --timings-out tests/timings-windows.json
+  gh api repos/aks-sci-lab/teacher-desk/actions/jobs/<갈래 작업 번호>/logs > w1.log   # 다섯 갈래 모두
+  python tools/test_shard.py --collect-log w1.log w2.log w3.log w4.log w5.log --timings-out tests/timings-windows.json
 
   python tools/test_shard.py --shard 2/3                 # 셋으로 나눈 것 중 둘째 갈래만 돌림
   python tools/test_shard.py --shard 1/1 --timings-out tests/timings.json   # 전체를 돌리며 시간 표 새로 쓰기

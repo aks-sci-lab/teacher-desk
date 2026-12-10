@@ -147,10 +147,10 @@ class WorkflowTests(unittest.TestCase):
         self.assertIn(r"tools\test_shard.py --only tests\windows_smoke.txt", block)
         self.assertNotIn("unittest discover", block)
 
-    def test_windows_full_four_shards_on_main(self):
+    def test_windows_full_five_shards_on_main(self):
         block = job_block(self.wf, "windows-full")
-        self.assertRegex(block, r"shard: \[1, 2, 3, 4\]")
-        self.assertIn(r"tools\test_shard.py --shard ${{ matrix.shard }}/4", block)
+        self.assertRegex(block, r"shard: \[1, 2, 3, 4, 5\]")
+        self.assertIn(r"tools\test_shard.py --shard ${{ matrix.shard }}/5", block)
         self.assertIn("github.event_name != 'pull_request'", block, "main·손으로 돌리기에서는 늘")
         self.assertIn("full-windows", block, "PR 은 라벨이 있을 때만")
         self.assertIn("build_portable.py", block, "들어 있는 Python 으로 시험")

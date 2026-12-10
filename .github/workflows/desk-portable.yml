@@ -6,8 +6,8 @@ name: 업무 데스크 윈도우용 ZIP
 #   (빠른 배포 U0, 2026-12-09: 판을 안 올린 머지는 시험만. 배포는 줄을 서서 하나씩, main 에서만 서명)
 # - 빠른 배포 U1(2026-12-10): 시험을 나눠 동시에 돌림(tools/test_shard.py — 빼지 않고 나누기만).
 #   리눅스 파이썬 세 갈래 + node + 평가 규칙 + 윈도우 확인(ZIP·짧은 묶음·켜기·업데이트)이 한꺼번에 시작하고,
-#   윈도우 전체 시험 네 갈래는 main(과 손으로 돌리기·라벨 full-windows PR)에서만 — 배포 관문.
-#   PR 약 6분, main → Releases 약 12분 (예전엔 둘 다 40~50분: 윈도우에서 전체를 한 줄로 다시 돌았음)
+#   윈도우 전체 시험 다섯 갈래는 main(과 손으로 돌리기·라벨 full-windows PR)에서만 — 배포 관문.
+#   PR 약 5분, main → Releases 약 10분 (예전엔 둘 다 40~50분: 윈도우에서 전체를 한 줄로 다시 돌았음)
 
 on:
   pull_request:
@@ -89,7 +89,7 @@ jobs:
         shell: pwsh
         run: Expand-Archive dist/teacher-desk-windows.zip -DestinationPath check
 
-      - name: 들어 있는 Python 으로 윈도우 짧은 묶음 (전체는 windows-full 네 갈래)
+      - name: 들어 있는 Python 으로 윈도우 짧은 묶음 (전체는 windows-full 다섯 갈래)
         working-directory: check/TeacherDesk/teacher-desk
         run: python\python.exe -X utf8 tools\test_shard.py --only tests\windows_smoke.txt
 
@@ -212,18 +212,18 @@ jobs:
   # - main 에서만 (손으로 돌린 다른 가지는 서명 열쇠를 쓰지 않음)
   # - 배포끼리 줄을 섬(concurrency). 올리기 직전에 지금 올라간 판보다 큰 판인지 다시 봄 → 늦게 끝난 옛 커밋이 새 배포를 덮지 않음
   # - 올린 커밋에 표시(태그 desk-v<판>)를 남기고 웹 화면(web.yml)을 이 판으로 올리게 부름 → 웹 /v/<판>/ 도 같은 커밋
-  # 윈도우 전체 시험 네 갈래(갈래마다 약 8분). main·손으로 돌리기에서는 늘 돌고 배포 관문이에요.
+  # 윈도우 전체 시험 다섯 갈래(갈래마다 약 7~8분). main·손으로 돌리기에서는 늘 돌고 배포 관문이에요.
   # PR 에서는 라벨 full-windows 가 붙어 있을 때만(배치 파일·업데이트·백그라운드처럼 윈도우에 민감한 고침).
   # 윈도우 확인과 같은 커밋·같은 방법(tools/build_portable.py)으로 ZIP 을 만들어 들어 있는 Python 으로 돌림
   # → 윈도우 확인을 기다리지 않고 바로 시작.
   windows-full:
-    name: windows-full (${{ matrix.shard }}/4)
+    name: windows-full (${{ matrix.shard }}/5)
     if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'full-windows')
     runs-on: windows-latest
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4]
+        shard: [1, 2, 3, 4, 5]
     env:
       PYTHONUTF8: '1'
     steps:
@@ -236,10 +236,10 @@ jobs:
       - name: 받은 사람처럼 압축 풀기
         shell: pwsh
         run: Expand-Archive dist/teacher-desk-windows.zip -DestinationPath check
-      - name: 들어 있는 Python 으로 시험 (갈래 ${{ matrix.shard }}/4)
+      - name: 들어 있는 Python 으로 시험 (갈래 ${{ matrix.shard }}/5)
         working-directory: check/TeacherDesk/teacher-desk
-        # 로그 맨 끝 'TIMINGS {…}' 한 줄 = 파일마다 걸린 시간. 갈래가 쏠리면 네 갈래 로그로 tests/timings-windows.json 을 다시 씀(tools/test_shard.py --collect-log)
-        run: python\python.exe -X utf8 tools\test_shard.py --shard ${{ matrix.shard }}/4
+        # 로그 맨 끝 'TIMINGS {…}' 한 줄 = 파일마다 걸린 시간. 갈래가 쏠리면 다섯 갈래 로그로 tests/timings-windows.json 을 다시 씀(tools/test_shard.py --collect-log)
+        run: python\python.exe -X utf8 tools\test_shard.py --shard ${{ matrix.shard }}/5
 
   release:
     needs: [tests, node, eval-rules, windows-zip, windows-full]   # 모든 시험 갈래가 통과해야 배포
