@@ -58,7 +58,7 @@ VERSION_RE = re.compile(r'^VERSION\s*=\s*"([^"]+)"', re.M)
 API_RE = re.compile(r"^API_LEVEL\s*=\s*(\d+)", re.M)
 SAFE_VERSION = re.compile(r"^[0-9][0-9A-Za-z.-]{0,30}$")
 
-# 웹 머리글: 데스크 화면 CSP(desk/server.py CSP)와 같되 도우미(127.0.0.1)에만 연결, 인라인 스크립트 없음
+# 웹 머리글: 데스크 화면 CSP(desk/webguard.py CSP)와 같되 도우미(127.0.0.1)에만 연결, 인라인 스크립트 없음
 CSP = ("default-src 'self'; script-src 'self' https://cdn.jsdelivr.net 'wasm-unsafe-eval'; "
        "style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net; "
        "img-src 'self' data: blob: http: https:; connect-src 'self' https://cdn.jsdelivr.net http://127.0.0.1:*; "

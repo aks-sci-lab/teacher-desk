@@ -29,7 +29,7 @@
 이슈 제목과 본문으로 그대로 옮겨 쓸 수 있게 적었습니다. 같은 파일을 고치는 열린 PR 이 있으면 그 PR 이 머지된 뒤에 맡기세요.
 
 1. **600줄 넘는 파이썬 파일 나누기 (한 PR 에 한 파일)**
-   `desk/server.py`(1534줄), `desk/folderdoc.py`(1190줄), `desk/ai.py`(1087줄), `desk/filetags.py`, `desk/api/files.py`, `desk/formfill.py`, `desk/collect.py`, `desk/fileorg.py`, `desk/winui.py`, `desk/classroom.py`, `desk/tg/menu.py`, `desk/telegram.py`, `desk/gcal.py`. 동작·API 주소·설정 이름은 그대로, 옮기기만. 예전 이름으로 불러도 되게 남기기(`docs/DESIGN.md` '큰 파일 나누기' 항목 방식). 나눈 뒤 `tests/test_size_guard.py` 의 그 파일 천장을 지우거나 낮추기.
+   `desk/server.py`(1170줄, HTTP 처리는 뼈대 S2b 에서 `desk/webguard.py` 로 옮김), `desk/folderdoc.py`(1190줄), `desk/ai.py`(1087줄), `desk/filetags.py`, `desk/api/files.py`, `desk/formfill.py`, `desk/collect.py`, `desk/fileorg.py`, `desk/winui.py`, `desk/classroom.py`, `desk/tg/menu.py`, `desk/telegram.py`, `desk/gcal.py`. 동작·API 주소·설정 이름은 그대로, 옮기기만. 예전 이름으로 불러도 되게 남기기(`docs/DESIGN.md` '큰 파일 나누기' 항목 방식). 나눈 뒤 `tests/test_size_guard.py` 의 그 파일 천장을 지우거나 낮추기.
 2. **600줄 넘는 화면 파일 나누기**
    `web/js/views/hwpedit.js`(2350줄), `settings.js`(1049줄), `web/js/hwp/core.js`, `classroom.js`, `messenger.js`. 화면 모양은 그대로.
 3. **`web/css/desk.css`(2588줄) 정리**

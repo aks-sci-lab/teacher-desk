@@ -95,7 +95,7 @@ class CurriculumNamesTest(unittest.TestCase):
         """교육과정은 데스크와 같은 주소(127.0.0.1:포트/curriculum/)에서 열린다. 주소가 바뀌면 브라우저 자료가 안 보임."""
         from desk import config
         self.assertEqual(config.DEFAULTS["port"], 8770, "기본 포트")
-        server = (ROOT / "desk" / "server.py").read_text(encoding="utf-8")
+        server = (ROOT / "desk" / "webguard.py").read_text(encoding="utf-8")   # 화면 파일 주기는 뼈대 S2b 에서 server.py → webguard.py
         self.assertIn('if path in ("/curriculum", "/curriculum/"):\n                path = "/curriculum/index.html"', server)
         view = (ROOT / "web" / "js" / "views" / "curriculum.js").read_text(encoding="utf-8")
         self.assertIn("const curUrl = (restore = '') => (IS_WEB ? helperPage('') : '') + `/curriculum/index.html", view,
