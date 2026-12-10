@@ -88,6 +88,20 @@ class SeatsTests(unittest.TestCase):
         self.assertIn("waiting", m["ai"])
         self.assertFalse(self.seats.seat_map(self.eid)["refreshed"])     # 20초 안에는 클라우드를 다시 읽지 않음
 
+    def test_seat_log_shows_questions_and_answers(self):
+        """12-10 가상 교사 정-사: 학생 카드를 누르면 그 학생의 AI 질문·답과 받아 온 답."""
+        code = self.seats.set_roster(self.eid, [{"no": 1, "name": "김가온"}], self.publish_more)["seats"][0]["code"]
+        with self.env.db.lock:
+            self.env.db.execute("INSERT INTO eval_question (eval_id, code, item, n, text, st, answer) VALUES (?,?,?,?,?,?,?)",
+                                (self.eid, code, "a1", 1, "정답 알려줘", "answered", "순서를 먼저 생각해 봐요"))
+            self.env.db.execute("INSERT INTO eval_answer (eval_id, code, item, t) VALUES (?,?,?,?)", (self.eid, code, "q1", json.dumps("열이 전달됨")))
+            self.env.db.conn.commit()
+        log = self.seats.seat_log(self.eid, code.lower())
+        self.assertEqual(log["questions"], [{"n": 1, "item": "AI 에게 묻기", "text": "정답 알려줘", "st": "answered", "answer": "순서를 먼저 생각해 봐요", "at": ""}])
+        self.assertEqual(log["answers"], [{"item": "자기 말로 정리", "text": "열이 전달됨"}])
+        with self.assertRaises(ec.EvalCloudError):
+            self.seats.seat_log(self.eid, "NOPE00")
+
     def test_extend_reopen_and_more_questions(self):
         code = self.seats.set_roster(self.eid, [{"no": 1, "name": "김가온"}], self.publish_more)["seats"][0]["code"]
         self.seats.extend(self.eid, 30)                                  # 닫혀 있던(준비 중) 평가 → 지금부터 30분 열림

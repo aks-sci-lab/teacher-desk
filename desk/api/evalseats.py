@@ -82,6 +82,15 @@ def evalseats_seat(app, q, body, did):
     return _run(s.seat_map, d["eval_id"], refresh=False)
 
 
+@api("GET", r"/api/evalwb/(\d+)/seatlog")
+def evalseats_log(app, q, body, did):
+    """한 학생(code)의 AI 질문·답과 받아 온 답 (12-10 정-사, 이 PC 안에서만 보임)."""
+    d = _eval_of(app, did)
+    code = q.get("code") or ""
+    need(code, "학생(인증코드)을 골라 주세요")
+    return _run(_seats(app).seat_log, d["eval_id"], code)
+
+
 @api("POST", r"/api/evalwb/(\d+)/class")
 def evalseats_class(app, q, body, did):
     """반 전체: action = extend(분 minutes 늘림) · close(마감) · more(모두에게 질문 k 번 더) · pull(답 받아 오기)."""

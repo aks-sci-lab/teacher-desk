@@ -15,7 +15,7 @@ from datetime import date, datetime
 
 KINDS = ("written", "perf")
 OWNERS = ("me", "split", "other")
-PLAN_STATUS = ("draft", "done")
+PLAN_STATUS = ("draft", "done", "changed")   # changed = 결재 뒤 고침(12-10 가상 교사 정-마)
 MAX_SUBJECTS = 30
 MAX_AREAS = 20
 # 새 계획서에 [기본 줄 넣기]: 지필 두 번 + 수행 두 개 (흔한 고등학교 틀, 비율은 선생님이 고침)
@@ -127,6 +127,10 @@ def save_plan(db, pid, body):
     if status not in PLAN_STATUS:
         raise PlanError("계획서 상태가 맞지 않아요.")
     note = _s(body.get("note"), 2000) if "note" in body else p["note"]
+    if "status" not in body and note != p["note"] and status == "done":
+        status = "changed"
+    if status == "done":   # 다시 결재 끝 → 고친 줄 표시 지움
+        db.execute("UPDATE eval_area SET filled = '' WHERE plan_id = ? AND filled = 'changed'", (pid,))
     db.execute("UPDATE eval_plan SET status = ?, note = ?, updated_at = ? WHERE id = ?", (status, note, _now(), pid))
     return _plan_row(db, pid)
 
@@ -171,7 +175,7 @@ def add_area(db, pid, body):
     v = _area_vals(body)
     aid = db.execute("INSERT INTO eval_area (plan_id, kind, label, title, ratio, when_text, method, owner, my_classes, my_items, teacher, sort) "
                      "VALUES (?,?,?,?,?,?,?,?,?,?,?,?)", (pid, *v.values(), (n["m"] or 0) + 1))
-    _touch(db, pid)
+    _touch(db, pid, aid)
     return get_area(db, aid)
 
 
@@ -180,7 +184,7 @@ def save_area(db, aid, body):
     v = _area_vals(body, cur)
     db.execute("UPDATE eval_area SET kind = ?, label = ?, title = ?, ratio = ?, when_text = ?, method = ?, owner = ?, "
                "my_classes = ?, my_items = ?, teacher = ?, filled = '' WHERE id = ?", (*v.values(), aid))   # 고치면 '파일에서' 표시 지움
-    _touch(db, cur["plan_id"])
+    _touch(db, cur["plan_id"], aid)
     return get_area(db, aid)
 
 
@@ -190,7 +194,7 @@ def delete_area(db, aid):
     with db.lock, db.conn:
         db.conn.execute("UPDATE eval_draft SET area_id = NULL WHERE area_id = ?", (aid,))
         db.conn.execute("DELETE FROM eval_area WHERE id = ?", (aid,))
-    _touch(db, cur["plan_id"])
+    _touch(db, cur["plan_id"], 0)
 
 
 def order_areas(db, pid, ids):
@@ -210,8 +214,16 @@ def add_starter(db, pid):
         add_area(db, pid, {"kind": kind, "label": label, "title": title, "ratio": ratio})
 
 
-def _touch(db, pid):
+def _touch(db, pid, aid=None):
+    """aid 를 주면 내용이 바뀐 것: 결재 끝 계획서는 '결재 뒤 고침'으로, 그 줄은 filled='changed'(고친 줄 표시, 12-10 정-마)."""
     db.execute("UPDATE eval_plan SET updated_at = ? WHERE id = ?", (_now(), pid))
+    if aid is None:
+        return
+    st = db.one("SELECT status FROM eval_plan WHERE id = ?", (pid,))
+    if st and st["status"] in ("done", "changed"):
+        db.execute("UPDATE eval_plan SET status = 'changed' WHERE id = ?", (pid,))
+        if aid:
+            db.execute("UPDATE eval_area SET filled = 'changed' WHERE id = ?", (aid,))
 
 
 def areas(db, pid):

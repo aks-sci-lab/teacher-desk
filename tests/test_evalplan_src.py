@@ -126,6 +126,23 @@ class StoreTests(unittest.TestCase):
         self.assertIsNone(evalplan_src.src_file(self.dir, self.pid))
         self.assertEqual({a["filled"] for a in evalplan.areas(self.db, self.pid)}, {""})
 
+    def test_edit_after_approval_marks_plan_and_row(self):
+        """12-10 가상 교사 정-마: 결재 끝 계획서를 고치면 '결재 뒤 고침' + 고친 줄 표시, 다시 결재 끝이면 표시 지움."""
+        a = evalplan.add_area(self.db, self.pid, {"kind": "perf", "label": "수행 A", "ratio": 20})
+        evalplan.save_plan(self.db, self.pid, {"status": "done"})
+        evalplan.save_area(self.db, a["id"], {"ratio": 30})
+        self.assertEqual(evalplan.get_area(self.db, a["id"])["filled"], "changed")
+        self.assertEqual(evalplan._plan_row(self.db, self.pid)["status"], "changed")
+        b = evalplan.add_area(self.db, self.pid, {"kind": "perf", "label": "수행 B", "ratio": 70})
+        self.assertEqual(b["filled"], "changed")
+        evalplan.save_plan(self.db, self.pid, {"status": "done"})
+        self.assertEqual({x["filled"] for x in evalplan.areas(self.db, self.pid)}, {""})
+        evalplan.save_plan(self.db, self.pid, {"note": "결시생 인정점"})   # 유의점만 고쳐도
+        self.assertEqual(evalplan._plan_row(self.db, self.pid)["status"], "changed")
+        evalplan.save_plan(self.db, self.pid, {"status": "draft"})
+        evalplan.save_area(self.db, a["id"], {"ratio": 20})              # 작성 중이면 표시 없음
+        self.assertEqual((evalplan._plan_row(self.db, self.pid)["status"], evalplan.get_area(self.db, a["id"])["filled"]), ("draft", ""))
+
     def test_bad_files(self):
         with self.assertRaises(SrcError):
             evalplan_src.save_src(self.db, self.dir, self.pid, "그림.png", b"x")
