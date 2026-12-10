@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "나이스·에듀파인 자동입력",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "description": "4세대 나이스(eXBuilder6) 개인근무상황관리 자동입력 및 화면 구조 자동 분석기",
   "permissions": [
     "storage",
@@ -22,6 +22,22 @@
       "js": [
         "verified.js",
         "content.js"
+      ],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "https://*.gmarket.co.kr/*",
+        "https://*.auction.co.kr/*",
+        "https://*.11st.co.kr/*",
+        "https://*.yes24.com/*",
+        "https://smartstore.naver.com/*",
+        "https://brand.naver.com/*",
+        "https://shopping.naver.com/*"
+      ],
+      "js": [
+        "shop-read.js",
+        "shop-click.js"
       ],
       "run_at": "document_idle"
     }

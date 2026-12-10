@@ -159,8 +159,8 @@ def capture_view(db):
     d = st["draft"]
     return {"id": d["id"], "rev": d["rev"], "fp": d["fp"], "title": d["title"], "summary": d["summary"],
             "due": d["due"] or d["due_default"], "total": st["sum"]["total"],
-            "rows": [{"name": r[1], "spec": r[3], "qty": r[4], "unit": r[5], "price": r[6], "amount": r[7]}
-                     for r in edufine_rows(st)],
+            "rows": [{"name": n, "spec": sp, "qty": q, "unit": u, "price": p, "amount": q * p}
+                     for n, sp, u, q, p in edufine_rows(st)],
             "xlsx_name": d["xlsx_name"], "xlsx_stale": d["xlsx_stale"],
             "edufine_at": d["edufine_at"], "edufine_fp": d["edufine_fp"]}
 
@@ -341,21 +341,22 @@ def table_text(st):
     return "\n".join(lines)
 
 
-# 에듀파인 품의등록 품목 [파일] 올리기 양식(선생님이 준 '품목내역.xlsx', 2026-12-09):
-# 1줄 '품목내역'(A1:I1 병합) · 2줄 빈칸(병합) · 3줄 머리 · 4줄부터 물건. C(S2B물품번호)·I(수수료)는 숨은 칸이라 비움.
-EDUFINE_HEAD = ["순번", "* 내용", "S2B물품번호", "규격", "수량", "단위", "예상단가", "* 예상금액", "수수료"]
-EDUFINE_FIRST_ROW = 3  # 0부터 센 물건 첫 줄(엑셀 4줄)
+# 에듀파인 품의등록 품목 [파일] 올리기 양식 = 에듀파인이 내려 주는 '품목내역통합.xls'(선생님 12-10 "엑셀 양식이 달라"):
+# 옛 엑셀(.xls), 시트 '품목내역', 1줄 머리 5칸(내용·규격·단위·수량·예상단가), 2줄부터 물건. 금액은 에듀파인이 계산.
+# (12-09 에 받은 '품목내역.xlsx' 9칸은 품목 표를 내려받은 모양이었음)
+EDUFINE_HEAD = ["내용", "규격", "단위", "수량", "예상단가"]
+EDUFINE_SHEET = "품목내역"
 
 
 def edufine_rows(st):
-    """[순번, 내용, '', 규격, 수량, 단위, 예상단가, 예상금액, ''] 목록 — 배송비는 판매처마다 한 줄('식' 1)."""
+    """[내용, 규격, 단위, 수량, 예상단가] 목록 — 배송비는 판매처마다 한 줄('식' 1)."""
     rows = []
     for r in st["items"]:
-        rows.append([r["name"], r["spec"], r["qty"], r["unit"] or "개", r["price"], r["qty"] * r["price"]])
+        rows.append([r["name"], r["spec"], r["unit"] or "개", r["qty"], r["price"]])
     for s in st["sum"]["ships"]:
         label = f"배송비({s['seller']})" if s["seller"] else f"배송비({s.get('item', '')})"
-        rows.append([label, "", 1, "식", s["ship"], s["ship"]])
-    return [[i, n, "", sp, q, u, p, a, ""] for i, (n, sp, q, u, p, a) in enumerate(rows, 1)]
+        rows.append([label, "", "식", 1, s["ship"]])
+    return rows
 
 
 def edufine_name(st, now=None):
@@ -365,11 +366,7 @@ def edufine_name(st, now=None):
     return "_".join(x for x in ("에듀파인_품목", title, stamp) if x)
 
 
-def edufine_sheet(st):
-    """xlsxedit.write_blank 에 넘길 시트 하나 (양식과 같은 칸 차례)."""
-    rows = [["품목내역"] + [""] * 8, [""] * 9, list(EDUFINE_HEAD)] + edufine_rows(st)
-    styles = {f"0,0": {"b": True, "a": "center"}}
-    styles.update({f"2,{c}": {"b": True, "a": "center"} for c in range(9)})
-    return {"name": "Sheet1", "rows": rows, "merges": [[0, 0, 0, 8], [1, 0, 1, 8]],
-            "styles": styles, "cols": {"0": 7.25, "1": 66.9, "2": 0.5, "3": 11.75, "4": 17.75, "5": 13.4,
-                                       "6": 22.25, "7": 24.6, "8": 0.5}}
+def edufine_xls(st):
+    """에듀파인 [파일] 올리기에 고를 옛 엑셀(.xls) 바이트 — 양식과 같은 시트 이름·칸 차례·칸 너비."""
+    from . import xlswrite
+    return xlswrite.write(EDUFINE_SHEET, [list(EDUFINE_HEAD)] + edufine_rows(st), [3600] * len(EDUFINE_HEAD))

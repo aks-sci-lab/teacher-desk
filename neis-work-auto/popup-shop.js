@@ -3,6 +3,8 @@
  * 학교에서 사는 쇼핑몰(G마켓·옥션·11번가·예스24, 네이버는 그곳에 없을 때만) 상품 페이지에서 확장 단추를 누르면
  * 그 페이지를 한 번 읽어(shop-read.js) 품명·규격·단가·배송비를 칸에 채워 보여 주고, 선생님이 고친 뒤 [품의에 담기].
  * - 쇼핑몰 API·자동 수집 없음: 선생님이 단추를 눌렀을 때 그 탭 하나만(activeTab). 쿠팡은 학교 구입처가 아니라 뺌.
+ * - 품명은 광고 괄호·말을 뺀 것(shop-read.js), 쇼핑몰 제목 그대로는 칸 아래 작은 글씨로.
+ * - 'Alt+클릭으로 담기' 켜고 끄기(altClickPumui, 처음엔 켬) — 실제 담기는 shop-click.js.
  * - 보내는 곳은 이 PC 업무 데스크 하나(background.js → /capture/item). 이 파일은 직접 통신하지 않음.
  */
 (() => {
@@ -37,7 +39,8 @@
       el('shopPrice').value = it.price ? String(it.price) : '';
       el('shopShip').value = it.ship ? String(it.ship) : '0';
       tabUrl = it.url || tab.url;
-      say(it.ok ? `읽은 곳: ${it.from}. 옵션·할인 전 가격·배송비가 맞는지 보고 고쳐 주세요.` : '품명을 못 읽었어요. 칸에 직접 적어 주세요.');
+      const raw = it.raw && it.raw !== it.name ? ` 쇼핑몰 제목: ${it.raw}` : '';
+      say(it.ok ? `옵션·할인 전 가격·배송비가 맞는지 보고 고쳐 주세요.${raw}` : '품명을 못 읽었어요. 칸에 직접 적어 주세요.');
     } catch (_) {
       tabUrl = tab.url;
       say('이 페이지는 읽지 못했어요. 칸에 직접 적어 주세요.');
@@ -51,6 +54,10 @@
     if (shop) { el('shopWhere').textContent = shop; read(tab); }
     return shop;
   };
+
+  const alt = el('chkAltClick');
+  chrome.storage.local.get('altClickPumui').then((o) => { alt.checked = o.altClickPumui !== false; }).catch(() => { alt.checked = true; });
+  alt.addEventListener('change', () => chrome.storage.local.set({ altClickPumui: alt.checked }));
 
   el('shopForm').addEventListener('submit', async (e) => {
     e.preventDefault();
