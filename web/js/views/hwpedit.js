@@ -14,7 +14,7 @@ import * as BL from './hwpblock.js';
 import * as MN from './hwpmenu.js';
 import * as TT from './hwptext.js';
 import * as PN from './hwppanel.js';
-import * as TX from '../hwp/textops.js';
+import * as TX from '../hwp/textops.js'; import * as RD from '../hwp/rowdel.js';
 import { shrinkHwpx, SHRINK_SIDE } from '../hwp/shrink.js';
 import { loadRhwp, scopeSvgIds, pageSlots, readSlot, writeSlot, slotLabel, charProps, paraProps, indentProps, rulerMarks, rulerProps, pxToPt, PARA_UNIT_PER_PT, applyChar, applyPara, hasMerged, TABLE, PIC, HU_PER_CM } from '../hwp/core.js';
 import { cellMap } from '../hwp/docput.js';
@@ -2179,18 +2179,14 @@ class Editor {
     // 한글 조합 중 글자를 문서에 바로 넣고 조합마다 바꿈 (2026-12-10 "겹쳐서 보여": 끼워 칠 때 미리 보기가 뒤 글자에 겹쳤음)
     applyCompose(t) {
         if (this.viewing || !this.caret || !this.doc) return this.showCompose(t);
-        const live = this.live ||= { pos: this.caret, len: 0 };
-        if (live.len === 0 && !t) return;
+        const live = this.live ||= { pos: this.caret, len: 0 }; if (live.len === 0 && !t) return;
         const keep = this.caret !== live.pos ? this.caret : null;   // 조합 중 커서를 딴 곳으로 옮겼으면 그대로 둠
         this.caret = live.pos;
         this.caretEdit(p => {
-            const base = { ...p, off: p.off - live.len };
-            C.delRange(this.doc, base, live.len);
-            live.len = t.length;
-            return t ? C.insert(this.doc, base, t) : base;
+            const base = { ...p, off: p.off - live.len }; C.delRange(this.doc, base, live.len);
+            live.len = t.length; return t ? C.insert(this.doc, base, t) : base;
         }, true, true);
-        live.pos = this.caret;
-        if (keep) this.caret = keep;
+        live.pos = this.caret; if (keep) this.caret = keep;
     }
 
     // 한글 조합 중인 글자 미리 보기 (커서 자리의 글자 모양 + 바로 옆 SVG 글꼴·굵기·크기·색 그대로, 0.6.84)
@@ -2269,6 +2265,8 @@ class Editor {
         const move = (p, keepX) => go(() => this.setCaret(p, keepX, sh));
         if (k === 'Backspace') {
             if (this.hasSel()) { go(() => this.deleteSel()); return true; }
+            const emp = RD.emptyRow(d, this.caret);   // 줄 전체가 빈 표 칸이면 줄 지우기를 물음
+            if (emp) { go(() => RD.ask(this, () => this.caretEdit(() => RD.deleteRow(d, emp)))); return true; }
             const fast = this.caret.off > 0;
             go(() => this.caretEdit(p => C.backspace(d, p), fast, fast));
             return true;
