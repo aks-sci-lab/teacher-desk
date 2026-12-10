@@ -14,7 +14,7 @@ RAW_MAX = 50 * 1024 * 1024
 def item_raw(app, q, body, item_id):
     it = app.db.one("SELECT file_path FROM items WHERE id = ?", (item_id,))
     need(it, "없는 항목입니다", 404)
-    p = item_file(app.config, it["file_path"])
+    p = item_file(app.config, it["file_path"], app.db)   # 정리로 옮긴 원본도 따라감 (12-10 점검 고-4)
     need(p and p.suffix.lower() in RAW_EXTS, "한글 원본 파일을 찾을 수 없습니다 (폴더에서 옮겼거나 지워짐)", 404)
     need(p.stat().st_size <= RAW_MAX, "파일이 너무 큽니다", 413)
     ctype = "application/x-hwp" if p.suffix.lower() == ".hwp" else "application/hwp+zip"

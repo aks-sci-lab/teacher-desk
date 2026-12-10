@@ -138,6 +138,14 @@ class DeciderSimilarityTests(Base):
         self.assertLessEqual(top["score"], SCORE["최근"] + SIM_BONUS)
         self.assertIn("비슷한 파일: ", top["why"])
 
+    def test_same_folder_twice_from_similarity(self):
+        """12-10 점검 고-3: 닮은 파일이 같은 폴더에 둘이면(연도 폴더로 모이면) 정리 창 '예전부터 있던 파일'이 500 이던 것."""
+        dec = self.decider()
+        from unittest import mock
+        with mock.patch.object(dec, "similar", lambda *a, **k: [("2026 수행평가", 0.6, "가.hwp"), ("2026 수행평가", 0.5, "나.hwp")]):
+            got = dec.rank("붙임1.hwp", file_text=NEW_TEXT, limit=0)
+        self.assertEqual(got[0]["dir"], "2026 수행평가")
+
     def test_no_work_index_no_similarity(self):
         self.env.config.values.update(folderdoc_folder="")
         dec = Decider(self.db, self.env.config, self.org, self.work, download_dir=self.cool)

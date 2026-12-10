@@ -4,6 +4,7 @@ Bot 이 이 클래스를 물려받아 씁니다 (desk/telegram.py).
 """
 
 from .common import *  # noqa: F401,F403  명령 낱말·한도·도우미 함수
+from .aitodo import ai_todos
 
 
 class MenuMixin:
@@ -35,7 +36,7 @@ class MenuMixin:
             self.send(HELP, cid, keyboard=True)
             return HELP
         # 아래 단추 판을 새것으로 바꾸고(예전 2줄 판이 남아 있을 수 있음), 같은 묶음의 인라인 메뉴를 한 번 더
-        self.send("📋 업무 데스크 — 아래 단추 판은 웹 화면 왼쪽 메뉴와 같은 순서입니다.", cid, keyboard=True)
+        self.send("📋 업무 데스크 — 아래 단추를 눌러 고르세요.", cid, keyboard=True)
         text, buttons = self.main_menu()
         self.send(text, cid, buttons)
         return text
@@ -229,6 +230,8 @@ class MenuMixin:
             [("조퇴증 작성", "early"), ("외출증 작성", "out"), ("결석계 작성", "absence")],
             [("이 내용으로 AI 검색", "ai"), ("AI 없이 자료 검색", "search")],
         ]
+        if not (str(self.config.get("grade") or "").strip() and str(self.config.get("class_no") or "").strip()):
+            del options[1]   # 12-10 점검 부장 정할 것 가: 학년·반이 비면(부장·전담) 조퇴증·외출증·결석계 단추 빼기
         buttons = [[{"text": label, "callback_data": f"choice:{request_id}:{action}"}
                     for label, action in row] for row in options]
         # 12-09 예전엔 40줄 도움말을 통째 붙였음 → 단추와 한 줄 안내만 ('도움말' 로 전체)
@@ -248,7 +251,7 @@ class MenuMixin:
         self.asking = question
         if self.sync:
             return self._ask(cid, question)
-        self.send("🤔 자료를 찾아 읽는 중… (이 PC 의 AI 라 1~2분 걸립니다)", cid)
+        self.send("🤔 자료를 찾아 읽는 중… (잠시 걸립니다)", cid)
         self.background(self._ask, (cid, question), "telegram-ask")
         return None
 
@@ -292,7 +295,7 @@ class MenuMixin:
             n = ids.index(iid) + 1
             row = [{"text": f"{n} 원문", "callback_data": f"o:{iid}"}]
             fp = self.db.one("SELECT file_path FROM items WHERE id = ?", (iid,))
-            if fp and item_file(self.config, fp["file_path"]):
+            if fp and item_file(self.config, fp["file_path"], self.db):
                 row.append({"text": f"{n} 원본 파일 받기", "callback_data": f"f:{iid}"})
             if self.pdf_ready(iid):
                 row.append({"text": f"📄 {n} PDF", "callback_data": f"pdf:{iid}"})
@@ -568,7 +571,7 @@ class MenuMixin:
         it = self.db.one("SELECT id, title, file_path FROM items WHERE id = ?", (item_id,))
         if not it:
             return self.reply(cid, "없는 자료입니다.")
-        p = item_file(self.config, it["file_path"])
+        p = item_file(self.config, it["file_path"], self.db)
         if not p:
             hint = f" 쿨메신저 쪽지의 첨부는 '첨부 {self.ref_number(item_id)}'." if self.config["telegram_cool_send"] else ""
             return self.reply(cid, "원본 파일이 없습니다 (쿨메신저 쪽지이거나 폴더에서 옮겨짐). '원문' 으로 글을 받으세요." + hint)
@@ -587,7 +590,7 @@ class MenuMixin:
     def pdf_ready(self, item_id):
         """[📄 PDF] 단추를 달 자료인지: PDF·hwp·hwpx·xlsx 원본 파일이 있는 자료 (쿨메신저 쪽지는 cool_buttons 가 따로)."""
         fp = self.db.one("SELECT file_path FROM items WHERE id = ?", (item_id,))
-        p = fp and item_file(self.config, fp["file_path"])
+        p = fp and item_file(self.config, fp["file_path"], self.db)
         return bool(p) and p.suffix.lower() in (".pdf",) + preview.EXTENSIONS
 
     def send_item_pdf(self, cid, item_id):
@@ -597,9 +600,9 @@ class MenuMixin:
         it = self.db.one("SELECT id, title, source, file_path FROM items WHERE id = ?", (item_id,))
         if not it:
             return self.reply(cid, "없는 자료입니다.")
-        if it["source"] == "cool" and not item_file(self.config, it["file_path"]):
+        if it["source"] == "cool" and not item_file(self.config, it["file_path"], self.db):
             return self.begin_cool_attach(cid, item_id, pdf=True)
-        p = item_file(self.config, it["file_path"])
+        p = item_file(self.config, it["file_path"], self.db)
         if not p:
             return self.reply(cid, "원본 파일이 없어 PDF 로 볼 수 없습니다. '원문' 으로 글을 받으세요.")
         ext = p.suffix.lower()
@@ -638,6 +641,10 @@ class MenuMixin:
         buttons = self.item_buttons(ids, ids) if self.config["telegram_detail"] != "counts" else None
         self.send(text, cid, buttons)
         return text
+
+    @staticmethod
+    def _when(r, today):
+        return f"{fmt_day(r['date'], today)}{' ' + r['time'] if r['time'] else ''} · " if r["date"] else ""
 
     def answer(self, cmd, today=None):
         today = today or date.today()
@@ -686,15 +693,19 @@ class MenuMixin:
             out = sum(1 for p in s["passes"] if p["kind"] == "out")
             early = sum(1 for p in s["passes"] if p["kind"] == "early")
             lines.append(f"\n🎫 오늘 조퇴 {early}명 · 외출 {out}명")
+            found = ai_todos(self.db, today)   # 12-10 점검 고-5: 웹 브리핑처럼 AI 요약이 찾은 할 일도
+            if found:
+                lines.append(f"\n🤖 AI 가 찾은 할 일 {len(found)}건")
+                lines += [f"- {self._when(r, today)}{self.mask(r['text'][:60])}" for r in found[:8]]
             return "\n".join(lines)
         if cmd == "todos":   # 12-09 '할 일' 을 보내면 검색이 아니라 꼭 할 일 목록 (앱 브리핑 '할 일' 칸과 같은 자료)
-            rows = [t for t in queries.todos(self.db, today) if not t["done"]]
+            rows = [t for t in queries.todos(self.db, today) if not t["done"]] + ai_todos(self.db, today)
             if not rows:
                 return "✅ 꼭 할 일이 없습니다 👍"
             lines = [f"✅ 꼭 할 일 {len(rows)}건"]
             for t in rows[:20]:
                 when = (fmt_day(t["date"], today) + (f" {t['time']}" if t.get("time") else "")) if t.get("date") else ""
-                lines.append(f"☐ {self.mask(t['text'])}" + (f" · {when}" if when else ""))
+                lines.append(f"☐ {self.mask(t['text'])}" + (f" · {when}" if when else "") + ("" if "id" in t else " 🤖"))
             if len(rows) > 20:
                 lines.append(f"… 외 {len(rows) - 20}건 (업무 데스크 브리핑에서)")
             return "\n".join(lines)

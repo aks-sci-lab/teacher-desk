@@ -5,6 +5,7 @@
 // - 처음 배치는 '먼저 볼 것' 순서(지금 해야 할 것 → 다음 수업 → 새로 받은 자료)
 import { el } from '../ui.js';
 import { getLayout, setLayout } from '../shell.js';
+import { homeroom } from '../store.js';
 
 export const COLS = 6;
 export const ROWS = 4;   // 한 화면에 보이는 줄 수 (넘치면 바둑판 안에서 굴림)
@@ -20,6 +21,12 @@ export const DEFAULT_BOARD = [
     { id: 'now', w: 4, h: 1 }, { id: 'must', w: 2, h: 1 },
     { id: 'inbox', w: 2, h: 3 }, { id: 'today', w: 2, h: 3 }, { id: 'todo', w: 2, h: 2 }, { id: 'later', w: 2, h: 1 },
 ];
+// 12-10 점검 담임 정할 것 사: 담임(학년·반 있음)이면 '우리 반' 도 처음부터 — 다가오는 일정 칸을 반으로 나눠 자리를 냄
+export const HOMEROOM_BOARD = [
+    { id: 'now', w: 4, h: 1 }, { id: 'must', w: 2, h: 1 },
+    { id: 'inbox', w: 2, h: 3 }, { id: 'today', w: 2, h: 3 }, { id: 'todo', w: 2, h: 2 }, { id: 'class', w: 1, h: 1 }, { id: 'later', w: 1, h: 1 },
+];
+const firstBoard = () => (homeroom() ? HOMEROOM_BOARD : DEFAULT_BOARD);
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
@@ -28,9 +35,9 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const OLD_DEFAULT = 'now:2x1,must:2x1,unread:1x1,class:1x1,inbox:2x3,today:2x3,todo:2x2,later:2x1';
 const sig = list => list.map(x => `${x.id}:${x.w}x${x.h}`).join(',');
 function migrate(saved) {
-    if (!Array.isArray(saved?.list)) return DEFAULT_BOARD;
+    if (!Array.isArray(saved?.list)) return firstBoard();
     if ((saved.v || 1) >= 2) return saved.list;
-    if (sig(saved.list) === OLD_DEFAULT) return DEFAULT_BOARD;
+    if (sig(saved.list) === OLD_DEFAULT) return firstBoard();
     return saved.list.map(x => (x?.id === 'now' && (x.w || 0) < 4 ? { ...x, w: 4 } : x));
 }
 
@@ -75,7 +82,7 @@ export function widgetBoard(ctx, rerender) {
         bindResize(node.lastChild, node, x, list, board, commit);
         board.append(node);
     }
-    if (!list.length) board.append(el('div.wg-empty', el('p', '위젯을 모두 뺐어요.'), el('button.btn.primary', { type: 'button', onclick: () => commit(DEFAULT_BOARD) }, '처음 배치로')));
+    if (!list.length) board.append(el('div.wg-empty', el('p', '위젯을 모두 뺐어요.'), el('button.btn.primary', { type: 'button', onclick: () => commit(firstBoard()) }, '처음 배치로')));
     fitRows(board);
     return board;
 }
@@ -224,11 +231,11 @@ export function boardButton(rerender) {
             el('p.wg-pop-hint', '머리를 끌어 자리 옮기기 · 모서리를 끌어 크기 · ⋯ 로 표시할 정보'),
             el('div.wg-pop-sec', widgetKinds().map(k => el('label.wg-opt', el('input', { type: 'checkbox', checked: on.has(k.id),
                 onchange: e => {
-                    const next = e.target.checked ? [...list, fit({ id: k.id, ...(DEFAULT_BOARD.find(d => d.id === k.id) || { w: k.min[0], h: k.min[1] }) })] : list.filter(y => y.id !== k.id);
+                    const next = e.target.checked ? [...list, fit({ id: k.id, ...(firstBoard().find(d => d.id === k.id) || { w: k.min[0], h: k.min[1] }) })] : list.filter(y => y.id !== k.id);
                     closePop();
                     commit(next);
                 } }), k.title, k.hint ? el('span.wg-opt-hint', k.hint) : null))),
-            el('button.btn.small', { type: 'button', onclick: () => { closePop(); commit(DEFAULT_BOARD); } }, '처음 배치로 되돌리기'),
+            el('button.btn.small', { type: 'button', onclick: () => { closePop(); commit(firstBoard()); } }, '처음 배치로 되돌리기'),
         ], '위젯 고르기');
     });
     return btn;

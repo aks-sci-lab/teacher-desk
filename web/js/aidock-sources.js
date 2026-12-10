@@ -35,7 +35,7 @@ export function createSources() {
             if (showNotes && (f.notes || []).length) {
                 out.push(el('div.dock-note.dock-folder-note',
                     el('span', `📁 ${f.notes.join(' · ')}`),
-                    ex.old ? el('button.dock-copy', { type: 'button', title: '같은 질문을 지난 학년도 자료까지 넓혀 다시 물어요', onclick: () => again({ all_years: true }) }, '지난 학년도도 같이') : null,
+                    ex.old ? el('button.dock-copy', { type: 'button', title: '같은 질문을 다른 학년도 자료까지 넓혀 다시 물어요', onclick: () => again({ all_years: true }) }, '다른 학년도도 같이') : null,
                     ex.personal ? el('button.dock-copy', { type: 'button', title: '학생 자기 평가서·상담 같은 학생 개인 자료까지 넓혀 다시 물어요', onclick: () => again({ personal: true }) }, '학생 자료도 찾기') : null));
             }
             if (sources.length) {

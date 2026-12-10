@@ -218,6 +218,10 @@ UNIT_PATTERNS = (
 )
 
 
+HEAD_WORDS = {"단원", "대단원", "중단원", "소단원", "차시", "번호", "주", "주차", "시기", "월", "날짜", "수업 내용", "학습 내용", "내용", "주제",
+              "학습 주제", "차시 내용", "수업 주제", "성취기준", "비고", "평가", "학습 목표", "목표", "교과서", "쪽"}
+
+
 def _unit_of(line):
     for pat, g in UNIT_PATTERNS:
         m = pat.match(line)
@@ -237,6 +241,8 @@ def parse_lines(text):
         line = raw.strip()
         if not line:
             continue
+        if "\t" in line and all(c.strip() in HEAD_WORDS for c in line.split("\t") if c.strip()):
+            continue   # 12-10 점검 고-8: 표 머리줄(단원 | 차시 | 수업 내용)은 차시가 아님
         if "\t" in line:
             cells = [c.strip() for c in line.split("\t")]
             cells = [c for c in cells if c and not re.fullmatch(r"\d+(?:\s*차시)?|\d+\s*~\s*\d+", c)]
@@ -281,17 +287,20 @@ def course(db, cid):
         s["no"] = i + 1
         s["links"] = links.get(s["id"], [])
     nxt = {c: next_step(steps, done.get(c) or {}) for c in classes}
+    skip = {c: skipped_steps(steps, done.get(c) or {}) for c in classes}
     return {"id": r["id"], "subj": r["subj"], "title": r["title"] or r["subj"], "classes": classes,
-            "steps": steps, "done": done, "next": nxt}
+            "steps": steps, "done": done, "next": nxt, "skipped": skip}
 
 
 def next_step(steps, done):
-    """그 반의 다음 차시 = 끝낸 마지막 차시 다음 줄(건너뛴 차시가 있어도 '마지막으로 한 곳' 다음). 다 했으면 None."""
-    last = -1
-    for i, s in enumerate(steps):
-        if s["id"] in done:
-            last = i
-    return steps[last + 1]["id"] if last + 1 < len(steps) else None
+    """그 반의 다음 차시 = 아직 안 한 차시 가운데 가장 앞(12-10 점검 정할 것 라 — 가운데만 ✓ 해도 건너뛴 차시가 다음). 다 했으면 None."""
+    return next((s["id"] for s in steps if s["id"] not in done), None)
+
+
+def skipped_steps(steps, done):
+    """건너뛴 차시: 끝낸 마지막 차시보다 앞인데 안 한 것 (화면에 '건너뜀' 표시)."""
+    last = max((i for i, s in enumerate(steps) if s["id"] in done), default=-1)
+    return [s["id"] for s in steps[:last] if s["id"] not in done]
 
 
 def all_courses(db):

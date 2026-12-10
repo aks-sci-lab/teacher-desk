@@ -17,9 +17,8 @@ import * as PN from './hwppanel.js';
 import * as TX from '../hwp/textops.js';
 import { shrinkHwpx, SHRINK_SIDE } from '../hwp/shrink.js';
 import { loadRhwp, scopeSvgIds, pageSlots, readSlot, writeSlot, slotLabel, charProps, paraProps, indentProps, rulerMarks, rulerProps, pxToPt, PARA_UNIT_PER_PT, applyChar, applyPara, hasMerged, TABLE, PIC, HU_PER_CM } from '../hwp/core.js';
-import { cellMap } from '../hwp/docput.js';
-import { tabSource } from '../memoctx.js';
-import { patchSvg, sameLineYs } from '../hwp/svgpatch.js';
+import { cellMap } from '../hwp/docput.js'; import { answerToDoc, writeBlocks, writeMany } from '../hwp/bodyput.js';
+import { tabSource } from '../memoctx.js'; import { patchSvg, sameLineYs } from '../hwp/svgpatch.js';
 import { toSessionEntry, entryKey, entryToSrc, entryAfterSave, loadSession, saveSession } from '../hwp/session.js';
 import { bindDropZone } from '../filedrag.js';
 import { mountShelf } from './hwpstart.js';
@@ -277,7 +276,7 @@ export async function pickForm(anchor, { onPick, title } = {}) {
     // 양식 폴더가 비었으면 고를 것 없이 바로 빈 문서에서 쓰기 시작 (선생님 "선택하면 빈 문서에 바로 작성할 수 있게")
     if (!onPick && !r.forms.length) {
         openBlank();
-        toast("'양식' 폴더가 비어 있어 빈 문서로 시작했어요. 다 쓴 뒤 왼쪽 [★ 양식으로]를 누르면 다음부터 양식 목록에 나와요.", 'ok', 7000);
+        toast("'양식'·'서식' 폴더에 한글 서식이 없어 빈 문서로 시작했어요. 다 쓴 뒤 왼쪽 [★ 양식으로]를 누르면 다음부터 양식 목록에 나와요.", 'ok', 7000);
         return;
     }
     const close = () => { pop.remove(); document.removeEventListener('mousedown', outside, true); document.removeEventListener('keydown', esc, true); };
@@ -1691,7 +1690,7 @@ class Editor {
         const missing = todo.filter(x => !x.s).length;
         const real = todo.filter(x => x.s && x.s.text !== x.it.text);
         if (!real.length) return { done: 0, missing, rev: null };
-        try { this.change(() => { for (const { it, s } of real) writeSlot(this.doc, s, it.text); }); }
+        try { this.change(() => writeMany(this.doc, real.map(({ it, s }) => ({ s, text: it.text })))); }   // 아래 칸부터 (줄 밀림 막기)
         catch (e) { toast(`넣지 못했습니다: ${e.message}`, 'error'); return { done: 0, missing, rev: null, error: e.message }; }
         return { done: real.length, missing, rev: this.rev };
     }
@@ -1700,8 +1699,9 @@ class Editor {
     putBody(text) {
         this.flushTyping();
         const s = (this.slots || []).filter(x => x.kind === 'para').sort((a, b) => a.sec - b.sec || a.para - b.para)[0];
-        if (!s || !String(text || '').trim()) return { done: 0, rev: null };
-        try { this.change(() => writeSlot(this.doc, s, String(text).replace(/\r/g, ''))); }
+        const { blocks } = answerToDoc(text);   // 12-10 점검 정할 것 마: 제목·본문만, 표는 진짜 표 (hwp/bodyput.js)
+        if (!s || !blocks.length) return { done: 0, rev: null };
+        try { this.change(() => writeBlocks(this.doc, s, blocks)); }
         catch (e) { toast(`넣지 못했습니다: ${e.message}`, 'error'); return { done: 0, rev: null, error: e.message }; }
         return { done: 1, rev: this.rev, key: s.key };
     }
@@ -1916,15 +1916,17 @@ class Editor {
         const clearLater = () => setTimeout(() => { if (!this.composing) ime.value = ''; }, 0);
         ime.addEventListener('compositionstart', () => {
             this.flushText();
-            this.composing = true;
+            if (this.hasSel() && !this.viewing) this.deleteSel();
+            this.composing = true; this.live = null;
             clearTimeout(this.typingTimer);
             this.readComposeStyle();
         });
-        ime.addEventListener('compositionupdate', e => this.showCompose(e.data || ''));
+        ime.addEventListener('compositionupdate', e => this.applyCompose(e.data || ''));
         ime.addEventListener('compositionend', e => {
-            this.composing = false;
-            this.showCompose('');
-            if (e.data) this.typeText(e.data);
+            if (this.live) this.applyCompose(e.data || '');
+            else if (e.data) this.typeText(e.data);
+            this.live = null; this.composing = false;
+            this.showCompose(''); this.scheduleAfterTyping();
             ime.value = '';
             clearLater();
         });
@@ -2170,6 +2172,23 @@ class Editor {
             const d = this.desk.getBoundingClientRect();
             if (b.top < d.top + 20 || b.bottom > d.bottom - 40) c.scrollIntoView({ block: 'nearest' });
         }
+    }
+
+    // 한글 조합 중 글자를 문서에 바로 넣고 조합마다 바꿈 (2026-12-10 "겹쳐서 보여": 끼워 칠 때 미리 보기가 뒤 글자에 겹쳤음)
+    applyCompose(t) {
+        if (this.viewing || !this.caret || !this.doc) return this.showCompose(t);
+        const live = this.live ||= { pos: this.caret, len: 0 };
+        if (live.len === 0 && !t) return;
+        const keep = this.caret !== live.pos ? this.caret : null;   // 조합 중 커서를 딴 곳으로 옮겼으면 그대로 둠
+        this.caret = live.pos;
+        this.caretEdit(p => {
+            const base = { ...p, off: p.off - live.len };
+            C.delRange(this.doc, base, live.len);
+            live.len = t.length;
+            return t ? C.insert(this.doc, base, t) : base;
+        }, true, true);
+        live.pos = this.caret;
+        if (keep) this.caret = keep;
     }
 
     // 한글 조합 중인 글자 미리 보기 (커서 자리의 글자 모양 + 바로 옆 SVG 글꼴·굵기·크기·색 그대로, 0.6.84)

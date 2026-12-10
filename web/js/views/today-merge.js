@@ -96,6 +96,16 @@ export function mergeAi(blocks, today) {
 // 글 비교용: 띄어쓰기·괄호 머리([교무부])·문장부호를 빼고 앞 12자
 const norm = s => String(s || '').replace(/\[[^\]]*\]/g, '').replace(/[\s·.,()~\-]/g, '').slice(0, 12);
 
+// 12-10 점검 어-1: 같은 날 '겨울방학 계획서 제출'·'겨울방학 생활 계획서 학년부 제출' 은 한 일 — 두 글자 넘는 낱말이 절반 넘게 겹치면 같은 줄
+const words = s => new Set(String(s || '').replace(/\[[^\]]*\]/g, '').split(/[\s·.,()~\-/]+/).map(w => w.replace(/(을|를|이|가|은|는|의|에|와|과|로)$/, '')).filter(w => w.length >= 2));
+export function alike(a, b) {
+    const A = words(a), B = words(b);
+    if (!A.size || !B.size) return false;
+    let n = 0;
+    for (const w of A) if (B.has(w)) n++;
+    return n >= 2 && n / Math.min(A.size, B.size) > 0.5;
+}
+
 // 같은 자료에서 나온 AI 줄을 자료별로 (처음 나온 차례 그대로). 자료를 모르는 줄은 한 줄씩.
 // 묶음 이름은 자료 제목(모르면 첫 줄 글). min 보다 적은 묶음은 화면에서 줄로 풂.
 export const GROUP_MIN = 3;
@@ -139,8 +149,13 @@ export function arrange(s, todos, ai, hidden, now, today) {
     const allEv = [...overdue, ...dueToday, ...weekDl, ...todayEv, ...weekEv];
     const evItems = new Set(allEv.map(e => e.item_id).filter(Boolean));
     const evText = new Set(allEv.map(e => `${e.end_date || e.date}|${norm(e.item_title || e.text)}`).concat(allEv.map(e => `${e.date}|${norm(e.text)}`)));
-    const covered = r => r.itemIds.some(id => evItems.has(id) || todoItem.has(id))
-        || (r.date && (evText.has(`${r.date}|${norm(r.text)}`) || todoText.has(`${r.date}|${norm(r.text)}`)));
+    // 12-10 점검 나: 쪽지를 일정에 넣어도 그 쪽지의 AI 할 일은 남김 — 같은 날짜에 같은(비슷한) 내용인 줄만 숨김
+    const dated = [...allEv.map(e => ({ date: e.end_date || e.date, text: e.item_title || e.text })), ...allEv.map(e => ({ date: e.date, text: e.text })),
+        ...openTodos.map(t => ({ date: t.date, text: t.text }))];
+    const evItemDay = new Set(allEv.map(e => `${e.item_id}|${e.date}`));
+    const covered = (r, isEvent) => (isEvent && r.itemIds.some(id => evItemDay.has(`${id}|${r.date}`)))
+        || (r.date && (evText.has(`${r.date}|${norm(r.text)}`) || todoText.has(`${r.date}|${norm(r.text)}`)
+            || dated.some(d => d.date === r.date && alike(d.text, r.text))));
     const live = r => !todoKeys.has(r.key);
     const aiTodo = [], aiEvent = [], notes = [];
     let hiddenCount = 0;
@@ -151,7 +166,7 @@ export function arrange(s, todos, ai, hidden, now, today) {
         }
         for (const r of ai.event.filter(live)) {
             if (hidden.has(r.key)) { hiddenCount++; continue; }
-            if (!covered(r)) aiEvent.push(r);
+            if (!covered(r, true)) aiEvent.push(r);
         }
         for (const r of ai.note.filter(live)) {
             if (hidden.has(r.key)) { hiddenCount++; continue; }
@@ -200,11 +215,13 @@ export function arrange(s, todos, ai, hidden, now, today) {
     const curLesson = timeline.find(x => x.cur);
     const nowAt = timeline.findIndex(x => x.at >= now);   // 지금 줄을 넣을 자리 (-1: 맨 끝)
 
+    // 12-10 점검 고-12: '7일 안' 칸에는 AI 가 찾은 줄도 7일 안 것만 (서버 일정과 같은 범위)
+    const week = isoOf(new Date(dateOf(today).getTime() + 7 * 86400000));
     // ---- 할 일: 내 목록 · 7일 안 마감(날짜순) · 날짜 없는 AI 할 일(같은 자료 3개 넘으면 한 묶음)
     const mine = openTodos.filter(t => !due(t.date));
     mine.forEach(t => mark(t.item_id, '할 일'));
     const soon = [...weekDl.map(e => ({ type: 'ev', ev: e, date: e.end_date || e.date })),
-        ...aiTodo.filter(r => r.date && r.date > today).map(r => ({ type: 'ai', ai: r, date: r.date }))]
+        ...aiTodo.filter(r => r.date && r.date > today && r.date <= week).map(r => ({ type: 'ai', ai: r, date: r.date }))]
         .sort((a, b) => a.date.localeCompare(b.date));
     soon.forEach(u => (u.type === 'ev' ? [u.ev.item_id] : u.ai.itemIds).forEach(id => mark(id, '할 일')));
     const checks = groupBySource(aiTodo.filter(r => !r.date), titles, GROUP_MIN)
@@ -214,7 +231,7 @@ export function arrange(s, todos, ai, hidden, now, today) {
 
     // ---- 다가오는 일정 (오늘 칸 아래)
     const later = [...weekEv.map(e => ({ type: 'ev', ev: e, date: e.date })),
-        ...aiEvent.filter(r => r.date !== today).map(r => ({ type: 'ai', ai: r, date: r.date }))]
+        ...aiEvent.filter(r => r.date !== today && (!r.date || r.date <= week)).map(r => ({ type: 'ai', ai: r, date: r.date }))]
         .sort((a, b) => (a.date || '9999').localeCompare(b.date || '9999'));
     later.forEach(u => (u.type === 'ev' ? [u.ev.item_id] : u.ai.itemIds).forEach(id => mark(id, '일정')));
 

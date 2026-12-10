@@ -74,6 +74,10 @@ class OneListTests(OneListBase):
         grp = self.one("group")
         self.assertEqual((grp["count"], grp["how"]), (2, "삭제 (격리 폴더로)"))
         self.assertEqual(self.one("attach")["files"][0]["src"], "밖 받은파일/수행평가 채점표.hwp")   # 밖 경로는 짧게
+        self.assertEqual(self.one("attach")["what"], "쪽지 첨부")
+        self.assertEqual(tidyhist.attach_count(self.db, self.org), 1)   # 12-10 점검 부장 고-10: 정리 창 '최근 7일' 수에도
+        self.db.execute("UPDATE items SET source = 'edufine' WHERE id = ?", (self.iid,))
+        self.assertEqual(self.one("attach")["what"], "공문 파일")
 
     def test_moved_again_cannot_undo(self):
         self.org_move("회의록.hwp", "안내.pdf")

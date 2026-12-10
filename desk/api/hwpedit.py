@@ -31,7 +31,7 @@ def _ext_ok(name):
 def _form_disk_file(app, rel):
     """'양식' 폴더 파일은 색인을 다시 만들기 전이라도 바로 열기 (0.6.54, 선생님: 넣었는데 안 보이면 헷갈림)."""
     base = app.config["folderdoc_folder"]
-    if not base or folderdoc.category_of(rel) != folderdoc.FORM_CATEGORY:
+    if not base or not (folderdoc.category_of(rel) == folderdoc.FORM_CATEGORY or set(Path(rel).parts[:-1]) & set(FORM_DIR_NAMES)):
         return None
     root = Path(base).resolve()
     p = (root / rel).resolve()
@@ -93,13 +93,18 @@ def get_hwpedit_file(app, q, body):
 RECENT_LIMIT = 300
 
 
+FORM_DIR_NAMES = (folderdoc.FORM_CATEGORY, "서식")   # 12-10 점검 부장 어-6: 학교마다 '서식' 폴더라고도 부름
+FORM_FILE = re.compile(r"양식|서식")                 # 담임 어-27: 이름에 '양식'·'서식' 이 든 업무 폴더 파일도 양식으로
+
+
 def _form_dirs(base):
-    """업무 폴더의 '양식' 폴더들: 맨 위 '양식' 과 'NNNN학년도/양식'."""
+    """업무 폴더의 '양식'·'서식' 폴더들: 맨 위와 'NNNN학년도/' 아래, 그리고 그 아래 한 층 (예: '교육연구부/서식')."""
     root = Path(base)
-    out = [root / folderdoc.FORM_CATEGORY]
+    out = [root / n for n in FORM_DIR_NAMES]
     try:
-        out += [d / folderdoc.FORM_CATEGORY for d in sorted(root.iterdir(), reverse=True)
-                if d.is_dir() and folderdoc.YEAR_DIR.match(d.name)]
+        tops = sorted((d for d in root.iterdir() if d.is_dir()), reverse=True)
+        out += [d / n for d in tops if folderdoc.YEAR_DIR.match(d.name) for n in FORM_DIR_NAMES]
+        out += [d / n for d in tops if not folderdoc.YEAR_DIR.match(d.name) and d.name not in FORM_DIR_NAMES for n in FORM_DIR_NAMES]
     except OSError:
         pass
     return [d for d in out if d.is_dir()]
@@ -132,6 +137,10 @@ def get_hwpedit_forms(app, q, body):
                     break
         rows = app.db.query("SELECT path, mtime FROM folder_files WHERE folder = ? ORDER BY mtime DESC",
                             (folderdoc.index_key(base),))
+        for r in rows:   # 이름에 '양식'·'서식' 이 든 파일은 양식 목록에도 (올해 것 먼저 — rows 는 새 것부터)
+            if _ext_ok(r["path"]) and r["path"] not in seen and FORM_FILE.search(Path(r["path"]).stem) and len(forms) < FORM_LIMIT:
+                seen.add(r["path"])
+                forms.append({"path": r["path"], "name": Path(r["path"]).name, "year": folderdoc.year_of(r["path"], r["mtime"]), "summary": ""})
         for r in rows:
             if _ext_ok(r["path"]) and r["path"] not in seen:
                 recent.append({"path": r["path"], "name": Path(r["path"]).name, "dir": "" if Path(r["path"]).parent == Path(".") else Path(r["path"]).parent.as_posix(),

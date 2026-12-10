@@ -137,6 +137,11 @@ class TelegramGuidedTests(unittest.TestCase):
             self.assertTrue(any(d.endswith(":search") for d in data), text)   # AI 없이 자료 검색 단추
             self.assertIsNone(self.env.db.one("SELECT * FROM passes"))
             self.assertIsNone(self.bot.dialog, text)
+        for grade, has in (("", False), ("2", True)):   # 12-10 점검 부장 정할 것 가: 비담임(학년·반 없음)은 증 단추 없음
+            self.bot.config.values.update(grade=grade, class_no="3")
+            self.bot.handle_update(msg("요약 좀 길게 해줘"))
+            data = [b["callback_data"] for row in self.fake.sent[-1]["reply_markup"]["inline_keyboard"] for b in row]
+            self.assertEqual(any(d.endswith(":early") for d in data), has, grade)
 
     def test_plain_commands_and_polite_tails_still_run(self):
         add_text_item(self.env.db, "cool", "연수 신청 안내 11월 3일까지", title="연수 신청")

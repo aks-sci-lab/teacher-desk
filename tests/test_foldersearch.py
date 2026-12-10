@@ -60,6 +60,15 @@ class FolderSearchTests(unittest.TestCase):
         self.assertIsNone(foldersearch.target_year("지난 학년도 자료도 같이 찾아 줘", 2026))
         self.assertEqual(foldersearch.target_year("과학과 교사 명단", 2026), 2026)
 
+    def test_next_year_doc_also_reads_this_year(self):   # 12-10 점검 부장 어-2·나, 담임 어-26
+        self.assertEqual(foldersearch.also_year("2027학년도 과학과 운영 계획 만들어 줘", 2027, 2026), 2026)
+        self.assertEqual(foldersearch.also_year("작년 것 참고해서 계획서 써 줘", 2025, 2026), 2026)
+        self.assertIsNone(foldersearch.also_year("2025학년도 시수표 알려 줘", 2025, 2026))   # 그냥 묻는 건 그 해만
+        r = self.gather("2027학년도 과학과 운영 계획 만들어 줘")
+        self.assertIn("과학과 운영 계획.txt", r["paths"])   # 올해(2026) 계획이 빠지지 않음
+        self.assertEqual(r["also"], 2026)
+        self.assertIn("2026학년도(올해) 자료도 같이", foldersearch.prompt_block(r))
+
     def test_science_teachers_this_year_whole_table(self):
         r = self.gather("과학과 교사 명단")
         paths = r["paths"]
@@ -106,6 +115,8 @@ class FolderSearchTests(unittest.TestCase):
         paths = ["교과별 시수표.txt", "과학과 운영 계획.txt"]
         self.assertEqual(foldersearch.cited("과학 교사는 5명입니다.\n참고: 교과별 시수표", paths), ["교과별 시수표.txt"])
         self.assertEqual(foldersearch.cited("내일 일정은 없습니다.", paths), [])
+        two = "잔액은 6만 원입니다.\n참고: 교과별 시수표\n참고: 받은 자료 「예산 안내」"   # 12-10 점검 부장 고-11
+        self.assertEqual(foldersearch.cited(two, paths), ["교과별 시수표.txt"])
 
     def test_ask_sends_whole_table_and_reports_cited_only(self):
         cfg = {"ai_enabled": True, "ai_base": "http://127.0.0.1:1234/v1", "ai_work_provider": "cli",

@@ -563,7 +563,7 @@ def get_tidy(app, q, body):
     return {"folder": root, "summary": tidy.summary(app.db, app.fileorg, fresh=bool(q.get("fresh"))),
             "auto": {"on": tidy_on(app.config), "dirs": app.auto_tidy.dirs(), "all_dirs": dirs[:300],
                      "recent": app.auto_tidy.recent(), "options": _tidy_options(app), "pending": app.auto_tidy.pending(),
-                     "ask": app.auto_tidy.ask_first()},
+                     "ask": app.auto_tidy.ask_first(), "attach_moved": __import__("desk.tidyhist", fromlist=["x"]).attach_count(app.db, app.fileorg)},
             "history": app.fileorg.history(), "ai_enabled": bool(app.config["ai_enabled"]),
             "can_open": hasattr(os, "startfile"), "quarantine": _quar_count(app)}
 

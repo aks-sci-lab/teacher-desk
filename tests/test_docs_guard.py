@@ -56,7 +56,7 @@ class DocsGuardTests(unittest.TestCase):
 
     def test_handoff_short_and_rewritten(self):
         path = ROOT / "docs" / "HANDOFF.md"
-        self.assertLessEqual(len(path.read_bytes()), HANDOFF_MAX_BYTES, "HANDOFF 는 8KB 안쪽 — 끝난 줄은 지우고 그 줄기 칸을 바꿔 쓰기")
+        self.assertLessEqual(len(path.read_bytes().replace(b"\r\n", b"\n")), HANDOFF_MAX_BYTES, "HANDOFF 는 8KB 안쪽 — 끝난 줄은 지우고 그 줄기 칸을 바꿔 쓰기")
         section, rows = None, {}
         for ln in path.read_text(encoding="utf-8").splitlines():
             if ln.startswith("## "):

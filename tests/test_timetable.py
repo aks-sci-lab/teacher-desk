@@ -200,7 +200,7 @@ class TelegramLessonTests(unittest.TestCase):
             mon = date(2026, 11, 2)
             text = bot.lessons_text("월요일 수업", today=date(2026, 10, 28))
             self.assertIn("11/2(월) 내 수업 2시간", text)
-            self.assertIn("1교시 2-1 국어", text)
+            self.assertIn("1교시 08:50 2-1 국어", text)   # 12-10 점검 정할 것 다: 종 시각이 없으면 기본 교시표
             self.assertIn("📚 내 수업", bot.answer("today", mon))
             self.assertEqual(assist.intent("내일 수업 뭐야"), ("lessons", ["내일 수업 뭐야"]))
             found = assist.gather(env.db, "다음 주 월요일 빈 시간 있어?", date(2026, 10, 28))

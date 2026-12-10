@@ -31,6 +31,9 @@ HEADER_CELLS = {"지필평가", "수행평가", "지필 평가", "수행 평가"
 PCT = re.compile(r"(\d{1,3}(?:\.\d)?)\s*%")
 PCT_CELL = re.compile(r"^\(?\s*(\d{1,3}(?:\.\d)?)\s*%?\s*\)?$")
 WHEN = re.compile(r"(\d{1,2}\s*[~∼-]\s*\d{1,2}\s*월|\d{1,2}\s*월(?:\s*\d\s*주)?|\d{1,2}\s*/\s*\d{1,2})")
+# 12-10 점검 고-10: 방법 칸(선택형·서술형, 보고서, 발표·동료평가) — 규칙으로 읽어도 방법이 빠지지 않게
+METHOD = re.compile(r"선택형|서답형|서술형|논술|보고서|발표|토론|실험|관찰|포트폴리오|동료|자기\s*평가|구술|실기|프로젝트|단답형|면접|산출물")
+ROW_HEAD = re.compile(r"^(지필|수행)\s*평가")
 TOTAL_LINE = re.compile(r"^(합\s*계|총\s*계|소\s*계|계)\b")
 
 
@@ -291,8 +294,10 @@ def _rowwise(cells):
             if 0 < c[1] < 100 and buf:
                 nxt = cells[i + 1][2] if i + 1 < len(cells) and cells[i + 1][0] == "other" else ""
                 w = WHEN.search(nxt) if len(nxt) <= 20 else None
+                after = [x[-1] if x[0] == "name" else x[2] for x in cells[i + 1:i + 3] if x[0] != "pct"]
+                meth = next((t for t in after if len(t) <= 40 and METHOD.search(t) and not ROW_HEAD.match(t) and not WHEN.fullmatch(t.strip())), "")
                 rows.append({"kind": _row_kind(buf), "title": buf[-1][2], "ratio": c[1],
-                             "when_text": re.sub(r"\s+", "", w.group(1)) if w else ""})
+                             "when_text": re.sub(r"\s+", "", w.group(1)) if w else "", "method": meth})
             buf = []
     return _first_100(rows) if rows else []
 

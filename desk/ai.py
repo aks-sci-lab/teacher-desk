@@ -32,7 +32,7 @@ IDLE_TTL = 300            # 작업 중이 아닌 모델을 메모리에서 내�
 SOURCE_NAMES = {"cool": "쿨메신저", "edufine": "업무포털"}
 
 SYSTEM = (
-    "너는 한국 중·고등학교 담임 교사의 업무 비서다. 교사가 지난번 업무 데스크를 본 뒤(또는 지난 1주일 동안) 받은 쿨메신저 쪽지와 업무포털 공문을 읽고 "
+    "너는 한국 중·고등학교 교사의 업무 비서다. 교사가 지난번 업무 데스크를 본 뒤(또는 지난 1주일 동안) 받은 쿨메신저 쪽지와 업무포털 공문을 읽고 "
     "교사가 1분 안에 파악할 수 있게 한국어로 요약한다. 자료에 없는 내용은 지어내지 않는다."
 )
 INSTRUCTION = """오늘은 {today}이다. 아래 자료를 다음 형식으로만 요약해 줘 (앞뒤 인사말 없이). 해당하는 것이 없는 칸은 '- 없음'.
@@ -270,6 +270,11 @@ def weekly_summary(db, config, today=None, timeout=TIMEOUT, since=None):
     result = {"at": datetime.now().strftime("%Y-%m-%d %H:%M"), "count": len(items), "used": 0,
               "model": "", "days": DAYS, "text": "", "seen_id": top, "updates": [],
               "range": "visit" if since else "week", "since": since}
+    prev = db.get_meta("ai_weekly") or {}
+    if not items and prev.get("text"):   # 12-10 가: 새 자료가 없다고 앞 요약(찾아 둔 할 일)을 덮지 않음 — 확인한 시각만 남김
+        prev["checked"] = {"at": result["at"], "since": since, "range": result["range"]}
+        db.set_meta("ai_weekly", prev)
+        return prev
     if not items:
         result["text"] = (f"{since} 이후 새로 받은 쿨메신저 쪽지·업무포털 공문이 없습니다." if since
                           else "지난 1주일 동안 받은 쿨메신저 쪽지·업무포털 공문이 없습니다.")
@@ -286,7 +291,7 @@ def weekly_summary(db, config, today=None, timeout=TIMEOUT, since=None):
     return result
 
 
-def update_summary(db, config, today=None, timeout=TIMEOUT):
+def update_summary(db, config, today=None, timeout=TIMEOUT, since=None):
     """요약 뒤 새로 들어온 자료만 요약해 '🆕 새로 들어온 것'으로 덧붙임 (전체 요약이 없으면 전체)."""
     check_local(config["ai_base"])
     result = db.get_meta("ai_weekly")
@@ -295,6 +300,8 @@ def update_summary(db, config, today=None, timeout=TIMEOUT):
     top = last_item_id(db)
     items = new_items(db, result)
     if not items:
+        result["checked"] = {"at": datetime.now().strftime("%Y-%m-%d %H:%M"), "since": since, "range": "visit" if since else "week"}
+        db.set_meta("ai_weekly", result)
         return result
     model = pick_model(config)
     prompt, used = build_prompt(items, [s["name"] for s in db.students()], config["ai_input_size"], today, new=True)
@@ -304,6 +311,7 @@ def update_summary(db, config, today=None, timeout=TIMEOUT):
     update["applied"] = apply_summary(db, text, update["ids"], today)
     result["updates"] = ([update] + result.get("updates", []))[:MAX_UPDATES]
     result["seen_id"] = max([top] + [it["id"] for it in items])
+    result["checked"] = {"at": update["at"], "since": since, "range": "visit" if since else "week", "added": used}
     db.set_meta("ai_weekly", result)
     db.log(f"AI 요약: 새로 들어온 자료 {used}건 덧붙임 ({model})")
     return result
@@ -565,7 +573,7 @@ class Job:
     def _run(self):
         try:
             if self.kind == "new":
-                update_summary(self.db, self.config)
+                update_summary(self.db, self.config, since=self.since)
             else:
                 weekly_summary(self.db, self.config, since=self.since)
         except AIError as e:
@@ -586,7 +594,7 @@ class Job:
                 "ttl_unsupported": ttl_unsupported(self.config["ai_base"], self.db)}
 
 
-ITEM_SYSTEM = ("너는 한국 중·고등학교 담임 교사의 업무 비서다. 쪽지나 공문 한 건을 읽고 교사가 10초 안에 파악하게 "
+ITEM_SYSTEM = ("너는 한국 중·고등학교 교사의 업무 비서다. 쪽지나 공문 한 건을 읽고 교사가 10초 안에 파악하게 "
                "한국어로 요약한다. 자료에 없는 내용은 지어내지 않고, 날짜·숫자는 원문 그대로 쓴다.")
 # 12-08 화면이 '칸 이름: 내용' 줄을 이름표 칸으로, '세부:' 아래 - 줄을 글머리로 보여 줌(web/js/readable.js aiSummary).
 ITEM_INSTRUCTION = """아래 자료 한 건을 이 형식으로만 요약해 줘 (앞뒤 인사말 없이, 없는 칸은 줄 자체를 빼기).

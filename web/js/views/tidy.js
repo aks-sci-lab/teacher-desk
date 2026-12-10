@@ -265,7 +265,7 @@ export function renderTidy(box, opts = {}) {
             a.all_dirs.length ? el('div.td-dirs', a.all_dirs.map(d => el('label.td-dir',
                 el('input', { type: 'checkbox', checked: chosen.has(d), onchange: e => { if (e.target.checked) chosen.add(d); else chosen.delete(d); saveDirs(); } }),
                 el('span', d.replace(/\//g, ' › '))))) : el('p.small.muted', '하위 폴더가 없습니다'),
-            el('h4.td-h4', `최근 7일 자동으로 옮긴 파일 ${moved.filter(r => r.state === 'moved').length}개`),
+            el('h4.td-h4', `최근 7일 자동으로 옮긴 파일 ${moved.filter(r => r.state === 'moved').length + (a.attach_moved || 0)}개`, a.attach_moved ? el('span.small.muted', ` (쪽지 첨부·공문 ${a.attach_moved}개는 '되돌리기 기록'에)`) : null),
             moved.length ? el('div', moved.map(r => {
                 const sel = el('select.td-sel', { 'aria-label': '다른 폴더로' },
                     el('option', { value: '' }, '다른 폴더로…'), a.options.map(o => el('option', { value: o }, o.replace(/\//g, ' › '))));

@@ -217,8 +217,8 @@ function stepRow(c, s, sameUnit) {
         s[field] = v;
     });
     const unit = el('input.lp-in', { value: s.unit, className: `lp-in${sameUnit ? ' same' : ''}`, placeholder: '단원',
-        'aria-label': `${s.no}차시 단원`, onchange: save('unit') });
-    const title = el('input.lp-in', { value: s.title, placeholder: '차시 내용', 'aria-label': `${s.no}차시 내용`, onchange: save('title') });
+        'aria-label': `${s.no}차시 단원`, onchange: save('unit'), 'data-autosave': '' });
+    const title = el('input.lp-in', { value: s.title, placeholder: '차시 내용', 'aria-label': `${s.no}차시 내용`, onchange: save('title'), 'data-autosave': '' });
     const tr = el('tr', { dataset: { id: s.id } },
         el('td.lp-h', el('span.lp-grip', { title: '끌어서 순서 바꾸기', onmousedown: () => { tr.draggable = true; } }, '⠿')),
         el('td.lp-no', s.no),
@@ -284,13 +284,14 @@ const clearDrop = () => state?.body.querySelectorAll('.lp-drop-before, .lp-drop-
 function doneCell(c, s, k) {
     const at = (c.done[k] || {})[s.id];
     const next = c.next[k] === s.id;
+    const skipped = !at && (c.skipped?.[k] || []).includes(s.id);   // 12-10 점검 정할 것 라: 뒤 차시만 하고 건너뛴 칸
     return el('td', { className: `lp-c${state.cls === k ? ' on' : ''}` },
         el('button', { type: 'button', className: `lp-d${at ? ' done' : ''}${next ? ' next' : ''}`,
             title: at ? `${k} ${s.no}차시 ${md(at)}에 함 — 누르면 여기까지, 오른쪽 클릭은 이 칸만` : `${k} ${s.no}차시까지 했어요 (오른쪽 클릭: 이 칸만)`,
             'aria-label': `${k} ${s.no}차시 ${at ? '함' : '안 함'}`,
             onclick: () => mark(c, k, s.id, 'upto'),
             oncontextmenu: e => { e.preventDefault(); mark(c, k, s.id, 'toggle'); } },
-            at ? [el('span.lp-ck', '✓'), el('small', md(at))] : next ? el('small', '다음') : ''));
+            at ? [el('span.lp-ck', '✓'), el('small', md(at))] : next ? el('small', skipped ? '건너뜀 · 다음' : '다음') : skipped ? el('small', '건너뜀') : ''));
 }
 
 const mark = guarded(async (c, cls, step, mode) => {

@@ -1,7 +1,7 @@
 // 브리핑 정리 규칙: 한 가지 일은 한 칸에만 (0.6.113, 가짜 자료)
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseAi, mergeAi, arrange, whenToDate, ddayOf, rowKey } from '../web/js/views/today-merge.js';
+import { parseAi, mergeAi, arrange, whenToDate, ddayOf, rowKey, alike } from '../web/js/views/today-merge.js';
 
 const TODAY = '2026-12-04';
 const AI = `### 꼭 할 일
@@ -58,8 +58,8 @@ test('같은 일은 한 칸에만: 할 일로 옮긴 자료·일정이 있는 AI
     // AI 의 오늘 협의회는 같은 자료의 일정이 있으니 시간순에 두 번 들어가지 않음
     assert.equal(r.timeline.filter(x => x.type === 'ai').length, 0);
     assert.equal(r.timeline.filter(x => x.ev?.id === 4).length, 1);
-    // 다가오는 일정: 정보보안 연수는 일정 하나만, 동아리 발표회는 AI 에만 있어 AI 줄로
-    assert.deepEqual(r.later.map(u => u.type === 'ev' ? u.ev.id : u.ai.text), [8, '동아리 발표회']);
+    // 다가오는 일정: 정보보안 연수는 일정 하나만, 동아리 발표회(12/12, D-8)는 '7일 안'을 넘어 빠짐 (12-10 점검 고-12)
+    assert.deepEqual(r.later.map(u => u.type === 'ev' ? u.ev.id : u.ai.text), [8]);
     // 받은 자료: 할 일로 옮긴 자료(13)는 빠지고, AI 알아 둘 내용은 그 자료 밑 한 줄로
     assert.deepEqual(r.inbox.map(x => x.item.id), [11, 14]);
     assert.equal(r.inbox[1].line, '12월 급식비 가정통신문 배부');
@@ -137,4 +137,20 @@ test('같은 자료에서 나온 날짜 없는 AI 할 일이 3개 넘으면 한 
     assert.equal(r.upcoming.filter(u => !u.date).length, 4);
     // 읽은 자료의 AI 메모는 자료별로 묶음 (제목을 모르는 자료는 첫 줄 글)
     assert.deepEqual(r.noteGroups.map(g => [g.title, g.rows.length]), [['시간선택제 전환 안내', 2], ['공제급여 결정 통보', 1]]);
+});
+
+test('12-10 점검: 쪽지를 일정에 넣어도 그 쪽지의 AI 할 일은 남고, 같은 날 비슷한 줄은 하나로', () => {
+    const ai = mergeAi([{ text: `### 꼭 할 일
+- 12/04(금) · 5교시 교과 선생님께 알리기 [1]
+- 12/07(월) · 겨울방학 생활 계획서 학년부 제출 [2]
+### 다가오는 행사·회의
+- 12/04(금) · 위클래스 상담 [1]`, ids: [21, 22] }], TODAY);
+    const s = { ...fake(), today: [ev(9, TODAY, '위클래스 상담', { item_id: 21 })],
+        week_deadlines: [ev(10, '2026-12-07', '겨울방학 계획서 제출', { kind: 'deadline' })] };
+    const r = arrange(s, [], ai, [], '08:20', TODAY);
+    assert.deepEqual(r.must.filter(m => m.type === 'ai').map(m => m.ai.text), ['5교시 교과 선생님께 알리기']);
+    assert.equal(r.timeline.filter(x => x.type === 'ai').length, 0);   // 상담 일정은 한 번만
+    assert.deepEqual(r.soon.map(u => u.type === 'ev' ? u.ev.text : u.ai.text), ['겨울방학 계획서 제출']);
+    assert.ok(alike('겨울방학 계획서 제출', '겨울방학 생활 계획서 학년부 제출'));
+    assert.ok(!alike('기말고사 감독', '기말 성적 확인'));
 });

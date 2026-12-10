@@ -31,3 +31,21 @@ def send(person, title, body, ui=None, log=None, via="텔레그램"):
     """person({'label','dept','name'})에게 쪽지 한 통을 [보내기]까지. 보냈으면 안내 글, 못 보냈으면 SendError.
     via: 기록에 남길 확인한 곳 (텔레그램 / AI 채팅창, 0.6.38). 0.6.115: 쓰기 창 채우기(coolcompose.fill) 하나로."""
     return fill(Draft(people=[person], title=title, body=body), ui=ui or WinUI(), send=True, log=log, via=via)["message"]
+
+
+def find_dept(dept, me="", ui=None):
+    """조직도에서 그 부서 사람 모두 [{'label','dept','name'}] — 나(me)는 뺌 (12-10 점검 부장 바 '○○부 선생님들께', 선생님 '한번에 보내게')."""
+    ui = ui or WinUI()
+    ui.require(allow_locked=True)
+    want = "".join((dept or "").split())
+    if not want:
+        return []
+    mine = clean_name(me) if me else ""
+    out = [{"label": label, "dept": d, "name": label_name(label)}
+           for _, label, d in ui.people(ui.main_window()) if "".join((d or "").split()) == want]
+    return [p for p in out if not mine or p["name"] != mine]
+
+
+def send_many(people, title, body, ui=None, log=None, via="AI 채팅창"):
+    """여러 명에게 한 통 (부서 전체). 쓰기 창 채우기 하나(coolcompose.fill)로, 받는 사람 칩을 하나하나 확인한 뒤 [보내기]."""
+    return fill(Draft(people=list(people), title=title, body=body), ui=ui or WinUI(), send=True, full=True, log=log, via=via)["message"]

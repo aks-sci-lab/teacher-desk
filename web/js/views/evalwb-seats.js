@@ -80,6 +80,8 @@ export function seatBoard(wb) {
     const call = guarded(async (path, body, msg) => {
         data = await api.post(`/api/evalwb/${id}/${path}`, body);
         if (msg) toast(msg);
+        // 마감·시간 늘리기는 위쪽(반 칩·열기 단추·학생 AI 줄)도 바뀌므로 진행 화면을 통째로 새로 그림
+        if (path === 'class' && ['close', 'extend'].includes(body.action)) { await wb.reload(); return; }
         paint();
     });
     async function load(refresh = true) {
@@ -97,6 +99,9 @@ export function seatBoard(wb) {
     function paint() {
         const s = data.seats;
         const n = k => s.filter(x => x.status === k).length;
+        // 12-10 점검 고-4: 위쪽 반 칩의 '열림 · 제출 수'도 자리표를 새로 고칠 때 같이
+        const chip = document.querySelector('.wb-class[aria-pressed="true"] span');
+        if (chip) chip.textContent = `${data.status === 'open' ? '열림' : data.status === 'closed' ? '닫힘' : '준비'} · ${n('submitted')}/${s.length}`;
         const until = data.status === 'open' && data.closes_at ? ` · ${clock(data.closes_at)} 마감` : '';
         const ai = data.ai || {};
         clear(root,

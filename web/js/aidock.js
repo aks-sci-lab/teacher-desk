@@ -108,7 +108,7 @@ function build() {
         el('p.small.muted', '일정·할 일 넣기, 쿨메신저 쪽지·답장, 결석계·조퇴증, 파일 정리, 문서 초안도 시킬 수 있어요. 실행 전에 꼭 확인 단추가 나옵니다.'),
         el('div.dock-examples', ['이 화면 세 줄로 요약해 줘', '이 공문에서 내가 할 일은?', '협의회 회의록 양식 찾아줘', '내일 3시 학년 협의회 일정 넣어 줘',
             '김철수 선생님께 "회의 자료 보냈습니다" 쪽지 보내 줘', '7번 병결 결석계 써 줘 12/1', '업무 폴더 파일 정리해 줘']
-            .map(t => el('button.btn.small', { type: 'button', onclick: () => { question.value = t; question.focus(); } }, t))));
+            .map(t => el('button.btn.small', { type: 'button', 'data-hr': /결석계/.test(t) ? '' : null, onclick: () => { question.value = t; question.focus(); } }, t))));
     const withScreen = el('input', { type: 'checkbox' });
     const screenLabel = el('label.check.dock-opt', withScreen, el('span', '지금 화면 같이 보내기'));
     const withDoc = el('input', { type: 'checkbox', checked: remembered(DOC_KEY) !== false });
@@ -372,7 +372,7 @@ function build() {
             status.textContent = '동의하지 않아 보내지 않았어요.';
             return;
         }
-        const shot = withScreen.checked ? screenText() : null;
+        const shot = withScreen.checked ? screenText(!sendDoc && helper?.docText ? () => helper.docText() : null) : null;
         const docBody = sendDoc ? String(helper.docText() || '').trim() : '';
         const combinedScreen = [
             docBody ? `[지금 작성 중인 문서: ${helper.docName}]\n${docBody}` : '',
@@ -383,7 +383,7 @@ function build() {
             docBody ? `📝 ${helper.docName} 함께 보냄 (${docBody.length.toLocaleString()}자)` : '',
             shot ? `📄 ${shot.title || '지금 화면'} 함께 보냄 (${shot.text.length.toLocaleString()}자${shot.full > shot.text.length ? ', 앞부분만' : ''})` : '',
             attachments.length ? `📎 ${attachments.map(a => a.name).join(', ')}` : '',
-            withFolder.checked ? `📁 업무 폴더 참고${wide?.all_years ? ' (지난 학년도 포함)' : ''}${wide?.personal ? ' (학생 자료 포함)' : ''}` : '',
+            withFolder.checked ? `📁 업무 폴더 참고${wide?.all_years ? ' (다른 학년도 포함)' : ''}${wide?.personal ? ' (학생 자료 포함)' : ''}` : '',
             sharedConvs.length ? `🔗 관련 문서 대화 ${sharedConvs.length}개 참고` : ''].filter(Boolean).join(' · ');
         bubble('me', text, notes || null);
         question.value = '';
