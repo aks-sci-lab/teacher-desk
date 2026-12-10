@@ -94,7 +94,7 @@ export function createHome({ openEval, openEvalAi }) {
         return el('section.eh-card.eh-summary',
             el('div.eh-summary-l',
                 el('div.eh-row', el('b.eh-h', `${s.name} 평가계획서`),
-                    el('span.eh-badge', { dataset: { st: plan.status } }, plan.status === 'done' ? '✓ 결재 끝' : '작성 중')),
+                    el('span.eh-badge', { dataset: { st: plan.status } }, { done: '✓ 결재 끝', changed: '결재 뒤 고침' }[plan.status] || '작성 중')),
                 el('div.eh-sub', [s.grade, s.classes, s.teachers ? `공동 교사 ${s.teachers}` : ''].filter(Boolean).join(' · ')),
                 el('div.eh-row', el('button.linkbtn', { type: 'button', onclick: toPlan }, '계획서 보기 ›'),
                     checks.length ? el('button.eh-warnchip', { type: 'button', title: checks.join('\n'), onclick: toPlan }, `! 채울 곳 ${checks.length}`) : null)),

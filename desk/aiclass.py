@@ -11,9 +11,11 @@
 - 설정 'ai_auto_class_only' 를 끄면 언제든.
 - 선생님이 직접 누른 요약·텔레그램 질문 답 등은 이 규칙과 상관없이 바로.
 - 시간표 파일은 읽기만 함.
+- 학생 평가가 열려 있으면(eval_cloud 'open', 마감 전) 자동 요약을 미룸 — CLI 는 한 번에 하나만 답해서
+  학생 AI 질문이 뒤에 줄을 서므로 (12-10 가상 교사 점검 정-바).
 """
 
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 
 from . import holidays, queries
 from .bell import DEFAULT_PERIODS
@@ -49,10 +51,22 @@ def slots(db, day):
     return out
 
 
+def eval_open(db):
+    """학생에게 열린 평가가 있나 (마감 시각이 지난 것은 셈하지 않음)."""
+    utc = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
+    try:
+        return bool(db.one("SELECT 1 FROM eval_cloud WHERE status = 'open' AND (closes_at IS NULL OR closes_at = '' OR closes_at > ?)", (utc,)))
+    except Exception:   # 옛 DB 에 표가 없어도 요약은 멈추지 않게
+        return False
+
+
 def window(db, config, now=None):
     """지금 자동 요약을 돌려도 되는지와 화면에 보일 상태.
-    {mode: off|always|no_timetable|class, allowed, current, next, text}"""
+    {mode: off|always|no_timetable|class|eval, allowed, current, next, text}"""
     now = now or datetime.now()
+    if eval_open(db):
+        return {"mode": "eval", "allowed": False, "current": None, "next": None,
+                "text": "학생 평가가 열려 있어 자동 요약을 미뤄요(학생 AI 질문 먼저). 평가를 닫으면 다시 해요"}
     if not config["ai_auto_class_only"]:
         return {"mode": "always", "allowed": True, "current": None, "next": None,
                 "text": "자동 요약은 언제든 합니다"}

@@ -56,7 +56,7 @@ export function aiFooter(st, ai, hiddenCount) {
                 : el('button', { onclick: () => run('full', 'week') }, '지난 1주일로 요약'),
             hiddenCount ? el('button', { onclick: () => hiddenModal(ai, st.hidden || []) }, `숨긴 줄 ${hiddenCount}개 보기`) : null,
             el('p', res.at ? `${res.at} · ${res.range === 'visit' ? `${atLabel(res.since)} 이후` : '지난 1주일'} 자료 ${res.used ?? res.count ?? 0}건${res.model ? ` · ${res.model}` : ''}` : '아직 요약이 없습니다.'),
-            st.auto_window && !st.auto_window.allowed ? el('p', `자동 요약은 수업 시간에만 · ${st.auto_window.text}`) : null,
+            st.auto_window && !st.auto_window.allowed ? el('p', st.auto_window.mode === 'eval' ? st.auto_window.text : `자동 요약은 수업 시간에만 · ${st.auto_window.text}`) : null,
         ]) }, '요약 ⋯');
         clear(foot,
             running ? el('span.ai-run', el('span.spin'), running) : el('span', res.at ? `AI 요약 ${res.at.slice(11, 16)}${dayLabel(res.at.slice(0, 10)).includes('오늘') ? '' : ` (${dayLabel(res.at.slice(0, 10), false)})`} · ${res.used ?? res.count ?? 0}건` : 'AI 요약 아직 없음',

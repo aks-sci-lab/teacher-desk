@@ -9,7 +9,7 @@ import { srcLine, dropZone, pickSrc, lastYearList } from './evalplan-src.js';
 import { fillForm } from './evalplan-form.js';
 import { emptyPlan } from './evalplan-guide.js';
 
-const FILLED = { file: '파일에서', ai: 'AI' };
+const FILLED = { file: '파일에서', ai: 'AI', changed: '결재 뒤 고침' };   // changed: 결재 끝 뒤 고친 줄(12-10 정-마)
 
 const KIND = { written: '지필', perf: '수행' };
 const OWNER = { me: '내가 다', split: '나눠서', other: '공동 교사만' };
@@ -128,7 +128,7 @@ export function planSheet(data, { reload }) {
     const { subject, plan, areas, checks } = data;
     const total = Math.round(areas.reduce((n, a) => n + Number(a.ratio || 0), 0) * 10) / 10;
     const setStatus = guarded(async status => { await api.put(`/api/evalplan/plan/${plan.id}`, { status }); await reload(); });
-    const status = segPick({ draft: '작성 중', done: '결재 끝' }, plan.status, k => setStatus(k));
+    const status = segPick({ draft: '작성 중', ...(plan.status === 'changed' ? { changed: '결재 뒤 고침' } : {}), done: '결재 끝' }, plan.status, k => setStatus(k));
     const note = el('textarea.ep-note', { rows: 3, maxLength: 2000, placeholder: '예) 결시생은 인정점(같은 영역 평균의 ○%), 전입생은 전 학교 성적 환산…' }, plan.note || '');
     note.addEventListener('change', guarded(async () => { await api.put(`/api/evalplan/plan/${plan.id}`, { note: note.value }); toast('유의점을 저장했어요.'); await reload(); }));
     const open = a => editArea({ plan, subject, area: a, reload });
@@ -144,7 +144,7 @@ export function planSheet(data, { reload }) {
     });
     const row = a => el('div.ep-row', {
         role: 'row', tabIndex: 0, dataset: { owner: a.owner, filled: a.filled || '' },
-        title: a.filled ? `넣은 파일에서 채운 줄${a.filled === 'ai' ? '(AI 가 읽음)' : ''} · 누르면 고치기(고치면 표시가 없어져요)` : '누르면 고치기',
+        title: a.filled === 'changed' ? '결재 끝 뒤에 고친 줄 · 다시 결재 받고 [결재 끝]을 누르면 표시가 없어져요' : a.filled ? `넣은 파일에서 채운 줄${a.filled === 'ai' ? '(AI 가 읽음)' : ''} · 누르면 고치기(고치면 표시가 없어져요)` : '누르면 고치기',
         draggable: 'true',
         onclick: () => open(a), onkeydown: e => { if (e.key === 'Enter') open(a); },
         ondragstart: e => { dragId = a.id; e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', String(a.id)); },

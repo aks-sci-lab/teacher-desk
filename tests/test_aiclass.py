@@ -44,6 +44,19 @@ class WindowTests(unittest.TestCase):
         self.assertIn("1교시 수업 중", w["text"])
         self.assertTrue(self.win(MON(10, 39))["allowed"])               # 2교시 끝나기 직전
 
+    def test_open_eval_defers_auto_summary(self):
+        """12-10 가상 교사 정-바: 학생 평가가 열려 있으면 수업 중이어도 자동 요약을 미룸, 마감 시각이 지나면 다시."""
+        def put(eid, status, closes):
+            self.db.execute("INSERT INTO eval_cloud (eval_id, title, sheet, status, closes_at, created_at) VALUES (?,?,?,?,?,?)",
+                            (eid, "평가", "{}", status, closes, "2026-12-10 09:00:00"))
+        put("e-closed", "closed", None)
+        put("e-past", "open", "2000-01-01 00:00:00")
+        self.assertTrue(self.win(MON(9, 0))["allowed"])
+        put("e-open", "open", "2999-01-01 00:00:00")
+        w = self.win(MON(9, 0))
+        self.assertEqual((w["mode"], w["allowed"]), ("eval", False))
+        self.assertFalse(aiclass.allowed(self.db, self.config, MON(9, 0)))
+
     def test_not_in_class_shows_next(self):
         w = self.win(MON(9, 45))                                         # 쉬는 시간
         self.assertFalse(w["allowed"])

@@ -188,6 +188,11 @@ button.wb-el[aria-pressed="true"] { background: var(--ok-soft); color: var(--ok)
 .ev-pop-acts { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 8px; margin-top: 6px; }
 .ev-pop-acts .btn { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 10px; }
 .ev-pop-acts .btn small { font-weight: 400; color: var(--muted, #777); }
+.ev-logs { display: flex; flex-direction: column; gap: 8px; max-height: 40vh; overflow: auto; border-top: 1px solid var(--line); padding-top: 8px; }
+.ev-log { display: flex; flex-direction: column; gap: 4px; }
+.ev-log small { color: var(--muted); }
+.ev-log-q { padding: 6px 8px; border-radius: 8px; background: var(--surface-2); }
+.ev-log-a { color: var(--muted); font-size: var(--t-sm); }
 .ev-bigqr { display: flex; flex-direction: column; align-items: center; gap: 8px; }
 .ev-bigqr img { width: min(60vh, 520px); image-rendering: pixelated; }
 .ev-bigqr-url { font-size: 20px; font-weight: 700; word-break: break-all; text-align: center; }

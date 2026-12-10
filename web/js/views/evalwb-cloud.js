@@ -31,7 +31,7 @@ function askCount(title, def, run, withClass = false) {
         cls ? el('p.hint', '다른 반은 올린 뒤 [+ 반 더하기]로 — 문항은 같이 쓰고 인증코드·답은 반마다 따로예요.') : null,
         el('label', el('span', '학생 수(인증코드 개수)'), n),
         el('p.hint', '인증코드는 학생 한 명에 하나예요. 모자라면 나중에 더 만들 수 있어요.'),
-        el('div.wb-foot', el('span.grow'), el('button.btn.primary', { type: 'button', onclick: guarded(async () => { m.close(); await run(Number(n.value) || 0, cls?.value.trim() || ''); }) }, '만들기'))) });
+        el('div.wb-foot', el('span.grow'), el('button.btn.primary', { type: 'button', onclick: guarded(async () => { m.close(); await run(Number(n.value) || 0, cls?.value.trim() || ''); }) }, withClass ? '올리기' : '만들기')))   // 12-10 점검 어-14: 제목과 같은 말 });
     n.select();
 }
 

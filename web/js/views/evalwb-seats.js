@@ -135,6 +135,7 @@ export function seatBoard(wb) {
     }
     function seatPopup(x) {
         const act = (action, extra, msg) => guarded(async () => { m.close(); await call('seat', { action, code: x.code, ...extra }, msg); })();
+        const logBox = el('div.ev-logs', el('p.small.muted', '물은 것·쓴 답을 불러오는 중…'));
         const m = modal({ title: x.label || `인증코드 ${x.code}`, body: el('div.ev-pop',
             el('p', `인증코드 ${x.code} · ${LABEL[x.status] || x.status}${x.total ? ` · ${x.done}/${x.total}칸` : ''}${x.submitted_at ? ` · 제출 ${x.submitted_at.slice(11, 16)}` : ''}`),
             data.has_ai ? el('p', `🤖 AI 질문 ${x.asked}/${x.limit}번${x.extra ? ` (더 준 것 ${x.extra}번)` : ''}`) : null,
@@ -145,7 +146,22 @@ export function seatBoard(wb) {
                 el('button.btn', { type: 'button', disabled: x.status !== 'submitted', onclick: () => act('reopen', {}, '제출을 다시 열었어요. 학생에게 화면을 새로 고치라고 말해 주세요.') },
                     '↩ 제출 다시 열기', el('small', '실수로 낸 학생이 다시 쓰게')),
                 data.has_ai ? el('button.btn', { type: 'button', onclick: () => act('more', { k: 2 }, '질문을 2번 더 줬어요. 학생이 [🔄 질문 더 받았으면] 단추를 누르면 늘어나요.') },
-                    '🤖 질문 +2', el('small', '이 학생에게만')) : null)) });
+                    '🤖 질문 +2', el('small', '이 학생에게만')) : null),
+            logBox) });
+        loadLog(x.code, logBox);
+    }
+    // 12-10 가상 교사 정-사: 그 학생이 AI 에 물은 것·AI 답과 받아 온 답 (이 PC 안에서만)
+    async function loadLog(code, box) {
+        try {
+            const r = await api.get(`/api/evalwb/${id}/seatlog?code=${encodeURIComponent(code)}`);
+            clear(box,
+                data.has_ai ? el('div.ev-log', el('b', `🤖 AI 에 물은 것 ${r.questions.length}개`),
+                    r.questions.length ? r.questions.map(q => el('div.ev-log-q', el('p', el('small', `${q.n}. ${q.item}`), ` ${q.text}`),
+                        el('p.ev-log-a', q.answer || (q.st === 'failed' ? '(답 못 함)' : '(답 기다리는 중)'))))
+                        : el('p.small.muted', '아직 물은 것이 없어요.')) : null,
+                el('div.ev-log', el('b', '쓴 답'), r.answers.length ? r.answers.map(a => el('p', el('small', a.item), ` ${a.text}`))
+                    : el('p.small.muted', '받아 온 답이 없어요. [⬇ 답 받아 오기]를 누르면 보여요.')));
+        } catch (e) { clear(box, el('p.small.muted', e.message || String(e))); }
     }
     load(true).catch(e => clear(root, el('div.wb-card-box', el('h3', '자리표를 불러오지 못했어요'), el('p.small', e.message || String(e)))));
     root.append(el('p.small.muted', '자리표를 불러오는 중…'));

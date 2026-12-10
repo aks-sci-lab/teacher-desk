@@ -207,6 +207,23 @@ class Seats:
             self.db.conn.commit()
         return {"n": lim["n"]}
 
+    # ---- 한 학생 보기(12-10 가상 교사 정-사: 카드를 누르면 AI 질문·답과 쓴 답) ----
+    def seat_log(self, eval_id, code):
+        code = self._seat(eval_id, code)
+        sheet = json.loads(self._row(eval_id)["sheet"] or "{}")
+        names = {it.get("id"): (it.get("ask") or it.get("id") or "")[:40] for it in studentai._items(sheet)}
+        qs = [{"n": q["n"], "item": names.get(q["item"], ""), "text": q["text"] or "", "st": q["st"] or "",
+               "answer": q["answer"] or "", "at": q["at"] or ""}
+              for q in self.db.query("SELECT n, item, text, st, answer, at FROM eval_question WHERE eval_id = ? AND code = ? "
+                                     "ORDER BY n", (eval_id, code))]
+        raw = {a["item"]: a["t"] for a in self.db.query("SELECT item, t FROM eval_answer WHERE eval_id = ? AND code = ?", (eval_id, code))}
+        answers = []
+        for it in studentai._items(sheet):
+            t = answer_text(it, raw.get(it.get("id")))
+            if t:
+                answers.append({"item": names.get(it.get("id"), ""), "text": t[:2000]})
+        return {"questions": qs, "answers": answers}
+
     # ---- 답 모아 보기(엑셀) ----
     def answers_table(self, eval_id):
         """학생마다 한 줄: 일련번호·이름·코드·상태·제출 시각·문항별 답(글로 풀어)·AI 질문 수·확인할 것. 답은 받아 온 것(eval_answer)만."""
