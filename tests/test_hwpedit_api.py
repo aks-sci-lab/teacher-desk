@@ -119,6 +119,20 @@ class HwpEditApiTests(HwpEditBase):
         st, r = self.req("POST", "/api/hwpedit/save", {**body, "name": "2학기 협의회 회의록_고침.hwpx"})
         self.assertEqual(r["name"], "2학기 협의회 회의록_고침3.hwpx")
 
+    def test_filled_form_saves_as_titled_new_doc(self):
+        """12-10 점검 부장 어-7: 서식을 채워 저장하면 서식 폴더에 '서식_고침' 대신 만든 문서에 제목 이름으로 (그 뒤 넣을 폴더를 물음)."""
+        rel = "양식/협의회 회의록 서식.hwpx"
+        body = {"name": "협의회 회의록 서식.hwpx", "data": base64.b64encode(self.form + b"x").decode(), "path": rel,
+                "title": "2학기 과학과 협의회 회의록"}
+        st, r = self.req("POST", "/api/hwpedit/save", body)
+        self.assertEqual(st, 200, r)
+        self.assertEqual((r["where"], r["name"]), ("outputs", "2학기 과학과 협의회 회의록.hwpx"))
+        self.assertTrue(r.get("doc"))                                        # 판 기록 → 편집기가 넣을 폴더를 한 번 물음
+        self.assertEqual((self.root / rel).read_bytes(), self.form)          # 서식 그대로
+        self.assertFalse(list((self.root / "양식").glob("*_고침*")))
+        st, r = self.req("POST", "/api/hwpedit/save", {**body, "name": "출장 신청서.hwpx", "path": "2026학년도/양식/출장 신청서.hwpx", "title": "출장 신청서 양식"})
+        self.assertRegex(r["name"], r"^출장 신청서 \d{4}\.hwpx$")            # 제목이 서식 이름이면 '서식·양식'을 빼고 날짜
+
     def test_save_copy_goes_to_outputs_and_checks_shape(self):
         st, r = self.req("POST", "/api/hwpedit/save", {"name": "../../나쁜/이름.hwp", "data": base64.b64encode(HWP).decode()})
         self.assertEqual(st, 200, r)

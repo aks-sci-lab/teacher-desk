@@ -1,10 +1,13 @@
 """서버 API: 엑셀(.xlsx) 편집기.
 
 - 기존 파일(업무 폴더·만든 문서·내 PC)은 원본 ZIP 을 그대로 두고 바뀐 칸(diffs)만 patch 해 서식을 보존합니다.
-- 원본은 절대 덮어쓰지 않으며, 편집기가 만든 파일 목록(data/xlsxedit_created.json)에 있는 파일만 이어 씁니다.
+- 업무 폴더의 엑셀은 그 파일에 바로 저장하고, 저장 직전 내용은 판 기록(data/xlsxedit_versions/)에 남겨 되돌릴 수 있게 합니다
+  (12-10 점검 부장 어-7·정할 것 라: 고칠 때마다 '_고침' 사본이 쌓였음). '양식'·'서식' 폴더의 엑셀은 사본(_고침)으로.
+  만든 문서·내 PC 파일은 예전처럼 편집기가 만든 파일 목록(data/xlsxedit_created.json)에 있는 파일만 이어 씁니다.
 - 내 PC 파일 열기(/api/xlsxedit/open)는 원본 바이트를 data/xlsxedit_tmp/<id>.xlsx 에 하루 동안 보관합니다.
 """
 
+import hashlib
 import secrets
 import threading
 import time
@@ -13,6 +16,7 @@ import urllib.parse
 from ..server import *  # noqa: F401,F403
 from .. import xlsx, xlsxedit, xlsxpatch
 from .files import _folderdoc_dir
+from . import hwpedit as hwpedit_api
 
 MAX_XLSX_BYTES = 50 * 1024 * 1024
 TMP_TTL_SEC = 24 * 60 * 60
@@ -20,6 +24,36 @@ ZIP_MAGIC = b"PK\x03\x04"
 BAD_NAME = re.compile(r'[\\/:*?"<>|\x00-\x1f]')
 TMP_ID_RE = re.compile(r"^[0-9a-f]{24,64}$")
 _SAVE_LOCK = threading.Lock()
+VERSION_KEEP = 30   # 파일마다 남기는 옛 판 수
+
+
+def _vers_dir(app, rel):
+    return _data_dir(app) / "xlsxedit_versions" / hashlib.sha1(rel.encode("utf-8")).hexdigest()[:16]
+
+
+def _keep_version(app, rel, p, why="저장 전"):
+    """덮어쓰기 직전 파일을 판 기록에 남김 (같은 내용이 바로 앞 판이면 또 남기지 않음)."""
+    d = _vers_dir(app, rel)
+    d.mkdir(parents=True, exist_ok=True)
+    data = p.read_bytes()
+    olds = sorted(d.glob("*.xlsx"))
+    if olds and olds[-1].read_bytes() == data:
+        return
+    (d / f"{datetime.now():%Y%m%d-%H%M%S-%f}.xlsx").write_bytes(data)
+    (d / "meta.json").write_text(json.dumps({"rel": rel, "why": why}, ensure_ascii=False), encoding="utf-8")
+    for old in sorted(d.glob("*.xlsx"))[:-VERSION_KEEP]:
+        old.unlink(missing_ok=True)
+
+
+def _write_in_place(app, rel, target, data):
+    """업무 폴더 엑셀을 그 자리에 저장 (옛 내용은 판 기록). 엑셀 프로그램에서 열려 있으면 알려 줌."""
+    _keep_version(app, rel, target)
+    try:
+        _atomic_write(target, data)
+    except ApiError as e:
+        if any(k in str(e) for k in ("Permission", "denied", "WinError 32", "WinError 5")):
+            raise ApiError(409, "엑셀 프로그램에서 이 파일이 열려 있으면 저장할 수 없어요. 엑셀에서 닫은 뒤 다시 저장해 주세요")
+        raise
 
 
 def _data_dir(app):
@@ -247,6 +281,9 @@ def post_xlsxedit_save(app, q, body):
             orig_p = _folder_xlsx(app, rel)
             root = Path(app.config["folderdoc_folder"]).resolve()
             target_rel = text_field(body.get("target_path"), "저장 경로", 500, required=False) or ""
+            if not hwpedit_api.is_form_rel(rel) and not (target_rel and target_rel != rel):   # 그 파일에 바로 (옛 판은 판 기록)
+                _write_in_place(app, rel, orig_p, out_bytes)
+                return {"ok": True, "where": "folder", "saved_as": orig_p.name, "path": rel, "target_path": rel, "in_place": True}
             if target_rel and _is_created(app, "folder", target_rel):
                 _, target = _resolve_in_folder(app, target_rel)
             else:
@@ -288,3 +325,29 @@ def post_xlsxedit_export(app, q, body):
     else:
         raise ApiError(400, "알 수 없는 방식입니다")
     return (200, data, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", {"Cache-Control": "no-store"})
+
+
+@api("GET", "/api/xlsxedit/versions")
+def get_xlsxedit_versions(app, q, body):
+    """?path=업무 폴더 엑셀 → 옛 판 목록 [{id, at, size}] (새것 먼저)."""
+    rel = text_field(q.get("path"), "파일", 500, required=True)
+    d = _vers_dir(app, rel)
+    out = []
+    for p in sorted(d.glob("*.xlsx"), reverse=True) if d.is_dir() else ():
+        at = datetime.strptime(p.stem[:15], "%Y%m%d-%H%M%S")
+        out.append({"id": p.stem, "at": f"{at:%Y-%m-%d %H:%M}", "size": p.stat().st_size})
+    return {"versions": out}
+
+
+@api("POST", "/api/xlsxedit/restore")
+def post_xlsxedit_restore(app, q, body):
+    """{path, id} → 그 옛 판으로 되돌림 (지금 내용도 판 기록에 남김)."""
+    rel = text_field(body.get("path"), "파일", 500, required=True)
+    vid = text_field(body.get("id"), "판", 40, required=True)
+    need(re.fullmatch(r"\d{8}-\d{6}-\d{6}", vid), "판 번호가 바르지 않습니다")
+    src = _vers_dir(app, rel) / f"{vid}.xlsx"
+    need(src.is_file(), "그 판을 찾을 수 없습니다", 404)
+    target = _folder_xlsx(app, rel)
+    with _SAVE_LOCK:
+        _write_in_place(app, rel, target, src.read_bytes())
+    return {"ok": True, "saved_as": target.name, "path": rel}

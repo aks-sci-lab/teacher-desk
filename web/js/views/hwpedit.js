@@ -1757,7 +1757,7 @@ class Editor {
         const rev = this.rev;   // 이 내용이 저장됨 — 응답 오기 전에 고친 것은 계속 '저장 전'
         const first = !this.docId;
         let shrunk = null;
-        const fields = { name: this.saveName(), new: this.src.blank || undefined, doc: this.docId || undefined,
+        const fields = { name: this.saveName(), title: first ? this.firstLine() : undefined, new: this.src.blank || undefined, doc: this.docId || undefined,
             auto: auto || undefined, note: note || undefined, path: this.src.path && !this.src.copy ? this.src.path : undefined };
         // 0.6.60 파일 그대로 보냄 (예전 base64 JSON 은 15MB 까지만 됐음). '그림 줄여서 저장'을 켰으면 큰 그림만 줄여서
         this.saving = (async () => {
@@ -1778,7 +1778,7 @@ class Editor {
             this.autoErr = null;
             this.dirtySince = 0;
             if (!auto || first) {
-                toast(r.where === 'folder' ? `업무 폴더에 '${r.name}' 로 저장했어요 (원본은 그대로). 이제부터 이 파일에 이어 저장돼요.`
+                toast(r.where === 'folder' ? `업무 폴더에 '${r.name}' 로 저장했어요 (원본은 그대로). 이제부터 이 파일에 이어 저장돼요.` : first && this.src.path ? `서식은 그대로 두고 '${r.name}' 로 저장했어요. 넣을 폴더를 골라 주세요.`
                     : `'${r.name}' 로 저장했어요. 문서 작성 → 만든 문서에서 받을 수 있어요.`, 'ok', 6000);
             }
         } catch (e) {
@@ -1870,11 +1870,11 @@ class Editor {
         toast(`${whenText(v.time)} 판으로 되돌렸어요. 되돌리기 전 내용도 [판 기록]에 남아 있어요.`, 'ok', 7000);
     }
 
-    // 빈 문서는 첫 줄 글을 파일 이름으로 (_고침 안 붙임)
+    // 빈 문서는 첫 줄 글을 파일 이름으로 (_고침 안 붙임). 서식을 채운 문서도 처음 저장할 때 첫 줄을 이름으로 (12-10 부장 어-7, 서버가 고름)
+    firstLine() { return (this.slots.find(x => x.kind === 'para' && x.text.trim())?.text.trim() || '').replace(/[\\/:*?"<>|]/g, ' ').trim().slice(0, 60); }
     saveName() {
         if (!this.src.blank) return this.src.name;
-        const title = (this.slots.find(x => x.kind === 'para' && x.text.trim())?.text.trim() || '').replace(/[\\/:*?"<>|]/g, ' ').trim();
-        return `${title ? title.slice(0, 40) : '새 문서'}.hwpx`;
+        return `${this.firstLine().slice(0, 40) || '새 문서'}.hwpx`;
     }
 
     async saveForm() {
