@@ -63,7 +63,7 @@
 - 주의: 공유본은 다른 선생님 자료가 이쪽(Firebase·GitHub·이 PC)에 남지 않게.
 
 ## 빠른 배포(빌드 기다림 줄이기)
-- 지금: U0 판을 올린 머지만 배포(`tools/release_gate.py`, `release` 작업·태그 `desk-v<판>`, 웹 `/v/<판>/` 은 배포한 커밋), U1 시험을 나눠 동시에(`tools/test_shard.py`, 리눅스 3·윈도우 전체 5갈래는 main 만, PR 약 5분·main → Releases 약 10분).
+- 지금: U0 판을 올린 머지만 배포(`tools/release_gate.py`, 태그 `desk-v<판>`), U1 시험을 나눠 동시에(`tools/test_shard.py`, 리눅스 3·윈도우 전체 5갈래는 main 만, PR 약 5분·main → Releases 약 10분).
 - 다음: 서명 열쇠를 Environment `release` 로(선생님이 새 열쇠·비밀값 넣은 뒤) → U3b 안 켜지면 이전 판 → U2a·U2b 화면 빠른 길 → U3a.
 - 주의: 판 안 올린 머지에서 `release` 가 '내보내지 않음' 은 정상. 윈도우 전체는 PR 에서 안 돎(라벨 `full-windows` 면 돎). 이유는 `docs/DESIGN.md` '빠른 배포 U0'·'U1'.
 
