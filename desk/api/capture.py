@@ -42,6 +42,17 @@ def capture_pumui_done(app, q, body):
         raise ApiError(409, str(e))
 
 
+@capture_api("POST", "/capture/item")
+def capture_pumui_item(app, q, body):
+    """🧾 품의에 담기(E1b): 확장이 쇼핑몰 상품 페이지에서 읽고 선생님이 확인한 물건 하나 → 지금 품의."""
+    try:
+        iid = pumui_mod.add(app.db, {k: body.get(k) for k in ("name", "spec", "qty", "price", "ship", "url") if k in body}, source="확장")
+    except ValueError as e:
+        raise ApiError(400, str(e))
+    st = pumui_mod.state(app.db)
+    return {"ok": True, "id": iid, "count": len(st["items"]), "total": st["sum"]["total"]}
+
+
 # ---- 나이스 입력 칸 채우기: 구조 받기 · 채우기 요청 가져가기(기다려 받기) · 결과 받기 ----
 @capture_api("POST", "/capture/form")
 def capture_form(app, q, body):

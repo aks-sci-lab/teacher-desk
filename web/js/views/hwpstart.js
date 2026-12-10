@@ -77,7 +77,7 @@ export function mountShelf(ed) {
         el('div.hwp-shelf-tiles', { style: 'position: relative' },
             startTile('📄', '새 한글', '빈 한글 문서를 새 탭으로', () => openBlank()),
             startTile('📊', '새 엑셀', '빈 엑셀 문서를 새 탭으로', async () => (await xlsxMod()).openBlankXlsx()),
-            startTile('📂', '양식에서', "'양식' 폴더·업무 폴더의 한글 파일을 복사본으로", e => pickForm(e.currentTarget)),
+            startTile('📂', '양식에서', "'양식'·'서식' 폴더·업무 폴더의 한글 파일을 복사본으로", e => pickForm(e.currentTarget)),
             el('button.hwp-shelf-tile', { type: 'button', title: '내 PC 의 한글(.hwp · .hwpx)·엑셀(.xlsx) 파일 열기', onclick: () => localInput.click() },
                 el('span.ico', '💻'), el('span', '내 PC 파일')),
             el('button.hwp-shelf-tile.wide', { type: 'button', title: '에듀파인 품의: 살 물건 모으기·합계·표 복사 (떠 있는 창)',
@@ -151,7 +151,7 @@ export function mountShelf(ed) {
             empty = 'AI 로 채운 양식이나 편집기에서 저장한 문서가 여기에 모여요.';
         } else if (which === 'form') {
             rows = data.forms.slice(0, LIST_MAX).map(f => row(f.name, f.year ? `${f.year}학년도` : '', () => openHwpEditor({ path: f.path, name: f.name, copy: true })));
-            empty = data.folder ? "업무 폴더 '양식' 폴더가 비어 있어요. 편집기 [★ 양식으로]로 넣을 수 있어요." : '왼쪽 아래 📂 업무 폴더에서 업무 폴더를 먼저 정해 주세요.';
+            empty = data.folder ? "업무 폴더에 '양식'·'서식' 폴더나 이름에 '양식'이 든 한글 파일이 없어요. 편집기 [★ 양식으로]로 넣을 수 있어요." : '왼쪽 아래 📂 업무 폴더에서 업무 폴더를 먼저 정해 주세요.';
         } else {
             rows = data.recent.slice(0, LIST_MAX).map(f => row(f.name, f.dir || '', () => openHwpEditor({ path: f.path, name: f.name, copy: true })));
             empty = data.folder ? '업무 폴더에서 읽어 둔 한글 파일이 아직 없어요.' : '왼쪽 아래 📂 업무 폴더에서 업무 폴더를 먼저 정해 주세요.';

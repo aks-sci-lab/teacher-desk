@@ -14,7 +14,7 @@
     document.querySelectorAll('.tab-panel').forEach((p) => p.classList.toggle('active', p.id === `tab-${name}`));
     document.querySelectorAll('.tab-btn').forEach((b) => b.classList.toggle('active', b.dataset.tab === name));
     document.body.classList.toggle('wide', name === 'seteuk');
-    el('othersWrap').hidden = name === 'edufine';   // 에듀파인에선 나이스 일을 못 하니 숨김
+    el('othersWrap').hidden = name === 'edufine' || name === 'shop';   // 에듀파인·쇼핑몰에선 나이스 일을 못 하니 숨김
     placeAutoRecord(name === 'edufine');
   }
   window.autoPanel = (name) => { if (!userPicked) showPanel(name); };

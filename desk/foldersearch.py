@@ -247,6 +247,19 @@ def _rows(db, paths, full=False):
     return out
 
 
+WRITE_ASK = re.compile(r"참고|본떠|바탕|써\s*줘|만들어|작성|초안|기안|계획서|계획안")
+
+
+def also_year(question, year, this_year):
+    """찾는 학년도와 같이 볼 올해 (12-10 점검 부장 어-2·정할 것 나, 담임 어-26):
+    내년 문서는 늘 올해 것을 고쳐 쓰므로 올해도, '작년 것 참고해서 써 줘' 는 올해 양식·자료도. 그냥 묻는 '2025학년도 명단' 은 그 해만."""
+    if not year or year == this_year:
+        return None
+    if year == this_year + 1 or (year < this_year and WRITE_ASK.search(question or "")):
+        return this_year
+    return None
+
+
 def gather(db, question, folder, files=5, budget=2400, table_budget=4000, this_year=None, all_years=False,
            personal=False, names=()):
     """질문 → {'text', 'paths', 'files': [화면용], 'year', 'excluded': {'old','personal'}, 'notes': [...], 'missing'}.
@@ -259,6 +272,7 @@ def gather(db, question, folder, files=5, budget=2400, table_budget=4000, this_y
         return empty
     this_year = this_year or folderdoc.school_year()
     year = None if all_years else target_year(question, this_year)
+    also = also_year(question, year, this_year)
     skip_old = not (year and year <= this_year - OLD_AFTER)   # 질문에 그 학년도를 꼭 집어 말했을 때만 오래된 문서도
     personal = personal or bool(PERSONAL_ASK.search(question or ""))
     terms = folderdoc.query_terms(question)
@@ -287,7 +301,7 @@ def gather(db, question, folder, files=5, budget=2400, table_budget=4000, this_y
             if p in extra:
                 excluded["ancient"] += 1
             continue
-        if year and y != year:
+        if year and y != year and not (also and y == also):
             if s >= 0.3 or (people and is_table_file(p)):
                 excluded["old"] += 1
                 excluded["old_names"].append(f"{Path(p).name}({y}학년도)" if y else Path(p).name)
@@ -310,13 +324,13 @@ def gather(db, question, folder, files=5, budget=2400, table_budget=4000, this_y
     kept = [k for k in kept if pinned(k) or (top and k["raw"] >= MIN_SCORE * top)]
     kept.sort(key=lambda k: (-pinned(k), -k["score"], -(k["row"]["mtime"] or 0)))
     kept = kept[:files]
-    out = dict(empty, year=year, excluded={"old": excluded["old"], "personal": excluded["personal"], "ancient": excluded["ancient"]})
+    out = dict(empty, year=year, also=also, excluded={"old": excluded["old"], "personal": excluded["personal"], "ancient": excluded["ancient"]})
     missing = ""
     if people and subj and not any(k["table"] for k in kept):
         missing = f"{year or this_year}학년도 시수표·시간표(교과 담당표)"
     if not kept:
         out["missing"] = missing
-        out["notes"] = _notes(year, excluded, missing, 0)
+        out["notes"] = _notes(year, excluded, missing, 0, also)
         return out
     words = pick_words(question)
     full = _rows(db, [k["path"] for k in kept if k["table"]], full=True)
@@ -348,20 +362,24 @@ def gather(db, question, folder, files=5, budget=2400, table_budget=4000, this_y
         view.append({"path": p, "year": k["year"], "year_from": k["how"], "table": k["table"],
                      "why": why_of(p, r["body"], r["summary"], terms, k["table"], k["extra"]), "match": match})
     out.update(text="\n\n".join(blocks), paths=[v["path"] for v in view], files=view, missing=missing,
-               notes=_notes(year, excluded, missing, len(view)))
+               notes=_notes(year, excluded, missing, len(view), also))
     return out
 
 
-def _notes(year, excluded, missing, n):
+def _years(year, also):
+    return f"{year}·{also}학년도" if also else f"{year}학년도"
+
+
+def _notes(year, excluded, missing, n, also=None):
     notes = []
     if year and excluded["old"]:
-        notes.append(f"{year}학년도 자료만 찾았어요 · 다른 학년도 {excluded['old']}개는 뺐어요")
+        notes.append(f"{_years(year, also)} 자료만 찾았어요 · 다른 학년도 {excluded['old']}개는 뺐어요")
     if excluded.get("ancient"):
         notes.append(f"2년 넘은 오래된 문서 {excluded['ancient']}개는 참고하지 않았어요")
     if excluded["personal"]:
         notes.append(f"학생 개인 자료 {excluded['personal']}개는 뺐어요")
     if year and not n:
-        notes.insert(0, f"{year}학년도 업무 폴더 자료에서 맞는 파일을 찾지 못했어요")
+        notes.insert(0, f"{_years(year, also)} 업무 폴더 자료에서 맞는 파일을 찾지 못했어요")
     if missing:
         notes.append(f"모자란 파일: {missing} — 업무 폴더에 넣고 색인하면 전체 명단을 뽑을 수 있어요")
     return notes
@@ -370,7 +388,10 @@ def _notes(year, excluded, missing, n):
 def prompt_block(found):
     """AI 에게 줄 '찾기 결과' 머리 (학년도·뺀 것·모자란 파일)."""
     lines = []
-    if found.get("year"):
+    if found.get("year") and found.get("also"):
+        lines.append(f"- {found['year']}학년도 문서를 쓰려고 {found['also']}학년도(올해) 자료도 같이 골랐다. 올해 양식·내용을 바탕으로 "
+                     f"{found['year']}학년도에 맞게 쓰고, 날짜·학년도 숫자는 그대로 옮기지 말 것.")
+    elif found.get("year"):
         lines.append(f"- {found['year']}학년도 자료만 골랐다. 다른 학년도 자료는 쓰지 말 것.")
     ex = found.get("excluded") or {}
     if ex.get("old"):

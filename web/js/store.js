@@ -8,10 +8,15 @@ export const store = {
     students: [],
 };
 
+// 12-10 점검 부장 정할 것 가: 학년·반이 비어 있으면(부장·전담) 담임용 단추·예시를 숨김 (body.no-homeroom 의 [data-hr])
+export const homeroom = () => !!(String(store.settings?.grade || '').trim() && String(store.settings?.class_no || '').trim());
+const markHomeroom = () => document.body?.classList.toggle('no-homeroom', !homeroom());
+
 export async function loadState() {
     const s = await api.get('/api/state');
     store.state = s;
     store.settings = s.settings;
+    markHomeroom();
     emit('state', s);
     return s;
 }
@@ -31,6 +36,7 @@ export const tidyOn = () => folderOn() && !!store.settings?.tidy_use;           
 export async function saveSettings(change) {
     const r = await api.put('/api/settings', change);
     store.settings = r.settings;
+    markHomeroom();
     emit('settings', r.settings);
     return r.settings;
 }

@@ -27,7 +27,8 @@ class TelegramMoreTests(unittest.TestCase):
     def setUp(self):
         self.env = Env()
         self.fake = FakeTelegram()
-        self.env.config.values.update(telegram_token="TEST:TOKEN", telegram_api_base=self.fake.base)
+        self.env.config.values.update(telegram_token="TEST:TOKEN", telegram_api_base=self.fake.base,
+                                      grade="2", class_no="3")   # 담임 (12-10: 학년·반이 비면 증 단추가 숨음)
         self.bot = Bot(self.env.db, self.env.config, self.env.collector)
         self.bot.sync = True
         self.env.db.set_meta("telegram_chat_id", CHAT)

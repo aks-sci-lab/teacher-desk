@@ -972,8 +972,11 @@ def make_document(db, config, task, paths, form=None, fmt="hwpx", out_dir=None, 
     text += "\n## 참고한 파일\n" + "\n".join([f"- {p}" for p in paths] + [f"- (텔레그램) {e['name']}" for e in extras])
     text += "\n※ 업무 데스크가 AI 로 만든 초안입니다. 날짜·숫자·이름은 원본과 꼭 맞춰 보세요."
     # 0.6.92 새 초안은 한글(hwpx)만 — 워드(docx)로 새로 만드는 것은 없앰(선생님 2026-12-03). fmt 는 옛 부름과 맞추려 남겨 둠
-    data = docwrite.hwpx_bytes(text, title=task)
-    name = f"{safe_name(doc_title(task))}_{stamp}.hwpx"
+    # 12-10 점검 부장 어-8: 이름이 시킨 말의 끝 낱말('운영_계획_기안문')이었음 → AI 가 쓴 첫 제목 줄(# …)이 있으면 그것으로
+    head = re.match(r"\s*#{1,3}\s*(\S[^\n]{1,60})\n", text)
+    title = head.group(1).strip() if head else doc_title(task)
+    data = docwrite.hwpx_bytes(text, title=title)
+    name = f"{safe_name(title)}_{stamp}.hwpx"
     (out_dir / name).write_bytes(data)
     res.update({"file": name, "prompt_chars": len(prompt), "text": text})
     return res

@@ -178,9 +178,10 @@ async function refreshStatus() {
       $('singleHint').textContent = '';
       show('single');
     } else {
-      badge.textContent = '다른 페이지';
+      const shop = window.shopPanel?.(tab);   // 쇼핑몰 상품 페이지면 🧾 품의에 담기 (popup-shop.js)
+      badge.textContent = shop || '다른 페이지';
       msg.textContent = '';
-      show('none');
+      show(shop ? 'shop' : 'none');
     }
     return;
   }

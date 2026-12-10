@@ -109,3 +109,4 @@ body { line-height: 1.42; }
 .cur-bar-acts { display: flex; align-items: center; gap: 6px; flex: none; }
 .cur-frame { flex: 1 1 0; width: 100%; height: 100%; border: 0; background: #f4f6fb; }
 @media (max-width: 960px) { .cur-bar-left .cur-note { display: none; } }
+body.no-homeroom [data-hr] { display: none; }   /* 12-10 점검: 학년·반이 비면(부장·전담) 담임용 단추·예시 숨김 (store.js homeroom) */

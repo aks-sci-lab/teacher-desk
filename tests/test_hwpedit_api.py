@@ -63,6 +63,13 @@ class HwpEditApiTests(HwpEditBase):
         st, _ = self.raw("/api/hwpedit/file?path=" + quote("다른 폴더/색인 안 된.hwp"))
         self.assertEqual(st, 400)
 
+    def test_seosik_folder_and_named_forms(self):   # 12-10 점검 부장 어-6·담임 어-27
+        put(self.root, "교육연구부/서식/내부결재 기안문 서식.hwp", HWP)
+        st, r = self.req("GET", "/api/hwpedit/forms")
+        self.assertIn("내부결재 기안문 서식.hwp", [f["name"] for f in r["forms"]])
+        st, data = self.raw("/api/hwpedit/file?path=" + quote("교육연구부/서식/내부결재 기안문 서식.hwp"))
+        self.assertEqual((st, data), (200, HWP))
+
     def test_blank_is_hwpx(self):
         st, data = self.raw("/api/hwpedit/blank")
         self.assertEqual(st, 200)

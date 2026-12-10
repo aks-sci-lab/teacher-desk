@@ -34,7 +34,7 @@ class ClassHomeApiTests(ApiBase):
     def test_home_collects_today_status_tasks_and_todo(self):
         today = date.today().isoformat()
         self.req("POST", "/api/passes", {"kind": "early", "student_number": 2, "student_name": "가짜2", "date": today, "time_out": "11:30", "reason": "병원"})
-        self.req("POST", "/api/passes", {"kind": "out", "student_number": 4, "student_name": "가짜4", "date": today, "time_out": "00:00", "time_return": "23:59", "reason": "치과"})
+        self.req("POST", "/api/passes", {"kind": "out", "student_number": 4, "student_name": "가짜4", "date": today, "time_out": "00:00", "time_return": "23:59", "reason": "치과"})   # 이미 나간 외출 (시작 전이면 '외출 예정')
         self.req("POST", "/api/absences", {"student_number": 5, "student_name": "가짜5", "start_date": today, "end_date": today, "absence_type": "질병", "reason": "감기"})
         due = (date.today() + timedelta(days=2)).isoformat()
         st, t = self.req("POST", "/api/class/tasks", {"title": "가정통신문 회신", "due": due})

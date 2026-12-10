@@ -107,3 +107,12 @@ test('자동 연결: 키를 넣지 않았으면 데스크가 넣어 둔 desk-lin
     assert.equal(s.key, 'MINE');
     delete globalThis.chrome; delete globalThis.fetch;
 });
+
+test('쇼핑몰 화면은 통째로 보내지 않음 (에듀파인 품의 E1b, 2026-12-10)', async () => {
+    const { isShopUrl, SHOP_REFUSE } = await load();
+    for (const u of ['https://item.gmarket.co.kr/Item?goodscode=1', 'https://www.11st.co.kr/products/1', 'https://smartstore.naver.com/a/products/1',
+        'https://cart.coupang.com/cartView.pang', 'https://www.yes24.com/Product/Goods/1']) assert.equal(isShopUrl(u), true, u);
+    for (const u of ['https://klef.use.go.kr/keris_ui/main.do', 'https://sen.neis.go.kr/x', 'https://news.naver.com/a', 'https://gmarket.co.kr.evil.example/', 'not a url'])
+        assert.equal(isShopUrl(u), false, u);
+    assert.match(SHOP_REFUSE, /품의에 담기/);
+});
