@@ -48,6 +48,7 @@ SCAN_SECONDS = 60
 SKIP = ("~$", ".", "desktop.ini", "thumbs.db")
 EDU_DIR = "에듀파인 받은 공문"            # 업무 폴더 안, 에듀파인 [PC 저장] 때 고르는 폴더
 EDU_KEY_END = re.compile(r"[\[(]([^\[\]()]*?-\d+)\s*\((?:본문|붙임\s*\d*|첨부\s*\d*)\)[\])]\s*$")
+GONGMUN = "공문모음"   # 선생님 12-10 카드 '공문모음/제목 폴더로 자동 정리': PC 저장한 공문 → '<학년도> 공문모음/<제목>/'
 EDU_IGNORE = (".ozd",)                   # OZ 서식 첨부: 선생님 "ozd는 필요 없어"(2026-12-04) → 옮기지 않고 그 자리에 둠
 EDU_SETTLE_SECONDS = 30                  # 저장이 끝났다고 볼 때까지
 EDU_KEY = re.compile(r"^\(([^()]*?)\s*\((?:본문|붙임\s*\d*|첨부\s*\d*)\)")   # '(천상고등학교-13551 (본문) 기관) 제목', PC 저장은 '(천상고등학교-15315 (첨부)) 이름'
@@ -61,6 +62,18 @@ def edufine_key(name):
     PC 저장 '저장형식' 세 가지 모두: '(번호 (본문)) 제목' · '제목 [번호 (본문)]' · '제목 (번호 (본문))'."""
     m = EDU_KEY.match(name) or EDU_KEY_END.search(Path(name).stem)
     return m.group(1).strip() if m else None
+
+
+def gongmun_dir(title, when=None):
+    """'[안내] 2026학년도 고교학점제 운영 결과 보고서 제출' → '2026 공문모음/고교학점제 운영 결과 보고서 제출'.
+    학년도는 받은 날 기준(3월 전은 지난해). 머리 [안내]·(수정) 같은 묶음, 앞 'nnnn학년도', 윈도우에서 못 쓰는 글자는 뺌."""
+    d = when or datetime.now()
+    year = d.year if d.month >= 3 else d.year - 1
+    t = re.sub(r"^\s*(?:[\[(〔【<][^\])〕】>]{0,12}[\])〕】>]\s*)+", "", title or "")
+    t = re.sub(r"^\s*20\d\d\s*(?:학년도|년도|년)?\s*", "", t)
+    t = re.sub(r'[\\/:*?"<>|\x00-\x1f]+', " ", t)
+    t = re.sub(r"\s+", " ", t).strip(" .")[:60].strip(" .") or "제목 없는 공문"
+    return f"{year} {GONGMUN}/{t}"
 
 
 def ensure_schema(db):
@@ -149,9 +162,9 @@ class Filer:
         got = dec.place([p.name for p in files], item=it, ask=ask, texts=[file_head(p) for p in files])
         return {p: got[i] for i, p in enumerate(files) if i in got}, dec
 
-    def file(self, files, item=None, label="쿨메신저 첨부", on=None):
+    def file(self, files, item=None, label="쿨메신저 첨부", on=None, fixed=None):
         """받은 파일들을 업무 폴더로 옮기고 [{name, path, category, how, where}] (옮기지 못한 파일은 path 그대로).
-        label 은 기록 문구, on 은 켜짐 여부(None 이면 쿨메신저 첨부 설정)."""
+        label 은 기록 문구, on 은 켜짐 여부(None 이면 쿨메신저 첨부 설정). fixed 는 정해진 자리(묻지 않고 폴더도 만듦)."""
         if not (self.enabled() if on is None else on) or not files:
             return []
         root = Path(self.config["folderdoc_folder"])
@@ -176,7 +189,12 @@ class Filer:
             files = todo
             if not files:
                 return []
-            target, dec = self._target(files, item)   # AI 는 '옮기는 중' 표시 전에 (오래 붙잡지 않게)
+            if fixed:
+                from .tidydecide import Decider
+                dec = Decider(self.db, self.config, self.org, root, download_dir=self.download_dir)
+                target = {p: (fixed, GONGMUN) for p in files}
+            else:
+                target, dec = self._target(files, item)   # AI 는 '옮기는 중' 표시 전에 (오래 붙잡지 않게)
             if not self._hold():
                 self.db.log(f"{label}: 다른 정리가 파일을 옮기는 중이라 다음에 분류함")
                 return []
@@ -214,7 +232,7 @@ class Filer:
             if cloudsync.paused():   # AI 에 묻는 사이 다른 PC 가 쓰기 시작함: 남은 파일은 다음에
                 break
             sub, how = target.get(p, (inbox, "받은 파일"))
-            how = ask_new_dir(root, sub, how, inbox)   # F-c 선생님 12-09 '있는 폴더로만': 없는 폴더면 만들지 않고 물음
+            how = how if how == GONGMUN else ask_new_dir(root, sub, how, inbox)   # F-c 선생님 12-09 '있는 폴더로만': 없는 폴더면 만들지 않고 물음
             inside = _rel_in(real, p)
             wait_for = None
             if needs_ask(how):   # F1 정할 것 ④: AI·유사도만으로 정한 자리는 선생님이 승인해야
@@ -380,7 +398,8 @@ class Filer:
             if key in young:
                 continue
             item = self._edufine_item(files)
-            n += len(self.file(files, item, label="에듀파인 공문 파일", on=True))
+            fixed = gongmun_dir(item["title"], item.get("when")) if item and item.get("title") else None
+            n += len(self.file(files, item, label="에듀파인 공문 파일", on=True, fixed=fixed))
             if item and item.get("body_file"):
                 moved = self.db.one("SELECT path FROM attach_files WHERE src = ? ORDER BY id DESC LIMIT 1",
                                     (str(item["body_file"]),))
@@ -418,7 +437,7 @@ class Filer:
                             file_path=str(p))
         row = self.db.one("SELECT id, title, ai_summary FROM items WHERE id = ?", (res["id"],)) if res else \
             self.db.one("SELECT id, title, ai_summary FROM items WHERE content_hash = ?", (content_hash(text.strip()),))
-        return {**dict(row), "body_file": p} if row else None
+        return {**dict(row), "body_file": p, "when": datetime.fromtimestamp(p.stat().st_mtime)} if row else None
 
     def loop(self):
         while not self.stop_event.wait(SCAN_SECONDS):
