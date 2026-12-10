@@ -3,6 +3,7 @@
 import os
 import time
 import unittest
+from datetime import datetime
 from pathlib import Path
 from unittest.mock import patch
 
@@ -180,8 +181,12 @@ class EdufineSaveTests(FilerTests):
         self.assertEqual(it["title"], "2026학년도 수행평가 운영 안내")
         recs = {r["name"]: r for r in attachfile.for_item(self.env.db, it["id"])}
         self.assertEqual(set(recs), {body.name, att.name})
-        self.assertEqual(recs[att.name]["category"], "평가")                # 공문 제목의 낱말로 분류
-        self.assertTrue((self.work / f"{self.year}학년도" / "평가" / att.name).exists())
+        # 선생님 12-10 카드: 본문·붙임을 '<학년도> 공문모음/<제목>/' 한 폴더로 (없으면 만듦, 묻지 않음)
+        want = attachfile.gongmun_dir(it["title"], datetime.fromtimestamp(old))
+        self.assertTrue(want.endswith(" 공문모음/수행평가 운영 안내"), want)
+        self.assertEqual({r["how"] for r in recs.values()}, {attachfile.GONGMUN})
+        self.assertTrue((self.work / want / att.name).exists())
+        self.assertTrue((self.work / want / body.name).exists())
         self.assertEqual(it["file_path"], recs[body.name]["path"])       # 수신함의 원본 열기는 옮긴 곳
         self.assertFalse(sub.exists())                                   # 빈 폴더는 지움
         self.assertTrue(new.exists())                                    # 아직 저장 중인 공문은 기다림
@@ -190,6 +195,12 @@ class EdufineSaveTests(FilerTests):
         os.utime(new, (old, old))
         self.assertEqual(self.filer.scan_edufine(), 0)                   # 끄면 안 함
         self.assertTrue(new.exists())
+
+    def test_gongmun_dir_name(self):
+        g = attachfile.gongmun_dir
+        self.assertEqual(g("[안내] 2026학년도 고교학점제 운영 결과 보고서 제출", datetime(2026, 12, 8)), "2026 공문모음/고교학점제 운영 결과 보고서 제출")
+        self.assertEqual(g("(수정) [알림] 2027년 교육과정: 편성/안내?", datetime(2027, 2, 1)), "2026 공문모음/교육과정 편성 안내")   # 3월 전은 지난 학년도
+        self.assertEqual(g("[안내]", datetime(2026, 5, 1)), "2026 공문모음/제목 없는 공문")
 
     def test_key(self):
         k = attachfile.edufine_key
