@@ -54,7 +54,7 @@ class TelegramDocRefTests(test_tg_docwrite.TelegramDocWriteTests):
         self.assertIn("11월 25일 9시", self.prompts[0])
         self.assertIn("정문", self.prompts[0])
         self.assertNotIn("가짜하나", self.prompts[0])                    # AI 에 보내는 글에서 이름 가림
-        self.assertIn("(텔레그램) 텔레그램 글 1", text)
+        self.assertNotIn("(텔레그램) 텔레그램 글 1", text)               # 12-10: 참고 목록은 문서 밖(설명에 개수)
         self.assertIn("텔레그램 참고자료 3개".encode(), self.fake.docs[-1])
 
     def test_file_refs_with_index_and_clear(self):

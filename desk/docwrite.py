@@ -41,10 +41,10 @@ def parse_blocks(text):
             blocks.append(("h2", s[3:].strip()))
         elif s.startswith("# "):
             blocks.append(("h1", s[2:].strip()))
-        elif re.match(r"^[-*•]\s+", s):
-            blocks.append(("li", re.sub(r"^[-*•]\s+", "", s)))
-        else:
-            blocks.append(("p", s))
+        elif re.match(r"^[-*•]\s+", s):   # 두 칸 이상 들여 쓴 항목은 아래 단계 (li2)
+            blocks.append(("li2" if re.match(r"(?: {2,}|\t)", line) else "li", re.sub(r"^[-*•]\s+", "", s)))
+        else:   # 기안문 항목(  가. …)의 들여쓰기는 남김 (12-10 점검 부장 어-1)
+            blocks.append(("p", line.replace("\t", "  ") if line[:1] in " \t" and re.match(r"\s*(?:\d{1,2}\.|[가-하]\.|\d{1,2}\)|[가-하]\)|\(\d{1,2}\)|\([가-하]\))", line) else s))
     for kind, val in blocks:   # 표의 칸 수를 맞춤
         if kind == "table":
             n = max(len(r) for r in val)
@@ -79,8 +79,8 @@ def docx_bytes(text):
             body.append(_w_para(val, "Title", bold=True, size=32, align="center"))
         elif kind == "h2":
             body.append(_w_para(val, "Heading1", bold=True, size=26))
-        elif kind == "li":
-            body.append(_w_para("• " + val))
+        elif kind in ("li", "li2"):
+            body.append(_w_para(("• " if kind == "li" else "    - ") + val))
         elif kind == "p":
             body.append(_w_para(val))
         elif kind == "table":
@@ -183,10 +183,16 @@ NS = {
 }
 XMLNS = " ".join(f'xmlns:{k}="{v}"' for k, v in NS.items())
 
-# charPr: 0 보통 10pt, 1 굵게 15pt(제목), 2 굵게 12pt(소제목), 3 굵게 10pt(표 머리)
-CHAR_PRS = [(1000, False), (1500, True), (1200, True), (1000, True)]
-# paraPr: 0 왼쪽, 1 가운데
-PARA_PRS = ["JUSTIFY", "CENTER"]
+# 12-10 선생님 "학교 양식이 따로 없더라도 보기 좋게": 차분한 학교 문서 기본 틀 — 결재란·가운데 제목·번호 소제목·
+# 들여 쓴 항목·옅은 회색 표 머리줄·내용 길이에 맞춘 칸 너비. 진한 색·굵은 띠는 쓰지 않음.
+# charPr: 0 본문 11pt, 1 굵게 16pt(제목), 2 굵게 12pt(소제목), 3 굵게 10pt(표 머리), 4 표 칸 10pt
+CHAR_PRS = [(1100, False), (1600, True), (1200, True), (1000, True), (1000, False)]
+# paraPr: (가로 맞춤, 왼쪽 들여쓰기, 앞 간격, 뒤 간격) HWPUNIT — 0 본문, 1 제목, 2 소제목, 3 항목, 4 아래 항목, 5 표 칸 가운데, 6 표 칸, 7 오른쪽(결재란)
+PARA_PRS = [("JUSTIFY", 0, 0, 300), ("CENTER", 0, 200, 900), ("JUSTIFY", 0, 700, 300), ("JUSTIFY", 1200, 0, 200),
+            ("JUSTIFY", 2600, 0, 200), ("CENTER", 0, 0, 0), ("JUSTIFY", 0, 0, 0), ("RIGHT", 0, 0, 500)]
+HEAD_FILL = "#F2F2F2"   # 표 머리줄 바탕 (옅은 회색)
+APPROVAL_DOC = re.compile(r"계획|보고|회의록|협의록|결과|운영|평가")
+APPROVAL = ("담당", "부장", "교감", "교장")
 LANGS = ("HANGUL", "LATIN", "HANJA", "JAPANESE", "OTHER", "SYMBOL", "USER")
 
 
@@ -200,7 +206,10 @@ def _header_xml():
               '{lines}<hh:diagonal type="SOLID" width="0.1 mm" color="#000000"/></hh:borderFill>')
     none = "".join(f'<hh:{s}Border type="NONE" width="0.1 mm" color="#000000"/>' for s in ("left", "right", "top", "bottom"))
     solid = "".join(f'<hh:{s}Border type="SOLID" width="0.12 mm" color="#000000"/>' for s in ("left", "right", "top", "bottom"))
-    borders = border.format(id=1, lines=none) + border.format(id=2, lines=solid)
+    fill = (f'<hc:fillBrush><hc:winBrush faceColor="{HEAD_FILL}" hatchColor="#000000" alpha="0"/></hc:fillBrush>'
+            '</hh:borderFill>')
+    borders = (border.format(id=1, lines=none) + border.format(id=2, lines=solid)
+               + border.format(id=3, lines=solid).replace("</hh:borderFill>", fill))
     ref = '<hh:fontRef hangul="0" latin="0" hanja="0" japanese="0" other="0" symbol="0" user="0"/>'
     ratio = '<hh:ratio hangul="100" latin="100" hanja="100" japanese="100" other="100" symbol="100" user="100"/>'
     spacing = '<hh:spacing hangul="0" latin="0" hanja="0" japanese="0" other="0" symbol="0" user="0"/>'
@@ -218,15 +227,15 @@ def _header_xml():
         f'<hh:align horizontal="{a}" vertical="BASELINE"/><hh:heading type="NONE" idRef="0" level="0"/>'
         '<hh:breakSetting breakLatinWord="KEEP_WORD" breakNonLatinWord="KEEP_WORD" widowOrphan="0" keepWithNext="0" '
         'keepLines="0" pageBreakBefore="0" lineWrap="BREAK"/><hh:autoSpacing eAsianEng="0" eAsianNum="0"/>'
-        '<hh:margin><hc:intent value="0" unit="HWPUNIT"/><hc:left value="0" unit="HWPUNIT"/>'
-        '<hc:right value="0" unit="HWPUNIT"/><hc:prev value="0" unit="HWPUNIT"/><hc:next value="400" unit="HWPUNIT"/>'
-        '</hh:margin><hh:lineSpacing type="PERCENT" value="160" unit="HWPUNIT"/>'
+        '<hh:margin><hc:intent value="0" unit="HWPUNIT"/>'
+        f'<hc:left value="{left}" unit="HWPUNIT"/><hc:right value="0" unit="HWPUNIT"/><hc:prev value="{prev}" unit="HWPUNIT"/>'
+        f'<hc:next value="{nxt}" unit="HWPUNIT"/></hh:margin><hh:lineSpacing type="PERCENT" value="{130 if left == 0 and nxt == 0 else 160}" unit="HWPUNIT"/>'
         '<hh:border borderFillIDRef="1" offsetLeft="0" offsetRight="0" offsetTop="0" offsetBottom="0" connect="0" '
-        'ignoreMargin="0"/></hh:paraPr>' for i, a in enumerate(PARA_PRS))
+        'ignoreMargin="0"/></hh:paraPr>' for i, (a, left, prev, nxt) in enumerate(PARA_PRS))
     return (f'<?xml version="1.0" encoding="UTF-8" standalone="yes" ?><hh:head {XMLNS} version="1.4" secCnt="1">'
             '<hh:beginNum page="1" footnote="1" endnote="1" pic="1" tbl="1" equation="1"/>'
             f'<hh:refList><hh:fontfaces itemCnt="{len(LANGS)}">{fonts}</hh:fontfaces>'
-            f'<hh:borderFills itemCnt="2">{borders}</hh:borderFills>'
+            f'<hh:borderFills itemCnt="3">{borders}</hh:borderFills>'
             f'<hh:charProperties itemCnt="{len(CHAR_PRS)}">{chars}</hh:charProperties>'
             '<hh:tabProperties itemCnt="1"><hh:tabPr id="0" autoTabLeft="0" autoTabRight="0"/></hh:tabProperties>'
             f'<hh:paraProperties itemCnt="{len(PARA_PRS)}">{paras}</hh:paraProperties>'
@@ -281,44 +290,65 @@ def _hp_para(pid, text, char=0, para=0, first=False):
             f'{run}</hp:p>')
 
 
-def _hp_table(ids, rows):
+def _col_widths(rows, total):
+    """내용 길이에 맞춘 칸 너비 (짧은 '번호'·'날짜' 칸은 좁게, 긴 '내용' 칸은 넓게)."""
+    ncol = len(rows[0])
+    weight = [min(max(max(len(r[c]) for r in rows), 3), 30) for c in range(ncol)]
+    ws = [total * w // sum(weight) for w in weight]
+    ws[-1] += total - sum(ws)
+    return ws
+
+
+def _hp_table(ids, rows, widths=None, right=False, tall=()):
     nrow, ncol = len(rows), len(rows[0])
-    cw, ch = BODY_WIDTH // ncol, 1800
+    widths = widths or _col_widths(rows, BODY_WIDTH)
+    heights = [2600 if r in tall else 1500 for r in range(nrow)]
     trs = []
     for r, row in enumerate(rows):
         tcs = []
         for c, val in enumerate(row):
-            inner = _hp_para(ids(), val, char=3 if r == 0 else 0)
-            tcs.append(f'<hp:tc name="" header="{1 if r == 0 else 0}" hasMargin="0" protect="0" editable="0" '
-                       f'dirty="0" borderFillIDRef="2"><hp:subList id="" textDirection="HORIZONTAL" '
+            head = r == 0
+            inner = _hp_para(ids(), val, char=3 if head else 4, para=5 if head or len(val) <= 6 else 6)
+            tcs.append(f'<hp:tc name="" header="{1 if head else 0}" hasMargin="0" protect="0" editable="0" '
+                       f'dirty="0" borderFillIDRef="{3 if head else 2}"><hp:subList id="" textDirection="HORIZONTAL" '
                        'lineWrap="BREAK" vertAlign="CENTER" linkListIDRef="0" linkListNextIDRef="0" textWidth="0" '
                        f'textHeight="0" hasTextRef="0" hasNumRef="0">{inner}</hp:subList>'
                        f'<hp:cellAddr colAddr="{c}" rowAddr="{r}"/><hp:cellSpan colSpan="1" rowSpan="1"/>'
-                       f'<hp:cellSz width="{cw}" height="{ch}"/>'
+                       f'<hp:cellSz width="{widths[c]}" height="{heights[r]}"/>'
                        '<hp:cellMargin left="510" right="510" top="141" bottom="141"/></hp:tc>')
         trs.append("<hp:tr>" + "".join(tcs) + "</hp:tr>")
     tbl = (f'<hp:tbl id="{ids()}" zOrder="0" numberingType="TABLE" textWrap="TOP_AND_BOTTOM" textFlow="BOTH_SIDES" '
            f'lock="0" dropcapstyle="None" pageBreak="CELL" repeatHeader="1" rowCnt="{nrow}" colCnt="{ncol}" '
            'cellSpacing="0" borderFillIDRef="2" noAdjust="0">'
-           f'<hp:sz width="{cw * ncol}" widthRelTo="ABSOLUTE" height="{ch * nrow}" heightRelTo="ABSOLUTE" protect="0"/>'
+           f'<hp:sz width="{sum(widths)}" widthRelTo="ABSOLUTE" height="{sum(heights)}" heightRelTo="ABSOLUTE" protect="0"/>'
            '<hp:pos treatAsChar="1" affectLSpacing="0" flowWithText="1" allowOverlap="0" holdAnchorAndSO="0" '
-           'vertRelTo="PARA" horzRelTo="COLUMN" vertAlign="TOP" horzAlign="LEFT" vertOffset="0" horzOffset="0"/>'
+           f'vertRelTo="PARA" horzRelTo="COLUMN" vertAlign="TOP" horzAlign="{"RIGHT" if right else "LEFT"}" vertOffset="0" horzOffset="0"/>'
            '<hp:outMargin left="0" right="0" top="0" bottom="0"/>'
            '<hp:inMargin left="510" right="510" top="141" bottom="141"/>' + "".join(trs) + "</hp:tbl>")
-    return (f'<hp:p id="{ids()}" paraPrIDRef="0" styleIDRef="0" pageBreak="0" columnBreak="0" merged="0">'
+    return (f'<hp:p id="{ids()}" paraPrIDRef="{7 if right else 0}" styleIDRef="0" pageBreak="0" columnBreak="0" merged="0">'
             f'<hp:run charPrIDRef="0">{tbl}<hp:t/></hp:run></hp:p>')
 
 
-def hwpx_bytes(text, title="초안"):
+def hwpx_bytes(text, title="초안", approval=False):
+    """approval: 계획서·보고서·회의록처럼 결재 받는 문서면 위 오른쪽에 결재란 (기안문은 에듀파인이 결재하므로 끔)."""
     ids = _Ids()
     paras = [_hp_para(0, "", first=True)]
-    for kind, val in parse_blocks(text):
+    blocks = parse_blocks(text)
+    if approval and text.strip() and APPROVAL_DOC.search(title or ""):
+        paras.append(_hp_table(ids, [list(APPROVAL), [""] * len(APPROVAL)], widths=[4200] * len(APPROVAL), right=True, tall=(1,)))
+    numbered = sum(1 for k, v in blocks if k == "h2") >= 2 and not any(
+        re.match(r"[\dⅠ-Ⅹ]+[.)]|[□■○◦가-하]\s|[가-하]\.", v) for k, v in blocks if k == "h2")
+    n = 0
+    for kind, val in blocks:
         if kind == "h1":
             paras.append(_hp_para(ids(), val, char=1, para=1))
         elif kind == "h2":
-            paras.append(_hp_para(ids(), val, char=2))
+            n += 1
+            paras.append(_hp_para(ids(), f"{n}. {val}" if numbered else val, char=2, para=2))
         elif kind == "li":
-            paras.append(_hp_para(ids(), "◦ " + val))
+            paras.append(_hp_para(ids(), "○ " + val, para=3))
+        elif kind == "li2":
+            paras.append(_hp_para(ids(), "- " + val, para=4))
         elif kind == "p":
             paras.append(_hp_para(ids(), val))
         elif kind == "table":

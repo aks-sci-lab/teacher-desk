@@ -296,3 +296,43 @@ def check(text):
 
 def fix(text):
     return check(text)["fixed"]
+
+
+# ---------------- 기안문 초안 (12-10 점검 부장 어-1·정할 것 다) ----------------
+# '기안문'·'품의'라고 시켜도 보고서 모양(# 제목·## 소제목·- 항목)이 나왔음 → 기안문 모양으로 시키고 위 규칙으로 다듬음.
+GIAN_TASK = re.compile(r"기안|품의|내부\s*결재|공문\s*(?:초안|작성)")
+GIAN_INSTRUCTION = """[기안문 작성] 오늘은 {today}이다. 교사가 할 작업: "{task}"
+아래 참고 자료만 바탕으로 학교 기안문(에듀파인 본문) 초안을 이 모양으로만 써 줘 (앞뒤 인사말·설명 없이):
+# 기안 제목 (한 줄)
+수신  내부결재   (다른 기관에 보내면 그 기관 이름)
+1. 관련: 근거가 되는 공문 이름·번호 (자료에 있을 때만, 없으면 이 줄 없이)
+2. 무엇을 하려는지 한두 문장.
+  가. 항목: 내용 (아래 단계는 두 칸씩 들여 써서 1. → 가. → 1) → 가))
+  나. 항목: 내용
+붙임  1. 붙일 파일 이름 1부.
+      2. 붙일 파일 이름 1부.  끝.
+날짜는 '2026. 12. 10.', 시간은 '14:00', 금액은 '금10,000원(금일만원)'. 붙임이 없으면 마지막 줄 끝에 두 칸 띄우고 '끝.'.
+올해 계획서·서식이 자료에 있으면 그 순서와 항목 이름을 따른다. 자료에 없는 내용은 '(확인 필요)'.
+
+참고 자료:
+{materials}
+"""
+
+
+def is_gian(task):
+    return bool(GIAN_TASK.search(task or ""))
+
+
+def gian_draft(answer):
+    """AI 가 쓴 기안문 → (제목, 문서 글). 맨 위 '# 제목' 줄은 '제목  …' 줄로 바꾸고 본문은 공문서 규칙대로 고침."""
+    lines = (answer or "").strip().replace("\r\n", "\n").split("\n")
+    title = None
+    if lines and lines[0].lstrip().startswith("#"):
+        title = lines.pop(0).lstrip("# ").strip() or None
+    body = "\n".join(lines).strip("\n")
+    if title and not re.search(r"^\s*제\s*목\s", body, re.M):   # '수신' 줄 바로 뒤에 '제목' 줄
+        rows = body.split("\n")
+        at = 1 if rows and re.match(r"\s*수\s*신", rows[0]) else 0
+        rows.insert(at, f"제목  {title}")
+        body = "\n".join(rows)
+    return title, fix(body)

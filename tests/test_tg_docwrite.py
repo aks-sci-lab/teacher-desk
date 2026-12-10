@@ -128,8 +128,19 @@ class TelegramDocWriteTests(unittest.TestCase):
         self.assertIn("○○○○ 발표", view)                               # 후보 목록의 이름도 가림
         self.assertNotIn("가짜하나", self.texts())
         did = self.buttons()[0].split(":")[1]
-        self.press(f"dlg:{did}:dn")                                      # 초안 끝 '참고한 파일' 에 이름이 남음
-        self.assertNotIn("sendDocument", self.fake.calls)
+        self.press(f"dlg:{did}:dn")                                      # 12-10: 참고 목록은 문서 밖 → 이름 없는 초안은 보냄
+        self.assertIn("sendDocument", self.fake.calls)
+        self.assertNotIn("가짜하나".encode(), self.fake.docs[-1])
+        # 서식에 원래 있던 글(작년 내용)의 이름은 AI 가 가리지 못함 → 텔레그램으로 보내지 않음
+        (self.out / "forms").mkdir(parents=True, exist_ok=True)
+        (self.out / "forms" / "current.hwp").write_bytes(build_hwp(section(ROWS + [("비고", "가짜하나 발표")])))
+        self.env.db.set_meta(folderdoc.FORM_META, {"name": "학교서식.hwp"})
+        sent = self.fake.calls.count("sendDocument")
+        self.say("/문서 발표 협의회 메모")
+        did = self.buttons()[0].split(":")[1]
+        self.answer = "P1: 2026학년도 과학과 협의록"
+        self.press(f"dlg:{did}:dp")
+        self.assertEqual(self.fake.calls.count("sendDocument"), sent)
         self.assertIn("학생 이름 1명이 들어 있어 텔레그램으로 보내지 않았습니다", self.texts())
         self.assertTrue(folderdoc.list_outputs(self.out))               # PC 에는 남음
 

@@ -129,5 +129,21 @@ class GongmunTests(unittest.TestCase):
         self.assertEqual(g.check(""), {"issues": [], "fixed": ""})
 
 
+    def test_gian_draft_shape(self):
+        """12-10 점검 부장 어-1: '기안문'·'품의'면 기안문 모양 — 제목 줄은 '제목  …', 본문은 규칙대로, 끝에 '끝.'."""
+        self.assertTrue(g.is_gian("2027 연수 운영 계획 기안문 만들어"))
+        self.assertTrue(g.is_gian("도서 구입 품의"))
+        self.assertFalse(g.is_gian("과학과 협의회 회의록"))
+        self.assertIn("{materials}", g.GIAN_INSTRUCTION)
+        title, text = g.gian_draft("# 2027학년도 교원 연수 운영 계획\n수신  내부결재\n"
+                                   "1. 2027학년도 연수를 아래와 같이 운영하고자 합니다.\n  가. 기간: 2027.3.2.\n  나. 예산: 금 250,000원")
+        self.assertEqual(title, "2027학년도 교원 연수 운영 계획")
+        rows = text.split("\n")
+        self.assertEqual(rows[:2], ["수신  내부결재", "제목  2027학년도 교원 연수 운영 계획"])
+        self.assertIn("  가. 기간: 2027. 3. 2.", rows)
+        self.assertTrue(rows[-1].endswith("금250,000원(금이십오만원).  끝.") or rows[-1].endswith("  끝."), rows[-1])
+        self.assertEqual(g.gian_draft("수신  내부결재\n1. 알림")[0], None)
+
+
 if __name__ == "__main__":
     unittest.main()
