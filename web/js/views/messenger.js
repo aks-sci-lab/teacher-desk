@@ -5,17 +5,17 @@
 // 공문·직접 넣은 자료는 '받은 일'(수신함). 여기는 쿨메신저 쪽지만.
 // 0.6.145 선생님 "메신저가 한 페이지를 다 차지할 필요가 있을까": 평소엔 왼쪽 끝 💬 칸(msgdock.js)에 한 칸 모양(.one — 위
 // [💬 쪽지 | 👥 조직도] 로 바꿔 봄), 쪽지·새 쪽지는 칸 옆 팝업(#mpop: 쪽지·첨부·아래 답장 칸, 선생님 "메시지 클릭하면 팝업으로
-// 해당 메세지 및 첨부파일"). [⤢ 크게 보기]는 예전처럼 3칸·2칸 화면. 같은 화면(root)을 칸과 큰 화면 사이로 옮겨 씀.
+// 해당 메세지 및 첨부파일"). 12-11 선생님 "메세지 크게 보기 기능 필요 없어": [⤢ 크게 보기](3칸·2칸 탭)를 없애고 왼쪽 칸 하나로.
+// 12-11 선생님 "메신저도 안읽은 메세지만 볼 수 있도록": 받은 쪽지 목록 머리의 [● 안 읽음 N] 칩 한 번으로 켜고 끔.
 import { api } from '../api.js';
 import { el, clear, toast, guarded, dayLabel, ddayInfo, debounce, whenLabel } from '../ui.js';
 import { composer, fileMark, newDraft, PERSON_TYPE, personKey } from './msgcompose.js';
-import { registerView, openTab, on, showView } from '../shell.js';
+import { registerView, on } from '../shell.js';
 import { reportTask } from './inbox.js';
 import { makeDocFrom } from '../docmake.js';
 import { memoSource } from '../memoctx.js';
 import { bindDropZone } from '../filedrag.js';
 import { setPicked } from '../picks.js';
-import { listWins } from '../docwin.js';
 import { msgDock } from '../msgdock.js';
 import { floatNote } from '../floatnote.js';
 import { memoTabs } from './msgrelated.js';
@@ -34,6 +34,8 @@ const state = {
     drafts: new Map(),        // 쓰던 글: 'new' · 'reply:<쪽지 번호>' → {to, title, body, files} (다른 쪽지를 봤다 와도 남음)
     replied: new Set(),       // 방금 답장한 쪽지 (보낸 쪽지 기록을 다시 읽기 전까지 '답장할 것'에서 뺌)
     loaded: false, scroll: {},   // 처음 불러왔는지 · 한 칸 모양에서 쪽지를 봤다 돌아와도 목록이 보던 자리에
+    unreadOnly: false,        // [● 안 읽음] 칩: 받은 쪽지 중 아직 안 연 것만
+    keepShown: new Set(),     // 칩을 켠 뒤 열어 본 쪽지 (읽음이 되어도 칩을 끌 때까지 목록에 남김 — 보던 줄이 사라지지 않게)
 };
 
 function draftFor(key) {
@@ -227,6 +229,7 @@ function pickMemo(id) {
     state.writing = false;
     state.side = 'list';
     const m = state.memos.find(x => x.id === id);
+    if (state.unreadOnly) state.keepShown.add(id);
     if (m?.status === 'new') { m.status = 'read'; showUnread(); root.querySelector(`.mm-row[data-id="${id}"]`)?.classList.remove('unread'); }   // 쪽지를 열면 서버도 '읽음'으로 바꿈
     const detail = detailHost();   // 왼쪽 💬 칸이면 옆 팝업
     if (!detail) return render();
@@ -238,15 +241,24 @@ function renderList(box) {
     // 0.6.134 선생님 "답장을 해야하는데 안한 메세지는 따로 표시": 받은 쪽지에 '↩ 답장할 것 N' 묶음
     const due = state.box === 'cool' ? state.memos.filter(replyDue).length : 0;
     const status = state.status === 'reply' && state.box !== 'cool' ? 'active' : state.status;
-    const shown = status === 'reply' ? state.memos.filter(replyDue) : state.memos;
+    const onlyUnread = state.box === 'cool' && state.unreadOnly;
+    const unread = state.box === 'cool' ? state.memos.filter(m => m.status === 'new').length : 0;
+    let shown = status === 'reply' ? state.memos.filter(replyDue) : state.memos;
+    if (onlyUnread) shown = shown.filter(m => m.status === 'new' || state.keepShown.has(m.id));
     const options = [['active', '안 끝냄'], ...(state.box === 'cool' ? [['reply', `↩ 답장할 것 ${due}`]] : []), ['all', '전체']];
     clear(box,
         el('div.mcol-head',
             seg([['cool', '받은 쪽지'], ['cool_sent', '보낸 쪽지']], state.box,
                 guarded(async v => { state.box = v; state.pick = null; await loadMemos(); render(); })),
-            seg(options, status, guarded(async v => { state.status = v; await loadMemos(); render(); }))),
+            seg(options, status, guarded(async v => { state.status = v; await loadMemos(); render(); })),
+            // 12-11 걸러 보기 칩: 화면을 바꾸지 않고 한 번 눌러 켜고, 다시 눌러 끔 (UI-RULES 2 '걸러 보기는 작은 칩')
+            state.box === 'cool' ? el(onlyUnread ? 'button.chip.mm-unread.on' : 'button.chip.mm-unread', {
+                type: 'button', 'aria-pressed': String(onlyUnread),
+                title: onlyUnread ? '다시 누르면 모든 쪽지를 봅니다' : '아직 열어 보지 않은 쪽지만 봅니다 (다시 누르면 모두)',
+                onclick: () => { state.unreadOnly = !state.unreadOnly; state.keepShown.clear(); render(); },
+            }, `● 안 읽음 ${unread}`) : null),
         el('div.mm-list', shown.length ? shown.map(memoRow)
-            : el('div.empty', status === 'reply' ? '답장할 쪽지가 없습니다. 👍'
+            : el('div.empty', onlyUnread ? '안 읽은 쪽지가 없습니다. 👍' : status === 'reply' ? '답장할 쪽지가 없습니다. 👍'
                 : status === 'active' ? '끝내지 않은 쪽지가 없습니다.' : '쪽지가 없습니다.')));
     if (due) box.querySelector('.seg + .seg button:nth-child(2)')?.classList.add('due');
 }
@@ -461,7 +473,6 @@ setupAttach({
 
 // 💬 띠의 책갈피(보낸 사람)를 누르면: 칸은 접힌 채 그 쪽지만 작은 쪽지 창으로 (크게 보는 중이면 큰 화면에서)
 export async function openMemoNote(it) {
-    if (messengerVisible() && root.parentElement !== msgDock.body) return showMemo(it);
     if (root.parentElement !== msgDock.body) mount(msgDock.body);   // 접힌 칸 안에 그려 두어야 한 칸 모양 + 쪽지 창
     await ensureLoaded();
     const box = it.source === 'cool_sent' ? 'cool_sent' : 'cool';   // 보낸 쪽지도 목록 화면 그대로 작은 창으로
@@ -512,7 +523,6 @@ export function messengerOnScreen() {
     return root.parentElement === msgDock.body ? msgDock.isShown() : messengerVisible();
 }
 function showHere() {
-    if (messengerVisible() && root.parentElement !== msgDock.body) return;
     msgDock.open();
     mount(msgDock.body);
 }
@@ -520,20 +530,12 @@ function showHere() {
 // 💬 칸 어디에 놓아도(띠에 대면 칸이 밀려나와 띠를 덮으므로) 새 쪽지에 붙임. 사람 이름에 놓으면 그분께 (이름 쪽이 먼저 받음)
 bindDropZone(msgDock.panel, { acceptDesk: true, acceptOs: false, multiple: true, onDeskFiles: files => writeWithFiles(files) });
 
-// 칸이 열릴 때: 크게 보는 중이면 안내만, 아니면 칸으로 옮겨 옴
-const away = el('div.mdock-away',
-    el('p', '💬 메신저를 크게 보는 중입니다.'),
-    el('button.btn', { type: 'button', onclick: () => { showView('today'); mount(msgDock.body); } }, '⇤ 작게 보기 (여기로)'));
+// 칸이 열릴 때 칸에 그림
 msgDock.setHandlers({
-    onShow() {
-        if (root.parentElement !== msgDock.body && messengerVisible()) { if (away.parentElement !== msgDock.body) msgDock.body.append(away); return; }
-        away.remove();
-        mount(msgDock.body);
-    },
+    onShow() { mount(msgDock.body); },
     // 쪽지 창은 칸과 따로 떠 있음 (선생님 "진짜 쪽지처럼 플로팅"): 칸이 접혀도 ✕·Esc 로 닫을 때까지 그대로
     openMemo: m => guarded(openMemoNote)(m),
     newMemo() { startWrite([]); showHere(); },
-    big: () => showView('messenger'),
 });
 
 function render(keepFocus = false) {
@@ -571,21 +573,14 @@ function render(keepFocus = false) {
     }
 }
 
-// ⤢ 크게 보기: 예전처럼 사람 | 쪽지 목록 | 쪽지 (여러 쪽지를 한꺼번에 정리할 때). 닫으면 다시 왼쪽 칸으로
+// 12-11 선생님 "메세지 크게 보기 기능 필요 없어": 큰 화면(3칸 탭)을 없앰. 다른 곳에서 '메신저'를 부르면(확인할 것 [이 화면 열기]·
+// 찾기 등) 지금 화면은 그대로 두고 왼쪽 💬 칸을 엶 (popup: showView 가 화면을 바꾸지 않고 open 만 부름)
 export function openMessenger() {
-    msgDock.close();
-    for (const w of listWins()) if (!w.min) w.minimize();   // 떠 있는 문서 창이 큰 화면을 가리지 않게 접어 둠 (아래 줄에서 다시)
-    const tab = openTab({
-        id: 'messenger', title: '메신저', menu: true, wide: true,
-        onClose: () => { if (root.parentElement !== msgDock.body) msgDock.body.append(root); away.remove(); },
-        render(pane) { mount(pane); },
-    });
-    mount(tab.pane);   // 이미 열린 탭이면 render 를 다시 부르지 않으므로
-    return tab;
+    showHere();
 }
 
-// 위쪽 메뉴에는 단추 없음 (noMenu) — 왼쪽 💬 띠와 칸의 [⤢ 크게 보기]로 엶
-registerView({ id: 'messenger', icon: '💬', label: '메신저', noSide: true, noMenu: true, renderSide() {}, open: openMessenger });
+// 위쪽 메뉴에는 단추 없음 (noMenu) — 왼쪽 💬 띠로 엶
+registerView({ id: 'messenger', icon: '💬', label: '메신저', popup: true, noSide: true, noMenu: true, renderSide() {}, open: openMessenger });
 
 // 첨부를 폴더에 저장하면 그 쪽지의 첨부 칸을 새로 (받음·열기·새 자리)
 on('attach-saved', r => {
