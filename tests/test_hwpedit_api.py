@@ -80,11 +80,19 @@ class HwpEditApiTests(HwpEditBase):
         self.assertNotIn("내용", body)
 
     def test_form_dir_created(self):
+        """12-11: 시험이 학교 PC 에서 진짜 탐색기로 임시 폴더를 열어 '…\\업무\\양식을(를) 사용할 수 없습니다' 창이 떴음 → 가짜로 바꿔 끼움."""
         import shutil
+        from unittest.mock import patch
+        from desk.api import hwpedit
         shutil.rmtree(self.root / "양식")
-        st, r = self.req("POST", "/api/hwpedit/form-dir", {})
+        opened = []
+        with patch.object(hwpedit, "OPEN_DIR", opened.append), \
+                patch("subprocess.Popen", side_effect=AssertionError("시험에서 진짜 프로그램을 띄우면 안 됨")):
+            st, r = self.req("POST", "/api/hwpedit/form-dir", {})
         self.assertEqual(st, 200, r)
         self.assertTrue((self.root / "양식").is_dir())
+        self.assertTrue(r["opened"])
+        self.assertEqual(opened, [self.root / "양식"])
 
     def test_save_as_form(self):
         body = {"name": "회의록_고침.hwp", "data": base64.b64encode(HWP).decode(), "as_form": True}

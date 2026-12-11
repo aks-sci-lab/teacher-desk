@@ -177,6 +177,14 @@ def get_hwpedit_blank(app, q, body):
     return _send_bytes(docwrite.hwpx_bytes("", title="새 문서"))
 
 
+OPEN_DIR = None   # 시험에서 가짜 '탐색기로 열기'를 끼움 (진짜 탐색기가 지워질 임시 폴더를 열면 윈도우 오류 창이 뜸)
+
+
+def _open_in_explorer(d):
+    import subprocess
+    subprocess.Popen(["explorer", str(d)])   # noqa: S603 S607 — 업무 폴더 안 '양식' 폴더만
+
+
 @api("POST", "/api/hwpedit/form-dir")
 def post_hwpedit_form_dir(app, q, body):
     """업무 폴더에 '양식' 폴더를 만들고(없으면) 윈도우 탐색기로 열기."""
@@ -185,9 +193,8 @@ def post_hwpedit_form_dir(app, q, body):
     d = Path(base) / folderdoc.FORM_CATEGORY
     d.mkdir(parents=True, exist_ok=True)
     opened = False
-    if os.name == "nt":
-        import subprocess
-        subprocess.Popen(["explorer", str(d)])   # noqa: S603 S607 — 업무 폴더 안 '양식' 폴더만
+    if OPEN_DIR or os.name == "nt":
+        (OPEN_DIR or _open_in_explorer)(d)
         opened = True
     return {"ok": True, "opened": opened}
 
