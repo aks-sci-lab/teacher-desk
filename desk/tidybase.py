@@ -5,7 +5,7 @@ import re
 import time
 from pathlib import Path
 
-from . import fileorg
+from . import examlock, fileorg
 
 
 PREV_DIR = "이전 판"
@@ -91,7 +91,8 @@ def similarity(a, b):
 
 
 def _skip_dir(name):
-    return name.startswith(".") or name == PREV_DIR or name in fileorg.EXCLUDED_DIRS or "파일정리" in name
+    return (name.startswith(".") or name == PREV_DIR or name in fileorg.EXCLUDED_DIRS or "파일정리" in name
+            or examlock.is_locked_dir_name(name))   # 🔒 시험 잠금 폴더는 정리하지 않음 (파일 이름도 AI 로 안 감)
 
 
 def _skip_file(name):
@@ -106,7 +107,7 @@ def listing(root, sub="", recursive=True):
     if not base.is_dir():
         return out
     year = fileorg.school_year(time.time())
-    if sub and fileorg.old_place(Path(sub).parts, year):
+    if sub and (fileorg.old_place(Path(sub).parts, year) or any(examlock.is_locked_dir_name(x) for x in Path(sub).parts)):
         return out
     walker = os.walk(base) if recursive else [(str(base), [], [p.name for p in base.iterdir()])]
     for dirpath, dirs, names in walker:

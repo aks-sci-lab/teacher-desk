@@ -745,6 +745,9 @@ def file_path(db, folder, path):
     """열기·폴더 보기: 색인에 있는 파일만, 업무 폴더 밖으로 못 나가게."""
     if not folder:
         raise TagError("업무 폴더가 정해지지 않았습니다")
+    from . import examlock
+    if examlock.is_locked(db, path):   # 🔒 시험 잠금 폴더: 앱의 열기·첨부·미리 보기 길 모두 여기서 막음
+        raise TagError(examlock.BLOCKED)
     path = _need_file(db, path)
     if not db.one("SELECT 1 FROM folder_files WHERE path = ? AND folder = ?", (path, folderdoc.index_key(folder))):
         raise TagError("업무 폴더를 바꾼 뒤 색인을 아직 다시 만들지 않았습니다")

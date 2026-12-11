@@ -25,6 +25,7 @@ MODULES = (
     "evalrun",
     "evalseats",
     "evalwb",
+    "examlock",
     "files",
     "hwpedit",
     "itemraw",

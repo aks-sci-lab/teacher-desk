@@ -30,6 +30,7 @@ import uuid
 from datetime import datetime, timedelta
 from pathlib import Path
 
+from . import examlock
 from .config import tidy_on
 
 MAX_MOVES = 2000
@@ -213,7 +214,7 @@ def _files(root, recursive):
     for dirpath, dirs, names in os.walk(root):
         here = Path(dirpath).relative_to(root).parts
         dirs[:] = sorted(d for d in dirs if not d.startswith(".") and d not in EXCLUDED_DIRS
-                         and not old_place(here + (d,), year))
+                         and not old_place(here + (d,), year) and not examlock.is_locked_dir_name(d))
         for n in sorted(names):
             yield Path(dirpath) / n
 
@@ -580,6 +581,8 @@ class Organizer:
             rel = ()
         if rel and old_place(rel):
             raise OrgError("오래된 문서 폴더는 정리하지 않습니다")
+        if rel and examlock.is_locked_rel("/".join(rel) + "/x", examlock.lock_dir(self.db)):
+            raise OrgError("🔒 시험 잠금 폴더는 정리하지 않습니다")
         return root
 
     def rules(self):

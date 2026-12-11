@@ -9,7 +9,7 @@ import os
 import threading
 from pathlib import Path
 
-from . import coolmsg
+from . import coolmsg, examlock
 from .fileorg import EXCLUDED_DIRS
 from .docs import SUPPORTED
 
@@ -28,7 +28,7 @@ def _folder(folder):
     out = []
     try:
         for root, dirs, names in os.walk(folder):
-            dirs[:] = [d for d in dirs if not d.startswith(".") and d not in EXCLUDED_DIRS]
+            dirs[:] = [d for d in dirs if not d.startswith(".") and d not in EXCLUDED_DIRS and not examlock.is_locked_dir_name(d)]
             for n in names:
                 if not n.startswith(("~$", ".")) and Path(n).suffix.lower() in SUPPORTED:
                     out.append(_stat(Path(root) / n))
