@@ -12,8 +12,8 @@ export const store = {
 export const homeroom = () => !!(String(store.settings?.grade || '').trim() && String(store.settings?.class_no || '').trim());
 const markHomeroom = () => document.body?.classList.toggle('no-homeroom', !homeroom());
 
-export async function loadState() {
-    const s = await api.get('/api/state');
+export async function loadState(timeout) {   // timeout: 주기적으로 읽을 때만 (ms)
+    const s = await api.get('/api/state', timeout ? { timeout } : undefined);
     store.state = s;
     store.settings = s.settings;
     markHomeroom();

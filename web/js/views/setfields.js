@@ -89,7 +89,7 @@ export function secretField(key, label, hint, emptyPlaceholder, after) {
         await loadState();
         after?.();
     }) }, '저장');
-    input.addEventListener('keydown', e => { if (e.key === 'Enter') save.click(); });
+    input.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing && e.keyCode !== 229) save.click(); });
     wrap.prepend(el('div.field', el('span', label, ' ', state), el('div.row', input, save), hint && el('span.hint', hint)));
     return wrap;
 }

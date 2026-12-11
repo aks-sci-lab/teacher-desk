@@ -71,7 +71,7 @@ export function findPanel(ed, replace = false) {
     box.addEventListener('keydown', e => {
         e.stopPropagation();   // 편집기 글쇠(Delete·방향키)가 문서를 고치지 않게
         if (e.key === 'Escape') { e.preventDefault(); close(); }
-        else if (e.key === 'Enter') { e.preventDefault(); guarded(() => (e.target === r ? one() : go(!e.shiftKey)))(); }
+        else if (e.key === 'Enter' && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); guarded(() => (e.target === r ? one() : go(!e.shiftKey)))(); }
     });
     q.addEventListener('input', () => say(''));
     ed.wrap.append(box);

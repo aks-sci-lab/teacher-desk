@@ -112,15 +112,37 @@ export function dueChip(date, time) {
 }
 const freshDot = at => el('span.fresh-dot', { title: `${at} 에 새로 들어온 자료에서 찾음` });
 
+// Enter 로 더하기: 한글 조합 중 Enter 는 부르는 쪽에서 거르고, 여기서는 보내는 동안 한 번만 + 칸을 바로 비움
+// (보낸 뒤 비우면 그사이 Enter 한 번 더에 같은 줄이 둘 생김). 다시 그린 뒤에도 그 칸에 커서를 둬 잇달아 쓸 수 있게
+const sending = new Set();
+let focusAfter = null, focusAt = 0;   // 커서를 돌려놓을 칸 (몇 초 안에 다시 그릴 때만)
+async function submitOnce(input, send, key) {
+    const text = input.value.trim();
+    if (!text || sending.has(key)) return;
+    sending.add(key);
+    input.value = '';
+    try {
+        await send(text);
+        focusAfter = key; focusAt = Date.now();
+        rerender();
+    } catch (e) {
+        if (!input.value) input.value = text;   // 못 보냈으면 쓴 글을 돌려놓음
+        toast(e.message || String(e), 'error', 6000);
+    } finally { sending.delete(key); }
+}
+export const holdFocus = key => { focusAfter = key; focusAt = Date.now(); };   // 브리핑이 1분마다 다시 그릴 때 빈 '할 일 쓰기' 칸의 커서를 지킴
+function refocus(input, key) {
+    if (focusAfter !== key || Date.now() - focusAt > 10000) return;
+    requestAnimationFrame(() => { if (input.isConnected && focusAfter === key) { focusAfter = null; input.focus(); } });
+}
+
 const saveOrder = guarded(async ids => { await api.put('/api/todos/order', { ids }); rerender(); });
 
 function notesBox(t) {   // 할 일 메모: 쓴 시각 · 고치기 · 지우기 (이 PC 에만 저장)
     const box = el('div.todo-notes');
-    const add = el('input', { type: 'text', placeholder: '+ 메모 (Enter)', maxLength: 1000, onkeydown: guarded(async e => {
-        if (e.key !== 'Enter' || !add.value.trim()) return;
-        await api.post(`/api/todos/${t.id}/notes`, { text: add.value.trim() });
-        rerender();
-    }) });
+    const add = el('input', { type: 'text', placeholder: '+ 메모 (Enter)', maxLength: 1000, onkeydown: e => {
+        if (e.key === 'Enter' && !e.isComposing && e.keyCode !== 229) submitOnce(add, text => api.post(`/api/todos/${t.id}/notes`, { text }), `note-${t.id}`);
+    } });
     for (const n of t.notes || []) {
         box.append(el('div.todo-note',
             el('span.note-at', whenLabel(n.created_at) + (n.updated_at ? ' (고침)' : '')), el('span.note-txt', n.text),
@@ -136,17 +158,17 @@ function notesBox(t) {   // 할 일 메모: 쓴 시각 · 고치기 · 지우기
             }) }, '✕')));
     }
     box.append(add);
+    refocus(add, `note-${t.id}`);
     return box;
 }
 
 // 할 일 칸 본문. r: arrange() 결과 (mine 내 목록 · soon 7일 안 마감 · checks 날짜 없는 AI 할 일과 묶음 · todos 끝낸 것까지)
 export function todoBox(r) {
     const del = guarded(async t => { undoDelete('할 일을 지웠습니다', await api.del(`/api/todos/${t.id}`)); rerender(); });
-    const input = el('input', { type: 'text', placeholder: '+ 할 일 쓰기 (Enter)', title: '할 일을 쓰고 Enter · 다른 칸의 줄을 여기로 끌어 놓아도 돼요', onkeydown: guarded(async e => {
-        if (e.key !== 'Enter' || !input.value.trim()) return;
-        await api.post('/api/todos', { text: input.value.trim(), origin: 'manual' });
-        rerender();
-    }) });
+    const input = el('input', { type: 'text', placeholder: '+ 할 일 쓰기 (Enter)', title: '할 일을 쓰고 Enter · 다른 칸의 줄을 여기로 끌어 놓아도 돼요', onkeydown: e => {
+        if (e.key === 'Enter' && !e.isComposing && e.keyCode !== 229) submitOnce(input, text => api.post('/api/todos', { text, origin: 'manual' }), 'todo-add');
+    } });
+    refocus(input, 'todo-add');
     const open = r.todos.filter(t => !t.done).map(t => t.id);   // 오늘 칸에 간 할 일까지 포함한 전체 순서
     const shown = r.mine.map(t => t.id);
     const step = (t, d) => {   // ▲▼ (끌기 어려운 화면): 보이는 바로 옆 줄과 자리 바꿈

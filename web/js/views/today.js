@@ -14,7 +14,7 @@ import { openCalendar } from './calendar.js';
 import { openTimetable } from './timetable.js';
 import { openClassroom } from './classroom.js';
 import { mergeAi, arrange } from './today-merge.js';
-import { card, movable, dropZone, todoBox, finishEvent, hideAi, evPayload, evTitle, aiPayload, dueChip, patchTodo } from './today-todo.js';
+import { card, movable, dropZone, todoBox, finishEvent, hideAi, evPayload, evTitle, aiPayload, dueChip, patchTodo, holdFocus } from './today-todo.js';
 import { inboxCard } from './today-inbox.js';
 import { loadAi, aiBlocks, aiFooter } from './today-ai.js';
 import { defineWidget, widgetBoard, boardButton, loadBoard } from './today-widgets.js';
@@ -132,7 +132,7 @@ function timelineList(s, r) {
     const rows = r.allDay.map(x => tlRow({ ...x, allDay: true }));
     if (canFold) {
         const names = past.map(x => (x.type === 'lesson' ? `${x.lesson.p}교시` : x.type === 'pass' ? x.pass.student_name : x.type === 'ai' ? x.ai.text : evTitle(x.ev)));
-        rows.push(el('li.tl-fold', { onclick: () => { showPast = !showPast; findTab('today')?.rerender(); }, title: showPast ? '지난 것 접기' : '지난 것 펼쳐 보기' },
+        rows.push(el('li.tl-fold', { onclick: () => { showPast = !showPast; redraw(); }, title: showPast ? '지난 것 접기' : '지난 것 펼쳐 보기' },
             el('span.tl-at', showPast ? '접기 ▴' : '보기 ▾'), el('span.tl-dot'),
             el('span.tl-body', `지난 수업·일정 ${past.length}개`, !showPast && el('span.muted', ` · ${names.join(' · ')}`))));
     }
@@ -249,32 +249,72 @@ defineWidget('later', { title: '다가오는 일정', hint: '7일 안', min: [1,
     render: ({ r }, o) => laterCard(r, o) });
 
 // ---------------------------------------------------------------- 그리기
+// 1분마다는 받아 둔 자료(last)로 '지금' 줄만 다시 맞춰 그림(서버에 다시 묻지 않음). 자료가 바뀌었을 때만 새로 받음.
+// seq: 늦게 온 앞 요청이 새 그림을 덮지 않게. 위젯 안 굴린 자리는 다시 그려도 그대로(scrollMemo).
+let last = null, seq = 0, softNext = false, shown = null;   // shown: 마지막에 그린 화면 (새 자료를 받는 동안 빈 화면 대신)
+const redraw = () => { softNext = true; findTab('today')?.rerender(); };   // 자료는 그대로, 모양만 바뀜
+const scrollMemo = new Map();   // '위젯 id:칸 번호' → [위, 왼쪽]
+const watched = new WeakSet();
+function watchScroll(pane) {
+    if (watched.has(pane)) return;
+    watched.add(pane);
+    pane.addEventListener('scroll', e => {
+        const t = e.target, w = t.parentElement;
+        if (!w?.classList?.contains('wg') || !w.dataset.wg) return;
+        scrollMemo.set(`${w.dataset.wg}:${[...w.children].indexOf(t)}`, [t.scrollTop, t.scrollLeft]);
+    }, true);
+}
+function restoreScroll(pane) {
+    requestAnimationFrame(() => {   // 줄 높이(fitRows)가 정해진 뒤
+        for (const [key, [top, left]] of scrollMemo) {
+            const [id, i] = key.split(':');
+            const t = pane.querySelector(`.wg[data-wg="${id}"]`)?.children[Number(i)];
+            if (t) { t.scrollTop = top; t.scrollLeft = left; }
+        }
+    });
+}
+
+function drawToday(pane, { s, st }) {
+    const today = todayIso();
+    const ai = st?.enabled ? mergeAi(aiBlocks(st), today) : null;
+    const todos = s.todos || [];
+    const r = arrange(s, todos, ai, st?.hidden || [], nowHm(), today);
+    pane.replaceChildren();
+    const d = parseIso(today);
+    const rerender = redraw;   // 위젯 배치만 바뀜: 받아 둔 자료로
+    const hasNow = loadBoard().some(x => x.id === 'now');
+    pane.append(
+        el('div.brief-head',
+            el('h1', `${d.getMonth() + 1}월 ${d.getDate()}일 (${WD[d.getDay()]})`),
+            hasNow ? null : nowPill(r, s.lessons),
+            el('span.spacer'),
+            el('div.row.brief-actions',
+                statusChip(s, store.state),
+                el('button.btn.small', { 'data-hr': '', onclick: () => openForm({ kind: 'early' }) }, icon('passes'), '조퇴증'),   // 담임만 (data-hr)
+                el('button.btn.small', { 'data-hr': '', onclick: () => openForm({ kind: 'out' }) }, icon('passes'), '외출증'),
+                el('button.btn.small', { onclick: openPaste }, icon('plus'), '붙여넣기'),
+                el('button.btn.small', { onclick: collectNow }, icon('refresh'), '지금 수집'),
+                boardButton(rerender))),
+        widgetBoard({ s, r, st, ai }, rerender));
+    shown = [...pane.children];
+    restoreScroll(pane);
+}
+
 function renderToday(pane) {
     pane.classList.add('brief-pane');
-    pane.append(el('p.muted', '불러오는 중…'));
+    watchScroll(pane);
+    const soft = softNext;
+    softNext = false;
+    if (soft && last && last.day === todayIso()) return drawToday(pane, last);   // 깜빡임 없이 바로 (받는 중인 새 자료는 그대로 기다림)
+    const my = ++seq;
+    stale = false;
+    if (shown && last?.day === todayIso()) { pane.append(...shown); restoreScroll(pane); }   // 깜빡이지 않게 받는 동안은 앞 화면
+    else pane.append(el('p.muted', '불러오는 중…'));
     guarded(async () => {
         const [s, st] = await Promise.all([api.get('/api/today'), loadAi()]);
-        const today = todayIso();
-        const ai = st?.enabled ? mergeAi(aiBlocks(st), today) : null;
-        const todos = s.todos || [];
-        const r = arrange(s, todos, ai, st?.hidden || [], nowHm(), today);
-        pane.replaceChildren();
-        const d = parseIso(today);
-        const rerender = () => findTab('today')?.rerender();
-        const hasNow = loadBoard().some(x => x.id === 'now');
-        pane.append(
-            el('div.brief-head',
-                el('h1', `${d.getMonth() + 1}월 ${d.getDate()}일 (${WD[d.getDay()]})`),
-                hasNow ? null : nowPill(r, s.lessons),
-                el('span.spacer'),
-                el('div.row.brief-actions',
-                    statusChip(s, store.state),
-                    el('button.btn.small', { 'data-hr': '', onclick: () => openForm({ kind: 'early' }) }, icon('passes'), '조퇴증'),   // 담임만 (data-hr)
-                    el('button.btn.small', { 'data-hr': '', onclick: () => openForm({ kind: 'out' }) }, icon('passes'), '외출증'),
-                    el('button.btn.small', { onclick: openPaste }, icon('plus'), '붙여넣기'),
-                    el('button.btn.small', { onclick: collectNow }, icon('refresh'), '지금 수집'),
-                    boardButton(rerender))),
-            widgetBoard({ s, r, st, ai }, rerender));
+        if (my !== seq || !pane.isConnected) return;   // 그사이 더 새로 그렸음
+        last = { s, st, day: todayIso() };
+        drawToday(pane, last);
     })();
 }
 
@@ -294,6 +334,24 @@ registerView({
     open: openToday,
 });
 
-on('data-changed', () => findTab('today')?.rerender());
-// 1분마다 '지금' 줄과 지난 수업을 새로 (브리핑이 보일 때만)
-setInterval(() => { const t = findTab('today'); if (t && document.visibilityState === 'visible' && document.querySelector('.wg-board') && !document.activeElement?.closest('.wg-board') && !document.querySelector('.brief-pop, .wg-pop, .pop-card, body.dragging-todo, body.wg-moving, .wg-sizing')) t.rerender(); }, 60000);
+// 자료가 바뀌면 새로 받아 그림, 1분마다는 받아 둔 자료로 '지금' 줄만 (둘 다 브리핑이 보이고, 선생님이 위젯을 만지는 중이 아닐 때만 —
+// 못 그린 것은 stale 로 남겨 다음 기회에)
+let stale = false;
+const touching = () => document.querySelector('.brief-pop, .wg-pop, .pop-card, body.dragging-todo, body.wg-moving, .wg-sizing');
+function refreshToday(soft) {
+    if (!soft) stale = true;
+    const t = findTab('today');
+    const board = document.querySelector('.wg-board');
+    if (!t || document.visibilityState !== 'visible' || !board || board.offsetParent === null || touching()) return;
+    const a = document.activeElement;
+    if (a?.closest?.('.wg-board')) {
+        if (!(a.matches('.todo-add input') && !a.value)) return;   // 쓰는 중이면 기다림
+        holdFocus('todo-add');   // 빈 '할 일 쓰기' 칸에 커서만 있으면 그려도 커서는 그대로
+    }
+    softNext = soft && !stale;
+    stale = false;
+    t.rerender();
+}
+on('data-changed', () => refreshToday(false));
+on('tab', () => { if (stale) refreshToday(false); });   // 안 보일 때 바뀐 것은 브리핑으로 돌아올 때
+setInterval(() => refreshToday(true), 60000);

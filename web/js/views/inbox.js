@@ -559,8 +559,12 @@ async function refresh() {
     refreshSide();
 }
 
-on('data-changed', guarded(refresh));
-on('item-read', guarded(refresh));
+// 쓰지 않는 화면이라 수신함이 보일 때만 새로 받음 (안 보일 때 바뀐 것은 열 때 한 번)
+let inboxShown = false, inboxStale = false;
+const refreshShown = guarded(async () => { if (!inboxShown) { inboxStale = true; return; } inboxStale = false; await refresh(); });
+on('view', id => { inboxShown = id === 'inbox'; if (inboxShown && inboxStale) refreshShown(); });
+on('data-changed', refreshShown);
+on('item-read', refreshShown);
 
 export async function initInbox() {
     await loadItems();

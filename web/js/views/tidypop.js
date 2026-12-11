@@ -103,7 +103,7 @@ export async function openTidyPop(opts = {}) {
     };
     const body = el('div.tp', tabsBar, content);
     win = openWin({ id: 'tidy', title: '🧹 정리', body, kind: 'tidy', mode: 'right', modeKey: 'desk.tidypop.mode',
-        onDestroy: () => { win = null; putBack(); },
+        onDestroy: () => { win = null; wait.dispose?.(); putBack(); },
         onMode: m => { if (m === 'right') sideBySide(); else if (m !== 'min') putBack(); } });
     win.show = show;
     show(tab, opts);

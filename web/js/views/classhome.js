@@ -174,7 +174,7 @@ function openStudent(d, n, name, anchor) {
         toast('특징을 저장했어요 (이 PC 에만)');
         rerender();
     });
-    input.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); saveMemo(); closePopover(); } });
+    input.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); saveMemo(); closePopover(); } });
     input.addEventListener('change', saveMemo);
     const go = fn => () => { closePopover(); fn(); };
     const onKind = kind => (kind === 'absent' ? st?.kind === 'absent' : st?.kind === kind);

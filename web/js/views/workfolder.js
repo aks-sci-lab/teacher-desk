@@ -25,7 +25,7 @@ export function workFolderLine({ folder = '', open = false, onSaved } = {}) {
             if (r.path) { input.value = r.path; await save(); }
         } finally { browse.disabled = false; }
     }) }, '찾아보기');
-    input.addEventListener('keydown', e => { if (e.key === 'Enter') save(); });
+    input.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing && e.keyCode !== 229) save(); });
     const editor = el('div.row', { style: 'gap: 6px; flex-wrap: wrap' }, input, browse,
         el('button.btn.small.primary', { type: 'button', onclick: save }, '저장'),
         folder && el('button.btn.small', { type: 'button', onclick: () => draw(false) }, '취소'));

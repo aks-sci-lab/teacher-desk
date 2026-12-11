@@ -245,7 +245,7 @@ function renderCard(box) {
     const memo = el('input.asks-memo', { type: 'text', maxLength: 300, value: it.answer?.memo || '',
         placeholder: a?.status === 'fail' ? '어떻게 안 됐는지 한 줄 — Enter 로 저장하고 다음' : '메모 한 줄 (선택)',
         onkeydown: async e => {
-            if (e.key !== 'Enter') return;
+            if (e.key !== 'Enter' || e.isComposing || e.keyCode === 229) return;   // 한글 조합 중 Enter 는 건너뜀
             e.preventDefault();
             if (a) { await send(it.id, isDecide ? { choice: a.choice - 1, memo: memo.value } : { status: a.status, memo: memo.value }); refresh(); goNext(); }
         } });
