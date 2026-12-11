@@ -13,6 +13,7 @@ import { openSettings } from '../lazyviews.js';
 import { store } from '../store.js';
 import { createWorkbench } from './evalwb.js';
 import { createHome } from './evalhome.js';
+import { createDash } from './evaldash.js';
 
 const examUrl = () => `${examOrigin()}/exam/`;
 let syncActive = null;   // 탭이 바뀔 때 작업대가 채팅창 단추를 올리고 내림
@@ -42,9 +43,13 @@ function evalAiPane() {
         // 평가 홈에서 따로 열 때만 [← 평가 홈] (평가 하나 안에서는 4단계 막대로 오감)
         setBack(fn) { back.hidden = !fn; back.onclick = fn; },
         // 처음 볼 때만 불러옴(준비·만들기·진행만 쓰는 날엔 채점 앱을 켜지 않음)
-        load() {
-            if (frame) return;
+        // ws = 바로 열 채점 평가(12-11 한눈에 보기 칸) — 주소 끝 #ws=… 를 채점 앱(17-desk-open.js)이 읽어 엶
+        load(ws = '') {
+            const hash = ws ? `#ws=${encodeURIComponent(ws)}` : '';
+            if (frame && IS_WEB) { if (hash) openDataWindow(url + hash, 'td-evalai', '채점'); return; }
+            if (frame) { if (hash) frame.src = url + hash; return; }
             if (IS_WEB) {
+                if (hash) openDataWindow(url + hash, 'td-evalai', '채점');
                 // 웹 화면(웹 게시 H2): 채점 자료는 PC 화면(127.0.0.1) 브라우저 저장소에 있고, 웹 화면 안 칸에서는
                 // 브라우저가 저장소를 따로 나눠(제3자 저장소 분리) 자료가 안 보임 → 같은 자료가 보이는 따로 창으로 엶
                 frame = emptyState('채점·세특 자료는 이 PC 브라우저에 있어서 따로 창에서 열려요.', {
@@ -53,7 +58,7 @@ function evalAiPane() {
                 box.append(frame);
                 return;
             }
-            frame = el('iframe.cur-frame', { src: url, title: '채점·출제' });
+            frame = el('iframe.cur-frame', { src: url + hash, title: '채점·출제' });
             box.append(frame);
         },
     };
@@ -98,47 +103,52 @@ function openExamTab() {
             pane.classList.add('eval-pane');
             const ai = evalAiPane();
             let view = 'home';
+            let homeView = 'dash';   // 평가 첫 화면: 'dash' 한눈에 보기(12-11) | 'plan' 과목별 계획서(createHome)
             let step = 'build';
             const visible = () => pane.isConnected && pane.offsetParent !== null;
             const sync = () => wb.setActive(visible() && view === 'eval' && step !== 'grade');
-            const showHome = () => {
+            const showHome = (to = homeView) => {
                 wb.flush();
                 view = 'home';
-                home.node.hidden = false;
+                homeView = to;
+                dash.node.hidden = to !== 'dash';
+                home.node.hidden = to !== 'plan';
                 wb.node.hidden = true;
                 ai.box.hidden = true;
-                home.refresh();
+                (to === 'dash' ? dash : home).refresh();
                 sync();
             };
             const showEval = () => {
                 view = 'eval';
                 home.node.hidden = true;
+                dash.node.hidden = true;
                 wb.node.hidden = false;
                 ai.setBack(null);
                 sync();
             };
             if (wb) { wb.flush(); wb.destroy(); }   // 다시 그릴 때 앞 작업대 정리
             wb = createWorkbench({
-                onBack: showHome,
+                onBack: () => showHome(),
                 onOpen: showEval,
                 onStep: id => { step = id; sync(); },
                 side: ai,
             });
-            const home = createHome({
-                openEval: (id, st) => wb.openDraft(id, st),
-                // 지필 카드: 채점 앱을 평가 홈 대신 꽉 차게(평가 하나의 채점 단계와 같은 칸을 옮겨 씀)
-                openEvalAi: () => {
-                    view = 'evalai';
-                    home.node.hidden = true;
-                    wb.node.hidden = true;
-                    pane.append(ai.box);
-                    ai.box.hidden = false;
-                    ai.setBack(showHome);
-                    ai.load();
-                    sync();
-                },
-            });
-            clear(pane, home.node, wb.node);
+            // 채점 앱을 평가 홈 대신 꽉 차게(평가 하나의 채점 단계와 같은 칸을 옮겨 씀). ws 가 있으면 그 채점 평가를 바로 엶
+            const openEvalAi = (ws = '') => {
+                view = 'evalai';
+                home.node.hidden = true;
+                dash.node.hidden = true;
+                wb.node.hidden = true;
+                pane.append(ai.box);
+                ai.box.hidden = false;
+                ai.setBack(() => showHome());
+                ai.load(typeof ws === 'string' ? ws : '');
+                sync();
+            };
+            const openEval = (id, st) => wb.openDraft(id, st);
+            const home = createHome({ openEval, openEvalAi, onDash: () => showHome('dash') });
+            const dash = createDash({ openEval, openWs: ws => openEvalAi(ws), openPlan: () => showHome('plan') });
+            clear(pane, dash.node, home.node, wb.node);
             wb.node.hidden = true;
             showHome();
             live = { wb, pane, showEval };

@@ -22,6 +22,7 @@ MODULES = (
     "curriculum",
     "docsource",
     "evalcloud",
+    "evaldash",
     "evalrun",
     "evalseats",
     "evalwb",
