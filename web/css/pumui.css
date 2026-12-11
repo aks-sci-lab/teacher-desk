@@ -109,9 +109,10 @@ button.pm-src:hover { background: var(--accent-soft); color: var(--accent); }
 }
 
 /* 12-11 EF0 단계 띠·개요 바이트 (에듀파인 화면 안 칸) */
-.pm-steps { display: flex; flex-wrap: wrap; gap: var(--sp-1) var(--sp-2); padding: var(--sp-2) var(--sp-3) 0; flex: none; font-size: var(--t-sm); color: var(--muted); }
+.pm-steps { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-2); padding: var(--sp-2) var(--sp-3) 0; flex: none; font-size: var(--t-sm); color: var(--muted); }
 .pm-step-i + .pm-step-i::before { content: '›'; margin-right: var(--sp-2); color: var(--line-strong); }
 .pm-step-i.done { color: var(--ok); }
 .pm-step-i.now { color: var(--accent); font-weight: 700; }
+.pm-stage-btn { margin-left: auto; }   /* 결재 올렸어요 · 검수로 · 끝냄: 데스크가 알 수 없는 단계는 선생님이 옮김 */
 .pm-bytes { font-weight: 400; margin-left: var(--sp-1); font-variant-numeric: tabular-nums; }
 .pm-bytes.over { color: var(--danger); font-weight: 700; }

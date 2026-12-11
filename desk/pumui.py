@@ -17,6 +17,7 @@ from urllib.parse import urlparse
 from .db import now_str
 
 MAX_ITEMS = 200
+STAGE_NAMES = {"write": "쓰는 중", "inserted": "에듀파인에 넣음", "approval": "결재 올림", "inspect": "검수", "done": "끝"}   # edufine.STAGES 와 같게
 FIELDS = ("name", "spec", "unit", "qty", "price", "ship", "seller", "url", "note")
 OLD_DAYS = 7
 
@@ -138,6 +139,7 @@ def state(db):
     d["due_default"] = (datetime.now() + timedelta(days=DUE_DAYS)).strftime("%Y-%m-%d")
     d["fp"] = fingerprint(d, sm["total"])
     d["xlsx_stale"] = bool(d["xlsx_name"]) and d["xlsx_rev"] != d["rev"]
+    d["stage_name"] = STAGE_NAMES.get(d.get("stage"), "쓰는 중")
     left = budget_left(d["budget"])
     sm = dict(sm, left=left, over=max(0, sm["total"] - left) if left else 0)
     return {"draft": d, "items": out, "sum": sm}
@@ -182,12 +184,16 @@ def capture_view(db):
 
 
 def mark_inserted(db, fp):
-    """확장이 에듀파인에 다 넣은 뒤 부름. 그 사이 품의가 바뀌었으면(지문 다름) 거절."""
-    d = current(db)
-    if fingerprint(d, totals(items(db, d["id"]))["total"]) != str(fp or ""):
+    """확장이 에듀파인에 다 넣은 뒤 부름. 지문 앞 번호로 그 품의를 찾음(넣는 사이 다른 품의를 골라도 맞는 품의에, EF1).
+    그 사이 품의가 바뀌었으면(지문 다름) 거절. 쓰는 중이던 품의는 '에듀파인에 넣음' 단계로."""
+    m = re.match(r"^(\d+)-", str(fp or ""))
+    d = db.one("SELECT * FROM pumui_drafts WHERE id = ?", (int(m.group(1)),)) if m else None
+    if not d or fingerprint(d, totals(items(db, d["id"]))["total"]) != str(fp or ""):
         raise ValueError("그 사이 품의가 바뀌었어요. 엑셀을 다시 받아 주세요")
     now = now_str()
-    db.execute("UPDATE pumui_drafts SET edufine_at = ?, edufine_fp = ? WHERE id = ?", (now, fp, d["id"]))
+    db.execute("UPDATE pumui_drafts SET edufine_at = ?, edufine_fp = ?,"
+               " stage = CASE stage WHEN 'write' THEN 'inserted' ELSE stage END,"
+               " stage_at = CASE stage WHEN 'write' THEN ? ELSE stage_at END WHERE id = ?", (now, fp, now, d["id"]))
     return {"ok": True, "at": now}
 
 

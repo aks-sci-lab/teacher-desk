@@ -68,7 +68,7 @@
     btn.disabled = true;
     const r = await chrome.runtime.sendMessage({ type: 'DESK_PUMUI_ADD', item }).catch((err) => ({ ok: false, error: String(err?.message || err) }));
     btn.disabled = false;
-    if (r?.ok) say(`담았어요. 지금 품의 물건 ${r.count}개 · 합계 ${Number(r.total || 0).toLocaleString('ko-KR')}원`, 'good');
+    if (r?.ok) say(`${r.title ? `'${r.title}' 품의에 ` : ''}담았어요. 지금 품의 물건 ${r.count}개 · 합계 ${Number(r.total || 0).toLocaleString('ko-KR')}원`, 'good');
     else say(r?.error || '담지 못했어요', 'bad');
   });
 })();

@@ -13,13 +13,20 @@
 .ef-sec-head h3 { margin: 0; font-size: var(--t-lg); display: flex; align-items: baseline; gap: var(--sp-2); }
 .ef-count { font-size: var(--t-sm); color: var(--muted); font-weight: 400; }
 .ef-items { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
-.ef-item { display: flex; flex-direction: column; gap: 2px; padding: var(--sp-2) var(--sp-3); border-radius: var(--r-sm); cursor: default; }
-.ef-item.on { background: var(--surface); border: 1px solid var(--line-strong); }
+.ef-item { display: flex; flex-direction: column; gap: 2px; padding: var(--sp-2) var(--sp-3); border-radius: var(--r-sm); border: 1px solid transparent; cursor: pointer; }
+.ef-item:hover { background: var(--surface-2); }
+.ef-item:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.ef-item.on { background: var(--surface); border-color: var(--line-strong); cursor: default; }
 .ef-item-t { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ef-item-sub { display: flex; align-items: center; gap: var(--sp-2); font-size: var(--t-sm); color: var(--muted); white-space: nowrap; overflow: hidden; }
 .ef-tag { padding: 0 var(--sp-2); border-radius: var(--r-pill); font-size: var(--t-sm); }
 .ef-tag.now { background: var(--accent-soft); color: var(--accent); }
 .ef-tag.ok { background: var(--ok-soft); color: var(--ok); }
+.ef-tag.wait { background: var(--warn-soft); color: var(--warn); }
+.ef-tag.off { background: var(--surface-2); color: var(--muted); }
+.ef-done { margin-top: auto; display: flex; flex-direction: column; gap: var(--sp-1); }
+.ef-done-btn { align-self: flex-start; border: 0; background: none; color: var(--muted); font-size: var(--t-sm); padding: var(--sp-1) var(--sp-2); cursor: pointer; border-radius: var(--r-sm); }
+.ef-done-btn:hover { background: var(--surface-2); color: var(--ink); }
 .ef-empty { margin: 0; padding: var(--sp-2) var(--sp-3); color: var(--muted); font-size: var(--t-sm); }
 
 .ef-work { min-height: 0; min-width: 0; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-lg); overflow: hidden; }
@@ -36,4 +43,5 @@
     .ef-item { flex-direction: row; align-items: center; gap: var(--sp-2); padding: var(--sp-1) var(--sp-2); }
     .ef-item-t { max-width: 16em; }
     .ef-empty { padding: 0; }
+    .ef-done { margin-top: 0; flex-direction: row; align-items: center; }
 }

@@ -231,14 +231,44 @@ function drawSum() {
     drawSteps();
 }
 
-// 단계 띠: 지금은 품의 표에 있는 값으로만 짐작(모은 물건·받은 엑셀·넣은 시각). 결재·검수는 EF1 에서 선생님이 눌러 옮김
+// 단계 띠(EF1): 품의 stage 칸으로. '에듀파인에 넣음'은 넣기 카드가 끝나면 저절로, 결재·검수는 기안기·결재가 크롬 밖이라
+// 선생님이 띠 끝 단추로 옮김(알림에 되돌리기). 모으기·엑셀은 담은 물건·받은 엑셀로 짐작.
+const STAGE_ORDER = ['write', 'inserted', 'approval', 'inspect', 'done'];
+const NEXT = {   // 지금 단계 → [단추 이름, 옮길 단계, 알림]
+    write: ['결재 올렸어요', 'approval', '결재 올림으로 옮겼어요'],
+    inserted: ['결재 올렸어요', 'approval', '결재 올림으로 옮겼어요'],
+    approval: ['결재 끝 · 검수로', 'inspect', '검수 단계로 옮겼어요'],
+    inspect: ['검수 끝 · 끝냄', 'done', "끝냈어요. 왼쪽 '끝낸 일'에서 다시 열 수 있어요"],
+};
 function drawSteps() {
     const d = st.draft;
-    const done = [st.items.length > 0, !!d.xlsx_name && !d.xlsx_stale, !!d.edufine_at, false, false];
-    const names = ['물건 모으기', '에듀파인 엑셀', '에듀파인에 넣기', '결재', '검수'];
-    const now = done.indexOf(false);
-    clear(parts.steps, ...names.map((n, i) => el(`span.pm-step-i${done[i] ? '.done' : i === now ? '.now' : ''}`,
-        { 'aria-current': i === now ? 'step' : undefined }, done[i] ? `✓ ${n}` : n)));
+    const at = Math.max(0, STAGE_ORDER.indexOf(d.stage || 'write'));
+    const xlsxOk = !!d.xlsx_name && !d.xlsx_stale;
+    const done = [st.items.length > 0 || at >= 1, xlsxOk || at >= 1, at >= 1, at >= 3, at >= 4];
+    const names = ['물건 모으기', '에듀파인 엑셀', '에듀파인에 넣기', at === 2 ? '결재 올림' : '결재', '검수'];
+    let now = done.indexOf(false);
+    if (at === 2) now = 3;
+    const nx = NEXT[d.stage || 'write'];
+    clear(parts.steps,
+        ...names.map((n, i) => el(`span.pm-step-i${done[i] ? '.done' : i === now ? '.now' : ''}`,
+            { 'aria-current': i === now ? 'step' : undefined }, done[i] ? `✓ ${n}` : n)),
+        nx ? el('button.btn.small.ghost.pm-stage-btn', { type: 'button', title: '에듀파인·결재는 데스크가 볼 수 없어 직접 눌러 옮겨요',
+            onclick: guarded(() => moveStage(nx[1], nx[2])) }, nx[0]) : null);
+}
+
+async function moveStage(stage, msg) {
+    const r = await api.post('/api/edufine/pumui/stage', { id: st.draft.id, stage });
+    setState(r); drawSum();
+    const id = st.draft.id;
+    toast(msg, 'info', 6000, { action: { label: '되돌리기', onClick: guarded(async () => {
+        setState(await api.post('/api/edufine/pumui/stage', { id, stage: r.prev })); drawSum();
+    }) } });
+}
+
+// 왼쪽 목록에서 다른 품의를 고름(EF1): 그 품의가 확장 담기·넣기 대상이 됨
+export async function selectPumui(id) {
+    setState(await api.post('/api/edufine/pumui/select', { id }));
+    draw();
 }
 
 function drawBytes() {
