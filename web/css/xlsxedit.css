@@ -403,4 +403,4 @@
 }
 /* 두 줄 칸: 고치기·수식 입력칸이 textarea (Alt+Enter 줄 바꿈) */
 textarea.xlsx-cell-inp, textarea.xlsx-fx-inp { resize: none; overflow: hidden; line-height: 20px; white-space: pre; }
-textarea.xlsx-fx-inp { padding-top: 3px; padding-bottom: 3px; box-sizing: border-box; }
+textarea.xlsx-fx-inp { padding-top: 0; padding-bottom: 0; box-sizing: border-box; line-height: calc(var(--btn-h-sm) - 2px); }   /* 두 번째 줄이 반쯤 보이지 않게 */
