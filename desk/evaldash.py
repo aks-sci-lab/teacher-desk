@@ -14,7 +14,7 @@ import json
 import re
 from datetime import date, datetime, timedelta
 
-from . import evalplan, evalrun
+from . import evalexport, evalplan, evalrun
 
 STATUSES = ("", "인정", "미인정", "재응시")
 
@@ -74,17 +74,17 @@ def _grading(db, ws, grade):
 
 
 def _tablet(db, draft_id, grade):
-    """태블릿 평가 → {반: {state, done(낸 수), total, absent:[(번호, 이름)]}} (마감한 반만 안 낸 학생을 결시로)."""
+    """태블릿 평가 → {반: {state, done(낸 수), total, absent:[(번호, 이름)]}} (마감한 반만, 입장 안 한 학생을 결시 후보로)."""
     out = {}
     for c in db.query("SELECT eval_id, name FROM eval_class WHERE draft_id = ?", (draft_id,)):
         cloud = db.one("SELECT status FROM eval_cloud WHERE eval_id = ?", (c["eval_id"],))
         if not cloud or cloud["status"] == "deleted":
             continue
-        seats = db.query("SELECT label, serial, status FROM eval_seat WHERE eval_id = ? ORDER BY serial, code", (c["eval_id"],))
+        seats = db.query("SELECT label, serial, status, uid FROM eval_seat WHERE eval_id = ? ORDER BY serial, code", (c["eval_id"],))
         done = sum(1 for s in seats if s["status"] == "submitted")
         absent = []
-        if cloud["status"] == "closed":
-            absent = [(s["serial"] or i + 1, s["label"] or "") for i, s in enumerate(seats) if s["status"] != "submitted"]
+        if cloud["status"] == "closed":   # 결시 후보 = 이름 있는 자리 가운데 입장하지 않은 학생(들어와 안 낸 학생은 미제출, 결시 아님 — 선생님 12-10)
+            absent = [(s["serial"] or i + 1, s["label"] or "") for i, s in enumerate(seats) if s["label"] and not s["uid"] and s["status"] != "submitted"]
         out[evalrun.norm_class(c["name"], grade) or c["name"]] = {
             "state": cloud["status"], "done": done, "total": len(seats), "absent": absent}
     return out
@@ -151,6 +151,7 @@ def board(db, year=None, term=None, today=None):
     year, term = int(year or y0), int(term or t0)
     today = today or date.today()
     cards = []
+    exams = evalexport.list_evals(db)
     for sub in evalplan.list_subjects(db):
         plan = db.one("SELECT * FROM eval_plan WHERE subject_id = ? AND year = ? AND term = ?", (sub["id"], year, term))
         if not plan:
@@ -161,9 +162,13 @@ def board(db, year=None, term=None, today=None):
                 continue
             classes, _ = evalrun.area_classes(db, a["id"])
             runs = {r["cls"]: r for r in evalrun.runs(db, a["id"])["classes"]}
-            link = db.one("SELECT ws FROM eval_link WHERE area_id = ?", (a["id"],))
-            grading = _grading(db, link["ws"], g) if link else {}
             drafts = db.query("SELECT id, title, sheet FROM eval_draft WHERE area_id = ? ORDER BY id", (a["id"],))
+            link = db.one("SELECT ws FROM eval_link WHERE area_id = ?", (a["id"],))
+            if not link:   # 태블릿 답을 넘겨받은 채점 평가는 저절로 이어짐(M4-2: 평가 목록에 draft·area 가 적힘)
+                mine = {d["id"] for d in drafts}
+                w = next((w for w in exams if w.get("area") == a["id"] or w.get("draft") in mine), None)
+                link = {"ws": w["id"]} if w else None
+            grading = _grading(db, link["ws"], g) if link else {}
             tablet = {}
             for d in drafts:
                 for k, v in _tablet(db, d["id"], g).items():

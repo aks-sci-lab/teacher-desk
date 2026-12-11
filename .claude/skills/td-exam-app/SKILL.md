@@ -8,8 +8,8 @@ description: teacher-desk 의 평가 채점 앱(web/exam — 예전 EvalAI, 2026
 계획: 평가 앱 옮기기 M0~M6 (Claude Doc https://claude.ai/artifact/WGDbEQPGWgji4Y1xDcF9qV). M0 들여오기(#335), M1 나누기(이 스킬), M2 AI 를 데스크 설정 하나로(아래 '4. AI 연결').
 
 ## 1. 구조
-- `web/exam/index.html` 틀(머리·마크업·dialog 37개) + `css/app-1.css`·`app-2.css` + `js/00-pcstore.js` ~ `17-desk-open.js`.
-- **모듈이 아님.** 평범한 `<script src>` 18개(00~17)를 body 끝(원래 인라인 스크립트 자리)에 번호 차례로. `defer`·`async`·`type=module` 금지(실행 차례가 바뀜). 모든 함수·`const`·`let` 은 파일 사이에서 함께 쓰는 전역(onclick 585곳이 이름으로 부름).
+- `web/exam/index.html` 틀(머리·마크업·dialog 37개) + `css/app-1.css`·`app-2.css` + `js/00-pcstore.js` ~ `18-tablet.js`.
+- **모듈이 아님.** 평범한 `<script src>` 19개(00~18)를 body 끝(원래 인라인 스크립트 자리)에 번호 차례로. `defer`·`async`·`type=module` 금지(실행 차례가 바뀜). 모든 함수·`const`·`let` 은 파일 사이에서 함께 쓰는 전역(onclick 585곳이 이름으로 부름).
 - 열리는 곳: 두 번째 문 `desk/examgate.py`(데스크 포트+1, `/exam/` 정적 파일만, CSP 는 html 에만, 종류는 `TYPES` 로 직접). 데스크 문은 `/exam/` 을 안 줌. AI 는 같은 문의 `/v1/chat/completions` → `desk/examai.py`(가림 없음 — 선생님 결정, 동의 `exam_ai_ok`, 캐시 지점 `_split_grading`).
 
 | 파일 | 담은 것(대표 전역) |
@@ -26,11 +26,13 @@ description: teacher-desk 의 평가 채점 앱(web/exam — 예전 EvalAI, 2026
 | 12·13-exam-editor | 정기고사 출제 화면 `XM`(한 객체를 두 파일로: 13 은 `Object.assign(XM,{…})`)·rhwp 미리보기 `RH`·`HPV` |
 | 14-exam-check / 15-coach-report | 원안 검토 `XR` / 문제 코치 `QC`·자기 보고서 `SR` |
 | 16-cli-chat | 업무 데스크 AI `CX`(`CX.desk()`)·`deskAiOpen`·문항 AI 채팅 `XA` |
-| 17-desk-open | 데스크 [평가] 한눈에 보기 칸 → 주소 끝 `#ws=번호` 로 그 평가 바로 열기(`deskOpenWs`, 첫 `homeOpen` 뒤·hashchange) |
+| 17-desk-open | 데스크가 주소 끝으로 보내는 신호 받기(`deskOpenWs`, 첫 `homeOpen` 뒤·hashchange): `#ws=번호` 그 평가 열기, `#take=작업대&n=수` 태블릿 답 받기 |
+| 18-tablet | 태블릿 답 받기 `TK`(M4-2): `/tablet/pack` → `TK.merge`(순수, 시험 `tests/exam-tablet.test.cjs`)·답 카드 그림·요약, 평가 목록 항목에 `draft`·`area`·`src:'tablet'`, 태블릿 평가면 `llm` 을 감싸 채점 글 머리 '손글씨 전사본'→'태블릿에 직접 쓴 글'(04-grade 는 글자 수 한도) |
 
 ## 2. 함정
 - 한 파일 안에서는 뒤에 있는 함수를 먼저 부를 수 있었지만 **파일을 넘으면 안 됨**: 불러오는 동안 곧바로 도는 줄(맨 위 `ONE.claim()`·`dbOpen`·`render()` 등)이 뒤 파일의 이름을 부르면 `ReferenceError`. 새 코드는 쓰이는 파일보다 앞 번호 파일에 두거나 함수 안에서만 부른다.
 - 파일을 새로 만들면 index.html 의 `<script>` 줄과 번호를 함께. `tests/test_exam.py` 가 js 폴더와 script 줄이 같은지·600줄 넘는지 본다.
+- 켤 때 14 의 시작 묶음이 15·16 보다 먼저 돈다 → 01~14 의 함수가 켤 때 부르는 길에서 16 의 `CX` 같은 이름을 쓰면 `typeof` 로 지킴(12-11 `mShort` 가 `CX is not defined` 로 목록을 비웠음).
 - 긴 한 줄 코드가 많다 → `grep -n` 대신 `python3 -I` 로 앞뒤 200자씩.
 - 채점 글 문구(`학생 답안 전사:`·`학생 답안 N건:`)를 바꾸면 `examai._GRADE_MARKS` 도(시험이 알림).
 - 브라우저 기본 창(alert·confirm·prompt) 금지(`tests/test_native_dialog_guard.py`) → `js/00-dialog.js` 의 `await appConfirm(글)`(true/false)·`await appPrompt(글, 처음 값)`(취소 null)·`appAlert(글)`. 부르는 함수를 `async` 로 바꾸면 그 함수의 돌려받는 값·오류를 쓰는 곳도 `await`(예: `XR.match`·`SR.okAI`·`PF.askPps`), 값을 바로 써야 하는 함수는 `.then` 으로(예: `GA.apply`). 창은 한 번에 하나씩 차례로 뜸.
