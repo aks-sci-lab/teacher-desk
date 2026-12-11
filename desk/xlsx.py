@@ -54,11 +54,9 @@ def _tint(hex6, tint):
     return "#" + "".join(f"{max(0, min(255, v)):02X}" for v in rgb)
 
 
-def _fill_colors(z, names):
-    """칸 서식 번호(s) → 배경색 '#RRGGBB' (흰색·채우기 없음은 None)."""
-    if "xl/styles.xml" not in names:
-        return []
-    root = ET.fromstring(safezip.read(z, "xl/styles.xml", XlsxError))
+def fill_list(root):
+    """styles.xml 뿌리에서 채우기(fills) 번호 → 배경색 '#RRGGBB' 목록 (흰색·채우기 없음은 None).
+    xlsx.read 와 편집기(xlsxedit) 가 같이 씀."""
     fills = []
     for f in root.findall("m:fills/m:fill", NS):
         pf = f.find("m:patternFill", NS)
@@ -78,6 +76,15 @@ def _fill_colors(z, names):
                 elif fg.get("indexed") is not None:
                     color = None if fg.get("indexed") in ("64", "9", "1") else "#C9C9C9"
         fills.append(color)
+    return fills
+
+
+def _fill_colors(z, names):
+    """칸 서식 번호(s) → 배경색 '#RRGGBB' (흰색·채우기 없음은 None)."""
+    if "xl/styles.xml" not in names:
+        return []
+    root = ET.fromstring(safezip.read(z, "xl/styles.xml", XlsxError))
+    fills = fill_list(root)
     out = []
     for xf in root.findall("m:cellXfs/m:xf", NS):
         fid = int(xf.get("fillId") or 0)
@@ -95,8 +102,9 @@ def cell_text(v):
     return str(v)
 
 
-def read(data):
-    """[{name, rows: [[값...]], merges: [(r1, c1, r2, c2)], fills: {(행, 열): '#RRGGBB'}}]  값은 str 또는 float."""
+def open_book(data):
+    """xlsx 바이트를 열어 (zip, 안의 파일 이름 집합, 공유 글자 목록, workbook.xml 뿌리, 시트 rId → 경로) 를 돌려줍니다.
+    xlsx.read 와 편집기(xlsxedit.read_editable) 가 같이 씀."""
     try:
         z = zipfile.ZipFile(safezip.as_file(data))
     except zipfile.BadZipFile:
@@ -112,6 +120,12 @@ def read(data):
         for r in ET.fromstring(safezip.read(z, "xl/_rels/workbook.xml.rels", XlsxError)).findall("rel:Relationship", NS):
             target = r.get("Target").lstrip("/")
             rels[r.get("Id")] = target if target.startswith("xl/") else "xl/" + target
+    return z, names, shared, wb, rels
+
+
+def read(data):
+    """[{name, rows: [[값...]], merges: [(r1, c1, r2, c2)], fills: {(행, 열): '#RRGGBB'}}]  값은 str 또는 float."""
+    z, names, shared, wb, rels = open_book(data)
     styles = _fill_colors(z, names)
     sheets, cells = [], 0
     for i, sh in enumerate(wb.findall("m:sheets/m:sheet", NS)):

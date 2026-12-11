@@ -35,11 +35,6 @@ class CalError(Exception):
     pass
 
 
-def default_school_year(today=None):
-    today = today or date.today()
-    return today.year if today.month >= 3 else today.year - 1
-
-
 def ay_date(school_year, month, day):
     """연도가 없는 날짜 → 학년도 기준 날짜 (없는 날이면 None)."""
     try:

@@ -11,8 +11,8 @@ import zipfile
 import xml.etree.ElementTree as ET
 from xml.sax.saxutils import escape
 
-from . import safezip, xlsxstyle
-from .xlsx import NS, THEME, XlsxError, _text, _tint, col_index
+from . import safezip, xlsx, xlsxstyle
+from .xlsx import NS, XlsxError, _text, col_index
 
 MAX_EDIT_ROWS = 2000
 MAX_EDIT_COLS = 60
@@ -89,25 +89,7 @@ def _read_styles(z, names):
         return []
     root = ET.fromstring(safezip.read(z, "xl/styles.xml", XlsxError))
 
-    fills = []
-    for f in root.findall("m:fills/m:fill", NS):
-        pf = f.find("m:patternFill", NS)
-        color = None
-        if pf is not None and pf.get("patternType") not in (None, "none", "gray125"):
-            fg = pf.find("m:fgColor", NS)
-            if fg is None:
-                fg = pf.find("m:bgColor", NS)
-            if fg is not None:
-                if fg.get("rgb"):
-                    hex6 = fg.get("rgb")[-6:].upper()
-                    color = None if hex6 == "FFFFFF" else "#" + hex6
-                elif fg.get("theme") is not None:
-                    t = int(fg.get("theme"))
-                    color = _tint(THEME[t] if t < len(THEME) else "CCCCCC", float(fg.get("tint") or 0))
-                    color = None if color.upper() == "#FFFFFF" else color
-                elif fg.get("indexed") is not None:
-                    color = None if fg.get("indexed") in ("64", "9", "1") else "#C9C9C9"
-        fills.append(color)
+    fills = xlsx.fill_list(root)
 
     bolds = []
     for fn in root.findall("m:fonts/m:font", NS):
@@ -171,21 +153,7 @@ def _read_cols(root):
 
 def read_editable(data):
     """편집용 시트 목록 반환. 각 시트는 part·rows·merges·fills·styles·cols·cached·locked·dateCells·truncated 포함."""
-    try:
-        z = zipfile.ZipFile(safezip.as_file(data))
-    except zipfile.BadZipFile:
-        raise XlsxError("엑셀(.xlsx) 파일이 아닙니다. 예전 .xls 는 엑셀에서 .xlsx 로 다시 저장해 주세요.")
-    names = set(z.namelist())
-    shared = []
-    if "xl/sharedStrings.xml" in names:
-        root = ET.fromstring(safezip.read(z, "xl/sharedStrings.xml", XlsxError))
-        shared = [_text(si) for si in root.findall("m:si", NS)]
-    wb = ET.fromstring(safezip.read(z, "xl/workbook.xml", XlsxError))
-    rels = {}
-    if "xl/_rels/workbook.xml.rels" in names:
-        for r in ET.fromstring(safezip.read(z, "xl/_rels/workbook.xml.rels", XlsxError)).findall("rel:Relationship", NS):
-            target = r.get("Target").lstrip("/")
-            rels[r.get("Id")] = target if target.startswith("xl/") else "xl/" + target
+    z, names, shared, wb, rels = xlsx.open_book(data)
     xf_styles = _read_styles(z, names)
 
     sheets, total_cells = [], 0
