@@ -1,4 +1,4 @@
-// 📊 엑셀 편집기 왼쪽 막대(한글 편집기와 같은 .hwp-panel·.hwp-file·.hwp-tabs·.hwp-tool 구조)·서식·수식·오른쪽 클릭 메뉴
+// 📊 엑셀 편집기 왼쪽 막대(한글 편집기와 같은 .hwp-panel·.hwp-file·.hwp-tool 구조, 탭 없이 모두 펼침)·서식·수식·오른쪽 클릭 메뉴
 import { el, guarded, toast, modal, askConfirm } from '../ui.js';
 import { api } from '../api.js';
 import { showMenu } from '../ctxmenu.js';
@@ -8,25 +8,6 @@ import { buildFmtBar, openFormatDialog, toggleProp, setProp } from './xlsxfmtui.
 
 const toolBtn = (ico, label, title, fn, cls = '') => el(`button.hwp-tool${cls}`, { type: 'button', title, onclick: fn },
     el('span.hwp-ico.txt', ico), el('small', label));
-
-function makeTabs(defs, defaultKey) {
-    const strip = el('div.hwp-tabs', { role: 'tablist', 'aria-label': '엑셀 메뉴' });
-    const box = el('div.hwp-tabbox', strip);
-    const btns = new Map(), bodies = new Map();
-    const show = k => {
-        for (const [kk, b] of btns) { b.classList.toggle('on', kk === k); b.setAttribute('aria-selected', String(kk === k)); }
-        for (const [kk, body] of bodies) body.hidden = kk !== k;
-    };
-    for (const [k, label, body] of defs) {
-        const b = el('button.hwp-tab', { type: 'button', role: 'tab', onclick: () => show(k) }, label);
-        body.classList.add('hwp-tabbody');
-        body.setAttribute('role', 'tabpanel');
-        btns.set(k, b); bodies.set(k, body);
-        strip.append(b); box.append(body);
-    }
-    show(defaultKey);
-    return box;
-}
 
 export function buildPanel(ed) {
     ed.titleInp = el('input.xlsx-title', {
@@ -55,48 +36,33 @@ export function buildPanel(ed) {
     const quickTools = el('div.hwp-tools', { style: `grid-template-columns: repeat(${versBtn ? 6 : 5}, minmax(0, 1fr)); padding: 6px 0; border-bottom: 1px solid var(--line);` },
         ed.saveBtn, ed.undoBtn, ed.redoBtn, copyBtn, ed.exportBtn, versBtn);
 
-    // 탭 ① 편집
+    // 탭 없이 모두 펼쳐 둠 (선생님 12-11 "카드 형태로 하지 말고 다 풀어놔"): 서식 → 편집 → 수식 → 줄·열
     const findInp = el('input.hwp-find', {
         type: 'search', placeholder: '칸 글자 찾기 (Enter)',
         onkeydown: e => { if (e.key === 'Enter') { e.preventDefault(); findNextCell(ed, findInp.value); } },
     });
-    const editTab = el('div',
-        el('div.hwp-grp', el('h4', '선택 칸', el('kbd', 'Ctrl+C/X')),
+    const grp = (title, key, ...kids) => el('div.hwp-grp', el('h4', title, key ? el('kbd', key) : null), ...kids);
+    const tools = el('div.xlsx-tools-all',
+        grp('서식', 'Ctrl+1', buildFmtBar(ed)),
+        grp('편집', null,
             el('div.hwp-tools',
-                toolBtn('📋', '복사', '선택 범위 복사 (Ctrl+C)', () => ed.copyRange()),
                 toolBtn('✂', '잘라내기', '선택 범위 잘라내기 (Ctrl+X)', () => { ed.copyRange(); ed.clearRange(); }),
                 toolBtn('⌫', '지우기', '선택 범위 비우기 (Delete)', () => ed.clearRange()),
-                toolBtn('▣', '전체', '시트 전체 선택 (Ctrl+A)', () => { const sh = ed.sheet(); ed.selectRange(0, 0, sh.rows.length - 1, sh.rows[0].length - 1); }))),
-        el('div.hwp-grp', el('h4', '칸 찾기'), findInp));
-
-    // 탭 ② 서식 (X2: 기존 파일도 — 원본의 다른 서식은 그대로 지키고 바꾼 칸만 새 서식)
-    const fmtTab = el('div',
-        el('div.hwp-grp', el('h4', '글자·칸', el('kbd', 'Ctrl+1')), buildFmtBar(ed)),
-        ed.existing ? null : el('div.hwp-grp', el('h4', '병합'), el('div.hwp-tools',
-            toolBtn('⊞', '병합', '선택한 여러 칸 병합 / 풀기', () => toggleMerge(ed)))));
-
-    // 탭 ③ 표
-    const tableTab = ed.existing
-        ? el('div', el('p.hwp-note', '기존 엑셀 파일은 수식·병합이 어긋나지 않게 줄·열·시트 편집을 잠가 두었어요.'))
-        : el('div',
-            el('div.hwp-grp', el('h4', '줄·열·시트'),
-                el('div.hwp-tools',
-                    toolBtn('+줄', '줄 넣기', '아래에 줄 넣기', () => ed.addRow()),
-                    toolBtn('-줄', '줄 지우기', '선택한 줄 지우기', () => ed.delRow()),
-                    toolBtn('+열', '열 넣기', '오른쪽에 열 넣기', () => ed.addCol()),
-                    toolBtn('-열', '열 지우기', '선택한 열 지우기', () => ed.delCol()))));
-
-    // 탭 ④ 수식 (기존·새 엑셀 모두 동작)
-    const fnTab = el('div',
-        el('div.hwp-grp', el('h4', '선택 범위 자동 수식'),
+                toolBtn('▣', '전체', '시트 전체 선택 (Ctrl+A)', () => { const sh = ed.sheet(); ed.selectRange(0, 0, sh.rows.length - 1, sh.rows[0].length - 1); }),
+                ed.existing ? null : toolBtn('⊞', '병합', '선택한 여러 칸 병합 / 풀기', () => toggleMerge(ed))),
+            findInp),
+        grp('수식', 'Alt+=',
             el('div.hwp-tools',
                 toolBtn('Σ', '합계', '선택 범위 아래/오른쪽에 =SUM(...) 넣기', () => autoFunc(ed, 'SUM')),
                 toolBtn('x̄', '평균', '선택 범위 아래/오른쪽에 =AVERAGE(...) 넣기', () => autoFunc(ed, 'AVERAGE')),
                 toolBtn('↑', '최댓값', '선택 범위 아래/오른쪽에 =MAX(...) 넣기', () => autoFunc(ed, 'MAX')),
-                toolBtn('↓', '최솟값', '선택 범위 아래/오른쪽에 =MIN(...) 넣기', () => autoFunc(ed, 'MIN')))));
-
-    const tabs = makeTabs([['format', '서식', fmtTab], ['edit', '편집', editTab], ['table', '표', tableTab], ['func', '수식', fnTab]],
-        'format');
+                toolBtn('↓', '최솟값', '선택 범위 아래/오른쪽에 =MIN(...) 넣기', () => autoFunc(ed, 'MIN')))),
+        ed.existing ? null : grp('줄·열', null,
+            el('div.hwp-tools',
+                toolBtn('+줄', '줄 넣기', '아래에 줄 넣기', () => ed.addRow()),
+                toolBtn('-줄', '줄 지우기', '선택한 줄 지우기', () => ed.delRow()),
+                toolBtn('+열', '열 넣기', '오른쪽에 열 넣기', () => ed.addCol()),
+                toolBtn('-열', '열 지우기', '선택한 열 지우기', () => ed.delCol()))));
 
     const keys = el('details.hwp-keys',
         el('summary', '엑셀 단축키'),
@@ -105,6 +71,7 @@ export function buildPanel(ed) {
             el('dt', el('kbd', 'Ctrl+C / V')), el('dd', '복사 · 붙여넣기'),
             el('dt', el('kbd', 'Ctrl+Z / Y')), el('dd', '되돌리기 · 다시 하기'),
             el('dt', el('kbd', 'F2')), el('dd', '칸 고치기 (Enter 는 아래 칸으로)'),
+            el('dt', el('kbd', '입력 중 화살표')), el('dd', '입력 끝내고 그 칸으로 (F2 로 고칠 땐 글자 커서)'),
             el('dt', el('kbd', 'Ctrl+화살표')), el('dd', '자료 끝으로 (Shift 같이 누르면 선택)'),
             el('dt', el('kbd', 'Ctrl+D / R')), el('dd', '아래 · 오른쪽으로 채우기'),
             el('dt', el('kbd', 'Ctrl+Enter')), el('dd', '선택 칸 모두에 같은 값'),
@@ -116,7 +83,7 @@ export function buildPanel(ed) {
             el('dt', el('kbd', '오른쪽 아래 네모')), el('dd', '끌어서 채우기 (1·2·3, 1반·2반, 날짜, 요일)'),
             el('dt', el('kbd', 'Delete')), el('dd', '선택 칸 지우기')));
 
-    return el('aside.hwp-panel.xlsx-panel', fileHead, quickTools, tabs, keys);
+    return el('aside.hwp-panel.xlsx-panel', fileHead, quickTools, tools, keys);
 }
 
 export function findNextCell(ed, query) {

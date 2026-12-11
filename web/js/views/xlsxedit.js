@@ -11,7 +11,7 @@ import { buildPanel, promptRenameSheet } from './xlsxtools.js';
 import { rebaseAfterSave, askOnConflict } from './xlsxsave.js';
 import { renderGrid, renderBody, scrollToCell } from './xlsxgrid.js';
 import { effStyle, formatValue, styleClass, fmtDiffs, snapshotFmt, parseInput, applyFmt } from './xlsxfmt.js';
-import { onGridKey, onPaste, copyRange, historyStep, setupGridExtras, placeGridExtras, editKeys, resetKeyIn } from './xlsxkeys.js';
+import { onGridKey, onPaste, copyRange, historyStep, setupGridExtras, placeGridExtras, editKeys, resetKeyIn, arrowAfterIme } from './xlsxkeys.js';
 
 const { MAX_ROWS, MAX_COLS } = XLSX_LIMITS;
 const MAX_UNDO = 40;
@@ -255,6 +255,7 @@ class XlsxEditor {
         const td = this.cellMap.get(`${r},${c}`);
         if (!td) return;
         this.editing = true;
+        this.enterMode = initChar !== null;   // 엑셀처럼: 글자를 쳐서 시작 = 입력 모드(화살표로 끝내고 옮김), F2·두 번 누르기 = 고치기 모드(화살표는 글자 커서)
         const sh = this.sheet(), cur = initChar !== null ? initChar : (sh.rows[r][c] ?? '');
         const inp = el('textarea.xlsx-cell-inp', { rows: 1, spellcheck: false });   // 두 줄 칸의 줄 바꿈을 지키려고 textarea
         inp.value = cur;
@@ -263,11 +264,12 @@ class XlsxEditor {
         inp.focus(); inp.setSelectionRange(cur.length, cur.length);
         inp.addEventListener('keydown', e => { e.stopPropagation(); editKeys(this, e); });
         inp.addEventListener('blur', () => { if (this.editing) this.finishEdit(true); });
+        inp.addEventListener('compositionend', () => arrowAfterIme(this));
     }
 
     finishEdit(commit) {
         if (!this.editing) return;
-        this.editing = false;
+        this.editing = false; this.pendingArrow = null;
         const { r, c } = this.editPos, val = this.editInp?.value ?? '';
         if (this.editInp === this.keyIn) resetKeyIn(this);
         this.editInp = null;
