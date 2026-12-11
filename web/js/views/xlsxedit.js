@@ -3,15 +3,16 @@ import { api } from '../api.js';
 import { el, clear, guarded, toast, download, modal } from '../ui.js';
 import { openTab, closeTab, emit } from '../shell.js';
 import {
-    colLetter, evalFormula, XLSX_LIMITS, isNumericText, normalizeSheet,
-    snapshotOrig, collectDiffs, buildMergeLookup, rangeBounds, rangeRefText, rangeStats,
+    evalFormula, XLSX_LIMITS, isNumericText, normalizeSheet,
+    snapshotOrig, collectDiffs, rangeBounds, rangeRefText, rangeStats,
 } from './xlsxcalc.js';
 import { viewButton, drawViewButton } from '../hwp/viewmode.js';
-import { buildPanel, showCellMenu, promptRenameSheet } from './xlsxtools.js';
+import { buildPanel, promptRenameSheet } from './xlsxtools.js';
 import { rebaseAfterSave, askOnConflict } from './xlsxsave.js';
+import { renderGrid, renderBody, scrollToCell } from './xlsxgrid.js';
 import { onGridKey, onPaste, copyRange, historyStep, setupGridExtras, placeGridExtras, editKeys, resetKeyIn } from './xlsxkeys.js';
 
-const { DEFAULT_COLS, MAX_ROWS, MAX_COLS } = XLSX_LIMITS;
+const { MAX_ROWS, MAX_COLS } = XLSX_LIMITS;
 const MAX_UNDO = 40;
 
 let seq = 0;
@@ -85,7 +86,10 @@ class XlsxEditor {
         this.gridWrap = el('div.xlsx-grid-wrap', { tabIndex: 0 });
         this.gridWrap.addEventListener('keydown', e => onGridKey(this, e));
         this.gridWrap.addEventListener('paste', e => onPaste(this, e));
-        this.gridWrap.addEventListener('scroll', () => { if (!this.editing) placeGridExtras(this); });
+        this.gridWrap.addEventListener('scroll', () => {
+            if (this.editing || this._scrollRaf) return;
+            this._scrollRaf = requestAnimationFrame(() => { this._scrollRaf = 0; renderBody(this); placeGridExtras(this); });
+        });
         setupGridExtras(this);
         this.sheetBar = el('div.xlsx-sheets');
         this.statsEl = el('span.xlsx-stats', '');
@@ -137,9 +141,10 @@ class XlsxEditor {
     setState(text, dirty) { this.dirty = dirty; this.stateEl.textContent = text; this.stateEl.classList.toggle('dirty', dirty); }
     markDirty() { this.setState('고침 있음', true); this.undoBtn.disabled = !this.undoStack.length; }
 
+    // 칸 값 묶음([{r, c, prev}]) 또는 종류 있는 기록({kind, …}, xlsxkeys.js UNDO_KINDS)
     pushUndo(entries) {
-        if (!entries.length) return;
-        this.undoStack.push({ sheetIdx: this.active, entries });
+        if (Array.isArray(entries) && !entries.length) return;
+        this.undoStack.push(Array.isArray(entries) ? { sheetIdx: this.active, entries } : { sheetIdx: this.active, ...entries });
         this.redoStack.length = 0;
         if (this.redoBtn) this.redoBtn.disabled = true;
         if (this.undoStack.length > MAX_UNDO) this.undoStack.shift();
@@ -160,86 +165,7 @@ class XlsxEditor {
         return raw;
     }
 
-    renderGrid() {
-        const sh = this.sheet();
-        if (!sh) return;
-        this.bannerEl.hidden = !sh.truncated;
-        const nrows = sh.rows.length;
-        const ncols = sh.rows[0]?.length || DEFAULT_COLS;
-        const { spans, hidden } = buildMergeLookup(sh);
-        this.cellMap.clear();
-
-        const corner = el('th.xlsx-corner', { title: '전체 선택 (Ctrl+A)', onmousedown: e => { e.preventDefault(); this.selectRange(0, 0, nrows - 1, ncols - 1); this.focusGrid(); } }, '');
-        const theadRow = el('tr', corner);
-        for (let c = 0; c < ncols; c++) {
-            const th = el('th', { 'data-c': c }, colLetter(c));
-            if (sh.colWidths[c]) th.style.width = `${sh.colWidths[c]}px`;
-            th.addEventListener('mousedown', e => {
-                if (e.target.classList.contains('xlsx-col-rz') || e.button !== 0) return;
-                e.preventDefault();
-                if (e.shiftKey) this.selEnd = { r: nrows - 1, c };
-                else { this.sel = { r: 0, c }; this.selEnd = { r: nrows - 1, c }; }
-                this.dragMode = 'col';
-                this.highlightSel(); this.syncFx(); this.focusGrid();
-            });
-            th.addEventListener('mouseenter', () => {
-                if (this.dragMode !== 'col') return;
-                this.selEnd = { r: nrows - 1, c }; this.highlightSel(); this.syncFx();
-            });
-            th.append(el('span.xlsx-col-rz', { onmousedown: e => this.startResize(e, c, th) }));
-            theadRow.append(th);
-        }
-
-        const tbody = el('tbody');
-        for (let r = 0; r < nrows; r++) {
-            const rn = el('th.xlsx-rn', { 'data-r': r }, String(r + 1));
-            rn.addEventListener('mousedown', e => {
-                if (e.button !== 0) return;
-                e.preventDefault();
-                if (e.shiftKey) this.selEnd = { r, c: ncols - 1 };
-                else { this.sel = { r, c: 0 }; this.selEnd = { r, c: ncols - 1 }; }
-                this.dragMode = 'row';
-                this.highlightSel(); this.syncFx(); this.focusGrid();
-            });
-            rn.addEventListener('mouseenter', () => {
-                if (this.dragMode !== 'row') return;
-                this.selEnd = { r, c: ncols - 1 }; this.highlightSel(); this.syncFx();
-            });
-            const tr = el('tr', rn);
-            for (let c = 0; c < ncols; c++) {
-                const key = `${r},${c}`;
-                if (hidden.has(key)) continue;
-                const td = el('td.xlsx-cell', { 'data-r': r, 'data-c': c });
-                const sp = spans.get(key);
-                if (sp) { if (sp.rs > 1) td.rowSpan = sp.rs; if (sp.cs > 1) td.colSpan = sp.cs; }
-                const txt = el('span.xlsx-cell-txt');
-                td.append(txt);
-                this.applyCellLook(sh, td, txt, r, c);
-                td.addEventListener('mousedown', e => {
-                    if (e.button !== 0) return;
-                    if (this.editing) this.finishEdit(true);
-                    if (e.shiftKey) this.selEnd = { r, c };
-                    else { this.sel = { r, c }; this.selEnd = { r, c }; }
-                    this.dragMode = 'cell';
-                    this.highlightSel(); this.syncFx(); this.focusGrid();
-                });
-                td.addEventListener('mouseenter', () => {
-                    if (this.dragMode !== 'cell') return;
-                    this.selEnd = { r, c }; this.highlightSel(); this.syncFx();
-                });
-                td.addEventListener('dblclick', () => { if (this.viewing) this.setViewing(false); this.startEdit(r, c); });
-                td.addEventListener('contextmenu', e => showCellMenu(this, e, r, c));
-                this.cellMap.set(key, td);
-                tr.append(td);
-            }
-            tbody.append(tr);
-        }
-        this.tbl = el('table.xlsx-tbl', el('thead', theadRow), tbody);
-        const hadFocus = this.keyIn && document.activeElement === this.keyIn;
-        clear(this.gridWrap, this.tbl);
-        this.highlightSel();
-        if (hadFocus) this.focusGrid();   // 다시 그리면 입력칸이 빠졌다 들어오므로 키보드 자리를 되돌림
-    }
+    renderGrid() { renderGrid(this); }
 
     applyCellLook(sh, td, txt, r, c) {
         const key = `${r},${c}`;
@@ -320,7 +246,7 @@ class XlsxEditor {
         const base = extend ? this.selEnd : this.sel;
         this.select(base.r + dr, base.c + dc, extend);
         const focus = extend ? this.selEnd : this.sel;
-        this.cellMap.get(`${focus.r},${focus.c}`)?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+        scrollToCell(this, focus.r, focus.c);
     }
 
     syncFx() {
@@ -392,9 +318,12 @@ class XlsxEditor {
         if (td && txt) this.applyCellLook(this.sheet(), td, txt, r, c);
     }
 
-    refreshFormulaCells() {
+    refreshFormulaCells() {   // 그려 둔 칸 가운데 수식 칸만 다시 계산
         const sh = this.sheet();
-        for (let r = 0; r < sh.rows.length; r++) for (let c = 0; c < sh.rows[r].length; c++) if (sh.rows[r][c]?.startsWith('=')) this.refreshCell(r, c);
+        for (const key of this.cellMap.keys()) {
+            const [r, c] = key.split(',').map(Number);
+            if (sh.rows[r]?.[c]?.startsWith('=')) this.refreshCell(r, c);
+        }
     }
 
     addRow() { const sh = this.sheet(); if (sh.rows.length >= MAX_ROWS) return toast('최대 2000줄까지 넣을 수 있어요'); sh.rows.splice(this.sel.r + 1, 0, Array(sh.rows[0].length).fill('')); this.renderGrid(); this.markDirty(); }

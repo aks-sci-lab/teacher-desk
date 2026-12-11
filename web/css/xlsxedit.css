@@ -161,7 +161,8 @@
 }
 
 .xlsx-tbl {
-    border-collapse: collapse;
+    border-collapse: separate;   /* collapse 면 고정한 머리줄 위로 스크롤한 줄이 몇 px 새어 보임 */
+    border-spacing: 0;
     table-layout: fixed;
     width: max-content;
     font-size: var(--t-sm);
@@ -170,7 +171,9 @@
 
 .xlsx-tbl th,
 .xlsx-tbl td {
-    border: 1px solid var(--line);
+    border: 0;
+    border-right: 1px solid var(--line);
+    border-bottom: 1px solid var(--line);
     padding: 0;
     height: 26px;
     box-sizing: border-box;
