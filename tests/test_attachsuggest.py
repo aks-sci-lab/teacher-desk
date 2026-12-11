@@ -216,3 +216,15 @@ class SuggestApiTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class DirsByYearTests(unittest.TestCase):
+    def test_current_school_year_first_old_year_last(self):
+        # 선생님 12-11 "현재 학년도 위주로 뜨게": 2026 으로 박지 않고 날짜로 계산한 학년도
+        from desk import tidywait
+        dirs = ["2025학년도/평가", "2026 공문모음/고교", "2026학년도/평가", "양식", "2027학년도/평가"]
+        dec = 1796515200.0   # 2026-12-06 → 2026학년도
+        self.assertEqual(tidywait._dirs_by_year(dirs, dec),
+                         ["2026 공문모음/고교", "2026학년도/평가", "양식", "2025학년도/평가", "2027학년도/평가"])
+        later = 1805000000.0   # 2027-03 이후 → 2027학년도
+        self.assertEqual(tidywait._dirs_by_year(dirs, later)[:1], ["2027학년도/평가"])
