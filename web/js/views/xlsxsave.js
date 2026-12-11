@@ -14,7 +14,7 @@ export function rebaseAfterSave(ed, res) {
 
 export function askOnConflict(ed, message) {
     return new Promise(resolve => {
-        const close = modal({
+        const { close } = modal({
             title: '그 사이 파일이 바뀌었어요',
             body: el('p', { style: 'padding: 6px 22px 20px' }, message || '다른 곳에서 이 파일을 고쳤어요.'),
             actions: [

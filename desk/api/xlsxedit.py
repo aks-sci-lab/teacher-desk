@@ -14,7 +14,7 @@ import time
 import urllib.parse
 
 from ..server import *  # noqa: F401,F403
-from .. import xlsx, xlsxedit, xlsxpatch
+from .. import xlsx, xlsxedit, xlsxpatch, xlsxshift
 from .files import _folderdoc_dir
 from . import hwpedit as hwpedit_api
 
@@ -339,6 +339,18 @@ def post_xlsxedit_save(app, q, body):
         _atomic_write(target, out_bytes)
         _record_created(app, "output", target.name)
         return {"ok": True, "where": "output", "saved_as": target.name, "output": target.name, "target_output": target.name, "sha": _sha(out_bytes)}
+
+
+@api("POST", "/api/xlsxedit/shiftcheck")
+def post_xlsxedit_shiftcheck(app, q, body):
+    """줄·열 넣기/지우기 전에 원본 파일에서 해도 되는지 미리 봄 (X6b — 표·피벗·메모·배열 수식·시트 보호면 쉬운 말로 막음)."""
+    ops = _ops(body)
+    need(ops, "줄·열 넣기 목록이 필요합니다")
+    try:
+        xlsxshift.apply_ops(_read_orig_bytes(app, body), ops)
+    except xlsx.XlsxError as e:
+        raise ApiError(400, str(e))
+    return {"ok": True}
 
 
 @api("POST", "/api/xlsxedit/export")

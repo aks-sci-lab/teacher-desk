@@ -3,7 +3,7 @@ import { api } from '../api.js';
 import { el, clear, guarded, toast, download, modal } from '../ui.js';
 import { openTab, closeTab, emit } from '../shell.js';
 import {
-    evalFormula, XLSX_LIMITS, isNumericText, normalizeSheet,
+    evalFormula, isNumericText, normalizeSheet,
     snapshotOrig, collectDiffs, addCachedValues, rangeBounds, rangeRefText, rangeStats,
 } from './xlsxcalc.js';
 import { viewButton, drawViewButton } from '../hwp/viewmode.js';
@@ -15,7 +15,6 @@ import { attachFormulaHelp, formulaKeys, clearRefMarks } from './xlsxfx.js';
 import { layoutSnap, snapshotLayout, layoutDiffs, afterResize } from './xlsxlayout.js';
 import { onGridKey, onPaste, copyRange, historyStep, setupGridExtras, placeGridExtras, editKeys, resetKeyIn, arrowAfterIme } from './xlsxkeys.js';
 
-const { MAX_ROWS, MAX_COLS } = XLSX_LIMITS;
 const MAX_UNDO = 40;
 
 let seq = 0;
@@ -42,6 +41,7 @@ class XlsxEditor {
         this.name = src.name || '새 엑셀.xlsx';
         this.sheets = [];
         this.origSnap = new Map();
+        this.structOps = [];   // X6 저장 때 보낼 줄·열 넣기/지우기 (기존 파일)
         this.active = 0;
         this.sel = { r: 0, c: 0 };
         this.selEnd = { r: 0, c: 0 };
@@ -131,7 +131,7 @@ class XlsxEditor {
             if (this.existing) { this.origSnap = snapshotOrig(this.sheets); this.baseSha = res?.sha || ''; }
             this.xfs = res?.xfs?.length ? res.xfs : [{}];
             snapshotFmt(this.sheets); snapshotLayout(this.sheets);
-            this.undoStack.length = 0; this.redoStack.length = 0; this.valuesTouched = false;   // 다시 열면(판 되돌리기 포함) 되돌리기 기록은 새로
+            this.undoStack.length = 0; this.redoStack.length = 0; this.valuesTouched = false; this.structOps = [];   // 다시 열면(판 되돌리기 포함) 되돌리기 기록은 새로
             this.loaded = true;
             this.setState('준비됨', false);
             this.renderSheets();
@@ -344,10 +344,6 @@ class XlsxEditor {
         }
     }
 
-    addRow() { const sh = this.sheet(); if (sh.rows.length >= MAX_ROWS) return toast('최대 2000줄까지 넣을 수 있어요'); sh.rows.splice(this.sel.r + 1, 0, Array(sh.rows[0].length).fill('')); this.renderGrid(); this.markDirty(); }
-    delRow() { const sh = this.sheet(); if (sh.rows.length <= 1) return; sh.rows.splice(this.sel.r, 1); this.select(Math.min(this.sel.r, sh.rows.length - 1), this.sel.c); this.renderGrid(); this.markDirty(); }
-    addCol() { const sh = this.sheet(); if (sh.rows[0].length >= MAX_COLS) return toast('최대 60열까지 넣을 수 있어요'); for (const row of sh.rows) row.splice(this.sel.c + 1, 0, ''); this.renderGrid(); this.markDirty(); }
-    delCol() { const sh = this.sheet(); if (sh.rows[0].length <= 1) return; for (const row of sh.rows) row.splice(this.sel.c, 1); this.select(this.sel.r, Math.min(this.sel.c, sh.rows[0].length - 1)); this.renderGrid(); this.markDirty(); }
 
     renderSheets() {
         const items = this.sheets.map((sh, i) => {
@@ -377,6 +373,7 @@ class XlsxEditor {
                 base_sha: this.baseSha || '', as_copy: !!this.asCopy,
                 diffs: [...addCachedValues(this.sheets, collectDiffs(this.sheets, this.origSnap)), ...fmtDiffs(this.sheets, sh => sh.part)],
                 layouts: layoutDiffs(this.sheets, sh => sh.part, false),
+                ops: this.structOps,   // X6: 서버가 맨 먼저 적용, 위 차이는 민 뒤 자리 기준
             };
         }
         return {
@@ -397,8 +394,13 @@ class XlsxEditor {
         if (this.editing) this.finishEdit(true);
         this.saving = true; this.saveBtn.disabled = true; this.setState('저장 중…', this.dirty);
         try {
-            const res = await api.post('/api/xlsxedit/save', this.payload());
+            const payload = this.payload();
+            const res = await api.post('/api/xlsxedit/save', payload);
             this.asCopy = false;
+            if (payload.ops?.length) {   // 줄·열을 바꾼 채 저장 → 저장 기준이 새 파일이라 그 전 기록은 못 되돌림
+                this.structOps = []; this.undoStack.length = 0; this.redoStack.length = 0;
+                this.undoBtn.disabled = true; this.redoBtn.disabled = true;
+            }
             if (this.existing) rebaseAfterSave(this, res);
             snapshotFmt(this.sheets); snapshotLayout(this.sheets);
             if (res.target_path) { this.targetPath = res.target_path; this.tab.spec.file = { path: res.target_path, name: res.saved_as, ext: '.xlsx' }; }
