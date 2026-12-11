@@ -237,14 +237,18 @@
     }
     window.showAppToast = showAppToast;
 
-    // 브라우저 기본 confirm 대신 앱 대화상자(#appConfirmDialog)로 묻는다. Promise<boolean>. 대화상자가 없으면(테스트·옛 화면) confirm.
-    function appConfirm(text, { title = "확인", ok = "확인", cancel = "취소" } = {}) {
+    // 브라우저 기본 confirm 대신 앱 대화상자(#appConfirmDialog)로 묻는다. Promise<boolean>.
+    // danger: 지우기처럼 되돌리기 어려운 일이면 확인 단추를 빨갛게. 대화상자가 없으면(테스트·옛 화면) 기본 창으로 대신한다.
+    function appConfirm(text, { title = "확인", ok = "확인", cancel = "취소", danger = false } = {}) {
       const dialog = typeof document !== "undefined" ? document.getElementById("appConfirmDialog") : null;
-      if (!dialog || typeof dialog.showModal !== "function") return Promise.resolve(window.confirm(text));
+      if (!dialog || typeof dialog.showModal !== "function") return Promise.resolve(window.confirm(text)); // native-dialog-ok: 대화상자 없는 시험·옛 화면의 대체 길
       if (dialog.open) dialog.close("cancel");
       dialog.querySelector("#appConfirmTitle").textContent = title;
       dialog.querySelector("#appConfirmText").textContent = text;
-      dialog.querySelector("#appConfirmOk").textContent = ok;
+      const okButton = dialog.querySelector("#appConfirmOk");
+      okButton.textContent = ok;
+      okButton.classList?.toggle("button-danger", Boolean(danger));
+      okButton.classList?.toggle("button-primary", !danger);
       dialog.querySelector("#appConfirmCancel").textContent = cancel;
       dialog.returnValue = "";
       return new Promise((resolve) => {
@@ -254,6 +258,29 @@
       });
     }
     window.appConfirm = appConfirm;
+
+    // 브라우저 기본 prompt 대신 앱 대화상자(#appPromptDialog)로 글을 받는다. Promise<string|null>(취소하면 null).
+    function appPrompt(text, { title = "입력", ok = "확인", cancel = "취소", value = "", danger = false } = {}) {
+      const dialog = typeof document !== "undefined" ? document.getElementById("appPromptDialog") : null;
+      if (!dialog || typeof dialog.showModal !== "function") return Promise.resolve(window.prompt(text, value)); // native-dialog-ok: 대화상자 없는 시험·옛 화면의 대체 길
+      if (dialog.open) dialog.close("cancel");
+      dialog.querySelector("#appPromptTitle").textContent = title;
+      dialog.querySelector("#appPromptText").textContent = text;
+      const input = dialog.querySelector("#appPromptInput");
+      input.value = value;
+      const okButton = dialog.querySelector("#appPromptOk");
+      okButton.textContent = ok;
+      okButton.classList?.toggle("button-danger", Boolean(danger));
+      okButton.classList?.toggle("button-primary", !danger);
+      dialog.querySelector("#appPromptCancel").textContent = cancel;
+      dialog.returnValue = "";
+      return new Promise((resolve) => {
+        dialog.addEventListener("close", () => resolve(dialog.returnValue === "ok" ? input.value : null), { once: true });
+        dialog.showModal();
+        input.focus();
+      });
+    }
+    window.appPrompt = appPrompt;
 
     // 편제표·결과 업로드·집계·통계는 브라우저 안에서만 처리하므로 로그인 없이 사용한다.
     // 교사 로그인은 서버에 자료를 만드는 웹 수강신청 기능에서만 요구한다.
@@ -932,13 +959,13 @@
       if (!requireLocalWorkspaceAccess()) return;
       const recentBackup = Date.now() - lastWorkspaceBackup() < 10 * 60 * 1000;
       if (workspaceHasWork() && !recentBackup &&
-          window.confirm("전체 초기화 전에 지금 작업 자료를 백업 파일로 내려받을까요?\n(권장: 초기화하면 되돌릴 수 없습니다)")) {
+          await appConfirm("전체 초기화 전에 지금 작업 자료를 백업 파일로 내려받을까요?\n(권장: 초기화하면 되돌릴 수 없습니다)", { title: "전체 초기화", ok: "백업 내려받기", cancel: "건너뛰기" })) {
         await downloadWorkspaceBackup();
       }
       const linkedFile = typeof workspaceFileHandle !== "undefined" && workspaceFileHandle ? `'${workspaceFileHandle.name}' ` : "";
-      if (!window.confirm("모든 작업 자료를 이 브라우저에서 삭제합니다.\n\n· 편제표(입학생별·전학년)와 변경 이력, 보관된 원본 엑셀\n· 모든 차수의 신청 결과·개설/폐강 결정·확정 상태\n· 선택 그룹 설정과 학교·학년도 설정\n" +
-        `· PC 파일 자동 저장 연결 ${linkedFile}— 연결된 PC 파일은 지우지 않고 연결만 끊습니다\n\n되돌릴 수 없습니다. 계속할까요?`)) return;
-      if (window.prompt("확인을 위해 '초기화'를 입력하세요.") !== "초기화") {
+      if (!await appConfirm("모든 작업 자료를 이 브라우저에서 삭제합니다.\n\n· 편제표(입학생별·전학년)와 변경 이력, 보관된 원본 엑셀\n· 모든 차수의 신청 결과·개설/폐강 결정·확정 상태\n· 선택 그룹 설정과 학교·학년도 설정\n" +
+        `· PC 파일 자동 저장 연결 ${linkedFile}— 연결된 PC 파일은 지우지 않고 연결만 끊습니다\n\n되돌릴 수 없습니다. 계속할까요?`, { title: "전체 초기화", ok: "계속", danger: true })) return;
+      if (await appPrompt("확인을 위해 '초기화'를 입력하세요.", { title: "전체 초기화", ok: "모두 삭제", danger: true }) !== "초기화") {
         showAppToast("입력이 달라 전체 초기화를 취소했습니다.", "error");
         return;
       }
@@ -1123,9 +1150,7 @@
         if (!confirmed) {
           // 복원 확인은 앱 확인 창(appConfirm): 파일 이름·저장 시각·학생 수를 보여 준다(앱 확인 창이 없으면 브라우저 confirm).
           const text = restoreBackupConfirmText(backup, file?.name);
-          const ok = typeof appConfirm === "function"
-            ? await appConfirm(text, { title: "백업 복원", ok: "복원", cancel: "취소" })
-            : window.confirm(text);
+          const ok = await appConfirm(text, { title: "백업 복원", ok: "복원", cancel: "취소" });
           if (!ok) return false;
         }
         entries.push([WORKSPACE_SAVED_AT_KEY, String(Date.now())]);
@@ -1571,7 +1596,7 @@
       for (const ask of roundMigrationPlan(state.rounds, locked).filter((item) => item.action === "ask")) {
         const text = `${ask.round}차 현${ask.grade} 결과가 ${ask.count}명뿐입니다(${ask.from}차 ${ask.previous}명). 재신청한 학생만 있는 결과로 보고 ${ask.from}차 결과와 합칠까요?\n\n` +
           `합치면 ${ask.from}차 현${ask.grade} 결과에 이 ${ask.count}명의 신청만 바꿔 넣습니다. 그대로 두면 ${ask.round}차 현${ask.grade}은 ${ask.count}명으로 계산합니다(다시 묻지 않음).`;
-        const ok = typeof appConfirm === "function" ? await appConfirm(text, { title: "차수 결과 합치기", ok: "합치기", cancel: "그대로 두기" }) : window.confirm(text);
+        const ok = await appConfirm(text, { title: "차수 결과 합치기", ok: "합치기", cancel: "그대로 두기" });
         syncActiveRound();
         const data = state.rounds[ask.round];
         if (!data || locked(ask.round)) continue;
@@ -5168,7 +5193,7 @@
       if (!preview?.changed) return;
       const text = `결과에 학기 표시 없이 적힌 두 학기 과목 선택 ${preview.split}건을 학생마다 택n이 모자란 학기로 나눠 'X (1학기)'·'X (2학기)' 과목으로 바꿉니다.` +
         (preview.undecided ? ` 학기를 정할 수 없는 ${preview.undecided}건은 '학기 미정'으로 둡니다.` : "") + "\n\n이 차수의 결과 자료가 바뀝니다. 진행할까요?";
-      const ok = typeof appConfirm === "function" ? await appConfirm(text, { title: "학기 다시 정하기", ok: "다시 정하기", cancel: "취소" }) : window.confirm(text);
+      const ok = await appConfirm(text, { title: "학기 다시 정하기", ok: "다시 정하기", cancel: "취소" });
       if (!ok) return;
       const data = JSON.parse(JSON.stringify({ courses: state.courses, students: state.students }));
       classifyApplicationRecords(data);
@@ -5725,7 +5750,7 @@
     }
 
     // 그 학년도 1·2·3학년 입학생의 3개년 편제표에서 학년별 열을 가져와 전학년 편제표를 만든다.
-    function buildAnnualPlan(year) {
+    function buildAnnualPlan(year, { confirmed = false } = {}) {
       const normalized = String(year || "").trim();
       if (!/^\d{4}$/.test(normalized) || !annualPlanYears().includes(normalized)) {
         status.style.color = "#a44939";
@@ -5741,8 +5766,12 @@
         return false;
       }
       const existing = state.curriculumAnnualPlans?.[normalized];
-      if (existing?.importedLayout && !existing.importedLayout.derived &&
-          !window.confirm("이전에 업로드한 전학년 편제표가 있습니다. 3개년 편제표로 만든 편제표로 바꿀까요?")) return false;
+      if (existing?.importedLayout && !existing.importedLayout.derived && !confirmed) {
+        // 앱 확인 창은 기다려야 하므로 여기서는 멈추고, 바꾸기로 하면 확인을 건너뛰고 다시 부른다(함수는 동기로 둔다).
+        appConfirm("이전에 업로드한 전학년 편제표가 있습니다. 3개년 편제표로 만든 편제표로 바꿀까요?", { title: "전학년 편제표 바꾸기", ok: "바꾸기" })
+          .then((ok) => { if (ok) switchCurriculumAnnualPlan(normalized, true, { confirmed: true }); });
+        return false;
+      }
       const layout = buildAnnualCurriculumLayout(cohorts, normalized);
       if (typeof ensureCurriculumPlanData === "function") ensureCurriculumPlanData(layout);
       if (typeof curriculumDataApplyCrossSplits === "function") curriculumDataApplyCrossSplits(layout);
@@ -5758,14 +5787,14 @@
       return true;
     }
 
-    function switchCurriculumAnnualPlan(year, rebuild = false) {
+    function switchCurriculumAnnualPlan(year, rebuild = false, { confirmed = false } = {}) {
       const normalized = String(year || "").trim();
       if (!/^\d{4}$/.test(normalized) || !annualPlanYears().includes(normalized)) {
         status.style.color = "#a44939";
         status.textContent = "올해·내년도 전학년 편제표만 볼 수 있습니다.";
         return;
       }
-      if (rebuild && !buildAnnualPlan(normalized)) {
+      if (rebuild && !buildAnnualPlan(normalized, { confirmed })) {
         renderCurriculumStep();
         return;
       }
@@ -6711,7 +6740,7 @@
         const list = twice.slice(0, 8).map(({ student, items }) => `${student.grade}-${student.classroom}-${student.number} ${student.name}(${items.map((item) => item.name).join(", ")})`).join(", ");
         const text = `같은 과목을 두 학기에 신청한 학생 ${twice.length}명: ${list}${twice.length > 8 ? " 등" : ""}.\n같은 과목은 한 학기에만 신청합니다. 반영하면 이 학생들은 재신청 대상으로 표시됩니다.\n\n그대로 반영할까요? (자료는 버리지 않습니다.)`;
         // 앱 확인 창은 비동기라, 반영하기로 하면 확인을 건너뛰고 다시 부른다(함수는 동기로 둔다 · 테스트가 함수 이름으로 자름).
-        const ask = typeof appConfirm === "function" ? appConfirm(text, { title: "오류가 있는 결과 반영", ok: "반영", cancel: "취소" }) : Promise.resolve(window.confirm(text));
+        const ask = appConfirm(text, { title: "오류가 있는 결과 반영", ok: "반영", cancel: "취소" });
         ask.then((ok) => {
           if (ok) { applyMergedApplications(entries, sourceLabel, { confirmedTwice: true }); return; }
           status.style.color = "#a44939";
@@ -8316,7 +8345,7 @@
           if (!importedLayout) throw parseError || new Error("편제표 시트를 찾지 못했습니다.");
           // 다른 입학연도 편제표를 이 카드에 올리는 실수를 막는다(제목의 'YYYY학년도 신입생'과 카드 연도 대조).
           const titleYear = typeof curriculumTitleYearMismatch === "function" ? curriculumTitleYearMismatch(importedLayout, file.name, cohortYear) : "";
-          const ask = (text, options) => typeof appConfirm === "function" ? appConfirm(text, options) : Promise.resolve(window.confirm(text));
+          const ask = (text, options) => appConfirm(text, options);
           if (titleYear && !(await ask(`'${file.name}'의 제목은 ${titleYear}학년도 입학생 편제표인데 ${cohortYear}학년도 입학생 카드에 올리려고 합니다.\n\n그대로 ${cohortYear}학년도 입학생 편제표로 올릴까요? (취소하면 올리지 않습니다. ${titleYear}학년도 카드의 '업로드'를 쓰세요.)`,
             { title: "입학연도 확인", ok: `${cohortYear}학년도로 올리기` }))) {
             status.style.color = "#a44939";
@@ -8383,10 +8412,10 @@
       return missing;
     }
 
-    function printStudents(students) {
+    async function printStudents(students) {
       if (!students.length) return;
       const missing = certificateMissingInfo($("#schoolName").value, $("#confirmDate").value);
-      if (missing.length && !window.confirm(`확인서의 ${missing.join("과 ")}${missing.length > 1 || missing[0] === "확인 날짜" ? "가" : "이"} 비어 있습니다. 빈칸으로 인쇄됩니다.\n\n그대로 인쇄할까요? (취소하면 기본 정보 창을 엽니다)`)) {
+      if (missing.length && !await appConfirm(`확인서의 ${missing.join("과 ")}${missing.length > 1 || missing[0] === "확인 날짜" ? "가" : "이"} 비어 있습니다. 빈칸으로 인쇄됩니다.\n\n그대로 인쇄할까요? (취소하면 기본 정보 창을 엽니다)`, { title: "확인서 인쇄", ok: "그대로 인쇄" })) {
         if (typeof openCertificateInfoDialog === "function") openCertificateInfoDialog();
         return;
       }
@@ -8973,11 +9002,11 @@
       target.scrollIntoView({ block: "center", behavior: "smooth" });
       target.querySelector("input")?.focus({ preventScroll: true });
     });
-    $("#clearCurriculumPlan").addEventListener("click", () => {
+    $("#clearCurriculumPlan").addEventListener("click", async () => {
       const planLabel = state.curriculumPlanType === "annual"
         ? `${state.curriculumCohortYear}학년도 전학년 편제표`
         : `${state.curriculumCohortYear}학년도 신입생 3개년 편제표`;
-      if (!window.confirm(`${planLabel}를 초기화할까요? 다른 편제표와 신청 결과는 유지됩니다. 실행취소로 되돌릴 수 있습니다.`)) return;
+      if (!await appConfirm(`${planLabel}를 초기화할까요? 다른 편제표와 신청 결과는 유지됩니다. 실행취소로 되돌릴 수 있습니다.`, { title: "편제표 초기화", ok: "초기화", danger: true })) return;
       if (state.curriculumImportedLayout || state.curriculumPlan.length) recordCurriculumUndo();
       state.curriculumPlan = [];
       state.curriculumTemplateRows = [];
@@ -9369,9 +9398,9 @@
       restoreWorkspaceBackup(event.target.files[0]);
       event.target.value = "";
     });
-    $("#retryWorkspaceSave").addEventListener("click", () => {
+    $("#retryWorkspaceSave").addEventListener("click", async () => {
       if (statePersistenceBlocked) {
-        if (!window.confirm("현재 화면의 미저장 변경 대신 브라우저 저장 원본을 다시 읽습니다. 필요한 자료를 먼저 백업했나요?")) return;
+        if (!await appConfirm("현재 화면의 미저장 변경 대신 브라우저 저장 원본을 다시 읽습니다. 필요한 자료를 먼저 백업했나요?", { title: "저장 원본 다시 읽기", ok: "다시 읽기" })) return;
         if (workspaceStoreState.active || (typeof workspaceStoreParseRecord === "function" && workspaceStoreParseRecord(readWorkspaceRecord()))) {
           reloadWorkspaceFromStore();
           return;
@@ -9389,8 +9418,8 @@
         persistState();
       }
     });
-    $("#resumeWorkspaceSave").addEventListener("click", () => {
-      if (!window.confirm("보호 중인 기존 저장 원본을 현재 화면의 자료로 교체합니다. 기존 자료가 사라질 수 있습니다. 작업 자료 백업을 먼저 내려받았나요?")) return;
+    $("#resumeWorkspaceSave").addEventListener("click", async () => {
+      if (!await appConfirm("보호 중인 기존 저장 원본을 현재 화면의 자료로 교체합니다. 기존 자료가 사라질 수 있습니다. 작업 자료 백업을 먼저 내려받았나요?", { title: "저장 원본 교체", ok: "교체", danger: true })) return;
       statePersistenceBlocked = false;
       if (workspaceStoreState.active) {
         // 새 저장소는 저장 번호 확인 없이 지금 자료로 모두 다시 쓴다.
@@ -9433,14 +9462,14 @@
       switchRound(button.dataset.viewRound);
     });
     $("#downloadRetakeList").addEventListener("click", downloadRetakeList);
-    resetDataButton.addEventListener("click", () => {
+    resetDataButton.addEventListener("click", async () => {
       if (!requireLocalWorkspaceAccess()) return;
       if (typeof isRoundLocked === "function" && isRoundLocked(state.currentRound)) {
         status.style.color = "#a44939";
         status.textContent = `${state.currentRound}차는 확정된 차수입니다. 4단계에서 확정을 해제한 뒤 삭제하세요.`;
         return;
       }
-      if (!window.confirm(`${state.currentRound}차의 명단·신청 결과·폐강 검토만 삭제할까요? 편제표와 다른 차수는 유지하며 서버 신청은 삭제하지 않습니다. 자동 연동은 해제됩니다.`)) return;
+      if (!await appConfirm(`${state.currentRound}차의 명단·신청 결과·폐강 검토만 삭제할까요? 편제표와 다른 차수는 유지하며 서버 신청은 삭제하지 않습니다. 자동 연동은 해제됩니다.`, { title: "차수 자료 삭제", ok: "삭제", danger: true })) return;
       try {
         if (typeof unlinkApplicationRound === "function") unlinkApplicationRound(state.currentRound);
         clearApplicationRound();

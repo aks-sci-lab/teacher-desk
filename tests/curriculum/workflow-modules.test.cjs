@@ -614,7 +614,8 @@ test("full reset asks twice, keeps the teacher login and clears only this app's 
     indexedDB: { deleteDatabase: (name) => { deletedDb = name; const request = {}; setTimeout(() => request.onsuccess(), 0); return request; } },
     requireLocalWorkspaceAccess: () => true, lastWorkspaceBackup: () => 0, workspaceHasWork: () => true,
     downloadWorkspaceBackup: () => { backups++; }, showAppToast: (message) => toasts.push(message), Date,
-    window: { confirm: () => answers.confirm, prompt: () => answers.prompt, clearTimeout() {}, location: { reload: () => { reloaded++; } } }
+    window: { confirm: () => answers.confirm, prompt: () => answers.prompt, clearTimeout() {}, location: { reload: () => { reloaded++; } } },
+    appConfirm: async () => answers.confirm, appPrompt: async () => answers.prompt
   });
   vm.runInContext("var statePersistenceBlocked = false, statePersistenceTimer = null;", ctx);
   vm.runInContext(functionSource(app, "const WORKSPACE_RESET_KEYS", "async function downloadWorkspaceBackup("), ctx);
@@ -1410,7 +1411,7 @@ test("앱 확인 대화상자(appConfirm): 브라우저 confirm 대신 #appConfi
   assert.equal(confirms, 0, "브라우저 기본 confirm을 쓰지 않는다");
   // 원본 교체·입학연도 확인·신청 마감·교사 수 추천 적용이 이 대화상자를 쓴다.
   assert.match(app, /await ask\(curriculumReplaceMessage\(impact, file\.name\), \{ title: "원본 교체", ok: "교체" \}\)/);
-  assert.match(hoursStats, /await appConfirm\(question, \{ title: "교사 수 추천 적용", ok: "추천 적용" \}\)/);
+  assert.match(hoursStats, /await hoursAsk\(question, \{ title: "교사 수 추천 적용", ok: "추천 적용" \}\)/);
 });
 
 test("1단계 카드 업로드가 실패·취소되면 원래 보던 카드로 돌아간다(성공하면 그대로), 울산 불러오기 과목 수는 표와 같은 행 기준", () => {

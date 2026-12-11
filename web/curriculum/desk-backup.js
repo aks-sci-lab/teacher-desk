@@ -146,7 +146,7 @@
     const text = "다른 곳(다른 창)에서 교육과정 자료를 더 새로 저장했어요.\n\n[새로 불러오기]를 누르면 그 자료로 바꿔요(이 화면에서 고친 것은 버려요).\n[이 화면 것 남기기]를 누르면 이 화면 자료로 PC 자료를 덮어요.";
     const reload = typeof appConfirm === "function"
       ? await appConfirm(text, { title: "교육과정 자료가 두 곳에서 바뀌었어요", ok: "새로 불러오기", cancel: "이 화면 것 남기기" })
-      : window.confirm(text);
+      : window.confirm(text); // native-dialog-ok: 앱 확인 창이 없는 시험의 대체 길
     if (reload && current?.name) {
       await restoreFromPc(current.name, { confirmed: true, version: current.version });
       return;

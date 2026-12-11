@@ -747,6 +747,17 @@ function courseClient_() {
       </div>
     </form>
   </dialog>
+  <dialog class="curriculum-subject-dialog app-confirm-dialog" id="appPromptDialog" aria-labelledby="appPromptTitle" aria-describedby="appPromptText">
+    <form method="dialog">
+      <h2 id="appPromptTitle">입력</h2>
+      <div class="note" id="appPromptText" style="white-space:pre-line"></div>
+      <input id="appPromptInput" type="text" autocomplete="off" style="width:100%;margin-top:8px;min-height:40px;font:inherit;border:1px solid #bcc9df;border-radius:8px;padding:6px 10px;box-sizing:border-box">
+      <div class="curriculum-version-dialog-actions">
+        <button class="button" type="submit" value="cancel" id="appPromptCancel" formnovalidate>취소</button>
+        <button class="button button-primary" type="submit" value="ok" id="appPromptOk">확인</button>
+      </div>
+    </form>
+  </dialog>
   <dialog class="curriculum-subject-dialog round-confirm-dialog" id="roundConfirmDialog" aria-labelledby="roundConfirmTitle" aria-describedby="roundConfirmText">
     <form method="dialog">
       <h2 id="roundConfirmTitle">차수 확정</h2>

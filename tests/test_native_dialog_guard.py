@@ -3,8 +3,8 @@
 선생님 12-09 "모든 팝업은 크롬 팝업이 아니라 앱 팝업".
 - 업무 데스크 화면(web/js)·채점 앱(web/exam/js)·학생 페이지(pass)는 0. 채점 앱은 web/exam/js/00-dialog.js 의
   appAlert·appConfirm·appPrompt(await 로 기다림), 데스크는 ui.js askConfirm·appdialog.js askText.
-- 교육과정 앱(web/curriculum)은 들여온 그대로 남은 곳이 있어 파일마다 '지금 수'까지만(줄이기만 하는 목록).
-  고쳐서 줄면 숫자를 낮춰 둔다. 앱 확인 창(appConfirm)을 쓴다.
+- 교육과정 앱(web/curriculum)도 0(2026-12-11 선생님 "모두 앱 팝업으로"). app.js 의 appConfirm·appPrompt(await)를 쓴다.
+  앱 확인 창이 없는 시험(vm)에서만 쓰는 대체 길은 같은 줄에 `native-dialog-ok` 와 '대체 길'을 적는다.
 - 꼭 기본 창이어야 하는 곳(앱 확인 창이 없는 시험·옛 화면의 대체 길 등)은 같은 줄에 `native-dialog-ok` 주석과 까닭을 적는다.
 - 설명 주석 줄과 이름이 같은 메서드 정의(`prompt(it){`)는 세지 않는다. 화면 글(onclick="…")에 든 호출은 센다.
 """
@@ -13,25 +13,9 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-ZERO = ("web/js", "web/exam/js", "pass")
+ZERO = ("web/js", "web/exam/js", "pass", "web/curriculum")
 CURRICULUM = "web/curriculum"
 ALLOW = "native-dialog-ok"
-# 교육과정 앱에 아직 남은 기본 창(2026-12-11). 파일 이름: 개수 — 늘면 빨간불, 고치면 낮춤
-CURRICULUM_LEFT = {
-    "app.js": 15,
-    "class-sections-view.js": 1,
-    "course-groups.js": 2,
-    "course-semester-picks.js": 1,
-    "curriculum-compliance.js": 2,
-    "curriculum-data-view.js": 1,
-    "curriculum-subject-actions.js": 2,
-    "desk-backup.js": 1,
-    "desk-course.js": 1,
-    "hours-stats.js": 5,
-    "result-import.js": 2,
-    "round-status.js": 3,
-    "workspace-file.js": 2,
-}
 CALL = re.compile(r"(?<![\w.$])(?:window\.)?(?:alert|confirm|prompt)\(")
 METHOD_DEF = re.compile(r"[^()]*\)\s*\{")      # prompt(it){ … — 이름만 같은 메서드
 
@@ -64,21 +48,22 @@ class NativeDialogGuardTests(unittest.TestCase):
                                   "await appAlert·appConfirm·appPrompt(web/exam/js/00-dialog.js), 데스크는 ui.js askConfirm·"
                                   f"appdialog.js askText. 꼭 기본 창이어야 하면 그 줄에 '{ALLOW}' 주석과 까닭\n" + "\n".join(bad))
 
-    def test_curriculum_not_growing(self):
+    def test_curriculum_fallbacks_only(self):
+        """교육과정 앱에서 기본 창을 남긴 줄은 '앱 확인 창이 없을 때의 대체 길'뿐."""
         bad = []
         for p in scripts(CURRICULUM):
-            rel = p.relative_to(ROOT / CURRICULUM).as_posix()
-            n = len(native_calls(p))
-            if n > CURRICULUM_LEFT.get(rel, 0):
-                bad.append(f"{CURRICULUM}/{rel}: {n}곳 (한도 {CURRICULUM_LEFT.get(rel, 0)})")
-        self.assertEqual(bad, [], "교육과정 앱에 브라우저 기본 창이 늘었습니다 — 앱 확인 창 appConfirm 을 await 로 쓰세요\n" + "\n".join(bad))
+            for no, ln in enumerate(p.read_text(encoding="utf-8").split("\n"), 1):
+                if ALLOW in ln and CALL.search(ln) and "대체 길" not in ln:
+                    bad.append(f"{p.name}:{no}: {ln.strip()[:100]}")
+        self.assertEqual(bad, [], "교육과정 앱의 기본 창은 앱 확인 창이 없는 시험의 대체 길로만 남김\n" + "\n".join(bad))
 
-    def test_curriculum_list_is_current(self):
-        """고쳐서 줄었으면 목록 숫자도 낮춤(목록이 실제보다 크면 다시 늘어도 모름)."""
-        for rel, cap in CURRICULUM_LEFT.items():
-            p = ROOT / CURRICULUM / rel
-            self.assertTrue(p.exists(), f"{CURRICULUM}/{rel}: 없는 파일은 목록에서 빼세요")
-            self.assertEqual(len(native_calls(p)), cap, f"{CURRICULUM}/{rel}: 남은 기본 창 수가 바뀌었으면 목록 숫자를 맞추세요")
+    def test_curriculum_dialogs_exist(self):
+        app = (ROOT / CURRICULUM / "app.js").read_text(encoding="utf-8")
+        for name in ("function appConfirm(", "function appPrompt(", "window.appConfirm = appConfirm", "window.appPrompt = appPrompt"):
+            self.assertIn(name, app)
+        html = (ROOT / CURRICULUM / "index.html").read_text(encoding="utf-8")
+        for dialog_id in ("appConfirmDialog", "appPromptDialog", "appPromptInput"):
+            self.assertIn(f'id="{dialog_id}"', html)
 
     def test_exam_helper_loads_first(self):
         html = (ROOT / "web/exam/index.html").read_text(encoding="utf-8")

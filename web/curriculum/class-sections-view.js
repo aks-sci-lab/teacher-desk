@@ -1617,7 +1617,7 @@ function classSectionsChanged(rerender = true) {
 // 확인 창: 앱 대화상자(appConfirm, #appConfirmDialog)가 있으면 그것, 없으면(테스트·옛 화면) 브라우저 confirm.
 function classSectionsConfirm(text, options) {
   if (typeof appConfirm === "function") return appConfirm(text, options);
-  return Promise.resolve(typeof window === "undefined" || typeof window.confirm !== "function" || window.confirm(text));
+  return Promise.resolve(typeof window === "undefined" || typeof window.confirm !== "function" || window.confirm(text)); // native-dialog-ok: 앱 확인 창이 없는 시험의 대체 길
 }
 
 async function classSectionsApplySuggestion(index) {

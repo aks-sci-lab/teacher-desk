@@ -481,7 +481,7 @@ async function confirmResultImport() {
       `\n\n추천한 학기로 그 과목을 신청한 학생 전부를 넣어 반영할까요? 4단계 과목 메뉴 '개설 학기 바꾸기'에서 나중에 바꿀 수 있습니다.`;
     const ok = typeof appConfirm === "function"
       ? await appConfirm(text, { title: "개설 학기 확인", ok: "추천한 학기로 반영", cancel: "돌아가서 고르기" })
-      : window.confirm(text);
+      : window.confirm(text); // native-dialog-ok: 앱 확인 창이 없는 시험의 대체 길
     if (!ok || resultImportPending !== preview) return;
     for (const item of unpicked) setCourseSemesterPick(preview.grade, item.name, item.estimate, undefined, preview.round);
     revalidateResultImport();
@@ -494,7 +494,7 @@ async function confirmResultImport() {
     const text = `${errors.join("\n\n")}\n\n그대로 반영할까요? (자료는 버리지 않습니다.)`;
     const ok = typeof appConfirm === "function"
       ? await appConfirm(text, { title: "오류가 있는 결과 반영", ok: "반영", cancel: "취소" })
-      : window.confirm(text);
+      : window.confirm(text); // native-dialog-ok: 앱 확인 창이 없는 시험의 대체 길
     if (!ok || resultImportPending !== preview) return;
   }
   try {

@@ -84,14 +84,15 @@ test("screen-only parts such as the toast and dialogs are hidden when printing",
   assert.equal(findRule(css, ".print-page", { "min-height": "269mm" }, "@media print"), null);
 });
 
-test("printing asks before printing a certificate without a school name or date", () => {
+test("printing asks before printing a certificate without a school name or date", async () => {
   const values = { "#schoolName": "", "#confirmDate": "2026. 11. 6." };
   const questions = [];
   let answer = false, prints = 0, opened = 0;
   const batch = { innerHTML: "" };
   const ctx = vm.createContext({
     $: (selector) => selector === "#printBatch" ? batch : { value: values[selector] },
-    window: { confirm: (message) => { questions.push(message); return answer; }, print: () => { prints++; } },
+    window: { print: () => { prints++; } },
+    appConfirm: async (message) => { questions.push(message); return answer; },
     certificateGroupSettings: () => [],
     certificateMarkup: (item) => `<article>${item.name}</article>`,
     openCertificateInfoDialog: () => { opened++; }
@@ -101,25 +102,25 @@ test("printing asks before printing a certificate without a school name or date"
   assert.deepEqual([...ctx.certificateMissingInfo(" ", "")], ["학교명", "확인 날짜"]);
   assert.deepEqual([...ctx.certificateMissingInfo("학교", "2026. 1. 2.")], []);
 
-  ctx.printStudents([{ name: "가" }]);
+  await ctx.printStudents([{ name: "가" }]);
   assert.equal(questions.length, 1);
   assert.match(questions[0], /학교명이 비어 있습니다/);
   assert.equal(prints, 0, "cancel stops printing");
   assert.equal(opened, 1, "cancel opens the basic info dialog");
 
   answer = true;
-  ctx.printStudents([{ name: "가" }, { name: "나" }]);
+  await ctx.printStudents([{ name: "가" }, { name: "나" }]);
   assert.equal(prints, 1, "confirm prints anyway");
   assert.equal(batch.innerHTML, "<article>가</article><article>나</article>");
 
   values["#schoolName"] = "가나고등학교";
   values["#confirmDate"] = "";
-  ctx.printStudents([{ name: "가" }]);
+  await ctx.printStudents([{ name: "가" }]);
   assert.match(questions.at(-1), /확인 날짜가 비어 있습니다/);
 
   values["#confirmDate"] = "2026. 11. 6.";
   const asked = questions.length;
-  ctx.printStudents([{ name: "가" }]);
+  await ctx.printStudents([{ name: "가" }]);
   assert.equal(questions.length, asked, "no question when both are filled");
   assert.equal(prints, 3);
 });
