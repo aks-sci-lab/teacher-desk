@@ -21,7 +21,7 @@ PC = """# 학교 PC 에서 아직 확인 못 한 것
 - 진도 하나.
 
 ## 쿨메신저
-- 쪽지 하나.
+- **쪽지 하나**: ① 본다 → 되면 됨
 
 ## 나중에 한꺼번에 (노트북·태블릿)
 ### 태블릿·수업 때 (학생 쪽)
@@ -58,9 +58,9 @@ class BumpTests(unittest.TestCase):
 
     def test_collects_fragments_and_bumps_once(self):
         self.frag("2026-12-10-alpha.md", "## CHANGELOG\n- 알파 고침(선생님 \"해 줘\"): 됨 — Claude Code\n\n"
-                  "## WHATSNEW\n- 알파 단추가 생겼어요.\n\n## PC-CHECKS 수업 진도표\n- 알파 확인.\n")
+                  "## WHATSNEW\n- 알파 단추가 생겼어요.\n\n## PC-CHECKS 수업 진도표\n- **알파**: ① 확인 → 되면 됨\n")
         self.frag("2026-12-11-beta.md", "## CHANGELOG\n- 베타 — Copilot\n\n## WHATSNEW\n- 베타도요.\n\n"
-                  "## PC-CHECKS 지금 꼭 볼 것\n- **베타**: 본다.\n\n## PC-CHECKS 태블릿\n- 태블릿 둘.\n")
+                  "## PC-CHECKS 지금 꼭 볼 것\n- **베타**: ① 본다 → 되면 됨\n\n## PC-CHECKS 태블릿\n- **태블릿 둘**: ① 본다 → 되면 됨\n")
         res = self.run_bump(note="#1·#2 를 한 번에 합침", today="2026-12-11")
         self.assertEqual(res["new"], "0.6.236")
         self.assertIn('VERSION = "0.6.236"', self.r("desk/__init__.py"))
@@ -70,9 +70,9 @@ class BumpTests(unittest.TestCase):
                                    "- 2026-12-11: 0.6.236 #1·#2 를 한 번에 합침"])
         self.assertEqual(self.r("docs/WHATSNEW.md").splitlines()[-1], "- 0.6.236: 알파 단추가 생겼어요. 베타도요.")
         pc = self.r("docs/PC-CHECKS.md")
-        self.assertIn("2. **둘째**: 본다.\n3. **베타**: 본다.\n\n## 수업 진도표", pc)
-        self.assertIn("- 진도 하나.\n- 알파 확인.\n\n## 쿨메신저", pc)
-        self.assertTrue(pc.endswith("- 태블릿 하나.\n- 태블릿 둘.\n"))
+        self.assertIn("2. **둘째**: 본다.\n3. **베타**: ① 본다 → 되면 됨\n\n## 수업 진도표", pc)
+        self.assertIn("- 진도 하나.\n- **알파**: ① 확인 → 되면 됨\n\n## 쿨메신저", pc)
+        self.assertTrue(pc.endswith("- 태블릿 하나.\n- **태블릿 둘**: ① 본다 → 되면 됨\n"))
         left = sorted(p.name for p in (self.root / "docs" / "changes").iterdir())
         self.assertEqual(left, ["README.md"], "조각은 지우고 안내는 남김")
 
@@ -117,10 +117,10 @@ class BumpTests(unittest.TestCase):
         self.assertEqual(res["new"], "0.6.236")
 
     def test_existing_line_skipped(self):
-        self.frag("2026-12-10-d.md", "## CHANGELOG\n- 라 — Claude Code\n\n## PC-CHECKS 쿨메신저\n- 쪽지 하나.\n")
+        self.frag("2026-12-10-d.md", "## CHANGELOG\n- 라 — Claude Code\n\n## PC-CHECKS 쿨메신저\n- **쪽지 하나**: ① 본다 → 되면 됨\n")
         res = self.run_bump()
-        self.assertEqual(res["pc_skipped"], ["쪽지 하나."])
-        self.assertEqual(self.r("docs/PC-CHECKS.md").count("- 쪽지 하나."), 1)
+        self.assertEqual(res["pc_skipped"], ["**쪽지 하나**: ① 본다 → 되면 됨"])
+        self.assertEqual(self.r("docs/PC-CHECKS.md").count("- **쪽지 하나**"), 1)
 
     def test_version_option_and_preview_changes_nothing(self):
         self.frag("2026-12-10-e.md", "## CHANGELOG\n- 마 — Claude Code\n")
@@ -134,7 +134,7 @@ class BumpTests(unittest.TestCase):
     def test_urgent_limit(self):
         many = "".join(f"{i}. **칸{i}**: 본다.\n" for i in range(1, 11))
         self.w("docs/PC-CHECKS.md", PC.replace("1. **첫째**: 본다.\n2. **둘째**: 본다.\n", many))
-        self.frag("2026-12-10-f.md", "## CHANGELOG\n- 바\n\n## PC-CHECKS 지금 꼭 볼 것\n- **열하나**: 본다.\n")
+        self.frag("2026-12-10-f.md", "## CHANGELOG\n- 바\n\n## PC-CHECKS 지금 꼭 볼 것\n- **열하나**: ① 본다 → 되면 됨\n")
         with self.assertRaises(bump.BumpError):
             bump.plan(self.root)
 
@@ -143,9 +143,10 @@ class BumpTests(unittest.TestCase):
         self.frag("2026-12-10-g.md", "## WHATSNEW\n- CHANGELOG 없음\n")
         self.frag("2026-12-10-h.md", "## CHANGELOG\n- 2026-12-10: 날짜를 적음\n- (다음 판) 자리표\n이어지는 줄\n")
         self.frag("2026-12-10-i.md", "## CHANGELOG\n- 좋음\n\n## PC-CHECKS 없는 칸\n- 줄\n\n## 메모\n- 줄\n")
+        self.frag("2026-12-10-j.md", "## CHANGELOG\n- 좋음\n\n## PC-CHECKS 쿨메신저\n- 옛 모양 긴 설명 줄\n")
         errs = bump.check(self.root)
         joined = "\n".join(errs)
-        for want in ("claude-project-thread.md: 이름", "2026-12-10-g.md: '## CHANGELOG'", "2026-12-10-h.md:2: 날짜",
+        for want in ("2026-12-10-j.md:5: PC-CHECKS 줄은", "claude-project-thread.md: 이름", "2026-12-10-g.md: '## CHANGELOG'", "2026-12-10-h.md:2: 날짜",
                      "2026-12-10-h.md:3: 날짜", "2026-12-10-h.md:4: 한 줄에 하나", "'없는 칸'", "2026-12-10-i.md:7: 칸은"):
             self.assertIn(want, joined)
         with self.assertRaises(bump.BumpError):

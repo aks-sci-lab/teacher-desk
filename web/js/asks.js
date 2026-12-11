@@ -199,6 +199,39 @@ function goNext() {
     render();
 }
 
+// 12-11 선생님 "확인해줄것도 너무 안읽혀서 잘 못하겠어 / 쉽게 할 수 있도록 전체 내용을 시퀀스로 구성해줘":
+// PC-CHECKS 를 앱 쓰는 순서대로 칸을 두고, 줄마다 '① 누를 것 → 이렇게 보이면 됨'. 카드는 칸 번호·차례와
+// 단계 줄을 보여 주고, 그 화면으로 가는 [이 화면 열기] 를 붙임(창은 그대로 떠 있어 보면서 따라 함).
+const topOf = sec => (sec || '').split(' · ')[0];
+function sectionNo(it) {
+    const tops = [...new Set(data.checks.map(c => topOf(c.section)))];
+    return tops.indexOf(topOf(it.section)) + 1;
+}
+const SCREENS = [   // [칸·제목에서 찾을 말, 단추 이름, 여는 법] — 위에서부터 먼저 맞는 것
+    [/텔레그램|나이스|에듀파인 (공문|화면)|확장|쇼핑몰|동기화|전자칠판|태블릿|코드|학생 페이지|한컴|성적 입력|마우스/, null],
+    [/교육과정|수강신청/, '교육과정', () => show('curriculum')],
+    [/설정|내 자료|AI 연결|규칙/, '설정', () => show('settings')],
+    [/출석부/, '이달 출석부', () => show('attendance')],
+    [/학급|증 쓰기|결석계/, '학사', () => show('classroom')],
+    [/브리핑|끝냄|할 일|오늘 수업/, '브리핑', () => show('today')],
+    [/업무 폴더|파일·폴더|폴더|정리/, '업무 폴더', async () => (await import('./views/files.js')).openFolderWin()],
+    [/쪽지|쿨메신저|메신저|첨부|원문|공문/, '메신저', () => show('messenger')],
+    [/진도|시간표|수업 교체/, '시간표', () => show('timetable')],
+    [/평가|채점|계획서/, '평가', () => show('exam')],
+    [/문서|한글|양식|기안|빈칸|품의/, '문서 작성', () => show('documents')],
+];
+async function show(id) { (await import('./shell.js')).showView(id); }
+function screenFor(it) {
+    const hit = SCREENS.find(([re]) => re.test(it.title)) || SCREENS.find(([re]) => re.test(topOf(it.section)));   // 제목 먼저, 없으면 칸
+    return hit && hit[1] ? { label: hit[1], open: hit[2] } : null;
+}
+function stepList(it) {
+    if (!it.steps?.length) return it.text ? el('div.asks-text.open', it.text) : null;
+    return el('ol.asks-steps', it.steps.map((st, i) => el('li',
+        el('span.asks-num', String(i + 1)),
+        el('div', el('div.asks-do', st.do), st.see ? el('div.asks-see', '→ ', st.see) : null))));
+}
+
 function renderCard(box) {
     if (!data) return clear(box, loadingState('불러오는 중…'));
     let it = findItem(curId);
@@ -242,11 +275,20 @@ function renderCard(box) {
                     if (i >= 0) skipped.splice(i, 1);
                     skipped.push(it.id);
                     goNext(); } }, '건너뛰기')];
+    const all = [...data.decisions, ...data.checks];            // 파일 차례 그대로 — 답해도 번호가 안 바뀜
+    const doneN = all.filter(x => !x.todo).length;
+    const scr = isDecide ? null : screenFor(it);
+    const inSec = isDecide ? [] : data.checks.filter(c => c.section === it.section);
     clear(box, el('div.asks-card',
-        el('div.asks-where', at >= 0 ? '' : '답한 항목 · ', isDecide ? '여쭐 것' : it.section),
+        el('div.asks-prog', { title: `${all.length}개 중 ${doneN}개 답함` }, el('span', { style: `width:${Math.round(doneN / Math.max(1, all.length) * 100)}%` })),
+        el('div.asks-where',
+            `${all.indexOf(it) + 1} / ${all.length}`, at >= 0 ? '' : ' · 답한 항목',
+            ' · ', isDecide ? '여쭐 것' : `${sectionNo(it)}. ${it.section}`,
+            isDecide ? '' : ` (${inSec.indexOf(it) + 1}/${inSec.length})`,
+            scr ? el('button.btn.small.asks-go', { type: 'button', title: '창은 그대로 두고 그 화면으로 가요', onclick: scr.open }, `↗ ${scr.label} 화면 열기`) : null),
         el('div.asks-title', isDecide ? it.question : it.title, it.tag ? el('span.asks-tag', it.tag) : null,
             it.changed ? el('span.asks-tag.warn', '고쳤어요 · 다시 봐 주세요') : null),
-        (isDecide ? it.note : it.text) ? el('div.asks-text.open', isDecide ? it.note : it.text) : null,
+        isDecide ? (it.note ? el('div.asks-text.open', it.note) : null) : stepList(it),
         isDecide ? el('div.asks-choices', it.choices.map((c, i) => el('button', {
             type: 'button', className: `chip${a && a.choice === i + 1 ? ' on' : ''}`, onclick: () => answer({ choice: i }),
         }, c.label, c.recommended ? el('span.asks-rec', '권함') : null))) : null,
