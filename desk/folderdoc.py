@@ -25,7 +25,7 @@ from contextlib import contextmanager
 from datetime import date, datetime
 from pathlib import Path
 
-from . import ai, applog, docs, docwrite, fileorg, formfill, gongmun
+from . import ai, applog, docs, docwrite, examlock, fileorg, formfill, gongmun
 
 SUPPORTED = tuple(docs.SUPPORTED) + (".docx",)
 SKIP_PREFIX = ("~$", ".")          # 오피스 임시 잠금 파일, 숨은 파일
@@ -198,14 +198,15 @@ def scan(folder, info=None):
     지금 문서가 MAX_FILES 를 넘으면 넘는 것은 건너뛰고 그 수를 info['over'] 에 (예전엔 이름 순으로 끊겨 뒤쪽 폴더가 통째로 빠졌음)."""
     folder = Path(folder)
     this_year = school_year()
+    locked = (info or {}).get("locked", examlock.DEFAULT_DIR)   # 🔒 시험 잠금 폴더는 색인에 아예 넣지 않음 (examlock.py)
     found, old, skipped, over = [], [], 0, 0
     for p in sorted(folder.rglob("*")):
         try:
             if not p.is_file():
                 continue
             parts = p.relative_to(folder).parts
-            if any(part in fileorg.EXCLUDED_DIRS for part in parts[:-1]):
-                continue   # 0.6.93 격리한 중복 파일·휴지통은 색인에 넣지 않음
+            if any(part in fileorg.EXCLUDED_DIRS for part in parts[:-1]) or examlock.is_locked_rel("/".join(parts), locked):
+                continue   # 0.6.93 격리한 중복 파일·휴지통, 시험 잠금 폴더는 색인에 넣지 않음
         except (OSError, ValueError):
             continue
         if p.name.startswith(SKIP_PREFIX) or p.suffix.lower() not in SUPPORTED:
@@ -308,7 +309,8 @@ def index_folder(db, folder, summarize=None, progress=None, stop=None, resummari
         db.execute("DELETE FROM folder_files WHERE folder != ?", (key,))   # 다른 폴더의 옛 색인
         from . import filetags   # 0.6.37 옛 폴더의 태그도 (같은 상대 경로의 새 파일에 넘어가지 않게)
         filetags.clear_all(db)
-    info = {}
+    info = {"locked": examlock.lock_dir(db)}
+    examlock.purge_index(db, info["locked"])   # 자리를 바꾸기 전에 읽어 둔 시험 파일도 지움
     files, skipped = scan(folder, info)
     old_files = info["old"]
     st = {"files": len(files), "skipped": skipped, "new": 0, "unchanged": 0, "errors": 0, "summarized": 0,

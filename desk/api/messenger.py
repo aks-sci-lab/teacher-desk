@@ -110,8 +110,9 @@ def _fresh_work_file(folder, rel):
     if not folder:
         return None
     clean = rel.replace("\\", "/").strip("/")
-    if not clean or ".." in clean.split("/"):
-        return None
+    from .. import examlock
+    if not clean or ".." in clean.split("/") or examlock.is_locked_rel(clean, examlock.current()):
+        return None   # 🔒 시험 잠금 폴더 파일은 쪽지에 못 붙임
     base = Path(folder).resolve()
     p = (base / clean).resolve()
     try:

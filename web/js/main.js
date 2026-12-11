@@ -15,6 +15,7 @@ import { initTimetable } from './views/timetable.js';
 import './views/today.js';
 import './views/week.js';
 import './views/neisfill.js';
+import './views/examlock.js';
 import { initQuickSearch, focusQuickSearch } from './views/search.js';
 import './views/documents.js';
 import './views/files.js';

@@ -9,7 +9,7 @@ AI 요약은 다음 색인 때 (index_folder 가 같은 크기·시각이면 다
 from datetime import datetime
 from pathlib import Path
 
-from . import applog, docs, folderdoc
+from . import applog, docs, examlock, folderdoc
 
 
 def _rel(folder, p):
@@ -29,6 +29,8 @@ def add(db, folder, p):
     p = Path(p)
     rel = _rel(folder, p)
     if not rel or p.name.startswith(folderdoc.SKIP_PREFIX) or p.suffix.lower() not in folderdoc.SUPPORTED:
+        return False
+    if examlock.is_locked(db, rel):   # 🔒 시험 잠금 폴더는 색인하지 않음
         return False
     try:
         stat = p.stat()
