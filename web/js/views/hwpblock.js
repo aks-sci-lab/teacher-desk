@@ -89,7 +89,7 @@ export function draw(ed) {
         n > 1 && b.c1 !== b.c2 ? btn('너비 같게', '셀 너비를 같게 (W)', (d, x) => B.equalize(d, x, 'width')) : null,
         n > 1 && b.r1 !== b.r2 ? btn('높이 같게', '셀 높이를 같게 (H)', (d, x) => B.equalize(d, x, 'height')) : null,
         btn('배경색', '칸 배경색 (C)', () => fillMenu(ed, bar), true),
-        btn('글 지우기', '고른 칸 안 글 지우기 (Delete)', (d, x) => B.clearText(d, x)),
+        btn('지우기…', '줄·칸·글만·표 지우기 고르기 (Alt+Delete) — 글만은 Delete', () => import('./hwprowcol.js').then(m => m.dialog(ed)), true),
         el('button', { type: 'button', title: '블록 풀기 (Esc)', onclick: e => { e.stopPropagation(); clear(ed); } }, '✕'));
     for (const ev of ['mousedown', 'pointerdown']) bar.addEventListener(ev, e => e.stopPropagation());
     inner.append(bar);

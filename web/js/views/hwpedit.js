@@ -11,6 +11,7 @@ import * as C from '../hwp/caret.js';
 import * as S from '../hwp/selection.js';
 import * as CB from '../hwp/cellblock.js';
 import * as BL from './hwpblock.js';
+import * as RCV from './hwprowcol.js';
 import * as MN from './hwpmenu.js';
 import * as TT from './hwptext.js';
 import * as PN from './hwppanel.js';
@@ -412,7 +413,7 @@ class Editor {
             if (!this.cellBlock) { const b = cellB(this.curSlot()); if (!b) return toast('표 칸을 먼저 누르세요 (표 속 표는 아직 안 됩니다).'); BL.set(this, b, 1); }
             return opt.ui ? fn() : BL.act(this, fn);
         }, { need: needCell, ...opt });
-        const needPlain = (s, ctx) => { const r = needCell(s); return r !== true ? r : (ctx ? ctx.merged : this.merged(s)) ? '칸이 합쳐진 표라 줄·칸 추가/지우기는 막아 두었어요 (표 모양이 틀어짐). 한글에서 해 주세요' : true; };
+        const needPlain = (s, ctx) => { const r = needCell(s); return r !== true ? r : (ctx ? ctx.merged : this.merged(s)) ? '칸이 합쳐진 표라 줄·칸 추가는 막아 두었어요 (표 모양이 틀어짐). 한글에서 해 주세요' : true; };
         const needPara = s => !s ? '본문 줄을 먼저 누르세요' : s.kind !== 'para' ? '표 밖 본문 줄을 누르면 그 줄 끝에 표가 생겨요' : true;
 
         this.saveBtn = tile('save', '저장', 'Alt+S', () => this.save(), { cls: '.main', tip: '저장 — 원본은 그대로 두고 새 파일(_고침)로, 그 뒤로는 그 파일에 이어 저장' });
@@ -498,9 +499,9 @@ class Editor {
                 tile('pageBreak', '쪽 나누기', 'Ctrl+Enter', () => TT.pageBreak(this), { need: () => (this.caret && !this.caret.cell) || '표 밖 본문에 커서를 두세요', tip: '커서 뒤 글을 다음 쪽으로' })))],
             ['table', '표', el('div.hwp-tabbody', el('div.hwp-tools.t3',
                 fmt('rowAdd', '줄 추가', 'Ctrl+Enter', s => TABLE.rowBelow(this.doc, s), { need: needPlain, tip: '고른 칸 아래에 줄 추가' }),
-                fmt('rowDel', '줄 지우기', 'Alt+Delete', s => TABLE.deleteRow(this.doc, s), { need: needPlain, tip: '고른 칸이 있는 줄 지우기' }),
+                tile('rowDel', '줄 지우기', 'Alt+Delete', () => RCV.run(this, 'row'), { need: needCell, tip: '고른 칸(블록)이 있는 줄 지우기 — 합친 칸이 있는 표도 돼요' }),
                 fmt('colAdd', '칸 추가', 'Alt+Insert', s => TABLE.colRight(this.doc, s), { need: needPlain, tip: '고른 칸 오른쪽에 칸 추가 (표 너비는 그대로)' }),
-                fmt('colDel', '칸 지우기', 'Alt+Delete', s => TABLE.deleteCol(this.doc, s), { need: needPlain, tip: '고른 칸이 있는 세로 칸 지우기' }),
+                tile('colDel', '칸 지우기', 'Alt+Delete', () => RCV.run(this, 'col'), { need: needCell, tip: '고른 칸(블록)이 있는 세로 칸 지우기 — 합친 칸이 있는 표도 돼요' }),
                 tile('merge', '셀 합치기', 'M', () => (this.cellBlock ? BL.act(this, (d, b) => CB.merge(d, b)) : this.tool(s => TABLE.mergeRight(this.doc, s))),
                     { need: needCell, tip: '칸 블록(F5·끌기)을 하나로 — 블록이 없으면 고른 칸과 오른쪽 칸을' }),
                 blk('split', '셀 나누기', 'S', () => BL.splitDialog(this), { ui: true, tip: '고른 칸을 줄·칸 수만큼 나누기 (합친 칸은 풀기)' }),
@@ -691,7 +692,7 @@ class Editor {
         if (this.caret && cp.fontSize) this.composeProps = cp;
         this.menuTabs?.inTable(!!this.doc && (!!this.cellBlock || s?.table != null));
         if (this.colorBtn) this.colorBtn.style.setProperty('--c', /^#[0-9a-f]{6}$/i.test(cp.textColor || '') ? cp.textColor : '#000000');
-        this.tableNote.textContent = merged ? '이 표는 합쳐진 칸이 있어 줄·칸 추가/지우기를 막았어요. 셀 합치기·글 고치기는 됩니다.' : '';
+        this.tableNote.textContent = merged ? '이 표는 합쳐진 칸이 있어 줄·칸 추가만 막았어요. 줄·칸 지우기·셀 합치기·글 고치기는 됩니다.' : '';
     }
 
     bump(s, d) {
@@ -813,15 +814,15 @@ class Editor {
             () => this.tool(x => TABLE.newTable(this.doc, x, Math.min(30, +rows.value || 3), Math.min(12, +cols.value || 3))));
     }
 
-    // 줄·칸 추가/지우기 고르기 (한글 Alt+Insert / Alt+Delete 처럼)
+    // 줄·칸 추가 고르기 (한글 Alt+Insert), 지우기(Alt+Delete)는 hwprowcol.js 팝업 — 합친 칸 표도 됨
     rowColDialog(add) {
+        if (!add) return RCV.dialog(this);
         const s = this.curSlot();
-        const why = !s || s.table == null ? '표 안의 칸을 먼저 누르세요.' : this.merged(s) ? '칸이 합쳐진 표라 줄·칸 추가/지우기는 막아 두었어요.' : '';
+        const why = !s || s.table == null ? '표 안의 칸을 먼저 누르세요.' : this.merged(s) ? '칸이 합쳐진 표라 줄·칸 추가는 막아 두었어요.' : '';
         if (why) return toast(why);
-        const pick = el('select', ...(add ? [['row', '아래쪽에 줄 추가'], ['col', '오른쪽에 칸 추가']] : [['row', '줄 지우기'], ['col', '칸 지우기']])
-            .map(([v, n]) => el('option', { value: v }, n)));
-        this.dialog(add ? '줄/칸 추가하기' : '줄/칸 지우기', el('div.hwp-dlg-body', el('label.hwp-field', el('span', '할 일'), pick)),
-            () => this.tool(x => (add ? (pick.value === 'row' ? TABLE.rowBelow : TABLE.colRight) : (pick.value === 'row' ? TABLE.deleteRow : TABLE.deleteCol))(this.doc, x)));
+        const pick = el('select', ...[['row', '아래쪽에 줄 추가'], ['col', '오른쪽에 칸 추가']].map(([v, n]) => el('option', { value: v }, n)));
+        this.dialog('줄/칸 추가하기', el('div.hwp-dlg-body', el('label.hwp-field', el('span', '할 일'), pick)),
+            () => this.tool(x => (pick.value === 'row' ? TABLE.rowBelow : TABLE.colRight)(this.doc, x)));
     }
 
     // 방향키: 지금 칸에서 그 쪽으로 가장 가까운 칸 (같은 쪽 안)

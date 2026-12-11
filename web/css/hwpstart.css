@@ -57,3 +57,14 @@
 .hwp-shelf-empty { margin: 8px 4px; font-size: var(--t-sm); color: var(--muted); }
 .hwp-shelf-more { border: 0; background: none; color: var(--accent); font: inherit; font-size: var(--t-sm); font-weight: 600; padding: 6px; cursor: pointer; }
 .hwp-shelf .hwp-pop { right: 0; left: auto; }
+/* 2026-12-11 줄·칸 지우기 팝업 (web/js/views/hwprowcol.js): 네 단추를 2×2 로, 지워질 곳은 문서 위 옅은 빨강. 자리는 표 아래(js) */
+.hwp-rc { width: 320px; left: auto; right: 16px; transform: none; top: 60px; }
+.hwp-rc-list { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.hwp-rc-opt { display: flex; align-items: center; gap: 6px; padding: 8px 10px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface); color: var(--ink); font: inherit; font-weight: 600; text-align: left; cursor: pointer; }
+.hwp-rc-opt kbd { margin-left: auto; font-size: var(--t-sm); font-weight: 400; color: var(--muted); }
+.hwp-rc-opt:is(:hover, :focus-visible):not(:disabled) { border-color: var(--danger); background: var(--danger-soft); outline: none; }
+.hwp-rc-opt:disabled { opacity: .55; cursor: not-allowed; }
+.hwp-rc-tip { margin: 8px 0 0; min-height: 2.6em; font-size: var(--t-sm); color: var(--muted); }
+.hwp-rc .hwp-dlg-row { align-items: center; margin-top: 4px; }
+.hwp-rc-note { margin-right: auto; font-size: var(--t-sm); color: var(--muted); }
+.hwp-rc-preview { position: absolute; z-index: 5; pointer-events: none; background: var(--danger-soft); outline: 1.5px dashed var(--danger); outline-offset: -1px; opacity: .85; }
