@@ -28,3 +28,9 @@ test('업무 폴더에 없는 폴더 칩은 + 로 다르게', () => {
     assert.equal(chips[1].tag, 'button.dirchip');
     assert.equal(chips[1].text, '학년부');
 });
+
+test('이름만 같은 다른 폴더 칩은 위 폴더 이름을 붙이고, 같은 폴더는 한 번만', () => {
+    const chips = ctx.dirChips([{ dir: '2026학년도/공문/12월', why: 'a' }, { dir: '2026학년도/평가/12월', why: 'b' },
+        { dir: '2026학년도/공문/12월', why: 'c' }, { dir: '양식', why: 'd' }], () => {}, { max: 4 });
+    assert.deepEqual(chips.map(c => c.text), ['공문 › 12월', '평가 › 12월', '양식']);
+});

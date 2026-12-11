@@ -117,6 +117,17 @@ class SuggestTests(unittest.TestCase):
         self.assertTrue(r["best"].get("new"))                        # 올해 폴더는 아직 없음 → 만들어 저장 칩
         self.assertNotIn("new", next(x for x in r["suggest"] if x["dir"] == "2026학년도/평가"))   # 있는 폴더는 그냥 칩
 
+    def test_official_memo_attachment_suggests_existing_official_folder(self):
+        # 선생님 12-11 "추천 내용도 공문으로 분류되지 않음": 공문(번호·'공문' 제목)에서 온 첨부는 지금 있는 공문 폴더를 추천
+        make(self.root, ["2026학년도/공문·안내/지난 안내.hwpx"])
+        it = add_text_item(self.db, "cool", "연수 강사 안내\n(첨부 파일: 연수 강사.xlsx)", title="[공문] 연수 강사 모집 안내",
+                           received_at="2026-12-04 11:00:00", file_path="C:\\가짜.udb#2")["id"]
+        r = self.ask(name="연수 강사.xlsx", title="[공문] 연수 강사 모집 안내", body="", item_id=it)
+        self.assertEqual(r["best"]["dir"], "2026학년도/공문·안내")
+        plain = add_text_item(self.db, "cool", "점심 먹자", title="점심", received_at="2026-12-04 12:00:00", file_path="C:\\가짜.udb#3")["id"]
+        r2 = self.ask(name="메뉴.xlsx", title="점심", body="", item_id=plain)
+        self.assertNotIn("2026학년도/공문·안내", [x["dir"] for x in r2["suggest"]][:1])
+
     def test_cool_inbox_folder_not_suggested_even_without_registry(self):
         # 가상 교사 점검 378-2: 첫 칩이 그 파일이 이미 있는 '쿨메신저 받은 파일' 이었음 (리눅스·레지스트리 못 읽음)
         make(self.root, ["쿨메신저 받은 파일/겨울방학_계획서_양식.hwpx", "쿨메신저 받은파일/2026학년도/01 시험·평가/옛.hwp"])
