@@ -8,6 +8,7 @@ import { store } from '../store.js';
 import { renderVotes, renderVoteSide } from './classvote.js';
 import { renderTasks, renderTaskSide, renderCounsel, renderCounselSide } from './classrecords.js';
 import { renderClassHome, resetClassHome } from './classhome.js';
+import { sectionBar } from './classnav.js';
 
 const SECTIONS = [
     { id: 'home', label: '우리 반 오늘' },
@@ -262,7 +263,7 @@ function renderSeats(pane) {
                     const r = await api.post('/api/class/seats/record', { label: '직접 남긴 기록' });
                     seatHistory = r.history;
                     refreshSide();
-                    toast('지금 배치를 기록에 남겼습니다 (왼쪽 목록)');
+                    toast('지금 배치를 기록에 남겼습니다 (위 [자리 기록] 에서 불러올 수 있어요)');
                 }) }, '기록 남기기'),
                 el('button.btn', { className: `btn${offEdit ? ' ok' : ''}`, title: '눌러서 책상이 없는 칸(통로·빈 곳)을 끄고 켬', onclick: () => { offEdit = !offEdit; picked = null; findTab('classroom')?.rerender(); } },
                     offEdit ? '✔ 책상 없는 칸 고르기 끝' : '책상 없는 칸 고르기'),
@@ -586,7 +587,8 @@ function render(pane, tab) {
     const selected = SECTIONS.find(s => s.id === section);
     tab.setTitle(section === 'home' ? '학사' : `학사 · ${selected.label}`);
     if (section === 'home') return renderClassHome(pane, sec => openClassroom(sec));
-    pane.append(el('div.cl-back', el('button.btn.small.soft', { type: 'button', onclick: () => openClassroom('home') }, '← 우리 반 오늘')));
+    pane.append(sectionBar({ section, roleTabs: ROLE_TABS, roleTab, home: () => openClassroom('home'),
+        pickRole: id => openClassroom('roles', id), fillList: body => renderSide(body) }));
     if (section === 'seats') renderSeats(pane);
     else if (section === 'roles') renderRoles(pane);
     else if (section === 'votes') renderVotes(pane);
@@ -603,24 +605,18 @@ export function openClassroom(sec, sub) {
     openTab({ id: 'classroom', title: '학사', menu: true, wide: true, refresh: true, render });
 }
 
+// 목록·기록 (왼쪽 칸은 없앰: 위 줄 [📋 …] 단추를 누르면 팝업으로)
 function renderSide(body) {
-    if (section === 'home') return;
     if (section === 'seats') renderSeatSide(body);
-    else if (section === 'roles') body.append(el('ul.list', ROLE_TABS.map(t => el('li', {
-        className: t.id === roleTab ? 'on' : '', onclick: () => openClassroom('roles', t.id),
-    }, el('span.ttl', t.label)))),
-    el('p.small.muted.cl-side-p', '청소 구역·1인 1역은 주기마다 자동으로 돌고, 주번·당번은 번호 순서대로 돕니다.'));
     else if (section === 'votes') renderVoteSide(body);
     else if (section === 'tasks') renderTaskSide(body);
     else if (section === 'counsel') renderCounselSide(body);
-    else body.append(el('p.small.muted.cl-side-p', '모둠 수나 인원을 정하고 나눕니다. 떼어 놓을 학생은 다른 모둠으로, 지난 모둠과는 덜 겹치게 나눕니다.'));
-    body.append(el('p.small.muted.cl-side-p', '🔐 학급 자료는 이 PC 에만 저장되고 검색·AI·텔레그램으로 보내지 않습니다.'));
 }
 
 // 메뉴 등록은 lazyviews.js 가 이 view 로 함 — 처음 열 때 이 파일을 받음 (12-11)
 export const view = {
     id: 'classroom', icon: '🏫', label: '학사', renderSide, open: () => openClassroom('home'),
-    noSide: () => section === 'home',   // 첫 화면은 자리 배치도를 넓게(목록 칸 없이)
+    noSide: () => true,   // 12-11 왼쪽 목록 칸 없음 — 목록·기록은 위 줄 팝업(classnav.js)
 };
 
 // 좌석 화면에서 Ctrl+Z = 되돌리기 (글 입력 중에는 브라우저 기본 동작)

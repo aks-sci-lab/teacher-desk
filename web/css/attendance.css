@@ -93,3 +93,6 @@
 .reg-fold { animation: reg-fold-in var(--dur-modal) var(--ease-out); }
 @keyframes reg-fold-in { from { opacity: .4; scale: .995; } }
 @media (prefers-reduced-motion: reduce) { .reg-new, .reg-fold { animation: none; } }
+/* 12-11 보기 범위 고르기(이번 주만 | 한 달 전체): 늘 보이게 글자 크게 */
+.reg-expand button { padding: 5px 14px; font-weight: 700; }
+.reg-expand button.on { background: var(--accent-soft); color: var(--accent); }

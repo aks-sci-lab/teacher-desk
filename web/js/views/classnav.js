@@ -1,0 +1,24 @@
+// 학사 화면 위 줄(← 우리 반 오늘 · 역할 칩 · 목록 팝업). 12-11 선생님 "학급 화면 왼쪽 칸 빼기":
+// 왼쪽 목록 칸을 없애고, 목록·기록은 단추를 누르면 그 옆에 팝업으로, 역할 갈래는 위 줄 칩으로 보여 줍니다.
+import { el } from '../ui.js';
+import { openPopover, closePopover } from '../popover.js';
+
+const HAS_LIST = { seats: '자리 기록', votes: '투표 목록', tasks: '제출물 목록', counsel: '상담 목록' };
+
+// opts: { section, roleTabs, roleTab, home(), pickRole(id), fillList(body) }
+export function sectionBar({ section, roleTabs, roleTab, home, pickRole, fillList }) {
+    const bar = el('div.cl-back',
+        el('button.btn.small.soft', { type: 'button', onclick: home }, '← 우리 반 오늘'),
+        section === 'roles' && el('span.seg.cl-subtabs', { role: 'group', 'aria-label': '역할 종류' },
+            roleTabs.map(t => el('button', { type: 'button', className: t.id === roleTab ? 'on' : '', onclick: () => pickRole(t.id) }, t.label))),
+        el('span.spacer'),
+        HAS_LIST[section] && el('button.btn.small', { type: 'button', title: '목록을 팝업으로 열어 고르기', onclick: e => {
+            const btn = e.currentTarget;
+            const body = el('div.cl-pop-list');
+            fillList(body);
+            body.addEventListener('click', () => setTimeout(closePopover, 0));   // 하나를 고르면 팝업은 닫힘
+            openPopover(btn, { title: HAS_LIST[section], body, width: 340 });
+        } }, `📋 ${HAS_LIST[section]}`),
+        el('span.muted.small', { title: '학급 자료는 이 PC 에만 저장되고 검색·AI·텔레그램으로 보내지 않습니다.' }, '🔐 이 PC 에만 저장'));
+    return bar;
+}
