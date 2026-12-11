@@ -1,5 +1,4 @@
-/* 🧾 품의 창 (에듀파인 품의 E1a, 2026-12-09, web/js/views/pumui.js). 기준값은 tokens.css, 규칙 docs/UI-RULES.md */
-.dw-pumui .dw-handle { visibility: hidden; }   /* 파일 창이 아님: 가운데 파일 손잡이 없음 */
+/* 🧾 품의 칸 (에듀파인 품의 E1a 2026-12-09 → 12-11 EF0 에듀파인 화면 안 칸, web/js/views/pumui.js). 기준값은 tokens.css, 규칙 docs/UI-RULES.md */
 .pm { display: flex; flex-direction: column; height: 100%; min-height: 0; container: pumui / inline-size; }
 .pm-top { display: flex; gap: var(--sp-2); padding: var(--sp-3) var(--sp-3) var(--sp-2); flex: none; }
 .pm-top input { min-width: 0; }
@@ -108,3 +107,11 @@ button.pm-src:hover { background: var(--accent-soft); color: var(--accent); }
     .pm-foot { flex-wrap: wrap; }
     .pm-sum { gap: 0 var(--sp-3); }
 }
+
+/* 12-11 EF0 단계 띠·개요 바이트 (에듀파인 화면 안 칸) */
+.pm-steps { display: flex; flex-wrap: wrap; gap: var(--sp-1) var(--sp-2); padding: var(--sp-2) var(--sp-3) 0; flex: none; font-size: var(--t-sm); color: var(--muted); }
+.pm-step-i + .pm-step-i::before { content: '›'; margin-right: var(--sp-2); color: var(--line-strong); }
+.pm-step-i.done { color: var(--ok); }
+.pm-step-i.now { color: var(--accent); font-weight: 700; }
+.pm-bytes { font-weight: 400; margin-left: var(--sp-1); font-variant-numeric: tabular-nums; }
+.pm-bytes.over { color: var(--danger); font-weight: 700; }

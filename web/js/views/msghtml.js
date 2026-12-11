@@ -103,7 +103,7 @@ export function isItemTable(table) {
 function pumuiButton(table) {
     if (!isItemTable(table)) return;
     const wrap = table.closest('.md-tbl') || table;
-    const btn = el('button.btn.small.md-pumui', { type: 'button', title: '이 표의 물건을 품의 창에 담기(미리 보고 담아요)',
+    const btn = el('button.btn.small.md-pumui', { type: 'button', title: '이 표의 물건을 에듀파인 화면 품의에 담기(미리 보고 담아요)',
         onclick: () => import('./pumui.js').then(m => m.openPumuiPaste(tableTsv(table))) }, '🧾 품의로');
     wrap.before(btn);
 }

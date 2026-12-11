@@ -16,6 +16,7 @@ import './views/neisfill.js';
 import './views/examlock.js';
 import { initQuickSearch, focusQuickSearch } from './views/search.js';
 import './views/documents.js';
+import './views/edufine.js';   // 12-11 EF0 왼쪽 메뉴 [에듀파인]: 품의·공문 기안을 한 화면에
 import './views/curriculum.js';
 import './examconsent.js';   // 공유 준비 ③ 평가 채점 AI 처음 쓸 때 동의
 // 평가·업무 폴더·설정·메신저·학사 화면은 자리표만 등록하고 처음 열 때 받음 (12-11 '켤 때 화면 나눠 받기')
@@ -34,7 +35,8 @@ import './leftmenu.js';   // 0.6.163 왼쪽 세로 메뉴: 접기·하위 메뉴
 import './goback.js';     // 12-08 마우스 뒤로 단추·Alt+← = 맨 위 팝업 닫기 → 바로 전 메뉴
 
 // 12-09 메뉴 6개: 브리핑·학사·수업(id 'lessons', 처음엔 개발자 모드)·문서 작성·교육과정·평가 — 없는 id 는 건너뜀
-orderViews(['today', 'messenger', 'inbox', 'calendar', 'timetable', 'attendance', 'classroom', 'lessons', 'search', 'documents', 'files', 'curriculum', 'exam', 'neis-fill', 'settings']);
+// 12-11 EF0: 문서 작성 다음에 에듀파인(7개, 설정 '메뉴'에서 끌 수 있음)
+orderViews(['today', 'messenger', 'inbox', 'calendar', 'timetable', 'attendance', 'classroom', 'lessons', 'search', 'documents', 'edufine', 'files', 'curriculum', 'exam', 'neis-fill', 'settings']);
 
 // 12-08 디자인 D1: 화면 맨 아래 파란 상태 줄 — 왼쪽 쿨메신저·수집·안 읽은 쪽지, 오른쪽 AI·버전 (연결이 끊기면 줄 전체가 빨강)
 const connItem = statusItem('conn', { title: '업무 데스크 프로그램 연결 상태' });
