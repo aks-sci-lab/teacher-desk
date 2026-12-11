@@ -1,0 +1,212 @@
+// 📊 엑셀 편집기 X2 — 칸 서식(굵게·색·테두리·맞춤·표시 형식) 모델·그리기·입력 해석 (화면 없는 계산은 node 시험 가능)
+// 칸 서식 = 서버가 읽은 서식 표(xfs)의 바탕 번호 + 화면에서 바꾼 것(sh.fmt). 저장은 바꾼 것만 보내고 번호는 서버가 정함.
+
+const DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
+const WEEK = ['일', '월', '화', '수', '목', '금', '토'];
+
+export function isDateCode(nf) {
+    const s = String(nf || '').replace(/"[^"]*"|\[[^\]]*\]|\\./g, '').toLowerCase();
+    return /[yd]/.test(s) || (/m/.test(s) && !/[hs0#]/.test(s));
+}
+
+function fmtDate(raw, nf) {
+    const m = DATE_RE.exec(raw);
+    if (!m) return raw;
+    const [y, mo, d] = [+m[1], +m[2], +m[3]];
+    const wd = new Date(Date.UTC(y, mo - 1, d)).getUTCDay();
+    let out = '', i = 0;
+    const s = String(nf).replace(/\[[^\]]*\]/g, '');
+    while (i < s.length) {
+        const rest = s.slice(i), low = rest.toLowerCase();
+        if (rest[0] === '"') { const j = s.indexOf('"', i + 1); out += s.slice(i + 1, j < 0 ? s.length : j); i = j < 0 ? s.length : j + 1; continue; }
+        if (rest[0] === '\\') { out += rest[1] || ''; i += 2; continue; }
+        const tok = [['yyyy', String(y)], ['yy', String(y).slice(2)], ['aaaa', `${WEEK[wd]}요일`], ['aaa', WEEK[wd]],
+            ['mm', String(mo).padStart(2, '0')], ['m', String(mo)], ['dd', String(d).padStart(2, '0')], ['d', String(d)]]
+            .find(([t]) => low.startsWith(t));
+        if (tok) { out += tok[1]; i += tok[0].length; continue; }
+        out += rest[0]; i++;
+    }
+    return out;
+}
+
+function fmtNumber(n, nf) {
+    const sections = String(nf).split(';');
+    let sec = sections[0];
+    if (n < 0 && sections[1]) { sec = sections[1]; n = -n; }
+    else if (n === 0 && sections[2]) sec = sections[2];
+    const lits = [];
+    const body = sec.replace(/\[[^\]]*\]/g, '').replace(/"([^"]*)"|\\(.)/g, (m, a, b) => { lits.push(a ?? b); return `\u0001${lits.length - 1}\u0001`; });
+    const numPart = /[0#?][0#?,]*(?:\.[0#?]+)?%?|\.[0#?]+%?/.exec(body);
+    if (!numPart) return null;
+    const pat = numPart[0];
+    const pct = pat.includes('%') || body.includes('%');
+    const dec = (pat.split('.')[1] || '').replace(/[^0#?]/g, '').length;
+    const comma = pat.includes(',');
+    let v = pct ? n * 100 : n;
+    let txt = v.toFixed(dec);
+    if (comma) { const [a, b] = txt.split('.'); txt = a.replace(/\B(?=(\d{3})+(?!\d))/g, ',') + (b ? `.${b}` : ''); }
+    const out = body.slice(0, numPart.index) + txt + (pat.endsWith('%') ? '%' : '') + body.slice(numPart.index + pat.length);
+    return out.replace(/\u0001(\d+)\u0001/g, (m, k) => lits[+k]).replace(/[_*]./g, '');
+}
+
+// 저장된 값(raw) → 화면 글자. 모르는 형식이면 값 그대로.
+export function formatValue(raw, nf) {
+    const s = String(raw ?? '');
+    if (!nf || nf === 'General' || nf === '@' || s === '' || s.startsWith('=')) return s;
+    try {
+        if (DATE_RE.test(s)) return isDateCode(nf) ? fmtDate(s, nf) : s;
+        if (!/^-?\d+(?:\.\d+)?(?:[eE][-+]?\d+)?$/.test(s) || isDateCode(nf)) return s;
+        return fmtNumber(Number(s), nf) ?? s;
+    } catch { return s; }
+}
+
+// 입력을 엑셀처럼 읽기: 15% → 0.15(0%), 1,000 → 1000(#,##0), 2026.3.2·2026/3/2·3/2·3월 2일 → 날짜.
+// 돌려주는 nf 는 그 칸이 아직 '일반' 형식일 때만 같이 붙임.
+export function parseInput(text, today = new Date()) {
+    const t = String(text ?? '').trim();
+    if (!t || t.startsWith('=') || t !== String(text)) return { v: String(text ?? '') };
+    let m;
+    if ((m = /^(-?\d+(?:\.\d+)?)%$/.exec(t))) {
+        const v = String(Math.round(Number(m[1]) / 100 * 1e12) / 1e12), dec = (m[1].split('.')[1] || '').length;
+        return { v, nf: dec ? `0.${'0'.repeat(dec)}%` : '0%' };
+    }
+    if ((m = /^-?\d{1,3}(?:,\d{3})+(?:\.(\d+))?$/.exec(t))) return { v: t.replace(/,/g, ''), nf: m[1] ? `#,##0.${'0'.repeat(m[1].length)}` : '#,##0' };
+    const ymd = (y, mo, d) => {
+        const dt = new Date(Date.UTC(y, mo - 1, d));
+        if (dt.getUTCMonth() !== mo - 1 || dt.getUTCDate() !== d) return null;
+        return `${y}-${String(mo).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+    };
+    let date = null;
+    if ((m = /^(\d{4})[.\-/]\s?(\d{1,2})[.\-/]\s?(\d{1,2})\.?$/.exec(t))) date = ymd(+m[1], +m[2], +m[3]);
+    else if ((m = /^(\d{4})년\s*(\d{1,2})월\s*(\d{1,2})일$/.exec(t))) date = ymd(+m[1], +m[2], +m[3]);
+    else if ((m = /^(\d{1,2})월\s*(\d{1,2})일$/.exec(t)) || (m = /^(\d{1,2})\/(\d{1,2})$/.exec(t))) date = ymd(today.getFullYear(), +m[1], +m[2]);
+    if (date) return { v: date, nf: 'yyyy-mm-dd' };
+    return { v: String(text) };
+}
+
+// ── 칸 서식 모델 ──
+export function baseXf(sh, r, c) {
+    const k = `${r},${c}`;
+    return sh.xf?.[k] ?? sh.rowXf?.[r] ?? sh.colXf?.[c] ?? 0;
+}
+
+export function effStyle(ed, sh, r, c) {
+    const base = ed.xfs?.[baseXf(sh, r, c)] || {};
+    const over = sh.fmt?.[`${r},${c}`];
+    if (!over) return base;
+    const st = { ...base, ...over };
+    if (over.bd) st.bd = { ...(base.bd || {}), ...over.bd };
+    return st;
+}
+
+const BD = { thin: '1px solid', hair: '1px solid', dotted: '1px dotted', dashed: '1px dashed', medium: '2px solid', thick: '3px solid', double: '3px double' };
+
+function cssOf(st) {
+    const out = [];
+    if (st.b) out.push('font-weight:700');
+    if (st.i) out.push('font-style:italic');
+    if (st.u || st.s) out.push(`text-decoration:${[st.u && 'underline', st.s && 'line-through'].filter(Boolean).join(' ')}`);
+    if (st.color) out.push(`color:${st.color}`);
+    if (st.size && Math.abs(st.size - 11) > 0.1) out.push(`font-size:${Math.max(10, Math.min(32, Math.round(st.size * 1.2)))}px`);
+    if (st.font) out.push(`font-family:"${String(st.font).replace(/["\\]/g, '')}", inherit`);
+    if (st.fill) out.push(`background:${st.fill}`);
+    if (st.h) out.push(`text-align:${st.h}`);
+    if (st.v) out.push(`vertical-align:${st.v === 'center' ? 'middle' : st.v}`);
+    if (st.wrap) out.push('white-space:pre-wrap', 'overflow-wrap:anywhere');
+    const bd = st.bd || {};
+    if (BD[bd.r]) out.push(`border-right:${BD[bd.r]} var(--ink)`);
+    if (BD[bd.b]) out.push(`border-bottom:${BD[bd.b]} var(--ink)`);
+    const sh = [];
+    if (BD[bd.l]) sh.push(`inset ${parseInt(BD[bd.l], 10)}px 0 0 var(--ink)`);
+    if (BD[bd.t]) sh.push(`inset 0 ${parseInt(BD[bd.t], 10)}px 0 var(--ink)`);
+    if (sh.length) out.push(`box-shadow:${sh.join(',')}`);
+    return out.join(';');
+}
+
+// 같은 모양은 같은 CSS 클래스 하나 (칸마다 style 을 쓰지 않음 — 검토 3)
+export function styleClass(ed, st) {
+    const css = cssOf(st);
+    if (!css) return '';
+    ed.fmtCss = ed.fmtCss || new Map();
+    let cls = ed.fmtCss.get(css);
+    if (!cls) {
+        cls = `xs${ed.id.replace(/\W/g, '')}-${ed.fmtCss.size}`;
+        ed.fmtCss.set(css, cls);
+        if (!ed.fmtStyleEl) { ed.fmtStyleEl = document.createElement('style'); document.head.append(ed.fmtStyleEl); }
+        ed.fmtStyleEl.sheet.insertRule(`.xlsx-tbl td.${cls}{${css}}`, ed.fmtStyleEl.sheet.cssRules.length);
+    }
+    return cls;
+}
+
+// 선택 범위에 서식 적용. fn(r, c, cur) → 바꿀 것({b:true}…) 또는 null. 되돌리기 한 번.
+export function applyFmt(ed, fn, { quiet = false } = {}) {
+    if (ed.viewing) { ed.viewHint(); return; }
+    const sh = ed.sheet(), b = ed.bounds(), prev = [];
+    sh.fmt = sh.fmt || {};
+    for (let r = b.r1; r <= b.r2; r++) for (let c = b.c1; c <= b.c2; c++) {
+        const props = fn(r, c, effStyle(ed, sh, r, c));
+        if (!props) continue;
+        const k = `${r},${c}`;
+        prev.push({ k, f: sh.fmt[k] });
+        const next = { ...(sh.fmt[k] || {}), ...props };
+        if (props.bd) next.bd = { ...(sh.fmt[k]?.bd || {}), ...props.bd };
+        sh.fmt[k] = next;
+        ed.refreshCell(r, c);
+    }
+    if (!prev.length) return;
+    ed.pushUndo({ kind: 'fmt', prev });
+    ed.highlightSel(); ed.markDirty();
+    if (!quiet) ed.onFmtChange?.();
+}
+
+export const fmtUndo = (ed, item) => {
+    const sh = ed.sheet(), back = [];
+    for (const { k, f } of item.prev) {
+        back.push({ k, f: sh.fmt?.[k] });
+        if (f) sh.fmt[k] = f; else delete sh.fmt[k];
+    }
+    return { ...item, prev: back };
+};
+
+// 테두리 묶음: all 모든 칸 / outer 바깥 / bottom 아래 / thick 굵은 바깥 / none 없음
+export function borderProps(kind, b, r, c) {
+    const st = kind === 'thick' ? 'medium' : 'thin';
+    if (kind === 'none') return { bd: { l: '', r: '', t: '', b: '' } };
+    if (kind === 'all') return { bd: { l: st, r: st, t: st, b: st } };
+    if (kind === 'bottom') return r === b.r2 ? { bd: { b: st } } : null;
+    const bd = {};
+    if (r === b.r1) bd.t = st;
+    if (r === b.r2) bd.b = st;
+    if (c === b.c1) bd.l = st;
+    if (c === b.c2) bd.r = st;
+    return Object.keys(bd).length ? { bd } : null;
+}
+
+// 저장할 서식 차이 (마지막 저장 뒤 바뀐 칸만)
+export function fmtDiffs(sheets, partOf) {
+    const out = [];
+    sheets.forEach((sh, i) => {
+        const saved = sh.fmtSaved || {};
+        for (const [k, f] of Object.entries(sh.fmt || {})) {
+            if (JSON.stringify(f) === JSON.stringify(saved[k])) continue;
+            const [r, c] = k.split(',').map(Number);
+            out.push({ part: partOf(sh, i), r, c, fmt: f });
+        }
+    });
+    return out;
+}
+
+export function snapshotFmt(sheets) {
+    for (const sh of sheets) sh.fmtSaved = JSON.parse(JSON.stringify(sh.fmt || {}));
+}
+
+// 소수 자리 늘리기·줄이기 (엑셀 [자릿수 늘림/줄임])
+export function stepDecimals(nf, up) {
+    const code = !nf || nf === 'General' ? '0' : nf;
+    if (isDateCode(code)) return null;
+    const m = /0(?:\.(0+))?/.exec(code);
+    if (!m) return null;
+    const n = (m[1] || '').length + (up ? 1 : -1);
+    if (n < 0) return null;
+    return code.replace(m[0], n ? `0.${'0'.repeat(n)}` : '0');
+}
