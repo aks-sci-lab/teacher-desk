@@ -14,8 +14,8 @@ class AttendanceWeek(unittest.TestCase):
     def test_week_default_and_expand(self):
         src = read("web/js/views/attregister.js")
         self.assertIn("localStorage.getItem(SCOPE_KEY) === 'month' ? 'month' : 'week'", src)   # 기본은 주
-        self.assertIn("'한 달로 펼치기 ▾'", src)
-        self.assertIn("'이번 주로 접기 ▴'", src)
+        self.assertIn("'한 달 전체'", src)
+        self.assertIn("'이번 주만'", src)
         self.assertIn("const SCOPE_KEY = 'desk.att.scope'", src)   # 저장 이름은 desk. 로 시작
         self.assertIn("expanding = next === 'month'", src)
 

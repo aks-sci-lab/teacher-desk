@@ -311,15 +311,17 @@ export function renderRegister(pane, { onMonth } = {}) {
             };
             const first = days[0], last = days[days.length - 1];
             const md = iso => `${Number(iso.slice(5, 7))}/${Number(iso.slice(8))}`;
+            // 12-11 선생님 "한 달로 펼치기가 잘 안 보임": 작은 글자 단추 대신, 지금 어느 쪽인지 보이는 두 칸 고르기를 맨 앞에
             const bar = el('div.reg-scope',
+                el('span.seg.reg-expand', { role: 'group', 'aria-label': '출석부 보기 범위', title: '이번 주만 넓게 보기 / 이 달 날짜를 모두 보기' },
+                    el('button', { type: 'button', className: week ? 'on' : '', 'aria-pressed': String(week), onclick: () => !week || setScope('week') }, '이번 주만'),
+                    el('button', { type: 'button', className: week ? '' : 'on', 'aria-pressed': String(!week), onclick: () => week && setScope('month') }, '한 달 전체')),
                 week && el('span.reg-week-nav',
                     el('button.btn.small', { type: 'button', title: '지난주', onclick: () => stepWeek(-1) }, '◀'),
                     el('b', `${md(first)} ~ ${md(last)}`),
                     el('button.btn.small', { type: 'button', title: '다음 주', onclick: () => stepWeek(1) }, '▶'),
                     mondayOf(today) !== weekOf && el('button.btn.small', { type: 'button', onclick: () => goWeek(mondayOf(today), today < data.days[0] ? -1 : 1) }, '이번 주')),
-                el('span.spacer'),
-                el('button.btn.small.reg-expand', { type: 'button', 'aria-expanded': String(!week), title: week ? '이 달 날짜를 모두 보기' : '고른 주만 넓게 보기',
-                    onclick: () => setScope(week ? 'month' : 'week') }, week ? '한 달로 펼치기 ▾' : '이번 주로 접기 ▴'));
+                el('span.spacer'));
             clear(box, offDay.length > 0 && el('p.small', { style: 'margin: 0 0 8px; color: var(--danger)' },
                 `수업일이 아닌 날(주말·휴업일)에 쓴 증 ${offDay.length}건은 표에 칸이 없어 따로 적습니다 (합계에는 들어갑니다). 날짜를 잘못 썼다면 위 '증' 칩에서 열어 고치세요: `,
                 offDay.map(p => `${dayLabel(p.date, false)} ${p.student_number ?? ''}번 ${KIND_NAME[p.kind]}증${p.time ? ' ' + p.time : ''}`).join(', ')),

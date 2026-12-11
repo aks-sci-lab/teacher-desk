@@ -127,9 +127,8 @@
 .brief3 .todo-list li.todo.in-grp { padding-left: 18px; }
 .brief3 .todo-list li.todo.in-grp > .ai-txt { font-size: .96em; }
 .brief3 .todo-from { font-size: var(--b-tag); font-weight: 700; }
-.brief3 .todo-memo { font-size: var(--b-meta); opacity: 0; white-space: nowrap; }   /* 12-09 노트북에서 "메모 1" 이 두 줄로 꺾이던 것 */
+.brief3 .todo-memo { font-size: var(--b-meta); opacity: .7; white-space: nowrap; }   /* 12-09 노트북에서 "메모 1" 이 두 줄로 꺾이던 것 · 12-11 늘 보이게("메모 ✎ 가 없음") */
 .brief3 .todo-memo.has, .brief3 li.todo:hover > .todo-memo, .brief3 .todo-memo:focus { opacity: 1; }   /* 메모가 없으면 마우스를 올렸을 때만 */
-@media (hover: none) { .brief3 .todo-memo { opacity: .85; } }
 .brief3 .todo-list li.todo-sec + li.todo { border-top: 0; }
 /* 같은 자료에서 나온 AI 할 일 묶음 (접어 둔 한 줄) */
 .todo-list li.todo-group { display: flex; align-items: center; gap: 8px; padding: 7px 8px; margin: 2px -8px; border-radius: var(--r-sm); border-top: 0; background: var(--surface-2); cursor: pointer; }

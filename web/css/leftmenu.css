@@ -6,7 +6,7 @@
 
 #topbar {
     position: fixed; left: 0; top: 0; bottom: 0; z-index: 42;
-    width: var(--lm-w);
+    width: var(--lm-w); font-size: var(--fs-edge);   /* 12-11 화면 크기에 따라 커지는 글자(tokens.css) */
     display: flex; flex-direction: column; gap: var(--sp-2);
     padding: var(--sp-3) var(--sp-3) var(--sp-2);
     background: var(--surface);

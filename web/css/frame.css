@@ -23,7 +23,7 @@ body:not(.dev) #bottom, body:not(.dev) #split-bottom { display: none !important;
 #side { background: var(--surface); border-right: 1px solid var(--line); }
 #side-head { border-bottom: 0; padding: 12px 14px 6px; }
 #side-title { font-size: 1.2em; font-weight: 800; letter-spacing: -0.01em; }
-#tabs { height: auto; min-height: 40px; background: var(--bg); border-bottom: 0; padding: 6px 16px 0; }
+#tabs { font-size: var(--fs-edge); height: auto; min-height: 40px; background: var(--bg); border-bottom: 0; padding: 6px 16px 0; }
 #tab-list { gap: 4px; }
 .tab { border-radius: 10px 10px 0 0; padding: 0 8px 0 14px; color: var(--muted); }
 .tab.on { background: var(--surface); box-shadow: none; color: var(--ink); font-weight: 700; }
