@@ -125,15 +125,20 @@
     if (s.budgetRows === 0) return stop('먼저 [예산선택]에서 예산을 골라 주세요.');
     if (s.budgetRows > 1) return stop('예산이 두 줄 이상이에요. 한 줄만 남겨 주세요.');
     if (!(s.left >= Number(total))) return stop(`예산잔액(${s.left.toLocaleString('ko-KR')}원)이 품의 합계(${Number(total).toLocaleString('ko-KR')}원)보다 적어요.`);
-    if (s.title.trim() && !overwrite) return { ok: false, needOverwrite: true, error: '에듀파인 제목 칸에 이미 글이 있어요.', look: s };
+    // 데스크 품의 창의 제목·개요가 비었으면 에듀파인에 선생님이 적은 것을 그대로 둠(12-11 학교 PC: 에듀파인에 제목을 먼저 적고 시험)
     title = String(title).trim(); summary = String(summary).trim();
-    if (!title || !summary) return stop('데스크 품의 창에 제목과 개요를 먼저 적어 주세요.');
+    const hereSummary = String(tryv(() => comp(o.form, 'txtareaCnsulSumrCn').value, '') || '').trim();
+    if (title && s.title.trim() && s.title.trim() !== title && !overwrite) return { ok: false, needOverwrite: true, error: '에듀파인 제목 칸에 이미 다른 글이 있어요.', look: s };
+    if (!(title || s.title.trim())) return stop('제목이 비어 있어요. 데스크 품의 창이나 에듀파인 제목 칸에 적어 주세요.');
+    if (!(summary || hereSummary.replace(/^1\.\s*$/, ''))) return stop('개요가 비어 있어요. 데스크 품의 창이나 에듀파인 개요 칸에 적어 주세요.');
     if (s.maxTitle && title.length > s.maxTitle) return stop(`제목이 에듀파인 칸(${s.maxTitle}자)보다 길어요.`);
     if (s.maxSummary && summary.length > s.maxSummary) return stop(`개요가 에듀파인 칸(${s.maxSummary}자)보다 길어요.`);
     const ymd = (d) => String(d || '').replace(/-/g, '');
     const now = new Date();
     const today = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}${String(now.getDate()).padStart(2, '0')}`;
-    const want = { edtCnsulSj: title, txtareaCnsulSumrCn: summary };
+    const want = {};
+    if (title) want.edtCnsulSj = title;
+    if (summary) want.txtareaCnsulSumrCn = summary;
     if (s.dateFmt !== 'unknown') { want.calDmndDte = today; if (/^\d{8}$/.test(ymd(due))) want.calComptDmndDte = ymd(due); }
     const reg = ds(o.form, 'dsCnsulRegist');
     const done = {};

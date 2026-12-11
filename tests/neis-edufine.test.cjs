@@ -94,6 +94,15 @@ test('넣지 않는 때: 저장된 품의·발전기금·화면 둘·제목 있�
     assert.equal(r.needOverwrite, true);
     assert.equal(t.top.components[1].value, '이미 쓴 제목', '묻기 전엔 덮어쓰지 않음');
     assert.equal(t.call('EDU_FILL', { ...DRAFT, total: 1, overwrite: true }).ok, true);
+    // 12-11 학교 PC: 데스크 제목·개요가 비고 에듀파인 제목만 선생님이 적은 경우 → 에듀파인 것을 그대로 두고 날짜만
+    const keep = fakeEdufine({ bgt: BGT, title: '물리학 실험 물품 구입 건의' });
+    assert.match(keep.call('EDU_FILL', { title: '', summary: '', total: 1 }).error, /개요가 비어/);
+    keep.top.components[2].value = '1. 실험 물품을 구입하고자 합니다.';
+    const k = keep.call('EDU_FILL', { title: '', summary: '', due: '2026-12-24', total: 1 });
+    assert.equal(k.ok, true, JSON.stringify(k));
+    assert.equal(keep.top.components[1].value, '물리학 실험 물품 구입 건의');
+    assert.deepEqual(Object.keys(k.done).sort(), ['calComptDmndDte', 'calDmndDte']);
+    assert.equal(fakeEdufine({ bgt: BGT, title: DRAFT.title }).call('EDU_FILL', { ...DRAFT, total: 1 }).ok, true, '같은 제목이면 묻지 않음');
     const odd = fakeEdufine({ bgt: BGT, date: '2026.12.10' });
     const o = odd.call('EDU_FILL', { ...DRAFT, total: 1 });
     assert.equal(o.ok, true);
