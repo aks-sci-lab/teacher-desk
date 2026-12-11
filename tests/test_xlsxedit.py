@@ -291,6 +291,29 @@ class XlsxApiTests(unittest.TestCase):
         with self.assertRaises(server.ApiError):
             server.route(self.app, "POST", "/api/xlsxedit/restore", {}, {"path": "출결표.xlsx", "id": "../x"})
 
+    def test_save_rebases_on_saved_file_and_refuses_changed_file(self):
+        """12-11 검토 X0a: 저장한 파일이 다음 저장의 바탕(지문 sha). x→y 저장 → x 로 되돌려 저장하면 파일도 x."""
+        diff = lambda v: [{"part": "xl/worksheets/sheet1.xml", "r": 1, "c": 1, "v": v}]
+        cell = lambda p=self.sample: xlsxedit.read_editable(p.read_bytes())[0]["rows"][1][1]
+        opened = server.route(self.app, "GET", "/api/xlsxedit/file", {"path": "출결표.xlsx"}, {})
+        body = {"source": "folder", "path": "출결표.xlsx", "name": "출결표.xlsx"}
+        r1 = server.route(self.app, "POST", "/api/xlsxedit/save", {}, {**body, "base_sha": opened["sha"], "diffs": diff("99")})
+        self.assertEqual(cell(), "99")
+        # 화면 기준이 99 가 되었으니 되돌린 값(90)이 차이로 감
+        r2 = server.route(self.app, "POST", "/api/xlsxedit/save", {}, {**body, "base_sha": r1["sha"], "diffs": diff("90")})
+        self.assertEqual(cell(), "90")
+        self.assertNotEqual(r1["sha"], r2["sha"])
+        # 그 사이 디스크 파일이 바뀌면(옛 지문) 덮지 않음
+        with self.assertRaises(server.ApiError) as ctx:
+            server.route(self.app, "POST", "/api/xlsxedit/save", {}, {**body, "base_sha": r1["sha"], "diffs": diff("55")})
+        self.assertEqual(ctx.exception.status, 409)
+        self.assertEqual(cell(), "90")
+        # [사본으로 저장]은 원본을 두고 _고침 사본에
+        r3 = server.route(self.app, "POST", "/api/xlsxedit/save", {}, {**body, "base_sha": r1["sha"], "as_copy": True, "diffs": diff("55")})
+        self.assertEqual(r3["saved_as"], "출결표_고침.xlsx")
+        self.assertEqual(cell(), "90")
+        self.assertEqual(cell(self.work / "출결표_고침.xlsx"), "55")
+
     def test_form_folder_excel_still_saves_copy(self):
         (self.work / "서식").mkdir()
         form = self.work / "서식" / "예산 서식.xlsx"

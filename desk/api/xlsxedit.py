@@ -188,6 +188,11 @@ def _atomic_write(target, data):
         raise ApiError(500, f"파일을 저장하지 못했습니다: {e}")
 
 
+def _sha(data):
+    """파일 지문: 저장 기준이 디스크 파일과 같은지 보려고 (12-11 검토 X0a)."""
+    return hashlib.sha256(data).hexdigest()[:20]
+
+
 def _read_orig_bytes(app, body):
     """저장·내보내기 시 기존 파일의 처음 원본 바이트를 읽습니다."""
     source = text_field(body.get("source"), "원본 종류", 20, required=False) or ""
@@ -221,17 +226,18 @@ def get_xlsxedit_file(app, q, body):
             sheets = xlsxedit.read_editable(p.read_bytes())
         except xlsx.XlsxError as e:
             raise ApiError(400, str(e))
-        return {"name": p.name, "source": "output", "output": p.name, "editable_existing": True, "sheets": sheets}
+        return {"name": p.name, "source": "output", "output": p.name, "editable_existing": True, "sheets": sheets, "sha": _sha(p.read_bytes())}
 
     rel = text_field(q.get("path"), "파일", 500, required=True)
     p = _folder_xlsx(app, rel)
+    data = p.read_bytes()
     try:
-        sheets = xlsxedit.read_editable(p.read_bytes())
+        sheets = xlsxedit.read_editable(data)
     except xlsx.XlsxError as e:
         raise ApiError(400, str(e))
     from .. import fileopened
     fileopened.record(app.db, rel, "app")
-    return {"name": p.name, "source": "folder", "path": rel, "editable_existing": True, "sheets": sheets}
+    return {"name": p.name, "source": "folder", "path": rel, "editable_existing": True, "sheets": sheets, "sha": _sha(data)}
 
 
 @api("POST", "/api/xlsxedit/open", raw=True)
@@ -251,7 +257,7 @@ def post_xlsxedit_open(app, q, body):
     _cleanup_tmp(app)
     tmp_id = secrets.token_hex(16)
     _atomic_write(_tmp_dir(app) / f"{tmp_id}.xlsx", raw)
-    return {"tmp_id": tmp_id, "name": name, "source": "local", "editable_existing": True, "sheets": sheets}
+    return {"tmp_id": tmp_id, "name": name, "source": "local", "editable_existing": True, "sheets": sheets, "sha": _sha(raw)}
 
 
 @api("POST", "/api/xlsxedit/save")
@@ -264,6 +270,10 @@ def post_xlsxedit_save(app, q, body):
         diffs = body.get("diffs")
         need(isinstance(diffs, list), "바뀐 칸 목록이 필요합니다")
         orig_bytes = _read_orig_bytes(app, body)
+        # 화면은 '마지막으로 저장한(연) 파일'과 비교한 차이만 보냄 → 그 사이 디스크 파일이 바뀌었으면(엑셀에서 고침·판 되돌리기) 덮지 않음
+        base_sha = str(body.get("base_sha") or "")
+        if base_sha and base_sha != _sha(orig_bytes) and not body.get("as_copy"):
+            raise ApiError(409, "그 사이 파일이 바뀌었어요(엑셀에서 고쳤거나 옛 판으로 되돌림). [다시 열기]나 [사본으로 저장]을 골라 주세요.")
         try:
             out_bytes = xlsxpatch.patch(orig_bytes, diffs)
         except xlsx.XlsxError as e:
@@ -281,29 +291,30 @@ def post_xlsxedit_save(app, q, body):
             orig_p = _folder_xlsx(app, rel)
             root = Path(app.config["folderdoc_folder"]).resolve()
             target_rel = text_field(body.get("target_path"), "저장 경로", 500, required=False) or ""
-            if not hwpedit_api.is_form_rel(rel) and not (target_rel and target_rel != rel):   # 그 파일에 바로 (옛 판은 판 기록)
+            as_copy = bool(body.get("as_copy"))
+            if not as_copy and not hwpedit_api.is_form_rel(rel) and not (target_rel and target_rel != rel):   # 그 파일에 바로 (옛 판은 판 기록)
                 _write_in_place(app, rel, orig_p, out_bytes)
-                return {"ok": True, "where": "folder", "saved_as": orig_p.name, "path": rel, "target_path": rel, "in_place": True}
-            if target_rel and _is_created(app, "folder", target_rel):
+                return {"ok": True, "where": "folder", "saved_as": orig_p.name, "path": rel, "target_path": rel, "in_place": True, "sha": _sha(out_bytes)}
+            if not as_copy and target_rel and _is_created(app, "folder", target_rel):
                 _, target = _resolve_in_folder(app, target_rel)
             else:
                 target = _unique_path(orig_p.parent, _clean_stem(orig_p.name), "_고침")
                 target_rel = target.resolve().relative_to(root).as_posix()
             _atomic_write(target, out_bytes)
             _record_created(app, "folder", target_rel)
-            return {"ok": True, "where": "folder", "saved_as": target.name, "path": target_rel, "target_path": target_rel}
+            return {"ok": True, "where": "folder", "saved_as": target.name, "path": target_rel, "target_path": target_rel, "sha": _sha(out_bytes)}
 
         out_dir = Path(_folderdoc_dir(app))
         out_dir.mkdir(parents=True, exist_ok=True)
         target_out = text_field(body.get("target_output"), "저장 이름", 200, required=False) or ""
-        if target_out and "/" not in target_out and "\\" not in target_out and _is_created(app, "output", target_out):
+        if not body.get("as_copy") and target_out and "/" not in target_out and "\\" not in target_out and _is_created(app, "output", target_out):
             target = out_dir / target_out
         else:
             suffix_tag = "_고침" if source == "output" else ""
             target = _unique_path(out_dir, _clean_stem(name), suffix_tag)
         _atomic_write(target, out_bytes)
         _record_created(app, "output", target.name)
-        return {"ok": True, "where": "output", "saved_as": target.name, "output": target.name, "target_output": target.name}
+        return {"ok": True, "where": "output", "saved_as": target.name, "output": target.name, "target_output": target.name, "sha": _sha(out_bytes)}
 
 
 @api("POST", "/api/xlsxedit/export")
