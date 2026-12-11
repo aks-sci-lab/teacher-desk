@@ -1886,7 +1886,13 @@ function hoursNotify(message, ok = true) {
   }
 }
 
-function loadPreviousHoursSettings() {
+// 앱 확인 창(appConfirm, app.js)으로 묻는다. Promise<boolean>. 앱 확인 창이 없는 시험에서만 기본 창으로 대신한다.
+function hoursAsk(text, options) {
+  if (typeof appConfirm === "function") return appConfirm(text, options);
+  return Promise.resolve(typeof window === "undefined" || typeof window.confirm !== "function" || window.confirm(text)); // native-dialog-ok: 앱 확인 창이 없는 시험의 대체 길
+}
+
+async function loadPreviousHoursSettings() {
   const year = hoursTargetYear();
   const previousYear = String(Number(year) - 1);
   const previous = state.hoursStats?.[previousYear];
@@ -1896,7 +1902,7 @@ function loadPreviousHoursSettings() {
   }
   const settings = hoursSettings(year, true);
   if (Object.keys(settings.teachers).length &&
-      !window.confirm(`${year}학년도에 입력한 교사 수·담당 교과 설정을 ${previousYear}학년도 값으로 덮어쓸까요?`)) return;
+      !await hoursAsk(`${year}학년도에 입력한 교사 수·담당 교과 설정을 ${previousYear}학년도 값으로 덮어쓸까요?`, { title: "전년도 설정 불러오기", ok: "덮어쓰기" })) return;
   const source = hoursSettings(previousYear);
   settings.teachers = { ...source.teachers };
   settings.departmentOverrides = { ...source.departmentOverrides };
@@ -1952,7 +1958,7 @@ async function applyHoursRecommendation() {
   }
   const list = changes.map((row) => `${hoursDepartmentName(row.id)} ${row.current ?? "빈칸"}→${row.recommended}`).join(", ");
   const question = `교과별 교사 수를 추천값으로 바꿀까요? (${list})\n교사 수는 정원·표시과목에 따라 학교가 정하는 값입니다. '되돌리기'로 이전 값으로 돌릴 수 있습니다.`;
-  const agreed = typeof appConfirm === "function" ? await appConfirm(question, { title: "교사 수 추천 적용", ok: "추천 적용" }) : window.confirm(question);
+  const agreed = await hoursAsk(question, { title: "교사 수 추천 적용", ok: "추천 적용" });
   if (!agreed) return;
   const settings = hoursSettings(stats.year, true);
   hoursRememberUndo(settings, "추천 적용", ["teachers"]);
@@ -2022,7 +2028,7 @@ function hoursCommonSettings(stats) {
   </section>`;
 }
 
-function autoAllocateHoursCommon(group) {
+async function autoAllocateHoursCommon(group) {
   const stats = computeHoursStats();
   const common = stats.departments.find((department) => department.common && department.group === group);
   if (!common?.items.length) return;
@@ -2034,7 +2040,7 @@ function autoAllocateHoursCommon(group) {
   }
   const settings = hoursSettings(stats.year, true);
   const hasValues = members.some((member) => member.allocation["1"] || member.allocation["2"]);
-  if (hasValues && !window.confirm(`${group} 세부 교과에 입력한 공통 과목 배분 시수를 자동 배분 결과로 바꿀까요? '되돌리기'로 이전 값으로 돌릴 수 있습니다.`)) return;
+  if (hasValues && !await hoursAsk(`${group} 세부 교과에 입력한 공통 과목 배분 시수를 자동 배분 결과로 바꿀까요? '되돌리기'로 이전 값으로 돌릴 수 있습니다.`, { title: "공통 시수 자동 배분", ok: "바꾸기" })) return;
   hoursRememberUndo(settings, `${group} 공통 시수 자동 배분`, ["allocations", "allocationNotes"]);
   for (const member of members) {
     settings.allocations[member.id] = {};
@@ -2671,7 +2677,7 @@ function buildHoursWorkbookSheets(stats, { schoolName = typeof $ === "function" 
   return sheets;
 }
 
-function downloadHoursStats() {
+async function downloadHoursStats() {
   let stats;
   try {
     stats = computeHoursStats();
@@ -2681,7 +2687,7 @@ function downloadHoursStats() {
   }
   if (!stats.items.length) return;
   const errors = stats.issues.filter((issue) => issue.level === "error");
-  if (errors.length && !window.confirm(`필수 확인 항목이 ${errors.length}개 있습니다(예: ${errors[0].text}). 그래도 엑셀을 내려받을까요?`)) return;
+  if (errors.length && !await hoursAsk(`필수 확인 항목이 ${errors.length}개 있습니다(예: ${errors[0].text}). 그래도 엑셀을 내려받을까요?`, { title: "엑셀 내려받기", ok: "그래도 내려받기" })) return;
   const settings = hoursSettings(stats.year, true);
   // 다음 해 '전년도 평균'(W열)으로 쓸 값: 교과별 1년 평균, 과학·사회는 원래 양식처럼 교과군 평균(교과군 이름으로)도 둔다.
   settings.lastAverages = Object.fromEntries([
@@ -2727,7 +2733,7 @@ function askPreviousHoursImport(picked, fileName, previousYear) {
   const body = document.getElementById("hoursPreviousImportBody");
   if (!dialog || !body || typeof dialog.showModal !== "function") {
     const parsed = picked.stats.find((item) => item.name === picked.chosen);
-    return Promise.resolve(window.confirm(`'${parsed.name}' 시트(교과 ${parsed.departments.length}줄)를 전년도 교사시수표로 반영할까요?`)
+    return hoursAsk(`'${parsed.name}' 시트(교과 ${parsed.departments.length}줄)를 전년도 교사시수표로 반영할까요?`, { title: "전년도 교사시수표 반영", ok: "반영" }).then((ok) => ok
       ? hoursPreviousUploadRecord(parsed, {}, { fileName, allocation: picked.allocations.find((item) => item.name === picked.allocation), at: new Date().toISOString() }) : null);
   }
   let sheetName = picked.chosen;

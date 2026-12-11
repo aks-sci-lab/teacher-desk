@@ -1,4 +1,10 @@
 "use strict";
+// 앱 확인 창(appConfirm, app.js)으로 묻는다. Promise<boolean>. 앱 확인 창이 없는 시험에서만 기본 창으로 대신한다.
+function courseGroupsAsk(text, options) {
+  if (typeof appConfirm === "function") return appConfirm(text, options);
+  return Promise.resolve(typeof window === "undefined" || typeof window.confirm !== "function" || window.confirm(text)); // native-dialog-ok: 앱 확인 창이 없는 시험의 대체 길
+}
+
 var renderCourseGroups;
 var getCourseApplicationGroups;
 var getGroupedApplicationSubjects;
@@ -367,13 +373,13 @@ function validateApplicationGroupData(groups, seeded) {
       available.get(`${group.grade}:${group.semester}:${subject}`)?.groupSubject || subject);
   }
   // 편제표와 연동된 과목(또는 연동 그룹으로 옮길 때): 편제표가 기준이므로 1단계 편제표 데이터의 묶음을 바꾼 뒤 다시 읽는다.
-  function moveLinkedCourse(course, targetGroup) {
+  async function moveLinkedCourse(course, targetGroup) {
     if (typeof window.moveCurriculumGroupSubject !== "function") {
       message.textContent = "편제표 연동 과목은 1단계 편제표에서 묶음을 바꾸세요.";
       return;
     }
     const where = targetGroup ? targetGroup.name : "미분류(묶음 밖)";
-    if (!window.confirm(`편제표의 선택과목군을 바꿉니다(1단계 편제표에 반영).\n${course.subject}: ${course.groupName || "묶음 없음"} → ${where}\n계속할까요?`)) return;
+    if (!await courseGroupsAsk(`편제표의 선택과목군을 바꿉니다(1단계 편제표에 반영).\n${course.subject}: ${course.groupName || "묶음 없음"} → ${where}\n계속할까요?`, { title: "선택과목군 바꾸기", ok: "바꾸기" })) return;
     let ok = false;
     try {
       ok = window.moveCurriculumGroupSubject(activeCohortYear, course.grade, course.semester, course.groupSubject || course.subject,
@@ -566,8 +572,8 @@ function validateApplicationGroupData(groups, seeded) {
           if (course) subjectList.appendChild(makeDraggableCourse(course));
         });
         panel.appendChild(subjectList);
-        const deleteButton = button("그룹 삭제", () => {
-          if (!window.confirm(`${group.name} 그룹을 삭제할까요? 소속 과목은 미분류로 돌아가며, 편제표에서 다시 배치할 수 있습니다.`)) return;
+        const deleteButton = button("그룹 삭제", async () => {
+          if (!await courseGroupsAsk(`${group.name} 그룹을 삭제할까요? 소속 과목은 미분류로 돌아가며, 편제표에서 다시 배치할 수 있습니다.`, { title: "그룹 삭제", ok: "삭제", danger: true })) return;
           if (typeof window.updateCurriculumSelectionGroup === "function") {
             window.updateCurriculumSelectionGroup(activeCohortYear, group.grade, group.semester, planSubjectsForGroup(group), "", 1);
           }

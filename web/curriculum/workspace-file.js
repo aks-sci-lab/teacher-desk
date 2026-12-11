@@ -139,8 +139,8 @@ function workspaceFileConflictMessage(result, name) {
     : result.reason === "changed" ? `PC 파일이 이 브라우저가 마지막으로 저장한 뒤 다른 곳(다른 PC 등)에서 바뀌었습니다(${times}).`
       : `PC 파일 내용이 이 브라우저 자료와 다릅니다(${times}).`;
   return `${head} 파일 내용을 불러올까요?\n\n` +
-    `· 확인: 이 브라우저의 자료를 '${name}' 내용으로 바꿉니다.\n` +
-    "· 취소: 브라우저 자료는 그대로 두고, 덮어쓰지 않도록 이 파일에는 저장하지 않습니다.";
+    `· 파일 불러오기: 이 브라우저의 자료를 '${name}' 내용으로 바꿉니다.\n` +
+    "· 그대로 두기: 브라우저 자료는 그대로 두고, 덮어쓰지 않도록 이 파일에는 저장하지 않습니다.";
 }
 
 function workspaceFileStaleMessage(result) {
@@ -188,7 +188,10 @@ async function verifyWorkspaceFile(handle) {
     setWorkspaceFileState({ status: "stale", message: "PC 파일 저장 중지 — 교육과정 작업 자료 파일이 아닙니다" });
     return false;
   }
-  const load = window.confirm(workspaceFileConflictMessage(result, handle.name));
+  const conflictText = workspaceFileConflictMessage(result, handle.name);
+  const load = typeof appConfirm === "function"
+    ? await appConfirm(conflictText, { title: "PC 파일과 자료가 달라요", ok: "파일 불러오기", cancel: "그대로 두기" })
+    : window.confirm(conflictText); // native-dialog-ok: 앱 확인 창이 없는 시험의 대체 길
   if (load && typeof restoreWorkspaceBackup === "function") {
     const restored = await restoreWorkspaceBackup({ name: handle.name, text: async () => fileText },
       async () => rememberWorkspaceFileSync(result.fileComparable), { confirmed: true });
@@ -292,7 +295,11 @@ async function allowWorkspaceFile() {
   if (!workspaceFileHandle) return false;
   const handle = workspaceFileHandle;
   if (workspaceFileState.status === "stale") {
-    if (!window.confirm(`'${handle.name}' 파일을 이 브라우저의 자료로 덮어씁니다. 파일에만 있는 자료는 사라집니다. 계속할까요?`)) return false;
+    const text = `'${handle.name}' 파일을 이 브라우저의 자료로 덮어씁니다. 파일에만 있는 자료는 사라집니다. 계속할까요?`;
+    const ok = typeof appConfirm === "function"
+      ? await appConfirm(text, { title: "PC 파일 덮어쓰기", ok: "덮어쓰기", danger: true })
+      : window.confirm(text); // native-dialog-ok: 앱 확인 창이 없는 시험의 대체 길
+    if (!ok) return false;
     if (!(await workspaceFilePermission(handle, true))) return false;
     workspaceFileHold = false;
     return saveWorkspaceFileNow({ force: true });

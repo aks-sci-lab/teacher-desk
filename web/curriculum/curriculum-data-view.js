@@ -630,7 +630,13 @@ function closeCurriculumRowMenu() {
   curriculumRowMenuTarget = null;
 }
 
-function runCurriculumRowAction(action, id) {
+// 앱 확인 창(appConfirm, app.js)으로 묻는다. Promise<boolean>. 앱 확인 창이 없는 시험에서만 기본 창으로 대신한다.
+function curriculumDataAsk(text, options) {
+  if (typeof appConfirm === "function") return appConfirm(text, options);
+  return Promise.resolve(typeof window === "undefined" || typeof window.confirm !== "function" || window.confirm(text)); // native-dialog-ok: 앱 확인 창이 없는 시험의 대체 길
+}
+
+async function runCurriculumRowAction(action, id) {
   const layout = state.curriculumImportedLayout;
   const item = layout?.planData?.subjects.find((subject) => subject.id === id);
   if (!item) return;
@@ -643,7 +649,7 @@ function runCurriculumRowAction(action, id) {
   if (action === "delete") {
     const groups = planDataGroupsOf(layout.planData, id);
     const note = groups.length ? `\n선택과목군 ${groups.map(planDataGroupLabel).join(", ")}에서도 빠집니다.` : "";
-    if (!window.confirm(`'${item.name}' 행을 삭제할까요?${note}\n실행취소로 되돌릴 수 있습니다.`)) return;
+    if (!await curriculumDataAsk(`'${item.name}' 행을 삭제할까요?${note}\n실행취소로 되돌릴 수 있습니다.`, { title: "행 삭제", ok: "삭제", danger: true })) return;
     commitCurriculumDataEdit((current) => curriculumDataDeleteRow(current, id), `'${item.name}' 행을 삭제했습니다. 구분·교과(군) 병합과 소계를 다시 맞췄습니다.`);
     return;
   }

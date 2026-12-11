@@ -1,5 +1,11 @@
 "use strict";
 
+// 앱 확인 창(appConfirm, app.js)으로 묻는다. Promise<boolean>. 앱 확인 창이 없는 시험에서만 기본 창으로 대신한다.
+function curriculumSubjectAsk(text, options) {
+  if (typeof appConfirm === "function") return appConfirm(text, options);
+  return Promise.resolve(typeof window === "undefined" || typeof window.confirm !== "function" || window.confirm(text)); // native-dialog-ok: 앱 확인 창이 없는 시험의 대체 길
+}
+
 function curriculumSubjectKey(value) {
   return String(value ?? "").replace(/\s+/g, "").toLocaleLowerCase();
 }
@@ -537,13 +543,13 @@ function initCurriculumSubjectActions() {
     const button = event.target.closest("[data-curriculum-subject]");
     if (button && state.curriculumImportedLayout?.derived) return;
     if (!button) return;
-    setTimeout(() => {
+    setTimeout(async () => {
       try {
         if (typeof isWorkspaceStorageProtected === "function" && isWorkspaceStorageProtected()) throw new Error("저장 원본을 먼저 복원하세요.");
         catalog = curriculumSubjectCatalog(state.curriculumImportedLayout);
         selected = catalog.find((item) => curriculumSubjectKey(item.subject) === curriculumSubjectKey(button.dataset.curriculumSubject));
         if (!selected) throw new Error("편제표에서 선택한 과목을 찾지 못했습니다.");
-        if (selected.placements.length > 1 && !window.confirm(`${selected.subject}은(는) ${placementLabel(selected)}에 편성되어 있습니다.\n기존 편성 전체가 변경됩니다. 이동 시 총 ${total(selected)}학점을 유지하거나 직접 수정할 수 있습니다.\n계속할까요?`)) return;
+        if (selected.placements.length > 1 && !await curriculumSubjectAsk(`${selected.subject}은(는) ${placementLabel(selected)}에 편성되어 있습니다.\n기존 편성 전체가 변경됩니다. 이동 시 총 ${total(selected)}학점을 유지하거나 직접 수정할 수 있습니다.\n계속할까요?`, { title: "편성 변경", ok: "계속" })) return;
         revision = state.curriculumMutationRevision;
         field("Title").textContent = `${selected.subject} 편성 변경`;
         field("Current").textContent = `현재: ${placementLabel(selected)} · ${selected.division} · ${selected.detail || "종류 미확인"}`;
@@ -568,7 +574,7 @@ function initCurriculumSubjectActions() {
   form.addEventListener("input", refresh);
   form.addEventListener("change", refresh);
   field("Cancel").addEventListener("click", () => dialog.close());
-  form.addEventListener("submit", (event) => {
+  form.addEventListener("submit", async (event) => {
     event.preventDefault();
     try {
       if (typeof isWorkspaceStorageProtected === "function" && isWorkspaceStorageProtected()) throw new Error("저장 원본을 먼저 복원하세요.");
@@ -577,7 +583,8 @@ function initCurriculumSubjectActions() {
       const change = buildCurriculumSubjectChange(state.curriculumImportedLayout, state.curriculumPlan, request);
       const groupHelp = ["cross-add", "cross-remove"].includes(request.action) ? ""
         : " 편제표 택n 묶음 안으로 옮기면 그 묶음 그룹에 자동 연결되고, 그 밖의 선택 그룹은 새 위치에서 다시 지정해야 합니다.";
-      if (!window.confirm(`${field("Preview").textContent}\n변경을 적용할까요?${groupHelp}`)) return;
+      if (!await curriculumSubjectAsk(`${field("Preview").textContent}\n변경을 적용할까요?${groupHelp}`, { title: "편성 변경 적용", ok: "적용" })) return;
+      if (revision !== state.curriculumMutationRevision) throw new Error("편제표가 변경되었습니다. 팝업을 닫고 과목을 다시 선택하세요.");
       recordCurriculumUndo();
       state.curriculumImportedLayout = change.layout;
       state.curriculumPlan = change.plan;

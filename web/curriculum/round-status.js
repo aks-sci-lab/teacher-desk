@@ -126,7 +126,7 @@ async function recopyRoundGrade(grade) {
   const source = state.rounds?.[round]?.gradeSources?.[grade];
   if (!source?.from?.round || isRoundLocked(round) || typeof copyRoundGrade !== "function") return false;
   const text = `${round}차 현${grade} 결과를 지금의 ${source.from.round}차 현${grade} 결과로 다시 복사합니다. 이 차수에서 이 학년에 고친 개설·폐강·학급 수는 ${source.from.round}차 값으로 바뀝니다.\n\n다시 복사할까요?`;
-  const ok = typeof appConfirm === "function" ? await appConfirm(text, { title: "이 학년 다시 복사", ok: "다시 복사", cancel: "취소" }) : window.confirm(text);
+  const ok = typeof appConfirm === "function" ? await appConfirm(text, { title: "이 학년 다시 복사", ok: "다시 복사", cancel: "취소" }) : window.confirm(text); // native-dialog-ok: 앱 확인 창이 없는 시험의 대체 길
   if (!ok || isRoundLocked(round)) return false;
   copyRoundGrade(source.from.round, round, grade);
   if (typeof persistState === "function") persistState();
@@ -315,7 +315,7 @@ function confirmCurrentRound() {
   };
   // 앱 대화상자(#roundConfirmDialog)로 묻고, 없으면(테스트·옛 화면) 브라우저 확인 창.
   if (roundAskDialog({ title: `${round}차 결과 확정`, text: question, ok: planIssues.length || undecided.length ? "그래도 확정" : "확정" }, finish)) return "pending";
-  if (!window.confirm(question)) return false;
+  if (!window.confirm(question)) return false; // native-dialog-ok: 앱 확인 창이 없는 시험의 대체 길
   return finish();
 }
 
@@ -363,7 +363,7 @@ function initRoundStatusControls() {
       refreshAfterRoundStatusChange(`${round}차 확정을 해제했습니다. 수정 후 다시 확정하세요.`);
     };
     if (roundAskDialog({ title: `${round}차 확정 해제`, text: question, ok: "확정 해제" }, unlock)) return;
-    if (!window.confirm(question)) return;
+    if (!window.confirm(question)) return; // native-dialog-ok: 앱 확인 창이 없는 시험의 대체 길
     unlock();
   });
   document.getElementById("downloadRoundCompare").addEventListener("click", downloadRoundCompare);

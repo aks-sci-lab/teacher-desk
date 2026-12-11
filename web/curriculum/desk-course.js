@@ -70,7 +70,7 @@ var updateRetakeReadiness = () => {};
   const schoolYear = () => byId("schoolYear").value.trim();
   const say = (text) => { byId("cloudTeacherMessage").textContent = text; };
   const confirmBox = (text, title, ok) => (typeof window.appConfirm === "function"
-    ? window.appConfirm(text, { title, ok }) : Promise.resolve(window.confirm(text)));
+    ? window.appConfirm(text, { title, ok }) : Promise.resolve(window.confirm(text))); // native-dialog-ok: 앱 확인 창이 없는 시험의 대체 길
 
   // 이름 붙이기: 이 PC 명렬(웹 신청을 만들 때 저장됨)에서 학년도·지금 학년·반·번호로
   function rosterNames(year, current) {
