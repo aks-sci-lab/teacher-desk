@@ -176,5 +176,36 @@ class BlockTest(unittest.TestCase):
                 apply_ops(school_form(), [op])
 
 
+class ShiftApiTest(unittest.TestCase):
+    """X6b: 화면이 줄·열 넣기 전에 묻는 /api/xlsxedit/shiftcheck 와 저장 ops."""
+
+    def setUp(self):
+        from desk import folderdoc
+        from tests.test_classroom_api import ApiBase
+        self._base = ApiBase("run")
+        self._base.setUp()
+        self.app = self._base.app
+        self.work = Path(self._base.env.tmp.name) / "work"
+        self.work.mkdir(exist_ok=True)
+        self._base.env.config.values["folderdoc_folder"] = str(self.work)
+        (self.work / "성적.xlsx").write_bytes(school_form())
+        folderdoc.index_folder(self._base.env.db, self.work)
+
+    def tearDown(self):
+        self._base.tearDown()
+
+    def test_check_then_save(self):
+        from desk import server
+        body = {"source": "folder", "path": "성적.xlsx", "name": "성적.xlsx"}
+        ins = {"part": S1, "axis": "row", "at": 2, "n": 1}
+        self.assertEqual(server.route(self.app, "POST", "/api/xlsxedit/shiftcheck", {}, {**body, "ops": [ins]}), {"ok": True})
+        with self.assertRaises(server.ApiError) as e:   # 시트 보호가 줄 지우기를 막음
+            server.route(self.app, "POST", "/api/xlsxedit/shiftcheck", {}, {**body, "ops": [{**ins, "n": -1}]})
+        self.assertEqual(e.exception.status, 400)
+        self.assertIn("보호", str(e.exception))
+        server.route(self.app, "POST", "/api/xlsxedit/save", {}, {**body, "diffs": [], "ops": [ins]})
+        self.assertIn("<f>SUM(D4:E4)</f>", _part((self.work / "성적.xlsx").read_bytes(), S1))
+
+
 if __name__ == "__main__":
     unittest.main()

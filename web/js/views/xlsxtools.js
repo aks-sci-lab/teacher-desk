@@ -8,6 +8,7 @@ import { buildFmtBar, openFormatDialog, toggleProp, setProp } from './xlsxfmtui.
 import { openFind } from './xlsxfind.js';
 import { quickSort, openSort, openFilter } from './xlsxsort.js';
 import { toggleMerge, toggleFreeze, hideSel, unhideSel, sizeDialog, headMenuItems } from './xlsxlayout.js';
+import { insertSel, deleteSel, structMenuItems } from './xlsxstruct.js';
 
 const toolBtn = (ico, label, title, fn, cls = '') => el(`button.hwp-tool${cls}`, { type: 'button', title, onclick: fn },
     el('span.hwp-ico.txt', ico), el('small', label));
@@ -75,11 +76,10 @@ export function buildPanel(ed) {
                 toolBtn('▤', '줄 숨김', '고른 줄 숨기기 (Ctrl+9, 취소는 Ctrl+Shift+9)', () => hideSel(ed, 'row', true)),
                 toolBtn('▥', '열 숨김', '고른 열 숨기기 (Ctrl+0, 취소는 Ctrl+Shift+0)', () => hideSel(ed, 'col', true)),
                 toolBtn('◉', '숨김 취소', '고른 범위 안 숨긴 줄·열 다시 보이기 (가는 띠를 두 번 눌러도 돼요)', () => unhideSel(ed)),
-                ...(ed.existing ? [] : [
-                    toolBtn('+줄', '줄 넣기', '아래에 줄 넣기', () => ed.addRow()),
-                    toolBtn('-줄', '줄 지우기', '선택한 줄 지우기', () => ed.delRow()),
-                    toolBtn('+열', '열 넣기', '오른쪽에 열 넣기', () => ed.addCol()),
-                    toolBtn('-열', '열 지우기', '선택한 열 지우기', () => ed.delCol())]))));
+                toolBtn('+', '줄 넣기', '고른 줄 위에 고른 줄 수만큼 새 줄 넣기 (Ctrl++)', () => insertSel(ed, 'row')),
+                toolBtn('−', '줄 지우기', '고른 줄 지우기 — 수식·병합·인쇄 영역도 엑셀처럼 따라감 (Ctrl+-)', () => deleteSel(ed, 'row')),
+                toolBtn('+', '열 넣기', '고른 열 왼쪽에 고른 열 수만큼 새 열 넣기', () => insertSel(ed, 'col')),
+                toolBtn('−', '열 지우기', '고른 열 지우기', () => deleteSel(ed, 'col')))));
 
     const keys = el('details.hwp-keys',
         el('summary', '엑셀 단축키'),
@@ -99,6 +99,7 @@ export function buildPanel(ed) {
             el('dt', el('kbd', 'Ctrl+Shift+1 / 3 / 5')), el('dd', '숫자 1,234.00 · 날짜 · 백분율'),
             el('dt', el('kbd', 'Ctrl+F / Ctrl+H')), el('dd', '찾기 · 바꾸기'),
             el('dt', el('kbd', 'Ctrl+9 / Ctrl+0')), el('dd', '줄 · 열 숨기기 (Shift 같이 누르면 취소)'),
+            el('dt', el('kbd', 'Ctrl++ / Ctrl+-')), el('dd', '줄 · 열 넣기 · 지우기'),
             el('dt', el('kbd', '오른쪽 아래 네모')), el('dd', '끌어서 채우기 (1·2·3, 1반·2반, 날짜, 요일)'),
             el('dt', el('kbd', 'Delete')), el('dd', '선택 칸 지우기')));
 
@@ -174,15 +175,7 @@ export function showCellMenu(ed, e, r, c) {
         { label: (ed.sheet().filter ? '⏷ 필터 풀기' : '⏷ 이 열 값으로 필터'), onclick: () => openFilter(ed) },
         { label: (ed.sheet().freeze || [0, 0]).some(Boolean) ? '❄ 틀 고정 풀기' : '❄ 여기서 틀 고정', onclick: () => toggleFreeze(ed) },
     ];
-    if (!ed.existing) {
-        items.push(
-            '-',
-            { label: '+ 아래에 줄 넣기', onclick: () => ed.addRow() },
-            { label: '- 이 줄 지우기', onclick: () => ed.delRow() },
-            { label: '+ 오른쪽에 열 넣기', onclick: () => ed.addCol() },
-            { label: '- 이 열 지우기', onclick: () => ed.delCol() },
-        );
-    }
+    items.push('-', ...structMenuItems(ed));
     showMenu(e.clientX, e.clientY, items);
 }
 
@@ -196,7 +189,7 @@ export function showHeadMenu(ed, e, axis, idx) {
         if (axis === 'row') ed.selectRange(idx, 0, idx, sh.rows[0].length - 1);
         else ed.selectRange(0, idx, sh.rows.length - 1, idx);
     }
-    showMenu(e.clientX, e.clientY, headMenuItems(ed, axis));
+    showMenu(e.clientX, e.clientY, [...structMenuItems(ed, axis), '-', ...headMenuItems(ed, axis)]);
 }
 
 export function promptRenameSheet(ed, idx) {
