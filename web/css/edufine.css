@@ -1,0 +1,39 @@
+/* 🧾 에듀파인 화면 (12-11 EF0, web/js/views/edufine.js). 왼쪽 좁은 일 목록(품의·공문 기안 두 칸) + 오른쪽 고른 일.
+   기준값은 tokens.css, 규칙 docs/UI-RULES.md(빈칸 적게·차분한 색·카드 한쪽 색 띠 없음) */
+.pane.ef-pane.on { display: flex; flex-direction: column; padding: 0; max-width: none; height: 100%; overflow: hidden; }   /* 교육과정 틀처럼 화면 높이 꽉 */
+.ef { flex: 1; display: flex; flex-direction: column; height: 100%; min-height: 0; container: edufine / inline-size; }
+.ef-head { display: flex; align-items: baseline; gap: var(--sp-3); padding: var(--sp-3) var(--sp-4) var(--sp-2); flex: none; }
+.ef-head h2 { margin: 0; font-size: var(--t-xl); }
+.ef-hint { color: var(--muted); font-size: var(--t-sm); }
+.ef-body { flex: 1; min-height: 0; display: grid; grid-template-columns: 260px minmax(0, 1fr); gap: var(--sp-3); padding: 0 var(--sp-3) var(--sp-3); }
+
+.ef-list { min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: var(--sp-3); }
+.ef-sec { display: flex; flex-direction: column; gap: var(--sp-1); }
+.ef-sec-head { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); padding: 0 var(--sp-1); }
+.ef-sec-head h3 { margin: 0; font-size: var(--t-lg); display: flex; align-items: baseline; gap: var(--sp-2); }
+.ef-count { font-size: var(--t-sm); color: var(--muted); font-weight: 400; }
+.ef-items { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.ef-item { display: flex; flex-direction: column; gap: 2px; padding: var(--sp-2) var(--sp-3); border-radius: var(--r-sm); cursor: default; }
+.ef-item.on { background: var(--surface); border: 1px solid var(--line-strong); }
+.ef-item-t { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ef-item-sub { display: flex; align-items: center; gap: var(--sp-2); font-size: var(--t-sm); color: var(--muted); white-space: nowrap; overflow: hidden; }
+.ef-tag { padding: 0 var(--sp-2); border-radius: var(--r-pill); font-size: var(--t-sm); }
+.ef-tag.now { background: var(--accent-soft); color: var(--accent); }
+.ef-tag.ok { background: var(--ok-soft); color: var(--ok); }
+.ef-empty { margin: 0; padding: var(--sp-2) var(--sp-3); color: var(--muted); font-size: var(--t-sm); }
+
+.ef-work { min-height: 0; min-width: 0; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-lg); overflow: hidden; }
+
+/* 좁은 화면(노트북 150%·반쪽 창): 목록을 위쪽 한 줄로 */
+@container edufine (max-width: 980px) {
+    .ef-head { padding: var(--sp-2) var(--sp-3) var(--sp-1); }
+    .ef-hint { display: none; }
+    .ef-body { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); gap: var(--sp-2); }
+    .ef-list { flex-direction: row; overflow-x: auto; gap: var(--sp-3); }
+    .ef-sec { flex-direction: row; align-items: center; flex: none; }
+    .ef-sec-head h3 { font-size: var(--t-md); }
+    .ef-items { flex-direction: row; }
+    .ef-item { flex-direction: row; align-items: center; gap: var(--sp-2); padding: var(--sp-1) var(--sp-2); }
+    .ef-item-t { max-width: 16em; }
+    .ef-empty { padding: 0; }
+}

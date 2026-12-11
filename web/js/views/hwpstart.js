@@ -80,8 +80,6 @@ export function mountShelf(ed) {
             startTile('📂', '양식에서', "'양식'·'서식' 폴더·업무 폴더의 한글 파일을 복사본으로", e => pickForm(e.currentTarget)),
             el('button.hwp-shelf-tile', { type: 'button', title: '내 PC 의 한글(.hwp · .hwpx)·엑셀(.xlsx) 파일 열기', onclick: () => localInput.click() },
                 el('span.ico', '💻'), el('span', '내 PC 파일')),
-            el('button.hwp-shelf-tile.wide', { type: 'button', title: '에듀파인 품의: 살 물건 모으기·합계·표 복사 (떠 있는 창)',
-                onclick: guarded(async () => { await (await import('./pumui.js')).openPumui(); done(); }) }, el('span.ico', '🧾'), el('span', '품의 (살 물건 모으기)')),
             localInput),
         el('p.hwp-shelf-hint', '⬇ 한글 파일(.hwp · .hwpx)을 문서 위에 끌어 놓아도 열려요'));
 
