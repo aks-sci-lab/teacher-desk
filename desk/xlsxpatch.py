@@ -13,7 +13,7 @@ from xml.sax.saxutils import escape
 
 from . import safezip
 from .xlsx import XlsxError, col_index
-from . import xlsxstyle
+from . import xlsxformula, xlsxstyle
 from .xlsxedit import _NUM_RE, _read_styles, col_letter, serial_from_date
 
 _CALC_CHAIN_PART = "xl/calcChain.xml"
@@ -41,15 +41,45 @@ def _extract_style_id(cell_open_tag):
     return int(m.group(1)) if m else None
 
 
-def _build_cell_xml(prefix, ref, val, style_id, is_date):
-    """바뀐 칸 하나의 XML 을 만듭니다. 기존 s(서식 번호)는 유지."""
+def _cached_parts(cv):
+    """화면이 계산한 수식 값 → (t 속성, <v> 글). 숫자는 그대로, 글은 t="str", 모르면 None (X5 검토 7)."""
+    if cv is None:
+        return None
+    s = str(cv)
+    if s == "" or s.startswith("#"):
+        return None
+    if _NUM_RE.match(s):
+        return ("", s)
+    return (' t="str"', escape(s))
+
+
+def _set_cached(cell_xml, prefix, cv):
+    """수식 칸의 계산값(<v>)만 바꿈 — 수식·서식은 그대로. 수식 칸이 아니거나 값을 모르면 그대로."""
+    p = re.escape(prefix)
+    parts = _cached_parts(cv)
+    if parts is None or not re.search(rf"<{p}f\b", cell_xml):
+        return cell_xml
+    m = re.match(rf"(<{p}c\b[^>]*?)>(.*)</{p}c>$", cell_xml, re.S)
+    if not m:
+        return cell_xml
+    head = re.sub(r"""\s+t\s*=\s*(?:"[^"]*"|'[^']*')""", "", m.group(1)) + parts[0]
+    body = re.sub(rf"<{p}v\b[^>]*?(?:/>|>.*?</{p}v>)", "", m.group(2), flags=re.S)
+    fm = re.search(rf"<{p}f\b[^>]*?(?:/>|>.*?</{p}f>)", body, re.S)
+    body = body[:fm.end()] + f"<{prefix}v>{parts[1]}</{prefix}v>" + body[fm.end():]
+    return f"{head}>{body}</{prefix}c>"
+
+
+def _build_cell_xml(prefix, ref, val, style_id, is_date, cv=None):
+    """바뀐 칸 하나의 XML 을 만듭니다. 기존 s(서식 번호)는 유지. 수식이면 화면이 계산한 값(cv)도 <v> 로."""
     p = prefix
     s_attr = f' s="{style_id}"' if style_id is not None else ""
     if val is None or val == "":
         return f'<{p}c r="{ref}"{s_attr}/>'
     s = str(val)
     if s.startswith("=") and len(s) > 1:
-        return f'<{p}c r="{ref}"{s_attr}><{p}f>{escape(s[1:])}</{p}f></{p}c>'
+        parts = _cached_parts(cv)
+        t_attr, v_xml = (parts[0], f"<{p}v>{parts[1]}</{p}v>") if parts else ("", "")
+        return f'<{p}c r="{ref}"{s_attr}{t_attr}><{p}f>{escape(s[1:])}</{p}f>{v_xml}</{p}c>'
     if is_date:
         serial = serial_from_date(s)
         if serial is not None:
@@ -102,6 +132,8 @@ def _patch_row_xml(row_open, row_inner, row_num_1, row_diffs, prefix, ctx):
     by_col = {c[0]: idx for idx, c in enumerate(cells)}
     for c_idx, ch in sorted(row_diffs.items()):
         ref = f"{col_letter(c_idx)}{row_num_1}"
+        if set(ch) <= {"cv"} and c_idx not in by_col:
+            continue   # 계산값만 온 없는 칸은 만들지 않음
         if c_idx in by_col:
             item = cells[by_col[c_idx]]
             if "v" in ch and _is_locked_cell(item[2], prefix):
@@ -112,9 +144,11 @@ def _patch_row_xml(row_open, row_inner, row_num_1, row_diffs, prefix, ctx):
             sid = row_style if row_style is not None else ctx["col_styles"].get(c_idx)
         new_sid = ctx["styler"].derive(sid, ch["fmt"]) if ch.get("fmt") and ctx["styler"] else sid
         if "v" in ch:
-            xml = _build_cell_xml(prefix, ref, ch["v"], new_sid, ctx["is_date"](new_sid))
+            xml = _build_cell_xml(prefix, ref, ch["v"], new_sid, ctx["is_date"](new_sid), ch.get("cv"))
         elif item is not None:
             xml = _set_style(item[2], prefix, new_sid) if new_sid != sid else item[2]
+            if "cv" in ch:
+                xml = _set_cached(xml, prefix, ch["cv"])
         else:
             xml = f'<{prefix}c r="{ref}"' + (f' s="{new_sid}"' if new_sid else "") + "/>"
         if item is not None:
@@ -133,6 +167,8 @@ def _patch_sheet_xml(sheet_xml, sheet_diffs, ctx):
         return sheet_xml
     prefix = _tag_prefix(sheet_xml, "sheetData")
     p = re.escape(prefix)
+    # X5: 고친 칸이 공유 수식 묶음에 들면 그 묶음을 낱개 수식으로 풀어 씀(다른 칸이 깨지지 않게)
+    sheet_xml = xlsxformula.unshare(sheet_xml, prefix, {k for k, ch in sheet_diffs.items() if "v" in ch})
     ctx = {**ctx, "col_styles": _col_styles(sheet_xml, prefix)}
     by_row = {}
     for (r0, c0), ch in sheet_diffs.items():
@@ -230,6 +266,8 @@ def patch(orig_bytes, diffs):
         ch = by_part.setdefault(part, {}).setdefault((r, c), {})
         if "v" in d:
             ch["v"] = "" if d.get("v") is None else str(d.get("v"))
+        if d.get("cv") is not None:
+            ch["cv"] = str(d["cv"])
         if isinstance(d.get("fmt"), dict) and d["fmt"]:
             ch.setdefault("fmt", {}).update(d["fmt"])
             any_fmt = True

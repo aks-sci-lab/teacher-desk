@@ -24,7 +24,8 @@ class SchoolFormTest(unittest.TestCase):
             sh = xlsxedit.read_editable(data)
             grades, plan = sh[0], sh[1]
             self.assertEqual(grades["rows"][2][1], "김가온")
-            self.assertIn("2,5", grades["locked"])                       # 공유 수식 첫 칸
+            self.assertEqual((grades["rows"][2][5], grades["rows"][3][5]), ("=SUM(D3:E3)", "=SUM(D4:E4)"))   # 공유 수식 풀어 보여 줌
+            self.assertEqual(grades["locked"], [])
             self.assertEqual(grades["merges"], [[0, 0, 0, 5]])
             self.assertEqual(plan["rows"][1][0], "음악 감상과 비평,\n미술 감상과 비평")
             self.assertEqual(plan["rows"][1][1], "굵은 보통 글")          # 칸 안 일부 서식은 글만
@@ -80,6 +81,22 @@ class SchoolFormTest(unittest.TestCase):
 
     def _styles(self, data):
         return zipfile.ZipFile(io.BytesIO(data)).read("xl/styles.xml").decode("utf-8")
+
+    def test_unshare_on_school_form(self):
+        """X5: 접두어(x:) 양식에서도 공유 수식 칸을 고치면 묶음을 풀고, 순서 검사기를 통과."""
+        for prefix in ("", "x:"):
+            out = xlsxpatch.patch(school_form(prefix), [{"part": "xl/worksheets/sheet1.xml", "r": 3, "c": 5, "v": "=D4*2", "cv": "156"}])
+            self.assertEqual(check_xlsx(out), [], prefix)
+            xml = zipfile.ZipFile(io.BytesIO(out)).read("xl/worksheets/sheet1.xml").decode("utf-8")
+            self.assertNotIn('t="shared"', xml, prefix)
+            self.assertIn(f"<{prefix}f>SUM(D3:E3)</{prefix}f>", xml, prefix)
+            rows = xlsxedit.read_editable(out)[0]["rows"]
+            self.assertEqual((rows[2][5], rows[3][5]), ("=SUM(D3:E3)", "=D4*2"), prefix)
+            self.assertNotIn("xl/styles.xml", self._changed(prefix, out))   # 수식만 고치면 서식 파일은 그대로
+
+    def _changed(self, prefix, out):
+        a, b = zipfile.ZipFile(io.BytesIO(school_form(prefix))), zipfile.ZipFile(io.BytesIO(out))
+        return [n for n in a.namelist() if n in b.namelist() and a.read(n) != b.read(n)]
 
     def test_format_patch_x2(self):
         """X2: 서식 바꾸기 — 바탕 번호 + 바꿀 것, 같은 모양은 번호를 다시 씀, 순서·count 맞음, 두 번 저장해도 안 늘어남."""

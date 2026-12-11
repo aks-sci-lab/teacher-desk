@@ -274,6 +274,8 @@
     font-weight: 700;
 }
 
+.xlsx-cell.stale .xlsx-cell-txt { opacity: .5; }   /* 화면이 계산 못 한 수식의 옛 값 (값을 고친 뒤) */
+
 .xlsx-cell.locked {
     background: var(--surface-2);
     cursor: not-allowed;
