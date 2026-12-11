@@ -11,7 +11,7 @@ import zipfile
 import xml.etree.ElementTree as ET
 from xml.sax.saxutils import escape
 
-from . import safezip, xlsx, xlsxstyle
+from . import safezip, xlsx, xlsxformula, xlsxstyle
 from .xlsx import NS, XlsxError, _text, col_index
 
 MAX_EDIT_ROWS = 2000
@@ -167,6 +167,10 @@ def read_editable(data):
         locked, date_cells = [], []
         max_r, max_c = -1, -1
         truncated = False
+        # X5: 공유 수식 마스터 {si: (줄, 열, 글)} — 따라가는 칸도 낱개 수식으로 보여 주고 고칠 수 있게
+        masters = xlsxformula.shared_masters(
+            [(*col_index(c.get("r")), {"t": f.get("t"), "si": f.get("si")}, (f.text or "").strip())
+             for c in root.iter(f"{{{NS['m']}}}c") if c.get("r") and (f := c.find("m:f", NS)) is not None and f.get("t") == "shared"])
 
         for c in root.iter(f"{{{NS['m']}}}c"):
             total_cells += 1
@@ -210,7 +214,7 @@ def read_editable(data):
 
             if f_el is not None:
                 ft = (f_el.get("t") or "").lower()
-                if (ft == "shared" and f_el.get("ref")) or ft == "array":
+                if ft == "array":   # 배열 수식은 여러 칸이 한 덩어리라 엑셀에서만
                     locked.append(key)
                 cval = ""
                 if v_el is not None and v_el.text is not None:
@@ -226,10 +230,14 @@ def read_editable(data):
                 if ftxt:
                     val = "=" + ftxt.lstrip("=")
                 else:
-                    # 공유 수식의 따라가는 칸(<f t="shared" si="0"/>): 수식 본문이 없으므로 캐시 값을 보여 주고 잠금
-                    if ft == "shared":
-                        locked.append(key)
-                    val = cval
+                    # 공유 수식의 따라가는 칸(<f t="shared" si="0"/>): 마스터 수식을 옮겨 보여 줌. 고치면 저장 때 그 묶음을 풀어 씀
+                    child = xlsxformula.child_formula(masters, f_el.get("si"), r, col) if ft == "shared" else None
+                    if child is not None:
+                        val = "=" + child
+                    else:
+                        if ft == "shared":
+                            locked.append(key)
+                        val = cval
             else:
                 if t == "s" and v_el is not None and v_el.text is not None:
                     idx = int(v_el.text)

@@ -144,8 +144,11 @@ class XlsxEditAndPatchTests(unittest.TestCase):
         self.assertEqual(s1["styles"]["0,0"], {"b": True, "a": "center"})
         self.assertEqual(s1["rows"][0][2], "2026-12-07")
         self.assertIn("0,2", s1["dateCells"])
-        self.assertIn("1,3", s1["locked"])   # D2 공유 수식 첫 칸
-        self.assertIn("2,3", s1["locked"])   # D3 공유 수식 따라가는 칸
+        # X5: 공유 수식은 잠그지 않고 칸마다 수식을 보여 줌 (따라가는 칸은 마스터를 옮겨서)
+        self.assertEqual(s1["rows"][1][3], "=B2+10")
+        self.assertEqual(s1["rows"][2][3], "=B3+10")
+        self.assertNotIn("1,3", s1["locked"])
+        self.assertNotIn("2,3", s1["locked"])
         self.assertEqual(s1["cached"]["3,1"], "90")   # B4 VLOOKUP 캐시 값
         self.assertEqual(s1["merges"], [[0, 0, 0, 1]])
 
@@ -220,10 +223,38 @@ class XlsxEditAndPatchTests(unittest.TestCase):
             self.assertIn('<calcPr fullCalcOnLoad="1"/>', wb_xml)
             self.assertLess(wb_xml.index("<calcPr"), wb_xml.index("<extLst"))
 
-    def test_patch_rejects_locked_shared_formula(self):
+    def test_patch_unshares_shared_formula_group(self):
+        """X5: 공유 수식 칸을 고치면 그 묶음을 낱개 수식으로 풀어 써서 다른 칸이 깨지지 않음."""
         orig = _make_formatted_xlsx()
-        with self.assertRaises(xlsx.XlsxError):
-            xlsxpatch.patch(orig, [{"part": "xl/worksheets/sheet1.xml", "r": 1, "c": 3, "v": "999"}])
+        out = xlsxpatch.patch(orig, [{"part": "xl/worksheets/sheet1.xml", "r": 1, "c": 3, "v": "999"}])
+        xml = zipfile.ZipFile(io.BytesIO(out)).read("xl/worksheets/sheet1.xml").decode()
+        self.assertNotIn('t="shared"', xml)
+        self.assertIn('<c r="D3"><f>B3+10</f><v>90</v></c>', xml)   # 따라가는 칸: 수식 풀어 쓰고 값은 그대로
+        self.assertIn('<c r="D2"><v>999</v></c>', xml)
+        rows = xlsxedit.read_editable(out)[0]["rows"]
+        self.assertEqual((rows[1][3], rows[2][3]), ("999", "=B3+10"))
+        # 따라가는 칸만 고쳐도 마스터·나머지는 낱개 수식으로
+        out2 = xlsxpatch.patch(orig, [{"part": "xl/worksheets/sheet1.xml", "r": 2, "c": 3, "v": "=B3*2", "cv": "160"}])
+        xml2 = zipfile.ZipFile(io.BytesIO(out2)).read("xl/worksheets/sheet1.xml").decode()
+        self.assertIn('<c r="D2"><f>B2+10</f><v>100</v></c>', xml2)
+        self.assertIn('<c r="D3"><f>B3*2</f><v>160</v></c>', xml2)   # 화면이 계산한 값도 저장
+
+    def test_patch_saves_cached_value_only(self):
+        """X5 검토 7: 고친 칸에 기대는 수식은 수식은 그대로, 계산값(<v>)만 새로."""
+        orig = _make_formatted_xlsx()
+        out = xlsxpatch.patch(orig, [{"part": "xl/worksheets/sheet1.xml", "r": 2, "c": 3, "cv": "77"},
+                                     {"part": "xl/worksheets/sheet1.xml", "r": 9, "c": 9, "cv": "1"},
+                                     {"part": "xl/worksheets/sheet1.xml", "r": 1, "c": 3, "cv": "글"}])
+        xml = zipfile.ZipFile(io.BytesIO(out)).read("xl/worksheets/sheet1.xml").decode()
+        self.assertIn('<c r="D3"><f t="shared" si="0"/><v>77</v></c>', xml)      # 값만 고치면 묶음은 그대로
+        self.assertIn('<c r="D2" t="str"><f t="shared" ref="D2:D3" si="0">B2+10</f><v>글</v></c>', xml)
+        self.assertNotIn('r="J10"', xml)                                          # 없는 칸은 안 만듦
+
+    def test_shift_formula_rules(self):
+        from desk.xlsxformula import shift_formula
+        self.assertEqual(shift_formula('SUM(A1:B2)+$C$3+C$4+$D5+"A1"+LOG10(2)+Sheet2!A1', 2, 1),
+                         'SUM(B3:C4)+$C$3+D$4+$D7+"A1"+LOG10(2)+Sheet2!B3')
+        self.assertEqual(shift_formula("A1-1", -1, 0), "#REF!-1")
 
     def test_write_blank_roundtrip(self):
         raw = xlsxedit.write_blank([{
