@@ -140,3 +140,30 @@ export function htmlTableToRows(doc) {
     const width = Math.max(0, ...grid.map(row => row.length));
     return grid.map(row => Array.from({ length: width }, (_, i) => row[i] ?? ''));
 }
+
+// 엑셀·구글 시트가 복사한 글(TSV) → 2차원 배열. 큰따옴표로 묶인 칸 안의 줄 바꿈·탭은 칸 안 글로 둠.
+export function parseTsv(text) {
+    const t = String(text ?? '').replace(/\r\n?/g, '\n').replace(/\n$/, '');
+    const rows = [[]];
+    let cell = '', i = 0, atStart = true;
+    while (i < t.length) {
+        const ch = t[i];
+        if (atStart && ch === '"') {
+            let j = i + 1, buf = '';
+            while (j < t.length) {
+                if (t[j] === '"' && t[j + 1] === '"') { buf += '"'; j += 2; }
+                else if (t[j] === '"') break;
+                else buf += t[j++];
+            }
+            // 닫는 따옴표 바로 뒤가 칸 끝일 때만 묶음으로 봄 (아니면 그냥 글)
+            if (j < t.length && (j + 1 === t.length || t[j + 1] === '\t' || t[j + 1] === '\n')) { cell = buf; i = j + 1; atStart = false; continue; }
+        }
+        atStart = false;
+        if (ch === '\t') { rows[rows.length - 1].push(cell); cell = ''; atStart = true; }
+        else if (ch === '\n') { rows[rows.length - 1].push(cell); rows.push([]); cell = ''; atStart = true; }
+        else cell += ch;
+        i++;
+    }
+    rows[rows.length - 1].push(cell);
+    return rows;
+}

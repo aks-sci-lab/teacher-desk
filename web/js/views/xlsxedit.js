@@ -67,11 +67,12 @@ class XlsxEditor {
             },
         }, '«');
         this.refEl = el('span.xlsx-ref', 'A1');
-        this.fxInp = el('input.xlsx-fx-inp', {
-            type: 'text', placeholder: '값 또는 수식 (=SUM(A1:A5))',
+        this.fxInp = el('textarea.xlsx-fx-inp', {
+            rows: 1, spellcheck: false, placeholder: '값 또는 수식 (=SUM(A1:A5))',
             onfocus: () => { if (this.isLocked(this.sel.r, this.sel.c)) { this.fxInp.blur(); toast('이 칸은 엑셀에서 고쳐 주세요', 'error'); } },
             onkeydown: e => {
-                if (e.key === 'Enter') { e.preventDefault(); this.setCell(this.sel.r, this.sel.c, this.fxInp.value); this.moveSel(1, 0); this.focusGrid(); }
+                if (e.key === 'Enter' && e.altKey) { e.preventDefault(); this.fxInp.setRangeText('\n', this.fxInp.selectionStart, this.fxInp.selectionEnd, 'end'); }
+                else if (e.key === 'Enter') { e.preventDefault(); this.setCell(this.sel.r, this.sel.c, this.fxInp.value); this.moveSel(1, 0); this.focusGrid(); }
                 else if (e.key === 'Escape') { e.preventDefault(); this.syncFx(); this.focusGrid(); }
             },
             onblur: () => {
@@ -336,7 +337,8 @@ class XlsxEditor {
         if (!td) return;
         this.editing = true;
         const sh = this.sheet(), cur = initChar !== null ? initChar : (sh.rows[r][c] ?? '');
-        const inp = el('input.xlsx-cell-inp', { type: 'text', value: cur });
+        const inp = el('textarea.xlsx-cell-inp', { rows: 1, spellcheck: false });   // 두 줄 칸의 줄 바꿈을 지키려고 textarea
+        inp.value = cur;
         this.editInp = inp; this.editPos = { r, c };
         clear(td, inp);
         inp.focus(); inp.setSelectionRange(cur.length, cur.length);

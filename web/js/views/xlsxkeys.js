@@ -1,22 +1,27 @@
 // 📊 엑셀 편집기 — 엑셀처럼: 단축키·채우기 핸들·다시 하기·붙여넣기(앱 안 수식 주소 옮김, 한글 표)·한글 바로 입력
 import { el, toast } from '../ui.js';
 import { XLSX_LIMITS, rangeToTsv } from './xlsxcalc.js';
-import { shiftFormula, fillSeries, dataEdge, lastUsed, todayText, nowTimeText, htmlTableToRows } from './xlsxref.js';
+import { shiftFormula, fillSeries, dataEdge, lastUsed, todayText, nowTimeText, htmlTableToRows, parseTsv } from './xlsxref.js';
 import { toggleBold, autoFunc } from './xlsxtools.js';
 
 const { MAX_ROWS, MAX_COLS } = XLSX_LIMITS;
 const PAGE_ROWS = 20;
 
+function mergeHidden(sh, r, c) {
+    return (sh.merges || []).some(([r1, c1, r2, c2]) => r >= r1 && r <= r2 && c >= c1 && c <= c2 && (r !== r1 || c !== c1));
+}
+
 // 칸 여러 개 한꺼번에 쓰기 (되돌리기 한 번). list: [{r, c, v}]. 줄·열이 모자라면 늘림. 잠금 칸은 건너뜀.
 export function writeCells(ed, list, { select = true } = {}) {
     if (ed.viewing) { ed.viewHint(); return 0; }
     const sh = ed.sheet(), entries = [];
-    let skipped = 0, maxR = -1, maxC = -1, grew = false;
+    let skipped = 0, merged = 0, maxR = -1, maxC = -1, grew = false;
     for (const { r, c, v } of list) {
         if (r < 0 || c < 0 || r >= MAX_ROWS || c >= MAX_COLS) continue;
         while (r >= sh.rows.length) { sh.rows.push(Array(sh.rows[0].length).fill('')); grew = true; }
         if (c >= sh.rows[0].length) { sh.rows.forEach(row => { while (row.length <= c) row.push(''); }); grew = true; }
         if (ed.isLocked(r, c)) { skipped++; continue; }
+        if (mergeHidden(sh, r, c)) { merged++; continue; }   // 엑셀처럼 병합으로 가려진 칸에는 안 씀
         const prev = sh.rows[r][c] ?? '', next = String(v ?? '');
         maxR = Math.max(maxR, r); maxC = Math.max(maxC, c);
         if (prev === next) continue;
@@ -25,6 +30,7 @@ export function writeCells(ed, list, { select = true } = {}) {
         if (!grew) ed.refreshCell(r, c);
     }
     if (skipped) toast(`잠금 칸 ${skipped}개는 건너뛰었습니다 (엑셀에서 고쳐 주세요)`, 'error');
+    else if (merged) toast(`병합된 칸 ${merged}개는 건너뛰었습니다 (병합 첫 칸에만 써져요)`);
     if (!entries.length) return 0;
     ed.pushUndo(entries);
     if (grew) ed.renderGrid(); else ed.refreshFormulaCells();
@@ -64,12 +70,7 @@ export async function copyRange(ed) {
     catch { toast('Ctrl+C 로 복사해 주세요'); }
 }
 
-const norm = t => String(t ?? '').replace(/\r\n/g, '\n').replace(/\r/g, '\n').replace(/\n$/, '');
-
-function textToRows(text) {
-    const lines = norm(text).split('\n');
-    return lines.map(line => line.split('\t'));
-}
+const norm = t => String(t ?? '').replace(/\r\n?/g, '\n').replace(/\n$/, '');
 
 export function onPaste(ed, e) {
     if (ed.editing) return;
@@ -83,7 +84,7 @@ export function onPaste(ed, e) {
         // 한글·워드·웹 표: 칸 나눔을 HTML 표에서 읽음 (글로만 붙이면 한 칸에 다 들어감)
         rows = htmlTableToRows(new DOMParser().parseFromString(html, 'text/html'));
     }
-    if (!rows && text) rows = textToRows(text);
+    if (!rows && text) rows = parseTsv(text);
     if (!rows?.length) return;
     pasteRows(ed, rows, fromApp);
 }
@@ -204,6 +205,10 @@ export function editKeys(ed, e) {
         e.preventDefault();
         const val = ed.editInp?.value ?? '';
         ed.finishEdit(false); fillWith(ed, val); ed.focusGrid();
+    } else if (e.key === 'Enter' && e.altKey) {   // 엑셀처럼 Alt+Enter = 칸 안 줄 바꿈
+        e.preventDefault();
+        const inp = ed.editInp;
+        inp.setRangeText('\n', inp.selectionStart, inp.selectionEnd, 'end');
     } else if (e.key === 'Enter') { e.preventDefault(); ed.finishEdit(true); ed.moveSel(e.shiftKey ? -1 : 1, 0); ed.focusGrid(); }
     else if (e.key === 'Tab') { e.preventDefault(); ed.finishEdit(true); ed.moveSel(0, e.shiftKey ? -1 : 1); ed.focusGrid(); }
     else if (e.key === 'Escape') { e.preventDefault(); ed.finishEdit(false); ed.focusGrid(); }

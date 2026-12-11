@@ -376,12 +376,15 @@ export function rangeStats(sh, bounds, displayFn) {
     return parts.join(' · ');
 }
 
+// 엑셀처럼: 줄 바꿈·탭·큰따옴표가 든 칸은 큰따옴표로 묶음 (두 줄 칸이 붙여넣을 때 두 칸으로 갈라지지 않게)
+function tsvCell(v) { return /[\t\n\r"]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v; }
+
 export function rangeToTsv(sh, bounds, displayFn) {
     const { r1, c1, r2, c2 } = bounds;
     const lines = [];
     for (let r = r1; r <= r2; r++) {
         const cols = [];
-        for (let c = c1; c <= c2; c++) cols.push(String(displayFn(sh, r, c) ?? ''));
+        for (let c = c1; c <= c2; c++) cols.push(tsvCell(String(displayFn(sh, r, c) ?? '')));
         lines.push(cols.join('\t'));
     }
     return lines.join('\n');

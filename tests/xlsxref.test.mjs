@@ -1,7 +1,8 @@
 // 엑셀 편집기 '엑셀처럼' 계산 시험 (수식 주소 옮기기·채우기 핸들·Ctrl+방향키)
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { shiftFormula, fillSeries, dataEdge, lastUsed, todayText } from '../web/js/views/xlsxref.js';
+import { shiftFormula, fillSeries, dataEdge, lastUsed, todayText, parseTsv } from '../web/js/views/xlsxref.js';
+import { rangeToTsv } from '../web/js/views/xlsxcalc.js';
 
 test('shiftFormula moves relative refs, keeps $ and quoted text', () => {
     assert.equal(shiftFormula('=SUM(B2:C2)', 1, 0), '=SUM(B3:C3)');
@@ -49,4 +50,14 @@ test('dataEdge jumps like Ctrl+arrow', () => {
 
 test('todayText is yyyy-mm-dd', () => {
     assert.equal(todayText(new Date(2026, 11, 1)), '2026-12-01');
+});
+
+test('two-line cells survive copy (rangeToTsv) and paste (parseTsv) like Excel', () => {
+    const sh = { rows: [['음악 감상과 비평,\n미술 감상과 비평', 'a"b'], ['x', 'y']] };
+    const tsv = rangeToTsv(sh, { r1: 0, c1: 0, r2: 1, c2: 1 }, (s, r, c) => s.rows[r][c]);
+    assert.equal(tsv, '"음악 감상과 비평,\n미술 감상과 비평"\t"a""b"\nx\ty');
+    assert.deepEqual(parseTsv(tsv), sh.rows);
+    assert.deepEqual(parseTsv('1\t2\r\n3\t4\r\n'), [['1', '2'], ['3', '4']]);
+    assert.deepEqual(parseTsv('"따옴표"글\t5'), [['"따옴표"글', '5']]);
+    assert.deepEqual(parseTsv('김가온'), [['김가온']]);
 });
