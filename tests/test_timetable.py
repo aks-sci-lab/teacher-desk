@@ -177,7 +177,9 @@ class TimetableApiTests(unittest.TestCase):
         self.assertIsNone(self.env.db.one("SELECT * FROM events WHERE id = ?", (sw["event_ids"][0],)))
         # 오늘 내 수업 (브리핑)
         lessons = self.req("GET", "/api/today")[1]["lessons"]
-        expected = [{**l, "start": None, "end": None, "note": None} for l in T.lessons_on(T.parse_file(sample_xlsx())[0], 0, today)]   # 교시 시간은 아직 안 정함
+        from desk.bell import DEFAULT_PERIODS   # 12-10 종 시각을 안 넣었으면 기본 교시표 (queries.lessons_today)
+        expected = [{**l, "start": DEFAULT_PERIODS.get(str(l["p"]), {}).get("start"), "end": DEFAULT_PERIODS.get(str(l["p"]), {}).get("end"),
+                     "note": None} for l in T.lessons_on(T.parse_file(sample_xlsx())[0], 0, today)]
         self.assertEqual(lessons, expected)
         self.assertEqual(self.req("PUT", "/api/timetable/me", {"teacher": 9})[0], 404)
         self.assertEqual(self.req("PUT", "/api/timetable/me", {"teacher": 1})[0], 200)
