@@ -194,6 +194,12 @@ def _layouts(body):
     return lays or []
 
 
+def _ops(body):
+    ops = body.get("ops")
+    need(ops is None or (isinstance(ops, list) and len(ops) <= 200), "줄·열 넣기 목록이 잘못되었습니다")
+    return ops or []
+
+
 def _blank_with_fmts(sheets, fmts, layouts=None):
     """새 엑셀: 값·병합·열 너비로 빈 파일을 만든 뒤, 서식·숨김·줄 높이·틀 고정은 기존 파일과 같은 길(xlsxpatch)로 더함 (X2·X3)."""
     data = xlsxedit.write_blank(sheets)
@@ -293,7 +299,7 @@ def post_xlsxedit_save(app, q, body):
         if base_sha and base_sha != _sha(orig_bytes) and not body.get("as_copy"):
             raise ApiError(409, "그 사이 파일이 바뀌었어요(엑셀에서 고쳤거나 옛 판으로 되돌림). [다시 열기]나 [사본으로 저장]을 골라 주세요.")
         try:
-            out_bytes = xlsxpatch.patch(orig_bytes, diffs, _layouts(body))
+            out_bytes = xlsxpatch.patch(orig_bytes, diffs, _layouts(body), _ops(body))
         except xlsx.XlsxError as e:
             raise ApiError(400, str(e))
     elif source == "blank":
@@ -344,7 +350,7 @@ def post_xlsxedit_export(app, q, body):
         need(isinstance(diffs, list), "바뀐 칸 목록이 필요합니다")
         orig_bytes = _read_orig_bytes(app, body)
         try:
-            data = xlsxpatch.patch(orig_bytes, diffs, _layouts(body))
+            data = xlsxpatch.patch(orig_bytes, diffs, _layouts(body), _ops(body))
         except xlsx.XlsxError as e:
             raise ApiError(400, str(e))
     elif source == "blank":

@@ -13,7 +13,7 @@ from xml.sax.saxutils import escape
 
 from . import safezip
 from .xlsx import XlsxError, col_index
-from . import xlsxformula, xlsxlayout, xlsxstyle
+from . import xlsxformula, xlsxlayout, xlsxshift, xlsxstyle
 from .xlsxedit import _NUM_RE, _read_styles, col_letter, serial_from_date
 
 _CALC_CHAIN_PART = "xl/calcChain.xml"
@@ -257,9 +257,11 @@ def _strip_calc_chain_rels(rels_xml):
     return re.sub(r"""<Relationship\b[^>]*Target\s*=\s*["'][^"']*calcChain\.xml["'][^>]*/>""", "", rels_xml, flags=re.I)
 
 
-def patch(orig_bytes, diffs, layouts=None):
+def patch(orig_bytes, diffs, layouts=None, ops=None):
     """원본 .xlsx 바이트에 diffs([{part, r, c, v}])와 모양 바꾸기 layouts([{part, cols?, rows?, freeze?, merges?}], X3)만
-    적용한 새 .xlsx 바이트를 돌려줍니다."""
+    적용한 새 .xlsx 바이트를 돌려줍니다. ops(X6 줄·열 넣기/지우기)는 맨 먼저 — diffs·layouts 는 민 뒤 자리 기준."""
+    if ops:
+        orig_bytes = xlsxshift.apply_ops(orig_bytes, ops)
     try:
         zin = zipfile.ZipFile(safezip.as_file(orig_bytes))
     except zipfile.BadZipFile:
