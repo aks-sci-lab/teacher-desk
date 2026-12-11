@@ -36,6 +36,7 @@ function fixture(saved) {
   };
   const context = vm.createContext({
     document: { querySelector: element },
+    appConfirm: async (message) => context.window.confirm(message),
     window: {
       setTimeout(callback) { const id = timers.size + 1; timers.set(id, callback); return id; },
       clearTimeout(id) { timers.delete(id); },

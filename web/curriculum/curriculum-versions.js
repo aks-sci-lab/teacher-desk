@@ -531,7 +531,7 @@ function initCurriculumVersions() {
       const text = "이 시점의 편제표를 복사해 새로운 최신 확정본으로 저장할까요? 현재 초안은 교체되며, 기존 확정본들은 모두 보존됩니다.";
       const ok = typeof appConfirm === "function"
         ? await appConfirm(text, { title: "이 시점으로 되돌리기", ok: "새 확정본으로 저장" })
-        : window.confirm(text); // native-dialog-ok: 앱 확인 창이 없는 시험·옛 화면에서만
+        : window.confirm(text); // native-dialog-ok: 앱 확인 창이 없는 시험·옛 화면의 대체 길
       if (!ok) return;
       try {
         rollbackCurriculumVersion(rollback.dataset.versionRollback);

@@ -1615,10 +1615,16 @@ function planComplianceDecorateRows(wrap, result) {
   }
 }
 
-function renamePlanSubject(id, from, to) {
+// 앱 확인 창(appConfirm, app.js)으로 묻는다. Promise<boolean>. 앱 확인 창이 없는 시험에서만 기본 창으로 대신한다.
+function planComplianceAsk(text, options) {
+  if (typeof appConfirm === "function") return appConfirm(text, options);
+  return Promise.resolve(typeof window === "undefined" || typeof window.confirm !== "function" || window.confirm(text)); // native-dialog-ok: 앱 확인 창이 없는 시험의 대체 길
+}
+
+async function renamePlanSubject(id, from, to) {
   const subject = state.curriculumImportedLayout?.planData?.subjects?.find((item) => item.id === id);
   if (!subject || typeof commitCurriculumDataEdit !== "function") return;
-  if (!window.confirm(`'${from}'을(를) 공식 과목명 '${to}'(으)로 바꿀까요?\n2단계 선택 그룹·수강신청 결과의 과목명과 다르면 함께 맞춰야 합니다. 실행취소로 되돌릴 수 있습니다.`)) return;
+  if (!await planComplianceAsk(`'${from}'을(를) 공식 과목명 '${to}'(으)로 바꿀까요?\n2단계 선택 그룹·수강신청 결과의 과목명과 다르면 함께 맞춰야 합니다. 실행취소로 되돌릴 수 있습니다.`, { title: "공식 과목명으로 바꾸기", ok: "바꾸기" })) return;
   commitCurriculumDataEdit((current) => curriculumDataEdit(current, (data) => {
     const target = data.subjects.find((item) => item.id === id);
     const name = target ? planComplianceReplaceName(target.name, from, to) : null;
@@ -1635,7 +1641,7 @@ function initPlanCompliance() {
     if (button) openPlanComplianceDialog(button.dataset.planCompliance);
   });
   const dialog = document.getElementById("planComplianceDialog");
-  dialog.addEventListener("click", (event) => {
+  dialog.addEventListener("click", async (event) => {
     const open = event.target.closest("[data-pc-open]");
     if (open) { planComplianceDialogKey = open.dataset.pcOpen; renderPlanComplianceDialog(); return; }
     const action = event.target.closest("[data-pc-action]")?.dataset.pcAction;
@@ -1648,7 +1654,7 @@ function initPlanCompliance() {
       const id = suggest.dataset.pcSuggest;
       const input = dialog.querySelector(`[data-pc-ack-reason="${id}"]`);
       const current = String(input?.value || "").trim();
-      if (current && current !== PLAN_COMPLIANCE_KEM_SUGGESTION && !window.confirm(`적어 둔 사유를 제안 문구로 바꿀까요?\n지금: ${current}`)) return;
+      if (current && current !== PLAN_COMPLIANCE_KEM_SUGGESTION && !await planComplianceAsk(`적어 둔 사유를 제안 문구로 바꿀까요?\n지금: ${current}`, { title: "사유 바꾸기", ok: "바꾸기" })) return;
       planComplianceSave(planComplianceDialogKey, (plan) => { plan.ack[id] = { ...(plan.ack[id] || {}), reason: PLAN_COMPLIANCE_KEM_SUGGESTION }; });
       planComplianceRefresh();
       dialog.querySelector(`[data-pc-ack="${id}"]`)?.focus();

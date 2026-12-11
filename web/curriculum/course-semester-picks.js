@@ -227,7 +227,7 @@ async function changeCourseOpeningSemester(grade, column, semester) {
   const label = String(choice.course.name).replace(/\s*[（(]\s*[12]\s*학기\s*[)）]/g, "").replace(/\s*[（(]\s*[23]\s*학년\s*[)）]\s*$/, "").trim();
   const text = `${label}을(를) ${Number(grade) + 1}학년 ${semester}학기에만 개설합니다. 이 과목을 고른 현 ${grade}학년 학생 전부를 ${semester}학기로 옮기고, ` +
     `이 과목의 개설 학급수 직접 입력·개설/폐강 결정은 지웁니다(학기가 바뀌므로 다시 정하세요).\n\n4·5·6단계·확인서·위계 점검이 모두 바뀐 학기를 따릅니다. 바꿀까요?`;
-  const ok = typeof appConfirm === "function" ? await appConfirm(text, { title: "개설 학기 바꾸기", ok: `${semester}학기로 바꾸기`, cancel: "취소" }) : window.confirm(text);
+  const ok = typeof appConfirm === "function" ? await appConfirm(text, { title: "개설 학기 바꾸기", ok: `${semester}학기로 바꾸기`, cancel: "취소" }) : window.confirm(text); // native-dialog-ok: 앱 확인 창이 없는 시험의 대체 길
   if (!ok || (typeof isRoundLocked === "function" && isRoundLocked(round))) return false;
   setCourseSemesterPick(grade, choice.course.name, semester);
   const data = JSON.parse(JSON.stringify({ courses: state.courses, students: state.students }));

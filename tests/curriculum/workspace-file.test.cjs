@@ -49,6 +49,7 @@ function load({ handleStore = {}, storage = memoryStorage(), backup = () => ({ t
   const stored = { handle: handleStore.handle || null };
   const ctx = vm.createContext({
     window: { confirm: (message) => { confirms.push(message); return ctx.confirmAnswer !== false; } },
+    appConfirm: async (message) => ctx.window.confirm(message), appPrompt: async (message, options = {}) => ctx.window.prompt(message, options.value || ""),
     indexedDB: {}, document: { getElementById: () => null }, Date, setTimeout, clearTimeout, setInterval: () => 0,
     localStorage: storage, workspaceBrowserSavedAt: () => ctx.browserSavedAt || 0, workspaceHasWork: () => ctx.browserHasWork !== false,
     buildWorkspaceBackup: backup, isWorkspaceStorageProtected: () => false, markWorkspaceBackup() {},
