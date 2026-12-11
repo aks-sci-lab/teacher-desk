@@ -3,7 +3,7 @@ rules_version = '2';
 // 수행평가(evals)·교육과정 수강신청(courses)·학기 자기 평가서(selfs)·전자칠판(boards·pairs) 규칙이 모두 여기 들어 있어,
 // 어느 화면의 [규칙 복사]를 눌러도 이 파일이 그대로 복사되고, 한 번 게시하면 모든 기능이 됩니다(선생님 12-09 "하나로 통일").
 // 데스크 ⚙ 설정의 [규칙 복사]가 아래 isTeacher 줄의 자리표(두 밑줄+TEACHER_UID+두 밑줄)에 선생님 계정 번호를 넣어 줍니다. 그대로 붙여 넣지 마세요.
-// 규칙 판: v1
+// 규칙 판: v2
 //   규칙을 고치면 위 판 이름을 하나 올리고(v1 → v2), 맨 아래 _rules 목록에 새 판 이름을 더하고, tests/test_rules_one.py 의 지문을 새로 적으세요.
 //   모든 화면이 '_rules/<이 판>' 하나로 게시된 규칙이 최신인지 봅니다(옛 판 이름은 업데이트 전 데스크를 위해 남겨 둠).
 //
@@ -182,21 +182,27 @@ service cloud.firestore {
     // 칸마다 [저장]할 때 그 문서를 고쳐 씀. 반·번호는 못 바꾸고, 영역은 고를 때 한 번 정하면 못 바꿈. 이름은 올리지 않음.
     //   selfs/{서식}            제목·반 목록(classes)·열림(status)          읽기: 누구나(주소를 아는 사람) · 쓰기: 선생님
     //   selfs/{서식}/subs/{열쇠}  반·번호·두 영역(ar1·ar2)·글 9칸(a: a12~a15·a22~a25·소감 a0)·칸별 쓴 초(tm)·마친 단계(st)·붙여넣기 막힌 수(pc)·다 냄(fin)
+    //     공통 QR 문서 이름 = 서식·학번·이름·비밀 낱말을 섞은 24자(v: 2). 옛 문서(이름 있고 v 없음, 학번·이름만 섞음)는
+    //     친구도 이름을 만들 수 있어서 학생은 읽지도 고치지도 못하고 선생님만 봄(보안 점검 12-11).
+    function selfOldCommon(r) { return r.get('name', '') != '' && r.get('v', 0) != 2; }
     match /selfs/{fid} {
       allow get: if true;
       allow list, create, update, delete: if isTeacher();
 
       match /subs/{sid} {
         allow list, delete: if isTeacher();
-        allow get: if isTeacher() || sid.size() >= 16;
+        allow get: if isTeacher() || (sid.size() >= 16 && (resource == null || !selfOldCommon(resource.data)));
         // 공통 QR(서식 common == true): 학생이 학번·이름으로 자기 문서를 처음 만듦(이름 칸 있음)
         allow create: if isTeacher() || (sid.matches('[a-f0-9]{24}')
           && get(/databases/$(database)/documents/selfs/$(fid)).data.get('common', false) == true
           && selfOk(get(/databases/$(database)/documents/selfs/$(fid)).data, request.resource.data)
-          && request.resource.data.get('name', '') != '' && request.resource.data.st == 0 && request.resource.data.pc == 0);
+          && request.resource.data.get('name', '') != '' && request.resource.data.get('v', 0) == 2
+          && request.resource.data.st == 0 && request.resource.data.pc == 0);
         allow update: if isTeacher() || selfOk(get(/databases/$(database)/documents/selfs/$(fid)).data, request.resource.data)
           && request.resource.data.cls == resource.data.cls && request.resource.data.no == resource.data.no
+          && !selfOldCommon(resource.data)
           && request.resource.data.get('name', '') == resource.data.get('name', '')
+          && request.resource.data.get('v', 0) == resource.data.get('v', 0)
           && (resource.data.ar1 == '' || request.resource.data.ar1 == resource.data.ar1)
           && (resource.data.ar2 == '' || request.resource.data.ar2 == resource.data.ar2)
           && request.resource.data.pc >= resource.data.pc;
@@ -208,7 +214,7 @@ service cloud.firestore {
       let ks = ['a0', 'a12', 'a13', 'a14', 'a15', 'a22', 'a23', 'a24', 'a25'];
       let fs = ['cls', 'no', 'ar1', 'ar2', 'a', 'tm', 'st', 'pc', 'fin', 'at'];
       return f.status == 'open'
-        && d.keys().hasOnly(fs.concat(['name'])) && d.keys().hasAll(fs)
+        && d.keys().hasOnly(fs.concat(['name', 'v'])) && d.keys().hasAll(fs)
         && d.get('name', '') is string && d.get('name', '').size() <= 20
         && d.cls is string && d.cls in f.classes
         && d.no is int && d.no >= 1 && d.no <= 99
@@ -252,7 +258,7 @@ service cloud.firestore {
     // 규칙 판 확인 자리(문서는 없음): 새 규칙이면 선생님 get 이 '없음', 옛 규칙이면 '막힘' → 화면이 [규칙 복사]를 띄움
     // 지금은 모든 화면이 맨 위 '규칙 판' 하나(v1~)를 봄. c2·s1·r3 은 하나로 합치기 전 기능별 이름(업데이트 전 데스크·페이지용으로 남김)
     match /_rules/{v} {
-      allow get: if isTeacher() && v in ['c2', 's1', 'r3', 'v1'];
+      allow get: if isTeacher() && v in ['c2', 's1', 'r3', 'v1', 'v2'];
     }
 
     match /{other=**} {

@@ -87,7 +87,7 @@ function newFormPop(onDone) {
         h('span', { class: 'lbl' }, '제목(학생 화면 맨 위)'), title,
         h('div', { class: 'row', style: { marginTop: '12px' } }, h('span', { class: 'lbl', style: { margin: 0 } }, '학년'), grade),
         h('span', { class: 'lbl', style: { marginTop: '12px' } }, '받을 반(여러 개 고르기)'), box,
-        h('p', { class: 'muted small', style: { marginTop: '10px' } }, '[📱 학생 QR(공통)]을 교실 화면에 띄우면 학생이 찍고 학번·이름을 써요. [👥 명렬]을 넣으면 학번·이름이 틀린 학생과 안 한 학생이 보여요.')), foot: [ok] });
+        h('p', { class: 'muted small', style: { marginTop: '10px' } }, '[📱 학생 QR(공통)]을 교실 화면에 띄우면 학생이 찍고 학번·이름·비밀 낱말을 써요. [👥 명렬]을 넣으면 학번·이름이 틀린 학생과 안 한 학생이 보여요.')), foot: [ok] });
     ok.addEventListener('click', async () => {
         if (!on.size) { toast('반을 하나 이상 골라 주세요.', true); return; }
         ok.disabled = true;
@@ -135,13 +135,14 @@ async function qrPop(form, s) {
 // 공통 QR 크게(교실 화면에 띄우기) — 학생은 찍고 학번·이름을 씀
 async function commonPop(form) {
     if (!form.common) {
-        if (!(await ask('공통 QR 로 받을까요?', '학생이 QR 하나를 찍고 학번·이름을 직접 써요. 학생 이름이 클라우드에 저장돼요. 개인 QR 쪽지도 그대로 쓸 수 있어요.', '공통 QR 켜기'))) return;
+        if (!(await ask('공통 QR 로 받을까요?', '학생이 QR 하나를 찍고 학번·이름과 자기만 아는 비밀 낱말을 써요. 학생 이름이 클라우드에 저장돼요. 개인 QR 쪽지도 그대로 쓸 수 있어요.', '공통 QR 켜기'))) return;
         try { await api.setForm(form.id, { common: true }); form.common = true; } catch (e) { toast(e.message, true); return; }
     }
     const url = commonUrl(form.id);
     const img = h('img', { class: 'qr', alt: '학생 QR', style: { width: 'min(460px, 70vh)' } });
     popup({ wide: true, title: `학생 QR — ${form.title || ''}`, body: h('div', { style: { textAlign: 'center' } }, img,
-        h('p', { style: { fontSize: '20px', fontWeight: 700 } }, '카메라로 찍고 학번·이름을 써요'),
+        h('p', { style: { fontSize: '20px', fontWeight: 700 } }, '카메라로 찍고 학번·이름·비밀 낱말을 써요'),
+        h('p', { class: 'muted' }, '비밀 낱말은 처음에 학생이 정해요. 잊으면 처음부터 다시 쓰고, 선생님 표에는 더 많이 쓴 것이 보여요.'),
         h('div', { class: 'linkbox', style: { marginTop: '8px' } }, url)),
     foot: [h('button', { class: 'btn primary', type: 'button', onClick: async () => { await navigator.clipboard.writeText(url); toast('주소를 복사했어요.'); } }, '주소 복사')] });
     if (await loadQr()) img.src = qrSrc(url, 10); else img.remove();
@@ -287,7 +288,7 @@ function studentPop(form, shown, idx, hi) {
         const next = h('button', { class: 'btn', type: 'button', disabled: i >= shown.length - 1, onClick: () => { i += 1; p.close(); show(); } }, '다음 학생 →');
         const copy = h('button', { class: 'btn primary', type: 'button', onClick: async () => { await navigator.clipboard.writeText(studentText(s)); toast('글을 복사했어요(세특 쓸 때 붙여 넣기).'); } }, '글 복사');
         const meta = h('p', { class: 'muted small' }, `${s.fin ? '다 냄' : `${Math.min(s.st || 0, STEPS.length)}/${STEPS.length}단계 쓰는 중`} · 마지막 저장 ${s.at ? fmtTime(s.at) : '-'} · 쓴 칸 ${filledCount(s)}/9`,
-            s.n > 1 ? ` · 같은 번호로 ${s.n}번 시작(마지막 것)` : '', s.pc ? ` · 붙여넣기 막힘 ${s.pc}번` : '');
+            s.n > 1 ? ` · 같은 학생 문서 ${s.n}개(더 많이 쓴 것)` : '', s.pc ? ` · 붙여넣기 막힘 ${s.pc}번` : '');
         const qr = h('button', { class: 'btn', type: 'button', onClick: () => qrPop(form, s) }, '이 학생 QR');
         p = popup({ wide: true, title: `${clsLabel(s.cls)} ${s.no}번 ${nameOf(s)}`.trim(), body: h('div', null, meta,
             h('div', { class: 'two' }, answerBlock(s, 1, hi), answerBlock(s, 2, hi)),
