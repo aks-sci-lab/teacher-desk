@@ -19,7 +19,7 @@ let filter = 'first';          // first(먼저 볼 것) · all(학교 PC 확인 
 const open = new Set();        // 펼친 항목(긴 설명)
 const recent = new Set();      // 이 팝업에서 방금 답한 것: 메모를 쓸 수 있게 제자리에 남김
 let focusId = null;            // '안 됨' 을 누른 줄: 다시 그린 뒤 메모 칸에 바로 글쇠를 둠
-const KEY_OPEN = 'td-asks-open', KEY_MODE = 'td-asks-mode';
+const KEY_OPEN = 'desk.asks.open', KEY_MODE = 'desk.asks.mode';
 const mem = { get: k => { try { return localStorage.getItem(k); } catch { return null; } },
     set: (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch { /* 기억 못 해도 됨 */ } } };
 let mode = mem.get(KEY_MODE) === 'list' ? 'list' : 'card';   // card: 한 장씩 · list: 목록
@@ -37,7 +37,7 @@ const win = el('aside#asks-win', { hidden: true, role: 'dialog', 'aria-label': '
         el('button.icon-btn', { type: 'button', title: '닫기', 'aria-label': '닫기', onclick: closeAsks }, '✕')),
     winBody);
 document.body.append(win);
-const note = floatNote(win, { key: 'td-asks-pos', handle: '.asks-head',
+const note = floatNote(win, { key: 'desk.asks.pos', handle: '.asks-head',
     resize: { minW: 340, minH: 220, bigW: 900, defaultSize: () => ({ w: Math.min(440, window.innerWidth - 32), h: null }) },
     defaultPos: () => ({ x: window.innerWidth - Math.min(440, window.innerWidth - 32) - 16, y: 16 }) });
 
@@ -195,7 +195,7 @@ const findItem = id => data && [...data.decisions, ...data.checks].find(x => x.i
 function goNext() {
     if (curId) back.push(curId);
     curId = queue().find(x => x.id !== curId)?.id || null;
-    mem.set('td-asks-cur', curId);
+    mem.set('desk.asks.cur', curId);
     render();
 }
 
@@ -259,7 +259,7 @@ export async function openAsks() {
     win.hidden = false;
     mem.set(KEY_OPEN, '1');
     setFold(false);
-    curId = curId || mem.get('td-asks-cur');
+    curId = curId || mem.get('desk.asks.cur');
     render();
     try {
         data = await api.get('/api/asks');
