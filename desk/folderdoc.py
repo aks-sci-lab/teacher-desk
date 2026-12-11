@@ -25,7 +25,7 @@ from contextlib import contextmanager
 from datetime import date, datetime
 from pathlib import Path
 
-from . import ai, applog, docs, docwrite, examlock, fileorg, formfill, gongmun
+from . import ai, applog, collectkeep, docs, docwrite, examlock, fileorg, formfill, gongmun
 
 SUPPORTED = tuple(docs.SUPPORTED) + (".docx",)
 SKIP_PREFIX = ("~$", ".")          # 오피스 임시 잠금 파일, 숨은 파일
@@ -321,7 +321,7 @@ def index_folder(db, folder, summarize=None, progress=None, stop=None, resummari
     from .cloudfs import is_stream, needs_download
     stream = is_stream(folder)
     st["stream"] = stream
-    remote_reads = 0
+    remote_reads, names_only = 0, collectkeep.Batch(db)   # 이름만 적는 오래된 문서는 모아서 한 번에 저장
     for n, p in enumerate(files):
         if stop and stop():
             st["stopped"] = True
@@ -347,16 +347,16 @@ def index_folder(db, folder, summarize=None, progress=None, stop=None, resummari
                     _tags_follow(db, moved, rel)
                     st["moved"] = st.get("moved", 0) + 1
                     continue
-            db.execute("INSERT INTO folder_files(path, folder, size, mtime, hash, text, summary, error, chars, indexed_at) "
-                       "VALUES(?,?,?,?,NULL,'',NULL,NULL,0,?) ON CONFLICT(path) DO UPDATE SET folder = excluded.folder, "
-                       "size = excluded.size, mtime = excluded.mtime, indexed_at = excluded.indexed_at",
-                       (rel, key, stat.st_size, stat.st_mtime, datetime.now().strftime("%Y-%m-%d %H:%M")))
+            names_only.execute("INSERT INTO folder_files(path, folder, size, mtime, hash, text, summary, error, chars, indexed_at) "
+                               "VALUES(?,?,?,?,NULL,'',NULL,NULL,0,?) ON CONFLICT(path) DO UPDATE SET folder = excluded.folder, "
+                               "size = excluded.size, mtime = excluded.mtime, indexed_at = excluded.indexed_at",
+                               (rel, key, stat.st_size, stat.st_mtime, datetime.now().strftime("%Y-%m-%d %H:%M")))
             st["old_names"] += 1
             continue
         stat = None
         try:
             stat = p.stat()
-            old = db.one("SELECT size, mtime, hash, summary, error, text, indexed_at FROM folder_files WHERE path = ?", (rel,))
+            old = db.one("SELECT size, mtime, hash, summary, error, indexed_at FROM folder_files WHERE path = ?", (rel,))   # 본문은 쓸 때만
             same = old and old["size"] == stat.st_size and old["mtime"] == stat.st_mtime
             retry = bool(old) and _retry_failed(old)
             if same and retry:
@@ -413,7 +413,7 @@ def index_folder(db, folder, summarize=None, progress=None, stop=None, resummari
             st["unchanged"] += 1
             continue
         if same:
-            text, error, summary = old["text"], old["error"], old["summary"]
+            text, error, summary = db.one("SELECT text FROM folder_files WHERE path = ?", (rel,))["text"], old["error"], old["summary"]
         else:
             text, error, summary = "", None, None
             try:
@@ -462,11 +462,11 @@ def index_folder(db, folder, summarize=None, progress=None, stop=None, resummari
                    "indexed_at = excluded.indexed_at, summary_at = COALESCE(excluded.summary_at, folder_files.summary_at)",
                    (rel, key, stat.st_size, stat.st_mtime, h, text, summary, error, len(text),
                     datetime.now().strftime("%Y-%m-%d %H:%M"), summary_at))
-    if not st.get("stopped") and not st["limit"]:
-        for row in db.query("SELECT path FROM folder_files"):
-            if row["path"] not in seen:     # 폴더에서 지운 파일은 색인에서도 뺌
-                db.execute("DELETE FROM folder_files WHERE path = ?", (row["path"],))
-                st["removed"] += 1
+    names_only.flush()
+    if not st.get("stopped") and not st["limit"]:   # 폴더에서 지운 파일은 색인에서도 뺌 (한 번에 저장)
+        gone = [(r["path"],) for r in db.query("SELECT path FROM folder_files") if r["path"] not in seen]
+        with db.lock, db.conn:
+            st["removed"] += db.conn.executemany("DELETE FROM folder_files WHERE path = ?", gone).rowcount
     return st
 
 

@@ -5,7 +5,9 @@ PC 가 꺼져 있어 시각을 놓쳤으면, 켜진 뒤 그날 밀린 수집을 
 
 import json
 import threading
-from datetime import datetime
+from datetime import datetime, timedelta
+
+RUNS_KEEP_DAYS = 90   # 수집 기록(runs)은 90일만 남김 (실시간 감시로 하루에도 여러 줄씩 쌓임)
 
 
 def slot_key(day, hhmm):
@@ -27,11 +29,19 @@ def next_slot(now, times):
     return f"내일 {sorted(times)[0]}" if times else None
 
 
+def prune_runs(db, now=None, days=RUNS_KEEP_DAYS):
+    """오래된 수집 기록을 지움. 지운 줄 수."""
+    cut = ((now or datetime.now()) - timedelta(days=days)).strftime("%Y-%m-%d")
+    with db.lock, db.conn:
+        return db.conn.execute("DELETE FROM runs WHERE started_at < ?", (cut,)).rowcount
+
+
 class Scheduler:
     def __init__(self, db, config, collector, interval=20):
         self.db, self.config, self.collector, self.interval = db, config, collector, interval
         self.stop_event = threading.Event()
         self.thread = None
+        self.pruned_day = None
 
     def done_keys(self, day):
         keys = set()
@@ -63,6 +73,12 @@ class Scheduler:
                     self.db.log("내 자료: 오늘 자동 백업을 남김")
             except Exception as e:  # 백업이 안 돼도 수집은 계속
                 self.db.log(f"자동 백업 오류: {e}", "error")
+            try:
+                if self.pruned_day != datetime.now().date():   # 하루 한 번
+                    self.pruned_day = datetime.now().date()
+                    prune_runs(self.db)
+            except Exception as e:
+                self.db.log(f"수집 기록 정리 오류: {e}", "error")
             self.stop_event.wait(self.interval)
 
     def start(self):

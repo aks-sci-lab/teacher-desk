@@ -96,15 +96,14 @@ class Seats:
         if not force and now - _last_refresh.get(eval_id, 0) < REFRESH_GAP:
             return False
         _last_refresh[eval_id] = now
-        with self.db.lock:
-            for s in self.cloud.list(f"evals/{eval_id}/seats"):
-                self.db.execute(
-                    "UPDATE eval_seat SET uid = ?, status = ?, done = ?, total = ?, submitted_at = ?, saved_at = ?, trace = ?, "
-                    "ai_extra = ? WHERE eval_id = ? AND code = ?",
-                    (s.get("uid") or "", s.get("status") or "new", int(s.get("done") or 0), int(s.get("total") or 0),
-                     iso(s.get("submittedAt")), iso(s.get("savedAt")), json.dumps(s.get("trace") or {}, ensure_ascii=False),
-                     int(s.get("aiExtra") or 0), eval_id, s["id"]))
-            self.db.conn.commit()
+        seats = list(self.cloud.list(f"evals/{eval_id}/seats"))   # 인터넷으로 읽기는 DB 잠금 밖에서 (다른 화면이 멈추지 않게)
+        with self.db.lock, self.db.conn:   # 한 번에 쓰고 한 번만 저장
+            self.db.conn.executemany(
+                "UPDATE eval_seat SET uid = ?, status = ?, done = ?, total = ?, submitted_at = ?, saved_at = ?, trace = ?, "
+                "ai_extra = ? WHERE eval_id = ? AND code = ?",
+                [(s.get("uid") or "", s.get("status") or "new", int(s.get("done") or 0), int(s.get("total") or 0),
+                  iso(s.get("submittedAt")), iso(s.get("savedAt")), json.dumps(s.get("trace") or {}, ensure_ascii=False),
+                  int(s.get("aiExtra") or 0), eval_id, s["id"]) for s in seats])
         return True
 
     def seat_map(self, eval_id, refresh=True):

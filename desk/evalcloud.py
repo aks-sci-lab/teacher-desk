@@ -503,44 +503,43 @@ class EvalCloud:
         seats = self.list(f"evals/{eval_id}/seats")
         reads += len(seats)
         changed = answers = 0
-        for s in seats:
-            code = s["id"]
-            old = self.db.one("SELECT saved_at FROM eval_seat WHERE eval_id = ? AND code = ?", (eval_id, code)) or {}
-            saved = iso(s.get("savedAt"))
-            with self.db.lock:
-                self.db.execute(
-                    "INSERT INTO eval_seat (eval_id, code, uid, status, done, total, submitted_at, saved_at, trace) VALUES (?,?,?,?,?,?,?,?,?) "
+        olds = {r["code"]: r["saved_at"] or "" for r in self.db.query("SELECT code, saved_at FROM eval_seat WHERE eval_id = ?", (eval_id,))}
+        seat_sql = ("INSERT INTO eval_seat (eval_id, code, uid, status, done, total, submitted_at, saved_at, trace) VALUES (?,?,?,?,?,?,?,?,?) "
                     "ON CONFLICT(eval_id, code) DO UPDATE SET uid = excluded.uid, status = excluded.status, done = excluded.done, total = excluded.total, "
-                    "submitted_at = excluded.submitted_at, saved_at = excluded.saved_at, trace = excluded.trace",
-                    (eval_id, code, s.get("uid") or "", s.get("status") or "new", int(s.get("done") or 0), int(s.get("total") or 0),
-                     iso(s.get("submittedAt")), saved, json.dumps(s.get("trace") or {}, ensure_ascii=False)))
-                self.db.conn.commit()
-            if s.get("savedAt") and saved != (old.get("saved_at") or ""):
-                docs = self.list(f"evals/{eval_id}/seats/{code}/ans")
-                reads += len(docs)
-                changed += 1
-                with self.db.lock:
-                    for d in docs:
-                        self.db.execute(
-                            "INSERT INTO eval_answer (eval_id, code, item, t, p, at) VALUES (?,?,?,?,?,?) "
-                            "ON CONFLICT(eval_id, code, item) DO UPDATE SET t = excluded.t, p = excluded.p, at = excluded.at",
-                            (eval_id, code, d["id"], d.get("t"), d.get("p"), iso(d.get("at"))))
-                        answers += 1
-                    self.db.conn.commit()
+                    "submitted_at = excluded.submitted_at, saved_at = excluded.saved_at, trace = excluded.trace")
+        rows, later = [], []
+        for s in seats:
+            saved = iso(s.get("savedAt"))
+            row = (eval_id, s["id"], s.get("uid") or "", s.get("status") or "new", int(s.get("done") or 0), int(s.get("total") or 0),
+                   iso(s.get("submittedAt")), saved, json.dumps(s.get("trace") or {}, ensure_ascii=False))
+            (later if s.get("savedAt") and saved != olds.get(s["id"], "") else rows).append(row)
+        with self.db.lock, self.db.conn:   # 답이 그대로인 자리는 한 번에 저장
+            self.db.conn.executemany(seat_sql, rows)
+        for row in later:   # 답이 바뀐 자리: 답을 다 받은 뒤 자리·답을 함께 저장 (받다 끊기면 다음에 다시 받음)
+            code = row[1]
+            docs = self.list(f"evals/{eval_id}/seats/{code}/ans")
+            reads += len(docs)
+            changed += 1
+            with self.db.lock, self.db.conn:
+                self.db.conn.execute(seat_sql, row)
+                self.db.conn.executemany(
+                    "INSERT INTO eval_answer (eval_id, code, item, t, p, at) VALUES (?,?,?,?,?,?) "
+                    "ON CONFLICT(eval_id, code, item) DO UPDATE SET t = excluded.t, p = excluded.p, at = excluded.at",
+                    [(eval_id, code, d["id"], d.get("t"), d.get("p"), iso(d.get("at"))) for d in docs])
+            answers += len(docs)
         qs = self.list(f"evals/{eval_id}/qs")
         reads += len(qs)
-        with self.db.lock:
+        with self.db.lock, self.db.conn:   # 질문은 한 번에 저장
             for d in qs:
                 parts = d["id"].split("~")   # 코드~번호(번호는 평가 전체, 어느 AI 칸인지는 item 칸 — D5)
                 if len(parts) != 2 or not parts[1].isdigit():
                     continue
-                self.db.execute(
+                self.db.conn.execute(
                     "INSERT INTO eval_question (eval_id, code, item, n, text, at, ms, pa, big, st, answer, answered_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?) "
                     "ON CONFLICT(eval_id, code, item, n) DO UPDATE SET st = excluded.st, answer = excluded.answer, answered_at = excluded.answered_at",
                     (eval_id, parts[0], str(d.get("item") or ""), int(parts[1]), d.get("text"), iso(d.get("at")), d.get("ms"), d.get("pa"), d.get("big"),
                      d.get("st"), d.get("a"), iso(d.get("aAt"))))
-            self.db.execute("UPDATE eval_cloud SET pulled_at = ? WHERE eval_id = ?", (datetime.now().strftime("%Y-%m-%d %H:%M:%S"), eval_id))
-            self.db.conn.commit()
+            self.db.conn.execute("UPDATE eval_cloud SET pulled_at = ? WHERE eval_id = ?", (datetime.now().strftime("%Y-%m-%d %H:%M:%S"), eval_id))
         out = self.summary(eval_id)
         out.update(reads=reads, changed_seats=changed, answers=answers, questions=len(qs))
         return out

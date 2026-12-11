@@ -17,18 +17,19 @@ import json
 import re
 import secrets
 import threading
+import time
 import urllib.error
 import urllib.request
 from datetime import date, datetime, timedelta, timezone
 from urllib.parse import urlparse
 
 from . import ai
+from .gcal_script import SCRIPT, SCRIPT_VERSION, script_text  # noqa: F401 (예전 이름 그대로 gcal.script_text)
 from .db import now_str
 
 KST = timezone(timedelta(hours=9))
 TAG = "teacher_desk"
 MARK = "업무 데스크(teacher-desk)에서 올린 일정"
-SCRIPT_VERSION = 1
 
 # 올릴 일정 종류 (설정에서 고름). 한 일정이 여러 종류에 들 수 있고, 하나라도 켜져 있으면 올림
 TYPES = [
@@ -49,6 +50,7 @@ IMPORT_FUTURE = 400
 CHUNK = 40            # 한 번에 보내는 일 수 (Apps Script 실행 시간 안에 끝나게)
 MAX_OPS = 400         # 한 차례에 보내는 최대 일 수 (나머지는 다음 차례)
 MAX_ICS = 8 * 1024 * 1024
+PLAN_FRESH = 600     # 뒤에서 1분마다 보는 '보낼 일': DB 가 그대로면 이 시간(초) 동안 지난 계산을 씀
 BACKOFF = [2, 5, 10, 30, 60]   # 실패하면 몇 분 뒤 다시 (연속 실패마다 늘어남)
 
 SCHEMA = """
@@ -382,66 +384,6 @@ def payload_hash(p):
     return hashlib.sha256(json.dumps(p, ensure_ascii=False, sort_keys=True).encode("utf-8")).hexdigest()[:32]
 
 
-SCRIPT = r"""// 업무 데스크 → 내 구글 캘린더 (이 스크립트는 선생님 구글 계정 안에서만 실행됩니다)
-// 업무 데스크가 만든 비밀 키(DESK_KEY)가 맞는 요청만 받고, 업무 데스크가 만든 일정만 고치거나 지웁니다.
-// 이 글을 다른 사람에게 보내지 마세요. 키를 새로 만들면 이 스크립트도 새로 붙여 넣고 '새 버전'으로 배포해야 합니다.
-const DESK_KEY = '__KEY__';
-const CALENDAR_ID = 'primary';   // 다른 캘린더에 넣으려면 그 캘린더의 '캘린더 ID'를 따옴표 안에 넣으세요
-const TAG = 'teacher_desk';
-
-function doPost(e) {
-  let req;
-  try { req = JSON.parse(e.postData.contents); } catch (err) { return out_({ ok: false, error: 'bad_json' }); }
-  if (!req || req.key !== DESK_KEY) return out_({ ok: false, error: 'bad_key' });
-  const cal = CALENDAR_ID === 'primary' ? CalendarApp.getDefaultCalendar() : CalendarApp.getCalendarById(CALENDAR_ID);
-  if (!cal) return out_({ ok: false, error: 'no_calendar' });
-  if (req.op === 'ping') return out_({ ok: true, calendar: cal.getName(), version: __VERSION__ });
-  const results = (req.ops || []).slice(0, 50).map(function (op) {
-    try { return run_(cal, op); } catch (err) { return { ref: op.ref, ok: false, error: String(err).slice(0, 200) }; }
-  });
-  return out_({ ok: true, results: results });
-}
-
-function doGet() { return out_({ ok: true, app: 'teacher-desk' }); }
-
-function find_(cal, gid) {
-  if (!gid) return null;
-  const ev = cal.getEventById(gid);
-  return ev && ev.getTag(TAG) ? ev : null;   // 업무 데스크가 만든 일정만
-}
-
-function day_(s) { const p = s.split('-'); return new Date(Number(p[0]), Number(p[1]) - 1, Number(p[2])); }
-
-function run_(cal, op) {
-  if (op.op === 'delete') {
-    const old = find_(cal, op.gid);
-    if (old) old.deleteEvent();
-    return { ref: op.ref, ok: true };
-  }
-  if (op.op !== 'upsert') return { ref: op.ref, ok: false, error: 'bad_op' };
-  let ev = find_(cal, op.gid);
-  if (ev && ev.isAllDayEvent() !== !!op.allDay) { ev.deleteEvent(); ev = null; }
-  if (op.allDay) {
-    if (ev) ev.setAllDayDates(day_(op.start), day_(op.end));
-    else ev = cal.createAllDayEvent(op.title, day_(op.start), day_(op.end));
-  } else {
-    if (ev) ev.setTime(new Date(op.start), new Date(op.end));
-    else ev = cal.createEvent(op.title, new Date(op.start), new Date(op.end));
-  }
-  ev.setTitle(op.title);
-  ev.setDescription(op.description || '');
-  ev.setTag(TAG, String(op.ref));
-  return { ref: op.ref, ok: true, gid: ev.getId() };
-}
-
-function out_(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }
-"""
-
-
-def script_text(key):
-    return SCRIPT.replace("__KEY__", key).replace("__VERSION__", str(SCRIPT_VERSION))
-
-
 REMOTE_ERRORS = {
     "bad_key": "비밀 키가 맞지 않습니다. 설정에서 만든 최신 스크립트를 붙여 넣고 '새 버전'으로 다시 배포하세요",
     "bad_json": "스크립트가 요청을 읽지 못했습니다",
@@ -464,10 +406,15 @@ class Sync:
         self.next_import = None
         self.fail = {"push": 0, "import": 0}
         self.retry_at = {"push": None, "import": None}
+        self.import_checked = None   # 바뀐 것 없이 가져온 마지막 시각 (DB 에 쓰지 않음 → 드라이브에 다시 올리지 않게)
+        self._plan_cache = None
 
     # -- 상태 --
     def status(self):
-        return self.db.get_meta("gcal_status") or {}
+        st = self.db.get_meta("gcal_status") or {}
+        if self.import_checked and st.get("import"):
+            st["import"]["at"] = max(st["import"].get("at") or "", self.import_checked)
+        return st
 
     def _set_status(self, part, **kw):
         with self.db.lock:
@@ -502,24 +449,26 @@ class Sync:
             except GcalError as e:
                 self._failed("import", str(e))
                 raise
+            new = {r["uid"]: (r["date"], r["end_date"], r["time"], r["text"]) for r in rows}
             with self.db.lock:
-                self.db.conn.execute("BEGIN IMMEDIATE")
-                try:
-                    self.db.conn.execute("DELETE FROM gcal_events")
-                    self.db.conn.executemany(
-                        "INSERT OR REPLACE INTO gcal_events(uid, date, end_date, time, text) VALUES(?,?,?,?,?)",
-                        [(r["uid"], r["date"], r["end_date"], r["time"], r["text"]) for r in rows])
-                    self.db.conn.commit()
-                except Exception:
-                    self.db.conn.rollback()
-                    raise
+                old = {r[0]: tuple(r[1:]) for r in self.db.conn.execute("SELECT uid, date, end_date, time, text FROM gcal_events")}
+                if old != new:   # 그대로면 지우고 다시 넣지 않음 (드라이브 동기화가 30분마다 자료 전체를 올리지 않게)
+                    with self.db.conn:
+                        self.db.conn.execute("DELETE FROM gcal_events")
+                        self.db.conn.executemany("INSERT INTO gcal_events(uid, date, end_date, time, text) VALUES(?,?,?,?,?)",
+                                                 [(k, *v) for k, v in new.items()])
             self.fail["import"] = 0
             self.retry_at["import"] = None
-            self._set_status("import", ok=True, error="", at=now_str(), count=len(rows), retry="")
+            st = self.status().get("import") or {}
+            if old == new and st.get("ok") and st.get("count") == len(rows):
+                self.import_checked = now_str()
+            else:
+                self._set_status("import", ok=True, error="", at=now_str(), count=len(rows), retry="")
             return {"count": len(rows)}
 
     def clear_import(self):
         self.db.execute("DELETE FROM gcal_events")
+        self.import_checked = None
 
     def events_between(self, start, end):
         if not self.config["gcal_import"]:
@@ -578,9 +527,20 @@ class Sync:
                 for eid, r in synced.items() if eid not in keep]
         return ups, dels
 
+    def plan_quick(self):
+        """뒤에서 1분마다: DB 바뀐 수·날짜·설정이 같으면 지난 계산을 씀 (PLAN_FRESH 초마다는 새로 — 자료를 통째로 바꾼 때 대비)."""
+        with self.db.lock:
+            key = (self.db.conn.total_changes, date.today(), tuple(self.types()), bool(self.config["gcal_mask"]))
+        c = self._plan_cache
+        if c and c[0] == key and time.monotonic() - c[1] < PLAN_FRESH:
+            return c[2]
+        got = self.plan()
+        self._plan_cache = (key, time.monotonic(), got)
+        return got
+
     def pending(self):
         try:
-            ups, dels = self.plan()
+            ups, dels = self.plan_quick()
             return len(ups) + len(dels)
         except Exception:
             return None
@@ -598,22 +558,23 @@ class Sync:
                     part = work[i:i + CHUNK]
                     res = self._call({"op": "batch", "ops": [op for _, op, *_ in part]})
                     results = {r.get("ref"): r for r in res.get("results") or [] if isinstance(r, dict)}
-                    for w in part:
-                        eid, op = w[0], w[1]
-                        r = results.get(op["ref"]) or {}
-                        if not r.get("ok"):
-                            errors += 1
-                            last_err = "일부 일정을 구글에 쓰지 못했습니다"
-                            continue
-                        sent += 1
-                        if op["op"] == "delete":
-                            self.db.execute("DELETE FROM gcal_sync WHERE event_id = ?", (eid,))
-                        else:
-                            self.db.execute(
-                                "INSERT INTO gcal_sync(event_id, gid, hash, updated_at) VALUES(?,?,?,?) "
-                                "ON CONFLICT(event_id) DO UPDATE SET gid = excluded.gid, hash = excluded.hash, "
-                                "updated_at = excluded.updated_at",
-                                (eid, str(r.get("gid") or op.get("gid") or "")[:300] or None, w[2], now_str()))
+                    with self.db.lock, self.db.conn:   # 한 묶음의 기록은 한 번에 저장 (인터넷 요청은 잠금 밖)
+                        for w in part:
+                            eid, op = w[0], w[1]
+                            r = results.get(op["ref"]) or {}
+                            if not r.get("ok"):
+                                errors += 1
+                                last_err = "일부 일정을 구글에 쓰지 못했습니다"
+                                continue
+                            sent += 1
+                            if op["op"] == "delete":
+                                self.db.conn.execute("DELETE FROM gcal_sync WHERE event_id = ?", (eid,))
+                            else:
+                                self.db.conn.execute(
+                                    "INSERT INTO gcal_sync(event_id, gid, hash, updated_at) VALUES(?,?,?,?) "
+                                    "ON CONFLICT(event_id) DO UPDATE SET gid = excluded.gid, hash = excluded.hash, "
+                                    "updated_at = excluded.updated_at",
+                                    (eid, str(r.get("gid") or op.get("gid") or "")[:300] or None, w[2], now_str()))
             except GcalError as e:
                 if sent:
                     self.db.log(f"구글 캘린더: {sent}건 반영 뒤 멈춤")
@@ -651,7 +612,7 @@ class Sync:
         if cfg["gcal_push"] and cfg["gcal_push_url"] and cfg["gcal_push_key"]:
             ra = self.retry_at["push"]
             if ra is None or now >= ra:
-                ups, dels = self.plan()
+                ups, dels = self.plan_quick()
                 if ups or dels:
                     try:
                         self.push_now()
