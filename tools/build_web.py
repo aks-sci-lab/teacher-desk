@@ -49,7 +49,7 @@ from desk import webhost  # noqa: E402  (웹 주소 한 곳)
 from desk.updater import parse_version  # noqa: E402  (판 크기 비교는 업데이트 창과 같은 규칙)
 from tools import release_gate  # noqa: E402  (배포한 커밋 표시 desk-v<판>, latest.json 읽기)
 OUT = ROOT / "dist" / "web"
-KEEP = 40                                   # 지난 판을 몇 개까지 둘지 (하루 몇 판씩 나가므로 넉넉히)
+KEEP = 10                                   # 지난 판을 몇 개까지 둘지 (호스팅 저장 용량 한도(429)에 닿아 40→10, 2026-12-11)
 SKIP_WEB = {"exam", "curriculum", "neis-mock"}  # 이 PC 주소에서만 여는 앱(모의 나이스는 시험용)
 SKIP_PASS = {"timetable"}                   # 학생 공유 페이지(GitHub Pages)에만 쓰는 것
 SKIP_FILES = (".md", ".py", ".pyc")

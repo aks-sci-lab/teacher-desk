@@ -74,6 +74,12 @@ jobs:
           workload_identity_provider: projects/943354135130/locations/global/workloadIdentityPools/github/providers/teacher-desk
           service_account: desk-web-deploy@td-eval-90696.iam.gserviceaccount.com
 
+      - name: 옛 배포 기록 지워 호스팅 용량 비우기 (실패해도 계속)
+        continue-on-error: true
+        run: |
+          export ACCESS_TOKEN=$(gcloud auth print-access-token)
+          python3 tools/prune_hosting.py
+
       - name: 웹에 올리기
         run: npx --yes firebase-tools@13.35.1 deploy --only hosting --config dist/firebase.json --project td-eval-90696 --non-interactive --message "desk ${GITHUB_SHA::7}"
 
