@@ -2,7 +2,7 @@
 import { api } from '../api.js';
 import { el, clear, toast, guarded, todayIso, addDays, dayLabel, longDate, nowHm, pad, monthKey, dayHead, download } from '../ui.js';
 import { refreshSide, emit, on, showView, openPopup } from '../shell.js';
-import { openSettings } from './settings.js';
+import { openSettings } from '../lazyviews.js';   // 설정 화면은 처음 열 때 받음 (12-11)
 import { store, loadStudents } from '../store.js';
 import { openAbsenceForm } from './absence.js';
 import { slipKindSeg, guardianRow } from './slipform.js';

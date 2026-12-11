@@ -12,7 +12,7 @@ import { openItem, openPaste, collectNow } from './inbox.js';
 import { openForm, openPass } from './passes.js';
 import { openCalendar } from './calendar.js';
 import { openTimetable } from './timetable.js';
-import { openClassroom } from './classroom.js';
+import { openClassroom } from '../lazyviews.js';   // 학사 화면은 처음 열 때 받음 (12-11)
 import { mergeAi, arrange } from './today-merge.js';
 import { card, movable, dropZone, todoBox, finishEvent, hideAi, evPayload, evTitle, aiPayload, dueChip, patchTodo } from './today-todo.js';
 import { inboxCard } from './today-inbox.js';

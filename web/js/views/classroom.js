@@ -3,7 +3,7 @@
 import { api } from '../api.js';
 import { icon } from '../icons.js';
 import { el, clear, guarded, toast, longDate, todayIso, askConfirm, whenLabel } from '../ui.js';
-import { registerView, openTab, refreshSide, findTab, on, showView, syncSide } from '../shell.js';
+import { openTab, refreshSide, findTab, on, showView, syncSide } from '../shell.js';
 import { store } from '../store.js';
 import { renderVotes, renderVoteSide } from './classvote.js';
 import { renderTasks, renderTaskSide, renderCounsel, renderCounselSide } from './classrecords.js';
@@ -617,10 +617,11 @@ function renderSide(body) {
     body.append(el('p.small.muted.cl-side-p', '🔐 학급 자료는 이 PC 에만 저장되고 검색·AI·텔레그램으로 보내지 않습니다.'));
 }
 
-registerView({
+// 메뉴 등록은 lazyviews.js 가 이 view 로 함 — 처음 열 때 이 파일을 받음 (12-11)
+export const view = {
     id: 'classroom', icon: '🏫', label: '학사', renderSide, open: () => openClassroom('home'),
     noSide: () => section === 'home',   // 첫 화면은 자리 배치도를 넓게(목록 칸 없이)
-});
+};
 
 // 좌석 화면에서 Ctrl+Z = 되돌리기 (글 입력 중에는 브라우저 기본 동작)
 window.addEventListener('keydown', e => {

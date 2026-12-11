@@ -10,9 +10,7 @@ import { el, clear } from '../ui.js';
 import { on } from '../shell.js';
 import { openWin, listWins } from '../docwin.js';
 import { tidyOn } from '../store.js';
-import { renderTidy } from './tidy.js';
 import { folderOff } from './folderwin.js';
-import { waitPanel } from './tidywait-ui.js';
 
 const TABS = [['wait', '정리 기다리는 파일'], ['dups', '겹친 파일'], ['undo', '되돌리기'], ['more', '더 보기']];
 const POLL = 120000;   // 숫자 다시 세기 (2분, 업무 폴더 몇 곳의 이름만 봄)
@@ -78,6 +76,8 @@ setInterval(() => { if (!document.hidden && shows.size) refreshCount(); }, POLL)
 // opts: { tab: 'wait'|'dups'|'undo'|'more', folder: 이 폴더 정리할 폴더, section: 칸 안 고르기(tidy.js GROUPS) }
 export async function openTidyPop(opts = {}) {
     if (folderOff()) return;   // F4 업무 폴더 쓰기 꺼짐: 설정을 엶
+    // 정리 칸 코드(tidy.js·tidywait-ui.js)는 팝업을 처음 열 때 받음 — 왼쪽 메뉴 숫자만 셀 때는 받지 않음 (12-11)
+    const [{ renderTidy }, { waitPanel }] = await Promise.all([import('./tidy.js'), import('./tidywait-ui.js')]);
     (await import('./files.js')).openFolderWin();   // 끌어 놓을 폴더 나무가 옆에 보이게 (이미 떠 있으면 그대로)
     const tab = opts.tab || (opts.folder ? 'more' : opts.section && ['hist', 'quar'].includes(opts.section) ? 'undo' : 'wait');
     if (win && win.box.isConnected) {

@@ -8,8 +8,8 @@ import { el, clear, emptyState, toast } from '../ui.js';
 import { api } from '../api.js';
 import { IS_WEB, examOrigin } from '../desk-link.js';
 import { openDataWindow } from '../datawin.js';
-import { registerView, openTab, on, showView } from '../shell.js';
-import { openSettings } from './settings.js';
+import { openTab, on, showView } from '../shell.js';
+import { openSettings } from '../lazyviews.js';
 import { store } from '../store.js';
 import { createWorkbench } from './evalwb.js';
 import { createHome } from './evalhome.js';
@@ -154,4 +154,4 @@ export function sendDocToEval(doc) {
     live.wb.receiveDoc(doc);
 }
 
-registerView({ id: 'exam', icon: '평가', label: '평가', noSide: true, renderSide() {}, open: () => openExam() });
+// [평가] 메뉴 등록은 lazyviews.js (처음 열 때 이 파일을 받음, 12-11)
