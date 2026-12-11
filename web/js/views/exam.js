@@ -90,6 +90,8 @@ function openExamTab() {
             hostPane = null;
             wb?.setActive(false);
             wb?.flush();
+            wb?.destroy();   // 창 듣기·크기 지켜보기를 거둠 (평가를 열 때마다 쌓이지 않게)
+            wb = null;
         },
         render(pane) {
             hostPane = pane;
@@ -115,6 +117,7 @@ function openExamTab() {
                 ai.setBack(null);
                 sync();
             };
+            if (wb) { wb.flush(); wb.destroy(); }   // 다시 그릴 때 앞 작업대 정리
             wb = createWorkbench({
                 onBack: showHome,
                 onOpen: showEval,

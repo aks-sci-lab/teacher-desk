@@ -39,7 +39,7 @@ export function buildPanel(ed) {
     // 탭 없이 모두 펼쳐 둠 (선생님 12-11 "카드 형태로 하지 말고 다 풀어놔"): 서식 → 편집 → 수식 → 줄·열
     const findInp = el('input.hwp-find', {
         type: 'search', placeholder: '칸 글자 찾기 (Enter)',
-        onkeydown: e => { if (e.key === 'Enter') { e.preventDefault(); findNextCell(ed, findInp.value); } },
+        onkeydown: e => { if (e.key === 'Enter' && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); findNextCell(ed, findInp.value); } },
     });
     const grp = (title, key, ...kids) => el('div.hwp-grp', el('h4', title, key ? el('kbd', key) : null), ...kids);
     const tools = el('div.xlsx-tools-all',

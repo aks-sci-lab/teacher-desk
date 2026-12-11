@@ -126,7 +126,7 @@ export function waitPanel({ onCount } = {}) {
         draw();
     });
     box.reload = load;
-    on('tidy-changed', () => { if (box.isConnected) load(); });   // 끌어 놓기·다른 칸에서 옮겨도 다시 읽음 (팝업 하나에 칸 하나)
+    box.dispose = on('tidy-changed', () => { if (box.isConnected) load(); });   // 끌어 놓기·다른 칸에서 옮겨도 다시 읽음 (팝업 하나에 칸 하나, 팝업을 닫으면 dispose 로 그만 들음)
     draw();
     return box;
 }

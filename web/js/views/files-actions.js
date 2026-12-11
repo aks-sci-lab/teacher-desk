@@ -17,7 +17,7 @@ export function fileActions({ getTree, afterChange }) {
                 m.close(); toast('이름을 바꿨습니다'); await afterChange();
                 if (r.suggest) askAfterRename(r);
             }) }, '바꾸기')] });
-        input.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); m.box.querySelector('.btn.primary').click(); } });
+        input.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); m.box.querySelector('.btn.primary').click(); } });
         const dot = f.name.lastIndexOf('.');
         setTimeout(() => { input.focus(); input.setSelectionRange(0, dot > 0 ? dot : f.name.length); }, 0);
     };

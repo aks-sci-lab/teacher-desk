@@ -63,7 +63,7 @@ export function pickFolder(anchor, info, onPick, { title = '📁 어디에 저�
             const n = newName.value.trim();
             if (n) choose({ newName: n });
         } }, '여기에 저장'));
-    newName.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); if (newName.value.trim()) choose({ newName: newName.value.trim() }); } });
+    newName.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); if (newName.value.trim()) choose({ newName: newName.value.trim() }); } });
 
     const body = el('div.fp-body',
         info.suggest?.length ? el('div.fp-sec.small.muted', '추천') : null,

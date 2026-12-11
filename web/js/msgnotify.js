@@ -88,7 +88,7 @@ export function showFresh(fresh) {
 }
 
 const check = guarded(async () => {
-    const memos = await api.get('/api/items?source=cool&status=active&memo=1');
+    const memos = await api.shared('/api/items?source=cool&status=active&memo=1');   // 메신저 칸과 같은 때 부르면 한 번만 받음
     const { fresh, max } = pickFresh(memos, seen);
     seen = max;
     msgDock.setUnread(memos);   // 띠의 숫자·보낸 사람 책갈피 (unread 는 숫자만)

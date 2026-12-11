@@ -3,6 +3,7 @@ import { api } from './api.js';
 import { el, clear, guarded, modal, closeModals } from './ui.js';
 import { icon } from './icons.js';
 import { logUse, setUseView } from './uselog.js';
+import { bus, emit, on } from './bus.js';
 
 const $ = id => document.getElementById(id);
 const app = $('app');
@@ -15,9 +16,7 @@ let activeTab = null;
 let defaultViewOrder = [];
 let draggingViewId = null;
 
-export const bus = new EventTarget();
-export const emit = (name, detail) => bus.dispatchEvent(new CustomEvent(name, { detail }));
-export const on = (name, fn) => bus.addEventListener(name, e => fn(e.detail));
+export { bus, emit, on };   // 알림 길은 bus.js (on() 은 그만 듣기 함수를 돌려줌, 자료 바뀜은 모아서)
 
 // ---------------------------------------------------------------- 활동 막대·목록 패널
 // view = { id, icon, label, bottom?, noSide?(목록 패널 없이 작업 영역만), renderSide(body, actions), open?() }

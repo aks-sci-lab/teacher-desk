@@ -75,7 +75,7 @@ class XlsxEditor {
             onfocus: () => { if (this.isLocked(this.sel.r, this.sel.c)) { this.fxInp.blur(); toast('이 칸은 엑셀에서 고쳐 주세요', 'error'); } },
             onkeydown: e => {
                 if (e.key === 'Enter' && e.altKey) { e.preventDefault(); this.fxInp.setRangeText('\n', this.fxInp.selectionStart, this.fxInp.selectionEnd, 'end'); }
-                else if (e.key === 'Enter') { e.preventDefault(); this.setCell(this.sel.r, this.sel.c, this.fxInp.value); this.moveSel(1, 0); this.focusGrid(); }
+                else if (e.key === 'Enter' && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); this.setCell(this.sel.r, this.sel.c, this.fxInp.value); this.moveSel(1, 0); this.focusGrid(); }
                 else if (e.key === 'Escape') { e.preventDefault(); this.syncFx(); this.focusGrid(); }
             },
             onblur: () => {

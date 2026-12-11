@@ -220,7 +220,7 @@ export function composer({ draft, people, reply = null, onSent = () => {}, tall 
     add.addEventListener('input', suggest);
     add.addEventListener('blur', () => setTimeout(() => clear(sug), 150));
     add.addEventListener('keydown', e => {
-        if (e.key === 'Enter') { e.preventDefault(); sug.querySelector('.mc-sug-row')?.dispatchEvent(new MouseEvent('mousedown')); }
+        if (e.key === 'Enter' && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); sug.querySelector('.mc-sug-row')?.dispatchEvent(new MouseEvent('mousedown')); }
         if (e.key === 'Backspace' && !add.value && draft.to.length) { draft.to.pop(); paint(); }
     });
     text.addEventListener('input', () => { draft.body = text.value; grow(); });

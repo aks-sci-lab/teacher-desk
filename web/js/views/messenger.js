@@ -186,7 +186,7 @@ async function loadMemos() {
     state.detail = null;
     // memo=1: 쿨메신저 쪽지만 (받은 파일 폴더에서 읽은 첨부 파일은 '받은 일'에만, 0.6.134 선생님 "메시지가 아닌게 메시지로 나와있어")
     const q = new URLSearchParams({ source: state.box, status: state.status === 'all' ? 'all' : 'active', memo: '1' });
-    state.memos = await api.get(`/api/items?${q}`);
+    state.memos = await api.shared(`/api/items?${q}`);   // 새 쪽지 알림(msgnotify)과 같은 때 부르면 한 번만 받음
     if (state.pick && !state.memos.some(m => m.id === state.pick)) state.pick = null;
     showUnread();
 }
@@ -546,8 +546,8 @@ function render(keepFocus = false) {
     const people = el('section.mcol.mcol-people');
     const list = el('section.mcol.mcol-list');
     const detail = el('section.mcol.mcol-detail');
-    const search = renderPeople(people);
-    renderList(list);
+    const search = mode !== 'one' || state.side === 'people' ? renderPeople(people) : null;   // 한 칸에서 안 보이는 쪽은 그리지 않음 (조직도는 수백 줄)
+    if (mode !== 'one' || state.side !== 'people') renderList(list);
     if (mode !== 'one' || inDetail) guarded(() => renderDetail(detail))();
     // 다시 그려도 사람·쪽지 목록이 보던 자리에 머물게 (끝냄·새로 읽기·자료 바뀜·한 칸에서 쪽지를 보고 돌아온 뒤에도)
     for (const sel of ['.mp-list', '.mm-list']) {
@@ -567,7 +567,7 @@ function render(keepFocus = false) {
         const box = root.querySelector(sel);
         if (box && state.scroll[sel]) box.scrollTop = state.scroll[sel];
     }
-    if (keepFocus && search.isConnected) {
+    if (keepFocus && search?.isConnected) {
         search.focus();
         search.setSelectionRange(search.value.length, search.value.length);
     }

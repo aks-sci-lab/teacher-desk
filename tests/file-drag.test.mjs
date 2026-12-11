@@ -10,6 +10,7 @@ import {
     hasFileDrag,
     readDraggedFiles,
     bindDropZone,
+    litZoneCount,
 } from '../web/js/filedrag.js';
 
 function fakeZone() {
@@ -170,4 +171,37 @@ test('0.6.136 여러 파일 한꺼번에 끌기: deskFiles 로 받고 onDeskFile
     oldZone.emit('drop', fakeDragEvent({ types: [DESK_FILE_MIME], data: { [DESK_FILE_MIME]: ev.dataTransfer.getData(DESK_FILE_MIME) } }));
     assert.equal(one.path, '평가/계획.hwpx');
     clearDeskFileDrag();
+});
+
+test('screen-steady: 끌어 놓는 자리를 많이 만들어도 창 dragend 듣기는 하나, 끌기 끝나면 켜진 자리만 꺼짐', () => {
+    const winListeners = [];
+    const hadWindow = 'window' in globalThis;
+    const oldWindow = globalThis.window;
+    globalThis.window = { addEventListener: (type, fn) => winListeners.push([type, fn]) };
+    try {
+        const zones = [];
+        for (let i = 0; i < 200; i += 1) {
+            const z = fakeZone();
+            bindDropZone(z, { acceptOs: true });
+            zones.push(z);
+        }
+        assert.equal(winListeners.length, 0, '만들기만 해서는 창에 듣기를 달지 않음');
+        const before = litZoneCount();
+        zones[3].emit('dragenter', fakeDragEvent({ types: ['Files'] }));
+        zones[7].emit('dragenter', fakeDragEvent({ types: ['Files'] }));
+        assert.equal(winListeners.filter(([t]) => t === 'dragend').length, 1);
+        assert.equal(litZoneCount(), before + 2);
+        assert.equal(zones[3].classList.contains('drop-active'), true);
+        for (const [type, fn] of winListeners) if (type === 'dragend') fn({});
+        assert.equal(zones[3].classList.contains('drop-active'), false);
+        assert.equal(zones[7].classList.contains('drop-active'), false);
+        assert.equal(litZoneCount(), 0);
+        // 다시 끌어도 듣기는 늘지 않음
+        zones[1].emit('dragenter', fakeDragEvent({ types: ['Files'] }));
+        zones[1].emit('dragleave', fakeDragEvent({ types: ['Files'] }));
+        assert.equal(winListeners.length, 1);
+        assert.equal(litZoneCount(), 0);
+    } finally {
+        if (hadWindow) globalThis.window = oldWindow; else delete globalThis.window;
+    }
 });

@@ -398,7 +398,7 @@ function aiFlow() {
             el('div.foot', '답변의 [학생1] 같은 표시는 이 PC 안에서 원래 이름으로 되돌려 보여 드립니다. 사진·스캔 속 글자 읽기도 위에서 고른 AI 를 따릅니다(사진은 가리지 않고 그대로 갑니다). LM Studio 는 고급 선택입니다.'));
     };
     draw();
-    on('settings', () => { if (box.isConnected) draw(); });
+    const off = on('settings', () => (box.isConnected ? draw() : off()));   // 설정 화면을 닫았으면 그만 들음 (열 때마다 쌓이지 않게)
     return box;
 }
 
@@ -472,8 +472,8 @@ function aiWork(pane) {
     markAll();
     draw();
     let shown = store.settings.ai_work_provider;
-    on('settings', () => {
-        if (!area.isConnected || store.settings.ai_work_provider === shown) return;
+    const off = on('settings', () => {
+        if (!area.isConnected) return off(); if (store.settings.ai_work_provider === shown) return;   // 설정 화면을 닫았으면 그만 들음
         shown = store.settings.ai_work_provider;   // 고급의 [이 PC 만] 단추 등 다른 곳에서 바꾼 경우만 다시 그림
         markAll();
         draw();

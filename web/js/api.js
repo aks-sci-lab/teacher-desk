@@ -41,9 +41,11 @@ class RawBody {
 }
 
 // signal: 0.6.99 AbortController 의 signal (새 검색을 시작하면 앞 검색 요청을 취소). 안 주면 예전과 같음
-async function request(method, path, body, { signal } = {}) {
+// timeout: 이 ms 안에 답이 없으면 그만 기다림(12-11, 주기적으로 묻는 상태 읽기만) → ApiError.timeout = true
+async function request(method, path, body, { signal, timeout } = {}) {
     const opts = { method, headers: { 'X-Desk-Token': TOKEN, ...clientHeaders() } };
     if (signal) opts.signal = signal;
+    else if (timeout && AbortSignal.timeout) opts.signal = AbortSignal.timeout(timeout);
     if (body instanceof RawBody) {
         // 0.6.60 큰 파일은 base64 JSON 대신 파일 그대로 (다른 칸은 머리글로)
         opts.headers['Content-Type'] = 'application/octet-stream';
@@ -61,6 +63,7 @@ async function request(method, path, body, { signal } = {}) {
         res = await fetch(BASE + path, opts);
     } catch (e) {
         if (e && e.name === 'AbortError') throw e;   // 일부러 취소한 요청: '프로그램이 꺼짐' 이 아님
+        if (e && e.name === 'TimeoutError') throw Object.assign(new ApiError(0, '업무 데스크의 답이 늦어요. 잠시 뒤 다시 해 보세요.'), { timeout: true });
         logUse('api', where, { status: 'offline' });
         throw new ApiError(0, OFFLINE_MSG);
     }
@@ -79,8 +82,22 @@ async function request(method, path, body, { signal } = {}) {
     return data;
 }
 
+// 같은 주소를 동시에 부르면 한 번만 받아 나눔 (자료 바뀜 한 번에 메신저 칸·새 쪽지 알림이 같은 쪽지 목록을 부름).
+// 받는 쪽마다 따로 복사해 주므로 한쪽이 고쳐도 다른 쪽은 그대로
+const flying = new Map();
+const copy = d => (typeof structuredClone === 'function' ? structuredClone(d) : JSON.parse(JSON.stringify(d)));
+function getShared(path) {
+    let p = flying.get(path);
+    if (!p) {
+        p = request('GET', path).finally(() => flying.delete(path));
+        flying.set(path, p);
+    }
+    return p.then(copy);
+}
+
 export const api = {
     get: (path, opts) => request('GET', path, undefined, opts),
+    shared: getShared,
     post: (path, body = {}) => request('POST', path, body),
     // 파일 바이트(Uint8Array)를 그대로 보냄 + 나머지 칸 (서버가 정한 주소만 받음, 0.6.60)
     postBytes: (path, fields, bytes) => request('POST', path, new RawBody(fields, bytes)),
