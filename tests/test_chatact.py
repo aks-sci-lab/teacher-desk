@@ -50,7 +50,7 @@ class PlanTests(unittest.TestCase):
         self.assertEqual(plan("내일 할 일 추가: 15:30 상담")["text"], "15:30 상담")
         p = plan("7번 병결 결석계 써줘")
         self.assertEqual((p["kind"], p["start_date"], p["end_date"]), ("absence", "2026-12-01", "2026-12-01"))
-        self.assertIn("날짜를 말하지 않아 오늘로 넣었습니다.", p["warn"])
+        self.assertIn("날짜를 말하지 않아 오늘로 넣었습니다. 다른 날이면 시작·끝 칸에서 고쳐 주세요.", p["warn"])
 
     def test_todo(self):
         self.assertEqual(plan("할 일에 생기부 점검 추가해줘")["text"], "생기부 점검")
@@ -75,10 +75,34 @@ class PlanTests(unittest.TestCase):
         p = plan("7번 병결 결석계 써줘 11/30~12/1")
         self.assertEqual((p["kind"], p["student_number"], p["student_name"], p["absence_type"], p["start_date"], p["end_date"]),
                          ("absence", 7, "김가온", "질병", "2026-11-30", "2026-12-01"))
-        self.assertEqual(p["warn"], [])
+        self.assertEqual(p["warn"], ["출석부에는 11/30 7번 결석 표시가 없습니다. 그대로 쓰면 저장할 때 출석부에도 결석으로 적힙니다."])
         p = plan("이서연 어제 결석계 작성해 줘")
         self.assertEqual((p["student_number"], p["start_date"]), (3, "2026-11-30"))
         self.assertIn("결석 종류를 골라 주세요.", p["warn"])
+
+    def test_absence_short_order(self):
+        """12-11 선생님 '20번 병결 결석계': 끝말 없는 짧은 지시도 카드로, 날짜는 오늘, 출석부와 달라도 막지 않고 한 줄 알림."""
+        for text in ("7번 병결 결석계", "7번 병결", "김가온 질병 결석계", "7번 결석계"):
+            p = plan(text)
+            self.assertEqual((p["kind"], p["student_number"], p["student_name"], p["start_date"]),
+                             ("absence", 7, "김가온", "2026-12-01"), text)
+            self.assertTrue(any("출석부에는 12/1 7번 결석 표시가 없습니다" in w for w in p["warn"]), text)
+        self.assertEqual(plan("7번 병결 결석계")["absence_type"], "질병")
+        self.assertEqual(plan("3번 인정결 12/2")["absence_type"], "출석인정")
+        # 묻는 말·목록·번호 없는 말은 지금처럼 AI 로
+        for text in ("7번 결석계 썼어?", "병결 결석계 양식 어디 있어", "결석계 목록", "7번 결석 며칠이야", "병결 결석계"):
+            self.assertIsNone(plan(text), text)
+
+    def test_absence_matches_register_no_note(self):
+        class Absent(FakeDB):
+            def query(self, sql, *a):
+                if "FROM absences" in sql:
+                    return [{"id": 1, "student_number": 7, "student_name": "김가온",
+                             "start_date": "2026-12-01", "end_date": "2026-12-01"}]
+                return []
+        p = chatact.plan(Absent(), {"grade": "2"}, "7번 병결 결석계", T)
+        self.assertEqual(p["kind"], "absence")
+        self.assertFalse(any("출석부" in w for w in p["warn"]))
 
     def test_pass_opens_form_with_values(self):
         p = plan("7번 조퇴 1시 30분")
