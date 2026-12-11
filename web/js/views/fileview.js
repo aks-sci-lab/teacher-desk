@@ -13,7 +13,7 @@ let floatSeq = 0;
 
 // [열기] 공통 (0.6.136 선생님 "문서가 팝업"): 한글은 한글 편집기, 그 밖은 앱 안 보기 — 둘 다 떠 있는 창으로
 // 12-11 선생님 "미리보기로 열리는 파일은 다른 미리보기 파일을 열면 자동으로 꺼지게": 미리보기 창은 한 번에 하나.
-// 미리보기 = 떠 있는 창으로 연 한글(보기 상태)·PDF·글자 보기. 고치는 중(✎ 고치기를 누름)이거나 저장 안 한 고침이 있으면 닫지 않음.
+// 미리보기 = 떠 있는 창으로 연 한글·엑셀(보기 상태)·PDF·글자 보기. 고치는 중(✎ 고치기를 누름)이거나 저장 안 한 고침이 있으면 닫지 않음.
 const previewIds = new Set();
 function isPreview(tab) {
     if (!tab?.float) return false;
@@ -39,7 +39,7 @@ export async function openDocument(f, opts = {}) {
     const float = opts.float !== false;
     let tab;
     if (/\.hwpx?$/i.test(f.path || '')) tab = await openHwpEditor({ path: f.path, name: f.name, float, view: float, winMode: opts.winMode });
-    else if (/\.xlsx$/i.test(f.path || '')) return import('./xlsxedit.js').then(m => m.openXlsxEditor({ path: f.path, name: f.name, float, winMode: opts.winMode }));   // 엑셀은 바로 고치는 편집기라 미리보기가 아님
+    else if (/\.xlsx$/i.test(f.path || '')) tab = await import('./xlsxedit.js').then(m => m.openXlsxEditor({ path: f.path, name: f.name, float, view: float, winMode: opts.winMode }));
     else tab = await openFileView(f, { ...opts, float });
     return float ? trackPreview(tab) : tab;
 }
