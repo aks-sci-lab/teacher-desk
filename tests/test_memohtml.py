@@ -76,6 +76,7 @@ class CollectHtmlTests(unittest.TestCase):
                 self.assertEqual(rows["글 쪽지"]["body_html"], "")
                 # 예전에 받은 쪽지(칸이 비어 있음)도 다음 수집 때 한 번 채움
                 env.db.execute("UPDATE items SET body_html = NULL")
+                env.db.execute("DELETE FROM meta WHERE key LIKE 'cool_old_fixed:%'")   # 예전 DB 에는 '고칠 것 없음' 표시가 없음
                 Collector(env.db, env.config).run("manual")
                 self.assertIn("<table", env.db.one("SELECT body_html FROM items WHERE title = '민주시민교육 연수'")["body_html"])
         finally:

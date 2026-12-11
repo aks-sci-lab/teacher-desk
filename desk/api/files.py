@@ -53,11 +53,12 @@ def post_folderdoc_stop(app, q, body):
 
 def fileorg_moved(db, config, root, pairs):
     """파일 정리로 옮긴 파일의 경로를 수집 기록·문서 작성 색인에서도 바꿈 (옮긴 파일을 다시 읽지 않게)."""
-    from ..collect import move_seen_path
+    from ..collect import collectkeep, move_seen_path
     full = [(Path(root) / a, Path(root) / b) for a, b in pairs]
     folderdoc.move_paths(db, config["folderdoc_folder"], full)
     _attach_moved(db, root, full)
     _items_moved(db, full)
+    w = collectkeep.Batch(db)   # 수집 기록 경로 바꾸기는 모아서 한 번에 저장 (1,000개를 옮겨도 저장은 몇 번만)
     for key in ("edufine_folder", "coolmessenger_folder"):
         if not config[key]:
             continue
@@ -68,7 +69,8 @@ def fileorg_moved(db, config, root, pairs):
                 ra, rbb = a.resolve().relative_to(rb), b.resolve().relative_to(rb)
             except ValueError:
                 continue
-            move_seen_path(db, str(base / ra), str(base / rbb))
+            move_seen_path(w, str(base / ra), str(base / rbb))
+    w.flush()
 
 
 def _attach_moved(db, root, full):

@@ -7,13 +7,13 @@
 
 import os
 import threading
-from pathlib import Path
 
-from . import coolmsg, examlock
+from . import applog, coolmsg, examlock
 from .fileorg import EXCLUDED_DIRS
 from .docs import SUPPORTED
 
 MAX_FILES = 5000
+capped = set()   # 한도(MAX_FILES)에 닿은 폴더 (기록은 한 번만)
 
 
 def _stat(p):
@@ -25,17 +25,45 @@ def _stat(p):
 
 
 def _folder(folder):
+    """os.walk 와 같은 차례·같은 건너뛰기로, 파일마다 os.stat 대신 폴더 목록의 정보(DirEntry.stat)를 씀 (15초마다라 가볍게)."""
     out = []
-    try:
-        for root, dirs, names in os.walk(folder):
-            dirs[:] = [d for d in dirs if not d.startswith(".") and d not in EXCLUDED_DIRS and not examlock.is_locked_dir_name(d)]
-            for n in names:
-                if not n.startswith(("~$", ".")) and Path(n).suffix.lower() in SUPPORTED:
-                    out.append(_stat(Path(root) / n))
-                    if len(out) >= MAX_FILES:
-                        return out
-    except OSError:
-        pass
+
+    def walk(top):
+        try:
+            with os.scandir(top) as it:
+                entries = list(it)
+        except OSError:
+            return False
+        subdirs = []
+        for e in entries:
+            try:
+                is_dir = e.is_dir()
+            except OSError:
+                is_dir = False
+            if is_dir:
+                if not e.name.startswith(".") and e.name not in EXCLUDED_DIRS and not examlock.is_locked_dir_name(e.name):
+                    subdirs.append(e)
+            elif not e.name.startswith(("~$", ".")) and os.path.splitext(e.name)[1].lower() in SUPPORTED:
+                try:
+                    st = e.stat()
+                    out.append((e.path, st.st_mtime_ns, st.st_size))
+                except OSError:
+                    out.append((e.path, None, None))
+                if len(out) >= MAX_FILES:
+                    return True
+        for d in subdirs:
+            try:
+                if d.is_symlink():   # os.walk 처럼 바로 가기 폴더 안으로는 들어가지 않음
+                    continue
+            except OSError:
+                continue
+            if walk(d.path):
+                return True
+        return False
+
+    if walk(folder) and folder not in capped:   # 한도에 닿으면 한 번만 기록 (새 파일을 모른 채 놓치지 않게)
+        capped.add(folder)
+        applog.event("watch", f"실시간 감시: 파일이 {MAX_FILES}개를 넘어 나머지는 예약 수집 때만 봅니다", "warn")
     return out
 
 
