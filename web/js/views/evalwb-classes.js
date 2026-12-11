@@ -31,7 +31,7 @@ export function classChips(wb) {
 function askName(title, cur, run) {
     const inp = el('input', { type: 'text', value: cur || '', maxLength: 40, placeholder: '예) 1학년 3반' });
     const ok = () => { const v = inp.value.trim(); if (!v) { inp.focus(); return; } m.close(); run(v); };
-    inp.addEventListener('keydown', e => { if (e.key === 'Enter') ok(); });
+    inp.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing && e.keyCode !== 229) ok(); });
     const m = modal({ title, body: el('div.wb-form', el('label', el('span', '반 이름'), inp),
         el('div.wb-foot', el('span.grow'), el('button.btn.primary', { type: 'button', onclick: ok }, '저장'))) });
     inp.select();

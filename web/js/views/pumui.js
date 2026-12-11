@@ -34,7 +34,7 @@ function setState(r) {
 // 창을 연 채 쇼핑몰에서 담으면(확장) 창을 닫았다 열어야 보이던 것 고침(선생님 12-10).
 // 3초마다 지문(번호·판·합계)만 견줘 바뀌었을 때만 다시 그림. 창이 안 보이면 쉬고, 물건 칸을 쓰는 중이면 다음 번에.
 async function refresh() {
-    if (!parts || document.hidden || !st) return;
+    if (!parts || document.hidden || win?.min || !st) return;   // 창을 내려 두었으면(최소화) 묻지 않음 — 다시 펴면 바로 한 번
     const r = await api.get('/api/pumui').catch(() => null);
     if (!r || !parts || r.draft.fp === st.draft.fp) return;
     const a = document.activeElement;
@@ -163,7 +163,7 @@ function addForm() {
         name.focus();
     });
     const box = el('div.pm-add', name, spec, qty, price, url, el('button.btn.small', { type: 'button', onclick: go }, '＋ 담기'));
-    box.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.tagName === 'INPUT') { e.preventDefault(); go(); } });
+    box.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing && e.keyCode !== 229 && e.target.tagName === 'INPUT') { e.preventDefault(); go(); } });
     return box;
 }
 
@@ -308,6 +308,7 @@ export async function openPumui() {
     if (win && win.box.isConnected) { win.restore?.(); win.focus(); await load(); return win; }
     const body = build();
     win = openWin({ id: 'pumui', title: '🧾 품의', body, kind: 'pumui', mode: 'normal', modeKey: 'desk.pumui.mode',
+        onMode: m => { if (m !== 'min') refresh(); },
         onDestroy: () => { win = null; parts = null; clearInterval(watch); watch = 0; } });
     win.setTitle?.('🧾 품의');
     body.tabIndex = -1;

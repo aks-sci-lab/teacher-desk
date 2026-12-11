@@ -58,6 +58,8 @@ export function createWorkbench({ onStep, onMode, onBack, onOpen, side } = {}) {
     const dropCover = el('div.wb-dropcover', { hidden: true }, el('div', '📥 여기에 놓으면 이 계획서로 AI 가 블록과 채점 기준표 초안을 만들어요'));
     root.append(head, bar, body, ...(side ? [side.box] : []), dropCover);
     const sheet = () => wb.cur.sheet;
+    const life = new AbortController();   // 평가 탭을 다시 그리거나 닫으면 창(window) 듣기·크기 지켜보기를 거둠 (destroy)
+    let sizeWatch = null;
 
     // ---------------------------------------------------------------- 저장·되돌리기
     let saveTimer = 0;
@@ -246,7 +248,8 @@ export function createWorkbench({ onStep, onMode, onBack, onOpen, side } = {}) {
             frame.style.height = `${Math.max(200, stage.clientHeight / scale)}px`;
             frame.style.transform = `scale(${scale})`;
         };
-        new ResizeObserver(fit).observe(stage);
+        sizeWatch = new ResizeObserver(fit);
+        sizeWatch.observe(stage);
         const send = () => { if (ready && wb.cur && frame.contentWindow) frame.contentWindow.postMessage({ type: 'sheet', sheet: wb.cur.sheet, focus: focusId }, location.origin); focusId = null; };
         let t = 0;
         window.addEventListener('message', e => {
@@ -256,7 +259,7 @@ export function createWorkbench({ onStep, onMode, onBack, onOpen, side } = {}) {
                 const s = sheet();
                 s.pages.forEach((p, pi) => p.acts.forEach((a, ai) => { if (a.items.some(it => it.id === e.data.id)) editAct(ctx, pi, ai); }));
             }
-        });
+        }, { signal: life.signal });
         const toggle = el('div.wb-seg', Object.entries(DEVICES).map(([k, [label]]) => el('button', { type: 'button', ariaPressed: String(k === orient), onclick: () => {
             orient = k;
             remember(ORIENT_KEY, k);
@@ -383,7 +386,7 @@ export function createWorkbench({ onStep, onMode, onBack, onOpen, side } = {}) {
         if (!active || !root.isConnected || root.offsetParent === null || !(e.ctrlKey || e.metaKey) || e.altKey) return;
         if (e.target.closest?.('input, textarea, [contenteditable], .modal, #dock')) return;
         if (e.code === 'KeyZ' && !e.shiftKey) { e.preventDefault(); undo(); } else if (e.code === 'KeyY' || (e.code === 'KeyZ' && e.shiftKey)) { e.preventDefault(); redo(); }
-    });
+    }, { signal: life.signal });
 
     function show(step) {
         wb.step = step;
@@ -404,5 +407,6 @@ export function createWorkbench({ onStep, onMode, onBack, onOpen, side } = {}) {
         setActive(v) { active = v; if (wb.loaded) syncTask(); else if (!v) setDockTask(null); },
         flush: () => saveTimer && saveNow(),
         receiveDoc,
+        destroy() { life.abort(); sizeWatch?.disconnect(); },
     };
 }

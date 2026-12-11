@@ -95,6 +95,7 @@ CREATE TABLE IF NOT EXISTS events (
     source TEXT                      -- NULL: 규칙으로 찾음 / ai: 브리핑 AI 요약에서 찾음
 );
 CREATE INDEX IF NOT EXISTS events_date ON events(date);
+CREATE INDEX IF NOT EXISTS events_item ON events(item_id);   -- 항목별 일정 찾기 (수신함 목록이 1초 → 0.05초)
 
 CREATE TABLE IF NOT EXISTS files_seen (
     path TEXT PRIMARY KEY,
@@ -113,6 +114,7 @@ CREATE TABLE IF NOT EXISTS runs (
     stats TEXT,
     error TEXT
 );
+CREATE INDEX IF NOT EXISTS runs_started ON runs(started_at);   -- 예약 수집이 20초마다 오늘 기록을 찾음
 
 -- 브리핑의 '꼭 할 일' 에 선생님이 직접 넣은 것 (0.5.18): 다른 칸에서 끌어 오거나 직접 씀
 CREATE TABLE IF NOT EXISTS todos (
@@ -129,6 +131,7 @@ CREATE TABLE IF NOT EXISTS todos (
     done_at TEXT,
     sort REAL                        -- 선생님이 끌어서 정한 순서 (0.5.20)
 );
+CREATE INDEX IF NOT EXISTS todos_item ON todos(item_id);
 
 CREATE TABLE IF NOT EXISTS todo_notes (
     id INTEGER PRIMARY KEY,

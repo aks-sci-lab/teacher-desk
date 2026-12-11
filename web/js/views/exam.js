@@ -8,8 +8,8 @@ import { el, clear, emptyState, toast } from '../ui.js';
 import { api } from '../api.js';
 import { IS_WEB, examOrigin } from '../desk-link.js';
 import { openDataWindow } from '../datawin.js';
-import { registerView, openTab, on, showView } from '../shell.js';
-import { openSettings } from './settings.js';
+import { openTab, on, showView } from '../shell.js';
+import { openSettings } from '../lazyviews.js';
 import { store } from '../store.js';
 import { createWorkbench } from './evalwb.js';
 import { createHome } from './evalhome.js';
@@ -90,6 +90,8 @@ function openExamTab() {
             hostPane = null;
             wb?.setActive(false);
             wb?.flush();
+            wb?.destroy();   // 창 듣기·크기 지켜보기를 거둠 (평가를 열 때마다 쌓이지 않게)
+            wb = null;
         },
         render(pane) {
             hostPane = pane;
@@ -115,6 +117,7 @@ function openExamTab() {
                 ai.setBack(null);
                 sync();
             };
+            if (wb) { wb.flush(); wb.destroy(); }   // 다시 그릴 때 앞 작업대 정리
             wb = createWorkbench({
                 onBack: showHome,
                 onOpen: showEval,
@@ -154,4 +157,4 @@ export function sendDocToEval(doc) {
     live.wb.receiveDoc(doc);
 }
 
-registerView({ id: 'exam', icon: '평가', label: '평가', noSide: true, renderSide() {}, open: () => openExam() });
+// [평가] 메뉴 등록은 lazyviews.js (처음 열 때 이 파일을 받음, 12-11)

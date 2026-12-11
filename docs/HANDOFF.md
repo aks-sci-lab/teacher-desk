@@ -34,7 +34,7 @@
 - 주의: 학교 PC 에서 '규칙 다시 게시' 경고가 없는지 확인 남음. Supabase 프로젝트 멈춤·curriculum-planner 보관은 선생님 승인 뒤. 스킬 `td-curriculum`.
 
 ## 웹 게시
-- 지금: 화면은 `ssaem-easy.web.app/v/<판>/`(main 머지 때 `web.yml` 자동 배포), 기록은 127.0.0.1 도우미. H1~H5 끝.
+- 지금: 화면은 `ssaem-easy.web.app/v/<판>/`(main 머지 때 `web.yml` 자동 배포), 기록은 127.0.0.1 도우미.
 - 다음: 학교 PC 실측(`docs/PC-CHECKS.md` '지금 꼭 볼 것').
 - 주의: 주소는 `desk/webhost.py` `SITE` 한 곳. 스킬 `td-web-hosting`.
 
@@ -68,7 +68,7 @@
 - 주의: 판 안 올린 머지에서 `release` 가 '내보내지 않음' 은 정상. 윈도우 전체는 PR 에서 안 돎(라벨 `full-windows` 면 돎). 이유는 `docs/DESIGN.md` '빠른 배포 U0'·'U1'.
 
 ## 일하는 틀(지침·시험·머지)
-- 지금: 규칙은 `AGENTS.md` 한 곳, 머지 라벨 셋, 지킴이 시험(파일 길이·글자 수·겹침 순서 숫자·DB 표 자리·브라우저 기본 창·한쪽 색 띠·겹침 표시·문서 모양·조각 모양·파일 맨 위 설명). 바뀐 점은 `docs/changes/` 조각 → 판 올릴 때 `tools/bump.py`(DESIGN 차례도), 옛 계획·기록은 `docs/archive/`, 파일 지도는 `tools/filemap.py`. 새 API 파일은 `desk/api/__init__.py` 목록에 한 줄(`server.py` 안 고침). 요청 받기·보안 검사는 `desk/webguard.py`(server.py 가 이름을 다시 내보냄).
+- 지금: 규칙은 `AGENTS.md` 한 곳, 머지 라벨 셋, 지킴이 시험(`tests/test_docs_guard.py`·`tests/test_size_guard.py` 등). 바뀐 점은 `docs/changes/` 조각 → 판 올릴 때 `tools/bump.py`(DESIGN 차례도), 옛 계획·기록은 `docs/archive/`, 파일 지도는 `tools/filemap.py`.
 - 다음: 뼈대 줄기는 S5 머지로 이 칸 몫 끝. S3 은 A 줄기 A4, S4(겹침 층·창 부품·desk.css 나누기)는 디자인 줄기, S6 은 디자인·T, S7 은 따로.
 - 주의: 머지는 머지 전용 스레드만(스킬 `td-bundle-merge`).
 

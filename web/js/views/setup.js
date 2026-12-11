@@ -9,7 +9,7 @@ import { store, loadState, saveSettings } from '../store.js';
 import { openTimetable } from './timetable.js';
 import { openSchoolCal } from './schoolcal.js';
 import { openRoster } from './passes.js';
-import { openSettings } from './settings.js';
+import { openSettings } from '../lazyviews.js';   // 설정 화면은 처음 열 때 받음 (12-11)
 import {
     item, textField, pathField, checkField, selectField, secretField, autoSave, saveStateBox,
     coolConnect, folderCheck, telegramStatus, aiCheck, TELEGRAM_STEPS,

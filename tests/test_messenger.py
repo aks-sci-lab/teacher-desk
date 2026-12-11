@@ -499,7 +499,12 @@ class MessengerApiTests(unittest.TestCase):
         from pathlib import Path
         root = Path(__file__).resolve().parent.parent / "web"
         main = (root / "js" / "main.js").read_text(encoding="utf-8")
-        self.assertIn("import './views/messenger.js';", main)
+        # 12-11 켤 때 화면 나눠 받기: 메뉴 자리표는 lazyviews.js, messenger.js 는 💬 칸을 처음 열 때 받음
+        self.assertIn("from './lazyviews.js'", main)
+        self.assertNotIn("import './views/messenger.js';", main)
+        lazy = (root / "js" / "lazyviews.js").read_text(encoding="utf-8")
+        self.assertIn("registerView({ id: 'messenger'", lazy)
+        self.assertIn("import('./views/messenger.js')", lazy)
         self.assertIn("'today', 'messenger', 'inbox'", main)
         self.assertIn('href="css/messenger.css"', (root / "index.html").read_text(encoding="utf-8"))
 

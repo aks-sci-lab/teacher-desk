@@ -125,6 +125,19 @@ export function makeDeskFileDraggable(node, { path, name, ext = '', onStart, get
     return node;
 }
 
+// 끌기가 끝나면(dragend) 지금 파란 테두리가 켜진 자리만 되돌림 — 창 듣기는 하나만(자리마다 달면 다시 그릴 때마다 쌓임)
+const litZones = new Set();
+let dragendHooked = false;
+function hookDragend() {
+    if (dragendHooked || typeof window === 'undefined') return;
+    dragendHooked = true;
+    window.addEventListener('dragend', () => {
+        for (const reset of [...litZones]) reset();
+        litZones.clear();
+    });
+}
+export const litZoneCount = () => litZones.size;
+
 export function bindDropZone(zone, {
     accept = '',
     multiple = false,
@@ -146,6 +159,7 @@ export function bindDropZone(zone, {
     const reset = () => {
         if (depth === 0 && !zone.classList.contains(activeClass)) return;
         depth = 0;
+        litZones.delete(reset);
         zone.classList.remove(activeClass);
         onLeave?.();
     };
@@ -156,6 +170,8 @@ export function bindDropZone(zone, {
         e.preventDefault();
         depth += 1;
         if (depth === 1) {
+            hookDragend();
+            litZones.add(reset);
             zone.classList.add(activeClass);
             onEnter?.(e);
         }
@@ -169,6 +185,7 @@ export function bindDropZone(zone, {
         if (!canTake(e)) return;
         depth = Math.max(0, depth - 1);
         if (depth === 0) {
+            litZones.delete(reset);
             zone.classList.remove(activeClass);
             onLeave?.();
         }
@@ -207,9 +224,6 @@ export function bindDropZone(zone, {
             onOsFiles(multiple ? valid : [valid[0]]);
         }
     });
-    if (typeof window !== 'undefined') {
-        window.addEventListener('dragend', reset);
-    }
     return { reset };
 }
 

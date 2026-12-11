@@ -129,7 +129,3 @@ export function renderWeek(pane, tab, { modeSwitch = null } = {}) {
             el('p.small.muted', '날짜 칸을 두 번 누르면 그 날짜에 일정을 직접 추가합니다. 일정을 누르면 원래 자료가 열리고, 학사일정(초록 글)을 누르면 고칠 수 있습니다. 조퇴·외출 기록은 여기에 나오지 않습니다.'));
     })();
 }
-
-export function openWeek() {
-    import('./calendar.js').then(m => m.openCalendar('week'));
-}

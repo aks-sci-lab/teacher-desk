@@ -15,6 +15,7 @@ class FakeTelegram:
         self.connect_delay = 0.0   # 새 연결마다 기다리는 초 (실제 TLS 연결 비용 흉내)
         self.reply_delay = {}      # 방법 이름 → 답하기 전 기다리는 초 (느린 텔레그램 흉내)
         self.drop_next = False     # 다음 답을 보낸 뒤 말없이 연결을 닫음 (오래 쉬어 서버가 닫은 연결 흉내)
+        self.poll_wait = 0.05      # getUpdates 가 새 소식을 기다리는 최대 초 (진짜는 25초 — 짧게 해야 시험 끝에 봇이 빨리 멈춤)
         self.cond = threading.Condition()
         fake = self
 
@@ -53,7 +54,7 @@ class FakeTelegram:
                     offset = body.get("offset") or 0
                     with fake.cond:
                         fake.cond.wait_for(lambda: any(u["update_id"] >= offset for u in fake.updates),
-                                           timeout=min(body.get("timeout", 0), 1))
+                                           timeout=min(body.get("timeout", 0), fake.poll_wait))
                         res = [u for u in fake.updates if u["update_id"] >= offset]
                     return self.reply(res)
                 if method == "sendMessage":
@@ -104,7 +105,7 @@ class FakeTelegram:
         self.httpd = ThreadingHTTPServer(("127.0.0.1", port), H)
         self.port = self.httpd.server_address[1]
         self.base = f"http://127.0.0.1:{self.port}"
-        threading.Thread(target=self.httpd.serve_forever, daemon=True).start()
+        threading.Thread(target=self.httpd.serve_forever, kwargs={"poll_interval": 0.05}, daemon=True).start()
 
     def push(self, text, chat_id=111, chat_type="private", date=None):
         with self.cond:

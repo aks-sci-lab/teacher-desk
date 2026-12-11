@@ -73,13 +73,20 @@ export function renderTasks(pane) {
 function newTaskForm() {
     const title = el('input', { type: 'text', placeholder: '예: 현장체험학습 동의서', maxLength: 60, style: 'min-width: 18em' });
     const due = el('input', { type: 'date', title: '마감 날짜 (없어도 됨)' });
+    let busy = false;   // Enter·단추를 잇달아 눌러도 한 번만
     const add = guarded(async () => {
-        const t = await api.post('/api/class/tasks', { title: title.value, due: due.value || null });
-        toast(`'${t.title}' 을(를) 더했습니다`);
-        await loadTasks();
-        rerender();
+        if (busy) return;
+        busy = true;
+        try {
+            const t = await api.post('/api/class/tasks', { title: title.value, due: due.value || null });
+            title.value = '';
+            toast(`'${t.title}' 을(를) 더했습니다`);
+            await loadTasks();
+            rerender();
+        } finally { busy = false; }
     });
-    title.addEventListener('keydown', e => { if (e.key === 'Enter') add(); });
+    // 한글 조합 중 Enter 는 건너뜀 (조합 끝 Enter 와 두 번 들어와 같은 항목이 둘 생기던 것)
+    title.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing && e.keyCode !== 229) add(); });
     return el('div.row.cl-tools', title, el('span.muted.small', '마감'), due, el('button.btn.primary', { onclick: add }, '+ 항목 더하기'));
 }
 

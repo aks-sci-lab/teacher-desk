@@ -5,8 +5,10 @@ import { el, whenLabel } from './ui.js';
 const $ = id => document.getElementById(id);
 
 // ---------------------------------------------------------------- 하단 패널 (기록)
-let lastLog = 0;
+let lastLog = 0, logBusy = false;
 export async function pollLogs() {
+    if (logBusy) return;   // 겹쳐 부르면 같은 줄이 두 번 붙음
+    logBusy = true;
     try {
         const rows = await api.get(`/api/logs?after=${lastLog}`);
         const box = $('log');
@@ -17,7 +19,7 @@ export async function pollLogs() {
         }
         while (box.children.length > 300) box.firstChild.remove();
         if (stick) box.scrollTop = box.scrollHeight;
-    } catch (e) { /* 상태 표시줄에서 연결 끊김을 보여 줌 */ }
+    } catch (e) { /* 상태 표시줄에서 연결 끊김을 보여 줌 */ } finally { logBusy = false; }
 }
 
 // ---------------------------------------------------------------- 상태 표시줄
@@ -39,6 +41,6 @@ export function statusItem(id, opts = {}) {
 export function setStatus(id, text, title) {
     const n = status[id];
     if (!n) return;
-    n.textContent = text;
-    if (title != null) n.title = title;
+    if (n.textContent !== text) n.textContent = text;   // 15초마다 같은 글이면 건드리지 않음 (다시 그리기·깜빡임 없게)
+    if (title != null && n.title !== title) n.title = title;
 }

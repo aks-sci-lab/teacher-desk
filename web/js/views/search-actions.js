@@ -10,8 +10,7 @@ import { openForm } from './passes.js';
 import { openAbsenceForm } from './absence.js';
 import { openEventForm } from './calendar.js';
 import { openPaste, collectNow } from './inbox.js';
-import { openFolderWin } from './files.js';
-import { openSettings, settingsIndex } from './settings.js';
+import { openFolderWin, openSettings, settingsIndex } from '../lazyviews.js';   // 업무 폴더·설정 화면은 처음 열 때 받음 (12-11)
 
 const MAX_ACTS = 5;
 const MAX_SETS = 3;
@@ -65,14 +64,14 @@ const SET_WORDS = {
 const has = (hay, words) => words.every(w => hay.includes(w));
 
 // 찾은 '할 수 있는 일' 줄: [{ ico, label, sub, run }] — 할 일 → 메뉴 열기 → 설정 차례
-export function findActions(q) {
+export async function findActions(q) {
     const words = String(q || '').toLowerCase().split(/\s+/).filter(Boolean);
     if (!words.length) return [];
     const acts = ACTIONS.filter(a => has(`${a.label} ${a.words}`.toLowerCase(), words))
         .map(a => ({ ico: a.ico, label: a.label, sub: '', run: a.run }));
     const menus = menuList().filter(m => m.on && m.id !== 'settings' && has(`${m.label} ${m.defaultLabel} 메뉴 열기 화면`.toLowerCase(), words))
         .map(m => ({ ico: m.id, label: `${m.label} 열기`, sub: '메뉴', run: () => showView(m.id) }));
-    const sets = settingsIndex().filter(g => has(`설정 ${g.title} ${g.desc} ${SET_WORDS[g.id] || ''}`.toLowerCase(), words))
+    const sets = (await settingsIndex().catch(() => [])).filter(g => has(`설정 ${g.title} ${g.desc} ${SET_WORDS[g.id] || ''}`.toLowerCase(), words))
         .slice(0, MAX_SETS)
         .map(g => ({ ico: 'settings', label: `설정 › ${g.title}`, sub: g.desc, run: () => openSettings(g.id, q) }));
     return [...[...acts, ...menus].slice(0, MAX_ACTS), ...sets];

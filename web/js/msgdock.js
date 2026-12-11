@@ -46,6 +46,7 @@ function drawMarks() {
             shortWho(x.who), x.n > 1 ? el('span.mdock-mark-n', String(x.n)) : null);
     });
     const max = marksMax();
+    drawnMax = max;
     clear(marks, ...items.slice(0, max));
     if (items.length > max) {
         more.textContent = `+${items.length - max}`;
@@ -53,8 +54,11 @@ function drawMarks() {
     }
 }
 // '김가온 선생님' → '가온', '교무부' → '교무' (동그라미 안 두 글자)
-window.addEventListener('lm-resize', () => drawMarks());
-window.addEventListener('resize', () => drawMarks());
+// 창 크기를 끄는 동안 수십 번 오므로 멈춘 뒤 한 번, 보이는 개수(2·3)가 바뀔 때만 다시 그림
+let drawnMax = 0, resizeTimer = 0;
+const redrawIfNeeded = () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(() => { if (marksMax() !== drawnMax) drawMarks(); }, 150); };
+window.addEventListener('lm-resize', redrawIfNeeded);
+window.addEventListener('resize', redrawIfNeeded);
 export function shortWho(who) {
     const w = String(who || '').replace(/\s*(선생님|교사|님)$/, '').trim();
     return /^[가-힣]{3}$/.test(w) ? w.slice(1) : w.slice(0, 2);

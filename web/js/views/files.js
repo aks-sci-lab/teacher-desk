@@ -8,7 +8,7 @@
 import { api } from '../api.js';
 import { el, clear, guarded, toast, askConfirm } from '../ui.js';
 import { showMenu } from '../ctxmenu.js';
-import { registerView, openTab, on, findTab, closeTab } from '../shell.js';
+import { openTab, on, findTab, closeTab } from '../shell.js';
 import { openTidyPop, tidyButton } from './tidypop.js';   // F3 '🧹 정리' 팝업
 import { openDocument, openOriginal } from './fileview.js';
 import { workFolderLine } from './workfolder.js';
@@ -581,4 +581,4 @@ function filesSpec(opts = {}) {
 }
 
 // 업무 폴더 창 왼쪽 메뉴에는 단추 없음 (noMenu) — 왼쪽 아래 '📂 업무 폴더' 가 폴더 창을 띄움 (leftmenu.js)
-registerView({ id: 'files', icon: '📁', label: '파일 탐색기', noSide: true, noMenu: true, renderSide() {}, open: openFiles });
+// 등록(id 'files')은 lazyviews.js — 처음 열 때 이 파일을 받음 (12-11)

@@ -10,7 +10,7 @@ import { openEventForm } from './views/calendar.js';
 import { openForm as openPassForm } from './views/passes.js';
 import { openAbsenceForm } from './views/absence.js';
 import { openDocuments } from './views/documents.js';
-import { openFiles } from './views/files.js';
+import { openFiles } from './lazyviews.js';   // 업무 폴더 화면은 처음 열 때 받음 (12-11)
 import { rulesPanel } from './views/tidyrules-ui.js';
 
 const TYPES = ['질병', '출석인정', '기타', '미인정'];

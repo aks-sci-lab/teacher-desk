@@ -6,7 +6,6 @@
 import { api } from '../api.js';
 import { el, clear, guarded, toast } from '../ui.js';
 import { openTab, emit, findTab, closeTab } from '../shell.js';
-import { openHwpEditor } from './hwpedit.js';
 
 const floatIds = new Map();   // 파일 경로 → 떠 있는 창 탭 id (같은 파일은 같은 창). id 에 파일 이름은 넣지 않음 (사용 기록)
 let floatSeq = 0;
@@ -37,7 +36,7 @@ export async function openDocument(f, opts = {}) {
     // 12-09 선생님 "미리보기에서는 편집창 안띄우기": 떠 있는 창으로 열면 보기 상태(view), 창 머리 [✎ 고치기]로 편집 칸
     const float = opts.float !== false;
     let tab;
-    if (/\.hwpx?$/i.test(f.path || '')) tab = await openHwpEditor({ path: f.path, name: f.name, float, view: float, winMode: opts.winMode });
+    if (/\.hwpx?$/i.test(f.path || '')) tab = await import('./hwpedit.js').then(m => m.openHwpEditor({ path: f.path, name: f.name, float, view: float, winMode: opts.winMode }));
     else if (/\.xlsx$/i.test(f.path || '')) tab = await import('./xlsxedit.js').then(m => m.openXlsxEditor({ path: f.path, name: f.name, float, view: float, winMode: opts.winMode }));
     else tab = await openFileView(f, { ...opts, float });
     return float ? trackPreview(tab) : tab;

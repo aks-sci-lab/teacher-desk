@@ -24,7 +24,7 @@ class WebOriginTests(unittest.TestCase):
         cls.port = cls.httpd.server_address[1]
         cls.env.config.values["port"] = cls.port
         cls.httpd.RequestHandlerClass = make_handler(cls.app)
-        threading.Thread(target=cls.httpd.serve_forever, daemon=True).start()
+        threading.Thread(target=cls.httpd.serve_forever, kwargs={"poll_interval": 0.05}, daemon=True).start()
 
     @classmethod
     def tearDownClass(cls):

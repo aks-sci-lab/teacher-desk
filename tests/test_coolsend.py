@@ -5,6 +5,7 @@ from datetime import datetime
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from desk import coolfetch, coolsend
 from desk.collect import add_text_item
@@ -12,6 +13,15 @@ from desk.telegram import Bot
 from tests.fake_telegram import FakeTelegram
 from tests.test_collect import Env
 from tests.test_telegram_more import CHAT, msg, press
+
+
+def fast_save_wait(test):
+    """첨부 받기의 기다림(저장 뒤 파일 확인 SAVE_POLL·SETTLE, 관리함 다시 열기 전 REOPEN_PAUSE)을 시험에서만 짧게
+    — 앱 값은 그대로, 시험 끝나면 되돌림."""
+    for name, value in (("SAVE_POLL", 0.01), ("SETTLE", 0.02), ("REOPEN_PAUSE", 0)):
+        patcher = mock.patch.object(coolfetch, name, value)
+        patcher.start()
+        test.addCleanup(patcher.stop)
 
 
 class FakeUI:
@@ -172,6 +182,9 @@ class CoolSendTests(unittest.TestCase):
         self.assertEqual(ui.sent, [{"to": "(이영희)2345(2-3, 담임)", "title": "RE: 안내", "body": "확인했습니다"}])
 
     def test_stops_without_sending(self):
+        from desk import coolcompose
+        self.addCleanup(setattr, coolcompose, "CHIP_WAIT", coolcompose.CHIP_WAIT)
+        coolcompose.CHIP_WAIT = 0.05   # 칩 기다림(앱 1초)을 시험에서만 짧게 — 기다린 뒤 멈추는 길은 그대로 지남
         for fail, left_open in (("chips", True), ("title", True), ("body", True), ("send", True)):
             ui = FakeUI()
             ui.fail.add(fail)
@@ -229,7 +242,7 @@ class CoolAttachTests(unittest.TestCase):
             ["(이영희)", "협의회 안내 자료입니다", "2026/11/17 13:45:10 (화)", "안내문.pdf"]]
 
     def setUp(self):
-        coolfetch.SETTLE = 0.5
+        fast_save_wait(self)
         self.tmp = tempfile.TemporaryDirectory()
 
     def tearDown(self):
@@ -262,8 +275,6 @@ class CoolAttachTests(unittest.TestCase):
     def test_find_memo_refills_partial_list(self):
         """0.6.166 학교 PC 진단: 새로 연 관리함 목록이 1줄(가장 최근 쪽지)만인 때가 있음 → [보낸메시지]→[받은메시지] 로
         다시 채우고, 그래도 없으면 이 앱이 연 창을 닫았다 다시 열어 찾음."""
-        from desk import coolfetch
-        coolfetch.REOPEN_PAUSE = 0
         ui = FakeAttachUI(self.tmp.name, [self.ROWS[0]])
         def refresh(m):
             ui.list = list(self.ROWS)
@@ -546,7 +557,7 @@ class TelegramCoolSendTests(TelegramBase):
     def test_attach_command_sends_files(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
-        coolfetch.SETTLE = 0.5
+        fast_save_wait(self)
         self.bot.cool_attach_ui = FakeAttachUI(tmp.name, CoolAttachTests.ROWS)
         item = add_text_item(self.env.db, "cool", "자료 첨부합니다\n\n(보낸 사람: 이영희)", title="협의회 안내 자료입니다",
                              received_at="2026-11-17 13:45:00")["id"]
@@ -560,7 +571,7 @@ class TelegramCoolSendTests(TelegramBase):
     def test_attach_same_name_tells_new_name(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
-        coolfetch.SETTLE = 0.5
+        fast_save_wait(self)
         (Path(tmp.name) / "안내문.pdf").write_bytes(b"old")
         self.bot.cool_attach_ui = FakeAttachUI(tmp.name, CoolAttachTests.ROWS)
         item = add_text_item(self.env.db, "cool", "자료 첨부합니다\n(첨부 파일: 안내문.pdf)\n\n(보낸 사람: 이영희)",
@@ -577,7 +588,7 @@ class TelegramCoolSendTests(TelegramBase):
         from desk import attachfile, fileorg
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
-        coolfetch.SETTLE = 0.5
+        fast_save_wait(self)
         work = Path(tmp.name) / "업무"
         work.mkdir()
         down = Path(tmp.name) / "down"

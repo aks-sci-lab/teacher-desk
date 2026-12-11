@@ -193,7 +193,7 @@ function keyBox() {
                 el('div.row', input, el('button.btn.small.primary', { type: 'button', onclick: save }, '이 키로 저장')),
                 el('span.hint', '드라이브에 이미 자료가 있으면 그 자료가 이 키로 풀리는지 먼저 확인합니다. 직접 정한 10자 이상의 암호문도 됩니다.')));
     };
-    input.addEventListener('keydown', e => { if (e.key === 'Enter') save(); });
+    input.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing && e.keyCode !== 229) save(); });
     draw(store.state?.cloud || {});
     return box;
 }

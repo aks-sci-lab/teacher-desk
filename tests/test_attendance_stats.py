@@ -25,7 +25,7 @@ class AttendanceStatsTests(unittest.TestCase):
         self.port = self.httpd.server_address[1]
         self.env.config.values["port"] = self.port
         self.httpd.RequestHandlerClass = make_handler(self.app)
-        threading.Thread(target=self.httpd.serve_forever, daemon=True).start()
+        threading.Thread(target=self.httpd.serve_forever, kwargs={"poll_interval": 0.05}, daemon=True).start()
 
     def tearDown(self):
         self.httpd.shutdown()
