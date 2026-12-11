@@ -156,7 +156,7 @@ body.desk-file-dragging #mdock-rail { position: relative; z-index: 36; }
 #mpop .mc.tall .mc-body { flex: none; min-height: 150px; }
 @keyframes mpop-in { from { transform: translateY(6px); opacity: 0; } to { transform: none; opacity: 1; } }
 body:has(#mpop:not([hidden])) #mnotify { visibility: hidden; }
-.msgr .md-file.open { cursor: pointer; color: var(--ink); font: inherit; font-size: var(--t-sm); }
+.msgr .md-file.open { white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; text-align: left; cursor: pointer; color: var(--ink); font: inherit; font-size: var(--t-sm); }
 .msgr .md-file.open:hover { border-color: var(--accent); background: var(--accent-soft); }
 .msgr .md-files-tip { margin: 6px 0 0; }
 .msgr .mload { padding: 18px; }
@@ -247,6 +247,7 @@ body:has(#mdock.slid) #mnotify { left: calc(var(--mdock-w) + 12px); }
     transition: opacity var(--dur-pop) var(--ease-out) 200ms, transform var(--dur-pop) var(--ease-out) 200ms, visibility 0s linear 200ms; }
 .msgr .md-act-open { padding: 2px var(--sp-2); border: 1px solid var(--line-strong); border-radius: var(--r-pill); background: var(--surface);
     color: var(--ink); font: inherit; font-size: var(--t-sm); line-height: 1.5; cursor: pointer; }
+.msgr .md-act-tip { flex: 1 0 100%; line-height: 1.4; }   /* 열기 설명: 칩 아래 줄 */
 .msgr .md-act-open:hover { border-color: var(--accent); color: var(--accent); }
 @media (prefers-reduced-motion: reduce) { .msgr .md-act, .msgr .md-chipwrap.up .md-act { transform: none; } }
 @media (hover: none) {   /* 터치 화면: 마우스를 올릴 수 없으니 늘 보임 */
