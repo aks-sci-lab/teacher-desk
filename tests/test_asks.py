@@ -138,6 +138,7 @@ class AsksTest(unittest.TestCase):
         # 12-11 따라 하는 순서: 진짜 문서의 줄은 모두 '① 누를 것 → 이렇게 보이면 됨' 모양, 개발 꼬리표 없이
         for c in cs:
             self.assertTrue(c["steps"], f"PC-CHECKS '{c['title']}' 에 ① ② 단계가 없음 — 줄 모양은 PC-CHECKS 맨 위")
+            self.assertTrue(c["about"], f"PC-CHECKS '{c['title']}' 에 ① 앞 '어디서 — 무슨 기능' 한 줄이 없음 (12-11)")
             self.assertNotRegex(c["text"], r"#\d|0\.6\.\d|원격", f"PC-CHECKS '{c['title']}' 에 PR·판 번호·원격 기록")
         self.assertEqual([c["order"] for c in cs], list(range(1, len(cs) + 1)))
 
@@ -147,6 +148,12 @@ class AsksTest(unittest.TestCase):
         self.assertEqual(st[1], {"do": "확장 ↻ 다시 로드 → [세특] 탭", "see": ""})
         self.assertEqual(st[2]["see"], "메모에")
         self.assertEqual(asks.steps("동그라미 없는 옛 줄"), [])
+
+    def test_about(self):
+        self.assertEqual(asks.about("💬 메신저 › 쪽지 창 — 첨부를 받을 때 쓰는 창. ① 누르기 → 되면 됨"),
+                         "💬 메신저 › 쪽지 창 — 첨부를 받을 때 쓰는 창")
+        self.assertEqual(asks.about("① 바로 단계"), "")
+        self.assertEqual(asks.about("동그라미 없는 옛 줄"), "")
 
 
 class AsksApiTest(unittest.TestCase):

@@ -288,6 +288,7 @@ function renderCard(box) {
             scr ? el('button.btn.small.asks-go', { type: 'button', title: '창은 그대로 두고 그 화면으로 가요', onclick: scr.open }, `↗ ${scr.label} 화면 열기`) : null),
         el('div.asks-title', isDecide ? it.question : it.title, it.tag ? el('span.asks-tag', it.tag) : null,
             it.changed ? el('span.asks-tag.warn', '고쳤어요 · 다시 봐 주세요') : null),
+        !isDecide && it.about ? el('div.asks-about', it.about) : null,   // 12-11 어디서·무슨 기능 한 줄
         isDecide ? (it.note ? el('div.asks-text.open', it.note) : null) : stepList(it),
         isDecide ? el('div.asks-choices', it.choices.map((c, i) => el('button', {
             type: 'button', className: `chip${a && a.choice === i + 1 ? ' on' : ''}`, onclick: () => answer({ choice: i }),
