@@ -10,7 +10,7 @@ import { on, emit } from './shell.js';
 import { msgDock } from './msgdock.js';
 import { pickFresh, unreadMarks } from './memo-new.js';
 import { fillReply } from './views/msgcompose.js';
-import { showMemo, messengerOnScreen } from './views/messenger.js';
+import { showMemo, messengerOnScreen } from './lazyviews.js';   // 메신저 화면은 처음 열 때 받음 (12-11)
 
 const SHOW_MS = 15000;
 const MAX_ROWS = 4;          // 보낸 사람 줄은 넷까지, 나머지는 '그 밖에 N명'

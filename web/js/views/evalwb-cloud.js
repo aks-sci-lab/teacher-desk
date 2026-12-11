@@ -2,7 +2,7 @@
 // 동작은 서버(desk/api/evalwb.py 의 publish, desk/api/evalcloud.py 의 open·close). 명렬·QR 쪽지·자리표는 evalwb-seats.js(D4).
 import { api } from '../api.js';
 import { el, toast, guarded, modal } from '../ui.js';
-import { openSettings } from './settings.js';
+import { openSettings } from '../lazyviews.js';   // 설정 화면은 처음 열 때 받음 (12-11)
 import { showView } from '../shell.js';
 import { checkSheet } from './evalwb-sheet.js';
 import { aiStatusLine } from './evalwb-studentai.js';

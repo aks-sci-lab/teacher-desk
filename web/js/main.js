@@ -8,7 +8,6 @@ import { initPasses, printPass } from './views/passes.js';
 import { initAbsences } from './views/absence.js';
 import './views/attendance.js';
 import { initInbox, collectNow } from './views/inbox.js';
-import './views/messenger.js';
 import { initCalendar } from './views/calendar.js';
 import { initTimetable } from './views/timetable.js';
 import './views/today.js';
@@ -17,12 +16,10 @@ import './views/neisfill.js';
 import './views/examlock.js';
 import { initQuickSearch, focusQuickSearch } from './views/search.js';
 import './views/documents.js';
-import './views/files.js';
 import './views/curriculum.js';
-import './views/exam.js';
 import './examconsent.js';   // 공유 준비 ③ 평가 채점 AI 처음 쓸 때 동의
-import './views/classroom.js';
-import { openSettings } from './views/settings.js';
+// 평가·업무 폴더·설정·메신저·학사 화면은 자리표만 등록하고 처음 열 때 받음 (12-11 '켤 때 화면 나눠 받기')
+import { openSettings } from './lazyviews.js';
 import { cloudLine } from './views/cloud.js';
 import { maybeStartSetup } from './views/setup.js';
 import { api } from './api.js';

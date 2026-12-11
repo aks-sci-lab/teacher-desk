@@ -4,7 +4,7 @@
 import { api } from '../api.js';
 import { icon } from '../icons.js';
 import { el, clear, toast, guarded, download, askConfirm } from '../ui.js';
-import { registerView, openTab, findTab, on, devViews, showView, menuList, setMenuOn, setMenusHidden, moveMenuStep, setMenuLabel, resetMenus } from '../shell.js';
+import { openTab, findTab, on, devViews, showView, menuList, setMenuOn, setMenusHidden, moveMenuStep, setMenuLabel, resetMenus } from '../shell.js';
 import { store, loadState, saveSettings } from '../store.js';
 import { checkUpdate, startUpdate } from '../update.js';
 import { openTimetable } from './timetable.js';
@@ -1030,15 +1030,7 @@ export function openSettings(group, query = '') {
 // 찾기(Ctrl+K)용 설정 묶음 목록: id·이름·설명만 (views/search-actions.js)
 export const settingsIndex = () => GROUPS.map(({ id, title, desc }) => ({ id, title, desc }));
 
-registerView({
-    id: 'settings', icon: '⚙', label: '설정', bottom: true, noSide: true,
-    renderSide(body) {
-        body.append(el('ul.list',
-            el('li', { onclick: () => openSettings() }, el('span.ttl', '설정 열기')),
-            el('li', { onclick: () => openSetup() }, el('span.ttl', '설정 도우미'))));
-    },
-    open: () => openSettings(),
-});
+// [설정] 메뉴 등록은 lazyviews.js — 처음 열 때 이 파일을 받음 (12-11)
 
 // 텔레그램 연결 상태 등이 바뀌면 그 자리만 다시 그림 (예전처럼 화면 전체를 다시 그리지 않아 입력·검색이 지워지지 않음)
 on('state', () => { refreshTelegramBoxes(); refreshNav(); });

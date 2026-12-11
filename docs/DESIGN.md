@@ -1340,3 +1340,8 @@ AI 가 새로 쓰는 한글 초안(`desk/docwrite.py` `hwpx_bytes`, 지시문 `d
 - 왜: 시험 2,148개가 리눅스에서 7분(426초) 걸렸는데 컴퓨터가 실제로 계산한 시간은 1분 남짓. 시험 약 500개가 0.5~0.6초씩 걸렸고, 원인은 시험마다 띄우는 가짜 서버(`ThreadingHTTPServer`)를 끌 때 `shutdown()` 이 기다리는 시간 — 파이썬 `serve_forever` 는 기본으로 0.5초마다 한 번만 '끄라는 말'을 확인한다.
 - 정한 것: 시험 파일(tests/)에서 띄우는 서버는 모두 `serve_forever` 에 `kwargs={"poll_interval": 0.05}`. 앱 자체 서버(`desk/server.py`·`desk/examgate.py`)는 그대로(앱 동작을 바꾸지 않음). 지킴이 `tests/test_speed_guard.py` 가 tests/ 안 `serve_forever` 줄에 `poll_interval` 이 없으면 빨간불. 결과 7분 → 약 3분(172초), 시험 수·결과는 같음. 갈래 나누기 시간 표 `tests/timings.json` 도 다시 잼(윈도우 표는 다음 windows-full 로그로).
 - 남은 것: 앱 안의 고정 기다림(쿨메신저 보내기 0.5초 쉬기 등)으로 2초쯤 걸리는 시험 10여 개는 앱 코드를 바꿔야 해서 손대지 않음.
+
+## 켤 때 화면 나눠 받기 (2026-12-11, 선생님 "업무데스크 프로젝트 효율화 및 기능 고도화")
+- 무거운 화면(평가·업무 폴더 창·설정·메신저·학사, 한글 편집기는 1단계)은 켤 때 받지 않고 처음 열 때 받는다. 메뉴 등록·여는 함수는 `web/js/lazyviews.js` 한 곳: 자리표 `registerView` 가 `open` 에서 `import('./views/x.js')` 를 부르고, 진짜 파일에는 `registerView` 를 두지 않는다(두 번 등록하면 메뉴 단추가 둘). 다른 파일은 `openSettings`·`openFolderWin`·`openFiles`·`openClassroom`·`showMemo` 를 lazyviews 에서 가져다 쓴다 — 진짜 파일을 정적 import 하면 다시 켤 때 받게 되므로 `tests/test_startup_split.py` 가 막는다.
+- 한 번 받은 뒤에는 예전처럼 바로(같은 차례로) 부른다(탭 되살리기·돌려주는 값 그대로). 처음 받는 동안 다른 메뉴로 옮겼으면 그 메뉴를 그대로 둔다. 받지 못하면 '…화면을 불러오지 못했어요' 알림, 다음에 누르면 다시 받는다.
+- 켤 때 하던 일이 있는 것은 자리표가 맡는다: 💬 칸 단추(`msgDock.setHandlers`, 칸을 고정해 두었으면 켤 때 바로 받음), 설정 도우미의 텔레그램 상태 칸 새로 그리기(`on('state')`), 업무 폴더 창 Esc(`folderwin.js` 는 켤 때 받음 — 팝업 Esc 보다 먼저 봐야 함). AI 채팅창(aidock)은 켤 때부터 보이는 칸이라 그대로 둔다.

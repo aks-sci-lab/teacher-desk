@@ -10,7 +10,7 @@
 import { api } from '../api.js';
 import { el, clear, toast, guarded, dayLabel, ddayInfo, debounce, whenLabel } from '../ui.js';
 import { composer, fileMark, newDraft, PERSON_TYPE, personKey } from './msgcompose.js';
-import { registerView, on } from '../shell.js';
+import { on } from '../shell.js';
 import { reportTask } from './inbox.js';
 import { makeDocFrom } from '../docmake.js';
 import { memoSource } from '../memoctx.js';
@@ -580,7 +580,7 @@ export function openMessenger() {
 }
 
 // 위쪽 메뉴에는 단추 없음 (noMenu) — 왼쪽 💬 띠로 엶
-registerView({ id: 'messenger', icon: '💬', label: '메신저', popup: true, noSide: true, noMenu: true, renderSide() {}, open: openMessenger });
+// 등록(id 'messenger')·칸 단추 자리표는 lazyviews.js — 💬 칸을 처음 열 때 이 파일을 받음 (12-11)
 
 // 첨부를 폴더에 저장하면 그 쪽지의 첨부 칸을 새로 (받음·열기·새 자리)
 on('attach-saved', r => {
