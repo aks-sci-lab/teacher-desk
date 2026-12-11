@@ -72,6 +72,12 @@ class SchoolFormTest(unittest.TestCase):
             self.assertIn("sheetProtection", s1)
             self.assertIn("dataValidation", s1)
 
+    def test_blank_sheet_name_with_quote_keeps_file_valid(self):
+        """검토 5: 새 엑셀 시트 이름의 큰따옴표가 workbook.xml 을 깨던 것."""
+        data = xlsxedit.write_blank([{"name": '1"학기', "rows": [["김가온"]]}])
+        self.assertEqual(check_xlsx(data), [])
+        self.assertEqual(xlsxedit.read_editable(data)[0]["name"], '1"학기')
+
 
 if __name__ == "__main__":
     unittest.main()

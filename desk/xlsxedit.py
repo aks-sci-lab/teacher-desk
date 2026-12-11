@@ -417,7 +417,7 @@ def write_blank(sheets):
             f'<Override PartName="/xl/worksheets/sheet{sid}.xml" '
             'ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>'
         )
-        wb_sheets.append(f'<sheet name="{escape(name)}" sheetId="{sid}" r:id="rId{sid}"/>')
+        wb_sheets.append(f'<sheet name="{escape(name, {chr(34): "&quot;"})}" sheetId="{sid}" r:id="rId{sid}"/>')
         wb_rels.append(
             f'<Relationship Id="rId{sid}" '
             'Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" '
