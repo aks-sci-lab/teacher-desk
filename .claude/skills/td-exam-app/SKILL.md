@@ -8,8 +8,8 @@ description: teacher-desk 의 평가 채점 앱(web/exam — 예전 EvalAI, 2026
 계획: 평가 앱 옮기기 M0~M6 (Claude Doc https://claude.ai/artifact/WGDbEQPGWgji4Y1xDcF9qV). M0 들여오기(#335), M1 나누기(이 스킬), M2 AI 를 데스크 설정 하나로(아래 '4. AI 연결').
 
 ## 1. 구조
-- `web/exam/index.html` 틀(머리·마크업·dialog 37개) + `css/app-1.css`·`app-2.css` + `js/00-pcstore.js` ~ `17-desk-open.js`.
-- **모듈이 아님.** 평범한 `<script src>` 18개(00~17)를 body 끝(원래 인라인 스크립트 자리)에 번호 차례로. `defer`·`async`·`type=module` 금지(실행 차례가 바뀜). 모든 함수·`const`·`let` 은 파일 사이에서 함께 쓰는 전역(onclick 585곳이 이름으로 부름).
+- `web/exam/index.html` 틀(머리·마크업·dialog 37개) + `css/app-1.css`·`app-2.css` + `js/00-pcstore.js` ~ `18-ocr-test.js`.
+- **모듈이 아님.** 평범한 `<script src>` 19개(00~18)를 body 끝(원래 인라인 스크립트 자리)에 번호 차례로. `defer`·`async`·`type=module` 금지(실행 차례가 바뀜). 모든 함수·`const`·`let` 은 파일 사이에서 함께 쓰는 전역(onclick 585곳이 이름으로 부름).
 - 열리는 곳: 두 번째 문 `desk/examgate.py`(데스크 포트+1, `/exam/` 정적 파일만, CSP 는 html 에만, 종류는 `TYPES` 로 직접). 데스크 문은 `/exam/` 을 안 줌. AI 는 같은 문의 `/v1/chat/completions` → `desk/examai.py`(가림 없음 — 선생님 결정, 동의 `exam_ai_ok`, 캐시 지점 `_split_grading`).
 
 | 파일 | 담은 것(대표 전역) |
@@ -27,6 +27,7 @@ description: teacher-desk 의 평가 채점 앱(web/exam — 예전 EvalAI, 2026
 | 14-exam-check / 15-coach-report | 원안 검토 `XR` / 문제 코치 `QC`·자기 보고서 `SR` |
 | 16-cli-chat | 업무 데스크 AI `CX`(`CX.desk()`)·`deskAiOpen`·문항 AI 채팅 `XA` |
 | 17-desk-open | 데스크 [평가] 한눈에 보기 칸 → 주소 끝 `#ws=번호` 로 그 평가 바로 열기(`deskOpenWs`, 첫 `homeOpen` 뒤·hashchange) |
+| 18-ocr-test | 🎯 전사 정확도 시험 `OT`: 문맥 있음/없음·되풀이·심은 오답(과잉 교정)·묶음 비교(본 전사+대조 → 놓침·볼 낱말). 셈 시험 `tests/exam-ocrtest.test.cjs` |
 
 ## 2. 함정
 - 한 파일 안에서는 뒤에 있는 함수를 먼저 부를 수 있었지만 **파일을 넘으면 안 됨**: 불러오는 동안 곧바로 도는 줄(맨 위 `ONE.claim()`·`dbOpen`·`render()` 등)이 뒤 파일의 이름을 부르면 `ReferenceError`. 새 코드는 쓰이는 파일보다 앞 번호 파일에 두거나 함수 안에서만 부른다.
