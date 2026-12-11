@@ -2167,6 +2167,7 @@ body.dock-dragging .dock-mem-btn { outline: 2px dashed var(--accent); outline-of
 .hwp-pop .hwp-find { width: calc(100% - 12px); margin: 0 6px 6px; }
 .hwp-pop .hwp-hint { margin: 2px 8px 8px; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
 .hwp-pop { width: 400px; max-height: 480px; }
+.hwp-pop.hwp-pop-fixed { position: fixed; margin: 0; z-index: 45; max-height: min(480px, calc(100vh - 16px)); }
 /* 0.6.57 자동 저장·판 기록 */
 .hwp-auto { gap: 6px; cursor: pointer; font-size: var(--t-sm); }
 .hwp-vers p { margin: 0 6px 6px; }

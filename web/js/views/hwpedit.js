@@ -325,8 +325,22 @@ export async function pickForm(anchor, { onPick, title } = {}) {
         r.folder && (r.forms.length + r.recent.length) > 8 ? find : null, body);
     makeDraggable(pop, popHead);
     draw();
-    (anchor?.parentElement || document.body).append(pop);
+    // 12-11 원격 확인: 새로 시작 칸 안에 붙이면 노트북(밀려나오는 칸)에선 칸이 닫히며 같이 숨고, 24인치(펼친 칸)에선 칸 밖이 잘렸음 → 화면에 바로 띄움
+    document.body.append(pop);
+    placePop(pop, anchor);
     setTimeout(() => { document.addEventListener('mousedown', outside, true); document.addEventListener('keydown', esc, true); }, 0);
+}
+
+// 누른 단추 아래(오른쪽 끝 맞춤)에 띄우되 화면 밖으로 나가지 않게
+function placePop(pop, anchor) {
+    pop.classList.add('hwp-pop-fixed');
+    const w = pop.offsetWidth, h = pop.offsetHeight, vw = innerWidth, vh = innerHeight;
+    const a = anchor?.isConnected ? anchor.getBoundingClientRect() : null;
+    let left = a ? a.right - w : (vw - w) / 2, top = a ? a.bottom + 4 : (vh - h) / 2;
+    left = Math.max(8, Math.min(left, vw - w - 8));
+    if (top + h > vh - 8) top = Math.max(8, vh - h - 8);
+    pop.style.left = `${Math.round(left)}px`;
+    pop.style.top = `${Math.round(top)}px`;
 }
 
 // 내 PC 에서 파일 고르기 (저장은 만든 문서로)
