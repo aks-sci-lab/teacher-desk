@@ -6,6 +6,7 @@ import { el, toast, guarded } from '../ui.js';
 import * as C from '../hwp/caret.js';
 import * as CB from '../hwp/cellblock.js';
 import * as BL from './hwpblock.js';
+import * as RCV from './hwprowcol.js';
 import * as TT from './hwptext.js';
 import * as TX from '../hwp/textops.js';
 import { TABLE, PIC } from '../hwp/core.js';
@@ -117,9 +118,8 @@ export function contextMenu(ed, e) {
         '-',
         inCell && !ed.cellBlock && { label: '아래에 줄 추가', keys: 'Ctrl+Enter', need: plain, fn: () => ed.tool(x => TABLE.rowBelow(ed.doc, x)) },
         inCell && !ed.cellBlock && { label: '오른쪽에 칸 추가', need: plain, fn: () => ed.tool(x => TABLE.colRight(ed.doc, x)) },
-        inCell && !ed.cellBlock && { label: '줄 지우기', need: plain, fn: () => ed.tool(x => TABLE.deleteRow(ed.doc, x)) },
-        inCell && !ed.cellBlock && { label: '칸 지우기', need: plain, fn: () => ed.tool(x => TABLE.deleteCol(ed.doc, x)) },
-        ed.cellBlock && { label: '고른 칸 글 지우기', keys: 'Delete', fn: () => BL.act(ed, (d, b) => CB.clearText(d, b)) },
+        inCell && { label: ed.cellBlock ? '고른 줄·칸 지우기…' : '줄·칸 지우기…', keys: ed.cellBlock ? 'Delete' : 'Alt+Delete', fn: () => RCV.dialog(ed), tip: '줄·칸·글만·표 통째로 중에서 골라 지우기 (합친 칸 표도 돼요)' },
+        ed.cellBlock && { label: '고른 칸 글 지우기', keys: 'Backspace', fn: () => BL.act(ed, (d, b) => CB.clearText(d, b)) },
         !inCell && s?.kind === 'para' && { label: '표 만들기…', keys: 'Ctrl+M', fn: () => ed.tableDialog() },
         !ed.cellBlock && { label: '사진 넣기…', fn: () => ed.pictureDialog() },
     ]);
