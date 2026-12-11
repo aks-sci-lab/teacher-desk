@@ -351,7 +351,7 @@ export function renderTidy(box, opts = {}) {
                 el('input', { type: 'checkbox', onchange: e => { if (e.target.checked) chosen.add(f.path); else chosen.delete(f.path); go.disabled = !chosen.size; go.textContent = `고른 ${chosen.size}개 격리 폴더로`; } }),
                 el('span', f.path.split('/').join(' › ')))), go);
         };
-        q.onkeydown = e => { if (e.key === 'Enter') search(); };
+        q.onkeydown = e => { if (e.key === 'Enter' && !e.isComposing && e.keyCode !== 229) search(); };
         out.push(el('div.td-start', q, el('button.btn.small', { onclick: search }, '찾기')), list);
         return out;
     };

@@ -1,7 +1,6 @@
 // '여기 있는 내용으로 문서 만들기' 공통 부품 (선생님 12-08: 쪽지 내용으로 새 문서, 다음엔 업무 폴더 등 다른 자리에서도).
 // 새 한글 문서를 열고 그 탭에 자료를 붙인 뒤, AI 채팅창이 자료를 읽고 쓴 글을 빈 문서에 바로 넣음(되돌리기 한 번).
 // 지금은 한글(hwpx)만. 엑셀은 칸 채우기를 이은 뒤 같은 자리에서 넓힘.
-import { openHwpEditor } from './views/hwpedit.js';
 import { setTabSource } from './memoctx.js';
 import { offerBack } from './docback.js';
 import { writeDocFrom } from './aidock.js';
@@ -13,7 +12,8 @@ const safeName = t => (String(t || '').replace(/[\\/:*?"<>|]/g, ' ').replace(/\s
 // src: { kind, title, from, body }, task: AI 에게 시킬 일(예: '회신 문서'), name: 새 파일 이름(없으면 제목으로)
 export async function makeDocFrom(src, { task = '', name = '' } = {}) {
     const fileName = `${safeName(name || src.title)}.hwpx`;
-    const tab = await openHwpEditor({ blank: true, name: fileName, float: true, winMode: 'right' });
+    // 한글 편집기는 쓸 때 받음 — 켤 때 받는 화면 코드를 줄임(12-11 '켤 때 화면 나눠 받기')
+    const tab = await import('./views/hwpedit.js').then(m => m.openHwpEditor({ blank: true, name: fileName, float: true, winMode: 'right' }));
     if (tab?.id) setTabSource(tab.id, src);
     offerBack(tab, src);   // D-a 쪽지·공문에서 만들었으면 창 위 [↩ 쪽지로]·[↩ 답장에 붙이기]
     return writeDocFrom({ tabId: tab?.id, name: fileName, src, task });

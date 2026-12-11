@@ -4,8 +4,10 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 
-const source = fs.readFileSync(path.join(__dirname, '..', 'web', 'js', 'shell.js'), 'utf8')
-    .replace(/^import .*;\n/gm, '').replace(/^export /gm, '');
+// 12-11 알림 길(bus/emit/on)은 bus.js 로 나뉨 → 같이 읽어 붙임
+const strip = f => fs.readFileSync(path.join(__dirname, '..', 'web', 'js', f), 'utf8')
+    .replace(/^import .*;\n/gm, '').replace(/^export \{[^}]*\};.*\n/gm, '').replace(/^export /gm, '');
+const source = strip('bus.js') + strip('shell.js');
 
 function makeNode(tag = 'div') {
     const classes = new Set();

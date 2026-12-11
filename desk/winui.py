@@ -636,19 +636,6 @@ def tree_items(hwnd, expand=False, limit=5000):
     return out
 
 
-def tree_item_center(hwnd, h):
-    """트리 항목을 보이게 한 뒤 화면 좌표 가운데."""
-    user32.SendMessageW(hwnd, TVM_ENSUREVISIBLE, 0, h)
-    with Remote(hwnd) as r:
-        r.write(0, struct.pack("<I", h) + b"\x00" * 12)   # RECT 첫 칸에 항목 핸들을 넣어 보냄
-        if not user32.SendMessageW(hwnd, TVM_GETITEMRECT, 1, r.base):   # 1: 글자 부분만
-            return None
-        left, top, right, bottom = struct.unpack("<iiii", r.read(0, 16))
-    pt = wintypes.POINT((left + right) // 2, (top + bottom) // 2)
-    user32.ClientToScreen(hwnd, ctypes.byref(pt))
-    return pt.x, pt.y
-
-
 TVM_HITTEST = 0x1111
 
 
@@ -666,54 +653,7 @@ def item_direct(hwnd, ctrl_id):
     return user32.GetDlgItem(hwnd, ctrl_id) or None
 
 
-def window_at(pt, expect):
-    """화면 점 pt 에 있는 창이 expect 이거나 그 안의 창이면 True (클릭이 엉뚱한 창에 가지 않게)."""
-    user32.WindowFromPoint.restype = wintypes.HWND
-    user32.WindowFromPoint.argtypes = [wintypes.POINT]
-    h = user32.WindowFromPoint(wintypes.POINT(*pt))
-    while h:
-        if h == expect:
-            return True
-        h = user32.GetParent(h)
-    return False
-
-
-def tree_hit(tree, pt, handle):
-    """화면 점 pt 가 조직도에서 바로 그 항목 위인지 (TVM_HITTEST)."""
-    p = wintypes.POINT(*pt)
-    user32.ScreenToClient(tree, ctypes.byref(p))
-    with Remote(tree) as r:
-        # TVHITTESTINFO (32비트): POINT pt, UINT flags, HTREEITEM hItem
-        r.write(0, struct.pack("<iiII", p.x, p.y, 0, 0))
-        hit = user32.SendMessageW(tree, TVM_HITTEST, 0, r.base)
-        flags, got = struct.unpack("<II", r.read(8, 8))
-    return bool(hit) and got == handle and bool(flags & 0x0046)   # TVHT_ONITEM (아이콘·글·상태)
-
-
 LVM_ENSUREVISIBLE, LVM_GETITEMRECT = 0x1013, 0x100E
-
-
-def list_item_center(lv, i):
-    """ListView 의 i 번째 줄을 보이게 한 뒤 글 부분 가운데 화면 좌표 (32비트 프로세스)."""
-    user32.SendMessageW(lv, LVM_ENSUREVISIBLE, i, 0)
-    with Remote(lv) as r:
-        r.write(0, struct.pack("<iiii", 2, 0, 0, 0))   # left 칸에 LVIR_LABEL
-        if not user32.SendMessageW(lv, LVM_GETITEMRECT, i, r.base):
-            return None
-        left, top, right, bottom = struct.unpack("<iiii", r.read(0, 16))
-    pt = wintypes.POINT((left + right) // 2, (top + bottom) // 2)
-    user32.ClientToScreen(lv, ctypes.byref(pt))
-    return pt.x, pt.y
-
-
-def click_checked(hwnd, top):
-    """hwnd 가운데를 진짜 마우스로 클릭 — 그 자리가 hwnd 이고 맨 앞 창이 top 일 때만. 눌렀으면 True."""
-    if not hwnd or not bring_front(top):
-        return False
-    pt = center(hwnd)
-    if not window_at(pt, hwnd) or foreground() != top:
-        return False
-    return click_at(*pt)
 
 
 def registry_value(path, name):

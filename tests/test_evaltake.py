@@ -232,7 +232,7 @@ class GateTabletTests(unittest.TestCase):
             except OSError:
                 continue
         cls.port = desk + 1
-        threading.Thread(target=cls.httpd.serve_forever, daemon=True).start()
+        threading.Thread(target=cls.httpd.serve_forever, kwargs={"poll_interval": 0.05}, daemon=True).start()
 
     @classmethod
     def tearDownClass(cls):

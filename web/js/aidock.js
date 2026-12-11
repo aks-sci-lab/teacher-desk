@@ -11,7 +11,7 @@ import { createMemory } from './aidock-memo.js';
 import { createRefs } from './aidock-refs.js';
 import { createChatForm } from './aidock-form.js';
 import { createMenuScope } from './aidock-scope.js';
-import { openSettings } from './views/settings.js';
+import { openSettings } from './lazyviews.js';   // 설정 화면은 처음 열 때 받음 (12-11)
 import { createSlide } from './aidock-slide.js';
 import { getDockTask, onDockTask, runTask } from './aidock-task.js';
 import { setAnswer, copyAnswer, mdPlain, plainOf } from './aidock-md.js';

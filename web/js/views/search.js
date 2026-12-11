@@ -10,7 +10,7 @@ import { openItem } from './inbox.js';
 import { openPass, openRoster } from './passes.js';
 import { openCalendar } from './calendar.js';
 import { openDocuments } from './documents.js';
-import { openFolderWin } from './files.js';
+import { openFolderWin } from '../lazyviews.js';   // 업무 폴더 창은 처음 열 때 받음 (12-11)
 import { openDocument } from './fileview.js';
 import { openDock } from '../aidock.js';
 import { fileRow } from '../filerow.js';   // 업무 폴더 파일 한 줄 (이름 우선, 단추는 올릴 때 — 모든 파일 목록이 같은 부품, 12-09)
@@ -178,7 +178,8 @@ function buildSearchPanel({ onNavigate = null, popup = false } = {}) {
         counts.all = counts.items + counts.events + counts.passes + counts.students + counts.files;
         setChipCounts(counts);
 
-        const acts = kind === 'all' ? findActions(q) : [];
+        const acts = kind === 'all' ? await findActions(q) : [];
+        if (query.trim() !== q) return;   // 설정 목록을 받는 사이 더 쳤으면 버림
         const groups = [
             acts.length > 0 && el('div.sr-acts-group', group('할 수 있는 일', acts.length, actionList(acts, nav))),
             want('items') && r.items.length > 0 && group('받은 자료', r.items.length,

@@ -8,7 +8,6 @@ import { initPasses, printPass } from './views/passes.js';
 import { initAbsences } from './views/absence.js';
 import './views/attendance.js';
 import { initInbox, collectNow } from './views/inbox.js';
-import './views/messenger.js';
 import { initCalendar } from './views/calendar.js';
 import { initTimetable } from './views/timetable.js';
 import './views/today.js';
@@ -17,12 +16,10 @@ import './views/neisfill.js';
 import './views/examlock.js';
 import { initQuickSearch, focusQuickSearch } from './views/search.js';
 import './views/documents.js';
-import './views/files.js';
 import './views/curriculum.js';
-import './views/exam.js';
 import './examconsent.js';   // 공유 준비 ③ 평가 채점 AI 처음 쓸 때 동의
-import './views/classroom.js';
-import { openSettings } from './views/settings.js';
+// 평가·업무 폴더·설정·메신저·학사 화면은 자리표만 등록하고 처음 열 때 받음 (12-11 '켤 때 화면 나눠 받기')
+import { openSettings } from './lazyviews.js';
 import { cloudLine } from './views/cloud.js';
 import { maybeStartSetup } from './views/setup.js';
 import { api } from './api.js';
@@ -125,28 +122,40 @@ function showPrintRequests(s) {
         emit('telegram-print-request', p);
     }
 }
+// 15초마다 상태 읽기. 앞 읽기가 안 끝났으면 건너뛰고(느린 PC 에서 겹쳐 쌓이지 않게), 창이 숨어 있으면 1분에 한 번
+// (멈추지는 않음: 텔레그램 인쇄 요청은 계속 받아야 함). 아래 '기록' 칸은 펼쳐 둘 때만 읽음
+let ticking = false, lastTick = 0;
+const logsShown = () => !!getLayout().bottomVisible;
 const tick = async () => {
+    if (ticking || (document.hidden && Date.now() - lastTick < 60000)) return;
+    ticking = true;
+    lastTick = Date.now();
     try {
-        const s = await loadState();
+        const s = await loadState(10000);
         if (!silentPrintId && !stillActive(s.ui)) return;   // 다른 창이 쓰는 중이면 이 창은 멈춤
         if (!silentPrintId) showPrintRequests(s);
-        // 예약 수집·텔레그램 수집이 끝났거나 텔레그램으로 증을 발급했으면 목록을 새로 고침
+        // 예약 수집·텔레그램 수집이 끝났거나 텔레그램으로 증을 발급했거나 텔레그램에서 일정을 더했·취소했으면 목록을 새로 고침 (한 번만)
         const passChanged = lastPass !== null && s.counts.passes !== lastPass;
-        if ((s.last_run && lastRunId !== null && s.last_run.id !== lastRunId) || passChanged) emit('data-changed');
+        const eventsChanged = lastManualEvents !== null && s.counts.manual_events !== lastManualEvents;
+        if ((s.last_run && lastRunId !== null && s.last_run.id !== lastRunId) || passChanged || eventsChanged) emit('data-changed');
         if (passChanged) emit('passes-changed');
         if (lastAbsence !== null && s.counts.absences !== lastAbsence) emit('absences-changed');
-        if (lastManualEvents !== null && s.counts.manual_events !== lastManualEvents) emit('data-changed');   // 텔레그램에서 일정을 더했거나 취소
         lastRunId = s.last_run ? s.last_run.id : 0;
         lastPass = s.counts.passes;
         lastAbsence = s.counts.absences;
         lastManualEvents = s.counts.manual_events;
     } catch (e) {
+        if (e?.timeout) return;   // 답이 늦을 뿐(수집 중 등): 다음 차례에 다시
         setStatus('conn', '○ 연결 끊김 — start-desk.bat 실행', '업무 데스크 프로그램이 꺼져 있습니다');
         connItem.classList.add('bad');
         statusBar.classList.add('bad');
+    } finally {
+        ticking = false;
     }
-    pollLogs();
+    if (logsShown()) pollLogs();
 };
+let logsWas = false;
+on('layout', l => { const v = !!l?.bottomVisible; if (v && !logsWas) pollLogs(); logsWas = v; });   // 기록 칸을 펼치면 바로 채움
 
 guarded(async () => {
     if (!silentPrintId) { watchWindow(); await claim(); }   // 나중에 연 창이 이김
@@ -164,7 +173,7 @@ guarded(async () => {
     // 첫 실행이면 설정 도우미를 열고, 이미 설정해 쓰던 선생님께는 한 번만 안내 (0.5.79)
     if (!silentPrintId) guarded(() => maybeStartSetup(s.settings))();
     if (!silentPrintId) maybeShowWhatsNew();   // 0.6.178 업데이트 뒤 처음 켤 때 바뀐 점
-    pollLogs();
+    if (logsShown()) pollLogs();
     if (silentPrintId && /^\d+$/.test(silentPrintId)) {
         window.addEventListener('afterprint', () => {
             api.post(`/api/print-requests/${silentPrintId}/complete`, {})

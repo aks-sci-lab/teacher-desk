@@ -39,6 +39,7 @@ CREATE TABLE IF NOT EXISTS attach_files (
     at TEXT
 );
 CREATE INDEX IF NOT EXISTS attach_files_item ON attach_files(item_id);
+CREATE INDEX IF NOT EXISTS attach_files_src ON attach_files(src);
 """
 START_META = "cool_attach_sort_since"   # 이 시각 뒤에 생긴 파일만 (켠 시각)
 FAILED = "옮기지 못함"
@@ -174,7 +175,7 @@ class Filer:
             # 이미 다룬 파일 (같은 자리·크기·시각): 옮기지 못한 파일을 1분마다 다시 기록하지 않게.
             # 옮긴 뒤 같은 이름으로 새로 받은 파일은 크기·시각이 달라 다시 다룸
             # 옮기지 못한 파일은 다음에 다시 해 봄 (기록은 한 줄만, 실패 알림도 처음 한 번만)
-            done, failed = self._seen()
+            done, failed = self._seen(str(Path(f)) for f in files)
             stats, todo = {}, []
             for p in map(Path, files):
                 try:
@@ -204,8 +205,13 @@ class Filer:
                 with self.org.lock:
                     self.org.running = False
 
-    def _seen(self):
-        rows = self.db.query("SELECT src, src_size, src_mtime, how FROM attach_files WHERE src IS NOT NULL")
+    def _seen(self, paths):
+        """이 파일들(받은 곳 경로)의 기록만 읽음 (1분마다 표 전체를 읽지 않게)."""
+        paths, rows = list(dict.fromkeys(paths)), []
+        for i in range(0, len(paths), 500):
+            part = paths[i:i + 500]
+            rows += self.db.query("SELECT src, src_size, src_mtime, how FROM attach_files WHERE src IN "
+                                  f"({','.join('?' * len(part))})", part)
         done = {(r["src"], r["src_size"], r["src_mtime"]) for r in rows if r["how"] != FAILED}
         failed = {(r["src"], r["src_size"], r["src_mtime"]) for r in rows if r["how"] == FAILED}
         return done, failed
@@ -337,7 +343,7 @@ class Filer:
             root = Path(self.config["folderdoc_folder"]).resolve()
         except OSError:
             return 0
-        groups = {}
+        groups, cand = {}, []
         for p in Path(folder).iterdir():
             try:
                 if p.name.lower().startswith(SKIP) or not p.is_file():
@@ -348,6 +354,11 @@ class Filer:
             except OSError:
                 continue
             if st.st_mtime < since or now - st.st_mtime < SETTLE_SECONDS:
+                continue
+            cand.append((p, st))
+        done, _ = self._seen(str(p) for p, _ in cand)
+        for p, st in cand:
+            if (str(p), st.st_size, st.st_mtime) in done:   # 이미 다룬 파일은 쪽지를 찾지 않음 (쪽지 찾기가 무거움)
                 continue
             it = self.find_item(p.name)
             groups.setdefault(it["id"] if it else None, (it, []))[1].append(p)
@@ -375,8 +386,7 @@ class Filer:
         except OSError:
             return 0
         now = now or time.time()
-        groups, young = {}, set()
-        done, _ = self._seen()   # F1: 정리 기다림으로 제자리에 남은 파일은 다시 읽지 않음
+        groups, young, found = {}, set(), []
         for dirpath, dirs, names in os.walk(folder):
             dirs[:] = [d for d in dirs if not d.startswith(".")]
             for name in names:
@@ -384,12 +394,13 @@ class Filer:
                 if name.lower().startswith(SKIP) or p.suffix.lower() in EDU_IGNORE:
                     continue
                 try:
-                    st = p.stat()
+                    found.append((p, p.stat()))
                 except OSError:
                     continue
-                if (str(p), st.st_size, st.st_mtime) in done:
-                    continue
-                key = edufine_key(name) or f"파일:{p}"
+        done, _ = self._seen(str(p) for p, _ in found)   # F1: 정리 기다림으로 제자리에 남은 파일은 다시 읽지 않음
+        for p, st in found:
+            if (str(p), st.st_size, st.st_mtime) not in done:
+                key = edufine_key(p.name) or f"파일:{p}"
                 if now - st.st_mtime < EDU_SETTLE_SECONDS:
                     young.add(key)   # 아직 받는 중: 같은 공문의 다른 파일도 기다림
                 groups.setdefault(key, []).append(p)

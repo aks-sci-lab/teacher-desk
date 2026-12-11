@@ -9,13 +9,12 @@ import hashlib
 import json
 import os
 import re
-import sqlite3
 import threading
 import time
 from datetime import datetime, timedelta
 from pathlib import Path
 
-from . import coolmsg, extract, memohtml
+from . import collectkeep, coolmsg, extract, memohtml
 from .config import tidy_on
 from .db import now_str
 from .docs import SUPPORTED, DocError, fix_surrogates, read_document
@@ -290,8 +289,8 @@ def scan_folder(db, source, folder, stats, retry_failed=False):
     if not folder.is_dir():
         stats["errors"].append(f"{SOURCE_NAMES[source]} 폴더를 찾을 수 없습니다: {folder}")
         return
-    files = []
-    for root, dirs, names in os.walk(folder):
+    files, walk_errors = [], []
+    for root, dirs, names in os.walk(folder, onerror=walk_errors.append):
         dirs[:] = [d for d in dirs if not d.startswith(".") and not is_tool_dir(d)]
         for name in names:
             if name.startswith(("~$", ".")) or Path(name).suffix.lower() not in SUPPORTED \
@@ -301,22 +300,40 @@ def scan_folder(db, source, folder, stats, retry_failed=False):
             try:  # 살펴보는 사이 지워졌거나 열 수 없는 파일은 건너뜀 (수집 전체가 멈추지 않게)
                 files.append((path.stat(), path))
             except OSError:
-                continue
+                walk_errors.append(path)   # 이번에는 사라진 파일 기록을 지우지 않음
     files.sort(key=lambda f: f[0].st_mtime)
     # 파일마다 묻지 않고 한 번에 읽어 둠
     seen_rows = {r["path"]: r for r in db.query("SELECT path, mtime, size, error, item_id FROM files_seen")}
     moved_from = _moved_candidates(seen_rows, {str(p) for _, p in files}, folder)
     failed = {}
-    cloud_reads = stream_reads = 0
     from .cloudfs import is_stream
     stream = is_stream(folder)
+    w = collectkeep.Batch(db)   # 수집 기록은 모아서 한 번에 저장 (파일마다 저장하지 않게)
+    try:
+        _scan_files(db, source, files, seen_rows, moved_from, w, stats, failed, stream, retry_failed)
+        if not walk_errors and not stream:   # 끝까지 살펴본 폴더에서 사라진 파일의 기록은 지움 (표가 끝없이 늘지 않게)
+            for gone in collectkeep.gone_paths(seen_rows, {str(p) for _, p in files}, folder, lambda x: long_path(x).exists()):
+                w.execute("DELETE FROM files_seen WHERE path = ?", (gone,))
+    finally:
+        w.flush()
+    # 읽지 못한 파일은 까닭별로 한 줄씩 (19개면 19줄 대신 1줄)
+    for reason, names in failed.items():
+        if len(names) <= 2:
+            stats["errors"] += [f"{n}: {reason}" for n in names]
+        else:
+            stats["errors"].append(f"{SOURCE_NAMES[source]} 파일 {len(names)}개를 읽지 못했습니다 — {reason} "
+                                   f"(예: {', '.join(names[:3])} …)")
+
+
+def _scan_files(db, source, files, seen_rows, moved_from, w, stats, failed, stream, retry_failed):
+    cloud_reads = stream_reads = 0
     for st, path in files[-MAX_FILES_PER_RUN:]:
         key = str(path)
         seen = seen_rows.get(key)
         if seen and seen["mtime"] == st.st_mtime and seen["size"] == st.st_size \
                 and not (seen["error"] and retry_failed):
             continue
-        if not seen and _take_moved(db, moved_from, key, st):
+        if not seen and _take_moved(w, moved_from, key, st):
             stats["moved"] = stats.get("moved", 0) + 1   # 0.6.32 옮긴 파일: 다시 읽지 않고 경로만 바꿈
             continue
         if stream:
@@ -336,9 +353,9 @@ def scan_folder(db, source, folder, stats, retry_failed=False):
         if memo:
             # 12-09 결정 나: 쿨메신저로 받은 첨부 파일은 따로 한 줄을 만들지 않고 그 쪽지에 붙임 (쪽지 창 첨부 칸에서 열기)
             stats["attached"] = stats.get("attached", 0) + 1
-            db.execute("INSERT INTO files_seen(path, mtime, size, item_id, error) VALUES(?,?,?,?,NULL) "
-                       "ON CONFLICT(path) DO UPDATE SET mtime=excluded.mtime, size=excluded.size, item_id=excluded.item_id, error=NULL",
-                       (key, st.st_mtime, st.st_size, memo))
+            w.execute("INSERT INTO files_seen(path, mtime, size, item_id, error) VALUES(?,?,?,?,NULL) "
+                      "ON CONFLICT(path) DO UPDATE SET mtime=excluded.mtime, size=excluded.size, item_id=excluded.item_id, error=NULL",
+                      (key, st.st_mtime, st.st_size, memo))
             continue
         try:
             text = read_document(long_path(path))
@@ -357,17 +374,12 @@ def scan_folder(db, source, folder, stats, retry_failed=False):
             # 같은 까닭으로 매번 실패하지 않게 기록해 둠 → 파일이 바뀌거나 '지금 수집'을 누르면 다시 시도
             error = read_problem(path, e)
             failed.setdefault(error, []).append(path.name)
-        db.execute("INSERT INTO files_seen(path, mtime, size, item_id, error) VALUES(?,?,?,?,?) "
-                   "ON CONFLICT(path) DO UPDATE SET mtime=excluded.mtime, size=excluded.size, "
-                   "item_id=COALESCE(excluded.item_id, files_seen.item_id), error=excluded.error",
-                   (key, st.st_mtime, st.st_size, item_id, error))
-    # 읽지 못한 파일은 까닭별로 한 줄씩 (19개면 19줄 대신 1줄)
-    for reason, names in failed.items():
-        if len(names) <= 2:
-            stats["errors"] += [f"{n}: {reason}" for n in names]
-        else:
-            stats["errors"].append(f"{SOURCE_NAMES[source]} 파일 {len(names)}개를 읽지 못했습니다 — {reason} "
-                                   f"(예: {', '.join(names[:3])} …)")
+        w.execute("INSERT INTO files_seen(path, mtime, size, item_id, error) VALUES(?,?,?,?,?) "
+                  "ON CONFLICT(path) DO UPDATE SET mtime=excluded.mtime, size=excluded.size, "
+                  "item_id=COALESCE(excluded.item_id, files_seen.item_id), error=excluded.error",
+                  (key, st.st_mtime, st.st_size, item_id, error))
+        if item_id:
+            w.flush()   # 새 항목과 그 파일 기록은 바로 이어서 저장 (중간에 꺼져도 다시 읽지 않게)
 
 
 def repair_comp_items(db, path, last):
@@ -375,14 +387,14 @@ def repair_comp_items(db, path, last):
     bad = db.query("SELECT id, file_path FROM items WHERE source = 'cool' AND file_path LIKE ? "
                    "AND (body LIKE '{COMP}%' OR title LIKE '{COMP}%')", (f"{path}#%",))
     if not bad:
-        return last
+        return last, 0
     rowids = [int(r["file_path"].rsplit("#", 1)[1]) for r in bad if r["file_path"].rsplit("#", 1)[1].isdigit()]
     for r in bad:
         db.execute("DELETE FROM items WHERE id = ?", (r["id"],))
     db.log(f"쿨메신저: 압축된 쪽지 {len(bad)}건을 풀어서 다시 읽습니다")
     if rowids and last is not None:
-        return min(last, min(rowids) - 1)
-    return last
+        return min(last, min(rowids) - 1), len(bad)
+    return last, len(bad)
 
 
 def fill_missing_images(db, path):
@@ -395,11 +407,12 @@ def fill_missing_images(db, path):
         if tail.isdigit():
             ids[int(tail)] = r["id"]
     if not ids:
-        return
+        return 0
     found = coolmsg.images_for_rowids(path, ids)
-    for rowid, item_id in ids.items():
-        db.execute("UPDATE items SET images = ? WHERE id = ?",
-                   (json.dumps(found.get(rowid, []), ensure_ascii=False), item_id))
+    with db.lock, db.conn:
+        db.conn.executemany("UPDATE items SET images = ? WHERE id = ?",
+                            [(json.dumps(found.get(rowid, []), ensure_ascii=False), item_id) for rowid, item_id in ids.items()])
+    return len(ids)
 
 
 def squash(s):
@@ -658,9 +671,12 @@ def scan_cool_memo(db, name, stats, path=""):
     try:
         path = coolmsg.resolve(name, path)
         key = f"cool_last_rowid:{path}"
-        last = repair_comp_items(db, path, db.get_meta(key))
-        fill_missing_images(db, path)
-        memohtml.fill_missing(db, path, lambda p, ids: {r: m.get("raw") for r, m in coolmsg.memos_for_rowids(p, ids).items()})
+        last, fixed = db.get_meta(key), f"cool_old_fixed:{path}"
+        if db.get_meta(fixed) != 1:   # 예전 쪽지 고치기 3가지: 고칠 것이 없던 뒤로는 수집마다 표를 훑지 않음
+            last, bad = repair_comp_items(db, path, last)
+            if not bad + fill_missing_images(db, path) + memohtml.fill_missing(
+                    db, path, lambda p, ids: {r: m.get("raw") for r, m in coolmsg.memos_for_rowids(p, ids).items()}):
+                db.set_meta(fixed, 1)
         try:
             reclean_cool_items(db, path)
         except coolmsg.CoolError:
@@ -793,80 +809,4 @@ def error_shape(msg):
     return re.sub(r"\d+", "#", msg)
 
 
-def diagnose(folder, limit=200):
-    """폴더 구조만 살펴봅니다 (메시지 내용은 읽지 않음). 쿨메신저 전용 읽기 코드를 만들 때 씁니다."""
-    folder = Path(folder)
-    if not folder.is_dir():
-        return {"error": f"폴더를 찾을 수 없습니다: {folder}"}
-    by_ext, files, dbs = {}, [], []
-    supported = cloud = local_supported = 0
-    for root, dirs, names in os.walk(folder):
-        for name in names:
-            p = Path(root) / name
-            try:
-                st = p.stat()
-            except OSError:
-                continue
-            is_cloud = bool(getattr(st, "st_file_attributes", 0) & CLOUD_ATTRS)
-            cloud += is_cloud
-            supported += p.suffix.lower() in SUPPORTED
-            local_supported += p.suffix.lower() in SUPPORTED and not is_cloud
-            ext = p.suffix.lower() or "(없음)"
-            e = by_ext.setdefault(ext, {"count": 0, "bytes": 0})
-            e["count"] += 1
-            e["bytes"] += st.st_size
-            if len(files) < limit:
-                files.append({"path": str(p.relative_to(folder)), "bytes": st.st_size,
-                              "modified": datetime.fromtimestamp(st.st_mtime).strftime("%Y-%m-%d %H:%M"),
-                              "kind": "클라우드에만 있음" if is_cloud else sniff(p)})
-            if not is_cloud and sniff(p) == "sqlite" and len(dbs) < 10:
-                dbs.append(sqlite_shape(p, folder))
-    files.sort(key=lambda f: f["modified"], reverse=True)
-    total = sum(e["count"] for e in by_ext.values())
-    return {"folder": str(folder), "total": total, "supported": supported, "cloud_only": cloud,
-            "local_supported": local_supported, "cloud_hint": CLOUD_REASON if cloud else None,
-            "extensions": by_ext, "recent_files": files[:60], "databases": dbs,
-            "note": "파일 이름·크기·형식과 데이터베이스의 표·열 이름만 담았습니다. 메시지 내용은 없습니다."}
-
-
-def sniff(path):
-    try:
-        with open(path, "rb") as f:
-            head = f.read(16)
-    except OSError:
-        return "읽기 실패"
-    if head.startswith(b"SQLite format 3"):
-        return "sqlite"
-    if head.startswith(b"\xD0\xCF\x11\xE0"):
-        return "복합문서(hwp/doc)"
-    if head.startswith(b"PK"):
-        return "zip(hwpx 등)"
-    if head.startswith(b"%PDF"):
-        return "pdf"
-    if head.lstrip().startswith((b"<", b"\xef\xbb\xbf<")):
-        return "xml/html"
-    if head.startswith((b"{", b"[")):
-        return "json"
-    try:
-        head.decode("utf-8")
-        return "글자(utf-8)"
-    except UnicodeDecodeError:
-        return "알 수 없음"
-
-
-def sqlite_shape(path, folder):
-    """표 이름·열 이름·행 개수만 (읽기 전용으로 열기)."""
-    out = {"path": str(path.relative_to(folder)), "tables": []}
-    try:
-        conn = sqlite3.connect(f"file:{path}?mode=ro", uri=True, timeout=1)
-        try:
-            for (name,) in conn.execute("SELECT name FROM sqlite_master WHERE type='table'"):
-                quoted = '"' + name.replace('"', '""') + '"'
-                cols = [r[1] for r in conn.execute(f"PRAGMA table_info({quoted})")]
-                count = conn.execute(f"SELECT COUNT(*) FROM {quoted}").fetchone()[0]
-                out["tables"].append({"name": name, "columns": cols, "rows": count})
-        finally:
-            conn.close()
-    except sqlite3.Error as e:
-        out["error"] = f"열 수 없음 ({e}) — 암호화되었거나 쿨메신저가 사용 중일 수 있습니다"
-    return out
+from .collectdiag import diagnose, sniff, sqlite_shape  # noqa: E402,F401 (폴더 살펴보기는 collectdiag.py, 예전 이름 그대로)

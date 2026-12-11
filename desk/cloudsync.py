@@ -29,7 +29,7 @@ import time
 import uuid
 from datetime import date, datetime, timedelta
 
-from . import VERSION, cloudcrypt, gdrive
+from . import VERSION, applog, cloudcrypt, gdrive
 
 DATA, STATE, LOCK = "desk-data.enc", "desk-state.json", "desk-lock.json"
 HEARTBEAT = 5 * 60        # 잠금에 살아 있음 표시
@@ -536,8 +536,12 @@ class Sync:
         while not self.stop_event.wait(60):
             try:
                 self.tick()
-            except Exception as e:   # 동기화 문제로 앱이 멈추지 않게
-                self.message = f"동기화 오류: {e}"
+            except Exception as e:   # 앱이 멈추지 않게: 기록하고 '오류'로 두어 5분 뒤 다시 (읽기 전용·충돌은 쓰기 막힘 그대로)
+                applog.exception("cloudsync", "동기화 반복", e)
+                with self.lock:
+                    if self.mode in ("ok", "starting"):
+                        self.last_try = time.time()
+                        self._set_mode("error", f"동기화 오류({type(e).__name__}) — 이 PC 에서 계속 쓰고 나중에 다시 시도합니다")
 
     def start(self):
         self.thread = threading.Thread(target=self.loop, name="cloud-sync", daemon=True)

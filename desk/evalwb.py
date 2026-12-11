@@ -227,10 +227,6 @@ def count_blocks(sheet):
     return sum(len(a["items"]) for p in sheet.get("pages", []) for a in p.get("acts", []))
 
 
-def total_points(sheet):
-    return sum(max((lv["pts"] for lv in r["levels"]), default=0) for r in sheet.get("rubric", []))
-
-
 # ---------------------------------------------------------------- 저장 (data/desk.db 의 eval_draft)
 def _now():
     return datetime.now().strftime("%Y-%m-%d %H:%M:%S")
