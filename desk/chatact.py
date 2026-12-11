@@ -36,6 +36,8 @@ P_QUOTE = re.compile(r"[\"“”'‘’「『](.+?)[\"“”'‘’」』]", re.
 P_COOL_ME = re.compile(r"(?:^|\s)(?:나|저|내|제)\s*(?:에게|한테|께)(?![가-힣])|(?:^|\s)(?:내게|나한테)(?![가-힣])")
 P_COOL_WORDS = re.compile(r"(?:쿨\s*메신저|쿨메)\s*(?:로|으로)?|(?:쪽지|메시지|메세지|답장)\s*(?:로|으로|를|을)?(?=\s|$)")
 P_ABSENCE = re.compile(r"결석계|결석\s*처리|결석\s*신고")
+# 12-11 선생님 '20번 병결 결석계': 끝말(써 줘) 없는 짧은 지시도 결석계 카드로 — 번호·이름이 있고 묻는 말이 아닐 때만
+P_ABS_SHORT = re.compile(r"결석계|결석\s*신고|병결|인정결|공결|기타결|미인정결|무단\s*결석")
 P_ABS_TYPE = [("출석인정", re.compile(r"인정결|출석\s*인정|공결")), ("미인정", re.compile(r"미인정|무단")),
               ("질병", re.compile(r"병결|질병|아파|아픔|병원|감기|독감|장염|코로나")), ("기타", re.compile(r"기타결|기타"))]
 P_FILEORG = re.compile(r"(?:파일|폴더)(?:(?!쪽지|일정|할\s*일).){0,20}정리")
@@ -231,8 +233,33 @@ def plan_cool(text, item=None, me=""):
     return plan
 
 
-def plan_absence(db, text, today, config):
-    if not P_ABSENCE.search(text):
+def is_absence_short(db, text):
+    """'20번 병결 결석계'·'김가온 병결' 처럼 끝말 없이 번호(이름)+결석 낱말만 쓴 짧은 지시인가."""
+    first = (text or "").strip().splitlines()[0] if (text or "").strip() else ""
+    if not first or len(first) > 40 or P_ASK.search(first) or not P_ABS_SHORT.search(first):
+        return False
+    if re.search(r"목록|통계|며칠|몇\s*(?:명|번|일)|누구|알려|보여|방법|양식\s*(?:찾|어디)", first):
+        return False
+    return bool(P_NUMBER.search(first) or _student(db, first))
+
+
+def _register_note(db, who, start, grade):
+    """출석부(결석계 표)에 그 날 그 학생 결석이 없으면 한 줄 알림 (막지 않음)."""
+    if not who.get("number") and not who.get("name"):
+        return None
+    try:
+        from . import register
+        if register.absence_on(db, who.get("number"), who.get("name") or "", start, grade):
+            return None
+    except Exception:   # 출석부를 못 읽어도 카드는 띄움
+        return None
+    label = f"{who['number']}번" if who.get("number") is not None else who.get("name")
+    return (f"출석부에는 {start.month}/{start.day} {label} 결석 표시가 없습니다. "
+            "그대로 쓰면 저장할 때 출석부에도 결석으로 적힙니다.")
+
+
+def plan_absence(db, text, today, config, short=False):
+    if not P_ABSENCE.search(text) and not (short and P_ABS_SHORT.search(text)):
         return None
     who = _student(db, text) or {"number": None, "name": ""}
     found = extract.find_dates(text, today)
@@ -248,7 +275,10 @@ def plan_absence(db, text, today, config):
     if not kind:
         warn.append("결석 종류를 골라 주세요.")
     if not found:
-        warn.append("날짜를 말하지 않아 오늘로 넣었습니다.")
+        warn.append("날짜를 말하지 않아 오늘로 넣었습니다. 다른 날이면 시작·끝 칸에서 고쳐 주세요.")
+    note = _register_note(db, who, start, (config or {}).get("grade", ""))
+    if note:
+        warn.append(note)
     days = None
     if end >= start:
         try:
@@ -334,6 +364,10 @@ def plan(db, config, text, today=None, item=None):
     opened = plan_open(first)
     if opened:
         return opened
+    if is_absence_short(db, text) and not is_command(text):
+        p = plan_absence(db, text, today, config, short=True)
+        if p:
+            return p
     if P_TIDYRULE.search(text) and not P_ASK.search(text):
         return {"kind": "tidyrules", "text": text[:1500], "warn": []}
     if not is_command(text) and not P_TG_COOL.match(text) and not (P_TG_PASS.match(first) and assist.intent(first)):
