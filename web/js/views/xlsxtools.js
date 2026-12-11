@@ -3,6 +3,7 @@ import { el, guarded, toast, modal, askConfirm } from '../ui.js';
 import { api } from '../api.js';
 import { showMenu } from '../ctxmenu.js';
 import { colLetter, isNumericText } from './xlsxcalc.js';
+import { scrollToCell } from './xlsxgrid.js';
 
 const FILL_SWATCHES = [
     ['', '색 없음'], ['#FFF2CC', '연노랑'], ['#DCE6F7', '연파랑'],
@@ -154,7 +155,7 @@ export function findNextCell(ed, query) {
         const r = Math.floor(idx / ncols), c = idx % ncols;
         if (String(ed.displayValue(sh, r, c)).toLowerCase().includes(q)) {
             ed.select(r, c);
-            ed.cellMap.get(`${r},${c}`)?.scrollIntoView({ block: 'center', inline: 'center' });
+            scrollToCell(ed, r, c, 'center');
             return;
         }
     }

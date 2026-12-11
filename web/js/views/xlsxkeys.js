@@ -3,6 +3,7 @@ import { el, toast } from '../ui.js';
 import { XLSX_LIMITS, rangeToTsv } from './xlsxcalc.js';
 import { shiftFormula, fillSeries, dataEdge, lastUsed, todayText, nowTimeText, htmlTableToRows, parseTsv } from './xlsxref.js';
 import { toggleBold, autoFunc } from './xlsxtools.js';
+import { scrollToCell } from './xlsxgrid.js';
 
 const { MAX_ROWS, MAX_COLS } = XLSX_LIMITS;
 const PAGE_ROWS = 20;
@@ -39,20 +40,30 @@ export function writeCells(ed, list, { select = true } = {}) {
     return entries.length;
 }
 
-// 되돌리기·다시 하기: 한쪽 더미에서 꺼내 반대쪽 더미에 지금 값을 넣음
+// 되돌리기·다시 하기: 한쪽 더미에서 꺼내 반대쪽 더미에 '반대로 할 일'을 넣음.
+// 기록 하나 = 한 동작. kind 가 없거나 'cells' 면 칸 값({r, c, prev}) 묶음,
+// 그 밖 종류(서식·병합·열 너비·숨김·줄 넣기 …)는 UNDO_KINDS 에 '되돌리고 반대 기록을 돌려주는' 함수를 더함 (X0b 틀, X2~X6 이 씀).
+export const UNDO_KINDS = {
+    cells(ed, item) {
+        const sh = ed.sheet(), back = [];
+        for (const { r, c, prev } of item.entries) {
+            if (!sh.rows[r] || c >= sh.rows[r].length) continue;
+            back.push({ r, c, prev: sh.rows[r][c] });
+            sh.rows[r][c] = prev;
+        }
+        return { ...item, entries: back };
+    },
+};
+
 export function historyStep(ed, redo = false) {
     if (ed.viewing) return;
     const from = redo ? ed.redoStack : ed.undoStack, to = redo ? ed.undoStack : ed.redoStack;
     const last = from.pop();
     if (!last) return toast(redo ? '다시 할 것이 없어요' : '되돌릴 것이 없어요');
     ed.active = Math.min(last.sheetIdx, ed.sheets.length - 1);
-    const sh = ed.sheet(), back = [];
-    for (const { r, c, prev } of last.entries) {
-        if (!sh.rows[r] || c >= sh.rows[r].length) continue;
-        back.push({ r, c, prev: sh.rows[r][c] });
-        sh.rows[r][c] = prev;
-    }
-    to.push({ sheetIdx: last.sheetIdx, entries: back });
+    const run = UNDO_KINDS[last.kind || 'cells'];
+    if (!run) return;
+    to.push(run(ed, last));
     ed.renderSheets(); ed.renderGrid(); ed.syncFx();
     ed.undoBtn.disabled = !ed.undoStack.length;
     if (ed.redoBtn) ed.redoBtn.disabled = !ed.redoStack.length;
@@ -307,7 +318,7 @@ export function onGridKey(ed, e) {
     const last = { r: sh.rows.length - 1, c: sh.rows[0].length - 1 };
     const go = (r, c, extend = e.shiftKey) => {
         ed.select(r, c, extend);
-        ed.cellMap.get(`${r},${c}`)?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+        scrollToCell(ed, r, c);
     };
     const arrows = { ArrowUp: [-1, 0], ArrowDown: [1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1] };
     const edit = fn => { e.preventDefault(); if (ed.viewing) return ed.viewHint(); fn(); };
