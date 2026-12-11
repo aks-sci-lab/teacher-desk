@@ -50,7 +50,8 @@ def capture_pumui_item(app, q, body):
     except ValueError as e:
         raise ApiError(400, str(e))
     st = pumui_mod.state(app.db)
-    return {"ok": True, "id": iid, "count": len(st["items"]), "total": st["sum"]["total"]}
+    # 어느 품의에 담겼는지(EF1: 에듀파인 화면에서 고른 품의) 제목을 같이 — 확장 알림에 보임
+    return {"ok": True, "id": iid, "count": len(st["items"]), "total": st["sum"]["total"], "title": st["draft"]["title"]}
 
 
 # ---- 나이스 입력 칸 채우기: 구조 받기 · 채우기 요청 가져가기(기다려 받기) · 결과 받기 ----

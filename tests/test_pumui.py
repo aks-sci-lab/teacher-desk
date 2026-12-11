@@ -296,6 +296,7 @@ class PumuiCaptureTests(unittest.TestCase):
             self.assertEqual(self.ext("POST", "/capture/item", body, key=False)[0], 401)
             st, r = self.ext("POST", "/capture/item", body)
             self.assertEqual(st, 200, r)
+            self.assertEqual(r["title"], self.req("GET", "/api/pumui")[1]["draft"]["title"])   # EF1 확장 알림에 품의 제목
             it = next(i for i in self.req("GET", "/api/pumui")[1]["items"] if i["id"] == r["id"])
             self.assertEqual((it["seller"], it["price"], it["qty"], it["source"], it["note"]), ("G마켓", 3200, 2, "확장", ""))
             self.assertNotIn("\n", it["name"])

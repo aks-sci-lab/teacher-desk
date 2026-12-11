@@ -51,7 +51,7 @@
     last = { url: it.url, at: Date.now() };
     const item = { name: it.name, spec: it.spec, qty: pageQty(), price: it.price, ship: it.ship, url: it.url };
     chrome.runtime.sendMessage({ type: 'DESK_PUMUI_CLICK', item }).then((r) => {
-      toast(r?.ok ? `🧾 품의에 담았어요: ${item.name} (지금 ${r.count}개 · ${Number(r.total || 0).toLocaleString('ko-KR')}원)`
+      toast(r?.ok ? `🧾 ${r.title ? `'${r.title}' ` : ''}품의에 담았어요: ${item.name} (지금 ${r.count}개 · ${Number(r.total || 0).toLocaleString('ko-KR')}원)`
         : (r?.error || '담지 못했어요'), Boolean(r?.ok));
     }).catch(() => toast('확장이 새로 바뀌었어요. 페이지를 새로 고친 뒤 다시 눌러 주세요', false));
   }, true);
