@@ -43,6 +43,13 @@ class DateTests(unittest.TestCase):
         self.assertEqual(dates("1.5배 늘어남"), [])
         self.assertEqual(dates("3/4 분기 예산 13/20 항목"), [])
         self.assertEqual(dates("2월 30일"), [])
+        # 온전한 날짜 뒤 '1/2'·'2/3' 은 몇 번째 표시 (12-11 학생 제출 목록 쪽지)
+        self.assertEqual(dates("2026-10-16 12:10:46 홍길동 1/2"), [("2026-10-16", None)])
+        self.assertEqual(dates("2026-11-27 11:59:04 홍길동 3/3 (최신)"), [("2026-11-27", None)])
+        # 요일이 붙거나 앞에 온전한 날짜가 없으면 그대로 날짜
+        self.assertEqual(dates("2026. 10. 20. 공문, 1/5(화)까지"), [("2026-10-20", None), ("2027-01-05", None)])
+        self.assertEqual(dates("1/2 회의"), [("2027-01-02", None)])
+        self.assertEqual(dates("2026-10-16 접수\n1/2 마감"), [("2026-10-16", None), ("2027-01-02", None)])
 
     def test_times(self):
         self.assertEqual(extract.find_time(" 15:00까지"), "15:00")
