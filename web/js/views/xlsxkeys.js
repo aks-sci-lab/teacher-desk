@@ -201,11 +201,13 @@ export function setupGridExtras(ed) {
         if (ed.editing) return;
         if (ed.viewing) { ed.viewHint(); return; }
         if (ed.isLocked(ed.sel.r, ed.sel.c)) { toast('이 칸은 엑셀에서 고쳐 주세요', 'error'); return; }
-        ed.editing = true; ed.editInp = ed.keyIn; ed.editPos = { ...ed.sel };
+        ed.editing = true; ed.enterMode = true; ed.editInp = ed.keyIn; ed.editPos = { ...ed.sel };
         ed.keyIn.classList.add('typing');
     });
+    ed.keyIn.addEventListener('compositionend', () => arrowAfterIme(ed));
     ed.keyIn.addEventListener('keydown', e => {
-        if (!ed.editing || ed.editInp !== ed.keyIn || e.isComposing || e.keyCode === 229) return;
+        if (!ed.editing || ed.editInp !== ed.keyIn) return;
+        if ((e.isComposing || e.keyCode === 229) && !EDIT_ARROWS[e.code]) return;
         e.stopPropagation();
         editKeys(ed, e);
     });
@@ -218,9 +220,27 @@ export function setupGridExtras(ed) {
     ed.gridWrap.addEventListener('focus', () => ed.keyIn.focus({ preventScroll: true }));
 }
 
+const EDIT_ARROWS = { ArrowUp: [-1, 0], ArrowDown: [1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1] };
+
+// 한글 조합 중에 누른 화살표는 조합이 끝난 뒤 옮김 (조합 중 키는 'Process' 로 오므로 e.code 로 봄)
+export function arrowAfterIme(ed) {
+    const p = ed.pendingArrow;
+    if (!p) return;
+    ed.pendingArrow = null;
+    setTimeout(() => { if (!ed.editing) return; ed.finishEdit(true); ed.moveSel(p[0], p[1], p[2]); ed.focusGrid(); }, 0);
+}
+
 // 칸 고치는 중 키 (보통 입력칸·한글 입력칸 같이 씀)
 export function editKeys(ed, e) {
     const mod = e.ctrlKey || e.metaKey;
+    const arrow = EDIT_ARROWS[e.code];
+    if (arrow && ed.enterMode && !mod && !e.altKey) {   // 입력 모드: 화살표 = 입력 끝내고 그 방향 칸으로 (엑셀처럼)
+        e.preventDefault();
+        if (e.isComposing || e.keyCode === 229) { ed.pendingArrow = [...arrow, e.shiftKey]; return; }
+        ed.finishEdit(true); ed.moveSel(arrow[0], arrow[1], e.shiftKey); ed.focusGrid();
+        return;
+    }
+    if (e.key === 'F2') { e.preventDefault(); ed.enterMode = !ed.enterMode; return; }   // 엑셀처럼 F2 = 입력·고치기 모드 바꾸기
     if (e.key === 'Enter' && mod) {
         e.preventDefault();
         const val = ed.editInp?.value ?? '';
