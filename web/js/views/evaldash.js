@@ -1,0 +1,218 @@
+// 평가 첫 화면 = 한눈에 보기 (선생님 2026-12-09 "평가 메인 화면은 대시보드처럼 맡은 과목 평가 정보, 선택하면 그 평가로",
+// "중간·기말은 공통이니 필요 없어, 수행평가 진행 상황과 결시자 체크만", 12-11 시안 D4 확정).
+// - 이번 학기 내 수행평가 줄마다 칸 하나가 화면을 나눠 씀. 칸 안에는 반마다 한 줄: 반 · 상태 · 진행 막대 · 결시자 칩 · 큰 숫자
+// - 글자 크기는 화면 크기를 따라감(evaldash.css), 색은 차분하게(굵은 색 띠·진한 강조 없음)
+// - 칸을 누르면 그 평가로: 채점 앱 평가가 이어져 있으면 채점 앱, 아니면 평가 작업대, 평가가 없으면 새로 만들기
+// - 결시자 칩을 누르면 작은 창에서 인정·미인정·재응시(+날짜)
+// 자료: GET /api/evaldash (desk/evaldash.py)
+import { api } from '../api.js';
+import { el, clear, toast, guarded, errorState, loadingState, emptyState, stepNav } from '../ui.js';
+import { openPopover, closePopover } from '../popover.js';
+import { askMode } from './evalwb-mode.js';
+import { editSubject } from './evalplan-edit.js';
+
+const SHOW_ABS = 3;   // 한 줄에 결시자 칩을 이만큼까지, 넘으면 '+N'
+const KPI = [['grading', '채점 남은 반'], ['week', '이번 주 시행'], ['absent', '결시 확인'], ['empty', '날짜 빈 반']];
+const ST_CLASS = { done: 'done', now: 'now', open: 'now', soon: 'soon', plan: 'plan', none: 'plan' };
+
+// 칸 배치: 3개까지는 한 줄, 4~6개는 위 3칸 + 아래 나눔, 그 넘으면 세 칸씩. 줄 높이는 그 줄 반 수에 비례
+function layout(cards) {
+    const n = cards.length;
+    const lines = n <= 3 ? [cards] : n <= 6 ? [cards.slice(0, 3), cards.slice(3)] : [];
+    if (n > 6) for (let i = 0; i < n; i += 3) lines.push(cards.slice(i, i + 3));
+    const spans = [];
+    const weights = lines.map(line => {
+        line.forEach(() => spans.push(6 / line.length));
+        return Math.max(1, ...line.map(c => c.rows.length));
+    });
+    return { spans, rows: weights.map(w => `minmax(${(3 + w * 1.9).toFixed(1)}em, ${w}fr)`).join(' ') };
+}
+
+export function createDash({ openEval, openWs, openPlan }) {
+    const st = { year: 0, term: 0, data: null };
+    const node = el('div.ed');
+    const head = el('div.ed-head');
+    const board = el('div.ed-board');
+    node.append(head, board);
+
+    const load = guarded(async () => {
+        if (!st.data) clear(board, loadingState('평가 불러오는 중…'));
+        const qs = st.year ? `?year=${st.year}&term=${st.term}` : '';
+        try {
+            st.data = await api.get(`/api/evaldash${qs}`);
+        } catch (e) {
+            clear(board, errorState(e.message || String(e), () => load()));
+            return;
+        }
+        st.year = st.data.year;
+        st.term = st.data.term;
+        render();
+    });
+
+    // ---------------------------------------------------------------- 칸 누르기
+    const newEval = guarded(async c => {
+        const m = await askMode({ noSelf: true });
+        if (!m) return;
+        const d = await api.post('/api/evalwb', { title: c.title || c.label, mode: m, area_id: c.area_id });
+        openEval(d.id, 'plan');
+    });
+    const newLoose = guarded(async () => {
+        const m = await askMode({ noSelf: true });
+        if (!m) return;
+        const d = await api.post('/api/evalwb', { title: '새 평가', mode: m });
+        openEval(d.id, 'plan');
+    });
+    function openCard(c) {
+        closePopover();
+        if (c.ws) return openWs(c.ws);
+        if (c.draft_id) return openEval(c.draft_id);
+        if (c.kind === 'perf') return newEval(c);
+        return null;
+    }
+
+    // ⋯ : 채점 앱 평가 잇기·끊기
+    const linkMenu = guarded(async (anchor, c) => {
+        const { evals } = await api.get('/api/evaldash/exams');
+        const pick = guarded(async ws => {
+            await api.put('/api/evaldash/link', { area_id: c.area_id, ws });
+            closePopover();
+            toast(ws ? '채점 평가를 이었어요.' : '잇기를 끊었어요.');
+            load();
+        });
+        const list = (evals || []).filter(w => w.kind !== 'review');
+        openPopover(anchor, {
+            title: `${c.title} — 채점 평가 잇기`,
+            width: 380,
+            body: el('div.ed-pop',
+                el('p.small.muted', '이으면 이 칸을 눌렀을 때 그 채점 평가가 열리고, 반별 채점 진행·결시가 여기에 보여요.'),
+                list.length ? el('div.ed-pop-list', list.map(w => el(`button.ed-pop-item${w.id === c.ws ? '.on' : ''}`, {
+                    type: 'button', onclick: () => pick(w.id),
+                }, el('b', w.title || '이름 없는 평가'), el('span.small.muted', [w.subj, w.year && `${w.year}`, w.sem && `${w.sem}학기`].filter(Boolean).join(' · ')))))
+                    : el('p.small', '채점 앱에 만든 평가가 아직 없어요.'),
+                c.ws ? el('button.btn.small', { type: 'button', onclick: () => pick('') }, '잇기 끊기') : null),
+        });
+    });
+
+    // 결시자 칩 → 인정·미인정·재응시
+    function absentPop(anchor, c, r, a) {
+        const save = guarded(async (status, retake = '') => {
+            await api.put('/api/evaldash/absence', { area_id: c.area_id, cls: r.cls, no: a.no, status, retake });
+            closePopover();
+            load();
+        });
+        const day = el('input.input', { type: 'date', value: a.retake || '', 'aria-label': '재응시 날짜' });
+        const btn = (status, label) => el(`button.btn${a.status === status ? '.primary' : ''}`, { type: 'button', onclick: () => save(status) }, label);
+        openPopover(anchor, {
+            title: `${r.cls} ${a.no}번 ${a.name || ''} 결시`,
+            width: 320,
+            body: el('div.ed-pop',
+                el('div.ed-pop-acts', btn('인정', '인정 결시'), btn('미인정', '미인정')),
+                el('div.ed-pop-acts', day, el(`button.btn${a.status === '재응시' ? '.primary' : ''}`, {
+                    type: 'button', onclick: () => save('재응시', day.value),
+                }, '재응시')),
+                a.status ? el('button.linkbtn.small', { type: 'button', onclick: () => save('') }, '처리 지우기') : null),
+        });
+    }
+    function absentChip(c, r, a) {
+        const md = a.retake ? `${Number(a.retake.slice(5, 7))}/${Number(a.retake.slice(8, 10))}` : '';
+        const text = a.status ? `${a.name || `${a.no}번`} ${a.status}${md ? ` ${md}` : ''}` : `결시 ${a.name || `${a.no}번`} ?`;
+        return el(`button.ed-abs${a.status ? '.done' : ''}`, {
+            type: 'button', title: a.status ? '결시 처리 바꾸기' : '결시 확인하기 — 인정·미인정·재응시',
+            onclick: e => { e.stopPropagation(); if (c.area_id) absentPop(e.currentTarget, c, r, a); },
+        }, text);
+    }
+    function absents(c, r) {
+        const list = [...r.absent].sort((x, y) => (x.status ? 1 : 0) - (y.status ? 1 : 0));
+        if (list.length <= SHOW_ABS) return list.map(a => absentChip(c, r, a));
+        const more = list.length - (SHOW_ABS - 1);
+        return [...list.slice(0, SHOW_ABS - 1).map(a => absentChip(c, r, a)),
+            el('button.ed-abs.more', { type: 'button', title: '결시자 모두 보기', onclick: e => {
+                e.stopPropagation();
+                openPopover(e.currentTarget, { title: `${r.cls} 결시 ${list.length}명`, width: 340,
+                    body: el('div.ed-abs-all', list.map(a => absentChip(c, r, a))) });
+            } }, `+${more}`)];
+    }
+
+    function row(c, r) {
+        const pct = r.total ? Math.min(100, Math.round((r.count || 0) / r.total * 100)) : 0;
+        return el('div.ed-row',
+            el('b.ed-cls', r.cls),
+            el(`span.ed-st.${ST_CLASS[r.state] || 'plan'}`, r.label + (r.period && r.state !== 'done' ? ` ${r.period}교시` : '')),
+            el('div.ed-mid',
+                r.count != null ? el('div.ed-bar', el(`i${r.state === 'done' ? '.ok' : ''}`, { style: `width:${pct}%` })) : null,
+                r.absent.length ? el('div.ed-abs-line', absents(c, r)) : null),
+            el('span.ed-n', r.count != null ? [el('b', String(r.count)), el('small', `/${r.total ?? '?'}`)] : el('small', '–')));
+    }
+
+    function card(c, span) {
+        const sub = [c.subject, c.grade, c.kind === 'self' ? '학기에 하나' : c.label].filter(Boolean).join(' · ');
+        const hint = c.ws ? '채점 앱에서 열기' : c.draft_id ? '평가 열기' : '평가 만들기';
+        return el(`article.ed-card${c.kind === 'self' ? '.self' : ''}`, {
+            style: `grid-column: span ${span}`, tabIndex: 0, title: hint,
+            onclick: () => openCard(c),
+            onkeydown: e => { if (e.key === 'Enter' && e.target === e.currentTarget) openCard(c); },
+        },
+        el('div.ed-top',
+            el('b.ed-title', c.title),
+            el('span.grow'),
+            el(`span.chip${c.tone ? `.${c.tone}` : ''}`, c.head),
+            c.kind === 'perf' ? el('button.icon-btn.ed-more', { type: 'button', title: '채점 평가 잇기·끊기', 'aria-label': '더 보기',
+                onclick: e => { e.stopPropagation(); linkMenu(e.currentTarget, c); } }, '⋯') : null),
+        el('div.ed-sub', el('span', sub), c.ws ? el('span.chip.ac', '채점 이어짐') : null,
+            !c.draft_id && !c.ws && c.kind === 'perf' ? el('span.chip', '+ 평가 만들기') : null),
+        c.rows.length ? el('div.ed-rows', c.rows.map(r => row(c, r)))
+            : el('p.ed-none', c.kind === 'self' ? '아직 학생에게 올리지 않았어요.' : '계획서에 내 반이 없어요. 계획서에서 반을 정해 주세요.'));
+    }
+
+    // ---------------------------------------------------------------- 위 한 줄
+    const addMenu = e => {
+        const empty = (st.data?.cards || []).filter(c => c.kind === 'perf' && !c.draft_id && !c.ws);
+        openPopover(e.currentTarget, {
+            title: '새 평가', width: 340,
+            body: el('div.ed-pop',
+                empty.length ? el('div.ed-pop-list', empty.map(c => el('button.ed-pop-item', { type: 'button', onclick: () => { closePopover(); newEval(c); } },
+                    el('b', c.title), el('span.small.muted', `${c.subject} · ${c.label}`)))) : null,
+                el('button.btn.small', { type: 'button', onclick: () => { closePopover(); newLoose(); } }, '계획서에 없는 평가 만들기')),
+        });
+    };
+    const addSubject = () => editSubject(null, () => openPlan());
+    function header() {
+        const d = st.data;
+        const [y0, t0] = d.now;
+        const step = dir => {
+            let t = st.term + dir;
+            let y = st.year;
+            if (t < 1) { t = 2; y -= 1; } else if (t > 2) { t = 1; y += 1; }
+            st.year = y;
+            st.term = t;
+            load();
+        };
+        clear(head,
+            el('h1.ed-h1', '평가'),
+            stepNav({ label: `${st.year} ${st.term}학기`, onStep: step, atToday: st.year === y0 && st.term === t0,
+                onToday: () => { st.year = y0; st.term = t0; load(); }, todayLabel: '이번 학기', prevTitle: '앞 학기', nextTitle: '다음 학기' }),
+            el('div.ed-kpi', KPI.map(([k, label]) => el(`span${d.counts[k] ? '' : '.zero'}`, el('b', String(d.counts[k] || 0)), label))),
+            el('span.grow'),
+            el('button.btn.small', { type: 'button', title: '과목별 평가계획서 보기·고치기', onclick: () => openPlan() }, '계획서'),
+            el('button.btn.small', { type: 'button', onclick: addMenu }, '+ 평가'),
+            el('button.btn.small', { type: 'button', onclick: addSubject }, '+ 과목'));
+    }
+
+    function render() {
+        if (!st.data) return;
+        closePopover();
+        header();
+        const cards = st.data.cards;
+        if (!cards.length) {
+            clear(board, emptyState(`${st.year}학년도 ${st.term}학기 계획서에 내가 맡은 수행평가가 없어요.`, {
+                label: '계획서 열기', onClick: () => openPlan(), hint: '과목을 더하고 평가계획서에 내 담당 수행평가 줄을 넣으면 여기에 반별로 보여요.' }));
+            board.style.gridTemplateRows = '';
+            return;
+        }
+        const { spans, rows } = layout(cards);
+        board.style.gridTemplateRows = rows;
+        clear(board, cards.map((c, i) => card(c, spans[i])));
+    }
+
+    return { node, refresh: () => load() };
+}

@@ -19,7 +19,7 @@ const remember = (k, v) => { try { localStorage.setItem(k, v); } catch { /* 저�
 const recall = k => { try { return localStorage.getItem(k); } catch { return null; } };
 const fmtRatio = n => `${Number(n || 0).toLocaleString('ko-KR', { maximumFractionDigits: 1 })}%`;
 
-export function createHome({ openEval, openEvalAi }) {
+export function createHome({ openEval, openEvalAi, onDash = null }) {
     const st = { subject: Number(recall(SUB_KEY)) || null, year: 0, term: 0, view: recall(VIEW_KEY) === 'plan' ? 'plan' : 'eval', data: null };
     const node = el('div.eh');
     const head = el('div.eh-head');
@@ -57,6 +57,7 @@ export function createHome({ openEval, openEvalAi }) {
             load();
         };
         clear(head,
+            onDash ? el('button.btn.small', { type: 'button', title: '평가 한눈에 보기로', onclick: onDash }, '← 한눈에') : null,   // 12-11 첫 화면 = 한눈에 보기(evaldash.js)
             el('h1.eh-title', '평가'),
             el('div.eh-subjects', { role: 'tablist', 'aria-label': '과목' }, d.subjects.map(s => el('button.eh-subj', {
                 type: 'button', role: 'tab', ariaSelected: String(s.id === d.subject?.id),
