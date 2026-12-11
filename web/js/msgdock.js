@@ -26,7 +26,7 @@ const slot = document.getElementById('lm-msg');
 if (slot) slot.append(rail); else app.append(rail);
 app.append(panel);
 
-let handlers = { onShow() {}, onHide() {}, newMemo() {}, big() {}, openMemo() {} };
+let handlers = { onShow() {}, onHide() {}, newMemo() {}, openMemo() {} };
 
 // ---- 책갈피: 메신저 줄 아래 안 읽은 쪽지 보낸 사람 (띠 밖에 두어 마우스를 올려도 칸이 펼쳐지지 않음) ----
 // 0.6.163 왼쪽 메뉴 안에 이름 앞 두 글자 동그라미 3개까지 + 나머지 '+N'
@@ -91,8 +91,6 @@ head.append(
     el('h2', '💬 메신저'),
     el('div.dock-actions.lbl-btns',
         el('button.btn.small.primary', { type: 'button', title: '새 쪽지 쓰기', onclick: () => handlers.newMemo() }, '✉ 새 쪽지'),
-        el('button.icon-btn', { type: 'button', title: '크게 보기 (사람 | 쪽지 목록 | 쪽지 — 여러 쪽지를 한꺼번에 정리할 때)', 'aria-label': '크게 보기', 'data-lbl': '크게',
-            onclick: () => { slide.close(); handlers.big(); } }, '⤢'),
         pinBtn, foldBtn));
 
 // 고정 켜고 끌 때: 고정이면 늘 펼쳐 둠 (화면은 옆으로 비킴)
