@@ -208,9 +208,21 @@
     z-index: 3;
 }
 
-.xlsx-col-rz:hover {
+.xlsx-col-rz:hover, .xlsx-row-rz:hover {
     background: var(--accent);
 }
+
+/* X3 줄 높이 끌기: 줄 번호 아래 끝 */
+.xlsx-row-rz { position: absolute; left: 0; bottom: -3px; width: 100%; height: 6px; cursor: row-resize; z-index: 3; }
+.xlsx-tbl tr.xlsx-hidr > th.xlsx-rn, .xlsx-tbl thead th.xlsx-hidc { cursor: pointer; }
+
+/* X3 틀 고정: 고정한 줄은 머리줄 아래, 고정한 열은 줄 번호 오른쪽에 붙어 있음 (겹침: 고정 열 1 < 고정 줄 2 < 둘 다 3) */
+.xlsx-tbl tr.xlsx-fzr > * { position: sticky; top: var(--fzt); z-index: 2; }
+.xlsx-tbl tr.xlsx-fzr > th.xlsx-rn { z-index: 4; }
+.xlsx-tbl td.xlsx-fzc { position: sticky; z-index: 1; }
+.xlsx-tbl tr.xlsx-fzr > td.xlsx-fzc, .xlsx-tbl thead th.xlsx-fzc { z-index: 3; }
+.xlsx-tbl tr.xlsx-fzlast > * { border-bottom: 2px solid var(--line-strong); }
+.xlsx-tbl .xlsx-fzcl, .xlsx-tbl thead th.xlsx-fzc:has(+ th:not(.xlsx-fzc)) { border-right: 2px solid var(--line-strong); }
 
 .xlsx-tbl th.xlsx-rn,
 .xlsx-tbl thead th.xlsx-corner {

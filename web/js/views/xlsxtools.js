@@ -5,6 +5,7 @@ import { showMenu } from '../ctxmenu.js';
 import { colLetter, isNumericText } from './xlsxcalc.js';
 import { scrollToCell } from './xlsxgrid.js';
 import { buildFmtBar, openFormatDialog, toggleProp, setProp } from './xlsxfmtui.js';
+import { toggleMerge, toggleFreeze, hideSel, unhideSel, sizeDialog, headMenuItems } from './xlsxlayout.js';
 
 const toolBtn = (ico, label, title, fn, cls = '') => el(`button.hwp-tool${cls}`, { type: 'button', title, onclick: fn },
     el('span.hwp-ico.txt', ico), el('small', label));
@@ -49,7 +50,7 @@ export function buildPanel(ed) {
                 toolBtn('✂', '잘라내기', '선택 범위 잘라내기 (Ctrl+X)', () => { ed.copyRange(); ed.clearRange(); }),
                 toolBtn('⌫', '지우기', '선택 범위 비우기 (Delete)', () => ed.clearRange()),
                 toolBtn('▣', '전체', '시트 전체 선택 (Ctrl+A)', () => { const sh = ed.sheet(); ed.selectRange(0, 0, sh.rows.length - 1, sh.rows[0].length - 1); }),
-                ed.existing ? null : toolBtn('⊞', '병합', '선택한 여러 칸 병합 / 풀기', () => toggleMerge(ed))),
+                toolBtn('⊞', '병합', '선택한 여러 칸 병합 / 풀기', guarded(() => toggleMerge(ed)))),
             findInp),
         grp('수식', 'Alt+=',
             el('div.hwp-tools',
@@ -57,12 +58,19 @@ export function buildPanel(ed) {
                 toolBtn('x̄', '평균', '선택 범위 아래/오른쪽에 =AVERAGE(...) 넣기', () => autoFunc(ed, 'AVERAGE')),
                 toolBtn('↑', '최댓값', '선택 범위 아래/오른쪽에 =MAX(...) 넣기', () => autoFunc(ed, 'MAX')),
                 toolBtn('↓', '최솟값', '선택 범위 아래/오른쪽에 =MIN(...) 넣기', () => autoFunc(ed, 'MIN')))),
-        ed.existing ? null : grp('줄·열', null,
+        grp('줄·열', null,
             el('div.hwp-tools',
-                toolBtn('+줄', '줄 넣기', '아래에 줄 넣기', () => ed.addRow()),
-                toolBtn('-줄', '줄 지우기', '선택한 줄 지우기', () => ed.delRow()),
-                toolBtn('+열', '열 넣기', '오른쪽에 열 넣기', () => ed.addCol()),
-                toolBtn('-열', '열 지우기', '선택한 열 지우기', () => ed.delCol()))));
+                toolBtn('❄', '틀 고정', '고른 칸의 위 줄·왼쪽 열을 고정 / 풀기 (A1 이면 첫 줄만)', () => toggleFreeze(ed)),
+                toolBtn('⇕', '줄 높이', '고른 줄의 높이 정하기 (줄 번호 아래 끝을 끌어도 돼요)', () => sizeDialog(ed, 'row')),
+                toolBtn('⇔', '열 너비', '고른 열의 너비 정하기 (열 머리 오른쪽 끝을 끌어도 돼요)', () => sizeDialog(ed, 'col')),
+                toolBtn('▤', '줄 숨김', '고른 줄 숨기기 (Ctrl+9, 취소는 Ctrl+Shift+9)', () => hideSel(ed, 'row', true)),
+                toolBtn('▥', '열 숨김', '고른 열 숨기기 (Ctrl+0, 취소는 Ctrl+Shift+0)', () => hideSel(ed, 'col', true)),
+                toolBtn('◉', '숨김 취소', '고른 범위 안 숨긴 줄·열 다시 보이기 (가는 띠를 두 번 눌러도 돼요)', () => unhideSel(ed)),
+                ...(ed.existing ? [] : [
+                    toolBtn('+줄', '줄 넣기', '아래에 줄 넣기', () => ed.addRow()),
+                    toolBtn('-줄', '줄 지우기', '선택한 줄 지우기', () => ed.delRow()),
+                    toolBtn('+열', '열 넣기', '오른쪽에 열 넣기', () => ed.addCol()),
+                    toolBtn('-열', '열 지우기', '선택한 열 지우기', () => ed.delCol())]))));
 
     const keys = el('details.hwp-keys',
         el('summary', '엑셀 단축키'),
@@ -80,6 +88,7 @@ export function buildPanel(ed) {
             el('dt', el('kbd', 'Ctrl+B / I / U')), el('dd', '굵게 · 기울임 · 밑줄'),
             el('dt', el('kbd', 'Ctrl+1')), el('dd', '셀 서식 창'),
             el('dt', el('kbd', 'Ctrl+Shift+1 / 3 / 5')), el('dd', '숫자 1,234.00 · 날짜 · 백분율'),
+            el('dt', el('kbd', 'Ctrl+9 / Ctrl+0')), el('dd', '줄 · 열 숨기기 (Shift 같이 누르면 취소)'),
             el('dt', el('kbd', '오른쪽 아래 네모')), el('dd', '끌어서 채우기 (1·2·3, 1반·2반, 날짜, 요일)'),
             el('dt', el('kbd', 'Delete')), el('dd', '선택 칸 지우기')));
 
@@ -107,21 +116,6 @@ export function findNextCell(ed, query) {
 export function toggleBold(ed) { toggleProp(ed, 'b'); }
 export function setAlign(ed, a) { setProp(ed, { h: a }); }
 export function setFill(ed, hex) { setProp(ed, { fill: hex }); }
-
-export function toggleMerge(ed) {
-    if (ed.existing) return;
-    const sh = ed.sheet(), b = ed.bounds();
-    const hitIdx = (sh.merges || []).findIndex(([r1, c1, r2, c2]) => !(r2 < b.r1 || r1 > b.r2 || c2 < b.c1 || c1 > b.c2));
-    if (hitIdx >= 0) {
-        sh.merges.splice(hitIdx, 1);
-        ed.renderGrid(); ed.markDirty();
-        toast('칸 병합을 풀었습니다');
-        return;
-    }
-    if (b.r1 === b.r2 && b.c1 === b.c2) return toast('병합할 여러 칸을 드래그로 선택해 주세요');
-    sh.merges.push([b.r1, b.c1, b.r2, b.c2]);
-    ed.select(b.r1, b.c1); ed.renderGrid(); ed.markDirty();
-}
 
 export function autoFunc(ed, fnName = 'SUM') {
     const sh = ed.sheet(), b = ed.bounds();
@@ -164,10 +158,11 @@ export function showCellMenu(ed, e, r, c) {
         { label: 'Σ 선택 범위 합계 넣기', onclick: () => autoFunc(ed, 'SUM') },
         '-',
         { label: '셀 서식… (Ctrl+1)', onclick: () => openFormatDialog(ed) },
+        { label: '⊞ 칸 병합 / 풀기', onclick: guarded(() => toggleMerge(ed)) },
+        { label: (ed.sheet().freeze || [0, 0]).some(Boolean) ? '❄ 틀 고정 풀기' : '❄ 여기서 틀 고정', onclick: () => toggleFreeze(ed) },
     ];
     if (!ed.existing) {
         items.push(
-            { label: '⊞ 칸 병합 / 풀기', onclick: () => toggleMerge(ed) },
             '-',
             { label: '+ 아래에 줄 넣기', onclick: () => ed.addRow() },
             { label: '- 이 줄 지우기', onclick: () => ed.delRow() },
@@ -178,9 +173,22 @@ export function showCellMenu(ed, e, r, c) {
     showMenu(e.clientX, e.clientY, items);
 }
 
+// 줄 번호·열 머리 오른쪽 클릭: 숨기기·너비·틀 고정 (X3)
+export function showHeadMenu(ed, e, axis, idx) {
+    e.preventDefault();
+    const b = ed.bounds(), sh = ed.sheet();
+    const inSel = axis === 'row' ? idx >= b.r1 && idx <= b.r2 && b.c1 === 0 && b.c2 === sh.rows[0].length - 1
+        : idx >= b.c1 && idx <= b.c2 && b.r1 === 0 && b.r2 === sh.rows.length - 1;
+    if (!inSel) {
+        if (axis === 'row') ed.selectRange(idx, 0, idx, sh.rows[0].length - 1);
+        else ed.selectRange(0, idx, sh.rows.length - 1, idx);
+    }
+    showMenu(e.clientX, e.clientY, headMenuItems(ed, axis));
+}
+
 export function promptRenameSheet(ed, idx) {
     const inp = el('input', { type: 'text', value: ed.sheets[idx].name, style: 'width:100%' });
-    const close = modal({
+    const { close } = modal({
         title: '시트 이름 바꾸기', body: el('div', inp),
         actions: [
             el('button.btn.small', { type: 'button', onclick: () => close() }, '취소'),
