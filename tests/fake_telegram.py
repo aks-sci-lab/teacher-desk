@@ -104,7 +104,7 @@ class FakeTelegram:
         self.httpd = ThreadingHTTPServer(("127.0.0.1", port), H)
         self.port = self.httpd.server_address[1]
         self.base = f"http://127.0.0.1:{self.port}"
-        threading.Thread(target=self.httpd.serve_forever, daemon=True).start()
+        threading.Thread(target=self.httpd.serve_forever, kwargs={"poll_interval": 0.05}, daemon=True).start()
 
     def push(self, text, chat_id=111, chat_type="private", date=None):
         with self.cond:
