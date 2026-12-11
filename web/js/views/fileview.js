@@ -5,18 +5,43 @@
 // - 0.6.136 떠 있는 문서 창 (opts.float, docwin.js): 파일마다 창 하나라 PDF 주소·요청 번호는 창(탭)마다 따로 둠.
 import { api } from '../api.js';
 import { el, clear, guarded, toast } from '../ui.js';
-import { openTab, emit } from '../shell.js';
+import { openTab, emit, findTab, closeTab } from '../shell.js';
 import { openHwpEditor } from './hwpedit.js';
 
 const floatIds = new Map();   // 파일 경로 → 떠 있는 창 탭 id (같은 파일은 같은 창). id 에 파일 이름은 넣지 않음 (사용 기록)
 let floatSeq = 0;
 
 // [열기] 공통 (0.6.136 선생님 "문서가 팝업"): 한글은 한글 편집기, 그 밖은 앱 안 보기 — 둘 다 떠 있는 창으로
-export function openDocument(f, opts = {}) {
+// 12-11 선생님 "미리보기로 열리는 파일은 다른 미리보기 파일을 열면 자동으로 꺼지게": 미리보기 창은 한 번에 하나.
+// 미리보기 = 떠 있는 창으로 연 한글(보기 상태)·PDF·글자 보기. 고치는 중(✎ 고치기를 누름)이거나 저장 안 한 고침이 있으면 닫지 않음.
+const previewIds = new Set();
+function isPreview(tab) {
+    if (!tab?.float) return false;
+    if (tab.spec.unsaved?.()) return false;
+    const vb = tab.spec.viewBtn;
+    return !vb || !vb.classList.contains('on');   // 한글: [👁 보기만] 이 눌려 있으면 고치는 중
+}
+function trackPreview(tab) {
+    if (!tab?.id) return tab;
+    for (const id of [...previewIds]) {
+        if (id === tab.id) continue;
+        const old = findTab(id);
+        if (!old) previewIds.delete(id);
+        else if (isPreview(old)) { previewIds.delete(id); closeTab(id); }
+    }
+    if (tab.float) previewIds.add(tab.id);
+    return tab;
+}
+
+// [열기] 공통 (0.6.136 선생님 "문서가 팝업"): 한글은 한글 편집기, 그 밖은 앱 안 보기 — 둘 다 떠 있는 창으로
+export async function openDocument(f, opts = {}) {
     // 12-09 선생님 "미리보기에서는 편집창 안띄우기": 떠 있는 창으로 열면 보기 상태(view), 창 머리 [✎ 고치기]로 편집 칸
-    if (/\.hwpx?$/i.test(f.path || '')) return openHwpEditor({ path: f.path, name: f.name, float: opts.float !== false, view: opts.float !== false, winMode: opts.winMode });
-    if (/\.xlsx$/i.test(f.path || '')) return import('./xlsxedit.js').then(m => m.openXlsxEditor({ path: f.path, name: f.name, float: opts.float !== false, winMode: opts.winMode }));
-    return openFileView(f, { ...opts, float: opts.float !== false });
+    const float = opts.float !== false;
+    let tab;
+    if (/\.hwpx?$/i.test(f.path || '')) tab = await openHwpEditor({ path: f.path, name: f.name, float, view: float, winMode: opts.winMode });
+    else if (/\.xlsx$/i.test(f.path || '')) return import('./xlsxedit.js').then(m => m.openXlsxEditor({ path: f.path, name: f.name, float, winMode: opts.winMode }));   // 엑셀은 바로 고치는 편집기라 미리보기가 아님
+    else tab = await openFileView(f, { ...opts, float });
+    return float ? trackPreview(tab) : tab;
 }
 
 export async function openOriginal(path) {
