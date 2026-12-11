@@ -4,10 +4,11 @@ import { el, clear, guarded, toast, download, modal } from '../ui.js';
 import { openTab, closeTab, emit } from '../shell.js';
 import {
     colLetter, evalFormula, XLSX_LIMITS, isNumericText, normalizeSheet,
-    snapshotOrig, collectDiffs, buildMergeLookup, rangeBounds, rangeRefText, rangeStats, rangeToTsv,
+    snapshotOrig, collectDiffs, buildMergeLookup, rangeBounds, rangeRefText, rangeStats,
 } from './xlsxcalc.js';
 import { viewButton, drawViewButton } from '../hwp/viewmode.js';
-import { buildPanel, toggleBold, showCellMenu, promptRenameSheet } from './xlsxtools.js';
+import { buildPanel, showCellMenu, promptRenameSheet } from './xlsxtools.js';
+import { onGridKey, onPaste, copyRange, historyStep, setupGridExtras, placeGridExtras, editKeys, resetKeyIn } from './xlsxkeys.js';
 
 const { DEFAULT_COLS, MAX_ROWS, MAX_COLS } = XLSX_LIMITS;
 const MAX_UNDO = 40;
@@ -46,6 +47,7 @@ class XlsxEditor {
         this.saving = false;
         this.forceClose = false;
         this.undoStack = [];
+        this.redoStack = [];
         this.cellMap = new Map();
         this.loaded = false;
         this._onDocUp = () => { this.dragMode = null; };
@@ -69,8 +71,8 @@ class XlsxEditor {
             type: 'text', placeholder: '값 또는 수식 (=SUM(A1:A5))',
             onfocus: () => { if (this.isLocked(this.sel.r, this.sel.c)) { this.fxInp.blur(); toast('이 칸은 엑셀에서 고쳐 주세요', 'error'); } },
             onkeydown: e => {
-                if (e.key === 'Enter') { e.preventDefault(); this.setCell(this.sel.r, this.sel.c, this.fxInp.value); this.moveSel(1, 0); this.gridWrap.focus(); }
-                else if (e.key === 'Escape') { e.preventDefault(); this.syncFx(); this.gridWrap.focus(); }
+                if (e.key === 'Enter') { e.preventDefault(); this.setCell(this.sel.r, this.sel.c, this.fxInp.value); this.moveSel(1, 0); this.focusGrid(); }
+                else if (e.key === 'Escape') { e.preventDefault(); this.syncFx(); this.focusGrid(); }
             },
             onblur: () => {
                 if (this.isLocked(this.sel.r, this.sel.c)) return;
@@ -79,8 +81,10 @@ class XlsxEditor {
             },
         });
         this.gridWrap = el('div.xlsx-grid-wrap', { tabIndex: 0 });
-        this.gridWrap.addEventListener('keydown', e => this.onGridKey(e));
-        this.gridWrap.addEventListener('paste', e => this.onPaste(e));
+        this.gridWrap.addEventListener('keydown', e => onGridKey(this, e));
+        this.gridWrap.addEventListener('paste', e => onPaste(this, e));
+        this.gridWrap.addEventListener('scroll', () => { if (!this.editing) placeGridExtras(this); });
+        setupGridExtras(this);
         this.sheetBar = el('div.xlsx-sheets');
         this.statsEl = el('span.xlsx-stats', '');
 
@@ -99,7 +103,7 @@ class XlsxEditor {
         this.wrap.classList.toggle('viewing', this.viewing);
         this.fxInp.readOnly = this.viewing || this.isLocked(this.sel.r, this.sel.c);
         drawViewButton(this.tab.spec?.viewBtn, this.viewing);
-        if (!this.viewing) this.gridWrap.focus({ preventScroll: true });
+        if (!this.viewing) this.focusGrid({ preventScroll: true });
     }
 
     viewHint() { toast('미리보기예요. 고치려면 위 [✎ 고치기]를 누르거나 칸을 두 번 누르세요.', '', 4000); }
@@ -133,20 +137,15 @@ class XlsxEditor {
     pushUndo(entries) {
         if (!entries.length) return;
         this.undoStack.push({ sheetIdx: this.active, entries });
+        this.redoStack.length = 0;
+        if (this.redoBtn) this.redoBtn.disabled = true;
         if (this.undoStack.length > MAX_UNDO) this.undoStack.shift();
         this.undoBtn.disabled = false;
     }
 
-    undo() {
-        const last = this.undoStack.pop();
-        if (!last) return;
-        this.active = Math.min(last.sheetIdx, this.sheets.length - 1);
-        const sh = this.sheet();
-        for (const { r, c, prev } of last.entries) if (sh.rows[r] && c < sh.rows[r].length) sh.rows[r][c] = prev;
-        this.renderSheets(); this.renderGrid(); this.syncFx();
-        this.undoBtn.disabled = !this.undoStack.length;
-        this.markDirty();
-    }
+    undo() { historyStep(this, false); }
+    redo() { historyStep(this, true); }
+    focusGrid() { (this.keyIn || this.gridWrap).focus({ preventScroll: true }); }
 
     displayValue(sh, r, c) {
         const raw = sh.rows[r]?.[c] ?? '';
@@ -167,7 +166,7 @@ class XlsxEditor {
         const { spans, hidden } = buildMergeLookup(sh);
         this.cellMap.clear();
 
-        const corner = el('th.xlsx-corner', { title: '전체 선택 (Ctrl+A)', onmousedown: e => { e.preventDefault(); this.selectRange(0, 0, nrows - 1, ncols - 1); this.gridWrap.focus(); } }, '');
+        const corner = el('th.xlsx-corner', { title: '전체 선택 (Ctrl+A)', onmousedown: e => { e.preventDefault(); this.selectRange(0, 0, nrows - 1, ncols - 1); this.focusGrid(); } }, '');
         const theadRow = el('tr', corner);
         for (let c = 0; c < ncols; c++) {
             const th = el('th', { 'data-c': c }, colLetter(c));
@@ -178,7 +177,7 @@ class XlsxEditor {
                 if (e.shiftKey) this.selEnd = { r: nrows - 1, c };
                 else { this.sel = { r: 0, c }; this.selEnd = { r: nrows - 1, c }; }
                 this.dragMode = 'col';
-                this.highlightSel(); this.syncFx(); this.gridWrap.focus();
+                this.highlightSel(); this.syncFx(); this.focusGrid();
             });
             th.addEventListener('mouseenter', () => {
                 if (this.dragMode !== 'col') return;
@@ -197,7 +196,7 @@ class XlsxEditor {
                 if (e.shiftKey) this.selEnd = { r, c: ncols - 1 };
                 else { this.sel = { r, c: 0 }; this.selEnd = { r, c: ncols - 1 }; }
                 this.dragMode = 'row';
-                this.highlightSel(); this.syncFx(); this.gridWrap.focus();
+                this.highlightSel(); this.syncFx(); this.focusGrid();
             });
             rn.addEventListener('mouseenter', () => {
                 if (this.dragMode !== 'row') return;
@@ -219,7 +218,7 @@ class XlsxEditor {
                     if (e.shiftKey) this.selEnd = { r, c };
                     else { this.sel = { r, c }; this.selEnd = { r, c }; }
                     this.dragMode = 'cell';
-                    this.highlightSel(); this.syncFx(); this.gridWrap.focus();
+                    this.highlightSel(); this.syncFx(); this.focusGrid();
                 });
                 td.addEventListener('mouseenter', () => {
                     if (this.dragMode !== 'cell') return;
@@ -233,8 +232,10 @@ class XlsxEditor {
             tbody.append(tr);
         }
         this.tbl = el('table.xlsx-tbl', el('thead', theadRow), tbody);
+        const hadFocus = this.keyIn && document.activeElement === this.keyIn;
         clear(this.gridWrap, this.tbl);
         this.highlightSel();
+        if (hadFocus) this.focusGrid();   // 다시 그리면 입력칸이 빠졌다 들어오므로 키보드 자리를 되돌림
     }
 
     applyCellLook(sh, td, txt, r, c) {
@@ -281,6 +282,7 @@ class XlsxEditor {
             }
         }
         for (let c = b.c1; c <= b.c2; c++) this.tbl.querySelector(`thead th[data-c="${c}"]`)?.classList.add('on');
+        placeGridExtras(this);
         this.statsEl.textContent = rangeStats(sh, b, (s, r, c) => this.displayValue(s, r, c));
         if (!this.existing && this.boldBtn) {
             const st = sh.styles[`${this.sel.r},${this.sel.c}`] || {};
@@ -329,7 +331,7 @@ class XlsxEditor {
     startEdit(r, c, initChar = null) {
         if (this.viewing) return this.viewHint();
         if (this.isLocked(r, c)) return toast('이 칸은 엑셀에서 고쳐 주세요', 'error');
-        this.select(r, c);
+        if (r !== this.sel.r || c !== this.sel.c) this.select(r, c);   // 범위는 그대로 두어 Ctrl+Enter 로 한꺼번에 채움
         const td = this.cellMap.get(`${r},${c}`);
         if (!td) return;
         this.editing = true;
@@ -338,11 +340,7 @@ class XlsxEditor {
         this.editInp = inp; this.editPos = { r, c };
         clear(td, inp);
         inp.focus(); inp.setSelectionRange(cur.length, cur.length);
-        inp.addEventListener('keydown', e => {
-            if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); this.finishEdit(true); this.moveSel(1, 0); this.gridWrap.focus(); }
-            else if (e.key === 'Tab') { e.preventDefault(); e.stopPropagation(); this.finishEdit(true); this.moveSel(0, e.shiftKey ? -1 : 1); this.gridWrap.focus(); }
-            else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); this.finishEdit(false); this.gridWrap.focus(); }
-        });
+        inp.addEventListener('keydown', e => { e.stopPropagation(); editKeys(this, e); });
         inp.addEventListener('blur', () => { if (this.editing) this.finishEdit(true); });
     }
 
@@ -350,6 +348,7 @@ class XlsxEditor {
         if (!this.editing) return;
         this.editing = false;
         const { r, c } = this.editPos, val = this.editInp?.value ?? '';
+        if (this.editInp === this.keyIn) resetKeyIn(this);
         this.editInp = null;
         const td = this.cellMap.get(`${r},${c}`);
         if (td) clear(td, el('span.xlsx-cell-txt'));
@@ -382,11 +381,7 @@ class XlsxEditor {
         if (entries.length) { this.pushUndo(entries); this.refreshFormulaCells(); this.highlightSel(); this.syncFx(); this.markDirty(); }
     }
 
-    async copyRange() {
-        const tsv = rangeToTsv(this.sheet(), this.bounds(), (s, r, c) => this.displayValue(s, r, c));
-        try { await navigator.clipboard.writeText(tsv); toast('복사했습니다'); }
-        catch { toast('Ctrl+C 로 복사해 주세요'); }
-    }
+    copyRange() { return copyRange(this); }
 
     refreshCell(r, c) {
         const td = this.cellMap.get(`${r},${c}`), txt = td?.querySelector('.xlsx-cell-txt');
@@ -396,53 +391,6 @@ class XlsxEditor {
     refreshFormulaCells() {
         const sh = this.sheet();
         for (let r = 0; r < sh.rows.length; r++) for (let c = 0; c < sh.rows[r].length; c++) if (sh.rows[r][c]?.startsWith('=')) this.refreshCell(r, c);
-    }
-
-    onGridKey(e) {
-        if (this.editing) return;
-        const mod = e.ctrlKey || e.metaKey, k = e.key.toLowerCase();
-        if (mod && k === 's') { e.preventDefault(); this.save(); return; }
-        if (mod && k === 'z') { e.preventDefault(); if (!this.viewing) this.undo(); return; }
-        if (mod && k === 'c') { e.preventDefault(); this.copyRange(); return; }
-        if (mod && k === 'x') { e.preventDefault(); this.copyRange(); if (!this.viewing) this.clearRange(); return; }
-        if (mod && k === 'a') { e.preventDefault(); const sh = this.sheet(); this.selectRange(0, 0, sh.rows.length - 1, sh.rows[0].length - 1); return; }
-        if (mod && k === 'b' && !this.existing) { e.preventDefault(); toggleBold(this); return; }
-        if (e.key === 'ArrowUp') { e.preventDefault(); this.moveSel(-1, 0, e.shiftKey); }
-        else if (e.key === 'ArrowDown') { e.preventDefault(); this.moveSel(1, 0, e.shiftKey); }
-        else if (e.key === 'ArrowLeft') { e.preventDefault(); this.moveSel(0, -1, e.shiftKey); }
-        else if (e.key === 'ArrowRight') { e.preventDefault(); this.moveSel(0, 1, e.shiftKey); }
-        else if (e.key === 'Tab') { e.preventDefault(); this.moveSel(0, e.shiftKey ? -1 : 1); }
-        else if (e.key === 'Enter' || e.key === 'F2') { e.preventDefault(); this.startEdit(this.sel.r, this.sel.c); }
-        else if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); this.clearRange(); }
-        else if (!mod && !e.altKey && e.key.length === 1) { e.preventDefault(); this.startEdit(this.sel.r, this.sel.c, e.key); }
-    }
-
-    onPaste(e) {
-        if (this.editing) return;
-        if (this.viewing) { e.preventDefault(); return this.viewHint(); }
-        const text = e.clipboardData?.getData('text/plain');
-        if (!text) return;
-        e.preventDefault();
-        const sh = this.sheet(), lines = text.replace(/\r\n/g, '\n').replace(/\r/g, '\n').split('\n');
-        if (lines.length > 1 && lines[lines.length - 1] === '') lines.pop();
-        const entries = [];
-        let skipped = 0, maxR = this.sel.r, maxC = this.sel.c;
-        for (let dr = 0; dr < lines.length; dr++) {
-            const cols = lines[dr].split('\t'), r = this.sel.r + dr;
-            if (r >= MAX_ROWS) break;
-            while (r >= sh.rows.length) sh.rows.push(Array(sh.rows[0].length).fill(''));
-            for (let dc = 0; dc < cols.length; dc++) {
-                const c = this.sel.c + dc;
-                if (c >= MAX_COLS) break;
-                if (c >= sh.rows[0].length) sh.rows.forEach(row => { while (row.length <= c) row.push(''); });
-                if (this.isLocked(r, c)) { skipped++; continue; }
-                const prev = sh.rows[r][c];
-                if (prev !== cols[dc]) { entries.push({ r, c, prev }); sh.rows[r][c] = cols[dc]; }
-                maxR = Math.max(maxR, r); maxC = Math.max(maxC, c);
-            }
-        }
-        if (skipped) toast(`잠금 칸 ${skipped}개는 건너뛰었습니다 (엑셀에서 고쳐 주세요)`, 'error');
-        if (entries.length) { this.pushUndo(entries); this.selEnd = { r: maxR, c: maxC }; this.renderGrid(); this.syncFx(); this.markDirty(); }
     }
 
     addRow() { const sh = this.sheet(); if (sh.rows.length >= MAX_ROWS) return toast('최대 2000줄까지 넣을 수 있어요'); sh.rows.splice(this.sel.r + 1, 0, Array(sh.rows[0].length).fill('')); this.renderGrid(); this.markDirty(); }

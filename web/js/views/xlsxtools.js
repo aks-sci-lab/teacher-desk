@@ -58,11 +58,13 @@ export function buildPanel(ed) {
     ed.saveBtn = toolBtn('💾', '저장', '저장 (Ctrl+S)', guarded(() => ed.save()), '.main');
     ed.undoBtn = toolBtn('↶', '되돌리기', '되돌리기 (Ctrl+Z)', () => ed.undo());
     ed.undoBtn.disabled = true;
+    ed.redoBtn = toolBtn('↷', '다시', '다시 하기 (Ctrl+Y)', () => ed.redo());
+    ed.redoBtn.disabled = true;
     const copyBtn = toolBtn('📋', '복사', '선택 칸 복사 (Ctrl+C)', () => ed.copyRange());
     ed.exportBtn = toolBtn('⬇', '받기', '내 PC 로 내려받기', guarded(() => ed.exportFile()));
     const versBtn = inPlace(ed) ? toolBtn('🕘', '판 기록', '저장하기 전 옛 판 보기·되돌리기', guarded(() => openVersions(ed))) : null;
-    const quickTools = el('div.hwp-tools', { style: `grid-template-columns: repeat(${versBtn ? 5 : 4}, minmax(0, 1fr)); padding: 6px 0; border-bottom: 1px solid var(--line);` },
-        ed.saveBtn, ed.undoBtn, copyBtn, ed.exportBtn, versBtn);
+    const quickTools = el('div.hwp-tools', { style: `grid-template-columns: repeat(${versBtn ? 6 : 5}, minmax(0, 1fr)); padding: 6px 0; border-bottom: 1px solid var(--line);` },
+        ed.saveBtn, ed.undoBtn, ed.redoBtn, copyBtn, ed.exportBtn, versBtn);
 
     // 늘 보이는 빠른 서식 줄 (새 엑셀)
     let quickFmt = null;
@@ -128,7 +130,14 @@ export function buildPanel(ed) {
         el('dl',
             el('dt', el('kbd', 'Shift+화살표')), el('dd', '여러 칸 선택'),
             el('dt', el('kbd', 'Ctrl+C / V')), el('dd', '복사 · 붙여넣기'),
-            el('dt', el('kbd', 'Ctrl+Z / S')), el('dd', '되돌리기 · 저장'),
+            el('dt', el('kbd', 'Ctrl+Z / Y')), el('dd', '되돌리기 · 다시 하기'),
+            el('dt', el('kbd', 'F2')), el('dd', '칸 고치기 (Enter 는 아래 칸으로)'),
+            el('dt', el('kbd', 'Ctrl+화살표')), el('dd', '자료 끝으로 (Shift 같이 누르면 선택)'),
+            el('dt', el('kbd', 'Ctrl+D / R')), el('dd', '아래 · 오른쪽으로 채우기'),
+            el('dt', el('kbd', 'Ctrl+Enter')), el('dd', '선택 칸 모두에 같은 값'),
+            el('dt', el('kbd', 'Ctrl+; / Ctrl+Shift+;')), el('dd', '오늘 날짜 · 지금 시각'),
+            el('dt', el('kbd', 'Alt+=')), el('dd', '자동 합계'),
+            el('dt', el('kbd', '오른쪽 아래 네모')), el('dd', '끌어서 채우기 (1·2·3, 1반·2반, 날짜, 요일)'),
             el('dt', el('kbd', 'Delete')), el('dd', '선택 칸 지우기')));
 
     return el('aside.hwp-panel.xlsx-panel', fileHead, quickTools, quickFmt, tabs, keys);
