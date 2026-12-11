@@ -78,8 +78,15 @@ def steps(detail):
     return out
 
 
+def about(detail):
+    """'💬 메신저 › 쪽지 창 — 무슨 기능. ① …' 의 ① 앞 한 줄 (12-11 선생님 '관리함 안 남기'·'첨부 이름 칩'을 보고 "이건 뭐야":
+    카드 제목 아래에 어디서·무슨 기능인지 한 줄로 보여 줌). 없으면 빈 글."""
+    m = _STEP.search(detail)
+    return detail[:m.start()].strip().rstrip("—-·:：. ").strip() if m else ""
+
+
 def read_checks(path=None):
-    """PC-CHECKS.md → [{id, section, title, tag, text(제목 뒤 설명), steps, order(파일 차례), hash, urgent}]"""
+    """PC-CHECKS.md → [{id, section, title, tag, about(어디서·무슨 기능), text(제목 뒤 설명), steps, order(파일 차례), hash, urgent}]"""
     try:
         lines = (path or CHECKS_FILE).read_text(encoding="utf-8").splitlines()
     except OSError:
@@ -112,7 +119,7 @@ def read_checks(path=None):
             n += 1
         seen.add(cid)
         out.append({"id": cid, "section": section, "title": title, "tag": tag,
-                    "text": detail, "steps": steps(detail), "order": len(out) + 1, "hash": _h(raw.strip()), "urgent": top.startswith(URGENT)})
+                    "about": about(detail), "text": detail, "steps": steps(detail), "order": len(out) + 1, "hash": _h(raw.strip()), "urgent": top.startswith(URGENT)})
     return out
 
 
