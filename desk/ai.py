@@ -205,7 +205,7 @@ def new_items(db, result, limit=MAX_NEW_ITEMS):
 
 CLI_PREFIX = "cli:"   # 0.6.24 업무자료 AI 를 CLI 로: 모델 자리에 'cli:claude_cli:sonnet' 처럼 넣어 ask() 가 CLI 로 보냄
 API_PREFIX = "api:"   # 0.6.50 업무자료 AI 를 API 로: 'api:openai:gpt-5-mini' · 'api:compat:모델'
-WORK_CLI = ("claude_cli", "gemini_cli", "codex_cli")
+WORK_CLI = ("claude_cli", "gemini_cli", "codex_cli", "agy_cli")
 WORK_API = ("openai", "anthropic", "gemini", "compat")
 WORK_PROVIDERS = ("local",) + WORK_CLI + WORK_API
 _ACTIVE = {"config": None}   # pick_model 이 기억: ask() 가 외부로 보낼 때 API 키·'로컬 거치기' 설정을 읽음

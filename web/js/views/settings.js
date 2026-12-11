@@ -370,9 +370,9 @@ function gcalBox() {
 // 고급 항목 접기 (보통은 그대로 두는 칸)
 // ---- 0.6.50 AI 설정: 'AI 쓰기' + 어디로 가는지 표 / ① 업무자료 AI(이 PC·CLI·API) / ② 보내기 전 가리기 /
 //      ③ 일반 질문 AI / ④ LM Studio / ⑤ 자동 요약 / ⑥ 채팅창 (선생님 2026-12-01 "AI 설정 일관성 점검" 정리안)
-const WORK_NAMES = { local: 'LM Studio(이 PC)', claude_cli: 'Claude Code CLI', gemini_cli: 'Gemini CLI', codex_cli: 'Codex CLI',
+const WORK_NAMES = { local: 'LM Studio(이 PC)', claude_cli: 'Claude Code CLI', gemini_cli: 'Gemini CLI', codex_cli: 'Codex CLI', agy_cli: 'Antigravity CLI',
     openai: 'OpenAI API', anthropic: 'Claude API', gemini: 'Gemini API', compat: 'OpenAI 호환 API' };
-const WORK_CLI = ['claude_cli', 'gemini_cli', 'codex_cli'];
+const WORK_CLI = ['claude_cli', 'gemini_cli', 'codex_cli', 'agy_cli'];
 const WORK_API = [['openai', 'OpenAI (GPT)'], ['anthropic', 'Claude (Anthropic)'], ['gemini', 'Gemini (Google)'], ['compat', 'OpenAI 호환 주소 (OpenRouter 등)']];
 const API_KEYS = { openai: 'ai_openai_key', anthropic: 'ai_anthropic_key', gemini: 'ai_gemini_key', compat: 'ai_compat_key' };
 const API_MODELS = { openai: 'ai_openai_model', anthropic: 'ai_anthropic_model', gemini: 'ai_gemini_model', compat: 'ai_compat_model' };

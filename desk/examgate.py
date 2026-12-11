@@ -115,7 +115,8 @@ def make_handler(desk_port, config=None, token=None, db=None, data_dir=None):
                 return self.send_json(200, {"app": BRIDGE, "ready": True, "desk": True,
                                             "cli": {"claude": bool(cliai.find("claude_cli")),
                                                     "gemini": bool(cliai.find("gemini_cli")),
-                                                    "codex": bool(cliai.find("codex_cli")), "agy": False}})
+                                                    "codex": bool(cliai.find("codex_cli")),
+                                                    "agy": bool(cliai.find("agy_cli"))}})
             if path == "/v1/models":   # M2: 채점 앱의 CLI 설치·로그인·따로 업데이트 길은 없앰 — AI 는 데스크 설정 하나
                 if not self.authed():
                     return
