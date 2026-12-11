@@ -10,6 +10,7 @@ import { viewButton, drawViewButton } from '../hwp/viewmode.js';
 import { buildPanel, promptRenameSheet } from './xlsxtools.js';
 import { rebaseAfterSave, askOnConflict } from './xlsxsave.js';
 import { renderGrid, renderBody, scrollToCell } from './xlsxgrid.js';
+import { effStyle, formatValue, styleClass, fmtDiffs, snapshotFmt, parseInput, applyFmt } from './xlsxfmt.js';
 import { onGridKey, onPaste, copyRange, historyStep, setupGridExtras, placeGridExtras, editKeys, resetKeyIn } from './xlsxkeys.js';
 
 const { MAX_ROWS, MAX_COLS } = XLSX_LIMITS;
@@ -123,6 +124,8 @@ class XlsxEditor {
             else { res = await api.get(`/api/xlsxedit/file?path=${encodeURIComponent(this.src.path)}`); this.sheets = (res.sheets || []).map(normalizeSheet); }
             if (!this.sheets.length) this.sheets = [normalizeSheet({ name: 'Sheet1', rows: [['']] }, 0)];
             if (this.existing) { this.origSnap = snapshotOrig(this.sheets); this.baseSha = res?.sha || ''; }
+            this.xfs = res?.xfs?.length ? res.xfs : [{}];
+            snapshotFmt(this.sheets);
             this.undoStack.length = 0; this.redoStack.length = 0;   // 다시 열면(판 되돌리기 포함) 되돌리기 기록은 새로
             this.loaded = true;
             this.setState('준비됨', false);
@@ -169,20 +172,15 @@ class XlsxEditor {
 
     applyCellLook(sh, td, txt, r, c) {
         const key = `${r},${c}`;
-        const disp = this.displayValue(sh, r, c);
+        const st = effStyle(this, sh, r, c);
+        const disp = formatValue(this.displayValue(sh, r, c), st.nf);
         txt.textContent = disp;
-        const st = sh.styles[key];
         const locked = sh.lockedSet.has(key);
-        td.classList.toggle('bold', !!st?.b);
-        td.classList.toggle('al-left', st?.a === 'left');
-        td.classList.toggle('al-center', st?.a === 'center');
-        td.classList.toggle('al-right', st?.a === 'right');
-        td.classList.toggle('num', !st?.a && isNumericText(disp));
+        const cls = styleClass(this, st);
+        if (td._xs !== cls) { if (td._xs) td.classList.remove(td._xs); if (cls) td.classList.add(cls); td._xs = cls; }
+        td.classList.toggle('num', !st.h && isNumericText(this.displayValue(sh, r, c)));
         td.classList.toggle('locked', locked);
         td.title = locked ? '공유·배열 수식 칸은 엑셀에서 고쳐 주세요' : (sh.rows[r][c]?.startsWith('=') ? sh.rows[r][c] : '');
-        const fill = sh.fills[key];
-        const active = td.classList.contains('sel') || td.classList.contains('in-range');
-        td.style.background = (fill && !active) ? fill : '';
     }
 
     startResize(e, colIdx, th) {
@@ -196,10 +194,7 @@ class XlsxEditor {
     highlightSel() {
         if (!this.tbl) return;
         const sh = this.sheet(), b = this.bounds();
-        this.tbl.querySelectorAll('.sel, .in-range').forEach(x => {
-            x.classList.remove('sel', 'in-range');
-            x.style.background = sh.fills[`${x.dataset.r},${x.dataset.c}`] || '';
-        });
+        this.tbl.querySelectorAll('.sel, .in-range').forEach(x => x.classList.remove('sel', 'in-range'));
         this.tbl.querySelectorAll('th.on').forEach(x => x.classList.remove('on'));
         for (let r = b.r1; r <= b.r2; r++) {
             this.tbl.querySelector(`th.xlsx-rn[data-r="${r}"]`)?.classList.add('on');
@@ -207,19 +202,12 @@ class XlsxEditor {
                 const td = this.cellMap.get(`${r},${c}`);
                 if (!td) continue;
                 td.classList.add(r === this.sel.r && c === this.sel.c ? 'sel' : 'in-range');
-                td.style.background = '';
             }
         }
         for (let c = b.c1; c <= b.c2; c++) this.tbl.querySelector(`thead th[data-c="${c}"]`)?.classList.add('on');
         placeGridExtras(this);
         this.statsEl.textContent = rangeStats(sh, b, (s, r, c) => this.displayValue(s, r, c));
-        if (!this.existing && this.boldBtn) {
-            const st = sh.styles[`${this.sel.r},${this.sel.c}`] || {};
-            this.boldBtn.classList.toggle('on', !!st.b);
-            this.alLeftBtn.classList.toggle('on', st.a === 'left');
-            this.alCenterBtn.classList.toggle('on', st.a === 'center');
-            this.alRightBtn.classList.toggle('on', st.a === 'right');
-        }
+        this.syncFmtBar?.();
     }
 
     select(r, c, extend = false) {
@@ -243,8 +231,11 @@ class XlsxEditor {
     }
 
     moveSel(dr, dc, extend = false) {
-        const base = extend ? this.selEnd : this.sel;
-        this.select(base.r + dr, base.c + dc, extend);
+        const base = extend ? this.selEnd : this.sel, sh = this.sheet();
+        let r = base.r + dr, c = base.c + dc;   // 숨긴 줄·열은 건너뜀 (엑셀처럼)
+        while (dr && sh.hiddenRows?.has(r) && r > 0 && r < sh.rows.length - 1) r += dr;
+        while (dc && sh.hiddenCols?.has(c) && c > 0 && c < sh.rows[0].length - 1) c += dc;
+        this.select(r, c, extend);
         const focus = extend ? this.selEnd : this.sel;
         scrollToCell(this, focus.r, focus.c);
     }
@@ -289,9 +280,20 @@ class XlsxEditor {
     setCell(r, c, val) {
         if (this.viewing) return;
         if (this.isLocked(r, c)) return toast('이 칸은 엑셀에서 고쳐 주세요', 'error');
-        const sh = this.sheet(), prev = sh.rows[r]?.[c] ?? '', next = String(val ?? '');
+        const sh = this.sheet(), prev = sh.rows[r]?.[c] ?? '';
+        const cur = effStyle(this, sh, r, c), parsed = parseInput(val);   // 15%·1,000·2026.3.2 를 엑셀처럼 (X2)
+        const next = parsed.v;
         if (prev === next) { this.refreshCell(r, c); return; }
         this.pushUndo([{ r, c, prev }]);
+        const general = !cur.nf || cur.nf === 'General';   // 15% 는 숫자 형식 칸에도 백분율로 (엑셀처럼), 나머지는 '일반' 칸만
+        if (parsed.nf && (general || (parsed.nf.endsWith('%') && !/[%@]/.test(cur.nf)))) {
+            const keep = { sel: this.sel, selEnd: this.selEnd };
+            this.sel = { r, c }; this.selEnd = { r, c };
+            applyFmt(this, () => ({ nf: parsed.nf }), { quiet: true });
+            this.sel = keep.sel; this.selEnd = keep.selEnd;
+            const fmtItem = this.undoStack.pop(), valItem = this.undoStack.pop();
+            this.pushUndo({ kind: 'multi', items: [valItem, fmtItem] });   // 되돌리기 한 번에 값·형식 같이
+        }
         sh.rows[r][c] = next;
         this.refreshCell(r, c); this.refreshFormulaCells(); this.syncFx(); this.markDirty();
     }
@@ -357,7 +359,7 @@ class XlsxEditor {
                 path: this.src.path || '', output: this.src.output || '', tmp_id: this.tmpId,
                 target_path: this.targetPath, target_output: this.targetOutput,
                 base_sha: this.baseSha || '', as_copy: !!this.asCopy,
-                diffs: collectDiffs(this.sheets, this.origSnap),
+                diffs: [...collectDiffs(this.sheets, this.origSnap), ...fmtDiffs(this.sheets, sh => sh.part)],
             };
         }
         return {
@@ -365,8 +367,10 @@ class XlsxEditor {
             sheets: this.sheets.map(s => {
                 const cols = {};
                 for (const [k, px] of Object.entries(s.colWidths || {})) cols[k] = Math.max(4, Math.round(((px - 14) / 8) * 10) / 10);
-                return { name: s.name, rows: s.rows, merges: s.merges, styles: s.styles, fills: s.fills, cols };
+                return { name: s.name, rows: s.rows, merges: s.merges, cols };
             }),
+            // 새 엑셀도 서식은 기존 파일과 같은 길(바탕 0 + 바꿀 것)로 — 서버가 빈 파일을 만든 뒤 서식을 더함
+            fmts: fmtDiffs(this.sheets.map(sh => ({ ...sh, fmtSaved: {} })), (sh, i) => `xl/worksheets/sheet${i + 1}.xml`),
         };
     }
 
@@ -378,6 +382,7 @@ class XlsxEditor {
             const res = await api.post('/api/xlsxedit/save', this.payload());
             this.asCopy = false;
             if (this.existing) rebaseAfterSave(this, res);
+            snapshotFmt(this.sheets);
             if (res.target_path) { this.targetPath = res.target_path; this.tab.spec.file = { path: res.target_path, name: res.saved_as, ext: '.xlsx' }; }
             if (res.target_output) this.targetOutput = res.target_output;
             this.savedName = res.saved_as;

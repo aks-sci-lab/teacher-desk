@@ -188,6 +188,18 @@ def _atomic_write(target, data):
         raise ApiError(500, f"파일을 저장하지 못했습니다: {e}")
 
 
+def _blank_with_fmts(sheets, fmts):
+    """새 엑셀: 값·병합·열 너비로 빈 파일을 만든 뒤, 서식은 기존 파일과 같은 길(xlsxpatch 서식 차이)로 더함 (X2)."""
+    data = xlsxedit.write_blank(sheets)
+    if isinstance(fmts, list) and fmts:
+        try:
+            data = xlsxpatch.patch(data, [{"part": d.get("part"), "r": d.get("r"), "c": d.get("c"), "fmt": d.get("fmt")}
+                                          for d in fmts if isinstance(d, dict) and isinstance(d.get("fmt"), dict)])
+        except (xlsx.XlsxError, KeyError, TypeError, ValueError) as e:
+            raise ApiError(400, f"서식을 넣지 못했습니다: {e}")
+    return data
+
+
 def _sha(data):
     """파일 지문: 저장 기준이 디스크 파일과 같은지 보려고 (12-11 검토 X0a)."""
     return hashlib.sha256(data).hexdigest()[:20]
@@ -226,7 +238,7 @@ def get_xlsxedit_file(app, q, body):
             sheets = xlsxedit.read_editable(p.read_bytes())
         except xlsx.XlsxError as e:
             raise ApiError(400, str(e))
-        return {"name": p.name, "source": "output", "output": p.name, "editable_existing": True, "sheets": sheets, "sha": _sha(p.read_bytes())}
+        return {"name": p.name, "source": "output", "output": p.name, "editable_existing": True, "sheets": sheets, "sha": _sha(p.read_bytes()), "xfs": xlsxedit.read_xfs_bytes(p.read_bytes())}
 
     rel = text_field(q.get("path"), "파일", 500, required=True)
     p = _folder_xlsx(app, rel)
@@ -237,7 +249,7 @@ def get_xlsxedit_file(app, q, body):
         raise ApiError(400, str(e))
     from .. import fileopened
     fileopened.record(app.db, rel, "app")
-    return {"name": p.name, "source": "folder", "path": rel, "editable_existing": True, "sheets": sheets, "sha": _sha(data)}
+    return {"name": p.name, "source": "folder", "path": rel, "editable_existing": True, "sheets": sheets, "sha": _sha(data), "xfs": xlsxedit.read_xfs_bytes(data)}
 
 
 @api("POST", "/api/xlsxedit/open", raw=True)
@@ -257,7 +269,7 @@ def post_xlsxedit_open(app, q, body):
     _cleanup_tmp(app)
     tmp_id = secrets.token_hex(16)
     _atomic_write(_tmp_dir(app) / f"{tmp_id}.xlsx", raw)
-    return {"tmp_id": tmp_id, "name": name, "source": "local", "editable_existing": True, "sheets": sheets, "sha": _sha(raw)}
+    return {"tmp_id": tmp_id, "name": name, "source": "local", "editable_existing": True, "sheets": sheets, "sha": _sha(raw), "xfs": xlsxedit.read_xfs_bytes(raw)}
 
 
 @api("POST", "/api/xlsxedit/save")
@@ -281,7 +293,7 @@ def post_xlsxedit_save(app, q, body):
     elif source == "blank":
         sheets = body.get("sheets")
         need(isinstance(sheets, list) and len(sheets) > 0, "저장할 시트가 없습니다")
-        out_bytes = xlsxedit.write_blank(sheets)
+        out_bytes = _blank_with_fmts(sheets, body.get("fmts"))
     else:
         raise ApiError(400, "알 수 없는 저장 방식입니다")
 
@@ -332,7 +344,7 @@ def post_xlsxedit_export(app, q, body):
     elif source == "blank":
         sheets = body.get("sheets")
         need(isinstance(sheets, list) and len(sheets) > 0, "내려받을 시트가 없습니다")
-        data = xlsxedit.write_blank(sheets)
+        data = _blank_with_fmts(sheets, body.get("fmts"))
     else:
         raise ApiError(400, "알 수 없는 방식입니다")
     return (200, data, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", {"Cache-Control": "no-store"})

@@ -11,7 +11,7 @@ import zipfile
 import xml.etree.ElementTree as ET
 from xml.sax.saxutils import escape
 
-from . import safezip
+from . import safezip, xlsxstyle
 from .xlsx import NS, THEME, XlsxError, _text, _tint, col_index
 
 MAX_EDIT_ROWS = 2000
@@ -195,7 +195,7 @@ def read_editable(data):
             continue
         root = ET.fromstring(safezip.read(z, part, XlsxError))
         cols = _read_cols(root)
-        grid, fills, styles, cached = {}, {}, {}, {}
+        grid, fills, styles, cached, xf_ids = {}, {}, {}, {}, {}
         locked, date_cells = [], []
         max_r, max_c = -1, -1
         truncated = False
@@ -219,6 +219,8 @@ def read_editable(data):
 
             key = f"{r},{col}"
             st = c.get("s")
+            if st and st != "0" and st.isdigit():
+                xf_ids[key] = int(st)
             xf = xf_styles[int(st)] if st and st.isdigit() and int(st) < len(xf_styles) else None
             is_date = bool(xf and xf["date"])
             if xf:
@@ -304,8 +306,21 @@ def read_editable(data):
             "locked": sorted(set(locked)),
             "dateCells": sorted(set(date_cells)),
             "truncated": truncated,
+            "xf": xf_ids,                                                    # 칸 서식 번호 (X2)
+            **xlsxstyle.read_sheet_layout(root, MAX_EDIT_ROWS, MAX_EDIT_COLS),   # 숨긴 줄·열, 줄 높이, 줄·열 서식
         })
     return sheets
+
+
+def read_xfs_bytes(data):
+    """화면에 보일 서식 표(cellXfs 차례). 없으면 빈 목록."""
+    try:
+        z = zipfile.ZipFile(safezip.as_file(data))
+        if "xl/styles.xml" not in z.namelist():
+            return []
+        return xlsxstyle.read_xfs(safezip.read(z, "xl/styles.xml", XlsxError))
+    except (zipfile.BadZipFile, ET.ParseError, ValueError):
+        return []
 
 
 def _clean_sheet_name(name, idx):

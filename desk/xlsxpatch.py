@@ -13,6 +13,7 @@ from xml.sax.saxutils import escape
 
 from . import safezip
 from .xlsx import XlsxError, col_index
+from . import xlsxstyle
 from .xlsxedit import _NUM_RE, _read_styles, col_letter, serial_from_date
 
 _CALC_CHAIN_PART = "xl/calcChain.xml"
@@ -58,65 +59,89 @@ def _build_cell_xml(prefix, ref, val, style_id, is_date):
     return f'<{p}c r="{ref}"{s_attr} t="inlineStr"><{p}is><{p}t xml:space="preserve">{escape(s)}</{p}t></{p}is></{p}c>'
 
 
-def _patch_row_xml(row_open, row_inner, row_num_1, row_diffs, prefix, date_style_ids):
-    """한 줄(<row>) 안의 바뀐 칸만 교체·끼워 넣기. 줄의 spans 속성은 지움."""
+def _set_style(cell_xml, prefix, style_id):
+    """칸 XML 의 s 속성만 바꿈(값·수식은 그대로)."""
+    m = re.match(rf"<{re.escape(prefix)}c\b[^>]*?(?=/?>)", cell_xml)
+    head = re.sub(r"""\s+s\s*=\s*(?:"[^"]*"|'[^']*')""", "", m.group(0))
+    s_attr = f' s="{style_id}"' if style_id else ""
+    # r 다음 자리에 s
+    head = re.sub(r"""(\br\s*=\s*(?:"[^"]*"|'[^']*'))""", lambda x: x.group(1) + s_attr, head, count=1)
+    return head + cell_xml[m.end():]
+
+
+def _col_styles(sheet_xml, prefix):
+    """<cols> 의 열 서식 번호 {열(0부터): s} — 없던 칸에 값·서식을 넣을 때 바탕으로 씀(검토 5)."""
+    out = {}
+    p = re.escape(prefix)
+    for m in re.finditer(rf"<{p}col\b([^>]*)/?>", sheet_xml):
+        a = dict(re.findall(r'(\w+)\s*=\s*"([^"]*)"', m.group(1)))
+        if a.get("style", "0") not in ("", "0") and a.get("min", "").isdigit() and a.get("max", "").isdigit():
+            for c in range(int(a["min"]) - 1, min(int(a["max"]), 16384)):
+                out[c] = int(a["style"])
+    return out
+
+
+def _patch_row_xml(row_open, row_inner, row_num_1, row_diffs, prefix, ctx):
+    """한 줄(<row>) 안의 바뀐 칸만 교체·끼워 넣기. 줄의 spans 속성은 지움.
+    row_diffs: {열: {"v": 값?, "fmt": {…}?}}, ctx: is_date(s)·styler·열 서식."""
     p = re.escape(prefix)
     clean_open = re.sub(r"""\s+spans\s*=\s*(?:"[^"]*"|'[^']*')""", "", row_open)
     if clean_open.endswith("/>"):
         clean_open = clean_open[:-2] + ">"
+    ra = dict(re.findall(r'(\w+)\s*=\s*"([^"]*)"', clean_open))
+    row_style = int(ra["s"]) if ra.get("s", "").isdigit() and ra.get("customFormat", "") in ("1", "true") else None
 
     cell_rx = re.compile(rf"(<{p}c\b[^>]*?)(?:/>|>(.*?)</{p}c>)", re.S)
     cells = []
-    pos = 0
     for m in cell_rx.finditer(row_inner):
-        if m.start() > pos:
-            # 드물게 칸 사이 공백이 있으면 유지하지 않아도 되지만 순서만 지킴
-            pass
         open_tag = m.group(1)
-        full_xml = m.group(0)
         rm = re.search(r"""\br\s*=\s*["']([A-Z]+\d+)["']""", open_tag)
-        if rm:
-            _, c_idx = col_index(rm.group(1))
-        else:
-            c_idx = len(cells)
-        cells.append([c_idx, open_tag, full_xml])
-        pos = m.end()
+        c_idx = col_index(rm.group(1))[1] if rm else len(cells)
+        cells.append([c_idx, open_tag, m.group(0)])
 
     by_col = {c[0]: idx for idx, c in enumerate(cells)}
-    for c_idx, val in sorted(row_diffs.items()):
+    for c_idx, ch in sorted(row_diffs.items()):
         ref = f"{col_letter(c_idx)}{row_num_1}"
         if c_idx in by_col:
             item = cells[by_col[c_idx]]
-            if _is_locked_cell(item[2], prefix):
+            if "v" in ch and _is_locked_cell(item[2], prefix):
                 raise XlsxError(f"이 칸({ref})은 엑셀에서 고쳐 주세요")
             sid = _extract_style_id(item[1])
-            is_date = sid in date_style_ids if sid is not None else False
-            item[2] = _build_cell_xml(prefix, ref, val, sid, is_date)
         else:
-            new_xml = _build_cell_xml(prefix, ref, val, None, False)
-            cells.append([c_idx, "", new_xml])
+            item = None
+            sid = row_style if row_style is not None else ctx["col_styles"].get(c_idx)
+        new_sid = ctx["styler"].derive(sid, ch["fmt"]) if ch.get("fmt") and ctx["styler"] else sid
+        if "v" in ch:
+            xml = _build_cell_xml(prefix, ref, ch["v"], new_sid, ctx["is_date"](new_sid))
+        elif item is not None:
+            xml = _set_style(item[2], prefix, new_sid) if new_sid != sid else item[2]
+        else:
+            xml = f'<{prefix}c r="{ref}"' + (f' s="{new_sid}"' if new_sid else "") + "/>"
+        if item is not None:
+            item[2] = xml
+        else:
+            cells.append([c_idx, "", xml])
 
     cells.sort(key=lambda x: x[0])
     body = "".join(x[2] for x in cells)
     return f"{clean_open}{body}</{prefix}row>"
 
 
-def _patch_sheet_xml(sheet_xml, sheet_diffs, date_style_ids):
-    """시트 XML 문자열에서 sheet_diffs({(r0, c0): val}) 칸만 바꿔 끼웁니다."""
+def _patch_sheet_xml(sheet_xml, sheet_diffs, ctx):
+    """시트 XML 문자열에서 sheet_diffs({(r0, c0): {"v"?, "fmt"?}}) 칸만 바꿔 끼웁니다."""
     if not sheet_diffs:
         return sheet_xml
     prefix = _tag_prefix(sheet_xml, "sheetData")
     p = re.escape(prefix)
+    ctx = {**ctx, "col_styles": _col_styles(sheet_xml, prefix)}
+    by_row = {}
+    for (r0, c0), ch in sheet_diffs.items():
+        by_row.setdefault(r0 + 1, {})[c0] = ch
 
     # 빈 <sheetData/> 처리
     sd_empty = re.search(rf"<{p}sheetData\b[^>]*/>", sheet_xml)
     if sd_empty:
-        by_row = {}
-        for (r0, c0), val in sheet_diffs.items():
-            by_row.setdefault(r0 + 1, {})[c0] = val
-        new_rows = []
-        for r1 in sorted(by_row):
-            new_rows.append(_patch_row_xml(f'<{prefix}row r="{r1}">', "", r1, by_row[r1], prefix, date_style_ids))
+        new_rows = [_patch_row_xml(f'<{prefix}row r="{r1}">', "", r1, by_row[r1], prefix, ctx) for r1 in sorted(by_row)]
         rep = f"<{prefix}sheetData>{''.join(new_rows)}</{prefix}sheetData>"
         return sheet_xml[:sd_empty.start()] + rep + sheet_xml[sd_empty.end():]
 
@@ -124,29 +149,22 @@ def _patch_sheet_xml(sheet_xml, sheet_diffs, date_style_ids):
     if not sd_m:
         raise XlsxError("시트 모양을 읽을 수 없습니다(sheetData 없음)")
 
-    by_row = {}
-    for (r0, c0), val in sheet_diffs.items():
-        by_row.setdefault(r0 + 1, {})[c0] = val
-
-    sd_inner = sd_m.group(2)
     row_rx = re.compile(rf"(<{p}row\b[^>]*?)(?:/>|>(.*?)</{p}row>)", re.S)
     rows = []
-    for m in row_rx.finditer(sd_inner):
+    for m in row_rx.finditer(sd_m.group(2)):
         open_tag = m.group(1)
-        inner = m.group(2) or ""
         rm = re.search(r"""\br\s*=\s*["'](\d+)["']""", open_tag)
         r1 = int(rm.group(1)) if rm else (rows[-1][0] + 1 if rows else 1)
-        rows.append([r1, open_tag, inner, m.group(0)])
+        rows.append([r1, open_tag, m.group(2) or "", m.group(0)])
 
     by_rnum = {item[0]: idx for idx, item in enumerate(rows)}
     for r1, rdiffs in sorted(by_row.items()):
         if r1 in by_rnum:
             item = rows[by_rnum[r1]]
             open_full = item[1] + ("/>" if item[3].endswith("/>") else ">")
-            item[3] = _patch_row_xml(open_full, item[2], r1, rdiffs, prefix, date_style_ids)
+            item[3] = _patch_row_xml(open_full, item[2], r1, rdiffs, prefix, ctx)
         else:
-            new_row = _patch_row_xml(f'<{prefix}row r="{r1}">', "", r1, rdiffs, prefix, date_style_ids)
-            rows.append([r1, "", "", new_row])
+            rows.append([r1, "", "", _patch_row_xml(f'<{prefix}row r="{r1}">', "", r1, rdiffs, prefix, ctx)])
 
     rows.sort(key=lambda x: x[0])
     new_sd = sd_m.group(1) + "".join(x[3] for x in rows) + sd_m.group(3)
@@ -200,7 +218,7 @@ def patch(orig_bytes, diffs):
     xf_styles = _read_styles(zin, names)
     date_style_ids = {idx for idx, xf in enumerate(xf_styles) if xf.get("date")}
 
-    by_part = {}
+    by_part, any_fmt = {}, False
     for d in diffs or []:
         part = str(d.get("part") or "").lstrip("/")
         if not part or part not in names:
@@ -209,12 +227,24 @@ def patch(orig_bytes, diffs):
         c = int(d["c"])
         if r < 0 or c < 0:
             raise XlsxError("칸 번호가 잘못되었습니다")
-        by_part.setdefault(part, {})[(r, c)] = "" if d.get("v") is None else str(d.get("v"))
+        ch = by_part.setdefault(part, {}).setdefault((r, c), {})
+        if "v" in d:
+            ch["v"] = "" if d.get("v") is None else str(d.get("v"))
+        if isinstance(d.get("fmt"), dict) and d["fmt"]:
+            ch.setdefault("fmt", {}).update(d["fmt"])
+            any_fmt = True
+
+    styler = None
+    if any_fmt and "xl/styles.xml" in names:
+        styler = xlsxstyle.Styler(safezip.read(zin, "xl/styles.xml", XlsxError).decode("utf-8"))
+    ctx = {"styler": styler, "is_date": (styler.is_date if styler else (lambda sid: sid in date_style_ids))}
 
     patched_parts = {}
     for part, sdiffs in by_part.items():
         raw = safezip.read(zin, part, XlsxError).decode("utf-8")
-        patched_parts[part] = _patch_sheet_xml(raw, sdiffs, date_style_ids).encode("utf-8")
+        patched_parts[part] = _patch_sheet_xml(raw, sdiffs, ctx).encode("utf-8")
+    if styler and styler.changed:
+        patched_parts["xl/styles.xml"] = styler.text().encode("utf-8")
 
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w") as zout:

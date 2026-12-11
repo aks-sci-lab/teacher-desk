@@ -4,11 +4,7 @@ import { api } from '../api.js';
 import { showMenu } from '../ctxmenu.js';
 import { colLetter, isNumericText } from './xlsxcalc.js';
 import { scrollToCell } from './xlsxgrid.js';
-
-const FILL_SWATCHES = [
-    ['', '색 없음'], ['#FFF2CC', '연노랑'], ['#DCE6F7', '연파랑'],
-    ['#E2F0D9', '연초록'], ['#FCE4D6', '연주황'], ['#F2F2F2', '연회색'],
-];
+import { buildFmtBar, openFormatDialog, toggleProp, setProp } from './xlsxfmtui.js';
 
 const toolBtn = (ico, label, title, fn, cls = '') => el(`button.hwp-tool${cls}`, { type: 'button', title, onclick: fn },
     el('span.hwp-ico.txt', ico), el('small', label));
@@ -30,14 +26,6 @@ function makeTabs(defs, defaultKey) {
     }
     show(defaultKey);
     return box;
-}
-
-function makeSwatches(ed) {
-    return el('div.hwp-swatch', ...FILL_SWATCHES.map(([hex, label]) => el(
-        `button${hex ? '' : '.xlsx-sw-none'}`,
-        { type: 'button', title: label, style: hex ? `--c:${hex}` : '', onclick: () => setFill(ed, hex) },
-        hex ? '' : '×',
-    )));
 }
 
 export function buildPanel(ed) {
@@ -67,18 +55,6 @@ export function buildPanel(ed) {
     const quickTools = el('div.hwp-tools', { style: `grid-template-columns: repeat(${versBtn ? 6 : 5}, minmax(0, 1fr)); padding: 6px 0; border-bottom: 1px solid var(--line);` },
         ed.saveBtn, ed.undoBtn, ed.redoBtn, copyBtn, ed.exportBtn, versBtn);
 
-    // 늘 보이는 빠른 서식 줄 (새 엑셀)
-    let quickFmt = null;
-    if (!ed.existing) {
-        ed.boldBtn = el('button.hwp-mini', { type: 'button', title: '굵게 (Ctrl+B)', onclick: () => toggleBold(ed) }, el('b', 'B'));
-        ed.alLeftBtn = el('button', { type: 'button', title: '왼쪽 맞춤', onclick: () => setAlign(ed, 'left') }, '좌');
-        ed.alCenterBtn = el('button', { type: 'button', title: '가운데 맞춤', onclick: () => setAlign(ed, 'center') }, '중');
-        ed.alRightBtn = el('button', { type: 'button', title: '오른쪽 맞춤', onclick: () => setAlign(ed, 'right') }, '우');
-        quickFmt = el('div.xlsx-qfmt',
-            el('div.xlsx-qfmt-row', ed.boldBtn, el('div.hwp-seg', ed.alLeftBtn, ed.alCenterBtn, ed.alRightBtn)),
-            makeSwatches(ed));
-    }
-
     // 탭 ① 편집
     const findInp = el('input.hwp-find', {
         type: 'search', placeholder: '칸 글자 찾기 (Enter)',
@@ -93,15 +69,11 @@ export function buildPanel(ed) {
                 toolBtn('▣', '전체', '시트 전체 선택 (Ctrl+A)', () => { const sh = ed.sheet(); ed.selectRange(0, 0, sh.rows.length - 1, sh.rows[0].length - 1); }))),
         el('div.hwp-grp', el('h4', '칸 찾기'), findInp));
 
-    // 탭 ② 서식
-    const fmtTab = ed.existing
-        ? el('div', el('p.hwp-note', '원본 서식 그대로 · 칸 내용만 고쳐요. 글꼴·테두리·배경색·병합은 저장할 때 그대로 지켜집니다.'))
-        : el('div',
-            el('div.hwp-grp', el('h4', '글자·칸', el('kbd', 'Ctrl+B')),
-                el('div.hwp-tools',
-                    toolBtn('B', '굵게', '굵게 (Ctrl+B)', () => toggleBold(ed)),
-                    toolBtn('⊞', '병합', '선택한 여러 칸 병합 / 풀기', () => toggleMerge(ed)))),
-            el('div.hwp-grp', el('h4', '칸 배경색'), makeSwatches(ed)));
+    // 탭 ② 서식 (X2: 기존 파일도 — 원본의 다른 서식은 그대로 지키고 바꾼 칸만 새 서식)
+    const fmtTab = el('div',
+        el('div.hwp-grp', el('h4', '글자·칸', el('kbd', 'Ctrl+1')), buildFmtBar(ed)),
+        ed.existing ? null : el('div.hwp-grp', el('h4', '병합'), el('div.hwp-tools',
+            toolBtn('⊞', '병합', '선택한 여러 칸 병합 / 풀기', () => toggleMerge(ed)))));
 
     // 탭 ③ 표
     const tableTab = ed.existing
@@ -124,7 +96,7 @@ export function buildPanel(ed) {
                 toolBtn('↓', '최솟값', '선택 범위 아래/오른쪽에 =MIN(...) 넣기', () => autoFunc(ed, 'MIN')))));
 
     const tabs = makeTabs([['format', '서식', fmtTab], ['edit', '편집', editTab], ['table', '표', tableTab], ['func', '수식', fnTab]],
-        ed.existing ? 'func' : 'format');
+        'format');
 
     const keys = el('details.hwp-keys',
         el('summary', '엑셀 단축키'),
@@ -138,10 +110,13 @@ export function buildPanel(ed) {
             el('dt', el('kbd', 'Ctrl+Enter')), el('dd', '선택 칸 모두에 같은 값'),
             el('dt', el('kbd', 'Ctrl+; / Ctrl+Shift+;')), el('dd', '오늘 날짜 · 지금 시각'),
             el('dt', el('kbd', 'Alt+=')), el('dd', '자동 합계'),
+            el('dt', el('kbd', 'Ctrl+B / I / U')), el('dd', '굵게 · 기울임 · 밑줄'),
+            el('dt', el('kbd', 'Ctrl+1')), el('dd', '셀 서식 창'),
+            el('dt', el('kbd', 'Ctrl+Shift+1 / 3 / 5')), el('dd', '숫자 1,234.00 · 날짜 · 백분율'),
             el('dt', el('kbd', '오른쪽 아래 네모')), el('dd', '끌어서 채우기 (1·2·3, 1반·2반, 날짜, 요일)'),
             el('dt', el('kbd', 'Delete')), el('dd', '선택 칸 지우기')));
 
-    return el('aside.hwp-panel.xlsx-panel', fileHead, quickTools, quickFmt, tabs, keys);
+    return el('aside.hwp-panel.xlsx-panel', fileHead, quickTools, tabs, keys);
 }
 
 export function findNextCell(ed, query) {
@@ -162,44 +137,9 @@ export function findNextCell(ed, query) {
     toast(`'${query}' 를 찾지 못했습니다`);
 }
 
-export function toggleBold(ed) {
-    if (ed.existing) return;
-    const sh = ed.sheet(), b = ed.bounds();
-    const next = !sh.styles[`${ed.sel.r},${ed.sel.c}`]?.b;
-    for (let r = b.r1; r <= b.r2; r++) {
-        for (let c = b.c1; c <= b.c2; c++) {
-            const k = `${r},${c}`;
-            sh.styles[k] = { ...(sh.styles[k] || {}), b: next };
-            ed.refreshCell(r, c);
-        }
-    }
-    ed.highlightSel(); ed.markDirty();
-}
-
-export function setAlign(ed, a) {
-    if (ed.existing) return;
-    const sh = ed.sheet(), b = ed.bounds();
-    for (let r = b.r1; r <= b.r2; r++) {
-        for (let c = b.c1; c <= b.c2; c++) {
-            const k = `${r},${c}`;
-            sh.styles[k] = { ...(sh.styles[k] || {}), a };
-            ed.refreshCell(r, c);
-        }
-    }
-    ed.highlightSel(); ed.markDirty();
-}
-
-export function setFill(ed, hex) {
-    const sh = ed.sheet(), b = ed.bounds();
-    for (let r = b.r1; r <= b.r2; r++) {
-        for (let c = b.c1; c <= b.c2; c++) {
-            const k = `${r},${c}`;
-            if (hex) sh.fills[k] = hex; else delete sh.fills[k];
-            ed.refreshCell(r, c);
-        }
-    }
-    ed.highlightSel(); ed.markDirty();
-}
+export function toggleBold(ed) { toggleProp(ed, 'b'); }
+export function setAlign(ed, a) { setProp(ed, { h: a }); }
+export function setFill(ed, hex) { setProp(ed, { fill: hex }); }
 
 export function toggleMerge(ed) {
     if (ed.existing) return;
@@ -255,10 +195,11 @@ export function showCellMenu(ed, e, r, c) {
         { label: '잘라내기 (Ctrl+X)', onclick: () => { ed.copyRange(); ed.clearRange(); } },
         { label: '내용 지우기 (Delete)', onclick: () => ed.clearRange() },
         { label: 'Σ 선택 범위 합계 넣기', onclick: () => autoFunc(ed, 'SUM') },
+        '-',
+        { label: '셀 서식… (Ctrl+1)', onclick: () => openFormatDialog(ed) },
     ];
     if (!ed.existing) {
-        items.push('-',
-            { label: '굵게 (Ctrl+B)', onclick: () => toggleBold(ed) },
+        items.push(
             { label: '⊞ 칸 병합 / 풀기', onclick: () => toggleMerge(ed) },
             '-',
             { label: '+ 아래에 줄 넣기', onclick: () => ed.addRow() },

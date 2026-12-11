@@ -78,6 +78,64 @@ class SchoolFormTest(unittest.TestCase):
         self.assertEqual(check_xlsx(data), [])
         self.assertEqual(xlsxedit.read_editable(data)[0]["name"], '1"학기')
 
+    def _styles(self, data):
+        return zipfile.ZipFile(io.BytesIO(data)).read("xl/styles.xml").decode("utf-8")
+
+    def test_format_patch_x2(self):
+        """X2: 서식 바꾸기 — 바탕 번호 + 바꿀 것, 같은 모양은 번호를 다시 씀, 순서·count 맞음, 두 번 저장해도 안 늘어남."""
+        for prefix in ("", "x:"):
+            orig = school_form(prefix)
+            n_xf = self._styles(orig).count("<xf ") if not prefix else None
+            fmt_bold_fill = {"b": True, "fill": "#DCE6F7"}
+            diffs = [
+                {"part": S1, "r": 2, "c": 1, "fmt": fmt_bold_fill},                       # B3 (s=3) 굵게+채우기
+                {"part": S1, "r": 3, "c": 1, "fmt": fmt_bold_fill},                       # B4 같은 모양 → 같은 번호
+                {"part": S1, "r": 2, "c": 3, "fmt": {"nf": 'yyyy"년" m"월"'}, "v": "2026-03-02"},   # 새 사용자 형식 + 날짜 값
+                {"part": S1, "r": 6, "c": 4, "v": "77"},                                  # 없던 칸: 열 E 서식(s=3) 따름
+                {"part": S1, "r": 4, "c": 1, "fmt": {"font": "바탕", "size": 12, "color": "#C00000", "i": True}},
+                {"part": S1, "r": 2, "c": 0, "fmt": {"bd": {"l": "", "b": "medium"}, "h": "right", "wrap": True}},
+            ]
+            out = xlsxpatch.patch(orig, diffs)
+            self.assertEqual(check_xlsx(out), [], prefix)
+            self.assertEqual(xlsxpatch.patch(orig, diffs), out, "같은 저장 두 번 = 같은 파일")
+            z = zipfile.ZipFile(io.BytesIO(out))
+            for n in ("xl/sharedStrings.xml", "xl/drawings/drawing1.xml", "xl/charts/chart1.xml", S2):
+                self.assertEqual(zipfile.ZipFile(io.BytesIO(orig)).read(n), z.read(n), n)
+            sh = xlsxedit.read_editable(out)[0]
+            xfs = xlsxedit.read_xfs_bytes(out)
+            b3, b4 = sh["xf"]["2,1"], sh["xf"]["3,1"]
+            self.assertEqual(b3, b4)
+            self.assertTrue(xfs[b3]["b"])
+            self.assertEqual(xfs[b3]["fill"], "#DCE6F7")
+            self.assertEqual(xfs[b3]["bd"]["l"], "thin")                     # 바탕(테두리) 유지
+            self.assertEqual(xfs[sh["xf"]["2,3"]]["nf"], 'yyyy"년" m"월"')
+            self.assertEqual(sh["rows"][2][3], "2026-03-02")                  # 날짜 형식이 된 칸엔 날짜로 저장
+            self.assertEqual(sh["xf"]["6,4"], 3)                              # 열 서식 바탕
+            f5 = xfs[sh["xf"]["4,1"]]
+            self.assertEqual((f5["font"], f5["size"], f5["color"], f5.get("i")), ("바탕", 12.0, "#C00000", True))
+            a3 = xfs[sh["xf"]["2,0"]]
+            self.assertEqual((a3["bd"].get("l"), a3["bd"]["b"], a3["h"], a3.get("wrap")), (None, "medium", "right", True))
+            st = self._styles(out)
+            self.assertIn('formatCode="yyyy&quot;년&quot; m&quot;월&quot;"', st)
+            self.assertIn('numFmtId="177"', st)                               # 176 다음 빈 번호
+            self.assertIn('xmlns:x14ac', st)                                  # 머리 선언 그대로
+            # 글꼴 이름을 바꾼 글꼴엔 scheme 없음
+            new_font = [f for f in st.split("<font>") if "바탕" in f][0]
+            self.assertNotIn("scheme", new_font.split("</font>")[0])
+            # 저장한 파일에 같은 서식을 또 보내도 서식 표가 늘지 않음 (X0a 기준 다시 잡기와 같이)
+            again = xlsxpatch.patch(out, diffs)
+            self.assertEqual(self._styles(again).count("<xf "), self._styles(out).count("<xf "))
+            if n_xf is not None:
+                self.assertEqual(self._styles(out).count("<xf "), n_xf + 4)   # 굵게·형식·글꼴·테두리 4개만 늘어남
+
+    def test_format_patch_without_numfmts_section(self):
+        blank = xlsxedit.write_blank([{"name": "Sheet1", "rows": [["1", "2"]]}])
+        out = xlsxpatch.patch(blank, [{"part": "xl/worksheets/sheet1.xml", "r": 0, "c": 0, "fmt": {"nf": "0.0%"}}])
+        self.assertEqual(check_xlsx(out), [])
+        st = self._styles(out)
+        self.assertLess(st.index("<numFmts"), st.index("<fonts"))
+        self.assertEqual(xlsxedit.read_xfs_bytes(out)[xlsxedit.read_editable(out)[0]["xf"]["0,0"]]["nf"], "0.0%")
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -2,8 +2,12 @@
 import { el, toast } from '../ui.js';
 import { XLSX_LIMITS, rangeToTsv } from './xlsxcalc.js';
 import { shiftFormula, fillSeries, dataEdge, lastUsed, todayText, nowTimeText, htmlTableToRows, parseTsv } from './xlsxref.js';
-import { toggleBold, autoFunc } from './xlsxtools.js';
+import { autoFunc } from './xlsxtools.js';
+import { toggleProp, setProp, openFormatDialog } from './xlsxfmtui.js';
+
+const FMT_KEYS = { Digit1: '#,##0.00', Digit3: 'yyyy-mm-dd', Digit5: '0%', Digit4: '#,##0' };
 import { scrollToCell } from './xlsxgrid.js';
+import { fmtUndo } from './xlsxfmt.js';
 
 const { MAX_ROWS, MAX_COLS } = XLSX_LIMITS;
 const PAGE_ROWS = 20;
@@ -52,6 +56,11 @@ export const UNDO_KINDS = {
             sh.rows[r][c] = prev;
         }
         return { ...item, entries: back };
+    },
+    fmt: fmtUndo,   // X2 칸 서식
+    multi(ed, item) {   // 한 동작 안의 여러 기록(값 + 형식 등): 거꾸로 되돌리고 반대 기록도 거꾸로
+        const back = [...item.items].reverse().map(it => UNDO_KINDS[it.kind || 'cells'](ed, it));
+        return { ...item, items: back.reverse() };
     },
 };
 
@@ -329,7 +338,10 @@ export function onGridKey(ed, e) {
     if (mod && k === 'c') { e.preventDefault(); copyRange(ed); return; }
     if (mod && k === 'x') return edit(() => { copyRange(ed); ed.clearRange(); });
     if (mod && k === 'a') { e.preventDefault(); ed.selectRange(0, 0, last.r, last.c); return; }
-    if (mod && k === 'b' && !ed.existing) return edit(() => toggleBold(ed));
+    // 서식 단축키 (엑셀과 같음): Ctrl+B/I/U, Ctrl+1 셀 서식, Ctrl+Shift+1/3/5 = 숫자·날짜·백분율
+    if (mod && !e.shiftKey && ['b', 'i', 'u'].includes(k)) return edit(() => toggleProp(ed, k));
+    if (mod && e.shiftKey && FMT_KEYS[e.code]) return edit(() => setProp(ed, { nf: FMT_KEYS[e.code] }));
+    if (mod && !e.shiftKey && (k === '1' || e.code === 'Digit1')) return edit(() => openFormatDialog(ed));
     if (mod && k === 'd') return edit(() => fillCopy(ed, true));
     if (mod && k === 'r') return edit(() => fillCopy(ed, false));
     if (mod && (e.code === 'Semicolon' || k === ';' || k === ':')) {
