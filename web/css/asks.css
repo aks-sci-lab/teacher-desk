@@ -27,3 +27,26 @@
 .asks-choices { display: flex; flex-wrap: wrap; gap: var(--sp-1); margin-top: var(--sp-2); }
 .asks-choices .chip { padding: var(--sp-1) var(--sp-3); border-radius: var(--r-pill); font-size: var(--t-md); }
 .asks-rec { margin-left: var(--sp-1); font-size: var(--t-sm); color: var(--accent); font-weight: 600; }
+
+/* 12-11 떠 있는 창: 답해도·메뉴를 바꿔도 남음, ✕ 로만 닫힘 (floatnote.js 로 끌어 옮기기·크기 바꾸기) */
+#asks-win { position: fixed; z-index: 42; top: var(--sp-4); right: var(--sp-4); width: min(440px, calc(100vw - 32px));
+    display: flex; flex-direction: column; max-height: calc(100vh - 32px); background: var(--surface);
+    border: 1px solid var(--line); border-radius: var(--r-lg); box-shadow: var(--shadow-float); overflow: hidden; }
+#asks-win[hidden] { display: none; }
+#asks-win.moving { opacity: .94; }
+#asks-win.folded .asks-body { display: none; }
+#asks-win.folded { height: auto !important; }
+.asks-head { display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-2) var(--sp-2) var(--sp-2) var(--sp-4);
+    background: var(--surface-2); cursor: move; user-select: none; }
+.asks-count { color: var(--muted); font-size: var(--t-sm); }
+.asks-gap { flex: 1 1 auto; }
+.asks-body { flex: 1 1 auto; min-height: 0; overflow: auto; }
+#asks-win .asks-filters { padding: var(--sp-2) var(--sp-3); }
+#asks-win .asks-list { padding: 0 var(--sp-3) var(--sp-3); }
+#asks-win .asks-row { grid-template-columns: minmax(0, 1fr); }
+#asks-win .asks-side { flex-wrap: wrap; }
+.asks-card { display: flex; flex-direction: column; gap: var(--sp-2); padding: var(--sp-3) var(--sp-4) var(--sp-4); }
+.asks-card .asks-title { font-size: var(--t-lg); }
+.asks-card .asks-where { margin: 0; }
+.asks-card .asks-text { max-height: 40vh; overflow: auto; font-size: var(--t-md); }
+.asks-acts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); }

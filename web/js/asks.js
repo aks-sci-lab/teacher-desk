@@ -2,11 +2,15 @@
 // 개발자 모드에서만: 아래 상태 줄 '확인해 주실 것 N' → 팝업 하나에서 학교 PC 확인은 [됨]/[안 됨]+한 줄 메모,
 // 여쭐 것(여러 안 중 고르기)은 선택지 단추로 답함. 답은 이 PC 의 data/asks-answers.json 에만 저장(desk/asks.py),
 // 개발 쪽 Claude 가 앱 폴더 읽기로 가져감. 밖으로 보내지 않음.
+// 12-11 선생님 "확인해볼것은 계속 팝업 유지할 수 있게 해서 연속성 있게 확인되도록": 가운데 팝업 대신 떠 있는 창.
+// 답해도·다른 메뉴를 써도·Esc 를 눌러도 안 닫히고 ✕ 로만 닫힘(앱을 다시 켜도 열려 있던 그대로). 기본은 '한 장씩' —
+// 답하면 바로 다음 항목, [건너뛰기]·[← 앞], [목록]으로 예전 목록 보기. 머리를 끌어 옮기고 가장자리로 크기, [–] 접기.
 import { api } from './api.js';
-import { el, clear, modal, toast, whenLabel, loadingState, errorState, emptyState } from './ui.js';
+import { el, clear, toast, whenLabel, loadingState, errorState, emptyState } from './ui.js';
 import { statusItem, setStatus } from './statusbar.js';
+import { floatNote } from './floatnote.js';
 
-const item = statusItem('asks', { dev: true, title: '확인해 주실 것 — 학교 PC 확인·여쭐 것에 답하기', onclick: () => openAsks() });
+const item = statusItem('asks', { dev: true, title: '확인해 주실 것 — 학교 PC 확인·여쭐 것에 답하기', onclick: () => (win.hidden ? openAsks() : setFold(false)) });
 item.classList.add('sb-asks');
 setStatus('asks', '확인해 주실 것');   // 숫자를 받기 전에도 빈 칸으로 숨지 않게
 
@@ -15,6 +19,49 @@ let filter = 'first';          // first(먼저 볼 것) · all(학교 PC 확인 
 const open = new Set();        // 펼친 항목(긴 설명)
 const recent = new Set();      // 이 팝업에서 방금 답한 것: 메모를 쓸 수 있게 제자리에 남김
 let focusId = null;            // '안 됨' 을 누른 줄: 다시 그린 뒤 메모 칸에 바로 글쇠를 둠
+const KEY_OPEN = 'td-asks-open', KEY_MODE = 'td-asks-mode';
+const mem = { get: k => { try { return localStorage.getItem(k); } catch { return null; } },
+    set: (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch { /* 기억 못 해도 됨 */ } } };
+let mode = mem.get(KEY_MODE) === 'list' ? 'list' : 'card';   // card: 한 장씩 · list: 목록
+let curId = null;              // 한 장씩: 지금 보는 항목
+const skipped = [];            // 건너뛴 것(뒤로 보냄)
+const back = [];               // [← 앞] 으로 돌아갈 차례
+
+// ---- 떠 있는 창 ----
+const winBody = el('div.asks-body');
+const countEl = el('span.asks-count');
+const modeBtn = el('button.btn.small', { type: 'button', onclick: () => setMode(mode === 'card' ? 'list' : 'card') });
+const foldBtn = el('button.icon-btn', { type: 'button', onclick: () => setFold(!win.classList.contains('folded')) });
+const win = el('aside#asks-win', { hidden: true, role: 'dialog', 'aria-label': '확인해 주실 것 — 위 머리를 끌어 옮김' },
+    el('header.asks-head', el('b', '확인해 주실 것'), countEl, el('span.asks-gap'), modeBtn, foldBtn,
+        el('button.icon-btn', { type: 'button', title: '닫기', 'aria-label': '닫기', onclick: closeAsks }, '✕')),
+    winBody);
+document.body.append(win);
+const note = floatNote(win, { key: 'td-asks-pos', handle: '.asks-head',
+    resize: { minW: 340, minH: 220, bigW: 900, defaultSize: () => ({ w: Math.min(440, window.innerWidth - 32), h: null }) },
+    defaultPos: () => ({ x: window.innerWidth - Math.min(440, window.innerWidth - 32) - 16, y: 16 }) });
+
+function setMode(m) {
+    mode = m;
+    mem.set(KEY_MODE, m);
+    render();
+}
+function setFold(on) {
+    win.classList.toggle('folded', on);
+    foldBtn.textContent = on ? '▢' : '–';
+    foldBtn.title = on ? '펼치기' : '접기 (머리만 남김)';
+    note.place();
+}
+function render() {
+    modeBtn.textContent = mode === 'card' ? '목록' : '한 장씩';
+    modeBtn.title = mode === 'card' ? '목록으로 보기' : '하나씩 차례로 답하기';
+    if (data && !data.off) {
+        const c = data.counts;
+        countEl.textContent = `남은 ${c.decisions + c.checks}`;
+    }
+    if (mode === 'card') renderCard(winBody); else renderBody(winBody, render);
+    note.place();
+}
 
 async function refresh() {
     try {
@@ -138,23 +185,99 @@ function renderBody(box, rerender) {
             filter === 'first' && c.checks ? { label: `학교 PC 확인 전체 ${c.checks}개 보기`, onClick: () => { filter = 'all'; rerender(); } } : {}));
 }
 
+// 한 장씩: 여쭐 것 → 지금 꼭 볼 것 → 나머지 학교 PC 확인, 건너뛴 것은 맨 뒤
+function queue() {
+    if (!data) return [];
+    const todo = [...data.decisions.filter(d => d.todo), ...data.checks.filter(c => c.urgent && c.todo), ...data.checks.filter(c => !c.urgent && c.todo)];
+    return [...todo.filter(x => !skipped.includes(x.id)), ...skipped.map(id => todo.find(x => x.id === id)).filter(Boolean)];
+}
+const findItem = id => data && [...data.decisions, ...data.checks].find(x => x.id === id);
+function goNext() {
+    if (curId) back.push(curId);
+    curId = queue().find(x => x.id !== curId)?.id || null;
+    mem.set('td-asks-cur', curId);
+    render();
+}
+
+function renderCard(box) {
+    if (!data) return clear(box, loadingState('불러오는 중…'));
+    let it = findItem(curId);
+    if (!it) { it = queue()[0]; curId = it?.id || null; }
+    if (!it) {
+        return clear(box, emptyState('지금은 확인해 주실 것이 없어요', { label: '답한 것 보기', onClick: () => { filter = 'done'; setMode('list'); } }));
+    }
+    const at = queue().findIndex(x => x.id === it.id);
+    const a = it.todo ? null : it.answer;
+    const isDecide = it.id.startsWith('d-');
+    const memo = el('input.asks-memo', { type: 'text', maxLength: 300, value: it.answer?.memo || '',
+        placeholder: a?.status === 'fail' ? '어떻게 안 됐는지 한 줄 — Enter 로 저장하고 다음' : '메모 한 줄 (선택)',
+        onkeydown: async e => {
+            if (e.key !== 'Enter') return;
+            e.preventDefault();
+            if (a) { await send(it.id, isDecide ? { choice: a.choice - 1, memo: memo.value } : { status: a.status, memo: memo.value }); refresh(); goNext(); }
+        } });
+    const answer = async body => {
+        if (!await send(it.id, { ...body, memo: memo.value })) return;
+        refresh();
+        if (body.status === 'fail') { render(); requestAnimationFrame(() => winBody.querySelector('.asks-memo')?.focus()); return; }
+        goNext();
+    };
+    const prev = el('button.btn.small', { type: 'button', disabled: !back.length, title: '앞에 본 항목으로', onclick: () => {
+        curId = back.pop(); render(); } }, '← 앞');
+    const acts = a
+        ? [el('span', { className: `asks-done ${isDecide ? 'ok' : a.status}` }, isDecide ? `✓ ${a.choice_text}` : a.status === 'ok' ? '✓ 됨' : '! 안 됨'),
+            el('span.asks-when', whenLabel(a.at)),
+            el('button.btn.small', { type: 'button', onclick: async () => { if (await send(it.id, { status: 'clear' })) { refresh(); render(); } } }, '답 바꾸기'),
+            el('span.asks-gap'), prev,
+            el('button.btn.small.primary', { type: 'button', onclick: async () => {
+                if (memo.value !== (it.answer?.memo || '')) await send(it.id, isDecide ? { choice: a.choice - 1, memo: memo.value } : { status: a.status, memo: memo.value });
+                refresh(); goNext(); } }, '다음 →')]
+        : isDecide
+            ? [el('span.asks-gap'), prev, el('button.btn.small', { type: 'button', onclick: () => { if (!skipped.includes(it.id)) skipped.push(it.id); goNext(); } }, '건너뛰기')]
+            : [el('button.btn.primary', { type: 'button', onclick: () => answer({ status: 'ok' }) }, '✓ 됨'),
+                el('button.btn', { type: 'button', onclick: () => answer({ status: 'fail' }) }, '! 안 됨'),
+                el('span.asks-gap'), prev,
+                el('button.btn.small', { type: 'button', title: '나중에 보기 (맨 뒤로)', onclick: () => {
+                    const i = skipped.indexOf(it.id);
+                    if (i >= 0) skipped.splice(i, 1);
+                    skipped.push(it.id);
+                    goNext(); } }, '건너뛰기')];
+    clear(box, el('div.asks-card',
+        el('div.asks-where', at >= 0 ? '' : '답한 항목 · ', isDecide ? '여쭐 것' : it.section),
+        el('div.asks-title', isDecide ? it.question : it.title, it.tag ? el('span.asks-tag', it.tag) : null,
+            it.changed ? el('span.asks-tag.warn', '고쳤어요 · 다시 봐 주세요') : null),
+        (isDecide ? it.note : it.text) ? el('div.asks-text.open', isDecide ? it.note : it.text) : null,
+        isDecide ? el('div.asks-choices', it.choices.map((c, i) => el('button', {
+            type: 'button', className: `chip${a && a.choice === i + 1 ? ' on' : ''}`, onclick: () => answer({ choice: i }),
+        }, c.label, c.recommended ? el('span.asks-rec', '권함') : null))) : null,
+        memo,
+        el('div.asks-acts', acts)));
+}
+
 export async function openAsks() {
-    const box = el('div.asks');
     recent.clear();
-    const rerender = () => renderBody(box, rerender);
-    modal({ title: '확인해 주실 것', body: box, size: 'wide', onClose: refresh });
-    rerender();
+    win.hidden = false;
+    mem.set(KEY_OPEN, '1');
+    setFold(false);
+    curId = curId || mem.get('td-asks-cur');
+    render();
     try {
         data = await api.get('/api/asks');
     } catch (e) {
-        clear(box, errorState(e.message || '목록을 불러오지 못했어요', () => openAsks()));
+        clear(winBody, errorState(e.message || '목록을 불러오지 못했어요', () => openAsks()));
         return;
     }
     if (data.off) {
-        clear(box, emptyState('개발자 모드에서만 쓰는 기능이에요'));
+        clear(winBody, emptyState('개발자 모드에서만 쓰는 기능이에요'));
         return;
     }
-    rerender();
+    render();
+}
+
+function closeAsks() {
+    win.hidden = true;
+    mem.set(KEY_OPEN, null);
+    refresh();
 }
 
 refresh();
@@ -166,3 +289,7 @@ new MutationObserver(() => {
     if (dev && !wasDev) refresh();
     wasDev = dev;
 }).observe(document.body, { attributes: true, attributeFilter: ['class'] });
+
+// 앱을 다시 켜거나 새로 고쳐도 열려 있던 창은 그대로(개발자 모드일 때만)
+if (mem.get(KEY_OPEN) && document.body.classList.contains('dev')) openAsks();
+else if (mem.get(KEY_OPEN)) setTimeout(() => { if (document.body.classList.contains('dev')) openAsks(); }, 3000);
