@@ -21,6 +21,7 @@ PASS = next((d for d in (ROOT / "pass", ROOT.parent / "pass") if (d / "self").is
 # 판 → 규칙 본문 지문(주석·빈칸·선생님 자리표를 뺀 글의 sha256 앞 16자)
 FINGERPRINTS = {
     "v1": "a1e411458c31d14a",
+    "v2": "47dee183bde23b00",
 }
 
 

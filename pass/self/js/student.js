@@ -3,12 +3,12 @@
 // 칸마다 [저장하고 다음](또는 [빈칸으로 넘기기])을 눌러야 다음으로 가고, 누를 때마다 클라우드에 저장돼 새로고침·화면 꺼짐에도 이어 씀.
 // 붙여넣기·끌어 놓기는 막고, 여러 단어가 한꺼번에 들어오면 경고하고 그 칸은 저장하지 않는다(선생님 12-09).
 import { h, clear, toast, ask, popup } from './ui.js';
-import { ITEMS, FEEL, FEEL_KEY, STEPS, MAX_LEN, stepKey, parseHash, clsLabel, areaChoices, newMeter, meterInput, suspicious, parseHakbun, cleanName, studentId } from './core.js';
+import { ITEMS, FEEL, FEEL_KEY, STEPS, MAX_LEN, stepKey, parseHash, clsLabel, areaChoices, newMeter, meterInput, suspicious, parseHakbun, cleanName, cleanSecret, secretProblem, studentId } from './core.js';
 import { getForm, getMine, saveMine } from './cloud.js';
 
 const app = document.getElementById('app');
 const { f: fid, k: qrKey } = parseHash(location.hash);
-let sid = qrKey;   // 개인 QR 이면 주소의 열쇠, 공통 QR 이면 학번·이름으로 만든 이름
+let sid = qrKey;   // 개인 QR 이면 주소의 열쇠, 공통 QR 이면 학번·이름·비밀 낱말로 만든 이름
 const draftKey = (sid, k) => `td-self:draft:${fid}:${sid}:${k}`;
 const ls = {
     get: (k) => { try { return localStorage.getItem(k); } catch (e) { return null; } },
@@ -42,11 +42,15 @@ async function start() {
     else confirmMe(form, mine);
 }
 
-// ① 공통 QR: 학번·이름 → '○학년 ○반 ○번 ○○○ 맞나요?' → 같은 학번·이름이면 이어 쓰기
+// ① 공통 QR: 학번·이름·비밀 낱말 → '○학년 ○반 ○번 ○○○ 맞나요?' → 같은 셋이면 이어 쓰기.
+// 비밀 낱말은 친구가 학번·이름만으로 내 글을 보거나 고치지 못하게 함(보안 점검 12-11). 클라우드에는 낱말이 아니라 섞은 이름만 감.
 function who(form) {
     clear(app);
     const hb = h('input', { class: 'txt big-in', type: 'text', inputmode: 'numeric', maxlength: 5, autocomplete: 'off', placeholder: '예) 10315', 'aria-label': '학번' });
     const nm = h('input', { class: 'txt big-in', type: 'text', maxlength: 20, autocomplete: 'off', placeholder: '이름', 'aria-label': '이름' });
+    const sc = h('input', { class: 'txt big-in', type: 'password', maxlength: 40, autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', placeholder: '나만 아는 낱말 6글자 이상', 'aria-label': '비밀 낱말' });
+    const see = h('button', { class: 'btn sm', type: 'button', style: { marginTop: '6px' } }, '보이기');
+    see.addEventListener('click', () => { const on = sc.type === 'password'; sc.type = on ? 'text' : 'password'; see.textContent = on ? '가리기' : '보이기'; });
     const err = h('p', { class: 'err', role: 'alert' });
     const go = h('button', { class: 'btn primary big', type: 'button', style: { width: '100%', marginTop: '14px' } }, '시작하기');
     go.addEventListener('click', async () => {
@@ -56,17 +60,24 @@ function who(form) {
         if (!p) { err.textContent = '학번 다섯 자리를 써 주세요(예: 1학년 3반 15번 → 10315).'; return; }
         if (!(form.classes || []).includes(p.cls)) { err.textContent = `${clsLabel(p.cls)}은 이번 자기 평가서 대상이 아니에요. 학번을 확인해 주세요.`; return; }
         if (!name) { err.textContent = '이름을 써 주세요.'; return; }
+        const bad = secretProblem(sc.value, hb.value, name);
+        if (bad) { err.textContent = bad; sc.focus(); return; }
         if (!(await ask('이 학생이 맞나요?', `${clsLabel(p.cls)} ${p.no}번 ${name}`, '네, 맞아요'))) return;
         go.disabled = true; go.textContent = '들어가는 중…';
         try {
-            sid = await studentId(fid, hb.value.replace(/\D/g, ''), name);
+            sid = await studentId(fid, hb.value.replace(/\D/g, ''), name, sc.value);
             let mine = await getMine(fid, sid);
+            // 처음이면 한 번 더 물음: 전에 썼는데 낱말을 틀렸을 수도 있어서
+            if (!mine && form.status === 'open' && !(await ask('처음 시작하나요?',
+                `전에 쓴 적이 있다면 비밀 낱말이 달라요. 처음이라면 비밀 낱말 「${cleanSecret(sc.value)}」을 꼭 기억해 두세요. 다시 들어올 때 이 낱말이 있어야 이어서 써요.`, '처음 시작하기'))) {
+                go.disabled = false; go.textContent = '시작하기'; sc.focus(); return;
+            }
             if (form.status !== 'open') {
                 if (mine && (mine.st || 0) > 0) return writing(form, sid, mine, true);
                 return msg(form.title || '자기 평가서', '지금은 받지 않아요(마감). 선생님께 여쭤 주세요.');
             }
             if (!mine) {
-                mine = { cls: p.cls, no: p.no, name, ar1: '', ar2: '', a: {}, tm: {}, st: 0, pc: 0, fin: false };
+                mine = { cls: p.cls, no: p.no, name, ar1: '', ar2: '', a: {}, tm: {}, st: 0, pc: 0, fin: false, v: 2 };
                 await saveMine(fid, sid, mine, true);
             } else toast('앞에서 쓰던 것을 이어서 써요.');
             writing(form, sid, mine, false);
@@ -77,8 +88,9 @@ function who(form) {
             h('p', null, '한 학기 수업을 돌아보며 물리·화학·생명·지구 가운데 두 영역을 골라 써요. 생활기록부를 쓸 때 참고해요.')),
         h('div', { class: 'card' },
             h('span', { class: 'lbl' }, '학번'), hb,
-            h('span', { class: 'lbl', style: { marginTop: '12px' } }, '이름'), nm, err, go,
-            h('p', { class: 'muted small', style: { marginTop: '8px' } }, '쓰다가 나가도 같은 학번·이름으로 다시 들어오면 이어서 써요. 다른 사람의 학번으로 쓰지 마세요.')),
+            h('span', { class: 'lbl', style: { marginTop: '12px' } }, '이름'), nm,
+            h('span', { class: 'lbl', style: { marginTop: '12px' } }, '비밀 낱말'), sc, see, err, go,
+            h('p', { class: 'muted small', style: { marginTop: '8px' } }, '처음 들어올 때 비밀 낱말을 정해요. 쓰다가 나가도 같은 학번·이름·비밀 낱말로 다시 들어오면 이어서 써요. 낱말을 잊으면 처음부터 다시 써야 하니 꼭 기억하고, 친구에게 알려 주지 마세요.')),
         h('div', { class: 'card small muted' },
             h('b', null, '이렇게 써요 '), '영역 하나 고르기 → 새로 알게 된 내용 → 발전시킨 나의 능력 → 협업 경험 → 의미 있었던 경험 → 두 번째 영역 고르기 → 같은 네 칸 → 한 학기 수업 소감 → 전체 확인',
             h('br'), '칸마다 [저장하고 다음]을 눌러야 넘어가요. 쓸 말이 없으면 [빈칸으로 넘기기]. 붙여넣기는 할 수 없어요.'));
@@ -151,7 +163,7 @@ function textBox(dk, startText, label, hint, onWarn) {
 
 // ② 단계마다 쓰고 저장
 function writing(form, sid, mine, readOnly) {
-    const data = { cls: mine.cls, no: mine.no, ...(mine.name ? { name: mine.name } : {}), ar1: mine.ar1 || '', ar2: mine.ar2 || '', a: { ...(mine.a || {}) }, tm: { ...(mine.tm || {}) }, st: mine.st || 0, pc: mine.pc || 0, fin: !!mine.fin };
+    const data = { cls: mine.cls, no: mine.no, ...(mine.name ? { name: mine.name } : {}), ...(mine.v ? { v: mine.v } : {}), ar1: mine.ar1 || '', ar2: mine.ar2 || '', a: { ...(mine.a || {}) }, tm: { ...(mine.tm || {}) }, st: mine.st || 0, pc: mine.pc || 0, fin: !!mine.fin };
     const label = (s) => (s.t === 'item' ? `${data[`ar${s.i}`]} · ${s.it.name}` : s.t === 'feel' ? FEEL.name : `${s.i === 1 ? '첫' : '두'} 번째 영역`);
 
     async function store(change, failMsg) {

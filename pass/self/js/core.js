@@ -94,10 +94,12 @@ export function suspicious(m) {
 // 같은 학생(반·번호·이름)이 여러 번 냈으면 마지막 것만(n = 횟수). 같은 반·번호에 다른 이름이 있으면 dup = 이름 수(선생님 화면 표시)
 export function latest(subs) {
     const m = new Map();
+    // 같은 반·번호·이름이 여럿이면(비밀 낱말을 잊고 다시 시작 등) 더 많이 쓴 것, 같으면 나중 것을 보여 줌
     for (const s of [...subs].sort((a, b) => (a.at || 0) - (b.at || 0))) {
         const k = `${s.cls}|${s.no}|${s.name || ''}`;
         const prev = m.get(k);
-        m.set(k, { ...s, n: prev ? prev.n + 1 : 1 });
+        const keep = prev && (prev.st || 0) > (s.st || 0) ? prev : s;
+        m.set(k, { ...keep, n: prev ? prev.n + 1 : 1 });
     }
     const names = new Map();
     for (const s of m.values()) { const k = `${s.cls}|${s.no}`; names.set(k, (names.get(k) || 0) + (s.name ? 1 : 0)); }
@@ -113,9 +115,21 @@ export function parseHakbun(v) {
     return c >= 1 && no >= 1 ? { cls: `${s[0]}-${c}`, no } : null;
 }
 export const cleanName = (v) => String(v || '').replace(/\s+/g, '').slice(0, 20);
-// 학생 문서 이름 = 서식·학번·이름의 SHA-256 앞 24자(같은 학번·이름이면 어느 기기에서든 이어 씀, 다른 이름이면 다른 문서)
-export async function studentId(fid, hakbun, name) {
-    const buf = await globalThis.crypto.subtle.digest('SHA-256', new TextEncoder().encode(`${fid}|${hakbun}|${cleanName(name)}`));
+// 학생 문서 이름 = 서식·학번·이름·비밀 낱말의 SHA-256 앞 24자(같은 넷이면 어느 기기에서든 이어 씀).
+// 비밀 낱말이 없으면 친구 학번·이름만으로 남의 문서를 읽고 덮어쓸 수 있어 넣음(보안 점검 12-11). 'v2|' 는 옛 이름(셋만)과 섞이지 않게.
+export const cleanSecret = (v) => String(v || '').replace(/\s+/g, '').toLowerCase().slice(0, 40);
+// 비밀 낱말 검사: 6글자 이상, 서로 다른 글자 3개 이상, 학번·이름을 그대로 쓰지 않기. 문제 없으면 ''
+export function secretProblem(secret, hakbun, name) {
+    const s = cleanSecret(secret);
+    if (s.length < 6) return '비밀 낱말은 6글자 이상으로 정해 주세요.';
+    if (new Set(s).size < 3) return '같은 글자만 되풀이하지 말고 정해 주세요(예: 111111 은 안 돼요).';
+    const hb = String(hakbun || '').replace(/\D/g, ''), nm = cleanName(name).toLowerCase();
+    if ((hb && s.includes(hb)) || (nm && s.includes(nm))) return '학번이나 이름은 친구도 알아요. 다른 낱말로 정해 주세요.';
+    if (/^(0?123456|1234567?8?9?0?|abcdef|qwerty|asdfgh|password)/.test(s)) return '너무 쉬운 낱말이에요. 나만 아는 낱말로 정해 주세요.';
+    return '';
+}
+export async function studentId(fid, hakbun, name, secret) {
+    const buf = await globalThis.crypto.subtle.digest('SHA-256', new TextEncoder().encode(`v2|${fid}|${hakbun}|${cleanName(name)}|${cleanSecret(secret)}`));
     return Array.from(new Uint8Array(buf), (b) => b.toString(16).padStart(2, '0')).join('').slice(0, 24);
 }
 

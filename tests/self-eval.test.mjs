@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { inserted, wordCount, newMeter, meterInput, suspicious, latest, parseRoster, rows, toCsv, CSV_HEAD, STEPS, stepKey, ITEMS, FEEL_KEY, AREAS, areaChoices, parseHash, randomId, studentHash, seatsToMake, parseHakbun, cleanName, studentId } from '../pass/self/js/core.js';
+import { inserted, wordCount, newMeter, meterInput, suspicious, latest, parseRoster, rows, toCsv, CSV_HEAD, STEPS, stepKey, ITEMS, FEEL_KEY, AREAS, areaChoices, parseHash, randomId, studentHash, seatsToMake, parseHakbun, cleanName, studentId, cleanSecret, secretProblem } from '../pass/self/js/core.js';
 
 test('넣은 글 찾기·단어 수', () => {
     assert.equal(inserted('abc', 'abXYc'), 'XY');
@@ -38,10 +38,28 @@ test('공통 QR: 학번 읽기·이름 다듬기·문서 이름(같은 학번·�
     assert.equal(parseHakbun('1031'), null);
     assert.equal(parseHakbun('40315'), null);
     assert.equal(cleanName(' 김 가온 '), '김가온');
-    const a = await studentId('FormAAAAbbbbCCCC1234', '10315', '김가온');
+    const a = await studentId('FormAAAAbbbbCCCC1234', '10315', '김가온', 'Moon77sky');
     assert.match(a, /^[a-f0-9]{24}$/);
-    assert.equal(a, await studentId('FormAAAAbbbbCCCC1234', '10315', '김 가온'));
-    assert.notEqual(a, await studentId('FormAAAAbbbbCCCC1234', '10315', '이하늘'));
+    assert.equal(a, await studentId('FormAAAAbbbbCCCC1234', '10315', '김 가온', ' moon77 SKY'));   // 띄어쓰기·대소문자는 봐줌
+    assert.notEqual(a, await studentId('FormAAAAbbbbCCCC1234', '10315', '이하늘', 'Moon77sky'));
+    // 학번·이름만으로는 문서 이름을 알 수 없음(보안 점검 12-11): 비밀 낱말이 다르면 다른 문서, 옛 방식(셋만)과도 다름
+    assert.notEqual(a, await studentId('FormAAAAbbbbCCCC1234', '10315', '김가온', 'moon77skz'));
+    assert.notEqual(a, await studentId('FormAAAAbbbbCCCC1234', '10315', '김가온', ''));
+});
+
+test('비밀 낱말 검사: 짧거나 쉽거나 학번·이름이면 다시', () => {
+    assert.equal(cleanSecret(' Ab C '), 'abc');
+    assert.match(secretProblem('ab12', '10315', '김가온'), /6글자/);
+    assert.match(secretProblem('111111', '10315', '김가온'), /같은 글자/);
+    assert.match(secretProblem('x10315x', '10315', '김가온'), /학번이나 이름/);
+    assert.match(secretProblem('김가온바보', '10315', '김 가온'), /6글자|학번이나 이름/);
+    assert.match(secretProblem('123456', '10315', '김가온'), /쉬운/);
+    assert.equal(secretProblem('푸른바다77', '10315', '김가온'), '');
+});
+
+test('같은 학생 문서가 여럿이면 더 많이 쓴 것을 보여 줌', () => {
+    const l = latest([{ cls: '1-3', no: 2, name: '김가온', at: 1, st: 9 }, { cls: '1-3', no: 2, name: '김가온', at: 5, st: 1 }]);
+    assert.deepEqual(l.map((s) => [s.st, s.n]), [[9, 2]]);
 });
 
 test('같은 반·번호에 다른 이름이면 둘 다 남기고 dup 표시', () => {

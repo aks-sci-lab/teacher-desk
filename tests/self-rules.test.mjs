@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createClient, makeWrite, SERVER } from '../pass/eval/js/cloud/fs.js';
 import { rulesMark } from '../pass/self/js/cloud.js';
+import { studentId } from '../pass/self/js/core.js';
 
 const FS = process.env.FIRESTORE_EMULATOR_HOST;
 const AUTH = process.env.FIREBASE_AUTH_EMULATOR_HOST;
@@ -96,16 +97,47 @@ if (!FS || !AUTH) {
 
     test('공통 QR: common 이 켜져야 학생이 학번·이름 문서를 만듦, 이름은 못 바꿈', async () => {
         const HID = 'a1b2c3d4e5f6a1b2c3d4e5f6';
-        const first = base({ cls: '1-4', no: 7, name: '김가온' });
+        const first = base({ cls: '1-4', no: 7, name: '김가온', v: 2 });
         assert.equal(await write(HID, first, true), 403);   // common 꺼짐
         await teacher.commit([makeWrite(teacher.docName(`selfs/${FID}`), { common: true }, { merge: true })]);
         assert.equal(await write(HID, { ...first, name: '' }, true), 403);
         assert.equal(await write(HID, { ...first, st: 5 }, true), 403);
+        assert.equal(await write(HID, { ...first, v: 1 }, true), 403);     // 옛 방식(비밀 낱말 없음)으로는 새로 못 만듦
+        const { v, ...noV } = first;
+        assert.equal(await write(HID, noV, true), 403);
         assert.equal(await write('NOTHEXKEY1234567890abcd', first, true), 403);
         assert.equal(await write(HID, first, true), 200);
         assert.equal(await write(HID, { ...first, ar1: '물리', st: 1 }), 200);
         assert.equal(await write(HID, { ...first, ar1: '물리', st: 1, name: '이하늘' }), 403);
         assert.equal(await write(HID, { ...first, name: 'x'.repeat(21) }), 403);
+        assert.equal(await write(HID, { ...first, ar1: '물리', st: 1, v: 3 }), 403);   // 표시(v)는 못 바꿈
+    });
+
+    test('공통 QR 보안(12-11 점검): 친구 학번·이름만으로는 남의 글을 읽거나 덮어쓰거나 미리 만들 수 없음', async () => {
+        // 피해 학생: 비밀 낱말로 문서를 만들고 씀
+        const mine = await studentId(FID, '10408', '이하늘', '푸른바다77');
+        const doc = base({ cls: '1-4', no: 8, name: '이하늘', v: 2 });
+        assert.equal(await write(mine, doc, true), 200);
+        assert.equal(await write(mine, { ...doc, ar1: '화학', st: 2, a: { a12: '내 글' } }), 200);
+        // 친구: 학번·이름은 알지만 낱말은 모름 → 다른 문서 이름이 나옴(읽기 404, 덮어쓰기 막힘)
+        const guess = await studentId(FID, '10408', '이하늘', '모르는낱말1');
+        assert.notEqual(guess, mine);
+        assert.equal(await anon('GET', `/selfs/${FID}/subs/${guess}`), 404);
+        assert.equal(await write(guess, { ...doc, ar1: '물리', st: 2 }), 403);
+        // 친구가 그 이름으로 먼저 만들어도 피해 학생 문서는 그대로 쓸 수 있음
+        assert.equal(await write(guess, doc, true), 200);
+        assert.equal(await write(mine, { ...doc, ar1: '화학', st: 3, a: { a12: '내 글 더' } }), 200);
+        assert.equal(await anon('GET', `/selfs/${FID}/subs/${mine}`), 200);
+    });
+
+    test('공통 QR 옛 문서(학번·이름만 섞은 이름, v 없음)는 학생이 읽지도 고치지도 못하고 선생님만 봄', async () => {
+        const OLD = 'f0e1d2c3b4a5f0e1d2c3b4a5';
+        const old = base({ cls: '1-4', no: 9, name: '김가온', ar1: '물리', st: 2, a: { a12: '옛 글' } });
+        await teacher.commit([makeWrite(teacher.docName(`selfs/${FID}/subs/${OLD}`), { ...old, at: SERVER }, { create: true })]);
+        assert.equal(await anon('GET', `/selfs/${FID}/subs/${OLD}`), 403);
+        assert.equal(await write(OLD, { ...old, st: 3 }), 403);
+        assert.equal(await write(OLD, { ...old, st: 3, v: 2 }), 403);
+        assert.ok((await teacher.list(`selfs/${FID}/subs`)).some((s) => s.id === OLD && s.a.a12 === '옛 글'));
     });
 
     test('마감하면 학생은 못 씀, 선생님은 지울 수 있음', async () => {
