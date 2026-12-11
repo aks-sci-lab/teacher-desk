@@ -82,6 +82,15 @@ def _week_start(d):
     return d - timedelta(days=d.weekday())
 
 
+def _counter(text, m, k, n):
+    """'2026-10-16 12:10:46 홍길동 1/2 (최신)' 처럼 온전한 날짜가 앞에 있는 줄의 '1/2'·'2/3' 은 몇 번째 표시
+    (12-11 원격 확인: 학생 제출 목록 쪽지에 1월 2일·3월 3일 밑줄이 생겼음). 요일이 붙으면 날짜로 봄."""
+    if m.group(3) or not (k <= n <= 9):
+        return False
+    line = text[text.rfind("\n", 0, m.start()) + 1:m.start()]
+    return bool(P_FULL.search(line))
+
+
 def find_dates(text, ref):
     """글 속 날짜 표현을 모두 찾아 [(시작, 끝, date, end_date)] 로 돌려줍니다 (겹치는 것은 앞의 것 우선)."""
     found = []
@@ -98,7 +107,7 @@ def find_dates(text, ref):
         add(m, _closest_year(int(m.group(1)), int(m.group(2)), ref))
     for m in P_SLASH.finditer(text):
         mo, dy = int(m.group(1)), int(m.group(2))
-        if 1 <= mo <= 12 and 1 <= dy <= 31:
+        if 1 <= mo <= 12 and 1 <= dy <= 31 and not _counter(text, m, mo, dy):
             add(m, _closest_year(mo, dy, ref))
     for m in P_REL_DAY.finditer(text):
         add(m, ref + timedelta(days={"오늘": 0, "금일": 0, "내일": 1, "명일": 1, "모레": 2}[m.group(1)]))
