@@ -54,7 +54,7 @@ def _sheet(rows, widths):
                 out.append(_rec(0x0204, struct.pack("<HHH", r, c, 15) + _ustr16(str(v)[:255])))
             else:
                 out.append(_rec(0x0203, struct.pack("<HHHd", r, c, 15, float(v))))
-    out.append(_rec(0x023E, struct.pack("<HHHHHHII", 0x06B6, 0, 0, 0x40, 0, 0, 0, 0)))
+    out.append(_rec(0x023E, struct.pack("<HHHHHHHHH", 0x06B6, 0, 0, 0x40, 0, 0, 0, 0, 0)))   # 18 바이트(20 이면 에듀파인·POI 가 못 읽음, 12-11)
     out.append(_rec(0x000A))
     return b"".join(out)
 
@@ -78,33 +78,48 @@ def workbook_stream(sheet_name, rows, widths):
 
 
 def cfb(stream, name="Workbook"):
-    """흐름 하나를 담은 통 파일(512 바이트 섹터, 판 3)."""
-    data = stream + b"\0" * (-len(stream) % 512)
-    if len(data) < 4096:
-        data += b"\0" * (4096 - len(data))
-    n_stream = len(data) // 512
+    """흐름 하나를 담은 통 파일(512 바이트 섹터, 판 3). 4096 바이트보다 작으면 엑셀·에듀파인처럼 작은 흐름(64 바이트 칸)에 담음
+    (12-11: 0 으로 채워 4096 을 넘기던 것 → 흐름 끝에 빈 기록이 붙어 에듀파인이 시트를 못 읽음)."""
+    small = len(stream) < 4096
+    if small:
+        mini = stream + b"\0" * (-len(stream) % 64)
+        n_mini = len(mini) // 64
+        data = mini + b"\0" * (-len(mini) % 512)          # 작은 흐름 그릇(루트가 가짐)
+        n_minifat = -(-n_mini // 128)
+    else:
+        data = stream + b"\0" * (-len(stream) % 512)
+        n_mini = n_minifat = 0
+    n_data = len(data) // 512
     n_fat = 1
-    while n_fat * 128 < n_fat + 1 + n_stream:
+    while n_fat * 128 < n_fat + 1 + n_minifat + n_data:
         n_fat += 1
     if n_fat > 109:
         raise ValueError("파일이 너무 커요")
     dir_sect = n_fat
-    first = n_fat + 1
-    fat = [_FATSECT] * n_fat + [_END] + [first + i + 1 for i in range(n_stream - 1)] + [_END]
+    minifat_at = n_fat + 1
+    first = minifat_at + n_minifat
+    chain = lambda start, n: [start + i + 1 for i in range(n - 1)] + [_END]  # noqa: E731
+    fat = [_FATSECT] * n_fat + [_END] + (chain(minifat_at, n_minifat) if n_minifat else []) + chain(first, n_data)
     fat += [_FREE] * (n_fat * 128 - len(fat))
 
     def entry(nm, typ, child, start, size):
         enc = (nm + "\0").encode("utf-16-le") if nm else b""
         return (enc.ljust(64, b"\0") + struct.pack("<HBBIII", len(enc), typ, 1, _FREE, _FREE, child)
                 + b"\0" * 16 + struct.pack("<I", 0) + b"\0" * 16 + struct.pack("<IIi", start, size, 0))
-    dirs = entry("Root Entry", 5, 1, _END, 0) + entry(name, 2, _FREE, first, len(data))
+    if small:
+        dirs = entry("Root Entry", 5, 1, first, len(data)) + entry(name, 2, _FREE, 0, len(stream))
+        minifat = chain(0, n_mini) + [_FREE] * (n_minifat * 128 - n_mini)
+        minifat_b = struct.pack(f"<{len(minifat)}I", *minifat)
+    else:
+        dirs = entry("Root Entry", 5, 1, _END, 0) + entry(name, 2, _FREE, first, len(data))
+        minifat_b = b""
     dirs += (b"\0" * 64 + struct.pack("<HBBIII", 0, 0, 0, _FREE, _FREE, _FREE) + b"\0" * 48) * 2
     difat = list(range(n_fat)) + [_FREE] * (109 - n_fat)
     header = (bytes.fromhex("D0CF11E0A1B11AE1") + b"\0" * 16
               + struct.pack("<HHHHH", 0x3E, 3, 0xFFFE, 9, 6) + b"\0" * 6
-              + struct.pack("<IIIIIIIII", 0, n_fat, dir_sect, 0, 4096, _END, 0, _END, 0)
+              + struct.pack("<IIIIIIIII", 0, n_fat, dir_sect, 0, 4096, minifat_at if small else _END, n_minifat, _END, 0)
               + struct.pack("<109I", *difat))
-    return header + struct.pack(f"<{len(fat)}I", *fat) + dirs + data
+    return header + struct.pack(f"<{len(fat)}I", *fat) + dirs + minifat_b + data
 
 
 def write(sheet_name, rows, widths):

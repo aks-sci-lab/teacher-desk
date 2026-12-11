@@ -396,5 +396,6 @@ def edufine_name(st, now=None):
 
 def edufine_xls(st):
     """에듀파인 [파일] 올리기에 고를 옛 엑셀(.xls) 바이트 — 양식과 같은 시트 이름·칸 차례·칸 너비."""
-    from . import xlswrite
-    return xlswrite.write(EDUFINE_SHEET, [list(EDUFINE_HEAD)] + edufine_rows(st), [3600] * len(EDUFINE_HEAD))
+    # 12-11 학교 PC "읽을 시트가 없다": 처음부터 만든 파일 대신 에듀파인 원본 양식을 뼈대로 물건 줄만 채움(desk/xls_edufine.py)
+    from . import xls_edufine
+    return xls_edufine.write(edufine_rows(st))
