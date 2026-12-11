@@ -5,7 +5,6 @@ import { api } from '../api.js';
 import { icon } from '../icons.js';
 import { el, clear, toast, guarded, download, askConfirm } from '../ui.js';
 import { registerView, openTab, findTab, on, devViews, showView, menuList, setMenuOn, setMenusHidden, moveMenuStep, setMenuLabel, resetMenus } from '../shell.js';
-import { toggleLayoutMode } from '../layoutmode.js';
 import { store, loadState, saveSettings } from '../store.js';
 import { checkUpdate, startUpdate } from '../update.js';
 import { openTimetable } from './timetable.js';
@@ -192,7 +191,7 @@ function aiSetup(pane) {
 }
 
 // 0.6.42 개발자 모드: '지금 버전' 글자를 3초 안에 7번 누르면 켜고 끔 (선생님 "개발자용 기능은 나만 보이게").
-// 켜면 위쪽 막대에 텔레그램·드라이브·기록·화면 배치가 보이고, 아래 기록 칸을 쓸 수 있음. 이 PC 의 config.json 에만 저장.
+// 켜면 위쪽 막대에 텔레그램·드라이브·기록이 보이고, 아래 기록 칸을 쓸 수 있음. 이 PC 의 config.json 에만 저장.
 let devTaps = [];
 const devOnly = node => { node.classList.add('dev-only'); return node; };
 const devTap = guarded(async () => {
@@ -886,7 +885,7 @@ const GROUPS = [
         build: () => mydataBoxes(),
     },
     {
-        id: 'update', icon: '🔧', title: '업데이트·고급', desc: '새 버전, 화면 배치, 프로그램 종료',
+        id: 'update', icon: '🔧', title: '업데이트·고급', desc: '새 버전, 프로그램 종료',
         status: s => `${store.state?.version || ''} · 자동 업데이트 ${onOff(s.auto_update)}`,
         build: st => [
             checkField('auto_update', '켤 때 새 버전 확인',
@@ -912,8 +911,6 @@ const GROUPS = [
                     el('div.row', devViews().length
                         ? devViews().map(v => el('button.btn.small', { type: 'button', onclick: () => showView(v.id, true) }, `${v.label} 열기`))
                         : el('span.small.muted', '지금은 없습니다.')))),
-                devOnly(item('화면 배치 모드', el('div.field', el('span', '화면 배치'), el('span.hint', '목록·아래 기록 칸의 크기와 위치를 바꿉니다 (개발자 모드).')),
-                    el('div.row', el('button.btn.small', { type: 'button', onclick: toggleLayoutMode }, '화면 배치 모드 열기')))),
                 item('프로그램 종료 끄기 백그라운드',
                     el('div.field', el('span', '프로그램 종료'),
                         el('span.hint', '브라우저를 닫아도 수집·텔레그램은 뒤에서 계속 동작합니다. 완전히 끄려면 [프로그램 종료].')),
@@ -1038,8 +1035,7 @@ registerView({
     renderSide(body) {
         body.append(el('ul.list',
             el('li', { onclick: () => openSettings() }, el('span.ttl', '설정 열기')),
-            el('li', { onclick: () => openSetup() }, el('span.ttl', '설정 도우미')),
-            el('li', { onclick: toggleLayoutMode }, el('span.ttl', '화면 배치 모드'))));
+            el('li', { onclick: () => openSetup() }, el('span.ttl', '설정 도우미'))));
     },
     open: () => openSettings(),
 });

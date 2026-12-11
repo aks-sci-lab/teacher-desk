@@ -52,7 +52,6 @@
 .dw-send:hover { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
 .dw-btn { width: 32px; height: 32px; display: grid; place-items: center; padding: 0; border: 0; border-radius: var(--r-sm); background: none; color: var(--muted); cursor: pointer; }
 .dw-btn:hover { background: var(--line); color: var(--ink); }
-.dw-btn.on { background: #dce8fb; color: var(--accent); }
 .dw-btn-close:hover { background: var(--danger); color: #fff; }
 
 /* 몸: 탭 내용(pane)을 그대로 */

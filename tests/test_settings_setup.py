@@ -106,7 +106,7 @@ class SettingsScreenTests(unittest.TestCase):
     def test_every_editable_key_has_a_place(self):
         js = "".join((WEB / "views" / f).read_text(encoding="utf-8")
                      for f in ("settings.js", "settings-folder.js", "setfields.js", "setup.js", "cloud.js"))
-        # 일반 질문 AI(외부 API 키·모델)는 AI 화면(ai.js), 화면 배치는 배치 모드에서 저장, 문서 작성 폴더는 문서 작성 화면(documents.js)
+        # 일반 질문 AI(외부 API 키·모델)는 AI 화면(ai.js), 화면 배치(layout)는 칸 크기·📌 고정·메뉴 끄기에서 저장, 문서 작성 폴더는 문서 작성 화면(documents.js)
         elsewhere = {"layout", "folderdoc_folder", "ai_provider", "ai_openai_model", "ai_anthropic_model", "ai_gemini_model",
                      "ai_openai_key", "ai_anthropic_key", "ai_gemini_key", "neis_school",
                      "ai_claude_cli_model", "ai_gemini_cli_model", "ai_codex_cli_model"}

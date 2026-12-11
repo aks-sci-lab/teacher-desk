@@ -23,8 +23,9 @@ let aiCard = null;
 let aiFor = '';
 let searchCtrl = null;   // 0.6.99 진행 중인 찾기 요청 (새로 찾으면 취소)
 
-// '숨긴 것' (12-09 흐름 검토 규칙 2·타): ⋯ [숨기기](예전 '보관')한 받은 자료는 다른 칸에 안 나오고 여기서만 보임
-const KINDS = [['all', '전체'], ['items', '받은 자료'], ['events', '일정'], ['passes', '조퇴·외출'], ['students', '학생'], ['files', '폴더 파일'], ['hidden', '숨긴 것']];
+// ⋯ [숨기기]한 받은 자료는 찾기에 안 나옴. 12-11 선생님 '숨긴 것 다시 보기는 필요 없는 기능' → 찾기의 '숨긴 것' 칸은 없앰
+// (숨기기는 알림 [되돌리기]로 되돌리고, 받은 자료 창 걸러 보기 '숨긴 것' 한 곳에만 남김)
+const KINDS = [['all', '전체'], ['items', '받은 자료'], ['events', '일정'], ['passes', '조퇴·외출'], ['students', '학생'], ['files', '폴더 파일']];
 
 // 찾은 낱말을 노란 칠로 (글자 그대로 넣고 칠만 더함)
 function hl(text, words) {
@@ -57,22 +58,6 @@ function itemSummaryLine(text) {
     }
     const first = s.split(/\r?\n/).map(l => l.trim()).find(Boolean) || '';
     return first.replace(/^(한\s*줄\s*요약|요약)\s*[:：]\s*/i, '').slice(0, 140);
-}
-
-// 숨긴 자료 한 줄: 누르면 열기, [다시 보이기]는 숨기기를 풂 (읽음으로 돌아감)
-function hiddenRow(it, words, nav, after) {
-    const show = guarded(async e => {
-        e.stopPropagation();
-        await api.patch(`/api/items/${it.id}`, { status: 'read' });
-        toast('다시 보이게 했어요', 'ok', 2500);
-        after();
-    });
-    return el('li.sr-row', { onclick: nav(() => openItem(it.id)) },
-        el('div.sr-row-top',
-            el('span.ttl', hl(it.title, words)),
-            el('span.sr-date', whenLabel((it.received_at || '').slice(0, 10))),
-            el('button.btn.small', { type: 'button', title: '숨기기를 풀어 받은 자료로 다시 보이게', onclick: show }, '다시 보이기')),
-        el('div.sr-row-meta', srcBadge(it.source), catBadge(it.category)));
 }
 
 function group(title, n, body, extra = null) {
@@ -154,15 +139,6 @@ function buildSearchPanel({ onNavigate = null, popup = false } = {}) {
     const runNow = guarded(async () => {
         const q = query.trim();
         if (aiFor && aiFor !== q) { aiFor = ''; clear(localAiBox); localAiCard.hidden = true; }
-        if (!q && kind === 'hidden') {   // 낱말 없이 '숨긴 것'을 누르면 최근에 숨긴 자료부터
-            const rows = await api.get('/api/items?status=archived');
-            if (query.trim() || kind !== 'hidden') return;
-            setChipCounts({ hidden: rows.length });
-            results.className = 'sr-results sr-cols-1';
-            return clear(results, rows.length
-                ? group('숨긴 것', rows.length, el('ul.list.sr-list', rows.slice(0, 60).map(it => hiddenRow(it, [], nav, runNow))))
-                : el('div.empty', '숨긴 자료가 없어요. 받은 자료 창 ⋯ 의 [숨기기]로 숨긴 것이 여기에 모여요.'));
-        }
         if (!q) {
             setChipCounts(null);
             results.className = 'sr-results sr-cols-1';
@@ -198,9 +174,8 @@ function buildSearchPanel({ onNavigate = null, popup = false } = {}) {
             passes: r.passes.length,
             students: r.students.length,
             files: files.length,
-            hidden: (r.hidden || []).length,
         };
-        counts.all = counts.items + counts.events + counts.passes + counts.students + counts.files;   // 숨긴 것은 '전체'에 넣지 않음
+        counts.all = counts.items + counts.events + counts.passes + counts.students + counts.files;
         setChipCounts(counts);
 
         const acts = kind === 'all' ? findActions(q) : [];
@@ -229,8 +204,6 @@ function buildSearchPanel({ onNavigate = null, popup = false } = {}) {
             want('passes') && r.passes.length > 0 && group('조퇴·외출', r.passes.length, el('ul.list.sr-list', r.passes.map(p => el('li.sr-row', { onclick: nav(() => openPass(p)) },
                 el('div.sr-row-top', el('span.ttl', hl(`${p.student_name} ${p.kind === 'out' ? '외출' : '조퇴'}`, words)), el('span.sr-date', dayLabel(p.date))),
                 p.reason && el('div.sr-row-sum', hl(p.reason, words)))))),
-            kind === 'hidden' && (r.hidden || []).length > 0 && group('숨긴 것', r.hidden.length,
-                el('ul.list.sr-list', r.hidden.map(it => hiddenRow(it, words, nav, runNow)))),
             want('students') && r.students.length > 0 && group('학생', r.students.length, el('ul.list.sr-list', r.students.map(st => el('li.sr-row', { onclick: nav(openRoster) },
                 el('div.sr-row-top', el('span.ttl', hl(`${st.number}번 ${st.name}`, words))))))),
         ].filter(Boolean);
@@ -245,10 +218,8 @@ function buildSearchPanel({ onNavigate = null, popup = false } = {}) {
     return { chips, aiBtn, aiCard: localAiCard, results, run, runNow };
 }
 
-let fullPanel = null;   // 전체 화면 찾기 탭의 칸 (이미 열려 있으면 '숨긴 것'으로 바꿔 다시 찾기)
-
 function renderSearch(pane, tab) {
-    const panel = fullPanel = buildSearchPanel();
+    const panel = buildSearchPanel();
     const input = el('input.sr-input', {
         type: 'search', value: query,
         placeholder: '찾을 낱말 (예: 나이스 학교 코드, 연말정산, 협의회, 학생 이름)',
@@ -320,15 +291,6 @@ export function searchItems() {
     for (const b of document.querySelectorAll('.sr-kinds .chip')) b.classList.toggle('on', b.dataset.k === 'items');
     focusQuickSearch();
     toast('찾을 낱말을 쓰면 지난 쪽지·공문(받은 자료)에서 찾아요', 'info', 4000);
-}
-
-// 찾기 '할 수 있는 일'의 [숨긴 자료 보기]: 전체 화면 찾기를 '숨긴 것' 칩으로
-export function searchHidden() {
-    kind = 'hidden';
-    closeQuickSearch();
-    for (const b of document.querySelectorAll('.sr-kinds .chip')) b.classList.toggle('on', b.dataset.k === 'hidden');
-    openSearch();
-    fullPanel?.runNow();
 }
 
 export function initQuickSearch() {

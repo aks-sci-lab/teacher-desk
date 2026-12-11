@@ -2,7 +2,8 @@
 // 그냥 클릭하면 체크 … 드래그해서 메신저에 갖다 두면 메시지 보내기 창이 뜨도록"):
 // - 창은 앱 화면 위에 여러 개 떠 있고, 뒤 화면도 그대로 눌러짐 (팝업처럼 막지 않음).
 // - 머리를 끌어 옮기기 · 가장자리·모서리를 끌어 크기 조절 · 머리를 화면 왼쪽/오른쪽 끝에 대면 반쪽(화면 분할), 위 끝이면 전체.
-//   머리를 두 번 누르면 전체 ↔ 보통. 오른쪽 위 단추: 왼쪽 반 · 오른쪽 반 · 전체/보통 · 접기 · 닫기.
+//   머리를 두 번 누르면 전체 ↔ 보통. 오른쪽 위 단추: 전체/보통 · 접기 · 닫기 (12-11 선생님: 왼쪽 반·오른쪽 반 단추는 없애고
+//   끌어서 화면 끝에 붙이기만 남김 — 같은 일을 두 가지로 하지 않게).
 // - 위 가운데 아이콘(파일 종류 그림): 한 번 누르면 체크 ✓ (picks.js), 다시 누르면 풀림. 오른쪽 클릭 = 메뉴.
 //   아이콘을 끌어 💬 메신저(위쪽 메뉴·놓을 곳)에 놓으면 쪽지 보내기 창. 체크한 파일이 여럿이면 함께 감.
 // - 탭(한글 편집기·파일 보기)을 창으로 띄우는 일은 shell.js 의 float 탭이 이 파일의 setFloatHost 로 부탁함.
@@ -17,7 +18,7 @@ import { setFloatHost, closeTab, dockTab, floatTab, focusFloatTab, blurFloatTabs
 const MIN_W = 380;
 const MIN_H = 240;
 const STEP = 28;      // 새 창을 조금씩 비껴 엶
-const SNAP = 12;      // 화면 끝에서 이만큼 안이면 반쪽·전체로 붙음
+const SNAP = 24;      // 화면 끝에서 이만큼 안이면 반쪽·전체로 붙음 (12-11 단추를 빼며 12 → 24, 터치패드로도 쉽게)
 
 const wins = new Map();   // id → 창
 const listeners = new Set();
@@ -86,10 +87,7 @@ function rectOf(w) {
 const place = (box, r) => Object.assign(box.style, { left: `${r.x}px`, top: `${r.y}px`, width: `${r.w}px`, height: `${r.h}px` });
 
 // 창 모양 단추 그림 (글꼴에 없는 기호 대신 작은 SVG)
-const FRAME = '<rect x="1.5" y="2.5" width="15" height="13" rx="2" fill="none" stroke="currentColor" stroke-width="1.5"/>';
 const SVG = {
-    left: `${FRAME}<rect x="2.5" y="3.5" width="6.5" height="11" rx="1" fill="currentColor"/>`,
-    right: `${FRAME}<rect x="9" y="3.5" width="6.5" height="11" rx="1" fill="currentColor"/>`,
     max: '<path d="M2 6V2.5h3.5M12.5 2.5H16V6M16 12v3.5h-3.5M5.5 15.5H2V12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>',
     normal: '<rect x="2" y="5" width="10.5" height="10" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M5.5 5V3h10v9.5h-3" fill="none" stroke="currentColor" stroke-width="1.5"/>',
     min: '<path d="M4 13.5h10" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>',
@@ -238,13 +236,9 @@ export function openWin(o) {
     const drawBtns = () => {
         const isMax = w.mode === 'max';
         clear(modeBtns, o.tool || null, sendBtn,
-            svgBtn('left', '화면 왼쪽 반에 붙이기 (화면 분할)', () => w.setMode(w.mode === 'left' ? 'normal' : 'left')),
-            svgBtn('right', '화면 오른쪽 반에 붙이기 (화면 분할)', () => w.setMode(w.mode === 'right' ? 'normal' : 'right')),
             svgBtn(isMax ? 'normal' : 'max', isMax ? '원래 크기로' : '전체 화면', () => w.setMode(isMax ? 'normal' : 'max')),
             svgBtn('min', '접기 (위쪽 탭에 남음)', () => w.minimize()),
             svgBtn('close', '닫기', () => w.requestClose()));
-        modeBtns.querySelector('.dw-btn-left')?.classList.toggle('on', w.mode === 'left');
-        modeBtns.querySelector('.dw-btn-right')?.classList.toggle('on', w.mode === 'right');
         box.classList.toggle('dw-snapped', w.mode !== 'normal');
     };
 

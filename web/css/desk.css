@@ -59,7 +59,6 @@ a { color: var(--accent); }
 .act:hover .ico { background: var(--surface-2); }
 .act.on { color: var(--activity-on); font-weight: 700; }
 .act.on .ico { background: var(--accent-soft); color: var(--accent); }
-body.layout-edit .act { cursor: grab; }
 .act.dragging { opacity: 0.4; }
 .act.drop-before { box-shadow: inset 0 2px var(--accent); }
 .act.drop-after { box-shadow: inset 0 -2px var(--accent); }
@@ -521,48 +520,6 @@ ul.summary li { margin: 2px 0; }
 }
 .toast.error { background: var(--danger); color: #fff; }
 @keyframes up { from { transform: translateY(8px); opacity: 0; } }
-
-/* ---------- 화면 배치 모드 ---------- */
-body.layout-edit [data-region] { outline: 2px dashed var(--accent); outline-offset: -2px; position: relative; }
-body.layout-edit [data-region]::after {
-    content: attr(data-region);
-    position: absolute;
-    top: 4px; left: 4px;
-    z-index: 30;
-    padding: 1px 8px;
-    border-radius: var(--r-sm);
-    background: var(--accent);
-    color: var(--accent-ink);
-    font-size: var(--t-sm);
-    font-weight: 700;
-    white-space: nowrap;
-    pointer-events: none;
-}
-#layout-panel {
-    position: fixed;
-    right: 16px; top: 16px;
-    width: min(360px, calc(100vw - 32px));
-    max-height: calc(100% - 60px);
-    overflow: auto;
-    z-index: 40;
-    background: var(--surface);
-    border: 2px solid var(--accent);
-    border-radius: var(--r-lg);
-    box-shadow: 0 12px 40px rgba(0,0,0,.25);
-    padding: 14px;
-}
-#app.side-right ~ #layout-panel { right: auto; left: 72px; }
-#layout-panel h3 { margin-bottom: 4px; }
-#layout-panel .seg button { white-space: nowrap; padding: 6px 10px; }
-#layout-panel .field { margin-bottom: 10px; }
-#layout-panel .layout-font { display: grid; grid-template-columns: 1fr auto; align-items: center; }
-#layout-panel .layout-font input { grid-column: 1 / -1; width: 100%; margin: 4px 0; }
-#layout-panel .layout-font output { font-size: var(--t-sm); font-variant-numeric: tabular-nums; color: var(--muted); }
-#layout-panel .layout-menus > .small { margin: 0 0 6px; }
-.layout-menu-row { display: grid; grid-template-columns: minmax(0, 1fr) 28px 28px; gap: 4px; align-items: center; padding: 5px 0; border-top: 1px solid var(--line); }
-.layout-menu-name { display: flex; flex-direction: column; gap: 3px; min-width: 0; font-size: var(--t-sm); color: var(--muted); }
-.layout-menu-name input { width: 100%; }
-.layout-menu-row .icon-btn:disabled { opacity: 0.35; cursor: default; }
 
 /* ---------- ⑦ 오른쪽 AI 채팅창 (0.6.33) ---------- */
 #split-dock { order: 7; width: 4px; cursor: col-resize; margin-left: -2px; margin-right: -2px; z-index: 2; }

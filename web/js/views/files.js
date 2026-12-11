@@ -21,7 +21,7 @@ import { folderDropZone } from '../attachdrag.js';
 import { makeDeskFileDraggable } from '../filedrag.js';
 import { openWin, sendFiles } from '../docwin.js';
 import { sendToPopup } from '../sendto.js';
-import { setFolderWin, folderOff, tidyOn } from './folderwin.js';   // 메뉴를 바꾸면 저절로 접기·Esc 로 접기, F4 스위치
+import { setFolderWin, folderOff, tidyOn } from './folderwin.js';   // Esc 로 접기, F4 스위치
 import { isPicked, togglePick, addPicks, onPicks, filesToCarry } from '../picks.js';
 
 let poll = null;
