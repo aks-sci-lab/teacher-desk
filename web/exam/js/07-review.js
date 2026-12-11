@@ -12,8 +12,8 @@ var TB={
    ${open?`<button class="btn sm ghost" onclick="TB.ok(${a})" title="AI 점수를 그대로 두고 모호 ${open}건을 확인 완료로(AI 호출 없음)">✔ 지금 점수로 확인 ${open}</button>`:''}
    <span class="tbg"><input id="tbrule" value="${esc(rule||'')}" placeholder="판정 규칙 직접 쓰기 (예: 3쪽 넘으면 중)" onkeydown="if(event.key==='Enter')TB.rule(${a})"><button class="btn sm ghost" onclick="TB.rule(${a})" title="규칙을 저장 — 채점은 ⚡ 일괄 채점 때">💾</button></span>
    ${pend?`<button class="btn sm ghost" onclick="PJ.cancelTag(${a})" title="이 태그 판정·규칙을 이전으로 되돌림(아직 채점 전)">↺ 판정 취소</button>`:''}<span class="sp"></span>${nb?'':PJ.btn()}<button class="btn sm ghost" onclick="$('#tf').value='';PG=0;render()" title="태그 거르기 해제">✕</button></div>`},
- setEl(qid,t,no,v){const q=S.qs.find(x=>x.id==qid);if(!q)return;const R=TB.rows(q,t).filter(([,r])=>r.elems?.some(e=>e.no===no));if(!R.length)return alert(`${no} 요소 점수가 있는 답안이 없습니다(채점 후 사용).`);
-  const lv=(TB.opts(q,no).find(o=>o[0]===v)||[])[2]||'';if(!confirm(`#${t} 태그 답안 ${R.length}건의 ${no} 요소를 ${lv?lv+' ':''}${v}점으로 바꿀까요?\nAI 호출 없이 바로 반영하고, ↶ 되돌리기로 되돌릴 수 있습니다.`))return;
+ async setEl(qid,t,no,v){const q=S.qs.find(x=>x.id==qid);if(!q)return;const R=TB.rows(q,t).filter(([,r])=>r.elems?.some(e=>e.no===no));if(!R.length)return appAlert(`${no} 요소 점수가 있는 답안이 없습니다(채점 후 사용).`);
+  const lv=(TB.opts(q,no).find(o=>o[0]===v)||[])[2]||'';if(!await appConfirm(`#${t} 태그 답안 ${R.length}건의 ${no} 요소를 ${lv?lv+' ':''}${v}점으로 바꿀까요?\nAI 호출 없이 바로 반영하고, ↶ 되돌리기로 되돌릴 수 있습니다.`))return;
   PJ.snap(`#${t} ${no} 요소 ${v}점 일괄`,R.map(x=>x[1]),[[q,t]]);
   for(const[,r]of R){const e=r.elems.find(x=>x.no===no);if(e.ai==null)e.ai=e.got;e.got=v;if(lv)e.lv=lv;r.score=Math.max(0,Math.min(q.pts,half(r.elems.reduce((s2,x)=>s2+x.got,0))));r.tEdit=true;
    if(r.pend)delete r.pend;if(r.amb&&!r.checked)r.ambOrig={why:r.ambWhy||'',tag:t};r.amb=false;r.ambWhy='';r.checked=true;r.ruling=`${no} ${lv?lv+' ':''}${v}점 (#${t} 일괄)`}
@@ -47,8 +47,8 @@ function spApply(){const q=S.qs.find(x=>x.id==SP.qid),t=SP.t;let n=0;
   r.tags=[...new Set((r.tags||[]).map(x=>x===t?nt:x))];if(r.ambTag===t)r.ambTag=nt;if(r.ambOrig?.tag===t)r.ambOrig.tag=nt;n++}
  $('#spd').close();qpKey='';save();PG=0;render();msg(`#${t} 답안 ${n}건을 ${new Set(Object.values(SP.asg).filter(k=>k>=0)).size}개 태그로 나눴습니다.${(q.rules||{})[t]?` (#${t}의 기존 규칙은 원래 태그에만 남아 있습니다)`:''}`);SP=null}
 /* 답안 하나의 태그 바꾸기 */
-function ansTag(i,qid){const r=S.pages[i].res[qid];if(!r)return;const cur=r.ambTag||r.ambOrig?.tag||(r.tags||[]).at(-1)||'',T=[...tagsOf(qid).keys()];
- const n=normTag(prompt(`이 답안의 태그를 무엇으로 바꿀까요?${T.length?`\n기존 태그: ${T.join(', ')}`:''}\n(새 이름을 쓰면 새 태그가 생김)`,cur));if(!n||n===cur)return;
+async function ansTag(i,qid){const r=S.pages[i].res[qid];if(!r)return;const cur=r.ambTag||r.ambOrig?.tag||(r.tags||[]).at(-1)||'',T=[...tagsOf(qid).keys()];
+ const n=normTag(await appPrompt(`이 답안의 태그를 무엇으로 바꿀까요?${T.length?`\n기존 태그: ${T.join(', ')}`:''}\n(새 이름을 쓰면 새 태그가 생김)`,cur));if(!n||n===cur)return;
  r.tags=[...new Set([...(r.tags||[]).filter(x=>x!==cur),n])];if(r.ambTag===cur||!r.ambTag&&r.amb)r.ambTag=n;if(r.ambOrig&&(r.ambOrig.tag===cur||!r.ambOrig.tag))r.ambOrig.tag=n;qpKey='';save();render();msg(`${lab(i)} ${qid}번 태그: ${cur?'#'+cur+' → ':''}#${n}`)}
 /* 기준 충돌 분석: 숫자로 확인되는 것은 자동 점검, 문장 사이의 모순은 AI가 찾고 해결안(기준 수정안·태그 규칙)을 제안 */
 let CFA=null;
@@ -138,11 +138,11 @@ async function regradeTag(qid,t,skip){const q=S.qs.find(x=>x.id==qid),T=S.pages.
  if(F.length&&!stop)n+=(await gradeMany(F.map(([p,i])=>[i,q]),{cmp:true,label:`[#${t} 재채점]`})).n;
  const R=T.map(([p])=>p.res[qid]),c=R.filter(r=>r.chg!=null&&!r.checked).length,a=R.filter(r=>r.amb&&!r.checked&&r.ambTag===t).length;
  $('#qf').value=qid;S.cur='';render();$('#tf').value=qid+TSEP+t;msg(`#${t} 태그 답안 ${n}건 재채점${E.length?` (${no} 요소만 ${E.length}건${F.length?` · 전체 ${F.length}건`:''})`:''} — 점수 바뀜 ${c}건 · 여전히 모호 ${a}건`)}
-function tagRen(qid,t){const n=normTag(prompt('새 태그 이름 (이미 있는 태그면 합쳐집니다)',t));if(!n||n===t)return;renameTag(qid,t,n);qpKey='';save();render();msg(`#${t} → #${n}`)}
-function tagDel(qid,t){if(!confirm(`#${t} 태그를 지울까요? (답안의 점수는 그대로, 태그와 판정 규칙만 지움)`))return;const q=S.qs.find(x=>x.id==qid);
+async function tagRen(qid,t){const n=normTag(await appPrompt('새 태그 이름 (이미 있는 태그면 합쳐집니다)',t));if(!n||n===t)return;renameTag(qid,t,n);qpKey='';save();render();msg(`#${t} → #${n}`)}
+async function tagDel(qid,t){if(!await appConfirm(`#${t} 태그를 지울까요? (답안의 점수는 그대로, 태그와 판정 규칙만 지움)`))return;const q=S.qs.find(x=>x.id==qid);
  for(const p of S.pages){const r=p.res[qid];if(!r?.tags)continue;r.tags=r.tags.filter(x=>x!==t);if(r.ambTag===t)r.ambTag=''}if(q.rules)delete q.rules[t];if(q.ruleV)delete q.ruleV[t];if(q.tagElem)delete q.tagElem[t];qpKey='';save();render()}
 async function tagSuggest(qid,t,k){const q=S.qs.find(x=>x.id==qid),b=event.target,orig=b.innerHTML,m=rvMode();const A=S.pages.map((p,i)=>[p,i]).filter(([p])=>!p.skip&&hasT(p.res[qid])&&(p.res[qid].tags||[]).includes(t)).slice(0,bigP($('#prov2').value)||bigP($('#prov').value)?40:15);
- if(!A.length)return alert('이 태그가 붙은 전사 답안이 없습니다.');b.disabled=true;b.textContent='⏳';
+ if(!A.length)return appAlert('이 태그가 붙은 전사 답안이 없습니다.');b.disabled=true;b.textContent='⏳';
  try{const lines=A.map(([p,i])=>{const r=p.res[qid];return`${lab(i)} (점수 ${r.score??'-'}/${q.pts}${r.ambWhy?', 애매: '+String(r.ambWhy).slice(0,80):''}): ${String(r.text||'').replace(/\s+/g,' ').slice(0,220)}`}).join('\n');
   const d=await llm([{type:'text',text:`한국 고등학교 서술형 채점 규칙 정하기. 아래 학생 답안들은 채점 AI가 같은 쟁점(#${t})에서 판단을 어려워한 답안입니다. 이 쟁점을 어떻게 판정할지 한두 문장의 규칙으로 정하세요.
 점검 방향(${RVM[m][0]}): ${RVM[m][1]} 어느 방향이든 과학적으로 틀린 답은 인정하지 마세요.
@@ -154,14 +154,14 @@ async function tagSuggest(qid,t,k){const q=S.qs.find(x=>x.id==qid),b=event.targe
 ${INJ}[#${t} 답안 ${A.length}건]
 ${stuT(lines)}
 JSON만: {"rule":"이 쟁점의 판정 규칙(무엇을 인정/부분 인정/불인정하는지, 점수 포함)","why":"근거 한 줄"}`}],'think');
-  $('#trl_'+k).value=String(d.rule||'');msg(`#${t} 규칙 제안: ${String(d.why||'').slice(0,80)} — 검토 후 "저장·이 태그만 재채점"을 누르세요.`)}catch(e){alert('AI 제안 실패: '+e.message)}b.disabled=false;b.innerHTML=orig}
+  $('#trl_'+k).value=String(d.rule||'');msg(`#${t} 규칙 제안: ${String(d.why||'').slice(0,80)} — 검토 후 "저장·이 태그만 재채점"을 누르세요.`)}catch(e){await appAlert('AI 제안 실패: '+e.message)}b.disabled=false;b.innerHTML=orig}
 /* 판정 취소: 교사 판정을 지우고 AI 판단으로 다시 채점(태그 규칙은 그대로 적용) */
-function ambUndo(i,qid){const p=S.pages[i],q=S.qs.find(x=>x.id===qid),r=p.res[qid];if(!r||!q)return;if(r.pend)return PJ.cancel(i,qid);const t=r.ambOrig?.tag,rule=t&&q.rules?.[t];
- if(!confirm(`교사 판정을 취소하고 AI 판단으로 다시 채점할까요?${rule?`\n(#${t} 태그 규칙은 그대로 적용됩니다. 규칙을 바꾸려면 위쪽 🏷 모호 태그에서 고치세요)`:''}`))return;
+async function ambUndo(i,qid){const p=S.pages[i],q=S.qs.find(x=>x.id===qid),r=p.res[qid];if(!r||!q)return;if(r.pend)return PJ.cancel(i,qid);const t=r.ambOrig?.tag,rule=t&&q.rules?.[t];
+ if(!await appConfirm(`교사 판정을 취소하고 AI 판단으로 다시 채점할까요?${rule?`\n(#${t} 태그 규칙은 그대로 적용됩니다. 규칙을 바꾸려면 위쪽 🏷 모호 태그에서 고치세요)`:''}`))return;
  go(async()=>{errSeq=0;await step(r,()=>grade(p,q,'',true));if(r.err)throw new Error(r.err);r.checked=false;await save();msg(`${lab(i)} ${qid}번 판정 취소 → AI 점수 ${r.score}/${q.pts}${r.amb?' (다시 모호로 표시됨)':''}`)})}
 /* 교사가 직접 모호 표시: 쟁점과 태그를 적으면 판정 버튼이 나타남 */
-function ambFlag(i,qid){const r=S.pages[i].res[qid];if(!r)return;const why=prompt('애매한 점(쟁점)을 적으세요 (예: ③ 요소를 일부만 씀)','');if(why==null||!why.trim())return;
- const T=[...tagsOf(qid).keys()],t=normTag(prompt(`모호 태그 — 같은 쟁점이면 기존 태그를 그대로 쓰세요${T.length?`\n기존: ${T.join(', ')}`:''}\n(비우면 태그 없음)`,T[0]||''));
+async function ambFlag(i,qid){const r=S.pages[i].res[qid];if(!r)return;const why=await appPrompt('애매한 점(쟁점)을 적으세요 (예: ③ 요소를 일부만 씀)','');if(why==null||!why.trim())return;
+ const T=[...tagsOf(qid).keys()],t=normTag(await appPrompt(`모호 태그 — 같은 쟁점이면 기존 태그를 그대로 쓰세요${T.length?`\n기존: ${T.join(', ')}`:''}\n(비우면 태그 없음)`,T[0]||''));
  r.amb=true;r.ambWhy=why.trim()+' (교사 표시)';r.ambTag=t;if(t)r.tags=[...new Set([...(r.tags||[]),t])];r.checked=false;delete r.ruling;delete r.rulingV;
  render();save();msg(`${lab(i)} ${qid}번을 모호로 표시했습니다. 아래 ✔ / ◐ / ✘ 버튼으로 판정하세요.`)}
 function elemSet(i,qid,k,v){const p=S.pages[i],q=S.qs.find(x=>x.id===qid),r=p.res[qid],e=r?.elems?.[k];if(!e||!q)return;
@@ -173,7 +173,7 @@ function learnPanel(q){const L=q.learn||[];if(!L.length)return'';
  return`<details class="qsec" data-k="learn"${qsecOpen('learn',false)}><summary>📚 교사 수정 사례 ${L.length}건 <small>— 최근 8건은 이후 채점에 자동 참고 · 채점기준에 반영 가능</small></summary><div class="tagp">
   <div style="max-height:120px;overflow:auto;font-size:14px">${L.slice().reverse().map(c=>`<div>· ${esc(c.no)} AI ${c.ai} → <b>교사 ${c.t}</b>/${c.max} — "${esc(String(c.text).replace(/\s+/g,' ').slice(0,60))}…"${c.note?` <span style="color:#c2410c">✍ ${esc(c.note)}</span>`:' <small style="color:var(--mut)">(사유 없음)</small>'}</div>`).join('')}</div>
   <div class="f"><button class="btn vio sm" onclick="learnOpen(${ja(q.id)})" title="수정 사례를 AI가 분석해 모범답안·유사답안·채점기준 수정안을 제안합니다(적용 전 비교·편집 가능)">🧠 사례로 채점기준 다듬기</button><button class="btn ghost sm" onclick="learnClear(${ja(q.id)})">사례 비우기</button></div></div></details>`}
-function learnClear(id){const q=S.qs.find(x=>x.id==id);if(!q||!confirm('교사 수정 사례를 모두 지울까요? (답안 점수는 그대로)'))return;q.learn=[];qpKey='';save();render()}
+async function learnClear(id){const q=S.qs.find(x=>x.id==id);if(!q||!await appConfirm('교사 수정 사례를 모두 지울까요? (답안 점수는 그대로)'))return;q.learn=[];qpKey='';save();render()}
 function learnOpen(id){go(async()=>{const q=S.qs.find(x=>x.id==id),L=q?.learn||[];if(!L.length)throw new Error('교사 수정 사례가 없습니다.');
  const map={},pi=c=>S.pages.findIndex(p=>p.imgId===c.img&&p.idx===c.idx&&p.file===c.file),lines=L.slice(-40).map(c=>{const i=pi(c),l=i>=0?lab(i):`${c.file} ${c.idx}쪽`;if(i>=0)map[l]=i;
   return`${l} ${c.no}(배점 ${c.max}): AI ${c.ai}점 → 교사 ${c.t}점${c.why?' / AI 근거: '+String(c.why).slice(0,80):''}${c.note?' / 교사 사유: '+String(c.note).slice(0,150):''} / 답안: ${String(c.text).replace(/\s+/g,' ').slice(0,200)}`}).join('\n');
@@ -252,13 +252,13 @@ function rvRender(){const q=S.qs.find(x=>x.id==RV.id),d=RV.d,F=[['ans','모범�
   (chg.length?'<small style="color:var(--mut)">초록 = 추가, 빨강 = 삭제. 아래 칸에서 고친 내용이 적용됩니다.</small>':'');
  $('#rva').hidden=!chg.length;RV.chg=chg.map(x=>x[0])}
 function rvGo(i){$('#rvd').close();if($('#ed').open)$('#ed').close();S.cur=clsOf(S.pages[i]);$('#qf').value=RV.id;render();$('#pf').value=String(i+1);render();document.querySelector('#list .card')?.scrollIntoView({behavior:'smooth'})}
-async function rvApply(){const q=S.qs.find(x=>x.id==RV.id),ks=RV.chg.filter(k=>$('#rvc_'+k).checked);if(!ks.length)return alert('적용할 항목을 고르세요.');
+async function rvApply(){const q=S.qs.find(x=>x.id==RV.id),ks=RV.chg.filter(k=>$('#rvc_'+k).checked);if(!ks.length)return appAlert('적용할 항목을 고르세요.');
  for(const k of ks)q[k]=$('#rvt_'+k).value.trim();$('#rvd').close();qpKey='';if($('#ed').open){ED=edClone();edRender();edRead();ED0=edSig()}await save();render();
  const n=S.pages.filter(p=>!p.skip&&needGrade(p.res[q.id],q)).length;msg(`${q.id}번 ${ks.length}개 항목을 고쳤습니다.`);
- if(n&&confirm(`고친 기준으로 ${q.id}번 답안 ${n}건을 모두 다시 채점할까요?\n(같은 기준을 모든 학생에게 적용 · 전사본으로 채점, 이미지 재전사 없음)`))go(async()=>{await regrade(q.id);
+ if(n&&await appConfirm(`고친 기준으로 ${q.id}번 답안 ${n}건을 모두 다시 채점할까요?\n(같은 기준을 모든 학생에게 적용 · 전사본으로 채점, 이미지 재전사 없음)`))go(async()=>{await regrade(q.id);
   const P=S.pages.filter(p=>!p.skip).map(p=>p.res[q.id]).filter(Boolean),c=P.filter(r=>r.chg!=null&&!r.checked).length,a=P.filter(r=>r.amb&&!r.checked).length;
   $('#qf').value=q.id;$('#ff').value=c||a?'need':'';S.cur='';msg(`${q.id}번 재채점 완료 — 점수 바뀜 ${c}건 · 여전히 모호 ${a}건.${c||a?' "모호·점수 변경" 보기로 확인하세요.':''}`)})}
-async function qSuggest(id){msg('채점기준 제안 중…');try{const d=await suggest(S.qs.find(x=>x.id==id),$('#qpp').value,$('#qptx').value,$('#qpa').value);$('#qpc').value=d.crit||'';$('#qpk').value=[].concat(d.kw||[]).join(', ');msg('제안 완료 — 검토 후 "저장하고 이 문항 재채점"을 누르세요.')}catch(e){alert(e.message)}}
+async function qSuggest(id){msg('채점기준 제안 중…');try{const d=await suggest(S.qs.find(x=>x.id==id),$('#qpp').value,$('#qptx').value,$('#qpa').value);$('#qpc').value=d.crit||'';$('#qpk').value=[].concat(d.kw||[]).join(', ');msg('제안 완료 — 검토 후 "저장하고 이 문항 재채점"을 누르세요.')}catch(e){await appAlert(e.message)}}
 function upd(i,q,f,v){const r=S.pages[i].res[q]=S.pages[i].res[q]||{};if(f=='score'&&v!==''){const Q=S.qs.find(x=>x.id===q),mx=+Q?.pts||0,n=+v;const c=isFinite(n)?Math.max(0,Math.min(mx,n)):'';if(c!==n)msg(isFinite(n)?`${q}번 점수는 0~${mx}점만 넣을 수 있어 ${c}점으로 맞췄습니다.`:'점수는 숫자로 넣으세요.');v=c}/* 배점 초과·음수 입력 막기 */r[f]=v;if(f=='score'){r.checked=true;r.tEdit=true;render();noteFocus(i,q)}if(f=='text'){r.tok=true;delete r.autoTok;const k=S.qs.findIndex(x=>x.id===q),el=document.getElementById(`st_${i}_${k}`);if(el)el.innerHTML=stCell(r,S.qs[k],i)}clearTimeout(tm);tm=setTimeout(save,300)}
 let zmSrc=null,zmOn=false;
 function zoomCrop(i,q){zmSrc=S.pages[i].res[q].crop;zmOn=false;$('#zmp').hidden=false;$('#zmp').textContent='AI에 보내는 이미지 보기';$('#zmt').textContent=`${lab(i)} ${q}번 답안`;$('#zmi').style.filter='';$('#zmi').src=zmSrc;$('#zm').showModal()}
@@ -274,10 +274,10 @@ const scoreHead=()=>['학급','번호',...nmHead(),'파일','쪽'].concat(S.qs.m
 const scoreRow=([p,i])=>[clsOf(p),stuNo(i),...nmCols(p),p.file,p.idx].concat(S.qs.map(q=>p.res[q.id]?.score??'')).concat(total(p)).concat(pfOn()&&PF.absNote(p)?[PF.absNote(p)]:[]);
 function wide(){return[['학급','번호',...nmHead(),'파일','쪽'].concat(S.qs.flatMap(q=>[q.id+'번 전사',q.id+'번 점수',q.id+'번 의견'])).concat('합계'),
  ...done().map(([p,i])=>[clsOf(p),stuNo(i),...nmCols(p),p.file,p.idx].concat(S.qs.flatMap(q=>{const r=p.res[q.id]||{};return[r.text??'',r.score??'',r.comment??'']})).concat(total(p)))]}
-function csv(){if(!done().length)return alert('내보낼 답안이 없습니다.');const t='﻿'+wide().map(r=>r.map(v=>`"${String(v??'').replace(/"/g,'""')}"`).join(',')).join('\n');
+function csv(){if(!done().length)return void appAlert('내보낼 답안이 없습니다.');const t='﻿'+wide().map(r=>r.map(v=>`"${String(v??'').replace(/"/g,'""')}"`).join(',')).join('\n');
  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([t],{type:'text/csv'}));a.download=fname('csv');a.click()}
 /* 엑셀: 학급마다 점수표 시트 + 학급별 평균 + 문항별 상세 + 전체(가로) */
-function xlsx(){const D=done();if(!D.length)return alert('내보낼 답안이 없습니다.');if(!window.XLSX)return alert('엑셀 라이브러리를 불러오지 못했습니다(인터넷 연결 확인). CSV로 저장하세요.');
+function xlsx(){const D=done();if(!D.length)return void appAlert('내보낼 답안이 없습니다.');if(!window.XLSX)return void appAlert('엑셀 라이브러리를 불러오지 못했습니다(인터넷 연결 확인). CSV로 저장하세요.');
  const wb=XLSX.utils.book_new(),used=new Set(),add=(rows,name)=>{let n=String(name).replace(/[\[\]:*?\/\\]/g,'_').slice(0,28)||'시트',m=n,k=2;while(used.has(m))m=n+'_'+k++;used.add(m);XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(rows),m)};
  const C=[...new Set(D.map(([p])=>clsOf(p)))],avg=a=>a.length?+(a.reduce((x,y)=>x+y,0)/a.length).toFixed(2):'';
  C.forEach(c=>add([scoreHead(),...D.filter(([p])=>clsOf(p)===c).map(scoreRow)],C.length>1?c:'점수표'));
@@ -286,14 +286,14 @@ function xlsx(){const D=done();if(!D.length)return alert('내보낼 답안이 �
  add([['학급','번호',...nmHead(),'파일','쪽','문항','배점','점수','학생 답안(전사)','AI 채점 의견','모호','모호 이유','모호 태그','이전 점수','교사 확인','교사 수정 사유','채점기준'],...D.flatMap(([p,i])=>S.qs.map(q=>{const r=p.res[q.id]||{};return[clsOf(p),stuNo(i),...nmCols(p),p.file,p.idx,q.id,q.pts,r.score??'',r.text??'',r.comment??'',r.amb?'모호':'',r.ambWhy??'',(r.tags||[]).map(t=>'#'+t).join(' '),r.chg??'',r.ruling?'판정: '+r.ruling:r.checked?'확인':'',r.tnote??'',critTxt(q)]}))],'문항별 상세');
  add(wide(),'전체(가로)');
  add([['문항','배점','유형','성취기준 코드','성취기준','문제','출제 의도','평균'],...S.qs.map(q=>{const v=D.map(([p])=>p.res[q.id]?.score).filter(x=>x!==''&&x!=null).map(Number);return[q.id,q.pts,TYN(typeOf(q)),qStd(q).map(s=>s.code).join('\n'),qStd(q).map(s=>s.text).join('\n'),q.text||'',q.mk?.intent||'',avg(v)]})],'문항·성취기준');XLSX.writeFile(wb,fname('xlsx'))}
-function tsv(){if(!done().length)return alert('복사할 답안이 없습니다.');const t=[scoreHead(),...done().map(scoreRow)].map(r=>r.join('\t')).join('\n');
+function tsv(){if(!done().length)return void appAlert('복사할 답안이 없습니다.');const t=[scoreHead(),...done().map(scoreRow)].map(r=>r.join('\t')).join('\n');
  const ok=()=>msg(`${S.cur?'"'+S.cur+'" ':''}점수표를 복사했습니다. 한글·스프레드시트에 붙여넣으세요.`);
- const old=()=>{const a=document.createElement('textarea');a.value=t;a.style.cssText='position:fixed;left:-9999px';document.body.appendChild(a);a.select();let r=false;try{r=document.execCommand('copy')}catch{}a.remove();if(r)ok();else alert('이 브라우저에서 클립보드 복사가 막혔습니다. 💾 내보내기 → 📄 CSV 저장 또는 📊 엑셀 저장을 쓰세요.')};/* 복사 권한이 막힌 브라우저용 대체 */
+ const old=()=>{const a=document.createElement('textarea');a.value=t;a.style.cssText='position:fixed;left:-9999px';document.body.appendChild(a);a.select();let r=false;try{r=document.execCommand('copy')}catch{}a.remove();if(r)ok();else appAlert('이 브라우저에서 클립보드 복사가 막혔습니다. 💾 내보내기 → 📄 CSV 저장 또는 📊 엑셀 저장을 쓰세요.')};/* 복사 권한이 막힌 브라우저용 대체 */
  try{navigator.clipboard.writeText(t).then(ok,old)}catch{old()}}
-function clearPages(){if(confirm('모든 학급의 답안지와 전사·채점 결과를 지울까요? (문항·채점기준·템플릿은 남습니다. 한 학급만 지우려면 학급을 고른 뒤 "이 학급 삭제")')){S.pages=[];S.cur='';save().then(ok=>ok&&gcImgs());render();msg('답안지를 비웠습니다.')}}
-function clearAll(){if(confirm('문항·채점기준·템플릿·답안지를 모두 삭제할까요?\n(되돌릴 수 없습니다. 필요하면 취소하고 먼저 ⋯ 관리 → 💾 전체 백업 저장을 하세요)')){S={qs:[],pages:[],tpl:{},tplImg:null,cur:'',kind:S.kind};save().then(ok=>ok&&gcImgs());
+async function clearPages(){if(await appConfirm('모든 학급의 답안지와 전사·채점 결과를 지울까요? (문항·채점기준·템플릿은 남습니다. 한 학급만 지우려면 학급을 고른 뒤 "이 학급 삭제")')){S.pages=[];S.cur='';save().then(ok=>ok&&gcImgs());render();msg('답안지를 비웠습니다.')}}
+async function clearAll(){if(await appConfirm('문항·채점기준·템플릿·답안지를 모두 삭제할까요?\n(되돌릴 수 없습니다. 필요하면 취소하고 먼저 ⋯ 관리 → 💾 전체 백업 저장을 하세요)')){S={qs:[],pages:[],tpl:{},tplImg:null,cur:'',kind:S.kind};save().then(ok=>ok&&gcImgs());
  /* v29 공용 PC: API 사용 로그에 남은 요청·응답 글(학생 답안 일부)도 지울지 */
- const nb=LOG.filter(e=>e.rq||e.rs).length;if(nb&&confirm(`API 사용 로그에 요청·응답 글(학생 답안 일부가 들어 있을 수 있음)이 ${nb}건 남아 있습니다. 함께 지울까요?\n(사용량 숫자 기록은 남깁니다)`)){LOG.forEach(e=>{delete e.rq;delete e.rs});logSave();try{localStorage.logBody='0'}catch{}}
+ const nb=LOG.filter(e=>e.rq||e.rs).length;if(nb&&await appConfirm(`API 사용 로그에 요청·응답 글(학생 답안 일부가 들어 있을 수 있음)이 ${nb}건 남아 있습니다. 함께 지울까요?\n(사용량 숫자 기록은 남깁니다)`)){LOG.forEach(e=>{delete e.rq;delete e.rs});logSave();try{localStorage.logBody='0'}catch{}}
  render();msg('전체 초기화했습니다.')}}
 
 /* ③ 답안 영역 편집기: 장별/공통 템플릿, 드래그로 그리기·이동·테두리 조절(맞닿은 경계 연동) */
@@ -304,7 +304,7 @@ const fromE=L=>{const G={};for(const[k,b]of Object.entries(L))(G[baseQ(k)]=G[bas
  return Object.fromEntries(Object.entries(G).map(([id,A])=>{A.sort((a,b)=>(a[1].pg||1)-(b[1].pg||1)||(a[0]===id?-1:b[0]===id?1:0)||a[1].y1-b[1].y1);return[id,unseg(A.map(([,b])=>({x:b.x1,y:b.y1,w:b.x2-b.x1,h:b.y2-b.y1,pg:b.pg||1})))]}))};
 const ePg=e=>e?.pg||1,eKeys=id=>Object.keys(E.L).filter(k=>baseQ(k)===id).sort((a,b)=>ePg(E.L[a])-ePg(E.L[b])||(a===id?-1:b===id?1:0));
 function layNp(){return Math.max(S.pps>1?S.pps:1,...S.pages.filter(p=>!p.skip).map(pgN),...Object.values(E?.L||{}).map(ePg),1+(S.tplMore?.length||0))}
-async function layOpen(pi,fq,bgi){if(!S.qs.length)return alert('문항이 없습니다. ① 문제·기준을 올리거나 "채점기준 편집"에서 문항을 추가하세요.');
+async function layOpen(pi,fq,bgi){if(!S.qs.length)return appAlert('문항이 없습니다. ① 문제·기준을 올리거나 "채점기준 편집"에서 문항을 추가하세요.');
  const p=pi>=0?S.pages[pi]:null,bp=bgi!=null?S.pages[bgi]:null,hasTpl=Object.keys(S.tpl).length;
  E={pi,bgi:bgi??null,L:toE(clone(p?layout(p)||{}:hasTpl?S.tpl:bp?layout(bp)||{}:{})),sel:fq||S.qs[0].id,bg:null,im:null,pg:1};
  E.pg=ePg(E.L[E.sel]||E.L[eKeys(E.sel)[0]]);E.np=layNp();
@@ -323,7 +323,7 @@ $('#lbg').onchange=()=>{const v=$('#lbg').value;if(E&&E.pi<0){E.bgi=v[0]=='p'?+v
 async function laySetBg(u){E.bg=u||null;E.im=u?await load(u):null;$('#lwimg').src=u||'';$('#lwimg').hidden=!u;$('#lwempty').hidden=!!u;layDraw();laySide()}
 async function layBgFile(f){if(!f)return;try{const B=await toImgs(f,+$('#scale').value||2,8,'',true),b=await storeBlob(B[0],S.tplImgId);S.tplImg=b.url;S.tplImgId=b.id;S.tplMore=[];
  for(const x of B.slice(1)){const m=await storeBlob(x);S.tplMore.push({img:m.url,imgId:m.id})}if(!S.tplMore.length)delete S.tplMore;
- E.np=layNp();lpgFill();lbgFill('tpl');await layBg();save();msg(`양식 파일을 배경으로 불러왔습니다${B.length>1?` (${B.length}쪽)`:''}.`)}catch(e){alert(e.message)}}
+ E.np=layNp();lpgFill();lbgFill('tpl');await layBg();save();msg(`양식 파일을 배경으로 불러왔습니다${B.length>1?` (${B.length}쪽)`:''}.`)}catch(e){await appAlert(e.message)}}
 function layDraw(){if(!E)return;const b=blindFor(E.pg);let h=E.bg&&b?`<div class="lblind" style="height:${b}%">개인정보 가림 영역 (API 미전송 · 캡처 제외)</div>`:'';
  if(E.bg)Object.entries(E.L).forEach(([k,e])=>{if(ePg(e)!==E.pg)return;const id=baseQ(k),n=S.qs.findIndex(q=>q.id===id);if(n<0)return;h+=`<div class="lbx${k===E.sel?' sel':''}" data-q="${esc(k)}" style="left:${e.x1*100}%;top:${e.y1*100}%;width:${(e.x2-e.x1)*100}%;height:${(e.y2-e.y1)*100}%;--c:${COL[n%COL.length]}"><b>${esc(id)}번${k!==id?' (이어짐)':''}</b>${['y1','y2','x1','x2'].map(k=>`<i data-e="${k}"></i>`).join('')}</div>`});
  $('#lwov').innerHTML=h}
@@ -358,12 +358,12 @@ function layEven(){const Q=layCand(),bs=Object.entries(E.L).filter(([k,b])=>ePg(
  Q.forEach((q,i)=>E.L[q.id]={x1,x2,y1:y1+i*st,y2:y1+(i+1)*st,pg:E.pg});layDraw();laySide()}
 /* 표 구분선 자동 스캔: 어두운 픽셀이 길게 이어진 가로·세로선 → 가장 넓은 칸을 답안 칸으로 */
 function peaks(a,th,gap){const o=[];let last=-1e9,best=0;for(const[v,r]of a){if(r<th)continue;if(v-last>gap){o.push(v);best=r}else if(r>best){o[o.length-1]=v;best=r}last=v}return o}
-function layScan(){if(!E.im)return alert('배경 답안지가 없습니다.');const im=E.im,W=Math.min(1400,im.width),H=Math.round(im.height*W/im.width),c=document.createElement('canvas');c.width=W;c.height=H;
+function layScan(){if(!E.im)return void appAlert('배경 답안지가 없습니다.');const im=E.im,W=Math.min(1400,im.width),H=Math.round(im.height*W/im.width),c=document.createElement('canvas');c.width=W;c.height=H;
  const x=c.getContext('2d');x.drawImage(im,0,0,W,H);const d=x.getImageData(0,0,W,H).data,dark=(px,py)=>{const j=(py*W+px)*4;return d[j]+d[j+1]+d[j+2]<495};
  const ya=Math.floor(H*Math.max(blindFor(E.pg)/100,.03)),yb=Math.floor(H*.98),xa=Math.floor(W*.04),xb=Math.floor(W*.96),rows=[];
  for(let y=ya;y<yb;y++){let n=0;for(let px=xa;px<xb;px+=2)if(dark(px,y))n++;rows.push([y,n/((xb-xa)/2)])}
  const hl=peaks(rows,.5,Math.max(3,H*.006)).map(v=>v/H);
- if(hl.length<2)return alert('뚜렷한 가로 구분선을 찾지 못했습니다. "균등 분할" 후 직접 조정하세요.');
+ if(hl.length<2)return void appAlert('뚜렷한 가로 구분선을 찾지 못했습니다. "균등 분할" 후 직접 조정하세요.');
  const ta=Math.floor(hl[0]*H),tb=Math.floor(hl[hl.length-1]*H),cols=[];
  for(let px=0;px<W;px++){let n=0;for(let y=ta;y<tb;y+=2)if(dark(px,y))n++;cols.push([px,n/Math.max(1,(tb-ta)/2)])}
  const vl=peaks(cols,.6,Math.max(3,W*.006)).map(v=>v/W);let X1,X2,best=0;
@@ -374,10 +374,10 @@ function layScan(){if(!E.im)return alert('배경 답안지가 없습니다.');co
  while(seg.length>n){let m=0;seg.forEach((s,j)=>{if(s[1]-s[0]<seg[m][1]-seg[m][0])m=j});const nb=m==0?1:m==seg.length-1?m-1:(seg[m-1][1]-seg[m-1][0]<seg[m+1][1]-seg[m+1][0]?m-1:m+1),a=Math.min(m,nb);seg.splice(a,2,[seg[a][0],seg[a+1][1]])}
  seg.forEach((s,j)=>E.L[Q[j].id]={x1:X1,x2:X2,y1:s[0],y2:s[1],pg:E.pg});layDraw();laySide();
  msg(`표 칸 ${found}개 발견 → 문항 ${n}개에 ${seg.length}개 배정했습니다.${seg.length<n?' 남은 문항은 직접 그리세요.':''} 결과를 확인하고 필요하면 선을 끌어 맞추세요.`)}
-async function layAI(){if(!E.bg)return alert('배경 답안지가 없습니다.');const b=$('#lai');b.disabled=true;b.textContent='⏳ AI 인식 중…';
+async function layAI(){if(!E.bg)return appAlert('배경 답안지가 없습니다.');const b=$('#lai');b.disabled=true;b.textContent='⏳ AI 인식 중…';
  try{const L=await detectImg(E.bg,E.np>1?E.pg:0),k=Object.keys(L);if(!k.length)throw new Error('영역을 찾지 못했습니다.');
   for(const[id,b]of Object.entries(L)){if(!S.qs.some(q=>q.id===id))continue;const ks=eKeys(id),here=ks.find(x=>ePg(E.L[x])===E.pg),key=here||(ks.length?id+SEP+(Math.max(0,...ks.map(x=>+x.split(SEP)[1]||0))+1):id);E.L[key]={...toE({[id]:b})[id],pg:E.pg}}layDraw();laySide();msg(`AI가 ${k.length}개 문항 영역을 찾았습니다. 확인 후 적용하세요.`)}
- catch(e){alert('AI 영역 인식 실패: '+e.message)}b.disabled=false;b.textContent='🤖 AI 영역 인식'}
+ catch(e){await appAlert('AI 영역 인식 실패: '+e.message)}b.disabled=false;b.textContent='🤖 AI 영역 인식'}
 function layApplied(){const c=S.pages.reduce((s,p)=>s+Object.values(p.res).filter(r=>r.areaChanged).length,0);return c?` 영역이 바뀐 답안 ${c}건은 ④ 실행 시 다시 전사합니다.`:''}
 function laySave(){const L=fromE(E.L);let note='';
  if(E.pi<0){S.tpl=L;if(chk('lreset'))S.pages.forEach(p=>{p.layout=null});if($('#mode').value!='tpl'){$('#mode').value='tpl';cfgSave();note=' 영역 결정 방식을 "공통 템플릿 우선"으로 바꿨습니다.'}}

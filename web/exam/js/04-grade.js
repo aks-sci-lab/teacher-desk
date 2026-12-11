@@ -51,11 +51,11 @@ function mnRender(){const q=S.qs.find(x=>x.id==MN.id),m=MN.m,W=miniCheck(q,m),a=
 let mnT;function mnLive(){clearTimeout(mnT);mnT=setTimeout(()=>{const q=S.qs.find(x=>x.id==MN.id),W=miniCheck(q,MN.m);for(const[k]of MINIF){const e=$('#mnc_'+k);if(e)e.textContent=fmtN(String(MN.m[k]||'').length)+'자'}
  const a=miniLen(q),b=miniLen(MN.m);$('#mns').firstChild.textContent=`원문 ${fmtN(a)}자 → 압축본 ${fmtN(b)}자 (약 ${fmtN(a/1.65)}→${fmtN(b/1.65)}토큰, ${a?Math.round(100-100*b/a):0}% 절약) · `;
  const w=$('#mnb .mnw,#mnb .mnok');if(w)w.outerHTML=W.length||MN.lost.length?`<div class="mnw">${W.map(x=>`<div>⚠ ${esc(x)}</div>`).join('')}${MN.lost.map(x=>`<div>💡 AI 확인 요청: ${esc(x)}</div>`).join('')}</div>`:'<div class="mnok">✔ 요소 번호·숫자·※ 규칙이 원문과 맞습니다.</div>'},250)}
-function mnSave(){const q=S.qs.find(x=>x.id==MN.id),m={};for(const[k]of MINIF)m[k]=String(q[k]||'').trim()?String(MN.m[k]||'').trim()||String(q[k]):'';
- const W=miniCheck(q,m);if(W.length&&!confirm(`점검 경고가 있습니다:\n${W.join('\n')}\n\n그래도 이 압축본을 API용으로 저장할까요?`))return;
- if(miniLen(m)>=miniLen(q))return alert('압축본이 원문보다 짧지 않습니다 — 저장할 필요가 없습니다.');
+async function mnSave(){const q=S.qs.find(x=>x.id==MN.id),m={};for(const[k]of MINIF)m[k]=String(q[k]||'').trim()?String(MN.m[k]||'').trim()||String(q[k]):'';
+ const W=miniCheck(q,m);if(W.length&&!await appConfirm(`점검 경고가 있습니다:\n${W.join('\n')}\n\n그래도 이 압축본을 API용으로 저장할까요?`))return;
+ if(miniLen(m)>=miniLen(q))return appAlert('압축본이 원문보다 짧지 않습니다 — 저장할 필요가 없습니다.');
  q.mini={...m,src:miniSrc(q),at:Date.now()};$('#mnd').close();qpKey='';save();render();msg(`${q.id}번: 이후 채점부터 AI에 압축본(${fmtN(miniLen(m))}자)을 보냅니다. 채점기준 원문은 그대로라 재채점 대상은 생기지 않습니다.`);MN=null}
-function mnDel(){const q=S.qs.find(x=>x.id==MN.id);if(!confirm('API용 압축본을 지우고 원문을 그대로 보낼까요?'))return;delete q.mini;$('#mnd').close();qpKey='';save();render();msg(`${q.id}번: 압축본을 지웠습니다 — AI에 원문을 보냅니다.`);MN=null}
+async function mnDel(){const q=S.qs.find(x=>x.id==MN.id);if(!await appConfirm('API용 압축본을 지우고 원문을 그대로 보낼까요?'))return;delete q.mini;$('#mnd').close();qpKey='';save();render();msg(`${q.id}번: 압축본을 지웠습니다 — AI에 원문을 보냅니다.`);MN=null}
 /* 채점기준 패널 접기(화면 공간): 머리줄만 남김, 상태는 이 브라우저에 기억 */
 const qpMinOn=()=>{try{return localStorage.qpMin==='1'}catch{return false}};
 function qpMin(){const v=!qpMinOn();try{localStorage.qpMin=v?'1':''}catch{}const e=document.querySelector('.qpanel');if(e){e.classList.toggle('min',v);const b=e.querySelector('.qmin');if(b){b.textContent=v?'▸':'▾';b.title=v?'채점기준 패널 펴기':'채점기준 패널 접기'}}}
@@ -257,11 +257,11 @@ async function regrade(qid){qid=typeof qid=='string'?qid:null;const T=[];
  if(!T.length){msg('다시 채점할 답안이 없습니다(전사된 답안 중 기준 변경·미채점 없음).');return}
  const G=await gradeMany(T,{label:'[재채점]'});msg(`${stop?'중지됨 — ':''}재채점 ${G.n}건 완료${G.dup?` (같은 답안 재사용 ${G.dup}건)`:''}`)}
 /* 행·장 단위: 다시 전사 / 이 문항만 채점 */
-function rowRun(i,qid){if(isIdk(S.pages[i].res[qid])&&!confirm('"모름"으로 처리된 답안입니다. 그래도 다시 전사할까요?\n(다시 전사하면 모름 처리가 풀립니다)'))return;go(async()=>{const p=S.pages[i],q=S.qs.find(x=>x.id===qid);await ensureLayout(i);await crop(p);const r=p.res[qid];
+async function rowRun(i,qid){if(isIdk(S.pages[i].res[qid])&&!await appConfirm('"모름"으로 처리된 답안입니다. 그래도 다시 전사할까요?\n(다시 전사하면 모름 처리가 풀립니다)'))return;go(async()=>{const p=S.pages[i],q=S.qs.find(x=>x.id===qid);await ensureLayout(i);await crop(p);const r=p.res[qid];
  if(!r?.crop)throw new Error('이 문항의 답안 영역이 없습니다. "영역 조정"에서 지정하세요.');resetRes(r);msg(`${lab(i)} ${qid}번 전사 중…`);errSeq=0;await step(r,()=>doOcr(r,q,true));msg(r.err?'오류: '+r.err:`${lab(i)} ${qid}번 전사 완료 — 확인 후 채점하세요.`)})}
 function rowGrade(i,qid){go(async()=>{const p=S.pages[i],q=S.qs.find(x=>x.id===qid),r=p.res[qid];if(onlyMode(q))throw new Error('모범답안·채점기준이 없어 채점할 수 없습니다.');
  if(!hasT(r))throw new Error('먼저 전사하세요.');r.tok=true;msg(`${lab(i)} ${qid}번 채점 중…`);errSeq=0;await step(r,()=>grade(p,q));msg(r.err?'오류: '+r.err:`${lab(i)} ${qid}번 채점 완료`)})}
-function pageRun(i){if(!confirm('이 장의 전사·확인·점수를 지우고 다시 OCR할까요?'))return;go(async()=>{const p=S.pages[i];await ensureLayout(i);await crop(p);errSeq=0;let n=0;const Q=S.qs.filter(q=>p.res[q.id]?.crop&&!isIdk(p.res[q.id]));/* '모름' 답안은 건너뜀 */
+async function pageRun(i){if(!await appConfirm('이 장의 전사·확인·점수를 지우고 다시 OCR할까요?'))return;go(async()=>{const p=S.pages[i];await ensureLayout(i);await crop(p);errSeq=0;let n=0;const Q=S.qs.filter(q=>p.res[q.id]?.crop&&!isIdk(p.res[q.id]));/* '모름' 답안은 건너뜀 */
  for(const q of Q){if(stop)break;const r=p.res[q.id];resetRes(r);msg(`${lab(i)} ${q.id}번 전사 중… (${++n}/${Q.length})`);setProg(n,Q.length);await step(r,()=>doOcr(r,q));await saveMaybe()}msg(`${lab(i)} ${stop?'중지됨':'전사 완료 — 확인 후 채점하세요.'}`)})}
 /* 전사 확인 */
 function tokDone(i,qid,next){const r=S.pages[i].res[qid];if(!r)return;r.tok=true;const el=document.getElementById(`st_${i}_${S.qs.findIndex(q=>q.id===qid)}`);if(el)el.innerHTML=stCell(r,S.qs.find(q=>q.id===qid),i);clearTimeout(tm);tm=setTimeout(save,300);if(!next)render()}
@@ -272,7 +272,7 @@ function taKey(e,el,i,qid){if(e.altKey&&(e.code==='KeyM'||/^[mMㅡ]$/.test(e.key
  if(e.altKey&&(e.key==='ArrowDown'||e.key==='ArrowUp')){e.preventDefault();const A=[...document.querySelectorAll('#list textarea')],B=A[A.indexOf(el)+(e.key==='ArrowDown'?1:-1)];if(B){B.focus();B.scrollIntoView({block:'center',behavior:'smooth'})}return}
  if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)){e.preventDefault();const r=S.pages[i].res[qid];if(r&&r.text!==el.value){r.text=el.value}tokDone(i,qid,true);
  const A=[...document.querySelectorAll('#list textarea')],k=A.indexOf(el);if(A[k+1]){A[k+1].focus();A[k+1].scrollIntoView({block:'center',behavior:'smooth'})}else if(S.cur&&classes()[classes().indexOf(S.cur)+1]){stepCls(1);const B=document.querySelector('#list textarea');if(B){B.focus();B.scrollIntoView({block:'center'})}msg(`다음 학급(${S.cur})으로 넘어갔습니다.`)}else msg('마지막 답안입니다. ⑤ 채점 실행을 누르세요.')}}
-function redetect(i){if(!confirm('이 장의 답안 영역을 AI로 다시 찾을까요? (영역이 바뀐 문항은 다시 전사해야 합니다)'))return;go(async()=>{await ensureLayout(i,true);await crop(S.pages[i]);msg(`${lab(i)} 영역을 다시 인식했습니다.`)})}
+async function redetect(i){if(!await appConfirm('이 장의 답안 영역을 AI로 다시 찾을까요? (영역이 바뀐 문항은 다시 전사해야 합니다)'))return;go(async()=>{await ensureLayout(i,true);await crop(S.pages[i]);msg(`${lab(i)} 영역을 다시 인식했습니다.`)})}
 
 /* 채점기준 편집 / 제안 */
 /* 편집 창은 초안(ED)에서 고치고, 저장을 눌러야 실제 문항(S.qs)에 반영. 닫기·Esc = 취소(변경이 있으면 확인) */
@@ -280,7 +280,7 @@ let ED=null,ED0='';
 const edClone=()=>clone(S.qs).map(q=>({...q,_oid:q.id}));
 const edSig=()=>JSON.stringify(ED);
 function edOpen(draft){ED=draft||edClone();edRender();edRead();ED0=draft?'':edSig();if(!$('#ed').open)$('#ed').showModal()}
-function edClose(){if(ED){edRead();if(edSig()!==ED0&&!confirm('저장하지 않은 변경이 있습니다. 저장하지 않고 닫을까요?\n(올린 문서에서 읽은 내용도 저장해야 반영됩니다)'))return}ED=null;$('#ed').close()}
+async function edClose(){if(ED){edRead();if(edSig()!==ED0&&!await appConfirm('저장하지 않은 변경이 있습니다. 저장하지 않고 닫을까요?\n(올린 문서에서 읽은 내용도 저장해야 반영됩니다)'))return}ED=null;$('#ed').close()}
 /* 초안 반영: 번호를 바꾼 문항은 영역·답안 자료도 새 번호로 옮김(서로 맞바꾼 경우도 안전하게 임시 이름을 거침) */
 function edCommit(){const R=ED.filter(q=>q._oid!=null&&q._oid!==q.id&&S.qs.some(x=>x.id===q._oid));R.forEach((q,k)=>renameQ(q._oid,'\u0001ren'+k));R.forEach((q,k)=>renameQ('\u0001ren'+k,q.id));
  S.qs=ED.map(({_oid,...q})=>q);ED=edClone();ED0=edSig();qpKey=''}
@@ -298,7 +298,7 @@ function rubMaxUp(i,k){const q=ED[i],m=rubMax(q);$('#rbm'+i).textContent=m;$('#p
 function rubQEd(i,q){const on=rubHasQ(q);return`<div class="rbq"><label class="f" style="gap:6px"><input type="checkbox" id="hq${i}"${on?' checked':''} onchange="$('#hqb${i}').hidden=!this.checked"> <b>문제지(과제 안내문)가 있음</b></label><small class="hint" style="margin:0">수행평가는 기본으로 <b>채점기준(루브릭)과 학생 활동지</b>만으로 채점합니다. 문제지가 있을 때만 켜고 문제와 모범답안을 넣으세요(AI 채점에 참고로 들어갑니다).</small>
  <div id="hqb${i}" style="display:grid;gap:4px"${on?'':' hidden'}><label class="flab">문제지 내용 <small>(과제 안내·질문)</small></label><textarea id="qt${i}" rows="3" placeholder="문제지에 있는 과제 안내나 질문">${esc(q.qtext||'')}</textarea><label class="flab">모범답안·예시 답안 <small>(있을 때만)</small></label><textarea id="ra${i}" rows="3" placeholder="없으면 비워 두세요">${esc(q.ans||'')}</textarea></div></div>`}
 function rubAddEl(i){edRead();const R=ED[i].rub=ED[i].rub||[];R.push(rubNewEl(R[R.length-1]));edRender()}
-function rubDelEl(i,k){edRead();if(!confirm(`평가 요소 ${k+1}(${ED[i].rub[k].name||'이름 없음'})를 지울까요?`))return;ED[i].rub.splice(k,1);edRender()}
+async function rubDelEl(i,k){edRead();if(!await appConfirm(`평가 요소 ${k+1}(${ED[i].rub[k].name||'이름 없음'})를 지울까요?`))return;ED[i].rub.splice(k,1);edRender()}
 function rubMvEl(i,k){edRead();const R=ED[i].rub;[R[k-1],R[k]]=[R[k],R[k-1]];edRender()}
 function rubAddLv(i,k){edRead();const L=ED[i].rub[k].lv,mn=L.length?Math.min(...L.map(l=>+l.pts||0)):1;L.push({n:'',pts:Math.max(0,mn-1),d:''});edRender()}
 function rubDelLv(i,k,j){edRead();ED[i].rub[k].lv.splice(j,1);edRender()}
@@ -337,7 +337,7 @@ function rubMapUi(rows){const n=Math.max(0,...rows.map(r=>r.length)),M=RBM;if(!r
  $('#rbpm').innerHTML=`<b>표 모양</b> <select onchange="RBM=this.value=='auto'?null:{mode:this.value,head:true,cols:rubGuess(rubRows($('#rbpt').value))};rubPrev()"><option value="auto"${!M?' selected':''}>자동</option><option value="wide"${M?.mode=='wide'?' selected':''}>가로형 — 첫 줄 = 수준, 첫 열 = 평가 요소</option><option value="long"${M?.mode=='long'?' selected':''}>세로형 — 한 줄 = 수준 하나 (열 의미 고르기)</option></select>`+
   (M?.mode=='long'?` <label><input type="checkbox"${M.head?' checked':''} onchange="RBM.head=this.checked;rubPrev()"> 첫 줄은 제목</label><span style="flex-basis:100%"></span>`+Array.from({length:n},(_,j)=>`<span class="f" style="gap:3px;border:1px solid var(--line2);border-radius:6px;padding:2px 6px"><small>${j+1}열 <i>${esc(String(rows[0][j]||'').slice(0,10))}</i></small><select onchange="RBM.cols[${j}]=this.value;rubPrev()">${RBROLE.map(([v,t])=>`<option value="${v}"${M.cols[j]==v?' selected':''}>${t}</option>`).join('')}</select></span>`).join(''):'')}
 function rubPrev(){const rows=rubRows($('#rbpt').value);rubMapUi(rows);const{R,W}=RBR&&$('#rbpt').hidden?RBR:RBM?rubParseMap(rows,RBM):rubParse($('#rbpt').value);if(!$('#rbpt').hidden)RBR={R,W};$('#rbpv').innerHTML=W.map(w=>`<div class="warnl" style="font-size:14px;margin:4px 0;color:#9a3412">⚠ ${esc(w)}</div>`).join('')+(R.length?`<p style="margin:4px 0"><b>평가 요소 ${R.length}개 · 배점 ${rubMax({rub:R})}점</b></p>`+R.map((el,k)=>`<div style="border-top:1px solid var(--line);padding:3px 0"><b>${rubNo(el,k)} ${esc(el.name)}</b> <small>(최고 ${rubElMax(el)}점)</small><br>${el.lv.map(l=>`<small>${esc(l.n)} ${l.pts===''?'<b style="color:var(--red)">점수 없음</b>':l.pts+'점'}${l.d?': '+esc(l.d.slice(0,80)):''}</small>`).join('<br>')}</div>`).join(''):'')}
-function rubPasteApply(){const R=RBR?.R||[];if(!R.length)return alert('읽은 평가 요소가 없습니다.');if((ED[RBI].rub||[]).some(e=>e.name||e.lv.some(l=>l.d))&&!confirm('지금 루브릭을 이 표로 바꿀까요?'))return;ED[RBI].rub=R;const nt=RBR.notes;if(nt&&!String(ED[RBI].crit||'').includes(nt))ED[RBI].crit=[ED[RBI].crit,nt].filter(Boolean).join('\n');ED[RBI].pts=rubMax(ED[RBI]);$('#rbp').close();edRender()}
+async function rubPasteApply(){const R=RBR?.R||[];if(!R.length)return appAlert('읽은 평가 요소가 없습니다.');if((ED[RBI].rub||[]).some(e=>e.name||e.lv.some(l=>l.d))&&!await appConfirm('지금 루브릭을 이 표로 바꿀까요?'))return;ED[RBI].rub=R;const nt=RBR.notes;if(nt&&!String(ED[RBI].crit||'').includes(nt))ED[RBI].crit=[ED[RBI].crit,nt].filter(Boolean).join('\n');ED[RBI].pts=rubMax(ED[RBI]);$('#rbp').close();edRender()}
 /* 채점기준표 사진·PDF → AI가 루브릭으로 읽음 → 미리보기 → 편집 창에서 교사가 확인·수정·확정 */
 async function rubImg(i,f){if(!f)return;edRead();RBI=i;msg('채점기준표를 읽는 중… (AI)');
  const txt=await docText(f),c=[{type:'text',text:`수행평가 채점기준표(루브릭)를 읽어 JSON만 출력하세요.
@@ -360,10 +360,10 @@ async function rubImg(i,f){if(!f)return;edRead();RBI=i;msg('채점기준표를 �
 function renameQ(a,b){for(const o of[S.tpl,...S.pages.map(p=>p.layout),...S.pages.map(p=>p.res)])if(o&&a in o){o[b]=o[a];delete o[a]}}
 function edRead(){if(!ED)return;ED.forEach((q,i)=>{if(!$('#i'+i))return;const n=$('#i'+i).value.trim();if(n&&n!==q.id&&!ED.some(x=>x!==q&&x.id===n))q.id=n;q.pts=+$('#p'+i).value||0;q.text=$('#t'+i).value;const hq=$('#hq'+i);if(hq){q.hasQ=hq.checked;q.qtext=$('#qt'+i).value;q.ans=$('#ra'+i).value}else q.ans=$('#a'+i).value;q.sim=$('#s'+i).value;q.crit=$('#c'+i).value;q.kw=$('#k'+i).value;q.type=$('#y'+i).value;if(isRub(q)&&(q.rub||[]).length)q.pts=rubMax(q);
   const mi=$('#mi'+i);if(mi){const v=mi.value.trim();if(v)q.mk={...(q.mk||{}),intent:v};else if(q.mk){delete q.mk.intent;if(!Object.keys(q.mk).some(k=>!['src','at'].includes(k)))delete q.mk}}mxRead(i,q)})}
-function edAdd(){edRead();const id=prompt('문항 번호 (예: 3-2)');if(!id||!id.trim())return;if(ED.some(q=>q.id==id.trim()))return alert(`${id.trim()}번 문항이 이미 있습니다.`);ED.push({id:id.trim(),pts:0,text:'',ans:'',sim:'',crit:'',kw:'',type:'text',...(S.kind=='perf'?{type:'rubric',rub:[rubNewEl()]}:{}),_oid:null});edRender()}
-function edDel(i){edRead();if(!confirm(`${ED[i].id}번 문항을 삭제할까요?\n(아래 '저장'을 눌러야 실제로 지워집니다. 저장 전 '닫기'로 취소할 수 있습니다)`))return;ED.splice(i,1);edRender()}
+async function edAdd(){edRead();const id=await appPrompt('문항 번호 (예: 3-2)');if(!id||!id.trim())return;if(ED.some(q=>q.id==id.trim()))return appAlert(`${id.trim()}번 문항이 이미 있습니다.`);ED.push({id:id.trim(),pts:0,text:'',ans:'',sim:'',crit:'',kw:'',type:'text',...(S.kind=='perf'?{type:'rubric',rub:[rubNewEl()]}:{}),_oid:null});edRender()}
+async function edDel(i){edRead();if(!await appConfirm(`${ED[i].id}번 문항을 삭제할까요?\n(아래 '저장'을 눌러야 실제로 지워집니다. 저장 전 '닫기'로 취소할 수 있습니다)`))return;ED.splice(i,1);edRender()}
 const stale=()=>S.pages.reduce((s,p)=>s+(p.skip?0:S.qs.filter(q=>needGrade(p.res[q.id],q)).length),0);
-function edSave(){edRead();const miss=(ED||[]).filter(isRub).flatMap(q=>(q.rub||[]).flatMap(e=>e.lv.filter(l=>l.pts===''||l.pts==null).map(l=>`${q.id}번 ${e.name||'요소'} · ${l.n||'수준'}`)));if(miss.length)return alert(`점수가 비어 있는 수준이 ${miss.length}개 있습니다. 빨간 칸에 점수를 넣은 뒤 저장하세요.\n\n${miss.slice(0,10).join('\n')}${miss.length>10?'\n…':''}`);edCommit();ED=null;$('#ed').close();save();render();const n=stale();if(n&&confirm(`채점기준이 바뀐 답안 ${n}건을 전사본으로 다시 채점할까요?`))go(regrade)}
+async function edSave(){edRead();const miss=(ED||[]).filter(isRub).flatMap(q=>(q.rub||[]).flatMap(e=>e.lv.filter(l=>l.pts===''||l.pts==null).map(l=>`${q.id}번 ${e.name||'요소'} · ${l.n||'수준'}`)));if(miss.length)return appAlert(`점수가 비어 있는 수준이 ${miss.length}개 있습니다. 빨간 칸에 점수를 넣은 뒤 저장하세요.\n\n${miss.slice(0,10).join('\n')}${miss.length>10?'\n…':''}`);edCommit();ED=null;$('#ed').close();save();render();const n=stale();if(n&&await appConfirm(`채점기준이 바뀐 답안 ${n}건을 전사본으로 다시 채점할까요?`))go(regrade)}
 async function suggest(q,pts,text,ans){const sm=S.pages.map(p=>p.res[q.id]?.text).filter(Boolean).slice(0,5).join(' / '),M=typeOf(q)=='math',X=q.mx||{};
  return llm([{type:'text',text:`서술형 ${q.id}번 (배점 ${pts}점). ${stdTxt(q)?`성취기준: ${stdTxt(q).replace(/\n/g,' / ')}. `:''}문제: ${text}. 모범답안: ${ans||'없음'}. 학생 답안 예시: ${sm||'없음'}. 모범답안의 득점 요소별 부분점수(합=배점)가 드러나는 채점 기준과 핵심키워드를 제안. 채점 기준은 '배점: ① …점, ② …점' 줄로 시작하고 부분정답·불인정을 요소별로, 공통 규칙은 ※ 줄로 쓰세요(원문자 번호는 득점 요소에만).${M?` 수식 문항: 요소마다 [최종 답]·[풀이]·[단위] 중 하나를 요소 번호 뒤에 표시하세요(예: ① [풀이] 운동 방정식 세우기 2점). ${X.ans?`모범 최종 답 ${X.ans}${X.unit?' '+X.unit:''}. `:''}${(X.steps||[]).length?`모범 풀이 단계: ${X.steps.join(' → ')}. `:''}${X.chain!==false?'앞 단계 계산 실수를 뒤 단계에서 그대로 이어 쓴 경우 뒤 단계는 논리가 맞으면 인정한다는 ※ 규칙을 넣으세요. ':''}${X.noUnit?'단위·유효숫자로 감점하지 마세요. ':X.unit?'단위가 빠지거나 틀린 경우의 처리를 [단위] 요소나 ※ 규칙으로 쓰세요. ':''}`:''} 수식은 $...$ 안에 LaTeX로(JSON 문자열에서는 역슬래시를 \\\\로). JSON만: {"crit":"...","kw":["..."]}`}],'think')}
 /* sg(✨③ 채점기준 초안)는 아래 통합 평가 부분(v8)에 있음 */

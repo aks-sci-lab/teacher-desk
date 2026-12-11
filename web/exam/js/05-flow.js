@@ -147,8 +147,8 @@ function agAutoTok(){const a=AG(),sp=(a.spot??10)/100;let ok=0,sus=0,spot=0;
  S.pages.forEach(p=>{if(p.skip)return;for(const q of S.qs){const r=p.res[q.id];if(!hasT(r)||r.tok||r.autoBlank&&r.blank&&!r.text||r.susChk)continue;r.susChk=1;
   if(inbSus(r,q)){sus++;continue}if(Math.random()<sp){r.spot=true;spot++;continue}r.tok=true;r.autoTok=true;ok++}});
  if(ok||sus||spot)agLog(`의심 전사만 확인: 자동 확인 ${ok}건 · 의심 ${sus}건 · 무작위 점검 ${spot}건`);return ok}
-function agAutoUndo(){const L=[];S.pages.forEach(p=>{for(const q of S.qs){const r=p.res[q.id];if(r?.autoTok&&!r.rv)L.push(r)}});if(!L.length)return alert('되돌릴 자동 확인 전사가 없습니다(이미 채점된 답안은 제외).');
- if(!confirm(`아직 채점하지 않은 자동 확인 전사 ${L.length}건을 '확인 전'으로 되돌릴까요?`))return;for(const r of L){r.tok=false;delete r.autoTok;delete r.susChk}save();render();if($('#inb').open)inbRender();msg(`자동 확인 ${L.length}건을 되돌렸습니다.`)}
+async function agAutoUndo(){const L=[];S.pages.forEach(p=>{for(const q of S.qs){const r=p.res[q.id];if(r?.autoTok&&!r.rv)L.push(r)}});if(!L.length)return appAlert('되돌릴 자동 확인 전사가 없습니다(이미 채점된 답안은 제외).');
+ if(!await appConfirm(`아직 채점하지 않은 자동 확인 전사 ${L.length}건을 '확인 전'으로 되돌릴까요?`))return;for(const r of L){r.tok=false;delete r.autoTok;delete r.susChk}save();render();if($('#inb').open)inbRender();msg(`자동 확인 ${L.length}건을 되돌렸습니다.`)}
 /* ===== 🤖 자동 진행(에이전트): 다음 '교사 확인 지점'까지 기존 단계를 차례로 실행 =====
    AI·에이전트가 정하지 않는 것: 전사 확정, 채점기준·태그 규칙 확정, 최종 점수 → 그 앞(A~F)에서 멈추고, 교사가 처리한 뒤 ▶ 계속.
    대상은 항상 전체 학급·전체 문항(시작할 때 필터를 풂). 진행 기록·확인 표시는 S.auto에 저장 */
@@ -157,7 +157,7 @@ const AG=()=>S.auto=S.auto||{log:[]};
 function agLog(m){const a=AG();a.log=[...(a.log||[]),{t:Date.now(),m}].slice(-40);msg('🤖 '+m)}
 function agCp(k,step,title,body,btns,ff){const a=AG();a.cp={k,step,title,body,btns:btns||[]};agLog(k=='done'?title:`멈춤 — ${title}`);if(step)S.step=step;if(ff!=null){$('#ff').value=ff;PG=0}}
 function agOk(k){const a=AG();a.ok={...(a.ok||{}),[k]:true};a.cp=null;save();agentGo()}
-function agReset(){if(!confirm('자동 진행 기록과 확인 표시(기준 확인·표본 검토·최종 재채점 여부)를 지울까요? 답안·점수·채점기준은 그대로입니다.'))return;S.auto={log:[]};save();render();msg('자동 진행 기록을 지웠습니다.')}
+async function agReset(){if(!await appConfirm('자동 진행 기록과 확인 표시(기준 확인·표본 검토·최종 재채점 여부)를 지울까요? 답안·점수·채점기준은 그대로입니다.'))return;S.auto={log:[]};save();render();msg('자동 진행 기록을 지웠습니다.')}
 function agentGo(){go(agentRun,null,'🤖 자동 진행 (영역·전사·채점)')}
 async function agFinal(){await go(async()=>{if(await finalRegrade()){const a=AG();a.ok={...(a.ok||{}),E:true};a.cp=null;agLog('최종 일관성 재채점 완료')}});if(AG().ok?.E&&!stop)agentGo()}
 /* 전사 전 준비: 답안 영역(공통 영역 없으면 AI가 장마다) → 캡처. 빈칸 자동 찾기가 캡처를 씀 */
@@ -233,16 +233,16 @@ function inbSel(k,v){INB.sel[k]=v}
 function inbSelAll(sec,v){document.querySelectorAll(`#inbb [data-sec="${sec}"] .inbc:not([disabled])`).forEach(c=>{if(v==='ns'&&c.dataset.sus)return;c.checked=!!v;INB.sel[c.dataset.k]=!!v})}
 const inbPicked=sec=>[...document.querySelectorAll(`#inbb [data-sec="${sec}"] .inbc:checked`)].map(c=>{const[i,qid]=c.dataset.k.split('|');return[+i,S.qs.find(q=>q.id===qid)]}).filter(x=>x[1]);
 function inbTx(i,qid,v){const r=S.pages[i].res[qid];if(!r)return;r.text=v;const k=inbK(i,qid);INB.sel[k]=true;const c=document.querySelector(`#inbb .inbc[data-k="${CSS.escape(k)}"]`);if(c)c.checked=true;clearTimeout(tm);tm=setTimeout(save,300)}
-function inbTok(){const L=inbPicked('B');if(!L.length)return alert('확인할 전사를 고르세요.');for(const[i,q]of L){S.pages[i].res[q.id].tok=true;delete INB.sel[inbK(i,q.id)]}save();render();inbRender();msg(`전사 ${L.length}건을 확인했습니다.`)}
-function inbBlank(v){const L=v==='all'?agPend().P.filter(([i,q,r])=>r.autoBlank&&r.blank&&!r.text&&!r.tok).map(([i,q])=>[i,q]):inbPicked('B1');if(!L.length)return alert('항목을 고르세요.');
+function inbTok(){const L=inbPicked('B');if(!L.length)return void appAlert('확인할 전사를 고르세요.');for(const[i,q]of L){S.pages[i].res[q.id].tok=true;delete INB.sel[inbK(i,q.id)]}save();render();inbRender();msg(`전사 ${L.length}건을 확인했습니다.`)}
+function inbBlank(v){const L=v==='all'?agPend().P.filter(([i,q,r])=>r.autoBlank&&r.blank&&!r.text&&!r.tok).map(([i,q])=>[i,q]):inbPicked('B1');if(!L.length)return void appAlert('항목을 고르세요.');
  for(const[i,q]of L){const r=S.pages[i].res[q.id];if(v==='has'){r.blank=false;r.autoBlank=false;r.ocr=false;r.text='';delete r.rv;r.score='';r.comment=''}else r.tok=true}
  save();render();inbRender();msg(v==='has'?`${L.length}건을 "답 있음"으로 바꿨습니다 — 자동 진행이 전사합니다.`:`빈칸 ${L.length}건을 확정했습니다.`)}
-function inbChk(){const L=inbPicked('F');if(!L.length)return alert('확인할 답안을 고르세요.');for(const[i,q]of L)S.pages[i].res[q.id].checked=true;save();render();inbRender();msg(`점수 변경 ${L.length}건을 확인 완료로 표시했습니다.`)}
+function inbChk(){const L=inbPicked('F');if(!L.length)return void appAlert('확인할 답안을 고르세요.');for(const[i,q]of L)S.pages[i].res[q.id].checked=true;save();render();inbRender();msg(`점수 변경 ${L.length}건을 확인 완료로 표시했습니다.`)}
 /* 모호 답안 일괄 판정(답안마다 교사 판정으로 다시 채점 — 카드의 ✔/◐/✘와 같은 처리, 규칙 저장 없음) */
 async function ambOne(i,q,v){const p=S.pages[i],r=p.res[q.id],L=TL[v],why=String(r.ambWhy||r.ambOrig?.why||'애매한 부분').trim(),tag=r.ambTag||r.ambOrig?.tag;
  const rule=`${why} → ${L}`+(v=='part'?'(해당 요소 점수의 절반만 줌)':v=='ok'?'(해당 요소를 충족한 것으로 봄)':'(해당 요소를 충족하지 않은 것으로 봄)');
  await step(r,()=>grade(p,q,rule,true));if(r.err)return;r.ambOrig={why,tag:tag||''};r.rulingV=v;r.tEdit=true;r.amb=false;r.ambWhy='';r.checked=true;r.ruling=L}
-function inbAmb(v){const L=inbPicked('D');if(!L.length)return alert('판정할 답안을 고르세요.');
+function inbAmb(v){const L=inbPicked('D');if(!L.length)return void appAlert('판정할 답안을 고르세요.');
  /* v40: 판정만 기록 → ⚡ 일괄 채점 때 한 번에 */
  for(const[i,q]of L){const r=S.pages[i].res[q.id],why=String(r.ambWhy||r.ambOrig?.why||'애매한 부분').trim(),tag=r.ambTag||r.ambOrig?.tag||'';
   PJ.mark(r,{v,mode:'one',why,tag,label:TL[v],rule:`${why} → ${TL[v]}`+(v=='part'?'(해당 요소 점수의 절반만 줌)':v=='ok'?'(해당 요소를 충족한 것으로 봄)':'(해당 요소를 충족하지 않은 것으로 봄)')});delete INB.sel[inbK(i,q.id)]}
@@ -288,7 +288,7 @@ async function regradeNeeded(){const T=[];S.pages.forEach((p,i)=>{if(p.skip)retu
  if(!T.length){msg('재채점이 필요한 답안이 없습니다.');return}const G=await gradeMany(T,{label:'[재채점]'});$('#ff').value='need';PG=0;msg(`재채점 ${G.n}건 완료 — 점수가 바뀐 답안은 "모호·점수 변경" 보기로 확인하세요.`)}
 async function finalRegrade(){const T=[],skipT=[];S.pages.forEach((p,i)=>{if(p.skip||!inCls(p))return;for(const q of S.qs){const r=p.res[q.id];if(onlyMode(q)||!r?.rv||!hasT(r)||isIdk(r)||(r.blank&&!r.text)||zeroLock(r))continue;if(r.tEdit||r.ruling)skipT.push(1);else T.push([i,q])}});
  if(!T.length){msg('다시 채점할 답안이 없습니다.');return}
- if(!confirm(`최종 기준으로 ${T.length}건을 다시 채점합니다(전사문 텍스트 사용).\n교사가 직접 고친 점수·판정 ${skipT.length}건은 그대로 둡니다.\n점수가 바뀐 답안만 "모호·점수 변경" 보기로 보여 드립니다.`))return;
+ if(!await appConfirm(`최종 기준으로 ${T.length}건을 다시 채점합니다(전사문 텍스트 사용).\n교사가 직접 고친 점수·판정 ${skipT.length}건은 그대로 둡니다.\n점수가 바뀐 답안만 "모호·점수 변경" 보기로 보여 드립니다.`))return;
  const G=await gradeMany(T,{label:'[최종 재채점]',cmp:true});const c=T.filter(([i,q])=>S.pages[i].res[q.id].chg!=null).length;$('#ff').value='need';PG=0;msg(`최종 일관성 재채점 ${G.n}건 — 점수 바뀜 ${c}건. 바뀐 답안을 확인하세요.`);return!stop}
 /* 9단계: 비슷한 태그 합치기(AI 제안 → 교사 확인) */
 let MG=null;
@@ -309,7 +309,7 @@ function mgRender(){const n=t=>tagsOf(MG.qid).get(t)?.n||0;$('#mgb').innerHTML=M
 function mgApply(){let c=0;MG.G.forEach((g,k)=>{const to=normTag($('#mgt_'+k).value)||g.to;g.from.forEach((t,j)=>{if($(`#mgc_${k}_${j}`)?.checked&&t!==to){renameTag(MG.qid,t,to);c++}})});
  $('#mgd').close();qpKey='';save();render();msg(`태그 ${c}개를 합쳤습니다. 합친 태그의 판정 규칙을 확인하세요(규칙이 둘 이상이었으면 대표 태그의 규칙을 남김).`);MG=null}
 /* 학생별 채점 근거표(학생·학부모 확인, 이의신청 대응용): 내부 용어(모호·태그) 없이 요소별 판정과 근거 */
-function stuReport(){const D=S.pages.map((p,i)=>[p,i]).filter(([p])=>!p.skip&&inCls(p));if(!D.length)return alert('대상 답안이 없습니다.');
+function stuReport(){const D=S.pages.map((p,i)=>[p,i]).filter(([p])=>!p.skip&&inCls(p));if(!D.length)return void appAlert('대상 답안이 없습니다.');
  const mark=e=>e.lv?esc(e.lv)+' 수준':e.max&&e.got>=e.max?'✔ 인정':e.got>0?'◐ 부분 인정':'✘ 불인정',tp=S.qs.reduce((a,q)=>a+q.pts,0);
  const body=D.map(([p,i])=>{const tot=S.qs.reduce((a,q)=>a+(+p.res[q.id]?.score||0),0);
   return`<section><h2>${esc(labN(i))} <small>${esc(p.file)} ${p.idx}쪽</small><span>총점 ${tot} / ${tp}</span></h2>${S.qs.map(q=>{const r=p.res[q.id]||{},sc=r.score===''||r.score==null?'-':r.score;
@@ -332,9 +332,9 @@ async function dedCut(r,m,lb){const im=await load(r.crop),H=r.parts||[im.height]
 function dedList(p){const O=[];for(const q of S.qs){const r=p.res[q.id];if(!r)continue;const L=DED.L(r);
   if(L.length)for(const e of L)O.push({q,r,e,pt:DED.pt(e)});
   else if(r.score!==''&&r.score!=null&&+r.score<+q.pts&&!r.elems?.length)O.push({q,r,e:null,pt:Math.round((q.pts-r.score)*100)/100})}return O}
-async function dedBook(){const D=S.pages.map((p,i)=>[p,i]).filter(([p])=>!p.skip).map(([p,i])=>[p,i,dedList(p)]).filter(x=>x[2].length);if(!D.length)return alert('점수가 깎인 학생이 없습니다(채점을 먼저 하세요).');
+async function dedBook(){const D=S.pages.map((p,i)=>[p,i]).filter(([p])=>!p.skip).map(([p,i])=>[p,i,dedList(p)]).filter(x=>x[2].length);if(!D.length)return appAlert('점수가 깎인 학생이 없습니다(채점을 먼저 하세요).');
  let need=0;for(const[p]of D)for(const q of S.qs)if(DED.need(p.res[q.id]))need++;
- if(need&&confirm(`스캔에서 감점 자리를 아직 찾지 않은 답안이 ${need}건 있습니다. 먼저 찾을까요?\n(이미지 AI ${need}회 · [취소]하면 그 요소는 그림 없이 사유·인용만 넣습니다)`))await DED.all(D.flatMap(([p,i])=>S.qs.map(q=>[i,q])));
+ if(need&&await appConfirm(`스캔에서 감점 자리를 아직 찾지 않은 답안이 ${need}건 있습니다. 먼저 찾을까요?\n(이미지 AI ${need}회 · [취소]하면 그 요소는 그림 없이 사유·인용만 넣습니다)`))await DED.all(D.flatMap(([p,i])=>S.qs.map(q=>[i,q])));
  const tp=S.qs.reduce((a,q)=>a+q.pts,0),C=[...new Set(D.map(([p])=>clsOf(p)))],Q=S.qs.map(q=>q.id);let n=0,ni=0;
  const cards=[];for(const[p,i,L]of D){msg(`📕 감점자 확인집 만드는 중… ${++n}/${D.length}명`);const tot=Math.round(total(p)*100)/100,who=p.stu?`${p.stu.id||''} ${p.stu.name||''}`.trim():`${clsOf(p)} #${stuNo(i)}`;
   const items=[];for(const{q,r,e,pt}of L){ni++;let im='';const m=e&&(r.marks||[]).find(x=>x.k=='ded'&&x.e===e.no);if(m&&r.crop)try{im=await dedCut(r,m,`${e.no} −${pt}`)}catch(er){console.warn('dedCut',er)}

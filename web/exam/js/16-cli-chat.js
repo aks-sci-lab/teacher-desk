@@ -55,7 +55,7 @@ var GA={busy:false,open:true,foc:null,ws:null,img:false,MAXN:80,
   ['📊 점수 분포 점검','이 문항의 점수 분포와 채점 일관성을 점검하고, 너무 후하거나 박하게 채점된 답안이 있으면 알려 줘.']],
  chip(k){const t=$('#gain');if(!t)return;t.value=GA.CH[k][1];GA.send()},
  key(e){if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();GA.send()}},
- clear(){if(GA.L().length&&!confirm('이 평가의 채점 AI 대화를 지울까요? (이미 적용한 점수는 그대로입니다)'))return;S.gchat=[];save();GA.draw()},
+ async clear(){if(GA.L().length&&!await appConfirm('이 평가의 채점 AI 대화를 지울까요? (이미 적용한 점수는 그대로입니다)'))return;S.gchat=[];save();GA.draw()},
  /* 답안 하나를 채팅 초점으로(카드의 💬, 큰 창의 💬, 전사 칸 클릭) */
  at(i,qid,open){const p=S.pages[i];if(!p)return;GA.foc={img:p.imgId,q:qid};if(open&&!GA.open){GA.open=true;try{localStorage.gaOpen='1'}catch{}}GA.sync();if(open)setTimeout(()=>$('#gain')?.focus(),30)},
  unfoc(){GA.foc=null;GA.head()},
@@ -112,7 +112,7 @@ JSON 하나만 출력하세요:
 - 위에 없는 A 기호, 루브릭에 없는 수준, 배점을 넘는 점수는 쓰지 마세요. 확실하지 않으면 reply에 그렇다고 쓰세요.`;
   return{text,refs,q:q?.id||'',inj,fi:i,fq:q}},
  async send(){const t=$('#gain'),qt=(t?.value||'').trim();if(!qt||GA.busy||!WSCUR)return;
-  if(!$('#model').value){alert('AI 모델이 없습니다. ⚙ 설정에서 AI를 연결하세요.');return}
+  if(!$('#model').value){await appAlert('AI 모델이 없습니다. ⚙ 설정에서 AI를 연결하세요.');return}
   const W=WSCUR,L=GA.L(),P=GA.build(qt),{i}=GA.cur();
   L.push({r:'u',t:qt,at:Date.now(),foc:i>=0?labN(i)+(P.fq?' · '+P.fq.id+'번':''):P.fq?P.fq.id+'번 전체':''});t.value='';GA.busy=true;GA.draw();
   try{const C=[{type:'text',text:P.text}];
@@ -147,9 +147,9 @@ JSON 하나만 출력하세요:
  restore(s,kind){const p=S.pages.find(p=>p.imgId===s.img),q=S.qs.find(x=>x.id===s.q);if(!p||!q)return;const r=p.res[s.q]=p.res[s.q]||{},o=JSON.parse(JSON.stringify(s.r)),K=GA.F[kind];
   if(K){for(const k of K){if(k in o)r[k]=o[k];else delete r[k]}}else{const crop=r.crop;for(const k of Object.keys(r))delete r[k];Object.assign(r,o);if(crop)r.crop=crop}
   if(kind!=='text')q.learn=s.learn;try{DED.sync(r)}catch{}},
- apply(mi,k,quiet){const m=GA.L()[mi],a=m?.acts?.[k];if(!a||a.st)return false;const c=GA.check(m,a);if(c.err){if(!quiet)alert(c.err);return false}
-  if(a.do==='regrade'){if(!confirm(`${c.X.length}개 답안을 이 판정으로 다시 채점할까요? (AI 호출 ${c.X.length}회)\n\n판정: ${a.rule}`))return false;
-   go(async()=>{a.prev=[];let d=0;for(const x of c.X){if(stop)break;a.prev.push(GA.snap(x));msg(`💬 채팅 판정으로 다시 채점 ${++d}/${c.X.length}…`);await step(x.r,()=>grade(x.p,x.q,a.rule,true));if(!x.r.err){x.r.ruling='채팅 판정';x.r.tEdit=true}}a.st='done';qpKey='';await save();GA.draw();msg(`채팅 판정으로 ${d}개 답안을 다시 채점했습니다 — 되돌리려면 채팅의 ↶를 누르세요.`)},null,'💬 채팅 판정으로 다시 채점');return true}
+ apply(mi,k,quiet){const m=GA.L()[mi],a=m?.acts?.[k];if(!a||a.st)return false;const c=GA.check(m,a);if(c.err){if(!quiet)appAlert(c.err);return false}
+  if(a.do==='regrade'){appConfirm(`${c.X.length}개 답안을 이 판정으로 다시 채점할까요? (AI 호출 ${c.X.length}회)\n\n판정: ${a.rule}`).then(o=>o&&
+   go(async()=>{a.prev=[];let d=0;for(const x of c.X){if(stop)break;a.prev.push(GA.snap(x));msg(`💬 채팅 판정으로 다시 채점 ${++d}/${c.X.length}…`);await step(x.r,()=>grade(x.p,x.q,a.rule,true));if(!x.r.err){x.r.ruling='채팅 판정';x.r.tEdit=true}}a.st='done';qpKey='';await save();GA.draw();msg(`채팅 판정으로 ${d}개 답안을 다시 채점했습니다 — 되돌리려면 채팅의 ↶를 누르세요.`)},null,'💬 채팅 판정으로 다시 채점'));return true}
   if(a.do==='crit'){a.prev={q:c.q.id,f:a.field,v:c.q[a.field]};c.q[a.field]=c.v;a.st='done';qpKey='';save();render();GA.draw();msg(`${c.q.id}번 채점기준을 고쳤습니다 — 이 문항은 다시 채점이 필요합니다(⑥ 채점 실행 또는 ↻ 재채점).`);return true}
   const x=c.x;a.prev=[GA.snap(x)];a.ov=c.old;if(a.why&&!String(x.r.tnote||'').trim()&&a.do!=='text')x.r.tnote='채팅 제안: '+a.why.slice(0,100);
   if(a.do==='elem'){if(isRub(x.q))rubPick(x.i,x.q.id,c.k,c.v,c.n);else elemSet(x.i,x.q.id,c.k,c.v)}
@@ -198,7 +198,7 @@ var XA={busy:false,open:true,
  chip(k){const t=$('#xain');t.value=XA.CH[k][1];XA.send()},
  key(e){if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();XA.send()}},
  toggle(){XA.open=!XA.open;try{localStorage.xaOpen=XA.open?'1':'0'}catch{}XM.render()},
- clear(){if(XA.L().length&&!confirm('이 시험의 AI 대화를 지울까요?'))return;XC.chat=[];XM.save();XA.draw()},
+ async clear(){if(XA.L().length&&!await appConfirm('이 시험의 AI 대화를 지울까요?'))return;XC.chat=[];XM.save();XA.draw()},
  ser(it){if(!it)return'(선택한 문항 없음)';const F=QC.fields(it).map(([p,n])=>p?`{${p}} ${n}: ${QC.val(it,p)}`:'').filter(Boolean).join('\n');
   const std=(it.std||[]).map(id=>STDL.list.find(s=>s.id===id)).filter(Boolean).map(s=>`${s.code||''} ${s.text||''}`.trim());
   return`${QC.label(it)} · 형태 ${(XT.find(t=>t[0]===it.type)||[,it.type])[1]} · 배점 ${XM.fmt(it.kind==='mc'?it.pts:XM.saPts(it))}점 · 난이도 ${it.diff||'중'}${it.area?' · 내용 영역 '+it.area:''}\n[성취기준] ${std.join(' / ')||'(연결 안 됨)'}\n${F}`},
@@ -233,7 +233,7 @@ JSON 하나만 출력하세요:
 - 표(실험 결과·자료 등)는 stem에 쓰지 말고 tbl에 2차원 배열로 쓰세요(첫 행은 제목 행, 칸 안에는 짧은 글·수·단위만, 마크다운 | 표 금지). 표를 고칠 때 edits의 field는 tbl, after는 줄마다 한 행·칸은 | 로 구분.
 - 쓰지 않는 칸은 빼도 됩니다. 사실·계산이 확실하지 않으면 reply에 그렇다고 쓰세요.`},
  async send(){const t=$('#xain'),q=(t?.value||'').trim();if(!q||XA.busy||!XC)return;
-  if(!$('#model').value){alert('AI 모델이 없습니다. 첫 화면 ⚙ 설정에서 AI를 연결하세요.');return}
+  if(!$('#model').value){await appAlert('AI 모델이 없습니다. 첫 화면 ⚙ 설정에서 AI를 연결하세요.');return}
   const X=XC,on=XSEL,att=XA.att.splice(0);XA.drawAtt();XA.L().push({r:'u',t:q,at:Date.now(),nimg:att.length||undefined});t.value='';XA.busy=true;XA.draw();
   try{const d=await llm([{type:'text',text:XA.prompt(q)+(att.length?`\n\n[교사가 함께 보낸 그림 ${att.length}장 — 아래 이미지]`:'')},...att.map(u=>({type:'image_url',image_url:{url:u}}))],'think',false,{temp:.4});
    const figs=[].concat(d?.figs||[]).filter(f=>f&&/<svg[\s>]/i.test(String(f.svg||''))).slice(0,4).map(f=>({cap:String(f.cap||''),svg:XA.clean(f.svg)})).filter(f=>f.svg);
@@ -255,8 +255,8 @@ JSON 하나만 출력하세요:
  svgUrl(v){return'data:image/svg+xml;charset=utf-8,'+encodeURIComponent(v)},
  svgPng(v){return new Promise((ok,no)=>{const im=new Image();im.onload=()=>{let w=im.naturalWidth||600,h=im.naturalHeight||400;const m=/viewBox\s*=\s*["'][\d.\-]+[\s,]+[\d.\-]+[\s,]+([\d.]+)[\s,]+([\d.]+)/i.exec(v);if(m&&(!im.naturalWidth||!/\swidth=/i.test(v.slice(0,v.indexOf('>'))))){w=+m[1];h=+m[2]}
    const k=Math.min(3,1600/Math.max(w,1)),c=document.createElement('canvas');c.width=Math.round(w*k);c.height=Math.round(h*k);const g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,c.width,c.height);g.drawImage(im,0,0,c.width,c.height);c.toBlob(b=>b?ok(b):no(new Error('그림 변환 실패')),'image/png')};im.onerror=()=>no(new Error('AI가 그린 그림(SVG)을 읽지 못했습니다'));im.src=XA.svgUrl(v)})},
- async svgTo(id,v){try{const b=await XA.svgPng(v);await XM.imgAdd(id,[new File([b],'AI그림.png',{type:'image/png'})]);return true}catch(e){alert('그림을 넣지 못했습니다: '+e.message);return false}},
- async figAdd(mi,k){const f=XA.L()[mi]?.figs?.[k],it=XM.it(XSEL);if(!f||!it)return alert('그림을 넣을 문항을 왼쪽에서 고르세요.');await XA.svgTo(it.id,f.svg);f._st='done';XM.save();XA.draw();msg(QC.label(it)+'에 그림을 넣었습니다 — 크기는 그림 칸에서 고치세요.')},
+ async svgTo(id,v){try{const b=await XA.svgPng(v);await XM.imgAdd(id,[new File([b],'AI그림.png',{type:'image/png'})]);return true}catch(e){await appAlert('그림을 넣지 못했습니다: '+e.message);return false}},
+ async figAdd(mi,k){const f=XA.L()[mi]?.figs?.[k],it=XM.it(XSEL);if(!f||!it)return appAlert('그림을 넣을 문항을 왼쪽에서 고르세요.');await XA.svgTo(it.id,f.svg);f._st='done';XM.save();XA.draw();msg(QC.label(it)+'에 그림을 넣었습니다 — 크기는 그림 칸에서 고치세요.')},
  /* 채팅칸에 붙여넣은 그림: 긴 변 1600px로 줄여 AI에 함께 보냄 */
  async attach(F){for(const f of F){try{const bm=await createImageBitmap(f),k=Math.min(1,1600/Math.max(bm.width,bm.height)),c=document.createElement('canvas');c.width=Math.round(bm.width*k);c.height=Math.round(bm.height*k);c.getContext('2d').drawImage(bm,0,0,c.width,c.height);XA.att.push(c.toDataURL('image/jpeg',.9))}catch{}}XA.att=XA.att.slice(-4);XA.drawAtt()},
  drawAtt(){const e=$('#xaatt');if(e)e.innerHTML=XA.att.map((u,k)=>`<span><img src="${u}" alt=""><button onclick="XA.att.splice(${k},1);XA.drawAtt()" title="빼기">✕</button></span>`).join('')+(XA.att.length?'<small>이 그림을 메시지와 함께 보냅니다</small>':'')},
@@ -287,11 +287,11 @@ JSON 하나만 출력하세요:
   if(s){XA.fillIn(s,src);it=s}else{it=JSON.parse(JSON.stringify(src));it.id=uid();delete it.why;delete it._st;delete it.svg;if(it.kind==='mc'){const n=XC.items.filter(i=>i.kind==='mc').length;XC.items.splice(n,0,it)}else XC.items.push(it)}
   if(src.svg)XA.svgTo(it.id,src.svg);src._st='added';XSEL=it.id;if(it.kind==='mc')XM.redist();else{XM.save();XM.body()}XA.draw();msg(`${QC.label(it)}에 넣었습니다 — 가운데에서 확인하고 고치세요.`)},
  addAll(mi){const m=XA.L()[mi];(m?.items||[]).forEach((x,k)=>{if(!x._st)XA.add(mi,k)})},
- repl(mi,k){const m=XA.L()[mi],src=m?.items?.[k],cur=XM.it(XSEL);if(!src||!cur)return;if(src.kind!==cur.kind)return alert('지금 문항과 종류(객관식/서술형)가 달라 덮어쓸 수 없습니다. 새 문항으로 넣으세요.');
-  if(!XM.isBlank(cur)&&!confirm(`지금 문항(${QC.label(cur)})의 내용을 이 제안으로 바꿀까요? 그림·성취기준·배점은 그대로 둡니다.`))return;
+ async repl(mi,k){const m=XA.L()[mi],src=m?.items?.[k],cur=XM.it(XSEL);if(!src||!cur)return;if(src.kind!==cur.kind)return appAlert('지금 문항과 종류(객관식/서술형)가 달라 덮어쓸 수 없습니다. 새 문항으로 넣으세요.');
+  if(!XM.isBlank(cur)&&!await appConfirm(`지금 문항(${QC.label(cur)})의 내용을 이 제안으로 바꿀까요? 그림·성취기준·배점은 그대로 둡니다.`))return;
   XA.fillIn(cur,src);if(src.svg)XA.svgTo(cur.id,src.svg);src._st='repl';if(cur.kind==='mc')XM.redist();else{XM.save();XM.body()}XA.draw();msg('지금 문항을 바꿨습니다.')},
- edit(mi,k){const m=XA.L()[mi],e=m?.edits?.[k],it=XM.it(m?.on||XSEL);if(!e||!it)return alert('그 문항을 찾지 못했습니다.');const v=QC.newVal(it,e);
-  if(v==null)return alert('그 칸에서 바꿀 글을 찾지 못했습니다(그 사이 글이 바뀌었을 수 있습니다). 고친 글을 직접 옮겨 넣으세요.');
+ edit(mi,k){const m=XA.L()[mi],e=m?.edits?.[k],it=XM.it(m?.on||XSEL);if(!e||!it)return void appAlert('그 문항을 찾지 못했습니다.');const v=QC.newVal(it,e);
+  if(v==null)return void appAlert('그 칸에서 바꿀 글을 찾지 못했습니다(그 사이 글이 바뀌었을 수 있습니다). 고친 글을 직접 옮겨 넣으세요.');
   e.prev=e.field==='ans'?it.ans:String(XM.get(it,e.field)??'');if(e.field==='ans')it.ans=v;else XM.put(it,e.field,v);e.st='done';XM.autoCombo(it);XSEL=it.id;XM.save();XM.body();XA.draw()},
  undo(mi,k){const m=XA.L()[mi],e=m?.edits?.[k],it=XM.it(m?.on);if(!e||!it||e.st!=='done')return;if(e.field==='ans')it.ans=e.prev;else XM.put(it,e.field,e.prev);e.st='';XM.autoCombo(it);XM.save();XM.body();XA.draw()},
  editAll(mi){const m=XA.L()[mi];(m?.edits||[]).forEach((e,k)=>{if(!e.st)XA.edit(mi,k)})},
@@ -306,7 +306,7 @@ JSON 하나만 출력하세요:
    (XA.busy?'<div class="xa-m a">⏳ 생각하는 중…</div>':'');
   e.scrollTop=e.scrollHeight;const s=$('#xasend');if(s)s.disabled=XA.busy;const n=$('#xam');if(n)n.textContent=XA.mname()}
 };
-XA.init();document.addEventListener('paste',e=>{if(!XC||$('#exam').hidden||XTAB!=='items'||document.querySelector('dialog[open]'))return;const cd=e.clipboardData;if(!cd||String(cd.getData('text/plain')||'').trim())return;const F=[...(cd.files||[])].filter(f=>/^image\//.test(f.type));if(!F.length)return;e.preventDefault();if(e.target.closest&&e.target.closest('#xchat'))XA.attach(F);else{const it=XM.it(XSEL);if(!it)return alert('그림을 넣을 문항을 왼쪽에서 고르세요.');XM.imgAdd(it.id,F).then(()=>msg(QC.label(it)+'에 붙여넣은 그림을 넣었습니다.'))}});/* v42.2 수행평가: 학생 한 명만 보는 중 Shift+Enter = ✔ 확인 · 다음 (글 칸에서는 안 됨) */
+XA.init();document.addEventListener('paste',e=>{if(!XC||$('#exam').hidden||XTAB!=='items'||document.querySelector('dialog[open]'))return;const cd=e.clipboardData;if(!cd||String(cd.getData('text/plain')||'').trim())return;const F=[...(cd.files||[])].filter(f=>/^image\//.test(f.type));if(!F.length)return;e.preventDefault();if(e.target.closest&&e.target.closest('#xchat'))XA.attach(F);else{const it=XM.it(XSEL);if(!it)return void appAlert('그림을 넣을 문항을 왼쪽에서 고르세요.');XM.imgAdd(it.id,F).then(()=>msg(QC.label(it)+'에 붙여넣은 그림을 넣었습니다.'))}});/* v42.2 수행평가: 학생 한 명만 보는 중 Shift+Enter = ✔ 확인 · 다음 (글 칸에서는 안 됨) */
 document.addEventListener('keydown',e=>{if(e.key!=='Enter'||!e.shiftKey||e.ctrlKey||e.altKey||document.querySelector('dialog[open]')||/^(TEXTAREA|INPUT|SELECT)$/.test(e.target?.tagName||'')||e.target?.isContentEditable)return;try{if(!WSCUR||!pfOn())return;const v=$('#pf')?.value;if(!v)return;const i=+v-1;if(!S.pages[i])return;e.preventDefault();PF.flags(S.pages[i]).length?PF.okNext(i):(PF.nextI(i)>=0&&PF.goStu(PF.nextI(i)))}catch(x){}});
 document.addEventListener('selectionchange',()=>{if(XC&&XTAB==='items')XM.fmtBar()});
 window.addEventListener('resize',()=>{if(XC&&XTAB==='items'&&$('#xdesk'))XM.tpLay()});

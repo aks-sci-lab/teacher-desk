@@ -20,7 +20,7 @@ const XR={
  teachers(S){const M=S.X?.members||[];return M.filter(m=>m.role!=='검토').map(m=>m.name).filter(Boolean).join(', ')||'-'},
  log(S,t){const e={at:Date.now(),t,who:XRC.info.who||''};(S?S.log||(S.log=[]):XRC.log).push(e)},
  /* ---------- 저장 ---------- */
- save(now){if(!XRC)return Promise.resolve();clearTimeout(xrsT);const f=async()=>{try{await xtx('k','readwrite',s=>{s.put(clone(XRC),'R:'+XRC.id)});const w=WS.list.find(x=>x.id===XRC.id);if(w){w.upd=Date.now();wsSaveIdx().catch(()=>{})}const e=$('#xrsave');if(e)e.textContent='저장됨 '+new Date().toLocaleTimeString('ko-KR',{hour:'2-digit',minute:'2-digit'})}catch(e){alert('⚠ 검토 자료 저장 실패: '+e.message)}};
+ save(now){if(!XRC)return Promise.resolve();clearTimeout(xrsT);const f=async()=>{try{await xtx('k','readwrite',s=>{s.put(clone(XRC),'R:'+XRC.id)});const w=WS.list.find(x=>x.id===XRC.id);if(w){w.upd=Date.now();wsSaveIdx().catch(()=>{})}const e=$('#xrsave');if(e)e.textContent='저장됨 '+new Date().toLocaleTimeString('ko-KR',{hour:'2-digit',minute:'2-digit'})}catch(e){await appAlert('⚠ 검토 자료 저장 실패: '+e.message)}};
   if(now)return f();xrsT=setTimeout(f,600);return Promise.resolve()},
  async enter(w,isNew){XRC=(await xtx('k','readonly',s=>s.get('R:'+w.id)))||null;
   if(!XRC){XRC={ver:1,id:w.id,info:{year:w.year||new Date().getFullYear(),sem:w.sem||1,round:w.round||1,who:''},rules:clone(XR_RULES),chk:[...XR_CHK],subs:[],refs:[],log:[]};await XR.save(true)}
@@ -133,25 +133,25 @@ const XR={
  /* ---------- 파일 불러오기 ---------- */
  async files(FL){const A=[...FL];if(!A.length)return;const ord=f=>/\.json$/i.test(f.name)?0:/\.xlsx$/i.test(f.name)?1:2;A.sort((a,b)=>ord(a)-ord(b));const done=[];
   for(const f of A){try{if(/\.json$/i.test(f.name))done.push(await XR.addJson(f));else if(/\.xlsx?$/i.test(f.name))done.push(await XR.addXlsx(f));else if(/\.hwpx$/i.test(f.name))done.push(await XR.addHwpx(f));else if(/\.hwp$/i.test(f.name))done.push(`⚠ ${f.name}: .hwp는 읽을 수 없습니다. 한글에서 hwpx로 저장해 올려 주세요.`);else done.push(`⚠ ${f.name}: 모르는 파일 형식`)}catch(e){console.error(e);done.push(`⚠ ${f.name}: ${e.message}`)}}
-  await XR.save(true);XR.render();const t=done.filter(Boolean);if(t.length)alert(t.join('\n'))},
- match(name,ask){const nm=String(name).normalize('NFC');let best=null,bl=0;for(const S of XRC.subs){const s=String(S.X.info.subj||'').trim();if(s&&nm.includes(s)&&s.length>bl){best=S;bl=s.length}}
+  await XR.save(true);XR.render();const t=done.filter(Boolean);if(t.length)await appAlert(t.join('\n'))},
+ async match(name,ask){const nm=String(name).normalize('NFC');let best=null,bl=0;for(const S of XRC.subs){const s=String(S.X.info.subj||'').trim();if(s&&nm.includes(s)&&s.length>bl){best=S;bl=s.length}}
   if(best)return best;if(XRC.subs.length===1)return XRC.subs[0];if(!XRC.subs.length)throw new Error('먼저 그 과목의 시험 백업(.json)을 올려 주세요.');
-  const k=prompt(`"${name}"은 어느 과목 파일인가요? 번호를 적으세요.\n${XRC.subs.map((S,i)=>`${i+1}. ${XR.subName(S)}`).join('\n')}`,'');const S=XRC.subs[(+k||0)-1];if(!S)throw new Error('과목을 고르지 않아 건너뜁니다.');return S},
+  const k=await appPrompt(`"${name}"은 어느 과목 파일인가요? 번호를 적으세요.\n${XRC.subs.map((S,i)=>`${i+1}. ${XR.subName(S)}`).join('\n')}`,'');const S=XRC.subs[(+k||0)-1];if(!S)throw new Error('과목을 고르지 않아 건너뜁니다.');return S},
  async addJson(f){let o;try{o=JSON.parse(await f.text())}catch{throw new Error('JSON 파일을 읽지 못했습니다.')}
   if(o.app==='exam-review')throw new Error('검토 의견 파일입니다. 출제 쪽(정기고사 출제 → ⋯ 관리)에서 불러오세요.');
   if(o.app!=='exam-backup'||!o.X||!Array.isArray(o.X.items))throw new Error('정기고사 출제의 "시험 백업" 파일이 아닙니다.');
   const X=clone(o.X);X.form=X.form?{name:X.form.name,enc:X.form.enc}:null;const I=X.info||{};
-  if(XRC.info.year&&I.year&&(+I.year!==+XRC.info.year||+I.sem!==+XRC.info.sem||+(I.round||1)!==+XRC.info.round)&&!confirm(`${f.name}\n이 원안은 ${I.year}학년도 ${I.sem}학기 ${I.round||1}차 시험입니다. 이 검토(${XR.name(XRC)})에 넣을까요?`))return`${f.name}: 건너뜀`;
+  if(XRC.info.year&&I.year&&(+I.year!==+XRC.info.year||+I.sem!==+XRC.info.sem||+(I.round||1)!==+XRC.info.round)&&!await appConfirm(`${f.name}\n이 원안은 ${I.year}학년도 ${I.sem}학기 ${I.round||1}차 시험입니다. 이 검토(${XR.name(XRC)})에 넣을까요?`))return`${f.name}: 건너뜀`;
   let S=XRC.subs.find(s=>s.X.id===X.id)||XRC.subs.find(s=>(s.X.info.subj||'')===(I.subj||'')&&String(s.X.info.grade||'')===String(I.grade||''));
   const at=Date.parse(o.at)||f.lastModified||Date.now();
-  if(S){if(at<=S.at&&!confirm(`${XR.subName(S)}: 올린 파일이 지금 원안보다 오래되었거나 같습니다. 그래도 바꿀까요?`))return`${f.name}: 건너뜀`;
+  if(S){if(at<=S.at&&!await appConfirm(`${XR.subName(S)}: 올린 파일이 지금 원안보다 오래되었거나 같습니다. 그래도 바꿀까요?`))return`${f.name}: 건너뜀`;
    const same=JSON.stringify(S.X.items)===JSON.stringify(X.items)&&JSON.stringify(S.X.dz)===JSON.stringify(X.dz);
    if(!same){S.prev={X:S.X,at:S.at,rv:S.rv};S.rv=(S.rv||1)+1;if(S.st!=='접수')S.st='수정본 접수'}
    S.X=X;S.std=o.std||[];S.at=at;S.file=f.name;S.xlsx=null;S.hT=null;S.hS=null;S.ai=null;XR.log(S,same?`원안 다시 받음(내용 같음): ${f.name}`:`수정본 접수(${S.rv}차): ${f.name}`);
   }else{S={id:uid(),X,std:o.std||[],at,file:f.name,rv:1,st:'접수',gen:'',notes:{},ck:{},ack:{},log:[]};XRC.subs.push(S);XR.log(S,`원안 접수: ${f.name}`)}
   for(const[k,u]of Object.entries(o.imgs||{})){if(!X.items.some(it=>(it.imgs||[]).some(m=>m.id===k)))continue;const b=await dataToBlob(u);await xtx('img','readwrite',s=>{s.put(b,'R:'+XRC.id+':'+k)})}
   await XR.loadImgs(S);XRSUB=XRSUB||'';return''},
- async addXlsx(f){if(!window.XLSX)throw new Error('엑셀 기능을 불러오지 못했습니다(인터넷 연결 확인).');const S=XR.match(f.name);
+ async addXlsx(f){if(!window.XLSX)throw new Error('엑셀 기능을 불러오지 못했습니다(인터넷 연결 확인).');const S=await XR.match(f.name);
   const wb=XLSX.read(await f.arrayBuffer(),{type:'array'}),ws=wb.Sheets[wb.SheetNames[0]],R=XLSX.utils.sheet_to_json(ws,{header:1,defval:''});
   const h=R.findIndex(r=>r.some(c=>String(c).trim()==='번호')&&r.some(c=>/정답/.test(c)));if(h<0)throw new Error('정답·배점표 형식이 아닙니다("번호"·"정답" 머리글이 없음).');
   const H=R[h].map(c=>String(c).trim()),ci=n=>H.findIndex(c=>c===n||c.startsWith(n)),cN=ci('번호'),cA=ci('정답'),cP=ci('배점');const iss=[];
@@ -170,7 +170,7 @@ const XR={
  async openHwpx(buf,name){let pw=XRPW||'';for(let n=0;n<6;n++){try{const r=await HX.open(buf,pw);if(pw)XRPW=pw;return r}catch(e){if(e.code!=='PW')throw e;const first=n===0&&pw===XRPW;
    const p=await XM.askPw(e.bad&&!first?`암호가 맞지 않습니다. "${name}"의 암호를 다시 입력하세요.`:`"${name}"은 암호가 걸린 한글 파일입니다. 출제 교사에게 받은 암호를 입력하세요(저장하지 않음).`);if(p==null)throw new Error('암호를 입력하지 않아 건너뜁니다.');pw=p}}throw new Error('암호가 여러 번 맞지 않았습니다.')},
  ownMk(p){let f=false;const w=n=>{for(const c of n.children){const l=c.localName;if(l==='markpenBegin'){f=true;return}if(l==='tbl'||l==='pic'||l==='equation'||l==='rect'||l==='container')continue;w(c);if(f)return}};w(p);return f},
- async addHwpx(f){const S=XR.match(f.name);const buf=await f.arrayBuffer(),r=await XR.openHwpx(buf,f.name);const res=XR.hwpxScan(r);
+ async addHwpx(f){const S=await XR.match(f.name);const buf=await f.arrayBuffer(),r=await XR.openHwpx(buf,f.name);const res=XR.hwpxScan(r);
   let kind=/교사용/.test(f.name)?'T':/학생용/.test(f.name)?'S':(res.mark>0||res.ansP>0?'T':'S');const iss=XR.hwpxCheck(S,res,kind,r.enc,f);
   S[kind==='T'?'hT':'hS']={name:f.name,at:Date.now(),enc:r.enc,iss,n:{num:res.nums.length,pts:res.pts.length,mark:res.mark,ansP:res.ansP}};XR.log(S,`${kind==='T'?'교사용':'학생용'} 한글 파일 대조: ${f.name} (${iss.length?iss.length+'건 걸림':'일치'})`);return''},
  hwpxScan(r){const secs=r.order.filter(p=>/^Contents\/section\d+\.xml$/.test(p)).sort((a,b)=>parseInt(a.match(/\d+/))-parseInt(b.match(/\d+/)));const o={nums:[],pts:[],mark:0,ansP:0,critP:0,full:'',stdT:false,sa:[]};
@@ -204,36 +204,36 @@ const XR={
    if(/\.json$/i.test(f.name)){const o=JSON.parse(await f.text());if(o.app!=='exam-backup'||!o.X)throw new Error('시험 백업 파일이 아닙니다.');const X=o.X;name=XM.examName(X);const MC=X.items.filter(i=>i.kind==='mc'),SA=X.items.filter(i=>i.kind==='sa');
     const oX=XC;XC=X;try{items=[...MC.map((it,k)=>({no:(k+1)+'번',txt:XR.itemTxt(it)})),...SA.map((it,k)=>({no:'서술형 '+(k+1),txt:XR.itemTxt(it)}))]}finally{XC=oX}}
    else{items=XR.splitTxt(await f.text())}
-   if(!items.length)throw new Error('문항을 찾지 못했습니다.');XRC.refs.push({id:uid(),name,at:Date.now(),items});XR.log(null,`비교 자료 추가: ${name} (${items.length}문항)`)}catch(e){alert(`${f.name}: ${e.message}`)}}XR.save();XR.render()},
+   if(!items.length)throw new Error('문항을 찾지 못했습니다.');XRC.refs.push({id:uid(),name,at:Date.now(),items});XR.log(null,`비교 자료 추가: ${name} (${items.length}문항)`)}catch(e){await appAlert(`${f.name}: ${e.message}`)}}XR.save();XR.render()},
  splitTxt(t){const L=String(t).replace(/\r/g,'').split(/\n(?=\s*\d{1,2}\s*[.)]\s)/);return L.map(s=>s.trim()).filter(s=>s.length>10).map((s,k)=>({no:((/^\s*(\d{1,2})\s*[.)]/.exec(s)||[])[1]||k+1)+'번',txt:s}))},
- refPaste(){const t=prompt('지난 시험·기출 문항 글을 붙여 넣으세요(문항마다 "1. " 처럼 번호로 시작).','');if(!t)return;const items=XR.splitTxt(t);if(!items.length)return alert('문항을 찾지 못했습니다.');const name=prompt('비교 자료 이름','붙여 넣은 기출')||'붙여 넣은 기출';XRC.refs.push({id:uid(),name,at:Date.now(),items});XR.save();XR.render()},
- refDel(id){if(!confirm('이 비교 자료를 지울까요?'))return;XRC.refs=XRC.refs.filter(r=>r.id!==id);XR.save();XR.render()},
- async subDel(id){const S=XR.sub(id);if(!S||!confirm(`${XR.subName(S)} 원안과 검토 의견·기록을 이 검토에서 지울까요?`))return;const ids=S.X.items.flatMap(i=>(i.imgs||[]).map(m=>'R:'+XRC.id+':'+m.id));
+ async refPaste(){const t=await appPrompt('지난 시험·기출 문항 글을 붙여 넣으세요(문항마다 "1. " 처럼 번호로 시작).','');if(!t)return;const items=XR.splitTxt(t);if(!items.length)return appAlert('문항을 찾지 못했습니다.');const name=await appPrompt('비교 자료 이름','붙여 넣은 기출')||'붙여 넣은 기출';XRC.refs.push({id:uid(),name,at:Date.now(),items});XR.save();XR.render()},
+ async refDel(id){if(!await appConfirm('이 비교 자료를 지울까요?'))return;XRC.refs=XRC.refs.filter(r=>r.id!==id);XR.save();XR.render()},
+ async subDel(id){const S=XR.sub(id);if(!S||!await appConfirm(`${XR.subName(S)} 원안과 검토 의견·기록을 이 검토에서 지울까요?`))return;const ids=S.X.items.flatMap(i=>(i.imgs||[]).map(m=>'R:'+XRC.id+':'+m.id));
   XRC.subs=XRC.subs.filter(s=>s!==S);const keep=new Set(XRC.subs.flatMap(s=>s.X.items.flatMap(i=>(i.imgs||[]).map(m=>'R:'+XRC.id+':'+m.id))));const D=ids.filter(k=>!keep.has(k));if(D.length)await xtx('img','readwrite',s=>{for(const k of D)s.delete(k)});
   XR.log(null,`과목 원안 삭제: ${XR.subName(S)}`);XRSUB='';await XR.save(true);XR.render()},
  /* ---------- 상태·의견 ---------- */
- setSt(id,v){const S=XR.sub(id);if(!S||S.st===v)return;const L=XR.check(S),c=XR.counts(L,S);
-  if(v==='승인'&&c.err&&!confirm(`처리하지 않은 오류가 ${c.err}건 있습니다. 그래도 승인할까요?`))return XR.render();
-  if(v==='승인'){const n=XRC.chk.filter((_,k)=>S.ck?.[k]!==true).length;if(n&&!confirm(`점검표에 체크하지 않은 항목이 ${n}개 있습니다. 그래도 승인할까요?`))return XR.render()}
+ async setSt(id,v){const S=XR.sub(id);if(!S||S.st===v)return;const L=XR.check(S),c=XR.counts(L,S);
+  if(v==='승인'&&c.err&&!await appConfirm(`처리하지 않은 오류가 ${c.err}건 있습니다. 그래도 승인할까요?`))return XR.render();
+  if(v==='승인'){const n=XRC.chk.filter((_,k)=>S.ck?.[k]!==true).length;if(n&&!await appConfirm(`점검표에 체크하지 않은 항목이 ${n}개 있습니다. 그래도 승인할까요?`))return XR.render()}
   XR.log(S,`상태: ${S.st} → ${v}`);S.st=v;XR.save();XR.render()},
  note(id,it,v){const S=XR.sub(id);S.notes=S.notes||{};const o=S.notes[it]||(S.notes[it]={t:'',done:false});o.t=v;if(!v.trim())delete S.notes[it];XR.save();XR.badge()},
  noteDone(id,it,v){const S=XR.sub(id);if(S.notes?.[it]){S.notes[it].done=v;XR.save()}},
  gen(id,v){XR.sub(id).gen=v;XR.save()},
  ck(id,k,v){const S=XR.sub(id);S.ck=S.ck||{};S.ck[k]=v;XR.save();XR.badge()},
- ack(id,key){const S=XR.sub(id);S.ack=S.ack||{};if(S.ack[key]!=null){delete S.ack[key];XR.save();return XR.body()}const m=prompt('이 점검 결과를 "확인함(문제없음)"으로 둡니다. 이유를 적어 두세요(선택).','');if(m==null)return;S.ack[key]=m;XR.save();XR.body()},
+ async ack(id,key){const S=XR.sub(id);S.ack=S.ack||{};if(S.ack[key]!=null){delete S.ack[key];XR.save();return XR.body()}const m=await appPrompt('이 점검 결과를 "확인함(문제없음)"으로 둡니다. 이유를 적어 두세요(선택).','');if(m==null)return;S.ack[key]=m;XR.save();XR.body()},
  who(v){XRC.info.who=v;XR.save()},
  badge(){},
  /* 바뀐 문항(앞 원안과 비교) */
  changed(S){if(!S.prev)return null;const P=new Map(S.prev.X.items.map(i=>[i.id,JSON.stringify(i)])),o={mod:new Set(),add:new Set(),del:0};for(const it of S.X.items){const p=P.get(it.id);if(p==null)o.add.add(it.id);else if(p!==JSON.stringify(it))o.mod.add(it.id)}o.del=S.prev.X.items.filter(i=>!S.X.items.some(j=>j.id===i.id)).length;return o},
  /* ---------- AI 내용 확인(선택) ---------- */
- async ai(id){const S=XR.sub(id);if(!S)return;if(!$('#model')?.value)return alert('설정에서 AI 모델을 먼저 고르세요(오른쪽 위 ⚙ 설정).');
-  if(!confirm('문항 내용(정답 포함)을 설정한 AI 서버로 보냅니다. 시험 보안에 주의하세요(학교 지침상 외부 AI 전송이 안 되면 로컬 AI만 쓰세요). 계속할까요?'))return;
+ async ai(id){const S=XR.sub(id);if(!S)return;if(!$('#model')?.value)return appAlert('설정에서 AI 모델을 먼저 고르세요(오른쪽 위 ⚙ 설정).');
+  if(!await appConfirm('문항 내용(정답 포함)을 설정한 AI 서버로 보냅니다. 시험 보안에 주의하세요(학교 지침상 외부 AI 전송이 안 되면 로컬 AI만 쓰세요). 계속할까요?'))return;
   const T=xrWith(S,()=>S.X.items.map(it=>{const no=it.kind==='mc'?XM.no(it)+'번':'서술형 '+XM.no(it);if(it.kind==='mc'){const b=XM.boxes(it).map(x=>`<${x.title||''}> `+x.lines.join(' / ')).join('\n');return`[${no}] ${XM.plain(XM.stemBody(it))}\n${XM.tsv(it.tbl).map(r=>r.join(' | ')).join('\n')}${b?'\n'+b:''}\n물음: ${XM.plain(XM.askText(it))}\n선지: ${XM.choiceList(it).map((c,k)=>'①②③④⑤'[k]+' '+XM.plain(c)).join('  ')}\n정답: ${it.ans?'①②③④⑤'[it.ans-1]:'?'}`}
    return`[${no}] ${XM.plain(it.stem)}\n${(it.subs||[]).map((s,k)=>`(${k+1}) ${XM.plain(s.t)} [${s.pts}점]\n모범답안: ${XM.plain(s.ans)}\n채점기준: ${XM.plain(s.crit)}`).join('\n')}`}).join('\n\n'));
   const btn=$('#xraib');if(btn){btn.disabled=true;btn.textContent='AI 확인 중…'}
   try{const d=await llm([{type:'text',text:`한국 고등학교 정기고사 원안 검토 보조. 과목: ${S.X.info.subj}. 아래 문항에서 (1) 정답 오류·복수 정답·정답 없음, (2) 사실·개념 오류, (3) 발문·선지의 모호함, (4) 오탈자·맞춤법, (5) 서술형 모범답안·채점기준 불일치를 찾으세요. 확실한 것만, 문제 없는 문항은 빼세요.\nJSON만: {"issues":[{"no":"3번","sev":"err|warn|info","t":"무엇이 왜 문제인지 한두 문장"}]}\n\n${T}`}],'think',false,{temp:.1});
    const A=[].concat(d?.issues||[]).filter(x=>x&&x.t);const iss=xrWith(S,()=>A.map(x=>{const n=String(x.no||'');const m=/서술형\s*(\d+)/.exec(n),k=/(\d+)/.exec(n);const it=m?S.X.items.filter(i=>i.kind==='sa')[+m[1]-1]:k?S.X.items.filter(i=>i.kind==='mc')[+k[1]-1]:null;return{sev:['err','warn','info'].includes(x.sev)?x.sev:'warn',cat:'AI 내용 확인',item:it?.id||'',no:n,t:'[AI] '+String(x.t)}}));
-   S.ai={at:Date.now(),iss};XR.log(S,`AI 내용 확인: ${iss.length}건`);XR.save();XR.body()}catch(e){alert('AI 확인 실패: '+e.message)}finally{const b=$('#xraib');if(b){b.disabled=false;b.textContent='✨ AI로 내용 오류 찾기'}}},
+   S.ai={at:Date.now(),iss};XR.log(S,`AI 내용 확인: ${iss.length}건`);XR.save();XR.body()}catch(e){await appAlert('AI 확인 실패: '+e.message)}finally{const b=$('#xraib');if(b){b.disabled=false;b.textContent='✨ AI로 내용 오류 찾기'}}},
  /* ---------- 화면 ---------- */
  render(){if(!XRC)return;const S=XR.sub(XRSUB);const tab=(k,n)=>`<button class="xtab${XRTAB===k?' on':''}" onclick="XR.tab('${k}')">${n}</button>`;
   $('#xrw').innerHTML=`<header class="xtop"><button class="btn ghost sm" onclick="homeOpen()">🏠 평가 목록</button>${S?`<button class="btn ghost sm" onclick="XR.open('')">← 과목 목록</button>`:''}<h1>${esc(S?XR.subName(S)+' 원안 검토':XR.name(XRC))}</h1><span class="xsv" id="xrsave"></span><span class="xsp"></span>
@@ -274,7 +274,7 @@ const XR={
    <div class="f"><button class="btn ghost sm" onclick="XR.ruleReset()">기본값으로</button></div></section></div>
   ${XRC.log.length?`<details class="xcard" style="margin-top:14px"><summary><b>검토 전체 기록</b> <small>(${XRC.log.length})</small></summary><ul class="xrul">${XRC.log.slice().reverse().map(e=>`<li><small>${new Date(e.at).toLocaleString('ko-KR')}</small> ${esc(e.t)}</li>`).join('')}</ul></details>`:''}`},
  rule(k,v){const ks=k.split('.');if(ks.length>1)XRC.rules[ks[0]][ks[1]]=v;else XRC.rules[k]=v;XR.save();XR.body()},
- ruleReset(){if(!confirm('검토 기준을 기본값으로 되돌릴까요? (점검표 문장도)'))return;XRC.rules=clone(XR_RULES);XRC.chk=[...XR_CHK];XR.save();XR.body()},
+ async ruleReset(){if(!await appConfirm('검토 기준을 기본값으로 되돌릴까요? (점검표 문장도)'))return;XRC.rules=clone(XR_RULES);XRC.chk=[...XR_CHK];XR.save();XR.body()},
  chkSet(v){XRC.chk=v.split('\n').map(s=>s.trim()).filter(Boolean);XR.save()},
  subHead(S){const X=S.X,I=X.info,ch=XR.changed(S),L=XR.check(S),c=XR.counts(L,S);
   return`<div class="xrhead"><div><b>${esc(XM.examName(X))}</b><br><small>출제 ${esc(XR.teachers(S))} · 받은 파일 ${esc(S.file||'')} (${new Date(S.at).toLocaleString('ko-KR')}) · 검토 ${S.rv||1}차${ch?` · 앞 원안보다 바뀐 문항 ${ch.mod.size+ch.add.size}${ch.del?` · 빠진 문항 ${ch.del}`:''}`:''}</small></div>
@@ -318,7 +318,7 @@ const XR={
   for(const it of S.X.items){const n=S.notes?.[it.id],E=L.filter(e=>e.item===it.id&&ack[e.key]==null);if(!n?.t&&!E.length)continue;items[it.id]={no:no(it),t:n?.t||'',done:!!n?.done,iss:E.map(e=>({sev:e.sev,t:e.t}))}}
   return{app:'exam-review',ver:1,at:new Date().toISOString(),exam:{id:S.X.id,name:XM.examName(S.X),subj:S.X.info.subj},who:XRC.info.who||'',status:S.st,rv:S.rv||1,gen:S.gen||'',items,all:L.filter(e=>!e.item&&ack[e.key]==null).map(e=>({sev:e.sev,cat:e.cat,t:e.t}))}})},
  fbFile(id){const S=XR.sub(id);const d=XR.fbData(S);XM.dl(new Blob([JSON.stringify(d)],{type:'application/json'}),`${XM.examName(S.X).replace(/[\\/:*?"<>|·]/g,' ').replace(/\s+/g,'_')}_검토의견_${S.rv||1}차.json`);XR.log(S,'검토 의견 파일 내보냄');XR.save()},
- report(id){const S=XR.sub(id),L=XR.check(S),ack=S.ack||{},w=window.open('','_blank');if(!w)return alert('팝업이 막혔습니다. 이 사이트의 팝업을 허용하세요.');
+ report(id){const S=XR.sub(id),L=XR.check(S),ack=S.ack||{},w=window.open('','_blank');if(!w)return void appAlert('팝업이 막혔습니다. 이 사이트의 팝업을 허용하세요.');
   const body=xrWith(S,()=>{const no=it=>it.kind==='mc'?XM.no(it)+'번':'서술형 '+XM.no(it),open=L.filter(e=>ack[e.key]==null),A=L.filter(e=>ack[e.key]!=null);
    const iss=E=>E.length?`<table><tr><th>구분</th><th>문항</th><th>내용</th></tr>${E.map(e=>`<tr><td>${XR_SEV[e.sev][0]}</td><td>${esc(e.no||'전체')}</td><td>${esc(e.t)}${ack[e.key]?` <i>(확인함: ${esc(ack[e.key])})</i>`:''}</td></tr>`).join('')}</table>`:'<p>없음</p>';
    const notes=S.X.items.filter(it=>S.notes?.[it.id]?.t).map(it=>`<tr><td>${esc(no(it))}</td><td>${esc(S.notes[it.id].t).replace(/\n/g,'<br>')}</td><td>${S.notes[it.id].done?'반영':''}</td></tr>`).join('');
@@ -329,7 +329,7 @@ const XR={
     <h2>4. 종합 의견</h2><div class="gen">${esc(S.gen||'').replace(/\n/g,'<br>')||'&nbsp;'}</div>
     <p class="sign">검토자 ${esc(XRC.info.who||'')} (서명) &nbsp;&nbsp;&nbsp;&nbsp;&nbsp; 출제 교사 (서명)</p>`});
   w.document.write(`<!doctype html><html lang="ko"><meta charset="utf-8"><title>원안 검토 의견서 ${esc(XR.subName(S))}</title><style>body{font:14px/1.6 'Malgun Gothic',sans-serif;color:#111;max-width:860px;margin:20px auto;padding:0 16px}h1{font-size:22px;text-align:center}h2{font-size:16px;margin:18px 0 6px;border-bottom:2px solid #111}table{border-collapse:collapse;width:100%;margin:4px 0}td,th{border:1px solid #888;padding:4px 7px;text-align:left;vertical-align:top}th{background:#f1f5f9;white-space:nowrap}.gen{border:1px solid #888;min-height:80px;padding:8px}.sign{margin-top:30px;text-align:right}@media print{body{margin:0}}</style><body>${body}<p style="text-align:center"><button onclick="print()">🖨 인쇄·PDF</button></p></body></html>`);w.document.close();XR.log(S,'검토 의견서 출력');XR.save()},
- xlsx(){if(!window.XLSX)return alert('엑셀 기능을 불러오지 못했습니다(인터넷 연결 확인).');if(!XRC.subs.length)return alert('받은 원안이 없습니다.');const wb=XLSX.utils.book_new(),used=new Set();
+ xlsx(){if(!window.XLSX)return void appAlert('엑셀 기능을 불러오지 못했습니다(인터넷 연결 확인).');if(!XRC.subs.length)return void appAlert('받은 원안이 없습니다.');const wb=XLSX.utils.book_new(),used=new Set();
   const sum=[['과목','학년','출제 교사','객관식','서술형','총점','오류','확인','참고','확인함','대조 파일','검토 차수','상태','점검표','종합 의견']];
   for(const S of XRC.subs){const L=XR.check(S),c=XR.counts(L,S),ack=S.ack||{};const X=S.X,MC=X.items.filter(i=>i.kind==='mc'),SA=X.items.filter(i=>i.kind==='sa');const tot=xrWith(S,()=>Math.round((MC.reduce((a,i)=>a+(+i.pts||0),0)+SA.reduce((a,i)=>a+XM.saPts(i),0))*10)/10);
    sum.push([X.info.subj||'',X.info.grade||'',XR.teachers(S),MC.length,SA.length,tot,c.err,c.warn,c.info,c.ack,[S.xlsx?'엑셀':'',S.hT?'교사용':'',S.hS?'학생용':''].filter(Boolean).join(','),S.rv||1,S.st,`${XRC.chk.filter((_,k)=>S.ck?.[k]).length}/${XRC.chk.length}`,S.gen||'']);
@@ -341,17 +341,17 @@ const XR={
   XLSX.writeFile(wb,XR.name(XRC).replace(/[\\/:*?"<>|·]/g,' ').replace(/\s+/g,'_')+'_결과.xlsx');XR.log(null,'검토 결과 엑셀 내보냄');XR.save()},
  async backup(){const imgs={};for(const S of XRC.subs)for(const it of S.X.items)for(const m of it.imgs||[]){const c=XRIMG[S.id]?.[m.id];if(c)imgs[m.id]=await urlToData(c.url)}
   XM.dl(new Blob([JSON.stringify({app:'exam-review-backup',ver:1,at:new Date().toISOString(),R:XRC,imgs})],{type:'application/json'}),XR.name(XRC).replace(/[\\/:*?"<>|·]/g,' ').replace(/\s+/g,'_')+'_백업.json')},
- async restore(f){if(!f)return;let o;try{o=JSON.parse(await f.text())}catch{return alert('백업 파일을 읽지 못했습니다.')}if(o.app!=='exam-review-backup'||!o.R)return alert('원안 검토 백업 파일이 아닙니다.');
-  if(!confirm('지금 검토 내용을 백업 내용으로 바꿀까요? (되돌릴 수 없습니다)'))return;const id=XRC.id;const R=o.R;R.id=id;
+ async restore(f){if(!f)return;let o;try{o=JSON.parse(await f.text())}catch{return appAlert('백업 파일을 읽지 못했습니다.')}if(o.app!=='exam-review-backup'||!o.R)return appAlert('원안 검토 백업 파일이 아닙니다.');
+  if(!await appConfirm('지금 검토 내용을 백업 내용으로 바꿀까요? (되돌릴 수 없습니다)'))return;const id=XRC.id;const R=o.R;R.id=id;
   for(const[k,u]of Object.entries(o.imgs||{})){const b=await dataToBlob(u);await xtx('img','readwrite',s=>{s.put(b,'R:'+id+':'+k)})}
-  XRC=R;XRC.rules={...clone(XR_RULES),...(XRC.rules||{})};XRC.refs=XRC.refs||[];XRC.chk=XRC.chk||[...XR_CHK];for(const S of XRC.subs)await XR.loadImgs(S);XRSUB='';await XR.save(true);XR.render();alert('백업을 불러왔습니다.')}
+  XRC=R;XRC.rules={...clone(XR_RULES),...(XRC.rules||{})};XRC.refs=XRC.refs||[];XRC.chk=XRC.chk||[...XR_CHK];for(const S of XRC.subs)await XR.loadImgs(S);XRSUB='';await XR.save(true);XR.render();await appAlert('백업을 불러왔습니다.')}
 };
 /* 출제 쪽: 평가 관리자가 보낸 검토 의견 불러오기·보기 */
 Object.assign(XM,{
- async xrwLoad(f){if(!f)return;let o;try{o=JSON.parse(await f.text())}catch{return alert('파일을 읽지 못했습니다.')}if(o.app!=='exam-review')return alert('원안 검토 의견 파일이 아닙니다(평가 관리자가 보낸 "검토의견" .json).');
-  if(o.exam?.id&&o.exam.id!==XC.id&&(o.exam.subj||'')!==(XC.info.subj||'')&&!confirm(`이 의견은 "${o.exam.name}" 원안에 대한 것입니다. 지금 시험(${XM.examName(XC)})에 불러올까요?`))return;
-  XC.xrw={at:o.at,who:o.who||'',status:o.status||'',rv:o.rv||1,gen:o.gen||'',items:o.items||{},all:o.all||[]};XM.save();XM.render();alert(`검토 의견을 불러왔습니다. 상태: ${o.status||'-'} · 문항 의견 ${Object.keys(o.items||{}).length}개`)},
- xrwClose(){if(!confirm('불러온 검토 의견을 이 시험에서 지울까요?'))return;delete XC.xrw;XM.save();XM.render()},
+ async xrwLoad(f){if(!f)return;let o;try{o=JSON.parse(await f.text())}catch{return appAlert('파일을 읽지 못했습니다.')}if(o.app!=='exam-review')return appAlert('원안 검토 의견 파일이 아닙니다(평가 관리자가 보낸 "검토의견" .json).');
+  if(o.exam?.id&&o.exam.id!==XC.id&&(o.exam.subj||'')!==(XC.info.subj||'')&&!await appConfirm(`이 의견은 "${o.exam.name}" 원안에 대한 것입니다. 지금 시험(${XM.examName(XC)})에 불러올까요?`))return;
+  XC.xrw={at:o.at,who:o.who||'',status:o.status||'',rv:o.rv||1,gen:o.gen||'',items:o.items||{},all:o.all||[]};XM.save();XM.render();await appAlert(`검토 의견을 불러왔습니다. 상태: ${o.status||'-'} · 문항 의견 ${Object.keys(o.items||{}).length}개`)},
+ async xrwClose(){if(!await appConfirm('불러온 검토 의견을 이 시험에서 지울까요?'))return;delete XC.xrw;XM.save();XM.render()},
  xrwBar(){const V=XC?.xrw;if(!V)return'';return`<div class="xrbar"><div><b>📋 원안 검토 의견</b> ${V.rv}차 · 상태 <b>${esc(V.status)}</b>${V.who?' · 검토 '+esc(V.who):''} · ${new Date(V.at).toLocaleDateString('ko-KR')}</div>
   ${V.gen?`<div class="xrgen">${esc(V.gen).replace(/\n/g,'<br>')}</div>`:''}${V.all.length?`<ul>${V.all.map(e=>`<li>${XR.sevTag(e.sev)} ${esc(e.t)}</li>`).join('')}</ul>`:''}<div><small>의견이 있는 문항은 목록에 💬가 붙습니다.</small> <button class="lnk" onclick="XM.xrwClose()">의견 지우기</button></div></div>`},
  xrwItem(it){const V=XC?.xrw?.items?.[it.id];if(!V)return'';return`<div class="xrbar"><b>💬 검토 의견 (${esc(V.no)})</b>${V.t?`<div class="xrgen">${esc(V.t).replace(/\n/g,'<br>')}</div>`:''}${V.iss.length?`<ul>${V.iss.map(e=>`<li>${XR.sevTag(e.sev)} ${esc(e.t)}</li>`).join('')}</ul>`:''}</div>`}
@@ -362,7 +362,7 @@ XR.syncInfo=async w=>{const R=await xtx('k','readonly',s=>s.get('R:'+w.id));if(!
 (async()=>{let c=null;try{c=JSON.parse(localStorage.cfg3||'null')||JSON.parse(localStorage.cfg2||'null')}catch{}
  if(c){CF.forEach(id=>{if(c[id]!=null)(id=='model'||id=='model2')?setModel(c[id],id):$('#'+id).value=c[id]});CB.forEach(id=>{if(c[id]!=null)$('#'+id).checked=!!c[id]})}else prov();
  $('#prov').onchange=prov;$('#prov2').onchange=prov2;prov2Vis();PVK[1]=$('#prov').value;PVK[2]=$('#prov2').value;if(!$('#key').value)$('#key').value=kGet(PVK[1]);provVis();setSum();
- for(const id of['model','model2']){const m=$('#'+id);m.addEventListener('focus',()=>{if(m.value!=='__custom')m.dataset.prev=m.value});m.addEventListener('change',()=>{modelPick(id);if(m.value!=='__custom')m.dataset.prev=m.value})}
+ for(const id of['model','model2']){const m=$('#'+id);m.addEventListener('focus',()=>{if(m.value!=='__custom')m.dataset.prev=m.value});m.addEventListener('change',async()=>{await modelPick(id);if(m.value!=='__custom')m.dataset.prev=m.value})}
  $('#key').addEventListener('change',()=>{kSet($('#prov').value,$('#key').value.trim());models()});$('#key2').addEventListener('change',()=>kSet($('#prov2').value,$('#key2').value.trim()));
  ['bkPg','bkLv'].forEach(i=>$('#'+i).addEventListener('change',cfgSave));
  try{if(localStorage.setadv==='1')$('#setadv').open=true;$('#setadv').addEventListener('toggle',()=>{try{localStorage.setadv=$('#setadv').open?'1':'0'}catch{}})}catch{}
@@ -389,5 +389,5 @@ XR.syncInfo=async w=>{const R=await xtx('k','readonly',s=>s.get('R:'+w.id));if(!
  ['contrast','imgh','ys'].forEach(i=>$('#'+i).addEventListener('input',applyView));
  ['ys','blind','blind2'].forEach(i=>$('#'+i).addEventListener('change',()=>{cfgSave();recropAll()}));
  $('#pf').onchange=$('#ff').onchange=$('#tf').onchange=()=>{PG=0;render()};$('#qf').onchange=()=>{const e=$('#qf');if(e.value==='__pick'){e.value=e.dataset.prev||'';qmOpen();return}PG=0;render()};$('#hdall').onchange=()=>render();
- applyView();logLoad();await stdLoad();$('#stdd').addEventListener('close',()=>{if($('#ed').open&&ED)edRender();if($('#mkd').open&&MK)mkRender();if(XC)XM.body();else if(!$('#home').hidden)homeRender();else render()});try{await wsInit()}catch(e){alert('평가 목록을 불러오지 못했습니다: '+e.message)}homeOpen();navigator.storage?.persist?.();if($('#url').value)models()})();
+ applyView();logLoad();await stdLoad();$('#stdd').addEventListener('close',()=>{if($('#ed').open&&ED)edRender();if($('#mkd').open&&MK)mkRender();if(XC)XM.body();else if(!$('#home').hidden)homeRender();else render()});try{await wsInit()}catch(e){await appAlert('평가 목록을 불러오지 못했습니다: '+e.message)}homeOpen();navigator.storage?.persist?.();if($('#url').value)models()})();
 

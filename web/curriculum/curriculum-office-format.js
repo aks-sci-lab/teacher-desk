@@ -859,7 +859,9 @@ function askCurriculumOfficeGrade(options, chosen, cohortYear) {
   const dialog = document.getElementById("curriculumOfficeImportDialog");
   if (!dialog || typeof dialog.showModal !== "function") {
     const option = options.find((item) => item.grade === chosen);
-    return Promise.resolve(window.confirm(`울산 편제 점검 프로그램의 '${option?.sheet}'(과목 ${option?.count || 0}개)을 ${cohortYear}학년도 입학생 편제표로 불러올까요?`) ? chosen : null);
+    const text = `울산 편제 점검 프로그램의 '${option?.sheet}'(과목 ${option?.count || 0}개)을 ${cohortYear}학년도 입학생 편제표로 불러올까요?`;
+    if (typeof appConfirm === "function") return appConfirm(text, { title: "학년 시트 불러오기", ok: "불러오기" }).then((ok) => (ok ? chosen : null));
+    return Promise.resolve(window.confirm(text) ? chosen : null); // native-dialog-ok: 앱 확인 창이 없는 시험·옛 화면에서만
   }
   document.getElementById("curriculumOfficeImportScope").textContent = `${cohortYear}학년도 입학생 편제표로 불러올 학년 시트를 확인하세요. 지금 편제표는 바뀌고, 되돌리기로 돌아갈 수 있습니다.`;
   const list = document.getElementById("curriculumOfficeImportOptions");
