@@ -1,6 +1,6 @@
 """일반 질문을 이 PC 에 설치·로그인한 명령줄(CLI) AI 로 묻기 (0.6.24).
 
-선생님 요청 "AI 모델은 CLI 모델로 선택할 수 있도록": Claude Code·Gemini CLI·Codex CLI 를
+선생님 요청 "AI 모델은 CLI 모델로 선택할 수 있도록": Claude Code·Gemini CLI·Codex CLI·Antigravity CLI 를
 API 키 없이(그 프로그램에 로그인한 구독으로) 쓸 수 있게 합니다.
 
 - CLI 도 질문을 그 회사 서버로 보내므로 '외부 AI' 와 똑같이 다룹니다:
@@ -12,6 +12,7 @@ API 키 없이(그 프로그램에 로그인한 구독으로) 쓸 수 있게 합
 - 사용 기록에는 어떤 CLI 인지·걸린 시간만 남깁니다 (질문·답은 남기지 않음).
 """
 
+import json
 import os
 import re
 import shutil
@@ -45,6 +46,18 @@ GEMINI_POLICY = "desk-no-tools.toml"
 GEMINI_POLICY_TEXT = '[[rule]]\ntoolName = "*"\ndecision = "deny"\npriority = 999\n'
 CODEX_LOCK = ["--disable", "shell_tool", "--disable", "unified_exec", "--disable", "view_image",
               "--disable", "multi_agent", "-c", "web_search=disabled", "--ignore-user-config", "--ephemeral"]
+# · Antigravity CLI (2026-12-11 선생님 "안티그래비티로 연결": 구글이 2026-06-18 부터 AI Pro·Ultra 계정의 Gemini CLI
+#   구글 로그인을 끊어 AI Pro 구독은 agy 로만 씀). 도구를 통째로 끄는 옵션이 없어 세 겹으로 막음:
+#   ① 빈 임시 폴더의 .agents/hooks.json — 모든 도구(matcher "*") 실행 직전에 deny
+#   ② 이번 실행만 쓰는 설정(--settings) — 파일·명령·웹·MCP 를 deny, 나머지 도구도 묻게(strict → 화면 없으니 거절)
+#   ③ 슬래시 명령·기술(스킬) 끔. 학교 PC 에서 파일 읽기·명령·웹 검색·예약을 시켜 모두 막히는 것을 확인함.
+#   질문은 표준 입력의 stream-json 한 줄로 (-p 는 질문을 명령줄 인자로만 받아 긴 공문이 넘치거나 깨질 수 있음).
+AGY_SETTINGS = "desk-agy-settings.json"
+AGY_SETTINGS_JSON = {"toolPermission": "strict", "disableSlashCommands": True, "permissions": {"deny": [
+    "read_file(*)", "write_file(*)", "read_url(*)", "execute_url(*)", "download_url(*)", "command(*)", "mcp(*)",
+    "unsandboxed(*)"]}}
+AGY_HOOKS_JSON = {"desk-no-tools": {"PreToolUse": [{"matcher": "*", "hooks": [{
+    "type": "command", "command": 'echo {"decision":"deny","reason":"tools are off"}', "timeout": 10}]}]}}
 MAX_OUTPUT = 200_000
 MODEL_NAME = re.compile(r"[A-Za-z0-9._:-]{1,120}")
 ANSI = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
@@ -54,12 +67,15 @@ TOOLS = {
     "claude_cli": ("claude", "Claude Code CLI", "https://docs.claude.com/ko/docs/claude-code/setup"),
     "gemini_cli": ("gemini", "Gemini CLI", "https://github.com/google-gemini/gemini-cli"),
     "codex_cli": ("codex", "Codex CLI", "https://github.com/openai/codex"),
+    "agy_cli": ("agy", "Antigravity CLI", "https://antigravity.google/docs/cli/install"),
 }
 # CLI 에는 '모델 목록' 명령이 없어 자주 쓰는 이름을 미리 넣어 둠 (목록에 없으면 직접 입력, 비우면 CLI 기본 모델)
 PRESETS = {
     "claude_cli": ["sonnet", "opus", "haiku"],
     "gemini_cli": ["gemini-2.5-pro", "gemini-2.5-flash", "gemini-2.5-flash-lite"],
     "codex_cli": ["gpt-5", "gpt-5-codex", "gpt-5-mini"],
+    # Antigravity 는 설정 화면에서 'agy models' 로 그 계정의 모델을 물어봄(models()), 채점 앱·실패 때는 이 이름들 (2026-12-11 학교 PC 목록)
+    "agy_cli": ["gemini-4-carbon-medium", "gemini-4-neon-medium", "gemini-4-hydrogen-medium"],
 }
 
 
@@ -73,7 +89,8 @@ def _candidates(name):
             str(cliconnect.npm_prefix() / (name + ".cmd")),
             os.path.join(home, ".local", "bin", name + ".exe"),
             os.path.join(home, ".local", "bin", name),
-            os.path.join(local, "Programs", name, name + ".exe")]
+            os.path.join(local, "Programs", name, name + ".exe"),
+            os.path.join(local, name, "bin", name + ".exe")]   # Antigravity CLI 공식 설치 자리
 
 
 def find(provider):
@@ -115,6 +132,15 @@ def command(provider, path, model, cwd):
             f.write(GEMINI_POLICY_TEXT)
         return [path, "--admin-policy", policy, "-e", "none", "--allowed-mcp-server-names", "none"] \
             + (["-m", model] if model else [])
+    if provider == "agy_cli":
+        settings = os.path.join(cwd, AGY_SETTINGS)
+        with open(settings, "w", encoding="utf-8") as f:
+            json.dump(AGY_SETTINGS_JSON, f)
+        os.makedirs(os.path.join(cwd, ".agents"), exist_ok=True)
+        with open(os.path.join(cwd, ".agents", "hooks.json"), "w", encoding="utf-8") as f:
+            json.dump(AGY_HOOKS_JSON, f)
+        return [path, "--input-format", "stream-json", "--output-format", "stream-json", "--settings", settings,
+                "--disable-slash-commands"] + (["--model", model] if model else [])
     # Codex: exec 는 한 번 답하고 끝남, '-' 는 표준 입력에서 질문 읽기, 읽기 전용 + 도구 끄기
     cmd = [path, "exec", "--skip-git-repo-check", "--sandbox", "read-only", *CODEX_LOCK, "--color", "never"]
     return cmd + (["-m", model] if model else []) + ["-"]
@@ -127,6 +153,11 @@ def with_images(provider, cmd, prompt, cwd, images):
     · Codex: --image 파일 · Gemini: 질문 앞에 @파일 (Gemini CLI 가 그 파일을 읽어 함께 보냄)"""
     import base64
     import json
+    if provider == "agy_cli":
+        if images:
+            raise ai.AIError("Antigravity CLI 로는 그림(스캔 쪽)을 보낼 수 없습니다. 그림은 Claude Code·Codex CLI 나 API 키 연결을 고르세요.",
+                             kind="model", fatal=True)
+        return cmd, agy_input(prompt)
     if not images:
         return cmd, prompt
     files = []
@@ -168,8 +199,41 @@ def stream_result(out):
     return text
 
 
+def agy_input(prompt):
+    """Antigravity CLI 표준 입력: 질문 한 줄 (stream-json)."""
+    return json.dumps({"event": "user", "message": {"content": prompt}}, ensure_ascii=False) + "\n"
+
+
+def agy_result(out):
+    """Antigravity CLI stream-json 출력 → (답, 오류 글). 마지막 result 줄의 status 가 SUCCESS 일 때만 답."""
+    text, error = "", ""
+    for ln in out.splitlines():
+        ln = ln.strip()
+        if not ln.startswith("{"):
+            continue
+        try:
+            obj = json.loads(ln)
+        except ValueError:
+            continue
+        res = obj.get("result") if isinstance(obj, dict) and obj.get("event") == "result" else None
+        if isinstance(res, dict):
+            if res.get("status") == "SUCCESS" and isinstance(res.get("response"), str):
+                text, error = res["response"], ""
+            else:
+                text, error = "", str(res.get("error") or res.get("response") or res.get("status") or "")[:300]
+    return text, error
+
+
 def models(provider):
-    need(provider)
+    path = need(provider)
+    if provider == "agy_cli":   # 'agy models' — 한 줄에 '이름<탭>화면 이름'
+        try:
+            r = subprocess.run([path, "models"], capture_output=True, text=True, encoding="utf-8", errors="replace",
+                               timeout=60, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+            names = [ln.split("\t", 1)[0].strip() for ln in (r.stdout or "").splitlines() if "\t" in ln]
+            return [n for n in names if MODEL_NAME.fullmatch(n)] or list(PRESETS[provider])
+        except (OSError, subprocess.SubprocessError):
+            return list(PRESETS[provider])
     return list(PRESETS[provider])
 
 
@@ -219,12 +283,16 @@ def _error_summary(err):
     return " / ".join(picked[:2])[:300]
 
 
-_OLD_CLI = re.compile(r"unknown (?:option|argument|arguments|feature)|unexpected argument|unrecognized (?:option|argument)", re.I)
+_OLD_CLI = re.compile(r"unknown (?:option|argument|arguments|feature)|unexpected argument|unrecognized (?:option|argument)"
+                      r"|flag provided but not defined", re.I)
 UPDATE_HINT = {
     "claude_cli": "명령 프롬프트에서 'claude update' 로 업데이트하세요.",
     "gemini_cli": "설정 → AI 의 CLI [연결]을 다시 누르거나 'npm install -g @google/gemini-cli' 로 업데이트하세요.",
     "codex_cli": "설정 → AI 의 CLI [연결]을 다시 누르거나 'npm install -g @openai/codex' 로 업데이트하세요.",
+    "agy_cli": "명령 프롬프트에서 'agy update' 로 업데이트하세요.",
 }
+# 2026-06-18 부터 구글이 AI Pro·Ultra·Code Assist 개인 계정의 Gemini CLI '구글로 로그인' 을 끊음 (그때 나오는 말들)
+_GEMINI_CUT = ("no longer supported", "google_cloud_project", "antigravity")
 
 
 def old_cli(err, out=""):
@@ -263,19 +331,27 @@ def ask(provider, model, question, system, timeout=TIMEOUT, images=()):
     out = ANSI.sub("", (r.stdout or "")[:MAX_OUTPUT]).strip()
     if images and provider == "claude_cli":
         out = stream_result(r.stdout or "").strip()
+    agy_err = ""
+    if provider == "agy_cli":
+        out, agy_err = agy_result(r.stdout or "")
+        out = out[:MAX_OUTPUT].strip()
     if r.returncode != 0 and old_cli(r.stderr or "", r.stdout or ""):
         raise ai.AIError(f"{label} 가 오래된 판이라 도구를 끄는 옵션을 모릅니다. 안전을 위해 보내지 않았습니다. "
                          f"{UPDATE_HINT[provider]}", kind="old", fatal=True)
     if r.returncode != 0 or not out:
-        err = ANSI.sub("", (r.stderr or "") + "\n" + (r.stdout or "")).strip()
+        err = ANSI.sub("", (r.stderr or "") + "\n" + (agy_err if provider == "agy_cli" else (r.stdout or ""))).strip()
         summary = _error_summary(err)
         low = summary.lower() or err.lower()
         hint = "로그인 상태를 확인하세요."
         kind = "other"
         if "trusted director" in low or "trusted folder" in low:
             hint = "Gemini CLI 가 이 폴더를 믿지 않아 멈췄습니다. 업무 데스크를 최신으로 업데이트하세요."
-        elif "google_cloud_project" in low or "antigravity" in low:
-            hint = "이 구글 계정에서는 Gemini CLI 무료 로그인 대신 Gemini API 키나 다른 AI 를 써야 할 수 있습니다."
+        elif provider == "gemini_cli" and any(k in low for k in _GEMINI_CUT):
+            hint = ("구글이 2026년 6월부터 AI Pro·Ultra 계정의 Gemini CLI 구글 로그인을 끊었습니다. "
+                    "설정 → AI 에서 Antigravity CLI 를 고르거나 Gemini API 키를 쓰세요.")
+            kind = "login"
+        elif provider == "agy_cli" and ("authentication required" in low or "not signed in" in low or "sign in" in low):
+            hint = "아직 로그인이 안 됐습니다. 설정 → AI 의 Antigravity CLI [연결] 에서 [로그인 다시]를 눌러 구글 계정으로 로그인하세요."
         elif "model" in low and ("not found" in low or "invalid" in low or "unknown" in low or "not supported" in low):
             hint = "모델 이름을 확인하세요."
             kind = "model"   # 0.6.99 다시 해도 똑같이 실패 → 일괄 요약은 바로 멈춤
@@ -284,5 +360,5 @@ def ask(provider, model, question, system, timeout=TIMEOUT, images=()):
         elif _QUOTA_ERR.search(low):
             hint = "이용 한도를 확인하세요."
         raise ai.AIError(f"{label} 가 답하지 못했습니다 (종료 코드 {r.returncode}). {hint}"
-                         + (f"\nCLI 메시지: {summary}" if summary else ""), kind=kind, fatal=kind == "model")
+                         + (f"\nCLI 메시지: {summary}" if summary else ""), kind=kind, fatal=kind in ("model", "login"))
     return out

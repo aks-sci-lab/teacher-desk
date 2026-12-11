@@ -4,7 +4,7 @@
    예전 EvalAI.exe 연결·업데이트 확인(UPU)·CLI 설치·로그인 칩·API 키 칸·LM Studio·클로바 OCR 은 뺐음. */
 var CX={info:null,
  LAB:{claude:'Claude Code',gemini:'Gemini CLI',codex:'OpenAI Codex',agy:'Google Antigravity'},
- PROV:{claude_cli:'Claude Code',gemini_cli:'Gemini CLI',codex_cli:'Codex',anthropic:'Claude API',openai:'OpenAI API',gemini:'Gemini API',compat:'OpenAI 호환'},
+ PROV:{claude_cli:'Claude Code',gemini_cli:'Gemini CLI',codex_cli:'Codex',agy_cli:'Antigravity',anthropic:'Claude API',openai:'OpenAI API',gemini:'Gemini API',compat:'OpenAI 호환'},
  root(){const E=window.EVALAI_DESKTOP;return E?E.base.replace(/\/+$/,'').replace(/\/v1$/,''):''},
  lab(v){const m=/^desk-cli\/([a-z_]+)\.(.+)$/.exec(v||'');return m?`${CX.PROV[m[1]]||m[1]} · ${m[2]}`:v||''},
  async probe(){const E=window.EVALAI_DESKTOP;if(!E){CX.info=null;return null}try{const r=await fetch(CX.root()+'/',{headers:{Authorization:'Bearer '+E.token},signal:AbortSignal.timeout(1500)});const d=await r.json();CX.info=d?.app==='eval-ai-cli-bridge'?d:null}catch{CX.info=null}return CX.info},

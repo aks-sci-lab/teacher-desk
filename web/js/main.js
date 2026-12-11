@@ -55,7 +55,7 @@ setStatus('log', '기록');
 import('./asks.js');   // 12-09 확인해 주실 것(개발자 모드만): 답은 이 PC data/asks-answers.json 에만
 statusItem('ai', { right: true, title: '업무자료 AI — 누르면 설정', onclick: () => { showView('settings'); openSettings('ai'); } });
 statusItem('version', { right: true, title: '지금 버전' });
-const AI_NAMES = { local: 'LM Studio', claude_cli: 'Claude', gemini_cli: 'Gemini', codex_cli: 'Codex',
+const AI_NAMES = { local: 'LM Studio', claude_cli: 'Claude', gemini_cli: 'Gemini', codex_cli: 'Codex', agy_cli: 'Antigravity',
     openai: 'OpenAI', anthropic: 'Claude', gemini: 'Gemini', compat: 'OpenAI 호환' };
 const statusBar = document.getElementById('statusbar');
 

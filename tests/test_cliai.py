@@ -275,3 +275,78 @@ class CliTelegramTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class AgyTests(unittest.TestCase):
+    """2026-12-11 Antigravity CLI (구글 AI Pro 구독): 도구를 세 겹으로 막고 질문은 stream-json 한 줄."""
+
+    RESULT_OK = ('{"event":"init","init":{"tools":["run_command"]}}\n'
+                 '{"event":"result","result":{"status":"SUCCESS","response":"안녕하세요\\n"}}\n')
+
+    def test_command_locks_every_tool(self):
+        import json
+        import os
+        with tempfile.TemporaryDirectory() as cwd:
+            cmd = cliai.command("agy_cli", "agy", "", cwd)
+            self.assertEqual(cmd[0], "agy")
+            self.assertNotIn("-p", cmd)                       # 질문은 명령줄이 아니라 표준 입력
+            self.assertNotIn("--dangerously-skip-permissions", cmd)
+            self.assertEqual(cmd[cmd.index("--input-format") + 1], "stream-json")
+            self.assertEqual(cmd[cmd.index("--output-format") + 1], "stream-json")
+            self.assertIn("--disable-slash-commands", cmd)
+            self.assertNotIn("--model", cmd)
+            settings = json.load(open(cmd[cmd.index("--settings") + 1], encoding="utf-8"))
+            self.assertEqual(settings["toolPermission"], "strict")
+            for rule in ("read_file(*)", "write_file(*)", "command(*)", "read_url(*)", "execute_url(*)", "mcp(*)"):
+                self.assertIn(rule, settings["permissions"]["deny"])
+            hooks = json.load(open(os.path.join(cwd, ".agents", "hooks.json"), encoding="utf-8"))
+            group = hooks["desk-no-tools"]["PreToolUse"][0]
+            self.assertEqual(group["matcher"], "*")
+            self.assertIn('"decision":"deny"', group["hooks"][0]["command"])
+            self.assertEqual(cliai.command("agy_cli", "agy", "gemini-4-neon-medium", cwd)[-2:], ["--model", "gemini-4-neon-medium"])
+            with self.assertRaises(ai.AIError):
+                cliai.command("agy_cli", "agy", "x; del *", cwd)
+
+    def test_input_and_result(self):
+        import json
+        line = cliai.agy_input("시스템\n\n질문")
+        self.assertTrue(line.endswith("\n"))
+        self.assertEqual(json.loads(line), {"event": "user", "message": {"content": "시스템\n\n질문"}})
+        self.assertEqual(cliai.agy_result(self.RESULT_OK), ("안녕하세요\n", ""))
+        bad = '{"event":"result","result":{"status":"ERROR","error":"authentication required"}}\n'
+        self.assertEqual(cliai.agy_result(bad), ("", "authentication required"))
+        self.assertEqual(cliai.agy_result("not json"), ("", ""))
+
+    def test_ask_sends_stdin_and_reads_answer(self):
+        with patch("desk.cliai.find", return_value="agy"), patch("desk.cliai.GAP_SECONDS", 0), \
+                patch("desk.cliai._run", return_value=done(self.RESULT_OK)) as run:
+            self.assertEqual(cliai.ask("agy_cli", "", "질문", "시스템"), "안녕하세요")
+        self.assertIn('"event": "user"', run.call_args.kwargs["input"])
+        with patch("desk.cliai.find", return_value="agy"), patch("desk.cliai.GAP_SECONDS", 0), \
+                patch("desk.cliai._run", return_value=done('{"event":"result","result":{"status":"ERROR","error":"authentication required"}}', 1)):
+            with self.assertRaisesRegex(ai.AIError, "로그인 다시"):
+                cliai.ask("agy_cli", "", "질문", "시스템")
+        with patch("desk.cliai.find", return_value="agy"), patch("desk.cliai.GAP_SECONDS", 0), \
+                patch("desk.cliai._run", return_value=done("", 2, "flag provided but not defined: -settings")):
+            with self.assertRaisesRegex(ai.AIError, "agy update"):
+                cliai.ask("agy_cli", "", "질문", "시스템")
+        with patch("desk.cliai.find", return_value="agy"), patch("desk.cliai.GAP_SECONDS", 0), \
+                patch("desk.cliai._run") as run:
+            with self.assertRaisesRegex(ai.AIError, "그림"):
+                cliai.ask("agy_cli", "", "질문", "시스템", images=[b"\x89PNG\r\n\x1a\nxx"])
+            run.assert_not_called()
+
+    def test_gemini_google_login_cut_points_to_antigravity(self):
+        err = "This client is no longer supported for Gemini Code Assist for individuals."
+        with patch("desk.cliai.find", return_value="gemini"), patch("desk.cliai.GAP_SECONDS", 0), \
+                patch("desk.cliai._run", return_value=done("", 1, err)):
+            with self.assertRaises(ai.AIError) as cm:
+                cliai.ask("gemini_cli", "", "연결 확인", "시스템")
+        self.assertIn("Antigravity CLI", str(cm.exception))
+        self.assertTrue(cm.exception.fatal)
+
+    def test_models_from_agy(self):
+        out = "gemini-4-neon-medium\tGemini 4 Neon (Medium)\nclaude-opus-5-5-high\tClaude Opus 5.5 (High)\n"
+        with patch("desk.cliai.find", return_value="agy"), \
+                patch("desk.cliai.subprocess.run", return_value=done(out)):
+            self.assertEqual(cliai.models("agy_cli"), ["gemini-4-neon-medium", "claude-opus-5-5-high"])

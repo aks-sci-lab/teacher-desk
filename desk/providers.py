@@ -11,7 +11,8 @@ from . import ai, aicache, applog, cliai
 
 PROVIDERS = {"local": "로컬", "browser": "브라우저 내장", "openai": "OpenAI",
              "anthropic": "Claude", "gemini": "Gemini", "compat": "OpenAI 호환",
-             "claude_cli": "Claude Code CLI", "gemini_cli": "Gemini CLI", "codex_cli": "Codex CLI"}
+             "claude_cli": "Claude Code CLI", "gemini_cli": "Gemini CLI", "codex_cli": "Codex CLI",
+             "agy_cli": "Antigravity CLI"}
 EXTERNAL = {"openai", "anthropic", "gemini", "compat"}   # API 키로 부르는 외부 AI (compat = OpenAI 호환 주소, 0.6.50)
 CLI = set(cliai.TOOLS)                         # 0.6.24 이 PC 에 설치·로그인한 명령줄 AI (이것도 외부로 나감)
 

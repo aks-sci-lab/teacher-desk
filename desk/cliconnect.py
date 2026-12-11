@@ -28,6 +28,7 @@ from pathlib import Path
 from . import ai, applog, cliai
 
 CLAUDE_INSTALL = "irm https://claude.ai/install.ps1 | iex"   # Claude Code 공식 윈도우 설치 명령
+AGY_INSTALL = "irm https://antigravity.google/cli/install.ps1 | iex"   # Antigravity CLI 공식 윈도우 설치 명령
 NPM_PACKAGES = {"gemini_cli": "@google/gemini-cli", "codex_cli": "@openai/codex"}
 NODE_DIST = "https://nodejs.org/dist/latest-v24.x/"           # Node.js LTS (Gemini·Codex 가 요구하는 20 이상)
 INSTALL_TIMEOUT = 15 * 60
@@ -40,6 +41,7 @@ LOGIN_FILES = {
     "claude_cli": [(".claude", ".credentials.json")],
     "gemini_cli": [(".gemini", "oauth_creds.json")],
     "codex_cli": [(".codex", "auth.json")],
+    "agy_cli": [],   # 로그인은 윈도우 자격 증명 관리자에 저장돼 파일이 없음 → 시험 질문으로만 확인
 }
 LOGIN_GUIDE = {
     "claude_cli": "검은 창에서 화면 색을 고른 뒤 'Claude account with subscription(구독 계정)' 을 고르면 브라우저가 열립니다. "
@@ -48,6 +50,8 @@ LOGIN_GUIDE = {
                   "구글 계정으로 로그인하세요. 끝나면 검은 창은 닫아도 됩니다.",
     "codex_cli": "아래 [브라우저에서 로그인 열기]를 누르고 ChatGPT 계정으로 로그인하세요. "
                  "'Signed in(로그인됨)' 화면이 나오면 끝입니다 (검은 창은 띄우지 않습니다).",
+    "agy_cli": "검은 창의 안내대로 구글 계정(AI Pro 구독 계정)으로 로그인하면 브라우저가 열립니다. "
+               "로그인을 마치면 아래 [로그인 끝났어요]를 누르세요. 검은 창은 닫아도 됩니다.",
 }
 # 0.6.102 Codex 로그인 주소 (이 모양만 화면에 넘김)
 CODEX_LOGIN_URL = re.compile(r"https://auth\.openai\.com/oauth/authorize\?[^\s\"'<>]+")
@@ -85,6 +89,8 @@ def env():
 
 
 def logged_in(provider):
+    if not LOGIN_FILES[provider]:   # 로그인 파일이 없는 CLI(Antigravity): 바로 시험 질문으로 확인, 안 되면 [로그인 다시]
+        return True
     home = Path(os.path.expanduser("~"))
     return any((home / a / b).is_file() for a, b in LOGIN_FILES[provider])
 
@@ -161,9 +167,10 @@ class Job:
         label = cliai.TOOLS[provider][1]
         try:
             with applog.timed("ai", "CLI 설치", cli=cliai.TOOLS[provider][0]):
-                if provider == "claude_cli":
+                if provider in ("claude_cli", "agy_cli"):
                     self._set(step=f"{label} 설치 중 (공식 설치 프로그램, 1~3분)")
-                    self._exec(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", CLAUDE_INSTALL])
+                    self._exec(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command",
+                                CLAUDE_INSTALL if provider == "claude_cli" else AGY_INSTALL])
                 else:
                     npm = find_npm()
                     if not npm:
@@ -262,7 +269,7 @@ def install_node(log=lambda s: None, get=_get):
 def login_command(provider, path):
     if provider == "codex_cli":
         return [path, "login"]
-    return [path]   # Claude Code·Gemini CLI 는 처음 켜면 로그인부터 묻습니다
+    return [path]   # Claude Code·Gemini CLI·Antigravity CLI 는 처음 켜면 로그인부터 묻습니다
 
 
 _codex = {"proc": None, "url": "", "lock": threading.Lock()}

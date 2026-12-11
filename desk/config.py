@@ -61,7 +61,7 @@ DEFAULTS = {
     "ai_anthropic_model": "",
     "ai_gemini_model": "",
     # 0.6.24 업무자료 AI(쪽지·공문 요약, AI 검색, 문서 작성, 사진 빼고)를 어디로: local = 이 PC 의 LM Studio,
-    # 또는 claude_cli·gemini_cli·codex_cli (선생님이 2026-11-27 업무자료를 밖으로 보내는 것을 허용, 학생 이름은 그대로 가림)
+    # 또는 claude_cli·gemini_cli·codex_cli·agy_cli (선생님이 2026-11-27 업무자료를 밖으로 보내는 것을 허용, 학생 이름은 그대로 가림)
     "ai_work_provider": "claude_cli",   # local(고급) · CLI · 0.6.50 API: openai·anthropic·gemini·compat (OpenAI 호환 주소)
     # 0.6.50 외부(CLI·API)로 보내기 전 이 PC 의 LM Studio 가 개인정보를 더 찾아 가림 (없거나 꺼져 있으면 규칙 가림만)
     "ai_external_ok": False,       # 0.6.161 일반 질문을 외부 AI 로 보내는 것에 처음 한 번 동의하면 True (설정에서 되돌림)
@@ -76,6 +76,7 @@ DEFAULTS = {
     "ai_claude_cli_model": "",    # 0.6.24 CLI 모델 (비우면 그 CLI 의 기본 모델). 일반 질문과 업무자료 AI 가 같이 씀
     "ai_gemini_cli_model": "",
     "ai_codex_cli_model": "",
+    "ai_agy_cli_model": "",       # 2026-12-11 Antigravity CLI (구글 AI Pro 구독)
     "ai_openai_key": "",
     "ai_anthropic_key": "",
     "ai_gemini_key": "",
@@ -161,7 +162,7 @@ EDITABLE_KEYS = {
     "pass_page_url", "telegram_token", "telegram_detail", "telegram_photos", "telegram_cool_photo_fetch", "telegram_cool_text", "telegram_cool_summary", "telegram_calllog", "telegram_mask_names", "telegram_docwrite", "telegram_remind", "telegram_cool_send", "layout", "neis_key", "neis_school",
     "watch_enabled", "auto_update", "app_window", "ui_web", "ai_enabled", "ai_auto_item", "ai_auto_class_only", "ai_base", "ai_model", "ai_input_size",
     "ai_provider", "ai_openai_model", "ai_anthropic_model", "ai_gemini_model",
-    "ai_claude_cli_model", "ai_gemini_cli_model", "ai_codex_cli_model", "ai_work_provider", "ai_chat_save",
+    "ai_claude_cli_model", "ai_gemini_cli_model", "ai_codex_cli_model", "ai_agy_cli_model", "ai_work_provider", "ai_chat_save",
     "ai_openai_key", "ai_anthropic_key", "ai_gemini_key", "ai_local_guard", "ai_external_ok", "exam_ai_ok", "ai_compat_base", "ai_compat_model", "ai_compat_key", "setup_wizard",
     "gcal_import", "gcal_ical_url", "gcal_push", "gcal_push_url", "gcal_push_types", "gcal_mask",
     "gdrive_enabled", "gdrive_client_id", "gdrive_client_secret", "gdrive_pc_name", "usage_log", "keep_awake", "dev_mode",
@@ -296,13 +297,13 @@ class Config:
                     raise ValueError(str(e))
                 clean[k] = v.strip()
             elif k == "ai_work_provider":
-                if v not in ("local", "claude_cli", "gemini_cli", "codex_cli", "openai", "anthropic", "gemini", "compat"):
+                if v not in ("local", "claude_cli", "gemini_cli", "codex_cli", "agy_cli", "openai", "anthropic", "gemini", "compat"):
                     raise ValueError("AI 사용 방식이 잘못되었습니다")
                 clean[k] = v
                 if "ai_provider" not in changes:
                     clean["ai_provider"] = v
             elif k == "ai_provider":
-                if v not in ("local", "browser", "openai", "anthropic", "gemini", "compat", "claude_cli", "gemini_cli", "codex_cli"):
+                if v not in ("local", "browser", "openai", "anthropic", "gemini", "compat", "claude_cli", "gemini_cli", "codex_cli", "agy_cli"):
                     raise ValueError("AI 사용 방식이 잘못되었습니다")
                 clean[k] = v
                 if "ai_work_provider" not in changes and v != "browser":
@@ -320,7 +321,7 @@ class Config:
                         raise ValueError(str(e))
                 clean[k] = v
             elif k in ("ai_openai_model", "ai_anthropic_model", "ai_gemini_model", "ai_compat_model",
-                       "ai_claude_cli_model", "ai_gemini_cli_model", "ai_codex_cli_model"):
+                       "ai_claude_cli_model", "ai_gemini_cli_model", "ai_codex_cli_model", "ai_agy_cli_model"):
                 if not isinstance(v, str) or (v.strip() and not re.fullmatch(r"[A-Za-z0-9._:/@-]{1,120}" if k == "ai_compat_model" else r"[A-Za-z0-9._:-]{1,120}", v.strip())):
                     raise ValueError("API 모델 이름은 영문·숫자·점·밑줄·하이픈·콜론 120자 이내로 입력하세요")
                 clean[k] = v.strip()

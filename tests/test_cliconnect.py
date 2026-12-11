@@ -58,6 +58,15 @@ class CliConnectTests(unittest.TestCase):
             self.assertTrue(rows["codex_cli"]["logged_in"])
             self.assertTrue(rows["codex_cli"]["guide"])
 
+    def test_agy_has_no_login_file_and_uses_official_installer(self):
+        # 2026-12-11 Antigravity 로그인은 윈도우 자격 증명 관리자에 저장 → 파일 대신 시험 질문으로 확인
+        with patch("desk.cliai.find", side_effect=lambda p: "/x/agy" if p == "agy_cli" else None):
+            row = {r["provider"]: r for r in cliconnect.status()}["agy_cli"]
+        self.assertTrue(row["installed"] and row["logged_in"])
+        self.assertEqual(row["login_at"], 0)
+        self.assertEqual(cliconnect.AGY_INSTALL, "irm https://antigravity.google/cli/install.ps1 | iex")
+        self.assertEqual(cliconnect.login_command("agy_cli", "agy"), ["agy"])
+
     def test_node_download_checks_hash_and_unpacks(self):
         data = node_zip()
         sums = (f"{'0' * 64}  node-v24.1.0-win-x86.zip\n"
@@ -180,7 +189,7 @@ class CliConnectTests(unittest.TestCase):
         app = SimpleNamespace(config={"ai_work_provider": "local", "ai_provider": "local", "ai_codex_cli_model": ""})
         with patch("desk.cliai.find", return_value=None):
             r = server.route(app, "GET", "/api/cli/status", {}, {})
-        self.assertEqual(len(r["tools"]), 3)
+        self.assertEqual(len(r["tools"]), 4)
         self.assertEqual(r["work"], "local")
         with self.assertRaises(server.ApiError):
             server.route(app, "POST", "/api/cli/install", {}, {"provider": "local"})

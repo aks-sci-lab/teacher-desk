@@ -17,7 +17,7 @@ PNG = "data:image/png;base64," + base64.b64encode(b"\x89PNG fake").decode()
 
 def fake_config(**kw):
     c = {"ai_enabled": True, "exam_ai_ok": True, "ai_work_provider": "anthropic",
-         "ai_claude_cli_model": "", "ai_gemini_cli_model": "", "ai_codex_cli_model": "",
+         "ai_claude_cli_model": "", "ai_gemini_cli_model": "", "ai_codex_cli_model": "", "ai_agy_cli_model": "",
          "ai_anthropic_key": "sk-ant-fake", "ai_anthropic_model": "claude-sonnet-5-5",
          "ai_openai_key": "", "ai_openai_model": "", "ai_gemini_key": "", "ai_gemini_model": "",
          "ai_compat_key": "", "ai_compat_model": "", "ai_compat_base": ""}
@@ -140,6 +140,29 @@ class ChatTests(unittest.TestCase):
         self.assertIn("--no-session-persistence", cmd)
         msg = json.loads(seen["input"])
         self.assertEqual([c["type"] for c in msg["message"]["content"]], ["text", "image"])
+
+    def test_agy_cli_runs_with_tools_locked(self):
+        """2026-12-11 Antigravity CLI: 훅·설정으로 도구를 막고, 질문은 stream-json 한 줄, 그림은 안 보냄."""
+        seen = {}
+
+        def fake_run(cmd, *, input, timeout, cwd, env):  # noqa: A002
+            seen["cmd"], seen["input"] = list(cmd), input
+            seen["hooks"] = (Path(cwd) / ".agents" / "hooks.json").read_text(encoding="utf-8")
+            return subprocess.CompletedProcess(cmd, 0, '{"event":"result","result":{"status":"SUCCESS","response":"채점 끝"}}\n', "")
+
+        with mock.patch.object(examai.cliai, "find", {"agy_cli": "/bin/agy"}.get), mock.patch.object(examai.cliai, "_run", fake_run):
+            self.assertIn("desk-cli/agy_cli.gemini-4-carbon-medium", examai.models(fake_config()))
+            out = examai.chat(fake_config(), {"model": "desk-cli/agy_cli.gemini-4-carbon-medium", "messages": [
+                {"role": "user", "content": [{"type": "text", "text": "채점"}]}]})
+            self.assertEqual(out, "채점 끝")
+            with self.assertRaises(examai.ExamAIError):
+                examai.chat(fake_config(), {"model": "desk-cli/agy_cli.gemini-4-carbon-medium", "messages": [
+                    {"role": "user", "content": [{"type": "text", "text": "채점"},
+                                                 {"type": "image_url", "image_url": {"url": PNG}}]}]})
+        self.assertIn("--settings", seen["cmd"])
+        self.assertNotIn("--dangerously-skip-permissions", seen["cmd"])
+        self.assertEqual(json.loads(seen["input"])["event"], "user")
+        self.assertIn('"decision":"deny"', json.loads(seen["hooks"])["desk-no-tools"]["PreToolUse"][0]["hooks"][0]["command"])
 
     def test_codex_and_gemini_cli_run_without_tools(self):
         """2026-12-10 보안: 채점 앱의 Codex·Gemini CLI 도 명령 실행·파일 읽기·웹 검색 도구를 끈 채로."""

@@ -155,6 +155,11 @@ def _cli(provider, model, system, text, images):
             cmd = cliai.command(provider, path, model, cwd)   # 읽기 전용 + 명령 실행·웹 검색 도구 끔 (2026-12-10)
             cmd = cmd[:2] + files + cmd[2:]
             stdin = f"{system}\n\n{text}\n\n(파일을 읽거나 명령을 실행하지 말고, 요청한 형식의 답만 출력하세요.)\n"
+        elif provider == "agy_cli":   # 2026-12-11 Antigravity: 도구 세 겹으로 막고 질문은 stream-json 한 줄
+            if images:
+                raise ExamAIError("Antigravity CLI 로는 답안 그림을 보낼 수 없습니다. 글자 읽기(📝)는 Claude Code·Codex 나 API 키 연결을 고르세요.", 400)
+            cmd = cliai.command(provider, path, model, cwd)
+            stdin = cliai.agy_input(f"{system}\n\n{text}\n\n(다른 설명 없이 요청한 형식의 답만 출력하세요.)\n")
         else:
             if images:
                 raise ExamAIError("Gemini CLI 로는 답안 그림을 보낼 수 없습니다. 글자 읽기(📝)는 Claude Code·Codex 나 API 키 연결을 고르세요.", 400)
@@ -180,6 +185,11 @@ def _cli(provider, model, system, text, images):
             why = str((result or {}).get("result") or cliai._error_summary((r.stderr or "") + "\n" + out))[:300]
             raise ExamAIError(f"{label}: {why or '답을 읽지 못했습니다'}", 502)
         return str(result.get("result") or "")
+    if provider == "agy_cli":
+        answer, why = cliai.agy_result(r.stdout or "")
+        if not answer.strip():
+            raise ExamAIError(f"{label}: {why or cliai._error_summary(r.stderr or '') or '답을 읽지 못했습니다'}", 502)
+        return answer.strip()
     text_out = out.strip()
     if r.returncode != 0 or not text_out:
         raise ExamAIError(f"{label}: {cliai._error_summary((r.stderr or '') + chr(10) + out) or '빈 답'}", 502)
