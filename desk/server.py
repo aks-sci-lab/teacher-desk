@@ -538,6 +538,8 @@ def get_item(app, q, body, item_id):
     if it["status"] == "new":
         app.db.execute("UPDATE items SET status = 'read', read_at = ? WHERE id = ?", (now_str(), it["id"]))
         it["status"] = "read"
+        from . import coolread   # 12-11 선생님 "쪽지 읽으면 쿨메신저에서 읽음으로": 받은 쪽지면 뒤에서 쿨메신저도 읽음으로
+        coolread.request(app, it)
     # 인터넷 사진은 주소 그대로, 나머지(쪽지 안 그림·PC 파일)는 /images/n 으로 받게 (큰 그림을 목록에 싣지 않음)
     it["images"] = [{"n": n, "url": s if s.lower().startswith(("http://", "https://")) else None}
                     for n, s in enumerate(it.get("images") or [])]

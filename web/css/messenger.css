@@ -123,7 +123,7 @@ body.desk-file-dragging #mdock-rail { position: relative; z-index: 36; }
 .mdock-head { display: flex; align-items: center; gap: 6px; padding: 8px 8px 8px 12px; border-bottom: 1px solid var(--line); }
 .mdock-head h2 { font-size: var(--t-md); margin: 0 auto 0 0; }
 .mdock-body { flex: 1; min-height: 0; display: flex; flex-direction: column; }
-.mdock-away { margin: auto; padding: 20px; text-align: center; color: var(--muted); }
+.msgr .mm-unread { flex: none; white-space: nowrap; font-size: var(--t-sm); }   /* 12-11 받은 쪽지 [● 안 읽음 N] 걸러 보기 칩 */
 #mdock .msgr { height: 100%; min-height: 0; padding: 0; gap: 0; }
 .msgr.one { grid-template-columns: minmax(0, 1fr); }
 .msgr.one .mcol, .msgr.one .mcol-stack { border: 0; border-radius: 0; }
