@@ -209,9 +209,13 @@ class CollectTests(unittest.TestCase):
         self.assertIn("없는.txt", self.seen())
 
     def test_gone_paths_checks_disk_and_folder(self):
-        rows = {"/a/x.txt": 1, "/a/y.txt": 1, "/a/z.txt": 1, "/ab/w.txt": 1}
-        self.assertEqual(collectkeep.gone_paths(rows, {"/a/x.txt", "/a/y.txt"}, "/a", exists=lambda p: False), ["/a/z.txt"])
-        self.assertEqual(collectkeep.gone_paths(rows, {"/a/x.txt", "/a/y.txt"}, "/a", exists=lambda p: True), [])
+        # 실제 수집처럼 폴더와 파일 경로를 같은 방식(os.path)으로 만듦 — 윈도우는 구분자가 \\
+        a, ab = os.path.join(os.sep, "a"), os.path.join(os.sep, "ab")
+        x, y, z = (os.path.join(a, n) for n in ("x.txt", "y.txt", "z.txt"))
+        w = os.path.join(ab, "w.txt")
+        rows = {x: 1, y: 1, z: 1, w: 1}
+        self.assertEqual(collectkeep.gone_paths(rows, {x, y}, a, exists=lambda p: False), [z])
+        self.assertEqual(collectkeep.gone_paths(rows, {x, y}, a, exists=lambda p: True), [])
 
     def test_batch_writes_in_one_commit(self):
         db = self.env.db
