@@ -2,6 +2,8 @@
 // 계산할 수 있는 수식은 { ok: true, value } 로, 모르는 함수(VLOOKUP·SUMIF·& 등)는 { ok: false } 로 돌려줍니다.
 // 화면은 { ok: false } 일 때 파일에 저장된 캐시 값(<v>)을 대신 보여 줍니다.
 
+import { EXTRA_FUNCS } from './xlsxfuncs.js';
+
 const MAX_DEPTH = 12;
 const SUPPORTED_FUNCS = new Set([
     'SUM', 'AVERAGE', 'AVG', 'COUNT', 'COUNTA', 'MIN', 'MAX',
@@ -80,6 +82,7 @@ function collectRange(rangeExpr, rows, depth, allSheets) {
             vals.push(res.value);
         }
     }
+    vals.w = c2 - c1 + 1;   // 열 수 (VLOOKUP·INDEX 가 씀)
     return vals;
 }
 
@@ -211,13 +214,21 @@ function evalCond(condExpr, rows, depth, allSheets) {
     }
     const single = evalExpr(condExpr, rows, depth, allSheets);
     if (!single.ok) return null;
+    if (/^(TRUE|FALSE)$/i.test(String(single.value).trim())) return /^TRUE$/i.test(String(single.value).trim());
     const n = toNum(single.value);
     return n !== null ? n !== 0 : Boolean(single.value);
 }
 
 function evalFunc(name, argsStr, rows, depth, allSheets) {
     const fn = name.toUpperCase();
-    if (!SUPPORTED_FUNCS.has(fn)) return { ok: false };
+    if (!SUPPORTED_FUNCS.has(fn)) {   // X5b: COUNTIF·SUMIF·VLOOKUP·RANK 등은 xlsxfuncs.js
+        const f = EXTRA_FUNCS[fn];
+        if (!f) return { ok: false };
+        return f({
+            evalExpr: a => evalExpr(a, rows, depth, allSheets), range: a => collectRange(a, rows, depth, allSheets),
+            cond: a => evalCond(a, rows, depth, allSheets), toNum, fmtNum,
+        }, splitArgs(argsStr));
+    }
     const args = splitArgs(argsStr);
 
     if (fn === 'IF') {

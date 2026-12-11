@@ -4,6 +4,7 @@
 import { el, clear } from '../ui.js';
 import { colLetter, buildMergeLookup, XLSX_LIMITS } from './xlsxcalc.js';
 import { showCellMenu } from './xlsxtools.js';
+import { canPoint, pointAt } from './xlsxfx.js';
 
 const HID = 5;              // 숨긴 줄·열은 이 너비(px)의 가는 띠로 (엑셀의 겹친 선 자리)
 const BUFFER = 40;          // 보이는 곳 위·아래로 더 그려 두는 줄 수
@@ -157,6 +158,7 @@ function wireTable(ed) {
             ed.dragMode = 'col';
         } else if (cell) {
             if (ed.editing && ed.editPos && ed.editPos.r === cell.r && ed.editPos.c === cell.c) return;   // 고치는 칸 안 누르기는 글자 커서 옮기기
+            if (canPoint(ed)) { e.preventDefault(); pointAt(ed, cell.r, cell.c, e.shiftKey); ed.dragMode = 'ref'; return; }   // 수식 쓰는 중: 칸 주소 넣기 (X5b)
             if (ed.editing) ed.finishEdit(true);
             if (e.shiftKey) ed.selEnd = cell; else { ed.sel = cell; ed.selEnd = { ...cell }; }
             ed.dragMode = 'cell';
@@ -166,6 +168,7 @@ function wireTable(ed) {
     t.addEventListener('mouseover', e => {
         if (!ed.dragMode) return;
         const L = last();
+        if (ed.dragMode === 'ref') { const cell = cellOf(e.target); if (cell && ed.editing) pointAt(ed, cell.r, cell.c, true); return; }
         if (ed.dragMode === 'cell') { const cell = cellOf(e.target); if (cell) ed.selEnd = cell; else return; }
         else if (ed.dragMode === 'row') { const rn = e.target.closest('th.xlsx-rn'); if (rn) ed.selEnd = { r: Number(rn.dataset.r), c: L.c }; else return; }
         else if (ed.dragMode === 'col') { const ch = e.target.closest('thead th[data-c]'); if (ch) ed.selEnd = { r: L.r, c: Number(ch.dataset.c) }; else return; }

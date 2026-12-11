@@ -11,6 +11,7 @@ import { buildPanel, promptRenameSheet } from './xlsxtools.js';
 import { rebaseAfterSave, askOnConflict } from './xlsxsave.js';
 import { renderGrid, renderBody, scrollToCell } from './xlsxgrid.js';
 import { effStyle, formatValue, styleClass, fmtDiffs, snapshotFmt, parseInput, applyFmt } from './xlsxfmt.js';
+import { attachFormulaHelp, formulaKeys, clearRefMarks } from './xlsxfx.js';
 import { onGridKey, onPaste, copyRange, historyStep, setupGridExtras, placeGridExtras, editKeys, resetKeyIn, arrowAfterIme } from './xlsxkeys.js';
 
 const { MAX_ROWS, MAX_COLS } = XLSX_LIMITS;
@@ -74,6 +75,7 @@ class XlsxEditor {
             rows: 1, spellcheck: false, placeholder: '값 또는 수식 (=SUM(A1:A5))',
             onfocus: () => { if (this.isLocked(this.sel.r, this.sel.c)) { this.fxInp.blur(); toast('이 칸은 엑셀에서 고쳐 주세요', 'error'); } },
             onkeydown: e => {
+                if (formulaKeys(this, e)) return;   // 함수 목록 고르기 (X5b)
                 if (e.key === 'Enter' && e.altKey) { e.preventDefault(); this.fxInp.setRangeText('\n', this.fxInp.selectionStart, this.fxInp.selectionEnd, 'end'); }
                 else if (e.key === 'Enter' && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); this.setCell(this.sel.r, this.sel.c, this.fxInp.value); this.moveSel(1, 0); this.focusGrid(); }
                 else if (e.key === 'Escape') { e.preventDefault(); this.syncFx(); this.focusGrid(); }
@@ -84,6 +86,7 @@ class XlsxEditor {
                 if (sh && this.fxInp.value !== (sh.rows[this.sel.r]?.[this.sel.c] ?? '')) this.setCell(this.sel.r, this.sel.c, this.fxInp.value);
             },
         });
+        attachFormulaHelp(this, this.fxInp);
         this.gridWrap = el('div.xlsx-grid-wrap', { tabIndex: 0 });
         this.gridWrap.addEventListener('keydown', e => onGridKey(this, e));
         this.gridWrap.addEventListener('paste', e => onPaste(this, e));
@@ -266,14 +269,16 @@ class XlsxEditor {
         this.editInp = inp; this.editPos = { r, c };
         clear(td, inp);
         inp.focus(); inp.setSelectionRange(cur.length, cur.length);
-        inp.addEventListener('keydown', e => { e.stopPropagation(); editKeys(this, e); });
+        this.pointRef = null;
+        attachFormulaHelp(this, inp);   // 함수 목록·쓰는 법·칸 눌러 주소 넣기 (X5b)
+        inp.addEventListener('keydown', e => { e.stopPropagation(); if (!formulaKeys(this, e)) editKeys(this, e); });
         inp.addEventListener('blur', () => { if (this.editing) this.finishEdit(true); });
         inp.addEventListener('compositionend', () => arrowAfterIme(this));
     }
 
     finishEdit(commit) {
         if (!this.editing) return;
-        this.editing = false; this.pendingArrow = null;
+        this.editing = false; this.pendingArrow = null; this.pointRef = null; clearRefMarks(this);
         const { r, c } = this.editPos, val = this.editInp?.value ?? '';
         if (this.editInp === this.keyIn) resetKeyIn(this);
         this.editInp = null;
