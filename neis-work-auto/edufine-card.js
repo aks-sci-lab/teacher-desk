@@ -103,9 +103,8 @@
     const r = await desk('DESK_PUMUI_GET');
     if (!r?.ok) { ui.sum.textContent = r?.error || '업무 데스크에서 품의를 받지 못했어요(데스크를 켜 주세요).'; ui.sum.className = 'bad'; return; }
     draft = r.draft;
-    ui.sum.replaceChildren(mk('b', {}, draft.title || '(제목 없음)'), mk('br'), `물건 ${draft.rows.length}줄 · 합계 ${won(draft.total)}`);
+    ui.sum.replaceChildren(mk('b', {}, draft.title || '(데스크 제목 없음 — 에듀파인에 적은 제목·개요를 그대로 둬요)'), mk('br'), `물건 ${draft.rows.length}줄 · 합계 ${won(draft.total)}`);
     const block = !draft.rows.length ? '데스크 품의 창에 물건을 먼저 담아 주세요.'
-      : !draft.title || !draft.summary ? '데스크 품의 창에 제목과 개요를 먼저 적어 주세요.'
       : !draft.xlsx_name ? '데스크 품의 창에서 [📤 에듀파인 엑셀]을 먼저 받아 주세요.'
       : draft.xlsx_stale ? '엑셀을 받은 뒤 품의를 고쳤어요. [📤 에듀파인 엑셀]을 다시 받아 주세요.'
       : draft.edufine_fp === draft.fp ? `이 품의는 이미 넣었어요(${String(draft.edufine_at || '').slice(5, 16)}). 같은 품의를 두 번 넣지 않아요.` : '';
@@ -141,7 +140,7 @@
       return;
     }
     if (!r?.ok) { say(ui.s2, r?.error || (r?.done ? `못 넣은 칸: ${Object.entries(r.done).filter(([, v]) => !v).map(([k]) => LABEL[k]).join(', ')}` : '넣지 못했어요'), 'bad'); return; }
-    step(ui.s2, '② 제목·개요·날짜 넣기', `✓ ${Object.keys(r.done).map((k) => LABEL[k]).join(' · ')}${r.skippedDates ? ' (날짜 꼴을 몰라 날짜는 직접 골라 주세요)' : ''}`);
+    step(ui.s2, '② 제목·개요·날짜 넣기', `✓ ${Object.keys(r.done).map((k) => LABEL[k]).join(' · ') || '넣을 칸 없음(에듀파인 값 그대로)'}${r.skippedDates ? ' (날짜 꼴을 몰라 날짜는 직접 골라 주세요)' : ''}`);
     ui.s2.firstChild.className = 'ok';
     step(ui.s3, '③ 품목 엑셀 올리기', '반짝이는 품목 [파일]을 눌러 다운로드 폴더의 이 파일을 골라 주세요.',
       mk('div', { class: 'file' }, draft.xlsx_name), true);
