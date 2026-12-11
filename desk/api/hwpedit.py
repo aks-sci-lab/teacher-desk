@@ -52,7 +52,9 @@ def _saved_doc_file(app, rel):
 
 
 def _folder_file(app, rel):
-    from .. import filetags
+    from .. import examlock, filetags
+    if examlock.is_locked(app.db, rel):
+        raise ApiError(403, examlock.BLOCKED)
     try:
         p = filetags.file_path(app.db, app.config["folderdoc_folder"], rel)
     except filetags.TagError as e:
