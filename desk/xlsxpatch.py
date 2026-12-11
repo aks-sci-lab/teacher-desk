@@ -111,6 +111,20 @@ def _col_styles(sheet_xml, prefix):
     return out
 
 
+def _derive(styler, sid, fmt):
+    """바꾼 서식(fmt)을 칸의 서식 번호에 더함. fmt 의 xf 는 바탕 번호를 바꿈(X4 정렬: 다른 칸 서식을 옮겨 옴)."""
+    if "xf" in fmt:
+        try:
+            base = int(fmt["xf"])
+        except (TypeError, ValueError):
+            raise XlsxError("서식 번호가 잘못되었습니다")
+        if not 0 <= base < len(styler.lists["cellXfs"]):
+            raise XlsxError("없는 서식 번호입니다")
+        props = {k: v for k, v in fmt.items() if k != "xf"}
+        return styler.derive(base, props) if props else base
+    return styler.derive(sid, fmt)
+
+
 def _patch_row_xml(row_open, row_inner, row_num_1, row_diffs, prefix, ctx):
     """한 줄(<row>) 안의 바뀐 칸만 교체·끼워 넣기. 줄의 spans 속성은 지움.
     row_diffs: {열: {"v": 값?, "fmt": {…}?}}, ctx: is_date(s)·styler·열 서식."""
@@ -142,7 +156,7 @@ def _patch_row_xml(row_open, row_inner, row_num_1, row_diffs, prefix, ctx):
         else:
             item = None
             sid = row_style if row_style is not None else ctx["col_styles"].get(c_idx)
-        new_sid = ctx["styler"].derive(sid, ch["fmt"]) if ch.get("fmt") and ctx["styler"] else sid
+        new_sid = _derive(ctx["styler"], sid, ch["fmt"]) if ch.get("fmt") and ctx["styler"] else sid
         if "v" in ch:
             xml = _build_cell_xml(prefix, ref, ch["v"], new_sid, ctx["is_date"](new_sid), ch.get("cv"))
         elif item is not None:

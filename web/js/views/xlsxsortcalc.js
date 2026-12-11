@@ -1,0 +1,89 @@
+// 📊 엑셀 편집기 X4 — 정렬·찾기 계산 (화면 없음, node 시험: tests/xlsxsort.test.mjs)
+import { isNumericText } from './xlsxcalc.js';
+
+// ── 정렬 계산 (화면 없이 시험) ──────────────────────────────────────────
+export function compareCells(a, b, desc = false) {
+    const ea = a === '' || a == null, eb = b === '' || b == null;
+    if (ea || eb) return ea === eb ? 0 : ea ? 1 : -1;            // 빈칸은 오름·내림 모두 맨 뒤
+    const na = isNumericText(a), nb = isNumericText(b);
+    let d;
+    if (na && nb) d = Number(a) - Number(b);
+    else if (na !== nb) d = na ? -1 : 1;                          // 숫자 < 글 (엑셀 오름차순)
+    else d = String(a).localeCompare(String(b), 'ko', { numeric: true, sensitivity: 'base' });
+    return desc ? -d : d;
+}
+
+// 줄 번호 목록을 key(줄) 값으로 정렬한 새 차례 (같으면 원래 차례 유지)
+export function sortOrder(rowIdx, key, desc = false) {
+    return rowIdx.map((r, i) => ({ r, i, v: key(r) }))
+        .sort((x, y) => compareCells(x.v, y.v, desc) || x.i - y.i)
+        .map(x => x.r);
+}
+
+// 고른 칸에서 위·아래·옆으로 이어진 자료 덩어리 (엑셀의 '현재 영역')
+// 숨긴 줄·필터로 가린 줄에서는 넓히지 않음
+export function currentRegion(sh, r, c) {
+    const off = rr => sh.hiddenRows?.has(rr) || sh.filterHidden?.has(rr);
+    const has = (rr, cc) => !off(rr) && (sh.rows[rr]?.[cc] ?? '') !== '';
+    let r1 = r, r2 = r, c1 = c, c2 = c, grew = true;
+    const nr = sh.rows.length, nc = sh.rows[0].length;
+    while (grew) {
+        grew = false;
+        const rowHas = rr => { for (let cc = c1; cc <= c2; cc++) if (has(rr, cc)) return true; return false; };
+        const colHas = cc => { for (let rr = r1; rr <= r2; rr++) if (has(rr, cc)) return true; return false; };
+        if (r1 > 0 && rowHas(r1 - 1)) { r1--; grew = true; }
+        if (r2 < nr - 1 && rowHas(r2 + 1)) { r2++; grew = true; }
+        if (c1 > 0 && colHas(c1 - 1)) { c1--; grew = true; }
+        if (c2 < nc - 1 && colHas(c2 + 1)) { c2++; grew = true; }
+    }
+    return { r1, c1, r2, c2 };
+}
+
+// 첫 줄이 머리글처럼 보이는지: 첫 줄은 모두 글, 둘째 줄에 숫자가 하나라도 있으면
+export function looksLikeHeader(sh, b) {
+    if (b.r2 <= b.r1) return false;
+    let firstAllText = true, secondHasNum = false;
+    for (let c = b.c1; c <= b.c2; c++) {
+        const v = sh.rows[b.r1][c] ?? '', w = sh.rows[b.r1 + 1][c] ?? '';
+        if (v === '' || isNumericText(v)) firstAllText = false;
+        if (w !== '' && isNumericText(w)) secondHasNum = true;
+    }
+    return firstAllText && (secondHasNum || b.r2 - b.r1 >= 2);
+}
+
+// 정렬하면 안 되는 까닭 (없으면 '')
+export function sortBlocker(sh, b, isLocked = () => false) {
+    if (sh.truncated) return '시트가 커서 일부만 열렸어요. 정렬은 엑셀에서 해 주세요';
+    if ((sh.merges || []).some(([r1, c1, r2, c2]) => !(r2 < b.r1 || r1 > b.r2 || c2 < b.c1 || c1 > b.c2))) return '범위 안에 병합된 칸이 있어 정렬할 수 없어요 (엑셀도 같아요)';
+    for (let r = b.r1; r <= b.r2; r++) {
+        if (sh.hiddenRows?.has(r) || sh.filterHidden?.has(r)) return '숨긴 줄이 있어요. 숨기기·필터를 푼 뒤 정렬해 주세요';
+        for (let c = b.c1; c <= b.c2; c++) {
+            if (isLocked(r, c)) return '잠긴 칸이 있어 정렬할 수 없어요';
+        }
+    }
+    return '';
+}
+
+// ── 찾기·바꾸기 계산 ────────────────────────────────────────────────────
+const esc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+// 찾을 글 → 칸 글을 고르는 함수와 맞는지 보는 정규식 (대소문자 가리지 않음)
+export function makeMatcher(query, { whole = false } = {}) {
+    const q = String(query || '');
+    if (!q) return null;
+    return new RegExp(whole ? `^${esc(q)}$` : esc(q), 'gi');
+}
+
+// 칸 하나에서 찾을 글: 수식 칸은 '수식 안 글도' 를 고르면 수식 글, 아니면 계산된 값
+export function cellText(raw, shown, formulas) {
+    return raw.startsWith('=') && !formulas ? String(shown ?? '') : raw;
+}
+
+// 바꾼 글 (못 바꾸면 null): 수식 칸은 '수식 안 글도' 를 고를 때만
+export function replaceIn(raw, rx, rep, formulas) {
+    if (raw.startsWith('=') && !formulas) return null;
+    rx.lastIndex = 0;
+    if (!rx.test(raw)) return null;
+    rx.lastIndex = 0;
+    return raw.replace(rx, () => rep);
+}

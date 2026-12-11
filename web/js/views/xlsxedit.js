@@ -89,6 +89,7 @@ class XlsxEditor {
         });
         attachFormulaHelp(this, this.fxInp);
         this.gridWrap = el('div.xlsx-grid-wrap', { tabIndex: 0 });
+        this.filterBar = el('div.xlsx-filterbar', { hidden: true });
         this.gridWrap.addEventListener('keydown', e => onGridKey(this, e));
         this.gridWrap.addEventListener('paste', e => onPaste(this, e));
         this.gridWrap.addEventListener('scroll', () => {
@@ -102,7 +103,7 @@ class XlsxEditor {
         const main = el('div.xlsx-main',
             this.bannerEl,
             el('div.xlsx-fx', foldBtn, this.refEl, el('span.xlsx-fx-lbl', 'fx'), this.fxInp),
-            this.gridWrap, this.sheetBar);
+            this.filterBar, this.gridWrap, this.sheetBar);
         this.wrap = el('div.xlsx-wrap', panel, main);
         clear(this.pane, this.wrap);
         this.setViewing(this.viewing);
@@ -243,7 +244,7 @@ class XlsxEditor {
     moveSel(dr, dc, extend = false) {
         const base = extend ? this.selEnd : this.sel, sh = this.sheet();
         let r = base.r + dr, c = base.c + dc;   // 숨긴 줄·열은 건너뜀 (엑셀처럼)
-        while (dr && sh.hiddenRows?.has(r) && r > 0 && r < sh.rows.length - 1) r += dr;
+        while (dr && (sh.hiddenRows?.has(r) || sh.filterHidden?.has(r)) && r > 0 && r < sh.rows.length - 1) r += dr;
         while (dc && sh.hiddenCols?.has(c) && c > 0 && c < sh.rows[0].length - 1) c += dc;
         this.select(r, c, extend);
         const focus = extend ? this.selEnd : this.sel;
@@ -319,6 +320,7 @@ class XlsxEditor {
         for (let r = b.r1; r <= b.r2; r++) {
             for (let c = b.c1; c <= b.c2; c++) {
                 if (this.isLocked(r, c)) { locked++; continue; }
+                if (sh.filterHidden?.has(r)) continue;   // 필터로 가린 줄은 그대로 (X4)
                 const prev = sh.rows[r][c];
                 if (prev !== '') { entries.push({ r, c, prev }); sh.rows[r][c] = ''; this.refreshCell(r, c); }
             }

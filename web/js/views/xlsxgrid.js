@@ -6,6 +6,7 @@ import { colLetter, buildMergeLookup, XLSX_LIMITS } from './xlsxcalc.js';
 import { showCellMenu, showHeadMenu } from './xlsxtools.js';
 import { canPoint, pointAt } from './xlsxfx.js';
 import { layoutSnap, afterResize, unhideOne } from './xlsxlayout.js';
+import { showFilterBar } from './xlsxsort.js';
 
 const HID = 5;              // 숨긴 줄·열은 이 너비(px)의 가는 띠로 (엑셀의 겹친 선 자리)
 const BUFFER = 40;          // 보이는 곳 위·아래로 더 그려 두는 줄 수
@@ -16,6 +17,7 @@ export function renderGrid(ed) {
     const sh = ed.sheet();
     if (!sh) return;
     ed.bannerEl.hidden = !sh.truncated;
+    showFilterBar(ed);
     const nrows = sh.rows.length, ncols = sh.rows[0]?.length || XLSX_LIMITS.DEFAULT_COLS;
     ed.mergeLook = buildMergeLookup(sh);
     ed.rowH = ed.rowH || 26;
@@ -52,6 +54,7 @@ export function renderGrid(ed) {
 
 // X2: 줄마다 높이가 다를 수 있음(숨긴 줄·높이를 정한 줄) → 줄 r 의 위치를 미리 더해 둠
 export function rowPx(ed, sh, r) {
+    if (sh.filterHidden?.has(r)) return 0;   // 필터로 가린 줄은 아예 안 보임 (X4)
     if (sh.hiddenRows?.has(r)) return HID;
     const ht = sh.rowHt?.[r];
     return ht > ed.rowH ? ht : ed.rowH;   // 기본보다 낮은 줄은 글자가 잘리지 않게 기본 높이로
@@ -154,7 +157,7 @@ function buildRow(ed, sh, r, ncols, frozen) {
     const hidR = sh.hiddenRows?.has(r), px = rowPx(ed, sh, r);
     const rn = el('th.xlsx-rn', { 'data-r': r, title: hidR ? `${r + 1}줄 (숨김 · 두 번 누르면 보이기)` : null }, hidR ? '' : String(r + 1));
     if (!hidR) rn.append(el('span.xlsx-row-rz'));
-    const tr = el(`tr${hidR ? '.xlsx-hidr' : ''}${frozen ? '.xlsx-fzr' : ''}${frozen && r === F - 1 ? '.xlsx-fzlast' : ''}`, rn);
+    const tr = el(`tr${hidR ? '.xlsx-hidr' : ''}${sh.filterHidden?.has(r) ? '.xlsx-filr' : ''}${frozen ? '.xlsx-fzr' : ''}${frozen && r === F - 1 ? '.xlsx-fzlast' : ''}`, rn);
     if (px !== ed.rowH) tr.style.setProperty('--rh', `${px}px`);
     if (frozen) tr.style.setProperty('--fzt', `${ed.fzTop + ed.rowTops[r]}px`);
     for (let c = 0; c < ncols; c++) {

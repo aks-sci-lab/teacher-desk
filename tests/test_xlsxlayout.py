@@ -100,3 +100,21 @@ class LayoutPatchTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class SortFormatMoveTest(unittest.TestCase):
+    """X4 정렬: 다른 칸의 바탕 서식 번호(xf)를 옮겨 와 저장."""
+
+    def test_fmt_xf_moves_base_style(self):
+        data = school_form()
+        out = xlsxpatch.patch(data, [
+            {"part": S1, "r": 2, "c": 1, "v": "이하늘", "fmt": {"xf": 5}},
+            {"part": S1, "r": 3, "c": 1, "v": "김가온", "fmt": {"xf": 5, "b": True}},
+        ])
+        self.assertEqual(check_xlsx(out), [])
+        xf = xlsxedit.read_editable(out)[0]["xf"]
+        self.assertEqual(xf["2,1"], 5)
+        self.assertNotIn(xf["3,1"], (3, 5))          # 5 바탕에 굵게를 더한 새 번호
+        for bad in ({"xf": 999}, {"xf": "가"}):
+            with self.assertRaises(xlsx.XlsxError):
+                xlsxpatch.patch(data, [{"part": S1, "r": 2, "c": 1, "fmt": bad}])
