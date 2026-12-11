@@ -5,7 +5,10 @@ PC 가 꺼져 있어 시각을 놓쳤으면, 켜진 뒤 그날 밀린 수집을 
 
 import json
 import threading
+import time
 from datetime import datetime, timedelta
+
+from . import dbread
 
 RUNS_KEEP_DAYS = 90   # 수집 기록(runs)은 90일만 남김 (실시간 감시로 하루에도 여러 줄씩 쌓임)
 
@@ -42,6 +45,7 @@ class Scheduler:
         self.stop_event = threading.Event()
         self.thread = None
         self.pruned_day = None
+        self.scrubbed = 0.0
 
     def done_keys(self, day):
         keys = set()
@@ -73,6 +77,12 @@ class Scheduler:
                     self.db.log("내 자료: 오늘 자동 백업을 남김")
             except Exception as e:  # 백업이 안 돼도 수집은 계속
                 self.db.log(f"자동 백업 오류: {e}", "error")
+            try:
+                if time.monotonic() - self.scrubbed >= dbread.SCRUB_EVERY:   # 12번: -wal 의 지난 조각을 주기적으로 비움
+                    self.scrubbed = time.monotonic()
+                    self.db.read.scrub()
+            except Exception as e:
+                self.db.log(f"자료 정리(WAL) 오류: {e}", "error")
             try:
                 if self.pruned_day != datetime.now().date():   # 하루 한 번
                     self.pruned_day = datetime.now().date()

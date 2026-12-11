@@ -17,6 +17,7 @@ import sqlite3
 from datetime import date, datetime
 from pathlib import Path
 
+from . import dbread
 from .config import SECRET_KEYS
 
 KEEP_BEFORE_RESTORE = 5
@@ -102,12 +103,7 @@ def backup_bytes(db, config):
     if tmp.exists():
         tmp.unlink()
     try:
-        with db.lock:
-            out = sqlite3.connect(str(tmp))
-            try:
-                db.conn.backup(out)
-            finally:
-                out.close()
+        dbread.backup_to(db, tmp)   # 사본은 파일 하나(rollback 저널)로
         return tmp.read_bytes(), f"teacher-desk-backup-{datetime.now():%Y%m%d-%H%M}.db"
     finally:
         if tmp.exists():
@@ -120,12 +116,7 @@ def _save_copy(db, config, prefix, keep, stamp=None, group=None):
     folder.mkdir(parents=True, exist_ok=True)
     out = folder / f"{prefix}-{stamp or datetime.now().strftime('%Y%m%d-%H%M%S')}.db"
     tmp = out.with_suffix(".tmp")
-    dest = sqlite3.connect(str(tmp))
-    try:
-        with db.lock:
-            db.conn.backup(dest)
-    finally:
-        dest.close()
+    dbread.backup_to(db, tmp)
     tmp.replace(out)   # 다 쓴 뒤에만 이름을 붙여 반쯤 쓴 백업이 목록에 보이지 않게
     olds = sorted(folder.glob(f"{group or prefix}-*.db"), key=lambda f: (f.stat().st_mtime, f.name))
     for p in olds[:-keep]:
@@ -225,6 +216,7 @@ def clean_year(db, config, year):
             cur = db.conn.execute(f"DELETE FROM {table} WHERE {col} >= ? AND {col} < ?", (lo, hi))
             if cur.rowcount:
                 deleted[label] = cur.rowcount
+    db.read.scrub()   # 지운 학생 자료가 -wal 파일에 남지 않게
     return {"deleted": deleted, "kept": kept}
 
 
@@ -246,7 +238,7 @@ def restore(db, config, data):
             if not set(EXPECTED_TABLES) <= names:
                 raise MyDataError("업무 데스크 백업 파일이 아닙니다")
             kept = _keep_current(db, config)
-            with db.lock:
+            with db.read.hold_all():   # 바꾸는 동안 읽기 연결도 멈춤(반쯤 바뀐 자료를 보이지 않게)
                 src.backup(db.conn)
                 db.refresh_schema()   # 예전 버전 백업이면 새 칸을 더함
             from . import folderdoc

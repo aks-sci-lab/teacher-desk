@@ -189,7 +189,7 @@ export function todoBox(r) {
             el('button', { className: `todo-memo${(t.notes || []).length ? ' has' : ''}`, title: '메모 (이 PC 에만 저장)', onclick: () => {
                 openNotes.has(t.id) ? openNotes.delete(t.id) : openNotes.add(t.id);
                 rerender();
-            } }, '메모', (t.notes || []).length ? ` ${t.notes.length}` : ''),
+            } }, '✎ 메모', (t.notes || []).length ? ` ${t.notes.length}` : ''),
             !t.done && el('span.todo-move',
                 el('button', { title: '위로', onclick: () => step(t, -1) }, '▲'),
                 el('button', { title: '아래로', onclick: () => step(t, 1) }, '▼')),

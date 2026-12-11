@@ -34,9 +34,9 @@ body.wg-moving, body.wg-moving * { cursor: grabbing !important; user-select: non
 /* 끄는 중 · 놓을 자리 · 크기 바꾸는 중 */
 .wg.wg-dragging { z-index: 5; box-shadow: var(--shadow-float); opacity: .92; transition: none; }
 .wg.wg-drop-before, .wg.wg-drop-after { outline: 2px solid var(--accent); outline-offset: 2px; background: color-mix(in srgb, var(--accent-soft) 60%, var(--surface)); }
-.wg-resize { position: absolute; right: 4px; bottom: 4px; width: 16px; height: 16px; cursor: nwse-resize; touch-action: none; opacity: 0; transition: opacity var(--dur-pop) var(--ease-out); }
-.wg-resize::after { content: ''; position: absolute; right: 3px; bottom: 3px; width: 8px; height: 8px; border-right: 2px solid var(--line-strong); border-bottom: 2px solid var(--line-strong); border-radius: 0 0 3px 0; }
-.wg:hover .wg-resize, .wg.wg-sizing .wg-resize { opacity: 1; }
+.wg-resize { position: absolute; right: 0; bottom: 0; width: 36px; height: 36px; cursor: nwse-resize; touch-action: none; opacity: .35; transition: opacity var(--dur-pop) var(--ease-out); }   /* 12-11 모서리 끝까지 넓게(36px, 둥근 모서리 바깥은 눌리지 않아 안쪽까지 넓힘)·늘 어렴풋이 보이게: 바로 잡힘 */
+.wg-resize::after { content: ""; position: absolute; right: 10px; bottom: 10px; width: 9px; height: 9px; border-right: 2px solid var(--line-strong); border-bottom: 2px solid var(--line-strong); border-radius: 0 0 3px 0; }
+.wg:hover .wg-resize, .wg.wg-sizing .wg-resize, .wg-resize:hover { opacity: 1; }
 .wg.wg-sizing { outline: 2px dashed var(--accent); outline-offset: 2px; }
 .wg.wg-sizing::after { content: attr(data-size); position: absolute; right: 26px; bottom: 6px; padding: 0 var(--sp-2); border-radius: var(--r-pill); background: var(--accent); color: var(--accent-ink); font-size: var(--t-sm); font-weight: 700; }
 

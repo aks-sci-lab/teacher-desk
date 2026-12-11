@@ -88,12 +88,16 @@ export function widgetBoard(ctx, rerender) {
 }
 
 // 줄 높이 = (바둑판 높이 - 틈) / 4 → 처음 배치가 노트북·24인치 모두 한 화면에 꼭 맞음
+// 다시 그릴 때 줄 높이를 처음부터 알려 줘야 (모서리·머리를 끌어 놓은 뒤) 바둑판이 한 번 쪼그라들었다 펴지는 깜빡임이 없음 (12-11 "끌면 새로고침")
+let lastRow = null;
 function fitRows(board) {
+    if (lastRow) board.style.setProperty('--wg-row', lastRow);
     const set = () => {
         const h = board.clientHeight;
         if (!h) return;
         const gap = parseFloat(getComputedStyle(board).rowGap) || 0;
-        board.style.setProperty('--wg-row', `${Math.max(96, (h - gap * (ROWS - 1)) / ROWS)}px`);
+        lastRow = `${Math.max(96, (h - gap * (ROWS - 1)) / ROWS)}px`;
+        board.style.setProperty('--wg-row', lastRow);
     };
     new ResizeObserver(set).observe(board);
     requestAnimationFrame(set);

@@ -5,7 +5,7 @@ import sqlite3
 import threading
 from datetime import datetime
 
-from . import applog
+from . import applog, dbread
 from .db_exam import EXAM_SCHEMA
 from .db_pumui import PUMUI_SCHEMA, migrate_pumui
 
@@ -383,24 +383,23 @@ def now_str():
 
 
 class DB:
-    """연결 하나를 잠금으로 보호해 여러 스레드(화면·수집·텔레그램)가 함께 씁니다."""
+    """쓰기 연결 하나를 잠금으로 보호해 여러 스레드(화면·수집·텔레그램)가 함께 씁니다. 잠금이 바쁠 때 SELECT 는 WAL 로 따로(dbread)."""
 
     def __init__(self, path):
         self.lock = threading.RLock()
         self.conn = sqlite3.connect(str(path), check_same_thread=False)
         self.conn.row_factory = sqlite3.Row
         self.conn.execute("PRAGMA foreign_keys = ON")
-        # 지우거나 고쳐 쓴 자료(예: 비밀 투표 중간 표 수)가 DB 파일의 빈 곳에 남지 않게 0으로 덮음 (0.5.81)
-        self.conn.execute("PRAGMA secure_delete = ON")
+        self.conn.execute("PRAGMA secure_delete = ON")   # 0.5.81 지운 자료(비밀 투표 중간 표 수 등)를 0으로 덮음
         self.conn.executescript(SCHEMA)
         self._migrate()
         self.conn.commit()
+        self.read = dbread.ReadSide(self, path)   # 12번: WAL·바쁠 때 따로 읽기 (못 켜면 예전처럼)
 
     def _migrate(self):
         migrate_pumui(self.conn)   # 🧾 품의 E3-0 칸
         cols = {r[1] for r in self.conn.execute("PRAGMA table_info(items)")}
-        if "registered" not in cols:
-            # 0.4.2: 수신함에서 체크한 메시지만 일정 등록 (사용자 요청). 직접 입력·학사일정은 등록된 것으로
+        if "registered" not in cols:   # 0.4.2 체크한 메시지만 일정 등록. 직접 입력·학사일정은 등록된 것으로
             self.conn.execute("ALTER TABLE items ADD COLUMN registered INTEGER DEFAULT 0")
             self.conn.execute("UPDATE items SET registered = 1 WHERE source IN ('paste', 'school')")
         if "error" not in {r[1] for r in self.conn.execute("PRAGMA table_info(files_seen)")}:
@@ -423,12 +422,10 @@ class DB:
             self.conn.execute("ALTER TABLE absences ADD COLUMN printed_at TEXT")
         if "parent_phone2" not in {r[1] for r in self.conn.execute("PRAGMA table_info(students)")}:
             self.conn.execute("ALTER TABLE students ADD COLUMN parent_phone2 TEXT")  # 0.5.89: 학부모 연락처 2
-        if "import_key" not in {r[1] for r in self.conn.execute("PRAGMA table_info(class_counsel)")}:
-            # 0.5.83: 통화·문자 내역에서 만든 상담 기록 (같은 통화를 두 번 저장하지 않게)
+        if "import_key" not in {r[1] for r in self.conn.execute("PRAGMA table_info(class_counsel)")}:   # 0.5.83 통화 상담 중복 막기
             self.conn.execute("ALTER TABLE class_counsel ADD COLUMN import_key TEXT")
         self.conn.execute("CREATE INDEX IF NOT EXISTS class_counsel_import ON class_counsel(import_key)")
-        if "sort" not in {r[1] for r in self.conn.execute("PRAGMA table_info(todos)")}:
-            # 0.5.20: 꼭 할 일 순서를 끌어서 바꿈. 예전 것은 그때 보이던 순서(날짜 순)대로 번호를 매김
+        if "sort" not in {r[1] for r in self.conn.execute("PRAGMA table_info(todos)")}:   # 0.5.20 끌어서 순서, 예전 것은 날짜 순
             self.conn.execute("ALTER TABLE todos ADD COLUMN sort REAL")
             ids = [r[0] for r in self.conn.execute(
                 "SELECT id FROM todos ORDER BY date IS NULL, date, COALESCE(time, '99'), id")]
@@ -459,13 +456,13 @@ class DB:
             self.conn.commit()
 
     def close(self):
+        self.read.close()   # -wal 비우기
         with self.lock:
             self.conn.close()
 
     # ---- 기본 ----
     def query(self, sql, args=()):
-        with self.lock:
-            return [dict(r) for r in self.conn.execute(sql, args).fetchall()]
+        return self.read.query(sql, args)   # 잠금이 바쁠 때만 WAL 로 따로 읽음(dbread)
 
     def one(self, sql, args=()):
         rows = self.query(sql, args)
