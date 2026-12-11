@@ -14,6 +14,7 @@ from .coolwin import (EXE, OPEN_WAIT, Active, Busy, SendError, WinUI,
 
 DOWNLOAD_KEY = r"Software\Jiransoft\CoolMsg50\Option\GetFile"   # DownPath: 쿨메신저가 받은 파일을 두는 폴더
 SAVE_WAIT, SETTLE = 60.0, 2.0
+SAVE_POLL = 0.5   # 저장된 파일을 다시 보는 간격(초) — 시험은 짧게 바꿔 씀
 LIST_WAIT = 6.0
 SELECT_TRIES, SELECT_WAIT = 3, 1.2   # 관리함 줄 고르기: 눌러 보는 횟수, 한 번에 기다리는 초 (2026-12-08)
 ATTACH_LIMIT = 10
@@ -426,11 +427,11 @@ def _save_and_wait(ui, manager, folder, rows, i):
         raise SendError("[모든파일 저장]을 누르지 못했습니다.")
     new, end, last, stable = [], time.monotonic() + SAVE_WAIT, None, 0.0
     while time.monotonic() < end:   # 새 파일이 생기고 크기가 SETTLE 초 동안 그대로면 끝
-        time.sleep(0.5)
+        time.sleep(SAVE_POLL)
         now = _files(folder)
         new = sorted(p for p, v in now.items() if before.get(p) != v)
         if new and now == last:
-            stable += 0.5
+            stable += SAVE_POLL
             if stable >= SETTLE:
                 break
         else:

@@ -199,7 +199,7 @@ class NotifyMixin:
                 break
             except coolsend.SendError as e:
                 waiting = isinstance(e, (coolsend.Busy, coolsend.Active))
-                if waiting and attempt < COOL_PHOTO_TRIES - 1 and not self.stop_event.wait(0.1 if self.sync else 15):
+                if waiting and attempt < COOL_PHOTO_TRIES - 1 and not self.stop_event.wait(0.01 if self.sync else 15):
                     continue
                 if isinstance(e, coolsend.Active):
                     self.send(f"📷 {label}에 그림 첨부가 있습니다. 선생님이 PC 를 쓰고 있어 저절로 받지 않았습니다. "
@@ -335,7 +335,7 @@ class NotifyMixin:
                     continue
                 waiting.remove(iid)
                 sent += self._send_cool_summary(iid, st.get("error"))
-            if not waiting or time.monotonic() >= deadline or self.stop_event.wait(1):
+            if not waiting or time.monotonic() >= deadline or self.stop_event.wait(0.05 if self.sync else 1):   # 시험(sync)은 촘촘히
                 break
         for iid in waiting:   # 너무 늦음: 요약은 뒤에서 마저 만들어 수신함에 남음
             sent += self._send_cool_summary(iid, "요약이 늦어 기다리지 않았습니다 (PC 의 AI 가 바쁨)", late=True)

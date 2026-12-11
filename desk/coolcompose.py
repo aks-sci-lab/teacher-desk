@@ -34,6 +34,7 @@ ID_FILE_BOX, ID_FILE_BOX_OLD, IDOK, IDCANCEL = 1148, 1152, 1, 2   # 윈도우 '�
 DIALOG_CLASS = "#32770"
 ADD_POPUP_WAIT, ADD_WAIT, ATTACH_WAIT = 1.0, 4.0, 6.0
 ATTACH_SEEN_WAIT = 3.0   # 파일을 넣은 뒤 첨부 줄이 보일 때까지 기다리는 시간(초)
+CHIP_WAIT = 1.0   # 받는 사람 칩이 다 그려질 때까지 기다리는 시간(초) — 시험은 짧게 바꿔 씀
 NAME_LIMIT = 120
 BAD_NAME = re.compile(r'[\\/:*?"<>|\x00-\x1f]')
 RESERVED = {"CON", "PRN", "AUX", "NUL", *(f"COM{i}" for i in range(1, 10)), *(f"LPT{i}" for i in range(1, 10))}
@@ -428,7 +429,7 @@ def _fill_once(draft, ui, send, log, via, full, again):
                 raise SendError("쪽지 창의 받는 사람이 예상과 달라 보내지 않았습니다. PC 의 쪽지 창을 확인해 주세요.",
                                 left_open=True)
 
-        check_recipients(wait=1.0)
+        check_recipients(wait=CHIP_WAIT)
         mark("받는 사람")
         try:
             if body and not ui.paste_body(compose, body):

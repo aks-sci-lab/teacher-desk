@@ -31,7 +31,6 @@ let snapBox = null;
 const changed = () => { for (const fn of listeners) { try { fn(); } catch (e) { /* 한 곳 오류가 다른 곳을 막지 않게 */ } } };
 export const onWins = fn => { listeners.add(fn); return () => listeners.delete(fn); };
 export const listWins = () => [...wins.values()];
-export const focusedWin = () => focused;
 
 function getLayer() {
     if (!layer) {

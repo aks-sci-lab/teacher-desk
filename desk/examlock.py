@@ -94,18 +94,6 @@ def is_locked_dir_name(dir_name):
     return bool(_name[0]) and dir_name == _name[0].split("/")[-1]
 
 
-def is_locked_path(db, folder, p):
-    """절대 경로 p 가 업무 폴더 folder 안의 잠금 폴더 안인지."""
-    if not folder:
-        return False
-    for base, path in ((Path(folder), Path(p)), (Path(folder).resolve(), Path(p).resolve())):
-        try:
-            return is_locked(db, path.relative_to(base).as_posix())
-        except (ValueError, OSError):
-            continue
-    return False
-
-
 def purge_index(db, name=None):
     """이미 색인에 들어간 잠금 폴더 파일을 지움 (자리를 바꾼 뒤·색인할 때). 지운 수."""
     name = lock_dir(db) if name is None else name

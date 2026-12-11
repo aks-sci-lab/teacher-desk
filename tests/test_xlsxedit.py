@@ -149,6 +149,24 @@ class XlsxEditAndPatchTests(unittest.TestCase):
         self.assertEqual(s1["cached"]["3,1"], "90")   # B4 VLOOKUP 캐시 값
         self.assertEqual(s1["merges"], [[0, 0, 0, 1]])
 
+    def test_shared_reader_parts_agree(self):
+        """xlsx.read 와 편집기가 같이 쓰는 open_book·fill_list: 두 읽기가 같은 값·배경색을 냄."""
+        data = _make_formatted_xlsx()
+        plain = xlsx.read(data)
+        edit = xlsxedit.read_editable(data)
+        self.assertEqual([s["name"] for s in plain], ["출결", "접두어시트"])
+        self.assertEqual(plain[0]["fills"][(0, 0)], edit[0]["fills"]["0,0"])
+        self.assertEqual(plain[1]["rows"][0][0], "메모")
+        styles = xlsx.ET.fromstring(
+            '<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fills>'
+            '<fill><patternFill patternType="none"/></fill>'
+            '<fill><patternFill patternType="solid"><fgColor rgb="FFFFFFFF"/></patternFill></fill>'
+            '<fill><patternFill patternType="solid"><fgColor theme="4" tint="0.5"/></patternFill></fill>'
+            '<fill><patternFill patternType="solid"><bgColor indexed="22"/></patternFill></fill>'
+            '<fill><patternFill patternType="solid"><fgColor indexed="64"/></patternFill></fill>'
+            '</fills></styleSheet>')
+        self.assertEqual(xlsx.fill_list(styles), [None, None, "#A2B8E2", "#C9C9C9", None])
+
     def test_patch_preserves_zip_bytes_styles_order_and_recalc(self):
         orig = _make_formatted_xlsx(with_calc_pr=True)
         patched = xlsxpatch.patch(orig, [

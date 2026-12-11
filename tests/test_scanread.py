@@ -68,6 +68,9 @@ class InspectTests(unittest.TestCase):
 class ReadPageTests(unittest.TestCase):
     def setUp(self):
         self.env = Env()
+        gap = patch("desk.cliai.GAP_SECONDS", 0)   # 질문 사이 1초 쉼은 시험에서 빼고 (앱 값은 그대로)
+        gap.start()
+        self.addCleanup(gap.stop)
         self.env.db.replace_students([{"number": 3, "name": "김가온"}])
         self.env.config.values.update(ai_enabled=True)
 

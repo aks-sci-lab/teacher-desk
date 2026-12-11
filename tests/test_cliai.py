@@ -20,6 +20,9 @@ def done(out="CLI 답", code=0, err=""):
 class CliTests(unittest.TestCase):
     def setUp(self):
         self.env = Env()
+        gap = patch("desk.cliai.GAP_SECONDS", 0)   # 질문 사이 1초 쉼은 시험에서 빼고 (앱 값은 그대로)
+        gap.start()
+        self.addCleanup(gap.stop)
         self.env.db.replace_students([{"number": 7, "name": "최별빛"}])
 
     def tearDown(self):
@@ -183,6 +186,9 @@ class CliWorkTests(unittest.TestCase):
     """업무자료 AI 를 CLI 로 (선생님 허용 2026-11-27): 이름은 가려서 보냄, 기본은 LM Studio 그대로."""
 
     def setUp(self):
+        gap = patch("desk.cliai.GAP_SECONDS", 0)   # 질문 사이 1초 쉼은 시험에서 빼고 (앱 값은 그대로)
+        gap.start()
+        self.addCleanup(gap.stop)
         self.env = Env()
         self.env.db.replace_students([{"number": 7, "name": "최별빛"}])
         self.env.config.update({"ai_local_guard": False})   # 로컬 LLM 거치기는 test_privacy 에서
