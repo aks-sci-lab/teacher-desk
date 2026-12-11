@@ -111,6 +111,7 @@ def ballot(db, vid, body):
         with db.conn:
             db.conn.execute("INSERT INTO class_vote_voters(vote_id, number) VALUES(?, ?)", (v["id"], number))
             db.conn.execute("UPDATE class_votes SET counts = ? WHERE id = ?", (json.dumps(counts), v["id"]))
+        db.read.scrub()   # 표마다 바뀐 중간 표 수가 -wal 파일에 차례로 남지 않게(누가 무엇을 골랐는지 맞춰 볼 수 없게)
     return {"ok": True, "voted": len(_voters(db, v["id"])), "eligible": len(numbers_of(db))}
 
 
@@ -123,6 +124,7 @@ def tally(db, vid, body):
     db.execute("UPDATE class_votes SET counts = ?, status = 'closed', closed_at = ?, mode = 'manual' WHERE id = ?",
                (json.dumps(counts), now_str(), v["id"]))
     db.execute("DELETE FROM class_vote_voters WHERE vote_id = ?", (v["id"],))
+    db.read.scrub()
     return view(db, v["id"])
 
 
@@ -147,6 +149,7 @@ def reset(db, vid, body):
         db.conn.execute("DELETE FROM class_vote_voters WHERE vote_id = ?", (v["id"],))
         db.conn.execute("UPDATE class_votes SET counts = ?, status = 'open', closed_at = NULL, drawn = NULL WHERE id = ?",
                         (json.dumps([0] * len(v["counts"])), v["id"]))
+    db.read.scrub()
     return view(db, v["id"])
 
 
@@ -175,6 +178,7 @@ def delete(db, vid, body):
     with db.lock, db.conn:
         db.conn.execute("DELETE FROM class_vote_voters WHERE vote_id = ?", (v["id"],))
         db.conn.execute("DELETE FROM class_votes WHERE id = ?", (v["id"],))
+    db.read.scrub()
     return {"ok": True}
 
 

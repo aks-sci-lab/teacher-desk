@@ -29,7 +29,7 @@ import time
 import uuid
 from datetime import date, datetime, timedelta
 
-from . import VERSION, applog, cloudcrypt, gdrive
+from . import VERSION, applog, cloudcrypt, dbread, gdrive
 
 DATA, STATE, LOCK = "desk-data.enc", "desk-state.json", "desk-lock.json"
 HEARTBEAT = 5 * 60        # 잠금에 살아 있음 표시
@@ -197,13 +197,7 @@ class Sync:
         tmp = self.config.data_dir / "cloud-snapshot.tmp"
         if tmp.exists():
             tmp.unlink()
-        with self.db.lock:
-            out = sqlite3.connect(str(tmp))
-            try:
-                self.db.conn.backup(out)
-            finally:
-                out.close()
-            changes = self.db.conn.total_changes
+        changes = dbread.backup_to(self.db, tmp)   # 백업과 같은 잠금 안에서 센 바뀐 수
         try:
             return tmp.read_bytes(), changes
         finally:
@@ -354,7 +348,7 @@ class Sync:
                     raise cloudcrypt.CryptError("드라이브 자료가 손상되었습니다")
                 if keep_label:
                     self._keep_local(keep_label)
-                with self.db.lock:
+                with self.db.read.hold_all():   # 바꾸는 동안 읽기 연결도 멈춤
                     src.backup(self.db.conn)
                     self.db.refresh_schema()   # 예전 버전 자료면 새 칸을 더함
                 from . import folderdoc
