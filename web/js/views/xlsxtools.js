@@ -5,6 +5,8 @@ import { showMenu } from '../ctxmenu.js';
 import { colLetter, isNumericText } from './xlsxcalc.js';
 import { scrollToCell } from './xlsxgrid.js';
 import { buildFmtBar, openFormatDialog, toggleProp, setProp } from './xlsxfmtui.js';
+import { openFind } from './xlsxfind.js';
+import { quickSort, openSort, openFilter } from './xlsxsort.js';
 import { toggleMerge, toggleFreeze, hideSel, unhideSel, sizeDialog, headMenuItems } from './xlsxlayout.js';
 
 const toolBtn = (ico, label, title, fn, cls = '') => el(`button.hwp-tool${cls}`, { type: 'button', title, onclick: fn },
@@ -39,7 +41,7 @@ export function buildPanel(ed) {
 
     // 탭 없이 모두 펼쳐 둠 (선생님 12-11 "카드 형태로 하지 말고 다 풀어놔"): 서식 → 편집 → 수식 → 줄·열
     const findInp = el('input.hwp-find', {
-        type: 'search', placeholder: '칸 글자 찾기 (Enter)',
+        type: 'search', placeholder: '칸 글자 찾기 (Enter)', style: 'flex:1;min-width:0;margin-bottom:0',
         onkeydown: e => { if (e.key === 'Enter' && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); findNextCell(ed, findInp.value); } },
     });
     const grp = (title, key, ...kids) => el('div.hwp-grp', el('h4', title, key ? el('kbd', key) : null), ...kids);
@@ -51,7 +53,14 @@ export function buildPanel(ed) {
                 toolBtn('⌫', '지우기', '선택 범위 비우기 (Delete)', () => ed.clearRange()),
                 toolBtn('▣', '전체', '시트 전체 선택 (Ctrl+A)', () => { const sh = ed.sheet(); ed.selectRange(0, 0, sh.rows.length - 1, sh.rows[0].length - 1); }),
                 toolBtn('⊞', '병합', '선택한 여러 칸 병합 / 풀기', guarded(() => toggleMerge(ed)))),
-            findInp),
+            el('div', { style: 'display:flex;gap:6px;align-items:center' }, findInp,
+                el('button.btn.small', { type: 'button', title: '찾기 · 바꾸기 팝업 (Ctrl+F · Ctrl+H)', onclick: () => openFind(ed, true) }, '바꾸기…'))),
+        grp('정렬·필터', null,
+            el('div.hwp-tools',
+                toolBtn('↑', '오름차순', '고른 칸의 열을 기준으로 이어진 자료를 가나다·작은 수부터 (줄째로)', () => quickSort(ed, false)),
+                toolBtn('↓', '내림차순', '고른 칸의 열을 기준으로 큰 수·가나다 거꾸로 (줄째로)', () => quickSort(ed, true)),
+                toolBtn('⇅', '정렬…', '기준 열·차례·머리글을 골라 정렬', () => openSort(ed)),
+                toolBtn('⏷', '필터', '고른 칸의 열 값으로 줄 거르기 (보기만, 저장 안 함) / 풀기', () => openFilter(ed)))),
         grp('수식', 'Alt+=',
             el('div.hwp-tools',
                 toolBtn('Σ', '합계', '선택 범위 아래/오른쪽에 =SUM(...) 넣기', () => autoFunc(ed, 'SUM')),
@@ -88,6 +97,7 @@ export function buildPanel(ed) {
             el('dt', el('kbd', 'Ctrl+B / I / U')), el('dd', '굵게 · 기울임 · 밑줄'),
             el('dt', el('kbd', 'Ctrl+1')), el('dd', '셀 서식 창'),
             el('dt', el('kbd', 'Ctrl+Shift+1 / 3 / 5')), el('dd', '숫자 1,234.00 · 날짜 · 백분율'),
+            el('dt', el('kbd', 'Ctrl+F / Ctrl+H')), el('dd', '찾기 · 바꾸기'),
             el('dt', el('kbd', 'Ctrl+9 / Ctrl+0')), el('dd', '줄 · 열 숨기기 (Shift 같이 누르면 취소)'),
             el('dt', el('kbd', '오른쪽 아래 네모')), el('dd', '끌어서 채우기 (1·2·3, 1반·2반, 날짜, 요일)'),
             el('dt', el('kbd', 'Delete')), el('dd', '선택 칸 지우기')));
@@ -159,6 +169,9 @@ export function showCellMenu(ed, e, r, c) {
         '-',
         { label: '셀 서식… (Ctrl+1)', onclick: () => openFormatDialog(ed) },
         { label: '⊞ 칸 병합 / 풀기', onclick: guarded(() => toggleMerge(ed)) },
+        { label: '↑ 오름차순 정렬', onclick: () => quickSort(ed, false) },
+        { label: '↓ 내림차순 정렬', onclick: () => quickSort(ed, true) },
+        { label: (ed.sheet().filter ? '⏷ 필터 풀기' : '⏷ 이 열 값으로 필터'), onclick: () => openFilter(ed) },
         { label: (ed.sheet().freeze || [0, 0]).some(Boolean) ? '❄ 틀 고정 풀기' : '❄ 여기서 틀 고정', onclick: () => toggleFreeze(ed) },
     ];
     if (!ed.existing) {
