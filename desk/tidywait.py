@@ -130,7 +130,14 @@ def waiting(db, org, auto, old=False, now=None):
     old_files = [{**_row(rel, size, mtime, kind, cool), "chips": _chips(dec, rel, now)} for rel, size, mtime, kind in rows_old]
     return {"n": len(pend) + len(new), "pending": pending, "files": files, "more": max(0, len(new) - len(shown)),
             "old": len(olds), "old_files": old_files, "old_more": max(0, len(olds) - len(rows_old)) if old else 0,
-            "dirs": sorted(d for d in dec.dirs) if dec else []}
+            "dirs": _dirs_by_year(dec.dirs, now) if dec else []}
+
+
+def _dirs_by_year(dirs, now):
+    """폴더 고르기 창 목록: 현재 학년도(3월 시작, 날짜로 계산) 폴더 먼저, 해가 없는 폴더, 지난 학년도는 아래로 (선생님 12-11 "현재 학년도 위주로 뜨게")."""
+    from .attachsuggest import _year_rank
+    year = fileorg.school_year(now)
+    return sorted(dirs, key=lambda d: (_year_rank(d, year), d))
 
 
 def keep(auto, paths):
