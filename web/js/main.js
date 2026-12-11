@@ -2,7 +2,6 @@
 import { guarded, toast } from './ui.js';
 import { showView, setBadge, applyLayout, setLayout, getLayout, orderViews, on, emit } from './shell.js';
 import { statusItem, setStatus, pollLogs } from './statusbar.js';
-import { toggleLayoutMode } from './layoutmode.js';
 import { loadState, loadStudents } from './store.js';
 import { stillActive, claim, watchWindow } from './singleton.js';
 import { initPasses, printPass } from './views/passes.js';
@@ -46,15 +45,13 @@ statusItem('cool', { title: '쿨메신저 쪽지 읽기', onclick: () => { showV
 statusItem('collect', { title: '누르면 지금 수집', onclick: collectNow });
 statusItem('unread', { title: '받은 쪽지 = 안 읽은 쪽지 + 할 일이 남은 쪽지 · 누르면 💬 메신저 칸', onclick: () => import('./msgdock.js').then(m => m.msgDock.open()) });
 on('memo-unread', n => setStatus('unread', n ? `받은 쪽지 ${n > 99 ? '99+' : n}` : ''));
-// 0.6.42 위쪽 막대에는 연결·수집·업데이트만. 나머지(텔레그램·드라이브·새 자료·기록·화면 배치)는 개발자 모드에서만
+// 0.6.42 위쪽 막대에는 연결·수집·업데이트만. 나머지(텔레그램·드라이브·새 자료·기록)는 개발자 모드에서만
 statusItem('telegram', { dev: true, title: '텔레그램 설정', onclick: () => { showView('settings'); openSettings('telegram'); } });
 statusItem('cloud', { dev: true, title: '드라이브 여러 PC 이어 쓰기', onclick: () => { showView('settings'); openSettings('cloud'); } });
 statusItem('update', { title: '새 버전이 있습니다. 누르면 업데이트합니다', onclick: startUpdate });
 statusItem('new', { dev: true, title: '받은 자료 = 안 읽은 것 + 할 일이 남은 것', onclick: () => import('./views/search.js').then(m => m.searchItems()) });
 statusItem('log', { dev: true, title: '수집·오류 기록 보기/숨기기', onclick: () => setLayout({ bottomVisible: !getLayout().bottomVisible }) });
 setStatus('log', '기록');
-statusItem('layout', { dev: true, title: '화면 배치 바꾸기 (영역 번호 보기)', onclick: toggleLayoutMode });
-setStatus('layout', '화면 배치');
 import('./asks.js');   // 12-09 확인해 주실 것(개발자 모드만): 답은 이 PC data/asks-answers.json 에만
 statusItem('ai', { right: true, title: '업무자료 AI — 누르면 설정', onclick: () => { showView('settings'); openSettings('ai'); } });
 statusItem('version', { right: true, title: '지금 버전' });

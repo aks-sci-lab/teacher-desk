@@ -1,4 +1,4 @@
-// 화면 틀: ① 왼쪽 세로 메뉴(leftmenu.js, 0.6.163) ② 목록 패널 ③ 탭 ④ 작업 영역 ⑤ 하단 패널 ⑥ 상태 표시줄 + 🧩 화면 배치 모드
+// 화면 틀: ① 왼쪽 세로 메뉴(leftmenu.js, 0.6.163) ② 목록 패널 ③ 탭 ④ 작업 영역 ⑤ 하단 패널 ⑥ 상태 표시줄
 import { api } from './api.js';
 import { el, clear, guarded, modal, closeModals } from './ui.js';
 import { icon } from './icons.js';
@@ -167,11 +167,6 @@ function moveView(sourceId, targetId, after) {
     const targetIndex = ids.indexOf(targetId);
     ids.splice(targetIndex + Number(after), 0, sourceId);
     setLayout({ viewOrder: ids });
-}
-
-// 화면 배치 모드(layoutmode.js)용: 지금 메뉴 순서와 이름
-export function viewOrderInfo(order = layout.viewOrder) {
-    return normalizedViewOrder(order).map(id => ({ id, label: menuLabel(views.get(id)), defaultLabel: views.get(id).label }));
 }
 
 function menuLabel(view) {

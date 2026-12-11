@@ -1,9 +1,8 @@
-// 📂 업무 폴더 떠 있는 창: 메뉴를 바꾸면 저절로 접기·Esc 로 접기 (선생님 2026-12-07 가상 교사 점검 '정할 것 B'
-// "파일을 업로드하는 메뉴가 없으면 접고 있으면 esc로 접기").
-// - 옮겨 간 메뉴에 파일을 올리거나 끌어다 놓을 자리(파일 고르기 칸, 업무 폴더 파일을 받는 끌어 놓기 칸)가 없으면 창을 접음
-//   (위쪽 탭에 남아 다시 누르면 펼침). 있으면 그대로 두어 끌어다 놓을 수 있게.
+// 📂 업무 폴더 떠 있는 창: Esc 로 접기.
+// - 12-11 선생님: '메뉴를 바꾸면 저절로 접기'(12-07 정할 것 B)는 없앰. 저절로 바뀌는 동작보다 예측 가능하게 —
+//   창은 Esc·✕·접기(–)로만 접히고, 메뉴를 바꿔도 그대로 있음 (같은 메뉴를 다시 눌러 안 접히는 일도 없어짐).
 // - Esc: 앱 팝업·작은 창이 떠 있지 않을 때 누르면 맨 위 창부터 (🧹 정리 팝업은 닫고, 업무 폴더 창은 접음).
-import { on } from '../shell.js';
+
 import { modalCount, toast } from '../ui.js';
 import { folderUse, tidyOn } from '../store.js';
 import { listWins } from '../docwin.js';
@@ -23,24 +22,7 @@ let win = null;   // files.js 가 창을 열고 닫을 때 알려 줌
 
 export function setFolderWin(w) { win = w || null; }
 
-// 지금 보이는 화면에 파일을 올릴 자리가 있는지
-export function hasUploadSpot(root = document) {
-    const panes = [...root.querySelectorAll('#editor > .pane.on')];
-    for (const pane of panes) {
-        if (pane.querySelector('input[type=file], [data-drop-desk]')) return true;
-        for (const fr of pane.querySelectorAll('iframe')) {   // 교육과정(같은 주소 iframe) 안 올리기 칸
-            try { if (fr.contentDocument?.querySelector('input[type=file]')) return true; } catch (e) { /* 다른 주소 */ }
-        }
-    }
-    return false;
-}
-
 const fold = () => { if (win && !win.min) win.minimize(); };
-
-on('view', id => {
-    if (!win || win.min || id === 'files') return;
-    setTimeout(() => { if (!hasUploadSpot()) fold(); }, 800);   // 화면이 그려질 때까지 조금 기다림
-});
 
 // Esc 는 맨 위 창부터 (12-09 업무 흐름 검토 '확정 흐름'): 🧹 정리 팝업이 위면 팝업만 닫고, 다음 Esc 에 업무 폴더 창을 접음.
 // 문서 창이 맨 위면 아무것도 안 함 (고치던 문서를 Esc 로 잃지 않게)

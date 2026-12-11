@@ -287,7 +287,7 @@ function moreMenu(e, it, tab) {
         const r = await api.post(`/api/items/${it.id}/hide`, {});
         emit('data-changed');
         tab.rerender();
-        undoToast("숨겼어요. 찾기(Ctrl+K)의 '숨긴 것'에서 다시 볼 수 있어요", r.undo, () => tab.rerender());
+        undoToast('숨겼어요', r.undo, () => tab.rerender());
     });
     const unhide = () => api.patch(`/api/items/${it.id}`, { status: 'read' }).then(() => { emit('data-changed'); tab.rerender(); });
     const remove = guarded(async () => {
