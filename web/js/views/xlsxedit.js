@@ -8,6 +8,7 @@ import {
 } from './xlsxcalc.js';
 import { viewButton, drawViewButton } from '../hwp/viewmode.js';
 import { buildPanel, showCellMenu, promptRenameSheet } from './xlsxtools.js';
+import { rebaseAfterSave, askOnConflict } from './xlsxsave.js';
 import { onGridKey, onPaste, copyRange, historyStep, setupGridExtras, placeGridExtras, editKeys, resetKeyIn } from './xlsxkeys.js';
 
 const { DEFAULT_COLS, MAX_ROWS, MAX_COLS } = XLSX_LIMITS;
@@ -117,7 +118,8 @@ class XlsxEditor {
             else if (this.source === 'output') { res = await api.get(`/api/xlsxedit/file?output=${encodeURIComponent(this.src.output)}`); this.sheets = (res.sheets || []).map(normalizeSheet); }
             else { res = await api.get(`/api/xlsxedit/file?path=${encodeURIComponent(this.src.path)}`); this.sheets = (res.sheets || []).map(normalizeSheet); }
             if (!this.sheets.length) this.sheets = [normalizeSheet({ name: 'Sheet1', rows: [['']] }, 0)];
-            if (this.existing) this.origSnap = snapshotOrig(this.sheets);
+            if (this.existing) { this.origSnap = snapshotOrig(this.sheets); this.baseSha = res?.sha || ''; }
+            this.undoStack.length = 0; this.redoStack.length = 0;   // 다시 열면(판 되돌리기 포함) 되돌리기 기록은 새로
             this.loaded = true;
             this.setState('준비됨', false);
             this.renderSheets();
@@ -425,6 +427,7 @@ class XlsxEditor {
                 source: this.source, name: this.name,
                 path: this.src.path || '', output: this.src.output || '', tmp_id: this.tmpId,
                 target_path: this.targetPath, target_output: this.targetOutput,
+                base_sha: this.baseSha || '', as_copy: !!this.asCopy,
                 diffs: collectDiffs(this.sheets, this.origSnap),
             };
         }
@@ -444,6 +447,8 @@ class XlsxEditor {
         this.saving = true; this.saveBtn.disabled = true; this.setState('저장 중…', this.dirty);
         try {
             const res = await api.post('/api/xlsxedit/save', this.payload());
+            this.asCopy = false;
+            if (this.existing) rebaseAfterSave(this, res);
             if (res.target_path) { this.targetPath = res.target_path; this.tab.spec.file = { path: res.target_path, name: res.saved_as, ext: '.xlsx' }; }
             if (res.target_output) this.targetOutput = res.target_output;
             this.savedName = res.saved_as;
@@ -452,7 +457,9 @@ class XlsxEditor {
             toast(res.in_place ? `${res.saved_as} 에 바로 저장했어요. 저장 전 내용은 [판 기록]에서 되돌릴 수 있어요.` : `저장했습니다: ${res.saved_as}`);
             return true;
         } catch (err) {
+            this.asCopy = false;
             this.setState('저장 실패', true);
+            if (err?.status === 409) { this.saving = false; this.saveBtn.disabled = false; return askOnConflict(this, err.message); }
             toast(err?.message || '저장하지 못했습니다', 'error');
             return false;
         } finally {
