@@ -50,3 +50,14 @@
 .asks-card .asks-where { margin: 0; }
 .asks-card .asks-text { max-height: 40vh; overflow: auto; font-size: var(--t-md); }
 .asks-acts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); }
+/* 12-11 따라 하는 순서: 차례 막대·단계 줄·[화면 열기] */
+.asks-prog { height: 4px; border-radius: 2px; background: var(--line); overflow: hidden; }
+.asks-prog > span { display: block; height: 100%; background: var(--accent); }
+.asks-card .asks-where { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+.asks-go { margin-left: auto; }
+.asks-steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--sp-2); max-height: 45vh; overflow: auto; }
+.asks-steps > li { display: flex; gap: var(--sp-2); align-items: flex-start; line-height: 1.5; }
+.asks-num { flex: none; width: 22px; height: 22px; border-radius: 50%; background: var(--accent-soft); color: var(--accent);
+    font-size: var(--t-sm); font-weight: 600; display: grid; place-items: center; margin-top: 1px; }
+.asks-do { color: var(--ink); }
+.asks-see { color: var(--ok); font-size: var(--t-sm); }

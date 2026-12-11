@@ -135,6 +135,18 @@ class AsksTest(unittest.TestCase):
         self.assertTrue(any(c["urgent"] for c in cs))
         self.assertEqual(len({c["id"] for c in cs}), len(cs))
         asks.read_decisions()
+        # 12-11 따라 하는 순서: 진짜 문서의 줄은 모두 '① 누를 것 → 이렇게 보이면 됨' 모양, 개발 꼬리표 없이
+        for c in cs:
+            self.assertTrue(c["steps"], f"PC-CHECKS '{c['title']}' 에 ① ② 단계가 없음 — 줄 모양은 PC-CHECKS 맨 위")
+            self.assertNotRegex(c["text"], r"#\d|0\.6\.\d|원격", f"PC-CHECKS '{c['title']}' 에 PR·판 번호·원격 기록")
+        self.assertEqual([c["order"] for c in cs], list(range(1, len(cs) + 1)))
+
+    def test_steps(self):
+        st = asks.steps("① [평가] → [+ 과목] → 카드가 되면 됨 ② 확장 ↻ 다시 로드 → [세특] 탭 ③ 걸린 시간 → 메모에")
+        self.assertEqual(st[0], {"do": "[평가] → [+ 과목]", "see": "카드가 되면 됨"})
+        self.assertEqual(st[1], {"do": "확장 ↻ 다시 로드 → [세특] 탭", "see": ""})
+        self.assertEqual(st[2]["see"], "메모에")
+        self.assertEqual(asks.steps("동그라미 없는 옛 줄"), [])
 
 
 class AsksApiTest(unittest.TestCase):

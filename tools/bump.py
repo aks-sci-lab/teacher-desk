@@ -37,6 +37,7 @@ OLD_CHANGELOG = re.compile(r"^(- \d{4}-\d{2}-\d{2}\s*[:：]\s*)" + PLACEHOLDER +
 OLD_WHATSNEW = re.compile(r"^-\s*" + PLACEHOLDER + r"\s*[:：]?\s*(.+?)\s*$")
 LEADING_STAMP = re.compile(r"^(\d{4}-\d{2}-\d{2}|\d+\.\d+\.\d+)\b")
 URGENT = "지금 꼭 볼 것"
+PC_LINE = re.compile(r"^\*\*[^*]+\*\*[:：]\s*①")   # 12-11 선생님 "쉽게 할 수 있도록 전체 내용을 시퀀스로" — 앱 카드가 단계로 나눠 보여 줌
 URGENT_MAX = 10
 DEFAULT_WHATSNEW = "보이는 화면은 그대로이고, 안쪽을 다듬었어요."
 KST = timezone(timedelta(hours=9))
@@ -115,6 +116,8 @@ def parse_fragment(path, headings):
             frag["changelog"].append(text)
         elif section == "WHATSNEW":
             frag["whatsnew"].append(text)
+        elif not PC_LINE.match(text):
+            errs.append(f"{rel}:{n}: PC-CHECKS 줄은 '**짧은 제목**: ① 누를 것 → 이렇게 보이면 됨 ② …' 모양(쉬운 말, PR·판 번호 없이 — PC-CHECKS 맨 위)")
         else:
             frag["pc"].append((section[1], text))
     if not frag["changelog"]:

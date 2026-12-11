@@ -30,6 +30,7 @@ STATUSES = {"ok": "됨", "fail": "안 됨"}
 _ITEM = re.compile(r"^(?:\d+\.|-)\s+(.+?)\s*$")
 _TAG = re.compile(r"^\(([^)]{1,40})\)\s*")
 _BOLD = re.compile(r"^\*\*(.+?)\*\*\s*(\([^)]{1,40}\))?")
+_STEP = re.compile(r"[①-⑳]")
 _ASK_HEAD = re.compile(r"^##\s+([a-z0-9][a-z0-9-]{0,40})\s*[:：]\s*(.+?)\s*$")
 
 
@@ -63,8 +64,22 @@ def _title(body):
     return (text, "") if len(text) <= TITLE_MAX else (text[:TITLE_MAX - 1].rstrip() + "…", text)
 
 
+def steps(detail):
+    """'① 누를 것 → 이렇게 보이면 됨 ② …' → [{'do', 'see'}] (12-11 선생님 "쉽게 할 수 있도록 전체 내용을 시퀀스로").
+    동그라미 번호가 없으면 빈 목록(예전 모양 줄은 설명 글 그대로 보여 줌)."""
+    marks = list(_STEP.finditer(detail))
+    out = []
+    for i, m in enumerate(marks):
+        part = detail[m.end():marks[i + 1].start() if i + 1 < len(marks) else len(detail)].strip()
+        do, arrow, see = part.rpartition("→")     # 마지막 '→' 뒤가 '…면 됨'·'메모에' 일 때만 '보이면 됨' 칸
+        if not arrow or not re.search(r"됨|메모에", see):
+            do, see = part, ""
+        out.append({"do": do.strip(), "see": see.strip()})
+    return out
+
+
 def read_checks(path=None):
-    """PC-CHECKS.md → [{id, section, title, tag, text(제목 뒤 설명), hash, urgent}]"""
+    """PC-CHECKS.md → [{id, section, title, tag, text(제목 뒤 설명), steps, order(파일 차례), hash, urgent}]"""
     try:
         lines = (path or CHECKS_FILE).read_text(encoding="utf-8").splitlines()
     except OSError:
@@ -97,7 +112,7 @@ def read_checks(path=None):
             n += 1
         seen.add(cid)
         out.append({"id": cid, "section": section, "title": title, "tag": tag,
-                    "text": detail, "hash": _h(raw.strip()), "urgent": top.startswith(URGENT)})
+                    "text": detail, "steps": steps(detail), "order": len(out) + 1, "hash": _h(raw.strip()), "urgent": top.startswith(URGENT)})
     return out
 
 
