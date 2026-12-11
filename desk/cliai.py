@@ -35,7 +35,16 @@ _last_end = 0.0
 # 진짜 안내문(한국어)은 지금처럼 표준 입력으로 (명령 줄에 긴 한국어를 넣으면 윈도우 cmd 가 깨뜨릴 수 있음).
 CLAUDE_LIGHT = ["--tools", "", "--strict-mcp-config", "--disable-slash-commands", "--no-session-persistence",
                 "--system-prompt", "Follow the instructions in the message exactly. Do not use tools."]
-_plain_claude = False   # 예전 CLI 가 위 옵션을 모르면 옵션 없이 다시 묻고, 앱을 끌 때까지 그대로
+# 2026-12-10 보안: 쪽지·공문처럼 남이 쓴 글이 질문에 들어가므로 그 글 속 지시로 AI 가 파일을 읽거나 명령을 돌리지 못하게
+# 세 CLI 모두 도구를 끔(가짜 서버로 CLI 가 보내는 도구 목록을 세어 확인). 예전에는 Claude Code 가 위 옵션을 모르면
+# 옵션 없이 다시 물었는데 그때 명령 실행·파일 쓰기 도구가 켜졌음 → 다시 묻지 않고 업데이트하라고 안내.
+# · Gemini CLI: 모든 도구를 막는 규칙 파일(정책 엔진)을 임시 폴더에 두고 --admin-policy 로 넘김, 확장·MCP 도 끔.
+#   (--approval-mode plan 은 오히려 파일 쓰기 도구가 켜지므로 쓰지 않음)
+# · Codex CLI: read-only 여도 명령 실행 도구가 있어 기능(feature)으로 끄고, 웹 검색도 끔. 사용자 설정(MCP 등)은 읽지 않음.
+GEMINI_POLICY = "desk-no-tools.toml"
+GEMINI_POLICY_TEXT = '[[rule]]\ntoolName = "*"\ndecision = "deny"\npriority = 999\n'
+CODEX_LOCK = ["--disable", "shell_tool", "--disable", "unified_exec", "--disable", "view_image",
+              "--disable", "multi_agent", "-c", "web_search=disabled", "--ignore-user-config", "--ephemeral"]
 MAX_OUTPUT = 200_000
 MODEL_NAME = re.compile(r"[A-Za-z0-9._:-]{1,120}")
 ANSI = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
@@ -88,19 +97,26 @@ def need(provider):
     return path
 
 
-def command(provider, path, model):
-    """정해 둔 옵션 + 검사한 모델 이름만. 질문은 표준 입력으로."""
+def check_model(model):
     if model and not MODEL_NAME.fullmatch(model):
         raise ai.AIError("CLI 모델 이름은 영문·숫자·점·밑줄·하이픈·콜론 120자 이내로 입력하세요.")
+
+
+def command(provider, path, model, cwd):
+    """정해 둔 옵션 + 검사한 모델 이름만. 질문은 표준 입력으로. cwd 는 이번 질문만 쓰는 빈 임시 폴더
+    (Gemini 도구 막기 규칙 파일을 여기에 씀)."""
+    check_model(model)
     if provider == "claude_cli":
-        cmd = [path, "-p", "--output-format", "text"]
-        if not _plain_claude:
-            cmd += CLAUDE_LIGHT
+        cmd = [path, "-p", "--output-format", "text"] + CLAUDE_LIGHT
         return cmd + (["--model", model] if model else [])
     if provider == "gemini_cli":
-        return [path] + (["-m", model] if model else [])
-    # Codex: exec 는 한 번 답하고 끝남, '-' 는 표준 입력에서 질문 읽기, 읽기 전용
-    cmd = [path, "exec", "--skip-git-repo-check", "--sandbox", "read-only", "--color", "never"]
+        policy = os.path.join(cwd, GEMINI_POLICY)
+        with open(policy, "w", encoding="utf-8") as f:
+            f.write(GEMINI_POLICY_TEXT)
+        return [path, "--admin-policy", policy, "-e", "none", "--allowed-mcp-server-names", "none"] \
+            + (["-m", model] if model else [])
+    # Codex: exec 는 한 번 답하고 끝남, '-' 는 표준 입력에서 질문 읽기, 읽기 전용 + 도구 끄기
+    cmd = [path, "exec", "--skip-git-repo-check", "--sandbox", "read-only", *CODEX_LOCK, "--color", "never"]
     return cmd + (["-m", model] if model else []) + ["-"]
 
 
@@ -203,10 +219,23 @@ def _error_summary(err):
     return " / ".join(picked[:2])[:300]
 
 
+_OLD_CLI = re.compile(r"unknown (?:option|argument|arguments|feature)|unexpected argument|unrecognized (?:option|argument)", re.I)
+UPDATE_HINT = {
+    "claude_cli": "명령 프롬프트에서 'claude update' 로 업데이트하세요.",
+    "gemini_cli": "설정 → AI 의 CLI [연결]을 다시 누르거나 'npm install -g @google/gemini-cli' 로 업데이트하세요.",
+    "codex_cli": "설정 → AI 의 CLI [연결]을 다시 누르거나 'npm install -g @openai/codex' 로 업데이트하세요.",
+}
+
+
+def old_cli(err, out=""):
+    """도구를 끄는 옵션을 모르는 예전 CLI 인지 (옵션 없이 다시 묻지 않음)."""
+    return bool(_OLD_CLI.search(err + "\n" + out))
+
+
 def ask(provider, model, question, system, timeout=TIMEOUT, images=()):
-    global _last_end, _plain_claude
+    global _last_end
     path = need(provider)
-    cmd = command(provider, path, model)
+    check_model(model)
     prompt = f"{system}\n\n{question}\n"
     from . import cliconnect
     # 0.6.73 TERM=dumb 는 Gemini CLI 에서 'Basic terminal detected' 경고를 띄우므로 대신 NO_COLOR=1 만 사용
@@ -220,6 +249,7 @@ def ask(provider, model, question, system, timeout=TIMEOUT, images=()):
             time.sleep(rest)
         with applog.timed("ai", "CLI AI 질문", cli=TOOLS[provider][0], model=model or "기본"):
             with tempfile.TemporaryDirectory(prefix="desk-cli-") as cwd:
+                cmd = command(provider, path, model, cwd)
                 run_cmd, stdin = with_images(provider, cmd, prompt, cwd, images)
                 try:
                     r = _run(run_cmd, input=stdin, timeout=timeout, cwd=cwd, env=env)
@@ -233,10 +263,9 @@ def ask(provider, model, question, system, timeout=TIMEOUT, images=()):
     out = ANSI.sub("", (r.stdout or "")[:MAX_OUTPUT]).strip()
     if images and provider == "claude_cli":
         out = stream_result(r.stdout or "").strip()
-    if (provider == "claude_cli" and r.returncode != 0 and not _plain_claude
-            and "unknown option" in ((r.stderr or "") + (r.stdout or "")).lower()):
-        _plain_claude = True   # 예전 Claude Code: 가벼운 옵션 없이 한 번 더
-        return ask(provider, model, question, system, timeout=timeout, images=images)
+    if r.returncode != 0 and old_cli(r.stderr or "", r.stdout or ""):
+        raise ai.AIError(f"{label} 가 오래된 판이라 도구를 끄는 옵션을 모릅니다. 안전을 위해 보내지 않았습니다. "
+                         f"{UPDATE_HINT[provider]}", kind="old", fatal=True)
     if r.returncode != 0 or not out:
         err = ANSI.sub("", (r.stderr or "") + "\n" + (r.stdout or "")).strip()
         summary = _error_summary(err)

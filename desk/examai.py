@@ -152,18 +152,20 @@ def _cli(provider, model, system, text, images):
                 f = Path(cwd) / f"img{k + 1}.{mime.split('/')[1]}"
                 f.write_bytes(raw)
                 files += ["-i", str(f)]
-            cmd = [path, "exec", *files, "--skip-git-repo-check", "--sandbox", "read-only", "--ephemeral",
-                   "--color", "never", "-m", model, "-"]
+            cmd = cliai.command(provider, path, model, cwd)   # 읽기 전용 + 명령 실행·웹 검색 도구 끔 (2026-12-10)
+            cmd = cmd[:2] + files + cmd[2:]
             stdin = f"{system}\n\n{text}\n\n(파일을 읽거나 명령을 실행하지 말고, 요청한 형식의 답만 출력하세요.)\n"
         else:
             if images:
                 raise ExamAIError("Gemini CLI 로는 답안 그림을 보낼 수 없습니다. 글자 읽기(📝)는 Claude Code·Codex 나 API 키 연결을 고르세요.", 400)
-            cmd = cliai.command(provider, path, model)
+            cmd = cliai.command(provider, path, model, cwd)   # 모든 도구를 막는 규칙 파일과 함께
             stdin = f"{system}\n\n{text}\n"
         try:
             r = cliai._run(cmd, input=stdin, timeout=TIMEOUT, cwd=cwd, env=env)
         except Exception as e:   # noqa: BLE001 — 시간 넘김·실행 실패
             raise ExamAIError(f"{label} 가 답하지 못했습니다({type(e).__name__}). 로그인·설치를 확인하세요.", 502) from None
+    if r.returncode != 0 and cliai.old_cli(r.stderr or "", r.stdout or ""):
+        raise ExamAIError(f"{label} 가 오래된 판이라 도구를 끄는 옵션을 모릅니다. {cliai.UPDATE_HINT[provider]}", 502)
     out = cliai.ANSI.sub("", (r.stdout or "")[:cliai.MAX_OUTPUT * 50])
     if provider == "claude_cli":
         result = None
