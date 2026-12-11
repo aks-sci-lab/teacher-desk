@@ -49,7 +49,7 @@ const HWPT={
    if(n==='tc'){if(!end){const c={x:[]};(t.rows[t.rows.length-1]||(t.rows[0]=[])).push(c);t.cur=c}else t.cur=null}}
   if(para)out.push(para);return out.join('\n')},
  async hwpx(buf,name){let files;
-  if(typeof HX!=='undefined'&&HX.open){try{files=(await HX.open(buf)).files}catch(e){if(e.code!=='PW')throw e;const pw=prompt(`"${name||'한글 파일'}"에 문서 암호가 걸려 있습니다. 암호를 넣으면 이 컴퓨터 안에서만 풀어 글자를 읽습니다(암호는 저장하지 않음).`);if(!pw)throw new Error('암호를 넣지 않아 읽지 않았습니다.');files=(await HX.open(buf,pw)).files}}
+  if(typeof HX!=='undefined'&&HX.open){try{files=(await HX.open(buf)).files}catch(e){if(e.code!=='PW')throw e;const pw=await appPrompt(`"${name||'한글 파일'}"에 문서 암호가 걸려 있습니다. 암호를 넣으면 이 컴퓨터 안에서만 풀어 글자를 읽습니다(암호는 저장하지 않음).`,'',{type:'password'});if(!pw)throw new Error('암호를 넣지 않아 읽지 않았습니다.');files=(await HX.open(buf,pw)).files}}
   else{const z=zipCap(await JSZip.loadAsync(buf));files={};for(const p of Object.keys(z.files))if(/^Contents\/section\d+\.xml$/.test(p))files[p]=await z.file(p).async('uint8array')}
   const secs=Object.keys(files).filter(p=>/^Contents\/section\d+\.xml$/.test(p)).sort((a,b)=>+a.match(/\d+/)[0]-+b.match(/\d+/)[0]);
   if(!secs.length)throw new Error('한글(hwpx) 파일에서 본문을 찾지 못했습니다.');
@@ -213,13 +213,13 @@ var PF={
  down(e){const el=e.currentTarget,r=el.getBoundingClientRect(),pg=+el.dataset.pg,sx=(e.clientX-r.left)/r.width,sy=(e.clientY-r.top)/r.height,t=document.createElement('i');t.className='tmp';el.appendChild(t);el.setPointerCapture?.(e.pointerId);e.preventDefault();
   let b={x:sx,y:sy,w:0,h:0};const mv=ev=>{const x=Math.min(1,Math.max(0,(ev.clientX-r.left)/r.width)),y=Math.min(1,Math.max(0,(ev.clientY-r.top)/r.height));b={x:Math.min(sx,x),y:Math.min(sy,y),w:Math.abs(x-sx),h:Math.abs(y-sy)};Object.assign(t.style,{left:b.x*100+'%',top:b.y*100+'%',width:b.w*100+'%',height:b.h*100+'%'})};
   const up=()=>{el.removeEventListener('pointermove',mv);el.removeEventListener('pointerup',up);t.remove();if(b.w>.01&&b.h>.005){PF.ED.masks.push({pg,...b,k:PF.ED.masks.some(m=>m.k==='name')?'':'name'});PF.edRender()}};el.addEventListener('pointermove',mv);el.addEventListener('pointerup',up)},
- async edSave(){const E=PF.ED;if(!E.use.length)return alert('채점에 쓸 쪽을 하나 이상 고르세요.');if(Math.max(...E.use)>E.pps)return alert(`채점에 쓰는 쪽(${Math.max(...E.use)}쪽)이 학생 한 명 스캔 쪽수(${E.pps}쪽)보다 큽니다.`);
-  if(!E.masks.length&&!confirm('개인정보 가림 칸이 없습니다. 학번·이름이 AI로 보내질 수 있습니다. 그대로 저장할까요?'))return;
+ async edSave(){const E=PF.ED;if(!E.use.length)return appAlert('채점에 쓸 쪽을 하나 이상 고르세요.');if(Math.max(...E.use)>E.pps)return appAlert(`채점에 쓰는 쪽(${Math.max(...E.use)}쪽)이 학생 한 명 스캔 쪽수(${E.pps}쪽)보다 큽니다.`);
+  if(!E.masks.length&&!await appConfirm('개인정보 가림 칸이 없습니다. 학번·이름이 AI로 보내질 수 있습니다. 그대로 저장할까요?'))return;
   /* v44.11 저장 전에 한 번 '가린 모습'을 보여 주고 [이름이 안 보여요]를 눌러야 저장(공유 준비: 이름 가림 확인) */
   if(E.masks.length&&!E.ok){E.pv=1;E.ask=1;PF.edRender();$('#pfdb').scrollTop=0;return}
   const old=S.sheet;S.sheet={name:E.name,n:E.n,pps:E.pps,use:E.use.slice().sort((a,b)=>a-b),masks:E.masks.map(m=>({pg:m.pg,x:+(+m.x).toFixed(4),y:+(+m.y).toFixed(4),w:+(+m.w).toFixed(4),h:+(+m.h).toFixed(4),...(m.k==='name'?{k:'name'}:{})})),stamp:E.stamp!==false,th:E.th,text:E.text||old?.text||'',at:Date.now()};
   const op=S.pps;S.pps=S.sheet.pps;S.grp=S.sheet.pps>1?'seq':(S.grp||'seq');PF.autoTpl();$('#pfd').close();await save();render();
-  if(op!==S.pps&&rgNeed()&&confirm(`학생 한 명 쪽수를 ${S.pps}쪽으로 바꿨습니다. 이미 올린 답안지도 ${S.pps}쪽씩 다시 묶을까요?\n(묶음이 바뀐 학생은 채점 결과를 비웁니다. [취소]하면 나중에 📑 쪽 묶음 확인의 "다시 묶기"로 할 수 있습니다.)`))await regroup(S.pps);
+  if(op!==S.pps&&rgNeed()&&await appConfirm(`학생 한 명 쪽수를 ${S.pps}쪽으로 바꿨습니다. 이미 올린 답안지도 ${S.pps}쪽씩 다시 묶을까요?\n(묶음이 바뀐 학생은 채점 결과를 비웁니다. [취소]하면 나중에 📑 쪽 묶음 확인의 "다시 묶기"로 할 수 있습니다.)`))await regroup(S.pps);
   if(S.pages.some(p=>!p.skip)){recropAll()}
   if(S.plan?.areas?.length>1&&!old){const k=PF.best(S.plan.areas);if(k!==S.plan.pick)PF.pick(k,true)}
   msg(`활동지 양식을 저장했습니다: 학생 한 명 ${S.sheet.pps}쪽 · 채점 ${S.sheet.use.join('·')}쪽 · 가림 ${S.sheet.masks.length}칸. 학생 활동지를 올리면 바로 채점합니다.`)},
@@ -227,8 +227,8 @@ var PF={
  rubOk(){const R=S.qs.flatMap(q=>isRub(q)?(q.rub||[]):[]);return R.length>0&&R.every(e=>(e.lv||[]).length&&e.lv.every(l=>l.pts!==''&&l.pts!=null&&isFinite(+l.pts)))},
  async stuUp(fs,pre){/* v42.2: pre = 한 번에 올리기(auto)에서 방금 이 스캔으로 양식·쪽수를 정함 → 쪽수 질문·쪽 모양 분석을 또 하지 않음 */
   if(pre&&pfOn()){}else if(!pfOn()||S.sheet?.auto&&!S.pages.some(p=>!p.skip))await PF.sheetFromScans(fs,S.sheet?.text||'');
-  else if(!S.pages.some(p=>!p.skip)){const v=PF.askPps(S.sheet.pps||S.pps||1,0);if(v!==S.sheet.pps){sheetResize(v);S.pps=v;if(v>1)S.grp='seq';await save()}}/* v42: 양식을 올렸어도 처음 올릴 때 학습지 쪽수 확인 *//* v29: 양식을 안 올렸으면 학생 스캔에서 쪽수·채점 쪽·가림을 정함(창 없이, 결과는 알림으로) */
-  if(!S.qs.length)return alert('먼저 ① 평가계획서를 올려 평가 기준을 넣으세요.');
+  else if(!S.pages.some(p=>!p.skip)){const v=await PF.askPps(S.sheet.pps||S.pps||1,0);if(v!==S.sheet.pps){sheetResize(v);S.pps=v;if(v>1)S.grp='seq';await save()}}/* v42: 양식을 올렸어도 처음 올릴 때 학습지 쪽수 확인 *//* v29: 양식을 안 올렸으면 학생 스캔에서 쪽수·채점 쪽·가림을 정함(창 없이, 결과는 알림으로) */
+  if(!S.qs.length)return appAlert('먼저 ① 평가계획서를 올려 평가 기준을 넣으세요.');
   /* v29: 기준에 점수가 다 있으면 확인 단추 없이 채점 */if(PF.rubOk()){const a=AG();a.ok={...(a.ok||{}),A:true}}
   PF.autoTpl();PF.lastOdd=0;RUN.lab='📥 학생 활동지 올리기 (쪽 나누기·가림)';await upPages(fs);if(stop)return;
   await NM.run();/* v31 학번·이름 읽기·대조(이 기기 안에서) */if(stop)return;
@@ -377,7 +377,7 @@ JSON만: {"text":"전사(줄바꿈은 \\n)","unc":[{"i":1,"b":[0.1,0.2,0.15,0.03
   if(!th.length)throw new Error('학생 스캔에서 쪽을 읽지 못했습니다.');
   let D=PF.period(sig,fs.length,lens,ink);
   /* v42: 처음부터 교사가 학습지 쪽수를 확인(스캔에서 짐작한 값이 기본값). 다르게 고치면 그 쪽수로 쪽 모양을 다시 나눔 */
-  const v=PF.askPps(D.P,D.backs);if(v!==D.P)D=PF.period(sig,fs.length,lens,ink,v);const P=Math.max(1,D.P);
+  const v=await PF.askPps(D.P,D.backs);if(v!==D.P)D=PF.period(sig,fs.length,lens,ink,v);const P=Math.max(1,D.P);
   /* 쪽 자리마다 대표 쪽의 잉크 → 거의 빈 자리(양면 스캔 뒷면)는 채점 안 함 */
   const av=D.rep.map(t=>ink[t]),mx=Math.max(...av),use=[];av.forEach((v,j)=>{if(j!==D.blankSlot&&v>=Math.max(.04,mx*.08))use.push(j+1)});if(!use.length)use.push(1);
   const rep=D.rep.map(t=>th[t]);
@@ -396,8 +396,8 @@ JSON만: {"text":"전사(줄바꿈은 \\n)","unc":[{"i":1,"b":[0.1,0.2,0.15,0.03
   /* 1쪽이 바뀌었을 수 있으니 1쪽 가림 칸(학번·이름 줄)을 새 1쪽 그림에서 다시 찾음(다른 쪽 가림 칸은 그대로) */
   const m1=await PF.lineMask(sh.th[0]);sh.masks=[{...m1,k:'name'},...(sh.masks||[]).filter(m=>m.pg>1&&m.pg<=N)];sh.at=Date.now();PF.autoTpl();return JSON.stringify([m1])!==om},
  /* 학습지 쪽수 묻기: 취소하면 올리기를 멈춤 */
- askPps(def,backs){for(;;){const a=prompt(`📄 학생 한 명의 학습지는 몇 쪽(면)인가요?\n\n스캔을 보고 ${def}쪽으로 짐작했습니다${backs?` (양면 스캔의 빈 뒷면 ${backs}쪽은 세지 않음)`:''}. 맞으면 [확인], 다르면 숫자를 고쳐 주세요.\n· 빈 뒷면은 세지 마세요.\n· 한 쪽이 모자란 학생(${def}쪽 중 ${Math.max(1,def-1)}쪽만 있음)은 ⏳ 결시·재응시로 표시합니다.`,String(def));
-   if(a===null)throw new Error('학습지 쪽수를 정하지 않아 올리기를 멈췄습니다. 다시 올리고 쪽수를 확인해 주세요.');const v=parseInt(String(a).replace(/[^0-9]/g,''),10);if(v>=1&&v<=30)return v;alert('1~30 사이의 숫자로 써 주세요.')}},
+ async askPps(def,backs){for(;;){const a=await appPrompt(`📄 학생 한 명의 학습지는 몇 쪽(면)인가요?\n\n스캔을 보고 ${def}쪽으로 짐작했습니다${backs?` (양면 스캔의 빈 뒷면 ${backs}쪽은 세지 않음)`:''}. 맞으면 [확인], 다르면 숫자를 고쳐 주세요.\n· 빈 뒷면은 세지 마세요.\n· 한 쪽이 모자란 학생(${def}쪽 중 ${Math.max(1,def-1)}쪽만 있음)은 ⏳ 결시·재응시로 표시합니다.`,String(def));
+   if(a===null)throw new Error('학습지 쪽수를 정하지 않아 올리기를 멈췄습니다. 다시 올리고 쪽수를 확인해 주세요.');const v=parseInt(String(a).replace(/[^0-9]/g,''),10);if(v>=1&&v<=30)return v;await appAlert('1~30 사이의 숫자로 써 주세요.')}},
  /* v42: 학습지가 N쪽인데 N-1쪽만 있는 학생 = 결시 또는 재응시 → ⏳(보강 기다림: 그 쪽을 올리면 그 학생만 다시 채점)로 미리 표시 */
  reMark(){if(!pfOn())return 0;const N=S.sheet?.pps||S.pps||1;let n=0;if(N<2)return 0;for(const p of S.pages){if(p.skip||p.absMode)continue;const A=PF.absOf(p);if(A.length===1&&pgN(p)===N){p.absMode='wait';p.absRe=1;n++}}return n},
  note(t,k){S.pfNotes=(S.pfNotes||[]).filter(x=>(x.k!==k||!k)&&x.t!==t);S.pfNotes.push({t,k:k||'',at:Date.now()})},
@@ -406,10 +406,10 @@ JSON만: {"text":"전사(줄바꿈은 \\n)","unc":[{"i":1,"b":[0.1,0.2,0.15,0.03
   try{const im=PF.paint(await load(S.sheet.th[0]),1,'No.001'),u=im.toDataURL?im.toDataURL('image/jpeg',.8):S.sheet.th[0];
    const d=await llm([img(u),{type:'text',text:`이 그림은 학생 활동지 1쪽입니다(개인정보는 흰색으로 지움). 아래 평가계획서의 수행평가 영역 중 이 활동지에 해당하는 것의 번호를 고르세요.\n${P.areas.map((a,k)=>`${k}: ${a.name} — ${a.how}`).join('\n')}\nJSON만: {"k":번호}`}],'think');
    const k=+d?.k;if(Number.isInteger(k)&&P.areas[k]&&k!==P.pick)PF.pick(k,true)}catch(e){console.warn('영역 고르기',e)}},
- async auto(fs){fs=[...fs];if(!fs.length)return;if(S.kind!=='perf')return alert('수행평가에서 쓰는 기능입니다.');
+ async auto(fs){fs=[...fs];if(!fs.length)return;if(S.kind!=='perf')return appAlert('수행평가에서 쓰는 기능입니다.');
   RUN.lab='📂 한 번에 올리기 (나누기 → 양식 → 평가계획서 → 채점)';msg('올린 파일을 나누는 중…');const R=await PF.classify(fs);
   msg(`평가계획서 ${R.plan.length}개 · 빈 활동지 ${R.sheet.length}개 · 학생 스캔 ${R.stu.length}개${R.roster.length?' · 학생 명렬 '+R.roster.length+'개':''}로 나눴습니다.`);
-  for(const f of R.roster){try{NM.set(await NM.fromFile(f),f.name)}catch(e){PF.note('학생 명렬 '+f.name+': '+e.message,'warn')}}
+  for(const f of R.roster){try{await NM.set(await NM.fromFile(f),f.name)}catch(e){PF.note('학생 명렬 '+f.name+': '+e.message,'warn')}}
   let text='';for(const f of R.sheet)text+=await docText(f).catch(()=>'');
   if(R.stu.length){if(!pfOn()||S.sheet?.auto)await PF.sheetFromScans(R.stu,text.slice(0,3000))}
   else if(R.sheet.length&&!pfOn()){S.pfAuto=1;await PF.sheetUp([R.sheet[0]]);return}/* 학생 스캔 없이 빈 활동지만: 예전처럼 쪽·가림 창 */
@@ -417,7 +417,7 @@ JSON만: {"text":"전사(줄바꿈은 \\n)","unc":[{"i":1,"b":[0.1,0.2,0.15,0.03
   if(R.plan.length){await PF.planUp(R.plan[0]);if(stop)return;await PF.pickAI();const a=AG();a.ok={...(a.ok||{}),A:true};/* 확인 단추 없이 이 기준으로 채점(결과 카드에서 바꿀 수 있음) */
    const ar=S.plan.areas[S.plan.pick];if(WSCUR?.autoTitle&&ar){WSCUR.title=ar.name;delete WSCUR.autoTitle;await wsSaveIdx();$('#wsTitle').textContent=wsName(WSCUR)}
    if(S.plan.areas.length>1)PF.note(`평가계획서의 수행평가 ${S.plan.areas.length}개 중 "${ar.name}"을(를) 골랐습니다. 다르면 ① 카드의 목록에서 바꾸세요.`,'area');await save()}
-  else if(!S.qs.length){render();return alert('평가계획서를 찾지 못했습니다. 평가계획서(PDF·한글)를 함께 올려 주세요.')}
+  else if(!S.qs.length){render();return appAlert('평가계획서를 찾지 못했습니다. 평가계획서(PDF·한글)를 함께 올려 주세요.')}
   else{const a=AG();a.ok={...(a.ok||{}),A:true}}
   if(R.stu.length)return PF.stuUp(R.stu,1);render()},
  /* 첫 화면: 파일을 고르면 새 수행평가를 만들고 바로 한 번에 올리기 */

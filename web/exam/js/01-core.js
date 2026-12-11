@@ -119,7 +119,7 @@ function saveWarn(){const e=$('#saveWarn');if(!e)return;e.hidden=!SAVEERR;e.text
 async function save(){if(!WSCUR)return true;try{await tx('k','readwrite',s=>{s.put(lite(),SK)});wsTouch();if(SAVEERR){SAVEERR='';saveWarn();msg('저장이 다시 정상으로 됩니다.')}return true}
  catch(e){const first=!SAVEERR,q=/quota/i.test(String(e?.name||'')+' '+String(e?.message||''));SAVEERR=q?'저장 공간 부족':String(e?.message||'저장 실패').slice(0,80);saveWarn();
   msg(`⚠ 자동 저장 실패(${SAVEERR}) — 새로고침하면 마지막 저장 이후 작업이 사라질 수 있습니다.`);
-  if(first)setTimeout(()=>alert(`⚠ 자동 저장에 실패했습니다: ${SAVEERR}\n\n새로고침하거나 창을 닫으면 마지막 저장 이후 작업이 사라질 수 있습니다.\n${q?'⋯ 관리 → 💾 전체 백업 저장으로 먼저 백업한 뒤, 끝난 학급의 답안지를 지워 공간을 확보하세요.':'⋯ 관리 → 💾 전체 백업 저장으로 먼저 백업하세요.'}`),0);return false}}
+  if(first)setTimeout(()=>appAlert(`⚠ 자동 저장에 실패했습니다: ${SAVEERR}\n\n새로고침하거나 창을 닫으면 마지막 저장 이후 작업이 사라질 수 있습니다.\n${q?'⋯ 관리 → 💾 전체 백업 저장으로 먼저 백업한 뒤, 끝난 학급의 답안지를 지워 공간을 확보하세요.':'⋯ 관리 → 💾 전체 백업 저장으로 먼저 백업하세요.'}`),0);return false}}
 /* ===== 전체 백업: 문항·기준·답안지·캡처 이미지·점수·설정(API 키 제외)·API 로그를 JSON 파일 하나로 ===== */
 const BKV=1;
 const blobData=b=>new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(r.result);r.onerror=()=>no(new Error('이미지 읽기 실패'));r.readAsDataURL(b)});
@@ -134,7 +134,7 @@ function backupSave(){go(async()=>{await save();const st=lite(),ids=allImgIds();
 async function backupLoad(f){if(!f)return;msg('백업 파일을 읽는 중…');let d;try{d=JSON.parse(await f.text())}catch(e){throw new Error('백업 파일을 읽지 못했습니다(JSON 형식이 아님): '+e.message)}
  if(d?.app!=='essay-grader-backup'||!d.S||!Array.isArray(d.S.pages))throw new Error('이 앱의 전체 백업 파일이 아닙니다.');if(+d.ver>BKV)throw new Error('더 새 버전의 앱에서 만든 백업입니다. 새 버전 파일로 여세요.');
  const I=Object.entries(d.imgs||{});
- if(!confirm(`백업(${d.at?new Date(d.at).toLocaleString('ko-KR'):'날짜 모름'})을 불러올까요?\n문항 ${(d.S.qs||[]).length}개 · 답안지 ${d.S.pages.length}장 · 이미지 ${I.length}개\n\n⚠ 지금 이 브라우저의 자료는 모두 백업 내용으로 바뀝니다. 지금 자료도 필요하면 취소하고 먼저 "💾 전체 백업 저장"을 하세요.`)){msg('불러오기를 취소했습니다.');return}
+ if(!await appConfirm(`백업(${d.at?new Date(d.at).toLocaleString('ko-KR'):'날짜 모름'})을 불러올까요?\n문항 ${(d.S.qs||[]).length}개 · 답안지 ${d.S.pages.length}장 · 이미지 ${I.length}개\n\n⚠ 지금 이 브라우저의 자료는 모두 백업 내용으로 바뀝니다. 지금 자료도 필요하면 취소하고 먼저 "💾 전체 백업 저장"을 하세요.`)){msg('불러오기를 취소했습니다.');return}
  let n=0;for(const[id,u]of I){const b=await dataToBlob(u);await tx('img','readwrite',s=>{s.put(b,id)});if(++n%20==0){msg(`이미지 복원 중… ${n}/${I.length}`);setProg(n,I.length)}}setProg(0,0);
  await tx('k','readwrite',s=>{s.put(d.S,SK)});if(Array.isArray(d.log)){LOG=d.log;await logSave()}
  if(d.cfg&&typeof d.cfg=='object'){for(const id of CF)if(!NOCFG.includes(id)&&d.cfg[id]!=null)$('#'+id).value=d.cfg[id];for(const id of CB)if(d.cfg[id]!=null)$('#'+id).checked=!!d.cfg[id];cfgSave();applyView()}
@@ -205,8 +205,8 @@ const OT={imgs:[],open(){OT.imgs=[];$('#otImgs').textContent='';$('#otOut').inne
   OT.imgs=out.slice(0,6);$('#otImgs').innerHTML=OT.imgs.map(u=>`<img src="${u}" style="height:90px;border:1px solid var(--line2);margin:2px">`).join('')+(out.length>6?' <small>(앞 6쪽만)</small>':'')},
  norm(t){return String(t||'').replace(/\(\?\)|□/g,'').replace(/[^\p{L}\p{N}]/gu,'')},
  lev(a,b){let p=Array.from({length:b.length+1},(_,j)=>j);for(let i=1;i<=a.length;i++){const c=[i];for(let j=1;j<=b.length;j++)c[j]=Math.min(p[j]+1,c[j-1]+1,p[j-1]+(a[i-1]!==b[j-1]?1:0));p=c}return p[b.length]},
- async run(){const ref=$('#otRef').value,M=[...$('#otM').querySelectorAll('input:checked')].map(x=>x.value);if(!OT.imgs.length||!OT.norm(ref)||!M.length)return alert('그림(또는 PDF), 정답 전사, 모델을 모두 정하세요.');
-  if(!confirm(`그림 ${OT.imgs.length}장을 모델 ${M.length}개에 한 번씩 보냅니다(이름·학번 칸은 미리 가린 그림을 쓰세요). 진행할까요?`))return;
+ async run(){const ref=$('#otRef').value,M=[...$('#otM').querySelectorAll('input:checked')].map(x=>x.value);if(!OT.imgs.length||!OT.norm(ref)||!M.length)return appAlert('그림(또는 PDF), 정답 전사, 모델을 모두 정하세요.');
+  if(!await appConfirm(`그림 ${OT.imgs.length}장을 모델 ${M.length}개에 한 번씩 보냅니다(이름·학번 칸은 미리 가린 그림을 쓰세요). 진행할까요?`))return;
   const P=await Promise.all(OT.imgs.map(u=>prep(u))),R=OT.norm(ref),rows=[];
   const intro=`한국 학생 손글씨 답안 전사 정확도 시험입니다. 채점하지 말고 전사만 하세요.\n${OCRLIT}인쇄된 글자는 빼고 손글씨만 쪽 순서대로 쓰세요. 확실하지 않은 글자는 바로 뒤에 (?)를 붙이세요. JSON만: {"text":"전사"}`;
   for(const m of M){if(stop)break;msg(`🎯 ${m} 전사 중…`);const t0=Date.now();let t='',er='';try{t=String((await llm([...P.map(x=>img(x.url)),{type:'text',text:intro}],'ocr',false,{model:m}))?.text||'')}catch(e){er=String(e.message||e).slice(0,100)}

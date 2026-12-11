@@ -16,12 +16,12 @@ const ANCH_MAX=6;
 function anchorTxt(q){const L=q.anchors||[];if(!L.length)return'';
  return'기준 예시 답안(교사가 확정한 점수 — 비슷한 답안은 같은 요소 판정을 따르세요):\n'+L.map(a=>`- [${a.score}/${q.pts}점${a.pat?' '+a.pat:''}] "${String(a.text).replace(/\s+/g,' ').slice(0,220)}"${a.note?' / 교사 메모: '+String(a.note).slice(0,80):''}`).join('\n')+'\n'}
 const isAnchor=(p,q)=>(q.anchors||[]).some(a=>a.file===p.file&&a.idx===p.idx);
-function anchorAdd(i,qid){const p=S.pages[i],q=S.qs.find(x=>x.id===qid),r=p?.res[qid];if(!q||!r||!hasT(r))return;
- if(!r.rv||r.score===''||r.score==null)return alert('채점된 답안만 앵커로 지정할 수 있습니다.');
- q.anchors=q.anchors||[];if(isAnchor(p,q))return alert('이미 앵커로 지정된 답안입니다.');
- if(q.anchors.length>=ANCH_MAX)return alert(`앵커 답안은 문항당 ${ANCH_MAX}개까지입니다(채점 지시문이 길어져 비용이 늘어남). 문항 패널의 ⚓ 목록에서 하나를 뺀 뒤 지정하세요.`);
- if(!r.tok&&!confirm('전사 확인 전인 답안입니다. 캡처와 비교해 전사문이 정확한가요?'))return;
- const note=prompt(`${lab(i)} ${qid}번 답안(${r.score}/${q.pts}점 ${patKey(r)})을 앵커 답안으로 지정합니다.\n이 점수가 맞는 이유를 짧게 적으면 AI가 더 정확히 따릅니다(비워도 됨).`,r.tnote||'');if(note===null)return;
+async function anchorAdd(i,qid){const p=S.pages[i],q=S.qs.find(x=>x.id===qid),r=p?.res[qid];if(!q||!r||!hasT(r))return;
+ if(!r.rv||r.score===''||r.score==null)return appAlert('채점된 답안만 앵커로 지정할 수 있습니다.');
+ q.anchors=q.anchors||[];if(isAnchor(p,q))return appAlert('이미 앵커로 지정된 답안입니다.');
+ if(q.anchors.length>=ANCH_MAX)return appAlert(`앵커 답안은 문항당 ${ANCH_MAX}개까지입니다(채점 지시문이 길어져 비용이 늘어남). 문항 패널의 ⚓ 목록에서 하나를 뺀 뒤 지정하세요.`);
+ if(!r.tok&&!await appConfirm('전사 확인 전인 답안입니다. 캡처와 비교해 전사문이 정확한가요?'))return;
+ const note=await appPrompt(`${lab(i)} ${qid}번 답안(${r.score}/${q.pts}점 ${patKey(r)})을 앵커 답안으로 지정합니다.\n이 점수가 맞는 이유를 짧게 적으면 AI가 더 정확히 따릅니다(비워도 됨).`,r.tnote||'');if(note===null)return;
  q.anchors.push({text:String(r.text||'').slice(0,400),score:+r.score,pat:patKey(r),note:String(note).trim().slice(0,120),file:p.file,idx:p.idx,lab:lab(i),at:Date.now()});
  qpKey='';save();render();if($('#ptd').open)patRender();msg(`${qid}번 앵커 답안 ${q.anchors.length}개 — 이후 채점 지시문에 기준 예시로 들어갑니다. 이미 채점된 답안에 반영하려면 🔁 최종 일관성 재채점을 하세요.`)}
 function anchorDel(qid,k){const q=S.qs.find(x=>x.id===qid);if(!q?.anchors?.[k])return;q.anchors.splice(k,1);qpKey='';save();render();msg(`${qid}번 앵커 답안을 뺐습니다(남은 ${q.anchors.length}개).`)}
@@ -34,7 +34,7 @@ const gKey=r=>patKey(r)||(isIdk(r)||r?.blank&&!r?.text?'무응답':'요소 없�
 let PAT=null,PTD=null;
 function patGroups(q){const M=new Map();S.pages.forEach((p,i)=>{if(p.skip)return;const r=p.res[q.id];if(!r||!isGraded(r,q))return;const k=gKey(r);if(!M.has(k))M.set(k,[]);M.get(k).push(i)});return[...M].sort((a,b)=>b[1].length-a[1].length)}
 const patChips=k=>/[○△×]$/.test(k)?k.match(/[^○△×]+[○△×]/g).map(x=>`<i class="pk ${{'○':'o','△':'h','×':'x'}[x.slice(-1)]}">${esc(x)}</i>`).join(''):`<i class="pk">${esc(k)}</i>`;
-function patOpen(qid){const Q=S.qs.filter(q=>!onlyMode(q)&&S.pages.some(p=>!p.skip&&isGraded(p.res[q.id],q)));if(!Q.length)return alert('채점된 답안이 없습니다. 먼저 채점하세요.');
+function patOpen(qid){const Q=S.qs.filter(q=>!onlyMode(q)&&S.pages.some(p=>!p.skip&&isGraded(p.res[q.id],q)));if(!Q.length)return void appAlert('채점된 답안이 없습니다. 먼저 채점하세요.');
  const q=Q.find(x=>x.id==qid)||Q.find(x=>x.id==qOne())||Q[0];PTD={q:q.id,open:{}};$('#ptq').innerHTML=Q.map(x=>`<option value="${esc(x.id)}"${x.id==q.id?' selected':''}>${esc(x.id)}번</option>`).join('');patRender();$('#ptd').showModal()}
 function patRep(L,qid){const T=i=>String(S.pages[i].res[qid].text||'').length,A=[...L].sort((a,b)=>T(a)-T(b));return[...new Set([A[0],A[A.length>>1],A[A.length-1]])]}
 function patRow(i,q){const r=S.pages[i].res[q.id],W=(r.elems||[]).filter(e=>!(e.max&&e.got>=e.max)).map(e=>`${esc(e.no)} ${e.ai!=null&&e.ai!==e.got?'교사 수정':esc(e.why||'')}`).join(' · ');
@@ -58,8 +58,8 @@ function clsNav(IDX,CL,big){const all=classes(),cnt=c=>IDX.filter(i=>clsOf(S.pag
  return`<div class="pgr cnav">${S.cur?`<button class="btn ghost sm" ${k<=0?'disabled':''} onclick="stepCls(-1)" title="이전 학급">◀</button>`:''}<b>학급</b><button class="ct${!S.cur?' on':''}" onclick="setCls('')">전체</button>${chips}${S.cur?`<button class="btn ghost sm" ${k>=all.length-1?'disabled':''} onclick="stepCls(1)" title="다음 학급">▶</button>`:''}
   <span style="flex:1"></span><small>${big?`학생이 많아 <b>${esc(CL[0])}</b>만 표시합니다 — 학급을 고르세요`:`${S.cur?esc(S.cur)+' · ':''}${IDX.length}명`}</small></div>`}
 function stepCls(d){const all=classes(),k=all.indexOf(S.cur)+d;if(all[k]!=null){setCls(all[k]);$('#list').scrollIntoView({behavior:'smooth'})}}
-function clsRename(){const o=S.cur,n=(prompt('새 학급 이름 (이미 있는 이름이면 그 학급과 합쳐집니다)',o)||'').trim();if(!n||n===o)return;S.pages.forEach(p=>{if(clsOf(p)===o)p.cls=n});S.cur=n;render();save();msg(`"${o}" → "${n}"으로 바꿨습니다.`)}
-function clsDel(){const c=S.cur;if(!confirm(`"${c}" 학급의 답안지와 전사·채점 결과를 모두 지울까요?`))return;S.pages=S.pages.filter(p=>clsOf(p)!==c);S.cur='';render();save().then(ok=>ok&&gcImgs());msg(`"${c}" 학급을 삭제했습니다.`)}
+async function clsRename(){const o=S.cur,n=(await appPrompt('새 학급 이름 (이미 있는 이름이면 그 학급과 합쳐집니다)',o)||'').trim();if(!n||n===o)return;S.pages.forEach(p=>{if(clsOf(p)===o)p.cls=n});S.cur=n;render();save();msg(`"${o}" → "${n}"으로 바꿨습니다.`)}
+async function clsDel(){const c=S.cur;if(!await appConfirm(`"${c}" 학급의 답안지와 전사·채점 결과를 모두 지울까요?`))return;S.pages=S.pages.filter(p=>clsOf(p)!==c);S.cur='';render();save().then(ok=>ok&&gcImgs());msg(`"${c}" 학급을 삭제했습니다.`)}
 let qpKey='';
 function qpRender(){const F=qOne(),q=S.qs.find(x=>x.id==F),el=$('#qp'),pg=S.pages.filter(p=>!p.skip&&inCls(p));
  const sc=q?pg.map(p=>p.res[q.id]).filter(r=>r&&r.score!==''&&r.score!=null):[];
@@ -116,12 +116,12 @@ function tagPanel(q){const M=[...tagsOf(q.id)].sort((a,b)=>b[1].open-a[1].open||
 /* 태그 전체 판정: 규칙 저장 → 그 태그 답안 전체 재채점(개별 교사 판정도 이 규칙으로 바뀜) → 판정 표시 */
 const TRULE={ok:'이 쟁점의 표현은 해당 요소를 충족한 것으로 인정',part:'이 쟁점의 표현은 해당 요소 점수의 절반만 인정',no:'이 쟁점의 표현은 해당 요소로 인정하지 않음'},TL={ok:'인정',part:'부분 인정',no:'불인정'};
 function tagDecide(qid,t,v){const q=S.qs.find(x=>x.id==qid);if(!q)return;const P=S.pages.filter(p=>!p.skip&&hasT(p.res[qid])&&(p.res[qid].tags||[]).includes(t));
- if(!P.length)return alert('이 태그가 붙은 전사 답안이 없습니다.');const pr=PJ.prevOf(q,t);
+ if(!P.length)return void appAlert('이 태그가 붙은 전사 답안이 없습니다.');const pr=PJ.prevOf(q,t);
  q.rules=q.rules||{};q.ruleV=q.ruleV||{};q.rules[t]=TRULE[v];q.ruleV[t]=v;qpKey='';PJ.tagMark(q,t,pr);
  /* v40: 바로 채점하지 않고 판정만 기록 → 모호 처리를 다 마치면 ⚡ 일괄 채점 */
  const n=PJ.markTag(q,t,v,`${TL[v]} (#${t} 태그 판정)`);save();render();if($('#inb')?.open)inbRender();msg(`#${t} ${P.length}건 → '${TL[v]}' 판정을 모아 두었습니다${n?` (모호 ${n}건 처리됨)`:''} — 모호 처리를 다 마치면 ⚡ 일괄 채점 (${PJ.n()}건)`)}
-function tagUnrule(qid,t){const q=S.qs.find(x=>x.id==qid);if(!q)return;const n=S.pages.filter(p=>!p.skip&&hasT(p.res[qid])&&(p.res[qid].tags||[]).includes(t)).length;
- if(!confirm(`#${t} 태그 규칙을 지울까요?${n?`\n이 태그 답안 ${n}건은 ⚡ 일괄 채점 때 AI 판단으로 다시 채점합니다.`:''}`))return;
+async function tagUnrule(qid,t){const q=S.qs.find(x=>x.id==qid);if(!q)return;const n=S.pages.filter(p=>!p.skip&&hasT(p.res[qid])&&(p.res[qid].tags||[]).includes(t)).length;
+ if(!await appConfirm(`#${t} 태그 규칙을 지울까요?${n?`\n이 태그 답안 ${n}건은 ⚡ 일괄 채점 때 AI 판단으로 다시 채점합니다.`:''}`))return;
  PJ.tagMark(q,t,PJ.prevOf(q,t));if(q.rules)delete q.rules[t];if(q.ruleV)delete q.ruleV[t];qpKey='';save();render();if(n)msg(`#${t} 규칙을 지웠습니다 — ⚡ 일괄 채점 때 이 태그 답안 ${n}건을 AI 판단으로 다시 채점합니다.`)}
 /* 태그 규칙 적용 전 미리보기: 대상 답안을 임시로 다시 채점(복사본) → 점수 변화를 보여 주고 교사가 고른 답안에만 반영.
    적용할 때 다시 호출하지 않으므로 비용은 한 번뿐 */
@@ -195,8 +195,8 @@ var PJ={U:null,
   return[...M.values()]},
  n(){try{return PJ.targets().length}catch{return 0}},
  btn(){const n=PJ.n();return(n?`<button class="btn sm vio" onclick="PJ.run()" title="모아 둔 모호 판정(답안 ${PJ.ans().length}건 · 태그 ${PJ.tags().length}개)으로 대상 답안을 한 번에 다시 채점합니다 — 미리보기에서 고른 뒤 적용">⚡ 일괄 채점 ${n}건</button>`:'')+(PJ.U?`<button class="btn ghost sm" onclick="PJ.undo()" title="${esc(PJ.U.label)} — 적용 전으로 되돌립니다(새로 고침 전까지)">↶ 되돌리기</button>`:'')},
- run(){const T=PJ.targets();if(!T.length)return msg('일괄 채점할 판정이 없습니다. 답안 카드나 태그 막대에서 ✔ ◐ ✘로 먼저 판정하세요.');
-  const nt=PJ.tags().length,na=PJ.ans().length;if(!confirm(`모아 둔 모호 판정으로 ${T.length}건을 한 번에 다시 채점할까요?\n(답안 판정 ${na}건 · 태그 판정·규칙 ${nt}개)\n\n결과는 미리보기에서 확인하고 고른 답안에만 적용합니다.`))return;
+ async run(){const T=PJ.targets();if(!T.length)return msg('일괄 채점할 판정이 없습니다. 답안 카드나 태그 막대에서 ✔ ◐ ✘로 먼저 판정하세요.');
+  const nt=PJ.tags().length,na=PJ.ans().length;if(!await appConfirm(`모아 둔 모호 판정으로 ${T.length}건을 한 번에 다시 채점할까요?\n(답안 판정 ${na}건 · 태그 판정·규칙 ${nt}개)\n\n결과는 미리보기에서 확인하고 고른 답안에만 적용합니다.`))return;
   go(async()=>{let n=0;errSeq=0;const e0=errN;
    await pool(T,conc(),async it=>{if(stop)return;const tmp=clone(it.r);delete tmp.pend;const P={...it.p,res:{[it.q.id]:tmp}};msg(`[⚡ 일괄 채점] ${lab(it.i)} · ${it.q.id}번 (${n+1}/${T.length}${conc()>1?` · 동시 ${conc()}건`:''})`);
     await step(tmp,()=>it.t?gradeElem(P,it.q,it.t):grade(P,it.q,it.pend?.mode=='one'?it.pend.rule:'',true));it.tmp=tmp;n++;setProg(n,T.length)});setProg(0,0);

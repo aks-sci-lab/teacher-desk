@@ -43,20 +43,20 @@ function stdListR(){const W=!!WSCUR,use=new Set((S.std||[]).map(s=>s.id)),cnt=id
  const h=$('#stdh');if(h)h.textContent=`${STDL.list.length}개${W?` · 이 평가에서 사용 ${use.size}개`:''}`;
  const e=$('#stdl');if(!e)return;e.innerHTML=L.length?L.map(s=>`<div class="stdr${W&&use.has(s.id)?' on':''}">${W?`<label title="이 평가의 문항에 연결할 수 있게 합니다"><input type="checkbox" ${use.has(s.id)?'checked':''} onchange="stdUse(${ja(s.id)},this.checked);save();stdListR()"> 사용</label>`:''}<input value="${esc(s.code)}" placeholder="코드" style="width:150px" oninput="stdEdit(${ja(s.id)},'code',this.value)"><textarea rows="1" oninput="stdEdit(${ja(s.id)},'text',this.value)">${esc(s.text)}</textarea><small>${esc(s.subj||'')}${W&&cnt(s.id)?` · 문항 ${cnt(s.id)}개`:''}</small><button class="btn ghost sm" style="color:var(--red)" onclick="stdDel(${ja(s.id)})" title="목록에서 지우기">🗑</button></div>`).join(''):'<p class="hint">아직 성취기준이 없습니다. 위에 붙여넣어 추가하세요.</p>'}
 function stdEdit(id,k,v){const s=STDL.list.find(x=>x.id===id);if(s)s[k]=v;const c=(S.std||[]).find(x=>x.id===id);if(c)c[k]=v;stdSave();if(c){clearTimeout(tm);tm=setTimeout(save,500)}}
-function stdDel(id){const s=STDL.list.find(x=>x.id===id),n=(S.qs||[]).filter(q=>(q.std||[]).includes(id)).length;if(!s)return;
- if(!confirm(`성취기준 ${s.code||''}을(를) 목록에서 지울까요?${n?`\n\n이 평가의 문항 ${n}개에 연결되어 있습니다. 목록에서만 지우고, 이 평가에 든 사본과 문항 연결은 남깁니다.`:''}`))return;STDL.list=STDL.list.filter(x=>x.id!==id);stdSave(true);stdListR()}
+async function stdDel(id){const s=STDL.list.find(x=>x.id===id),n=(S.qs||[]).filter(q=>(q.std||[]).includes(id)).length;if(!s)return;
+ if(!await appConfirm(`성취기준 ${s.code||''}을(를) 목록에서 지울까요?${n?`\n\n이 평가의 문항 ${n}개에 연결되어 있습니다. 목록에서만 지우고, 이 평가에 든 사본과 문항 연결은 남깁니다.`:''}`))return;STDL.list=STDL.list.filter(x=>x.id!==id);stdSave(true);stdListR()}
 function stdPrep(A,src){const nz=t=>String(t||'').replace(/\s+/g,''),S0=nz(src);STP=A.map(s=>({on:true,code:String(s.code||'').trim(),text:String(s.text||'').replace(/\s+/g,' ').trim(),lv:s.lv||{},subj:$('#stds')?.value.trim()||'',dup:STDL.list.some(x=>stdKey(x)===stdKey(s)),warn:src&&s.text&&!S0.includes(nz(s.text).slice(0,24))?'⚠ 원문에서 같은 문장을 찾지 못함 — 확인 필요':''})).filter(s=>s.code||s.text);STP.forEach(s=>{if(s.dup)s.on=false});stdPvR()}
 /* 코드로 읽기: [코드] 뒤의 글을 다음 [코드] 또는 빈 줄 전까지 */
 function stdParse(t){t=String(t||'').replace(/\r/g,'');const M=[...t.matchAll(/\[\s*(\d{1,2}[^\[\]\n]{1,18}?\d{2})\s*\]/g)],out=[];
  M.forEach((m,k)=>{let b=t.slice(m.index+m[0].length,k+1<M.length?M[k+1].index:t.length);b=b.split(/\n\s*\n/)[0].replace(/\s+/g,' ').trim();if(b)out.push({code:'['+m[1].replace(/\s+/g,'')+']',text:b.slice(0,500)})});return out}
-function stdRule(){const t=$('#stdt').value;if(!t.trim())return alert('성취기준 글을 붙여넣으세요.');const A=stdParse(t);if(!A.length)return alert('[코드] 형식의 성취기준을 찾지 못했습니다. 🤖 AI로 정리를 쓰거나 "+ 직접 하나 쓰기"로 넣으세요.');stdPrep(A,t);msg(`성취기준 ${A.length}개를 읽었습니다 — 확인 후 추가하세요.`)}
+function stdRule(){const t=$('#stdt').value;if(!t.trim())return void appAlert('성취기준 글을 붙여넣으세요.');const A=stdParse(t);if(!A.length)return void appAlert('[코드] 형식의 성취기준을 찾지 못했습니다. 🤖 AI로 정리를 쓰거나 "+ 직접 하나 쓰기"로 넣으세요.');stdPrep(A,t);msg(`성취기준 ${A.length}개를 읽었습니다 — 확인 후 추가하세요.`)}
 async function stdAIgo(){const t=$('#stdt').value;if(!t.trim())throw new Error('성취기준 글을 붙여넣으세요.');msg('AI가 성취기준을 정리하는 중…');
  const d=await llm([{type:'text',text:`교육과정 문서에서 붙여넣은 글입니다. 성취기준만 골라 JSON만 출력하세요: {"items":[{"code":"[코드] 그대로","text":"성취기준 문장 그대로","lv":{"A":"성취수준 A 설명(문서에 있을 때만)"}}]}
 규칙: 문서에 있는 코드·문장을 글자 그대로 옮기세요. 문서에 없는 성취기준·코드·문장을 지어내지 마세요. 해설·고려사항·탐구 활동 예시는 빼세요. 성취수준 설명이 없으면 lv는 빈 객체로 두세요.${$('#stds').value.trim()?'\n과목: '+$('#stds').value.trim():''}\n\n[붙여넣은 글]\n${t.slice(0,15000)}`}],'think',false,{temp:0});
  const A=[].concat(d?.items||d?.standards||[]).filter(x=>x&&(x.code||x.text)).map(x=>({code:String(x.code||'').trim(),text:String(x.text||'').trim(),lv:Object.fromEntries(Object.entries(x.lv&&typeof x.lv=='object'?x.lv:{}).filter(([,v])=>String(v||'').trim()))}));
  if(!A.length)throw new Error('AI가 성취기준을 찾지 못했습니다.');stdPrep(A,t);msg(`AI가 성취기준 ${A.length}개를 정리했습니다 — 원문과 비교해 확인한 뒤 추가하세요.`)}
 function stdManual(){STP.push({on:true,code:'',text:'',lv:{},subj:$('#stds')?.value.trim()||''});stdPvR()}
-function stdAdd(){const L=STP.filter(s=>s.on&&(s.code.trim()||s.text.trim()));if(!L.length)return alert('추가할 성취기준을 체크하세요.');let n=0;
+function stdAdd(){const L=STP.filter(s=>s.on&&(s.code.trim()||s.text.trim()));if(!L.length)return void appAlert('추가할 성취기준을 체크하세요.');let n=0;
  for(const s of L){const k=stdKey(s);let o=STDL.list.find(x=>stdKey(x)===k);if(!o){o={id:uid(),code:s.code.trim(),text:s.text.trim(),subj:s.subj,lv:s.lv||{},at:Date.now()};STDL.list.push(o);n++}if(WSCUR)stdUse(o.id,true)}
  stdSave(true);if(WSCUR)save();STP=[];$('#stdt').value='';stdPvR();stdListR();msg(`성취기준 ${n}개를 목록에 추가했습니다${WSCUR?` · 이 평가에서 사용 ${(S.std||[]).length}개`:''}.`)}
 
@@ -156,7 +156,7 @@ function mxRead(i,q){if(!$('#mxa'+i))return;const v=id=>$('#'+id+i).value.trim()
 function stdEd(i,q){const L=(q.std||[]).map(id=>[id,stdById(id)]),U=(S.std||[]).filter(s=>!(q.std||[]).includes(s.id));
  return`<div class="stdl"><b>성취기준</b>${L.map(([id,s])=>`<span class="chip plain" title="${esc(s?.text||'')}">${esc(s?.code||stdLab(s))} <button class="lnk" onclick="edStd(${i},${ja(id)},false)" title="연결 해제">✕</button></span>`).join('')||'<small class="hint">연결 안 됨</small>'}${U.length?`<select onchange="if(this.value)edStd(${i},this.value,true)"><option value="">+ 연결…</option>${U.map(s=>`<option value="${esc(s.id)}">${esc(stdLab(s))}</option>`).join('')}</select>`:''}<button class="btn ghost sm" onclick="edRead();stdOpen()" title="성취기준 붙여넣기·목록 관리">📚 성취기준${(S.std||[]).length?'':' 추가'}</button></div>`}
 function edStd(i,id,on){edRead();const q=ED[i];q.std=(q.std||[]).filter(x=>x!==id);if(on){q.std.push(id);stdUse(id,true)}if(!q.std.length)delete q.std;edRender()}
-async function edAI(b,fn){edRead();const t=b.textContent;b.disabled=true;b.textContent='⏳ 만드는 중…';try{if(await fn()!==false)msg('AI 초안을 넣었습니다 — 검토·수정한 뒤 저장하세요(저장 전에는 반영되지 않음).')}catch(e){alert(e.message)}finally{if(b.isConnected){b.disabled=false;b.textContent=t}}}
+async function edAI(b,fn){edRead();const t=b.textContent;b.disabled=true;b.textContent='⏳ 만드는 중…';try{if(await fn()!==false)msg('AI 초안을 넣었습니다 — 검토·수정한 뒤 저장하세요(저장 전에는 반영되지 않음).')}catch(e){await appAlert(e.message)}finally{if(b.isConnected){b.disabled=false;b.textContent=t}}}
 const mkHead=q=>`한국 고등학교 서술형 평가 출제 보조. 교사가 검토·수정할 초안을 만듭니다.\n${ctxTxt()?ctxTxt()+'\n':''}${stdTxt(q)?`[성취기준]\n${stdTxt(q)}\n`:''}문항 ${q.id}번 · 유형 ${TYN(typeOf(q))} · 배점 ${q.pts||'(미정)'}점${q.mk?.lvl?' · 난이도 '+q.mk.lvl:''}\n${String(q.mk?.intent||'').trim()?`출제 의도: ${q.mk.intent}\n`:''}`;
 const MKRULE=`출제 규칙:
 - 성취기준이 요구하는 이해·적용·설명 능력을 글로 서술하게 하세요(한 단어 답·단순 암기 지양).
@@ -166,11 +166,11 @@ const MKRULE=`출제 규칙:
 - 실존 학생·인물의 개인정보를 넣지 마세요.
 `;
 function mkStem(i,b){edAI(b,async()=>{const q=ED[i];if(!qStd(q).length&&!String(q.mk?.intent||'').trim()&&!String(q.text||'').trim())throw new Error('성취기준을 연결하거나, 출제 의도(또는 문제 칸에 메모)를 먼저 적어 주세요.');
- if(String(q.text||'').trim().length>40&&!confirm('지금 문제 칸의 내용을 AI 초안으로 바꿀까요?\n(지금 내용은 AI에 교사 메모로 함께 보냅니다)'))return false;
+ if(String(q.text||'').trim().length>40&&!await appConfirm('지금 문제 칸의 내용을 AI 초안으로 바꿀까요?\n(지금 내용은 AI에 교사 메모로 함께 보냅니다)'))return false;
  const d=await llm([{type:'text',text:mkHead(q)+`지금 문제 칸(교사 메모 — 참고): ${q.text||'(없음)'}\n`+MKRULE+'JSON만: {"text":"문제 전문(발문·자료·조건)","intent":"출제 의도·평가 요소 한두 문장"}'}],'think',false,{temp:.4});
  if(!String(d?.text||'').trim())throw new Error('AI가 문제를 만들지 않았습니다.');q.text=texConv(String(d.text));if(d.intent&&!String(q.mk?.intent||'').trim())q.mk={...(q.mk||{}),intent:String(d.intent),src:'ai',at:Date.now()};edRender()})}
 function mkAns(i,b){edAI(b,async()=>{const q=ED[i];if(!String(q.text||'').trim())throw new Error('문제를 먼저 쓰거나 ✨① 문제 초안을 만드세요.');if(!(+q.pts>0))throw new Error('배점을 먼저 넣으세요.');
- if(String((q.ans||'')+(q.sim||'')).trim()&&!confirm('모범답안·유사답안 칸을 AI 초안으로 바꿀까요?'))return false;const M=typeOf(q)=='math';
+ if(String((q.ans||'')+(q.sim||'')).trim()&&!await appConfirm('모범답안·유사답안 칸을 AI 초안으로 바꿀까요?'))return false;const M=typeOf(q)=='math';
  const d=await llm([{type:'text',text:mkHead(q)+`[문제]\n${q.text}\n모범답안 작성 규칙:
 - 모범답안은 학생이 쓸 만한 정답 문장(또는 짧은 문단) 하나로 쓰고, 득점 요소 앞에 ①②③을 붙이세요. 요소는 2~4개, 요소별 배점 합이 ${q.pts}점이 되게 나눌 수 있어야 합니다.
 - 유사답안은 만점으로 인정할 다른 표현만 요소 번호별로 한 줄씩(부분점수·오답은 쓰지 마세요).
@@ -182,7 +182,7 @@ JSON만: {"ans":"①… ②… ③…","sim":"① … / ② …","kw":["…"]${M
  q.ans=texConv(String(d.ans));q.sim=texConv([].concat(d.sim||[]).join('\n'));if(d.kw&&!String(q.kw||'').trim())q.kw=[].concat(d.kw).join(', ');
  if(M){const m=q.mx||{};if(d.final!=null&&String(d.final).trim()&&!String(m.ans||'').trim())m.ans=texConv(String(d.final).replace(/^\$|\$$/g,''));if(d.unit&&!m.unit)m.unit=String(d.unit);if(Array.isArray(d.steps)&&!(m.steps||[]).length)m.steps=d.steps.map(x=>texConv(String(x))).filter(Boolean);if(d.sig!=null&&+d.sig>0&&m.sig==null)m.sig=+d.sig;q.mx={tol:1,chain:true,...m}}
  q.mk={...(q.mk||{}),src:'ai',at:Date.now()};edRender()})}
-function sg(i,b){b=b||window.event?.target;edAI(b,async()=>{const q=ED[i];if(!String((q.text||'')+(q.ans||'')).trim())throw new Error('문제와 모범답안을 먼저 넣으세요(✨① · ✨②).');if(String(q.crit||'').trim()&&!confirm('채점 기준 칸을 AI 초안으로 바꿀까요?'))return false;
+function sg(i,b){b=b||window.event?.target;edAI(b,async()=>{const q=ED[i];if(!String((q.text||'')+(q.ans||'')).trim())throw new Error('문제와 모범답안을 먼저 넣으세요(✨① · ✨②).');if(String(q.crit||'').trim()&&!await appConfirm('채점 기준 칸을 AI 초안으로 바꿀까요?'))return false;
  const d=await suggest(q,q.pts,q.text,q.ans);if(!String(d?.crit||'').trim())throw new Error('AI가 채점 기준을 만들지 않았습니다.');q.crit=texConv(String(d.crit));if(d.kw)q.kw=[].concat(d.kw).join(', ');edRender()})}
 
 /* ===== ✨ AI로 문항 출제(여러 문항 한 번에) → 고른 것만 편집 창으로 ===== */
@@ -208,7 +208,7 @@ async function mkGen(){mkRead();const o=MK.opt,St=o.std.map(stdById).filter(Bool
  MK.items=A.map(x=>{id=idNext(id,T);T.add(id);const it={on:true,id,text:texConv(String(x.text)),intent:String(x.intent||''),std:(()=>{const L=St.filter(s=>[].concat(x.std||[]).some(c=>ck(c)&&ck(c)===ck(s.code))).map(s=>s.id);return L.length?L:[...o.std]})()};
   if(o.full){it.ans=texConv(String(x.ans||''));it.sim=texConv([].concat(x.sim||[]).join('\n'));it.crit=texConv(String(x.crit||''));it.kw=[].concat(x.kw||[]).join(', ');if(M&&(x.final||x.unit||(x.steps||[]).length))it.mx={ans:texConv(String(x.final||'').replace(/^\$|\$$/g,'')),tol:1,unit:String(x.unit||''),sig:null,noUnit:false,steps:[].concat(x.steps||[]).map(s=>texConv(String(s))).filter(Boolean),chain:true}}return it});
  mkRender();msg(`문항 초안 ${A.length}개를 만들었습니다 — 쓸 문항을 체크해 편집 창으로 보내세요.`)}
-function mkApply(){mkRead();const L=MK.items.filter(x=>x.on);if(!L.length)return alert('체크한 문항이 없습니다.');const open=$('#ed').open;if(open)edRead();else{ED=edClone();ED0=edSig()}
+function mkApply(){mkRead();const L=MK.items.filter(x=>x.on);if(!L.length)return void appAlert('체크한 문항이 없습니다.');const open=$('#ed').open;if(open)edRead();else{ED=edClone();ED0=edSig()}
  const T=new Set(ED.map(q=>q.id));for(const x of L){const id=idNext(x.id,T);T.add(id);ED.push({id,pts:MK.opt.pts,text:x.text,ans:x.ans||'',sim:x.sim||'',crit:x.crit||'',kw:x.kw||'',type:MK.opt.type,_oid:null,...(x.std?.length?{std:x.std}:{}),mk:{intent:x.intent,lvl:MK.opt.lvl,src:'ai',at:Date.now()},...(x.mx?{mx:x.mx}:{})});for(const s of x.std||[])stdUse(s,true)}
  $('#mkd').close();edRender();if(!open)$('#ed').showModal();setTimeout(()=>{const e=$('#eb').lastElementChild;e?.scrollIntoView?.({block:'start'})},50);
  msg(`문항 ${L.length}개를 편집 창에 넣었습니다 — ${MK.opt.full?'모범답안·채점기준 초안을 확인하고':'✨② 모범답안 → ✨③ 채점기준을 차례로 만들고'} 저장하세요.`)}

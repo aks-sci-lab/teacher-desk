@@ -32,6 +32,7 @@ description: teacher-desk 의 평가 채점 앱(web/exam — 예전 EvalAI, 2026
 - 파일을 새로 만들면 index.html 의 `<script>` 줄과 번호를 함께. `tests/test_exam.py` 가 js 폴더와 script 줄이 같은지·600줄 넘는지 본다.
 - 긴 한 줄 코드가 많다 → `grep -n` 대신 `python3 -I` 로 앞뒤 200자씩.
 - 채점 글 문구(`학생 답안 전사:`·`학생 답안 N건:`)를 바꾸면 `examai._GRADE_MARKS` 도(시험이 알림).
+- 브라우저 기본 창(alert·confirm·prompt) 금지(`tests/test_native_dialog_guard.py`) → `js/00-dialog.js` 의 `await appConfirm(글)`(true/false)·`await appPrompt(글, 처음 값)`(취소 null)·`appAlert(글)`. 부르는 함수를 `async` 로 바꾸면 그 함수의 돌려받는 값·오류를 쓰는 곳도 `await`(예: `XR.match`·`SR.okAI`·`PF.askPps`), 값을 바로 써야 하는 함수는 `.then` 으로(예: `GA.apply`). 창은 한 번에 하나씩 차례로 뜸.
 - 실제 학생 이름 금지 — 가짜 김가온·이하늘.
 
 ## 3. 시험

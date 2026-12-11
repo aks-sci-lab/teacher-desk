@@ -97,10 +97,10 @@ function logRender(){const L=logRows(),cur=$('#lpcur').value,hasP=['lp1i','lp1o'
   <h4 style="margin:6px 0">용도별</h4>${grp(e=>e.p,'용도')}<h4 style="margin:6px 0">문항별</h4>${grp(e=>e.q?e.q+'번':'(문항 없음)','문항')}<h4 style="margin:6px 0">모델별</h4>${grp(e=>`${ROLEN[roleOf(e)]} · ${e.c==1?'①':'②'} ${e.m}`,'역할·연결·모델')}<h4 style="margin:6px 0">날짜별</h4>${grp(e=>new Date(e.t).toLocaleDateString('ko-KR'),'날짜')}
   <h4 style="margin:6px 0">최근 호출 50건</h4><table class="lgt"><tr><th>시각</th><th>용도</th><th>문항</th><th>입력</th><th>출력</th><th>이미지</th><th>시간</th><th>재시도</th><th style="text-align:left">결과</th></tr>${L.slice(-50).reverse().map(e=>`<tr><td>${new Date(e.t).toLocaleTimeString('ko-KR')}</td><td>${esc(e.p)}</td><td>${esc(e.q)}</td><td>${fmtN(e.it)}${e.est?'*':''}</td><td>${fmtN(e.ot)}${e.est?'*':''}</td><td>${e.ni||''}</td><td>${(e.ms/1000).toFixed(1)}초</td><td>${e.tr||''}</td><td class="l">${e.er?'<b style="color:var(--red)">오류</b> '+esc(e.er):'성공'}${e.fr&&!/^(stop|STOP|end_turn)$/.test(e.fr)?` <small>(종료: ${esc(e.fr)})</small>`:''}${e.rq?`<details><summary>내용</summary><small>요청 끝부분: ${esc(e.rq)}<br>응답: ${esc(e.rs)}</small></details>`:''}</td></tr>`).join('')}</table>
   <p style="color:var(--mut);font-size:13px">* 표시는 API가 사용량을 알려 주지 않아 글자 수로 추정한 값(한글 약 1.6자 = 1토큰, 이미지 1장 ≈ 600토큰)입니다. 로그는 이 브라우저에만 저장되며 최근 20,000건까지 보관합니다.</p>`}
-function logCsv(){const L=logRows();if(!L.length)return alert('기록이 없습니다.');const H=['시각','역할','모델','용도','문항','입력토큰','출력토큰','추론토큰','캐시토큰','답안수','추정','이미지수','이미지바이트','요청글자','응답글자','시간ms','재시도','HTTP','오류'];
+function logCsv(){const L=logRows();if(!L.length)return void appAlert('기록이 없습니다.');const H=['시각','역할','모델','용도','문항','입력토큰','출력토큰','추론토큰','캐시토큰','답안수','추정','이미지수','이미지바이트','요청글자','응답글자','시간ms','재시도','HTTP','오류'];
  const rows=L.map(e=>[new Date(e.t).toLocaleString('ko-KR'),ROLEN[roleOf(e)],e.m,e.p,e.q,e.it,e.ot,e.th,e.ca||0,e.na||'',e.est?'추정':'',e.ni,e.ib,e.ic,e.oc,e.ms,e.tr,e.st,e.er]);
  const t='﻿'+[H,...rows].map(r=>r.map(v=>`"${String(v??'').replace(/"/g,'""')}"`).join(',')).join('\n');const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([t],{type:'text/csv'}));a.download='API사용로그.csv';a.click()}
-function logClear(){if(!confirm('API 사용 로그를 모두 지울까요? (채점 자료는 그대로)'))return;LOG=[];logSave();logRender()}
+async function logClear(){if(!await appConfirm('API 사용 로그를 모두 지울까요? (채점 자료는 그대로)'))return;LOG=[];logSave();logRender()}
 /* 다시 보내도 소용없는 오류(결제·키·권한): 재시도하지 않고 즉시 전체 중지 */
 const FATAL={401:'API 키가 잘못되었습니다(HTTP 401) — 설정의 API 키를 확인하세요.',402:'결제·크레딧 문제입니다(HTTP 402) — Google AI Studio에서 결제 수단·선불 크레딧·지출 한도를 확인하세요.',403:'API 사용 권한이 없습니다(HTTP 403) — 키의 권한·결제 프로젝트를 확인하세요.'};
 const NOSCHEMA={};/* 응답 형식(JSON 스키마) 지정을 지원하지 않는 서버는 이후 지정 없이 보냄 */
@@ -120,7 +120,7 @@ var SEM={c:{},q:{},max(k){const v=k=='gemini-cli'?$('#cxCG')?.value:k=='claude-c
 /* v44.1: CLI가 '로그인 안 됨'(Not logged in · Please run /login)이면 다시 시도하지 않고, 칩을 '로그인 필요'로 바꾸고 로그인 창을 열지 물음 */
 const NOLOGIN=/\[로그인 필요:|not logged in|please run \/login|login required|invalid api key|oauth token has expired|authentication_error|not authenticated/i;
 function cliNoLogin(err,M){if(!NOLOGIN.test(err||''))return'';const k=(/\[로그인 필요:(\w+)\]/.exec(err)||[])[1]||String(M||'').split('-cli')[0];if(!CX.LAB[k])return'';ANEED[k]=1;delete AOK[k+'-cli'];if(CX.info)CX.show();return k}
-let LOGQ=0;function loginOffer(k){if(Date.now()-LOGQ<60000)return;LOGQ=Date.now();msg(`${CX.LAB[k]||'AI'}에 로그인되어 있지 않습니다 — 업무 데스크 ⚙ 설정 → AI 에서 다시 연결해 주세요.`);setTimeout(()=>{if(confirm(`${CX.LAB[k]||'AI'}에 로그인되어 있지 않습니다.\n\n업무 데스크 ⚙ 설정 → AI 를 열까요?`))deskAiOpen()},50)}/* M2: CLI 로그인은 업무 데스크가 맡음 */
+let LOGQ=0;function loginOffer(k){if(Date.now()-LOGQ<60000)return;LOGQ=Date.now();msg(`${CX.LAB[k]||'AI'}에 로그인되어 있지 않습니다 — 업무 데스크 ⚙ 설정 → AI 에서 다시 연결해 주세요.`);setTimeout(async ()=>{if(await appConfirm(`${CX.LAB[k]||'AI'}에 로그인되어 있지 않습니다.\n\n업무 데스크 ⚙ 설정 → AI 를 열까요?`))deskAiOpen()},50)}/* M2: CLI 로그인은 업무 데스크가 맡음 */
 async function llm0(content,role,raw,o={}){const n=role=='think'&&sep2()?2:1,M=o.model||(role=='think'?($('#model2').value||(n==1?$('#model').value:'')):$('#model').value);
  if(!M)throw new Error(n==2?'채점 모델을 고르세요(⚙ 설정 → AI 연결 → ✅ 채점).':'글자 읽기 모델을 고르세요(⚙ 설정 → AI 연결 → 📝 글자 읽기).');
  /* 출력 한도를 넉넉히 지정. 정상 응답(200)인데 비었거나 잘렸거나 JSON이 깨졌으면 한 번 더 시도 */
@@ -158,7 +158,7 @@ function pj(t){t=String(t||'').replace(/<think>[\s\S]*?<\/think>/g,'').replace(/
   for(let i=a;i<t.length;i++){const c=t[i];if(q){if(x)x=false;else if(c=='\\')x=true;else if(c=='"')q=false}else if(c=='"')q=true;else if(c=='{'||c=='[')dp++;else if((c=='}'||c==']')&&--dp==0){try{const r=JSON.parse(t.slice(a,i+1));if(!Array.isArray(r)||typeof r[0]=='object')return r}catch(er){try{const r=JSON.parse(t.slice(a,i+1).replace(/(?<!\\)\\(?!["\\/bfnrtu])/g,'\\\\'));if(!Array.isArray(r)||typeof r[0]=='object')return r}catch{e=er}}break}}}
  throw new Error(t.trim()?'AI 응답을 JSON으로 읽지 못했습니다'+(e?' ('+e.message+')':'')+' / 응답 앞부분: '+t.slice(0,100):'AI 응답이 비어 있습니다')}
 function setModel(v,id){const m=$('#'+(id||'model'));if(v&&![...m.options].some(o=>o.value==v))m.add(new Option((CLM.find(c=>c[0]==v)||[,v])[1],v),[...m.options].find(o=>o.value=='__custom')||null);m.value=v||''}
-function modelPick(id){const m=$('#'+id);if(m.value!=='__custom')return;const v=(prompt('모델 ID를 입력하세요 (예: claude-opus-5-5)',PVK[id=='model'?1:2]=='cl'?'claude-':'')||'').trim();setModel(v||m.dataset.prev||'',id);cfgSave();setSum()}
+async function modelPick(id){const m=$('#'+id);if(m.value!=='__custom')return;const v=(await appPrompt('모델 ID를 입력하세요 (예: claude-opus-5-5)',PVK[id=='model'?1:2]=='cl'?'claude-':'')||'').trim();setModel(v||m.dataset.prev||'',id);cfgSave();setSum()}
 async function listModels(n){const b=base(n),lm=$(n==2?'#prov2':'#prov').value=='lm';let L=null;
  if(($(n==2?'#prov2':'#prov').value)=='cl'){let ids=[],why='';/* 고정 목록 + 계정에서 쓸 수 있는 모델(/v1/models) */
   if($(n==2?'#key2':'#key').value.trim()){try{const r=await fetch(b+'/models?limit=100',{headers:hdr(n)}),d=await r.json();if(!r.ok)why=d?.error?.message||('HTTP '+r.status);else ids=(d.data||[]).map(m=>m.id)}catch(e){why=e.message}}else why='API 키 없음';
@@ -170,7 +170,7 @@ async function listModels(n){const b=base(n),lm=$(n==2?'#prov2':'#prov').value==
  L=L.filter(x=>!/embed|tts|imagen|veo|aqa|audio|live|robotics/i.test(x.id));if(L.some(x=>/^gemini-cli\//.test(x.id)))for(const g of GEM3)if(!L.some(x=>x.id==g))L.push({id:g});const gen=x=>/-image/i.test(x.id)?1:0;
  L.sort((a,b)=>gen(a)-gen(b)||(b.on?1:0)-(a.on?1:0)||(b.vis?1:0)-(a.vis?1:0)||a.id.localeCompare(b.id));
  return{L,o:L.map(x=>`<option value="${esc(x.id)}">${x.on?'● ':''}${esc(x.id)}${x.vis?' 👁':''}${gen(x)?' (이미지 생성용·비추천)':''}${GEM3.includes(x.id)?' (미리보기 — Gemini CLI에서 Preview features 켜기)':''}</option>`).join('')+'<option value="__custom">✏ 모델 ID 직접 입력…</option>'}}
-const connErr=(e,manual,n)=>{msg(`모델 목록 불러오기 실패(${n==2?'② 채점':'AI'} 연결): 서버 주소·API Key를 확인하세요.`);if(manual)alert('서버 연결 실패: '+e.message+'\nLM Studio: 서버 시작·CORS 허용을 확인하세요.\nOllama: OLLAMA_ORIGINS=* 로 실행하세요.\nGemini: API Key를 확인하세요.')};
+const connErr=(e,manual,n)=>{msg(`모델 목록 불러오기 실패(${n==2?'② 채점':'AI'} 연결): 서버 주소·API Key를 확인하세요.`);if(manual)appAlert('서버 연결 실패: '+e.message+'\nLM Studio: 서버 시작·CORS 허용을 확인하세요.\nOllama: OLLAMA_ORIGINS=* 로 실행하세요.\nGemini: API Key를 확인하세요.')};
 async function models(manual){const cur=$('#model').value,cur2=$('#model2').value;
  try{const{L,o}=await listModels(1);$('#model').innerHTML=o;
   const pick=L.find(x=>x.id==cur)?cur:(L.find(x=>x.on&&x.vis)||L.find(x=>x.vis)||L.find(x=>x.on)||L[0])?.id;setModel(pick);
@@ -187,9 +187,9 @@ let PS={t:0,d:0,at:0};
 function setProg(d,t){$('#pbar').style.width=t?(100*d/t)+'%':'0';if(!t||d<PS.d||t!==PS.t)PS={t,d,at:Date.now()};let eta='';
  if(t&&busy&&d>PS.d){const r=(d-PS.d)/((Date.now()-PS.at)/1000),sec=(t-d)/r;if(isFinite(sec)&&d<t)eta=sec>=90?` · 약 ${Math.round(sec/60)}분 남음`:` · 약 ${Math.max(1,Math.round(sec))}초 남음`}
  $('#pstat').textContent=t?`${d} / ${t}${eta}`:''}
-async function go(f,el,lab){if(busy){alert(`다른 작업(${RUN.lab||'작업'})이 진행 중입니다. 오른쪽 아래 실행 중 창에서 중지한 뒤 다시 시도하세요.`);if(el)el.value='';return}
+async function go(f,el,lab){if(busy){await appAlert(`다른 작업(${RUN.lab||'작업'})이 진행 중입니다. 오른쪽 아래 실행 중 창에서 중지한 뒤 다시 시도하세요.`);if(el)el.value='';return}
  busy=true;stop=false;document.body.classList.add('busy');RUN.begin(lab||(typeof agentRun!='undefined'&&f===agentRun?'🤖 자동 진행 (영역·전사·채점)':''),el);let ok=true;
- try{await f()}catch(e){ok=false;msg('오류: '+e.message);RUN.end(false);alert('오류: '+e.message)}finally{busy=false;document.body.classList.remove('busy');if(el)el.value='';if(ok)RUN.end(true);render(true);save()}}
+ try{await f()}catch(e){ok=false;msg('오류: '+e.message);RUN.end(false);await appAlert('오류: '+e.message)}finally{busy=false;document.body.classList.remove('busy');if(el)el.value='';if(ok)RUN.end(true);render(true);save()}}
 /* ===== v27 ⏳ 실행 중 창: 오래 걸리는 작업(go로 실행하는 모든 작업)과 AI 요청이 진행되는 동안 오른쪽 아래에 작업 이름·지금 하는 일·진행률·경과 시간·중지 단추를 띄움.
    popover(맨 위 층)라 설정·편집 창 위에도 보임. 0.6초 안에 끝나는 일은 띄우지 않음. 작업 이름 = 방금 누른 단추 글자(go 세 번째 인자로 지정 가능) */
 var RUN={lab:'',last:'',t0:0,A:{},on:0,min:false,tm:null,dlg:0,done:null,
@@ -276,7 +276,7 @@ async function upRubric(f){
  if(S.kind=='perf'){let cv=0;for(const q of qs)if(q.type!='rubric'){cv++;q.type='rubric';if(String((q.text||'')+(q.ans||'')).trim()){q.hasQ=true;q.qtext=q.qtext||q.text}if(!(q.rub||[]).length)q.rub=[rubNewEl()]}else if(q.hasQ==null)q.hasQ=!!String(q.ans||'').trim();
   if(cv)note+=`수행평가이므로 읽어 온 문항 ${cv}개를 루브릭 문항으로 바꿨습니다. 문제·모범답안은 "문제지 있음" 칸에 넣었으니, 평가 요소·수준을 채우세요.\n`}
  const M=mergeQs(qs);if(M.kept)note+=`기존 문항 ${M.kept}개는 번호가 같아 태그 판정 규칙·교사 수정 사례·API 압축본 등을 그대로 유지하고, 새 문서에 비어 있는 칸은 기존 내용을 남겼습니다.\n`;if(M.lost.length)note+=`기존 문항 ${M.lost.join(', ')}번은 새 문서에 없어 목록에서 빠집니다(저장 전 '닫기'로 취소할 수 있습니다).\n`;
- msg(`문항 ${qs.length}개를 읽었습니다. 확인 후 저장을 눌러야 반영됩니다.`);edOpen(M.out);if(note)setTimeout(()=>alert(note),50)}
+ msg(`문항 ${qs.length}개를 읽었습니다. 확인 후 저장을 눌러야 반영됩니다.`);edOpen(M.out);if(note)setTimeout(()=>appAlert(note),50)}
 /* 다시 올린 문서를 기존 문항과 번호로 맞춤: 문서에서 읽은 칸만 바꾸고, 태그 규칙(rules)·수정 사례(learn)·압축본(mini)·앵커 등 나머지는 유지 */
 function mergeQs(nq){const old=new Map(S.qs.map(q=>[q.id,q]));let kept=0;
  const out=nq.map(q=>{const o=old.get(q.id);if(!o)return{...q,_oid:null};kept++;const m={...clone(o),...q,_oid:o.id};
@@ -290,7 +290,7 @@ async function upPages(fs){if(multiUp())return upPagesMulti(fs);const sc=+$('#sc
  for(const[k,f]of fs.entries()){if(stop){msg('업로드를 중지했습니다(앞의 파일은 등록됨).');break}
   const pre=fs.length>1?`[파일 ${k+1}/${fs.length}] `:'',im=await toImgs(f,sc,0,pre,true);let cls=base(f);
   if(im.length==1&&(clsGuess(f)||S.kind=='perf'))cls=clsGuess(f)||(oneCls=oneCls??(S.cur||'1반'));
-  else if(im.length==1){if(oneCls===null){const d=S.cur||(fs.length==1?base(f):'학급'+(classes().length+1)),a=prompt('한 장짜리 파일(학생별 이미지·PDF)을 넣을 학급 이름\n(여러 쪽짜리 PDF는 파일 이름이 학급 이름이 됩니다)',d);
+  else if(im.length==1){if(oneCls===null){const d=S.cur||(fs.length==1?base(f):'학급'+(classes().length+1)),a=await appPrompt('한 장짜리 파일(학생별 이미지·PDF)을 넣을 학급 이름\n(여러 쪽짜리 PDF는 파일 이름이 학급 이름이 됩니다)',d);
     if(a===null){msg('나머지 업로드를 취소했습니다(앞의 파일은 등록됨).');break}oneCls=a.trim()||d}cls=oneCls}
   const sk=rng(S.kind=='perf'?'':$('#skip').value,im.length);/* 수행평가는 1쪽·끝쪽 등 '제외할 쪽'을 쓰지 않음 */if(!C.includes(cls))C.push(cls);
   for(let i=0;i<im.length;i++){msg(`${pre}${f.name} ${i+1}/${im.length}쪽 등록`);const b=await storeBlob(im[i]),o=await load(b.url),p={file:f.name,cls,idx:i+1,n:im.length,img:b.url,imgId:b.id,w:o.width,h:o.height,skip:im.length>1&&sk.has(i+1),layout:null,res:{}};S.pages.push(p);n++;if(p.skip)SK.push(`${f.name} ${i+1}쪽`);if(!p.skip&&layout(p))await crop(p)}
@@ -300,6 +300,6 @@ async function upPages(fs){if(multiUp())return upPagesMulti(fs);const sc=+$('#sc
   for(const A of st.values()){const ink=[];for(const p of A){if(++c%5==0)msg(`빈 쪽 찾는 중… ${c}쪽`);ink.push(await inkOf(p.img))}const{R}=bkPick(ink,1,'seq');
    for(const[k,why]of R){if(pfOn()&&why=='blank')continue;/* 수행평가 양식이 있으면 학생이 비워 둔 쪽을 빼지 않음(쪽 밀림 방지) — 양면 스캔 뒷면만 */const p=A[k];p.skip=true;p.blank={ink:ink[k],why};p.grp=1;p.res={};BK++}}if(BK)await save()}
  if(C.length)S.cur=C.length==1?C[0]:'';render();
- if(BK)setTimeout(()=>{alert(`🧻 빈 쪽 ${BK}쪽을 뺐습니다(양면 스캔 뒷면 등). 필기가 흐린 쪽이 빠졌을 수 있으니 📑 쪽 묶음 확인에서 "빈 쪽으로 제거됨"을 보고, 필요하면 "포함"을 누르세요.`);PGW=false;pgOpen()},60);
- if(SK.length)setTimeout(()=>alert(`설정의 "제외할 쪽"(${$('#skip').value})에 따라 ${SK.length}쪽을 제외했습니다:\n${SK.slice(0,12).join('\n')}${SK.length>12?'\n…':''}\n\n표지가 아니라 학생 답안이면 3단계 "쪽 선택(제외)…"에서 체크를 풀어 포함하세요.`),50);
+ if(BK)setTimeout(async ()=>{await appAlert(`🧻 빈 쪽 ${BK}쪽을 뺐습니다(양면 스캔 뒷면 등). 필기가 흐린 쪽이 빠졌을 수 있으니 📑 쪽 묶음 확인에서 "빈 쪽으로 제거됨"을 보고, 필요하면 "포함"을 누르세요.`);PGW=false;pgOpen()},60);
+ if(SK.length)setTimeout(()=>appAlert(`설정의 "제외할 쪽"(${$('#skip').value})에 따라 ${SK.length}쪽을 제외했습니다:\n${SK.slice(0,12).join('\n')}${SK.length>12?'\n…':''}\n\n표지가 아니라 학생 답안이면 3단계 "쪽 선택(제외)…"에서 체크를 풀어 포함하세요.`),50);
  if(n)msg(`답안지 ${n}쪽을 올렸습니다 (학급: ${C.join(', ')}${SK.length?` · 제외 ${SK.length}쪽`:''}). `+(Object.keys(S.tpl).length?'공통 템플릿으로 바로 캡처했습니다.':'③ 답안 영역 편집에서 템플릿을 만들거나, ④ 실행 시 AI가 영역을 찾습니다.'))}

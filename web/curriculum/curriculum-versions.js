@@ -515,7 +515,7 @@ function initCurriculumVersions() {
     status.style.color = "#287956";
     status.textContent = `${scopeLabel}의 새 시점을 저장했습니다. 이전 확정본은 보존되며 비교 기준이 마지막 저장본으로 바뀌었습니다.`;
   });
-  panel.addEventListener("click", (event) => {
+  panel.addEventListener("click", async (event) => {
     const compare = event.target.closest("[data-version-compare]");
     if (compare) {
       curriculumVersionView = { year: activeCurriculumVersionKey(), id: compare.dataset.versionCompare, mode: compare.dataset.versionMode };
@@ -528,7 +528,11 @@ function initCurriculumVersions() {
     }
     const rollback = event.target.closest("[data-version-rollback]");
     if (rollback) {
-      if (!window.confirm("이 시점의 편제표를 복사해 새로운 최신 확정본으로 저장할까요? 현재 초안은 교체되며, 기존 확정본들은 모두 보존됩니다.")) return;
+      const text = "이 시점의 편제표를 복사해 새로운 최신 확정본으로 저장할까요? 현재 초안은 교체되며, 기존 확정본들은 모두 보존됩니다.";
+      const ok = typeof appConfirm === "function"
+        ? await appConfirm(text, { title: "이 시점으로 되돌리기", ok: "새 확정본으로 저장" })
+        : window.confirm(text); // native-dialog-ok: 앱 확인 창이 없는 시험·옛 화면에서만
+      if (!ok) return;
       try {
         rollbackCurriculumVersion(rollback.dataset.versionRollback);
         renderCurriculumStep();

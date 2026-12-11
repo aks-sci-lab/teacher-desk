@@ -230,7 +230,7 @@ const XM={
   return`<span class="ximc">${pos} <span class="xseg" title="그림 정렬">${[['','양식대로'],['L','왼쪽'],['C','가운데'],['R','오른쪽']].map(([v,n])=>b(n,`XM.setv('${id}','imgAl','${v}',true)`,'그림 정렬: '+n,(it.imgAl||'')===v)).join('')}</span></span>`},
  imgGet(m){const c=XIMG[m.id];if(!c||!c.data)return null;return{data:c.data,type:m.type,w:m.w,h:m.h,pct:m.pct,cap:m.cap}},
  /* ---------- 저장 ---------- */
- save(now){if(!XC)return;clearTimeout(xsT);const f=async()=>{try{await xtx('k','readwrite',s=>{s.put(clone(XC),'X:'+XC.id)});const w=WS.list.find(x=>x.id===XC.id);if(w){w.upd=Date.now();Object.assign(w,{year:XC.info.year,sem:XC.info.sem,round:XC.info.round,subj:XC.info.subj,grade:XC.info.grade});wsSaveIdx().catch(()=>{})}const sv=$('#xsave');if(sv)sv.textContent='저장됨 '+new Date().toLocaleTimeString('ko-KR',{hour:'2-digit',minute:'2-digit'})}catch(e){const sv=$('#xsave');if(sv)sv.textContent='⚠ 저장 안 됨';alert('⚠ 자동 저장에 실패했습니다: '+e.message+'\n💾 시험 백업 저장으로 파일을 남겨 두세요.')}};if(now)return f();xsT=setTimeout(f,500)},
+ save(now){if(!XC)return;clearTimeout(xsT);const f=async()=>{try{await xtx('k','readwrite',s=>{s.put(clone(XC),'X:'+XC.id)});const w=WS.list.find(x=>x.id===XC.id);if(w){w.upd=Date.now();Object.assign(w,{year:XC.info.year,sem:XC.info.sem,round:XC.info.round,subj:XC.info.subj,grade:XC.info.grade});wsSaveIdx().catch(()=>{})}const sv=$('#xsave');if(sv)sv.textContent='저장됨 '+new Date().toLocaleTimeString('ko-KR',{hour:'2-digit',minute:'2-digit'})}catch(e){const sv=$('#xsave');if(sv)sv.textContent='⚠ 저장 안 됨';await appAlert('⚠ 자동 저장에 실패했습니다: '+e.message+'\n💾 시험 백업 저장으로 파일을 남겨 두세요.')}};if(now)return f();xsT=setTimeout(f,500)},
  async enter(w,isNew){XC=(await xtx('k','readonly',s=>s.get('X:'+w.id)))||null;
   if(!XC){XC={ver:1,id:w.id,info:{year:w.year||new Date().getFullYear(),sem:w.sem||1,round:w.round||1,grade:w.grade||'',subj:w.subj||'',date:'',period:'',code:'',time:'',pages:''},dz:{mcN:20,mcPts:70,saN:4,saPts:30,...(XM._ndz||{}),w:{하:1,중:1.25,상:1.5}},members:[],items:[],form:null,opt:{stdStu:false}};XM._ndz=null;
    /* v25: 지난 시험의 출제·검토 교사 명단 / v28: 학교 시험지 양식(F:id 파일과 칸 지정)도 가장 최근 시험에서 그대로 불러옴 */
@@ -297,7 +297,7 @@ const XM={
  setInfo(k,v){XC.info[k]=v;XM.save();if(k!=='date'&&k!=='period'&&k!=='code'&&k!=='pages')XM.render()},
  setDz(k,v){XC.dz[k]=+v||0;XM.save();XM.body()},setW(k,v){XC.dz.w=XC.dz.w||{};XC.dz.w[k]=+v||1;XM.save()},
  ratio(a,b){XC.dz.mcPts=a;XC.dz.saPts=b;if(!a)XC.dz.mcN=0;if(!b)XC.dz.saN=0;XM.save();XM.body()},
- distribute(){const MC=XC.items.filter(i=>i.kind==='mc');if(MC.length)XC.dz.auto=true;if(!MC.length)return alert('객관식 문항이 없습니다. 먼저 "문항 칸 맞추기"를 누르세요.');const w=XC.dz.w||{},T=Math.round(XC.dz.mcPts*10);
+ distribute(){const MC=XC.items.filter(i=>i.kind==='mc');if(MC.length)XC.dz.auto=true;if(!MC.length)return void appAlert('객관식 문항이 없습니다. 먼저 "문항 칸 맞추기"를 누르세요.');const w=XC.dz.w||{},T=Math.round(XC.dz.mcPts*10);
   const dOf=i=>i.diff||'중',wOf=d=>+w[d]||1;const ws=MC.map(i=>wOf(dOf(i))),S0=ws.reduce((a,b)=>a+b,0);
   /* 같은 난이도는 같은 배점: 난이도별 점수(0.1점 단위)를 찾아 합이 정확히 맞는 조합 중 비율에 가장 가까운 것 */
   const Ls=[...new Set(MC.map(dOf))].sort((a,b)=>wOf(a)-wOf(b)),n=Ls.map(d=>MC.filter(i=>dOf(i)===d).length),id=Ls.map(d=>T*wOf(d)/S0);let best=null;
@@ -308,7 +308,7 @@ const XM={
   let P=ws.map(x=>Math.round(T*x/S0));let diff=T-P.reduce((a,b)=>a+b,0);
   const ord=[...MC.keys()].sort((a,b)=>ws[b]-ws[a]);let g=0;while(diff!==0&&g++<1000){const k=ord[(g-1)%ord.length];if(diff>0){P[k]++;diff--}else if(P[k]>1){P[k]--;diff++}}
   MC.forEach((i,k)=>i.pts=P[k]/10);XM.save();XM.body();(XM._q?msg:alert)('난이도마다 같은 점수로는 합을 정확히 맞출 수 없어, 일부 문항에 0.1점씩 더하거나 뺐습니다. 필요하면 배점을 직접 고치세요.')},
- fill(q){const D=XC.dz;let a=0;while(XC.items.filter(i=>i.kind==='mc').length<D.mcN){const k=XC.items.filter(i=>i.kind==='mc').length;XC.items.splice(k,0,XM.newItem('mc'));a++}while(XC.items.filter(i=>i.kind==='sa').length<D.saN){XC.items.push(XM.newItem('sa'));a++}XC.items.sort((x,y)=>(x.kind==='sa')-(y.kind==='sa'));XSEL=XSEL||XC.items[0]?.id;XM.save();XM.body();if(q)return a;alert(a?`빈 문항 ${a}개를 만들었습니다. ② 문항에서 채우세요.`:'이미 설계한 수만큼 문항이 있습니다.')},
+ fill(q){const D=XC.dz;let a=0;while(XC.items.filter(i=>i.kind==='mc').length<D.mcN){const k=XC.items.filter(i=>i.kind==='mc').length;XC.items.splice(k,0,XM.newItem('mc'));a++}while(XC.items.filter(i=>i.kind==='sa').length<D.saN){XC.items.push(XM.newItem('sa'));a++}XC.items.sort((x,y)=>(x.kind==='sa')-(y.kind==='sa'));XSEL=XSEL||XC.items[0]?.id;XM.save();XM.body();if(q)return a;appAlert(a?`빈 문항 ${a}개를 만들었습니다. ② 문항에서 채우세요.`:'이미 설계한 수만큼 문항이 있습니다.')},
  memAdd(){XC.members.push({id:uid(),name:'',role:XC.members.length?'출제':'총괄'});XM.save();XM.body()},mem(k,f,v){XC.members[k][f]=v;XM.save();if(f==='role')XM.body()},memDel(k){XC.members.splice(k,1);XM.save();XM.body()},
  saPts:i=>(i.subs||[]).length?(i.subs||[]).reduce((a,s)=>a+(+s.pts||0),0):(+i.pts||0),
  /* ② 문항 */
@@ -391,15 +391,15 @@ const XM={
  subSet(id,k,f,v){XM.it(id).subs[k][f]=v;XM.save();if(f==='pts')XM.body();else XM.pv()},subAdd(id){XM.it(id).subs.push({t:'',pts:0,lines:3,ans:'',crit:''});XM.save();XM.body()},subDel(id,k){XM.it(id).subs.splice(k,1);XM.save();XM.body()},
  move(id,d){const A=XC.items,i=A.findIndex(x=>x.id===id),it=A[i];let j=i+d;while(j>=0&&j<A.length&&A[j].kind!==it.kind)j+=d;if(j<0||j>=A.length)return;A.splice(i,1);A.splice(j,0,it);XM.save();XM.body()},
  dup(id){const A=XC.items,i=A.findIndex(x=>x.id===id),c=clone(A[i]);c.id=uid();A.splice(i+1,0,c);XSEL=c.id;XM.save();XM.body()},
- rm(id){const it=XM.it(id);if(!confirm(`${it.kind==='mc'?XM.no(it)+'번':'서술형 '+XM.no(it)} 문항을 지울까요?`))return;XC.items=XC.items.filter(x=>x.id!==id);XSEL=XC.items[0]?.id||'';XM.save();XM.body()},
+ async rm(id){const it=XM.it(id);if(!await appConfirm(`${it.kind==='mc'?XM.no(it)+'번':'서술형 '+XM.no(it)} 문항을 지울까요?`))return;XC.items=XC.items.filter(x=>x.id!==id);XSEL=XC.items[0]?.id||'';XM.save();XM.body()},
  stdDel(id,s){const it=XM.it(id);it.std=(it.std||[]).filter(x=>x!==s);XM.save();XM.body()},
- stdPick(id){const it=XM.it(id);if(!STDL.list.length){if(confirm('성취기준 목록이 비어 있습니다. 성취기준 창을 열어 먼저 넣을까요?'))stdOpen();return}
+ async stdPick(id){const it=XM.it(id);if(!STDL.list.length){if(await appConfirm('성취기준 목록이 비어 있습니다. 성취기준 창을 열어 먼저 넣을까요?'))stdOpen();return}
   $('#xstdb').innerHTML=`<input placeholder="찾기" oninput="XM.stdF(this.value)" style="width:100%"><div id="xstdl" style="max-height:52vh;overflow:auto;display:grid;gap:4px;margin-top:6px">${STDL.list.map(s=>`<label class="stdr" data-q="${esc((s.code+' '+s.text+' '+(s.subj||'')).toLowerCase())}" style="grid-template-columns:auto minmax(0,1fr)"><input type="checkbox" value="${s.id}" ${(it.std||[]).includes(s.id)?'checked':''}><span><b>${esc(s.code||'')}</b> ${esc(s.text)}</span></label>`).join('')}</div>`;
   $('#xstdok').onclick=()=>{it.std=[...$('#xstdl').querySelectorAll('input:checked')].map(x=>x.value);$('#xstd').close();XM.save();XM.body()};$('#xstd').showModal()},
  stdF(q){q=q.toLowerCase();for(const l of $('#xstdl').children)l.hidden=q&&!l.dataset.q.includes(q)},
  /* 그림 */
  async imgAdd(id,fl){const it=XM.it(id);for(const f of fl){try{let b=f,type=f.type;if(!/^image\/(png|jpeg)$/.test(type)){const bm=await createImageBitmap(f);const c=document.createElement('canvas');c.width=bm.width;c.height=bm.height;c.getContext('2d').drawImage(bm,0,0);b=await new Promise(r=>c.toBlob(r,'image/png'));type='image/png'}
-   const bm=await createImageBitmap(b);const m={id:uid(),name:f.name,type,w:bm.width,h:bm.height,pct:0,cap:''};await xtx('img','readwrite',s=>{s.put(b,m.id)});XIMG[m.id]={blob:b,url:URL.createObjectURL(b),data:new Uint8Array(await b.arrayBuffer())};it.imgs.push(m)}catch(e){alert(`그림 "${f.name}"을 넣지 못했습니다(그림 파일이 아니거나 손상됨): ${e.message}`)}}
+   const bm=await createImageBitmap(b);const m={id:uid(),name:f.name,type,w:bm.width,h:bm.height,pct:0,cap:''};await xtx('img','readwrite',s=>{s.put(b,m.id)});XIMG[m.id]={blob:b,url:URL.createObjectURL(b),data:new Uint8Array(await b.arrayBuffer())};it.imgs.push(m)}catch(e){await appAlert(`그림 "${f.name}"을 넣지 못했습니다(그림 파일이 아니거나 손상됨): ${e.message}`)}}
   it.imgs.forEach(m=>{if(!m.pct)m.pct=it.imgs.length>1?100:70});XM.save();XM.body()},
  imgSet(id,k,f,v){XM.it(id).imgs[k][f]=v;XM.save();XM.pv()},
  async imgDel(id,k){const it=XM.it(id),m=it.imgs.splice(k,1)[0];if(m&&!XC.items.some(i=>(i.imgs||[]).some(x=>x.id===m.id)))await xtx('img','readwrite',s=>{s.delete(m.id)}).catch(()=>{});XM.save();XM.body()},

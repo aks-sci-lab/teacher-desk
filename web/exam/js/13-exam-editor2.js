@@ -17,14 +17,14 @@ Object.assign(XM,{   /* M1: 12-exam-editor.js 의 XM 뒷부분 (파일 600줄 �
    document.execCommand('insertText',false,strip(l))})},
  paste(e){e.preventDefault();let t=(e.clipboardData||window.clipboardData).getData('text/plain')||'';if(!e.target.closest('.xml'))t=t.replace(/\s*\n\s*/g,' ');document.execCommand('insertText',false,t)},
  saveRng(){const s=getSelection();if(s.rangeCount&&XFOC&&XFOC.contains(s.anchorNode))XRNG=s.getRangeAt(0).cloneRange()},
- insHtml(html){const el=XFOC;if(!el||!document.body.contains(el)){alert('먼저 넣을 글자 칸을 누르세요.');return}el.focus();const s=getSelection();if(XRNG&&el.contains(XRNG.startContainer)){s.removeAllRanges();s.addRange(XRNG)}else{const r=document.createRange();r.selectNodeContents(el.id==='xdoc'?el.querySelector('.xb:not(.xfix)')||el:el);r.collapse(false);s.removeAllRanges();s.addRange(r)}
+ insHtml(html){const el=XFOC;if(!el||!document.body.contains(el)){appAlert('먼저 넣을 글자 칸을 누르세요.');return}el.focus();const s=getSelection();if(XRNG&&el.contains(XRNG.startContainer)){s.removeAllRanges();s.addRange(XRNG)}else{const r=document.createRange();r.selectNodeContents(el.id==='xdoc'?el.querySelector('.xb:not(.xfix)')||el:el);r.collapse(false);s.removeAllRanges();s.addRange(r)}
   /* execCommand('insertHTML')는 편집 불가 칩 뒤가 아니라 앞에 커서를 두는 경우가 있어 직접 넣고 커서를 칩 뒤로 옮긴다 */
   const r=s.getRangeAt(0);r.deleteContents();const tp=document.createElement('template');tp.innerHTML=html;const fr=tp.content;let last=fr.lastChild;if(!last||last.nodeType!==3){last=document.createTextNode('\u200b');fr.appendChild(last)}r.insertNode(fr);
   const r2=document.createRange();r2.setStart(last,last.nodeValue.length);r2.collapse(true);s.removeAllRanges();s.addRange(r2);XM.fin(el);XM.saveRng()},
  ins(t){XM.insHtml(esc(t))},
  tokHtml(tok){const g=XM.tokens(tok)[0];const c=XM.chip(g);return`<span class="xc xk${g.k}" contenteditable="false" data-t="${esc(c.t)}" title="누르면 고칩니다">${c.h}</span>&#8203;`},
- uline(){const s=getSelection(),t=s.toString();if(!t){alert('밑줄을 그을 글자를 먼저 끌어서 고르세요.');return}XM.saveRng();XM.insHtml(XM.tokHtml(`⟦u:${t.replace(/[⟦⟧]/g,'')}⟧`))},
- ruby(){const s=getSelection();XM.saveRng();const b=prompt('덧말을 달 글자(한자·일본어 등)',s.toString()||'');if(!b)return;const r=prompt(`"${b}" 위에 쓸 읽는 법(후리가나·병음)`,'');if(r==null)return;XM.insHtml(XM.tokHtml(`⟦r:${b}|${r}⟧`))},
+ uline(){const s=getSelection(),t=s.toString();if(!t){appAlert('밑줄을 그을 글자를 먼저 끌어서 고르세요.');return}XM.saveRng();XM.insHtml(XM.tokHtml(`⟦u:${t.replace(/[⟦⟧]/g,'')}⟧`))},
+ async ruby(){const s=getSelection();XM.saveRng();const b=await appPrompt('덧말을 달 글자(한자·일본어 등)',s.toString()||'');if(!b)return;const r=await appPrompt(`"${b}" 위에 쓸 읽는 법(후리가나·병음)`,'');if(r==null)return;XM.insHtml(XM.tokHtml(`⟦r:${b}|${r}⟧`))},
  /* ---------- v44: 글자 모양·형광펜·문단 모양·표·한글 단축키 ---------- */
  atoms(str){const A=[];for(const g of XM.tokens(str)){if(g.k==='s'||g.k==='f'){const f=g.k==='f'?XM.fnorm(XM.ffl(g.t)):'';for(const ch of(g.k==='f'?XM.ftx(g.t):g.t).split(''))A.push(ch==='\n'?{r:'\n'}:{c:ch,f})}else A.push({r:`⟦${g.k}:${g.t}⟧`})}return A},
  unatoms(A){let o='',cur=null,buf='';const fl=()=>{if(buf)o+=cur?`⟦f:${cur}|${buf}⟧`:buf;buf=''};for(const a of A){if(a.r!=null){fl();o+=a.r;cur=null;continue}if(a.f!==cur){fl();cur=a.f}buf+=a.c}fl();return o},
@@ -191,12 +191,12 @@ Object.assign(XM,{   /* M1: 12-exam-editor.js 의 XM 뒷부분 (파일 600줄 �
  tgFoc(id,i,j,end){const w=document.querySelector(`.xtgw[data-i="${id}"]`);const td=w?.querySelector(`td[data-tr="${i}"][data-tc="${j}"]`);if(!td)return;td.focus();const r=document.createRange();r.selectNodeContents(td);if(end)r.collapse(false);const s=getSelection();s.removeAllRanges();s.addRange(r);td.scrollIntoView({block:'nearest'})},
  tgNew(id){XM.tgRe(id,[['','',''],['','',''],['','','']],0,0)},
  tgGo(){const it=XM.it(XSEL);if(!it)return;if(!XM.tgRows(it).length)XM.tgNew(it.id);else XM.tgFoc(it.id,0,0)},
- tgOp(id,op){const w=document.querySelector(`.xtgw[data-i="${id}"]`);if(!w)return;let R=XM.tgGrid(w);const[i,j]=XM._tgc&&XM._tgc[0]<R.length?XM._tgc:[R.length-1,0];const C=Math.max(1,...R.map(r=>r.length));R=R.map(r=>[...r,...Array(C-r.length).fill('')]);
+ async tgOp(id,op){const w=document.querySelector(`.xtgw[data-i="${id}"]`);if(!w)return;let R=XM.tgGrid(w);const[i,j]=XM._tgc&&XM._tgc[0]<R.length?XM._tgc:[R.length-1,0];const C=Math.max(1,...R.map(r=>r.length));R=R.map(r=>[...r,...Array(C-r.length).fill('')]);
   if(op==='r+'){R.splice(i+1,0,Array(C).fill(''));return XM.tgRe(id,R,i+1,j)}
   if(op==='c+'){R.forEach(r=>r.splice(j+1,0,''));return XM.tgRe(id,R,i,j+1)}
   if(op==='r-'){if(R.length<2)return msg('줄이 하나뿐입니다. 표를 없애려면 ‘표 지우기’를 누르세요.');R.splice(i,1);return XM.tgRe(id,R,Math.min(i,R.length-1),j)}
   if(op==='c-'){if(C<2)return msg('칸이 하나뿐입니다.');R.forEach(r=>r.splice(j,1));return XM.tgRe(id,R,i,Math.min(j,C-2))}
-  if(op==='del'){if(R.flat().some(x=>x.trim())&&!confirm('자료 표를 지울까요?'))return;XM._tgc=null;return XM.tgRe(id,[])}},
+  if(op==='del'){if(R.flat().some(x=>x.trim())&&!await appConfirm('자료 표를 지울까요?'))return;XM._tgc=null;return XM.tgRe(id,[])}},
  tgKey(e){e.stopPropagation();if(XM.hkey(e))return;const td=e.currentTarget,id=td.dataset.i,i=+td.dataset.tr,j=+td.dataset.tc,tr=td.parentNode,nr=tr.parentNode.rows.length,nc=tr.cells.length;
   if(e.key==='Tab'&&!e.ctrlKey&&!e.altKey){e.preventDefault();if(e.shiftKey){if(j>0)XM.tgFoc(id,i,j-1);else if(i>0)XM.tgFoc(id,i-1,nc-1);return}if(j<nc-1)XM.tgFoc(id,i,j+1);else if(i<nr-1)XM.tgFoc(id,i+1,0);else{XM._tgc=[i,j];XM.tgOp(id,'r+');XM.tgFoc(id,i+1,0)}return}
   if(e.key==='Enter'&&!e.isComposing){e.preventDefault();if(i<nr-1)XM.tgFoc(id,i+1,j,1);else{XM._tgc=[i,j];XM.tgOp(id,'r+');XM.tgFoc(id,i+1,j)}}},
@@ -204,9 +204,9 @@ Object.assign(XM,{   /* M1: 12-exam-editor.js 의 XM 뒷부분 (파일 600줄 �
   if(!/[\t\n]/.test(t)){document.execCommand('insertText',false,t);return}
   const id=td.dataset.i,i0=+td.dataset.tr,j0=+td.dataset.tc,P=t.split('\n').map(l=>l.split('\t'));let R=XM.tgGrid(td.closest('.xtgw'));const C=Math.max(...R.map(r=>r.length),j0+Math.max(...P.map(r=>r.length)));while(R.length<i0+P.length)R.push([]);R=R.map(r=>[...r,...Array(C-r.length).fill('')]);
   P.forEach((r,a)=>r.forEach((v,b)=>R[i0+a][j0+b]=v.trim()));XM.tgRe(id,R,i0,j0);msg(`표 ${P.length}줄 × ${Math.max(...P.map(r=>r.length))}칸을 붙여넣었습니다.`)},
- chipClick(e){const c=e.target.closest('.xc');if(!c)return;e.preventDefault();XFOC=c.closest('.xf');const g=XM.tokens(c.dataset.t)[0];XM.editChip=c;
-  if(g.k==='m')XM.mathOpen(g.t,c);else if(g.k==='c')XM.chemOpen(g.t,c);else if(g.k==='u'){const v=prompt('밑줄 글자 (비우면 밑줄 없앰)',g.t);if(v==null)return;XM.replaceChip(c,v?`⟦u:${v}⟧`:'',v)}
-  else if(g.k==='r'){const[b,r]=g.t.split('|');const nb=prompt('글자',b);if(nb==null)return;const nr=prompt('덧말',r||'');if(nr==null)return;XM.replaceChip(c,nb?`⟦r:${nb}|${nr}⟧`:'')}},
+ async chipClick(e){const c=e.target.closest('.xc');if(!c)return;e.preventDefault();XFOC=c.closest('.xf');const g=XM.tokens(c.dataset.t)[0];XM.editChip=c;
+  if(g.k==='m')XM.mathOpen(g.t,c);else if(g.k==='c')XM.chemOpen(g.t,c);else if(g.k==='u'){const v=await appPrompt('밑줄 글자 (비우면 밑줄 없앰)',g.t);if(v==null)return;XM.replaceChip(c,v?`⟦u:${v}⟧`:'',v)}
+  else if(g.k==='r'){const[b,r]=g.t.split('|');const nb=await appPrompt('글자',b);if(nb==null)return;const nr=await appPrompt('덧말',r||'');if(nr==null)return;XM.replaceChip(c,nb?`⟦r:${nb}|${nr}⟧`:'')}},
  replaceChip(c,tok,plainIfEmpty){const el=c.closest('.xf');if(tok){const w=document.createElement('span');w.innerHTML=XM.tokHtml(tok);c.replaceWith(w.firstChild)}else c.replaceWith(document.createTextNode(plainIfEmpty||''));XM.fin(el)},
  /* 미리보기(문항 하나) */
  pv(){const e=$('#xpv'),it=XM.it(XSEL);if(!e||!it)return;if(XFORM&&XC.opt?.fpv!==false){clearTimeout(XM._fpt);XM._fpt=setTimeout(()=>XM.fpv(),e.dataset.f?350:0);if(e.dataset.f)return}e.dataset.f='';e.innerHTML=XM.itemPv(it,true)+(XFORM&&XC.opt?.fpv===false?`<p class="hint" style="margin-top:6px"><button class="btn ghost sm" onclick="XC.opt.fpv=true;XM.save();XM.pv()">📄 학교 양식 그대로 보기</button></p>`:'')+(XC.form&&!XFORM?`<p class="hint" style="margin-top:6px">위는 어림 미리보기입니다. <button class="btn ghost sm" onclick="XM.formLoad().then(ok=>ok&&XM.pv())">📄 학교 양식 그대로 보기</button></p>`:'');XM.ptsFix(e)},
@@ -215,7 +215,7 @@ Object.assign(XM,{   /* M1: 12-exam-editor.js 의 XM 뒷부분 (파일 600줄 �
   SA.forEach((it,k)=>{const n=k+1,stem=T(it.stem),subs=(it.subs||[]).filter(s=>T(s.t)),std=Array.isArray(it.std)&&it.std.length?{std:[...it.std]}:{};
    if(subs.length)subs.forEach((s,j)=>Q.push({id:`${n}-${j+1}`,pts:+s.pts||0,text:(stem?stem+'\n':'')+`${n}-${j+1}) ${T(s.t)}`,ans:T(s.ans),sim:'',crit:T(s.crit),kw:'',type:'text',_oid:null,src:'exam',...std}));
    else Q.push({id:String(n),pts:+it.pts||0,text:stem,ans:T(it.ans),sim:'',crit:T(it.crit),kw:'',type:'text',_oid:null,src:'exam',...std})});return Q},
- async grade(){const X=XC;if(!X)return;const Q=XM.gradeQs(X);if(!Q.length)return alert('채점할 서술형 문항이 없습니다. ✏ 문항에서 서술형 문항을 먼저 쓰세요.');
+ async grade(){const X=XC;if(!X)return;const Q=XM.gradeQs(X);if(!Q.length)return appAlert('채점할 서술형 문항이 없습니다. ✏ 문항에서 서술형 문항을 먼저 쓰세요.');
   let w=WS.list.find(x=>x.kind==='essay'&&x.exam===X.id);const isNew=!w;
   if(!w){w={id:uid(),kind:'essay',exam:X.id,year:X.info.year,sem:X.info.sem,term:X.info.round==2?'기말':'중간',subj:X.info.subj||'',made:Date.now(),upd:Date.now()};WS.list.push(w);await wsSaveIdx()}
   else Object.assign(w,{year:X.info.year,sem:X.info.sem,term:X.info.round==2?'기말':'중간',subj:X.info.subj||''});
@@ -225,7 +225,7 @@ Object.assign(XM,{   /* M1: 12-exam-editor.js 의 XM 뒷부분 (파일 600줄 �
   if(!S.qs.length){S.qs=Q;S.step=Q.every(q=>q.ans&&q.crit)?3:2;await save();render();msg(`시험지의 서술형 ${Q.length}문항(모범답안·채점기준 포함)을 가져왔습니다. ${S.step===3?'3단계에서 학생 답안지를 올리세요.':'2단계에서 비어 있는 모범답안·채점기준을 채우세요.'}`);return}
   const ch=[],add=[];for(const q of Q){const o=S.qs.find(x=>String(x.id)===q.id);if(!o){add.push(q);continue}const d=['text','ans','crit','pts'].filter(k=>T(o[k])!==T(q[k]));if(d.length)ch.push([o,q,d])}
   if(!ch.length&&!add.length)return;
-  if(!confirm(`시험지의 서술형 문항이 채점 자료와 다릅니다.\n${ch.map(([o,q,d])=>`· ${q.id}: ${d.map(k=>({text:'문제',ans:'모범답안',crit:'채점기준',pts:'배점'})[k]).join('·')} 바뀜`).concat(add.map(q=>`· ${q.id}: 새 문항`)).join('\n')}\n\n시험지 내용으로 채점 문항을 고칠까요? (이미 채점한 답안의 점수는 그대로이니, 기준을 고쳤으면 다시 채점하세요)`))return;
+  if(!await appConfirm(`시험지의 서술형 문항이 채점 자료와 다릅니다.\n${ch.map(([o,q,d])=>`· ${q.id}: ${d.map(k=>({text:'문제',ans:'모범답안',crit:'채점기준',pts:'배점'})[k]).join('·')} 바뀜`).concat(add.map(q=>`· ${q.id}: 새 문항`)).join('\n')}\n\n시험지 내용으로 채점 문항을 고칠까요? (이미 채점한 답안의 점수는 그대로이니, 기준을 고쳤으면 다시 채점하세요)`))return;
   for(const[o,q,d]of ch)for(const k of d)o[k]=q[k];S.qs.push(...add);await save();render();msg('시험지 내용으로 채점 문항을 고쳤습니다.')},
  async backTo(id){try{await save();clearTimeout(wsT);await wsSaveIdx().catch(()=>{})}catch{}WSCUR=null;const w=WS.list.find(x=>x.id===id);if(!w)return homeOpen();await XM.enter(w,false)},
  /* v32: 학교 양식(hwpx)에 실제로 넣은 모양 그대로 — 내보내기와 같은 코드로 만든 뒤 화면에 그림 */
@@ -283,18 +283,18 @@ Object.assign(XM,{   /* M1: 12-exam-editor.js 의 XM 뒷부분 (파일 600줄 �
    if(bR.ids.join()!==ids.join())C.set(bR.ids.join(),bR);if(sc(bR.P)<sc(best.P))best=bR}
   const cands=[...C.values()].sort((a,b)=>sc(a.P)-sc(b.P)).slice(0,3);
   return{base,best,cands,M,ids}},
- async ordGo(){const b=$('#xordb');if(b){b.disabled=true;b.textContent='⏳ 찾는 중…'}try{const R=await XM.ordFind();if(!R){alert('양식 모양으로 그릴 수 없어 순서 다듬기를 하지 못했습니다.');return}
-   if(R.none){alert('같은 성취기준에 든 문항이 둘 이상인 묶음이 없어 바꿀 수 있는 순서가 없습니다. 문항마다 성취기준을 넣어 주세요.');return}
-   if(!R.cands.length){alert('지금 순서가 이미 여백이 가장 적습니다(같은 성취기준 안에서 바꿔도 나아지지 않음).');return}
+ async ordGo(){const b=$('#xordb');if(b){b.disabled=true;b.textContent='⏳ 찾는 중…'}try{const R=await XM.ordFind();if(!R){await appAlert('양식 모양으로 그릴 수 없어 순서 다듬기를 하지 못했습니다.');return}
+   if(R.none){await appAlert('같은 성취기준에 든 문항이 둘 이상인 묶음이 없어 바꿀 수 있는 순서가 없습니다. 문항마다 성취기준을 넣어 주세요.');return}
+   if(!R.cands.length){await appAlert('지금 순서가 이미 여백이 가장 적습니다(같은 성취기준 안에서 바꿔도 나아지지 않음).');return}
    /* 어림 계산이 아니라 실제로 양식에 넣어 본 결과로 비교(후보 최대 세 개) */
    const real=async()=>{XM._layC=null;const L=await XM.layRun(true);const sc=XM.layScore(L.r,L.S);return{cols:Math.ceil(sc.cols),white:sc.white,pages:L.d.pageCount()}};
    const mk=ids=>{const pos=new Map(ids.map((id,i)=>[id,i])),si=XC.items.map((it,i)=>pos.has(it.id)?i:-1).filter(i=>i>=0).sort((a,b)=>R.ids.indexOf(XC.items[a].id)-R.ids.indexOf(XC.items[b].id));const nw=[...XC.items];si.forEach((x,k)=>{nw[x]=XM.it(ids[k])});return nw};
    const old0=XC.items,A0=await real(),better=(a,b)=>a.pages<b.pages||a.pages===b.pages&&(a.cols<b.cols||a.cols===b.cols&&a.white<b.white*0.85-30);let win=null;
    try{for(const c of R.cands){XC.items=mk(c.ids);const A1=await real();if(better(A1,win?win.A:A0))win={c,A:A1,nw:XC.items}}}finally{XC.items=old0;XM._layC=null}
-   if(!win){alert('지금 순서가 이미 여백이 가장 적습니다(같은 성취기준 안에서 바꿔도 실제로는 나아지지 않음).');return}
+   if(!win){await appAlert('지금 순서가 이미 여백이 가장 적습니다(같은 성취기준 안에서 바꿔도 실제로는 나아지지 않음).');return}
    R.best=win.c;const nw=win.nw,A1=win.A,dc=A0.cols-A1.cols,dp=A0.pages-A1.pages;
    const no=id=>{const it=XM.it(id);return it.kind==='mc'?XM.no(it)+'번':'서술형 '+XM.no(it)},mv=R.ids.map((id,i)=>R.best.ids[i]!==id?`${no(id)} 자리 ← ${no(R.best.ids[i])}`:'').filter(Boolean);
-   if(!confirm(`같은 성취기준 안에서만 순서를 바꾸면 ${dp>0?`시험지가 ${dp}쪽 줄고 `:''}${dc>0?`단이 ${dc}개 줄어듭니다`:'단 수는 같지만 남는 여백이 줄어듭니다'}.\n\n${mv.join('\n')}\n\n이렇게 바꿀까요? (번호·정답표·성취기준 표는 새 순서로 다시 매겨집니다. 바로 아래 '되돌리기'로 원래대로 돌릴 수 있습니다)`))return;
+   if(!await appConfirm(`같은 성취기준 안에서만 순서를 바꾸면 ${dp>0?`시험지가 ${dp}쪽 줄고 `:''}${dc>0?`단이 ${dc}개 줄어듭니다`:'단 수는 같지만 남는 여백이 줄어듭니다'}.\n\n${mv.join('\n')}\n\n이렇게 바꿀까요? (번호·정답표·성취기준 표는 새 순서로 다시 매겨집니다. 바로 아래 '되돌리기'로 원래대로 돌릴 수 있습니다)`))return;
    XM._ordUndo=XC.items.map(i=>i.id);XC.items=nw;XM._layC=null;XM.save();XM.render()}finally{const b2=$('#xordb');if(b2){b2.disabled=false;b2.textContent='🔀 순서 다듬기'}}},
  ordUndo(){const U=XM._ordUndo;if(!U)return;const m=new Map(XC.items.map(i=>[i.id,i]));XC.items=U.map(id=>m.get(id)).filter(Boolean).concat(XC.items.filter(i=>!U.includes(i.id)));XM._ordUndo=null;XM._layC=null;XM.save();XM.render()},
  layScore(r,S){const geo=XM.layGeo(S),cols=new Map();let split=0;for(const g of r.groups){const P=S.res.get(g)||[];if(P.length>1)split++;for(const x of P){const k=x.pg*10+x.c;cols.set(k,Math.max(cols.get(k)||0,x.y1))}}const ks=[...cols.keys()].sort((a,b)=>a-b);let w=0;ks.slice(0,-1).forEach(k=>{w+=Math.max(0,geo.cb(Math.floor(k/10))-cols.get(k))});return{cols:ks.length+split*0.5,white:w}},
@@ -394,25 +394,25 @@ Object.assign(XM,{   /* M1: 12-exam-editor.js 의 XM 뒷부분 (파일 600줄 �
   $('#xpwok').onclick=()=>{const v=$('#xpwi').value;d.close();ok(v)};$('#xpwc').onclick=()=>{d.close();ok(null)}})},
  async openForm(buf,name){let pw='';for(let n=0;n<6;n++){try{const r=await HX.open(buf,pw);if(pw)XPW=pw;return r}catch(e){if(e.code!=='PW')throw e;pw=await XM.askPw(e.bad?`암호가 맞지 않습니다. "${name}"의 암호를 다시 입력하세요.`:`"${name}"은 암호가 걸린 양식입니다. 암호를 입력하세요.`);if(pw==null)throw new Error('암호를 입력하지 않아 양식을 열지 않았습니다.')}}throw new Error('암호가 여러 번 맞지 않았습니다.')},
  async formUp(f){if(!f)return;try{const buf=await f.arrayBuffer(),r=await XM.openForm(buf,f.name);const A=XB.analyze(r.files,{});await xtx('k','readwrite',s=>{s.put(new Blob([buf]),'F:'+XC.id)});
-   XC.form={name:f.name,size:f.size,enc:r.enc,roles:{},at:Date.now()};XFORM={...r,A};XM.save();XM.body()}catch(e){alert('양식을 열지 못했습니다: '+e.message)}},
- async formLoad(){const b=await xtx('k','readonly',s=>s.get('F:'+XC.id));if(!b){alert('보관한 양식 파일이 없습니다. 다시 올려 주세요.');return false}const r=await XM.openForm(await b.arrayBuffer(),XC.form.name);XFORM={...r,A:XB.analyze(r.files,XC.form.roles)};XM.body();return true},
- async exportGo(){if(!XC.form)return alert('먼저 학교 시험지 양식(.hwpx)을 올리세요.');const T=$('#xot').checked,Sv=$('#xos').checked;if(!T&&!Sv)return alert('교사용·학생용 중 하나 이상 고르세요.');
-  const pw=$('#xopw').value;if(!pw)return alert('내보낼 파일에 걸 암호를 입력하세요(항상 암호를 겁니다).');
-  if(!XFORM){try{if(!(await XM.formLoad()))return}catch(e){return alert('양식을 열지 못했습니다: '+e.message)}$('#xopw').value=pw}
-  XPW=pw;const MC=XC.items.filter(i=>i.kind==='mc');const nb=XC.items.filter(i=>XM.isBlank(i)),nd=XC.items.filter(i=>!XM.done(i)&&!XM.isBlank(i));if(nd.length&&!confirm(`덜 채운 문항이 ${nd.length}개 있습니다(${nd.map(i=>i.kind==='mc'?XM.no(i)+'번':'서술형'+XM.no(i)).join(', ')}). 그래도 만들까요?`))return;
+   XC.form={name:f.name,size:f.size,enc:r.enc,roles:{},at:Date.now()};XFORM={...r,A};XM.save();XM.body()}catch(e){await appAlert('양식을 열지 못했습니다: '+e.message)}},
+ async formLoad(){const b=await xtx('k','readonly',s=>s.get('F:'+XC.id));if(!b){await appAlert('보관한 양식 파일이 없습니다. 다시 올려 주세요.');return false}const r=await XM.openForm(await b.arrayBuffer(),XC.form.name);XFORM={...r,A:XB.analyze(r.files,XC.form.roles)};XM.body();return true},
+ async exportGo(){if(!XC.form)return appAlert('먼저 학교 시험지 양식(.hwpx)을 올리세요.');const T=$('#xot').checked,Sv=$('#xos').checked;if(!T&&!Sv)return appAlert('교사용·학생용 중 하나 이상 고르세요.');
+  const pw=$('#xopw').value;if(!pw)return appAlert('내보낼 파일에 걸 암호를 입력하세요(항상 암호를 겁니다).');
+  if(!XFORM){try{if(!(await XM.formLoad()))return}catch(e){return appAlert('양식을 열지 못했습니다: '+e.message)}$('#xopw').value=pw}
+  XPW=pw;const MC=XC.items.filter(i=>i.kind==='mc');const nb=XC.items.filter(i=>XM.isBlank(i)),nd=XC.items.filter(i=>!XM.done(i)&&!XM.isBlank(i));if(nd.length&&!await appConfirm(`덜 채운 문항이 ${nd.length}개 있습니다(${nd.map(i=>i.kind==='mc'?XM.no(i)+'번':'서술형'+XM.no(i)).join(', ')}). 그래도 만들까요?`))return;
   XWARN=nb.length?[`비어 있는 문항 ${nb.length}개(${nb.map(i=>i.kind==='mc'?XM.no(i)+'번':'서술형 '+XM.no(i)).join(', ')})는 시험지에 넣지 않았습니다.${nb.some(i=>XC.items.filter(x=>x.kind===i.kind).slice(XC.items.filter(x=>x.kind===i.kind).indexOf(i)+1).some(x=>!XM.isBlank(x)))?' 중간에 빈 문항이 있어 그 뒤 번호가 앞으로 당겨졌습니다.':''}`]:[];const nm=XM.examName(XC).replace(/[\\/:*?"<>|·]/g,' ').replace(/\s+/g,'_');
   try{for(const[t,lab]of[[true,'교사용'],[false,'학생용']]){if(t?!T:!Sv)continue;const fresh={files:{...XFORM.files},order:[...XFORM.order]};
     /* v44.7: 편집 화면과 같은 자동 배치(문항이 단·쪽에서 잘리지 않게)를 내보낼 때도 적용 */let lay=null;if(XM.layOn()&&!RH.off()){try{if(!RH.m)await RH.load();lay=(await XM.layRun(t)).lay}catch(e){console.warn('lay',e);XWARN.push('자동 배치를 하지 못해 문항 배치는 한글에 맡겼습니다: '+e.message)}}
     const r=await XB.build(XC,fresh,{teacher:t,pw,stdStu:!!XC.opt?.stdStu,lay});XWARN.push(...r.warn.filter(w=>!XWARN.includes(w)),...r.lint.map(w=>`[양식 검사·${lab}] ${w}`));if(r.cal&&!XWARN.includes(r.cal))XWARN.push(r.cal);XM.dl(r.blob,`${nm}_${lab}.hwpx`)}
    XWARN.unshift('✓ 만들었습니다. 한글에서 암호를 넣고 열어 확인하세요.'+(XWARN.some(w=>/^\[양식 검사/.test(w))?' 아래 양식 검사 경고를 먼저 보세요.':' 양식 검사에서 걸린 것이 없습니다.'));}catch(e){console.error(e);XWARN=['⚠ 만들지 못했습니다: '+e.message]}
   const w=$('#xexw');if(w)w.innerHTML=`<ul class="xwarn">${XWARN.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`},
- async lintGo(){if(!XC.form)return alert('먼저 학교 시험지 양식(.hwpx)을 올리세요.');if(!XFORM){try{if(!(await XM.formLoad()))return}catch(e){return alert('양식을 열지 못했습니다: '+e.message)}}
+ async lintGo(){if(!XC.form)return appAlert('먼저 학교 시험지 양식(.hwpx)을 올리세요.');if(!XFORM){try{if(!(await XM.formLoad()))return}catch(e){return appAlert('양식을 열지 못했습니다: '+e.message)}}
   XWARN=[];try{for(const[t,lab]of[[true,'교사용'],[false,'학생용']]){const fresh={files:{...XFORM.files},order:[...XFORM.order]};const r=await XB.build(XC,fresh,{teacher:t,dry:true,stdStu:!!XC.opt?.stdStu});
     XWARN.push(...r.lint.map(w=>`[양식 검사·${lab}] ${w}`));if(r.cal&&!XWARN.includes(r.cal))XWARN.push(r.cal)}
    if(!XWARN.some(w=>/^\[양식 검사/.test(w)))XWARN.unshift('✓ 양식 검사에서 걸린 것이 없습니다(쪽 설정·모양 참조·내어쓰기·문항 묶음·표 너비·문항 길이).');}catch(e){console.error(e);XWARN=['⚠ 검사하지 못했습니다: '+e.message]}
   const w=$('#xexw');if(w)w.innerHTML=`<ul class="xwarn">${XWARN.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`},
  dl(blob,name){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},4000)},
- xlsxGo(){if(!window.XLSX)return alert('엑셀 기능을 불러오지 못했습니다(인터넷 연결 확인).');const MC=XC.items.filter(i=>i.kind==='mc'&&!XM.isBlank(i)),SA=XC.items.filter(i=>i.kind==='sa'&&!XM.isBlank(i));const who=id=>XC.members.find(m=>m.id===id)?.name||XM.byDef();
+ xlsxGo(){if(!window.XLSX)return void appAlert('엑셀 기능을 불러오지 못했습니다(인터넷 연결 확인).');const MC=XC.items.filter(i=>i.kind==='mc'&&!XM.isBlank(i)),SA=XC.items.filter(i=>i.kind==='sa'&&!XM.isBlank(i));const who=id=>XC.members.find(m=>m.id===id)?.name||XM.byDef();
   const R=[['번호','형태','정답','배점','난이도','내용 영역','성취기준','출제 교사','채점기준'],...MC.map((it,k)=>[k+1,(XT.find(t=>t[0]===it.type)||[])[1]||'',it.ans?'①②③④⑤'[it.ans-1]:'',+it.pts||0,it.diff||'',it.area||'',XM.stdCodes(it),who(it.by)]),
    ...SA.flatMap((it,k)=>(it.subs||[]).length?it.subs.map((s,j)=>[`서술형 ${k+1}-${j+1}`,'서술형',XM.plain(s.ans||''),+s.pts||0,it.diff||'',it.area||'',XM.stdCodes(it),who(it.by),XM.plain(s.crit||'')]):[[`서술형 ${k+1}`,'서술형','',+it.pts||0,it.diff||'',it.area||'',XM.stdCodes(it),who(it.by)]]),
    [],['합계','','',Math.round(([...MC.map(i=>+i.pts||0),...SA.map(XM.saPts)].reduce((a,b)=>a+b,0))*10)/10]];
@@ -425,9 +425,9 @@ Object.assign(XM,{   /* M1: 12-exam-editor.js 의 XM 뒷부분 (파일 600줄 �
  async backup(){const imgs={};for(const it of XC.items)for(const m of it.imgs||[]){const c=XIMG[m.id];if(c)imgs[m.id]=await urlToData(c.url)}
   const fb=await xtx('k','readonly',s=>s.get('F:'+XC.id));const o={app:'exam-backup',ver:1,at:new Date().toISOString(),X:XC,imgs,form:fb?await new Promise(r=>{const f=new FileReader();f.onload=()=>r(f.result);f.readAsDataURL(fb)}):null,std:STDL.list.filter(s=>XC.items.some(i=>(i.std||[]).includes(s.id)))};
   XM.dl(new Blob([JSON.stringify(o)],{type:'application/json'}),XM.examName(XC).replace(/[\\/:*?"<>|·]/g,' ').replace(/\s+/g,'_')+'_백업.json');msg?.('시험 백업을 저장했습니다.')},
- async restore(f){if(!f)return;let o;try{o=JSON.parse(await f.text())}catch{return alert('백업 파일을 읽지 못했습니다.')}if(o.app!=='exam-backup'||!o.X)return alert('정기고사 출제 백업 파일이 아닙니다.');
-  if(!confirm('지금 시험의 문항·설계를 백업 내용으로 바꿀까요? (되돌릴 수 없습니다)'))return;const id=XC.id;const X=o.X;X.id=id;
+ async restore(f){if(!f)return;let o;try{o=JSON.parse(await f.text())}catch{return appAlert('백업 파일을 읽지 못했습니다.')}if(o.app!=='exam-backup'||!o.X)return appAlert('정기고사 출제 백업 파일이 아닙니다.');
+  if(!await appConfirm('지금 시험의 문항·설계를 백업 내용으로 바꿀까요? (되돌릴 수 없습니다)'))return;const id=XC.id;const X=o.X;X.id=id;
   for(const[k,u]of Object.entries(o.imgs||{})){const b=await dataToBlob(u);await xtx('img','readwrite',s=>{s.put(b,k)});XIMG[k]={blob:b,url:URL.createObjectURL(b),data:new Uint8Array(await b.arrayBuffer())}}
-  if(o.form){const b=await dataToBlob(o.form);await xtx('k','readwrite',s=>{s.put(b,'F:'+id)})}if(o.std)stdMerge(o.std);XC=X;XFORM=null;await XM.save(true);XM.render();alert('백업을 불러왔습니다.')}
+  if(o.form){const b=await dataToBlob(o.form);await xtx('k','readwrite',s=>{s.put(b,'F:'+id)})}if(o.std)stdMerge(o.std);XC=X;XFORM=null;await XM.save(true);XM.render();await appAlert('백업을 불러왔습니다.')}
 });
 

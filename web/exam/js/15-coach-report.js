@@ -54,13 +54,13 @@ ${asp.map((a,k)=>`${k+1}. ${ASP[a]}`).join('\n')}
 JSON만:
 {"summary":"총평 두세 문장","good":["잘된 점(짧게)"],"diff":{"est":"상|중|하","rate":"예상 정답률 예: 55~65%","match":"맞음|더 어려움|더 쉬움","why":"근거 한두 문장"},"std":{"fit":"높음|보통|낮음|판단 어려움","why":"한두 문장"},"suggestions":[{"aspect":"${asp.map(a=>QC_ASP.find(x=>x[0]===a)[1]).join('|')}","sev":"꼭|권장|참고","issue":"무엇이 왜 문제인지","field":"stem","before":"","after":"","note":"고친 이유(짧게)"}]}`},
  async run(){const it=XM.it(QC.id);if(!it||QC.busy)return;QC.readOpt();
-  if(!$('#model')?.value)return alert('설정에서 AI 모델을 먼저 고르세요(평가 목록 화면 오른쪽 위 ⚙ 설정).');
-  if(!QC.okX.has(XC.id)){if(!confirm('이 문항 내용(정답·모범답안 포함)을 설정한 AI로 보냅니다. 학생 자료는 보내지 않습니다.\n시험 보안에 주의하세요. 학교 지침상 외부 AI 전송이 안 되면 로컬 AI(LM Studio·Ollama)를 쓰세요.\n\n이 시험에서는 다시 묻지 않습니다. 계속할까요?'))return;QC.okX.add(XC.id)}
+  if(!$('#model')?.value)return appAlert('설정에서 AI 모델을 먼저 고르세요(평가 목록 화면 오른쪽 위 ⚙ 설정).');
+  if(!QC.okX.has(XC.id)){if(!await appConfirm('이 문항 내용(정답·모범답안 포함)을 설정한 AI로 보냅니다. 학생 자료는 보내지 않습니다.\n시험 보안에 주의하세요. 학교 지침상 외부 AI 전송이 안 되면 로컬 AI(LM Studio·Ollama)를 쓰세요.\n\n이 시험에서는 다시 묻지 않습니다. 계속할까요?'))return;QC.okX.add(XC.id)}
   QC.busy=true;QC.render();
   try{const d=await llm([{type:'text',text:QC.prompt(it)}],'think',false,{temp:.2});
    const S=[].concat(d?.suggestions||[]).filter(s=>s&&(s.issue||s.after)).slice(0,12).map(s=>({aspect:String(s.aspect||''),sev:['꼭','권장','참고'].includes(s.sev)?s.sev:'권장',issue:String(s.issue||''),field:String(s.field||'').replace(/[{}]/g,'').trim(),before:String(s.before??''),after:String(s.after??''),note:String(s.note||''),st:''}));
    QC.last[it.id]={at:Date.now(),sig:JSON.stringify(it),summary:String(d?.summary||''),good:[].concat(d?.good||[]).map(String).filter(Boolean),diff:d?.diff||null,std:d?.std||null,sug:S}}
-  catch(e){alert('문제 코치 실패: '+e.message)}finally{QC.busy=false;if($('#qcd').open)QC.render()}},
+  catch(e){await appAlert('문제 코치 실패: '+e.message)}finally{QC.busy=false;if($('#qcd').open)QC.render()}},
  conv(p,t){t=String(t??'');if(p==='tbl')return t;return t.replace(/\$([^$\n]+)\$/g,(m,a)=>`⟦m:${texTidy(easyTex(a.trim()))}⟧`)},
  /* 제안을 칸에 적용할 새 값 계산(못 찾으면 null) */
  newVal(it,s){const p=s.field;if(!p)return null;if(p==='tbl')return XM.tblNorm(s.after);/* v32: 표는 통째로(| 구분·마크다운 표도 받음) */const F=QC.fields(it).find(f=>f[0]===p);if(!F||!F[2])return null;
@@ -69,14 +69,14 @@ JSON만:
   if(!bef.trim())return aft;if(cur.includes(bef))return cur.replace(bef,()=>aft);
   const cb=QC.conv(p,bef);if(cur.includes(cb))return cur.replace(cb,()=>aft);
   const sq=x=>x.replace(/\s+/g,' ').trim();if(sq(cur)===sq(bef)||sq(cur)===sq(cb))return aft;return null},
- apply(k){const it=XM.it(QC.id),R=QC.last[QC.id];if(!it||!R)return;const s=R.sug[k],v=QC.newVal(it,s);
-  if(v==null)return alert('이 칸에서 바꿀 글을 찾지 못했습니다(그 사이 글이 바뀌었거나 AI가 원문을 다르게 옮겼습니다). 📋 복사로 고친 글을 복사해 직접 넣으세요.');
-  if(!String(s.before||'').trim()&&s.field!=='ans'&&String(XM.get(it,s.field)??'').trim()&&!confirm(`「${QC.fname(it,s.field)}」 칸 전체를 제안한 글로 바꿀까요?`))return;
+ async apply(k){const it=XM.it(QC.id),R=QC.last[QC.id];if(!it||!R)return;const s=R.sug[k],v=QC.newVal(it,s);
+  if(v==null)return appAlert('이 칸에서 바꿀 글을 찾지 못했습니다(그 사이 글이 바뀌었거나 AI가 원문을 다르게 옮겼습니다). 📋 복사로 고친 글을 복사해 직접 넣으세요.');
+  if(!String(s.before||'').trim()&&s.field!=='ans'&&String(XM.get(it,s.field)??'').trim()&&!await appConfirm(`「${QC.fname(it,s.field)}」 칸 전체를 제안한 글로 바꿀까요?`))return;
   s.prev=s.field==='ans'?it.ans:String(XM.get(it,s.field)??'');if(s.field==='ans')it.ans=v;else XM.put(it,s.field,v);
   s.st='done';XM.autoCombo(it);XM.save();XM.body();QC.render();msg('제안을 적용했습니다 — 미리보기에서 확인하세요(되돌리기 가능).')},
  undo(k){const it=XM.it(QC.id),s=QC.last[QC.id]?.sug[k];if(!it||!s||s.st!=='done')return;if(s.field==='ans')it.ans=s.prev;else XM.put(it,s.field,s.prev);s.st='';XM.autoCombo(it);XM.save();XM.body();QC.render()},
  skip(k){const s=QC.last[QC.id]?.sug[k];if(s){s.st=s.st==='skip'?'':'skip';QC.render()}},
- copy(k){const s=QC.last[QC.id]?.sug[k];if(!s)return;const t=s.after||s.issue;try{navigator.clipboard.writeText(t).then(()=>msg('고친 글을 복사했습니다.'),()=>prompt('복사하세요',t))}catch{prompt('복사하세요',t)}},
+ copy(k){const s=QC.last[QC.id]?.sug[k];if(!s)return;const t=s.after||s.issue;try{navigator.clipboard.writeText(t).then(()=>msg('고친 글을 복사했습니다.'),()=>appPrompt('복사하세요',t))}catch{appPrompt('복사하세요',t)}},
  fname(it,p){return(QC.fields(it).find(f=>f[0]===p)||[,p])[1]},
  diffHtml(a,b){/* 앞뒤 같은 부분은 두고 바뀐 곳만 색칠 */a=String(a||'');b=String(b||'');let i=0;while(i<a.length&&i<b.length&&a[i]===b[i])i++;let j=0;while(j<a.length-i&&j<b.length-i&&a[a.length-1-j]===b[b.length-1-j])j++;
   const r=s=>XM.rHtml(s);return`${r(a.slice(0,i))}${a.length-i-j>0?`<del>${r(a.slice(i,a.length-j))}</del>`:''}${b.length-i-j>0?`<ins>${r(b.slice(i,b.length-j))}</ins>`:''}${r(a.slice(a.length-j))}`},
@@ -153,10 +153,10 @@ const SR={sel:'',
    try{if(/\.(xlsx|xls|csv)$/i.test(f.name)){if(!window.XLSX)throw new Error('엑셀 기능을 불러오지 못했습니다(인터넷 연결 확인)');for(const r of SR.table(f,await f.arrayBuffer()))S.srep.push({id:uid(),at:Date.now(),...r});continue}
     const w=SR.who(f.name),x=await SR.text(f);let t=x.t||'',src='file';
     if(x.img){if(!S.srOpt.ocr){bad.push(f.name+': 글자가 없는 스캔 파일(설정에서 "AI로 글자 읽기"를 켜면 읽습니다)');continue}
-     if(!SR.okAI('보고서 이미지를 글자로 옮기려고')){bad.push(f.name+': AI 전송을 취소함');continue}t=await SR.ocr(x.img);src='ocr';ocrN++}
+     if(!await SR.okAI('보고서 이미지를 글자로 옮기려고')){bad.push(f.name+': AI 전송을 취소함');continue}t=await SR.ocr(x.img);src='ocr';ocrN++}
     S.srep.push({id:uid(),cls:w.cls,no:w.no,name:w.name,file:f.name,text:t.trim(),src,at:Date.now()})}catch(e){bad.push(f.name+': '+e.message)}}
-  await save();SR.render();msg(`보고서 ${F.length-bad.length}개를 받았습니다${ocrN?` (AI로 글자 읽기 ${ocrN}개 — 원본과 비교해 확인하세요)`:''}.`+(bad.length?` 못 읽음 ${bad.length}개`:''));if(bad.length)alert('읽지 못한 파일:\n'+bad.join('\n'))},
- okAI(why){if(SR._ok)return true;const c=confirm(`${why} 학생이 쓴 보고서 내용을 설정한 AI로 보냅니다.\n학생 이름은 '(학생)'으로 가려 보내지만, 본문에 다른 개인정보가 있을 수 있습니다.\n학교 지침상 외부 AI 전송이 안 되면 로컬 AI(LM Studio·Ollama)나 CLI 중계를 쓰세요.\n\n이 창을 닫을 때까지 다시 묻지 않습니다. 계속할까요?`);if(c)SR._ok=true;return c},
+  await save();SR.render();msg(`보고서 ${F.length-bad.length}개를 받았습니다${ocrN?` (AI로 글자 읽기 ${ocrN}개 — 원본과 비교해 확인하세요)`:''}.`+(bad.length?` 못 읽음 ${bad.length}개`:''));if(bad.length)await appAlert('읽지 못한 파일:\n'+bad.join('\n'))},
+ async okAI(why){if(SR._ok)return true;const c=await appConfirm(`${why} 학생이 쓴 보고서 내용을 설정한 AI로 보냅니다.\n학생 이름은 '(학생)'으로 가려 보내지만, 본문에 다른 개인정보가 있을 수 있습니다.\n학교 지침상 외부 AI 전송이 안 되면 로컬 AI(LM Studio·Ollama)나 CLI 중계를 쓰세요.\n\n이 창을 닫을 때까지 다시 묻지 않습니다. 계속할까요?`);if(c)SR._ok=true;return c},
  mask(t,k){let s=String(t||'');const N=[...new Set([...SR.reps(k).map(r=>r.name),...NM.R().map(r=>r.name)].filter(n=>n&&n.length>=2))].sort((a,b)=>b.length-a.length);for(const n of N){s=s.split(n).join('(학생)');if(n.length===3)s=s.split(n.slice(1)).join('(학생)')}return s.replace(/\d{1,2}\s*학년\s*\d{1,2}\s*반\s*\d{1,2}\s*번(\s*[가-힣]{2,3}(?=입니다|이고|이며|[은는이가와과의도]?(?![가-힣])))?/g,'(학년반번호)').replace(/\d{1,2}\s*반\s*\d{1,2}\s*번(\s*[가-힣]{2,3}(?=입니다|이고|이며|[은는이가와과의도]?(?![가-힣])))?/g,'(반번호)').replace(/(성명|이름|작성자)\s*[:：]\s*[가-힣]{2,4}/g,'$1: (학생)').replace(/학번\s*[:：]\s*\d{3,6}/g,'학번: (학번)').replace(/(?<!\d)[1-3]\d{4}(?!\d)/g,'(학번)').replace(/\b[\w.+-]+@[\w-]+\.[\w.]+\b/g,'(메일)').replace(/01[016789][-\s]?\d{3,4}[-\s]?\d{4}/g,'(전화)')},
  ctx(){const w=WSCUR||{};return[ctxTxt(),w.title?'평가: '+w.title:'',S.kind=='perf'?'수행평가':'서술형 평가'].filter(Boolean).join(' · ')},
  qsTxt(){return(S.qs||[]).map(q=>isRub(q)?`[${q.id}] ${q.text||'활동'} (루브릭, ${q.pts}점): ${(q.rub||[]).map((e,k)=>`[${k+1}]${e.name||''}`).join(' ')}`:`[${q.id}번] ${String(q.text||'').slice(0,160)} (${q.pts}점)`).join('\n')},
@@ -187,24 +187,24 @@ ${memo?`[교사 관찰 메모]\n${memo}\n`:''}
 - 분량: 공백 포함 ${len}자 안팎(넘지 않게), 한 문단.
 JSON만: {"t":"세특 초안","basis":["어느 자료의 어떤 내용을 근거로 썼는지 짧게"]}`}],'think',false,{temp:.3});
   const t=String(d?.t||'').trim();if(!t)throw new Error('AI가 세특 초안을 만들지 않았습니다');S.sek[k]={t,basis:[].concat(d?.basis||[]).map(String),at:Date.now(),ed:false}},
- sumAll(only){const L=(S.srep||[]).filter(r=>String(r.text||'').trim()&&(!only||!r.ai));if(!L.length)return alert(only?'정리할 새 보고서가 없습니다(모두 정리됨).':'보고서가 없습니다.');if(!SR.okAI('보고서를 정리하려고'))return;
+ async sumAll(only){const L=(S.srep||[]).filter(r=>String(r.text||'').trim()&&(!only||!r.ai));if(!L.length)return void appAlert(only?'정리할 새 보고서가 없습니다(모두 정리됨).':'보고서가 없습니다.');if(!await SR.okAI('보고서를 정리하려고'))return;
   go(async()=>{let n=0,bad=0;for(const r of L){if(stop)break;msg(`보고서 정리 ${++n}/${L.length}`);setProg(n,L.length);try{await SR.sum1(r)}catch(e){bad++;r.aiErr=e.message}if(n%3==0)await save()}setProg(0,0);await save();SR.render();msg(`보고서 ${n-bad}개 정리${bad?` · 실패 ${bad}`:''}.`)})},
- sekAll(only){const K=SR.rows().map(x=>x.k).filter(k=>(SR.reps(k).length||SR.scoreTxt(k)||String(S.srmemo[k]||'').trim())&&(!only||!S.sek[k]));if(!K.length)return alert(only?'세특 초안이 없는 학생이 없습니다.':'보고서나 채점 결과가 있는 학생이 없습니다.');
-  if(!confirm(`${K.length}명의 세특 초안을 만듭니다${only?'':' (이미 있는 초안은 새로 바뀜)'}. 보고서가 정리되지 않은 학생은 먼저 정리합니다.`))return;if(!SR.okAI('세특 초안을 만들려고'))return;
-  go(async()=>{let n=0,bad=[];for(const k of K){if(stop)break;msg(`세특 초안 ${++n}/${K.length}: ${k}`);setProg(n,K.length);try{for(const r of SR.reps(k))if(!r.ai&&String(r.text||'').trim())await SR.sum1(r);await SR.sek1(k)}catch(e){bad.push(k+': '+e.message)}if(n%3==0)await save()}setProg(0,0);await save();SR.render();msg(`세특 초안 ${n-bad.length}명 완료${bad.length?` · 실패 ${bad.length}`:''} — 검토·수정한 뒤 쓰세요.`);if(bad.length)alert('실패:\n'+bad.slice(0,20).join('\n'))})},
- one(k,what){if(!SR.okAI(what==='sek'?'세특 초안을 만들려고':'보고서를 정리하려고'))return;go(async()=>{if(what==='sum'){for(const r of SR.reps(k))if(String(r.text||'').trim())await SR.sum1(r)}else{for(const r of SR.reps(k))if(!r.ai&&String(r.text||'').trim())await SR.sum1(r);await SR.sek1(k)}await save();SR.render();msg(what==='sek'?'세특 초안을 만들었습니다 — 검토·수정하세요.':'보고서를 정리했습니다.')})},
+ async sekAll(only){const K=SR.rows().map(x=>x.k).filter(k=>(SR.reps(k).length||SR.scoreTxt(k)||String(S.srmemo[k]||'').trim())&&(!only||!S.sek[k]));if(!K.length)return appAlert(only?'세특 초안이 없는 학생이 없습니다.':'보고서나 채점 결과가 있는 학생이 없습니다.');
+  if(!await appConfirm(`${K.length}명의 세특 초안을 만듭니다${only?'':' (이미 있는 초안은 새로 바뀜)'}. 보고서가 정리되지 않은 학생은 먼저 정리합니다.`))return;if(!await SR.okAI('세특 초안을 만들려고'))return;
+  go(async()=>{let n=0,bad=[];for(const k of K){if(stop)break;msg(`세특 초안 ${++n}/${K.length}: ${k}`);setProg(n,K.length);try{for(const r of SR.reps(k))if(!r.ai&&String(r.text||'').trim())await SR.sum1(r);await SR.sek1(k)}catch(e){bad.push(k+': '+e.message)}if(n%3==0)await save()}setProg(0,0);await save();SR.render();msg(`세특 초안 ${n-bad.length}명 완료${bad.length?` · 실패 ${bad.length}`:''} — 검토·수정한 뒤 쓰세요.`);if(bad.length)await appAlert('실패:\n'+bad.slice(0,20).join('\n'))})},
+ async one(k,what){if(!await SR.okAI(what==='sek'?'세특 초안을 만들려고':'보고서를 정리하려고'))return;go(async()=>{if(what==='sum'){for(const r of SR.reps(k))if(String(r.text||'').trim())await SR.sum1(r)}else{for(const r of SR.reps(k))if(!r.ai&&String(r.text||'').trim())await SR.sum1(r);await SR.sek1(k)}await save();SR.render();msg(what==='sek'?'세특 초안을 만들었습니다 — 검토·수정하세요.':'보고서를 정리했습니다.')})},
  set(id,f,v){const r=S.srep.find(x=>x.id===id);if(!r)return;const k0=SR.key(r.cls,r.no);r[f]=f==='no'?(+v||''):v;if(f==='cls'||f==='no'){const k1=SR.key(r.cls,r.no);if(SR.sel===k0)SR.sel=k1}save();if(f!=='text')SR.render()},
- del(id){const r=S.srep.find(x=>x.id===id);if(!r||!confirm(`보고서 "${r.file}"를 지울까요?`))return;S.srep=S.srep.filter(x=>x!==r);save();SR.render()},
+ async del(id){const r=S.srep.find(x=>x.id===id);if(!r||!await appConfirm(`보고서 "${r.file}"를 지울까요?`))return;S.srep=S.srep.filter(x=>x!==r);save();SR.render()},
  sekSet(k,v){S.sek[k]={...(S.sek[k]||{}),t:v,ed:true,at:S.sek[k]?.at||Date.now()};const b=$('#srby_'+CSS.escape(k));if(b)b.textContent=SR.bLab(v);save()},
  memo(k,v){S.srmemo[k]=v;save()},
  bLab(t){return`${[...String(t||'')].length}자 · ${SR.bytes(t)}바이트`},
  open(k){if(!WSCUR||S.kind==='exam')return;SR.o();SR._ok=false;if(k)SR.sel=k;SR.render();$('#srd').showModal()},
  view(i){const p=S.pages[i];SR.open(SR.key(clsOf(p),stuNo(i)))},
  has(i){const p=S.pages[i];if(!p||p.skip||!(S.srep||[]).length)return false;return SR.reps(SR.key(clsOf(p),stuNo(i))).length>0},
- printForm(){const w=open('','_blank');if(!w)return alert('팝업이 막혔습니다.');const Q=String(S.srq||SR_Q).split('\n').filter(l=>l.trim());const ti=esc((WSCUR?.title||ctxTxt()||'활동')+' 자기 보고서');
+ printForm(){const w=open('','_blank');if(!w)return void appAlert('팝업이 막혔습니다.');const Q=String(S.srq||SR_Q).split('\n').filter(l=>l.trim());const ti=esc((WSCUR?.title||ctxTxt()||'활동')+' 자기 보고서');
   w.document.write(`<!doctype html><html lang="ko"><meta charset="utf-8"><title>${ti}</title><style>body{font:14px/1.6 'Malgun Gothic',sans-serif;max-width:780px;margin:20px auto;padding:0 16px}h1{text-align:center;font-size:22px}table{width:100%;border-collapse:collapse}td{border:1px solid #444;padding:6px 8px;vertical-align:top}.q{background:#f3f4f6;font-weight:700}.a{height:120px}@media print{button{display:none}body{margin:0}}</style><h1>${ti}</h1><p>학번: ________ &nbsp; 이름: ____________ &nbsp; 제출일: ________</p><p style="font-size:12px;color:#555">※ 파일로 낼 때는 파일 이름을 "학번_이름"으로 저장하세요 (예: 20307_홍길동.hwpx). 자신이 직접 한 활동을 사실대로 쓰세요.</p><table>${Q.map(q=>`<tr><td class="q">${esc(q)}</td></tr><tr><td class="a"></td></tr>`).join('')}</table><p style="text-align:center"><button onclick="print()">🖨 인쇄</button></p></html>`);w.document.close()},
- copyForm(){const t=String(S.srq||SR_Q);try{navigator.clipboard.writeText(t).then(()=>msg('양식 문항을 복사했습니다 — 구글 설문 질문(장문형)으로 붙여넣고, 학번·이름 질문을 함께 넣으세요.'))}catch{prompt('복사하세요',t)}},
- xlsx(){if(!window.XLSX)return alert('엑셀 기능을 불러오지 못했습니다(인터넷 연결 확인).');const R=SR.rows();if(!R.length)return alert('학생이 없습니다.');
+ copyForm(){const t=String(S.srq||SR_Q);try{navigator.clipboard.writeText(t).then(()=>msg('양식 문항을 복사했습니다 — 구글 설문 질문(장문형)으로 붙여넣고, 학번·이름 질문을 함께 넣으세요.'))}catch{appPrompt('복사하세요',t)}},
+ xlsx(){if(!window.XLSX)return void appAlert('엑셀 기능을 불러오지 못했습니다(인터넷 연결 확인).');const R=SR.rows();if(!R.length)return void appAlert('학생이 없습니다.');
   const tot=st=>st.i>=0?S.qs.reduce((s,q)=>s+(+S.pages[st.i].res[q.id]?.score||0),0):'';const wb=XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet([['학급','번호','이름','합계 점수','보고서','보고서 정리(활동)','알게 된 점','확인할 점','교사 메모','세특 초안','글자 수','바이트(나이스 어림)'],...R.map(st=>{const P=SR.reps(st.k),z=S.sek[st.k]?.t||'';return[st.cls,st.no,SR.nameOf(st.k),tot(st),P.map(r=>r.file).join('\n'),P.map(r=>r.ai?.acts.join('\n')||'').join('\n'),P.map(r=>r.ai?.learn||'').join('\n'),P.flatMap(r=>r.ai?.flags||[]).join('\n'),S.srmemo[st.k]||'',z,[...z].length,SR.bytes(z)]})]),'세특 초안');
   XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet([['학급','번호','이름','파일','받은 방식','본문'],...(S.srep||[]).map(r=>[r.cls,r.no,r.name,r.file,{file:'파일',ocr:'AI 글자 읽기',form:'설문 응답'}[r.src]||'',String(r.text||'').slice(0,32000)])]),'보고서 원문');
