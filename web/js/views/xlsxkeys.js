@@ -8,6 +8,7 @@ import { toggleProp, setProp, openFormatDialog } from './xlsxfmtui.js';
 const FMT_KEYS = { Digit1: '#,##0.00', Digit3: 'yyyy-mm-dd', Digit5: '0%', Digit4: '#,##0' };
 import { scrollToCell } from './xlsxgrid.js';
 import { fmtUndo } from './xlsxfmt.js';
+import { layoutUndo, hideSel } from './xlsxlayout.js';
 
 const { MAX_ROWS, MAX_COLS } = XLSX_LIMITS;
 const PAGE_ROWS = 20;
@@ -58,6 +59,7 @@ export const UNDO_KINDS = {
         return { ...item, entries: back };
     },
     fmt: fmtUndo,   // X2 칸 서식
+    layout: layoutUndo,   // X3 열 너비·줄 높이·숨김·틀 고정·병합
     multi(ed, item) {   // 한 동작 안의 여러 기록(값 + 형식 등): 거꾸로 되돌리고 반대 기록도 거꾸로
         const back = [...item.items].reverse().map(it => UNDO_KINDS[it.kind || 'cells'](ed, it));
         return { ...item, items: back.reverse() };
@@ -362,6 +364,8 @@ export function onGridKey(ed, e) {
     if (mod && !e.shiftKey && ['b', 'i', 'u'].includes(k)) return edit(() => toggleProp(ed, k));
     if (mod && e.shiftKey && FMT_KEYS[e.code]) return edit(() => setProp(ed, { nf: FMT_KEYS[e.code] }));
     if (mod && !e.shiftKey && (k === '1' || e.code === 'Digit1')) return edit(() => openFormatDialog(ed));
+    // X3 숨기기 (엑셀과 같음): Ctrl+9 줄 · Ctrl+0 열, Shift 같이 누르면 숨기기 취소
+    if (mod && (e.code === 'Digit9' || e.code === 'Digit0')) return edit(() => hideSel(ed, e.code === 'Digit9' ? 'row' : 'col', !e.shiftKey));
     if (mod && k === 'd') return edit(() => fillCopy(ed, true));
     if (mod && k === 'r') return edit(() => fillCopy(ed, false));
     if (mod && (e.code === 'Semicolon' || k === ';' || k === ':')) {

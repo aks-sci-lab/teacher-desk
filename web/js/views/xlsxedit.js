@@ -12,6 +12,7 @@ import { rebaseAfterSave, askOnConflict } from './xlsxsave.js';
 import { renderGrid, renderBody, scrollToCell } from './xlsxgrid.js';
 import { effStyle, formatValue, styleClass, fmtDiffs, snapshotFmt, parseInput, applyFmt } from './xlsxfmt.js';
 import { attachFormulaHelp, formulaKeys, clearRefMarks } from './xlsxfx.js';
+import { layoutSnap, snapshotLayout, layoutDiffs, afterResize } from './xlsxlayout.js';
 import { onGridKey, onPaste, copyRange, historyStep, setupGridExtras, placeGridExtras, editKeys, resetKeyIn, arrowAfterIme } from './xlsxkeys.js';
 
 const { MAX_ROWS, MAX_COLS } = XLSX_LIMITS;
@@ -128,7 +129,7 @@ class XlsxEditor {
             if (!this.sheets.length) this.sheets = [normalizeSheet({ name: 'Sheet1', rows: [['']] }, 0)];
             if (this.existing) { this.origSnap = snapshotOrig(this.sheets); this.baseSha = res?.sha || ''; }
             this.xfs = res?.xfs?.length ? res.xfs : [{}];
-            snapshotFmt(this.sheets);
+            snapshotFmt(this.sheets); snapshotLayout(this.sheets);
             this.undoStack.length = 0; this.redoStack.length = 0; this.valuesTouched = false;   // 다시 열면(판 되돌리기 포함) 되돌리기 기록은 새로
             this.loaded = true;
             this.setState('준비됨', false);
@@ -192,9 +193,11 @@ class XlsxEditor {
 
     startResize(e, colIdx, th) {
         e.preventDefault(); e.stopPropagation();
-        const startX = e.clientX, startW = th.getBoundingClientRect().width;
-        const onMove = ev => { const w = Math.max(48, Math.min(480, Math.round(startW + ev.clientX - startX))); th.style.width = `${w}px`; this.sheet().colWidths[colIdx] = w; };
-        const onUp = () => { document.removeEventListener('mousemove', onMove); document.removeEventListener('mouseup', onUp); if (!this.existing) this.markDirty(); };
+        if (this.viewing) return this.viewHint();
+        const startX = e.clientX, startW = th.getBoundingClientRect().width, snap = layoutSnap(this.sheet());
+        let moved = false;
+        const onMove = ev => { moved = true; const w = Math.max(24, Math.min(960, Math.round(startW + ev.clientX - startX))); th.style.width = `${w}px`; this.sheet().colWidths[colIdx] = w; };
+        const onUp = () => { document.removeEventListener('mousemove', onMove); document.removeEventListener('mouseup', onUp); if (moved) { afterResize(this, snap); this.renderGrid(); } };
         document.addEventListener('mousemove', onMove); document.addEventListener('mouseup', onUp);
     }
 
@@ -371,6 +374,7 @@ class XlsxEditor {
                 target_path: this.targetPath, target_output: this.targetOutput,
                 base_sha: this.baseSha || '', as_copy: !!this.asCopy,
                 diffs: [...addCachedValues(this.sheets, collectDiffs(this.sheets, this.origSnap)), ...fmtDiffs(this.sheets, sh => sh.part)],
+                layouts: layoutDiffs(this.sheets, sh => sh.part, false),
             };
         }
         return {
@@ -382,6 +386,7 @@ class XlsxEditor {
             }),
             // 새 엑셀도 서식은 기존 파일과 같은 길(바탕 0 + 바꿀 것)로 — 서버가 빈 파일을 만든 뒤 서식을 더함
             fmts: fmtDiffs(this.sheets.map(sh => ({ ...sh, fmtSaved: {} })), (sh, i) => `xl/worksheets/sheet${i + 1}.xml`),
+            layouts: layoutDiffs(this.sheets, (sh, i) => `xl/worksheets/sheet${i + 1}.xml`, true),   // 숨김·줄 높이·틀 고정 (X3)
         };
     }
 
@@ -393,7 +398,7 @@ class XlsxEditor {
             const res = await api.post('/api/xlsxedit/save', this.payload());
             this.asCopy = false;
             if (this.existing) rebaseAfterSave(this, res);
-            snapshotFmt(this.sheets);
+            snapshotFmt(this.sheets); snapshotLayout(this.sheets);
             if (res.target_path) { this.targetPath = res.target_path; this.tab.spec.file = { path: res.target_path, name: res.saved_as, ext: '.xlsx' }; }
             if (res.target_output) this.targetOutput = res.target_output;
             this.savedName = res.saved_as;

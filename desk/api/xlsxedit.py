@@ -188,13 +188,19 @@ def _atomic_write(target, data):
         raise ApiError(500, f"파일을 저장하지 못했습니다: {e}")
 
 
-def _blank_with_fmts(sheets, fmts):
-    """새 엑셀: 값·병합·열 너비로 빈 파일을 만든 뒤, 서식은 기존 파일과 같은 길(xlsxpatch 서식 차이)로 더함 (X2)."""
+def _layouts(body):
+    lays = body.get("layouts")
+    need(lays is None or isinstance(lays, list), "모양 바꾸기 목록이 잘못되었습니다")
+    return lays or []
+
+
+def _blank_with_fmts(sheets, fmts, layouts=None):
+    """새 엑셀: 값·병합·열 너비로 빈 파일을 만든 뒤, 서식·숨김·줄 높이·틀 고정은 기존 파일과 같은 길(xlsxpatch)로 더함 (X2·X3)."""
     data = xlsxedit.write_blank(sheets)
-    if isinstance(fmts, list) and fmts:
+    if (isinstance(fmts, list) and fmts) or layouts:
         try:
             data = xlsxpatch.patch(data, [{"part": d.get("part"), "r": d.get("r"), "c": d.get("c"), "fmt": d.get("fmt")}
-                                          for d in fmts if isinstance(d, dict) and isinstance(d.get("fmt"), dict)])
+                                          for d in fmts or [] if isinstance(d, dict) and isinstance(d.get("fmt"), dict)], layouts)
         except (xlsx.XlsxError, KeyError, TypeError, ValueError) as e:
             raise ApiError(400, f"서식을 넣지 못했습니다: {e}")
     return data
@@ -287,13 +293,13 @@ def post_xlsxedit_save(app, q, body):
         if base_sha and base_sha != _sha(orig_bytes) and not body.get("as_copy"):
             raise ApiError(409, "그 사이 파일이 바뀌었어요(엑셀에서 고쳤거나 옛 판으로 되돌림). [다시 열기]나 [사본으로 저장]을 골라 주세요.")
         try:
-            out_bytes = xlsxpatch.patch(orig_bytes, diffs)
+            out_bytes = xlsxpatch.patch(orig_bytes, diffs, _layouts(body))
         except xlsx.XlsxError as e:
             raise ApiError(400, str(e))
     elif source == "blank":
         sheets = body.get("sheets")
         need(isinstance(sheets, list) and len(sheets) > 0, "저장할 시트가 없습니다")
-        out_bytes = _blank_with_fmts(sheets, body.get("fmts"))
+        out_bytes = _blank_with_fmts(sheets, body.get("fmts"), _layouts(body))
     else:
         raise ApiError(400, "알 수 없는 저장 방식입니다")
 
@@ -338,13 +344,13 @@ def post_xlsxedit_export(app, q, body):
         need(isinstance(diffs, list), "바뀐 칸 목록이 필요합니다")
         orig_bytes = _read_orig_bytes(app, body)
         try:
-            data = xlsxpatch.patch(orig_bytes, diffs)
+            data = xlsxpatch.patch(orig_bytes, diffs, _layouts(body))
         except xlsx.XlsxError as e:
             raise ApiError(400, str(e))
     elif source == "blank":
         sheets = body.get("sheets")
         need(isinstance(sheets, list) and len(sheets) > 0, "내려받을 시트가 없습니다")
-        data = _blank_with_fmts(sheets, body.get("fmts"))
+        data = _blank_with_fmts(sheets, body.get("fmts"), _layouts(body))
     else:
         raise ApiError(400, "알 수 없는 방식입니다")
     return (200, data, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", {"Cache-Control": "no-store"})

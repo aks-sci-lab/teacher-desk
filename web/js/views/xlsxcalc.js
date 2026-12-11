@@ -437,6 +437,7 @@ export function normalizeSheet(sh, idx) {
         // X2: 칸·줄·열 서식 번호, 바꾼 서식, 숨긴 줄·열, 줄 높이(px)
         xf: { ...(sh.xf || {}) }, rowXf: { ...(sh.rowXf || {}) }, colXf: { ...(sh.colXf || {}) }, fmt: {},
         hiddenRows: new Set(sh.hiddenRows || []), hiddenCols: new Set(sh.hiddenCols || []), rowHt: { ...(sh.rowHt || {}) },
+        freeze: Array.isArray(sh.freeze) ? sh.freeze.map(Number) : [0, 0],   // X3 틀 고정 [줄, 열]
     };
 }
 
