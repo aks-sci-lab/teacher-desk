@@ -15,7 +15,9 @@ def read(rel):
 class DocPreviewTests(unittest.TestCase):
     def test_open_document_is_preview(self):
         fv = read("js/views/fileview.js")
-        self.assertIn("view: opts.float !== false", fv)
+        self.assertIn("view: float", fv)
+        self.assertIn("trackPreview(tab)", fv)   # 12-11 새 미리보기가 앞 미리보기를 닫음
+        self.assertIn("this.viewing = !!src.view", read("js/views/xlsxedit.js"))   # 엑셀도 미리보기
         # 처음부터 고치려고 여는 곳(문서 작성 목록·양식 채우기)은 view 를 넘기지 않음
         for rel in ("js/views/hwpstart.js", "js/docmake.js"):
             self.assertNotIn("view: true", read(rel), rel)

@@ -18,11 +18,13 @@
     color: var(--ink);
 }
 
-.xlsx-wrap.panel-fold {
+.xlsx-wrap.panel-fold,
+.xlsx-wrap.viewing {
     grid-template-columns: 0 minmax(0, 1fr);
 }
 
-.xlsx-wrap.panel-fold .xlsx-panel {
+.xlsx-wrap.panel-fold .xlsx-panel,
+.xlsx-wrap.viewing .xlsx-panel {
     display: none;
 }
 
@@ -356,3 +358,6 @@
 /* 🕘 판 기록 (12-10 점검 부장 어-7) */
 .xlsx-vers { display: grid; gap: 4px; min-width: 320px; padding: 4px 20px 16px; }
 .xlsx-ver { display: grid; grid-template-columns: 1fr auto auto; gap: 10px; align-items: center; padding: 4px 0; border-bottom: 1px solid var(--line); }
+
+/* 미리보기: 왼쪽 막대를 접는 단추도 숨김 (고치기는 창 머리 [✎ 고치기]) */
+.xlsx-wrap.viewing .xlsx-fx .btn { display: none; }

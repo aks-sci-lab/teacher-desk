@@ -2596,3 +2596,10 @@ body.desk-file-dragging #app.dock-float #dock-rail .dock-rail-tab { background: 
 .hwp-place-chips { display: flex; flex-wrap: wrap; gap: var(--sp-1); }
 .hwp-place-no { margin-top: var(--sp-2); padding: 0; border: 0; background: none; color: var(--muted); font: inherit; font-size: var(--t-sm); cursor: pointer; }
 .hwp-place-no:hover { color: var(--ink); text-decoration: underline; }
+
+/* 12-11 선생님 "폴더가 바로 표시될 필요 없이 마우스 오버하면 표시되어 클릭": 파일 줄의 폴더 칩은 줄에 마우스를 올리거나 키보드로 들어갔을 때만 보임 (자리는 그대로라 줄이 흔들리지 않음) */
+.fl-dir, .sr-dir { visibility: hidden; }
+.fl2-row:hover .fl-dir, .fl2-row:focus-within .fl-dir, .fl2-row.selected .fl-dir,
+.fx-relpop-row:hover .fl-dir, .fx-relpop-row:focus-within .fl-dir,
+.sr-row:hover .fl-dir, .sr-row:focus-within .fl-dir, .sr-row:hover .sr-dir, .sr-row:focus-within .sr-dir,
+.dock-file:hover .sr-dir, .dock-file:focus-within .sr-dir { visibility: visible; }

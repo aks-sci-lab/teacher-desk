@@ -6,6 +6,7 @@ import {
     colLetter, evalFormula, XLSX_LIMITS, isNumericText, normalizeSheet,
     snapshotOrig, collectDiffs, buildMergeLookup, rangeBounds, rangeRefText, rangeStats, rangeToTsv,
 } from './xlsxcalc.js';
+import { viewButton, drawViewButton } from '../hwp/viewmode.js';
 import { buildPanel, toggleBold, showCellMenu, promptRenameSheet } from './xlsxtools.js';
 
 const { DEFAULT_COLS, MAX_ROWS, MAX_COLS } = XLSX_LIMITS;
@@ -40,6 +41,7 @@ class XlsxEditor {
         this.selEnd = { r: 0, c: 0 };
         this.dragMode = null;
         this.editing = false;
+        this.viewing = !!src.view;   // 미리보기: 편집 막대·고치기 막고 보기만 (선생님 12-11, 한글 미리보기와 같음)
         this.dirty = false;
         this.saving = false;
         this.forceClose = false;
@@ -88,7 +90,19 @@ class XlsxEditor {
             this.gridWrap, this.sheetBar);
         this.wrap = el('div.xlsx-wrap', panel, main);
         clear(this.pane, this.wrap);
+        this.setViewing(this.viewing);
     }
+
+    // 미리보기 ↔ 고치기: 왼쪽 편집 막대·수식 입력칸은 CSS(.xlsx-wrap.viewing)로 숨기고, 칸 고치기·붙여넣기·지우기는 막음
+    setViewing(v) {
+        this.viewing = !!v;
+        this.wrap.classList.toggle('viewing', this.viewing);
+        this.fxInp.readOnly = this.viewing || this.isLocked(this.sel.r, this.sel.c);
+        drawViewButton(this.tab.spec?.viewBtn, this.viewing);
+        if (!this.viewing) this.gridWrap.focus({ preventScroll: true });
+    }
+
+    viewHint() { toast('미리보기예요. 고치려면 위 [✎ 고치기]를 누르거나 칸을 두 번 누르세요.', '', 4000); }
 
     async load() {
         try {
@@ -211,7 +225,7 @@ class XlsxEditor {
                     if (this.dragMode !== 'cell') return;
                     this.selEnd = { r, c }; this.highlightSel(); this.syncFx();
                 });
-                td.addEventListener('dblclick', () => this.startEdit(r, c));
+                td.addEventListener('dblclick', () => { if (this.viewing) this.setViewing(false); this.startEdit(r, c); });
                 td.addEventListener('contextmenu', e => showCellMenu(this, e, r, c));
                 this.cellMap.set(key, td);
                 tr.append(td);
@@ -309,10 +323,11 @@ class XlsxEditor {
         if (!sh) return;
         this.refEl.textContent = rangeRefText(this.sel, this.selEnd);
         this.fxInp.value = sh.rows[this.sel.r]?.[this.sel.c] ?? '';
-        this.fxInp.readOnly = this.isLocked(this.sel.r, this.sel.c);
+        this.fxInp.readOnly = this.viewing || this.isLocked(this.sel.r, this.sel.c);
     }
 
     startEdit(r, c, initChar = null) {
+        if (this.viewing) return this.viewHint();
         if (this.isLocked(r, c)) return toast('이 칸은 엑셀에서 고쳐 주세요', 'error');
         this.select(r, c);
         const td = this.cellMap.get(`${r},${c}`);
@@ -343,6 +358,7 @@ class XlsxEditor {
     }
 
     setCell(r, c, val) {
+        if (this.viewing) return;
         if (this.isLocked(r, c)) return toast('이 칸은 엑셀에서 고쳐 주세요', 'error');
         const sh = this.sheet(), prev = sh.rows[r]?.[c] ?? '', next = String(val ?? '');
         if (prev === next) { this.refreshCell(r, c); return; }
@@ -352,6 +368,7 @@ class XlsxEditor {
     }
 
     clearRange() {
+        if (this.viewing) return this.viewHint();
         const sh = this.sheet(), b = this.bounds(), entries = [];
         let locked = 0;
         for (let r = b.r1; r <= b.r2; r++) {
@@ -385,9 +402,9 @@ class XlsxEditor {
         if (this.editing) return;
         const mod = e.ctrlKey || e.metaKey, k = e.key.toLowerCase();
         if (mod && k === 's') { e.preventDefault(); this.save(); return; }
-        if (mod && k === 'z') { e.preventDefault(); this.undo(); return; }
+        if (mod && k === 'z') { e.preventDefault(); if (!this.viewing) this.undo(); return; }
         if (mod && k === 'c') { e.preventDefault(); this.copyRange(); return; }
-        if (mod && k === 'x') { e.preventDefault(); this.copyRange(); this.clearRange(); return; }
+        if (mod && k === 'x') { e.preventDefault(); this.copyRange(); if (!this.viewing) this.clearRange(); return; }
         if (mod && k === 'a') { e.preventDefault(); const sh = this.sheet(); this.selectRange(0, 0, sh.rows.length - 1, sh.rows[0].length - 1); return; }
         if (mod && k === 'b' && !this.existing) { e.preventDefault(); toggleBold(this); return; }
         if (e.key === 'ArrowUp') { e.preventDefault(); this.moveSel(-1, 0, e.shiftKey); }
@@ -402,6 +419,7 @@ class XlsxEditor {
 
     onPaste(e) {
         if (this.editing) return;
+        if (this.viewing) { e.preventDefault(); return this.viewHint(); }
         const text = e.clipboardData?.getData('text/plain');
         if (!text) return;
         e.preventDefault();
@@ -513,9 +531,12 @@ export function openXlsxEditor(src = {}) {
         : src.output ? { key: `output:${src.output}`, path: '', title: name }
         : { key: `local:${name}`, path: '', title: name };
 
-    return openTab({
+    const tab = openTab({
         id, title: `📊 ${name}`, wide: true, view: 'documents', doc,
         float: !!src.float, floatable: true, winMode: src.winMode,
+        viewBtn: src.view ? viewButton(() => editors.get(id)) : null,
+        headTool() { return this.viewBtn; },
+        onUnfloat: () => { editors.get(id)?.viewing && editors.get(id).setViewing(false); },
         file: src.path ? { path: src.path, name, ext: '.xlsx' } : null,
         unsaved: () => !!editors.get(id)?.dirty,
         save: () => editors.get(id)?.save(),
@@ -540,6 +561,8 @@ export function openXlsxEditor(src = {}) {
             editors.set(id, new XlsxEditor(pane, tab, { ...src, name, id }));
         },
     });
+    if (!src.view && editors.get(id)?.viewing) editors.get(id).setViewing(false);   // 미리보기로 열어 둔 파일을 고치려고 다시 열면
+    return tab;
 }
 
 export function openBlankXlsx() { return openXlsxEditor({ blank: true, name: '새 엑셀.xlsx' }); }
