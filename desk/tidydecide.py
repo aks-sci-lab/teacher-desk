@@ -267,6 +267,9 @@ class Decider:
         cat = fileorg.match_folder(stem, self.folders) or (fileorg.match_folder(hint, self.folders) if hint else None)
         if cat:   # ⑧ 분류 폴더 목록 낱말
             add(self.target(cat, ts), "낱말", f"'{cat}' 낱말")
+        if self._is_official(it):   # ⑨ 공문으로 온 첨부 → 지금 있는 '공문' 폴더 (선생님 12-11 "추천 내용도 공문으로 분류되지 않음")
+            for i, d in enumerate(self._official_dirs()[:2]):
+                add(self._year(d, ts), "낱말", "공문으로 온 첨부", how="낱말", bonus=0.5 - i)
         for i, d in enumerate(recent):
             if self.is_place(d) and (self.root / d).is_dir():
                 add(d, "최근", "최근 저장한 곳", bonus=-i)
@@ -281,6 +284,22 @@ class Decider:
         out = sorted(({"dir": d, "how": v[1], "why": v[2], "score": v[0], **({"sim": v[3]} if len(v) > 3 else {})}
                       for d, v in cands.items()), key=lambda c: (-c["score"], c["dir"]))
         return out[:limit] if limit else out
+
+    @staticmethod
+    def _is_official(it):
+        """쪽지·공문이 공문인지: 에듀파인에서 왔거나, 공문 번호가 있거나, 제목에 '공문'이 있음."""
+        if not it:
+            return False
+        try:
+            docs = json.loads(it.get("doc_numbers") or "[]")
+        except (ValueError, TypeError):
+            docs = []
+        return it.get("source") == "edufine" or bool(docs) or "공문" in (it.get("title") or "")
+
+    def _official_dirs(self):
+        """업무 폴더에 실제로 있는 이름에 '공문'이 든 폴더 (파일이 많은 곳 먼저)."""
+        found = [(n, d) for d, n in self.dirs.items() if d and "공문" in d.split("/")[-1] and self.is_place(d)]
+        return [d for _, d in sorted(found, key=lambda x: (-x[0], x[1]))]
 
     def _best(self, name, rel, item_id, ts, file_text=""):
         """(폴더, 어떻게) — AUTO_OK 넘는 근거면 바로, 근거 없이 닮기만 하면 ('비슷한 파일' = 묻기), 아니면 None (AI 로)."""

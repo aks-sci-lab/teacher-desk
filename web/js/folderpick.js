@@ -28,11 +28,20 @@ export function chipLabel(dir, thisYear = schoolYear()) {
 // 추천 폴더 칩 [폴더][폴더][폴더]: 누르면 onPick(dir, 추천). 마우스를 올리면 까닭·전체 경로 (verb: '저장'·'옮기기', now: 지금 있는 폴더)
 // s.new = 업무 폴더에 아직 없는 폴더 (있는 폴더 추천이 하나도 없을 때만 옴): '+ 새 폴더' 로 다르게 보임
 export function dirChips(suggest, onPick, { max = 3, verb = '저장', now = '' } = {}) {
-    return (suggest || []).slice(0, max).map(s => el(`button.dirchip${s.new ? '.new' : ''}`, {
-        type: 'button',
-        title: `${s.why}\n→ 📁 ${label(s.dir)} ${s.new ? '폴더를 새로 만들어' : '에 바로'} ${verb}${now ? ` (지금은 '${now}')` : ''}`,
-        onclick: () => onPick(s.dir, s),   // s.new 면 받는 쪽이 make 로 (서버가 폴더를 만듦)
-    }, s.new ? `+ 새 폴더 ${chipLabel(s.dir)}` : chipLabel(s.dir)));
+    // 같은 폴더는 한 번만. 이름만 같고 다른 폴더(예: 두 곳의 '12월')는 위 폴더 이름을 붙여 구별 (선생님 12-11 "똑같은 추천이 두개")
+    const seen = new Set();
+    const list = (suggest || []).filter(s => !seen.has(s.dir) && seen.add(s.dir)).slice(0, max);
+    const names = list.map(s => chipLabel(s.dir));
+    const dup = names.map((n, i) => names.indexOf(n) !== i || names.lastIndexOf(n) !== i);
+    return list.map((s, i) => {
+        const parts = (s.dir || '').split('/').filter(Boolean);
+        const lbl = dup[i] && parts.length > 1 ? `${parts[parts.length - 2]} › ${names[i]}` : names[i];
+        return el(`button.dirchip${s.new ? '.new' : ''}`, {
+            type: 'button',
+            title: `${s.why}\n→ 📁 ${label(s.dir)} ${s.new ? '폴더를 새로 만들어' : '에 바로'} ${verb}${now ? ` (지금은 '${now}')` : ''}`,
+            onclick: () => onPick(s.dir, s),   // s.new 면 받는 쪽이 make 로 (서버가 폴더를 만듦)
+        }, s.new ? `+ 새 폴더 ${lbl}` : lbl);
+    });
 }
 
 // anchor 옆에 폴더 고르기 창. info = { suggest: [{dir, why}], recent: [dir], dirs: [dir] }
