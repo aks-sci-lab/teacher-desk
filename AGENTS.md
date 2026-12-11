@@ -46,7 +46,7 @@
 ## 일하는 흐름
 
 - 브랜치 → PR(`main` 직접 push·관련 없는 파일·일괄 포맷 금지). **같은 파일을 고치는 PR 은 앞 PR 이 머지된 뒤**(기록 문서 HANDOFF·PC-CHECKS 는 예외).
-- 시험(CI 와 같음): `python -m unittest discover -s tests -t .`(5~6분) · `node --test tests/*.test.cjs tests/*.test.mjs`(한글 편집기 엔진 시험은 `RHWP_DIR` 있을 때만). 한 파일만 `python -m unittest tests.test_absence -v`, 선택 기능 시험은 `pip install pypdf cryptography`. 고친 곳엔 시험을 더하고(가짜 `tests/fake_*.py`), 진짜 외부 서버 접속·skip 으로 초록불 금지. `.md` 만 바꾼 PR 은 문서 시험(`docs`)만 돈다.
+- 시험(CI 와 같음): `python -m unittest discover -s tests -t .`(약 3분) · `node --test tests/*.test.cjs tests/*.test.mjs`(한글 편집기 엔진 시험은 `RHWP_DIR` 있을 때만). 한 파일만 `python -m unittest tests.test_absence -v`, 선택 기능 시험은 `pip install pypdf cryptography`. 고친 곳엔 시험을 더하고(가짜 `tests/fake_*.py`), 진짜 외부 서버 접속·skip 으로 초록불 금지. `.md` 만 바꾼 PR 은 문서 시험(`docs`)만 돈다.
 - 앞 PR 이 머지되면 열린 PR 에 `main` 을 합친다. DESIGN 겹침은 양쪽 줄 다 살리고, HANDOFF 는 그 줄기 칸을 하나로, PC-CHECKS 는 같은 기능 줄을 하나로.
 - **`VERSION`·CHANGELOG·WHATSNEW 는 고치지 않는다.** 대신 바뀐 점 조각 `docs/changes/<날짜>-<주제>.md` 하나(모양 `docs/changes/README.md`): CHANGELOG 줄 `무엇을(선생님 "요청 원문"): 바뀐 점 — 도구 이름`, 앱 동작이 바뀌면 WHATSNEW 쉬운 한 줄, 학교 PC 에서 새로 볼 줄. 판 번호·모으기는 머지 스레드가 `tools/bump.py` 로.
 - PR 설명은 `.github/pull_request_template.md` 칸대로. 화면을 바꾸면 가짜 자료 캡처와 UI-RULES 10가지 점수.

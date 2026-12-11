@@ -290,7 +290,7 @@ class ApiTests(unittest.TestCase):
         port = httpd.server_address[1]
         env.config.values["port"] = port
         httpd.RequestHandlerClass = make_handler(app)
-        threading.Thread(target=httpd.serve_forever, daemon=True).start()
+        threading.Thread(target=httpd.serve_forever, kwargs={"poll_interval": 0.05}, daemon=True).start()
 
         def req(method, path, body=None):
             c = http.client.HTTPConnection("127.0.0.1", port, timeout=10)

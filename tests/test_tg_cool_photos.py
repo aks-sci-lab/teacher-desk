@@ -139,7 +139,7 @@ class TelegramCoolPhotoTests(unittest.TestCase):
                 self.wfile.write(body)
 
         httpd = ThreadingHTTPServer(("127.0.0.1", 0), H)
-        threading.Thread(target=httpd.serve_forever, daemon=True).start()
+        threading.Thread(target=httpd.serve_forever, kwargs={"poll_interval": 0.05}, daemon=True).start()
         base = f"http://127.0.0.1:{httpd.server_address[1]}"
         try:
             self.assertEqual(server._open_web_image(base + "/a.png"), (b"\x89PNG", "image/png"))
