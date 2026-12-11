@@ -1,5 +1,5 @@
 // 한글 편집기 '줄·칸 지우기' 팝업 (2026-12-11 선생님 "셀 삭제도 만들어줘", 한글 Alt+Delete 처럼) — 엔진 일은 ../hwp/rowcol.js
-// 지금 칸이나 칸 블록(F5·끌기)에서 Alt+Delete · 오른쪽 클릭 · [표] 탭 · 블록 막대 [지우기…]
+// 칸 블록(F5·끌기)에서 Delete(선생님 12-11 "그냥 del 키로", 글 쓰는 중 Delete 는 글자 지우기 그대로) · 지금 칸에서 Alt+Delete · 오른쪽 클릭 · [표] 탭 · 블록 막대 [지우기…]
 // 팝업에서 단추에 마우스를 올리면(또는 방향키로 옮기면) 지워질 곳이 문서 위에 빨갛게 보임.
 // 글쇠: R 줄 · C 칸 · D 글만 · T 표 · Esc 닫기.
 import { el, toast, guarded } from '../ui.js';
@@ -67,7 +67,7 @@ export function dialog(ed) {
     const opts = [
         opt('row', 'R', n.nr > 1 ? `줄 ${n.nr}개 지우기` : '줄 지우기', '고른 칸이 있는 가로줄을 표에서 없애요', n.allRows && `줄을 모두 지울 수는 없어요 — ${all}`),
         opt('col', 'C', n.nc > 1 ? `칸 ${n.nc}개 지우기` : '칸 지우기', '고른 칸이 있는 세로칸을 표에서 없애요', n.allCols && `칸을 모두 지울 수는 없어요 — ${all}`),
-        opt('text', 'D', '글만 지우기', '칸은 두고 안의 글만 지워요 (Delete 와 같아요)'),
+        opt('text', 'D', '글만 지우기', '칸은 두고 안의 글만 지워요 (블록에서 Backspace 와 같아요)'),
         opt('table', 'T', '표 지우기', '표를 통째로 없애요'),
     ];
     const box = el('div.hwp-dlg.hwp-rc', { role: 'dialog', 'aria-label': '줄·칸 지우기' },

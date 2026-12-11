@@ -1,6 +1,6 @@
 // 한글 편집기 표 칸 블록 화면 (0.6.117, 한글 F5 셀 블록과 같게) — 엔진 일은 ../hwp/cellblock.js
 // F5 한 번: 지금 칸 · 두 번: 방향키로 넓히기 · 세 번: 표 전체 · 칸을 끌거나 Shift+누르기로도 블록.
-// 블록에서: M 합치기 · S 나누기 · W 너비 같게 · H 높이 같게 · C 배경색 · Delete 글 지우기 ·
+// 블록에서: M 합치기 · S 나누기 · W 너비 같게 · H 높이 같게 · C 배경색 · Delete 지우기 창(줄·칸·글만·표, 선생님 12-11 "그냥 del 키로") · Backspace 글만 지우기 ·
 //           Ctrl+방향키 칸 크기(표도 커짐) · Alt+방향키 칸 크기(표 크기 그대로) · Esc 풀기
 import { el, toast, guarded } from '../ui.js';
 import * as B from '../hwp/cellblock.js';
@@ -89,7 +89,7 @@ export function draw(ed) {
         n > 1 && b.c1 !== b.c2 ? btn('너비 같게', '셀 너비를 같게 (W)', (d, x) => B.equalize(d, x, 'width')) : null,
         n > 1 && b.r1 !== b.r2 ? btn('높이 같게', '셀 높이를 같게 (H)', (d, x) => B.equalize(d, x, 'height')) : null,
         btn('배경색', '칸 배경색 (C)', () => fillMenu(ed, bar), true),
-        btn('지우기…', '줄·칸·글만·표 지우기 고르기 (Alt+Delete) — 글만은 Delete', () => import('./hwprowcol.js').then(m => m.dialog(ed)), true),
+        btn('지우기…', '줄·칸·글만·표 지우기 고르기 (Delete) — 글만은 Backspace', () => import('./hwprowcol.js').then(m => m.dialog(ed)), true),
         el('button', { type: 'button', title: '블록 풀기 (Esc)', onclick: e => { e.stopPropagation(); clear(ed); } }, '✕'));
     for (const ev of ['mousedown', 'pointerdown']) bar.addEventListener(ev, e => e.stopPropagation());
     inner.append(bar);
@@ -144,7 +144,7 @@ export function key(ed, e, go) {
         KeyW: () => act(ed, (doc, b) => B.equalize(doc, b, 'width')),
         KeyH: () => act(ed, (doc, b) => B.equalize(doc, b, 'height')),
         KeyC: () => fillMenu(ed),
-        Delete: () => act(ed, (doc, b) => B.clearText(doc, b)),
+        Delete: () => import('./hwprowcol.js').then(m => m.dialog(ed)),
         Backspace: () => act(ed, (doc, b) => B.clearText(doc, b)),
     }[c];
     if (m) return go(m), true;
