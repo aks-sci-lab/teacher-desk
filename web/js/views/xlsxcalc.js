@@ -467,6 +467,30 @@ export function collectDiffs(sheets, origSnap) {
     return diffs;
 }
 
+// X5 검토 7: 값을 고친 저장이면, 화면이 계산할 수 있는 수식 칸의 값(cv)도 같이 보냄 — 엑셀이 다시 계산하기 전에
+// 다른 프로그램(미리보기·휴대폰)이 옛 합계를 보여 주지 않게. 날짜·글로 저장된 옛 값은 건드리지 않음.
+export function addCachedValues(sheets, diffs) {
+    if (!diffs.some(d => 'v' in d)) return diffs;
+    const byKey = new Map(diffs.filter(d => 'v' in d).map(d => [`${d.part}|${d.r},${d.c}`, d]));
+    const same = (a, b) => (isNumericText(a) && isNumericText(b) ? Math.abs(Number(a) - Number(b)) < 1e-9 : a === b);
+    for (const sh of sheets) {
+        for (let r = 0; r < sh.rows.length; r++) {
+            for (let c = 0; c < sh.rows[r].length; c++) {
+                const raw = sh.rows[r][c];
+                if (!raw?.startsWith('=')) continue;
+                const res = evalFormula(raw, sh.rows, 0, sheets);
+                if (!res.ok || String(res.value).startsWith('#')) continue;
+                const val = String(res.value), d = byKey.get(`${sh.part}|${r},${c}`);
+                if (d) { d.cv = val; continue; }
+                const old = sh.cached[`${r},${c}`];
+                if (old != null && (same(old, val) || !isNumericText(old))) continue;
+                diffs.push({ part: sh.part, r, c, cv: val });
+            }
+        }
+    }
+    return diffs;
+}
+
 export function buildMergeLookup(sh) {
     const spans = new Map();
     const hidden = new Set();

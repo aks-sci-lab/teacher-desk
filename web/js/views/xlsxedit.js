@@ -4,7 +4,7 @@ import { el, clear, guarded, toast, download, modal } from '../ui.js';
 import { openTab, closeTab, emit } from '../shell.js';
 import {
     evalFormula, XLSX_LIMITS, isNumericText, normalizeSheet,
-    snapshotOrig, collectDiffs, rangeBounds, rangeRefText, rangeStats,
+    snapshotOrig, collectDiffs, addCachedValues, rangeBounds, rangeRefText, rangeStats,
 } from './xlsxcalc.js';
 import { viewButton, drawViewButton } from '../hwp/viewmode.js';
 import { buildPanel, promptRenameSheet } from './xlsxtools.js';
@@ -126,7 +126,7 @@ class XlsxEditor {
             if (this.existing) { this.origSnap = snapshotOrig(this.sheets); this.baseSha = res?.sha || ''; }
             this.xfs = res?.xfs?.length ? res.xfs : [{}];
             snapshotFmt(this.sheets);
-            this.undoStack.length = 0; this.redoStack.length = 0;   // 다시 열면(판 되돌리기 포함) 되돌리기 기록은 새로
+            this.undoStack.length = 0; this.redoStack.length = 0; this.valuesTouched = false;   // 다시 열면(판 되돌리기 포함) 되돌리기 기록은 새로
             this.loaded = true;
             this.setState('준비됨', false);
             this.renderSheets();
@@ -147,6 +147,7 @@ class XlsxEditor {
     // 칸 값 묶음([{r, c, prev}]) 또는 종류 있는 기록({kind, …}, xlsxkeys.js UNDO_KINDS)
     pushUndo(entries) {
         if (Array.isArray(entries) && !entries.length) return;
+        if (Array.isArray(entries) || entries.kind === 'multi') this.valuesTouched = true;   // 값을 고쳤음 → 못 계산한 옛 값은 흐리게
         this.undoStack.push(Array.isArray(entries) ? { sheetIdx: this.active, entries } : { sheetIdx: this.active, ...entries });
         this.redoStack.length = 0;
         if (this.redoBtn) this.redoBtn.disabled = true;
@@ -164,7 +165,8 @@ class XlsxEditor {
         const res = evalFormula(raw, sh.rows, 0, this.sheets);
         if (res.ok) return res.value;
         const key = `${r},${c}`;
-        if (sh.cached[key] != null && this.origSnap.get(sh.part)?.get(key) === raw) return sh.cached[key];
+        // 화면이 계산 못 하는 함수(VLOOKUP 등): 파일에 저장된 옛 값. 값을 고친 뒤면 흐리게(엑셀에서 열면 다시 계산됨)
+        if (sh.cached[key] != null && this.origSnap.get(sh.part)?.get(key) === raw) { this.staleShown = !!this.valuesTouched; return sh.cached[key]; }
         return raw;
     }
 
@@ -173,14 +175,16 @@ class XlsxEditor {
     applyCellLook(sh, td, txt, r, c) {
         const key = `${r},${c}`;
         const st = effStyle(this, sh, r, c);
+        this.staleShown = false;
         const disp = formatValue(this.displayValue(sh, r, c), st.nf);
+        td.classList.toggle('stale', this.staleShown);
         txt.textContent = disp;
         const locked = sh.lockedSet.has(key);
         const cls = styleClass(this, st);
         if (td._xs !== cls) { if (td._xs) td.classList.remove(td._xs); if (cls) td.classList.add(cls); td._xs = cls; }
         td.classList.toggle('num', !st.h && isNumericText(this.displayValue(sh, r, c)));
         td.classList.toggle('locked', locked);
-        td.title = locked ? '공유·배열 수식 칸은 엑셀에서 고쳐 주세요' : (sh.rows[r][c]?.startsWith('=') ? sh.rows[r][c] : '');
+        td.title = locked ? '배열 수식 칸은 엑셀에서 고쳐 주세요' : this.staleShown ? `${sh.rows[r][c]} (엑셀에서 열면 다시 계산돼요)` : (sh.rows[r][c]?.startsWith('=') ? sh.rows[r][c] : '');
     }
 
     startResize(e, colIdx, th) {
@@ -361,7 +365,7 @@ class XlsxEditor {
                 path: this.src.path || '', output: this.src.output || '', tmp_id: this.tmpId,
                 target_path: this.targetPath, target_output: this.targetOutput,
                 base_sha: this.baseSha || '', as_copy: !!this.asCopy,
-                diffs: [...collectDiffs(this.sheets, this.origSnap), ...fmtDiffs(this.sheets, sh => sh.part)],
+                diffs: [...addCachedValues(this.sheets, collectDiffs(this.sheets, this.origSnap)), ...fmtDiffs(this.sheets, sh => sh.part)],
             };
         }
         return {
