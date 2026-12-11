@@ -24,7 +24,8 @@ function fakeEdufine({ bgt = [], items = [], cnsulNo = '', title = '', fund = fa
     const objects = { dsBgtDtlList: DS('dsBgtDtlList', bgt), dsPrdlstDtlList: DS('dsPrdlstDtlList', items), dsCnsulRegist: DS('dsCnsulRegist', [{}]) };
     const M = () => form('FADMANGEXCN001M01', [div('divMain', top), div('divAuth0', btns), div('divAuth4', itemsBar), div('divAmt', amt),
         { name: 'grdBsnsDtl', visible: fund }], objects);
-    const work = form('WorkFrame', [div('FADMANGEXCN001M01', M()), ...(twoForms ? [div('FADMANGEXCN001M01', M())] : [])]);
+    // 실제 에듀파인(분석 기록·12-11 학교 PC): 업무 Div 의 이름은 따로, FADMANGEXCN001M01 은 그 안 폼의 이름
+    const work = form('WorkFrame', [div('divWork', M()), ...(twoForms ? [div('divWork2', M())] : [])]);
     const app = { mainframe: { frame: { frames: [{ form: work }] } } };
     const posted = [];
     let handler;
