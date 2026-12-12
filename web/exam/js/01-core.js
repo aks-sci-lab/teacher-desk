@@ -198,22 +198,7 @@ const XO={on(){const m=$('#modelX')?.value;return chk('xocr')&&!!m},/* M2: 데�
   while(i<n&&j<m){if(ka[i]===kb[j]){flush();i++;j++}else if(L[i+1][j]>=L[i][j+1])ra.push(i++);else rb.push(B[j++])}while(i<n)ra.push(i++);while(j<m)rb.push(B[j++]);flush();
   if(!bad.size)return{text:a,d};let k=-1;const text=String(a).replace(/\S+/g,w=>(++k,bad.has(k)&&!/\(\?\)$/.test(w)?w+'(?)':w));return{text,d:d.slice(0,40)}},
  async run(r,content){if(!XO.on()||!r.text)return;try{const d=await llm(content,'ocr',false,{model:$('#modelX').value}),t=String(d?.text||'');if(!t)return;const M=XO.merge(r.text,t);r.text=M.text;r.xd=M.d;r.xm=$('#modelX').value}catch(e){r.xd=null;r.xerr=String(e.message||e).slice(0,120)}}};
-/* 🎯 전사 정확도 시험: 교사가 직접 타이핑한 정답 전사와 모델별 전사를 견줘 글자 오류율(CER)·(?) 수·걸린 시간을 표로 */
-const OT={imgs:[],open(){OT.imgs=[];$('#otImgs').textContent='';$('#otOut').innerHTML='';const o=[...$('#model').options].filter(z=>z.value&&z.value!='__custom'),pre=new Set([$('#model').value,$('#modelX')?.value,...GEM3,'claude-cli/opus','gemini-cli/gemini-2.5-flash']);
-  $('#otM').innerHTML=o.length?o.map(z=>`<label><input type="checkbox" value="${esc(z.value)}"${pre.has(z.value)?' checked':''}> ${esc(z.value)}</label>`).join(' '):'<small>먼저 ⚙ 설정에서 AI 연결과 ↻ 모델 목록을 불러오세요.</small>';$('#otd').showModal()},
- async files(fl){const out=[];for(const f of fl){if(/pdf$/i.test(f.type)||/\.pdf$/i.test(f.name))out.push(...await toImgs(f,2,6,'🎯 '));else out.push(await new Promise(ok=>{const R=new FileReader();R.onload=()=>ok(R.result);R.readAsDataURL(f)}))}
-  OT.imgs=out.slice(0,6);$('#otImgs').innerHTML=OT.imgs.map(u=>`<img src="${u}" style="height:90px;border:1px solid var(--line2);margin:2px">`).join('')+(out.length>6?' <small>(앞 6쪽만)</small>':'')},
- norm(t){return String(t||'').replace(/\(\?\)|□/g,'').replace(/[^\p{L}\p{N}]/gu,'')},
- lev(a,b){let p=Array.from({length:b.length+1},(_,j)=>j);for(let i=1;i<=a.length;i++){const c=[i];for(let j=1;j<=b.length;j++)c[j]=Math.min(p[j]+1,c[j-1]+1,p[j-1]+(a[i-1]!==b[j-1]?1:0));p=c}return p[b.length]},
- async run(){const ref=$('#otRef').value,M=[...$('#otM').querySelectorAll('input:checked')].map(x=>x.value);if(!OT.imgs.length||!OT.norm(ref)||!M.length)return appAlert('그림(또는 PDF), 정답 전사, 모델을 모두 정하세요.');
-  if(!await appConfirm(`그림 ${OT.imgs.length}장을 모델 ${M.length}개에 한 번씩 보냅니다(이름·학번 칸은 미리 가린 그림을 쓰세요). 진행할까요?`))return;
-  const P=await Promise.all(OT.imgs.map(u=>prep(u))),R=OT.norm(ref),rows=[];
-  const intro=`한국 학생 손글씨 답안 전사 정확도 시험입니다. 채점하지 말고 전사만 하세요.\n${OCRLIT}인쇄된 글자는 빼고 손글씨만 쪽 순서대로 쓰세요. 확실하지 않은 글자는 바로 뒤에 (?)를 붙이세요. JSON만: {"text":"전사"}`;
-  for(const m of M){if(stop)break;msg(`🎯 ${m} 전사 중…`);const t0=Date.now();let t='',er='';try{t=String((await llm([...P.map(x=>img(x.url)),{type:'text',text:intro}],'ocr',false,{model:m}))?.text||'')}catch(e){er=String(e.message||e).slice(0,100)}
-   const s=(Date.now()-t0)/1000,cer=er?null:OT.lev(R,OT.norm(t))/R.length,q=(t.match(/\(\?\)/g)||[]).length,D=er?[]:XO.merge(ref,t).d.slice(0,8);
-   rows.push({m,cer,q,s,er,D});$('#otOut').innerHTML=OT.tbl(rows,R.length)}
-  msg('🎯 전사 정확도 시험 끝 — 글자 오류율이 낮고, 틀린 곳에 (?)를 붙인 모델이 채점에 안전합니다.')},
- tbl(rows,N){return`<table class="ott"><tr><th>모델</th><th>글자 오류율</th><th>(?) 수</th><th>걸린 시간</th><th>정답과 다른 곳 (정답 → 모델)</th></tr>${rows.slice().sort((a,b)=>(a.cer??9)-(b.cer??9)).map(r=>`<tr><td>${esc(r.m)}</td><td><b>${r.er?'오류':(100*r.cer).toFixed(1)+'%'}</b></td><td>${r.er?'':r.q}</td><td>${r.s.toFixed(0)}초</td><td><small>${r.er?esc(r.er):r.D.map(([a,b])=>`${esc(a)} → ${esc(b||'(빠짐)')}`).join(' · ')||'없음'}</small></td></tr>`).join('')}</table><p class="hint">기준 글 ${N}자(띄어쓰기·문장부호 빼고). 오류율이 비슷하면 다른 곳에 (?)를 붙인 모델이 채점에 더 안전합니다.</p>`}};
+/* 🎯 전사 정확도 시험 OT 는 18-ocr-test.js 로 옮김(2026-12-11) */
 function setOpen(){aiMove(false);setSum();cxSplitUi();ocrWarnUi();$('#setp').showModal()}
 function setSum(){setTimeout(()=>{hsetSum();const b=$('#setb');if(b){b.title='설정 — '+$('#setsum').textContent;b.classList.toggle('warnb',!$('#model').value)}});$('#setsum').textContent=aiSumTxt()+` · 배율 ${$('#scale').value} · 가림 ${num('blind')}%`}
 /* v43: 요약 — 읽기 · 대조 · 채점 */

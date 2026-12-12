@@ -99,11 +99,7 @@
 </div>
 <button class="xa-tab" id="gatab" hidden onclick="GA.toggle()" title="채점 AI 채팅 열기">💬 채점 AI</button>
 <dialog id="otd" class="setd"><div class="setdh"><h3>🎯 전사 정확도 시험</h3><span class="sp"></span><button class="btn ghost sm" onclick="$('#otd').close()">닫기</button></div>
-<p class="hint">학생 답안지 스캔 1~6쪽(이름·학번은 가린 것)과, 그 손글씨를 선생님이 직접 타이핑한 정답 전사를 넣으면 고른 모델마다 전사해서 글자 오류율을 비교합니다. 띄어쓰기·문장부호는 세지 않습니다.</p>
-<div class="f"><input type="file" accept="image/*,application/pdf" multiple onchange="go(()=>OT.files(this.files),this,'🎯 그림 읽기')"></div><div id="otImgs"></div>
-<textarea id="otRef" rows="6" style="width:100%" placeholder="정답 전사 — 학생이 쓴 그대로(틀린 글자도 그대로) 타이핑"></textarea>
-<div class="f" id="otM" style="flex-wrap:wrap;gap:6px"></div>
-<div class="f"><button class="btn sm vio" onclick="go(()=>OT.run(),null,'🎯 전사 정확도 시험')">▶ 시험 시작</button></div><div id="otOut"></div></dialog>
+<div id="otBody"></div></dialog>
 <dialog id="setp" class="setd"><div class="setdh"><h3>⚙ 설정</h3><small id="setsum"></small><span class="sp"></span><button class="btn ghost sm" onclick="$('#setp').close()">닫기</button></div>
 <section class="setbasic"><h3>기본 설정 <small>처음에는 여기만 정하면 됩니다 · 나머지는 기본값 그대로 써도 됩니다</small></h3>
  <div class="sbg"><div id="aiSlot"><div id="aiSec">
@@ -268,4 +264,5 @@
 <script src="/exam/js/15-coach-report.js"></script>
 <script src="/exam/js/16-cli-chat.js"></script>
 <script src="/exam/js/17-desk-open.js"></script>
+<script src="/exam/js/18-ocr-test.js"></script>
 </body></html>
