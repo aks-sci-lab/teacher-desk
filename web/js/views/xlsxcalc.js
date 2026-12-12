@@ -2,6 +2,8 @@
 // 계산할 수 있는 수식은 { ok: true, value } 로, 모르는 함수(VLOOKUP·SUMIF·& 등)는 { ok: false } 로 돌려줍니다.
 // 화면은 { ok: false } 일 때 파일에 저장된 캐시 값(<v>)을 대신 보여 줍니다.
 
+import { EXTRA_FUNCS } from './xlsxfuncs.js';
+
 const MAX_DEPTH = 12;
 const SUPPORTED_FUNCS = new Set([
     'SUM', 'AVERAGE', 'AVG', 'COUNT', 'COUNTA', 'MIN', 'MAX',
@@ -80,6 +82,7 @@ function collectRange(rangeExpr, rows, depth, allSheets) {
             vals.push(res.value);
         }
     }
+    vals.w = c2 - c1 + 1;   // 열 수 (VLOOKUP·INDEX 가 씀)
     return vals;
 }
 
@@ -211,13 +214,21 @@ function evalCond(condExpr, rows, depth, allSheets) {
     }
     const single = evalExpr(condExpr, rows, depth, allSheets);
     if (!single.ok) return null;
+    if (/^(TRUE|FALSE)$/i.test(String(single.value).trim())) return /^TRUE$/i.test(String(single.value).trim());
     const n = toNum(single.value);
     return n !== null ? n !== 0 : Boolean(single.value);
 }
 
 function evalFunc(name, argsStr, rows, depth, allSheets) {
     const fn = name.toUpperCase();
-    if (!SUPPORTED_FUNCS.has(fn)) return { ok: false };
+    if (!SUPPORTED_FUNCS.has(fn)) {   // X5b: COUNTIF·SUMIF·VLOOKUP·RANK 등은 xlsxfuncs.js
+        const f = EXTRA_FUNCS[fn];
+        if (!f) return { ok: false };
+        return f({
+            evalExpr: a => evalExpr(a, rows, depth, allSheets), range: a => collectRange(a, rows, depth, allSheets),
+            cond: a => evalCond(a, rows, depth, allSheets), toNum, fmtNum,
+        }, splitArgs(argsStr));
+    }
     const args = splitArgs(argsStr);
 
     if (fn === 'IF') {
@@ -426,6 +437,7 @@ export function normalizeSheet(sh, idx) {
         // X2: 칸·줄·열 서식 번호, 바꾼 서식, 숨긴 줄·열, 줄 높이(px)
         xf: { ...(sh.xf || {}) }, rowXf: { ...(sh.rowXf || {}) }, colXf: { ...(sh.colXf || {}) }, fmt: {},
         hiddenRows: new Set(sh.hiddenRows || []), hiddenCols: new Set(sh.hiddenCols || []), rowHt: { ...(sh.rowHt || {}) },
+        freeze: Array.isArray(sh.freeze) ? sh.freeze.map(Number) : [0, 0],   // X3 틀 고정 [줄, 열]
     };
 }
 
@@ -461,6 +473,30 @@ export function collectDiffs(sheets, origSnap) {
             if (!seen.has(key) && prev !== '') {
                 const [r, c] = key.split(',').map(Number);
                 diffs.push({ part: sh.part, r, c, v: '' });
+            }
+        }
+    }
+    return diffs;
+}
+
+// X5 검토 7: 값을 고친 저장이면, 화면이 계산할 수 있는 수식 칸의 값(cv)도 같이 보냄 — 엑셀이 다시 계산하기 전에
+// 다른 프로그램(미리보기·휴대폰)이 옛 합계를 보여 주지 않게. 날짜·글로 저장된 옛 값은 건드리지 않음.
+export function addCachedValues(sheets, diffs) {
+    if (!diffs.some(d => 'v' in d)) return diffs;
+    const byKey = new Map(diffs.filter(d => 'v' in d).map(d => [`${d.part}|${d.r},${d.c}`, d]));
+    const same = (a, b) => (isNumericText(a) && isNumericText(b) ? Math.abs(Number(a) - Number(b)) < 1e-9 : a === b);
+    for (const sh of sheets) {
+        for (let r = 0; r < sh.rows.length; r++) {
+            for (let c = 0; c < sh.rows[r].length; c++) {
+                const raw = sh.rows[r][c];
+                if (!raw?.startsWith('=')) continue;
+                const res = evalFormula(raw, sh.rows, 0, sheets);
+                if (!res.ok || String(res.value).startsWith('#')) continue;
+                const val = String(res.value), d = byKey.get(`${sh.part}|${r},${c}`);
+                if (d) { d.cv = val; continue; }
+                const old = sh.cached[`${r},${c}`];
+                if (old != null && (same(old, val) || !isNumericText(old))) continue;
+                diffs.push({ part: sh.part, r, c, cv: val });
             }
         }
     }

@@ -13,7 +13,7 @@ from xml.sax.saxutils import escape
 
 from . import safezip
 from .xlsx import XlsxError, col_index
-from . import xlsxstyle
+from . import xlsxformula, xlsxlayout, xlsxshift, xlsxstyle
 from .xlsxedit import _NUM_RE, _read_styles, col_letter, serial_from_date
 
 _CALC_CHAIN_PART = "xl/calcChain.xml"
@@ -41,15 +41,45 @@ def _extract_style_id(cell_open_tag):
     return int(m.group(1)) if m else None
 
 
-def _build_cell_xml(prefix, ref, val, style_id, is_date):
-    """바뀐 칸 하나의 XML 을 만듭니다. 기존 s(서식 번호)는 유지."""
+def _cached_parts(cv):
+    """화면이 계산한 수식 값 → (t 속성, <v> 글). 숫자는 그대로, 글은 t="str", 모르면 None (X5 검토 7)."""
+    if cv is None:
+        return None
+    s = str(cv)
+    if s == "" or s.startswith("#"):
+        return None
+    if _NUM_RE.match(s):
+        return ("", s)
+    return (' t="str"', escape(s))
+
+
+def _set_cached(cell_xml, prefix, cv):
+    """수식 칸의 계산값(<v>)만 바꿈 — 수식·서식은 그대로. 수식 칸이 아니거나 값을 모르면 그대로."""
+    p = re.escape(prefix)
+    parts = _cached_parts(cv)
+    if parts is None or not re.search(rf"<{p}f\b", cell_xml):
+        return cell_xml
+    m = re.match(rf"(<{p}c\b[^>]*?)>(.*)</{p}c>$", cell_xml, re.S)
+    if not m:
+        return cell_xml
+    head = re.sub(r"""\s+t\s*=\s*(?:"[^"]*"|'[^']*')""", "", m.group(1)) + parts[0]
+    body = re.sub(rf"<{p}v\b[^>]*?(?:/>|>.*?</{p}v>)", "", m.group(2), flags=re.S)
+    fm = re.search(rf"<{p}f\b[^>]*?(?:/>|>.*?</{p}f>)", body, re.S)
+    body = body[:fm.end()] + f"<{prefix}v>{parts[1]}</{prefix}v>" + body[fm.end():]
+    return f"{head}>{body}</{prefix}c>"
+
+
+def _build_cell_xml(prefix, ref, val, style_id, is_date, cv=None):
+    """바뀐 칸 하나의 XML 을 만듭니다. 기존 s(서식 번호)는 유지. 수식이면 화면이 계산한 값(cv)도 <v> 로."""
     p = prefix
     s_attr = f' s="{style_id}"' if style_id is not None else ""
     if val is None or val == "":
         return f'<{p}c r="{ref}"{s_attr}/>'
     s = str(val)
     if s.startswith("=") and len(s) > 1:
-        return f'<{p}c r="{ref}"{s_attr}><{p}f>{escape(s[1:])}</{p}f></{p}c>'
+        parts = _cached_parts(cv)
+        t_attr, v_xml = (parts[0], f"<{p}v>{parts[1]}</{p}v>") if parts else ("", "")
+        return f'<{p}c r="{ref}"{s_attr}{t_attr}><{p}f>{escape(s[1:])}</{p}f>{v_xml}</{p}c>'
     if is_date:
         serial = serial_from_date(s)
         if serial is not None:
@@ -81,6 +111,20 @@ def _col_styles(sheet_xml, prefix):
     return out
 
 
+def _derive(styler, sid, fmt):
+    """바꾼 서식(fmt)을 칸의 서식 번호에 더함. fmt 의 xf 는 바탕 번호를 바꿈(X4 정렬: 다른 칸 서식을 옮겨 옴)."""
+    if "xf" in fmt:
+        try:
+            base = int(fmt["xf"])
+        except (TypeError, ValueError):
+            raise XlsxError("서식 번호가 잘못되었습니다")
+        if not 0 <= base < len(styler.lists["cellXfs"]):
+            raise XlsxError("없는 서식 번호입니다")
+        props = {k: v for k, v in fmt.items() if k != "xf"}
+        return styler.derive(base, props) if props else base
+    return styler.derive(sid, fmt)
+
+
 def _patch_row_xml(row_open, row_inner, row_num_1, row_diffs, prefix, ctx):
     """한 줄(<row>) 안의 바뀐 칸만 교체·끼워 넣기. 줄의 spans 속성은 지움.
     row_diffs: {열: {"v": 값?, "fmt": {…}?}}, ctx: is_date(s)·styler·열 서식."""
@@ -102,6 +146,8 @@ def _patch_row_xml(row_open, row_inner, row_num_1, row_diffs, prefix, ctx):
     by_col = {c[0]: idx for idx, c in enumerate(cells)}
     for c_idx, ch in sorted(row_diffs.items()):
         ref = f"{col_letter(c_idx)}{row_num_1}"
+        if set(ch) <= {"cv"} and c_idx not in by_col:
+            continue   # 계산값만 온 없는 칸은 만들지 않음
         if c_idx in by_col:
             item = cells[by_col[c_idx]]
             if "v" in ch and _is_locked_cell(item[2], prefix):
@@ -110,11 +156,13 @@ def _patch_row_xml(row_open, row_inner, row_num_1, row_diffs, prefix, ctx):
         else:
             item = None
             sid = row_style if row_style is not None else ctx["col_styles"].get(c_idx)
-        new_sid = ctx["styler"].derive(sid, ch["fmt"]) if ch.get("fmt") and ctx["styler"] else sid
+        new_sid = _derive(ctx["styler"], sid, ch["fmt"]) if ch.get("fmt") and ctx["styler"] else sid
         if "v" in ch:
-            xml = _build_cell_xml(prefix, ref, ch["v"], new_sid, ctx["is_date"](new_sid))
+            xml = _build_cell_xml(prefix, ref, ch["v"], new_sid, ctx["is_date"](new_sid), ch.get("cv"))
         elif item is not None:
             xml = _set_style(item[2], prefix, new_sid) if new_sid != sid else item[2]
+            if "cv" in ch:
+                xml = _set_cached(xml, prefix, ch["cv"])
         else:
             xml = f'<{prefix}c r="{ref}"' + (f' s="{new_sid}"' if new_sid else "") + "/>"
         if item is not None:
@@ -133,6 +181,8 @@ def _patch_sheet_xml(sheet_xml, sheet_diffs, ctx):
         return sheet_xml
     prefix = _tag_prefix(sheet_xml, "sheetData")
     p = re.escape(prefix)
+    # X5: 고친 칸이 공유 수식 묶음에 들면 그 묶음을 낱개 수식으로 풀어 씀(다른 칸이 깨지지 않게)
+    sheet_xml = xlsxformula.unshare(sheet_xml, prefix, {k for k, ch in sheet_diffs.items() if "v" in ch})
     ctx = {**ctx, "col_styles": _col_styles(sheet_xml, prefix)}
     by_row = {}
     for (r0, c0), ch in sheet_diffs.items():
@@ -207,8 +257,11 @@ def _strip_calc_chain_rels(rels_xml):
     return re.sub(r"""<Relationship\b[^>]*Target\s*=\s*["'][^"']*calcChain\.xml["'][^>]*/>""", "", rels_xml, flags=re.I)
 
 
-def patch(orig_bytes, diffs):
-    """원본 .xlsx 바이트에 diffs([{part, r, c, v}])만 적용한 새 .xlsx 바이트를 돌려줍니다."""
+def patch(orig_bytes, diffs, layouts=None, ops=None):
+    """원본 .xlsx 바이트에 diffs([{part, r, c, v}])와 모양 바꾸기 layouts([{part, cols?, rows?, freeze?, merges?}], X3)만
+    적용한 새 .xlsx 바이트를 돌려줍니다. ops(X6 줄·열 넣기/지우기)는 맨 먼저 — diffs·layouts 는 민 뒤 자리 기준."""
+    if ops:
+        orig_bytes = xlsxshift.apply_ops(orig_bytes, ops)
     try:
         zin = zipfile.ZipFile(safezip.as_file(orig_bytes))
     except zipfile.BadZipFile:
@@ -230,6 +283,8 @@ def patch(orig_bytes, diffs):
         ch = by_part.setdefault(part, {}).setdefault((r, c), {})
         if "v" in d:
             ch["v"] = "" if d.get("v") is None else str(d.get("v"))
+        if d.get("cv") is not None:
+            ch["cv"] = str(d["cv"])
         if isinstance(d.get("fmt"), dict) and d["fmt"]:
             ch.setdefault("fmt", {}).update(d["fmt"])
             any_fmt = True
@@ -239,10 +294,21 @@ def patch(orig_bytes, diffs):
         styler = xlsxstyle.Styler(safezip.read(zin, "xl/styles.xml", XlsxError).decode("utf-8"))
     ctx = {"styler": styler, "is_date": (styler.is_date if styler else (lambda sid: sid in date_style_ids))}
 
+    lay_by_part = {}
+    for lay in layouts or []:
+        part = str((lay or {}).get("part") or "").lstrip("/") if isinstance(lay, dict) else ""
+        if not part or part not in names:
+            raise XlsxError(f"없는 시트입니다: {part}")
+        lay_by_part[part] = lay
+
     patched_parts = {}
-    for part, sdiffs in by_part.items():
-        raw = safezip.read(zin, part, XlsxError).decode("utf-8")
-        patched_parts[part] = _patch_sheet_xml(raw, sdiffs, ctx).encode("utf-8")
+    for part in [*by_part, *(x for x in lay_by_part if x not in by_part)]:
+        xml = safezip.read(zin, part, XlsxError).decode("utf-8")
+        if part in by_part:
+            xml = _patch_sheet_xml(xml, by_part[part], ctx)
+        if part in lay_by_part:
+            xml = xlsxlayout.patch_layout(xml, _tag_prefix(xml, "worksheet"), lay_by_part[part])
+        patched_parts[part] = xml.encode("utf-8")
     if styler and styler.changed:
         patched_parts["xl/styles.xml"] = styler.text().encode("utf-8")
 

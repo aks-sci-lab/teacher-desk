@@ -8,6 +8,9 @@ import { toggleProp, setProp, openFormatDialog } from './xlsxfmtui.js';
 const FMT_KEYS = { Digit1: '#,##0.00', Digit3: 'yyyy-mm-dd', Digit5: '0%', Digit4: '#,##0' };
 import { scrollToCell } from './xlsxgrid.js';
 import { fmtUndo } from './xlsxfmt.js';
+import { layoutUndo, hideSel } from './xlsxlayout.js';
+import { openFind } from './xlsxfind.js';
+import { structUndo, structKey } from './xlsxstruct.js';
 
 const { MAX_ROWS, MAX_COLS } = XLSX_LIMITS;
 const PAGE_ROWS = 20;
@@ -17,7 +20,7 @@ function mergeHidden(sh, r, c) {
 }
 
 // 칸 여러 개 한꺼번에 쓰기 (되돌리기 한 번). list: [{r, c, v}]. 줄·열이 모자라면 늘림. 잠금 칸은 건너뜀.
-export function writeCells(ed, list, { select = true } = {}) {
+export function writeCells(ed, list, { select = true, visibleOnly = false } = {}) {
     if (ed.viewing) { ed.viewHint(); return 0; }
     const sh = ed.sheet(), entries = [];
     let skipped = 0, merged = 0, maxR = -1, maxC = -1, grew = false;
@@ -25,6 +28,7 @@ export function writeCells(ed, list, { select = true } = {}) {
         if (r < 0 || c < 0 || r >= MAX_ROWS || c >= MAX_COLS) continue;
         while (r >= sh.rows.length) { sh.rows.push(Array(sh.rows[0].length).fill('')); grew = true; }
         if (c >= sh.rows[0].length) { sh.rows.forEach(row => { while (row.length <= c) row.push(''); }); grew = true; }
+        if (visibleOnly && sh.filterHidden?.has(r)) continue;   // 필터로 가린 줄은 건너뜀 (엑셀처럼, X4)
         if (ed.isLocked(r, c)) { skipped++; continue; }
         if (mergeHidden(sh, r, c)) { merged++; continue; }   // 엑셀처럼 병합으로 가려진 칸에는 안 씀
         const prev = sh.rows[r][c] ?? '', next = String(v ?? '');
@@ -58,6 +62,8 @@ export const UNDO_KINDS = {
         return { ...item, entries: back };
     },
     fmt: fmtUndo,   // X2 칸 서식
+    layout: layoutUndo,   // X3 열 너비·줄 높이·숨김·틀 고정·병합
+    struct: structUndo,   // X6 줄·열 넣기/지우기
     multi(ed, item) {   // 한 동작 안의 여러 기록(값 + 형식 등): 거꾸로 되돌리고 반대 기록도 거꾸로
         const back = [...item.items].reverse().map(it => UNDO_KINDS[it.kind || 'cells'](ed, it));
         return { ...item, items: back.reverse() };
@@ -145,7 +151,7 @@ export function fillCopy(ed, down = true) {
             list.push({ r, c, v: v.startsWith('=') ? shiftFormula(v, 0, c - srcC) : v });
         }
     }
-    writeCells(ed, list, { select: false });
+    writeCells(ed, list, { select: false, visibleOnly: true });
 }
 
 // Ctrl+Enter: 선택 범위 모든 칸에 같은 값 (수식은 칸마다 주소를 옮김)
@@ -154,7 +160,7 @@ export function fillWith(ed, val) {
     for (let r = b.r1; r <= b.r2; r++) for (let c = b.c1; c <= b.c2; c++) {
         list.push({ r, c, v: val.startsWith('=') ? shiftFormula(val, r - ed.sel.r, c - ed.sel.c) : val });
     }
-    writeCells(ed, list, { select: false });
+    writeCells(ed, list, { select: false, visibleOnly: true });
 }
 
 // 채우기 핸들로 src 범위를 dir 쪽으로 n 칸 늘림
@@ -357,11 +363,17 @@ export function onGridKey(ed, e) {
     if (mod && k === 'z') return edit(() => historyStep(ed, false));
     if (mod && k === 'c') { e.preventDefault(); copyRange(ed); return; }
     if (mod && k === 'x') return edit(() => { copyRange(ed); ed.clearRange(); });
+    if (mod && (k === 'f' || k === 'h')) { e.preventDefault(); openFind(ed, k === 'h'); return; }   // X4 찾기·바꾸기
     if (mod && k === 'a') { e.preventDefault(); ed.selectRange(0, 0, last.r, last.c); return; }
     // 서식 단축키 (엑셀과 같음): Ctrl+B/I/U, Ctrl+1 셀 서식, Ctrl+Shift+1/3/5 = 숫자·날짜·백분율
     if (mod && !e.shiftKey && ['b', 'i', 'u'].includes(k)) return edit(() => toggleProp(ed, k));
     if (mod && e.shiftKey && FMT_KEYS[e.code]) return edit(() => setProp(ed, { nf: FMT_KEYS[e.code] }));
     if (mod && !e.shiftKey && (k === '1' || e.code === 'Digit1')) return edit(() => openFormatDialog(ed));
+    // X3 숨기기 (엑셀과 같음): Ctrl+9 줄 · Ctrl+0 열, Shift 같이 누르면 숨기기 취소
+    if (mod && (e.code === 'Digit9' || e.code === 'Digit0')) return edit(() => hideSel(ed, e.code === 'Digit9' ? 'row' : 'col', !e.shiftKey));
+    // X6 줄·열 넣기/지우기 (엑셀과 같음): Ctrl++ (Ctrl+Shift+=) · Ctrl+-
+    if (mod && (e.key === '+' || e.code === 'NumpadAdd' || (e.shiftKey && e.code === 'Equal'))) return edit(() => structKey(ed, false));
+    if (mod && (e.key === '-' || e.code === 'NumpadSubtract' || e.code === 'Minus')) return edit(() => structKey(ed, true));
     if (mod && k === 'd') return edit(() => fillCopy(ed, true));
     if (mod && k === 'r') return edit(() => fillCopy(ed, false));
     if (mod && (e.code === 'Semicolon' || k === ';' || k === ':')) {

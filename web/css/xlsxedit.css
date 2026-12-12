@@ -208,9 +208,21 @@
     z-index: 3;
 }
 
-.xlsx-col-rz:hover {
+.xlsx-col-rz:hover, .xlsx-row-rz:hover {
     background: var(--accent);
 }
+
+/* X3 줄 높이 끌기: 줄 번호 아래 끝 */
+.xlsx-row-rz { position: absolute; left: 0; bottom: -3px; width: 100%; height: 6px; cursor: row-resize; z-index: 3; }
+.xlsx-tbl tr.xlsx-hidr > th.xlsx-rn, .xlsx-tbl thead th.xlsx-hidc { cursor: pointer; }
+
+/* X3 틀 고정: 고정한 줄은 머리줄 아래, 고정한 열은 줄 번호 오른쪽에 붙어 있음 (겹침: 고정 열 1 < 고정 줄 2 < 둘 다 3) */
+.xlsx-tbl tr.xlsx-fzr > * { position: sticky; top: var(--fzt); z-index: 2; }
+.xlsx-tbl tr.xlsx-fzr > th.xlsx-rn { z-index: 4; }
+.xlsx-tbl td.xlsx-fzc { position: sticky; z-index: 1; }
+.xlsx-tbl tr.xlsx-fzr > td.xlsx-fzc, .xlsx-tbl thead th.xlsx-fzc { z-index: 3; }
+.xlsx-tbl tr.xlsx-fzlast > * { border-bottom: 2px solid var(--line-strong); }
+.xlsx-tbl .xlsx-fzcl, .xlsx-tbl thead th.xlsx-fzc:has(+ th:not(.xlsx-fzc)) { border-right: 2px solid var(--line-strong); }
 
 .xlsx-tbl th.xlsx-rn,
 .xlsx-tbl thead th.xlsx-corner {
@@ -273,6 +285,8 @@
 .xlsx-cell.bold .xlsx-cell-txt {
     font-weight: 700;
 }
+
+.xlsx-cell.stale .xlsx-cell-txt { opacity: .5; }   /* 화면이 계산 못 한 수식의 옛 값 (값을 고친 뒤) */
 
 .xlsx-cell.locked {
     background: var(--surface-2);
@@ -414,3 +428,24 @@
 /* 두 줄 칸: 고치기·수식 입력칸이 textarea (Alt+Enter 줄 바꿈) */
 textarea.xlsx-cell-inp, textarea.xlsx-fx-inp { resize: none; overflow: hidden; line-height: 20px; white-space: pre; }
 textarea.xlsx-fx-inp { padding-top: 0; padding-bottom: 0; box-sizing: border-box; line-height: calc(var(--btn-h-sm) - 2px); }   /* 두 번째 줄이 반쯤 보이지 않게 */
+
+/* X5b 수식 쓰는 중: 함수 목록·쓰는 법, 눌러 넣은 칸 주소 */
+.xlsx-fxpop { position: fixed; z-index: 60; min-width: 260px; max-width: 460px; padding: 4px; background: var(--surface); border: 1px solid var(--line-strong); border-radius: var(--r-sm); box-shadow: 0 8px 24px rgba(0, 0, 0, .15); font-size: var(--t-sm); }
+.xlsx-fxpop[hidden] { display: none; }
+.xlsx-fxpop-item { display: flex; gap: var(--sp-2); padding: 3px var(--sp-2); border-radius: var(--r-sm); cursor: pointer; }
+.xlsx-fxpop-item b { min-width: 92px; }
+.xlsx-fxpop-item span { color: var(--muted); }
+.xlsx-fxpop-item.on, .xlsx-fxpop-item:hover { background: var(--accent-soft); }
+.xlsx-fxpop-hint { padding: 2px var(--sp-2); color: var(--muted); border-top: 1px solid var(--line); margin-top: 2px; }
+.xlsx-fxpop-sig { padding: 2px var(--sp-2); }
+.xlsx-fxpop-sig span { color: var(--muted); }
+.xlsx-cell.ref-pick { outline: 2px dashed var(--accent); outline-offset: -2px; }
+
+/* X4 찾기·바꾸기: 표를 가리지 않게 오른쪽 위에 떠 있고 뒤 표도 누를 수 있음 */
+.modal-back.xlsx-find-back { background: transparent; pointer-events: none; place-items: start end; padding: 96px 32px; }
+.modal-back.xlsx-find-back > .modal { pointer-events: auto; width: min(460px, 100%); }
+/* X4 필터: 가린 줄은 안 그림, 표 위 한 줄 알림 */
+.xlsx-tbl tr.xlsx-filr { display: none; }
+.xlsx-filterbar { display: flex; gap: var(--sp-3); align-items: center; padding: 4px 12px; background: var(--accent-soft); color: var(--accent); font-size: var(--t-sm); }
+.xlsx-filterbar[hidden] { display: none; }
+.xlsx-flt-item { display: flex; gap: 6px; align-items: center; padding: 2px 0; }

@@ -3,7 +3,8 @@
 E3-0(12-09 밤): 품의에 언제까지·판 번호·에듀파인 엑셀·넣은 기록 칸 → 옛 DB 는 migrate_pumui 가 칸을 더함."""
 
 PUMUI_SCHEMA = """
--- 🧾 품의 바구니 (에듀파인 품의 E1a, 2026-12-09): 지금 쓰는 품의 하나(open) + 끝낸 품의(done, 지난 품의로 다시 씀)
+-- 🧾 품의 바구니 (에듀파인 품의 E1a, 2026-12-09): 고른 품의 하나(state 'open' = 확장이 담고 넣는 대상) + 나머지(state 'done').
+-- 진행 단계는 state 가 아니라 stage 칸(EF1, 2026-12-11)
 CREATE TABLE IF NOT EXISTS pumui_drafts (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     title TEXT NOT NULL DEFAULT '',
@@ -14,6 +15,7 @@ CREATE TABLE IF NOT EXISTS pumui_drafts (
     rev INTEGER NOT NULL DEFAULT 1,   -- 판: 품의·물건을 고칠 때마다 +1 (에듀파인 넣기 지문)
     xlsx_name TEXT NOT NULL DEFAULT '', xlsx_rev INTEGER NOT NULL DEFAULT 0,  -- 마지막으로 받은 에듀파인 엑셀과 그때 판
     edufine_at TEXT NOT NULL DEFAULT '', edufine_fp TEXT NOT NULL DEFAULT '', -- 확장이 에듀파인에 넣은 시각·지문
+    stage TEXT NOT NULL DEFAULT 'write', stage_at TEXT NOT NULL DEFAULT '',  -- EF1 진행: write·inserted·approval·inspect·done (desk/edufine.py)
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL
 );
@@ -40,12 +42,15 @@ CREATE INDEX IF NOT EXISTS pumui_items_draft ON pumui_items(draft_id, deleted_at
 
 NEW_DRAFT_COLS = {"due": "TEXT NOT NULL DEFAULT ''", "rev": "INTEGER NOT NULL DEFAULT 1",
                   "xlsx_name": "TEXT NOT NULL DEFAULT ''", "xlsx_rev": "INTEGER NOT NULL DEFAULT 0",
-                  "edufine_at": "TEXT NOT NULL DEFAULT ''", "edufine_fp": "TEXT NOT NULL DEFAULT ''"}
+                  "edufine_at": "TEXT NOT NULL DEFAULT ''", "edufine_fp": "TEXT NOT NULL DEFAULT ''",
+                  "stage": "TEXT NOT NULL DEFAULT 'write'", "stage_at": "TEXT NOT NULL DEFAULT ''"}
 
 
 def migrate_pumui(conn):
-    """옛 DB(E1a 판)의 pumui_drafts 에 E3-0 칸을 더함."""
+    """옛 DB(E1a 판)의 pumui_drafts 에 E3-0·EF1 칸을 더함. EF1 전에 넣은 품의는 '에듀파인에 넣음' 단계로."""
     cols = {r[1] for r in conn.execute("PRAGMA table_info(pumui_drafts)")}
     for col, decl in NEW_DRAFT_COLS.items():
         if col not in cols:
             conn.execute(f"ALTER TABLE pumui_drafts ADD COLUMN {col} {decl}")
+            if col == "stage" and "edufine_at" in cols:
+                conn.execute("UPDATE pumui_drafts SET stage = 'inserted' WHERE edufine_at != ''")

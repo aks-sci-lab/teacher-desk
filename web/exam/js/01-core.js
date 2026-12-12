@@ -166,7 +166,7 @@ const NICE=[['claude-cli/opus','Claude Opus — 가장 정확 · 느림 (전사 
  ['gemini-cli/gemini-2.5-flash','Gemini 2.5 Flash — 3 Flash를 못 쓸 때','Gemini 2.5 Flash'],['gemini-cli/gemini-2.5-pro','Gemini 2.5 Pro — 정확 · 느림','Gemini 2.5 Pro'],
  ['codex-cli/default','OpenAI Codex — 기본 모델','Codex'],['agy-cli/default','Antigravity 기본 모델','Antigravity']];
 const CXG={'claude-cli':'Claude Code','gemini-cli':'Gemini CLI','codex-cli':'OpenAI Codex','agy-cli':'Google Antigravity'};
-const mShort=v=>{if(!v)return'';if(/^desk-cli\//.test(v))return CX.lab(v);if(/^agy-cli\//.test(v))return v=='agy-cli/default'?'Antigravity':'Antigravity '+v.slice(8);const n=NICE.find(x=>x[0]==v);if(n)return n[2];const c=CLM.find(x=>x[0]==v);return c?c[1].split(' — ')[0]:v};
+const mShort=v=>{if(!v)return'';if(/^desk-cli\//.test(v))return typeof CX!=='undefined'?CX.lab(v):v.slice(9);/* 켤 때 설정 불러오기(14)가 16 보다 먼저 부름 — 없으면 이름만 */if(/^agy-cli\//.test(v))return v=='agy-cli/default'?'Antigravity':'Antigravity '+v.slice(8);const n=NICE.find(x=>x[0]==v);if(n)return n[2];const c=CLM.find(x=>x[0]==v);return c?c[1].split(' — ')[0]:v};
 function g3st(){try{const g=JSON.parse(localStorage.g3||'null');if(g&&Date.now()-g.at<(g.ok?864e5:6e5))return g}catch{}return null}
 /* 목록을 CLI별로 묶고 쉬운 이름·실측 표시로 바꿈(값=모델 ID는 그대로) */
 function niceSel(id){const m=$('#'+id);if(!m)return;const cur=m.value,o=[...m.options].filter(x=>x.parentNode===m||x.parentNode.tagName=='OPTGROUP');if(!o.some(x=>/^(claude|gemini|codex|agy)-cli\//.test(x.value)))return;

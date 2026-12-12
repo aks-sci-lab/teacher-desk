@@ -1,0 +1,22 @@
+[
+  {"f": "SUM(B2:B5)", "home": true, "axis": "row", "at": 3, "n": 2, "want": "SUM(B2:B7)"},
+  {"f": "SUM(B2:B5)", "home": true, "axis": "row", "at": 1, "n": 1, "want": "SUM(B3:B6)"},
+  {"f": "SUM(B2:B5)", "home": true, "axis": "row", "at": 5, "n": 1, "want": "SUM(B2:B5)"},
+  {"f": "$A$1+A10", "home": true, "axis": "row", "at": 0, "n": 3, "want": "$A$4+A13"},
+  {"f": "B3*2", "home": true, "axis": "row", "at": 2, "n": -1, "want": "#REF!*2"},
+  {"f": "SUM(B2:B5)", "home": true, "axis": "row", "at": 2, "n": -2, "want": "SUM(B2:B3)"},
+  {"f": "SUM(B2:B5)", "home": true, "axis": "row", "at": 1, "n": -4, "want": "SUM(#REF!)"},
+  {"f": "SUM(B2:B5)", "home": true, "axis": "row", "at": 0, "n": -2, "want": "SUM(B1:B3)"},
+  {"f": "SUM(A:A)+SUM(2:3)", "home": true, "axis": "row", "at": 0, "n": 1, "want": "SUM(A:A)+SUM(3:4)"},
+  {"f": "SUM(A:C)+SUM(2:3)", "home": true, "axis": "col", "at": 1, "n": 1, "want": "SUM(A:D)+SUM(2:3)"},
+  {"f": "SUM($B:$B)", "home": true, "axis": "col", "at": 1, "n": -1, "want": "SUM(#REF!)"},
+  {"f": "C1&\"C1 그대로\"", "home": true, "axis": "col", "at": 0, "n": 1, "want": "D1&\"C1 그대로\""},
+  {"f": "'성적 1반'!B2+B2", "home": false, "sheet": "성적 1반", "axis": "row", "at": 0, "n": 1, "want": "'성적 1반'!B3+B2"},
+  {"f": "성적!B2+다른!B2", "home": false, "sheet": "성적", "axis": "row", "at": 0, "n": 1, "want": "성적!B3+다른!B2"},
+  {"f": "Sheet1!$A$1:$C$3", "home": false, "sheet": "SHEET1", "axis": "col", "at": 2, "n": 2, "want": "Sheet1!$A$1:$E$3"},
+  {"f": "LOG10(A2)+ATAN2(B1,C1)", "home": true, "axis": "row", "at": 0, "n": 1, "want": "LOG10(A3)+ATAN2(B2,C2)"},
+  {"f": "VLOOKUP(A2,$A$2:$C$30,3,FALSE)", "home": true, "axis": "row", "at": 10, "n": 1, "want": "VLOOKUP(A2,$A$2:$C$31,3,FALSE)"},
+  {"f": "B2", "home": false, "sheet": "성적", "axis": "row", "at": 0, "n": 5, "want": "B2"},
+  {"f": "A1048576", "home": true, "axis": "row", "at": 0, "n": 1, "want": "#REF!"},
+  {"f": "SUM(A1:A1048576)", "home": true, "axis": "row", "at": 0, "n": 1, "want": "SUM(A2:A1048576)"}
+]

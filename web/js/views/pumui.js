@@ -1,19 +1,22 @@
-// 🧾 품의 창 (에듀파인 품의 자동 작성 E1a, 2026-12-09 계획·검토 끝 → 선생님 "시작해"):
-// 살 물건을 한 곳에 모으는 떠 있는 창 하나. 새 메뉴를 만들지 않고 문서 작성 '새로 시작'·찾기(Ctrl+K) 어디서 열어도 같은 창.
-// - 위: 품의 제목·예산(세부사업·과목 메모). 왼쪽: 물건 카드(품명·규격·수량 [−][+]·단가·금액·출처 칩·✕), 끌어서 순서 바꾸기.
-// - 오른쪽: 개요(본문) 칸 — AI 초안·공문서 규칙 검사는 다음 판(E2).
-// - 아래 줄: 합계(배송비는 판매처마다 한 번) · [새 품의] · [📤 에듀파인 엑셀](품목 [파일] 올리기 양식) · [📋 표 복사](엑셀·산출기초조사서에 붙여 넣기).
-// - 엑셀·한글 표를 창 위에서 Ctrl+V 하거나 [엑셀 표 붙여 넣기] → 읽은 줄 미리 보기 → [N개 담기].
+// 🧾 품의 칸 (에듀파인 품의 E1a 2026-12-09 → EF0 2026-12-11 '에듀파인' 메뉴 화면 안 칸으로 옮김, 떠 있는 창은 없앰).
+// 선생님 12-11 "품의만 할게 아니라 에듀파인 연동 기능을 따로" → 화면 틀·일 목록은 edufine.js, 이 파일은 고른 품의 하나를 그림.
+// - 위: 단계 띠(모으기 → 엑셀 → 넣기 → 결재 → 검수), 품의 제목·예산·언제까지. 왼쪽: 물건 카드(품명·규격·수량 [−][+]·단가·금액·출처 칩·✕), 끌어서 순서 바꾸기.
+// - 오른쪽: 개요(본문) 칸 + 바이트 수(에듀파인 개요 칸은 300바이트 안팎에서 잘린다고 함, 학교 PC 에서 잴 때까지 한글 3바이트로 셈).
+// - 아래 줄: 합계(배송비는 판매처마다 한 번) · 주 단추 [📤 에듀파인 엑셀 받기](품목 [파일] 올리기 양식) · [📋 표 복사].
+// - 엑셀·한글 표를 칸 위에서 Ctrl+V 하거나 [엑셀 표 붙여 넣기] → 읽은 줄 미리 보기 → [N개 담기].
 // - 출처 칩은 선생님 평소 크롬 새 탭으로 엶(/api/pumui/open). 데스크는 쇼핑몰에 접속하지 않음.
-// 에듀파인에는 아직 아무것도 넣지 않음(넣기는 E3, 확장 단추로만). 쇼핑몰에서 담기는 E1b(확장).
+// 에듀파인에 넣기는 확장 단추로만(E3). 저장·결재는 늘 선생님이 누름.
 import { api } from '../api.js';
 import { el, clear, toast, guarded, modal, download } from '../ui.js';
-import { openWin } from '../docwin.js';
 
-let win = null;
 let st = null;            // 서버가 준 지금 품의 {draft, items, sum}
 let parts = null;         // 다시 그릴 곳들
-let watch = 0;            // 창이 열린 동안 바깥(확장 Alt+클릭·팝업)에서 담긴 물건 살피기
+let watch = 0;            // 칸이 보이는 동안 바깥(확장 Alt+클릭·팝업)에서 담긴 물건 살피기
+let onChange = null;      // 에듀파인 화면 왼쪽 목록에 알림(제목·물건 수·합계가 바뀜)
+
+// 에듀파인 개요 칸 바이트(한글 3바이트, 학교 PC 에서 잴 때까지 — 12-11 계획 EF0)
+export const BYTE_LIMIT = 300;
+export const byteLen = s => new TextEncoder().encode(String(s || '')).length;
 
 const won = n => `${Number(n || 0).toLocaleString('ko-KR')}원`;
 const num = v => {
@@ -23,18 +26,19 @@ const num = v => {
 };
 
 async function load() {
-    st = await api.get('/api/pumui');
+    setState(await api.get('/api/pumui'));
     draw();
 }
 
 function setState(r) {
     st = { draft: r.draft, items: r.items, sum: r.sum };
+    onChange?.(st);
 }
 
 // 창을 연 채 쇼핑몰에서 담으면(확장) 창을 닫았다 열어야 보이던 것 고침(선생님 12-10).
 // 3초마다 지문(번호·판·합계)만 견줘 바뀌었을 때만 다시 그림. 창이 안 보이면 쉬고, 물건 칸을 쓰는 중이면 다음 번에.
 async function refresh() {
-    if (!parts || document.hidden || win?.min || !st) return;   // 창을 내려 두었으면(최소화) 묻지 않음 — 다시 펴면 바로 한 번
+    if (!parts || document.hidden || !st || !parts.root.isConnected || !parts.root.offsetParent) return;   // 다른 메뉴를 보는 동안은 묻지 않음
     const r = await api.get('/api/pumui').catch(() => null);
     if (!r || !parts || r.draft.fp === st.draft.fp) return;
     const a = document.activeElement;
@@ -45,6 +49,7 @@ async function refresh() {
         if (document.activeElement === parts[k]) continue;
         parts[k].value = k === 'due' ? (st.draft.due || st.draft.due_default || '') : (st.draft[k] || '');
     }
+    drawBytes();
     drawList();
     drawSum();
     if (st.items.length > before) toast(`🧾 물건 ${st.items.length - before}개가 새로 담겼어요`, 'info', 3000);
@@ -205,7 +210,7 @@ function drawList() {
     const { list } = parts;
     if (!st.items.length) {
         clear(list, el('li.pm-empty', el('b', '아직 담은 물건이 없어요'),
-            el('span', '아래 칸에 품명을 적거나, 엑셀 표를 복사해 이 창에서 Ctrl+V 하세요')));
+            el('span', '아래 칸에 품명을 적거나, 엑셀 표를 복사해 이 칸에서 Ctrl+V 하세요')));
         return;
     }
     clear(list, ...st.items.map(itemRow));
@@ -223,6 +228,54 @@ function drawSum() {
             : el('span', { title: '예산 칸에 적은 남은 금액과 견줬어요' }, `남은 예산 ${won(s.left)} 안`)) : '',
         st.draft.xlsx_stale ? el('span.pm-note.warn', { title: st.draft.xlsx_name }, '엑셀을 받은 뒤 고쳤어요 · 에듀파인 엑셀을 다시 받아 주세요') : '',
         st.draft.edufine_at ? el('span.pm-note.ok', `에듀파인에 넣음 ${st.draft.edufine_at.slice(5, 16).replace('-', '/')}`) : '');
+    drawSteps();
+}
+
+// 단계 띠(EF1): 품의 stage 칸으로. '에듀파인에 넣음'은 넣기 카드가 끝나면 저절로, 결재·검수는 기안기·결재가 크롬 밖이라
+// 선생님이 띠 끝 단추로 옮김(알림에 되돌리기). 모으기·엑셀은 담은 물건·받은 엑셀로 짐작.
+const STAGE_ORDER = ['write', 'inserted', 'approval', 'inspect', 'done'];
+const NEXT = {   // 지금 단계 → [단추 이름, 옮길 단계, 알림]
+    write: ['결재 올렸어요', 'approval', '결재 올림으로 옮겼어요'],
+    inserted: ['결재 올렸어요', 'approval', '결재 올림으로 옮겼어요'],
+    approval: ['결재 끝 · 검수로', 'inspect', '검수 단계로 옮겼어요'],
+    inspect: ['검수 끝 · 끝냄', 'done', "끝냈어요. 왼쪽 '끝낸 일'에서 다시 열 수 있어요"],
+};
+function drawSteps() {
+    const d = st.draft;
+    const at = Math.max(0, STAGE_ORDER.indexOf(d.stage || 'write'));
+    const xlsxOk = !!d.xlsx_name && !d.xlsx_stale;
+    const done = [st.items.length > 0 || at >= 1, xlsxOk || at >= 1, at >= 1, at >= 3, at >= 4];
+    const names = ['물건 모으기', '에듀파인 엑셀', '에듀파인에 넣기', at === 2 ? '결재 올림' : '결재', '검수'];
+    let now = done.indexOf(false);
+    if (at === 2) now = 3;
+    const nx = NEXT[d.stage || 'write'];
+    clear(parts.steps,
+        ...names.map((n, i) => el(`span.pm-step-i${done[i] ? '.done' : i === now ? '.now' : ''}`,
+            { 'aria-current': i === now ? 'step' : undefined }, done[i] ? `✓ ${n}` : n)),
+        nx ? el('button.btn.small.ghost.pm-stage-btn', { type: 'button', title: '에듀파인·결재는 데스크가 볼 수 없어 직접 눌러 옮겨요',
+            onclick: guarded(() => moveStage(nx[1], nx[2])) }, nx[0]) : null);
+}
+
+async function moveStage(stage, msg) {
+    const r = await api.post('/api/edufine/pumui/stage', { id: st.draft.id, stage });
+    setState(r); drawSum();
+    const id = st.draft.id;
+    toast(msg, 'info', 6000, { action: { label: '되돌리기', onClick: guarded(async () => {
+        setState(await api.post('/api/edufine/pumui/stage', { id, stage: r.prev })); drawSum();
+    }) } });
+}
+
+// 왼쪽 목록에서 다른 품의를 고름(EF1): 그 품의가 확장 담기·넣기 대상이 됨
+export async function selectPumui(id) {
+    setState(await api.post('/api/edufine/pumui/select', { id }));
+    draw();
+}
+
+function drawBytes() {
+    const n = byteLen(parts.summary.value);
+    parts.bytes.textContent = `${n} / ${BYTE_LIMIT}바이트`;
+    parts.bytes.classList.toggle('over', n > BYTE_LIMIT);
+    parts.bytes.title = n > BYTE_LIMIT ? '에듀파인 개요 칸에서 뒷부분이 잘릴 수 있어요(한글 한 글자 = 3바이트로 셈)' : '한글 한 글자 = 3바이트로 셈';
 }
 
 function draw() {
@@ -231,6 +284,7 @@ function draw() {
     parts.budget.value = st.draft.budget || '';
     parts.due.value = st.draft.due || st.draft.due_default || '';
     parts.summary.value = st.draft.summary || '';
+    drawBytes();
     drawList();
     drawSum();
 }
@@ -252,18 +306,12 @@ function build() {
     const due = el('input.pm-due-in', { type: 'date', 'aria-label': '언제까지 (완료요구일자)' });
     due.addEventListener('change', saveDraft('due'));
     summary.addEventListener('change', saveDraft('summary'));
+    const bytes = el('span.pm-bytes');
+    summary.addEventListener('input', drawBytes);
+    const steps = el('div.pm-steps', { 'aria-label': '진행 단계' });
     const list = el('ol.pm-list');
     const sum = el('div.pm-sum');
-    const newBtn = el('button.btn', { type: 'button', title: '지금 품의는 그대로 보관하고 빈 품의로 시작',
-        onclick: guarded(async () => {
-            const r = await api.post('/api/pumui/new');
-            if (!r.undo) return toast('이미 빈 품의예요');
-            setState(r); draw();
-            toast('새 품의를 시작했어요. 앞 품의는 보관했어요', 'info', 6000, { action: { label: '되돌리기', onClick: guarded(async () => {
-                setState(await api.post('/api/pumui/reopen', { id: r.undo })); draw();
-            }) } });
-        }) }, '새 품의');
-    const copyBtn = el('button.btn.primary', { type: 'button', title: '엑셀·산출기초조사서에 붙여 넣을 표(번호·품명·규격·단위·수량·단가·금액·판매처)',
+    const copyBtn = el('button.btn', { type: 'button', title: '엑셀·산출기초조사서에 붙여 넣을 표(번호·품명·규격·단위·수량·단가·금액·판매처)',
         onclick: guarded(async () => {
             if (!st.items.length) return toast('먼저 물건을 담아 주세요');
             const { text } = await api.get('/api/pumui/table');
@@ -271,7 +319,7 @@ function build() {
             toast('표를 복사했어요. 엑셀이나 산출기초조사서에 붙여 넣으세요');
         }) }, '📋 표 복사');
     // 에듀파인 품의등록 → 품목 표 [파일] 올리기 양식(품목내역통합.xls: 내용·규격·단위·수량·예상단가)과 같은 옛 엑셀. 내 PC '다운로드' 에 받고 '만든 문서' 에도 둠.
-    const eduBtn = el('button.btn', { type: 'button', title: '에듀파인 품의등록 품목 [파일] 올리기에 고를 엑셀(.xls: 내용·규격·단위·수량·예상단가)',
+    const eduBtn = el('button.btn.primary', { type: 'button', title: '에듀파인 품의등록 품목 [파일] 올리기에 고를 엑셀(.xls: 내용·규격·단위·수량·예상단가)',
         onclick: guarded(async () => {
             if (!st.items.length) return toast('먼저 물건을 담아 주세요');
             const r = await api.post('/api/pumui/edufine-xlsx');
@@ -279,8 +327,9 @@ function build() {
             download(await res.blob(), r.output);
             setState(await api.get('/api/pumui')); drawSum();
             toast(`에듀파인 엑셀(.xls)을 받았어요(${r.rows}줄, ${won(r.total)}). 품의등록 품목 표의 [파일] 올리기에서 다운로드 폴더의 이 파일을 고르세요`, 'info', 9000);
-        }) }, '📤 에듀파인 엑셀');
+        }) }, '📤 에듀파인 엑셀 받기');
     const body = el('div.pm',
+        steps,
         el('div.pm-top', title, budget, el('label.pm-due', { title: '에듀파인 완료요구일자' }, '언제까지', due)),
         el('div.pm-grid',
             el('section.pm-left', { 'aria-label': '물건' },
@@ -290,9 +339,9 @@ function build() {
                 addForm(),
                 el('div.pm-tools',
                     el('button.btn.small', { type: 'button', onclick: () => openPaste() }, '📋 엑셀 표 붙여 넣기'))),
-            el('section.pm-right', { 'aria-label': '개요' }, el('h4', '개요'), summary)),
-        el('div.pm-foot', sum, el('span.pm-btns', newBtn, eduBtn, copyBtn)));
-    // 창 위에서 표를 붙여 넣으면(칸 밖) 바로 미리 보기
+            el('section.pm-right', { 'aria-label': '개요' }, el('h4', '개요 ', bytes), summary)),
+        el('div.pm-foot', sum, el('span.pm-btns', eduBtn, copyBtn)));
+    // 칸 위에서 표를 붙여 넣으면(칸 밖) 바로 미리 보기
     body.addEventListener('paste', e => {
         if (e.target.closest('input, textarea')) return;
         const t = e.clipboardData?.getData('text/plain') || '';
@@ -300,26 +349,43 @@ function build() {
         e.preventDefault();
         openPaste(t);
     });
-    parts = { title, budget, due, summary, list, sum };
+    parts = { root: body, title, budget, due, summary, bytes, steps, list, sum };
     return body;
 }
 
-export async function openPumui() {
-    if (win && win.box.isConnected) { win.restore?.(); win.focus(); await load(); return win; }
+// 에듀파인 화면(edufine.js)이 오른쪽 칸에 품의를 그림. 돌려준 함수를 부르면 살피기를 멈춤
+export function mountPumui(host, { changed } = {}) {
+    onChange = changed || null;
     const body = build();
-    win = openWin({ id: 'pumui', title: '🧾 품의', body, kind: 'pumui', mode: 'normal', modeKey: 'desk.pumui.mode',
-        onMode: m => { if (m !== 'min') refresh(); },
-        onDestroy: () => { win = null; parts = null; clearInterval(watch); watch = 0; } });
-    win.setTitle?.('🧾 품의');
     body.tabIndex = -1;
-    try { await load(); } catch (e) { toast(e.message, 'error'); }
+    clear(host, body);
+    load().catch(e => toast(e.message, 'error'));
     clearInterval(watch);
     watch = setInterval(refresh, 3000);
-    return win;
+    return () => { clearInterval(watch); watch = 0; parts = null; onChange = null; };
 }
 
-// 쪽지 물품 표 [🧾 품의로](msghtml.js): 품의 창을 열고 그 표로 붙여 넣기 미리 보기
+// 지금 품의를 다시 읽음(에듀파인 메뉴로 다시 들어올 때)
+export const reloadPumui = () => (parts ? load() : Promise.resolve());
+
+// 왼쪽 목록 [+ 새 품의]: 지금 품의는 그대로 보관하고 빈 품의로 시작(알림에 되돌리기)
+export async function newPumui() {
+    const r = await api.post('/api/pumui/new');
+    if (!r.undo) return toast('이미 빈 품의예요');
+    setState(r); draw();
+    toast('새 품의를 시작했어요. 앞 품의는 보관했어요', 'info', 6000, { action: { label: '되돌리기', onClick: guarded(async () => {
+        setState(await api.post('/api/pumui/reopen', { id: r.undo })); draw();
+    }) } });
+}
+
+export const pastePumui = text => openPaste(text);
+
+// 예전 여는 길(찾기·쪽지 표 [🧾 품의로]) → 에듀파인 화면으로
+export async function openPumui() {
+    return (await import('./edufine.js')).openEdufine();
+}
+
+// 쪽지 물품 표 [🧾 품의로](msghtml.js): 에듀파인 화면을 열고 그 표로 붙여 넣기 미리 보기
 export async function openPumuiPaste(text) {
-    await openPumui();
-    openPaste(text);
+    return (await import('./edufine.js')).openEdufine({ paste: text });
 }

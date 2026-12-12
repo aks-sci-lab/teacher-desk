@@ -42,8 +42,9 @@ test('cross-sheet references', () => {
 });
 
 test('unknown functions and unsupported ops return ok:false so UI uses cached value', () => {
-    assert.equal(evalFormula('=VLOOKUP(A2,A2:B3,2,0)', sampleRows).ok, false);
-    assert.equal(evalFormula('=SUMIF(B2:B3, ">80")', sampleRows).ok, false);
+    // VLOOKUP·SUMIF 는 X5b 부터 계산함 (tests/xlsxfuncs.test.mjs)
+    assert.equal(evalFormula('=SPARKLE(A2)', sampleRows).ok, false);
+    assert.equal(evalFormula('=TEXT(A2,"0")', sampleRows).ok, false);
     assert.equal(evalFormula('=A2&" 학생"', sampleRows).ok, false);
 });
 
