@@ -63,3 +63,24 @@ export function menuTabs(tabs) {
     api.show(keys.includes(first) && first !== 'table' ? first : 'format');
     return api;
 }
+
+// 0.6.2xx 선생님 "이것도 편집메뉴 펼치기" (엑셀 편집기처럼): 탭 없이 [파일·편집·서식·입력·표] 묶음을 위에서 아래로 모두 펼침.
+// menuTabs 와 같은 모양({ el, show, current, inTable })이라 부르는 쪽은 그대로. 표 칸 안에 있으면 [표] 묶음 이름만 주황색.
+export function flatMenu(tabs) {
+    const box = el('div.hwp-tabbox.flat');
+    const heads = new Map();
+    for (const [k, name, body] of tabs) {
+        body.removeAttribute('hidden');
+        const sec = el('section.hwp-flat-sec', { dataset: { tab: k } });
+        const h = el('h4.hwp-flat-h', {}, name);
+        heads.set(k, h);
+        sec.append(h, body);
+        box.append(sec);
+    }
+    return {
+        el: box,
+        current: null,
+        show() { /* 탭이 없으니 할 일 없음 */ },
+        inTable(on) { heads.get('table')?.classList.toggle('ctx', !!on); },
+    };
+}

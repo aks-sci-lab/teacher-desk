@@ -2560,3 +2560,15 @@ body.desk-file-dragging #app.dock-float #dock-rail .dock-rail-tab { background: 
 .fx-relpop-row:hover .fl-dir, .fx-relpop-row:focus-within .fl-dir,
 .sr-row:hover .fl-dir, .sr-row:focus-within .fl-dir, .sr-row:hover .sr-dir, .sr-row:focus-within .sr-dir,
 .dock-file:hover .sr-dir, .dock-file:focus-within .sr-dir { visibility: visible; }
+
+/* 한글 편집기 막대: 탭 없이 모두 펼침 (엑셀 편집기와 같게) */
+.hwp-tabbox.flat { padding: 2px 0 6px; }
+.hwp-flat-sec { padding: 4px 0 6px; border-bottom: 1px solid var(--line); }
+.hwp-flat-sec:last-child { border-bottom: 0; }
+.hwp-flat-h { margin: 0 0 3px; font-size: var(--t-sm); font-weight: 700; color: var(--muted); }
+.hwp-flat-h.ctx { color: #b45309; }
+.hwp-flat-sec .hwp-tabbody { display: block; }
+.hwp-flat-sec .hwp-tabbody .hwp-tool { min-height: 46px; }
+.hwp-wrap.top .hwp-tabbox.flat { display: flex; align-items: stretch; padding: 0 0 0 10px; }
+.hwp-wrap.top .hwp-flat-sec { display: flex; flex-direction: column-reverse; justify-content: space-between; border-bottom: 0; border-right: 1px solid var(--line); padding: 2px 10px; }
+.hwp-wrap.top .hwp-flat-h { text-align: center; margin: 2px 0 0; }

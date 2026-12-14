@@ -491,16 +491,13 @@ class Editor {
                     } }), '그림 줄여서 저장'),
                 el('div.hwp-line', el('span.muted', '막대 자리'), placeSel))],
             ['edit', '편집', el('div.hwp-tabbody', el('div.hwp-tools',
-                tile('find', '찾기', 'Ctrl+F', () => TT.findPanel(this, false), { tip: '문서 전체에서 찾기 (표 칸 안도)' }),
                 tile('replace', '찾아 바꾸기', 'Ctrl+H', () => TT.findPanel(this, true), { tip: '문서 전체에서 찾기·바꾸기 (표 칸 안도)' }),
                 tile('brush', '모양 복사', 'Alt+C', () => TT.formatCopy(this), { need: () => !!this.caret || '글자를 먼저 누르세요', on: () => !!this.fmtClip,
                     tip: '고른 것 없이 누르면 커서 자리 모양을 기억, 글을 고르고 누르면 그 모양을 입힘' }),
                 tile('ai', 'AI 도움', '', () => document.querySelector('#dock .dock-helper button')?.focus(), { need: needSlot, tip: '오른쪽 AI 채팅창에서 이 칸 다듬기·채우기' })))],
             ['format', '서식', el('div.hwp-tabbody',
                 grp('글자', 'Alt+L', el('div.hwp-tools',
-                    tile('가…', '글자 모양', 'Alt+L', () => this.charDialog(), { need: needSlot, tip: '글꼴·크기·색·형광펜 등 한 번에' }),
-                    tile('brush', '모양 복사', 'Alt+C', () => TT.formatCopy(this), { need: () => !!this.caret || '글자를 먼저 누르세요', on: () => !!this.fmtClip,
-                        tip: '고른 것 없이 누르면 커서 자리 모양을 기억, 글을 고르고 누르면 그 모양을 입힘' }))),
+                    tile('가…', '글자 모양', 'Alt+L', () => this.charDialog(), { need: needSlot, tip: '글꼴·크기·색·형광펜 등 한 번에' }))),
                 grp('문단', 'Alt+T', el('div.hwp-tools',
                     tile('줄…', '문단 모양', 'Alt+T', () => this.paraDialog(), { need: needSlot, tip: '정렬·줄 간격·여백·들여쓰기' }),
                     fmt('indent', '들여쓰기', 'Ctrl+F6', s => applyPara(this.doc, s, indentProps(this.doc, s, 'in')), { tip: '첫 줄 들여쓰기 (10pt씩)' }),
@@ -528,7 +525,7 @@ class Editor {
                         { need: needCell, tip: `고른 칸(블록) 안 글을 칸의 ${n}쪽에 (세로 정렬)`, on: (s, ctx) => ctx.va === v }))),
                 this.tableNote = el('p.hwp-note'))],
         ];
-        this.menuTabs = PN.menuTabs(tabs);
+        this.menuTabs = PN.flatMenu(tabs);   // 탭 없이 모두 펼침 (엑셀 편집기와 같게)
         const panel = el('aside.hwp-panel',
             this.fileHead, quick, this.menuTabs.el,
             el('details.hwp-keys', el('summary', '⌨ 한글 단축키'), ...KEYS.map(([g, rows]) => el('div', el('b', g),
