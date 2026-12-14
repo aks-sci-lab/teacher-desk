@@ -7,6 +7,9 @@ dist/
 python/
 lib/
 
+# 업데이트 때 앱 폴더 안에 생기는 작업 자리(바꾸기 전 파일 한 벌, desk/updapply.py)
+.update/
+
 # Python·Node
 __pycache__/
 *.py[cod]
