@@ -41,10 +41,10 @@ class DocPreviewTests(unittest.TestCase):
 
     def test_view_keys(self):
         vm = read("js/hwp/viewmode.js")
-        for k in ("'KeyC'", "'KeyA'", "'KeyF'", "'PageDown'"):
+        for k in ("'KeyC'", "'KeyA'", "'KeyF'", "'KeyL'", "'F2'", "'F3'", "'PageDown'"):   # K1: 찾기 F2·다시 찾기 Ctrl+L·블록 F3 도
             self.assertIn(k, vm)
-        self.assertNotIn("'KeyV'", vm)
-        self.assertNotIn("'KeyZ'", vm)
+        for k in ("'KeyV'", "'KeyZ'", "'KeyY'", "'KeyT'"):   # 붙이기·되돌리기·지우기 단축키는 막힘
+            self.assertNotIn(k, vm)
 
     def test_index_list_gone(self):
         ed = read("js/views/hwpedit.js")

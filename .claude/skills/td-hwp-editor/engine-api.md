@@ -81,3 +81,5 @@
 - node 에서는 큰 표가 쪽마다 나뉘지 않아 '쪽마다 이어진 표' 문서를 만들 수 없음 (HANDOFF 0.6.104, 확인 필요) → 그런 경우는 가짜 doc 객체로 시험.
 - 예전 판 rhwp 는 전역 `measureTextWidth(font, text)` 를 찾았음 → `loadRhwp` 가 canvas 로 넣어 줌, 시험은 `(f, t) => 10 * t.length`. 0.9.1 글루(`rhwp.js`)에는 이 이름이 없음(2026-12-03 grep).
 - hwpx 저장은 rhwp 가 XML 을 새로 씀(더 많이 바뀜). hwp 저장은 바꾼 문단만 바뀜 + `RhwpLineSegTags` 스트림 하나 더함 (DESIGN, 학교 교과협의록 4칸 고침: 본문 306 기록 중 7개만 바뀜).
+- (K1 12-14) 문단 위·아래 간격은 1pt = 200 으로 씀(`applyParaFormat` `spacingBefore`). 읽을 땐 0.9.2 `spacingBeforePx` 가 맞는 px, `spacingBefore` 는 두 배로 나옴, 0.9.1 은 …Px 없음 → `hanops.paraSpacePt`. 자간·장평은 일곱 언어 배열 `spacings`·`ratios` 로만, 범위는 엔진이 안 자름. `superscript`·`subscript`·정렬 `'distribute'` 는 저장 뒤 남음.
+- (K1) `deleteParagraph(sec, para)` 는 다음 문단 모양을 지키며 문단 하나를 지움. `deleteRange` 로 **표가 든 문단 끝**에서 다음 문단 끝까지 지우면 표가 통째로 사라지고, 빈 문단을 다음 문단과 합치면 지운 문단 모양이 남음. `getControlTextPositions(sec, para)` 는 글만 있는 문단이면 `[]`(빈 문단 지우기 전 확인).

@@ -23,7 +23,7 @@ import { mountShelf } from './hwpstart.js';
 import { syncPlace } from './hwpplace.js';
 import { viewButton, drawViewButton } from '../hwp/viewmode.js';
 import { buildBar, barPlace, PLACES, BAR_KEY, autoOn, shrinkOn } from './hwpbar.js';   // K0: 막대·단축키·작은 창은 따로 파일
-import { editorKey } from './hwpkeys.js'; import * as DL from './hwpdlg.js';
+import { editorKey, replayKey } from './hwpkeys.js'; import * as DL from './hwpdlg.js';
 import { exportChecked, lossText, lossFields } from '../hwp/exportcheck.js';
 
 const editors = new Map();   // 탭 id → 편집기 (AI 채팅창이 지금 탭의 고른 칸을 알게)
@@ -1209,9 +1209,9 @@ class Editor {
     // 고치기 한 번 = 스냅숏 하나 (되돌리기)
     change(fn, opt = {}) {
         if (!opt.fast) this.flushTyping();
-        // 이어 치는 글자는 되돌리기 한 번으로 묶음 (1.5초 안에 계속 치면 같은 스냅숏)
-        const now = Date.now();
-        if (opt.typing && this.typingAt && now - this.typingAt < 1500 && this.history.at(-1)?.typing) {
+        // 이어 치는 글자는 되돌리기 한 번으로 묶음 (1.5초 안에 계속 치면 같은 스냅숏). K1: 같은 단축키를 잇달아 눌러도(opt.group, 자간 좁게 등)
+        const now = Date.now(), tag = opt.typing ? 'typing' : opt.group || '';
+        if (tag && this.typingAt && now - this.typingAt < 1500 && this.history.at(-1)?.tag === tag) {
             if (fn() === null) return;
             this.typingAt = now;
             for (const f of this.future.splice(0)) this.doc.discardSnapshot(f.snap);
@@ -1230,9 +1230,9 @@ class Editor {
             throw e;
         }
         if (r === null) { this.doc.discardSnapshot(snap); return; }   // 바뀐 것 없음 (문서 맨 앞에서 지우기 등)
-        this.typingAt = opt.typing ? now : 0;
+        this.typingAt = tag ? now : 0;
         // 문서 상태마다 번호: 저장한 번호와 다르면 '저장 전' (저장 중에 고친 것도 바르게, 리뷰 반영)
-        this.history.push({ snap, rev: this.rev, caret, typing: !!opt.typing });
+        this.history.push({ snap, rev: this.rev, caret, tag });
         if (this.history.length > 50) this.doc.discardSnapshot(this.history.shift().snap);
         for (const f of this.future.splice(0)) this.doc.discardSnapshot(f.snap);
         this.rev = ++this.revSeq;
@@ -1297,11 +1297,11 @@ class Editor {
         this.flashAi([s.key]); return { done: 1, rev: this.rev, key: s.key };
     }
 
-    tool(fn) {
+    tool(fn, opt = {}) {   // opt.group: 같은 단축키 잇달아 누르기는 되돌리기 한 번 (K1)
         this.flushTyping();
         const s = this.curSlot();
         if (!s && !this.hasSel()) { toast('먼저 문서에서 글이나 표 칸을 누르세요.'); return; }
-        this.change(() => fn(s));
+        this.change(() => fn(s), opt);
     }
 
     // 되돌리기·다시 실행: 지금 모양을 반대쪽 더미에 찍어 두고 스냅숏으로 돌아감
@@ -1533,6 +1533,7 @@ class Editor {
             this.showCompose(''); this.scheduleAfterTyping();
             ime.value = '';
             clearLater();
+            replayKey(this);   // K1: 한글 조합 중에 누른 단축키(Alt+Shift+N 등)는 조합이 끝난 뒤 (hwpkeys.js)
         });
         ime.addEventListener('input', e => {
             if (e.isComposing || this.composing) return;

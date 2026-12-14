@@ -36,7 +36,7 @@ export function run(ed, what, b = target(ed)) {
         if (s && s.key !== ed.cur) ed.select(s.key);
         ed.drawSelection();
         ed.refreshTools();
-        toast(`${DONE[what]} (Ctrl+Z 로 되돌릴 수 있어요).`, 'ok');
+        toast(`${DONE[what]}.`, 'ok', 6000, { action: { label: '되돌리기', onClick: () => ed.undo() } });   // K1: Ctrl+Backspace 로도 지우니 바로 되돌리기
     });
 }
 

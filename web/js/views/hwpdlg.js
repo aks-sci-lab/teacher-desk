@@ -1,8 +1,10 @@
 // 한글 편집기의 작은 창들: 글자 모양(Alt+L)·문단 모양(Alt+T)·사진 넣기·표 만들기·줄/칸 추가(Alt+Insert).
 // K0(2026-12-14): hwpedit.js 에서 동작 그대로 옮김. 창 틀은 아직 ed.dialog()(hwpedit.js), 편집기(ed)는 Editor.
+// K1(12-14): 글자 모양에 자간·장평·위/아래 첨자, 문단 모양에 문단 위/아래 간격 (한컴 범위로 자름, ../hwp/hanops.js).
 import { el, toast } from '../ui.js';
 import * as RCV from './hwprowcol.js';
 import * as TX from '../hwp/textops.js';
+import * as HO from '../hwp/hanops.js';
 import { slotLabel, paraProps, pxToPt, PARA_UNIT_PER_PT, applyPara, TABLE, PIC, HU_PER_CM } from '../hwp/core.js';
 
 // 사진 파일 → { bytes, ext, w, h, note }. 한글이 읽는 png·jpg·gif·bmp 는 그대로(줄이기를 켰고 큰 것만 jpg 로 줄임), 그 밖(webp 등)은 png 로 바꿈
@@ -35,7 +37,10 @@ export function charDialog(ed) {
     const c = ed.curCharProps(s);
     const size = el('input', { type: 'number', min: 5, max: 127, step: 0.5, value: (c.fontSize || 1000) / 100 });
     const chk = (k, n) => el('label', el('input', { type: 'checkbox', checked: !!c[k], dataset: { k } }), n);
-    const boxes = [chk('bold', '진하게'), chk('italic', '기울임'), chk('underline', '밑줄'), chk('strikethrough', '취소선')];
+    const boxes = [chk('bold', '진하게'), chk('italic', '기울임'), chk('underline', '밑줄'), chk('strikethrough', '취소선'), chk('superscript', '위 첨자'), chk('subscript', '아래 첨자')];
+    const sp0 = Number(c.spacings?.[0] ?? 0), ra0 = Number(c.ratios?.[0] ?? 100);
+    const spacing = el('input', { type: 'number', min: HO.SPACING[0], max: HO.SPACING[1], step: 1, value: sp0, title: '-50 ~ 50 (Alt+Shift+N 좁게 · W 넓게)' });
+    const ratio = el('input', { type: 'number', min: HO.RATIO[0], max: HO.RATIO[1], step: 1, value: ra0, title: '50 ~ 200 (Alt+Shift+J 좁게 · K 넓게)' });
     const color = el('input', { type: 'color', value: /^#[0-9a-f]{6}$/i.test(c.textColor) ? c.textColor : '#000000' });
     const fonts = [...new Set([c.fontFamily, ...TX.FONTS].filter(Boolean))];
     const font = el('select', ...fonts.map(f => el('option', { value: f, selected: f === c.fontFamily }, f)));
@@ -46,11 +51,16 @@ export function charDialog(ed) {
     ed.dialog(`글자 모양 — ${ed.hasSel() ? '고른 글' : slotLabel(s)}`, el('div.hwp-dlg-body',
         el('label.hwp-field', el('span', '글꼴'), font),
         el('label.hwp-field', el('span', '기준 크기 (pt)'), size),
+        el('label.hwp-field', el('span', '자간 (%)'), spacing),
+        el('label.hwp-field', el('span', '장평 (%)'), ratio),
         el('div.hwp-field', el('span', '속성'), el('div.hwp-checks', ...boxes)),
         el('label.hwp-field', el('span', '글자 색'), color),
         el('label.hwp-field', el('span', '형광펜'), mark)), () => {
         const props = { fontSize: Math.round(Math.max(5, Math.min(127, +size.value || (c.fontSize || 1000) / 100)) * 100) };
         for (const b of boxes) { const i = b.querySelector('input'); if (i.checked !== !!c[i.dataset.k]) props[i.dataset.k] = i.checked; }
+        if (props.superscript && props.subscript) props.subscript = false;   // 둘 다 켜면 위 첨자
+        if (+spacing.value !== sp0) Object.assign(props, HO.spacingProps(spacing.value));
+        if (+ratio.value !== ra0) Object.assign(props, HO.ratioProps(ratio.value));
         if (color.value.toLowerCase() !== String(c.textColor).toLowerCase()) props.textColor = color.value;
         if (mark.value !== mark0) props.shadeColor = mark.value;
         if (font.value && font.value !== c.fontFamily) props.fontFamily = font.value;
@@ -72,9 +82,15 @@ export function paraDialog(ed) {
     const first = el('select', ...[['normal', '보통'], ['in', '들여쓰기'], ['out', '내어쓰기']]
         .map(([v, n]) => el('option', { value: v, selected: v === (ind0 > 0 ? 'in' : ind0 < 0 ? 'out' : 'normal') }, n)));
     const firstPt = el('input', { type: 'number', min: 0, max: 200, step: 1, value: Math.abs(ind0) || 10 });
+    const before0 = HO.paraSpacePt(p, 'Before'), after0 = HO.paraSpacePt(p, 'After');
+    const before = el('input', { type: 'number', min: 0, max: 500, step: 1, value: before0 });
+    const after = el('input', { type: 'number', min: 0, max: 500, step: 1, value: after0 });
+    line.title = '50 ~ 500 (Alt+Shift+A 좁게 · Z 넓게)';
     ed.dialog(`문단 모양 — ${slotLabel(s)}`, el('div.hwp-dlg-body',
         el('label.hwp-field', el('span', '정렬'), align),
         el('label.hwp-field', el('span', '줄 간격 (%)'), line),
+        el('label.hwp-field', el('span', '문단 위 간격 (pt)'), before),
+        el('label.hwp-field', el('span', '문단 아래 간격 (pt)'), after),
         pct ? null : el('p.small.muted', '이 문단은 줄 간격이 % 가 아니라 고정값이라 그대로 둡니다.'),
         el('label.hwp-field', el('span', '왼쪽 여백 (pt)'), left),
         el('div.hwp-field', el('span', '첫 줄'), el('div.hwp-checks', first, firstPt, el('span', 'pt')))), () => {
@@ -83,7 +99,9 @@ export function paraDialog(ed) {
         if (+left.value !== left0) props.marginLeft = Math.round(Math.max(0, +left.value || 0) * PARA_UNIT_PER_PT);
         const ind = first.value === 'normal' ? 0 : (first.value === 'in' ? 1 : -1) * Math.abs(+firstPt.value || 0);
         if (ind !== ind0) props.indent = Math.round(ind * PARA_UNIT_PER_PT);
-        if (pct && +line.value && +line.value !== Math.round(p.lineSpacing)) props.lineSpacing = +line.value;
+        if (pct && +line.value && +line.value !== Math.round(p.lineSpacing)) props.lineSpacing = Math.max(HO.LINE[0], Math.min(HO.LINE[1], +line.value));
+        if (+before.value !== before0) props.spacingBefore = HO.ptToSpace(before.value);
+        if (+after.value !== after0) props.spacingAfter = HO.ptToSpace(after.value);
         if (Object.keys(props).length) ed.tool(x => applyPara(ed.doc, x, props));
     });
 }

@@ -118,10 +118,10 @@ export function buildBar(ed) {
         // 긴 스크롤 없이 한 화면에, 표 칸을 누르면 [표] 탭이 저절로 열림 (한글의 표 탭처럼)
         const mini = (ico, label, keys, fn, opt = {}) => fmt(ico, label, keys, fn, { cls: '.hwp-q', mini: true, ...opt });
         ed.colorBtn = tile(el('span.hwp-color-a', '가'), '글자 색', '', () => TT.colorMenu(ed, ed.colorBtn, COLORS), { cls: '.hwp-q', mini: true, need: needSlot, tip: '고른 글의 글자 색 — 누르면 색 고르기' });
-        ed.markBtn = tile('mark', '형광펜', 'Alt+Shift+N', () => TT.markMenu(ed, ed.markBtn), { cls: '.hwp-q', mini: true, need: needSlot, on: (s, ctx) => TX.hasMark(ctx.cp), tip: '고른 글에 형광펜 — 색 고르기·지우기' });
+        ed.markBtn = tile('mark', '형광펜', '', () => TT.markMenu(ed, ed.markBtn), { cls: '.hwp-q', mini: true, need: needSlot, on: (s, ctx) => TX.hasMark(ctx.cp), tip: '고른 글에 형광펜 — 색 고르기·지우기' });
         const quick = el('div.hwp-quick', { role: 'toolbar', 'aria-label': '서식 도구 상자' },
             el('div.hwp-qrow.hwp-qmain', ed.saveBtn, ed.undoBtn, ed.redoBtn,
-                tile('find', '찾기', 'Ctrl+F', () => TT.findPanel(ed, false), { tip: '문서 전체에서 찾기 (Ctrl+H 는 찾아 바꾸기, 표 칸 안도)' })),
+                tile('find', '찾기', 'F2 · Ctrl+F', () => TT.findPanel(ed, false), { tip: '문서 전체에서 찾기 (Ctrl+L 다시 찾기, Ctrl+F2·Ctrl+H 찾아 바꾸기, 표 칸 안도)' })),
             el('div.hwp-qrow', ed.fontSel,
                 fmt('－', '글자 작게', 'Alt+Shift+R', s => ed.bump(s, -1), { cls: '.hwp-mini', mini: true }), ed.size,
                 fmt('＋', '글자 크게', 'Alt+Shift+E', s => ed.bump(s, 1), { cls: '.hwp-mini', mini: true })),
@@ -160,7 +160,7 @@ export function buildBar(ed) {
                     } }), '그림 줄여서 저장'),
                 el('div.hwp-line', el('span.muted', '막대 자리'), placeSel))],
             ['edit', '편집', el('div.hwp-tabbody', el('div.hwp-tools',
-                tile('replace', '찾아 바꾸기', 'Ctrl+H', () => TT.findPanel(ed, true), { tip: '문서 전체에서 찾기·바꾸기 (표 칸 안도)' }),
+                tile('replace', '찾아 바꾸기', 'Ctrl+F2 · Ctrl+H', () => TT.findPanel(ed, true), { tip: '문서 전체에서 찾기·바꾸기 (표 칸 안도)' }),
                 tile('brush', '모양 복사', 'Alt+C', () => TT.formatCopy(ed), { need: () => !!ed.caret || '글자를 먼저 누르세요', on: () => !!ed.fmtClip,
                     tip: '고른 것 없이 누르면 커서 자리 모양을 기억, 글을 고르고 누르면 그 모양을 입힘' }),
                 tile('ai', 'AI 도움', '', () => document.querySelector('#dock .dock-helper button')?.focus(), { need: needSlot, tip: '오른쪽 AI 채팅창에서 이 칸 다듬기·채우기' })))],
@@ -174,7 +174,7 @@ export function buildBar(ed) {
                     fmt('marginMore', '여백 늘림', 'Ctrl+Alt+F6', s => applyPara(ed.doc, s, indentProps(ed.doc, s, 'more')), { tip: '문단 왼쪽 여백 늘리기 (10pt씩)' }),
                     fmt('marginLess', '여백 줄임', 'Ctrl+Alt+F5', s => applyPara(ed.doc, s, indentProps(ed.doc, s, 'less')), { tip: '문단 왼쪽 여백 줄이기 (10pt씩)' }))))],
             ['insert', '입력', el('div.hwp-tabbody', el('div.hwp-tools',
-                tile('table', '표 만들기', 'Ctrl+M', () => ed.tableDialog(), { need: needPara, tip: '고른 본문 줄 끝에 새 표' }),
+                tile('table', '표 만들기', 'Ctrl+N,T', () => ed.tableDialog(), { need: needPara, tip: '고른 본문 줄 끝에 새 표' }),
                 tile('pic', '그림', '', () => ed.pictureDialog(), { need: needSlot, tip: '고른 본문 줄 끝 또는 고른 표 칸 안에 사진 넣기 (png·jpg·gif·bmp) — 캡처는 Ctrl+V, 파일은 문서로 끌어 놓기도 돼요' }),
                 tile('pageBreak', '쪽 나누기', 'Ctrl+Enter', () => TT.pageBreak(ed), { need: () => (ed.caret && !ed.caret.cell) || '표 밖 본문에 커서를 두세요', tip: '커서 뒤 글을 다음 쪽으로' })))],
             ['table', '표', el('div.hwp-tabbody', el('div.hwp-tools.t3',
