@@ -15,6 +15,7 @@ import importlib
 MODULES = (
     "ai",
     "aichat",
+    "aiprivacy",
     "asks",
     "attendance",
     "capture",

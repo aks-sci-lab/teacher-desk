@@ -7,7 +7,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-from . import ai, aicache, applog, cliai
+from . import ai, aicache, applog, cliai, privacy
 
 PROVIDERS = {"local": "로컬", "browser": "브라우저 내장", "openai": "OpenAI",
              "anthropic": "Claude", "gemini": "Gemini", "compat": "OpenAI 호환",
@@ -238,7 +238,9 @@ def list_models(config, provider, key=None):
 
 
 def ask(db, config, question, *, provider=None, confirmed=False, memory=""):
-    """memory: 🧠 기억 글(0.6.161). 공개 자료 검사는 질문에만 하고, 검사가 끝난 뒤 질문 앞에 붙임."""
+    """memory: 🧠 기억 글(0.6.161). 공개 자료 검사는 질문에만 하고, 검사가 끝난 뒤 질문 앞에 붙임.
+    외부로 갈 때는 기억 글과 질문을 업무자료와 같은 규칙으로 가리고(privacy.protect) 답에서 되돌림 — 기억에는
+    선생님이 직접 남긴 학생 이름·연락처가 있을 수 있는데 검사를 거치지 않기 때문(2026-12-14)."""
     question = validate_question(question)
     note = ("[기억 — 선생님이 전에 정하거나 알려 준 것. 질문과 관계있을 때만 쓸 것]\n" + memory + "\n\n") if memory else ""
     provider = provider or config["ai_provider"]
@@ -254,9 +256,14 @@ def ask(db, config, question, *, provider=None, confirmed=False, memory=""):
     if confirmed is not True and not config["ai_external_ok"]:
         raise ai.AIError("공개 자료·일반 질문이며 외부 전송과 비용 발생에 동의하는지 먼저 확인하세요. (처음 한 번만 동의하면 됩니다)")
     check_public(db, config, question)
+    head = "질문:\n" if provider in CLI else ""
+    safe, masker = privacy.protect(note + head + question, config, db)
+    applog.event("ai", "외부로 보냄", to=provider, hidden=masker.total() or None, guard=masker.guard, kind="일반 질문")
     if provider in CLI:
-        return cliai.ask(provider, config[f"ai_{provider}_model"], note + "질문:\n" + question, SYSTEM)
-    return api_chat(config, provider, config[f"ai_{provider}_model"], SYSTEM, note + question, 1600, 90, db=db)
+        text = cliai.ask(provider, config[f"ai_{provider}_model"], safe, SYSTEM)
+    else:
+        text = api_chat(config, provider, config[f"ai_{provider}_model"], SYSTEM, safe, 1600, 90, db=db)
+    return masker.restore(text)
 
 
 def compat_base(config):

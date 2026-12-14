@@ -5,9 +5,12 @@
 
 순서 (외부 AI = CLI·API 로 갈 때만, ai.ask 한 곳에서):
 1. 규칙 가림은 늘: 학생 명단 이름 → [학생N] (ai.mask_names), 전화번호·주민번호·이메일 → [전화1]·[주민번호1]·[이메일1].
+   2026-12-14 선생님 "학생 정보는 이름과 학번만 가려서 보내": 학번 → [학번1], 담임 명단 밖의 학생 이름(수행평가 자리표·
+   채점 자료·교육과정 명렬, 글 모양으로 찾은 이름) → [이름1] 도 규칙으로 가림 (desk/privacynames.py).
 2. '로컬 LLM 거치기'(ai_local_guard)를 켜 두면 이 PC 의 LM Studio 에 "이 글에서 사람 이름·주소 같은 개인정보를 골라 줘"
    를 물어, 찾은 글자를 [이름1]·[개인정보1] 로 더 가림. 규칙이 모르는 학부모 이름·주소 등을 잡기 위함.
    LM Studio 가 없거나 꺼져 있거나 답이 이상하면 1 만 하고 보냄 (상태는 db meta 'privacy_guard' 에 남겨 설정 화면에 보임).
+   조각으로 나눠 묻되 경계는 겹쳐 살피고, 한 조각에서 찾은 글자는 글 전체에서 가림. 긴 글은 앞부분만 살피고 상태를 'partial' 로.
 3. 외부 AI 의 답에 나온 자리표를 이 PC 안에서 원래 글자로 되돌림. 자리표 짝(원래 글자)은 메모리에만, 외부로 안 나감.
 사용 기록에는 가린 개수·걸린 시간만 남김 (가린 글자는 안 남김).
 """
@@ -17,16 +20,17 @@ import re
 import time
 from datetime import datetime
 
-from . import applog
+from . import applog, privacynames
 
 P_PHONE = re.compile(r"(?<!\d)(?:\+?82[- ]?|0)1\d[- .]?\d{3,4}[- .]?\d{4}(?!\d)|(?<!\d)0\d{1,2}[- .]\d{3,4}[- .]\d{4}(?!\d)")
 P_RRN = re.compile(r"(?<!\d)\d{6}[- ]?[1-4]\d{6}(?!\d)")
 P_EMAIL = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)*\.[A-Za-z]{2,}")
-P_TOKEN = re.compile(r"\[(이름|개인정보|전화|주민번호|이메일)\s?(\d+)\]")
+P_TOKEN = re.compile(r"\[(이름|개인정보|전화|주민번호|이메일|학번)\s?(\d+)\]")
 RULES = (("주민번호", P_RRN), ("전화", P_PHONE), ("이메일", P_EMAIL))
 
 GUARD_CHUNK = 3000        # 작은 노트북 모델이 한 번에 살피는 글자 수
 GUARD_MAX = 24000         # 이보다 긴 글은 앞부분만 로컬로 살피고 나머지는 규칙만 (노트북이 오래 바쁘지 않게)
+GUARD_OVERLAP = 60        # 조각 경계에 걸친 이름·주소를 놓치지 않게 앞 조각 끝과 겹쳐 살피는 글자 수
 GUARD_TIMEOUT = 90
 GUARD_SYSTEM = "너는 개인정보를 찾는 검사기다. 글을 고치지 말고, 찾은 것을 JSON 으로만 답한다."
 GUARD_PROMPT = """아래 글에서 외부로 보내면 안 되는 개인정보를 찾아 JSON 하나로만 답해.
@@ -44,12 +48,13 @@ SKIP_WORDS = {"선생님", "학생", "학부모", "담임", "교장", "교감", 
 class Masker:
     """한 번의 요청(보내는 글 → 받은 답) 동안 자리표 짝을 기억."""
 
-    def __init__(self, students=()):
+    def __init__(self, students=(), known=None):
         self.students = sorted({n for n in students if isinstance(n, str) and len(n) >= MIN_LEN})
+        self.known = known    # privacynames.Known: 담임 명단 밖에서 이 PC 가 아는 학생 이름·학번
         self.pairs = {}       # 자리표 → 원래 글자
         self.found = {}       # 원래 글자 → 자리표
         self.counts = {}
-        self.guard = "off"    # off · ok · fallback (로컬 LLM 거치기 결과)
+        self.guard = "off"    # off · ok · partial(긴 글의 앞부분만 살핌) · fallback (로컬 LLM 거치기 결과)
 
     def _token(self, kind, value):
         if value in self.found:
@@ -65,7 +70,7 @@ class Masker:
         text = mask_names(text, self.students)
         for kind, pattern in RULES:
             text = pattern.sub(lambda m, k=kind: self._token(k, m.group(0)), text)
-        return text
+        return privacynames.mask(text, self)   # 학번·명단 밖 이름
 
     def add_words(self, text, words, kind):
         for w in sorted({w.strip() for w in words if isinstance(w, str)}, key=len, reverse=True):
@@ -108,18 +113,21 @@ def local_guard(masker, text, config, db=None, ask=None):
         base = config["ai_base"]
         ai.check_local(base)
         model = ai.local_model(config)
-        head, tail = text[:GUARD_MAX], text[GUARD_MAX:]
-        out = []
-        for i in range(0, len(head), GUARD_CHUNK):
-            part = head[i:i + GUARD_CHUNK]
-            answer = ask(base, model, GUARD_PROMPT.format(text=part), timeout=GUARD_TIMEOUT,
+        head, people, other = text[:GUARD_MAX], [], []
+        for i in range(0, len(head), GUARD_CHUNK - GUARD_OVERLAP):
+            answer = ask(base, model, GUARD_PROMPT.format(text=head[i:i + GUARD_CHUNK]), timeout=GUARD_TIMEOUT,
                          system=GUARD_SYSTEM, max_tokens=600, db=db)
-            people, other = parse_found(answer)
-            part = masker.add_words(part, people, "이름")
-            part = masker.add_words(part, other, "개인정보")
-            out.append(part)
-        text = "".join(out) + tail
-        masker.guard = "ok"
+            found = parse_found(answer)
+            people += found[0]
+            other += found[1]
+            if i + GUARD_CHUNK >= len(head):
+                break
+        long_text = len(text) > GUARD_MAX
+        # 어느 조각에서 찾았든 글 전체(앞 조각·살피지 않은 뒷부분)에서 가림
+        text = masker.add_words(masker.add_words(text, people, "이름"), other, "개인정보")
+        masker.guard = "partial" if long_text else "ok"
+        if long_text:
+            reason = f"글이 길어 앞 {GUARD_MAX:,}자만 살핌"
     except ai.AIError as e:
         masker.guard, reason = "fallback", str(e)[:120]
     except (ValueError, TypeError):
@@ -143,7 +151,7 @@ def protect(text, config, db=None, students=None, ask=None):
     """외부로 보낼 글 → (가린 글, Masker). Masker.restore(답) 로 되돌림."""
     if students is None:
         students = [s["name"] for s in db.students()] if db is not None else []
-    masker = Masker(students)
+    masker = Masker(students, privacynames.known(db, config))
     text = masker.rules(text)
     if config is not None and _get(config, "ai_local_guard", False):
         text = local_guard(masker, text, config, db, ask)
