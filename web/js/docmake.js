@@ -15,7 +15,7 @@ export async function makeDocFrom(src, { task = '', name = '' } = {}) {
     // 한글 편집기는 쓸 때 받음 — 켤 때 받는 화면 코드를 줄임(12-11 '켤 때 화면 나눠 받기')
     const tab = await import('./views/hwpedit.js').then(m => m.openHwpEditor({ blank: true, name: fileName, float: true, winMode: 'right' }));
     if (tab?.id) setTabSource(tab.id, src);
-    offerBack(tab, src);   // D-a 쪽지·공문에서 만들었으면 창 위 [↩ 쪽지로]·[↩ 답장에 붙이기]
+    offerBack(tab, src);   // D-a 쪽지·공문에서 만들었으면 창 위 [↩ 쪽지로]·[↩ 답장에 첨부]
     return writeDocFrom({ tabId: tab?.id, name: fileName, src, task });
 }
 

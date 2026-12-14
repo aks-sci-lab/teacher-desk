@@ -302,6 +302,53 @@ class FillTests(unittest.TestCase):
         with self.assertRaises(coolsend.SendError):
             self.fill(ui, people=[GAON], files=[self.file])
 
+    def _files(self, n):
+        out = []
+        for i in range(1, n + 1):
+            f = Path(self.tmp.name) / f"2026학년도 협의회 안내 자료 {i}번.hwp"
+            f.write_bytes(b"hwp")
+            out.append(f)
+        return out
+
+    def test_three_files_names_shortened(self):
+        """12-14 선생님 "파일 3개부터 전송 안 됨": 칩이 좁아져 이름 가운데가 '…'로 줄어 보여도 들어간 것으로 봄."""
+        ui = FakeComposeUI()
+        real = ui.attach_file
+
+        def attach(compose, path):
+            real(compose, path)
+            names = ui.files[compose]
+            if len(names) >= 3:   # 셋째부터 칩이 좁아져 모두 가운데 줄임
+                ui.files[compose] = [n[:6] + "…" + n[-6:] if "…" not in n else n for n in names]
+            return True
+        ui.attach_file = attach
+        files = self._files(4)
+        with mock.patch.object(coolcompose, "ATTACH_SEEN_WAIT", 0), mock.patch.object(coolcompose, "ATTACH_SEEN_MORE", 0):
+            got = self.fill(ui, people=[GAON], body="자료 보내 드립니다", files=files, send=True, full=True)
+        self.assertTrue(got["sent"])
+        self.assertEqual(got["attached"], 4)
+        self.assertGreater(ui.send_wait, coolwin.CLOSE_WAIT)   # 첨부가 많으면 [보내기] 뒤 더 기다림
+
+    def test_three_files_chip_row_folded(self):
+        """보이는 칸이 둘까지만이고 나머지는 숨은 칸이어도, 숨은 칸까지 세어 확인."""
+        ui = FakeComposeUI()
+        ui.attached_names = lambda c: list(ui.files.get(c, []))[:2]
+        ui.attached_names_all = lambda c: list(ui.files.get(c, []))
+        with mock.patch.object(coolcompose, "ATTACH_SEEN_WAIT", 0), mock.patch.object(coolcompose, "ATTACH_SEEN_MORE", 0):
+            got = self.fill(ui, people=[GAON], files=self._files(3))
+        self.assertEqual(got["attached"], 3)
+
+    def test_new_chip_counts_even_if_name_unreadable(self):
+        """이름을 못 알아봐도 첨부 칸이 하나 늘면 들어간 것. 늘지 않으면 그대로 멈춤."""
+        ui = FakeComposeUI()
+        real = ui.attach_file
+        ui.attach_file = lambda c, p: (real(c, p), ui.files[c].__setitem__(-1, "알 수 없는 칸"))[0]
+        with mock.patch.object(coolcompose, "ATTACH_SEEN_WAIT", 0), mock.patch.object(coolcompose, "ATTACH_SEEN_MORE", 0):
+            self.assertEqual(self.fill(ui, people=[GAON], files=self._files(3))["attached"], 3)
+        self.assertTrue(coolcompose._has_file(["2026학년…3번.hwp"], "2026학년도 협의회 안내 자료 3번.hwp"))
+        self.assertFalse(coolcompose._has_file(["2026학년…4번.hwp"], "2026학년도 협의회 안내 자료 3번.hwp"))
+        self.assertFalse(coolcompose._has_file(["a…b"], "a자료b"))   # 너무 짧게 줄인 것은 같다고 보지 않음
+
     def test_reply_window_and_manager_closed(self):
         ui = FakeComposeUI()
         got = self.fill(ui, reply_to=MEMO, people=[HANUL, GAON], body="확인했습니다")

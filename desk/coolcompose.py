@@ -34,6 +34,8 @@ ID_FILE_BOX, ID_FILE_BOX_OLD, IDOK, IDCANCEL = 1148, 1152, 1, 2   # 윈도우 '�
 DIALOG_CLASS = "#32770"
 ADD_POPUP_WAIT, ADD_WAIT, ATTACH_WAIT = 1.0, 4.0, 6.0
 ATTACH_SEEN_WAIT = 3.0   # 파일을 넣은 뒤 첨부 줄이 보일 때까지 기다리는 시간(초)
+ATTACH_SEEN_MORE = 2.0   # 셋째 파일부터 더 기다리는 시간(초) — 칸이 늘어 줄을 다시 그림 (12-14)
+SEND_WAIT_PER_FILE, SEND_WAIT_MAX = 8.0, 60.0   # 첨부 하나마다 [보내기] 뒤 창이 닫히길 더 기다리는 시간·최대(초)
 CHIP_WAIT = 1.0   # 받는 사람 칩이 다 그려질 때까지 기다리는 시간(초) — 시험은 짧게 바꿔 씀
 NAME_LIMIT = 120
 BAD_NAME = re.compile(r'[\\/:*?"<>|\x00-\x1f]')
@@ -253,6 +255,12 @@ class ComposeUI(WinAttachUI):
             return [r[0] for lv in lists for r in winui.list_rows(lv, columns=1, limit=100) if r and r[0]]
         return self.file_chips(compose)
 
+    def attached_names_all(self, compose):
+        """attached_names 와 같되 숨은 첨부 칸까지 (보이는 칸으로 확인이 안 될 때만 씀, 12-14 '3개부터 안 됨')."""
+        lists = [h for h in winui.children(compose) if winui.class_name(h) == "SysListView32"]
+        rows = [r[0] for lv in lists for r in winui.list_rows(lv, columns=1, limit=100) if r and r[0]]
+        return rows or self.file_chips(compose, hidden=True)
+
     # 관리함 [회신]·쪽지 띄우기
     def find_row(self, main, title, received_at, sender):
         """메시지관리함 받은메시지에서 그 쪽지를 골라 (manager, 줄 번호). 고른 뒤 줄이 그대로인지 확인."""
@@ -461,6 +469,11 @@ def _fill_once(draft, ui, send, log, via, full, again):
                                "잘 보내졌다면 PC 에서 'py tools\\cool_diag.py 확인' 을 한 번 실행하면 다음부터 자동으로 보냅니다.",
                                left_open=True)
         pressed = True
+        if attached:   # 12-14 첨부가 많으면 [보내기] 뒤 파일을 올리는 동안 창이 남아 있음 → 더 기다림
+            try:
+                ui.send_wait = min(SEND_WAIT_MAX, coolwin.CLOSE_WAIT + SEND_WAIT_PER_FILE * attached)
+            except Exception:
+                pass
         if not ui.press_send(compose):
             raise SendError("[보내기]를 누르지 못했거나 창이 닫히지 않았습니다. PC 의 쪽지 창을 확인해 주세요.",
                             left_open=True)
@@ -510,36 +523,65 @@ def _fill_once(draft, ui, send, log, via, full, again):
 
 
 def _has_file(shown, name):
-    """첨부 목록에 그 파일이 보이는지. 긴 이름은 칩에서 '…'로 줄어 보일 수 있어 앞부분(8자 이상)이 같으면 같은 것으로 봄."""
+    """첨부 목록에 그 파일이 보이는지. 칩에서 긴 이름은 '…'로 줄어 보일 수 있음: 끝을 줄였으면 앞부분(8자 이상),
+    가운데를 줄였으면(첨부가 많아 칩이 좁아짐, 12-14) 앞·뒤가 같으면(합쳐 6자 이상) 같은 것으로 봄. 대소문자·앞뒤 빈칸은 무시."""
+    want = (name or "").strip().casefold()
     for s in shown:
-        if s == name:
+        s = (s or "").strip().casefold()
+        if s == want:
             return True
-        cut = re.sub(r"(?:\.\.\.|…)$", "", s or "")
-        if cut != s and len(cut) >= 8 and name.startswith(cut):
-            return True
+        parts = re.split(r"\.\.\.|…", s)
+        if len(parts) == 2:
+            head, tail = parts
+            if not tail and len(head) >= 8 and want.startswith(head):
+                return True
+            if tail and len(head) + len(tail) >= 6 and len(want) >= len(head) + len(tail) \
+                    and want.startswith(head) and want.endswith(tail):
+                return True
     return False
 
 
+def _shown(ui, compose, name=None, need=0):
+    """첨부 목록 이름들. 보이는 칸으로 name 이 확인 안 되거나 need 개보다 적으면 숨은 칸까지 본 것과 견줘 더 많은 쪽
+    (12-14 선생님 "파일 3개부터 전송 안 됨": 첨부가 많으면 줄이 접히거나 칩 글이 줄어 보일 수 있음). 못 읽으면 None."""
+    got = ui.attached_names(compose)
+    if got is None:
+        return None
+    if (name is None or _has_file(got, name)) and len(got) >= need:
+        return got
+    more = getattr(ui, "attached_names_all", None)
+    alls = more(compose) if callable(more) else None
+    if alls and (len(alls) > len(got) or (name is not None and _has_file(alls, name) and not _has_file(got, name))):
+        return alls
+    return got
+
+
 def _attach_all(ui, compose, files, notes):
-    """파일을 하나씩 넣고 넣을 때마다 첨부 목록 확인. 목록을 못 읽는 창이면 개수 확인 없이 알림 한 줄."""
+    """파일을 하나씩 넣고 넣을 때마다 첨부 목록 확인. 목록을 못 읽는 창이면 개수 확인 없이 알림 한 줄.
+    확인: 그 파일 이름이 보이거나, 첨부 칸이 넣기 전보다 하나 늘었으면 들어간 것 (12-14 셋째 파일부터 이름이 줄어 보여 멈췄음)."""
     if not files:
         return 0
     unknown = False
+    shown = ui.attached_names(compose)
     for k, f in enumerate(files, 1):
+        name = Path(f).name
+        before = len(shown) if shown is not None else None
         ui.attach_file(compose, f)
-        end = time.monotonic() + ATTACH_SEEN_WAIT
+        end = time.monotonic() + ATTACH_SEEN_WAIT + (ATTACH_SEEN_MORE if k >= 3 else 0)
         while True:   # 첨부 줄이 그려질 때까지 잠깐
-            got = ui.attached_names(compose)
-            if got is None or _has_file(got, Path(f).name) or time.monotonic() >= end:
+            got = _shown(ui, compose, name, (before or 0) + 1)
+            ok = got is not None and (_has_file(got, name) or (before is not None and len(got) > before))
+            if got is None or ok or time.monotonic() >= end:
                 break
             time.sleep(0.3)
         if got is None:
             unknown = True
-        elif not _has_file(got, Path(f).name):
-            raise SendError(f"{k}번째 첨부 파일이 쪽지 창 첨부 목록에 보이지 않아 멈췄습니다. PC 의 쪽지 창을 확인해 주세요.",
-                            left_open=True)
+        elif not ok:
+            raise SendError(f"{k}번째 첨부 파일이 쪽지 창 첨부 목록에 보이지 않아 멈췄습니다 (보이는 첨부 {len(got)}개). "
+                            "PC 의 쪽지 창을 확인해 주세요.", left_open=True)
+        shown = got
     if not unknown:
-        got = ui.attached_names(compose) or []
+        got = _shown(ui, compose, need=len(files)) or []
         if len(got) != len(files):
             raise SendError(f"첨부 파일 수가 {len(files)}개가 아니라 {len(got)}개로 보여 멈췄습니다. PC 의 쪽지 창을 확인해 주세요.",
                             left_open=True)

@@ -6,7 +6,7 @@ const byTab = new Map();
 export function setTabSource(tabId, src) { if (tabId && src) byTab.set(tabId, src); }
 export function tabSource(tabId) { return byTab.get(tabId) || null; }
 
-// 쪽지 한 통 → 붙일 자료 (본문은 앞쪽만). id·source·status 는 문서 창 [↩ 쪽지로]·[↩ 답장에 붙이기] 용 (docback.js, AI 에는 안 감)
+// 쪽지 한 통 → 붙일 자료 (본문은 앞쪽만). id·source·status 는 문서 창 [↩ 쪽지로]·[↩ 답장에 첨부] 용 (docback.js, AI 에는 안 감)
 export function memoSource(it) {
     const body = String(it?.body || '').replace(/\n*\((?:보낸|받는) 사람:[^\n]*\)\s*$/, '').trim();
     return { kind: '쪽지', title: it?.title || '', from: it?.who?.name || '', body: body.slice(0, 3000),

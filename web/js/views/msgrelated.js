@@ -4,7 +4,7 @@
 // - 배우기(12-08 "관련도를 평가하게 해서 학습"): 열어 봄·붙임·쪽지로 = 맞음, 줄 끝 ✕ = 관련 없음 → 이 PC 에만 적고 다음 추천 순서에 반영
 //   (desk/filefeedback.py). 따로 평가를 묻지 않음.
 // - 맞는 파일이 없으면 자료 탭을 흐리게 ("필요하면 추천, 필요 없으면 추천하지 않음").
-// - 파일 이름을 누르면 떠 있는 문서 창으로 열림. 옆 [📎 답장에 붙이기](답장할 수 있는 쪽지)·[✉ 쪽지로](다른 분께).
+// - 파일 이름을 누르면 떠 있는 문서 창으로 열림. 옆 [📎 답장에 첨부](답장할 수 있는 쪽지)·[✉ 쪽지로](다른 분께).
 //   끌어서 답장 칸·폴더에 놓아도 됨(보조).
 import { api } from '../api.js';
 import { el, clear, guarded, toast } from '../ui.js';
@@ -85,8 +85,8 @@ function fileLine(f, { onAttach, beforeOpen, tell, drop }) {
     const acts = fileActs(file, { open: () => open.click() });
     const row = el('div.md-rel-row', { oncontextmenu: acts.menu }, open,
         onAttach ? el('button.btn.small', {
-            type: 'button', title: '이 파일을 아래 답장 칸에 붙입니다 (답장에 붙이기)', onclick: guarded(() => { tell(f, 'attach'); return onAttach(file); }),
-        }, '📎 붙이기') : null,
+            type: 'button', title: '이 파일을 아래 답장 칸에 첨부합니다 (답장에 첨부)', onclick: guarded(() => { tell(f, 'attach'); return onAttach(file); }),
+        }, '📎 첨부') : null,
         el('button.btn.small', {
             type: 'button', title: '이 파일을 다른 분께 새 쪽지로 보냅니다 (누구에게 고르기)',
             onclick: e => { tell(f, 'send'); sendToPopup(e.currentTarget, [file]); },

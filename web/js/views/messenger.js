@@ -67,7 +67,7 @@ function startWrite(people) {
 }
 
 // 0.6.136 업무 폴더 파일을 쓰던 쪽지에 붙임 (문서 창 위 아이콘·파일 탐색기 파일을 끌어 놓기, 아래 줄 [✉ 쪽지로 보내기]).
-// 서버가 보낼 파일 꾸러미(data/cool_outbox)에 복사해 [📎 파일 붙이기]로 올린 파일과 똑같이 [보내기]에 실림. 붙인 파일은 ✓ 체크를 풂.
+// 서버가 보낼 파일 꾸러미(data/cool_outbox)에 복사해 [📎 파일 첨부]로 올린 파일과 똑같이 [보내기]에 실림. 붙인 파일은 ✓ 체크를 풂.
 async function attachWorkFiles(draft, files) {
     let added = 0;
     for (const f of files || []) {
@@ -82,7 +82,7 @@ async function attachWorkFiles(draft, files) {
             toast(`${f.name}: ${e.message || e}`, 'error');
         }
     }
-    if (added) toast(`📎 파일 ${added}개를 쪽지에 붙였어요`, 'ok', 3000);
+    if (added) toast(`📎 파일 ${added}개를 쪽지에 첨부했어요`, 'ok', 3000);
     if (detailEl()) redrawDetail();
 }
 
@@ -310,7 +310,7 @@ async function renderDetail(box) {
             names.length ? el('div.md-files', el('strong.small', `📎 첨부 ${names.length}개`),
                 el('div.md-chips', names.map(n => attachChip(n, recFor(got, n), it, canReply ? m.who.name : ''))),
                 el('p.small.muted.md-files-tip', it.source === 'cool'
-                    ? '이름을 누르면 떠 있는 문서 창으로 열립니다 (안 받은 첨부는 쿨메신저가 받아 옴). 창 위 [↩ 답장에 붙이기]로 고친 파일을 붙여 답장하고, [📁 … 에 저장]은 추천 폴더에 바로 넣습니다 ([▾] 로 다른 폴더).'
+                    ? '이름을 누르면 떠 있는 문서 창으로 열립니다 (안 받은 첨부는 쿨메신저가 받아 옴). 창 위 [↩ 답장에 첨부]로 고친 파일을 붙여 답장하고, [📁 … 에 저장]은 추천 폴더에 바로 넣습니다 ([▾] 로 다른 폴더).'
                     : '받아 둔 첨부는 누르면 떠 있는 문서 창으로 열립니다.')) : null,
             el('div.md-actions',
                 state.box === 'cool' && who.length ? el('button.btn', {
@@ -362,7 +362,7 @@ function renderWrite(box) {
                 : el('button.btn.small', { title: '쓰던 글은 남겨 둡니다', onclick: () => { state.writing = false; redrawDetail(); } }, '닫기')),
         el('div.md-scroll.mw-tip', el('p.small.muted',
             '받는 사람·내용·파일을 여기서 다 쓰고 [보내기]를 누르면 쿨메신저가 보냅니다 (쿨메신저 창은 앞으로 나오지 않음). ',
-            '왼쪽 조직도에서 사람을 끌어 놓거나 이름으로 더하고, 파일은 끌어 놓거나 [📎 파일 붙이기]. 문서 창 위 아이콘을 끌어 놓아도 붙습니다.')),
+            '왼쪽 조직도에서 사람을 끌어 놓거나 이름으로 더하고, 파일은 끌어 놓거나 [📎 파일 첨부]. 문서 창 위 아이콘을 끌어 놓아도 붙습니다.')),
         write.node);
     setTimeout(write.focus, 0);
 }
@@ -458,7 +458,7 @@ export async function showMemo(it, { reply = false } = {}) {
     if (reply) setTimeout(() => detailEl()?.querySelector('.mc-body')?.focus(), 400);
 }
 
-// 0.6.146 문서 창 [↩ 답장에 붙이기] 뒤: 그 쪽지 창(답장 칸)을 앞으로, 답장 칸에 커서 (msgattach.js)
+// 0.6.146 문서 창 [↩ 답장에 첨부] 뒤: 그 쪽지 창(답장 칸)을 앞으로, 답장 칸에 커서 (msgattach.js)
 async function openReply(memo) {
     if (state.pick === memo.id && !state.writing && detailEl()) redrawDetail();
     else await openMemoNote({ id: memo.id, source: 'cool', status: memo.status });

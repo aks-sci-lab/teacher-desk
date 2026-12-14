@@ -40,7 +40,7 @@ function drawStrip() {
     clear(pickBox, n ? [
         el(`button.dws-count${listOpen ? '.on' : ''}`, { type: 'button', title: '체크한 파일 보기', 'aria-expanded': String(listOpen),
             onclick: () => { listOpen = !listOpen; drawStrip(); } }, `✓ ${n}개`),
-        el('button.btn.small.primary', { type: 'button', title: '체크한 파일을 💬 메신저 새 쪽지에 붙이기', onclick: () => sendFiles(pickedFiles()) }, '✉ 쪽지로'),
+        el('button.btn.small.primary', { type: 'button', title: '체크한 파일을 💬 메신저 새 쪽지에 첨부', onclick: () => sendFiles(pickedFiles()) }, '✉ 쪽지로'),
         el('button.btn.small', { type: 'button', title: '체크한 파일을 오른쪽 AI 채팅창에 첨부', onclick: () => attachFiles(pickedFiles()) }, '📎 AI 채팅에'),
         el('button.icon-btn.dws-clear', { type: 'button', title: '체크 모두 풀기', 'aria-label': '체크 모두 풀기', onclick: clearPicks }, '✕'),
         listOpen ? el('div.dws-list', pickedFiles().map(f => el('div.dws-item', { title: f.path },
