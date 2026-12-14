@@ -63,7 +63,8 @@
 
 ## 엔진 받기·시험
 - 28MB WASM 은 저장소에 넣지 않음 → jsdelivr + SHA-256 `e2e56dfd…abc1`(`RHWP_WASM_SHA256`). CSP 에 `'wasm-unsafe-eval'`·connect-src jsdelivr 가 있어야 함(`desk/server.py`). (0.6.46)
-- 작업 PC 에 엔진이 없으면 `npm pack @rhwp/core@0.9.1` 로 같은 버전을 받아 지문이 같은지 확인하고 시험. (0.6.91)
+- 작업 PC 에 엔진이 없으면 `npm pack @rhwp/core@<core.js 의 RHWP_VERSION>` 로 같은 버전을 받아 지문이 같은지 확인하고 시험. (0.6.91, 12-14 부터 0.9.2)
+- 표 모양 검사는 화면 상자(`getTableCellBboxes` w)만 보면 안 됨: 0.9.1 은 화면은 고른데 파일만 틀어진 적 있음 → `tablecheck.js` 로 파일 값도. (E1 12-14)
 - Playwright 에서 jsdelivr 가 막혀 있으면 `page.route` 로 WASM 을 로컬 파일로 돌려줌. (0.6.104)
 - CI node 시험 목록(`.github/workflows/desk-portable.yml`)에 `hwp_caret`·`hwp_slots`·`hwp_shrink`·`hwpedit-session` 이 빠져 있음(REVAMP F18, 대기). 그 파일들은 로컬에서 꼭 돌림.
 - node 엔진은 큰 표를 쪽마다 나누지 않음(HANDOFF) → 쪽 전체가 표인 경우는 가짜 doc 객체로. 실제 한글 프로그램에서 저장본 열기는 아직 아무도 확인 못 함.

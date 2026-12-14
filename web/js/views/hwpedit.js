@@ -24,6 +24,7 @@ import { syncPlace } from './hwpplace.js';
 import { viewButton, drawViewButton } from '../hwp/viewmode.js';
 import { buildBar, barPlace, PLACES, BAR_KEY, autoOn, shrinkOn } from './hwpbar.js';   // K0: 막대·단축키·작은 창은 따로 파일
 import { editorKey } from './hwpkeys.js'; import * as DL from './hwpdlg.js';
+import { exportChecked, lossText, lossFields } from '../hwp/exportcheck.js';
 
 const editors = new Map();   // 탭 id → 편집기 (AI 채팅창이 지금 탭의 고른 칸을 알게)
 let seq = 0;
@@ -1361,7 +1362,17 @@ class Editor {
     bytes() {
         this.flushTyping();
         this.pendingApply?.();
-        return this.ext === 'hwp' ? this.doc.exportHwp() : this.doc.exportHwpx();
+        const r = exportChecked(this.doc, this.ext);   // E1 엔진의 내용 손실 보고도 같이 (hwp/exportcheck.js)
+        this.lastLoss = r.loss;
+        return r.bytes;
+    }
+
+    // E1 엔진이 파일에 옮기지 못한 것이 있으면 알림 (자동 저장은 문서마다 한 번만, 직접 저장·받기는 매번)
+    warnLoss(auto) {
+        const lost = lossText(this.lastLoss);
+        if (!lost || (auto && this.lossWarned)) return;
+        this.lossWarned = true;
+        toast(`저장은 했지만 한글 엔진이 이 파일에 옮기지 못한 것이 있어요: ${lost}. 원본 파일은 그대로예요 — 한컴 한글에서 원본과 견주어 봐 주세요.`, 'error', 12000);
     }
 
     // 저장: 처음엔 새 파일(원본은 그대로), 그 뒤로는 그 파일에 이어 저장하고 판을 하나씩 남김 (0.6.57)
@@ -1375,6 +1386,7 @@ class Editor {
         // 0.6.60 파일 그대로 보냄 (예전 base64 JSON 은 15MB 까지만 됐음). '그림 줄여서 저장'을 켰으면 큰 그림만 줄여서
         this.saving = (async () => {
             let data = this.bytes();
+            Object.assign(fields, lossFields(this.lastLoss));   // 기록엔 빠진 것의 종류·개수만
             if (shrinkOn() && this.ext === 'hwpx') {
                 shrunk = await shrinkHwpx(data);
                 data = shrunk.bytes;
@@ -1386,6 +1398,7 @@ class Editor {
             if (shrunk?.count && !auto) toast(`그림 ${shrunk.count}개를 줄여 ${mb(shrunk.before)} → ${mb(shrunk.after)} 로 저장했어요.`, 'ok', 6000);
             if (r.doc) this.docId = r.doc;
             this.applySaved(r, !auto);   // 사람이 누른 저장에서만 묻기 (자동 저장 중에 창이 끼어들지 않게)
+            this.warnLoss(auto);
             this.savedRev = rev;
             this.savedAt = { time: new Date(), auto };
             this.autoErr = null;
@@ -1493,11 +1506,12 @@ class Editor {
     async saveForm() {
         let data = this.bytes();
         if (shrinkOn() && this.ext === 'hwpx') data = (await shrinkHwpx(data)).bytes;
-        const r = await api.postBytes('/api/hwpedit/save', { name: this.saveName(), as_form: true }, data);
+        const r = await api.postBytes('/api/hwpedit/save', { name: this.saveName(), as_form: true, ...lossFields(this.lastLoss) }, data);
+        this.warnLoss(false);
         toast(`'양식' 폴더에 '${r.name}' 로 보관했어요. 다음부터 [양식에서 시작] 맨 위에 나와요.`, 'ok', 6000);
     }
 
-    downloadCopy() { download(new Blob([this.bytes()]), this.src.name.replace(/(\.hwpx?)$/i, '_고침$1')); }
+    downloadCopy() { download(new Blob([this.bytes()]), this.src.name.replace(/(\.hwpx?)$/i, '_고침$1')); this.warnLoss(false); }
 
     // ---- 커서로 바로 쓰기 + 드래그 범위 고르기 (0.6.56 · 0.6.67 · 0.6.84) ----
     setupIme() {

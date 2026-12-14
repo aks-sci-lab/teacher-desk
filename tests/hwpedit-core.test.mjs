@@ -1,5 +1,5 @@
 // 0.6.44 한글 편집기 핵심(web/js/hwp/core.js) 시험.
-// 글 바꾸기 계산(diff)은 늘 시험. rhwp 엔진으로 실제 문서를 고치는 시험은 RHWP_DIR(@rhwp/core 0.9.1 을 푼 폴더)이 있을 때만
+// 글 바꾸기 계산(diff)은 늘 시험. rhwp 엔진으로 실제 문서를 고치는 시험은 RHWP_DIR(@rhwp/core 를 푼 폴더, core.js RHWP_VERSION 과 같은 판)이 있을 때만
 // (28MB 엔진을 저장소에 넣지 않으려고). 예: RHWP_DIR=/tmp/rp/core node --test tests/hwpedit-core.test.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
