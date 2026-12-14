@@ -103,8 +103,10 @@ def split_messages(messages):
     return "\n\n".join(system) or SYS, text, images
 
 
-def chat(config, body):
-    """채점 앱의 /v1/chat/completions 요청 하나 → 답 글."""
+def chat(config, body, info=None):
+    """채점 앱의 /v1/chat/completions 요청 하나 → 답 글. info(dict)를 주면 AI 가 알려 준 멈춘 까닭(finish)과
+    쓴 토큰(usage)을 채워 줌 — 문(examgate)이 채점 앱에 그대로 전함 (CLI 는 알려 주지 않아 비어 있음)."""
+    info = {} if info is None else info
     if not config["ai_enabled"]:
         raise ExamAIError(ai.OFF_MSG, 403)
     if not config["exam_ai_ok"]:   # 공유 준비 ③: 학생 답안이 외부로 가므로 처음 한 번 동의(업무 데스크 [평가]를 열면 묻는 창)
@@ -119,8 +121,10 @@ def chat(config, body):
             if provider in cliai.TOOLS:
                 out = _cli(provider, name, system, text, images)
             else:
-                out = _api(config, provider, name, system, text, images)
+                out = _api(config, provider, name, system, text, images, info)
             extra["chars_out"] = len(out)
+            if info.get("finish", "stop") != "stop":
+                extra["finish"] = info["finish"]
             return out
     except ai.AIError as e:
         if isinstance(e, ExamAIError):
@@ -212,7 +216,48 @@ def _split_grading(text):
     return text[:min(cuts)], text[min(cuts):]
 
 
-def _api(config, provider, model, system, text, images):
+CUT = ("max_tokens", "max_output_tokens", "length", "model_context_window_exceeded")   # 출력 한도에 걸려 답이 잘림
+BLOCKED = re.compile(r"refus|filter|safety|block|recitation|prohibited|spii")            # 안전 차단
+
+
+def why_stopped(provider, data):
+    """AI 가 답을 멈춘 까닭을 채점 앱이 아는 낱말로: 'length'(잘림)·'content_filter'(안전 차단)·'stop'(다 씀).
+    전에는 문이 늘 'stop' 이라고 전해, 채점 앱이 잘린 답을 다 쓴 답으로 알았음 (코드 분석 리포트 '그다음으로 볼 것')."""
+    if provider == "anthropic":
+        raw = data.get("stop_reason")
+    elif provider == "openai":
+        raw = (data.get("incomplete_details") or {}).get("reason") if data.get("status") == "incomplete" else ""
+    elif provider == "gemini":
+        cand = (data.get("candidates") or [{}])[0]
+        raw = (cand.get("finishReason") if isinstance(cand, dict) else "") or (data.get("promptFeedback") or {}).get("blockReason")
+    else:
+        choice = (data.get("choices") or [{}])[0]
+        raw = choice.get("finish_reason") if isinstance(choice, dict) else ""
+    raw = str(raw or "").lower()
+    return "length" if raw in CUT else "content_filter" if BLOCKED.search(raw) else "stop"
+
+
+def tokens_used(provider, data):
+    """쓴 토큰을 채점 앱이 읽는 모양(OpenAI 식 usage)으로 — 비용 상한이 어림값 대신 실제 값으로 셈. 모르면 None."""
+    n = aicache._int
+    total, read, _ = aicache.usage(provider, data)
+    u = data.get("usageMetadata" if provider == "gemini" else "usage") or {}
+    if provider == "gemini":
+        think = n(u.get("thoughtsTokenCount"))
+        out = n(u.get("candidatesTokenCount")) + think   # 생각 토큰도 출력 요금
+    elif provider == "anthropic":
+        out, think = n(u.get("output_tokens")), 0
+    elif provider == "openai":
+        out, think = n(u.get("output_tokens")), n((u.get("output_tokens_details") or {}).get("reasoning_tokens"))
+    else:
+        out, think = n(u.get("completion_tokens")), n((u.get("completion_tokens_details") or {}).get("reasoning_tokens"))
+    if not total:
+        return None
+    return {"prompt_tokens": total, "completion_tokens": out, "total_tokens": total + out,
+            "prompt_tokens_details": {"cached_tokens": read}, "completion_tokens_details": {"reasoning_tokens": think}}
+
+
+def _api(config, provider, model, system, text, images, info):
     key = config[f"ai_{provider}_key"]
     b64 = [(mime, base64.b64encode(raw).decode("ascii")) for mime, raw in images]
     prefix, tail = _split_grading(text) if not b64 else ("", text)   # 그림 채점은 그림이 앞이라 나누지 않음
@@ -266,7 +311,7 @@ def _api(config, provider, model, system, text, images):
     # 캐시 적중·어긋난 까닭을 데스크 AI 와 같은 곳에 (설정 → AI 한 줄·desk.log, 글은 안 남김)
     aicache.record(provider, model, chain, system, prefix, data, cached=bool(system or prefix))
     parts = [p for p in parts if isinstance(p, str)]
-    out = "\n".join(parts).strip()
-    if not out:
-        raise ExamAIError("외부 AI 가 빈 답을 보냈습니다(안전 차단·출력 한도·모델 설정 확인).", 502)
-    return out
+    info["finish"], info["usage"] = why_stopped(provider, data), tokens_used(provider, data)
+    # 빈 답도 오류(502)로 바꾸지 않고 멈춘 까닭과 함께 그대로 — 채점 앱이 까닭을 보고 한 번만 다시 묻거나 멈춤
+    # (전에는 502 라 화면이 '서버 오류'로 알고 같은 요청을 5번 더 보냈음)
+    return "\n".join(parts).strip()

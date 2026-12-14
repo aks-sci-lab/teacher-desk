@@ -85,6 +85,43 @@ class StoreTests(unittest.TestCase):
         self.assertFalse((folder / "half.bin.tmp").exists())
 
 
+    def test_no_cleanup_for_a_while_after_db_was_restored(self):
+        """DB 를 옛 것으로 되살리면 그 뒤에 넣은 그림은 '표에 없는 그림' → 정리가 지웠음 (코드 분석 리포트 '그다음으로 볼 것')."""
+        folder = self.dir / "exam-img"
+        folder.mkdir()
+        (folder / "after-backup.bin").write_bytes(b"x")                        # 되살린 DB 가 모르는 그림
+        old = folder / ".trash" / (date.today() - timedelta(days=9)).isoformat()
+        old.mkdir(parents=True)
+        (old / "gone.bin").write_bytes(b"y")
+        examstore.hold(self.dir)
+        self.assertTrue(examstore.on_hold(self.dir, date.today() + timedelta(days=examstore.HOLD_DAYS)))
+        r = examstore.sweep(self.db, self.dir, date.today() + timedelta(days=examstore.HOLD_DAYS))
+        self.assertEqual((r["orphans"], r["purged"], r["hold"]), (0, 0, True))
+        self.assertTrue((folder / "after-backup.bin").exists() and (old / "gone.bin").exists())
+        r = examstore.sweep(self.db, self.dir, date.today() + timedelta(days=examstore.HOLD_DAYS + 1))   # 멈춤이 끝나면 예전처럼
+        self.assertEqual((r["orphans"], r["purged"]), (1, 1))
+        self.assertFalse((folder / "after-backup.bin").exists())
+        (folder / examstore.HOLD_FILE).write_text("엉뚱한 글", encoding="utf-8")   # 읽지 못할 표시는 없는 것으로
+        self.assertFalse(examstore.on_hold(self.dir))
+
+    def test_images_the_db_points_to_come_back_from_trash(self):
+        put = lambda key, raw: examstore.apply(self.db, self.dir, "essay-grader-ws", "img", [   # noqa: E731
+            {"op": "put", "key": key, "blob": b64(raw), "type": "image/jpeg"}])
+        put("a", b"jpg-a")
+        put("b", b"jpg-b")
+        rows = [dict(r) for r in self.db.query("SELECT * FROM exam_kv WHERE store = 'img'")]
+        examstore.apply(self.db, self.dir, "essay-grader-ws", "img", [{"op": "delete", "key": "a"}, {"op": "delete", "key": "b"}])
+        self.assertEqual(len(list((self.dir / "exam-img").glob("*.bin"))), 0)   # 둘 다 휴지통
+        self.assertEqual(examstore.bring_back(self.db, self.dir), 0)             # 표가 가리키지 않으면 그대로 둠
+        a = next(r for r in rows if r["key"] == "a")                             # 옛 DB 를 되살린 것처럼 'a' 줄만 다시 넣음
+        with self.db.lock, self.db.conn:
+            self.db.conn.execute(f"INSERT INTO exam_kv ({', '.join(a)}) VALUES ({', '.join('?' * len(a))})", list(a.values()))
+        self.assertIsNone(examstore.get(self.db, self.dir, "essay-grader-ws", "img", "a"))   # 줄은 있는데 파일이 없음
+        self.assertEqual(examstore.sweep(self.db, self.dir)["back"], 1)                       # 켤 때 정리가 돌려놓음
+        self.assertEqual(examstore.get(self.db, self.dir, "essay-grader-ws", "img", "a")[1], b"jpg-a")
+        self.assertEqual(len(list((self.dir / "exam-img").glob("*.bin"))), 1)                 # 'b' 는 휴지통에 그대로
+
+
 class GateStoreTests(unittest.TestCase):
     TOKEN = "s" * 40
 

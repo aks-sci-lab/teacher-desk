@@ -349,19 +349,28 @@ def parse_summary(text):
     return rows
 
 
+def md_date(month, day, today, ahead=None):
+    """'월/일'만 적힌 날짜에 해를 붙임 (AI 요약 줄·텔레그램 할 일이 같이 씀). 올해 날짜가 180일 넘게 지났으면 다음 해
+    (12월에 받은 '1/5'), ahead 일보다 멀면 지난해. 그 해에 없는 날(13월, 평년의 2월 29일)은 None — 날짜를 지어내지
+    않는다. 전에는 2월 29일의 해를 바꿔 붙이다 오류(ValueError)가 나 그 글의 처리가 통째로 멈췄음."""
+    def on(year):
+        try:
+            return date(year, month, day)
+        except ValueError:
+            return None
+    near = on(today.year) or (date(today.year, 2, 28) if (month, day) == (2, 29) else None)   # 해를 고를 때만 쓰는 가늠 날짜
+    if not near:
+        return None
+    if (near - today).days < -180:
+        return on(today.year + 1)
+    if ahead and (near - today).days > ahead:
+        return on(today.year - 1)
+    return on(today.year)
+
+
 def row_date(when, today):
     m = P_MD.search(when)
-    if not m:
-        return None
-    try:
-        d = date(today.year, int(m.group(1)), int(m.group(2)))
-    except ValueError:
-        return None
-    if (d - today).days < -180:      # 12월에 받은 '1/5' 는 다음 해
-        d = d.replace(year=d.year + 1)
-    elif (d - today).days > 185:
-        d = d.replace(year=d.year - 1)
-    return d
+    return md_date(int(m.group(1)), int(m.group(2)), today, ahead=185) if m else None
 
 
 def apply_summary(db, text, ids, today=None):

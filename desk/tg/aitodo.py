@@ -18,12 +18,9 @@ def _day(when, today):
     m = P_MD.search(when or "")
     if not m:
         return None, ""
-    try:
-        d = date(today.year, int(m.group(1)), int(m.group(2)))
-    except ValueError:
+    d = ai.md_date(int(m.group(1)), int(m.group(2)), today)   # 해 붙이기는 AI 요약과 같은 한 곳 (2월 29일도 멈추지 않음)
+    if not d:
         return None, ""
-    if (d - today).days < -180:
-        d = d.replace(year=today.year + 1)
     t = P_TIME.search(when[m.end():])
     return d, f"{int(t.group(1)):02d}:{t.group(2)}" if t else ""
 

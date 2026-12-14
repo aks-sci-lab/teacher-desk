@@ -351,8 +351,9 @@ class Sync:
                 with self.db.read.hold_all():   # 바꾸는 동안 읽기 연결도 멈춤
                     src.backup(self.db.conn)
                     self.db.refresh_schema()   # 예전 버전 자료면 새 칸을 더함
-                from . import folderdoc
+                from . import examstore, folderdoc
                 folderdoc.forget_cache(self.db)   # 0.6.99 파일 탐색기·찾기 메모리 캐시도 새 자료로 (DB 잠금을 놓은 뒤에)
+                examstore.bring_back(self.db, self.config.data_dir)   # 받은 자료가 가리키는 채점 그림이 휴지통에 있으면 제자리로
             finally:
                 src.close()
         finally:
