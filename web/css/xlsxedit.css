@@ -1,4 +1,4 @@
-/* 엑셀(.xlsx) 편집기 — 한글 편집기(.hwp-panel·.hwp-file·.hwp-tabs·.hwp-tool)와 같은 레이아웃·디자인, tokens.css 기준값만 사용 */
+/* 엑셀(.xlsx) 편집기 — 막대는 한글 편집기와 같은 틀(.hwp-panel·.hwp-file·.hwp-grp·.hwp-tool, edkit/bar.js·editor.css), tokens.css 기준값만 사용 */
 .pane.xlsx-pane {
     padding: 0;
     height: 100%;
@@ -11,19 +11,22 @@
 
 .xlsx-wrap {
     display: grid;
-    grid-template-columns: 248px minmax(0, 1fr);
+    grid-template-columns: 272px minmax(0, 1fr);   /* 한글 편집기 막대와 같은 너비 (D2) */
     height: 100%;
     min-height: 0;
     background: var(--bg);
     color: var(--ink);
 }
 
-.xlsx-wrap.panel-fold,
+/* 막대 접기(D2): 파일 머리 « → 가는 띠(»). 미리보기는 그 뒤 규칙이라 이김 */
+.xlsx-wrap.fold {
+    grid-template-columns: 34px minmax(0, 1fr);
+}
+
 .xlsx-wrap.viewing {
     grid-template-columns: 0 minmax(0, 1fr);
 }
 
-.xlsx-wrap.panel-fold .xlsx-panel,
 .xlsx-wrap.viewing .xlsx-panel {
     display: none;
 }
@@ -66,10 +69,9 @@
     cursor: default;
 }
 
-.xlsx-fbar { display: flex; flex-direction: column; gap: var(--sp-1); }
-.xlsx-frow { display: flex; align-items: center; gap: var(--sp-1); flex-wrap: wrap; }
-.xlsx-frow .grow { flex: 1; }
-.xlsx-fbar .hwp-mini.on { background: var(--accent-soft); border-color: var(--accent); }
+/* 서식 줄은 한글 서식 도구 상자와 같은 줄(.hwp-qrow)로 — 감싼 상자는 자리만 (D2) */
+.xlsx-fbar { display: contents; }
+.hwp-quick .xlsx-fsel { height: 30px; font-size: 13px; }
 .xlsx-fsel { height: 26px; min-width: 52px; padding: 0 4px; border: 1px solid var(--line-strong); border-radius: var(--r-sm); background: var(--surface); font: inherit; font-size: var(--t-sm); color: var(--ink); }
 .xlsx-fsel.wide { flex: 1; min-width: 120px; }
 .hwp-swatch button.on { box-shadow: 0 0 0 2px var(--accent); }

@@ -1,4 +1,4 @@
-# rhwp 엔진 함수와 성질 (`@rhwp/core` 0.9.1)
+# rhwp 엔진 함수와 성질 (`@rhwp/core` 0.9.1 에서 잼, 2026-12-14 부터 0.9.2 를 씀)
 
 전체 목록·인자 이름은 엔진 패키지의 `rhwp.d.ts` (저장소에는 없음. `npm pack` 으로 받은 폴더에 있음, testing.md). 아래는 편집기가 실제로 쓰는 것과 2026-12-03 에 node 로 다시 재 본 성질.
 
@@ -66,10 +66,20 @@
 - 칸 그림의 `Column/Para` 기준 offset 은 px 로 바로 못 셈 → 한 번 놓고 실제 자리(`listOnPage`)와의 차이만큼 다시 고침, 최대 4번 (`placeInCell`).
 - 글자처럼 그림이나 칸 그림을 빼면 글이 당겨져 문단의 쪽이 바뀔 수 있음 → 옮긴 뒤 다시 재서 그 쪽 그 자리(±1.5px)인지 확인, 아니면 다음 문단, 다 안 되면 스냅숏으로 되돌림.
 
-## 엔진 한계·이상한 점 (0.9.1)
-- **칸이 합쳐진 표**에 줄·칸을 더하거나 지우면 열 너비가 틀어짐 → `hasMerged` 로 막음 (칸 합치기·`resizeTableCells` 는 됨).
+## 0.9.2 에서 바뀐 것 (E1, 2026-12-14 잼)
+- 함수 약 50개 더함(`…ByPath` 표 일, 책갈피, `getTablePropertiesByPath` 등). 앱이 부르는 함수는 다 그대로 있음.
+- `exportHwpWithReport()`·`exportHwpxWithReport()` → `DocumentExport { takeBytes(), contentLoss() (JSON), hasBytes(), free() }`. 손실 JSON: `{schemaVersion:1, outputFormat, count, losses:[{code: binaryContentEmptied|controlOmitted|metadataReduced, subject: binaryData|control|fieldParameters, path, reason, resourceId?}]}` → `hwp/exportcheck.js`.
+- `getValidationWarnings()` 는 가짜 hwpx 에도 `LinesegArrayEmpty` 61개 → 안 씀.
+- 칸 경계가 줄마다 다른 표(합친 칸 없음)를 합친 칸으로 봄 → `hasMerged` 참 → 줄·칸 넣기 막힘. 0.9.1 은 이런 표에 줄을 넣으면 파일에만 새 줄이 +1,500 HWPUNIT 넓었음(화면은 같음).
+
+## 엔진 한계·이상한 점 (0.9.1, 0.9.2 도 같음 — 따로 적은 것 빼고)
+- **칸이 합쳐진 표**에 줄·칸을 더하거나 지우면 열 너비가 틀어짐 → `hasMerged` 로 막음 (칸 합치기·`resizeTableCells` 는 됨). E1 부터 넣고·지운 뒤 파일 너비도 잼(`tablecheck.js`).
+- 문단 끝 글자 모양을 바꾼 뒤 그 끝에서 `splitParagraph` 하면 새 문단이 그 모양을 이어받음 (한글과 같음).
+- `getParagraphLength` 는 그림(글자처럼)을 세지 않음 → 그림이 끝에 붙은 문단을 그 길이에서 나누면 그림이 새 문단으로 딸려 감.
 - 칸 안 글상자 글: `getPageTextLayout`·`hitTest` 가 `cellIndex 65534` 경로로 주고 `parentParaIdx` 에 **칸 문단 번호**를 넣음 → 본문 문단으로 읽으면 "문단 N 범위 초과" (0.6.62).
 - `HwpDocument.createEmpty()` 는 d.ts 설명대로 '테스트/미리보기용', 구역·단 정의가 없어 한글과 맞지 않음 → 빈 문서는 서버 `docwrite.hwpx_bytes`. (`.agents/rules/hwp-editor.md` 에는 "createEmpty 뒤 exportHwpx 는 오류"라 적혀 있으나 2026-12-03 node 에서 다시 재니 오류는 안 났음 — 브라우저·글꼴 문제였을 수 있음, 확인 필요.)
 - node 에서는 큰 표가 쪽마다 나뉘지 않아 '쪽마다 이어진 표' 문서를 만들 수 없음 (HANDOFF 0.6.104, 확인 필요) → 그런 경우는 가짜 doc 객체로 시험.
 - 예전 판 rhwp 는 전역 `measureTextWidth(font, text)` 를 찾았음 → `loadRhwp` 가 canvas 로 넣어 줌, 시험은 `(f, t) => 10 * t.length`. 0.9.1 글루(`rhwp.js`)에는 이 이름이 없음(2026-12-03 grep).
 - hwpx 저장은 rhwp 가 XML 을 새로 씀(더 많이 바뀜). hwp 저장은 바꾼 문단만 바뀜 + `RhwpLineSegTags` 스트림 하나 더함 (DESIGN, 학교 교과협의록 4칸 고침: 본문 306 기록 중 7개만 바뀜).
+- (K1 12-14) 문단 위·아래 간격은 1pt = 200 으로 씀(`applyParaFormat` `spacingBefore`). 읽을 땐 0.9.2 `spacingBeforePx` 가 맞는 px, `spacingBefore` 는 두 배로 나옴, 0.9.1 은 …Px 없음 → `hanops.paraSpacePt`. 자간·장평은 일곱 언어 배열 `spacings`·`ratios` 로만, 범위는 엔진이 안 자름. `superscript`·`subscript`·정렬 `'distribute'` 는 저장 뒤 남음.
+- (K1) `deleteParagraph(sec, para)` 는 다음 문단 모양을 지키며 문단 하나를 지움. `deleteRange` 로 **표가 든 문단 끝**에서 다음 문단 끝까지 지우면 표가 통째로 사라지고, 빈 문단을 다음 문단과 합치면 지운 문단 모양이 남음. `getControlTextPositions(sec, para)` 는 글만 있는 문단이면 `[]`(빈 문단 지우기 전 확인).

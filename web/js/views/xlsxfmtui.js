@@ -1,5 +1,7 @@
-// 📊 엑셀 편집기 X2 — 서식 막대(왼쪽 '서식' 칸)와 [셀 서식] 팝업(Ctrl+1). 기존 파일·새 엑셀 모두 같은 모양.
+// 📊 엑셀 편집기 X2 — 서식 줄(왼쪽 막대 서식 도구 상자)과 [셀 서식] 팝업(Ctrl+1). 기존 파일·새 엑셀 모두 같은 모양.
+// D2(2026-12-14): 서식 줄 단추를 한글 편집기 서식 도구 상자와 같은 모양(테두리 없는 그림 단추, 켜지면 옅은 파랑)으로.
 import { el, modal } from '../ui.js';
+import { barBtn } from '../edkit/bar.js';
 import { showMenu } from '../ctxmenu.js';
 import { applyFmt, effStyle, borderProps, stepDecimals } from './xlsxfmt.js';
 
@@ -37,37 +39,46 @@ function menuAt(btn, items) {
 }
 
 export function buildFmtBar(ed) {
-    const mini = (label, title, fn, cls = '') => el(`button.hwp-mini${cls}`, { type: 'button', title, onclick: fn }, label);
+    // q = 한글 서식 줄과 같은 그림 단추 · mini = 테두리 있는 작은 글 단추(.0+ 처럼)
+    const q = (ico, label, keys, fn, tip) => barBtn(ico, label, keys, fn, { kind: 'q', tip });
+    const mini = (text, label, fn, tip, cls = '') => barBtn(text, label, '', fn, { kind: 'mini', tip, cls });
     ed.fb = {
-        b: mini(el('b', '가'), '굵게 (Ctrl+B)', () => toggleProp(ed, 'b')),
-        i: mini(el('i', '가'), '기울임 (Ctrl+I)', () => toggleProp(ed, 'i')),
-        u: mini(el('u', '가'), '밑줄 (Ctrl+U)', () => toggleProp(ed, 'u')),
-        size: el('select.xlsx-fsel', { title: '글자 크기', onchange: e => setProp(ed, { size: Number(e.target.value) }) },
+        b: q(el('b', '가'), '굵게', 'Ctrl+B', () => toggleProp(ed, 'b')),
+        i: q(el('i', '가'), '기울임', 'Ctrl+I', () => toggleProp(ed, 'i')),
+        u: q(el('u', '가'), '밑줄', 'Ctrl+U', () => toggleProp(ed, 'u')),
+        size: el('select.xlsx-fsel', { title: '글자 크기', 'aria-label': '글자 크기', onchange: e => setProp(ed, { size: Number(e.target.value) }) },
             ...SIZES.map(n => el('option', { value: n }, String(n)))),
-        color: mini('글자색 ▾', '글자색', e => menuAt(e.currentTarget, FONT_COLORS.map(([hex, l]) => ({ label: `${hex ? '■' : '□'} ${l}`, onclick: () => setProp(ed, { color: hex }) })))),
-        h: Object.fromEntries([['left', '왼쪽', '⇤'], ['center', '가운데', '↔'], ['right', '오른쪽', '⇥']].map(([v, t, ico]) => [v, el('button', { type: 'button', title: `${t} 맞춤`, onclick: () => setProp(ed, { h: effStyle(ed, ed.sheet(), ed.sel.r, ed.sel.c).h === v ? '' : v }) }, ico)])),
-        v: Object.fromEntries([['top', '위', '⤒'], ['center', '가운데', '↕'], ['bottom', '아래', '⤓']].map(([v, t, ico]) => [v, el('button', { type: 'button', title: `세로 ${t} 맞춤`, onclick: () => setProp(ed, { v }) }, ico)])),
-        wrap: mini('줄 바꿈', '칸 안에서 줄 바꿈 (자동 줄 바꿈)', () => toggleProp(ed, 'wrap')),
-        nf: el('select.xlsx-fsel.wide', { title: '표시 형식', onchange: e => setProp(ed, { nf: e.target.value }) },
+        color: q(el('span.hwp-color-a', '가'), '글자 색', '', e => menuAt(e.currentTarget, FONT_COLORS.map(([hex, l]) => ({ label: `${hex ? '■' : '□'} ${l}`, onclick: () => setProp(ed, { color: hex }) }))),
+            '고른 칸의 글자 색 — 누르면 색 고르기'),
+        h: Object.fromEntries([['left', '왼쪽', 'left'], ['center', '가운데', 'center'], ['right', '오른쪽', 'right']].map(([v, t, ico]) =>
+            [v, q(ico, `${t} 맞춤`, '', () => setProp(ed, { h: effStyle(ed, ed.sheet(), ed.sel.r, ed.sel.c).h === v ? '' : v }))])),
+        v: Object.fromEntries([['top', '위', 'vtop'], ['center', '가운데', 'vmid'], ['bottom', '아래', 'vbot']].map(([v, t, ico]) =>
+            [v, q(ico, `세로 ${t} 맞춤`, '', () => setProp(ed, { v }))])),
+        wrap: q('wrapText', '줄 바꿈', '', () => toggleProp(ed, 'wrap'), '칸 안에서 줄 바꿈 (자동 줄 바꿈)'),
+        nf: el('select.xlsx-fsel.wide', { title: '표시 형식', 'aria-label': '표시 형식', onchange: e => setProp(ed, { nf: e.target.value }) },
             ...NUM_FMTS.map(([v, l]) => el('option', { value: v }, l)), el('option', { value: '', hidden: true }, '사용자 지정')),
     };
     const f = ed.fb;
-    const borderBtn = mini('테두리 ▾', '테두리', e => menuAt(e.currentTarget, BORDERS.map(([k, l]) => ({ label: l, onclick: () => setBorder(ed, k) }))));
+    const borderBtn = q('border', '테두리', '', e => menuAt(e.currentTarget, BORDERS.map(([k, l]) => ({ label: l, onclick: () => setBorder(ed, k) }))), '고른 칸 테두리 — 누르면 모양 고르기');
     ed.syncFmtBar = () => {
         const st = effStyle(ed, ed.sheet(), ed.sel.r, ed.sel.c);
         for (const k of ['b', 'i', 'u', 'wrap']) f[k].classList.toggle('on', !!st[k]);
         for (const [v, b] of Object.entries(f.h)) b.classList.toggle('on', st.h === v);
         for (const [v, b] of Object.entries(f.v)) b.classList.toggle('on', (st.v || 'bottom') === v);
         f.size.value = String(Math.round(st.size || 11));
+        f.color.style.setProperty('--c', /^#[0-9a-f]{6}$/i.test(st.color || '') ? st.color : '#000000');   // 한글처럼 '가' 밑 줄이 지금 글자 색
         const nf = st.nf || 'General';
         f.nf.value = NUM_FMTS.some(([v]) => v === nf) ? nf : '';
     };
+    // 한글 서식 도구 상자와 같은 짜임: 형식·크기 / 글자 단추·색·테두리·줄 바꿈 / 맞춤 / 채우기 / 셀 서식·소수 자리
+    const sep = () => el('span.hwp-qsep');
     return el('div.xlsx-fbar',
-        el('div.xlsx-frow', f.b, f.i, f.u, f.size, f.color),
-        el('div.xlsx-frow', el('div.hwp-seg', ...Object.values(f.h)), el('div.hwp-seg', ...Object.values(f.v)), f.wrap),
-        el('div.xlsx-frow', swatches(FILLS, hex => setProp(ed, { fill: hex })), borderBtn),
-        el('div.xlsx-frow', f.nf, mini('.0+', '소수 자리 늘리기', () => stepDec(ed, true)), mini('.0−', '소수 자리 줄이기', () => stepDec(ed, false))),
-        el('div.xlsx-frow', mini('셀 서식… (Ctrl+1)', '엑셀 [셀 서식] 창처럼 한꺼번에 고르기', () => openFormatDialog(ed), '.grow')));
+        el('div.hwp-qrow', f.nf, f.size),
+        el('div.hwp-qrow', f.b, f.i, f.u, sep(), f.color, borderBtn, f.wrap),
+        el('div.hwp-qrow', ...Object.values(f.h), sep(), ...Object.values(f.v)),
+        el('div.hwp-qrow', swatches(FILLS, hex => setProp(ed, { fill: hex }))),
+        el('div.hwp-qrow', mini('셀 서식… (Ctrl+1)', '셀 서식', () => openFormatDialog(ed), '엑셀 [셀 서식] 창처럼 한꺼번에 고르기 (Ctrl+1)', '.grow'),
+            mini('.0+', '소수 자리 늘리기', () => stepDec(ed, true)), mini('.0−', '소수 자리 줄이기', () => stepDec(ed, false))));
 }
 
 // [셀 서식] 팝업 (Ctrl+1): 표시 형식·맞춤·글꼴·테두리·채우기를 한 창에서 고르고 [확인]

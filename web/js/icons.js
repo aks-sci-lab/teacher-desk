@@ -1,4 +1,5 @@
-// 선 아이콘 (이모지 대신 한 가지 모양·색으로). 24×24, 선 굵기 1.8
+// 선 아이콘 (이모지 대신 한 가지 모양·색으로). 24×24, 선 굵기 1.8 — 앱 메뉴·한글·엑셀 편집기 막대가 모두 이 한 벌을 씀(D1 2026-12-14)
+// 값이 'M…' 이면 선 하나(path d), '<…' 이면 SVG 조각(rect·circle·여러 path).
 const PATHS = {
     today: 'M4 5h16v14H4z M4 10h16 M9 10v9',
     inbox: 'M4 13l2.5-7h11L20 13v6H4z M4 13h5l1 2h4l1-2h5',
@@ -37,7 +38,7 @@ const PATHS = {
     'neis-fill': 'M5 3h10l4 4v6 M5 3v18h7 M8 9h7 M8 13h4 M14 21l1-3.5 5.5-5.5 2.5 2.5L17.5 20z',
     pin: 'M9 4h6 M10 4v6l-3 4h10l-3-4V4 M12 14v7',
     shuffle: 'M4 7h3c5 0 5 10 10 10h3 M4 17h3c1.6 0 2.7-1 3.6-2.4 M13.4 9.4C14.3 8 15.4 7 17 7h3 M17 4l3 3-3 3 M17 14l3 3-3 3',
-    undo: 'M9 7L5 11l4 4 M5 11h9a5 5 0 0 1 0 10h-3',
+    undo: '<path d="M8.4 7.2 H15.6 a4.8 4.8 0 0 1 0 9.6 H9.6"/><path d="M10.8 3.6 7.2 7.2 l3.6 3.6"/>',   // D1: 한글·엑셀 편집기 막대와 같은 모양 (redo 와 짝)
     phone: 'M8 3h8v18H8z M11 18h2',
     compass: 'M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18z M15.5 8.5l-2 5-5 2 2-5z',
     users: 'M9 11a3.5 3.5 0 1 0 0-7a3.5 3.5 0 1 0 0 7z M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6 M16 4.5a3.5 3.5 0 0 1 0 6.5 M17.5 14.3c2 .8 3.5 3 3.5 5.7',
@@ -48,6 +49,61 @@ const PATHS = {
     globe: 'M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18z M3 12h18 M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9 M12 3C9.5 5.6 8.2 8.6 8.2 12s1.3 6.4 3.8 9',
     cloud: 'M7 18h10.5a4 4 0 0 0 .6-8A6 6 0 0 0 6.6 9.3 4.4 4.4 0 0 0 7 18z',
     wrench: 'M14.5 4a5 5 0 0 0-4.7 6.7L4 16.5 7.5 20l5.8-5.8A5 5 0 0 0 20 9.5l-3 3-3.5-3.5 3-3a5 5 0 0 0-2-1z',
+    // D1(2026-12-14): 한글 편집기 막대 그림(20칸 → 24칸으로 늘림)
+    history: '<path d="M4.8 12 a7.2 7.2 0 1 0 2.4 -5.4"/><path d="M3.6 3.6 v4.8 h4.8"/><path d="M12 8.4 v4.2 l3 1.8"/>',
+    save: '<path d="M4.8 3.6 h12 l3.6 3.6 v13.2 H4.8 z"/><path d="M8.4 3.6 v4.8 h7.2 V3.6 M8.4 20.4 v-6 h8.4 v6"/>',
+    download: '<path d="M12 3.6 v12 M7.2 10.8 l4.8 4.8 4.8 -4.8 M4.8 20.4 h14.4"/>',
+    redo: '<path d="M15.6 7.2 H8.4 a4.8 4.8 0 0 0 0 9.6 h6"/><path d="M13.2 3.6 l3.6 3.6 -3.6 3.6"/>',
+    folder: '<path d="M3.6 7.2 V4.8 h6 l2.4 2.4 h8.4 v12 H3.6 z"/>',
+    justify: '<path d="M3.6 6 h16.8 M3.6 10.8 h16.8 M3.6 15.6 h16.8 M3.6 20.4 h16.8"/>',
+    left: '<path d="M3.6 6 h16.8 M3.6 10.8 h10.8 M3.6 15.6 h16.8 M3.6 20.4 h10.8"/>',
+    center: '<path d="M3.6 6 h16.8 M6.6 10.8 h10.8 M3.6 15.6 h16.8 M6.6 20.4 h10.8"/>',
+    right: '<path d="M3.6 6 h16.8 M9.6 10.8 h10.8 M3.6 15.6 h16.8 M9.6 20.4 h10.8"/>',
+    table: '<rect x="3.6" y="4.8" width="16.8" height="14.4"/><path d="M3.6 9.6 h16.8 M3.6 14.4 h16.8 M9.6 4.8 v14.4 M15 4.8 v14.4"/>',
+    rowAdd: '<rect x="3.6" y="3.6" width="16.8" height="9.6"/><path d="M3.6 8.4 h16.8 M12 15.6 v6 M9 18.6 h6"/>',
+    rowDel: '<rect x="3.6" y="3.6" width="16.8" height="9.6"/><path d="M3.6 8.4 h16.8 M9 18.6 h6"/>',
+    colAdd: '<rect x="3.6" y="3.6" width="9.6" height="16.8"/><path d="M8.4 3.6 v16.8 M15.6 12 h6 M18.6 9 v6"/>',
+    colDel: '<rect x="3.6" y="3.6" width="9.6" height="16.8"/><path d="M8.4 3.6 v16.8 M15.6 12 h6"/>',
+    split: '<rect x="3.6" y="4.8" width="16.8" height="14.4"/><path d="M12 4.8 v14.4 M7.8 12 H3.6 M16.2 12 H20.4"/>',
+    eqw: '<rect x="3.6" y="6" width="16.8" height="12"/><path d="M9.6 6 v12 M15 6 v12"/>',
+    eqh: '<rect x="3.6" y="3.6" width="16.8" height="16.8"/><path d="M3.6 9.6 h16.8 M3.6 15 h16.8"/>',
+    fill: '<rect x="3.6" y="3.6" width="16.8" height="16.8" rx="1.2"/><path d="M3.6 13.2 l9.6 -9.6 h7.2 v7.2 l-9.6 9.6" fill="currentColor" fill-opacity=".25"/>',
+    vtop: '<rect x="3.6" y="3.6" width="16.8" height="16.8" rx="1.2"/><path d="M7.2 7.8 h9.6 M7.2 11.4 h9.6"/>',
+    vmid: '<rect x="3.6" y="3.6" width="16.8" height="16.8" rx="1.2"/><path d="M7.2 10.2 h9.6 M7.2 13.8 h9.6"/>',
+    vbot: '<rect x="3.6" y="3.6" width="16.8" height="16.8" rx="1.2"/><path d="M7.2 12.6 h9.6 M7.2 16.2 h9.6"/>',
+    merge: '<rect x="3.6" y="6" width="16.8" height="12"/><path d="M7.2 12 h9.6 M9.6 9.6 l-2.4 2.4 2.4 2.4 M14.4 9.6 l2.4 2.4 -2.4 2.4"/>',
+    indent: '<path d="M9.6 4.8 h10.8 M3.6 9.6 h16.8 M3.6 14.4 h16.8 M3.6 19.2 h16.8"/><path d="M3.6 3 l3 1.8 L3.6 6.6"/>',
+    outdent: '<path d="M3.6 4.8 h16.8 M9.6 9.6 h10.8 M9.6 14.4 h10.8 M9.6 19.2 h10.8"/><path d="M6.6 12.6 3.6 14.4 l3 1.8"/>',
+    marginMore: '<path d="M10.8 6 h9.6 M10.8 10.8 h9.6 M10.8 15.6 h9.6 M10.8 20.4 h9.6"/><path d="M3.6 9.6 l3.6 3.6 -3.6 3.6"/>',
+    marginLess: '<path d="M10.8 6 h9.6 M10.8 10.8 h9.6 M10.8 15.6 h9.6 M10.8 20.4 h9.6"/><path d="M7.2 9.6 l-3.6 3.6 3.6 3.6"/>',
+    replace: '<circle cx="9.6" cy="9.6" r="5.4"/><path d="M13.8 13.8 l3 3"/><path d="M14.4 4.8 h6 M17.4 1.8 V7.8"/>',
+    brush: '<path d="M4.8 4.8 h12 v4.8 H4.8 z"/><path d="M16.8 7.2 h2.4 v4.8 h-8.4 v3.6"/><path d="M9.6 15.6 h2.4 v6 H9.6 z"/>',
+    mark: '<path d="M6 15.6 l8.4 -9.6 3.6 3.6 -9.6 8.4 z"/><path d="M6 15.6 l-1.8 4.2 L8.4 18"/><path d="M3.6 21.6 h16.8" stroke-width="3" stroke="#f5c400"/>',
+    numList: '<path d="M9.6 6 h10.8 M9.6 12 h10.8 M9.6 18 h10.8"/><path d="M3.6 4.8 h1.8 v3.6 M3.36 8.4 h2.88 M3.24 14.64 c0.36 -0.96 2.64 -0.96 2.64 0.36 0 1.08 -2.76 1.68 -2.76 3 h2.88"/>',
+    bulList: '<path d="M9.6 6 h10.8 M9.6 12 h10.8 M9.6 18 h10.8"/><circle cx="4.56" cy="6" r="1.56" fill="currentColor"/><circle cx="4.56" cy="12" r="1.56" fill="currentColor"/><circle cx="4.56" cy="18" r="1.56" fill="currentColor"/>',
+    pic: '<rect x="3.6" y="4.8" width="16.8" height="14.4" rx="1.2"/><circle cx="9" cy="10.2" r="1.8"/><path d="M3.6 16.8 l5.4 -4.8 4.2 3.6 3 -2.4 4.2 3.6"/>',
+    pageBreak: '<path d="M6 2.4 v6 h12 V2.4 M6 21.6 v-6 h12 v6"/><path d="M2.4 12 h3.6 M8.4 12 h2.4 M13.2 12 h2.4 M18 12 h3.6" />',
+    // D1: 엑셀 편집기 막대 (그림 문자 대신)
+    cut: '<circle cx="6.5" cy="17.5" r="2.5"/><circle cx="17.5" cy="17.5" r="2.5"/><path d="M8.3 15.7 18 4 M15.7 15.7 6 4"/>',
+    erase: '<path d="M4 16l8.5-8.5 6 6-5.5 5.5H8z M9.5 11l6 6 M14 20.5h6"/>',
+    selectAll: '<path d="M4 8V4h4 M16 4h4v4 M20 16v4h-4 M8 20H4v-4"/><rect x="8" y="8" width="8" height="8"/>',
+    sortAsc: '<path d="M7 4v16 M3.5 7.5 7 4l3.5 3.5 M13 6h4 M13 12h6 M13 18h8"/>',
+    sortDesc: '<path d="M7 4v16 M3.5 16.5 7 20l3.5-3.5 M13 6h8 M13 12h6 M13 18h4"/>',
+    sort: '<path d="M8 4v16 M4.5 7.5 8 4l3.5 3.5 M16 20V4 M12.5 16.5 16 20l3.5-3.5"/>',
+    filter: '<path d="M4 5h16l-6 7.5V19l-4 2v-8.5z"/>',
+    sum: '<path d="M17 5H7l6 7-6 7h10"/>',
+    average: '<path d="M7 4.5h10 M8 9l8 11 M16 9 8 20"/>',
+    max: '<path d="M4 20h16 M7 20v-5 M12 20V9 M17 20v-7 M9.5 6 12 3.5 14.5 6"/>',
+    min: '<path d="M4 20h16 M7 20v-9 M12 20v-3 M17 20v-6 M9.5 10.5 12 13l2.5-2.5"/>',
+    freeze: '<rect x="3.5" y="3.5" width="17" height="17" rx="1.2"/><path d="M3.5 9h17 M9 3.5v17" stroke-width="2.8"/>',
+    rowHeight: '<path d="M4 7h16 M4 17h16 M12 3v18 M9.5 5.5 12 3l2.5 2.5 M9.5 18.5 12 21l2.5-2.5"/>',
+    colWidth: '<path d="M7 4v16 M17 4v16 M3 12h18 M5.5 9.5 3 12l2.5 2.5 M18.5 9.5 21 12l-2.5 2.5"/>',
+    hideRow: '<path d="M4 6h16 M4 18h16 M4 12h3 M10.5 12h3 M17 12h3"/>',
+    hideCol: '<path d="M6 4v16 M18 4v16 M12 4v3 M12 10.5v3 M12 17v3"/>',
+    unhide: '<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/>',
+    // D2(2026-12-14) 엑셀 서식 줄: 테두리(칸 네 개 선)·줄 바꿈(꺾인 화살표)
+    border: '<rect x="3.6" y="3.6" width="16.8" height="16.8"/><path d="M12 3.6v16.8 M3.6 12h16.8" stroke-dasharray="2 2"/>',
+    wrapText: 'M4 6h16 M4 12h12.5a3.5 3.5 0 0 1 0 7H12 M14.5 16.5L12 19l2.5 2.5 M4 18h4',
 };
 
 export function icon(name, cls = '') {
@@ -58,6 +114,7 @@ export function icon(name, cls = '') {
     svg.setAttribute('viewBox', '0 0 24 24');
     svg.setAttribute('aria-hidden', 'true');
     svg.setAttribute('class', `ic${cls ? ' ' + cls : ''}`);
+    if (d[0] === '<') { svg.innerHTML = d; return svg; }   // 고정 그림 조각만 (밖에서 온 글 아님)
     const path = document.createElementNS(ns, 'path');
     path.setAttribute('d', d);
     svg.append(path);

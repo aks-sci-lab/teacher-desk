@@ -1,6 +1,7 @@
 // 한글 편집기 (0.6.46) 핵심: rhwp(MIT, 브라우저 안 WASM) 의 HwpDocument 위에서 '칸' 단위로 읽고 고치기.
 // 칸 = 본문 문단 하나, 또는 표 칸 하나(칸 안 문단 여러 개). 안쪽에 표가 든 칸은 글 문단 하나씩.
 // 화면(DOM)을 쓰지 않아 node 로도 시험합니다 (tests/hwpedit-core.test.mjs).
+import { keepShape, DEL_ERR } from './tablecheck.js';
 
 const J = JSON.stringify;
 export const PX_TO_HWPUNIT = 75;   // 96dpi 화면 1px = 7200/96 HWPUNIT
@@ -275,7 +276,8 @@ function keepWidth(doc, sec, para, ctrl, before) {
     if (deltas.length) check(doc.resizeTableCells(sec, para, ctrl, J(deltas)));
 }
 
-// rhwp 0.9.1 은 칸이 합쳐진 표에 줄·칸을 더하거나 지우면 열 너비가 틀어짐 (학교 교과협의록 서식으로 확인) → 그런 표는 막음
+// rhwp 0.9.1 은 칸이 합쳐진 표에 줄·칸을 더하거나 지우면 열 너비가 틀어짐 (학교 교과협의록 서식으로 확인) → 그런 표는 막음.
+// 0.9.2 는 칸 경계가 줄마다 다른 표도 '합친 칸 있음'으로 봄(한컴처럼 칸 주소를 나눔) → 그런 표도 여기서 막힘 (K4 에서 풂)
 export function hasMerged(doc, sec, para, ctrl) {
     return JSON.parse(doc.getTableCellBboxes(sec, para, ctrl, 0)).some(c => c.colSpan > 1 || c.rowSpan > 1);
 }
@@ -288,15 +290,15 @@ function plainTable(doc, s) {
 const WRAPS = ['Square', 'TopAndBottom', 'BehindText', 'InFrontOfText'];
 
 export const TABLE = {
-    rowBelow(doc, s) { const [a, b, c] = plainTable(doc, s); return check(doc.insertTableRow(a, b, c, s.row, true)); },
-    deleteRow(doc, s) { const [a, b, c] = plainTable(doc, s); return check(doc.deleteTableRow(a, b, c, s.row)); },
+    // E1: 넣고·지운 뒤 '파일에 적힌 칸 너비'가 줄마다 달라지면 되돌림 (tablecheck.js)
+    rowBelow(doc, s) { const [a, b, c] = plainTable(doc, s); return keepShape(doc, a, b, c, () => check(doc.insertTableRow(a, b, c, s.row, true))); },
+    deleteRow(doc, s) { const [a, b, c] = plainTable(doc, s); return keepShape(doc, a, b, c, () => check(doc.deleteTableRow(a, b, c, s.row)), DEL_ERR); },
     colRight(doc, s) {
         const [a, b, c] = plainTable(doc, s);
         const before = tableWidth(doc, a, b, c).w;
-        check(doc.insertTableColumn(a, b, c, s.col + (s.colSpan || 1) - 1, true));
-        keepWidth(doc, a, b, c, before);
+        keepShape(doc, a, b, c, () => { check(doc.insertTableColumn(a, b, c, s.col + (s.colSpan || 1) - 1, true)); keepWidth(doc, a, b, c, before); });
     },
-    deleteCol(doc, s) { const [a, b, c] = plainTable(doc, s); return check(doc.deleteTableColumn(a, b, c, s.col)); },
+    deleteCol(doc, s) { const [a, b, c] = plainTable(doc, s); return keepShape(doc, a, b, c, () => check(doc.deleteTableColumn(a, b, c, s.col)), DEL_ERR); },
     mergeRight(doc, s) {
         const [a, b, c] = needTable(s);
         const end = s.col + (s.colSpan || 1);
@@ -750,9 +752,9 @@ export const PIC = {
 };
 
 // ---- rhwp 불러오기: 글루(rhwp.js)는 앱 안 web/vendor, 28MB WASM 은 jsdelivr 에서 받아 지문(SHA-256) 확인 뒤 씀 ----
-export const RHWP_VERSION = '0.9.1';
+export const RHWP_VERSION = '0.9.2';   // E1(12-14) 0.9.1 → 0.9.2: 칸 경계가 줄마다 다른 표에 줄을 넣으면 새 줄만 넓게 저장되던 것 고쳐짐
 export const RHWP_WASM_URL = `https://cdn.jsdelivr.net/npm/@rhwp/core@${RHWP_VERSION}/rhwp_bg.wasm`;
-export const RHWP_WASM_SHA256 = 'e2e56dfd387ffee5b0995d23e4a0086001407f12a045820eb61bd6a506c9abc1';
+export const RHWP_WASM_SHA256 = 'a26dc0eace2b4b4a59844eb334c9efacb31e4be4483e20c73aa0360c7db7ecb5';
 
 let loading = null;
 export function loadRhwp(progress = () => {}) {

@@ -63,7 +63,8 @@
 
 ## 엔진 받기·시험
 - 28MB WASM 은 저장소에 넣지 않음 → jsdelivr + SHA-256 `e2e56dfd…abc1`(`RHWP_WASM_SHA256`). CSP 에 `'wasm-unsafe-eval'`·connect-src jsdelivr 가 있어야 함(`desk/server.py`). (0.6.46)
-- 작업 PC 에 엔진이 없으면 `npm pack @rhwp/core@0.9.1` 로 같은 버전을 받아 지문이 같은지 확인하고 시험. (0.6.91)
+- 작업 PC 에 엔진이 없으면 `npm pack @rhwp/core@<core.js 의 RHWP_VERSION>` 로 같은 버전을 받아 지문이 같은지 확인하고 시험. (0.6.91, 12-14 부터 0.9.2)
+- 표 모양 검사는 화면 상자(`getTableCellBboxes` w)만 보면 안 됨: 0.9.1 은 화면은 고른데 파일만 틀어진 적 있음 → `tablecheck.js` 로 파일 값도. (E1 12-14)
 - Playwright 에서 jsdelivr 가 막혀 있으면 `page.route` 로 WASM 을 로컬 파일로 돌려줌. (0.6.104)
 - CI node 시험 목록(`.github/workflows/desk-portable.yml`)에 `hwp_caret`·`hwp_slots`·`hwp_shrink`·`hwpedit-session` 이 빠져 있음(REVAMP F18, 대기). 그 파일들은 로컬에서 꼭 돌림.
 - node 엔진은 큰 표를 쪽마다 나누지 않음(HANDOFF) → 쪽 전체가 표인 경우는 가짜 doc 객체로. 실제 한글 프로그램에서 저장본 열기는 아직 아무도 확인 못 함.
@@ -88,3 +89,4 @@
 - `insertPictureInCell` 은 '어울림'(떠 있는 그림)으로 넣음 → 큰 칸에선 다음 쪽 칸 맨 위로 튐. 넣자마자 `treatAsChar:true`.
 - 한컴에서 만든 hwp 서식은 그림을 글자처럼으로 바꿔도 그 문단 줄 높이를 엔진이 다시 안 잼(칸이 안 늘고 그림이 잘림). 가짜 hwpx 로는 재현 안 됨 → 빈칸 넣었다 지우기(`reflowCellPara`). 진짜 서식으로 꼭 확인.
 - 글자처럼 그림이 줄 글 뒤에 붙으면 엔진이 다음 줄로 안 넘겨 칸 밖이 잘림 → 큰 그림은 문단을 나눠 제 줄에.
+- 크롬 보통 탭은 Ctrl+N·Ctrl+T·Ctrl+Shift+T 를 페이지에 안 줌(전용 창 `--app` 에서만 받음). Playwright 는 브라우저 단축키를 안 거쳐서 시험에선 다 되는 것처럼 보임 → 그 일은 단추·오른쪽 클릭에도 남기고 학교 PC 에서 확인. (K1 12-14)
