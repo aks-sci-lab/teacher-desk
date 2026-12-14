@@ -60,6 +60,28 @@ class ProviderTests(unittest.TestCase):
                 if provider == "openai":
                     self.assertFalse(payload["store"])
 
+    def test_memory_note_is_masked_on_the_external_path(self):
+        """🧠 기억 글은 공개 자료 검사를 거치지 않으므로, 외부로 갈 때 업무자료와 같은 규칙으로 가리고 답에서 되돌림(2026-12-14)."""
+        self.env.db.conn.execute("INSERT INTO eval_seat (eval_id, code, label) VALUES ('e1', 'c1', '10315 김가온')")
+        self.env.db.conn.commit()
+        memory = "- 최별빛 학생 보호자 연락처는 010-1234-5678 임\n- 김가온(10315)은 화요일마다 상담함"
+        question = "달이 빛나는 원리를 설명해 줘"
+        reply = {"choices": [{"message": {"content": "[학생1]·[이름1] 건은 [전화1] 로 연락"}}]}
+        with patch("desk.providers._request", return_value=reply) as request:
+            text = providers.ask(self.env.db, self.env.config, question, provider="compat", confirmed=True, memory=memory)
+        sent = json.dumps(request.call_args.args[2], ensure_ascii=False)
+        for private in ("최별빛", "010-1234-5678", "김가온", "10315"):
+            self.assertNotIn(private, sent, private)
+        self.assertIn("달이 빛나는 원리", sent)
+        self.assertEqual(text, "최별빛·김가온 건은 010-1234-5678 로 연락")
+        self.env.config.update({"ai_claude_cli_model": "sonnet"})
+        with patch("desk.cliai.ask", return_value="[이름1] 확인") as cli:
+            text = providers.ask(self.env.db, self.env.config, question, provider="claude_cli", confirmed=True, memory=memory)
+        prompt = cli.call_args.args[2]
+        self.assertNotIn("김가온", prompt)
+        self.assertIn("질문:\n" + question, prompt)
+        self.assertEqual(text, "김가온 확인")
+
     def test_consent_privacy_and_validation_fail_before_network(self):
         add_text_item(self.env.db, "edufine", "부서별 보고서 제출 대상 목록입니다", title="비공개 회의 계획 안내")
         with patch("desk.providers._request") as request:

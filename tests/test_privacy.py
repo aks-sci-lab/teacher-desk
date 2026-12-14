@@ -62,6 +62,37 @@ class PrivacyTests(unittest.TestCase):
         safe, m = privacy.protect(TEXT, self.env.config, self.env.db, ask=lambda *a, **k: "모르겠어요")
         self.assertEqual(m.guard, "fallback")
 
+    def test_guard_checks_chunk_borders(self):
+        """조각 경계(3,000자)에 걸친 이름은 앞뒤 조각을 겹쳐 살펴서 찾음(예전엔 두 조각에 반씩 잘려 빠짐)."""
+        text = "a " * 1499 + "홍길순 님이 서류를 보냄. " + "b " * 200          # '홍길순' 이 2998~3000 번째 글자
+        self.assertEqual(text[2998:3001], "홍길순")
+
+        def fake_ask(base, model, prompt, **kw):
+            body = prompt.split("[글]\n", 1)[1]
+            return json.dumps({"people": ["홍길순"] if "홍길순" in body else [], "other": []}, ensure_ascii=False)
+        safe, m = privacy.protect(text, self.env.config, self.env.db, ask=fake_ask)
+        self.assertNotIn("홍길순", safe)
+        self.assertEqual(m.guard, "ok")
+
+    def test_guard_find_is_hidden_everywhere_and_long_text_is_partial(self):
+        """한 조각에서 찾은 글자는 글 전체에서 가리고, 24,000자 넘는 글은 앞부분만 살폈다고 남김."""
+        text = "홍길순 님 민원. " + "a " * 13000 + "뒤쪽에도 홍길순 님, 그리고 남궁민수 님"
+        self.assertGreater(len(text), privacy.GUARD_MAX)
+        asked = []
+
+        def fake_ask(base, model, prompt, **kw):
+            body = prompt.split("[글]\n", 1)[1]
+            asked.append(body)
+            return json.dumps({"people": [n for n in ("홍길순", "남궁민수") if n in body], "other": []}, ensure_ascii=False)
+        safe, m = privacy.protect(text, self.env.config, self.env.db, ask=fake_ask)
+        self.assertNotIn("홍길순", safe)                           # 살피지 않은 뒷부분의 같은 이름도 가림
+        self.assertIn("남궁민수", safe)                             # 뒷부분에만 있는 이름은 로컬 AI 가 못 봄 → 상태로 알림
+        self.assertFalse(any("남궁민수" in body for body in asked))
+        self.assertEqual(m.guard, "partial")
+        meta = self.env.db.get_meta("privacy_guard")
+        self.assertEqual(meta["state"], "partial")
+        self.assertIn("24,000", meta["reason"])
+
     def test_api_work_ai_sends_masked_and_restores_answer(self):
         """업무자료 AI = OpenAI 호환 API: 외부로 가는 글에는 이름·번호가 없고, 답은 원래 이름으로 돌아옴."""
         def guard(base, model, prompt, **kw):
