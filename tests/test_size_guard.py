@@ -39,7 +39,7 @@ CEILING = {
     "web/css/desk.css": 2650,
     "web/js/hwp/core.js": 800,
     "web/js/views/classroom.js": 700,
-    "web/js/views/hwpedit.js": 2400,
+    "web/js/views/hwpedit.js": 2050,   # K0(12-14) 막대·단축키·작은 창을 hwpbar·hwpkeys·hwpdlg 로 나눠 1,988줄
     "web/js/views/messenger.js": 650,
     "web/js/views/settings.js": 1100,
     # 교육과정 앱(예전 curriculum-planner 에서 들여온 그대로, 고칠 때 조금씩 나눔)
@@ -108,7 +108,7 @@ CHAR_CEILING = {
     "web/exam/js/13-exam-editor2.js": 81_000,
     "web/exam/js/14-exam-check.js": 64_000,
     "web/js/hwp/core.js": 46_000,
-    "web/js/views/hwpedit.js": 136_000,
+    "web/js/views/hwpedit.js": 102_000,   # K0(12-14) 나눠서 98,280자
     "web/js/views/settings.js": 64_000,
 }
 

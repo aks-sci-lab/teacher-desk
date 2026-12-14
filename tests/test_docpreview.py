@@ -25,7 +25,8 @@ class DocPreviewTests(unittest.TestCase):
     def test_view_mode_wiring(self):
         ed = read("js/views/hwpedit.js")
         self.assertIn("this.viewing = !!src.view", ed)
-        self.assertIn("if (this.viewing && !typing && !viewKeyOk(e)) return viewHint(e);", ed)
+        # 단축키는 hwpkeys.js (K0 에서 hwpedit.js 의 key() 를 옮김)
+        self.assertIn("if (ed.viewing && !typing && !viewKeyOk(e)) return viewHint(e);", read("js/views/hwpkeys.js"))
         self.assertIn("this.ime.readOnly = this.viewing", ed)
         self.assertIn("if (this.viewing) { e.preventDefault(); return; }", ed)   # 붙여 넣기 막음
         self.assertIn("if (!this.viewing) this.deleteSel();", ed)                 # 잘라 내기는 복사만
