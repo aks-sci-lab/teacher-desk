@@ -14,6 +14,8 @@ from pathlib import Path
 from tools import build_web
 
 ROOT = Path(__file__).resolve().parents[1]
+# 윈도우 ZIP 안에서는 pass/ 가 teacher-desk 옆(TeacherDesk/pass)에 있음
+PASS = next((d for d in (ROOT / "pass", ROOT.parent / "pass") if (d / "pass-codec.js").is_file()), ROOT / "pass")
 
 
 def run(repo, *args):
@@ -190,7 +192,7 @@ class RealTreeTests(unittest.TestCase):
                 self.assertTrue(rel, f"{f.name}: 학생 페이지 자리(pass/)를 통째로 엶")
                 self.assertFalse(rel.endswith(build_web.SKIP_PASS_FILES), f"{f.name}: {rel}")
                 self.assertNotIn(rel.split("/")[0], build_web.SKIP_PASS, f"{f.name}: {rel}")
-                self.assertTrue((ROOT / "pass" / rel).is_file(), f"{f.name}: pass/{rel} 가 없음")
+                self.assertTrue((PASS / rel).is_file(), f"{f.name}: pass/{rel} 가 없음")
         self.assertIn("pass-codec.js", seen)
         self.assertIn("eval/js/sheet.js", seen)
         passes = (ROOT / "web" / "js" / "views" / "passes.js").read_text(encoding="utf-8")
