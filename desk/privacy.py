@@ -89,13 +89,21 @@ class Masker:
 
 
 def parse_found(answer):
-    """로컬 LLM 답에서 {"people": [...], "other": [...]} 를 꺼냄. 모양이 틀리면 ValueError."""
-    m = re.search(r"\{.*\}", answer or "", re.S)
-    if not m:
+    """로컬 LLM 답에서 {"people": [...], "other": [...]} 를 꺼냄. 모양이 틀리면 ValueError.
+    답 앞뒤에 말·다른 중괄호가 섞여도 '{' 자리마다 읽어 보아 people·other 가 든 첫 묶음을 씀
+    (전에는 첫 '{' 부터 끝 '}' 까지를 한 덩어리로 읽어, 말이 섞이면 찾은 이름까지 버리고 규칙만 썼음)."""
+    text, dec, data = answer or "", json.JSONDecoder(), None
+    for m in re.finditer(r"\{", text):
+        try:
+            got = dec.raw_decode(text, m.start())[0]
+        except ValueError:
+            continue
+        if isinstance(got, dict) and (data is None or "people" in got or "other" in got):
+            data = got
+            if "people" in got or "other" in got:
+                break
+    if data is None:
         raise ValueError("JSON 없음")
-    data = json.loads(m.group(0))
-    if not isinstance(data, dict):
-        raise ValueError("모양 다름")
     people = data.get("people") or []
     other = data.get("other") or []
     if not isinstance(people, list) or not isinstance(other, list):
