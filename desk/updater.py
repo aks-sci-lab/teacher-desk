@@ -15,7 +15,7 @@ import urllib.request
 from datetime import datetime
 from pathlib import Path
 
-from . import updsig
+from . import VERSION, updsig
 
 LATEST_JSON = "https://github.com/aks-sci-lab/teacher-desk/releases/download/desk-latest/latest.json"
 # 0.6.29 보안: 예전 예비 주소(실험실 저장소)는 옛 버전이 남아 있어 뺌. 받은 ZIP 은 latest.json 의 sha256 과 맞을 때만 설치.
@@ -131,7 +131,10 @@ def _q(s):
 def build_script(app_dir, pid, zip_urls, relaunch=True, open_browser=True, sha_url=None, want_sha=None):
     """업데이트 창이 실행할 PowerShell (업무 데스크가 끝나길 기다렸다가 파일을 바꾸고 다시 켬).
     sha_url(latest.json)이 있으면 그 안의 sha256 과 받은 ZIP 이 같을 때만 바꿈 (0.6.29).
-    want_sha(서명이 확인된 sha256)가 있으면 그 값과 같을 때만 바꿈 — 업데이트 창이 latest.json 을 다시 받지 않음 (0.6.158)."""
+    want_sha(서명이 확인된 sha256)가 있으면 그 값과 같을 때만 바꿈 — 업데이트 창이 latest.json 을 다시 받지 않음 (0.6.158).
+    업무 데스크가 1분 안에 꺼지지 않으면 바꾸지 않음(켜진 프로그램 밑의 파일을 바꾸지 않게).
+    파일 바꾸기는 받은 새 버전의 python 이 desk/updapply.py 로 함(바뀐 파일만·쓰는 중이면 안 바꿈·실패하면 되돌림).
+    그 도구가 돌지 못할 때만 예전처럼 robocopy(다시 해 보기는 3번까지)."""
     app = str(Path(app_dir))
     # 확인값 계산·JSON 읽기는 Get-FileHash·ConvertFrom-Json 대신 .NET 을 바로 씀:
     # PowerShell 7 에서 불리면 모듈이 섞여 그 명령을 못 찾음 (Expand-Archive 와 같은 문제, CI 0.6.29)
@@ -155,6 +158,7 @@ def build_script(app_dir, pid, zip_urls, relaunch=True, open_browser=True, sha_u
     restart = (f"Start-Process -FilePath (Join-Path $dir 'start-desk.bat') -ArgumentList '{args}' "
                "-WorkingDirectory $dir" if relaunch else "Write-Host ' (다시 켜기 생략)'")
     return f"""$ErrorActionPreference = 'Stop'
+$ProgressPreference = 'SilentlyContinue'
 $Host.UI.RawUI.WindowTitle = '업무 데스크 업데이트'
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 $dir = {_q(app)}
@@ -164,21 +168,43 @@ function Log($m) {{ Write-Host (' ' + $m); try {{ Add-Content -LiteralPath $log 
 Write-Host ''
 Log '업무 데스크를 새 버전으로 바꾸는 중입니다. 이 창은 저절로 닫힙니다.'
 try {{ Wait-Process -Id {int(pid)} -Timeout 30 -ErrorAction SilentlyContinue }} catch {{}}
+if (Get-Process -Id {int(pid)} -ErrorAction SilentlyContinue) {{
+  Log '업무 데스크가 아직 꺼지는 중이라 조금 더 기다립니다.'
+  try {{ Wait-Process -Id {int(pid)} -Timeout 30 -ErrorAction SilentlyContinue }} catch {{}}
+}}
 Start-Sleep -Seconds 1
 $tmp = Join-Path $env:TEMP ('desk-update-' + [guid]::NewGuid())
 New-Item -ItemType Directory -Path $tmp | Out-Null
 try {{
+  if (Get-Process -Id {int(pid)} -ErrorAction SilentlyContinue) {{ throw '업무 데스크가 꺼지지 않아 이번에는 바꾸지 않았습니다 (다음에 켤 때 다시 바꿉니다)' }}
   $got = $false
   foreach ($url in @({urls})) {{ try {{ Invoke-WebRequest -UseBasicParsing -Uri $url -OutFile (Join-Path $tmp 'desk.zip'); $got = $true; break }} catch {{ Log ('받지 못함: ' + $url) }} }}
   if (-not $got) {{ throw '새 버전을 내려받지 못했습니다' }}{verify}
   Add-Type -AssemblyName System.IO.Compression.FileSystem   # Expand-Archive 는 PowerShell 7 모듈이 섞이면 실패 (0.6.14)
   [IO.Compression.ZipFile]::ExtractToDirectory((Join-Path $tmp 'desk.zip'), $tmp)
   $new = Join-Path $tmp 'TeacherDesk'
-  if (-not (Test-Path (Join-Path $new 'teacher-desk\\desk.py'))) {{ throw '받은 파일이 업무 데스크가 아닙니다' }}
-  robocopy (Join-Path $new 'teacher-desk') $dir /E /XD data /XF config.json /NFL /NDL /NJH /NJS /NP | Out-Null
-  if ($LASTEXITCODE -ge 8) {{ throw ('프로그램 파일을 바꾸지 못했습니다 (robocopy ' + $LASTEXITCODE + ')') }}
-  robocopy (Join-Path $new 'pass') (Join-Path $root 'pass') /E /NFL /NDL /NJH /NJS /NP | Out-Null
-  $start = Join-Path $new 'START-HERE.txt'; if (Test-Path $start) {{ Copy-Item $start $root -Force }}
+  $src = Join-Path $new 'teacher-desk'
+  if (-not (Test-Path (Join-Path $src 'desk.py'))) {{ throw '받은 파일이 업무 데스크가 아닙니다' }}
+  $rc = -1
+  $py = Join-Path $src 'python\\python.exe'
+  $tool = Join-Path $src 'desk\\updapply.py'
+  if ((Test-Path $py) -and (Test-Path $tool)) {{
+    try {{ & $py -X utf8 $tool apply $src $dir --log $log | Out-Null; $rc = $LASTEXITCODE }} catch {{ $rc = -1 }}
+  }}
+  if ($rc -eq 40) {{ throw '프로그램 파일을 바꾸지 않았습니다 (쓰는 중인 파일이 있거나 디스크에 빈 곳이 모자람)' }}
+  if ($rc -eq 41) {{ throw '프로그램 파일을 바꾸다 멈췄습니다. 업무 데스크가 켜지지 않으면 update-desk.bat 을 실행해 주세요' }}
+  if ($rc -ne 0) {{
+    Log '바꾸기 도구를 쓰지 못해 예전 방식으로 바꿉니다.'
+    $out = robocopy $src $dir /E /XD data /XF config.json /R:3 /W:2 /NFL /NDL /NJH /NJS /NP
+    if ($LASTEXITCODE -ge 8) {{
+      $code = $LASTEXITCODE
+      $out | Where-Object {{ "$_".Trim() }} | Select-Object -Last 6 | ForEach-Object {{ Log ('robocopy: ' + "$_".Trim()) }}
+      throw ('프로그램 파일을 바꾸지 못했습니다 (robocopy ' + $code + ')')
+    }}
+  }}
+  robocopy (Join-Path $new 'pass') (Join-Path $root 'pass') /E /R:3 /W:2 /NFL /NDL /NJH /NJS /NP | Out-Null
+  if ($LASTEXITCODE -ge 8) {{ Log ('학생 페이지 파일은 바꾸지 못했습니다 (robocopy ' + $LASTEXITCODE + '). 프로그램은 새 버전입니다.') }}
+  $start = Join-Path $new 'START-HERE.txt'; if (Test-Path $start) {{ try {{ Copy-Item $start $root -Force }} catch {{}} }}
   Log '업데이트를 마쳤습니다.'
 }} catch {{
   Log ('업데이트 실패: ' + $_.Exception.Message + ' — 지금 버전으로 켭니다.')
@@ -190,15 +216,20 @@ try {{
 """
 
 
-def start_update(app_dir, pid=None, zip_urls=None, open_browser=True):
-    """업데이트 창을 따로 띄움 (이 프로그램은 곧바로 끝나야 함)."""
+def start_update(app_dir, pid=None, zip_urls=None, open_browser=True, current=None):
+    """업데이트 창을 따로 띄움 (이 프로그램은 곧바로 끝나야 함). current 는 지금 버전(시험용, 기본은 이 앱의 버전)."""
     sha_url = os.environ.get("DESK_UPDATE_JSON") or LATEST_JSON
     if os.environ.get("DESK_UPDATE_URL"):   # 개발용 시험: 다른 ZIP (확인값은 DESK_UPDATE_JSON 이 있을 때만)
         zip_urls = [os.environ["DESK_UPDATE_URL"]]
         sha_url = os.environ.get("DESK_UPDATE_JSON")
     want_sha = None
     if updsig.enforced() and sha_url:   # 0.6.158: 서명이 확인된 배포 정보의 sha256 만 믿음(실패하면 설치하지 않고 예외)
-        want_sha = str(fetch_latest(sha_url, timeout=10).get("sha256") or "")
+        info = fetch_latest(sha_url, timeout=10)
+        want_sha = str(info.get("sha256") or "")
+        if not re.fullmatch(r"[0-9a-fA-F]{64}", want_sha):   # 확인값이 없으면 ZIP 확인이 통째로 빠지므로 멈춤
+            raise updsig.SignatureError("배포 정보에 확인값(sha256)이 없습니다")
+        if parse_version(info.get("version")) <= parse_version(current or VERSION):   # 확인한 뒤 배포 정보가 옛것으로 바뀐 경우
+            raise updsig.SignatureError("배포 정보의 버전이 지금 버전보다 높지 않습니다")
         sha_url = None
     script = build_script(app_dir, pid or os.getpid(), zip_urls or ZIP_URLS,
                           relaunch=not os.environ.get("DESK_NO_RELAUNCH"), open_browser=open_browser,

@@ -108,7 +108,7 @@ class SignedLatestTests(unittest.TestCase):
         url = self.put({"version": "0.9.0", "sha256": sha})
         with patch.dict(os.environ, {"DESK_UPDATE_JSON": url, "DESK_NO_RELAUNCH": "1"}), \
                 patch("desk.updater.subprocess.Popen") as popen:
-            path = updater.start_update(str(self.dir), pid=1)
+            path = updater.start_update(str(self.dir), pid=1, current="0.1.0")
         script = Path(path).read_text(encoding="utf-8-sig")
         self.assertIn(f"$want = '{sha}'", script)
         self.assertNotIn("latest.json", script)    # 업데이트 창이 배포 정보를 다시 받지 않음(바꿔치기 틈 없음)
@@ -121,6 +121,17 @@ class SignedLatestTests(unittest.TestCase):
             with self.assertRaises(updsig.SignatureError):
                 updater.start_update(str(self.dir), pid=1)
         popen.assert_not_called()
+
+    def test_start_update_needs_sha_and_a_newer_version(self):
+        """서명은 맞아도 확인값이 없거나(ZIP 확인이 통째로 빠짐) 지금보다 높지 않은 버전이면 설치하지 않음."""
+        for info, current in (({"version": "0.9.0"}, "0.1.0"), ({"version": "0.9.0", "sha256": "zz"}, "0.1.0"),
+                              ({"version": "0.9.0", "sha256": "b" * 64}, "0.9.0"),
+                              ({"version": "0.9.0", "sha256": "b" * 64}, "0.9.1")):
+            url = self.put(info)
+            with patch.dict(os.environ, {"DESK_UPDATE_JSON": url}), patch("desk.updater.subprocess.Popen") as popen:
+                with self.assertRaises(updsig.SignatureError, msg=(info, current)):
+                    updater.start_update(str(self.dir), pid=1, current=current)
+            popen.assert_not_called()
 
     def test_build_script_rejects_odd_sha(self):
         with self.assertRaises(ValueError):

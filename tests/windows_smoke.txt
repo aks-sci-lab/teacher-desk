@@ -12,6 +12,7 @@ test_update_notify     # 업데이트 알림
 test_update_ui
 test_updater_watch
 test_updsig            # 업데이트 서명 확인
+test_updapply          # 업데이트 때 파일 바꾸기·되돌리기 (윈도우에서만 도는 잠긴 파일 시험)
 test_coolpower         # 쿨메신저 창·절전
 test_cool_hidden
 test_cool_restart_a11y
