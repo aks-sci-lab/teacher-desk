@@ -62,6 +62,19 @@ class PrivacyTests(unittest.TestCase):
         safe, m = privacy.protect(TEXT, self.env.config, self.env.db, ask=lambda *a, **k: "모르겠어요")
         self.assertEqual(m.guard, "fallback")
 
+    def test_local_answer_with_talk_and_other_braces_still_counts(self):
+        """로컬 AI 가 JSON 앞뒤에 말·중괄호를 섞어 답해도 찾은 이름을 버리지 않음(전에는 규칙만 쓰고 이름이 그대로 나감)."""
+        answer = '생각: {이름이 하나 보임}\n답: {"people": ["홍길순"], "other": []}\n참고 {끝}'
+        safe, m = privacy.protect(TEXT, self.env.config, self.env.db, ask=lambda *a, **k: answer)
+        self.assertEqual(m.guard, "ok")
+        self.assertNotIn("홍길순", safe)
+        self.assertEqual(privacy.parse_found('{"people": ["가", "나"], "other": ["다"]}'), (["가", "나"], ["다"]))
+        self.assertEqual(privacy.parse_found("{}"), ([], []))                    # 찾은 것이 없다는 빈 답은 그대로 받음
+        self.assertEqual(privacy.parse_found('{"note": 1} {"people": ["가"]}'), (["가"], []))
+        for bad in ("", "모르겠어요", "{이름 없음}", '["홍길순"]', '{"people": "홍길순"}'):
+            with self.assertRaises(ValueError):
+                privacy.parse_found(bad)
+
     def test_guard_checks_chunk_borders(self):
         """조각 경계(3,000자)에 걸친 이름은 앞뒤 조각을 겹쳐 살펴서 찾음(예전엔 두 조각에 반씩 잘려 빠짐)."""
         text = "a " * 1499 + "홍길순 님이 서류를 보냄. " + "b " * 200          # '홍길순' 이 2998~3000 번째 글자
