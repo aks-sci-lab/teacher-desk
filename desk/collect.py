@@ -28,15 +28,20 @@ def content_hash(text):
     return hashlib.sha256(" ".join(text.split()).encode("utf-8")).hexdigest()
 
 
-def add_text_item(db, source, text, title=None, received_at=None, file_path=None, ref=None, images=None):
+def add_text_item(db, source, text, title=None, received_at=None, file_path=None, ref=None, images=None,
+                  same_time=False):
     """글 하나를 분석해 수신함에 저장. 같은 내용이 이미 있으면 None.
+    same_time(받은 시각이 분명한 쿨메신저 쪽지): 내용과 받은 시각이 둘 다 같아야 같은 글 — 매주 같은 글로 오는
+    공지가 두 번째부터 버려지던 것. 같은 쪽지를 다시 읽으면(경로 바뀜·다시 읽기) 시각도 같아 여전히 한 번만.
     source 가 'cool_sent'(내가 보낸 쪽지)이면 일정 후보·알림·AI 요약에 쓰지 않고 읽은 것으로 저장."""
     text = fix_surrogates(text).strip()
     title = fix_surrogates(title) if title else title
     if not text:
         return None
     h = content_hash(text)
-    if db.one("SELECT id FROM items WHERE content_hash = ?", (h,)):
+    same_time = bool(same_time and received_at)
+    if db.one("SELECT id FROM items WHERE content_hash = ?" + (" AND received_at = ?" if same_time else ""),
+              (h, received_at) if same_time else (h,)):
         return None
     received_at = received_at or now_str()
     ref = ref or datetime.strptime(received_at[:10], "%Y-%m-%d").date()
@@ -44,7 +49,7 @@ def add_text_item(db, source, text, title=None, received_at=None, file_path=None
     if source == "cool_sent":
         analysis = {**analysis, "events": []}   # 내가 쓴 글의 날짜는 일정이 아님
     item_id = db.add_item(source, analysis["title"], text, received_at, analysis,
-                          content_hash=h, file_path=file_path, images=images)
+                          content_hash=h, file_path=file_path, images=images, same_time=same_time)
     if item_id is None:
         return None
     if source == "cool_sent":
@@ -480,7 +485,7 @@ def scan_cool_sent(db, path, stats):
     for m in memos:
         received = (m["when"] or datetime.now()).strftime("%Y-%m-%d %H:%M:%S")
         add_text_item(db, "cool_sent", cool_sent_text(m), title=cool_title(m["title"], m["body"]), received_at=received,
-                      file_path=f"{path}#sent:{m['rowid']}", images=m.get("images") or [])
+                      file_path=f"{path}#sent:{m['rowid']}", images=m.get("images") or [], same_time=bool(m["when"]))
     if top is not None:
         db.set_meta(key, top)
 
@@ -692,7 +697,7 @@ def scan_cool_memo(db, name, stats, path=""):
         received = (m["when"] or datetime.now()).strftime("%Y-%m-%d %H:%M:%S")
         sent = m.get("mine")
         res = add_text_item(db, "cool_sent" if sent else "cool", text, title=cool_title(m["title"], m["body"]), received_at=received,
-                            file_path=f"{path}#{m['rowid']}", images=m.get("images") or [])
+                            file_path=f"{path}#{m['rowid']}", images=m.get("images") or [], same_time=bool(m["when"]))
         if res:   # 12-09 원문처럼 보이게: 표·굵게·밑줄·색·링크를 걸러 둔 원문 (desk/memohtml.py)
             memohtml.save(db, res["id"], m.get("raw"))
         if res and not sent:   # 내가 보낸 쪽지는 새 자료 수·알림에 세지 않음

@@ -1,6 +1,6 @@
 // 결석계: 작성 → 미리보기 → 인쇄 → 기록
 import { api } from '../api.js';
-import { el, clear, toast, guarded, todayIso, dayLabel, longDate, monthKey, dayHead, askConfirm } from '../ui.js';
+import { el, clear, toast, guarded, oneAtATime, todayIso, dayLabel, longDate, monthKey, dayHead, askConfirm } from '../ui.js';
 import { refreshSide, on, emit, openPopup } from '../shell.js';
 import { store } from '../store.js';
 import { openForm, fitPreview } from './passes.js';
@@ -8,7 +8,7 @@ import { slipKindSeg } from './slipform.js';
 
 const TYPE_LABELS = { '질병': '병결', '출석인정': '인정결', '기타': '기타결', '미인정': '미인정결' };
 let absences = [];
-let selectedDate = todayIso();
+let selectedDate = todayIso();   // 목록이 보여 주는 달 (새 결석계의 날짜 기본값으로는 쓰지 않음 — 늘 오늘)
 
 async function loadDay() {
     absences = await api.get(`/api/absences?month=${monthKey(selectedDate)}`);
@@ -118,8 +118,8 @@ export function openAbsenceForm(initial = {}) {
     const a = {
         student_name: '',
         student_number: null,
-        start_date: selectedDate,
-        end_date: selectedDate,
+        start_date: todayIso(),   // 열 때마다 오늘 (전에는 화면을 켠 날·마지막 저장일이 남았음)
+        end_date: todayIso(),
         absence_type: '질병',
         reason: '',
         guardian_name: '',
@@ -192,7 +192,7 @@ export function openAbsenceForm(initial = {}) {
                         else redraw();
                     },
                 }));
-            const save = async printAfter => {
+            const save = oneAtATime(async printAfter => {   // 저장이 끝나기 전에 또 눌러도 한 장만
                 if (!a.student_name.trim()) return toast('학생을 고르거나 이름을 입력하세요', 'error');
                 if (!a.reason.trim()) return toast('결석 사유를 입력하세요', 'error');
                 if (!TYPE_LABELS[a.absence_type]) return toast('결석 종류를 고르세요', 'error');
@@ -212,7 +212,7 @@ export function openAbsenceForm(initial = {}) {
                 tab.close();
                 openAbsence(saved);
                 if (printAfter) printAbsence(saved);
-            };
+            });
             const known = store.students.some(s => s.number === a.student_number && s.name === a.student_name);
             const manual = el('div.student-row', { hidden: !!student && (known || !a.student_name) }, number, name);
             if (student && a.student_name && !known) student.value = 'manual';

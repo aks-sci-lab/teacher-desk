@@ -67,6 +67,21 @@ export function guarded(fn) {
     };
 }
 
+// 저장 단추를 연달아 눌러도 한 번만: 앞 일이 끝날 때까지 다시 부르면 아무것도 하지 않음.
+// 단추 여러 개가 같은 일을 하면([저장]·[저장하고 인쇄]) 한 번 감싼 함수를 같이 씀 (리포트 ⑤: 두 번 누르면 두 장)
+export function oneAtATime(fn) {
+    let busy = false;
+    return async (...args) => {
+        if (busy) return undefined;
+        busy = true;
+        try {
+            return await fn(...args);
+        } finally {
+            busy = false;
+        }
+    };
+}
+
 export const WD = '일월화수목금토';
 
 export function pad(n) {

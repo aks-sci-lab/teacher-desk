@@ -4,6 +4,7 @@ import re
 from datetime import date, timedelta
 
 from .db import now_str
+from .queries import next_serial
 from .timetable import P_GRADES
 
 TYPES = ("질병", "출석인정", "기타", "미인정")
@@ -65,8 +66,7 @@ def record(db, row, grade=""):
 
 def save(db, fields):
     with db.lock:
-        n = db.one("SELECT COUNT(*) AS n FROM absences WHERE start_date = ?", (fields["start_date"],))["n"] + 1
-        fields = {**fields, "serial": fields["start_date"].replace("-", "") + f"-{n:02d}", "created_at": now_str()}
+        fields = {**fields, "serial": next_serial(db, "absences", fields["start_date"]), "created_at": now_str()}
         absence_id = db.execute(
             f"INSERT INTO absences({', '.join(fields)}) VALUES({', '.join('?' * len(fields))})", tuple(fields.values()))
     db.log(f"결석계 작성 {fields['serial']}")

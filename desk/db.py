@@ -522,9 +522,9 @@ class DB:
 
     # ---- 수신 항목 ----
     def add_item(self, source, title, body, received_at, analysis, content_hash=None, file_path=None,
-                 registered=None, images=None):
-        """분석 결과(extract.analyze)와 함께 항목과 일정을 한 번에 저장.
-
+                 registered=None, images=None, same_time=False):
+        """분석 결과(extract.analyze)와 함께 항목과 일정을 한 번에 저장. 같은 글이 이미 있으면 None
+        (same_time: 받은 시각까지 같아야 같은 글 — 되풀이해 오는 쿨메신저 공지, collect.add_text_item).
         자동 수집한 메시지·공문의 일정은 '후보'로만 저장 (수신함에서 체크해야 달력에 들어감).
         """
         if registered is None:
@@ -533,7 +533,8 @@ class DB:
             self.conn.execute("BEGIN IMMEDIATE")
             try:
                 if content_hash and self.conn.execute(
-                        "SELECT 1 FROM items WHERE content_hash = ? LIMIT 1", (content_hash,)).fetchone():
+                        "SELECT 1 FROM items WHERE content_hash = ?" + (" AND received_at = ?" if same_time else ""),
+                        (content_hash, received_at) if same_time else (content_hash,)).fetchone():
                     self.conn.rollback()
                     return None
                 cur = self.conn.execute(
