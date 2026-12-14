@@ -1,0 +1,137 @@
+// 한글 편집기의 작은 창들: 글자 모양(Alt+L)·문단 모양(Alt+T)·사진 넣기·표 만들기·줄/칸 추가(Alt+Insert).
+// K0(2026-12-14): hwpedit.js 에서 동작 그대로 옮김. 창 틀은 아직 ed.dialog()(hwpedit.js), 편집기(ed)는 Editor.
+import { el, toast } from '../ui.js';
+import * as RCV from './hwprowcol.js';
+import * as TX from '../hwp/textops.js';
+import { slotLabel, paraProps, pxToPt, PARA_UNIT_PER_PT, applyPara, TABLE, PIC, HU_PER_CM } from '../hwp/core.js';
+
+// 사진 파일 → { bytes, ext, w, h, note }. 한글이 읽는 png·jpg·gif·bmp 는 그대로(줄이기를 켰고 큰 것만 jpg 로 줄임), 그 밖(webp 등)은 png 로 바꿈
+export async function readPicture(file, shrink) {
+    const type = file.type || '';
+    const raw = new Uint8Array(await file.arrayBuffer());
+    let bmp;
+    try { bmp = await createImageBitmap(file); } catch { throw new Error('사진을 읽지 못했어요. png·jpg·gif·bmp·webp 파일인지 확인하세요.'); }
+    const w = bmp.width, h = bmp.height;
+    const native = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/gif': 'gif', 'image/bmp': 'bmp' }[type];
+    const big = Math.max(w, h) > 1600 || raw.length > 1.5 * 1024 * 1024;
+    if (native && !(shrink && big && native !== 'gif')) { bmp.close?.(); return { bytes: raw, ext: native, w, h, note: `${w}×${h}` }; }
+    const k = shrink ? Math.min(1, 1600 / Math.max(w, h)) : 1, cw = Math.max(1, Math.round(w * k)), ch = Math.max(1, Math.round(h * k));
+    const c = document.createElement('canvas');
+    c.width = cw; c.height = ch;
+    const g = c.getContext('2d');
+    const asJpg = shrink && native !== 'png' || (shrink && big);
+    if (asJpg) { g.fillStyle = '#fff'; g.fillRect(0, 0, cw, ch); }   // 투명한 곳은 흰색 (jpg 는 투명이 없음)
+    g.drawImage(bmp, 0, 0, cw, ch);
+    bmp.close?.();
+    const blob = await new Promise(r => c.toBlob(r, asJpg ? 'image/jpeg' : 'image/png', 0.85));
+    if (!blob) throw new Error('사진을 바꾸지 못했어요.');
+    return { bytes: new Uint8Array(await blob.arrayBuffer()), ext: asJpg ? 'jpg' : 'png', w: cw, h: ch, note: `${cw}×${ch}${k < 1 ? ', 줄여서' : ''}` };
+}
+
+export function charDialog(ed) {
+    ed.flushTyping();
+    const s = ed.curSlot();
+    if (!s && !ed.hasSel()) return toast('먼저 문서에서 글이나 표 칸을 누르세요.');
+    const c = ed.curCharProps(s);
+    const size = el('input', { type: 'number', min: 5, max: 127, step: 0.5, value: (c.fontSize || 1000) / 100 });
+    const chk = (k, n) => el('label', el('input', { type: 'checkbox', checked: !!c[k], dataset: { k } }), n);
+    const boxes = [chk('bold', '진하게'), chk('italic', '기울임'), chk('underline', '밑줄'), chk('strikethrough', '취소선')];
+    const color = el('input', { type: 'color', value: /^#[0-9a-f]{6}$/i.test(c.textColor) ? c.textColor : '#000000' });
+    const fonts = [...new Set([c.fontFamily, ...TX.FONTS].filter(Boolean))];
+    const font = el('select', ...fonts.map(f => el('option', { value: f, selected: f === c.fontFamily }, f)));
+    const mark0 = TX.hasMark(c) ? String(c.shadeColor).toLowerCase() : TX.NO_MARK;
+    const marks = [[TX.NO_MARK, '없음'], ...TX.MARKS];
+    if (!marks.some(([v]) => v === mark0)) marks.push([mark0, '지금 색']);
+    const mark = el('select', ...marks.map(([v, n]) => el('option', { value: v, selected: v === mark0 }, n)));
+    ed.dialog(`글자 모양 — ${ed.hasSel() ? '고른 글' : slotLabel(s)}`, el('div.hwp-dlg-body',
+        el('label.hwp-field', el('span', '글꼴'), font),
+        el('label.hwp-field', el('span', '기준 크기 (pt)'), size),
+        el('div.hwp-field', el('span', '속성'), el('div.hwp-checks', ...boxes)),
+        el('label.hwp-field', el('span', '글자 색'), color),
+        el('label.hwp-field', el('span', '형광펜'), mark)), () => {
+        const props = { fontSize: Math.round(Math.max(5, Math.min(127, +size.value || (c.fontSize || 1000) / 100)) * 100) };
+        for (const b of boxes) { const i = b.querySelector('input'); if (i.checked !== !!c[i.dataset.k]) props[i.dataset.k] = i.checked; }
+        if (color.value.toLowerCase() !== String(c.textColor).toLowerCase()) props.textColor = color.value;
+        if (mark.value !== mark0) props.shadeColor = mark.value;
+        if (font.value && font.value !== c.fontFamily) props.fontFamily = font.value;
+        ed.tool(x => ed.applyCharTarget(x, TX.charPatch(ed.doc, props)));
+    });
+}
+
+export function paraDialog(ed) {
+    const s = ed.curSlot();
+    if (!s) return toast('먼저 문서에서 글이나 표 칸을 누르세요.');
+    const p = paraProps(ed.doc, s);
+    const align = el('select', ...[['justify', '양쪽 정렬'], ['left', '왼쪽 정렬'], ['center', '가운데 정렬'], ['right', '오른쪽 정렬'], ['distribute', '배분 정렬']]
+        .map(([v, n]) => el('option', { value: v, selected: p.alignment === v }, n)));
+    const pct = p.lineSpacingType === 'Percent';
+    const line = el('input', { type: 'number', min: 50, max: 500, step: 10, value: pct ? Math.round(p.lineSpacing) : 160, disabled: !pct });
+    // 한글 문단 모양 창처럼: 왼쪽 여백, 첫 줄 (보통·들여쓰기·내어쓰기) + 값
+    const left0 = pxToPt(p.marginLeft), ind0 = pxToPt(p.indent);
+    const left = el('input', { type: 'number', min: 0, max: 200, step: 1, value: left0 });
+    const first = el('select', ...[['normal', '보통'], ['in', '들여쓰기'], ['out', '내어쓰기']]
+        .map(([v, n]) => el('option', { value: v, selected: v === (ind0 > 0 ? 'in' : ind0 < 0 ? 'out' : 'normal') }, n)));
+    const firstPt = el('input', { type: 'number', min: 0, max: 200, step: 1, value: Math.abs(ind0) || 10 });
+    ed.dialog(`문단 모양 — ${slotLabel(s)}`, el('div.hwp-dlg-body',
+        el('label.hwp-field', el('span', '정렬'), align),
+        el('label.hwp-field', el('span', '줄 간격 (%)'), line),
+        pct ? null : el('p.small.muted', '이 문단은 줄 간격이 % 가 아니라 고정값이라 그대로 둡니다.'),
+        el('label.hwp-field', el('span', '왼쪽 여백 (pt)'), left),
+        el('div.hwp-field', el('span', '첫 줄'), el('div.hwp-checks', first, firstPt, el('span', 'pt')))), () => {
+        const props = {};
+        if (align.value !== p.alignment) props.alignment = align.value;
+        if (+left.value !== left0) props.marginLeft = Math.round(Math.max(0, +left.value || 0) * PARA_UNIT_PER_PT);
+        const ind = first.value === 'normal' ? 0 : (first.value === 'in' ? 1 : -1) * Math.abs(+firstPt.value || 0);
+        if (ind !== ind0) props.indent = Math.round(ind * PARA_UNIT_PER_PT);
+        if (pct && +line.value && +line.value !== Math.round(p.lineSpacing)) props.lineSpacing = +line.value;
+        if (Object.keys(props).length) ed.tool(x => applyPara(ed.doc, x, props));
+    });
+}
+
+// 사진 넣기 (0.6.91): 파일 고르기 + 가로 크기(cm). 큰 사진은 줄여서(긴 변 1600px) 넣어 파일 용량이 커지지 않게
+export function pictureDialog(ed) {
+    ed.flushTyping();
+    const s = ed.curSlot();
+    if (!s) return toast('먼저 문서에서 사진 넣을 본문 줄이나 표 칸을 누르세요.');
+    if (s.kind !== 'para' && s.kind !== 'cell') return toast('이 자리에는 사진을 넣을 수 없어요. 본문 줄이나 표 칸을 누르세요.');
+    const cap = PIC.cellMaxWidth(s);
+    const maxCm = cap ? Math.max(1, Math.floor(cap / HU_PER_CM * 10) / 10) : 16;
+    const file = el('input', { type: 'file', accept: 'image/png,image/jpeg,image/gif,image/bmp,image/webp' });
+    const width = el('input', { type: 'number', min: 1, max: maxCm, step: 0.5, value: Math.min(8, maxCm) });
+    const small = el('input', { type: 'checkbox', checked: true });
+    ed.dialog('사진 넣기', el('div.hwp-dlg-body',
+        el('label.hwp-field', el('span', '사진 파일'), file),
+        el('label.hwp-field', el('span', '가로 (cm)'), width),
+        el('label.hwp-field', el('span', '용량 줄이기'), el('span', small, ' 큰 사진은 긴 변 1600픽셀로 줄여서 넣기')),
+        el('p.hwp-note', s.kind === 'cell' ? `표 칸 안에 넣어요 (칸 너비 안으로 줄어듭니다, 최대 약 ${maxCm}cm).` : '고른 본문 줄 끝에 글자처럼 들어가요. 세로는 비율대로 정해져요.')),
+        async () => {
+            const f = file.files[0];
+            if (!f) { toast('사진 파일을 고르세요.'); return false; }
+            if (f.size > 30 * 1024 * 1024) { toast('사진이 너무 커요 (30MB 까지).'); return false; }
+            const img = await readPicture(f, small.checked);
+            const cm = Math.min(maxCm, Math.max(1, +width.value || 8));
+            ed.tool(x => PIC.insert(ed.doc, x, img.bytes, img.ext, img.w, img.h, cm * HU_PER_CM, f.name.replace(/\.[^.]+$/, '')));
+            toast(`사진을 넣었어요 (${img.note}). 그림을 눌러 끌면 위치를 옮길 수 있어요.`, 'ok');
+        });
+}
+
+export function tableDialog(ed) {
+    const s = ed.curSlot();
+    if (!s || s.kind !== 'para') return toast('표 밖 본문 줄을 누른 뒤 표를 만드세요 (그 줄 끝에 생깁니다).');
+    const rows = el('input', { type: 'number', min: 1, max: 30, value: 3 });
+    const cols = el('input', { type: 'number', min: 1, max: 12, value: 3 });
+    ed.dialog('표 만들기', el('div.hwp-dlg-body',
+        el('label.hwp-field', el('span', '줄 개수'), rows), el('label.hwp-field', el('span', '칸 개수'), cols)),
+        () => ed.tool(x => TABLE.newTable(ed.doc, x, Math.min(30, +rows.value || 3), Math.min(12, +cols.value || 3))));
+}
+
+// 줄·칸 추가 고르기 (한글 Alt+Insert), 지우기(Alt+Delete)는 hwprowcol.js 팝업 — 합친 칸 표도 됨
+export function rowColDialog(ed, add) {
+    if (!add) return RCV.dialog(ed);
+    const s = ed.curSlot();
+    const why = !s || s.table == null ? '표 안의 칸을 먼저 누르세요.' : ed.merged(s) ? '칸이 합쳐진 표라 줄·칸 추가는 막아 두었어요.' : '';
+    if (why) return toast(why);
+    const pick = el('select', ...[['row', '아래쪽에 줄 추가'], ['col', '오른쪽에 칸 추가']].map(([v, n]) => el('option', { value: v }, n)));
+    ed.dialog('줄/칸 추가하기', el('div.hwp-dlg-body', el('label.hwp-field', el('span', '할 일'), pick)),
+        () => ed.tool(x => (pick.value === 'row' ? TABLE.rowBelow : TABLE.colRight)(ed.doc, x)));
+}
