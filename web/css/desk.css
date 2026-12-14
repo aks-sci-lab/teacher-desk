@@ -2566,7 +2566,7 @@ body.desk-file-dragging #app.dock-float #dock-rail .dock-rail-tab { background: 
 .hwp-flat-sec { padding: 4px 0 6px; border-bottom: 1px solid var(--line); }
 .hwp-flat-sec:last-child { border-bottom: 0; }
 .hwp-flat-h { margin: 0 0 3px; font-size: var(--t-sm); font-weight: 700; color: var(--muted); }
-.hwp-flat-h.ctx { color: #b45309; }
+.hwp-flat-h.ctx { color: var(--warn); }
 .hwp-flat-sec .hwp-tabbody { display: block; }
 .hwp-flat-sec .hwp-tabbody .hwp-tool { min-height: 46px; }
 .hwp-wrap.top .hwp-tabbox.flat { display: flex; align-items: stretch; padding: 0 0 0 10px; }
