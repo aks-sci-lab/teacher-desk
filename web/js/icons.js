@@ -101,6 +101,9 @@ const PATHS = {
     hideRow: '<path d="M4 6h16 M4 18h16 M4 12h3 M10.5 12h3 M17 12h3"/>',
     hideCol: '<path d="M6 4v16 M18 4v16 M12 4v3 M12 10.5v3 M12 17v3"/>',
     unhide: '<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/>',
+    // D2(2026-12-14) 엑셀 서식 줄: 테두리(칸 네 개 선)·줄 바꿈(꺾인 화살표)
+    border: '<rect x="3.6" y="3.6" width="16.8" height="16.8"/><path d="M12 3.6v16.8 M3.6 12h16.8" stroke-dasharray="2 2"/>',
+    wrapText: 'M4 6h16 M4 12h12.5a3.5 3.5 0 0 1 0 7H12 M14.5 16.5L12 19l2.5 2.5 M4 18h4',
 };
 
 export function icon(name, cls = '') {

@@ -22,7 +22,7 @@ import { bindDropZone } from '../filedrag.js';
 import { mountShelf } from './hwpstart.js';
 import { syncPlace } from './hwpplace.js';
 import { viewButton, drawViewButton } from '../hwp/viewmode.js';
-import { buildBar, barPlace, PLACES, BAR_KEY, autoOn, shrinkOn } from './hwpbar.js';   // K0: 막대·단축키·작은 창은 따로 파일
+import { buildBar, barPlace, barFolded, PLACES, BAR_KEY, autoOn, shrinkOn } from './hwpbar.js';   // K0: 막대·단축키·작은 창은 따로 파일
 import { editorKey, replayKey } from './hwpkeys.js'; import * as DL from './hwpdlg.js';
 import { exportChecked, lossText, lossFields } from '../hwp/exportcheck.js';
 
@@ -307,13 +307,13 @@ class Editor {
         this.doc?.free?.(); this.doc = null;
     }
 
-    // 한글처럼: 그림 단추 + 아래 이름, 묶음(파일·고른 곳·글자 모양·문단 모양·표) 이름을 늘 보이게. 못 쓰는 단추는 흐리게 + 까닭 풍선말
+    // 막대(hwpbar.js — 서식 도구 상자·묶음 이름·작은 단추) + 문서. 못 쓰는 단추는 흐리게 + 까닭 풍선말
     build() {
         this.desk = el('div.hwp-desk', { tabIndex: 0, 'aria-label': '문서' }, el('div.hwp-empty', '한글 엔진을 준비하는 중…'));
         this.state = el('span.hwp-state');
         this.pages = el('span');
         const panel = buildBar(this);   // 막대(제목·서식 도구 상자·모든 묶음·단축키 목록) — hwpbar.js
-        this.wrap = el(`div.hwp-wrap.${barPlace()}`, panel, this.desk);
+        this.wrap = el(`div.hwp-wrap.${barPlace()}${barFolded() ? '.fold' : ''}`, panel, this.desk);   // D2 막대 접기(« ») — 엑셀 편집기와 같은 기억
         this.panel = panel;
         clear(this.pane, this.wrap);
         this.place(barPlace(), true);
