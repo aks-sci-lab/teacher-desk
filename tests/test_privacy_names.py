@@ -121,6 +121,26 @@ class SourceTests(unittest.TestCase):
         self.assertIn("김가온", k.names)
         self.assertEqual(k.counts["cur"], 0)
 
+    def test_grade_roster_uploaded_to_the_grading_app_is_known(self):
+        """채점 앱에 올린 학년 명렬(학번·이름)과 평가 안 옛 명렬도 가릴 이름·학번으로 씀."""
+        db = self.env.db
+        roster = [{"id": "20101", "g": 2, "ban": 1, "no": 1, "name": "한지우"}, {"id": "", "g": 2, "ban": 1, "no": 2, "name": "윤 서 준"},
+                  "깨진 줄", {"id": 20103, "name": ""}]
+        old = {"roster": [{"id": "30207", "name": "임도윤"}], "pages": "깨짐"}
+        for key, value in (("ROSTER", roster), ("S", old)):
+            raw = json.dumps(value, ensure_ascii=False)
+            db.conn.execute("INSERT INTO exam_kv (dbn, store, key, kind, value, size, updated_at) VALUES "
+                            "('essay-grader', 'k', ?, 'json', ?, ?, '2026-12-14 11:00')", (key, raw, len(raw)))
+        db.conn.commit()
+        k = privacynames.known(db, self.env.config)
+        self.assertLessEqual({"한지우", "윤서준", "임도윤", "박서연"}, k.names)
+        self.assertLessEqual({"20101", "20103", "30207"}, k.ids)
+        sent, masker = privacy.protect("한지우(20101)와 윤서준이 3교시에 조퇴", self.env.config, db)
+        self.assertNotIn("한지우", sent)
+        self.assertNotIn("윤서준", sent)
+        self.assertNotIn("20101", sent)
+        self.assertEqual(masker.restore(sent), "한지우(20101)와 윤서준이 3교시에 조퇴")
+
     def test_external_ai_never_sees_names_or_ids_from_any_roster(self):
         """담임 명단이 비어 있어도(담임을 맡지 않은 해) 수업 반 학생 이름·학번이 외부로 안 나감."""
         self.env.config.update({"ai_enabled": True, "ai_work_provider": "compat", "ai_compat_base": "https://openrouter.ai/api/v1",

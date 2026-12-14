@@ -500,7 +500,7 @@ function aiKnownLine() {
     const line = el('p.small.muted', '이름을 가릴 수 있는 학생 수를 세는 중…');
     api.get('/api/ai/privacy').then(r => {
         const k = r.known || {};
-        const parts = [['담임 명단', k.home], ['수행평가 자리표', k.seat], ['채점 자료', k.exam], ['교육과정 명렬', k.cur]]
+        const parts = [['담임 명단', k.home], ['수행평가 자리표', k.seat], ['채점 앱 명렬·답안', k.exam], ['교육과정 명렬', k.cur]]
             .filter(p => p[1]).map(p => `${p[0]} ${p[1]}명`);
         clear(line, k.total
             ? `이 PC 가 이름을 아는 학생 ${k.total}명(${parts.join(' · ')})은 이름만 적혀 있어도 가립니다. 그 밖의 학생은 학번 옆, '3반' 뒤, '○○○ 학생', '이름:' 뒤처럼 글 모양으로 찾습니다.`

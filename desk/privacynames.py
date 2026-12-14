@@ -2,7 +2,8 @@
 
 privacy.Masker.rules 가 부르는 한 곳. 담임 명단 이름 → [학생N] 은 예전 그대로(ai.mask_names)이고, 여기서 더 가리는 것:
 1. 학번 → [학번N]: 다섯 자리 학번(학년 + 반 두 자리 + 번호 두 자리, 예 10315)·명단에 적힌 학번·'3반 15번' 의 번호.
-2. 이 PC 가 아는 다른 명단의 이름 → [이름N]: 수행평가 자리표(eval_seat)·채점 자료(exam_kv)·교육과정 명렬(curriculum-backups).
+2. 이 PC 가 아는 다른 명단의 이름 → [이름N]: 수행평가 자리표(eval_seat)·채점 앱에 올린 학년 명렬과 채점 자료(exam_kv)·
+   교육과정 명렬(curriculum-backups).
    담임을 맡지 않아 '우리 반 명단'이 비어 있어도 수업 반 학생 이름을 가리려는 것. '김 가온' 처럼 띄어 써도,
    '가온이가'·'가온아'·'가온 학생' 처럼 이름만 써도 가림.
 3. 어느 명단에도 없는 학생은 글 모양으로: 학번·번호 바로 앞뒤, '3반'·'1-3' 바로 뒤, '이름:'·'성명:' 뒤, '○○○ 학생·군·양' 앞의 이름.
@@ -109,10 +110,21 @@ def _from_seats(db, config):
     return names, ids
 
 
+def _exam_rows(v):
+    """채점 앱 자료 하나에서 학생 줄들: 앱 전체 명렬(ROSTER, 목록)·평가 안 옛 명렬(roster)·답안 쪽마다 맞춘 학생(pages[].stu)."""
+    if isinstance(v, list):
+        return v
+    if not isinstance(v, dict):
+        return []
+    pages, old = v.get("pages"), v.get("roster")
+    return ([p.get("stu") for p in pages if isinstance(p, dict)] if isinstance(pages, list) else []) + (
+        old if isinstance(old, list) else [])
+
+
 def _from_exam(db, config):
-    """채점 자료(답안 쪽마다 학생 학번·이름). 자료가 커서 바뀐 때만 다시 읽고 db 에 붙여 둠."""
+    """채점 앱에 올린 학년 명렬과 채점 자료(학번·이름). 자료가 커서 바뀐 때만 다시 읽고 db 에 붙여 둠."""
     where = ("FROM exam_kv WHERE store = 'k' AND kind = 'json' AND "
-             "((dbn = 'essay-grader' AND key = 'S') OR (dbn = 'essay-grader-ws' AND key LIKE 'S:%'))")
+             "((dbn = 'essay-grader' AND key IN ('S', 'ROSTER')) OR (dbn = 'essay-grader-ws' AND key LIKE 'S:%'))")
     row = db.one("SELECT COUNT(*) AS n, COALESCE(MAX(updated_at), '') AS at, COALESCE(SUM(size), 0) AS size " + where)
     sig = (row["n"], row["at"], row["size"])
     kept = getattr(db, "_privacy_exam", None)
@@ -121,11 +133,10 @@ def _from_exam(db, config):
     names, ids = set(), set()
     for r in db.query("SELECT value " + where):
         try:
-            sheet = json.loads(r["value"] or "{}")
+            rows = _exam_rows(json.loads(r["value"] or "{}"))
         except ValueError:
             continue
-        for p in (sheet.get("pages") or []) if isinstance(sheet, dict) else []:
-            stu = p.get("stu") if isinstance(p, dict) else None
+        for stu in rows:
             if isinstance(stu, dict):
                 names.add(_name(stu.get("name")))
                 ids.add(_sid(stu.get("id")))
