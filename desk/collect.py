@@ -330,13 +330,31 @@ def scan_folder(db, source, folder, stats, retry_failed=False):
                                    f"(예: {', '.join(names[:3])} …)")
 
 
+def _known(seen, st, retry_failed):
+    """이미 읽었고 그 뒤로 바뀌지 않은 파일인지 (읽다 실패한 파일은 '지금 수집' 때만 다시)."""
+    return bool(seen) and seen["mtime"] == st.st_mtime and seen["size"] == st.st_size and not (seen["error"] and retry_failed)
+
+
+def _todo(files, seen_rows, retry_failed):
+    """이번에 살펴볼 파일(오래된 것부터 정렬된 files 에서). 가장 새 MAX_FILES_PER_RUN 개를 먼저 보고,
+    거기서 읽을 것이 적어 몫이 남으면 그보다 오래된 파일 중 아직 안 읽은 것을 새것부터 그만큼 더 봄.
+    전에는 새 500개만 보아, 파일이 500개 넘는 폴더의 오래된 파일은 영영 읽지 않았음 (코드 분석 리포트 2026-12-14)."""
+    recent = files[-MAX_FILES_PER_RUN:]
+    older = files[:-MAX_FILES_PER_RUN]
+    if not older:
+        return recent
+    room = MAX_FILES_PER_RUN - sum(1 for st, p in recent if not _known(seen_rows.get(str(p)), st, retry_failed))
+    if room <= 0:
+        return recent
+    return recent + [f for f in older if not _known(seen_rows.get(str(f[1])), f[0], retry_failed)][-room:]
+
+
 def _scan_files(db, source, files, seen_rows, moved_from, w, stats, failed, stream, retry_failed):
     cloud_reads = stream_reads = 0
-    for st, path in files[-MAX_FILES_PER_RUN:]:
+    for st, path in _todo(files, seen_rows, retry_failed):
         key = str(path)
         seen = seen_rows.get(key)
-        if seen and seen["mtime"] == st.st_mtime and seen["size"] == st.st_size \
-                and not (seen["error"] and retry_failed):
+        if _known(seen, st, retry_failed):
             continue
         if not seen and _take_moved(w, moved_from, key, st):
             stats["moved"] = stats.get("moved", 0) + 1   # 0.6.32 옮긴 파일: 다시 읽지 않고 경로만 바꿈

@@ -1,6 +1,7 @@
 """수행평가 클라우드 선생님 쪽(desk/evalcloud.py·desk/api/evalcloud.py) 시험: 가짜 Firebase 로 계정 연결·평가 올리기·답 받아 오기·지우기."""
 import json
 import unittest
+from unittest import mock
 
 from desk import evalcloud as ec
 from desk.evalcloud import Ts, EvalCloudError
@@ -274,6 +275,22 @@ class CloudTests(unittest.TestCase):
         self.assertEqual([k for k in self.fake.docs if k.startswith(f"evals/{old}")], [])
         self.assertTrue([k for k in self.fake.docs if k.startswith(f"evals/{new}")])
         self.assertEqual(self.ec.purge_old(), 0)
+
+    def test_purge_old_receives_answers_before_deleting(self):
+        """코드 분석 리포트: 183일 정리가 받기 전에 지워, 마지막으로 받은 뒤 낸 답이 사라질 수 있었음."""
+        self.connect()
+        pub = self.ec.publish("옛 평가", SAMPLE, count=1)
+        old, code = pub["eval_id"], pub["codes"][0]
+        self.student_writes(old, code, {"q1": "받기 전에 낸 답"})   # 선생님이 [받기]를 누르지 않은 채 반년이 지남
+        self.env.db.execute("UPDATE eval_cloud SET created_at = '2020-01-01 00:00:00' WHERE eval_id = ?", (old,))
+        self.env.db.conn.commit()
+        with mock.patch.object(self.ec, "pull", side_effect=EvalCloudError("끊김", "offline")):
+            self.assertEqual(self.ec.purge_old(), 0)           # 받지 못하면 지우지 않음
+        self.assertTrue([k for k in self.fake.docs if k.startswith(f"evals/{old}")])
+        self.assertEqual(self.ec.purge_old(), 1)
+        self.assertEqual([k for k in self.fake.docs if k.startswith(f"evals/{old}")], [])
+        rows = self.env.db.query("SELECT * FROM eval_answer WHERE eval_id = ?", (old,))
+        self.assertEqual(len(rows), 1)                         # 답은 이 PC 에 남음
 
     def test_login_expired_and_offline_are_easy_errors(self):
         self.connect()

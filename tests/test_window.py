@@ -192,11 +192,15 @@ class WebScreenTests(unittest.TestCase):
 
     def test_web_ready_asks_only_for_this_version_screen_file(self):
         seen = []
+        boot = (Path(window.__file__).resolve().parent.parent / "web" / "js" / "boot.js").read_bytes()
+        self.assertIn(window.WEB_MARK.encode(), boot)          # 표식 낱말이 실제 화면 파일에 있어야 함
 
         class Resp:
             status = 200
+            body = boot
             def __enter__(self): return self
             def __exit__(self, *a): return False
+            def read(self, n=-1): return self.body[:n]
 
         def fake(req, timeout):
             seen.append((req.full_url, req.get_method(), timeout))
@@ -204,11 +208,25 @@ class WebScreenTests(unittest.TestCase):
         self.assertTrue(window.web_ready(urlopen=fake))
         url, method, timeout = seen[0]
         self.assertEqual(url, f"{webhost.OFFICIAL_ORIGIN}/v/{VERSION}/js/boot.js")
-        self.assertEqual((method, timeout), ("HEAD", window.WEB_CHECK_SECONDS))
+        self.assertEqual((method, timeout), ("GET", window.WEB_CHECK_SECONDS))
 
         def down(req, timeout):
             raise OSError("인터넷 끊김")
         self.assertFalse(window.web_ready(urlopen=down))
+
+    def test_web_ready_is_not_fooled_by_a_block_page(self):
+        """코드 분석 리포트: 학교 망 차단 안내 페이지는 번호 200 으로 와서, 번호만 보면 웹 화면이 된다고 믿고 빈 화면을 띄움."""
+        class Resp:
+            status = 200
+            def __init__(self, body): self.body = body
+            def __enter__(self): return self
+            def __exit__(self, *a): return False
+            def read(self, n=-1): return self.body[:n]
+
+        page = "<html><body><h1>접속이 차단된 사이트입니다</h1></body></html>".encode("utf-8")
+        self.assertFalse(window.web_ready(urlopen=lambda req, timeout: Resp(page)))
+        self.assertFalse(window.web_ready(urlopen=lambda req, timeout: Resp(b"\xff\xfe\x00")))   # 글이 아닌 것
+        self.assertFalse(window.web_ready(urlopen=lambda req, timeout: Resp(b"")))
 
     def test_handoff_once_within_limits(self):
         clock = [0.0]

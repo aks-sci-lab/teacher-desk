@@ -385,7 +385,8 @@ def make_handler(app):
             target = (root / rel).resolve()
             if root.resolve() not in target.parents or not target.is_file():
                 raise ApiError(404, "없는 파일입니다")
-            ctype = mimetypes.guess_type(target.name)[0] or "application/octet-stream"
+            # .js·.css·.html·.json 은 채점 문과 같은 표로 직접 — 윈도우 등록부가 .js 를 text/plain 으로 알면 화면 모듈이 통째로 막힘
+            ctype = examgate.TYPES.get(target.suffix.lower()) or mimetypes.guess_type(target.name)[0] or "application/octet-stream"
             if ctype.startswith("text/") or ctype in ("application/javascript",):
                 ctype += "; charset=utf-8"
             headers = {"Cache-Control": "no-cache"}

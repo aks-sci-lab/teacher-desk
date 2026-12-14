@@ -61,6 +61,16 @@ class RegisterTests(ApiBase):
         one = next(r for r in report["rows"] if r["student_number"] == 1)
         self.assertEqual((one["absence_forms"], one["absence_days"]["질병"]), (1, 3))
 
+    def test_fill_in_does_not_merge_drafts_of_different_kinds(self):
+        """코드 분석 리포트: 질병 초안과 출석인정 초안 사이를 '미정'으로 채우면 둘이 출석인정 하나로 합쳐져 질병 날이 바뀜."""
+        self.set("2099-03-02", "absent", type="질병")
+        self.set("2099-03-04", "absent", type="출석인정")
+        self.set("2099-03-03", "absent")                               # 종류를 고르지 않고 사이를 채움
+        self.assertEqual([(r["start_date"], r["end_date"], r["absence_type"]) for r in self.absences()],
+                         [("2099-03-02", "2099-03-03", "질병"), ("2099-03-04", "2099-03-04", "출석인정")])
+        days = self.stats()["rows"][0]["absence_days"]
+        self.assertEqual((days["질병"], days["출석인정"]), (2, 1))
+
     def test_absence_form_shows_on_register_and_delete_clears(self):
         st, a = self.req("POST", "/api/absences", {"student_name": "가짜둘", "student_number": 2,
                                                    "start_date": "2099-03-06", "end_date": "2099-03-09",
@@ -143,6 +153,15 @@ class RegisterTests(ApiBase):
         before = sig()
         self.set("2099-03-02", "late")
         self.assertNotEqual(sig(), before)
+
+    def test_state_signal_changes_when_the_last_absence_is_deleted(self):
+        sig = lambda: self.req("GET", "/api/state")[1]["counts"]["absences"]
+        self.set("2099-03-02", "absent")
+        self.set("2099-03-09", "absent")
+        last = self.absences()[-1]["id"]
+        before = sig()
+        self.assertEqual(self.req("DELETE", f"/api/absences/{last}")[0], 200)
+        self.assertNotEqual(sig(), before)      # 마지막 번호 -1, 변경 번호 +1 이 서로 지워지지 않아야 화면이 새로 고침
 
     def test_unit_neighbor(self):
         from datetime import date

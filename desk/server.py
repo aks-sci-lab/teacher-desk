@@ -225,11 +225,11 @@ def get_state(app, q, body):
             "inbox": inbox,
             "students": db.one("SELECT COUNT(*) AS n FROM students")["n"],
             # 텔레그램으로 발급하면 화면이 알아채고 목록을 새로 고침
-            # 마지막 번호 + 고치기·취소 변경 번호 (둘 다 줄지 않으므로 무엇이 바뀌든 값이 커짐)
-            "passes": db.one("SELECT COALESCE(MAX(id), 0) AS last FROM passes")["last"]
-            + (db.get_meta("attendance_rev") or 0),
-            "absences": db.one("SELECT COALESCE(MAX(id), 0) AS last FROM absences")["last"]
-            + (db.get_meta("attendance_rev") or 0),
+            # '마지막 번호:고치기·취소 변경 번호' 를 나란히 적음. 더하면 맨 끝 결석계를 지울 때 -1 +1 로 같은 값이 되어
+            # 화면이 못 알아챘음 (마지막 번호는 줄 수 있음). 화면은 예전 값과 다른지만 봄.
+            "passes": f'{db.one("SELECT COALESCE(MAX(id), 0) AS last FROM passes")["last"]}:{db.get_meta("attendance_rev") or 0}',
+            "absences": f'{db.one("SELECT COALESCE(MAX(id), 0) AS last FROM absences")["last"]}:'
+                        f'{db.get_meta("attendance_rev") or 0}',
             # 텔레그램 '일정 추가'(따로 넣은 일정)가 더해지거나 취소되면 화면이 알아채고 새로 고침
             "manual_events": db.get_meta("events_rev") or 0,
         },

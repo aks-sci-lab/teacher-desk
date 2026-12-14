@@ -5,6 +5,7 @@ import os
 import time
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from desk import attachfile, fileorg, folderdoc, tidy
 from desk.extract import analyze
@@ -403,6 +404,67 @@ class AutoTests(Base):
         finally:
             tidy.Decider.decide = real
         self.assertTrue(p.exists())
+
+    def stuck(self, word):
+        """이름에 word 가 든 파일은 열려 있는 것처럼 옮기기를 막음 (막힌 횟수는 .tries, .on 을 끄면 닫은 것)."""
+        real = os.rename
+
+        def rename(src, dst):
+            if rename.on and word in str(src):
+                rename.tries += 1
+                raise PermissionError("열려 있는 파일")
+            return real(src, dst)
+        rename.tries, rename.on = 0, True
+        patcher = mock.patch.object(os, "rename", rename)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        return rename
+
+    def test_file_that_cannot_move_waits_longer_each_time(self):
+        self.ai.answer = "모름"                                  # 낱말로 못 정해 AI 에 묻고, 모른다 해 '받은 파일' 로 가는 파일
+        now = time.time()
+        self.auto.scan(now - 3600)
+        p = self.put("잠긴 메모.dat", age=600)
+        rename = self.stuck("잠긴")
+        self.assertEqual(self.auto.scan(now), 0)
+        self.assertEqual((rename.tries, len(self.ai.prompts)), (1, 1))
+        self.assertEqual(self.auto.scan(now + 60), 0)           # 1분 뒤: 다시 해 보지 않고 AI 에도 다시 묻지 않음
+        self.assertEqual((rename.tries, len(self.ai.prompts)), (1, 1))
+        self.assertEqual(self.auto.scan(now + 125), 0)          # 2분 뒤 한 번 더
+        self.assertEqual(rename.tries, 2)
+        self.assertEqual(self.auto.scan(now + 125 + 240), 0)    # 그다음은 5분을 기다림
+        self.assertEqual(rename.tries, 2)
+        rename.on = False                                       # 파일을 닫음
+        self.assertEqual(self.auto.scan(now + 125 + 305), 1)
+        self.assertFalse(p.exists())
+        self.assertTrue((self.work / f"{self.year}학년도/받은 파일/잠긴 메모.dat").exists())
+        self.assertEqual(self.auto.scan(now + 125 + 400), 0)
+        self.assertEqual(self.auto.retry, {})                   # 옮긴 파일의 기다림은 잊음
+
+    def test_stuck_files_do_not_hold_back_new_files(self):
+        now = time.time()
+        self.auto.scan(now - 3600)
+        for i in range(tidy.AUTO_BATCH):
+            self.put(f"가 잠긴 평가 계획 {i:02d}.hwp", age=600)
+        self.put("평가 기준.hwp", age=600)                       # 이름 차례로 한 묶음(20개) 뒤에 오는 새 파일
+        rename = self.stuck("잠긴")
+        self.assertEqual(self.auto.scan(now), 0)
+        self.assertEqual(rename.tries, tidy.AUTO_BATCH)
+        self.assertEqual(self.auto.scan(now + 60), 1)           # 못 옮긴 20개가 자리를 차지하지 않아 새 파일이 옮겨짐
+        self.assertEqual(rename.tries, tidy.AUTO_BATCH)
+        self.assertTrue((self.work / f"{self.year}학년도/평가/평가 기준.hwp").exists())
+
+    def test_edited_file_is_tried_again_without_waiting(self):
+        now = time.time()
+        self.auto.scan(now - 3600)
+        p = self.put("잠긴 평가 계획.hwp", age=600)
+        rename = self.stuck("잠긴")
+        self.auto.scan(now)
+        t = now - 300
+        os.utime(p, (t, t))                                     # 그 사이 다시 저장한 파일 (2분은 지남)
+        self.auto.scan(now + 60)
+        self.assertEqual(rename.tries, 2)
+        self.assertEqual(len(self.auto.retry), 1)               # 예전 시각으로 적어 둔 기다림은 남지 않음
 
     def test_subfolder_outside_work_folder_rejected(self):
         outside = Path(self.env.tmp.name) / "밖"

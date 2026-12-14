@@ -450,7 +450,19 @@ class Filer:
             self.db.one("SELECT id, title, ai_summary FROM items WHERE content_hash = ?", (content_hash(text.strip()),))
         return {**dict(row), "body_file": p, "when": datetime.fromtimestamp(p.stat().st_mtime)} if row else None
 
+    def rescue_hidden(self):
+        """쿨메신저 첨부를 받다 임시 이름으로 남아 숨은 예전 파일을 다시 보이게 (앱을 켤 때 한 번, 자료 정리를 꺼 두어도)."""
+        try:
+            from . import coolfetch
+            folder = self.download_dir() if self.download_dir else None
+            n = coolfetch.rescue_idle(folder) if folder and Path(folder).is_dir() else 0
+            if n:
+                self.db.log(f"쿨메신저 받은 파일 폴더에 임시 이름으로 숨어 있던 예전 파일 {n}개를 다시 보이게 했습니다")
+        except Exception as e:
+            self.db.log(f"쿨메신저 받은 파일 폴더 살피기 오류: {type(e).__name__}", "warn")
+
     def loop(self):
+        self.rescue_hidden()
         while not self.stop_event.wait(SCAN_SECONDS):
             try:
                 self.scan()

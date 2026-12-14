@@ -93,6 +93,8 @@ def mark_absent(db, number, name, day, kind_type="미정", grade="", force=False
         before = None
     if after and (is_locked(after) or not _compatible(after["absence_type"], kind_type)):
         after = None
+    if before and after and not _compatible(before["absence_type"], after["absence_type"]):
+        after = None   # 앞뒤 초안의 종류가 서로 다르면(질병·출석인정) 하나로 합치지 않고 가운데 날만 앞 초안에 붙임
     if before and after and before["id"] != after["id"]:
         new_type = _merged_type(_merged_type(before["absence_type"], after["absence_type"]), kind_type)
         db.execute("UPDATE absences SET end_date = ?, absence_type = ? WHERE id = ?",
