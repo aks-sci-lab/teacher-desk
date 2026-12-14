@@ -60,7 +60,7 @@ export function rects(doc, a, b) {
     } catch { return []; }
 }
 
-function readPara(doc, pos) {
+export function readPara(doc, pos) {   // 문단(또는 칸 문단) 글 전체 — hanops.js 낱말 지우기도 씀
     const len = paraLen(doc, pos);
     if (!len) return '';
     return pos.cell

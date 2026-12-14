@@ -11,6 +11,7 @@
 | `web/js/hwp/exportcheck.js` | E1: `exportChecked(doc, ext)` — 0.9.2 `exportHwp(x)WithReport` 로 저장하고 손실 보고(`loss`)를 같이, 옛 엔진이면 그냥 저장. `lossText`(알림 글)·`lossFields`(서버에 개수·종류 이름만) | 아니요 |
 | `web/js/hwp/checkdoc.js` | E1: '한컴 확인용 파일' 가짜 문서 만들기(`buildCheckDoc`) — 앱이 쓰는 길(TABLE·RC·PIC)로 | 아니요 |
 | `web/js/views/hwpbar.js`·`hwpkeys.js`·`hwpdlg.js` | K0(12-14)에 `hwpedit.js` 에서 꺼냄: 왼쪽 막대(`buildBar`, 막대 자리), 단축키(`editorKey(ed, e)`, `KEYS`), 글자·문단·그림·표·줄칸 작은 창(`DL.*`) | 예 |
+| `web/js/hwp/hanops.js` | K1: 한컴 단축키 계산 — 자간·장평·줄 간격 한 칸(범위 자르기), 첨자, 문단 간격 pt↔엔진 값, `COLOR_KEYS`(Ctrl+M 다음 글쇠), 화면 줄(`lineRange`)·낱말(`wordRange`) 범위, 빈 문단 지우기(`dropEmptyPara`). 단축키 목록·두 글쇠(Ctrl+N,·Ctrl+M,)·F3 블록·한글 조합 중 글쇠 다시 처리(`replayKey`)는 `hwpkeys.js` | 아니요 |
 | `web/js/views/hwpcheck.js` | E1: 개발 중 기능 '🔎 한컴 확인용 파일' 창([만들기]·[한컴에서 열기]·[앱에서 열기]) | 예 |
 | `web/js/hwp/session.js` | 열어 둔 문서 탭 기억(`localStorage` `desk.hwp.session.v1`, 최대 15개, 0.6.77) | 아니요 |
 | `web/js/hwp/shrink.js` | '그림 줄여서 저장': hwpx(zip) 안 `BinData/*.jpg|png` 중 긴 변 1600px 넘는 것만 줄임, zip 직접 읽고 씀 (0.6.60) | canvas |

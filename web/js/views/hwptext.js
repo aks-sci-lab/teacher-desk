@@ -1,5 +1,5 @@
 // 한글 편집기 3묶음 화면 (0.6.119, 선생님 "기존 기능도 최대한 한컴 오피스와 비슷하게 구현해줘"):
-// 찾기·바꾸기 창(Ctrl+F2·Ctrl+H, 끌어서 옮김), 모양 복사(Alt+C), 쪽 나누기(Ctrl+Enter), 문단 번호·글머리표, 형광펜.
+// 찾기·바꾸기 창(찾기 F2·Ctrl+F, 찾아 바꾸기 Ctrl+F2·Ctrl+H, 다시 찾기 Ctrl+L — K1 에서 한컴과 같게, 끌어서 옮김), 모양 복사(Alt+C), 쪽 나누기(Ctrl+Enter), 문단 번호·글머리표, 형광펜.
 // 엔진 계산은 ../hwp/textops.js, 여기는 창·단추만.
 import { el, toast, guarded, makeDraggable } from '../ui.js';
 import * as TX from '../hwp/textops.js';
@@ -23,7 +23,7 @@ export function findPanel(ed, replace = false) {
     const cs = el('input', { type: 'checkbox' });
     const note = el('span.hwp-find-note.muted', '');
     const say = t => { note.textContent = t; };
-    const head = el('div.hwp-findbox-head', el('b', '찾아 바꾸기'), el('span.muted', ' Ctrl+F2 · Ctrl+H'),
+    const head = el('div.hwp-findbox-head', el('b', '찾아 바꾸기'), el('span.muted', ' F2 · Ctrl+F2 · Ctrl+L 다시'),
         el('button.hwp-x', { type: 'button', title: '닫기 (Esc)', onclick: () => close() }, '×'));
     box = el('div.hwp-findbox', { role: 'dialog', 'aria-label': '찾아 바꾸기' }, head,
         el('div.hwp-findbox-row', q, btn('◀', '앞으로 찾기 (Shift+Enter)', () => go(false)), btn('다음 ▶', '다음 찾기 (Enter)', () => go(true), '.primary')),
@@ -46,6 +46,7 @@ export function findPanel(ed, replace = false) {
         let from = ed.caret;
         if (ed.hasSel()) { const rng = S.normalize(ed.anchor, ed.caret); from = forward ? rng.end : rng.start; }
         const m = TX.findNext(ed.doc, q.value, from, forward, cs.checked);
+        ed.lastFind = { q: q.value, cs: cs.checked };   // Ctrl+L 다시 찾기 (창을 닫아도)
         if (!m) { say('없어요.'); if (!quiet) toast(`'${q.value}' 를 찾지 못했어요.`); return false; }
         ed.setCaret(m.start);
         ed.setCaret(m.end, false, true);
@@ -80,6 +81,20 @@ export function findPanel(ed, replace = false) {
     if (sel && !sel.includes('\n')) q.value = sel;
     (replace && q.value ? r : q).focus();
     return box;
+}
+
+// ---- 다시 찾기 (한컴 Ctrl+L): 마지막에 찾은 말을 커서 뒤에서 한 번 더. 찾은 적 없으면 찾기 창 ----
+export function findAgain(ed) {
+    ed.flushTyping();
+    const f = ed.lastFind;
+    if (!f?.q) return findPanel(ed, false);
+    let from = ed.caret;
+    if (ed.hasSel()) from = S.normalize(ed.anchor, ed.caret).end;
+    const m = TX.findNext(ed.doc, f.q, from, true, f.cs);
+    if (!m) return toast(`'${f.q}' 를 찾지 못했어요.`);
+    ed.setCaret(m.start);
+    ed.setCaret(m.end, false, true);
+    if (m.wrapped) toast('문서 끝까지 찾아서 처음부터 다시 찾았어요.', 'info', 2000);
 }
 
 // ---- 모양 복사 (한글 Alt+C): 고른 글이 없으면 커서 자리 모양을 기억, 고른 글이 있으면 기억한 모양을 입힘 ----

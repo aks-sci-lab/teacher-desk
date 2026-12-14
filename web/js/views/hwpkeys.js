@@ -1,28 +1,121 @@
 // ⌨ 한글 편집기 단축키 — 한글(한컴) 기본 단축키를 e.code 로 봄(한글 입력 상태여도 같은 글쇠로 알아듣게).
-// K0(2026-12-14): hwpedit.js 의 key()·KEYS 를 동작 그대로 옮김. 편집기(ed)는 hwpedit.js 의 Editor.
+// K0(2026-12-14): hwpedit.js 의 key()·KEYS 를 옮김. 편집기(ed)는 hwpedit.js 의 Editor.
+// K1(2026-12-14, 선생님 "한컴 단축키만 써"): 한컴 기본 단축키만. 앱에만 있던 Ctrl+M 표 만들기는 빼고(한컴 Ctrl+M 은 글자 색) Ctrl+N,T 로,
+// F2 = 찾기·Ctrl+F2 = 찾아 바꾸기(한컴과 같게), Alt+Shift+N 은 형광펜이 아니라 자간 좁게. 계산은 ../hwp/hanops.js.
 import { guarded, toast } from '../ui.js';
 import * as BL from './hwpblock.js';
 import * as MN from './hwpmenu.js';
 import * as TT from './hwptext.js';
+import * as RCV from './hwprowcol.js';
 import * as TX from '../hwp/textops.js';
-import { applyPara, indentProps, TABLE, PIC } from '../hwp/core.js';
+import * as HO from '../hwp/hanops.js';
+import * as S from '../hwp/selection.js';
+import * as C from '../hwp/caret.js';
+import { applyPara, paraProps, indentProps, TABLE, PIC } from '../hwp/core.js';
 import { viewKeyOk, viewHint } from '../hwp/viewmode.js';
 import { rowColDialog } from './hwpdlg.js';
 import { pickLocal } from './hwpedit.js';
 
-// 막대 아래 '⌨ 한글 단축키' 목록
+// 막대 아래 '⌨ 한글 단축키' 목록 (한컴 기본 단축키 표와 한 줄씩 맞춤)
+const APP = '(앱 전용 창에서)';   // 크롬 보통 탭에서는 브라우저가 먼저 가져가는 글쇠
 export const KEYS = [
     ['파일', [['Alt+S · Ctrl+S', '저장 (원본은 그대로, _고침 새 파일)'], ['Alt+V', '다른 이름으로 저장 (내 PC 로 받기)'], ['Alt+O', '내 PC 에서 불러오기']]],
-    ['편집', [['드래그 · Shift+방향키', '글자 범위 고르기 (두 번 누르면 낱말, 세 번 누르면 문단)'], ['Ctrl+C · X · V', '고른 글 복사 · 잘라내기 · 붙여넣기'], ['Ctrl+A', '칸(또는 본문) 전체 고르기'], ['Ctrl+Z', '되돌리기'], ['Ctrl+Shift+Z', '다시 실행'], ['Enter · F2', '고른 칸 고치기'], ['Tab · Shift+Tab', '다음 칸 · 앞 칸'], ['Ctrl+F · Ctrl+F2', '찾기 (작은 창, Enter = 다음)'], ['Ctrl+H', '찾아 바꾸기'], ['Alt+C', '모양 복사 (고른 것 없으면 기억, 고르면 입힘)'], ['Esc', '닫기·고르기 풀기']]],
-    ['글자', [['Alt+L', '글자 모양'], ['Ctrl+B', '진하게'], ['Ctrl+I', '기울임'], ['Ctrl+U', '밑줄'], ['Alt+Shift+E · Ctrl+]', '글자 크게'], ['Alt+Shift+R · Ctrl+[', '글자 작게'], ['Alt+Shift+N', '형광펜 (다시 누르면 지움)']]],
-    ['문단', [['Alt+T', '문단 모양'], ['Ctrl+Shift+M', '양쪽 정렬'], ['Ctrl+Shift+L', '왼쪽 정렬'], ['Ctrl+Shift+C', '가운데 정렬'], ['Ctrl+Shift+R', '오른쪽 정렬'],
-        ['Ctrl+F6', '첫 줄 들여쓰기'], ['Ctrl+F5', '첫 줄 내어쓰기'], ['Ctrl+Alt+F6', '왼쪽 여백 늘리기'], ['Ctrl+Alt+F5', '왼쪽 여백 줄이기'], ['Ctrl+Enter (본문)', '쪽 나누기'], ['Ctrl+Shift+Insert', '문단 번호'], ['Ctrl+Shift+Delete', '글머리표']]],
-    ['표', [['Ctrl+M', '표 만들기'], ['Alt+Insert', '줄·칸 추가'], ['Alt+Delete', '줄·칸 지우기'], ['Ctrl+Enter (표 칸)', '아래에 줄 추가'],
+    ['편집', [['드래그 · Shift+방향키', '글자 범위 고르기 (두 번 누르면 낱말, 세 번 누르면 문단)'], ['F3', '블록 설정 — 방향키로 넓히기 (두 번 낱말, 세 번 문단, 네 번 전체)'],
+        ['Ctrl+C · X · V', '고른 글 복사 · 잘라내기 · 붙여넣기'], ['Ctrl+A', '칸(또는 본문) 전체 고르기'], ['Ctrl+Z', '되돌리기'], ['Ctrl+Shift+Z', '다시 실행'],
+        ['Ctrl+Y', '한 줄 지우기'], ['Alt+Y', '줄 뒤 지우기'], ['Ctrl+Delete · Ctrl+T', `낱말 지우기 · Ctrl+T 는 ${APP}`], ['Ctrl+Backspace', '앞 낱말 지우기 (표 칸에서는 줄 지우기)'],
+        ['Enter', '고른 칸 고치기'], ['Tab · Shift+Tab', '다음 칸 · 앞 칸'], ['F2 · Ctrl+F', '찾기 (작은 창, Enter = 다음)'], ['Ctrl+L', '다시 찾기'], ['Ctrl+F2 · Ctrl+H', '찾아 바꾸기'],
+        ['Alt+C', '모양 복사 (고른 것 없으면 기억, 고르면 입힘)'], ['Esc', '닫기·고르기 풀기']]],
+    ['글자', [['Alt+L', '글자 모양'], ['Ctrl+B · Alt+Shift+B', '진하게'], ['Ctrl+I · Alt+Shift+I', '기울임'], ['Ctrl+U · Alt+Shift+U', '밑줄'],
+        ['Alt+Shift+E · Ctrl+]', '글자 크게'], ['Alt+Shift+R · Ctrl+[', '글자 작게'], ['Alt+Shift+N · W', '자간 좁게 · 넓게 (1%씩, -50~50%)'], ['Alt+Shift+J · K', '장평 좁게 · 넓게 (1%씩, 50~200%)'],
+        ['Alt+Shift+P · S', '위 첨자 · 아래 첨자 (다시 누르면 보통)'], ['Ctrl+M → K·R·B·D·G·Y·C·W', '글자 색 (검정·빨강·파랑·자주·초록·노랑·청록·흰색)']]],
+    ['문단', [['Alt+T', '문단 모양'], ['Ctrl+Shift+M', '양쪽 정렬'], ['Ctrl+Shift+L', '왼쪽 정렬'], ['Ctrl+Shift+C', '가운데 정렬'], ['Ctrl+Shift+R', '오른쪽 정렬'], ['Ctrl+Shift+T', `배분 정렬 ${APP}`],
+        ['Alt+Shift+A · Z', '줄 간격 좁게 · 넓게 (10%씩)'], ['Ctrl+F6', '첫 줄 들여쓰기'], ['Ctrl+F5', '첫 줄 내어쓰기'], ['Ctrl+Alt+F6', '왼쪽 여백 늘리기'], ['Ctrl+Alt+F5', '왼쪽 여백 줄이기'],
+        ['Ctrl+Enter (본문)', '쪽 나누기'], ['Ctrl+Shift+Insert', '문단 번호'], ['Ctrl+Shift+Delete', '글머리표']]],
+    ['입력', [['Ctrl+N → T', `표 만들기 ${APP}`], ['Ctrl+N → I', `그림 넣기 ${APP}`]]],
+    ['표', [['Alt+Insert', '줄·칸 추가'], ['Alt+Delete', '줄·칸 지우기'], ['Ctrl+Enter (표 칸)', '아래에 줄 추가'], ['Ctrl+Backspace (표 칸)', '지금 줄 지우기'],
         ['F5', '칸 블록 (두 번: 방향키로 넓히기, 세 번: 표 전체) · 칸을 끌어도 블록'], ['블록 → M · S', '셀 합치기 · 셀 나누기'], ['블록 → W · H', '셀 너비 · 높이를 같게'],
         ['블록 → C', '칸 배경색'], ['블록 → Delete', '지우기 창 (줄·칸·글만·표)'], ['블록 → Backspace', '고른 칸 글 지우기'], ['블록 → Ctrl+방향키', '칸 크기 (표도 커짐)'], ['블록 → Alt+방향키', '칸 크기 (표 크기 그대로)']]],
-    ['빠른 메뉴', [['마우스 오른쪽', '누른 곳(글·표 칸·칸 블록·사진)에 맞는 메뉴']]],
+    ['빠른 메뉴', [['마우스 오른쪽', '누른 곳(글·표 칸·칸 블록·사진)에 맞는 메뉴 — 형광펜·표 만들기도 여기와 왼쪽 단추에']]],
     ['사진 (누른 뒤)', [['두 번 누르기 · Enter', '개체 속성 (크기·배치·자리·여백)'], ['사진 파일 끌어 놓기', '놓은 자리에 넣기'], ['끌기', '놓은 자리로 (다른 쪽으로도)'], ['방향키 · Shift+방향키', '조금씩 옮기기'], ['PageDown · PageUp', '다음·앞 쪽 같은 자리로'], ['Delete', '지우기'], ['Esc', '끄는 중 취소 · 고르기 풀기']]],
 ];
+
+// 두 글쇠 단축키 (한컴: Ctrl+N 다음 글쇠 = 입력, Ctrl+M 다음 글쇠 = 글자 색). 기다리는 동안 알림으로 다음 글쇠를 보여 줌
+const CHORD_MS = 2000;
+const LATER = { KeyP: '쪽 번호', KeyH: '머리말·꼬리말', KeyN: '각주', KeyA: '표 나누기', KeyZ: '표 붙이기' };
+const CHORDS = {
+    KeyN: {
+        hint: 'Ctrl+N 다음 글쇠 — T 표 만들기 · I 그림 넣기',
+        run(ed, c) {
+            if (c === 'KeyT') return ed.tableDialog();
+            if (c === 'KeyI') return ed.pictureDialog();
+            if (c === 'KeyK' && ed.selPic && ed.curPic()) return MN.picDialog(ed);
+            if (LATER[c]) return toast(`${LATER[c]}(Ctrl+N,${c.slice(3)})는 아직 없어요. 곧 넣을게요.`);
+            return toast('Ctrl+N 다음에는 T(표)·I(그림)를 누르세요.');
+        },
+    },
+    KeyM: {
+        hint: 'Ctrl+M 다음 글쇠 — 글자 색 K 검정 · R 빨강 · B 파랑 · D 자주 · G 초록 · Y 노랑 · C 청록 · W 흰색',
+        run(ed, c) {
+            const col = HO.COLOR_KEYS[c];
+            if (!col) return toast('Ctrl+M 다음에는 K·R·B·D·G·Y·C·W 로 글자 색을 고르세요.');
+            ed.tool(s => ed.applyCharTarget(s, { textColor: col[0] }));
+        },
+    },
+};
+const MOD = /^(Shift|Control|Alt|Meta|OS)/;
+
+// 한글 조합 중에 누른 단축키는 조합이 끝난 뒤 한 번 다시 (hwpedit.js compositionend 가 부름)
+function fakeKey(ed, e) {
+    return { code: e.code, key: e.key, ctrlKey: e.ctrlKey, metaKey: e.metaKey, altKey: e.altKey, shiftKey: e.shiftKey, target: ed.ime,
+        isComposing: false, keyCode: 0, replayed: true, preventDefault() {}, stopPropagation() {} };
+}
+export function replayKey(ed) {
+    const k = ed.afterCompose;
+    ed.afterCompose = null;
+    if (k && Date.now() - k.at < 1000) setTimeout(() => editorKey(ed, k.ev), 0);
+}
+
+// 글자 한 걸음 (자간·장평) — 끝에 닿으면 알림
+function charStep(ed, what, d, group) {
+    let stuck = false;
+    ed.tool(s => { const p = HO.charStep(ed.curCharProps(s), what, d); if (!p) { stuck = true; return null; } return ed.applyCharTarget(s, p); }, { group });
+    if (stuck) toast(what === 'spacing' ? '자간은 -50% ~ 50% 까지예요.' : '장평은 50% ~ 200% 까지예요.');
+}
+
+// 커서 자리 지우기 (한 줄·줄 뒤·낱말). 고른 글이 있으면 그것을 지움
+function cut(ed, how) {
+    if (!ed.caret) return toast('먼저 문서에서 글자를 누르세요.');
+    if (ed.hasSel()) return ed.deleteSel();
+    const d = ed.doc;
+    ed.caretEdit(p => {
+        let r;
+        if (how === 'line' || how === 'rest') {
+            r = HO.lineRange(d, p);
+            if (how === 'rest') r = { ...r, start: { ...p }, whole: false };
+        } else r = HO.wordRange(d, p, how === 'wordNext');
+        if (!r) return how === 'wordNext' ? C.del(d, p) : C.backspace(d, p);   // 문단 끝·처음: 보통 Delete·Backspace 처럼
+        const at = r.end.off > r.start.off ? S.deleteSelection(d, r.start, r.end) : { ...p, off: r.start.off };
+        // 한 줄짜리 문단을 통째로 지웠으면 그 빈 줄도 없앰 (다음 문단이 제 모양 그대로 올라옴)
+        if (how === 'line' && r.whole) return HO.dropEmptyPara(d, at) || (r.end.off > r.start.off ? at : null);
+        return r.end.off > r.start.off ? at : null;
+    });
+}
+
+// F3 블록 설정: 한 번 = 여기서 시작(방향키로 넓힘), 두 번 = 낱말, 세 번 = 문단, 네 번 = 전체
+function blockKey(ed) {
+    if (!ed.caret) return toast('먼저 문서에서 글자를 누르세요.');
+    const b = ed.blockMode && ed.anchor === ed.blockMode.anchor ? ed.blockMode : null;
+    const n = b ? Math.min(b.n + 1, 4) : 1;
+    let r = null;
+    if (n === 1) r = { anchor: { ...ed.caret }, caret: ed.caret };
+    else if (n === 2) r = S.wordRange(ed.doc, ed.caret);
+    else if (n === 3) r = S.paraRange(ed.doc, ed.caret);
+    else r = S.allRange(ed.doc, ed.caret);
+    ed.anchor = r.anchor;
+    ed.setCaret(r.caret, false, true);
+    ed.blockMode = { n, anchor: ed.anchor };
+    if (n === 1) toast('블록 설정: 방향키로 넓혀요 (F3 한 번 더 = 낱말 · 문단 · 전체, Esc = 풀기)', 'info', 2500);
+}
 
 // 편집기 칸(pane) 의 keydown 하나로 모든 단축키를 받음
 export function editorKey(ed, e) {
@@ -31,22 +124,39 @@ export function editorKey(ed, e) {
     const typing = !ime && e.target.closest('textarea, input, select');
     const go = (fn) => { e.preventDefault(); e.stopPropagation(); guarded(fn)(); };
     if (ed.viewing && !typing && !viewKeyOk(e)) return viewHint(e);   // 미리보기: 고르기·복사·찾기·쪽 넘기기만
-    if (ime && (e.isComposing || e.keyCode === 229)) return;   // 한글 조합 중인 글쇠는 입력기에 맡김
+    if (ime && (e.isComposing || e.keyCode === 229)) {   // 한글 조합 중인 글쇠는 입력기에 맡김 — 단축키는 조합이 끝난 뒤 한 번
+        if ((ctrl || alt) && !MOD.test(c || '')) ed.afterCompose = { at: Date.now(), ev: fakeKey(ed, e) };
+        return;
+    }
+    if (MOD.test(c || '')) return;   // Ctrl·Alt·Shift 만 누른 것 (두 글쇠 단축키를 기다리는 중에도 그대로)
     if (ed.pendingText && !(e.key?.length === 1 && !ctrl && !alt)) ed.flushText();   // 지우기·방향키·단축키 전에 모아 둔 글자 먼저
-    if (ime && ed.caret && !ctrl && !alt && ed.caretKey(e, go)) return;
+    // F3 블록: 블록 중 방향키·Home·End 는 Shift 를 누른 것처럼 넓힘
+    const blk = ed.blockMode && ed.anchor === ed.blockMode.anchor && ed.caret;
+    if (blk && !ctrl && !alt && /^(Arrow|Home|End)/.test(c)) { ed.caretKey({ key: e.key, shiftKey: true }, go); ed.blockMode.anchor = ed.anchor; return; }
+    if (c !== 'F3') ed.blockMode = null;
+    if (ime && ed.caret && !ctrl && !alt && c !== 'F3' && c !== 'F2' && ed.caretKey(e, go)) return;
     // 어디서든 (글 고치는 칸 안에서도)
     if ((ctrl && !alt && c === 'KeyS') || (alt && !ctrl && !shift && c === 'KeyS')) return go(() => ed.save());
     if (typing) return;
     if (ed.cellBlock && BL.key(ed, e, go)) return;   // 0.6.117 칸 블록 글쇠 (M·S·W·H·C·Delete 지우기 창·Backspace 글 지우기·방향키·Ctrl/Alt+방향키·F5·Esc)
-    if (ed.chord && Date.now() - ed.chord < 1500 && c === 'KeyT') { ed.chord = 0; return go(() => ed.tableDialog()); }
-    ed.chord = 0;
+    const ch = ed.chord;
+    ed.chord = null;
+    if (ch && Date.now() - ch.at < CHORD_MS && !alt) return go(() => CHORDS[ch.kind].run(ed, c));
     if (alt && !ctrl && !shift) {
         const m = { KeyV: () => ed.downloadCopy(), KeyO: () => pickLocal(), KeyL: () => ed.charDialog(), KeyT: () => ed.paraDialog(), KeyC: () => TT.formatCopy(ed),
-            Insert: () => rowColDialog(ed, true), Delete: () => rowColDialog(ed, false) }[c];
+            KeyY: () => cut(ed, 'rest'), Insert: () => rowColDialog(ed, true), Delete: () => rowColDialog(ed, false) }[c];
         if (m) return go(m);
     }
-    if (alt && shift && !ctrl && c === 'KeyN') return go(() => TT.highlight(ed));
-    if (alt && shift && !ctrl && (c === 'KeyE' || c === 'KeyR')) return go(() => ed.tool(s => ed.bump(s, c === 'KeyE' ? 1 : -1)));
+    if (alt && shift && !ctrl) {
+        const g = `Alt+Shift+${c}`;   // 같은 글쇠를 잇달아 누르면 되돌리기 한 번
+        if (c === 'KeyE' || c === 'KeyR') return go(() => ed.tool(s => ed.bump(s, c === 'KeyE' ? 1 : -1), { group: g }));
+        if (c === 'KeyN' || c === 'KeyW') return go(() => charStep(ed, 'spacing', c === 'KeyW' ? 1 : -1, g));
+        if (c === 'KeyJ' || c === 'KeyK') return go(() => charStep(ed, 'ratio', c === 'KeyK' ? 1 : -1, g));
+        if (c === 'KeyP' || c === 'KeyS') return go(() => ed.tool(s => ed.applyCharTarget(s, HO.scriptToggle(ed.curCharProps(s), c === 'KeyP' ? 'superscript' : 'subscript'))));
+        if (c === 'KeyA' || c === 'KeyZ') return go(() => ed.tool(s => { const p = HO.lineStep(paraProps(ed.doc, s), c === 'KeyZ' ? 1 : -1); return p ? applyPara(ed.doc, s, p) : null; }, { group: g }));
+        const k = { KeyB: 'bold', KeyI: 'italic', KeyU: 'underline' }[c];
+        if (k) return go(() => ed.tool(s => ed.applyCharTarget(s, { [k]: !ed.curCharProps(s)[k] })));
+    }
     if (ctrl && !shift && (c === 'F6' || c === 'F5')) {   // 한글: Ctrl+F6/F5 첫 줄 들여·내어쓰기, Ctrl+Alt+F6/F5 왼쪽 여백 늘리기·줄이기
         const what = alt ? (c === 'F6' ? 'more' : 'less') : (c === 'F6' ? 'in' : 'out');
         return go(() => ed.tool(s => applyPara(ed.doc, s, indentProps(ed.doc, s, what))));
@@ -56,19 +166,21 @@ export function editorKey(ed, e) {
         if (c === 'KeyC' && !shift && ed.hasSel()) return go(() => ed.copySelection(false));
         if (c === 'KeyX' && !shift && ed.hasSel()) return go(() => ed.copySelection(true));
         if (c === 'KeyZ') return go(() => (shift ? ed.redo() : ed.undo()));
-        if (c === 'KeyN' && !shift) { e.preventDefault(); ed.chord = Date.now(); return; }
-        if (c === 'KeyM' && !shift) return go(() => ed.tableDialog());   // 선생님 한글: 표 만들기 = Ctrl+M
-        if ((c === 'KeyF' || c === 'F2') && !shift) return go(() => TT.findPanel(ed, false));   // 0.6.119 한글: Ctrl+F2·Ctrl+F 찾기, Ctrl+H 찾아 바꾸기
-        if (c === 'KeyH' && !shift) return go(() => TT.findPanel(ed, true));
+        if (CHORDS[c] && !shift) { e.preventDefault(); ed.chord = { kind: c, at: Date.now() }; toast(CHORDS[c].hint, 'info', CHORD_MS); return; }
+        if ((c === 'KeyF' || c === 'KeyH' || c === 'F2') && !shift) return go(() => TT.findPanel(ed, c !== 'KeyF'));   // 한컴: Ctrl+F 찾기, Ctrl+F2·Ctrl+H 찾아 바꾸기
+        if (c === 'KeyL' && !shift) return go(() => TT.findAgain(ed));
+        if (c === 'KeyY' && !shift) return go(() => cut(ed, 'line'));
+        if ((c === 'KeyT' || c === 'Delete') && !shift) return go(() => cut(ed, 'wordNext'));
+        if (c === 'Backspace' && !shift) return go(() => (ed.caret?.cell ? RCV.run(ed, 'row') : cut(ed, 'wordPrev')));   // 한컴: 표 칸에서는 줄 지우기
         if (shift && (c === 'Insert' || c === 'Delete')) return go(() => ed.tool(s => TX.setHead(ed.doc, s, c === 'Insert' ? 'Number' : 'Bullet')));
         if (!shift) {
             const k = { KeyB: 'bold', KeyI: 'italic', KeyU: 'underline' }[c];
             if (k) return go(() => ed.tool(s => ed.applyCharTarget(s, { [k]: !ed.curCharProps(s)[k] })));
-            if (c === 'BracketRight' || c === 'BracketLeft') return go(() => ed.tool(s => ed.bump(s, c === 'BracketRight' ? 1 : -1)));
+            if (c === 'BracketRight' || c === 'BracketLeft') return go(() => ed.tool(s => ed.bump(s, c === 'BracketRight' ? 1 : -1), { group: `Ctrl+${c}` }));
             if (c === 'Enter' && ed.curSlot()?.table != null) return go(() => ed.tool(s => TABLE.rowBelow(ed.doc, s)));
             if ((c === 'Enter' || c === 'NumpadEnter') && ed.caret && !ed.caret.cell) return go(() => TT.pageBreak(ed));   // 0.6.119 한글: 본문 Ctrl+Enter = 쪽 나누기
         } else {
-            const a = { KeyM: 'justify', KeyL: 'left', KeyC: 'center', KeyR: 'right' }[c];
+            const a = { KeyM: 'justify', KeyL: 'left', KeyC: 'center', KeyR: 'right', KeyT: 'distribute' }[c];
             if (a) return go(() => ed.tool(s => applyPara(ed.doc, s, { alignment: a })));
         }
     }
@@ -93,8 +205,10 @@ export function editorKey(ed, e) {
         }
     }
     if (c === 'F5') return go(() => BL.start(ed, 1));
+    if (c === 'F3' && !shift) return go(() => blockKey(ed));
+    if (c === 'F2' && !shift) return go(() => TT.findPanel(ed, false));   // 한컴: F2 = 찾기
     if (c === 'Escape') { ed.closeBox(); ed.mark(); return; }
-    if (c === 'Enter' || c === 'F2' || c === 'NumpadEnter') { if (ed.cur) return go(() => ed.caretToSlot(ed.curSlot())); return; }
+    if (c === 'Enter' || c === 'NumpadEnter') { if (ed.cur) return go(() => ed.caretToSlot(ed.curSlot())); return; }
     if (c === 'Tab') {
         const vis = ed.slots.filter(x => x.kind !== 'frame' && !x.isLabel);
         const i = vis.findIndex(x => x.key === ed.cur);
