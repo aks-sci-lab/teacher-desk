@@ -1,5 +1,6 @@
 // 📊 엑셀 편집기 X2 — 서식 막대(왼쪽 '서식' 칸)와 [셀 서식] 팝업(Ctrl+1). 기존 파일·새 엑셀 모두 같은 모양.
 import { el, modal } from '../ui.js';
+import { icon } from '../icons.js';
 import { showMenu } from '../ctxmenu.js';
 import { applyFmt, effStyle, borderProps, stepDecimals } from './xlsxfmt.js';
 
@@ -45,8 +46,8 @@ export function buildFmtBar(ed) {
         size: el('select.xlsx-fsel', { title: '글자 크기', onchange: e => setProp(ed, { size: Number(e.target.value) }) },
             ...SIZES.map(n => el('option', { value: n }, String(n)))),
         color: mini('글자색 ▾', '글자색', e => menuAt(e.currentTarget, FONT_COLORS.map(([hex, l]) => ({ label: `${hex ? '■' : '□'} ${l}`, onclick: () => setProp(ed, { color: hex }) })))),
-        h: Object.fromEntries([['left', '왼쪽', '⇤'], ['center', '가운데', '↔'], ['right', '오른쪽', '⇥']].map(([v, t, ico]) => [v, el('button', { type: 'button', title: `${t} 맞춤`, onclick: () => setProp(ed, { h: effStyle(ed, ed.sheet(), ed.sel.r, ed.sel.c).h === v ? '' : v }) }, ico)])),
-        v: Object.fromEntries([['top', '위', '⤒'], ['center', '가운데', '↕'], ['bottom', '아래', '⤓']].map(([v, t, ico]) => [v, el('button', { type: 'button', title: `세로 ${t} 맞춤`, onclick: () => setProp(ed, { v }) }, ico)])),
+        h: Object.fromEntries([['left', '왼쪽', 'left'], ['center', '가운데', 'center'], ['right', '오른쪽', 'right']].map(([v, t, ico]) => [v, el('button', { type: 'button', title: `${t} 맞춤`, onclick: () => setProp(ed, { h: effStyle(ed, ed.sheet(), ed.sel.r, ed.sel.c).h === v ? '' : v }) }, icon(ico))])),   // D1: 선 아이콘 (한글 막대와 같은 그림)
+        v: Object.fromEntries([['top', '위', 'vtop'], ['center', '가운데', 'vmid'], ['bottom', '아래', 'vbot']].map(([v, t, ico]) => [v, el('button', { type: 'button', title: `세로 ${t} 맞춤`, onclick: () => setProp(ed, { v }) }, icon(ico))])),
         wrap: mini('줄 바꿈', '칸 안에서 줄 바꿈 (자동 줄 바꿈)', () => toggleProp(ed, 'wrap')),
         nf: el('select.xlsx-fsel.wide', { title: '표시 형식', onchange: e => setProp(ed, { nf: e.target.value }) },
             ...NUM_FMTS.map(([v, l]) => el('option', { value: v }, l)), el('option', { value: '', hidden: true }, '사용자 지정')),

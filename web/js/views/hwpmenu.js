@@ -3,6 +3,7 @@
 // - 사진 개체 속성 창: 사진을 두 번 누르거나 고른 뒤 Enter (한글 [개체 속성]) — 크기·비율·배치·자리·바깥 여백·설명
 // - 사진 파일을 문서 위로 끌어 놓으면 놓은 자리에 넣음
 import { el, toast, guarded } from '../ui.js';
+import { showMenu } from '../ctxmenu.js';
 import * as C from '../hwp/caret.js';
 import * as CB from '../hwp/cellblock.js';
 import * as BL from './hwpblock.js';
@@ -16,40 +17,7 @@ const HU_PER_MM = 7200 / 25.4;         // HWPUNIT ↔ mm
 const mm = px => Math.round(px / PX_PER_MM * 10) / 10;
 const WRAP = [['char', '글자처럼 취급'], ['Square', '어울림'], ['TopAndBottom', '자리 차지'], ['BehindText', '글 뒤로'], ['InFrontOfText', '글 앞으로']];
 
-// ---- 빠른 메뉴 ----
-let openMenu = null;
-export function closeMenu() { openMenu?.(); openMenu = null; }
-
-function popup(x, y, items) {
-    closeMenu();
-    const menu = el('div.hwp-ctx', { role: 'menu' });
-    for (const it of items) {
-        if (it === '-') { if (menu.lastChild && !menu.lastChild.classList.contains('sep')) menu.append(el('div.sep')); continue; }
-        if (!it) continue;
-        const why = it.need ? it.need() : true;
-        menu.append(el(`button${it.on ? '.on' : ''}`, {
-            type: 'button', role: 'menuitem', disabled: why !== true, title: why === true ? (it.tip || '') : why,
-            onclick: e => { e.stopPropagation(); closeMenu(); guarded(it.fn)(); },
-        }, el('span', it.label), it.keys ? el('kbd', it.keys) : null));
-    }
-    if (menu.lastChild?.classList.contains('sep')) menu.lastChild.remove();
-    document.body.append(menu);
-    // 화면 밖으로 나가지 않게
-    const r = menu.getBoundingClientRect();
-    menu.style.left = `${Math.max(4, Math.min(x, innerWidth - r.width - 6))}px`;
-    menu.style.top = `${Math.max(4, Math.min(y, innerHeight - r.height - 6))}px`;
-    const away = e => { if (!menu.contains(e.target)) closeMenu(); };
-    const esc = e => { if (e.key === 'Escape') { e.stopPropagation(); closeMenu(); } };
-    setTimeout(() => { document.addEventListener('pointerdown', away, true); document.addEventListener('keydown', esc, true); window.addEventListener('blur', closeMenu); }, 0);
-    openMenu = () => {
-        menu.remove();
-        document.removeEventListener('pointerdown', away, true);
-        document.removeEventListener('keydown', esc, true);
-        window.removeEventListener('blur', closeMenu);
-    };
-    menu.querySelector('button:not(:disabled)')?.focus({ preventScroll: true });
-}
-
+// ---- 빠른 메뉴: 앱 공통 오른쪽 클릭 메뉴(ctxmenu.js — D1 2026-12-14 에 이 파일의 메뉴를 옮겨 합침) ----
 async function pasteText(ed) {
     try {
         const t = await navigator.clipboard.readText();
@@ -68,7 +36,7 @@ export function contextMenu(ed, e) {
         const pic = ed.curPic();
         if (!pic) return;
         const cur = PIC.wrapOf(ed.doc, pic), can = PIC.wrapChoices(pic);
-        return popup(e.clientX, e.clientY, [
+        return showMenu(e.clientX, e.clientY, [
             { label: '개체 속성…', keys: 'Enter', fn: () => picDialog(ed, pic), tip: '크기·배치·자리·여백 (사진 두 번 누르기)' },
             '-',
             ...WRAP.filter(([v]) => can.includes(v)).map(([v, n]) => ({ label: n, on: v === cur, fn: () => ed.picEdit(p => PIC.setWrap(ed.doc, p, v), true) })),
@@ -93,7 +61,7 @@ export function contextMenu(ed, e) {
     const blockDo = fn => () => { if (!ed.cellBlock) { const b = s?.table != null && Number.isInteger(s.cellBox?.cellIdx) ? CB.blockOf(ed.doc, s.table, s.cellBox.cellIdx) : null; if (!b) return toast('표 칸을 먼저 누르세요.'); BL.set(ed, b, 1); } fn(); };
     const va = ed.cellBlock ? CB.props(ed.doc, ed.cellBlock.b).verticalAlign : s ? TABLE.cellVAlign(ed.doc, s) : null;
     const n = ed.cellBlock ? CB.count(ed.doc, ed.cellBlock.b) : 0;
-    popup(e.clientX, e.clientY, [
+    showMenu(e.clientX, e.clientY, [
         !ed.cellBlock && { label: '잘라내기', keys: 'Ctrl+X', need: sel, fn: () => ed.copySelection(true) },
         !ed.cellBlock && { label: '복사하기', keys: 'Ctrl+C', need: sel, fn: () => ed.copySelection(false) },
         !ed.cellBlock && { label: '붙이기', keys: 'Ctrl+V', need: () => !!ed.caret || '붙일 자리를 누르세요', fn: () => pasteText(ed) },

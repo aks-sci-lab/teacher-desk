@@ -36,7 +36,7 @@ class DocPreviewTests(unittest.TestCase):
         self.assertIn("clear(modeBtns, o.tool || null, sendBtn,", win)
         self.assertIn("tool: tab.spec.headTool?.() || null", win)
         self.assertIn("tab.spec.onUnfloat?.()", win)
-        css = read("css/desk.css")
+        css = read("css/editor.css")   # D1: 한글 편집기 모양은 editor.css 로 옮김
         self.assertTrue(re.search(r"\.hwp-wrap\.viewing \.hwp-panel,[^{]*\{ display: none; \}", css))
 
     def test_view_keys(self):

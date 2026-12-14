@@ -193,8 +193,8 @@ export async function toggleMerge(ed) {
 export function headMenuItems(ed, axis) {
     const name = AX[axis].name, fz = ed.sheet().freeze || [0, 0], frozen = fz[0] || fz[1];
     return [
-        { label: `${name} 숨기기 (Ctrl+${axis === 'row' ? 9 : 0})`, onclick: () => hideSel(ed, axis, true) },
-        { label: `${name} 숨기기 취소 (Ctrl+Shift+${axis === 'row' ? 9 : 0})`, onclick: () => hideSel(ed, axis, false) },
+        { label: `${name} 숨기기`, keys: `Ctrl+${axis === 'row' ? 9 : 0}`, onclick: () => hideSel(ed, axis, true) },
+        { label: `${name} 숨기기 취소`, keys: `Ctrl+Shift+${axis === 'row' ? 9 : 0}`, onclick: () => hideSel(ed, axis, false) },
         { label: axis === 'row' ? '줄 높이…' : '열 너비…', onclick: () => sizeDialog(ed, axis) },
         '-',
         frozen ? { label: '틀 고정 풀기', onclick: () => toggleFreeze(ed) }

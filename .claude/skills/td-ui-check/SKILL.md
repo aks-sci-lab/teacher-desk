@@ -88,3 +88,15 @@ await p.getByRole('tab', { name: '🧹 정리 도우미' }).click();
 - **AI 채팅창**: `setLayout({ dockPinned: true })`(`/js/shell.js`)로 붙여 두고 `.dock-input textarea` 에 `fill` → `press('Enter')`. AI 답은 `POST /api/ai/chat` 을 route 로 가짜(`{text, model, sources, memory, remembered}`), "기억해 줘"·일 시키기는 서버 규칙이라 진짜로 돎.
 - 말풍선 ⠿ 끌어 놓기는 `locator.dragTo()` 가 HTML5 끌기도 됨(Chromium). 끈 뒤 화면 왼쪽 끝(x≈10)을 누르면 💬 메신저 칸이 열리니 바깥 누르기는 가운데로.
 - 스크래치 `data/` 를 지우는 `rm -rf` 는 막힐 수 있음 → 새 폴더(`ui2/`)로 설정 json 을 하나 더 만들어 켬.
+
+# 덧붙임: 한글·엑셀 편집기 회귀 그물 (D1, 2026-12-14)
+- 편집기 모양(막대·아이콘·메뉴·editor.css)을 고치면 `editors.cjs` 로 전후 20장면을 찍어 `editors_diff.py` 로 비교한다(같은 폴더).
+- main 을 따로 받아(`git worktree add /tmp/x/main origin/main`) 다른 포트·다른 data_dir 설정으로 하나 더 띄우면 '전' 사진을 언제든 다시 찍을 수 있다. 한글 엔진은 CDN 이 막혀 `RHWP_DIR`(npm `@rhwp/core` 를 푼 폴더)로 줌.
+  ```bash
+  BASE=http://127.0.0.1:<main 포트> OUT=/tmp/x/before RHWP_DIR=<엔진 폴더> node .claude/skills/td-ui-check/editors.cjs
+  BASE=http://127.0.0.1:<브랜치 포트> OUT=/tmp/x/after RHWP_DIR=<엔진 폴더> node .claude/skills/td-ui-check/editors.cjs
+  python3 .claude/skills/td-ui-check/editors_diff.py /tmp/x/before /tmp/x/after /tmp/x/diff
+  ```
+- 아래 상태 줄(수집 시각·확인할 것 수)은 두 앱의 자료가 달라 늘 조금 다르게 나온다(0.2~0.3%). 그 밖의 차이만 사진으로 본다.
+- 한 포트가 '쓸 수 없습니다' 로 안 켜지면 다른 숫자를 쓴다(이 세션에서 8842 가 막혀 있었음).
+

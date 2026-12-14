@@ -15,16 +15,16 @@ CSS_DIR = WEB / "css"
 TOKENS = CSS_DIR / "tokens.css"
 
 # 아직 남은 옛 값(줄기만 해야 함). 파일 이름: 개수
-RATCHET_HEX = {"brief.css": 5, "desk.css": 74, "docwin.css": 14, "evalwb.css": 30, "files.css": 3,
+RATCHET_HEX = {"brief.css": 5, "desk.css": 46, "docwin.css": 14, "evalwb.css": 30, "files.css": 3,
                "frame.css": 7, "hwpstart.css": 2, "messenger.css": 12}
 RATCHET_RADIUS_PX = {"desk.css": 26, "frame.css": 1, "evalwb.css": 22}      # 5px 넘는 모서리를 숫자로 직접 쓴 곳(.dock* 안쪽·평가)
-RATCHET_SMALL_FONT = {"desk.css": 3, "evalwb.css": 5}     # 13px 아래 글자(.dock* 안쪽·평가)
+RATCHET_SMALL_FONT = {"desk.css": 2, "evalwb.css": 5}     # 13px 아래 글자(.dock* 안쪽·평가)
 RATCHET_T_XS = {"desk.css": 28}                            # 예전 이름 --t-xs (.dock* 안쪽)
 RATCHET_BROWSER_CONFIRM = 0                                # 브라우저 기본 확인 상자: 모두 앱 확인 창으로 바뀜(평가 V1 에서 마지막 6곳)
 # 브라우저 기본 창(alert·prompt·confirm)은 tests/test_native_dialog_guard.py 가 지킴(web/js·web/exam/js·pass 0, 교육과정은 파일별 남은 수).
 # 카드 한쪽에만 굵은 색 띠(3px 넘는 왼쪽·오른쪽 선, 안쪽 그림자 inset Npx 0 0). 회색 인용 줄(var(--line…))은 뺌.
 # 선생님 12-09 "초승달 그림자처럼 보임" → 상태는 옅은 바탕·글자색으로.
-RATCHET_SIDE_STRIPE = {"desk.css": 4, "evalhome.css": 1}
+RATCHET_SIDE_STRIPE = {"desk.css": 3, "editor.css": 1, "evalhome.css": 1}
 # 겹침 순서(z-index) 숫자: 데스크 화면(web/css·web/js·web/index.html)이 지금 쓰는 35가지 밖의 새 숫자는 막음(뼈대 S5, 2026-12-10).
 # 숫자가 제각각(1~1000000)이라 새 창이 어디에 겹칠지 몰랐음. 디자인 줄기(S4)가 층 몇 단계(기준값)로 줄이면 이 목록도 줄임.
 Z_INDEX_KNOWN = {-1, 1, 2, 3, 4, 5, 6, 7, 8, 20, 30, 34, 35, 36, 40, 41, 42, 45, 46, 50, 55, 60, 61, 70, 75, 80, 90,
