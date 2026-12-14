@@ -6,6 +6,8 @@ M3-2 에서 앱의 저장 한 곳(tx)이 이 모양 그대로 두 번째 문(exa
 - 글 자료(JSON) → desk.db 표 exam_kv. 그림·파일(Blob) → data/exam-img/ 안 파일(이름은 무작위, 표에는 파일 이름만).
 - 한 거래 = 한 요청: 넣기·지우기 여러 개를 SQLite 거래 하나로. 중간에 실패하면 새로 쓴 그림 파일도 지워 반만 남지 않음.
 - 그림은 한 번 쓰면 바뀌지 않으므로 늘어난 것만 백업하는 대신, 덮어쓰거나 지운 그림을 7일 동안 .trash/날짜/ 에 두고 비움.
+- DB 를 옛 것으로 되살린 뒤(hold): 되살린 DB 는 그 뒤에 넣은 그림을 몰라, 정리가 돌면 그 그림이 휴지통을 거쳐 지워졌음.
+  → 되살린 날부터 HOLD_DAYS 동안 정리를 멈추고, DB 가 가리키는 그림이 휴지통에 있으면 제자리로 돌려놓음(bring_back).
 - 학년도 칸(year): 평가 목록(WS)에서 그 평가의 학년도를 알 수 있을 때 채움(지난 학년도 정리용, 정리는 M3-2 뒤).
 학생 이름·답안 그림이 들어 있으므로 이 PC data 폴더 밖으로 보내지 않습니다(AGENTS '개인정보').
 """
@@ -24,6 +26,8 @@ STORES = ("k", "img")
 KEY_MAX = 300
 VALUE_MAX = 32 * 1024 * 1024      # 글 자료 하나(평가 하나 JSON) 최대
 TRASH_DAYS = 7
+HOLD_DAYS = 30                    # DB 를 되살린 뒤 그림 정리를 멈추는 날 수 (그 사이 새 자료로 되돌리면 그림이 그대로)
+HOLD_FILE = ".hold"               # exam-img 안, 정리를 다시 시작할 날짜 한 줄 (DB 밖에 둠 — DB 가 바뀌어도 남게)
 IMG_DIR = "exam-img"
 _KEY_ID = re.compile(r"^(?:S|X|R|F):([A-Za-z0-9_-]{1,80})$")
 
@@ -179,12 +183,58 @@ def keys(db, dbn, store):
     return [r["key"] for r in db.query("SELECT key FROM exam_kv WHERE dbn = ? AND store = ? ORDER BY key", (dbn, store))]
 
 
+def hold(data_dir, today=None):
+    """DB 를 통째로 바꾼 직후(백업에서 되살리기·드라이브에서 받기)에 부름: HOLD_DAYS 동안 sweep 이 아무것도 치우지 않음."""
+    folder = img_dir(data_dir)
+    if not folder.is_dir():
+        return
+    try:
+        (folder / HOLD_FILE).write_text(((today or date.today()) + timedelta(days=HOLD_DAYS)).isoformat(), encoding="utf-8")
+    except OSError:
+        pass
+
+
+def on_hold(data_dir, today=None):
+    try:
+        until = date.fromisoformat((img_dir(data_dir) / HOLD_FILE).read_text(encoding="utf-8").strip())
+    except (OSError, ValueError):
+        return False
+    return until >= (today or date.today())
+
+
+def bring_back(db, data_dir):
+    """표(DB)가 가리키는데 폴더에 없는 그림을 휴지통(.trash, 새 날짜부터)에서 찾아 제자리로. 돌려놓은 개수."""
+    folder = img_dir(data_dir)
+    trash = folder / ".trash"
+    if not trash.is_dir():
+        return 0
+    try:
+        missing = {r["value"] for r in db.query("SELECT value FROM exam_kv WHERE kind = 'blob'")}
+    except sqlite3.Error:
+        return 0
+    missing = {n for n in missing if n and "/" not in n and "\\" not in n and not (folder / n).exists()}
+    back = 0
+    for day in sorted((d for d in trash.iterdir() if d.is_dir()), key=lambda d: d.name, reverse=True):
+        for name in sorted(missing):
+            try:
+                os.replace(day / name, folder / name)
+            except OSError:
+                continue
+            missing.discard(name)
+            back += 1
+    return back
+
+
 def sweep(db, data_dir, today=None):
-    """켤 때 한 번: 7일 지난 .trash 비우기, 표에 없는 그림 파일은 .trash 로(거래 뒤 꺼져 남은 것)."""
+    """켤 때 한 번: 7일 지난 .trash 비우기, 표에 없는 그림 파일은 .trash 로(거래 뒤 꺼져 남은 것).
+    그 전에 표가 가리키는 그림이 휴지통에 있으면 돌려놓고(back), DB 를 되살린 뒤 HOLD_DAYS 동안은 치우지 않음(hold)."""
     folder = img_dir(data_dir)
     if not folder.is_dir():
         return {"purged": 0, "orphans": 0}
     today = today or date.today()
+    back = bring_back(db, data_dir)
+    if on_hold(data_dir, today):
+        return {"purged": 0, "orphans": 0, "back": back, "hold": True}
     purged = 0
     trash = folder / ".trash"
     if trash.is_dir():
@@ -204,7 +254,7 @@ def sweep(db, data_dir, today=None):
             orphans += 1
         elif f.is_file() and f.name.endswith(".tmp"):
             f.unlink(missing_ok=True)
-    return {"purged": purged, "orphans": orphans}
+    return {"purged": purged, "orphans": orphans, "back": back}
 
 
 def counts(db):

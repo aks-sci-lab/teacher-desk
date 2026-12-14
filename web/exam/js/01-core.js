@@ -111,7 +111,9 @@ const uid=()=>crypto.randomUUID?.()||Date.now().toString(36)+Math.random().toStr
 const toBlob=(c,q=.92)=>new Promise(r=>c.toBlob(r,'image/jpeg',q));
 const dataToBlob=async u=>(await fetch(u)).blob();
 const urlToData=async u=>u.startsWith('data:')?u:new Promise(async(ok,no)=>{const r=new FileReader();r.onload=()=>ok(r.result);r.onerror=()=>no(new Error('이미지 읽기 실패'));r.readAsDataURL(await(await fetch(u)).blob())});
-async function storeBlob(b,old){const id=uid();await tx('img','readwrite',s=>{s.put(b,id);if(old)s.delete(old)});return{id,url:URL.createObjectURL(b)}}
+/* 이번에 열고 나서 저장한 그림 가운데 아직 답안지 목록(S)에 안 들어간 것. 올리는 중(그림 저장 → 한참 뒤 목록에 넣음)에 정리(gcImgs)가 돌아도 지우지 않음 */
+const NEWIMG=new Set();
+async function storeBlob(b,old){const id=uid();NEWIMG.add(id);await tx('img','readwrite',s=>{s.put(b,id);if(old)s.delete(old)});return{id,url:URL.createObjectURL(b)}}
 function lite(){return{...S,dv:4,wsid:WSCUR?.id||'',tplImg:null,...(S.tplMore?{tplMore:S.tplMore.map(({img,...m})=>m)}:{}),pages:S.pages.map(({img,...p})=>({...p,...(p.more?{more:p.more.map(({img,...m})=>m)}:{}),res:Object.fromEntries(Object.entries(p.res||{}).map(([k,{crop,...r}])=>[k,r]))}))}}
 /* 저장 실패(용량 초과 등)는 삼키지 않고 위쪽 빨간 표시·알림으로 알림. 다음 저장이 성공하면 표시가 사라짐 */
 let SAVEERR='';
@@ -135,7 +137,7 @@ async function backupLoad(f){if(!f)return;msg('백업 파일을 읽는 중…');
  if(d?.app!=='essay-grader-backup'||!d.S||!Array.isArray(d.S.pages))throw new Error('이 앱의 전체 백업 파일이 아닙니다.');if(+d.ver>BKV)throw new Error('더 새 버전의 앱에서 만든 백업입니다. 새 버전 파일로 여세요.');
  const I=Object.entries(d.imgs||{});
  if(!await appConfirm(`백업(${d.at?new Date(d.at).toLocaleString('ko-KR'):'날짜 모름'})을 불러올까요?\n문항 ${(d.S.qs||[]).length}개 · 답안지 ${d.S.pages.length}장 · 이미지 ${I.length}개\n\n⚠ 지금 이 브라우저의 자료는 모두 백업 내용으로 바뀝니다. 지금 자료도 필요하면 취소하고 먼저 "💾 전체 백업 저장"을 하세요.`)){msg('불러오기를 취소했습니다.');return}
- let n=0;for(const[id,u]of I){const b=await dataToBlob(u);await tx('img','readwrite',s=>{s.put(b,id)});if(++n%20==0){msg(`이미지 복원 중… ${n}/${I.length}`);setProg(n,I.length)}}setProg(0,0);
+ let n=0;for(const[id,u]of I){const b=await dataToBlob(u);NEWIMG.add(id);await tx('img','readwrite',s=>{s.put(b,id)});if(++n%20==0){msg(`이미지 복원 중… ${n}/${I.length}`);setProg(n,I.length)}}setProg(0,0);
  await tx('k','readwrite',s=>{s.put(d.S,SK)});if(Array.isArray(d.log)){LOG=d.log;await logSave()}
  if(d.cfg&&typeof d.cfg=='object'){for(const id of CF)if(!NOCFG.includes(id)&&d.cfg[id]!=null)$('#'+id).value=d.cfg[id];for(const id of CB)if(d.cfg[id]!=null)$('#'+id).checked=!!d.cfg[id];cfgSave();applyView()}
  S={qs:[],pages:[],tpl:{},tplImg:null};await loadAll();if(WSCUR)S.kind=WSCUR.kind;if(Array.isArray(d.std?.list))stdMerge(d.std.list);stdMerge(S.std);PG=0;$('#ff').value='';$('#qf').value='';$('#pf').value='';qpKey='';
@@ -150,8 +152,9 @@ async function loadAll(){const d=await tx('k','readonly',s=>s.get(SK));if(!d)ret
  if(mig){await save();msg(`저장 방식을 새로 바꿨습니다(이미지 ${mig}개 분리).`)}else msg('준비됨.');if(miss)msg(`이미지 ${miss}개를 찾지 못했습니다. 해당 답안지는 다시 올려 주세요.`);gcImgs()}
 /* 이미지 정리: 같은 DB를 함께 쓰는 다른 평가의 이미지는 남김 */
 const idsOf=o=>[o?.tplImgId,...(o?.tplMore||[]).map(m=>m.imgId),...(o?.pages||[]).flatMap(p=>[p.imgId,...(p.more||[]).map(m=>m.imgId),...Object.values(p.res||{}).map(r=>r.cropId)])].filter(Boolean);
-async function gcImgs(){if(!WSCUR)return;try{const oth=SK==='S'?[]:(await tx('k','readonly',s=>s.getAll())).filter(o=>o&&Array.isArray(o.pages)&&o.wsid!==WSCUR.id),keep=new Set([...allImgIds(),...oth.flatMap(idsOf)]),keys=await tx('img','readonly',s=>s.getAllKeys());
- const del=keys.filter(k=>!keep.has(k));if(del.length)await tx('img','readwrite',s=>{for(const k of del)s.delete(k)})}catch(e){console.warn(e)}}
+async function gcImgs(){if(!WSCUR)return;try{const mine=allImgIds();for(const k of mine)NEWIMG.delete(k);/* 목록에 들어간 그림은 이제 여느 그림(목록에서 빠지면 지움) */
+ const oth=SK==='S'?[]:(await tx('k','readonly',s=>s.getAll())).filter(o=>o&&Array.isArray(o.pages)&&o.wsid!==WSCUR.id),keep=new Set([...mine,...oth.flatMap(idsOf)]),keys=await tx('img','readonly',s=>s.getAllKeys());
+ const del=keys.filter(k=>!keep.has(k)&&!NEWIMG.has(k));/* NEWIMG 는 기다린 뒤 지금 것으로 — 정리 도중에 저장된 그림도 지킴 */if(del.length)await tx('img','readwrite',s=>{for(const k of del)s.delete(k)})}catch(e){console.warn(e)}}
 let lastSave=0,needR=false;async function saveMaybe(){if(Date.now()-lastSave>2500){lastSave=Date.now();render(true);await save()}}
 /* 전사 칸·기준 칸에 입력 중이면 자동 화면 갱신을 미뤘다가, 칸을 벗어날 때 갱신(입력 내용이 사라지지 않게) */
 const typing=()=>{const a=document.activeElement;return!!a&&/^(TEXTAREA|INPUT|SELECT)$/.test(a.tagName)&&!!a.closest('#list,#qp')};

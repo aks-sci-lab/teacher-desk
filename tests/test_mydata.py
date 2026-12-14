@@ -58,6 +58,27 @@ class MyDataTests(unittest.TestCase):
         self.assertEqual([r[0] for r in before.execute("SELECT name FROM students ORDER BY id")], ["김가온", "이하늘"])
         before.close()
 
+    def test_restore_keeps_exam_images_added_or_deleted_since_the_backup(self):
+        """되살린 DB 가 모르는 채점 그림을 정리가 지우고, 가리키는 그림이 휴지통에 남던 것 (코드 분석 리포트 '그다음으로 볼 것')."""
+        import base64
+        from datetime import timedelta
+        from desk import examstore
+        db, data = self.env.db, self.env.config.data_dir
+        put = lambda key, raw: examstore.apply(db, data, "essay-grader-ws", "img", [   # noqa: E731
+            {"op": "put", "key": key, "blob": base64.b64encode(raw).decode(), "type": "image/jpeg"}])
+        read = lambda key: (examstore.get(db, data, "essay-grader-ws", "img", key) or (None, None))[1]   # noqa: E731
+        put("first", b"jpg-1")
+        old, _name = mydata.backup_bytes(db, self.env.config)
+        put("later", b"jpg-2")                                                  # 백업 뒤에 넣은 그림
+        examstore.apply(db, data, "essay-grader-ws", "img", [{"op": "delete", "key": "first"}])   # 백업 뒤에 지운 그림(휴지통)
+        kept = mydata.restore(db, self.env.config, old)
+        self.assertEqual(read("first"), b"jpg-1")                               # 되살린 DB 가 가리키는 그림은 휴지통에서 돌아옴
+        self.assertIsNone(read("later"))
+        r = examstore.sweep(db, data, mydata.today() + timedelta(days=8))       # 다시 켜도(여러 날 지나도) 치우지 않음
+        self.assertEqual((r["orphans"], r["hold"]), (0, True))
+        mydata.restore_saved(db, self.env.config, kept)                         # 마음이 바뀌어 되살리기 전 자료로 돌아감
+        self.assertEqual(read("later"), b"jpg-2")                               # 그 뒤에 넣은 그림이 그대로
+
     def test_restore_rejects_wrong_files_and_changes_nothing(self):
         self.env.add_student("김가온")
         for bad in (b"hello", b"SQLite format 3\x00" + b"\x00" * 200):

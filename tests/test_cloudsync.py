@@ -139,6 +139,27 @@ class SyncTests(unittest.TestCase):
         self.assertEqual(student_names(a.db), ["집 변경"])
         self.assertTrue(list((a.config.data_dir / "cloud-backups").glob("*before-drive.db")))
 
+    def test_drive_copy_brings_trashed_exam_image_back(self):   # 받은 자료가 가리키는 채점 그림이 휴지통에 있으면 제자리로
+        import base64
+        from desk import examstore
+        a, sa = self.pc("학교")
+        img = lambda ops: examstore.apply(a.db, a.config.data_dir, "essay-grader-ws", "img", ops)   # noqa: E731
+        img([{"op": "put", "key": "a", "blob": base64.b64encode(b"jpg-a").decode(), "type": "image/jpeg"}])
+        sa.startup()
+        sa.shutdown()
+        b, sb = self.pc("집")
+        sb.startup()
+        b.db.replace_students([{"number": 1, "name": "집 변경"}])
+        sb.shutdown()
+        img([{"op": "delete", "key": "a"}])                       # 학교 PC 에서 그림을 지움 (파일은 휴지통으로) — 아직 못 올림
+        sa.state["dirty"] = True
+        sa._save()
+        self.assertIsNone(examstore.get(a.db, a.config.data_dir, "essay-grader-ws", "img", "a"))
+        a2 = cloudsync.Sync(a.db, a.config)
+        self.assertEqual(a2.startup(), "conflict")
+        a2.resolve("drive")                                       # 드라이브 것(그림 줄이 있는 자료)으로 바꿈
+        self.assertEqual(examstore.get(a.db, a.config.data_dir, "essay-grader-ws", "img", "a")[1], b"jpg-a")
+
     def test_conflict_keep_local_uploads_and_keeps_drive_copy(self):
         a, sa = self.pc("학교")
         a.db.replace_students([{"number": 1, "name": "학교"}])

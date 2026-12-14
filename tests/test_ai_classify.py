@@ -59,6 +59,29 @@ class ApplyTests(unittest.TestCase):
         self.assertEqual(ai.row_date("01/05(월)", date(2026, 12, 20)), date(2027, 1, 5))   # 12월에 받은 1월은 다음 해
         self.assertIsNone(ai.row_date("상시", date(2026, 12, 20)))
 
+    def test_feb_29_never_stops_the_summary(self):
+        """'2/29' 의 해를 바꿔 붙이다 오류로 요약 처리 전체가 멈추던 것 (코드 분석 리포트 '그다음으로 볼 것')."""
+        db = self.env.db
+        self.assertIsNone(ai.row_date("2/29(목)", date(2028, 9, 10)))                       # 다음 해(2029)엔 없는 날 — 지어내지 않음
+        self.assertEqual(ai.row_date("2/29", date(2028, 1, 10)), date(2028, 2, 29))
+        self.assertEqual(ai.row_date("02/29", date(2027, 12, 20)), date(2028, 2, 29))      # 12월에 받은 윤년 2월 29일은 다음 해
+        self.assertIsNone(ai.row_date("2/29", date(2027, 3, 1)))                           # 평년엔 없는 날
+        self.assertEqual(ai.row_date("12/28", date(2027, 1, 3)), date(2026, 12, 28))       # 1월에 본 지난 12월
+        self.assertEqual(ai.md_date(12, 28, date(2027, 1, 3)), date(2027, 12, 28))         # 텔레그램 할 일은 지난해로 안 감
+        text = "## 꼭 할 일 (마감 순)\n- 2/29(목) · 협의록 제출 [1]\n- 11/07(화) · 연수 신청 [2]"
+        r = ai.apply_summary(db, text, [self.a, self.b], today=date(2028, 9, 10))
+        self.assertEqual(r, {"added": 1, "changed": 0, "items": 2})                         # 뒤 줄은 그대로 처리
+        self.assertEqual([e["date"] for e in db.item(self.b)["events"] if e["source"] == "ai"], ["2028-11-07"])
+
+    def test_feb_29_never_stops_telegram_todos(self):
+        from desk.tg import aitodo
+        db = self.env.db
+        db.set_meta("ai_weekly", {"text": "## 꼭 할 일\n- 2/29(목) · 협의록 내기\n- 9/12(화) · 연수 신청\n", "ids": []})
+        self.assertEqual(aitodo.ai_todos(db, date(2028, 9, 10)),
+                         [{"date": "2028-09-12", "time": "", "text": "연수 신청"}, {"date": None, "time": "", "text": "협의록 내기"}])
+        self.assertEqual(aitodo._day("1/5 09:30", date(2026, 12, 20)), (date(2027, 1, 5), "09:30"))
+        self.assertEqual(aitodo._day("13/40", date(2026, 12, 20)), (None, ""))
+
 
 if __name__ == "__main__":
     unittest.main()

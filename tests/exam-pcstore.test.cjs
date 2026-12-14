@@ -48,12 +48,32 @@ class FileReader {
     readAsDataURL(b) { b.arrayBuffer().then(a => { this.result = 'data:' + (b.type || '') + ';base64,' + Buffer.from(a).toString('base64'); this.onload(); }); }
 }
 
-function load(gate, { desk = { token: TOKEN, base: 'http://127.0.0.1:9/v1', store: true }, ls = {} } = {}) {
+function load(gate, { desk = { token: TOKEN, base: 'http://127.0.0.1:9/v1', store: true }, ls = {}, idb = null } = {}) {
     const ctx = { window: { EVALAI_DESKTOP: desk }, fetch: gate.fetch, Blob, FileReader, URLSearchParams, console,
         localStorage: ls, sessionStorage: {}, location: { reload() { ctx.reloaded = true; } }, setTimeout };
+    if (idb) ctx.indexedDB = idb;   // 없으면 옮길 브라우저 자료 없음
     vm.createContext(ctx);
-    vm.runInContext(SRC + '\n;globalThis.PCS=PCS;', ctx);   // indexedDB 없음 → 옮길 브라우저 자료 없음
+    vm.runInContext(SRC + '\n;globalThis.PCS=PCS;', ctx);
     return ctx;
+}
+
+// 가짜 브라우저 저장소(IndexedDB): { 'essay-grader': { k: { 열쇠: 값 }, img: { 열쇠: Blob } } }
+function fakeIdb(dbs) {
+    return { open(name) {
+        const q = {};
+        setTimeout(() => {
+            if (!dbs[name]) return q.onerror();
+            q.result = { objectStoreNames: { contains: st => st in dbs[name] }, close() {},
+                transaction(st) {
+                    const t = { objectStore: () => ({ getAllKeys: () => ({ result: Object.keys(dbs[name][st]) }),
+                        getAll: () => ({ result: Object.values(dbs[name][st]) }) }) };
+                    setTimeout(() => t.oncomplete(), 0);
+                    return t;
+                } };
+            q.onsuccess();
+        }, 0);
+        return q;
+    } };
 }
 
 test('데스크 밖(저장 주소 없음)에서는 꺼져 있음', () => {
@@ -122,4 +142,48 @@ test('채점 설정은 PC 에 한 벌(API 키 빼고), 빈 브라우저는 PC �
     for (let i = 0; i < 20 && !b.reloaded; i++) await new Promise(r => setTimeout(r, 10));
     assert.equal(b.reloaded, true);
     assert.equal(JSON.parse(b.localStorage.cfg3).mode, 'perf');
+});
+
+test('브라우저 자료를 옮기다 끊기면 다음에 열 때 나머지를 이어서 옮기고, 그 사이 PC 에서 고친 것은 덮지 않는다', async () => {
+    const browser = () => fakeIdb({ 'essay-grader': { k: { S: { name: '옛 시험' }, 'S:1': { v: 1 } }, img: { p1: new Blob(['가']), p2: new Blob(['나']) } },
+        'essay-grader-ws': { k: { WS: { n: 3 } } } });
+    const g = fakeGate();
+    const real = g.fetch;
+    let cut = true;   // 그림을 보내는 요청에서 연결이 끊김
+    g.fetch = async (url, init = {}) => {
+        if (cut && String(url).includes('/store/tx') && JSON.parse(init.body).store === 'img') throw new Error('연결 끊김');
+        return real(url, init);
+    };
+    const ls = {};
+    const a = load(g, { ls, idb: browser() });
+    await a.PCS.ready;
+    assert.match(a.PCS.moveErr, /연결 끊김/);
+    assert.equal(ls['desk.exam.pcMoved'], undefined);
+    assert.equal(ls['desk.exam.pcMoving'], '1');
+    assert.ok(g.kv.has('essay-grader|k|S') && !g.kv.has('essay-grader|img|p1'));   // 앞부분만 PC 에 들어감
+    g.kv.set('essay-grader|k|S', { json: { name: 'PC 에서 고친 시험' } });          // 그 사이 PC 에서 일함
+    cut = false;
+    const b = load(g, { ls, idb: browser() });
+    await b.PCS.ready;
+    assert.equal(b.PCS.moveErr, '');
+    assert.equal(b.PCS.moved, 3);                                                  // 그림 둘 + 다른 자료 하나
+    assert.ok(g.kv.has('essay-grader|img|p1') && g.kv.has('essay-grader|img|p2') && g.kv.has('essay-grader-ws|k|WS'));
+    assert.deepEqual(g.kv.get('essay-grader|k|S').json, { name: 'PC 에서 고친 시험' });
+    assert.ok(ls['desk.exam.pcMoved'] && !('desk.exam.pcMoving' in ls));
+    const n = g.log.length;
+    const c = load(g, { ls, idb: browser() });
+    await c.PCS.ready;
+    assert.equal(c.PCS.moved, 0);                                                  // 다 옮긴 뒤엔 다시 안 함
+    assert.equal(g.log.length, n);
+});
+
+test('PC 에 이미 자료가 있으면(다른 브라우저에서 쓰던 PC) 이 브라우저 자료를 옮기지 않는다', async () => {
+    const g = fakeGate();
+    g.kv.set('essay-grader|k|S', { json: { name: 'PC 것' } });
+    const ls = {};
+    const a = load(g, { ls, idb: fakeIdb({ 'essay-grader': { k: { S: { name: '브라우저 것' }, 'S:9': { v: 9 } } } }) });
+    await a.PCS.ready;
+    assert.equal(ls['desk.exam.pcMoved'], 'pc-had');
+    assert.ok(!g.kv.has('essay-grader|k|S:9'));
+    assert.deepEqual(g.kv.get('essay-grader|k|S').json, { name: 'PC 것' });
 });

@@ -241,8 +241,11 @@ def restore(db, config, data):
             with db.read.hold_all():   # 바꾸는 동안 읽기 연결도 멈춤(반쯤 바뀐 자료를 보이지 않게)
                 src.backup(db.conn)
                 db.refresh_schema()   # 예전 버전 백업이면 새 칸을 더함
-            from . import folderdoc
+            from . import examstore, folderdoc
             folderdoc.forget_cache(db)
+            # 되살린 DB 는 그 뒤에 넣은 채점 그림을 모름 → 한동안 그림 정리를 멈추고, 가리키는 그림이 휴지통에 있으면 제자리로
+            examstore.hold(config.data_dir)
+            examstore.bring_back(db, config.data_dir)
             return kept
         finally:
             src.close()

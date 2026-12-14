@@ -4,7 +4,7 @@
    - tx 안의 f(s) 가 부른 put·delete·clear 는 모아서 요청 하나(= PC 쪽 거래 하나), get·getAll·getAllKeys 는 읽어 와서 q.result 에 채움.
    - 쓰기는 들어온 차례대로 하나씩(IndexedDB 거래 차례와 같게), 읽기는 앞선 쓰기가 끝난 뒤.
    - 401(데스크를 다시 켜서 암호가 바뀜): 이 화면 파일을 다시 받아 새 암호를 읽고 한 번 더.
-   - 처음 한 번: PC 쪽이 비어 있고 이 브라우저에 예전 자료가 있으면 PC 로 옮김(브라우저 자료는 지우지 않고 남겨 둠).
+   - 처음 한 번: PC 쪽이 비어 있고 이 브라우저에 예전 자료가 있으면 PC 로 옮김(브라우저 자료는 지우지 않고 남겨 둠). 도중에 끊기면 다음에 이어서.
    - 채점 설정(localStorage cfg3)은 PC 에도 한 벌(키 'CFG3') → 다른 브라우저·새 PC 에서 열어도 같은 설정.
    데스크 밖(파일로 바로 열기 등)에서는 예전처럼 IndexedDB. */
 const PCS=(()=>{const E=window.EVALAI_DESKTOP,on=!!(E&&E.store&&E.token&&typeof fetch==='function');
@@ -38,15 +38,20 @@ const PCS=(()=>{const E=window.EVALAI_DESKTOP,on=!!(E&&E.store&&E.token&&typeof 
    return q?.result};
   if(!ops.length)return wq.then(run,run);   /* 읽기: 앞선 쓰기가 끝난 뒤(실패했어도) */
   const p=wq.then(run,run);wq=p.catch(()=>{});return p}
- /* 처음 한 번 옮기기: PC 가 비어 있을 때만. 브라우저 쪽은 그대로 두므로 실패해도 다음에 다시 함 */
+ /* 처음 한 번 옮기기: PC 가 비어 있을 때만. 브라우저 쪽은 그대로 두므로 실패해도 다음에 다시 함.
+    옮기는 중 표시(pcMoving)를 먼저 남기고 다 옮긴 뒤에만 지움 — 전에는 도중에 끊기면 다음에 열 때 PC 에 이미 든 앞부분만 보고
+    '옮김'으로 쳐서 뒤쪽(그림·다른 자료)이 영영 안 옮겨졌음. 이어서 옮길 때는 PC 에 없는 열쇠만(그 사이 PC 에서 고친 것을 옛 자료로 덮지 않음) */
  const idb=n=>new Promise((r,no)=>{const q=indexedDB.open(n);q.onsuccess=()=>r(q.result);q.onerror=()=>no(q.error);q.onupgradeneeded=()=>{try{q.transaction.abort()}catch{}}});
  const all=(d,st)=>new Promise((ok,no)=>{if(!d.objectStoreNames.contains(st))return ok([]);const t=d.transaction(st,'readonly'),o=t.objectStore(st),a=o.getAllKeys(),b=o.getAll();t.oncomplete=()=>ok(a.result.map((k,i)=>[k,b.result[i]]));t.onerror=()=>no(t.error)});
- async function migrate(){const K='desk.exam.pcMoved';try{if(localStorage[K])return}catch{}
-  const has=await call('/store/read',{db:'essay-grader',store:'k',op:'keys'});if((has.keys||[]).length){try{localStorage[K]='pc-had'}catch{}return}
+ async function migrate(){const K='desk.exam.pcMoved',G='desk.exam.pcMoving';let going=false;try{if(localStorage[K])return;going=!!localStorage[G]}catch{}
+  if(!going){const has=await call('/store/read',{db:'essay-grader',store:'k',op:'keys'});if((has.keys||[]).length){try{localStorage[K]='pc-had'}catch{}return}}
+  try{localStorage[G]='1'}catch{}
   let n=0;for(const dbn of['essay-grader','essay-grader-ws','essay-grader-exam']){let d;try{d=await idb(dbn)}catch{continue}
-   try{for(const st of['k','img']){const rows=(await all(d,st)).filter(([k])=>typeof k==='string');if(!rows.length)continue;
+   try{for(const st of['k','img']){let rows=(await all(d,st)).filter(([k])=>typeof k==='string');
+    if(going&&rows.length){const have=new Set((await call('/store/read',{db:dbn,store:st,op:'keys'})).keys||[]);rows=rows.filter(([k])=>!have.has(k))}
+    if(!rows.length)continue;
     await send(dbn,st,rows.map(([k,v])=>v instanceof Blob?{op:'put',key:k,b:v}:{op:'put',key:k,v:plain(v)}));n+=rows.length}}finally{d.close()}}
-  try{localStorage[K]=new Date().toISOString()}catch{}if(n)PCS.moved=n}
+  try{localStorage[K]=new Date().toISOString();delete localStorage[G]}catch{}if(n)PCS.moved=n}
  /* 설정: 이 브라우저에 처음부터 있던 것인지 앱이 켜면서 기본값을 쓴 것인지 가르려고, 다른 파일보다 먼저 봐 둠 */
  let hadCfg=false,booted=false;try{hadCfg=!!localStorage.cfg3}catch{}
  async function cfgBoot(){try{const d=await call('/store/read',{db:'essay-grader',store:'k',op:'get',key:'CFG3'});
