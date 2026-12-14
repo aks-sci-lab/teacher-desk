@@ -27,6 +27,7 @@ import { maybeStartSetup } from './views/setup.js';
 import { api } from './api.js';
 import { startUpdate } from './update.js';
 import { maybeShowWhatsNew } from './whatsnew.js';
+import { maybeShowStartNote } from './startnote.js';
 import './aidock.js';
 import './docwin.js';    // 0.6.136 떠 있는 문서 창
 import './uploadpick.js';  // 파일 올리는 곳 업무 폴더 추천 (선생님 2026-12-07)
@@ -176,6 +177,7 @@ guarded(async () => {
     // 첫 실행이면 설정 도우미를 열고, 이미 설정해 쓰던 선생님께는 한 번만 안내 (0.5.79)
     if (!silentPrintId) guarded(() => maybeStartSetup(s.settings))();
     if (!silentPrintId) maybeShowWhatsNew();   // 0.6.178 업데이트 뒤 처음 켤 때 바뀐 점
+    if (!silentPrintId) maybeShowStartNote();  // 깨진 설정·자료 파일을 되살려 켰으면 안내 (확인할 때까지 켤 때마다)
     if (logsShown()) pollLogs();
     if (silentPrintId && /^\d+$/.test(silentPrintId)) {
         window.addEventListener('afterprint', () => {

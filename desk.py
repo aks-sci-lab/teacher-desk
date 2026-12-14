@@ -15,7 +15,7 @@ import sys
 import types
 from contextlib import nullcontext
 
-from desk import VERSION, applog, background, examgate, fileorg, updater, visits
+from desk import VERSION, applog, background, examgate, fileorg, safestart, updater, visits
 from desk.collect import SOURCES, Collector, diagnose
 from desk.config import APP_DIR, Config
 from desk.db import DB
@@ -48,13 +48,23 @@ def main(argv=None):
         print(f"PDF 읽기(pypdf): {'준비됨' if pdf else '없음'}")
         return 0
 
-    config = Config(args.config)
+    # 코드 분석 리포트 ④: 설정·자료 파일이 깨져 있어도 켜지게 (깨진 파일은 옆으로 옮기고 백업으로 — desk/safestart.py)
+    try:
+        config = Config(args.config)
+        safestart.note_config(config)
+    except OSError as e:
+        return cannot_open(e)
+    rescue = lambda: safestart.rescue_db(config, busy=lambda: background.is_running(config["port"]))
     if args.background and not (args.collect or args.diagnose):
         try:
-            return background.launch(config, list(argv if argv is not None else sys.argv[1:]))
+            return background.launch(config, list(argv if argv is not None else sys.argv[1:]), prepare=rescue)
         except background.BackgroundError as e:
             print(f"[오류] {e}")
             return 1
+    try:
+        rescue()
+    except OSError as e:
+        return cannot_open(e)
     db = DB(config.data_dir / "desk.db")
     try:
         lock = nullcontext(True) if args.collect or args.diagnose else background.single_instance(config["port"])
@@ -69,6 +79,12 @@ def main(argv=None):
     finally:
         applog.shutdown()   # 사용 기록 파일을 닫음 (업데이트로 일찍 끝날 때도 — 윈도우는 열린 파일을 못 지움)
         db.close()  # 업데이트 창이 프로그램 파일을 바꾸기 전에 자료 파일을 닫아 둠
+
+
+def cannot_open(error):
+    """설정·자료 파일을 못 읽거나 못 옮김(잠김·권한·디스크): 까닭을 그대로 보여 주고 멈춤 (창 없이 켤 때는 켜는 창이 이 줄을 보여 줌)."""
+    print(f"[오류] 설정·자료 파일을 열지 못했습니다: {error}", file=sys.stderr)
+    return 1
 
 
 def run(args, config, db):
@@ -174,8 +190,9 @@ def run(args, config, db):
         notify=lambda text: None if paused() else bot.send(text))   # 못 했을 때만 텔레그램 (연결한 경우)
     cool_power.start_loop()
     db.log("업무 데스크 시작")
-    for note in config.notes:   # 0.6.109 켤 때 한 번 바꾼 설정 (예: 그림 첨부 자동 받기 끔)
+    for note in (*config.notes, *safestart.log_lines(config.data_dir)):   # 켤 때 바꾼 설정(0.6.109)·되살린 파일
         db.log(note)
+    background.startup_done()   # 창 없이 켜진 경우: 다 켜졌으니 '켜다 멈춘 까닭'을 받던 오류 파일을 놓아 줌
     try:
         httpd.serve_forever()
     except KeyboardInterrupt:

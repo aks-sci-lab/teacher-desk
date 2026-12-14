@@ -55,9 +55,12 @@ def log(msg):
     print(msg, flush=True)
 
 
+LOCAL_ONLY = ("config.bak.", "config.broken-")   # 이 PC 의 설정 사본·깨져서 옮겨 둔 설정 (비밀값이 들어 있음, desk/config.py)
+
+
 def copy_tree(src, dst):
     def ignore(folder, names):
-        return [n for n in names if n in SKIP_NAMES or n.endswith((".pyc", ".tmp"))]
+        return [n for n in names if n in SKIP_NAMES or n.endswith((".pyc", ".tmp")) or n.startswith(LOCAL_ONLY)]
     shutil.copytree(src, dst, ignore=ignore)
 
 
