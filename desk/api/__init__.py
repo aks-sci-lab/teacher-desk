@@ -40,6 +40,7 @@ MODULES = (
     "pumui",
     "school",
     "selfeval",
+    "startnote",
     "tidyhist",
     "tidywait",
     "timetable",

@@ -51,7 +51,8 @@ class ApiRegistryTests(unittest.TestCase):
         self.assertEqual(server.RAW_PATHS, RAW, "파일 그대로 받는 길(@api raw=True)")
         self.assertEqual(server.QUIET_PATHS, QUIET, "기록 안 남기는 길(@api quiet=True)")
         self.assertEqual(set(server.CAPTURE), CAPTURE, "확장 길(@capture_api)")
-        self.assertEqual(server.CLOUD_OPEN_PATHS, set())
+        self.assertEqual(server.CLOUD_OPEN_PATHS, {"/api/startnote/seen"},
+                         "드라이브 읽기 전용 중에도 받는 길(@api cloud_open=True) — 켤 때 안내 닫기(DB 는 안 건드림)")
 
     def test_flags_only_on_exact_paths(self):
         with self.assertRaises(ValueError):

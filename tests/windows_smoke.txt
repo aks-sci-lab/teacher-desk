@@ -22,3 +22,4 @@ test_filetags          # 윈도우 경로·파일 이름
 test_fileorg
 test_cloudfs
 test_attachfile
+test_safestart         # 깨진 설정·자료 파일 옮기기 (윈도우는 열린 파일을 못 옮김)
