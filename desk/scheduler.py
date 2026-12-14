@@ -8,9 +8,10 @@ import threading
 import time
 from datetime import datetime, timedelta
 
-from . import dbread
+from . import applog, dbread
 
 RUNS_KEEP_DAYS = 90   # 수집 기록(runs)은 90일만 남김 (실시간 감시로 하루에도 여러 줄씩 쌓임)
+REPEAT_EVERY = 180    # 같은 오류가 이어지면 이만큼마다 한 번만 기록 (20초 간격이면 한 시간에 한 줄)
 
 
 def slot_key(day, hhmm):
@@ -46,6 +47,7 @@ class Scheduler:
         self.thread = None
         self.pruned_day = None
         self.scrubbed = 0.0
+        self.failing = {}   # 일 이름 → (마지막 오류 글, 이어진 횟수)
 
     def done_keys(self, day):
         keys = set()
@@ -66,29 +68,51 @@ class Scheduler:
         from . import mydata
         return mydata.auto_backup(self.db, self.config, now)
 
+    def note(self, message, level="info"):
+        """기록 남기기. 기록마저 실패해도(DB 잠김·디스크 가득) 배경 일이 끝나지 않게 삼킴 — 전에는 여기서 스레드가 끝나 예약 수집이 멈췄다."""
+        try:
+            self.db.log(message, level)
+        except Exception as e:
+            try:
+                applog.event("기록", f"{message} (기록 실패: {e})", level)
+            except Exception:
+                pass
+
+    def step(self, what, job):
+        """배경 일 하나. 실패해도 다음 일·다음 차례가 이어지게 기록만. 같은 오류가 이어지면 처음과 REPEAT_EVERY 번째마다만 적음(기록 500줄이 한 오류로 차지 않게)."""
+        try:
+            job()
+            self.failing.pop(what, None)
+        except Exception as e:
+            text = f"{what} 오류: {e}"
+            n = self.failing[what][1] + 1 if self.failing.get(what, ("",))[0] == text else 1
+            self.failing[what] = (text, n)
+            if n == 1 or n % REPEAT_EVERY == 0:
+                self.note(text if n == 1 else f"{text} (같은 오류 {n}번째)", "error")
+
+    def backup_step(self):
+        if self.daily_backup():
+            self.note("내 자료: 오늘 자동 백업을 남김")
+
+    def scrub_step(self):
+        if time.monotonic() - self.scrubbed >= dbread.SCRUB_EVERY:   # 12번: -wal 의 지난 조각을 주기적으로 비움
+            self.scrubbed = time.monotonic()
+            self.db.read.scrub()
+
+    def prune_step(self):
+        if self.pruned_day != datetime.now().date():   # 하루 한 번
+            self.pruned_day = datetime.now().date()
+            prune_runs(self.db)
+
+    def once(self):
+        self.step("예약 수집", self.tick)
+        self.step("자동 백업", self.backup_step)   # 백업이 안 돼도 수집은 계속
+        self.step("자료 정리(WAL)", self.scrub_step)
+        self.step("수집 기록 정리", self.prune_step)
+
     def loop(self):
         while not self.stop_event.is_set():
-            try:
-                self.tick()
-            except Exception as e:  # 예약 실행이 멈추지 않게 기록만 남김
-                self.db.log(f"예약 수집 오류: {e}", "error")
-            try:
-                if self.daily_backup():
-                    self.db.log("내 자료: 오늘 자동 백업을 남김")
-            except Exception as e:  # 백업이 안 돼도 수집은 계속
-                self.db.log(f"자동 백업 오류: {e}", "error")
-            try:
-                if time.monotonic() - self.scrubbed >= dbread.SCRUB_EVERY:   # 12번: -wal 의 지난 조각을 주기적으로 비움
-                    self.scrubbed = time.monotonic()
-                    self.db.read.scrub()
-            except Exception as e:
-                self.db.log(f"자료 정리(WAL) 오류: {e}", "error")
-            try:
-                if self.pruned_day != datetime.now().date():   # 하루 한 번
-                    self.pruned_day = datetime.now().date()
-                    prune_runs(self.db)
-            except Exception as e:
-                self.db.log(f"수집 기록 정리 오류: {e}", "error")
+            self.once()
             self.stop_event.wait(self.interval)
 
     def start(self):

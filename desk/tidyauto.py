@@ -15,6 +15,8 @@ from .tidybase import (
 from .tidydecide import NEW_DIR, Decider, ask_new_dir, needs_ask
 from .tidyops import TidyFileOps
 
+RETRY_WAITS = (120, 300, 600, 1800)   # 못 옮긴 파일을 다시 해 보기까지 2·5·10분, 그 뒤로는 30분마다
+
 
 class AutoTidy(TidyFileOps):
     """업무 폴더 맨 위(+ 고른 하위 폴더)에 새로 생긴 파일을 1분 안에 학년도/분류 폴더로 (설정 '자료 정리' tidy_use).
@@ -28,6 +30,7 @@ class AutoTidy(TidyFileOps):
         self.lock = threading.Lock()
         self.stop_event = threading.Event()
         self.thread = None
+        self.retry = {}   # {(업무 폴더, 파일, 크기, 고친 시각): (못 옮긴 횟수, 다시 해 볼 시각)} — 앱을 끄면 잊음
         ensure_schema(db)
         try:   # 0.6.43 처음 시험판에는 root 칸이 없었음
             cols = {r["name"] for r in db.query("PRAGMA table_info(auto_tidy)")}
@@ -169,15 +172,28 @@ class AutoTidy(TidyFileOps):
         known = self._known(root)
         cool = self.cool_sub(root)
         done = tidycool.handled(self.db) if cool else set()
-        out = []
+        out, still = [], {}
         for sub in self._watch(root):
             for rel, size, mtime in listing(root, sub, recursive=False):
                 if rel in known or now - mtime < AUTO_SETTLE:
                     continue
                 if sub == cool and (_name(rel), size, mtime) in done:   # 텔레그램 '첨부 n' 등으로 이미 다룬 첨부
                     continue
+                wait = self.retry.get((str(root), rel, size, mtime))
+                if wait:
+                    still[(str(root), rel, size, mtime)] = wait
+                    if now < wait[1]:   # 못 옮겼던 파일: 기다리는 동안은 한 묶음(20개) 자리도 AI 도 쓰지 않음
+                        continue
                 out.append((rel, size, mtime))
+        # 없어졌거나 고친(크기·시각이 달라진) 파일의 기다림은 잊음 — 고치면 처음부터 다시 봄
+        self.retry = {**{k: v for k, v in self.retry.items() if k[0] != str(root)}, **still}
         return out[:AUTO_BATCH]
+
+    def _later(self, root, rel, size, mtime, now):
+        """못 옮긴 파일은 1분마다 되풀이하지 않고 2·5·10·30분으로 늘려 가며 다시 해 봄 (열려 있는 파일·쓸 수 없는 자리)."""
+        key = (str(root), rel, size, mtime)
+        n = self.retry.get(key, (0, 0))[0] + 1
+        self.retry[key] = (n, now + RETRY_WAITS[min(n, len(RETRY_WAITS)) - 1])
 
     def scan(self, now=None):
         """옮긴 파일 수. 꺼져 있거나 다른 정리·색인 중이면 0."""
@@ -254,6 +270,7 @@ class AutoTidy(TidyFileOps):
             dst = _free(root, f"{tgt}/{_name(rel)}", taken)
             real = root.resolve()
             if not fileorg._inside(real, root / rel) or not fileorg._inside(real, root / dst):
+                self._later(root, rel, size, mtime, now)
                 continue                            # 바로가기(링크) 폴더로 업무 폴더 밖에 닿는 곳은 건드리지 않음
             from_cool = tidycool.under(rel, cool)
             if needs_ask(how) or ask:               # 0.6.93 AI·F2 유사도만으로 정한 위치는 선생님이 승인해야 옮김 (0.6.94 '먼저 물어보기' 를 켜면 모두)
@@ -266,10 +283,12 @@ class AutoTidy(TidyFileOps):
                 os.rename(root / rel, root / dst)
             except FileNotFoundError:
                 continue
-            except PermissionError:                 # 열려 있는 파일: 다음 1분에 다시
+            except PermissionError:                 # 열려 있는 파일: 조금 뒤에 다시 (_later)
+                self._later(root, rel, size, mtime, now)
                 continue
             except OSError:
-                # 기록만 남기고 다음 1분에 다시 해 봄 (같은 파일 같은 상태면 한 번만 기록)
+                # 기록만 남기고 조금 뒤에 다시 해 봄 (같은 파일 같은 상태면 한 번만 기록)
+                self._later(root, rel, size, mtime, now)
                 if not self.db.one("SELECT 1 FROM auto_tidy WHERE root = ? AND src = ? AND size = ? AND mtime = ? "
                                    "AND state = 'failed'", (str(root), rel, size, mtime)):
                     self._record(root, rel, rel, size, mtime, how, "failed", at)

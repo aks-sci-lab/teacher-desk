@@ -66,6 +66,41 @@ class RemindTests(unittest.TestCase):
         self.env.db.execute("UPDATE events SET time = '16:00' WHERE text = '과학과 협의회'")
         self.assertIn("(16:00)", self.bot.remind_tick(at("15:45"))[0])
 
+    def test_alert_that_failed_to_send_is_tried_again(self):
+        """보내다 실패하면(인터넷 끊김) '보냄'으로 적지 않아 다음 차례에 다시 보냄 — 전에는 그 알림이 영영 안 갔음."""
+        from unittest.mock import patch
+        with patch.object(self.bot, "send", side_effect=OSError("인터넷 끊김")):
+            with self.assertRaises(OSError):
+                self.bot.remind_tick(at("07:31"))
+        self.assertEqual(self.bot.reminded(), {})
+        self.assertEqual(len(self.bot.remind_tick(at("07:32"))), 1)     # 다시 연결되면 아침 알림이 감
+        self.assertEqual(self.bot.remind_tick(at("07:33")), [])
+        with patch.object(self.bot, "send", side_effect=OSError("인터넷 끊김")):
+            with self.assertRaises(OSError):
+                self.bot.remind_tick(at("13:30"))
+        sent = self.bot.remind_tick(at("13:40"))                         # 14:00 회의 알림을 늦게라도 보냄
+        self.assertEqual(len(sent), 1)
+        self.assertIn("20분 뒤 (14:00)", sent[0])
+        self.assertEqual(self.bot.remind_tick(at("13:41")), [])
+
+    def test_two_alerts_one_fails_only_that_one_is_sent_again(self):
+        from unittest.mock import patch
+        self.env.db.execute("INSERT INTO events(date, time, kind, category, text) VALUES(?, '14:00', 'event', '회의', '학년 협의회')", (DAY,))
+        self.bot.remind_tick(at("07:31"))
+        real, calls = self.bot.send, []
+
+        def second_fails(text, *a, **k):
+            calls.append(text)
+            if len(calls) == 2:
+                raise OSError("인터넷 끊김")
+            return real(text, *a, **k)
+
+        with patch.object(self.bot, "send", side_effect=second_fails):
+            with self.assertRaises(OSError):
+                self.bot.remind_tick(at("13:30"))
+        again = self.bot.remind_tick(at("13:31"))
+        self.assertEqual(again, [calls[1].replace("30분 뒤", "29분 뒤")])   # 못 보낸 것만 다시, 보낸 것은 두 번 안 감
+
     def test_late_start_still_sends_morning_and_done_items_skipped(self):
         self.env.db.execute("UPDATE todos SET done = 1 WHERE text = '김가온 상담'")
         sent = self.bot.remind_tick(at("13:40"))   # PC 를 늦게 켬: 아침 묶음 + 곧 시작할 협의회

@@ -129,7 +129,7 @@ class RemindMixin:
         cur = now.strftime("%H:%M")
         items = self.remind_items(day)
         sent = self.reminded()
-        texts = []
+        out = []   # (보낼 글, 보낸 뒤 '보냄'으로 적을 열쇠) — 보내기에 성공한 것만 적는다
         morning_key = f"am:{day.isoformat()}"
         if MORNING_AT <= cur < MORNING_UNTIL and morning_key not in sent:
             plain = [it for it in items if it["when"] is None and f"d:{it['key']}:{day}" not in sent]
@@ -142,25 +142,30 @@ class RemindMixin:
                     lines.append(f"그 외 {len(plain) - 15}건은 업무 데스크 브리핑에서 보세요.")
                 if timed:
                     lines.append(f"\n시각이 정해진 일 {len(timed)}건은 {REMIND_BEFORE}분 전에 따로 알려 드립니다.")
-                texts.append("\n".join(lines))
-            self.mark_reminded(keys, day)   # 보낼 것이 없어도 오늘 아침 알림은 끝난 것으로
-            sent = self.reminded()
+                out.append(("\n".join(lines), keys))
+            else:
+                self.mark_reminded(keys, day)   # 보낼 것이 없어도 오늘 아침 알림은 끝난 것으로
+        queued = set()
         for it in items:
             if it["when"] is None:
                 continue
             start = datetime.combine(day, datetime.min.time()).replace(hour=it["when"][0], minute=it["when"][1])
             key = f"t:{it['key']}:{day}:{start:%H%M}"
             same = f"c:{day}:{start:%H%M}:{norm(it['text'])}"   # 일정을 할 일로 옮기는 등 출처가 바뀌어도 같은 일은 다시 안 보냄
-            if key in sent or same in sent or not (start - timedelta(minutes=REMIND_BEFORE) <= now <= start):
+            if key in sent or same in sent or same in queued or not (start - timedelta(minutes=REMIND_BEFORE) <= now <= start):
                 continue
             left = int((start - now).total_seconds() // 60)
-            texts.append(f"🔔 {'곧' if left < 1 else f'{left}분 뒤'} ({start:%H:%M}) {it['mark']}\n{cut(self.mask(it['text']), 120)}")
-            self.mark_reminded([key, same], day)
-            sent = self.reminded()
-        for text in texts:
-            self.send(text)
-        if texts:
-            applog.event("tg.out", "다가오는 일 알림", count=len(texts))
+            out.append((f"🔔 {'곧' if left < 1 else f'{left}분 뒤'} ({start:%H:%M}) {it['mark']}\n{cut(self.mask(it['text']), 120)}", [key, same]))
+            queued.add(same)
+        texts = []
+        try:
+            for text, keys in out:
+                self.send(text)   # 실패하면(인터넷 끊김 등) 여기서 멈추고, 못 보낸 것은 적지 않아 다음 차례에 다시 보냄
+                self.mark_reminded(keys, day)   # 전에는 보내기 전에 적어, 실패한 알림이 영영 안 갔음 (코드 분석 리포트 2026-12-14)
+                texts.append(text)
+        finally:
+            if texts:
+                applog.event("tg.out", "다가오는 일 알림", count=len(texts))
         return texts
 
     def remind_loop(self):

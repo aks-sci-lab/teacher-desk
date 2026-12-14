@@ -136,9 +136,9 @@ export function monthNav(iso, onPick) {
     const input = el('input', { type: 'month', value: monthKey(iso), 'aria-label': '월 고르기',
         onchange: e => onPick(dateForMonth(e.target.value || monthKey(todayIso()))) });
     return el('div.filters',
-        el('button.icon-btn', { title: '전달', onclick: () => onPick(shiftMonth(iso, -1)) }, '◀'),
+        el('button.icon-btn', { title: '이전 달', onclick: () => onPick(shiftMonth(iso, -1)) }, '◀'),
         input,
-        el('button.icon-btn', { title: '다음달', onclick: () => onPick(shiftMonth(iso, 1)) }, '▶'),
+        el('button.icon-btn', { title: '다음 달', onclick: () => onPick(shiftMonth(iso, 1)) }, '▶'),
         monthKey(iso) !== monthKey(todayIso()) && el('button.chip', { onclick: () => onPick(todayIso()) }, '이번 달'));
 }
 
@@ -422,7 +422,7 @@ export function loadingState(text = '불러오는 중…') {
 }
 
 // 날짜 이동 한 모양 (B2): ◀ [이름] ▶ [오늘로]. 달·주·날 모두 이 부품으로(출결 머리 줄 모양)
-// stepNav({ label: '2026년 12월', onStep: d => …(-1|1), onToday, atToday, todayLabel: '이번 달', prevTitle: '전달', nextTitle: '다음 달' })
+// stepNav({ label: '2026년 12월', onStep: d => …(-1|1), onToday, atToday, todayLabel: '이번 달', prevTitle: '이전 달', nextTitle: '다음 달' })
 export function stepNav({ label, onStep, onToday = null, atToday = true, todayLabel = '오늘', prevTitle = '앞으로', nextTitle = '다음으로' }) {
     return el('div.step-nav',
         el('button.icon-btn', { type: 'button', title: prevTitle, 'aria-label': prevTitle, onclick: () => onStep(-1) }, '◀'),

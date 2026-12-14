@@ -399,6 +399,58 @@ class CoolAttachTests(unittest.TestCase):
         self.assertEqual([p.name for p in folder.iterdir()], ["안내문.pdf"])
         self.assertEqual((folder / "안내문.pdf").read_bytes(), b"old")
 
+    # ---- 임시 이름으로 남은 예전 파일 (코드 분석 리포트: 되돌리기 실패를 삼키고 다시 청소하지 않아 파일이 숨음)
+    def hidden(self, folder):
+        return sorted(p.name for p in folder.iterdir() if p.name.startswith(coolfetch.KEEP_PREFIX))
+
+    def test_old_file_left_under_temp_name_is_reported_and_comes_back_next_time(self):
+        folder = Path(self.tmp.name)
+        (folder / "안내문.pdf").write_bytes(b"old")
+        ui, logs = FakeAttachUI(self.tmp.name, self.ROWS), []
+        args = ("협의회 안내 자료입니다", "2026-11-17 13:45:00", "이영희")
+        with mock.patch.object(coolfetch, "_put_back", lambda *a, **k: None):   # 되돌리기가 통째로 실패한 것처럼
+            coolsend.fetch_attachments(*args, ui=ui, names=["안내문.pdf"], log=lambda m, level="info": logs.append((level, m)))
+        self.assertEqual(self.hidden(folder), [coolfetch.KEEP_PREFIX + "안내문.pdf"])
+        self.assertEqual(len([m for level, m in logs if level == "warn" and "되돌리지 못했습니다" in m and "1개" in m]), 1)
+        logs.clear()
+        coolsend.fetch_attachments(*args, ui=ui, names=["안내문.pdf"], today=datetime(2026, 11, 23),
+                                   log=lambda m, level="info": logs.append((level, m)))
+        self.assertEqual(self.hidden(folder), [])              # 숨은 파일이 남지 않음
+        self.assertTrue(any("다시 보이게" in m for _level, m in logs))
+        kept = [p for p in folder.iterdir() if p.read_bytes() == b"old"]
+        self.assertEqual(len(kept), 1)                         # 예전 파일은 지워지지도 덮어써지지도 않음
+        self.assertRegex(kept[0].name, r"^안내문_\d{4}-\d{2}-\d{2}\.pdf$")   # 그 사이 새 파일이 원래 이름을 써서 날짜를 붙임
+        self.assertEqual(len(list(folder.iterdir())), 3)       # 예전 것 + 두 번 받은 것
+
+    def test_rescue_puts_back_original_name_and_waits_while_downloading(self):
+        folder = Path(self.tmp.name)
+        tmp = folder / (coolfetch.KEEP_PREFIX + "명단.xlsx")
+        tmp.write_bytes(b"old")
+        (folder / "~$열린 문서.hwp").write_bytes(b"x")          # 한글이 만든 잠금 파일은 건드리지 않음
+        self.assertTrue(coolfetch._lock.acquire(blocking=False))   # 받는 중
+        try:
+            self.assertEqual(coolfetch.rescue_idle(folder), 0)
+            self.assertTrue(tmp.exists())
+        finally:
+            coolfetch._lock.release()
+        self.assertEqual(coolfetch.rescue_idle(folder), 1)
+        self.assertEqual(sorted(p.name for p in folder.iterdir()), ["~$열린 문서.hwp", "명단.xlsx"])
+        self.assertEqual((folder / "명단.xlsx").read_bytes(), b"old")
+        self.assertEqual(coolfetch.rescue_idle(folder / "없는 폴더"), 0)
+
+    def test_app_start_brings_hidden_file_back_even_when_tidy_is_off(self):
+        from desk import attachfile
+        env = Env()
+        self.addCleanup(env.close)
+        folder = Path(self.tmp.name)
+        (folder / (coolfetch.KEEP_PREFIX + "명단.xlsx")).write_bytes(b"old")
+        env.config.values["tidy_use"] = False
+        filer = attachfile.Filer(env.db, env.config, mock.Mock(), download_dir=lambda: folder)
+        filer.stop_event.set()                                 # 도는 일은 켤 때 한 번 살피고 바로 끝
+        filer.loop()
+        self.assertEqual([p.name for p in folder.iterdir()], ["명단.xlsx"])
+        self.assertTrue(env.db.query("SELECT 1 FROM logs WHERE message LIKE '%다시 보이게%'"))
+
     def test_first_attachment_name_from_list_row(self):
         """수신함 글에 첨부 이름이 없어도 메시지관리함 목록의 첫 첨부 이름으로 같은 이름을 찾음."""
         folder = Path(self.tmp.name)
