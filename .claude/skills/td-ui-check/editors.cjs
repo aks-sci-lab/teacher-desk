@@ -23,7 +23,7 @@ fs.mkdirSync(OUT, { recursive: true });
     await p.route('**/rhwp_bg.wasm', r => r.fulfill({ body: fs.readFileSync(path.join(RHWP, 'rhwp_bg.wasm')), contentType: 'application/wasm' }));
     await p.route('**/*', r => { const u = r.request().url(); return u.startsWith(BASE) || u.includes('rhwp_bg.wasm') ? r.fallback() : r.abort(); });
     // 막대 자리·단축키 목록 펼침을 늘 같게
-    await p.addInitScript(() => { try { localStorage.setItem('desk.hwp.bar', 'left'); localStorage.setItem('hwpAutoSave', 'off'); } catch { /* 없음 */ } });
+    await p.addInitScript(() => { try { localStorage.setItem('desk.hwp.bar', 'left'); localStorage.setItem('hwpAutoSave', 'off'); localStorage.setItem('desk.editor.fold', 'off'); } catch { /* 없음 */ } });
     await p.goto(BASE + '/'); await p.waitForTimeout(2500);
     for (let i = 0; i < 3; i++) if (await p.$('.modal-back')) { await p.keyboard.press('Escape'); await p.waitForTimeout(400); }
     // 깜빡이는 커서·움직임은 사진마다 달라지므로 끔
@@ -65,6 +65,11 @@ fs.mkdirSync(OUT, { recursive: true });
     await p.evaluate(() => { const k = document.querySelector('.hwp-panel details.hwp-keys'); if (k) k.open = false; document.querySelector('.hwp-panel')?.scrollTo(0, 0); });
     await p.evaluate(() => document.querySelector('.hwp-seg [data-place="top"]')?.click()); await p.waitForTimeout(500); await shot('h11_bar_top');
     await p.evaluate(() => document.querySelector('.hwp-seg [data-place="left"]')?.click()); await p.waitForTimeout(300);
+    // D2 막대 접기(파일 머리 «) → 가는 띠(») → 다시 폄
+    if (await p.$('.hwp-panel .hwp-fold')) {
+        await p.evaluate(() => document.querySelector('.hwp-panel .hwp-fold').click()); await shot('h12_bar_fold');
+        await p.evaluate(() => document.querySelector('.hwp-panel .hwp-unfold').click()); await p.waitForTimeout(300);
+    }
 
     // ---------- 엑셀 편집기: 새 엑셀 → 가짜 성적 몇 칸 ----------
     await p.evaluate(async () => (await import('/js/views/xlsxedit.js')).openBlankXlsx());

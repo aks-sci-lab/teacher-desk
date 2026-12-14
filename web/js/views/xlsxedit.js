@@ -8,6 +8,7 @@ import {
 } from './xlsxcalc.js';
 import { viewButton, drawViewButton } from '../hwp/viewmode.js';
 import { buildPanel, promptRenameSheet } from './xlsxtools.js';
+import { barFolded } from '../edkit/bar.js';
 import { rebaseAfterSave, askOnConflict } from './xlsxsave.js';
 import { renderGrid, renderBody, scrollToCell } from './xlsxgrid.js';
 import { effStyle, formatValue, styleClass, fmtDiffs, snapshotFmt, parseInput, applyFmt } from './xlsxfmt.js';
@@ -64,13 +65,6 @@ class XlsxEditor {
     buildShell() {
         const panel = buildPanel(this);
         this.bannerEl = el('div.xlsx-banner', { hidden: true }, '앞 2000줄만 보여요 (저장할 때 나머지 줄은 그대로 지켜져요)');
-        const foldBtn = el('button.btn.small', {
-            type: 'button', title: '왼쪽 편집 막대 접기 / 펼치기',
-            onclick: () => {
-                const folded = this.wrap.classList.toggle('panel-fold');
-                foldBtn.textContent = folded ? '»' : '«';
-            },
-        }, '«');
         this.refEl = el('span.xlsx-ref', 'A1');
         this.fxInp = el('textarea.xlsx-fx-inp', {
             rows: 1, spellcheck: false, placeholder: '값 또는 수식 (=SUM(A1:A5))',
@@ -102,9 +96,9 @@ class XlsxEditor {
 
         const main = el('div.xlsx-main',
             this.bannerEl,
-            el('div.xlsx-fx', foldBtn, this.refEl, el('span.xlsx-fx-lbl', 'fx'), this.fxInp),
+            el('div.xlsx-fx', this.refEl, el('span.xlsx-fx-lbl', 'fx'), this.fxInp),
             this.filterBar, this.gridWrap, this.sheetBar);
-        this.wrap = el('div.xlsx-wrap', panel, main);
+        this.wrap = el(`div.xlsx-wrap${barFolded() ? '.fold' : ''}`, panel, main);   // D2 막대 접기는 파일 머리 « (한글 편집기와 같은 자리·같은 기억)
         clear(this.pane, this.wrap);
         this.setViewing(this.viewing);
     }
@@ -133,7 +127,7 @@ class XlsxEditor {
             snapshotFmt(this.sheets); snapshotLayout(this.sheets);
             this.undoStack.length = 0; this.redoStack.length = 0; this.valuesTouched = false; this.structOps = [];   // 다시 열면(판 되돌리기 포함) 되돌리기 기록은 새로
             this.loaded = true;
-            this.setState('준비됨', false);
+            this.setState('고친 것 없음', false);   // 저장 상태 글은 한글 편집기와 같은 말 (D2)
             this.renderSheets();
             this.renderGrid();
             this.syncFx();
@@ -147,7 +141,7 @@ class XlsxEditor {
     isLocked(r, c) { return !!this.sheet()?.lockedSet?.has(`${r},${c}`); }
     bounds() { return rangeBounds(this.sel, this.selEnd); }
     setState(text, dirty) { this.dirty = dirty; this.stateEl.textContent = text; this.stateEl.classList.toggle('dirty', dirty); }
-    markDirty() { this.setState('고침 있음', true); this.undoBtn.disabled = !this.undoStack.length; }
+    markDirty() { this.setState('● 저장하지 않은 고침', true); this.undoBtn.disabled = !this.undoStack.length; }
 
     // 칸 값 묶음([{r, c, prev}]) 또는 종류 있는 기록({kind, …}, xlsxkeys.js UNDO_KINDS)
     pushUndo(entries) {
@@ -392,7 +386,7 @@ class XlsxEditor {
     async save() {
         if (!this.loaded || this.saving) return false;
         if (this.editing) this.finishEdit(true);
-        this.saving = true; this.saveBtn.disabled = true; this.setState('저장 중…', this.dirty);
+        this.saving = true; this.saveBtn.disabled = true; this.setState('저장하는 중…', this.dirty);
         try {
             const payload = this.payload();
             const res = await api.post('/api/xlsxedit/save', payload);
@@ -406,7 +400,8 @@ class XlsxEditor {
             if (res.target_path) { this.targetPath = res.target_path; this.tab.spec.file = { path: res.target_path, name: res.saved_as, ext: '.xlsx' }; }
             if (res.target_output) this.targetOutput = res.target_output;
             this.savedName = res.saved_as;
-            this.setState(`저장됨 · ${res.saved_as}`, false);
+            const now = new Date();
+            this.setState(`✓ 저장됨 ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')} · ${res.saved_as}`, false);
             emit('outputs-changed');
             toast(res.in_place ? `${res.saved_as} 에 바로 저장했어요. 저장 전 내용은 [판 기록]에서 되돌릴 수 있어요.` : `저장했습니다: ${res.saved_as}`);
             return true;

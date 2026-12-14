@@ -11,6 +11,7 @@
 | `web/js/hwp/exportcheck.js` | E1: `exportChecked(doc, ext)` — 0.9.2 `exportHwp(x)WithReport` 로 저장하고 손실 보고(`loss`)를 같이, 옛 엔진이면 그냥 저장. `lossText`(알림 글)·`lossFields`(서버에 개수·종류 이름만) | 아니요 |
 | `web/js/hwp/checkdoc.js` | E1: '한컴 확인용 파일' 가짜 문서 만들기(`buildCheckDoc`) — 앱이 쓰는 길(TABLE·RC·PIC)로 | 아니요 |
 | `web/js/views/hwpbar.js`·`hwpkeys.js`·`hwpdlg.js` | K0(12-14)에 `hwpedit.js` 에서 꺼냄: 왼쪽 막대(`buildBar`, 막대 자리), 단축키(`editorKey(ed, e)`, `KEYS`), 글자·문단·그림·표·줄칸 작은 창(`DL.*`) | 예 |
+| `web/js/edkit/bar.js` | D2(12-14) 한글·엑셀 막대 틀 하나: `barBtn`(kind big·sm·named·q·mini), `group`(이름 줄 `.head`, 표 칸 안 `.ctx`), `fileHead`(« 접기), `quickBox`, `keysList`, `setFold`·`barFolded`(두 편집기 같은 기억), `panel`(» 펴기). 새 단추는 묶음마다 '작은 단추 한 줄 + 창 단추 하나', 처음 보는 기능은 `named` | 예 |
 | `web/js/icons.js`·`web/js/ctxmenu.js`·`web/css/editor.css` | D1(12-14): 막대 그림은 앱 아이콘 한 벌(24칸, 값이 `<` 면 SVG 조각 — `picOf`), 오른쪽 클릭은 앱 공통 `showMenu`(`keys`·`on`·`need`·`fn`), 편집기 CSS 는 editor.css(desk.css 바로 다음) — 엑셀 편집기도 같이 씀 | 예 |
 | `web/js/hwp/hanops.js` | K1: 한컴 단축키 계산 — 자간·장평·줄 간격 한 칸(범위 자르기), 첨자, 문단 간격 pt↔엔진 값, `COLOR_KEYS`(Ctrl+M 다음 글쇠), 화면 줄(`lineRange`)·낱말(`wordRange`) 범위, 빈 문단 지우기(`dropEmptyPara`). 단축키 목록·두 글쇠(Ctrl+N,·Ctrl+M,)·F3 블록·한글 조합 중 글쇠 다시 처리(`replayKey`)는 `hwpkeys.js` | 아니요 |
 | `web/js/views/hwpcheck.js` | E1: 개발 중 기능 '🔎 한컴 확인용 파일' 창([만들기]·[한컴에서 열기]·[앱에서 열기]) | 예 |
