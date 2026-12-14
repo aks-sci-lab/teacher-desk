@@ -111,8 +111,8 @@ export function structKey(ed, del) {
 
 export const structMenuItems = (ed, only) => [
     ...(only !== 'col' ? [
-        { label: '위에 줄 넣기 (Ctrl++)', onclick: () => insertSel(ed, 'row') },
-        { label: '줄 지우기 (Ctrl+-)', onclick: () => deleteSel(ed, 'row') }] : []),
+        { label: '위에 줄 넣기', keys: 'Ctrl++', onclick: () => insertSel(ed, 'row') },
+        { label: '줄 지우기', keys: 'Ctrl+-', onclick: () => deleteSel(ed, 'row') }] : []),
     ...(only !== 'row' ? [
         { label: '왼쪽에 열 넣기', onclick: () => insertSel(ed, 'col') },
         { label: '열 지우기', onclick: () => deleteSel(ed, 'col') }] : []),

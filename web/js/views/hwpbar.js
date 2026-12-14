@@ -1,6 +1,7 @@
 // 한글 편집기 막대: 제목(파일 이름·어디 파일·저장 상태) + 서식 도구 상자 + 묶음(파일·편집·서식·입력·표) + 단축키 목록.
 // K0(2026-12-14): hwpedit.js build() 에서 동작 그대로 옮김. 막대 모양을 바꾸는 일(D2)은 이 파일에서.
 import { el, guarded, toast } from '../ui.js';
+import { icon } from '../icons.js';
 import * as CB from '../hwp/cellblock.js';
 import * as BL from './hwpblock.js';
 import * as RCV from './hwprowcol.js';
@@ -25,47 +26,8 @@ export const autoOn = () => { try { return localStorage.getItem(AUTO_KEY) !== 'o
 export const SHRINK_KEY = 'hwpShrinkPictures';
 export const shrinkOn = () => { try { return localStorage.getItem(SHRINK_KEY) === 'on'; } catch { return false; } };
 
-// 단추 그림 (한글 도구 상자와 비슷한 모양, 선 그림 SVG)
-const SVG = {
-    history: '<path d="M4 10a6 6 0 1 0 2-4.5"/><path d="M3 3v4h4"/><path d="M10 7v3.5l2.5 1.5"/>',
-    save: '<path d="M4 3h10l3 3v11H4z"/><path d="M7 3v4h6V3M7 17v-5h7v5"/>',
-    down: '<path d="M10 3v10M6 9l4 4 4-4M4 17h12"/>',
-    undo: '<path d="M7 6H13a4 4 0 0 1 0 8H8"/><path d="M9 3 6 6l3 3"/>',
-    redo: '<path d="M13 6H7a4 4 0 0 0 0 8h5"/><path d="M11 3l3 3-3 3"/>',
-    open: '<path d="M3 6V4h5l2 2h7v10H3z"/>',
-    edit: '<path d="M4 16l1-4 8-8 3 3-8 8z"/><path d="M11 6l3 3"/>',
-    ai: '<path d="M10 3l1.6 4.4L16 9l-4.4 1.6L10 15l-1.6-4.4L4 9l4.4-1.6z"/>',
-    justify: '<path d="M3 5h14M3 9h14M3 13h14M3 17h14"/>',
-    left: '<path d="M3 5h14M3 9h9M3 13h14M3 17h9"/>',
-    center: '<path d="M3 5h14M5.5 9h9M3 13h14M5.5 17h9"/>',
-    right: '<path d="M3 5h14M8 9h9M3 13h14M8 17h9"/>',
-    table: '<rect x="3" y="4" width="14" height="12"/><path d="M3 8h14M3 12h14M8 4v12M12.5 4v12"/>',
-    rowAdd: '<rect x="3" y="3" width="14" height="8"/><path d="M3 7h14M10 13v5M7.5 15.5h5"/>',
-    rowDel: '<rect x="3" y="3" width="14" height="8"/><path d="M3 7h14M7.5 15.5h5"/>',
-    colAdd: '<rect x="3" y="3" width="8" height="14"/><path d="M7 3v14M13 10h5M15.5 7.5v5"/>',
-    colDel: '<rect x="3" y="3" width="8" height="14"/><path d="M7 3v14M13 10h5"/>',
-    split: '<rect x="3" y="4" width="14" height="12"/><path d="M10 4v12M6.5 10H3M13.5 10H17"/>',
-    eqw: '<rect x="3" y="5" width="14" height="10"/><path d="M8 5v10M12.5 5v10"/>',
-    eqh: '<rect x="3" y="3" width="14" height="14"/><path d="M3 8h14M3 12.5h14"/>',
-    fill: '<rect x="3" y="3" width="14" height="14" rx="1"/><path d="M3 11l8-8h6v6l-8 8" fill="currentColor" fill-opacity=".25"/>',
-    vtop: '<rect x="3" y="3" width="14" height="14" rx="1"/><path d="M6 6.5h8M6 9.5h8"/>',
-    vmid: '<rect x="3" y="3" width="14" height="14" rx="1"/><path d="M6 8.5h8M6 11.5h8"/>',
-    vbot: '<rect x="3" y="3" width="14" height="14" rx="1"/><path d="M6 10.5h8M6 13.5h8"/>',
-    merge: '<rect x="3" y="5" width="14" height="10"/><path d="M6 10h8M8 8l-2 2 2 2M12 8l2 2-2 2"/>',
-    indent: '<path d="M8 4h9M3 8h14M3 12h14M3 16h14"/><path d="M3 2.5l2.5 1.5L3 5.5"/>',
-    outdent: '<path d="M3 4h14M8 8h9M8 12h9M8 16h9"/><path d="M5.5 10.5 3 12l2.5 1.5"/>',
-    marginMore: '<path d="M9 5h8M9 9h8M9 13h8M9 17h8"/><path d="M3 8l3 3-3 3"/>',
-    marginLess: '<path d="M9 5h8M9 9h8M9 13h8M9 17h8"/><path d="M6 8l-3 3 3 3"/>',
-    find: '<circle cx="9" cy="9" r="5"/><path d="M13 13l4 4"/>',
-    replace: '<circle cx="8" cy="8" r="4.5"/><path d="M11.5 11.5l2.5 2.5"/><path d="M12 4h5M14.5 1.5V6.5"/>',
-    brush: '<path d="M4 4h10v4H4z"/><path d="M14 6h2v4h-7v3"/><path d="M8 13h2v5H8z"/>',
-    mark: '<path d="M5 13l7-8 3 3-8 7z"/><path d="M5 13l-1.5 3.5L7 15"/><path d="M3 18h14" stroke-width="2.5" stroke="#f5c400"/>',
-    numList: '<path d="M8 5h9M8 10h9M8 15h9"/><path d="M3 4h1.5v3M2.8 7h2.4M2.7 12.2c.3-.8 2.2-.8 2.2.3 0 .9-2.3 1.4-2.3 2.5h2.4"/>',
-    bulList: '<path d="M8 5h9M8 10h9M8 15h9"/><circle cx="3.8" cy="5" r="1.3" fill="currentColor"/><circle cx="3.8" cy="10" r="1.3" fill="currentColor"/><circle cx="3.8" cy="15" r="1.3" fill="currentColor"/>',
-    pic: '<rect x="3" y="4" width="14" height="12" rx="1"/><circle cx="7.5" cy="8.5" r="1.5"/><path d="M3 14l4.5-4 3.5 3 2.5-2 3.5 3"/>',
-    pageBreak: '<path d="M5 2v5h10V2M5 18v-5h10v5"/><path d="M2 10h3M7 10h2M11 10h2M15 10h3" />',
-};
-const icon = (name) => { const s = el('span.hwp-ico'); s.innerHTML = `<svg viewBox="0 0 20 20" aria-hidden="true">${SVG[name]}</svg>`; return s; };
+// 단추 그림은 앱 한 벌(web/js/icons.js, 24칸 선 1.8 — D1 2026-12-14). 이름이 없으면 글자 그대로(－ ＋ 가)
+const picOf = ico => { const svg = typeof ico === 'string' && icon(ico); return svg ? el('span.hwp-ico', svg) : el('span.hwp-ico.txt', ico); };
 
 // 막대를 만들어 돌려줌. 단추마다 [단추, 쓸 수 있는지, 눌림 상태] 를 ed.tools 에 넣어 refreshTools() 가 흐리게·눌림을 맞춤
 export function buildBar(ed) {
@@ -81,7 +43,7 @@ export function buildBar(ed) {
         ed.tools = [];   // [단추, 쓸 수 있는지(s, ctx) → true | '까닭', 눌림 상태(s, ctx) → bool]
         const tile = (ico, label, keys, fn, opt = {}) => {
             const btn = el(`button.hwp-tool${opt.cls || ''}`, { type: 'button', 'aria-label': label, onclick: guarded(fn) },
-                typeof ico === 'string' && SVG[ico] ? icon(ico) : el('span.hwp-ico.txt', ico), opt.mini ? null : el('small', label));
+                picOf(ico), opt.mini ? null : el('small', label));
             btn.dataset.tip = keys ? `${opt.tip || label} (${keys})` : (opt.tip || label);
             btn.title = btn.dataset.tip;
             ed.tools.push([btn, opt.need || (() => true), opt.on]);
@@ -121,7 +83,7 @@ export function buildBar(ed) {
         ed.markBtn = tile('mark', '형광펜', '', () => TT.markMenu(ed, ed.markBtn), { cls: '.hwp-q', mini: true, need: needSlot, on: (s, ctx) => TX.hasMark(ctx.cp), tip: '고른 글에 형광펜 — 색 고르기·지우기' });
         const quick = el('div.hwp-quick', { role: 'toolbar', 'aria-label': '서식 도구 상자' },
             el('div.hwp-qrow.hwp-qmain', ed.saveBtn, ed.undoBtn, ed.redoBtn,
-                tile('find', '찾기', 'F2 · Ctrl+F', () => TT.findPanel(ed, false), { tip: '문서 전체에서 찾기 (Ctrl+L 다시 찾기, Ctrl+F2·Ctrl+H 찾아 바꾸기, 표 칸 안도)' })),
+                tile('search', '찾기', 'F2 · Ctrl+F', () => TT.findPanel(ed, false), { tip: '문서 전체에서 찾기 (Ctrl+L 다시 찾기, Ctrl+F2·Ctrl+H 찾아 바꾸기, 표 칸 안도)' })),
             el('div.hwp-qrow', ed.fontSel,
                 fmt('－', '글자 작게', 'Alt+Shift+R', s => ed.bump(s, -1), { cls: '.hwp-mini', mini: true }), ed.size,
                 fmt('＋', '글자 크게', 'Alt+Shift+E', s => ed.bump(s, 1), { cls: '.hwp-mini', mini: true })),
@@ -140,8 +102,8 @@ export function buildBar(ed) {
         const tabs = [
             ['file', '파일', el('div.hwp-tabbody',
                 el('div.hwp-tools',
-                    tile('down', '받기', 'Alt+V', () => ed.downloadCopy(), { tip: '지금 모양 그대로 내 PC 로 받기' }),
-                    tile('open', '불러오기', 'Alt+O', () => pickLocal(), { tip: '내 PC 의 다른 한글 파일 열기' }),
+                    tile('download', '받기', 'Alt+V', () => ed.downloadCopy(), { tip: '지금 모양 그대로 내 PC 로 받기' }),
+                    tile('folder', '불러오기', 'Alt+O', () => pickLocal(), { tip: '내 PC 의 다른 한글 파일 열기' }),
                     ed.verBtn = tile('history', '판 기록', '', () => ed.versionsPop(ed.verBtn), { tip: '저장할 때마다 남은 판 보기·되돌리기' }),
                     tile('★', '양식으로', '', () => ed.saveForm(), { tip: "지금 문서를 업무 폴더 '양식' 폴더에 보관 — 다음부터 [양식에서 시작] 맨 위에 나와요" }),
                     // 0.6.147(D3b) 지금 모양 그대로 [평가] 로 — 방식(태블릿·종이) 고르면 AI 가 문항을 블록·채점 기준표로
@@ -163,7 +125,7 @@ export function buildBar(ed) {
                 tile('replace', '찾아 바꾸기', 'Ctrl+F2 · Ctrl+H', () => TT.findPanel(ed, true), { tip: '문서 전체에서 찾기·바꾸기 (표 칸 안도)' }),
                 tile('brush', '모양 복사', 'Alt+C', () => TT.formatCopy(ed), { need: () => !!ed.caret || '글자를 먼저 누르세요', on: () => !!ed.fmtClip,
                     tip: '고른 것 없이 누르면 커서 자리 모양을 기억, 글을 고르고 누르면 그 모양을 입힘' }),
-                tile('ai', 'AI 도움', '', () => document.querySelector('#dock .dock-helper button')?.focus(), { need: needSlot, tip: '오른쪽 AI 채팅창에서 이 칸 다듬기·채우기' })))],
+                tile('spark', 'AI 도움', '', () => document.querySelector('#dock .dock-helper button')?.focus(), { need: needSlot, tip: '오른쪽 AI 채팅창에서 이 칸 다듬기·채우기' })))],
             ['format', '서식', el('div.hwp-tabbody',
                 grp('글자', 'Alt+L', el('div.hwp-tools',
                     tile('가…', '글자 모양', 'Alt+L', () => ed.charDialog(), { need: needSlot, tip: '글꼴·크기·색·형광펜 등 한 번에' }))),
