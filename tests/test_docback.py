@@ -1,5 +1,5 @@
-"""D-a(12-09 업무 흐름 검토 공통 규칙 3): 쪽지·공문에서 만든 문서 창 위 [↩ 쪽지로]·[↩ 공문으로]·[↩ 답장에 붙이기],
-쪽지 쓰기 칸 위 '📎 열린 문서 붙이기', 만든 문서도 쪽지에 붙음. 화면 동작은 가짜 자료로 눌러 봄(PR 캡처) — 여기선 이어진 곳만 지킴."""
+"""D-a(12-09 업무 흐름 검토 공통 규칙 3): 쪽지·공문에서 만든 문서 창 위 [↩ 쪽지로]·[↩ 공문으로]·[↩ 답장에 첨부],
+쪽지 쓰기 칸 위 '📎 열린 문서 첨부', 만든 문서도 쪽지에 붙음. 화면 동작은 가짜 자료로 눌러 봄(PR 캡처) — 여기선 이어진 곳만 지킴."""
 
 import unittest
 from pathlib import Path
@@ -14,7 +14,7 @@ def read(rel):
 class DocBackTests(unittest.TestCase):
     def test_made_doc_gets_back_bar(self):
         back = read("docback.js")
-        for word in ("'↩ 쪽지로'", "'↩ 공문으로'", "'↩ 답장에 붙이기'"):
+        for word in ("'↩ 쪽지로'", "'↩ 공문으로'", "'↩ 답장에 첨부'"):
             self.assertIn(word, back)
         # 답장은 쿨메신저로 받은 쪽지이고 보낸 분이 있을 때만
         self.assertIn("src.source === 'cool' && !!src.from", back)
