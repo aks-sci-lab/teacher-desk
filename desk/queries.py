@@ -192,12 +192,19 @@ def my_lessons(db, config, day):
     return out
 
 
+def next_serial(db, table, day):
+    """발급 번호 '날짜-순번'(조퇴·외출증 passes, 결석계 absences): 그 날짜 번호 가운데 가장 큰 것 + 1.
+    전에는 '그 날짜 줄 수 + 1' 이라, 지우거나 날짜를 바꾼 뒤 새로 쓰면 남아 있는 번호와 겹쳤음. db.lock 안에서 부름."""
+    head = day.replace("-", "") + "-"
+    used = [r["serial"][len(head):] for r in db.query(f"SELECT serial FROM {table} WHERE serial LIKE ?", (head + "%",))]
+    return f"{head}{max((int(n) for n in used if n.isdigit()), default=0) + 1:02d}"
+
+
 def issue_pass(db, f):
     """조퇴증·외출증 발급 기록 (화면·텔레그램 공용). f 는 검사한 칸들. 발급 번호는 날짜-순번."""
     f = dict(f)
     with db.lock:
-        n = db.one("SELECT COUNT(*) AS n FROM passes WHERE date = ?", (f["date"],))["n"] + 1
-        f["serial"] = f["date"].replace("-", "") + f"-{n:02d}"
+        f["serial"] = next_serial(db, "passes", f["date"])
         f["created_at"] = now_str()
         pid = db.execute(f"INSERT INTO passes({', '.join(f)}) VALUES({', '.join('?' * len(f))})", tuple(f.values()))
     db.log(f"{'조퇴증' if f['kind'] == 'early' else '외출증'} 발급 {f['serial']}")

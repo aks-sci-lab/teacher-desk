@@ -1,7 +1,7 @@
 // 🎫 조퇴증·외출증: 명단 → 작성 → 미리보기 → 인쇄 → 기록 → 학생 공유(QR)
 import { api } from '../api.js';
 import { IS_WEB } from '../desk-link.js';
-import { el, clear, toast, guarded, todayIso, addDays, dayLabel, longDate, nowHm, pad, monthKey, dayHead, download } from '../ui.js';
+import { el, clear, toast, guarded, oneAtATime, todayIso, addDays, dayLabel, longDate, nowHm, pad, monthKey, dayHead, download } from '../ui.js';
 import { refreshSide, emit, on, showView, openPopup } from '../shell.js';
 import { openSettings } from '../lazyviews.js';   // 설정 화면은 처음 열 때 받음 (12-11)
 import { store, loadStudents } from '../store.js';
@@ -13,7 +13,7 @@ const REASONS = {
     early: ['병원 진료', '몸이 아픔 (보건실 확인)', '가정 사정', '학교 대표 활동'],
     out: ['병원 진료', '개인 용무', '가정 사정', '학교 행사 준비'],
 };
-let sideDate = todayIso();
+let sideDate = todayIso();   // 목록이 보여 주는 달 (새 증의 날짜 기본값으로는 쓰지 않음 — 늘 오늘)
 let dayPasses = [];
 let showCancelled = false;   // 발급 취소한 증도 목록에 보일지 (0.6.30)
 
@@ -172,7 +172,7 @@ export function openForm(init = {}) {
     const p = {
         kind: init.kind || 'early',
         student_name: '', student_number: null,
-        date: sideDate,
+        date: todayIso(),   // 열 때마다 오늘 (전에는 화면을 켠 날·마지막 저장일이 남아 다음 날 어제 날짜가 들어갔음)
         time_out: roundedNow(),
         time_return: '',
         reason: '', note: '', guardian_ok: false, share_reason: false,
@@ -232,7 +232,7 @@ export function openForm(init = {}) {
             }
 
             const reasonInput = el('input', { type: 'text', value: p.reason, placeholder: '사유', oninput: e => set('reason', e.target.value) });
-            const save = async printAfter => {
+            const save = oneAtATime(async printAfter => {   // 저장이 끝나기 전에 또 눌러도 한 장만
                 if (!p.student_name.trim()) return toast('학생을 고르거나 이름을 입력하세요', 'error');
                 // 학부모 확인을 눌러야 저장(선생님 10-30 결정·텔레그램과 같은 규칙, 12-09 흐름 검토 '가')
                 if (!editing && !p.guardian_ok) return toast('학부모 연락처 옆 [확인함]을 먼저 눌러 주세요', 'error');
@@ -251,7 +251,7 @@ export function openForm(init = {}) {
                 tab.close();
                 openPass(saved, true);
                 if (printAfter) await printPass(saved);
-            };
+            });
 
             // 학교·학년·반·담임 이름이 비어 있으면 양식에 빈칸으로 인쇄됨 → 안내
             const st = store.settings;

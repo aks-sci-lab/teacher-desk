@@ -170,3 +170,26 @@ test('B2 빈 화면·오류·날짜 이동·되돌리기 알림', () => {
     assert.equal(clicked, 3);
     assert.equal(t._removed, true);
 });
+
+test('oneAtATime: 앞 일이 끝나기 전에 또 누르면 한 번만 하고, 끝난 뒤·실패한 뒤에는 다시 됨 (저장 단추 두 번 = 두 장 막기)', async () => {
+    const { ctx } = loadUi();
+    ctx.calls = [];
+    let release;
+    ctx.gate = () => new Promise(resolve => { release = resolve; });
+    const save = vm.runInContext(`oneAtATime(async tag => { calls.push(tag); await gate(); if (tag === '실패') throw new Error('저장 실패'); return tag; })`, ctx);
+
+    const first = save('저장');
+    const second = save('저장하고 인쇄');          // 첫 저장이 아직 안 끝남 → 아무 일도 하지 않음
+    assert.equal(await second, undefined);
+    assert.deepEqual([...ctx.calls], ['저장']);
+    release();
+    assert.equal(await first, '저장');
+
+    const failed = save('실패');                   // 실패해도 잠긴 채로 남지 않음
+    release();
+    await assert.rejects(failed, /저장 실패/);
+    const again = save('다시');
+    release();
+    assert.equal(await again, '다시');
+    assert.deepEqual([...ctx.calls], ['저장', '실패', '다시']);
+});
