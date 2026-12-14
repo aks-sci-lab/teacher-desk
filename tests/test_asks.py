@@ -145,7 +145,10 @@ class AsksTest(unittest.TestCase):
     def test_docs_only_pr_runs_the_real_docs_check(self):
         """.md 만 바꾼 PR 은 큰 시험이 안 돌아, 위 시험(진짜 문서 읽기)을 문서 지킴이(docs.yml)가 같이 돌려야 함."""
         from pathlib import Path
-        wf = (Path(__file__).resolve().parent.parent / ".github" / "workflows" / "docs.yml").read_text(encoding="utf-8")
+        wf_path = Path(__file__).resolve().parent.parent / ".github" / "workflows" / "docs.yml"
+        if not wf_path.is_file():
+            self.skipTest("윈도우 ZIP 안에는 .github 가 없음 (저장소 시험에서 확인)")
+        wf = wf_path.read_text(encoding="utf-8")
         self.assertIn("'**.md'", wf)
         self.assertRegex(wf, r"run: python -m unittest [^\n]*\btests\.test_asks\b")
 
