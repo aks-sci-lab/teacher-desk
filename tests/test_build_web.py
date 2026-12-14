@@ -26,7 +26,7 @@ class BuildWebTests(unittest.TestCase):
         self.tmp = Path(tempfile.mkdtemp())
         self.repo = self.tmp / "repo"
         (self.repo / "desk").mkdir(parents=True)
-        for d in ("web/js", "web/exam", "web/curriculum", "pass/eval", "pass/timetable"):
+        for d in ("web/js", "web/exam", "web/curriculum", "pass/eval/js", "pass/board", "pass/timetable"):
             (self.repo / d).mkdir(parents=True)
         run(self.repo, "init", "-q", "-b", "main")
         run(self.repo, "config", "user.email", "test@example.com")
@@ -45,7 +45,11 @@ class BuildWebTests(unittest.TestCase):
         (r / "web" / "README.md").write_text("설명", encoding="utf-8")
         (r / "web" / "exam" / "index.html").write_text("채점", encoding="utf-8")
         (r / "web" / "curriculum" / "index.html").write_text("교육과정", encoding="utf-8")
-        (r / "pass" / "index.html").write_text("학생 증", encoding="utf-8")
+        (r / "pass" / "index.html").write_text('학생 증 <script src="pass-view.js"></script>', encoding="utf-8")
+        (r / "pass" / "pass-codec.js").write_text("// 링크 만들기", encoding="utf-8")
+        (r / "pass" / "board" / "index.html").write_text("칠판", encoding="utf-8")
+        (r / "pass" / "eval" / "index.html").write_text("학생 평가", encoding="utf-8")
+        (r / "pass" / "eval" / "js" / "sheet.js").write_text("// 그리기", encoding="utf-8")
         (r / "pass" / "eval" / "eval.css").write_text("p{}", encoding="utf-8")
         (r / "pass" / "timetable" / "index.html").write_text("시간표", encoding="utf-8")
         run(r, "add", "-A")
@@ -68,10 +72,17 @@ class BuildWebTests(unittest.TestCase):
         for v in versions:
             base = out / "v" / v
             self.assertTrue((base / "js" / "boot.js").is_file())
-            self.assertTrue((base / "pass" / "index.html").is_file())
-            self.assertTrue((base / "pass" / "eval" / "eval.css").is_file())
+            # 화면이 빌려 쓰는 학생 페이지 코드·모양은 남고, 학생이 여는 페이지(HTML)는 이 주소에 안 올림(리포트 ②)
+            for kept in ("pass/pass-codec.js", "pass/eval/js/sheet.js", "pass/eval/eval.css"):
+                self.assertTrue((base / kept).is_file(), f"{v}/{kept}")
+            pages = sorted(str(f.relative_to(base)).replace("\\", "/") for f in (base / "pass").rglob("*.html"))
+            self.assertEqual(pages, ["pass/index.html"], v)
+            moved = (base / "pass" / "index.html").read_text(encoding="utf-8")   # 옛 판 [학생 화면 미리보기] 가 닿는 자리: 안내만
+            self.assertNotIn("<script", moved)
+            self.assertNotIn("학생 증", moved)
+            self.assertIn('href="https://aks-sci-lab.github.io/teacher-desk/"', moved)
             # 이 PC 주소에서만 여는 앱·학생 공유 시간표·설명 파일은 빠짐
-            for gone in ("exam", "curriculum", "pass/timetable", "README.md"):
+            for gone in ("exam", "curriculum", "pass/timetable", "pass/board", "README.md"):
                 self.assertFalse((base / gone).exists(), f"{v}/{gone}")
         self.assertIn('<script src="/go.js">', (out / "index.html").read_text(encoding="utf-8"))
         self.assertIn('<script src="/go.js">', (out / "404.html").read_text(encoding="utf-8"))
@@ -161,6 +172,29 @@ class RealTreeTests(unittest.TestCase):
             for bad in ('href="/', 'src="/'):
                 self.assertNotIn(bad, html, name)
         self.assertNotIn('url("/', (ROOT / "web" / "css" / "frame.css").read_text(encoding="utf-8"))
+
+    def test_screens_borrow_only_code_and_style_from_student_pages(self):
+        """웹 화면 주소에는 학생 페이지(HTML)가 없으므로, 화면 파일이 pass/ 에서 빌려 쓰는 것은 올라가는 코드·모양뿐이어야 함."""
+        import re
+        ref = re.compile(r"""['"`]((?:\.\./)*pass/[\w./-]*)""")     # 따옴표로 시작하는 주소만(설명 글 속 낱말은 아님)
+        seen = set()
+        for f in (ROOT / "web").rglob("*"):
+            top = f.relative_to(ROOT / "web").parts[0]
+            if not f.is_file() or f.suffix not in (".js", ".html", ".css") or top in build_web.SKIP_WEB:
+                continue
+            for m in ref.finditer(f.read_text(encoding="utf-8")):
+                rel = m.group(1).split("pass/", 1)[1]
+                if f.name == "passes.js" and rel == "":
+                    continue                    # PC 화면에서만 쓰는 [학생 화면 미리보기] (아래에서 따로 확인)
+                seen.add(rel)
+                self.assertTrue(rel, f"{f.name}: 학생 페이지 자리(pass/)를 통째로 엶")
+                self.assertFalse(rel.endswith(build_web.SKIP_PASS_FILES), f"{f.name}: {rel}")
+                self.assertNotIn(rel.split("/")[0], build_web.SKIP_PASS, f"{f.name}: {rel}")
+                self.assertTrue((ROOT / "pass" / rel).is_file(), f"{f.name}: pass/{rel} 가 없음")
+        self.assertIn("pass-codec.js", seen)
+        self.assertIn("eval/js/sheet.js", seen)
+        passes = (ROOT / "web" / "js" / "views" / "passes.js").read_text(encoding="utf-8")
+        self.assertIn("href: IS_WEB ? url : `pass/#", passes)     # 웹 화면에서는 학생이 받는 주소 그대로
 
     def test_boot_never_loads_main_without_fail_notice(self):
         """빠른 배포 U0: main.js 를 못 불러오면 빈 화면 대신 안내 — boot.js 는 늘 loadMain() 으로만 불러옴."""

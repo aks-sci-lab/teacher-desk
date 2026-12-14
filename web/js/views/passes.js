@@ -1,5 +1,6 @@
 // 🎫 조퇴증·외출증: 명단 → 작성 → 미리보기 → 인쇄 → 기록 → 학생 공유(QR)
 import { api } from '../api.js';
+import { IS_WEB } from '../desk-link.js';
 import { el, clear, toast, guarded, todayIso, addDays, dayLabel, longDate, nowHm, pad, monthKey, dayHead, download } from '../ui.js';
 import { refreshSide, emit, on, showView, openPopup } from '../shell.js';
 import { openSettings } from '../lazyviews.js';   // 설정 화면은 처음 열 때 받음 (12-11)
@@ -329,7 +330,8 @@ export function openPass(p, refresh = false) {
                     qrBox,
                     el('div.row', { style: 'margin-top: 8px' },
                         el('button.btn', { onclick: guarded(async () => { await navigator.clipboard.writeText(url); toast('링크를 복사했습니다'); }) }, '링크 복사'),
-                        el('a.btn', { href: `pass/#${url.split('#')[1]}`, target: '_blank', rel: 'noopener' }, '학생 화면 미리보기')))
+                        // 웹 화면 주소에는 학생 페이지를 두지 않음(tools/build_web.py SKIP_PASS_FILES) → 학생이 받는 주소 그대로 엶
+                        el('a.btn', { href: IS_WEB ? url : `pass/#${url.split('#')[1]}`, target: '_blank', rel: 'noopener' }, '학생 화면 미리보기')))
                     : el('p.muted', '설정에서 공유 페이지 주소를 입력하면 QR 이 만들어집니다.'),
                 el('h2', '미리보기'),
                 previewBox);
