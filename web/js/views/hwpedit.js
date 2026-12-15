@@ -24,6 +24,7 @@ import { syncPlace } from './hwpplace.js';
 import { viewButton, drawViewButton } from '../hwp/viewmode.js';
 import { buildBar, barPlace, barFolded, PLACES, BAR_KEY, autoOn, shrinkOn } from './hwpbar.js';   // K0: 막대·단축키·작은 창은 따로 파일
 import { editorKey, replayKey } from './hwpkeys.js'; import * as DL from './hwpdlg.js'; import { editDialog } from '../edkit/dialog.js';
+import { mountStatus } from './hwpstatus.js';
 import { exportChecked, lossText, lossFields } from '../hwp/exportcheck.js';
 
 const editors = new Map();   // 탭 id → 편집기 (AI 채팅창이 지금 탭의 고른 칸을 알게)
@@ -298,7 +299,7 @@ class Editor {
     get dirty() { return this.rev !== this.savedRev; }
 
     dispose() {
-        this.shelf?.dispose();
+        this.shelf?.dispose(); this.st?.dispose();
         this.stopDrag?.();
         this.stopPicDrag?.();
         clearTimeout(this.autoTimer); clearTimeout(this.staleTimer); clearTimeout(this.listTimer);
@@ -311,9 +312,9 @@ class Editor {
     build() {
         this.desk = el('div.hwp-desk', { tabIndex: 0, 'aria-label': '문서' }, el('div.hwp-empty', '한글 엔진을 준비하는 중…'));
         this.state = el('span.hwp-state');
-        this.pages = el('span');
         const panel = buildBar(this);   // 막대(제목·서식 도구 상자·모든 묶음·단축키 목록) — hwpbar.js
-        this.wrap = el(`div.hwp-wrap.${barPlace()}${barFolded() ? '.fold' : ''}`, panel, this.desk);   // D2 막대 접기(« ») — 엑셀 편집기와 같은 기억
+        this.st = mountStatus(this);   // D4 아래 상태 줄(쪽·글자 수·확대) — hwpstatus.js, 엑셀과 같은 모양
+        this.wrap = el(`div.hwp-wrap.${barPlace()}${barFolded() ? '.fold' : ''}`, panel, el('div.hwp-main', this.desk, this.st.bar));   // D2 막대 접기(« ») — 엑셀 편집기와 같은 기억
         this.panel = panel;
         clear(this.pane, this.wrap);
         this.place(barPlace(), true);
@@ -593,15 +594,7 @@ class Editor {
             if (visible) this.fillPage(p, this.doc.renderPageSvg(p));
         }
         this.slots = this.pageCache.flatMap(c => c.slots);
-        // 아래쪽 배율 막대 (문서 오른쪽 아래에 늘 보임)
-        this.zoomBar = el('div.hwp-zoombar',
-            el('button', { type: 'button', title: '쪽 맞춤 — 한 쪽이 화면에 다 보이게', onclick: () => this.fit('page') }, '쪽 맞춤'),
-            el('button', { type: 'button', title: '폭 맞춤 — 쪽 너비를 화면 폭에', onclick: () => this.fit('width') }, '폭 맞춤'),
-            el('span.sep'),
-            el('button', { type: 'button', title: '작게 (Ctrl+마우스 휠 아래)', 'aria-label': '작게', onclick: () => this.zoom(-0.1) }, '－'),
-            el('button.pct', { type: 'button', title: '100% 로', onclick: () => this.zoomTo(1) }, `${Math.round(this.scale * 100)}%`),
-            el('button', { type: 'button', title: '크게 (Ctrl+마우스 휠 위)', 'aria-label': '크게', onclick: () => this.zoom(0.1) }, '＋'));
-        this.desk.append(this.zoomBar);
+        this.zoomBar.querySelector('.pct').textContent = `${Math.round(this.scale * 100)}%`;   // 확대 상자는 아래 상태 줄 (D4)
         this.desk.scrollTop = y;
         this.mark();
         this.drawSelection();
@@ -1173,7 +1166,7 @@ class Editor {
             : at ? `✓ ${this.savedAt.auto ? '자동 저장됨' : '저장됨'} ${at}` : '고친 것 없음';
         if (this.savedName) this.state.title = `저장한 파일: ${this.savedName}`;
         this.scheduleAuto();
-        this.pages.textContent = `${this.doc.pageCount()}쪽`;
+        this.st.refresh();   // 아래 상태 줄: 쪽·글자 수
         this.state.classList.toggle('dirty', !!this.dirty);
         if (!light) this.refreshTools();
         this.tab.setTitle(`${this.dirty ? '● ' : '✎ '}${this.savedName || this.src.name}`);
@@ -1632,6 +1625,7 @@ class Editor {
 
     drawSelection() {
         if (!this.pageCache) return;
+        this.st.refresh();
         for (const p of this.selPages) {
             const c = this.pageCache[p];
             if (c) clear(c.selWrap);

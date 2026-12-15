@@ -1,4 +1,4 @@
-// D3(2026-12-15) 두 편집기 공통 틀 시험: 색 판 하나(web/js/edkit/colors.js) · 찾기 창 껍데기(findbar.js).
+// D3(2026-12-15) 두 편집기 공통 틀 시험: 색 판 하나(web/js/edkit/colors.js) · 찾기 창 껍데기(findbar.js). D4: 아래 상태 줄(status.js) 글자 수.
 // 가짜 화면(최소한)으로 Node 에서 돌림 — 모양은 회귀 그물(.claude/skills/td-ui-check/editors.cjs)이 사진으로 봄.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -48,6 +48,7 @@ globalThis.setInterval = () => 0;   // ui.js → uselog.js 시계를 불러오�
 const COL = await import('../web/js/edkit/colors.js');
 const { findBar } = await import('../web/js/edkit/findbar.js');
 const TX = await import('../web/js/hwp/textops.js');
+const ST = await import('../web/js/edkit/status.js');   // D4 아래 상태 줄
 globalThis.setInterval = realInterval;
 
 test('색 판 하나: 글자 색 5 · 바탕 5(+없음) · 형광펜 5(+지우기), 형광펜은 한글 엔진 쪽 색과 같음', () => {
@@ -104,4 +105,21 @@ test('찾기 창 껍데기: Enter 다음 · Shift+Enter 앞 · 바꿀 말 칸 En
     key(f.q, 'Escape');
     assert.deepEqual(log, ['next', 'prev', 'one', 'close']);
     assert.equal(host.children.length, 0);
+});
+
+test('D4 글자 수: 빈칸 포함·빼고(줄 바꿈은 안 셈), 나이스 바이트(한글 3·영문·숫자·빈칸 1·줄 바꿈 2)', () => {
+    assert.deepEqual(ST.countText(''), { all: 0, noSpace: 0, bytes: 0 });
+    assert.deepEqual(ST.countText('김가온 학생'), { all: 6, noSpace: 5, bytes: 16 });
+    assert.deepEqual(ST.countText('A1 가\n나'), { all: 5, noSpace: 4, bytes: 1 + 1 + 1 + 3 + 2 + 3 });
+    assert.equal(ST.neisBytes('가\r\n나'), 8, '이미 CR LF 여도 2바이트');
+    assert.equal(ST.countLine('고른 글', ST.countText('김가온 학생')), '고른 글 6자 · 빈칸 빼고 5자 · 나이스 16바이트');
+    assert.match(ST.countLine('문서', { all: 12345, noSpace: 10000, bytes: 30000 }), /12,345자 .* 10,000자 .* 30,000바이트/);
+    const st = ST.statusBar('hwp-status');
+    assert.ok(st.bar.classList.contains('ed-status') && st.bar.classList.contains('hwp-status'));
+    assert.deepEqual(st.bar.children, [st.where, st.sum, st.tail]);
+    let z = 0;
+    const box = ST.zoomBox({ fitPage() {}, fitWidth() {}, step: d => { z += d; }, reset() { z = 1; }, value: 1.5 });
+    assert.equal(box.querySelector('.pct').textContent, '150%');
+    box.querySelectorAll('button').find(b => b.attrs['aria-label'] === '크게').click();
+    assert.equal(z, 0.1);
 });

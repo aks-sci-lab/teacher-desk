@@ -192,11 +192,20 @@
 .hwp-rowgrip::after { content: ""; position: absolute; top: 2px; left: 0; right: 0; height: 2px; background: transparent; }
 .hwp-rowgrip:hover::after, .hwp-rowgrip.drag::after { background: var(--accent); }
 /* 배율 막대: 문서 오른쪽 아래에 붙어 있음 (한글 상태 표시줄의 배율처럼) */
-.hwp-zoombar { position: sticky; bottom: 8px; z-index: 7; margin: 0 4px 0 auto; width: max-content; display: flex; align-items: center; gap: 2px; padding: 3px 4px; background: var(--surface); border: 1px solid var(--line-strong); border-radius: var(--r-sm); box-shadow: 0 2px 8px rgba(0,0,0,.12); font-size: var(--t-sm); }
-.hwp-zoombar button { border: 0; background: none; padding: 3px 8px; border-radius: 5px; font: inherit; color: var(--ink); cursor: pointer; }
-.hwp-zoombar button:hover { background: var(--surface-2); }
-.hwp-zoombar .pct { min-width: 4.2em; font-weight: 700; font-variant-numeric: tabular-nums; }
-.hwp-zoombar .sep { width: 1px; height: 16px; background: var(--line); margin: 0 2px; }
+/* D4 두 편집기 아래 상태 줄 한 모양 (edkit/status.js): 왼쪽 자리(한글 쪽 · 엑셀 시트 탭) · 가운데 요약(글자 수 · 합계) · 오른쪽 확대(한글) */
+.hwp-main { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.hwp-main > .hwp-desk { flex: 1 1 auto; }
+.ed-status { display: flex; align-items: center; gap: var(--sp-3); flex: none; min-height: 34px; padding: 2px var(--sp-2); background: var(--surface-2); border-top: 1px solid var(--line); font-size: var(--t-sm); color: var(--muted); }
+.ed-st-where { display: flex; align-items: center; gap: var(--sp-1); min-width: 0; overflow-x: auto; }
+.ed-st-page { padding: 0 var(--sp-1); font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ed-st-sum { margin-left: auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; font-variant-numeric: tabular-nums; }
+.ed-st-tail { display: flex; align-items: center; flex: none; }
+.ed-st-tail:empty { display: none; }
+.ed-zoom { display: flex; align-items: center; gap: 2px; }
+.ed-zoom button { border: 0; background: none; padding: 3px 8px; border-radius: var(--r-sm); font: inherit; color: var(--ink); cursor: pointer; }
+.ed-zoom button:hover { background: var(--surface); }
+.ed-zoom .pct { min-width: 4.2em; font-weight: 700; font-variant-numeric: tabular-nums; }
+.ed-zoom .sep { width: 1px; height: 16px; background: var(--line-strong); margin: 0 2px; }
 /* 0.6.54 [양식에서 시작] 창: 빈 문서·내 PC 단추 줄, 빈 양식 폴더 안내 */
 .hwp-pop .hwp-start { display: flex; gap: 6px; margin: 4px 6px 8px; }
 .hwp-pop .hwp-find { width: calc(100% - 12px); margin: 0 6px 6px; }
