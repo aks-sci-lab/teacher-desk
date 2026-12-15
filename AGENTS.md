@@ -61,7 +61,7 @@
 - 바뀐 점 조각(위), 새 설계 결정은 `DESIGN.md` 한 항목.
 - `docs/HANDOFF.md` 는 **내 줄기 칸의 줄을 바꿔 쓴다**(더하지 않음, 한 줄기 3줄까지, 끝난 것은 지움).
 - 학교 PC 에서만 알 수 있는 것: 새 줄은 조각에, 있는 줄 고치기·지우기·새 칸은 `docs/PC-CHECKS.md` 를 바로.
-- 다음에도 쓸 요령이면 `.claude/skills/td-*/` 에(스킬 `td-skill-upkeep`).
+- 다음에도 쓸 요령이면 `.claude/skills/td-*/` 에.
 - 이 파일·HANDOFF 는 짧게(지킴이 `tests/test_docs_guard.py`). 규칙을 다른 파일에 옮겨 적지 않는다.
 
 ## 보류
