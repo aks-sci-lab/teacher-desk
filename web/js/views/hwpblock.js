@@ -8,7 +8,7 @@ import * as B from '../hwp/cellblock.js';
 export const FILLS = [['#fff2cc', '연노랑'], ['#e2efda', '연초록'], ['#ddebf7', '연파랑'], ['#fce4d6', '연주황'], ['#ededed', '연회색'], [null, '없음']];
 const STEP = 4;   // 칸 크기 한 번에 4px (약 1mm)
 
-const cellOf = pos => pos?.cell && pos.cell.path.length === 1 ? { table: `${pos.sec}|${pos.cell.pp}|${pos.cell.path[0].controlIndex}`, idx: pos.cell.path[0].cellIndex } : null;
+const cellOf = pos => pos?.cell ? { table: B.tableKey(pos), idx: pos.cell.path[pos.cell.path.length - 1].cellIndex } : null;   // 표 속 표도 (12-15)
 
 // 지금 커서·고른 칸에서 블록 시작
 export function start(ed, mode = 1) {
@@ -18,13 +18,22 @@ export function start(ed, mode = 1) {
         if (s?.table != null && Number.isInteger(s.cellBox?.cellIdx)) at = { table: s.table, idx: s.cellBox.cellIdx };
     }
     if (!at && ed.cellBlock) at = { table: ed.cellBlock.b.table, idx: null };
-    if (!at) { toast('표 칸을 먼저 누르세요 (표 속 표는 아직 안 됩니다).'); return; }
+    if (!at) { toast('표 칸을 먼저 누르세요.'); return; }
     let b = at.idx != null ? B.blockOf(ed.doc, at.table, at.idx) : ed.cellBlock.b;
     if (!b) return;
     if (mode === 3) b = B.whole(ed.doc, b);
     set(ed, b, mode);
     toast(mode === 1 ? '칸 블록: 방향키로 옮기기, F5 한 번 더 누르면 넓히기 · M 합치기 · S 나누기 · C 배경색 · Esc 풀기'
         : mode === 2 ? '칸 블록 넓히기: 방향키로 넓혀요 (F5 한 번 더 = 표 전체)' : '표 전체를 골랐어요.');
+}
+
+// 지금 블록, 없으면 커서 칸(표 속 표도)·고른 칸 하나의 블록 — 블록을 켜지는 않음
+export function blockAt(ed) {
+    if (ed.cellBlock) return ed.cellBlock.b;
+    const at = cellOf(ed.caret);
+    if (at) return B.blockOf(ed.doc, at.table, at.idx);
+    const s = ed.curSlot();
+    return s?.table != null && Number.isInteger(s.cellBox?.cellIdx) ? B.blockOf(ed.doc, s.table, s.cellBox.cellIdx) : null;
 }
 
 export function set(ed, b, mode = 2) {

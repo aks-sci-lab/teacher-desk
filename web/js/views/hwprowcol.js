@@ -11,7 +11,7 @@ import * as BL from './hwpblock.js';
 export function target(ed) {
     if (ed.cellBlock) return ed.cellBlock.b;
     const p = ed.caret;
-    if (p?.cell?.path.length === 1) return B.blockOf(ed.doc, `${p.sec}|${p.cell.pp}|${p.cell.path[0].controlIndex}`, p.cell.path[0].cellIndex);
+    if (p?.cell) return B.blockOf(ed.doc, B.tableKey(p), p.cell.path[p.cell.path.length - 1].cellIndex);   // 표 속 표도 (12-15)
     const s = ed.curSlot();
     return s?.table != null && Number.isInteger(s.cellBox?.cellIdx) ? B.blockOf(ed.doc, s.table, s.cellBox.cellIdx) : null;
 }
@@ -21,7 +21,7 @@ const DONE = { row: '줄을 지웠어요', col: '칸을 지웠어요', table: '�
 
 // 지우기 (되돌리기 한 번). what: 'row' | 'col' | 'table' | 'text'
 export function run(ed, what, b = target(ed)) {
-    if (!b) return toast('표 칸을 먼저 누르세요 (표 속 표는 아직 안 됩니다).');
+    if (!b) return toast('표 칸을 먼저 누르세요.');
     if (what === 'text') {
         if (!ed.cellBlock) BL.set(ed, b, 1);
         return BL.act(ed, (d, x) => B.clearText(d, x));
@@ -52,7 +52,7 @@ function preview(ed, b, axis) {
 export function dialog(ed) {
     ed.flushTyping();
     const b = target(ed);
-    if (!b) return toast('표 안의 칸을 먼저 누르세요 (표 속 표는 아직 안 됩니다).');
+    if (!b) return toast('표 안의 칸을 먼저 누르세요.');
     const n = RC.counts(ed.doc, b);
     ed.pane.querySelector('.hwp-dlg')?.remove();
     const close = () => { preview(ed, b, null); box.remove(); ed.desk.focus({ preventScroll: true }); };

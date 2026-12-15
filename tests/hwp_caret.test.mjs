@@ -265,3 +265,30 @@ test('칸 블록 글자·문단 모양은 고른 칸 모두에 (blockSlot)', { s
     for (const i of [2, 5]) { assert.equal(cp(i).spacings[0], 0, `${i}번 칸은 그대로`); assert.notEqual(pp(i).alignment, 'center'); }
     assert.equal(charProps(doc, s).bold, true, '모양 읽기는 블록 첫 칸');
 });
+
+// 12-15 선생님 "백스페이스를 누르면 빈페이지가 삭제되지 않고 유지되": 표 바로 뒤 빈 문단은 Backspace 로 지움
+test('표 뒤 빈 문단 Backspace — 다음 쪽 빈 문단은 지워 빈 쪽이 사라짐 (엔진)', { skip: !dir && 'RHWP_DIR 없음' }, async () => {
+    const { default: init, HwpDocument } = await import(path.join(dir, 'rhwp.js'));
+    globalThis.measureTextWidth = (f, t) => 10 * t.length;
+    await init({ module_or_path: fs.readFileSync(path.join(dir, 'rhwp_bg.wasm')) });
+    const make = rows => { const d = HwpDocument.createEmpty(); d.createBlankDocument(); d.insertText(0, 0, 0, '표'); return { d, t: JSON.parse(d.createTable(0, 0, 1, rows, 2)) }; };
+    const end = d => ({ sec: 0, para: d.getParagraphCount(0) - 1, off: 0, cell: null });
+    // 표가 첫 쪽을 꽉 채워 표 뒤 빈 문단들이 둘째 쪽에 있음 (가짜 표 49줄)
+    const { d, t } = make(49);
+    assert.equal(d.pageCount(), 2);
+    let p = C.backspace(d, { sec: 0, para: t.paraIdx + 1, off: 0, cell: null });
+    assert.equal(p.cell?.pp, t.paraIdx, '커서는 표 끝 칸으로');
+    assert.equal(p.cell.path[0].cellIndex, 97);
+    p = C.backspace(d, end(d));
+    assert.ok(p, '문서 끝 빈 문단도 빈 쪽이면 지움');
+    assert.equal(d.getParagraphCount(0), t.paraIdx + 1);
+    assert.equal(d.pageCount(), 1, '빈 쪽이 사라짐');
+    // 표와 같은 쪽의 문서 끝 빈 문단은 그대로 (표 아래 글 쓸 자리)
+    const s = make(3);
+    assert.ok(C.backspace(s.d, { sec: 0, para: s.t.paraIdx + 1, off: 0, cell: null }), '끝이 아닌 빈 문단은 지움');
+    assert.equal(C.backspace(s.d, end(s.d)), null);
+    assert.equal(s.d.getParagraphCount(0), s.t.paraIdx + 2);
+    // 글이 있는 문단은 그대로
+    s.d.insertText(0, s.t.paraIdx + 1, 0, '김가온');
+    assert.equal(C.backspace(s.d, { sec: 0, para: s.t.paraIdx + 1, off: 0, cell: null }), null);
+});

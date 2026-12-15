@@ -47,18 +47,18 @@ export function contextMenu(ed, e) {
     // 블록 안을 누르면 블록 그대로, 그 밖이면 누른 자리에 커서 (고른 글 위면 고른 것 그대로)
     const hit = ed.pageAtClient(e.clientX, e.clientY);
     const pos = hit && C.hit(ed.doc, hit.page, hit.x, hit.y);
-    const inBlock = ed.cellBlock && pos?.cell && CB.cellsIn(ed.doc, ed.cellBlock.b).some(k => k.cellIdx === pos.cell.path[0].cellIndex)
-        && `${pos.sec}|${pos.cell.pp}|${pos.cell.path[0].controlIndex}` === ed.cellBlock.b.table;
+    const inBlock = ed.cellBlock && pos?.cell && CB.tableKey(pos) === ed.cellBlock.b.table
+        && CB.cellsIn(ed.doc, ed.cellBlock.b).some(k => k.cellIdx === pos.cell.path[pos.cell.path.length - 1].cellIndex);
     if (!inBlock) {
         if (ed.cellBlock) BL.clear(ed);
         if (pos && !(ed.hasSel() && insideSel(ed, pos))) { ed.selectPic(null); ed.anchor = null; ed.setCaret(pos); ed.drawSelection(); }
     }
     const s = ed.curSlot();
-    const inCell = !!ed.cellBlock || s?.table != null;
+    const inCell = !!ed.cellBlock || s?.table != null || !!ed.caret?.cell;
     const sel = () => ed.hasSel() || '글을 먼저 고르세요';
     const merged = s?.table != null && ed.merged(s);
-    const plain = () => (!s || s.table == null ? '표 칸을 누르세요' : merged ? '칸이 합쳐진 표라 막아 두었어요 (한글에서 해 주세요)' : true);
-    const blockDo = fn => () => { if (!ed.cellBlock) { const b = s?.table != null && Number.isInteger(s.cellBox?.cellIdx) ? CB.blockOf(ed.doc, s.table, s.cellBox.cellIdx) : null; if (!b) return toast('표 칸을 먼저 누르세요.'); BL.set(ed, b, 1); } fn(); };
+    const plain = () => (!s || s.table == null ? (ed.caret?.cell ? '표 속 표는 줄·칸 추가를 아직 못 해요' : '표 칸을 누르세요') : merged ? '칸이 합쳐진 표라 막아 두었어요 (한글에서 해 주세요)' : true);
+    const blockDo = fn => () => { if (!ed.cellBlock) { const b = BL.blockAt(ed); if (!b) return toast('표 칸을 먼저 누르세요.'); BL.set(ed, b, 1); } fn(); };
     const va = ed.cellBlock ? CB.props(ed.doc, ed.cellBlock.b).verticalAlign : s ? TABLE.cellVAlign(ed.doc, s) : null;
     const n = ed.cellBlock ? CB.count(ed.doc, ed.cellBlock.b) : 0;
     showMenu(e.clientX, e.clientY, [

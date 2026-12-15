@@ -1,5 +1,6 @@
 // 표 칸 블록 (0.6.117, 선생님 "기존 기능도 최대한 한컴 오피스와 비슷하게" → 1묶음: 한글 F5 셀 블록)
 // 블록 = 한 표 안의 격자 사각형 { table: 'sec|표문단|컨트롤', r1, c1, r2, c2 } (끝 포함). 합친 칸이 걸치면 그 칸을 다 덮게 넓힘(한글과 같음).
+// 표 속 표(12-15 선생님 "표안의 표는 셀 선택이 안되는거 같아")는 table 이 'sec|표문단|[경로 JSON]' — 경로 = 바깥 칸 단계들 + 맨 끝 {controlIndex}.
 // 여기 함수들은 DOM 없이 rhwp 문서(doc)만 다뤄 Node 에서 시험함 (tests/hwp_cellblock.test.mjs).
 
 import { dropEmptyRows } from './tablecheck.js';
@@ -10,12 +11,67 @@ function check(r) {
     if (o && o.ok === false) throw new Error(o.error || o.message || '한글 엔진이 거절했습니다');
     return o;
 }
-const parts = table => table.split('|').map(Number);
+
+// 표 열쇠 읽기 → { sec, pp, ctrl } (본문 표) 또는 { sec, pp, path } (표 속 표)
+export function tableRef(table) {
+    const [a, p, ...rest] = String(table).split('|');
+    const t = rest.join('|');
+    return t.startsWith('[') ? { sec: +a, pp: +p, path: JSON.parse(t) } : { sec: +a, pp: +p, ctrl: +t };
+}
+// 커서 자리(표 칸 안) → 그 칸이 든 표의 열쇠
+export function tableKey(pos) {
+    const ps = pos?.cell?.path;
+    if (!ps?.length) return null;
+    const ci = ps[ps.length - 1].controlIndex;
+    return ps.length === 1 ? `${pos.sec}|${pos.cell.pp}|${ci}` : `${pos.sec}|${pos.cell.pp}|${J([...ps.slice(0, -1), { controlIndex: ci }])}`;
+}
+// 칸 번호 → 그 칸 문단 경로 (커서·글 지우기·글자 모양용)
+export function cellPath(r, cellIdx, cp = 0) {
+    return r.path ? [...r.path.slice(0, -1), { controlIndex: r.path[r.path.length - 1].controlIndex, cellIndex: cellIdx, cellParaIndex: cp }]
+        : [{ controlIndex: r.ctrl, cellIndex: cellIdx, cellParaIndex: cp }];
+}
+// 표 하나에 하는 엔진 일: 본문 표는 예전 함수, 표 속 표는 경로판(…ByPath)
+export function tableApi(doc, table) {
+    const r = tableRef(table), { sec: a, pp: p } = r;
+    if (!r.path) {
+        const c = r.ctrl;
+        return {
+            r, nested: false,
+            bboxes: () => doc.getTableCellBboxes(a, p, c, 0),
+            merge: (r1, c1, r2, c2) => doc.mergeTableCells(a, p, c, r1, c1, r2, c2),
+            splitOne: (row, col) => doc.splitTableCell(a, p, c, row, col),
+            splitRange: (r1, c1, r2, c2, n, m) => doc.splitTableCellsInRange(a, p, c, r1, c1, r2, c2, n, m, true),
+            equalize: (r1, c1, r2, c2, axis) => doc.equalizeTableCellSizes(a, p, c, r1, c1, r2, c2, axis),
+            getProps: i => doc.getCellProperties(a, p, c, i),
+            setProps: (i, json) => doc.setCellProperties(a, p, c, i, json),
+            resize: json => doc.resizeTableCells(a, p, c, json),
+            delRow: i => doc.deleteTableRow(a, p, c, i),
+            delCol: i => doc.deleteTableColumn(a, p, c, i),
+            delTable: () => doc.deleteTableControl(a, p, c),
+            dropRows: () => dropEmptyRows(doc, a, p, c),
+        };
+    }
+    const tp = J(cellPath(r, 0)), cp = i => J(cellPath(r, i));   // 엔진 경로판 중 몇몇(칸 크기·칸 속성 읽기)은 끝 단계에 칸 번호가 있어야 함 — 표 일에는 칸 번호를 안 봄
+    return {
+        r, nested: true,
+        bboxes: () => doc.getTableCellBboxesByPath(a, p, tp),
+        merge: (r1, c1, r2, c2) => doc.mergeTableCellsByPath(a, p, tp, r1, c1, r2, c2),
+        splitOne: (row, col) => doc.splitTableCellByPath(a, p, tp, row, col),
+        splitRange: (r1, c1, r2, c2, n, m) => doc.splitTableCellsInRangeByPath(a, p, tp, r1, c1, r2, c2, n, m, true),
+        equalize: () => { throw new Error('표 속 표는 너비·높이 같게를 아직 못 해요. 칸 경계를 끌거나 Ctrl+방향키로 맞춰 주세요.'); },
+        getProps: i => doc.getCellPropertiesByPath(a, p, cp(i), i),
+        setProps: (i, json) => doc.setCellPropertiesByPath(a, p, tp, i, json),
+        resize: json => doc.resizeTableCellsByPath(a, p, tp, json),
+        delRow: i => doc.deleteTableRowByPath(a, p, tp, i),
+        delCol: i => doc.deleteTableColumnByPath(a, p, tp, i),
+        delTable: () => doc.deleteCellTableControlByPath(a, p, J(r.path.slice(0, -1)), r.path[r.path.length - 1].controlIndex),
+        dropRows: () => dropEmptyRows(doc, a, p, null, r.path),
+    };
+}
 
 // 표의 칸 목록 (쪽마다 나뉜 칸은 칸 번호 하나로, 상자는 쪽별로 boxes 에)
 export function tableCells(doc, table) {
-    const [a, b, c] = parts(table);
-    const raw = JSON.parse(doc.getTableCellBboxes(a, b, c, 0));
+    const raw = JSON.parse(tableApi(doc, table).bboxes());
     const by = new Map();
     for (const k of raw) {
         const o = by.get(k.cellIdx) || { cellIdx: k.cellIdx, row: k.row, col: k.col, rowSpan: k.rowSpan || 1, colSpan: k.colSpan || 1, boxes: [] };
@@ -70,8 +126,8 @@ export const count = (doc, b) => cellsIn(doc, b).length;
 // 칸 블록을 칸 하나처럼 다루는 자리(글자·문단 모양용): base(지금 칸, 없으면 블록 첫 칸) + cells(블록의 모든 칸).
 // core.js applyChar·applyPara 가 cells 가 있으면 칸마다 넣음 — 한컴처럼 블록 전체에 (선생님 12-15 "여러셀을 선택한 경우 Alt+Shift+N … 작동하지 않아")
 export function blockSlot(doc, b, base) {
-    const [a, p, c] = parts(b.table);
-    const cells = cellsIn(doc, b).map(k => ({ kind: 'cell', sec: a, para: p, table: b.table, cellBox: { cellIdx: k.cellIdx }, path: [{ controlIndex: c, cellIndex: k.cellIdx, cellParaIndex: 0 }] }));
+    const r = tableRef(b.table);
+    const cells = cellsIn(doc, b).map(k => ({ kind: 'cell', sec: r.sec, para: r.pp, table: r.path ? undefined : b.table, cellBox: { cellIdx: k.cellIdx }, path: cellPath(r, k.cellIdx) }));
     if (!cells.length) return base || null;
     return { ...(base && base.table === b.table && base.kind === 'cell' ? base : cells[0]), cells };
 }
@@ -103,57 +159,55 @@ export function whole(doc, b) {
 // ---- 블록에 하는 일 (모두 Editor.change 안에서 → Ctrl+Z 한 번) ----
 export function merge(doc, b) {
     if (count(doc, b) < 2) throw new Error('합칠 칸을 두 개 넘게 고르세요 (F5 를 두 번 누르고 방향키, 또는 칸을 끌어서)');
-    const [a, p, c] = parts(b.table);
-    const r = check(doc.mergeTableCells(a, p, c, b.r1, b.c1, b.r2, b.c2));
-    dropEmptyRows(doc, a, p, c);   // 칸마다 위아래로 합쳐 칸 없는 줄이 생기면 지움 (한컴이 못 엶, 12-15)
+    const t = tableApi(doc, b.table);
+    const r = check(t.merge(b.r1, b.c1, b.r2, b.c2));
+    t.dropRows();   // 칸마다 위아래로 합쳐 칸 없는 줄이 생기면 지움 (한컴이 못 엶, 12-15)
     return r;
 }
 // 셀 나누기: 고른 칸마다 rows 줄 × cols 칸으로. 합친 칸 하나를 1×1 로 나누면 합치기를 풂
 export function split(doc, b, rows = 1, cols = 2) {
-    const [a, p, c] = parts(b.table);
+    const t = tableApi(doc, b.table);
     rows = Math.max(1, Math.min(20, Math.round(rows))); cols = Math.max(1, Math.min(20, Math.round(cols)));
     const list = cellsIn(doc, b);
     if (rows === 1 && cols === 1) {
         const merged = list.filter(k => k.rowSpan > 1 || k.colSpan > 1);
         if (!merged.length) return null;
-        for (const k of merged) check(doc.splitTableCell(a, p, c, k.row, k.col));
+        for (const k of merged) check(t.splitOne(k.row, k.col));
         return true;
     }
-    return check(doc.splitTableCellsInRange(a, p, c, b.r1, b.c1, b.r2, b.c2, rows, cols, true));
+    return check(t.splitRange(b.r1, b.c1, b.r2, b.c2, rows, cols));
 }
 export function equalize(doc, b, axis) {
-    const [a, p, c] = parts(b.table);
     if (axis === 'width' ? b.c1 === b.c2 : b.r1 === b.r2) throw new Error(axis === 'width' ? '칸을 가로로 두 개 넘게 고르세요' : '줄을 세로로 두 개 넘게 고르세요');
-    return check(doc.equalizeTableCellSizes(a, p, c, b.r1, b.c1, b.r2, b.c2, axis));
+    return check(tableApi(doc, b.table).equalize(b.r1, b.c1, b.r2, b.c2, axis));
 }
 export function setProps(doc, b, props) {
-    const [a, p, c] = parts(b.table);
+    const t = tableApi(doc, b.table);
     const list = cellsIn(doc, b);
     const same = list.every(k => {
-        try { const now = JSON.parse(doc.getCellProperties(a, p, c, k.cellIdx)); return Object.entries(props).every(([n, v]) => now[n] === v); } catch { return false; }
+        try { const now = JSON.parse(t.getProps(k.cellIdx)); return Object.entries(props).every(([n, v]) => now[n] === v); } catch { return false; }
     });
     if (same) return null;
-    for (const k of list) check(doc.setCellProperties(a, p, c, k.cellIdx, J(props)));
+    for (const k of list) check(t.setProps(k.cellIdx, J(props)));
     return true;
 }
 export const vAlign = (doc, b, v) => setProps(doc, b, { verticalAlign: v });
 // 칸 배경색: color = '#rrggbb' 또는 null(없음)
 export const fill = (doc, b, color) => setProps(doc, b, color ? { fillType: 'solid', fillColor: color } : { fillType: 'none' });
 export function props(doc, b) {
-    const [a, p, c] = parts(b.table);
     const k = cellsIn(doc, b)[0];
-    try { return k ? JSON.parse(doc.getCellProperties(a, p, c, k.cellIdx)) : {}; } catch { return {}; }
+    try { return k ? JSON.parse(tableApi(doc, b.table).getProps(k.cellIdx)) : {}; } catch { return {}; }
 }
 // 블록 칸 안 글 지우기 (한글: 셀 블록에서 Delete) — 칸·서식은 그대로
 export function clearText(doc, b) {
-    const [a, p, c] = parts(b.table);
+    const r = tableRef(b.table), { sec: a, pp: p } = r;
     let did = false;
     for (const k of cellsIn(doc, b)) {
-        const path = [{ controlIndex: c, cellIndex: k.cellIdx, cellParaIndex: 0 }];
-        const n = doc.getCellParagraphCountByPath(a, p, J(path));
-        const lastLen = doc.getCellParagraphLengthByPath(a, p, J([{ ...path[0], cellParaIndex: n - 1 }]));
+        const n = doc.getCellParagraphCountByPath(a, p, J(cellPath(r, k.cellIdx)));
+        const lastLen = doc.getCellParagraphLengthByPath(a, p, J(cellPath(r, k.cellIdx, n - 1)));
         if (n <= 1 && lastLen === 0) continue;
-        check(doc.deleteRangeInCell(a, p, c, k.cellIdx, 0, 0, n - 1, lastLen));
+        check(r.path ? doc.deleteRangeInCellByPath(a, p, J(cellPath(r, k.cellIdx)), 0, 0, n - 1, lastLen)
+            : doc.deleteRangeInCell(a, p, r.ctrl, k.cellIdx, 0, 0, n - 1, lastLen));
         did = true;
     }
     return did || null;
@@ -164,7 +218,6 @@ export function clearText(doc, b) {
 const PX_HU = 75;
 const MIN = 12;
 export function resize(doc, b, axis, d, keepTable = false) {
-    const [a, p, c] = parts(b.table);
     const cells = tableCells(doc, b.table);
     const box = k => k.boxes[0];
     const out = [];
@@ -184,7 +237,7 @@ export function resize(doc, b, axis, d, keepTable = false) {
         if (!hu || !edge.length) return null;
         for (const k of edge) out.push({ cellIdx: k.cellIdx, heightDelta: hu });
     }
-    return check(doc.resizeTableCells(a, p, c, J(out)));
+    return check(tableApi(doc, b.table).resize(J(out)));
 }
 // 블록을 화면에 그릴 상자 (쪽별)
 export function boxes(doc, b) {
