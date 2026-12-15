@@ -2,6 +2,8 @@
 // 블록 = 한 표 안의 격자 사각형 { table: 'sec|표문단|컨트롤', r1, c1, r2, c2 } (끝 포함). 합친 칸이 걸치면 그 칸을 다 덮게 넓힘(한글과 같음).
 // 여기 함수들은 DOM 없이 rhwp 문서(doc)만 다뤄 Node 에서 시험함 (tests/hwp_cellblock.test.mjs).
 
+import { dropEmptyRows } from './tablecheck.js';
+
 const J = JSON.stringify;
 function check(r) {
     const o = typeof r === 'string' ? JSON.parse(r) : r;
@@ -102,7 +104,9 @@ export function whole(doc, b) {
 export function merge(doc, b) {
     if (count(doc, b) < 2) throw new Error('합칠 칸을 두 개 넘게 고르세요 (F5 를 두 번 누르고 방향키, 또는 칸을 끌어서)');
     const [a, p, c] = parts(b.table);
-    return check(doc.mergeTableCells(a, p, c, b.r1, b.c1, b.r2, b.c2));
+    const r = check(doc.mergeTableCells(a, p, c, b.r1, b.c1, b.r2, b.c2));
+    dropEmptyRows(doc, a, p, c);   // 칸마다 위아래로 합쳐 칸 없는 줄이 생기면 지움 (한컴이 못 엶, 12-15)
+    return r;
 }
 // 셀 나누기: 고른 칸마다 rows 줄 × cols 칸으로. 합친 칸 하나를 1×1 로 나누면 합치기를 풂
 export function split(doc, b, rows = 1, cols = 2) {

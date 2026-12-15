@@ -1364,6 +1364,7 @@ class Editor {
         this.pendingApply?.();
         const r = exportChecked(this.doc, this.ext);   // E1 엔진의 내용 손실 보고도 같이 (hwp/exportcheck.js)
         this.lastLoss = r.loss;
+        if (r.rows) { if (this.cellBlock) BL.clear(this); this.redraw(); }   // 칸 없는 줄을 지웠으면 칸 줄 번호가 바뀜 (12-15 한컴 안 열림)
         return r.bytes;
     }
 

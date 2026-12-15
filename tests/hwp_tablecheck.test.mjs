@@ -64,3 +64,41 @@ test('칸 경계가 줄마다 다른 표에 줄 넣기는 막힘 — 0.9.1 은 �
     assert.equal(TC.fileEven(d, 0, P, C), true, '경계만 다르고 줄 너비 합은 같음');
     assert.throws(() => TABLE.rowBelow(d, slot(P, C, 1)));
 });
+
+// 12-15 선생님 "이건 안열려": 세 줄을 칸마다 위아래로 합쳐 칸이 하나도 없는 줄이 남은 hwp 는 한컴이 못 엶 → 합칠 때·저장할 때 지움
+test('칸 없는 줄 찾기 (엔진 없이)', () => {
+    assert.deepEqual(TC.emptyRows([{ row: 0 }, { row: 0 }, { row: 3 }], 4), [1, 2]);
+    assert.deepEqual(TC.emptyRows([{ row: 0 }, { row: 1 }], 2), []);
+});
+
+test('칸마다 위아래로 합쳐 생긴 칸 없는 줄은 합칠 때 지우고 모양은 그대로 (엔진)', { skip: !dir && 'RHWP_DIR 이 없어요' }, async () => {
+    const CB = await import('../web/js/hwp/cellblock.js');
+    const bottom = (d, P, C) => Math.max(...JSON.parse(d.getTableCellBboxes(0, P, C, 0)).map(k => k.y + k.h));
+    const old = await engine();   // 엔진만으로 합친 표 (빈 줄이 남음) — 화면에 보이던 모양
+    for (const col of [0, 1, 2]) old.d.mergeTableCells(0, old.P, old.C, 0, col, 1, col);
+    assert.equal(JSON.parse(old.d.getTableDimensions(0, old.P, old.C)).rowCount, 3);
+    const { d, P, C } = await engine();
+    const table = `0|${P}|${C}`;
+    for (const col of [0, 1, 2]) CB.merge(d, { table, r1: 0, c1: col, r2: 1, c2: col });
+    const dims = JSON.parse(d.getTableDimensions(0, P, C));
+    assert.equal(dims.rowCount, 2, '빈 줄 하나가 지워짐');
+    assert.deepEqual(TC.emptyRows(JSON.parse(d.getTableCellBboxes(0, P, C, 0)), dims.rowCount), []);
+    assert.ok(Math.abs(bottom(d, P, C) - bottom(old.d, old.P, old.C)) < 1, '표 높이는 빈 줄이 있을 때와 같음');
+});
+
+test('저장할 때 본문 표·안쪽 표의 칸 없는 줄을 지움 (엔진)', { skip: !dir && 'RHWP_DIR 이 없어요' }, async () => {
+    const { exportChecked } = await import('../web/js/hwp/exportcheck.js');
+    const { d, P, C } = await engine();
+    for (const col of [0, 1, 2]) d.mergeTableCells(0, P, C, 0, col, 1, col);   // 엔진만으로 합쳐 빈 줄을 남김 (옛 판으로 저장한 파일처럼)
+    const J = JSON.stringify;
+    const inner = JSON.parse(d.createTableInCellByPath(0, P, J([{ controlIndex: C, cellIndex: 3, cellParaIndex: 0 }]), 0, J({ rowCount: 3, colCount: 2 })));
+    assert.equal(inner.ok, true);
+    const tp = [{ controlIndex: C, cellIndex: 3, cellParaIndex: inner.cellParaIdx }, { controlIndex: inner.controlIdx }];
+    for (const col of [0, 1]) d.mergeTableCellsByPath(0, P, J(tp), 1, col, 2, col);
+    const r = exportChecked(d, 'hwp');
+    assert.equal(r.rows, 2, '본문 표 1줄 + 안쪽 표 1줄');
+    assert.equal(JSON.parse(d.getTableDimensions(0, P, C)).rowCount, 2);
+    assert.equal(JSON.parse(d.getTableDimensionsByPath(0, P, J(tp))).rowCount, 2);
+    assert.ok(r.bytes.length > 0);
+    assert.equal(exportChecked(d, 'hwpx').rows, 0, '한 번 고치면 다시 없음');
+});

@@ -95,3 +95,4 @@
 - 표 첫 줄 칸에서 `moveVertical` ↑ 는 표만 든 빈 문단(표 자리)을 줌 → 그 자리에서 한 번 더 옮겨야 표 위 글(`caret.js` `moveV`). `createTable` 은 `{paraIdx, controlIdx}` = 표가 든 문단 → 만든 뒤 커서를 그 첫 칸에 둬야 함(안 두면 커서가 표 자리에 남아 글·화살표가 안 먹음).
 - 화살표가 `caretKey` 로 가려면 초점이 글쓰기 칸(`ed.ime`)이어야 함. 작은 창(`ed.dialog`)을 닫으며 `desk` 에 초점을 주면 화살표가 '칸 고르기(nearest)' 길로 빠져 Playwright 에선 되는 것처럼 보임 → 시험에서 `document.activeElement === ed.ime` 도 볼 것.
 - 칸 블록 위 작은 막대는 없앰(12-15 "메뉴 파편화") — 표 일 단추는 왼쪽 [표] 묶음·오른쪽 클릭에만 더한다.
+- **한컴이 못 여는 hwp**(12-15): 엔진 손실 보고가 0이어도 한컴은 안 열 수 있음. 칸을 칸마다 위아래로 합쳐 생긴 '칸 없는 줄'(TABLE 레코드 rowSizes 에 0)이 원인이었음 → 저장 직전 `dropEmptyRowsAll`. 비슷한 신고가 오면 olefile 로 BodyText 를 풀어(zlib -15) 레코드(태그 10비트·수준 10비트·크기 12비트)를 훑고, 표마다 rowSizes·칸 수·LIST_HEADER 문단 수를 맞춰 볼 것. 의심 고침은 파일 두 벌(하나씩 뺀 것)로 선생님께 한컴에서 열어 봐 달라고 해서 원인을 가름.

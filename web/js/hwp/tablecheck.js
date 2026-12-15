@@ -29,3 +29,65 @@ export function keepShape(doc, sec, para, ctrl, fn, msg = ADD_ERR) {
     if (was && !fileEven(doc, sec, para, ctrl)) throw new Error(msg);
     return r;
 }
+
+// 칸이 하나도 시작하지 않는 줄(위아래로 합친 칸만 지나가는 줄) 지우기 (12-15 선생님 "이건 안열려").
+// 세 줄을 칸마다 위아래로 합치면 엔진은 가운데·아래 줄을 칸 없는 줄로 남기는데, 한컴은 이런 줄을 만들지 않고 이런 파일을 못 엶.
+// 줄을 지우면 그 줄을 지나던 합친 칸이 한 줄 짧아지고 칸 높이는 그대로라 보이는 모양이 같음. → 지운 줄 수
+const J = JSON.stringify;
+export function emptyRows(cells, rowCount) {
+    const has = new Set(cells.map(k => k.row));
+    return [...Array(rowCount).keys()].filter(r => !has.has(r));
+}
+function dropIn(read, del) {
+    let n = 0;
+    for (let guard = 0; guard < 200; guard++) {
+        let t;
+        try { t = read(); } catch { return n; }
+        const e = emptyRows(t.cells, t.rows);
+        if (!e.length) return n;
+        del(e[e.length - 1]);
+        n++;
+    }
+    return n;
+}
+// 표 하나 — top = 본문 표(sec, para, ctrl), 안쪽 표는 path(바깥 칸을 지나는 단계 + {controlIndex})
+export function dropEmptyRows(doc, sec, para, ctrl, path = null) {
+    return path
+        ? dropIn(() => ({ cells: JSON.parse(doc.getTableCellBboxesByPath(sec, para, J(path))), rows: JSON.parse(doc.getTableDimensionsByPath(sec, para, J(path))).rowCount }),
+            r => doc.deleteTableRowByPath(sec, para, J(path), r))
+        : dropIn(() => ({ cells: JSON.parse(doc.getTableCellBboxes(sec, para, ctrl, 0)), rows: JSON.parse(doc.getTableDimensions(sec, para, ctrl)).rowCount }),
+            r => doc.deleteTableRow(sec, para, ctrl, r));
+}
+const dims = f => { try { return JSON.parse(f()).cellCount > 0; } catch { return false; } };
+const MAX_CTRL = 8;
+// 안쪽 표: 칸마다 문단마다 (두 단계까지)
+function dropInner(doc, sec, para, outer, depth) {
+    let n = 0, cells = [];
+    try { cells = JSON.parse(doc.getTableCellBboxesByPath(sec, para, J(outer))); } catch { return 0; }
+    for (const k of cells) {
+        const at = i => [...outer.slice(0, -1), { controlIndex: outer[outer.length - 1].controlIndex, cellIndex: k.cellIdx, cellParaIndex: i }];
+        let np = 0;
+        try { np = doc.getCellParagraphCountByPath(sec, para, J(at(0))); } catch { continue; }
+        for (let i = 0; i < np; i++) for (let c = 0; c < MAX_CTRL; c++) {
+            const tp = [...at(i), { controlIndex: c }];
+            if (!dims(() => doc.getTableDimensionsByPath(sec, para, J(tp)))) continue;
+            n += dropEmptyRows(doc, sec, para, null, tp);
+            if (depth < 2) n += dropInner(doc, sec, para, tp, depth + 1);
+        }
+    }
+    return n;
+}
+// 문서 전체 (저장할 때 hwp/exportcheck.js 가 부름)
+export function dropEmptyRowsAll(doc) {
+    let n = 0;
+    const secs = typeof doc.getSectionCount === 'function' ? doc.getSectionCount() : 1;
+    for (let s = 0; s < secs; s++) {
+        const paras = doc.getParagraphCount(s);
+        for (let p = 0; p < paras; p++) for (let c = 0; c < MAX_CTRL; c++) {
+            if (!dims(() => doc.getTableDimensions(s, p, c))) continue;
+            n += dropEmptyRows(doc, s, p, c);
+            n += dropInner(doc, s, p, [{ controlIndex: c }], 1);
+        }
+    }
+    return n;
+}
