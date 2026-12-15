@@ -36,11 +36,16 @@ async function basicTemplate(title) {
     s.title = title;
     s.subject = '';
     s.rubric = [
-        { n: 1, name: '질문의 질', levels: [{ lv: '상', desc: '과제 목표에 맞게 구체적으로 묻고, 앞 답을 이어 받아 더 깊이 물음 (예: "그럼 밤에 남는 전기는 어떻게 저장해요?")', pts: 5 }, { lv: '중', desc: '목표에 맞지만 한 번 묻고 끝나거나 막연함', pts: 3 }, { lv: '하', desc: '목표와 관계없거나 답을 그대로 달라고 함', pts: 1 }] },
-        { n: 2, name: '자기 말로 정리', levels: [{ lv: '상', desc: '장점·한계를 두 가지씩, 근거와 함께 자기 말로 씀', pts: 5 }, { lv: '중', desc: '한쪽만 쓰거나 근거가 약함', pts: 3 }, { lv: '하', desc: '나열만 하거나 AI 답을 옮긴 듯함', pts: 1 }] },
+        { n: 1, name: '질문의 질', levels: [{ lv: '상', desc: '과제 목표에 맞게 구체적으로 묻고, 앞 답을 이어 받아 더 깊이 물음', pts: 5 }, { lv: '중', desc: '목표에 맞지만 한 번 묻고 끝나거나 막연함', pts: 3 }, { lv: '하', desc: '목표와 관계없거나 답을 그대로 달라고 함', pts: 1 }] },
+        { n: 2, name: '자기 말로 정리', levels: [{ lv: '상', desc: '과제 목표에 맞는 내용을 근거와 함께 자기 말로 씀', pts: 5 }, { lv: '중', desc: '한쪽만 쓰거나 근거가 약함', pts: 3 }, { lv: '하', desc: '나열만 하거나 AI 답을 옮긴 듯함', pts: 1 }] },
         { n: 3, name: '돌아보기', levels: [{ lv: '상', desc: '도움이 된 질문과 다음에 바꿀 점을 구체적으로 씀', pts: 3 }, { lv: '중', desc: '한 가지만 씀', pts: 2 }, { lv: '하', desc: '형식적인 한 줄', pts: 1 }] },
     ];
     const items = s.pages[0].acts.map(a => a.items[0]);
+    // 보기 평가(재생에너지)의 주제 글은 값으로 넣지 않음 — 빈칸으로 두고 칸 안내 글(예시)로만 보임 (12-15 전체 점검 고-5)
+    items[0].goal = '';
+    items[0].ph = '예) 궁금한 것을 한 문장으로 물어보세요';
+    items[1].ask = '알게 된 것 정리';
+    delete items[1].ex;
     items[0].el = [1];
     items[1].el = [2];
     items[2].el = [3];
@@ -357,7 +362,11 @@ export function createWorkbench({ onStep, onMode, onBack, onOpen, side } = {}) {
             if (grading && side.box.parentNode !== root) root.insertBefore(side.box, dropCover);   // 홈에서 따로 열었던 채점 앱 칸을 다시 데려옴
             side.box.hidden = !grading;
         }
-        if (grading) { side?.load(); syncTask(); return; }
+        if (grading) {   // 이어 둔 채점 평가가 있으면 그 평가로 (12-15 어색 1)
+            side?.load(wb.cur.ws || '');
+            if (!wb.cur.ws && wb.cur.area_id && !wb.noWsTold) { wb.noWsTold = true; toast('이 평가에 이어 둔 채점 평가가 없어 채점 첫 화면을 열었어요. [평가] 첫 화면 칸의 ⋯ 에서 이으면 다음부터 바로 열려요.'); }
+            syncTask(); return;
+        }
         if (wb.step === 'plan') clear(body, planView());
         else if (wb.step === 'build') clear(body, buildView());
         else clear(body, el('div.wb-scroll', runView()));

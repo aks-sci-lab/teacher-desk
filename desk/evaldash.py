@@ -94,7 +94,26 @@ def _absence(db, area_id):
     return {(r["cls"], r["no"]): r for r in db.query("SELECT * FROM eval_absence WHERE area_id = ?", (area_id,))}
 
 
-def _row(cls, run, g, t, today, marks, area_id):
+def plan_day(when_text, year):
+    """계획서 '시기' 칸이 날짜 하나면 그 날(학년도 기준, 1·2월은 다음 해) → 'YYYY-MM-DD', 아니면 ''.
+    '12/17'·'12.17'·'12월 17일'·'2026-12-17' 은 날짜, '12월'·'12월 3주'·'11~12월' 은 아님 (12-15 전체 점검 고-4)."""
+    t = str(when_text or "").strip()
+    m = re.fullmatch(r"(\d{4})[-./](\d{1,2})[-./](\d{1,2})\.?", t)
+    if m:
+        y, mo, d = map(int, m.groups())
+    else:
+        m = re.fullmatch(r"(\d{1,2})\s*(?:[/.]|월)\s*(\d{1,2})\s*일?\.?", t)
+        if not m:
+            return ""
+        mo, d = map(int, m.groups())
+        y = int(year) + (1 if mo <= 2 else 0)
+    try:
+        return date(y, mo, d).isoformat()
+    except ValueError:
+        return ""
+
+
+def _row(cls, run, g, t, today, marks, area_id, plan_when=("", "")):
     """반 한 줄: state = done(끝)·now(채점·받는 중)·open(열림)·soon(3일 안 시행)·plan(예정)·none(날짜 없음)."""
     src = g or t
     row = {"cls": cls, "planned": run.get("planned", ""), "done_at": run.get("done", ""), "period": run.get("period", ""),
@@ -123,6 +142,11 @@ def _row(cls, run, g, t, today, marks, area_id):
             d = None
         row["state"] = "soon" if d and today <= d <= today + timedelta(days=3) else "plan"
         row["label"] = f"{d.month}/{d.day}" if d else row["planned"]
+    elif plan_when[0]:   # 반 날짜를 아직 안 넣었으면 계획서 '시기'(글, 날짜)를 예정으로 (반 날짜를 넣으면 그 날이 이김)
+        row["planned"], row["from_plan"] = plan_when[1], True
+        d = date.fromisoformat(row["planned"]) if row["planned"] else None
+        row["state"] = "soon" if d and today <= d <= today + timedelta(days=3) else "plan"
+        row["label"] = f"{d.month}/{d.day}" if d else plan_when[0]
     else:
         row["state"], row["label"] = "none", "날짜 없음"
     return row
@@ -169,7 +193,9 @@ def board(db, year=None, term=None, today=None):
                 for k, v in _tablet(db, d["id"], g).items():
                     tablet.setdefault(k, v)
             marks = _absence(db, a["id"])
-            rows = [_row(c, runs.get(c, {}), grading.get(c), tablet.get(c), today, marks, a["id"])
+            when = (a.get("when_text") or "").strip()
+            when = (when, plan_day(when, year))
+            rows = [_row(c, runs.get(c, {}), grading.get(c), tablet.get(c), today, marks, a["id"], when)
                     for c in classes + [c for c in list(grading) + list(tablet) if c not in classes]]
             tone, head = _headline(rows, "perf")
             cards.append({"kind": "perf", "area_id": a["id"], "label": a["label"], "title": a["title"] or a["label"],

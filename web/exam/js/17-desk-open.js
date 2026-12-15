@@ -9,3 +9,11 @@ async function deskOpenWs(){if(!deskOpenWs.ready)return;const m=/^#ws=([A-Za-z0-
  wsEnter(m[1])}
 {const _homeOpen=homeOpen;homeOpen=function(...a){const r=_homeOpen.apply(this,a);if(!deskOpenWs.ready)Promise.resolve(r).then(()=>{deskOpenWs.ready=true;deskOpenWs()});return r}}
 window.addEventListener('hashchange',deskOpenWs);
+
+// 명렬이 비었으면 업무 데스크에 넣어 둔 우리 반 학생으로 채움(2026-12-15 전체 점검 어색 1 '명렬 없음').
+// 그 학년 명렬이 이미 있으면 건드리지 않음. 데스크 안에서 열었을 때만(이 PC 안 두 번째 문 /desk/roster), AI 로는 안 보냄.
+{const _ensure=NM.ensure;NM.ensure=async function(...a){const r=await _ensure.apply(this,a);
+ const E=window.EVALAI_DESKTOP;if(NM.ensure.tried||!(E&&E.store&&E.token))return r;NM.ensure.tried=true;
+ try{const d=await(await fetch('/desk/roster',{headers:{Authorization:'Bearer '+E.token}})).json(),L=Array.isArray(d.rows)?d.rows:[];
+  if(L.length&&!NM.all().some(x=>x.g===L[0].g)){NM.G=NM.all().concat(L);await tx('k','readwrite',s=>{s.put(NM.G,'ROSTER')},DBM)}}catch{}
+ return r}}

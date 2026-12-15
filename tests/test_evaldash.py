@@ -44,6 +44,42 @@ class BoardTests(unittest.TestCase):
         self.assertEqual(b["cards"][0]["head"], "1-1 12/11 2교시")
         self.assertEqual(b["counts"]["week"], 1)
 
+    def test_plan_when_fills_class_without_date(self):
+        """12-15 전체 점검 고-4: 계획서 시기 '12/11' 은 반 날짜가 빈 반의 예정으로, 반 날짜가 있으면 그것이 이김."""
+        a = evalplan.get_area(self.db, self.area)
+        evalplan.save_area(self.db, self.area, {**a, "when_text": "12/11"})
+        evalrun.set_run(self.db, self.area, "1-2", "2026-12-20", "", "", "teacher")
+        b = self.board()
+        rows = {r["cls"]: r for r in b["cards"][0]["rows"]}
+        self.assertEqual((rows["1-1"]["state"], rows["1-1"]["label"], rows["1-1"]["planned"]), ("soon", "12/11", "2026-12-11"))
+        self.assertTrue(rows["1-1"].get("from_plan"))
+        self.assertEqual(rows["1-2"]["label"], "12/20")
+        self.assertEqual(b["counts"]["empty"], 0)
+        self.assertEqual(b["counts"]["week"], 2)   # 1-1·1-3
+
+    def test_draft_carries_linked_grading_ws(self):
+        """12-15 어색 1: 평가 하나를 열면 이어 둔 채점 평가 번호가 같이 와서 ④ 채점이 그 평가로 바로 감."""
+        from desk import evalwb
+        d = evalwb.create_draft(self.db, "탐구 보고서", area_id=self.area)
+        self.assertEqual(evalwb.get_draft(self.db, d["id"])["ws"], "")
+        evaldash.link(self.db, self.area, "ws-abc")
+        self.assertEqual(evalwb.get_draft(self.db, d["id"])["ws"], "ws-abc")
+
+    def test_plan_day_shapes(self):
+        f = evaldash.plan_day
+        self.assertEqual(f("12/17", 2026), "2026-12-17")
+        self.assertEqual(f("12월 17일", 2026), "2026-12-17")
+        self.assertEqual(f("2/3", 2026), "2027-02-03")   # 학년도 2026 의 2월은 2027년
+        self.assertEqual(f("2026.12.17", 2026), "2026-12-17")
+        for vague in ("12월", "12월 3주", "11~12월", "", "13/40"):
+            self.assertEqual(f(vague, 2026), "")
+
+    def test_vague_plan_when_is_plan_not_empty(self):
+        a = evalplan.get_area(self.db, self.area)
+        evalplan.save_area(self.db, self.area, {**a, "when_text": "12월 3주"})
+        rows = self.board()["cards"][0]["rows"]
+        self.assertEqual({(r["state"], r["label"]) for r in rows}, {("plan", "12월 3주")})
+
     def test_grading_progress_and_absent_from_exam_app(self):
         pages = [{"cls": "1반", "stu": {"name": "김가온"}, "res": {"q1": {"score": 3}}},
                  {"cls": "1반", "stu": {"name": "이하늘"}, "absent": True},

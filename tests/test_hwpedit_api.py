@@ -52,6 +52,13 @@ class HwpEditApiTests(HwpEditBase):
         # 양식이 아닌 한글 파일은 '최근 한글 파일' 로 (서식처럼 복사본으로 열기)
         self.assertEqual([(f["name"], f["dir"]) for f in r["recent"]], [("2학기 협의회 회의록.hwpx", "2026학년도/과학과·협의회")])
 
+    def test_forms_before_folder_index(self):
+        """12-15 고-3: 업무 폴더를 아직 한 번도 안 읽었어도(색인 표 없음) 500 대신 빈 목록."""
+        self.env.db.execute("DROP TABLE IF EXISTS folder_files")
+        st, r = self.req("GET", "/api/hwpedit/forms")
+        self.assertEqual(st, 200)
+        self.assertEqual(r["recent"], [])
+
     def test_form_folder_read_without_reindex(self):
         """0.6.54: '양식' 폴더에 막 넣은 서식도 색인을 다시 만들지 않고 바로 목록·열기."""
         put(self.root, "양식/새로 넣은 서식.hwp", HWP)
