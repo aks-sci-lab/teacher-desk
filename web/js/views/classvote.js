@@ -2,13 +2,14 @@
 // 인터넷·학생 폰 없이 이 PC 안에서만. 누가 무엇을 골랐는지는 저장하지 않음 (서버 desk/classvote.py).
 import { api } from '../api.js';
 import { el, clear, guarded, toast, longDate, todayIso, askConfirm, whenLabel } from '../ui.js';
-import { refreshSide, findTab } from '../shell.js';
+import { refreshSide } from '../shell.js';
+import { classTab } from './classnav.js';
 import { store } from '../store.js';
 
 let selected = null;      // 고른 투표 id (null: 새 투표 만들기)
 let votes = [];
 let names = new Map();
-const rerender = () => findTab('classroom')?.rerender();
+const rerender = () => classTab()?.rerender();
 const setStudents = list => { names = new Map((list || []).map(s => [s.number, s.name])); };
 const MODE = { secret: '교실 화면 비밀 투표', manual: '손들기·종이 결과 입력' };
 
@@ -111,7 +112,7 @@ function voteDetail(v) {
     return el('div', head,
         el('div.cl-vote-now',
             el('div.card', el('h3', '후보·선택지'), optionList,
-                !v.voters.length && el('button.btn.small', { onclick: () => clear(findTab('classroom').pane, newVoteForm(v)) }, '선택지 고치기')),
+                !v.voters.length && el('button.btn.small', { onclick: () => clear(classTab().pane, newVoteForm(v)) }, '선택지 고치기')),
             el('div.card', el('h3', `투표한 학생 ${v.voters.length} / ${all.length}명`),
                 el('div.cl-vote-grid.small-grid', all.map(n => el('span', { className: voted.has(n) ? 'done' : '', title: names.get(n) }, n))),
                 el('p.small.muted', '누가 무엇을 골랐는지는 저장하지 않습니다.'))),
@@ -137,7 +138,7 @@ function manualForm(v) {
             refreshSide();
             rerender();
         }) }, '결과 저장'),
-        !v.voters?.length && el('button.btn', { onclick: () => clear(findTab('classroom').pane, newVoteForm(v)) }, '선택지 고치기')));
+        !v.voters?.length && el('button.btn', { onclick: () => clear(classTab().pane, newVoteForm(v)) }, '선택지 고치기')));
 }
 
 // ---------------------------------------------------------------- 결과 (막대그래프·동점)

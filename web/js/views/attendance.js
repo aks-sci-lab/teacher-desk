@@ -53,7 +53,7 @@ function headRow() {
         onclick: () => setMode(id),
     }, label);
     return el('div.att-head',
-        el('button.btn.small.soft', { type: 'button', title: '학급 첫 화면으로', onclick: () => showView('classroom') }, '← 우리 반'),
+        el('button.btn.small.soft', { type: 'button', title: '학급 첫 화면으로', onclick: () => showView('classroom') }, '← 우리 반 오늘'),
         el('h1', '이달 출석부'),
         stepNav({   // B2 날짜 이동 부품
             label: `${y}년 ${Number(m)}월`, onStep: d => goMonth(shiftMonth(key, d)),
