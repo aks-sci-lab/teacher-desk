@@ -136,7 +136,7 @@ export function createDash({ openEval, openWs, openPlan }) {
     function clsTile(c, r) {
         const n = r.count != null ? [el('b', String(r.count)), el('small', `/${r.total ?? '?'}`)] : null;
         const st = r.label + (r.period && r.state !== 'done' ? ` ${r.period}교시` : '');
-        return el(`div.eb-cls.${ST_CLASS[r.state] || 'plan'}`, { title: `${r.cls} ${st}` },
+        return el(`div.eb-cls.${ST_CLASS[r.state] || 'plan'}`, { title: `${r.cls} ${st}` + (r.from_plan ? ' · 계획서 시기(반 날짜는 계획서에서 바꿔요)' : '') },
             el('b.eb-cls-name', r.cls),
             n ? el('span.eb-cls-n', n) : null,
             el('span.eb-cls-st', st),

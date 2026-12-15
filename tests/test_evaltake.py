@@ -271,6 +271,19 @@ class GateTabletTests(unittest.TestCase):
         self.assertEqual(self.req("GET", "/tablet/other")[0], 404)
         self.assertEqual(self.req("POST", f"/tablet/pack?draft={self.d['id']}", body={})[0], 405)   # 읽기만
 
+    def test_desk_roster_for_grading_app(self):
+        """12-15 전체 점검 어색 1: 채점 앱 명렬이 비면 데스크 우리 반 학생(가짜 이름)으로 — 암호·Host·Origin 검사."""
+        self.db.execute("DELETE FROM students")
+        self.db.execute("INSERT INTO students (number, name) VALUES (1, '김가온'), (2, '이하늘')")
+        st, raw, _, _ = self.req("GET", "/desk/roster")
+        self.assertEqual((st, json.loads(raw)), (200, {"rows": []}))   # 학년·반 설정 없음 → 빈 목록
+        self.assertEqual(self.req("GET", "/desk/roster", token=False)[0], 401)
+        self.assertEqual(self.req("GET", "/desk/roster", origin="https://evil.example")[0], 403)
+        self.assertEqual(self.req("GET", "/desk/roster", host="evil.example")[0], 403)
+        self.assertEqual(examgate.desk_roster(self.db, {"grade": "2학년", "class_no": "3"}), {"rows": [
+            {"id": "20301", "g": 2, "ban": 3, "no": 1, "name": "김가온"},
+            {"id": "20302", "g": 2, "ban": 3, "no": 2, "name": "이하늘"}]})
+
     def test_auto_grading_waits_while_class_is_open(self):
         self.db.execute("UPDATE eval_cloud SET status = 'open', closes_at = NULL WHERE eval_id = 'ev-2'")
         body = {"model": "x", "messages": [{"role": "user", "content": "채점"}]}
