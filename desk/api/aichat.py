@@ -5,6 +5,8 @@
 desk/api/__init__.py 의 MODULES 목록으로 불러 길(@api)을 등록합니다.
 """
 
+import re
+
 from ..server import *  # noqa: F401,F403  공통 도우미(need·api 등)
 from .. import chatrelay, docput
 
@@ -57,7 +59,9 @@ def ai_docput(app, q, body):
     raw_ids = body.get("ids") if isinstance(body.get("ids"), list) else []
     ids = [i for i in raw_ids if isinstance(i, int) and 0 < i < 100000][:5000]
     need(ids, "문서 칸 번호가 없습니다")
+    raw_tables = body.get("tables") if isinstance(body.get("tables"), list) else []   # 표 이름 T1·T2 (표 고치기 ops 가 고를 수 있는 표)
+    tables = [t for t in raw_tables if isinstance(t, str) and re.fullmatch(r"T\d{1,3}", t)][:300]
     try:
-        return docput.plan(app.db, app.config, doc, question, answer, cells, ids, mode=mode, doc_text=doc_text)
+        return docput.plan(app.db, app.config, doc, question, answer, cells, ids, mode=mode, doc_text=doc_text, tables=tables)
     except docput.DocPutError as e:
         raise ApiError(400, str(e)) from e

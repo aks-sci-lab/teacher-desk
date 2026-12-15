@@ -17,7 +17,7 @@ class SenderInfoTests(unittest.TestCase):
 
     def test_cool_dept_in_brackets(self):
         self.assertEqual(extract.person_parts("최과학(과학부장)"), ("최과학", "과학부장"))
-        self.assertEqual(extract.person_parts("이창헌(교무부 이창헌)"), ("이창헌", "교무부"))
+        self.assertEqual(extract.person_parts("이도윤(교무부 이도윤)"), ("이도윤", "교무부"))
         self.assertEqual(extract.person_parts("교무부 김선생"), ("교무부 김선생", ""))
 
     def test_sent_memo_receivers(self):
@@ -27,11 +27,11 @@ class SenderInfoTests(unittest.TestCase):
 
     def test_edufine_from_file_name(self):
         who = extract.sender_info("edufine", "본문", f"C:\\공문\\{STEM}.hwp")
-        self.assertEqual(who, {"role": "from", "name": "울산광역시교육청", "detail": "중등교육과"})
+        self.assertEqual(who, {"role": "from", "name": "한결광역시교육청", "detail": "중등교육과"})
 
     def test_edufine_from_body(self):
         # 파일 이름에 기관이 없으면 첫 줄 기관 이름 + '시행 부서-번호' 의 부서
-        self.assertEqual(extract.sender_info("edufine", DOC), {"role": "from", "name": "울산광역시교육청", "detail": "중등교육과"})
+        self.assertEqual(extract.sender_info("edufine", DOC), {"role": "from", "name": "한결광역시교육청", "detail": "중등교육과"})
         self.assertEqual(extract.sender_info("edufine", "제목 연수 안내\n본문\n시행 교무기획부-123 (2026. 11. 1.)"),
                          {"role": "from", "name": "교무기획부", "detail": ""})
         self.assertIsNone(extract.sender_info("edufine", "제목 연수 안내\n본문만 있음"))
@@ -66,12 +66,12 @@ class InboxListSenderTests(unittest.TestCase):
         self.assertEqual(short["who"]["name"], "박교감")
         self.assertNotIn("보낸 사람", short["preview"])   # 미리보기에 보낸 사람 줄이 다시 나오지 않음
         doc = next(r for r in rows.values() if r["source"] == "edufine")
-        self.assertEqual(doc["who"]["name"], "울산광역시교육청")
+        self.assertEqual(doc["who"]["name"], "한결광역시교육청")
         self.assertTrue(doc["preview"].startswith("1. 관련"), doc["preview"])   # 기관·수신·경유·제목 줄은 건너뜀
 
     def test_body_preview_skips_doc_head(self):
-        who = {"role": "from", "name": "울산광역시교육청"}
-        self.assertEqual(server.body_preview("울산광역시교육청\n수신 수신자 참조\n(경유)\n제목 연수\n1. 기간", "연수", who=who), "1. 기간")
+        who = {"role": "from", "name": "한결광역시교육청"}
+        self.assertEqual(server.body_preview("한결광역시교육청\n수신 수신자 참조\n(경유)\n제목 연수\n1. 기간", "연수", who=who), "1. 기간")
         self.assertEqual(server.body_preview("수신했습니다 감사합니다", "x"), "수신했습니다 감사합니다")
 
 

@@ -66,9 +66,9 @@ class PlanTests(unittest.TestCase):
         self.assertEqual(g["to"], "교육연구부")
         self.assertTrue(g["group"])
         self.assertFalse(plan('김철수 선생님께 "안녕" 쪽지 보내 줘').get("group"))
-        item = {"id": 5, "source": "cool", "title": "회의 안내", "body": "내용\n(보낸 사람: 민은영(민은영))"}
+        item = {"id": 5, "source": "cool", "title": "회의 안내", "body": "내용\n(보낸 사람: 민서현(민서현))"}
         p = plan("답장 보내줘: 확인했습니다", item)
-        self.assertEqual((p["to"], p["title"], p["body"], p["reply_to"]), ("민은영", "RE: 회의 안내", "확인했습니다", 5))
+        self.assertEqual((p["to"], p["title"], p["body"], p["reply_to"]), ("민서현", "RE: 회의 안내", "확인했습니다", 5))
         self.assertTrue(plan("답장 보내줘: 확인했습니다")["warn"])   # 연 쪽지가 없으면 받는 사람을 채우라고
 
     def test_absence(self):

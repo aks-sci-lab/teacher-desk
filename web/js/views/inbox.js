@@ -129,7 +129,7 @@ function renderSide(body, actions) {
     body.append(el('p.small.muted', { style: 'margin: 6px var(--pad)' }, '[달력에 넣기]를 누른 자료의 일정만 달력·브리핑에 들어갑니다.'), list);
 }
 
-// 보낸 사람 (보낸 쪽지는 받는 사람): 목록 한 줄용. '이창헌(이창헌)' 은 서버에서 한 번만으로 정리됨
+// 보낸 사람 (보낸 쪽지는 받는 사람): 목록 한 줄용. '이도윤(이도윤)' 은 서버에서 한 번만으로 정리됨
 function whoInline(who, compact = false) {
     if (!who) return null;   // 직접 입력·보낸 사람 칸이 없는 자료는 출처만
     return el('span.who', { title: `${who.role === 'to' ? '받는 사람' : '보낸 사람'}: ${who.name}${who.detail ? ` (${who.detail})` : ''}` },

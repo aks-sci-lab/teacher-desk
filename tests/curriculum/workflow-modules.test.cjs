@@ -1414,7 +1414,7 @@ test("앱 확인 대화상자(appConfirm): 브라우저 confirm 대신 #appConfi
   assert.match(hoursStats, /await hoursAsk\(question, \{ title: "교사 수 추천 적용", ok: "추천 적용" \}\)/);
 });
 
-test("1단계 카드 업로드가 실패·취소되면 원래 보던 카드로 돌아간다(성공하면 그대로), 울산 불러오기 과목 수는 표와 같은 행 기준", () => {
+test("1단계 카드 업로드가 실패·취소되면 원래 보던 카드로 돌아간다(성공하면 그대로), 교육청 불러오기 과목 수는 표와 같은 행 기준", () => {
   const switched = [];
   const state = { curriculumCohortYear: "2027", curriculumPlanType: "cohort" };
   const ctx = vm.createContext({ state, switchCurriculumCohort: (year) => { switched.push(["cohort", year]); state.curriculumCohortYear = year; },

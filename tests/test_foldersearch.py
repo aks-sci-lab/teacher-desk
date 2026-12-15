@@ -31,7 +31,7 @@ class FolderSearchTests(unittest.TestCase):
         self.env = Env()
         self.db = self.env.db
         self.db.replace_students(STUDENTS)
-        self.root = Path(self.env.tmp.name) / "천상고 업무"
+        self.root = Path(self.env.tmp.name) / "한결고 업무"
         put(self.root, "교과별 시수표.txt", TABLE_2026, T_2026)
         # 2026년 1월에 고쳤지만 본문은 2025학년도
         put(self.root, "2025 시수표.txt", TABLE_2026.replace("2026학년도", "2025학년도").replace("강다온", "옛교사"), T_2026)

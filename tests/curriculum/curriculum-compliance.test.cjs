@@ -4,7 +4,7 @@ const path = require("node:path");
 const vm = require("node:vm");
 const { test } = require("node:test");
 
-// 1단계 편제 점검표(울산 편제 점검 프로그램 점검표 20+4개)·편성 영역·교과(군) 통계의 순수 계산.
+// 1단계 편제 점검표(교육청 편제 점검 프로그램 점검표 20+4개)·편성 영역·교과(군) 통계의 순수 계산.
 // 실제 학교 파일 대신 같은 모양(planData: 과목·학기 학점·선택과목군·학기 칸 메모)의 합성 편제표를 쓴다.
 const root = path.join(__dirname, "..", "..", "web", "curriculum");
 const plain = (value) => JSON.parse(JSON.stringify(value));
@@ -80,7 +80,7 @@ function compliantPlan() {
 const byName = (layout, name) => layout.planData.subjects.find((item) => item.name === name);
 const item = (report, no) => report.items.find((entry) => entry.no === no);
 
-test("과목 목록에 울산 과목목록의 기준 학점·증감 범위·성취도·석차등급이 붙고, 로마숫자·띄어쓰기를 맞춰 찾는다", () => {
+test("과목 목록에 교육청 과목목록의 기준 학점·증감 범위·성취도·석차등급이 붙고, 로마숫자·띄어쓰기를 맞춰 찾는다", () => {
   const ctx = context();
   assert.equal(ctx.CURRICULUM_OFFICIAL_CREDIT_ROWS.length, 154);
   assert.deepEqual(plain(ctx.findCurriculumOfficialSubject("미적분2").credit), { base: 4, min: 3, max: 5, achievement: "5단계", rank: true });
@@ -88,7 +88,7 @@ test("과목 목록에 울산 과목목록의 기준 학점·증감 범위·성�
   assert.deepEqual(plain(ctx.findCurriculumOfficialSubject("과학탐구실험1").credit), { base: 1, min: 1, max: 1, achievement: "3단계", rank: false });
   assert.equal(ctx.findCurriculumOfficialSubject("삶과종교").credit.achievement, "P");
   assert.equal(ctx.findCurriculumOfficialSubject("사회문제 탐구").credit.rank, false, "융합선택 사회는 석차등급 없음");
-  // 울산 목록에 없는 과목(전문교과 등)은 범위 정보 없음
+  // 교육청 목록에 없는 과목(전문교과 등)은 범위 정보 없음
   assert.equal(ctx.findCurriculumOfficialSubject("프로그래밍").credit, null);
 });
 
@@ -108,7 +108,7 @@ test("기준을 지킨 2022 개정 편제표는 자동 점검 20개가 O·자체
   const art = report.stats.families.find((row) => row.family === "예술");
   assert.equal(art.min, 10);
   assert.equal(report.subjectIssues.size, 0);
-  // 창체 행이 비어 있으면(울산 프로그램에서 불러온 편제표 등) 부족으로 보지 않고 별도 확인을 안내한다
+  // 창체 행이 비어 있으면(교육청 프로그램에서 불러온 편제표 등) 부족으로 보지 않고 별도 확인을 안내한다
   const empty = compliantPlan();
   empty.planTemplate.footer.rows[1] = ["창의적 체험활동", "", "", "", "", "", "", "", "", "", "", "", "", ""];
   const emptyReport = ctx.planComplianceReport(empty, {});
@@ -402,7 +402,7 @@ test("인정 오류: 표시 상태는 O(원래 결과 보존), 저장 자료는 
   const counts = ctx.planComplianceCounts(report, plan);
   assert.equal(counts["확인필요"], 1, "3번(과학탐구실험2 2학점)은 인정하지 않아 그대로");
   assert.equal(counts.acknowledged, 1);
-  // 점검표 엑셀: 울산 열 구성, 인정오류 O·사유, 원래 결과, 자체 점검 확인·메모
+  // 점검표 엑셀: 교육청 열 구성, 인정오류 O·사유, 원래 결과, 자체 점검 확인·메모
   const sheet = ctx.planComplianceSheetRows(report, plan, "점검표");
   const values = plain(sheet.rows.map((row) => (row || []).map((cell) => cell?.v ?? cell ?? "")));
   assert.deepEqual(values[2], ["연번", "영역", "점검 내용", "점검 결과", "비고", "인정오류", "인정오류 사유"]);
