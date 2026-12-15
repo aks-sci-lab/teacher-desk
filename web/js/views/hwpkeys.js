@@ -225,3 +225,17 @@ export function editorKey(ed, e) {
     const dir = { ArrowDown: 'down', ArrowUp: 'up', ArrowLeft: 'left', ArrowRight: 'right' }[c];
     if (dir) { const n = ed.nearest(dir); if (n) go(() => ed.select(n.key, true)); }
 }
+
+// 12-15 전체 점검 고-8: 초점이 편집 칸 밖(오른쪽 '새로 시작' 칸·왼쪽 막대 등)에 있으면 Ctrl+S 가 아무 일도 안 하고
+// 크롬은 '페이지를 다른 이름으로 저장' 창을 띄웠음 → 이 편집기가 화면에 보이면 브라우저 창 대신 이 문서를 저장(고친 것이 있을 때만).
+// 편집 칸 안의 Ctrl+S 는 editorKey 가 먼저 받아 멈추므로 여기까지 오지 않음. 팝업 안·미리보기(읽기 전용)는 그대로.
+export function saveKeyAnywhere(ed) {
+    const onKey = e => {
+        if (!ed.pane.isConnected) return document.removeEventListener('keydown', onKey);
+        if (!(e.ctrlKey || e.metaKey) || e.altKey || e.code !== 'KeyS' || e.defaultPrevented) return;
+        if (!ed.pane.offsetParent || ed.viewing || !ed.doc || e.target.closest?.('.modal')) return;
+        e.preventDefault();
+        if (ed.dirty) guarded(() => ed.save())();
+    };
+    document.addEventListener('keydown', onKey);
+}

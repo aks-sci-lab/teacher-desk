@@ -11,6 +11,7 @@
 """
 
 import re
+import threading
 from datetime import datetime, timedelta
 from urllib.parse import urlparse
 
@@ -86,14 +87,22 @@ def _clean(d):
     return out
 
 
+# 12-15 전체 점검 고-2: 에듀파인 창을 처음 열면 품의 화면과 목록이 동시에 물어 빈 품의가 2개 생겼음 → 찾기·만들기를 한 번에 하나씩
+_MAKE_LOCK = threading.Lock()
+
+
 def current(db, make=True):
     row = db.one("SELECT * FROM pumui_drafts WHERE state = 'open' ORDER BY id DESC LIMIT 1")
     if row or not make:
         return row
-    now = now_str()
-    did = db.execute("INSERT INTO pumui_drafts(title, budget, summary, state, created_at, updated_at) VALUES ('', '', '', 'open', ?, ?)",
-                     (now, now))
-    return db.one("SELECT * FROM pumui_drafts WHERE id = ?", (did,))
+    with _MAKE_LOCK:
+        row = db.one("SELECT * FROM pumui_drafts WHERE state = 'open' ORDER BY id DESC LIMIT 1")
+        if row:
+            return row
+        now = now_str()
+        did = db.execute("INSERT INTO pumui_drafts(title, budget, summary, state, created_at, updated_at) VALUES ('', '', '', 'open', ?, ?)",
+                         (now, now))
+        return db.one("SELECT * FROM pumui_drafts WHERE id = ?", (did,))
 
 
 def items(db, draft_id):

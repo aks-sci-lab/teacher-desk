@@ -151,6 +151,7 @@ def get_hwpedit_forms(app, q, body):
                 forms.append({"path": rel, "name": p.name, "year": folderdoc.year_of(rel, p.stat().st_mtime), "summary": ""})
                 if len(forms) >= FORM_LIMIT:
                     break
+        folderdoc.ensure_schema(app.db)   # 12-15 점검 고-3: 업무 폴더를 아직 읽기 전(새 설치)이면 색인 표가 없어 500 이었음
         rows = app.db.query("SELECT path, mtime FROM folder_files WHERE folder = ? ORDER BY mtime DESC",
                             (folderdoc.index_key(base),))
         for r in rows:   # 이름에 '양식'·'서식' 이 든 파일은 양식 목록에도 (올해 것 먼저 — rows 는 새 것부터)
