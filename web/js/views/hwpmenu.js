@@ -10,6 +10,7 @@ import * as BL from './hwpblock.js';
 import * as RCV from './hwprowcol.js';
 import * as TT from './hwptext.js';
 import * as MEMO from './hwpmemo.js';
+import * as CLIP from './hwpclip.js';
 import * as TX from '../hwp/textops.js';
 import { TABLE, PIC } from '../hwp/core.js';
 
@@ -19,14 +20,6 @@ const mm = px => Math.round(px / PX_PER_MM * 10) / 10;
 const WRAP = [['char', '글자처럼 취급'], ['Square', '어울림'], ['TopAndBottom', '자리 차지'], ['BehindText', '글 뒤로'], ['InFrontOfText', '글 앞으로']];
 
 // ---- 빠른 메뉴: 앱 공통 오른쪽 클릭 메뉴(ctxmenu.js — D1 2026-12-14 에 이 파일의 메뉴를 옮겨 합침) ----
-async function pasteText(ed) {
-    try {
-        const t = await navigator.clipboard.readText();
-        if (t) return ed.typeText(t);
-        toast('붙여 넣을 글이 없어요.');
-    } catch { toast('브라우저가 막았어요. Ctrl+V 를 눌러 붙여 넣으세요.'); }
-}
-
 // 오른쪽 클릭: e 는 contextmenu 사건
 export function contextMenu(ed, e) {
     if (!ed.doc) return;
@@ -64,9 +57,10 @@ export function contextMenu(ed, e) {
     const n = ed.cellBlock ? CB.count(ed.doc, ed.cellBlock.b) : 0;
     const memo = !ed.cellBlock && MEMO.memoAt(ed, pos || ed.caret);   // 12-15 메모를 단 글 위면 보기·지우기
     showMenu(e.clientX, e.clientY, [
-        !ed.cellBlock && { label: '잘라내기', keys: 'Ctrl+X', need: sel, fn: () => ed.copySelection(true) },
-        !ed.cellBlock && { label: '복사하기', keys: 'Ctrl+C', need: sel, fn: () => ed.copySelection(false) },
-        !ed.cellBlock && { label: '붙이기', keys: 'Ctrl+V', need: () => !!ed.caret || '붙일 자리를 누르세요', fn: () => pasteText(ed) },
+        { label: '잘라내기', keys: 'Ctrl+X', need: () => !!ed.cellBlock || sel(), fn: () => CLIP.copy(ed, true) },
+        { label: '복사하기', keys: 'Ctrl+C', need: () => !!ed.cellBlock || sel(), fn: () => CLIP.copy(ed, false) },
+        { label: '붙이기', keys: 'Ctrl+V', need: () => !!(ed.caret || ed.cellBlock) || '붙일 자리를 누르세요', fn: () => CLIP.menuPaste(ed) },
+        !ed.cellBlock && { label: '골라 붙이기…', keys: 'Ctrl+Alt+V', need: () => !!ed.caret || '붙일 자리를 누르세요', fn: () => CLIP.pickPaste(ed) },
         '-',
         { label: '글자 모양…', keys: 'Alt+L', fn: () => ed.charDialog() },
         { label: '문단 모양…', keys: 'Alt+T', fn: () => ed.paraDialog() },

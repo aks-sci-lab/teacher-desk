@@ -7,6 +7,7 @@ import * as BL from './hwpblock.js';
 import * as RCV from './hwprowcol.js';
 import * as TT from './hwptext.js';
 import * as MEMO from './hwpmemo.js';
+import * as SYM from './hwpsymbol.js';
 import * as TX from '../hwp/textops.js';
 import { applyPara, indentProps, TABLE } from '../hwp/core.js';
 import { SHRINK_SIDE } from '../hwp/shrink.js';
@@ -147,6 +148,7 @@ export function buildBar(ed) {
             group('입력', null, row(
                 tile('table', '표 만들기', 'Ctrl+N,T', () => ed.tableDialog(), { need: needPara, tip: '고른 본문 줄 끝에 새 표' }),
                 tile('pic', '그림', '', () => ed.pictureDialog(), { need: needSlot, tip: '고른 본문 줄 끝 또는 고른 표 칸 안에 사진 넣기 (png·jpg·gif·bmp) — 캡처는 Ctrl+V, 파일은 문서로 끌어 놓기도 돼요' }),
+                tile('symbol', '문자표', 'Ctrl+F10', () => SYM.open(ed), { need: () => !!ed.caret || '기호를 넣을 자리를 누르세요', tip: '※ ○ □ ① ㉠ ℃ 같은 기호 넣기 — 최근 쓴 것이 맨 앞' }),
                 tile('pageBreak', '쪽 나누기', 'Ctrl+Enter', () => TT.pageBreak(ed), { need: () => (ed.caret && !ed.caret.cell) || '표 밖 본문에 커서를 두세요', tip: '커서 뒤 글을 다음 쪽으로' }),
                 tile('memo', '메모', '', () => MEMO.startNew(ed), { need: () => !!ed.caret || '메모를 달 글을 고르거나 누르세요', tip: '고른 글(없으면 커서 자리)에 메모 달기 — 메모는 쪽 오른쪽 말풍선을 누르면 보고 고쳐요' }),
                 tile('memoList', '메모 목록', '', () => MEMO.listDialog(ed), { need: () => !!ed.doc || '문서를 여는 중이에요', tip: '이 문서의 메모 모두 보기·그리로 가기 · 문서에 메모 보이기 켜고 끄기' }))),

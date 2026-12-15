@@ -11,7 +11,7 @@ import * as C from '../hwp/caret.js';
 import * as S from '../hwp/selection.js';
 import * as CB from '../hwp/cellblock.js';
 import * as BL from './hwpblock.js';
-import * as MN from './hwpmenu.js'; import * as MEMO from './hwpmemo.js';   // 12-15 메모
+import * as MN from './hwpmenu.js'; import * as MEMO from './hwpmemo.js'; import * as CLIP from './hwpclip.js';   // 12-15 메모, K2 붙이기
 import * as RD from '../hwp/rowdel.js'; import * as G from '../hwp/grips.js';
 import { shrinkHwpx } from '../hwp/shrink.js';
 import { loadRhwp, scopeSvgIds, pageSlots, writeSlot, slotLabel, charProps, paraProps, rulerMarks, rulerProps, pxToPt, applyChar, applyPara, hasMerged, TABLE, PIC, HU_PER_CM } from '../hwp/core.js';
@@ -1542,28 +1542,9 @@ class Editor {
             if (e.inputType === 'insertText' && e.data) this.queueText(e.data);
             clearLater();
         });
-        ime.addEventListener('paste', e => {
-            if (this.viewing) { e.preventDefault(); return; }
-            const t = e.clipboardData?.getData('text/plain');
-            const img = [...(e.clipboardData?.files || [])].find(f => /^image\//.test(f.type));
-            e.preventDefault();
-            if (t) this.typeText(t);
-            else if (img) guarded(() => this.pastePicture(img))();   // 캡처·복사한 그림만 있을 때 (글도 같이 있으면 글이 먼저)
-        });
-        ime.addEventListener('copy', e => {
-            if (!this.hasSel()) return;
-            const txt = S.selectedText(this.doc, this.anchor, this.caret);
-            if (!txt) return;
-            e.preventDefault();
-            e.clipboardData?.setData('text/plain', txt);
-        });
-        ime.addEventListener('cut', e => {
-            if (!this.hasSel()) return;
-            const txt = S.selectedText(this.doc, this.anchor, this.caret);
-            e.preventDefault();
-            if (txt) e.clipboardData?.setData('text/plain', txt);
-            if (!this.viewing) this.deleteSel();   // 미리보기에선 복사만
-        });
+        ime.addEventListener('paste', e => CLIP.onPaste(this, e));   // K2: 같은 문서는 표·서식 그대로, 한컴·웹·엑셀 HTML, 표 칸에 표는 물음, 그림
+        ime.addEventListener('copy', e => CLIP.onCopyEvent(this, e, false));
+        ime.addEventListener('cut', e => CLIP.onCopyEvent(this, e, true));   // 미리보기에선 복사만
         ime.addEventListener('blur', () => { this.composing = false; this.showCompose(''); this.flushTyping(true); this.pane.querySelector('.hwp-caret')?.classList.add('off'); });
         ime.addEventListener('focus', () => this.pane.querySelector('.hwp-caret')?.classList.remove('off'));
         this.pane.append(ime);
@@ -1686,16 +1667,6 @@ class Editor {
         const rng = S.allRange(this.doc, this.caret);
         this.anchor = rng.anchor;
         this.setCaret(rng.caret, false, true);
-    }
-
-    async copySelection(cut = false) {
-        if (!this.hasSel()) return;
-        const txt = S.selectedText(this.doc, this.anchor, this.caret);
-        if (txt) {
-            try { await navigator.clipboard.writeText(txt); } catch { /* 클립보드 권한 없을 때 무시 */ }
-            toast(cut ? '고른 글을 잘라냈어요.' : '고른 글을 복사했어요.', 'ok', 1800);
-        }
-        if (cut) this.deleteSel();
     }
 
     deleteSel() {
