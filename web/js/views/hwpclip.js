@@ -47,19 +47,18 @@ export async function copy(ed, cut = false) {
     }
 }
 
-// 브라우저 복사·잘라내기 사건 (브라우저 메뉴 등 다른 길로 왔을 때)
-export function onCopyEvent(ed, e, cut) {
-    if (!ed.doc || !ed.hasSel()) return;
+// 브라우저 복사·잘라내기 사건 (브라우저 메뉴 등 다른 길로 왔을 때). 클립보드에 넣었으면 true (잘라내기는 hwpedit 가 지움)
+export function onCopyEvent(ed, e) {
+    if (!ed.doc || !ed.hasSel()) return false;
     const { text, html } = grab(ed);
     e.preventDefault();
     e.clipboardData?.setData('text/plain', text);
     if (html) e.clipboardData?.setData('text/html', html);
-    if (cut && !ed.viewing) ed.deleteSel();
+    return true;
 }
 
 export function onPaste(ed, e) {
     e.preventDefault();
-    if (ed.viewing) return;
     const dt = e.clipboardData;
     paste(ed, { text: dt?.getData('text/plain') || '', html: dt?.getData('text/html') || '',
         img: [...(dt?.files || [])].find(f => /^image\//.test(f.type)) || null });

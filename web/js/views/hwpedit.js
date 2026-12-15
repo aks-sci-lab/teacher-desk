@@ -1542,9 +1542,15 @@ class Editor {
             if (e.inputType === 'insertText' && e.data) this.queueText(e.data);
             clearLater();
         });
-        ime.addEventListener('paste', e => CLIP.onPaste(this, e));   // K2: 같은 문서는 표·서식 그대로, 한컴·웹·엑셀 HTML, 표 칸에 표는 물음, 그림
-        ime.addEventListener('copy', e => CLIP.onCopyEvent(this, e, false));
-        ime.addEventListener('cut', e => CLIP.onCopyEvent(this, e, true));   // 미리보기에선 복사만
+        ime.addEventListener('paste', e => {   // K2: 같은 문서는 표·서식 그대로, 한컴·웹·엑셀 HTML, 표 칸에 표는 물음, 그림 (hwpclip.js)
+            if (this.viewing) { e.preventDefault(); return; }
+            CLIP.onPaste(this, e);
+        });
+        ime.addEventListener('copy', e => CLIP.onCopyEvent(this, e));
+        ime.addEventListener('cut', e => {
+            if (!CLIP.onCopyEvent(this, e)) return;
+            if (!this.viewing) this.deleteSel();   // 미리보기에선 복사만
+        });
         ime.addEventListener('blur', () => { this.composing = false; this.showCompose(''); this.flushTyping(true); this.pane.querySelector('.hwp-caret')?.classList.add('off'); });
         ime.addEventListener('focus', () => this.pane.querySelector('.hwp-caret')?.classList.remove('off'));
         this.pane.append(ime);
