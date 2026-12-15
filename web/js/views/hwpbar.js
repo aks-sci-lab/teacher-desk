@@ -47,11 +47,10 @@ export function buildBar(ed) {
         };
         const fmt = (ico, label, keys, fn, opt = {}) => tile(ico, label, keys, () => ed.tool(fn), { need: needSlot, ...opt });
         const needSlot = s => !!(s || ed.hasSel() || ed.cellBlock) || '문서에서 글이나 표 칸을 먼저 누르세요';
-        const needCell = s => ed.cellBlock ? true : !s ? '표 칸을 먼저 누르세요' : s.table == null ? '표 안의 칸을 누르면 쓸 수 있어요' : true;
+        const needCell = s => ed.cellBlock || ed.caret?.cell ? true : !s ? '표 칸을 먼저 누르세요' : s.table == null ? '표 안의 칸을 누르면 쓸 수 있어요' : true;
         // 0.6.117 칸 블록: 블록이 없으면 지금 칸을 블록으로 잡고 함 (한글처럼 F5 없이 단추만 눌러도)
-        const cellB = s => ed.cellBlock?.b || (s?.table != null && Number.isInteger(s.cellBox?.cellIdx) ? CB.blockOf(ed.doc, s.table, s.cellBox.cellIdx) : null);
         const blk = (ico, label, keys, fn, opt = {}) => tile(ico, label, keys, () => {
-            if (!ed.cellBlock) { const b = cellB(ed.curSlot()); if (!b) return toast('표 칸을 먼저 누르세요 (표 속 표는 아직 안 됩니다).'); BL.set(ed, b, 1); }
+            if (!ed.cellBlock) { const b = BL.blockAt(ed); if (!b) return toast('표 칸을 먼저 누르세요.'); BL.set(ed, b, 1); }
             return opt.ui ? fn() : BL.act(ed, fn);
         }, { need: needCell, ...opt });
         const needPlain = (s, ctx) => { const r = needCell(s); return r !== true ? r : (ctx ? ctx.merged : ed.merged(s)) ? '칸이 합쳐진 표라 줄·칸 추가는 막아 두었어요 (표 모양이 틀어짐). 한글에서 해 주세요' : true; };

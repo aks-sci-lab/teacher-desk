@@ -96,3 +96,4 @@
 - 화살표가 `caretKey` 로 가려면 초점이 글쓰기 칸(`ed.ime`)이어야 함. 작은 창(`ed.dialog`)을 닫으며 `desk` 에 초점을 주면 화살표가 '칸 고르기(nearest)' 길로 빠져 Playwright 에선 되는 것처럼 보임 → 시험에서 `document.activeElement === ed.ime` 도 볼 것.
 - 칸 블록 위 작은 막대는 없앰(12-15 "메뉴 파편화") — 표 일 단추는 왼쪽 [표] 묶음·오른쪽 클릭에만 더한다.
 - **한컴이 못 여는 hwp**(12-15): 엔진 손실 보고가 0이어도 한컴은 안 열 수 있음. 칸을 칸마다 위아래로 합쳐 생긴 '칸 없는 줄'(TABLE 레코드 rowSizes 에 0)이 원인이었음 → 저장 직전 `dropEmptyRowsAll`. 비슷한 신고가 오면 olefile 로 BodyText 를 풀어(zlib -15) 레코드(태그 10비트·수준 10비트·크기 12비트)를 훑고, 표마다 rowSizes·칸 수·LIST_HEADER 문단 수를 맞춰 볼 것. 의심 고침은 파일 두 벌(하나씩 뺀 것)로 선생님께 한컴에서 열어 봐 달라고 해서 원인을 가름.
+- **표 속 표**: 표 일 경로판 중 `resizeTableCellsByPath`·`getCellPropertiesByPath` 는 경로 끝 단계에 `cellIndex` 가 없으면 "JSON 필드 'cellIndex' 없음" — 표 일(합치기·줄 지우기 등)은 끝 단계 칸 번호를 안 보므로 늘 칸 경로(`cellblock.js` `cellPath(r, 0)`)로 부른다. `moveVertical`(평면판)에 표 속 표 칸을 주면 끝 단계만 봐서 바깥 표 칸으로 튐 → `moveVerticalByPath`. 바깥 칸에서 ↓ 하면 엔진은 표만 든 칸 문단(글 0)을 주고, 그 문단에서 다시 ↓ 하면 표를 건너뜀 → 직접 표 속 표 첫 줄로(`intoInner`).

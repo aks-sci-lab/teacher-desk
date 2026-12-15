@@ -103,9 +103,30 @@ export function backspace(doc, pos, opt = {}) {
         ok(doc.mergeParagraphInCellByPath(pos.sec, pos.cell.pp, J(pos.cell.path)));
         return { ...withIdx(pos, i - 1), off: prevLen };
     }
-    if (pos.para === 0 || holdsTable(doc, pos.sec, pos.para - 1) || holdsTable(doc, pos.sec, pos.para)) return null;
+    if (pos.para > 0 && holdsTable(doc, pos.sec, pos.para - 1) && !holdsTable(doc, pos.sec, pos.para)) return afterTable(doc, pos);
+    if (pos.para === 0 || holdsTable(doc, pos.sec, pos.para)) return null;
     const r = ok(doc.mergeParagraph(pos.sec, pos.para));
     return { ...pos, para: r.paraIdx ?? pos.para - 1, off: r.charOffset ?? 0 };
+}
+
+// 표 바로 뒤 문단 처음에서 Backspace (12-15 선생님 "백스페이스를 누르면 빈페이지가 삭제되지 않고 유지되").
+// 빈 문단(글·개체 없음)이면 지우고 커서는 표 끝 칸 끝으로 — 표가 쪽을 꽉 채워 빈 문단만 다음 쪽에 있던 빈 쪽이 사라짐.
+// 다만 문서 끝 빈 문단이 표와 같은 쪽이면 빈 쪽이 아니므로 그대로 둠(지우면 표 아래에 글 쓸 자리가 없어짐). 글이 있어도 예전처럼 그대로
+function pageOf(doc, sec, para) {
+    try { return JSON.parse(doc.getCursorRect(sec, para, 0)).pageIndex; } catch { return -1; }
+}
+function tableLastPage(doc, sec, para) {
+    try { return Math.max(...JSON.parse(doc.getTableCellBboxes(sec, para, tableCtrl(doc, sec, para), 0)).map(k => k.pageIndex ?? 0)); } catch { return -1; }
+}
+function afterTable(doc, pos) {
+    if (pos.off !== 0 || paraLen(doc, pos) > 0) return null;
+    try { if (JSON.parse(doc.getControlTextPositions(pos.sec, pos.para)).length) return null; } catch { return null; }
+    let count = 0;
+    try { count = doc.getParagraphCount(pos.sec); } catch { return null; }
+    const lastPara = pos.para === count - 1;
+    if (lastPara && pageOf(doc, pos.sec, pos.para) <= tableLastPage(doc, pos.sec, pos.para - 1)) return null;
+    ok(doc.deleteParagraph(pos.sec, pos.para));
+    return bodyStep(doc, pos.sec, pos.para, -1, true) || { ...pos, para: pos.para - 1, off: 0 };
 }
 
 // Delete: 뒤 글자 지우기, 문단 끝이면 다음 문단을 붙이기
@@ -192,24 +213,62 @@ export function moveH(doc, pos, d, cross = true) {
         const i = last(pos).cellParaIndex + d;
         if (i >= 0 && i < cellParaCount(doc, pos)) {
             const p = withIdx(pos, i);
+            if (cross) { const q = intoInner(doc, p, d); if (q) return q; }   // 표 속 표가 든 문단이면 그 표 첫·끝 칸으로
             return { ...p, off: d < 0 ? paraLen(doc, p) : 0 };
         }
         if (!cross) return pos;
         const side = sideCell(doc, pos, d);
         if (side) return side;
-        if (pos.cell.path.length > 1) return pos;   // 표 속 표의 끝 칸: 바깥 칸으로는 아직 안 나감
+        if (pos.cell.path.length > 1) {   // 표 속 표의 첫·끝 칸: 바깥 칸에서 그 표가 든 문단 앞·뒤로 (12-15)
+            const holder = { ...pos, off: 0, cell: { ...pos.cell, path: pos.cell.path.slice(0, -1) } };
+            return moveH(doc, holder, d, cross);
+        }
         return bodyStep(doc, pos.sec, pos.cell.pp, d, true) || pos;
     }
     return bodyStep(doc, pos.sec, pos.para, d, cross) || pos;
 }
 
+// 칸 문단에 든 표 속 표(글 없이 표만 든 문단)의 컨트롤 번호, 없으면 -1
+function innerTable(doc, p) {
+    if (!p?.cell || paraLen(doc, p) > 0) return -1;
+    for (let ci = 0; ci < 4; ci++) {
+        try { if (JSON.parse(doc.getTableDimensionsByPath(p.sec, p.cell.pp, J([...p.cell.path, { controlIndex: ci }]))).cellCount > 0) return ci; } catch { /* 표 아님 */ }
+    }
+    return -1;
+}
+// 표 속 표로 들어가기: d>0 이면 첫 줄, d<0 이면 끝 줄. x(쪽 px)가 있으면 그 아래 칸, 없으면 ←→ 처럼 첫 칸·끝 칸
+function intoInner(doc, p, d, x = null) {
+    const ci = innerTable(doc, p);
+    if (ci < 0) return null;
+    let cells = [];
+    try { cells = JSON.parse(doc.getTableCellBboxesByPath(p.sec, p.cell.pp, J([...p.cell.path, { controlIndex: ci }]))); } catch { return null; }
+    if (!cells.length) return null;
+    let k;
+    if (x == null || x < 0) k = d > 0 ? cells.reduce((a, b) => (b.cellIdx < a.cellIdx ? b : a)) : cells.reduce((a, b) => (b.cellIdx > a.cellIdx ? b : a));
+    else {
+        const edge = d > 0 ? Math.min(...cells.map(c => c.row)) : Math.max(...cells.map(c => c.row + (c.rowSpan || 1) - 1));
+        const row = cells.filter(c => (d > 0 ? c.row : c.row + (c.rowSpan || 1) - 1) === edge);
+        k = row.find(c => x >= c.x && x < c.x + c.w) || row.reduce((a, b) => (Math.abs(b.x + b.w / 2 - x) < Math.abs(a.x + a.w / 2 - x) ? b : a));
+    }
+    const q = { ...p, off: 0, cell: { ...p.cell, path: [...p.cell.path, { controlIndex: ci, cellIndex: k.cellIdx, cellParaIndex: 0 }] } };
+    if (d > 0) return q;
+    let n = 1;
+    try { n = cellParaCount(doc, q); } catch { /* 모름 */ }
+    const z = withIdx(q, Math.max(0, n - 1));
+    return { ...z, off: x == null ? paraLen(doc, z) : 0 };
+}
+
 // ↑ ↓: 한 줄 위·아래 (줄·문단·표 칸 경계는 엔진이 처리). prefX 는 위아래로 계속 갈 때 처음 가로 자리
+// 표 속 표 칸이면 경로판(moveVerticalByPath)으로 — 평면판은 마지막 단계만 봐서 바깥 표 칸으로 튐 (12-15)
 export function moveV(doc, pos, d, prefX = -1) {
     const c = pos.cell ? last(pos) : null;
     try {
-        const r = JSON.parse(doc.moveVertical(pos.sec, pos.cell ? 0 : pos.para, pos.off, d, prefX,
-            c ? pos.cell.pp : NONE, c ? c.controlIndex : NONE, c ? c.cellIndex : NONE, c ? c.cellParaIndex : NONE));
+        const r = JSON.parse(pos.cell && pos.cell.path.length > 1
+            ? doc.moveVerticalByPath(pos.sec, pos.cell.pp, J(pos.cell.path), pos.off, d, prefX)
+            : doc.moveVertical(pos.sec, pos.cell ? 0 : pos.para, pos.off, d, prefX,
+                c ? pos.cell.pp : NONE, c ? c.controlIndex : NONE, c ? c.cellIndex : NONE, c ? c.cellParaIndex : NONE));
         let p = fromHit(r);
+        if (p?.cell) p = intoInner(doc, p, d, r.preferredX ?? r.x ?? null) || p;   // 표 속 표가 든 칸 문단에 닿으면 그 표 안으로
         // 표 첫 줄에서 ↑ 하면 엔진이 표를 품은 문단(글 없는 자리)을 줌 → 그 자리에서 한 번 더 옮겨 표 너머 본문으로 (한글처럼)
         if (p && !p.cell && (pos.cell || p.para !== pos.para) && holdsTable(doc, p.sec, p.para)) {
             let q = null;
