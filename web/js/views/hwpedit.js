@@ -497,7 +497,7 @@ class Editor {
     // 작은 대화 상자 (한글의 글자 모양·문단 모양·표 만들기 창처럼). Enter = 설정, Esc = 취소
     dialog(title, body, ok) {
         this.pane.querySelector('.hwp-dlg')?.remove();
-        const close = () => { box.remove(); this.desk.focus({ preventScroll: true }); };
+        const close = () => { box.remove(); (this.caret ? this.ime : this.desk).focus({ preventScroll: true }); };   // 커서가 있으면 글쓰기 칸으로 (화살표·글자 바로)
         const run = guarded(async () => { if ((await ok()) !== false) close(); });
         const box = el('div.hwp-dlg', { role: 'dialog', 'aria-label': title },
             el('form', { onsubmit: e => { e.preventDefault(); run(); } },
@@ -1297,9 +1297,9 @@ class Editor {
         this.flashAi([s.key]); return { done: 1, rev: this.rev, key: s.key };
     }
 
-    tool(fn, opt = {}) {   // opt.group: 같은 단축키 잇달아 누르기는 되돌리기 한 번 (K1)
+    tool(fn, opt = {}) {   // opt.group: 같은 단축키 잇달아 누르기는 되돌리기 한 번 (K1). 칸 블록이면 글자·문단 모양은 고른 칸 모두에 (12-15)
         this.flushTyping();
-        const s = this.curSlot();
+        const s = this.cellBlock ? CB.blockSlot(this.doc, this.cellBlock.b, this.curSlot()) : this.curSlot();
         if (!s && !this.hasSel()) { toast('먼저 문서에서 글이나 표 칸을 누르세요.'); return; }
         this.change(() => fn(s), opt);
     }
@@ -1364,6 +1364,7 @@ class Editor {
         this.pendingApply?.();
         const r = exportChecked(this.doc, this.ext);   // E1 엔진의 내용 손실 보고도 같이 (hwp/exportcheck.js)
         this.lastLoss = r.loss;
+        if (r.rows) { if (this.cellBlock) BL.clear(this); this.redraw(); }   // 칸 없는 줄을 지웠으면 칸 줄 번호가 바뀜 (12-15 한컴 안 열림)
         return r.bytes;
     }
 
@@ -1892,7 +1893,7 @@ class Editor {
                 go(() => this.setCaret(k === 'ArrowLeft' ? rng.start : rng.end, false, false));
                 return true;
             }
-            move(C.moveH(d, this.caret, k === 'ArrowLeft' ? -1 : 1));
+            move(C.moveH(d, this.caret, k === 'ArrowLeft' ? -1 : 1, !sh));   // 칸 끝이면 옆 칸·표 밖으로 (Shift 고르기는 칸 안에서만)
             return true;
         }
         if (k === 'ArrowUp' || k === 'ArrowDown') {

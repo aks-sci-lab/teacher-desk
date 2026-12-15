@@ -2,18 +2,23 @@
 // 파일 바이트와 함께 '이번 파일에 옮기지 못한 것'(그림 바이트를 빈 것으로, 개체 빠짐, 누름틀 설정 줄임)을 돌려줌.
 // 저장은 그대로 하고, 빠진 것이 있으면 선생님께 알리고 기록(desk.log)엔 종류·개수만 남김(글 내용·경로는 안 보냄).
 // DOM 없이 doc 만 다뤄 Node 에서 시험 (tests/hwp_exportcheck.test.mjs)
+import { dropEmptyRowsAll } from './tablecheck.js';
+
 const SUBJECT = { binaryData: '그림·붙인 파일', control: '개체(표·글상자 등)', fieldParameters: '누름틀 설정' };
 
-// → { bytes, loss } — loss 는 { count, losses: [{ code, subject, path, reason }] } 또는 보고가 없는 엔진이면 null
+// → { bytes, loss, rows } — loss 는 { count, losses: [{ code, subject, path, reason }] } 또는 보고가 없는 엔진이면 null,
+// rows 는 저장 전에 지운 '칸 없는 줄' 수 (한컴이 못 여는 표 — tablecheck.js dropEmptyRowsAll, 12-15)
 export function exportChecked(doc, ext) {
+    let rows = 0;
+    try { rows = dropEmptyRowsAll(doc); } catch { rows = 0; }   // 고치다 실패해도 저장은 함
     const fn = ext === 'hwp' ? doc.exportHwpWithReport : doc.exportHwpxWithReport;
-    if (typeof fn !== 'function') return { bytes: ext === 'hwp' ? doc.exportHwp() : doc.exportHwpx(), loss: null };
+    if (typeof fn !== 'function') return { bytes: ext === 'hwp' ? doc.exportHwp() : doc.exportHwpx(), loss: null, rows };
     const r = fn.call(doc);
     try {
         const bytes = r.takeBytes();
         let loss = null;
         try { loss = JSON.parse(r.contentLoss()); } catch { loss = null; }
-        return { bytes, loss };
+        return { bytes, loss, rows };
     } finally {
         r.free?.();
     }

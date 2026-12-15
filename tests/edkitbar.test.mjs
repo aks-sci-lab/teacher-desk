@@ -82,3 +82,14 @@ test('단축키 목록: 묶음 이름과 글쇠·하는 일', () => {
     assert.equal(d.tagName, 'DETAILS');
     assert.ok(d.textContent.includes('Ctrl+1') && d.textContent.includes('셀 서식 창') && d.textContent.includes('서식'));
 });
+
+// 12-15 선생님 "파일도 제일 위로 올려줘"·"메뉴 파편화": 두 편집기 모두 파일 묶음이 파일 이름 바로 아래,
+// 표 칸 블록 위에 따로 뜨던 작은 막대는 없음(표 일은 왼쪽 [표] 묶음·오른쪽 클릭)
+test('파일 묶음은 맨 위, 칸 블록 작은 막대 없음', async () => {
+    const fs = await import('node:fs');
+    const src = f => fs.readFileSync(new URL(`../web/js/views/${f}`, import.meta.url), 'utf8');
+    assert.match(src('hwpbar.js'), /panel\('', [^\n]*ed\.fileHead, fileGrp, quick, tableGrp/);
+    assert.match(src('xlsxtools.js'), /panel\('\.xlsx-panel', [^\n]*head, fileGrp, quick, \.\.\.groups/);
+    assert.doesNotMatch(src('hwpblock.js'), /hwp-cblock-bar/);
+    assert.match(src('hwpbar.js'), /ed\.blockCount = el\('span\.hwp-bcount'\)/);
+});

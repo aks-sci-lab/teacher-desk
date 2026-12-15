@@ -46,7 +46,7 @@ export function buildBar(ed) {
             return btn;
         };
         const fmt = (ico, label, keys, fn, opt = {}) => tile(ico, label, keys, () => ed.tool(fn), { need: needSlot, ...opt });
-        const needSlot = s => !!(s || ed.hasSel()) || '문서에서 글이나 표 칸을 먼저 누르세요';
+        const needSlot = s => !!(s || ed.hasSel() || ed.cellBlock) || '문서에서 글이나 표 칸을 먼저 누르세요';
         const needCell = s => ed.cellBlock ? true : !s ? '표 칸을 먼저 누르세요' : s.table == null ? '표 안의 칸을 누르면 쓸 수 있어요' : true;
         // 0.6.117 칸 블록: 블록이 없으면 지금 칸을 블록으로 잡고 함 (한글처럼 F5 없이 단추만 눌러도)
         const cellB = s => ed.cellBlock?.b || (s?.table != null && Number.isInteger(s.cellBox?.cellIdx) ? CB.blockOf(ed.doc, s.table, s.cellBox.cellIdx) : null);
@@ -92,6 +92,29 @@ export function buildBar(ed) {
                 q('numList', '문단 번호', 'Ctrl+Shift+Insert', s => TX.setHead(ed.doc, s, 'Number'), { tip: '문단 앞에 1. 2. 3. (다시 누르면 없앰)', on: (s, ctx) => ctx.pp.headType === 'Number' }),
                 q('bulList', '글머리표', 'Ctrl+Shift+Delete', s => TX.setHead(ed.doc, s, 'Bullet'), { tip: '문단 앞에 ● (다시 누르면 없앰)', on: (s, ctx) => ctx.pp.headType === 'Bullet' })));
 
+        // ① 파일 — 받기·불러오기·판 기록을 파일 이름 바로 아래 맨 위에 (선생님 12-15 "파일도 제일 위로 올려줘")
+        const fileGrp = group('파일', null, row(
+            tile('download', '받기', 'Alt+V', () => ed.downloadCopy(), { tip: '지금 모양 그대로 내 PC 로 받기' }),
+            tile('folder', '불러오기', 'Alt+O', () => pickLocal(), { tip: '내 PC 의 다른 한글 파일 열기' }),
+            ed.verBtn = tile('history', '판 기록', '', () => ed.versionsPop(ed.verBtn), { tip: '저장할 때마다 남은 판 보기·되돌리기' }),
+            tile('archive', '양식으로', '', () => ed.saveForm(), { tip: "지금 문서를 업무 폴더 '양식' 폴더에 보관 — 다음부터 [양식에서 시작] 맨 위에 나와요" }),
+            // 0.6.147(D3b) 지금 모양 그대로 [평가] 로 — 방식(태블릿·종이) 고르면 AI 가 문항을 블록·채점 기준표로
+            tile('exam', '수행평가로', '', async () => { const { sendDocToEval } = await import('./exam.js'); sendDocToEval({ name: ed.src.name, bytes: ed.bytes() }); },
+                { tip: '이 문서를 수행평가로 보내기 — [평가] 에 새 평가가 열리고, AI 가 문항을 블록과 채점 기준표로 바꿔 오른쪽 AI 채팅창에 보여 줘요' })),
+            el('div.hwp-line.hwp-opts',   // 두 상자를 한 줄에 (파일 묶음이 맨 위라 높이를 줄임)
+                el('label.hwp-line.hwp-auto', { title: '고치고 손을 멈추면 10초 뒤(계속 쳐도 1분마다) 저장 — 원본은 그대로' },
+                    el('input', { type: 'checkbox', checked: autoOn(), onchange: e => {
+                        try { localStorage.setItem(AUTO_KEY, e.target.checked ? 'on' : 'off'); } catch { /* 기억 못 해도 됨 */ }
+                        ed.status();
+                    } }), '자동 저장'),
+                el('label.hwp-line.hwp-auto', { title: ed.ext === 'hwpx'
+                    ? `저장할 때 큰 그림을 긴 변 ${SHRINK_SIDE}픽셀로 줄여 파일 용량을 낮춤 (그림 자리·크기는 그대로, 화질만 조금 낮아짐). 원본 파일은 그대로`
+                    : 'hwp(옛 형식)는 그림 줄이기를 못 해요. hwpx 파일에서만 돼요' },
+                    el('input', { type: 'checkbox', checked: shrinkOn() && ed.ext === 'hwpx', disabled: ed.ext !== 'hwpx', onchange: e => {
+                        try { localStorage.setItem(SHRINK_KEY, e.target.checked ? 'on' : 'off'); } catch { /* 기억 못 해도 됨 */ }
+                    } }), '그림 줄여서 저장')),
+            el('div.hwp-line', el('span.muted', '막대 자리'), placeSel));
+
         // ② 표 — 학교 서식 일은 거의 표라 서식 도구 상자 바로 아래(검토 4). 표 칸 안이면 묶음 이름이 주황색 (막대를 굴리지 않음)
         const tableGrp = group('표', null,
             row(fmt('rowAdd', '줄 추가', 'Ctrl+Enter', s => TABLE.rowBelow(ed.doc, s), { need: needPlain, tip: '고른 칸 아래에 줄 추가' }),
@@ -103,15 +126,16 @@ export function buildBar(ed) {
                 blk('split', '셀 나누기', 'S', () => BL.splitDialog(ed), { ui: true, tip: '고른 칸을 줄·칸 수만큼 나누기 (합친 칸은 풀기)' }),
                 blk('eqw', '너비 같게', 'W', (d, b) => CB.equalize(d, b, 'width'), { tip: '칸 블록의 셀 너비를 같게' }),
                 blk('eqh', '높이 같게', 'H', (d, b) => CB.equalize(d, b, 'height'), { tip: '칸 블록의 셀 높이를 같게' }),
-                blk('fill', '칸 배경', 'C', () => BL.fillMenu(ed), { ui: true, tip: '고른 칸 배경색' }),
+                ed.fillBtn = blk('fill', '칸 배경', 'C', () => BL.fillMenu(ed, ed.fillBtn), { ui: true, tip: '고른 칸 배경색' }),
                 // 0.6.116 선생님 "셀 내부 세로정렬을 위 가운데 아래로 정할 수 있게해"
                 ...[['vtop', '위', 0], ['vmid', '가운데', 1], ['vbot', '아래', 2]].map(([ico, n, v]) =>
                     tile(ico, `세로 ${n}`, '', () => (ed.cellBlock ? BL.act(ed, (d, b) => CB.vAlign(d, b, v)) : ed.tool(s => TABLE.setVAlign(ed.doc, s, v))),
                         { need: needCell, tip: `고른 칸(블록) 안 글을 칸의 ${n}쪽에 (세로 정렬)`, on: (s, ctx) => ctx.va === v }))),
             ed.tableNote = el('p.hwp-note'));
+        tableGrp.head.append(ed.blockCount = el('span.hwp-bcount'));   // 칸 블록이면 'N칸 고름' (hwpblock.js draw)
         ed.menuTabs = { inTable: on => tableGrp.head.classList.toggle('ctx', !!on) };   // hwpedit.js refreshTools 가 부름
 
-        // ③ 글자·문단 · 입력 · 편집 · 파일 (한글 메뉴 이름 그대로, 묶음마다 작은 단추 한 줄)
+        // ③ 글자·문단 · 입력 · 편집 (한글 메뉴 이름 그대로, 묶음마다 작은 단추 한 줄)
         const parts = [
             group('글자·문단', 'Alt+L · Alt+T', row(
                 tile('가…', '글자 모양', 'Alt+L', () => ed.charDialog(), { need: needSlot, tip: '글꼴·크기·색·자간·장평 등 한 번에' }),
@@ -129,28 +153,8 @@ export function buildBar(ed) {
                 tile('brush', '모양 복사', 'Alt+C', () => TT.formatCopy(ed), { need: () => !!ed.caret || '글자를 먼저 누르세요', on: () => !!ed.fmtClip,
                     tip: '고른 것 없이 누르면 커서 자리 모양을 기억, 글을 고르고 누르면 그 모양을 입힘' }),
                 tile('spark', 'AI 도움', '', () => document.querySelector('#dock .dock-helper button')?.focus(), { need: needSlot, tip: '오른쪽 AI 채팅창에서 이 칸 다듬기·채우기' }))),
-            group('파일', null, row(
-                tile('download', '받기', 'Alt+V', () => ed.downloadCopy(), { tip: '지금 모양 그대로 내 PC 로 받기' }),
-                tile('folder', '불러오기', 'Alt+O', () => pickLocal(), { tip: '내 PC 의 다른 한글 파일 열기' }),
-                ed.verBtn = tile('history', '판 기록', '', () => ed.versionsPop(ed.verBtn), { tip: '저장할 때마다 남은 판 보기·되돌리기' }),
-                tile('archive', '양식으로', '', () => ed.saveForm(), { tip: "지금 문서를 업무 폴더 '양식' 폴더에 보관 — 다음부터 [양식에서 시작] 맨 위에 나와요" }),
-                // 0.6.147(D3b) 지금 모양 그대로 [평가] 로 — 방식(태블릿·종이) 고르면 AI 가 문항을 블록·채점 기준표로
-                tile('exam', '수행평가로', '', async () => { const { sendDocToEval } = await import('./exam.js'); sendDocToEval({ name: ed.src.name, bytes: ed.bytes() }); },
-                    { tip: '이 문서를 수행평가로 보내기 — [평가] 에 새 평가가 열리고, AI 가 문항을 블록과 채점 기준표로 바꿔 오른쪽 AI 채팅창에 보여 줘요' })),
-                el('label.hwp-line.hwp-auto', { title: '고치고 손을 멈추면 10초 뒤(계속 쳐도 1분마다) 저장 — 원본은 그대로' },
-                    el('input', { type: 'checkbox', checked: autoOn(), onchange: e => {
-                        try { localStorage.setItem(AUTO_KEY, e.target.checked ? 'on' : 'off'); } catch { /* 기억 못 해도 됨 */ }
-                        ed.status();
-                    } }), '자동 저장'),
-                el('label.hwp-line.hwp-auto', { title: ed.ext === 'hwpx'
-                    ? `저장할 때 큰 그림을 긴 변 ${SHRINK_SIDE}픽셀로 줄여 파일 용량을 낮춤 (그림 자리·크기는 그대로, 화질만 조금 낮아짐). 원본 파일은 그대로`
-                    : 'hwp(옛 형식)는 그림 줄이기를 못 해요. hwpx 파일에서만 돼요' },
-                    el('input', { type: 'checkbox', checked: shrinkOn() && ed.ext === 'hwpx', disabled: ed.ext !== 'hwpx', onchange: e => {
-                        try { localStorage.setItem(SHRINK_KEY, e.target.checked ? 'on' : 'off'); } catch { /* 기억 못 해도 됨 */ }
-                    } }), '그림 줄여서 저장'),
-                el('div.hwp-line', el('span.muted', '막대 자리'), placeSel)),
         ];
-    const bar = panel('', () => setFold(ed.wrap, false), ed.fileHead, quick, tableGrp, ...parts, keysList('⌨ 한글 단축키', KEYS));
+    const bar = panel('', () => setFold(ed.wrap, false), ed.fileHead, fileGrp, quick, tableGrp, ...parts, keysList('⌨ 한글 단축키', KEYS));
     // 막대 자리 '위'(가로 한 줄): 마우스 휠을 위아래로 굴려도 묶음이 옆으로 넘어감 (가로 굴림 막대를 끌지 않아도)
     bar.addEventListener('wheel', e => {
         if (!ed.wrap?.classList.contains('top') || e.ctrlKey || Math.abs(e.deltaX) >= Math.abs(e.deltaY) || bar.scrollWidth <= bar.clientWidth) return;

@@ -48,6 +48,10 @@ export function buildPanel(ed) {
     const quick = quickBox([ed.saveBtn, ed.undoBtn, ed.redoBtn, toolBtn('search', '찾기', 'Ctrl+F', () => openFind(ed, false), { kind: 'big', tip: '시트에서 글자 찾기 (Ctrl+H 바꾸기)' })],
         buildFmtBar(ed));
 
+    // 파일 묶음은 파일 이름 바로 아래 맨 위 (한글 편집기와 같은 자리, 선생님 12-15 "파일도 제일 위로 올려줘")
+    const fileGrp = group('파일', null, row(
+        ed.exportBtn = toolBtn('download', '받기', '', () => ed.exportFile(), { tip: '내 PC 로 내려받기' }),
+        inPlace(ed) ? toolBtn('history', '판 기록', '', () => openVersions(ed), { tip: '저장하기 전 옛 판 보기·되돌리기' }) : null));
     // 묶음: 탭 없이 모두 펼쳐 둠 (선생님 12-11 "카드 형태로 하지 말고 다 풀어놔") — 묶음마다 작은 단추 줄
     const groups = [
         group('편집', null, row(
@@ -78,11 +82,8 @@ export function buildPanel(ed) {
             toolBtn('hideCol', '열 숨김', 'Ctrl+0', () => hideSel(ed, 'col', true), { tip: '고른 열 숨기기 (취소는 Ctrl+Shift+0)' }),
             toolBtn('unhide', '숨김 취소', '', () => unhideSel(ed), { tip: '고른 범위 안 숨긴 줄·열 다시 보이기 (가는 띠를 두 번 눌러도 돼요)' }),
             toolBtn('freeze', '틀 고정', '', () => toggleFreeze(ed), { tip: '고른 칸의 위 줄·왼쪽 열을 고정 / 풀기 (A1 이면 첫 줄만)' }))),
-        group('파일', null, row(
-            ed.exportBtn = toolBtn('download', '받기', '', () => ed.exportFile(), { tip: '내 PC 로 내려받기' }),
-            inPlace(ed) ? toolBtn('history', '판 기록', '', () => openVersions(ed), { tip: '저장하기 전 옛 판 보기·되돌리기' }) : null)),
     ];
-    return panel('.xlsx-panel', () => setFold(ed.wrap, false), head, quick, ...groups, keysList('⌨ 엑셀 단축키', XLSX_KEYS));
+    return panel('.xlsx-panel', () => setFold(ed.wrap, false), head, fileGrp, quick, ...groups, keysList('⌨ 엑셀 단축키', XLSX_KEYS));
 }
 
 export function toggleBold(ed) { toggleProp(ed, 'b'); }

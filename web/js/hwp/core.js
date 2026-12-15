@@ -246,11 +246,13 @@ export function indentProps(doc, s, what, stepPt = 10) {
 }
 
 export function applyChar(doc, s, props) {
+    if (s.cells) { for (const x of s.cells) applyChar(doc, x, props); return true; }   // 칸 블록 (cellblock.js blockSlot)
     if (s.kind === 'para') return check(doc.applyCharFormat(s.sec, s.para, 0, doc.getParagraphLength(s.sec, s.para), J(props)));
     for (const [p, n] of cellParas(doc, s)) check(doc.applyCharFormatInCellByPath(s.sec, s.para, p, 0, n, J(props)));
 }
 
 export function applyPara(doc, s, props) {
+    if (s.cells) { for (const x of s.cells) applyPara(doc, x, props); return true; }
     if (s.kind === 'para') return check(doc.applyParaFormat(s.sec, s.para, J(props)));
     for (const [p] of cellParas(doc, s)) check(doc.applyParaFormatInCellByPath(s.sec, s.para, p, J(props)));
 }
