@@ -101,8 +101,8 @@ export function structKey(ed, del) {
     const pick = axis => { close(); run(axis); };
     const { close } = modal({
         title: del ? '줄·열 지우기' : '줄·열 넣기', size: 'small',
-        body: el('p', { style: 'padding:6px 22px 4px' }, del ? '고른 칸이 든 줄이나 열을 통째로 지워요.' : '고른 칸 위(왼쪽)에 새 줄이나 열을 넣어요.'),
-        actions: [
+        body: el('p', { style: 'padding:12px 22px 16px;margin:0' }, del ? '고른 칸이 든 줄이나 열을 통째로 지워요.' : '고른 칸 위(왼쪽)에 새 줄이나 열을 넣어요.'),
+        foot: [
             el('button.btn.small', { type: 'button', onclick: () => pick('col') }, del ? `열 ${nc}개 지우기` : `왼쪽에 열 ${nc}개 넣기`),
             el('button.btn.small.primary', { type: 'button', onclick: () => pick('row') }, del ? `줄 ${nr}개 지우기` : `위에 줄 ${nr}개 넣기`),
         ],

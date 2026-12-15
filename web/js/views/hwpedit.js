@@ -23,7 +23,7 @@ import { mountShelf } from './hwpstart.js';
 import { syncPlace } from './hwpplace.js';
 import { viewButton, drawViewButton } from '../hwp/viewmode.js';
 import { buildBar, barPlace, barFolded, PLACES, BAR_KEY, autoOn, shrinkOn } from './hwpbar.js';   // K0: 막대·단축키·작은 창은 따로 파일
-import { editorKey, replayKey } from './hwpkeys.js'; import * as DL from './hwpdlg.js';
+import { editorKey, replayKey } from './hwpkeys.js'; import * as DL from './hwpdlg.js'; import { editDialog } from '../edkit/dialog.js';
 import { exportChecked, lossText, lossFields } from '../hwp/exportcheck.js';
 
 const editors = new Map();   // 탭 id → 편집기 (AI 채팅창이 지금 탭의 고른 칸을 알게)
@@ -494,22 +494,8 @@ class Editor {
         return this.applyCharTarget(s, { fontSize: Math.max(500, Math.min(12700, now + d * 100)) });
     }
 
-    // 작은 대화 상자 (한글의 글자 모양·문단 모양·표 만들기 창처럼). Enter = 설정, Esc = 취소
-    dialog(title, body, ok) {
-        this.pane.querySelector('.hwp-dlg')?.remove();
-        const close = () => { box.remove(); (this.caret ? this.ime : this.desk).focus({ preventScroll: true }); };   // 커서가 있으면 글쓰기 칸으로 (화살표·글자 바로)
-        const run = guarded(async () => { if ((await ok()) !== false) close(); });
-        const box = el('div.hwp-dlg', { role: 'dialog', 'aria-label': title },
-            el('form', { onsubmit: e => { e.preventDefault(); run(); } },
-                el('h3', title), body,
-                el('div.hwp-dlg-row', el('button.btn.small', { type: 'button', onclick: close }, '취소'), el('button.btn.small.primary', { type: 'submit' }, '설정'))));
-        box.addEventListener('keydown', e => {
-            if (e.key === 'Escape') { e.stopPropagation(); close(); }
-            else if (e.key === 'Enter' && e.target.tagName === 'SELECT') { e.preventDefault(); run(); }   // 고르는 칸에서도 Enter = 설정
-        });
-        this.wrap.append(box);
-        box.querySelector('input,select')?.focus();
-    }
+    // 작은 대화 상자 (한글의 글자 모양·문단 모양·표 만들기 창처럼). Enter = 설정, Esc = 취소 — D3: 엑셀과 같은 공통 창(../edkit/dialog.js)
+    dialog(title, body, ok, opts = {}) { return editDialog({ title, body, ok, okLabel: '설정', back: () => (this.caret ? this.ime : this.desk), ...opts }); }
 
     // 작은 창들 — 본체는 hwpdlg.js (줄/칸 추가 창은 단축키 Alt+Insert 에서 바로 부름)
     charDialog() { return DL.charDialog(this); }

@@ -15,7 +15,6 @@ import { placeButton } from './hwpplace.js';
 import { KEYS } from './hwpkeys.js';
 import { pickLocal } from './hwpedit.js';
 
-export const COLORS = [['#000000', '검정'], ['#c0392b', '빨강'], ['#1f4e79', '파랑'], ['#00875a', '초록'], ['#7f7f7f', '회색']];
 // 편집 막대 자리: 'left'(문서 왼쪽, 기본 — 선생님 "왼쪽 배치가 더 나은 것 같다") | 'top'(문서 위, 한글 리본처럼) | 'right'
 export const BAR_KEY = 'desk.hwp.bar';
 export const PLACES = [['left', '왼쪽'], ['top', '위'], ['right', '오른쪽']];
@@ -73,7 +72,7 @@ export function buildBar(ed) {
         ed.findBox = el('input.hwp-find', { type: 'search', placeholder: '글 찾기 (Ctrl+F)', oninput: () => ed.renderList() });
         ed.list = el('div.hwp-list');
         const q = (ico, label, keys, fn, opt = {}) => fmt(ico, label, keys, fn, { kind: 'q', ...opt });
-        ed.colorBtn = tile(el('span.hwp-color-a', '가'), '글자 색', '', () => TT.colorMenu(ed, ed.colorBtn, COLORS), { kind: 'q', need: needSlot, tip: '고른 글의 글자 색 — 누르면 색 고르기' });
+        ed.colorBtn = tile(el('span.hwp-color-a', '가'), '글자 색', '', () => TT.colorMenu(ed, ed.colorBtn), { kind: 'q', need: needSlot, tip: '고른 글의 글자 색 — 누르면 색 고르기' });
         ed.markBtn = tile('mark', '형광펜', '', () => TT.markMenu(ed, ed.markBtn), { kind: 'q', need: needSlot, on: (s, ctx) => TX.hasMark(ctx.cp), tip: '고른 글에 형광펜 — 색 고르기·지우기' });
         const quick = quickBox([ed.saveBtn, ed.undoBtn, ed.redoBtn,
             tile('search', '찾기', 'F2 · Ctrl+F', () => TT.findPanel(ed, false), { kind: 'big', tip: '문서 전체에서 찾기 (Ctrl+L 다시 찾기, Ctrl+F2·Ctrl+H 찾아 바꾸기, 표 칸 안도)' })],

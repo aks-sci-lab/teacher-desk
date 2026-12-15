@@ -1,6 +1,7 @@
 // 한글 편집기 복사·붙이기 화면 (K2): Ctrl+C·X·V, 골라 붙이기 Ctrl+Alt+V, 오른쪽 클릭 [붙이기], 표 칸에 표 붙이기 물음.
 // 엔진 일은 hwp/clip.js. 같은 문서면 엔진 안 복사(표·그림·서식 그대로), 다른 문서·한컴·엑셀은 HTML.
 import { el, toast, guarded } from '../ui.js';
+import { editDialog } from '../edkit/dialog.js';
 import * as K from '../hwp/clip.js';
 import * as S from '../hwp/selection.js';
 import * as CB from '../hwp/cellblock.js';
@@ -116,22 +117,14 @@ function fill(ed, d) {
 }
 
 // 작은 창 (골라 붙이기·표 붙이기 물음 같은 틀): choices = [{ label, note, run }]
+// D3: 편집기 공통 창(../edkit/dialog.js), 숫자 글쇠로 바로 고르기
 function choose(ed, title, choices) {
-    ed.wrap.querySelector('.hwp-clip-pick')?.remove();
-    const shut = () => { box.remove(); (ed.caret ? ed.ime : ed.desk).focus({ preventScroll: true }); };
-    const box = el('div.hwp-dlg.hwp-clip-pick', { role: 'dialog', 'aria-label': title },
-        el('h3', title),
-        el('div.hwp-clip-list', ...choices.map((c, i) => el('button.hwp-clip-opt', {
-            type: 'button', onclick: () => { shut(); c.run(); } }, el('b', `${i + 1}. ${c.label}`), c.note ? el('span', c.note) : ''))),
-        el('div.hwp-dlg-row', el('button.btn.small', { type: 'button', onclick: shut }, '취소')));
-    box.addEventListener('keydown', e => {
-        e.stopPropagation();
-        if (e.key === 'Escape') shut();
-        const n = +e.key;
-        if (n >= 1 && n <= choices.length) { e.preventDefault(); shut(); choices[n - 1].run(); }
-    });
-    ed.wrap.append(box);
-    box.querySelector('.hwp-clip-opt')?.focus({ preventScroll: true });
+    let m = null;
+    const pickAt = i => { m.close(); choices[i].run(); };
+    const list = el('div.hwp-clip-list', ...choices.map((c, i) => el('button.hwp-clip-opt', {
+        type: 'button', onclick: () => pickAt(i) }, el('b', `${i + 1}. ${c.label}`), c.note ? el('span', c.note) : '')));
+    m = editDialog({ title, body: list, focus: list.firstChild, cls: 'hwp-clip-pick', back: () => (ed.caret ? ed.ime : ed.desk),
+        keys: e => { const n = +e.key; if (n >= 1 && n <= choices.length && !e.ctrlKey && !e.altKey) { e.preventDefault(); pickAt(n - 1); return true; } return false; } });
 }
 
 function askTable(ed, d) {

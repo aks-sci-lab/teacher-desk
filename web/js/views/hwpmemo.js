@@ -4,6 +4,7 @@
 // · 목록: [입력] '메모 목록' — 쪽·달린 글·내용 첫 줄, 누르면 그 자리로 가서 작은 창. '문서에 메모 보이기' 끄고 켜기
 // 한컴 단축키만 쓰기로 해서(12-14) 메모 글쇠는 따로 두지 않음
 import { el, toast, guarded } from '../ui.js';
+import { editDialog } from '../edkit/dialog.js';
 import { icon } from '../icons.js';
 import { store } from '../store.js';
 import * as M from '../hwp/memo.js';
@@ -166,9 +167,9 @@ export const memoAt = (ed, pos) => (pos && ed.doc ? M.at(ed.doc, pos, memos(ed))
 // 메모 목록 창
 export function listDialog(ed) {
     close(ed);
-    ed.pane.querySelector('.hwp-dlg')?.remove();
     const list = memos(ed);
-    const shut = () => { box.remove(); (ed.caret ? ed.ime : ed.desk).focus({ preventScroll: true }); };
+    let dlg = null;
+    const shut = () => dlg.close();
     const show = el('input', { type: 'checkbox', checked: shown() });
     show.addEventListener('change', () => {
         try { localStorage.setItem(SHOW_KEY, show.checked ? 'on' : 'off'); } catch { /* 저장 못 해도 이번엔 */ }
@@ -183,14 +184,10 @@ export function listDialog(ed) {
             onclick: () => { shut(); go(ed, m); },
         }, el('b', `${i + 1}`), el('span.hwp-memo-where', page > 0 ? `${page}쪽${anchored ? ` · “${anchored}”` : ''}` : '다른 곳'), el('span', firstLine(m.text)));
     };
-    const box = el('div.hwp-dlg.hwp-memo-list', { role: 'dialog', 'aria-label': '메모 목록' },
-        el('h3', `메모 ${list.length}개`),
-        el('label.hwp-memo-show', show, ' 문서에 메모 보이기'),
-        list.length ? el('div.hwp-memo-rows', ...list.map(row)) : el('p.small.muted', '이 문서에는 메모가 없어요. 글을 고르고 [메모]를 누르면 달 수 있어요.'),
-        el('div.hwp-dlg-row', el('button.btn.small', { type: 'button', onclick: shut }, '닫기')));
-    box.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Escape') shut(); });
-    ed.wrap.append(box);
-    (box.querySelector('.hwp-memo-row:not([disabled])') || box.querySelector('button')).focus({ preventScroll: true });
+    const rows = list.length ? el('div.hwp-memo-rows', ...list.map(row)) : el('p.small.muted', '이 문서에는 메모가 없어요. 글을 고르고 [메모]를 누르면 달 수 있어요.');
+    // D3: 편집기 공통 창(../edkit/dialog.js)
+    dlg = editDialog({ title: `메모 ${list.length}개`, body: [el('label.hwp-memo-show', show, ' 문서에 메모 보이기'), rows], cancelLabel: '닫기', cls: 'hwp-memo-list',
+        focus: rows.querySelector?.('.hwp-memo-row:not([disabled])'), back: () => (ed.caret ? ed.ime : ed.desk) });
 }
 
 // 메모 자리로 가서 작은 창 열기

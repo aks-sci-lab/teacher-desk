@@ -40,7 +40,7 @@ fs.mkdirSync(OUT, { recursive: true });
     await p.keyboard.type('김가온 학생 발표 자료'); await p.keyboard.press('Enter');
     await p.keyboard.type('이하늘 학생 실험 보고서'); await p.keyboard.press('Enter');
     await p.evaluate(() => document.querySelector('.hwp-tool[aria-label="표 만들기"]')?.click()); await p.waitForTimeout(400);
-    await p.evaluate(() => { const d = document.querySelector('.hwp-dlg'); const ok = d && [...d.querySelectorAll('button')].find(x => /만들기|넣기|설정/.test(x.textContent)); ok?.click(); });
+    await p.evaluate(() => { const d = document.querySelector('.ed-dlg-box'); const ok = d && [...d.querySelectorAll('.modal-foot button')].find(x => /만들기|넣기|설정/.test(x.textContent)); ok?.click(); });
     await p.waitForTimeout(900);
     // 표를 만들면 커서가 첫 칸에 있음 → 그 자리를 표 칸으로 씀
     const cellAt = await p.evaluate(() => { const c = document.querySelector('.hwp-caret'); const r = c?.getBoundingClientRect(); return r && r.height ? { x: r.x + 6, y: r.y + r.height / 2 } : null; });
@@ -61,6 +61,7 @@ fs.mkdirSync(OUT, { recursive: true });
     await p.keyboard.press('F2'); await p.waitForTimeout(400); await shot('h07_find'); await esc();
     await p.keyboard.press('Control+F2'); await p.waitForTimeout(400); await shot('h08_replace'); await esc();
     await p.evaluate(() => document.querySelector('.hwp-tool[aria-label="글자 색"]')?.click()); await shot('h09_color'); await esc();
+    await p.evaluate(() => document.querySelector('.hwp-tool[aria-label="형광펜"]')?.click()); await shot('h09b_mark'); await esc();   // D3 같은 색 판
     await p.evaluate(() => { const k = document.querySelector('.hwp-panel details.hwp-keys'); if (k) { k.open = true; k.scrollIntoView(); } }); await shot('h10_keys');
     await p.evaluate(() => { const k = document.querySelector('.hwp-panel details.hwp-keys'); if (k) k.open = false; document.querySelector('.hwp-panel')?.scrollTo(0, 0); });
     await p.evaluate(() => document.querySelector('.hwp-seg [data-place="top"]')?.click()); await p.waitForTimeout(500); await shot('h11_bar_top');
@@ -91,8 +92,9 @@ fs.mkdirSync(OUT, { recursive: true });
     await p.mouse.click(first.x, first.y + first.h); await p.waitForTimeout(200);
     await p.keyboard.press('Control+1'); await p.waitForTimeout(400); await shot('x04_fmt_dlg'); await esc();
     await p.keyboard.press('Control+h'); await p.waitForTimeout(400); await shot('x05_find'); await esc();
-    const fmtBtn = await p.$('.xlsx-fbar button[title*="색"], .xlsx-fbar .hwp-mini[title*="색"]');
-    if (fmtBtn) { await fmtBtn.click(); await shot('x06_fmt_menu'); await esc(); }
+    for (const [lbl, n] of [['글자 색', 'x06_color'], ['채우기', 'x06_fill']]) {   // D3: 한글과 같은 색 고르기 팝오버
+        await p.evaluate(l => [...document.querySelectorAll('.xlsx-panel .hwp-tool')].find(x => x.getAttribute('aria-label') === l)?.click(), lbl); await shot(n); await esc();
+    }
     await p.evaluate(() => { const k = document.querySelector('.xlsx-panel details.hwp-keys'); if (k) { k.open = true; k.scrollIntoView(); } }); await shot('x07_keys');
 
     // 위쪽 탭 오른쪽 클릭(⧉ 떠 있는 창으로) → 떠 있는 창 머리 오른쪽 클릭 (docwin 메뉴)

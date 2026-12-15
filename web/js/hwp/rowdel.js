@@ -47,17 +47,10 @@ export function deleteRow(doc, info) {
     return { sec: info.sec, para: info.pp, off: doc.getCellParagraphLengthByPath(info.sec, info.pp, J(path)), cell: { pp: info.pp, path } };
 }
 
-// '이 줄 지울까요?' 작은 팝업 (확인 Enter · 취소 Esc)
+// '이 줄 지울까요?' 작은 팝업 (확인 Enter · 취소 Esc) — D3: 편집기 공통 창(../edkit/dialog.js)
 export async function ask(ed, onYes) {
-    const { el } = await import('../ui.js');   // 엔진 시험(DOM 없음)에서 화면 부품을 안 부르려고 늦게 불러옴
-    ed.pane.querySelector('.hwp-dlg')?.remove();
-    const close = () => { box.remove(); ed.ime?.focus({ preventScroll: true }); };
-    const yes = el('button.btn.small.primary', { type: 'button', onclick: () => { close(); onYes(); } }, '줄 지우기');
-    const box = el('div.hwp-dlg', { role: 'dialog', 'aria-label': '표의 줄 지우기' },
-        el('h3', '이 줄을 지울까요?'),
-        el('div.hwp-dlg-body', '이 줄은 모두 비어 있어요. 표에서 이 줄을 없애요 (Ctrl+Z 로 되돌릴 수 있어요).'),
-        el('div.hwp-dlg-row', el('button.btn.small', { type: 'button', onclick: close }, '취소'), yes));
-    box.addEventListener('keydown', e => { if (e.key === 'Escape') { e.stopPropagation(); close(); } });
-    ed.wrap.append(box);
-    yes.focus();
+    const [{ el }, { editDialog }] = await Promise.all([import('../ui.js'), import('../edkit/dialog.js')]);   // 엔진 시험(DOM 없음)에서 화면 부품을 안 부르려고 늦게 불러옴
+    editDialog({ title: '이 줄을 지울까요?', okLabel: '줄 지우기', back: () => ed.ime,
+        body: el('p', '이 줄은 모두 비어 있어요. 표에서 이 줄을 없애요 (Ctrl+Z 로 되돌릴 수 있어요).'),
+        ok: () => { onYes(); } });
 }
