@@ -37,7 +37,7 @@ export function buildBar(ed) {
         const where = ed.src.blank ? '새 문서 — 저장하면 만든 문서에' : ed.src.copy ? '복사본으로 열림 (원본 그대로)' : ed.src.path ? `업무 폴더${dir ? ` › ${dir}` : ''}`
             : ed.src.output ? '만든 문서' : '내 PC 에서 연 파일';
         ed.fileHead = fileHead(el('span.hwp-file-ico', ed.ext.toUpperCase()),
-            [ed.headName = el('b', stem), el('span.hwp-file-where', ed.headWhere = el('span', where), ' · ', ed.pages), ed.state,
+            [ed.headName = el('b', stem), el('span.hwp-file-where', ed.headWhere = el('span', where)), ed.state,
                 ed.placeBtn = placeButton(ed)],   // F2 만든 문서 → [📁 업무 폴더로] (hwpplace.js)
             () => setFold(ed.wrap, true), { title: ed.src.path || ed.src.name });
         ed.tools = [];   // [단추, 쓸 수 있는지(s, ctx) → true | '까닭', 눌림 상태(s, ctx) → bool]

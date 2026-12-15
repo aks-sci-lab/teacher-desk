@@ -9,6 +9,7 @@ import {
 import { viewButton, drawViewButton } from '../hwp/viewmode.js';
 import { buildPanel, promptRenameSheet } from './xlsxtools.js';
 import { barFolded } from '../edkit/bar.js';
+import { statusBar } from '../edkit/status.js';
 import { rebaseAfterSave, askOnConflict } from './xlsxsave.js';
 import { renderGrid, renderBody, scrollToCell } from './xlsxgrid.js';
 import { effStyle, formatValue, styleClass, fmtDiffs, snapshotFmt, parseInput, applyFmt } from './xlsxfmt.js';
@@ -91,13 +92,13 @@ class XlsxEditor {
             this._scrollRaf = requestAnimationFrame(() => { this._scrollRaf = 0; renderBody(this); placeGridExtras(this); });
         });
         setupGridExtras(this);
-        this.sheetBar = el('div.xlsx-sheets');
-        this.statsEl = el('span.xlsx-stats', '');
+        const stBar = statusBar('xlsx-status');   // D4 아래 상태 줄: 시트 탭 · 고른 칸 합계·평균 (한글 편집기와 같은 모양, edkit/status.js)
+        this.sheetBar = stBar.where; this.statsEl = stBar.sum;
 
         const main = el('div.xlsx-main',
             this.bannerEl,
             el('div.xlsx-fx', this.refEl, el('span.xlsx-fx-lbl', 'fx'), this.fxInp),
-            this.filterBar, this.gridWrap, this.sheetBar);
+            this.filterBar, this.gridWrap, stBar.bar);
         this.wrap = el(`div.xlsx-wrap${barFolded() ? '.fold' : ''}`, panel, main);   // D2 막대 접기는 파일 머리 « (한글 편집기와 같은 자리·같은 기억)
         clear(this.pane, this.wrap);
         this.setViewing(this.viewing);
@@ -354,7 +355,6 @@ class XlsxEditor {
         if (!this.existing) {
             items.push(el('button.btn.small', { type: 'button', onclick: () => { this.sheets.push(normalizeSheet({ name: `Sheet${this.sheets.length + 1}`, rows: [['']] }, this.sheets.length)); this.active = this.sheets.length - 1; this.sel = { r: 0, c: 0 }; this.selEnd = { r: 0, c: 0 }; this.renderSheets(); this.renderGrid(); this.markDirty(); } }, '+ 시트'));
         }
-        items.push(this.statsEl);
         clear(this.sheetBar, ...items);
     }
 
@@ -401,7 +401,8 @@ class XlsxEditor {
             if (res.target_output) this.targetOutput = res.target_output;
             this.savedName = res.saved_as;
             const now = new Date();
-            this.setState(`✓ 저장됨 ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')} · ${res.saved_as}`, false);
+            this.setState(`✓ 저장됨 ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`, false);   // 한글과 같은 말, 파일 이름은 풍선말 (D4)
+            this.stateEl.title = `저장한 파일: ${res.saved_as}`;
             emit('outputs-changed');
             toast(res.in_place ? `${res.saved_as} 에 바로 저장했어요. 저장 전 내용은 [판 기록]에서 되돌릴 수 있어요.` : `저장했습니다: ${res.saved_as}`);
             return true;

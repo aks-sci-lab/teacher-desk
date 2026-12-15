@@ -318,16 +318,7 @@
     user-select: text;
 }
 
-.xlsx-sheets {
-    display: flex;
-    align-items: center;
-    gap: var(--sp-1);
-    padding: var(--sp-1) var(--sp-2);
-    background: var(--surface-2);
-    border-top: 1px solid var(--line);
-    overflow-x: auto;
-    flex: none;
-}
+/* 시트 탭 줄은 D4 부터 두 편집기 같은 아래 상태 줄(editor.css .ed-status)의 왼쪽 칸 */
 
 .xlsx-shtab {
     display: inline-flex;
@@ -364,14 +355,6 @@
     color: var(--danger);
 }
 
-.xlsx-stats {
-    margin-left: auto;
-    font-size: var(--t-sm);
-    color: var(--muted);
-    font-weight: 600;
-    white-space: nowrap;
-    padding: 0 var(--sp-2);
-}
 
 /* 🕘 판 기록 (12-10 점검 부장 어-7) */
 .xlsx-vers { display: grid; gap: 4px; min-width: 320px; padding: 4px 20px 16px; }
