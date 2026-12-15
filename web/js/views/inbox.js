@@ -10,6 +10,7 @@ import { itemReader, aiSummary, openItemFile } from '../readable.js';
 import { openOriginal, openFile, imageGrid } from './inbox-original.js';
 import { openPopover, closePopover } from '../popover.js';
 import { undoToast, finishedText } from '../undo.js';
+import { josa } from '../josa.js';
 
 let filter = { status: 'active', source: '' };
 let items = [];
@@ -105,7 +106,7 @@ function renderSide(body, actions) {
             : null,
         !pickMode && el('button.row-del', { title: '이 항목 지우기', onclick: guarded(async e => {
             e.stopPropagation();
-            if (!(await askConfirm(`「${it.title}」을(를) 지울까요?\n일정 후보도 함께 지워지고, 되돌릴 수 없습니다.`, { title: '자료 지우기', ok: '지우기', danger: true }))) return;
+            if (!(await askConfirm(`${josa(`「${it.title}」`, '을')} 지울까요?\n일정 후보도 함께 지워지고, 되돌릴 수 없습니다.`, { title: '자료 지우기', ok: '지우기', danger: true }))) return;
             await api.del(`/api/items/${it.id}`);
             closeItemTabs(it.id);
             await loadItems();

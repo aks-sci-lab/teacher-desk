@@ -8,6 +8,7 @@ import { el, toast, guarded, modal, askConfirm } from '../ui.js';
 import { srcLine, dropZone, pickSrc, lastYearList } from './evalplan-src.js';
 import { fillForm } from './evalplan-form.js';
 import { emptyPlan } from './evalplan-guide.js';
+import { josa } from '../josa.js';
 
 const FILLED = { file: '파일에서', ai: 'AI', changed: '결재 뒤 고침' };   // changed: 결재 끝 뒤 고친 줄(12-10 정-마)
 
@@ -46,7 +47,7 @@ export function editSubject(s, onSaved, onDeleted) {
         const body = { name: name.value, grade: grade.value, classes: classes.value, teachers: teachers.value };
         const r = s ? await api.put(`/api/evalplan/subject/${s.id}`, body) : await api.post('/api/evalplan/subject', body);
         m.close();
-        toast(s ? '과목 정보를 고쳤어요.' : `'${r.name}' 을(를) 더했어요. 이 학기 평가계획서를 써 보세요.`);
+        toast(s ? '과목 정보를 고쳤어요.' : `${josa(`'${r.name}'`, '을')} 더했어요. 이 학기 평가계획서를 써 보세요.`);
         await onSaved?.(r);
     });
     const remove = guarded(async () => {

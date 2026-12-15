@@ -4,6 +4,7 @@
 // 서버는 desk/api/selfeval.py, 동작은 desk/selfeval.py.
 import { api } from '../api.js';
 import { el, toast, guarded, modal } from '../ui.js';
+import { josa } from '../josa.js';
 
 const ST = { draft: '준비', open: '열림', closed: '닫힘' };
 
@@ -46,7 +47,7 @@ function addClass(d, list, call) {
         if (!name.value.trim()) { name.focus(); return; }
         m.close();
         call({ action: 'add', name: name.value.trim(), count: Number(n.value) || 30, first_name: firstName?.value.trim() || '' },
-            `${name.value.trim()} 을(를) 더했어요. 명렬을 넣고 [▶ 학생에게 열기]를 눌러 주세요.`);
+            `${josa(name.value.trim(), '을')} 더했어요. 명렬을 넣고 [▶ 학생에게 열기]를 눌러 주세요.`);
     };
     const m = modal({ title: '+ 반 더하기', body: el('div.wb-form',
         el('p.small', '문항은 그대로 같이 쓰고, 이 반만의 인증코드·명렬·열기·답이 새로 생겨요.'),

@@ -4,6 +4,7 @@ import { api } from '../api.js';
 import { el, clear, guarded, toast, modal, askConfirm } from '../ui.js';
 import { workFolderLine } from './workfolder.js';
 import { moveDeskFiles } from '../tidydrag.js';   // F-b 끌어 놓기와 같은 옮기기·[되돌리기]
+import { josa } from '../josa.js';
 
 export function fileActions({ getTree, afterChange }) {
     const askRename = f => {
@@ -53,7 +54,7 @@ export function fileActions({ getTree, afterChange }) {
     // 0.6.107 선생님 2026-12-03 "격리된 폴더 내부에서만 삭제": 여기서는 격리 폴더로 옮기기만 (영구 삭제는 정리 도우미 › 격리 폴더에서만)
     const askTrash = f => {
         const m = modal({ title: '격리 폴더로 보내기', body: el('div',
-            el('p', `'${f.name}' 을(를) 업무 폴더 안 격리 폴더('_중복격리')로 옮깁니다.`),
+            el('p', `${josa(`'${f.name}'`, '을')} 업무 폴더 안 격리 폴더('_중복격리')로 옮깁니다.`),
             el('p.small.muted', '지우지 않고 격리 폴더로 옮겨요. 🧹 정리 › 되돌리기 › 격리 폴더에서 되돌릴 수 있어요.')),
             actions: [el('button.btn.danger', { type: 'button', onclick: guarded(async () => {
                 await api.post('/api/tidy/trash', { paths: [f.path] });
@@ -61,7 +62,7 @@ export function fileActions({ getTree, afterChange }) {
             }) }, '격리 폴더로')] });
     };
     const copyText = async (t, what) => {
-        try { await navigator.clipboard.writeText(t); toast(`${what}을(를) 복사했습니다`); }
+        try { await navigator.clipboard.writeText(t); toast(`${josa(what, '을')} 복사했습니다`); }
         catch (e) { toast('복사하지 못했습니다. 브라우저가 막았을 수 있어요.'); }
     };
     return { askRename, askMove, askTrash, copyText };

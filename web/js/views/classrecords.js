@@ -6,6 +6,7 @@ import { el, clear, guarded, toast, todayIso, ddayInfo, longDate, dayLabel, askC
 import { refreshSide, findTab, openPopup } from '../shell.js';
 import { store } from '../store.js';
 import { createFileDropZone } from '../filedrag.js';
+import { josa } from '../josa.js';
 
 const rerender = () => findTab('classroom')?.rerender();
 let names = new Map();
@@ -80,7 +81,7 @@ function newTaskForm() {
         try {
             const t = await api.post('/api/class/tasks', { title: title.value, due: due.value || null });
             title.value = '';
-            toast(`'${t.title}' 을(를) 더했습니다`);
+            toast(`${josa(`'${t.title}'`, '을')} 더했습니다`);
             await loadTasks();
             rerender();
         } finally { busy = false; }
