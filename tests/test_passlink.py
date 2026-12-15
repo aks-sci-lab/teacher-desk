@@ -11,7 +11,7 @@ ROOT = Path(__file__).resolve().parent.parent
 CODEC = next((c for c in (ROOT / "pass" / "pass-codec.js", ROOT.parent / "pass" / "pass-codec.js") if c.is_file()), None)
 PASS = {"kind": "out", "serial": "2026-0007", "student_name": "김민준", "student_number": 7, "date": "2026-10-30",
         "time_out": "13:30", "time_return": "14:30", "reason": "병원 진료", "share_reason": 0}
-SCHOOL = {"school_name": "천상고등학교", "grade": "2", "class_no": "3", "teacher_name": "홍길동"}
+SCHOOL = {"school_name": "한결고등학교", "grade": "2", "class_no": "3", "teacher_name": "홍길동"}
 BASE = "https://aks-sci-lab.github.io/teacher-desk/"
 
 
@@ -34,4 +34,4 @@ class PassLinkTests(unittest.TestCase):
         got = json.loads(out)
         self.assertEqual((got["name"], got["number"], got["kind"], got["timeOut"], got["timeReturn"], got["reason"]),
                          ("김민준", 7, "out", "13:30", "14:30", ""))
-        self.assertEqual((got["school"], got["className"], got["teacher"]), ("천상고등학교", "2학년 3반", "홍길동"))
+        self.assertEqual((got["school"], got["className"], got["teacher"]), ("한결고등학교", "2학년 3반", "홍길동"))

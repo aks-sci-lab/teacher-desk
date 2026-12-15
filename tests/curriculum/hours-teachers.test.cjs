@@ -313,7 +313,7 @@ test("교원 구성: 총 교사 수 직접 입력, 비교과는 교과 평균에
   // 엑셀: 첫 시트는 원래 양식(교사시수표), 교원 구성은 따로 시트(전체 교원 기준 평균은 참고 줄).
   settings["2027"].totalTeachers = 12;
   const stats = ctx.computeHoursStats("2027");
-  const sheets = ctx.buildHoursWorkbookSheets(stats, { schoolName: "천상고등학교", date: new Date(2026, 9, 1) });
+  const sheets = ctx.buildHoursWorkbookSheets(stats, { schoolName: "한결고등학교", date: new Date(2026, 9, 1) });
   assert.deepEqual(plain(sheets.map((sheet) => sheet.name)).slice(0, 3), ["2027 교사시수표", "과목별 상세", "교원 구성"]);
   const staffSheet = sheets[2].rows;
   const labels = staffSheet.map((row) => row[0]?.v);
@@ -381,7 +381,7 @@ test("교양은 다른 교과 교사가 맡음: 0명이 기본, '타교과 담�
   assert.ok(stats.issues.some((issue) => issue.level === "info" && issue.text.includes("타교과 담당(미지정)")));
   assert.ok(!stats.recommendation.rows.some((row) => row.id === "교양"), "추천에서 뺌(최소 1명 규칙 없음)");
   assert.ok(stats.recommendation.notes.some((note) => note.includes("타교과 담당(미지정)")));
-  const model = ctx.hoursFormModel(stats, { schoolName: "천상고등학교", date: new Date(2026, 9, 1) });
+  const model = ctx.hoursFormModel(stats, { schoolName: "한결고등학교", date: new Date(2026, 9, 1) });
   const cells = [...model.cells.values()];
   assert.ok(cells.some((cell) => cell.v === "타교과 담당\n(미지정)"), "시수표 비고");
   assert.ok(!cells.some((cell) => typeof cell.v === "number" && !Number.isFinite(cell.v)), "NaN·Infinity 칸 없음");
@@ -393,7 +393,7 @@ test("교양은 다른 교과 교사가 맡음: 0명이 기본, '타교과 담�
   assert.equal(korean.hours["1"], stats.departments.find((department) => department.id === "국어").hours["1"] + 10);
   assert.equal(assigned.departments.find((department) => department.id === "교양").otherUnassigned, false);
   // 엑셀 '교사 수 추천' 시트: 규칙·단계 기록·증감 순위(전년 자료 없으면 안내).
-  const sheet = ctx.buildHoursWorkbookSheets(stats, { schoolName: "천상고등학교", date: new Date(2026, 9, 1) }).find((item) => item.name === "교사 수 추천");
+  const sheet = ctx.buildHoursWorkbookSheets(stats, { schoolName: "한결고등학교", date: new Date(2026, 9, 1) }).find((item) => item.name === "교사 수 추천");
   const texts = sheet.rows.flat().map((cell) => cell?.v);
   assert.match(texts[0], /19시간 초과면 증, 증해서 13시간 이하면 순회교사 지원/);
   assert.ok(texts.includes("추천 단계 기록"));
@@ -402,7 +402,7 @@ test("교양은 다른 교과 교사가 맡음: 0명이 기본, '타교과 담�
   settings["2027"].previousTeachers = { "국어": 1 };
   const withPrevious = ctx.computeHoursStats("2027");
   assert.equal(withPrevious.yearChange.hasPrevious, true);
-  const rows = ctx.buildHoursWorkbookSheets(withPrevious, { schoolName: "천상고등학교", date: new Date(2026, 9, 1) }).find((item) => item.name === "교사 수 추천").rows;
+  const rows = ctx.buildHoursWorkbookSheets(withPrevious, { schoolName: "한결고등학교", date: new Date(2026, 9, 1) }).find((item) => item.name === "교사 수 추천").rows;
   const header = rows.findIndex((row) => row[0]?.v === "교과" && row[1]?.v === "전년 1인당(1년)");
   assert.ok(header > 0);
   assert.equal(rows[header + 1][0].v, "국어");
@@ -534,7 +534,7 @@ test("전년도 교사시수표 왕복: 앱이 내보낸 교사시수표(병합�
   const settings = { "2026": { classCounts: { "1": 10, "2": 0, "3": 0 }, creativeHours: 2, teachers } };
   const ctx = statsContext(settings, { "2026": plan["2027"], "2025": [], "2024": [] });
   const stats = ctx.computeHoursStats("2026");
-  const model = ctx.hoursFormModel(stats, { schoolName: "천상고등학교", date: new Date(2025, 9, 1) });
+  const model = ctx.hoursFormModel(stats, { schoolName: "한결고등학교", date: new Date(2025, 9, 1) });
   // 모델 칸(1부터 센 행) → 시트 행(0부터), 병합은 아래·옆 칸에 같은 값(expandMergedCells).
   const rows = [];
   for (const [key, cell] of model.cells) { const [r, c] = key.split(":").map(Number); (rows[r - 1] ||= [])[c] = cell.v ?? ""; }
