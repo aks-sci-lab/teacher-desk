@@ -3,11 +3,13 @@
 import { api } from '../api.js';
 import { icon } from '../icons.js';
 import { el, clear, guarded, toast, todayIso, ddayInfo, longDate, dayLabel, askConfirm, whenLabel } from '../ui.js';
-import { refreshSide, findTab, openPopup } from '../shell.js';
+import { refreshSide, openPopup } from '../shell.js';
+import { classTab } from './classnav.js';
 import { store } from '../store.js';
 import { createFileDropZone } from '../filedrag.js';
+import { josa } from '../josa.js';
 
-const rerender = () => findTab('classroom')?.rerender();
+const rerender = () => classTab()?.rerender();
 let names = new Map();
 const setStudents = list => { names = new Map((list || []).map(s => [s.number, s.name])); };
 const who = n => `${n} ${names.get(n) || ''}`;
@@ -80,7 +82,7 @@ function newTaskForm() {
         try {
             const t = await api.post('/api/class/tasks', { title: title.value, due: due.value || null });
             title.value = '';
-            toast(`'${t.title}' 을(를) 더했습니다`);
+            toast(`${josa(`'${t.title}'`, '을')} 더했습니다`);
             await loadTasks();
             rerender();
         } finally { busy = false; }
@@ -242,7 +244,7 @@ export function renderCounsel(pane) {
         const d = counselData;
         clear(body,
             el('div.cl-head', el('h1', ro ? `상담 기록 · ${d.year}학년도 보관함` : '상담 기록'),
-                el('span.muted', ro ? `${d.year}.3.1 ~ ${d.year + 1}.2.말` : `${d.year}학년도 (${d.year}.3.1부터) · 왼쪽에서 학생을 고르면 그 학생의 기록을 모아 봅니다. 지난 학년도는 왼쪽 위 '학년도'의 보관함에서 봅니다.`),
+                el('span.muted', ro ? `${d.year}.3.1 ~ ${d.year + 1}.2.말` : `${d.year}학년도 (${d.year}.3.1부터) · [📋 상담 목록]에서 학생을 고르면 그 학생의 기록을 모아 봅니다. 지난 학년도는 '학년도'에서 고릅니다.`),
                 el('span.spacer'),
                 !ro && el('button.btn', { onclick: () => openCallImport(), title: '휴대폰 백업 앱이 내보낸 통화·문자 파일로 상담 기록 초안 만들기' }, icon('phone'), '통화·문자 불러오기'),
                 !ro && el('button.btn.primary', { onclick: () => openCounselForm({}) }, '+ 상담 기록'),

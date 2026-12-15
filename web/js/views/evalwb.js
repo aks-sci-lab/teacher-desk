@@ -21,6 +21,7 @@ import { stepBar } from './evalwb-steps.js';
 import { selfView } from './evalwb-selfview.js';
 import { blockCount, cloneSheet, isEmptySheet, totalPoints } from './evalwb-sheet.js';
 import { MODES, TABLET_ONLY, askMode, modeOf, paperStep } from './evalwb-mode.js';
+import { josa } from '../josa.js';
 
 const ORIENT_KEY = 'desk.evalwb.orient';
 const DEVICES = { portrait: ['세로', 820], landscape: ['가로', 1180] };   // 태블릿(아이패드 기준) 너비
@@ -232,7 +233,7 @@ export function createWorkbench({ onStep, onMode, onBack, onOpen, side } = {}) {
         const r = await api.postBytes('/api/evalwb/from-doc', { name: doc.name, mode: m }, doc.bytes);
         wb.step = 'plan';
         await load(r.draft.id);
-        const me = `📤 ${doc.name} 을(를) 수행평가로 바꿔 줘 (${MODES[m].title})`;
+        const me = `📤 ${josa(doc.name, '을')} 수행평가로 바꿔 줘 (${MODES[m].title})`;
         runDockTask({ me,
             note: `📄 문서 ${Number(r.chars || 0).toLocaleString()}자${r.truncated ? '(앞부분)' : ''} 함께 보냄`,
             wait: 'AI 가 문서의 문항을 블록과 채점 기준표로 바꾸는 중… (1~3분)',

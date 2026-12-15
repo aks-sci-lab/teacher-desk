@@ -165,7 +165,7 @@
     .brief3 .todo-list li.todo > .ai-txt { grid-column: 3 / 8; }
     .brief3 .todo-list li.todo > .due { grid-column: 3 / 8; grid-row: 2; justify-self: start; margin-left: 2px; }
 }
-.brief3 .todo-list li.todo > .todo-memo:not(.has) { position: absolute; right: 28px; top: 50%; transform: translateY(-50%); background: var(--surface); }
+/* 12-15 고-6: 메모 단추가 위에 떠서(absolute) 날짜·'AI' 표시를 가리던 것 → 제자리(칸 6)에 둠. 늘 흐리게 보임(12-11) */
 
 /* ---- 받은 자료 칸 */
 .inb { list-style: none; margin: 0; padding: 0; }

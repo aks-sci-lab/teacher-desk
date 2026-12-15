@@ -990,7 +990,7 @@ function navStatus(g) {
 }
 
 // 설정 묶음 아이콘 (이모지 대신 선 아이콘, 0.6.0)
-const SET_ICON = { general: 'school', collect: 'inbox', folder: 'files', schedule: 'calendar', attendance: 'attendance', telegram: 'send',
+const SET_ICON = { general: 'school', menus: 'justify', evalcloud: 'exam', mydata: 'archive', collect: 'inbox', folder: 'files', schedule: 'calendar', attendance: 'attendance', telegram: 'send',
     ai: 'spark', capture: 'globe', cloud: 'cloud', update: 'wrench' };
 
 function renderSettings(pane) {

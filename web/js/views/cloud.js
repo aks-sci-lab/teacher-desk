@@ -148,7 +148,7 @@ function loginBox() {
                     }) }, '로그아웃'),
                     el('button.btn.small', { type: 'button', onclick: checkDrive }, '연결 시험'))
                 : el('div',
-                    !c.client && el('p.set-bad.small', '구글 로그인 정보(클라이언트 ID)가 없습니다. 아래 준비 도우미를 따라 만들고 받은 JSON 파일을 넣으면 됩니다 (업무 데스크를 나눠 준 선생님께 받아도 됩니다).'),
+                    !c.client && el('p.muted.small', '쓰려면 구글 로그인 정보(JSON 파일)가 먼저 있어야 해요. 아래 준비 도우미로 만들거나, 업무 데스크를 나눠 준 선생님께 받으세요.'),   // 12-15 어색 9: 꺼 둔 선택 기능인데 빨간 오류처럼 보이던 것
                     !c.client && ownerGuide(true),
                     el('button.btn.primary', { type: 'button', disabled: !c.client, onclick: guarded(async () => {
                         const r = await api.post('/api/cloud', { action: 'login' });

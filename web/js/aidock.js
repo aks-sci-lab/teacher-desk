@@ -304,7 +304,7 @@ function build() {
         } finally {
             busy = false;
             send.disabled = false;
-            log.scrollTop = log.scrollHeight;
+            log.scrollTop = pending.node.offsetHeight > log.clientHeight - 16 ? log.scrollTop + pending.node.getBoundingClientRect().top - log.getBoundingClientRect().top - 8 : log.scrollHeight;   // 긴 답은 첫 줄부터 (12-15 어색 2)
             menuScope.flush();   // 답을 기다리는 동안 메뉴를 바꿨으면 이제 그 메뉴 대화로
         }
     };
@@ -458,7 +458,7 @@ function build() {
         } finally {
             busy = false;
             send.disabled = false;
-            log.scrollTop = log.scrollHeight;
+            log.scrollTop = pending.node.offsetHeight > log.clientHeight - 16 ? log.scrollTop + pending.node.getBoundingClientRect().top - log.getBoundingClientRect().top - 8 : log.scrollHeight;   // 긴 답은 첫 줄부터 (12-15 어색 2)
             menuScope.flush();   // 답을 기다리는 동안 메뉴를 바꿨으면 이제 그 메뉴 대화로
         }
     };

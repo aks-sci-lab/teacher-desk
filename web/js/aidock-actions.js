@@ -12,6 +12,7 @@ import { openAbsenceForm } from './views/absence.js';
 import { openDocuments } from './views/documents.js';
 import { openFiles } from './lazyviews.js';   // 업무 폴더 화면은 처음 열 때 받음 (12-11)
 import { rulesPanel } from './views/tidyrules-ui.js';
+import { josa } from './josa.js';
 
 const TYPES = ['질병', '출석인정', '기타', '미인정'];
 const REASON = { 질병: '질병(병결)', 출석인정: '출석인정', 기타: '기타', 미인정: '미인정' };
@@ -169,7 +170,7 @@ function coolCard(plan, ctx) {
         clear(people, r.people.length
             ? r.people.map((p, i) => el('label.check', el('input', { type: 'radio', name: `cool-${r.token}`, value: i, checked: r.people.length === 1, onchange: ready }),
                 el('span', `${p.name} · ${p.dept || '부서 없음'}`, p.names ? el('small.muted', ` (${p.names.join(', ')})`) : null)))
-            : el('p.small', `조직도에서 '${to.value.trim()}' 을(를) 찾지 못했습니다. 조직도에 보이는 이름 그대로 적어 주세요.`));
+            : el('p.small', `조직도에서 ${josa(`'${to.value.trim()}'`, '을')} 찾지 못했습니다. 조직도에 보이는 이름 그대로 적어 주세요.`));
         c.status.textContent = r.people.length > 1 ? `같은 이름이 ${r.people.length}명입니다. 부서를 골라 주세요.` : '';
         // 2026-12-09 진짜 PC 점검: 이름을 찾은 뒤에도 '받는 사람을 알아듣지 못했습니다' 가 남아 있었음
         if (r.people.length) for (const li of warns?.querySelectorAll('li') || []) if (/받는 사람|내 이름/.test(li.textContent)) li.remove();

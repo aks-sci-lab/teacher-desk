@@ -23,7 +23,7 @@ function consoleSteps() {
             el('li', '아래에 쓰는 이메일·비밀번호로 [처음이면 계정 만들기].'),
             el('li', '연결되면 나오는 [규칙 복사]를 누르고, Firestore → 규칙에 붙여 넣은 뒤 [게시].')),
         el('div.row', link('① 로그인 방법 열기', `${CONSOLE}/authentication/providers`), link('③ 규칙 화면 열기', `${CONSOLE}/firestore/databases/-default-/rules`)),
-        el('p.hint', '자세한 설명은 docs/EVAL-CLOUD-SETUP.md 에 있어요. 클라우드에는 문항·인증코드·학생 답만 올라가고, 학생 이름은 이 PC 에만 남아요.'));
+        el('p.hint', '클라우드에는 문항·인증코드·학생 답만 올라가고, 학생 이름은 이 PC 에만 남아요.'));
 }
 
 function connectForm(paint) {

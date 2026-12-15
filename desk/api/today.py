@@ -4,7 +4,7 @@ desk/api/__init__.py 의 MODULES 목록으로 불러 길(@api)을 등록합니�
 """
 
 from ..server import *  # noqa: F401,F403  공통 도우미(need·check_date·api 등)와 기능 모듈
-from .. import collect, itemdone, undo
+from .. import collect, itemdone, todowhen, undo
 
 # ---- 대시보드(오늘)·주간 계획 ----
 @api("GET", "/api/today")
@@ -70,6 +70,10 @@ def todo_add(app, q, body):
     origin = body.get("origin") or "manual"
     need(origin in ("ai", "event", "item", "manual"), "할 일 출처가 잘못되었습니다")
     f["origin"] = origin
+    if origin == "manual" and not f.get("date"):   # '… 내일까지' 처럼 쓴 마감 (12-15 어색 6)
+        f["text"], due = todowhen.split_due(f["text"])
+        if due:
+            f["date"] = due
     key = body.get("hide_key")
     need(key is None or (isinstance(key, str) and len(key) <= 400), "할 일 내용이 잘못되었습니다")
     f["hide_key"] = key

@@ -17,3 +17,5 @@ window.addEventListener('hashchange',deskOpenWs);
  try{const d=await(await fetch('/desk/roster',{headers:{Authorization:'Bearer '+E.token}})).json(),L=Array.isArray(d.rows)?d.rows:[];
   if(L.length&&!NM.all().some(x=>x.g===L[0].g)){NM.G=NM.all().concat(L);await tx('k','readwrite',s=>{s.put(NM.G,'ROSTER')},DBM)}}catch{}
  return r}}
+// 업무 데스크 안에서는 데스크 머리줄('채점·출제')이 이미 있어 첫 화면 큰 제목 '통합 평가 도우미'를 감춤(2026-12-15 전체 점검 어색 8 머리 두 겹).
+if(window.EVALAI_DESKTOP){const st=document.createElement('style');st.textContent='.hm>header{display:none}#home{padding-top:16px}';document.head.append(st)}

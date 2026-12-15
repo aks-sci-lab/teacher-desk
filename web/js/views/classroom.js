@@ -3,12 +3,12 @@
 import { api } from '../api.js';
 import { icon } from '../icons.js';
 import { el, clear, guarded, toast, longDate, todayIso, askConfirm, whenLabel } from '../ui.js';
-import { openTab, refreshSide, findTab, on, showView, syncSide } from '../shell.js';
+import { openTab, openPopup, findPopup, refreshSide, findTab, on, showView, syncSide } from '../shell.js';
 import { store } from '../store.js';
 import { renderVotes, renderVoteSide } from './classvote.js';
 import { renderTasks, renderTaskSide, renderCounsel, renderCounselSide } from './classrecords.js';
 import { renderClassHome, resetClassHome } from './classhome.js';
-import { sectionBar } from './classnav.js';
+import { sectionBar, classTab, SEC_POPUP } from './classnav.js';
 
 const SECTIONS = [
     { id: 'home', label: '우리 반 오늘' },
@@ -116,7 +116,7 @@ async function saveSeats(next, opts = {}) {
     seatState = r.seats;
     seatHistory = r.history;
     setStudents(r.students);
-    findTab('classroom')?.rerender();
+    classTab()?.rerender();
     if (opts.record) refreshSide();
 }
 let seatHistory = [];
@@ -149,12 +149,12 @@ function seatCell(s, i) {
             if (picked == null) {
                 if (n == null) return;
                 picked = i;
-                findTab('classroom')?.rerender();
+                classTab()?.rerender();
                 return;
             }
             const from = picked;
             picked = null;
-            if (from === i) { findTab('classroom')?.rerender(); return; }
+            if (from === i) { classTab()?.rerender(); return; }
             await moveSeat(from, i);
         }),
     });
@@ -265,7 +265,7 @@ function renderSeats(pane) {
                     refreshSide();
                     toast('지금 배치를 기록에 남겼습니다 (위 [자리 기록] 에서 불러올 수 있어요)');
                 }) }, '기록 남기기'),
-                el('button.btn', { className: `btn${offEdit ? ' ok' : ''}`, title: '눌러서 책상이 없는 칸(통로·빈 곳)을 끄고 켬', onclick: () => { offEdit = !offEdit; picked = null; findTab('classroom')?.rerender(); } },
+                el('button.btn', { className: `btn${offEdit ? ' ok' : ''}`, title: '눌러서 책상이 없는 칸(통로·빈 곳)을 끄고 켬', onclick: () => { offEdit = !offEdit; picked = null; classTab()?.rerender(); } },
                     offEdit ? '✔ 책상 없는 칸 고르기 끝' : '책상 없는 칸 고르기'),
                 el('span.spacer'),
                 el('button.btn', { onclick: () => printSeats('student') }, '인쇄 (학생용)'),
@@ -273,7 +273,7 @@ function renderSeats(pane) {
             offEdit && el('p.cl-note', '책상이 없는 칸을 누르면 꺼지고, 다시 누르면 켜집니다. 다 고르면 위의 단추를 누르세요.'),
             lastProblems.length > 0 && el('div.cl-warn', el('b', '맞추지 못한 조건: '), lastProblems.map(([k, nums]) =>
                 el('span', k === 'front' ? `앞자리 ${who(nums[0])}` : k === 'apart' ? `떼어 앉히기 ${nums.map(who).join('·')}` : `지난 짝 ${nums.map(who).join('·')}`)),
-                el('button.btn.small', { onclick: () => { lastProblems = []; findTab('classroom')?.rerender(); } }, '닫기')),
+                el('button.btn.small', { onclick: () => { lastProblems = []; classTab()?.rerender(); } }, '닫기')),
             seatGrid(s),
             dropTarget(el('div.cl-unseated',
                 el('span.muted.small', unseated.length ? '자리 없는 학생 (끌어서 자리에 놓기) · 자리의 학생을 여기로 끌면 자리에서 뺌' : '모든 학생이 자리에 있습니다 · 자리의 학생을 여기로 끌면 자리에서 뺌'),
@@ -375,7 +375,7 @@ function rotTable(r, editable) {
         for (const it of r.config.items) next[it.name] = (assign[it.name] || []).filter(n => n !== d.student);
         if (to) next[to] = [...next[to], d.student];
         rotCache[r.kind] = await api.put(`/api/class/rot/${r.kind}/assign`, { assign: next });
-        findTab('classroom')?.rerender();
+        classTab()?.rerender();
     });
     const rows = r.config.items.map(it => {
         const nums = assign[it.name] || [];
@@ -410,7 +410,7 @@ function renderRot(body, kind) {
         const saveCfg = guarded(async change => {
             rotCache[kind] = await api.put(`/api/class/rot/${kind}/config`, { ...cfg, ...change });
             toast('저장했습니다');
-            findTab('classroom')?.rerender();
+            classTab()?.rerender();
         });
         const box = el('textarea', { rows: Math.max(5, cfg.items.length + 1), value: itemsText(cfg.items), placeholder: kind === 'clean' ? '교실 바닥 4\n칠판 2\n복도 3' : '우유 당번 2\n칠판 지우기 1\n불 끄기 1' });
         clear(body,
@@ -421,7 +421,7 @@ function renderRot(body, kind) {
                 el('button.btn', { disabled: !cfg.items.length, title: `이번 기간을 다시 무작위로 (같은 ${word} 연속은 피함)`, onclick: guarded(async () => {
                     if (r.current && !(await askConfirm(`이번 기간(${r.label}) 배정을 새로 섞을까요?`, { title: '배정 새로 섞기', ok: '새로 섞기' }))) return;
                     rotCache[kind] = await api.post(`/api/class/rot/${kind}/shuffle`, {});
-                    findTab('classroom')?.rerender();
+                    classTab()?.rerender();
                 }) }, icon('shuffle'), '다시 섞기'),
                 el('button.btn', { disabled: !r.current, onclick: () => printNode(el('div',
                     el('h1', `${classTitle()} ${kind === 'clean' ? '청소 구역' : '1인 1역'}`, el('small', ` ${r.label}`)), rotTable(r, false))) }, '인쇄')),
@@ -460,7 +460,7 @@ function renderDuty(body) {
         const save = guarded(async (mode, change) => {
             const next = { ...cfg, [mode]: mode === 'exclude' ? change : { ...cfg[mode], ...change } };
             await api.put('/api/class/duty', next);
-            findTab('classroom')?.rerender();
+            classTab()?.rerender();
         });
         const line = nums => nums.length ? nums.map(n => chip(n)) : el('span.muted.small', '-');
         const modeBox = (mode, title) => {
@@ -505,7 +505,7 @@ function renderDuty(body) {
 function renderRoles(pane) {
     const body = el('div', el('p.muted', '불러오는 중…'));
     pane.append(el('div.seg.cl-subtabs', ROLE_TABS.map(t => el('button', {
-        className: t.id === roleTab ? 'on' : '', onclick: () => { roleTab = t.id; refreshSide(); findTab('classroom')?.rerender(); },
+        className: t.id === roleTab ? 'on' : '', onclick: () => { roleTab = t.id; refreshSide(); classTab()?.rerender(); },
     }, t.label))), body);
     if (roleTab === 'duty') renderDuty(body);
     else renderRot(body, roleTab);
@@ -529,21 +529,21 @@ function renderGroups(pane) {
         const cfgOf = () => ({ mode: g.mode, value: g.value, apart: g.apart, avoid_last: g.avoid_last, exclude: g.exclude });
         const saveCfg = guarded(async change => {
             groupState = await api.put('/api/class/groups', { config: { ...cfgOf(), ...change } });
-            findTab('classroom')?.rerender();
+            classTab()?.rerender();
         });
         const make = guarded(async () => {
             if (g.groups.length && !(await askConfirm('새로 나눌까요? 지금 모둠은 기록으로 남아 다음에 덜 겹치게 하는 데 씁니다.', { title: '모둠 새로 나누기', ok: '새로 나누기' }))) return;
             const r = await api.post('/api/class/groups/make', cfgOf());
             groupProblems = r.problems || [];
             groupState = r;
-            findTab('classroom')?.rerender();
+            classTab()?.rerender();
         });
         const move = guarded(async (d, to) => {
             if (d.student == null) return;
             const groups = g.groups.map(x => x.filter(n => n !== d.student));
             if (to != null) groups[to].push(d.student);
             groupState = await api.put('/api/class/groups', { groups });
-            findTab('classroom')?.rerender();
+            classTab()?.rerender();
         });
         const inGroup = new Set(g.groups.flat());
         const rest = [...names.keys()].filter(n => !inGroup.has(n) && !g.exclude.includes(n));
@@ -583,11 +583,16 @@ function renderGroups(pane) {
 }
 
 // ---------------------------------------------------------------- 화면 틀
+// 학사 탭은 늘 첫 화면(우리 반 오늘). 자리·역할·모둠·투표·제출물·상담은 그 위 큰 팝업 — 닫으면 첫 화면 그대로 (12-15 어색 3)
 function render(pane, tab) {
+    tab.setTitle('학사');
+    renderClassHome(pane, sec => openClassroom(sec));
+}
+
+function renderSection(pane, tab) {
     const selected = SECTIONS.find(s => s.id === section);
-    tab.setTitle(section === 'home' ? '학사' : `학사 · ${selected.label}`);
-    if (section === 'home') return renderClassHome(pane, sec => openClassroom(sec));
-    pane.append(sectionBar({ section, roleTabs: ROLE_TABS, roleTab, home: () => openClassroom('home'),
+    tab.setTitle(`학사 · ${selected?.label || ''}`);
+    pane.append(sectionBar({ section, roleTabs: ROLE_TABS, roleTab, home: null,
         pickRole: id => openClassroom('roles', id), fillList: body => renderSide(body) }));
     if (section === 'seats') renderSeats(pane);
     else if (section === 'roles') renderRoles(pane);
@@ -598,11 +603,15 @@ function render(pane, tab) {
 }
 
 export function openClassroom(sec, sub) {
-    if (sec) section = sec;
     if (sub) roleTab = sub;
     refreshSide();
     syncSide();
-    openTab({ id: 'classroom', title: '학사', menu: true, wide: true, refresh: true, render });
+    if (!findTab('classroom') || !sec || sec === 'home') openTab({ id: 'classroom', title: '학사', menu: true, wide: true, refresh: true, render });
+    if (!sec || sec === 'home') { section = 'home'; findPopup(SEC_POPUP)?.close(); return; }
+    if (findPopup(SEC_POPUP) && section !== sec) findPopup(SEC_POPUP).close();   // 다른 칸이면 크기가 달라 새로 엶
+    section = sec;
+    openPopup({ id: SEC_POPUP, title: '학사', size: sec === 'seats' ? 'big' : 'wide', refresh: true, render: renderSection,   // 자리만 화면 가득, 나머지는 내용만큼
+        onClose: () => { section = 'home'; findTab('classroom')?.rerender(); } });
 }
 
 // 목록·기록 (왼쪽 칸은 없앰: 위 줄 [📋 …] 단추를 누르면 팝업으로)
@@ -622,14 +631,14 @@ export const view = {
 // 좌석 화면에서 Ctrl+Z = 되돌리기 (글 입력 중에는 브라우저 기본 동작)
 window.addEventListener('keydown', e => {
     if (!(e.ctrlKey || e.metaKey) || e.key.toLowerCase() !== 'z' || section !== 'seats' || !undo.length) return;
-    if (e.target.closest?.('input, textarea, select') || !findTab('classroom')?.pane.classList.contains('on')) return;
+    if (e.target.closest?.('input, textarea, select') || !findPopup(SEC_POPUP)) return;
     e.preventDefault();
     guarded(() => saveSeats(undo.pop(), { noUndo: true }))();
 });
 
 // 증·결석계·출석부가 바뀌면 '우리 반 오늘' 의 출결 칩도 다시 그림
 for (const name of ['passes-changed', 'absences-changed']) {
-    on(name, () => { if (section === 'home' && findTab('classroom')) setTimeout(() => findTab('classroom')?.rerender(), 0); });
+    on(name, () => { if (findTab('classroom')) setTimeout(() => findTab('classroom')?.rerender(), 0); });   // 첫 화면은 늘 아래에 있음
 }
 
 // 학생 명단을 바꾸면 다시 불러옴
@@ -639,4 +648,5 @@ on('students', () => {
     resetClassHome();
     for (const k of Object.keys(rotCache)) delete rotCache[k];
     findTab('classroom')?.rerender();
+    findPopup(SEC_POPUP)?.rerender();
 });

@@ -8,6 +8,7 @@
 // 에듀파인에 넣기는 확장 단추로만(E3). 저장·결재는 늘 선생님이 누름.
 import { api } from '../api.js';
 import { el, clear, toast, guarded, modal, download } from '../ui.js';
+import { josa } from '../josa.js';
 
 let st = null;            // 서버가 준 지금 품의 {draft, items, sum}
 let parts = null;         // 다시 그릴 곳들
@@ -128,7 +129,7 @@ function itemRow(it, i) {
         onclick: guarded(async () => {
             setState(await api.patch(`/api/pumui/items/${it.id}`, { deleted: true }));
             draw();
-            toast(`'${it.name}' 을(를) 뺐어요`, 'info', 6000, { action: { label: '되돌리기', onClick: guarded(async () => {
+            toast(`${josa(`'${it.name}'`, '을')} 뺐어요`, 'info', 6000, { action: { label: '되돌리기', onClick: guarded(async () => {
                 setState(await api.patch(`/api/pumui/items/${it.id}`, { deleted: false }));
                 draw();
             }) } });

@@ -2,13 +2,18 @@
 // 왼쪽 목록 칸을 없애고, 목록·기록은 단추를 누르면 그 옆에 팝업으로, 역할 갈래는 위 줄 칩으로 보여 줍니다.
 import { el } from '../ui.js';
 import { openPopover, closePopover } from '../popover.js';
+import { findTab, findPopup } from '../shell.js';
+
+// 자리·역할·모둠·투표·제출물·상담은 학사 첫 화면 위 큰 팝업(12-15 전체 점검 어색 3 '하위 화면이 화면 전체를 바꿈') — 다시 그릴 곳
+export const SEC_POPUP = 'classroom-sec';
+export const classTab = () => findPopup(SEC_POPUP) || findTab('classroom');
 
 const HAS_LIST = { seats: '자리 기록', votes: '투표 목록', tasks: '제출물 목록', counsel: '상담 목록' };
 
 // opts: { section, roleTabs, roleTab, home(), pickRole(id), fillList(body) }
 export function sectionBar({ section, roleTabs, roleTab, home, pickRole, fillList }) {
     const bar = el('div.cl-back',
-        el('button.btn.small.soft', { type: 'button', onclick: home }, '← 우리 반 오늘'),
+        home && el('button.btn.small.soft', { type: 'button', onclick: home }, '← 우리 반 오늘'),
         section === 'roles' && el('span.seg.cl-subtabs', { role: 'group', 'aria-label': '역할 종류' },
             roleTabs.map(t => el('button', { type: 'button', className: t.id === roleTab ? 'on' : '', onclick: () => pickRole(t.id) }, t.label))),
         el('span.spacer'),

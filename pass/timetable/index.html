@@ -6,17 +6,16 @@
 <meta name="robots" content="noindex">
 <!-- 시간표 교체 도우미 (사용자가 준 파일 그대로, 2026-10-28). 엑셀은 이 브라우저 안에서만 읽고 어디에도 올리지 않습니다. -->
 <title>시간표 교체 도우미</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500;600&family=IBM+Plex+Sans+KR:wght@400;500;600;700&display=swap">
-<script src="https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js"></script>
+<!-- 외부는 jsdelivr 만(AGENTS.md), 글꼴은 컴퓨터 글꼴(맑은 고딕) — 12-15 전체 점검 고-10 -->
+<script src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js" integrity="sha384-Pqp51FUN2/qzfxZxBCtF0stpc9ONI6MYZpVqmo8m20SoaQCzf+arZvACkLkirlPz" crossorigin="anonymous"></script>
 <style>
 /* Layout: 왼쪽 교사 목록 · 가운데 주간 시간표 · 오른쪽 교체 후보와 변경 내역 (좁은 화면에서는 한 줄로 쌓임) */
 :root{
   --bg:#EEF2F1; --surface:#FFFFFF; --surface-2:#F6F8F8; --ink:#1B2629; --muted:#5A686C;
   --line:#D3DBDA; --accent:#1E6B73; --accent-ink:#FFFFFF; --accent-soft:#D9ECEC;
   --move:#C2571F; --move-soft:#FBE7DA; --ok:#2E7D4F; --warn:#B3261E; --warn-soft:#FBE3E1;
-  --font-body:"IBM Plex Sans KR","Apple SD Gothic Neo","Malgun Gothic",system-ui,sans-serif;
-  --font-mono:"IBM Plex Mono",ui-monospace,Menlo,Consolas,monospace;
+  --font-body:"Malgun Gothic","Apple SD Gothic Neo",system-ui,sans-serif;
+  --font-mono:Consolas,ui-monospace,Menlo,monospace;
 }
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
   --bg:#111719; --surface:#192124; --surface-2:#1F292C; --ink:#E2E9EA; --muted:#93A2A6;

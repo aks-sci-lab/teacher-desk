@@ -1640,6 +1640,10 @@ details.tt-periods > summary { cursor: pointer; } details.tt-periods[open] > sum
 .sr-group > h3 { display: flex; align-items: center; gap: 8px; }
 .sr-group-act { margin-left: auto; }
 .sr-group-links { display: inline-flex; align-items: center; gap: 10px; font-weight: 500; }
+/* 12-15 고-7: 노트북에서 '업무 폴더 파/일' 로 꺾이고 링크가 두 줄로 끼던 것 → 제목·링크는 한 줄, 링크는 작게 */
+.sr-group > h3 > span:first-child { white-space: nowrap; }
+.sr-group-act { min-width: 0; }
+.sr-group-links .fx-link { white-space: nowrap; font-size: var(--t-sm); }
 .sr-list li.sr-row { display: flex; flex-direction: column; align-items: stretch; gap: 3px; cursor: pointer; }
 .sr-row-top { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .sr-row-top .ttl { font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
