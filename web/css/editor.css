@@ -310,3 +310,26 @@
 /* D1: 엑셀 서식 막대 맞춤 단추·색 칸도 한글 막대와 같은 그림·모양 */
 .hwp-seg .ic { width: 16px; height: 16px; display: block; }
 .hwp-swatch button.on { box-shadow: 0 0 0 2px var(--accent); }
+/* 12-15 한글 편집기 메모 (views/hwpmemo.js): 메모를 단 글은 메모 색, 쪽 오른쪽 여백에 말풍선 단추, 누르면 옆에 작은 창 */
+.hwp-memo-hl { position: absolute; z-index: 2; pointer-events: none; background: color-mix(in srgb, var(--memo) 75%, transparent); border-bottom: 2px solid var(--memo-line); mix-blend-mode: multiply; }
+.hwp-memo-pin { position: absolute; z-index: 6; display: inline-flex; align-items: center; gap: 2px; height: 22px; padding: 0 6px 0 4px; border: 1px solid var(--memo-line); border-radius: var(--r-pill); background: var(--memo); color: var(--ink); font: inherit; font-size: var(--t-sm); font-weight: 600; line-height: 1; cursor: pointer; }
+.hwp-memo-pin .ic { width: 13px; height: 13px; }
+.hwp-memo-pin:hover, .hwp-memo-pin:focus-visible { border-color: var(--accent); }
+.hwp-memo-pop { position: absolute; z-index: 35; width: 280px; background: var(--surface); border: 1px solid var(--line-strong); border-radius: var(--r-lg); box-shadow: 0 10px 28px rgba(17,24,39,.22); padding: 10px 12px; }
+.hwp-memo-head { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; font-size: var(--t-sm); }
+.hwp-memo-head .ic { width: 16px; height: 16px; color: var(--accent); }
+.hwp-memo-head span { color: var(--muted); margin-left: auto; }
+.hwp-memo-text { width: 100%; box-sizing: border-box; font: inherit; font-size: var(--t-sm); min-height: 84px; resize: vertical; border: 1px solid var(--line-strong); border-radius: var(--r-sm); padding: 6px 8px; }
+.hwp-memo-read { white-space: pre-wrap; font-size: var(--t-sm); max-height: 12em; overflow: auto; background: var(--surface-head); border-radius: var(--r-sm); padding: 6px 8px; }
+.hwp-memo-replies { margin-top: 6px; font-size: var(--t-sm); display: flex; flex-direction: column; gap: 4px; white-space: pre-wrap; }
+.hwp-memo-note { margin: 6px 0 0; font-size: var(--t-sm); color: var(--muted); }
+.hwp-memo-pop .hwp-dlg-row { margin-top: 8px; }
+.hwp-memo-del { margin-right: auto; }
+.hwp-memo-list { width: 360px; }
+.hwp-memo-show { display: flex; align-items: center; gap: 6px; font-size: var(--t-sm); margin-bottom: 8px; }
+.hwp-memo-rows { display: flex; flex-direction: column; max-height: 50vh; overflow: auto; border-top: 1px solid var(--line); }
+.hwp-memo-row { display: grid; grid-template-columns: 1.6em 1fr; gap: 0 6px; text-align: left; border: 0; border-bottom: 1px solid var(--line); background: none; padding: 6px 4px; cursor: pointer; font: inherit; font-size: var(--t-sm); color: var(--ink); }
+.hwp-memo-row b { grid-row: span 2; color: var(--accent); }
+.hwp-memo-row .hwp-memo-where { color: var(--muted); font-size: var(--t-sm); }
+.hwp-memo-row:hover, .hwp-memo-row:focus-visible { background: var(--accent-soft); }
+.hwp-memo-row[disabled] { cursor: default; opacity: .6; }

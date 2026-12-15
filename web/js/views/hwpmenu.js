@@ -9,6 +9,7 @@ import * as CB from '../hwp/cellblock.js';
 import * as BL from './hwpblock.js';
 import * as RCV from './hwprowcol.js';
 import * as TT from './hwptext.js';
+import * as MEMO from './hwpmemo.js';
 import * as TX from '../hwp/textops.js';
 import { TABLE, PIC } from '../hwp/core.js';
 
@@ -61,6 +62,7 @@ export function contextMenu(ed, e) {
     const blockDo = fn => () => { if (!ed.cellBlock) { const b = BL.blockAt(ed); if (!b) return toast('표 칸을 먼저 누르세요.'); BL.set(ed, b, 1); } fn(); };
     const va = ed.cellBlock ? CB.props(ed.doc, ed.cellBlock.b).verticalAlign : s ? TABLE.cellVAlign(ed.doc, s) : null;
     const n = ed.cellBlock ? CB.count(ed.doc, ed.cellBlock.b) : 0;
+    const memo = !ed.cellBlock && MEMO.memoAt(ed, pos || ed.caret);   // 12-15 메모를 단 글 위면 보기·지우기
     showMenu(e.clientX, e.clientY, [
         !ed.cellBlock && { label: '잘라내기', keys: 'Ctrl+X', need: sel, fn: () => ed.copySelection(true) },
         !ed.cellBlock && { label: '복사하기', keys: 'Ctrl+C', need: sel, fn: () => ed.copySelection(false) },
@@ -74,6 +76,8 @@ export function contextMenu(ed, e) {
         !ed.cellBlock && s && { label: '글머리표 (●)', on: TX.headOf(ed.doc, s) === 'Bullet', fn: () => ed.tool(x => TX.setHead(ed.doc, x, 'Bullet')) },
         !inCell && { label: '쪽 나누기', keys: 'Ctrl+Enter', need: () => !!ed.caret || '나눌 자리를 누르세요', fn: () => TT.pageBreak(ed) },
         { label: '찾아 바꾸기…', keys: 'Ctrl+H', fn: () => TT.findPanel(ed, true) },
+        memo ? { label: '메모 보기·고치기…', fn: () => MEMO.open(ed, memo.id) } : !ed.cellBlock && { label: '메모 넣기…', need: () => !!ed.caret || '메모를 달 글을 누르세요', fn: () => MEMO.startNew(ed), tip: '고른 글(없으면 커서 자리)에 메모 달기' },
+        memo && { label: '메모 지우기', fn: guarded(() => { ed.change(() => MEMO.removeMemo(ed, memo.id)); toast('메모를 지웠어요.', 'ok', 6000, { action: { label: '되돌리기', onClick: () => ed.undo() } }); }) },
         '-',
         inCell && !ed.cellBlock && { label: '칸 블록', keys: 'F5', fn: () => BL.start(ed, 1), tip: '여러 칸을 골라 한꺼번에 (방향키·끌기로 넓히기)' },
         ed.cellBlock && n > 1 && { label: '셀 합치기', keys: 'M', fn: () => BL.act(ed, (d, b) => CB.merge(d, b)) },

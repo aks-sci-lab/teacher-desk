@@ -11,7 +11,7 @@ import * as C from '../hwp/caret.js';
 import * as S from '../hwp/selection.js';
 import * as CB from '../hwp/cellblock.js';
 import * as BL from './hwpblock.js';
-import * as MN from './hwpmenu.js';
+import * as MN from './hwpmenu.js'; import * as MEMO from './hwpmemo.js';   // 12-15 메모
 import * as RD from '../hwp/rowdel.js'; import * as G from '../hwp/grips.js';
 import { shrinkHwpx } from '../hwp/shrink.js';
 import { loadRhwp, scopeSvgIds, pageSlots, writeSlot, slotLabel, charProps, paraProps, rulerMarks, rulerProps, pxToPt, applyChar, applyPara, hasMerged, TABLE, PIC, HU_PER_CM } from '../hwp/core.js';
@@ -651,6 +651,7 @@ class Editor {
         }
         for (const pic of c.pics) frag.append(this.makePicHit(pic, c.info));
         clear(c.hitWrap, frag);
+        MEMO.drawPage(this, p);   // 메모를 단 글 칠하기·여백 말풍선 (hwpmemo.js)
     }
 
     // 0.6.96: 문서 위 그림 선택·끌어 옮기기·모서리 크기 조절·삭제
