@@ -4,6 +4,7 @@
 // DOM 없이 doc 만 다뤄 Node 에서 시험(tests/hwp_checkdoc.test.mjs).
 import { TABLE, PIC, HU_PER_CM } from './core.js';
 import { deleteRows } from './rowcol.js';
+import { readPage, writePage } from './pageops.js';
 
 function check(r) {
     const o = typeof r === 'string' ? JSON.parse(r) : r;
@@ -65,6 +66,11 @@ export function buildCheckDoc(doc, img, when = '') {
     check(doc.insertPageBreak(0, p4, doc.getParagraphLength(0, p4)));
     const p5 = doc.getParagraphCount(0) - 1;
     check(doc.insertText(0, p5, 0, '⑥ 2쪽: 이 줄이 2쪽 맨 위에 있으면 됨'));
+    // G1(K3): 쪽 모양 창과 같은 길로 가로 용지·머리말·꼬리말·쪽 번호
+    addPara(doc, '⑦ 쪽: 용지가 가로(A4 눕힘), 쪽마다 맨 위 가운데 머리말, 맨 아래 오른쪽 꼬리말, 아래 가운데 쪽 번호 - 1 - · - 2 - 가 있으면 됨');
+    const pg = readPage(doc, 0, 0);
+    writePage(doc, pg, { paper: { ...pg.paper, landscape: true }, num: { pos: 5, fmt: 0, dash: true, start: 0 },
+        head: { text: '한컴 확인용 문서 — 머리말', align: 'center' }, foot: { text: '꼬리말 김가온', align: 'right' } });
     // 그림은 문단을 다 만든 뒤에 넣음: 글자 수(getParagraphLength)는 그림을 세지 않아서, 그림 뒤에서 문단을 나누면 그림이 다음 문단으로 딸려 감
     PIC.insertAt(doc, { sec: 0, para: p3, off: doc.getParagraphLength(0, p3), cell: null }, img.bytes, img.ext, img.w, img.h, 2 * HU_PER_CM, '확인용 그림');
     // 제목 모양은 맨 끝에: 먼저 바꾸면 그 뒤에 나눈 문단들이 제목 글자 모양(굵게·16pt)을 이어받음

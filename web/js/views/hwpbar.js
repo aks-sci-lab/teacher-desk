@@ -8,6 +8,7 @@ import * as RCV from './hwprowcol.js';
 import * as TT from './hwptext.js';
 import * as MEMO from './hwpmemo.js';
 import * as SYM from './hwpsymbol.js';
+import * as PG from './hwppage.js';
 import * as TX from '../hwp/textops.js';
 import { applyPara, indentProps, TABLE } from '../hwp/core.js';
 import { SHRINK_SIDE } from '../hwp/shrink.js';
@@ -151,6 +152,12 @@ export function buildBar(ed) {
                 tile('pageBreak', '쪽 나누기', 'Ctrl+Enter', () => TT.pageBreak(ed), { need: () => (ed.caret && !ed.caret.cell) || '표 밖 본문에 커서를 두세요', tip: '커서 뒤 글을 다음 쪽으로' }),
                 tile('memo', '메모', '', () => MEMO.startNew(ed), { need: () => !!ed.caret || '메모를 달 글을 고르거나 누르세요', tip: '고른 글(없으면 커서 자리)에 메모 달기 — 메모는 쪽 오른쪽 말풍선을 누르면 보고 고쳐요' }),
                 tile('memoList', '메모 목록', '', () => MEMO.listDialog(ed), { need: () => !!ed.doc || '문서를 여는 중이에요', tip: '이 문서의 메모 모두 보기·그리로 가기 · 문서에 메모 보이기 켜고 끄기' }))),
+            // K3 쪽 (한컴 [쪽] 메뉴): 세 단추 모두 '쪽 모양' 창 하나를 열고 그 칸에 초점, '가로'만 바로 바꿈
+            group('쪽', 'F7', row(
+                tile('paper', '편집 용지', 'F7', () => PG.open(ed, 'paper'), { tip: '용지 종류·가로/세로·여백 (쪽 모양 창)' }),
+                tile('landscape', '가로 용지', '', () => PG.toggleLandscape(ed), { on: () => PG.isLandscape(ed), tip: '용지를 가로로 눕히기 (다시 누르면 세로) — 표 너비는 그대로' }),
+                tile('pageNum', '쪽 번호', 'Ctrl+N,P', () => PG.open(ed, 'num'), { tip: '쪽 번호 자리·모양(- 1 -)·시작 번호' }),
+                tile('header', '머리말', 'Ctrl+N,H', () => PG.open(ed, 'head'), { tip: '머리말·꼬리말 넣기·고치기 (비우면 없앰)' }))),
             group('편집', null, row(
                 tile('replace', '찾아 바꾸기', 'Ctrl+F2 · Ctrl+H', () => TT.findPanel(ed, true), { tip: '문서 전체에서 찾기·바꾸기 (표 칸 안도)' }),
                 tile('brush', '모양 복사', 'Alt+C', () => TT.formatCopy(ed), { need: () => !!ed.caret || '글자를 먼저 누르세요', on: () => !!ed.fmtClip,

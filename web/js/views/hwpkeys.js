@@ -9,6 +9,7 @@ import * as TT from './hwptext.js';
 import * as RCV from './hwprowcol.js';
 import * as CLIP from './hwpclip.js';
 import * as SYM from './hwpsymbol.js';
+import * as PG from './hwppage.js';
 import * as TX from '../hwp/textops.js';
 import * as HO from '../hwp/hanops.js';
 import * as S from '../hwp/selection.js';
@@ -34,6 +35,7 @@ export const KEYS = [
         ['Alt+Shift+A · Z', '줄 간격 좁게 · 넓게 (10%씩)'], ['Ctrl+F6', '첫 줄 들여쓰기'], ['Ctrl+F5', '첫 줄 내어쓰기'], ['Ctrl+Alt+F6', '왼쪽 여백 늘리기'], ['Ctrl+Alt+F5', '왼쪽 여백 줄이기'],
         ['Ctrl+Enter (본문)', '쪽 나누기'], ['Ctrl+Shift+Insert', '문단 번호'], ['Ctrl+Shift+Delete', '글머리표']]],
     ['입력', [['Ctrl+N → T', `표 만들기 ${APP}`], ['Ctrl+N → I', `그림 넣기 ${APP}`]]],
+    ['쪽', [['F7', '편집 용지 (용지 종류·가로/세로·여백)'], ['Ctrl+N → P', `쪽 번호 매기기 ${APP}`], ['Ctrl+N → H', `머리말·꼬리말 ${APP}`]]],
     ['표', [['Alt+Insert', '줄·칸 추가'], ['Alt+Delete', '줄·칸 지우기'], ['Ctrl+Enter (표 칸)', '아래에 줄 추가'], ['Ctrl+Backspace (표 칸)', '지금 줄 지우기'],
         ['F5', '칸 블록 (두 번: 방향키로 넓히기, 세 번: 표 전체) · 칸을 끌어도 블록'], ['블록 → M · S', '셀 합치기 · 셀 나누기'], ['블록 → W · H', '셀 너비 · 높이를 같게'],
         ['블록 → C', '칸 배경색'], ['블록 → Delete', '지우기 창 (줄·칸·글만·표)'], ['블록 → Backspace', '고른 칸 글 지우기'], ['블록 → Ctrl+방향키', '칸 크기 (표도 커짐)'], ['블록 → Alt+방향키', '칸 크기 (표 크기 그대로)']]],
@@ -43,16 +45,17 @@ export const KEYS = [
 
 // 두 글쇠 단축키 (한컴: Ctrl+N 다음 글쇠 = 입력, Ctrl+M 다음 글쇠 = 글자 색). 기다리는 동안 알림으로 다음 글쇠를 보여 줌
 const CHORD_MS = 2000;
-const LATER = { KeyP: '쪽 번호', KeyH: '머리말·꼬리말', KeyN: '각주', KeyA: '표 나누기', KeyZ: '표 붙이기' };
+const LATER = { KeyN: '각주', KeyA: '표 나누기', KeyZ: '표 붙이기' };
 const CHORDS = {
     KeyN: {
-        hint: 'Ctrl+N 다음 글쇠 — T 표 만들기 · I 그림 넣기',
+        hint: 'Ctrl+N 다음 글쇠 — T 표 만들기 · I 그림 넣기 · P 쪽 번호 · H 머리말·꼬리말',
         run(ed, c) {
             if (c === 'KeyT') return ed.tableDialog();
             if (c === 'KeyI') return ed.pictureDialog();
+            if (c === 'KeyP' || c === 'KeyH') return PG.open(ed, c === 'KeyP' ? 'num' : 'head');   // K3 쪽 모양 창
             if (c === 'KeyK' && ed.selPic && ed.curPic()) return MN.picDialog(ed);
             if (LATER[c]) return toast(`${LATER[c]}(Ctrl+N,${c.slice(3)})는 아직 없어요. 곧 넣을게요.`);
-            return toast('Ctrl+N 다음에는 T(표)·I(그림)를 누르세요.');
+            return toast('Ctrl+N 다음에는 T(표)·I(그림)·P(쪽 번호)·H(머리말)를 누르세요.');
         },
     },
     KeyM: {
@@ -210,6 +213,7 @@ export function editorKey(ed, e) {
     if (c === 'F5') return go(() => BL.start(ed, 1));
     if (c === 'F3' && !shift) return go(() => blockKey(ed));
     if (c === 'F2' && !shift) return go(() => TT.findPanel(ed, false));   // 한컴: F2 = 찾기
+    if (c === 'F7' && !shift) return go(() => PG.open(ed, 'paper'));   // 한컴: F7 = 편집 용지 (K3, 크롬 캐럿 브라우징보다 먼저)
     if (c === 'Escape') { ed.closeBox(); ed.mark(); return; }
     if (c === 'Enter' || c === 'NumpadEnter') { if (ed.cur) return go(() => ed.caretToSlot(ed.curSlot())); return; }
     if (c === 'Tab') {

@@ -62,6 +62,7 @@ fs.mkdirSync(OUT, { recursive: true });
     await p.keyboard.press('Control+F2'); await p.waitForTimeout(400); await shot('h08_replace'); await esc();
     await p.evaluate(() => document.querySelector('.hwp-tool[aria-label="글자 색"]')?.click()); await shot('h09_color'); await esc();
     await p.evaluate(() => document.querySelector('.hwp-tool[aria-label="형광펜"]')?.click()); await shot('h09b_mark'); await esc();   // D3 같은 색 판
+    await p.keyboard.press('F7'); await p.waitForTimeout(400); await shot('h09c_page'); await esc();   // K3 쪽 모양 창 (편집 용지·쪽 번호·머리말)
     await p.evaluate(() => { const k = document.querySelector('.hwp-panel details.hwp-keys'); if (k) { k.open = true; k.scrollIntoView(); } }); await shot('h10_keys');
     await p.evaluate(() => { const k = document.querySelector('.hwp-panel details.hwp-keys'); if (k) k.open = false; document.querySelector('.hwp-panel')?.scrollTo(0, 0); });
     await p.evaluate(() => document.querySelector('.hwp-seg [data-place="top"]')?.click()); await p.waitForTimeout(500); await shot('h11_bar_top');

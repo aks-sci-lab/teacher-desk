@@ -347,3 +347,29 @@
 .hwp-sym-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(34px, 1fr)); gap: 2px; max-height: 230px; overflow: auto; }
 .hwp-sym-ch { height: 34px; border: 1px solid transparent; border-radius: var(--r-sm); background: var(--surface-head); cursor: pointer; font: inherit; font-size: 18px; color: var(--ink); }
 .hwp-sym-ch:hover, .hwp-sym-ch:focus-visible { border-color: var(--accent); background: var(--accent-soft); }
+/* K3 쪽 모양 창 (views/hwppage.js): 왼쪽 작은 쪽 그림(누르면 쪽 번호 자리) + 편집 용지 + 쪽 번호·머리말 — 창 하나에 펼침 */
+.hwp-pg { display: grid; grid-template-columns: 200px minmax(0, 1fr) minmax(0, 1fr); gap: var(--sp-4); align-items: start; }
+.hwp-pg-col { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.hwp-pg-col h4 { margin: 2px 0 0; font-size: var(--t-sm); display: flex; align-items: baseline; gap: 6px; }
+.hwp-pg-col h4 small { color: var(--muted); font-weight: 400; font-size: var(--t-sm); }
+.hwp-pg-mini { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: var(--sp-3) var(--sp-2); background: var(--surface-2); border-radius: var(--r-sm); }
+.hwp-pg-paper { position: relative; background: var(--surface); box-shadow: 0 0 0 1px var(--line-strong); transition: width var(--dur-modal) var(--ease-out), height var(--dur-modal) var(--ease-out); }
+.hwp-pg-body { position: absolute; border: 1px dashed var(--line-strong); }
+.hwp-pg-band, .hwp-pg-num { position: absolute; display: flex; align-items: center; overflow: visible; font-size: var(--t-sm); line-height: 1; color: var(--muted); }
+.hwp-pg-band span, .hwp-pg-num span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hwp-pg-band span { max-width: 38%; }   /* 작은 그림이라 머리말·꼬리말 글은 줄여서, 쪽 번호는 그 위에 또렷하게 */
+.hwp-pg-num { z-index: 1; color: var(--accent); font-weight: 600; pointer-events: none; }
+.hwp-pg-num span { background: var(--surface); padding: 0 2px; }
+.hwp-pg .hwp-seg { justify-self: start; }
+.hwp-pg .hwp-pg-tight .hwp-field { grid-template-columns: auto minmax(0, 1fr); }
+.hwp-pg-dot { position: absolute; width: 16px; height: 16px; padding: 0; transform: translate(-50%, -50%); border-radius: 50%; border: 1.5px dashed var(--accent); background: transparent; opacity: .45; cursor: pointer; transition: opacity var(--dur-pop) var(--ease-out); }
+.hwp-pg-paper:hover .hwp-pg-dot { opacity: .8; }   /* 글이 비쳐 보이게 (머리말 글 위에 겹쳐도 읽힘) */
+.hwp-pg-dot:hover, .hwp-pg-dot:focus-visible { opacity: 1; background: var(--accent-soft); outline: none; }
+.hwp-pg-dot.on { opacity: 0; }
+.hwp-pg-cap { margin: 0; font-size: var(--t-sm); color: var(--muted); text-align: center; }
+.hwp-pg-all { display: flex; align-items: center; gap: 6px; font-size: var(--t-sm); }
+.hwp-pg-hf { display: flex; flex-direction: column; gap: 4px; }
+.hwp-pg-hfhead { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: var(--t-sm); color: var(--muted); }
+.hwp-pg-hf textarea { font: inherit; min-height: 52px; resize: vertical; border: 1px solid var(--line-strong); border-radius: var(--r-sm); padding: 4px 6px; background: var(--surface); }
+@media (max-width: 860px) { .hwp-pg { grid-template-columns: minmax(0, 1fr); } }
+@media (prefers-reduced-motion: reduce) { .hwp-pg-paper { transition: none; } }
