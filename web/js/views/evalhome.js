@@ -57,7 +57,7 @@ export function createHome({ openEval, openEvalAi, onDash = null }) {
             load();
         };
         clear(head,
-            onDash ? el('button.btn.small', { type: 'button', title: '평가 한눈에 보기로', onclick: onDash }, '← 한눈에') : null,   // 12-11 첫 화면 = 한눈에 보기(evaldash.js)
+            onDash ? el('button.btn.small', { type: 'button', title: '평가 브리핑으로', onclick: onDash }, '← 평가 브리핑') : null,   // 12-15 첫 화면 = 평가 브리핑(evaldash.js)
             el('h1.eh-title', '평가'),
             el('div.eh-subjects', { role: 'tablist', 'aria-label': '과목' }, d.subjects.map(s => el('button.eh-subj', {
                 type: 'button', role: 'tab', ariaSelected: String(s.id === d.subject?.id),
