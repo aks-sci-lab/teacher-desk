@@ -193,3 +193,20 @@ test('oneAtATime: 앞 일이 끝나기 전에 또 누르면 한 번만 하고, �
     assert.equal(await again, '다시');
     assert.deepEqual([...ctx.calls], ['저장', '실패', '다시']);
 });
+
+test('D3 modal({ guard: false, focusBack }): 편집기 설정 창은 입력해도 Esc 로 바로 닫히고(한컴처럼), 초점은 문서 입력 칸으로', () => {
+    const { ctx, documentObj } = loadUi();
+    const ime = makeEl('textarea');
+    ime.isConnected = true;
+    ctx.ime = ime;
+    const m = vm.runInContext(`modal({ title: '글자 모양', body: el('input'), guard: false, focusBack: () => ime })`, ctx);
+    m.box.dispatch('input', { isTrusted: true, target: m.box.children[1].children[0] });
+    documentObj.key('Escape');
+    assert.equal(live(ctx), 0);                        // 확인 창 없이 닫힘
+    assert.equal(ime._focused, true);
+    // 기본(guard 켬)은 그대로 묻기
+    const typed = vm.runInContext(`modal({ title: '결석계', body: el('textarea') })`, ctx);
+    typed.box.dispatch('input', { isTrusted: true, target: typed.box.children[1].children[0] });
+    documentObj.key('Escape');
+    assert.equal(live(ctx), 2);
+});

@@ -1,10 +1,11 @@
 // 한글 편집기의 작은 창들: 글자 모양(Alt+L)·문단 모양(Alt+T)·사진 넣기·표 만들기·줄/칸 추가(Alt+Insert).
-// K0(2026-12-14): hwpedit.js 에서 동작 그대로 옮김. 창 틀은 아직 ed.dialog()(hwpedit.js), 편집기(ed)는 Editor.
+// K0(2026-12-14): hwpedit.js 에서 동작 그대로 옮김. 창 틀은 ed.dialog() → 엑셀과 같은 공통 창 ../edkit/dialog.js (D3), 편집기(ed)는 Editor.
 // K1(12-14): 글자 모양에 자간·장평·위/아래 첨자, 문단 모양에 문단 위/아래 간격 (한컴 범위로 자름, ../hwp/hanops.js).
 import { el, toast } from '../ui.js';
 import * as RCV from './hwprowcol.js';
 import * as TX from '../hwp/textops.js';
 import * as HO from '../hwp/hanops.js';
+import * as COL from '../edkit/colors.js';
 import { slotLabel, paraProps, pxToPt, PARA_UNIT_PER_PT, applyPara, TABLE, PIC, HU_PER_CM } from '../hwp/core.js';
 
 // 사진 파일 → { bytes, ext, w, h, note }. 한글이 읽는 png·jpg·gif·bmp 는 그대로(줄이기를 켰고 큰 것만 jpg 로 줄임), 그 밖(webp 등)은 png 로 바꿈
@@ -41,28 +42,28 @@ export function charDialog(ed) {
     const sp0 = Number(c.spacings?.[0] ?? 0), ra0 = Number(c.ratios?.[0] ?? 100);
     const spacing = el('input', { type: 'number', min: HO.SPACING[0], max: HO.SPACING[1], step: 1, value: sp0, title: '-50 ~ 50 (Alt+Shift+N 좁게 · W 넓게)' });
     const ratio = el('input', { type: 'number', min: HO.RATIO[0], max: HO.RATIO[1], step: 1, value: ra0, title: '50 ~ 200 (Alt+Shift+J 좁게 · K 넓게)' });
-    const color = el('input', { type: 'color', value: /^#[0-9a-f]{6}$/i.test(c.textColor) ? c.textColor : '#000000' });
     const fonts = [...new Set([c.fontFamily, ...TX.FONTS].filter(Boolean))];
     const font = el('select', ...fonts.map(f => el('option', { value: f, selected: f === c.fontFamily }, f)));
     const mark0 = TX.hasMark(c) ? String(c.shadeColor).toLowerCase() : TX.NO_MARK;
-    const marks = [[TX.NO_MARK, '없음'], ...TX.MARKS];
-    if (!marks.some(([v]) => v === mark0)) marks.push([mark0, '지금 색']);
-    const mark = el('select', ...marks.map(([v, n]) => el('option', { value: v, selected: v === mark0 }, n)));
+    // 글자 색·형광펜은 엑셀과 같은 색 판 (D3). 누르지 않으면 그대로
+    let color = null, mark = null;
+    const colors = COL.swatchRow(COL.TEXT, { current: c.textColor || '#000000', other: true, onPick: v => { color = v || '#000000'; } });
+    const marks = COL.swatchRow(COL.MARK, { current: mark0 === TX.NO_MARK ? null : mark0, none: '없음', onPick: v => { mark = v || TX.NO_MARK; } });
     ed.dialog(`글자 모양 — ${ed.hasSel() ? '고른 글' : slotLabel(s)}`, el('div.hwp-dlg-body',
         el('label.hwp-field', el('span', '글꼴'), font),
         el('label.hwp-field', el('span', '기준 크기 (pt)'), size),
         el('label.hwp-field', el('span', '자간 (%)'), spacing),
         el('label.hwp-field', el('span', '장평 (%)'), ratio),
         el('div.hwp-field', el('span', '속성'), el('div.hwp-checks', ...boxes)),
-        el('label.hwp-field', el('span', '글자 색'), color),
-        el('label.hwp-field', el('span', '형광펜'), mark)), () => {
+        el('div.hwp-field', el('span', '글자 색'), colors),
+        el('div.hwp-field', el('span', '형광펜'), marks)), () => {
         const props = { fontSize: Math.round(Math.max(5, Math.min(127, +size.value || (c.fontSize || 1000) / 100)) * 100) };
         for (const b of boxes) { const i = b.querySelector('input'); if (i.checked !== !!c[i.dataset.k]) props[i.dataset.k] = i.checked; }
         if (props.superscript && props.subscript) props.subscript = false;   // 둘 다 켜면 위 첨자
         if (+spacing.value !== sp0) Object.assign(props, HO.spacingProps(spacing.value));
         if (+ratio.value !== ra0) Object.assign(props, HO.ratioProps(ratio.value));
-        if (color.value.toLowerCase() !== String(c.textColor).toLowerCase()) props.textColor = color.value;
-        if (mark.value !== mark0) props.shadeColor = mark.value;
+        if (color && color.toLowerCase() !== String(c.textColor).toLowerCase()) props.textColor = color;
+        if (mark && mark !== mark0) props.shadeColor = mark;
         if (font.value && font.value !== c.fontFamily) props.fontFamily = font.value;
         ed.tool(x => ed.applyCharTarget(x, TX.charPatch(ed.doc, props)));
     });
@@ -130,7 +131,7 @@ export function pictureDialog(ed) {
             const cm = Math.min(maxCm, Math.max(1, +width.value || 8));
             ed.tool(x => PIC.insert(ed.doc, x, img.bytes, img.ext, img.w, img.h, cm * HU_PER_CM, f.name.replace(/\.[^.]+$/, '')));
             toast(`사진을 넣었어요 (${img.note}). 그림을 눌러 끌면 위치를 옮길 수 있어요.`, 'ok');
-        });
+        }, { okLabel: '넣기' });
 }
 
 export function tableDialog(ed) {
@@ -146,7 +147,7 @@ export function tableDialog(ed) {
             // 한컴처럼 만든 표의 첫 칸에 커서 (표만 든 문단에 남으면 화살표·글쓰기가 안 먹음)
             if (r?.paraIdx != null) ed.setCaret({ sec: s.sec, para: r.paraIdx, off: 0,
                 cell: { pp: r.paraIdx, path: [{ controlIndex: r.controlIdx ?? 0, cellIndex: 0, cellParaIndex: 0 }] } });
-        });
+        }, { okLabel: '만들기' });
 }
 
 // 줄·칸 추가 고르기 (한글 Alt+Insert), 지우기(Alt+Delete)는 hwprowcol.js 팝업 — 합친 칸 표도 됨
@@ -157,5 +158,5 @@ export function rowColDialog(ed, add) {
     if (why) return toast(why);
     const pick = el('select', ...[['row', '아래쪽에 줄 추가'], ['col', '오른쪽에 칸 추가']].map(([v, n]) => el('option', { value: v }, n)));
     ed.dialog('줄/칸 추가하기', el('div.hwp-dlg-body', el('label.hwp-field', el('span', '할 일'), pick)),
-        () => ed.tool(x => (pick.value === 'row' ? TABLE.rowBelow : TABLE.colRight)(ed.doc, x)));
+        () => ed.tool(x => (pick.value === 'row' ? TABLE.rowBelow : TABLE.colRight)(ed.doc, x)), { okLabel: '추가' });
 }

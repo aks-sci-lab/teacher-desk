@@ -315,7 +315,8 @@ export function closeModals({ keepDirty = true } = {}) {
 // actions: 머리 오른쪽 작은 단추(예전 방식). foot: 아래 단추 줄 — 내용이 길어도 늘 보임(UI 규칙 3, 주 단추는 오른쪽 끝)
 // backdropClose: 바깥(어두운 곳)을 누르면 닫기 — 입력 중인 양식은 false (잘못 눌러 쓴 내용을 잃지 않게)
 // size: 'small'(확인 창) · 'wide' · 'big'(학사 시간표·달력처럼 화면 거의 다) / keep: 메뉴를 바꿔도 닫지 않음
-export function modal({ title, body, actions = [], foot = null, wide = false, size = '', onClose, backdropClose = true, keep = false }) {
+// guard=false: 입력 보호 끔(편집기 설정 창처럼 Esc = 바로 취소, D3) · focusBack: 닫은 뒤 초점 줄 곳(요소나 함수, 없으면 열기 전 자리)
+export function modal({ title, body, actions = [], foot = null, wide = false, size = '', onClose, backdropClose = true, keep = false, guard = true, focusBack = null }) {
     const prev = document.activeElement;
     let drag = null;
     let closed = false;
@@ -328,7 +329,8 @@ export function modal({ title, body, actions = [], foot = null, wide = false, si
         if (i >= 0) openModals.splice(i, 1);
         document.removeEventListener('keydown', onKey);
         onClose?.();
-        prev?.focus?.();
+        const to = typeof focusBack === 'function' ? focusBack() : focusBack;
+        if (to?.isConnected) to.focus({ preventScroll: true }); else prev?.focus?.();
     };
     // 입력 보호 (0.5.68): 사용자가 직접 입력·선택을 바꾼 팝업은 Esc·✕·바깥으로 닫을 때 한 번 확인(B2: 앱 확인 창).
     // 저장 뒤 프로그램이 부르는 close() 와 입력 없는 조회 팝업은 그대로. 입력 내용은 어디에도 저장하지 않음
@@ -366,7 +368,7 @@ export function modal({ title, body, actions = [], foot = null, wide = false, si
     drag = makeDraggable(box, head);
     const back = el('div.modal-back', { onclick: e => { if (backdropClose && e.target === back) requestClose(); } }, box);
     // data-autosave 칸(고치면 바로 저장되는 칸)은 닫을 때 묻지 않음 (12-10 점검 고-9: 진도표 차시 이름)
-    const markDirty = e => { if (e.isTrusted && /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) && !e.target.closest('[data-autosave]')) dirty = true; };
+    const markDirty = e => { if (guard && e.isTrusted && /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) && !e.target.closest('[data-autosave]')) dirty = true; };
     box.addEventListener('input', markDirty);
     box.addEventListener('change', markDirty);
     const entry = { close, keep, isDirty: () => dirty, box };

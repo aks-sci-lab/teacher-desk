@@ -4,8 +4,8 @@
 //           Ctrl+방향키 칸 크기(표도 커짐) · Alt+방향키 칸 크기(표 크기 그대로) · Esc 풀기
 import { el, toast, guarded } from '../ui.js';
 import * as B from '../hwp/cellblock.js';
+import * as COL from '../edkit/colors.js';
 
-export const FILLS = [['#fff2cc', '연노랑'], ['#e2efda', '연초록'], ['#ddebf7', '연파랑'], ['#fce4d6', '연주황'], ['#ededed', '연회색'], [null, '없음']];
 const STEP = 4;   // 칸 크기 한 번에 4px (약 1mm)
 
 const cellOf = pos => pos?.cell ? { table: B.tableKey(pos), idx: pos.cell.path[pos.cell.path.length - 1].cellIndex } : null;   // 표 속 표도 (12-15)
@@ -80,7 +80,7 @@ export function draw(ed) {
     const b = ed.cellBlock && ed.doc && ed.pageCache ? refit(ed) : null;
     // 고른 칸 수는 왼쪽 [표] 묶음 이름 옆에 (선생님 12-15 "메뉴 파편화" — 칸 위에 뜨던 작은 막대를 없애고 표 일은 [표] 묶음·오른쪽 클릭 두 곳만)
     if (ed.blockCount) ed.blockCount.textContent = b ? `${B.count(ed.doc, b)}칸 고름` : '';
-    if (!b) { ed.wrap?.querySelector('.hwp-fill-menu')?.remove(); return; }
+    if (!b) { if (ed.fillPop?.box.isConnected) ed.fillPop.close(); return; }
     for (const x of B.boxes(ed.doc, b)) {
         const inner = ed.pageCache[x.page]?.inner;
         if (inner) inner.append(el('div.hwp-cblock', { style: `left:${x.x}px;top:${x.y}px;width:${x.w}px;height:${x.h}px` }));
@@ -101,34 +101,22 @@ export function splitDialog(ed) {
     ed.dialog('셀 나누기', el('div.hwp-dlg-body',
         el('label.hwp-field', el('span', '줄 수'), rows), el('label.hwp-field', el('span', '칸 수'), cols),
         el('p.small.muted', '고른 칸마다 이만큼 나눠요. 합친 칸을 1줄 1칸으로 나누면 합치기가 풀려요.')),
-    () => { act(ed, (d, b) => B.split(d, b, +rows.value || 1, +cols.value || 1)); });
+    () => { act(ed, (d, b) => B.split(d, b, +rows.value || 1, +cols.value || 1)); }, { okLabel: '나누기' });
     setTimeout(() => cols.select(), 0);
 }
 
-// 칸 배경색 고르기: 누른 단추([표] 묶음) 바로 아래, 글쇠 C·오른쪽 클릭이면 고른 칸 바로 아래
+// 칸 배경색 고르기 (D3: 엑셀 채우기와 같은 색 판·같은 팝오버): 누른 단추([표] 묶음) 바로 아래, 글쇠 C·오른쪽 클릭이면 고른 칸 바로 아래
 export function fillMenu(ed, near) {
-    ed.wrap.querySelector('.hwp-fill-menu')?.remove();
     if (!ed.cellBlock) return;
     const now = B.props(ed.doc, ed.cellBlock.b);
-    const cur = now.fillType && now.fillType !== 'none' ? String(now.fillColor || '').toLowerCase() : null;
-    const away = e => { if (!menu.contains(e.target)) close(); };
-    const close = () => { menu.remove(); document.removeEventListener('pointerdown', away, true); };
-    const menu = el('div.hwp-fill-menu', { role: 'menu', 'aria-label': '칸 배경색' }, ...FILLS.map(([v, name]) => el(`button${(v || null) === cur ? '.on' : ''}`, {
-        type: 'button', title: `칸 배경: ${name}`, style: v ? `--c:${v}` : '',
-        onclick: e => { e.stopPropagation(); close(); act(ed, (d, b) => B.fill(d, b, v)); ed.desk.focus({ preventScroll: true }); },
-    }, v ? '' : '없음')));
-    for (const ev of ['mousedown', 'pointerdown']) menu.addEventListener(ev, e => e.stopPropagation());
-    menu.addEventListener('keydown', e => { if (e.key === 'Escape') { e.stopPropagation(); close(); ed.desk.focus({ preventScroll: true }); } });
-    ed.wrap.append(menu);
-    const rs = near?.isConnected && near.offsetParent ? [near.getBoundingClientRect()] : [...ed.pane.querySelectorAll('.hwp-cblock')].map(n => n.getBoundingClientRect());
-    const at = rs.length ? { left: Math.min(...rs.map(r => r.left)), top: Math.min(...rs.map(r => r.top)), bottom: Math.max(...rs.map(r => r.bottom)) } : null;
-    if (at) {
-        const wr = ed.wrap.getBoundingClientRect(), w = menu.offsetWidth, h = menu.offsetHeight;
-        const top = at.bottom - wr.top + 4 + h <= wr.height ? at.bottom - wr.top + 4 : Math.max(4, at.top - wr.top - h - 4);
-        Object.assign(menu.style, { left: `${Math.max(4, Math.min(at.left - wr.left, wr.width - w - 4))}px`, top: `${top}px` });
+    const cur = now.fillType && now.fillType !== 'none' ? String(now.fillColor || '') : null;
+    let at = near?.isConnected && near.offsetParent ? near : null;
+    if (!at) {
+        const rs = [...ed.pane.querySelectorAll('.hwp-cblock')].map(n => n.getBoundingClientRect());
+        at = rs.length ? { left: Math.min(...rs.map(r => r.left)), top: Math.min(...rs.map(r => r.top)), bottom: Math.max(...rs.map(r => r.bottom)) } : null;
     }
-    setTimeout(() => document.addEventListener('pointerdown', away, true), 0);
-    menu.querySelector('button')?.focus({ preventScroll: true });
+    ed.fillPop = COL.colorPop(at, { title: '칸 배경색', list: COL.FILL, none: '색 없음', current: cur, back: () => ed.desk,
+        onPick: v => act(ed, (d, b) => B.fill(d, b, v)) });
 }
 
 // 블록일 때 글쇠. 처리하면 true

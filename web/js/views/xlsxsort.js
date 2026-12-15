@@ -2,7 +2,8 @@
 // 정렬: 값과 칸 서식을 줄째로 옮김(서식은 X2 서식 차이 길, 바탕 서식 번호 xf 를 같이 보냄). 병합·잘린 시트·숨긴 줄·잠긴 칸이 있으면 막음(12-11 검토 9).
 // 수식은 막지 않고 엑셀처럼 옮긴 줄 수만큼 주소를 옮김(성적표 합계 열이 있어도 정렬되게, $ 붙은 주소는 그대로).
 // 한글은 localeCompare('ko'), 숫자가 글보다 앞, 빈칸은 늘 맨 뒤(검토 6). 필터는 보기만 하고 저장하지 않음.
-import { el, toast, modal } from '../ui.js';
+import { el, toast } from '../ui.js';
+import { editDialog } from '../edkit/dialog.js';
 import { colLetter } from './xlsxcalc.js';
 import { baseXf } from './xlsxfmt.js';
 import { shiftFormula } from './xlsxref.js';
@@ -76,14 +77,12 @@ export function openSort(ed) {
     };
     head.addEventListener('change', fill); fill();
     const desc = el('select', el('option', { value: '' }, '오름차순 (가나다·작은 수부터)'), el('option', { value: '1' }, '내림차순 (큰 수부터)'));
-    const row = (label, x) => el('label', { style: 'display:grid;grid-template-columns:72px 1fr;gap:8px;align-items:center' }, label, x);
-    const m = modal({
-        title: '정렬', size: 'small',
-        body: el('div', { style: 'display:grid;gap:10px;padding:8px 22px 16px', 'data-autosave': '1' },
-            el('p.small.muted', { style: 'margin:0' }, `범위 ${colLetter(b.c1)}${b.r1 + 1}:${colLetter(b.c2)}${b.r2 + 1} (${b.r2 - b.r1 + 1}줄) — 줄째로 옮겨요`),
-            row('기준', keySel), row('차례', desc), el('label', head, ' 첫 줄은 머리글 (정렬하지 않음)')),
-        actions: [el('button.btn.small.primary', { type: 'button', onclick: () => { m.close(); sortRange(ed, b, Number(keySel.value), !!desc.value, head.checked); } }, '정렬하기')],
-    });
+    const row = (label, x) => el('label.xlsx-dlg-row', el('span.xlsx-dlg-lbl', label), x);
+    // D3: 한글 편집기와 같은 공통 창 (아래 [취소][정렬하기])
+    editDialog({ title: '정렬', okLabel: '정렬하기', back: () => ed.keyIn || ed.gridWrap, focus: keySel,
+        body: [el('p.small.muted', `범위 ${colLetter(b.c1)}${b.r1 + 1}:${colLetter(b.c2)}${b.r2 + 1} (${b.r2 - b.r1 + 1}줄) — 줄째로 옮겨요`),
+            row('기준', keySel), row('차례', desc), el('label', head, ' 첫 줄은 머리글 (정렬하지 않음)')],
+        ok: () => { sortRange(ed, b, Number(keySel.value), !!desc.value, head.checked); } });
 }
 
 // ── 필터 (보기만, 저장 안 함) ───────────────────────────────────────────
@@ -105,21 +104,17 @@ export function openFilter(ed) {
         boxes.forEach(({ v, box }, i) => { const on = !q || v.toLowerCase().includes(q); list.children[i].hidden = !on; box.checked = on; });
     });
     const all = el('button.btn.small', { type: 'button', onclick: () => { const on = !boxes.every(x => x.box.checked); boxes.forEach(x => { x.box.checked = on; }); } }, '모두 고르기/풀기');
-    const m = modal({
-        title: `필터 — ${sh.rows[b.r1][c] || colLetter(c) + '열'}`, size: 'small',
-        body: el('div', { style: 'display:grid;gap:8px;padding:8px 22px 16px', 'data-autosave': '1' },
-            el('p.small.muted', { style: 'margin:0' }, '고른 값이 있는 줄만 보여요. 화면에서만 거르고 파일에는 저장하지 않아요.'), search, all, list),
-        actions: [el('button.btn.small.primary', { type: 'button', onclick: () => {
+    editDialog({ title: `필터 — ${sh.rows[b.r1][c] || colLetter(c) + '열'}`, okLabel: '거르기', back: () => ed.keyIn || ed.gridWrap, focus: search,
+        body: [el('p.small.muted', '고른 값이 있는 줄만 보여요. 화면에서만 거르고 파일에는 저장하지 않아요.'), search, all, list],
+        ok: () => {
             const keep = new Set(boxes.filter(x => x.box.checked).map(x => x.v));
-            if (!keep.size) return toast('보일 값을 하나 이상 골라 주세요');
-            m.close();
+            if (!keep.size) { toast('보일 값을 하나 이상 골라 주세요'); return false; }
             const hide = new Set();
             for (let r = top; r <= b.r2; r++) if (!keep.has(ed.displayValue(sh, r, c) || '(빈칸)')) hide.add(r);
             sh.filterHidden = hide;
             sh.filter = { c, label: sh.rows[b.r1][c] || `${colLetter(c)}열`, shown: b.r2 - top + 1 - hide.size, total: b.r2 - top + 1 };
             ed.renderGrid(); showFilterBar(ed);
-        } }, '거르기')],
-    });
+        } });
 }
 
 export function clearFilter(ed) {

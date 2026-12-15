@@ -74,10 +74,6 @@
 .hwp-seg button { border: 0; background: var(--surface); padding: 2px 9px; font: inherit; font-size: var(--t-sm); cursor: pointer; color: var(--ink); }
 .hwp-seg button + button { border-left: 1px solid var(--line); }
 .hwp-seg button.on { background: var(--accent); color: var(--accent-ink); }
-.hwp-swatch { display: flex; gap: 6px; }
-.hwp-swatch button { width: 22px; height: 22px; border-radius: 50%; border: 2px solid var(--surface); box-shadow: 0 0 0 1px var(--line-strong); background: var(--c); cursor: pointer; }
-.hwp-swatch button:hover:not(:disabled) { box-shadow: 0 0 0 2px var(--accent); }
-.hwp-swatch button:disabled { opacity: .35; cursor: not-allowed; }
 .hwp-note { margin: 6px 0 0; font-size: var(--t-sm); color: var(--warn); }
 .hwp-note:empty { display: none; }
 .hwp-find { width: 100%; font: inherit; min-height: 28px; border: 1px solid var(--line-strong); border-radius: var(--r-sm); padding: 0 8px; margin-bottom: 4px; }
@@ -96,11 +92,23 @@
 .hwp-state { font-size: var(--t-sm); color: var(--muted); }
 .hwp-state.dirty { color: var(--warn); font-weight: 600; }
 .hwp-picked { margin-bottom: 6px; padding: 6px 8px; border-radius: var(--r-sm); background: var(--surface-2); }
-.hwp-dlg { position: absolute; z-index: 40; left: 50%; top: 80px; transform: translateX(-50%); width: 320px; background: var(--surface); border: 1px solid var(--line-strong); border-radius: var(--r-lg); box-shadow: 0 12px 32px rgba(0, 0, 0, .2); padding: 14px 16px; }
-.hwp-dlg h3 { margin: 0 0 10px; font-size: var(--t-md, 15px); }
+/* D3 두 편집기 설정 창 한 모양 (edkit/dialog.js — 앱 공통 아래서 올라오는 창 + 아래 단추 줄). 칸은 '이름 │ 값' 한 모양: 한글 .hwp-field · 엑셀 .xlsx-dlg-row */
+.ed-dlg { display: grid; gap: var(--sp-2); padding: var(--sp-3) var(--sp-5) var(--sp-4); }
+.ed-dlg > p { margin: 0; line-height: 1.55; }
+.modal-back.ed-peek { background: transparent; }   /* 지워질 곳(빨간 상자)을 보면서 고르는 창 */
 .hwp-dlg-body { display: flex; flex-direction: column; gap: 8px; }
-.hwp-field { display: grid; grid-template-columns: 7em 1fr; align-items: center; gap: 8px; font-size: var(--t-sm); }
-.hwp-field input[type=number], .hwp-field select { font: inherit; min-height: 30px; border: 1px solid var(--line-strong); border-radius: var(--r-sm); padding: 0 6px; background: var(--surface); }
+.hwp-field, .xlsx-dlg-row { display: grid; grid-template-columns: 7.5em minmax(0, 1fr); align-items: center; gap: var(--sp-2); font-size: var(--t-sm); }
+.hwp-field > span:first-child, .xlsx-dlg-lbl { color: var(--muted); font-size: var(--t-sm); }
+.hwp-field input[type=number], .hwp-field select, .xlsx-dlg-row select { font: inherit; min-height: 30px; border: 1px solid var(--line-strong); border-radius: var(--r-sm); padding: 0 6px; background: var(--surface); }
+/* D3 색 판 한 모양 (edkit/colors.js): 동그란 색 단추 + '없음'·'다른 색' 글 단추 — 글자 색·형광펜·칸 배경·엑셀 채우기 모두 */
+.ed-swatch { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.ed-sw { width: 24px; height: 24px; padding: 0; border-radius: 50%; border: 2px solid var(--surface); box-shadow: 0 0 0 1px var(--line-strong); background: var(--c); cursor: pointer; }
+.ed-sw.none { width: auto; height: 26px; padding: 0 10px; border-radius: var(--r-pill); border: 1px solid var(--line-strong); box-shadow: none; background: var(--surface); color: var(--ink); font: inherit; font-size: var(--t-sm); }
+.ed-sw:hover, .ed-sw:focus-visible { box-shadow: 0 0 0 2px var(--accent); outline: none; }
+.ed-sw.on { box-shadow: 0 0 0 2px var(--accent); }
+.ed-sw.none.on { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); box-shadow: none; }
+.ed-sw-other { display: inline-flex; align-items: center; gap: 4px; font-size: var(--t-sm); color: var(--muted); cursor: pointer; }
+.ed-sw-other input { width: 28px; height: 24px; padding: 0; border: 1px solid var(--line-strong); border-radius: var(--r-sm); background: var(--surface); cursor: pointer; }
 .hwp-checks { display: flex; flex-wrap: wrap; gap: 4px 12px; }
 .hwp-dlg-row { display: flex; justify-content: flex-end; gap: 6px; margin-top: 12px; }
 .hwp-desk:focus { outline: none; }
@@ -110,9 +118,6 @@
 .hwp-field input[type=text] { font: inherit; min-height: 30px; border: 1px solid var(--line-strong); border-radius: var(--r-sm); padding: 0 6px; background: var(--surface); }
 /* 0.6.117 칸 블록 (한글 F5) */
 .hwp-cblock { position: absolute; z-index: 4; pointer-events: none; background: rgba(23, 103, 219, .18); outline: 1.5px solid var(--accent); outline-offset: -1px; }
-.hwp-fill-menu { position: absolute; z-index: 30; display: flex; gap: 6px; padding: 6px 8px; background: var(--surface); border: 1px solid var(--line-strong); border-radius: var(--r-sm); box-shadow: 0 10px 28px rgba(17,24,39,.22); }
-.hwp-fill-menu button { min-width: 26px; height: 26px; border-radius: var(--r-sm); border: 1px solid var(--line-strong); background: var(--c, var(--surface)); cursor: pointer; font-size: var(--t-sm); padding: 0 4px; }
-.hwp-fill-menu button.on { box-shadow: 0 0 0 2px var(--accent); }
 .hwp-picked b { color: var(--accent); }
 .hwp-picked-text { white-space: pre-wrap; max-height: 6.5em; overflow: auto; margin-top: 2px; }
 .hwp-panel details summary { cursor: pointer; padding: 6px 0; font-size: var(--t-sm); color: var(--muted); font-weight: 700; }
@@ -263,16 +268,18 @@
 .hwp-pic-menu button.on::before { content: '✓'; position: absolute; left: 8px; top: 5px; font-weight: 700; }
 .hwp-pic-menu-note { margin: 4px 4px 2px; font-size: var(--t-sm); color: var(--muted); line-height: 1.4; }
 
-/* 0.6.119 한글 편집기 찾아 바꾸기 창·형광펜 색·글꼴 칸 */
-.hwp-findbox { position: absolute; z-index: 41; right: 18px; top: 70px; width: 340px; background: var(--surface); border: 1px solid var(--line-strong); border-radius: var(--r-lg); box-shadow: 0 12px 32px rgba(0, 0, 0, .18); padding: 8px 10px 10px; display: grid; gap: 6px; }
-.hwp-findbox-head { display: flex; align-items: center; gap: 4px; cursor: move; user-select: none; }
-.hwp-findbox-head .hwp-x { margin-left: auto; border: 0; background: none; font-size: 18px; line-height: 1; cursor: pointer; color: var(--muted); }
-.hwp-findbox-row { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
-.hwp-findbox-row input[type=search], .hwp-findbox-row input[type=text] { flex: 1; min-width: 0; height: 30px; padding: 0 8px; border: 1px solid var(--line-strong); border-radius: var(--r-sm); font: inherit; }
-.hwp-findbox .rep-only { display: none; }
-.hwp-findbox.rep .rep-only { display: flex; }
-.hwp-find-note { margin-left: auto; font-size: var(--t-sm); }
-.hwp-mark-menu { position: fixed; z-index: 60; background: var(--surface); border: 1px solid var(--line-strong); border-radius: var(--r-sm); box-shadow: 0 8px 24px rgba(0, 0, 0, .16); padding: 8px; display: grid; gap: 6px; }
+/* D3 두 편집기 찾기 창 한 모양 (edkit/findbar.js): 문서·표를 가리지 않는 떠 있는 작은 창, 머리를 끌어 옮김 (0.6.119 한글 찾아 바꾸기 창에서) */
+.ed-findbox { position: absolute; z-index: 41; right: 18px; top: 70px; width: 360px; background: var(--surface); border: 1px solid var(--line-strong); border-radius: var(--r-lg); box-shadow: var(--shadow-float); padding: 8px 10px 10px; display: grid; gap: 6px; }
+.ed-find-head { display: flex; align-items: center; gap: 6px; cursor: move; user-select: none; }
+.ed-find-hint { color: var(--muted); font-size: var(--t-sm); }
+.ed-find-x { margin-left: auto; border: 0; background: none; font-size: 18px; line-height: 1; cursor: pointer; color: var(--muted); }
+.ed-find-row { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+.ed-find-row input[type=search], .ed-find-row input[type=text] { flex: 1; min-width: 0; height: 30px; padding: 0 8px; border: 1px solid var(--line-strong); border-radius: var(--r-sm); font: inherit; }
+.ed-find-opts { gap: 4px 12px; font-size: var(--t-sm); }
+.ed-find-opts .ed-find-rep { margin-left: auto; }
+.ed-findbox .rep-only { display: none; }
+.ed-findbox.rep .rep-only { display: flex; }
+.ed-find-note { margin: 0; min-height: 1.3em; font-size: var(--t-sm); color: var(--muted); }
 .hwp-font { max-width: 132px; height: 26px; border: 1px solid var(--line-strong); border-radius: var(--r-sm); font: inherit; font-size: var(--t-sm); }
 /* 0.6.139 서식 도구 상자(늘 보임) — D2 부터 한글·엑셀 두 편집기가 같은 짜임 */
 .hwp-quick { display: grid; gap: 5px; padding: 8px 0; border-bottom: 1px solid var(--line); }
@@ -288,8 +295,6 @@
 .hwp-color-a { position: relative; font: 700 16px/1 'Batang', '바탕', serif; padding-bottom: 5px; }
 .hwp-color-a::after { content: ''; position: absolute; left: -3px; right: -3px; bottom: 0; height: 4px; border-radius: 1px; background: var(--c, var(--ink)); }
 .hwp-tool.hwp-q .hwp-ico.txt:has(.hwp-color-a) { font: inherit; }
-.hwp-color-other { display: flex; align-items: center; gap: 4px; cursor: pointer; }
-.hwp-color-other input { width: 28px; height: 22px; padding: 0; border: 1px solid var(--line-strong); border-radius: 4px; }
 /* 위쪽 막대: 한글 리본처럼 한 줄 */
 .hwp-wrap.top .hwp-quick { flex: none; display: grid; grid-template-columns: auto auto; grid-auto-flow: column; grid-template-rows: auto auto; gap: 3px 10px; border: 0; border-right: 1px solid var(--line); padding: 2px 10px; }
 .hwp-wrap.top .hwp-qmain { grid-row: span 2; }
@@ -309,7 +314,6 @@
 
 /* D1: 엑셀 서식 막대 맞춤 단추·색 칸도 한글 막대와 같은 그림·모양 */
 .hwp-seg .ic { width: 16px; height: 16px; display: block; }
-.hwp-swatch button.on { box-shadow: 0 0 0 2px var(--accent); }
 /* 12-15 한글 편집기 메모 (views/hwpmemo.js): 메모를 단 글은 메모 색, 쪽 오른쪽 여백에 말풍선 단추, 누르면 옆에 작은 창 */
 .hwp-memo-hl { position: absolute; z-index: 2; pointer-events: none; background: color-mix(in srgb, var(--memo) 75%, transparent); border-bottom: 2px solid var(--memo-line); mix-blend-mode: multiply; }
 .hwp-memo-pin { position: absolute; z-index: 6; display: inline-flex; align-items: center; gap: 2px; height: 22px; padding: 0 6px 0 4px; border: 1px solid var(--memo-line); border-radius: var(--r-pill); background: var(--memo); color: var(--ink); font: inherit; font-size: var(--t-sm); font-weight: 600; line-height: 1; cursor: pointer; }
@@ -325,8 +329,7 @@
 .hwp-memo-note { margin: 6px 0 0; font-size: var(--t-sm); color: var(--muted); }
 .hwp-memo-pop .hwp-dlg-row { margin-top: 8px; }
 .hwp-memo-del { margin-right: auto; }
-.hwp-memo-list { width: 360px; }
-.hwp-memo-show { display: flex; align-items: center; gap: 6px; font-size: var(--t-sm); margin-bottom: 8px; }
+.hwp-memo-show { display: flex; align-items: center; gap: 6px; font-size: var(--t-sm); }
 .hwp-memo-rows { display: flex; flex-direction: column; max-height: 50vh; overflow: auto; border-top: 1px solid var(--line); }
 .hwp-memo-row { display: grid; grid-template-columns: 1.6em 1fr; gap: 0 6px; text-align: left; border: 0; border-bottom: 1px solid var(--line); background: none; padding: 6px 4px; cursor: pointer; font: inherit; font-size: var(--t-sm); color: var(--ink); }
 .hwp-memo-row b { grid-row: span 2; color: var(--accent); }
@@ -334,14 +337,11 @@
 .hwp-memo-row:hover, .hwp-memo-row:focus-visible { background: var(--accent-soft); }
 .hwp-memo-row[disabled] { cursor: default; opacity: .6; }
 /* K2 골라 붙이기·표 붙이기 물음, 문자표 */
-.hwp-clip-pick { width: 320px; }
 .hwp-clip-list { display: flex; flex-direction: column; gap: 6px; }
 .hwp-clip-opt { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface); padding: 8px 10px; cursor: pointer; font: inherit; font-size: var(--t-sm); color: var(--ink); }
 .hwp-clip-opt span { color: var(--muted); }
 .hwp-clip-opt:hover, .hwp-clip-opt:focus-visible { border-color: var(--accent); background: var(--accent-soft); }
-.hwp-sym { width: 420px; }
-.hwp-sym h3 .small { font-weight: 400; margin-left: 4px; }
-.hwp-sym-tabs { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 8px; }
+.hwp-sym-tabs { display: flex; flex-wrap: wrap; gap: 4px; }
 .hwp-sym-tab { border: 1px solid var(--line); border-radius: var(--r-pill); background: var(--surface); padding: 3px 10px; cursor: pointer; font: inherit; font-size: var(--t-sm); color: var(--ink); }
 .hwp-sym-tab.on { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); font-weight: 600; }
 .hwp-sym-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(34px, 1fr)); gap: 2px; max-height: 230px; overflow: auto; }

@@ -6,6 +6,7 @@ import { el, toast, guarded } from '../ui.js';
 import * as B from '../hwp/cellblock.js';
 import * as RC from '../hwp/rowcol.js';
 import * as BL from './hwpblock.js';
+import { editDialog } from '../edkit/dialog.js';
 
 // 지울 곳: 칸 블록, 없으면 커서·고른 칸 하나(합친 칸이면 그 칸이 걸친 줄·칸)
 export function target(ed) {
@@ -54,13 +55,12 @@ export function dialog(ed) {
     const b = target(ed);
     if (!b) return toast('표 안의 칸을 먼저 누르세요.');
     const n = RC.counts(ed.doc, b);
-    ed.pane.querySelector('.hwp-dlg')?.remove();
-    const close = () => { preview(ed, b, null); box.remove(); ed.desk.focus({ preventScroll: true }); };
+    let m = null;
     const tip = el('p.hwp-rc-tip');
     const show = (what, line) => { tip.textContent = line; preview(ed, b, what === 'text' ? 'cell' : what); };
     const opt = (what, key, title, sub, off) => el('button.hwp-rc-opt', {
         type: 'button', disabled: !!off, title: off || sub, dataset: { what },
-        onclick: () => { close(); run(ed, what, b); },
+        onclick: () => { m.close(); run(ed, what, b); },
         onmouseenter: () => show(what, off || sub), onfocus: () => show(what, off || sub),
     }, title, el('kbd', key));
     const all = '표를 통째로 없애려면 [표 지우기]';
@@ -70,37 +70,32 @@ export function dialog(ed) {
         opt('text', 'D', '글만 지우기', '칸은 두고 안의 글만 지워요 (블록에서 Backspace 와 같아요)'),
         opt('table', 'T', '표 지우기', '표를 통째로 없애요'),
     ];
-    const box = el('div.hwp-dlg.hwp-rc', { role: 'dialog', 'aria-label': '줄·칸 지우기' },
-        el('h3', '무엇을 지울까요?'),
-        el('div.hwp-rc-list', ...opts), tip,
-        el('div.hwp-dlg-row', el('span.hwp-rc-note', '잘못 지웠으면 Ctrl+Z'), el('button.btn.small', { type: 'button', onclick: close }, '취소')));
-    box.addEventListener('keydown', e => {
-        e.stopPropagation();   // 팝업 안 글쇠는 편집기로 안 넘김 (방향키가 칸을 옮기지 않게)
+    // D3: 편집기 공통 창. 뒤를 어둡게 하지 않아 지워질 곳(빨간 상자)이 보임 · 글쇠 R 줄 · C 칸 · D 글만 · T 표 · ↑↓ 옮기기
+    const keys = e => {
         const live = opts.filter(o => !o.disabled);
         const i = live.indexOf(document.activeElement);
-        if (e.key === 'Escape') { e.preventDefault(); close(); return; }
-        if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); live[(i + (e.key === 'ArrowDown' ? 1 : -1) + live.length) % live.length]?.focus(); return; }
-        const what = { KeyR: 'row', KeyC: 'col', KeyD: 'text', KeyT: 'table' }[e.code];
-        const o = what && live.find(x => x.dataset.what === what);
-        if (o) { e.preventDefault(); o.click(); }
-    });
-    ed.wrap.append(box);
-    place(ed, b, box);
+        if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); live[(i + (e.key === 'ArrowDown' ? 1 : -1) + live.length) % live.length]?.focus(); return true; }
+        const o = live.find(x => x.dataset.what === { KeyR: 'row', KeyC: 'col', KeyD: 'text', KeyT: 'table' }[e.code]);
+        if (o && !e.ctrlKey && !e.altKey) { e.preventDefault(); o.click(); return true; }
+        return false;
+    };
     // 한글처럼 처음엔 '줄' — 고른 칸이 세로로 한 줄 전체면 '칸'
     const first = (n.allRows && !n.allCols ? opts[1] : opts.find(o => !o.disabled)) || opts[2];
-    first.focus();
+    m = editDialog({ title: '무엇을 지울까요?', body: [el('div.hwp-rc-list', ...opts), tip], note: '잘못 지웠으면 Ctrl+Z', peek: true, keys, focus: first,
+        back: () => ed.desk, cls: 'hwp-rc', onClose: () => preview(ed, b, null) });
+    reveal(ed, b, m.box);
+    return m;
 }
 
-// 팝업 자리: 표 바로 아래(모자라면 위), 그래도 안 되면 css 기본(오른쪽 위) — 지워질 곳을 가리지 않게
-function place(ed, b, box) {
-    const x = B.boxes(ed.doc, RC.previewBlock(ed.doc, b, 'table'));
+// 고른 칸이 아래 창에 가리면 문서를 굴려 보이게 (지워질 곳을 보면서 고르게)
+function reveal(ed, b, sheet) {
+    const x = B.boxes(ed.doc, b);
     const inner = x.length && ed.pageCache?.[x[0].page]?.inner;
-    if (!inner) return;
-    const ir = inner.getBoundingClientRect(), k = ir.width / (inner.offsetWidth || ir.width) || 1, wr = ed.wrap.getBoundingClientRect();
+    if (!inner || !ed.desk) return;
+    const ir = inner.getBoundingClientRect(), k = ir.width / (inner.offsetWidth || ir.width) || 1;
     const mine = x.filter(q => q.page === x[0].page);
-    const top = ir.top + Math.min(...mine.map(q => q.y)) * k - wr.top, bot = ir.top + Math.max(...mine.map(q => q.y + q.h)) * k - wr.top;
-    const left = ir.left + Math.min(...mine.map(q => q.x)) * k - wr.left, h = box.offsetHeight, w = box.offsetWidth;
-    const y = bot + 8 + h <= wr.height ? bot + 8 : top - 8 - h >= 0 ? top - 8 - h : null;
-    if (y == null) return;
-    Object.assign(box.style, { top: `${y}px`, left: `${Math.max(8, Math.min(left, wr.width - w - 8))}px`, right: 'auto' });
+    const top = ir.top + Math.min(...mine.map(q => q.y)) * k, bot = ir.top + Math.max(...mine.map(q => q.y + q.h)) * k;
+    const sheetTop = innerHeight - sheet.offsetHeight;   // 올라오는 움직임이 끝난 자리
+    const want = Math.min(bot + 12 - sheetTop, top - ed.desk.getBoundingClientRect().top - 12);
+    if (want > 0) ed.desk.scrollTop += want;
 }

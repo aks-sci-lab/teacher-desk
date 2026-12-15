@@ -1,7 +1,8 @@
 // 📊 엑셀 편집기 X3 — 열 너비·줄 높이, 줄·열 숨기기, 틀 고정, 칸 병합(기존 파일도)
 // 바꾸기 전 모양을 되돌리기 기록(kind 'layout')에 남기고, 저장 때는 '마지막으로 저장한 모양'과 비교한 차이만 보냄.
 // 읽을 때 화면에 맞게 자른 열 너비(56~360px)는 사람이 바꾼 열만 저장하므로 안 건드린 열은 원래 값 그대로(12-11 검토 5).
-import { el, toast, modal, askConfirm } from '../ui.js';
+import { el, toast, askConfirm } from '../ui.js';
+import { editDialog } from '../edkit/dialog.js';
 import { colLetter } from './xlsxcalc.js';
 
 const PX_PER_CH = 8, PAD = 14;   // xlsxcalc normalizeSheet 와 같은 환산 (글자 너비 ↔ px)
@@ -123,11 +124,10 @@ export function sizeDialog(ed, axis) {
     const [lo, hi] = isCol ? [b.c1, b.c2] : [b.r1, b.r2];
     const cur = isCol ? pxToCh(sh.colWidths[lo] || DEFAULT_COL_PX) : pxToPt(sh.rowHt[lo] || ed.rowH);
     const inp = el('input', { type: 'number', min: isCol ? 1 : 5, max: isCol ? 120 : 400, step: isCol ? 0.5 : 0.75, value: cur, style: 'width:100px' });
-    const label = isCol ? `${colLetter(lo)}${hi > lo ? `~${colLetter(hi)}` : ''} 열 너비 (글자 수)` : `${lo + 1}${hi > lo ? `~${hi + 1}` : ''}줄 높이 (pt)`;
+    const where = isCol ? `${colLetter(lo)}${hi > lo ? `~${colLetter(hi)}` : ''}열` : `${lo + 1}${hi > lo ? `~${hi + 1}` : ''}줄`;
     const apply = () => {
         const v = Number(inp.value);
-        if (!(v > 0)) return toast('숫자를 넣어 주세요');
-        m.close();
+        if (!(v > 0)) { toast('숫자를 넣어 주세요'); return false; }
         change(ed, s => {
             for (let x = lo; x <= hi; x++) {
                 if (isCol) s.colWidths[x] = chToPx(Math.min(v, 120));
@@ -135,13 +135,10 @@ export function sizeDialog(ed, axis) {
             }
         });
     };
-    inp.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); apply(); } });
-    const m = modal({
-        title: isCol ? '열 너비' : '줄 높이', size: 'small',
-        body: el('label', { style: 'display:flex;gap:8px;align-items:center;padding:6px 22px 16px' }, label, inp),
-        actions: [el('button.btn.small.primary', { type: 'button', onclick: apply }, '바꾸기')],
-    });
-    inp.focus(); inp.select();
+    // D3: 한글 편집기와 같은 공통 창 (아래 [취소][바꾸기], Enter 바꾸기, 닫으면 표로)
+    editDialog({ title: `${isCol ? '열 너비' : '줄 높이'} — ${where}`, okLabel: '바꾸기', back: () => ed.keyIn || ed.gridWrap, ok: apply,
+        body: el('label.xlsx-dlg-row', el('span.xlsx-dlg-lbl', isCol ? '너비 (글자 수)' : '높이 (pt)'), inp) });
+    inp.select();
 }
 
 // ── 틀 고정 ─────────────────────────────────────────────────────────────
