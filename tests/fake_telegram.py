@@ -62,6 +62,8 @@ class FakeTelegram:
                     return self.reply({"message_id": len(fake.sent)})
                 if method == "editMessageText":
                     fake.edited.append(body)
+                if method == "getMe":
+                    return self.reply({"id": 1, "is_bot": True, "username": "td_test_bot"})
                 if method == "getFile":
                     return self.reply({"file_id": body["file_id"], "file_path": f"documents/{body['file_id']}"})
                 if method == "deleteMessage":

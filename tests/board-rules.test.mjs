@@ -6,7 +6,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createClient, makeWrite, SERVER, ts } from '../pass/eval/js/cloud/fs.js';
-import { openBoard, lookupCode } from '../pass/board/js/board.js';
+import { openBoard, lookupCode, botName } from '../pass/board/js/board.js';
 
 const FS = process.env.FIRESTORE_EMULATOR_HOST;
 const AUTH = process.env.FIREBASE_AUTH_EMULATOR_HOST;
@@ -90,5 +90,24 @@ if (!FS || !AUTH) {
         await b.client.ensureAuth();
         await denied(b.client.list('pairs'), '번호 목록');
         await denied(b.client.commit([makeWrite(b.client.docName('pairs/222222'), { b: KEY, exp: ts(Date.now() + 600_000) })]), '칠판이 번호 만들기');
+    });
+
+    test('휴대폰 QR(16글자 번호)·봇 이름: 칠판은 읽기만, 쓰기는 선생님만', async () => {
+        const QR = 'Ab3dEf6hIj9kLm2N';
+        const cloud = { p: PROJECT, k: 'fake' };
+        const env = { hosts, storage: newStorage() };
+        assert.equal(await botName(cloud, env), '');                    // 아직 안 올림
+        assert.equal(await lookupCode(cloud, QR, env), null);          // 선생님이 찍기 전
+        await teacher.commit([
+            makeWrite(teacher.docName(`pairs/${QR}`), { b: KEY, exp: ts(Date.now() + 120_000) }),
+            makeWrite(teacher.docName('boardinfo/tg'), { bot: 'td_test_bot' }),
+        ]);
+        assert.deepEqual(await lookupCode(cloud, QR, env), { p: PROJECT, k: 'fake', b: KEY });
+        assert.equal(await botName(cloud, env), 'td_test_bot');
+        const b = board();
+        await b.client.ensureAuth();
+        await denied(b.client.commit([makeWrite(b.client.docName('boardinfo/tg'), { bot: 'evil_bot' })]), '칠판이 봇 이름 바꾸기');
+        await denied(b.client.commit([makeWrite(b.client.docName('pairs/Zz3dEf6hIj9kLm2N'), { b: KEY, exp: ts(Date.now() + 120_000) })]), '칠판이 QR 번호 만들기');
+        await denied(b.client.list('boardinfo'), '봇 이름 목록');
     });
 }

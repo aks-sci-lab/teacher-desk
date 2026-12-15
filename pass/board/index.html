@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
 <meta name="referrer" content="no-referrer">
-<!-- 수업 진도표 R3 전자칠판. 외부 연결은 Firebase(익명 로그인·Firestore) 세 주소만, 자료 링크는 새 탭으로 열기만. 프로젝트·공개 키·칠판 열쇠는 주소 # 뒤에서 받음 -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; connect-src https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firestore.googleapis.com; style-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'">
+<!-- 수업 진도표 R3 전자칠판. 외부 연결은 Firebase(익명 로그인·Firestore) 세 주소와 QR 그리기(jsdelivr, 지문 확인)만, 자료 링크는 새 탭으로 열기만. 프로젝트·공개 키·칠판 열쇠는 주소 # 뒤에서 받음 -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://cdn.jsdelivr.net; connect-src https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firestore.googleapis.com; style-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'">
 <title>수업 화면</title>
 <link rel="stylesheet" href="../eval/eval.css">
 <link rel="stylesheet" href="./board.css">

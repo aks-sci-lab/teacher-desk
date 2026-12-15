@@ -171,7 +171,8 @@ def lessons_board(app, q, body):
     ec = app.evalcloud
     out = {"connected": ec.connected(), "url": lessonboard.url(app.db, app.config),
            "error": app.lessonboard.last_error, "rules_ok": None,
-           "short": lessonboard.short_url(), "pair": lessonboard.pair_info(app.db)}
+           "short": lessonboard.short_url(), "pair": lessonboard.pair_info(app.db),
+           "phone": lessonboard.phone_ready(app.db)}
     if out["url"] and out["connected"]:
         out["rules_ok"] = ec.rules_ok()   # 합친 규칙 판 하나로 봄(True·False·모르면 None)
     return out

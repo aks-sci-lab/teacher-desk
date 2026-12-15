@@ -174,7 +174,10 @@ async function boardPop(anchor) {
             r.rules_ok === false && el('p.lp-warn', '게시된 Firebase 규칙이 예전 것이라 칠판이 안 열려요: ⚙ 설정 → 평가 클라우드 → [규칙 복사] 뒤 콘솔에 붙여 넣고 [게시] 한 번(모든 기능 규칙이 하나로 들어 있어요)'),
             r.error && el('p.lp-warn', r.error),
             el('ol.lp-steps', el('li', '전자칠판 브라우저 주소 칸에 ', el('b', r.short), ' 입력'),
-                el('li', '아래 번호 6자리를 칠판 숫자 판에 누르기 — 한 번이면 그 칠판이 기억해요')),
+                r.phone ? el('li', '칠판에 뜬 QR 을 휴대폰 카메라로 찍고 텔레그램 [시작] — 한 번이면 그 칠판이 기억해요')
+                    : el('li', '아래 번호 6자리를 칠판 숫자 판에 누르기 — 한 번이면 그 칠판이 기억해요')),
+            r.phone ? el('p.muted', '휴대폰이 없을 땐 칠판 [번호로 열기]에 이 번호를 넣어요')
+                : el('p.muted', '텔레그램을 연결하면 칠판 QR 을 휴대폰으로 찍어 열 수 있어요(⚙ 설정 → 텔레그램)'),
             r.pair ? el('div.lp-code', el('b', r.pair.code.replace(/(\d{3})(\d{3})/, '$1 $2')), el('span.muted', `${Math.ceil(r.pair.left / 60)}분 동안`))
                 : el('p.muted', '번호 시간이 지났어요.'),
             el('div.row', el('button.btn.small', { type: 'button', onclick: guarded(async () => draw(await api.post('/api/lessons/board/pair'))) }, icon('refresh'), '새 번호'),

@@ -1,7 +1,7 @@
 // 전자칠판 수업 화면 계산(pass/board/js/board.js, 수업 진도표 R3) 시험 — 학생 정보 없는 가짜 진도표
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseHash, pickNow, nextStep, applyMark, courseOf, savedLink, saveLink, cleanCode } from '../pass/board/js/board.js';
+import { parseHash, pickNow, nextStep, applyMark, courseOf, savedLink, saveLink, cleanCode, newScanCode, scanUrl } from '../pass/board/js/board.js';
 
 const snap = () => ({
     periods: { 1: { start: '08:50', end: '09:40' }, 2: { start: '09:50', end: '10:40' }, 3: { start: '10:50', end: '11:40' } },
@@ -51,4 +51,13 @@ test('칠판 기억·번호 다듬기: 한 번 연결하면 이 기기에 남고
     assert.equal(savedLink(st), null);
     assert.equal(cleanCode('482 913'), '482913');
     assert.equal(cleanCode('12-34-5678'), '123456');
+});
+
+test('휴대폰 QR 번호: 16글자 영문·숫자, 매번 다르고, 텔레그램 시작 주소에 bd 를 붙임', () => {
+    const a = newScanCode(), b = newScanCode();
+    assert.match(a, /^[A-Za-z0-9]{16}$/);
+    assert.notEqual(a, b);
+    let i = 0;
+    assert.equal(newScanCode(n => Uint8Array.from({ length: n }, () => (i++ % 2 ? 0 : 255))), 'A'.repeat(16));   // 248 이상은 버림
+    assert.equal(scanUrl('td_test_bot', a), `https://t.me/td_test_bot?start=bd${a}`);
 });
