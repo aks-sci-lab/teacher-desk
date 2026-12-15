@@ -83,6 +83,9 @@ const PATHS = {
     bulList: '<path d="M9.6 6 h10.8 M9.6 12 h10.8 M9.6 18 h10.8"/><circle cx="4.56" cy="6" r="1.56" fill="currentColor"/><circle cx="4.56" cy="12" r="1.56" fill="currentColor"/><circle cx="4.56" cy="18" r="1.56" fill="currentColor"/>',
     pic: '<rect x="3.6" y="4.8" width="16.8" height="14.4" rx="1.2"/><circle cx="9" cy="10.2" r="1.8"/><path d="M3.6 16.8 l5.4 -4.8 4.2 3.6 3 -2.4 4.2 3.6"/>',
     pageBreak: '<path d="M6 2.4 v6 h12 V2.4 M6 21.6 v-6 h12 v6"/><path d="M2.4 12 h3.6 M8.4 12 h2.4 M13.2 12 h2.4 M18 12 h3.6" />',
+    // 12-15 한글 편집기 메모(말풍선)·메모 목록
+    memo: 'M4 4.5h16v11.5H10.5L6 20v-4H4z M8 8.5h8 M8 12h5',
+    memoList: 'M3 4h11v8H8.5L5.5 14.5V12H3z M17 9h4 M17 13h4 M8 17.5h13 M8 21h13',
     // D1: 엑셀 편집기 막대 (그림 문자 대신)
     cut: '<circle cx="6.5" cy="17.5" r="2.5"/><circle cx="17.5" cy="17.5" r="2.5"/><path d="M8.3 15.7 18 4 M15.7 15.7 6 4"/>',
     erase: '<path d="M4 16l8.5-8.5 6 6-5.5 5.5H8z M9.5 11l6 6 M14 20.5h6"/>',
