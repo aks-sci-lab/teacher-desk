@@ -204,10 +204,10 @@ class EdufineSaveTests(FilerTests):
 
     def test_key(self):
         k = attachfile.edufine_key
-        self.assertEqual(k("(천상고등학교-13551 (붙임2) 울산광역시교육청) 서식.hwp"), "천상고등학교-13551")
+        self.assertEqual(k("(한결고등학교-13551 (붙임2) 한결광역시교육청) 서식.hwp"), "한결고등학교-13551")
         # PC 저장 실제 이름(2026-12-04 학교 PC): '(번호 (본문)) 제목.odt' · '(번호 (첨부)) 이름.ozd' 와 다른 저장형식 둘
-        self.assertEqual(k("(천상고등학교-15315 (본문)) 정기고사 운영 관련 물품.odt"), "천상고등학교-15315")
-        self.assertEqual(k("(천상고등학교-15315 (첨부)) 지출품의서.ozd"), "천상고등학교-15315")
+        self.assertEqual(k("(한결고등학교-15315 (본문)) 정기고사 운영 관련 물품.odt"), "한결고등학교-15315")
+        self.assertEqual(k("(한결고등학교-15315 (첨부)) 지출품의서.ozd"), "한결고등학교-15315")
         self.assertEqual(k("발신부서명_제목 [테스트과-100 (본문)].pdf"), "테스트과-100")
         self.assertEqual(k("제목 (테스트과-100 (본문)).odt"), "테스트과-100")
         self.assertIsNone(k("그냥 파일.hwp"))

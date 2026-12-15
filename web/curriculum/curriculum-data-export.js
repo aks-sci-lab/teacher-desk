@@ -129,7 +129,7 @@ async function buildCurriculumDataWorkbook(sourceLayout) {
   if (!sourceLayout?.planData || !sourceLayout.planTemplate) throw new Error("편제표 데이터가 없습니다. 편제표를 다시 업로드하세요.");
   // 선택과목군은 학기 열에서 구성 과목 행 전체를 한 칸으로 병합해 '택n\nm학점'만 적는다(이수학점·소계 수식은 n × 학점을 더함).
   const layout = typeof curriculumExportLayout === "function" ? curriculumExportLayout(sourceLayout) : sourceLayout;
-  // 울산 편제 점검 프로그램에서 불러온 편제표는 원본 양식이 없으므로 기본 양식(화면 표 그대로)으로 저장한다.
+  // 교육청 편제 점검 프로그램에서 불러온 편제표는 원본 양식이 없으므로 기본 양식(화면 표 그대로)으로 저장한다.
   if (layout.officeImport && typeof buildCurriculumBasicWorkbook === "function") return buildCurriculumBasicWorkbook(layout);
   // 원본 엑셀이 이 브라우저에 없으면(백업 복원·다른 PC: 원본은 백업에 넣지 않음) 기본 양식으로 저장하고 알린다.
   const fallback = () => {

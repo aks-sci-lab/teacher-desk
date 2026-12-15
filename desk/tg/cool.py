@@ -78,7 +78,7 @@ class CoolMixin:
                                 "없는 자료입니다 (지워졌을 수 있음).")
         if it["source"] != "cool":
             return None, None, f"{label or '이 자료'}은 쿨메신저로 받은 쪽지가 아니라 답장할 수 없습니다."
-        sender = self.memo_text(it["body"])[1]   # '민은영(민은영)' → '민은영'
+        sender = self.memo_text(it["body"])[1]   # '민서현(민서현)' → '민서현'
         if not sender:
             return None, None, f"{label + ' ' if label else '이 '}쪽지의 보낸 사람을 알 수 없습니다. '쪽지 이름 내용' 으로 보내 주세요."
         return it, sender, None

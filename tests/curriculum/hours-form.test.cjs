@@ -15,7 +15,7 @@ function statsContext(settings, planByCohort, snapshotRows = []) {
   const ctx = vm.createContext({
     document: { getElementById: () => null },
     state: { curriculumCohortYear: "", curriculumCohorts: {}, hoursStats: settings, roundStatuses: { "1": { status: "confirmed", snapshot } } },
-    $: (selector) => selector === "#schoolYear" ? { value: "2026" } : { value: "천상고등학교" },
+    $: (selector) => selector === "#schoolYear" ? { value: "2026" } : { value: "한결고등학교" },
     curriculumCohortLayout: (year) => layouts[year] || null,
     curriculumPlanEntries: (layout) => ({ entries: planByCohort[Object.keys(layouts).find((year) => layouts[year] === layout)] || [], issues: [] }),
     applicationRoundNumbers: () => ["1"],
@@ -67,9 +67,9 @@ const merged = (model, r1, c1, r2, c2) => model.merges.some((merge) => merge.joi
 test("시수표 양식: 머리 3~4행, 교과군 행, 빨간 개설반(2·3학년 선택), 교사수·평균·전년도 칸", () => {
   const ctx = statsContext(baseSettings(), plan, results);
   const stats = ctx.computeHoursStats("2027");
-  const model = ctx.hoursFormModel(stats, { schoolName: "천상고등학교", date: new Date(2026, 9, 5) });
+  const model = ctx.hoursFormModel(stats, { schoolName: "한결고등학교", date: new Date(2026, 9, 5) });
   assert.equal(cellAt(model, 1, 0).v, "2027학년도 교과별 시수 통계 (총32학급)");
-  assert.equal(cellAt(model, 2, 0).v, "천상고등학교 (26.10.)");
+  assert.equal(cellAt(model, 2, 0).v, "한결고등학교 (26.10.)");
   assert.deepEqual(plain([3, 4].map((row) => Array.from({ length: 23 }, (_, column) => cellAt(model, row, column)?.v ?? null))), [
     ["교과군", null, "학기", "1학년 (2027 입학 · 신입생)", null, null, null, "2학년 (2026 입학 · 현 1학년 1차 확정)", null, null, null,
       "3학년 (2025 입학 · 현 2학년 결과 없음)", null, null, null, "총시수", null, null, "교사수", "평균시수(2027)", null, null, "2026\n평균시수\n(1년)"],
@@ -149,7 +149,7 @@ test("학교 지정 과목 개설반 = 편제표 × 학급 수(연동): 예전 �
   assert.deepEqual(plain(["1", "2"].flatMap((semester) => ["음악", "미술"].map((subject) => item("1", semester, subject).classes))), [5, 6, 6, 5]);
   const art = item("1", "1", "미술");
   assert.ok(art.crossPick && art.linked);
-  const model = ctx.hoursFormModel(stats, { schoolName: "천상고등학교" });
+  const model = ctx.hoursFormModel(stats, { schoolName: "한결고등학교" });
   const artCell = [...model.cells.values()].find((cell) => cell.item === art);
   assert.equal(artCell.input, null);
   assert.deepEqual(plain(artCell.link.attrs), { "data-hours-cohort": "2027", "data-hours-cross": "1" });
@@ -162,7 +162,7 @@ test("학교 지정 과목 개설반 = 편제표 × 학급 수(연동): 예전 �
   settings["2027"].classCounts["1"] = 12;
   const next = ctx.computeHoursStats("2027");
   assert.equal(next.items.find((row) => row.key === korean.key).classes, 12);
-  const sheets = ctx.buildHoursWorkbookSheets(next, { schoolName: "천상고등학교" });
+  const sheets = ctx.buildHoursWorkbookSheets(next, { schoolName: "한결고등학교" });
   const row = findRow(sheets.model, 3, "공통국어1");
   assert.equal(sheets[0].rows[row - 1][5].v, 12);
   assert.equal(sheets[0].rows[row - 1][5].s, sheets[0].rows[row - 1][4].s, "개설반 칸 서식 = 같은 줄 학점 칸(검은 글씨)");
@@ -201,14 +201,14 @@ test("확대학급(수준별 이동수업): 꺼짐이면 완전 연동, 켜면 �
   assert.match(item.basis, /확대학급 13반\(편제표 11반\)$/);
   assert.match(issue(stats, /^확대학급 1과목은 5단계 시수에만 반영됩니다\. 6단계 분반·시간표에는 아직 반영되지 않습니다/).text, /2학년 1학기 영어독해 11 → 13반/);
   assert.ok(!issue(stats, /^확대학급 운영 꺼짐/));
-  const model = ctx.hoursFormModel(stats, { schoolName: "천상고등학교" });
+  const model = ctx.hoursFormModel(stats, { schoolName: "한결고등학교" });
   const cell = [...model.cells.values()].find((entry) => entry.item === item);
   assert.equal(cell.v, 13);
   assert.equal(cell.input, null, "시수표 칸은 그대로 값 단추");
   assert.equal(cell.link.cls, "is-expanded");
   assert.match(cell.link.title, /^확대학급 · 편제표 11반 → 확대 13반/);
   assert.match(ctx.hoursFormHtml(model), /<button class="hf-link is-expanded" type="button" data-hours-goto-classes="2"/);
-  const sheets = ctx.buildHoursWorkbookSheets(stats, { schoolName: "천상고등학교" });
+  const sheets = ctx.buildHoursWorkbookSheets(stats, { schoolName: "한결고등학교" });
   const row = findRow(sheets.model, 7, "영어독해");
   assert.deepEqual(plain([sheets[0].rows[row - 1][9].v, sheets[0].rows[row - 1][10].v]), [13, 52], "엑셀 개설반·시수 = 화면");
   // 3) 칸 입력: 작은 값은 받지 않음(저장 그대로 + 안내), 같은 값은 지움, 큰 값은 저장.
@@ -279,7 +279,7 @@ test("시수표 양식: 창체 행(자율·진로 × 학년별 학급 수)과 �
   const settings = baseSettings();
   const ctx = statsContext(settings, plan, results);
   const stats = ctx.computeHoursStats("2027");
-  const model = ctx.hoursFormModel(stats, { schoolName: "천상고등학교" });
+  const model = ctx.hoursFormModel(stats, { schoolName: "한결고등학교" });
   const creative = model.creativeStart;
   assert.equal(cellAt(model, creative, 0).v, "창체");
   assert.ok(merged(model, creative, 0, creative + 3, 1));
@@ -360,7 +360,7 @@ test("교사 증감 메모 문구와 배분 메모 줄임말은 원래 양식과
 test("엑셀 첫 시트는 같은 모델: 시트명·병합·틀 고정 D5·세로 인쇄, 배분 메모는 X~AA 칸에 나눠 적고 스타일 번호는 목록 안", () => {
   const ctx = statsContext(baseSettings(), plan, results);
   const stats = ctx.computeHoursStats("2027");
-  const sheets = ctx.buildHoursWorkbookSheets(stats, { schoolName: "천상고등학교", date: new Date(2026, 9, 5) });
+  const sheets = ctx.buildHoursWorkbookSheets(stats, { schoolName: "한결고등학교", date: new Date(2026, 9, 5) });
   const sheet = sheets[0];
   assert.equal(sheet.name, "2027 교사시수표");
   assert.equal(sheet.freeze, "D5");

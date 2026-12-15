@@ -842,7 +842,7 @@ var CURRICULUM_OFFICIAL_SUBJECT_ROWS = [
 ];
 
 // 과목별 기준 학점·증감 범위(최소~최대)·성취도 단계·석차등급 산출 여부.
-// 출처: 울산광역시교육청 「2022 개정 고등학교 교육과정 편제 점검 프로그램(2026)」 '과목목록' 시트(보통교과 154과목).
+// 출처: 시·도교육청 「2022 개정 고등학교 교육과정 편제 점검 프로그램(2026)」 '과목목록' 시트(보통교과 154과목).
 // [과목명, 기준 학점, 최소 학점, 최대 학점, 성취도(5단계/3단계/P), 석차등급 산출(1/0)]
 var CURRICULUM_OFFICIAL_CREDIT_ROWS = [
   ["공통국어1",4,3,4,"5단계",1],
@@ -1023,7 +1023,7 @@ function curriculumOfficialSubjects() {
         category: CURRICULUM_OFFICIAL_CATEGORIES[category],
         area: CURRICULUM_OFFICIAL_AREAS[area],
         type: CURRICULUM_OFFICIAL_TYPES[type],
-        // 학점 범위·성적 산출 정보(아래 울산 과목목록). 목록에 없는 과목(전문교과 등)은 null.
+        // 학점 범위·성적 산출 정보(아래 교육청 과목목록). 목록에 없는 과목(전문교과 등)은 null.
         credit: credits.get(key) || null
       });
     }

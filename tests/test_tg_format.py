@@ -28,7 +28,7 @@ class HelperTests(unittest.TestCase):
         self.assertEqual(cut("짧은 제목", 40), "짧은 제목")
         self.assertEqual(cut("2027. 3. 1.자 개방형 및 내부형 교장공모제 공모 계획 안내입니다 자세한 내용", 20), "2027. 3. 1.자 개방형 및…")
         self.assertTrue(len(cut("가" * 100, 10)) <= 11)
-        self.assertEqual(sender_of("안내드립니다\n\n(보낸 사람: 이창헌(이창헌))"), "이창헌")
+        self.assertEqual(sender_of("안내드립니다\n\n(보낸 사람: 이도윤(이도윤))"), "이도윤")
         self.assertEqual(sender_of("본문\n\n(보낸 사람: 교무부)"), "교무부")
         self.assertEqual(sender_of("보낸 사람이 없는 글"), "")
 
@@ -64,13 +64,13 @@ class CollectNoticeTests(unittest.TestCase):
         return {"items": len(ids), "events": n, "deadlines": n, "new_ids": ids}
 
     def test_small_batch_puts_deadlines_first_with_sender_and_what(self):
-        a = self.add("cool", "헌혈 행사 주차 안내", "차량 등록 후 주차해 주세요\n11월 3일(화)까지 차량 등록\n\n(보낸 사람: 안광수(안광수))", "2026-10-30 08:00:00")
+        a = self.add("cool", "헌혈 행사 주차 안내", "차량 등록 후 주차해 주세요\n11월 3일(화)까지 차량 등록\n\n(보낸 사람: 안지훈(안지훈))", "2026-10-30 08:00:00")
         b = self.add("cool", "대강 교실 안내", "대강 교실이 402호입니다.\n\n(보낸 사람: 교무부)", "2026-10-30 10:00:00")
         c = self.add("edufine", "학점제 운영 계획 안내", "운영 계획을 안내합니다. 협조 바랍니다.", "2026-10-30 07:00:00")
         text = self.bot.collect_message(self.stats([a, b, c]), TODAY)
         lines = text.split("\n")
         self.assertEqual(lines[0], "📥 새 자료 3건 (쿨메신저 2 · 에듀파인 1)")
-        self.assertIn("1. [쿨메신저] 헌혈 행사 주차 안내 · 안광수", lines)       # 마감이 있는 것이 맨 위, 보낸 사람 포함
+        self.assertIn("1. [쿨메신저] 헌혈 행사 주차 안내 · 안지훈", lines)       # 마감이 있는 것이 맨 위, 보낸 사람 포함
         self.assertTrue(any(l.startswith("   ⏰ 11/3(화)") and "(D-4)" in l and "차량 등록" in l for l in lines), text)
         self.assertLess(text.index("학점제"), text.index("대강 교실"))             # 그다음 에듀파인 공문, 맨 뒤 일반 쪽지
         self.assertNotIn("일정 후보", text)

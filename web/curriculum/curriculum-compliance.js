@@ -1,6 +1,6 @@
 "use strict";
 // 1단계 편제 점검표·편성 영역·교과(군) 편성 통계.
-// 울산광역시교육청 「2022 개정 고등학교 교육과정 편제 점검 프로그램(2026)」의 '점검표'(자동 점검 20개 + 자체 점검 4개)와
+// 시·도교육청 「2022 개정 고등학교 교육과정 편제 점검 프로그램(2026)」의 '점검표'(자동 점검 20개 + 자체 점검 4개)와
 // '과목편성 통계'를 편제표 데이터(planData: 과목·학기 학점·선택과목군·학기 칸 메모)로 계산한다.
 // 위쪽은 화면·저장과 무관한 순수 계산(테스트가 '앱 연결' 줄 앞까지 잘라 쓴다), 아래는 1단계 화면 연결이다.
 // 과목 정보(공식 과목명·학점 범위)는 curriculum-subject-list.js, 위계 규칙은 course-checks.js(있으면)를 쓴다.
@@ -18,7 +18,7 @@ var PLAN_SECTION_BY_LABEL = { "학교지정": "school", "학생선택": "choice"
 var PLAN_COMPLIANCE_SUNEUNG = ["화법과 언어", "독서와 작문", "문학", "대수", "미적분Ⅰ", "확률과 통계", "영어Ⅰ", "영어Ⅱ",
   "한국사1", "한국사2", "통합사회1", "통합사회2", "통합과학1", "통합과학2"];
 var PLAN_COMPLIANCE_HISTORY = ["세계사", "동아시아 역사 기행", "역사로 탐구하는 현대 세계"];
-// 기준값(교육청마다 다를 수 있어 설정 팝업에서 고친다). 울산 '지침' 시트 기준.
+// 기준값(교육청마다 다를 수 있어 설정 팝업에서 고친다). 교육청 '지침' 시트 기준.
 var PLAN_COMPLIANCE_DEFAULTS = {
   subjects: 174, creative: 18,
   required: { "국어": 8, "수학": 8, "영어": 8, "한국사": 6, "사회": 8, "과학": 10, "체육": 10, "예술": 10, [PLAN_COMPLIANCE_ETC]: 16 },
@@ -27,7 +27,7 @@ var PLAN_COMPLIANCE_DEFAULTS = {
 };
 // 7번(국수영 81학점) 인정 오류 사유 제안 문구. 편성 단계 최대는 선택 조합에 따른 값이라, 학생별 실제 선택은 2단계 이수학점 점검에서 본다.
 var PLAN_COMPLIANCE_KEM_SUGGESTION = "선택과목 조합에 따라 초과 가능 — 학생별 점검으로 관리";
-// 울산 점검표 문구(연번·영역·점검 내용). kind: auto(자동) / self(자체 점검)
+// 교육청 점검표 문구(연번·영역·점검 내용). kind: auto(자동) / self(자체 점검)
 var PLAN_COMPLIANCE_ITEMS = [
   { no: 1, id: "a1", area: "이수학점", text: "교과와 창의적 체험활동의 총 이수 학점 수가 교육과정 편성 기준에 맞게 편성하였는가?", hint: "창의적 체험활동 교육과정은 18학점(288시간) 이상의 시수를 편성･운영하되, 특정 학년이나 학기에 편중하여 편성하지 않아야 함." },
   { no: 2, id: "a2", area: "이수학점", text: "교과(군)별 필수 이수학점은 준수하였는가?" },
@@ -142,7 +142,7 @@ function planComplianceSuggest(name) {
   return best ? best.name : null;
 }
 
-// 교과(군): 울산 점검표의 9개(한국사는 사회와 따로, 기술·가정/정보/제2외국어/한문/교양은 하나로).
+// 교과(군): 교육청 점검표의 9개(한국사는 사회와 따로, 기술·가정/정보/제2외국어/한문/교양은 하나로).
 function planComplianceFamily(area, name = "") {
   const key = planComplianceNameKey(name);
   if (/^한국사[12]?$/.test(key)) return "한국사";
@@ -846,7 +846,7 @@ function planComplianceReport(layout, options = {}) {
   return { revision, settings, model, stats, items, self, subjectIssues, annual: Boolean(annual), creative };
 }
 
-// 인정 오류를 반영한 표시 상태(울산 점검표처럼 인정오류 'O'면 점검 결과도 'O').
+// 인정 오류를 반영한 표시 상태(교육청 점검표처럼 인정오류 'O'면 점검 결과도 'O').
 function planComplianceDisplayStatus(item, saved) {
   const ack = saved?.ack?.[item.id];
   if (ack?.on && item.status !== "O" && item.status !== "해당 없음") return { status: "O", acknowledged: true };
@@ -863,7 +863,7 @@ function planComplianceCounts(report, saved) {
   return counts;
 }
 
-// 점검표 엑셀 행(울산 점검표 열 구성: 연번·영역·점검 내용·점검 결과·비고·인정오류·인정오류 사유).
+// 점검표 엑셀 행(교육청 점검표 열 구성: 연번·영역·점검 내용·점검 결과·비고·인정오류·인정오류 사유).
 // extras: { 항목 id: 비고에 덧붙일 글 } (앱이 학생 결과로 만든 7번 안내 등)
 function planComplianceSheetRows(report, saved, title, extras = {}) {
   const rows = [[{ v: title, s: 1 }, null, null, null, null, null, null], [],
@@ -1119,7 +1119,7 @@ function planComplianceDialogs() {
   <dialog class="curriculum-subject-dialog plan-compliance-settings-dialog" id="planComplianceSettingsDialog" aria-labelledby="planComplianceSettingsTitle">
     <form method="dialog" id="planComplianceSettingsForm">
       <h2 id="planComplianceSettingsTitle">편제 점검 기준 설정</h2>
-      <p class="note">울산광역시교육청 편제 점검 프로그램(2026) 지침의 기준값입니다. 교육청 기준이 다르면 고치세요. 입력하면 바로 저장되고 모든 편제표 점검에 반영됩니다.</p>
+      <p class="note">시·도교육청 편제 점검 프로그램(2026) 지침의 기준값입니다. 교육청 기준이 다르면 고치세요. 입력하면 바로 저장되고 모든 편제표 점검에 반영됩니다.</p>
       <p class="note plan-compliance-shared-note">교과(군)별 필수 이수 학점·교과 총 이수 학점·창의적 체험활동·국어·수학·영어 상한은 <b>2단계 학생 위계·이수학점 점검</b>(결과 검증·확인서 점검란·4단계 요약)도 같은 값을 씁니다. 여기 한 곳에서만 고칩니다.</p>
       <div id="planComplianceSettingsBody"></div>
       <div class="curriculum-version-dialog-actions">

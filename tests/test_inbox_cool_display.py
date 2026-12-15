@@ -49,7 +49,7 @@ class CoolEventsTests(unittest.TestCase):
 
     def test_forward_header_skipped_but_content_kept(self):
         text = ("급식신청 기간이 오늘까지니 꼭 전달 부탁드립니다!\n\n"
-                "오수민님의 보낸 메시지 전달 >> 2026/11/24 10:00:00 (화)\n조사기간: 2026. 11. 25.(수) ~ 2026. 12. 10.(목)")
+                "오하린님의 보낸 메시지 전달 >> 2026/11/24 10:00:00 (화)\n조사기간: 2026. 11. 25.(수) ~ 2026. 12. 10.(목)")
         a = extract.analyze(text, ref=date(2026, 12, 1))
         dates = [e["date"] for e in a["events"]]
         self.assertNotIn("2026-11-24", dates)
@@ -172,9 +172,9 @@ class ToolFileTests(unittest.TestCase):
 
     def test_short_first_line_uses_file_name(self):
         from pathlib import Path
-        self.assertEqual(folder_title("2027년 울산과학관\n열린과학실험교실 연구회 모집",
-                                      Path("(붙임) 2027년 울산과학관 열린과학실험교실 연구회 모집 계획.hwp")),
-                         "(붙임) 2027년 울산과학관 열린과학실험교실 연구회 모집 계획")
+        self.assertEqual(folder_title("2027년 한결과학관\n열린과학실험교실 연구회 모집",
+                                      Path("(붙임) 2027년 한결과학관 열린과학실험교실 연구회 모집 계획.hwp")),
+                         "(붙임) 2027년 한결과학관 열린과학실험교실 연구회 모집 계획")
         self.assertEqual(folder_title("교과 협의회 개최 안내 드립니다\n본문", Path("a.hwp")), "교과 협의회 개최 안내 드립니다")
 
 
@@ -201,7 +201,7 @@ class OldItemsTests(unittest.TestCase):
 
     def test_cool_file_titles_once(self):
         db = self.env.db
-        body = "2027년 울산과학관\n열린과학실험교실 연구회 모집"
+        body = "2027년 한결과학관\n열린과학실험교실 연구회 모집"
         a = add_text_item(db, "cool", body, file_path="C:/cool/2027 열린과학실험교실 연구회 모집 계획.hwp")
         b = add_text_item(db, "cool", "짧음\n다른 글", file_path="C:/cool/긴 파일 이름 손으로 고친 제목.hwp")
         db.execute("UPDATE items SET title = '손으로 고침' WHERE id = ?", (b["id"],))

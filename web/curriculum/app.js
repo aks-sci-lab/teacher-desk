@@ -8248,7 +8248,7 @@
     }
 
     // 카드의 '업로드'는 먼저 그 카드로 바꾼 뒤 파일을 고른다. 업로드가 실패·취소되면 원래 보던 카드로 되돌린다
-    // (예: 2027 카드에 울산 xlsb를 올리다 실패했는데 선택 카드가 2027로 남던 문제). 성공하면 기억을 지운다.
+    // (예: 2027 카드에 교육청 xlsb를 올리다 실패했는데 선택 카드가 2027로 남던 문제). 성공하면 기억을 지운다.
     let curriculumUploadReturn = null;
     function restoreCurriculumUploadCard() {
       const back = curriculumUploadReturn;
@@ -8275,7 +8275,7 @@
       const cohortYear = String(state.curriculumCohortYear);
       const planType = state.curriculumPlanType === "annual" ? "annual" : "cohort";
       status.textContent = "";
-      // 울산 편제 점검 프로그램(xlsb)은 curriculum-office-format.js가 읽는다.
+      // 교육청 편제 점검 프로그램(xlsb)은 curriculum-office-format.js가 읽는다.
       if (/\.xlsb$/i.test(file.name) && typeof importCurriculumOfficeXlsbFile === "function") {
         importCurriculumOfficeXlsbFile(file)
           .then((ok) => { if (ok) curriculumUploadReturn = null; else restoreCurriculumUploadCard(); })
