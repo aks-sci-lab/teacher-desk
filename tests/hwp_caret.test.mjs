@@ -209,3 +209,59 @@ test('한글 조합 중 글자를 가운데에 끼워 바꾸면 뒤 글자가 �
     C.delRange(doc, base, 0);   // 0 글자는 아무 일 없음
     assert.equal(text(doc, p), '천상고등학교');
 });
+
+// 12-15 선생님 "표에서 화살표로 칸 이동이 안되": ←→ 는 칸 끝에서 옆 칸·표 밖으로, ↑ 는 표 첫 줄에서 표 위 글로 (한컴처럼)
+test('표 칸 화살표: 옆 칸·표 밖으로 넘어가기', { skip: !dir && 'RHWP_DIR 없음' }, async () => {
+    const { default: init, HwpDocument } = await import(path.join(dir, 'rhwp.js'));
+    globalThis.measureTextWidth = (f, t) => 10 * t.length;
+    await init({ module_or_path: fs.readFileSync(path.join(dir, 'rhwp_bg.wasm')) });
+    const py = "import sys; from desk import docwrite; sys.stdout.buffer.write(docwrite.hwpx_bytes('', title='새 문서'))";
+    const doc = new HwpDocument(new Uint8Array(execFileSync('python', ['-c', py], { cwd: path.resolve(import.meta.dirname, '..') })));
+    let p = { sec: 0, para: 0, off: 0, cell: null };
+    p = C.insert(doc, p, '김가온'); p = C.split(doc, p);
+    const r = JSON.parse(doc.createTable(0, p.para, 0, 3, 3));   // 1번 문단에 3×3 표, 그 뒤 빈 문단
+    const T = r.paraIdx, after = T + 1;
+    const at = (i, off = 0) => ({ sec: 0, para: T, off, cell: { pp: T, path: [{ controlIndex: r.controlIdx, cellIndex: i, cellParaIndex: 0 }] } });
+    const idx = q => q.cell?.path[0].cellIndex;
+    let c = C.insert(doc, at(4), '이하늘');
+    assert.equal(c.off, 3);
+    assert.equal(idx(C.moveH(doc, c, 1)), 5, '칸 끝에서 → = 오른쪽 칸 처음');
+    assert.equal(C.moveH(doc, c, 1).off, 0);
+    assert.equal(idx(C.moveH(doc, at(4), -1)), 3, '칸 처음에서 ← = 왼쪽 칸 끝');
+    assert.deepEqual(C.moveH(doc, at(5), -1), { ...at(4), off: 3 }, '← 로 들어간 칸은 글 끝에');
+    assert.deepEqual(C.moveH(doc, at(0), -1), { sec: 0, para: 0, off: 3, cell: null }, '첫 칸에서 ← = 표 앞 글 끝');
+    assert.deepEqual(C.moveH(doc, at(8), 1), { sec: 0, para: after, off: 0, cell: null }, '끝 칸에서 → = 표 뒤 글');
+    assert.deepEqual(C.moveH(doc, c, 1, false), c, 'Shift 고르기(cross=false)는 칸 안에서 멈춤');
+    assert.deepEqual(C.moveH(doc, { sec: 0, para: 0, off: 3, cell: null }, 1), at(0), '표 앞 글 끝에서 → = 첫 칸');
+    assert.equal(idx(C.moveH(doc, { sec: 0, para: after, off: 0, cell: null }, -1)), 8, '표 뒤 글 처음에서 ← = 끝 칸');
+    // ↑ 표 첫 줄 → 표 위 글 (표만 든 빈 문단에 멈추지 않음), ↓ 끝 줄 → 표 아래 글
+    for (const i of [0, 1, 2]) assert.equal(C.moveV(doc, at(i), -1).pos.para, 0, `${i}번 칸 ↑`);
+    assert.equal(idx(C.moveV(doc, at(1), 1).pos), 4, '↓ = 아래 칸');
+    assert.equal(C.moveV(doc, at(7), 1).pos.para, after, '끝 줄 ↓ = 표 아래 글');
+    assert.ok(C.moveV(doc, { sec: 0, para: after, off: 0, cell: null }, -1).pos.cell, '표 아래 글 ↑ = 표 끝 줄');
+});
+
+// 12-15 선생님 "표에서 여러셀을 선택한 경우 Alt+Shift+N은 자간 줄이기, Alt+Shift+W 가 작동하지 않아": 칸 블록이면 글자·문단 모양을 고른 칸 모두에
+test('칸 블록 글자·문단 모양은 고른 칸 모두에 (blockSlot)', { skip: !dir && 'RHWP_DIR 없음' }, async () => {
+    const { default: init, HwpDocument } = await import(path.join(dir, 'rhwp.js'));
+    const CB = await import('../web/js/hwp/cellblock.js');
+    const { applyChar, applyPara, charProps } = await import('../web/js/hwp/core.js');
+    globalThis.measureTextWidth = (f, t) => 10 * t.length;
+    await init({ module_or_path: fs.readFileSync(path.join(dir, 'rhwp_bg.wasm')) });
+    const py = "import sys; from desk import docwrite; sys.stdout.buffer.write(docwrite.hwpx_bytes('', title='새 문서'))";
+    const doc = new HwpDocument(new Uint8Array(execFileSync('python', ['-c', py], { cwd: path.resolve(import.meta.dirname, '..') })));
+    const r = JSON.parse(doc.createTable(0, 0, 0, 2, 3));
+    const at = i => ({ sec: 0, para: r.paraIdx, off: 0, cell: { pp: r.paraIdx, path: [{ controlIndex: r.controlIdx, cellIndex: i, cellParaIndex: 0 }] } });
+    for (const i of [0, 1, 2, 3, 4, 5]) C.insert(doc, at(i), '김가온');
+    const table = `0|${r.paraIdx}|${r.controlIdx}`;
+    const b = CB.span(doc, table, 0, 4);   // 왼쪽 위 2×2 (0·1·3·4번 칸)
+    const s = CB.blockSlot(doc, b, null);
+    assert.equal(s.cells.length, 4);
+    applyChar(doc, s, { spacings: [-3, -3, -3, -3, -3, -3, -3], bold: true });
+    applyPara(doc, s, { alignment: 'center' });
+    const cp = i => JSON.parse(doc.getCellCharPropertiesAtByPath(0, r.paraIdx, JSON.stringify(at(i).cell.path), 0));
+    const pp = i => JSON.parse(doc.getCellParaPropertiesAtByPath(0, r.paraIdx, JSON.stringify(at(i).cell.path)));
+    for (const i of [0, 1, 3, 4]) { assert.equal(cp(i).spacings[0], -3, `${i}번 칸 자간`); assert.equal(cp(i).bold, true); assert.equal(pp(i).alignment, 'center'); }
+    for (const i of [2, 5]) { assert.equal(cp(i).spacings[0], 0, `${i}번 칸은 그대로`); assert.notEqual(pp(i).alignment, 'center'); }
+    assert.equal(charProps(doc, s).bold, true, '모양 읽기는 블록 첫 칸');
+});

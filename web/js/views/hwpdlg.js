@@ -140,7 +140,13 @@ export function tableDialog(ed) {
     const cols = el('input', { type: 'number', min: 1, max: 12, value: 3 });
     ed.dialog('표 만들기', el('div.hwp-dlg-body',
         el('label.hwp-field', el('span', '줄 개수'), rows), el('label.hwp-field', el('span', '칸 개수'), cols)),
-        () => ed.tool(x => TABLE.newTable(ed.doc, x, Math.min(30, +rows.value || 3), Math.min(12, +cols.value || 3))));
+        () => {
+            let r = null;
+            ed.tool(x => (r = TABLE.newTable(ed.doc, x, Math.min(30, +rows.value || 3), Math.min(12, +cols.value || 3))));
+            // 한컴처럼 만든 표의 첫 칸에 커서 (표만 든 문단에 남으면 화살표·글쓰기가 안 먹음)
+            if (r?.paraIdx != null) ed.setCaret({ sec: s.sec, para: r.paraIdx, off: 0,
+                cell: { pp: r.paraIdx, path: [{ controlIndex: r.controlIdx ?? 0, cellIndex: 0, cellParaIndex: 0 }] } });
+        });
 }
 
 // 줄·칸 추가 고르기 (한글 Alt+Insert), 지우기(Alt+Delete)는 hwprowcol.js 팝업 — 합친 칸 표도 됨

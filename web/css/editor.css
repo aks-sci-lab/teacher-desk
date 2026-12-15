@@ -110,14 +110,7 @@
 .hwp-field input[type=text] { font: inherit; min-height: 30px; border: 1px solid var(--line-strong); border-radius: var(--r-sm); padding: 0 6px; background: var(--surface); }
 /* 0.6.117 칸 블록 (한글 F5) */
 .hwp-cblock { position: absolute; z-index: 4; pointer-events: none; background: rgba(23, 103, 219, .18); outline: 1.5px solid var(--accent); outline-offset: -1px; }
-.hwp-cblock-bar {
-    position: absolute; z-index: 7; display: flex; align-items: center; gap: 4px; padding: 3px 6px; white-space: nowrap;
-    background: var(--surface); border: 1px solid var(--line-strong); border-radius: var(--r-sm); box-shadow: 0 6px 18px rgba(17,24,39,.18); font-size: var(--t-sm);
-}
-.hwp-cblock-bar > span { padding: 0 2px; }
-.hwp-cblock-bar > button { border: 1px solid var(--line); background: var(--surface-2); color: var(--ink); border-radius: 5px; padding: 2px 7px; font: inherit; font-weight: 600; cursor: pointer; }
-.hwp-cblock-bar > button:hover { background: var(--accent-soft); color: var(--accent); border-color: var(--accent); }
-.hwp-fill-menu { position: absolute; left: 0; top: calc(100% + 4px); display: flex; gap: 6px; padding: 6px 8px; background: var(--surface); border: 1px solid var(--line-strong); border-radius: var(--r-sm); box-shadow: 0 10px 28px rgba(17,24,39,.22); }
+.hwp-fill-menu { position: absolute; z-index: 30; display: flex; gap: 6px; padding: 6px 8px; background: var(--surface); border: 1px solid var(--line-strong); border-radius: var(--r-sm); box-shadow: 0 10px 28px rgba(17,24,39,.22); }
 .hwp-fill-menu button { min-width: 26px; height: 26px; border-radius: var(--r-sm); border: 1px solid var(--line-strong); background: var(--c, var(--surface)); cursor: pointer; font-size: var(--t-sm); padding: 0 4px; }
 .hwp-fill-menu button.on { box-shadow: 0 0 0 2px var(--accent); }
 .hwp-picked b { color: var(--accent); }
@@ -207,6 +200,10 @@
 .hwp-pop.hwp-pop-fixed { position: fixed; margin: 0; z-index: 45; max-height: min(480px, calc(100vh - 16px)); }
 /* 0.6.57 자동 저장·판 기록 */
 .hwp-auto { gap: 6px; cursor: pointer; font-size: var(--t-sm); }
+.hwp-opts { gap: 14px; flex-wrap: wrap; }
+.hwp-opts > .hwp-line { margin-top: 0; }
+.hwp-bcount { margin-left: 8px; font-weight: 600; color: var(--accent); }
+.hwp-bcount:empty { display: none; }
 .hwp-vers p { margin: 0 6px 6px; }
 .hwp-ver { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px; border-top: 1px solid var(--line); }
 .hwp-ver-btns { display: flex; gap: 4px; flex-shrink: 0; }
@@ -299,6 +296,7 @@
 .hwp-wrap.top .hwp-quick .hwp-font { width: 120px; flex: none; }
 .hwp-wrap.top .hwp-tool.hwp-q { min-width: 32px; min-height: 30px; }
 .hwp-wrap.top .hwp-line { white-space: nowrap; }
+.hwp-wrap.top .hwp-opts { flex-direction: column; align-items: flex-start; gap: 2px; }   /* 위 막대: 파일 묶음이 맨 앞이라 좁게 */
 
 /* F2 한글 편집기: 만든 문서 → 업무 폴더 (hwpplace.js) */
 .hwp-place-btn { align-self: flex-start; margin-top: 2px; padding: 1px var(--sp-2); border: 1px dashed var(--line-strong); border-radius: var(--r-pill);

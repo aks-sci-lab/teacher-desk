@@ -65,6 +65,14 @@ export function inBlock(k, b) {
 }
 export const cellsIn = (doc, b) => tableCells(doc, b.table).filter(k => inBlock(k, b));
 export const count = (doc, b) => cellsIn(doc, b).length;
+// 칸 블록을 칸 하나처럼 다루는 자리(글자·문단 모양용): base(지금 칸, 없으면 블록 첫 칸) + cells(블록의 모든 칸).
+// core.js applyChar·applyPara 가 cells 가 있으면 칸마다 넣음 — 한컴처럼 블록 전체에 (선생님 12-15 "여러셀을 선택한 경우 Alt+Shift+N … 작동하지 않아")
+export function blockSlot(doc, b, base) {
+    const [a, p, c] = parts(b.table);
+    const cells = cellsIn(doc, b).map(k => ({ kind: 'cell', sec: a, para: p, table: b.table, cellBox: { cellIdx: k.cellIdx }, path: [{ controlIndex: c, cellIndex: k.cellIdx, cellParaIndex: 0 }] }));
+    if (!cells.length) return base || null;
+    return { ...(base && base.table === b.table && base.kind === 'cell' ? base : cells[0]), cells };
+}
 export function size(doc, b) {
     const cells = tableCells(doc, b.table);
     return { rows: Math.max(...cells.map(k => k.row + k.rowSpan)), cols: Math.max(...cells.map(k => k.col + k.colSpan)) };

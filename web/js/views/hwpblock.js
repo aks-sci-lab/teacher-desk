@@ -1,6 +1,6 @@
 // 한글 편집기 표 칸 블록 화면 (0.6.117, 한글 F5 셀 블록과 같게) — 엔진 일은 ../hwp/cellblock.js
 // F5 한 번: 지금 칸 · 두 번: 방향키로 넓히기 · 세 번: 표 전체 · 칸을 끌거나 Shift+누르기로도 블록.
-// 블록에서: M 합치기 · S 나누기 · W 너비 같게 · H 높이 같게 · C 배경색 · Delete 지우기 창(줄·칸·글만·표, 선생님 12-11 "그냥 del 키로") · Backspace 글만 지우기 ·
+// 표 일 단추는 왼쪽 [표] 묶음과 오른쪽 클릭에만 (칸 위 작은 막대는 12-15 뺌). 블록에서: M 합치기 · S 나누기 · W 너비 같게 · H 높이 같게 · C 배경색 · Delete 지우기 창(줄·칸·글만·표, 선생님 12-11 "그냥 del 키로") · Backspace 글만 지우기 ·
 //           Ctrl+방향키 칸 크기(표도 커짐) · Alt+방향키 칸 크기(표 크기 그대로) · Esc 풀기
 import { el, toast, guarded } from '../ui.js';
 import * as B from '../hwp/cellblock.js';
@@ -48,6 +48,7 @@ export function dragTo(ed, anchorPos, pos) {
     ed.caret = null;
     ed.drawSelection(); ed.drawCaret();
     draw(ed);
+    ed.refreshTools();
     return true;
 }
 
@@ -66,33 +67,15 @@ function refit(ed) {
 }
 
 export function draw(ed) {
-    ed.pane?.querySelectorAll('.hwp-cblock, .hwp-cblock-bar').forEach(n => n.remove());
-    if (!ed.cellBlock || !ed.doc || !ed.pageCache) return;
-    const b = refit(ed);
-    if (!b) return;
-    const boxes = B.boxes(ed.doc, b);
-    for (const x of boxes) {
+    ed.pane?.querySelectorAll('.hwp-cblock').forEach(n => n.remove());
+    const b = ed.cellBlock && ed.doc && ed.pageCache ? refit(ed) : null;
+    // 고른 칸 수는 왼쪽 [표] 묶음 이름 옆에 (선생님 12-15 "메뉴 파편화" — 칸 위에 뜨던 작은 막대를 없애고 표 일은 [표] 묶음·오른쪽 클릭 두 곳만)
+    if (ed.blockCount) ed.blockCount.textContent = b ? `${B.count(ed.doc, b)}칸 고름` : '';
+    if (!b) { ed.wrap?.querySelector('.hwp-fill-menu')?.remove(); return; }
+    for (const x of B.boxes(ed.doc, b)) {
         const inner = ed.pageCache[x.page]?.inner;
         if (inner) inner.append(el('div.hwp-cblock', { style: `left:${x.x}px;top:${x.y}px;width:${x.w}px;height:${x.h}px` }));
     }
-    // 블록 위 작은 막대 (스마트폰 길게 누르기 메뉴처럼): 자주 쓰는 일만
-    const first = boxes.slice().sort((p, q) => p.page - q.page || p.y - q.y || p.x - q.x)[0];
-    const inner = first && ed.pageCache[first.page]?.inner;
-    if (!inner) return;
-    const n = B.count(ed.doc, b);
-    // doc 을 바꾸는 일(fn(doc, b))은 change 로 감싸 Ctrl+Z 한 번, 창만 여는 일(ui)은 그대로
-    const btn = (label, tip, fn, ui = false) => el('button', { type: 'button', title: tip, onclick: e => { e.stopPropagation(); ui ? fn() : act(ed, fn); } }, label);
-    const bar = el('div.hwp-cblock-bar', { style: `left:${first.x}px;top:${Math.max(0, first.y - 34)}px` },
-        el('span.muted', `${n}칸`),
-        n > 1 ? btn('합치기', '셀 합치기 (M)', (d, x) => B.merge(d, x)) : null,
-        btn('나누기', '셀 나누기 (S)', () => splitDialog(ed), true),
-        n > 1 && b.c1 !== b.c2 ? btn('너비 같게', '셀 너비를 같게 (W)', (d, x) => B.equalize(d, x, 'width')) : null,
-        n > 1 && b.r1 !== b.r2 ? btn('높이 같게', '셀 높이를 같게 (H)', (d, x) => B.equalize(d, x, 'height')) : null,
-        btn('배경색', '칸 배경색 (C)', () => fillMenu(ed, bar), true),
-        btn('지우기…', '줄·칸·글만·표 지우기 고르기 (Delete) — 글만은 Backspace', () => import('./hwprowcol.js').then(m => m.dialog(ed)), true),
-        el('button', { type: 'button', title: '블록 풀기 (Esc)', onclick: e => { e.stopPropagation(); clear(ed); } }, '✕'));
-    for (const ev of ['mousedown', 'pointerdown']) bar.addEventListener(ev, e => e.stopPropagation());
-    inner.append(bar);
 }
 
 // 블록에 한 일 = 되돌리기 한 번 (Editor.change), 끝나면 블록을 새 격자에 맞춰 다시 그림
@@ -113,16 +96,30 @@ export function splitDialog(ed) {
     setTimeout(() => cols.select(), 0);
 }
 
+// 칸 배경색 고르기: 누른 단추([표] 묶음) 바로 아래, 글쇠 C·오른쪽 클릭이면 고른 칸 바로 아래
 export function fillMenu(ed, near) {
-    ed.pane.querySelector('.hwp-fill-menu')?.remove();
+    ed.wrap.querySelector('.hwp-fill-menu')?.remove();
+    if (!ed.cellBlock) return;
     const now = B.props(ed.doc, ed.cellBlock.b);
     const cur = now.fillType && now.fillType !== 'none' ? String(now.fillColor || '').toLowerCase() : null;
-    const menu = el('div.hwp-fill-menu', ...FILLS.map(([v, name]) => el(`button${(v || null) === cur ? '.on' : ''}`, {
+    const away = e => { if (!menu.contains(e.target)) close(); };
+    const close = () => { menu.remove(); document.removeEventListener('pointerdown', away, true); };
+    const menu = el('div.hwp-fill-menu', { role: 'menu', 'aria-label': '칸 배경색' }, ...FILLS.map(([v, name]) => el(`button${(v || null) === cur ? '.on' : ''}`, {
         type: 'button', title: `칸 배경: ${name}`, style: v ? `--c:${v}` : '',
-        onclick: e => { e.stopPropagation(); menu.remove(); act(ed, (d, b) => B.fill(d, b, v)); },
+        onclick: e => { e.stopPropagation(); close(); act(ed, (d, b) => B.fill(d, b, v)); ed.desk.focus({ preventScroll: true }); },
     }, v ? '' : '없음')));
     for (const ev of ['mousedown', 'pointerdown']) menu.addEventListener(ev, e => e.stopPropagation());
-    (near || ed.pane.querySelector('.hwp-cblock-bar'))?.append(menu);
+    menu.addEventListener('keydown', e => { if (e.key === 'Escape') { e.stopPropagation(); close(); ed.desk.focus({ preventScroll: true }); } });
+    ed.wrap.append(menu);
+    const rs = near?.isConnected && near.offsetParent ? [near.getBoundingClientRect()] : [...ed.pane.querySelectorAll('.hwp-cblock')].map(n => n.getBoundingClientRect());
+    const at = rs.length ? { left: Math.min(...rs.map(r => r.left)), top: Math.min(...rs.map(r => r.top)), bottom: Math.max(...rs.map(r => r.bottom)) } : null;
+    if (at) {
+        const wr = ed.wrap.getBoundingClientRect(), w = menu.offsetWidth, h = menu.offsetHeight;
+        const top = at.bottom - wr.top + 4 + h <= wr.height ? at.bottom - wr.top + 4 : Math.max(4, at.top - wr.top - h - 4);
+        Object.assign(menu.style, { left: `${Math.max(4, Math.min(at.left - wr.left, wr.width - w - 4))}px`, top: `${top}px` });
+    }
+    setTimeout(() => document.addEventListener('pointerdown', away, true), 0);
+    menu.querySelector('button')?.focus({ preventScroll: true });
 }
 
 // 블록일 때 글쇠. 처리하면 true

@@ -135,25 +135,72 @@ export function del(doc, pos, opt = {}) {
     return { ...pos };
 }
 
-// ← →: 글자 하나씩, 문단 끝에서는 옆 문단으로 (표 칸 안에서는 그 칸 안에서만)
-export function moveH(doc, pos, d) {
+// 문단에 든 표의 컨트롤 번호 (첫 문단은 구역·단 정의 컨트롤이 앞에 올 수 있어 몇 개 더 봄). 없으면 -1
+function tableCtrl(doc, sec, para) {
+    for (let ci = 0; ci < 6; ci++) {
+        try { if (JSON.parse(doc.getTableDimensions(sec, para, ci)).cellCount > 0) return ci; } catch { /* 표 아님 */ }
+    }
+    return -1;
+}
+
+// 옆 본문 문단(← 면 그 끝, → 면 처음). 표 문단을 만나면 enter=true 면 그 표 안으로(→ 첫 칸 처음, ← 끝 칸 끝), 아니면 건너뜀. 없으면 null
+function bodyStep(doc, sec, from, d, enter = false) {
+    let count = 0;
+    try { count = doc.getParagraphCount(sec); } catch { /* 모름 */ }
+    for (let para = from + d; para >= 0 && para < count; para += d) {
+        if (holdsTable(doc, sec, para)) {
+            const ci = enter ? tableCtrl(doc, sec, para) : -1;
+            if (ci < 0) continue;
+            let n = 1;
+            try { n = JSON.parse(doc.getTableDimensions(sec, para, ci)).cellCount || 1; } catch { /* 모름 */ }
+            const edge = { sec, para, off: 0, cell: { pp: para, path: [{ controlIndex: ci, cellIndex: d > 0 ? 0 : n - 1, cellParaIndex: 0 }] } };
+            if (d > 0) return edge;
+            let k = 1;
+            try { k = cellParaCount(doc, edge); } catch { /* 모름 */ }
+            const q = withIdx(edge, Math.max(0, k - 1));
+            return { ...q, off: paraLen(doc, q) };
+        }
+        const p = { sec, para, off: 0, cell: null };
+        return { ...p, off: d < 0 ? paraLen(doc, p) : 0 };
+    }
+    return null;
+}
+
+// 옆 칸(칸 번호는 행 우선 차례 = 한글의 Tab 차례): → 면 다음 칸 처음, ← 면 앞 칸 끝. 표 첫·끝 칸이면 null
+export function sideCell(doc, pos, d) {
+    if (!pos?.cell) return null;
+    const tablePath = [...pos.cell.path.slice(0, -1), { controlIndex: last(pos).controlIndex }];
+    let n = 0;
+    try { n = JSON.parse(doc.getTableDimensionsByPath(pos.sec, pos.cell.pp, J(tablePath))).cellCount || 0; } catch { return null; }
+    const ci = last(pos).cellIndex + d;
+    if (ci < 0 || ci >= n) return null;
+    const p = { ...pos, cell: { ...pos.cell, path: [...pos.cell.path.slice(0, -1), { ...last(pos), cellIndex: ci, cellParaIndex: 0 }] } };
+    if (d > 0) return { ...p, off: 0 };
+    let k = 1;
+    try { k = cellParaCount(doc, p); } catch { /* 모름 */ }
+    const q = withIdx(p, Math.max(0, k - 1));
+    return { ...q, off: paraLen(doc, q) };
+}
+
+// ← →: 글자 하나씩, 문단 끝에서는 옆 문단으로. 표 칸 안에서 칸 끝이면 옆 칸으로, 표 첫·끝 칸이면 표 밖 본문으로 (한글처럼).
+// cross=false(Shift 로 고르는 중)면 칸 안에서만 — 칸을 넘는 고르기는 칸 블록(F5)이 맡음
+export function moveH(doc, pos, d, cross = true) {
     const len = paraLen(doc, pos);
     if (d < 0 && pos.off > 0) return { ...pos, off: pos.off - 1 };
     if (d > 0 && pos.off < len) return { ...pos, off: pos.off + 1 };
     if (pos.cell) {
         const i = last(pos).cellParaIndex + d;
-        if (i < 0 || i >= cellParaCount(doc, pos)) return pos;
-        const p = withIdx(pos, i);
-        return { ...p, off: d < 0 ? paraLen(doc, p) : 0 };
+        if (i >= 0 && i < cellParaCount(doc, pos)) {
+            const p = withIdx(pos, i);
+            return { ...p, off: d < 0 ? paraLen(doc, p) : 0 };
+        }
+        if (!cross) return pos;
+        const side = sideCell(doc, pos, d);
+        if (side) return side;
+        if (pos.cell.path.length > 1) return pos;   // 표 속 표의 끝 칸: 바깥 칸으로는 아직 안 나감
+        return bodyStep(doc, pos.sec, pos.cell.pp, d, true) || pos;
     }
-    let count = 0;
-    try { count = doc.getParagraphCount(pos.sec); } catch { /* 모름 */ }
-    for (let para = pos.para + d; para >= 0 && para < count; para += d) {
-        if (holdsTable(doc, pos.sec, para)) continue;   // 표 문단은 건너뜀 (표 칸은 눌러서 들어감)
-        const p = { ...pos, para, off: 0 };
-        return { ...p, off: d < 0 ? paraLen(doc, p) : 0 };
-    }
-    return pos;
+    return bodyStep(doc, pos.sec, pos.para, d, cross) || pos;
 }
 
 // ↑ ↓: 한 줄 위·아래 (줄·문단·표 칸 경계는 엔진이 처리). prefX 는 위아래로 계속 갈 때 처음 가로 자리
@@ -162,7 +209,13 @@ export function moveV(doc, pos, d, prefX = -1) {
     try {
         const r = JSON.parse(doc.moveVertical(pos.sec, pos.cell ? 0 : pos.para, pos.off, d, prefX,
             c ? pos.cell.pp : NONE, c ? c.controlIndex : NONE, c ? c.cellIndex : NONE, c ? c.cellParaIndex : NONE));
-        const p = fromHit(r);
+        let p = fromHit(r);
+        // 표 첫 줄에서 ↑ 하면 엔진이 표를 품은 문단(글 없는 자리)을 줌 → 그 자리에서 한 번 더 옮겨 표 너머 본문으로 (한글처럼)
+        if (p && !p.cell && (pos.cell || p.para !== pos.para) && holdsTable(doc, p.sec, p.para)) {
+            let q = null;
+            try { q = fromHit(JSON.parse(doc.moveVertical(p.sec, p.para, 0, d, r.preferredX ?? prefX, NONE, NONE, NONE, NONE))); } catch { /* 엔진이 못 함 */ }
+            p = q && (q.cell || !holdsTable(doc, q.sec, q.para)) ? q : bodyStep(doc, p.sec, p.para, d < 0 ? -1 : 1);
+        }
         return p ? { pos: p, prefX: r.preferredX ?? prefX } : { pos, prefX };
     } catch { return { pos, prefX }; }
 }
