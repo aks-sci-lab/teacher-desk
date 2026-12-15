@@ -22,6 +22,7 @@ PASS = next((d for d in (ROOT / "pass", ROOT.parent / "pass") if (d / "self").is
 FINGERPRINTS = {
     "v1": "a1e411458c31d14a",
     "v2": "47dee183bde23b00",
+    "v3": "1df2dfbad6dd5f5e",
 }
 
 

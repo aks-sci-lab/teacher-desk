@@ -9,10 +9,15 @@
 - 칠판에는 카메라·긴 주소 치기가 어려우므로(선생님 12-09 "전자칠판에서 비밀 링크를 어떻게 열어?") 짧은 주소
   `ssaem-easy.web.app/b` + 6자리 연결 번호(10분)로 한 번 연결한다: `pairs/{번호}` 에 칠판 열쇠만 두고, 칠판은
   번호로 열쇠를 받아 그 기기에 기억한다. 번호는 맞추기마다·다시 만들 때·끌 때 지운다.
+- 폰 QR 로 열기(선생님 12-15 "전자칠판에서는 스마트폰 qr로 인증하게 하고싶어"): 칠판이 16글자 번호를 스스로 만들어
+  `t.me/<봇>?start=bd<번호>` QR 로 띄운다. 선생님이 폰 카메라로 찍어 텔레그램 [시작]을 누르면, 연결된 선생님 채팅에서 온
+  것만 받아(telegram.py) `pairs/{16글자}` 에 칠판 열쇠를 2분 둔다. 칠판은 그 자리를 몇 초마다 읽다가 열쇠를 받는다.
+  봇 이름은 `boardinfo/tg` 에 둔다(텔레그램이 연결됐을 때만). 6자리 번호는 텔레그램이 없을 때를 위해 그대로 둔다.
 """
 
 import hashlib
 import json
+import re
 import secrets
 import string
 import threading
@@ -32,6 +37,11 @@ MAX_MARKS = 200
 META_PAIR = "lesson_board_pair"
 PAIR_LEN = 6
 PAIR_SECONDS = 600
+META_SCAN = "lesson_board_scan"
+SCAN_RE = re.compile(r"^[A-Za-z0-9]{16}$")
+SCAN_SECONDS = 120
+META_BOT = "lesson_board_bot"
+BOT_RE = re.compile(r"^[A-Za-z0-9_]{5,32}$")
 
 
 class BoardError(Exception):
@@ -70,15 +80,54 @@ def pair_info(db, now=None):
     return None
 
 
-def _drop_pair(db, cloud):
-    p = db.get_meta(META_PAIR)
+def _drop_pair(db, cloud, meta=META_PAIR):
+    p = db.get_meta(meta)
     if isinstance(p, dict) and p.get("code"):
         try:
             cloud.commit([{"delete": cloud._name(f"pairs/{p['code']}")}])
         except EvalCloudError as e:
             if e.kind != "notfound":
                 raise
-    db.set_meta(META_PAIR, None)
+    db.set_meta(meta, None)
+
+
+def scan(db, cloud, code, now=None):
+    """폰으로 칠판 QR 을 찍음(텔레그램 /start bd<번호>): 칠판이 만든 번호 자리에 칠판 열쇠를 2분 둠.
+    링크가 아직 없으면 새로 만든다. 부르는 쪽(telegram)이 연결된 선생님 채팅인지 먼저 본다."""
+    if not SCAN_RE.match(code or ""):
+        raise BoardError("전자칠판 QR 이 아니에요")
+    if not cloud.connected():
+        raise BoardError("먼저 ⚙ 설정 → 평가 클라우드에서 선생님 계정을 연결해 주세요")
+    if not key(db):
+        start(db, cloud)
+    _drop_pair(db, cloud, META_SCAN)
+    exp = (now or time.time()) + SCAN_SECONDS
+    cloud.commit([make_write(cloud._name(f"pairs/{code}"), {"b": key(db), "exp": Ts(int(exp * 1000))})])
+    db.set_meta(META_SCAN, {"code": code, "exp": exp})
+    db.log("전자칠판을 휴대폰 QR 로 엶")
+
+
+def phone_ready(db):
+    """칠판 QR 을 휴대폰으로 찍어 열 수 있는지(텔레그램 연결 + 봇 이름 앎)."""
+    name = db.get_meta("telegram_bot_user")
+    return db.get_meta("telegram_chat_id") is not None and isinstance(name, str) and bool(BOT_RE.match(name))
+
+
+def publish_bot(db, cloud):
+    """칠판이 QR 을 만들 봇 이름을 올림(텔레그램이 연결됐을 때만, 바뀌었을 때만). 올렸거나 지웠으면 True."""
+    name = db.get_meta("telegram_bot_user") if phone_ready(db) else ""
+    if name == (db.get_meta(META_BOT) or "") or not cloud.connected():
+        return False
+    if name:
+        cloud.commit([make_write(cloud._name("boardinfo/tg"), {"bot": name})])
+    else:
+        try:
+            cloud.commit([{"delete": cloud._name("boardinfo/tg")}])
+        except EvalCloudError as e:
+            if e.kind != "notfound":
+                raise
+    db.set_meta(META_BOT, name)
+    return True
 
 
 def pair(db, cloud, now=None):
@@ -175,9 +224,11 @@ def pull(db, cloud):
 def sync(db, cloud):
     if not key(db) or not cloud.connected():
         return {"pulled": 0, "pushed": False}
-    p = db.get_meta(META_PAIR)
-    if isinstance(p, dict) and p.get("exp", 0) <= time.time():
-        _drop_pair(db, cloud)
+    for meta in (META_PAIR, META_SCAN):
+        p = db.get_meta(meta)
+        if isinstance(p, dict) and p.get("exp", 0) <= time.time():
+            _drop_pair(db, cloud, meta)
+    publish_bot(db, cloud)
     n = pull(db, cloud)
     return {"pulled": n, "pushed": push(db, cloud, force=n > 0)}
 
@@ -198,10 +249,12 @@ def start(db, cloud):
     old = key(db)
     if old:
         _drop_pair(db, cloud)
+        _drop_pair(db, cloud, META_SCAN)
         _delete_board(db, cloud, old)
     db.set_meta(META_KEY, new_key())
     db.set_meta(META_HASH, None)
     push(db, cloud, force=True)
+    publish_bot(db, cloud)
     db.log("전자칠판 링크를 새로 만듦")
 
 
@@ -209,8 +262,10 @@ def stop(db, cloud):
     old = key(db)
     if old and cloud.connected():
         _drop_pair(db, cloud)
+        _drop_pair(db, cloud, META_SCAN)
         _delete_board(db, cloud, old)
     db.set_meta(META_PAIR, None)
+    db.set_meta(META_SCAN, None)
     db.set_meta(META_KEY, None)
     db.set_meta(META_HASH, None)
     db.log("전자칠판 링크를 끔")

@@ -47,6 +47,37 @@ class TimetableMixin:
             text = "주말이라 다음 월요일을 보여 드립니다.\n" + text
         return self.reply(cid, self.mask(text))
 
+    # ---- 전자칠판을 휴대폰 QR 로 열기 (12-15, desk/lessonboard.py scan) ----
+    def board_scan(self, cid, code):
+        from .. import lessonboard
+        from ..evalcloud import EvalCloudError
+        sync, cloud = getattr(self, "lessonboard", None), getattr(self, "evalcloud", None)
+        if sync is None or cloud is None:
+            return self.reply(cid, "⚠️ 지금은 전자칠판을 열 수 없어요. 업무 데스크를 다시 켠 뒤 QR 을 다시 찍어 주세요.")
+        try:
+            with sync.lock:
+                lessonboard.scan(self.db, cloud, code)
+        except (lessonboard.BoardError, EvalCloudError) as e:
+            return self.reply(cid, f"⚠️ 전자칠판을 열지 못했어요: {e}")
+        return self.reply(cid, "✅ 전자칠판을 열었어요. 칠판 화면이 몇 초 안에 수업 화면으로 바뀌어요.")
+
+    def remember_bot_name(self):
+        """칠판 QR 에 넣을 봇 이름(@ 뒤)을 기억하고, 칠판 링크가 있으면 바로 올림."""
+        try:
+            name = (self.api("getMe", {}, timeout=15) or {}).get("username")
+        except Exception:
+            return
+        if name and name != self.db.get_meta("telegram_bot_user"):
+            self.db.set_meta("telegram_bot_user", name)
+        sync, cloud = getattr(self, "lessonboard", None), getattr(self, "evalcloud", None)
+        if sync is not None and cloud is not None:
+            from .. import lessonboard
+            try:
+                with sync.lock:
+                    lessonboard.publish_bot(self.db, cloud)
+            except Exception as e:   # 인터넷이 안 되면 칠판 맞추기(2분)가 다시 올림
+                self.db.log(f"전자칠판 봇 이름 올리기 못 함: {type(e).__name__}", "warn")
+
     def progress_text(self, want=""):
         """반별 다음 차시(수업 진도표 R4). 과목·반·차시 제목·자료 이름만 — 학생 정보 없음, 자료 주소는 안 보냄."""
         from .. import lessons

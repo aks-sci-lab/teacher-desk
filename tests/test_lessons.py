@@ -253,6 +253,41 @@ class LessonBoard(unittest.TestCase):
         self.assertIsNone(self.ec.get(f"pairs/{q['code']}"))
         self.assertIsNone(lb.pair_info(db))
 
+    def test_phone_scan(self):
+        """칠판 QR 을 휴대폰으로 찍기(12-15): 연결된 선생님 텔레그램에서 온 /start bd<16글자> 만 칠판 열쇠를 2분 둠."""
+        from desk import lessonboard as lb
+        from desk.telegram import Bot
+        from tests.fake_telegram import FakeTelegram
+        from tests.test_telegram_more import CHAT, msg
+        db = self.env.db
+        tg = FakeTelegram()
+        self.addCleanup(tg.close)
+        self.env.config.values.update(telegram_token="TEST:TOKEN", telegram_api_base=tg.base)
+        bot = Bot(db, self.env.config, self.env.collector)
+        bot.sync = True
+        code = "Ab3dEf6hIj9kLm2N"
+        self.assertIsNone(bot.handle_update(msg(f"/start bd{code}")))               # 텔레그램 연결 전: 답 없음
+        db.set_meta("telegram_chat_id", CHAT)
+        out = bot.handle_update(msg(f"/start bd{code}"))
+        self.assertIn("열 수 없어요", out)                                           # 데스크가 칠판 기능을 안 줌
+        bot.lessonboard, bot.evalcloud = lb.BoardSync(db, self.ec), self.ec
+        bot.remember_bot_name()                                                       # 봇 이름 기억 + 칠판용으로 올림
+        self.assertEqual(self.ec.get("boardinfo/tg")["bot"], "td_test_bot")
+        self.assertIsNone(bot.handle_update(msg(f"/start bd{code}", chat=CHAT + 1)))  # 다른 사람: 답 없음
+        self.assertIsNone(self.ec.get(f"pairs/{code}"))
+        self.assertIn("열지 못했어요", bot.handle_update(msg("/start bdshort")))
+        self.assertIn("✅", bot.handle_update(msg(f"/start bd{code}")))              # 링크가 없으면 새로 만들고 엶
+        doc = self.ec.get(f"pairs/{code}")
+        self.assertEqual(doc["b"], lb.key(db))
+        self.assertEqual(set(doc) - {"id", "_updated"}, {"b", "exp"})
+        db.set_meta(lb.META_SCAN, {"code": code, "exp": 1})                         # 2분 지남 → 맞추기 때 지움
+        lb.sync(db, self.ec)
+        self.assertIsNone(self.ec.get(f"pairs/{code}"))
+        db.set_meta("telegram_chat_id", None)                                         # 텔레그램 연결 끊음 → 봇 이름 지움
+        self.assertTrue(lb.publish_bot(db, self.ec))
+        self.assertIsNone(self.ec.get("boardinfo/tg"))
+        self.assertFalse(lb.publish_bot(db, self.ec))
+
     def test_needs_cloud(self):
         from desk import lessonboard as lb
         self.ec.sign_out()

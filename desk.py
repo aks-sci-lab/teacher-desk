@@ -149,6 +149,7 @@ def run(args, config, db):
     bot.item_ai = app.item_ai   # 0.6.8 새 쿨메신저 쪽지 AI 요약도 화면과 같은 대기열로 (LM Studio 는 한 번에 한 건)
     bot.folderdoc = app.folderdoc   # 텔레그램 '/문서'·'/색인' 도 화면과 같은 작업(한 번에 하나)으로
     bot.fileorg = app.fileorg       # 0.6.32 텔레그램 '/정리' 도 화면과 같은 미리보기·되돌리기 기록
+    bot.lessonboard, bot.evalcloud = app.lessonboard, app.evalcloud   # 12-15 전자칠판 휴대폰 QR 로 열기
     try:
         httpd = serve(app, open_browser=not args.no_browser)
     except OSError:

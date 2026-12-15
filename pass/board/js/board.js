@@ -95,13 +95,36 @@ export function saveLink(storage, h) {
 }
 export const cleanCode = (s) => String(s || '').replace(/\D/g, '').slice(0, 6);
 
-// 번호 → {p,k,b} 또는 null(틀렸거나 10분 지남 — 규칙이 막으므로 둘을 가리지 않음)
-export async function lookupCode(cloud, code, env = {}) {
-    if (cleanCode(code).length !== 6) return null;
-    const client = createClient({ apiKey: cloud.k, projectId: cloud.p, ...(env.hosts ? { hosts: env.hosts } : {}) },
-        { fetch: env.fetch, storage: env.storage, now: env.now, authKey: `td-board:auth:v1:${cloud.p}` });
+// 휴대폰 QR 로 열기(12-15): 칠판이 만드는 16글자 번호(약 2^95) — 선생님이 찍어 텔레그램 [시작]을 누르면 PC 가 이 자리에 열쇠를 둠
+const SCAN_ABC = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
+export function newScanCode(rand = (n) => crypto.getRandomValues(new Uint8Array(n))) {
+    let out = '';
+    while (out.length < 16) for (const x of rand(32)) if (x < 248 && out.length < 16) out += SCAN_ABC[x % 62];   // 248 = 62×4: 치우침 없이
+    return out;
+}
+export const scanUrl = (bot, code) => `https://t.me/${bot}?start=bd${code}`;
+
+const clientOf = (cloud, env) => createClient({ apiKey: cloud.k, projectId: cloud.p, ...(env.hosts ? { hosts: env.hosts } : {}) },
+    { fetch: env.fetch, storage: env.storage, now: env.now, authKey: `td-board:auth:v1:${cloud.p}` });
+
+// 칠판 QR 에 넣을 봇 이름(텔레그램이 연결된 선생님만 올려 둠) 또는 ''
+export async function botName(cloud, env = {}) {
     try {
-        const d = await client.get(`pairs/${cleanCode(code)}`);
+        const d = await clientOf(cloud, env).get('boardinfo/tg');
+        return d && /^[A-Za-z0-9_]{5,32}$/.test(d.bot || '') ? d.bot : '';
+    } catch (e) {
+        if (e.kind === 'denied' || e.kind === 'notfound') return '';
+        throw e;
+    }
+}
+
+// 번호(6자리 숫자 또는 QR 16글자) → {p,k,b} 또는 null(틀렸거나 시간이 지남 — 규칙이 막으므로 둘을 가리지 않음)
+export async function lookupCode(cloud, code, env = {}) {
+    const c = /^[A-Za-z0-9]{16}$/.test(code || '') ? code : cleanCode(code);
+    if (c.length !== 6 && c.length !== 16) return null;
+    const client = clientOf(cloud, env);
+    try {
+        const d = await client.get(`pairs/${c}`);
         return d && /^[a-z0-9]{24}$/.test(d.b || '') ? { p: cloud.p, k: cloud.k, b: d.b } : null;
     } catch (e) {
         if (e.kind === 'denied') return null;
