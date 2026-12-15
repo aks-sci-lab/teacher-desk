@@ -15,7 +15,7 @@ import * as MN from './hwpmenu.js';
 import * as RD from '../hwp/rowdel.js'; import * as G from '../hwp/grips.js';
 import { shrinkHwpx } from '../hwp/shrink.js';
 import { loadRhwp, scopeSvgIds, pageSlots, writeSlot, slotLabel, charProps, paraProps, rulerMarks, rulerProps, pxToPt, applyChar, applyPara, hasMerged, TABLE, PIC, HU_PER_CM } from '../hwp/core.js';
-import { cellMap } from '../hwp/docput.js'; import { answerToDoc, writeBlocks, writeMany } from '../hwp/bodyput.js';
+import { planHelper } from '../hwp/dockplan.js'; import { answerToDoc, writeBlocks, writeMany } from '../hwp/bodyput.js';
 import { tabSource } from '../memoctx.js'; import { patchSvg, sameLineYs } from '../hwp/svgpatch.js';
 import { toSessionEntry, entryKey, entryToSrc, entryAfterSave, loadSession, saveSession } from '../hwp/session.js';
 import { bindDropZone } from '../filedrag.js';
@@ -1938,7 +1938,7 @@ class Editor {
         };
         // 0.6.171 AI 답을 문서 칸에 바로 넣기 (aidock-docput.js): 칸 지도 · 여러 칸 한 번에 넣기(되돌리기 한 번) · 그 칸 보여 주기
         const put = {
-            cells: () => cellMap(this.slots || [], slotLabel),
+            ...planHelper(this, slotLabel),   // 칸 지도(표 모양·표 안의 표)·미리보기·넣기·표 고치기 (2026-12-15)
             putMany: items => this.putMany(items),
             isEmpty: () => !!this.slots?.length && !this.slots.some(x => String(x.text || '').trim()),   // 글이 하나도 없는 새 문서
             putBody: text => this.putBody(text),

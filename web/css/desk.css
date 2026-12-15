@@ -622,6 +622,13 @@ body:has(#app.dock-float.dock-slid) #toasts { right: calc(var(--dock-slide-w) + 
 .dock-put-old { font-size: var(--t-sm); color: var(--muted); margin: 2px 0 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .dock-put-text { width: 100%; box-sizing: border-box; resize: vertical; font: inherit; line-height: 1.5; min-height: 2.6em; }
 .dock-put-done { margin-top: var(--sp-2); }
+/* AI 표 고치기 미리보기 (2026-12-15): 고친 뒤 표를 작게 */
+.dock-put-ops { margin-bottom: var(--sp-2); }
+.dock-put-old.err { color: var(--danger); white-space: normal; }
+.dock-grids { display: flex; flex-direction: column; gap: var(--sp-2); }
+.dock-grid { overflow-x: auto; }
+.dock-grid table { border-collapse: collapse; font-size: var(--t-sm); background: var(--surface); margin-top: 2px; }
+.dock-grid td { border: 1px solid var(--line-strong); padding: 2px 6px; max-width: 9em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .dock-note { margin-top: 4px; font-size: var(--t-xs); color: var(--muted); display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .dock-copy { border: 0; background: none; padding: 0; color: var(--accent); cursor: pointer; font-size: inherit; }
 .dock-input { border-top: 1px solid var(--line); padding: 8px var(--pad) 10px; display: flex; flex-direction: column; gap: 6px; }
