@@ -109,6 +109,11 @@ const PATHS = {
     // D2(2026-12-14) 엑셀 서식 줄: 테두리(칸 네 개 선)·줄 바꿈(꺾인 화살표)
     border: '<rect x="3.6" y="3.6" width="16.8" height="16.8"/><path d="M12 3.6v16.8 M3.6 12h16.8" stroke-dasharray="2 2"/>',
     wrapText: 'M4 6h16 M4 12h12.5a3.5 3.5 0 0 1 0 7H12 M14.5 16.5L12 19l2.5 2.5 M4 18h4',
+    // K3 한글 편집기 [쪽]: 편집 용지(여백 점선)·가로 용지·쪽 번호·머리말
+    paper: '<path d="M5.5 2.5h13v19h-13z"/><path d="M8.5 6h7v12h-7z" stroke-dasharray="1.6 1.6"/>',
+    landscape: '<path d="M2.5 6h19v12h-19z"/><path d="M6 9.5h12 M6 13h8"/>',
+    pageNum: '<path d="M5.5 2.5h13v19h-13z"/><path d="M8.5 6h7 M8.5 9h7 M10.5 17.5h3"/>',
+    header: '<path d="M5.5 2.5h13v19h-13z"/><path d="M8.5 5.5h7" stroke-width="2.6"/><path d="M8.5 10h7 M8.5 13h7 M8.5 16h4"/>',
 };
 
 export function icon(name, cls = '') {

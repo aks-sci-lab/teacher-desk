@@ -9,6 +9,7 @@ import { buildCheckDoc } from '../web/js/hwp/checkdoc.js';
 import { fileEven } from '../web/js/hwp/tablecheck.js';
 import { exportChecked } from '../web/js/hwp/exportcheck.js';
 import { PIC } from '../web/js/hwp/core.js';
+import { readPage } from '../web/js/hwp/pageops.js';
 
 const dir = process.env.RHWP_DIR;
 
@@ -57,5 +58,11 @@ test('확인용 문서: 글자 모양·표 두 개·그림·2쪽이 들어가고
         const back = new HwpDocument(out.bytes);
         assert.equal(back.pageCount(), 2, `${ext} 다시 열어도 2쪽`);
         assert.equal(PIC.listOnPage(back, 0).length, 1, `${ext} 다시 열어도 1쪽에 그림`);
+        const pg = readPage(back, 0, 0);   // G1(K3): 가로 용지·머리말·꼬리말·쪽 번호
+        assert.equal(pg.paper.landscape, true, `${ext} 가로 용지`);
+        assert.equal(pg.head.text, '한컴 확인용 문서 — 머리말', `${ext} 머리말`);
+        assert.equal(pg.head.align, 'center', `${ext} 머리말 가운데`);
+        assert.equal(pg.foot.align, 'right', `${ext} 꼬리말 오른쪽`);
+        assert.deepEqual(pg.num, { pos: 5, fmt: 0, dash: true, start: 0 }, `${ext} 쪽 번호 아래 가운데 - 1 -`);
     }
 });
