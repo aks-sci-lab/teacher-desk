@@ -333,3 +333,17 @@
 .hwp-memo-row .hwp-memo-where { color: var(--muted); font-size: var(--t-sm); }
 .hwp-memo-row:hover, .hwp-memo-row:focus-visible { background: var(--accent-soft); }
 .hwp-memo-row[disabled] { cursor: default; opacity: .6; }
+/* K2 골라 붙이기·표 붙이기 물음, 문자표 */
+.hwp-clip-pick { width: 320px; }
+.hwp-clip-list { display: flex; flex-direction: column; gap: 6px; }
+.hwp-clip-opt { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface); padding: 8px 10px; cursor: pointer; font: inherit; font-size: var(--t-sm); color: var(--ink); }
+.hwp-clip-opt span { color: var(--muted); }
+.hwp-clip-opt:hover, .hwp-clip-opt:focus-visible { border-color: var(--accent); background: var(--accent-soft); }
+.hwp-sym { width: 420px; }
+.hwp-sym h3 .small { font-weight: 400; margin-left: 4px; }
+.hwp-sym-tabs { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 8px; }
+.hwp-sym-tab { border: 1px solid var(--line); border-radius: var(--r-pill); background: var(--surface); padding: 3px 10px; cursor: pointer; font: inherit; font-size: var(--t-sm); color: var(--ink); }
+.hwp-sym-tab.on { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+.hwp-sym-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(34px, 1fr)); gap: 2px; max-height: 230px; overflow: auto; }
+.hwp-sym-ch { height: 34px; border: 1px solid transparent; border-radius: var(--r-sm); background: var(--surface-head); cursor: pointer; font: inherit; font-size: 18px; color: var(--ink); }
+.hwp-sym-ch:hover, .hwp-sym-ch:focus-visible { border-color: var(--accent); background: var(--accent-soft); }

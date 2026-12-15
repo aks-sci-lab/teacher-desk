@@ -7,6 +7,8 @@ import * as BL from './hwpblock.js';
 import * as MN from './hwpmenu.js';
 import * as TT from './hwptext.js';
 import * as RCV from './hwprowcol.js';
+import * as CLIP from './hwpclip.js';
+import * as SYM from './hwpsymbol.js';
 import * as TX from '../hwp/textops.js';
 import * as HO from '../hwp/hanops.js';
 import * as S from '../hwp/selection.js';
@@ -157,14 +159,15 @@ export function editorKey(ed, e) {
         const k = { KeyB: 'bold', KeyI: 'italic', KeyU: 'underline' }[c];
         if (k) return go(() => ed.tool(s => ed.applyCharTarget(s, { [k]: !ed.curCharProps(s)[k] })));
     }
+    if (ctrl && alt && !shift && c === 'KeyV') return go(() => CLIP.pickPaste(ed));   // 한컴: Ctrl+Alt+V 골라 붙이기
     if (ctrl && !shift && (c === 'F6' || c === 'F5')) {   // 한글: Ctrl+F6/F5 첫 줄 들여·내어쓰기, Ctrl+Alt+F6/F5 왼쪽 여백 늘리기·줄이기
         const what = alt ? (c === 'F6' ? 'more' : 'less') : (c === 'F6' ? 'in' : 'out');
         return go(() => ed.tool(s => applyPara(ed.doc, s, indentProps(ed.doc, s, what))));
     }
     if (ctrl && !alt) {
         if (c === 'KeyA' && !shift && ed.caret) return go(() => ed.selectAll());
-        if (c === 'KeyC' && !shift && ed.hasSel()) return go(() => ed.copySelection(false));
-        if (c === 'KeyX' && !shift && ed.hasSel()) return go(() => ed.copySelection(true));
+        if ((c === 'KeyC' || c === 'KeyX') && !shift && (ed.hasSel() || ed.cellBlock)) return go(() => CLIP.copy(ed, c === 'KeyX'));   // K2: 글+HTML(표 그대로)
+        if (c === 'F10' && !shift) return go(() => SYM.open(ed));   // 한컴: Ctrl+F10 문자표
         if (c === 'KeyZ') return go(() => (shift ? ed.redo() : ed.undo()));
         if (CHORDS[c] && !shift) { e.preventDefault(); ed.chord = { kind: c, at: Date.now() }; toast(CHORDS[c].hint, 'info', CHORD_MS); return; }
         if ((c === 'KeyF' || c === 'KeyH' || c === 'F2') && !shift) return go(() => TT.findPanel(ed, c !== 'KeyF'));   // 한컴: Ctrl+F 찾기, Ctrl+F2·Ctrl+H 찾아 바꾸기

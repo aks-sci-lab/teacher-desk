@@ -92,8 +92,22 @@ export async function copyRange(ed) {
     const raw = [];
     for (let r = b.r1; r <= b.r2; r++) raw.push(sh.rows[r].slice(b.c1, b.c2 + 1));
     ed.clip = { text: tsv, raw, r1: b.r1, c1: b.c1 };
-    try { await navigator.clipboard.writeText(tsv); toast('복사했습니다'); }
-    catch { toast('Ctrl+C 로 복사해 주세요'); }
+    // K2(12-15): HTML 표도 실어 한글 편집기·한컴에 붙이면 표가 됨 (엑셀처럼)
+    const esc = s => String(s ?? '').replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch])).replace(/\n/g, '<br>');
+    let html = '<table border="1" cellspacing="0" style="border-collapse:collapse;">';
+    for (let r = b.r1; r <= b.r2; r++) {
+        html += '<tr>';
+        for (let c = b.c1; c <= b.c2; c++) html += `<td>${esc(ed.displayValue(sh, r, c))}</td>`;
+        html += '</tr>';
+    }
+    html += '</table>';
+    try {
+        if (typeof ClipboardItem === 'undefined') throw new Error('글만');
+        await navigator.clipboard.write([new ClipboardItem({ 'text/plain': new Blob([tsv], { type: 'text/plain' }), 'text/html': new Blob([html], { type: 'text/html' }) })]);
+        toast('복사했습니다');
+    } catch {
+        try { await navigator.clipboard.writeText(tsv); toast('복사했습니다'); } catch { toast('Ctrl+C 로 복사해 주세요'); }
+    }
 }
 
 const norm = t => String(t ?? '').replace(/\r\n?/g, '\n').replace(/\n$/, '');
