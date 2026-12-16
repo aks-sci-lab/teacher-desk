@@ -53,6 +53,31 @@ def _cls_of(p):
     return p.get("cls") or re.sub(r"\.[^.]+$", "", str(p.get("file") or ""))
 
 
+def student_pages(S, grade0=None):
+    """채점 앱 답안지를 학생마다 → (답안지, 채점 앱 열쇠 '학급#번호', 맞춘 반, 번호, 학번, 학년).
+    열쇠는 채점 앱의 '학급 안 번호'(stuNo, 건너뛴 답안지는 안 셈)로 세특 초안(sek)·보고서(srep)·메모(srmemo)가 씀.
+    학번(10315)이 있으면 반·번호는 학번에서. 세특 한 번에 쓰기(desk/seteuk.py)도 같이 씀."""
+    seen = {}
+    for p in (S or {}).get("pages") or []:
+        if not isinstance(p, dict) or p.get("skip"):
+            continue
+        raw_cls = _cls_of(p)
+        seen[raw_cls] = seen.get(raw_cls, 0) + 1
+        pos = no = seen[raw_cls]
+        sid = str((p.get("stu") or {}).get("id") or "")
+        has_sid = re.fullmatch(r"[1-3]\d{4}", sid)
+        grade = int(sid[0]) if has_sid else grade0
+        cls = evalrun.norm_class(f"{sid[0]}-{int(sid[1:3])}" if has_sid else raw_cls, grade)
+        if has_sid:
+            no = int(sid[3:])
+        yield p, f"{raw_cls}#{pos}", cls, no, sid, grade
+
+
+def is_absent(p):
+    """답안지(여러 쪽이면 모두)에 '결시' 표시."""
+    return all(isinstance(x, dict) and x.get("absent") for x in [p] + list(p.get("more") or []))
+
+
 def _decimals(vals):
     d = 0
     for v in vals:
@@ -112,29 +137,18 @@ def export(db, wsid, area_id=None):
     grade0 = evalrun.grade_of(sub["grade"]) if sub else None
     selfmap, self_items = _self_answers(db, plan)
     sek = S.get("sek") or {}
-    students, seen_no = [], {}
+    students = []
     all_scores = []
-    for p in S.get("pages") or []:
-        if not isinstance(p, dict) or p.get("skip"):
-            continue
-        raw_cls = _cls_of(p)
-        seen_no[raw_cls] = seen_no.get(raw_cls, 0) + 1
-        pos = no = seen_no[raw_cls]   # 채점 앱의 '학급 안 번호'(stuNo) — 세특 초안 열쇠
+    for p, k, cls, no, sid, grade in student_pages(S, grade0):
         stu = p.get("stu") or {}
-        sid = str(stu.get("id") or "")
-        grade = int(sid[0]) if re.fullmatch(r"[1-3]\d{4}", sid) else grade0
-        cls = evalrun.norm_class(f"{sid[0]}-{int(sid[1:3])}" if re.fullmatch(r"[1-3]\d{4}", sid) else raw_cls, grade)
-        if re.fullmatch(r"[1-3]\d{4}", sid):
-            no = int(sid[3:])
         res = p.get("res") or {}
         scores = {q["id"]: (res.get(q["id"]) or {}).get("score", "") for q in qs}
         all_scores += [v for v in scores.values() if v not in ("", None)]
         total = sum(_num(v) or 0 for v in scores.values())
-        pages = [p] + list(p.get("more") or [])
-        s = sek.get(f"{raw_cls}#{pos}")
+        s = sek.get(k)
         students.append({"cls": cls, "grade": grade, "no": no, "sid": sid, "name": str(stu.get("name") or ""),
                          "scores": scores, "total": round(total, 4),
-                         "absent": all(isinstance(x, dict) and x.get("absent") for x in pages),
+                         "absent": is_absent(p),
                          "seteuk": {"text": s.get("t", ""), "at": s.get("ed") or s.get("at") or ""} if isinstance(s, dict) else None,
                          "self_eval": selfmap.get((cls, no))})
     mx = sum(_num(q["pts"]) or 0 for q in qs)

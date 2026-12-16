@@ -204,7 +204,7 @@ def board(db, year=None, term=None, today=None):
                     for c in classes + [c for c in list(grading) + list(tablet) if c not in classes]]
             tone, head = _headline(rows, "perf")
             cards.append({"kind": "perf", "area_id": a["id"], "label": a["label"], "title": a["title"] or a["label"],
-                          "subject": sub["name"], "grade": sub["grade"], "teachers": sub["teachers"],
+                          "subject": sub["name"], "subject_id": sub["id"], "grade": sub["grade"], "teachers": sub["teachers"],
                           "draft_id": drafts[0]["id"] if drafts else None, "ws": link["ws"] if link else "",
                           "tone": tone, "head": head, "rows": rows})
         if plan.get("self_id"):
@@ -221,7 +221,7 @@ def board(db, year=None, term=None, today=None):
                 done = sum(r["count"] or 0 for r in rows)
                 total = sum(r["total"] or 0 for r in rows)
                 cards.append({"kind": "self", "area_id": None, "label": "자기 평가서", "title": d["title"],
-                              "subject": sub["name"], "grade": sub["grade"], "teachers": sub["teachers"],
+                              "subject": sub["name"], "subject_id": sub["id"], "grade": sub["grade"], "teachers": sub["teachers"],
                               "draft_id": d["id"], "ws": "", "tone": "", "head": f"응답 {done}/{total}" if rows else "올리기 전",
                               "rows": rows})
     week_end = today + timedelta(days=6 - today.weekday())
