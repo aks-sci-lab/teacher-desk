@@ -127,6 +127,8 @@ async function enter(code) {
             clearTimeout(timer);
             timer = setTimeout(flush, SAVE_DELAY);
         },
+        // [다음]·[이전]을 누르면 기다리지 않고 바로 저장(이 기기 + 선생님께 전달) — 선생님 12-16 "다음으로 넘어갈 때 저장"
+        onStep: () => { flush(); if (cDirty) { clearTimeout(cTimer); cTimer = 0; syncCloud(); } },
         onSubmitted: () => { dirty = true; flush(); st.cloud = `☁ 제출 완료 ${clock(Date.now())}`; st.kind = 'ok'; cDirty = false; paintStatus(); },
     });
     if (res.cloud) {

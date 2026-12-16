@@ -24,7 +24,7 @@ import { MODES, TABLET_ONLY, askMode, modeOf, paperStep } from './evalwb-mode.js
 import { josa } from '../josa.js';
 
 const ORIENT_KEY = 'desk.evalwb.orient';
-const DEVICES = { portrait: ['세로', 820], landscape: ['가로', 1180] };   // 태블릿(아이패드 기준) 너비
+const DEVICES = { phone: ['폰', 390], portrait: ['태블릿 세로', 820], landscape: ['태블릿 가로', 1180] };   // 미리보기 너비(폰 = 보통 스마트폰, 태블릿 = 아이패드 기준). 선생님 12-16 "폰으로 보는 화면도"
 const PLAN_EXT = /\.(hwpx?|pdf|docx|txt|md)$/i;
 const remember = (k, v) => { try { localStorage.setItem(k, v); } catch { /* 저장 못 해도 됨 */ } };
 const recall = k => { try { return localStorage.getItem(k); } catch { return null; } };
@@ -242,13 +242,16 @@ export function createWorkbench({ onStep, onMode, onBack, onOpen, side } = {}) {
 
     // ---------------------------------------------------------------- 미리보기 (학생 태블릿)
     const preview = (() => {
-        let orient = recall(ORIENT_KEY) === 'landscape' ? 'landscape' : 'portrait';
+        let orient = DEVICES[recall(ORIENT_KEY)] ? recall(ORIENT_KEY) : 'portrait';
         const frame = el('iframe.wb-frame', { src: 'evalprev.html', title: '학생 화면 미리보기' });
         const stage = el('div.wb-stage', frame);
         let ready = false;
         let focusId = null;
         const fit = () => {
             const w = DEVICES[orient][1];
+            const phone = orient === 'phone';   // 폰은 진짜 폰처럼 좁은 틀로 가운데에(늘리지 않음)
+            stage.classList.toggle('phone', phone);
+            stage.style.width = phone ? `min(100%, ${w + 16}px)` : '';
             const scale = Math.min(1, stage.clientWidth / w) || 1;
             frame.style.width = `${w}px`;
             frame.style.height = `${Math.max(200, stage.clientHeight / scale)}px`;
@@ -272,14 +275,14 @@ export function createWorkbench({ onStep, onMode, onBack, onOpen, side } = {}) {
             toggle.querySelectorAll('button').forEach((b, i) => { b.ariaPressed = String(Object.keys(DEVICES)[i] === k); });
             fit();
         } }, label)));
-        const headTitle = el('b', '📱 학생 태블릿 화면');
+        const headTitle = el('b', '📱 학생 화면');
         const headNote = el('span.small.muted', '두 번 누르면 그 블록 고치기');
         const box = el('section.wb-preview', el('div.wb-sec-h', headTitle, headNote, el('span.grow'), toggle), stage);
         return {
             box,
             refresh() {
                 const paper = evalMode() === 'paper';
-                headTitle.textContent = paper ? '📄 활동지 미리보기' : '📱 학생 태블릿 화면';
+                headTitle.textContent = paper ? '📄 활동지 미리보기' : '📱 학생 화면';
                 headNote.textContent = paper ? '지금은 태블릿 모양 · A4 쪽 모양은 인쇄 단계(다음 판)에서' : '두 번 누르면 그 블록 고치기';
                 toggle.hidden = paper;
                 clearTimeout(t); t = setTimeout(() => { send(); fit(); }, 200);
