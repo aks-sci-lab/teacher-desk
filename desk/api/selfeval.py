@@ -125,6 +125,15 @@ def selfeval_classes(app, q, body, did):
         same = [c for c in selfeval.classes(app.db, d["id"], d["eval_id"]) if c["eval_id"] != eid and evalroster.norm(c["name"]) == name]
         need(not same, f"같은 이름의 반이 이미 있어요: {name}")
         selfeval.add_class(app.db, d["id"], eid, name)
+    elif act == "refill":   # 전체 명렬을 올리거나 바꾼 뒤: 아직 아무도 안 들어온 반을 다시 채움(2026-12-16 "전체 명렬에서 읽어 오는것으로")
+        need(app.evalcloud.connected(), "평가 클라우드에 연결해야 반을 채울 수 있어요.")
+        filled = 0
+        for c in selfeval.classes(app.db, d["id"], d["eval_id"]):
+            if not c["entered"] and not c["submitted"] and _cloud(fill_roster, app, d, c["eval_id"], c["name"]):
+                filled += 1
+                _cloud(trim_spare, app, c["eval_id"])
+        app.db.log(f"평가 작업대: 전체 명렬로 {filled}반 채움")
+        return {"classes": selfeval.classes(app.db, d["id"], d["eval_id"]), "filled": filled}
     elif act == "tidy":   # 반 칩을 그릴 때 이름이 섞였거나 겹치면 화면이 한 번 부름
         extra = tidy(app, d)
         return {"classes": selfeval.classes(app.db, d["id"], evalwb.get_draft(app.db, d["id"])["eval_id"]), **extra}

@@ -6,6 +6,7 @@
 import { api } from '../api.js';
 import { el, clear, toast, guarded, modal, download, askConfirm } from '../ui.js';
 import { qrDataUrl } from './passes.js';
+import { openWholeRoster } from './roster.js';
 
 const REFRESH_MS = 30000;   // 열려 있는 동안 자리표를 저절로 새로 고치는 간격(서버는 20초보다 자주 클라우드를 읽지 않음)
 const LABEL = { new: '입장 전', in: '입장', writing: '쓰는 중', submitted: '제출' };
@@ -18,14 +19,24 @@ export function rosterCard(wb) {
     const url = wb.cur.cloud_eval.url;
     const named = seats.filter(s => s.label).length;
     return el('div.wb-card-box',
-        el('div.wb-st', el('h3', `학생 ${seats.length}자리`), el('span.small.muted', named ? `명렬 짝 ${named}명` : '아직 명렬이 없어요')),
+        el('div.wb-st', el('h3', `학생 ${named || seats.length}명`), el('span.small.muted', named ? '학교 전체 명렬에서 읽어 옴' : '학교 전체 명렬에 이 반이 없어요')),
         el('div.row',
-            el('button.btn.primary', { type: 'button', onclick: () => openRoster(wb) }, named ? '👥 명렬 바꾸기' : '👥 명렬 넣기'),
+            el('button.btn.primary', { type: 'button', title: '학교 전체 명렬을 올리거나 바꾸면 아직 아무도 안 들어온 반을 다시 채워요', onclick: () => openWholeRoster({ onSaved: () => refill(wb) }) }, '📋 전체 명렬'),
             el('button.btn', { type: 'button', title: '학생마다 이름·인증코드·QR 이 든 쪽지(한 쪽에 12장)', onclick: guarded(() => printSlips(wb.cur.title, seats, url)) }, '🖨 코드 쪽지 인쇄'),
-            el('button.btn', { type: 'button', title: '교실 화면에 크게 띄우기', onclick: guarded(() => bigQr(url)) }, '📽 큰 QR')),
-        el('p.small.muted', '명렬을 넣으면 번호 순서대로 인증코드가 짝지어져요. 이름은 이 PC 에만 있고 클라우드에는 올라가지 않아요.'),
+            el('button.btn', { type: 'button', title: '교실 화면에 크게 띄우기', onclick: guarded(() => bigQr(url)) }, '📽 큰 QR'),
+            el('button.btn.small', { type: 'button', title: '전체 명렬에 없는 반(선택 과목 반 등)만 직접 붙여 넣기', onclick: () => openRoster(wb) }, '이 반만 따로 넣기')),
+        el('p.small.muted', '반 학생은 학교 전체 명렬에서 저절로 읽어 와요. 이름은 이 PC 에만 있고 클라우드에는 올라가지 않아요.'),
         el('div.wb-codes', seats.map(s => el('span.wb-code', { dataset: { st: s.status }, title: s.entered ? '입장함' : '아직 입장 안 함' },
             s.label ? el('small', s.label) : null, s.code))));
+}
+
+// 전체 명렬을 바꾼 뒤 이 평가의 반들을 다시 채움(아무도 안 들어온 반만)
+async function refill(wb) {
+    try {
+        const r = await api.post(`/api/evalwb/${wb.cur.id}/classes`, { action: 'refill' });
+        if (r.filled) toast(`${r.filled}개 반을 새 명렬로 채웠어요.`);
+    } catch (e) { toast(e.message || '반을 다시 채우지 못했어요.', 'warn'); }
+    await wb.reload();
 }
 
 function openRoster(wb) {

@@ -5,6 +5,7 @@
 import { api } from '../api.js';
 import { el, toast, guarded, modal, askConfirm } from '../ui.js';
 import { josa } from '../josa.js';
+import { openWholeRoster } from './roster.js';
 
 const ST = { draft: '준비', open: '열림', closed: '닫힘' };
 
@@ -175,14 +176,15 @@ function addClass(d, list, call) {
         if (!names.length) { toast('더할 반을 하나 이상 골라 주세요.'); return; }
         m.close();
         call({ action: 'add', names, count: Number(n.value) || 30, first_name: firstName?.value.trim() || '' },
-            `${names.length === 1 ? josa(names[0], '을') : `반 ${names.length}개를`} 더했어요. 데스크 명렬이 있는 반은 그 학생으로 채웠어요. [▶ 학생에게 열기]를 눌러 주세요.`);
+            `${names.length === 1 ? josa(names[0], '을') : `반 ${names.length}개를`} 더했어요. 전체 명렬에 있는 반은 그 학생으로 채웠어요. [▶ 학생에게 열기]를 눌러 주세요.`);
     };
     const m = modal({ title: '+ 반 더하기', wide: true, body: el('div.wb-form',
         el('p.small', '문항은 그대로 같이 쓰고, 고른 반마다 인증코드·명렬·열기·답이 따로 생겨요.'),
         first ? el('label', el('span', '먼저 올린 반 이름'), firstName) : null,
         picker.node,
         el('label', el('span', '명렬이 없는 반의 학생 수(인증코드 개수)'), n),
-        el('p.hint', '데스크 명렬(채점 앱 학년 명렬·우리 반 명단)에 있는 반은 그 학생 수와 이름으로 저절로 채워요.'),
+        el('p.hint', '학교 전체 명렬에 있는 반은 그 학생 수와 이름으로 저절로 채워요. ',
+            el('button.btn.small', { type: 'button', onclick: () => openWholeRoster() }, '📋 전체 명렬 보기·올리기')),
         el('div.wb-foot', el('span.grow'), el('button.btn.primary', { type: 'button', onclick: ok }, '고른 반 더하기'))) });
     (firstName || n).focus();
 }

@@ -10,6 +10,7 @@ import { checkUpdate, startUpdate } from '../update.js';
 import { openTimetable } from './timetable.js';
 import { openSchoolCal } from './schoolcal.js';
 import { openRoster } from './passes.js';
+import { openWholeRoster } from './roster.js';   // 학교 전체 명렬(평가·채점이 같이 씀, 12-16)
 import { openSetup } from './setup.js';
 import { openShareExport, openShareImport } from './share.js';
 import { cloudBox, cloudLine } from './cloud.js';
@@ -832,7 +833,8 @@ const GROUPS = [
             item('학생 명단 붙여넣기 번호 이름 학부모 연락처',
                 el('div.field', el('span', '학생 명단'),
                     el('span.hint', `지금 ${st.counts?.students ?? 0}명. 엑셀에서 번호·이름(·학부모 연락처)을 복사해 붙여 넣습니다. 명단은 이 PC 에만 저장됩니다.`)),
-                el('div.row', el('button.btn.small', { type: 'button', onclick: openRoster }, '학생 명단 열기'))),
+                el('div.row', el('button.btn.small', { type: 'button', onclick: openRoster }, '학생 명단 열기'),
+                    el('button.btn.small', { type: 'button', title: '학교·학년 전체 명렬 한 곳 — 평가·설문·채점이 반별로 읽어 가요', onclick: () => openWholeRoster() }, '📋 학교 전체 명렬'))),
             advanced(textField('pass_page_url', '학생 공유 페이지 주소', '조퇴증·외출증 QR 이 가리키는 주소 (보통 바꿀 필요 없음)')),
         ],
     },

@@ -39,6 +39,7 @@ MODULES = (
     "msgrelated",
     "mydata",
     "pumui",
+    "roster",
     "school",
     "selfeval",
     "startnote",
