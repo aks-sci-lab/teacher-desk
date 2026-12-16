@@ -135,7 +135,28 @@ export function mountSheet(root, sheet, opts = {}) {
         prevB.disabled = cur === 0;
         nextB.hidden = cur === steps.length - 1;
         if (!quiet && typeof window !== 'undefined' && window.scrollTo) window.scrollTo(0, 0);
+        fitSoon();
     }
+    // 글쓰기 칸 높이를 화면에 맞춤(선생님 12-16 "입력 칸 크기를 정해놓지 말고 높이를 페이지 크기에 맞춰"):
+    // 이 화면의 서술 칸을 정한 줄 수로 먼저 놓고, 화면 아래까지 남는 높이를 칸 수만큼 나눠 더함(폰·태블릿 세로/가로 모두).
+    // 쓰는 중(칸에 커서가 있을 때)에는 키보드가 올라와도 칸이 줄었다 늘었다 하지 않게 다시 맞추지 않음.
+    let fitRaf = 0;
+    function fitTall() {
+        if (!paged || !steps.length || typeof window === 'undefined' || !window.innerHeight) return;
+        const tas = steps[cur].flatMap((x) => [...x.querySelectorAll('textarea.lines-ta')]);
+        if (!tas.length) return;
+        for (const ta of tas) ta.style.height = '';
+        // 이 화면 카드의 아래 끝 ~ 아래 넘기기 줄 위(여백 16px)까지가 남는 높이
+        const bottom = Math.max(...steps[cur].map((x) => x.getBoundingClientRect().bottom)) + (window.scrollY || 0);
+        const extra = window.innerHeight - (nav.isConnected ? nav.offsetHeight : 0) - 16 - bottom;
+        if (extra > 8) for (const ta of tas) ta.style.height = `${ta.offsetHeight + Math.floor(extra / tas.length)}px`;
+    }
+    function fitSoon() {
+        if (typeof window === 'undefined' || !window.requestAnimationFrame) { fitTall(); return; }
+        cancelAnimationFrame(fitRaf);
+        fitRaf = requestAnimationFrame(fitTall);
+    }
+    const onResize = () => { const a = document.activeElement; if (!(a && a.tagName === 'TEXTAREA')) fitSoon(); };
 
     root.textContent = '';
     root.append(bar, head, ...pages);
@@ -156,11 +177,12 @@ export function mountSheet(root, sheet, opts = {}) {
         }
     };
     if (!opts.readOnly) document.addEventListener('visibilitychange', onVis);
+    if (paged && typeof window !== 'undefined' && window.addEventListener) window.addEventListener('resize', onResize);
 
     return {
         getAnswers: () => cleanAnswers(sheet, answers),
         getTrace: () => cleanTrace(trace),
-        destroy() { document.removeEventListener('visibilitychange', onVis); },
+        destroy() { document.removeEventListener('visibilitychange', onVis); if (typeof window !== 'undefined' && window.removeEventListener) window.removeEventListener('resize', onResize); },
         ctx,
         jumpTo: ctx.jumpTo,
         step: () => cur,
