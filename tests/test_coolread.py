@@ -24,8 +24,11 @@ class CoolReadTests(unittest.TestCase):
             return real(main, title, received_at, sender)
         self.ui.find_row = find_row
         coolread.UI_FACTORY = lambda: self.ui
+        self.saved = (coolread.SETTLE, coolread.CHECK_EVERY, coolread._idle)
+        coolread.SETTLE, coolread.CHECK_EVERY = 0.0, 0.01
 
     def tearDown(self):
+        coolread.SETTLE, coolread.CHECK_EVERY, coolread._idle = self.saved
         coolread.UI_FACTORY = None
         self.env.close()
 
@@ -86,6 +89,31 @@ class CoolReadTests(unittest.TestCase):
         self.assertFalse(any("김가온" in m for m in logs))
         self.assertTrue(coolsend._lock.acquire(blocking=False))   # 자물쇠는 풀려 있음
         coolsend._lock.release()
+
+    def test_several_memos_open_manager_once_and_close_it(self):
+        """12-16 "쪽지를 누를 때마다 쿨메신저 창이 앞으로": 여러 쪽지를 관리함 한 번 열어 고르고, 이 앱이 연 관리함은 끝에 한 번 닫음."""
+        memos = [("협의회 안내 자료입니다", "2026-11-17 13:45:00", "이하늘")] * 2
+        self.assertEqual(coolread.mark_many(memos, ui=self.ui, log=self.env.db.log), 2)
+        self.assertEqual(self.ui.calls.count(("close_manager", 2)), 1)
+        self.assertEqual(self.ui.mgrs, [])
+
+    def test_waits_while_teacher_is_using_mouse_or_keyboard(self):
+        """선생님이 마우스·키보드를 쓰는 동안은 관리함을 열지 않고 모아 둠 → 손을 떼면 한 번에."""
+        busy = {"on": True}
+        coolread._idle = lambda: 0.0 if busy["on"] else 1e9
+        from desk import server
+        a, b = self.item(), self.item()
+        server.get_item(self.app, {}, None, str(a))
+        server.get_item(self.app, {}, None, str(b))
+        time.sleep(0.3)
+        self.assertEqual(self.found, [])   # 쓰는 중엔 쿨메신저를 건드리지 않음
+        busy["on"] = False
+        self.wait_found(1)
+        self.assertEqual(self.found, [("협의회 안내 자료입니다", "이하늘")])   # 같은 쪽지 둘은 한 번만 고름
+        end = time.monotonic() + 2
+        while ("close_manager", 2) not in self.ui.calls and time.monotonic() < end:
+            time.sleep(0.02)
+        self.assertEqual(self.ui.calls.count(("close_manager", 2)), 1)
 
 
 if __name__ == "__main__":
