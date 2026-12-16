@@ -1,0 +1,229 @@
+"""과목 세특 한 번에 쓰기(2026-12-16, desk/seteuk.py·seteuk_src.py): 수행평가 여럿 + 자기 평가서 → 학생마다 세특 한 편.
+가짜 이름(김가온·이하늘·박나래)만. AI 는 가짜 ask 로 바꿔 끼워 보낸 글을 봄."""
+
+import json
+import tempfile
+import unittest
+from pathlib import Path
+
+from desk import evaldash, evalplan, examstore, seteuk, seteuk_src
+from desk.db import DB
+
+PAGES_A = [
+    {"cls": "1반", "stu": {"id": "10101", "name": "김가온"},
+     "res": {"q1": {"score": 4, "comment": "변인 통제를 스스로 설계함"}, "q2": {"score": 3}}},
+    {"cls": "1반", "stu": {"id": "10102", "name": "이하늘"}, "absent": True},
+]
+SHEET_A = {"qs": [{"id": "q1", "pts": 5, "text": "실험 설계", "std": ["s1"]}, {"id": "q2", "pts": 5, "text": "결과 해석"}],
+           "std": [{"id": "s1", "code": "[10통과01-01]", "text": "변인을 통제하여 실험을 설계한다"}],
+           "pages": PAGES_A,
+           "sek": {"1반#1": {"t": "산과 염기 실험에서 지시약을 스스로 골라 김가온 학생이 탐구함."}},
+           "srmemo": {"1반#1": "모둠 발표를 이끔"}}
+PAGES_B = [{"cls": "1반", "stu": {"id": "10101", "name": "김가온"},
+            "res": {"r1": {"score": 8, "elems": [{"no": 1, "lv": "상"}, {"no": 2, "lv": "중"}]}}}]
+SHEET_B = {"qs": [{"id": "r1", "pts": 10, "type": "rubric", "text": "탐구 보고서", "rub": [{"name": "가설"}, {"name": "분석"}]}],
+           "pages": PAGES_B,
+           "srep": [{"cls": "1반", "no": 1, "ai": {"acts": ["빛의 굴절을 측정함"], "learn": "오차를 줄이는 법을 앎",
+                                                   "evid": [{"q": "세 번 재어 평균을 냈다"}]}}]}
+SELF_SUBS = [
+    {"cls": "1-1", "no": 1, "name": "김가온", "ar1": "물리", "fin": True,
+     "a": {"a12": "운동량 보존을 새로 알게 됨", "a14": "하늘이와 함께 그래프를 그림", "a0": "과학이 재미있어졌다"}},
+    {"cls": "1-1", "no": 1, "name": "김가온", "ar1": "물리", "fin": False, "a": {"a12": "옛 글"}},
+    {"cls": "1-1", "no": 2, "name": "이하늘", "ar1": "화학", "a": {"a13": "자료 해석 능력"}},
+]
+
+
+class SeteukTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.dir = Path(self.tmp.name)
+        self.db = DB(self.dir / "desk.db")
+        self.sub = evalplan.save_subject(self.db, None, {"name": "통합과학", "grade": "1학년", "classes": "1~2반"})["id"]
+        plan = evalplan.get_plan(self.db, self.sub, 2026, 2)
+        add = lambda **b: evalplan.add_area(self.db, plan["id"], b)   # noqa: E731
+        add(kind="perf", label="수행 A", title="산과 염기 실험", ratio=20)
+        add(kind="perf", label="수행 B", title="빛 탐구 보고서", ratio=20)
+        add(kind="perf", label="수행 C", title="발표", ratio=10)
+        ids = {a["label"]: a["id"] for a in evalplan.areas(self.db, plan["id"])}
+        self.a, self.b, self.c = ids["수행 A"], ids["수행 B"], ids["수행 C"]
+        examstore.apply(self.db, self.dir, "essay-grader-ws", "k", [
+            {"op": "put", "key": "S:wa", "value": SHEET_A}, {"op": "put", "key": "S:wb", "value": SHEET_B}])
+        evaldash.link(self.db, self.a, "wa")
+        evaldash.link(self.db, self.b, "wb")
+        seteuk_src._store(self.db, self.sub, 2026, 2, "selfweb", "f1234567", "학기 자기 평가서",
+                          seteuk_src.self_rows(SELF_SUBS, 1))
+        self.sent = []
+
+    def tearDown(self):
+        self.db.close()
+        self.tmp.cleanup()
+
+    def ask(self, answers):
+        it = iter(answers)
+
+        def f(prompt):
+            self.sent.append(prompt)
+            return next(it), "가짜 모델"
+        return f
+
+    def test_board_lists_sources_and_students(self):
+        b = seteuk.board(self.db, self.sub, 2026, 2)
+        src = {s["title"]: s for s in b["sources"]}
+        self.assertEqual(list(src), ["산과 염기 실험", "빛 탐구 보고서", "발표", "학기 자기 평가서"])
+        self.assertTrue(src["산과 염기 실험"]["ok"])
+        self.assertFalse(src["발표"]["ok"])
+        self.assertIn("잇지 않았어요", src["발표"]["note"])
+        self.assertEqual(src["학기 자기 평가서"]["count"], 2)
+        st = {(s["cls"], s["no"]): s for s in b["students"]}
+        self.assertEqual(list(st), [("1-1", 1), ("1-1", 2)])
+        self.assertEqual(st[("1-1", 1)]["name"], "김가온")
+        self.assertEqual(len(st[("1-1", 1)]["has"]), 3)   # 수행 A·B·자기 평가서
+        self.assertEqual(st[("1-1", 1)]["text"], "")
+
+    def test_evidence_has_all_sources_without_names(self):
+        t = seteuk.preview(self.db, self.sub, 2026, 2, "1-1", 1)["text"]
+        for want in ("산과 염기 실험", "빛 탐구 보고서", "변인 통제를 스스로 설계함", "점수 합 7/10점", "가설 상, 분석 중",
+                     "지시약을 스스로 골라", "빛의 굴절을 측정함", "세 번 재어 평균을 냈다", "모둠 발표를 이끔",
+                     "운동량 보존을 새로 알게 됨", "과학이 재미있어졌다", "[10통과01-01]"):
+            self.assertIn(want, t)
+        for bad in ("김가온", "이하늘", "하늘이", "10101", "옛 글"):
+            self.assertNotIn(bad, t)
+        self.assertIn("(학생)이와 함께", t)   # 협업 경험 속 친구 이름도 가림
+        absent = seteuk.preview(self.db, self.sub, 2026, 2, "1-1", 2)["text"]
+        self.assertIn("결시", absent)
+
+    def test_write_saves_one_paragraph_with_basis(self):
+        ans = json.dumps({"t": "산과 염기 실험에서 변인을 통제하여\n실험을 설계함. 빛의 굴절을 세 번 재어 오차를 줄임.",
+                          "basis": [{"src": 1, "note": "실험 설계"}, {"src": 3, "note": "소감"}]}, ensure_ascii=False)
+        r = seteuk.write(self.db, {}, self.sub, 2026, 2, "1-1", 1, ask=self.ask([ans]))
+        self.assertEqual(r["text"], "산과 염기 실험에서 변인을 통제하여 실험을 설계함. 빛의 굴절을 세 번 재어 오차를 줄임.")
+        self.assertEqual([b["title"] for b in r["basis"]], ["산과 염기 실험", "학기 자기 평가서"])
+        self.assertFalse(r["edited"])
+        self.assertFalse(r["stale"])
+        p = self.sent[0]
+        self.assertIn("통합과학 (1학년) · 2026학년도 2학기", p)
+        self.assertIn("500자", p)
+        for bad in ("김가온", "이하늘", "10101"):
+            self.assertNotIn(bad, p)
+
+    def test_long_answer_is_shortened_once(self):
+        long = "탐구함. " * 200
+        r = seteuk.write(self.db, {}, self.sub, 2026, 2, "1-1", 1, ask=self.ask([long, "짧게 줄인 글임."]))
+        self.assertEqual(r["text"], "짧게 줄인 글임.")
+        self.assertEqual(len(self.sent), 2)
+        self.assertIn("500자 안으로 줄여", self.sent[1])
+
+    def test_off_source_and_memo(self):
+        seteuk.save_opts(self.db, self.sub, 2026, 2, {"off": [f"perf:{self.b}"], "note": "탐구 과정 중심", "chars": 400})
+        seteuk.save_text(self.db, self.sub, 2026, 2, "1-1", 1, memo="실험 도구를 정리함 — 김가온")
+        seteuk.write(self.db, {}, self.sub, 2026, 2, "1-1", 1, ask=self.ask(['{"t":"글임."}']))
+        p = self.sent[0]
+        self.assertNotIn("빛 탐구 보고서", p)
+        self.assertIn("탐구 과정 중심", p)
+        self.assertIn("400자", p)
+        self.assertIn("실험 도구를 정리함 — (학생)", p)
+
+    def test_teacher_edit_and_stale_after_source_change(self):
+        seteuk.write(self.db, {}, self.sub, 2026, 2, "1-1", 1, ask=self.ask(['{"t":"처음 글임."}']))
+        r = seteuk.save_text(self.db, self.sub, 2026, 2, "1-1", 1, text="선생님이 고친 글임.")
+        self.assertTrue(r["edited"])
+        self.assertEqual(r["bytes"], seteuk.neis_bytes("선생님이 고친 글임."))
+        r = seteuk.save_text(self.db, self.sub, 2026, 2, "1-1", 1, text="처음 글임.", edited=False)   # 되돌리기
+        self.assertFalse(r["edited"])
+        seteuk_src._store(self.db, self.sub, 2026, 2, "selfweb", "f1234567", "학기 자기 평가서",
+                          seteuk_src.self_rows([{**SELF_SUBS[0], "a": {"a0": "새로 쓴 소감"}}], 1))
+        r = seteuk.student(self.db, self.sub, 2026, 2, "1-1", 1)
+        self.assertTrue(r["stale"])
+
+    def test_no_evidence_is_refused(self):
+        with self.assertRaises(seteuk.SeteukError):
+            seteuk.write(self.db, {}, self.sub, 2026, 2, "1-2", 9, ask=self.ask(["x"]))
+        self.assertEqual(self.sent, [])
+
+    def test_neis_bytes(self):
+        self.assertEqual(seteuk.neis_bytes("가나 a1."), 10)
+        self.assertEqual(seteuk.neis_bytes("가\n나"), 8)
+
+
+class FakeCloud:
+    """평가 클라우드 대신(읽기만): selfs 서식 하나와 학생 문서."""
+    def __init__(self, on=True):
+        self.on, self.calls = on, []
+
+    def connected(self):
+        return self.on
+
+    def get(self, rel):
+        self.calls.append(("get", rel))
+        return {"id": "f1234567", "title": "2학기 자기 평가서"} if rel == "selfs/f1234567" else None
+
+    def list(self, rel):
+        self.calls.append(("list", rel))
+        if rel == "selfs":
+            return [{"id": "f1234567", "title": "2학기 자기 평가서", "classes": ["1-1"], "status": "open", "createdAt": "2026-12-09"}]
+        return SELF_SUBS if rel == "selfs/f1234567/subs" else []
+
+
+class SelfWebTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.db = DB(Path(self.tmp.name) / "desk.db")
+        self.sub = evalplan.save_subject(self.db, None, {"name": "통합과학", "grade": "1학년"})["id"]
+
+    def tearDown(self):
+        self.db.close()
+        self.tmp.cleanup()
+
+    def test_pull_and_refresh_keep_one_source(self):
+        cloud = FakeCloud()
+        self.assertEqual(seteuk_src.self_forms(cloud)[0]["title"], "2학기 자기 평가서")
+        sid, n = seteuk_src.add_selfweb(self.db, cloud, self.sub, 2026, 2, "f1234567")
+        self.assertEqual(n, 2)
+        self.assertEqual(seteuk_src.refresh(self.db, cloud, self.sub, sid), (sid, 2))
+        b = seteuk.board(self.db, self.sub, 2026, 2)
+        self.assertEqual([s["title"] for s in b["sources"]], ["2학기 자기 평가서"])
+        self.assertEqual(len(b["students"]), 2)
+        self.assertTrue(all(c[0] in ("get", "list") for c in cloud.calls))   # 클라우드는 읽기만
+        seteuk_src.delete(self.db, self.sub, sid)
+        self.assertEqual(seteuk.board(self.db, self.sub, 2026, 2)["sources"], [])
+
+    def test_not_connected_or_bad_id(self):
+        with self.assertRaises(seteuk_src.SrcError):
+            seteuk_src.add_selfweb(self.db, FakeCloud(on=False), self.sub, 2026, 2, "f1234567")
+        with self.assertRaises(seteuk_src.SrcError):
+            seteuk_src.add_selfweb(self.db, FakeCloud(), self.sub, 2026, 2, "../evals")
+
+
+class SrcTests(unittest.TestCase):
+    def test_self_rows_picks_finished_doc(self):
+        rows = {(r["cls"], r["no"]): r for r in seteuk_src.self_rows(SELF_SUBS, 1)}
+        self.assertEqual(rows[("1-1", 1)]["lines"][0], ["물리 · 새로 알게 된 내용", "운동량 보존을 새로 알게 됨"])
+        self.assertEqual(rows[("1-1", 1)]["lines"][-1], ["한 학기 수업 소감", "과학이 재미있어졌다"])
+
+    def test_csv_from_self_web_app_merges_area_rows(self):
+        head = "반,번호,이름,영역,새로 알게 된 내용,발전시킨 나의 능력,협업 경험,의미 있었던 경험,한 학기 수업 소감,다 냄,마지막 저장,같은 번호로 쓴 횟수,붙여넣기 막힘"
+        body = ["1-1,1,김가온,물리,운동량,,,,재미있었다,예,2026-12-10 10:00,1,0",
+                "1-1,1,김가온,화학,산화 환원,,,,재미있었다,예,2026-12-10 10:00,1,0",
+                "1-1,2,이하늘,지구,,,,,,쓰는 중,,1,0"]
+        data = ("﻿" + "\r\n".join([head, *body])).encode("utf-8")
+        rows = seteuk_src.parse_table("자기평가서.csv", data, 1)
+        self.assertEqual(len(rows), 2)
+        a = rows[0]
+        self.assertEqual((a["cls"], a["no"], a["name"]), ("1-1", 1, "김가온"))
+        self.assertEqual(a["lines"], [["영역", "물리"], ["새로 알게 된 내용", "운동량"], ["한 학기 수업 소감", "재미있었다"],
+                                      ["영역", "화학"], ["새로 알게 된 내용", "산화 환원"]])
+
+    def test_cp949_csv_with_student_id(self):
+        data = "학번,성명,관찰 기록,점수\n10315,김가온,토의를 정리함,18\n,,빈 줄,\n".encode("cp949")
+        rows = seteuk_src.parse_table("관찰.csv", data, None)
+        self.assertEqual(rows, [{"cls": "1-3", "no": 15, "name": "김가온", "lines": [["관찰 기록", "토의를 정리함"], ["점수", "18"]]}])
+
+    def test_table_without_student_column_is_refused(self):
+        with self.assertRaises(seteuk_src.SrcError):
+            seteuk_src.parse_table("x.csv", "가,나\n1,2\n".encode("utf-8"))
+        with self.assertRaises(seteuk_src.SrcError):
+            seteuk_src.parse_table("x.xls", b"abc")
+
+
+if __name__ == "__main__":
+    unittest.main()

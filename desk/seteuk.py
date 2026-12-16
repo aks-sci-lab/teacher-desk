@@ -1,0 +1,517 @@
+"""과목 세특 한 번에 쓰기 (선생님 2026-12-16 "수행평가가 두개 이상이고 학생의 소감도 세부능력 특기사항에 한번에 들어가도록 하고싶어").
+
+과목·학기 하나에 학생마다 세특 한 편을 씁니다. 근거 자료(source)는
+① 그 학기 계획서의 내 수행평가 줄마다 이어 둔 채점 앱 평가(eval_link): 점수·요소 수준·채점 의견·그 평가 세특 초안·
+   학생 보고서 정리·교사 메모 (평가 브리핑 칸의 ⋯ 로 잇기)
+② 데스크 학기 자기 평가서(계획서 self_id)의 받아 온 답
+③ 더한 자료(eval_seteuk_src): 자기 평가서 웹앱에서 불러온 글·엑셀/CSV 표 — desk/seteuk_src.py
+학생은 (맞춘 반, 번호)로 맞춥니다(evalrun.norm_class, 채점 앱은 evalexport.student_pages).
+AI 에는 이름·학번을 보내지 않고(근거 글 속 이름도 '(학생)'), 데스크 AI 설정 하나(ai.ask, 외부면 privacy 가 한 번 더 가림)로 씁니다.
+글은 이 PC desk.db(eval_seteuk)에만 둡니다.
+"""
+
+import hashlib
+import json
+import re
+import threading
+from datetime import datetime
+
+from . import ai, evalexport, evalplan, evalrun
+
+DEF_CHARS = 500           # 나이스 과목 세특 한도(공백 포함 500자 = 1,500바이트)
+MAX_CHARS = 1500
+NOTE_MAX = 300
+MEMO_MAX = 1000
+TEXT_MAX = 3000
+CTX_MAX = 1500            # 수행평가 하나의 설명(문항·성취기준) 글자 한도
+LINE_MAX = 1500           # 근거 한 줄 글자 한도
+EVID_MAX = 12000          # 학생 한 명 근거 글 한도
+_LOCK = threading.Lock()
+_GIVEN_TAIL = r"(?=(?:이|이가|이는|이와|이랑|이의|이를|이도|가|는|와|랑|의|를|도|아|야|에게|한테)?(?![가-힣]))"   # 토씨는 남김
+
+
+class SeteukError(Exception):
+    pass
+
+
+def _now():
+    return datetime.now().isoformat(timespec="seconds")
+
+
+def neis_bytes(text):
+    """나이스 글자 셈(어림): 한글 등 3바이트, 영문·숫자·기호·빈칸 1바이트, 줄바꿈 2바이트."""
+    n = 0
+    for c in str(text or "").replace("\r\n", "\n"):
+        n += 2 if c == "\n" else 1 if ord(c) < 128 else 3
+    return n
+
+
+def cls_key(cls):
+    """반 이름 정렬: '1-10' 이 '1-2' 뒤에."""
+    return [(0, int(x), "") if x.isdigit() else (1, 0, x) for x in re.split(r"(\d+)", str(cls)) if x]
+
+
+def _num(v):
+    try:
+        return float(v) if v not in ("", None) else None
+    except (TypeError, ValueError):
+        return None
+
+
+def _fmt(v):
+    return f"{v:g}" if isinstance(v, float) else str(v)
+
+
+def _clip(t, n=LINE_MAX):
+    t = re.sub(r"[ \t]+", " ", str(t or "")).strip()
+    return t if len(t) <= n else t[:n] + "…"
+
+
+# ---------------------------------------------------------------- 설정(과목·학기마다)
+def _mkey(sid, year, term):
+    return f"seteuk:{int(sid)}:{int(year)}:{int(term)}"
+
+
+def get_opts(db, sid, year, term):
+    o = db.get_meta(_mkey(sid, year, term), {}) or {}
+    return {"chars": int(o.get("chars") or DEF_CHARS), "note": str(o.get("note") or ""),
+            "off": [str(k) for k in o.get("off") or []]}
+
+
+def save_opts(db, sid, year, term, body):
+    o = get_opts(db, sid, year, term)
+    if "chars" in body:
+        try:
+            c = int(body["chars"])
+        except (TypeError, ValueError) as e:
+            raise SeteukError("글자 수는 숫자로 넣어 주세요.") from e
+        if not 100 <= c <= MAX_CHARS:
+            raise SeteukError(f"글자 수는 100~{MAX_CHARS}자 사이로 넣어 주세요.")
+        o["chars"] = c
+    if "note" in body:
+        o["note"] = str(body.get("note") or "").strip()[:NOTE_MAX]
+    if "off" in body:
+        o["off"] = [str(k)[:40] for k in (body.get("off") or [])][:50]
+    db.set_meta(_mkey(sid, year, term), o)
+    return o
+
+
+# ---------------------------------------------------------------- 근거 자료 모으기
+def _sheet(db, ws):
+    return evalexport._sheet(db, ws) or {}
+
+
+def _exam_ctx(S, title):
+    """수행평가 하나 설명: 문항·요소와 성취기준(학생 자료 없음)."""
+    qs = []
+    for q in S.get("qs") or []:
+        if not isinstance(q, dict):
+            continue
+        rub = q.get("rub") or []
+        if rub:
+            names = " ".join(f"[{k + 1}]{e.get('name') or ''}" for k, e in enumerate(rub) if isinstance(e, dict))
+            qs.append(f"- {q.get('text') or '활동'} (요소: {names})")
+        else:
+            qs.append(f"- {q.get('id')}번 {_clip(q.get('text'), 120)} ({_fmt(q.get('pts') or '')}점)")
+    ids = {i for q in S.get("qs") or [] if isinstance(q, dict) for i in q.get("std") or []}
+    std = [f"{s.get('code') or ''} {s.get('text') or ''}".strip() for s in S.get("std") or []
+           if isinstance(s, dict) and s.get("id") in ids]
+    out = (f"문항·평가 요소:\n" + "\n".join(qs) if qs else "") + (f"\n성취기준:\n" + "\n".join(std) if std else "")
+    return _clip(out.strip(), CTX_MAX) if out.strip() else ""
+
+
+def _exam_lines(S, p, k):
+    """채점 앱 답안지 한 학생 → 근거 줄들(점수는 수준 판단용, 세특에는 안 씀)."""
+    if evalexport.is_absent(p):
+        return ["결시(이 평가를 치르지 않음)"]
+    lines, tot, mx, any_score = [], 0.0, 0.0, False
+    res = p.get("res") or {}
+    for q in S.get("qs") or []:
+        if not isinstance(q, dict):
+            continue
+        r = res.get(q.get("id")) or {}
+        sc, pts = _num(r.get("score")), _num(q.get("pts"))
+        mx += pts or 0
+        if sc is None:
+            continue
+        any_score = True
+        tot += sc
+        bits = [f"{_fmt(sc)}/{_fmt(pts) if pts is not None else '?'}점"]
+        rub = q.get("rub") or []
+        if rub and isinstance(r.get("elems"), list):
+            lv = [f"{(rub[j] if j < len(rub) and isinstance(rub[j], dict) else {}).get('name') or e.get('no') or j + 1} {e.get('lv') or '-'}"
+                  for j, e in enumerate(r["elems"]) if isinstance(e, dict)]
+            if lv:
+                bits.append("요소 수준: " + ", ".join(lv))
+        if r.get("comment"):
+            bits.append("채점 의견: " + _clip(r["comment"], 300))
+        lines.append(f"{q.get('id')}번 " + " · ".join(bits))
+    if any_score and mx:
+        lines.insert(0, f"점수 합 {_fmt(round(tot, 2))}/{_fmt(mx)}점 (수준 판단용 — 세특에 점수는 쓰지 않음)")
+    sek = (S.get("sek") or {}).get(k)
+    if isinstance(sek, dict) and str(sek.get("t") or "").strip():
+        lines.append("이 평가에서 쓴 세특 초안: " + _clip(sek["t"]))
+    for r in S.get("srep") or []:
+        if not isinstance(r, dict) or f"{r.get('cls')}#{_int(r.get('no'))}" != k:
+            continue
+        a = r.get("ai") if isinstance(r.get("ai"), dict) else None
+        if a:
+            bits = [f"활동: {' / '.join(map(str, a.get('acts') or []))}"]
+            if a.get("role"):
+                bits.append(f"맡은 역할: {a['role']}")
+            if a.get("learn"):
+                bits.append(f"알게 된 점: {a['learn']}")
+            ev = [f"\"{e.get('q')}\"" for e in a.get("evid") or [] if isinstance(e, dict) and e.get("q")]
+            if ev:
+                bits.append("원문 인용: " + " / ".join(ev[:4]))
+            lines.append("학생 보고서 정리: " + _clip(" · ".join(bits)))
+        elif str(r.get("text") or "").strip():
+            lines.append("학생 보고서(원문 앞부분): " + _clip(r["text"], 1200))
+    memo = str((S.get("srmemo") or {}).get(k) or "").strip()
+    if memo:
+        lines.append("선생님 메모(이 평가): " + _clip(memo, 500))
+    return lines
+
+
+def _int(v):
+    try:
+        return int(v)
+    except (TypeError, ValueError):
+        return 0
+
+
+def _self_desk(db, draft_id, grade0):
+    """데스크 학기 자기 평가서(반 칩마다 클라우드 평가) → {(반, 번호): {name, lines}}."""
+    from . import selfeval
+    out = {}
+    for c in db.query("SELECT eval_id, name FROM eval_class WHERE draft_id = ?", (draft_id,)):
+        try:
+            v = selfeval.view(db, c["eval_id"])
+        except selfeval.SelfEvalError:
+            continue
+        items = [it for it in v["items"] if it["kind"] in ("lines", "scale", "choice", "table")]
+        cls = evalrun.norm_class(c["name"], grade0)
+        for s in v["students"]:
+            lines = []
+            for it in items:
+                t = selfeval._answer_line(it, s["answers"].get(it["id"]))
+                if t:
+                    lines.append(f"{it.get('head') or it.get('ask') or it['id']}: {_clip(t)}")
+            if s.get("serial") and lines:
+                out[(cls, int(s["serial"]))] = {"name": s.get("label") or "", "lines": lines}
+    return out
+
+
+def collect(db, sid, year, term):
+    """→ {subject, plan, grade, sources: [{key, kind, title, sub, ok, note, ctx, students: {(반, 번호): {name, lines}}}]}"""
+    sub = evalplan.get_subject(db, sid)
+    year, term = int(year), int(term)
+    plan = db.one("SELECT * FROM eval_plan WHERE subject_id = ? AND year = ? AND term = ?", (sid, year, term))
+    grade0 = evalrun.grade_of(sub["grade"])
+    sources = []
+    if plan:
+        for a in evalplan.areas(db, plan["id"]):
+            if a["kind"] != "perf" or a["owner"] == "other":
+                continue
+            title = a["title"] or a["label"]
+            src = {"key": f"perf:{a['id']}", "kind": "perf", "title": title, "sub": a["label"], "ok": False,
+                   "note": "", "ctx": "", "students": {}}
+            link = db.one("SELECT ws FROM eval_link WHERE area_id = ?", (a["id"],))
+            S = _sheet(db, link["ws"]) if link else {}
+            if not link:
+                src["note"] = "채점 앱 평가를 잇지 않았어요(평가 칸의 ⋯ 에서 잇기)"
+            elif not S.get("pages"):
+                src["note"] = "이은 채점 평가에 답안지가 없어요"
+            else:
+                src["ok"] = True
+                src["ctx"] = _exam_ctx(S, title)
+                for p, k, cls, no, _sid, _g in evalexport.student_pages(S, grade0):
+                    lines = _exam_lines(S, p, k)
+                    name = str((p.get("stu") or {}).get("name") or "")
+                    if lines:
+                        src["students"][(cls, no)] = {"name": name, "lines": lines}
+            sources.append(src)
+        if plan.get("self_id"):
+            d = db.one("SELECT id, title FROM eval_draft WHERE id = ?", (plan["self_id"],))
+            if d:
+                st = _self_desk(db, d["id"], grade0)
+                sources.append({"key": f"self:{d['id']}", "kind": "self", "title": d["title"] or "학기 자기 평가서",
+                                "sub": "자기 평가서", "ok": bool(st), "note": "" if st else "받아 온 답이 없어요",
+                                "ctx": "학생이 스스로 쓴 글", "students": st})
+    for r in db.query("SELECT * FROM eval_seteuk_src WHERE subject_id = ? AND year = ? AND term = ? ORDER BY id",
+                      (sid, year, term)):
+        try:
+            rows = json.loads(r["rows"] or "[]")
+        except ValueError:
+            rows = []
+        st = {}
+        for x in rows:
+            k = (str(x.get("cls") or ""), _int(x.get("no")))
+            if not k[0] or not k[1]:
+                continue
+            lines = [f"{h}: {_clip(t)}" if h else _clip(t) for h, t in x.get("lines") or [] if str(t).strip()]
+            if lines:
+                st[k] = {"name": str(x.get("name") or ""), "lines": lines}
+        kind = r["kind"]
+        sources.append({"key": f"src:{r['id']}", "kind": kind, "id": r["id"], "title": r["title"] or r["ref"],
+                        "sub": "자기 평가서 웹앱" if kind == "selfweb" else "표 파일", "ok": bool(st),
+                        "note": "" if st else "학생 줄이 없어요", "at": r["updated_at"],
+                        "ctx": "학생이 스스로 쓴 글" if kind == "selfweb" else "선생님이 넣은 표", "students": st})
+    return {"subject": sub, "plan": plan, "grade": grade0, "year": year, "term": term, "sources": sources}
+
+
+def _names(ctx):
+    names = {v["name"].replace(" ", "") for s in ctx["sources"] for v in s["students"].values() if v.get("name")}
+    return sorted((n for n in names if 2 <= len(n) <= 5 and re.fullmatch(r"[가-힣]+", n)), key=len, reverse=True)
+
+
+def mask(text, names):
+    """근거 글에서 이 과목 학생 이름(3글자 이름은 '가온이가' 같은 이름만도)·학번·'3반 15번'을 가림."""
+    s = str(text or "")
+    for n in names:
+        s = s.replace(n, "(학생)")
+    for n in names:
+        if len(n) == 3:
+            s = re.sub(re.escape(n[1:]) + _GIVEN_TAIL, "(학생)", s)
+    s = re.sub(r"(?<!\d)[1-3]\d{4}(?!\d)", "(학번)", s)
+    return re.sub(r"\d{1,2}\s*반\s*\d{1,2}\s*번", "(반번호)", s)
+
+
+def evidence(ctx, cls, no, off=()):
+    """학생 한 명 근거 → (블록 [{n, key, title, kind, lines}], 이름). 꺼 둔 자료·이 학생 줄이 없는 자료는 뺌."""
+    blocks, name = [], ""
+    for s in ctx["sources"]:
+        v = s["students"].get((cls, no))
+        if not v:
+            continue
+        name = name or v.get("name") or ""
+        if s["key"] in off:
+            continue
+        blocks.append({"n": len(blocks) + 1, "key": s["key"], "title": s["title"], "kind": s["kind"],
+                       "ctx": s.get("ctx") or "", "lines": v["lines"]})
+    return blocks, name
+
+
+def evidence_text(blocks, names):
+    """AI 에 보낼 근거 글(이름 가림) — 화면 [보낼 근거 보기]도 이 글 그대로."""
+    kinds = {"perf": "수행평가", "self": "학기 자기 평가서(학생이 쓴 글)", "selfweb": "학기 자기 평가서(학생이 쓴 글)",
+             "file": "선생님이 넣은 자료"}
+    parts = []
+    for b in blocks:
+        head = f"({b['n']}) {kinds.get(b['kind'], '자료')} 「{b['title']}」"
+        ctx = f"\n{b['ctx']}" if b["kind"] == "perf" and b["ctx"] else ""
+        parts.append(head + ctx + "\n이 학생:\n" + "\n".join(f"- {x}" for x in b["lines"]))
+    t = mask("\n\n".join(parts), names)
+    return t if len(t) <= EVID_MAX else t[:EVID_MAX] + "\n…(길어서 뒷부분 생략)"
+
+
+def sig_of(text, memo=""):
+    return hashlib.sha256(f"{text}\n{memo}".encode("utf-8")).hexdigest()[:16]
+
+
+# ---------------------------------------------------------------- 화면 자료
+def _row(db, sid, year, term, cls, no):
+    return db.one("SELECT * FROM eval_seteuk WHERE subject_id = ? AND year = ? AND term = ? AND cls = ? AND no = ?",
+                  (sid, year, term, cls, no))
+
+
+def _out(r, ev_sig, titles):
+    try:
+        basis = json.loads(r["basis"] or "[]") if r else []
+    except ValueError:
+        basis = []
+    text = r["text"] if r else ""
+    return {"text": text, "memo": r["memo"] if r else "", "edited": bool(r and r["edited"]),
+            "at": r["updated_at"] if r else "", "model": r["model"] if r else "",
+            "chars": len(text), "bytes": neis_bytes(text),
+            "stale": bool(r and text and not r["edited"] and r["sig"] and r["sig"] != ev_sig),
+            "basis": [{"src": b.get("src", ""), "title": titles.get(b.get("src", ""), b.get("title", "")), "note": b.get("note", "")}
+                      for b in basis if isinstance(b, dict)]}
+
+
+def board(db, sid, year, term):
+    """팝업 한 번에: 과목·설정·근거 자료 목록·학생마다 근거 칩과 쓴 글."""
+    ctx = collect(db, sid, year, term)
+    opts = get_opts(db, sid, year, term)
+    names = _names(ctx)
+    keys = {}
+    for s in ctx["sources"]:
+        for k in s["students"]:
+            keys.setdefault(k, None)
+    saved = {(r["cls"], r["no"]): r for r in db.query(
+        "SELECT * FROM eval_seteuk WHERE subject_id = ? AND year = ? AND term = ?", (sid, ctx["year"], ctx["term"]))}
+    for k in saved:
+        keys.setdefault(k, None)
+    titles = {s["key"]: s["title"] for s in ctx["sources"]}
+    students = []
+    for cls, no in sorted(keys, key=lambda k: (cls_key(k[0]), k[1])):
+        blocks, name = evidence(ctx, cls, no, opts["off"])
+        r = saved.get((cls, no))
+        ev_sig = sig_of(evidence_text(blocks, names), r["memo"] if r else "")
+        has = [s["key"] for s in ctx["sources"] if (cls, no) in s["students"]]
+        students.append({"cls": cls, "no": no, "name": name, "has": has, **_out(r, ev_sig, titles)})
+    sources = [{k: s.get(k) for k in ("key", "kind", "id", "title", "sub", "ok", "note", "at")}
+               | {"count": len(s["students"]), "on": s["key"] not in opts["off"]} for s in ctx["sources"]]
+    sub = ctx["subject"]
+    return {"subject": {"id": sub["id"], "name": sub["name"], "grade": sub["grade"]}, "year": ctx["year"],
+            "term": ctx["term"], "has_plan": bool(ctx["plan"]), "opts": opts, "sources": sources, "students": students}
+
+
+def student(db, sid, year, term, cls, no):
+    """학생 한 명 줄(board 의 students 한 칸과 같은 모양)."""
+    b = board(db, sid, year, term)
+    for s in b["students"]:
+        if s["cls"] == cls and s["no"] == no:
+            return s
+    raise SeteukError("그 학생을 찾지 못했어요.")
+
+
+def preview(db, sid, year, term, cls, no):
+    """[보낼 근거 보기]: AI 에 갈 근거 글 그대로(이름 가림)."""
+    ctx = collect(db, sid, year, term)
+    blocks, _ = evidence(ctx, cls, no, get_opts(db, sid, year, term)["off"])
+    r = _row(db, sid, int(year), int(term), cls, no)
+    memo = (r["memo"] if r else "").strip()
+    text = evidence_text(blocks, _names(ctx))
+    if memo:
+        text += f"\n\n[선생님 관찰 메모]\n{mask(memo, _names(ctx))}"
+    return {"text": text, "sources": len(blocks)}
+
+
+# ---------------------------------------------------------------- 쓰기
+def prompt(ctx, ev_text, memo, opts):
+    sub = ctx["subject"]
+    chars = opts["chars"]
+    note = opts.get("note", "").strip()
+    return f"""학교생활기록부 교과 세부능력 및 특기사항(세특) 초안 작성 보조. 교사가 검토하고 고칩니다.
+과목: {sub['name']}{f" ({sub['grade']})" if sub['grade'] else ''} · {ctx['year']}학년도 {ctx['term']}학기
+
+[이 학생의 근거 자료 — 번호마다 한 자료]
+{ev_text or '(없음)'}
+{f"{chr(10)}[선생님 관찰 메모]{chr(10)}{memo}{chr(10)}" if memo else ''}{f"{chr(10)}[선생님 요청]{chr(10)}{note}{chr(10)}" if note else ''}
+작성 규칙:
+- 위 자료에 있는 사실만 쓰세요. 없는 활동·성과·태도를 지어내지 마세요. 자료가 적으면 짧게 쓰세요.
+- 여러 수행평가와 자기 평가서를 평가 이름별로 나열하지 말고, 한 학기 동안의 활동 → 드러난 역량·이해(성취기준과 연결) → 성장·변화가 이어지는 한 편의 글로 엮으세요.
+- 학생이 스스로 쓴 글(자기 평가서)은 교사가 관찰한 사실처럼 단정하지 말고, 수행평가에서 드러난 활동과 맞닿는 성찰·성장의 근거로 쓰세요.
+- 문장 끝은 '~함.', '~임.', '~보임.' 같은 명사형 종결. 학생 이름·학번·'(학생)'·'이 학생'으로 시작하지 말고 주어 없이 쓰세요.
+- 점수·등급·석차, 교외 수상·대회, 논문·출판, 어학 시험, 특정 대학·기관·상호명, 부모 직업 등 학교생활기록부에 쓰면 안 되는 내용은 쓰지 마세요. 도서는 '도서명(저자)' 모양만.
+- 부정적인 내용은 쓰지 말고, 부족한 점은 노력·개선 과정으로만 쓰세요.
+- 분량: 공백 포함 {chars}자 안팎(넘지 않게), 한 문단, 줄바꿈 없이.
+JSON 하나로만 답하세요:
+{{"t":"세특 글","basis":[{{"src":1,"note":"이 자료의 어떤 내용을 썼는지 짧게"}}]}}"""
+
+
+def parse_answer(text):
+    """AI 답 → (글, [{src(번호), note}]). JSON 이 아니면 답 전체를 글로."""
+    raw = str(text or "").strip()
+    m = re.search(r"\{.*\}", raw, re.S)
+    if m:
+        try:
+            d = json.loads(m.group(0))
+            t = str(d.get("t") or d.get("text") or "").strip()
+            if t:
+                basis = [b for b in d.get("basis") or [] if isinstance(b, dict)]
+                return t, basis
+        except ValueError:
+            pass
+    t = re.sub(r"^```\w*\n?|```$", "", raw).strip().strip('"')
+    return t, []
+
+
+def tidy(t):
+    """한 문단으로: 줄바꿈·겹친 빈칸 없애기, 이름 자리표가 남으면 지움."""
+    t = re.sub(r"\s*\n+\s*", " ", str(t or "")).strip()
+    t = re.sub(r"\((학생|학번|반번호)\)\s*(은|는|이|가)?\s*", "", t)
+    return re.sub(r"[ \t]{2,}", " ", t)[:TEXT_MAX]
+
+
+def _ask_fn(db, config):
+    if not config["ai_enabled"]:
+        raise SeteukError("AI 가 꺼져 있어요. ⚙ 설정 → AI 에서 'AI 쓰기'를 켜 주세요.")
+
+    def ask(p):
+        if ai.work_provider(config) == "local":
+            ai.check_local(config["ai_base"])
+        model = ai.pick_model(config)
+        return ai.ask(config["ai_base"], model, p, timeout=600, max_tokens=2500, db=db), ai.model_label(model)
+    return ask
+
+
+def write(db, config, sid, year, term, cls, no, ask=None):
+    """학생 한 명 세특을 AI 로 쓰고 저장(전에 있던 글은 덮음 — 되돌리기는 화면이 옛 글을 들고 있다가 save_text).
+    ask(prompt) → (답, 모델 이름) 는 시험에서 바꿔 끼움."""
+    year, term = int(year), int(term)
+    ctx = collect(db, sid, year, term)
+    opts = get_opts(db, sid, year, term)
+    names = _names(ctx)
+    blocks, _ = evidence(ctx, cls, no, opts["off"])
+    r = _row(db, sid, year, term, cls, no)
+    memo = (r["memo"] if r else "").strip()
+    if not blocks and not memo:
+        raise SeteukError("이 학생은 쓸 근거 자료가 없어요. 위 자료를 켜거나 관찰 메모를 적어 주세요.")
+    ev_text = evidence_text(blocks, names)
+    ask = ask or _ask_fn(db, config)
+    if not _LOCK.acquire(blocking=False):
+        raise SeteukError("앞 학생 세특을 아직 쓰는 중이에요. 끝나면 다시 해 주세요.")
+    try:
+        try:
+            answer, model = ask(prompt(ctx, ev_text, mask(memo, names), opts))
+            text, basis = parse_answer(answer)
+            text = tidy(text)
+            limit = opts["chars"]
+            if text and (len(text) > limit * 1.05 or neis_bytes(text) > limit * 3):
+                answer2, _ = ask(f"아래 학교생활기록부 세특 글을 사실과 뜻은 그대로 두고 공백 포함 {limit}자 안으로 줄여 주세요. "
+                                 f"명사형 종결(~함. ~임.)을 지키고, 줄인 글만 답하세요(설명·따옴표 없이).\n\n{text}")
+                short = tidy(parse_answer(answer2)[0])
+                if short and len(short) < len(text):
+                    text = short
+        except ai.AIError as e:
+            raise SeteukError(str(e)) from e
+    finally:
+        _LOCK.release()
+    if not text:
+        raise SeteukError("AI 가 세특 글을 만들지 않았어요. 다시 해 주세요.")
+    by_n = {b["n"]: b for b in blocks}
+    keep = []
+    for b in basis:
+        src = by_n.get(_int(b.get("src")))
+        if src:
+            keep.append({"src": src["key"], "title": src["title"], "note": _clip(b.get("note"), 200)})
+    _save(db, sid, year, term, cls, no, text=text, basis=keep, edited=0, sig=sig_of(ev_text, memo), model=model)
+    return student(db, sid, year, term, cls, no)
+
+
+def _save(db, sid, year, term, cls, no, **v):
+    r = _row(db, sid, year, term, cls, no)
+    cur = {"text": r["text"] if r else "", "basis": r["basis"] if r else "[]", "memo": r["memo"] if r else "",
+           "edited": r["edited"] if r else 0, "sig": r["sig"] if r else "", "model": r["model"] if r else ""}
+    if "basis" in v and not isinstance(v["basis"], str):
+        v["basis"] = json.dumps(v["basis"], ensure_ascii=False)
+    cur.update(v)
+    db.execute("INSERT INTO eval_seteuk (subject_id, year, term, cls, no, text, basis, memo, edited, sig, model, updated_at) "
+               "VALUES (?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(subject_id, year, term, cls, no) DO UPDATE SET "
+               "text = excluded.text, basis = excluded.basis, memo = excluded.memo, edited = excluded.edited, "
+               "sig = excluded.sig, model = excluded.model, updated_at = excluded.updated_at",
+               (sid, year, term, cls, no, cur["text"], cur["basis"], cur["memo"], int(bool(cur["edited"])), cur["sig"],
+                cur["model"], _now()))
+
+
+def save_text(db, sid, year, term, cls, no, text=None, memo=None, edited=None, basis=None):
+    """선생님이 고친 글·관찰 메모 저장. 글이 바뀌면 '고침'(edited) — 되돌리기는 edited·basis 를 옛 값으로 같이 보냄."""
+    year, term = int(year), int(term)
+    evalplan.get_subject(db, sid)
+    r = _row(db, sid, year, term, cls, no)
+    v = {}
+    if text is not None:
+        text = str(text)[:TEXT_MAX]
+        v["text"] = text
+        v["edited"] = int(bool(edited)) if edited is not None else int(text != (r["text"] if r else "") or bool(r and r["edited"]))
+        if not text.strip():
+            v.update(edited=0, sig="", basis="[]")
+    if basis is not None:
+        v["basis"] = [b for b in basis if isinstance(b, dict)][:20]
+    if memo is not None:
+        v["memo"] = str(memo).strip()[:MEMO_MAX]
+    if v:
+        _save(db, sid, year, term, cls, no, **v)
+    return student(db, sid, year, term, cls, no)

@@ -11,6 +11,7 @@ import { el, clear, toast, guarded, errorState, loadingState, emptyState, stepNa
 import { openPopover, closePopover } from '../popover.js';
 import { askMode } from './evalwb-mode.js';
 import { editSubject } from './evalplan-edit.js';
+import { openSeteuk } from './evalseteuk.js';
 
 const SHOW_ABS = 2;   // 반 칸 하나에 결시자 칩을 이만큼까지, 넘으면 '+N'
 const ST_CLASS = { done: 'done', now: 'now', open: 'now', soon: 'soon', plan: 'plan', none: 'plan' };
@@ -169,11 +170,14 @@ export function createDash({ openEval, openWs, openPlan }) {
                     : '계획서에 내 반이 없어요. 계획서에서 반을 정해 주세요.'));
     }
 
-    // 과목 줄 하나: 왼쪽 과목 이름, 오른쪽에 그 과목 평가들이 나란히
+    // 과목 줄 하나: 왼쪽 과목 이름(+ 그 학기 세특 한 번에 쓰기), 오른쪽에 그 과목 평가들이 나란히
     function subjectRow(g) {
         const classes = [...new Set(g.cards.flatMap(c => c.rows.map(r => r.cls)))];
+        const sid = g.cards[0]?.subject_id;
         return el('section.eb-sub',
-            el('div.eb-sub-name', el('b', g.subject), el('span', [g.grade, classes.length ? `${classes.length}반` : ''].filter(Boolean).join(' · '))),
+            el('div.eb-sub-name', el('b', g.subject), el('span', [g.grade, classes.length ? `${classes.length}반` : ''].filter(Boolean).join(' · ')),
+                sid ? el('button.btn.small.eb-sk', { type: 'button', title: '이 학기 수행평가 모두와 학생 자기 평가서를 근거로 학생마다 세특 한 편 쓰기',
+                    onclick: () => openSeteuk({ subject: { id: sid, name: g.subject }, year: st.year, term: st.term }) }, '세특 쓰기') : null),
             el('div.eb-sub-evs', g.cards.map(c => evBlock(c, lines(g), depth(g)))));
     }
 
