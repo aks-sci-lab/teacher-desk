@@ -5,7 +5,8 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 
-const uiSource = fs.readFileSync(path.join(__dirname, '..', 'web', 'js', 'ui.js'), 'utf8')
+const uiSource = (fs.readFileSync(path.join(__dirname, '..', 'web', 'js', 'winsize.js'), 'utf8')   // ui.js 가 winsize.js(팝업 크기 바꾸기)를 씀
+    + fs.readFileSync(path.join(__dirname, '..', 'web', 'js', 'ui.js'), 'utf8'))
     .replace(/^import .*;\n/gm, '')
     .replace(/^export /gm, '');
 

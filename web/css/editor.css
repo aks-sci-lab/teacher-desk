@@ -92,7 +92,7 @@
 .hwp-state { font-size: var(--t-sm); color: var(--muted); }
 .hwp-state.dirty { color: var(--warn); font-weight: 600; }
 .hwp-picked { margin-bottom: 6px; padding: 6px 8px; border-radius: var(--r-sm); background: var(--surface-2); }
-/* D3 두 편집기 설정 창 한 모양 (edkit/dialog.js — 앱 공통 아래서 올라오는 창 + 아래 단추 줄). 칸은 '이름 │ 값' 한 모양: 한글 .hwp-field · 엑셀 .xlsx-dlg-row */
+/* D3 두 편집기 설정 창 한 모양 (edkit/dialog.js — 앱 공통 가운데 팝업 + 아래 단추 줄). 칸은 '이름 │ 값' 한 모양: 한글 .hwp-field · 엑셀 .xlsx-dlg-row */
 .ed-dlg { display: grid; gap: var(--sp-2); padding: var(--sp-3) var(--sp-5) var(--sp-4); }
 .ed-dlg > p { margin: 0; line-height: 1.55; }
 .modal-back.ed-peek { background: transparent; }   /* 지워질 곳(빨간 상자)을 보면서 고르는 창 */

@@ -228,7 +228,8 @@ class MotionRuleTests(unittest.TestCase):
     def test_press_and_popup_respect_reduced_motion(self):
         parts = (CSS_DIR / "parts.css").read_text(encoding="utf-8")
         self.assertIn(".btn:active:not(:disabled) { scale: .97; }", parts)
-        self.assertIn("motion-sheet", parts)
+        self.assertIn("motion-pop", parts)
+        self.assertNotIn("motion-sheet", parts)   # 12-16 아래서 올라오는 팝업 없앰
         self.assertIn("prefers-reduced-motion: reduce", parts)
 
 

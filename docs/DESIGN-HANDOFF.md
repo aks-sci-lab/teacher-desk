@@ -25,7 +25,7 @@ Claude 프로젝트 메모·`/mnt/project-files` 의 시안 폴더는 안티그�
 | 카드·팝업 | 흰 판, 모서리 18px, 테두리 대신 판 | `--surface`, `--r-lg` |
 | 칸 머리 줄 | 칸 위 옅은 줄에 제목 + 숫자는 빨간 알약 | `--surface-head` |
 | 단추 | 둥근 알약 | `--r-pill` |
-| 팝업 | 화면 아래에서 올라오는 시트(위 손잡이 줄, 240ms) | `parts.css` `motion-sheet`, `--ease-drawer`·`--dur-drawer` |
+| 팝업 | 화면 가운데에 뜨는 창(.96 에서 커지며 200ms, 머리 끌어 옮기기·가장자리 끌어 크기 바꾸기). 12-16 선생님 "아래에서 위로 올라오는 팝업 모두 제거" 로 시트 없앰 | `parts.css` `motion-pop`, `winsize.js`, `--ease-out`·`--dur-modal` |
 | 강조색 | 파랑 하나 | `--accent` #1767db |
 | 글꼴 | Pretendard | `--font` |
 
