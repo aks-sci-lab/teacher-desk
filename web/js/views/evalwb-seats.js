@@ -41,6 +41,7 @@ function openRoster(wb) {
         ta,
         el('p.hint', '같은 이름을 다시 넣으면 원래 인증코드가 그대로 남아요(쪽지를 다시 뽑지 않아도 돼요).'),
         el('div.wb-foot',
+            el('button.btn', { type: 'button', title: '채점 앱에 올린 학년 명렬·우리 반 명단에서 이 반 학생', onclick: () => save({ desk: true }) }, '📋 데스크 명렬로'),
             el('button.btn', { type: 'button', onclick: () => save({ class: true }) }, '🏫 우리 반 명단 그대로'),
             el('button.btn.ghost', { type: 'button', onclick: async () => { if (await askConfirm({ title: '명렬 지우기', message: '명렬 짝(번호·이름)을 모두 지울까요? 인증코드는 그대로예요.', ok: '명렬 지우기', danger: true })) save({ clear: true }); } }, '명렬 지우기'),
             el('span.grow'),

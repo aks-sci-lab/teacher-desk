@@ -29,11 +29,11 @@ class AnswersAllTests(test_server.ServerTests):
             st, data = self.req("GET", f"/api/evalwb/{did}/answers-all")
             self.assertEqual(st, 200)
             book = xlsx.read(data)
-            self.assertEqual([s["name"] for s in book], ["전체", "2학년 1반", "2학년 2반"])
+            self.assertEqual([s["name"] for s in book], ["전체", "2-1", "2-2"])   # 반 이름은 한 양식(12-16)
             whole = book[0]["rows"]
             self.assertEqual(whole[0][:3], ["반", "일련번호", "학생"])
             self.assertEqual(len(whole), 1 + 3)   # 1반 2자리 + 2반 1자리
-            self.assertEqual([r[0] for r in whole[1:]], ["2학년 1반", "2학년 1반", "2학년 2반"])
+            self.assertEqual([r[0] for r in whole[1:]], ["2-1", "2-1", "2-2"])
             flat = json.dumps(whole, ensure_ascii=False)
             self.assertIn("이하늘", flat)
             self.assertIn('=HYPERLINK', flat)
@@ -45,7 +45,7 @@ class AnswersAllTests(test_server.ServerTests):
             self.app.db.execute("UPDATE eval_cloud SET status = 'open' WHERE eval_id = ?", (second,))
             fake.fail = "500"
             data, info = evalbook.build(self.app.db, self.app.evalcloud, _seats(self.app), did, first)
-            self.assertEqual(info["pull_failed"], ["2학년 2반"])
+            self.assertEqual(info["pull_failed"], ["2-2"])
             self.assertIn("이하늘", json.dumps(xlsx.read(data)[0]["rows"], ensure_ascii=False))
             fake.fail = None
         finally:

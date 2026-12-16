@@ -55,7 +55,9 @@ def eval_open(db):
     """학생에게 열린 평가가 있나 (마감 시각이 지난 것은 셈하지 않음)."""
     utc = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
     try:
-        return bool(db.one("SELECT 1 FROM eval_cloud WHERE status = 'open' AND (closes_at IS NULL OR closes_at = '' OR closes_at > ?)", (utc,)))
+        from .studentai import has_ai   # AI 블록 없는 설문은 CLI 를 쓰지 않으니 요약을 미루지 않음(7일 열기, 2026-12-16)
+        return any(has_ai(r["sheet"]) for r in db.query(
+            "SELECT sheet FROM eval_cloud WHERE status = 'open' AND (closes_at IS NULL OR closes_at = '' OR closes_at > ?)", (utc,)))
     except Exception:   # 옛 DB 에 표가 없어도 요약은 멈추지 않게
         return False
 

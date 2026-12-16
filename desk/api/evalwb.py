@@ -5,7 +5,8 @@ desk/api/__init__.py 의 MODULES 목록으로 불러 길(@api)을 등록합니�
 """
 
 from ..server import *  # noqa: F401,F403  공통 도우미(need·api 등)
-from .. import evalcloud, evalplan, evalplan_src, evalwb, selfeval
+from .. import evalcloud, evalplan, evalplan_src, evalroster, evalwb, selfeval
+from . import selfeval as apiself
 
 
 def _id(s):
@@ -134,6 +135,10 @@ def evalwb_publish(app, q, body, did):
     need(evalwb.count_blocks(d["sheet"]) > 0, "블록이 하나도 없어요. 먼저 평가를 만들어 주세요.")
     count = body.get("count") or 0
     need(isinstance(count, int) and 0 <= count <= evalcloud.MAX_SEATS, f"학생 수는 0~{evalcloud.MAX_SEATS}명이에요")
+    name = evalroster.norm(text_field(body.get("class_name"), "반 이름", 40, False)) if body.get("class_name") else ""
+    rows = evalroster.for_class(app.db, app.config, name) if name and not d["eval_id"] and count else []
+    if rows:   # 데스크 명렬에 있는 반은 그 학생 수만큼(2026-12-16 선생님 "명렬이 있는데 왜 명렬은 참고 안해?")
+        count = min(len(rows), evalcloud.MAX_SEATS)
     try:
         sheet = evalwb.student_sheet(d["sheet"], d["title"])
         r = app.evalcloud.publish(d["title"], sheet, count=count, eval_id=d["eval_id"])
@@ -144,9 +149,13 @@ def evalwb_publish(app, q, body, did):
     except evalcloud.EvalCloudError as e:
         raise ApiError(502 if e.kind == "offline" else 400, str(e))
     evalwb.set_eval_id(app.db, d["id"], r["eval_id"])
-    name = text_field(body.get("class_name"), "반 이름", 40, False) if body.get("class_name") else ""
     if name and not d["eval_id"]:
         selfeval.add_class(app.db, d["id"], r["eval_id"], name)   # 처음 올릴 때 적은 반 이름(0.6.170 반 칩)
+        if rows:
+            try:
+                apiself.fill_roster(app, d, r["eval_id"], name)
+            except evalcloud.EvalCloudError as e:
+                raise ApiError(502 if e.kind == "offline" else 400, str(e))
     app.db.log(f"평가 작업대: 평가 올림({len(r['codes'])}자리)")
     return {**r, "cloud_eval": _cloud_row(app, r["eval_id"]), "seats": _seats(app, r["eval_id"])}
 

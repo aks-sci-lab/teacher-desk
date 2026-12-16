@@ -10,7 +10,7 @@ import json
 import re
 import threading
 
-from . import ai
+from . import ai, evalroster
 
 ANSWER_KINDS = ("lines", "choice", "scale", "table", "sort", "photo", "draw", "ai")
 SUM_CHARS = 30000          # AI 에 보내는 답 글 한도
@@ -32,10 +32,10 @@ def classes(db, draft_id, cur_eval_id=None):
         c = db.one("SELECT status FROM eval_cloud WHERE eval_id = ?", (r["eval_id"],))
         if not c or c["status"] == "deleted":
             continue
-        n = db.one("SELECT COUNT(*) AS n, SUM(uid IS NOT NULL AND uid != '') AS e, SUM(status = 'submitted') AS s "
+        n = db.one("SELECT COUNT(*) AS n, SUM(uid IS NOT NULL AND uid != '') AS e, SUM(status = 'submitted') AS s, COUNT(label) AS l "
                    "FROM eval_seat WHERE eval_id = ?", (r["eval_id"],))
-        out.append({"eval_id": r["eval_id"], "name": r["name"], "status": c["status"], "seats": n["n"] or 0,
-                    "entered": n["e"] or 0, "submitted": n["s"] or 0, "current": r["eval_id"] == cur_eval_id})
+        out.append({"eval_id": r["eval_id"], "name": r["name"], "key": evalroster.norm(r["name"]), "status": c["status"], "seats": n["n"] or 0,
+                    "entered": n["e"] or 0, "submitted": n["s"] or 0, "named": n["l"] or 0, "current": r["eval_id"] == cur_eval_id})
     return out
 
 
