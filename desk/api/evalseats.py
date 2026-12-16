@@ -5,7 +5,7 @@ desk/api/__init__.py 의 MODULES 목록으로 불러 길(@api)을 등록합니�
 """
 
 from ..server import *  # noqa: F401,F403  공통 도우미(need·api 등)
-from .. import evalcloud, evalseats, evalwb, studentai
+from .. import evalbook, evalcloud, evalseats, evalwb, studentai
 
 
 def _run(fn, *args, **kwargs):
@@ -121,3 +121,16 @@ def evalseats_answers(app, q, body, did):
     """답 모아 보기(엑셀로 받기용 표). 받아 온 답만 — 먼저 [⬇ 답 받아 오기]."""
     d = _eval_of(app, did)
     return _run(_seats(app).answers_table, d["eval_id"])
+
+
+@api("GET", r"/api/evalwb/(\d+)/answers-all")
+def evalseats_answers_all(app, q, body, did):
+    """모든 반 답을 엑셀 하나로('전체' 시트 + 반마다 시트). 열렸거나 닫힌 반은 먼저 답을 받아 옴. 머리 X-Classes·X-Students·X-Pull-Failed(반 수)."""
+    d = _eval_of(app, did)
+    try:
+        data, info = evalbook.build(app.db, app.evalcloud, _seats(app), d["id"], d["eval_id"])
+    except ValueError as e:
+        raise ApiError(400, str(e))
+    app.db.log(f"평가: 모든 반 답 엑셀로 받음 ({info['classes']}반)")
+    return (200, data, evalbook.XLSX_TYPE, {"Cache-Control": "no-store", "X-Classes": str(info["classes"]),
+                                           "X-Students": str(info["students"]), "X-Pull-Failed": str(len(info["pull_failed"]))})

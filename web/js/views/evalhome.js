@@ -271,5 +271,7 @@ export function createHome({ openEval, openEvalAi, onDash = null }) {
         clear(body, st.view === 'plan' ? planSheet(st.data, { reload: () => load() }) : evalView());
     }
 
-    return { node, refresh: () => load() };
+    // 평가 브리핑 [+ 과목]으로 더한 과목을 바로 보여 줌 (2026-12-16 설문 시뮬레이션: 더한 뒤에도 앞 과목이 보였음)
+    const select = id => { st.subject = id; st.view = 'plan'; remember(SUB_KEY, String(id)); remember(VIEW_KEY, 'plan'); };
+    return { node, refresh: () => load(), select };
 }

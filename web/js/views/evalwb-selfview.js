@@ -5,7 +5,7 @@
 import { api } from '../api.js';
 import { el, clear, toast, guarded, modal, askConfirm } from '../ui.js';
 import { runDockTask } from '../aidock.js';
-import { saveCsv } from './evalwb-seats.js';
+import { csvButtons } from './evalwb-seats.js';
 
 // 명렬 짝 이름은 '번호 이름' 모양 → 번호 칸이 따로 있으니 이름만
 const nameOf = s => (s.label || '').replace(/^\d+\s+/, '') || s.code;
@@ -39,6 +39,14 @@ function answerText(it, v) {
     return '';
 }
 
+// 상태 칸 (2026-12-16 설문 시뮬레이션: 쓰다가 나간 학생이 제출한 학생과 똑같이 보였음)
+function stCell(s, low) {
+    const has = Object.keys(s.answers).length;
+    const notSent = has && s.status !== 'submitted' ? el('span.small.muted', { title: '답 일부는 저장됐지만 [제출하기]를 누르지 않았어요' }, '제출 안 함') : null;
+    if (!has) return el('span.small.muted', LABEL[s.status] || s.status);
+    return [notSent, low(s) ? el('span.sv-flag', '살펴보기') : null];
+}
+
 export function selfView(wb) {
     const d = wb.cur;
     const root = el('div.sv');
@@ -63,15 +71,29 @@ export function selfView(wb) {
         await wb.reload();
     });
     const open = d.cloud_eval.status === 'open';
+    // 입장·제출 수: 열려 있으면 클라우드 자리 목록을 읽어 30초마다 새로 (2026-12-16 설문 시뮬레이션: 12명이 냈는데 [답 받아 오기] 전까지 '제출 0')
+    const counts = el('span.small.muted', `입장 ${d.cloud_eval.entered}/${d.cloud_eval.seats} · 제출 ${d.cloud_eval.submitted}`);
+    const liveCounts = async () => {
+        if (!root.isConnected && started) return;
+        started = true;
+        try {
+            const m = await api.get(`/api/evalwb/${d.id}/seatmap`);
+            const s = m.seats || [];
+            counts.textContent = `입장 ${s.filter(x => x.entered).length}/${s.length} · 쓰는 중 ${s.filter(x => x.status === 'writing').length} · 제출 ${s.filter(x => x.status === 'submitted').length}`;
+        } catch { /* 못 읽으면 받아 둔 수 그대로 */ }
+        if (open && root.isConnected) setTimeout(liveCounts, 30000);
+    };
+    let started = false;
+    if (open) setTimeout(liveCounts, 0);
     root.append(
         el('div.wb-card-box.sv-top',
             el('div.wb-st',
                 open ? el('span.ecl-st', { dataset: { st: 'open' } }, '열림') : null,
-                el('span.small.muted', `입장 ${d.cloud_eval.entered}/${d.cloud_eval.seats} · 제출 ${d.cloud_eval.submitted}`),
+                counts,
                 open ? el('button.btn.small', { type: 'button', onclick: close }, '■ 마감') : null,
                 el('span.grow'),
                 el('button.btn.primary', { type: 'button', onclick: pull }, '⬇ 답 받아 오기'),
-                el('button.btn', { type: 'button', title: '받아 온 답을 학생마다 한 줄로(엑셀에서 열림)', onclick: guarded(() => saveCsv(d.id, `${d.title}${cls.name ? `_${cls.name}` : ''}`)) }, '📊 엑셀로 받기'),
+                ...csvButtons(d.id, d, `${d.title}${cls.name ? `_${cls.name}` : ''}`),
                 el('button.btn', { type: 'button', title: '오른쪽 AI 채팅창에 요약 — 데스크 AI 설정 그대로, 학생 이름은 보내지 않아요', onclick: summary }, '🤖 이 반 AI 요약'))),
         body);
     async function load() {
@@ -89,7 +111,7 @@ export function selfView(wb) {
         const texts = v.items.filter(it => it.kind !== 'scale').slice(0, 5);   // 학기 자기 평가서 다섯 칸
         const cut = texts.length > 3 ? 22 : 40;
         const bars = scales.map(it => el('section.wb-card-box.sv-scale',
-            el('div.wb-st', el('b', it.ask || '척도'), el('span.small.muted', `${got.length}명`)),
+            el('div.wb-st', el('b', it.ask || '척도'), el('span.small.muted', `${got.filter(s => (s.answers[it.id] || []).some(i => pts(it, i) !== null)).length}명`)),
             scaleStats(it, got).map((st, r) => el('div.sv-bar',
                 el('span.sv-q', { title: it.rows[r] }, it.rows[r]),
                 el('span.sv-track', st.counts.map((c, i) => (c ? el('i', { dataset: { lv: String(Math.round(i * 3 / Math.max(1, it.lv.length - 1))) }, style: `width:${c / Math.max(1, st.n) * 100}%`, title: `${it.lv[i]} ${c}명` }) : null))),
@@ -109,7 +131,7 @@ export function selfView(wb) {
                     return el('span.sv-pt', { dataset: { low: p !== null && p <= it.lv.length / 2 ? '1' : '' } }, p === null ? '·' : String(p));
                 }))),
                 texts.map(it => el('td.sv-txt', short(answerText(it, s.answers[it.id]), cut))),
-                el('td.sv-st', Object.keys(s.answers).length ? (low(s) ? el('span.sv-flag', '살펴보기') : '') : el('span.small.muted', LABEL[s.status] || s.status))))));
+                el('td.sv-st', stCell(s, low))))));
         clear(body, bars, el('section.wb-card-box.sv-list', table,
             el('p.hint', `줄을 누르면 그 학생 글 전체${scales.length ? ` · 척도 점은 맨 위 단계가 ${scales[0].lv.length}점` : ''} · 학생 이름은 이 PC 에만${v.pulled_at ? ` · 받아 온 때 ${v.pulled_at.slice(5, 16).replace('T', ' ')}` : ''}`)));
     }

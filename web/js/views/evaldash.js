@@ -64,7 +64,9 @@ export function createDash({ openEval, openWs, openPlan }) {
     function openCard(c) {
         closePopover();
         if (c.ws) return openWs(c.ws);
-        if (c.draft_id) return openEval(c.draft_id);
+        // 학생에게 열려 있거나 답을 받는 중이면 바로 ② 진행(받은 답)으로 (2026-12-16 설문 시뮬레이션: 브리핑에서 누르면 만들기 화면이 열렸음)
+        const live = (c.rows || []).some(r => r.state === 'open' || (c.kind === 'self' && (r.state === 'now' || r.state === 'done')));
+        if (c.draft_id) return openEval(c.draft_id, live ? 'run' : undefined);
         if (c.kind === 'perf') return newEval(c);
         return null;
     }
@@ -234,7 +236,7 @@ export function createDash({ openEval, openWs, openPlan }) {
                 el('button.btn.small', { type: 'button', onclick: () => { closePopover(); newLoose(); } }, '계획서에 없는 평가 만들기')),
         });
     };
-    const addSubject = () => editSubject(null, () => openPlan());
+    const addSubject = () => editSubject(null, s => openPlan(s?.id));
     function header() {
         const d = st.data;
         const [y0, t0] = d.now;
