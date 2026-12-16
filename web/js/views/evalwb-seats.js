@@ -118,7 +118,7 @@ export function seatBoard(wb) {
                     el('span.grow'),
                     el('button.btn', { type: 'button', title: '자리표를 지금 새로 고침', onclick: guarded(() => load()) }, '⟳'),
                     el('button.btn.primary', { type: 'button', onclick: guarded(async () => { await call('class', { action: 'pull' }); const p = data.pulled; if (p) toast(`답 ${p.answers}개·AI 질문 ${p.questions}개를 받아 왔어요.`); }) }, '⬇ 답 받아 오기'),
-                    el('button.btn', { type: 'button', title: '받아 온 답을 학생마다 한 줄로(엑셀에서 열림)', onclick: guarded(() => saveCsv(id, wb.cur.title)) }, '📊 엑셀로 받기'))),
+                    ...csvButtons(id, wb.cur, wb.cur.title))),
             el('div.ev-seats', s.map(x => seatCard(x, data))),
             el('p.hint', '카드를 누르면 기기 바꾸기·제출 다시 열기·질문 더 주기. ⚑ 확인할 것은 참고 표시일 뿐 감점 근거가 아니에요.' +
                 (data.status === 'open' ? ' 열려 있는 동안 30초마다 저절로 새로 고쳐요.' : '')));
@@ -181,6 +181,24 @@ function askMore(title, run) {
 }
 
 // 엑셀로 받기: 받아 온 답을 CSV(엑셀이 한글을 바로 읽게 BOM)로. 답은 [⬇ 답 받아 오기] 한 것만.
+// 반이 둘 이상이면 [📊 이 반 엑셀] + [📊 모든 반 엑셀](선생님 2026-12-16 "반별 내보내기 말고 전체 내보내기도")
+export function csvButtons(id, d, title) {
+    const many = (d.classes || []).length > 1;
+    return [
+        el('button.btn', { type: 'button', title: '받아 온 답을 학생마다 한 줄로(엑셀에서 열림)', onclick: guarded(() => saveCsv(id, title)) }, many ? '📊 이 반 엑셀' : '📊 엑셀로 받기'),
+        many ? el('button.btn', { type: 'button', title: '모든 반 답을 엑셀 파일 하나로 — 맨 앞 \'전체\' 시트(반 열 포함) + 반마다 시트. 열린 반은 답을 먼저 받아 와요', onclick: guarded(() => saveAllXlsx(id, d.title)) }, '📊 모든 반 엑셀') : null,
+    ];
+}
+
+export async function saveAllXlsx(id, title) {
+    toast('모든 반 답을 받아 와서 엑셀로 만드는 중…', 'info', 3000);
+    const res = await api.get(`/api/evalwb/${id}/answers-all`);
+    download(new Blob([await res.arrayBuffer()], { type: res.headers.get('Content-Type') || 'application/octet-stream' }),
+        `${(title || '평가').replace(/[\\/:*?"<>|]/g, '_')}_모든 반 답.xlsx`);
+    const failed = Number(res.headers.get('X-Pull-Failed') || 0);
+    toast(failed ? `반 ${failed}개는 클라우드에서 답을 받아 오지 못해 이 PC 에 있던 답으로 넣었어요.` : `${res.headers.get('X-Classes')}개 반 · 학생 ${res.headers.get('X-Students')}명을 엑셀 하나로 받았어요.`, failed ? 'warn' : 'info');
+}
+
 export async function saveCsv(id, title) {
     const t = await api.get(`/api/evalwb/${id}/answers`);
     const cell = v => { const s = String(v ?? ''); return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
