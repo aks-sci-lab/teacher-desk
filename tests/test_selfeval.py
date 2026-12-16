@@ -51,6 +51,8 @@ class ClassNameTests(unittest.TestCase):
 class ApiTests(test_server.ServerTests):
     def test_classes_view_and_summary(self):
         st, d = self.req("POST", "/api/evalwb", {"mode": "self"})
+        d["sheet"]["mode"] = "tablet"   # 인증코드 길은 태블릿 평가로 시험(설문은 공통 QR — tests/test_selfseat.py)
+        self.req("PUT", f"/api/evalwb/{d['id']}", {"sheet": d["sheet"]})
         did = d["id"]
         fake = FakeFirebase()
         try:
@@ -122,6 +124,8 @@ class ApiTests(test_server.ServerTests):
         self.app.db.execute("INSERT INTO exam_kv (dbn, store, key, kind, value, updated_at) VALUES ('essay-grader','k','ROSTER','json',?,'2026-12-16')",
                             (json.dumps(roster, ensure_ascii=False),))
         st, d = self.req("POST", "/api/evalwb", {"mode": "self"})
+        d["sheet"]["mode"] = "tablet"   # 인증코드 길은 태블릿 평가로 시험(설문은 공통 QR — tests/test_selfseat.py)
+        self.req("PUT", f"/api/evalwb/{d['id']}", {"sheet": d["sheet"]})
         did = d["id"]
         fake = FakeFirebase()
         try:
@@ -181,6 +185,8 @@ class ApiTests(test_server.ServerTests):
     def test_remove_class(self):
         """반 지우기(2026-12-16 선생님 "반 삭제가 안되"): 클라우드 자료·이 PC 자리·답·반 칩이 모두 지워지고 남은 반으로 바뀜."""
         st, d = self.req("POST", "/api/evalwb", {"mode": "self"})
+        d["sheet"]["mode"] = "tablet"   # 인증코드 길은 태블릿 평가로 시험(설문은 공통 QR — tests/test_selfseat.py)
+        self.req("PUT", f"/api/evalwb/{d['id']}", {"sheet": d["sheet"]})
         did = d["id"]
         fake = FakeFirebase()
         try:

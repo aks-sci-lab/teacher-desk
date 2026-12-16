@@ -38,6 +38,8 @@ button:focus-visible, input:focus-visible, textarea:focus-visible { outline: 3px
 .gate-label { font-weight: 700; }
 .code-in { height: 64px; border: 2px solid var(--line); border-radius: 14px; font: inherit; font-size: 30px; font-weight: 700; letter-spacing: 6px; text-align: center; text-transform: uppercase; width: 100%; }
 .code-in:focus { border-color: var(--acc); }
+.code-in[aria-invalid="true"] { border-color: var(--bad); }   /* 공통 QR: 학번·이름이 명렬과 다름(2026-12-16) */
+#nm { letter-spacing: 1px; text-transform: none; }
 .gate-rec { margin-top: 16px; color: var(--muted); font-size: 15px; text-align: left; }
 .gate-err { min-height: 26px; color: var(--bad); font-weight: 600; }
 .badge { display: inline-block; background: var(--acc-soft); color: var(--acc); font-weight: 700; font-size: 15px; padding: 2px 12px; border-radius: 999px; }

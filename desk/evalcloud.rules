@@ -3,7 +3,7 @@ rules_version = '2';
 // 수행평가(evals)·교육과정 수강신청(courses)·학기 자기 평가서(selfs)·전자칠판(boards·pairs·boardinfo) 규칙이 모두 여기 들어 있어,
 // 어느 화면의 [규칙 복사]를 눌러도 이 파일이 그대로 복사되고, 한 번 게시하면 모든 기능이 됩니다(선생님 12-09 "하나로 통일").
 // 데스크 ⚙ 설정의 [규칙 복사]가 아래 isTeacher 줄의 자리표(두 밑줄+TEACHER_UID+두 밑줄)에 선생님 계정 번호를 넣어 줍니다. 그대로 붙여 넣지 마세요.
-// 규칙 판: v3
+// 규칙 판: v4
 //   규칙을 고치면 위 판 이름을 하나 올리고(v1 → v2), 맨 아래 _rules 목록에 새 판 이름을 더하고, tests/test_rules_one.py 의 지문을 새로 적으세요.
 //   모든 화면이 '_rules/<이 판>' 하나로 게시된 규칙이 최신인지 봅니다(옛 판 이름은 업데이트 전 데스크를 위해 남겨 둠).
 //
@@ -12,6 +12,8 @@ rules_version = '2';
 //   evals/{평가}/pub/sheet            문항(JSON 글)                                      읽기: 입장한 학생·선생님
 //   evals/{평가}/members/{익명번호}   '이 기기는 이 코드로 입장했다'                       학생이 입장할 때 한 번 만듦
 //   evals/{평가}/seats/{인증코드}     자리 하나: 입장 기기·진행·제출 시각·화면 벗어남 기록·더 준 AI 질문(aiExtra)  선생님이 만들고, 입장·진행은 그 자리 학생만 고침
+//                                     공통 QR 설문(evals/{평가}.open == true, v4 2026-12-16): 학생 기기가 무작위 코드로 자리를 스스로 만듦 — 학번(sid)·
+//                                     이름 지문(nh, 이름 자체는 안 올림)만. 자리 주인은 그 기기라 같은 학번을 써도 남의 답은 못 읽고 못 덮어씀(데스크가 '두 번 냄'으로 보임)
 //   evals/{평가}/seats/{코드}/ans/{문항}  문항별 답(글)                                   그 자리 학생만 읽고 씀(열려 있는 동안)
 //   evals/{평가}/qs/{코드}~{번호}      AI 질문 하나(번호는 평가 전체, 문항은 item 칸. 만들기만 가능, 고치기·지우기·답은 선생님만)
 service cloud.firestore {
@@ -52,11 +54,32 @@ service cloud.firestore {
         allow delete: if isTeacher();
       }
 
+      // 공통 QR 설문 명렬 맞춰 보기: 문서 이름 = SHA-256('who|평가|학번|이름') 앞 24자(이름은 없음). 학생은 자기 학번·이름으로
+      // 만든 이름 하나만 있는지 볼 수 있고 목록은 못 봄 — 남의 이름을 알아내려면 한 번에 하나씩 맞혀 봐야 함
+      match /who/{h} {
+        allow get: if signedIn() && h.size() == 24;
+        allow list, write: if isTeacher();
+      }
+
       match /seats/{code} {
         allow get: if isTeacher() || ownsSeat(eid, code);
         allow list: if isTeacher();
-        allow create, delete: if isTeacher();
+        allow create: if isTeacher() || selfSeat(eid, code);
+        allow delete: if isTeacher();
         allow update: if isTeacher() || claimSeat(eid) || progressSeat(eid);
+
+        // 공통 QR 설문: 학생 기기가 새 자리를 스스로 만듦(무작위 코드 12~16자, 주인 = 이 기기, 학번·이름 지문만)
+        function selfSeat(eid, code) {
+          let d = request.resource.data;
+          return signedIn() && isOpen(eid) && meta(eid).get('open', false) == true
+            && code.matches('[A-Z0-9]{12,16}')
+            && d.keys().hasOnly(['uid', 'status', 'claimedAt', 'sid', 'nh'])
+            && d.uid == request.auth.uid
+            && d.status == 'in'
+            && d.claimedAt == request.time
+            && d.sid is string && d.sid.matches('[1-3][0-9]{4}')
+            && d.nh is string && d.nh.matches('[0-9a-f]{12}');
+        }
 
         // 입장(처음 한 번): 아직 주인이 없는 자리를 이 기기 것으로
         function claimSeat(eid) {
@@ -79,7 +102,7 @@ service cloud.firestore {
             && d.total is int && d.total >= 0 && d.total <= 500
             && d.updatedAt == request.time
             && d.savedAt == request.time
-            && (d.submittedAt == resource.data.submittedAt || (d.status == 'submitted' && d.submittedAt == request.time))
+            && (d.get('submittedAt', null) == resource.data.get('submittedAt', null) || (d.status == 'submitted' && d.submittedAt == request.time))   // 스스로 만든 설문 자리는 처음에 submittedAt 칸이 없음
             && d.trace is map
             && d.trace.keys().hasOnly(['away', 'awayMs', 'pa', 'big'])
             && d.trace.get('away', 0) is int && d.trace.get('awayMs', 0) is int
@@ -266,7 +289,7 @@ service cloud.firestore {
     // 규칙 판 확인 자리(문서는 없음): 새 규칙이면 선생님 get 이 '없음', 옛 규칙이면 '막힘' → 화면이 [규칙 복사]를 띄움
     // 지금은 모든 화면이 맨 위 '규칙 판' 하나(v1~)를 봄. c2·s1·r3 은 하나로 합치기 전 기능별 이름(업데이트 전 데스크·페이지용으로 남김)
     match /_rules/{v} {
-      allow get: if isTeacher() && v in ['c2', 's1', 'r3', 'v1', 'v2', 'v3'];
+      allow get: if isTeacher() && v in ['c2', 's1', 'r3', 'v1', 'v2', 'v3', 'v4'];
     }
 
     match /{other=**} {

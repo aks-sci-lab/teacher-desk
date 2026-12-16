@@ -48,7 +48,7 @@ def drop_class(db, draft_id, eval_id):
     """반 하나를 이 PC 에서 지움(반 칩·자리·받아 온 답·질문). 클라우드는 먼저 evalcloud.delete_cloud 로 지움.
     선생님 2026-12-16 "반 삭제가 안되" — 잘못 더한 반을 치우는 길."""
     db.execute("DELETE FROM eval_class WHERE draft_id = ? AND eval_id = ?", (draft_id, eval_id))
-    for table in ("eval_answer", "eval_question", "eval_seat"):
+    for table in ("eval_answer", "eval_question", "eval_seat", "eval_selfseat"):
         db.execute(f"DELETE FROM {table} WHERE eval_id = ?", (eval_id,))
 
 

@@ -15,6 +15,7 @@ const qrUrl = (url, code) => `${url}&c=${encodeURIComponent(code)}`;
 
 // ---------------------------------------------------------------- ③ 명렬·쪽지
 export function rosterCard(wb) {
+    if (wb.cur.sheet?.mode === 'self') return commonCard(wb);
     const seats = wb.cur.seats;
     const url = wb.cur.cloud_eval.url;
     const named = seats.filter(s => s.label).length;
@@ -28,6 +29,51 @@ export function rosterCard(wb) {
         el('p.small.muted', '반 학생은 학교 전체 명렬에서 저절로 읽어 와요. 이름은 이 PC 에만 있고 클라우드에는 올라가지 않아요.'),
         el('div.wb-codes', seats.map(s => el('span.wb-code', { dataset: { st: s.status }, title: s.entered ? '입장함' : '아직 입장 안 함' },
             s.label ? el('small', s.label) : null, s.code))));
+}
+
+// 설문(공통 QR, 2026-12-16 선생님 "일련번호 없애고 큐알코드 하나만으로 하고 자신의 이름과 학번을 입력하도록"):
+// 인증코드·쪽지 없이 QR 하나. 들어온 학생은 [답 받아 오기]·자리표 새로 고침 때 학교 전체 명렬과 맞춰 이름이 붙음(이 PC 에서만).
+function commonCard(wb) {
+    const url = wb.cur.cloud_eval.url;
+    const cur = (wb.cur.classes || []).find(c => c.current) || {};
+    const seats = wb.cur.seats;
+    const board = wb.cur.class_roster || [];   // 전체 명렬에서 바로 읽은 이 반 학생(2026-12-16 "설문에서도 학급 명렬 바로 불러오는 기능")
+    const came = board.filter(b => b.status !== 'none').length, sent = board.filter(b => b.status === 'submitted').length;
+    const reload = guarded(async () => {   // 클라우드에서 들어온 학생을 새로 읽고 명렬과 다시 맞춤
+        if (!board.length) { openWholeRoster({ onSaved: () => wb.reload() }); return; }
+        await api.get(`/api/evalwb/${wb.cur.id}/seatmap`).catch(() => null);
+        await wb.reload();
+        toast('학급 명렬을 새로 불러왔어요.');
+    });
+    const odd = seats.filter(s => /\((명렬에 없음|이름이 명렬과 달라요|두 번 냄)\)| 반$/.test(s.label || '')).length;
+    const qr = el('img.wb-qr', { alt: '설문 들어가기 QR', width: 132, height: 132 });
+    qrDataUrl(url).then(src => { if (src) qr.src = src; else qr.replaceWith(el('p.small.muted', 'QR 을 만들지 못했어요(인터넷 확인).')); });
+    return el('div.wb-card-box',
+        el('div.wb-st', el('h3', '공통 QR 하나로 들어와요'),
+            el('span.small.muted', board.length ? `${cur.name || '이 반'} 명렬 ${board.length}명 · 들어옴 ${came} · 제출 ${sent}` : `${seats.length}명 들어옴 · 학교 전체 명렬에 이 반이 없어요`)),
+        el('div.row',
+            qr,
+            el('div.wb-qrtext',
+                el('p.small', '학생은 이 QR 을 찍고 자기 학번(5자리)과 이름을 써요. 학번으로 자기 반에 저절로 들어가요. 인증코드·쪽지는 없어요.'),
+                el('p.small.muted', '클라우드에는 학번과 이름 지문만 가요(이름 자체는 안 감). 이름은 이 PC 에서 학교 전체 명렬과 맞춰 붙여요.'),
+                odd ? el('p.small.wb-warn-line', `확인할 학생 ${odd}명: 명렬에 없거나 이름이 다르거나 두 번 들어왔어요(아래 자리표에 표시).`) : null,
+                el('div.row',
+                    el('button.btn.primary', { type: 'button', title: '교실 화면에 크게 띄우기', onclick: guarded(() => bigQr(url, true)) }, '📽 큰 QR'),
+                    el('button.btn', { type: 'button', title: '교실에 붙이거나 나눠 줄 QR 한 장', onclick: guarded(() => printQr(wb.cur.title, url)) }, '🖨 QR 인쇄'),
+                    el('button.btn', { type: 'button', title: '학교 전체 명렬에서 이 반 학생을 바로 불러와 들어왔는지 보여 줘요', onclick: reload }, '📋 학급 명렬 불러오기'),
+                    el('button.btn.small', { type: 'button', title: '이름 맞춰 보기에 쓰는 학교 전체 명렬 올리기·바꾸기', onclick: () => openWholeRoster({ onSaved: () => wb.reload() }) }, '전체 명렬')))),
+        board.length ? el('div.wb-codes', board.map(b => el('span.wb-code', { dataset: { st: b.status === 'none' ? 'new' : b.status }, title: LABEL[b.status] || '아직 안 들어옴' },
+            el('small', `${b.no ?? ''}번`), b.name))) : null);
+}
+
+async function printQr(title, url) {
+    const area = document.getElementById('print-area');
+    clear(area);
+    const src = await qrDataUrl(url);
+    area.append(el('div.ev-bigqr', el('h2', title), src ? el('img', { src, alt: '' }) : null,
+        el('p', 'QR 을 찍고 자기 학번(5자리)과 이름을 써요'), el('p.ev-bigqr-url', url)));
+    await Promise.all([...area.querySelectorAll('img')].map(img => img.complete ? null : new Promise(r => { img.onload = img.onerror = r; })));
+    window.print();
 }
 
 // 전체 명렬을 바꾼 뒤 이 평가의 반들을 다시 채움(아무도 안 들어온 반만)
@@ -76,12 +122,12 @@ export async function printSlips(title, seats, url) {
     window.print();
 }
 
-async function bigQr(url) {
+async function bigQr(url, common = false) {
     const src = await qrDataUrl(url);
     modal({ title: '📽 평가 들어가기', wide: true, body: el('div.ev-bigqr',
         src ? el('img', { src, alt: '평가 주소 QR' }) : el('p', 'QR 을 만들지 못했어요(인터넷 확인).'),
         el('p.ev-bigqr-url', url),
-        el('p.small.muted', '찍은 뒤 쪽지의 인증코드를 써요. 쪽지 QR 을 찍으면 코드가 미리 채워져요.')) });
+        el('p.small.muted', common ? '찍은 뒤 자기 학번(5자리)과 이름을 써요.' : '찍은 뒤 쪽지의 인증코드를 써요. 쪽지 QR 을 찍으면 코드가 미리 채워져요.')) });
 }
 
 // ---------------------------------------------------------------- ④ 자리표

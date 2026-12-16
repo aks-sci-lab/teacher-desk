@@ -39,7 +39,7 @@ export async function openEval(evalId, code, env = {}) {
     return {
         demo: false,
         sheet,
-        meta: `인증코드 ${c}`,
+        meta: env.label || `인증코드 ${c}`, // 공통 QR 설문은 '학번 10305'(main.js)
         evalTitle: meta.title || sheet.title,
         closesAt: Number(meta.closesAt) || 0, // 마감 시각(ms) — 마감 5분 전부터 클라우드 저장을 자주(main.js)
         cloud: { load: () => session.load(sheet), save: (answers, trace, o) => session.save(sheet, answers, trace, o) },
