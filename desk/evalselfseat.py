@@ -17,6 +17,9 @@ from . import evalroster
 
 SID = re.compile(r"[1-3][0-9]{4}")
 NH = re.compile(r"[0-9a-f]{12}")
+# 옛 규칙(v3 이하)은 who 문서·학생이 만드는 자리를 막음 → 학생 화면이 인증코드 칸으로 남음(2026-12-16 선생님 "인증코드를 입력하라고 그래")
+RULES_MSG = ("설문을 학번·이름으로 받으려면 평가 클라우드 규칙을 새 판(v4)으로 다시 게시해야 해요. "
+             "⚙ 설정 → 평가 클라우드 → [규칙 복사] → Firebase 콘솔 규칙에 붙여 넣고 [게시] 한 뒤, 여기서 [⟳ 고친 문항 다시 올리기]를 눌러 주세요.")
 
 
 def norm_name(name):
@@ -61,9 +64,18 @@ def who_key(eval_id, sid, name):
 def sync_entry(cloud, classes, db=None, config=None):
     """설문의 모든 반 평가에 같은 {open, route} 를 쓰고, 명렬이 있는 반은 명렬 맞춰 보기 문서(who)를 맞춤
     (2026-12-16 선생님 "학번 이름 확인해서 다르면 바로 입력하라고 표시되게"). 이름은 올리지 않고 지문만."""
-    from .evalcloud import make_write   # evalcloud 가 이 파일을 부르므로 함수 안에서
+    from .evalcloud import EvalCloudError, make_write   # evalcloud 가 이 파일을 부르므로 함수 안에서
     if not classes:
         return 0
+    try:
+        return _sync(cloud, classes, db, config, make_write)
+    except EvalCloudError as e:
+        if e.kind == "denied":
+            raise EvalCloudError(RULES_MSG, "denied")
+        raise
+
+
+def _sync(cloud, classes, db, config, make_write):
     base = entry_meta(classes)
     writes = []
     for c in classes:

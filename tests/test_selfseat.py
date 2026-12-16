@@ -61,6 +61,9 @@ class ApiTests(test_server.ServerTests):
             self.req("POST", f"/api/evalwb/{did}/classes", {"action": "refill"})
             st, g = self.req("GET", f"/api/evalwb/{did}")
             self.assertEqual([c["expected"] for c in g["classes"]], [2, 1])   # 칩의 '/N' 은 명렬 학생 수
+            self.assertTrue(g["common_url"].endswith("#" + first))   # 모든 반 같은 QR·주소(맨 처음 반)
+            self.req("POST", f"/api/evalwb/{did}/classes", {"action": "pick", "eval_id": second})
+            self.assertTrue(self.req("GET", f"/api/evalwb/{did}")[1]["common_url"].endswith("#" + first))   # 반을 바꿔도 같음
             # 학생 기기가 만든 자리(학번·이름 지문만) — 맞음·이름 다름·명렬에 없음·두 번·다른 반
             self.seat(fake, first, "AAAAAAAAAAAAA1", "10101", "김가온")
             self.seat(fake, first, "AAAAAAAAAAAAA2", "10102", "이하늘아님")
@@ -99,6 +102,38 @@ class ApiTests(test_server.ServerTests):
             self.assertEqual((st, r["filled"]), (200, 0))
             self.assertEqual(self.app.db.one("SELECT COUNT(*) AS n FROM eval_seat WHERE eval_id = ?", (second,))["n"], 0)
         finally:
+            self.req("POST", "/api/evalcloud", {"action": "disconnect"})
+            fake.close()
+
+    def test_old_rules_say_republish(self):
+        """옛 규칙(v3)이면 설문을 올리지 않고 '규칙 다시 게시'를 알림(2026-12-16 선생님 "인증코드를 입력하라고 그래")."""
+        st, d = self.req("POST", "/api/evalwb", {"mode": "self"})
+        did = d["id"]
+        fake = FakeFirebase()
+        try:
+            self.env.config.values.update(fake.config_values())
+            self.req("POST", "/api/evalcloud", {"action": "create", "email": "a@b.kr", "password": "pw-123456"})
+            ec = self.app.evalcloud
+            ec.rules_ok = lambda: False
+            st, r = self.req("POST", f"/api/evalwb/{did}/publish", {"class_name": "1-1"})
+            self.assertEqual(st, 400)
+            self.assertIn("규칙을 새 판(v4)", r["error"])
+            self.assertFalse(any(k.startswith("evals/") for k in fake.docs))   # 아무것도 올리지 않음
+            # 규칙 확인을 못 한 채(None) 올렸는데 클라우드가 막으면 같은 안내
+            ec.rules_ok = lambda: None
+            def deny(rel):
+                raise evalcloud.EvalCloudError("막힘", "denied")
+            ec.list = deny
+            st, r = self.req("POST", f"/api/evalwb/{did}/publish", {"class_name": "1-1"})
+            self.assertEqual(st, 400)
+            self.assertIn("올렸지만 학번·이름 입장을 켜지 못했어요", r["error"])
+            self.assertIn("[규칙 복사]", r["error"])
+            del ec.list
+            ec.rules_ok = lambda: False
+            self.assertIs(self.req("GET", f"/api/evalwb/{did}")[1]["rules_ok"], False)   # 설문 카드에 알림
+        finally:
+            self.app.evalcloud.__dict__.pop("rules_ok", None)   # 같은 앱을 쓰는 다른 시험에 남지 않게
+            self.app.evalcloud.__dict__.pop("list", None)
             self.req("POST", "/api/evalcloud", {"action": "disconnect"})
             fake.close()
 

@@ -101,12 +101,12 @@ export function openStep(wb) {
             el('div.row',
                 e.status === 'open' ? null
                     : el('button.btn.primary', { type: 'button', onclick: () => askHours(d.classes || [], e.eval_id, async (h, ids) => { try { for (const id of ids) await api.post('/api/evalcloud', { action: 'open', eval_id: id, hours: h }); } finally { await wb.reload(); } toast(ids.length > 1 ? `반 ${ids.length}개를 ${h}시간 동안 열었어요.` : `${h}시간 동안 열었어요.`); }) }, '▶ 학생에게 열기'),
-                el('button.btn', { type: 'button', onclick: () => copy(e.url, '학생 주소를 복사했어요.') }, '🔗 학생 주소 복사'),
+                common ? null : el('button.btn', { type: 'button', onclick: () => copy(e.url, '학생 주소를 복사했어요.') }, '🔗 학생 주소 복사'),   // 설문은 아래 QR 카드에 하나만
                 el('button.btn', { type: 'button', title: '블록을 고쳤으면 다시 올려야 학생 화면에 나와요(모든 반에 같이)', onclick: () => publish(0) }, '⟳ 고친 문항 다시 올리기'),
                 common ? null : el('button.btn', { type: 'button', onclick: () => askCount('인증코드 더 만들기', 5, publish) }, '+ 인증코드 더')),
             warnBox,
             aiStatusLine(wb.sheet(), e.status, aiState),
-            el('p.hint', `학생 주소: ${e.url}`)),
+            common ? null : el('p.hint', `학생 주소: ${e.url}`)),
         rosterCard(wb));
 }
 

@@ -7,6 +7,8 @@ import { api } from '../api.js';
 import { el, clear, toast, guarded, modal, download, askConfirm } from '../ui.js';
 import { qrDataUrl } from './passes.js';
 import { openWholeRoster } from './roster.js';
+import { openSettings } from '../lazyviews.js';
+import { showView } from '../shell.js';
 
 const REFRESH_MS = 30000;   // 열려 있는 동안 자리표를 저절로 새로 고치는 간격(서버는 20초보다 자주 클라우드를 읽지 않음)
 const LABEL = { new: '입장 전', in: '입장', writing: '쓰는 중', submitted: '제출' };
@@ -34,7 +36,7 @@ export function rosterCard(wb) {
 // 설문(공통 QR, 2026-12-16 선생님 "일련번호 없애고 큐알코드 하나만으로 하고 자신의 이름과 학번을 입력하도록"):
 // 인증코드·쪽지 없이 QR 하나. 들어온 학생은 [답 받아 오기]·자리표 새로 고침 때 학교 전체 명렬과 맞춰 이름이 붙음(이 PC 에서만).
 function commonCard(wb) {
-    const url = wb.cur.cloud_eval.url;
+    const url = wb.cur.common_url || wb.cur.cloud_eval.url;   // 모든 반이 같은 QR·주소(학번으로 반을 정함)
     const cur = (wb.cur.classes || []).find(c => c.current) || {};
     const seats = wb.cur.seats;
     const board = wb.cur.class_roster || [];   // 전체 명렬에서 바로 읽은 이 반 학생(2026-12-16 "설문에서도 학급 명렬 바로 불러오는 기능")
@@ -49,16 +51,19 @@ function commonCard(wb) {
     const qr = el('img.wb-qr', { alt: '설문 들어가기 QR', width: 132, height: 132 });
     qrDataUrl(url).then(src => { if (src) qr.src = src; else qr.replaceWith(el('p.small.muted', 'QR 을 만들지 못했어요(인터넷 확인).')); });
     return el('div.wb-card-box',
-        el('div.wb-st', el('h3', '공통 QR 하나로 들어와요'),
+        el('div.wb-st', el('h3', '모든 반 같은 QR 하나'),
             el('span.small.muted', board.length ? `${cur.name || '이 반'} 명렬 ${board.length}명 · 들어옴 ${came} · 제출 ${sent}` : `${seats.length}명 들어옴 · 학교 전체 명렬에 이 반이 없어요`)),
         el('div.row',
             qr,
             el('div.wb-qrtext',
-                el('p.small', '학생은 이 QR 을 찍고 자기 학번(5자리)과 이름을 써요. 학번으로 자기 반에 저절로 들어가요. 인증코드·쪽지는 없어요.'),
+                el('p.small', '어느 반이든 이 QR 하나만 보여 주면 돼요. 학생이 자기 학번(5자리)과 이름을 쓰면 학번으로 자기 반에 저절로 들어가요. 인증코드·쪽지는 없어요.'),
                 el('p.small.muted', '클라우드에는 학번과 이름 지문만 가요(이름 자체는 안 감). 이름은 이 PC 에서 학교 전체 명렬과 맞춰 붙여요.'),
+                wb.cur.rules_ok === false ? el('p.small.wb-warn-line', '평가 클라우드 규칙이 예전 판이라 학생 화면에 아직 인증코드 칸이 떠요. 규칙을 새 판(v4)으로 다시 게시한 뒤 위 [⟳ 고친 문항 다시 올리기]를 눌러 주세요. ',
+                    el('button.btn.small', { type: 'button', onclick: () => { showView('settings'); openSettings('evalcloud'); } }, '⚙ 규칙 다시 게시하러 가기')) : null,
                 odd ? el('p.small.wb-warn-line', `확인할 학생 ${odd}명: 명렬에 없거나 이름이 다르거나 두 번 들어왔어요(아래 자리표에 표시).`) : null,
                 el('div.row',
                     el('button.btn.primary', { type: 'button', title: '교실 화면에 크게 띄우기', onclick: guarded(() => bigQr(url, true)) }, '📽 큰 QR'),
+                    el('button.btn', { type: 'button', title: '모든 반이 같은 주소예요', onclick: guarded(async () => { await navigator.clipboard.writeText(url); toast('학생 주소를 복사했어요. 모든 반이 같은 주소예요.'); }) }, '🔗 주소 복사'),
                     el('button.btn', { type: 'button', title: '교실에 붙이거나 나눠 줄 QR 한 장', onclick: guarded(() => printQr(wb.cur.title, url)) }, '🖨 QR 인쇄'),
                     el('button.btn', { type: 'button', title: '학교 전체 명렬에서 이 반 학생을 바로 불러와 들어왔는지 보여 줘요', onclick: reload }, '📋 학급 명렬 불러오기'),
                     el('button.btn.small', { type: 'button', title: '이름 맞춰 보기에 쓰는 학교 전체 명렬 올리기·바꾸기', onclick: () => openWholeRoster({ onSaved: () => wb.reload() }) }, '전체 명렬')))),
