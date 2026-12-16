@@ -1,6 +1,6 @@
 // 학교 전체 명렬 한 곳(2026-12-16 선생님 "앱 자체에 명렬 업로드 기능을 만들고 필요하면 명렬을 읽어 오도록").
 // 한 번 올리면 평가·설문 반 채우기·채점 앱·세특 초안이 반별로 저절로 읽어 감. 이름은 이 PC(desk.db)에만.
-// 설정 '출결'·평가 진행 화면 명렬 칸에서 엶. 서버는 desk/api/roster.py, 읽기·나누기는 desk/evalroster.py.
+// 설정 '일반'(학교 기본 정보)·평가 진행 화면 명렬 칸에서 엶. 서버는 desk/api/roster.py, 읽기·나누기는 desk/evalroster.py.
 import { api } from '../api.js';
 import { el, toast, guarded, modal } from '../ui.js';
 

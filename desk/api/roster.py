@@ -2,7 +2,7 @@
 
 명렬은 하나 — 채점 앱의 학년 명렬(exam_kv 'ROSTER', 학번·학년·반·번호·이름)을 앱 전체가 같이 씀.
 평가·설문 반 채우기(desk/evalroster.py)·채점 앱·세특 초안(평가 자리 이름)이 여기서 읽음. 이 PC 의 desk.db 에만 있고
-클라우드·AI·기록(log)에는 이름을 보내지 않음. 화면은 web/js/views/roster.js(설정 '출결'·평가 진행 화면에서 엶).
+클라우드·AI·기록(log)에는 이름을 보내지 않음. 화면은 web/js/views/roster.js(설정 '일반'(학교 기본 정보)·평가 진행 화면에서 엶).
 """
 
 import base64

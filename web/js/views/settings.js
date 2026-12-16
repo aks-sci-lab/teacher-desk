@@ -746,7 +746,7 @@ function menuEditorPanel() {
 // 설정 묶음: 왼쪽 목록에 이름·지금 상태, 오른쪽에 내용
 const GROUPS = [
     {
-        id: 'general', icon: '🏫', title: '일반', desc: '학교·학급·담임 이름, 창 열기 방식(전용 창·웹 화면), 학교 공통 설정',
+        id: 'general', icon: '🏫', title: '일반', desc: '학교·학급·담임 이름, 학교 전체 명렬, 창 열기 방식(전용 창·웹 화면), 학교 공통 설정',
         status: s => (s.school_name ? `${s.school_name}${s.grade && s.class_no ? ` ${s.grade}-${s.class_no}` : ''}` : '학교 정보 없음'),
         build: () => [
             el('div.grid2',
@@ -754,6 +754,10 @@ const GROUPS = [
                 textField('teacher_name', '담임 이름', '증 인쇄와 시간표에서 내 수업을 찾을 때 씁니다.'),
                 textField('grade', '학년', '숫자만 (예: 2)', { placeholder: '예: 2', inputmode: 'numeric' }),
                 textField('class_no', '반', '숫자만 (예: 3)', { placeholder: '예: 3', inputmode: 'numeric' })),
+            // 학교 전체 명렬(12-16): 학교 기본 정보 자리 한 곳 — 평가·설문·채점이 반별로 읽어 감
+            item('학교 전체 명렬 학생 명단 학번 이름 올리기 엑셀 평가 설문 채점',
+                el('div.field', el('span', '학교 전체 명렬'), el('span.hint', '학년 전체 학번·이름을 한 번 올리면 평가·설문·채점이 반별로 읽어 가요. 명렬은 이 PC 에만 저장됩니다.')),
+                el('div.row', el('button.btn.small', { type: 'button', onclick: () => openWholeRoster() }, '📋 전체 명렬 보기·올리기'))),
             checkField('app_window', '전용 창으로 열기 (권장)',
                 '주소창 없는 전용 창(크롬, 없으면 엣지)으로 엽니다. 끄면 기본 브라우저의 새 탭. 다음에 켤 때부터 적용.'),
             checkField('ui_web', '화면을 웹에서 받기 (권장)',
@@ -833,8 +837,7 @@ const GROUPS = [
             item('학생 명단 붙여넣기 번호 이름 학부모 연락처',
                 el('div.field', el('span', '학생 명단'),
                     el('span.hint', `지금 ${st.counts?.students ?? 0}명. 엑셀에서 번호·이름(·학부모 연락처)을 복사해 붙여 넣습니다. 명단은 이 PC 에만 저장됩니다.`)),
-                el('div.row', el('button.btn.small', { type: 'button', onclick: openRoster }, '학생 명단 열기'),
-                    el('button.btn.small', { type: 'button', title: '학교·학년 전체 명렬 한 곳 — 평가·설문·채점이 반별로 읽어 가요', onclick: () => openWholeRoster() }, '📋 학교 전체 명렬'))),
+                el('div.row', el('button.btn.small', { type: 'button', onclick: openRoster }, '학생 명단 열기'))),
             advanced(textField('pass_page_url', '학생 공유 페이지 주소', '조퇴증·외출증 QR 이 가리키는 주소 (보통 바꿀 필요 없음)')),
         ],
     },
