@@ -55,6 +55,12 @@ def trim_spare(app, eval_id):
     return len(spare)
 
 
+def rules_first(app, d):
+    """설문이면 올리기 전에 규칙 판부터 봄 — 옛 규칙이면 아무것도 올리지 않고 게시하라고 알림(2026-12-16)."""
+    if evalselfseat.is_common(d) and app.evalcloud.rules_ok() is False:
+        raise ApiError(400, evalselfseat.RULES_MSG)
+
+
 def sync_entry(app, d):
     """공통 QR 설문이면 모든 반 평가에 학번 → 반 길(route)을 다시 씀(2026-12-16 "큐알코드 하나만으로"). 설문이 아니면 아무것도 안 함."""
     if not evalselfseat.is_common(d) or not app.evalcloud.connected():
@@ -115,6 +121,7 @@ def selfeval_classes(app, q, body, did):
         same = [n for n in names if n in have]
         need(not same, f"같은 이름의 반이 이미 있어요: {', '.join(same)}")
         common = evalselfseat.is_common(d)   # 설문: 인증코드 없이 공통 QR(학생이 학번·이름으로 듦)
+        rules_first(app, d)
         count = 0 if common else body.get("count") or 0
         need(common or (isinstance(count, int) and 1 <= count <= evalcloud.MAX_SEATS), f"학생 수는 1~{evalcloud.MAX_SEATS}명이에요")
         if not selfeval.recorded(app.db, d["id"], d["eval_id"]):
