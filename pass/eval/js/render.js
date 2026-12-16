@@ -26,7 +26,10 @@ export function wideAct(acts, idx) {
 }
 
 // 쪽 JSON(normalizeSheet 거친 것)을 root 안에 그린다. 학생 화면과 D3 작업대 미리보기가 같이 쓴다.
-// opts: {answers, trace, submittedAt, meta, onChange(answers), askAI(itemId,q,rec), checkAI(n), submit(payload), readOnly}
+// opts: {answers, trace, submittedAt, meta, onChange(answers), askAI(itemId,q,rec), checkAI(n), submit(payload), readOnly,
+//        paged(기본 켬), startStep, onStep(i)}
+// paged: 한 화면에 활동(문항) 카드 하나씩, 아래 [← 이전] ○/전체 [다음 →]. [다음]·[이전]을 누를 때 onStep 으로 바로 저장(선생님 12-16
+//        "한 화면에 한 문항씩, 다음으로 넘어갈 때 저장, 이전 문항으로 돌아가기, 몇 번째/전체 표시"). 끄면 예전처럼 한 쪽에 모두(종이 활동지 미리보기).
 export function mountSheet(root, sheet, opts = {}) {
     const saved = cleanAnswers(sheet, opts.answers || {});
     const answers = {};
@@ -59,6 +62,8 @@ export function mountSheet(root, sheet, opts = {}) {
         jumpTo(id) {
             const el = root.querySelector(`[data-id="${id}"]`);
             if (!el) return;
+            const si = steps.findIndex((g) => g.some((x) => x.contains(el)));
+            if (paged && si >= 0 && si !== cur) go(si, true);
             el.scrollIntoView({ behavior: 'smooth', block: 'center' });
             el.classList.add('flash');
             setTimeout(() => el.classList.remove('flash'), 1400);
@@ -78,11 +83,13 @@ export function mountSheet(root, sheet, opts = {}) {
     }
 
     let no = 0;
+    const paged = opts.paged !== false;
+    const steps = [];   // 한 화면에 하나씩 보일 활동 카드 묶음(쪽을 넘어 차례대로). 제목 없는 [제출하기] 카드는 마지막 문항과 같은 화면에
     const pages = sheet.pages.map((p, pi) => h('section', { class: 'page' },
         sheet.pages.length > 1 ? h('h2', { class: 'page-h' }, `${pi + 1}쪽${p.per ? ` · ${p.per}` : ''}`) : null,
         h('div', { class: 'acts' }, p.acts.map((a, ai, arr) => {
-            const wide = wideAct(arr, ai);
-            return h('article', { class: `act${wide ? ' wide' : ''}` },
+            const wide = paged || wideAct(arr, ai);
+            const art = h('article', { class: `act${wide ? ' wide' : ''}` },
                 a.t ? h('h3', { class: 'act-t' }, a.t) : null,
                 a.d ? h('p', { class: 'act-d' }, a.d) : null,
                 a.items.map((it) => {
@@ -97,6 +104,9 @@ export function mountSheet(root, sheet, opts = {}) {
                             h('h4', { class: 'blk-ask' }, it.ask || `${n}번`), badge) : null,
                         body);
                 }));
+            const submitOnly = !a.t && a.items.length && a.items.every((i) => i.kind === 'submit');
+            if (submitOnly && steps.length) steps[steps.length - 1].push(art); else steps.push([art]);
+            return art;
         }))));
 
     const head = h('header', { class: 'banner' },
@@ -105,8 +115,32 @@ export function mountSheet(root, sheet, opts = {}) {
         sheet.intro ? h('p', { class: 'banner-intro' }, sheet.intro) : null);
     const bar = h('div', { class: 'topbar' }, h('strong', { class: 'topbar-t' }, sheet.title), prog, save);
 
+    // ---- 한 화면에 하나씩: 아래 넘기기 줄 ----
+    let cur = 0;
+    const prevB = h('button', { type: 'button', class: 'btn ghost step-prev', onClick: () => go(cur - 1) }, '← 이전');
+    const nextB = h('button', { type: 'button', class: 'btn primary step-next', onClick: () => go(cur + 1) }, '다음 →');
+    const count = h('span', { class: 'step-count', 'aria-live': 'polite' });
+    const fill = h('span', { class: 'step-fill' });
+    const nav = h('nav', { class: 'stepnav', 'aria-label': '문항 넘기기' }, prevB, h('span', { class: 'step-mid' }, count, h('span', { class: 'step-bar' }, fill)), nextB);
+    function go(i, quiet) {
+        if (!paged || !steps.length) return;
+        const next = Math.max(0, Math.min(steps.length - 1, i));
+        if (next !== cur && opts.onStep) opts.onStep(next);   // 넘길 때마다 바로 저장
+        cur = next;
+        steps.forEach((g, k) => g.forEach((x) => { x.hidden = k !== cur; }));
+        for (const pg of pages) pg.hidden = !steps[cur].some((x) => pg.contains(x));
+        head.hidden = cur > 0;   // 제목·안내는 첫 화면에만(아래 칸을 넓게)
+        count.textContent = `${cur + 1} / ${steps.length}`;
+        fill.style.width = `${Math.round(((cur + 1) / steps.length) * 100)}%`;
+        prevB.disabled = cur === 0;
+        nextB.hidden = cur === steps.length - 1;
+        if (!quiet && typeof window !== 'undefined' && window.scrollTo) window.scrollTo(0, 0);
+    }
+
     root.textContent = '';
     root.append(bar, head, ...pages);
+    if (paged && steps.length > 1) { root.append(nav); root.classList.add('paged'); } else root.classList.remove('paged');
+    go(Number.isInteger(opts.startStep) ? opts.startStep : 0, true);
     paintProg();
 
     // 화면을 벗어난 횟수·시간(다른 앱·탭으로 나갔다 온 것). 쓰는 도중 기록이라 답과 따로 저장한다.
@@ -129,6 +163,8 @@ export function mountSheet(root, sheet, opts = {}) {
         destroy() { document.removeEventListener('visibilitychange', onVis); },
         ctx,
         jumpTo: ctx.jumpTo,
+        step: () => cur,
+        go,
         setSaveStatus(text, kind) { save.textContent = text; save.setAttribute('data-k', kind || ''); },
         setSubmitted(at) { ctx.state.submittedAt = at || 0; if (ctx.onSubmittedChange) ctx.onSubmittedChange(); },
     };

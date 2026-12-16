@@ -61,6 +61,17 @@ button:focus-visible, input:focus-visible, textarea:focus-visible { outline: 3px
 @media (min-width: 720px) { .acts { grid-template-columns: 1fr 1fr; } }
 .act { min-width: 0; background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 18px 18px 20px; display: flex; flex-direction: column; gap: 12px; }
 .act.wide { grid-column: 1 / -1; }
+/* 한 화면에 한 문항(활동 카드)씩: 아래에 늘 보이는 넘기기 줄 */
+.paged { padding-bottom: 96px; }
+.paged .page + .page { margin-top: 0; }
+.stepnav { position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; display: flex; align-items: center; gap: 12px; padding: 10px max(16px, calc(50vw - 574px)) calc(10px + env(safe-area-inset-bottom)); background: rgba(255, 255, 255, .97); border-top: 1px solid var(--line); }
+.stepnav .btn { min-width: 112px; min-height: 52px; font-size: 18px; }
+.step-mid { flex: 1 1 auto; display: flex; flex-direction: column; align-items: center; gap: 6px; min-width: 0; }
+.step-count { font-weight: 800; font-size: 18px; font-variant-numeric: tabular-nums; }
+.step-bar { width: min(100%, 320px); height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; }
+.step-fill { display: block; height: 100%; background: var(--acc); transition: width .2s ease-out; }
+.step-next[hidden] { display: inline-flex; visibility: hidden; }
+.act[hidden], .page[hidden], .banner[hidden] { display: none; }
 .act-t { font-size: 21px; color: #0e3f8f; }
 .act-d { color: var(--muted); font-size: 16px; margin-top: -6px; }
 .blk { min-width: 0; scroll-margin-top: 80px; }
