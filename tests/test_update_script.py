@@ -52,6 +52,65 @@ class WindowScriptTests(unittest.TestCase):
         self.assertLess(self.s.index("\ntry {"), self.s.index(stop), "try 안이어야 기록을 남기고 다시 켬")
 
 
+
+class HiddenWindowTests(unittest.TestCase):
+    """선생님 12-16 "업데이트시 커맨드 창 안나오게": 명령 창은 숨기고 작은 진행 창, 실패하면 다시 켠 뒤 팝업."""
+
+    def test_progress_window_and_popup_only_with_ui(self):
+        s = updater.build_script("C:/d", 1, ["u"])
+        self.assertIn("'-EncodedCommand', '" + updater._encoded(updater.PROGRESS_PS) + "'", s)
+        self.assertIn("Start-Process powershell -WindowStyle Hidden", s)
+        self.assertLess(s.index("Start-Process powershell"), s.index("Invoke-WebRequest"), "받기 전에 진행 창")
+        self.assertLess(s.index("start-desk.bat"), s.index("MessageBox"), "앱부터 다시 켠 뒤 팝업(팝업이 앱 켜기를 막지 않게)")
+        self.assertIn("-WindowStyle Minimized", s)              # 다시 켤 때 명령 창도 작게
+        quiet = updater.build_script("C:/d", 1, ["u"], relaunch=False, ui=False)
+        self.assertNotIn("MessageBox", quiet)                     # 자동 시험에서 팝업이 기다리지 않게
+        self.assertNotIn("EncodedCommand", quiet)
+
+    def test_progress_window_follows_status_file_and_closes(self):
+        ps = updater.PROGRESS_PS
+        self.assertIn("$env:DESK_UPD_STATUS", ps)
+        self.assertIn("Get-Process -Id $owner", ps)               # 업데이트가 끝나면 닫힘
+        self.assertIn("Test-Path -LiteralPath $stat", ps)         # 상태 파일이 지워지면 닫힘
+        self.assertIn("'Marquee'", ps)
+        s = updater.build_script("C:/d", 1, ["u"])
+        self.assertIn("[IO.File]::WriteAllText($stat, $m)", s)    # Log 가 진행 창 글도 바꿈
+        fin = s[s.index("} finally {"):]
+        self.assertIn("Remove-Item -Force $stat", fin)
+
+    def test_failure_message_names_blocked_files(self):
+        s = updater.build_script("C:/d", 1, ["u"])
+        self.assertIn("$fail = $_.Exception.Message", s)
+        for code in ("-eq 40", "-eq 41"):
+            self.assertIn("(Tail)", next(l for l in s.splitlines() if code in l))   # updapply 가 적은 막힌 파일
+        self.assertIn("([A-Za-z]:\\\\.+)$", s)                    # robocopy 오류 줄의 파일 경로
+
+    def test_window_is_hidden_from_the_start(self):
+        import os
+        from unittest.mock import patch
+        with patch.dict(os.environ, {"DESK_UPDATE_JSON": "", "DESK_NO_RELAUNCH": ""}), \
+                patch("desk.updater.updsig.enforced", return_value=False), \
+                patch("desk.updater.subprocess.Popen") as popen:
+            path = updater.start_update("C:/d", pid=1, zip_urls=["u"])
+        os.unlink(path)
+        args, kw = popen.call_args
+        self.assertIn("Hidden", args[0])
+        self.assertIn("startupinfo", kw)
+        if hasattr(subprocess, "STARTUPINFO"):
+            self.assertEqual(kw["startupinfo"].wShowWindow, 0)
+
+    def test_no_popup_in_automatic_tests(self):
+        import os
+        from unittest.mock import patch
+        with patch.dict(os.environ, {"DESK_UPDATE_JSON": "", "DESK_NO_RELAUNCH": "1"}), \
+                patch("desk.updater.updsig.enforced", return_value=False), \
+                patch("desk.updater.subprocess.Popen"):
+            path = updater.start_update("C:/d", pid=1, zip_urls=["u"])
+        script = Path(path).read_text(encoding="utf-8-sig")
+        os.unlink(path)
+        self.assertNotIn("MessageBox", script)
+
+
 class BatTests(unittest.TestCase):
     def test_saved_bats_are_what_the_generator_makes(self):
         """tools/make_bats.py 만 고치고 다시 만들지 않으면 학교 PC 에는 옛 .bat 이 감 (서명 확인이 그렇게 빠져 있었음)."""

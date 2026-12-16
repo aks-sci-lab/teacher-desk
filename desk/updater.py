@@ -5,6 +5,7 @@
 3) 업데이트 창이 ZIP 을 받아 프로그램 파일만 바꾸고 (data 폴더·config.json 은 그대로) 업무 데스크를 다시 켬
 """
 
+import base64
 import json
 import os
 import re
@@ -128,13 +129,57 @@ def _q(s):
     return "'" + str(s).replace("'", "''") + "'"
 
 
-def build_script(app_dir, pid, zip_urls, relaunch=True, open_browser=True, sha_url=None, want_sha=None):
+# 12-16 선생님 "업데이트시 커맨드 창 안나오게": 업데이트 창(파워셸)은 숨기고, 화면 오른쪽 아래에 작은 진행 창만 띄움.
+# 진행 창은 따로 도는 파워셸(숨김)이 그림 — 본 업데이트가 내려받는 동안에도 멈춘 것처럼('응답 없음') 보이지 않게.
+# 본 업데이트가 상태 파일($stat)에 지금 하는 일을 쓰면 0.5초마다 읽어 보여 주고, 그 파일이 없어지거나 본 업데이트가 끝나면 닫힘.
+PROGRESS_PS = """$ErrorActionPreference = 'SilentlyContinue'
+Add-Type -AssemblyName System.Windows.Forms
+Add-Type -AssemblyName System.Drawing
+$stat = $env:DESK_UPD_STATUS
+$owner = [int]$env:DESK_UPD_OWNER
+$f = New-Object Windows.Forms.Form
+$f.Text = '업무 데스크 업데이트'
+$f.FormBorderStyle = 'FixedToolWindow'
+$f.ControlBox = $false
+$f.TopMost = $true
+$f.ShowInTaskbar = $true
+$f.Font = New-Object Drawing.Font('Malgun Gothic', 10)
+$f.ClientSize = New-Object Drawing.Size(380, 92)
+$f.StartPosition = 'Manual'
+$wa = [Windows.Forms.Screen]::PrimaryScreen.WorkingArea
+$f.Location = New-Object Drawing.Point(($wa.Right - 410), ($wa.Bottom - 140))
+$l = New-Object Windows.Forms.Label
+$l.SetBounds(14, 12, 352, 44)
+$l.Text = '업무 데스크를 새 버전으로 바꾸는 중입니다.'
+$b = New-Object Windows.Forms.ProgressBar
+$b.SetBounds(14, 62, 352, 14)
+$b.Style = 'Marquee'
+$b.MarqueeAnimationSpeed = 30
+$f.Controls.Add($l)
+$f.Controls.Add($b)
+$t = New-Object Windows.Forms.Timer
+$t.Interval = 500
+$t.Add_Tick({
+  if (-not (Test-Path -LiteralPath $stat) -or -not (Get-Process -Id $owner -ErrorAction SilentlyContinue)) { $t.Stop(); $f.Close(); return }
+  try { $s = [IO.File]::ReadAllText($stat).Trim(); if ($s) { $l.Text = $s } } catch {}
+})
+$t.Start()
+[Windows.Forms.Application]::Run($f)
+"""
+
+
+def _encoded(ps):
+    return base64.b64encode(ps.encode("utf-16-le")).decode("ascii")
+
+
+def build_script(app_dir, pid, zip_urls, relaunch=True, open_browser=True, sha_url=None, want_sha=None, ui=True):
     """업데이트 창이 실행할 PowerShell (업무 데스크가 끝나길 기다렸다가 파일을 바꾸고 다시 켬).
     sha_url(latest.json)이 있으면 그 안의 sha256 과 받은 ZIP 이 같을 때만 바꿈 (0.6.29).
     want_sha(서명이 확인된 sha256)가 있으면 그 값과 같을 때만 바꿈 — 업데이트 창이 latest.json 을 다시 받지 않음 (0.6.158).
     업무 데스크가 1분 안에 꺼지지 않으면 바꾸지 않음(켜진 프로그램 밑의 파일을 바꾸지 않게).
     파일 바꾸기는 받은 새 버전의 python 이 desk/updapply.py 로 함(바뀐 파일만·쓰는 중이면 안 바꿈·실패하면 되돌림).
-    그 도구가 돌지 못할 때만 예전처럼 robocopy(다시 해 보기는 3번까지)."""
+    그 도구가 돌지 못할 때만 예전처럼 robocopy(다시 해 보기는 3번까지).
+    ui: 작은 진행 창을 띄우고, 실패하면 (다시 켠 뒤) 막힌 파일을 알리는 팝업 — 자동 시험에서는 끔(팝업이 기다림)."""
     app = str(Path(app_dir))
     # 확인값 계산·JSON 읽기는 Get-FileHash·ConvertFrom-Json 대신 .NET 을 바로 씀:
     # PowerShell 7 에서 불리면 모듈이 섞여 그 명령을 못 찾음 (Expand-Archive 와 같은 문제, CI 0.6.29)
@@ -155,8 +200,23 @@ def build_script(app_dir, pid, zip_urls, relaunch=True, open_browser=True, sha_u
   Log '받은 파일 확인값이 맞습니다.'""")
     urls = ", ".join(_q(u) for u in zip_urls)
     args = "--no-update-check" + ("" if open_browser else " --no-browser")   # 화면에서 업데이트하면 열려 있던 화면이 스스로 새로 고침
+    # 다시 켜는 명령 창은 작업 표시줄에 작게(숨기면 켜지지 않았을 때 안내가 안 보임)
     restart = (f"Start-Process -FilePath (Join-Path $dir 'start-desk.bat') -ArgumentList '{args}' "
-               "-WorkingDirectory $dir" if relaunch else "Write-Host ' (다시 켜기 생략)'")
+               "-WorkingDirectory $dir -WindowStyle Minimized" if relaunch else "Write-Host ' (다시 켜기 생략)'")
+    progress = ("" if not ui else f"""
+try {{
+  [IO.File]::WriteAllText($stat, '업무 데스크가 꺼지기를 기다리는 중입니다.')
+  $env:DESK_UPD_STATUS = $stat; $env:DESK_UPD_OWNER = $PID
+  Start-Process powershell -WindowStyle Hidden -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', '{_encoded(PROGRESS_PS)}'
+}} catch {{}}""")
+    popup = ("" if not ui else """
+if ($fail) {
+  try {
+    Add-Type -AssemblyName System.Windows.Forms
+    $o = New-Object Windows.Forms.Form; $o.TopMost = $true
+    [void][Windows.Forms.MessageBox]::Show($o, ($fail + "`n`n지금 버전으로 다시 켰습니다. 위 파일을 쓰는 프로그램을 닫고 다시 업데이트하거나, PC 를 다시 시작한 뒤 업무 데스크를 켜지 말고 update-desk.bat 을 실행해 주세요."), '업데이트하지 못했습니다', 'OK', 'Warning')
+  } catch {}
+}""")
     return f"""$ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 $Host.UI.RawUI.WindowTitle = '업무 데스크 업데이트'
@@ -164,8 +224,12 @@ $Host.UI.RawUI.WindowTitle = '업무 데스크 업데이트'
 $dir = {_q(app)}
 $root = Split-Path $dir -Parent
 $log = Join-Path $dir 'data\\update.log'
-function Log($m) {{ Write-Host (' ' + $m); try {{ Add-Content -LiteralPath $log -Value ((Get-Date -Format 'yyyy-MM-dd HH:mm:ss') + ' ' + $m) -Encoding UTF8 }} catch {{}} }}
+$stat = Join-Path $env:TEMP ('desk-update-' + [guid]::NewGuid() + '.txt')
+$fail = ''
+function Tail {{ try {{ $a = [IO.File]::ReadAllLines($log); if ($a.Count) {{ return ($a[-1] -replace '^\\S+ \\S+ ', '') }} }} catch {{}}; return '' }}
+function Log($m) {{ Write-Host (' ' + $m); try {{ if (Test-Path -LiteralPath $stat) {{ [IO.File]::WriteAllText($stat, $m) }} }} catch {{}}; try {{ Add-Content -LiteralPath $log -Value ((Get-Date -Format 'yyyy-MM-dd HH:mm:ss') + ' ' + $m) -Encoding UTF8 }} catch {{}} }}
 Write-Host ''
+{progress}
 Log '업무 데스크를 새 버전으로 바꾸는 중입니다. 이 창은 저절로 닫힙니다.'
 try {{ Wait-Process -Id {int(pid)} -Timeout 30 -ErrorAction SilentlyContinue }} catch {{}}
 if (Get-Process -Id {int(pid)} -ErrorAction SilentlyContinue) {{
@@ -177,6 +241,7 @@ $tmp = Join-Path $env:TEMP ('desk-update-' + [guid]::NewGuid())
 New-Item -ItemType Directory -Path $tmp | Out-Null
 try {{
   if (Get-Process -Id {int(pid)} -ErrorAction SilentlyContinue) {{ throw '업무 데스크가 꺼지지 않아 이번에는 바꾸지 않았습니다 (다음에 켤 때 다시 바꿉니다)' }}
+  Log '새 버전을 내려받는 중입니다.'
   $got = $false
   foreach ($url in @({urls})) {{ try {{ Invoke-WebRequest -UseBasicParsing -Uri $url -OutFile (Join-Path $tmp 'desk.zip'); $got = $true; break }} catch {{ Log ('받지 못함: ' + $url) }} }}
   if (-not $got) {{ throw '새 버전을 내려받지 못했습니다' }}{verify}
@@ -185,21 +250,23 @@ try {{
   $new = Join-Path $tmp 'TeacherDesk'
   $src = Join-Path $new 'teacher-desk'
   if (-not (Test-Path (Join-Path $src 'desk.py'))) {{ throw '받은 파일이 업무 데스크가 아닙니다' }}
+  Log '프로그램 파일을 바꾸는 중입니다. 자료와 설정은 그대로 둡니다.'
   $rc = -1
   $py = Join-Path $src 'python\\python.exe'
   $tool = Join-Path $src 'desk\\updapply.py'
   if ((Test-Path $py) -and (Test-Path $tool)) {{
     try {{ & $py -X utf8 $tool apply $src $dir --log $log | Out-Null; $rc = $LASTEXITCODE }} catch {{ $rc = -1 }}
   }}
-  if ($rc -eq 40) {{ throw '프로그램 파일을 바꾸지 않았습니다 (쓰는 중인 파일이 있거나 디스크에 빈 곳이 모자람)' }}
-  if ($rc -eq 41) {{ throw '프로그램 파일을 바꾸다 멈췄습니다. 업무 데스크가 켜지지 않으면 update-desk.bat 을 실행해 주세요' }}
+  if ($rc -eq 40) {{ throw ('프로그램 파일을 바꾸지 않았습니다 (쓰는 중인 파일이 있거나 디스크에 빈 곳이 모자람)' + "`n" + (Tail)) }}
+  if ($rc -eq 41) {{ throw ('프로그램 파일을 바꾸다 멈췄습니다. 업무 데스크가 켜지지 않으면 update-desk.bat 을 실행해 주세요' + "`n" + (Tail)) }}
   if ($rc -ne 0) {{
     Log '바꾸기 도구를 쓰지 못해 예전 방식으로 바꿉니다.'
     $out = robocopy $src $dir /E /XD data /XF config.json /R:3 /W:2 /NFL /NDL /NJH /NJS /NP
     if ($LASTEXITCODE -ge 8) {{
       $code = $LASTEXITCODE
       $out | Where-Object {{ "$_".Trim() }} | Select-Object -Last 6 | ForEach-Object {{ Log ('robocopy: ' + "$_".Trim()) }}
-      throw ('프로그램 파일을 바꾸지 못했습니다 (robocopy ' + $code + ')')
+      $seen = @{{}}; foreach ($l in $out) {{ if ("$l" -match '\\(0x[0-9A-Fa-f]{{8}}\\).*?([A-Za-z]:\\\\.+)$') {{ $seen[$Matches[1].Trim()] = 1 }} }}
+      throw ('프로그램 파일을 바꾸지 못했습니다 (robocopy ' + $code + ')' + "`n" + (@($seen.Keys | ForEach-Object {{ '- ' + $_ }}) -join "`n"))
     }}
   }}
   robocopy (Join-Path $new 'pass') (Join-Path $root 'pass') /E /R:3 /W:2 /NFL /NDL /NJH /NJS /NP | Out-Null
@@ -207,12 +274,13 @@ try {{
   $start = Join-Path $new 'START-HERE.txt'; if (Test-Path $start) {{ try {{ Copy-Item $start $root -Force }} catch {{}} }}
   Log '업데이트를 마쳤습니다.'
 }} catch {{
-  Log ('업데이트 실패: ' + $_.Exception.Message + ' — 지금 버전으로 켭니다.')
-  Start-Sleep -Seconds 3
+  $fail = $_.Exception.Message.Trim()
+  Log ('업데이트 실패: ' + $fail + ' — 지금 버전으로 켭니다.')
 }} finally {{
   Remove-Item -Recurse -Force $tmp -ErrorAction SilentlyContinue
+  Remove-Item -Force $stat -ErrorAction SilentlyContinue
 }}
-{restart}
+{restart}{popup}
 """
 
 
@@ -233,11 +301,17 @@ def start_update(app_dir, pid=None, zip_urls=None, open_browser=True, current=No
         sha_url = None
     script = build_script(app_dir, pid or os.getpid(), zip_urls or ZIP_URLS,
                           relaunch=not os.environ.get("DESK_NO_RELAUNCH"), open_browser=open_browser,
-                          sha_url=sha_url, want_sha=want_sha)
+                          sha_url=sha_url, want_sha=want_sha, ui=not os.environ.get("DESK_NO_RELAUNCH"))
     fd, path = tempfile.mkstemp(prefix="desk-update-", suffix=".ps1")
     with os.fdopen(fd, "w", encoding="utf-8-sig") as f:  # BOM: 윈도우 PowerShell 5 가 한글을 바로 읽게
         f.write(script)
     flags = getattr(subprocess, "CREATE_NEW_CONSOLE", 0) | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
-    subprocess.Popen(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", path],
-                     creationflags=flags, close_fds=True)
+    # 명령 창은 처음부터 숨긴 채 만듦(-WindowStyle Hidden 만 쓰면 잠깐 번쩍임). 그 안에서 도는 python·robocopy 도 숨은 창을 같이 씀
+    hide = None
+    if hasattr(subprocess, "STARTUPINFO"):
+        hide = subprocess.STARTUPINFO()
+        hide.dwFlags |= subprocess.STARTF_USESHOWWINDOW
+        hide.wShowWindow = 0   # SW_HIDE
+    subprocess.Popen(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-WindowStyle", "Hidden", "-File", path],
+                     creationflags=flags, close_fds=True, startupinfo=hide)
     return path
