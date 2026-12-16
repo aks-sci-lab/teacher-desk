@@ -4,6 +4,7 @@ import { createStore } from './store.js';
 import { openEval, makeCloud } from './loader.js';
 import { mountSheet } from './render.js';
 import { cloudDelay } from './cloud/session.js';
+import { SID_RE, normName, pickEval, nameHash, whoKey, seatCode, lastWho, rememberWho } from './cloud/selfseat.js';
 
 const app = document.getElementById('app');
 // 주소 # 뒤가 평가 이름: #demo = 미리보기(가짜 평가), 그 밖은 선생님이 올린 평가(클라우드).
@@ -30,6 +31,66 @@ function gateInfo() {
         })();
     }
     return gateInfoP;
+}
+
+// 공통 QR 설문(평가 정보 open, 2026-12-16): 인증코드 대신 학번·이름을 써서 들어감 — 반은 학번으로 저절로(route)
+const store0 = (() => { try { return window.localStorage; } catch (e) { return null; } })();
+function showSelf(info, message) {
+    document.title = (info.title || '설문').trim();
+    app.textContent = '';
+    const who = lastWho(store0);
+    const sidIn = h('input', { type: 'text', class: 'code-in', id: 'sid', maxlength: 5, inputmode: 'numeric', autocomplete: 'off', 'aria-label': '학번', placeholder: '학번 5자리 (예: 10305)' });
+    const nameIn = h('input', { type: 'text', class: 'code-in', id: 'nm', maxlength: 20, autocomplete: 'off', 'aria-label': '이름', placeholder: '이름' });
+    if (who) sidIn.value = who.sid;
+    const err = h('p', { class: 'gate-err', role: 'alert' }, message || '');
+    const btn = h('button', { type: 'submit', class: 'btn primary big' }, '입장하기');
+    // 명렬과 다르다고 두 번 나오면(같은 학번·이름) '그대로 들어가기' — 명렬에 아직 없는 전학생 등. 선생님 화면엔 '이름이 명렬과 달라요'
+    const force = h('button', { type: 'button', class: 'btn', hidden: true }, '맞게 썼어요, 그대로 들어가기');
+    const form = h('form', { class: 'gate-form', autocomplete: 'off' },
+        h('label', { for: 'sid', class: 'gate-label' }, '학번'), sidIn,
+        h('label', { for: 'nm', class: 'gate-label' }, '이름'), nameIn, err, btn, force);
+    let miss = '', forced = false;
+    const fresh = () => { sidIn.removeAttribute('aria-invalid'); nameIn.removeAttribute('aria-invalid'); };
+    sidIn.addEventListener('input', () => { sidIn.value = sidIn.value.replace(/[^0-9]/g, ''); fresh(); });
+    nameIn.addEventListener('input', fresh);
+    force.addEventListener('click', () => { forced = true; form.requestSubmit(); });
+    form.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const sid = sidIn.value.trim(), name = normName(nameIn.value);
+        if (!SID_RE.test(sid)) { err.textContent = '학번 5자리를 써 주세요(학년 1자리·반 2자리·번호 2자리, 예: 10305).'; sidIn.focus(); return; }
+        if (!name || name.length > 20) { err.textContent = '이름을 써 주세요.'; nameIn.focus(); return; }
+        err.textContent = '';
+        btn.disabled = true;
+        btn.textContent = '확인하는 중…';
+        try {
+            const target = pickEval(info, evalId, sid); // 학번의 반 평가로(없으면 이 평가)
+            const nh = await nameHash(target, sid, name);
+            const who = await whoKey(target, sid, name);
+            const selfSeat = { sid, nh, who, force: forced && miss === `${sid}|${name}` };
+            await enter(seatCode(store0, target, sid, nh), target, { session: { selfSeat }, label: `학번 ${sid} · ${nameIn.value.trim()}` });
+            rememberWho(store0, sid);
+            if (target !== evalId) history.replaceState(null, '', `${location.pathname}${location.search}#${target}`);
+        } catch (ex) {
+            forced = false;
+            if (ex.kind === 'who') {   // 학번·이름이 명렬과 다름 → 그 자리에서 다시 쓰게
+                const again = miss === `${sid}|${name}`;
+                miss = `${sid}|${name}`;
+                sidIn.setAttribute('aria-invalid', 'true');
+                nameIn.setAttribute('aria-invalid', 'true');
+                force.hidden = !again;
+                nameIn.focus();
+            }
+            err.textContent = ex.message || '들어가지 못했어요. 다시 해 보세요.';
+            btn.disabled = false;
+            btn.textContent = '입장하기';
+        }
+    });
+    app.append(h('main', { class: 'gate' },
+        h('h1', null, document.title),
+        h('p', { class: 'gate-sub' }, '자기 학번과 이름을 써서 들어가세요. 다른 사람의 학번으로 들어가면 선생님 화면에 함께 보여요.'),
+        form,
+        h('p', { class: 'gate-rec' }, info.ai ? REC_AI : REC_NO_AI)));
+    (who ? nameIn : sidIn).focus();
 }
 
 function showCode(message) {
@@ -82,10 +143,10 @@ function showCode(message) {
 
 const CLOUD_RETRY = [8000, 15000, 30000, 60000];
 
-async function enter(code) {
-    const res = await openEval(evalId, code);
+async function enter(code, target = evalId, env = {}) {
+    const res = await openEval(target, code, env);
     const sheet = normalizeSheet(res.sheet);
-    const store = createStore(evalId, code);
+    const store = createStore(target, code);
     const local = store.load();
     let cloud = null; // 클라우드에 저장돼 있던 것(이어 쓰기)
     if (res.cloud) {
@@ -182,4 +243,8 @@ async function enter(code) {
 }
 
 addEventListener('hashchange', () => location.reload());
-showCode();
+// 공통 QR 설문이면 학번·이름 칸, 아니면 인증코드 칸(평가 정보를 못 읽으면 인증코드 칸)
+if (evalId && !evalId.startsWith('demo') && !qrCode) {
+    app.append(h('main', { class: 'gate' }, h('p', { class: 'gate-sub' }, '불러오는 중…')));
+    gateInfo().then((info) => (info && info.open ? showSelf(info) : showCode()));
+} else showCode();

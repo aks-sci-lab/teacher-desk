@@ -27,15 +27,16 @@ function needCloud(wb) {
 }
 
 // picker: 처음 올릴 때 반 고르기(classPicker — 여럿 골라도 되고 비워도 됨, 2026-12-16)
-function askCount(title, def, run, picker = null) {
+// common: 설문 — 인증코드 없이 공통 QR 하나, 학생이 학번·이름을 써서 들어감(학생 수 칸 없음, 2026-12-16)
+function askCount(title, def, run, picker = null, common = false) {
     const n = el('input', { type: 'number', min: 1, max: 120, value: def, style: 'width: 6em' });
     const m = modal({ title, wide: !!picker, body: el('div.wb-form',
-        picker ? el('p.hint', '반을 여럿 고르면 반마다 인증코드·명렬·답이 따로 생겨요(문항은 같이 써요). 안 골라도 올릴 수 있어요.') : null,
+        picker ? el('p.hint', common ? '반을 고르면 학생이 쓴 학번으로 자기 반에 저절로 들어가요. QR 은 하나만 보여 주면 돼요.' : '반을 여럿 고르면 반마다 인증코드·명렬·답이 따로 생겨요(문항은 같이 써요). 안 골라도 올릴 수 있어요.') : null,
         picker?.node,
-        el('label', el('span', picker ? '반마다 학생 수(인증코드 개수)' : '학생 수(인증코드 개수)'), n),
-        el('p.hint', '인증코드는 학생 한 명에 하나예요. 모자라면 나중에 더 만들 수 있어요.'),
-        el('div.wb-foot', el('span.grow'), el('button.btn.primary', { type: 'button', onclick: guarded(async () => { m.close(); await run(Number(n.value) || 0, picker ? picker.names() : []); }) }, picker ? '올리기' : '만들기'))) });   // 12-10 점검 어-14: 제목과 같은 말
-    n.select();
+        common ? null : el('label', el('span', picker ? '반마다 학생 수(인증코드 개수)' : '학생 수(인증코드 개수)'), n),
+        el('p.hint', common ? '학생은 공통 QR 을 찍고 자기 학번·이름을 써요. 이름은 학교 전체 명렬과 이 PC 에서만 맞춰 봐요.' : '인증코드는 학생 한 명에 하나예요. 모자라면 나중에 더 만들 수 있어요.'),
+        el('div.wb-foot', el('span.grow'), el('button.btn.primary', { type: 'button', onclick: guarded(async () => { m.close(); await run(common ? 0 : Number(n.value) || 0, picker ? picker.names() : []); }) }, picker ? '올리기' : '만들기'))) });   // 12-10 점검 어-14: 제목과 같은 말
+    if (!common) n.select();
 }
 
 // classes: 이 평가의 반들 — 두 반 이상이면 열 반을 골라 한 번에(지금 반은 골라 둠, 2026-12-16). run(시간, [eval_id])
@@ -64,6 +65,7 @@ export function openStep(wb) {
     const d = wb.cur;
     if (!d.cloud) return needCloud(wb);
     const warns = checkSheet(wb.sheet());
+    const common = d.sheet?.mode === 'self';   // 설문: 공통 QR + 학번·이름
     const publish = (count, names = []) => guarded(async () => {
         const live = count ? null : liveInfo(d);   // 고친 문항 다시 올리기: 열린·답 받은 평가면 학생 화면이 바뀐다고 먼저 묻기 (2026-12-16)
         if (live && !(await liveConfirm(live, { publish: true }))) return;
@@ -73,10 +75,10 @@ export function openStep(wb) {
                 await api.post(`/api/evalwb/${d.id}/classes`, { action: 'add', names: names.slice(1), count });
                 await api.post(`/api/evalwb/${d.id}/classes`, { action: 'pick', eval_id: r.eval_id });   // 첫 반을 보며 시작
             } finally { await wb.reload(); }
-            toast(`반 ${names.length}개를 올렸어요. 반마다 인증코드 ${count}개씩이에요.`, 'info', 5000);
+            toast(common ? `반 ${names.length}개를 올렸어요. 공통 QR 하나로 모든 반이 들어와요.` : `반 ${names.length}개를 올렸어요. 반마다 인증코드 ${count}개씩이에요.`, 'info', 5000);
             return;
         }
-        toast(count ? `올렸어요. 인증코드 ${r.new_codes.length}개를 새로 만들었어요.` : '고친 문항을 다시 올렸어요.', 'info', 5000);
+        toast(common && !d.cloud_eval ? '올렸어요. 학생은 공통 QR 을 찍고 학번·이름을 써요.' : count ? `올렸어요. 인증코드 ${r.new_codes.length}개를 새로 만들었어요.` : '고친 문항을 다시 올렸어요.', 'info', 5000);
         await wb.reload();
     })();
     const warnBox = warns.length ? el('div.wb-warns', el('b', '올리기 전에 볼 것'), el('ul', warns.slice(0, 8).map(w => el('li', w)))) : null;
@@ -84,10 +86,11 @@ export function openStep(wb) {
     if (!e) {
         return el('div.wb-card-box',
             el('h3', '☁ 평가 올리기'),
-            el('p.small', '문항을 평가 클라우드에 올리고 학생 수만큼 인증코드를 만들어요. 올린 뒤에도 학생은 [열기]를 누르기 전까지 못 들어와요.'),
+            el('p.small', common ? '문항을 평가 클라우드에 올려요. 인증코드 없이 공통 QR 하나로, 학생이 학번·이름을 써서 들어가요. 올린 뒤에도 [열기]를 누르기 전까지 못 들어와요.'
+                : '문항을 평가 클라우드에 올리고 학생 수만큼 인증코드를 만들어요. 올린 뒤에도 학생은 [열기]를 누르기 전까지 못 들어와요.'),
             el('p.small.muted', '채점 기준표·정답·교사 메모는 올라가지 않아요(이 PC 에만). 학생 이름도 올라가지 않아요.'),
             warnBox,
-            el('button.btn.primary', { type: 'button', onclick: () => askCount('평가 올리기', 30, publish, classPicker(d.stages?.class_names || [])) }, '☁ 평가 올리기'));
+            el('button.btn.primary', { type: 'button', onclick: () => askCount('평가 올리기', 30, publish, classPicker(d.stages?.class_names || []), common) }, '☁ 평가 올리기'));
     }
     const until = e.status === 'open' && e.closes_at ? ` · ${clock(e.closes_at)}까지` : '';
     return el('div.wb-open',
@@ -100,7 +103,7 @@ export function openStep(wb) {
                     : el('button.btn.primary', { type: 'button', onclick: () => askHours(d.classes || [], e.eval_id, async (h, ids) => { try { for (const id of ids) await api.post('/api/evalcloud', { action: 'open', eval_id: id, hours: h }); } finally { await wb.reload(); } toast(ids.length > 1 ? `반 ${ids.length}개를 ${h}시간 동안 열었어요.` : `${h}시간 동안 열었어요.`); }) }, '▶ 학생에게 열기'),
                 el('button.btn', { type: 'button', onclick: () => copy(e.url, '학생 주소를 복사했어요.') }, '🔗 학생 주소 복사'),
                 el('button.btn', { type: 'button', title: '블록을 고쳤으면 다시 올려야 학생 화면에 나와요(모든 반에 같이)', onclick: () => publish(0) }, '⟳ 고친 문항 다시 올리기'),
-                el('button.btn', { type: 'button', onclick: () => askCount('인증코드 더 만들기', 5, publish) }, '+ 인증코드 더')),
+                common ? null : el('button.btn', { type: 'button', onclick: () => askCount('인증코드 더 만들기', 5, publish) }, '+ 인증코드 더')),
             warnBox,
             aiStatusLine(wb.sheet(), e.status, aiState),
             el('p.hint', `학생 주소: ${e.url}`)),

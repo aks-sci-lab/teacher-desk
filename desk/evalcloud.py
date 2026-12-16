@@ -515,6 +515,8 @@ class EvalCloud:
             (later if s.get("savedAt") and saved != olds.get(s["id"], "") else rows).append(row)
         with self.db.lock, self.db.conn:   # 답이 그대로인 자리는 한 번에 저장
             self.db.conn.executemany(seat_sql, rows)
+        from . import evalselfseat   # 공통 QR 설문: 학번·이름 지문으로 든 자리에 명렬 이름 붙이기(2026-12-16)
+        evalselfseat.apply(self.db, self.config, eval_id, seats)
         for row in later:   # 답이 바뀐 자리: 답을 다 받은 뒤 자리·답을 함께 저장 (받다 끊기면 다음에 다시 받음)
             code = row[1]
             docs = self.list(f"evals/{eval_id}/seats/{code}/ans")
@@ -564,7 +566,7 @@ class EvalCloud:
         for s in self.list(f"evals/{eval_id}/seats"):
             names += [self._name(f"evals/{eval_id}/seats/{s['id']}/ans/{d['id']}") for d in self.list(f"evals/{eval_id}/seats/{s['id']}/ans")]
             names.append(self._name(f"evals/{eval_id}/seats/{s['id']}"))
-        for sub in ("qs", "members", "pub"):
+        for sub in ("qs", "members", "pub", "who"):   # who: 공통 QR 설문 명렬 맞춰 보기(이름 지문)
             names += [self._name(f"evals/{eval_id}/{sub}/{d['id']}") for d in self.list(f"evals/{eval_id}/{sub}")]
         names.append(self._name(f"evals/{eval_id}"))
         self.commit([{"delete": n} for n in names])

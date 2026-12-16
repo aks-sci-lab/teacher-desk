@@ -5,7 +5,7 @@ desk/api/__init__.py 의 MODULES 목록으로 불러 길(@api)을 등록합니�
 """
 
 from ..server import *  # noqa: F401,F403  공통 도우미(need·api 등)
-from .. import evalcloud, evalroster, evalseats, evalwb, selfeval
+from .. import evalcloud, evalroster, evalseats, evalselfseat, evalwb, selfeval
 
 
 MAX_ADD = 20   # 반 더하기 한 번에 (한 학년 반 수보다 넉넉히)
@@ -55,6 +55,14 @@ def trim_spare(app, eval_id):
     return len(spare)
 
 
+def sync_entry(app, d):
+    """공통 QR 설문이면 모든 반 평가에 학번 → 반 길(route)을 다시 씀(2026-12-16 "큐알코드 하나만으로"). 설문이 아니면 아무것도 안 함."""
+    if not evalselfseat.is_common(d) or not app.evalcloud.connected():
+        return 0
+    cur = evalwb.get_draft(app.db, d["id"])["eval_id"]
+    return _cloud(evalselfseat.sync_entry, app.evalcloud, selfeval.classes(app.db, d["id"], cur), app.db, app.config)
+
+
 def tidy(app, d):
     """반 이름을 한 양식('1-1')으로 맞추고, 겹친 반 중 아무도 안 쓴 반은 클라우드·이 PC 에서 지움(2026-12-16 선생님 "양식이 안맞는거 같아").
     명렬이 없고 아무도 안 들어온 반은 데스크 명렬로 채움. → {renamed, dropped, left:[답이 있어 남긴 겹친 반], filled}"""
@@ -73,12 +81,14 @@ def tidy(app, d):
         rest = [c["eval_id"] for c in have if c["eval_id"] not in plan["drop"]]
         evalwb.set_eval_id(app.db, d["id"], rest[0] if rest else None)
     filled = 0
-    if app.evalcloud.connected():
+    if app.evalcloud.connected() and not evalselfseat.is_common(d):   # 설문은 자리를 미리 만들지 않음(학생이 학번·이름으로)
         for c in selfeval.classes(app.db, d["id"], evalwb.get_draft(app.db, d["id"])["eval_id"]):
             if not labels.get(c["eval_id"]) and not c["entered"] and not c["submitted"] and c["status"] != "open":
                 if _cloud(fill_roster, app, d, c["eval_id"], c["name"]):
                     filled += 1
                     _cloud(trim_spare, app, c["eval_id"])
+    if plan["drop"] or plan["rename"]:
+        sync_entry(app, d)
     if plan["drop"] or plan["rename"] or filled:
         app.db.log(f"평가 작업대: 반 정리(이름 {len(plan['rename'])}·겹친 반 {len(plan['drop'])} 지움·명렬 {filled}반)")
     return {"renamed": len(plan["rename"]), "dropped": len(plan["drop"]), "left": plan["left"], "filled": filled}
@@ -104,19 +114,21 @@ def selfeval_classes(app, q, body, did):
         have = {evalroster.norm(c["name"]) for c in selfeval.classes(app.db, d["id"], d["eval_id"])}
         same = [n for n in names if n in have]
         need(not same, f"같은 이름의 반이 이미 있어요: {', '.join(same)}")
-        count = body.get("count") or 0
-        need(isinstance(count, int) and 1 <= count <= evalcloud.MAX_SEATS, f"학생 수는 1~{evalcloud.MAX_SEATS}명이에요")
+        common = evalselfseat.is_common(d)   # 설문: 인증코드 없이 공통 QR(학생이 학번·이름으로 듦)
+        count = 0 if common else body.get("count") or 0
+        need(common or (isinstance(count, int) and 1 <= count <= evalcloud.MAX_SEATS), f"학생 수는 1~{evalcloud.MAX_SEATS}명이에요")
         if not selfeval.recorded(app.db, d["id"], d["eval_id"]):
             selfeval.add_class(app.db, d["id"], d["eval_id"], evalroster.norm(text_field(body.get("first_name"), "반 이름", 40, False)) or "처음 반")
         sheet = evalwb.student_sheet(d["sheet"], d["title"])
         filled = 0
         for name in names:   # 반마다 클라우드 평가 하나 — 중간에 끊기면 앞에 더한 반은 남음(다시 누르면 남은 반만)
-            rows = evalroster.for_class(app.db, app.config, name)   # 데스크 명렬에 있는 반은 그 학생 수만큼
+            rows = [] if common else evalroster.for_class(app.db, app.config, name)   # 데스크 명렬에 있는 반은 그 학생 수만큼
             r = _cloud(app.evalcloud.publish, d["title"], sheet, count=min(len(rows), evalcloud.MAX_SEATS) if rows else count)
             selfeval.add_class(app.db, d["id"], r["eval_id"], name)
             evalwb.set_eval_id(app.db, d["id"], r["eval_id"])
             if rows:
                 filled += 1 if _cloud(fill_roster, app, d, r["eval_id"], name) else 0
+        sync_entry(app, d)
         app.db.log(f"평가 작업대: 반 {len(names)}개 더함(명렬로 {filled}반, 나머지 {count}자리씩)")
     elif act == "rename":
         eid = body.get("eval_id")
@@ -125,10 +137,12 @@ def selfeval_classes(app, q, body, did):
         same = [c for c in selfeval.classes(app.db, d["id"], d["eval_id"]) if c["eval_id"] != eid and evalroster.norm(c["name"]) == name]
         need(not same, f"같은 이름의 반이 이미 있어요: {name}")
         selfeval.add_class(app.db, d["id"], eid, name)
+        sync_entry(app, d)
     elif act == "refill":   # 전체 명렬을 올리거나 바꾼 뒤: 아직 아무도 안 들어온 반을 다시 채움(2026-12-16 "전체 명렬에서 읽어 오는것으로")
         need(app.evalcloud.connected(), "평가 클라우드에 연결해야 반을 채울 수 있어요.")
         filled = 0
-        for c in selfeval.classes(app.db, d["id"], d["eval_id"]):
+        sync_entry(app, d)   # 설문: 새 명렬로 '학번·이름 맞춰 보기'를 다시 맞춤
+        for c in ([] if evalselfseat.is_common(d) else selfeval.classes(app.db, d["id"], d["eval_id"])):   # 설문은 이름을 받아 올 때 붙임
             if not c["entered"] and not c["submitted"] and _cloud(fill_roster, app, d, c["eval_id"], c["name"]):
                 filled += 1
                 _cloud(trim_spare, app, c["eval_id"])
@@ -147,6 +161,7 @@ def selfeval_classes(app, q, body, did):
         if d["eval_id"] == eid:   # 지금 보던 반이면 남은 첫 반으로(없으면 아직 올리지 않은 평가로 돌아감)
             rest = [c["eval_id"] for c in have if c["eval_id"] != eid]
             evalwb.set_eval_id(app.db, d["id"], rest[0] if rest else None)
+        sync_entry(app, d)
         app.db.log("평가 작업대: 반 하나 지움(클라우드·이 PC)")
     else:
         raise ApiError(400, "알 수 없는 요청이에요")

@@ -74,4 +74,14 @@ CREATE TABLE IF NOT EXISTS eval_seteuk_src (
     rows TEXT NOT NULL DEFAULT '[]',  -- [{cls, no, name, lines: [[머리, 글]]}] JSON
     updated_at TEXT NOT NULL
 );
+
+-- 공통 QR 설문(2026-12-16 선생님 "일련번호 없애고 큐알코드 하나만으로, 이름과 학번을 입력"): 학생 기기가 스스로 만든 자리의
+-- 학번(sid)·이름 지문(nh = SHA-256(평가|학번|이름) 앞 12자, 이름 자체는 클라우드에 없음). 데스크가 전체 명렬과 맞춰 eval_seat.label 을 붙임
+CREATE TABLE IF NOT EXISTS eval_selfseat (
+    eval_id TEXT NOT NULL,
+    code TEXT NOT NULL,
+    sid TEXT NOT NULL,
+    nh TEXT NOT NULL DEFAULT '',
+    PRIMARY KEY (eval_id, code)
+);
 """

@@ -15,7 +15,7 @@ import re
 import time
 from datetime import datetime, timezone
 
-from . import studentai
+from . import evalselfseat, studentai
 from .evalcloud import EvalCloudError, SERVER, Ts, analyze_sheet, iso, make_write
 
 REFRESH_GAP = 20          # 초: 자리표가 클라우드 자리 목록을 다시 읽는 가장 짧은 간격
@@ -97,6 +97,7 @@ class Seats:
             return False
         _last_refresh[eval_id] = now
         seats = list(self.cloud.list(f"evals/{eval_id}/seats"))   # 인터넷으로 읽기는 DB 잠금 밖에서 (다른 화면이 멈추지 않게)
+        evalselfseat.record(self.db, eval_id, seats)   # 공통 QR 설문: 스스로 만든 자리는 이 PC 에 줄부터(2026-12-16)
         with self.db.lock, self.db.conn:   # 한 번에 쓰고 한 번만 저장
             self.db.conn.executemany(
                 "UPDATE eval_seat SET uid = ?, status = ?, done = ?, total = ?, submitted_at = ?, saved_at = ?, trace = ?, "
@@ -104,6 +105,7 @@ class Seats:
                 [(s.get("uid") or "", s.get("status") or "new", int(s.get("done") or 0), int(s.get("total") or 0),
                   iso(s.get("submittedAt")), iso(s.get("savedAt")), json.dumps(s.get("trace") or {}, ensure_ascii=False),
                   int(s.get("aiExtra") or 0), eval_id, s["id"]) for s in seats])
+        evalselfseat.label(self.db, getattr(self.cloud, "config", {}), eval_id)
         return True
 
     def seat_map(self, eval_id, refresh=True):

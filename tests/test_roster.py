@@ -50,6 +50,8 @@ class ApiTests(test_server.ServerTests):
         self.assertNotIn("김가온", logs)   # 기록에는 이름을 남기지 않음
         # 평가: 명렬 없이 35자리로 먼저 만든 반 → 전체 명렬을 올린 뒤 [refill] 로 채우고 남는 코드는 지움
         st, d = self.req("POST", "/api/evalwb", {"mode": "self"})
+        d["sheet"]["mode"] = "tablet"   # 인증코드 길은 태블릿 평가로 시험(설문은 공통 QR — tests/test_selfseat.py)
+        self.req("PUT", f"/api/evalwb/{d['id']}", {"sheet": d["sheet"]})
         did = d["id"]
         fake = FakeFirebase()
         try:

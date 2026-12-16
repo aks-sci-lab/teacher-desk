@@ -265,3 +265,9 @@ button.wb-el[aria-pressed="true"] { background: var(--ok-soft); color: var(--ok)
 
 /* 학생에게 열린 평가를 고칠 때 알림 한 줄 (12-16) — 옅은 바탕·글자색만 */
 .wb-live { margin: 0 0 var(--sp-2); padding: var(--sp-1) var(--sp-3); border-radius: var(--r-sm); background: var(--warn-soft); color: var(--warn); font-size: var(--t-sm); }
+/* 설문 공통 QR 카드(2026-12-16) */
+.wb-qr { width: 132px; height: 132px; flex: none; border: 1px solid var(--line); border-radius: var(--r-sm); }
+.wb-card-box .wb-warn-line { margin: 0; color: var(--danger); }
+.wb-qrtext { display: flex; flex-direction: column; gap: 6px; flex: 1; min-width: 0; }
+.wb-qrtext p { margin: 0; }
+.wb-code[data-st="in"], .wb-code[data-st="writing"] { background: var(--accent-soft); color: var(--accent); }

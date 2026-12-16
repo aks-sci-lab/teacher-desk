@@ -11,6 +11,8 @@ from tests.fake_firebase import FakeFirebase
 class AnswersAllTests(test_server.ServerTests):
     def test_one_book_all_classes(self):
         st, d = self.req("POST", "/api/evalwb", {"mode": "self"})
+        d["sheet"]["mode"] = "tablet"   # 인증코드 길은 태블릿 평가로 시험(설문은 공통 QR — tests/test_selfseat.py)
+        self.req("PUT", f"/api/evalwb/{d['id']}", {"sheet": d["sheet"]})
         did = d["id"]
         fake = FakeFirebase()
         try:
@@ -54,6 +56,8 @@ class AnswersAllTests(test_server.ServerTests):
 
     def test_needs_published_eval(self):
         st, d = self.req("POST", "/api/evalwb", {"mode": "self"})
+        d["sheet"]["mode"] = "tablet"   # 인증코드 길은 태블릿 평가로 시험(설문은 공통 QR — tests/test_selfseat.py)
+        self.req("PUT", f"/api/evalwb/{d['id']}", {"sheet": d["sheet"]})
         self.assertEqual(self.req("GET", f"/api/evalwb/{d['id']}/answers-all")[0], 400)
 
 

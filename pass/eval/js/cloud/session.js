@@ -101,15 +101,25 @@ export function createSession(client, evalId, rawCode, opts = {}) {
         if (!meta) throw new CloudError('이 평가를 찾지 못했어요. 주소를 다시 확인해 주세요.', 'notfound');
         if (meta.status === 'closed' || (meta.closesAt && Date.now() > meta.closesAt)) throw new CloudError('이 평가는 마감됐어요.', 'closed');
         if (meta.status !== 'open') throw new CloudError('아직 열리지 않은 평가예요. 선생님이 열어 줄 때까지 기다려 주세요.', 'notopen');
+        // 공통 QR 설문: 명렬이 있는 반이면 학번·이름이 명렬과 맞는지 먼저 봄(지문 문서가 있는지만, 이름은 클라우드에 없음)
+        const who = opts.selfSeat && opts.selfSeat.who;
+        if (who && meta.check && !opts.selfSeat.force && !(await client.get(`${evalRel}/who/${who}`))) {
+            throw new CloudError('학번과 이름이 명렬과 달라요. 다시 확인해 입력해 주세요.', 'who');
+        }
         let seat = null;
         try { seat = await client.get(seatRel); } catch (e) { if (e.kind !== 'denied') throw e; }
         if (!seat || seat.uid !== client.uid()) { // 규칙상 읽히면 내 자리지만, 주인을 직접 확인해 둔다
+            const self = opts.selfSeat; // 공통 QR 설문: 이 기기가 새 자리를 만듦(학번·이름 지문만, cloud/selfseat.js)
+            if (self && !meta.open) throw new CloudError('이 평가는 인증코드로 들어가요. 선생님께 받은 코드를 써 주세요.', 'code');
             try {
                 await client.commit([
-                    makeWrite(name(seatRel), { uid: client.uid(), status: 'in', claimedAt: SERVER }, { merge: true }),
+                    self && !seat
+                        ? makeWrite(name(seatRel), { uid: client.uid(), status: 'in', claimedAt: SERVER, sid: self.sid, nh: self.nh }, { create: true })
+                        : makeWrite(name(seatRel), { uid: client.uid(), status: 'in', claimedAt: SERVER }, { merge: true }),
                     makeWrite(name(`${evalRel}/members/${client.uid()}`), { code, at: SERVER }),
                 ]);
             } catch (e) {
+                if ((e.kind === 'denied' || e.kind === 'exists') && self) throw new CloudError('들어가지 못했어요. 평가가 열려 있는지 확인하고, 그래도 안 되면 선생님께 말해 주세요.', 'code');
                 if (e.kind === 'denied') throw new CloudError('인증코드가 맞지 않거나, 이미 다른 기기에서 쓰고 있는 코드예요. 다시 확인하고, 그래도 안 되면 선생님께 말해 주세요.', 'code');
                 throw e;
             }

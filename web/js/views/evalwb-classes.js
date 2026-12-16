@@ -76,7 +76,7 @@ export function classChips(wb) {
             onclick: () => (c.current ? null : call({ action: 'pick', eval_id: c.eval_id })),
             ondblclick: () => askName('반 이름 바꾸기', c.name, name => call({ action: 'rename', eval_id: c.eval_id, name }, '반 이름을 바꿨어요.')),
             oncontextmenu: e => { e.preventDefault(); remove(c); } },
-        el('b', c.name || '이 반'), el('span', `${ST[c.status] || c.status} · ${c.submitted}/${c.named || c.seats}`)),
+        el('b', c.name || '이 반'), el('span', `${ST[c.status] || c.status} · ${c.submitted}/${(d.sheet?.mode === 'self' && c.expected) || c.named || c.seats}`)),
         el('button.wb-class-x', { type: 'button', title: `${c.name || '이 반'} 지우기`, ariaLabel: `${c.name || '이 반'} 지우기`, onclick: () => remove(c) }, '✕'));
     return el('div.wb-classes',
         el('span.small.muted', '반'),
@@ -171,20 +171,21 @@ function addClass(d, list, call) {
     const picker = classPicker(d.stages?.class_names || [], list.map(c => c.key || c.name).filter(Boolean));
     const firstName = first ? el('input', { type: 'text', maxLength: 40, placeholder: '예) 1학년 3반' }) : null;
     const n = el('input', { type: 'number', min: 1, max: 120, value: 30, style: 'width: 6em' });
+    const common = d.sheet?.mode === 'self';   // 설문: 인증코드 없이 학번·이름(학생 수 칸 없음)
     const ok = () => {
         const names = picker.names();
         if (!names.length) { toast('더할 반을 하나 이상 골라 주세요.'); return; }
         m.close();
         call({ action: 'add', names, count: Number(n.value) || 30, first_name: firstName?.value.trim() || '' },
-            `${names.length === 1 ? josa(names[0], '을') : `반 ${names.length}개를`} 더했어요. 전체 명렬에 있는 반은 그 학생으로 채웠어요. [▶ 학생에게 열기]를 눌러 주세요.`);
+            `${names.length === 1 ? josa(names[0], '을') : `반 ${names.length}개를`} 더했어요. ${common ? '공통 QR 하나로 학번에 맞는 반에 들어와요.' : '전체 명렬에 있는 반은 그 학생으로 채웠어요.'} [▶ 학생에게 열기]를 눌러 주세요.`);
     };
     const m = modal({ title: '+ 반 더하기', wide: true, body: el('div.wb-form',
-        el('p.small', '문항은 그대로 같이 쓰고, 고른 반마다 인증코드·명렬·열기·답이 따로 생겨요.'),
+        el('p.small', common ? '문항은 그대로 같이 쓰고, 고른 반마다 열기·답이 따로 생겨요. 학생은 같은 QR 로 들어와 학번으로 자기 반에 가요.' : '문항은 그대로 같이 쓰고, 고른 반마다 인증코드·명렬·열기·답이 따로 생겨요.'),
         first ? el('label', el('span', '먼저 올린 반 이름'), firstName) : null,
         picker.node,
-        el('label', el('span', '명렬이 없는 반의 학생 수(인증코드 개수)'), n),
-        el('p.hint', '학교 전체 명렬에 있는 반은 그 학생 수와 이름으로 저절로 채워요. ',
+        common ? null : el('label', el('span', '명렬이 없는 반의 학생 수(인증코드 개수)'), n),
+        el('p.hint', common ? '들어온 학생 이름은 학교 전체 명렬과 맞춰 이 PC 에서만 붙여요. ' : '학교 전체 명렬에 있는 반은 그 학생 수와 이름으로 저절로 채워요. ',
             el('button.btn.small', { type: 'button', onclick: () => openWholeRoster() }, '📋 전체 명렬 보기·올리기')),
         el('div.wb-foot', el('span.grow'), el('button.btn.primary', { type: 'button', onclick: ok }, '고른 반 더하기'))) });
-    (firstName || n).focus();
+    (firstName || (common ? null : n))?.focus();
 }
