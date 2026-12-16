@@ -35,7 +35,7 @@
 .eb-abs-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 
 /* 아래 과목 줄 */
-.eb-board { flex: 1 1 0; min-height: 0; overflow: auto; display: grid; grid-template-columns: minmax(0, 1fr); gap: .45em;
+.eb-board { flex: 1 1 0; min-height: 0; overflow: auto; display: grid; grid-template-columns: minmax(0, 1fr); gap: .45em; align-content: start;
     padding: 0 .65em .55em; font-size: clamp(15px, calc(.75vw + .9vh), 30px); }
 .eb-board > .empty-state { align-self: center; }
 .eb-sub { display: flex; min-height: 0; background: var(--surface); border-radius: var(--r-lg); overflow: hidden; }
@@ -43,7 +43,7 @@
 .eb-sub-name b { font-size: 1.1em; overflow-wrap: anywhere; }
 .eb-sub-name span { font-size: max(var(--t-min), .82em); color: var(--muted); }
 .eb-sub-evs { flex: 1 1 0; display: flex; min-width: 0; padding: .4em .5em; gap: 0; }
-.eb-ev { flex: 2 1 0; min-width: 0; display: flex; flex-direction: column; padding: .1em .55em; border-left: 1px solid var(--line); border-radius: var(--r-sm); cursor: pointer;
+.eb-ev { flex: 2 1 0; min-width: 9em; display: flex; flex-direction: column; padding: .1em .55em; border-left: 1px solid var(--line); border-radius: var(--r-sm); cursor: pointer;
     transition: background-color .15s ease; }
 .eb-ev:first-child { border-left: 0; }
 .eb-ev:hover, .eb-ev:focus-visible { background: color-mix(in srgb, var(--surface-2) 55%, transparent); outline: none; }
@@ -64,8 +64,6 @@
 .eb-cls .ed-abs-line { margin-top: .1em; }
 .eb-cls .ed-abs { font-size: max(var(--t-min), .8em); }
 @media (max-width: 1100px) { .eb-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); } .eb-sub { flex-direction: column; } .eb-sub-name { width: auto; flex-direction: row; align-items: baseline; } }
-
- color: var(--muted); }
 
 /* 작은 창(결시 처리·채점 평가 잇기·새 평가) */
 .ed-pop { display: flex; flex-direction: column; gap: 8px; }

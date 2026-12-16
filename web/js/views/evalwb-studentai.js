@@ -105,12 +105,16 @@ export function openStudentAi(ctx) {
 export function aiStatusLine(sheet, evalStatus, get) {
     if (!aiBlocks(sheet).some(b => !b.it.off) || sheet.mode === 'paper') return null;
     const line = el('p.wb-aistat', '🤖 학생 AI: 확인 중…');
+    // 데스크 AI 가 꺼져 있으면 학생 질문마다 '답하지 못했어요'만 가고 질문 횟수가 줄어듦 → 열기 전부터 알림 (12-16 시뮬레이션)
+    const aiOff = () => { line.className = 'wb-aistat warn'; line.textContent = `🤖 학생 AI: 데스크 AI 가 꺼져 있어 학생 질문에 답하지 못해요. ${evalStatus === 'open' ? '' : '열기 전에 '}⚙ 설정 → AI 에서 켜 주세요.`; };
     if (evalStatus !== 'open') {
         line.textContent = '🤖 학생 AI: 평가를 열면 이 PC 의 데스크 AI 가 학생 질문에 답해요(평가 중엔 데스크를 켜 두세요).';
+        get().then(st => { if (st.ai_on === false) aiOff(); }).catch(() => {});
         return line;
     }
     const load = () => get().then(st => {
         line.className = 'wb-aistat';
+        if (st.ai_on === false) { aiOff(); return; }
         if (!st.connected) { line.textContent = '🤖 학생 AI: 평가 클라우드 연결이 끊겨 답하지 못해요. ⚙ 설정 → 평가 클라우드에서 다시 연결해 주세요.'; line.classList.add('warn'); return; }
         const parts = [`답 ${st.answered}개`];
         if (st.failed) parts.push(`못 한 것 ${st.failed}개`);

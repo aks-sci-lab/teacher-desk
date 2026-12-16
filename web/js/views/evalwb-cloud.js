@@ -7,7 +7,8 @@ import { showView } from '../shell.js';
 import { checkSheet } from './evalwb-sheet.js';
 import { aiStatusLine } from './evalwb-studentai.js';
 import { rosterCard, seatBoard } from './evalwb-seats.js';
-import { classChips, classPicker } from './evalwb-classes.js';
+import { classChips, classPicker, liveInfo, liveConfirm } from './evalwb-classes.js';
+import { openConnectPopup } from './evalcloud.js';
 
 const aiState = () => api.get('/api/evalcloud/studentai');
 
@@ -15,11 +16,14 @@ const STATUS = { draft: '준비 중 (학생은 아직 못 들어와요)', open: 
 const clock = utc => new Date(`${utc.replace(' ', 'T')}Z`).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
 const copy = guarded(async (text, msg) => { await navigator.clipboard.writeText(text); toast(msg); });
 
-function needCloud() {
+// 연결은 이 화면 위 팝업에서(설정 화면으로 옮겨 가면 평가로 돌아오는 길이 없었음, 12-16 시뮬레이션). 연결되면 작업대를 다시 그림
+function needCloud(wb) {
     return el('div.wb-card-box',
         el('h3', '평가 클라우드에 한 번 연결해 주세요'),
         el('p.small', '학생 태블릿으로 평가를 보내고 답을 받아 오는 길이에요. 선생님 계정을 한 번만 연결하면 돼요.'),
-        el('button.btn.primary', { type: 'button', onclick: () => { showView('settings'); openSettings('evalcloud'); } }, '⚙ 설정 → 평가 클라우드 열기'));
+        el('div.row',
+            el('button.btn.primary', { type: 'button', onclick: () => openConnectPopup(() => wb.reload()) }, '☁ 평가 클라우드 연결하기'),
+            el('button.btn', { type: 'button', title: '설정 화면에서 열기(올린 평가 목록도 거기에)', onclick: () => { showView('settings'); openSettings('evalcloud'); } }, '⚙ 설정에서 열기')));
 }
 
 // picker: 처음 올릴 때 반 고르기(classPicker — 여럿 골라도 되고 비워도 됨, 2026-12-16)
@@ -58,9 +62,11 @@ function askHours(classes, cur, run) {
 // 진행 위쪽: 올리기·열기. wb: { cur, reload(), sheet() }
 export function openStep(wb) {
     const d = wb.cur;
-    if (!d.cloud) return needCloud();
+    if (!d.cloud) return needCloud(wb);
     const warns = checkSheet(wb.sheet());
     const publish = (count, names = []) => guarded(async () => {
+        const live = count ? null : liveInfo(d);   // 고친 문항 다시 올리기: 열린·답 받은 평가면 학생 화면이 바뀐다고 먼저 묻기 (2026-12-16)
+        if (live && !(await liveConfirm(live, { publish: true }))) return;
         const r = await api.post(`/api/evalwb/${d.id}/publish`, { count, class_name: names[0] || '' });
         if (names.length > 1) {   // 나머지 반은 반 더하기로 한 번에(반마다 클라우드 평가 하나)
             try {

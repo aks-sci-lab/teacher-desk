@@ -98,6 +98,8 @@ class ApiTests(test_server.ServerTests):
             st, v = self.req("GET", f"/api/evalwb/{did}/selfview")
             self.assertEqual(st, 200)
             self.assertEqual([it["kind"] for it in v["items"]], ["lines"] * 5)   # 2026-12-09 학기 자기 평가서 다섯 칸
+            # 표 머리는 긴 물음 대신 카드 제목(번호 뺀 것) — 12-16 시뮬레이션
+            self.assertTrue(all(it["head"] and not it["head"][0].isdigit() for it in v["items"]))
             s = v["students"][0]
             self.assertEqual((s["label"], s["answers"]["s1"][0], s["answers"]["s2"]), ("1 김가온", 0, "그래프를 그렸다"))
             with patch("desk.selfeval.summarize", return_value={"reply": "요약", "model": "가짜", "students": 1}) as sm:

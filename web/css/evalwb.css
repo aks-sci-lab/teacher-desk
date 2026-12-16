@@ -241,6 +241,8 @@ button.wb-el[aria-pressed="true"] { background: var(--ok-soft); color: var(--ok)
 .sv-pt { display: inline-block; min-width: 1.6em; text-align: center; border-radius: var(--r-sm); background: var(--accent-soft); color: var(--accent); font-weight: 700; margin-right: 2px; }
 .sv-pt[data-low="1"] { background: var(--warn-soft); color: var(--warn); }
 .sv-txt { max-width: 22em; }
+.sv-no, .sv-name, .sv-st { white-space: nowrap; }   /* 이름·'입장 전'이 두 줄로 쪼개지지 않게 (12-16 시뮬레이션) */
+.sv-table th { min-width: 6em; }
 .sv-flag { background: var(--warn-soft); color: var(--warn); border-radius: var(--r-sm); padding: 1px var(--sp-2); font-size: var(--t-sm); white-space: nowrap; }
 .sv-pop { padding: var(--sp-2) var(--sp-5) var(--sp-5); }
 .sv-pop section { margin-bottom: var(--sp-3); }
@@ -255,3 +257,6 @@ button.wb-el[aria-pressed="true"] { background: var(--ok-soft); color: var(--ok)
 /* 카드 복사(2026-12-16) — 오른쪽 위 작은 단추, 늘 보이게(태블릿·터치) */
 .wb-card .wb-copy { position: absolute; top: 6px; right: 8px; font-size: var(--t-sm, 13px); border-radius: var(--r-pill); padding: 2px 8px; }
 .wb-card .wb-copy:hover { background: var(--surface-2); color: var(--ink); }
+
+/* 학생에게 열린 평가를 고칠 때 알림 한 줄 (12-16) — 옅은 바탕·글자색만 */
+.wb-live { margin: 0 0 var(--sp-2); padding: var(--sp-1) var(--sp-3); border-radius: var(--r-sm); background: var(--warn-soft); color: var(--warn); font-size: var(--t-sm); }
