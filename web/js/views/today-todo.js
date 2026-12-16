@@ -8,6 +8,7 @@ import { openItem } from './inbox.js';
 import { openCalendar } from './calendar.js';
 import { ddayOf } from './today-merge.js';
 import { undoToast } from '../undo.js';
+import { rowMenu, copyItem } from '../ctxmenu.js';
 
 export const DRAG_TYPE = 'application/x-desk-todo';
 const REORDER = 'application/x-desk-reorder';
@@ -171,6 +172,18 @@ export function todoBox(r) {
     refocus(input, 'todo-add');
     const open = r.todos.filter(t => !t.done).map(t => t.id);   // 오늘 칸에 간 할 일까지 포함한 전체 순서
     const shown = r.mine.map(t => t.id);
+    // 12-16 '복사 기능이 필요한 곳': 같은 글·날짜·시각으로 바로 아래 한 줄 (끝낸 줄을 복사하면 안 끝낸 새 줄) — 알림 [되돌리기]
+    const copyTodo = guarded(async t => {
+        const made = await api.post('/api/todos', { text: t.text, date: t.date || null, time: t.time || null, origin: 'manual' });
+        const ids = open.filter(id => id !== made.id);
+        const at = ids.indexOf(t.id);
+        if (at >= 0) {   // 끝낸 줄을 복사하면 새 줄은 내 목록 맨 아래(서버 기본)
+            ids.splice(at + 1, 0, made.id);
+            await api.put('/api/todos/order', { ids });
+        }
+        toast('할 일을 바로 아래에 복사했어요', 'info', 3500, { action: { label: '되돌리기', onClick: guarded(async () => { await api.del(`/api/todos/${made.id}`); rerender(); }) } });
+        rerender();
+    });
     const step = (t, d) => {   // ▲▼ (끌기 어려운 화면): 보이는 바로 옆 줄과 자리 바꿈
         const i = shown.indexOf(t.id), j = i + d;
         if (i < 0 || j < 0 || j >= shown.length) return;
@@ -195,6 +208,12 @@ export function todoBox(r) {
                 el('button', { title: '아래로', onclick: () => step(t, 1) }, '▼')),
             el('button.ai-x', { title: t.hide_key ? '할 일에서 지우기 (AI 요약의 원래 줄로 되돌림)' : '할 일에서 지우기', onclick: () => del(t) }, '✕'),
             (openNotes.has(t.id) || (t.notes || []).length) && !t.done ? notesBox(t) : null);
+        rowMenu(node, () => [
+            copyItem(() => copyTodo(t), '같은 글·날짜로 바로 아래에 할 일을 하나 더 만들어요'),
+            !t.done && { label: '✎ 메모', onclick: () => { openNotes.add(t.id); rerender(); } },
+            '-',
+            { label: '지우기', danger: true, onclick: () => del(t) },
+        ], { skip: e => e.target.matches('input[type=text]') });
         if (!t.done) {
             node.draggable = true;
             node.addEventListener('dragstart', e => {
