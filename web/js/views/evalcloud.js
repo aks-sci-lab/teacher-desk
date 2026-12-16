@@ -114,3 +114,30 @@ export function evalCloudBox() {
     paint();
     return item('평가 클라우드 수행평가 학생 태블릿 Firebase 계정 규칙 답 받아 오기 인증코드', box);
 }
+
+// 평가 작업대 진행 단계에서 바로 연결하는 팝업 (12-16 시뮬레이션: 설정 화면으로 옮겨 간 뒤 평가로 돌아오는 길이 없었음).
+// 연결되면 규칙 한 줄·[📋 규칙 복사]와 [평가로 돌아가기]만 보여 주고, 닫으면 onDone(작업대 다시 그리기)
+export function openConnectPopup(onDone) {
+    const box = el('div.ecl.modal-pad');
+    let connected = false;
+    const m = modal({ title: '평가 클라우드 연결', body: box, onClose: () => { if (connected) onDone?.(); } });
+    const paint = guarded(async () => {
+        const st = await api.get('/api/evalcloud');
+        connected = !!st.connected;
+        if (!connected) {
+            clear(box, el('p.small', '학생 태블릿으로 평가를 보내고 답을 받아 오는 길이에요. 선생님 계정을 한 번만 연결하면 돼요.'), consoleSteps(), connectForm(paint));
+            return;
+        }
+        clear(box, el('p', el('b', '✅ 연결됨'), ` · ${st.email}`), rulesLine(st),
+            el('div.row',
+                el('button.btn.small', { type: 'button', onclick: guarded(async () => {
+                    const r = await api.post('/api/evalcloud', { action: 'rules' });
+                    await copy(r.text);
+                    toast('합친 규칙을 복사했어요. Firestore → 규칙 칸을 전부 지우고 붙여 넣은 뒤 [게시]를 누르세요.', 'info', 8000);
+                }) }, '📋 규칙 복사'),
+                link('규칙 화면 열기', `${CONSOLE}/firestore/databases/-default-/rules`),
+                el('span.grow'),
+                el('button.btn.primary', { type: 'button', onclick: () => m.close() }, '평가로 돌아가기')));
+    });
+    paint();
+}
