@@ -6,7 +6,8 @@ const path = require('node:path');
 const vm = require('node:vm');
 
 const WEB = path.join(__dirname, '..', 'web', 'js');
-const uiSource = fs.readFileSync(path.join(WEB, 'ui.js'), 'utf8').replace(/^import .*;\n/gm, '').replace(/^export /gm, '');
+const uiSource = (fs.readFileSync(path.join(WEB, 'winsize.js'), 'utf8') + fs.readFileSync(path.join(WEB, 'ui.js'), 'utf8'))   // ui.js 가 winsize.js(팝업 크기 바꾸기)를 씀
+   .replace(/^import .*;\n/gm, '').replace(/^export /gm, '');
 
 function makeEl(tag) {
     const cls = new Set();

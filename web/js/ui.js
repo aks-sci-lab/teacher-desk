@@ -1,6 +1,7 @@
 // 화면 부품 도우미 (요소 만들기, 알림, 날짜 표시)
 import { logUse } from './uselog.js';
 import { dateRanges } from './datemarks.js';
+import { makeResizable } from './winsize.js';
 
 // el('div.card#id', {onclick, title}, 자식...) — 글자는 textContent 로만 넣어 안전하게
 export function el(spec, attrs, ...children) {
@@ -286,6 +287,7 @@ export function makeDraggable(box, handle, opts = {}) {
     const onDbl = e => {
         if (e.target?.closest?.('button, a, input, select, textarea, label')) return;
         apply(0, 0);
+        opts.onReset?.();   // 크기도 처음대로 (팝업 크기 바꾸기, 12-16)
     };
     handle.addEventListener('pointerdown', onDown);
     handle.addEventListener('dblclick', onDbl);
@@ -311,7 +313,7 @@ export function closeModals({ keepDirty = true } = {}) {
     }
 }
 
-// 팝업 창: modal({ title, body, actions, foot }) → { close, box, setFoot }. Esc·바깥을 누르면 닫힘, 머리줄로 끌어 옮기기 가능
+// 팝업 창: modal({ title, body, actions, foot }) → { close, box, setFoot }. 화면 가운데에 뜸. Esc·바깥을 누르면 닫힘, 머리줄로 끌어 옮기기·가장자리로 크기 바꾸기
 // actions: 머리 오른쪽 작은 단추(예전 방식). foot: 아래 단추 줄 — 내용이 길어도 늘 보임(UI 규칙 3, 주 단추는 오른쪽 끝)
 // backdropClose: 바깥(어두운 곳)을 누르면 닫기 — 입력 중인 양식은 false (잘못 눌러 쓴 내용을 잃지 않게)
 // size: 'small'(확인 창) · 'wide' · 'big'(학사 시간표·달력처럼 화면 거의 다) / keep: 메뉴를 바꿔도 닫지 않음
@@ -319,11 +321,13 @@ export function closeModals({ keepDirty = true } = {}) {
 export function modal({ title, body, actions = [], foot = null, wide = false, size = '', onClose, backdropClose = true, keep = false, guard = true, focusBack = null }) {
     const prev = document.activeElement;
     let drag = null;
+    let sizer = null;
     let closed = false;
     const close = () => {
         if (closed) return;
         closed = true;
         drag?.destroy();
+        sizer?.destroy();
         back.remove();
         const i = openModals.indexOf(entry);
         if (i >= 0) openModals.splice(i, 1);
@@ -365,7 +369,9 @@ export function modal({ title, body, actions = [], foot = null, wide = false, si
         el('div.modal-body', body),
         footEl);
     setFoot(foot);
-    drag = makeDraggable(box, head);
+    // 화면 가운데에 뜨고, 머리를 끌어 옮기고, 가장자리·아래 모서리를 끌어 크기 바꾸기 (선생님 12-16). 머리 두 번 누르면 처음 자리·크기
+    sizer = makeResizable(box, { minW: size === 'small' ? 300 : 360 });
+    drag = makeDraggable(box, head, { onReset: () => sizer.reset() });
     const back = el('div.modal-back', { onclick: e => { if (backdropClose && e.target === back) requestClose(); } }, box);
     // data-autosave 칸(고치면 바로 저장되는 칸)은 닫을 때 묻지 않음 (12-10 점검 고-9: 진도표 차시 이름)
     const markDirty = e => { if (guard && e.isTrusted && /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) && !e.target.closest('[data-autosave]')) dirty = true; };

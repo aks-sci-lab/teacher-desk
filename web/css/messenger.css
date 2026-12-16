@@ -154,7 +154,7 @@ body.desk-file-dragging #mdock-rail { position: relative; z-index: 36; }
 #mpop .mc { flex: none; max-height: none; padding: 6px 10px 8px; }
 #mpop .mc.tall { flex: none; border-top: 0; }
 #mpop .mc.tall .mc-body { flex: none; min-height: 150px; }
-@keyframes mpop-in { from { transform: translateY(6px); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes mpop-in { from { scale: .96; opacity: 0; } }   /* 12-16 아래에서 올라오지 않고 제자리에서 나타남 */
 body:has(#mpop:not([hidden])) #mnotify { visibility: hidden; }
 .msgr .md-file.open { white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; text-align: left; cursor: pointer; color: var(--ink); font: inherit; font-size: var(--t-sm); }
 .msgr .md-file.open:hover { border-color: var(--accent); background: var(--accent-soft); }
