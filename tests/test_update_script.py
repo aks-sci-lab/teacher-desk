@@ -62,14 +62,42 @@ class BatTests(unittest.TestCase):
     def test_manual_update_checks_signature_and_does_not_wait_forever(self):
         ps = make_bats.UPDATE_PS
         self.assertIn("desk.updsig", ps)
-        runs = re.findall(r"; robocopy \(.*?\| Out-Null", ps)
+        runs = re.findall(r"robocopy \(Join-Path.*?/NP", ps)
         self.assertEqual(len(runs), 2, runs)
         for run in runs:
-            self.assertIn("/R:3 /W:2", run)
+            self.assertRegex(run, r"/R:[23] /W:2")   # 프로그램 파일은 /R:2 를 세 번 돌림(사이에 남은 업무 데스크 끄기)
         self.assertNotIn("/MIR", ps)
         self.assertNotIn("/PURGE", ps)
         self.assertIn("$ProgressPreference = 'SilentlyContinue'", ps)
         self.assertNotIn("  ", ps)   # 한 줄 한도(8000자)를 넘지 않게 빈칸을 줄여 둠
+
+    def test_manual_update_stops_leftover_desk_and_retries(self):
+        """학교 PC 12-16: 파이썬이 뒤에 남아 파일이 잠겨 robocopy 10 으로 멈춤 → 남은 업무 데스크를 끄고 세 번까지 다시 해 봄."""
+        ps = make_bats.UPDATE_PS
+        stop, loop, copy = ps.index("$stop = {"), ps.index("for ($i = 1; $i -le 3"), ps.index("robocopy (Join-Path $new 'teacher-desk')")
+        self.assertLess(stop, loop)
+        self.assertLess(loop, copy, "다시 해 보기 안에서 복사")
+        self.assertLess(ps.index("& $stop", loop), copy, "복사 전에 남은 업무 데스크를 끔")
+        self.assertIn("$p.ProcessId -ne $PID", ps)               # 업데이트 창 자신은 끄지 않음
+        self.assertIn("$e.StartsWith($low + '\\')", ps)          # 이 폴더 안의 파이썬만 (다른 파이썬은 그대로)
+        self.assertIn("$c.Contains('desk.py')", ps)
+        self.assertNotIn("Get-CimInstance", ps)                  # PowerShell 7 에서 불리면 모듈이 섞임
+        self.assertNotIn("taskkill", ps)
+
+    def test_manual_update_names_blocked_files(self):
+        ps = make_bats.UPDATE_PS
+        fail = ps[ps.index("if ($rc -ge 8)"):]
+        self.assertLess(fail.index("바꾸지 못한 파일"), fail.index("throw"), "멈추기 전에 막힌 파일을 보여 줌")
+        self.assertIn("([A-Za-z]:\\\\.+)$", fail)                  # robocopy 오류 줄에서 파일 경로만(한국어·영어 윈도우 둘 다)
+
+    def test_update_bat_runs_the_same_script(self):
+        """한 줄 한도 때문에 update-desk.bat 은 UTF-8 base64 로 담음 → 풀면 UPDATE_PS 와 같아야 함."""
+        import base64
+        text = (ROOT / "update-desk.bat").read_bytes().decode("cp949")
+        line = next(l for l in text.split("\r\n") if "FromBase64String" in l)
+        self.assertIn("-Command \"iex ([Text.Encoding]::UTF8.GetString(", line)
+        b64 = re.search(r"'([A-Za-z0-9+/=]+)'", line).group(1)
+        self.assertEqual(base64.b64decode(b64).decode("utf-8"), make_bats.UPDATE_PS)
 
 
 class RepoShapeTests(unittest.TestCase):
