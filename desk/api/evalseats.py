@@ -5,7 +5,7 @@ desk/api/__init__.py 의 MODULES 목록으로 불러 길(@api)을 등록합니�
 """
 
 from ..server import *  # noqa: F401,F403  공통 도우미(need·api 등)
-from .. import evalbook, evalcloud, evalseats, evalwb, studentai
+from .. import evalbook, evalcloud, evalroster, evalseats, evalwb, selfeval, studentai
 
 
 def _run(fn, *args, **kwargs):
@@ -45,7 +45,11 @@ def evalseats_roster(app, q, body, did):
         s.clear_roster(d["eval_id"])
         app.db.log("평가 자리표: 명렬 지움")
         return _run(s.seat_map, d["eval_id"], refresh=False)
-    if body.get("class"):
+    if body.get("desk"):   # 데스크 명렬에서 이 반(2026-12-16 선생님 "명렬이 있는데 왜 명렬은 참고 안해?")
+        cls = next((c for c in selfeval.classes(app.db, d["id"], d["eval_id"]) if c["current"]), {})
+        rows = evalroster.for_class(app.db, app.config, cls.get("name", ""))
+        need(rows, f"데스크 명렬에 {cls.get('name') or '이 반'} 학생이 없어요. 채점 앱에서 학년 명렬을 올리거나 붙여 넣어 주세요.")
+    elif body.get("class"):
         rows = [{"no": r["number"], "name": r["name"]} for r in app.db.students()]
         need(rows, "우리 반 명단이 비어 있어요. ⚙ 설정 → 학생 명단에서 먼저 넣어 주세요.")
     elif isinstance(body.get("rows"), list):

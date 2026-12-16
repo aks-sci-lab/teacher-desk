@@ -81,6 +81,8 @@ def _tablet(db, draft_id, grade):
         if not cloud or cloud["status"] == "deleted":
             continue
         seats = db.query("SELECT label, serial, status FROM eval_seat WHERE eval_id = ? ORDER BY serial, code", (c["eval_id"],))
+        if any(s["label"] for s in seats):   # 명렬을 넣었으면 명렬 학생이 전체(남는 인증코드는 세지 않음, 2026-12-16 '/35' 고침)
+            seats = [s for s in seats if s["label"] or s["status"] == "submitted"]
         done = sum(1 for s in seats if s["status"] == "submitted")
         absent = []
         if cloud["status"] == "closed":

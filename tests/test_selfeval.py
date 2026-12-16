@@ -42,8 +42,8 @@ class PromptTests(unittest.TestCase):
 class ClassNameTests(unittest.TestCase):
     def test_class_names_from_plan(self):
         from desk import evalplan
-        self.assertEqual(evalplan.class_names("1", "1~3반"), ["1학년 1반", "1학년 2반", "1학년 3반"])
-        self.assertEqual(evalplan.class_names("2학년", "4반, 6반"), ["2학년 4반", "2학년 6반"])
+        self.assertEqual(evalplan.class_names("1", "1~3반"), ["1-1", "1-2", "1-3"])   # 브리핑과 같은 양식(12-16)
+        self.assertEqual(evalplan.class_names("2학년", "4반, 6반"), ["2-4", "2-6"])
         self.assertEqual(evalplan.class_names("", "1, 2"), ["1반", "2반"])
         self.assertEqual(evalplan.class_names("1", ""), [])
 
@@ -89,7 +89,7 @@ class ApiTests(test_server.ServerTests):
             st, r = self.req("POST", f"/api/evalwb/{did}/classes", {"action": "pick", "eval_id": first})
             self.assertTrue(r["classes"][0]["current"])
             st, r = self.req("POST", f"/api/evalwb/{did}/classes", {"action": "rename", "eval_id": first, "name": "1학년 1반"})
-            self.assertEqual(r["classes"][0]["name"], "1학년 1반")
+            self.assertEqual(r["classes"][0]["name"], "1-1")   # 한 양식으로 맞춤(12-16)
             # 모아 보기: 받아 온 답(가짜로 이 PC 에 넣음)
             code = self.app.db.one("SELECT code FROM eval_seat WHERE eval_id = ? ORDER BY rowid", (first,))["code"]
             self.app.db.execute("UPDATE eval_seat SET label = '1 김가온', serial = 1, status = 'submitted' WHERE eval_id = ? AND code = ?", (first, code))
@@ -105,10 +105,75 @@ class ApiTests(test_server.ServerTests):
             with patch("desk.selfeval.summarize", return_value={"reply": "요약", "model": "가짜", "students": 1}) as sm:
                 st, r = self.req("POST", f"/api/evalwb/{did}/selfsum", {})
             self.assertEqual((st, r["reply"]), (200, "요약"))
-            self.assertEqual(sm.call_args.args[3], "1학년 1반")
+            self.assertEqual(sm.call_args.args[3], "1-1")
             # 평가를 지우면 반 칩도
             self.assertEqual(self.req("DELETE", f"/api/evalwb/{did}")[0], 200)
             self.assertIsNone(self.app.db.one("SELECT 1 FROM eval_class WHERE draft_id = ?", (did,)))
+        finally:
+            self.req("POST", "/api/evalcloud", {"action": "disconnect"})
+            fake.close()
+
+    def test_one_name_form_desk_roster_and_tidy(self):
+        """2026-12-16 선생님 "양식이 안맞는거 같아"·"명렬이 있는데 왜 명렬은 참고 안해?":
+        반 이름은 '1-1' 한 양식, 데스크 명렬이 있는 반은 그 인원·이름으로, 겹친 반은 안 쓴 쪽을 저절로 지움."""
+        roster = [{"id": "10101", "g": 1, "ban": 1, "no": 1, "name": "김가온"}, {"id": "10102", "g": 1, "ban": 1, "no": 2, "name": "이하늘"},
+                  {"id": "10103", "g": 1, "ban": 1, "no": 3, "name": "박나래"}, {"id": "10201", "g": 1, "ban": 2, "no": 1, "name": "최바다"},
+                  {"id": "10202", "name": "정새벽"}]   # 학번만 있는 줄도
+        self.app.db.execute("INSERT INTO exam_kv (dbn, store, key, kind, value, updated_at) VALUES ('essay-grader','k','ROSTER','json',?,'2026-12-16')",
+                            (json.dumps(roster, ensure_ascii=False),))
+        st, d = self.req("POST", "/api/evalwb", {"mode": "self"})
+        did = d["id"]
+        fake = FakeFirebase()
+        try:
+            self.env.config.values.update(fake.config_values())
+            self.req("POST", "/api/evalcloud", {"action": "create", "email": "a@b.kr", "password": "pw-123456"})
+            first = self.req("POST", f"/api/evalwb/{did}/publish", {"count": 35, "class_name": "1학년 1반"})[1]["eval_id"]
+            labels = [r["label"] for r in self.app.db.query("SELECT label FROM eval_seat WHERE eval_id = ? ORDER BY serial", (first,))]
+            self.assertEqual(labels, ["1 김가온", "2 이하늘", "3 박나래"])   # 35 가 아니라 명렬 3명
+            self.assertEqual(self.req("POST", f"/api/evalwb/{did}/classes", {"action": "add", "names": ["1-1"], "count": 35})[0], 400)
+            st, r = self.req("POST", f"/api/evalwb/{did}/classes", {"action": "add", "names": ["1학년 2반", "1학년 3반"], "count": 35})
+            self.assertEqual(st, 200)
+            self.assertEqual([(c["name"], c["seats"]) for c in r["classes"]], [("1-1", 3), ("1-2", 2), ("1-3", 35)])
+            self.assertEqual(r["filled"], 1)
+            ids = {c["name"]: c["eval_id"] for c in r["classes"]}
+            self.assertEqual(self.req("POST", f"/api/evalwb/{did}/roster", {"desk": True})[0], 400)   # 지금 반 1-3 은 데스크 명렬에 없음
+            self.req("POST", f"/api/evalwb/{did}/classes", {"action": "pick", "eval_id": first})
+            st, m = self.req("POST", f"/api/evalwb/{did}/roster", {"desk": True})
+            self.assertEqual((st, [x["label"] for x in m["seats"]][:3]), (200, ["1 김가온", "2 이하늘", "3 박나래"]))
+            self.assertEqual(self.req("POST", f"/api/evalwb/{did}/classes", {"action": "rename", "eval_id": ids["1-3"], "name": "1학년 2반"})[0], 400)
+            # 예전 판에서 생긴 겹친 반(다른 양식 이름): 안 쓴 쪽은 저절로 지우고, 둘 다 쓴 반은 남겨 알림
+            sheet = {"v": 1, "title": "t", "pages": [{"acts": [{"items": [{"id": "s1", "kind": "lines", "ask": "a"}]}]}]}
+
+            def legacy(name, used=False):
+                eid = self.app.evalcloud.publish("t", sheet, count=1)["eval_id"]
+                selfeval.add_class(self.app.db, did, eid, name)
+                if used:
+                    self.app.db.execute("UPDATE eval_seat SET status = 'submitted', uid = 'u' WHERE eval_id = ?", (eid,))
+                return eid
+            spare2 = legacy("1학년 2반")
+            used3 = legacy("1학년 3반", used=True)
+            legacy("1-1", used=True)
+            self.app.db.execute("UPDATE eval_seat SET uid = 'u2' WHERE eval_id = ? AND serial = 1", (first,))
+            st, r = self.req("POST", f"/api/evalwb/{did}/classes", {"action": "tidy"})
+            self.assertEqual(st, 200)
+            self.assertEqual((r["dropped"], r["left"]), (2, ["1-1"]))
+            names = sorted(c["name"] for c in r["classes"])
+            self.assertEqual(names, ["1-1", "1-1", "1-2", "1-3"])
+            got = {c["eval_id"] for c in r["classes"]}
+            self.assertNotIn(spare2, got)
+            self.assertNotIn(ids["1-3"], got)   # 안 쓴 원래 1-3 대신 답이 있는 반을 남김
+            self.assertIn(used3, got)
+            self.assertFalse(any(k.startswith(f"evals/{spare2}") for k in fake.docs))
+            # 명렬 없이 35자리로 먼저 올린 반도 정리 때 데스크 명렬로 채우고 남는 코드는 지움('/35' → '/2')
+            self.app.db.execute("INSERT INTO exam_kv (dbn, store, key, kind, value, updated_at) VALUES ('essay-grader','k','ROSTER','json',?,'2026-12-16') "
+                                "ON CONFLICT(dbn, store, key) DO UPDATE SET value = excluded.value",
+                                (json.dumps(roster + [{"id": "10401", "name": "김가온"}, {"id": "10402", "name": "이하늘"}], ensure_ascii=False),))
+            late = self.req("POST", f"/api/evalwb/{did}/classes", {"action": "add", "names": ["1-5"], "count": 35})[1]["classes"][-1]["eval_id"]
+            selfeval.add_class(self.app.db, did, late, "1-4")   # 예전에 명렬 없이 만든 반이라고 치고 이름만 바꿈
+            r = self.req("POST", f"/api/evalwb/{did}/classes", {"action": "tidy"})[1]
+            c4 = next(c for c in r["classes"] if c["eval_id"] == late)
+            self.assertEqual((r["filled"], c4["seats"], c4["named"]), (1, 2, 2))
+            self.assertEqual(sum(1 for k in fake.docs if k.startswith(f"evals/{late}/seats/") and k.count("/") == 3), 2)
         finally:
             self.req("POST", "/api/evalcloud", {"action": "disconnect"})
             fake.close()

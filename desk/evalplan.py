@@ -414,6 +414,7 @@ def draft_stages(db, did):
 
 
 def class_names(grade, classes):
-    """반 더하기 팝업이 미리 골라 둘 반 이름: ('1', '1~3반') → ['1학년 1반', '1학년 2반', '1학년 3반']. 학년 숫자가 없으면 '1반'."""
+    """반 더하기 팝업이 미리 골라 둘 반 이름: ('1', '1~3반') → ['1-1', '1-2', '1-3'] — 브리핑·나이스와 같은 한 양식
+    (2026-12-16 선생님 "양식이 안맞는거 같아"). 학년 숫자가 없으면 '1반'."""
     g = re.search(r"\d+", grade or "")
-    return [f"{g.group()}학년 {n}반" if g else f"{n}반" for n in parse_classes(classes)]
+    return [f"{int(g.group())}-{n}" if g else f"{n}반" for n in parse_classes(classes)]

@@ -51,12 +51,12 @@ function askHours(classes, cur, run) {
         pick ? el('p.small', '열 반을 고르세요.') : null,
         pick,
         el('p.small', '정한 시간이 지나면 학생은 더 쓸 수 없어요(나중에 다시 열 수 있어요).'),
-        el('div.row', [1, 2, 3, 24].map(h => el('button.btn.primary', { type: 'button', onclick: guarded(async () => {
+        el('div.row', [1, 2, 3, 24, 72, 168].map(h => el('button.btn.primary', { type: 'button', onclick: guarded(async () => {
             const chosen = ids();
             if (!chosen.length) { toast('열 반을 하나 이상 골라 주세요.'); return; }
             m.close();
             await run(h, chosen);
-        }) }, h === 24 ? '하루' : `${h}시간`)))) });
+        }) }, h >= 24 ? (h === 24 ? '하루' : `${h / 24}일`) : `${h}시간`)))) });   // 7일까지(2026-12-16 선생님)
 }
 
 // 진행 위쪽: 올리기·열기. wb: { cur, reload(), sheet() }

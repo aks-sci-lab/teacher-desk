@@ -32,11 +32,35 @@ export function liveConfirm(info, { publish = false } = {}) {
     });
 }
 
+// 반 정리(2026-12-16 선생님 "양식이 안맞는거 같아"·"명렬이 있는데 왜 명렬은 참고 안해?"): 이름이 '1-1' 한 양식이 아니거나
+// 같은 반이 겹치거나 명렬 없는 반이 있으면, 이 평가를 처음 그릴 때 한 번 서버에 맡김(답 없는 겹친 반은 저절로 지움·데스크 명렬로 채움).
+const tidied = new Map();   // 평가 번호 → 남은 겹친 반 이름들(답이 있어 그대로 둔 것)
+function needTidy(list) {
+    const keys = list.map(c => c.key).filter(Boolean);
+    return list.some(c => c.name && c.key !== c.name) || new Set(keys).size < keys.length
+        || list.some(c => !c.named && !c.entered && !c.submitted && c.status !== 'open');
+}
+async function tidyOnce(wb) {
+    const d = wb.cur;
+    if (tidied.has(d.id) || !d.cloud) return;
+    tidied.set(d.id, []);
+    try {
+        const r = await api.post(`/api/evalwb/${d.id}/classes`, { action: 'tidy' });
+        tidied.set(d.id, r.left || []);
+        const said = [r.renamed ? `반 이름 ${r.renamed}개를 '1-1' 모양으로 맞췄어요` : '', r.dropped ? `겹친 빈 반 ${r.dropped}개를 지웠어요` : '',
+            r.filled ? `${r.filled}개 반에 데스크 명렬을 넣었어요` : ''].filter(Boolean);
+        if (said.length || r.left?.length) await wb.reload();
+        if (said.length) toast(`${said.join(' · ')}.`, 'info', 6000);
+    } catch (e) { toast(e.message || '반을 정리하지 못했어요.', 'warn'); }
+}
+
 // wb: { cur, reload() } — 올린 평가에서만(첫 반을 올리기 전에는 null)
 export function classChips(wb) {
     const d = wb.cur;
     if (!d.cloud_eval) return null;
     const list = d.classes || [];
+    if (!tidied.has(d.id) && needTidy(list)) setTimeout(() => tidyOnce(wb), 0);
+    const left = tidied.get(d.id) || [];
     const call = guarded(async (body, msg) => {
         await api.post(`/api/evalwb/${d.id}/classes`, body);
         if (msg) toast(msg);
@@ -51,12 +75,13 @@ export function classChips(wb) {
             onclick: () => (c.current ? null : call({ action: 'pick', eval_id: c.eval_id })),
             ondblclick: () => askName('반 이름 바꾸기', c.name, name => call({ action: 'rename', eval_id: c.eval_id, name }, '반 이름을 바꿨어요.')),
             oncontextmenu: e => { e.preventDefault(); remove(c); } },
-        el('b', c.name || '이 반'), el('span', `${ST[c.status] || c.status} · ${c.submitted}/${c.seats}`)),
+        el('b', c.name || '이 반'), el('span', `${ST[c.status] || c.status} · ${c.submitted}/${c.named || c.seats}`)),
         el('button.wb-class-x', { type: 'button', title: `${c.name || '이 반'} 지우기`, ariaLabel: `${c.name || '이 반'} 지우기`, onclick: () => remove(c) }, '✕'));
     return el('div.wb-classes',
         el('span.small.muted', '반'),
         list.map(chip),
-        el('button.btn.small', { type: 'button', title: '같은 문항으로 다른 반을 더해요(명렬·인증코드·답은 반마다 따로)', onclick: () => addClass(d, list, call) }, '+ 반 더하기'));
+        el('button.btn.small', { type: 'button', title: '같은 문항으로 다른 반을 더해요(명렬·인증코드·답은 반마다 따로)', onclick: () => addClass(d, list, call) }, '+ 반 더하기'),
+        left.length ? el('p.small.wb-warn-line', `같은 반이 두 개씩 있어요(${left.join(', ')}). 둘 다 답이 있어 그대로 두었어요. 쓰지 않을 쪽을 ✕로 지워 주세요.`) : null);
 }
 
 // 반 지우기 확인 (2026-12-16 선생님 "반 삭제가 안되"). 아무도 안 쓴 반은 한 번 묻고,
@@ -112,7 +137,7 @@ export function classPicker(suggest = [], taken = []) {
         el('span', name));
     const paint = keep => {
         const was = new Set(keep ? names() : []);
-        const list = suggest.length ? suggest : Array.from({ length: 12 }, (_, i) => (grade ? `${grade}학년 ${i + 1}반` : `${i + 1}반`));
+        const list = suggest.length ? suggest : Array.from({ length: 12 }, (_, i) => (grade ? `${grade}-${i + 1}` : `${i + 1}반`));
         box.replaceChildren(...[...list, ...extra.filter(n => !list.includes(n))].map(n => chip(n, keep ? was.has(n) : (suggest.length > 0 || extra.includes(n)))));
         sync();
     };
@@ -142,7 +167,7 @@ export function classPicker(suggest = [], taken = []) {
 
 function addClass(d, list, call) {
     const first = list.length === 1 && !list[0].name;
-    const picker = classPicker(d.stages?.class_names || [], list.map(c => c.name).filter(Boolean));
+    const picker = classPicker(d.stages?.class_names || [], list.map(c => c.key || c.name).filter(Boolean));
     const firstName = first ? el('input', { type: 'text', maxLength: 40, placeholder: '예) 1학년 3반' }) : null;
     const n = el('input', { type: 'number', min: 1, max: 120, value: 30, style: 'width: 6em' });
     const ok = () => {
@@ -150,13 +175,14 @@ function addClass(d, list, call) {
         if (!names.length) { toast('더할 반을 하나 이상 골라 주세요.'); return; }
         m.close();
         call({ action: 'add', names, count: Number(n.value) || 30, first_name: firstName?.value.trim() || '' },
-            `${names.length === 1 ? josa(names[0], '을') : `반 ${names.length}개를`} 더했어요. 명렬을 넣고 [▶ 학생에게 열기]를 눌러 주세요.`);
+            `${names.length === 1 ? josa(names[0], '을') : `반 ${names.length}개를`} 더했어요. 데스크 명렬이 있는 반은 그 학생으로 채웠어요. [▶ 학생에게 열기]를 눌러 주세요.`);
     };
     const m = modal({ title: '+ 반 더하기', wide: true, body: el('div.wb-form',
         el('p.small', '문항은 그대로 같이 쓰고, 고른 반마다 인증코드·명렬·열기·답이 따로 생겨요.'),
         first ? el('label', el('span', '먼저 올린 반 이름'), firstName) : null,
         picker.node,
-        el('label', el('span', '반마다 학생 수(인증코드 개수)'), n),
+        el('label', el('span', '명렬이 없는 반의 학생 수(인증코드 개수)'), n),
+        el('p.hint', '데스크 명렬(채점 앱 학년 명렬·우리 반 명단)에 있는 반은 그 학생 수와 이름으로 저절로 채워요.'),
         el('div.wb-foot', el('span.grow'), el('button.btn.primary', { type: 'button', onclick: ok }, '고른 반 더하기'))) });
     (firstName || n).focus();
 }
