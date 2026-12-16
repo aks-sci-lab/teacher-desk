@@ -19,7 +19,10 @@ export function mount(item, ctx) {
         btn.textContent = at ? '📨 다시 제출하기' : '📨 제출하기';
         note.textContent = at ? `✅ ${new Date(at).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' })}에 제출했어요. 고칠 게 있으면 다시 제출해도 돼요.` : (item.text || '');
         note.classList.toggle('done', !!at);
+        sync();
     };
+    // 한 화면씩 넘길 때는 마지막 화면 아래 [다음 →] 자리가 이 단추 노릇을 함(render.js) → 글자·누를 수 있는지 같이 맞춤
+    const sync = () => { if (ctx.onSubmitPaint) ctx.onSubmitPaint(); };
     async function go() {
         const pr = progress(ctx.sheet, ctx.answersRef());
         const body = (close) => (pr.missing.length
@@ -35,6 +38,7 @@ export function mount(item, ctx) {
         });
         if (!ok) return;
         btn.disabled = true;
+        sync();
         note.classList.remove('done', 'err');
         note.textContent = '제출하는 중…';
         try {
@@ -47,9 +51,12 @@ export function mount(item, ctx) {
             note.textContent = `제출하지 못했어요. ${e && e.message ? e.message : ''} 답은 이 기기에 저장돼 있으니 다시 눌러 보세요.`;
         } finally {
             btn.disabled = false;
+            sync();
         }
     }
     ctx.onSubmittedChange = paint;
+    ctx.submitBtn = btn;
+    ctx.doSubmit = go;
     paint();
     return h('div', { class: 'submit' }, btn, note);
 }
