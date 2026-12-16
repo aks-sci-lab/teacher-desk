@@ -39,6 +39,15 @@ class PromptTests(unittest.TestCase):
         self.assertNotIn("김가온", ask.call_args.args[2])
 
 
+class ClassNameTests(unittest.TestCase):
+    def test_class_names_from_plan(self):
+        from desk import evalplan
+        self.assertEqual(evalplan.class_names("1", "1~3반"), ["1학년 1반", "1학년 2반", "1학년 3반"])
+        self.assertEqual(evalplan.class_names("2학년", "4반, 6반"), ["2학년 4반", "2학년 6반"])
+        self.assertEqual(evalplan.class_names("", "1, 2"), ["1반", "2반"])
+        self.assertEqual(evalplan.class_names("1", ""), [])
+
+
 class ApiTests(test_server.ServerTests):
     def test_classes_view_and_summary(self):
         st, d = self.req("POST", "/api/evalwb", {"mode": "self"})
@@ -57,6 +66,15 @@ class ApiTests(test_server.ServerTests):
             self.assertEqual([(c["name"], c["current"], c["seats"]) for c in r["classes"]], [("1반", False, 2), ("2반", True, 3)])
             self.assertEqual(self.req("POST", f"/api/evalwb/{did}/classes", {"action": "add", "name": "2반", "count": 3})[0], 400)  # 같은 이름
             second = self.req("GET", f"/api/evalwb/{did}")[1]["eval_id"]
+            # 여러 반 한 번에(2026-12-16): 이름이 겹치거나 이미 있으면 아무것도 안 더함
+            for bad in (["3반", "3반"], ["3반", "2반"], [], ["x"] * 21):
+                self.assertEqual(self.req("POST", f"/api/evalwb/{did}/classes", {"action": "add", "names": bad, "count": 2})[0], 400)
+            st, r = self.req("POST", f"/api/evalwb/{did}/classes", {"action": "add", "names": ["3반", "4반"], "count": 2})
+            self.assertEqual(st, 200)
+            self.assertEqual([(c["name"], c["seats"]) for c in r["classes"]], [("1반", 2), ("2반", 3), ("3반", 2), ("4반", 2)])
+            self.assertEqual(len({c["eval_id"] for c in r["classes"]}), 4)
+            self.assertTrue(r["classes"][-1]["current"])
+            self.req("POST", f"/api/evalwb/{did}/classes", {"action": "pick", "eval_id": second})
             self.assertNotEqual(first, second)
             # 고친 문항 다시 올리기 = 두 반 모두
             d = self.req("GET", f"/api/evalwb/{did}")[1]
@@ -64,7 +82,7 @@ class ApiTests(test_server.ServerTests):
             sheet["pages"][0]["acts"][0]["items"][0]["ask"] += " 새 문장"
             self.req("PUT", f"/api/evalwb/{did}", {"sheet": sheet})
             self.assertEqual(self.req("POST", f"/api/evalwb/{did}/publish", {"count": 0})[0], 200)
-            for eid in (first, second):
+            for eid in (first, second):   # 3반·4반도 같이(아래 c 목록)
                 self.assertIn("새 문장", json.dumps(fake.docs[f"evals/{eid}/pub/sheet"], ensure_ascii=False))
             # 반 바꾸기·이름 바꾸기
             self.assertEqual(self.req("POST", f"/api/evalwb/{did}/classes", {"action": "pick", "eval_id": "남의것"})[0], 400)

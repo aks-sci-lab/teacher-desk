@@ -409,4 +409,11 @@ def draft_stages(db, did):
     st["subject"] = sub["name"] if sub else ""
     st["area"] = (area["label"] + (f" · {area['ratio']:g}%" if area["ratio"] else "")) if area else ""
     st["classes"] = (area["my_classes"] or (sub["classes"] if sub else "")) if area else ""
+    st["class_names"] = class_names(sub["grade"] if sub else "", (area["my_classes"] if area else "") or (sub["classes"] if sub else ""))
     return st
+
+
+def class_names(grade, classes):
+    """반 더하기 팝업이 미리 골라 둘 반 이름: ('1', '1~3반') → ['1학년 1반', '1학년 2반', '1학년 3반']. 학년 숫자가 없으면 '1반'."""
+    g = re.search(r"\d+", grade or "")
+    return [f"{g.group()}학년 {n}반" if g else f"{n}반" for n in parse_classes(classes)]

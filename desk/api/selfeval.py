@@ -8,6 +8,9 @@ from ..server import *  # noqa: F401,F403  공통 도우미(need·api 등)
 from .. import evalcloud, evalwb, selfeval
 
 
+MAX_ADD = 20   # 반 더하기 한 번에 (한 학년 반 수보다 넉넉히)
+
+
 def _draft(app, did):
     need(did.isdigit(), "평가 번호가 맞지 않아요")
     try:
@@ -25,26 +28,33 @@ def _cloud(fn, *args, **kwargs):
 
 @api("POST", r"/api/evalwb/(\d+)/classes")
 def selfeval_classes(app, q, body, did):
-    """반 칩: action = pick(eval_id 반으로 바꾸기) · add(name 반을 count 자리로 새로 올림) · rename(eval_id, name)."""
+    """반 칩: action = pick(eval_id 반으로 바꾸기) · add(name 또는 names 반들을 count 자리씩 새로 올림) · rename(eval_id, name)."""
     d = _draft(app, did)
     act = body.get("action")
     if act == "pick":
         eid = body.get("eval_id")
         need(any(c["eval_id"] == eid for c in selfeval.classes(app.db, d["id"], d["eval_id"])), "이 평가의 반이 아니에요")
         evalwb.set_eval_id(app.db, d["id"], eid)
-    elif act == "add":
+    elif act == "add":   # name 하나 또는 names 여럿(2026-12-16 선생님 "반 더하기를 일일히 해야 돼서 번거로워")
         need(d["eval_id"], "먼저 첫 반을 올려 주세요.")
         need(app.evalcloud.connected(), "평가 클라우드에 아직 연결하지 않았어요.")
-        name = text_field(body.get("name"), "반 이름", 40, True)
-        need(all(c["name"] != name for c in selfeval.classes(app.db, d["id"], d["eval_id"])), "같은 이름의 반이 이미 있어요")
+        raw = body.get("names") if isinstance(body.get("names"), list) else [body.get("name")]
+        names = [text_field(n, "반 이름", 40, True) for n in raw]
+        need(names and len(names) <= MAX_ADD, f"반은 한 번에 1~{MAX_ADD}개까지 더할 수 있어요")
+        need(len(set(names)) == len(names), "같은 반 이름이 두 번 있어요")
+        have = {c["name"] for c in selfeval.classes(app.db, d["id"], d["eval_id"])}
+        same = [n for n in names if n in have]
+        need(not same, f"같은 이름의 반이 이미 있어요: {', '.join(same)}")
         count = body.get("count") or 0
         need(isinstance(count, int) and 1 <= count <= evalcloud.MAX_SEATS, f"학생 수는 1~{evalcloud.MAX_SEATS}명이에요")
         if not selfeval.recorded(app.db, d["id"], d["eval_id"]):
             selfeval.add_class(app.db, d["id"], d["eval_id"], text_field(body.get("first_name"), "반 이름", 40, False) or "처음 반")
-        r = _cloud(app.evalcloud.publish, d["title"], evalwb.student_sheet(d["sheet"], d["title"]), count=count)
-        selfeval.add_class(app.db, d["id"], r["eval_id"], name)
-        evalwb.set_eval_id(app.db, d["id"], r["eval_id"])
-        app.db.log(f"평가 작업대: 반 더함({count}자리)")
+        sheet = evalwb.student_sheet(d["sheet"], d["title"])
+        for name in names:   # 반마다 클라우드 평가 하나 — 중간에 끊기면 앞에 더한 반은 남음(다시 누르면 남은 반만)
+            r = _cloud(app.evalcloud.publish, d["title"], sheet, count=count)
+            selfeval.add_class(app.db, d["id"], r["eval_id"], name)
+            evalwb.set_eval_id(app.db, d["id"], r["eval_id"])
+        app.db.log(f"평가 작업대: 반 {len(names)}개 더함({count}자리씩)")
     elif act == "rename":
         eid = body.get("eval_id")
         need(any(c["eval_id"] == eid for c in selfeval.classes(app.db, d["id"], d["eval_id"])), "이 평가의 반이 아니에요")

@@ -245,3 +245,13 @@ button.wb-el[aria-pressed="true"] { background: var(--ok-soft); color: var(--ok)
 .sv-pop { padding: var(--sp-2) var(--sp-5) var(--sp-5); }
 .sv-pop section { margin-bottom: var(--sp-3); }
 .sv-pop p { white-space: pre-wrap; margin: var(--sp-1) 0 0; }
+/* 반 여러 개 고르기(2026-12-16, evalwb-classes.js classPicker·evalwb-cloud.js 열기) — 눌러 켜고 끄는 칩 */
+.wb-picker { display: grid; gap: var(--sp-2); }
+.wb-picks { display: flex; flex-wrap: wrap; gap: var(--sp-1); }
+.wb-pick, .wb-form label.wb-pick { display: inline-flex; flex-direction: row; align-items: center; gap: 6px; color: var(--ink); border: 1px solid var(--line-strong); border-radius: var(--r-pill); background: var(--surface); padding: 4px 12px; cursor: pointer; user-select: none; }
+.wb-pick:has(input:checked) { background: var(--accent-soft, var(--surface-2)); border-color: var(--accent); }
+.wb-pick:has(input:disabled) { opacity: .5; cursor: default; text-decoration: line-through; }
+.wb-pick.all { border-style: dashed; }
+/* 카드 복사(2026-12-16) — 오른쪽 위 작은 단추, 늘 보이게(태블릿·터치) */
+.wb-card .wb-copy { position: absolute; top: 6px; right: 8px; font-size: var(--t-sm, 13px); border-radius: var(--r-pill); padding: 2px 8px; }
+.wb-card .wb-copy:hover { background: var(--surface-2); color: var(--ink); }

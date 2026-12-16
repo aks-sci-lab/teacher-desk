@@ -1,6 +1,6 @@
 // 한 평가를 여러 반에 — 반 칩 (0.6.170, 선생님 2026-12-07 '한 서식에 반 칩으로').
 // 문항은 하나, 반마다 명렬·인증코드·열기·답이 따로(클라우드 평가 하나씩). 칩을 누르면 그 반으로 바뀌고
-// ② 열기·③ 받은 답(④ 자리표)이 모두 그 반 것을 보여 줌. [+ 반 더하기] 팝업 = 반 이름 + 학생 수.
+// ② 열기·③ 받은 답(④ 자리표)이 모두 그 반 것을 보여 줌. [+ 반 더하기] 팝업 = 반 여럿 고르기(classPicker) + 학생 수.
 // 서버는 desk/api/selfeval.py, 동작은 desk/selfeval.py.
 import { api } from '../api.js';
 import { el, toast, guarded, modal } from '../ui.js';
@@ -38,22 +38,70 @@ function askName(title, cur, run) {
     inp.select();
 }
 
+// 반 여러 개 고르기 (2026-12-16 선생님 "반 더하기를 일일히 해야 돼서 번거로워").
+// suggest: 평가계획서 '내 반'(없으면 과목의 반)으로 만든 이름 — 있으면 모두 골라 둠. 없으면 학년 + 1~12반 칩.
+// taken: 이미 있는 반 이름(고를 수 없음). → { node, names() }
+export function classPicker(suggest = [], taken = []) {
+    const box = el('div.wb-picks');
+    const all = el('input', { type: 'checkbox' });
+    const extra = [];
+    let grade = '1';
+    const names = () => [...box.querySelectorAll('input:checked:not(:disabled)')].map(i => i.value);
+    const sync = () => {
+        const free = [...box.querySelectorAll('input:not(:disabled)')];
+        all.checked = free.length > 0 && free.every(i => i.checked);
+        count.textContent = `${names().length}개 고름`;
+    };
+    const chip = (name, on) => el('label.wb-pick', { title: taken.includes(name) ? '이미 있는 반' : '' },
+        el('input', { type: 'checkbox', value: name, checked: on && !taken.includes(name), disabled: taken.includes(name), onchange: sync }),
+        el('span', name));
+    const paint = keep => {
+        const was = new Set(keep ? names() : []);
+        const list = suggest.length ? suggest : Array.from({ length: 12 }, (_, i) => (grade ? `${grade}학년 ${i + 1}반` : `${i + 1}반`));
+        box.replaceChildren(...[...list, ...extra.filter(n => !list.includes(n))].map(n => chip(n, keep ? was.has(n) : (suggest.length > 0 || extra.includes(n)))));
+        sync();
+    };
+    all.addEventListener('change', () => { box.querySelectorAll('input:not(:disabled)').forEach(i => { i.checked = all.checked; }); sync(); });
+    const count = el('span.small.muted');
+    const gradeSel = suggest.length ? null : el('select', { onchange: e => { grade = e.target.value; paint(false); } },
+        ['1', '2', '3'].map(g => el('option', { value: g }, `${g}학년`)), el('option', { value: '' }, '학년 없이'));
+    const other = el('input', { type: 'text', maxLength: 40, placeholder: '다른 이름 (예: 물리 A반)', style: 'width: 12em' });
+    const addOther = () => {
+        const v = other.value.trim();
+        if (!v) return;
+        if (!extra.includes(v)) extra.push(v);
+        other.value = '';
+        paint(true);
+        const inp = [...box.querySelectorAll('input')].find(i => i.value === v);
+        if (inp && !inp.disabled) { inp.checked = true; sync(); }
+    };
+    other.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); addOther(); } });
+    paint(false);
+    const node = el('div.wb-picker',
+        el('div.row', el('label.wb-pick.all', all, el('span', '전체 고르기')), gradeSel, el('span.grow'), count),
+        suggest.length ? el('p.hint', '평가계획서에 적은 반을 모두 골라 두었어요. 뺄 반만 눌러 끄세요.') : null,
+        box,
+        el('div.row', other, el('button.btn.small', { type: 'button', onclick: addOther }, '+ 이름 더하기')));
+    return { node, names };
+}
+
 function addClass(d, list, call) {
     const first = list.length === 1 && !list[0].name;
-    const name = el('input', { type: 'text', maxLength: 40, placeholder: '예) 1학년 4반' });
+    const picker = classPicker(d.stages?.class_names || [], list.map(c => c.name).filter(Boolean));
     const firstName = first ? el('input', { type: 'text', maxLength: 40, placeholder: '예) 1학년 3반' }) : null;
     const n = el('input', { type: 'number', min: 1, max: 120, value: 30, style: 'width: 6em' });
     const ok = () => {
-        if (!name.value.trim()) { name.focus(); return; }
+        const names = picker.names();
+        if (!names.length) { toast('더할 반을 하나 이상 골라 주세요.'); return; }
         m.close();
-        call({ action: 'add', name: name.value.trim(), count: Number(n.value) || 30, first_name: firstName?.value.trim() || '' },
-            `${josa(name.value.trim(), '을')} 더했어요. 명렬을 넣고 [▶ 학생에게 열기]를 눌러 주세요.`);
+        call({ action: 'add', names, count: Number(n.value) || 30, first_name: firstName?.value.trim() || '' },
+            `${names.length === 1 ? josa(names[0], '을') : `반 ${names.length}개를`} 더했어요. 명렬을 넣고 [▶ 학생에게 열기]를 눌러 주세요.`);
     };
-    const m = modal({ title: '+ 반 더하기', body: el('div.wb-form',
-        el('p.small', '문항은 그대로 같이 쓰고, 이 반만의 인증코드·명렬·열기·답이 새로 생겨요.'),
+    const m = modal({ title: '+ 반 더하기', wide: true, body: el('div.wb-form',
+        el('p.small', '문항은 그대로 같이 쓰고, 고른 반마다 인증코드·명렬·열기·답이 따로 생겨요.'),
         first ? el('label', el('span', '먼저 올린 반 이름'), firstName) : null,
-        el('label', el('span', '새 반 이름'), name),
-        el('label', el('span', '학생 수(인증코드 개수)'), n),
-        el('div.wb-foot', el('span.grow'), el('button.btn.primary', { type: 'button', onclick: ok }, '더하기'))) });
-    (firstName || name).focus();
+        picker.node,
+        el('label', el('span', '반마다 학생 수(인증코드 개수)'), n),
+        el('div.wb-foot', el('span.grow'), el('button.btn.primary', { type: 'button', onclick: ok }, '고른 반 더하기'))) });
+    (firstName || n).focus();
 }
