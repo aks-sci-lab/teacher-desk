@@ -6,6 +6,7 @@ import { registerView, findPopup, emit, on, openPopup } from '../shell.js';
 import { openItem } from './inbox.js';
 import { openSchoolCal } from './schoolcal.js';
 import { renderWeek, openSchoolEdits } from './week.js';
+import { rowMenu, copyItem } from '../ctxmenu.js';
 
 const MODE_KEY = 'desk.cal.mode';
 let calMode = (() => { try { return localStorage.getItem(MODE_KEY) === 'week' ? 'week' : 'month'; } catch { return 'month'; } })();
@@ -34,10 +35,24 @@ export const exportIcs = guarded(async () => {
     toast('달력 파일을 내려받았습니다. 구글 캘린더 → 설정 → 가져오기에서 올리세요.', 'info', 6000);
 });
 
+// 일정 복사 (12-16 '복사 기능이 필요한 곳'): 같은 내용·시각·분류로 새 일정 창 — 날짜만 바꿔 [저장]. 학사일정·쪽지 일정도 내 일정으로
+export function copyEvent(e) {
+    openEventForm({ date: e.date, end_date: e.end_date || '', time: e.time || '', kind: e.kind || 'event',
+        category: e.category || '참고', text: e.item_title && !e.text ? e.item_title : e.text, copied: true });
+}
+// 달력·주간 계획의 일정 줄 오른쪽 클릭: 고치기·복사 (쪽지 일정은 쪽지 보기도)
+export function eventMenu(node, e) {
+    return rowMenu(node, () => [
+        { label: '고치기', onclick: () => openEventForm(e.item_source === 'school' ? { ...e, school: true } : e) },
+        copyItem(() => copyEvent(e), '같은 내용으로 새 일정 창을 열어요 (날짜만 바꿔 저장)'),
+        e.item_id && { label: '📨 쪽지 보기', onclick: () => openItem(e.item_id) },
+    ]);
+}
+
 // e.school: 학사일정(나이스·파일에서 가져온 것) — 고치면 기록에 남고 다시 가져와도 고친 대로 (0.6.18)
 export function openEventForm(e = {}) {
     const ev = { date: todayIso(), time: '', kind: 'event', category: '참고', text: '', ...e };
-    const head = e.school ? '학사일정 고치기' : e.id ? '일정 고치기' : '새 일정';
+    const head = e.copied ? '일정 복사 — 날짜를 바꿔 저장하세요' : e.school ? '학사일정 고치기' : e.id ? '일정 고치기' : '새 일정';
     openPopup({
         id: e.id ? `event-${e.id}` : 'event-new', refresh: true, title: head,
         render(pane, tab) {
@@ -69,7 +84,11 @@ export function openEventForm(e = {}) {
                     await api.del(`/api/events/${e.id}${note()}`);
                     tab.close();
                     emit('data-changed');
-                }) }, '지우기'), e.item_id ? el('button.btn.ghost', { type: 'button', onclick: () => { tab.close(); openItem(e.item_id); } }, '📨 쪽지 보기') : null) : null,
+                }) }, '지우기'), e.item_id ? el('button.btn.ghost', { type: 'button', onclick: () => { tab.close(); openItem(e.item_id); } }, '📨 쪽지 보기') : null,
+                    el('button.btn.ghost', { type: 'button', title: '고치던 내용 그대로 새 일정 창을 열어요 (이 일정은 그대로)', onclick: () => {
+                        tab.close();
+                        copyEvent({ date: f.date.value, end_date: f.end.value, time: f.time.value, kind: f.kind.value, category: f.cat.value, text: f.text.value });
+                    } }, '복사')) : null,
                 el('button.btn', { type: 'button', onclick: () => tab.close() }, '취소'),
                 el('button.btn.primary', { type: 'button', onclick: guarded(async () => {
                         const body = { date: f.date.value, end_date: f.end.value || null, time: f.time.value || null,
@@ -81,7 +100,7 @@ export function openEventForm(e = {}) {
                         tab.close();
                         emit('data-changed');
                     }) }, '저장'));
-            setTimeout(() => f.text.focus(), 0);
+            setTimeout(() => (e.copied ? f.date : f.text).focus(), 0);   // 복사는 날짜부터 바꾸게
         },
     });
 }
@@ -124,7 +143,7 @@ function renderMonth(pane, tab) {
             el('button.btn.small', { onclick: exportIcs, title: '구글 캘린더 가져오기용' }, '.ics 내보내기')),
         grid,
         el('p.small.muted', '공휴일 표: 2026~2028년. 2028년은 한국천문연구원의 공식 발표 전 자료입니다. 그 밖의 연도와 임시공휴일은 직접 확인해 주세요.'),
-        el('p.small.muted', '날짜 칸을 두 번 누르면 일정을 추가합니다. 일정을 누르면 원래 메시지·공문이 열립니다.'));
+        el('p.small.muted', '날짜 칸을 두 번 누르면 일정을 추가합니다. 일정을 누르면 고치기, 오른쪽 클릭하면 복사(같은 일정을 다른 날에).'));
     guarded(async () => {
         const [evs, holidayNames, gevs] = await Promise.all([
             api.get(`/api/events?from=${days[0]}&to=${days[41]}`),
@@ -146,12 +165,12 @@ function renderMonth(pane, tab) {
             for (let d = e.date < days[0] ? days[0] : e.date; d <= last; d = addDays(d, 1)) {
                 const cell = cells.get(d);
                 if (!cell) continue;
-                cell.append(el('button.chipev', {
+                cell.append(eventMenu(el('button.chipev', {
                     className: `chipev${e.done ? ' done' : ''}`,
                     style: `--cc: var(${CAT_VARS[e.category] || '--c-ref'})`,
                     title: `${e.time ? e.time + ' ' : ''}${e.text}`,
                     onclick: () => openEvent(e),
-                }, `${e.kind === 'deadline' ? '마감 ' : ''}${e.time && d === e.date ? e.time + ' ' : ''}${e.item_title || e.text}`));
+                }, `${e.kind === 'deadline' ? '마감 ' : ''}${e.time && d === e.date ? e.time + ' ' : ''}${e.item_title || e.text}`), e));
             }
         }
         for (const g of gevs) {

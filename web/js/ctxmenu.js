@@ -62,3 +62,20 @@ export function showMenu(x, y, items) {
     });
     return menu;
 }
+
+// 줄 하나에 오른쪽 클릭 메뉴 붙이기 (12-16 '복사 기능이 필요한 곳': 평가계획서 영역 줄·진도표 차시·할 일·일정이 같은 손짓).
+// items() 는 누를 때마다 만들어 최신 값을 씀. skip(e) 가 true 면 브라우저 기본 메뉴 그대로(예: 글 쓰는 중인 칸).
+// 키보드 메뉴 키·Shift+F10 은 마우스 자리가 0 이라 줄 왼쪽 아래에 띄움.
+export function rowMenu(node, items, { skip = null } = {}) {
+    node.addEventListener('contextmenu', e => {
+        if (skip?.(e)) return;
+        e.preventDefault();
+        e.stopPropagation();
+        let { clientX: x, clientY: y } = e;
+        if (!x && !y) { const r = node.getBoundingClientRect(); x = r.left + 12; y = r.bottom; }
+        showMenu(x, y, items());
+    });
+    return node;
+}
+// [복사] 줄의 같은 이름·풍선 — 모든 곳에서 '바로 아래에 같은 것 하나 더'
+export const copyItem = (fn, tip = '바로 아래에 같은 것을 하나 더 만들어요') => ({ label: '복사', tip, onclick: fn });

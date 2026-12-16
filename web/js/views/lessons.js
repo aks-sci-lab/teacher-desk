@@ -2,6 +2,7 @@
 // 한 팝업에 다 담음: 위 과목 칩 → (반을 고르면) 그 반 다음 차시·자료·[했어요] 한 줄 → 진도표(줄 = 차시, 칸 = 반).
 // - 칸 누르기 = 그 반이 '여기까지' 함(앞 차시도 ✓), 마지막 ✓ 를 다시 누르면 한 칸 되돌림. 오른쪽 클릭 = 그 칸만 켜고 끄기
 // - 차시는 여러 줄 붙여 넣기(엑셀 표도), 줄 ⠿ 를 끌어 순서 바꾸기, 자료는 주소·업무 폴더 파일(R5, 자리만)을 끌어 놓거나 [+ 자료]
+// - 차시 줄 오른쪽 클릭 = 복사(바로 아래에)·자료·지우기 (12-16)
 // - 지우기·체크는 묻지 않고 하고 알림의 [되돌리기] (UI 규칙 13). 학생 정보는 없음
 import { api } from '../api.js';
 import { icon } from '../icons.js';
@@ -9,6 +10,7 @@ import { el, clear, toast, guarded, modal, askConfirm } from '../ui.js';
 import { openPopover, closePopover } from '../popover.js';
 import { qrDataUrl } from './passes.js';
 import { DESK_FILE_MIME, currentDeskDrag, clearDeskFileDrag } from '../filedrag.js';
+import { rowMenu, copyItem } from '../ctxmenu.js';
 
 // 시간표 칸의 반 글('2-3'·'2학년 3반'·'203')을 진도표 반 이름으로 (desk/lessons.py class_key 와 같게)
 export function classKey(v) {
@@ -234,6 +236,13 @@ function stepRow(c, s, sameUnit) {
         c.classes.map(k => doneCell(c, s, k)),
         el('td.lp-x', el('button.lp-del', { type: 'button', title: '이 차시 지우기', 'aria-label': `${s.no}차시 지우기`,
             onclick: () => dropStep(s) }, '×')));
+    // 오른쪽 클릭: 복사·자료·지우기 (반 칸은 원래대로 '그 칸만', 글 쓰는 중인 칸은 브라우저 메뉴)
+    rowMenu(tr, () => [
+        copyItem(() => copyStep(c, s), '단원·내용·자료를 그대로 바로 아래 차시로 하나 더 만들어요'),
+        { label: '+ 자료', onclick: () => linkForm(tr.querySelector('.lp-plus'), s) },
+        '-',
+        { label: '이 차시 지우기', danger: true, onclick: () => dropStep(s) },
+    ], { skip: e => !!e.target.closest('.lp-d') || (e.target.matches('input') && e.target === document.activeElement) });
     // 순서 바꾸기(⠿ 끌기) + 주소 끌어 놓기
     tr.addEventListener('dragstart', e => {
         e.dataTransfer.setData('text/x-lesson-step', String(s.id));
@@ -328,6 +337,18 @@ const dropLink = guarded(async l => {
     toast(`'${l.title}' 자료를 뺐어요`, 'info', 3500, { action: { label: '되돌리기', onClick: guarded(async () => {
         await api.post(`/api/lessons/steps/${r.saved.step}/links`, r.saved.kind === 'file'
             ? { path: r.saved.url, title: r.saved.title } : { url: r.saved.url, title: r.saved.title });
+        load();
+    }) } });
+    load();
+});
+
+// 차시 복사 (12-16 '복사 기능이 필요한 곳'): 같은 단원·내용·자료로 바로 아래 한 줄 — 알림 [되돌리기]
+const copyStep = guarded(async (c, s) => {
+    const r = await api.post(`/api/lessons/courses/${c.id}/steps`, { unit: s.unit || '', title: s.title || '', after: s.id });
+    const id = r.ids[0];
+    for (const l of s.links) await api.post(`/api/lessons/steps/${id}/links`, l.kind === 'file' ? { path: l.url, title: l.title } : { url: l.url, title: l.title });
+    toast(`${s.no}차시를 바로 아래에 복사했어요`, 'info', 3500, { action: { label: '되돌리기', onClick: guarded(async () => {
+        await api.del(`/api/lessons/steps/${id}`);
         load();
     }) } });
     load();
