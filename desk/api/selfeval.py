@@ -28,7 +28,8 @@ def _cloud(fn, *args, **kwargs):
 
 @api("POST", r"/api/evalwb/(\d+)/classes")
 def selfeval_classes(app, q, body, did):
-    """반 칩: action = pick(eval_id 반으로 바꾸기) · add(name 또는 names 반들을 count 자리씩 새로 올림) · rename(eval_id, name)."""
+    """반 칩: action = pick(eval_id 반으로 바꾸기) · add(name 또는 names 반들을 count 자리씩 새로 올림) · rename(eval_id, name)
+    · remove(eval_id 반을 클라우드와 이 PC 에서 지움, 2026-12-16 선생님 "반 삭제가 안되")."""
     d = _draft(app, did)
     act = body.get("action")
     if act == "pick":
@@ -59,6 +60,17 @@ def selfeval_classes(app, q, body, did):
         eid = body.get("eval_id")
         need(any(c["eval_id"] == eid for c in selfeval.classes(app.db, d["id"], d["eval_id"])), "이 평가의 반이 아니에요")
         selfeval.add_class(app.db, d["id"], eid, text_field(body.get("name"), "반 이름", 40, True))
+    elif act == "remove":   # 확인 창은 화면이 띄움(답이 있으면 더 강하게)
+        eid = body.get("eval_id")
+        have = selfeval.classes(app.db, d["id"], d["eval_id"])
+        need(any(c["eval_id"] == eid for c in have), "이 평가의 반이 아니에요")
+        need(app.evalcloud.connected(), "평가 클라우드에 연결해야 반을 지울 수 있어요.")
+        _cloud(app.evalcloud.delete_cloud, eid)   # 학생이 더는 못 들어오게 클라우드부터
+        selfeval.drop_class(app.db, d["id"], eid)
+        if d["eval_id"] == eid:   # 지금 보던 반이면 남은 첫 반으로(없으면 아직 올리지 않은 평가로 돌아감)
+            rest = [c["eval_id"] for c in have if c["eval_id"] != eid]
+            evalwb.set_eval_id(app.db, d["id"], rest[0] if rest else None)
+        app.db.log("평가 작업대: 반 하나 지움(클라우드·이 PC)")
     else:
         raise ApiError(400, "알 수 없는 요청이에요")
     return {"classes": selfeval.classes(app.db, d["id"], evalwb.get_draft(app.db, d["id"])["eval_id"])}
