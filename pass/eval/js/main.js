@@ -1,7 +1,7 @@
 import { h } from './dom.js';
 import { normalizeSheet } from './sheet.js';
 import { createStore } from './store.js';
-import { openEval } from './loader.js';
+import { openEval, makeCloud } from './loader.js';
 import { mountSheet } from './render.js';
 import { cloudDelay } from './cloud/session.js';
 
@@ -12,8 +12,28 @@ const evalId = decodeURIComponent((location.hash || '').replace(/^#/, '').split(
 const qrCode = (((location.hash || '').split('&').find((x) => x.startsWith('c=')) || '').slice(2)).replace(/[^A-Za-z0-9]/g, '').toUpperCase().slice(0, 16);
 const SAVE_DELAY = 600;
 
+const REC_AI = '쓰는 동안 AI 에게 한 질문, 붙여넣기를 시도한 횟수, 다른 화면으로 나간 횟수가 선생님께 기록돼요. 선생님이 확인할 때 참고하는 기록이에요.';
+const REC_NO_AI = '쓰는 동안 붙여넣기를 시도한 횟수, 다른 화면으로 나간 횟수가 선생님께 기록돼요. 선생님이 확인할 때 참고하는 기록이에요.';
+
+// 입장 화면 제목은 평가 이름으로(선생님 12-16 시뮬레이션: 자기 평가서도 '수행평가'로 보였음).
+// 평가 정보(제목·학생 AI 켬)는 로그인한 기기면 읽을 수 있음(규칙 evals/{eid} get). 못 읽으면 그대로 둠. 한 번만 읽음
+let gateInfoP = null;
+function gateInfo() {
+    if (!gateInfoP) {
+        gateInfoP = (async () => {
+            if (!/^[A-Za-z0-9_-]{8,40}$/.test(evalId) || evalId.startsWith('demo')) return null;
+            try {
+                const { client } = makeCloud(evalId, '');
+                await client.ensureAuth();
+                return await client.get(`evals/${evalId}`);
+            } catch (e) { return null; }
+        })();
+    }
+    return gateInfoP;
+}
+
 function showCode(message) {
-    document.title = '수행평가';
+    document.title = evalId && !evalId.startsWith('demo') ? '평가' : '수행평가';
     app.textContent = '';
     if (!evalId) {
         app.append(h('main', { class: 'gate' }, h('h1', null, '수행평가'),
@@ -43,13 +63,21 @@ function showCode(message) {
             input.focus();
         }
     });
+    const demo = evalId.startsWith('demo');
+    const title = h('h1', null, demo ? '수행평가' : '평가');
+    const rec = h('p', { class: 'gate-rec' }, REC_AI);
     app.append(h('main', { class: 'gate' },
-        evalId.startsWith('demo') ? h('span', { class: 'badge' }, '미리보기') : null,
-        h('h1', null, '수행평가'),
+        demo ? h('span', { class: 'badge' }, '미리보기') : null,
+        title,
         h('p', { class: 'gate-sub' }, evalId.startsWith('demo') ? '미리보기예요. 코드는 아무거나(4자 이상) 써도 돼요.' : '선생님이 나눠 준 인증코드를 써서 들어가세요.'),
         form,
-        h('p', { class: 'gate-rec' }, '쓰는 동안 AI 에게 한 질문, 붙여넣기를 시도한 횟수, 다른 화면으로 나간 횟수가 선생님께 기록돼요. 선생님이 확인할 때 참고하는 기록이에요.')));
+        rec));
     input.focus();
+    gateInfo().then((info) => {
+        if (!info || !title.isConnected) return;
+        if (typeof info.title === 'string' && info.title.trim()) { title.textContent = info.title.trim(); document.title = info.title.trim(); }
+        if (!info.ai) rec.textContent = REC_NO_AI;   // 학생 AI 가 없는 평가(자기 평가서 등)는 AI 질문 기록 말을 빼고
+    });
 }
 
 const CLOUD_RETRY = [8000, 15000, 30000, 60000];

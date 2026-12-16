@@ -118,7 +118,17 @@ export function mountSheet(root, sheet, opts = {}) {
     // ---- 한 화면에 하나씩: 아래 넘기기 줄 ----
     let cur = 0;
     const prevB = h('button', { type: 'button', class: 'btn ghost step-prev', onClick: () => go(cur - 1) }, '← 이전');
-    const nextB = h('button', { type: 'button', class: 'btn primary step-next', onClick: () => go(cur + 1) }, '다음 →');
+    // 마지막 화면에서는 [다음 →] 자리가 [📨 제출하기](선생님 12-16 시뮬레이션: 제출 단추가 글 아래로 밀려 안 보였음)
+    const onSubmitStep = () => cur === steps.length - 1 && !!ctx.submitBtn && steps[cur].some((x) => x.contains(ctx.submitBtn));
+    const nextB = h('button', { type: 'button', class: 'btn primary step-next', onClick: () => (onSubmitStep() && ctx.doSubmit ? ctx.doSubmit() : go(cur + 1)) }, '다음 →');
+    function paintNext() {
+        const sub = onSubmitStep();
+        nextB.hidden = cur === steps.length - 1 && !sub;
+        nextB.textContent = sub ? (ctx.state.submittedAt ? '📨 다시 제출' : '📨 제출하기') : '다음 →';   // 폰 폭에서 두 줄이 되지 않게 짧게
+        nextB.disabled = sub ? !!ctx.submitBtn.disabled : false;
+        nextB.classList.toggle('is-submit', sub);
+    }
+    ctx.onSubmitPaint = paintNext;
     const count = h('span', { class: 'step-count', 'aria-live': 'polite' });
     const fill = h('span', { class: 'step-fill' });
     const nav = h('nav', { class: 'stepnav', 'aria-label': '문항 넘기기' }, prevB, h('span', { class: 'step-mid' }, count, h('span', { class: 'step-bar' }, fill)), nextB);
@@ -133,7 +143,7 @@ export function mountSheet(root, sheet, opts = {}) {
         count.textContent = `${cur + 1} / ${steps.length}`;
         fill.style.width = `${Math.round(((cur + 1) / steps.length) * 100)}%`;
         prevB.disabled = cur === 0;
-        nextB.hidden = cur === steps.length - 1;
+        paintNext();
         if (!quiet && typeof window !== 'undefined' && window.scrollTo) window.scrollTo(0, 0);
         fitSoon();
     }

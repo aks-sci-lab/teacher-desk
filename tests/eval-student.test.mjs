@@ -566,3 +566,28 @@ test('척도 블록: 눌러서 고르고 다시 누르면 풀린다', async () =
     opts[0].fire('click');
     assert.deepEqual(changes.at(-1).s1, [-1, 2]);
 });
+
+test('한 화면씩 넘길 때 마지막 화면은 [다음 →] 자리가 [제출하기]가 된다', async () => {
+    const body = installDom();
+    const { mountSheet } = await import('../pass/eval/js/render.js');
+    const sheet = normalizeSheet({ v: 1, title: 'T', pages: [{ acts: [{ t: '가', items: [{ id: 'q1', kind: 'lines' }] }, { t: '나', items: [{ id: 'q2', kind: 'lines' }] }] }] });
+    const root = new FNode('div');
+    body.appendChild(root);
+    const view = mountSheet(root, sheet);
+    const next = root.querySelector('.step-next');
+    assert.equal(next.textContent, '다음 →');
+    assert.ok(!next.hidden);
+    let sent = 0;
+    view.ctx.doSubmit = () => { sent++; };
+    next.fire('click');                               // 1 → 2(마지막)
+    assert.equal(root.querySelector('.step-count').textContent, '2 / 2');
+    assert.match(next.textContent, /제출하기/);
+    assert.ok(!next.hidden && !next.disabled && next.hasClass('is-submit'));
+    next.fire('click');                               // 마지막 화면에서 누르면 넘기지 않고 제출
+    assert.equal(sent, 1);
+    view.setSubmitted(1700000000000);                 // 제출한 뒤엔 글자도 같이 바뀜
+    assert.match(next.textContent, /다시 제출/);
+    root.querySelector('.step-prev').fire('click');   // 앞 화면으로 가면 다시 [다음 →]
+    assert.equal(next.textContent, '다음 →');
+    assert.ok(!next.hasClass('is-submit'));
+});
