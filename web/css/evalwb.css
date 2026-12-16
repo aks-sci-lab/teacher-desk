@@ -216,6 +216,10 @@ button.wb-el[aria-pressed="true"] { background: var(--ok-soft); color: var(--ok)
 .wb-class span { color: var(--muted); font-size: var(--t-sm); }
 .wb-class[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
 .wb-class[aria-pressed="true"] span { color: var(--accent-ink); }
+.wb-class-item { display: inline-flex; align-items: center; }
+.wb-class-x { border: 0; background: none; color: var(--muted); font: inherit; font-size: var(--t-sm); padding: 2px 6px; cursor: pointer; border-radius: var(--r-pill); }
+.wb-class-x:hover, .wb-class-x:focus-visible { color: var(--danger); background: var(--surface-2); }
+.confirm-body .wb-warn { color: var(--danger); font-weight: 600; }
 
 /* 자기 평가서 모아 보기(0.6.170) */
 .sv-top .wb-st { flex-wrap: wrap; gap: var(--sp-2); align-items: center; }

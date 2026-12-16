@@ -113,6 +113,40 @@ class ApiTests(test_server.ServerTests):
             self.req("POST", "/api/evalcloud", {"action": "disconnect"})
             fake.close()
 
+    def test_remove_class(self):
+        """반 지우기(2026-12-16 선생님 "반 삭제가 안되"): 클라우드 자료·이 PC 자리·답·반 칩이 모두 지워지고 남은 반으로 바뀜."""
+        st, d = self.req("POST", "/api/evalwb", {"mode": "self"})
+        did = d["id"]
+        fake = FakeFirebase()
+        try:
+            self.env.config.values.update(fake.config_values())
+            self.req("POST", "/api/evalcloud", {"action": "create", "email": "a@b.kr", "password": "pw-123456"})
+            first = self.req("POST", f"/api/evalwb/{did}/publish", {"count": 2, "class_name": "1반"})[1]["eval_id"]
+            r = self.req("POST", f"/api/evalwb/{did}/classes", {"action": "add", "names": ["2반"], "count": 2})[1]
+            second = r["classes"][-1]["eval_id"]
+            code = self.app.db.one("SELECT code FROM eval_seat WHERE eval_id = ?", (second,))["code"]
+            self.app.db.execute("UPDATE eval_seat SET label = '1 김가온', status = 'submitted' WHERE eval_id = ? AND code = ?", (second, code))
+            self.app.db.execute("INSERT INTO eval_answer (eval_id, code, item, t) VALUES (?,?,?,?)", (second, code, "s2", json.dumps("가짜 답")))
+            self.assertTrue(any(k.startswith(f"evals/{second}") for k in fake.docs))
+            self.assertEqual(self.req("POST", f"/api/evalwb/{did}/classes", {"action": "remove", "eval_id": "남의것"})[0], 400)
+            st, r = self.req("POST", f"/api/evalwb/{did}/classes", {"action": "remove", "eval_id": second})   # 지금 보던 반
+            self.assertEqual(st, 200)
+            self.assertEqual([(c["name"], c["current"]) for c in r["classes"]], [("1반", True)])
+            self.assertFalse(any(k.startswith(f"evals/{second}") for k in fake.docs))
+            self.assertTrue(any(k.startswith(f"evals/{first}") for k in fake.docs))
+            for table in ("eval_seat", "eval_answer"):
+                self.assertIsNone(self.app.db.one(f"SELECT 1 FROM {table} WHERE eval_id = ?", (second,)))
+            self.assertEqual(self.req("GET", f"/api/evalwb/{did}")[1]["eval_id"], first)
+            # 마지막 반까지 지우면 아직 올리지 않은 평가로 돌아감(다시 올릴 수 있음)
+            st, r = self.req("POST", f"/api/evalwb/{did}/classes", {"action": "remove", "eval_id": first})
+            self.assertEqual((st, r["classes"]), (200, []))
+            d = self.req("GET", f"/api/evalwb/{did}")[1]
+            self.assertEqual((d["eval_id"], d["cloud_eval"]), (None, None))
+            self.assertEqual(self.req("POST", f"/api/evalwb/{did}/publish", {"count": 2, "class_name": "1반"})[0], 200)
+        finally:
+            self.req("POST", "/api/evalcloud", {"action": "disconnect"})
+            fake.close()
+
 
 if __name__ == "__main__":
     unittest.main()

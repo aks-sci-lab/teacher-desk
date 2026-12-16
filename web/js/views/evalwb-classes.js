@@ -42,15 +42,46 @@ export function classChips(wb) {
         if (msg) toast(msg);
         await wb.reload();
     });
-    const chip = c => el('button.wb-class', { type: 'button', ariaPressed: String(!!c.current), dataset: { st: c.status },
-        title: c.current ? '지금 보는 반 · 두 번 누르면 이름 바꾸기' : '이 반으로 바꾸기',
-        onclick: () => (c.current ? null : call({ action: 'pick', eval_id: c.eval_id })),
-        ondblclick: () => askName('반 이름 바꾸기', c.name, name => call({ action: 'rename', eval_id: c.eval_id, name }, '반 이름을 바꿨어요.')) },
-    el('b', c.name || '이 반'), el('span', `${ST[c.status] || c.status} · ${c.submitted}/${c.seats}`));
+    const remove = async c => {
+        if (await askRemove(c)) call({ action: 'remove', eval_id: c.eval_id }, `${josa(c.name || '이 반', '을')} 지웠어요.`);
+    };
+    const chip = c => el('span.wb-class-item',
+        el('button.wb-class', { type: 'button', ariaPressed: String(!!c.current), dataset: { st: c.status },
+            title: c.current ? '지금 보는 반 · 두 번 누르면 이름 바꾸기 · 오른쪽 클릭으로 지우기' : '이 반으로 바꾸기 · 오른쪽 클릭으로 지우기',
+            onclick: () => (c.current ? null : call({ action: 'pick', eval_id: c.eval_id })),
+            ondblclick: () => askName('반 이름 바꾸기', c.name, name => call({ action: 'rename', eval_id: c.eval_id, name }, '반 이름을 바꿨어요.')),
+            oncontextmenu: e => { e.preventDefault(); remove(c); } },
+        el('b', c.name || '이 반'), el('span', `${ST[c.status] || c.status} · ${c.submitted}/${c.seats}`)),
+        el('button.wb-class-x', { type: 'button', title: `${c.name || '이 반'} 지우기`, ariaLabel: `${c.name || '이 반'} 지우기`, onclick: () => remove(c) }, '✕'));
     return el('div.wb-classes',
         el('span.small.muted', '반'),
         list.map(chip),
         el('button.btn.small', { type: 'button', title: '같은 문항으로 다른 반을 더해요(명렬·인증코드·답은 반마다 따로)', onclick: () => addClass(d, list, call) }, '+ 반 더하기'));
+}
+
+// 반 지우기 확인 (2026-12-16 선생님 "반 삭제가 안되"). 아무도 안 쓴 반은 한 번 묻고,
+// 열려 있거나 들어온·답을 낸 학생이 있으면 빨간 경고 + '알고 지워요' 체크를 켜야 [지우기]가 눌림.
+// 학생 수는 마지막으로 [답 받아 오기] 한 때 기준이라, 열린 반은 숫자가 0이어도 강하게 묻는다.
+function askRemove(c) {
+    const name = c.name || '이 반';
+    const used = c.status === 'open' || c.entered > 0 || c.submitted > 0;
+    if (!used) return askConfirm({ title: `${name} 지우기`, danger: true, ok: '지우기', cancel: '그만두기',
+        message: `${josa(name, '을')} 지울까요?\n이 반의 인증코드와 명렬이 클라우드와 이 PC에서 모두 지워져요. 되돌릴 수 없어요.` });
+    return new Promise(resolve => {
+        let answered = false;
+        const done = v => { if (answered) return; answered = true; m.close(); resolve(v); };
+        const okBtn = el('button.btn.danger-fill', { type: 'button', disabled: true, onclick: () => done(true) }, '답까지 지우기');
+        const tick = el('input', { type: 'checkbox', onchange: () => { okBtn.disabled = !tick.checked; } });
+        const who = [c.status === 'open' ? '지금 학생에게 열려 있어요.' : '',
+            c.submitted ? `${c.submitted}명이 답을 냈어요.` : c.entered ? `${c.entered}명이 들어와 썼어요.` : ''].filter(Boolean).join(' ');
+        const m = modal({ title: `${name} 지우기`, size: 'small', backdropClose: true,
+            body: el('div.modal-pad.confirm-body',
+                el('p.wb-warn', `⚠ ${who}`),
+                el('p', '지우면 이 반 학생이 쓴 답이 클라우드와 이 PC에서 모두 지워지고 되돌릴 수 없어요. 필요한 답은 먼저 [📊 이 반 엑셀]로 받아 두세요.'),
+                el('label.row', tick, el('span', '답이 함께 지워지는 것을 알고 지울게요'))),
+            foot: [el('button.btn', { type: 'button', onclick: () => done(false) }, '그만두기'), okBtn],
+            onClose: () => { if (!answered) { answered = true; resolve(false); } } });
+    });
 }
 
 function askName(title, cur, run) {
