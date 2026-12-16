@@ -3,10 +3,34 @@
 // ② 열기·③ 받은 답(④ 자리표)이 모두 그 반 것을 보여 줌. [+ 반 더하기] 팝업 = 반 여럿 고르기(classPicker) + 학생 수.
 // 서버는 desk/api/selfeval.py, 동작은 desk/selfeval.py.
 import { api } from '../api.js';
-import { el, toast, guarded, modal } from '../ui.js';
+import { el, toast, guarded, modal, askConfirm } from '../ui.js';
 import { josa } from '../josa.js';
 
 const ST = { draft: '준비', open: '열림', closed: '닫힘' };
+
+// 학생에게 열려 있거나 이미 답을 낸 반이 있나 (선생님 2026-12-16 "진행 중인 설문이나 수행평가는 수정할 때 확인하도록").
+// → null(아무도 안 씀) 또는 { open: 열린 반 이름들, answered: 답을 낸 학생 수 }
+export function liveInfo(d) {
+    if (!d?.cloud_eval) return null;
+    const list = d.classes?.length ? d.classes : [{ name: '', status: d.cloud_eval.status, submitted: d.cloud_eval.submitted, entered: d.cloud_eval.entered }];
+    const open = list.filter(c => c.status === 'open').map(c => c.name || '이 반');
+    const answered = list.reduce((n, c) => n + (c.submitted || 0), 0);
+    const entered = list.reduce((n, c) => n + (c.entered || 0), 0);
+    return open.length || answered || entered ? { open, answered, entered } : null;
+}
+
+// 열린 평가를 고치기 전에 한 번 묻기. what: '문항' 처럼 고치는 것, publish: 학생 화면에 바로 나가는 [⟳ 다시 올리기] 인지
+export function liveConfirm(info, { publish = false } = {}) {
+    const who = [info.open.length ? `${info.open.join('·')} 학생에게 지금 열려 있어요.` : '', info.answered ? `이미 ${info.answered}명이 답을 냈어요.` : info.entered ? `이미 ${info.entered}명이 들어와 쓰고 있어요.` : ''].filter(Boolean).join(' ');
+    return askConfirm({
+        title: publish ? '학생 화면을 바꿀까요?' : '진행 중인 평가를 고칠까요?',
+        message: [who,
+            publish ? '다시 올리면 학생 화면의 문항이 바로 바뀌어요. 지운 문항에 쓴 답은 받은 답에서 빠지고, 바꾼 문항은 이미 쓴 답과 맞지 않을 수 있어요.'
+                : '고친 문항은 [⟳ 고친 문항 다시 올리기]를 눌러야 학생 화면에 나가요. 문항을 지우거나 바꾸면 이미 쓴 답과 맞지 않을 수 있어요.',
+            publish ? '' : '고치기로 하면 이 평가를 보는 동안에는 다시 묻지 않아요.'].filter(Boolean).join('\n'),
+        ok: publish ? '다시 올리기' : '고치기', cancel: '그만두기',
+    });
+}
 
 // wb: { cur, reload() } — 올린 평가에서만(첫 반을 올리기 전에는 null)
 export function classChips(wb) {

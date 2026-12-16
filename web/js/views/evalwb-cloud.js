@@ -7,7 +7,7 @@ import { showView } from '../shell.js';
 import { checkSheet } from './evalwb-sheet.js';
 import { aiStatusLine } from './evalwb-studentai.js';
 import { rosterCard, seatBoard } from './evalwb-seats.js';
-import { classChips, classPicker } from './evalwb-classes.js';
+import { classChips, classPicker, liveInfo, liveConfirm } from './evalwb-classes.js';
 
 const aiState = () => api.get('/api/evalcloud/studentai');
 
@@ -61,6 +61,8 @@ export function openStep(wb) {
     if (!d.cloud) return needCloud();
     const warns = checkSheet(wb.sheet());
     const publish = (count, names = []) => guarded(async () => {
+        const live = count ? null : liveInfo(d);   // 고친 문항 다시 올리기: 열린·답 받은 평가면 학생 화면이 바뀐다고 먼저 묻기 (2026-12-16)
+        if (live && !(await liveConfirm(live, { publish: true }))) return;
         const r = await api.post(`/api/evalwb/${d.id}/publish`, { count, class_name: names[0] || '' });
         if (names.length > 1) {   // 나머지 반은 반 더하기로 한 번에(반마다 클라우드 평가 하나)
             try {

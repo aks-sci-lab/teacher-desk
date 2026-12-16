@@ -99,6 +99,7 @@ class AnswererTests(unittest.TestCase):
         self.assertEqual(len(self.prompts), n)                       # 대기 중인 것이 없으면 AI 를 부르지 않음
         st = self.ans.status()
         self.assertEqual((st["answered"], st["failed"], st["open"]), (2, 1, 1))
+        self.assertIn("ai_on", st)                                   # 데스크 AI 꺼짐을 화면이 미리 알리도록 (12-16)
         # 닫으면 더 살피지 않음
         self.cloud.set_status(eid, "closed")
         self.question(eid, a, 3, "a1", "닫힌 뒤 질문")

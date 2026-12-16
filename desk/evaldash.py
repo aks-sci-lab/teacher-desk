@@ -132,7 +132,7 @@ def _row(cls, run, g, t, today, marks, area_id, plan_when=("", "")):
         elif t["state"] == "closed":
             row["state"], row["label"] = "now", "채점 전"
         else:
-            row["state"], row["label"] = "plan", "올림"
+            row["state"], row["label"] = "plan", "열기 전"   # 올렸지만 학생에게 아직 안 엶 ('올림'은 뜻이 헷갈림, 12-16 시뮬레이션)
     elif row["done_at"]:
         row["state"], row["label"] = "now", "채점 전"
     elif row["planned"]:
@@ -150,6 +150,11 @@ def _row(cls, run, g, t, today, marks, area_id, plan_when=("", "")):
     else:
         row["state"], row["label"] = "none", "날짜 없음"
     return row
+
+
+def _cls_key(cls):
+    """반 이름 정렬: '1-10' 이 '1-2' 뒤에 오게 숫자는 숫자로."""
+    return [(0, int(x), "") if x.isdigit() else (1, 0, x) for x in re.split(r"(\d+)", str(cls)) if x]
 
 
 def _headline(rows, kind):
@@ -206,7 +211,7 @@ def board(db, year=None, term=None, today=None):
             d = db.one("SELECT id, title FROM eval_draft WHERE id = ?", (plan["self_id"],))
             if d:
                 t = _tablet(db, d["id"], g)
-                rows = [_row(c, {}, None, v, today, {}, 0) for c, v in t.items()]
+                rows = [_row(c, {}, None, v, today, {}, 0) for c, v in sorted(t.items(), key=lambda kv: _cls_key(kv[0]))]   # 1-1·1-2·1-3 차례로
                 for r in rows:
                     r["absent"] = []
                     if r["state"] == "now":

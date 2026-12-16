@@ -19,6 +19,7 @@ import { rubricTable } from './evalwb-rubric.js';
 import { openStep, runBoard } from './evalwb-cloud.js';
 import { stepBar } from './evalwb-steps.js';
 import { selfView } from './evalwb-selfview.js';
+import { liveInfo, liveConfirm } from './evalwb-classes.js';
 import { blockCount, cloneSheet, isEmptySheet, totalPoints } from './evalwb-sheet.js';
 import { MODES, TABLET_ONLY, askMode, modeOf, paperStep } from './evalwb-mode.js';
 import { josa } from '../josa.js';
@@ -81,7 +82,18 @@ export function createWorkbench({ onStep, onMode, onBack, onOpen, side } = {}) {
     });
     const scheduleSave = () => { clearTimeout(saveTimer); saveState.textContent = '고치는 중…'; saveTimer = setTimeout(saveNow, 700); };
 
-    function setSheet(next, label) {
+    // 학생에게 열린(또는 답을 받은) 평가는 처음 고칠 때 한 번 묻기 — 평가마다 한 번 (2026-12-16)
+    let liveOk = 0;
+    async function liveGate() {
+        const d = wb.cur;
+        const info = liveInfo(d);
+        if (!info || liveOk === d.id) return true;
+        if (!(await liveConfirm(info))) { render(); return false; }   // 그만두면 고치던 칸을 원래대로 다시 그림
+        liveOk = d.id;
+        return true;
+    }
+    async function setSheet(next, label) {
+        if (!(await liveGate())) return false;
         wb.undo.push(cloneSheet(wb.cur.sheet));
         if (wb.undo.length > 60) wb.undo.shift();
         wb.redo.length = 0;
@@ -90,8 +102,9 @@ export function createWorkbench({ onStep, onMode, onBack, onOpen, side } = {}) {
         scheduleSave();
         render();
         if (label) saveState.textContent = `${label} · 저장 대기`;
+        return true;
     }
-    const mutate = (fn, label) => { const s = cloneSheet(wb.cur.sheet); fn(s); setSheet(s, label); };
+    const mutate = (fn, label) => { const s = cloneSheet(wb.cur.sheet); fn(s); return setSheet(s, label); };
     const undo = () => {
         if (!wb.undo.length) return;
         wb.redo.push(cloneSheet(wb.cur.sheet));
@@ -117,7 +130,7 @@ export function createWorkbench({ onStep, onMode, onBack, onOpen, side } = {}) {
     async function load(id) {
         if (saveTimer) await saveNow();
         const d = await api.get(`/api/evalwb/${id}`);
-        if (wb.cur?.id !== d.id) { wb.undo.length = 0; wb.redo.length = 0; wb.selected = null; }
+        if (wb.cur?.id !== d.id) { wb.undo.length = 0; wb.redo.length = 0; wb.selected = null; liveOk = 0; }
         wb.cur = d;
         wb.loaded = true;
         saveState.textContent = '';
@@ -302,7 +315,7 @@ export function createWorkbench({ onStep, onMode, onBack, onOpen, side } = {}) {
             st.area ? el('span.chip.wb-area', { title: '계획서의 이 영역 줄' }, st.area) : null,
             el('button.wbm-modechip', { type: 'button', title: '치르는 방식 바꾸기 (태블릿 / 종이 활동지)', dataset: { mode: evalMode() }, onclick: changeMode },
                 `${MODES[evalMode()].ico} 방식: ${MODES[evalMode()].name} ▾`),   // 평가 이름과 헷갈리지 않게 '방식:' (12-08 점검 어-9)
-            d.cloud_eval ? el('span.ecl-st', { dataset: { st: d.cloud_eval.status } }, { draft: '☁ 올림(준비 중)', open: '☁ 열림', closed: '☁ 닫힘' }[d.cloud_eval.status] || '☁') : null,
+            d.cloud_eval ? el('span.ecl-st', { dataset: { st: d.cloud_eval.status } }, { draft: '☁ 올림 · 열기 전', open: '☁ 열림', closed: '☁ 닫힘' }[d.cloud_eval.status] || '☁') : null,
             el('span.grow'),
             saveState,
             el('button.btn.small', { type: 'button', title: '되돌리기 (Ctrl+Z)', disabled: !wb.undo.length, onclick: undo }, '↩ 되돌리기'),
@@ -350,8 +363,11 @@ export function createWorkbench({ onStep, onMode, onBack, onOpen, side } = {}) {
     function buildView() {
         // 자기 평가서는 ① 계획서 단계가 없어 평가 정보(이름·안내)를 블록 위에 둠
         const selfInfo = evalMode() === 'self' ? el('details.wb-sec', { open: isEmptySheet(sheet()) || null }, el('summary', el('b', '📝 평가 정보'), el('span.small.muted', ' 이름·학생 안내')), infoFields()) : null;
+        const live = liveInfo(wb.cur);
+        const liveNote = live ? el('p.wb-live', live.open.length ? `▶ ${live.open.join('·')} 학생에게 열려 있어요. 고치면 먼저 한 번 물어보고, 학생 화면에는 [⟳ 고친 문항 다시 올리기]를 눌러야 나가요.`
+            : `이미 학생 ${live.answered || live.entered}명이 답을 썼어요. 고치면 먼저 한 번 물어봐요.`) : null;
         return el('div.wb-build',
-            el('section.wb-scroll.wb-list', selfInfo, el('div.wb-sec-h', el('b', '🧱 블록'), el('span.small.muted', `${blockCount(sheet())}개 · ⠿ 끌어서 순서 · 누르면 고치기`)), blockList(ctx)),
+            el('section.wb-scroll.wb-list', liveNote, selfInfo, el('div.wb-sec-h', el('b', '🧱 블록'), el('span.small.muted', `${blockCount(sheet())}개 · ⠿ 끌어서 순서 · 누르면 고치기`)), blockList(ctx)),
             preview.box);
     }
 

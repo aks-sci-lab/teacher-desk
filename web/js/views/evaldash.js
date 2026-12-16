@@ -145,11 +145,14 @@ export function createDash({ openEval, openWs, openPlan }) {
 
     // 한 과목 반 칸이 많으면(8칸 넘게) 평가마다 두 줄로 접어 칸이 너무 좁아지지 않게
     const lines = g => (g.cards.reduce((n, c) => n + c.rows.length, 0) > 8 ? 2 : 1);
-    function evBlock(c, line = 1) {
+    const colsOf = (c, line) => Math.min(6, Math.max(1, Math.ceil(c.rows.length / line)));
+    const depth = g => Math.max(1, ...g.cards.map(c => Math.ceil(c.rows.length / colsOf(c, lines(g))) || 1));   // 그 과목에서 가장 많은 반 칸 줄 수
+    // depth: 같은 과목 평가들의 반 칸 줄 수 — 반이 적은 평가도 칸 높이를 옆 평가와 같게(한 칸이 세로로 길게 늘지 않게, 12-16)
+    function evBlock(c, line = 1, depthN = 1) {
         const hint = c.ws ? '채점 앱에서 열기' : c.draft_id ? '평가 열기' : '평가 만들기';
-        const cols = Math.min(6, Math.max(1, Math.ceil(c.rows.length / line)));
+        const cols = colsOf(c, line);
         return el(`article.eb-ev${c.kind === 'self' ? '.self' : ''}`, {
-            style: `flex-grow:${Math.max(2, cols)}`, tabIndex: 0, title: hint,
+            style: `flex-grow:${Math.max(c.kind === 'self' ? 3 : 2, cols)}`, tabIndex: 0, title: `${c.title} · ${hint}`,
             onclick: () => openCard(c),
             onkeydown: e => { if (e.key === 'Enter' && e.target === e.currentTarget) openCard(c); },
         },
@@ -160,7 +163,7 @@ export function createDash({ openEval, openWs, openPlan }) {
             el(`span.chip${c.tone ? `.${c.tone}` : ''}`, c.head),
             c.kind === 'perf' ? el('button.icon-btn.ed-more', { type: 'button', title: '채점 평가 잇기·끊기', 'aria-label': '더 보기',
                 onclick: e => { e.stopPropagation(); linkMenu(e.currentTarget, c); } }, '⋯') : null),
-        c.rows.length ? el('div.eb-grid', { style: `grid-template-columns:repeat(${cols}, minmax(0, 1fr))` }, c.rows.map(r => clsTile(c, r)))
+        c.rows.length ? el('div.eb-grid', { style: `grid-template-columns:repeat(${cols}, minmax(0, 1fr)); grid-template-rows:repeat(${depthN}, minmax(2.6em, 1fr))` }, c.rows.map(r => clsTile(c, r)))
             : el('p.ed-none', c.kind === 'self' ? '아직 학생에게 올리지 않았어요.'
                 : !c.draft_id && !c.ws ? '계획서에 내 반이 없어요. 눌러서 평가를 만들거나 계획서에서 반을 정해 주세요.'
                     : '계획서에 내 반이 없어요. 계획서에서 반을 정해 주세요.'));
@@ -171,7 +174,7 @@ export function createDash({ openEval, openWs, openPlan }) {
         const classes = [...new Set(g.cards.flatMap(c => c.rows.map(r => r.cls)))];
         return el('section.eb-sub',
             el('div.eb-sub-name', el('b', g.subject), el('span', [g.grade, classes.length ? `${classes.length}반` : ''].filter(Boolean).join(' · '))),
-            el('div.eb-sub-evs', g.cards.map(c => evBlock(c, lines(g)))));
+            el('div.eb-sub-evs', g.cards.map(c => evBlock(c, lines(g), depth(g)))));
     }
 
     // ---------------------------------------------------------------- 숫자 넷(누르면 그 일로)
@@ -267,11 +270,11 @@ export function createDash({ openEval, openWs, openPlan }) {
         }
         clear(strip, tiles());
         const groups = bySubject(cards);
-        // 줄 높이는 그 과목에서 가장 많은 반 수(여섯 반마다 한 줄 더)에 맞춰 나눔
+        // 줄 높이는 그 과목에서 가장 많은 반 수(여섯 반마다 한 줄 더)에 맞춰 나눔.
+        // 위 끝은 반 칸 한 줄에 약 7em 까지 — 과목이 하나뿐일 때 반 칸이 화면 끝까지 세로로 길게 늘어나지 않게 (선생님 12-16 사진)
         board.style.gridTemplateRows = groups.map(g => {
-            const l = lines(g);
-            const w = Math.max(1, ...g.cards.map(c => Math.ceil(c.rows.length / Math.min(6, Math.max(1, Math.ceil(c.rows.length / l)))) || 1));
-            return `minmax(${(4.6 + w * 3.4).toFixed(1)}em, ${w}fr)`;
+            const w = depth(g);
+            return `minmax(${(4.6 + w * 3.4).toFixed(1)}em, ${(2.8 + w * 7.4).toFixed(1)}em)`;
         }).join(' ');
         clear(board, groups.map(subjectRow));
     }

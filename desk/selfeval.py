@@ -7,6 +7,7 @@
 """
 
 import json
+import re
 import threading
 
 from . import ai
@@ -48,13 +49,19 @@ def recorded(db, draft_id, eval_id):
 
 
 # ---------------------------------------------------------------- 모아 보기
-def _items(sheet):
-    return [it for p in sheet.get("pages", []) for a in p.get("acts", []) for it in a.get("items", [])
-            if it.get("kind") in ANSWER_KINDS and not (it.get("kind") == "ai" and it.get("off"))]
+def _items(sheet, with_head=False):
+    """답을 받는 칸들. with_head 면 (칸, 짧은 이름) — 짧은 이름은 칸이 하나뿐인 카드의 제목('1. 한 학기 수업을 들은 소감'의 번호 뺀 것)."""
+    out = []
+    for p in sheet.get("pages", []):
+        for a in p.get("acts", []):
+            items = [it for it in a.get("items", []) if it.get("kind") in ANSWER_KINDS and not (it.get("kind") == "ai" and it.get("off"))]
+            head = re.sub(r"^\s*\d+\s*[.)]\s*", "", str(a.get("t") or "")).strip() if len(items) == 1 else ""
+            out += [(it, head) for it in items]
+    return out if with_head else [it for it, _ in out]
 
 
 def view(db, eval_id):
-    """{items:[{id, kind, ask, rows?, lv?, opts?}], students:[{serial, label, code, status, answers:{id: 값}}], pulled_at}"""
+    """{items:[{id, kind, ask, head, rows?, lv?, opts?}], students:[{serial, label, code, status, answers:{id: 값}}], pulled_at}"""
     row = db.one("SELECT sheet, pulled_at FROM eval_cloud WHERE eval_id = ?", (eval_id,))
     if not row:
         raise SelfEvalError("아직 올리지 않은 반이에요.")
@@ -63,8 +70,8 @@ def view(db, eval_id):
     except ValueError:
         sheet = {}
     items = []
-    for it in _items(sheet):
-        o = {"id": it["id"], "kind": it["kind"], "ask": it.get("ask") or ""}
+    for it, head in _items(sheet, with_head=True):
+        o = {"id": it["id"], "kind": it["kind"], "ask": it.get("ask") or "", "head": head[:40]}
         for k in ("rows", "lv", "opts"):
             if k in it:
                 o[k] = it[k]

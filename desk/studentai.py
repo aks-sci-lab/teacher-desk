@@ -263,7 +263,9 @@ class Answerer:
 
     def status(self):
         n_open = len(self.open_evals())
-        return {**self.stats, "open": n_open, "connected": self.cloud.connected(), "running": bool(self.thread and self.thread.is_alive())}
+        # ai_on: 데스크 AI 가 꺼져 있으면 학생 질문에 답하지 못함 — 열기 전에 화면에서 알림 (12-16 시뮬레이션)
+        return {**self.stats, "open": n_open, "connected": self.cloud.connected(), "running": bool(self.thread and self.thread.is_alive()),
+                "ai_on": bool(self.config["ai_enabled"])}
 
     # ---- 뒤에서 돌기 ----
     def loop(self):

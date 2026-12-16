@@ -119,6 +119,18 @@ class BoardTests(unittest.TestCase):
         self.assertEqual([a["name"] for a in rows["1-1"]["absent"]], ["이하늘"])   # 마감한 반만 결시
         self.assertEqual((rows["1-2"]["label"], rows["1-2"]["absent"]), ("진행 중", []))
 
+    def test_self_card_rows_sorted_and_not_open_label(self):
+        """자기 평가서 칸: 반은 1-1·1-2·1-3 차례로, 올렸지만 안 연 반은 '열기 전'(옛 '올림'은 뜻이 헷갈림) — 12-16 시뮬레이션."""
+        did = self.db.execute("INSERT INTO eval_draft (title, sheet, updated_at) VALUES ('자기 평가서', '{}', ?)", (NOW,))
+        self.db.execute("UPDATE eval_plan SET self_id = ? WHERE id = ?", (did, self.plan["id"]))
+        for eid, name, st in (("s1", "1학년 1반", "open"), ("s3", "1학년 3반", "draft"), ("s2", "1학년 2반", "draft")):
+            self.db.execute("INSERT INTO eval_cloud (eval_id, title, sheet, status, created_at) VALUES (?, '자기', '{}', ?, ?)", (eid, st, NOW))
+            self.db.execute("INSERT INTO eval_class (draft_id, eval_id, name) VALUES (?,?,?)", (did, eid, name))
+        c = [c for c in self.board()["cards"] if c["kind"] == "self"][0]
+        self.assertEqual([r["cls"] for r in c["rows"]], ["1-1", "1-2", "1-3"])
+        self.assertEqual([r["label"] for r in c["rows"]], ["받는 중", "열기 전", "열기 전"])
+        self.assertEqual(evaldash._cls_key("1-10") > evaldash._cls_key("1-2"), True)
+
 
 if __name__ == "__main__":
     unittest.main()
