@@ -1,12 +1,13 @@
 """모양 설명서 지킴이: 저장소 맨 위 DESIGN.md(B안 모양 기준)와 web/css/tokens.css 가 어긋나지 않게 한다.
 
-- DESIGN.md 머리말(--- 사이)의 색·모서리·간격·그림자는 tokens.css 의 `--이름` 과 같은 값이어야 한다.
+- DESIGN.md 머리말(--- 사이)의 색·모서리·간격·그림자·깊이·움직임은 tokens.css 의 `--이름` 과 같은 값이어야 한다.
   아직 tokens.css 로 옮기지 않은 목표값은 PENDING 에 있다. 옮기면(디자인 개편 P4) PENDING 에서 뺀다 — 줄이기만.
 - 부품(components)이 가리키는 `{colors.x}` 같은 이름은 머리말 안에 있어야 한다.
-- 글자는 13px 아래 없음, 글자 단계는 tokens.css 의 다섯 단계 이름만.
+- 글자는 13px 아래 없음, 글자 단계는 다섯 단계 + 큰 제목 `--t-3xl`(12-18 선생님 "36px", P4 에서 tokens.css 에).
+- 움직임은 0.1~0.5초, 튀는 곡선 없음(12-18 선생님 "One UI").
 - 누르는 부품은 상태 모양(-hover·-on 등)을 함께 적는다.
 - 글자 대비 4.5:1(docs/UI-RULES.md): 부품의 글자색·바탕색 쌍, 글·흐린 글과 바탕들.
-(2026-12-17 선생님 "B안", 디자인 개편 P0. 머리말은 구글 Stitch DESIGN.md 꼴.)
+(2026-12-17 선생님 "B안", 12-18 One UI 개편 고름, 디자인 개편 P0. 머리말은 구글 Stitch DESIGN.md 꼴.)
 """
 import re
 import unittest
@@ -23,10 +24,14 @@ PENDING = {
     "--bar", "--bar-ink", "--bar-line", "--status", "--status-ink", "--status-ok",
     "--avatar", "--avatar-ink", "--avatar-warm", "--avatar-warm-ink", "--avatar-read", "--avatar-read-ink",
     "--r-sm", "--r-md", "--r-lg", "--shadow-card", "--shadow-float", "--focus-ring",
+    "--scrim", "--scrim-blur",
+    "--ease-base", "--ease-exit", "--dur-pop", "--dur-modal", "--dur-exit", "--dur-fold", "--dur-drawer",
+    "--dur-nav", "--dur-rise", "--rise-step",
+    "--t-3xl",
 }
-TYPE_STEPS = {"--t-sm", "--t-md", "--t-lg", "--t-xl", "--t-2xl"}
+TYPE_STEPS = {"--t-sm", "--t-md", "--t-lg", "--t-xl", "--t-2xl", "--t-3xl"}
 STATEFUL = ("button", "button-primary", "seg-item", "chip", "menu-item", "input")
-SECTIONS = ("## 개요", "## 색", "## 글자", "## 배치", "## 높낮이", "## 모양", "## 부품", "## 해도 되는 것·하지 말 것", "## 화면 크기", "## 고쳐 나가는 법")
+SECTIONS = ("## 개요", "## 색", "## 글자", "## 배치", "## 높낮이", "## 움직임", "## 모양", "## 부품", "## 해도 되는 것·하지 말 것", "## 화면 크기", "## 고쳐 나가는 법")
 
 
 def front_matter(text):
@@ -77,6 +82,9 @@ def token_names(fm):
         out[f"--{k}"] = v
     for k, v in fm.get("shadow", {}).items():
         out[k if k.startswith("focus") else f"--shadow-{k}"] = v
+    for grp in ("depth", "motion"):
+        for k, v in fm.get(grp, {}).items():
+            out[f"--{k}"] = v
     return {("--" + k.lstrip("-")): v for k, v in out.items()}
 
 
@@ -104,7 +112,7 @@ class DesignMdTests(unittest.TestCase):
         cls.css = css_vars()
 
     def test_groups_and_sections(self):
-        for g in ("name", "colors", "typography", "rounded", "spacing", "shadow", "components"):
+        for g in ("name", "colors", "typography", "rounded", "spacing", "shadow", "depth", "motion", "components"):
             self.assertIn(g, self.fm, f"DESIGN.md 머리말에 '{g}' 가 없음")
         for s in SECTIONS:
             self.assertIn("\n" + s + "\n", self.text, f"DESIGN.md 에 '{s}' 칸이 없음")
@@ -123,15 +131,29 @@ class DesignMdTests(unittest.TestCase):
         self.assertEqual(bad, [], "DESIGN.md 머리말과 tokens.css 가 어긋남\n" + "\n".join(bad))
 
     def test_pending_only_shrinks(self):
-        names = set(token_names(self.fm))
+        names = set(token_names(self.fm)) | {t.get("token") for t in self.fm["typography"].values()}
         self.assertEqual(sorted(PENDING - names), [], "PENDING 에 DESIGN.md 에 없는 이름이 있음")
 
     def test_typography(self):
         for key, t in self.fm["typography"].items():
-            self.assertIn(t.get("token"), TYPE_STEPS, f"글자 '{key}': 다섯 단계 이름(--t-sm~--t-2xl)만")
-            self.assertIn(t["token"], self.css, f"글자 '{key}': tokens.css 에 {t['token']} 없음")
+            self.assertIn(t.get("token"), TYPE_STEPS, f"글자 '{key}': 단계 이름(--t-sm~--t-3xl)만")
+            if t["token"] in PENDING:
+                self.assertNotIn(t["token"], self.css, f"글자 '{key}': {t['token']} 가 tokens.css 에 들어감 → PENDING 에서 빼기")
+            else:
+                self.assertIn(t["token"], self.css, f"글자 '{key}': tokens.css 에 {t['token']} 없음")
             px = float(re.match(r"([\d.]+)px", t["fontSize"]).group(1))
             self.assertGreaterEqual(px, 13, f"글자 '{key}' {px}px — 13px 아래 금지")
+
+    def test_motion_targets(self):
+        motion = self.fm["motion"]
+        for k, v in motion.items():
+            if k.startswith("dur-"):
+                ms = int(re.fullmatch(r"(\d+)ms", v).group(1))
+                self.assertTrue(100 <= ms <= 500, f"움직임 '{k}' {v} — 0.1~0.5초 안")
+            elif k.startswith("ease-"):
+                nums = [float(x) for x in re.fullmatch(r"cubic-bezier\(([^)]*)\)", v).group(1).split(",")]
+                self.assertTrue(all(0 <= y <= 1 for y in nums[1::2]), f"움직임 '{k}' 튀는 곡선 {v}")
+        self.assertLessEqual(int(motion["dur-exit"][:-2]), int(motion["dur-modal"][:-2]), "사라지기는 나타나기보다 짧게")
 
     def test_component_refs_resolve(self):
         bad = []
