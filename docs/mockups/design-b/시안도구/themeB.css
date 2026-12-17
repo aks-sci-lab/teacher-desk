@@ -1,0 +1,83 @@
+/* B안 — 갤럭시 One UI 7 다듬기: 아주 둥근 흰 칸(26px), 그림자 없이 여백으로 나눔, 큰 머리 글씨, 알약 선택, 갤럭시 파랑 */
+:root {
+  --bg: #f2f3f6; --surface: #ffffff; --surface-2: #f4f5f8; --surface-head: #ffffff;
+  --ink: #141414; --muted: #737373; --line: #ebebee; --line-strong: #dcdce1;
+  --accent: #3e7bfa; --accent-soft: #e8efff; --accent-ink: #fff;
+  --ok: #1e8e5a; --ok-soft: #e3f5ec; --warn: #c06200; --warn-soft: #fff1df; --danger: #e5383b; --danger-soft: #ffecec;
+  --bar: #f2f3f6; --bar-ink: #141414; --bar-line: #e3e4e8;
+  --r-sm: 14px; --r-lg: 26px;
+  --shadow-card: none;
+  --shadow-float: 0 18px 50px rgba(20, 20, 40, .16);
+  --rd-band-gap: 18px;
+}
+body { background: var(--bg); color: var(--ink); }
+#app, #main, #editor, .pane { background: var(--bg); }
+
+/* 왼쪽 막대: 바탕과 같은 색(선 없음), 고른 칸은 옅은 파랑 알약 + 파란 굵은 글자 */
+#topbar { background: var(--bg); border-right: 0; }
+#topbar .act { border-radius: 999px; color: var(--ink); font-weight: 600; }
+#topbar .act.on { background: var(--accent-soft); color: var(--accent); font-weight: 800; box-shadow: none; }
+#topbar .act.on .ico, #topbar .act.on svg { color: var(--accent); }
+#topbar .act:hover:not(.on) { background: rgba(20, 20, 40, .05); }
+#find { background: #fff; border: 0; border-radius: 999px; }
+#lm-msg, #topbar-right { border-top-color: transparent !important; }
+
+/* 아래 상태 줄: 흰 줄 + 흐린 글자 */
+#statusbar { background: #fff; color: var(--muted); border-top: 1px solid var(--line); }
+#statusbar * { color: var(--muted) !important; }
+
+/* 오늘 띠: One UI 큰 머리처럼 넉넉한 위 여백 + 큰 날짜 */
+.rd-today { padding: 14px 8px 0; }
+.rd-t-date { font-size: 36px; letter-spacing: -.02em; }
+.rd-t-sub { font-size: 16px; }
+.rd-today .tl-card { background: var(--surface); border: 0; border-radius: 20px; }
+.rd-today .tl-card.cur { background: var(--accent); color: #fff; }
+.rd-today .tl-card.cur .tl-card-p, .rd-today .tl-card.cur .tl-card-c, .rd-today .tl-card.cur * { color: #fff !important; }
+.rd-t-must { background: var(--surface); border-radius: 20px; padding: 12px 18px; }
+.rd-t-must .rd-t-lbl { color: var(--danger); }
+
+/* 칸: 그림자·테두리 없이 아주 둥근 흰 칸, 머리 줄은 바탕 없이 큰 제목 (줄 대신 여백) */
+.card, .wg { background: var(--surface); border: 0 !important; border-radius: 26px; box-shadow: none; }
+.wg-board { gap: 16px; }
+.wg-handle, .card > h3 { background: transparent !important; border-bottom: 0 !important; font-size: 19px !important; font-weight: 800; padding: 18px 22px 8px !important; }
+.must-card { background: var(--surface) !important; }
+.count { background: var(--accent-soft) !important; color: var(--accent) !important; font-weight: 800; }
+.dday { background: var(--danger-soft) !important; color: var(--danger) !important; border-radius: 999px !important; }
+
+/* 단추: 회색 알약, 주 단추는 파란 알약 */
+.btn, .btn.small { background: #e9eaee; border: 0 !important; color: var(--ink); font-weight: 700; border-radius: 999px; box-shadow: none; }
+.btn.primary, .btn.small.primary, .mc-send { background: var(--accent) !important; color: #fff !important; }
+.btn.status-chip { background: #fff; color: var(--muted); }
+
+/* 칸 바꾸기: 알약 홈 + 흰 알약 (1번째 시안과 같은 모양, 조금 크게) */
+.seg button, .rd-seg > button { padding: 6px 16px !important; }
+.rd-chip { border: 0 !important; background: #e9eaee !important; }
+.rd-chip.on, .rd-chip[aria-pressed="true"] { background: var(--ink) !important; color: #fff !important; }
+
+/* 얼굴: 갤럭시 연락처처럼 옅은 색 바탕 + 진한 글자, 안 읽음은 굵게 + 오른쪽 파란 점 */
+.inb-row > .inb-av, .mm-row > .rd-av { background: #dfe8ff !important; color: #2f5fd0 !important; font-weight: 800; }
+.inb-row > .inb-av.src-edufine { background: #ffe9d2 !important; color: #b45309 !important; }
+.mm-row:not(.unread) > .rd-av { background: #eceef2 !important; color: #7a7f89 !important; }
+.mm-row { position: relative; }
+.mm-row.unread::after { content: ''; position: absolute; right: 14px; top: 40px; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
+
+/* 메신저 칸·떠 있는 창: 26px 둥근 창, 머리는 흰 바탕 큰 글씨 */
+#mdock { background: var(--bg); border-right: 0; }
+#mdock .mdock-body, #mdock .msgr { background: var(--bg); }
+#mdock .mcol-list { background: var(--surface); border-radius: 22px; margin: 6px 10px 10px; overflow: hidden; }
+.mdock-head { background: var(--bg) !important; border-bottom: 0 !important; }
+.mdock-head h2 { font-size: 22px !important; }
+#mpop, .dw { border: 0 !important; border-radius: 26px !important; box-shadow: var(--shadow-float) !important; }
+#mpop .mcol-detail > .mcol-head, .dw-head, .dw.focus .dw-head { background: #fff !important; border-bottom: 0 !important; height: 52px; }
+.dw-title { font-size: 17px !important; font-weight: 800; }
+.md-bub, .msgr .md-bub { border: 0 !important; background: var(--surface-2) !important; border-radius: 22px !important; }
+
+/* 제목 줄: One UI 큰 머리 */
+.rd-pagehead { padding-top: 18px; }
+.rd-pagehead h1 { font-size: 36px !important; letter-spacing: -.02em; font-weight: 800; }
+.rd-pagehead .sub { color: var(--muted); font-size: 15px; margin-top: 8px; }
+.set-nav { background: var(--surface); border-radius: 26px; border: 0 !important; padding: 10px !important; }
+.set-nav button { border-radius: 18px !important; }
+.set-nav button.on { background: var(--accent-soft) !important; color: var(--accent) !important; }
+.set-sec, .set-main > section { border: 0 !important; border-radius: 26px; box-shadow: none; }
+input[type=text], input:not([type]), input[type=search], textarea, select { border: 0 !important; background: var(--surface-2) !important; border-radius: 14px !important; }

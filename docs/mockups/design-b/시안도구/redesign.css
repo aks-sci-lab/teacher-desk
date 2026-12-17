@@ -1,0 +1,79 @@
+/* 디자인 개편 시안 덧입히기 (P1 한글 글자 · P3 아이콘 · P4 남은 화면 맞추기). 색은 지금 그대로 */
+
+/* ---------- P1 한글 글자 */
+body { word-break: keep-all; overflow-wrap: break-word; }
+.md-body, .mm-line, .fx-hint, .muted, p, li { line-height: 1.5; }
+h1, h2, h3, .wg-handle, .mcol-head strong, .mm-title, .dw-title { line-height: 1.3; letter-spacing: -0.01em; }
+.inb-at, .mm-at, .dday, .count, .tl-card-p, .card-side, .md-chat-day, .fl2-date, .todo-due, .mdock-badge,
+.mcol-head .muted, .rd-num { font-variant-numeric: tabular-nums; }
+
+/* ---------- P3 선 아이콘 크기 */
+.rd-ic { width: 1.15em; height: 1.15em; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: none; vertical-align: -0.2em; }
+button > .rd-ic + .rd-t, .btn > .rd-ic + .rd-t { margin-left: 5px; }
+.icon-btn > .rd-ic:only-child, .icon-btn > .rd-ic { width: 18px; height: 18px; }
+
+/* ---------- P4 칸 바꾸기 단추 한 모양: 회색 홈 + 흰 알약 (업무 폴더 첫 화면 [업무 폴더 | 정리] 모양을 기준으로) */
+.seg, .rd-seg {
+  display: inline-flex; align-items: center; gap: 2px; padding: 3px;
+  background: #e3e8ef; border: 0 !important; border-radius: var(--r-pill); overflow: visible;
+}
+.seg button, .rd-seg > button {
+  border: 0 !important; margin: 0 !important; background: transparent; border-radius: var(--r-pill);
+  padding: 4px 14px; color: var(--muted); font-weight: 600; box-shadow: none; line-height: 1.3;
+  display: inline-flex; align-items: center; gap: 5px;
+}
+.seg button:hover:not(.on), .rd-seg > button:hover:not(.on) { color: var(--ink); }
+.seg button.on, .rd-seg > button.on {
+  background: var(--surface); color: var(--ink); font-weight: 700;
+  box-shadow: 0 1px 2px rgba(25, 31, 40, .12), 0 1px 6px rgba(25, 31, 40, .06);
+}
+.rd-seg { border-bottom: 0 !important; }
+.rd-tabrow { display: flex; align-items: center; gap: 8px; padding: 5px 10px; border-bottom: 1px solid var(--line); flex: none; }
+.rd-tabrow > .md-view { margin-left: auto; }
+.msgr .rd-tabrow .md-tabs.rd-seg { padding: 3px; margin: 0; }
+.rd-seg .rd-n, .seg .rd-n { min-width: 18px; padding: 0 6px; border-radius: var(--r-pill); background: var(--accent); color: #fff; font-size: 12px; font-weight: 800; line-height: 18px; text-align: center; }
+.rd-seg button:not(.on) .rd-n, .seg button:not(.on) .rd-n { background: #b8c2cf; }
+
+/* 걸러 보기: 알약 칩 (칸 바꾸기와 다른 모양 — 테두리 알약) */
+.rd-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; width: 100%; }
+.rd-chip, .msgr .mm-unread.rd-chip {
+  border: 1px solid var(--line-strong); background: var(--surface); border-radius: var(--r-pill);
+  padding: 3px 12px; font-size: var(--t-sm); color: var(--ink); font-weight: 600; line-height: 1.4; cursor: pointer;
+}
+.rd-chip.on, .rd-chip[aria-pressed="true"] { background: var(--accent-soft); border-color: transparent; color: var(--accent); }
+.rd-chip.due:not(.on) { color: var(--warn); }
+.rd-chips .rd-gap { flex: 1; }
+
+/* ---------- P4 메신저 칸: 칸 머리 줄 + 브리핑과 같은 얼굴 동그라미 */
+.mdock-head { background: var(--surface-head); border-bottom: 1px solid var(--line); min-height: 52px; }
+.mdock-head h2 { font-size: var(--t-lg); font-weight: 800; }
+.msgr .mcol-stack > .seg { margin: 10px 12px 2px; display: flex; }
+.msgr .mcol-stack > .seg > button { flex: 1; justify-content: center; }
+.msgr .mcol-list > .mcol-head { flex-direction: column; align-items: stretch; gap: 8px; padding: 8px 12px 10px; }
+.msgr .mcol-list > .mcol-head > .seg { display: flex; }
+.msgr .mcol-list > .mcol-head > .seg > button { flex: 1; justify-content: center; }
+#mdock .mm-row, #side .mm-row { display: grid; grid-template-columns: 34px minmax(0, 1fr); column-gap: 10px; padding: 10px 12px; }
+.mm-row > .rd-av {
+  grid-row: 1 / 4; align-self: start; position: relative; width: 34px; height: 34px; border-radius: 50%;
+  display: grid; place-items: center; background: var(--accent); color: var(--accent-ink);
+  font-weight: 800; font-size: var(--t-sm); letter-spacing: -.04em;
+}
+.mm-row:not(.unread) > .rd-av { background: #a3afbf; }   /* 읽은 쪽지는 흐린 얼굴, 안 읽은 쪽지는 파란 얼굴 + 굵은 제목 */
+.msgr .mm-row.unread .mm-who::before { display: none !important; }
+.msgr .mm-row .mm-title { margin-top: 1px; }
+.msgr .mm-row .mm-line { margin-top: 1px; }
+.msgr .mm-due { background: var(--warn-soft); color: var(--warn); border-radius: var(--r-pill); padding: 0 8px; font-size: 12px; font-weight: 700; line-height: 20px; }
+
+/* ---------- P4 떠 있는 창(쪽지 창·업무 폴더 창) 머리: 칸 머리 줄과 같은 색 */
+#mpop .mcol-detail > .mcol-head { background: var(--surface-head); padding: 6px 8px 6px 14px; border-bottom: 1px solid var(--line); }
+#mpop .mcol-detail > .mcol-head strong { font-size: var(--t-lg); }
+.dw-head { background: var(--surface-head); height: 46px; }
+.dw.focus .dw-head { background: var(--surface-head); }
+.dw-title { font-size: var(--t-md); font-weight: 800; }
+
+/* 업무 폴더 창 왼쪽 나무: 선 아이콘은 흐린 색, 고른 칸은 파랑 */
+.fx-node .rd-ic { color: var(--muted); margin-right: 6px; }
+.fx-node.on .rd-ic { color: var(--accent); }
+
+/* 쪽지 본문도 낱말 안에서 끊지 않기 (본문 칸 규칙보다 앞서게) */
+.msgr .md-body, .md-bub, .mm-line, .inb-title { word-break: keep-all !important; overflow-wrap: break-word !important; line-break: strict; }
