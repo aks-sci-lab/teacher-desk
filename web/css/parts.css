@@ -95,6 +95,8 @@ body:has(.cl-cast) .modal-back { z-index: 1001; }
    - 누르면 바로 반응: 단추를 누르는 동안 살짝 작아짐(.97). */
 .btn { transition: scale var(--dur-press) var(--ease-out); }
 .btn:active:not(:disabled) { scale: .97; }   /* transform 대신 scale: 끌어 옮기는 창의 translate 와 부딪히지 않게 */
+.icon-btn { transition: scale var(--dur-press) var(--ease-out); }
+.icon-btn:active:not(:disabled) { scale: .97; }   /* 아이콘 단추도 같은 누름 모양 (디자인 개편 P1) */
 .modal-back { animation: motion-fade var(--dur-modal) var(--ease-out); }
 @keyframes motion-fade { from { opacity: 0; } }
 /* 가운데 팝업 (선생님 12-16 "아래에서 위로 올라오는 팝업 모두 제거, 화면 가운데에 띄우고 이동 및 크기 변경 가능하게"):
@@ -116,11 +118,13 @@ body:has(.cl-cast) .modal-back { z-index: 1001; }
 .modal.resizing, .modal.resizing * { user-select: none; }
 .modal.resizing iframe { pointer-events: none; }   /* 끄는 동안 PDF 보기 등이 마우스를 가로채지 않게 */
 @media (max-width: 760px) { .win-grip { display: none; } }   /* 휴대폰: 팝업이 전체 화면 */
+/* 한글 문서 편집기는 글자 너비를 직접 재서 그리므로(web/js/hwp) 몸통의 숫자 같은 폭을 쓰지 않음 (디자인 개편 P1) */
+.hwp-wrap, .hwp-page, .hwp-compose { font-variant-numeric: normal; }
 /* 단추는 알약 모양 */
 .btn { border-radius: var(--r-pill); }
 /* 동작 줄이기를 켠 PC: 움직임은 빼고 나타나기(흐려졌다 또렷해지기)만 남김 */
 @media (prefers-reduced-motion: reduce) {
-    .btn, .btn:active:not(:disabled) { transition: none; scale: none; }
+    .btn, .btn:active:not(:disabled), .icon-btn, .icon-btn:active:not(:disabled) { transition: none; scale: none; }
     .modal-back > .modal { animation: motion-fade var(--dur-modal) var(--ease-out); }   /* 커지는 움직임 빼고 나타나기만 */
 }
 

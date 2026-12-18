@@ -49,7 +49,7 @@
 .msgr .md-empty { margin: auto; }
 .msgr .md-title { margin: 10px 12px 4px; }
 .msgr .md-ai { margin: 0 12px 6px; padding: 6px 10px; background: var(--accent-soft); border-radius: var(--r-sm); font-size: var(--t-sm); }
-.msgr .md-body { margin: 0 12px; white-space: pre-wrap; word-break: break-word; line-height: 1.55; flex: 1; }
+.msgr .md-body { margin: 0 12px; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.55; flex: 1; }
 .msgr .md-files { margin: 8px 12px 0; padding: 8px 10px; background: var(--surface-2); border-radius: var(--r-sm); }
 .msgr .md-actions { display: flex; flex-wrap: wrap; gap: 6px; padding: 10px 12px 8px; margin-top: 6px; }
 .msgr .md-scroll > p.small { margin: 0 12px 10px; }
@@ -315,7 +315,7 @@ body:has(#mdock.slid) #mnotify { left: calc(var(--mdock-w) + 12px); }
 .msgr .md-chat-more { align-self: center; }
 .msgr .md-bub-row { display: flex; align-items: flex-end; gap: var(--sp-1); max-width: 100%; }
 .msgr .md-bub-row.me { flex-direction: row-reverse; }
-.msgr .md-bub { display: block; max-width: 82%; min-width: 0; text-align: left; font: inherit; color: var(--ink); white-space: pre-wrap; word-break: break-word;
+.msgr .md-bub { display: block; max-width: 82%; min-width: 0; text-align: left; font: inherit; color: var(--ink); white-space: pre-wrap; overflow-wrap: anywhere;
     padding: var(--sp-2) var(--sp-3); border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--surface); cursor: pointer; }
 .msgr .md-bub.me { background: var(--accent-soft); border-color: transparent; }
 .msgr button.md-bub:hover { border-color: var(--accent); }
@@ -341,7 +341,7 @@ body:has(#mdock.slid) #mnotify { left: calc(var(--mdock-w) + 12px); }
 .msgr .md-quote-head:hover { color: var(--accent); }
 .msgr .md-quote-list { display: flex; flex-direction: column; gap: var(--sp-2); margin-top: var(--sp-1); }
 .msgr .md-quote-list[hidden] { display: none; }
-.msgr .md-quote { padding-left: var(--sp-3); border-left: 3px solid var(--line-strong); white-space: pre-wrap; word-break: break-word; }
+.msgr .md-quote { padding-left: var(--sp-3); border-left: 3px solid var(--line-strong); white-space: pre-wrap; overflow-wrap: anywhere; }
 
 /* 첨부 받는 중: 화면 가운데 작은 카드 (선생님 2026-12-08 "화면 가운데에 잘 보이도록") */
 .center-busy {

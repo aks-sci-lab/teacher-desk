@@ -233,5 +233,39 @@ class MotionRuleTests(unittest.TestCase):
         self.assertIn("prefers-reduced-motion: reduce", parts)
 
 
+
+class HangulTextTests(unittest.TestCase):
+    """한글 글자(디자인 개편 P1, 맨 위 DESIGN.md '글자'): 어절 단위 줄바꿈·숫자 같은 폭·못 씀/누름 모양 하나."""
+
+    def test_body_breaks_between_words_and_fixes_digit_width(self):
+        body = re.search(r"\nbody \{(.*?)\n\}", strip_comments((CSS_DIR / "desk.css").read_text(encoding="utf-8")), re.S).group(1)
+        for decl in ("word-break: keep-all;", "overflow-wrap: anywhere;", "font-variant-numeric: tabular-nums;"):
+            self.assertIn(decl, body)
+        self.assertRegex((CSS_DIR / "desk.css").read_text(encoding="utf-8"), r"\np \{ line-height: 1\.5; \}")
+
+    def test_no_syllable_breaking_in_korean_text(self):
+        # word-break: break-word·normal 은 몸통의 keep-all 을 풀어 '붙습/니다' 처럼 낱말 중간에서 끊음 → overflow-wrap: anywhere 로.
+        # break-all 은 파일 이름·주소·코드처럼 한글 글이 아닌 칸만(아래 목록). 새로 쓰려면 여기에 까닭과 함께 더함.
+        allowed_break_all = {".linkbox", ".md-where code", ".wf-line b", ".fx-name-tip-main", ".file-drop-picked",
+                             ".center-busy b", ".fx-tile-name", ".ev-bigqr-url", ".ev-slip-url"}
+        bad = []
+        for p in css_files():
+            for sel, decl in declarations(p.read_text(encoding="utf-8")):
+                if re.search(r"word-break:\s*(break-word|normal)", decl):
+                    bad.append(f"{p.name}: {sel} {{ {decl} }}")
+                elif re.search(r"word-break:\s*break-all", decl) and sel not in allowed_break_all:
+                    bad.append(f"{p.name}: {sel} {{ {decl} }} (break-all 은 파일 이름·주소만)")
+        self.assertEqual(bad, [], "한글 낱말 중간에서 줄이 끊기는 규칙\n" + "\n".join(bad))
+
+    def test_hangul_editor_keeps_measured_digits(self):
+        parts = (CSS_DIR / "parts.css").read_text(encoding="utf-8")
+        self.assertIn(".hwp-wrap, .hwp-page, .hwp-compose { font-variant-numeric: normal; }", parts)
+
+    def test_one_disabled_and_pressed_look(self):
+        desk = (CSS_DIR / "desk.css").read_text(encoding="utf-8")
+        self.assertIn(".btn:disabled, .icon-btn:disabled { opacity: .45; cursor: default; }", desk)
+        parts = (CSS_DIR / "parts.css").read_text(encoding="utf-8")
+        self.assertIn(".icon-btn:active:not(:disabled) { scale: .97; }", parts)
+
 if __name__ == "__main__":
     unittest.main()
