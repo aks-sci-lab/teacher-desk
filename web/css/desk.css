@@ -14,11 +14,17 @@ body {
     font-size: var(--fs);
     line-height: 1.5;
     overflow: hidden;
+    /* 한글 글자 (디자인 개편 P1, 맨 위 DESIGN.md '글자'): 낱말(어절) 중간에서 줄을 바꾸지 않고, 칸보다 긴 말(파일 이름·주소)만 끊음.
+       숫자는 모두 같은 폭(시각·날짜·개수·D-day 가 바뀌어도 글자가 흔들리지 않게). */
+    word-break: keep-all;
+    overflow-wrap: anywhere;
+    font-variant-numeric: tabular-nums;
 }
 button, input, select, textarea { font: inherit; color: inherit; }
 /* 브라우저 기본 small·kbd(약 0.8배)도 13px 아래로 안 내려가게 (B1) */
 small, kbd { font-size: var(--t-sm); }
 h1, h2, h3 { margin: 0; line-height: 1.3; }
+p { line-height: 1.5; }   /* 글 문단은 1.5, 목록·표 줄은 몸통 1.42(frame.css, 선생님 12-01 '여백을 좀 더 줄이면') */
 a { color: var(--accent); }
 
 /* ---------- 전체 틀 ---------- */
@@ -236,7 +242,7 @@ a { color: var(--accent); }
 .btn.danger { color: var(--danger); border-color: color-mix(in srgb, var(--danger) 35%, var(--line-strong)); }
 .btn.danger:hover { border-color: var(--danger); }
 .btn.small { min-height: 28px; padding: 2px 9px; font-size: var(--t-sm); }
-.btn:disabled { opacity: .5; cursor: default; }
+.btn:disabled, .icon-btn:disabled { opacity: .45; cursor: default; }   /* 못 씀: 한 가지 모양(DESIGN.md button-disabled) */
 .icon-btn {
     width: 28px; height: 28px;
     border: 0;
@@ -385,7 +391,7 @@ table.tbl { width: 100%; border-collapse: collapse; }
 details.orig summary { cursor: pointer; color: var(--muted); }
 pre.text {
     white-space: pre-wrap;
-    word-break: break-word;
+    overflow-wrap: anywhere;
     background: var(--surface-2);
     padding: var(--pad);
     border-radius: var(--radius);
@@ -2047,8 +2053,8 @@ button.fl-dir:hover { background: var(--accent-soft); border-color: var(--accent
 .fx-pv-head { display: flex; align-items: flex-start; gap: 9px; min-width: 0; }
 .fx-pv-head .fx-ico { width: 28px; height: 22px; border-radius: var(--r-sm); font-size: 10px; flex: none; margin-top: 2px; } /* ui-rule: 아이콘 글자 */
 .fx-pv-titlebox { flex: 1; min-width: 0; }
-.fx-pv-title { font-weight: 800; font-size: var(--t-md); color: var(--ink); word-break: break-word; line-height: 1.38; }
-.fx-pv-meta { font-size: var(--t-sm); color: var(--muted); margin-top: 3px; word-break: break-word; }
+.fx-pv-title { font-weight: 800; font-size: var(--t-md); color: var(--ink); overflow-wrap: anywhere; line-height: 1.38; }
+.fx-pv-meta { font-size: var(--t-sm); color: var(--muted); margin-top: 3px; overflow-wrap: anywhere; }
 .fx-pv-acts { display: flex; flex-wrap: wrap; gap: 6px; }
 .fx-pv-card { background: var(--surface-2); border: 1px solid var(--line); border-radius: var(--r-sm); padding: 9px 11px; display: flex; flex-direction: column; gap: 5px; }
 .fx-pv-hrow { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
