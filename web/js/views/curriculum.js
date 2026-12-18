@@ -11,12 +11,12 @@ import { hookUploads } from '../uploadpick.js';
 // 교육과정 앱 파일(web/curriculum)은 이 화면 연결과 따로 고치는 앱이라, 여기서는 칸 id 로만 붙입니다.
 // 백업 되살리기·코드 파일 칸은 뺌.
 const CUR_UPLOADS = [
-    [/^curriculumPlanInput$/, 'cur-plan', '📎 어떤 편제표를 올릴까요?'],
-    [/^hoursPreviousUploadInput/, 'cur-hours', '📎 어떤 교사 시수표를 올릴까요? (작년 것 먼저)'],
-    [/^(classSectionsAssignImport|classSectionsClassMap)$/, 'cur-sections', '📎 어떤 반 배정표를 올릴까요?'],
-    [/^classSectionsTeacherImport$/, 'cur-teachers', '📎 어떤 교사 명단을 올릴까요?'],
-    [/^(rosterInput|cloudRosterInput|cloudRosterLocalInput|classSectionsRosterInput)$/, 'cur-roster', '📎 어떤 명렬을 올릴까요?'],
-    [/^courseCheckPriorInput$/, 'cur-prior', '📎 어떤 수강 신청 자료를 올릴까요?'],
+    [/^curriculumPlanInput$/, 'cur-plan', '어떤 편제표를 올릴까요?'],
+    [/^hoursPreviousUploadInput/, 'cur-hours', '어떤 교사 시수표를 올릴까요? (작년 것 먼저)'],
+    [/^(classSectionsAssignImport|classSectionsClassMap)$/, 'cur-sections', '어떤 반 배정표를 올릴까요?'],
+    [/^classSectionsTeacherImport$/, 'cur-teachers', '어떤 교사 명단을 올릴까요?'],
+    [/^(rosterInput|cloudRosterInput|cloudRosterLocalInput|classSectionsRosterInput)$/, 'cur-roster', '어떤 명렬을 올릴까요?'],
+    [/^courseCheckPriorInput$/, 'cur-prior', '어떤 수강 신청 자료를 올릴까요?'],
 ];
 export function curUploadKind(inp) {
     const hit = CUR_UPLOADS.find(([re]) => re.test(inp.id || ''));

@@ -7,6 +7,7 @@
 // 나이스 일은 여기 모으지 않고 학생 자료가 있는 메뉴에 붙임(DESIGN '에듀파인 메뉴 화면'). 에듀파인 저장·결재는 늘 선생님이 누름.
 import { api } from '../api.js';
 import { el, clear, toast, guarded } from '../ui.js';
+import { icon } from '../icons.js';
 import { registerView, openTab } from '../shell.js';
 import { mountPumui, reloadPumui, newPumui, pastePumui, selectPumui } from './pumui.js';
 
@@ -43,10 +44,10 @@ function pumuiRow(r) {
     el('span.ef-item-sub', el(`span.ef-tag.${TAG[r.stage] || 'now'}`, r.stage_name), sub(r)));
 }
 
-function section(icon, name, count, addLabel, addTitle, onAdd, rows, empty) {
+function section(name, count, addLabel, addTitle, onAdd, rows, empty) {
     return el('section.ef-sec',
         el('div.ef-sec-head',
-            el('h3', `${icon} ${name}`, el('span.ef-count', String(count))),
+            el('h3', name, el('span.ef-count', String(count))),   // 칸 제목은 글자만 (디자인 개편 P3)
             el('button.btn.small.ghost', { type: 'button', title: addTitle, onclick: guarded(onAdd) }, addLabel)),
         rows.length ? el('ul.ef-items', ...rows) : el('p.ef-empty', empty));
 }
@@ -56,9 +57,9 @@ function drawList() {
     const p = board.pumui.map(pumuiRow);
     const nDone = board.done_count;
     clear(parts.list,
-        section('🧾', '품의', p.length, '＋ 새 품의', '지금 품의는 목록에 그대로 두고 빈 품의로 시작',
+        section('품의', p.length, [icon('plus'), '새 품의'], '지금 품의는 목록에 그대로 두고 빈 품의로 시작',
             async () => { await newPumui(); await loadBoard(); }, p, '진행 중인 품의가 없어요'),
-        section('📝', '공문 기안', board.gian.length, '✦ AI 로 기안문', "오른쪽 AI 채팅에 '기안문 만들어 줘'로 시작 — 한글 문서로 만들어 줘요",
+        section('공문 기안', board.gian.length, [icon('spark'), 'AI 로 기안문'], "오른쪽 AI 채팅에 '기안문 만들어 줘'로 시작 — 한글 문서로 만들어 줘요",
             async () => (await import('../aidock.js')).startFormChat({ prompt: '기안문 만들어 줘' }), [],
             '진행 중인 기안이 없어요. 기안 칸은 곧 여기서 한글 편집기로 써요'),
         nDone ? el('section.ef-done',

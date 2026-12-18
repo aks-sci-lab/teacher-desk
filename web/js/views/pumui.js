@@ -8,6 +8,7 @@
 // 에듀파인에 넣기는 확장 단추로만(E3). 저장·결재는 늘 선생님이 누름.
 import { api } from '../api.js';
 import { el, clear, toast, guarded, modal, download } from '../ui.js';
+import { icon } from '../icons.js';
 import { josa } from '../josa.js';
 
 let st = null;            // 서버가 준 지금 품의 {draft, items, sum}
@@ -195,7 +196,7 @@ async function openPaste(text = '') {
         okBtn.textContent = `${rows.length}개 담기`;
     });
     ta.addEventListener('input', () => { clearTimeout(ta._t); ta._t = setTimeout(read, 250); });
-    const m = modal({ title: '📋 엑셀 표 붙여 넣기', body: el('div.pm-paste-box', ta, prev),
+    const m = modal({ title: '엑셀 표 붙여 넣기', body: el('div.pm-paste-box', ta, prev),
         foot: [el('button.btn', { type: 'button', onclick: () => m.close() }, '취소'), okBtn] });
     okBtn.onclick = guarded(async () => {
         const r = await api.post('/api/pumui/paste', { text: ta.value });
@@ -318,7 +319,7 @@ function build() {
             const { text } = await api.get('/api/pumui/table');
             await navigator.clipboard.writeText(text);
             toast('표를 복사했어요. 엑셀이나 산출기초조사서에 붙여 넣으세요');
-        }) }, '📋 표 복사');
+        }) }, icon('copy'), '표 복사');
     // 에듀파인 품의등록 → 품목 표 [파일] 올리기 양식(품목내역통합.xls: 내용·규격·단위·수량·예상단가)과 같은 옛 엑셀. 내 PC '다운로드' 에 받고 '만든 문서' 에도 둠.
     const eduBtn = el('button.btn.primary', { type: 'button', title: '에듀파인 품의등록 품목 [파일] 올리기에 고를 엑셀(.xls: 내용·규격·단위·수량·예상단가)',
         onclick: guarded(async () => {
@@ -328,7 +329,7 @@ function build() {
             download(await res.blob(), r.output);
             setState(await api.get('/api/pumui')); drawSum();
             toast(`에듀파인 엑셀(.xls)을 받았어요(${r.rows}줄, ${won(r.total)}). 품의등록 품목 표의 [파일] 올리기에서 다운로드 폴더의 이 파일을 고르세요`, 'info', 9000);
-        }) }, '📤 에듀파인 엑셀 받기');
+        }) }, icon('download'), '에듀파인 엑셀 받기');
     const body = el('div.pm',
         steps,
         el('div.pm-top', title, budget, el('label.pm-due', { title: '에듀파인 완료요구일자' }, '언제까지', due)),
@@ -339,7 +340,7 @@ function build() {
                 list,
                 addForm(),
                 el('div.pm-tools',
-                    el('button.btn.small', { type: 'button', onclick: () => openPaste() }, '📋 엑셀 표 붙여 넣기'))),
+                    el('button.btn.small', { type: 'button', onclick: () => openPaste() }, icon('paste'), '엑셀 표 붙여 넣기'))),
             el('section.pm-right', { 'aria-label': '개요' }, el('h4', '개요 ', bytes), summary)),
         el('div.pm-foot', sum, el('span.pm-btns', eduBtn, copyBtn)));
     // 칸 위에서 표를 붙여 넣으면(칸 밖) 바로 미리 보기

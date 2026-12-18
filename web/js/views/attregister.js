@@ -2,6 +2,7 @@
 // 예전(0.5.95~)에는 칸을 누르면 가운데 팝업이었음 → 표를 가리지 않게 옆 칸으로, 다른 칸을 누르면 내용만 바뀜
 import { api } from '../api.js';
 import { el, clear, guarded, toast, todayIso, dayLabel, askConfirm, addDays, isoDate, monthKey } from '../ui.js';
+import { icon } from '../icons.js';
 import { emit } from '../shell.js';
 import { store } from '../store.js';
 import { openForm, openPass, openRoster, passesMonth } from './passes.js';
@@ -281,7 +282,7 @@ export function renderRegister(pane, { onMonth } = {}) {
         // 0.6.177: 위 👥 아이콘을 찾게 하지 않고 빈 화면 가운데에 주 단추 하나 (UI-RULES 빈 화면)
         if (!data.students.length) return clear(box, el('div.empty',
             el('p', '아직 학생 명단이 없어요. 명단을 넣으면 출석부가 만들어져요.'),
-            el('button.btn.primary', { type: 'button', onclick: openRoster }, '👥 학생 명단 넣기')));
+            el('button.btn.primary', { type: 'button', onclick: openRoster }, icon('users'), '학생 명단 넣기')));
         if (!data.days.length) return clear(box, el('p.empty', '이 달에는 수업일이 없습니다.'));
         const draw = () => {
             const today = todayIso();

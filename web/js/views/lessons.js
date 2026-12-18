@@ -167,7 +167,7 @@ async function boardPop(anchor) {
     openPopover(anchor, { title: '전자칠판 수업 화면', body, width: 380 });
     const draw = guarded(async (r = null) => {
         r ||= await api.get('/api/lessons/board');
-        if (!r.connected) return clear(body, el('p', '평가 클라우드에 선생님 계정을 먼저 연결해 주세요.'), el('p.muted', '⚙ 설정 → 평가 클라우드'));
+        if (!r.connected) return clear(body, el('p', '평가 클라우드에 선생님 계정을 먼저 연결해 주세요.'), el('p.muted', '설정 → 평가 클라우드'));
         if (!r.url) return clear(body, el('p', '전자칠판에서 이 진도표를 열 링크를 만들어요. 칠판에는 학생 정보 없이 과목·반·차시·자료 주소·진도만 올라가요.'),
             el('div.row', el('span.spacer'), el('button.btn.small.primary', { type: 'button', onclick: guarded(async () => draw(await api.post('/api/lessons/board/start'))) }, '링크 만들기')));
         const img = el('img.lp-qr', { alt: '전자칠판에서 찍을 QR' });

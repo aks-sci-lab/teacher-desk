@@ -4,6 +4,7 @@
 // ② 자료 정리(tidy_use): 예전 스위치 셋(쿨메신저 첨부·에듀파인 공문 파일·업무 폴더 새 파일 자동 정리, 전에는 '텔레그램' 칸)을 하나로
 // 끄면 기능만 멈추고 고른 폴더·읽어 둔 내용·정리 기록은 그대로 남습니다. 서버 기준은 desk/config.py folder_on·tidy_on.
 import { el } from '../ui.js';
+import { icon } from '../icons.js';
 import { on } from '../shell.js';
 import { store, folderUse, folderOn, tidyOn } from '../store.js';
 import { item, checkField } from './setfields.js';
@@ -23,7 +24,7 @@ function folderBuild() {
             + '끄면 이것들이 모두 숨고 멈춥니다. 고른 폴더와 읽어 둔 내용은 지우지 않아서 다시 켜면 그대로 씁니다.'),
         item('업무 폴더 고르기 바꾸기 경로 찾아보기', pathBox));
     const tidyNote = el('p.small.muted.set-fold-note');
-    const tidyBtn = el('button.btn.small', { type: 'button', onclick: openTidy }, '🧹 정리');
+    const tidyBtn = el('button.btn.small', { type: 'button', onclick: openTidy }, icon('tidy'), '정리');
     const tidyBox = el('div.set-fold-card',
         checkField('tidy_use', '② 자료 정리 (들어온 파일을 학년도 › 분류 폴더로)',
             '쿨메신저로 받은 첨부, 에듀파인에서 PC 저장한 공문 파일, 업무 폴더 맨 위에 새로 생긴 파일을 1분 안에 학년도 › 분류 폴더로 옮깁니다. '

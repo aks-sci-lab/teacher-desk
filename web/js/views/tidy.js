@@ -84,7 +84,7 @@ export function renderTidy(box, opts = {}) {
             card('source', '받은 파일·맨 위 파일', s ? `${s.inbox}개` : '…', '쪽지·공문 번호로 들어갈 곳 제안'),
             card('auto', '자료 정리 (자동으로 옮기기)', a ? (a.on ? '켜짐' : '꺼짐') : '…',
                 a ? `최근 7일 ${a.recent.filter(r => r.state === 'moved').length}개 옮김` : ''),
-            card('split', '한꺼번에 나누기·분류 폴더 목록', '🤖 AI 로 나누기', '분류 폴더 목록 안에서 미리보기'),
+            card('split', '한꺼번에 나누기·분류 폴더 목록', 'AI 로 나누기', '분류 폴더 목록 안에서 미리보기'),
             card('dups', '중복 파일 격리·삭제', '하나만 남기기', '나머지·지울 파일은 격리 폴더로'),
             card('quar', '격리 폴더', info ? `${info.quarantine || 0}개` : '…', '되돌리기 · 영구 삭제는 여기서만'),
             card('rules', '정리 규칙 키우기', '채팅으로 다듬기', '마음에 든·안 든 점을 말해 주세요'));
@@ -227,7 +227,7 @@ export function renderTidy(box, opts = {}) {
             info = await api.get('/api/tidy?fresh=1'); draw();
         });
         return el('div.card.td-card.td-pending',
-            el('h4', `🕒 옮기기 전에 묻는 파일 ${list.length}개`),
+            el('h4', `옮기기 전에 묻는 파일 ${list.length}개`),
             el('p.small.muted', '비슷한 파일이 있는 폴더나 AI 가 고른 폴더는 마음대로 옮기지 않고 여기서 물어봅니다. 체크한 파일만 옮기고, 승인하지 않은 파일은 제자리에 두며 다시 묻지 않습니다. (같은 보낸 사람·전에 둔 곳·낱말로 정한 파일은 바로 옮깁니다)'),
             list.map(r => el('label.td-dir',
                 el('input', { type: 'checkbox', checked: true, onchange: e => { if (e.target.checked) chosen.add(r.id); else chosen.delete(r.id); } }),

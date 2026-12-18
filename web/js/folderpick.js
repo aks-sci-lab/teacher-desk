@@ -45,7 +45,7 @@ export function dirChips(suggest, onPick, { max = 3, verb = '저장', now = '' }
 }
 
 // anchor 옆에 폴더 고르기 창. info = { suggest: [{dir, why}], recent: [dir], dirs: [dir] }
-export function pickFolder(anchor, info, onPick, { title = '📁 어디에 저장할까요?' } = {}) {
+export function pickFolder(anchor, info, onPick, { title = '어디에 저장할까요?' } = {}) {
     const choose = choice => { closePopover(); onPick(typeof choice === 'string' ? { dir: choice } : choice); };
     // make: 아직 없는 추천 폴더(칩의 '+ 새 폴더')는 고르면 서버가 만들어 저장
     const row = (dir, why, make = false) => el('button.fp-row', { type: 'button',

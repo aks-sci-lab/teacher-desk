@@ -138,6 +138,8 @@ body:has(.cl-cast) .modal-back { z-index: 1001; }
 @media (max-width: 760px) { .win-grip { display: none; } }   /* 휴대폰: 팝업이 전체 화면 */
 /* 한글 문서 편집기는 글자 너비를 직접 재서 그리므로(web/js/hwp) 몸통의 숫자 같은 폭을 쓰지 않음 (디자인 개편 P1) */
 .hwp-wrap, .hwp-page, .hwp-compose { font-variant-numeric: normal; }
+/* 선 아이콘이 든 칸 바꾸기·글자 단추 (디자인 개편 P3): 글자 줄에 맞춰 앉힘 (.btn 은 이미 가로 정렬) */
+.seg button .ic, .fx-link .ic { width: 1.1em; height: 1.1em; vertical-align: -0.2em; margin-right: 4px; }
 /* 단추는 알약 모양 */
 .btn { border-radius: var(--r-pill); }
 /* 동작 줄이기를 켠 PC: 움직임은 빼고 나타나기(흐려졌다 또렷해지기)만 남김 */
