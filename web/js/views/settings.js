@@ -757,7 +757,7 @@ const GROUPS = [
             // 학교 전체 명렬(12-16): 학교 기본 정보 자리 한 곳 — 평가·설문·채점이 반별로 읽어 감
             item('학교 전체 명렬 학생 명단 학번 이름 올리기 엑셀 평가 설문 채점',
                 el('div.field', el('span', '학교 전체 명렬'), el('span.hint', '학년 전체 학번·이름을 한 번 올리면 평가·설문·채점이 반별로 읽어 가요. 명렬은 이 PC 에만 저장됩니다.')),
-                el('div.row', el('button.btn.small', { type: 'button', onclick: () => openWholeRoster() }, '📋 전체 명렬 보기·올리기'))),
+                el('div.row', el('button.btn.small', { type: 'button', onclick: () => openWholeRoster() }, icon('users'), '전체 명렬 보기·올리기'))),
             checkField('app_window', '전용 창으로 열기 (권장)',
                 '주소창 없는 전용 창(크롬, 없으면 엣지)으로 엽니다. 끄면 기본 브라우저의 새 탭. 다음에 켤 때부터 적용.'),
             checkField('ui_web', '화면을 웹에서 받기 (권장)',
@@ -825,7 +825,7 @@ const GROUPS = [
             item('나이스 학교', el('p.small.muted', store.settings.neis_school?.name
                 ? `고른 학교: ${store.settings.neis_school.name} (학사일정 가져오기 → 🏫 나이스 에서 바꿉니다)`
                 : '학교는 학사일정 가져오기 → 🏫 나이스 에서 고릅니다.')),
-            el('h3.gcal-head', '📆 내 구글 캘린더와 공유 (선택, 기본 끔)'),
+            el('h3.gcal-head', '내 구글 캘린더와 공유 (선택, 기본 끔)'),
             el('p.small.muted', '선생님 본인 구글 계정에만 주고받습니다. 다른 사람·공개 캘린더·다른 서버로는 보내지 않습니다.'),
             gcalBox(),
         ],

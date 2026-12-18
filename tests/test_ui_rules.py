@@ -327,5 +327,63 @@ class DepthLayerTests(unittest.TestCase):
         self.assertIn("translate: -50% 0", decls)
         self.assertFalse([d for d in decls if d.startswith("right:")], "알림은 가운데 아래(오른쪽 끝 주 단추를 덮지 않게)")
 
+
+# 단추 이모지 → 선 아이콘(디자인 개편 P3, 맨 위 DESIGN.md '해도 되는 것'). 아직 다른 줄기가 고칠 화면은 뒤로 미룸:
+# 쪽지 창·메신저(받은 자료 줄기 A2·A4 뒤), AI 채팅창 안쪽, 평가·시험(평가 줄기), 달력·주간(A3·P5), 수신함·브리핑(받은 자료·P4),
+# 문서 창(A4 공문 창), 한글 편집기 안쪽(이미 선 아이콘 막대).
+ICON_LATER = re.compile(r"web/js/(views/(messenger|msg[a-z-]*|evalwb[a-z-]*|evalhome|evaldash|evalplan[a-z-]*|evalseteuk|evalcloud"
+                        r"|exam[a-z-]*|calendar|week|inbox|today-[a-z-]+|today)\.js|aidock[a-z-]*\.js|msgdock\.js|msgnotify\.js"
+                        r"|sendbar\.js|docwin\.js|hwp/)")
+# 그림 문자(이모지). ✓ ✕ 같은 글자 표시는 뺌
+PICTO = "[\U0001F000-\U0001FAFF\u2600-\u26FF\u2700-\u2712\u2714\u2716-\u27BF\u2B50\u23F0-\u23FF\u2630\u25A6]"
+
+
+class LineIconTests(unittest.TestCase):
+    """단추·메뉴는 선 아이콘 + 하는 일 이름, 창·작은 창 제목은 글자만(디자인 개편 P3). 내용 표시(파일 종류·폴더 이름 앞 📁·출처 표시)는 남김."""
+
+    def js_files(self):
+        for p in sorted((WEB / "js").rglob("*.js")):
+            rel = p.relative_to(ROOT).as_posix()
+            if not ICON_LATER.search(rel):
+                yield rel, p.read_text(encoding="utf-8").split("\n")
+
+    def test_buttons_use_line_icons_not_emoji(self):
+        bad = []
+        for rel, lines in self.js_files():
+            for i, ln in enumerate(lines, 1):
+                if ln.strip().startswith("//"):
+                    continue
+                m = re.search(r"el\(['`]button", ln)
+                if not m:
+                    continue
+                for lit in re.finditer(r"""(['`])%s""" % PICTO, ln[m.start():]):
+                    before = ln[m.start():][:lit.start()]
+                    if re.search(r"(title|aria-label'?)\s*:\s*$", before):
+                        continue   # 말풍선 글은 그대로
+                    bad.append(f"{rel}:{i}")
+        self.assertEqual(bad, [], "단추 글 앞 이모지 대신 icon('이름') — web/js/icons.js")
+
+    def test_tile_icons_are_line_icons(self):
+        # 큰 단추(문서 작성 '새로 시작' 칸 같은)의 그림 칸 `span.ico` 과 xxxTile('그림', ...) 도구도 선 아이콘
+        bad = []
+        for rel, lines in self.js_files():
+            for i, ln in enumerate(lines, 1):
+                if not ln.strip().startswith("//") and re.search(r"(el\(['`]span\.ico['`],\s*|Tile\()['`]%s" % PICTO, ln):
+                    bad.append(f"{rel}:{i}")
+        self.assertEqual(bad, [], "큰 단추 그림 칸도 icon('이름')")
+
+    def test_window_titles_are_text_only(self):
+        bad = []
+        for rel, lines in self.js_files():
+            for i, ln in enumerate(lines, 1):
+                if re.search(r"(modal\(\{|openPopover\([^,]+,)\s*\{?\s*title:\s*['`]%s|suggestTitle:\s*['`]%s" % (PICTO, PICTO), ln):
+                    bad.append(f"{rel}:{i}")
+        self.assertEqual(bad, [], "팝업·작은 창 제목은 글자만")
+
+    def test_new_line_icons(self):
+        icons = (WEB / "js" / "icons.js").read_text(encoding="utf-8")
+        for name in ("tidy", "list", "grid", "pc", "clip", "link", "paste"):
+            self.assertRegex(icons, r"\n    %s: '" % name, name)
+
 if __name__ == "__main__":
     unittest.main()

@@ -22,8 +22,8 @@ class SearchFileRowTests(unittest.TestCase):
         self.assertIn("sr-name-tail", js)                         # 뒤쪽(날짜·확장자)은 늘 보임
         self.assertIn("oncontextmenu: a.menu", js)                # 오른쪽 클릭 메뉴
         self.assertIn("onclick: a.open", js)                      # 줄 누르면 열기
-        # 낱말표: 열기 / ✉ 쪽지로 / 📎 AI 채팅에 / 폴더에서 보기 / 경로 복사
-        for label in ("'열기'", "'✉ 쪽지로'", "'📎 AI 채팅에'", "'폴더에서 보기'", "'경로 복사'"):
+        # 낱말표: 열기 / 쪽지로 / AI 채팅에 / 폴더에서 보기 / 경로 복사 (디자인 개편 P3: 이모지는 선 아이콘으로)
+        for label in ("'열기'", "'쪽지로'", "'AI 채팅에'", "'폴더에서 보기'", "'경로 복사'"):
             self.assertIn(label, js)
         self.assertIn("openFolderWin({ folder", js)               # 폴더 칩은 앱 안 업무 폴더 창으로
 
@@ -53,7 +53,7 @@ class SearchFileRowTests(unittest.TestCase):
         self.assertIn("openSettings('folder')", tidy)
         self.assertIn("openTidyPop", read("js/views/search-actions.js"))   # Ctrl+K '정리'
         self.assertIn("openTidyPop", read("js/leftmenu.js"))               # 숫자 누르면 팝업
-        self.assertIn("'🧹 정리')", read("js/views/settings-folder.js"))
+        self.assertIn("icon('tidy'), '정리')", read("js/views/settings-folder.js"))
         self.assertNotIn("정리 열기'", read("js/aidock-actions.js"))       # AI 채팅 카드도 같은 이름
 
     def test_esc_top_first(self):

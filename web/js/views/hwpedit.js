@@ -5,6 +5,7 @@
 // - 오른쪽 AI 채팅창: 고른 칸을 같이 보고 다듬기·빈칸 채우기 → [칸에 넣기] 를 눌러야 문서에 들어감 (aidock.js setDockHelper).
 import { api } from '../api.js';
 import { el, clear, toast, guarded, download, makeDraggable, errorState, askConfirm } from '../ui.js';
+import { icon } from '../icons.js';
 import { openTab, closeTab, on, emit, activeTabInfo, showTabWhere } from '../shell.js';
 import { setDockHelper } from '../aidock.js';
 import * as C from '../hwp/caret.js';
@@ -234,8 +235,8 @@ export async function pickForm(anchor, { onPick, title } = {}) {
     const pop = el('div.hwp-pop',
         popHead,
         !onPick && el('div.hwp-start',
-            el('button.btn.small.primary', { type: 'button', onclick: () => { close(); openBlank(); } }, '📄 빈 문서'),
-            el('button.btn.small', { type: 'button', onclick: () => { close(); pickLocal(); } }, '💻 내 PC 파일')),
+            el('button.btn.small.primary', { type: 'button', onclick: () => { close(); openBlank(); } }, icon('doc'), '빈 문서'),
+            el('button.btn.small', { type: 'button', onclick: () => { close(); pickLocal(); } }, icon('pc'), '내 PC 파일')),
         r.folder && (r.forms.length + r.recent.length) > 8 ? find : null, body);
     makeDraggable(pop, popHead);
     draw();

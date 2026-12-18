@@ -5,6 +5,7 @@
 // - 추천은 쪽지 첨부 [📁 저장] 과 같은 정하는 법(desk/tidydecide.py) — 이름·글이 비슷한 파일이 있는 폴더, 전에 둔 곳. 칩은 folderpick.js dirChips.
 import { api } from '../api.js';
 import { el, toast, guarded } from '../ui.js';
+import { icon } from '../icons.js';
 import { openPopover, closePopover } from '../popover.js';
 import { pickFolder, dirChips } from '../folderpick.js';
 import { folderOn } from '../store.js';
@@ -16,7 +17,7 @@ export function placeButton(ed) {
     const btn = el('button.hwp-place-btn', {
         type: 'button', hidden: true, title: "지금은 앱의 '만든 문서'에 있어요. 업무 폴더의 폴더로 옮기고 그 뒤 저장도 거기에 이어서 해요",
         onclick: () => openPlace(ed),
-    }, '📁 업무 폴더로');
+    }, icon('folder'), '업무 폴더로');
     return btn;
 }
 
@@ -36,14 +37,14 @@ const openPlace = guarded(async (ed, keep = false) => {
     const info = await api.post('/api/hwpedit/place-suggest', { doc: ed.docId });
     const other = el('button.dirchip.other', {
         type: 'button', title: '다른 폴더 고르기 · 새 폴더 만들기',
-        onclick: () => pickFolder(ed.placeBtn, info, choice => place(ed, choice), { title: '📁 어느 폴더에 넣을까요?' }),
+        onclick: () => pickFolder(ed.placeBtn, info, choice => place(ed, choice), { title: '어느 폴더에 넣을까요?' }),
     }, '다른 곳…');
     const body = el('div.hwp-place',
         el('p.small.muted', "지금은 앱의 '만든 문서'에 있어요. 고른 폴더로 옮기고, 앞으로 저장도 거기에 이어서 해요."),
         el('div.hwp-place-chips', ...dirChips(info.suggest, (dir, s) => place(ed, { dir, make: !!s?.new }), { verb: '옮기기' }), other),
         el('button.hwp-place-no.small', { type: 'button', onclick: closePopover }, '만든 문서에 그대로 두기'));
     const back = keep ? document.activeElement : null;
-    openPopover(ed.placeBtn, { title: '📁 업무 폴더에도 넣을까요?', body, width: 380 });
+    openPopover(ed.placeBtn, { title: '업무 폴더에도 넣을까요?', body, width: 380 });
     back?.focus?.({ preventScroll: true });
 });
 

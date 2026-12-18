@@ -90,7 +90,7 @@ export function openHwpCheck() {
         }
     }) }, '만들기');
     const folder = el('button.btn', { type: 'button', hidden: true, onclick: () => files && openInHancom(files[0].name, true)() }, '폴더에서 보기');
-    box = modal({ title: '🔎 한컴 확인용 파일', wide: true, body, foot: [state, folder, make], onClose: () => { box = null; } });
+    box = modal({ title: '한컴 확인용 파일', wide: true, body, foot: [state, folder, make], onClose: () => { box = null; } });
     render(body, null);
 }
 

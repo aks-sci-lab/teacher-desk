@@ -2,6 +2,7 @@
 // 선생님이 마음에 든·안 든 점(또는 사진)을 쓰면 AI 가 규칙 고칠 제안 → 영향을 미리 보여 주고 [적용] 을 눌러야 저장 → [되돌리기].
 import { api } from '../api.js';
 import { el, clear, guarded, toast } from '../ui.js';
+import { icon } from '../icons.js';
 
 function fileToBase64(file) {
     return new Promise((resolve, reject) => {
@@ -83,9 +84,9 @@ export function rulesPanel({ onChange, compact = false, initial = '' } = {}) {
         text,
         el('div.tr-btns',
             el('button.btn.primary.small', { onclick: send }, '의견 보내기'),
-            el('button.btn.small', { onclick: () => photo.click(), title: '화면 캡처·폴더 사진·문서 사진을 보여 주고 판단을 받아요' }, '📷 사진으로 물어보기'),
-            el('button.btn.small', { onclick: feedback('like', text.value.trim()) }, '👍 마음에 들어요'),
-            el('button.btn.small', { onclick: feedback('dislike', text.value.trim()) }, '👎 마음에 안 들어요'),
+            el('button.btn.small', { onclick: () => photo.click(), title: '화면 캡처·폴더 사진·문서 사진을 보여 주고 판단을 받아요' }, icon('pic'), '사진으로 물어보기'),
+            el('button.btn.small', { onclick: feedback('like', text.value.trim()) }, '마음에 들어요'),
+            el('button.btn.small', { onclick: feedback('dislike', text.value.trim()) }, '마음에 안 들어요'),
             photoName, photo),
         out,
         compact ? null : el('details.tr-cur', el('summary', '지금 정리 규칙 보기'), rulesBox),

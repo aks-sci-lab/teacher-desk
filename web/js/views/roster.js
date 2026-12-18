@@ -36,7 +36,7 @@ export async function openWholeRoster({ onSaved = null } = {}) {
         ondragover: e => e.preventDefault(),
         ondrop: async e => { e.preventDefault(); const f = e.dataTransfer.files[0]; if (f) send({ file: await b64(f), name: f.name }); } },
     el('b', '📂 명렬 엑셀 파일을 여기에 끌어 놓거나 눌러서 고르기'), el('div.small.muted', '나이스에서 받은 학생 명렬(.xlsx·.csv)을 그대로 올려도 돼요'), pick);
-    const m = modal({ title: '📋 학교 전체 명렬', wide: true, body: el('div.wb-form',
+    const m = modal({ title: '학교 전체 명렬', wide: true, body: el('div.wb-form',
         el('p.small', now ? `지금: ${now}` : '아직 전체 명렬이 없어요. 한 번만 올리면 돼요.'),
         el('p.hint', '평가·설문 반을 더할 때, 채점할 때 이 명렬에서 반별 학생을 저절로 읽어 와요. 올린 학년만 바뀌고 다른 학년은 그대로예요. 이름은 이 PC 에만 저장되고 클라우드·AI 로 보내지 않아요.'),
         drop,

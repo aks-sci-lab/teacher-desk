@@ -54,7 +54,7 @@ function importBox(after) {
         emit('timetable-changed');
         after?.();
     });
-    const file = el('input', { type: 'file', accept: '.xlsx,.xlsm', hidden: true, dataset: { suggest: 'timetable', suggestTitle: '📎 어떤 시간표 파일을 올릴까요?' }, onchange: e => {
+    const file = el('input', { type: 'file', accept: '.xlsx,.xlsm', hidden: true, dataset: { suggest: 'timetable', suggestTitle: '어떤 시간표 파일을 올릴까요?' }, onchange: e => {
         const f = e.target.files[0];
         e.target.value = '';
         upload(f);
@@ -256,7 +256,7 @@ function groupRow(groups, tab) {
             tab.rerender();
         });
         input.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing) go(); });
-        openPopover(anchor, { title: '👥 모임으로 저장', width: 300, body: el('div.fp-body.tt-group-save',
+        openPopover(anchor, { title: '모임으로 저장', width: 300, body: el('div.fp-body.tt-group-save',
             el('p.small.muted', `${freeTids.map(teacherName).join(', ')} — 같은 이름이 있으면 새로 고른 선생님으로 바꿔요.`),
             el('div.row', input, el('button.btn.small.primary', { type: 'button', onclick: go }, '저장'))) });
         input.focus();
@@ -266,7 +266,7 @@ function groupRow(groups, tab) {
         el('span.small.muted', '모임'),
         groups.map(g => el('span.tt-group',
             el('button.btn.small.tt-chip', { type: 'button', onclick: () => use(g),
-                title: `${g.tids.map(teacherName).join(', ')}${g.missing.length ? ` (지금 시간표에 없음: ${g.missing.join(', ')})` : ''} — 눌러서 이 선생님들과 같이 비는 시간 보기` }, `👥 ${g.name}`),
+                title: `${g.tids.map(teacherName).join(', ')}${g.missing.length ? ` (지금 시간표에 없음: ${g.missing.join(', ')})` : ''} — 눌러서 이 선생님들과 같이 비는 시간 보기` }, icon('users'), g.name),
             el('button.tt-group-x', { type: 'button', title: `'${g.name}' 모임 지우기`, 'aria-label': `${g.name} 모임 지우기`, onclick: () => drop(g) }, '×'))),
         el('button.btn.small', { type: 'button', disabled: !others, title: others ? '지금 고른 선생님을 이름 붙여 저장' : '함께 볼 선생님을 먼저 골라 주세요',
             onclick: e => save(e.currentTarget) }, '＋ 모임으로 저장'));
