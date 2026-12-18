@@ -267,5 +267,65 @@ class HangulTextTests(unittest.TestCase):
         parts = (CSS_DIR / "parts.css").read_text(encoding="utf-8")
         self.assertIn(".icon-btn:active:not(:disabled) { scale: .97; }", parts)
 
+
+def rules_for(selector):
+    """선택자가 정확히 selector 인 규칙(쉼표 묶음 포함)의 선언 목록 — 모든 CSS 파일에서."""
+    out = []
+    for p in css_files():
+        for sel, d in declarations(p.read_text(encoding="utf-8")):
+            if selector in [s.strip() for s in sel.split(",")]:
+                out.append((p.name, d))
+    return out
+
+
+class DepthLayerTests(unittest.TestCase):
+    """깊이와 겹침 층(디자인 개편 P2, 맨 위 DESIGN.md '높낮이'): 다른 일 = 밝은 막 + 흐림(그림자 없음),
+    이어지는 것 = 그림자 하나(--shadow-float, 막 없음). 층은 두 겹까지(ui.js restack)."""
+
+    FLOATERS = (".dw", "#mpop.msgr", ".mn-card", ".toast", ".pop-card", ".ctx-menu", ".fx-pop", ".wg-pop",
+                ".brief-pop", ".center-busy", ".lm-fly", ".att-menu")
+
+    def test_other_task_dims_with_light_scrim_and_blur(self):
+        for sel in (".modal-back", ".update-overlay"):
+            decls = [d for _, d in rules_for(sel)]
+            self.assertIn("background: var(--scrim)", decls, sel)
+            self.assertIn("backdrop-filter: blur(var(--scrim-blur))", decls, sel)
+            self.assertFalse([d for d in decls if re.match(r"background:\s*rgba\(\s*(1[0-9]|2[0-9]|0)\s*,", d)],
+                             f"{sel}: 어두운 막은 쓰지 않음(밝은 화면)")
+        parts = (CSS_DIR / "parts.css").read_text(encoding="utf-8")
+        self.assertIn("prefers-reduced-transparency: reduce", parts)   # 투명 효과를 끈 PC: 흐림 없이
+
+    def test_dialog_has_no_shadow(self):
+        for sel in (".modal", ".update-box", ".single-box"):
+            shadows = [d for _, d in rules_for(sel) if d.startswith("box-shadow")]
+            self.assertTrue(shadows and all(d == "box-shadow: none" for d in shadows), f"{sel}: {shadows}")
+        for p in css_files():
+            for sel, d in declarations(p.read_text(encoding="utf-8")):
+                if sel == ".modal-back.ed-peek > .modal" and d == "box-shadow: var(--shadow-float)":
+                    continue   # 뒤 문서를 보며 고르는 편집기 창: 막·흐림이 없으니 그림자 하나(이어지는 것)
+                if d.startswith("box-shadow") and d != "box-shadow: none" and re.search(r"(^|[\s,])\.modal(\.[a-z-]+)*(:[a-z-]+)?($|[\s,])", sel):
+                    self.fail(f"{p.name}: {sel} — 가운데 팝업에 그림자 없음(막 + 흐림과 같이 쓰지 않음)")
+
+    def test_related_floaters_use_one_float_shadow(self):
+        for sel in self.FLOATERS:
+            shadows = [(f, d) for f, d in rules_for(sel) if d.startswith("box-shadow")]
+            self.assertTrue(shadows, f"{sel}: 그림자 규칙을 못 찾음")
+            for f, d in shadows:
+                self.assertEqual(d, "box-shadow: var(--shadow-float)", f"{f} {sel}: 떠 있는 것은 그림자 하나")
+
+    def test_two_layers_at_most(self):
+        ui = (WEB / "js" / "ui.js").read_text(encoding="utf-8")
+        self.assertIn("function restack()", ui)
+        self.assertIn("button.btn.small.modal-up", ui)
+        parts = (CSS_DIR / "parts.css").read_text(encoding="utf-8")
+        self.assertIn(".modal-back.under { visibility: hidden; }", parts)
+        shell = (WEB / "js" / "shell.js").read_text(encoding="utf-8")
+        self.assertIn("open.front();", shell)
+
+    def test_toasts_bottom_centre_not_over_main_button(self):
+        decls = [d for _, d in rules_for("#toasts")]
+        self.assertIn("translate: -50% 0", decls)
+        self.assertFalse([d for d in decls if d.startswith("right:")], "알림은 가운데 아래(오른쪽 끝 주 단추를 덮지 않게)")
+
 if __name__ == "__main__":
     unittest.main()

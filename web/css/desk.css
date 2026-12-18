@@ -513,14 +513,16 @@ ul.summary li { margin: 2px 0; }
 .absence-serial { margin-top: 12mm; text-align: right; color: #555; font-size: 9pt; }
 #print-area { display: none; }
 
-/* 토스트 */
-#toasts { position: fixed; right: 16px; bottom: 40px; display: flex; flex-direction: column; gap: 8px; z-index: 50; }
+/* 토스트: 일하는 칸 가운데 아래 (디자인 개편 P2, One UI 토스트 자리) — 오른쪽 끝 주 단추·왼쪽 아래 새 쪽지 카드를 덮지 않게.
+   가운데 = 왼쪽 메뉴와 오른쪽 AI 칸(--toast-dock) 사이 */
+#toasts { position: fixed; left: calc((100vw + var(--lm-w, 0px) - var(--toast-dock, 0px)) / 2); bottom: 40px; translate: -50% 0;
+    display: flex; flex-direction: column; align-items: center; gap: 8px; z-index: 50; }
 .toast {
     padding: 10px 14px;
     border-radius: var(--r-sm);
     background: var(--ink);
     color: var(--surface);
-    box-shadow: 0 6px 20px rgba(0,0,0,.2);
+    box-shadow: var(--shadow-float);
     max-width: 360px;
     animation: up .2s ease-out;
 }
@@ -582,10 +584,10 @@ ul.summary li { margin: 2px 0; }
     }
 }
 @media (prefers-reduced-motion: reduce) { #app.dock-float #dock, #app.dock-float #main { transition: none; } }
-/* 알림이 펼친 AI 채팅창·띠를 가리지 않게 왼쪽으로 */
-body:has(#app:not(.dock-float) #dock) #toasts { right: calc(min(var(--dock-w), 30vw) + 16px); }
-body:has(#app.dock-float) #toasts { right: calc(var(--fs) * 1.45 + 16px); }
-body:has(#app.dock-float.dock-slid) #toasts { right: calc(var(--dock-slide-w) + 16px); }
+/* 알림이 펼친 AI 채팅창·띠를 가리지 않게: 가운데를 그만큼 왼쪽으로 */
+body:has(#app:not(.dock-float) #dock) { --toast-dock: min(var(--dock-w), 30vw); }
+body:has(#app.dock-float) { --toast-dock: calc(var(--fs) * 1.45); }
+body:has(#app.dock-float.dock-slid) { --toast-dock: var(--dock-slide-w); }
 .dock-pin { opacity: .45; filter: grayscale(1); }
 .dock-pin.on { opacity: 1; filter: none; background: var(--accent-soft); }
 .dock-inner { flex: 1; min-width: 0; display: flex; flex-direction: column; }
@@ -813,9 +815,9 @@ button.link:hover { text-decoration: underline; }
 .kv .path { overflow-wrap: anywhere; }
 .tag { display: inline-block; margin: 0 4px 4px 0; padding: 0 6px; border-radius: 4px; background: var(--surface-2); font-size: var(--t-md); font-variant-numeric: tabular-nums; }
 
-/* 팝업 (원문) */
-.modal-back { position: fixed; inset: 0; z-index: 60; background: rgba(17, 24, 39, .45); display: grid; place-items: center; padding: 24px; }
-.modal { width: min(760px, 100%); max-height: calc(100vh - 48px); display: flex; flex-direction: column; background: var(--surface); border-radius: var(--r-lg); box-shadow: 0 20px 60px rgba(0,0,0,.3); outline: none; }
+/* 팝업 (원문). 뒤 화면 막·흐림과 창 그림자 없음은 parts.css '깊이' */
+.modal-back { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; padding: 24px; }
+.modal { width: min(760px, 100%); max-height: calc(100vh - 48px); display: flex; flex-direction: column; background: var(--surface); border-radius: var(--r-lg); outline: none; }
 .modal.wide { width: min(980px, 100%); }
 .modal-head { display: flex; gap: 12px; align-items: center; padding: 12px 14px 12px 20px; border-bottom: 1px solid var(--line); }
 .modal-head h2 { flex: 1; min-width: 0; font-size: var(--t-lg); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -1013,8 +1015,8 @@ ul.todo-list { list-style: none; margin: 0 0 6px; padding: 0; }
 /* 화면에서 업데이트 (0.5.38) */
 .sb:empty { display: none; }
 #statusbar .sb[title^="새 버전"] { color: var(--accent); font-weight: 700; }
-.update-overlay { position: fixed; inset: 0; z-index: 90; background: rgba(17, 24, 39, .6); display: grid; place-items: center; padding: 24px; }
-.update-box { width: min(460px, 100%); padding: 22px 24px; border-radius: var(--r-lg); background: var(--surface); box-shadow: 0 20px 60px rgba(0,0,0,.35); }
+.update-overlay { position: fixed; inset: 0; z-index: 90; display: grid; place-items: center; padding: 24px; }   /* 막·흐림: parts.css '깊이' */
+.update-box { width: min(460px, 100%); padding: 22px 24px; border-radius: var(--r-lg); background: var(--surface); }
 .update-box h2 { margin: 0 0 10px; }
 .att-table thead tr:first-child th:first-child { border-top-left-radius: 9px; }
 .att-table thead tr:first-child th:last-child { border-top-right-radius: 9px; }
@@ -1029,9 +1031,9 @@ ul.todo-list { list-style: none; margin: 0 0 6px; padding: 0; }
 
 /* 업무 데스크가 다른 창에서 열렸을 때 이 창을 덮는 안내 (0.5.43) */
 .single-overlay { position: fixed; inset: 0; z-index: 10000; display: flex; align-items: center; justify-content: center;
-    background: color-mix(in srgb, var(--bg) 92%, transparent); backdrop-filter: blur(3px); }
+    background: color-mix(in srgb, var(--bg) 92%, transparent); }   /* 흐림: parts.css '깊이' (거의 다 덮어 막은 진하게 그대로) */
 .single-box { max-width: 460px; padding: 28px 32px; border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--surface);
-    box-shadow: 0 12px 40px rgba(0, 0, 0, .25); text-align: center; }
+    text-align: center; }
 .single-box h2 { margin: 0 0 8px; }
 .single-box .row { justify-content: center; margin: 16px 0 8px; }
 
@@ -1100,7 +1102,7 @@ ul.todo-list { list-style: none; margin: 0 0 6px; padding: 0; }
 .tt-find { position: relative; min-width: 220px; }
 .tt-find input { width: 100%; }
 .tt-find-list { position: absolute; z-index: 20; left: 0; right: 0; top: calc(100% + 2px); max-height: 320px; overflow: auto;
-    background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-sm); box-shadow: 0 8px 24px rgba(0,0,0,.18); }
+    background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-sm); box-shadow: var(--shadow-float); }
 .tt-find-item { display: flex; gap: 8px; align-items: baseline; width: 100%; padding: 7px 10px; border: 0; background: none; text-align: left; cursor: pointer; font: inherit; }
 .tt-find-item:hover, .tt-find-item.on { background: var(--accent-soft); }
 .tt-find-item .muted { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -1962,7 +1964,7 @@ body.dock-dragging .dock-mem-btn { outline: 2px dashed var(--accent); outline-of
 /* 0.6.59 파일 줄에 커서를 올리면 뜨는 작은 창 (비슷한 파일 최신순·연관 태그) + 앱 안에서 보기 */
 .fx-main { user-select: none; }
 .fx-pop { position: fixed; z-index: 60; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-lg);
-    box-shadow: 0 10px 30px rgba(0, 0, 0, .14); padding: 10px; max-height: min(360px, 55vh); overflow: auto; display: flex; flex-direction: column; gap: 4px; }
+    box-shadow: var(--shadow-float); padding: 10px; max-height: min(360px, 55vh); overflow: auto; display: flex; flex-direction: column; gap: 4px; }
 .fx-pop[hidden] { display: none; }
 .fx-pop-top { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
 .fx-pop-x { width: 22px; height: 22px; font-size: var(--t-sm); color: var(--muted); }
@@ -2161,7 +2163,7 @@ body.desk-file-dragging #app.dock-float #dock-rail .dock-rail-tab { background: 
 
 /* 오른쪽 클릭 메뉴 하나 (0.6.94, D1 2026-12-14 에 한글 편집기 빠른 메뉴와 합침 — ctxmenu.js: 단축키 오른쪽, 켜진 것 ✓, 못 쓰면 흐리게) */
 .ctx-menu { position: fixed; z-index: 3000; min-width: 200px; max-height: calc(100vh - 12px); overflow-y: auto; padding: 4px; display: flex; flex-direction: column; gap: 1px;
-    background: var(--surface); border: 1px solid var(--line-strong); border-radius: var(--r-sm); box-shadow: 0 12px 32px rgba(17,24,39,.24); }
+    background: var(--surface); border: 1px solid var(--line-strong); border-radius: var(--r-sm); box-shadow: var(--shadow-float); }
 .ctx-item { display: flex; align-items: center; justify-content: space-between; gap: 18px; position: relative; padding: 4px 10px; line-height: 1.35;
     border: 0; background: none; border-radius: var(--r-sm); font: inherit; color: var(--ink); text-align: left; cursor: pointer; }
 .ctx-menu.has-on .ctx-item { padding-left: 26px; }
@@ -2176,7 +2178,7 @@ body.desk-file-dragging #app.dock-float #dock-rail .dock-rail-tab { background: 
 /* 0.6.95 모든 팝업 끌어 옮기기 + 위쪽 '찾기' 이동 가능한 결과 팝업 */
 .drag-handle { cursor: grab; user-select: none; }
 .dragging .drag-handle { cursor: grabbing; }
-.modal.dragging, .sr-pop.dragging, .hwp-pop.dragging { box-shadow: 0 24px 64px rgba(17, 24, 39, .34); }
+.sr-pop.dragging, .hwp-pop.dragging { box-shadow: 0 24px 64px rgba(17, 24, 39, .34); }
 .sr-pop[hidden] { display: none; }
 .sr-pop {
     position: fixed; top: calc(var(--top-h, 52px) + 8px); right: 18px; z-index: 55;

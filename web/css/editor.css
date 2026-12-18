@@ -95,7 +95,8 @@
 /* D3 두 편집기 설정 창 한 모양 (edkit/dialog.js — 앱 공통 가운데 팝업 + 아래 단추 줄). 칸은 '이름 │ 값' 한 모양: 한글 .hwp-field · 엑셀 .xlsx-dlg-row */
 .ed-dlg { display: grid; gap: var(--sp-2); padding: var(--sp-3) var(--sp-5) var(--sp-4); }
 .ed-dlg > p { margin: 0; line-height: 1.55; }
-.modal-back.ed-peek { background: transparent; }   /* 지워질 곳(빨간 상자)을 보면서 고르는 창 */
+.modal-back.ed-peek { background: transparent; -webkit-backdrop-filter: none; backdrop-filter: none; }   /* 지워질 곳(빨간 상자)을 보면서 고르는 창: 막·흐림 없이 (디자인 개편 P2) */
+.modal-back.ed-peek > .modal { box-shadow: var(--shadow-float); }   /* 막이 없으니 '이어지는 것'처럼 그림자 하나로 문서와 나눔 */
 .hwp-dlg-body { display: flex; flex-direction: column; gap: 8px; }
 .hwp-field, .xlsx-dlg-row { display: grid; grid-template-columns: 7.5em minmax(0, 1fr); align-items: center; gap: var(--sp-2); font-size: var(--t-sm); }
 .hwp-field > span:first-child, .xlsx-dlg-lbl { color: var(--muted); font-size: var(--t-sm); }

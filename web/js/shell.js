@@ -382,6 +382,7 @@ export function openPopup(spec) {
             open.setTitle(spec.title);
             open.rerender();
         }
+        open.front();   // 다른 창 아래에 숨어 있었으면 맨 위로 (디자인 개편 P2)
         open.box.focus();
         return open;
     }
@@ -390,6 +391,7 @@ export function openPopup(spec) {
         id: spec.id, pane, spec, popup: true,
         setTitle(t) { const h = m.box.querySelector('.modal-head h2'); if (h) h.textContent = plainTitle(t); },
         close: () => m.close(),
+        front: () => m.front(),
         setFoot: (...nodes) => m.setFoot(...nodes),   // B2: 아래 단추 줄(늘 보임) — render 안에서 tab.setFoot(취소, 저장)
         rerender: () => { clear(pane); m.setFoot(); tab.spec.render(pane, tab); },
     };

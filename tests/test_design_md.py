@@ -1,7 +1,7 @@
 """모양 설명서 지킴이: 저장소 맨 위 DESIGN.md(B안 모양 기준)와 web/css/tokens.css 가 어긋나지 않게 한다.
 
 - DESIGN.md 머리말(--- 사이)의 색·모서리·간격·그림자·깊이·움직임은 tokens.css 의 `--이름` 과 같은 값이어야 한다.
-  아직 tokens.css 로 옮기지 않은 목표값은 PENDING 에 있다. 옮기면(디자인 개편 P4) PENDING 에서 뺀다 — 줄이기만.
+  아직 tokens.css 로 옮기지 않은 목표값은 PENDING 에 있다. 옮기면(깊이는 P2, 나머지는 디자인 개편 P4) PENDING 에서 뺀다 — 줄이기만.
 - 부품(components)이 가리키는 `{colors.x}` 같은 이름은 머리말 안에 있어야 한다.
 - 글자는 13px 아래 없음, 글자 단계는 다섯 단계 + 큰 제목 `--t-3xl`(12-18 선생님 "36px", P4 에서 tokens.css 에).
 - 움직임은 0.1~0.5초, 튀는 곡선 없음(12-18 선생님 "One UI").
@@ -24,7 +24,6 @@ PENDING = {
     "--bar", "--bar-ink", "--bar-line", "--status", "--status-ink", "--status-ok",
     "--avatar", "--avatar-ink", "--avatar-warm", "--avatar-warm-ink", "--avatar-read", "--avatar-read-ink",
     "--r-sm", "--r-md", "--r-lg", "--shadow-card", "--shadow-float", "--focus-ring",
-    "--scrim", "--scrim-blur",
     "--ease-base", "--ease-exit", "--dur-pop", "--dur-modal", "--dur-exit", "--dur-fold", "--dur-drawer",
     "--dur-nav", "--dur-rise", "--rise-step",
     "--t-3xl",

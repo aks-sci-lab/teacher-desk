@@ -305,6 +305,21 @@ export function makeDraggable(box, handle, opts = {}) {
 const openModals = [];
 export const modalCount = () => openModals.length;
 
+// 층은 두 겹까지 (디자인 개편 P2, DESIGN.md '높낮이'): 보이는 것은 맨 위 창 하나 + 그 위에 뜬 작은 창(확인 창·짧은 양식).
+// 창 위에서 다른 창을 열면 아래 창은 닫지 않고(쓰던 글·굴린 자리 그대로) 숨김 → 위 창 머리 [‹ 아래 창 이름] 이나 Esc 로 돌아감.
+// 맨 위부터 내려가며 작은 창은 보이게 두고, 처음 만나는 큰 창까지 보이고, 그 아래는 숨김
+// Esc 한 번은 팝업 하나만 닫음: 앞으로 불러온 창(front)은 키 듣기 차례가 바뀌어 다음 창까지 닫힐 수 있어 표시해 둠
+const escDone = new WeakSet();
+function restack() {
+    let shown = true;
+    for (let i = openModals.length - 1; i >= 0; i--) {
+        const m = openModals[i];
+        m.back.classList[shown ? 'remove' : 'add']('under');
+        if (!m.small) shown = false;
+        m.setUp(i > 0 && !m.small ? openModals[i - 1].titleText() : '');
+    }
+}
+
 // 메뉴를 바꿀 때 열린 팝업 닫기 (UI 규칙 3). 입력 중인 팝업(dirty)과 keep 팝업은 남겨 둠 — 쓰던 글을 잃지 않게
 export function closeModals({ keepDirty = true } = {}) {
     for (const m of [...openModals].reverse()) {
@@ -331,6 +346,7 @@ export function modal({ title, body, actions = [], foot = null, wide = false, si
         back.remove();
         const i = openModals.indexOf(entry);
         if (i >= 0) openModals.splice(i, 1);
+        restack();   // 숨겨 둔 아래 창을 다시 보이게 (초점을 돌려주기 전에)
         document.removeEventListener('keydown', onKey);
         onClose?.();
         const to = typeof focusBack === 'function' ? focusBack() : focusBack;
@@ -352,11 +368,15 @@ export function modal({ title, body, actions = [], foot = null, wide = false, si
         close();
     };
     const onKey = e => {
-        if (e.key !== 'Escape' || openModals[openModals.length - 1] !== entry) return;   // 맨 위 팝업만
+        if (e.key !== 'Escape' || openModals[openModals.length - 1] !== entry || escDone.has(e)) return;   // 맨 위 팝업만, 한 번만
+        escDone.add(e);
         e.stopPropagation?.();
         requestClose();
     };
-    const head = el('header.modal-head', el('h2', title), el('div.modal-actions', actions,
+    const h2 = el('h2', title);
+    // 아래에 숨긴 창이 있으면 [‹ 그 창 이름] — 누르면 이 창을 닫고 돌아감 (Esc 와 같음, 입력 보호도 같음)
+    const up = el('button.btn.small.modal-up', { type: 'button', hidden: true, title: '앞 창으로 돌아가기 (Esc)', onclick: () => requestClose() });
+    const head = el('header.modal-head', up, h2, el('div.modal-actions', actions,
         el('button.icon-btn', { title: '닫기 (Esc)', 'aria-label': '닫기', onclick: () => requestClose() }, '✕')));
     const footEl = el('footer.modal-foot');
     const setFoot = (...nodes) => {
@@ -377,12 +397,24 @@ export function modal({ title, body, actions = [], foot = null, wide = false, si
     const markDirty = e => { if (guard && e.isTrusted && /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) && !e.target.closest('[data-autosave]')) dirty = true; };
     box.addEventListener('input', markDirty);
     box.addEventListener('change', markDirty);
-    const entry = { close, keep, isDirty: () => dirty, box };
+    const entry = { close, keep, isDirty: () => dirty, box, back, small: size === 'small',
+        titleText: () => h2.textContent || (typeof title === 'string' ? title : ''),
+        setUp(t) { up.hidden = !t; up.textContent = t ? `‹ ${t}` : ''; } };
+    // 이미 열린 창을 다시 부르면(같은 팝업 id) 맨 위로 — 그 위에 있던 창은 숨김
+    const front = () => {
+        const i = openModals.indexOf(entry);
+        if (closed || i < 0 || i === openModals.length - 1) return;
+        openModals.splice(i, 1);
+        openModals.push(entry);
+        document.body.append(back);   // 같은 겹침 순서 안에서는 뒤에 붙은 것이 위
+        restack();
+    };
     openModals.push(entry);
     document.body.append(back);
+    restack();
     document.addEventListener('keydown', onKey);
     box.focus();
-    return { close, box, setFoot };
+    return { close, box, setFoot, front };
 }
 
 // 앱 확인 창 (B2, 2026-12-07) — 브라우저 기본 confirm 대신. await askConfirm({...}) → true(하기) / false(그만두기·Esc·✕)

@@ -105,6 +105,24 @@ body:has(.cl-cast) .modal-back { z-index: 1001; }
    끌어 옮기는 창(translate3d)과 겹치지 않게 transform 대신 scale 속성으로 나타남 */
 .modal-back > .modal { position: relative; animation: motion-pop var(--dur-modal) var(--ease-out); }
 @keyframes motion-pop { from { opacity: 0; scale: .96; } }
+/* 깊이 (디자인 개편 P2, DESIGN.md '높낮이' — One UI 깊이 원칙, 값은 우리 것):
+   '다른 일'(가운데 팝업·확인 창·업데이트·다른 창 안내)은 뒤 화면을 밝은 막 + 흐림으로 덮고 창에는 그림자 없음.
+   '이어지는 것'(떠 있는 문서·폴더·쪽지 창, 작은 메뉴, 알림)은 그림자 하나(--shadow-float)만, 막 없음. 둘을 같이 쓰지 않음 */
+.modal-back, .update-overlay { background: var(--scrim); }
+.modal-back, .update-overlay, .single-overlay { -webkit-backdrop-filter: blur(var(--scrim-blur)); backdrop-filter: blur(var(--scrim-blur)); }
+.modal, .update-box, .single-box { box-shadow: none; }
+/* 흐림을 못 쓰거나 투명 효과를 끈 PC(윈도우 설정 › 접근성 › 시각 효과): 흐림 없이 진한 밝은 막 */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+    .modal-back, .update-overlay { background: color-mix(in srgb, var(--bg) 88%, transparent); }
+}
+@media (prefers-reduced-transparency: reduce) {
+    .modal-back, .update-overlay, .single-overlay { -webkit-backdrop-filter: none; backdrop-filter: none; }
+    .modal-back, .update-overlay { background: color-mix(in srgb, var(--bg) 88%, transparent); }
+}
+/* 층은 두 겹까지: 창 위에 다른 창이 열리면 아래 창은 그대로 두고 숨김(ui.js restack), 위 창 머리 [‹ 아래 창]으로 돌아감 */
+.modal-back.under { visibility: hidden; }
+.modal-up { flex: none; max-width: 40%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.modal-up[hidden] { display: none; }
 /* 크기 바꾸기 손잡이: 보이지 않는 가장자리 띠 + 오른쪽 아래 모서리에만 작은 꺾쇠 */
 .win-grip { position: absolute; z-index: 3; touch-action: none; }
 .win-grip-e { top: 44px; right: -3px; bottom: 16px; width: 8px; cursor: ew-resize; }
