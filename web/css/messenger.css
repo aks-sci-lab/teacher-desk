@@ -137,7 +137,7 @@ body.desk-file-dragging #mdock-rail { position: relative; z-index: 36; }
 #mpop.msgr { position: fixed; z-index: 41; top: calc(var(--top-h, 0px) + 10px); left: calc(var(--mdock-w) + 10px);
     width: min(400px, calc(100vw - 24px)); height: auto; max-height: calc(100vh - var(--top-h, 0px) - 22px); min-height: 0; padding: 0;
     display: flex; flex-direction: column; background: var(--surface); border: 1px solid var(--line-strong, var(--line)); border-radius: var(--r-lg);
-    box-shadow: 0 14px 40px rgba(16, 24, 40, .24); overflow: hidden; animation: mpop-in .16s ease-out; }
+    box-shadow: var(--shadow-float); overflow: hidden; animation: mpop-in .16s ease-out; }
 #mpop[hidden] { display: none; }
 #mpop.behind { z-index: 34; }   /* 문서 창(35)을 누르면 그 아래로, 팝업을 누르면 다시 위로 */
 #mpop.moving { opacity: .94; box-shadow: 0 20px 50px rgba(16, 24, 40, .3); }
@@ -176,7 +176,7 @@ body:has(#mpop:not([hidden])) #mnotify { visibility: hidden; }
 #mnotify > * { pointer-events: auto; }
 body:has(#mdock.slid) #mnotify { left: calc(var(--mdock-w) + 12px); }
 .mn-card { background: var(--surface); border: 1px solid var(--line-strong, var(--line)); border-radius: var(--r-lg);
-    box-shadow: 0 12px 36px rgba(16, 24, 40, .22); padding: 8px 10px 10px 12px; cursor: pointer; animation: mn-in .2s ease-out; }
+    box-shadow: var(--shadow-float); padding: 8px 10px 10px 12px; cursor: pointer; animation: mn-in .2s ease-out; }
 .mn-card:hover { border-color: var(--accent); }
 @keyframes mn-in { from { transform: translateX(-16px); opacity: 0; } to { transform: none; opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .mn-card { animation: none; } }
@@ -348,7 +348,7 @@ body:has(#mdock.slid) #mnotify { left: calc(var(--mdock-w) + 12px); }
     position: fixed; left: 50%; top: 42%; transform: translate(-50%, -50%); z-index: 60;
     display: flex; align-items: center; gap: var(--sp-3); max-width: min(520px, 90vw);
     padding: 16px 20px; border-radius: var(--r-lg); background: var(--surface); color: var(--ink);
-    border: 1px solid var(--line); box-shadow: 0 12px 36px rgba(0,0,0,.22); cursor: pointer;
+    border: 1px solid var(--line); box-shadow: var(--shadow-float); cursor: pointer;
 }
 .center-busy b { display: block; word-break: break-all; }
 .center-busy-sub { color: var(--muted); font-size: var(--t-sm); margin-top: 2px; }

@@ -93,7 +93,7 @@ input:focus, select:focus, textarea:focus, button:focus-visible { outline: 2px s
 @media (min-width: 761px) and (max-width: 1560px) {
   #side { width: min(var(--side-w), 21vw); min-width: 240px; }
   #app:not(.dock-float) #dock { width: min(var(--dock-w), 25vw); min-width: 280px; }
-  body:has(#app:not(.dock-float) #dock) #toasts { right: calc(min(var(--dock-w), 25vw) + 16px); }
+  body:has(#app:not(.dock-float) #dock) { --toast-dock: min(var(--dock-w), 25vw); }
 }
 
 /* 정보 사이 여백 줄이기 (선생님 2026-12-01 "여백을 좀 더 줄이면"): 목록 줄·줄 간격을 촘촘하게 */
