@@ -7,7 +7,7 @@
 
 1. `git fetch origin main`·`git status`. 모르는 미커밋 변경은 지우지 말고 출처 확인.
 2. `docs/HANDOFF.md` 에서 **내 일의 줄기 칸만** 읽는다. 열린 PR 은 GitHub 라벨(`묶음 대기`·`따로 머지`·`선생님 판단`)로 본다.
-3. 화면이면 `docs/UI-RULES.md`·맨 위 `DESIGN.md`(모양), 설계 이유는 `docs/DESIGN.md` 의 그 항목만(맨 위 차례에서 찾아 `grep`), 파일 지도는 `python tools/filemap.py`, 요령은 스킬 `.claude/skills/td-*`.
+3. 화면이면 `docs/UI-RULES.md`·`DESIGN.md`(모양), 설계 이유는 `docs/DESIGN.md` 의 그 항목만(차례에서 `grep`), 파일 지도는 `python tools/filemap.py`, 요령은 스킬 `.claude/skills/td-*`.
 
 ## 고칠 곳
 
