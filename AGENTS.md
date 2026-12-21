@@ -34,7 +34,7 @@
 
 ## 코드
 
-- Python 표준 라이브러리만(선택 `pypdf`·`cryptography`, 없으면 그 기능만 꺼짐). 화면은 순수 HTML/CSS/JS ES 모듈, 빌드 도구·npm·프레임워크 없음. 외부는 jsdelivr CDN 만(예외 rhwp WASM·평가 화면 SheetJS `cdn.sheetjs.com`, 지문 확인). 경로 `pathlib`, 파일 `encoding="utf-8"`.
+- Python 표준 라이브러리만(선택 `pypdf`·`cryptography`, 없으면 그 기능만 꺼짐). 화면은 순수 HTML/CSS/JS ES 모듈, 빌드 도구·npm·프레임워크 없음. 외부는 jsdelivr CDN 만(예외 rhwp WASM·평가 화면 SheetJS `cdn.sheetjs.com`, 지문 확인, 진도표 `/drivepick/` 창의 구글 Picker). 경로 `pathlib`, 파일 `encoding="utf-8"`.
 - 600줄·4만 자 넘는 파일은 새로 만들지 않고, 이미 넘은 파일은 더 늘리지 않는다(지킴이 `tests/test_size_guard.py`).
 
 ## 화면

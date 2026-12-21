@@ -328,3 +328,52 @@ class LessonFiles(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class LessonDrive(ApiBase):
+    """R2 드라이브 고르기: 작은 창만 구글 스크립트 허용, 고른 파일은 고른 자료 칸 → 차시."""
+
+    def test_pick_place_drop(self):
+        from desk import lessondrive
+        db = self.env.db
+        cid = lessons.add_course(db, "물리", ["2-1"])
+        a, b = lessons.add_steps(db, cid, [("", "가"), ("", "나")])
+        files = [{"title": "1차시 슬라이드", "url": "https://docs.google.com/presentation/d/x/edit"},
+                 {"title": "나쁨", "url": "javascript:1"}, {"title": "활동지", "url": "https://docs.google.com/document/d/y/edit"}]
+        s, r = self.req("POST", f"/api/lessons/courses/{cid}/picked", {"files": files})
+        self.assertEqual((s, r["added"]), (200, 2))
+        s, r = self.req("POST", f"/api/lessons/courses/{cid}/picked", {"files": files[:1]})   # 같은 주소는 한 번만
+        self.assertEqual(r["added"], 0)
+        s, r = self.req("GET", "/api/lessons")
+        c = next(x for x in r["courses"] if x["id"] == cid)
+        self.assertEqual([f["kind"] for f in c["inbox"]], ["slide", "doc"])
+        self.assertFalse(r["drive"])                       # 열쇠를 아직 안 넣음
+        s, _ = self.req("POST", f"/api/lessons/inbox/{c['inbox'][0]['id']}/place", {"step": b})
+        self.assertEqual(s, 200)
+        self.assertEqual(lessons.course(db, cid)["steps"][1]["links"][0]["title"], "1차시 슬라이드")
+        s, r = self.req("DELETE", f"/api/lessons/inbox/{c['inbox'][1]['id']}")
+        self.assertEqual(lessondrive.inbox(db, cid), [])
+        s, r = self.req("POST", f"/api/lessons/courses/{cid}/picked", {"files": files[2:], "step": a})   # 차시에서 열면 바로
+        self.assertEqual(lessons.course(db, cid)["steps"][0]["links"][0]["kind"], "doc")
+
+    def test_pick_window_csp(self):
+        import http.client
+        self.env.config.values["lesson_drive_client_id"] = "1-abc.apps.googleusercontent.com"
+        self.env.config.values["lesson_drive_api_key"] = "AIzaFAKE"
+        c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
+        c.request("GET", "/drivepick/?course=1", headers={"Host": f"127.0.0.1:{self.port}"})
+        r = c.getresponse()
+        html = r.read().decode("utf-8")
+        csp = r.getheader("Content-Security-Policy")
+        self.assertEqual(r.status, 200)
+        self.assertIn("https://apis.google.com", csp)
+        self.assertIn("frame-ancestors 'none'", csp)
+        self.assertNotIn("unsafe-inline' https://apis", csp)
+        self.assertIn(self.app.token, html)
+        self.assertIn("1-abc.apps.googleusercontent.com", html)
+        self.assertNotIn("<script>", html)                  # 인라인 스크립트 없음
+        c.request("GET", "/", headers={"Host": f"127.0.0.1:{self.port}"})
+        r = c.getresponse()
+        r.read()
+        self.assertNotIn("apis.google.com", r.getheader("Content-Security-Policy"))   # 데스크 화면은 그대로
+        c.close()
