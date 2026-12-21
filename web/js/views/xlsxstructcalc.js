@@ -118,7 +118,7 @@ export function shiftModel(sheets, idx, axis, at, n, origSnap) {
             else { r.splice(at, -n); while (r.length < W) r.push(''); }
         }
     }
-    for (const f of ['fills', 'styles', 'cached', 'xf', 'fmt', 'fmtSaved']) if (sh[f]) sh[f] = moveCells(sh[f], axis, at, n);
+    for (const f of ['fills', 'styles', 'cached', 'texts', 'xf', 'fmt', 'fmtSaved']) if (sh[f]) sh[f] = moveCells(sh[f], axis, at, n);
     sh.lockedSet = moveKeySet(sh.lockedSet || new Set(), axis, at, n);
     if (row) { sh.rowXf = moveIndex(sh.rowXf, at, n, L); sh.rowHt = moveIndex(sh.rowHt, at, n, L); sh.hiddenRows = moveSet(sh.hiddenRows, at, n, L); }
     else { sh.colXf = moveIndex(sh.colXf, at, n, L); sh.colWidths = moveIndex(sh.colWidths, at, n, L); sh.hiddenCols = moveSet(sh.hiddenCols, at, n, L); }

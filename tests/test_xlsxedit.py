@@ -250,6 +250,14 @@ class XlsxEditAndPatchTests(unittest.TestCase):
         self.assertIn('<c r="D2" t="str"><f t="shared" ref="D2:D3" si="0">B2+10</f><v>글</v></c>', xml)
         self.assertNotIn('r="J10"', xml)                                          # 없는 칸은 안 만듦
 
+    def test_read_editable_marks_number_like_text(self):
+        # 12-21 선생님 "셀에 표시되는것과 수식창에 표시되는게 달라": 글자로 적힌 '03'·날짜 모양 글은 texts 로 알려 화면이 그대로 보임
+        from tests.xlsx_fixture import build_xlsx
+        raw = build_xlsx([("반", [["번호", "03", 3, "2026-03-02", "김가온", " 7 "]], [])])
+        sh = xlsxedit.read_editable(raw)[0]
+        self.assertEqual(sh["rows"][0][1:4], ["03", "3", "2026-03-02"])
+        self.assertEqual(sh["texts"], {"0,1": "03", "0,3": "2026-03-02", "0,5": " 7 "})   # 숫자 칸(3)·보통 글은 빠짐
+
     def test_shift_formula_rules(self):
         from desk.xlsxformula import shift_formula
         self.assertEqual(shift_formula('SUM(A1:B2)+$C$3+C$4+$D5+"A1"+LOG10(2)+Sheet2!A1', 2, 1),

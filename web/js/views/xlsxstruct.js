@@ -15,7 +15,7 @@ function cloneSheet(sh) {
     return {
         ...sh,
         rows: sh.rows.map(r => [...r]), merges: sh.merges.map(m => [...m]), freeze: [...(sh.freeze || [0, 0])],
-        fills: { ...sh.fills }, styles: { ...sh.styles }, cached: { ...sh.cached },
+        fills: { ...sh.fills }, styles: { ...sh.styles }, cached: { ...sh.cached }, texts: { ...sh.texts },
         xf: { ...sh.xf }, rowXf: { ...sh.rowXf }, colXf: { ...sh.colXf }, rowHt: { ...sh.rowHt }, colWidths: { ...sh.colWidths },
         fmt: deep(sh.fmt) || {}, fmtSaved: deep(sh.fmtSaved) || {}, layoutSaved: deep(sh.layoutSaved) || undefined,
         lockedSet: new Set(sh.lockedSet), hiddenRows: new Set(sh.hiddenRows), hiddenCols: new Set(sh.hiddenCols),

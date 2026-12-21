@@ -197,6 +197,27 @@ export function scrollToCell(ed, r, c, block = 'nearest') {
     if (gap > 0) wrap.scrollLeft -= gap;
 }
 
+// 12-21 선생님 사진(I 열 왼쪽에 1~6 이 겹쳐 보임): 가로로 밀다 멈추면 열이 줄 번호·고정 열 밑에 반쯤 걸려 그 열 글이 비죽 보임
+// → 엑셀처럼 멈춘 뒤 열 경계에 맞춤. 왼쪽으로 밀었으면 걸린 열을 다 보이게, 오른쪽으로 밀었으면 넘김
+export function snapColumns(ed) {
+    const wrap = ed.gridWrap, x = wrap.scrollLeft, dir = x - (ed.lastLeft ?? 0);
+    ed.lastLeft = x;
+    if (x < 1 || ed.editing || ed.dragMode || !ed.tbl) return;
+    const ths = [...ed.tbl.querySelectorAll('thead th[data-c]')].slice(ed.fz?.c || 0);
+    const base = ths[0]?.offsetLeft ?? 0;
+    for (const th of ths) {
+        const a = th.offsetLeft - base, b = a + th.offsetWidth;
+        if (b <= x + 1) continue;
+        if (x - a > 1) wrap.scrollLeft = dir < 0 ? a : b;
+        return;
+    }
+}
+
+export function watchColumnSnap(ed) {   // 손을 뗀 뒤(scrollend) 한 번만 — 없는 브라우저는 잠깐 멈추면
+    const end = 'onscrollend' in window;
+    ed.gridWrap.addEventListener(end ? 'scrollend' : 'scroll', () => { clearTimeout(ed.snapT); ed.snapT = setTimeout(() => snapColumns(ed), end ? 0 : 160); });
+}
+
 function cellOf(t) {
     const td = t.closest?.('td.xlsx-cell');
     return td ? { r: Number(td.dataset.r), c: Number(td.dataset.c) } : null;

@@ -121,6 +121,9 @@ def _read_styles(z, names):
     return out
 
 
+_LOOKS_NUM = re.compile(r"\s*-?\d+(?:\.\d+)?(?:[eE][-+]?\d+)?\s*$|\d{4}-\d{2}-\d{2}$")   # 화면이 숫자·날짜로 바꿔 보일 글
+
+
 def _fmt_num(text):
     """XML 숫자 문자열을 화면에 보기 좋게 (정수면 소수점 없이)."""
     if text is None or text == "":
@@ -164,7 +167,7 @@ def read_editable(data):
         root = ET.fromstring(safezip.read(z, part, XlsxError))
         cols = _read_cols(root)
         grid, fills, styles, cached, xf_ids = {}, {}, {}, {}, {}
-        locked, date_cells = [], []
+        locked, date_cells, texts = [], [], {}
         max_r, max_c = -1, -1
         truncated = False
         # X5: 공유 수식 마스터 {si: (줄, 열, 글)} — 따라가는 칸도 낱개 수식으로 보여 주고 고칠 수 있게
@@ -253,6 +256,9 @@ def read_editable(data):
 
             if val != "":
                 grid[(r, col)] = val
+                # 12-21 선생님 "셀에 표시되는것과 수식창에 표시되는게 달라": 글자로 적힌 '03'·'2026-03-02' 는 엑셀처럼 그대로·왼쪽 정렬
+                if f_el is None and t in ("s", "inlineStr", "str") and _LOOKS_NUM.match(val):
+                    texts[key] = val
 
         merges = []
         for m in root.iter(f"{{{NS['m']}}}mergeCell"):
@@ -281,6 +287,7 @@ def read_editable(data):
             "cached": cached,
             "locked": sorted(set(locked)),
             "dateCells": sorted(set(date_cells)),
+            "texts": texts,                                                  # 숫자·날짜처럼 보이는 글자 칸 {칸: 글}
             "truncated": truncated,
             "xf": xf_ids,                                                    # 칸 서식 번호 (X2)
             **xlsxstyle.read_sheet_layout(root, MAX_EDIT_ROWS, MAX_EDIT_COLS),   # 숨긴 줄·열, 줄 높이, 줄·열 서식
