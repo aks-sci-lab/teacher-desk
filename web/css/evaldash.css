@@ -6,7 +6,7 @@
 .ed[hidden] { display: none; }
 .ed-head { display: flex; align-items: center; gap: .5em; flex-wrap: wrap; padding: .45em .75em; font-size: clamp(14px, calc(.55vw + .6vh), 22px); }
 .ed-h1 { font-size: 1.35em; margin: 0 .2em 0 0; }
-.ed-head .btn, .ed-head .step-nav { font-size: .9em; }
+.ed-head .btn, .ed-head .step-nav { font-size: max(13px, .9em); }   /* 12-21 P6: 노트북에서 13px 아래로 안 내려가게 */
 .ed-head .step-nav b { font-size: 1.1em; min-width: 6.5em; }
 .ed-top { display: flex; align-items: center; gap: .4em; min-width: 0; }
 .ed-title { font-size: 1.2em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }

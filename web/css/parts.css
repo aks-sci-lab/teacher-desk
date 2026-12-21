@@ -174,3 +174,5 @@ body:has(.cl-cast) .modal-back { z-index: 1001; }
 @media (prefers-reduced-motion: reduce) {
     .rise-in .card, .rise-in .set-sec { animation: none; }
 }
+/* 12-21 P6 점검: 찾기 칸 초점이 보이게(안쪽 입력은 테두리 없음) */
+.sr-box:focus-within { box-shadow: var(--focus-ring); }
