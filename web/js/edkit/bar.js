@@ -57,6 +57,31 @@ export function setFold(wrap, on) {
     try { localStorage.setItem(FOLD_KEY, on ? 'on' : 'off'); } catch { /* 기억 못 해도 됨 */ }
 }
 
+// 막대 자리: 'left'(문서 왼쪽, 기본 — 선생님 "왼쪽 배치가 더 나은 것 같다") | 'top'(문서 위, 한글 리본처럼) | 'right'.
+// 12-21 선생님 "화면이 이원화되어있어": 엑셀 편집기도 같은 자리·같은 기억(바꾸면 두 편집기 모두 다음에 열 때 그 자리)
+export const BAR_KEY = 'desk.hwp.bar';
+export const PLACES = [['left', '왼쪽'], ['top', '위'], ['right', '오른쪽']];
+export const barPlace = () => { try { const v = localStorage.getItem(BAR_KEY); return v === 'top' || v === 'right' ? v : 'left'; } catch { return 'left'; } };
+
+// 파일 묶음 끝 '막대 자리 [왼쪽|위|오른쪽]' 줄 — 누르면 ed.place(v)
+export const placeLine = ed => el('div.hwp-line', el('span.muted', '막대 자리'),
+    el('div.hwp-seg', { role: 'group', 'aria-label': '막대 자리' }, ...PLACES.map(([v, n]) =>
+        el('button', { type: 'button', dataset: { place: v }, title: `편집 막대를 문서 ${n}에`, onclick: () => ed.place(v) }, n))));
+
+// 막대 자리 바꾸기: wrap 칸 이름(.left·.top·.right)·고른 단추 표시·기억, 오른쪽 새로 시작 칸(hwpstart.js)도 다시 맞춤.
+// 사람이 바꾸면(quiet 아님) 열려 있는 다른 한글·엑셀 탭도 같이 — 탭을 넘길 때 막대가 왔다 갔다 하지 않게
+const live = new Set();
+export function setPlace(ed, v, quiet) {
+    live.add(ed);
+    if (!quiet) try { localStorage.setItem(BAR_KEY, v); } catch { /* 기억 못 해도 됨 */ }
+    for (const e of quiet ? [ed] : [...live]) {
+        if (e !== ed && !e.wrap?.isConnected) { live.delete(e); continue; }   // 닫힌 탭
+        for (const [p] of PLACES) e.wrap.classList.toggle(p, p === v);
+        for (const b of e.panel.querySelectorAll('.hwp-seg button[data-place]')) b.classList.toggle('on', b.dataset.place === v);
+        e.shelf?.layout();
+    }
+}
+
 // 막대 전체: 접혔을 때만 보이는 펴기(») 단추를 맨 끝에 붙임
 export function panel(cls, onUnfold, ...parts) {
     return el(`aside.hwp-panel${cls}`, ...parts.filter(Boolean),

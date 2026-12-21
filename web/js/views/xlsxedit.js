@@ -8,7 +8,7 @@ import {
 } from './xlsxcalc.js';
 import { viewButton, drawViewButton } from '../hwp/viewmode.js';
 import { buildPanel, promptRenameSheet } from './xlsxtools.js';
-import { barFolded } from '../edkit/bar.js';
+import { barFolded, barPlace, setPlace } from '../edkit/bar.js';
 import { statusBar } from '../edkit/status.js';
 import { rebaseAfterSave, askOnConflict } from './xlsxsave.js';
 import { renderGrid, renderBody, scrollToCell } from './xlsxgrid.js';
@@ -99,8 +99,12 @@ class XlsxEditor {
             this.bannerEl,
             el('div.xlsx-fx', this.refEl, el('span.xlsx-fx-lbl', 'fx'), this.fxInp),
             this.filterBar, this.gridWrap, stBar.bar);
-        this.wrap = el(`div.xlsx-wrap${barFolded() ? '.fold' : ''}`, panel, main);   // D2 막대 접기는 파일 머리 « (한글 편집기와 같은 자리·같은 기억)
+        // 12-21 선생님 "화면이 이원화되어있어": 한글 편집기와 같은 틀(.hwp-wrap — 막대 자리·접기·오른쪽 새로 시작 칸까지 같은 칸 나눔·같은 기억)
+        this.wrap = el(`div.hwp-wrap.xlsx-wrap.${barPlace()}${barFolded() ? '.fold' : ''}`, panel, main);
+        this.panel = panel;
         clear(this.pane, this.wrap);
+        this.place(barPlace(), true);
+        import('./hwpstart.js').then(m => { if (this.wrap.isConnected && !this.gone) this.shelf = m.mountShelf(this); }).catch(() => { /* 칸 없이도 편집은 됨 */ });
         this.setViewing(this.viewing);
     }
 
@@ -112,6 +116,8 @@ class XlsxEditor {
         drawViewButton(this.tab.spec?.viewBtn, this.viewing);
         if (!this.viewing) this.focusGrid({ preventScroll: true });
     }
+
+    place(v, quiet) { setPlace(this, v, quiet); }   // 막대 자리 [왼쪽|위|오른쪽] — 한글 편집기와 같은 기억 (edkit/bar.js)
 
     viewHint() { toast('미리보기예요. 고치려면 위 [✎ 고치기]를 누르거나 칸을 두 번 누르세요.', '', 4000); }
 
@@ -425,6 +431,7 @@ class XlsxEditor {
     }
 
     dispose() {
+        this.gone = true; this.shelf?.dispose();
         document.removeEventListener('mouseup', this._onDocUp);
     }
 }
