@@ -5,6 +5,7 @@
 
 import contextlib
 import os
+import threading
 import time
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -16,6 +17,7 @@ from .coolwin import (EXE, OPEN_WAIT, Active, Busy, SendError, WinUI,
 DOWNLOAD_KEY = r"Software\Jiransoft\CoolMsg50\Option\GetFile"   # DownPath: 쿨메신저가 받은 파일을 두는 폴더
 SAVE_WAIT, SETTLE = 60.0, 2.0
 SAVE_POLL = 0.5   # 저장된 파일을 다시 보는 간격(초) — 시험은 짧게 바꿔 씀
+QUIET_POLL, QUIET_TAIL = 0.03, 1.5   # 12-21 받는 동안 새로 뜨는 창을 찾는 간격, 받은 뒤에도 더 지켜보는 초(폴더 창이 늦게 뜸)
 LIST_WAIT = 6.0
 SELECT_TRIES, SELECT_WAIT = 3, 1.2   # 관리함 줄 고르기: 눌러 보는 횟수, 한 번에 기다리는 초 (2026-12-08)
 ATTACH_LIMIT = 10
@@ -163,6 +165,70 @@ class WinAttachUI(WinUI):
 
     def save_all(self, manager):
         return self._press(manager, self.ids["save_all"])
+
+    @contextlib.contextmanager
+    def quiet(self, manager, folder):
+        """12-21 선생님 "첨부를 받을 때 쿨메신저 창과 탐색기 창이 앞으로 나옴": [모든파일 저장] 동안 새로 뜨는 쿨메신저 창
+        (받기 진행 창 등)은 곧바로 화면 밖으로 옮겼다가 끝나면 다른 창들 뒤로 되돌리고, 쿨메신저가 연 받은 파일 폴더 탐색기 창
+        (제목이 그 폴더 이름인 새 창)은 닫음. 쓰던 창은 잠깐 맨 위(cover)로 올려 가리고, 입력 자리를 뺏기면 돌려줌.
+        선생님이 먼저 열어 둔 창은 건드리지 않음. 못 하면 예전처럼 창이 보일 뿐 받기는 그대로."""
+        if not winui.IS_WINDOWS:
+            yield
+            return
+        before = self.foreground()
+        try:
+            known = set(winui.top_windows(EXE, visible_only=False)) | set(winui.top_windows("explorer.exe", visible_only=False))
+        except Exception:
+            known = None
+        moved, closed, done = {}, set(), threading.Event()
+        name = Path(folder).name if folder else ""
+
+        def look():
+            for h in winui.top_windows(EXE):
+                if h not in known and h != manager and h not in moved:
+                    left, top, _, _ = winui.rect(h)
+                    if winui.move_to(h, *winui.off_screen_spot(h)):
+                        moved[h] = (left, top)
+            for h in winui.top_windows("explorer.exe"):
+                if h not in known and h not in closed and winui.class_name(h) == "CabinetWClass" \
+                        and name and winui.text(h).strip() == name:
+                    closed.add(h)
+                    winui.close_window(h)
+            fg = winui.foreground()
+            if before and fg and fg != before and fg not in known:
+                winui.give_focus_back(before, fg)
+
+        def watch():
+            while not done.wait(QUIET_POLL):
+                try:
+                    look()
+                except Exception:   # 창이 그 사이 닫혔거나 못 읽음: 다음에 다시
+                    pass
+
+        if known is None:
+            yield
+            return
+        thread, ok = threading.Thread(target=watch, name="cool-attach-quiet", daemon=True), False
+        try:
+            with self.cover(before):
+                thread.start()
+                try:
+                    yield
+                    ok = True
+                    end = time.monotonic() + QUIET_TAIL
+                    while time.monotonic() < end:
+                        time.sleep(QUIET_POLL)
+                finally:
+                    done.set()
+                    thread.join(1.0)
+        finally:
+            # 아직 있는 창은 제자리로 (쿨메신저가 창 자리를 기억함). 잘 받았으면 다른 창들 뒤에, 멈췄으면(질문 창 등) 보이게
+            for h, (left, top) in moved.items():
+                try:
+                    if winui.is_window(h):
+                        (winui.move_behind if ok else winui.move_to)(h, left, top)
+                except Exception:
+                    pass
 
     def download_dir(self):
         path = winui.registry_value(DOWNLOAD_KEY, "DownPath")
@@ -474,6 +540,16 @@ def _save_and_wait(ui, manager, folder, rows, i):
     again = _rows(ui, manager, limit=i + 1)
     if i >= len(again) or again[i] != rows[i]:
         raise SendError("그 사이 목록이 바뀌어 멈췄습니다. 다시 보내 주세요.")
+    with getattr(ui, "quiet", _no_quiet)(manager, folder):   # 12-21 받는 동안 쿨메신저·탐색기 창이 앞으로 안 나오게
+        return _press_and_wait(ui, manager, folder, before)
+
+
+@contextlib.contextmanager
+def _no_quiet(manager, folder):
+    yield
+
+
+def _press_and_wait(ui, manager, folder, before):
     if not ui.save_all(manager):
         raise SendError("[모든파일 저장]을 누르지 못했습니다.")
     new, end, last, stable = [], time.monotonic() + SAVE_WAIT, None, 0.0

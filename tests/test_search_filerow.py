@@ -52,7 +52,7 @@ class SearchFileRowTests(unittest.TestCase):
         self.assertNotIn("td-switch', toggle", tidy)                       # 켜고 끄기는 ⚙ 설정 한 곳
         self.assertIn("openSettings('folder')", tidy)
         self.assertIn("openTidyPop", read("js/views/search-actions.js"))   # Ctrl+K '정리'
-        self.assertIn("openTidyPop", read("js/leftmenu.js"))               # 숫자 누르면 팝업
+        self.assertNotIn("openTidyPop", read("js/leftmenu.js"))            # 12-21 숫자를 눌러도 업무 폴더 창만 (정리는 [정리] 단추로)
         self.assertIn("icon('tidy'), '정리')", read("js/views/settings-folder.js"))
         self.assertNotIn("정리 열기'", read("js/aidock-actions.js"))       # AI 채팅 카드도 같은 이름
 

@@ -119,7 +119,7 @@ function cliConnect(pane) {
     const box = el('div', el('p.small.muted', 'CLI 확인 중…'));
     api.get('/api/cli/status').then(r => clear(box,
         el('p.small', '[연결]을 누르면 없을 때 설치하고, 로그인 창을 띄우고, 짧은 질문으로 확인까지 합니다. 선생님은 브라우저에서 로그인만 하시면 됩니다.'),
-        ...r.tools.map(t => cliRow(t, pane)))).catch(e => clear(box, el('p.set-bad', e.message)));
+        ...r.tools.filter(t => !HIDE_CLI.has(t.provider) || t.provider === r.work).map(t => cliRow(t, pane)))).catch(e => clear(box, el('p.set-bad', e.message)));
     return box;
 }
 
@@ -374,6 +374,9 @@ function gcalBox() {
 const WORK_NAMES = { local: 'LM Studio(이 PC)', claude_cli: 'Claude Code CLI', gemini_cli: 'Gemini CLI', codex_cli: 'Codex CLI', agy_cli: 'Antigravity CLI',
     openai: 'OpenAI API', anthropic: 'Claude API', gemini: 'Gemini API', compat: 'OpenAI 호환 API' };
 const WORK_CLI = ['claude_cli', 'gemini_cli', 'codex_cli', 'agy_cli'];
+// 12-21 선생님 "AI 설정 목록에서 Gemini CLI 없애기": 고르는 목록·[연결] 줄에서 뺌. 이미 Gemini CLI 를 쓰는 PC 는 그 줄만 남겨 다른 것으로 바꿀 수 있게
+const HIDE_CLI = new Set(['gemini_cli']);
+const shownCli = cur => WORK_CLI.filter(v => !HIDE_CLI.has(v) || v === cur);
 const WORK_API = [['openai', 'OpenAI (GPT)'], ['anthropic', 'Claude (Anthropic)'], ['gemini', 'Gemini (Google)'], ['compat', 'OpenAI 호환 주소 (OpenRouter 등)']];
 const API_KEYS = { openai: 'ai_openai_key', anthropic: 'ai_anthropic_key', gemini: 'ai_gemini_key', compat: 'ai_compat_key' };
 const API_MODELS = { openai: 'ai_openai_model', anthropic: 'ai_anthropic_model', gemini: 'ai_gemini_model', compat: 'ai_compat_model' };
@@ -451,7 +454,7 @@ function aiWork(pane) {
             clear(area, el('p.small.set-good', '지금은 아래 고급의 \'이 PC 만 (LM Studio)\' 를 씁니다. 쪽지·공문이 이 PC 밖으로 나가지 않습니다.'),
                 el('p.small.muted', '외부 AI 로 바꾸려면 위 두 칸 중 하나를 고르세요.'));
         } else if (mode === 'cli') {
-            const pick = el('div.ai-sub', WORK_CLI.map(v => el('label.check', el('input', { type: 'radio', name: 'ai-cli', value: v, checked: v === p,
+            const pick = el('div.ai-sub', shownCli(p).map(v => el('label.check', el('input', { type: 'radio', name: 'ai-cli', value: v, checked: v === p,
                 onchange: guarded(async ev => { ev.stopPropagation(); await set(v); }) }), el('span', WORK_NAMES[v]))));
             clear(area, el('div.field', el('span', '어느 CLI'), pick), cliConnect(pane), modelBox(p),
                 el('p.small.muted', 'API 키는 필요 없고 그 서비스 구독(유료·무료 계정)의 이용 한도를 씁니다.'));
