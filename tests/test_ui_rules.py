@@ -103,9 +103,10 @@ class TokensFileTests(unittest.TestCase):
         t = TOKENS.read_text(encoding="utf-8")
         for name in ("--bg", "--surface", "--ink", "--muted", "--line", "--accent", "--ok", "--warn", "--danger", "--surface-head", "--bar", "--bar-ink", "--bar-line"):   # 12-08 왼쪽 막대·머리 줄 색 포함
             self.assertRegex(t, rf"{name}:\s*#[0-9a-f]{{6}};", name)
-        self.assertIn("--accent: #1767db;", t)                          # 강조 파랑 하나
-        self.assertIn("--r-sm: 8px;", t)
-        self.assertIn("--r-lg: 18px;", t)
+        self.assertRegex(t, r"--accent: #3467d2;")                      # 강조 파랑 하나 (B안, 12-17)
+        self.assertRegex(t, r"--r-sm: 14px;")                           # B안 모서리 14 / 20 / 26
+        self.assertRegex(t, r"--r-md: 20px;")
+        self.assertRegex(t, r"--r-lg: 26px;")
         for n in range(1, 7):
             self.assertIn(f"--sp-{n}: {n * 4}px;", t)                    # 간격 4px 단위
         self.assertIn("--shadow-card:", t)
@@ -215,7 +216,7 @@ class MotionRuleTests(unittest.TestCase):
         for name in ("--ease-out", "--ease-in-out", "--ease-drawer", "--dur-press", "--dur-pop", "--dur-modal", "--dur-drawer"):
             self.assertIn(name + ":", t, name)
         for m in re.finditer(r"--dur-[a-z]+:\s*(\d+)ms", t):
-            self.assertLessEqual(int(m.group(1)), 300, m.group(0))   # 화면 안 움직임은 300ms 안
+            self.assertLessEqual(int(m.group(1)), 500, m.group(0))   # 화면 안 움직임은 0.5초 안 (12-18 선생님 'One UI' 움직임, DESIGN.md '움직임')
 
     def test_no_ease_in_or_bounce(self):
         for p in css_files():

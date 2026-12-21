@@ -17,7 +17,7 @@ import { mergeAi, arrange } from './today-merge.js';
 import { card, movable, dropZone, todoBox, finishEvent, hideAi, evPayload, evTitle, aiPayload, dueChip, patchTodo, holdFocus } from './today-todo.js';
 import { inboxCard } from './today-inbox.js';
 import { loadAi, aiBlocks, aiFooter } from './today-ai.js';
-import { defineWidget, widgetBoard, boardButton, loadBoard } from './today-widgets.js';
+import { defineWidget, widgetBoard, boardButton } from './today-widgets.js';
 import { lessonStrip, lessonSide, uncheckedLessons, uncheckedList, endedChip, whenSlots } from './today-lessons.js';
 import { openPopover } from '../popover.js';
 import { msgDock } from '../msgdock.js';
@@ -300,18 +300,17 @@ function drawToday(pane, { s, st }) {
     pane.replaceChildren();
     const d = parseIso(today);
     const rerender = redraw;   // 위젯 배치만 바뀜: 받아 둔 자료로
-    const hasNow = loadBoard().some(x => x.id === 'now');
     // 12-21 B5 '방금 끝난 수업 ✓': 수업 끝나고 10분 동안 머리 줄에 칩 하나, 누르면 그 반 진도 체크(되돌리기 있음). 1분마다 다시 그려 저절로 사라짐
     const ended = el('span.ended-slot');
     whenSlots(() => { const c = endedChip(r, redraw); if (c) ended.replaceChildren(c); });
     pane.append(
+        // 12-21 P4 B안 큰 제목 머리: 큰 날짜(요일은 흐리게) + 아래 한 줄 요약(지금·다음 수업 · 수집 상태), 오른쪽 끝 단추
         el('div.brief-head',
-            el('h1', `${d.getMonth() + 1}월 ${d.getDate()}일 (${WD[d.getDay()]})`),
-            hasNow ? null : nowPill(r, s.lessons),
-            ended,
+            el('div.brief-title',
+                el('h1', `${d.getMonth() + 1}월 ${d.getDate()}일 `, el('span.brief-wd', `${WD[d.getDay()]}요일`)),
+                el('div.brief-sub', nowPill(r, s.lessons), statusChip(s, store.state), ended)),
             el('span.spacer'),
             el('div.row.brief-actions',
-                statusChip(s, store.state),
                 el('button.btn.small', { 'data-hr': '', onclick: () => openForm({ kind: 'early' }) }, icon('passes'), '조퇴증'),   // 담임만 (data-hr)
                 el('button.btn.small', { 'data-hr': '', onclick: () => openForm({ kind: 'out' }) }, icon('passes'), '외출증'),
                 el('button.btn.small', { onclick: openPaste }, icon('plus'), '붙여넣기'),

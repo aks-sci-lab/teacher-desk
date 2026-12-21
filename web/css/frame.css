@@ -38,7 +38,7 @@ body:not(.dev) #bottom, body:not(.dev) #split-bottom { display: none !important;
 .card.alert { border: 1px solid var(--danger); }
 .card h3 { font-size: 1.12em; font-weight: 800; margin-bottom: 8px; }
 .pane .card > h3 > span:first-child::before { display: none; }
-.card h3 .count { background: var(--surface-2); color: var(--muted); }
+.card h3 .count { background: var(--accent-soft); color: var(--accent); }   /* P4 B안: 숫자는 옅은 파랑 */
 .cards { gap: 12px; }
 
 .btn {
