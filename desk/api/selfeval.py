@@ -184,7 +184,7 @@ def selfeval_view(app, q, body, did):
     d = _draft(app, did)
     need(d["eval_id"], "아직 올리지 않은 평가예요.")
     try:
-        return selfeval.view(app.db, d["eval_id"])
+        return selfeval.view(app.db, d["eval_id"], common=evalselfseat.is_common(d))
     except selfeval.SelfEvalError as e:
         raise ApiError(400, str(e))
 

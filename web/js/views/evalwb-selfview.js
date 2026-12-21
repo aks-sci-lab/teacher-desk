@@ -72,14 +72,16 @@ export function selfView(wb) {
     });
     const open = d.cloud_eval.status === 'open';
     // 입장·제출 수: 열려 있으면 클라우드 자리 목록을 읽어 30초마다 새로 (2026-12-16 설문 시뮬레이션: 12명이 냈는데 [답 받아 오기] 전까지 '제출 0')
-    const counts = el('span.small.muted', `입장 ${d.cloud_eval.entered}/${d.cloud_eval.seats} · 제출 ${d.cloud_eval.submitted}`);
+    // 공통 QR 설문: 분모는 그 반 명렬 학생 수(미리 만든 옛 인증코드 자리는 아무도 못 쓰므로 세지 않음, 2026-12-21)
+    const roster = d.sheet?.mode === 'self' && d.class_roster?.length ? d.class_roster.length : 0;
+    const counts = el('span.small.muted', `입장 ${d.cloud_eval.entered}/${roster || d.cloud_eval.seats} · 제출 ${d.cloud_eval.submitted}`);
     const liveCounts = async () => {
         if (!root.isConnected && started) return;
         started = true;
         try {
             const m = await api.get(`/api/evalwb/${d.id}/seatmap`);
             const s = m.seats || [];
-            counts.textContent = `입장 ${s.filter(x => x.entered).length}/${s.length} · 쓰는 중 ${s.filter(x => x.status === 'writing').length} · 제출 ${s.filter(x => x.status === 'submitted').length}`;
+            counts.textContent = `입장 ${s.filter(x => x.entered).length}/${roster || s.length} · 쓰는 중 ${s.filter(x => x.status === 'writing').length} · 제출 ${s.filter(x => x.status === 'submitted').length}`;
         } catch { /* 못 읽으면 받아 둔 수 그대로 */ }
         if (open && root.isConnected) setTimeout(liveCounts, 30000);
     };
