@@ -1,7 +1,7 @@
 // 한글 편집기 막대: 제목(파일 이름·어디 파일·저장 상태·접기) + 서식 도구 상자 + 묶음(표·글자·문단·입력·편집·파일) + 단축키 목록.
 // K0(2026-12-14): hwpedit.js build() 에서 옮김. D2(2026-12-14): 엑셀 편집기와 같은 틀(web/js/edkit/bar.js) — 작은 단추, 탭 없이 모두 펼침.
 import { el, guarded, toast } from '../ui.js';
-import { barBtn, row, group, fileHead, quickBox, keysList, setFold, panel, barFolded } from '../edkit/bar.js';
+import { barBtn, row, group, fileHead, quickBox, keysList, setFold, panel, barFolded, placeLine, BAR_KEY, PLACES, barPlace, setPlace } from '../edkit/bar.js';
 import * as CB from '../hwp/cellblock.js';
 import * as BL from './hwpblock.js';
 import * as RCV from './hwprowcol.js';
@@ -17,10 +17,7 @@ import { placeButton } from './hwpplace.js';
 import { KEYS } from './hwpkeys.js';
 import { pickLocal } from './hwpedit.js';
 
-// 편집 막대 자리: 'left'(문서 왼쪽, 기본 — 선생님 "왼쪽 배치가 더 나은 것 같다") | 'top'(문서 위, 한글 리본처럼) | 'right'
-export const BAR_KEY = 'desk.hwp.bar';
-export const PLACES = [['left', '왼쪽'], ['top', '위'], ['right', '오른쪽']];
-export const barPlace = () => { try { const v = localStorage.getItem(BAR_KEY); return v === 'top' || v === 'right' ? v : 'left'; } catch { return 'left'; } };
+export { BAR_KEY, PLACES, barPlace, setPlace };   // 막대 자리는 엑셀 편집기와 같은 기억 (edkit/bar.js)
 
 export const AUTO_KEY = 'hwpAutoSave';
 export const autoOn = () => { try { return localStorage.getItem(AUTO_KEY) !== 'off'; } catch { return true; } };
@@ -62,8 +59,6 @@ export function buildBar(ed) {
         ed.saveBtn = tile('save', '저장', 'Alt+S', () => ed.save(), { kind: 'big', cls: '.main', tip: '저장 — 원본은 그대로 두고 새 파일(_고침)로, 그 뒤로는 그 파일에 이어 저장' });
         ed.undoBtn = tile('undo', '되돌리기', 'Ctrl+Z', () => ed.undo(), { kind: 'big', need: () => ed.history.length > 0 || '되돌릴 것이 없어요' });
         ed.redoBtn = tile('redo', '다시 실행', 'Ctrl+Shift+Z', () => ed.redo(), { kind: 'big', need: () => ed.future.length > 0 || '다시 할 것이 없어요' });
-        const placeSel = el('div.hwp-seg', { role: 'group', 'aria-label': '막대 자리' }, ...PLACES.map(([v, n]) =>
-            el('button', { type: 'button', dataset: { place: v }, title: `편집 막대를 문서 ${n}에`, onclick: () => ed.place(v) }, n)));
         ed.size = el('span.hwp-size-val', '–');
         // 0.6.119 글꼴 (한글 서식 막대의 글꼴 칸처럼). 문서에 쓰인 글꼴은 고를 때 맨 앞에 덧붙임
         ed.fontSel = el('select.hwp-font', { 'aria-label': '글꼴', title: '글꼴 — 고른 글(없으면 고른 칸)에',
@@ -114,7 +109,7 @@ export function buildBar(ed) {
                     el('input', { type: 'checkbox', checked: shrinkOn() && ed.ext === 'hwpx', disabled: ed.ext !== 'hwpx', onchange: e => {
                         try { localStorage.setItem(SHRINK_KEY, e.target.checked ? 'on' : 'off'); } catch { /* 기억 못 해도 됨 */ }
                     } }), '그림 줄여서 저장')),
-            el('div.hwp-line', el('span.muted', '막대 자리'), placeSel));
+            placeLine(ed));
 
         // ② 표 — 학교 서식 일은 거의 표라 서식 도구 상자 바로 아래(검토 4). 표 칸 안이면 묶음 이름이 주황색 (막대를 굴리지 않음)
         const tableGrp = group('표', null,

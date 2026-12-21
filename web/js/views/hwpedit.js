@@ -23,7 +23,7 @@ import { bindDropZone } from '../filedrag.js';
 import { mountShelf } from './hwpstart.js';
 import { syncPlace } from './hwpplace.js';
 import { viewButton, drawViewButton } from '../hwp/viewmode.js';
-import { buildBar, barPlace, barFolded, PLACES, BAR_KEY, autoOn, shrinkOn } from './hwpbar.js';   // K0: 막대·단축키·작은 창은 따로 파일
+import { buildBar, barPlace, barFolded, setPlace, autoOn, shrinkOn } from './hwpbar.js';   // K0: 막대·단축키·작은 창은 따로 파일
 import { editorKey, replayKey, saveKeyAnywhere } from './hwpkeys.js'; import * as DL from './hwpdlg.js'; import { editDialog } from '../edkit/dialog.js';
 import { mountStatus } from './hwpstatus.js';
 import { exportChecked, lossText, lossFields } from '../hwp/exportcheck.js';
@@ -360,12 +360,7 @@ class Editor {
         if (!this.viewing && this.caret) this.ime.focus({ preventScroll: true });
     }
 
-    place(v, quiet) {
-        if (!quiet) try { localStorage.setItem(BAR_KEY, v); } catch { /* 기억 못 해도 됨 */ }
-        for (const [p] of PLACES) this.wrap.classList.toggle(p, p === v);
-        for (const b of this.panel.querySelectorAll('.hwp-seg button')) b.classList.toggle('on', b.dataset.place === v);
-        this.shelf?.layout();
-    }
+    place(v, quiet) { setPlace(this, v, quiet); }   // 막대 자리 — 엑셀 편집기와 같은 함수·기억 (edkit/bar.js)
 
     // 단추를 지금 고른 곳에 맞게: 못 쓰면 흐리게(풍선말에 까닭), 켜진 서식은 눌린 모양
     // ---- 눈금줄 (한글 위쪽 눈금자처럼): 고른 문단의 첫 줄 ▽ · 왼쪽 △ · 오른쪽 ◁ 를 끌어 여백·들여쓰기 (선생님 "눈금줄로 정렬") ----

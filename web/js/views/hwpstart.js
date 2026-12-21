@@ -82,7 +82,7 @@ export function mountShelf(ed) {
             el('button.hwp-shelf-tile', { type: 'button', title: '내 PC 의 한글(.hwp · .hwpx)·엑셀(.xlsx) 파일 열기', onclick: () => localInput.click() },
                 el('span.ico', icon('pc')), el('span', '내 PC 파일')),
             localInput),
-        el('p.hwp-shelf-hint', '⬇ 한글 파일(.hwp · .hwpx)을 문서 위에 끌어 놓아도 열려요'));
+        ed.wrap.classList.contains('xlsx-wrap') ? null : el('p.hwp-shelf-hint', '⬇ 한글 파일(.hwp · .hwpx)을 문서 위에 끌어 놓아도 열려요'));   // 엑셀 편집기에도 같은 칸(12-21)
 
     // ② AI 로 쓰기: 할 일을 적으면 오른쪽 AI 채팅창이 초안을 / 양식을 끌어 놓으면 물어보고 원본 모양 그대로 채움
     const ask = el('textarea.hwp-shelf-ask', { rows: 2, placeholder: '무엇을 쓸까요?\n예) 12월 학부모 상담 주간 가정통신문' });

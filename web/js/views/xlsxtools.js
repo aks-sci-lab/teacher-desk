@@ -2,7 +2,7 @@
 // 파일 머리(+ 접기) → 서식 도구 상자(저장·되돌리기·다시 실행·찾기 + 서식 줄) → 편집 → 정렬·필터 → 수식 → 줄·열 → 파일 → 단축키
 import { el, guarded, toast, modal, askConfirm } from '../ui.js';
 import { editDialog } from '../edkit/dialog.js';
-import { barBtn, row, group, fileHead, quickBox, keysList, setFold, panel } from '../edkit/bar.js';
+import { barBtn, row, group, fileHead, quickBox, keysList, setFold, panel, placeLine } from '../edkit/bar.js';
 import { api } from '../api.js';
 import { showMenu } from '../ctxmenu.js';
 import { colLetter, isNumericText } from './xlsxcalc.js';
@@ -50,9 +50,17 @@ export function buildPanel(ed) {
         buildFmtBar(ed));
 
     // 파일 묶음은 파일 이름 바로 아래 맨 위 (한글 편집기와 같은 자리, 선생님 12-15 "파일도 제일 위로 올려줘")
+    // 12-21 "화면이 이원화되어있어": 한글 편집기와 같은 차례(받기 · 불러오기 · 판 기록) + 같은 '막대 자리' 줄
+    const localIn = el('input', { type: 'file', accept: '.xlsx', hidden: true, onchange: guarded(async e => {
+        const f = e.target.files[0]; e.target.value = '';
+        if (f) await (await import('./xlsxedit.js')).openLocalXlsxFile(f);
+    }) });
     const fileGrp = group('파일', null, row(
-        ed.exportBtn = toolBtn('download', '받기', '', () => ed.exportFile(), { tip: '내 PC 로 내려받기' }),
-        inPlace(ed) ? toolBtn('history', '판 기록', '', () => openVersions(ed), { tip: '저장하기 전 옛 판 보기·되돌리기' }) : null));
+        ed.exportBtn = toolBtn('download', '받기', '', () => ed.exportFile(), { tip: '지금 모양 그대로 내 PC 로 받기' }),
+        toolBtn('folder', '불러오기', '', () => localIn.click(), { tip: '내 PC 의 다른 엑셀 파일 열기' }), localIn,
+        Object.assign(toolBtn('history', '판 기록', '', () => openVersions(ed),   // 옛 판은 업무 폴더 파일만 남음 → 다른 파일은 흐리게(까닭 풍선)
+            { tip: inPlace(ed) ? '저장하기 전 옛 판 보기·되돌리기' : '판 기록은 업무 폴더에서 연 엑셀 파일에만 남아요' }), { disabled: !inPlace(ed) })),
+        placeLine(ed));
     // 묶음: 탭 없이 모두 펼쳐 둠 (선생님 12-11 "카드 형태로 하지 말고 다 풀어놔") — 묶음마다 작은 단추 줄
     const groups = [
         group('편집', null, row(
