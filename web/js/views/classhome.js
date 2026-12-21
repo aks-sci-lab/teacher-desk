@@ -223,7 +223,7 @@ export function renderClassHome(pane, openSection) {
         const nameOf = n => names.get(n) || '';
         const tool = (label, sec, title) => el('button.btn', { type: 'button', title, onclick: () => openSection(sec) }, label);
         clear(body,
-            el('div.ch-head',
+            el('div.ch-head.page-head',
                 el('h1', classTitle(), el('small', ` ${longDate(d.date)} · 출석 ${d.counts.present} / ${d.students.length}`)),
                 // 12-09 학사: 전체 시간표·달력은 메뉴 대신 여기서 큰 판 팝업으로
                 el('button.btn', { type: 'button', title: '내 시간표·학급별·같이 비는 시간·진도표', onclick: () => showView('timetable') }, icon('timetable'), '시간표'),

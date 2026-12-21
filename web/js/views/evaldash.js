@@ -30,7 +30,7 @@ function bySubject(cards) {
 export function createDash({ openEval, openWs, openPlan }) {
     const st = { year: 0, term: 0, data: null };
     const node = el('div.ed');
-    const head = el('div.ed-head');
+    const head = el('div.ed-head.page-head');
     const strip = el('div.eb-strip');
     const board = el('div.eb-board');
     node.append(head, strip, board);
