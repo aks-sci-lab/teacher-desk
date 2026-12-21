@@ -10,7 +10,8 @@ import './splitters.js';
 import { folderUse } from './store.js';
 
 const root = document.documentElement;
-const FOLD_BELOW = 1560;   // 이보다 좁은 창은 저절로 접음 (노트북 FHD 125%=1536, 150%=1280)
+// 12-21 P4 B안: 저절로는 늘 88px 아이콘 막대(아이콘 위·이름 아래). [펼치기]로 예전처럼 이름 옆 칸을 고를 수 있음
+const FOLD_BELOW = Infinity;
 let currentId = null;
 let fly = null, flyFor = null, hideTimer = 0;   // 접힌 칸의 이름·하위 메뉴 팝업
 
@@ -26,7 +27,7 @@ function syncFold() {
     const f = folded();
     root.classList.toggle('lm-folded', f);
     clear(foldBtn, icon(f ? 'chev-right' : 'chev-left'));
-    foldBtn.title = f ? '메뉴 펼치기 (글자 같이 보기)' : '메뉴 접기 (아이콘만)';
+    foldBtn.title = f ? '메뉴 펼치기 (이름을 옆에 보기)' : '메뉴 접기 (아이콘 막대)';
     foldBtn.setAttribute('aria-label', foldBtn.title);
     foldBtn.setAttribute('aria-expanded', String(!f));
     hideFly();
