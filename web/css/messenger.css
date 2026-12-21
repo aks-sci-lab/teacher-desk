@@ -111,7 +111,7 @@ body.desk-file-dragging #mdock-rail { position: relative; z-index: 36; }
     line-height: 1.45; text-align: center; writing-mode: horizontal-tb; }
 .mdock-badge[hidden] { display: none; }
 #mdock { position: fixed; top: var(--top-h, 0px); left: 0; bottom: 0; z-index: 40; width: var(--mdock-w); display: flex; flex-direction: column;
-    background: var(--surface); border-right: 1px solid var(--line-strong, var(--line)); box-shadow: 14px 0 36px rgba(25, 31, 40, .16);
+    background: var(--bg); border-right: 0; box-shadow: var(--shadow-float);   /* P4 B안: 바탕색 칸, 줄 없이 그림자 하나 */
     transform: translateX(calc(-100% - 40px)); transition: transform .22s ease-out; }
 #mdock.slid { transform: none; }
 /* 📌 고정이면 화면이 옆으로 비킴, 24인치는 펼치기만 해도 비킴(노트북은 위에 겹침) */
@@ -120,8 +120,8 @@ body.desk-file-dragging #mdock-rail { position: relative; z-index: 36; }
 #app.mdock-pinned #mdock { box-shadow: none; }
 @media (min-width: 1400px) { #app.mdock-slid { padding-left: calc(var(--mdock-w) - var(--rail-w)); } }
 @media (prefers-reduced-motion: reduce) { #mdock, #app { transition: none; } }
-.mdock-head { display: flex; align-items: center; gap: 6px; padding: 8px 8px 8px 12px; border-bottom: 1px solid var(--line); }
-.mdock-head h2 { font-size: var(--t-md); margin: 0 auto 0 0; }
+.mdock-head { display: flex; align-items: center; gap: 6px; padding: 10px 8px 6px 16px; border-bottom: 0; }
+.mdock-head h2 { font-size: var(--t-xl); font-weight: 800; margin: 0 auto 0 0; }   /* P4 B안: 칸 머리 ④ 21px */
 .mdock-body { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .msgr .mm-unread { flex: none; white-space: nowrap; font-size: var(--t-sm); }   /* 12-11 받은 쪽지 [● 안 읽음 N] 걸러 보기 칩 */
 #mdock .msgr { height: 100%; min-height: 0; padding: 0; gap: 0; }
