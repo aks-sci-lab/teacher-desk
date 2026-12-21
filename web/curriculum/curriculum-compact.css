@@ -1,13 +1,29 @@
 /* 1단계 편제표 메뉴를 얇게: 위쪽 여백 줄이기, 입학생 카드 6장 -> 작은 칩 한 줄, 보조 단추는 '더보기'.
    styles.css 는 만들어진 파일이라 건드리지 않고, 이 파일이 뒤에서 덮어쓴다. */
-.workspace-context{margin-bottom:6px}
-.workspace-context-divider{height:14px;margin:0}
+/* 맨 위 머리 줄은 늘 한 줄: 작업 대상 · 결과 차수 · 설정 · 저장됨 · 자료 관리 (선생님 12-21 "한줄로"). 한 줄이라 접기 손잡이는 숨김 */
+.workspace-context{display:flex!important;flex-wrap:wrap;align-items:center;gap:4px 12px;min-height:34px;margin-bottom:6px;padding:3px 10px!important}
+.workspace-context>.workspace-context-divider{display:none!important}
+.workspace-context .workspace-context-heading{flex:1 1 0;flex-wrap:nowrap!important;min-width:0;gap:12px}
+.workspace-context .workspace-round-control{flex:none}
+.workspace-context #workspaceContextSummary{display:block!important;flex:0 1 auto;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.workspace-context .workspace-round-control{font-size:13px!important;gap:4px}
+.workspace-context .workspace-round-control select{min-height:26px!important;padding:1px 6px!important}
+.workspace-context .workspace-settings{flex:none;background:none}
+.workspace-context .workspace-settings-button{font-size:13px!important;white-space:nowrap}
+.workspace-context .workspace-settings-button::before{content:none!important}
+.workspace-context .workspace-storage{flex:none;flex-wrap:nowrap;gap:8px;margin:0}
+.workspace-context .workspace-storage>span{flex-basis:auto;margin-right:0;white-space:nowrap}
+.workspace-context .workspace-data-menu>summary{min-height:26px;padding:1px 8px}
+.workspace-context>.storage-warning{flex-basis:100%}
 .workflow-readiness{margin-bottom:6px;padding-top:2px;padding-bottom:2px;font-size:13px}
 .workflow-readiness p{font-size:13px}
 .workflow-readiness .button{min-height:26px;padding:0 10px;font-size:13px}
 #workflowStep1Panel{padding:6px 10px 8px}
 #workflowStep1Panel .curriculum-heading-row{align-items:center;gap:4px 10px;margin-bottom:4px;padding-bottom:4px}
 #workflowStep1Panel .curriculum-heading-row h3{font-size:14px}
+#workflowStep1Panel .curriculum-heading-row{display:flex;flex-wrap:wrap}
+#workflowStep1Panel .curriculum-heading-row .curriculum-workflow-help:not([open]){flex:0 1 auto}
+#workflowStep1Panel .curriculum-heading-row .curriculum-toolbar{margin-left:auto}
 #workflowStep1Panel .curriculum-workflow-help summary{font-size:13px}
 #workflowStep1Panel .curriculum-toolbar{align-items:center;gap:6px}
 #workflowStep1Panel .curriculum-toolbar .button,#workflowStep1Panel .curriculum-toolbar .file-button{min-height:28px;padding:2px 10px;font-size:13px}
