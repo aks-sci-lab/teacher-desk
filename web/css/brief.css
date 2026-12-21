@@ -171,9 +171,9 @@
 .up-row > .ai-x ~ .to-todo, .up-row:has(> .ai-x) > .to-todo { right: 1.8em; }
 .brief3 .todo-list li.todo { position: relative; }
 .brief3 .todo-card { container-type: inline-size; }
-@container (max-width: 320px) {   /* 할 일 칸이 좁으면 날짜를 글 밑 줄로 */
-    .brief3 .todo-list li.todo > .ai-txt { grid-column: 3 / 8; }
-    .brief3 .todo-list li.todo > .due { grid-column: 3 / 8; grid-row: 2; justify-self: start; margin-left: 2px; }
+@container (max-width: 420px) {   /* 할 일 칸이 좁으면 날짜를 글 밑 줄로 (12-21 P6: 노트북 1칸 너비 약 370px 도 포함) */
+    .brief3 .todo-list li.todo > .ai-txt { grid-column: 3 / 6; grid-row: 1; }   /* 메모·✕ 는 같은 줄 오른쪽에 그대로 */
+    .brief3 .todo-list li.todo > .due { grid-column: 3 / 6; grid-row: 2; justify-self: start; margin-left: 2px; }
 }
 /* 12-15 고-6: 메모 단추가 위에 떠서(absolute) 날짜·'AI' 표시를 가리던 것 → 제자리(칸 6)에 둠. 늘 흐리게 보임(12-11) */
 
