@@ -180,7 +180,7 @@ export function seatBoard(wb) {
                     data.has_ai ? el('button.btn', { type: 'button', onclick: () => askMore('모두에게 AI 질문 더 주기', k => call('class', { action: 'more', k }, `모두에게 질문을 ${k}번 더 줬어요. 학생이 [🔄 질문 더 받았으면] 단추를 누르면 늘어나요.`)) }, '🤖 질문 더 주기(모두)') : null,
                     el('span.grow'),
                     el('button.btn', { type: 'button', title: '자리표를 지금 새로 고침', onclick: guarded(() => load()) }, '⟳'),
-                    el('button.btn.primary', { type: 'button', onclick: guarded(async () => { await call('class', { action: 'pull' }); const p = data.pulled; if (p) toast(`답 ${p.answers}개·AI 질문 ${p.questions}개를 받아 왔어요.`); }) }, '⬇ 답 받아 오기'),
+                    el('button.btn.primary', { type: 'button', onclick: guarded(async () => { await call('class', { action: 'pull' }); const p = data.pulled; if (p) toast(`새 답 ${p.answers}개·AI 질문 ${p.questions}개를 받아 왔어요. 이 PC 에 답이 모인 학생 ${p.students_with_answers ?? 0}명.`); }) }, '⬇ 답 받아 오기'),
                     ...csvButtons(id, wb.cur, wb.cur.title))),
             el('div.ev-seats', s.map(x => seatCard(x, data))),
             el('p.hint', '카드를 누르면 기기 바꾸기·제출 다시 열기·질문 더 주기. ⚑ 확인할 것은 참고 표시일 뿐 감점 근거가 아니에요.' +

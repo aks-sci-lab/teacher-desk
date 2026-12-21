@@ -84,4 +84,13 @@ CREATE TABLE IF NOT EXISTS eval_selfseat (
     nh TEXT NOT NULL DEFAULT '',
     PRIMARY KEY (eval_id, code)
 );
+
+-- 답 받아 오기 기준(2026-12-21 선생님 "응답한 답을 받아오지 못해"): 이 자리의 답 문서를 마지막으로 읽었을 때 클라우드 savedAt.
+-- eval_seat.saved_at 은 자리표 새로 고침(evalseats.refresh, 30초마다)도 바꾸므로 그것과 견주면 답을 영영 안 읽었음
+CREATE TABLE IF NOT EXISTS eval_pulled (
+    eval_id TEXT NOT NULL,
+    code TEXT NOT NULL,
+    saved_at TEXT NOT NULL DEFAULT '',
+    PRIMARY KEY (eval_id, code)
+);
 """
