@@ -18,16 +18,7 @@ DESIGN = ROOT / "DESIGN.md"
 TOKENS = ROOT / "web" / "css" / "tokens.css"
 
 # 아직 tokens.css 에 옮기지 않은 B안 목표값(이름은 tokens.css 의 --이름). P4 에서 옮기면 여기서 뺀다.
-PENDING = {
-    "--bg", "--surface-2", "--surface-head", "--fill", "--ink", "--muted", "--line", "--line-strong",
-    "--accent", "--accent-soft", "--ok", "--ok-soft", "--warn", "--warn-soft", "--danger", "--danger-soft",
-    "--bar", "--bar-ink", "--bar-line", "--status", "--status-ink", "--status-ok",
-    "--avatar", "--avatar-ink", "--avatar-warm", "--avatar-warm-ink", "--avatar-read", "--avatar-read-ink",
-    "--r-sm", "--r-md", "--r-lg", "--shadow-card", "--shadow-float", "--focus-ring",
-    "--ease-base", "--ease-exit", "--dur-pop", "--dur-modal", "--dur-exit", "--dur-fold", "--dur-drawer",
-    "--dur-nav", "--dur-rise", "--rise-step",
-    "--t-3xl",
-}
+PENDING = set()   # P4(2026-12-21)에서 모두 tokens.css 로 옮김
 TYPE_STEPS = {"--t-sm", "--t-md", "--t-lg", "--t-xl", "--t-2xl", "--t-3xl"}
 STATEFUL = ("button", "button-primary", "seg-item", "chip", "menu-item", "input")
 SECTIONS = ("## 개요", "## 색", "## 글자", "## 배치", "## 높낮이", "## 움직임", "## 모양", "## 부품", "## 해도 되는 것·하지 말 것", "## 화면 크기", "## 고쳐 나가는 법")
