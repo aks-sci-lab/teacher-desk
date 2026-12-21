@@ -11,6 +11,7 @@ import { openPopover, closePopover } from '../popover.js';
 import { qrDataUrl } from './passes.js';
 import { DESK_FILE_MIME, currentDeskDrag, clearDeskFileDrag } from '../filedrag.js';
 import { rowMenu, copyItem } from '../ctxmenu.js';
+import { BASE } from '../desk-link.js';
 
 // 시간표 칸의 반 글('2-3'·'2학년 3반'·'203')을 진도표 반 이름으로 (desk/lessons.py class_key 와 같게)
 export function classKey(v) {
@@ -52,6 +53,7 @@ const load = guarded(async () => {
     if (!state) return;
     state.courses = r.courses;
     state.hasTimetable = r.timetable;
+    state.drive = r.drive;
     if (state.want) {
         state.cid = (r.courses.find(c => c.subj === state.want) || {}).id ?? state.cid;
         state.want = '';
@@ -67,7 +69,7 @@ const cur = () => state?.courses.find(c => c.id === state.cid) || null;
 function render() {
     const { body } = state;
     const c = cur();
-    clear(body, courseChips(), c ? [focusBar(c), table(c), addBox(c)] : noCourse());
+    clear(body, courseChips(), c ? [focusBar(c), tray(c), table(c), addBox(c)] : noCourse());
 }
 
 // ---------------------------------------------------------------- 과목 칩
@@ -80,6 +82,8 @@ function courseChips() {
         el('span.spacer'),
         el('button.btn.small', { type: 'button', title: '전자칠판에서 지금 반 자료를 열고 진도를 체크하는 화면', onclick: e => boardPop(e.currentTarget) },
             icon('school'), '전자칠판'),
+        cur() && el('button.btn.small.dev-only', { type: 'button', title: '구글 드라이브에서 여러 파일을 한 번에 골라 차시에 넣기 (개발 중)', onclick: () => openPick(cur().id) },
+            icon('cloud'), '드라이브에서 고르기'),
         cur() && el('button.icon-btn.lp-more', { type: 'button', title: '과목 이름·반 바꾸기, 지우기', 'aria-label': '과목 설정',
             onclick: e => courseForm(e.currentTarget, cur()) }, icon('edit')));
 }
@@ -198,6 +202,36 @@ async function boardPop(anchor) {
     draw();
 }
 
+// ---------------------------------------------------------------- R2 드라이브에서 고르기
+// 고르기는 도우미가 주는 작은 창(desk/lessondrive.py)에서만 — 구글 스크립트를 이 화면에 들이지 않음. 창이 닫히면 다시 읽음
+function openPick(cid, step = null) {
+    closePopover();
+    const w = window.open(`${BASE}/drivepick/?course=${cid}${step ? `&step=${step}` : ''}`, 'td-drivepick', 'width=1080,height=740');
+    if (!w) return toast('작은 창이 막혔어요. 주소창 오른쪽의 팝업 허용을 눌러 주세요', 'error');
+    const t = setInterval(() => { if (w.closed) { clearInterval(t); load(); } }, 800);
+}
+
+function tray(c) {
+    if (!c.inbox?.length) return null;
+    return el('div.lp-tray', el('span.lp-tray-l', `고른 자료 ${c.inbox.length}`), el('span.muted', '차시 줄로 끌어 놓으세요'),
+        c.inbox.map(f => {
+            const chip = el('span.lp-lw.lp-tchip', { draggable: true, title: '차시 줄로 끌어 놓기' },
+                el('span.lp-link', el('span.lp-k', KIND_ICON[f.kind] || '🔗'), f.title),
+                el('button.lp-lx', { type: 'button', title: '고른 자료에서 빼기', 'aria-label': `${f.title} 빼기`, onclick: () => dropInbox(f) }, '×'));
+            chip.addEventListener('dragstart', e => { e.dataTransfer.setData('text/x-lesson-inbox', String(f.id)); e.dataTransfer.effectAllowed = 'move'; });
+            return chip;
+        }));
+}
+
+const dropInbox = guarded(async f => {
+    const r = await api.del(`/api/lessons/inbox/${f.id}`);
+    toast(`'${f.title}' 를 뺐어요`, 'info', 3500, { action: { label: '되돌리기', onClick: guarded(async () => {
+        await api.post(`/api/lessons/courses/${r.saved.course}/picked`, { files: [{ title: r.saved.title, url: r.saved.url }] });
+        load();
+    }) } });
+    load();
+});
+
 // ---------------------------------------------------------------- 진도표
 function table(c) {
     if (!c.steps.length) return null;
@@ -252,7 +286,7 @@ function stepRow(c, s, sameUnit) {
     tr.addEventListener('dragend', () => { tr.draggable = false; tr.classList.remove('lp-dragging'); clearDrop(); });
     tr.addEventListener('dragover', e => {
         const t = e.dataTransfer.types;
-        if (!t.includes('text/x-lesson-step') && !t.includes(DESK_FILE_MIME) && !t.includes('text/uri-list') && !t.includes('text/plain')) return;
+        if (!t.includes('text/x-lesson-step') && !t.includes('text/x-lesson-inbox') && !t.includes(DESK_FILE_MIME) && !t.includes('text/uri-list') && !t.includes('text/plain')) return;
         e.preventDefault();
         clearDrop();
         tr.classList.add(t.includes('text/x-lesson-step') ? (lowerHalf(e, tr) ? 'lp-drop-after' : 'lp-drop-before') : 'lp-drop-link');
@@ -261,6 +295,12 @@ function stepRow(c, s, sameUnit) {
     tr.addEventListener('drop', guarded(async e => {
         e.preventDefault();
         clearDrop();
+        const picked = Number(e.dataTransfer.getData('text/x-lesson-inbox'));
+        if (picked) {
+            await api.post(`/api/lessons/inbox/${picked}/place`, { step: s.id });
+            toast(`${s.no}차시에 자료를 넣었어요`);
+            return load();
+        }
         let desk = null;   // R5 업무 폴더 창·찾기에서 끌어온 파일(여러 개도) — 파일은 그대로, 자리만 기억
         try { desk = JSON.parse(e.dataTransfer.getData(DESK_FILE_MIME) || 'null'); } catch { desk = null; }
         desk ||= currentDeskDrag();
@@ -326,7 +366,8 @@ function linkForm(anchor, s) {
         closePopover();
         load();
     }) }, el('label.field', el('span', '주소'), url), el('label.field', el('span', '이름'), title),
-        el('div.row', el('span.spacer'), el('button.btn.small.primary', { type: 'submit' }, '붙이기')),
+        el('div.row', el('button.btn.small.dev-only', { type: 'button', title: '개발 중', onclick: () => openPick(cur().id, s.id) }, icon('cloud'), '드라이브에서 고르기'),
+            el('span.spacer'), el('button.btn.small.primary', { type: 'submit' }, '붙이기')),
         el('p.muted', '한글·PPT 같은 업무 폴더 파일은 업무 폴더 창이나 찾기(Ctrl+K)에서 이 차시 줄로 끌어 놓으세요. 파일은 그 자리에 그대로 있어요.'));
     openPopover(anchor, { title: `${s.no}차시 자료`, body: form, width: 380 });
     url.focus();

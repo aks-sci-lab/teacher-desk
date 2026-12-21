@@ -17,10 +17,13 @@
 - GET  /api/lessons/board                : R3 전자칠판 링크·연결 상태
 - POST /api/lessons/board/start|stop|sync : 링크 만들기(새로)·끄기·지금 맞추기
 - POST /api/lessons/board/pair            : 칠판에서 칠 6자리 연결 번호(10분) 새로
+- POST /api/lessons/courses/<id>/picked  : R2 드라이브 고르기 창이 보낸 파일 {files: [{title, url}], step?}
+- POST /api/lessons/inbox/<id>/place     : 고른 자료를 차시로 {step}
+- DELETE /api/lessons/inbox/<id>
 """
 
 from ..server import *  # noqa: F401,F403  공통 도우미(need·api·ApiError 등)
-from .. import lessons, lessonboard, evalcloud
+from .. import lessons, lessonboard, lessondrive, evalcloud
 
 
 def _int(v, name):
@@ -38,7 +41,9 @@ def _run(fn, *a, **k):
 @api("GET", "/api/lessons")
 def lessons_all(app, q, body):
     courses = _run(lessons.all_courses, app.db)
-    return {"courses": courses, "timetable": bool(lessons.my_subjects(app.db))}
+    for c in courses:
+        c["inbox"] = lessondrive.inbox(app.db, c["id"])
+    return {"courses": courses, "timetable": bool(lessons.my_subjects(app.db)), "drive": lessondrive.ready(app.config)}
 
 
 @api("GET", "/api/lessons/slots")
@@ -205,3 +210,23 @@ def lessons_board_sync(app, q, body):
     with app.lessonboard.lock:
         r = _board(lessonboard.sync, app.db, app.evalcloud)
     return {"pulled": r["pulled"], "pushed": r["pushed"]}
+
+
+@api("POST", r"/api/lessons/courses/(\d+)/picked")
+def lessons_picked(app, q, body, cid):
+    step = body.get("step")
+    need(step is None or (isinstance(step, int) and not isinstance(step, bool)), "차시가 잘못되었습니다")
+    n = _run(lessondrive.add_picked, app.db, int(cid), body.get("files"), step=step, today=now_str())
+    app.db.log(f"진도표: 드라이브에서 자료 {n}개 고름")
+    return {"added": n}
+
+
+@api("POST", r"/api/lessons/inbox/(\d+)/place")
+def lessons_inbox_place(app, q, body, iid):
+    return {"id": _run(lessondrive.place, app.db, int(iid), _int(body.get("step"), "차시"))}
+
+
+@api("DELETE", r"/api/lessons/inbox/(\d+)")
+def lessons_inbox_del(app, q, body, iid):
+    r = _run(lessondrive.drop, app.db, int(iid))
+    return {"saved": {"course": r["course_id"], "title": r["title"], "url": r["url"]}}
