@@ -72,9 +72,9 @@ function render(pane) {
     pane.classList.add('ef-pane');
     const list = el('nav.ef-list', { 'aria-label': '진행 중인 에듀파인 일' });
     const work = el('div.ef-work');
-    const head = el('div.ef-head',
-        el('h2', '에듀파인'),
-        el('span.ef-hint', '모으고 준비하는 곳 · 에듀파인 저장·결재는 선생님이 직접 눌러요'));
+    const head = el('div.ef-head.page-head',
+        el('h1', '에듀파인'),
+        el('span.ef-hint.sub', '모으고 준비하는 곳 · 에듀파인 저장·결재는 선생님이 직접 눌러요'));
     clear(pane, el('div.ef', head, el('div.ef-body', list, work)));
     const unmount = mountPumui(work, { changed: boardSoon });
     parts = { pane, list, unmount };
