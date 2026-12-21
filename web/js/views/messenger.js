@@ -35,7 +35,6 @@ const state = {
     replied: new Set(),       // 방금 답장한 쪽지 (보낸 쪽지 기록을 다시 읽기 전까지 '답장할 것'에서 뺌)
     loaded: false, scroll: {},   // 처음 불러왔는지 · 한 칸 모양에서 쪽지를 봤다 돌아와도 목록이 보던 자리에
     unreadOnly: false,        // [● 안 읽음] 칩: 받은 쪽지 중 아직 안 연 것만
-    keepShown: new Set(),     // 칩을 켠 뒤 열어 본 쪽지 (읽음이 되어도 칩을 끌 때까지 목록에 남김 — 보던 줄이 사라지지 않게)
 };
 
 function draftFor(key) {
@@ -229,12 +228,20 @@ function pickMemo(id) {
     state.writing = false;
     state.side = 'list';
     const m = state.memos.find(x => x.id === id);
-    if (state.unreadOnly) state.keepShown.add(id);
-    if (m?.status === 'new') { m.status = 'read'; showUnread(); root.querySelector(`.mm-row[data-id="${id}"]`)?.classList.remove('unread'); }   // 쪽지를 열면 서버도 '읽음'으로 바꿈
+    if (m?.status === 'new') { m.status = 'read'; showUnread(); markRead(id); }   // 쪽지를 열면 서버도 '읽음'으로 바꿈
     const detail = detailHost();   // 왼쪽 💬 칸이면 옆 팝업
     if (!detail) return render();
     for (const row of root.querySelectorAll('.mm-row')) row.classList.toggle('on', Number(row.dataset.id) === id);
     guarded(() => renderDetail(detail))();
+}
+
+// 12-21 선생님 "안 읽은 쪽지를 읽으면 바로 '안 읽음'에서 빠지게": 칩 숫자를 줄이고, 칩을 켠 중이면 그 줄만 뺌(보던 자리·오른쪽 쪽지는 그대로)
+function markRead(id) {
+    const chip = root.querySelector('.mm-unread'), row = root.querySelector(`.mm-row[data-id="${id}"]`), list = row?.parentElement;
+    if (chip) chip.textContent = `● 안 읽음 ${state.memos.filter(x => x.status === 'new').length}`;
+    if (!row || !(state.box === 'cool' && state.unreadOnly)) return row?.classList.remove('unread');
+    row.remove();
+    if (!list.querySelector('.mm-row')) list.append(el('div.empty', '안 읽은 쪽지가 없습니다. 👍'));
 }
 
 function renderList(box) {
@@ -244,7 +251,7 @@ function renderList(box) {
     const onlyUnread = state.box === 'cool' && state.unreadOnly;
     const unread = state.box === 'cool' ? state.memos.filter(m => m.status === 'new').length : 0;
     let shown = status === 'reply' ? state.memos.filter(replyDue) : state.memos;
-    if (onlyUnread) shown = shown.filter(m => m.status === 'new' || state.keepShown.has(m.id));
+    if (onlyUnread) shown = shown.filter(m => m.status === 'new');
     const options = [['active', '안 끝냄'], ...(state.box === 'cool' ? [['reply', `↩ 답장할 것 ${due}`]] : []), ['all', '전체']];
     clear(box,
         el('div.mcol-head',
@@ -255,7 +262,7 @@ function renderList(box) {
             state.box === 'cool' ? el(onlyUnread ? 'button.chip.mm-unread.on' : 'button.chip.mm-unread', {
                 type: 'button', 'aria-pressed': String(onlyUnread),
                 title: onlyUnread ? '다시 누르면 모든 쪽지를 봅니다' : '아직 열어 보지 않은 쪽지만 봅니다 (다시 누르면 모두)',
-                onclick: () => { state.unreadOnly = !state.unreadOnly; state.keepShown.clear(); render(); },
+                onclick: () => { state.unreadOnly = !state.unreadOnly; render(); },
             }, `● 안 읽음 ${unread}`) : null),
         el('div.mm-list', shown.length ? shown.map(memoRow)
             : el('div.empty', onlyUnread ? '안 읽은 쪽지가 없습니다. 👍' : status === 'reply' ? '답장할 쪽지가 없습니다. 👍'

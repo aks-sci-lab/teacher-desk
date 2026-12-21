@@ -44,19 +44,20 @@ export function attachChip(name, rec, it, sender = '') {
     const rel = workRel(rec);
     const cool = it.source === 'cool';
     if (!rel && !cool) {
-        return el('span.md-file', { title: rec?.where ? `받아 둔 곳: ${rec.where}` : '아직 받지 않은 첨부' },
+        return el('span.md-file', { title: `${name}\n${rec?.where ? `받아 둔 곳: ${rec.where}` : '아직 받지 않은 첨부'}` },
             fileMark(name), ' ', name, rec?.where ? el('span.muted.small', ' · 받음') : null);
     }
     const view = VIEWABLE.test(name);
     const bar = cool && folderOn();   // F4 업무 폴더 쓰기 끔: 저장 칩 없음
     const openLabel = rel ? '열기' : '받아서 열기';
     const tip = [
+        name,   // 12-21 선생님 "첨부 칩에 마우스 올리면 파일 이름 전체 보이게" (긴 이름은 칩에서 … 로 잘림)
         rel ? `열기 — 업무 폴더 ${rel}` : '받아서 열기 — 쿨메신저가 받아 업무 폴더에 둔 뒤 엽니다 (1분쯤, 쿨메신저에서 이 쪽지가 읽음으로 바뀜)',
         view ? (sender ? '떠 있는 문서 창으로 열리고, 창 위 [↩ 답장에 첨부]로 고친 파일을 붙여 답장합니다' : '떠 있는 문서 창으로 엽니다')
             : '이 PC 의 원래 프로그램으로 엽니다',
         bar ? '마우스를 올리면 [열기]와 저장할 폴더가 나옵니다 (끌어서 폴더에 놓아도 됩니다)' : '',
     ].filter(Boolean).join('\n');
-    const chip = el('button.md-file.open', { type: 'button', ...(bar ? {} : { title: tip }), onclick: () => openAttach(it, name, rec, sender) },
+    const chip = el('button.md-file.open', { type: 'button', title: bar ? name : tip, onclick: () => openAttach(it, name, rec, sender) },
         fileMark(name), ' ', name, bar ? null : el('span.muted.small', ` · ${openLabel}`));
     const one = cool ? dragAttach(chip, { item: it.id, name, received: !!rec?.exists }) : chip;
     if (!bar) return one;
@@ -65,10 +66,11 @@ export function attachChip(name, rec, it, sender = '') {
     // 마우스가 없는 화면(터치)은 늘 보임 (messenger.css @media (hover: none)).
     const save = saveButtons(it, name, rec);
     const acts = el('span.md-act', { role: 'group', 'aria-label': `${name} 열기·저장` },
+        el('span.md-act-name', name),   // 12-21 마우스를 올리면 잘리지 않은 파일 이름 전체를 떠 있는 줄 맨 앞에
         el('button.md-act-open', { type: 'button', onclick: () => openAttach(it, name, rec, sender) }, '열기'),
         save.box,
         // 설명은 마우스 풍선(title) 대신 저장 폴더 칩 옆 줄에 (선생님 12-11 "메모를 저장폴더 칩 옆에 두고": 풍선이 파일 이름을 가렸음)
-        el('span.md-act-tip.small.muted', tip.split('\n').filter(l => !l.startsWith('마우스를 올리면')).join(' · ')));
+        el('span.md-act-tip.small.muted', tip.split('\n').slice(1).filter(l => !l.startsWith('마우스를 올리면')).join(' · ')));
     const wrap = el('span.md-chipwrap', one, acts);
     // 추천을 받은 뒤에야(.ready) 줄이 뜸 → 뜬 다음에 칩이 더해지거나 자리가 바뀌어 마우스 밑에서 움직이지 않게
     const show = () => {

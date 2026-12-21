@@ -248,11 +248,13 @@ body:has(#mdock.slid) #mnotify { left: calc(var(--mdock-w) + 12px); }
 .msgr .md-act-open { padding: 2px var(--sp-2); border: 1px solid var(--line-strong); border-radius: var(--r-pill); background: var(--surface);
     color: var(--ink); font: inherit; font-size: var(--t-sm); line-height: 1.5; cursor: pointer; }
 .msgr .md-act-tip { flex: 1 0 100%; line-height: 1.4; }   /* 열기 설명: 칩 아래 줄 */
+.msgr .md-act-name { flex: 1 0 100%; font-size: var(--t-sm); font-weight: 600; color: var(--ink); line-height: 1.4; overflow-wrap: anywhere; }   /* 12-21 잘리지 않은 파일 이름 전체 */
 .msgr .md-act-open:hover { border-color: var(--accent); color: var(--accent); }
 @media (prefers-reduced-motion: reduce) { .msgr .md-act, .msgr .md-chipwrap.up .md-act { transform: none; } }
 @media (hover: none) {   /* 터치 화면: 마우스를 올릴 수 없으니 늘 보임 */
     .msgr .md-act, .msgr .md-chipwrap.up .md-act { position: static; opacity: 1; visibility: visible; transform: none; pointer-events: auto; box-shadow: none; border: 0; background: none; padding: var(--sp-1) 0 0; margin: 0; }
     .msgr .md-chipwrap { flex-wrap: wrap; }
+    .msgr .md-act-name { display: none; }   /* 늘 보이는 줄이라 이름을 또 쓰지 않음 */
 }
 .msgr .md-save { display: inline-flex; align-items: center; flex-wrap: wrap; gap: var(--sp-1); }
 /* F2 저장할 폴더 칩 모양은 desk.css .dirchip (한글 편집기와 같이 씀) */
