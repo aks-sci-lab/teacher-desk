@@ -29,3 +29,12 @@ test("머리 줄: 경계선 손잡이(1단계 위쪽 접기와 같은 모양), �
   assert.ok(findRule(css, ".workspace-context.is-compact .workspace-settings-button::before", { content: '"⚙"' }));
   assert.ok(findRule(css, ".workspace-context.is-compact .workspace-data-menu > summary::before", { content: '"☰"' }));
 });
+
+test("머리 줄은 늘 한 줄(작업 대상·결과 차수·설정·저장됨·자료 관리), 접기 손잡이는 숨김", () => {
+  const { readCss, findRule } = require("./helpers/css-rules.cjs");
+  const css = readCss();
+  assert.ok(findRule(css, ".workspace-context", { display: "flex!important" }));
+  assert.ok(findRule(css, ".workspace-context > .workspace-context-divider", { display: "none!important" }));
+  assert.ok(findRule(css, ".workspace-context .workspace-context-heading", { "flex-wrap": "nowrap!important" }));
+  assert.ok(findRule(css, ".workspace-context .workspace-storage", { "flex-wrap": "nowrap" }));
+});
