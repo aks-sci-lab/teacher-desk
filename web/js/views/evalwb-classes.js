@@ -76,7 +76,7 @@ export function classChips(wb) {
             onclick: () => (c.current ? null : call({ action: 'pick', eval_id: c.eval_id })),
             ondblclick: () => askName('반 이름 바꾸기', c.name, name => call({ action: 'rename', eval_id: c.eval_id, name }, '반 이름을 바꿨어요.')),
             oncontextmenu: e => { e.preventDefault(); remove(c); } },
-        el('b', c.name || '이 반'), el('span', `${ST[c.status] || c.status} · ${c.submitted}/${(d.sheet?.mode === 'self' && c.expected) || c.named || c.seats}`)),
+        el('b', c.name || '이 반'), el('span', `${c.opens_at && c.status !== 'open' ? '예약' : ST[c.status] || c.status} · ${c.submitted}/${(d.sheet?.mode === 'self' && c.expected) || c.named || c.seats}`)),
         el('button.wb-class-x', { type: 'button', title: `${c.name || '이 반'} 지우기`, ariaLabel: `${c.name || '이 반'} 지우기`, onclick: () => remove(c) }, '✕'));
     return el('div.wb-classes',
         el('span.small.muted', '반'),
