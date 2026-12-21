@@ -14,7 +14,7 @@ import * as TX from '../hwp/textops.js';
 import * as HO from '../hwp/hanops.js';
 import * as S from '../hwp/selection.js';
 import * as C from '../hwp/caret.js';
-import { applyPara, paraProps, indentProps, TABLE, PIC } from '../hwp/core.js';
+import { applyPara, paraProps, indentProps, PIC } from '../hwp/core.js';
 import { viewKeyOk, viewHint } from '../hwp/viewmode.js';
 import { rowColDialog } from './hwpdlg.js';
 import { pickLocal } from './hwpedit.js';
@@ -36,7 +36,8 @@ export const KEYS = [
         ['Ctrl+Enter (본문)', '쪽 나누기'], ['Ctrl+Shift+Insert', '문단 번호'], ['Ctrl+Shift+Delete', '글머리표']]],
     ['입력', [['Ctrl+N → T', `표 만들기 ${APP}`], ['Ctrl+N → I', `그림 넣기 ${APP}`]]],
     ['쪽', [['F7', '편집 용지 (용지 종류·가로/세로·여백)'], ['Ctrl+N → P', `쪽 번호 매기기 ${APP}`], ['Ctrl+N → H', `머리말·꼬리말 ${APP}`]]],
-    ['표', [['Alt+Insert', '줄·칸 추가'], ['Alt+Delete', '줄·칸 지우기'], ['Ctrl+Enter (표 칸)', '아래에 줄 추가'], ['Ctrl+Backspace (표 칸)', '지금 줄 지우기'],
+    ['표', [['Alt+Insert', '줄/칸 추가하기 (위·아래·왼·오른, 개수)'], ['Alt+Delete', '줄·칸 지우기'], ['Ctrl+Enter (표 칸)', '아래에 줄 추가'], ['Ctrl+Backspace (표 칸)', '지금 줄 지우기'],
+        ['Ctrl+N → A', `표 나누기 (지금 줄부터 아래를 새 표로) ${APP}`], ['Ctrl+N → Z', `표 붙이기 (바로 아래 표와 하나로) ${APP}`],
         ['F5', '칸 블록 (두 번: 방향키로 넓히기, 세 번: 표 전체) · 칸을 끌어도 블록'], ['블록 → M · S', '셀 합치기 · 셀 나누기'], ['블록 → W · H', '셀 너비 · 높이를 같게'],
         ['블록 → C', '칸 배경색'], ['블록 → Delete', '지우기 창 (줄·칸·글만·표)'], ['블록 → Backspace', '고른 칸 글 지우기'], ['블록 → Ctrl+방향키', '칸 크기 (표도 커짐)'], ['블록 → Alt+방향키', '칸 크기 (표 크기 그대로)']]],
     ['빠른 메뉴', [['마우스 오른쪽', '누른 곳(글·표 칸·칸 블록·사진)에 맞는 메뉴 — 형광펜·표 만들기도 여기와 왼쪽 단추에']]],
@@ -45,17 +46,18 @@ export const KEYS = [
 
 // 두 글쇠 단축키 (한컴: Ctrl+N 다음 글쇠 = 입력, Ctrl+M 다음 글쇠 = 글자 색). 기다리는 동안 알림으로 다음 글쇠를 보여 줌
 const CHORD_MS = 2000;
-const LATER = { KeyN: '각주', KeyA: '표 나누기', KeyZ: '표 붙이기' };
+const LATER = { KeyN: '각주' };
 const CHORDS = {
     KeyN: {
-        hint: 'Ctrl+N 다음 글쇠 — T 표 만들기 · I 그림 넣기 · P 쪽 번호 · H 머리말·꼬리말',
+        hint: 'Ctrl+N 다음 글쇠 — T 표 만들기 · I 그림 넣기 · P 쪽 번호 · H 머리말·꼬리말 · A 표 나누기 · Z 표 붙이기',
         run(ed, c) {
             if (c === 'KeyT') return ed.tableDialog();
             if (c === 'KeyI') return ed.pictureDialog();
             if (c === 'KeyP' || c === 'KeyH') return PG.open(ed, c === 'KeyP' ? 'num' : 'head');   // K3 쪽 모양 창
             if (c === 'KeyK' && ed.selPic && ed.curPic()) return MN.picDialog(ed);
+            if (c === 'KeyA' || c === 'KeyZ') return (c === 'KeyA' ? RCV.splitTable : RCV.joinTable)(ed);   // K4 한컴 표 나누기·붙이기
             if (LATER[c]) return toast(`${LATER[c]}(Ctrl+N,${c.slice(3)})는 아직 없어요. 곧 넣을게요.`);
-            return toast('Ctrl+N 다음에는 T(표)·I(그림)·P(쪽 번호)·H(머리말)를 누르세요.');
+            return toast('Ctrl+N 다음에는 T(표)·I(그림)·P(쪽 번호)·H(머리말)·A(표 나누기)·Z(표 붙이기)를 누르세요.');
         },
     },
     KeyM: {
@@ -183,7 +185,7 @@ export function editorKey(ed, e) {
             const k = { KeyB: 'bold', KeyI: 'italic', KeyU: 'underline' }[c];
             if (k) return go(() => ed.tool(s => ed.applyCharTarget(s, { [k]: !ed.curCharProps(s)[k] })));
             if (c === 'BracketRight' || c === 'BracketLeft') return go(() => ed.tool(s => ed.bump(s, c === 'BracketRight' ? 1 : -1), { group: `Ctrl+${c}` }));
-            if (c === 'Enter' && ed.curSlot()?.table != null) return go(() => ed.tool(s => TABLE.rowBelow(ed.doc, s)));
+            if (c === 'Enter' && (ed.caret?.cell || ed.curSlot()?.table != null)) return go(() => RCV.insert(ed, 'below'));   // K4: 합친 칸 표·표 속 표도
             if ((c === 'Enter' || c === 'NumpadEnter') && ed.caret && !ed.caret.cell) return go(() => TT.pageBreak(ed));   // 0.6.119 한글: 본문 Ctrl+Enter = 쪽 나누기
         } else {
             const a = { KeyM: 'justify', KeyL: 'left', KeyC: 'center', KeyR: 'right', KeyT: 'distribute' }[c];

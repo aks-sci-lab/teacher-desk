@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import * as TC from '../web/js/hwp/tablecheck.js';
-import { TABLE } from '../web/js/hwp/core.js';
+import * as RC from '../web/js/hwp/rowcol.js';
 
 // 엔진 없이: getTableCellBboxes·getCellProperties 만 흉내 낸 문서
 const fakeDoc = cells => ({
@@ -45,24 +45,28 @@ async function engine() {
     const t = JSON.parse(d.createTable(0, 0, 1, 3, 3));
     return { d, P: t.paraIdx, C: t.controlIdx };
 }
-const slot = (P, C, row) => ({ table: `0|${P}|${C}`, row, col: 0, colSpan: 1 });
+const one = (P, C, r, c = 0) => ({ table: `0|${P}|${C}`, r1: r, c1: c, r2: r, c2: c, ar: r, ac: c });
 
 test('반듯한 표는 줄·칸을 넣어도 파일 너비가 줄마다 같음 (엔진)', { skip: !dir && 'RHWP_DIR 이 없어요' }, async () => {
     const { d, P, C } = await engine();
-    TABLE.rowBelow(d, slot(P, C, 1));
-    TABLE.colRight(d, slot(P, C, 0));
+    RC.insert(d, one(P, C, 1), 'below');
+    RC.insert(d, one(P, C, 0), 'right');
     assert.equal(TC.fileEven(d, 0, P, C), true, JSON.stringify(TC.fileRowWidths(d, 0, P, C)));
     assert.equal(TC.fileRowWidths(d, 0, P, C).length, 4);
 });
 
-test('칸 경계가 줄마다 다른 표에 줄 넣기는 막힘 — 0.9.1 은 파일 너비 검사, 0.9.2 는 합친 칸으로 봄 (엔진)', { skip: !dir && 'RHWP_DIR 이 없어요' }, async () => {
+test('칸 경계가 줄마다 다른 표에도 줄을 넣고 파일 너비는 줄마다 같음 — 0.9.2 는 이런 표를 합친 칸으로 봄, K4 에서 풂 (엔진)', { skip: !dir && 'RHWP_DIR 이 없어요' }, async () => {
     const { d, P, C } = await engine();
     // 둘째 줄 첫 칸만 1,500 넓히고 옆 칸을 그만큼 좁힘 (한컴에서 칸 하나만 넓힌 학교 서식 모양)
     const cs = JSON.parse(d.getTableCellBboxes(0, P, C, 0));
     const a = cs.find(x => x.row === 1 && x.col === 0), b = cs.find(x => x.row === 1 && x.col === 1);
     d.resizeTableCells(0, P, C, JSON.stringify([{ cellIdx: a.cellIdx, widthDelta: 1500 }, { cellIdx: b.cellIdx, widthDelta: -1500 }]));
     assert.equal(TC.fileEven(d, 0, P, C), true, '경계만 다르고 줄 너비 합은 같음');
-    assert.throws(() => TABLE.rowBelow(d, slot(P, C, 1)));
+    const cells = JSON.parse(d.getTableCellBboxes(0, P, C, 0));
+    assert.ok(cells.some(k => k.colSpan > 1), '0.9.2 는 칸 주소를 나눠 합친 칸으로 봄');
+    RC.insert(d, one(P, C, 1), 'below');
+    assert.equal(TC.fileRowWidths(d, 0, P, C).length, 4);
+    assert.equal(TC.fileEven(d, 0, P, C), true, JSON.stringify(TC.fileRowWidths(d, 0, P, C)));
 });
 
 // 12-15 선생님 "이건 안열려": 세 줄을 칸마다 위아래로 합쳐 칸이 하나도 없는 줄이 남은 hwp 는 한컴이 못 엶 → 합칠 때·저장할 때 지움

@@ -15,7 +15,7 @@ import * as BL from './hwpblock.js';
 import * as MN from './hwpmenu.js'; import * as MEMO from './hwpmemo.js'; import * as CLIP from './hwpclip.js';   // 12-15 메모, K2 붙이기
 import * as RD from '../hwp/rowdel.js'; import * as G from '../hwp/grips.js';
 import { shrinkHwpx } from '../hwp/shrink.js';
-import { loadRhwp, scopeSvgIds, pageSlots, writeSlot, slotLabel, charProps, paraProps, rulerMarks, rulerProps, pxToPt, applyChar, applyPara, hasMerged, TABLE, PIC, HU_PER_CM } from '../hwp/core.js';
+import { loadRhwp, scopeSvgIds, pageSlots, writeSlot, slotLabel, charProps, paraProps, rulerMarks, rulerProps, pxToPt, applyChar, applyPara, TABLE, PIC, HU_PER_CM } from '../hwp/core.js';
 import { planHelper } from '../hwp/dockplan.js'; import { answerToDoc, writeBlocks, writeMany } from '../hwp/bodyput.js';
 import { tabSource } from '../memoctx.js'; import { patchSvg, sameLineYs } from '../hwp/svgpatch.js';
 import { toSessionEntry, entryKey, entryToSrc, entryAfterSave, loadSession, saveSession } from '../hwp/session.js';
@@ -367,11 +367,6 @@ class Editor {
         this.shelf?.layout();
     }
 
-    merged(s) {
-        if (!s || s.table == null) return false;
-        try { return hasMerged(this.doc, ...s.table.split('|').map(Number)); } catch { return false; }
-    }
-
     // 단추를 지금 고른 곳에 맞게: 못 쓰면 흐리게(풍선말에 까닭), 켜진 서식은 눌린 모양
     // ---- 눈금줄 (한글 위쪽 눈금자처럼): 고른 문단의 첫 줄 ▽ · 왼쪽 △ · 오른쪽 ◁ 를 끌어 여백·들여쓰기 (선생님 "눈금줄로 정렬") ----
     drawRuler(cachedP) {
@@ -470,8 +465,7 @@ class Editor {
         const cp = this.doc ? this.curCharProps(s) : {};
         let pp = {};
         if (this.doc && s) try { pp = paraProps(this.doc, s); } catch { pp = {}; }
-        const merged = !!(this.doc && s && s.table != null && this.merged(s));
-        const ctx = { cp, pp, merged, va: !this.doc ? null : this.cellBlock ? CB.props(this.doc, this.cellBlock.b).verticalAlign ?? null : s ? TABLE.cellVAlign(this.doc, s) : null };
+        const ctx = { cp, pp, va: !this.doc ? null : this.cellBlock ? CB.props(this.doc, this.cellBlock.b).verticalAlign ?? null : s ? TABLE.cellVAlign(this.doc, s) : null };
         this.drawRuler(pp);
         this.drawGrips();
         for (const [btn, need, on] of this.tools) {
@@ -488,7 +482,6 @@ class Editor {
         if (this.caret && cp.fontSize) this.composeProps = cp;
         this.menuTabs?.inTable(!!this.doc && (!!this.cellBlock || s?.table != null));
         if (this.colorBtn) this.colorBtn.style.setProperty('--c', /^#[0-9a-f]{6}$/i.test(cp.textColor || '') ? cp.textColor : '#000000');
-        this.tableNote.textContent = merged ? '이 표는 합쳐진 칸이 있어 줄·칸 추가만 막았어요. 줄·칸 지우기·셀 합치기·글 고치기는 됩니다.' : '';
     }
 
     bump(s, d) {

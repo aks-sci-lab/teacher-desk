@@ -51,8 +51,6 @@ export function contextMenu(ed, e) {
     const s = ed.curSlot();
     const inCell = !!ed.cellBlock || s?.table != null || !!ed.caret?.cell;
     const sel = () => ed.hasSel() || '글을 먼저 고르세요';
-    const merged = s?.table != null && ed.merged(s);
-    const plain = () => (!s || s.table == null ? (ed.caret?.cell ? '표 속 표는 줄·칸 추가를 아직 못 해요' : '표 칸을 누르세요') : merged ? '칸이 합쳐진 표라 막아 두었어요 (한글에서 해 주세요)' : true);
     const blockDo = fn => () => { if (!ed.cellBlock) { const b = BL.blockAt(ed); if (!b) return toast('표 칸을 먼저 누르세요.'); BL.set(ed, b, 1); } fn(); };
     const va = ed.cellBlock ? CB.props(ed.doc, ed.cellBlock.b).verticalAlign : s ? TABLE.cellVAlign(ed.doc, s) : null;
     const n = ed.cellBlock ? CB.count(ed.doc, ed.cellBlock.b) : 0;
@@ -84,10 +82,12 @@ export function contextMenu(ed, e) {
         ...(inCell ? [[0, '위'], [1, '가운데'], [2, '아래']].map(([v, nm]) => ({ label: `세로 ${nm} 정렬`, on: va === v,
             fn: () => (ed.cellBlock ? BL.act(ed, (d, b) => CB.vAlign(d, b, v)) : ed.tool(x => TABLE.setVAlign(ed.doc, x, v))) })) : []),
         '-',
-        inCell && !ed.cellBlock && { label: '아래에 줄 추가', keys: 'Ctrl+Enter', need: plain, fn: () => ed.tool(x => TABLE.rowBelow(ed.doc, x)) },
-        inCell && !ed.cellBlock && { label: '오른쪽에 칸 추가', need: plain, fn: () => ed.tool(x => TABLE.colRight(ed.doc, x)) },
+        inCell && !ed.cellBlock && { label: '아래에 줄 추가', keys: 'Ctrl+Enter', fn: () => RCV.insert(ed, 'below') },
+        inCell && { label: '줄/칸 추가하기…', keys: 'Alt+Insert', fn: () => RCV.addDialog(ed), tip: '위·아래에 줄, 왼쪽·오른쪽에 칸을 몇 개든 (합친 칸 표도 돼요)' },
         inCell && { label: ed.cellBlock ? '고른 줄·칸 지우기…' : '줄·칸 지우기…', keys: ed.cellBlock ? 'Delete' : 'Alt+Delete', fn: () => RCV.dialog(ed), tip: '줄·칸·글만·표 통째로 중에서 골라 지우기 (합친 칸 표도 돼요)' },
         ed.cellBlock && { label: '고른 칸 글 지우기', keys: 'Backspace', fn: () => BL.act(ed, (d, b) => CB.clearText(d, b)) },
+        inCell && !ed.cellBlock && { label: '표 나누기', keys: 'Ctrl+N,A', fn: () => RCV.splitTable(ed), tip: '이 줄부터 아래를 새 표로' },
+        inCell && !ed.cellBlock && { label: '표 붙이기', keys: 'Ctrl+N,Z', fn: () => RCV.joinTable(ed), tip: '바로 아래 표를 이 표에 이어 붙이기' },
         !inCell && s?.kind === 'para' && { label: '표 만들기…', keys: 'Ctrl+N,T', fn: () => ed.tableDialog() },
         !ed.cellBlock && { label: '사진 넣기…', fn: () => ed.pictureDialog() },
     ]);

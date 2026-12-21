@@ -55,7 +55,6 @@ export function buildBar(ed) {
             if (!ed.cellBlock) { const b = BL.blockAt(ed); if (!b) return toast('표 칸을 먼저 누르세요.'); BL.set(ed, b, 1); }
             return opt.ui ? fn() : BL.act(ed, fn);
         }, { need: needCell, ...opt });
-        const needPlain = (s, ctx) => { const r = needCell(s); return r !== true ? r : (ctx ? ctx.merged : ed.merged(s)) ? '칸이 합쳐진 표라 줄·칸 추가는 막아 두었어요 (표 모양이 틀어짐). 한글에서 해 주세요' : true; };
         const needPara = s => !s ? '본문 줄을 먼저 누르세요' : s.kind !== 'para' ? '표 밖 본문 줄을 누르면 그 줄 끝에 표가 생겨요' : true;
 
         // ① 서식 도구 상자: 빠른 줄(저장·되돌리기·다시 실행·찾기 — 엑셀 편집기와 같은 차례·이름) + 글꼴·크기 / 글자 / 정렬·번호
@@ -118,9 +117,9 @@ export function buildBar(ed) {
 
         // ② 표 — 학교 서식 일은 거의 표라 서식 도구 상자 바로 아래(검토 4). 표 칸 안이면 묶음 이름이 주황색 (막대를 굴리지 않음)
         const tableGrp = group('표', null,
-            row(fmt('rowAdd', '줄 추가', 'Ctrl+Enter', s => TABLE.rowBelow(ed.doc, s), { need: needPlain, tip: '고른 칸 아래에 줄 추가' }),
+            row(tile('rowAdd', '줄 추가', 'Ctrl+Enter', () => RCV.insert(ed, 'below'), { need: needCell, tip: '고른 칸(블록) 아래에 줄 추가 — 합친 칸이 있는 표도 돼요' }),
                 tile('rowDel', '줄 지우기', 'Alt+Delete', () => RCV.run(ed, 'row'), { need: needCell, tip: '고른 칸(블록)이 있는 줄 지우기 — 합친 칸이 있는 표도 돼요' }),
-                fmt('colAdd', '칸 추가', 'Alt+Insert', s => TABLE.colRight(ed.doc, s), { need: needPlain, tip: '고른 칸 오른쪽에 칸 추가 (표 너비는 그대로)' }),
+                tile('colAdd', '칸 추가', '', () => RCV.insert(ed, 'right'), { need: needCell, tip: '고른 칸(블록) 오른쪽에 칸 추가 (표 너비는 그대로) — 위·왼쪽·여러 개는 Alt+Insert' }),
                 tile('colDel', '칸 지우기', 'Alt+Delete', () => RCV.run(ed, 'col'), { need: needCell, tip: '고른 칸(블록)이 있는 세로 칸 지우기 — 합친 칸이 있는 표도 돼요' }),
                 tile('merge', '셀 합치기', 'M', () => (ed.cellBlock ? BL.act(ed, (d, b) => CB.merge(d, b)) : ed.tool(s => TABLE.mergeRight(ed.doc, s))),
                     { need: needCell, tip: '칸 블록(F5·끌기)을 하나로 — 블록이 없으면 고른 칸과 오른쪽 칸을' }),
@@ -131,8 +130,7 @@ export function buildBar(ed) {
                 // 0.6.116 선생님 "셀 내부 세로정렬을 위 가운데 아래로 정할 수 있게해"
                 ...[['vtop', '위', 0], ['vmid', '가운데', 1], ['vbot', '아래', 2]].map(([ico, n, v]) =>
                     tile(ico, `세로 ${n}`, '', () => (ed.cellBlock ? BL.act(ed, (d, b) => CB.vAlign(d, b, v)) : ed.tool(s => TABLE.setVAlign(ed.doc, s, v))),
-                        { need: needCell, tip: `고른 칸(블록) 안 글을 칸의 ${n}쪽에 (세로 정렬)`, on: (s, ctx) => ctx.va === v }))),
-            ed.tableNote = el('p.hwp-note'));
+                        { need: needCell, tip: `고른 칸(블록) 안 글을 칸의 ${n}쪽에 (세로 정렬)`, on: (s, ctx) => ctx.va === v }))));
         tableGrp.head.append(ed.blockCount = el('span.hwp-bcount'));   // 칸 블록이면 'N칸 고름' (hwpblock.js draw)
         ed.menuTabs = { inTable: on => tableGrp.head.classList.toggle('ctx', !!on) };   // hwpedit.js refreshTools 가 부름
 

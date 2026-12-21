@@ -10,6 +10,7 @@ import { diff, pageSlots, readSlot, writeSlot, TABLE, PIC, HU_PER_CM, applyChar,
 import { composeStyleCss } from '../web/js/hwp/caret.js';
 import * as C from '../web/js/hwp/caret.js';
 import * as CB from '../web/js/hwp/cellblock.js';
+import * as RC from '../web/js/hwp/rowcol.js';
 import * as TX from '../web/js/hwp/textops.js';
 
 test('diff 는 같은 앞뒤를 남기고 가운데만 바꿈', () => {
@@ -61,8 +62,9 @@ test('rhwp 로 hwpx 서식 칸 고치기·표·저장 뒤 다시 열기', { skip
     assert.ok(cell, '새 표 칸');
     writeSlot(doc, cell, '첫 줄\n둘째 줄');
     assert.equal(readSlot(doc, pageSlots(doc, 0).find(s => s.key === cell.key)), '첫 줄\n둘째 줄');
-    TABLE.rowBelow(doc, cell);
-    TABLE.colRight(doc, cell);
+    const b = { table: cell.table, r1: cell.row, c1: cell.col, r2: cell.row, c2: cell.col, ar: cell.row, ac: cell.col };
+    RC.insert(doc, b, 'below');
+    RC.insert(doc, b, 'right');
     const again = new HwpDocument(doc.exportHwpx());
     const texts = pageSlots(again, 0).map(s => s.text);
     assert.ok(texts.includes('과학과 회의록'));

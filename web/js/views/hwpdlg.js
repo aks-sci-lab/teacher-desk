@@ -150,13 +150,5 @@ export function tableDialog(ed) {
         }, { okLabel: '만들기' });
 }
 
-// 줄·칸 추가 고르기 (한글 Alt+Insert), 지우기(Alt+Delete)는 hwprowcol.js 팝업 — 합친 칸 표도 됨
-export function rowColDialog(ed, add) {
-    if (!add) return RCV.dialog(ed);
-    const s = ed.curSlot();
-    const why = !s || s.table == null ? '표 안의 칸을 먼저 누르세요.' : ed.merged(s) ? '칸이 합쳐진 표라 줄·칸 추가는 막아 두었어요.' : '';
-    if (why) return toast(why);
-    const pick = el('select', ...[['row', '아래쪽에 줄 추가'], ['col', '오른쪽에 칸 추가']].map(([v, n]) => el('option', { value: v }, n)));
-    ed.dialog('줄/칸 추가하기', el('div.hwp-dlg-body', el('label.hwp-field', el('span', '할 일'), pick)),
-        () => ed.tool(x => (pick.value === 'row' ? TABLE.rowBelow : TABLE.colRight)(ed.doc, x)), { okLabel: '추가' });
-}
+// 줄/칸 추가하기(한글 Alt+Insert)·지우기(Alt+Delete) 창은 hwprowcol.js — 합친 칸 표·표 속 표도 됨 (K4)
+export const rowColDialog = (ed, add) => (add ? RCV.addDialog(ed) : RCV.dialog(ed));

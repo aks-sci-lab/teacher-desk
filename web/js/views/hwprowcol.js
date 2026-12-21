@@ -2,6 +2,7 @@
 // 칸 블록(F5·끌기)에서 Delete(선생님 12-11 "그냥 del 키로", 글 쓰는 중 Delete 는 글자 지우기 그대로) · 지금 칸에서 Alt+Delete · 오른쪽 클릭 · [표] 탭 · 블록 막대 [지우기…]
 // 팝업에서 단추에 마우스를 올리면(또는 방향키로 옮기면) 지워질 곳이 문서 위에 빨갛게 보임.
 // 글쇠: R 줄 · C 칸 · D 글만 · T 표 · Esc 닫기.
+// K4(12-21): '줄/칸 추가하기' 창(Alt+Insert, 한컴처럼 위·아래·왼·오른 + 개수, 넣을 자리가 파랗게 보임)·Ctrl+Enter 줄 추가·표 나누기/붙이기 — 합친 칸 표·표 속 표도
 import { el, toast, guarded } from '../ui.js';
 import * as B from '../hwp/cellblock.js';
 import * as RC from '../hwp/rowcol.js';
@@ -27,9 +28,14 @@ export function run(ed, what, b = target(ed)) {
         if (!ed.cellBlock) BL.set(ed, b, 1);
         return BL.act(ed, (d, x) => B.clearText(d, x));
     }
+    apply(ed, b, d => FN[what](d, b), DONE[what]);   // K1: Ctrl+Backspace 로도 지우니 바로 되돌리기
+}
+
+// 표 짜임을 바꾸는 일 하나 (되돌리기 한 번) → 돌려준 자리에 커서. done 이 있으면 [되돌리기] 알림
+function apply(ed, b, fn, done) {
     ed.flushTyping();
     let pos = null;
-    guarded(() => ed.change(() => { pos = FN[what](ed.doc, b); ed.caret = pos; }))().then(() => {
+    guarded(() => ed.change(() => { pos = fn(ed.doc); ed.caret = pos; }))().then(() => {
         if (!pos) return;
         if (ed.cellBlock) BL.set(ed, null);
         ed.setCaret(pos);
@@ -37,8 +43,71 @@ export function run(ed, what, b = target(ed)) {
         if (s && s.key !== ed.cur) ed.select(s.key);
         ed.drawSelection();
         ed.refreshTools();
-        toast(`${DONE[what]}.`, 'ok', 6000, { action: { label: '되돌리기', onClick: () => ed.undo() } });   // K1: Ctrl+Backspace 로도 지우니 바로 되돌리기
+        if (done) toast(`${done}.`, 'ok', 6000, { action: { label: '되돌리기', onClick: () => ed.undo() } });
     });
+}
+
+// 줄·칸 넣기: where 'above' | 'below' | 'left' | 'right' (Ctrl+Enter = 아래에 줄 하나)
+export function insert(ed, where = 'below', n = 1, b = target(ed)) {
+    if (!b) return toast('표 칸을 먼저 누르세요.');
+    apply(ed, b, d => RC.insert(d, b, where, n));
+}
+export function splitTable(ed, b = target(ed)) {
+    if (!b) return toast('나눌 표의 칸을 누르세요. 그 줄부터 아래가 새 표가 돼요.');
+    apply(ed, b, d => RC.splitTable(d, b), '표를 나눴어요');
+}
+export function joinTable(ed, b = target(ed)) {
+    if (!b) return toast('붙일 위쪽 표의 칸을 누르세요.');
+    apply(ed, b, d => RC.joinNext(d, b), '아래 표를 붙였어요');
+}
+
+// 한컴 '줄/칸 추가하기' (Alt+Insert): 네 자리 중 하나 + 개수. 단추에 마우스를 올리거나 방향키로 고르면 넣을 자리가 파란 띠로 보임
+let lastWhere = 'below';
+const ADDS = [['above', '↑', '위쪽에 줄'], ['below', '↓', '아래쪽에 줄'], ['left', '←', '왼쪽에 칸'], ['right', '→', '오른쪽에 칸']];
+export function addDialog(ed) {
+    ed.flushTyping();
+    const b = target(ed);
+    if (!b) return toast('표 안의 칸을 먼저 누르세요.');
+    let where = lastWhere;
+    const count = el('input', { type: 'number', min: 1, max: RC.ADD_MAX, value: 1, 'aria-label': '줄·칸 수' });
+    const pick = v => { where = v; for (const o of opts) o.classList.toggle('on', o.dataset.where === v); count.previousElementSibling.textContent = v === 'left' || v === 'right' ? '칸 수' : '줄 수'; addPreview(ed, b, v); };
+    const opts = ADDS.map(([v, arrow, name]) => el('button.hwp-rc-opt', { type: 'button', dataset: { where: v }, 'aria-label': `${name} 추가`,
+        onclick: () => pick(v), ondblclick: () => m.run(), onmouseenter: () => addPreview(ed, b, v), onmouseleave: () => addPreview(ed, b, where), onfocus: () => pick(v) }, `${name} 추가`, el('kbd', arrow)));
+    const keys = e => {
+        const v = { ArrowUp: 'above', ArrowDown: 'below', ArrowLeft: 'left', ArrowRight: 'right' }[e.key];
+        if (e.key === 'Enter' && e.target.dataset?.where && !e.isComposing) { e.preventDefault(); m.run(); return true; }
+        if (!v || e.target === count) return false;
+        e.preventDefault(); opts.find(o => o.dataset.where === v).focus();
+        return true;
+    };
+    const m = editDialog({ title: '줄/칸 추가하기', cls: 'hwp-rc.hwp-rc-add', peek: true, keys, okLabel: '추가', note: '방향키로 자리 고르기 · 잘못 넣었으면 Ctrl+Z',
+        focus: opts.find(o => o.dataset.where === where),
+        body: [el('div.hwp-rc-list', ...opts), el('label.hwp-field', el('span', '줄 수'), count)],
+        back: () => ed.desk, onClose: () => addPreview(ed, b, null),
+        ok: () => { lastWhere = where; insert(ed, where, Math.max(1, Math.min(RC.ADD_MAX, Math.round(+count.value) || 1)), b); } });
+    pick(where);
+    reveal(ed, b, m.box);
+    return m;
+}
+
+// 넣을 자리: 고른 줄(칸) 위·아래(왼·오른) 가장자리에 파란 띠 (쪽마다)
+function addPreview(ed, b, where) {
+    ed.pane?.querySelectorAll('.hwp-rc-addbar').forEach(n => n.remove());
+    if (!where) return;
+    const axis = where === 'above' || where === 'below' ? 'row' : 'col';
+    const by = new Map();
+    for (const x of B.boxes(ed.doc, RC.previewBlock(ed.doc, b, axis))) {
+        const u = by.get(x.page) || { x1: x.x, y1: x.y, x2: x.x + x.w, y2: x.y + x.h };
+        by.set(x.page, { x1: Math.min(u.x1, x.x), y1: Math.min(u.y1, x.y), x2: Math.max(u.x2, x.x + x.w), y2: Math.max(u.y2, x.y + x.h) });
+    }
+    const pages = [...by.keys()].sort((p, q) => p - q);
+    const page = where === 'above' ? pages[0] : where === 'below' ? pages.at(-1) : pages[0];
+    const u = by.get(page);
+    if (!u) return;
+    const T = 4;
+    const r = { above: [u.x1, u.y1 - T / 2, u.x2 - u.x1, T], below: [u.x1, u.y2 - T / 2, u.x2 - u.x1, T],
+        left: [u.x1 - T / 2, u.y1, T, u.y2 - u.y1], right: [u.x2 - T / 2, u.y1, T, u.y2 - u.y1] }[where];
+    ed.pageCache?.[page]?.inner?.append(el('div.hwp-rc-addbar', { style: `left:${r[0]}px;top:${r[1]}px;width:${r[2]}px;height:${r[3]}px` }));
 }
 
 // 지워질 곳 미리 보기 (빨간 상자)
@@ -95,7 +164,7 @@ function reveal(ed, b, sheet) {
     const ir = inner.getBoundingClientRect(), k = ir.width / (inner.offsetWidth || ir.width) || 1;
     const mine = x.filter(q => q.page === x[0].page);
     const top = ir.top + Math.min(...mine.map(q => q.y)) * k, bot = ir.top + Math.max(...mine.map(q => q.y + q.h)) * k;
-    const sheetTop = innerHeight - sheet.offsetHeight;   // 올라오는 움직임이 끝난 자리
+    const sheetTop = sheet.getBoundingClientRect().top;   // 창 위쪽 (P2 뒤 창은 가운데) — 고른 칸이 그 위로 보이게
     const want = Math.min(bot + 12 - sheetTop, top - ed.desk.getBoundingClientRect().top - 12);
     if (want > 0) ed.desk.scrollTop += want;
 }
