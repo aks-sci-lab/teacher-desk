@@ -14,7 +14,7 @@ import json
 import re
 from datetime import date, datetime, timedelta
 
-from . import evalplan, evalrun
+from . import evalplan, evalrun, evalselfseat
 
 STATUSES = ("", "인정", "미인정", "재응시")
 
@@ -73,12 +73,20 @@ def _grading(db, ws, grade):
     return out
 
 
-def _tablet(db, draft_id, grade):
+def _tablet(db, draft_id, grade, config=None):
     """태블릿 평가 → {반: {state, done(낸 수), total, absent:[(번호, 이름)]}} (마감한 반만 안 낸 학생을 결시로)."""
     out = {}
+    d = db.one("SELECT sheet FROM eval_draft WHERE id = ?", (draft_id,))
+    common = config is not None and d is not None and evalselfseat.is_common(dict(d))
     for c in db.query("SELECT eval_id, name FROM eval_class WHERE draft_id = ?", (draft_id,)):
         cloud = db.one("SELECT status FROM eval_cloud WHERE eval_id = ?", (c["eval_id"],))
         if not cloud or cloud["status"] == "deleted":
+            continue
+        board = evalselfseat.class_board(db, config, c["eval_id"], c["name"]) if common else []
+        if board:   # 공통 QR 설문: 그 반 명렬 학생이 전체(미리 만든 옛 인증코드 자리는 세지 않음, 2026-12-21 '0/1'·'/36' 고침)
+            out[evalrun.norm_class(c["name"], grade) or c["name"]] = {
+                "state": cloud["status"], "done": sum(1 for b in board if b["status"] == "submitted"), "total": len(board),
+                "absent": [(b["no"], b["name"]) for b in board if b["status"] != "submitted"] if cloud["status"] == "closed" else []}
             continue
         seats = db.query("SELECT label, serial, status FROM eval_seat WHERE eval_id = ? ORDER BY serial, code", (c["eval_id"],))
         if any(s["label"] for s in seats):   # 명렬을 넣었으면 명렬 학생이 전체(남는 인증코드는 세지 않음, 2026-12-16 '/35' 고침)
@@ -176,7 +184,7 @@ def _headline(rows, kind):
     return "", "시행 전"
 
 
-def board(db, year=None, term=None, today=None):
+def board(db, year=None, term=None, today=None, config=None):
     """→ {year, term, now, cards:[...], counts:{grading, week, absent, empty}}."""
     y0, t0 = evalplan.current_term()
     year, term = int(year or y0), int(term or t0)
@@ -197,7 +205,7 @@ def board(db, year=None, term=None, today=None):
             drafts = db.query("SELECT id, title, sheet FROM eval_draft WHERE area_id = ? ORDER BY id", (a["id"],))
             tablet = {}
             for d in drafts:
-                for k, v in _tablet(db, d["id"], g).items():
+                for k, v in _tablet(db, d["id"], g, config).items():
                     tablet.setdefault(k, v)
             marks = _absence(db, a["id"])
             when = (a.get("when_text") or "").strip()
@@ -212,7 +220,7 @@ def board(db, year=None, term=None, today=None):
         if plan.get("self_id"):
             d = db.one("SELECT id, title FROM eval_draft WHERE id = ?", (plan["self_id"],))
             if d:
-                t = _tablet(db, d["id"], g)
+                t = _tablet(db, d["id"], g, config)
                 rows = [_row(c, {}, None, v, today, {}, 0) for c, v in sorted(t.items(), key=lambda kv: _cls_key(kv[0]))]   # 1-1·1-2·1-3 차례로
                 for r in rows:
                     r["absent"] = []

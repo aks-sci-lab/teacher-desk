@@ -151,6 +151,12 @@ class ApiTests(test_server.ServerTests):
             self.assertTrue(evalseats.Seats(self.app.db, self.app.evalcloud).refresh(eid, force=True))
             row = self.app.db.one("SELECT label, status FROM eval_seat WHERE eval_id = ? AND code = 'BBBBBBBBBBBBB1'", (eid,))
             self.assertEqual((row["label"], row["status"]), ("1 김가온", "submitted"))
+            # 공통 QR 전에 미리 만든 인증코드 자리(옛 명렬 이름)는 받은 답 표에 안 나옴(2026-12-21 선생님 화면)
+            self.app.db.execute("INSERT INTO eval_seat (eval_id, code, status, label, serial) VALUES (?, 'OLDCD1', 'new', '1 이하늘', 1)", (eid,))
+            st, v = self.req("GET", f"/api/evalwb/{did}/selfview")
+            self.assertEqual((st, [x["code"] for x in v["students"]]), (200, ["BBBBBBBBBBBBB1"]))
+            from desk import selfeval
+            self.assertEqual(len(selfeval.view(self.app.db, eid)["students"]), 2)   # 인증코드 평가는 그대로 다 보임
         finally:
             self.req("POST", "/api/evalcloud", {"action": "disconnect"})
             fake.close()

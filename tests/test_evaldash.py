@@ -132,5 +132,23 @@ class BoardTests(unittest.TestCase):
         self.assertEqual(evaldash._cls_key("1-10") > evaldash._cls_key("1-2"), True)
 
 
+    def test_common_survey_counts_by_roster(self):
+        """공통 QR 설문: 칸의 '/N' 은 그 반 명렬 학생 수, 미리 만든 옛 인증코드 자리는 안 셈(2026-12-21 '0/1'·'1/36')."""
+        from desk import evalselfseat
+        for n, name in ((1, "김가온"), (2, "이하늘"), (3, "박나래")):
+            self.db.execute("INSERT INTO students (number, name) VALUES (?, ?)", (n, name))
+        did = self.db.execute("INSERT INTO eval_draft (title, sheet, updated_at) VALUES ('자기 평가서', '{\"mode\":\"self\"}', ?)", (NOW,))
+        self.db.execute("UPDATE eval_plan SET self_id = ? WHERE id = ?", (did, self.plan["id"]))
+        self.db.execute("INSERT INTO eval_cloud (eval_id, title, sheet, status, created_at) VALUES ('s1', '자기', '{}', 'closed', ?)", (NOW,))
+        self.db.execute("INSERT INTO eval_class (draft_id, eval_id, name) VALUES (?, 's1', '1-1')", (did,))
+        for i in range(5):   # 옛 인증코드 자리(옛 명렬 이름이 붙었을 수 있음)
+            self.db.execute("INSERT INTO eval_seat (eval_id, code, label, serial, status) VALUES ('s1', ?, ?, ?, 'new')", (f"OLD{i}", f"{i + 1} 옛이름", i + 1))
+        self.db.execute("INSERT INTO eval_seat (eval_id, code, label, serial, status) VALUES ('s1', 'SELF1', '2 이하늘', 2, 'submitted')")
+        self.db.execute("INSERT INTO eval_selfseat (eval_id, code, sid, nh) VALUES ('s1', 'SELF1', '10102', ?)",
+                        (evalselfseat.name_hash("s1", "10102", "이하늘"),))
+        c = [c for c in evaldash.board(self.db, 2026, 2, today=date(2026, 12, 10), config={"grade": 1, "class_no": 1})["cards"] if c["kind"] == "self"][0]
+        r = c["rows"][0]
+        self.assertEqual((r["count"], r["total"], c["head"]), (1, 3, "응답 1/3"))
+
 if __name__ == "__main__":
     unittest.main()

@@ -68,8 +68,10 @@ def _items(sheet, with_head=False):
     return out if with_head else [it for it, _ in out]
 
 
-def view(db, eval_id):
-    """{items:[{id, kind, ask, head, rows?, lv?, opts?}], students:[{serial, label, code, status, answers:{id: 값}}], pulled_at}"""
+def view(db, eval_id, common=False):
+    """{items:[{id, kind, ask, head, rows?, lv?, opts?}], students:[{serial, label, code, status, answers:{id: 값}}], pulled_at}
+    common(공통 QR 설문)이면 학생이 학번·이름으로 든 자리만 — 공통 QR 전에 미리 만든 인증코드 자리(옛 명렬 이름이 붙었을 수 있음)는
+    아무도 못 쓰므로 뺌(2026-12-21 선생님 화면: 위 명렬과 다른 이름·코드 줄이 '입장 전'으로 섞여 나옴)."""
     row = db.one("SELECT sheet, pulled_at FROM eval_cloud WHERE eval_id = ?", (eval_id,))
     if not row:
         raise SelfEvalError("아직 올리지 않은 반이에요.")
@@ -93,10 +95,12 @@ def view(db, eval_id):
             ans.setdefault(a["code"], {})[a["item"]] = json.loads(a["t"])
         except (TypeError, ValueError):
             pass
+    mine = {r["code"] for r in db.query("SELECT code FROM eval_selfseat WHERE eval_id = ?", (eval_id,))} if common else set()
     students = [{"serial": s["serial"], "label": s["label"] or "", "code": s["code"], "status": s["status"] or "new",
                  "answers": ans.get(s["code"], {})}
                 for s in db.query("SELECT code, label, serial, status FROM eval_seat WHERE eval_id = ? "
-                                  "ORDER BY serial IS NULL, serial, rowid", (eval_id,))]
+                                  "ORDER BY serial IS NULL, serial, rowid", (eval_id,))
+                if not common or s["code"] in mine or s["code"] in ans]
     return {"items": items, "students": students, "pulled_at": row["pulled_at"] or ""}
 
 
