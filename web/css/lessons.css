@@ -42,6 +42,13 @@
 .lp-table tr:hover .lp-plus, .lp-plus:focus-visible, .lp-plus.show { opacity: 1; }
 .lp-plus:hover { color: var(--accent); border-color: var(--accent); }
 
+/* R2 고른 자료 칸 (드라이브에서 고른 것, 차시 줄로 끌어 놓기) */
+.lp-tray { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); padding: var(--sp-2) var(--sp-3); border: 1px dashed var(--accent);
+    border-radius: var(--r-sm); background: var(--accent-soft); }
+.lp-tray-l { font-weight: 700; color: var(--accent); }
+.lp-tchip { cursor: grab; }
+.lp-tchip .lp-link { background: var(--surface); }
+
 /* 진도표 */
 .lp-wrap { overflow: auto; max-height: calc(100vh - 340px); min-height: 120px; border: 1px solid var(--line); border-radius: var(--r-sm); }
 .lp-table { border-collapse: collapse; width: 100%; font-size: var(--t-md); }
