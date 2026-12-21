@@ -155,3 +155,22 @@ body:has(.cl-cast) .modal-back { z-index: 1001; }
 .tt-group-x:hover { color: var(--danger); }
 .tt-group-save .row { gap: 6px; flex-wrap: nowrap; }
 .tt-group-save input { flex: 1; min-width: 0; }
+
+/* 디자인 P4 2차(12-21): 큰 제목 머리 — 화면 맨 위 큰 제목 36px + 흐린 설명 한 줄(보는 자리), 굴리면 17px 로 작아지고 설명 줄이 접힘(web/js/pagemotion.js) */
+.page-head { position: sticky; top: 0; z-index: 5; background: var(--bg); }
+.page-head h1 { font-size: var(--t-3xl); font-weight: 800; line-height: 1.3; letter-spacing: -0.02em; transform-origin: left center; }
+.page-head h1 small, .page-head .sub { font-size: var(--t-sm); font-weight: 500; letter-spacing: 0; color: var(--muted); }
+.page-head.page-head-collapsed { padding-block: var(--sp-2); }
+.page-head.page-head-collapsed h1 { font-size: var(--t-lg); }
+.page-head.page-head-collapsed .sub { display: none; }
+/* 칸 떠오름: 메뉴 화면을 열 때만 칸이 50ms 씩 차례로 아래에서 올라옴 */
+@keyframes motion-rise { from { opacity: 0; transform: translateY(12px); } }
+.rise-in .card, .rise-in .set-sec { animation: motion-rise var(--dur-rise) var(--ease-base) backwards; }
+.rise-in .card:nth-child(2) { animation-delay: var(--rise-step); }
+.rise-in .card:nth-child(3) { animation-delay: calc(var(--rise-step) * 2); }
+.rise-in .card:nth-child(4) { animation-delay: calc(var(--rise-step) * 3); }
+.rise-in .card:nth-child(5) { animation-delay: calc(var(--rise-step) * 4); }
+.rise-in .card:nth-child(n+6) { animation-delay: calc(var(--rise-step) * 5); }
+@media (prefers-reduced-motion: reduce) {
+    .rise-in .card, .rise-in .set-sec { animation: none; }
+}

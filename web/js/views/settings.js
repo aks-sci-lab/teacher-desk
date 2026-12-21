@@ -1014,7 +1014,7 @@ function renderSettings(pane) {
         el('h2.set-h', icon(SET_ICON[g.id]) || g.icon, g.title), el('p.set-desc', g.desc), g.build(st, pane)));
     pane.classList.add('set-pane');
     pane.append(
-        el('div.set-head',
+        el('div.set-head.page-head',
             el('div', el('h1', '설정'),
                 el('p.sub', `업무 데스크 ${st.version || ''} · 모든 자료는 이 PC 의 data 폴더에만 저장됩니다.`)),
             el('div.set-tools', saveStateBox(),

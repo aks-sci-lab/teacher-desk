@@ -52,7 +52,7 @@ function headRow() {
         type: 'button', className: mode === id ? 'on' : '', title, 'aria-pressed': String(mode === id),
         onclick: () => setMode(id),
     }, label);
-    return el('div.att-head',
+    return el('div.att-head.page-head',
         el('button.btn.small.soft', { type: 'button', title: '학급 첫 화면으로', onclick: () => showView('classroom') }, '← 우리 반 오늘'),
         el('h1', '이달 출석부'),
         stepNav({   // B2 날짜 이동 부품
