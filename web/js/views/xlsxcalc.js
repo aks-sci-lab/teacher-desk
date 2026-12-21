@@ -405,6 +405,14 @@ export function isNumericText(s) {
     return /^-?\d+(?:\.\d+)?$/.test(String(s ?? '').trim());
 }
 
+// 칸이 '글자'로 보여야 하나: 파일에 글자로 적힌 '03'·'2026-03-02' 를 안 고쳤거나, 저장 때 글자로 들어갈 '03'(앞 0)
+// → 표시 형식을 안 따르고 수식 칸과 같은 글 그대로·왼쪽 (12-21 선생님 "셀에 표시되는것과 수식창에 표시되는게 달라")
+export function keepsText(sh, r, c) {
+    const raw = sh.rows[r]?.[c];
+    if (typeof raw !== 'string' || raw === '' || raw.startsWith('=')) return false;
+    return sh.texts?.[`${r},${c}`] === raw || /^0\d/.test(raw);
+}
+
 export function normalizeSheet(sh, idx) {
     const { DEFAULT_ROWS, DEFAULT_COLS, MAX_ROWS, MAX_COLS } = XLSX_LIMITS;
     const rawRows = Array.isArray(sh.rows) && sh.rows.length ? sh.rows : [['']];
@@ -431,6 +439,7 @@ export function normalizeSheet(sh, idx) {
         fills: { ...(sh.fills || {}) },
         styles: { ...(sh.styles || {}) },
         cached: { ...(sh.cached || {}) },
+        texts: { ...(sh.texts || {}) },   // 숫자처럼 보이는 글자 칸 — 안 고쳤으면 글 그대로·왼쪽 (12-21)
         lockedSet: new Set(sh.locked || []),
         colWidths,
         truncated: !!sh.truncated,

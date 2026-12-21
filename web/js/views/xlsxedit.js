@@ -3,7 +3,7 @@ import { api } from '../api.js';
 import { el, clear, guarded, toast, download, modal } from '../ui.js';
 import { openTab, closeTab, emit } from '../shell.js';
 import {
-    evalFormula, isNumericText, normalizeSheet,
+    evalFormula, isNumericText, keepsText, normalizeSheet,
     snapshotOrig, collectDiffs, addCachedValues, rangeBounds, rangeRefText, rangeStats,
 } from './xlsxcalc.js';
 import { viewButton, drawViewButton } from '../hwp/viewmode.js';
@@ -11,7 +11,7 @@ import { buildPanel, promptRenameSheet } from './xlsxtools.js';
 import { barFolded, barPlace, setPlace } from '../edkit/bar.js';
 import { statusBar } from '../edkit/status.js';
 import { rebaseAfterSave, askOnConflict } from './xlsxsave.js';
-import { renderGrid, renderBody, scrollToCell } from './xlsxgrid.js';
+import { renderGrid, renderBody, scrollToCell, watchColumnSnap } from './xlsxgrid.js';
 import { effStyle, formatValue, styleClass, fmtDiffs, snapshotFmt, parseInput, applyFmt } from './xlsxfmt.js';
 import { attachFormulaHelp, formulaKeys, clearRefMarks } from './xlsxfx.js';
 import { layoutSnap, snapshotLayout, layoutDiffs, afterResize } from './xlsxlayout.js';
@@ -92,6 +92,7 @@ class XlsxEditor {
             this._scrollRaf = requestAnimationFrame(() => { this._scrollRaf = 0; renderBody(this); placeGridExtras(this); });
         });
         setupGridExtras(this);
+        watchColumnSnap(this);   // 열이 줄 번호 밑에 반쯤 걸리지 않게 (12-21)
         const stBar = statusBar('xlsx-status');   // D4 아래 상태 줄: 시트 탭 · 고른 칸 합계·평균 (한글 편집기와 같은 모양, edkit/status.js)
         this.sheetBar = stBar.where; this.statsEl = stBar.sum;
 
@@ -182,13 +183,14 @@ class XlsxEditor {
         const key = `${r},${c}`;
         const st = effStyle(this, sh, r, c);
         this.staleShown = false;
-        const disp = formatValue(this.displayValue(sh, r, c), st.nf);
+        const asText = keepsText(sh, r, c);   // 글자로 적힌 '03' 은 형식 안 따르고 그대로·왼쪽
+        const disp = asText ? sh.rows[r][c] : formatValue(this.displayValue(sh, r, c), st.nf);
         td.classList.toggle('stale', this.staleShown);
         txt.textContent = disp;
         const locked = sh.lockedSet.has(key);
         const cls = styleClass(this, st);
         if (td._xs !== cls) { if (td._xs) td.classList.remove(td._xs); if (cls) td.classList.add(cls); td._xs = cls; }
-        td.classList.toggle('num', !st.h && isNumericText(this.displayValue(sh, r, c)));
+        td.classList.toggle('num', !st.h && !asText && isNumericText(this.displayValue(sh, r, c)));
         td.classList.toggle('locked', locked);
         td.title = locked ? '배열 수식 칸은 엑셀에서 고쳐 주세요' : this.staleShown ? `${sh.rows[r][c]} (엑셀에서 열면 다시 계산돼요)` : (sh.rows[r][c]?.startsWith('=') ? sh.rows[r][c] : '');
     }

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { evalFormula, colLetter, rangeBounds, rangeRefText, rangeStats, rangeToTsv } from '../web/js/views/xlsxcalc.js';
+import { evalFormula, colLetter, rangeBounds, rangeRefText, rangeStats, rangeToTsv, keepsText } from '../web/js/views/xlsxcalc.js';
 
 const sampleRows = [
     ['이름', '국어', '수학', '총점'],
@@ -58,4 +58,18 @@ test('multi-cell range helpers: ref, stats, tsv', () => {
     assert.match(st, /4칸/);
     assert.match(st, /합계 345/);
     assert.equal(rangeToTsv(sh, b, (s, r, c) => s.rows[r][c]), '90\t85\n78\t92');
+});
+
+test('keepsText: 글자로 적힌 03·날짜 모양 글은 고치기 전까지 글 그대로, 앞 0 은 저장도 글이라 늘 글', () => {
+    // 12-21 선생님 "셀에 표시되는것과 수식창에 표시되는게 달라"
+    const sh = { rows: [['03', '3', '2026-03-02', '4', '007', '0.5', '=A1', '']], texts: { '0,0': '03', '0,2': '2026-03-02', '0,3': '03' } };
+    assert.equal(keepsText(sh, 0, 0), true);    // 파일에 글자 '03'
+    assert.equal(keepsText(sh, 0, 1), false);   // 숫자 3
+    assert.equal(keepsText(sh, 0, 2), true);    // 글자 날짜
+    assert.equal(keepsText(sh, 0, 3), false);   // '03' 을 '4' 로 고침 → 숫자로 봄
+    assert.equal(keepsText(sh, 0, 4), true);    // 새로 친 '007' 은 저장 때 글자
+    assert.equal(keepsText(sh, 0, 5), false);   // 0.5 는 숫자
+    assert.equal(keepsText(sh, 0, 6), false);   // 수식
+    assert.equal(keepsText(sh, 0, 7), false);   // 빈칸
+    assert.equal(keepsText({ rows: [['3']] }, 0, 0), false);   // texts 없는 새 엑셀
 });
