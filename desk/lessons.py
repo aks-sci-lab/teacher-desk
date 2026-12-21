@@ -312,9 +312,10 @@ def all_courses(db):
 
 def slot_map(db):
     """시간표 칸·브리핑 '오늘 수업' 에 띄울 '다음 차시' : {'과목|반': {course, step, no, title, links}} (반은 class_key).
-    step·links 는 브리핑 수업 작은 창의 [N차시 했어요]·자료 열기용 (12-09 학사)."""
+    step·links 는 브리핑 수업 작은 창의 [N차시 했어요]·자료 열기용 (12-09 학사), done_today 는 오늘 체크했는지."""
     ensure_schema(db)
     out = {}
+    today = date.today().isoformat()
     for c in all_courses(db):
         by_id = {s["id"]: s for s in c["steps"]}
         for cls in c["classes"]:
@@ -323,7 +324,9 @@ def slot_map(db):
             out[f"{c['subj']}|{cls}"] = {"course": c["id"], "step": sid if s else None, "no": s["no"] if s else None,
                                          "title": s["title"] if s else "", "total": len(c["steps"]),
                                          "links": (s.get("links") or [])[:3] if s else [],
-                                         "done": len(c["done"].get(cls) or {})}
+                                         "done": len(c["done"].get(cls) or {}),
+                                         # 브리핑 '오늘 남은 것'·'방금 끝난 수업 ✓' (12-21 B5): 오늘 이 반 진도를 체크했나
+                                         "done_today": today in (c["done"].get(cls) or {}).values()}
     return out
 
 
