@@ -316,7 +316,9 @@ def ask(provider, model, question, system, timeout=TIMEOUT, images=()):
         if rest > 0:
             time.sleep(rest)
         with applog.timed("ai", "CLI AI 질문", cli=TOOLS[provider][0], model=model or "기본"):
-            with tempfile.TemporaryDirectory(prefix="desk-cli-") as cwd:
+            # 2026-12-21 학교 PC: Antigravity CLI 가 끝난 뒤에도 잠깐 임시 폴더를 쥐고 있어 지우다 PermissionError(WinError 32)
+            # → 답은 받았는데 [연결] 이 '서버 오류: PermissionError' 로 실패(선생님 확인 답 12-11). 못 지운 빈 폴더는 윈도우 임시 폴더 정리에 맡김.
+            with tempfile.TemporaryDirectory(prefix="desk-cli-", ignore_cleanup_errors=True) as cwd:
                 cmd = command(provider, path, model, cwd)
                 run_cmd, stdin = with_images(provider, cmd, prompt, cwd, images)
                 try:
