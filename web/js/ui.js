@@ -392,7 +392,12 @@ export function modal({ title, body, actions = [], foot = null, wide = false, si
     // 화면 가운데에 뜨고, 머리를 끌어 옮기고, 가장자리·아래 모서리를 끌어 크기 바꾸기 (선생님 12-16). 머리 두 번 누르면 처음 자리·크기
     sizer = makeResizable(box, { minW: size === 'small' ? 300 : 360 });
     drag = makeDraggable(box, head, { onReset: () => sizer.reset() });
-    const back = el('div.modal-back', { onclick: e => { if (backdropClose && e.target === back) requestClose(); } }, box);
+    // 2026-12-21 학교 PC 원격 확인: 팝업 오른쪽 가장자리를 끌어 크기를 바꾸다 마우스가 팝업 밖에서 떨어지면 팝업이 닫혔음
+    // (누른 곳과 뗀 곳이 다르면 click 이 둘을 감싼 바깥 막에서 일어남. 글을 끌어 고르다 밖에서 떼도 같음)
+    // → 바깥 막에서 누르고 바깥 막에서 뗀 때만 닫음
+    let downOnBack = false;
+    const back = el('div.modal-back', { onclick: e => { if (backdropClose && e.target === back && downOnBack) requestClose(); downOnBack = false; } }, box);
+    back.addEventListener('pointerdown', e => { downOnBack = e.target === back; });
     // data-autosave 칸(고치면 바로 저장되는 칸)은 닫을 때 묻지 않음 (12-10 점검 고-9: 진도표 차시 이름)
     const markDirty = e => { if (guard && e.isTrusted && /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) && !e.target.closest('[data-autosave]')) dirty = true; };
     box.addEventListener('input', markDirty);
