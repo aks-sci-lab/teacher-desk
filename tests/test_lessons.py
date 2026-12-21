@@ -326,9 +326,6 @@ class LessonFiles(unittest.TestCase):
         self.assertEqual(r["kind"], "file")
 
 
-if __name__ == "__main__":
-    unittest.main()
-
 
 class LessonDrive(ApiBase):
     """R2 드라이브 고르기: 작은 창만 구글 스크립트 허용, 고른 파일은 고른 자료 칸 → 차시."""
@@ -347,7 +344,7 @@ class LessonDrive(ApiBase):
         s, r = self.req("GET", "/api/lessons")
         c = next(x for x in r["courses"] if x["id"] == cid)
         self.assertEqual([f["kind"] for f in c["inbox"]], ["slide", "doc"])
-        self.assertFalse(r["drive"])                       # 열쇠를 아직 안 넣음
+        self.assertTrue(r["drive"])                        # 선생님 구글 열쇠가 기본값
         s, _ = self.req("POST", f"/api/lessons/inbox/{c['inbox'][0]['id']}/place", {"step": b})
         self.assertEqual(s, 200)
         self.assertEqual(lessons.course(db, cid)["steps"][1]["links"][0]["title"], "1차시 슬라이드")
@@ -377,3 +374,16 @@ class LessonDrive(ApiBase):
         r.read()
         self.assertNotIn("apis.google.com", r.getheader("Content-Security-Policy"))   # 데스크 화면은 그대로
         c.close()
+
+    def test_default_keys(self):
+        """선생님 구글 프로젝트 열쇠가 기본값으로 들어 있음(공개 값) — 클라이언트 번호 앞자리 = 프로젝트 번호."""
+        from desk import lessondrive
+        self.assertTrue(lessondrive.ready({}))
+        i = lessondrive.ids({})
+        self.assertTrue(i["client_id"].startswith(lessondrive.APP_ID + "-"))
+        self.assertTrue(i["client_id"].endswith(".apps.googleusercontent.com"))
+        self.assertRegex(i["api_key"], r"^AIza[0-9A-Za-z_-]{35}$")
+
+
+if __name__ == "__main__":
+    unittest.main()
