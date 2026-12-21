@@ -21,7 +21,8 @@ import { floatNote } from '../floatnote.js';
 import { memoTabs } from './msgrelated.js';
 import { memoView, viewToggle } from './msgchat.js';
 import { memoImages } from './msgimages.js';
-import { attachChip, recFor, setupAttach, prepareFiles, MAX_FILES } from './msgattach.js';
+import { attachChip, setupAttach, prepareFiles, MAX_FILES } from './msgattach.js';
+import { memoAttachList } from './msgattnames.js';
 import { undoToast, finishedText } from '../undo.js'; import { store } from '../store.js';
 
 const TWO_COLUMNS_BELOW = 1600;   // 화면 너비가 이보다 좁으면 2칸 (15.6인치 노트북 125~150% = 2칸, 24인치 = 3칸, REVAMP Q5)
@@ -293,8 +294,7 @@ async function renderDetail(box) {
     const it = state.detail.it;
     const m = state.memos.find(x => x.id === id) || it;
     const who = senderPeople(m);
-    const got = it.attach_files || [];   // 업무 데스크가 받아 업무 폴더로 옮긴 첨부 (0.6.36)
-    const names = [...new Set([...(it.attach_names || []), ...got.map(f => f.name)])];
+    const files = memoAttachList(it);   // 쪽지에 적힌 첨부 + 받아 둔 기록 (날짜 붙은 사본은 한 칸으로, 12-21)
     const body = (it.body || '').replace(/\n*\((?:보낸|받는) 사람:[^\n]*\)\s*$/, '').replace(/\n*\(첨부 파일:[^\n]*\)[ \t]*/, '');
     const canReply = state.box === 'cool' && it.source === 'cool' && m.who?.name;
     // 메신저 모양: 위는 받은 쪽지, 아래는 바로 답장 쓰는 칸 (선생님 2026-12-04 "메신저 웹앱 안에서 메신저 형태로")
@@ -314,8 +314,8 @@ async function renderDetail(box) {
         memoTabs(it, memoView(it, { title: it.title, ai: m.ai_line ? el('div.md-ai', '✦ ', m.ai_line) : null, body, rest: [
             memoImages(it),   // 12-08 쪽지 안 그림(공문 캡처·QR)을 글 아래에
             // 0.6.134 선생님 "첨부파일은 있는 그대로 표시": 글로 풀지 않고 파일 이름 그대로 (AI 요약도 하지 않음)
-            names.length ? el('div.md-files', el('strong.small', `📎 첨부 ${names.length}개`),
-                el('div.md-chips', names.map(n => attachChip(n, recFor(got, n), it, canReply ? m.who.name : ''))),
+            files.length ? el('div.md-files', el('strong.small', `📎 첨부 ${files.length}개`),
+                el('div.md-chips', files.map(f => attachChip(f.name, f.rec, it, canReply ? m.who.name : ''))),
                 el('p.small.muted.md-files-tip', it.source === 'cool'
                     ? '이름을 누르면 떠 있는 문서 창으로 열립니다 (안 받은 첨부는 쿨메신저가 받아 옴). 창 위 [↩ 답장에 첨부]로 고친 파일을 붙여 답장하고, [📁 … 에 저장]은 추천 폴더에 바로 넣습니다 ([▾] 로 다른 폴더).'
                     : '받아 둔 첨부는 누르면 떠 있는 문서 창으로 열립니다.')) : null,
