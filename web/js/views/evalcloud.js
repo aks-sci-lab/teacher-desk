@@ -59,13 +59,13 @@ function evalRow(e, paint) {
     const done = guarded(async (action, msg, extra) => { const r = await post(action, extra); toast(typeof msg === 'function' ? msg(r) : msg); paint(); });
     const closes = e.status === 'open' && e.closes_at ? ` · ${clock(e.closes_at)}까지` : '';
     return el('li.ecl-row',
-        el('div.ecl-main', el('b', e.title), el('span.ecl-st', { dataset: { st: e.status } }, STATUS[e.status] || e.status),
+        el('div.ecl-main', el('b', e.title), e.class_name ? el('span.small', e.class_name) : null, el('span.ecl-st', { dataset: { st: e.status } }, STATUS[e.status] || e.status),
             el('span.small.muted', `입장 ${e.entered}/${e.seats} · 제출 ${e.submitted}${closes}${e.pulled_at ? ` · 받아 온 시각 ${whenLabel(e.pulled_at)}` : ''}`)),
         el('div.row',
             e.status === 'open'
                 ? el('button.btn.small', { type: 'button', onclick: () => done('close', '닫았어요. 학생은 더 쓸 수 없어요.') }, '닫기')
                 : el('button.btn.small.primary', { type: 'button', onclick: () => askHours('열기', h => done('open', `${h}시간 동안 열었어요.`, { hours: h })) }, '열기'),
-            el('button.btn.small', { type: 'button', onclick: () => done('pull', r => `답 ${r.answers}개·AI 질문 ${r.questions}개를 받아 왔어요.`) }, '답 받아 오기'),
+            el('button.btn.small', { type: 'button', onclick: () => done('pull', r => `새 답 ${r.answers}개·AI 질문 ${r.questions}개를 받아 왔어요. 이 PC 에 답이 모인 학생 ${r.students_with_answers ?? 0}명.`) }, '답 받아 오기'),
             el('button.btn.small', { type: 'button', onclick: () => { copy(e.url); toast('학생 주소를 복사했어요.'); } }, '주소 복사'),
             el('button.btn.small.danger', { type: 'button', onclick: async () => {
                 if ((await askConfirm('클라우드에서 이 평가를 지울까요?\n학생이 쓴 답이 클라우드에서 사라져요. 먼저 [답 받아 오기]로 이 PC 에 받아 두었는지 확인하세요. (이 PC 에 받아 둔 답은 남아요)', { title: '클라우드에서 평가 지우기', ok: '지우기', danger: true }))) done('delete', '클라우드에서 지웠어요.');

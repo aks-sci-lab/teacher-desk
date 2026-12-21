@@ -54,7 +54,7 @@ export function selfView(wb) {
     const cls = (d.classes || []).find(c => c.current) || {};
     const pull = guarded(async () => {
         const r = await api.post(`/api/evalwb/${d.id}/class`, { action: 'pull' });
-        if (r.pulled) toast(`답 ${r.pulled.answers}개를 받아 왔어요.`);
+        if (r.pulled) toast(`새 답 ${r.pulled.answers}개를 받아 왔어요. 이 PC 에 답이 모인 학생 ${r.pulled.students_with_answers ?? 0}명.`);
         await load();
         await wb.reload();
     });
