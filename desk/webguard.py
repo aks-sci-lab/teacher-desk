@@ -298,6 +298,8 @@ def make_handler(app):
                     return self.open_web(url)
                 if url.path == gdrive.REDIRECT_PATH and method == "GET":
                     return self.oauth_return(url)   # 구글 로그인에서 돌아옴 (토큰 대신 한 번 쓰는 state 로 확인)
+                if url.path in ("/drivepick/", "/drivepick/app.js") and method == "GET":
+                    return self.drive_pick(url.path)   # 수업 진도표 R2: 드라이브 고르기 작은 창 (구글 스크립트는 이 창 CSP 에만)
                 if url.path.startswith("/api/"):
                     if not secrets.compare_digest(self.headers.get("X-Desk-Token", ""), app.token):
                         raise ApiError(401, "화면을 새로 고침하세요 (서버가 다시 시작되었습니다)")
@@ -343,6 +345,15 @@ def make_handler(app):
             self.send_header("Referrer-Policy", "no-referrer")
             self.send_header("Content-Length", "0")
             self.end_headers()
+
+        def drive_pick(self, path):
+            from . import lessondrive
+            if path.endswith("app.js"):
+                return self.send_bytes(200, (lessondrive.PAGE_DIR / "app.js").read_bytes(), "application/javascript; charset=utf-8",
+                                       {"Cache-Control": "no-cache"})
+            self.send_bytes(200, lessondrive.page(app.token, app.config), "text/html; charset=utf-8",
+                            {"Content-Security-Policy": lessondrive.CSP, "Cache-Control": "no-store",
+                             "X-Frame-Options": "DENY", "Referrer-Policy": "strict-origin-when-cross-origin"})
 
         def oauth_return(self, url):
             q = {k: v[-1] for k, v in parse_qs(url.query).items()}
