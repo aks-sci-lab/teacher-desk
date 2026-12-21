@@ -33,6 +33,7 @@
   - 2026-12-11 줄·칸 **지우기**는 합친 칸 표도 풂(`web/js/hwp/rowcol.js`): 가짜 표(세로·가로 합친 칸)에선 너비가 맞았음. 지운 뒤 `sane()`(줄마다 너비 합 같음)·줄/칸 수를 재서 틀어지면 오류 → `change` 가 되돌림. 표 통째 지우기 `deleteTableControl(sec, pp, ctrl)`.
   - K4a(12-21) **더하기**도 풂(`rowcol.js insert`, 엔진 0.9.2): 합친 칸 안에 넣으면 그 칸이 늘고 끝 아래면 그대로, 가로로 합친 줄 아래에 넣으면 새 줄도 같은 모양으로 합쳐짐. `hasMerged`·`plainTable`·`TABLE.rowBelow/colRight/deleteRow/deleteCol` 은 없앰 → 줄·칸 일은 모두 `rowcol.js`(블록 `{table,r1,c1,r2,c2}`). 표 나누기 `splitTable(sec,pp,ctrl,줄)` 은 0줄·끝 줄·합친 칸이 걸친 줄에서 **Error 가 아닌 값**을 던짐(message 없음) → 미리 막고 감쌈. 뒤 표는 `backParaIdx` 문단의 컨트롤 0, 두 표 사이 빈 문단 하나. `mergeTableWithNext` 는 사이에 글이 있으면 던지고, 칸 수가 달라도 붙지만 너비가 다르면 줄마다 틀어짐. 둘 다 경로판 없음.
 - 칸을 더해도 표 너비 그대로: 모든 칸 **파일 너비**를 같은 비율로 줄임(`rowcol.js keepWidth`, 합친 칸 표도 줄마다 반올림 차이뿐). (0.6.46 → K4a)
+- K4b 블록 계산은 한컴처럼 **결과 칸(맨 아래 빈 줄·맨 오른쪽 빈 칸)까지 블록에 넣어야** 함, 없으면 막음. 칸 블록 Ctrl+Shift+S 는 저장(Ctrl+S)보다 먼저 봄(`hwpkeys.js`). 크롬 보통 탭이 Ctrl+Shift+A 를 가져가는지는 학교 PC 확인.
 - 새 표 줄 높이가 빠듯함 — 아직 남은 일. (HANDOFF)
 - 문단 여백: 엔진이 읽을 땐 px, 넣을 땐 1pt=200 (`pxToPt`·`PARA_UNIT_PER_PT`). 읽은 값을 그대로 넣으면 틀어짐. (0.6.46)
 

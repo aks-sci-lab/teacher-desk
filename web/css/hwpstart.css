@@ -70,3 +70,27 @@
 .hwp-rc-add .hwp-rc-opt:is(:hover, :focus-visible, .on) { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); outline: none; }
 .hwp-rc-add .hwp-field { margin-top: 10px; }
 .hwp-rc-addbar { position: absolute; z-index: 5; pointer-events: none; background: var(--accent); border-radius: var(--r-pill); opacity: .9; }
+/* K4b 표/셀 속성 창 (web/js/views/hwptable.js): 왼쪽 작은 표 그림의 선을 눌러 테두리 고르기 — 쪽 모양 창(.hwp-pg)과 같은 틀 */
+.hwp-tp-box { position: relative; width: 168px; height: 112px; margin: 10px 12px; }
+.hwp-tp-grid { position: absolute; inset: 0; display: grid; background: var(--surface); }
+.hwp-tp-edge { position: absolute; padding: 0; border: 0; background: transparent; cursor: pointer; border-radius: var(--r-sm); z-index: 1; }
+.hwp-tp-edge:is(:hover, :focus-visible) { background: var(--accent-soft); outline: none; }
+.hwp-tp-edge i { position: absolute; pointer-events: none; }
+.hwp-tp-edge:is(.top, .bottom, .innerH) { left: -4px; right: -4px; height: 16px; transform: translateY(-50%); }
+.hwp-tp-edge:is(.top, .bottom, .innerH) i { left: 4px; right: 4px; top: 50%; }
+.hwp-tp-edge:is(.left, .right, .innerV) { top: -4px; bottom: -4px; width: 16px; transform: translateX(-50%); }
+.hwp-tp-edge:is(.left, .right, .innerV) i { top: 4px; bottom: 4px; left: 50%; }
+.hwp-tp-edge.top { top: 0; } .hwp-tp-edge.bottom { top: 100%; } .hwp-tp-edge.innerH { top: 50%; }
+.hwp-tp-edge.left { left: 0; } .hwp-tp-edge.right { left: 100%; } .hwp-tp-edge.innerV { left: 50%; }
+.hwp-tp-pre { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; width: 100%; }
+.hwp-tp-pre button, .hwp-tp-lines button { min-height: 28px; padding: 0 4px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface); color: var(--ink); font: inherit; font-size: var(--t-sm); cursor: pointer; }
+.hwp-tp-pre button:disabled { opacity: .5; cursor: not-allowed; }
+.hwp-tp-pre button:is(:hover, :focus-visible):not(:disabled) { border-color: var(--accent); color: var(--accent); outline: none; }
+.hwp-tp-lines { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; }
+.hwp-tp .hwp-field select { justify-self: start; min-width: 8em; }
+.hwp-tp-lines button:is(:hover, :focus-visible) { border-color: var(--line-strong); outline: none; }
+.hwp-tp-lines button.on { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
+.hwp-tp-ln svg { display: block; width: 100%; height: 18px; }
+.hwp-grp h4 .hwp-grp-more { margin-left: auto; min-width: 26px; min-height: 24px; }   /* [표] 묶음 이름 줄 끝 '표/셀 속성' (K4b) */
+.hwp-grp h4 .hwp-bcount { margin-left: auto; }
+.hwp-grp h4 .hwp-bcount + .hwp-grp-more { margin-left: 6px; }

@@ -66,6 +66,12 @@ test('확인용 문서: 글자 모양·표(합친 칸 줄·칸 넣기·나누기
         assert.equal(PIC.listOnPage(back, 0).length, 1, `${ext} 다시 열어도 1쪽에 그림`);
         assert.ok(fileEven(back, 0, c.para, c.ctrl) && fileEven(back, 0, d.para, d.ctrl), `${ext} 다시 열어도 ⑧ 두 표 너비가 줄마다 같음`);
         assert.equal(JSON.parse(back.getTableCellBboxes(0, c.para, c.ctrl, 0)).find(k => k.row === 0 && k.col === 1).colSpan, 3, `${ext} ⑧ 합친 칸 세 칸`);
+        const e = r.tables[4], cellAt = (rr, cc) => JSON.parse(back.getTableCellBboxes(0, e.para, e.ctrl, 0)).find(k => k.row === rr && k.col === cc).cellIdx;   // K4b ⑨
+        assert.deepEqual([[0, 3], [3, 0], [3, 3]].map(([rr, cc]) => back.getTextInCell(0, e.para, e.ctrl, cellAt(rr, cc), 0, 0, 20)), ['6', '12', '45'], `${ext} ⑨ 블록 합계`);
+        assert.equal(JSON.parse(back.getCellProperties(0, e.para, e.ctrl, cellAt(0, 0))).borderTop.width, 7, `${ext} ⑨ 바깥 굵은 선`);
+        assert.equal(JSON.parse(back.getTableProperties(0, e.para, e.ctrl)).repeatHeader, true, `${ext} ⑨ 제목 줄 반복`);
+        back.insertTextInCell(0, e.para, e.ctrl, cellAt(0, 0), 0, 0, '1');
+        assert.ok(JSON.parse(back.recalculateTableFormulas(0, e.para, e.ctrl, cellAt(0, 0), true)).changed.length >= 3, `${ext} ⑨ 다시 열어도 계산식`);
         const pg = readPage(back, 0, 0);   // G1(K3): 가로 용지·머리말·꼬리말·쪽 번호
         assert.equal(pg.paper.landscape, true, `${ext} 가로 용지`);
         assert.equal(pg.head.text, '한컴 확인용 문서 — 머리말', `${ext} 머리말`);

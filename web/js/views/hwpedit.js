@@ -13,7 +13,7 @@ import * as S from '../hwp/selection.js';
 import * as CB from '../hwp/cellblock.js';
 import * as BL from './hwpblock.js';
 import * as MN from './hwpmenu.js'; import * as MEMO from './hwpmemo.js'; import * as CLIP from './hwpclip.js';   // 12-15 메모, K2 붙이기
-import * as RD from '../hwp/rowdel.js'; import * as G from '../hwp/grips.js';
+import * as RD from '../hwp/rowdel.js'; import * as G from '../hwp/grips.js'; import { recalcAt } from '../hwp/tableprops.js';   // K4b 계산식 다시
 import { shrinkHwpx } from '../hwp/shrink.js';
 import { loadRhwp, scopeSvgIds, pageSlots, writeSlot, slotLabel, charProps, paraProps, rulerMarks, rulerProps, pxToPt, applyChar, applyPara, TABLE, PIC, HU_PER_CM } from '../hwp/core.js';
 import { planHelper } from '../hwp/dockplan.js'; import { answerToDoc, writeBlocks, writeMany } from '../hwp/bodyput.js';
@@ -1772,7 +1772,7 @@ class Editor {
             const p = fn(this.caret);
             if (!p) return null;
             if (p._deferred) { this.hasDeferred = true; delete p._deferred; }
-            this.caret = p;
+            this.caret = p; recalcAt(this.doc, p);   // K4b: 표 칸 숫자를 고치면 그 표 계산식(블록 합계 등) 다시
         }, { typing, hint, fast }))();
         if (!fast) {
             const s = this.slotOf(this.caret);   // Enter 로 새 문단에 오면 '고른 곳'도 그 문단으로

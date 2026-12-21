@@ -5,6 +5,7 @@
 import { PIC, HU_PER_CM } from './core.js';
 import { deleteRows, insert, splitTable } from './rowcol.js';
 import { readPage, writePage } from './pageops.js';
+import { write as writeTable, blockCalc } from './tableprops.js';
 
 function check(r) {
     const o = typeof r === 'string' ? JSON.parse(r) : r;
@@ -79,10 +80,18 @@ export function buildCheckDoc(doc, img, when = '') {
     insert(doc, one(c, 0, 1), 'below');   // 왼쪽 합친 칸 안 → 세 줄 높이
     insert(doc, one(c, 1, 1), 'right');   // 윗줄 합친 칸 안 → 세 칸 너비
     const back = splitTable(doc, one(c, 4, 0));
+    // K4b: 표/셀 속성 창·블록 합계와 같은 길 — 바깥 굵은 파랑 선, 윗줄 연파랑·제목 줄 반복, 맨 아래 줄·맨 오른쪽 칸 블록 합계(계산식)
+    addPara(doc, '⑨ 표(K4b): 바깥 선이 굵은 파랑, 윗줄이 연파랑, 맨 오른쪽 칸 6·15·24, 맨 아래 줄 12·15·18·45 이면 됨. 1 을 11 로 고쳐 합계가 16·22·55 로 바뀌면 더 좋음');
+    const t9 = check(doc.createTable(0, addPara(doc, ''), 0, 4, 4)), e = { para: t9.paraIdx, ctrl: t9.controlIdx };
+    for (let i = 0; i < 9; i++) cellText(doc, e.para, e.ctrl, Math.floor(i / 3) * 4 + (i % 3), String(i + 1));   // 맨 아래 줄·맨 오른쪽 칸은 비움(합계 자리)
+    const all = { table: key(e), r1: 0, c1: 0, r2: 3, c2: 3, ar: 0, ac: 0 }, thick = { type: 1, width: 7, color: '#0070c0' };
+    writeTable(doc, all, { edges: { top: thick, bottom: thick, left: thick, right: thick }, repeat: true, headRows: 1 });
+    writeTable(doc, { ...all, r2: 0 }, { fill: '#ddebf7' });
+    blockCalc(doc, all, 'SUM');
     // 그림은 문단을 다 만든 뒤에 넣음: 글자 수(getParagraphLength)는 그림을 세지 않아서, 그림 뒤에서 문단을 나누면 그림이 다음 문단으로 딸려 감
     PIC.insertAt(doc, { sec: 0, para: p3, off: doc.getParagraphLength(0, p3), cell: null }, img.bytes, img.ext, img.w, img.h, 2 * HU_PER_CM, '확인용 그림');
     // 제목 모양은 맨 끝에: 먼저 바꾸면 그 뒤에 나눈 문단들이 제목 글자 모양(굵게·16pt)을 이어받음
     check(doc.applyCharFormat(0, 0, 0, title.length, JSON.stringify({ bold: true, fontSize: 1600 })));
-    return { pages: doc.pageCount(), tables: [a, b, c, { para: back.para, ctrl: 0 }], picPara: p3 };
+    return { pages: doc.pageCount(), tables: [a, b, c, { para: back.para, ctrl: 0 }, e], picPara: p3 };
 }
 

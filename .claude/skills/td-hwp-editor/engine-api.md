@@ -72,6 +72,12 @@
 - `getValidationWarnings()` 는 가짜 hwpx 에도 `LinesegArrayEmpty` 61개 → 안 씀.
 - 칸 경계가 줄마다 다른 표(합친 칸 없음)를 합친 칸으로 봄(한컴처럼 칸 주소를 나눔). 0.9.1 은 이런 표에 줄을 넣으면 파일에만 새 줄이 +1,500 HWPUNIT 넓었음(화면은 같음) — 0.9.2 는 맞음, K4a 에서 넣기를 풂.
 
+### 표 속성·계산식 (K4b 2026-12-21 잼, 0.9.2)
+- `getCellProperties` 테두리 `{type, width, color}`: type 0 없음·1 실선·2 점선·3 파선·4 일점쇄선·5 이점쇄선·6 긴 파선·7 원형 점선·8 이중·9 가는+굵은·10 굵은+가는·11 삼중·12~16 물결·3D(hwpx 이름 NONE·SOLID·DOT·DASH… 그대로), width 는 0~15 번호(0.1·0.12·0.15·0.2·0.25·0.3·0.4·0.5·0.6·0.7·1·1.5·2·3·4·5mm). 칸 한쪽을 바꾸면 **이웃 칸 맞은쪽도 같이** 바뀌고 hwp·hwpx 저장 뒤 남음.
+- `setTableProperties` 의 테두리 값(borderLeft 등)은 칸과 같은 테두리 모양 번호를 같이 써서 칸 선까지 바뀜 → 테두리는 칸에만 씀. 칸 안 여백은 칸에 `applyInnerMargin:true` + padding*(HWPUNIT, 1mm≈283).
+- `pageBreak` 0 나누지 않음·1 셀 단위로 나눔(줄 사이에서만 쪽을 넘김, hwpx TABLE)·2 나눔(칸 글도 쪽을 넘김, hwpx CELL) — 쪽에 걸친 표로 잼. 새 표는 0. 제목 줄 반복은 `repeatHeader:true` + 그 줄 칸 `isHeader:true`(node 에서도 다음 쪽에 다시 나옴).
+- 계산식: `setTableCellFormula(sec, pp, ctrl, cellIdx, '=SUM(A1:C1)', '%g')` → hwpx `fieldBegin type="FORMULA"` 저장 뒤 남음. 형식 `%g`(6자리, 2.333333)·`%.2f`·끝에 `,` 면 세 자리 쉼표. `1,000` 은 1000 으로, 글은 0 으로 셈(문단 여럿인 칸은 첫 문단만). AVG·AVERAGE·PRODUCT 됨, 빈 칸만이면 SUM 0·PRODUCT 1. **값을 고쳐도 저절로 다시 안 함** → `recalculateTableFormulas(sec, pp, ctrl, 고친 칸, true)`(계산식 없는 표 0.004ms). 경로판(표 속 표) 없음.
+
 ## 엔진 한계·이상한 점 (0.9.1, 0.9.2 도 같음 — 따로 적은 것 빼고)
 - (0.9.1 만) **칸이 합쳐진 표**에 줄·칸을 더하면 열 너비가 틀어졌음 → 0.9.2 는 맞아 K4a 에서 풂. 넣고·지운 뒤 파일 너비는 늘 잼(`rowcol.js fileWidths`·`tablecheck.js`).
 - 문단 끝 글자 모양을 바꾼 뒤 그 끝에서 `splitParagraph` 하면 새 문단이 그 모양을 이어받음 (한글과 같음).

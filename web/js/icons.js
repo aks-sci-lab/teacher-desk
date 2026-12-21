@@ -79,6 +79,7 @@ const PATHS = {
     vtop: '<rect x="3.6" y="3.6" width="16.8" height="16.8" rx="1.2"/><path d="M7.2 7.8 h9.6 M7.2 11.4 h9.6"/>',
     vmid: '<rect x="3.6" y="3.6" width="16.8" height="16.8" rx="1.2"/><path d="M7.2 10.2 h9.6 M7.2 13.8 h9.6"/>',
     vbot: '<rect x="3.6" y="3.6" width="16.8" height="16.8" rx="1.2"/><path d="M7.2 12.6 h9.6 M7.2 16.2 h9.6"/>',
+    tprops: '<rect x="3.6" y="4.8" width="16.8" height="14.4" stroke-width="2.6"/><path d="M3.6 12 h16.8 M12 4.8 v14.4" stroke-dasharray="2 2"/>',   // K4b 표/셀 속성 (굵은 바깥 선)
     merge: '<rect x="3.6" y="6" width="16.8" height="12"/><path d="M7.2 12 h9.6 M9.6 9.6 l-2.4 2.4 2.4 2.4 M14.4 9.6 l2.4 2.4 -2.4 2.4"/>',
     indent: '<path d="M9.6 4.8 h10.8 M3.6 9.6 h16.8 M3.6 14.4 h16.8 M3.6 19.2 h16.8"/><path d="M3.6 3 l3 1.8 L3.6 6.6"/>',
     outdent: '<path d="M3.6 4.8 h16.8 M9.6 9.6 h10.8 M9.6 14.4 h10.8 M9.6 19.2 h10.8"/><path d="M6.6 12.6 3.6 14.4 l3 1.8"/>',

@@ -10,6 +10,7 @@
 | `web/js/hwp/tablecheck.js` | E1: 줄·칸 넣기·지우기 뒤 **파일에 적힌** 칸 너비(`getCellProperties` width)를 줄마다 더해 틀어지면 오류(`keepShape`·`fileEven`). `rowcol.js`(줄·칸 넣기·지우기·표 나누기/붙이기, K4a)가 씀 | 아니요 |
 | `web/js/hwp/exportcheck.js` | E1: `exportChecked(doc, ext)` — 0.9.2 `exportHwp(x)WithReport` 로 저장하고 손실 보고(`loss`)를 같이, 옛 엔진이면 그냥 저장. `lossText`(알림 글)·`lossFields`(서버에 개수·종류 이름만) | 아니요 |
 | `web/js/hwp/checkdoc.js` | E1: '한컴 확인용 파일' 가짜 문서 만들기(`buildCheckDoc`) — 앱이 쓰는 길(TABLE·RC·PIC)로 | 아니요 |
+| `web/js/hwp/tableprops.js`·`web/js/views/hwptable.js` | K4b(12-21): 표/셀 속성 읽기·쓰기(`read`·`write` — 바꾼 선·값만, 칸 변이 바깥 선인지 안쪽 선인지 `edgeOf`), 블록 계산(`calcPlan`·`blockCalc` — 맨 아래 빈 줄·맨 오른쪽 빈 칸에 계산식), 다시 계산(`recalc`·`recalcAt`, `hwpedit.js caretEdit`·`hwpblock.js act` 가 부름). 창은 `hwptable.js open(ed, 'border'|'table')`·`calc(ed, kind)` | 창만 |
 | `web/js/views/hwpbar.js`·`hwpkeys.js`·`hwpdlg.js` | K0(12-14)에 `hwpedit.js` 에서 꺼냄: 왼쪽 막대(`buildBar`, 막대 자리), 단축키(`editorKey(ed, e)`, `KEYS`), 글자·문단·그림·표·줄칸 작은 창(`DL.*`) | 예 |
 | `web/js/edkit/bar.js` | D2(12-14) 한글·엑셀 막대 틀 하나: `barBtn`(kind big·sm·named·q·mini), `group`(이름 줄 `.head`, 표 칸 안 `.ctx`), `fileHead`(« 접기), `quickBox`, `keysList`, `setFold`·`barFolded`(두 편집기 같은 기억), `panel`(» 펴기). 새 단추는 묶음마다 '작은 단추 한 줄 + 창 단추 하나', 처음 보는 기능은 `named` | 예 |
 | `web/js/icons.js`·`web/js/ctxmenu.js`·`web/css/editor.css` | D1(12-14): 막대 그림은 앱 아이콘 한 벌(24칸, 값이 `<` 면 SVG 조각 — `picOf`), 오른쪽 클릭은 앱 공통 `showMenu`(`keys`·`on`·`need`·`fn`), 편집기 CSS 는 editor.css(desk.css 바로 다음) — 엑셀 편집기도 같이 씀 | 예 |
