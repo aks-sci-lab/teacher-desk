@@ -1,16 +1,23 @@
 // 표의 줄·칸 지우기 (2026-12-11 선생님 "셀 삭제도 만들어줘", 한글 Alt+Delete '줄/칸 지우기'와 같게)
+// + K4(12-21): 줄·칸 넣기(Alt+Insert·Ctrl+Enter — 합친 칸 표·표 속 표도), 표 나누기 Ctrl+N,A · 표 붙이기 Ctrl+N,Z
 // - 지금 칸(합친 칸이면 그 칸이 걸친 줄·칸 모두) 또는 칸 블록(F5·끌기)이 걸친 줄·칸을 한꺼번에 지움.
 // - 합친 칸이 있는 표도 됨: 지운 뒤 줄마다 너비 합이 같은지 재서, 표 모양이 틀어지면 오류 → Editor.change 가 되돌림.
 //   E1(12-14): 화면 너비만이 아니라 파일에 적힌 칸 너비로도 잼 (tablecheck.js — 화면은 멀쩡한데 파일만 틀어지는 일이 있었음).
 // - 줄(칸)을 모두 지우려 하면 막고 '표 지우기'를 권함. 표 지우기는 표를 통째로 없앰.
 // 여기 함수들은 DOM 없이 rhwp 문서(doc)만 다뤄 Node 에서 시험함 (tests/hwp_rowcol.test.mjs). 돌려주는 값은 지운 뒤 커서 자리.
 import { tableCells, tableApi, cellPath } from './cellblock.js';
-import { fileEven } from './tablecheck.js';
+import { fileEven, widthsEven, FILE_TOL, ADD_ERR } from './tablecheck.js';
 
 function check(r) {
     const o = typeof r === 'string' ? JSON.parse(r) : r;
     if (o && o.ok === false) throw new Error(o.error || o.message || '한글 엔진이 거절했습니다');
     return o;
+}
+// 엔진이 Error 가 아닌 것을 던지기도 함(나눌 수 없는 줄 등) → 알아듣는 말로
+function run(fn, msg) {
+    let r;
+    try { r = fn(); } catch (e) { throw new Error(e instanceof Error && e.message ? e.message : msg); }
+    return check(r);
 }
 export const SHAPE_ERR = '이 표는 지우면 모양이 틀어져서 지우지 않았어요. 한글 프로그램에서 지워 주세요.';
 
@@ -73,4 +80,69 @@ export function previewBlock(doc, b, axis) {
     if (axis === 'col') return { ...b, r1: 0, r2: rows - 1 };
     if (axis === 'table') return { ...b, r1: 0, c1: 0, r2: rows - 1, c2: cols - 1 };
     return b;
+}
+
+// ---- 줄·칸 넣기 (K4, 한컴 '줄/칸 추가하기' Alt+Insert · 표 칸 Ctrl+Enter) ----
+// 합친 칸 표·표 속 표도 됨: 엔진 0.9.2 는 한컴처럼 합친 칸 안에 넣으면 그 칸을 늘리고, 끝에 넣으면 그대로 둠(tests/hwp_rowcol.test.mjs).
+// 넣은 뒤 줄·칸 수가 꼭 n 만큼 늘었는지, 하기 전에 고른 표였으면 파일에 적힌 칸 너비가 줄마다 같은지(화면 너비도) 재서 틀어지면 오류 → Editor.change 가 되돌림.
+// 칸을 넣어도 표 너비는 그대로(모든 칸을 같은 비율로 줄임 — 쪽 밖으로 넘치지 않게). 돌려주는 값은 처음 고른 칸 자리.
+export const ADD_MAX = 20;
+export const WHERE = { above: ['row', false], below: ['row', true], left: ['col', false], right: ['col', true] };
+
+// 줄마다 파일에 적힌 칸 너비 합(sum)과 칸마다 너비(w) — 칸 속성 경로판이 있어 표 속 표도 잼
+export function fileWidths(doc, table, cells = tableCells(doc, table)) {
+    const t = tableApi(doc, table);
+    const sum = new Array(gridSize(cells).rows).fill(0), w = new Map();
+    for (const k of cells) {
+        const v = JSON.parse(t.getProps(k.cellIdx)).width || 0;
+        w.set(k.cellIdx, v);
+        for (let r = k.row; r < k.row + k.rowSpan; r++) sum[r] += v;
+    }
+    return { sum, w };
+}
+
+export function insert(doc, b, where = 'below', n = 1) {
+    const [axis, after] = WHERE[where] || WHERE.below;
+    n = Math.max(1, Math.min(ADD_MAX, Math.round(+n) || 1));
+    const t = tableApi(doc, b.table);
+    const before = tableCells(doc, b.table), size = gridSize(before), f0 = fileWidths(doc, b.table, before);
+    const wasSane = sane(before), wasEven = widthsEven(f0.sum);
+    const at = axis === 'row' ? (after ? b.r2 : b.r1) : (after ? b.c2 : b.c1);
+    for (let i = 0; i < n; i++) run(() => (axis === 'row' ? t.insRow(at, after) : t.insCol(at, after)), ADD_ERR);
+    if (axis === 'col') keepWidth(doc, b.table, Math.max(...f0.sum));
+    const cells = tableCells(doc, b.table), now = gridSize(cells);
+    const grew = axis === 'row' ? now.rows === size.rows + n && now.cols === size.cols : now.cols === size.cols + n && now.rows === size.rows;
+    if (!grew || (wasSane && !sane(cells)) || (wasEven && !widthsEven(fileWidths(doc, b.table, cells).sum))) throw new Error(ADD_ERR);
+    return caretAt(doc, b.table, b.r1 + (axis === 'row' && !after ? n : 0), b.c1 + (axis === 'col' && !after ? n : 0));
+}
+
+function keepWidth(doc, table, w0) {
+    const { sum, w } = fileWidths(doc, table);
+    const w1 = Math.max(...sum), k = w0 / w1;
+    if (!(w0 > 0) || w1 <= w0 + FILE_TOL) return;
+    const deltas = [...w].map(([cellIdx, v]) => ({ cellIdx, widthDelta: Math.round(v * k) - v })).filter(x => x.widthDelta);
+    if (deltas.length) check(tableApi(doc, table).resize(JSON.stringify(deltas)));
+}
+
+// ---- 표 나누기·붙이기 (K4, 한컴 [표 나누기] Ctrl+N,A · [표 붙이기] Ctrl+N,Z) — 본문 표만(엔진에 표 속 표 판이 없음) ----
+// 나누기: 고른 칸의 줄부터 아래를 새 표로 (두 표 사이엔 빈 문단 하나). 커서는 아래 표의 같은 칸
+export function splitTable(doc, b) {
+    const t = tableApi(doc, b.table);
+    if (t.nested) throw new Error('표 속 표는 아직 나눌 수 없어요.');
+    const at = b.r1;
+    if (at <= 0) throw new Error('맨 윗줄에서는 나눌 수 없어요. 아래 표의 첫 줄이 될 칸을 누르세요.');
+    if (tableCells(doc, b.table).some(k => k.row < at && k.row + k.rowSpan > at)) throw new Error('위아래로 합친 칸이 나눌 자리에 걸쳐 있어요. 그 칸을 먼저 나누세요(셀 나누기 S).');
+    const { sec, pp, ctrl } = t.r;
+    const r = run(() => doc.splitTable(sec, pp, ctrl, at), '표를 나누지 못했어요.');
+    return caretAt(doc, `${sec}|${r.backParaIdx}|0`, 0, b.c1);
+}
+// 붙이기: 고른 표와 바로 아래 표를 하나로 (사이에 빈 문단만 있어야 함). 두 표 너비가 달라 줄마다 너비가 틀어지면 되돌림
+export function joinNext(doc, b) {
+    const t = tableApi(doc, b.table);
+    if (t.nested) throw new Error('표 속 표는 아직 붙일 수 없어요.');
+    const { sec, pp, ctrl } = t.r;
+    const wasEven = widthsEven(fileWidths(doc, b.table).sum);
+    run(() => doc.mergeTableWithNext(sec, pp, ctrl), '바로 아래에 붙일 표가 없어요. 두 표 사이에 글이 있으면 그 글을 먼저 지우세요.');
+    if (wasEven && !widthsEven(fileWidths(doc, b.table).sum)) throw new Error('두 표의 너비가 달라 붙이면 모양이 틀어져요. 표 너비를 맞춘 뒤 붙이세요.');
+    return caretAt(doc, b.table, b.r1, b.c1);
 }

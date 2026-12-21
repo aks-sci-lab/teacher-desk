@@ -66,3 +66,7 @@
 .hwp-rc-opt:disabled { opacity: .55; cursor: not-allowed; }
 .hwp-rc-tip { margin: 8px 0 0; min-height: 2.6em; font-size: var(--t-sm); color: var(--muted); }
 .hwp-rc-preview { position: absolute; z-index: 5; pointer-events: none; background: var(--danger-soft); outline: 1.5px dashed var(--danger); outline-offset: -1px; opacity: .85; }
+/* K4 줄/칸 추가하기: 고른 자리는 파랑(지우기 창의 빨강과 구별), 넣을 자리는 문서 위 파란 띠 */
+.hwp-rc-add .hwp-rc-opt:is(:hover, :focus-visible, .on) { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); outline: none; }
+.hwp-rc-add .hwp-field { margin-top: 10px; }
+.hwp-rc-addbar { position: absolute; z-index: 5; pointer-events: none; background: var(--accent); border-radius: var(--r-pill); opacity: .9; }

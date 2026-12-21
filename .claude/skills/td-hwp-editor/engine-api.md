@@ -70,10 +70,10 @@
 - 함수 약 50개 더함(`…ByPath` 표 일, 책갈피, `getTablePropertiesByPath` 등). 앱이 부르는 함수는 다 그대로 있음.
 - `exportHwpWithReport()`·`exportHwpxWithReport()` → `DocumentExport { takeBytes(), contentLoss() (JSON), hasBytes(), free() }`. 손실 JSON: `{schemaVersion:1, outputFormat, count, losses:[{code: binaryContentEmptied|controlOmitted|metadataReduced, subject: binaryData|control|fieldParameters, path, reason, resourceId?}]}` → `hwp/exportcheck.js`.
 - `getValidationWarnings()` 는 가짜 hwpx 에도 `LinesegArrayEmpty` 61개 → 안 씀.
-- 칸 경계가 줄마다 다른 표(합친 칸 없음)를 합친 칸으로 봄 → `hasMerged` 참 → 줄·칸 넣기 막힘. 0.9.1 은 이런 표에 줄을 넣으면 파일에만 새 줄이 +1,500 HWPUNIT 넓었음(화면은 같음).
+- 칸 경계가 줄마다 다른 표(합친 칸 없음)를 합친 칸으로 봄(한컴처럼 칸 주소를 나눔). 0.9.1 은 이런 표에 줄을 넣으면 파일에만 새 줄이 +1,500 HWPUNIT 넓었음(화면은 같음) — 0.9.2 는 맞음, K4a 에서 넣기를 풂.
 
 ## 엔진 한계·이상한 점 (0.9.1, 0.9.2 도 같음 — 따로 적은 것 빼고)
-- **칸이 합쳐진 표**에 줄·칸을 더하거나 지우면 열 너비가 틀어짐 → `hasMerged` 로 막음 (칸 합치기·`resizeTableCells` 는 됨). E1 부터 넣고·지운 뒤 파일 너비도 잼(`tablecheck.js`).
+- (0.9.1 만) **칸이 합쳐진 표**에 줄·칸을 더하면 열 너비가 틀어졌음 → 0.9.2 는 맞아 K4a 에서 풂. 넣고·지운 뒤 파일 너비는 늘 잼(`rowcol.js fileWidths`·`tablecheck.js`).
 - 문단 끝 글자 모양을 바꾼 뒤 그 끝에서 `splitParagraph` 하면 새 문단이 그 모양을 이어받음 (한글과 같음).
 - `getParagraphLength` 는 그림(글자처럼)을 세지 않음 → 그림이 끝에 붙은 문단을 그 길이에서 나누면 그림이 새 문단으로 딸려 감.
 - 칸 안 글상자 글: `getPageTextLayout`·`hitTest` 가 `cellIndex 65534` 경로로 주고 `parentParaIdx` 에 **칸 문단 번호**를 넣음 → 본문 문단으로 읽으면 "문단 N 범위 초과" (0.6.62).

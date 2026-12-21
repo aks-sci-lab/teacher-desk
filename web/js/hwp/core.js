@@ -1,7 +1,6 @@
 // 한글 편집기 (0.6.46) 핵심: rhwp(MIT, 브라우저 안 WASM) 의 HwpDocument 위에서 '칸' 단위로 읽고 고치기.
 // 칸 = 본문 문단 하나, 또는 표 칸 하나(칸 안 문단 여러 개). 안쪽에 표가 든 칸은 글 문단 하나씩.
 // 화면(DOM)을 쓰지 않아 node 로도 시험합니다 (tests/hwpedit-core.test.mjs).
-import { keepShape, DEL_ERR } from './tablecheck.js';
 
 const J = JSON.stringify;
 export const PX_TO_HWPUNIT = 75;   // 96dpi 화면 1px = 7200/96 HWPUNIT
@@ -262,45 +261,11 @@ function needTable(s) {
     return s.table.split('|').map(Number);
 }
 
-function tableWidth(doc, sec, para, ctrl) {
-    const cells = JSON.parse(doc.getTableCellBboxes(sec, para, ctrl, 0));
-    const x1 = Math.min(...cells.map(c => c.x)), x2 = Math.max(...cells.map(c => c.x + c.w));
-    return { cells, w: x2 - x1 };
-}
-
-// 칸을 더해도 표 너비는 그대로 (한글처럼 쪽 밖으로 넘치지 않게): 모든 칸 너비를 같은 비율로 줄임
-function keepWidth(doc, sec, para, ctrl, before) {
-    const { cells, w } = tableWidth(doc, sec, para, ctrl);
-    if (!(w > before + 1)) return;
-    const k = before / w;
-    // 모든 칸을 같은 비율로 (합친 칸이 없는 표만 여기 옴 — plainTable)
-    const deltas = cells.map(c => ({ cellIdx: c.cellIdx, widthDelta: Math.round((c.w * k - c.w) * PX_TO_HWPUNIT) }));
-    if (deltas.length) check(doc.resizeTableCells(sec, para, ctrl, J(deltas)));
-}
-
-// rhwp 0.9.1 은 칸이 합쳐진 표에 줄·칸을 더하거나 지우면 열 너비가 틀어짐 (학교 교과협의록 서식으로 확인) → 그런 표는 막음.
-// 0.9.2 는 칸 경계가 줄마다 다른 표도 '합친 칸 있음'으로 봄(한컴처럼 칸 주소를 나눔) → 그런 표도 여기서 막힘 (K4 에서 풂)
-export function hasMerged(doc, sec, para, ctrl) {
-    return JSON.parse(doc.getTableCellBboxes(sec, para, ctrl, 0)).some(c => c.colSpan > 1 || c.rowSpan > 1);
-}
-function plainTable(doc, s) {
-    const t = needTable(s);
-    if (hasMerged(doc, ...t)) throw new Error('칸이 합쳐진 표는 줄·칸 추가/지우기를 아직 막아 두었습니다 (표 모양이 틀어짐). 이 표는 한글에서 고쳐 주세요.');
-    return t;
-}
+// 줄·칸 넣기·지우기·표 나누기/붙이기는 rowcol.js (K4 2026-12-21: 합친 칸 표·표 속 표도 — 넣고 파일 너비를 재서 틀어지면 되돌림)
 
 const WRAPS = ['Square', 'TopAndBottom', 'BehindText', 'InFrontOfText'];
 
 export const TABLE = {
-    // E1: 넣고·지운 뒤 '파일에 적힌 칸 너비'가 줄마다 달라지면 되돌림 (tablecheck.js)
-    rowBelow(doc, s) { const [a, b, c] = plainTable(doc, s); return keepShape(doc, a, b, c, () => check(doc.insertTableRow(a, b, c, s.row, true))); },
-    deleteRow(doc, s) { const [a, b, c] = plainTable(doc, s); return keepShape(doc, a, b, c, () => check(doc.deleteTableRow(a, b, c, s.row)), DEL_ERR); },
-    colRight(doc, s) {
-        const [a, b, c] = plainTable(doc, s);
-        const before = tableWidth(doc, a, b, c).w;
-        keepShape(doc, a, b, c, () => { check(doc.insertTableColumn(a, b, c, s.col + (s.colSpan || 1) - 1, true)); keepWidth(doc, a, b, c, before); });
-    },
-    deleteCol(doc, s) { const [a, b, c] = plainTable(doc, s); return keepShape(doc, a, b, c, () => check(doc.deleteTableColumn(a, b, c, s.col)), DEL_ERR); },
     mergeRight(doc, s) {
         const [a, b, c] = needTable(s);
         const end = s.col + (s.colSpan || 1);

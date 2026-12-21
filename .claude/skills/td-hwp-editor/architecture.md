@@ -7,7 +7,7 @@
 | `web/js/hwp/core.js` | 엔진 불러오기(`loadRhwp`, WASM 지문 확인), 칸 묶기(`pageSlots`·`readSlot`·`writeSlot`), 글자/문단 모양(`applyChar`·`applyPara`·`charProps`·`paraProps`·`rulerProps`·`indentProps`), 표(`TABLE`), 그림(`PIC`), SVG id 앞붙이(`scopeSvgIds`), 단위(`PX_TO_HWPUNIT`·`HU_PER_CM`·`PARA_UNIT_PER_PT`) | 아니요 (`loadRhwp` 의 canvas 만) |
 | `web/js/hwp/caret.js` | 커서 자리 `{sec, para, off, cell}` 계산·글 넣기·Enter·Backspace·Delete·방향키·Home/End (`hit`·`insert`·`split`·`backspace`·`del`·`moveH`·`moveV`·`lineEdge`·`rect`), 한글 조합 미리 보기 모양(`composeStyleCss`·`sampleNearestSvgStyle`) | 마지막 두 함수만 |
 | `web/js/hwp/selection.js` | 드래그 선택 범위(`anchor`+`caret`): 같은 본문 구역 또는 같은 표 칸 안만(`sameContainer`), 선택 사각형·글 읽기·지우기·글자 모양·낱말/문단/전체 | 아니요 |
-| `web/js/hwp/tablecheck.js` | E1: 줄·칸 넣기·지우기 뒤 **파일에 적힌** 칸 너비(`getCellProperties` width)를 줄마다 더해 틀어지면 오류(`keepShape`·`fileEven`). `TABLE.rowBelow`·`colRight`·`deleteRow`·`deleteCol`·`rowcol.js` 가 씀 | 아니요 |
+| `web/js/hwp/tablecheck.js` | E1: 줄·칸 넣기·지우기 뒤 **파일에 적힌** 칸 너비(`getCellProperties` width)를 줄마다 더해 틀어지면 오류(`keepShape`·`fileEven`). `rowcol.js`(줄·칸 넣기·지우기·표 나누기/붙이기, K4a)가 씀 | 아니요 |
 | `web/js/hwp/exportcheck.js` | E1: `exportChecked(doc, ext)` — 0.9.2 `exportHwp(x)WithReport` 로 저장하고 손실 보고(`loss`)를 같이, 옛 엔진이면 그냥 저장. `lossText`(알림 글)·`lossFields`(서버에 개수·종류 이름만) | 아니요 |
 | `web/js/hwp/checkdoc.js` | E1: '한컴 확인용 파일' 가짜 문서 만들기(`buildCheckDoc`) — 앱이 쓰는 길(TABLE·RC·PIC)로 | 아니요 |
 | `web/js/views/hwpbar.js`·`hwpkeys.js`·`hwpdlg.js` | K0(12-14)에 `hwpedit.js` 에서 꺼냄: 왼쪽 막대(`buildBar`, 막대 자리), 단축키(`editorKey(ed, e)`, `KEYS`), 글자·문단·그림·표·줄칸 작은 창(`DL.*`) | 예 |

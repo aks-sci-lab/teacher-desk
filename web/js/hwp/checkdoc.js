@@ -2,8 +2,8 @@
 // 앱이 저장한 한글 파일이 한컴 한글에서도 같은 모양인지 선생님이 견주어 보는 가짜 문서. 실제 학교 자료는 넣지 않음(김가온·이하늘).
 // 앱이 실제로 쓰는 길(TABLE·RC·PIC)로 고쳐서, 한컴에서 어긋나면 그 기능이 어긋난다는 뜻이 되게 함.
 // DOM 없이 doc 만 다뤄 Node 에서 시험(tests/hwp_checkdoc.test.mjs).
-import { TABLE, PIC, HU_PER_CM } from './core.js';
-import { deleteRows } from './rowcol.js';
+import { PIC, HU_PER_CM } from './core.js';
+import { deleteRows, insert, splitTable } from './rowcol.js';
 import { readPage, writePage } from './pageops.js';
 
 function check(r) {
@@ -52,9 +52,9 @@ export function buildCheckDoc(doc, img, when = '') {
 
     addPara(doc, '② 아래 표는 줄과 칸을 하나씩 더 넣은 표예요. 오른쪽 끝이 줄마다 똑같이 맞으면 됨');
     const a = table(doc, 3, 3);
-    const slot = (t, row, col) => ({ table: key(t), row, col, colSpan: 1 });
-    TABLE.rowBelow(doc, slot(a, 1, 0));
-    TABLE.colRight(doc, slot(a, 0, 1));
+    const one = (t, r, c) => ({ table: key(t), r1: r, c1: c, r2: r, c2: c, ar: r, ac: c });
+    insert(doc, one(a, 1, 0), 'below');
+    insert(doc, one(a, 0, 1), 'right');
 
     addPara(doc, '③ 아래 표는 왼쪽 세 칸을 아래로 합친 뒤 둘째 줄을 지운 표예요. 합친 칸이 두 줄 높이이고 칸이 어긋나지 않으면 됨');
     const b = table(doc, 4, 3);
@@ -71,10 +71,18 @@ export function buildCheckDoc(doc, img, when = '') {
     const pg = readPage(doc, 0, 0);
     writePage(doc, pg, { paper: { ...pg.paper, landscape: true }, num: { pos: 5, fmt: 0, dash: true, start: 0 },
         head: { text: '한컴 확인용 문서 — 머리말', align: 'center' }, foot: { text: '꼬리말 김가온', align: 'right' } });
+    // K4: 합친 칸 표에 줄·칸 넣기(합친 칸 안에 넣어 그 칸이 늘어남) + 표 나누기
+    addPara(doc, '⑧ 표(K4): 왼쪽 칸을 아래로, 윗줄 오른쪽 두 칸을 옆으로 합친 표에 줄·칸을 하나씩 넣고 마지막 줄을 따로 나눈 두 표예요. 두 표 모두 오른쪽 끝이 줄마다 맞고, 합친 칸이 세 줄·세 칸이면 됨');
+    const c = table(doc, 4, 3);
+    check(doc.mergeTableCells(0, c.para, c.ctrl, 0, 0, 1, 0));
+    check(doc.mergeTableCells(0, c.para, c.ctrl, 0, 1, 0, 2));
+    insert(doc, one(c, 0, 1), 'below');   // 왼쪽 합친 칸 안 → 세 줄 높이
+    insert(doc, one(c, 1, 1), 'right');   // 윗줄 합친 칸 안 → 세 칸 너비
+    const back = splitTable(doc, one(c, 4, 0));
     // 그림은 문단을 다 만든 뒤에 넣음: 글자 수(getParagraphLength)는 그림을 세지 않아서, 그림 뒤에서 문단을 나누면 그림이 다음 문단으로 딸려 감
     PIC.insertAt(doc, { sec: 0, para: p3, off: doc.getParagraphLength(0, p3), cell: null }, img.bytes, img.ext, img.w, img.h, 2 * HU_PER_CM, '확인용 그림');
     // 제목 모양은 맨 끝에: 먼저 바꾸면 그 뒤에 나눈 문단들이 제목 글자 모양(굵게·16pt)을 이어받음
     check(doc.applyCharFormat(0, 0, 0, title.length, JSON.stringify({ bold: true, fontSize: 1600 })));
-    return { pages: doc.pageCount(), tables: [a, b], picPara: p3 };
+    return { pages: doc.pageCount(), tables: [a, b, c, { para: back.para, ctrl: 0 }], picPara: p3 };
 }
 
