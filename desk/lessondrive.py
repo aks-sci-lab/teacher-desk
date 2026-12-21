@@ -15,8 +15,8 @@ from . import lessons
 
 # 선생님 구글 프로젝트(td-eval-90696)의 '웹 애플리케이션' OAuth 클라이언트·고르기 창 API 키.
 # 둘 다 비밀값이 아님(브라우저에 그대로 보임) — API 키는 Picker API·웹 주소 제한으로 지킴. 설정 값이 있으면 그것을 씀.
-DEFAULT_CLIENT_ID = ""
-DEFAULT_API_KEY = ""
+DEFAULT_CLIENT_ID = "943354135130-cif8ibfoi3vtk9dd7hvfdbe4qi01fm2d.apps.googleusercontent.com"   # 웹 OAuth 클라이언트(공개 값, 등록 주소 http://127.0.0.1:8770)
+DEFAULT_API_KEY = "AIzaSyDqBo6lIFy6ZD4RGDd25y8ZmCzRRVW1Mog"   # Picker 전용 API 키(공개 값, Picker API·127.0.0.1:8770 만 허용)
 APP_ID = "943354135130"      # 프로젝트 번호 (고르기 창이 drive.file 권한을 이 앱에 주려면 필요)
 SCOPE = "https://www.googleapis.com/auth/drive.file"
 
