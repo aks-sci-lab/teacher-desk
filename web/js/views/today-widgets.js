@@ -19,12 +19,13 @@ export const widgetKinds = () => [...KINDS.values()];
 // 12-09 학사: 전체 시간표가 학사 팝업으로 가면서 '지금' 을 4칸 '오늘 수업' 으로 넓힘. 숫자 위젯(안 읽은 자료·우리 반)은 [위젯] 에서 다시 넣기
 export const DEFAULT_BOARD = [
     { id: 'now', w: 4, h: 1 }, { id: 'must', w: 2, h: 1 },
-    { id: 'inbox', w: 2, h: 3 }, { id: 'today', w: 2, h: 3 }, { id: 'todo', w: 2, h: 2 }, { id: 'later', w: 2, h: 1 },
+    { id: 'inbox', w: 2, h: 3 }, { id: 'today', w: 2, h: 3 }, { id: 'todo', w: 2, h: 2 }, { id: 'left', w: 1, h: 1 }, { id: 'later', w: 1, h: 1 },
 ];
+// 12-21 B5: 맨 아래 한 칸에 '오늘 남은 것'(퇴근 전 확인). 담임 배치는 '다가오는 일정' 자리를 내줌([위젯] 에서 다시 넣기). 배치를 손댄 PC(v2 저장)는 그대로
 // 12-10 점검 담임 정할 것 사: 담임(학년·반 있음)이면 '우리 반' 도 처음부터 — 다가오는 일정 칸을 반으로 나눠 자리를 냄
 export const HOMEROOM_BOARD = [
     { id: 'now', w: 4, h: 1 }, { id: 'must', w: 2, h: 1 },
-    { id: 'inbox', w: 2, h: 3 }, { id: 'today', w: 2, h: 3 }, { id: 'todo', w: 2, h: 2 }, { id: 'class', w: 1, h: 1 }, { id: 'later', w: 1, h: 1 },
+    { id: 'inbox', w: 2, h: 3 }, { id: 'today', w: 2, h: 3 }, { id: 'todo', w: 2, h: 2 }, { id: 'class', w: 1, h: 1 }, { id: 'left', w: 1, h: 1 },
 ];
 const firstBoard = () => (homeroom() ? HOMEROOM_BOARD : DEFAULT_BOARD);
 

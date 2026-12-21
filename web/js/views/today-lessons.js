@@ -24,22 +24,25 @@ function chipText(slot) {
     return slot.no == null ? '진도 끝' : `다음 ${slot.no}차시`;
 }
 
+// 진도 체크 한 번: 묻지 않고 하고 알림의 [되돌리기] (작은 창·'오늘 남은 것'·'방금 끝난 수업 ✓' 이 같이 씀)
+const markSlot = (slot, cls, redraw) => guarded(async () => {
+    const r = await api.post('/api/lessons/mark', { course: slot.course, cls, step: slot.step, mode: 'upto' });
+    closePopover();
+    await loadSlots(true);
+    redraw();
+    toast(`${cls} ${slot.no}차시까지 ✓`, 'info', 3500, { action: { label: '되돌리기', onClick: guarded(async () => {
+        await api.post('/api/lessons/undo', { course: slot.course, cls, done: r.before });
+        await loadSlots(true);
+        redraw();
+    }) } });
+});
+
 // 수업 작은 창
 function lessonPop(anchor, l, x, redraw) {
     const slot = slotOf(l);
     const cls = classKey(l.cls);
     const time = l.start ? `${l.start}${l.end ? '~' + l.end : ''}` : '';
-    const mark = guarded(async () => {
-        const r = await api.post('/api/lessons/mark', { course: slot.course, cls, step: slot.step, mode: 'upto' });
-        closePopover();
-        await loadSlots(true);
-        redraw();
-        toast(`${cls} ${slot.no}차시까지 ✓`, 'info', 3500, { action: { label: '되돌리기', onClick: guarded(async () => {
-            await api.post('/api/lessons/undo', { course: slot.course, cls, done: r.before });
-            await loadSlots(true);
-            redraw();
-        }) } });
-    });
+    const mark = markSlot(slot, cls, redraw);
     const body = el('div.tl-pop',
         el('dl.tl-pop-kv',
             time && [el('dt', '시각'), el('dd', time, x.cur ? el('span.tag.acc', '지금') : null, l.moved ? el('span.tag', '교체') : null)],
@@ -85,4 +88,40 @@ export function lessonStrip(r, s) {
 export function lessonSide(r) {
     const left = r.timeline.filter(x => x.type === 'lesson' && !x.past).length;
     return `${nowHm()}${r.timeline.some(x => x.type === 'lesson') ? ` · 남은 수업 ${left}` : ''}`;
+}
+
+// ---------------------------------------------------------------- 체크 안 한 수업 (12-21 B5 '오늘 남은 것'·'방금 끝난 수업 ✓')
+// 오늘 끝난 수업 가운데, 진도표가 있고 남은 차시가 있는데 오늘 그 반 진도를 아직 체크 안 한 것. 같은 반·과목이 두 번이면 한 번만
+export function uncheckedLessons(r) {
+    const seen = new Set();
+    return r.timeline.filter(x => x.type === 'lesson' && x.past).flatMap(x => {
+        const slot = slotOf(x.lesson);
+        const key = `${x.lesson.subj}|${classKey(x.lesson.cls)}`;
+        if (!slot?.step || slot.done_today || seen.has(key) || x.lesson.note?.level === 'off') return [];
+        seen.add(key);
+        return [{ l: x.lesson, slot }];
+    });
+}
+// 슬롯(진도표)을 읽은 뒤 할 일: 브리핑은 처음 그릴 때 아직 슬롯이 없을 수 있음
+export const whenSlots = fn => loadSlots().then(fn, () => {});
+
+const hm = t => { const [h, m] = String(t || '').split(':').map(Number); return h * 60 + m; };
+// 방금(끝나고 10분 안) 끝난 수업 하나 → 머리 줄 칩 '✓ 3교시 2-3 3차시 했어요'. 없으면 null
+export function endedChip(r, redraw) {
+    const now = hm(nowHm());
+    const u = uncheckedLessons(r).find(({ l }) => l.end && now >= hm(l.end) && now - hm(l.end) <= 10);
+    if (!u) return null;
+    const cls = classKey(u.l.cls);
+    return el('button.btn.small.ended-chip', { type: 'button', title: `방금 끝난 ${u.l.p}교시 수업 진도를 체크해요 (되돌리기 있음)`,
+        onclick: markSlot(u.slot, cls, redraw) }, `✓ ${u.l.p}교시 ${cls} ${u.slot.no}차시 했어요`);
+}
+
+// '체크 안 한 수업 N' 을 누르면 뜨는 작은 창 안: 그 수업들 한 줄씩 + [✓ N차시 했어요]
+export function uncheckedList(r, redraw) {
+    const list = uncheckedLessons(r);
+    return el('ul.left-pop', list.length ? list.map(({ l, slot }) => {
+        const cls = classKey(l.cls);
+        return el('li', el('span.left-pop-t', el('b', `${l.p}교시 ${cls}`), ` ${l.subj || ''} · ${slot.no}차시 ${slot.title || ''}`),
+            el('button.btn.small.primary', { type: 'button', onclick: markSlot(slot, cls, redraw) }, `✓ ${slot.no}차시 했어요`));
+    }) : [el('li.muted', '체크할 수업이 없어요')]);
 }

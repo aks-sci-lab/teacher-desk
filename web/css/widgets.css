@@ -106,3 +106,23 @@ body.wg-moving, body.wg-moving * { cursor: grabbing !important; user-select: non
 .tl-pop-kv dt { color: var(--muted); }
 .tl-pop-kv dd { margin: 0; display: flex; flex-wrap: wrap; gap: var(--sp-1); align-items: center; }
 .tl-pop-btns { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
+
+/* ---- 오늘 남은 것 (12-21 B5, 퇴근 전) · 방금 끝난 수업 ✓ ---- */
+.wg-left { display: flex; flex-direction: column; gap: 2px; }
+.left-row { display: flex; align-items: baseline; justify-content: space-between; gap: var(--sp-2); width: 100%; padding: 2px var(--sp-1); border: 0; border-radius: var(--r-sm);
+    background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; transition: background var(--dur-press) var(--ease-out); }
+.left-row:hover { background: var(--surface-2); }
+.left-row:active { scale: .98; }
+.left-row span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.left-row b { font-size: var(--t-lg); font-variant-numeric: tabular-nums; color: var(--accent); }
+.left-row.zero { color: var(--muted); }
+.left-row.zero b { color: var(--ok); font-size: var(--t-md); }
+.left-pop { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: var(--sp-2); }
+.left-pop li { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); }
+.left-pop-t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--t-sm); }
+.left-must { margin: 0; padding: 0; list-style: none; }
+.ended-slot:empty { display: none; }
+.ended-chip { background: var(--accent-soft); color: var(--accent); font-weight: 700; }   /* 1분마다 다시 그리므로 나타나기 효과 없음 */
+.wg-small .wg-left { gap: 0; }
+.wg-small .left-row { padding: 0 var(--sp-1); line-height: 1.3; }
+.wg-small .left-row b { font-size: var(--t-md); }

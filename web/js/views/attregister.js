@@ -315,7 +315,7 @@ export function renderRegister(pane, { onMonth } = {}) {
             // 12-11 선생님 "한 달로 펼치기가 잘 안 보임": 작은 글자 단추 대신, 지금 어느 쪽인지 보이는 두 칸 고르기를 맨 앞에
             const bar = el('div.reg-scope',
                 el('span.seg.reg-expand', { role: 'group', 'aria-label': '출석부 보기 범위', title: '이번 주만 넓게 보기 / 이 달 날짜를 모두 보기' },
-                    el('button', { type: 'button', className: week ? 'on' : '', 'aria-pressed': String(week), onclick: () => !week || setScope('week') }, '이번 주만'),
+                    el('button', { type: 'button', className: week ? 'on' : '', 'aria-pressed': String(week), onclick: () => week || setScope('week') }, '이번 주만'),
                     el('button', { type: 'button', className: week ? '' : 'on', 'aria-pressed': String(!week), onclick: () => week && setScope('month') }, '한 달 전체')),
                 week && el('span.reg-week-nav',
                     el('button.btn.small', { type: 'button', title: '지난주', onclick: () => stepWeek(-1) }, '◀'),
