@@ -94,6 +94,16 @@ def cloud_limits(sheet, ai_ids):
     return {"n": s["n"], "qMin": s["qMin"], "qMax": s["qMax"], "items": list(ai_ids)}
 
 
+def has_ai(sheet_text):
+    """올린 문항(글)에 AI 대화 블록이 있나. 없는 평가(설문·자기 평가서)는 열려 있어도 질문을 살피지 않음 —
+    7일 열어 두기(2026-12-16 선생님)에서 4초마다 읽으면 무료 한도(하루 읽기 5만)를 넘어서."""
+    try:
+        sheet = json.loads(sheet_text or "{}")
+    except ValueError:
+        return False
+    return any(it.get("kind") == "ai" for it in _items(sheet))
+
+
 def find_item(sheet, item_id):
     return next((it for it in _items(sheet) if it.get("id") == item_id and it.get("kind") == "ai"), None)
 
@@ -159,7 +169,8 @@ class Answerer:
     # ---- 열린 평가 ----
     def open_evals(self):
         now = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
-        return self.db.query("SELECT eval_id, sheet FROM eval_cloud WHERE status = 'open' AND (closes_at IS NULL OR closes_at > ?)", (now,))
+        rows = self.db.query("SELECT eval_id, sheet FROM eval_cloud WHERE status = 'open' AND (closes_at IS NULL OR closes_at > ?)", (now,))
+        return [r for r in rows if has_ai(r["sheet"])]   # AI 블록 없는 평가는 살필 질문이 없음
 
     def pending(self, eval_id):
         return self.cloud.query(f"evals/{eval_id}", "qs", "st", "pending")
@@ -263,7 +274,9 @@ class Answerer:
 
     def status(self):
         n_open = len(self.open_evals())
-        return {**self.stats, "open": n_open, "connected": self.cloud.connected(), "running": bool(self.thread and self.thread.is_alive())}
+        # ai_on: 데스크 AI 가 꺼져 있으면 학생 질문에 답하지 못함 — 열기 전에 화면에서 알림 (12-16 시뮬레이션)
+        return {**self.stats, "open": n_open, "connected": self.cloud.connected(), "running": bool(self.thread and self.thread.is_alive()),
+                "ai_on": bool(self.config["ai_enabled"])}
 
     # ---- 뒤에서 돌기 ----
     def loop(self):

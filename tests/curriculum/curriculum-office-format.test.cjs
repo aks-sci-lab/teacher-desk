@@ -4,7 +4,7 @@ const path = require("node:path");
 const vm = require("node:vm");
 const { test } = require("node:test");
 
-// 교육청(울산 편제 점검 프로그램) 양식 내보내기·불러오기. 실제 학교·울산 파일 대신 같은 모양의 합성 자료를 쓴다.
+// 교육청(교육청 편제 점검 프로그램) 양식 내보내기·불러오기. 실제 학교·교육청 파일 대신 같은 모양의 합성 자료를 쓴다.
 const root = path.join(__dirname, "..", "..", "web", "curriculum");
 const app = fs.readFileSync(path.join(root, "app.js"), "utf8");
 const office = fs.readFileSync(path.join(root, "curriculum-office-format.js"), "utf8");
@@ -87,13 +87,13 @@ test("구분은 편성 영역 데이터를 먼저 쓰고, 없으면 메모·교�
   assert.equal(ctx.curriculumOfficeKind({ name: "문학", kindText: "", kind: "일반선택" }), "일반");
 });
 
-test("입학생 편제표는 울산 N학년_편제표 열·순서·선택군 병합·소계 수식으로 나간다", () => {
+test("입학생 편제표는 교육청 N학년_편제표 열·순서·선택군 병합·소계 수식으로 나간다", () => {
   const ctx = context();
-  const sheet = ctx.curriculumOfficeCohortSheet({ planData: planData() }, { year: 2026, grade: 2, school: "천상고등학교" });
+  const sheet = ctx.curriculumOfficeCohortSheet({ planData: planData() }, { year: 2026, grade: 2, school: "한결고등학교" });
   assert.equal(sheet.name, "2학년_편제표");
   assert.equal(sheet.cells[0][0].v, "2026학년도 입학생 교육과정 편제표(안)");
   assert.equal(sheet.cells[0][0].style.h, "centerContinuous");
-  assert.equal(sheet.cells[1][14].v, "(천상고등학교)");
+  assert.equal(sheet.cells[1][14].v, "(한결고등학교)");
   assert.deepEqual(plain(cellValues(sheet, 2)), ["구분", "교과(군)", "과목유형", "세부교과목", "기준학점", "운영학점", "1학년", "", "2학년", "", "3학년", "", "선택군", "선택수", "비  고"]);
   assert.deepEqual(plain(cellValues(sheet, 3).slice(6, 12)), ["1학기", "2학기", "1학기", "2학기", "1학기", "2학기"]);
   const body = sheet.cells.slice(4, sheet.footer).map((row) => [row[0].v, row[1].v, row[2].v, row[3].v, ...row.slice(6, 15).map((cell) => cell.v)]);
@@ -159,7 +159,7 @@ test("전학년 편제표는 학년마다 해당 입학생 편제표의 그 학�
 
 test("엑셀 파일 목록에는 선택 영역 가운데 맞춤·병합·인쇄 제목·숨긴 오른쪽 열이 들어간다", () => {
   const ctx = context();
-  const sheet = ctx.curriculumOfficeCohortSheet({ planData: planData() }, { year: 2026, grade: 2, school: "천상고등학교" });
+  const sheet = ctx.curriculumOfficeCohortSheet({ planData: planData() }, { year: 2026, grade: 2, school: "한결고등학교" });
   const files = ctx.curriculumOfficeWorkbookFiles([sheet]);
   const xml = files["xl/worksheets/sheet1.xml"];
   assert.match(xml, /<mergeCell ref="M8:M9"\/>/);
@@ -174,7 +174,7 @@ test("엑셀 파일 목록에는 선택 영역 가운데 맞춤·병합·인쇄 
   assert.ok(used < styleCount);
 });
 
-// 울산 「N학년_편성과목」 입력 영역(8행부터): 학교지정 B~K, 교차집중 S~AC(그룹), 학생선택 AL~AW(그룹·선택 수), 그 외 BF~BP(구분)
+// 교육청 「N학년_편성과목」 입력 영역(8행부터): 학교지정 B~K, 교차집중 S~AC(그룹), 학생선택 AL~AW(그룹·선택 수), 그 외 BF~BP(구분)
 function programSheets() {
   const rows = [];
   const put = (row, start, values) => {
@@ -194,7 +194,7 @@ function programSheets() {
   put(12, "AM", ["B", "", "기술⋅가정/정보", "진로선택", "데이터 과학", "", "", "", "", "", 3]);
   put(8, "BG", ["소인수", "수학", "융합선택", "수학과 문명의 발달", "", "", "", 4]);
   const info = [];
-  info[4] = ["", "학교명", "천상고등학교"];
+  info[4] = ["", "학교명", "한결고등학교"];
   info[7] = ["", "3학년 학년도", "25"];
   info[8] = ["", "2학년 학년도", "26"];
   info[9] = ["", "1학년 학년도", "27"];
@@ -206,13 +206,13 @@ function programSheets() {
   ];
 }
 
-test("울산 프로그램 파일은 학교정보의 입학연도로 카드와 맞는 학년 시트를 고른다", () => {
+test("교육청 프로그램 파일은 학교정보의 입학연도로 카드와 맞는 학년 시트를 고른다", () => {
   const ctx = context();
   const sheets = programSheets();
   assert.equal(ctx.isCurriculumOfficeProgram(sheets), true);
   assert.equal(ctx.isCurriculumOfficeProgram([{ name: "편제표" }]), false);
   const years = ctx.curriculumOfficeProgramYears(sheets);
-  assert.deepEqual(plain(years), { 1: 2027, 2: 2026, 3: 2025, school: "천상고등학교" });
+  assert.deepEqual(plain(years), { 1: 2027, 2: 2026, 3: 2025, school: "한결고등학교" });
   const options = [1, 2, 3].map((grade) => ({ grade, year: years[grade], count: grade === 2 ? 10 : 0 }));
   assert.equal(ctx.curriculumOfficeChooseGrade(options, { cohortYear: "2026", schoolYear: "2026" }), 2);
   assert.equal(ctx.curriculumOfficeChooseGrade(options, { cohortYear: "2027", schoolYear: "2026" }), 1);
@@ -245,20 +245,20 @@ test("편성과목 입력 영역은 과목·학점·선택과목군·교차집�
   assert.equal(byName["수학과 문명의 발달"].op, "4");
 
   // 앱 표(머리글·소계 행)로 만들고 3개년 과목 목록으로 읽힌다.
-  const template = ctx.curriculumOfficeTemplate({ year: "2026", school: "천상고등학교", activity: ["3", "3", "3", "3", "3", "3"] });
+  const template = ctx.curriculumOfficeTemplate({ year: "2026", school: "한결고등학교", activity: ["3", "3", "3", "3", "3", "3"] });
   const layout = { sheetName: "2학년_편성과목", sourceRowOffset: 0, sourceColumnOffset: 0, rowInsertions: [], rows: [], mergedRanges: [], formulas: {}, cellFills: {}, rowHeights: {}, hiddenRows: [], officeImport: {} };
   ctx.applyCurriculumData(layout, data, template);
-  const plan = ctx.curriculumPlanFromLayout(layout, "울산");
+  const plan = ctx.curriculumPlanFromLayout(layout, "교육청");
   const planNames = plan.map((row) => row.subject);
   for (const name of ["공통국어1", "대수", "물리학", "화학", "세계사", "인공지능 기초", "데이터 과학"]) assert.ok(planNames.includes(name), name);
   // 과목 목록(plan)의 학기 칸은 편성 표시(●)만 남는다.
   assert.deepEqual(plain(["sem11", "sem21", "sem22"].map((field) => plan.find((row) => row.subject === "대수")[field])), ["", "●", ""]);
 
   // 다시 교육청 양식으로: 선택군·선택 수·소계가 원래 입력과 같다.
-  const sheet = ctx.curriculumOfficeCohortSheet(layout, { year: 2026, grade: 2, school: "천상고등학교" });
+  const sheet = ctx.curriculumOfficeCohortSheet(layout, { year: 2026, grade: 2, school: "한결고등학교" });
   const rows = sheet.cells.slice(4, sheet.footer).map((row) => [row[0].v, row[3].v, row[12].v, row[13].v]);
   assert.deepEqual(plain(rows), [["학교지정", "공통국어1", "", ""], ["학교지정", "대수", "", ""], ["학교지정", "음악", "가", ""], ["학교지정", "미술", "", ""],
-    // 원래 울산 입력처럼 세부교과목 한 칸에 한 과목
+    // 원래 교육청 입력처럼 세부교과목 한 칸에 한 과목
     ["학생선택", "물리학", "A", "택2"], ["학생선택", "화학", "", ""], ["학생선택", "세계사", "", ""], ["학생선택", "인공지능 기초", "B", "택1"], ["학생선택", "데이터 과학", "", ""], ["소인수", "수학과 문명의 발달", "", ""]]);
   assert.deepEqual(plain(sheet.cells[sheet.footer].slice(6, 12).map((cell) => cell.v)), [6, 2, 12, 0, 0, 3]);
   assert.deepEqual(plain(sheet.cells[sheet.footer + 1].slice(6, 12).map((cell) => cell.v)), [3, 3, 3, 3, 3, 3]);

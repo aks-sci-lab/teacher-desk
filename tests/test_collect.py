@@ -55,6 +55,26 @@ class CollectTests(unittest.TestCase):
         e.collector.run("manual")
         self.assertEqual(warns(), 2)
 
+    def test_old_files_beyond_the_per_run_limit_are_read_on_later_runs(self):
+        """한 번에 읽는 수(MAX_FILES_PER_RUN)보다 파일이 많은 폴더: 새 파일부터 읽고, 남은 옛 파일도 다음 수집들에서 모두 읽음."""
+        e = self.env
+        t0 = time.time() - 1000
+        for k in range(7):
+            f = e.edu / f"안내 {k}.txt"
+            f.write_text(f"가짜 안내 {k}번 내용입니다", encoding="utf-8")
+            os.utime(f, (t0 + k, t0 + k))
+        titles = lambda: sorted(r["title"] for r in e.db.query("SELECT title FROM items WHERE source = 'edufine'"))   # noqa: E731
+        with patch.object(collect, "MAX_FILES_PER_RUN", 3):
+            self.assertEqual(e.collector.run("manual")["items"], 3)
+            self.assertEqual(titles(), ["안내 4", "안내 5", "안내 6"])              # 새것부터
+            new = e.edu / "안내 새것.txt"
+            new.write_text("방금 온 가짜 안내입니다", encoding="utf-8")
+            self.assertEqual(e.collector.run("watch")["items"], 3)                  # 방금 온 것 + 옛 파일 2개(몫이 남은 만큼)
+            self.assertEqual(titles(), ["안내 2", "안내 3", "안내 4", "안내 5", "안내 6", "안내 새것"])
+            self.assertEqual(e.collector.run("watch")["items"], 2)                  # 전에는 여기서 0 — 안내 0·1 은 영영 안 읽혔음
+            self.assertEqual(e.collector.run("watch")["items"], 0)
+        self.assertEqual(len(titles()), 8)
+
     def test_error_shape_ignores_numbers(self):
         from desk.collect import error_shape
         self.assertEqual(error_shape("쿨메신저 파일 3개를 읽지 못했습니다"), error_shape("쿨메신저 파일 12개를 읽지 못했습니다"))
@@ -213,6 +233,46 @@ class SchedulerTests(unittest.TestCase):
             self.assertIsNone(sched.tick(datetime(2026, 10, 26, 15, 30)))
             runs = env.db.query("SELECT reason, slot_keys FROM runs")
             self.assertEqual(len(runs), 2)
+        finally:
+            env.close()
+
+    def test_background_work_goes_on_when_even_logging_fails(self):
+        """오류를 기록하려는데 기록마저 실패(DB 잠김·디스크 가득)해도 배경 일은 끝나지 않고 다음 일로 넘어감."""
+        import sqlite3
+        from unittest.mock import patch
+        env = Env()
+        try:
+            sched = Scheduler(env.db, env.config, env.collector)
+            with patch.object(sched, "tick", side_effect=RuntimeError("수집 실패")), \
+                    patch.object(env.db, "log", side_effect=sqlite3.OperationalError("database is locked")), \
+                    patch.object(sched, "daily_backup", return_value=False) as backup:
+                sched.once()                                   # 전에는 여기서 오류가 밖으로 나가 스레드가 끝났음
+                self.assertEqual(backup.call_count, 1)          # 수집이 실패해도 그 뒤 일(백업)은 돎
+        finally:
+            env.close()
+
+    def test_same_error_is_written_once_not_every_round(self):
+        """같은 오류가 20초마다 이어져도 기록은 처음 한 줄 + 가끔 한 줄 — 기록 500줄이 한 오류로 차지 않게."""
+        from unittest.mock import patch
+        from desk import scheduler
+        env = Env()
+        try:
+            sched = Scheduler(env.db, env.config, env.collector)
+            lines = lambda: [r["message"] for r in env.db.query("SELECT message FROM logs WHERE level = 'error' ORDER BY id")]   # noqa: E731
+            with patch.object(sched, "daily_backup", return_value=False), patch.object(scheduler, "REPEAT_EVERY", 4):
+                with patch.object(sched, "tick", side_effect=RuntimeError("수집 실패")):
+                    for _ in range(9):
+                        sched.once()
+                self.assertEqual(lines(), ["예약 수집 오류: 수집 실패", "예약 수집 오류: 수집 실패 (같은 오류 4번째)",
+                                           "예약 수집 오류: 수집 실패 (같은 오류 8번째)"])
+                with patch.object(sched, "tick", side_effect=RuntimeError("다른 오류")):
+                    sched.once()
+                self.assertEqual(lines()[-1], "예약 수집 오류: 다른 오류")       # 오류가 바뀌면 바로 적음
+                with patch.object(sched, "tick", return_value=None):
+                    sched.once()                                                # 한 번 잘 되면 처음부터 다시 셈
+                with patch.object(sched, "tick", side_effect=RuntimeError("다른 오류")):
+                    sched.once()
+                self.assertEqual(lines()[-2:], ["예약 수집 오류: 다른 오류"] * 2)
         finally:
             env.close()
 

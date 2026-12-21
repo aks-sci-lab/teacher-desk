@@ -27,6 +27,13 @@ def sync_start(fn):
     fn()
 
 
+class FixedNow(datetime):
+    """'최근 7일' 소식이 시험 돌리는 날에 따라 빠지지 않게 지금을 NOW 로 묶음."""
+    @classmethod
+    def now(cls, tz=None):
+        return NOW
+
+
 class FoldTests(unittest.TestCase):
     def setUp(self):
         chatsum._FAILED.clear()
@@ -84,7 +91,8 @@ class AskWithSummaryTests(unittest.TestCase):
     def ask(self, question, history=(), menu="exam", conv="e1", config=CONFIG, answer="답입니다."):
         info = {}
         reply = lambda *a, **k: "- 재응시는 12/9(수)" if k.get("system") == chatsum.SUM_SYSTEM else answer   # noqa: E731
-        with patch("desk.ai.ask", side_effect=reply) as m, patch("desk.chatsum._start", sync_start):
+        with patch("desk.ai.ask", side_effect=reply) as m, patch("desk.chatsum._start", sync_start), \
+                patch("desk.chatsum.datetime", FixedNow), patch("desk.chatctx.datetime", FixedNow):
             text, _, _ = sidechat.ask(self.db, config, question, screen="평가 화면", history=list(history), menu=menu,
                                       conv=conv, info=info, today=date(2026, 12, 5))
         return text, info, m

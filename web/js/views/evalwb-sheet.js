@@ -1,4 +1,6 @@
 // 수행평가 작업대의 블록 JSON 도우미 (0.6.144, D3) — 화면(document)을 쓰지 않아 node 로 시험함(tests/evalwb.test.mjs).
+import { josa } from '../josa.js';
+
 const CIRCLED = '①②③④⑤⑥⑦⑧⑨⑩⑪⑫⑬⑭⑮⑯⑰⑱⑲⑳';
 export const circled = n => CIRCLED[n - 1] || `(${n})`;
 export const cloneSheet = s => JSON.parse(JSON.stringify(s));
@@ -40,7 +42,7 @@ export function checkSheet(s) {
         if (it.kind === 'choice' && (it.opts || []).length < 2) out.push(`'${it.ask || a.t}' 보기가 2개보다 적어요`);
         if (it.kind === 'scale' && !(it.rows || []).length) out.push(`'${it.ask || a.t}' 척도에 문장이 없어요`);
     }
-    (s.rubric || []).forEach((r, i) => { if (!usedEl.has(i + 1)) out.push(`채점 요소 ${circled(i + 1)} ${r.name} 을(를) 쓰는 블록이 없어요`); });
+    (s.rubric || []).forEach((r, i) => { if (!usedEl.has(i + 1)) out.push(`채점 요소 ${circled(i + 1)} ${josa(r.name, '을')} 쓰는 블록이 없어요`); });
     if (!blockCount(s)) out.push('블록이 하나도 없어요');
     return out;
 }

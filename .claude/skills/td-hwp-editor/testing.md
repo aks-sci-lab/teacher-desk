@@ -2,11 +2,11 @@
 
 ## 1. 엔진 받기 (28MB, 저장소에 없음)
 ```bash
-mkdir -p /tmp/rp && cd /tmp/rp && npm pack @rhwp/core@0.9.1 && tar xzf rhwp-core-0.9.1.tgz   # → /tmp/rp/package
-sha256sum /tmp/rp/package/rhwp_bg.wasm   # e2e56dfd387ffee5b0995d23e4a0086001407f12a045820eb61bd6a506c9abc1 이어야 함
+mkdir -p /tmp/rp && cd /tmp/rp && npm pack @rhwp/core@0.9.2 && tar xzf rhwp-core-0.9.2.tgz   # → /tmp/rp/package
+sha256sum /tmp/rp/package/rhwp_bg.wasm   # a26dc0eace2b4b4a59844eb334c9efacb31e4be4483e20c73aa0360c7db7ecb5 이어야 함 (0.9.1 은 e2e56dfd…abc1)
 cmp /tmp/rp/package/rhwp.js web/vendor/rhwp/rhwp.js && echo 글루 같음
 ```
-- 버전은 `web/js/hwp/core.js` 의 `RHWP_VERSION` 과 맞춤. 지문은 `RHWP_WASM_SHA256` 과 같아야 함 (2026-12-03 확인: 같음).
+- 버전은 `web/js/hwp/core.js` 의 `RHWP_VERSION` 과 맞춤. 지문은 `RHWP_WASM_SHA256` 과 같아야 함 (2026-12-14 E1 에 0.9.2 로 올림: 같음). 엔진 시험은 옛 판(0.9.1)으로도 한 번 돌려 두 판 다 통과하는지 보면 좋음(`RHWP_DIR` 만 바꿈).
 - 엔진 함수 설명은 `/tmp/rp/package/rhwp.d.ts` (`grep -n "relocateFloatingPicture" -B10 /tmp/rp/package/rhwp.d.ts`).
 - 버전을 올릴 때: 새 패키지의 `rhwp.js` 를 `web/vendor/rhwp/` 에 복사, `RHWP_VERSION`·`RHWP_WASM_SHA256` 고침, 엔진 시험 전부 + 화면 확인. 함수 이름·돌려주는 JSON 이 바뀌었는지 d.ts 비교.
 
@@ -78,7 +78,7 @@ test('0.6.xxx 무엇을 확인', { skip: !dir && 'RHWP_DIR 없음' }, async () =
    const page = await browser.newPage({ viewport: { width: 1300, height: 1000 }, deviceScaleFactor: 2 });   // 사람이 볼 사진은 2배
    page.on('pageerror', e => console.log('pageerror', e.message));
    // jsdelivr 가 막혀도 되게 엔진을 로컬 파일로
-   await page.route('https://cdn.jsdelivr.net/npm/@rhwp/core@0.9.1/rhwp_bg.wasm',
+   await page.route('https://cdn.jsdelivr.net/npm/@rhwp/core@*/rhwp_bg.wasm',   // 판이 바뀌어도 되게 *
        r => r.fulfill({ body: fs.readFileSync('/tmp/rp/package/rhwp_bg.wasm'), contentType: 'application/wasm' }));
    await page.goto('http://127.0.0.1:8793/');
    await page.evaluate(async b64 => {   // 가짜 문서를 바로 편집기로

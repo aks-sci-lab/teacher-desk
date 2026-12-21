@@ -1,6 +1,7 @@
 // 화면 부품 도우미 (요소 만들기, 알림, 날짜 표시)
 import { logUse } from './uselog.js';
 import { dateRanges } from './datemarks.js';
+import { makeResizable } from './winsize.js';
 
 // el('div.card#id', {onclick, title}, 자식...) — 글자는 textContent 로만 넣어 안전하게
 export function el(spec, attrs, ...children) {
@@ -67,6 +68,21 @@ export function guarded(fn) {
     };
 }
 
+// 저장 단추를 연달아 눌러도 한 번만: 앞 일이 끝날 때까지 다시 부르면 아무것도 하지 않음.
+// 단추 여러 개가 같은 일을 하면([저장]·[저장하고 인쇄]) 한 번 감싼 함수를 같이 씀 (리포트 ⑤: 두 번 누르면 두 장)
+export function oneAtATime(fn) {
+    let busy = false;
+    return async (...args) => {
+        if (busy) return undefined;
+        busy = true;
+        try {
+            return await fn(...args);
+        } finally {
+            busy = false;
+        }
+    };
+}
+
 export const WD = '일월화수목금토';
 
 export function pad(n) {
@@ -121,9 +137,9 @@ export function monthNav(iso, onPick) {
     const input = el('input', { type: 'month', value: monthKey(iso), 'aria-label': '월 고르기',
         onchange: e => onPick(dateForMonth(e.target.value || monthKey(todayIso()))) });
     return el('div.filters',
-        el('button.icon-btn', { title: '전달', onclick: () => onPick(shiftMonth(iso, -1)) }, '◀'),
+        el('button.icon-btn', { title: '이전 달', onclick: () => onPick(shiftMonth(iso, -1)) }, '◀'),
         input,
-        el('button.icon-btn', { title: '다음달', onclick: () => onPick(shiftMonth(iso, 1)) }, '▶'),
+        el('button.icon-btn', { title: '다음 달', onclick: () => onPick(shiftMonth(iso, 1)) }, '▶'),
         monthKey(iso) !== monthKey(todayIso()) && el('button.chip', { onclick: () => onPick(todayIso()) }, '이번 달'));
 }
 
@@ -271,6 +287,7 @@ export function makeDraggable(box, handle, opts = {}) {
     const onDbl = e => {
         if (e.target?.closest?.('button, a, input, select, textarea, label')) return;
         apply(0, 0);
+        opts.onReset?.();   // 크기도 처음대로 (팝업 크기 바꾸기, 12-16)
     };
     handle.addEventListener('pointerdown', onDown);
     handle.addEventListener('dblclick', onDbl);
@@ -288,6 +305,21 @@ export function makeDraggable(box, handle, opts = {}) {
 const openModals = [];
 export const modalCount = () => openModals.length;
 
+// 층은 두 겹까지 (디자인 개편 P2, DESIGN.md '높낮이'): 보이는 것은 맨 위 창 하나 + 그 위에 뜬 작은 창(확인 창·짧은 양식).
+// 창 위에서 다른 창을 열면 아래 창은 닫지 않고(쓰던 글·굴린 자리 그대로) 숨김 → 위 창 머리 [‹ 아래 창 이름] 이나 Esc 로 돌아감.
+// 맨 위부터 내려가며 작은 창은 보이게 두고, 처음 만나는 큰 창까지 보이고, 그 아래는 숨김
+// Esc 한 번은 팝업 하나만 닫음: 앞으로 불러온 창(front)은 키 듣기 차례가 바뀌어 다음 창까지 닫힐 수 있어 표시해 둠
+const escDone = new WeakSet();
+function restack() {
+    let shown = true;
+    for (let i = openModals.length - 1; i >= 0; i--) {
+        const m = openModals[i];
+        m.back.classList[shown ? 'remove' : 'add']('under');
+        if (!m.small) shown = false;
+        m.setUp(i > 0 && !m.small ? openModals[i - 1].titleText() : '');
+    }
+}
+
 // 메뉴를 바꿀 때 열린 팝업 닫기 (UI 규칙 3). 입력 중인 팝업(dirty)과 keep 팝업은 남겨 둠 — 쓰던 글을 잃지 않게
 export function closeModals({ keepDirty = true } = {}) {
     for (const m of [...openModals].reverse()) {
@@ -296,24 +328,29 @@ export function closeModals({ keepDirty = true } = {}) {
     }
 }
 
-// 팝업 창: modal({ title, body, actions, foot }) → { close, box, setFoot }. Esc·바깥을 누르면 닫힘, 머리줄로 끌어 옮기기 가능
+// 팝업 창: modal({ title, body, actions, foot }) → { close, box, setFoot }. 화면 가운데에 뜸. Esc·바깥을 누르면 닫힘, 머리줄로 끌어 옮기기·가장자리로 크기 바꾸기
 // actions: 머리 오른쪽 작은 단추(예전 방식). foot: 아래 단추 줄 — 내용이 길어도 늘 보임(UI 규칙 3, 주 단추는 오른쪽 끝)
 // backdropClose: 바깥(어두운 곳)을 누르면 닫기 — 입력 중인 양식은 false (잘못 눌러 쓴 내용을 잃지 않게)
 // size: 'small'(확인 창) · 'wide' · 'big'(학사 시간표·달력처럼 화면 거의 다) / keep: 메뉴를 바꿔도 닫지 않음
-export function modal({ title, body, actions = [], foot = null, wide = false, size = '', onClose, backdropClose = true, keep = false }) {
+// guard=false: 입력 보호 끔(편집기 설정 창처럼 Esc = 바로 취소, D3) · focusBack: 닫은 뒤 초점 줄 곳(요소나 함수, 없으면 열기 전 자리)
+export function modal({ title, body, actions = [], foot = null, wide = false, size = '', onClose, backdropClose = true, keep = false, guard = true, focusBack = null }) {
     const prev = document.activeElement;
     let drag = null;
+    let sizer = null;
     let closed = false;
     const close = () => {
         if (closed) return;
         closed = true;
         drag?.destroy();
+        sizer?.destroy();
         back.remove();
         const i = openModals.indexOf(entry);
         if (i >= 0) openModals.splice(i, 1);
+        restack();   // 숨겨 둔 아래 창을 다시 보이게 (초점을 돌려주기 전에)
         document.removeEventListener('keydown', onKey);
         onClose?.();
-        prev?.focus?.();
+        const to = typeof focusBack === 'function' ? focusBack() : focusBack;
+        if (to?.isConnected) to.focus({ preventScroll: true }); else prev?.focus?.();
     };
     // 입력 보호 (0.5.68): 사용자가 직접 입력·선택을 바꾼 팝업은 Esc·✕·바깥으로 닫을 때 한 번 확인(B2: 앱 확인 창).
     // 저장 뒤 프로그램이 부르는 close() 와 입력 없는 조회 팝업은 그대로. 입력 내용은 어디에도 저장하지 않음
@@ -331,11 +368,15 @@ export function modal({ title, body, actions = [], foot = null, wide = false, si
         close();
     };
     const onKey = e => {
-        if (e.key !== 'Escape' || openModals[openModals.length - 1] !== entry) return;   // 맨 위 팝업만
+        if (e.key !== 'Escape' || openModals[openModals.length - 1] !== entry || escDone.has(e)) return;   // 맨 위 팝업만, 한 번만
+        escDone.add(e);
         e.stopPropagation?.();
         requestClose();
     };
-    const head = el('header.modal-head', el('h2', title), el('div.modal-actions', actions,
+    const h2 = el('h2', title);
+    // 아래에 숨긴 창이 있으면 [‹ 그 창 이름] — 누르면 이 창을 닫고 돌아감 (Esc 와 같음, 입력 보호도 같음)
+    const up = el('button.btn.small.modal-up', { type: 'button', hidden: true, title: '앞 창으로 돌아가기 (Esc)', onclick: () => requestClose() });
+    const head = el('header.modal-head', up, h2, el('div.modal-actions', actions,
         el('button.icon-btn', { title: '닫기 (Esc)', 'aria-label': '닫기', onclick: () => requestClose() }, '✕')));
     const footEl = el('footer.modal-foot');
     const setFoot = (...nodes) => {
@@ -348,18 +389,32 @@ export function modal({ title, body, actions = [], foot = null, wide = false, si
         el('div.modal-body', body),
         footEl);
     setFoot(foot);
-    drag = makeDraggable(box, head);
+    // 화면 가운데에 뜨고, 머리를 끌어 옮기고, 가장자리·아래 모서리를 끌어 크기 바꾸기 (선생님 12-16). 머리 두 번 누르면 처음 자리·크기
+    sizer = makeResizable(box, { minW: size === 'small' ? 300 : 360 });
+    drag = makeDraggable(box, head, { onReset: () => sizer.reset() });
     const back = el('div.modal-back', { onclick: e => { if (backdropClose && e.target === back) requestClose(); } }, box);
     // data-autosave 칸(고치면 바로 저장되는 칸)은 닫을 때 묻지 않음 (12-10 점검 고-9: 진도표 차시 이름)
-    const markDirty = e => { if (e.isTrusted && /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) && !e.target.closest('[data-autosave]')) dirty = true; };
+    const markDirty = e => { if (guard && e.isTrusted && /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) && !e.target.closest('[data-autosave]')) dirty = true; };
     box.addEventListener('input', markDirty);
     box.addEventListener('change', markDirty);
-    const entry = { close, keep, isDirty: () => dirty, box };
+    const entry = { close, keep, isDirty: () => dirty, box, back, small: size === 'small',
+        titleText: () => h2.textContent || (typeof title === 'string' ? title : ''),
+        setUp(t) { up.hidden = !t; up.textContent = t ? `‹ ${t}` : ''; } };
+    // 이미 열린 창을 다시 부르면(같은 팝업 id) 맨 위로 — 그 위에 있던 창은 숨김
+    const front = () => {
+        const i = openModals.indexOf(entry);
+        if (closed || i < 0 || i === openModals.length - 1) return;
+        openModals.splice(i, 1);
+        openModals.push(entry);
+        document.body.append(back);   // 같은 겹침 순서 안에서는 뒤에 붙은 것이 위
+        restack();
+    };
     openModals.push(entry);
     document.body.append(back);
+    restack();
     document.addEventListener('keydown', onKey);
     box.focus();
-    return { close, box, setFoot };
+    return { close, box, setFoot, front };
 }
 
 // 앱 확인 창 (B2, 2026-12-07) — 브라우저 기본 confirm 대신. await askConfirm({...}) → true(하기) / false(그만두기·Esc·✕)
@@ -407,7 +462,7 @@ export function loadingState(text = '불러오는 중…') {
 }
 
 // 날짜 이동 한 모양 (B2): ◀ [이름] ▶ [오늘로]. 달·주·날 모두 이 부품으로(출결 머리 줄 모양)
-// stepNav({ label: '2026년 12월', onStep: d => …(-1|1), onToday, atToday, todayLabel: '이번 달', prevTitle: '전달', nextTitle: '다음 달' })
+// stepNav({ label: '2026년 12월', onStep: d => …(-1|1), onToday, atToday, todayLabel: '이번 달', prevTitle: '이전 달', nextTitle: '다음 달' })
 export function stepNav({ label, onStep, onToday = null, atToday = true, todayLabel = '오늘', prevTitle = '앞으로', nextTitle = '다음으로' }) {
     return el('div.step-nav',
         el('button.icon-btn', { type: 'button', title: prevTitle, 'aria-label': prevTitle, onclick: () => onStep(-1) }, '◀'),

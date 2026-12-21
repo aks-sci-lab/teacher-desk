@@ -3,6 +3,7 @@
 지키는 것은 coolwin.py 와 같음: 누르기 전에 창 모양 점검, 이 앱이 연 메시지관리함만 닫음, 한 번에 한 가지(_lock).
 """
 
+import contextlib
 import os
 import time
 from datetime import datetime, timedelta
@@ -18,7 +19,13 @@ SAVE_POLL = 0.5   # 저장된 파일을 다시 보는 간격(초) — 시험은 
 LIST_WAIT = 6.0
 SELECT_TRIES, SELECT_WAIT = 3, 1.2   # 관리함 줄 고르기: 눌러 보는 횟수, 한 번에 기다리는 초 (2026-12-08)
 ATTACH_LIMIT = 10
+MANAGER_POLL = 0.02   # 12-16 이 앱이 연 메시지관리함을 찾는 간격(초) — 0.3 이면 그동안 창이 화면에 보였음
 ROW_LIMIT = 5000   # 관리함 목록에서 읽는 줄 수 (0.6.166: 1000 → 5000, 학교 PC 목록이 1000줄을 넘으면 뒤쪽 쪽지를 못 찾음)
+
+
+@contextlib.contextmanager
+def _no_cover():
+    yield None
 
 
 class WinAttachUI(WinUI):
@@ -44,17 +51,22 @@ class WinAttachUI(WinUI):
         found = self.managers()
         if found:
             return found[0]
-        if not winui.post_button(main, winui.item(main, self.ids["manager_open"])):   # 메인 창이 트레이에 숨어 있어도 됨
-            raise SendError("쿨메신저 메시지관리함을 열지 못했습니다.")
-        end = time.monotonic() + OPEN_WAIT
-        while time.monotonic() < end:
-            time.sleep(0.3)
-            found = self.managers()
-            if found:
-                self.hide_manager(found[0])   # 0.6.166 선생님 "백그라운드가 아니라 실제로 창을 또 호출" → 바로 화면 밖으로
-                time.sleep(0.4)   # 0.6.179 0.8 → 0.4 (목록은 show_inbox 가 다 찰 때까지 따로 기다림)
-                self.opened_manager = found[0]
-                return found[0]
+        # 12-16 선생님 "메신저의 메세지를 클릭할 때마다 쿨메신저 쪽지창이 잠깐 앞으로 나와": 0.3초마다 찾아서 그동안 창이
+        # 화면에 보였음 → 쓰기 창처럼 0.02초마다 찾아 곧바로 화면 밖으로, 뜨는 동안은 쓰던 창을 잠깐 맨 위로(cover) 올려 가림.
+        with getattr(self, "cover", _no_cover)():
+            if not winui.post_button(main, winui.item(main, self.ids["manager_open"])):   # 메인 창이 트레이에 숨어 있어도 됨
+                raise SendError("쿨메신저 메시지관리함을 열지 못했습니다.")
+            end = time.monotonic() + OPEN_WAIT
+            while time.monotonic() < end:
+                time.sleep(MANAGER_POLL)
+                found = self.managers()
+                if found:
+                    self.hide_manager(found[0])   # 0.6.166 선생님 "백그라운드가 아니라 실제로 창을 또 호출" → 바로 화면 밖으로
+                    self.opened_manager = found[0]
+                    break
+        if self.opened_manager:
+            time.sleep(0.4)   # 0.6.179 0.8 → 0.4 (목록은 show_inbox 가 다 찰 때까지 따로 기다림)
+            return self.opened_manager
         raise SendError("쿨메신저 메시지관리함이 열리지 않았습니다.")
 
     # 0.6.166: 이 앱이 연 메시지관리함은 화면 밖으로 옮겨 두고(목록 읽기·고르기는 창 신호라 그대로 됨), 닫거나 선생님께
@@ -267,6 +279,38 @@ def _put_back(moved, renamed, today=None):
             pass
 
 
+def rescue(folder):
+    """지난번에 원래 이름으로 되돌리지 못해 임시 이름(~$desk-keep-…)으로 남은 예전 파일을 다시 보이게 함 → 살린 개수.
+    임시 이름은 수집·목록·검색에서 모두 빠져, 그대로 두면 선생님 눈에는 파일이 사라진 것으로 보임.
+    원래 이름이 비었으면 그 이름으로, 그 사이 다른 파일이 들어왔으면 예전 파일에 그 파일 날짜를 붙임 (덮어쓰지 않음)."""
+    n = 0
+    try:
+        left = [f for f in Path(folder).iterdir() if f.name.startswith(KEEP_PREFIX) and f.is_file()]
+    except OSError:
+        return 0
+    for tmp in left:
+        name = tmp.name[len(KEEP_PREFIX):]
+        try:
+            old = tmp.with_name(name)
+            if not name or name.startswith(("~$", ".")):
+                continue
+            tmp.rename(dated_name(folder, name, datetime.fromtimestamp(tmp.stat().st_mtime)) if old.exists() else old)
+            n += 1
+        except (OSError, SendError):
+            pass
+    return n
+
+
+def rescue_idle(folder):
+    """받는 중이 아닐 때만 rescue (받는 동안 비켜 둔 파일을 도로 갖다 놓으면 쿨메신저가 덮어쓸 수 있음)."""
+    if not _lock.acquire(blocking=False):
+        return 0
+    try:
+        return rescue(folder)
+    finally:
+        _lock.release()
+
+
 OLDER_THAN = timedelta(days=1, minutes=5)   # 찾는 쪽지보다 이만큼 오래된 줄이 나오면 그만 읽음 (match_rows 3단계가 24시간)
 
 
@@ -385,6 +429,9 @@ def fetch_attachments(title, received_at, sender="", ui=None, log=None, names=()
         if not (rows[found[0]][3] or "").strip():
             raise SendError("그 쪽지에는 첨부 파일이 없습니다.")
         # 저장 폴더에 같은 이름이 있으면 예전 파일을 잠깐 비켜 두고 받은 뒤, 새 파일에 오늘 날짜를 붙임 (선생님 요청 2026-11-23)
+        back = rescue(folder)   # 지난번에 못 되돌려 숨은 예전 파일부터 다시 보이게
+        if back and log:
+            log(f"쿨메신저 받은 파일 폴더에 임시 이름으로 숨어 있던 예전 파일 {back}개를 다시 보이게 했습니다")
         moved = _step_aside(folder, list(names) + [rows[found[0]][3].strip()])
         picked = True   # 여기부터 그 쪽지를 누름 (멈추면 창을 열어 두어 선생님이 PC 에서 확인)
         try:
@@ -392,6 +439,10 @@ def fetch_attachments(title, received_at, sender="", ui=None, log=None, names=()
         finally:
             renamed = {} if renamed is None else renamed
             _put_back(moved, renamed, today)
+            left = sum(1 for tmp in moved.values() if tmp.exists())
+            if left and log:   # 예전에는 조용히 삼킴 — 임시 이름이라 어디서도 안 보여 사라진 것처럼 됨
+                log(f"쿨메신저 받은 파일 폴더의 예전 파일 {left}개를 원래 이름으로 되돌리지 못했습니다 "
+                    "(다음에 받을 때·앱을 켤 때 다시 되돌림)", "warn")
         new = sorted(dict.fromkeys(renamed.get(p, p) for p in new))
         closed = _close_opened(ui, manager)
         if log:

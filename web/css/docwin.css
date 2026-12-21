@@ -5,7 +5,7 @@
 .dw {
     position: absolute; pointer-events: auto; display: flex; flex-direction: column;
     background: var(--surface); border: 1px solid var(--line-strong); border-radius: var(--r-lg); overflow: hidden;
-    box-shadow: 0 10px 32px rgba(16, 24, 40, .16);
+    box-shadow: var(--shadow-float);   /* 이어지는 것: 그림자 하나 (디자인 개편 P2) */
 }
 .dw.focus { border-color: #9cbdf0; box-shadow: 0 18px 50px rgba(16, 24, 40, .26), 0 0 0 1px rgba(23, 103, 219, .18); }
 .dw[hidden] { display: none; }
@@ -109,7 +109,7 @@ body.dw-moving iframe { pointer-events: none; }
 .dws-list {
     position: absolute; right: 0; top: calc(100% + 6px); z-index: 3100; width: 340px; max-height: 320px; overflow: auto;
     display: flex; flex-direction: column; gap: 2px; padding: 6px;
-    background: var(--surface); border: 1px solid var(--line-strong); border-radius: var(--r-lg); box-shadow: 0 12px 36px rgba(16, 24, 40, .2);
+    background: var(--surface); border: 1px solid var(--line-strong); border-radius: var(--r-lg); box-shadow: var(--shadow-float);
 }
 .dws-item { display: flex; align-items: center; gap: 8px; padding: 4px 4px 4px 8px; border-radius: var(--r-sm); font-size: var(--t-sm); }
 .dws-item:hover { background: var(--surface-2); }

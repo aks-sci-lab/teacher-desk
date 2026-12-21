@@ -48,5 +48,5 @@ export const sendToPopup = guarded(async (anchor, files) => {
         recent.length ? el('div.st-people', recent.map(p => el('button.st-person', { type: 'button', title: p.dept || '', onclick: () => send(p) }, nameOf(p)))) : null,
         search, found,
         el('div.st-foot', el('button.btn.small', { type: 'button', onclick: () => send(null) }, '받는 사람은 쪽지 칸에서 고르기')));
-    openPopover(anchor, { title: '✉ 누구에게 보낼까요?', body, width: 340 });
+    openPopover(anchor, { title: '누구에게 보낼까요?', body, width: 340 });
 });

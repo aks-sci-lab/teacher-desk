@@ -5,7 +5,8 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 
-const uiSource = fs.readFileSync(path.join(__dirname, '..', 'web', 'js', 'ui.js'), 'utf8')
+const uiSource = (fs.readFileSync(path.join(__dirname, '..', 'web', 'js', 'winsize.js'), 'utf8')   // ui.js 가 winsize.js(팝업 크기 바꾸기)를 씀
+    + fs.readFileSync(path.join(__dirname, '..', 'web', 'js', 'ui.js'), 'utf8'))
     .replace(/^import .*;\n/gm, '')
     .replace(/^export /gm, '');
 
@@ -169,4 +170,44 @@ test('B2 빈 화면·오류·날짜 이동·되돌리기 알림', () => {
     byText(t, '되돌리기').click();
     assert.equal(clicked, 3);
     assert.equal(t._removed, true);
+});
+
+test('oneAtATime: 앞 일이 끝나기 전에 또 누르면 한 번만 하고, 끝난 뒤·실패한 뒤에는 다시 됨 (저장 단추 두 번 = 두 장 막기)', async () => {
+    const { ctx } = loadUi();
+    ctx.calls = [];
+    let release;
+    ctx.gate = () => new Promise(resolve => { release = resolve; });
+    const save = vm.runInContext(`oneAtATime(async tag => { calls.push(tag); await gate(); if (tag === '실패') throw new Error('저장 실패'); return tag; })`, ctx);
+
+    const first = save('저장');
+    const second = save('저장하고 인쇄');          // 첫 저장이 아직 안 끝남 → 아무 일도 하지 않음
+    assert.equal(await second, undefined);
+    assert.deepEqual([...ctx.calls], ['저장']);
+    release();
+    assert.equal(await first, '저장');
+
+    const failed = save('실패');                   // 실패해도 잠긴 채로 남지 않음
+    release();
+    await assert.rejects(failed, /저장 실패/);
+    const again = save('다시');
+    release();
+    assert.equal(await again, '다시');
+    assert.deepEqual([...ctx.calls], ['저장', '실패', '다시']);
+});
+
+test('D3 modal({ guard: false, focusBack }): 편집기 설정 창은 입력해도 Esc 로 바로 닫히고(한컴처럼), 초점은 문서 입력 칸으로', () => {
+    const { ctx, documentObj } = loadUi();
+    const ime = makeEl('textarea');
+    ime.isConnected = true;
+    ctx.ime = ime;
+    const m = vm.runInContext(`modal({ title: '글자 모양', body: el('input'), guard: false, focusBack: () => ime })`, ctx);
+    m.box.dispatch('input', { isTrusted: true, target: m.box.children[1].children[0] });
+    documentObj.key('Escape');
+    assert.equal(live(ctx), 0);                        // 확인 창 없이 닫힘
+    assert.equal(ime._focused, true);
+    // 기본(guard 켬)은 그대로 묻기
+    const typed = vm.runInContext(`modal({ title: '결석계', body: el('textarea') })`, ctx);
+    typed.box.dispatch('input', { isTrusted: true, target: typed.box.children[1].children[0] });
+    documentObj.key('Escape');
+    assert.equal(live(ctx), 2);
 });

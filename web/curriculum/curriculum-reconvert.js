@@ -3,7 +3,7 @@
 // curriculum-original-workbooks)에서 새 변환기로 다시 읽어 초기 자료를 바꾼다. 데이터를 추정으로 고치지 않는다.
 //  · 업로드 뒤 교사가 고친 곳 = 업로드 시점 데이터(IndexedDB 'origin:' 기록 → 없으면 같은 원본의 '편제표 업로드' 이력) 와 지금 데이터의 차이.
 //    새로 읽은 데이터에 그대로 다시 적용할 수 있으면 재적용하고, 충돌하거나 업로드 시점 데이터가 없으면 확인 창을 띄운다.
-//  · 원본이 없으면(울산 파일 불러오기 등) 바꾸지 않고 "원본 파일을 다시 올리면 정확히 갱신됩니다" 안내만 한다. 전학년은 다시 만든다.
+//  · 원본이 없으면(교육청 파일 불러오기 등) 바꾸지 않고 "원본 파일을 다시 올리면 정확히 갱신됩니다" 안내만 한다. 전학년은 다시 만든다.
 // 위쪽은 순수 계산(테스트에서 vm으로 올린다), '// ---- 앱 연결' 아래는 IndexedDB·확인 창·카드 배지. app.js·curriculum-data.js 다음에 로드한다.
 
 var PLAN_RECONVERT_FIELDS = ["name", "originalName", "category", "domain", "area", "kindText", "kind", "kindJoin", "base", "op", "opFormula",

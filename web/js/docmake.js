@@ -15,7 +15,7 @@ export async function makeDocFrom(src, { task = '', name = '' } = {}) {
     // 한글 편집기는 쓸 때 받음 — 켤 때 받는 화면 코드를 줄임(12-11 '켤 때 화면 나눠 받기')
     const tab = await import('./views/hwpedit.js').then(m => m.openHwpEditor({ blank: true, name: fileName, float: true, winMode: 'right' }));
     if (tab?.id) setTabSource(tab.id, src);
-    offerBack(tab, src);   // D-a 쪽지·공문에서 만들었으면 창 위 [↩ 쪽지로]·[↩ 답장에 붙이기]
+    offerBack(tab, src);   // D-a 쪽지·공문에서 만들었으면 창 위 [↩ 쪽지로]·[↩ 답장에 첨부]
     return writeDocFrom({ tabId: tab?.id, name: fileName, src, task });
 }
 
@@ -40,7 +40,7 @@ export function makeDocFromFolder(dir) {
         await makeDocFrom(src, { name: `${name} ${what}`, task: `이 폴더 자료로 만든 ${what}` });
     });
     input.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing) go(); });
-    const m = modal({ title: `📝 '${name}' 폴더 자료로 문서 만들기`,
+    const m = modal({ title: `'${name}' 폴더 자료로 문서 만들기`,
         body: el('div.modal-pad', { style: 'display:grid;gap:10px' },
             el('p.small.muted', '이 폴더(아래 폴더 포함)의 최근 문서 몇 개를 AI 가 읽고 새 한글 문서에 써 넣어요. 오래된 문서·학생 개인 자료는 빼요.'),
             el('div', { style: 'display:flex;flex-wrap:wrap;gap:6px' }, KINDS.map(k => el('button.btn', { type: 'button', onclick: () => go(k) }, k))),

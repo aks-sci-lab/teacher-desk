@@ -1,9 +1,10 @@
 import { h } from './dom.js';
 import { normalizeSheet } from './sheet.js';
 import { createStore } from './store.js';
-import { openEval } from './loader.js';
+import { openEval, makeCloud } from './loader.js';
 import { mountSheet } from './render.js';
 import { cloudDelay } from './cloud/session.js';
+import { SID_RE, normName, pickEval, nameHash, whoKey, seatCode, lastWho, rememberWho } from './cloud/selfseat.js';
 
 const app = document.getElementById('app');
 // 주소 # 뒤가 평가 이름: #demo = 미리보기(가짜 평가), 그 밖은 선생님이 올린 평가(클라우드).
@@ -12,8 +13,88 @@ const evalId = decodeURIComponent((location.hash || '').replace(/^#/, '').split(
 const qrCode = (((location.hash || '').split('&').find((x) => x.startsWith('c=')) || '').slice(2)).replace(/[^A-Za-z0-9]/g, '').toUpperCase().slice(0, 16);
 const SAVE_DELAY = 600;
 
+const REC_AI = '쓰는 동안 AI 에게 한 질문, 붙여넣기를 시도한 횟수, 다른 화면으로 나간 횟수가 선생님께 기록돼요. 선생님이 확인할 때 참고하는 기록이에요.';
+const REC_NO_AI = '쓰는 동안 붙여넣기를 시도한 횟수, 다른 화면으로 나간 횟수가 선생님께 기록돼요. 선생님이 확인할 때 참고하는 기록이에요.';
+
+// 입장 화면 제목은 평가 이름으로(선생님 12-16 시뮬레이션: 자기 평가서도 '수행평가'로 보였음).
+// 평가 정보(제목·학생 AI 켬)는 로그인한 기기면 읽을 수 있음(규칙 evals/{eid} get). 못 읽으면 그대로 둠. 한 번만 읽음
+let gateInfoP = null;
+function gateInfo() {
+    if (!gateInfoP) {
+        gateInfoP = (async () => {
+            if (!/^[A-Za-z0-9_-]{8,40}$/.test(evalId) || evalId.startsWith('demo')) return null;
+            try {
+                const { client } = makeCloud(evalId, '');
+                await client.ensureAuth();
+                return await client.get(`evals/${evalId}`);
+            } catch (e) { return null; }
+        })();
+    }
+    return gateInfoP;
+}
+
+// 공통 QR 설문(평가 정보 open, 2026-12-16): 인증코드 대신 학번·이름을 써서 들어감 — 반은 학번으로 저절로(route)
+const store0 = (() => { try { return window.localStorage; } catch (e) { return null; } })();
+function showSelf(info, message) {
+    document.title = (info.title || '설문').trim();
+    app.textContent = '';
+    const who = lastWho(store0);
+    const sidIn = h('input', { type: 'text', class: 'code-in', id: 'sid', maxlength: 5, inputmode: 'numeric', autocomplete: 'off', 'aria-label': '학번', placeholder: '학번 5자리 (예: 10305)' });
+    const nameIn = h('input', { type: 'text', class: 'code-in', id: 'nm', maxlength: 20, autocomplete: 'off', 'aria-label': '이름', placeholder: '이름' });
+    if (who) sidIn.value = who.sid;
+    const err = h('p', { class: 'gate-err', role: 'alert' }, message || '');
+    const btn = h('button', { type: 'submit', class: 'btn primary big' }, '입장하기');
+    // 명렬과 다르다고 두 번 나오면(같은 학번·이름) '그대로 들어가기' — 명렬에 아직 없는 전학생 등. 선생님 화면엔 '이름이 명렬과 달라요'
+    const force = h('button', { type: 'button', class: 'btn', hidden: true }, '맞게 썼어요, 그대로 들어가기');
+    const form = h('form', { class: 'gate-form', autocomplete: 'off' },
+        h('label', { for: 'sid', class: 'gate-label' }, '학번'), sidIn,
+        h('label', { for: 'nm', class: 'gate-label' }, '이름'), nameIn, err, btn, force);
+    let miss = '', forced = false;
+    const fresh = () => { sidIn.removeAttribute('aria-invalid'); nameIn.removeAttribute('aria-invalid'); };
+    sidIn.addEventListener('input', () => { sidIn.value = sidIn.value.replace(/[^0-9]/g, ''); fresh(); });
+    nameIn.addEventListener('input', fresh);
+    force.addEventListener('click', () => { forced = true; form.requestSubmit(); });
+    form.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const sid = sidIn.value.trim(), name = normName(nameIn.value);
+        if (!SID_RE.test(sid)) { err.textContent = '학번 5자리를 써 주세요(학년 1자리·반 2자리·번호 2자리, 예: 10305).'; sidIn.focus(); return; }
+        if (!name || name.length > 20) { err.textContent = '이름을 써 주세요.'; nameIn.focus(); return; }
+        err.textContent = '';
+        btn.disabled = true;
+        btn.textContent = '확인하는 중…';
+        try {
+            const target = pickEval(info, evalId, sid); // 학번의 반 평가로(없으면 이 평가)
+            const nh = await nameHash(target, sid, name);
+            const who = await whoKey(target, sid, name);
+            const selfSeat = { sid, nh, who, force: forced && miss === `${sid}|${name}` };
+            await enter(seatCode(store0, target, sid, nh), target, { session: { selfSeat }, label: `학번 ${sid} · ${nameIn.value.trim()}` });
+            rememberWho(store0, sid);
+            if (target !== evalId) history.replaceState(null, '', `${location.pathname}${location.search}#${target}`);
+        } catch (ex) {
+            forced = false;
+            if (ex.kind === 'who') {   // 학번·이름이 명렬과 다름 → 그 자리에서 다시 쓰게
+                const again = miss === `${sid}|${name}`;
+                miss = `${sid}|${name}`;
+                sidIn.setAttribute('aria-invalid', 'true');
+                nameIn.setAttribute('aria-invalid', 'true');
+                force.hidden = !again;
+                nameIn.focus();
+            }
+            err.textContent = ex.message || '들어가지 못했어요. 다시 해 보세요.';
+            btn.disabled = false;
+            btn.textContent = '입장하기';
+        }
+    });
+    app.append(h('main', { class: 'gate' },
+        h('h1', null, document.title),
+        h('p', { class: 'gate-sub' }, '자기 학번과 이름을 써서 들어가세요. 다른 사람의 학번으로 들어가면 선생님 화면에 함께 보여요.'),
+        form,
+        h('p', { class: 'gate-rec' }, info.ai ? REC_AI : REC_NO_AI)));
+    (who ? nameIn : sidIn).focus();
+}
+
 function showCode(message) {
-    document.title = '수행평가';
+    document.title = evalId && !evalId.startsWith('demo') ? '평가' : '수행평가';
     app.textContent = '';
     if (!evalId) {
         app.append(h('main', { class: 'gate' }, h('h1', null, '수행평가'),
@@ -43,21 +124,29 @@ function showCode(message) {
             input.focus();
         }
     });
+    const demo = evalId.startsWith('demo');
+    const title = h('h1', null, demo ? '수행평가' : '평가');
+    const rec = h('p', { class: 'gate-rec' }, REC_AI);
     app.append(h('main', { class: 'gate' },
-        evalId.startsWith('demo') ? h('span', { class: 'badge' }, '미리보기') : null,
-        h('h1', null, '수행평가'),
+        demo ? h('span', { class: 'badge' }, '미리보기') : null,
+        title,
         h('p', { class: 'gate-sub' }, evalId.startsWith('demo') ? '미리보기예요. 코드는 아무거나(4자 이상) 써도 돼요.' : '선생님이 나눠 준 인증코드를 써서 들어가세요.'),
         form,
-        h('p', { class: 'gate-rec' }, '쓰는 동안 AI 에게 한 질문, 붙여넣기를 시도한 횟수, 다른 화면으로 나간 횟수가 선생님께 기록돼요. 선생님이 확인할 때 참고하는 기록이에요.')));
+        rec));
     input.focus();
+    gateInfo().then((info) => {
+        if (!info || !title.isConnected) return;
+        if (typeof info.title === 'string' && info.title.trim()) { title.textContent = info.title.trim(); document.title = info.title.trim(); }
+        if (!info.ai) rec.textContent = REC_NO_AI;   // 학생 AI 가 없는 평가(자기 평가서 등)는 AI 질문 기록 말을 빼고
+    });
 }
 
 const CLOUD_RETRY = [8000, 15000, 30000, 60000];
 
-async function enter(code) {
-    const res = await openEval(evalId, code);
+async function enter(code, target = evalId, env = {}) {
+    const res = await openEval(target, code, env);
     const sheet = normalizeSheet(res.sheet);
-    const store = createStore(evalId, code);
+    const store = createStore(target, code);
     const local = store.load();
     let cloud = null; // 클라우드에 저장돼 있던 것(이어 쓰기)
     if (res.cloud) {
@@ -127,6 +216,8 @@ async function enter(code) {
             clearTimeout(timer);
             timer = setTimeout(flush, SAVE_DELAY);
         },
+        // [다음]·[이전]을 누르면 기다리지 않고 바로 저장(이 기기 + 선생님께 전달) — 선생님 12-16 "다음으로 넘어갈 때 저장"
+        onStep: () => { flush(); if (cDirty) { clearTimeout(cTimer); cTimer = 0; syncCloud(); } },
         onSubmitted: () => { dirty = true; flush(); st.cloud = `☁ 제출 완료 ${clock(Date.now())}`; st.kind = 'ok'; cDirty = false; paintStatus(); },
     });
     if (res.cloud) {
@@ -152,4 +243,8 @@ async function enter(code) {
 }
 
 addEventListener('hashchange', () => location.reload());
-showCode();
+// 공통 QR 설문이면 학번·이름 칸, 아니면 인증코드 칸(평가 정보를 못 읽으면 인증코드 칸)
+if (evalId && !evalId.startsWith('demo') && !qrCode) {
+    app.append(h('main', { class: 'gate' }, h('p', { class: 'gate-sub' }, '불러오는 중…')));
+    gateInfo().then((info) => (info && info.open ? showSelf(info) : showCode()));
+} else showCode();

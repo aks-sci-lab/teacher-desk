@@ -7,9 +7,10 @@
 """
 
 import json
+import re
 import threading
 
-from . import ai
+from . import ai, evalroster
 
 ANSWER_KINDS = ("lines", "choice", "scale", "table", "sort", "photo", "draw", "ai")
 SUM_CHARS = 30000          # AI 에 보내는 답 글 한도
@@ -31,10 +32,10 @@ def classes(db, draft_id, cur_eval_id=None):
         c = db.one("SELECT status FROM eval_cloud WHERE eval_id = ?", (r["eval_id"],))
         if not c or c["status"] == "deleted":
             continue
-        n = db.one("SELECT COUNT(*) AS n, SUM(uid IS NOT NULL AND uid != '') AS e, SUM(status = 'submitted') AS s "
+        n = db.one("SELECT COUNT(*) AS n, SUM(uid IS NOT NULL AND uid != '') AS e, SUM(status = 'submitted') AS s, COUNT(label) AS l "
                    "FROM eval_seat WHERE eval_id = ?", (r["eval_id"],))
-        out.append({"eval_id": r["eval_id"], "name": r["name"], "status": c["status"], "seats": n["n"] or 0,
-                    "entered": n["e"] or 0, "submitted": n["s"] or 0, "current": r["eval_id"] == cur_eval_id})
+        out.append({"eval_id": r["eval_id"], "name": r["name"], "key": evalroster.norm(r["name"]), "status": c["status"], "seats": n["n"] or 0,
+                    "entered": n["e"] or 0, "submitted": n["s"] or 0, "named": n["l"] or 0, "current": r["eval_id"] == cur_eval_id})
     return out
 
 
@@ -43,18 +44,34 @@ def add_class(db, draft_id, eval_id, name):
                "ON CONFLICT(draft_id, eval_id) DO UPDATE SET name = excluded.name", (draft_id, eval_id, name))   # 순서(rowid)는 그대로
 
 
+def drop_class(db, draft_id, eval_id):
+    """반 하나를 이 PC 에서 지움(반 칩·자리·받아 온 답·질문). 클라우드는 먼저 evalcloud.delete_cloud 로 지움.
+    선생님 2026-12-16 "반 삭제가 안되" — 잘못 더한 반을 치우는 길."""
+    db.execute("DELETE FROM eval_class WHERE draft_id = ? AND eval_id = ?", (draft_id, eval_id))
+    for table in ("eval_answer", "eval_question", "eval_seat", "eval_selfseat", "eval_pulled"):
+        db.execute(f"DELETE FROM {table} WHERE eval_id = ?", (eval_id,))
+
+
 def recorded(db, draft_id, eval_id):
     return db.one("SELECT 1 FROM eval_class WHERE draft_id = ? AND eval_id = ?", (draft_id, eval_id)) is not None
 
 
 # ---------------------------------------------------------------- 모아 보기
-def _items(sheet):
-    return [it for p in sheet.get("pages", []) for a in p.get("acts", []) for it in a.get("items", [])
-            if it.get("kind") in ANSWER_KINDS and not (it.get("kind") == "ai" and it.get("off"))]
+def _items(sheet, with_head=False):
+    """답을 받는 칸들. with_head 면 (칸, 짧은 이름) — 짧은 이름은 칸이 하나뿐인 카드의 제목('1. 한 학기 수업을 들은 소감'의 번호 뺀 것)."""
+    out = []
+    for p in sheet.get("pages", []):
+        for a in p.get("acts", []):
+            items = [it for it in a.get("items", []) if it.get("kind") in ANSWER_KINDS and not (it.get("kind") == "ai" and it.get("off"))]
+            head = re.sub(r"^\s*\d+\s*[.)]\s*", "", str(a.get("t") or "")).strip() if len(items) == 1 else ""
+            out += [(it, head) for it in items]
+    return out if with_head else [it for it, _ in out]
 
 
-def view(db, eval_id):
-    """{items:[{id, kind, ask, rows?, lv?, opts?}], students:[{serial, label, code, status, answers:{id: 값}}], pulled_at}"""
+def view(db, eval_id, common=False):
+    """{items:[{id, kind, ask, head, rows?, lv?, opts?}], students:[{serial, label, code, status, answers:{id: 값}}], pulled_at}
+    common(공통 QR 설문)이면 학생이 학번·이름으로 든 자리만 — 공통 QR 전에 미리 만든 인증코드 자리(옛 명렬 이름이 붙었을 수 있음)는
+    아무도 못 쓰므로 뺌(2026-12-21 선생님 화면: 위 명렬과 다른 이름·코드 줄이 '입장 전'으로 섞여 나옴)."""
     row = db.one("SELECT sheet, pulled_at FROM eval_cloud WHERE eval_id = ?", (eval_id,))
     if not row:
         raise SelfEvalError("아직 올리지 않은 반이에요.")
@@ -63,8 +80,8 @@ def view(db, eval_id):
     except ValueError:
         sheet = {}
     items = []
-    for it in _items(sheet):
-        o = {"id": it["id"], "kind": it["kind"], "ask": it.get("ask") or ""}
+    for it, head in _items(sheet, with_head=True):
+        o = {"id": it["id"], "kind": it["kind"], "ask": it.get("ask") or "", "head": head[:40]}
         for k in ("rows", "lv", "opts"):
             if k in it:
                 o[k] = it[k]
@@ -78,10 +95,12 @@ def view(db, eval_id):
             ans.setdefault(a["code"], {})[a["item"]] = json.loads(a["t"])
         except (TypeError, ValueError):
             pass
+    mine = {r["code"] for r in db.query("SELECT code FROM eval_selfseat WHERE eval_id = ?", (eval_id,))} if common else set()
     students = [{"serial": s["serial"], "label": s["label"] or "", "code": s["code"], "status": s["status"] or "new",
                  "answers": ans.get(s["code"], {})}
                 for s in db.query("SELECT code, label, serial, status FROM eval_seat WHERE eval_id = ? "
-                                  "ORDER BY serial IS NULL, serial, rowid", (eval_id,))]
+                                  "ORDER BY serial IS NULL, serial, rowid", (eval_id,))
+                if not common or s["code"] in mine or s["code"] in ans]
     return {"items": items, "students": students, "pulled_at": row["pulled_at"] or ""}
 
 

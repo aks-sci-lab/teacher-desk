@@ -1,7 +1,7 @@
 // 💬 메신저 쪽지 쓰는 칸 (0.6.134, 선생님 2026-12-04 "메신저 웹앱 안에서 메신저 형태로다 만든 다음 정보만 쿨메신저로
 // 보내는건 어때" → 결정 '모두 바로 보내기'). 받는 사람·내용·첨부를 여기서 다 쓰고 [보내기] 한 번이면, 업무 데스크가
 // 쿨메신저 쓰기 창을 앞으로 가져오지 않고 뒤에서 채워 보냄(여러 명·첨부·답장 모두). 보낸 뒤 쿨메신저 보낸 쪽지 기록과 맞춰 봄.
-// 사람은 왼쪽 주소록에서 끌어 놓거나 이름으로 더하고, 파일은 [📎 파일 붙이기]나 끌어 놓기.
+// 사람은 왼쪽 주소록에서 끌어 놓거나 이름으로 더하고, 파일은 [📎 파일 첨부]나 끌어 놓기.
 import { api } from '../api.js';
 import { el, clear, toast } from '../ui.js';
 import { quickRow } from './msgquick.js';
@@ -12,7 +12,7 @@ const SUGGEST = 8;
 
 export const personKey = p => `${p.label}\u0000${p.dept}`;
 
-// D-a 쓰기 칸 위 '📎 열린 문서 붙이기' 칩 줄을 만드는 함수 (msgattach.js openDocRow 가 넣어 줌 — 서로 부르지 않게)
+// D-a 쓰기 칸 위 '📎 열린 문서 첨부' 칩 줄을 만드는 함수 (msgattach.js openDocRow 가 넣어 줌 — 서로 부르지 않게)
 let docRowMaker = null;
 export const setOpenDocs = fn => { docRowMaker = fn; };
 
@@ -255,10 +255,10 @@ export function composer({ draft, people, reply = null, onSent = () => {}, tall 
         reply ? el('div.mc-re.small.muted', `제목: RE: ${reply.title}`) : title,
         quick, text, files,
         el('div.mc-foot',
-            el('button.btn.small', { type: 'button', title: '업무 폴더 추천 파일이나 PC 의 파일을 붙입니다 (끌어 놓아도 됩니다)', onclick: () => picker.click() }, '📎 파일 붙이기'),
+            el('button.btn.small', { type: 'button', title: '업무 폴더 추천 파일이나 PC 의 파일을 첨부합니다 (끌어 놓아도 됩니다)', onclick: () => picker.click() }, '📎 파일 첨부'),
             picker, status, go),
         fix].filter(Boolean));
-    if (docs) text.before(docs.node);   // D-a '📎 열린 문서 붙이기' 줄은 쓰는 칸 바로 위
+    if (docs) text.before(docs.node);   // D-a '📎 열린 문서 첨부' 줄은 쓰는 칸 바로 위
     paint();
     setTimeout(grow, 0);
     return { node: box, focus: () => text.focus(), addPerson };

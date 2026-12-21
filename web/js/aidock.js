@@ -5,6 +5,7 @@ import { el, clear, modal } from './ui.js';
 import { on, showView, getLayout, setLayout, activeTabInfo } from './shell.js';
 import { store, saveSettings, folderUse, folderOn, tidyOn } from './store.js';
 import { actionCard } from './aidock-actions.js';
+import { fitsOpenDoc } from './aidock-docact.js';
 import { createDocScope } from './aidock-docs.js';
 import { createChatFiles, fileRow } from './aidock-files.js';
 import { createMemory } from './aidock-memo.js';
@@ -199,7 +200,7 @@ function build() {
     const tryFind = async text => {
         let r;
         try { r = await api.post('/api/filetags/find', { question: text }); } catch { return false; }
-        if (!r.match) return false;
+        if (!r.match || (docOpen && !fitsOpenDoc(r))) return false;   // 문서가 열려 있으면 문서와 상관없는 일만 (12-15 고-1)
         bubble('me', text);
         question.value = '';
         const what = [r.year ? `${r.year}학년도` : '', r.form ? '양식' : ''].filter(Boolean).join(' · ');
@@ -221,7 +222,7 @@ function build() {
     };
 
     // 일 시키기·읽기 명령: AI 없이 규칙으로 (0.6.38). 알아들으면 카드·답을 보여 주고 true
-    const tryAction = async text => {
+    const tryAction = async (text, docOpen = false) => {
         let r;
         const tab = activeTabInfo();
         try {
@@ -303,7 +304,7 @@ function build() {
         } finally {
             busy = false;
             send.disabled = false;
-            log.scrollTop = log.scrollHeight;
+            log.scrollTop = pending.node.offsetHeight > log.clientHeight - 16 ? log.scrollTop + pending.node.getBoundingClientRect().top - log.getBoundingClientRect().top - 8 : log.scrollHeight;   // 긴 답은 첫 줄부터 (12-15 어색 2)
             menuScope.flush();   // 답을 기다리는 동안 메뉴를 바꿨으면 이제 그 메뉴 대화로
         }
     };
@@ -359,10 +360,10 @@ function build() {
             await runTaskImpl({ me: text, note: `🧱 ${task.title} 함께 보냄`, run: history => task.ask(text, history) });
             return;
         }
-        if (!attachments.length && !sendDoc && !formMode && !wide) {
+        if (!attachments.length && !formMode && !wide) {   // 12-15 고-1: 문서가 열려 있어도 일정·쪽지 같은 '해 줘'는 카드 먼저
             busy = true;
             let found = false;
-            try { found = await tryAction(text) || await tryFind(text); } finally { busy = false; }
+            try { found = await tryAction(text, sendDoc) || (!sendDoc && await tryFind(text)); } finally { busy = false; }
             if (found) return;
         }
         const screen = withScreen.checked || withFolder.checked || attachments.length > 0 || sendDoc || formMode;
@@ -457,7 +458,7 @@ function build() {
         } finally {
             busy = false;
             send.disabled = false;
-            log.scrollTop = log.scrollHeight;
+            log.scrollTop = pending.node.offsetHeight > log.clientHeight - 16 ? log.scrollTop + pending.node.getBoundingClientRect().top - log.getBoundingClientRect().top - 8 : log.scrollHeight;   // 긴 답은 첫 줄부터 (12-15 어색 2)
             menuScope.flush();   // 답을 기다리는 동안 메뉴를 바꿨으면 이제 그 메뉴 대화로
         }
     };

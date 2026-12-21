@@ -5,6 +5,7 @@
 // - '연관된 파일 모두 보기' 팝업 (화면 이동 없이 팝업으로 확인)
 import { api } from '../api.js';
 import { el, clear, guarded } from '../ui.js';
+import { icon } from '../icons.js';
 import { openPopup } from '../shell.js';
 import { attachDeskFile } from '../aidock.js';
 import { makeDeskFileDraggable, matchesAccept } from '../filedrag.js';
@@ -193,23 +194,23 @@ export function createPreviewPane({ getCanOpen, isEditable, dateText, sizeText, 
                     backBtn()),
                 el('div.fx-pv-acts',
                     el('button.btn.small.primary', { type: 'button', title: editable ? '문서 작성의 한글 편집기로 열어 바로 고칩니다' : '앱 안에서 봅니다', onclick: openInApp(f) },
-                        editable ? '✎ 열기 (문서 작성)' : '열기'),
+                        editable ? [icon('edit'), '열기 (문서 작성)'] : '열기'),
                     matchesAccept(f.name || f.path, CHAT_ACCEPT) && el('button.btn.small', {
                         type: 'button', title: '오른쪽 AI 채팅창에 바로 첨부 (파일을 끌어다 놓아도 됩니다)',
                         onclick: () => attachDeskFile({ path: f.path, name: d.name || f.name }),
-                    }, '📎 AI 첨부'),
+                    }, icon('clip'), 'AI 첨부'),
                     /\.(hwpx?|docx|pdf|txt|md)$/i.test(f.path) && el('button.btn.small', { type: 'button', title: '이 파일의 짜임(제목·항목 순서)을 본떠 AI 가 새 한글 문서를 써 줘요',
-                        onclick: guarded(async () => (await import('../docmake.js')).makeDocLikeFile(f)) }, '📝 이 파일처럼 새로'),
+                        onclick: guarded(async () => (await import('../docmake.js')).makeDocLikeFile(f)) }, icon('copy'), '이 파일처럼 새로'),
                     canOpen && el('button.btn.small', { type: 'button', onclick: openNative(f) }, '원래 프로그램'),
                     canOpen && el('button.btn.small', { type: 'button', onclick: openFile(f.path, true) }, '폴더에서 보기')),
                 el('div.fx-pv-card',
-                    el('div.fx-pv-h', '✨ 요약'),
+                    el('div.fx-pv-h', '요약'),
                     sumFull ? el('pre.fx-pv-sum', sumFull)
                         : sumLine ? el('div.fx-pv-sum', sumLine)
-                        : el('p.small.muted', d.error ? '내용을 읽지 못한 파일입니다 (그림 PDF 등).' : '아직 AI 요약이 없습니다. [📂 폴더에서 찾기] 왼쪽 아래 [다시 읽기]에서 AI 요약을 켜면 만들어집니다.')),
+                        : el('p.small.muted', d.error ? '내용을 읽지 못한 파일입니다 (그림 PDF 등).' : '아직 AI 요약이 없습니다. [폴더에서 찾기] 왼쪽 아래 [다시 읽기]에서 AI 요약을 켜면 만들어집니다.')),
                 el('div.fx-pv-card.fx-pv-relcard',
                     el('div.fx-pv-hrow',
-                        el('div.fx-pv-h', '🔗 관련 파일'),
+                        el('div.fx-pv-h', '관련 파일'),
                         rel.length > 0 && el('button.fx-link.small', { type: 'button', onclick: () => openRelatedPopup({
                             path: f.path, name: d.name || f.name, canOpen, dateText, openInApp, openFile, onLocate: r => onJump(r),
                         }) }, '모두 보기 ›')),
@@ -231,7 +232,7 @@ export function createPreviewPane({ getCanOpen, isEditable, dateText, sizeText, 
                     bodyPreview ? el('pre.fx-pv-body', bodyPreview)
                         : el('p.small.muted', `읽기 실패: ${d.error}`)),
                 el('div.fx-pv-foot',
-                    el('button.fx-link.small', { type: 'button', title: '폴더 팝업에서 이 파일이 있는 폴더 열기', onclick: () => onLocate(f) }, '📂 이 파일이 있는 폴더 열기'))
+                    el('button.fx-link.small', { type: 'button', title: '폴더 팝업에서 이 파일이 있는 폴더 열기', onclick: () => onLocate(f) }, icon('folder'), '이 파일이 있는 폴더 열기'))
             );
         };
 

@@ -1,0 +1,331 @@
+"""외부 AI 로 보내기 전에 가릴 학생 이름·학번 찾기 (2026-12-14, 선생님 "학생 정보는 이름과 학번만 가려서 보내").
+
+privacy.Masker.rules 가 부르는 한 곳. 담임 명단 이름 → [학생N] 은 예전 그대로(ai.mask_names)이고, 여기서 더 가리는 것:
+1. 학번 → [학번N]: 다섯 자리 학번(학년 + 반 두 자리 + 번호 두 자리, 예 10315)·명단에 적힌 학번·'3반 15번' 의 번호.
+2. 이 PC 가 아는 다른 명단의 이름 → [이름N]: 수행평가 자리표(eval_seat)·채점 앱에 올린 학년 명렬과 채점 자료(exam_kv)·
+   교육과정 명렬(curriculum-backups).
+   담임을 맡지 않아 '우리 반 명단'이 비어 있어도 수업 반 학생 이름을 가리려는 것. '김 가온' 처럼 띄어 써도,
+   '가온이가'·'가온아'·'가온 학생' 처럼 이름만 써도 가림.
+3. 어느 명단에도 없는 학생은 글 모양으로: 학번·번호 바로 앞뒤, '3반'·'1-3' 바로 뒤, '이름:'·'성명:' 뒤, '○○○ 학생·군·양' 앞의 이름.
+   한 번 찾은 이름은 그 글 전체에서 가림.
+
+못 잡는 것(설정 화면·DESIGN 에 그대로 적음): 명단에 없는 학생을 아무 표시 없이 이름만 쓴 글, 두 글자 이름(명단에 있어도
+글 모양으로만 — '정원'·'지원' 같은 낱말과 겹쳐서), 한글이 아닌 이름. 그런 글까지 잡으려면 '로컬 LLM 거치기'.
+잘못 가린 낱말(예: 사람 이름이 아닌데 '○○○ 학생' 모양)은 답에서 원래 글자로 그대로 돌아오므로, 헷갈리면 가리는 쪽으로.
+자리표 짝(원래 글자)은 Masker 가 메모리에만 들고, 명단은 이 PC 의 desk.db·data 폴더에서만 읽음(쓰지 않음).
+"""
+
+import gzip
+import json
+import re
+import sqlite3
+
+SURNAMES = frozenset("김이박최정강조윤장임한오서신권황안송류유전홍고문양손배백허남심노하곽성차주우구민진지엄채원천방공현함변염"
+                     "여추도소석선설마길연위표명기반라왕금옥육인맹제모탁국어은편용예경봉사부")
+SURNAMES2 = frozenset(("남궁", "황보", "제갈", "선우", "서문", "독고", "사공"))
+TOKEN_WORDS = frozenset(("학생", "이름", "학번", "전화", "주민번호", "이메일", "개인정보"))
+# 성씨 글자로 시작하지만 이름이 아닌 낱말 — 학번 옆·'○○○ 학생' 자리에 자주 오는 것. 두 글자 낱말에 토씨·뒷가지가 붙은
+# 세 글자('조퇴는'·'기준이'·'안내문')도 이름으로 안 봄(_word_plus). '이하늘'·'백지영'·'정상훈' 처럼 이름인 것은 그대로 봄
+NOT_NAMES = frozenset("""
+조퇴 지각 인정 기타 이름 성명 이상 이하 이후 이전 이외 이번 현재 현장 현황 오늘 오전 오후 전체 전원 전교 전입 전출 전학 전화
+모두 모든 모범 모집 모임 우리 우수 우편 소속 소개 소감 소수 주소 주의 주간 주둔 연락 연기 연장 연합 신청 신입 신규 제출 제외
+제공 문의 문서 여부 여러 유무 유예 유급 유학 변경 변동 선생 선택 선발 선도 어머니 어느 어떤 어제 한명 한국 한부모 고사 고등
+성적 석차 석식 기록 기간 기한 기준 기숙 명단 명렬 명시 반장 반드시 반영 부반장 부모 부탁 임원 위원 위치 위의 위와 장학 장애
+추천 추가 추후 표창 표시 공문 공결 공가 안내 안녕 양식 서류 서식 정정 정리 정부 조회 방과후 방학 진급 진학 진로 진압 지도
+지원 지급 지참 구분 구성 구역 민원 문항 문제 문단 문장 채점 원본 원래 원정 천재 함께 염려 여기 도움 도착 설문 설명 마감 길이 금일 금주 금액
+옥상 육성 육해공 인원 인증 인도 국어 은행 편성 편입 용도 예정 예시 예외 예비 봉사 경우 경고 사유 사항 사진 사번 남녀 남은
+나머지 상당수 태평 이번주 우리반 정상 정답 오답 오류 서명 서술 주관 선다 유효 기권 공란 백지 전부 부분 반복 도서 정보 진도
+방송 문학 한문 고전 경제 정치 지리 윤리 국사 도덕 기술 공통 지구 연극 심화 기본 고급 공업 공학 전공 전문 인문 자연 예술 육상
+조용한 성실한 정직한 유능한 신중한 소중한 진지한 유명한 연약한 민감한 예민한 차분한 강인한 심각한 위험한 주요한 우울한 유사한
+유일한 선량한 온순한 원만한 명랑한 성공한 여러분 모범적 소극적 주도적 자주적 이기적 어려운 고마운 반가운
+""".split())
+# 이름이면서 흔한 낱말 — 이름만 쓴 글에서는 '하늘이가'·'하늘아' 처럼 사람에게만 쓰는 모양일 때만 가림('하늘이 맑다' 는 그대로)
+COMMON = frozenset("""
+하늘 사랑 보람 지원 수정 정원 수영 지연 재원 인성 지성 기준 준수 영재 재현 시연 주연 조연 연주 미연 승리 유지 수지 지수 민주
+하나 나라 유리 소리 보라 하루 미소 우리 누리 마루 미래 현재 지혜 은혜 예지 자유 평화 정의 진리 진실 성실 정직 현명 성공 수석
+대성 동화 정수 상수 함수 성경 동경 경주 영주 진주 공주 미주 세종 태양 한결 대한 민국 우주 기쁨 믿음 소망 희망 이슬 가을 여름
+겨울 노을 바다 한별 샛별 아름 나눔 다운 가람 슬기 영수 진영 선수 주장 미정 다정 단비 보배 소원 기원 수원 성원 동원 재정 인정
+안정 선정 원석 소정 선진 승진 연수 명수 동수 우수 환영 선호 상호 시안 시원 현지 자연 우성 수준 인재 나은 동기
+""".split())
+
+P_NUM = re.compile(r"(?<!\d)(?<!\d[.,:/\-])\d{4,8}(?!\d)(?![.,:/\-]\d)")
+P_ID5 = re.compile(r"[1-3](?:0[1-9]|1\d|20)(?:0[1-9]|[1-3]\d|4[0-5])")   # 학년 1~3, 반 01~20, 번호 01~45
+P_UNIT = re.compile(r"(?:천|만|억)?(?:원|명|개|건|회|년|호|쪽|권|부|매|장|점|kg|km|cm|mm|ml|g|m|L|%)(?![가-힣A-Za-z])")
+P_CLASS_NO = re.compile(r"(?<!\d)(\d{1,2}[ \t]?반[ \t]{0,2})(\d{1,2}[ \t]?번)"      # '3반 2번 문항'·'15번째' 는 학생 번호가 아님
+                        r"(?!째|[ \t]?(?:문항|문제|보기|선지|답안|질문|과제|모둠))")
+P_AFTER_ID = re.compile(r"\[학번\d+\]\)?[ \t]{0,2}([가-힣]{2,8})")
+# '3반 김가온'·'1-3 김가온'·'1-3-15 김가온' 처럼 반 표시 바로 뒤(세 글자 이름만 — '3반 정보'·'3반 지각' 같은 낱말과 겹쳐서)
+P_AFTER_CLASS = re.compile(r"(?:(?<!\d)\d{1,2}[ \t]?반|(?<![\d\-])[1-3]-\d{1,2}(?:-\d{1,2})?(?![\d\-]))[ \t]{1,2}([가-힣]{3,8})")
+P_BEFORE_ID = re.compile(r"(?<![가-힣])([가-힣]{2,4})[ \t]?\(?\[학번\d+\]")
+# '이름:' 은 앞에 다른 낱말이 붙으면('파일 이름:'·'과목 이름:') 사람 이름 칸이 아님. '성명:'·'학생명:'·'학생 이름:' 은 늘 봄
+P_LABEL = re.compile(r"(?:성[ \t]?명|학생[ \t]?명|학생[ \t]?이[ \t]?름|(?<![가-힣])(?<![가-힣] )이[ \t]?름)[ \t]*[:：][ \t]*"
+                     r"((?:[가-힣][ \t]){2,3}[가-힣](?![가-힣])|[가-힣]{2,8})")
+P_WORD = re.compile(r"(?<![가-힣\[])[가-힣]{2,12}")
+P_TAIL = re.compile(r"(?:학생|군|양|님|씨)?(?:은|는|이|가|을|를|의|도|와|과|랑|이랑|에게|한테|께|만|이가|이는|이를|이도)?")
+P_TITLE_END = re.compile(r"(?:학생|군|양)(?:은|는|이|가|을|를|의|도|와|과|에게|한테|께|만)?$")
+P_TITLE_NEXT = re.compile(r"[ \t](?:학생|군|양)(?:은|는|이|가|을|를|의|도|와|과|에게|한테|께|만)?(?![가-힣])")
+# 명단에 없는 이름을 찾을 때는 띄어 쓴 '양' 은 안 봄('주어진 양'·'반응한 양' 같은 글이 이름으로 잡혀서)
+P_TITLE_NEXT_NEW = re.compile(r"[ \t](?:학생|군)(?:은|는|이|가|을|를|의|도|와|과|에게|한테|께|만)?(?![가-힣])")
+P_ID_END = re.compile(r"\[학번\d+\]\)?[ \t]{0,2}$")
+P_SP_ALL = re.compile(r"(?<![가-힣])([가-힣])[ \t]([가-힣])[ \t]([가-힣])(?:[ \t]([가-힣]))?(?![가-힣])")
+P_SP_SUR = re.compile(r"(?<![가-힣])([가-힣])[ \t]([가-힣]{2,8})")
+P_G_SURE = re.compile(r"이(?:가|는|를|도|의|와|랑|한테|에게|네|만|야)|아")   # 받침 있는 이름: '가온이가'·'가온아'
+P_G_CLOSED = re.compile(r"이|은|을|과|도|의|만|이랑|한테|에게")
+P_G_OPEN = re.compile(r"가|는|를|와|도|의|만|랑|한테|에게|야")
+P_NOT_LAST = "생자반부팀교과회님함음됨임는된될할던적런든른쁜픈"   # 이름 끝 글자로는 거의 안 쓰는 것('모르는 학생'·'선발된 학생')
+P_SUFFIX = "의도로에만함임됨등시서표문증실비물장인한할된사관학책점가계제률란형식일지"   # 낱말 뒤에 붙는 한 글자(토씨·뒷가지)
+P_LABEL_SEAT = re.compile(r"\s*(\d{1,8})\s+(\S.*)")
+
+
+class Known:
+    """이 PC 가 아는 명단(담임 명단 밖): names = 세 글자 이상 이름, ids = 네 자리 이상 학번, counts = 곳마다 이름 수(화면용)."""
+
+    def __init__(self, names=(), ids=(), counts=None):
+        self.names = frozenset(n for n in names if len(n) >= 3)
+        self.ids = frozenset(i for i in ids if len(i) >= 4)
+        self.counts = dict(counts or {})
+
+
+EMPTY = Known()
+_CUR_CACHE = {}   # 교육과정 백업 파일 경로 → (크기·고친 시각, 이름들)
+
+
+def _name(v):
+    v = re.sub(r"\s+", "", v) if isinstance(v, str) else ""
+    return v if re.fullmatch(r"[가-힣]{2,5}", v) and v not in TOKEN_WORDS else ""
+
+
+def _sid(v):
+    v = str(v).strip() if isinstance(v, (str, int)) and not isinstance(v, bool) else ""
+    return v if re.fullmatch(r"\d{4,8}", v) else ""
+
+
+def _from_seats(db, config):
+    names, ids = set(), set()
+    for r in db.query("SELECT DISTINCT label FROM eval_seat WHERE label IS NOT NULL AND label != ''"):
+        m = P_LABEL_SEAT.match(r["label"])
+        names.add(_name(m.group(2) if m else r["label"]))
+        if m:
+            ids.add(_sid(m.group(1)))
+    return names, ids
+
+
+def _exam_rows(v):
+    """채점 앱 자료 하나에서 학생 줄들: 앱 전체 명렬(ROSTER, 목록)·평가 안 옛 명렬(roster)·답안 쪽마다 맞춘 학생(pages[].stu)."""
+    if isinstance(v, list):
+        return v
+    if not isinstance(v, dict):
+        return []
+    pages, old = v.get("pages"), v.get("roster")
+    return ([p.get("stu") for p in pages if isinstance(p, dict)] if isinstance(pages, list) else []) + (
+        old if isinstance(old, list) else [])
+
+
+def _from_exam(db, config):
+    """채점 앱에 올린 학년 명렬과 채점 자료(학번·이름). 자료가 커서 바뀐 때만 다시 읽고 db 에 붙여 둠."""
+    where = ("FROM exam_kv WHERE store = 'k' AND kind = 'json' AND "
+             "((dbn = 'essay-grader' AND key IN ('S', 'ROSTER')) OR (dbn = 'essay-grader-ws' AND key LIKE 'S:%'))")
+    row = db.one("SELECT COUNT(*) AS n, COALESCE(MAX(updated_at), '') AS at, COALESCE(SUM(size), 0) AS size " + where)
+    sig = (row["n"], row["at"], row["size"])
+    kept = getattr(db, "_privacy_exam", None)
+    if kept and kept[0] == sig:
+        return kept[1], kept[2]
+    names, ids = set(), set()
+    for r in db.query("SELECT value " + where):
+        try:
+            rows = _exam_rows(json.loads(r["value"] or "{}"))
+        except ValueError:
+            continue
+        for stu in rows:
+            if isinstance(stu, dict):
+                names.add(_name(stu.get("name")))
+                ids.add(_sid(stu.get("id")))
+    db._privacy_exam = (sig, names, ids)
+    return names, ids
+
+
+def _from_curriculum(db, config):
+    """교육과정 창이 PC 에 남긴 작업 자료(수강신청 명렬 등)의 학생 이름. 학년이 내년 기준일 수 있어 학번은 안 만듦."""
+    if config is None:
+        return set(), set()
+    from . import curbackup
+    data_dir = config.data_dir
+    name = curbackup.current(data_dir).get("name")
+    if not name:
+        return set(), set()
+    path = curbackup.folder(data_dir) / name
+    st = path.stat()
+    sig, kept = (st.st_size, st.st_mtime_ns), _CUR_CACHE.get(str(path))
+    if kept and kept[0] == sig:
+        return kept[1], set()
+    data = json.loads(gzip.decompress(path.read_bytes()).decode("utf-8"))
+    names, todo = set(), [data.get("workspace") if isinstance(data, dict) else None]
+    while todo:
+        v = todo.pop()
+        if isinstance(v, dict):
+            if "name" in v and "classroom" in v and "number" in v:   # 학생 줄 {classroom, number, name} — 과목·교실 줄은 아님
+                names.add(_name(v.get("name")))
+            todo.extend(x for x in v.values() if isinstance(x, (dict, list)))
+        elif isinstance(v, list):
+            todo.extend(x for x in v if isinstance(x, (dict, list)))
+    _CUR_CACHE.clear()
+    _CUR_CACHE[str(path)] = (sig, names)
+    return names, set()
+
+
+def known(db, config=None):
+    """담임 명단 밖에서 이 PC 가 아는 학생 → Known. 못 읽는 곳은 건너뜀(가리기 때문에 AI 가 멈추면 안 됨)."""
+    names, ids, counts = set(), set(), {}
+    if db is None:
+        return EMPTY
+    for key, read in (("seat", _from_seats), ("exam", _from_exam), ("cur", _from_curriculum)):
+        try:
+            n, i = read(db, config)
+        except (sqlite3.Error, OSError, EOFError, ValueError, TypeError, AttributeError, KeyError):
+            n, i = set(), set()
+        n.discard("")
+        i.discard("")
+        counts[key] = len(n)
+        names |= n
+        ids |= i
+    return Known(names, ids, counts)
+
+
+def counts(db, config=None):
+    """설정 화면용: 가릴 수 있는 학생 이름 수 {home: 담임 명단, seat: 수행평가 자리표, exam: 채점 자료, cur: 교육과정, total}."""
+    k = known(db, config)
+    home = {s["name"] for s in db.students()}
+    return {"home": len(home), **k.counts, "total": len(home | k.names)}
+
+
+def _word_plus(c):
+    """'조퇴는'·'기준이'·'안내문' 처럼 이름이 아닌 두 글자 낱말 + 토씨·뒷가지 한 글자인가.
+    받침에 맞는 토씨만 봄: '이상은' 은 낱말로, '이하은'(받침 없는 말 뒤엔 '는')은 이름으로."""
+    if len(c) != 3 or c[:2] not in NOT_NAMES:
+        return False
+    closed = (ord(c[1]) - 0xAC00) % 28
+    return c[2] in P_SUFFIX or c[2] in ("은이을과" if closed else "는를와")
+
+
+def _looks_name(c, two_ok):
+    """성씨로 시작하는 2~4자이고 흔한 낱말이 아니면 이름으로 봄. 네 글자는 두 글자 성(남궁·황보…)일 때만."""
+    if c in NOT_NAMES or c[:3] in NOT_NAMES or _word_plus(c) or c in TOKEN_WORDS or c[-1] in P_NOT_LAST:
+        return False
+    if len(c) == 3:
+        return c[0] in SURNAMES
+    if len(c) == 4:
+        return c[:2] in SURNAMES2
+    return len(c) == 2 and two_ok and c[0] in SURNAMES
+
+
+def _split(run, two_ok):
+    """'김가온은'·'김가온학생이' 같은 한글 덩어리의 앞머리 이름. 없으면 ''."""
+    for k in (3, 4, 2):
+        if len(run) >= k and P_TAIL.fullmatch(run[k:]) and _looks_name(run[:k], two_ok):
+            return run[:k]
+    return ""
+
+
+def _given(name):
+    """성을 뺀 이름('김가온' → '가온'). 두 글자 이름은 ''."""
+    if len(name) == 3:
+        return name[1:]
+    if len(name) >= 4:
+        return name[2:] if name[:2] in SURNAMES2 else name[1:]
+    return ""
+
+
+def _mask_ids(text, masker, ids):
+    def num(m):
+        v = m.group(0)
+        if v in ids or (P_ID5.fullmatch(v) and not P_UNIT.match(text, m.end())):   # '10315원'·'10315명' 은 학번이 아님
+            return masker._token("학번", v)
+        return v
+    out = P_NUM.sub(num, text)
+    return P_CLASS_NO.sub(lambda m: m.group(1) + masker._token("학번", m.group(2)), out)
+
+
+def _detect(text):
+    """명단에 없어도 글 모양으로 이름인 것: 학번 앞뒤, '3반'·'1-3' 뒤, '이름:' 뒤, '○○○ 학생·군·양' 앞."""
+    found = set()
+    for m in P_AFTER_ID.finditer(text):
+        found.add(_split(m.group(1), True))
+    for m in P_AFTER_CLASS.finditer(text):
+        found.add(_split(m.group(1), False))
+    for m in P_LABEL.finditer(text):
+        run = re.sub(r"[ \t]", "", m.group(1))
+        found.add(_split(run, True) if run == m.group(1) else (run if _looks_name(run, False) else ""))
+    for m in P_BEFORE_ID.finditer(text):
+        if _looks_name(m.group(1), False):
+            found.add(m.group(1))
+    for m in P_WORD.finditer(text):
+        w = m.group(0)
+        cands = [w] if P_TITLE_NEXT_NEW.match(text, m.end()) else []
+        t = P_TITLE_END.search(w)
+        if t:
+            cands.append(w[:t.start()])
+        found.update(c for c in cands if 3 <= len(c) <= 4 and _looks_name(c, False))
+    found.discard("")
+    return found
+
+
+def _mask_spaced(text, names, tok):
+    """'김 가 온'·'김 가온' 처럼 띄어 쓴 이름."""
+    def spread(m):
+        parts = [g for g in m.groups() if g]
+        if "".join(parts) in names:
+            return tok("".join(parts))
+        if len(parts) == 4 and "".join(parts[:3]) in names:
+            return tok("".join(parts[:3])) + " " + parts[3]
+        return m.group(0)
+
+    def surname(m):
+        s, run = m.group(1), m.group(2)
+        for k in (3, 2):
+            if len(run) >= k and s + run[:k] in names:
+                return tok(s + run[:k]) + run[k:]
+        return m.group(0)
+    return P_SP_SUR.sub(surname, P_SP_ALL.sub(spread, text))
+
+
+def _person_shape(g, rest, text, start, end):
+    """이름만 쓴 낱말(g + rest)이 사람을 가리키는 모양인가."""
+    if P_TAIL.fullmatch(rest) and P_ID_END.search(text, max(0, start - 14), start):   # '[학번1] 가온'
+        return True
+    if rest == "" or P_TITLE_END.fullmatch(rest):          # '가온 학생'·'가온학생은'
+        return g not in COMMON and (rest != "" or bool(P_TITLE_NEXT.match(text, end)))
+    if (ord(g[-1]) - 0xAC00) % 28:                          # 받침 있음
+        return bool(P_G_SURE.fullmatch(rest)) or (g not in COMMON and bool(P_G_CLOSED.fullmatch(rest)))
+    return g not in COMMON and bool(P_G_OPEN.fullmatch(rest))
+
+
+def _mask_given(text, names, masker):
+    givens = {g for g in map(_given, names) if g}
+    if not givens:
+        return text
+
+    def word(m):
+        w = m.group(0)
+        for k in (3, 2):
+            if len(w) >= k and w[:k] in givens and _person_shape(w[:k], w[k:], text, m.start(), m.end()):
+                return masker._token("이름", w[:k]) + w[k:]
+        return w
+    return P_WORD.sub(word, text)
+
+
+def mask(text, masker):
+    """학번 → [학번N], 아는 명단·글 모양으로 찾은 이름 → [이름N](담임 명단은 [학생N]). masker = privacy.Masker."""
+    if not text:
+        return text
+    known_ = masker.known or EMPTY
+    home = {n: i + 1 for i, n in enumerate(masker.students)}
+
+    def tok(n):
+        return f"[학생{home[n]}]" if n in home else masker._token("이름", n)
+    text = _mask_ids(text, masker, known_.ids)
+    names = set(known_.names) | _detect(text) | {n for n in home if len(n) >= 3}
+    for n in sorted(names, key=lambda n: (-len(n), n)):
+        if n in text:
+            text = text.replace(n, tok(n))
+    text = _mask_spaced(text, names, tok)
+    return _mask_given(text, names, masker)

@@ -1,6 +1,6 @@
 // 앱 안 글 묻기 창 (12-09 선생님 "모든 팝업은 크롬 팝업이 아니라 앱 팝업") — 브라우저 기본 prompt() 대신.
 // await askText({ title, label, value, ok, multiline }) → 적은 글(앞뒤 빈칸 뺌) / 그만두면 null.
-// 모양·움직임은 askConfirm 과 같은 작은 팝업(아래서 올라오는 판). Enter = 확인(여러 줄 칸은 Ctrl+Enter), Esc = 그만두기
+// 모양·움직임은 askConfirm 과 같은 작은 팝업(화면 가운데, 끌어 옮기기·크기 바꾸기). Enter = 확인(여러 줄 칸은 Ctrl+Enter), Esc = 그만두기
 // copyOnly: 복사할 글을 보여 주기만(예전 prompt('아래 글을 복사하세요') 자리) — [복사] 단추
 import { el, modal, toast } from './ui.js';
 

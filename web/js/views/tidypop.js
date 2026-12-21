@@ -7,6 +7,7 @@
 // [🧹 정리 N] 의 N = 정리 기다리는 파일 중 새로 온 것 (예전 파일은 세지 않음, AI·업무 폴더 전체 훑기 없이 /api/tidy/waiting?count=1)
 import { api } from '../api.js';
 import { el, clear } from '../ui.js';
+import { icon } from '../icons.js';
 import { on } from '../shell.js';
 import { openWin, listWins } from '../docwin.js';
 import { tidyOn } from '../store.js';
@@ -62,7 +63,7 @@ export function onTidyCount(fn, node = null) { shows.set(fn, node); fn(count); }
 export function tidyButton(opts = {}) {
     const n = el('span.td-btn-n');
     const btn = el('button.btn.small.td-open', { type: 'button', title: '정리 기다리는 파일·겹친 파일·되돌리기·이 폴더 정리 (업무 폴더 창 옆 팝업)',
-        onclick: () => openTidyPop(typeof opts === 'function' ? opts(count) : opts) }, '🧹 정리', n);
+        onclick: () => openTidyPop(typeof opts === 'function' ? opts(count) : opts) }, icon('tidy'), '정리', n);
     onTidyCount(k => { n.textContent = k ? ` ${k}` : ''; btn.classList.toggle('has', k > 0); }, btn);
     refreshCount();
     return btn;

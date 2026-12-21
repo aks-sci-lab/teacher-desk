@@ -2,9 +2,9 @@
 // 첨부한 상태로 답장하는 기능", 앞서 "메신저의 첨부파일을 문서 편집기로 열면 문서 편집기에 답장하기로 보내는 기능")
 // - 쪽지 창의 첨부를 누르면: 업무 폴더에 받아 둔 파일은 바로, 아직이면 쿨메신저가 받아 업무 폴더(자동 분류 자리)에 둔 뒤
 //   떠 있는 문서 창으로 엶 (한글은 한글 편집기, PDF·엑셀은 보기). 앱 안에서 못 보는 종류는 이 PC 의 원래 프로그램으로.
-// - 문서 창 머리 아래 [↩ 쪽지로] [↩ 답장에 붙이기] (docback.js, D-a 에서 이름 맞춤 — 예전 [↩ 이 파일 붙여 답장]): 고친 내용이
+// - 문서 창 머리 아래 [↩ 쪽지로] [↩ 답장에 첨부] (docback.js, D-a 에서 이름 맞춤 — 예전 [↩ 이 파일 붙여 답장]): 고친 내용이
 //   있으면 먼저 저장(원본은 그대로, '_고침' 새 파일)하고 그 파일을 그 쪽지의 답장 칸에 붙인 뒤 쪽지 창을 앞으로 → [보내기].
-// - D-a: 문서 작성 '만든 문서'(업무 폴더 밖)도 붙음, 쪽지 쓰기 칸 위 '📎 열린 문서 붙이기' 칩(openDocRow).
+// - D-a: 문서 작성 '만든 문서'(업무 폴더 밖)도 붙음, 쪽지 쓰기 칸 위 '📎 열린 문서 첨부' 칩(openDocRow).
 // - [보내기] 때(prepareFiles) 열린 문서에서 붙인 파일은 마지막으로 저장한 내용으로 다시 붙임 (붙인 뒤에 더 고쳤어도).
 // - 첨부 옆 '📁 저장 [수행평가] [행사·체험학습] [다른 곳…]' 폴더 칩 (F2 12-08, 예전 0.6.181 [📁 ○○에 저장][▾] 을 바꿈):
 //   칩을 누르면 그 폴더에 바로 저장. 추천은 desk/attachsuggest.py → 정하는 법 하나, 폴더 고르기 창은 web/js/folderpick.js.
@@ -39,7 +39,7 @@ export function recFor(recs, name) {
 
 const extOf = name => (name.match(/\.[^.]+$/) || [''])[0].toLowerCase();
 
-// 받은 첨부 한 개 (쪽지 창): 누르면 열기, 끌면 폴더에 저장. sender 가 있으면 연 창에 [↩ 쪽지로] [↩ 답장에 붙이기]
+// 받은 첨부 한 개 (쪽지 창): 누르면 열기, 끌면 폴더에 저장. sender 가 있으면 연 창에 [↩ 쪽지로] [↩ 답장에 첨부]
 export function attachChip(name, rec, it, sender = '') {
     const rel = workRel(rec);
     const cool = it.source === 'cool';
@@ -52,7 +52,7 @@ export function attachChip(name, rec, it, sender = '') {
     const openLabel = rel ? '열기' : '받아서 열기';
     const tip = [
         rel ? `열기 — 업무 폴더 ${rel}` : '받아서 열기 — 쿨메신저가 받아 업무 폴더에 둔 뒤 엽니다 (1분쯤, 쿨메신저에서 이 쪽지가 읽음으로 바뀜)',
-        view ? (sender ? '떠 있는 문서 창으로 열리고, 창 위 [↩ 답장에 붙이기]로 고친 파일을 붙여 답장합니다' : '떠 있는 문서 창으로 엽니다')
+        view ? (sender ? '떠 있는 문서 창으로 열리고, 창 위 [↩ 답장에 첨부]로 고친 파일을 붙여 답장합니다' : '떠 있는 문서 창으로 엽니다')
             : '이 PC 의 원래 프로그램으로 엽니다',
         bar ? '마우스를 올리면 [열기]와 저장할 폴더가 나옵니다 (끌어서 폴더에 놓아도 됩니다)' : '',
     ].filter(Boolean).join('\n');
@@ -218,7 +218,7 @@ export async function attachDocTo(draft, tab) {
     return true;
 }
 
-// [↩ 답장에 붙이기] (docback.js): 그 쪽지 답장 칸에 붙이고 쪽지 창을 앞으로
+// [↩ 답장에 첨부] (docback.js): 그 쪽지 답장 칸에 붙이고 쪽지 창을 앞으로
 export async function attachOpenDoc(tab, memo) {
     const draft = ctx.draftFor(`reply:${memo.id}`);
     if (!(await attachDocTo(draft, tab))) return;
@@ -235,7 +235,7 @@ export async function attachToNew(tab) {
     return true;
 }
 
-// 쪽지 쓰기 칸 위 '📎 열린 문서 붙이기' 칩 줄 (D-a, 흐름 검토 '쪽지 쓰기 칸에서는 열린 문서 붙이기 칩'):
+// 쪽지 쓰기 칸 위 '📎 열린 문서 첨부' 칩 줄 (D-a, 흐름 검토 '쪽지 쓰기 칸에서는 열린 문서 첨부 칩'):
 // 지금 열려 있는 한글 문서(업무 폴더 문서·만든 문서·쪽지로 만든 새 문서)를 한 번 눌러 붙임. 열린 문서가 없으면 줄이 안 보임.
 const DOC_CHIPS = 4;
 const docName = t => (t.head?.title || '').replace(/^✎\s*/, '') || '열린 문서';
@@ -251,7 +251,7 @@ export function openDocRow(draft, repaint) {
         last = key;
         row.hidden = !docs.length;
         if (!docs.length) return clear(row);
-        clear(row, el('span.mc-opendocs-lbl', '📎 열린 문서 붙이기'),
+        clear(row, el('span.mc-opendocs-lbl', '📎 열린 문서 첨부'),
             docs.slice(0, DOC_CHIPS).map(t => el('button.mc-opendoc', {
                 type: 'button', title: `'${docName(t)}' 을 이 쪽지에 붙입니다 (고친 내용은 먼저 저장, 보낼 때 마지막으로 저장한 내용으로)`,
                 onclick: guarded(async () => { if (await attachDocTo(draft, t)) toast(`📎 '${docName(t)}' 을 붙였어요`, 'ok', 3000); repaint(); }),

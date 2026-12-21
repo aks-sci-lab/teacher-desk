@@ -434,6 +434,7 @@ class Organizer:
         self.ai_job = {"running": False, "progress": None, "error": None, "auto": False}
         self.stop_event = threading.Event()
         self.download_dir = None        # F2: () → 쿨메신저 받은 파일 폴더 (server.py 가 넣음, 정하는 법이 '들어오는 자리'로 앎)
+        self.live = None                # 지금 옮기는 중인 도중 기록 (tidyhist.Journal)
 
     # ---- 0.6.35 AI 분류 설정 (폴더 목록·학년도 폴더)
     def ai_settings(self):
@@ -631,37 +632,51 @@ class Organizer:
         root = check_folder(plan["folder"], self.app_dir)
         real_root = root.resolve()
         done, skipped, made = [], [], []
-        for n, m in enumerate(plan["moves"], 1):
-            src, dst = root / m["src"], root / m["dst"]
-            try:
-                if src.is_symlink() or not _inside(real_root, src) or not _inside(real_root, dst):
-                    skipped.append((m["src"], "업무 폴더 밖으로 이어진 바로가기"))   # 바로가기(링크) 폴더로 밖에 옮기지 않게
-                    continue
-                st = src.stat()
-                if st.st_size != m["size"] or st.st_mtime != m["mtime"]:
-                    skipped.append((m["src"], "미리보기 뒤에 바뀜"))
-                    continue
-                if dst.exists():
-                    skipped.append((m["src"], "옮길 자리에 같은 이름 파일이 생김"))
-                    continue
-                if not dst.parent.exists():
-                    new_dirs = [d for d in [dst.parent, *dst.parent.parents] if root in d.parents and not d.exists()]
-                    dst.parent.mkdir(parents=True)
-                    made += [d.relative_to(root).as_posix() for d in new_dirs]   # 학년도 폴더까지 (되돌릴 때 지움)
-                os.rename(src, dst)       # 같은 폴더 안 이름 바꾸기 (복사·덮어쓰기 없음)
-                done.append({"src": m["src"], "dst": m["dst"]})
-            except FileNotFoundError:
-                skipped.append((m["src"], "파일이 없어짐"))
-            except PermissionError:
-                skipped.append((m["src"], "열려 있거나 막힌 파일"))
-            except OSError as e:
-                skipped.append((m["src"], f"옮기지 못함 ({e.strerror or type(e).__name__})"))
-            if n % PAUSE_EVERY == 0:
-                time.sleep(PAUSE_SECONDS)
-        record = {"id": plan["id"], "at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"), "folder": str(root),
-                  "mode": plan["mode"], "moves": done, "made_dirs": made, "undone": False}
+        from .tidyhist import Journal   # 옮기기 전에 한 줄씩 적어 둠 — 도중에 꺼져도 거기까지 되돌릴 수 있게
+        jr = self.live = Journal(self.log_dir, {"id": plan["id"], "at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+                                                "folder": str(root), "mode": plan["mode"]})
+        try:
+            for n, m in enumerate(plan["moves"], 1):
+                src, dst = root / m["src"], root / m["dst"]
+                try:
+                    if src.is_symlink() or not _inside(real_root, src) or not _inside(real_root, dst):
+                        skipped.append((m["src"], "업무 폴더 밖으로 이어진 바로가기"))   # 바로가기(링크) 폴더로 밖에 옮기지 않게
+                        continue
+                    st = src.stat()
+                    if st.st_size != m["size"] or st.st_mtime != m["mtime"]:
+                        skipped.append((m["src"], "미리보기 뒤에 바뀜"))
+                        continue
+                    if dst.exists():
+                        skipped.append((m["src"], "옮길 자리에 같은 이름 파일이 생김"))
+                        continue
+                    if not dst.parent.exists():
+                        new_dirs = [d for d in [dst.parent, *dst.parent.parents] if root in d.parents and not d.exists()]
+                        new_dirs = [d.relative_to(root).as_posix() for d in new_dirs]
+                        for d in new_dirs:
+                            jr.add(dir=d)
+                        dst.parent.mkdir(parents=True)
+                        made += new_dirs          # 학년도 폴더까지 (되돌릴 때 지움)
+                    jr.add(src=m["src"], dst=m["dst"])   # 적지 못하면(OSError) 옮기지도 않음
+                    os.rename(src, dst)       # 같은 폴더 안 이름 바꾸기 (복사·덮어쓰기 없음)
+                    done.append({"src": m["src"], "dst": m["dst"]})
+                except FileNotFoundError:
+                    skipped.append((m["src"], "파일이 없어짐"))
+                except PermissionError:
+                    skipped.append((m["src"], "열려 있거나 막힌 파일"))
+                except OSError as e:
+                    skipped.append((m["src"], f"옮기지 못함 ({e.strerror or type(e).__name__})"))
+                if n % PAUSE_EVERY == 0:
+                    jr.sync()
+                    time.sleep(PAUSE_SECONDS)
+            record = {"id": plan["id"], "at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"), "folder": str(root),
+                      "mode": plan["mode"], "moves": done, "made_dirs": made, "undone": False}
+            if done:
+                self._save(record)
+            jr.close(done=True)
+        finally:
+            jr.close()
+            self.live = None
         if done:
-            self._save(record)
             self._moved(root, [(d["src"], d["dst"]) for d in done])
         self.db.log(f"파일 정리({MODES[plan['mode']]}): {len(done)}개 옮김, 건너뜀 {len(skipped)}개")
         return {"moved": len(done), "skipped": [{"file": f, "why": w} for f, w in skipped[:50]],
@@ -684,6 +699,12 @@ class Organizer:
 
     def records(self):
         """정리 기록 (새것부터) [(파일, 기록)] — 되돌리기 한 목록(tidyhist)도 씀."""
+        from .tidyhist import recover   # 옮기다 꺼져 남은 도중 기록을 먼저 보통 기록으로 살림
+        try:
+            for r in recover(self.log_dir, lambda: self.live and self.live.path):
+                self.db.log(f"파일 정리가 도중에 멈췄던 기록을 살림: 파일 {len(r['moves'])}개까지 되돌릴 수 있음", "warn")
+        except OSError:
+            pass
         for p in sorted(self.log_dir.glob("*.json"), reverse=True):
             try:
                 yield p, json.loads(p.read_text(encoding="utf-8"))

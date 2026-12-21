@@ -1,14 +1,14 @@
 "use strict";
-// 교육청 제출 양식(울산광역시교육청 「2022 개정 고등학교 교육과정 편제 점검 프로그램」)과 주고받기.
-// 1) 내보내기: 우리 편제표 데이터(과목·선택과목군·메모)로 울산 「N학년_편제표」·「편제표통합」과 같은 열 구성·서식의 엑셀을 만든다.
+// 교육청 제출 양식(시·도교육청 「2022 개정 고등학교 교육과정 편제 점검 프로그램」)과 주고받기.
+// 1) 내보내기: 우리 편제표 데이터(과목·선택과목군·메모)로 교육청 「N학년_편제표」·「편제표통합」과 같은 열 구성·서식의 엑셀을 만든다.
 //    열: A 구분 · B 교과(군) · C 과목유형 · D 세부교과목 · E 기준학점 · F 운영학점 · G~L 1~3학년 1·2학기 · M 선택군 · N 선택수 · O 비고.
-//    소계 = 학교지정 학점 + 교차집중은 한 과목만 + 선택군은 택n × 학점(울산 예시와 같은 규칙), 그 외(소인수·공동)는 소계에 넣지 않는다.
-// 2) 불러오기: 울산 프로그램 파일의 「N학년_편성과목」 입력 영역(학교지정·교차집중·학생선택·그 외)을 편제표 데이터로 바꾼다.
+//    소계 = 학교지정 학점 + 교차집중은 한 과목만 + 선택군은 택n × 학점(교육청 예시와 같은 규칙), 그 외(소인수·공동)는 소계에 넣지 않는다.
+// 2) 불러오기: 교육청 프로그램 파일의 「N학년_편성과목」 입력 영역(학교지정·교차집중·학생선택·그 외)을 편제표 데이터로 바꾼다.
 // 위쪽은 순수 계산(테스트 대상), `// ---- 앱 연결` 아래는 화면·파일 연결이다. app.js 등 다른 파일 함수는 실행 시점에만 부른다.
 
 const OFFICE_FIELDS = ["sem11", "sem12", "sem21", "sem22", "sem31", "sem32"];
 const OFFICE_AREAS = ["국어", "수학", "영어", "사회(역사/도덕포함)", "과학", "체육", "예술", "기술⋅가정/정보", "제2외국어/한문", "교양"];
-// 울산 예시 파일의 선택군 칸 색(A, B, C …)과 교차집중 묶음 색(가, 나, 다 …)
+// 교육청 예시 파일의 선택군 칸 색(A, B, C …)과 교차집중 묶음 색(가, 나, 다 …)
 const OFFICE_CHOICE_COLORS = ["F4B084", "FFF2CC", "C6E0B4", "95BDE5", "FFC7CE", "C8C2DE", "F4CCCC", "FFEB9C", "C6E0B4", "C8C2DE", "FFEB9C", "8DDC72", "95BDE5"];
 const OFFICE_CROSS_COLORS = ["FFC7CE", "FFEB9C", "C6EFCE", "C8C2DE", "F4CCCC", "DDEBF7"];
 const OFFICE_DIVISION_FILLS = { 학교지정: "BFDFFF", 학생선택: "FFFFCC" };
@@ -20,7 +20,7 @@ function officeText(value) {
   return String(value ?? "");
 }
 
-// '4', '4.5', '3‘'(울산 교차선택 표시)처럼 숫자로 시작하는 학점을 읽는다.
+// '4', '4.5', '3‘'(교육청 교차선택 표시)처럼 숫자로 시작하는 학점을 읽는다.
 function officeNumber(value) {
   const match = String(value ?? "").replace(/,/g, "").trim().match(/^(\d+(?:\.\d+)?)/);
   return match ? Number(match[1]) : null;
@@ -62,7 +62,7 @@ function curriculumOfficeKind(subject) {
   return text;
 }
 
-// 교과(군): 울산 양식 표기(사회(역사/도덕포함), 기술⋅가정/정보, 제2외국어/한문 …)로 맞춘다.
+// 교과(군): 교육청 양식 표기(사회(역사/도덕포함), 기술⋅가정/정보, 제2외국어/한문 …)로 맞춘다.
 function curriculumOfficeArea(subject) {
   const normalize = (value) => {
     const text = officeText(value).replace(/\s+/g, "");
@@ -115,7 +115,7 @@ function curriculumOfficeDivision(subject, context = {}) {
   return section === "choice" ? "학생선택" : "학교지정";
 }
 
-// 편제표 데이터 → 울산 양식 행 조각. fields: 넣을 학기(전학년은 학년별 2개 학기만), key: 묶음 id 앞머리(전학년에서 입학생별로 구분).
+// 편제표 데이터 → 교육청 양식 행 조각. fields: 넣을 학기(전학년은 학년별 2개 학기만), key: 묶음 id 앞머리(전학년에서 입학생별로 구분).
 function curriculumOfficeEntries(data, fields = OFFICE_FIELDS, { key = "" } = {}) {
   const include = new Set(fields);
   const subjects = (data?.subjects || []).filter((item) => !item.fixed);
@@ -164,7 +164,7 @@ function curriculumOfficeEntries(data, fields = OFFICE_FIELDS, { key = "" } = {}
       // 학점을 읽지 못한 묶음(0)은 구성 과목 운영학점(curriculum-data.js planDataGroupCredit)을 쓴다.
       const credit = Number(group.credit) > 0 ? Number(group.credit) : typeof planDataGroupCredit === "function" ? planDataGroupCredit(data, group) : 0;
       const values = OFFICE_FIELDS.map((field) => group.fields.includes(field) ? credit : "");
-      // 울산 양식은 세부교과목 한 칸에 한 과목(불러올 때 이어진 같은 학점 줄을 '가, 나'로 묶은 것의 반대): 이름마다 한 줄.
+      // 교육청 양식은 세부교과목 한 칸에 한 과목(불러올 때 이어진 같은 학점 줄을 '가, 나'로 묶은 것의 반대): 이름마다 한 줄.
       // 선택군 소계는 택n × 학점이라 줄 수와 무관하다.
       const names = officeSubjectNames(subject.name);
       for (const name of names.length ? names : [base.name]) {
@@ -181,7 +181,7 @@ function curriculumOfficeEntries(data, fields = OFFICE_FIELDS, { key = "" } = {}
   return parts;
 }
 
-// 여러 조각(전학년은 학년별 조각 3개)을 울산 순서로 늘어놓고 선택군 이름(A, B … / 가, 나 …)·색·소계 방식을 정한다.
+// 여러 조각(전학년은 학년별 조각 3개)을 교육청 순서로 늘어놓고 선택군 이름(A, B … / 가, 나 …)·색·소계 방식을 정한다.
 function curriculumOfficeOrderRows(partsList, { sortSchoolByArea = false } = {}) {
   const all = (name) => partsList.flatMap((parts, index) => (parts[name] || []).map((item) => ({ ...item, partIndex: index })));
   let school = all("school");
@@ -437,7 +437,7 @@ function curriculumOfficeActivity(layout) {
   return OFFICE_FIELDS.map((_, index) => row && semesters[index] >= 0 ? officeText(row[semesters[index]]).trim() : "");
 }
 
-// 입학생 편제표 1개 → 울산 「N학년_편제표」 시트 모델.
+// 입학생 편제표 1개 → 교육청 「N학년_편제표」 시트 모델.
 function curriculumOfficeCohortSheet(layout, { year, grade, school }) {
   const data = layout?.planData;
   if (!data) throw new Error("편제표 데이터가 없습니다. 편제표를 다시 업로드하세요.");
@@ -450,7 +450,7 @@ function curriculumOfficeCohortSheet(layout, { year, grade, school }) {
   return sheet;
 }
 
-// 전학년 편제표: 1학년=올해 입학생, 2학년=전년도, 3학년=전전년도 입학생 편제표의 학년 열 → 울산 「편제표통합」 시트 모델.
+// 전학년 편제표: 1학년=올해 입학생, 2학년=전년도, 3학년=전전년도 입학생 편제표의 학년 열 → 교육청 「편제표통합」 시트 모델.
 function curriculumOfficeAnnualSheet(layoutsByGrade, { year, school }) {
   const parts = [];
   const activity = ["", "", "", "", "", ""];
@@ -473,7 +473,7 @@ function curriculumOfficeAnnualSheet(layoutsByGrade, { year, school }) {
   return sheet;
 }
 
-// 원본 양식이 없는 편제표(울산 파일에서 불러온 것)의 '기본 양식': 화면 표 그대로(값·병합·수식).
+// 원본 양식이 없는 편제표(교육청 파일에서 불러온 것)의 '기본 양식': 화면 표 그대로(값·병합·수식).
 function curriculumBasicSheet(layout, name) {
   const cells = [];
   const width = Math.max(1, ...layout.rows.map((row) => row.length));
@@ -496,7 +496,7 @@ function curriculumBasicSheet(layout, name) {
     freezeRow: Math.max(0, meta.findIndex((item) => item.type !== "header")), lastRow: layout.rows.length - 1, lastColumn: width - 1 };
 }
 
-// ---- 울산 프로그램 파일 불러오기(순수 계산) ----
+// ---- 교육청 프로그램 파일 불러오기(순수 계산) ----
 const OFFICE_INPUT_AREAS = {
   school: { start: "B", name: "E", area: "C", kind: "D", credits: "F" },
   cross: { start: "S", group: "T", area: "U", kind: "V", name: "W", credits: "X" },
@@ -663,7 +663,7 @@ function curriculumOfficeDataFromInputs(inputs, catalog = new Map()) {
 // 불러온 편제표의 화면용 양식(머리글·소계 행). 원본 엑셀이 없으므로 앱이 만든다.
 function curriculumOfficeTemplate({ year, school = "", activity = [] } = {}) {
   const blank = () => Array.from({ length: 12 }, () => "");
-  const title = blank(); title[0] = `${year}학년도 입학생 교육과정 편제표 (울산 편제 점검 프로그램에서 불러옴)`;
+  const title = blank(); title[0] = `${year}학년도 입학생 교육과정 편제표 (교육청 편제 점검 프로그램에서 불러옴)`;
   const info = blank(); info[11] = school;
   const header = ["구분", "교과(군)", "과목유형", "과목명", "기준학점", "운영학점", "1학년", "1학년", "2학년", "2학년", "3학년", "3학년"];
   const semesters = ["", "", "", "", "", "", "1학기", "2학기", "1학기", "2학기", "1학기", "2학기"];
@@ -687,7 +687,7 @@ function curriculumOfficeTemplate({ year, school = "", activity = [] } = {}) {
   };
 }
 
-// 울산 파일에서 어느 학년 시트를 쓸지 고른다: 학교정보의 입학연도가 카드 연도와 같은 학년 → 없으면 (학년도+2−입학연도) → 과목이 있는 첫 시트.
+// 교육청 파일에서 어느 학년 시트를 쓸지 고른다: 학교정보의 입학연도가 카드 연도와 같은 학년 → 없으면 (학년도+2−입학연도) → 과목이 있는 첫 시트.
 function curriculumOfficeChooseGrade(options, { cohortYear, schoolYear } = {}) {
   const byYear = options.find((option) => option.year && String(option.year) === String(cohortYear));
   if (byYear) return byYear.grade;
@@ -783,7 +783,7 @@ function curriculumOfficeXlsbSheets(entries, wanted = () => true) {
 // ---- 앱 연결 ----
 const CURRICULUM_OFFICE_SHEET_PATTERN = /^(?:[123]학년_편성과목|학교정보|과목목록|[123]학년_편제표)$/;
 
-// 학교명: 기본 정보 → 편제표 원본 머리글에 적힌 학교명(예: 천상고등학교) → ○○고등학교
+// 학교명: 기본 정보 → 편제표 원본 머리글에 적힌 학교명(예: 한결고등학교) → ○○고등학교
 function curriculumOfficeTemplateSchool(layouts) {
   for (const layout of layouts) {
     for (const row of layout?.planTemplate?.header?.rows || []) {
@@ -859,7 +859,7 @@ function askCurriculumOfficeGrade(options, chosen, cohortYear) {
   const dialog = document.getElementById("curriculumOfficeImportDialog");
   if (!dialog || typeof dialog.showModal !== "function") {
     const option = options.find((item) => item.grade === chosen);
-    const text = `울산 편제 점검 프로그램의 '${option?.sheet}'(과목 ${option?.count || 0}개)을 ${cohortYear}학년도 입학생 편제표로 불러올까요?`;
+    const text = `교육청 편제 점검 프로그램의 '${option?.sheet}'(과목 ${option?.count || 0}개)을 ${cohortYear}학년도 입학생 편제표로 불러올까요?`;
     if (typeof appConfirm === "function") return appConfirm(text, { title: "학년 시트 불러오기", ok: "불러오기" }).then((ok) => (ok ? chosen : null));
     return Promise.resolve(window.confirm(text) ? chosen : null); // native-dialog-ok: 앱 확인 창이 없는 시험·옛 화면의 대체 길
   }
@@ -879,7 +879,7 @@ function askCurriculumOfficeGrade(options, chosen, cohortYear) {
   });
 }
 
-// app.js의 편제표 업로드에서 울산 프로그램 파일을 알아보면 이 함수로 넘긴다.
+// app.js의 편제표 업로드에서 교육청 프로그램 파일을 알아보면 이 함수로 넘긴다.
 // 불러온 편제표의 과목 행 수(1단계 표의 'n개 과목 표시'와 같은 기준). 데이터가 없으면 fallback.
 function curriculumOfficeSubjectRowCount(layout, fallback = 0) {
   if (typeof planDataSubjects === "function" && layout?.planData) return planDataSubjects(layout.planData).length;
@@ -896,11 +896,11 @@ async function importCurriculumOfficeProgram(sheets, file, verifyTarget = () => 
     return sheet ? { grade, sheet: sheet.name, year: years[grade] || null, inputs, count: curriculumOfficeInputCount(inputs) } : null;
   }).filter(Boolean);
   if (!options.some((option) => option.count)) {
-    curriculumOfficeStatus("울산 편제 점검 프로그램 파일이지만 편성 과목이 없습니다. 'N학년_편성과목' 시트에 과목을 입력·저장한 뒤 다시 올려 주세요.", false);
+    curriculumOfficeStatus("교육청 편제 점검 프로그램 파일이지만 편성 과목이 없습니다. 'N학년_편성과목' 시트에 과목을 입력·저장한 뒤 다시 올려 주세요.", false);
     return false;
   }
   const chosen = await askCurriculumOfficeGrade(options, curriculumOfficeChooseGrade(options, { cohortYear, schoolYear }), cohortYear);
-  if (chosen === null) { curriculumOfficeStatus("울산 프로그램 파일 불러오기를 취소했습니다.", false); return false; }
+  if (chosen === null) { curriculumOfficeStatus("교육청 프로그램 파일 불러오기를 취소했습니다.", false); return false; }
   const option = options.find((item) => item.grade === chosen);
   if (!option?.count) { curriculumOfficeStatus(`'${option?.sheet || `${chosen}학년_편성과목`}'에 편성 과목이 없습니다.`, false); return false; }
   verifyTarget();
@@ -925,14 +925,14 @@ async function importCurriculumOfficeProgram(sheets, file, verifyTarget = () => 
   state.curriculumPlanFileName = file.name;
   state.curriculumImportedLayout = layout;
   if (typeof recordCurriculumVersion === "function" && typeof latestCurriculumSavedVersion === "function" && !latestCurriculumSavedVersion(versionYear)) {
-    recordCurriculumVersion(versionYear, layout, { reason: "울산 편제 점검 프로그램에서 불러옴", fileName: file.name, auto: true });
+    recordCurriculumVersion(versionYear, layout, { reason: "교육청 편제 점검 프로그램에서 불러옴", fileName: file.name, auto: true });
   }
   renderCurriculumStep();
   persistState();
   const groupCount = data.groups.length;
   // 표 위 'n개 과목 표시'와 같은 기준(과목 행 수)으로 센다(과목명 하나씩 센 planRows는 '가, 나' 행을 둘로 세어 수가 달랐다).
   const subjectRows = curriculumOfficeSubjectRowCount(layout, planRows.length);
-  curriculumOfficeStatus(`울산 편제 점검 프로그램 '${option.sheet}'에서 ${cohortYear}학년도 입학생 편제표를 불러왔습니다: 과목 ${subjectRows}개, 선택과목군 ${groupCount}개. 원본 양식이 없으므로 내보내기는 교육청 양식 또는 기본 양식으로 저장됩니다.`, true);
+  curriculumOfficeStatus(`교육청 편제 점검 프로그램 '${option.sheet}'에서 ${cohortYear}학년도 입학생 편제표를 불러왔습니다: 과목 ${subjectRows}개, 선택과목군 ${groupCount}개. 원본 양식이 없으므로 내보내기는 교육청 양식 또는 기본 양식으로 저장됩니다.`, true);
   return true;
 }
 
@@ -943,7 +943,7 @@ async function importCurriculumOfficeXlsbFile(file) {
   // xlsb는 큰 파일이면 30초쯤 걸린다 → 단계마다 진행 문구를 보이고(화면을 한 번 그리게 쉰 뒤) 다음 단계로.
   const started = Date.now();
   const progress = async (step, text) => {
-    curriculumOfficeProgress(`울산 편제 점검 프로그램 파일 읽는 중 (${step}/3) · ${text} · ${Math.round((Date.now() - started) / 1000)}초 — 큰 파일은 30초쯤 걸립니다. 창을 닫지 마세요.`);
+    curriculumOfficeProgress(`교육청 편제 점검 프로그램 파일 읽는 중 (${step}/3) · ${text} · ${Math.round((Date.now() - started) / 1000)}초 — 큰 파일은 30초쯤 걸립니다. 창을 닫지 마세요.`);
     await new Promise((resolve) => setTimeout(resolve, 30));
   };
   try {
@@ -959,7 +959,7 @@ async function importCurriculumOfficeXlsbFile(file) {
     const sheets = curriculumOfficeXlsbSheets(entries, (name) => CURRICULUM_OFFICE_SHEET_PATTERN.test(name.trim()));
     curriculumOfficeProgress("");
     if (!isCurriculumOfficeProgram(sheets)) {
-      curriculumOfficeStatus("xlsb 파일은 울산 편제 점검 프로그램 파일만 읽을 수 있습니다. 다른 편제표는 엑셀에서 '다른 이름으로 저장 → Excel 통합 문서(*.xlsx)'로 바꿔 올려 주세요.", false);
+      curriculumOfficeStatus("xlsb 파일은 교육청 편제 점검 프로그램 파일만 읽을 수 있습니다. 다른 편제표는 엑셀에서 '다른 이름으로 저장 → Excel 통합 문서(*.xlsx)'로 바꿔 올려 주세요.", false);
       return false;
     }
     return await importCurriculumOfficeProgram(sheets, file, () => {
@@ -982,7 +982,7 @@ if (typeof document !== "undefined") {
     try {
       const { sheet, fileName, missing } = buildCurriculumOfficeExport();
       curriculumOfficeDownload(createXlsxBlob(curriculumOfficeWorkbookFiles([sheet])), fileName);
-      curriculumOfficeStatus(`교육청 양식(울산 편제 점검 프로그램 「${sheet.name}」 모양)으로 저장했습니다.${missing.length ? ` ${missing.join("·")} 편제표가 없어 그 학년은 비어 있습니다.` : ""}`, true);
+      curriculumOfficeStatus(`교육청 양식(교육청 편제 점검 프로그램 「${sheet.name}」 모양)으로 저장했습니다.${missing.length ? ` ${missing.join("·")} 편제표가 없어 그 학년은 비어 있습니다.` : ""}`, true);
     } catch (error) {
       curriculumOfficeStatus(`교육청 양식 내보내기 실패: ${error?.message || error}`, false);
     } finally {

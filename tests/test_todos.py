@@ -46,6 +46,14 @@ class TodoApiTests(unittest.TestCase):
         self.assertIn("■ 꼭 할 일 (직접 넣은 것 1)", text)
         self.assertIn("학부모 상담 일지 정리", text)
 
+    def test_typed_due_words_become_date(self):
+        """12-15 어색 6: 직접 쓴 '… 내일까지' 는 마감 날짜로, 날짜를 함께 주면 글 그대로."""
+        from datetime import timedelta
+        st, t = self.req("POST", "/api/todos", {"text": "가정통신문 나눠주기 내일까지"})
+        self.assertEqual((st, t["text"], t["date"]), (200, "가정통신문 나눠주기", (date.today() + timedelta(days=1)).isoformat()))
+        st, t = self.req("POST", "/api/todos", {"text": "보고서 내일까지", "date": "2026-11-04"})
+        self.assertEqual((t["text"], t["date"]), ("보고서 내일까지", "2026-11-04"))
+
     def test_order_by_drag(self):
         db = self.env.db
         db.execute("DELETE FROM todos")

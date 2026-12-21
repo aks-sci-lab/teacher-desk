@@ -10,6 +10,7 @@ import { checkUpdate, startUpdate } from '../update.js';
 import { openTimetable } from './timetable.js';
 import { openSchoolCal } from './schoolcal.js';
 import { openRoster } from './passes.js';
+import { openWholeRoster } from './roster.js';   // 학교 전체 명렬(평가·채점이 같이 씀, 12-16)
 import { openSetup } from './setup.js';
 import { openShareExport, openShareImport } from './share.js';
 import { cloudBox, cloudLine } from './cloud.js';
@@ -391,7 +392,7 @@ function aiFlow() {
         const w = s.ai_work_provider || s.ai_provider || 'claude_cli';
         const local = w === 'local';
         const guard = local ? '[학생1] 로 가림 · PC 밖으로 안 나감'
-            : s.ai_local_guard ? '학교 자료는 [학생1]·[전화1] 가림 + 로컬 AI 가 더 찾아 가림' : '학교 자료는 [학생1]·[전화1] 로 가려서 보냄';
+            : s.ai_local_guard ? '학교 자료는 이름·학번·연락처 가림 + 로컬 AI 가 더 찾아 가림' : '학교 자료는 이름·학번·연락처를 [학생1]·[학번1] 처럼 가려서 보냄';
         const row = (a, b, c) => [el('div', a), el('div', b), el('div', c)];
         clear(box, el('div.h', '적용 범위'), el('div.h', '사용 중인 AI'), el('div.h', '개인정보'),
             ...row('모든 AI 기능 (쪽지·공문·브리핑 요약, AI 검색, 문서 작성, 파일 정리, 채팅, 일반 질문, 텔레그램)', el('b', WORK_NAMES[w] || w), guard),
@@ -495,6 +496,20 @@ function cacheLine() {
     return line;
 }
 
+// 2026-12-14 이름을 가릴 수 있는 학생 수(이 PC 가 아는 명단별 개수만). 명단에 없는 학생은 글 모양으로만 찾는다는 것도 그대로 알림
+function aiKnownLine() {
+    const line = el('p.small.muted', '이름을 가릴 수 있는 학생 수를 세는 중…');
+    api.get('/api/ai/privacy').then(r => {
+        const k = r.known || {};
+        const parts = [['담임 명단', k.home], ['수행평가 자리표', k.seat], ['채점 앱 명렬·답안', k.exam], ['교육과정 명렬', k.cur]]
+            .filter(p => p[1]).map(p => `${p[0]} ${p[1]}명`);
+        clear(line, k.total
+            ? `이 PC 가 이름을 아는 학생 ${k.total}명(${parts.join(' · ')})은 이름만 적혀 있어도 가립니다. 그 밖의 학생은 학번 옆, '3반' 뒤, '○○○ 학생', '이름:' 뒤처럼 글 모양으로 찾습니다.`
+            : "이 PC 에 학생 명단이 없어, 이름은 학번 옆, '3반' 뒤, '○○○ 학생', '이름:' 뒤처럼 글 모양으로만 찾습니다. 이름만 적힌 글은 못 가릴 수 있습니다.");
+    }).catch(() => clear(line, ''));
+    return line;
+}
+
 // 0.6.98: 처음엔 묻지 않음. 고급 — 로컬 AI 를 펼치거나 [다시 확인]을 누를 때 (LM Studio 를 쓰는 설정이면 바로)
 function aiGuardState() {
     const state = el('p.small.muted', '고급 — 로컬 AI 를 펼치면 확인합니다.');
@@ -503,7 +518,7 @@ function aiGuardState() {
         const lm = r.local_ok
             ? el('span.set-good', `● 이 PC 의 LM Studio 연결됨${r.local_model ? ' · ' + r.local_model : ''}`)
             : el('span.set-bad', '● 이 PC 에 LM Studio 가 없거나 꺼져 있음 → 규칙 가림만 하고 보냅니다');
-        clear(state, lm, g ? el('span.muted', ` · 마지막 ${g.at}: ${g.state === 'ok' ? '로컬 거치기 함' : g.state === 'fallback' ? '규칙 가림만 (' + (g.reason || '로컬 AI 응답 없음') + ')' : '규칙 가림만'}`) : '');
+        clear(state, lm, g ? el('span.muted', ` · 마지막 ${g.at}: ${g.state === 'ok' ? '로컬 거치기 함' : g.state === 'partial' ? '로컬 거치기 함 (' + (g.reason || '긴 글은 앞부분만 살핌') + ')' : g.state === 'fallback' ? '규칙 가림만 (' + (g.reason || '로컬 AI 응답 없음') + ')' : '규칙 가림만'}`) : '');
     }).catch(e => clear(state, el('span.set-bad', e.message)));
     const box = item('로컬 LLM 상태', el('div.row', state, el('button.btn.small', { type: 'button', onclick: () => { clear(state, '확인 중…'); refresh(); } }, '다시 확인')));
     box.check = () => { clear(state, '확인 중…'); refresh(); };
@@ -558,7 +573,8 @@ function aiBuild(pane) {
             item('AI 보내는 곳 개인정보 표', aiFlow())),
         aiBlock('①', '사용할 AI', '요약·AI 검색·문서 작성·파일 정리·채팅·일반 질문 모두 여기서 고른 AI 하나로 동작합니다.', aiWork(pane)),
         aiBlock('②', '보내기 전 개인정보 가리기', '',
-            el('p.small', '학교 자료를 외부로 보내기 전에 늘 가립니다: 학생 명단 이름 → [학생1], 전화번호·주민번호·이메일 → [전화1] 처럼. 답이 오면 이 PC 안에서 원래대로 되돌립니다.')),
+            el('p.small', '학교 자료를 외부로 보내기 전에 늘 가립니다: 학생 이름 → [학생1]·[이름1], 학번 → [학번1], 전화번호·주민번호·이메일 → [전화1] 처럼. 답이 오면 이 PC 안에서 원래대로 되돌립니다.'),
+            aiKnownLine()),
         aiBlock('③', 'AI 채팅창', '',
             checkField('ai_chat_save', '대화 저장 (이 PC 에만, 60일)',
                 '오른쪽 AI 채팅창의 질문·답을 이 PC 에 저장해 새로 고쳐도 이어 씁니다. 함께 보낸 화면 글은 저장하지 않습니다. 채팅창 🕘 에서 지울 수 있습니다.'),
@@ -730,7 +746,7 @@ function menuEditorPanel() {
 // 설정 묶음: 왼쪽 목록에 이름·지금 상태, 오른쪽에 내용
 const GROUPS = [
     {
-        id: 'general', icon: '🏫', title: '일반', desc: '학교·학급·담임 이름, 창 열기 방식(전용 창·웹 화면), 학교 공통 설정',
+        id: 'general', icon: '🏫', title: '일반', desc: '학교·학급·담임 이름, 학교 전체 명렬, 창 열기 방식(전용 창·웹 화면), 학교 공통 설정',
         status: s => (s.school_name ? `${s.school_name}${s.grade && s.class_no ? ` ${s.grade}-${s.class_no}` : ''}` : '학교 정보 없음'),
         build: () => [
             el('div.grid2',
@@ -738,6 +754,10 @@ const GROUPS = [
                 textField('teacher_name', '담임 이름', '증 인쇄와 시간표에서 내 수업을 찾을 때 씁니다.'),
                 textField('grade', '학년', '숫자만 (예: 2)', { placeholder: '예: 2', inputmode: 'numeric' }),
                 textField('class_no', '반', '숫자만 (예: 3)', { placeholder: '예: 3', inputmode: 'numeric' })),
+            // 학교 전체 명렬(12-16): 학교 기본 정보 자리 한 곳 — 평가·설문·채점이 반별로 읽어 감
+            item('학교 전체 명렬 학생 명단 학번 이름 올리기 엑셀 평가 설문 채점',
+                el('div.field', el('span', '학교 전체 명렬'), el('span.hint', '학년 전체 학번·이름을 한 번 올리면 평가·설문·채점이 반별로 읽어 가요. 명렬은 이 PC 에만 저장됩니다.')),
+                el('div.row', el('button.btn.small', { type: 'button', onclick: () => openWholeRoster() }, icon('users'), '전체 명렬 보기·올리기'))),
             checkField('app_window', '전용 창으로 열기 (권장)',
                 '주소창 없는 전용 창(크롬, 없으면 엣지)으로 엽니다. 끄면 기본 브라우저의 새 탭. 다음에 켤 때부터 적용.'),
             checkField('ui_web', '화면을 웹에서 받기 (권장)',
@@ -805,7 +825,7 @@ const GROUPS = [
             item('나이스 학교', el('p.small.muted', store.settings.neis_school?.name
                 ? `고른 학교: ${store.settings.neis_school.name} (학사일정 가져오기 → 🏫 나이스 에서 바꿉니다)`
                 : '학교는 학사일정 가져오기 → 🏫 나이스 에서 고릅니다.')),
-            el('h3.gcal-head', '📆 내 구글 캘린더와 공유 (선택, 기본 끔)'),
+            el('h3.gcal-head', '내 구글 캘린더와 공유 (선택, 기본 끔)'),
             el('p.small.muted', '선생님 본인 구글 계정에만 주고받습니다. 다른 사람·공개 캘린더·다른 서버로는 보내지 않습니다.'),
             gcalBox(),
         ],
@@ -975,7 +995,7 @@ function navStatus(g) {
 }
 
 // 설정 묶음 아이콘 (이모지 대신 선 아이콘, 0.6.0)
-const SET_ICON = { general: 'school', collect: 'inbox', folder: 'files', schedule: 'calendar', attendance: 'attendance', telegram: 'send',
+const SET_ICON = { general: 'school', menus: 'justify', evalcloud: 'exam', mydata: 'archive', collect: 'inbox', folder: 'files', schedule: 'calendar', attendance: 'attendance', telegram: 'send',
     ai: 'spark', capture: 'globe', cloud: 'cloud', update: 'wrench' };
 
 function renderSettings(pane) {

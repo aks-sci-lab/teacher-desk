@@ -35,10 +35,10 @@ export const startUpdate = guarded(async () => {
 });
 
 function waitForRestart(version) {
-    const msg = el('p', '업데이트 창이 열렸습니다. 새 버전을 받아 바꾸는 중입니다…');
+    const msg = el('p', '새 버전을 받아 바꾸는 중입니다…');
     const box = el('div.update-overlay', el('div.update-box',
         el('h2', `${version} 으로 업데이트하는 중`), msg,
-        el('p.small.muted', '이 화면은 업데이트가 끝나면 저절로 새로 고쳐집니다. 열린 검은 업데이트 창은 닫지 마세요.')));
+        el('p.small.muted', '이 화면은 업데이트가 끝나면 저절로 새로 고쳐집니다. 진행 상황은 화면 오른쪽 아래 작은 창에 보입니다.')));
     document.body.append(box);
     let wentDown = false;
     const began = Date.now();

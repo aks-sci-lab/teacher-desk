@@ -1,6 +1,6 @@
 // 업무 데스크에서 채점 칸 주소 끝으로 보내는 두 가지 신호(2026-12-11).
 // - #ws=<평가 번호>: [평가] 한눈에 보기 칸을 누름 → 그 채점 평가를 바로 엶
-// - #take=<작업대 번호>&n=<매번 새 수>: 작업대 [📥 채점으로 넘기기](M4-3) → 태블릿 답을 받아 그 평가에 넣음(18-tablet.js 의 TK.take)
+// - #take=<작업대 번호>&n=<매번 새 수>: 작업대 [📥 채점으로 넘기기](M4-3) → 태블릿 답을 받아 그 평가에 넣음(19-tablet.js 의 TK.take)
 // 첫 평가 목록(homeOpen)이 다 그려진 뒤에 읽음. 주소 끝만 읽으므로 다른 창의 알림(postMessage)은 받지 않음.
 // 읽은 뒤에는 주소 끝을 지워 같은 신호를 다시 보내도 받게 함(n 은 같은 작업대를 두 번 넘길 때 주소가 바뀌게 하는 수).
 async function deskOpenWs(){if(!deskOpenWs.ready)return;const h=location.hash,m=/^#ws=([A-Za-z0-9_-]{1,80})$/.exec(h),t=/^#take=(\d{1,9})(?:&n=[A-Za-z0-9]{1,24})?$/.exec(h);if(!m&&!t)return;
@@ -12,3 +12,13 @@ async function deskOpenWs(){if(!deskOpenWs.ready)return;const h=location.hash,m=
  wsEnter(m[1])}
 {const _homeOpen=homeOpen;homeOpen=function(...a){const r=_homeOpen.apply(this,a);if(!deskOpenWs.ready)Promise.resolve(r).then(()=>{deskOpenWs.ready=true;deskOpenWs()});return r}}
 window.addEventListener('hashchange',deskOpenWs);
+
+// 명렬이 비었으면 업무 데스크에 넣어 둔 우리 반 학생으로 채움(2026-12-15 전체 점검 어색 1 '명렬 없음').
+// 그 학년 명렬이 이미 있으면 건드리지 않음. 데스크 안에서 열었을 때만(이 PC 안 두 번째 문 /desk/roster), AI 로는 안 보냄.
+{const _ensure=NM.ensure;NM.ensure=async function(...a){const r=await _ensure.apply(this,a);
+ const E=window.EVALAI_DESKTOP;if(NM.ensure.tried||!(E&&E.store&&E.token))return r;NM.ensure.tried=true;
+ try{const d=await(await fetch('/desk/roster',{headers:{Authorization:'Bearer '+E.token}})).json(),L=Array.isArray(d.rows)?d.rows:[];
+  if(L.length&&!NM.all().some(x=>x.g===L[0].g)){NM.G=NM.all().concat(L);await tx('k','readwrite',s=>{s.put(NM.G,'ROSTER')},DBM)}}catch{}
+ return r}}
+// 업무 데스크 안에서는 데스크 머리줄('채점·출제')이 이미 있어 첫 화면 큰 제목 '통합 평가 도우미'를 감춤(2026-12-15 전체 점검 어색 8 머리 두 겹).
+if(window.EVALAI_DESKTOP){const st=document.createElement('style');st.textContent='.hm>header{display:none}#home{padding-top:16px}';document.head.append(st)}

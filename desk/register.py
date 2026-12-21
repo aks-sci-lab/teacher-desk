@@ -93,6 +93,8 @@ def mark_absent(db, number, name, day, kind_type="미정", grade="", force=False
         before = None
     if after and (is_locked(after) or not _compatible(after["absence_type"], kind_type)):
         after = None
+    if before and after and not _compatible(before["absence_type"], after["absence_type"]):
+        after = None   # 앞뒤 초안의 종류가 서로 다르면(질병·출석인정) 하나로 합치지 않고 가운데 날만 앞 초안에 붙임
     if before and after and before["id"] != after["id"]:
         new_type = _merged_type(_merged_type(before["absence_type"], after["absence_type"]), kind_type)
         db.execute("UPDATE absences SET end_date = ?, absence_type = ? WHERE id = ?",
@@ -243,6 +245,23 @@ def absorb_all(db, grade=""):
     return removed
 
 
+def student_keys(db, records):
+    """기록이 같은 학생 것인지 가리는 열쇠 (번호, 이름) 를 내는 함수 — 출석부·월별 통계·자료 점검이 같이 씀.
+    이름이 같아도 번호가 다르면 다른 학생. 번호 없이 쓴 기록은 그 이름인 학생(명단 + 이 기록들 가운데 번호 있는 것)이
+    한 명뿐일 때만 그 학생으로. 전에는 출석부·점검이 이름만으로 묶어, 같은 이름 두 학생이 같은 날 결석하면 한 명이 숨었음."""
+    numbers = {}
+    for number, name in [*((s["number"], s["name"]) for s in db.students()),
+                         *((r["student_number"], r["student_name"]) for r in records)]:
+        if number is not None:
+            numbers.setdefault(name, set()).add(number)
+
+    def key(number, name):
+        if number is None and len(numbers.get(name, ())) == 1:
+            return (next(iter(numbers[name])), name)
+        return (number, name)
+    return key
+
+
 def _absence_order(rows):
     """한 날이 결석계 여러 장에 걸치면 한 번만 셈: 작성 완료·인쇄한 것 먼저, 그다음 먼저 쓴 것."""
     return sorted(rows, key=lambda row: (not is_locked(row), row["id"]))
@@ -260,29 +279,33 @@ def month_register(db, month_start, month_end, grade=""):
         students.setdefault((number, name), {"student_number": number, "student_name": name})
         cells.setdefault(f"{'' if number is None else number}|{name}", {}).setdefault(day, []).append(entry)
 
-    seen = set()   # (학생, 날) — 결석계가 겹쳐도 칸에는 하나만 (0.6.22)
-    for row in _absence_order(db.query("SELECT * FROM absences WHERE start_date <= ? AND end_date >= ?",
-                                       (month_end.isoformat(), month_start.isoformat()))):
+    forms = db.query("SELECT * FROM absences WHERE start_date <= ? AND end_date >= ?",
+                     (month_end.isoformat(), month_start.isoformat()))
+    passes = db.query("SELECT * FROM passes WHERE date >= ? AND date <= ? AND status != 'cancelled'",
+                      (month_start.isoformat(), month_end.isoformat()))
+    marks = db.query("SELECT * FROM attendance_marks WHERE date >= ? AND date <= ?",
+                     (month_start.isoformat(), month_end.isoformat()))
+    who = student_keys(db, [*forms, *passes, *marks])
+    seen = set()   # (학생, 날) — 결석계가 겹쳐도 칸에는 하나만 (0.6.22). 학생은 이름이 아니라 번호+이름
+    for row in _absence_order(forms):
         for day in absence.school_dates(db, max(date.fromisoformat(row["start_date"]), month_start),
                                         min(date.fromisoformat(row["end_date"]), month_end), grade):
-            if (row["student_name"], day) in seen:
+            if (who(row["student_number"], row["student_name"]), day) in seen:
                 continue
-            seen.add((row["student_name"], day))
+            seen.add((who(row["student_number"], row["student_name"]), day))
             add(row["student_number"], row["student_name"], day, {
                 "src": "absence", "kind": "absent", "id": row["id"], "type": row["absence_type"],
                 "serial": row["serial"], "draft": not is_locked(row),
                 "status": "printed" if row.get("printed_at") else (row.get("status") or "done")})
     off_day = []   # 수업일이 아닌 날(주말·휴업일)에 쓴 증: 표에 칸이 없어 따로 보여 줌 (통계에는 들어감, 0.6.18)
-    for row in db.query("SELECT * FROM passes WHERE date >= ? AND date <= ? AND status != 'cancelled'",
-                        (month_start.isoformat(), month_end.isoformat())):
+    for row in passes:
         if row["date"] not in days:
             off_day.append({"date": row["date"], "student_number": row["student_number"], "student_name": row["student_name"],
                             "kind": row["kind"], "serial": row["serial"], "time": row["time_out"]})
             continue
         add(row["student_number"], row["student_name"], row["date"], {
             "src": "pass", "kind": row["kind"], "id": row["id"], "time": row["time_out"], "serial": row["serial"]})
-    for row in db.query("SELECT * FROM attendance_marks WHERE date >= ? AND date <= ?",
-                        (month_start.isoformat(), month_end.isoformat())):
+    for row in marks:
         entry = {"src": "mark", "kind": row["kind"], "id": row["id"], "type": row["mark_type"],
                  "periods": row["periods"], "note": row["note"]}
         if row["kind"] == "early":
@@ -316,18 +339,23 @@ def month_report(db, month_start, month_end, grade=""):
     for student in db.students():
         rows.setdefault((student["number"], student["name"]), new_student(student["number"], student["name"]))
 
-    def row_for(number, name):
-        if (number, name) in rows:
-            return rows[(number, name)]
-        if number is None:   # 번호 없이 쓴 기록은 이름이 하나뿐일 때만 그 학생 줄로
-            named = [row for row in rows.values() if row["student_name"] == name]
-            if len(named) == 1:
-                return named[0]
-        return rows.setdefault((number, name), new_student(number, name))
-
     absences = db.query(
         "SELECT * FROM absences WHERE start_date <= ? AND end_date >= ?",
         (month_end.isoformat(), month_start.isoformat()))
+    passes = db.query(
+        "SELECT student_number, student_name, kind, date, time_out, reason FROM passes "
+        "WHERE date >= ? AND date <= ? AND status != 'cancelled'",
+        (month_start.isoformat(), month_end.isoformat()))
+    marks = db.query("SELECT * FROM attendance_marks WHERE date >= ? AND date <= ?",
+                     (month_start.isoformat(), month_end.isoformat()))
+    who = student_keys(db, [*absences, *passes, *marks])   # 번호 없이 쓴 기록은 이름이 한 명뿐일 때만 그 학생 줄로
+
+    def row_for(number, name):
+        key = who(number, name)
+        if key not in rows:
+            rows[key] = new_student(*key)
+        return rows[key]
+
     counted = set()   # (학생 줄, 날): 한 날이 결석계 두 장에 들어 있어도 결석일은 한 번만 (0.6.22)
     for entry in _absence_order(absences):
         student = row_for(entry["student_number"], entry["student_name"])
@@ -348,10 +376,6 @@ def month_report(db, month_start, month_end, grade=""):
         student["details"]["absence_days"].extend(
             {"date": day, "kind": entry["absence_type"], "reason": entry["reason"]} for day in dates)
 
-    passes = db.query(
-        "SELECT student_number, student_name, kind, date, time_out, reason FROM passes "
-        "WHERE date >= ? AND date <= ? AND status != 'cancelled'",
-        (month_start.isoformat(), month_end.isoformat()))
     for issued in passes:
         student = row_for(issued["student_number"], issued["student_name"])
         metric = "early_count" if issued["kind"] == "early" else "out_count"
@@ -366,8 +390,6 @@ def month_report(db, month_start, month_end, grade=""):
         })
 
     # 출석부의 지각·결과, 증 없이 체크한 조퇴 (증이 있는 날의 조퇴 체크는 증으로 이미 셈)
-    marks = db.query("SELECT * FROM attendance_marks WHERE date >= ? AND date <= ?",
-                         (month_start.isoformat(), month_end.isoformat()))
     for mark in marks:
         if mark["kind"] == "early" and early_pass_on(
                 db, mark["student_number"], mark["student_name"], date.fromisoformat(mark["date"])):

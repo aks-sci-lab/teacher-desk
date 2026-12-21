@@ -5,7 +5,7 @@ desk/api/__init__.py 의 MODULES 목록으로 불러 길(@api)을 등록합니�
 """
 
 from ..server import *  # noqa: F401,F403  공통 도우미(need·api 등)
-from .. import evalcloud, evalseats, evalwb, studentai
+from .. import evalbook, evalcloud, evalroster, evalseats, evalwb, selfeval, studentai
 
 
 def _run(fn, *args, **kwargs):
@@ -45,7 +45,11 @@ def evalseats_roster(app, q, body, did):
         s.clear_roster(d["eval_id"])
         app.db.log("평가 자리표: 명렬 지움")
         return _run(s.seat_map, d["eval_id"], refresh=False)
-    if body.get("class"):
+    if body.get("desk"):   # 데스크 명렬에서 이 반(2026-12-16 선생님 "명렬이 있는데 왜 명렬은 참고 안해?")
+        cls = next((c for c in selfeval.classes(app.db, d["id"], d["eval_id"]) if c["current"]), {})
+        rows = evalroster.for_class(app.db, app.config, cls.get("name", ""))
+        need(rows, f"데스크 명렬에 {cls.get('name') or '이 반'} 학생이 없어요. 채점 앱에서 학년 명렬을 올리거나 붙여 넣어 주세요.")
+    elif body.get("class"):
         rows = [{"no": r["number"], "name": r["name"]} for r in app.db.students()]
         need(rows, "우리 반 명단이 비어 있어요. ⚙ 설정 → 학생 명단에서 먼저 넣어 주세요.")
     elif isinstance(body.get("rows"), list):
@@ -121,3 +125,16 @@ def evalseats_answers(app, q, body, did):
     """답 모아 보기(엑셀로 받기용 표). 받아 온 답만 — 먼저 [⬇ 답 받아 오기]."""
     d = _eval_of(app, did)
     return _run(_seats(app).answers_table, d["eval_id"])
+
+
+@api("GET", r"/api/evalwb/(\d+)/answers-all")
+def evalseats_answers_all(app, q, body, did):
+    """모든 반 답을 엑셀 하나로('전체' 시트 + 반마다 시트). 열렸거나 닫힌 반은 먼저 답을 받아 옴. 머리 X-Classes·X-Students·X-Pull-Failed(반 수)."""
+    d = _eval_of(app, did)
+    try:
+        data, info = evalbook.build(app.db, app.evalcloud, _seats(app), d["id"], d["eval_id"])
+    except ValueError as e:
+        raise ApiError(400, str(e))
+    app.db.log(f"평가: 모든 반 답 엑셀로 받음 ({info['classes']}반)")
+    return (200, data, evalbook.XLSX_TYPE, {"Cache-Control": "no-store", "X-Classes": str(info["classes"]),
+                                           "X-Students": str(info["students"]), "X-Pull-Failed": str(len(info["pull_failed"]))})

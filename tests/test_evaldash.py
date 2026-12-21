@@ -44,6 +44,42 @@ class BoardTests(unittest.TestCase):
         self.assertEqual(b["cards"][0]["head"], "1-1 12/11 2교시")
         self.assertEqual(b["counts"]["week"], 1)
 
+    def test_plan_when_fills_class_without_date(self):
+        """12-15 전체 점검 고-4: 계획서 시기 '12/11' 은 반 날짜가 빈 반의 예정으로, 반 날짜가 있으면 그것이 이김."""
+        a = evalplan.get_area(self.db, self.area)
+        evalplan.save_area(self.db, self.area, {**a, "when_text": "12/11"})
+        evalrun.set_run(self.db, self.area, "1-2", "2026-12-20", "", "", "teacher")
+        b = self.board()
+        rows = {r["cls"]: r for r in b["cards"][0]["rows"]}
+        self.assertEqual((rows["1-1"]["state"], rows["1-1"]["label"], rows["1-1"]["planned"]), ("soon", "12/11", "2026-12-11"))
+        self.assertTrue(rows["1-1"].get("from_plan"))
+        self.assertEqual(rows["1-2"]["label"], "12/20")
+        self.assertEqual(b["counts"]["empty"], 0)
+        self.assertEqual(b["counts"]["week"], 2)   # 1-1·1-3
+
+    def test_draft_carries_linked_grading_ws(self):
+        """12-15 어색 1: 평가 하나를 열면 이어 둔 채점 평가 번호가 같이 와서 ④ 채점이 그 평가로 바로 감."""
+        from desk import evalwb
+        d = evalwb.create_draft(self.db, "탐구 보고서", area_id=self.area)
+        self.assertEqual(evalwb.get_draft(self.db, d["id"])["ws"], "")
+        evaldash.link(self.db, self.area, "ws-abc")
+        self.assertEqual(evalwb.get_draft(self.db, d["id"])["ws"], "ws-abc")
+
+    def test_plan_day_shapes(self):
+        f = evaldash.plan_day
+        self.assertEqual(f("12/17", 2026), "2026-12-17")
+        self.assertEqual(f("12월 17일", 2026), "2026-12-17")
+        self.assertEqual(f("2/3", 2026), "2027-02-03")   # 학년도 2026 의 2월은 2027년
+        self.assertEqual(f("2026.12.17", 2026), "2026-12-17")
+        for vague in ("12월", "12월 3주", "11~12월", "", "13/40"):
+            self.assertEqual(f(vague, 2026), "")
+
+    def test_vague_plan_when_is_plan_not_empty(self):
+        a = evalplan.get_area(self.db, self.area)
+        evalplan.save_area(self.db, self.area, {**a, "when_text": "12월 3주"})
+        rows = self.board()["cards"][0]["rows"]
+        self.assertEqual({(r["state"], r["label"]) for r in rows}, {("plan", "12월 3주")})
+
     def test_grading_progress_and_absent_from_exam_app(self):
         pages = [{"cls": "1반", "stu": {"name": "김가온"}, "res": {"q1": {"score": 3}}},
                  {"cls": "1반", "stu": {"name": "이하늘"}, "absent": True},
@@ -101,6 +137,36 @@ class BoardTests(unittest.TestCase):
         r = {r["cls"]: r for r in c["rows"]}["1-1"]
         self.assertEqual((r["count"], r["total"], [a["name"] for a in r["absent"]]), (2, 2, ["이하늘"]))
 
+    def test_self_card_rows_sorted_and_not_open_label(self):
+        """자기 평가서 칸: 반은 1-1·1-2·1-3 차례로, 올렸지만 안 연 반은 '열기 전'(옛 '올림'은 뜻이 헷갈림) — 12-16 시뮬레이션."""
+        did = self.db.execute("INSERT INTO eval_draft (title, sheet, updated_at) VALUES ('자기 평가서', '{}', ?)", (NOW,))
+        self.db.execute("UPDATE eval_plan SET self_id = ? WHERE id = ?", (did, self.plan["id"]))
+        for eid, name, st in (("s1", "1학년 1반", "open"), ("s3", "1학년 3반", "draft"), ("s2", "1학년 2반", "draft")):
+            self.db.execute("INSERT INTO eval_cloud (eval_id, title, sheet, status, created_at) VALUES (?, '자기', '{}', ?, ?)", (eid, st, NOW))
+            self.db.execute("INSERT INTO eval_class (draft_id, eval_id, name) VALUES (?,?,?)", (did, eid, name))
+        c = [c for c in self.board()["cards"] if c["kind"] == "self"][0]
+        self.assertEqual([r["cls"] for r in c["rows"]], ["1-1", "1-2", "1-3"])
+        self.assertEqual([r["label"] for r in c["rows"]], ["받는 중", "열기 전", "열기 전"])
+        self.assertEqual(evaldash._cls_key("1-10") > evaldash._cls_key("1-2"), True)
+
+
+    def test_common_survey_counts_by_roster(self):
+        """공통 QR 설문: 칸의 '/N' 은 그 반 명렬 학생 수, 미리 만든 옛 인증코드 자리는 안 셈(2026-12-21 '0/1'·'1/36')."""
+        from desk import evalselfseat
+        for n, name in ((1, "김가온"), (2, "이하늘"), (3, "박나래")):
+            self.db.execute("INSERT INTO students (number, name) VALUES (?, ?)", (n, name))
+        did = self.db.execute("INSERT INTO eval_draft (title, sheet, updated_at) VALUES ('자기 평가서', '{\"mode\":\"self\"}', ?)", (NOW,))
+        self.db.execute("UPDATE eval_plan SET self_id = ? WHERE id = ?", (did, self.plan["id"]))
+        self.db.execute("INSERT INTO eval_cloud (eval_id, title, sheet, status, created_at) VALUES ('s1', '자기', '{}', 'closed', ?)", (NOW,))
+        self.db.execute("INSERT INTO eval_class (draft_id, eval_id, name) VALUES (?, 's1', '1-1')", (did,))
+        for i in range(5):   # 옛 인증코드 자리(옛 명렬 이름이 붙었을 수 있음)
+            self.db.execute("INSERT INTO eval_seat (eval_id, code, label, serial, status) VALUES ('s1', ?, ?, ?, 'new')", (f"OLD{i}", f"{i + 1} 옛이름", i + 1))
+        self.db.execute("INSERT INTO eval_seat (eval_id, code, label, serial, status) VALUES ('s1', 'SELF1', '2 이하늘', 2, 'submitted')")
+        self.db.execute("INSERT INTO eval_selfseat (eval_id, code, sid, nh) VALUES ('s1', 'SELF1', '10102', ?)",
+                        (evalselfseat.name_hash("s1", "10102", "이하늘"),))
+        c = [c for c in evaldash.board(self.db, 2026, 2, today=date(2026, 12, 10), config={"grade": 1, "class_no": 1})["cards"] if c["kind"] == "self"][0]
+        r = c["rows"][0]
+        self.assertEqual((r["count"], r["total"], c["head"]), (1, 3, "응답 1/3"))
 
 if __name__ == "__main__":
     unittest.main()

@@ -9,7 +9,8 @@
 웹 주소(사이트 이름)는 desk/webhost.py 의 SITE 한 곳에만 있고, 배포 설정 dist/firebase.json 도 거기서 만듭니다.
 
 만드는 모양 (https://<SITE>.web.app):
-  /v/<판>/            그 판의 화면 (web/ 에서 exam·curriculum 빼고 + pass/ 에서 timetable 빼고 pass/ 에)
+  /v/<판>/            그 판의 화면 (web/ 에서 exam·curriculum 빼고 + 화면이 빌려 쓰는 pass/ 의 코드·모양만 pass/ 에 —
+                      학생이 여는 페이지(HTML)는 이 주소에 올리지 않음, 아래 SKIP_PASS_FILES)
   /versions.json      올린 판 목록 {latest, versions[새 것부터], api}
   /b/index.html     전자칠판 짧은 주소 → 학생 페이지 자리의 칠판 화면(pass/board/, 번호로 연결)
   /index.html, /go.js 맨 위 주소나 웹에 없는 판 주소로 오면 가장 새 판 화면으로 보냄('#' 뒤 연결 열쇠는 그대로)
@@ -51,8 +52,13 @@ from tools import release_gate  # noqa: E402  (배포한 커밋 표시 desk-v<�
 OUT = ROOT / "dist" / "web"
 KEEP = 10                                   # 지난 판을 몇 개까지 둘지 (호스팅 저장 용량 한도(429)에 닿아 40→10, 2026-12-11)
 SKIP_WEB = {"exam", "curriculum", "neis-mock"}  # 이 PC 주소에서만 여는 앱(모의 나이스는 시험용)
-SKIP_PASS = {"timetable"}                   # 학생 공유 페이지(GitHub Pages)에만 쓰는 것
+# 학생 공유 페이지(GitHub Pages)에만 쓰는 것 — 화면이 빌려 쓰는 pass-codec.js·eval/ 만 남김(지킴이 tests/test_build_web.py)
+SKIP_PASS = {"timetable", "board", "course", "self", "pass-view.js"}
 SKIP_FILES = (".md", ".py", ".pyc")
+# 학생이 여는 페이지(HTML)는 웹 화면 주소에 올리지 않음(코드 분석 리포트 ②, 2026-12-14). 이 주소에서 도는 스크립트는 도우미의
+# /open 으로 업무 데스크 열쇠를 받을 수 있어서, 주소 '#' 뒤 글·학생이 낸 글을 그리는 학생 페이지는 학생 페이지 자리(GitHub Pages)
+# 에서만 연다. 화면이 빌려 쓰는 코드·모양(pass-codec.js, eval/js, eval.css)은 화면 파일이 불러 쓸 때만 돌므로 그대로 둠
+SKIP_PASS_FILES = (".html",)
 MARK = 'HOSTED_PREFIX = "/v/"'              # 이 줄이 있는 판부터 웹에 올림
 VERSION_RE = re.compile(r'^VERSION\s*=\s*"([^"]+)"', re.M)
 API_RE = re.compile(r"^API_LEVEL\s*=\s*(\d+)", re.M)
@@ -170,16 +176,18 @@ def released_versions(keep, released, repo=ROOT):
     return order
 
 
-def copy_tree(src, dst, skip_dirs):
+def copy_tree(src, dst, skip_dirs, skip_files=()):
     def ignore(folder, names):
         top = Path(folder) == src
-        return [n for n in names if (top and n in skip_dirs) or n == "__pycache__" or n.endswith(SKIP_FILES)]
+        return [n for n in names if (top and n in skip_dirs) or n == "__pycache__" or n.endswith(SKIP_FILES + tuple(skip_files))]
     shutil.copytree(src, dst, ignore=ignore, dirs_exist_ok=True)
 
 
 def lay_out(web_dir, pass_dir, dest):
     copy_tree(web_dir, dest, SKIP_WEB)
-    copy_tree(pass_dir, dest / "pass", SKIP_PASS)
+    copy_tree(pass_dir, dest / "pass", SKIP_PASS, SKIP_PASS_FILES)
+    # 옛 판 화면의 [학생 화면 미리보기] 는 이 자리(pass/#…)를 엶 → 스크립트 없는 안내 쪽만 둠(새 판은 학생 페이지 주소로 엶)
+    (dest / "pass" / "index.html").write_text(PASS_MOVED.format(url=pass_url()), encoding="utf-8")
 
 
 def export_rev(rev, tmp, repo=ROOT):
@@ -242,9 +250,25 @@ BOARD_PAGE = """<!DOCTYPE html>
 """
 
 
-def board_url():
+# 학생 페이지가 있던 자리(/v/<판>/pass/)에 두는 안내 쪽. 스크립트가 없어 '#' 뒤 글을 읽지 않음
+PASS_MOVED = """<!DOCTYPE html>
+<html lang="ko"><head><meta charset="UTF-8"><meta name="robots" content="noindex"><title>학생 화면은 학생 페이지 주소에서 열어요</title></head>
+<body style="font-family: sans-serif; padding: 40px; font-size: 18px">
+<p>학생 화면은 이제 학생 페이지 주소에서만 열어요.</p>
+<p style="color:#555; font-size: 15px">업무 데스크를 껐다 켜서 새 판으로 바꾸면 [학생 화면 미리보기] 가 그 주소로 바로 열립니다.
+그 전에는 증 화면의 [링크 복사] 로 받은 주소를 새 탭에 붙여 넣어 보세요.</p>
+<p><a href="{url}">학생 페이지 열기</a></p>
+</body></html>
+"""
+
+
+def pass_url():
     from desk.config import DEFAULTS
-    return DEFAULTS["pass_page_url"].rstrip("/") + "/board/"
+    return DEFAULTS["pass_page_url"].rstrip("/") + "/"
+
+
+def board_url():
+    return pass_url() + "board/"
 
 
 def build(out=OUT, keep=KEEP, repo=ROOT, released=None):

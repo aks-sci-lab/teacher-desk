@@ -52,7 +52,7 @@ EDU_KEY_END = re.compile(r"[\[(]([^\[\]()]*?-\d+)\s*\((?:본문|붙임\s*\d*|첨
 GONGMUN = "공문모음"   # 선생님 12-10 카드 '공문모음/제목 폴더로 자동 정리': PC 저장한 공문 → '<학년도> 공문모음/<제목>/'
 EDU_IGNORE = (".ozd",)                   # OZ 서식 첨부: 선생님 "ozd는 필요 없어"(2026-12-04) → 옮기지 않고 그 자리에 둠
 EDU_SETTLE_SECONDS = 30                  # 저장이 끝났다고 볼 때까지
-EDU_KEY = re.compile(r"^\(([^()]*?)\s*\((?:본문|붙임\s*\d*|첨부\s*\d*)\)")   # '(천상고등학교-13551 (본문) 기관) 제목', PC 저장은 '(천상고등학교-15315 (첨부)) 이름'
+EDU_KEY = re.compile(r"^\(([^()]*?)\s*\((?:본문|붙임\s*\d*|첨부\s*\d*)\)")   # '(한결고등학교-13551 (본문) 기관) 제목', PC 저장은 '(한결고등학교-15315 (첨부)) 이름'
 DATE_SUFFIX = re.compile(r"_\d{4}-\d{2}-\d{2}(?:_\d+)?$")   # 0.6.27 같은 이름이면 붙인 날짜
 PENDING = "정리 기다림"                   # F1: AI 가 정한 자리는 선생님이 [옮기기]를 눌러야 옮김
 HOLD_WAIT = 10                           # 다른 정리가 옮기는 중이면 이만큼(초) 기다려 봄
@@ -450,7 +450,19 @@ class Filer:
             self.db.one("SELECT id, title, ai_summary FROM items WHERE content_hash = ?", (content_hash(text.strip()),))
         return {**dict(row), "body_file": p, "when": datetime.fromtimestamp(p.stat().st_mtime)} if row else None
 
+    def rescue_hidden(self):
+        """쿨메신저 첨부를 받다 임시 이름으로 남아 숨은 예전 파일을 다시 보이게 (앱을 켤 때 한 번, 자료 정리를 꺼 두어도)."""
+        try:
+            from . import coolfetch
+            folder = self.download_dir() if self.download_dir else None
+            n = coolfetch.rescue_idle(folder) if folder and Path(folder).is_dir() else 0
+            if n:
+                self.db.log(f"쿨메신저 받은 파일 폴더에 임시 이름으로 숨어 있던 예전 파일 {n}개를 다시 보이게 했습니다")
+        except Exception as e:
+            self.db.log(f"쿨메신저 받은 파일 폴더 살피기 오류: {type(e).__name__}", "warn")
+
     def loop(self):
+        self.rescue_hidden()
         while not self.stop_event.wait(SCAN_SECONDS):
             try:
                 self.scan()

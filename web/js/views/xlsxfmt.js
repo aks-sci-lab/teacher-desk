@@ -87,7 +87,8 @@ export function parseInput(text, today = new Date()) {
 // ── 칸 서식 모델 ──
 export function baseXf(sh, r, c) {
     const k = `${r},${c}`;
-    return sh.xf?.[k] ?? sh.rowXf?.[r] ?? sh.colXf?.[c] ?? 0;
+    // X4 정렬로 다른 칸 서식을 옮겨 오면 바꾼 서식(fmt)에 바탕 번호 xf 가 같이 있음
+    return sh.fmt?.[k]?.xf ?? sh.xf?.[k] ?? sh.rowXf?.[r] ?? sh.colXf?.[c] ?? 0;
 }
 
 export function effStyle(ed, sh, r, c) {

@@ -5,8 +5,10 @@ config.json 은 이 PC 에만 있는 파일입니다(텔레그램 토큰 같은 
 """
 
 import json
+import os
 import re
 import threading
+from datetime import datetime
 from pathlib import Path
 
 APP_DIR = Path(__file__).resolve().parents[1]
@@ -199,9 +201,17 @@ class Config:
         self._lock = threading.RLock()
         self.values = dict(DEFAULTS)
         self.notes = []   # 켤 때 바꾼 설정 (desk.py 가 기록에 남김)
+        self.backup = self.path.with_name(f"{self.path.stem}.bak{self.path.suffix}")   # 마지막으로 잘 읽힌 설정 한 벌
+        self.recovered = None   # 깨진 설정 파일을 옆으로 옮기고 켰으면 {moved, source} (desk/safestart.py 가 화면에 알림)
+        saved = None
         if self.path.exists():
-            with open(self.path, encoding="utf-8") as f:
-                saved = json.load(f)
+            try:
+                saved = _read(self.path)
+            except ValueError:   # 글자가 깨졌거나 JSON 이 아님 (못 여는 것(OSError)은 깨진 게 아니라 그대로 멈춤)
+                saved = self._recover()
+            else:
+                self._keep_copy()
+        if saved is not None:
             self.values.update(saved)
             for k, olds in OLD_DEFAULTS.items():
                 if self.values.get(k) in olds:
@@ -371,10 +381,56 @@ class Config:
 
     def _write(self):
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        tmp = self.path.with_suffix(".tmp")
-        with open(tmp, "w", encoding="utf-8") as f:
-            json.dump(self.values, f, ensure_ascii=False, indent=2)
-        tmp.replace(self.path)
+        text = json.dumps(self.values, ensure_ascii=False, indent=2)
+        _put(self.path, text)
+        try:
+            _put(self.backup, text)   # 방금 저장한 설정을 한 벌 더 (설정 파일이 깨지면 이것으로 켬)
+        except OSError:
+            pass
+
+    def _keep_copy(self):
+        """잘 읽힌 설정을 옆에 한 벌 남김 (손으로 고치다 깨뜨려도 직전 설정으로 켜지게). 못 남겨도 그냥 켬."""
+        try:
+            text = self.path.read_text(encoding="utf-8")
+            if not self.backup.exists() or self.backup.read_text(encoding="utf-8") != text:
+                _put(self.backup, text)
+        except (OSError, ValueError):
+            pass
+
+    def _recover(self):
+        """깨진 설정 파일을 지우지 않고 옆으로 옮긴 뒤, 남겨 둔 한 벌(없으면 기본값)로 켬. 읽은 설정(없으면 None)."""
+        moved = self.path.with_name(f"{self.path.stem}.broken-{datetime.now():%Y%m%d-%H%M%S}{self.path.suffix}")
+        os.replace(self.path, moved)   # 못 옮기면(OSError) 그대로 멈춤 — 깨진 파일을 덮어써 버리지 않게
+        try:
+            saved = _read(self.backup)
+        except (OSError, ValueError):
+            saved = None
+        self.recovered = {"moved": moved.name, "source": "backup" if saved is not None else "defaults"}
+        if saved is not None:
+            try:
+                _put(self.path, json.dumps(saved, ensure_ascii=False, indent=2))
+            except OSError:
+                pass   # 못 써도 읽은 설정으로 켬 (다음에 설정을 바꿀 때 다시 씀)
+        return saved
+
+
+def _read(path):
+    """설정 파일을 읽음. 글자가 깨졌거나 JSON 이 아니거나 모양이 다르면 ValueError."""
+    with open(path, encoding="utf-8-sig") as f:   # 메모장이 맨 앞에 붙이는 표시(BOM)는 깨진 것이 아님
+        saved = json.load(f)
+    if not isinstance(saved, dict):
+        raise ValueError("설정 파일의 모양이 다릅니다")
+    return saved
+
+
+def _put(path, text):
+    """다 쓰고 디스크에 내려 쓴 뒤에 이름을 바꿈 (쓰는 도중 꺼져도 반쯤 쓴 파일이 남지 않게)."""
+    tmp = path.with_suffix(".tmp")
+    with open(tmp, "w", encoding="utf-8") as f:
+        f.write(text)
+        f.flush()
+        os.fsync(f.fileno())
+    tmp.replace(path)
 
 
 def folder_on(config):

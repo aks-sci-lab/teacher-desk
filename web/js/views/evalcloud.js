@@ -23,7 +23,7 @@ function consoleSteps() {
             el('li', '아래에 쓰는 이메일·비밀번호로 [처음이면 계정 만들기].'),
             el('li', '연결되면 나오는 [규칙 복사]를 누르고, Firestore → 규칙에 붙여 넣은 뒤 [게시].')),
         el('div.row', link('① 로그인 방법 열기', `${CONSOLE}/authentication/providers`), link('③ 규칙 화면 열기', `${CONSOLE}/firestore/databases/-default-/rules`)),
-        el('p.hint', '자세한 설명은 docs/EVAL-CLOUD-SETUP.md 에 있어요. 클라우드에는 문항·인증코드·학생 답만 올라가고, 학생 이름은 이 PC 에만 남아요.'));
+        el('p.hint', '클라우드에는 문항·인증코드·학생 답만 올라가고, 학생 이름은 이 PC 에만 남아요.'));
 }
 
 function connectForm(paint) {
@@ -59,13 +59,13 @@ function evalRow(e, paint) {
     const done = guarded(async (action, msg, extra) => { const r = await post(action, extra); toast(typeof msg === 'function' ? msg(r) : msg); paint(); });
     const closes = e.status === 'open' && e.closes_at ? ` · ${clock(e.closes_at)}까지` : '';
     return el('li.ecl-row',
-        el('div.ecl-main', el('b', e.title), el('span.ecl-st', { dataset: { st: e.status } }, STATUS[e.status] || e.status),
+        el('div.ecl-main', el('b', e.title), e.class_name ? el('span.small', e.class_name) : null, el('span.ecl-st', { dataset: { st: e.status } }, STATUS[e.status] || e.status),
             el('span.small.muted', `입장 ${e.entered}/${e.seats} · 제출 ${e.submitted}${closes}${e.pulled_at ? ` · 받아 온 시각 ${whenLabel(e.pulled_at)}` : ''}`)),
         el('div.row',
             e.status === 'open'
                 ? el('button.btn.small', { type: 'button', onclick: () => done('close', '닫았어요. 학생은 더 쓸 수 없어요.') }, '닫기')
                 : el('button.btn.small.primary', { type: 'button', onclick: () => askHours('열기', h => done('open', `${h}시간 동안 열었어요.`, { hours: h })) }, '열기'),
-            el('button.btn.small', { type: 'button', onclick: () => done('pull', r => `답 ${r.answers}개·AI 질문 ${r.questions}개를 받아 왔어요.`) }, '답 받아 오기'),
+            el('button.btn.small', { type: 'button', onclick: () => done('pull', r => `새 답 ${r.answers}개·AI 질문 ${r.questions}개를 받아 왔어요. 이 PC 에 답이 모인 학생 ${r.students_with_answers ?? 0}명.`) }, '답 받아 오기'),
             el('button.btn.small', { type: 'button', onclick: () => { copy(e.url); toast('학생 주소를 복사했어요.'); } }, '주소 복사'),
             el('button.btn.small.danger', { type: 'button', onclick: async () => {
                 if ((await askConfirm('클라우드에서 이 평가를 지울까요?\n학생이 쓴 답이 클라우드에서 사라져요. 먼저 [답 받아 오기]로 이 PC 에 받아 두었는지 확인하세요. (이 PC 에 받아 둔 답은 남아요)', { title: '클라우드에서 평가 지우기', ok: '지우기', danger: true }))) done('delete', '클라우드에서 지웠어요.');
@@ -113,4 +113,31 @@ export function evalCloudBox() {
     });
     paint();
     return item('평가 클라우드 수행평가 학생 태블릿 Firebase 계정 규칙 답 받아 오기 인증코드', box);
+}
+
+// 평가 작업대 진행 단계에서 바로 연결하는 팝업 (12-16 시뮬레이션: 설정 화면으로 옮겨 간 뒤 평가로 돌아오는 길이 없었음).
+// 연결되면 규칙 한 줄·[📋 규칙 복사]와 [평가로 돌아가기]만 보여 주고, 닫으면 onDone(작업대 다시 그리기)
+export function openConnectPopup(onDone) {
+    const box = el('div.ecl.modal-pad');
+    let connected = false;
+    const m = modal({ title: '평가 클라우드 연결', body: box, onClose: () => { if (connected) onDone?.(); } });
+    const paint = guarded(async () => {
+        const st = await api.get('/api/evalcloud');
+        connected = !!st.connected;
+        if (!connected) {
+            clear(box, el('p.small', '학생 태블릿으로 평가를 보내고 답을 받아 오는 길이에요. 선생님 계정을 한 번만 연결하면 돼요.'), consoleSteps(), connectForm(paint));
+            return;
+        }
+        clear(box, el('p', el('b', '✅ 연결됨'), ` · ${st.email}`), rulesLine(st),
+            el('div.row',
+                el('button.btn.small', { type: 'button', onclick: guarded(async () => {
+                    const r = await api.post('/api/evalcloud', { action: 'rules' });
+                    await copy(r.text);
+                    toast('합친 규칙을 복사했어요. Firestore → 규칙 칸을 전부 지우고 붙여 넣은 뒤 [게시]를 누르세요.', 'info', 8000);
+                }) }, '📋 규칙 복사'),
+                link('규칙 화면 열기', `${CONSOLE}/firestore/databases/-default-/rules`),
+                el('span.grow'),
+                el('button.btn.primary', { type: 'button', onclick: () => m.close() }, '평가로 돌아가기')));
+    });
+    paint();
 }

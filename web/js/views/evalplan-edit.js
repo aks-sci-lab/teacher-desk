@@ -8,6 +8,8 @@ import { el, toast, guarded, modal, askConfirm } from '../ui.js';
 import { srcLine, dropZone, pickSrc, lastYearList } from './evalplan-src.js';
 import { fillForm } from './evalplan-form.js';
 import { emptyPlan } from './evalplan-guide.js';
+import { josa } from '../josa.js';
+import { rowMenu, copyItem } from '../ctxmenu.js';
 
 const FILLED = { file: '파일에서', ai: 'AI', changed: '결재 뒤 고침' };   // changed: 결재 끝 뒤 고친 줄(12-10 정-마)
 
@@ -46,7 +48,7 @@ export function editSubject(s, onSaved, onDeleted) {
         const body = { name: name.value, grade: grade.value, classes: classes.value, teachers: teachers.value };
         const r = s ? await api.put(`/api/evalplan/subject/${s.id}`, body) : await api.post('/api/evalplan/subject', body);
         m.close();
-        toast(s ? '과목 정보를 고쳤어요.' : `'${r.name}' 을(를) 더했어요. 이 학기 평가계획서를 써 보세요.`);
+        toast(s ? '과목 정보를 고쳤어요.' : `${josa(`'${r.name}'`, '을')} 더했어요. 이 학기 평가계획서를 써 보세요.`);
         await onSaved?.(r);
     });
     const remove = guarded(async () => {
@@ -70,8 +72,32 @@ export function editSubject(s, onSaved, onDeleted) {
     name.focus();
 }
 
+// 영역 줄 복사 (12-16 선생님 '복사 기능이 필요한 곳'): 같은 값으로 바로 아래에 한 줄 → 곧바로 고치기 팝업(이름·시기만 바꾸면 됨)
+let shownAreas = [];   // 마지막으로 그린 계획서의 줄 차례 (복사 뒤 다시 그려도 최신 차례로 넣으려고)
+const AREA_KEYS = ['kind', 'label', 'title', 'ratio', 'when_text', 'method', 'owner', 'my_classes', 'my_items', 'teacher'];
+async function copyArea({ plan, subject, areas, reload }, a) {
+    const body = Object.fromEntries(AREA_KEYS.map(k => [k, a[k] ?? (k === 'ratio' ? 0 : '')]));
+    const made = await api.post(`/api/evalplan/plan/${plan.id}/area`, body);
+    const ids = (shownAreas.length ? shownAreas : areas).map(x => x.id).filter(id => id !== made.id);
+    ids.splice(ids.indexOf(a.id) + 1, 0, made.id);
+    await api.post(`/api/evalplan/plan/${plan.id}/order`, { ids });
+    await reload();
+    toast(`'${a.label}' 줄을 복사했어요. 바뀌는 곳만 고쳐 주세요.`);
+    editArea({ plan, subject, area: made, reload, areas: shownAreas });
+}
+
+async function removeArea(area, reload) {
+    const ok = await askConfirm({ title: '영역 줄 지우기', ok: '줄 지우기', danger: true,
+        message: `'${area.label}' 줄을 지울까요?${area.drafts?.length ? '\n붙어 있던 평가는 지우지 않고 이 과목의 \'줄 없음\' 카드로 남겨요.' : ''}` });
+    if (!ok) return false;
+    await api.del(`/api/evalplan/area/${area.id}`);
+    toast('영역 줄을 지웠어요.');
+    await reload();
+    return true;
+}
+
 // 영역 줄 더하기·고치기 팝업
-function editArea({ plan, subject, area, reload }) {
+function editArea({ plan, subject, area, reload, areas = null }) {
     const a = area || { kind: 'perf', owner: 'me' };
     const label = text(a.label, { maxLength: 20, placeholder: '예) 수행 A' });
     const title = text(a.title, { maxLength: 80, placeholder: '예) 산과 염기 탐구 보고서' });
@@ -89,6 +115,9 @@ function editArea({ plan, subject, area, reload }) {
     const kind = segPick(KIND, a.kind);
     const owner = segPick(OWNER, a.owner, showOwner);
     showOwner(a.owner);
+    const formBody = () => ({ kind: kind.value, label: label.value, title: title.value, ratio: Number(ratio.value) || 0, when_text: when.value,
+        method: method.value, owner: owner.value, my_classes: owner.value === 'split' ? myClasses.value : '',
+        my_items: owner.value === 'split' ? myItems.value : '', teacher: owner.value === 'me' ? '' : teacher.value });
     const save = guarded(async () => {
         const body = { kind: kind.value, label: label.value, title: title.value, ratio: Number(ratio.value) || 0, when_text: when.value,
             method: method.value, owner: owner.value, my_classes: owner.value === 'split' ? myClasses.value : '',
@@ -98,15 +127,9 @@ function editArea({ plan, subject, area, reload }) {
         m.close();
         await reload();
     });
-    const remove = guarded(async () => {
-        const ok = await askConfirm({ title: '영역 줄 지우기', ok: '줄 지우기', danger: true,
-            message: `'${area.label}' 줄을 지울까요?${area.drafts?.length ? '\n붙어 있던 평가는 지우지 않고 이 과목의 \'줄 없음\' 카드로 남겨요.' : ''}` });
-        if (!ok) return;
-        await api.del(`/api/evalplan/area/${area.id}`);
-        m.close();
-        toast('영역 줄을 지웠어요.');
-        await reload();
-    });
+    const remove = guarded(async () => { if (await removeArea(area, reload)) m.close(); });
+    // 고치던 값 그대로 복사(아직 저장 안 한 것까지): 이 줄은 저장하지 않고, 바로 아래 새 줄로
+    const copy = guarded(async () => { m.close(); await copyArea({ plan, subject, areas, reload }, { ...area, ...formBody() }); });
     const m = modal({
         title: area ? `영역 줄 고치기 · ${area.label}` : '영역 줄 더하기',
         body: el('form.modal-pad.ep-form', { onsubmit: e => { e.preventDefault(); save(); } },
@@ -116,7 +139,8 @@ function editArea({ plan, subject, area, reload }) {
             el('div.ep-two', field('시기', when), field('방법', method)),
             field('담당', owner.node, '공동 교사가 있어도 계획서는 전체를 쓰고, 진행은 내 몫만 카드가 돼요'),
             mineBox, teacherBox),
-        foot: [area ? el('span.foot-left', el('button.btn.ghost.danger', { type: 'button', onclick: remove }, '줄 지우기')) : null,
+        foot: [area ? el('span.foot-left', el('button.btn.ghost.danger', { type: 'button', onclick: remove }, '줄 지우기'),
+            areas ? el('button.btn.ghost', { type: 'button', onclick: copy, title: '이 값 그대로 바로 아래에 한 줄 더 만들어요' }, '복사') : null) : null,
             el('button.btn', { type: 'button', onclick: () => m.close() }, '취소'),
             el('button.btn.primary', { type: 'button', onclick: save }, area ? '저장' : '더하기')],
     });
@@ -126,12 +150,13 @@ function editArea({ plan, subject, area, reload }) {
 // 계획서 한 장: data = GET /api/evalhome 결과
 export function planSheet(data, { reload }) {
     const { subject, plan, areas, checks } = data;
+    shownAreas = areas;
     const total = Math.round(areas.reduce((n, a) => n + Number(a.ratio || 0), 0) * 10) / 10;
     const setStatus = guarded(async status => { await api.put(`/api/evalplan/plan/${plan.id}`, { status }); await reload(); });
     const status = segPick({ draft: '작성 중', ...(plan.status === 'changed' ? { changed: '결재 뒤 고침' } : {}), done: '결재 끝' }, plan.status, k => setStatus(k));
     const note = el('textarea.ep-note', { rows: 3, maxLength: 2000, placeholder: '예) 결시생은 인정점(같은 영역 평균의 ○%), 전입생은 전 학교 성적 환산…' }, plan.note || '');
     note.addEventListener('change', guarded(async () => { await api.put(`/api/evalplan/plan/${plan.id}`, { note: note.value }); toast('유의점을 저장했어요.'); await reload(); }));
-    const open = a => editArea({ plan, subject, area: a, reload });
+    const open = a => editArea({ plan, subject, area: a, reload, areas });
     const starter = guarded(async () => { await api.post(`/api/evalplan/plan/${plan.id}/starter`); await reload(); });
 
     // ⠿ 끌어서 줄 순서 바꾸기
@@ -142,9 +167,9 @@ export function planSheet(data, { reload }) {
         await api.post(`/api/evalplan/plan/${plan.id}/order`, { ids });
         await reload();
     });
-    const row = a => el('div.ep-row', {
+    const row = a => rowMenu(el('div.ep-row', {
         role: 'row', tabIndex: 0, dataset: { owner: a.owner, filled: a.filled || '' },
-        title: a.filled === 'changed' ? '결재 끝 뒤에 고친 줄 · 다시 결재 받고 [결재 끝]을 누르면 표시가 없어져요' : a.filled ? `넣은 파일에서 채운 줄${a.filled === 'ai' ? '(AI 가 읽음)' : ''} · 누르면 고치기(고치면 표시가 없어져요)` : '누르면 고치기',
+        title: a.filled === 'changed' ? '결재 끝 뒤에 고친 줄 · 다시 결재 받고 [결재 끝]을 누르면 표시가 없어져요' : a.filled ? `넣은 파일에서 채운 줄${a.filled === 'ai' ? '(AI 가 읽음)' : ''} · 누르면 고치기(고치면 표시가 없어져요)` : '누르면 고치기 · 오른쪽 클릭: 복사·지우기',
         draggable: 'true',
         onclick: () => open(a), onkeydown: e => { if (e.key === 'Enter') open(a); },
         ondragstart: e => { dragId = a.id; e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', String(a.id)); },
@@ -157,7 +182,11 @@ export function planSheet(data, { reload }) {
     el('span.ep-c-ratio', fmtRatio(a.ratio)),
     el('span.ep-c-when', a.when_text || el('span.ep-empty', '시기 비어 있음')),
     el('span.ep-c-method', [KIND[a.kind], a.method].filter(Boolean).join(' · ')),
-    el('span.ep-c-owner', a.owner === 'me' ? el('b.ep-mine-txt', '내가 다') : a.owner === 'split' ? [el('b.ep-mine-txt', `나 ${[a.my_classes, a.my_items].filter(Boolean).join(' · ') || '(내 몫 비어 있음)'}`), ` · ${a.teacher || '공동 교사'}`] : `${a.teacher || '공동 교사'} 담당`));
+    el('span.ep-c-owner', a.owner === 'me' ? el('b.ep-mine-txt', '내가 다') : a.owner === 'split' ? [el('b.ep-mine-txt', `나 ${[a.my_classes, a.my_items].filter(Boolean).join(' · ') || '(내 몫 비어 있음)'}`), ` · ${a.teacher || '공동 교사'}`] : `${a.teacher || '공동 교사'} 담당`)), () => [
+        { label: '고치기', onclick: () => open(a) },
+        copyItem(() => copyArea({ plan, subject, areas, reload }, a), '이 줄 값 그대로 바로 아래에 한 줄 더 만들고 고치기 팝업을 열어요'),
+        '-',
+        { label: '줄 지우기', danger: true, onclick: () => removeArea(a, reload) }]);
 
     const mine = areas.filter(a => a.owner !== 'other').length;
     const ctx = { subject, plan, areas, reload };

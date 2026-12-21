@@ -30,7 +30,8 @@ ZIP_NAME = "teacher-desk-windows.zip"
 
 # 이 PC 의 설정·자료와 개발용 파일은 넣지 않음
 SKIP_NAMES = {"config.json", "data", "__pycache__", "dist", "python", "lib", ".pytest_cache",
-              "pass", ".git", ".github", "node_modules"}  # pass 는 ZIP 에서 teacher-desk 옆에 따로 둠
+              "pass", ".git", ".github", "node_modules",  # pass 는 ZIP 에서 teacher-desk 옆에 따로 둠
+              ".update"}  # 업데이트 때 남긴 바꾸기 전 파일 한 벌(desk/updapply.py)
 
 START_HERE = """교사 업무 데스크 (설치 없이 쓰는 윈도우용)
 ==========================================
@@ -54,9 +55,12 @@ def log(msg):
     print(msg, flush=True)
 
 
+LOCAL_ONLY = ("config.bak.", "config.broken-")   # 이 PC 의 설정 사본·깨져서 옮겨 둔 설정 (비밀값이 들어 있음, desk/config.py)
+
+
 def copy_tree(src, dst):
     def ignore(folder, names):
-        return [n for n in names if n in SKIP_NAMES or n.endswith((".pyc", ".tmp"))]
+        return [n for n in names if n in SKIP_NAMES or n.endswith((".pyc", ".tmp")) or n.startswith(LOCAL_ONLY)]
     shutil.copytree(src, dst, ignore=ignore)
 
 

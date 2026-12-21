@@ -116,3 +116,53 @@ test('쇼핑몰 화면은 통째로 보내지 않음 (에듀파인 품의 E1b, 2
         assert.equal(isShopUrl(u), false, u);
     assert.match(SHOP_REFUSE, /품의에 담기/);
 });
+
+// 단축키로 보내기 (background.js): 가짜 chrome 으로 '미리 보기' 를 켠 채 눌러 봄
+function fakeChrome(preview) {
+    const seen = { sent: [], toasts: [], badges: [] };
+    const on = { addListener() {} };
+    const page = { top: true, host: 'example.test', path: '/', url: 'https://example.test/', title: '가짜 안내',
+        text: '가짜 안내 글입니다. '.repeat(5), fields: [], selection: '', focused: true, visible: true };
+    globalThis.chrome = {
+        tabs: { query: async () => [{ id: 7, url: page.url }], get: async () => ({ id: 7, url: page.url }) },
+        storage: { local: { get: async d => ({ ...d, key: 'k', preview: true }), set: async () => {} } },
+        scripting: { executeScript: async ({ func, args }) => {
+            const src = String(func);
+            if (src.includes('window.confirm')) return preview();
+            if (src.includes('__desk_toast')) { seen.toasts.push(args[0]); return [{}]; }
+            return [{ result: page }];
+        } },
+        action: { setBadgeBackgroundColor: async () => {}, setBadgeText: async ({ text }) => { if (text) seen.badges.push(text); } },
+        commands: { onCommand: on }, alarms: { get: async () => ({}), create() {}, onAlarm: on },
+        runtime: { onInstalled: on, onStartup: on, getURL: f => 'chrome-extension://x/' + f, reload() {} },
+    };
+    globalThis.fetch = async (url, opt) => {
+        if (String(url).endsWith('/capture')) seen.sent.push(JSON.parse(opt.body).text);
+        return { ok: true, json: async () => ({ ok: true, events: 0, deadlines: 0 }) };
+    };
+    return seen;
+}
+const background = () => import(pathToFileURL(path.join(__dirname, '..', 'browser-extension', 'background.js')).href);
+
+test('단축키: 미리 보기를 못 띄우면 보내지 않고 까닭을 알림', async t => {
+    t.mock.timers.enable({ apis: ['setTimeout'] });   // 배지 지우기 4초를 기다리지 않게
+    const seen = fakeChrome(async () => { throw new Error('이 화면에는 스크립트를 넣을 수 없음'); });
+    const { sendActiveTab } = await background();
+    await sendActiveTab();
+    assert.deepEqual(seen.sent, []);
+    assert.match(seen.toasts.at(-1), /미리 보기를 띄우지 못해 보내지 않았습니다/);
+    assert.deepEqual(seen.badges, ['!']);
+});
+
+test('단축키: 미리 보기에서 [확인]이면 보내고 [취소]면 안 보냄', async t => {
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    const { sendActiveTab } = await background();
+    let seen = fakeChrome(async () => [{ result: true }]);
+    await sendActiveTab();
+    assert.equal(seen.sent.length, 1);
+    assert.match(seen.toasts.at(-1), /업무 데스크로 보냈습니다/);
+    seen = fakeChrome(async () => [{ result: false }]);
+    await sendActiveTab();
+    assert.deepEqual(seen.sent, []);
+    assert.equal(seen.toasts.at(-1), '보내지 않았습니다');
+});

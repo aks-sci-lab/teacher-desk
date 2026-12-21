@@ -25,7 +25,8 @@ class DocPreviewTests(unittest.TestCase):
     def test_view_mode_wiring(self):
         ed = read("js/views/hwpedit.js")
         self.assertIn("this.viewing = !!src.view", ed)
-        self.assertIn("if (this.viewing && !typing && !viewKeyOk(e)) return viewHint(e);", ed)
+        # 단축키는 hwpkeys.js (K0 에서 hwpedit.js 의 key() 를 옮김)
+        self.assertIn("if (ed.viewing && !typing && !viewKeyOk(e)) return viewHint(e);", read("js/views/hwpkeys.js"))
         self.assertIn("this.ime.readOnly = this.viewing", ed)
         self.assertIn("if (this.viewing) { e.preventDefault(); return; }", ed)   # 붙여 넣기 막음
         self.assertIn("if (!this.viewing) this.deleteSel();", ed)                 # 잘라 내기는 복사만
@@ -35,15 +36,15 @@ class DocPreviewTests(unittest.TestCase):
         self.assertIn("clear(modeBtns, o.tool || null, sendBtn,", win)
         self.assertIn("tool: tab.spec.headTool?.() || null", win)
         self.assertIn("tab.spec.onUnfloat?.()", win)
-        css = read("css/desk.css")
+        css = read("css/editor.css")   # D1: 한글 편집기 모양은 editor.css 로 옮김
         self.assertTrue(re.search(r"\.hwp-wrap\.viewing \.hwp-panel,[^{]*\{ display: none; \}", css))
 
     def test_view_keys(self):
         vm = read("js/hwp/viewmode.js")
-        for k in ("'KeyC'", "'KeyA'", "'KeyF'", "'PageDown'"):
+        for k in ("'KeyC'", "'KeyA'", "'KeyF'", "'KeyL'", "'F2'", "'F3'", "'PageDown'"):   # K1: 찾기 F2·다시 찾기 Ctrl+L·블록 F3 도
             self.assertIn(k, vm)
-        self.assertNotIn("'KeyV'", vm)
-        self.assertNotIn("'KeyZ'", vm)
+        for k in ("'KeyV'", "'KeyZ'", "'KeyY'", "'KeyT'"):   # 붙이기·되돌리기·지우기 단축키는 막힘
+            self.assertNotIn(k, vm)
 
     def test_index_list_gone(self):
         ed = read("js/views/hwpedit.js")

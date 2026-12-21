@@ -102,6 +102,25 @@ class ServerTests(unittest.TestCase):
         self.assertEqual(self.req("GET", "/pass/../teacher-desk/config.json", token=False)[0], 404)
         self.assertEqual(self.req("GET", "/%2e%2e/desk.py", token=False)[0], 404)
 
+    def test_script_type_does_not_follow_windows_registry(self):
+        """일부 학교 PC 의 등록부는 .js 를 text/plain 으로 알려 줌 → 그대로 주면 화면 모듈(ES 모듈)이 막혀 빈 화면."""
+        import mimetypes
+
+        def ctype(path):
+            c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
+            c.request("GET", path, headers={"Host": f"127.0.0.1:{self.port}"})
+            r = c.getresponse()
+            r.read()
+            c.close()
+            return r.status, r.getheader("Content-Type")
+
+        with patch.object(mimetypes, "guess_type", return_value=("text/plain", None)):   # 그런 PC 흉내
+            self.assertEqual(ctype("/js/main.js"), (200, "text/javascript; charset=utf-8"))
+            self.assertEqual(ctype("/css/tokens.css"), (200, "text/css; charset=utf-8"))
+            self.assertEqual(ctype("/pass/pass-codec.js"), (200, "text/javascript; charset=utf-8"))
+            self.assertEqual(ctype("/curriculum/index.html")[1], "text/html; charset=utf-8")
+        self.assertEqual(ctype("/js/main.js"), (200, "text/javascript; charset=utf-8"))
+
     def test_curriculum_static_and_csp(self):
         """0.6.79 교육과정 관리(web/curriculum/) 정적 서빙과 전용 CSP·SAMEORIGIN 헤더 검증."""
         c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)

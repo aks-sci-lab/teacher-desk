@@ -37,11 +37,11 @@ function student(count) {
 }
 
 test("the school name and confirmation date are not hard-coded", () => {
-  assert.doesNotMatch(html, /천상고등학교/);
+  assert.doesNotMatch(html, /한결고등학교/);
   assert.doesNotMatch(html, /value="\d{4}\. \d{1,2}\. \d{1,2}\."/);
   assert.match(html, /<input id="schoolName" type="text" value=""/);
   assert.match(html, /<input id="confirmDate" type="text" value=""/);
-  assert.doesNotMatch(app, /천상고등학교/);
+  assert.doesNotMatch(app, /한결고등학교/);
 });
 
 test("an empty school name prints a blank, not the word 학교명", () => {

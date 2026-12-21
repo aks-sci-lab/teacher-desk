@@ -9,7 +9,7 @@ export async function maybeShowWhatsNew() {
     const done = () => { api.post('/api/whatsnew/seen', {}).catch(() => {}); };
     let m = null;
     m = modal({
-        title: `🎉 새로 바뀐 것 (버전 ${r.version})`,
+        title: `새로 바뀐 것 (버전 ${r.version})`,
         body: el('div.whatsnew',
             el('ul.whatsnew-list', r.items.map(it => el('li', el('span.whatsnew-v', it.v), el('span', it.text)))),
             r.more ? el('p.small.muted', `이 밖에 ${r.more}가지가 더 바뀌었어요.`) : null),

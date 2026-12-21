@@ -4,6 +4,7 @@ import { el, clear, toast, guarded, catBadge, CATEGORIES } from '../ui.js';
 import { emit, openPopup } from '../shell.js';
 import { store, saveSettings, loadState } from '../store.js';
 import { createFileDropZone } from '../filedrag.js';
+import { josa } from '../josa.js';
 
 const MODE_NAMES = { grid: '달력표', list: '목록', text: '글', neis: '나이스' };
 
@@ -91,7 +92,7 @@ export function openSchoolCal() {
                             clear(preview, el('p', { style: 'color: var(--danger)' }, e.message));
                         }
                     });
-                    const input = el('input', { type: 'file', accept, hidden: true, dataset: { suggest: 'schoolcal', suggestTitle: '📎 어떤 학사일정 파일을 올릴까요?' } });
+                    const input = el('input', { type: 'file', accept, hidden: true, dataset: { suggest: 'schoolcal', suggestTitle: '어떤 학사일정 파일을 올릴까요?' } });
                     input.addEventListener('change', () => {
                         const f = input.files[0];
                         input.value = '';
@@ -128,7 +129,7 @@ export function openSchoolCal() {
                             clear(results, list.length ? el('ul.list', list.map(s => el('li', { onclick: guarded(async () => {
                                 await saveSettings({ neis_school: { name: s.name, atpt: s.atpt, code: s.code, office: s.office || '' } });
                                 await loadState();
-                                toast(`${s.name} 을(를) 골랐습니다`);
+                                toast(`${josa(s.name, '을')} 골랐습니다`);
                                 renderSource();
                             }) }, el('span.ttl', s.name), el('span.meta', s.office || '', s.address || '')))) : el('p.muted', '찾은 학교가 없습니다'));
                         }) }, '학교 찾기')),

@@ -4,7 +4,7 @@ import { api } from '../api.js';
 import { el, clear, guarded, todayIso, planDay, thisWeekLabel, addDays, parseIso, dayLabel, ddayInfo, catBadge, CAT_VARS, whenLabel } from '../ui.js';
 import { registerView, openTab, findTab, on, openPopup } from '../shell.js';
 import { openItem } from './inbox.js';
-import { openEventForm } from './calendar.js';
+import { openEventForm, eventMenu } from './calendar.js';
 
 const KEY = 'desk.week.days';
 const monday = iso => addDays(iso, -((parseIso(iso).getDay() + 6) % 7));
@@ -20,11 +20,11 @@ function dday(iso) {
 
 function evRow(e, d) {
     const deadline = e.kind === 'deadline';
-    return el('button.wk-ev', {
+    return eventMenu(el('button.wk-ev', {
         className: `wk-ev${e.done ? ' done' : ''}${deadline ? ' deadline' : ''}`,
         style: `--cc: var(${CAT_VARS[e.category] || '--c-ref'})`, title: e.text, onclick: () => openEv(e),
     }, deadline && el('b', '마감 '), e.time && d === e.date && el('span.muted', `${e.time} `),
-    e.item_title || e.text, deadline && !e.done && dday(e.end_date || e.date));
+    e.item_title || e.text, deadline && !e.done && dday(e.end_date || e.date)), e);
 }
 
 function todoRow(t) {
@@ -34,11 +34,11 @@ function todoRow(t) {
 
 function schoolRow(e, warn) {
     const label = `${e.time ? e.time + ' ' : ''}${e.text}`;
-    return el('button.wk-school', {
+    return eventMenu(el('button.wk-school', {
         className: `wk-school${warn ? ' warn' : ''}`,
         title: e.school ? '눌러서 학사일정 고치기 (고친 것은 기록에 남음)' : '눌러서 일정 고치기',
         onclick: () => openEventForm(e),
-    }, warn && el('span.wk-warn', '⚠ 확인 필요 '), label, e.edited && el('span.wk-edited', { title: '선생님이 고친 학사일정' }, ' ✎고침'));
+    }, warn && el('span.wk-warn', '⚠ 확인 필요 '), label, e.edited && el('span.wk-edited', { title: '선생님이 고친 학사일정' }, ' ✎고침')), e);
 }
 
 function dayCol(c, off = false) {
@@ -126,6 +126,6 @@ export function renderWeek(pane, tab, { modeSwitch = null } = {}) {
                 w.undated.length ? w.undated.map(todoRow) : el('div.muted.small', '없음')),
             weekend.length > 0 && el('section.wk-box', el('h3', '주말 일정'),
                 el('div.wk-weekend', weekend.map(o => dayCol(o, true)))),
-            el('p.small.muted', '날짜 칸을 두 번 누르면 그 날짜에 일정을 직접 추가합니다. 일정을 누르면 원래 자료가 열리고, 학사일정(초록 글)을 누르면 고칠 수 있습니다. 조퇴·외출 기록은 여기에 나오지 않습니다.'));
+            el('p.small.muted', '날짜 칸을 두 번 누르면 그 날짜에 일정을 직접 추가합니다. 일정을 누르면 원래 자료가 열리고, 학사일정(초록 글)을 누르면 고칠 수 있습니다. 일정을 오른쪽 클릭하면 복사(같은 일정을 다른 날에). 조퇴·외출 기록은 여기에 나오지 않습니다.'));
     })();
 }

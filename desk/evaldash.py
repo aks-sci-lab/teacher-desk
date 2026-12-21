@@ -14,7 +14,7 @@ import json
 import re
 from datetime import date, datetime, timedelta
 
-from . import evalexport, evalplan, evalrun
+from . import evalexport, evalplan, evalrun, evalselfseat
 
 STATUSES = ("", "인정", "미인정", "재응시")
 
@@ -73,14 +73,24 @@ def _grading(db, ws, grade):
     return out
 
 
-def _tablet(db, draft_id, grade):
+def _tablet(db, draft_id, grade, config=None):
     """태블릿 평가 → {반: {state, done(낸 수), total, absent:[(번호, 이름)]}} (마감한 반만, 입장 안 한 학생을 결시 후보로)."""
     out = {}
+    d = db.one("SELECT sheet FROM eval_draft WHERE id = ?", (draft_id,))
+    common = config is not None and d is not None and evalselfseat.is_common(dict(d))
     for c in db.query("SELECT eval_id, name FROM eval_class WHERE draft_id = ?", (draft_id,)):
         cloud = db.one("SELECT status FROM eval_cloud WHERE eval_id = ?", (c["eval_id"],))
         if not cloud or cloud["status"] == "deleted":
             continue
+        board = evalselfseat.class_board(db, config, c["eval_id"], c["name"]) if common else []
+        if board:   # 공통 QR 설문: 그 반 명렬 학생이 전체(미리 만든 옛 인증코드 자리는 세지 않음, 2026-12-21 '0/1'·'/36' 고침)
+            out[evalrun.norm_class(c["name"], grade) or c["name"]] = {
+                "state": cloud["status"], "done": sum(1 for b in board if b["status"] == "submitted"), "total": len(board),
+                "absent": [(b["no"], b["name"]) for b in board if b["status"] != "submitted"] if cloud["status"] == "closed" else []}
+            continue
         seats = db.query("SELECT label, serial, status, uid FROM eval_seat WHERE eval_id = ? ORDER BY serial, code", (c["eval_id"],))
+        if any(s["label"] for s in seats):   # 명렬을 넣었으면 명렬 학생이 전체(남는 인증코드는 세지 않음, 2026-12-16 '/35' 고침)
+            seats = [s for s in seats if s["label"] or s["status"] == "submitted"]
         done = sum(1 for s in seats if s["status"] == "submitted")
         absent = []
         if cloud["status"] == "closed":   # 결시 후보 = 이름 있는 자리 가운데 입장하지 않은 학생(들어와 안 낸 학생은 미제출, 결시 아님 — 선생님 12-10)
@@ -94,7 +104,26 @@ def _absence(db, area_id):
     return {(r["cls"], r["no"]): r for r in db.query("SELECT * FROM eval_absence WHERE area_id = ?", (area_id,))}
 
 
-def _row(cls, run, g, t, today, marks, area_id):
+def plan_day(when_text, year):
+    """계획서 '시기' 칸이 날짜 하나면 그 날(학년도 기준, 1·2월은 다음 해) → 'YYYY-MM-DD', 아니면 ''.
+    '12/17'·'12.17'·'12월 17일'·'2026-12-17' 은 날짜, '12월'·'12월 3주'·'11~12월' 은 아님 (12-15 전체 점검 고-4)."""
+    t = str(when_text or "").strip()
+    m = re.fullmatch(r"(\d{4})[-./](\d{1,2})[-./](\d{1,2})\.?", t)
+    if m:
+        y, mo, d = map(int, m.groups())
+    else:
+        m = re.fullmatch(r"(\d{1,2})\s*(?:[/.]|월)\s*(\d{1,2})\s*일?\.?", t)
+        if not m:
+            return ""
+        mo, d = map(int, m.groups())
+        y = int(year) + (1 if mo <= 2 else 0)
+    try:
+        return date(y, mo, d).isoformat()
+    except ValueError:
+        return ""
+
+
+def _row(cls, run, g, t, today, marks, area_id, plan_when=("", "")):
     """반 한 줄: state = done(끝)·now(채점·받는 중)·open(열림)·soon(3일 안 시행)·plan(예정)·none(날짜 없음)."""
     src = g or t
     row = {"cls": cls, "planned": run.get("planned", ""), "done_at": run.get("done", ""), "period": run.get("period", ""),
@@ -113,7 +142,7 @@ def _row(cls, run, g, t, today, marks, area_id):
         elif t["state"] == "closed":
             row["state"], row["label"] = "now", "채점 전"
         else:
-            row["state"], row["label"] = "plan", "올림"
+            row["state"], row["label"] = "plan", "열기 전"   # 올렸지만 학생에게 아직 안 엶 ('올림'은 뜻이 헷갈림, 12-16 시뮬레이션)
     elif row["done_at"]:
         row["state"], row["label"] = "now", "채점 전"
     elif row["planned"]:
@@ -123,9 +152,19 @@ def _row(cls, run, g, t, today, marks, area_id):
             d = None
         row["state"] = "soon" if d and today <= d <= today + timedelta(days=3) else "plan"
         row["label"] = f"{d.month}/{d.day}" if d else row["planned"]
+    elif plan_when[0]:   # 반 날짜를 아직 안 넣었으면 계획서 '시기'(글, 날짜)를 예정으로 (반 날짜를 넣으면 그 날이 이김)
+        row["planned"], row["from_plan"] = plan_when[1], True
+        d = date.fromisoformat(row["planned"]) if row["planned"] else None
+        row["state"] = "soon" if d and today <= d <= today + timedelta(days=3) else "plan"
+        row["label"] = f"{d.month}/{d.day}" if d else plan_when[0]
     else:
         row["state"], row["label"] = "none", "날짜 없음"
     return row
+
+
+def _cls_key(cls):
+    """반 이름 정렬: '1-10' 이 '1-2' 뒤에 오게 숫자는 숫자로."""
+    return [(0, int(x), "") if x.isdigit() else (1, 0, x) for x in re.split(r"(\d+)", str(cls)) if x]
 
 
 def _headline(rows, kind):
@@ -145,7 +184,7 @@ def _headline(rows, kind):
     return "", "시행 전"
 
 
-def board(db, year=None, term=None, today=None):
+def board(db, year=None, term=None, today=None, config=None):
     """→ {year, term, now, cards:[...], counts:{grading, week, absent, empty}}."""
     y0, t0 = evalplan.current_term()
     year, term = int(year or y0), int(term or t0)
@@ -171,21 +210,23 @@ def board(db, year=None, term=None, today=None):
             grading = _grading(db, link["ws"], g) if link else {}
             tablet = {}
             for d in drafts:
-                for k, v in _tablet(db, d["id"], g).items():
+                for k, v in _tablet(db, d["id"], g, config).items():
                     tablet.setdefault(k, v)
             marks = _absence(db, a["id"])
-            rows = [_row(c, runs.get(c, {}), grading.get(c), tablet.get(c), today, marks, a["id"])
+            when = (a.get("when_text") or "").strip()
+            when = (when, plan_day(when, year))
+            rows = [_row(c, runs.get(c, {}), grading.get(c), tablet.get(c), today, marks, a["id"], when)
                     for c in classes + [c for c in list(grading) + list(tablet) if c not in classes]]
             tone, head = _headline(rows, "perf")
             cards.append({"kind": "perf", "area_id": a["id"], "label": a["label"], "title": a["title"] or a["label"],
-                          "subject": sub["name"], "grade": sub["grade"], "teachers": sub["teachers"],
+                          "subject": sub["name"], "subject_id": sub["id"], "grade": sub["grade"], "teachers": sub["teachers"],
                           "draft_id": drafts[0]["id"] if drafts else None, "ws": link["ws"] if link else "",
                           "tone": tone, "head": head, "rows": rows})
         if plan.get("self_id"):
             d = db.one("SELECT id, title FROM eval_draft WHERE id = ?", (plan["self_id"],))
             if d:
-                t = _tablet(db, d["id"], g)
-                rows = [_row(c, {}, None, v, today, {}, 0) for c, v in t.items()]
+                t = _tablet(db, d["id"], g, config)
+                rows = [_row(c, {}, None, v, today, {}, 0) for c, v in sorted(t.items(), key=lambda kv: _cls_key(kv[0]))]   # 1-1·1-2·1-3 차례로
                 for r in rows:
                     r["absent"] = []
                     if r["state"] == "now":
@@ -195,7 +236,7 @@ def board(db, year=None, term=None, today=None):
                 done = sum(r["count"] or 0 for r in rows)
                 total = sum(r["total"] or 0 for r in rows)
                 cards.append({"kind": "self", "area_id": None, "label": "자기 평가서", "title": d["title"],
-                              "subject": sub["name"], "grade": sub["grade"], "teachers": sub["teachers"],
+                              "subject": sub["name"], "subject_id": sub["id"], "grade": sub["grade"], "teachers": sub["teachers"],
                               "draft_id": d["id"], "ws": "", "tone": "", "head": f"응답 {done}/{total}" if rows else "올리기 전",
                               "rows": rows})
     week_end = today + timedelta(days=6 - today.weekday())

@@ -132,7 +132,7 @@ export function winMenu(w, e) {
 //           onFocus?(), onMode?(mode|'min'), onRequestClose?(), onDestroy?(), send?() })
 // tool: 머리 오른쪽 [✉ 보내기] 앞에 둘 단추 하나 (한글 미리보기 [✎ 고치기], hwp/viewmode.js)
 // send: 머리 오른쪽 [✉ 보내기] (선생님 12-09 "그냥 보내기는 항상") — 어떤 문서 창에서나 새 쪽지 칸에 붙여 엶
-// 창.setAction(요소|null): 머리 아래 한 줄 (쪽지 첨부·쪽지로 만든 문서면 [↩ 쪽지로] [↩ 답장에 붙이기], docback.js)
+// 창.setAction(요소|null): 머리 아래 한 줄 (쪽지 첨부·쪽지로 만든 문서면 [↩ 쪽지로] [↩ 답장에 첨부], docback.js)
 export function openWin(o) {
     const id = o.id || `w${++seq}`;
     const old = wins.get(id);
@@ -148,7 +148,7 @@ export function openWin(o) {
     const sendBtn = o.send ? el('button.dw-send', { type: 'button', title: '이 문서를 붙여 쪽지 쓰기 — 고친 내용은 먼저 저장, 받는 분·다른 첨부를 더한 뒤 [보내기]', onclick: () => o.send() }, '✉ 보내기') : null;
     const head = el('div.dw-head', el('div.dw-left', titleEl), handle, modeBtns);
     const bodyBox = el('div.dw-body');
-    const actBar = el('div.dw-act', { hidden: true });   // 0.6.146 머리 아래 한 줄 (쪽지 첨부·쪽지로 만든 문서면 [↩ 쪽지로] [↩ 답장에 붙이기])
+    const actBar = el('div.dw-act', { hidden: true });   // 0.6.146 머리 아래 한 줄 (쪽지 첨부·쪽지로 만든 문서면 [↩ 쪽지로] [↩ 답장에 첨부])
     const grips = ['e', 's', 'w', 'se', 'sw'].map(d => el(`div.dw-grip.dw-grip-${d}`, { dataset: { dir: d }, 'aria-hidden': 'true' }));
     const box = el(`div.dw.dw-${o.kind || 'doc'}`, { role: 'dialog', tabIndex: -1 }, head, actBar, bodyBox, ...grips);
     bodyBox.append(o.body);

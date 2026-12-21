@@ -57,6 +57,7 @@ button.wb-el[aria-pressed="true"] { background: var(--ok-soft); color: var(--ok)
 .wb-mini:hover { color: var(--accent); }
 .wb-preview { display: flex; flex-direction: column; min-height: 0; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-card); padding: 10px 12px; }
 .wb-stage { flex: 1 1 0; min-height: 0; overflow: hidden; border-radius: 12px; border: 6px solid #1f2937; background: #f4f6fa; position: relative; }
+.wb-stage.phone { align-self: center; border-radius: 22px; border-width: 8px; }   /* 폰 미리보기: 좁은 틀로 가운데 */
 .wb-frame { border: 0; transform-origin: 0 0; display: block; background: #f4f6fa; }
 .wb-seg { display: inline-flex; border: 1px solid var(--line-strong); border-radius: 8px; overflow: hidden; }
 .wb-seg button { border: 0; background: var(--surface); font: inherit; font-size: var(--t-sm, 13px); padding: 3px 12px; cursor: pointer; }
@@ -215,6 +216,11 @@ button.wb-el[aria-pressed="true"] { background: var(--ok-soft); color: var(--ok)
 .wb-class span { color: var(--muted); font-size: var(--t-sm); }
 .wb-class[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
 .wb-class[aria-pressed="true"] span { color: var(--accent-ink); }
+.wb-class-item { display: inline-flex; align-items: center; }
+.wb-class-x { border: 0; background: none; color: var(--muted); font: inherit; font-size: var(--t-sm); padding: 2px 6px; cursor: pointer; border-radius: var(--r-pill); }
+.wb-class-x:hover, .wb-class-x:focus-visible { color: var(--danger); background: var(--surface-2); }
+.confirm-body .wb-warn { color: var(--danger); font-weight: 600; }
+.wb-classes .wb-warn-line { flex-basis: 100%; margin: 0; color: var(--danger); }
 
 /* 자기 평가서 모아 보기(0.6.170) */
 .sv-top .wb-st { flex-wrap: wrap; gap: var(--sp-2); align-items: center; }
@@ -240,7 +246,28 @@ button.wb-el[aria-pressed="true"] { background: var(--ok-soft); color: var(--ok)
 .sv-pt { display: inline-block; min-width: 1.6em; text-align: center; border-radius: var(--r-sm); background: var(--accent-soft); color: var(--accent); font-weight: 700; margin-right: 2px; }
 .sv-pt[data-low="1"] { background: var(--warn-soft); color: var(--warn); }
 .sv-txt { max-width: 22em; }
+.sv-no, .sv-name, .sv-st { white-space: nowrap; }   /* 이름·'입장 전'이 두 줄로 쪼개지지 않게 (12-16 시뮬레이션) */
+.sv-table th { min-width: 6em; }
 .sv-flag { background: var(--warn-soft); color: var(--warn); border-radius: var(--r-sm); padding: 1px var(--sp-2); font-size: var(--t-sm); white-space: nowrap; }
 .sv-pop { padding: var(--sp-2) var(--sp-5) var(--sp-5); }
 .sv-pop section { margin-bottom: var(--sp-3); }
 .sv-pop p { white-space: pre-wrap; margin: var(--sp-1) 0 0; }
+/* 반 여러 개 고르기(2026-12-16, evalwb-classes.js classPicker·evalwb-cloud.js 열기) — 눌러 켜고 끄는 칩 */
+.wb-picker { display: grid; gap: var(--sp-2); }
+.wb-picks { display: flex; flex-wrap: wrap; gap: var(--sp-1); }
+.wb-pick, .wb-form label.wb-pick { display: inline-flex; flex-direction: row; align-items: center; gap: 6px; color: var(--ink); border: 1px solid var(--line-strong); border-radius: var(--r-pill); background: var(--surface); padding: 4px 12px; cursor: pointer; user-select: none; }
+.wb-pick:has(input:checked) { background: var(--accent-soft, var(--surface-2)); border-color: var(--accent); }
+.wb-pick:has(input:disabled) { opacity: .5; cursor: default; text-decoration: line-through; }
+.wb-pick.all { border-style: dashed; }
+/* 카드 복사(2026-12-16) — 오른쪽 위 작은 단추, 늘 보이게(태블릿·터치) */
+.wb-card .wb-copy { position: absolute; top: 6px; right: 8px; font-size: var(--t-sm, 13px); border-radius: var(--r-pill); padding: 2px 8px; }
+.wb-card .wb-copy:hover { background: var(--surface-2); color: var(--ink); }
+
+/* 학생에게 열린 평가를 고칠 때 알림 한 줄 (12-16) — 옅은 바탕·글자색만 */
+.wb-live { margin: 0 0 var(--sp-2); padding: var(--sp-1) var(--sp-3); border-radius: var(--r-sm); background: var(--warn-soft); color: var(--warn); font-size: var(--t-sm); }
+/* 설문 공통 QR 카드(2026-12-16) */
+.wb-qr { width: 132px; height: 132px; flex: none; border: 1px solid var(--line); border-radius: var(--r-sm); }
+.wb-card-box .wb-warn-line { margin: 0; color: var(--danger); }
+.wb-qrtext { display: flex; flex-direction: column; gap: 6px; flex: 1; min-width: 0; }
+.wb-qrtext p { margin: 0; }
+.wb-code[data-st="in"], .wb-code[data-st="writing"] { background: var(--accent-soft); color: var(--accent); }

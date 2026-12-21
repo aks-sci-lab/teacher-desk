@@ -11,7 +11,7 @@ import zipfile
 import xml.etree.ElementTree as ET
 from xml.sax.saxutils import escape
 
-from . import safezip, xlsx, xlsxformula, xlsxstyle
+from . import safezip, xlsx, xlsxformula, xlsxlayout, xlsxstyle
 from .xlsx import NS, XlsxError, _text, col_index
 
 MAX_EDIT_ROWS = 2000
@@ -284,6 +284,7 @@ def read_editable(data):
             "truncated": truncated,
             "xf": xf_ids,                                                    # 칸 서식 번호 (X2)
             **xlsxstyle.read_sheet_layout(root, MAX_EDIT_ROWS, MAX_EDIT_COLS),   # 숨긴 줄·열, 줄 높이, 줄·열 서식
+            "freeze": xlsxlayout.read_freeze(root),                         # 틀 고정 [줄, 열] (X3)
         })
     return sheets
 

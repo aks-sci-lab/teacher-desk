@@ -1,13 +1,31 @@
-// 📊 엑셀 편집기 왼쪽 막대(한글 편집기와 같은 .hwp-panel·.hwp-file·.hwp-tool 구조, 탭 없이 모두 펼침)·서식·수식·오른쪽 클릭 메뉴
+// 📊 엑셀 편집기 왼쪽 막대·서식·수식·오른쪽 클릭 메뉴. 막대는 한글 편집기와 같은 틀(web/js/edkit/bar.js — D2 2026-12-14):
+// 파일 머리(+ 접기) → 서식 도구 상자(저장·되돌리기·다시 실행·찾기 + 서식 줄) → 편집 → 정렬·필터 → 수식 → 줄·열 → 파일 → 단축키
 import { el, guarded, toast, modal, askConfirm } from '../ui.js';
+import { editDialog } from '../edkit/dialog.js';
+import { barBtn, row, group, fileHead, quickBox, keysList, setFold, panel } from '../edkit/bar.js';
 import { api } from '../api.js';
 import { showMenu } from '../ctxmenu.js';
 import { colLetter, isNumericText } from './xlsxcalc.js';
-import { scrollToCell } from './xlsxgrid.js';
 import { buildFmtBar, openFormatDialog, toggleProp, setProp } from './xlsxfmtui.js';
+import { openFind } from './xlsxfind.js';
+import { quickSort, openSort, openFilter } from './xlsxsort.js';
+import { toggleMerge, toggleFreeze, hideSel, unhideSel, sizeDialog, headMenuItems } from './xlsxlayout.js';
+import { insertSel, deleteSel, structMenuItems } from './xlsxstruct.js';
 
-const toolBtn = (ico, label, title, fn, cls = '') => el(`button.hwp-tool${cls}`, { type: 'button', title, onclick: fn },
-    el('span.hwp-ico.txt', ico), el('small', label));
+// 단추 하나: 그림(앱 아이콘 한 벌) + 이름·단축키 풍선. kind 는 edkit/bar.js (big 빠른 줄 · sm 작은 단추)
+const toolBtn = (ico, label, keys, fn, opt = {}) => barBtn(ico, label, keys, guarded(fn), opt);
+
+// 단축키 목록 (한글 편집기처럼 묶음별)
+const XLSX_KEYS = [
+    ['칸 옮기기·고르기', [['Shift+화살표', '여러 칸 선택'], ['Ctrl+화살표', '자료 끝으로 (Shift 같이 누르면 선택)'],
+        ['F2', '칸 고치기 (Enter 는 아래 칸으로)'], ['입력 중 화살표', '입력 끝내고 그 칸으로 (F2 로 고칠 땐 글자 커서)']]],
+    ['고치기', [['Ctrl+C / V', '복사 · 붙여넣기'], ['Ctrl+Z / Y', '되돌리기 · 다시 실행'], ['Ctrl+D / R', '아래 · 오른쪽으로 채우기'],
+        ['Ctrl+Enter', '선택 칸 모두에 같은 값'], ['Ctrl+; / Ctrl+Shift+;', '오늘 날짜 · 지금 시각'], ['Delete', '선택 칸 지우기'],
+        ['오른쪽 아래 네모', '끌어서 채우기 (1·2·3, 1반·2반, 날짜, 요일)']]],
+    ['서식', [['Ctrl+B / I / U', '굵게 · 기울임 · 밑줄'], ['Ctrl+1', '셀 서식 창'], ['Ctrl+Shift+1 / 3 / 5', '숫자 1,234.00 · 날짜 · 백분율']]],
+    ['수식·찾기', [['Alt+=', '자동 합계'], ['Ctrl+F / Ctrl+H', '찾기 · 바꾸기']]],
+    ['줄·열', [['Ctrl+9 / Ctrl+0', '줄 · 열 숨기기 (Shift 같이 누르면 취소)'], ['Ctrl++ / Ctrl+-', '줄 · 열 넣기 · 지우기']]],
+];
 
 export function buildPanel(ed) {
     ed.titleInp = el('input.xlsx-title', {
@@ -20,108 +38,58 @@ export function buildPanel(ed) {
         : ed.source === 'local' ? '내 PC 파일 · 저장하면 만든 문서에'
         : '새 문서 — 저장하면 만든 문서에';
     ed.stateEl = el('span.hwp-state', '불러오는 중…');
+    const head = fileHead(el('div.hwp-file-ico.xlsx-ico', 'XLSX'), [ed.titleInp, el('span.hwp-file-where', whereText), ed.stateEl], () => setFold(ed.wrap, true));
 
-    const fileHead = el('div.hwp-file',
-        el('div.hwp-file-ico.xlsx-ico', 'XLSX'),
-        el('div.hwp-file-text', ed.titleInp, el('span.hwp-file-where', whereText), ed.stateEl));
-
-    ed.saveBtn = toolBtn('💾', '저장', '저장 (Ctrl+S)', guarded(() => ed.save()), '.main');
-    ed.undoBtn = toolBtn('↶', '되돌리기', '되돌리기 (Ctrl+Z)', () => ed.undo());
+    // 빠른 줄: 한글 편집기와 같은 차례·이름 (단축키는 엑셀 그대로 — 다시 실행 Ctrl+Y)
+    ed.saveBtn = toolBtn('save', '저장', 'Ctrl+S', () => ed.save(), { kind: 'big', cls: '.main' });
+    ed.undoBtn = toolBtn('undo', '되돌리기', 'Ctrl+Z', () => ed.undo(), { kind: 'big' });
     ed.undoBtn.disabled = true;
-    ed.redoBtn = toolBtn('↷', '다시', '다시 하기 (Ctrl+Y)', () => ed.redo());
+    ed.redoBtn = toolBtn('redo', '다시 실행', 'Ctrl+Y', () => ed.redo(), { kind: 'big' });
     ed.redoBtn.disabled = true;
-    const copyBtn = toolBtn('📋', '복사', '선택 칸 복사 (Ctrl+C)', () => ed.copyRange());
-    ed.exportBtn = toolBtn('⬇', '받기', '내 PC 로 내려받기', guarded(() => ed.exportFile()));
-    const versBtn = inPlace(ed) ? toolBtn('🕘', '판 기록', '저장하기 전 옛 판 보기·되돌리기', guarded(() => openVersions(ed))) : null;
-    const quickTools = el('div.hwp-tools', { style: `grid-template-columns: repeat(${versBtn ? 6 : 5}, minmax(0, 1fr)); padding: 6px 0; border-bottom: 1px solid var(--line);` },
-        ed.saveBtn, ed.undoBtn, ed.redoBtn, copyBtn, ed.exportBtn, versBtn);
+    const quick = quickBox([ed.saveBtn, ed.undoBtn, ed.redoBtn, toolBtn('search', '찾기', 'Ctrl+F', () => openFind(ed, false), { kind: 'big', tip: '시트에서 글자 찾기 (Ctrl+H 바꾸기)' })],
+        buildFmtBar(ed));
 
-    // 탭 없이 모두 펼쳐 둠 (선생님 12-11 "카드 형태로 하지 말고 다 풀어놔"): 서식 → 편집 → 수식 → 줄·열
-    const findInp = el('input.hwp-find', {
-        type: 'search', placeholder: '칸 글자 찾기 (Enter)',
-        onkeydown: e => { if (e.key === 'Enter' && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); findNextCell(ed, findInp.value); } },
-    });
-    const grp = (title, key, ...kids) => el('div.hwp-grp', el('h4', title, key ? el('kbd', key) : null), ...kids);
-    const tools = el('div.xlsx-tools-all',
-        grp('서식', 'Ctrl+1', buildFmtBar(ed)),
-        grp('편집', null,
-            el('div.hwp-tools',
-                toolBtn('✂', '잘라내기', '선택 범위 잘라내기 (Ctrl+X)', () => { ed.copyRange(); ed.clearRange(); }),
-                toolBtn('⌫', '지우기', '선택 범위 비우기 (Delete)', () => ed.clearRange()),
-                toolBtn('▣', '전체', '시트 전체 선택 (Ctrl+A)', () => { const sh = ed.sheet(); ed.selectRange(0, 0, sh.rows.length - 1, sh.rows[0].length - 1); }),
-                ed.existing ? null : toolBtn('⊞', '병합', '선택한 여러 칸 병합 / 풀기', () => toggleMerge(ed))),
-            findInp),
-        grp('수식', 'Alt+=',
-            el('div.hwp-tools',
-                toolBtn('Σ', '합계', '선택 범위 아래/오른쪽에 =SUM(...) 넣기', () => autoFunc(ed, 'SUM')),
-                toolBtn('x̄', '평균', '선택 범위 아래/오른쪽에 =AVERAGE(...) 넣기', () => autoFunc(ed, 'AVERAGE')),
-                toolBtn('↑', '최댓값', '선택 범위 아래/오른쪽에 =MAX(...) 넣기', () => autoFunc(ed, 'MAX')),
-                toolBtn('↓', '최솟값', '선택 범위 아래/오른쪽에 =MIN(...) 넣기', () => autoFunc(ed, 'MIN')))),
-        ed.existing ? null : grp('줄·열', null,
-            el('div.hwp-tools',
-                toolBtn('+줄', '줄 넣기', '아래에 줄 넣기', () => ed.addRow()),
-                toolBtn('-줄', '줄 지우기', '선택한 줄 지우기', () => ed.delRow()),
-                toolBtn('+열', '열 넣기', '오른쪽에 열 넣기', () => ed.addCol()),
-                toolBtn('-열', '열 지우기', '선택한 열 지우기', () => ed.delCol()))));
-
-    const keys = el('details.hwp-keys',
-        el('summary', '엑셀 단축키'),
-        el('dl',
-            el('dt', el('kbd', 'Shift+화살표')), el('dd', '여러 칸 선택'),
-            el('dt', el('kbd', 'Ctrl+C / V')), el('dd', '복사 · 붙여넣기'),
-            el('dt', el('kbd', 'Ctrl+Z / Y')), el('dd', '되돌리기 · 다시 하기'),
-            el('dt', el('kbd', 'F2')), el('dd', '칸 고치기 (Enter 는 아래 칸으로)'),
-            el('dt', el('kbd', '입력 중 화살표')), el('dd', '입력 끝내고 그 칸으로 (F2 로 고칠 땐 글자 커서)'),
-            el('dt', el('kbd', 'Ctrl+화살표')), el('dd', '자료 끝으로 (Shift 같이 누르면 선택)'),
-            el('dt', el('kbd', 'Ctrl+D / R')), el('dd', '아래 · 오른쪽으로 채우기'),
-            el('dt', el('kbd', 'Ctrl+Enter')), el('dd', '선택 칸 모두에 같은 값'),
-            el('dt', el('kbd', 'Ctrl+; / Ctrl+Shift+;')), el('dd', '오늘 날짜 · 지금 시각'),
-            el('dt', el('kbd', 'Alt+=')), el('dd', '자동 합계'),
-            el('dt', el('kbd', 'Ctrl+B / I / U')), el('dd', '굵게 · 기울임 · 밑줄'),
-            el('dt', el('kbd', 'Ctrl+1')), el('dd', '셀 서식 창'),
-            el('dt', el('kbd', 'Ctrl+Shift+1 / 3 / 5')), el('dd', '숫자 1,234.00 · 날짜 · 백분율'),
-            el('dt', el('kbd', '오른쪽 아래 네모')), el('dd', '끌어서 채우기 (1·2·3, 1반·2반, 날짜, 요일)'),
-            el('dt', el('kbd', 'Delete')), el('dd', '선택 칸 지우기')));
-
-    return el('aside.hwp-panel.xlsx-panel', fileHead, quickTools, tools, keys);
-}
-
-export function findNextCell(ed, query) {
-    const q = String(query || '').trim().toLowerCase();
-    if (!q) return;
-    const sh = ed.sheet(), nrows = sh.rows.length, ncols = sh.rows[0]?.length || 0;
-    const total = nrows * ncols;
-    const start = ed.sel.r * ncols + ed.sel.c + 1;
-    for (let step = 0; step < total; step++) {
-        const idx = (start + step) % total;
-        const r = Math.floor(idx / ncols), c = idx % ncols;
-        if (String(ed.displayValue(sh, r, c)).toLowerCase().includes(q)) {
-            ed.select(r, c);
-            scrollToCell(ed, r, c, 'center');
-            return;
-        }
-    }
-    toast(`'${query}' 를 찾지 못했습니다`);
+    // 파일 묶음은 파일 이름 바로 아래 맨 위 (한글 편집기와 같은 자리, 선생님 12-15 "파일도 제일 위로 올려줘")
+    const fileGrp = group('파일', null, row(
+        ed.exportBtn = toolBtn('download', '받기', '', () => ed.exportFile(), { tip: '내 PC 로 내려받기' }),
+        inPlace(ed) ? toolBtn('history', '판 기록', '', () => openVersions(ed), { tip: '저장하기 전 옛 판 보기·되돌리기' }) : null));
+    // 묶음: 탭 없이 모두 펼쳐 둠 (선생님 12-11 "카드 형태로 하지 말고 다 풀어놔") — 묶음마다 작은 단추 줄
+    const groups = [
+        group('편집', null, row(
+            toolBtn('cut', '잘라내기', 'Ctrl+X', () => { ed.copyRange(); ed.clearRange(); }, { tip: '선택 범위 잘라내기' }),
+            toolBtn('copy', '복사', 'Ctrl+C', () => ed.copyRange(), { tip: '선택 칸 복사' }),
+            toolBtn('erase', '지우기', 'Delete', () => ed.clearRange(), { tip: '선택 범위 비우기' }),
+            toolBtn('selectAll', '전체', 'Ctrl+A', () => { const sh = ed.sheet(); ed.selectRange(0, 0, sh.rows.length - 1, sh.rows[0].length - 1); }, { tip: '시트 전체 선택' }),
+            toolBtn('merge', '병합', '', () => toggleMerge(ed), { tip: '선택한 여러 칸 병합 / 풀기' }),
+            toolBtn('replace', '찾아 바꾸기', 'Ctrl+H', () => openFind(ed, true), { tip: '찾기 · 바꾸기 (같은 글자를 한꺼번에)' }))),
+        group('정렬·필터', null, row(
+            toolBtn('sortAsc', '오름차순', '', () => quickSort(ed, false), { tip: '고른 칸의 열을 기준으로 이어진 자료를 가나다·작은 수부터 (줄째로)' }),
+            toolBtn('sortDesc', '내림차순', '', () => quickSort(ed, true), { tip: '고른 칸의 열을 기준으로 큰 수·가나다 거꾸로 (줄째로)' }),
+            toolBtn('sort', '정렬…', '', () => openSort(ed), { tip: '기준 열·차례·머리글을 골라 정렬' }),
+            toolBtn('filter', '필터', '', () => openFilter(ed), { tip: '고른 칸의 열 값으로 줄 거르기 (보기만, 저장 안 함) / 풀기' }))),
+        group('수식', 'Alt+=', row(
+            toolBtn('sum', '합계', 'Alt+=', () => autoFunc(ed, 'SUM'), { tip: '선택 범위 아래/오른쪽에 =SUM(...) 넣기' }),
+            toolBtn('average', '평균', '', () => autoFunc(ed, 'AVERAGE'), { tip: '선택 범위 아래/오른쪽에 =AVERAGE(...) 넣기' }),
+            toolBtn('max', '최댓값', '', () => autoFunc(ed, 'MAX'), { tip: '선택 범위 아래/오른쪽에 =MAX(...) 넣기' }),
+            toolBtn('min', '최솟값', '', () => autoFunc(ed, 'MIN'), { tip: '선택 범위 아래/오른쪽에 =MIN(...) 넣기' }))),
+        group('줄·열', null, row(
+            toolBtn('rowAdd', '줄 넣기', 'Ctrl++', () => insertSel(ed, 'row'), { tip: '고른 줄 위에 고른 줄 수만큼 새 줄 넣기' }),
+            toolBtn('rowDel', '줄 지우기', 'Ctrl+-', () => deleteSel(ed, 'row'), { tip: '고른 줄 지우기 — 수식·병합·인쇄 영역도 엑셀처럼 따라감' }),
+            toolBtn('colAdd', '열 넣기', '', () => insertSel(ed, 'col'), { tip: '고른 열 왼쪽에 고른 열 수만큼 새 열 넣기' }),
+            toolBtn('colDel', '열 지우기', '', () => deleteSel(ed, 'col'), { tip: '고른 열 지우기' }),
+            toolBtn('rowHeight', '줄 높이', '', () => sizeDialog(ed, 'row'), { tip: '고른 줄의 높이 정하기 (줄 번호 아래 끝을 끌어도 돼요)' }),
+            toolBtn('colWidth', '열 너비', '', () => sizeDialog(ed, 'col'), { tip: '고른 열의 너비 정하기 (열 머리 오른쪽 끝을 끌어도 돼요)' }),
+            toolBtn('hideRow', '줄 숨김', 'Ctrl+9', () => hideSel(ed, 'row', true), { tip: '고른 줄 숨기기 (취소는 Ctrl+Shift+9)' }),
+            toolBtn('hideCol', '열 숨김', 'Ctrl+0', () => hideSel(ed, 'col', true), { tip: '고른 열 숨기기 (취소는 Ctrl+Shift+0)' }),
+            toolBtn('unhide', '숨김 취소', '', () => unhideSel(ed), { tip: '고른 범위 안 숨긴 줄·열 다시 보이기 (가는 띠를 두 번 눌러도 돼요)' }),
+            toolBtn('freeze', '틀 고정', '', () => toggleFreeze(ed), { tip: '고른 칸의 위 줄·왼쪽 열을 고정 / 풀기 (A1 이면 첫 줄만)' }))),
+    ];
+    return panel('.xlsx-panel', () => setFold(ed.wrap, false), head, fileGrp, quick, ...groups, keysList('⌨ 엑셀 단축키', XLSX_KEYS));
 }
 
 export function toggleBold(ed) { toggleProp(ed, 'b'); }
 export function setAlign(ed, a) { setProp(ed, { h: a }); }
 export function setFill(ed, hex) { setProp(ed, { fill: hex }); }
-
-export function toggleMerge(ed) {
-    if (ed.existing) return;
-    const sh = ed.sheet(), b = ed.bounds();
-    const hitIdx = (sh.merges || []).findIndex(([r1, c1, r2, c2]) => !(r2 < b.r1 || r1 > b.r2 || c2 < b.c1 || c1 > b.c2));
-    if (hitIdx >= 0) {
-        sh.merges.splice(hitIdx, 1);
-        ed.renderGrid(); ed.markDirty();
-        toast('칸 병합을 풀었습니다');
-        return;
-    }
-    if (b.r1 === b.r2 && b.c1 === b.c2) return toast('병합할 여러 칸을 드래그로 선택해 주세요');
-    sh.merges.push([b.r1, b.c1, b.r2, b.c2]);
-    ed.select(b.r1, b.c1); ed.renderGrid(); ed.markDirty();
-}
 
 export function autoFunc(ed, fnName = 'SUM') {
     const sh = ed.sheet(), b = ed.bounds();
@@ -158,36 +126,41 @@ export function showCellMenu(ed, e, r, c) {
     const b = ed.bounds();
     if (r < b.r1 || r > b.r2 || c < b.c1 || c > b.c2) ed.select(r, c);
     const items = [
-        { label: '복사 (Ctrl+C)', onclick: () => ed.copyRange() },
-        { label: '잘라내기 (Ctrl+X)', onclick: () => { ed.copyRange(); ed.clearRange(); } },
-        { label: '내용 지우기 (Delete)', onclick: () => ed.clearRange() },
-        { label: 'Σ 선택 범위 합계 넣기', onclick: () => autoFunc(ed, 'SUM') },
+        // D1: 한글 편집기 빠른 메뉴와 같은 모양 — 단축키는 오른쪽 칸(keys), 그림 문자 없음
+        { label: '복사', keys: 'Ctrl+C', onclick: () => ed.copyRange() },
+        { label: '잘라내기', keys: 'Ctrl+X', onclick: () => { ed.copyRange(); ed.clearRange(); } },
+        { label: '내용 지우기', keys: 'Delete', onclick: () => ed.clearRange() },
+        { label: '선택 범위 합계 넣기', keys: 'Alt+=', onclick: () => autoFunc(ed, 'SUM') },
         '-',
-        { label: '셀 서식… (Ctrl+1)', onclick: () => openFormatDialog(ed) },
+        { label: '셀 서식…', keys: 'Ctrl+1', onclick: () => openFormatDialog(ed) },
+        { label: '칸 병합 / 풀기', onclick: () => toggleMerge(ed) },
+        { label: '오름차순 정렬', onclick: () => quickSort(ed, false) },
+        { label: '내림차순 정렬', onclick: () => quickSort(ed, true) },
+        { label: ed.sheet().filter ? '필터 풀기' : '이 열 값으로 필터', on: !!ed.sheet().filter, onclick: () => openFilter(ed) },
+        { label: (ed.sheet().freeze || [0, 0]).some(Boolean) ? '틀 고정 풀기' : '여기서 틀 고정', on: (ed.sheet().freeze || [0, 0]).some(Boolean), onclick: () => toggleFreeze(ed) },
     ];
-    if (!ed.existing) {
-        items.push(
-            { label: '⊞ 칸 병합 / 풀기', onclick: () => toggleMerge(ed) },
-            '-',
-            { label: '+ 아래에 줄 넣기', onclick: () => ed.addRow() },
-            { label: '- 이 줄 지우기', onclick: () => ed.delRow() },
-            { label: '+ 오른쪽에 열 넣기', onclick: () => ed.addCol() },
-            { label: '- 이 열 지우기', onclick: () => ed.delCol() },
-        );
-    }
+    items.push('-', ...structMenuItems(ed));
     showMenu(e.clientX, e.clientY, items);
+}
+
+// 줄 번호·열 머리 오른쪽 클릭: 숨기기·너비·틀 고정 (X3)
+export function showHeadMenu(ed, e, axis, idx) {
+    e.preventDefault();
+    const b = ed.bounds(), sh = ed.sheet();
+    const inSel = axis === 'row' ? idx >= b.r1 && idx <= b.r2 && b.c1 === 0 && b.c2 === sh.rows[0].length - 1
+        : idx >= b.c1 && idx <= b.c2 && b.r1 === 0 && b.r2 === sh.rows.length - 1;
+    if (!inSel) {
+        if (axis === 'row') ed.selectRange(idx, 0, idx, sh.rows[0].length - 1);
+        else ed.selectRange(0, idx, sh.rows.length - 1, idx);
+    }
+    showMenu(e.clientX, e.clientY, [...structMenuItems(ed, axis), '-', ...headMenuItems(ed, axis)]);
 }
 
 export function promptRenameSheet(ed, idx) {
     const inp = el('input', { type: 'text', value: ed.sheets[idx].name, style: 'width:100%' });
-    const close = modal({
-        title: '시트 이름 바꾸기', body: el('div', inp),
-        actions: [
-            el('button.btn.small', { type: 'button', onclick: () => close() }, '취소'),
-            el('button.btn.small.primary', { type: 'button', onclick: () => { const v = inp.value.trim(); if (v) { ed.sheets[idx].name = v.slice(0, 31); ed.renderSheets(); ed.markDirty(); } close(); } }, '바꾸기'),
-        ],
-    });
-    inp.focus(); inp.select();
+    // D3: 한글 편집기와 같은 공통 창 (아래 [취소][바꾸기], Enter 바꾸기)
+    editDialog({ title: '시트 이름 바꾸기', okLabel: '바꾸기', back: () => ed.keyIn || ed.gridWrap, body: el('label.xlsx-dlg-row', el('span.xlsx-dlg-lbl', '시트 이름'), inp),
+        ok: () => { const v = inp.value.trim(); if (v) { ed.sheets[idx].name = v.slice(0, 31); ed.renderSheets(); ed.markDirty(); } } });
 }
 
 
@@ -208,7 +181,7 @@ async function openVersions(ed) {
     };
     const rows = versions.map(v => el('div.xlsx-ver', el('span', v.at), el('span.small.muted', `${Math.max(1, Math.round(v.size / 1024))}KB`),
         el('button.btn.small', { type: 'button', onclick: guarded(() => restore(v, m)) }, '이 판으로 되돌리기')));
-    const m = modal({ title: '🕘 판 기록', body: el('div.xlsx-vers',
+    const m = modal({ title: '판 기록', body: el('div.xlsx-vers',
         el('p.small.muted', versions.length ? '저장하기 바로 전 내용이에요 (새것 먼저). 되돌려도 지금 내용은 판 기록에 남아요.'
             : '아직 남은 옛 판이 없어요. 이 편집기로 저장하면 그 전 내용이 여기에 생겨요.'), ...rows) });
 }

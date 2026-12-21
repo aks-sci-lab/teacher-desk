@@ -28,6 +28,21 @@ class PumuiLogicTests(unittest.TestCase):
     def tearDown(self):
         self.env.close()
 
+    def test_current_made_once_when_called_together(self):
+        """12-15 고-2: 처음 열 때 두 요청이 함께 와도 빈 품의는 하나만."""
+        import threading
+        errs = []
+        def go():
+            try:
+                pumui.current(self.db)
+            except Exception as e:   # 시험 실패를 알리려고 모음
+                errs.append(e)
+        ts = [threading.Thread(target=go) for _ in range(6)]
+        for t in ts: t.start()
+        for t in ts: t.join()
+        self.assertEqual(errs, [])
+        self.assertEqual(self.db.one("SELECT COUNT(*) AS n FROM pumui_drafts WHERE state = 'open'")["n"], 1)
+
     def test_add_and_totals_ship_once_per_seller(self):
         pumui.add(self.db, {"name": "비커", "qty": 10, "price": "3,200원", "ship": 3000, "url": "https://item.gmarket.co.kr/Item?goodscode=1"})
         pumui.add(self.db, {"name": "스포이트", "qty": 20, "price": 500, "ship": 2500, "url": "https://www.gmarket.co.kr/x"})
@@ -296,6 +311,7 @@ class PumuiCaptureTests(unittest.TestCase):
             self.assertEqual(self.ext("POST", "/capture/item", body, key=False)[0], 401)
             st, r = self.ext("POST", "/capture/item", body)
             self.assertEqual(st, 200, r)
+            self.assertEqual(r["title"], self.req("GET", "/api/pumui")[1]["draft"]["title"])   # EF1 확장 알림에 품의 제목
             it = next(i for i in self.req("GET", "/api/pumui")[1]["items"] if i["id"] == r["id"])
             self.assertEqual((it["seller"], it["price"], it["qty"], it["source"], it["note"]), ("G마켓", 3200, 2, "확장", ""))
             self.assertNotIn("\n", it["name"])

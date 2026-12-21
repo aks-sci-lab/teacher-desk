@@ -31,16 +31,18 @@ async function badge(tabId, text, color) {
 export async function sendActiveTab() {
     const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
     if (!tab || tab.id == null) return;
+    let noPreview = false;   // 미리 보기를 못 띄운 화면: 보고 나서 보내기로 해 둔 것이므로 보내지 않음 (예전엔 '예'로 쳐서 그냥 보냈음)
     // 옵션에서 '보내기 전에 미리 보기'를 켰으면 화면 위에 첫 몇 줄을 보여 주고 물어봄
     const confirm = text => chrome.scripting.executeScript({
         target: { tabId: tab.id },
         args: [text.split('\n').filter(l => l.trim()).slice(0, 12).join('\n'), text.length],
         func: (head, n) => window.confirm(`업무 데스크로 보낼까요? (${n}자)\n\n${head}${n > head.length ? '\n…' : ''}`),
-    }).then(r => r[0]?.result === true).catch(() => true);
+    }).then(r => r[0]?.result === true).catch(() => { noPreview = true; return false; });
     try {
         const r = await sendTab(tab.id, { confirm });
         if (r.cancelled) {
-            await toast(tab.id, '보내지 않았습니다', false);
+            await toast(tab.id, noPreview ? '미리 보기를 띄우지 못해 보내지 않았습니다. 화면을 새로 고친 뒤 다시 해 보세요' : '보내지 않았습니다', false);
+            if (noPreview) await badge(tab.id, '!', '#b3261e');
             return;
         }
         const what = r.selected ? '고른 글' : '화면';

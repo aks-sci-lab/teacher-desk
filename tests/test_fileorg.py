@@ -85,6 +85,92 @@ class FileOrgTests(unittest.TestCase):
         plan = self.org.preview("type", recursive=True)
         self.assertIn("기존/안쪽.hwp", {m["src"] for m in plan["moves"]})
 
+    # ---- 옮기는 도중 기록 (코드 분석 리포트: 기록을 끝에 한 번만 써서, 도중에 꺼지면 되돌릴 수 없었음)
+    def stop_after(self, count):
+        """count 개를 옮긴 다음 파일에서 앱이 꺼진 것처럼 (OSError 가 아닌 오류)."""
+        real, calls = os.rename, []
+
+        def rename(src, dst):
+            if len(calls) >= count:
+                raise RuntimeError("꺼짐")
+            calls.append(dst)
+            return real(src, dst)
+        return patch.object(fileorg.os, "rename", rename)
+
+    def parts(self):
+        return sorted(p.name for p in self.org.log_dir.glob("*.part"))
+
+    def test_moves_made_before_a_crash_can_still_be_undone(self):
+        before = self.names()
+        plan = self.org.preview("type")
+        with self.stop_after(2), self.assertRaises(RuntimeError):
+            self.org.apply(plan["id"])
+        self.assertEqual(len(set(before) - set(self.names())), 2)   # 두 개는 이미 옮겨진 채
+        self.assertFalse(self.org.running)
+        again = fileorg.Organizer(self.env.db, self.env.config, self.org.log_dir)   # 앱을 다시 켠 것처럼
+        hist = again.history()
+        self.assertEqual([(h["moved"], h["undone"]) for h in hist], [(2, False)])
+        self.assertEqual(self.parts(), [])                     # 도중 기록은 보통 기록으로 바뀜
+        self.assertEqual(again.undo()["restored"], 2)
+        self.assertEqual(self.names(), before)
+        self.assertEqual([p.name for p in self.root.iterdir() if p.is_dir()], ["기존"])   # 새로 만든 빈 폴더도 지움
+        self.assertEqual(len(again.history()), 1)              # 다시 읽어도 기록이 늘지 않음
+
+    def test_finished_move_leaves_one_record_and_no_half_record(self):
+        plan = self.org.preview("type")
+        seen = []
+        real = os.rename
+
+        def rename(src, dst):
+            seen.append((len(self.org.history()), self.parts()))   # 옮기는 중에 목록을 읽어도 도중 기록은 그대로
+            return real(src, dst)
+        with patch.object(fileorg.os, "rename", rename):
+            self.assertEqual(self.org.apply(plan["id"])["moved"], 3)
+        self.assertEqual([n for n, _parts in seen], [0, 0, 0])
+        self.assertTrue(all(len(parts) == 1 for _n, parts in seen))
+        self.assertEqual(self.parts(), [])
+        self.assertEqual([h["moved"] for h in self.org.history()], [3])
+
+    def test_half_record_keeps_only_files_that_really_moved(self):
+        from desk import tidyhist
+        jr = tidyhist.Journal(self.org.log_dir, {"id": "가짜기록", "at": "2026-12-14 10:00:00",
+                                                 "folder": str(self.root), "mode": "type"})
+        jr.add(dir="한글 문서")
+        jr.add(src="협의회 회의록.hwp", dst="한글 문서/협의회 회의록.hwp")
+        jr.add(src="안내.pdf", dst="PDF/안내.pdf")           # 적기만 하고 옮기기 전에 꺼짐
+        jr.close()
+        with open(jr.path, "a", encoding="utf-8") as f:
+            f.write('{"src": "성적 일')                         # 쓰다 끊긴 줄
+        (self.root / "한글 문서").mkdir()
+        os.rename(self.root / "협의회 회의록.hwp", self.root / "한글 문서" / "협의회 회의록.hwp")
+        gone = self.root.with_name("없는 폴더")
+        other = tidyhist.Journal(self.org.log_dir, {"id": "다른폴더", "at": "2026-12-14 09:00:00",
+                                                    "folder": str(gone), "mode": "type"})
+        other.add(src="가.hwp", dst="한글 문서/가.hwp")
+        other.close()
+        records = [r for _p, r in self.org.records()]
+        self.assertEqual([(r["id"], r["moves"], r.get("partial")) for r in records],
+                         [("가짜기록", [{"src": "협의회 회의록.hwp", "dst": "한글 문서/협의회 회의록.hwp"}], True)])
+        self.assertEqual(self.parts(), [other.path.name])      # 폴더가 안 보이는 기록은 지우지 않고 둠
+        self.assertEqual(self.org.undo("가짜기록")["restored"], 1)
+        self.assertTrue((self.root / "협의회 회의록.hwp").exists())
+        self.assertFalse((self.root / "한글 문서").exists())
+
+    def test_file_is_not_moved_when_the_record_cannot_be_written(self):
+        from desk import tidyhist
+        plan = self.org.preview("type")
+        real = tidyhist.Journal.add
+
+        def add(jr, **row):
+            if row.get("src") == "안내.pdf":
+                raise OSError(28, "No space left on device")
+            return real(jr, **row)
+        with patch.object(tidyhist.Journal, "add", add):
+            r = self.org.apply(plan["id"])
+        self.assertEqual((r["moved"], [x["file"] for x in r["skipped"]]), (2, ["안내.pdf"]))
+        self.assertTrue((self.root / "안내.pdf").exists())     # 되돌릴 기록 없이 옮기지 않음
+        self.assertEqual(self.org.undo()["restored"], 2)
+
     def test_refuses_big_or_app_folders(self):
         with self.assertRaises(fileorg.OrgError):
             fileorg.check_folder(Path.home())

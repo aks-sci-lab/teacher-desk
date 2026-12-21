@@ -151,6 +151,7 @@ def get_hwpedit_forms(app, q, body):
                 forms.append({"path": rel, "name": p.name, "year": folderdoc.year_of(rel, p.stat().st_mtime), "summary": ""})
                 if len(forms) >= FORM_LIMIT:
                     break
+        folderdoc.ensure_schema(app.db)   # 12-15 점검 고-3: 업무 폴더를 아직 읽기 전(새 설치)이면 색인 표가 없어 500 이었음
         rows = app.db.query("SELECT path, mtime FROM folder_files WHERE folder = ? ORDER BY mtime DESC",
                             (folderdoc.index_key(base),))
         for r in rows:   # 이름에 '양식'·'서식' 이 든 파일은 양식 목록에도 (올해 것 먼저 — rows 는 새 것부터)
@@ -199,6 +200,32 @@ def post_hwpedit_form_dir(app, q, body):
     return {"ok": True, "opened": opened}
 
 
+OPEN_FILE = None   # 시험에서 가짜 '기본 프로그램으로 열기'(인자: 파일 경로, 탐색기에서 고르기만 하는지)
+
+
+@api("POST", "/api/hwpedit/open-output")
+def post_hwpedit_open_output(app, q, body):
+    """E1(12-14) 만든 문서(data/documents) 의 한글 파일을 한컴 한글(기본 프로그램)로 열거나 탐색기에서 골라 둠.
+    '한컴 확인용 파일'(개발자 모드)에서 앱이 저장한 파일을 한컴에서 바로 열어 보려고. 그 폴더 안 한글 파일만."""
+    name = text_field(body.get("name"), "파일 이름", 200, required=True)
+    need(not BAD_NAME.search(name) and Path(name).suffix.lower() in EDIT_EXTS, "만든 문서의 한글 파일 이름이 아닙니다")
+    out = _folderdoc_dir(app).resolve()
+    p = (out / name).resolve()
+    need(p.parent == out and p.is_file(), "만든 문서에서 그 파일을 찾지 못했습니다", 404)
+    select = bool(body.get("select"))
+    if OPEN_FILE:
+        OPEN_FILE(p, select)
+    else:
+        need(os.name == "nt", "파일 열기는 윈도우에서만 됩니다")
+        if select:
+            import subprocess
+            subprocess.Popen(["explorer", "/select,", str(p)])   # noqa: S603 S607 — 만든 문서 폴더 안 한글 파일만
+        else:
+            os.startfile(str(p))  # noqa: S606 — 만든 문서 폴더 안 한글 파일만
+    applog.event("hwpedit", "만든 문서 열기", ext=p.suffix, select=select or None)
+    return {"ok": True}
+
+
 def _new_name(folder, stem, ext):
     """겹치지 않는 '이름_고침.ext' (있으면 _고침2, _고침3 …)."""
     stem = BAD_NAME.sub("_", stem).strip(" .")[:80] or "문서"
@@ -232,6 +259,21 @@ def post_hwpedit_save(app, q, body):
             return _save_doc(app, body, name, ext, data)
         r = _save_locked(app, body, name, ext, data)
         return r if body.get("as_form") else _start_doc(app, body, r, data, ext)
+
+
+LOSS_CODE = re.compile(r"^[A-Za-z]{1,40}$")
+
+
+def _loss_log(body):
+    """E1(12-14) 엔진이 파일에 옮기지 못한 것(편집기가 저장 때 보냄) — 기록엔 개수·종류 이름만, 있으면 '주의' 줄로."""
+    try:
+        n = max(0, min(10_000, int(body.get("loss") or 0)))
+    except (TypeError, ValueError):
+        n = 0
+    if not n:
+        return {}
+    codes = [c for c in str(body.get("lost") or "")[:400].split(",") if LOSS_CODE.match(c)][:10]
+    return {"level": "warn", "loss": n, "lost": ",".join(codes)}
 
 
 def _form_name(folder, stem, ext):
@@ -275,7 +317,7 @@ def _save_locked(app, body, name, ext, data):
     tmp = target.with_name(target.name + ".tmp")
     tmp.write_bytes(data)
     os.replace(tmp, target)
-    applog.event("hwpedit", "저장", where=where, ext=ext, size=len(data))
+    applog.event("hwpedit", "저장", **_loss_log(body), where=where, ext=ext, size=len(data))
     return {"ok": True, "where": where, "name": target.name, "path": rel}
 
 
@@ -388,7 +430,7 @@ def _save_doc(app, body, name, ext, data):
     os.replace(tmp, target)
     v = _add_version(d, meta, data, ext, body.get("auto"), text_field(body.get("note"), "메모", 40) or "")
     _write_meta(d, meta)
-    applog.event("hwpedit", "자동 저장" if body.get("auto") else "저장", where=meta["where"], ext=ext, size=len(data))
+    applog.event("hwpedit", "자동 저장" if body.get("auto") else "저장", **_loss_log(body), where=meta["where"], ext=ext, size=len(data))
     return {"ok": True, "where": meta["where"], "name": target.name, "path": meta["rel"], "doc": doc, "version": v["n"]}
 
 

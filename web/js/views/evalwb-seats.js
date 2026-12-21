@@ -6,6 +6,9 @@
 import { api } from '../api.js';
 import { el, clear, toast, guarded, modal, download, askConfirm } from '../ui.js';
 import { qrDataUrl } from './passes.js';
+import { openWholeRoster } from './roster.js';
+import { openSettings } from '../lazyviews.js';
+import { showView } from '../shell.js';
 
 const REFRESH_MS = 30000;   // 열려 있는 동안 자리표를 저절로 새로 고치는 간격(서버는 20초보다 자주 클라우드를 읽지 않음)
 const LABEL = { new: '입장 전', in: '입장', writing: '쓰는 중', submitted: '제출' };
@@ -14,18 +17,77 @@ const qrUrl = (url, code) => `${url}&c=${encodeURIComponent(code)}`;
 
 // ---------------------------------------------------------------- ③ 명렬·쪽지
 export function rosterCard(wb) {
+    if (wb.cur.sheet?.mode === 'self') return commonCard(wb);
     const seats = wb.cur.seats;
     const url = wb.cur.cloud_eval.url;
     const named = seats.filter(s => s.label).length;
     return el('div.wb-card-box',
-        el('div.wb-st', el('h3', `학생 ${seats.length}자리`), el('span.small.muted', named ? `명렬 짝 ${named}명` : '아직 명렬이 없어요')),
+        el('div.wb-st', el('h3', `학생 ${named || seats.length}명`), el('span.small.muted', named ? '학교 전체 명렬에서 읽어 옴' : '학교 전체 명렬에 이 반이 없어요')),
         el('div.row',
-            el('button.btn.primary', { type: 'button', onclick: () => openRoster(wb) }, named ? '👥 명렬 바꾸기' : '👥 명렬 넣기'),
+            el('button.btn.primary', { type: 'button', title: '학교 전체 명렬을 올리거나 바꾸면 아직 아무도 안 들어온 반을 다시 채워요', onclick: () => openWholeRoster({ onSaved: () => refill(wb) }) }, '📋 전체 명렬'),
             el('button.btn', { type: 'button', title: '학생마다 이름·인증코드·QR 이 든 쪽지(한 쪽에 12장)', onclick: guarded(() => printSlips(wb.cur.title, seats, url)) }, '🖨 코드 쪽지 인쇄'),
-            el('button.btn', { type: 'button', title: '교실 화면에 크게 띄우기', onclick: guarded(() => bigQr(url)) }, '📽 큰 QR')),
-        el('p.small.muted', '명렬을 넣으면 번호 순서대로 인증코드가 짝지어져요. 이름은 이 PC 에만 있고 클라우드에는 올라가지 않아요.'),
+            el('button.btn', { type: 'button', title: '교실 화면에 크게 띄우기', onclick: guarded(() => bigQr(url)) }, '📽 큰 QR'),
+            el('button.btn.small', { type: 'button', title: '전체 명렬에 없는 반(선택 과목 반 등)만 직접 붙여 넣기', onclick: () => openRoster(wb) }, '이 반만 따로 넣기')),
+        el('p.small.muted', '반 학생은 학교 전체 명렬에서 저절로 읽어 와요. 이름은 이 PC 에만 있고 클라우드에는 올라가지 않아요.'),
         el('div.wb-codes', seats.map(s => el('span.wb-code', { dataset: { st: s.status }, title: s.entered ? '입장함' : '아직 입장 안 함' },
             s.label ? el('small', s.label) : null, s.code))));
+}
+
+// 설문(공통 QR, 2026-12-16 선생님 "일련번호 없애고 큐알코드 하나만으로 하고 자신의 이름과 학번을 입력하도록"):
+// 인증코드·쪽지 없이 QR 하나. 들어온 학생은 [답 받아 오기]·자리표 새로 고침 때 학교 전체 명렬과 맞춰 이름이 붙음(이 PC 에서만).
+function commonCard(wb) {
+    const url = wb.cur.common_url || wb.cur.cloud_eval.url;   // 모든 반이 같은 QR·주소(학번으로 반을 정함)
+    const cur = (wb.cur.classes || []).find(c => c.current) || {};
+    const seats = wb.cur.seats;
+    const board = wb.cur.class_roster || [];   // 전체 명렬에서 바로 읽은 이 반 학생(2026-12-16 "설문에서도 학급 명렬 바로 불러오는 기능")
+    const came = board.filter(b => b.status !== 'none').length, sent = board.filter(b => b.status === 'submitted').length;
+    const reload = guarded(async () => {   // 클라우드에서 들어온 학생을 새로 읽고 명렬과 다시 맞춤
+        if (!board.length) { openWholeRoster({ onSaved: () => wb.reload() }); return; }
+        await api.get(`/api/evalwb/${wb.cur.id}/seatmap`).catch(() => null);
+        await wb.reload();
+        toast('학급 명렬을 새로 불러왔어요.');
+    });
+    const odd = seats.filter(s => /\((명렬에 없음|이름이 명렬과 달라요|두 번 냄)\)| 반$/.test(s.label || '')).length;
+    const qr = el('img.wb-qr', { alt: '설문 들어가기 QR', width: 132, height: 132 });
+    qrDataUrl(url).then(src => { if (src) qr.src = src; else qr.replaceWith(el('p.small.muted', 'QR 을 만들지 못했어요(인터넷 확인).')); });
+    return el('div.wb-card-box',
+        el('div.wb-st', el('h3', '모든 반 같은 QR 하나'),
+            el('span.small.muted', board.length ? `${cur.name || '이 반'} 명렬 ${board.length}명 · 들어옴 ${came} · 제출 ${sent}` : `${seats.length}명 들어옴 · 학교 전체 명렬에 이 반이 없어요`)),
+        el('div.row',
+            qr,
+            el('div.wb-qrtext',
+                el('p.small', '어느 반이든 이 QR 하나만 보여 주면 돼요. 학생이 자기 학번(5자리)과 이름을 쓰면 학번으로 자기 반에 저절로 들어가요. 인증코드·쪽지는 없어요.'),
+                el('p.small.muted', '클라우드에는 학번과 이름 지문만 가요(이름 자체는 안 감). 이름은 이 PC 에서 학교 전체 명렬과 맞춰 붙여요.'),
+                wb.cur.rules_ok === false ? el('p.small.wb-warn-line', '평가 클라우드 규칙이 예전 판이라 학생 화면에 아직 인증코드 칸이 떠요. 규칙을 새 판(v4)으로 다시 게시한 뒤 위 [⟳ 고친 문항 다시 올리기]를 눌러 주세요. ',
+                    el('button.btn.small', { type: 'button', onclick: () => { showView('settings'); openSettings('evalcloud'); } }, '⚙ 규칙 다시 게시하러 가기')) : null,
+                odd ? el('p.small.wb-warn-line', `확인할 학생 ${odd}명: 명렬에 없거나 이름이 다르거나 두 번 들어왔어요(아래 자리표에 표시).`) : null,
+                el('div.row',
+                    el('button.btn.primary', { type: 'button', title: '교실 화면에 크게 띄우기', onclick: guarded(() => bigQr(url, true)) }, '📽 큰 QR'),
+                    el('button.btn', { type: 'button', title: '모든 반이 같은 주소예요', onclick: guarded(async () => { await navigator.clipboard.writeText(url); toast('학생 주소를 복사했어요. 모든 반이 같은 주소예요.'); }) }, '🔗 주소 복사'),
+                    el('button.btn', { type: 'button', title: '교실에 붙이거나 나눠 줄 QR 한 장', onclick: guarded(() => printQr(wb.cur.title, url)) }, '🖨 QR 인쇄'),
+                    el('button.btn', { type: 'button', title: '학교 전체 명렬에서 이 반 학생을 바로 불러와 들어왔는지 보여 줘요', onclick: reload }, '📋 학급 명렬 불러오기'),
+                    el('button.btn.small', { type: 'button', title: '이름 맞춰 보기에 쓰는 학교 전체 명렬 올리기·바꾸기', onclick: () => openWholeRoster({ onSaved: () => wb.reload() }) }, '전체 명렬')))),
+        board.length ? el('div.wb-codes', board.map(b => el('span.wb-code', { dataset: { st: b.status === 'none' ? 'new' : b.status }, title: LABEL[b.status] || '아직 안 들어옴' },
+            el('small', `${b.no ?? ''}번`), b.name))) : null);
+}
+
+async function printQr(title, url) {
+    const area = document.getElementById('print-area');
+    clear(area);
+    const src = await qrDataUrl(url);
+    area.append(el('div.ev-bigqr', el('h2', title), src ? el('img', { src, alt: '' }) : null,
+        el('p', 'QR 을 찍고 자기 학번(5자리)과 이름을 써요'), el('p.ev-bigqr-url', url)));
+    await Promise.all([...area.querySelectorAll('img')].map(img => img.complete ? null : new Promise(r => { img.onload = img.onerror = r; })));
+    window.print();
+}
+
+// 전체 명렬을 바꾼 뒤 이 평가의 반들을 다시 채움(아무도 안 들어온 반만)
+async function refill(wb) {
+    try {
+        const r = await api.post(`/api/evalwb/${wb.cur.id}/classes`, { action: 'refill' });
+        if (r.filled) toast(`${r.filled}개 반을 새 명렬로 채웠어요.`);
+    } catch (e) { toast(e.message || '반을 다시 채우지 못했어요.', 'warn'); }
+    await wb.reload();
 }
 
 function openRoster(wb) {
@@ -41,6 +103,7 @@ function openRoster(wb) {
         ta,
         el('p.hint', '같은 이름을 다시 넣으면 원래 인증코드가 그대로 남아요(쪽지를 다시 뽑지 않아도 돼요).'),
         el('div.wb-foot',
+            el('button.btn', { type: 'button', title: '채점 앱에 올린 학년 명렬·우리 반 명단에서 이 반 학생', onclick: () => save({ desk: true }) }, '📋 데스크 명렬로'),
             el('button.btn', { type: 'button', onclick: () => save({ class: true }) }, '🏫 우리 반 명단 그대로'),
             el('button.btn.ghost', { type: 'button', onclick: async () => { if (await askConfirm({ title: '명렬 지우기', message: '명렬 짝(번호·이름)을 모두 지울까요? 인증코드는 그대로예요.', ok: '명렬 지우기', danger: true })) save({ clear: true }); } }, '명렬 지우기'),
             el('span.grow'),
@@ -64,12 +127,12 @@ export async function printSlips(title, seats, url) {
     window.print();
 }
 
-async function bigQr(url) {
+async function bigQr(url, common = false) {
     const src = await qrDataUrl(url);
     modal({ title: '📽 평가 들어가기', wide: true, body: el('div.ev-bigqr',
         src ? el('img', { src, alt: '평가 주소 QR' }) : el('p', 'QR 을 만들지 못했어요(인터넷 확인).'),
         el('p.ev-bigqr-url', url),
-        el('p.small.muted', '찍은 뒤 쪽지의 인증코드를 써요. 쪽지 QR 을 찍으면 코드가 미리 채워져요.')) });
+        el('p.small.muted', common ? '찍은 뒤 자기 학번(5자리)과 이름을 써요.' : '찍은 뒤 쪽지의 인증코드를 써요. 쪽지 QR 을 찍으면 코드가 미리 채워져요.')) });
 }
 
 // ---------------------------------------------------------------- ④ 자리표
@@ -117,8 +180,8 @@ export function seatBoard(wb) {
                     data.has_ai ? el('button.btn', { type: 'button', onclick: () => askMore('모두에게 AI 질문 더 주기', k => call('class', { action: 'more', k }, `모두에게 질문을 ${k}번 더 줬어요. 학생이 [🔄 질문 더 받았으면] 단추를 누르면 늘어나요.`)) }, '🤖 질문 더 주기(모두)') : null,
                     el('span.grow'),
                     el('button.btn', { type: 'button', title: '자리표를 지금 새로 고침', onclick: guarded(() => load()) }, '⟳'),
-                    el('button.btn.primary', { type: 'button', onclick: guarded(async () => { await call('class', { action: 'pull' }); const p = data.pulled; if (p) toast(`답 ${p.answers}개·AI 질문 ${p.questions}개를 받아 왔어요.`); }) }, '⬇ 답 받아 오기'),
-                    el('button.btn', { type: 'button', title: '받아 온 답을 학생마다 한 줄로(엑셀에서 열림)', onclick: guarded(() => saveCsv(id, wb.cur.title)) }, '📊 엑셀로 받기'))),
+                    el('button.btn.primary', { type: 'button', onclick: guarded(async () => { await call('class', { action: 'pull' }); const p = data.pulled; if (p) toast(`새 답 ${p.answers}개·AI 질문 ${p.questions}개를 받아 왔어요. 이 PC 에 답이 모인 학생 ${p.students_with_answers ?? 0}명.`); }) }, '⬇ 답 받아 오기'),
+                    ...csvButtons(id, wb.cur, wb.cur.title))),
             el('div.ev-seats', s.map(x => seatCard(x, data))),
             el('p.hint', '카드를 누르면 기기 바꾸기·제출 다시 열기·질문 더 주기. ⚑ 확인할 것은 참고 표시일 뿐 감점 근거가 아니에요.' +
                 (data.status === 'open' ? ' 열려 있는 동안 30초마다 저절로 새로 고쳐요.' : '')));
@@ -181,6 +244,24 @@ function askMore(title, run) {
 }
 
 // 엑셀로 받기: 받아 온 답을 CSV(엑셀이 한글을 바로 읽게 BOM)로. 답은 [⬇ 답 받아 오기] 한 것만.
+// 반이 둘 이상이면 [📊 이 반 엑셀] + [📊 모든 반 엑셀](선생님 2026-12-16 "반별 내보내기 말고 전체 내보내기도")
+export function csvButtons(id, d, title) {
+    const many = (d.classes || []).length > 1;
+    return [
+        el('button.btn', { type: 'button', title: '받아 온 답을 학생마다 한 줄로(엑셀에서 열림)', onclick: guarded(() => saveCsv(id, title)) }, many ? '📊 이 반 엑셀' : '📊 엑셀로 받기'),
+        many ? el('button.btn', { type: 'button', title: '모든 반 답을 엑셀 파일 하나로 — 맨 앞 \'전체\' 시트(반 열 포함) + 반마다 시트. 열린 반은 답을 먼저 받아 와요', onclick: guarded(() => saveAllXlsx(id, d.title)) }, '📊 모든 반 엑셀') : null,
+    ];
+}
+
+export async function saveAllXlsx(id, title) {
+    toast('모든 반 답을 받아 와서 엑셀로 만드는 중…', 'info', 3000);
+    const res = await api.get(`/api/evalwb/${id}/answers-all`);
+    download(new Blob([await res.arrayBuffer()], { type: res.headers.get('Content-Type') || 'application/octet-stream' }),
+        `${(title || '평가').replace(/[\\/:*?"<>|]/g, '_')}_모든 반 답.xlsx`);
+    const failed = Number(res.headers.get('X-Pull-Failed') || 0);
+    toast(failed ? `반 ${failed}개는 클라우드에서 답을 받아 오지 못해 이 PC 에 있던 답으로 넣었어요.` : `${res.headers.get('X-Classes')}개 반 · 학생 ${res.headers.get('X-Students')}명을 엑셀 하나로 받았어요.`, failed ? 'warn' : 'info');
+}
+
 export async function saveCsv(id, title) {
     const t = await api.get(`/api/evalwb/${id}/answers`);
     const cell = v => { const s = String(v ?? ''); return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };

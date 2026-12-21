@@ -1,0 +1,38 @@
+/* 2번째 시안 배치(공통): 오늘 띠 */
+.rd-today {
+  display: grid; grid-template-columns: minmax(0, 1fr) minmax(240px, 360px);
+  grid-template-areas: "main acts" "lessons must"; gap: 12px 20px; align-items: stretch;
+  margin: 0 0 var(--rd-band-gap, 14px);
+}
+.rd-t-main { grid-column: 1; grid-row: 1; min-width: 0; }
+.rd-t-main .rd-t-status { margin-top: 8px; background: transparent !important; padding: 0 !important; font-size: var(--t-sm); color: var(--muted) !important; }
+.rd-t-acts, .rd-t-actions { grid-column: 1 / -1; grid-row: 1; justify-self: end; display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: flex-start; gap: 6px; }
+.rd-t-lessons { grid-area: lessons; display: flex; gap: 10px; min-width: 0; }
+.rd-t-must { grid-area: must; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.rd-t-date { margin: 0; line-height: 1.1; font-weight: 800; }
+.rd-t-date span { font-weight: 600; color: var(--muted); }
+.rd-t-sub { margin: 6px 0 0; color: var(--muted); line-height: 1.4; }
+.rd-t-sub b { color: var(--ink); }
+.rd-t-lbl { font-weight: 800; font-size: var(--t-sm); color: var(--muted); }
+.rd-today .tl-card {
+  flex: 1 1 0; min-width: 0; height: auto; min-height: 0; margin: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 2px;
+  text-align: left; padding: 10px 14px; cursor: pointer; font: inherit; color: var(--ink);
+}
+.rd-today .tl-card-p { display: flex; gap: 6px; align-items: baseline; font-weight: 700; font-size: var(--t-sm); color: var(--muted); }
+.rd-today .tl-card-p small { font-size: var(--t-sm); font-variant-numeric: tabular-nums; }
+.rd-today .tl-card.cur .tl-card-p { color: var(--accent); }
+.rd-today .tl-card-c { font-size: var(--t-lg); }
+.rd-today .must-list { list-style: none; margin: 0; padding: 0; }
+.rd-today .must-row { display: flex; align-items: center; gap: 10px; }
+.rd-today .rd-t-actions .btn { white-space: nowrap; }
+@media (max-width: 1400px) { .rd-today { grid-template-columns: minmax(0, 1fr) minmax(220px, 300px); } .rd-today .tl-card { padding: 8px 12px; } }
+/* 노트북(높이 낮은 화면): 띠를 얇게 — 날짜 작게, 수집 상태는 아래 상태 줄에 있으니 숨김, 수업 칸 한 줄 */
+@media (max-height: 760px) {
+  .rd-today { gap: 8px 16px !important; padding-top: 2px !important; margin-bottom: 10px !important; }
+  .rd-t-date { font-size: 24px !important; }
+  .rd-t-sub { font-size: 14px !important; margin-top: 2px !important; }
+  .rd-t-main .rd-t-status { display: none !important; }
+  .rd-today .tl-card { flex-direction: row !important; align-items: baseline !important; gap: 8px !important; padding: 7px 12px !important; }
+  .rd-today .tl-card-c { font-size: var(--t-md) !important; }
+  .rd-t-must { flex-direction: row !important; align-items: center !important; padding: 7px 12px !important; }
+}

@@ -42,3 +42,20 @@ class AbsenceTests(unittest.TestCase):
         self.assertEqual(days, ["2026-10-01", "2026-10-02", "2026-10-07", "2026-10-08"])
         self.assertIn("2026-10-06", absence.school_dates(db, date(2026, 10, 1), date(2026, 10, 11), "2", True))
 
+    def test_holiday_names_written_without_the_word_holiday(self):
+        """코드 분석 리포트: 설 연휴·구정·기독탄신일·제헌절·지방선거처럼 '공휴일' 낱말 없이 적힌 날이 수업일로 세어져 결석 일수가 많게 나옴."""
+        db = self.env.db
+        schoolcal.save(db, 2026, [
+            {"date": "2026-06-01", "end_date": None, "text": "학생회장 선거", "kind": "event", "category": "학사"},
+            {"date": "2026-06-02", "end_date": None, "text": "기독탄신일", "kind": "event", "category": "학사"},
+            {"date": "2026-06-03", "end_date": None, "text": "제9회 전국동시지방선거", "kind": "event", "category": "학사"},
+            {"date": "2026-06-04", "end_date": None, "text": "설 연휴", "kind": "event", "category": "학사"},
+            {"date": "2026-06-05", "end_date": None, "text": "구정", "kind": "event", "category": "학사"},
+            {"date": "2026-06-08", "end_date": None, "text": "제헌절", "kind": "event", "category": "학사"},
+            {"date": "2026-06-09", "end_date": None, "text": "대통령 선거", "kind": "event", "category": "학사"},
+            {"date": "2026-06-10", "end_date": None, "text": "설연휴", "kind": "event", "category": "학사"},
+            {"date": "2026-06-11", "end_date": None, "text": "선거 교육", "kind": "event", "category": "학사"},
+        ], "나이스")
+        days = absence.school_dates(db, date(2026, 6, 1), date(2026, 6, 12), "1", True)
+        self.assertEqual(days, ["2026-06-01", "2026-06-11", "2026-06-12"])   # 학생회장 선거·선거 교육은 수업일
+

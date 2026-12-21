@@ -1,4 +1,4 @@
-/* 엑셀(.xlsx) 편집기 — 한글 편집기(.hwp-panel·.hwp-file·.hwp-tabs·.hwp-tool)와 같은 레이아웃·디자인, tokens.css 기준값만 사용 */
+/* 엑셀(.xlsx) 편집기 — 막대는 한글 편집기와 같은 틀(.hwp-panel·.hwp-file·.hwp-grp·.hwp-tool, edkit/bar.js·editor.css), tokens.css 기준값만 사용 */
 .pane.xlsx-pane {
     padding: 0;
     height: 100%;
@@ -11,19 +11,22 @@
 
 .xlsx-wrap {
     display: grid;
-    grid-template-columns: 248px minmax(0, 1fr);
+    grid-template-columns: 272px minmax(0, 1fr);   /* 한글 편집기 막대와 같은 너비 (D2) */
     height: 100%;
     min-height: 0;
     background: var(--bg);
     color: var(--ink);
 }
 
-.xlsx-wrap.panel-fold,
+/* 막대 접기(D2): 파일 머리 « → 가는 띠(»). 미리보기는 그 뒤 규칙이라 이김 */
+.xlsx-wrap.fold {
+    grid-template-columns: 34px minmax(0, 1fr);
+}
+
 .xlsx-wrap.viewing {
     grid-template-columns: 0 minmax(0, 1fr);
 }
 
-.xlsx-wrap.panel-fold .xlsx-panel,
 .xlsx-wrap.viewing .xlsx-panel {
     display: none;
 }
@@ -66,24 +69,22 @@
     cursor: default;
 }
 
-.xlsx-fbar { display: flex; flex-direction: column; gap: var(--sp-1); }
-.xlsx-frow { display: flex; align-items: center; gap: var(--sp-1); flex-wrap: wrap; }
-.xlsx-frow .grow { flex: 1; }
-.xlsx-fbar .hwp-mini.on { background: var(--accent-soft); border-color: var(--accent); }
+/* 서식 줄은 한글 서식 도구 상자와 같은 줄(.hwp-qrow)로 — 감싼 상자는 자리만 (D2) */
+.xlsx-fbar { display: contents; }
+.xlsx-fbar .hwp-qsep { margin: 0 1px; }   /* D3: 글자 줄에 [채우기]가 더해져도 한 줄 (막대 너비 272px) */
+.hwp-quick .xlsx-fsel { height: 30px; font-size: 13px; }
 .xlsx-fsel { height: 26px; min-width: 52px; padding: 0 4px; border: 1px solid var(--line-strong); border-radius: var(--r-sm); background: var(--surface); font: inherit; font-size: var(--t-sm); color: var(--ink); }
 .xlsx-fsel.wide { flex: 1; min-width: 120px; }
-.hwp-swatch button.on { box-shadow: 0 0 0 2px var(--accent); }
 
 /* [셀 서식] 팝업 (Ctrl+1) */
-.xlsx-dlg { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-3) var(--sp-5); padding: var(--sp-1) var(--sp-5) var(--sp-4); }
+.xlsx-dlg { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-3) var(--sp-5); }   /* 바깥 여백은 공통 창 .ed-dlg (D3) */
 .xlsx-dlg-sec { display: grid; gap: var(--sp-1); align-content: start; }
 .xlsx-dlg h4 { margin: 0; font-size: var(--t-sm); color: var(--muted); }
-.xlsx-dlg-row { display: grid; grid-template-columns: 56px 1fr; align-items: center; gap: var(--sp-2); }
-.xlsx-dlg-lbl { font-size: var(--t-sm); color: var(--muted); }
 .xlsx-dlg-val { display: flex; align-items: center; gap: var(--sp-2); flex-wrap: wrap; }
 .xlsx-dlg-chk { display: inline-flex; align-items: center; gap: 4px; font-size: var(--t-sm); }
 
 .xlsx-main {
+    position: relative;   /* 찾기 창(edkit/findbar.js)이 이 안에 떠 있음 (D3) */
     display: flex;
     flex-direction: column;
     min-width: 0;
@@ -208,9 +209,21 @@
     z-index: 3;
 }
 
-.xlsx-col-rz:hover {
+.xlsx-col-rz:hover, .xlsx-row-rz:hover {
     background: var(--accent);
 }
+
+/* X3 줄 높이 끌기: 줄 번호 아래 끝 */
+.xlsx-row-rz { position: absolute; left: 0; bottom: -3px; width: 100%; height: 6px; cursor: row-resize; z-index: 3; }
+.xlsx-tbl tr.xlsx-hidr > th.xlsx-rn, .xlsx-tbl thead th.xlsx-hidc { cursor: pointer; }
+
+/* X3 틀 고정: 고정한 줄은 머리줄 아래, 고정한 열은 줄 번호 오른쪽에 붙어 있음 (겹침: 고정 열 1 < 고정 줄 2 < 둘 다 3) */
+.xlsx-tbl tr.xlsx-fzr > * { position: sticky; top: var(--fzt); z-index: 2; }
+.xlsx-tbl tr.xlsx-fzr > th.xlsx-rn { z-index: 4; }
+.xlsx-tbl td.xlsx-fzc { position: sticky; z-index: 1; }
+.xlsx-tbl tr.xlsx-fzr > td.xlsx-fzc, .xlsx-tbl thead th.xlsx-fzc { z-index: 3; }
+.xlsx-tbl tr.xlsx-fzlast > * { border-bottom: 2px solid var(--line-strong); }
+.xlsx-tbl .xlsx-fzcl, .xlsx-tbl thead th.xlsx-fzc:has(+ th:not(.xlsx-fzc)) { border-right: 2px solid var(--line-strong); }
 
 .xlsx-tbl th.xlsx-rn,
 .xlsx-tbl thead th.xlsx-corner {
@@ -305,16 +318,7 @@
     user-select: text;
 }
 
-.xlsx-sheets {
-    display: flex;
-    align-items: center;
-    gap: var(--sp-1);
-    padding: var(--sp-1) var(--sp-2);
-    background: var(--surface-2);
-    border-top: 1px solid var(--line);
-    overflow-x: auto;
-    flex: none;
-}
+/* 시트 탭 줄은 D4 부터 두 편집기 같은 아래 상태 줄(editor.css .ed-status)의 왼쪽 칸 */
 
 .xlsx-shtab {
     display: inline-flex;
@@ -351,21 +355,6 @@
     color: var(--danger);
 }
 
-.xlsx-stats {
-    margin-left: auto;
-    font-size: var(--t-sm);
-    color: var(--muted);
-    font-weight: 600;
-    white-space: nowrap;
-    padding: 0 var(--sp-2);
-}
-
-.xlsx-sw-none {
-    font-size: var(--t-sm);
-    line-height: 1;
-    color: var(--muted);
-    background: var(--surface);
-}
 
 /* 🕘 판 기록 (12-10 점검 부장 어-7) */
 .xlsx-vers { display: grid; gap: 4px; min-width: 320px; padding: 4px 20px 16px; }
@@ -416,3 +405,21 @@
 /* 두 줄 칸: 고치기·수식 입력칸이 textarea (Alt+Enter 줄 바꿈) */
 textarea.xlsx-cell-inp, textarea.xlsx-fx-inp { resize: none; overflow: hidden; line-height: 20px; white-space: pre; }
 textarea.xlsx-fx-inp { padding-top: 0; padding-bottom: 0; box-sizing: border-box; line-height: calc(var(--btn-h-sm) - 2px); }   /* 두 번째 줄이 반쯤 보이지 않게 */
+
+/* X5b 수식 쓰는 중: 함수 목록·쓰는 법, 눌러 넣은 칸 주소 */
+.xlsx-fxpop { position: fixed; z-index: 60; min-width: 260px; max-width: 460px; padding: 4px; background: var(--surface); border: 1px solid var(--line-strong); border-radius: var(--r-sm); box-shadow: 0 8px 24px rgba(0, 0, 0, .15); font-size: var(--t-sm); }
+.xlsx-fxpop[hidden] { display: none; }
+.xlsx-fxpop-item { display: flex; gap: var(--sp-2); padding: 3px var(--sp-2); border-radius: var(--r-sm); cursor: pointer; }
+.xlsx-fxpop-item b { min-width: 92px; }
+.xlsx-fxpop-item span { color: var(--muted); }
+.xlsx-fxpop-item.on, .xlsx-fxpop-item:hover { background: var(--accent-soft); }
+.xlsx-fxpop-hint { padding: 2px var(--sp-2); color: var(--muted); border-top: 1px solid var(--line); margin-top: 2px; }
+.xlsx-fxpop-sig { padding: 2px var(--sp-2); }
+.xlsx-fxpop-sig span { color: var(--muted); }
+.xlsx-cell.ref-pick { outline: 2px dashed var(--accent); outline-offset: -2px; }
+
+/* X4 필터: 가린 줄은 안 그림, 표 위 한 줄 알림 */
+.xlsx-tbl tr.xlsx-filr { display: none; }
+.xlsx-filterbar { display: flex; gap: var(--sp-3); align-items: center; padding: 4px 12px; background: var(--accent-soft); color: var(--accent); font-size: var(--t-sm); }
+.xlsx-filterbar[hidden] { display: none; }
+.xlsx-flt-item { display: flex; gap: 6px; align-items: center; padding: 2px 0; }

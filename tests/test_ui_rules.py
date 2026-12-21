@@ -15,16 +15,16 @@ CSS_DIR = WEB / "css"
 TOKENS = CSS_DIR / "tokens.css"
 
 # 아직 남은 옛 값(줄기만 해야 함). 파일 이름: 개수
-RATCHET_HEX = {"brief.css": 5, "desk.css": 74, "docwin.css": 14, "evalwb.css": 30, "files.css": 3,
+RATCHET_HEX = {"brief.css": 5, "desk.css": 46, "docwin.css": 14, "evalwb.css": 30, "files.css": 3,
                "frame.css": 7, "hwpstart.css": 2, "messenger.css": 12}
 RATCHET_RADIUS_PX = {"desk.css": 26, "frame.css": 1, "evalwb.css": 22}      # 5px 넘는 모서리를 숫자로 직접 쓴 곳(.dock* 안쪽·평가)
-RATCHET_SMALL_FONT = {"desk.css": 3, "evalwb.css": 5}     # 13px 아래 글자(.dock* 안쪽·평가)
+RATCHET_SMALL_FONT = {"desk.css": 2, "evalwb.css": 5}     # 13px 아래 글자(.dock* 안쪽·평가)
 RATCHET_T_XS = {"desk.css": 28}                            # 예전 이름 --t-xs (.dock* 안쪽)
 RATCHET_BROWSER_CONFIRM = 0                                # 브라우저 기본 확인 상자: 모두 앱 확인 창으로 바뀜(평가 V1 에서 마지막 6곳)
 # 브라우저 기본 창(alert·prompt·confirm)은 tests/test_native_dialog_guard.py 가 지킴(web/js·web/exam/js·pass 0, 교육과정은 파일별 남은 수).
 # 카드 한쪽에만 굵은 색 띠(3px 넘는 왼쪽·오른쪽 선, 안쪽 그림자 inset Npx 0 0). 회색 인용 줄(var(--line…))은 뺌.
 # 선생님 12-09 "초승달 그림자처럼 보임" → 상태는 옅은 바탕·글자색으로.
-RATCHET_SIDE_STRIPE = {"desk.css": 4, "evalhome.css": 1}
+RATCHET_SIDE_STRIPE = {"desk.css": 3, "editor.css": 1, "evalhome.css": 1}
 # 겹침 순서(z-index) 숫자: 데스크 화면(web/css·web/js·web/index.html)이 지금 쓰는 35가지 밖의 새 숫자는 막음(뼈대 S5, 2026-12-10).
 # 숫자가 제각각(1~1000000)이라 새 창이 어디에 겹칠지 몰랐음. 디자인 줄기(S4)가 층 몇 단계(기준값)로 줄이면 이 목록도 줄임.
 Z_INDEX_KNOWN = {-1, 1, 2, 3, 4, 5, 6, 7, 8, 20, 30, 34, 35, 36, 40, 41, 42, 45, 46, 50, 55, 60, 61, 70, 75, 80, 90,
@@ -228,9 +228,162 @@ class MotionRuleTests(unittest.TestCase):
     def test_press_and_popup_respect_reduced_motion(self):
         parts = (CSS_DIR / "parts.css").read_text(encoding="utf-8")
         self.assertIn(".btn:active:not(:disabled) { scale: .97; }", parts)
-        self.assertIn("motion-sheet", parts)
+        self.assertIn("motion-pop", parts)
+        self.assertNotIn("motion-sheet", parts)   # 12-16 아래서 올라오는 팝업 없앰
         self.assertIn("prefers-reduced-motion: reduce", parts)
 
+
+
+class HangulTextTests(unittest.TestCase):
+    """한글 글자(디자인 개편 P1, 맨 위 DESIGN.md '글자'): 어절 단위 줄바꿈·숫자 같은 폭·못 씀/누름 모양 하나."""
+
+    def test_body_breaks_between_words_and_fixes_digit_width(self):
+        body = re.search(r"\nbody \{(.*?)\n\}", strip_comments((CSS_DIR / "desk.css").read_text(encoding="utf-8")), re.S).group(1)
+        for decl in ("word-break: keep-all;", "overflow-wrap: anywhere;", "font-variant-numeric: tabular-nums;"):
+            self.assertIn(decl, body)
+        self.assertRegex((CSS_DIR / "desk.css").read_text(encoding="utf-8"), r"\np \{ line-height: 1\.5; \}")
+
+    def test_no_syllable_breaking_in_korean_text(self):
+        # word-break: break-word·normal 은 몸통의 keep-all 을 풀어 '붙습/니다' 처럼 낱말 중간에서 끊음 → overflow-wrap: anywhere 로.
+        # break-all 은 파일 이름·주소·코드처럼 한글 글이 아닌 칸만(아래 목록). 새로 쓰려면 여기에 까닭과 함께 더함.
+        allowed_break_all = {".linkbox", ".md-where code", ".wf-line b", ".fx-name-tip-main", ".file-drop-picked",
+                             ".center-busy b", ".fx-tile-name", ".ev-bigqr-url", ".ev-slip-url"}
+        bad = []
+        for p in css_files():
+            for sel, decl in declarations(p.read_text(encoding="utf-8")):
+                if re.search(r"word-break:\s*(break-word|normal)", decl):
+                    bad.append(f"{p.name}: {sel} {{ {decl} }}")
+                elif re.search(r"word-break:\s*break-all", decl) and sel not in allowed_break_all:
+                    bad.append(f"{p.name}: {sel} {{ {decl} }} (break-all 은 파일 이름·주소만)")
+        self.assertEqual(bad, [], "한글 낱말 중간에서 줄이 끊기는 규칙\n" + "\n".join(bad))
+
+    def test_hangul_editor_keeps_measured_digits(self):
+        parts = (CSS_DIR / "parts.css").read_text(encoding="utf-8")
+        self.assertIn(".hwp-wrap, .hwp-page, .hwp-compose { font-variant-numeric: normal; }", parts)
+
+    def test_one_disabled_and_pressed_look(self):
+        desk = (CSS_DIR / "desk.css").read_text(encoding="utf-8")
+        self.assertIn(".btn:disabled, .icon-btn:disabled { opacity: .45; cursor: default; }", desk)
+        parts = (CSS_DIR / "parts.css").read_text(encoding="utf-8")
+        self.assertIn(".icon-btn:active:not(:disabled) { scale: .97; }", parts)
+
+
+def rules_for(selector):
+    """선택자가 정확히 selector 인 규칙(쉼표 묶음 포함)의 선언 목록 — 모든 CSS 파일에서."""
+    out = []
+    for p in css_files():
+        for sel, d in declarations(p.read_text(encoding="utf-8")):
+            if selector in [s.strip() for s in sel.split(",")]:
+                out.append((p.name, d))
+    return out
+
+
+class DepthLayerTests(unittest.TestCase):
+    """깊이와 겹침 층(디자인 개편 P2, 맨 위 DESIGN.md '높낮이'): 다른 일 = 밝은 막 + 흐림(그림자 없음),
+    이어지는 것 = 그림자 하나(--shadow-float, 막 없음). 층은 두 겹까지(ui.js restack)."""
+
+    FLOATERS = (".dw", "#mpop.msgr", ".mn-card", ".toast", ".pop-card", ".ctx-menu", ".fx-pop", ".wg-pop",
+                ".brief-pop", ".center-busy", ".lm-fly", ".att-menu")
+
+    def test_other_task_dims_with_light_scrim_and_blur(self):
+        for sel in (".modal-back", ".update-overlay"):
+            decls = [d for _, d in rules_for(sel)]
+            self.assertIn("background: var(--scrim)", decls, sel)
+            self.assertIn("backdrop-filter: blur(var(--scrim-blur))", decls, sel)
+            self.assertFalse([d for d in decls if re.match(r"background:\s*rgba\(\s*(1[0-9]|2[0-9]|0)\s*,", d)],
+                             f"{sel}: 어두운 막은 쓰지 않음(밝은 화면)")
+        parts = (CSS_DIR / "parts.css").read_text(encoding="utf-8")
+        self.assertIn("prefers-reduced-transparency: reduce", parts)   # 투명 효과를 끈 PC: 흐림 없이
+
+    def test_dialog_has_no_shadow(self):
+        for sel in (".modal", ".update-box", ".single-box"):
+            shadows = [d for _, d in rules_for(sel) if d.startswith("box-shadow")]
+            self.assertTrue(shadows and all(d == "box-shadow: none" for d in shadows), f"{sel}: {shadows}")
+        for p in css_files():
+            for sel, d in declarations(p.read_text(encoding="utf-8")):
+                if sel == ".modal-back.ed-peek > .modal" and d == "box-shadow: var(--shadow-float)":
+                    continue   # 뒤 문서를 보며 고르는 편집기 창: 막·흐림이 없으니 그림자 하나(이어지는 것)
+                if d.startswith("box-shadow") and d != "box-shadow: none" and re.search(r"(^|[\s,])\.modal(\.[a-z-]+)*(:[a-z-]+)?($|[\s,])", sel):
+                    self.fail(f"{p.name}: {sel} — 가운데 팝업에 그림자 없음(막 + 흐림과 같이 쓰지 않음)")
+
+    def test_related_floaters_use_one_float_shadow(self):
+        for sel in self.FLOATERS:
+            shadows = [(f, d) for f, d in rules_for(sel) if d.startswith("box-shadow")]
+            self.assertTrue(shadows, f"{sel}: 그림자 규칙을 못 찾음")
+            for f, d in shadows:
+                self.assertEqual(d, "box-shadow: var(--shadow-float)", f"{f} {sel}: 떠 있는 것은 그림자 하나")
+
+    def test_two_layers_at_most(self):
+        ui = (WEB / "js" / "ui.js").read_text(encoding="utf-8")
+        self.assertIn("function restack()", ui)
+        self.assertIn("button.btn.small.modal-up", ui)
+        parts = (CSS_DIR / "parts.css").read_text(encoding="utf-8")
+        self.assertIn(".modal-back.under { visibility: hidden; }", parts)
+        shell = (WEB / "js" / "shell.js").read_text(encoding="utf-8")
+        self.assertIn("open.front();", shell)
+
+    def test_toasts_bottom_centre_not_over_main_button(self):
+        decls = [d for _, d in rules_for("#toasts")]
+        self.assertIn("translate: -50% 0", decls)
+        self.assertFalse([d for d in decls if d.startswith("right:")], "알림은 가운데 아래(오른쪽 끝 주 단추를 덮지 않게)")
+
+
+# 단추 이모지 → 선 아이콘(디자인 개편 P3, 맨 위 DESIGN.md '해도 되는 것'). 아직 다른 줄기가 고칠 화면은 뒤로 미룸:
+# 쪽지 창·메신저(받은 자료 줄기 A2·A4 뒤), AI 채팅창 안쪽, 평가·시험(평가 줄기), 달력·주간(A3·P5), 수신함·브리핑(받은 자료·P4),
+# 문서 창(A4 공문 창), 한글 편집기 안쪽(이미 선 아이콘 막대).
+ICON_LATER = re.compile(r"web/js/(views/(messenger|msg[a-z-]*|evalwb[a-z-]*|evalhome|evaldash|evalplan[a-z-]*|evalseteuk|evalcloud"
+                        r"|exam[a-z-]*|calendar|week|inbox|today-[a-z-]+|today)\.js|aidock[a-z-]*\.js|msgdock\.js|msgnotify\.js"
+                        r"|sendbar\.js|docwin\.js|hwp/)")
+# 그림 문자(이모지). ✓ ✕ 같은 글자 표시는 뺌
+PICTO = "[\U0001F000-\U0001FAFF\u2600-\u26FF\u2700-\u2712\u2714\u2716-\u27BF\u2B50\u23F0-\u23FF\u2630\u25A6]"
+
+
+class LineIconTests(unittest.TestCase):
+    """단추·메뉴는 선 아이콘 + 하는 일 이름, 창·작은 창 제목은 글자만(디자인 개편 P3). 내용 표시(파일 종류·폴더 이름 앞 📁·출처 표시)는 남김."""
+
+    def js_files(self):
+        for p in sorted((WEB / "js").rglob("*.js")):
+            rel = p.relative_to(ROOT).as_posix()
+            if not ICON_LATER.search(rel):
+                yield rel, p.read_text(encoding="utf-8").split("\n")
+
+    def test_buttons_use_line_icons_not_emoji(self):
+        bad = []
+        for rel, lines in self.js_files():
+            for i, ln in enumerate(lines, 1):
+                if ln.strip().startswith("//"):
+                    continue
+                m = re.search(r"el\(['`]button", ln)
+                if not m:
+                    continue
+                for lit in re.finditer(r"""(['`])%s""" % PICTO, ln[m.start():]):
+                    before = ln[m.start():][:lit.start()]
+                    if re.search(r"(title|aria-label'?)\s*:\s*$", before):
+                        continue   # 말풍선 글은 그대로
+                    bad.append(f"{rel}:{i}")
+        self.assertEqual(bad, [], "단추 글 앞 이모지 대신 icon('이름') — web/js/icons.js")
+
+    def test_tile_icons_are_line_icons(self):
+        # 큰 단추(문서 작성 '새로 시작' 칸 같은)의 그림 칸 `span.ico` 과 xxxTile('그림', ...) 도구도 선 아이콘
+        bad = []
+        for rel, lines in self.js_files():
+            for i, ln in enumerate(lines, 1):
+                if not ln.strip().startswith("//") and re.search(r"(el\(['`]span\.ico['`],\s*|Tile\()['`]%s" % PICTO, ln):
+                    bad.append(f"{rel}:{i}")
+        self.assertEqual(bad, [], "큰 단추 그림 칸도 icon('이름')")
+
+    def test_window_titles_are_text_only(self):
+        bad = []
+        for rel, lines in self.js_files():
+            for i, ln in enumerate(lines, 1):
+                if re.search(r"(modal\(\{|openPopover\([^,]+,)\s*\{?\s*title:\s*['`]%s|suggestTitle:\s*['`]%s" % (PICTO, PICTO), ln):
+                    bad.append(f"{rel}:{i}")
+        self.assertEqual(bad, [], "팝업·작은 창 제목은 글자만")
+
+    def test_new_line_icons(self):
+        icons = (WEB / "js" / "icons.js").read_text(encoding="utf-8")
+        for name in ("tidy", "list", "grid", "pc", "clip", "link", "paste"):
+            self.assertRegex(icons, r"\n    %s: '" % name, name)
 
 if __name__ == "__main__":
     unittest.main()

@@ -302,4 +302,4 @@ body.spc #autoPanel{margin-top:6px}
 .tbar input{width:210px;font-size:13px;padding:3px 6px}
 .chip.pend{background:#ede9fe;color:#6d28d9;border-color:#c4b5fd}
 @media(max-width:900px){.spbar .spn1{max-width:100%}.tbar input{width:140px}}
-.ott{border-collapse:collapse;width:100%;margin-top:6px}.ott td,.ott th{border:1px solid var(--line2);padding:4px 6px;text-align:left;font-size:13px}
+.ots{margin:12px 0 4px}.ots small{color:var(--mut);font-size:13px}.ott{border-collapse:collapse;width:100%;margin-top:6px}.ott td,.ott th{border:1px solid var(--line2);padding:4px 6px;text-align:left;font-size:13px}

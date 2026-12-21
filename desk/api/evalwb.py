@@ -5,7 +5,8 @@ desk/api/__init__.py 의 MODULES 목록으로 불러 길(@api)을 등록합니�
 """
 
 from ..server import *  # noqa: F401,F403  공통 도우미(need·api 등)
-from .. import evalcloud, evalplan, evalplan_src, evalwb, selfeval
+from .. import evalcloud, evalplan, evalplan_src, evalroster, evalselfseat, evalwb, selfeval
+from . import selfeval as apiself
 
 
 def _id(s):
@@ -75,8 +76,14 @@ def evalwb_from_doc(app, q, body):
 def evalwb_get(app, q, body, did):
     d = _wb(evalwb.get_draft, app.db, _id(did))
     row = _cloud_row(app, d["eval_id"])
-    return {**d, "cloud_eval": row, "cloud": app.evalcloud.connected(), "stages": evalplan.draft_stages(app.db, d["id"]), "seats": _seats(app, d["eval_id"]) if row else [],
-            "classes": selfeval.classes(app.db, d["id"], d["eval_id"]) if row else [],
+    cls = selfeval.classes(app.db, d["id"], d["eval_id"]) if row else []
+    cur = next((c for c in cls if c["current"]), None)
+    board = evalselfseat.class_board(app.db, app.config, d["eval_id"], cur["name"]) if cur and evalselfseat.is_common(d) else []
+    rules = app.evalcloud.rules_ok() if row and evalselfseat.is_common(d) else None   # 설문: 옛 규칙이면 화면에 알림(학생이 인증코드 칸을 봄)
+    # 설문은 QR·주소 하나(선생님 2026-12-16 "학반마다 큐알코드가 다 달라?"): 맨 처음 반 주소 — 학번으로 자기 반에 감(route)
+    common_url = app.evalcloud.student_url(cls[0]["eval_id"]) if cls and evalselfseat.is_common(d) else ""
+    return {**d, "cloud_eval": row, "class_roster": board, "rules_ok": rules, "common_url": common_url, "cloud": app.evalcloud.connected(), "stages": evalplan.draft_stages(app.db, d["id"]), "seats": _seats(app, d["eval_id"]) if row else [],
+            "classes": [{**c, "expected": len(evalroster.for_class(app.db, app.config, c["name"]))} for c in cls],   # 명렬 학생 수(설문 칩의 '/N')
             "src": evalwb.src_file(app.config.data_dir, d["id"]) is not None}
 
 
@@ -132,8 +139,14 @@ def evalwb_publish(app, q, body, did):
     d = _wb(evalwb.get_draft, app.db, _id(did))
     need(app.evalcloud.connected(), "평가 클라우드에 아직 연결하지 않았어요. ⚙ 설정 → 평가 클라우드에서 한 번 연결해 주세요.")
     need(evalwb.count_blocks(d["sheet"]) > 0, "블록이 하나도 없어요. 먼저 평가를 만들어 주세요.")
-    count = body.get("count") or 0
+    common = evalselfseat.is_common(d)   # 설문: 인증코드 없이 공통 QR 하나(학생이 학번·이름으로, 2026-12-16)
+    apiself.rules_first(app, d)
+    count = 0 if common else body.get("count") or 0
     need(isinstance(count, int) and 0 <= count <= evalcloud.MAX_SEATS, f"학생 수는 0~{evalcloud.MAX_SEATS}명이에요")
+    name = evalroster.norm(text_field(body.get("class_name"), "반 이름", 40, False)) if body.get("class_name") else ""
+    rows = evalroster.for_class(app.db, app.config, name) if name and not d["eval_id"] and count else []
+    if rows:   # 데스크 명렬에 있는 반은 그 학생 수만큼(2026-12-16 선생님 "명렬이 있는데 왜 명렬은 참고 안해?")
+        count = min(len(rows), evalcloud.MAX_SEATS)
     try:
         sheet = evalwb.student_sheet(d["sheet"], d["title"])
         r = app.evalcloud.publish(d["title"], sheet, count=count, eval_id=d["eval_id"])
@@ -144,9 +157,18 @@ def evalwb_publish(app, q, body, did):
     except evalcloud.EvalCloudError as e:
         raise ApiError(502 if e.kind == "offline" else 400, str(e))
     evalwb.set_eval_id(app.db, d["id"], r["eval_id"])
-    name = text_field(body.get("class_name"), "반 이름", 40, False) if body.get("class_name") else ""
     if name and not d["eval_id"]:
         selfeval.add_class(app.db, d["id"], r["eval_id"], name)   # 처음 올릴 때 적은 반 이름(0.6.170 반 칩)
+        if rows:
+            try:
+                apiself.fill_roster(app, d, r["eval_id"], name)
+            except evalcloud.EvalCloudError as e:
+                raise ApiError(502 if e.kind == "offline" else 400, str(e))
+    try:
+        apiself.sync_entry(app, d)   # 설문이면 모든 반에 '학번·이름으로 들어가기'와 반 길
+    except ApiError as e:
+        raise ApiError(e.status, f"올렸지만 학번·이름 입장을 켜지 못했어요. {e.message}" if e.status == 400
+                       else "올렸지만 학번·이름 입장을 켜지 못했어요. 인터넷을 확인하고 [⟳ 고친 문항 다시 올리기]를 눌러 주세요.")
     app.db.log(f"평가 작업대: 평가 올림({len(r['codes'])}자리)")
     return {**r, "cloud_eval": _cloud_row(app, r["eval_id"]), "seats": _seats(app, r["eval_id"])}
 

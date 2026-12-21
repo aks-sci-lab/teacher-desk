@@ -11,7 +11,7 @@ description: teacher-desk 의 내장 한글 편집기(hwp·hwpx, rhwp 엔진 —
 1. `.agents/rules/hwp-editor.md` — 편집기 규칙 요약 (짧음).
 2. 이 폴더의 참고 파일 — 필요한 것만:
    - [architecture.md](architecture.md) — 어디에 무엇이 있나, 열기→그리기→커서→고치기→되돌리기→저장 흐름, 쪽 나눠 그리기, 배율.
-   - [engine-api.md](engine-api.md) — 쓰는 rhwp 함수, 단위(px·HWPUNIT·1/100pt), 좌표, 표 칸 경로, 그림 속성, 엔진 한계(0.9.1).
+   - [engine-api.md](engine-api.md) — 쓰는 rhwp 함수, 단위(px·HWPUNIT·1/100pt), 좌표, 표 칸 경로, 그림 속성, 엔진 한계(0.9.1·0.9.2, E1 에 0.9.2 로 올림).
    - [pitfalls.md](pitfalls.md) — 지난 버그·교훈 한 줄씩 (버전 붙음). **고치기 전에 꼭 훑기.**
    - [testing.md](testing.md) — 엔진 받기, 가짜 문서, 엔진 없는 가짜 doc 시험, Playwright 로 화면 확인, 무엇을 잴지.
    - [fake-doc.mjs](fake-doc.mjs) — 가짜 4쪽 문서(표·그림 든 hwpx) 만드는 도움 스크립트.

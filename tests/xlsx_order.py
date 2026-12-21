@@ -40,6 +40,33 @@ def _check_order(parent, order, where, errors, repeat_ok=True):
         last = i
 
 
+def _check_layout(root, name, errors):
+    """X3: <col> 묶음이 겹치지 않고 차례대로, sheetView 안은 pane → selection, 병합끼리 안 겹침."""
+    last_max = 0
+    for sec in root:
+        sname = _local(sec.tag)
+        if sname == "cols":
+            for col in sec:
+                lo, hi = int(col.get("min")), int(col.get("max"))
+                if lo > hi or lo <= last_max:
+                    errors.append(f"{name}: <col min={lo} max={hi}> 가 겹치거나 차례가 틀림")
+                last_max = max(last_max, hi)
+        elif sname == "sheetViews":
+            for sv in sec:
+                _check_order(sv, ["pane", "selection", "pivotSelection", "extLst"], f"{name} sheetView", errors,
+                             repeat_ok=True)
+                if sum(1 for ch in sv if _local(ch.tag) == "pane") > 1:
+                    errors.append(f"{name}: <pane> 가 둘 이상")
+        elif sname == "mergeCells":
+            boxes = []
+            for mc in sec:
+                a, _, b = (mc.get("ref") or "").partition(":")
+                (r1, c1), (r2, c2) = _col_num(a), _col_num(b or a)
+                if any(not (x[2] < r1 or x[0] > r2 or x[3] < c1 or x[1] > c2) for x in boxes):
+                    errors.append(f"{name}: 병합 {mc.get('ref')} 가 다른 병합과 겹침")
+                boxes.append((r1, c1, r2, c2))
+
+
 def _col_num(ref):
     m = re.match(r"([A-Z]+)(\d+)$", ref or "")
     if not m:
@@ -70,6 +97,7 @@ def check_xlsx(data):
             for once in ("sheetData", "cols", "mergeCells", "dimension", "sheetViews"):
                 if sum(1 for ch in root if _local(ch.tag) == once) > 1:
                     errors.append(f"{name}: <{once}> 가 둘 이상")
+            _check_layout(root, name, errors)
             sd = next((ch for ch in root if _local(ch.tag) == "sheetData"), None)
             last_r = 0
             for row in (sd if sd is not None else []):

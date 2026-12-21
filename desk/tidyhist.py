@@ -114,6 +114,73 @@ def trim_logs(log_dir, keep):
         old.unlink(missing_ok=True)
 
 
+# ---------------- 옮기는 도중 기록 ----------------
+PART = ".part"   # 옮기는 동안만 있는 파일: 첫 줄 = 기록 틀, 그 뒤 한 줄 = 옮기려는 파일 하나 (옮기기 '전'에 씀)
+
+
+class Journal:
+    """정리 한 번의 도중 기록 — 기록을 끝에 한 번만 쓰면, 옮기다 앱이 꺼졌을 때 거기까지 옮긴 것을 되돌릴 길이 없음."""
+
+    def __init__(self, log_dir, head):
+        self.path = Path(log_dir) / f"{head['at'].replace(':', '').replace(' ', '-')}_{head['id']}{PART}"
+        self.head, self.f = head, None
+
+    def add(self, **row):
+        if self.f is None:     # 옮길 것이 하나도 없으면 파일도 만들지 않음
+            self.path.parent.mkdir(parents=True, exist_ok=True)
+            self.f = open(self.path, "w", encoding="utf-8")
+            self.f.write(json.dumps(self.head, ensure_ascii=False) + "\n")
+        self.f.write(json.dumps(row, ensure_ascii=False) + "\n")
+        self.f.flush()
+
+    def sync(self):
+        if self.f:
+            os.fsync(self.f.fileno())   # 전원이 나가도 남게 (파일마다 하면 느려서 쉬는 틈에만)
+
+    def close(self, done=False):
+        """done: 보통 기록(.json)이 써졌으니 도중 기록은 지움. 아니면 남겨 둠 (다음에 recover 가 살림)."""
+        if self.f:
+            self.f.close()
+            self.f = None
+        if done:
+            self.path.unlink(missing_ok=True)
+
+
+def recover(log_dir, live=lambda: None):
+    """남아 있는 도중 기록(.part)을 보통 기록(.json)으로 바꿈 → [살린 기록]. 실제로 옮겨진 파일만 담음.
+    live(): 지금 옮기는 중인 도중 기록 자리 (그것은 건드리지 않음)."""
+    out = []
+    for part in sorted(Path(log_dir).glob("*" + PART)):
+        if part == live():
+            continue
+        rows = []
+        try:
+            for line in part.read_text(encoding="utf-8").splitlines():
+                try:
+                    rows.append(json.loads(line))
+                except ValueError:      # 쓰다 끊긴 마지막 줄
+                    continue
+        except OSError:
+            continue
+        head = rows[0] if rows and isinstance(rows[0], dict) and rows[0].get("id") else None
+        if head is None or any(Path(log_dir).glob(f"*_{head['id']}.json")):   # 틀이 없거나, 보통 기록이 이미 써짐
+            part.unlink(missing_ok=True)
+            continue
+        root = Path(head.get("folder") or "")
+        if not root.is_dir():           # 업무 폴더가 지금 안 보임 (USB·네트워크): 지우지 않고 다음에 다시
+            continue
+        rows = [r for r in rows[1:] if isinstance(r, dict)]
+        moves = [{"src": r["src"], "dst": r["dst"]} for r in rows
+                 if r.get("src") and r.get("dst") and (root / r["dst"]).exists() and not (root / r["src"]).exists()]
+        if moves:
+            record = {**head, "moves": moves, "made_dirs": [r["dir"] for r in rows if r.get("dir")],
+                      "undone": False, "partial": True}
+            part.with_suffix(".json").write_text(json.dumps(record, ensure_ascii=False, indent=1), encoding="utf-8")
+            out.append(record)
+        part.unlink(missing_ok=True)
+    return out
+
+
 # ---------------- 목록 ----------------
 def entries(db, org, days=DAYS, limit=LIMIT, budget=CHECK_BUDGET):
     """한 목록 [{id, kind, at, title, how, count, files, undone, can_undo, undoable, why, big}] (새것부터).

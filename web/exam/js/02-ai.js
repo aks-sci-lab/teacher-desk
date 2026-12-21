@@ -137,7 +137,7 @@ async function llm0(content,role,raw,o={}){const n=role=='think'&&sep2()?2:1,M=o
   if(Array.isArray(d))d=null;
   const ch=d?.choices?.[0],m=ch?.message||{},fr=String(ch?.finish_reason||'');let t=m.content;if(Array.isArray(t))t=t.map(x=>x?.text||'').join('');t=String(t??'');
   if(!t.trim()&&m.reasoning_content)t=String(m.reasoning_content);/* 일부 로컬 추론 모델은 답을 reasoning_content에만 넣음 */
-  if(!err&&!t.trim())err=fr=='length'?`AI 응답이 출력 길이 제한(${mt}토큰)에 걸려 비었습니다.`:/filter|safety|block/i.test(fr)?'AI가 안전 필터로 응답을 막았습니다(finish_reason='+fr+').':`AI가 빈 응답을 보냈습니다${fr?` (finish_reason=${fr})`:''}.`;
+  if(!err&&!t.trim())err=fr=='length'?`AI 응답이 출력 길이 제한${deskCx(n)?'':`(${mt}토큰)`}에 걸려 비었습니다.`:/* 업무 데스크 연결은 데스크가 정한 한도를 써서 숫자를 적지 않음 *//filter|safety|block/i.test(fr)?'AI가 안전 필터로 응답을 막았습니다(finish_reason='+fr+').':`AI가 빈 응답을 보냈습니다${fr?` (finish_reason=${fr})`:''}.`;
   logCall({n,M,content,d,ms:Date.now()-t0,tries:r?._tries||0,status:http,err,fr,role});
   if(err){last=err;
    if(FATAL[http]){const e=new Error(err);e.fatal=true;throw e}

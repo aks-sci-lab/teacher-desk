@@ -3,11 +3,15 @@
 // - 사진 개체 속성 창: 사진을 두 번 누르거나 고른 뒤 Enter (한글 [개체 속성]) — 크기·비율·배치·자리·바깥 여백·설명
 // - 사진 파일을 문서 위로 끌어 놓으면 놓은 자리에 넣음
 import { el, toast, guarded } from '../ui.js';
+import { showMenu } from '../ctxmenu.js';
 import * as C from '../hwp/caret.js';
 import * as CB from '../hwp/cellblock.js';
 import * as BL from './hwpblock.js';
 import * as RCV from './hwprowcol.js';
 import * as TT from './hwptext.js';
+import * as MEMO from './hwpmemo.js';
+import * as CLIP from './hwpclip.js';
+import * as PG from './hwppage.js';
 import * as TX from '../hwp/textops.js';
 import { TABLE, PIC } from '../hwp/core.js';
 
@@ -16,48 +20,7 @@ const HU_PER_MM = 7200 / 25.4;         // HWPUNIT ↔ mm
 const mm = px => Math.round(px / PX_PER_MM * 10) / 10;
 const WRAP = [['char', '글자처럼 취급'], ['Square', '어울림'], ['TopAndBottom', '자리 차지'], ['BehindText', '글 뒤로'], ['InFrontOfText', '글 앞으로']];
 
-// ---- 빠른 메뉴 ----
-let openMenu = null;
-export function closeMenu() { openMenu?.(); openMenu = null; }
-
-function popup(x, y, items) {
-    closeMenu();
-    const menu = el('div.hwp-ctx', { role: 'menu' });
-    for (const it of items) {
-        if (it === '-') { if (menu.lastChild && !menu.lastChild.classList.contains('sep')) menu.append(el('div.sep')); continue; }
-        if (!it) continue;
-        const why = it.need ? it.need() : true;
-        menu.append(el(`button${it.on ? '.on' : ''}`, {
-            type: 'button', role: 'menuitem', disabled: why !== true, title: why === true ? (it.tip || '') : why,
-            onclick: e => { e.stopPropagation(); closeMenu(); guarded(it.fn)(); },
-        }, el('span', it.label), it.keys ? el('kbd', it.keys) : null));
-    }
-    if (menu.lastChild?.classList.contains('sep')) menu.lastChild.remove();
-    document.body.append(menu);
-    // 화면 밖으로 나가지 않게
-    const r = menu.getBoundingClientRect();
-    menu.style.left = `${Math.max(4, Math.min(x, innerWidth - r.width - 6))}px`;
-    menu.style.top = `${Math.max(4, Math.min(y, innerHeight - r.height - 6))}px`;
-    const away = e => { if (!menu.contains(e.target)) closeMenu(); };
-    const esc = e => { if (e.key === 'Escape') { e.stopPropagation(); closeMenu(); } };
-    setTimeout(() => { document.addEventListener('pointerdown', away, true); document.addEventListener('keydown', esc, true); window.addEventListener('blur', closeMenu); }, 0);
-    openMenu = () => {
-        menu.remove();
-        document.removeEventListener('pointerdown', away, true);
-        document.removeEventListener('keydown', esc, true);
-        window.removeEventListener('blur', closeMenu);
-    };
-    menu.querySelector('button:not(:disabled)')?.focus({ preventScroll: true });
-}
-
-async function pasteText(ed) {
-    try {
-        const t = await navigator.clipboard.readText();
-        if (t) return ed.typeText(t);
-        toast('붙여 넣을 글이 없어요.');
-    } catch { toast('브라우저가 막았어요. Ctrl+V 를 눌러 붙여 넣으세요.'); }
-}
-
+// ---- 빠른 메뉴: 앱 공통 오른쪽 클릭 메뉴(ctxmenu.js — D1 2026-12-14 에 이 파일의 메뉴를 옮겨 합침) ----
 // 오른쪽 클릭: e 는 contextmenu 사건
 export function contextMenu(ed, e) {
     if (!ed.doc) return;
@@ -68,7 +31,7 @@ export function contextMenu(ed, e) {
         const pic = ed.curPic();
         if (!pic) return;
         const cur = PIC.wrapOf(ed.doc, pic), can = PIC.wrapChoices(pic);
-        return popup(e.clientX, e.clientY, [
+        return showMenu(e.clientX, e.clientY, [
             { label: '개체 속성…', keys: 'Enter', fn: () => picDialog(ed, pic), tip: '크기·배치·자리·여백 (사진 두 번 누르기)' },
             '-',
             ...WRAP.filter(([v]) => can.includes(v)).map(([v, n]) => ({ label: n, on: v === cur, fn: () => ed.picEdit(p => PIC.setWrap(ed.doc, p, v), true) })),
@@ -79,24 +42,26 @@ export function contextMenu(ed, e) {
     // 블록 안을 누르면 블록 그대로, 그 밖이면 누른 자리에 커서 (고른 글 위면 고른 것 그대로)
     const hit = ed.pageAtClient(e.clientX, e.clientY);
     const pos = hit && C.hit(ed.doc, hit.page, hit.x, hit.y);
-    const inBlock = ed.cellBlock && pos?.cell && CB.cellsIn(ed.doc, ed.cellBlock.b).some(k => k.cellIdx === pos.cell.path[0].cellIndex)
-        && `${pos.sec}|${pos.cell.pp}|${pos.cell.path[0].controlIndex}` === ed.cellBlock.b.table;
+    const inBlock = ed.cellBlock && pos?.cell && CB.tableKey(pos) === ed.cellBlock.b.table
+        && CB.cellsIn(ed.doc, ed.cellBlock.b).some(k => k.cellIdx === pos.cell.path[pos.cell.path.length - 1].cellIndex);
     if (!inBlock) {
         if (ed.cellBlock) BL.clear(ed);
         if (pos && !(ed.hasSel() && insideSel(ed, pos))) { ed.selectPic(null); ed.anchor = null; ed.setCaret(pos); ed.drawSelection(); }
     }
     const s = ed.curSlot();
-    const inCell = !!ed.cellBlock || s?.table != null;
+    const inCell = !!ed.cellBlock || s?.table != null || !!ed.caret?.cell;
     const sel = () => ed.hasSel() || '글을 먼저 고르세요';
     const merged = s?.table != null && ed.merged(s);
-    const plain = () => (!s || s.table == null ? '표 칸을 누르세요' : merged ? '칸이 합쳐진 표라 막아 두었어요 (한글에서 해 주세요)' : true);
-    const blockDo = fn => () => { if (!ed.cellBlock) { const b = s?.table != null && Number.isInteger(s.cellBox?.cellIdx) ? CB.blockOf(ed.doc, s.table, s.cellBox.cellIdx) : null; if (!b) return toast('표 칸을 먼저 누르세요.'); BL.set(ed, b, 1); } fn(); };
+    const plain = () => (!s || s.table == null ? (ed.caret?.cell ? '표 속 표는 줄·칸 추가를 아직 못 해요' : '표 칸을 누르세요') : merged ? '칸이 합쳐진 표라 막아 두었어요 (한글에서 해 주세요)' : true);
+    const blockDo = fn => () => { if (!ed.cellBlock) { const b = BL.blockAt(ed); if (!b) return toast('표 칸을 먼저 누르세요.'); BL.set(ed, b, 1); } fn(); };
     const va = ed.cellBlock ? CB.props(ed.doc, ed.cellBlock.b).verticalAlign : s ? TABLE.cellVAlign(ed.doc, s) : null;
     const n = ed.cellBlock ? CB.count(ed.doc, ed.cellBlock.b) : 0;
-    popup(e.clientX, e.clientY, [
-        !ed.cellBlock && { label: '잘라내기', keys: 'Ctrl+X', need: sel, fn: () => ed.copySelection(true) },
-        !ed.cellBlock && { label: '복사하기', keys: 'Ctrl+C', need: sel, fn: () => ed.copySelection(false) },
-        !ed.cellBlock && { label: '붙이기', keys: 'Ctrl+V', need: () => !!ed.caret || '붙일 자리를 누르세요', fn: () => pasteText(ed) },
+    const memo = !ed.cellBlock && MEMO.memoAt(ed, pos || ed.caret);   // 12-15 메모를 단 글 위면 보기·지우기
+    showMenu(e.clientX, e.clientY, [
+        { label: '잘라내기', keys: 'Ctrl+X', need: () => !!ed.cellBlock || sel(), fn: () => CLIP.copy(ed, true) },
+        { label: '복사하기', keys: 'Ctrl+C', need: () => !!ed.cellBlock || sel(), fn: () => CLIP.copy(ed, false) },
+        { label: '붙이기', keys: 'Ctrl+V', need: () => !!(ed.caret || ed.cellBlock) || '붙일 자리를 누르세요', fn: () => CLIP.menuPaste(ed) },
+        !ed.cellBlock && { label: '골라 붙이기…', keys: 'Ctrl+Alt+V', need: () => !!ed.caret || '붙일 자리를 누르세요', fn: () => CLIP.pickPaste(ed) },
         '-',
         { label: '글자 모양…', keys: 'Alt+L', fn: () => ed.charDialog() },
         { label: '문단 모양…', keys: 'Alt+T', fn: () => ed.paraDialog() },
@@ -105,7 +70,10 @@ export function contextMenu(ed, e) {
         !ed.cellBlock && s && { label: '문단 번호 (1. 2. 3.)', on: TX.headOf(ed.doc, s) === 'Number', fn: () => ed.tool(x => TX.setHead(ed.doc, x, 'Number')) },
         !ed.cellBlock && s && { label: '글머리표 (●)', on: TX.headOf(ed.doc, s) === 'Bullet', fn: () => ed.tool(x => TX.setHead(ed.doc, x, 'Bullet')) },
         !inCell && { label: '쪽 나누기', keys: 'Ctrl+Enter', need: () => !!ed.caret || '나눌 자리를 누르세요', fn: () => TT.pageBreak(ed) },
+        !ed.cellBlock && { label: '쪽 모양…', keys: 'F7', fn: () => PG.open(ed, 'paper'), tip: '편집 용지(용지·가로/세로·여백)·쪽 번호·머리말·꼬리말' },
         { label: '찾아 바꾸기…', keys: 'Ctrl+H', fn: () => TT.findPanel(ed, true) },
+        memo ? { label: '메모 보기·고치기…', fn: () => MEMO.open(ed, memo.id) } : !ed.cellBlock && { label: '메모 넣기…', need: () => !!ed.caret || '메모를 달 글을 누르세요', fn: () => MEMO.startNew(ed), tip: '고른 글(없으면 커서 자리)에 메모 달기' },
+        memo && { label: '메모 지우기', fn: guarded(() => { ed.change(() => MEMO.removeMemo(ed, memo.id)); toast('메모를 지웠어요.', 'ok', 6000, { action: { label: '되돌리기', onClick: () => ed.undo() } }); }) },
         '-',
         inCell && !ed.cellBlock && { label: '칸 블록', keys: 'F5', fn: () => BL.start(ed, 1), tip: '여러 칸을 골라 한꺼번에 (방향키·끌기로 넓히기)' },
         ed.cellBlock && n > 1 && { label: '셀 합치기', keys: 'M', fn: () => BL.act(ed, (d, b) => CB.merge(d, b)) },
@@ -120,7 +88,7 @@ export function contextMenu(ed, e) {
         inCell && !ed.cellBlock && { label: '오른쪽에 칸 추가', need: plain, fn: () => ed.tool(x => TABLE.colRight(ed.doc, x)) },
         inCell && { label: ed.cellBlock ? '고른 줄·칸 지우기…' : '줄·칸 지우기…', keys: ed.cellBlock ? 'Delete' : 'Alt+Delete', fn: () => RCV.dialog(ed), tip: '줄·칸·글만·표 통째로 중에서 골라 지우기 (합친 칸 표도 돼요)' },
         ed.cellBlock && { label: '고른 칸 글 지우기', keys: 'Backspace', fn: () => BL.act(ed, (d, b) => CB.clearText(d, b)) },
-        !inCell && s?.kind === 'para' && { label: '표 만들기…', keys: 'Ctrl+M', fn: () => ed.tableDialog() },
+        !inCell && s?.kind === 'para' && { label: '표 만들기…', keys: 'Ctrl+N,T', fn: () => ed.tableDialog() },
         !ed.cellBlock && { label: '사진 넣기…', fn: () => ed.pictureDialog() },
     ]);
 }

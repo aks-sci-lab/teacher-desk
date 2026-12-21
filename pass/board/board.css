@@ -29,7 +29,7 @@ body { font-size: 22px; }
 .bd-row.next { background: var(--acc-soft); }
 .bd-empty { padding: 40px; text-align: center; color: var(--muted); }
 /* 연결 번호 넣기(처음 한 번): 칸 6개 + 손가락으로 누르는 숫자 판 */
-.bd-pair { max-width: 620px; margin: 40px auto; text-align: center; }
+.bd-pair { max-width: 760px; margin: 40px auto; text-align: center; }
 .bd-code { display: flex; justify-content: center; gap: 12px; margin: 24px 0 8px; }
 .bd-code span { width: 64px; height: 80px; border-radius: 14px; border: 1.5px solid var(--line); display: grid; place-items: center; font-size: 40px; font-weight: 800; }
 .bd-code span.on { border-color: var(--acc); color: var(--acc); }
@@ -37,3 +37,9 @@ body { font-size: 22px; }
 .bd-pad .btn.big { min-height: 72px; font-size: 30px; border-radius: 16px; }
 .bd-pad .btn.big:active { transform: scale(.97); }
 .bd-file { display: inline-flex; align-items: center; gap: 10px; min-height: 64px; padding: 0 22px; border-radius: 16px; border: 1.5px dashed var(--line); color: var(--muted); font-size: 22px; }
+/* 휴대폰 QR 로 열기(12-15): 큰 QR + 세 줄 안내, 번호는 아래 접힌 칸 */
+.bd-scan { display: flex; align-items: center; justify-content: center; gap: 28px; margin: 20px 0 8px; flex-wrap: wrap; }
+.bd-qr { width: 280px; height: 280px; image-rendering: pixelated; border-radius: 12px; background: #fff; }
+.bd-how { text-align: left; font-size: 24px; line-height: 1.9; margin: 0; padding-left: 1.4em; }
+.bd-more { margin-top: 18px; }
+.bd-more summary { cursor: pointer; min-height: 48px; color: var(--muted); font-size: 20px; }

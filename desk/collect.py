@@ -28,15 +28,20 @@ def content_hash(text):
     return hashlib.sha256(" ".join(text.split()).encode("utf-8")).hexdigest()
 
 
-def add_text_item(db, source, text, title=None, received_at=None, file_path=None, ref=None, images=None):
+def add_text_item(db, source, text, title=None, received_at=None, file_path=None, ref=None, images=None,
+                  same_time=False):
     """글 하나를 분석해 수신함에 저장. 같은 내용이 이미 있으면 None.
+    same_time(받은 시각이 분명한 쿨메신저 쪽지): 내용과 받은 시각이 둘 다 같아야 같은 글 — 매주 같은 글로 오는
+    공지가 두 번째부터 버려지던 것. 같은 쪽지를 다시 읽으면(경로 바뀜·다시 읽기) 시각도 같아 여전히 한 번만.
     source 가 'cool_sent'(내가 보낸 쪽지)이면 일정 후보·알림·AI 요약에 쓰지 않고 읽은 것으로 저장."""
     text = fix_surrogates(text).strip()
     title = fix_surrogates(title) if title else title
     if not text:
         return None
     h = content_hash(text)
-    if db.one("SELECT id FROM items WHERE content_hash = ?", (h,)):
+    same_time = bool(same_time and received_at)
+    if db.one("SELECT id FROM items WHERE content_hash = ?" + (" AND received_at = ?" if same_time else ""),
+              (h, received_at) if same_time else (h,)):
         return None
     received_at = received_at or now_str()
     ref = ref or datetime.strptime(received_at[:10], "%Y-%m-%d").date()
@@ -44,7 +49,7 @@ def add_text_item(db, source, text, title=None, received_at=None, file_path=None
     if source == "cool_sent":
         analysis = {**analysis, "events": []}   # 내가 쓴 글의 날짜는 일정이 아님
     item_id = db.add_item(source, analysis["title"], text, received_at, analysis,
-                          content_hash=h, file_path=file_path, images=images)
+                          content_hash=h, file_path=file_path, images=images, same_time=same_time)
     if item_id is None:
         return None
     if source == "cool_sent":
@@ -127,7 +132,7 @@ def _inside(fp, roots):
     return None
 
 
-# 에듀파인에서 내려받은 파일 이름 앞의 '(천상고등학교-13551 (본문) 울산광역시교육청 중등교육과) '
+# 에듀파인에서 내려받은 파일 이름 앞의 '(한결고등학교-13551 (본문) 한결광역시교육청 중등교육과) '
 P_EDU_PREFIX = re.compile(r"^\([^()]*\((?:본문|붙임\s*\d*|첨부\s*\d*)\)[^)]*\)\s*")
 
 
@@ -257,7 +262,7 @@ def archive_tool_items(db):
 
 
 def folder_title(text, path):
-    """쿨메신저 폴더 파일의 제목: '제목' 줄, 첫 줄이 너무 짧으면('2027년 울산과학관') 파일 이름."""
+    """쿨메신저 폴더 파일의 제목: '제목' 줄, 첫 줄이 너무 짧으면('2027년 한결과학관') 파일 이름."""
     title = extract.subject_line(text)
     if title:
         return title
@@ -325,13 +330,31 @@ def scan_folder(db, source, folder, stats, retry_failed=False):
                                    f"(예: {', '.join(names[:3])} …)")
 
 
+def _known(seen, st, retry_failed):
+    """이미 읽었고 그 뒤로 바뀌지 않은 파일인지 (읽다 실패한 파일은 '지금 수집' 때만 다시)."""
+    return bool(seen) and seen["mtime"] == st.st_mtime and seen["size"] == st.st_size and not (seen["error"] and retry_failed)
+
+
+def _todo(files, seen_rows, retry_failed):
+    """이번에 살펴볼 파일(오래된 것부터 정렬된 files 에서). 가장 새 MAX_FILES_PER_RUN 개를 먼저 보고,
+    거기서 읽을 것이 적어 몫이 남으면 그보다 오래된 파일 중 아직 안 읽은 것을 새것부터 그만큼 더 봄.
+    전에는 새 500개만 보아, 파일이 500개 넘는 폴더의 오래된 파일은 영영 읽지 않았음 (코드 분석 리포트 2026-12-14)."""
+    recent = files[-MAX_FILES_PER_RUN:]
+    older = files[:-MAX_FILES_PER_RUN]
+    if not older:
+        return recent
+    room = MAX_FILES_PER_RUN - sum(1 for st, p in recent if not _known(seen_rows.get(str(p)), st, retry_failed))
+    if room <= 0:
+        return recent
+    return recent + [f for f in older if not _known(seen_rows.get(str(f[1])), f[0], retry_failed)][-room:]
+
+
 def _scan_files(db, source, files, seen_rows, moved_from, w, stats, failed, stream, retry_failed):
     cloud_reads = stream_reads = 0
-    for st, path in files[-MAX_FILES_PER_RUN:]:
+    for st, path in _todo(files, seen_rows, retry_failed):
         key = str(path)
         seen = seen_rows.get(key)
-        if seen and seen["mtime"] == st.st_mtime and seen["size"] == st.st_size \
-                and not (seen["error"] and retry_failed):
+        if _known(seen, st, retry_failed):
             continue
         if not seen and _take_moved(w, moved_from, key, st):
             stats["moved"] = stats.get("moved", 0) + 1   # 0.6.32 옮긴 파일: 다시 읽지 않고 경로만 바꿈
@@ -422,7 +445,7 @@ def squash(s):
 def cool_title(title, body):
     """쿨메신저 쪽지 제목.
     쿨메신저는 제목을 따로 안 쓰면 본문 앞 30글자 정도를 줄바꿈 없이 이어 제목으로 둠
-    ('2027년 인사자문위원 선출 안내 안녕하세요~ 안내드립', '안광수님이 보낸글 >>2026/11/30 15:35:4').
+    ('2027년 인사자문위원 선출 안내 안녕하세요~ 안내드립', '안지훈님이 보낸글 >>2026/11/30 15:35:4').
     그런 제목이면 본문 첫머리 줄로 (답장 머리줄은 빼고, 새로 쓴 글이 없으면 '답장: 예전 글 첫 줄'). 0.6.34
     보낸 사람이 직접 쓴 제목('[협조] …', '설문')은 그대로 두되, 본문 첫 줄이 그 제목으로 시작하면 첫 줄로."""
     if not title:
@@ -480,7 +503,7 @@ def scan_cool_sent(db, path, stats):
     for m in memos:
         received = (m["when"] or datetime.now()).strftime("%Y-%m-%d %H:%M:%S")
         add_text_item(db, "cool_sent", cool_sent_text(m), title=cool_title(m["title"], m["body"]), received_at=received,
-                      file_path=f"{path}#sent:{m['rowid']}", images=m.get("images") or [])
+                      file_path=f"{path}#sent:{m['rowid']}", images=m.get("images") or [], same_time=bool(m["when"]))
     if top is not None:
         db.set_meta(key, top)
 
@@ -692,7 +715,7 @@ def scan_cool_memo(db, name, stats, path=""):
         received = (m["when"] or datetime.now()).strftime("%Y-%m-%d %H:%M:%S")
         sent = m.get("mine")
         res = add_text_item(db, "cool_sent" if sent else "cool", text, title=cool_title(m["title"], m["body"]), received_at=received,
-                            file_path=f"{path}#{m['rowid']}", images=m.get("images") or [])
+                            file_path=f"{path}#{m['rowid']}", images=m.get("images") or [], same_time=bool(m["when"]))
         if res:   # 12-09 원문처럼 보이게: 표·굵게·밑줄·색·링크를 걸러 둔 원문 (desk/memohtml.py)
             memohtml.save(db, res["id"], m.get("raw"))
         if res and not sent:   # 내가 보낸 쪽지는 새 자료 수·알림에 세지 않음

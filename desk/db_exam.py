@@ -44,4 +44,53 @@ CREATE TABLE IF NOT EXISTS eval_absence (
     updated_at TEXT NOT NULL,
     PRIMARY KEY (area_id, cls, no)
 );
+
+-- 과목 세특 한 번에 쓰기(2026-12-16, desk/seteuk.py): 과목·학기마다 학생 한 명에 세특 한 편(이 PC 에만)
+CREATE TABLE IF NOT EXISTS eval_seteuk (
+    subject_id INTEGER NOT NULL,      -- eval_subject.id
+    year INTEGER NOT NULL,            -- 학년도
+    term INTEGER NOT NULL,            -- 학기 1·2
+    cls TEXT NOT NULL,                -- 맞춘 반 이름(evalrun.norm_class)
+    no INTEGER NOT NULL,              -- 반 안 번호
+    text TEXT NOT NULL DEFAULT '',    -- 세특 글(AI 초안이나 선생님이 고친 글)
+    basis TEXT NOT NULL DEFAULT '[]', -- 근거 [{src: 자료 열쇠, note}] JSON
+    memo TEXT NOT NULL DEFAULT '',    -- 선생님 관찰 메모(AI 에 같이 감)
+    edited INTEGER NOT NULL DEFAULT 0,-- 선생님이 글을 고쳤으면 1
+    sig TEXT NOT NULL DEFAULT '',     -- 쓸 때 근거 자료 지문(바뀌면 화면에 '자료 바뀜')
+    model TEXT NOT NULL DEFAULT '',
+    updated_at TEXT NOT NULL,
+    PRIMARY KEY (subject_id, year, term, cls, no)
+);
+
+-- 세특 근거로 더한 자료(2026-12-16, desk/seteuk_src.py): 자기 평가서 웹앱(selfs)에서 불러온 글 · 엑셀·CSV 표
+CREATE TABLE IF NOT EXISTS eval_seteuk_src (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    subject_id INTEGER NOT NULL,
+    year INTEGER NOT NULL,
+    term INTEGER NOT NULL,
+    kind TEXT NOT NULL,               -- selfweb(자기 평가서 웹앱) · file(표 파일)
+    ref TEXT NOT NULL DEFAULT '',     -- selfweb: 서식 번호, file: 파일 이름
+    title TEXT NOT NULL DEFAULT '',
+    rows TEXT NOT NULL DEFAULT '[]',  -- [{cls, no, name, lines: [[머리, 글]]}] JSON
+    updated_at TEXT NOT NULL
+);
+
+-- 공통 QR 설문(2026-12-16 선생님 "일련번호 없애고 큐알코드 하나만으로, 이름과 학번을 입력"): 학생 기기가 스스로 만든 자리의
+-- 학번(sid)·이름 지문(nh = SHA-256(평가|학번|이름) 앞 12자, 이름 자체는 클라우드에 없음). 데스크가 전체 명렬과 맞춰 eval_seat.label 을 붙임
+CREATE TABLE IF NOT EXISTS eval_selfseat (
+    eval_id TEXT NOT NULL,
+    code TEXT NOT NULL,
+    sid TEXT NOT NULL,
+    nh TEXT NOT NULL DEFAULT '',
+    PRIMARY KEY (eval_id, code)
+);
+
+-- 답 받아 오기 기준(2026-12-21 선생님 "응답한 답을 받아오지 못해"): 이 자리의 답 문서를 마지막으로 읽었을 때 클라우드 savedAt.
+-- eval_seat.saved_at 은 자리표 새로 고침(evalseats.refresh, 30초마다)도 바꾸므로 그것과 견주면 답을 영영 안 읽었음
+CREATE TABLE IF NOT EXISTS eval_pulled (
+    eval_id TEXT NOT NULL,
+    code TEXT NOT NULL,
+    saved_at TEXT NOT NULL DEFAULT '',
+    PRIMARY KEY (eval_id, code)
+);
 """

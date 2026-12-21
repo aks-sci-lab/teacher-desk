@@ -3,6 +3,7 @@
 // 쪽 오른쪽 빈 자리의 이 칸 하나로 모음. 자리가 넉넉하면(24인치) 늘 펼쳐 두고, 좁으면(노트북) 오른쪽 위 작은 단추 → 밀려나오는 칸.
 import { api } from '../api.js';
 import { el, clear, guarded, toast, download } from '../ui.js';
+import { icon } from '../icons.js';
 import { on } from '../shell.js';
 import { bindDropZone } from '../filedrag.js';
 import { startFormChat } from '../aidock.js';
@@ -71,17 +72,15 @@ export function mountShelf(ed) {
             done();
         }) });
     const startTile = (ico, label, tip, fn) => el('button.hwp-shelf-tile', { type: 'button', title: tip, onclick: guarded(async e => { await fn(e); done(); }) },
-        el('span.ico', ico), el('span', label));
+        el('span.ico', icon(ico)), el('span', label));   // 선 아이콘 (디자인 개편 P3)
     const start = el('section.hwp-shelf-sec',
         el('h4', '새로 시작', el('button.hwp-shelf-fold', { type: 'button', title: '이 칸 접기 (오른쪽 위 단추로 다시 열기)', onclick: () => (shelf.classList.contains('drawer') ? drawer(false) : setFold(true)) }, '접기 ›')),
         el('div.hwp-shelf-tiles', { style: 'position: relative' },
-            startTile('📄', '새 한글', '빈 한글 문서를 새 탭으로', () => openBlank()),
-            startTile('📊', '새 엑셀', '빈 엑셀 문서를 새 탭으로', async () => (await xlsxMod()).openBlankXlsx()),
-            startTile('📂', '양식에서', "'양식'·'서식' 폴더·업무 폴더의 한글 파일을 복사본으로", e => pickForm(e.currentTarget)),
+            startTile('doc', '새 한글', '빈 한글 문서를 새 탭으로', () => openBlank()),
+            startTile('table', '새 엑셀', '빈 엑셀 문서를 새 탭으로', async () => (await xlsxMod()).openBlankXlsx()),
+            startTile('folder', '양식에서', "'양식'·'서식' 폴더·업무 폴더의 한글 파일을 복사본으로", e => pickForm(e.currentTarget)),
             el('button.hwp-shelf-tile', { type: 'button', title: '내 PC 의 한글(.hwp · .hwpx)·엑셀(.xlsx) 파일 열기', onclick: () => localInput.click() },
-                el('span.ico', '💻'), el('span', '내 PC 파일')),
-            el('button.hwp-shelf-tile.wide', { type: 'button', title: '에듀파인 품의: 살 물건 모으기·합계·표 복사 (떠 있는 창)',
-                onclick: guarded(async () => { await (await import('./pumui.js')).openPumui(); done(); }) }, el('span.ico', '🧾'), el('span', '품의 (살 물건 모으기)')),
+                el('span.ico', icon('pc')), el('span', '내 PC 파일')),
             localInput),
         el('p.hwp-shelf-hint', '⬇ 한글 파일(.hwp · .hwpx)을 문서 위에 끌어 놓아도 열려요'));
 
@@ -107,11 +106,11 @@ export function mountShelf(ed) {
         onReject: msg => toast(msg, 'error'),
     });
     const aiSec = el('section.hwp-shelf-sec',
-        el('h4', '✦ AI 로 쓰기'),
+        el('h4', 'AI 로 쓰기'),
         ask,
         el('div.hwp-shelf-row',
-            el('button.btn.small.primary', { type: 'button', title: '오른쪽 AI 채팅창에서 초안을 써요 (Ctrl+Enter)', onclick: goAsk }, '✦ 초안 쓰기'),
-            el('button.btn.small', { type: 'button', title: '내 PC 의 양식 파일을 골라 AI 로 채우기', onclick: () => formInput.click() }, '💻 양식 올리기'),
+            el('button.btn.small.primary', { type: 'button', title: '오른쪽 AI 채팅창에서 초안을 써요 (Ctrl+Enter)', onclick: goAsk }, icon('spark'), '초안 쓰기'),
+            el('button.btn.small', { type: 'button', title: '내 PC 의 양식 파일을 골라 AI 로 채우기', onclick: () => formInput.click() }, icon('pc'), '양식 올리기'),
             formInput),
         el('div', { style: 'position: relative' }, fillDrop));
 
@@ -130,7 +129,7 @@ export function mountShelf(ed) {
         const xlsx = /\.xlsx$/i.test(o.name);
         const take = el('button.hwp-shelf-mini', { type: 'button', title: '내 PC 로 받기', 'aria-label': '받기', onclick: guarded(async () => download(await outputBytes(o.name), o.name)) }, '⬇');
         // D-a 만든 문서를 쪽지에: 💬 칸 '✉ 새 쪽지'에 붙여 열림 (받는 사람·내용은 선생님이, 보내기도 선생님이)
-        const mail = el('button.hwp-shelf-mini', { type: 'button', title: '이 문서를 붙여 새 쪽지 쓰기 (답장에 붙이려면 쪽지 창 쓰기 칸의 📎 열린 문서 붙이기)', 'aria-label': '쪽지로',
+        const mail = el('button.hwp-shelf-mini', { type: 'button', title: '이 문서를 붙여 새 쪽지 쓰기 (답장에 붙이려면 쪽지 창 쓰기 칸의 📎 열린 문서 첨부)', 'aria-label': '쪽지로',
             onclick: guarded(async () => (await import('./messenger.js')).writeWithFiles([{ output: o.name, name: o.name }])) }, '✉');
         const toEval = sendEval && /\.(hwpx?|docx|pdf|txt)$/i.test(o.name)
             ? el('button.hwp-shelf-mini', { type: 'button', title: '이 문서를 수행평가로 — [평가] 에 새 평가가 열려요', 'aria-label': '수행평가로 보내기',
@@ -165,7 +164,7 @@ export function mountShelf(ed) {
         data = { outputs: docs?.outputs || [], forms: forms?.forms || [], recent: forms?.recent || [], folder: !!forms?.folder };
         await draw();
     };
-    const listSec = el('section.hwp-shelf-sec.grow', el('h4', '🗂 문서 목록'), seg, list);
+    const listSec = el('section.hwp-shelf-sec.grow', el('h4', '문서 목록'), seg, list);
 
     clear(body, start, aiSec, listSec);
     const ro = new ResizeObserver(() => layout());

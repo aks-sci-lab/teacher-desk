@@ -10,12 +10,15 @@ let n = 0;
 
 function show(raw, focus) {
     const y = window.scrollY;
+    const at = view ? view.step() : 0;   // 블록을 고쳐 다시 그려도 보던 문항에 머묾
     view?.destroy();
     let sheet;
     // 0.6.177: 블록이 아직 없을 때 개발자식 문구 대신 다음에 할 일을 알려 줌
     try { sheet = normalizeSheet(raw); } catch { view = null; showEmpty(); return; }
     view = mountSheet(app, sheet, {
         meta: '미리보기 · 인증 ABC123',
+        paged: raw?.mode !== 'paper',   // 종이 활동지는 한 쪽에 모두, 태블릿·자기 평가서는 한 화면에 한 문항씩
+        startStep: at,
         askAI: async () => { await new Promise(r => setTimeout(r, 400)); return demoReply(n++); },
         submit: async () => ({ at: Date.now() }),
     });

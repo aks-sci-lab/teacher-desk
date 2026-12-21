@@ -49,7 +49,7 @@
 .msgr .md-empty { margin: auto; }
 .msgr .md-title { margin: 10px 12px 4px; }
 .msgr .md-ai { margin: 0 12px 6px; padding: 6px 10px; background: var(--accent-soft); border-radius: var(--r-sm); font-size: var(--t-sm); }
-.msgr .md-body { margin: 0 12px; white-space: pre-wrap; word-break: break-word; line-height: 1.55; flex: 1; }
+.msgr .md-body { margin: 0 12px; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.55; flex: 1; }
 .msgr .md-files { margin: 8px 12px 0; padding: 8px 10px; background: var(--surface-2); border-radius: var(--r-sm); }
 .msgr .md-actions { display: flex; flex-wrap: wrap; gap: 6px; padding: 10px 12px 8px; margin-top: 6px; }
 .msgr .md-scroll > p.small { margin: 0 12px 10px; }
@@ -137,7 +137,7 @@ body.desk-file-dragging #mdock-rail { position: relative; z-index: 36; }
 #mpop.msgr { position: fixed; z-index: 41; top: calc(var(--top-h, 0px) + 10px); left: calc(var(--mdock-w) + 10px);
     width: min(400px, calc(100vw - 24px)); height: auto; max-height: calc(100vh - var(--top-h, 0px) - 22px); min-height: 0; padding: 0;
     display: flex; flex-direction: column; background: var(--surface); border: 1px solid var(--line-strong, var(--line)); border-radius: var(--r-lg);
-    box-shadow: 0 14px 40px rgba(16, 24, 40, .24); overflow: hidden; animation: mpop-in .16s ease-out; }
+    box-shadow: var(--shadow-float); overflow: hidden; animation: mpop-in .16s ease-out; }
 #mpop[hidden] { display: none; }
 #mpop.behind { z-index: 34; }   /* 문서 창(35)을 누르면 그 아래로, 팝업을 누르면 다시 위로 */
 #mpop.moving { opacity: .94; box-shadow: 0 20px 50px rgba(16, 24, 40, .3); }
@@ -154,7 +154,7 @@ body.desk-file-dragging #mdock-rail { position: relative; z-index: 36; }
 #mpop .mc { flex: none; max-height: none; padding: 6px 10px 8px; }
 #mpop .mc.tall { flex: none; border-top: 0; }
 #mpop .mc.tall .mc-body { flex: none; min-height: 150px; }
-@keyframes mpop-in { from { transform: translateY(6px); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes mpop-in { from { scale: .96; opacity: 0; } }   /* 12-16 아래에서 올라오지 않고 제자리에서 나타남 */
 body:has(#mpop:not([hidden])) #mnotify { visibility: hidden; }
 .msgr .md-file.open { white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; text-align: left; cursor: pointer; color: var(--ink); font: inherit; font-size: var(--t-sm); }
 .msgr .md-file.open:hover { border-color: var(--accent); background: var(--accent-soft); }
@@ -176,7 +176,7 @@ body:has(#mpop:not([hidden])) #mnotify { visibility: hidden; }
 #mnotify > * { pointer-events: auto; }
 body:has(#mdock.slid) #mnotify { left: calc(var(--mdock-w) + 12px); }
 .mn-card { background: var(--surface); border: 1px solid var(--line-strong, var(--line)); border-radius: var(--r-lg);
-    box-shadow: 0 12px 36px rgba(16, 24, 40, .22); padding: 8px 10px 10px 12px; cursor: pointer; animation: mn-in .2s ease-out; }
+    box-shadow: var(--shadow-float); padding: 8px 10px 10px 12px; cursor: pointer; animation: mn-in .2s ease-out; }
 .mn-card:hover { border-color: var(--accent); }
 @keyframes mn-in { from { transform: translateX(-16px); opacity: 0; } to { transform: none; opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .mn-card { animation: none; } }
@@ -315,7 +315,7 @@ body:has(#mdock.slid) #mnotify { left: calc(var(--mdock-w) + 12px); }
 .msgr .md-chat-more { align-self: center; }
 .msgr .md-bub-row { display: flex; align-items: flex-end; gap: var(--sp-1); max-width: 100%; }
 .msgr .md-bub-row.me { flex-direction: row-reverse; }
-.msgr .md-bub { display: block; max-width: 82%; min-width: 0; text-align: left; font: inherit; color: var(--ink); white-space: pre-wrap; word-break: break-word;
+.msgr .md-bub { display: block; max-width: 82%; min-width: 0; text-align: left; font: inherit; color: var(--ink); white-space: pre-wrap; overflow-wrap: anywhere;
     padding: var(--sp-2) var(--sp-3); border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--surface); cursor: pointer; }
 .msgr .md-bub.me { background: var(--accent-soft); border-color: transparent; }
 .msgr button.md-bub:hover { border-color: var(--accent); }
@@ -341,14 +341,14 @@ body:has(#mdock.slid) #mnotify { left: calc(var(--mdock-w) + 12px); }
 .msgr .md-quote-head:hover { color: var(--accent); }
 .msgr .md-quote-list { display: flex; flex-direction: column; gap: var(--sp-2); margin-top: var(--sp-1); }
 .msgr .md-quote-list[hidden] { display: none; }
-.msgr .md-quote { padding-left: var(--sp-3); border-left: 3px solid var(--line-strong); white-space: pre-wrap; word-break: break-word; }
+.msgr .md-quote { padding-left: var(--sp-3); border-left: 3px solid var(--line-strong); white-space: pre-wrap; overflow-wrap: anywhere; }
 
 /* 첨부 받는 중: 화면 가운데 작은 카드 (선생님 2026-12-08 "화면 가운데에 잘 보이도록") */
 .center-busy {
     position: fixed; left: 50%; top: 42%; transform: translate(-50%, -50%); z-index: 60;
     display: flex; align-items: center; gap: var(--sp-3); max-width: min(520px, 90vw);
     padding: 16px 20px; border-radius: var(--r-lg); background: var(--surface); color: var(--ink);
-    border: 1px solid var(--line); box-shadow: 0 12px 36px rgba(0,0,0,.22); cursor: pointer;
+    border: 1px solid var(--line); box-shadow: var(--shadow-float); cursor: pointer;
 }
 .center-busy b { display: block; word-break: break-all; }
 .center-busy-sub { color: var(--muted); font-size: var(--t-sm); margin-top: 2px; }

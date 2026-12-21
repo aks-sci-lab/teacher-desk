@@ -5,7 +5,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 
-const SRC = fs.readFileSync(path.join(__dirname, '..', 'web', 'exam', 'js', '18-tablet.js'), 'utf8');
+const SRC = fs.readFileSync(path.join(__dirname, '..', 'web', 'exam', 'js', '19-tablet.js'), 'utf8');
 const ctx = vm.createContext({});
 vm.runInContext(SRC, ctx);
 const TK = vm.runInContext('TK', ctx);
@@ -121,5 +121,5 @@ test('태블릿 평가 채점 글 머리: 손글씨 전사본 → 태블릿에 �
     assert.equal(parts[1].type, 'image_url');
     // 04-grade.js 에 같은 말이 그대로 있어야 바꿀 수 있음
     const G = fs.readFileSync(path.join(__dirname, '..', 'web', 'exam', 'js', '04-grade.js'), 'utf8');
-    assert.ok(G.split(vm.runInContext('TK.HW', c)).length >= 3, '04-grade.js 의 손글씨 머리 문구가 바뀌면 18-tablet.js TK.HW 도');
+    assert.ok(G.split(vm.runInContext('TK.HW', c)).length >= 3, '04-grade.js 의 손글씨 머리 문구가 바뀌면 19-tablet.js TK.HW 도');
 });

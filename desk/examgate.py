@@ -21,6 +21,7 @@
 import hmac
 import json
 import mimetypes
+import re
 import secrets
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -52,6 +53,17 @@ def exam_csp(desk_port):
             "connect-src 'self' data: blob: https://cdn.jsdelivr.net; "
             f"frame-ancestors http://127.0.0.1:{d} http://localhost:{d} {webhost.OFFICIAL_ORIGIN}; "   # 웹 게시 H1: 공식 웹 화면 안에서도
             "object-src 'none'; base-uri 'none'; form-action 'none'")
+
+
+def desk_roster(db, config):
+    """데스크에 넣어 둔 우리 반 학생 → 채점 앱 명렬 모양 {rows:[{id,g,ban,no,name}]} (학년·반을 모르면 빈 목록)."""
+    digits = lambda v: int(re.sub(r"\D", "", str(v or "")) or 0)   # noqa: E731
+    g, ban = digits(config.get("grade")), digits(config.get("class_no"))
+    if not (1 <= g <= 3 and 1 <= ban <= 99):
+        return {"rows": []}
+    rows = [{"id": f"{g}{ban:02d}{r['number']:02d}", "g": g, "ban": ban, "no": r["number"], "name": r["name"]}
+            for r in db.query("SELECT number, name FROM students ORDER BY number") if 1 <= int(r["number"] or 0) <= 99]
+    return {"rows": rows}
 
 
 def make_handler(desk_port, config=None, token=None, db=None, data_dir=None):
@@ -134,6 +146,12 @@ def make_handler(desk_port, config=None, token=None, db=None, data_dir=None):
                 if not got or got[0] != "blob":
                     return self.error_json(404, "없는 그림입니다")
                 return self.send(200, got[1], got[2] or "application/octet-stream", {"Cache-Control": "no-store"})
+            if path == "/desk/roster" and store_on:   # 데스크 우리 반 명렬(12-15 전체 점검 어색 1) — 이 PC 안에서만, 읽기만
+                if self.headers.get("Origin") not in (None, *allowed_origins):
+                    return self.fail(403, "허용되지 않은 요청")
+                if not self.authed():
+                    return
+                return self.send_json(200, desk_roster(db, config))
             if path.startswith("/tablet/") and store_on:   # M4-1 태블릿 답 꾸러미(읽기만)
                 return self.tablet(path)
             if path in ("/", "/exam", "/exam/"):
@@ -194,16 +212,18 @@ def make_handler(desk_port, config=None, token=None, db=None, data_dir=None):
                                                                 "type": "class_in_session"}, "busy": b}, ensure_ascii=False).encode("utf-8"),
                                      "application/json; charset=utf-8", {"Cache-Control": "no-store", "Retry-After": str(b["retry"])})
             from . import examai
+            info = {}   # AI 가 알려 준 멈춘 까닭·쓴 토큰 (채점 앱의 '잘림 다시 시도'·비용 상한이 이것을 봄)
             try:
-                text = examai.chat(config, body)
+                text = examai.chat(config, body, info)
             except examai.ExamAIError as e:
                 return self.error_json(e.status, str(e))
             except Exception as e:   # noqa: BLE001 — 예상 못 한 오류도 채점 앱이 읽을 수 있는 모양으로
                 return self.error_json(500, f"데스크에서 AI 요청을 처리하지 못했습니다({type(e).__name__}).")
             self.send_json(200, {"id": "desk-" + secrets.token_hex(6), "object": "chat.completion",
                                  "model": body.get("model"),
-                                 "choices": [{"index": 0, "finish_reason": "stop",
-                                              "message": {"role": "assistant", "content": text}}]})
+                                 "choices": [{"index": 0, "finish_reason": info.get("finish") or "stop",
+                                              "message": {"role": "assistant", "content": text}}],
+                                 **({"usage": info["usage"]} if info.get("usage") else {})})
 
         def tablet(self, path):
             """태블릿 답 꾸러미 주소(M4-1). 읽기만 — 평가 클라우드에도 채점 자료에도 쓰지 않음."""

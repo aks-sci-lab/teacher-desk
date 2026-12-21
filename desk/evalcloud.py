@@ -503,7 +503,8 @@ class EvalCloud:
         seats = self.list(f"evals/{eval_id}/seats")
         reads += len(seats)
         changed = answers = 0
-        olds = {r["code"]: r["saved_at"] or "" for r in self.db.query("SELECT code, saved_at FROM eval_seat WHERE eval_id = ?", (eval_id,))}
+        # 견줄 것은 '답을 마지막으로 읽은 때'(eval_pulled) — eval_seat.saved_at 은 자리표 새로 고침이 먼저 바꿔 둠(2026-12-21 고침)
+        olds = {r["code"]: r["saved_at"] or "" for r in self.db.query("SELECT code, saved_at FROM eval_pulled WHERE eval_id = ?", (eval_id,))}
         seat_sql = ("INSERT INTO eval_seat (eval_id, code, uid, status, done, total, submitted_at, saved_at, trace) VALUES (?,?,?,?,?,?,?,?,?) "
                     "ON CONFLICT(eval_id, code) DO UPDATE SET uid = excluded.uid, status = excluded.status, done = excluded.done, total = excluded.total, "
                     "submitted_at = excluded.submitted_at, saved_at = excluded.saved_at, trace = excluded.trace")
@@ -515,6 +516,8 @@ class EvalCloud:
             (later if s.get("savedAt") and saved != olds.get(s["id"], "") else rows).append(row)
         with self.db.lock, self.db.conn:   # 답이 그대로인 자리는 한 번에 저장
             self.db.conn.executemany(seat_sql, rows)
+        from . import evalselfseat   # 공통 QR 설문: 학번·이름 지문으로 든 자리에 명렬 이름 붙이기(2026-12-16)
+        evalselfseat.apply(self.db, self.config, eval_id, seats)
         for row in later:   # 답이 바뀐 자리: 답을 다 받은 뒤 자리·답을 함께 저장 (받다 끊기면 다음에 다시 받음)
             code = row[1]
             docs = self.list(f"evals/{eval_id}/seats/{code}/ans")
@@ -526,6 +529,8 @@ class EvalCloud:
                     "INSERT INTO eval_answer (eval_id, code, item, t, p, at) VALUES (?,?,?,?,?,?) "
                     "ON CONFLICT(eval_id, code, item) DO UPDATE SET t = excluded.t, p = excluded.p, at = excluded.at",
                     [(eval_id, code, d["id"], d.get("t"), d.get("p"), iso(d.get("at"))) for d in docs])
+                self.db.conn.execute("INSERT INTO eval_pulled (eval_id, code, saved_at) VALUES (?,?,?) "
+                                     "ON CONFLICT(eval_id, code) DO UPDATE SET saved_at = excluded.saved_at", (eval_id, code, row[7]))
             answers += len(docs)
         qs = self.list(f"evals/{eval_id}/qs")
         reads += len(qs)
@@ -541,14 +546,16 @@ class EvalCloud:
                      d.get("st"), d.get("a"), iso(d.get("aAt"))))
             self.db.conn.execute("UPDATE eval_cloud SET pulled_at = ? WHERE eval_id = ?", (datetime.now().strftime("%Y-%m-%d %H:%M:%S"), eval_id))
         out = self.summary(eval_id)
-        out.update(reads=reads, changed_seats=changed, answers=answers, questions=len(qs))
+        stored = self.db.one("SELECT COUNT(DISTINCT code) AS n FROM eval_answer WHERE eval_id = ?", (eval_id,))["n"]
+        out.update(reads=reads, changed_seats=changed, answers=answers, questions=len(qs), students_with_answers=stored)
         return out
 
     def summary(self, eval_id):
         row = self._local(eval_id)
         seats = self.db.query("SELECT status, uid FROM eval_seat WHERE eval_id = ?", (eval_id,))
+        cls = self.db.one("SELECT name FROM eval_class WHERE eval_id = ?", (eval_id,))   # 반마다 같은 이름 평가가 하나씩 → 반 이름으로 가름
         return {
-            "eval_id": eval_id, "title": row["title"], "status": row["status"], "closes_at": row["closes_at"], "pulled_at": row["pulled_at"],
+            "eval_id": eval_id, "title": row["title"], "class_name": cls["name"] if cls else "", "status": row["status"], "closes_at": row["closes_at"], "pulled_at": row["pulled_at"],
             "url": self.student_url(eval_id), "seats": len(seats),
             "entered": sum(1 for s in seats if s["uid"]), "submitted": sum(1 for s in seats if s["status"] == "submitted"),
         }
@@ -564,7 +571,7 @@ class EvalCloud:
         for s in self.list(f"evals/{eval_id}/seats"):
             names += [self._name(f"evals/{eval_id}/seats/{s['id']}/ans/{d['id']}") for d in self.list(f"evals/{eval_id}/seats/{s['id']}/ans")]
             names.append(self._name(f"evals/{eval_id}/seats/{s['id']}"))
-        for sub in ("qs", "members", "pub"):
+        for sub in ("qs", "members", "pub", "who"):   # who: 공통 QR 설문 명렬 맞춰 보기(이름 지문)
             names += [self._name(f"evals/{eval_id}/{sub}/{d['id']}") for d in self.list(f"evals/{eval_id}/{sub}")]
         names.append(self._name(f"evals/{eval_id}"))
         self.commit([{"delete": n} for n in names])
@@ -574,10 +581,15 @@ class EvalCloud:
         return {"deleted": len(names)}
 
     def purge_old(self, days=PURGE_DAYS):
-        """올린 지 days 일이 지난 평가를 클라우드에서 지움(무료 요금제는 자동 삭제가 없어서). → 지운 평가 수"""
+        """올린 지 days 일이 지난 평가를 클라우드에서 지움(무료 요금제는 자동 삭제가 없어서). → 지운 평가 수
+        지우기 전에 답을 이 PC 로 한 번 더 받음(수강신청 쪽과 같게) — 받지 못한 평가는 지우지 않고 다음 날 다시."""
         cutoff = (datetime.now(timezone.utc) - timedelta(days=days)).strftime("%Y-%m-%d %H:%M:%S")
         n = 0
         for r in self.db.query("SELECT eval_id FROM eval_cloud WHERE status != 'deleted' AND created_at < ?", (cutoff,)):
+            try:
+                self.pull(r["eval_id"])     # 마지막으로 받은 뒤 낸 답이 클라우드에만 있을 수 있음
+            except EvalCloudError:
+                continue
             self.delete_cloud(r["eval_id"])
             n += 1
         return n

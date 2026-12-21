@@ -101,6 +101,30 @@ class ChatTests(unittest.TestCase):
         self.assertTrue(seen[1]["prompt_cache_key"].startswith("td-"))
         self.assertNotIn("채점", seen[1]["prompt_cache_key"])
 
+    def test_stop_reason_and_usage_of_each_provider(self):
+        why, used = examai.why_stopped, examai.tokens_used
+        self.assertEqual([why("anthropic", {"stop_reason": r}) for r in ("end_turn", "max_tokens", "refusal", None)],
+                         ["stop", "length", "content_filter", "stop"])
+        self.assertEqual(why("openai", {"status": "incomplete", "incomplete_details": {"reason": "max_output_tokens"}}), "length")
+        self.assertEqual(why("openai", {"status": "incomplete", "incomplete_details": {"reason": "content_filter"}}), "content_filter")
+        self.assertEqual(why("openai", {"status": "completed"}), "stop")
+        self.assertEqual([why("gemini", {"candidates": [{"finishReason": r}]}) for r in ("STOP", "MAX_TOKENS", "SAFETY", "RECITATION")],
+                         ["stop", "length", "content_filter", "content_filter"])
+        self.assertEqual(why("gemini", {"promptFeedback": {"blockReason": "PROHIBITED_CONTENT"}}), "content_filter")
+        self.assertEqual([why("compat", {"choices": [{"finish_reason": r}]}) for r in ("stop", "length", "content_filter")],
+                         ["stop", "length", "content_filter"])
+        self.assertEqual(why("compat", {}), "stop")
+        g = used("gemini", {"usageMetadata": {"promptTokenCount": 700, "cachedContentTokenCount": 200,
+                                              "candidatesTokenCount": 30, "thoughtsTokenCount": 500}})
+        self.assertEqual((g["prompt_tokens"], g["completion_tokens"], g["completion_tokens_details"]["reasoning_tokens"]), (700, 530, 500))
+        o = used("openai", {"usage": {"input_tokens": 400, "output_tokens": 90, "input_tokens_details": {"cached_tokens": 300},
+                                      "output_tokens_details": {"reasoning_tokens": 64}}})
+        self.assertEqual((o["prompt_tokens"], o["completion_tokens"], o["prompt_tokens_details"]["cached_tokens"],
+                          o["completion_tokens_details"]["reasoning_tokens"]), (400, 90, 300, 64))
+        c = used("compat", {"usage": {"prompt_tokens": 55, "completion_tokens": 7}})
+        self.assertEqual((c["prompt_tokens"], c["completion_tokens"], c["total_tokens"]), (55, 7, 62))
+        self.assertIsNone(used("compat", {}))
+
     def test_grading_marks_match_exam_app(self):
         """경계 글이 채점 앱(web/exam)의 채점 글과 같아야 캐시가 걸림 — 앱 글을 바꾸면 여기서 알림."""
         from tests.test_exam import exam_source
@@ -252,6 +276,36 @@ class GateAITests(unittest.TestCase):
             status, raw = self.req("POST", "/v1/chat/completions", body, origin=f"http://127.0.0.1:{self.port}")
         self.assertEqual(status, 200)
         self.assertEqual(json.loads(raw)["choices"][0]["message"]["content"], "네")
+
+    def test_real_stop_reason_and_usage_reach_the_exam_app(self):
+        """문이 늘 'stop' 이라 하고 쓴 토큰을 버려, 채점 앱이 잘린 답을 못 알아채고 비용도 어림으로만 셌음 (코드 분석 리포트)."""
+        body = {"model": "desk-cli/anthropic.claude-sonnet-5-5", "messages": [{"role": "user", "content": "이하늘 답안 채점"}]}
+        cut = {"content": [{"type": "text", "text": '{"results":[{"id":"a1","score":3},{"id":"a2"'}], "stop_reason": "max_tokens",
+               "usage": {"input_tokens": 100, "cache_read_input_tokens": 900, "cache_creation_input_tokens": 50, "output_tokens": 16000}}
+        with mock.patch.object(examai.providers, "_request", lambda *a, **k: cut), mock.patch.object(examai.cliai, "find", no_cli):
+            status, raw = self.req("POST", "/v1/chat/completions", body)
+        d = json.loads(raw)
+        self.assertEqual((status, d["choices"][0]["finish_reason"]), (200, "length"))
+        self.assertTrue(d["choices"][0]["message"]["content"].startswith('{"results"'))      # 잘린 글도 그대로 (앱이 읽을 만큼 읽음)
+        self.assertEqual((d["usage"]["prompt_tokens"], d["usage"]["completion_tokens"]), (1050, 16000))
+        self.assertEqual(d["usage"]["prompt_tokens_details"]["cached_tokens"], 900)
+        done = {"content": [{"type": "text", "text": "점수 8"}], "stop_reason": "end_turn"}
+        with mock.patch.object(examai.providers, "_request", lambda *a, **k: done), mock.patch.object(examai.cliai, "find", no_cli):
+            d = json.loads(self.req("POST", "/v1/chat/completions", body)[1])
+        self.assertEqual(d["choices"][0]["finish_reason"], "stop")
+        self.assertNotIn("usage", d)                                                          # 모르는 값은 지어내지 않음 (앱이 어림)
+
+    def test_empty_answer_keeps_its_reason_instead_of_server_error(self):
+        """빈 답을 502 로 바꾸면 화면이 '서버 오류'로 알고 같은 요청을 5번 더 보냄 → 까닭과 함께 200 으로."""
+        body = {"model": "desk-cli/anthropic.claude-sonnet-5-5", "messages": [{"role": "user", "content": "채점"}]}
+        for answer, why in (({"content": [], "stop_reason": "max_tokens", "usage": {"input_tokens": 10, "output_tokens": 16000}}, "length"),
+                            ({"content": [], "stop_reason": "refusal"}, "content_filter"), ({"content": []}, "stop")):
+            with mock.patch.object(examai.providers, "_request", lambda *a, **k: answer), mock.patch.object(examai.cliai, "find", no_cli):
+                status, raw = self.req("POST", "/v1/chat/completions", body)
+            choice = json.loads(raw)["choices"][0]
+            self.assertEqual((status, choice["finish_reason"], choice["message"]["content"]), (200, why, ""))
+        from tests.test_exam import exam_source
+        self.assertIn("출력 길이 제한${deskCx(n)?'':`(${mt}토큰)`}에 걸려", exam_source())   # 데스크 연결엔 화면이 정한 숫자를 적지 않음(한도는 데스크 것)
 
     def test_errors_come_back_in_openai_shape(self):
         with mock.patch.object(examai.cliai, "find", no_cli):

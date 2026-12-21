@@ -1,11 +1,16 @@
 # 이 PC 의 설정(텔레그램 토큰·나이스 인증키)과 자료(학생 명단·조퇴 기록·공문) — 절대 올리지 않음
 config.json
+config.bak.json
+config.broken-*.json
 data/
 
 # 윈도우용 ZIP 만들 때 생기는 것
 dist/
 python/
 lib/
+
+# 업데이트 때 앱 폴더 안에 생기는 작업 자리(바꾸기 전 파일 한 벌, desk/updapply.py)
+.update/
 
 # Python·Node
 __pycache__/

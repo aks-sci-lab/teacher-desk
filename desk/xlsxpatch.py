@@ -13,7 +13,7 @@ from xml.sax.saxutils import escape
 
 from . import safezip
 from .xlsx import XlsxError, col_index
-from . import xlsxformula, xlsxstyle
+from . import xlsxformula, xlsxlayout, xlsxshift, xlsxstyle
 from .xlsxedit import _NUM_RE, _read_styles, col_letter, serial_from_date
 
 _CALC_CHAIN_PART = "xl/calcChain.xml"
@@ -111,6 +111,20 @@ def _col_styles(sheet_xml, prefix):
     return out
 
 
+def _derive(styler, sid, fmt):
+    """바꾼 서식(fmt)을 칸의 서식 번호에 더함. fmt 의 xf 는 바탕 번호를 바꿈(X4 정렬: 다른 칸 서식을 옮겨 옴)."""
+    if "xf" in fmt:
+        try:
+            base = int(fmt["xf"])
+        except (TypeError, ValueError):
+            raise XlsxError("서식 번호가 잘못되었습니다")
+        if not 0 <= base < len(styler.lists["cellXfs"]):
+            raise XlsxError("없는 서식 번호입니다")
+        props = {k: v for k, v in fmt.items() if k != "xf"}
+        return styler.derive(base, props) if props else base
+    return styler.derive(sid, fmt)
+
+
 def _patch_row_xml(row_open, row_inner, row_num_1, row_diffs, prefix, ctx):
     """한 줄(<row>) 안의 바뀐 칸만 교체·끼워 넣기. 줄의 spans 속성은 지움.
     row_diffs: {열: {"v": 값?, "fmt": {…}?}}, ctx: is_date(s)·styler·열 서식."""
@@ -142,7 +156,7 @@ def _patch_row_xml(row_open, row_inner, row_num_1, row_diffs, prefix, ctx):
         else:
             item = None
             sid = row_style if row_style is not None else ctx["col_styles"].get(c_idx)
-        new_sid = ctx["styler"].derive(sid, ch["fmt"]) if ch.get("fmt") and ctx["styler"] else sid
+        new_sid = _derive(ctx["styler"], sid, ch["fmt"]) if ch.get("fmt") and ctx["styler"] else sid
         if "v" in ch:
             xml = _build_cell_xml(prefix, ref, ch["v"], new_sid, ctx["is_date"](new_sid), ch.get("cv"))
         elif item is not None:
@@ -243,8 +257,11 @@ def _strip_calc_chain_rels(rels_xml):
     return re.sub(r"""<Relationship\b[^>]*Target\s*=\s*["'][^"']*calcChain\.xml["'][^>]*/>""", "", rels_xml, flags=re.I)
 
 
-def patch(orig_bytes, diffs):
-    """원본 .xlsx 바이트에 diffs([{part, r, c, v}])만 적용한 새 .xlsx 바이트를 돌려줍니다."""
+def patch(orig_bytes, diffs, layouts=None, ops=None):
+    """원본 .xlsx 바이트에 diffs([{part, r, c, v}])와 모양 바꾸기 layouts([{part, cols?, rows?, freeze?, merges?}], X3)만
+    적용한 새 .xlsx 바이트를 돌려줍니다. ops(X6 줄·열 넣기/지우기)는 맨 먼저 — diffs·layouts 는 민 뒤 자리 기준."""
+    if ops:
+        orig_bytes = xlsxshift.apply_ops(orig_bytes, ops)
     try:
         zin = zipfile.ZipFile(safezip.as_file(orig_bytes))
     except zipfile.BadZipFile:
@@ -277,10 +294,21 @@ def patch(orig_bytes, diffs):
         styler = xlsxstyle.Styler(safezip.read(zin, "xl/styles.xml", XlsxError).decode("utf-8"))
     ctx = {"styler": styler, "is_date": (styler.is_date if styler else (lambda sid: sid in date_style_ids))}
 
+    lay_by_part = {}
+    for lay in layouts or []:
+        part = str((lay or {}).get("part") or "").lstrip("/") if isinstance(lay, dict) else ""
+        if not part or part not in names:
+            raise XlsxError(f"없는 시트입니다: {part}")
+        lay_by_part[part] = lay
+
     patched_parts = {}
-    for part, sdiffs in by_part.items():
-        raw = safezip.read(zin, part, XlsxError).decode("utf-8")
-        patched_parts[part] = _patch_sheet_xml(raw, sdiffs, ctx).encode("utf-8")
+    for part in [*by_part, *(x for x in lay_by_part if x not in by_part)]:
+        xml = safezip.read(zin, part, XlsxError).decode("utf-8")
+        if part in by_part:
+            xml = _patch_sheet_xml(xml, by_part[part], ctx)
+        if part in lay_by_part:
+            xml = xlsxlayout.patch_layout(xml, _tag_prefix(xml, "worksheet"), lay_by_part[part])
+        patched_parts[part] = xml.encode("utf-8")
     if styler and styler.changed:
         patched_parts["xl/styles.xml"] = styler.text().encode("utf-8")
 

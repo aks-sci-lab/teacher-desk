@@ -166,7 +166,7 @@ function buildDerivedCurriculumWorkbook(layout) {
 // 가장 최근 입학생(Y) 편제표의 양식(planTemplate: 제목·학교명·머리글 2행·열 구성·열 너비·글꼴·테두리·채움색·소계·창체·표기방법 안내)을 쓰고,
 // 과목 행은 Y의 행 순서·묶음을 따른다. 각 학년 열(학점·택n 묶음·교차집중·메모)과 그 칸의 서식은 그 학년 입학생 편제표에서 가져온다.
 // 같은 과목(과목명 칸이 같은 행)은 한 행으로 합치고, Y에 없는 과목은 같은 학기 열을 쓰는 같은 구분의 행 뒤(없으면 같은 교과(군) 끝)에 둔다.
-// 원본 양식 데이터가 없으면(울산 파일만 있는 경우 등) null → buildAnnualCurriculumLayout의 기본 양식.
+// 원본 양식 데이터가 없으면(교육청 파일만 있는 경우 등) null → buildAnnualCurriculumLayout의 기본 양식.
 
 function annualRowKey(subject) {
   const names = planDataSubjectNames(subject?.name);

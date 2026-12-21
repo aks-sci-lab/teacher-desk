@@ -33,12 +33,55 @@ class ParseTests(unittest.TestCase):
                 patch.object(docput.ai, "model_label", return_value="Claude"), \
                 patch.object(docput.ai, "ask", return_value=ans) as ask:
             r = docput.plan(None, cfg, "연수 계획.hwp", "물리 칸에 넣어 줘", "**연수주제**\n과학실험 솔루션", CELLS, [1, 5, 6])
-        self.assertEqual(r, {"items": [{"id": 5, "text": "과학실험 솔루션"}], "note": "", "model": "Claude"})
+        self.assertEqual(r, {"items": [{"id": 5, "text": "과학실험 솔루션"}], "ops": [], "note": "", "model": "Claude"})
         prompt = ask.call_args.args[2]
         self.assertIn("#5 (줄: 물리(이하늘)", prompt)
         self.assertIn("과학실험 솔루션", prompt)
         with self.assertRaises(DocPutError):
             docput.plan(None, {**cfg, "ai_enabled": False}, "a", "", "답", CELLS, [5])
+
+
+class TablePlanTests(unittest.TestCase):
+    """2026-12-15 선생님 "양식과 첨부 내용의 표가 일치하지 않아도 분석해서", "AI가 표 양식도 수정할 수 있게해"."""
+
+    def test_parse_ops(self):
+        text = json.dumps({"items": [{"id": 5, "text": "가"}], "ops": [
+            {"table": "T1", "op": "add_rows", "after": "3", "count": 2},
+            {"table": "T1", "op": "write", "row": 4, "col": 2, "text": "**새 줄**"},
+            {"table": "T2", "op": "fill", "row": 1, "col": 1, "color": "#E7E6E6"},
+            {"table": "T1", "op": "fill", "row": 1, "col": 1, "color": "red"},          # 색 모양 틀림 → 뺌
+            {"table": "T9", "op": "add_rows"},                                          # 없는 표 → 뺌
+            {"table": "T1", "op": "rm -rf"},                                            # 모르는 고치기 → 뺌
+            {"table": "T1", "op": "border", "row": 1, "col": 1, "line": "double", "thick": "huge", "sides": "bottom"},
+            {"table": "T1", "op": "width", "col": 2, "mm": "40.25"}], "note": ""})
+        items, ops, note = docput.parse_plan(text, {5}, ["T1", "T2"])
+        self.assertEqual(items, [{"id": 5, "text": "가"}])
+        self.assertEqual(ops, [
+            {"table": "T1", "op": "add_rows", "after": 3, "count": 2},
+            {"table": "T1", "op": "write", "row": 4, "col": 2, "text": "새 줄"},
+            {"table": "T2", "op": "fill", "row": 1, "col": 1, "color": "#e7e6e6"},
+            {"table": "T1", "op": "border", "row": 1, "col": 1, "line": "double", "sides": "bottom"},
+            {"table": "T1", "op": "width", "col": 2, "mm": 40.2}])
+
+    def test_prompt_matches_by_meaning(self):
+        cells = "[표 T1] 2줄 × 2칸\n  1줄: #1 성명 | #2 교과\n  2줄: #3 (빈칸) | #4 (빈칸)"
+        p = docput.build_prompt("양식.hwp", "", "| 과목 | 이름 |\n|---|---|\n| 화학 | 김가온 |", cells)
+        self.assertIn("머리글의 '뜻'으로 짝짓는다", p)
+        self.assertIn("add_rows", p)
+        self.assertIn("[표 T1] 2줄 × 2칸", p)
+        self.assertIn("ops", docput.build_fill_prompt("양식.hwp", "", "", cells))
+
+    def test_fill_with_request_even_without_blanks(self):
+        cfg = {"ai_enabled": True, "ai_base": "http://127.0.0.1:1"}
+        cells = "[표 T1] 1줄 × 1칸\n  1줄: #1 이름"
+        with self.assertRaises(DocPutError):
+            docput.plan(None, cfg, "a", "", "", cells, [1], mode="fill")
+        with patch.object(docput.ai, "work_provider", return_value="claude_cli"), \
+                patch.object(docput.ai, "pick_model", return_value="m"), patch.object(docput.ai, "model_label", return_value="M"), \
+                patch.object(docput, "related_materials", return_value=""), \
+                patch.object(docput.ai, "ask", return_value='{"items": [], "ops": [{"table": "T1", "op": "add_rows", "count": 3}]}'):
+            r = docput.plan(None, cfg, "a", "줄 3개 더", "", cells, [1], mode="fill", tables=["T1"])
+        self.assertEqual(r["ops"], [{"table": "T1", "op": "add_rows", "count": 3}])
 
 
 class ApiTests(test_server.ServerTests):
@@ -47,6 +90,9 @@ class ApiTests(test_server.ServerTests):
             st, r = self.req("POST", "/api/ai/docput", {"answer": "답", "question": "질문", "doc": "a.hwp", "cells": CELLS, "ids": [1, 5, 6, "x"]})
         self.assertEqual((st, r["items"][0]["id"]), (200, 5))
         self.assertEqual(plan.call_args.args[-1], [1, 5, 6])
+        with patch("desk.docput.plan", return_value={"items": [], "ops": [], "note": "", "model": "가짜"}) as plan:
+            self.req("POST", "/api/ai/docput", {"answer": "답", "cells": CELLS, "ids": [5], "tables": ["T1", "T2", "x", 3, "T12345"]})
+        self.assertEqual(plan.call_args.kwargs["tables"], ["T1", "T2"])
         self.assertEqual(self.req("POST", "/api/ai/docput", {"answer": "답", "cells": CELLS, "ids": []})[0], 400)
         self.assertEqual(self.req("POST", "/api/ai/docput", {"answer": "", "cells": CELLS, "ids": [5]})[0], 400)
         with patch("desk.docput.plan", side_effect=DocPutError("AI 가 꺼져 있어요")):

@@ -19,11 +19,13 @@ import { rubricTable } from './evalwb-rubric.js';
 import { openStep, runBoard } from './evalwb-cloud.js';
 import { stepBar } from './evalwb-steps.js';
 import { selfView } from './evalwb-selfview.js';
+import { liveInfo, liveConfirm } from './evalwb-classes.js';
 import { blockCount, cloneSheet, isEmptySheet, totalPoints } from './evalwb-sheet.js';
 import { MODES, TABLET_ONLY, askMode, modeOf, paperStep } from './evalwb-mode.js';
+import { josa } from '../josa.js';
 
 const ORIENT_KEY = 'desk.evalwb.orient';
-const DEVICES = { portrait: ['세로', 820], landscape: ['가로', 1180] };   // 태블릿(아이패드 기준) 너비
+const DEVICES = { phone: ['폰', 390], portrait: ['태블릿 세로', 820], landscape: ['태블릿 가로', 1180] };   // 미리보기 너비(폰 = 보통 스마트폰, 태블릿 = 아이패드 기준). 선생님 12-16 "폰으로 보는 화면도"
 const PLAN_EXT = /\.(hwpx?|pdf|docx|txt|md)$/i;
 const remember = (k, v) => { try { localStorage.setItem(k, v); } catch { /* 저장 못 해도 됨 */ } };
 const recall = k => { try { return localStorage.getItem(k); } catch { return null; } };
@@ -36,11 +38,16 @@ async function basicTemplate(title) {
     s.title = title;
     s.subject = '';
     s.rubric = [
-        { n: 1, name: '질문의 질', levels: [{ lv: '상', desc: '과제 목표에 맞게 구체적으로 묻고, 앞 답을 이어 받아 더 깊이 물음 (예: "그럼 밤에 남는 전기는 어떻게 저장해요?")', pts: 5 }, { lv: '중', desc: '목표에 맞지만 한 번 묻고 끝나거나 막연함', pts: 3 }, { lv: '하', desc: '목표와 관계없거나 답을 그대로 달라고 함', pts: 1 }] },
-        { n: 2, name: '자기 말로 정리', levels: [{ lv: '상', desc: '장점·한계를 두 가지씩, 근거와 함께 자기 말로 씀', pts: 5 }, { lv: '중', desc: '한쪽만 쓰거나 근거가 약함', pts: 3 }, { lv: '하', desc: '나열만 하거나 AI 답을 옮긴 듯함', pts: 1 }] },
+        { n: 1, name: '질문의 질', levels: [{ lv: '상', desc: '과제 목표에 맞게 구체적으로 묻고, 앞 답을 이어 받아 더 깊이 물음', pts: 5 }, { lv: '중', desc: '목표에 맞지만 한 번 묻고 끝나거나 막연함', pts: 3 }, { lv: '하', desc: '목표와 관계없거나 답을 그대로 달라고 함', pts: 1 }] },
+        { n: 2, name: '자기 말로 정리', levels: [{ lv: '상', desc: '과제 목표에 맞는 내용을 근거와 함께 자기 말로 씀', pts: 5 }, { lv: '중', desc: '한쪽만 쓰거나 근거가 약함', pts: 3 }, { lv: '하', desc: '나열만 하거나 AI 답을 옮긴 듯함', pts: 1 }] },
         { n: 3, name: '돌아보기', levels: [{ lv: '상', desc: '도움이 된 질문과 다음에 바꿀 점을 구체적으로 씀', pts: 3 }, { lv: '중', desc: '한 가지만 씀', pts: 2 }, { lv: '하', desc: '형식적인 한 줄', pts: 1 }] },
     ];
     const items = s.pages[0].acts.map(a => a.items[0]);
+    // 보기 평가(재생에너지)의 주제 글은 값으로 넣지 않음 — 빈칸으로 두고 칸 안내 글(예시)로만 보임 (12-15 전체 점검 고-5)
+    items[0].goal = '';
+    items[0].ph = '예) 궁금한 것을 한 문장으로 물어보세요';
+    items[1].ask = '알게 된 것 정리';
+    delete items[1].ex;
     items[0].el = [1];
     items[1].el = [2];
     items[2].el = [3];
@@ -75,7 +82,18 @@ export function createWorkbench({ onStep, onMode, onBack, onOpen, side } = {}) {
     });
     const scheduleSave = () => { clearTimeout(saveTimer); saveState.textContent = '고치는 중…'; saveTimer = setTimeout(saveNow, 700); };
 
-    function setSheet(next, label) {
+    // 학생에게 열린(또는 답을 받은) 평가는 처음 고칠 때 한 번 묻기 — 평가마다 한 번 (2026-12-16)
+    let liveOk = 0;
+    async function liveGate() {
+        const d = wb.cur;
+        const info = liveInfo(d);
+        if (!info || liveOk === d.id) return true;
+        if (!(await liveConfirm(info))) { render(); return false; }   // 그만두면 고치던 칸을 원래대로 다시 그림
+        liveOk = d.id;
+        return true;
+    }
+    async function setSheet(next, label) {
+        if (!(await liveGate())) return false;
         wb.undo.push(cloneSheet(wb.cur.sheet));
         if (wb.undo.length > 60) wb.undo.shift();
         wb.redo.length = 0;
@@ -84,8 +102,9 @@ export function createWorkbench({ onStep, onMode, onBack, onOpen, side } = {}) {
         scheduleSave();
         render();
         if (label) saveState.textContent = `${label} · 저장 대기`;
+        return true;
     }
-    const mutate = (fn, label) => { const s = cloneSheet(wb.cur.sheet); fn(s); setSheet(s, label); };
+    const mutate = (fn, label) => { const s = cloneSheet(wb.cur.sheet); fn(s); return setSheet(s, label); };
     const undo = () => {
         if (!wb.undo.length) return;
         wb.redo.push(cloneSheet(wb.cur.sheet));
@@ -111,7 +130,7 @@ export function createWorkbench({ onStep, onMode, onBack, onOpen, side } = {}) {
     async function load(id) {
         if (saveTimer) await saveNow();
         const d = await api.get(`/api/evalwb/${id}`);
-        if (wb.cur?.id !== d.id) { wb.undo.length = 0; wb.redo.length = 0; wb.selected = null; }
+        if (wb.cur?.id !== d.id) { wb.undo.length = 0; wb.redo.length = 0; wb.selected = null; liveOk = 0; }
         wb.cur = d;
         wb.loaded = true;
         saveState.textContent = '';
@@ -227,7 +246,7 @@ export function createWorkbench({ onStep, onMode, onBack, onOpen, side } = {}) {
         const r = await api.postBytes('/api/evalwb/from-doc', { name: doc.name, mode: m }, doc.bytes);
         wb.step = 'plan';
         await load(r.draft.id);
-        const me = `📤 ${doc.name} 을(를) 수행평가로 바꿔 줘 (${MODES[m].title})`;
+        const me = `📤 ${josa(doc.name, '을')} 수행평가로 바꿔 줘 (${MODES[m].title})`;
         runDockTask({ me,
             note: `📄 문서 ${Number(r.chars || 0).toLocaleString()}자${r.truncated ? '(앞부분)' : ''} 함께 보냄`,
             wait: 'AI 가 문서의 문항을 블록과 채점 기준표로 바꾸는 중… (1~3분)',
@@ -236,13 +255,16 @@ export function createWorkbench({ onStep, onMode, onBack, onOpen, side } = {}) {
 
     // ---------------------------------------------------------------- 미리보기 (학생 태블릿)
     const preview = (() => {
-        let orient = recall(ORIENT_KEY) === 'landscape' ? 'landscape' : 'portrait';
+        let orient = DEVICES[recall(ORIENT_KEY)] ? recall(ORIENT_KEY) : 'portrait';
         const frame = el('iframe.wb-frame', { src: 'evalprev.html', title: '학생 화면 미리보기' });
         const stage = el('div.wb-stage', frame);
         let ready = false;
         let focusId = null;
         const fit = () => {
             const w = DEVICES[orient][1];
+            const phone = orient === 'phone';   // 폰은 진짜 폰처럼 좁은 틀로 가운데에(늘리지 않음)
+            stage.classList.toggle('phone', phone);
+            stage.style.width = phone ? `min(100%, ${w + 16}px)` : '';
             const scale = Math.min(1, stage.clientWidth / w) || 1;
             frame.style.width = `${w}px`;
             frame.style.height = `${Math.max(200, stage.clientHeight / scale)}px`;
@@ -266,14 +288,14 @@ export function createWorkbench({ onStep, onMode, onBack, onOpen, side } = {}) {
             toggle.querySelectorAll('button').forEach((b, i) => { b.ariaPressed = String(Object.keys(DEVICES)[i] === k); });
             fit();
         } }, label)));
-        const headTitle = el('b', '📱 학생 태블릿 화면');
+        const headTitle = el('b', '📱 학생 화면');
         const headNote = el('span.small.muted', '두 번 누르면 그 블록 고치기');
         const box = el('section.wb-preview', el('div.wb-sec-h', headTitle, headNote, el('span.grow'), toggle), stage);
         return {
             box,
             refresh() {
                 const paper = evalMode() === 'paper';
-                headTitle.textContent = paper ? '📄 활동지 미리보기' : '📱 학생 태블릿 화면';
+                headTitle.textContent = paper ? '📄 활동지 미리보기' : '📱 학생 화면';
                 headNote.textContent = paper ? '지금은 태블릿 모양 · A4 쪽 모양은 인쇄 단계(다음 판)에서' : '두 번 누르면 그 블록 고치기';
                 toggle.hidden = paper;
                 clearTimeout(t); t = setTimeout(() => { send(); fit(); }, 200);
@@ -293,7 +315,7 @@ export function createWorkbench({ onStep, onMode, onBack, onOpen, side } = {}) {
             st.area ? el('span.chip.wb-area', { title: '계획서의 이 영역 줄' }, st.area) : null,
             el('button.wbm-modechip', { type: 'button', title: '치르는 방식 바꾸기 (태블릿 / 종이 활동지)', dataset: { mode: evalMode() }, onclick: changeMode },
                 `${MODES[evalMode()].ico} 방식: ${MODES[evalMode()].name} ▾`),   // 평가 이름과 헷갈리지 않게 '방식:' (12-08 점검 어-9)
-            d.cloud_eval ? el('span.ecl-st', { dataset: { st: d.cloud_eval.status } }, { draft: '☁ 올림(준비 중)', open: '☁ 열림', closed: '☁ 닫힘' }[d.cloud_eval.status] || '☁') : null,
+            d.cloud_eval ? el('span.ecl-st', { dataset: { st: d.cloud_eval.status } }, { draft: '☁ 올림 · 열기 전', open: '☁ 열림', closed: '☁ 닫힘' }[d.cloud_eval.status] || '☁') : null,
             el('span.grow'),
             saveState,
             el('button.btn.small', { type: 'button', title: '되돌리기 (Ctrl+Z)', disabled: !wb.undo.length, onclick: undo }, '↩ 되돌리기'),
@@ -341,8 +363,11 @@ export function createWorkbench({ onStep, onMode, onBack, onOpen, side } = {}) {
     function buildView() {
         // 자기 평가서는 ① 계획서 단계가 없어 평가 정보(이름·안내)를 블록 위에 둠
         const selfInfo = evalMode() === 'self' ? el('details.wb-sec', { open: isEmptySheet(sheet()) || null }, el('summary', el('b', '📝 평가 정보'), el('span.small.muted', ' 이름·학생 안내')), infoFields()) : null;
+        const live = liveInfo(wb.cur);
+        const liveNote = live ? el('p.wb-live', live.open.length ? `▶ ${live.open.join('·')} 학생에게 열려 있어요. 고치면 먼저 한 번 물어보고, 학생 화면에는 [⟳ 고친 문항 다시 올리기]를 눌러야 나가요.`
+            : `이미 학생 ${live.answered || live.entered}명이 답을 썼어요. 고치면 먼저 한 번 물어봐요.`) : null;
         return el('div.wb-build',
-            el('section.wb-scroll.wb-list', selfInfo, el('div.wb-sec-h', el('b', '🧱 블록'), el('span.small.muted', `${blockCount(sheet())}개 · ⠿ 끌어서 순서 · 누르면 고치기`)), blockList(ctx)),
+            el('section.wb-scroll.wb-list', liveNote, selfInfo, el('div.wb-sec-h', el('b', '🧱 블록'), el('span.small.muted', `${blockCount(sheet())}개 · ⠿ 끌어서 순서 · 누르면 고치기`)), blockList(ctx)),
             preview.box);
     }
 
@@ -357,7 +382,11 @@ export function createWorkbench({ onStep, onMode, onBack, onOpen, side } = {}) {
             if (grading && side.box.parentNode !== root) root.insertBefore(side.box, dropCover);   // 홈에서 따로 열었던 채점 앱 칸을 다시 데려옴
             side.box.hidden = !grading;
         }
-        if (grading) { side?.load(); syncTask(); return; }
+        if (grading) {   // 이어 둔 채점 평가가 있으면 그 평가로 (12-15 어색 1)
+            side?.load(wb.cur.ws || '');
+            if (!wb.cur.ws && wb.cur.area_id && !wb.noWsTold) { wb.noWsTold = true; toast('이 평가에 이어 둔 채점 평가가 없어 채점 첫 화면을 열었어요. [평가] 첫 화면 칸의 ⋯ 에서 이으면 다음부터 바로 열려요.'); }
+            syncTask(); return;
+        }
         if (wb.step === 'plan') clear(body, planView());
         else if (wb.step === 'build') clear(body, buildView());
         else clear(body, el('div.wb-scroll', runView()));

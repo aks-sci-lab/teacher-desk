@@ -4,13 +4,16 @@ import re
 from datetime import date, timedelta
 
 from .db import now_str
+from .queries import next_serial
 from .timetable import P_GRADES
 
 TYPES = ("질병", "출석인정", "기타", "미인정")
 TYPE_WORDS = {"병결": "질병", "인정결": "출석인정", "기타결": "기타", "미인정결": "미인정"}
+# 학사일정 글에 이 낱말이 있으면 쉬는 날. '선거'만으로는 잡지 않음(학생회장 선거는 수업일). 제헌절은 2026년부터 다시 공휴일.
 P_CLOSED = re.compile(
-    r"공휴일|휴업|휴일|방학(?!식)|설날|추석|어린이날|부처님\s*오신\s*날|석가탄신일|"
-    r"삼일절|3[.·]1절|현충일|광복절|개천절|한글날|성탄절|크리스마스|신정|개교기념일|선거일")
+    r"공휴일|휴업|휴일|방학(?!식)|설날|설\s*연휴|구정|추석|어린이날|부처님\s*오신\s*날|석가탄신일|"
+    r"삼일절|3[.·]1절|현충일|제헌절|광복절|개천절|한글날|성탄절|기독탄신일|크리스마스|신정|개교기념일|"
+    r"선거일|(?:지방|대통령|국회의원)\s*선거")
 P_DATE = re.compile(
     r"(?<!\d)(?:(?P<year>\d{4})\s*[-./년]\s*)?"
     r"(?P<month>\d{1,2})\s*[-./월]\s*(?P<day>\d{1,2})(?:일)?(?!\d)")
@@ -65,8 +68,7 @@ def record(db, row, grade=""):
 
 def save(db, fields):
     with db.lock:
-        n = db.one("SELECT COUNT(*) AS n FROM absences WHERE start_date = ?", (fields["start_date"],))["n"] + 1
-        fields = {**fields, "serial": fields["start_date"].replace("-", "") + f"-{n:02d}", "created_at": now_str()}
+        fields = {**fields, "serial": next_serial(db, "absences", fields["start_date"]), "created_at": now_str()}
         absence_id = db.execute(
             f"INSERT INTO absences({', '.join(fields)}) VALUES({', '.join('?' * len(fields))})", tuple(fields.values()))
     db.log(f"결석계 작성 {fields['serial']}")

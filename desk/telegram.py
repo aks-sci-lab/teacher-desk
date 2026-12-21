@@ -148,6 +148,8 @@ class Bot(NetMixin, MenuMixin, DialogMixin, TimetableMixin, DocsMixin, CoolMixin
             return None
         cid = chat.get("id")
         words = text.split()
+        if words[0] == "/start" and len(words) == 2 and words[1].startswith("bd"):   # 전자칠판 QR(12-15): 연결된 선생님만
+            return self.board_scan(cid, words[1][2:]) if self.chat_id is not None and cid == self.chat_id else None
         if words[0] in ("/start", "연결") and len(words) > 1:
             # 0.6.29 보안: 이미 연결되어 있으면 코드를 받지 않음 (다른 사람이 코드를 맞혀 연결을 빼앗지 못하게).
             # 휴대폰을 바꿨으면 업무 데스크 ⚙ 설정에서 [연결 끊기]를 누른 뒤 새 코드로 연결.
@@ -586,6 +588,7 @@ class Bot(NetMixin, MenuMixin, DialogMixin, TimetableMixin, DocsMixin, CoolMixin
                     self.api("setMyCommands", {"commands": BOT_MENU}, timeout=15)
                     menu_set = True
                     self.announce_menu()
+                    self.remember_bot_name()
                 updates = self.api("getUpdates", {"timeout": 25, "offset": offset,
                                                   "allowed_updates": ["message", "callback_query"]}, timeout=35)
                 self.status = "연결됨" if self.chat_id else "연결 대기 (코드를 보내세요)"

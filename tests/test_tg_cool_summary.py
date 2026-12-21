@@ -15,9 +15,9 @@ FIVE = ("보낸 사람: 교무부 홍길동\n업무 내용: ○○○ 학생 체
 
 class CoolFieldsTests(unittest.TestCase):
     def test_reads_five_fields_and_prefers_known_sender_and_file_names(self):
-        body = "보고서를 내 주세요. 붙임: 결과보고서양식.hwp, 명단.xlsx\n\n(보낸 사람: 이창헌(이창헌))"
+        body = "보고서를 내 주세요. 붙임: 결과보고서양식.hwp, 명단.xlsx\n\n(보낸 사람: 이도윤(이도윤))"
         f = ai.cool_fields(FIVE, body)
-        self.assertEqual(f["sender"], "이창헌")                      # 쪽지에 적힌 보낸 사람이 우선
+        self.assertEqual(f["sender"], "이도윤")                      # 쪽지에 적힌 보낸 사람이 우선
         self.assertEqual(f["due"], "11월 20일(금) 16시")
         self.assertEqual(f["files"], "결과보고서양식.hwp, 명단.xlsx")   # AI 가 '없음' 이라 해도 본문의 파일 이름
         self.assertEqual(f["urgent"], "긴급")
@@ -29,9 +29,9 @@ class CoolFieldsTests(unittest.TestCase):
 
     def test_values_only_five_lines_are_read_in_order(self):
         """0.6.14 학교 PC Gemma 4 가 칸 이름 없이 값만 다섯 줄로 답함 (선생님 화면 2026-11-20)."""
-        text = "문신혜(문신혜)\n오늘 6, 7교시 동아리 시간, 1, 2학년만 실시함.\n없음\n없음\n보통"
-        f = ai.cool_fields(text, "동아리 안내\n\n(보낸 사람: 문신혜(문신혜))")
-        self.assertEqual(f["sender"], "문신혜")
+        text = "문예린(문예린)\n오늘 6, 7교시 동아리 시간, 1, 2학년만 실시함.\n없음\n없음\n보통"
+        f = ai.cool_fields(text, "동아리 안내\n\n(보낸 사람: 문예린(문예린))")
+        self.assertEqual(f["sender"], "문예린")
         self.assertEqual(f["task"], "오늘 6, 7교시 동아리 시간, 1, 2학년만 실시함.")
         self.assertEqual((f["due"], f["files"], f["urgent"]), ("", "", "보통"))
         self.assertIsNone(ai.cool_fields("첫 줄\n둘째 줄\n셋째 줄"))   # 다섯 줄이 아니면 억지로 맞추지 않음
@@ -133,7 +133,7 @@ class TelegramCoolSummaryTests(unittest.TestCase):
     def test_summary_only_even_with_original_forwarding(self):
         """0.6.16 (선생님 2026-11-20 '여전히 요약과 원문이 같이 와'): 요약이 가면 요약만, 원문은 [원문 보기] 로."""
         self.env.config.values["telegram_cool_text"] = True
-        body = "1교무실에 핫도그가 배달되어 왔습니다~~~\n\n45분까지 오세요" + " 자세한 안내입니다." * 10 + "\n\n(보낸 사람: 민은영(민은영))"
+        body = "1교무실에 핫도그가 배달되어 왔습니다~~~\n\n45분까지 오세요" + " 자세한 안내입니다." * 10 + "\n\n(보낸 사람: 민서현(민서현))"
         a = self.item(body, title="1교무실에 핫도그가 배달되어 왔습니다~~~")
         self.notify(a)
         texts = self.texts()
@@ -160,15 +160,15 @@ class TelegramCoolSummaryTests(unittest.TestCase):
     def test_short_memo_goes_as_one_original_without_ai(self):
         """0.6.16 (선생님 '요약 조건에 내용 중복 검토'): 짧은 쪽지는 요약해도 원문과 같으니 원문 한 글 (원문 전달을 켠 경우만)."""
         self.env.config.values["telegram_cool_text"] = True
-        a = self.item("핫도그가 1교무실에 왔습니다~\n\n(보낸 사람: 민은영(민은영))", title="핫도그가 1교무실에 왔습니다~")
+        a = self.item("핫도그가 1교무실에 왔습니다~\n\n(보낸 사람: 민서현(민서현))", title="핫도그가 1교무실에 왔습니다~")
         self.notify(a)
         texts = self.texts()
-        self.assertEqual(texts, ["📨 쿨메신저 쪽지 1번 · 👤 민은영\n핫도그가 1교무실에 왔습니다~"])
+        self.assertEqual(texts, ["📨 쿨메신저 쪽지 1번 · 👤 민서현\n핫도그가 1교무실에 왔습니다~"])
         self.assertEqual(self.lm.requests, [])                                    # AI 를 부르지 않음
         self.assertIn(f"rp:{a}", str(self.fake.sent[0].get("reply_markup")))
 
     def test_short_memo_still_summarized_when_original_forwarding_off(self):
-        a = self.item("핫도그가 1교무실에 왔습니다~\n\n(보낸 사람: 민은영)", title="핫도그")
+        a = self.item("핫도그가 1교무실에 왔습니다~\n\n(보낸 사람: 민서현)", title="핫도그")
         self.notify(a)
         texts = self.texts()
         self.assertEqual(len(texts), 1)
@@ -176,10 +176,10 @@ class TelegramCoolSummaryTests(unittest.TestCase):
         self.assertNotIn("핫도그가 1교무실", texts[0])                              # 원문은 보내지 않음 (원문 규칙)
 
     def test_reply_target_reads_name_with_parentheses(self):
-        a = self.item("확인 부탁드립니다.\n\n(보낸 사람: 민은영(민은영))", title="확인")
+        a = self.item("확인 부탁드립니다.\n\n(보낸 사람: 민서현(민서현))", title="확인")
         it, sender, err = self.bot.cool_reply_target(a)
         self.assertIsNone(err)
-        self.assertEqual(sender, "민은영")
+        self.assertEqual(sender, "민서현")
 
     def test_original_forwarding_head_does_not_repeat_title(self):
         self.env.config.values["telegram_cool_text"] = True

@@ -33,9 +33,6 @@ def audit(db, month_start, month_end, grade=""):
     totals = report["totals"]
     school_days = set(absence.school_dates(db, month_start, month_end, grade))
     roster = {_key(s["number"], s["name"]) for s in db.students()}
-    roster_names = {}
-    for s in db.students():
-        roster_names.setdefault(s["name"], []).append(s["number"])
     checks, notes = [], []
 
     def note(text, opens=(), fix=None):
@@ -71,15 +68,20 @@ def audit(db, month_start, month_end, grade=""):
 
     # ---- 3. 결석: 결석계들이 덮는 (학생, 수업일) — 한 날은 한 번만 ----
     forms = db.query("SELECT * FROM absences WHERE start_date <= ? AND end_date >= ? ORDER BY id", (last, first))
+    who = register.student_keys(db, [*forms, *alive, *marks])   # 같은 학생 = 번호+이름 (이름만 같으면 다른 학생)
+
+    def day_of(r, d):
+        return (who(r["student_number"], r["student_name"]), d)
+
     covered, per_form = {}, {}
     for f in forms:
         days = absence.school_dates(db, max(date.fromisoformat(f["start_date"]), month_start),
                                     min(date.fromisoformat(f["end_date"]), month_end), grade)
         per_form[f["id"]] = days
         for d in days:
-            covered.setdefault((f["student_name"], d), []).append(f)
+            covered.setdefault(day_of(f, d), []).append(f)
     check("결석일 (한 날은 한 번만)", len(covered), totals["total_absence_days"], "결석계가 덮는 수업일 수와 월별 통계 결석 합계")
-    counted = _counted_forms(forms, per_form)
+    counted = _counted_forms(forms, per_form, day_of)
     check("결석계 건수", len(counted), totals["absence_forms"], "결석일을 하루라도 센 결석계 수와 월별 통계 결석계 칸")
     if len(forms) != len(counted):
         note(f"결석계 탭에는 {len(forms)}건, 월별 통계에는 {len(counted)}건입니다. "
@@ -119,13 +121,13 @@ def audit(db, month_start, month_end, grade=""):
         t = p["time_out"] or ""
         if t and (t < ODD_BEFORE or t > ODD_AFTER):
             note(f"{p['date']} {_who(p['student_number'])} {what} {t}: 수업 시간 밖의 시각입니다. 시각을 잘못 넣었는지 보세요.", [open_pass(p)])
-        if (p["student_name"], p["date"]) in covered:
+        if day_of(p, p["date"]) in covered:
             note(f"{p['date']} {_who(p['student_number'])}: 결석인 날에 {what}을 발급했습니다 (통계에는 둘 다 셉니다).",
-                 [open_pass(p), *[open_form(f) for f in covered[(p["student_name"], p["date"])]]])
+                 [open_pass(p), *[open_form(f) for f in covered[day_of(p, p["date"])]]])
     cancelled = len(passes) - len(alive)
     if cancelled:
         note(f"발급 취소한 증 {cancelled}건은 통계에 세지 않습니다 (조퇴·외출 목록에서는 [취소한 증 보기]로만 보임).")
-    for (name, d), fs in sorted(covered.items(), key=lambda kv: kv[0][1]):
+    for (_student, d), fs in sorted(covered.items(), key=lambda kv: kv[0][1]):
         if len(fs) > 1:
             note(f"{d} {_who(fs[0]['student_number'])}: 한 날이 결석계 {len(fs)}장"
                          f"({', '.join(f['serial'] for f in fs)})에 들어 있습니다. 하나만 남기세요 (통계는 한 번만 셈).",
@@ -138,14 +140,10 @@ def audit(db, month_start, month_end, grade=""):
             note(f"결석계 {f['serial']}: 달을 넘어 결석계 탭에는 '총 {len(whole)}일', 이 달 통계에는 {len(per_form[f['id']])}일로 셉니다.", [open_form(f)])
         if not per_form[f["id"]]:
             note(f"결석계 {f['serial']}: 이 달에 수업일이 없어 결석일 0일입니다 (휴업일·주말만 덮음).", [open_form(f)])
-    strangers = set()
-    for r in [*alive, *marks, *forms]:
-        k = _key(r["student_number"], r["student_name"])
-        if k not in roster and not (r["student_number"] is None and len(roster_names.get(r["student_name"], [])) == 1):
-            strangers.add(k)
+    strangers = {who(r["student_number"], r["student_name"]) for r in [*alive, *marks, *forms]} - roster   # 통계에 따로 생기는 줄
     if strangers:
         note(f"지금 명단에 없는 학생(전학·번호 변경 전 이름) 기록이 {len(strangers)}명 있습니다. 통계에 따로 줄이 생깁니다.")
-    absent_marks = [m for m in marks if (m["student_name"], m["date"]) in covered]
+    absent_marks = [m for m in marks if day_of(m, m["date"]) in covered]
     if absent_marks:
         note(f"결석인 날에 지각·조퇴·결과 기록이 {len(absent_marks)}개 남아 있습니다 (결석인 날인데 통계에 지각·조퇴·결과로도 세어집니다).",
              fix="absent_marks")
@@ -153,14 +151,14 @@ def audit(db, month_start, month_end, grade=""):
             "counts": {"passes": len(passes), "cancelled": cancelled, "marks": len(marks), "absences": len(forms)}}
 
 
-def _counted_forms(forms, per_form):
+def _counted_forms(forms, per_form, day_of):
     """month_report 와 같은 순서(작성 완료 먼저, 그다음 먼저 쓴 것)로 결석일을 하나라도 센 결석계."""
     seen, counted = set(), []
     for f in register._absence_order(forms):
-        days = [d for d in per_form[f["id"]] if (f["student_name"], d) not in seen]
+        days = [d for d in per_form[f["id"]] if day_of(f, d) not in seen]
         if per_form[f["id"]] and not days:
             continue
-        seen.update((f["student_name"], d) for d in days)
+        seen.update(day_of(f, d) for d in days)
         counted.append(f)
     return counted
 

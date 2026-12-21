@@ -203,7 +203,7 @@ defineWidget('must', { title: '오늘까지 할 일', hint: '기한이 오늘이
             must.length ? el('ul.must-list', must.map(mustRow)) : el('div.wg-none', '✓ 오늘까지 할 일 없음'), `must-card${must.length ? ' must-on' : ''}`);
     } });
 // 12-09 흐름 검토 규칙 11: 숫자 = 받은 자료(안 읽은 것 + 할 일 남은 것) — 아래 상태 줄·메신저 띠와 같은 셈. 위젯 이름(id)은 저장된 배치 때문에 그대로
-defineWidget('unread', { title: '받은 자료', hint: '안 읽은 것 + 할 일 남은 것', min: [1, 1], max: [2, 2], opts: [O('memo', '쪽지'), O('doc', '공문·파일')],
+defineWidget('unread', { title: '받은 자료 숫자', hint: '안 읽은 것 + 할 일 남은 것 (숫자 칸)', min: [1, 1], max: [2, 2], opts: [O('memo', '쪽지'), O('doc', '공문·파일')],
     render: ({ r }, o) => {
         const u = r.unread || { total: r.inbox.length, memos: null };
         const memos = u.memos ?? r.inbox.filter(x => x.item.source === 'cool').length;
@@ -227,7 +227,7 @@ defineWidget('class', { title: '우리 반', hint: '당번·청소·조퇴·외�
         return card('우리 반', null, null, el('div.wg-class', { onclick: () => openClassroom('roles', 'duty'), title: '학급 메뉴에서 열기' },
             rows.length ? rows.map(([k, v]) => el('p', el('b', k), ' ', v)) : el('p.muted', '학급 명단을 넣으면 보여요')), 'class-card');
     } });
-defineWidget('inbox', { title: '받은 자료', hint: '안 읽은 쪽지·공문·오늘 본 것', min: [1, 2], max: [4, 4],
+defineWidget('inbox', { title: '받은 자료 목록', hint: '안 읽은 쪽지·공문·오늘 본 것', min: [1, 2], max: [4, 4],
     opts: [O('memo', '쪽지'), O('doc', '공문·파일'), O('ai', 'AI 한 줄 요약'), O('notes', '읽은 자료의 AI 메모')],
     render: ({ r, s, ai, st }, o) => {
         const pick = x => (x.item.source === 'cool' ? o.memo : o.doc) !== false;

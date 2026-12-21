@@ -218,7 +218,8 @@ const SCREENS = [   // [칸·제목에서 찾을 말, 단추 이름, 여는 법]
     [/쪽지|쿨메신저|메신저|첨부|원문|공문/, '메신저', () => show('messenger')],
     [/진도|시간표|수업 교체/, '시간표', () => show('timetable')],
     [/평가|채점|계획서/, '평가', () => show('exam')],
-    [/문서|한글|양식|기안|빈칸|품의/, '문서 작성', () => show('documents')],
+    [/품의|에듀파인 엑셀|기안/, '에듀파인', () => show('edufine')],   // 12-11 EF0 품의·기안은 [에듀파인] 메뉴
+    [/문서|한글|양식|빈칸/, '문서 작성', () => show('documents')],
 ];
 async function show(id) { (await import('./shell.js')).showView(id); }
 function screenFor(it) {

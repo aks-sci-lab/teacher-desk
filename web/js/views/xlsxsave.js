@@ -14,10 +14,10 @@ export function rebaseAfterSave(ed, res) {
 
 export function askOnConflict(ed, message) {
     return new Promise(resolve => {
-        const close = modal({
+        const { close } = modal({
             title: '그 사이 파일이 바뀌었어요',
-            body: el('p', { style: 'padding: 6px 22px 20px' }, message || '다른 곳에서 이 파일을 고쳤어요.'),
-            actions: [
+            body: el('p', { style: 'padding: 12px 22px 16px; margin: 0' }, message || '다른 곳에서 이 파일을 고쳤어요.'),
+            foot: [
                 el('button.btn.small', { type: 'button', onclick: () => { close(); resolve(false); } }, '그만두기'),
                 el('button.btn.small', { type: 'button', onclick: guarded(async () => { close(); await ed.load(); resolve(false); }) }, '다시 열기 (내 고침 버림)'),
                 el('button.btn.small.primary', { type: 'button', onclick: guarded(async () => { close(); ed.asCopy = true; resolve(await ed.save()); }) }, '사본으로 저장'),

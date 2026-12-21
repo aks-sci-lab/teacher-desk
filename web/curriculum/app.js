@@ -6069,7 +6069,7 @@
         "h1{font-size:22px;margin:0 0 4px;}",
         ".school{color:#5f6d86;font-size:13px;margin:0 0 18px;}",
         ".id-panel{background:#fff;border:1px solid #d7deed;border-radius:12px;padding:14px;display:flex;flex-wrap:wrap;gap:10px;align-items:end;}",
-        ".field{display:flex;flex-direction:column;gap:4px;font-size:12px;color:#50607b;}",
+        ".field{display:flex;flex-direction:column;gap:4px;font-size:13px;color:#50607b;}",
         ".field input,.field select{padding:8px;border:1px solid #c9d4ea;border-radius:8px;font-size:14px;width:90px;}",
         ".field input[name=name]{width:120px;}",
         "#targetInfo{font-size:14px;font-weight:700;color:#2f4f9f;margin:18px 0 8px;}",
@@ -6078,7 +6078,7 @@
         ".course{display:flex;align-items:center;gap:10px;min-height:48px;background:#fff;border:1px solid #d7dfed;border-radius:10px;padding:10px 12px;margin-bottom:7px;font-size:14px;cursor:pointer;}",
         ".course:has(input:checked){border:2px solid #3b68e8;padding:9px 11px;background:#eef3ff;}",
         ".course input{width:20px;height:20px;accent-color:#3b68e8;}",
-        ".meta{margin-left:auto;font-size:11px;color:#7a879e;}",
+        ".meta{margin-left:auto;font-size:13px;color:#7a879e;}",
         ".action-bar{position:sticky;bottom:0;margin:14px -4px -4px;padding:12px;border:1px solid #c8d6f7;border-radius:12px;background:#fffffff2;box-shadow:0 -6px 18px #1b31501c;backdrop-filter:blur(10px);}",
         ".summary{display:grid;gap:7px;font-weight:700;font-size:14px;color:#2f4f9f;}",
         ".summary-values{display:flex;justify-content:space-between;gap:8px;}",
@@ -6087,7 +6087,7 @@
         ".gauge span{display:block;height:100%;border-radius:inherit;background:#6c55c7;}",
         "#submitBtn{width:100%;min-height:48px;margin-top:10px;padding:14px;border:0;border-radius:10px;background:#2f4f9f;color:#fff;font-size:16px;font-weight:700;cursor:pointer;}",
         "@media(max-width:480px){.wrap{padding:18px 12px calc(90px + env(safe-area-inset-bottom));}.id-panel{gap:8px}.field{flex:1 1 42%}.field input,.field select{width:100%}.course{font-size:14px}.action-bar{bottom:env(safe-area-inset-bottom);}}",
-        ".note{margin-top:10px;font-size:12px;color:#60708a;line-height:1.6;}",
+        ".note{margin-top:10px;font-size:13px;color:#60708a;line-height:1.6;}",
         ".error{color:#b3261e;font-size:13px;font-weight:700;}",
         "</style></head><body>",
         '<main class="wrap">',
@@ -8248,7 +8248,7 @@
     }
 
     // 카드의 '업로드'는 먼저 그 카드로 바꾼 뒤 파일을 고른다. 업로드가 실패·취소되면 원래 보던 카드로 되돌린다
-    // (예: 2027 카드에 울산 xlsb를 올리다 실패했는데 선택 카드가 2027로 남던 문제). 성공하면 기억을 지운다.
+    // (예: 2027 카드에 교육청 xlsb를 올리다 실패했는데 선택 카드가 2027로 남던 문제). 성공하면 기억을 지운다.
     let curriculumUploadReturn = null;
     function restoreCurriculumUploadCard() {
       const back = curriculumUploadReturn;
@@ -8275,7 +8275,7 @@
       const cohortYear = String(state.curriculumCohortYear);
       const planType = state.curriculumPlanType === "annual" ? "annual" : "cohort";
       status.textContent = "";
-      // 울산 편제 점검 프로그램(xlsb)은 curriculum-office-format.js가 읽는다.
+      // 교육청 편제 점검 프로그램(xlsb)은 curriculum-office-format.js가 읽는다.
       if (/\.xlsb$/i.test(file.name) && typeof importCurriculumOfficeXlsbFile === "function") {
         importCurriculumOfficeXlsbFile(file)
           .then((ok) => { if (ok) curriculumUploadReturn = null; else restoreCurriculumUploadCard(); })

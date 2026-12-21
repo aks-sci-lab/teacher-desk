@@ -63,7 +63,8 @@
 
 ## 엔진 받기·시험
 - 28MB WASM 은 저장소에 넣지 않음 → jsdelivr + SHA-256 `e2e56dfd…abc1`(`RHWP_WASM_SHA256`). CSP 에 `'wasm-unsafe-eval'`·connect-src jsdelivr 가 있어야 함(`desk/server.py`). (0.6.46)
-- 작업 PC 에 엔진이 없으면 `npm pack @rhwp/core@0.9.1` 로 같은 버전을 받아 지문이 같은지 확인하고 시험. (0.6.91)
+- 작업 PC 에 엔진이 없으면 `npm pack @rhwp/core@<core.js 의 RHWP_VERSION>` 로 같은 버전을 받아 지문이 같은지 확인하고 시험. (0.6.91, 12-14 부터 0.9.2)
+- 표 모양 검사는 화면 상자(`getTableCellBboxes` w)만 보면 안 됨: 0.9.1 은 화면은 고른데 파일만 틀어진 적 있음 → `tablecheck.js` 로 파일 값도. (E1 12-14)
 - Playwright 에서 jsdelivr 가 막혀 있으면 `page.route` 로 WASM 을 로컬 파일로 돌려줌. (0.6.104)
 - CI node 시험 목록(`.github/workflows/desk-portable.yml`)에 `hwp_caret`·`hwp_slots`·`hwp_shrink`·`hwpedit-session` 이 빠져 있음(REVAMP F18, 대기). 그 파일들은 로컬에서 꼭 돌림.
 - node 엔진은 큰 표를 쪽마다 나누지 않음(HANDOFF) → 쪽 전체가 표인 경우는 가짜 doc 객체로. 실제 한글 프로그램에서 저장본 열기는 아직 아무도 확인 못 함.
@@ -88,3 +89,16 @@
 - `insertPictureInCell` 은 '어울림'(떠 있는 그림)으로 넣음 → 큰 칸에선 다음 쪽 칸 맨 위로 튐. 넣자마자 `treatAsChar:true`.
 - 한컴에서 만든 hwp 서식은 그림을 글자처럼으로 바꿔도 그 문단 줄 높이를 엔진이 다시 안 잼(칸이 안 늘고 그림이 잘림). 가짜 hwpx 로는 재현 안 됨 → 빈칸 넣었다 지우기(`reflowCellPara`). 진짜 서식으로 꼭 확인.
 - 글자처럼 그림이 줄 글 뒤에 붙으면 엔진이 다음 줄로 안 넘겨 칸 밖이 잘림 → 큰 그림은 문단을 나눠 제 줄에.
+- 크롬 보통 탭은 Ctrl+N·Ctrl+T·Ctrl+Shift+T 를 페이지에 안 줌(전용 창 `--app` 에서만 받음). Playwright 는 브라우저 단축키를 안 거쳐서 시험에선 다 되는 것처럼 보임 → 그 일은 단추·오른쪽 클릭에도 남기고 학교 PC 에서 확인. (K1 12-14)
+
+## 12-15 표 칸 화살표
+- 표 첫 줄 칸에서 `moveVertical` ↑ 는 표만 든 빈 문단(표 자리)을 줌 → 그 자리에서 한 번 더 옮겨야 표 위 글(`caret.js` `moveV`). `createTable` 은 `{paraIdx, controlIdx}` = 표가 든 문단 → 만든 뒤 커서를 그 첫 칸에 둬야 함(안 두면 커서가 표 자리에 남아 글·화살표가 안 먹음).
+- 화살표가 `caretKey` 로 가려면 초점이 글쓰기 칸(`ed.ime`)이어야 함. 작은 창(`ed.dialog`)을 닫으며 `desk` 에 초점을 주면 화살표가 '칸 고르기(nearest)' 길로 빠져 Playwright 에선 되는 것처럼 보임 → 시험에서 `document.activeElement === ed.ime` 도 볼 것.
+- 칸 블록 위 작은 막대는 없앰(12-15 "메뉴 파편화") — 표 일 단추는 왼쪽 [표] 묶음·오른쪽 클릭에만 더한다.
+- **한컴이 못 여는 hwp**(12-15): 엔진 손실 보고가 0이어도 한컴은 안 열 수 있음. 칸을 칸마다 위아래로 합쳐 생긴 '칸 없는 줄'(TABLE 레코드 rowSizes 에 0)이 원인이었음 → 저장 직전 `dropEmptyRowsAll`. 비슷한 신고가 오면 olefile 로 BodyText 를 풀어(zlib -15) 레코드(태그 10비트·수준 10비트·크기 12비트)를 훑고, 표마다 rowSizes·칸 수·LIST_HEADER 문단 수를 맞춰 볼 것. 의심 고침은 파일 두 벌(하나씩 뺀 것)로 선생님께 한컴에서 열어 봐 달라고 해서 원인을 가름.
+- **표 속 표**: 표 일 경로판 중 `resizeTableCellsByPath`·`getCellPropertiesByPath` 는 경로 끝 단계에 `cellIndex` 가 없으면 "JSON 필드 'cellIndex' 없음" — 표 일(합치기·줄 지우기 등)은 끝 단계 칸 번호를 안 보므로 늘 칸 경로(`cellblock.js` `cellPath(r, 0)`)로 부른다. `moveVertical`(평면판)에 표 속 표 칸을 주면 끝 단계만 봐서 바깥 표 칸으로 튐 → `moveVerticalByPath`. 바깥 칸에서 ↓ 하면 엔진은 표만 든 칸 문단(글 0)을 주고, 그 문단에서 다시 ↓ 하면 표를 건너뜀 → 직접 표 속 표 첫 줄로(`intoInner`).
+- **메모**: `renderPageSvg` 에 메모가 안 그려짐 → 편집기가 `views/hwpmemo.js` 로 칠하기·말풍선. `getMemoList` 의 `page` 는 1부터(쪽 번호) — 자리는 `getCursorRect` 로 다시 잼. 경로는 `{type:'cell', controlIndex, cellIndex, paraIndex}` → 편집기 경로로 바꿀 것(`hwp/memo.js` `anchorOf`). 엔진이 만든 메모도 DocInfo 에 MEMO_SHAPE 없이 저장되는데 한컴에서 열림(12-15 선생님 확인, 한컴이 만든 메모 문서).
+- **복사·붙이기**: 엔진 안 클립보드는 문서마다 따로(다른 탭 `pasteInternal` → `clipboard empty`). `exportSelectionHtml` 은 표·빈 문단을 빼먹음 → `hwp/clip.js` 가 문단마다·표는 직접. 본문 `pasteHtml` 의 자리·돌려준 `charOffset` 은 **논리 자리**(`textToLogicalOffset`), 칸판은 글자 자리. 표가 든 HTML 은 첫 문단을 커서 문단에 잇지 않고 새 문단으로 넣음, 표로 끝나면 커서가 표 문단에 옴 → 다음 문단으로. 칸 안에 `<table>` 을 `pasteHtmlInCellByPath` 하면 표가 아니라 글만 들어감. 붙이기 사건 HTML 은 크롬이 `<html><body>` 로 쌈(StartFragment 없음).
+- **창·찾기·색(D3)**: 새 설정 창은 `ed.dialog(제목, 몸통, 할 일, { okLabel })`(= `edkit/dialog.js` `editDialog`, 엑셀도 같은 것) — 직접 `div.hwp-dlg` 를 만들지 말 것. 창은 `document.body` 의 `modal` 이라 `ed.wrap` 안을 찾지 말고 `.ed-dlg-box`, 단추는 `.modal-foot` 에 있음. 색 고르기는 `edkit/colors.js` `colorPop`/`swatchRow`(색 비교는 `sameColor`). 찾기 창 손잡이는 `ed.finder`(`ed.findBox` 는 옛 색인 입력 칸이라 같은 이름을 쓰면 F2 가 안 열림 — `hwpkeys` 의 `go()` 는 `guarded` 라 오류가 알림 한 줄로만 남음).
+- **쪽 모양(K3, `hwp/pageops.js`)**: `getPageDef` 는 HWPUNIT(1mm = 7200/25.4), 가로 용지도 width<height 그대로 `landscape:true`(화면 `getPageInfo` 만 가로). 쪽 번호 `setPageNumberPosition(sec, 자리 0~10, 모양, 줄표)` — 모양 0 1,2,3 · 1 ① · 2 I · 3 i · 4 A · 5 a · 8 가 · 13 一, 다시 부르면 옛 것을 지우고 넣음(자리 0 = 없음). 시작 번호는 `getSectionDef().pageNum`(0 = 이어서). 머리말 applyTo 0 양 쪽 · 1 짝수 · 2 홀수, 있는데 `createHeaderFooter` 또 부르면 오류 → `getHeaderFooterEditTarget(쪽, isHeader)` 로 그 쪽에 나오는 것을 고름. `replaceRangeInHeaderFooter` 는 '\n' 을 문단으로 나눔. 머리말 안 쪽 번호 같은 개체는 `getHeaderFooter().text` 에 빈칸 하나로 보여 통째로 바꾸면 사라짐 → 바뀐 가운데만(`textDiff`).
+- **아래 상태 줄(D4, `views/hwpstatus.js`)**: 확대 상자는 이제 `ed.zoomBar`(상태 줄 오른쪽, `.ed-zoom .pct`) — 옛 `.hwp-zoombar` 없음, `ed.pages` 없음. 문서 글자 수를 `ed.slots` 로 세면 두 쪽에 걸친 문단이 두 번 들어가고(쪽마다 같은 열쇠 칸), 아직 안 그린 쪽(`unrendered`)·칸 자리 미룬 쪽(`hitsDirty`)은 빠짐 → 쪽별 `pageCache[].slots` 를 열쇠로 한 번씩, 다 그린 뒤에. 칸 속에 표가 든 칸은 `cellpara` 로 나옴. 표 칸 글은 슬롯 글이 아니라 엔진에서(`getCellParagraphCountByPath`·`getTextInCellByPath`, 경로 끝 `cellParaIndex` 만 바꿔 가며) — 치는 중에는 슬롯이 늦음.

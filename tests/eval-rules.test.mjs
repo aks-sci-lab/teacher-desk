@@ -341,4 +341,67 @@ if (!FS || !AUTH) {
         await denied(cl.commit([W(cl, `${eRel}/seats/DRAW01/ans/dr`, { t: '{}', z: 'x', at: SERVER })]), '모르는 칸');
         await denied(cl.commit([W(cl, `${eRel}/seats/DRAW01/ans/dr`, { t: '{}', p: 5, at: SERVER })]), '숫자 p');
     });
+
+    // 공통 QR 설문(2026-12-16 "일련번호 없애고 큐알코드 하나만으로 하고 자신의 이름과 학번을 입력"): 학생 기기가 자리를 스스로 만듦
+    test('공통 QR 설문: 학번·이름 지문으로 내 자리를 만들고, 남은 못 읽고 못 덮어쓴다', async () => {
+        const SID = 'evalself1111bbbb2222';
+        const rel = `evals/${SID}`;
+        await teacher.commit([
+            W(teacher, rel, { v: 1, title: '설문', status: 'open', closesAt: ts(Date.now() + 3600_000), ids: ['q1'], ai: { n: 0, qMin: 5, qMax: 50, items: [] }, open: true, route: {} }),
+            W(teacher, `${rel}/pub/sheet`, { json: JSON.stringify({ ...SHEET, id: SID }) }),
+        ]);
+        const nh = 'a1b2c3d4e5f6';
+        const self = { selfSeat: { sid: '10101', nh } };
+        const a = student();
+        const s = createSession(a, SID, 'SELFCODE000001', self);
+        const e = await s.enter();
+        assert.equal(e.seat.uid, a.uid());
+        assert.equal(e.seat.sid, '10101');
+        assert.equal((await createSession(a, SID, 'SELFCODE000001', self).enter()).seat.uid, a.uid(), '같은 기기는 이어 쓰기');
+        await s.save(normalizeSheet({ ...SHEET, id: SID }), { q1: '내 설문 답' }, { away: 0, awayMs: 0, pa: 0, big: 0 });
+        await assert.rejects(createSession(student(), SID, 'SELFCODE000001', self).enter(), (x) => x.kind === 'code', '남의 자리 코드로 들어가기');
+        const o = student();
+        await o.ensureAuth();
+        await denied(o.get(`${rel}/seats/SELFCODE000001`), '남의 자리 읽기');
+        await denied(o.list(`${rel}/seats/SELFCODE000001/ans`), '남의 답 읽기');
+        await denied(o.commit([W(o, `${rel}/seats/SELFCODE000001/ans/q1`, { t: '"덮어쓰기"', at: SERVER })]), '남의 답 덮어쓰기');
+        const mk = (code, data) => o.commit([W(o, `${rel}/seats/${code}`, { uid: o.uid(), status: 'in', claimedAt: SERVER, sid: '10102', nh, ...data }, { create: true })]);
+        await assert.rejects(mk('SELFCODE000001', {}), (x) => ['denied', 'exists'].includes(x.kind), '있는 자리 새로 만들기');
+        await denied(o.commit([W(o, `${rel}/seats/SELFCODE000001`, { uid: o.uid(), status: 'in', claimedAt: SERVER }, { merge: true })]), '남의 자리 가로채기');
+        await denied(mk('SELFCODE000002', { sid: '40101' }), '틀린 학번');
+        await denied(mk('SELFCODE000002', { nh: '김가온' }), '이름 지문이 아닌 글');
+        await denied(mk('SELFCODE000002', { name: '김가온' }), '이름 칸');
+        await denied(mk('SELFCODE000002', { uid: 'someone-else' }), '남의 기기 이름으로');
+        await denied(mk('SELFCODE000002', { status: 'submitted' }), '처음부터 제출');
+        await denied(mk('SHORT1', {}), '짧은 코드');
+        await denied(o.commit([W(o, `${eRel}/seats/SELFCODE000003`, { uid: o.uid(), status: 'in', claimedAt: SERVER, sid: '10102', nh }, { create: true })]), '공통 QR 이 아닌 평가');
+        await assert.rejects(createSession(student(), EID, 'SELFCODE000004', self).enter(), (x) => x.kind === 'code', '인증코드 평가에 학번으로');
+        await mk('SELFCODE000002', {});   // 맞는 모양이면 만들어짐
+        const all = await teacher.list(`${rel}/seats`);
+        assert.deepEqual(all.map((x) => x.sid).sort(), ['10101', '10102']);
+        assert.ok(all.every((x) => !('name' in x)), '클라우드에는 이름이 없음');
+        await teacher.commit([W(teacher, rel, { status: 'closed' }, { merge: true })]);
+        await denied(mk('SELFCODE000005', {}), '닫힌 설문');
+    });
+
+    test('공통 QR 설문 명렬 맞춰 보기: 지문 문서가 있는지만 보고, 목록·쓰기는 못 한다', async () => {
+        const SID = 'evalwhoo1111bbbb2222';
+        const rel = `evals/${SID}`;
+        const good = 'a'.repeat(24);
+        await teacher.commit([
+            W(teacher, rel, { v: 1, title: '설문', status: 'open', closesAt: ts(Date.now() + 3600_000), ids: ['q1'], ai: { n: 0, qMin: 5, qMax: 50, items: [] }, open: true, route: {}, check: true }),
+            W(teacher, `${rel}/pub/sheet`, { json: JSON.stringify({ ...SHEET, id: SID }) }),
+            W(teacher, `${rel}/who/${good}`, { v: 1 }),
+        ]);
+        const o = student();
+        await o.ensureAuth();
+        assert.ok(await o.get(`${rel}/who/${good}`));
+        assert.equal(await o.get(`${rel}/who/${'b'.repeat(24)}`), null);
+        await denied(o.list(`${rel}/who`), '지문 목록');
+        await denied(o.commit([W(o, `${rel}/who/${'c'.repeat(24)}`, { v: 1 })]), '지문 만들기');
+        const sel = (who, force = false) => ({ selfSeat: { sid: '10101', nh: 'a1b2c3d4e5f6', who, force } });
+        await assert.rejects(createSession(student(), SID, 'WHOCODE0000001', sel('b'.repeat(24))).enter(), (x) => x.kind === 'who', '명렬과 다름');
+        assert.ok((await createSession(student(), SID, 'WHOCODE0000002', sel(good)).enter()).seat, '명렬과 맞음');
+        assert.ok((await createSession(student(), SID, 'WHOCODE0000003', sel('b'.repeat(24), true)).enter()).seat, '그대로 들어가기');
+    });
 }

@@ -70,14 +70,31 @@ function actCard(ctx, a, pi, ai, rub) {
     const self = ctx.mode?.() === 'self';   // 자기 평가서는 채점 요소가 없음
     return el(`div.wb-card${sel ? '.on' : ''}${off ? '.paperoff' : ''}`, { dataset: { pi, ai }, tabIndex: 0,
         title: off ? '종이 활동지에서는 못 쓰는 블록이에요(태블릿에서만) · 누르면 고치기 · ⠿ 끌어서 순서' : '누르면 고치기 · ⠿ 를 끌면 순서 바꾸기',
-        onkeydown: e => { if (e.key === 'Enter') editAct(ctx, pi, ai); } },
+        onkeydown: e => {
+            if (e.key === 'Enter') editAct(ctx, pi, ai);
+            else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'd') { e.preventDefault(); copyAct(ctx, pi, ai); }
+        } },
         el('span.wb-grip', { 'aria-hidden': 'true' }, '⠿'),
+        el('button.wb-mini.wb-copy', { type: 'button', title: '이 카드를 바로 아래에 복사(Ctrl+D)', ariaLabel: '카드 복사', onclick: () => copyAct(ctx, pi, ai) }, '⧉ 복사'),
         el('div.wb-card-body',
             el('div.wb-kind', kinds.map(k => `${k[0]} ${k[1]}`).join(' + ') || '빈 활동', off ? el('span.wb-el.warn.wbm-only', '📱 태블릿에서만') : null),
             el('div.wb-card-t', a.t || a.items[0]?.ask || '(제목 없음)'),
             a.items.map(it => blockSummary(it) && el('div.wb-card-s', `${a.items.length > 1 ? `${it.ask || KIND_INFO[it.kind]?.[1]}: ` : ''}${blockSummary(it)}`)),
             els.length ? el('div.wb-els', els.map(n => el('span.wb-el', { title: rub[n - 1]?.name || '' }, `${circled(n)} ${rub[n - 1]?.name || ''}`)))
                 : !self && a.items.some(it => ['lines', 'choice', 'scale', 'table', 'sort', 'draw', 'photo', 'ai'].includes(it.kind)) && el('div.wb-els', el('span.wb-el.warn', '채점 요소 없음'))));
+}
+
+// 카드 복사(선생님 2026-12-16 "카드 복사 기능 넣어줘"): 같은 활동 카드를 바로 아래에, 블록 번호(id)만 새로 — 답·채점 요소 연결이 섞이지 않게
+export function copyAct(ctx, pi, ai) {
+    let first = null;
+    ctx.mutate(sh => {
+        const a = JSON.parse(JSON.stringify(sh.pages[pi].acts[ai]));
+        a.items.forEach(it => { it.id = newId(); });
+        first = a.items[0]?.id || null;
+        sh.pages[pi].acts.splice(ai + 1, 0, a);
+    }, '카드 복사');
+    if (first) ctx.select(first);
+    toast('카드를 바로 아래에 복사했어요.', 'info', 6000, { action: { label: '되돌리기', onClick: () => ctx.undo() } });
 }
 
 // 포인터 하나로 끌기(마우스·터치펜): 8px 넘게 움직이면 끌기, 아니면 누르기 = 고치기 팝업
@@ -296,6 +313,7 @@ export function editAct(ctx, pi, ai) {
                     ctx.mutate(sh => { sh.pages[pi].acts.splice(ai, 1); }, '카드 지움');
                     toast('활동 카드를 지웠어요.', 'info', 6000, { action: { label: '되돌리기', onClick: () => ctx.undo() } });
                 } }, '카드 지우기'),
+                el('button.btn.small', { type: 'button', title: '지금 고친 내용은 저장하고, 이 카드를 바로 아래에 복사', onclick: () => { save(); copyAct(ctx, pi, ai); } }, '⧉ 카드 복사'),
                 el('span.grow'),
                 el('button.btn.small.primary', { type: 'button', onclick: save }, '저장'))),
     });

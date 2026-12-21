@@ -275,7 +275,7 @@ test('블록을 그리고 눌러서 답이 쌓이며 진행률·제출 안내가
 
     // AI 대화 과제: 첫 질문 전 안내(고칠 수 없음) → 질문마다 기록 → 한도
     const ta6 = root.querySelector('[data-id="q6"] .ai-ta');
-    const type = (q) => { ta6.value = q; ta6.fire('input', { inputType: 'insertText' }); };
+    const type = (q) => { ta6.value = ''; for (const ch of q) { ta6.value += ch; ta6.fire('input', { inputType: 'insertText' }); } };   // 한 글자씩(한꺼번에는 클립보드로 막힘)
     const sendBtn = () => root.querySelector('[data-id="q6"] .ai-act .btn.primary');
     type('첫째 질문');
     ta6.fire('paste');                        // 붙여넣기 시도 1번(막힘)
@@ -348,7 +348,7 @@ test('학생 AI 모듈: 질문 횟수는 평가 전체(AI 칸 둘이 나눠 씀)
     assert.ok(root.textContent.includes(AI_NOTE));
     const ask = async (id, q) => {
         const ta = root.querySelector(`[data-id="${id}"] .ai-ta`);
-        ta.value = q; ta.fire('input', { inputType: 'insertText' });
+        ta.value = ''; for (const ch of q) { ta.value += ch; ta.fire('input', { inputType: 'insertText' }); }   // 한 글자씩
         root.querySelector(`[data-id="${id}"] .ai-act .btn.primary`).fire('click');
         await new Promise((r) => setTimeout(r, 8));
         const m = body.querySelector('.modal-box');
@@ -390,7 +390,7 @@ test('질문 더 받기(D4): 자리 aiExtra 만큼 한도가 늘고, [🔄 질�
     const view = mountSheet(root, sheet, { askAI: async (id, q, rec) => `답${rec.n}`, checkAI: async () => null, aiLimit: async () => limit });
     const ask = async (id, q) => {
         const ta = root.querySelector(`[data-id="${id}"] .ai-ta`);
-        ta.value = q; ta.fire('input', { inputType: 'insertText' });
+        ta.value = ''; for (const ch of q) { ta.value += ch; ta.fire('input', { inputType: 'insertText' }); }   // 한 글자씩
         root.querySelector(`[data-id="${id}"] .ai-act .btn.primary`).fire('click');
         await new Promise((r) => setTimeout(r, 8));
         const m = body.querySelector('.modal-box');
@@ -462,7 +462,7 @@ test('붙여넣기 막기: paste·drop·beforeinput 을 막고 한 번에 한 �
     assert.ok(seen.notes >= 2);
 });
 
-test('긴 입력: 한글 조합이 아닌데 한 번에 20자 넘게 들어오면 센다(막지는 못함)', () => {
+test('긴 입력: 한글 조합이 아닌데 한 번에 20자 넘게 들어오면 막고 되돌린다', async () => {
     installDom();
     const el = fakeInput();
     const seen = [];
@@ -472,10 +472,49 @@ test('긴 입력: 한글 조합이 아닌데 한 번에 20자 넘게 들어오�
     assert.deepEqual(seen, []);
     el.value = '가나' + 'ㅁ'.repeat(BIG_INPUT); el.fire('input', { inputType: 'insertText' }); // 정확히 20자 → 아직 아님
     assert.deepEqual(seen, []);
+    const keep = el.value;
     el.value += 'x'.repeat(BIG_INPUT + 1); el.fire('input', { inputType: 'insertText' });
     assert.deepEqual(seen, [BIG_INPUT + 1]);
-    el.fire('compositionstart'); el.value += 'y'.repeat(50); el.fire('input', { inputType: 'insertCompositionText' }); // 조합 중은 안 셈
+    assert.equal(el.value, keep, '되돌림');
+    await new Promise((r) => setTimeout(r, 5));
+    el.fire('compositionstart'); el.value += 'y'.repeat(50); el.fire('input', { inputType: 'insertCompositionText' }); // 조합 중 한 단어는 안 막음
     assert.equal(seen.length, 1);
+});
+
+test('키보드 클립보드: paste 없이 단어 2개 이상이 한 번에 들어오면 막는다, 자판·한글 조합·자동 완성 한 단어는 그대로', async () => {
+    installDom();
+    const el = fakeInput('');
+    const seen = { pa: 0, notes: 0 };
+    guardPaste(el, { onPaste: () => seen.pa++, notice: () => seen.notes++ });
+    const typeIn = (v, inputType = 'insertText') => { el.value = v; el.fire('input', { inputType }); };
+    typeIn('ㄴ', 'insertCompositionText'); typeIn('나', 'insertCompositionText'); typeIn('나는', 'insertCompositionText');
+    typeIn('나는 ');                                   // 띄어쓰기
+    typeIn('나는 학교에 ', 'insertReplacementText');    // 자동 완성 한 단어 + 띄어쓰기
+    assert.equal(el.value, '나는 학교에 ');
+    assert.equal(seen.pa, 0);
+    typeIn('나는 학교에 간다 그리고 집에 왔다', 'insertText');   // 클립보드 칩(삼성 키보드·Gboard)
+    assert.equal(el.value, '나는 학교에 ', '되돌림');
+    assert.equal(seen.pa, 1);
+    await new Promise((r) => setTimeout(r, 5));
+    typeIn('나는 학교에 간다 그리고', 'insertCompositionText');   // 조합으로 들어와도 두 단어면 막음
+    assert.equal(el.value, '나는 학교에 ');
+    assert.equal(seen.pa, 2);
+    // 글이 함께 오는 beforeinput 은 미리 막음
+    await new Promise((r) => setTimeout(r, 5));
+    let blocked = 0;
+    el.fire('beforeinput', { inputType: 'insertText', data: '두 단어', isComposing: false, preventDefault() { blocked++; } });
+    el.fire('beforeinput', { inputType: 'insertText', data: '가', isComposing: false, preventDefault() { blocked++; } });
+    assert.equal(blocked, 1);
+    assert.equal(seen.pa, 3);
+    // 화면이 저장된 답을 채운 뒤(프로그램이 값을 바꿈) 한 글자 치는 것은 막지 않음
+    el.value = '저장된 답 여러 단어';
+    el.fire('beforeinput', { inputType: 'insertText', data: '!', isComposing: false, preventDefault() { blocked++; } });
+    typeIn('저장된 답 여러 단어!');
+    assert.equal(el.value, '저장된 답 여러 단어!');
+    assert.equal(seen.pa, 3);
+    typeIn('저장된 답 여러', 'historyUndo');          // 되돌리기는 그대로
+    typeIn('저장된 답 여러 단어!', 'historyRedo');
+    assert.equal(el.value, '저장된 답 여러 단어!');
 });
 
 test('AI 대화 과제: 기본값·평가 전체 규칙·칸별 덮어쓰기', () => {
@@ -565,4 +604,29 @@ test('척도 블록: 눌러서 고르고 다시 누르면 풀린다', async () =
     assert.ok(opts[0].hasClass('on'));
     opts[0].fire('click');
     assert.deepEqual(changes.at(-1).s1, [-1, 2]);
+});
+
+test('한 화면씩 넘길 때 마지막 화면은 [다음 →] 자리가 [제출하기]가 된다', async () => {
+    const body = installDom();
+    const { mountSheet } = await import('../pass/eval/js/render.js');
+    const sheet = normalizeSheet({ v: 1, title: 'T', pages: [{ acts: [{ t: '가', items: [{ id: 'q1', kind: 'lines' }] }, { t: '나', items: [{ id: 'q2', kind: 'lines' }] }] }] });
+    const root = new FNode('div');
+    body.appendChild(root);
+    const view = mountSheet(root, sheet);
+    const next = root.querySelector('.step-next');
+    assert.equal(next.textContent, '다음 →');
+    assert.ok(!next.hidden);
+    let sent = 0;
+    view.ctx.doSubmit = () => { sent++; };
+    next.fire('click');                               // 1 → 2(마지막)
+    assert.equal(root.querySelector('.step-count').textContent, '2 / 2');
+    assert.match(next.textContent, /제출하기/);
+    assert.ok(!next.hidden && !next.disabled && next.hasClass('is-submit'));
+    next.fire('click');                               // 마지막 화면에서 누르면 넘기지 않고 제출
+    assert.equal(sent, 1);
+    view.setSubmitted(1700000000000);                 // 제출한 뒤엔 글자도 같이 바뀜
+    assert.match(next.textContent, /다시 제출/);
+    root.querySelector('.step-prev').fire('click');   // 앞 화면으로 가면 다시 [다음 →]
+    assert.equal(next.textContent, '다음 →');
+    assert.ok(!next.hasClass('is-submit'));
 });

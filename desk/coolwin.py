@@ -292,10 +292,11 @@ class WinUI:
         time.sleep(0.3)   # 칩·편집기가 다 그려질 때까지 (0.5 → 0.3, 받는 사람은 fill 이 다시 확인)
         return new[0]
 
-    def _chips(self, compose):
-        """지우기 단추(8010)가 붙은 보이는 칸 [(글, 위쪽 y)] — 받는 사람·참조 칩과 첨부한 파일 줄이 같은 모양."""
+    def _chips(self, compose, hidden=False):
+        """지우기 단추(8010)가 붙은 보이는 칸 [(글, 위쪽 y)] — 받는 사람·참조 칩과 첨부한 파일 줄이 같은 모양.
+        hidden 이면 숨은 칸도 (첨부가 많아 줄이 접혔을 때 확인용, 12-14)."""
         return [(winui.text(h), winui.rect(h)[1]) for h in winui.children(compose)
-                if winui.is_visible(h) and winui.item_direct(h, self.ids["chip_delete"])]
+                if (hidden or winui.is_visible(h)) and winui.item_direct(h, self.ids["chip_delete"])]
 
     def _body_top(self, compose):
         body = next((h for h in winui.children(compose)
@@ -328,12 +329,13 @@ class WinUI:
         return [t for t, y in self._chips(compose)
                 if (y < top if top is not None else not P_FILE_CHIP.search(t or ""))]
 
-    def file_chips(self, compose):
-        """본문 칸 아래 첨부한 파일 줄의 파일 이름들 (크기 '(1 KB)' 는 뺌). 본문 칸을 못 찾으면 None."""
+    def file_chips(self, compose, hidden=False):
+        """본문 칸 아래 첨부한 파일 줄의 파일 이름들 (크기 '(1 KB)' 는 뺌). 본문 칸을 못 찾으면 None.
+        hidden 이면 숨은 칸도 셈 (coolcompose.ComposeUI.attached_names_all)."""
         top = self._body_top(compose)
         if top is None:
             return None
-        return [P_FILE_CHIP.sub("", t or "").strip() for t, y in self._chips(compose) if y > top]
+        return [P_FILE_CHIP.sub("", t or "").strip() for t, y in self._chips(compose, hidden) if y > top]
 
     # 0.6.179 선생님 "여전히 느려 쿨메신저 창도 앞으로 표시되고": 이 앱이 연 쓰기 창도 관리함처럼 화면 밖에서 채움
     # (제목·받는 사람·첨부·[보내기]는 창 신호라 자리와 상관없음). 본문이 화면 밖에서 안 들어가면 제자리로 되돌려 한 번 더 하고,
@@ -566,10 +568,12 @@ class WinUI:
             time.sleep(0.2)
         return False
 
+    send_wait = CLOSE_WAIT   # [보내기] 뒤 창이 닫히길 기다리는 시간 — 첨부가 많으면 fill 이 늘려 줌 (12-14, 파일 올리는 동안 창이 남음)
+
     def press_send(self, compose):
         """[보내기] 눌림 신호 → 창이 닫히면 보낸 것. 0.6.179 화면 밖에 둔 창은 누르기 전 제자리(다른 창 뒤)로."""
         self.restore_compose(compose, behind=True)
-        return self._press(compose, self.ids["send"]) and self._wait_gone(compose, CLOSE_WAIT)
+        return self._press(compose, self.ids["send"]) and self._wait_gone(compose, max(CLOSE_WAIT, self.send_wait))
 
 
 def _squash(s):

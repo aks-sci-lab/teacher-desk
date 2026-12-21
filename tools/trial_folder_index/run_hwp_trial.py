@@ -246,7 +246,7 @@ def main():
                  "streams_same": same, "streams_changed": changed, "stream_names_same": names_same,
                  "record_problems": record_diff(form_src, dst, set(values)),
                  "text_after": docs.hwp_text(dst.read_bytes()), "olefile": olefile_check(dst),
-                 "old_text_left_in_file": [w for w in ("천중필", "안광수") if w.encode("utf-16-le") in dst.read_bytes()]}
+                 "old_text_left_in_file": [w for w in ("천중필", "안지훈") if w.encode("utf-16-le") in dst.read_bytes()]}
     (out / "hwp_results.json").write_text(json.dumps(R, ensure_ascii=False, indent=1), encoding="utf-8")
     print(json.dumps({k: v for k, v in R.items() if k != "fill"}, ensure_ascii=False, indent=1))
     f = R["fill"]

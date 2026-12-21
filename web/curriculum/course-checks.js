@@ -23,7 +23,7 @@ var COURSE_CHECK_DEFAULT_RULES = [
   ...COURSE_CHECK_SECOND_LANGUAGES.flatMap((language) => [[language, `${language} 회화`], [language, `심화 ${language}`]]),
   ["한문", "한문 고전 읽기"]
 ];
-// 교과(군)별 필수 이수 학점·총 이수 학점·국어·수학·영어 상한의 기본값(울산 편제 점검 프로그램 '지침' = 2022 개정 총론).
+// 교과(군)별 필수 이수 학점·총 이수 학점·국어·수학·영어 상한의 기본값(교육청 편제 점검 프로그램 '지침' = 2022 개정 총론).
 // 앱에서는 1단계 '편제 점검 기준 설정'(state.curriculumCompliance.settings) 한 곳의 값을 읽어 넘긴다(courseCheckLimits).
 // 교과(군)은 편제 점검표와 같은 9개: 한국사 6과 사회(역사/도덕 포함) 8을 따로 본다.
 var COURSE_CHECK_FAMILIES = ["국어", "수학", "영어", "한국사", "사회", "과학", "체육", "예술", "기술·가정/정보/제2외국어/한문/교양"];
@@ -305,7 +305,7 @@ function courseCheckNormalizeLimits(limits) {
     kemLimit: number(source.kemLimit, COURSE_CHECK_LIMIT_DEFAULTS.kemLimit), kemExtraRatio: number(source.kemExtraRatio, COURSE_CHECK_LIMIT_DEFAULTS.kemExtraRatio, 100) };
 }
 
-// 국어·수학·영어 상한: 81학점, 교과 총 이수 학점이 174를 넘으면 초과분의 50%만큼 늘린다(울산 지침 · 편제 점검표 7번과 같은 식).
+// 국어·수학·영어 상한: 81학점, 교과 총 이수 학점이 174를 넘으면 초과분의 50%만큼 늘린다(교육청 지침 · 편제 점검표 7번과 같은 식).
 function courseCheckKemLimit(limits, total) {
   const value = courseCheckNormalizeLimits(limits);
   return value.kemLimit + Math.max(0, Number(total) - value.subjects) * value.kemExtraRatio / 100;

@@ -11,6 +11,7 @@ import { askMode, MODES } from './evalwb-mode.js';
 import { miniBar } from './evalwb-steps.js';
 import { editSubject, planSheet, ownerText } from './evalplan-edit.js';
 import { firstCard } from './evalplan-guide.js';
+import { josa } from '../josa.js';
 
 const SUB_KEY = 'desk.evalhome.subject';
 const VIEW_KEY = 'desk.evalhome.view';
@@ -57,7 +58,7 @@ export function createHome({ openEval, openEvalAi, onDash = null }) {
             load();
         };
         clear(head,
-            onDash ? el('button.btn.small', { type: 'button', title: '평가 한눈에 보기로', onclick: onDash }, '← 한눈에') : null,   // 12-11 첫 화면 = 한눈에 보기(evaldash.js)
+            onDash ? el('button.btn.small', { type: 'button', title: '평가 브리핑으로', onclick: onDash }, '← 평가 브리핑') : null,   // 12-15 첫 화면 = 평가 브리핑(evaldash.js)
             el('h1.eh-title', '평가'),
             el('div.eh-subjects', { role: 'tablist', 'aria-label': '과목' }, d.subjects.map(s => el('button.eh-subj', {
                 type: 'button', role: 'tab', ariaSelected: String(s.id === d.subject?.id),
@@ -118,7 +119,7 @@ export function createHome({ openEval, openEvalAi, onDash = null }) {
     });
     const removeDraft = guarded(async c => {
         const ok = await askConfirm({ title: '평가 지우기', ok: '지우기', danger: true,
-            message: `'${c.title}' 을(를) 지울까요?\n이 PC 의 블록·채점 기준표가 지워지고 되돌릴 수 없어요. 이미 올린 평가와 받아 온 답은 ⚙ 설정 → 평가 클라우드에 남아요.` });
+            message: `${josa(`'${c.title}'`, '을')} 지울까요?\n이 PC 의 블록·채점 기준표가 지워지고 되돌릴 수 없어요. 이미 올린 평가와 받아 온 답은 ⚙ 설정 → 평가 클라우드에 남아요.` });
         if (!ok) return;
         await api.del(`/api/evalwb/${c.id}`);
         toast('평가를 지웠어요.');
@@ -270,5 +271,7 @@ export function createHome({ openEval, openEvalAi, onDash = null }) {
         clear(body, st.view === 'plan' ? planSheet(st.data, { reload: () => load() }) : evalView());
     }
 
-    return { node, refresh: () => load() };
+    // 평가 브리핑 [+ 과목]으로 더한 과목을 바로 보여 줌 (2026-12-16 설문 시뮬레이션: 더한 뒤에도 앞 과목이 보였음)
+    const select = id => { st.subject = id; st.view = 'plan'; remember(SUB_KEY, String(id)); remember(VIEW_KEY, 'plan'); };
+    return { node, refresh: () => load(), select };
 }

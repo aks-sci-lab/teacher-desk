@@ -197,15 +197,98 @@ test('한글 조합 중 글자를 가운데에 끼워 바꾸면 뒤 글자가 �
     await init({ module_or_path: fs.readFileSync(path.join(dir, 'rhwp_bg.wasm')) });
     const py = "import sys; from desk import docwrite; sys.stdout.buffer.write(docwrite.hwpx_bytes('', title='새 문서'))";
     const doc = new HwpDocument(new Uint8Array(execFileSync('python', ['-c', py], { cwd: path.resolve(import.meta.dirname, '..') })));
-    let p = C.insert(doc, { sec: 0, para: 0, off: 0, cell: null }, '천상등학교');
+    let p = C.insert(doc, { sec: 0, para: 0, off: 0, cell: null }, '한결등학교');
     const base = { ...p, off: 2 };
     let len = 0;
     for (const t of ['ㄱ', '고']) {   // 조합이 ㄱ → 고 로 바뀜
         C.delRange(doc, base, len);
         C.insert(doc, base, t);
         len = t.length;
-        assert.equal(text(doc, p), t === 'ㄱ' ? '천상ㄱ등학교' : '천상고등학교');
+        assert.equal(text(doc, p), t === 'ㄱ' ? '한결ㄱ등학교' : '한결고등학교');
     }
     C.delRange(doc, base, 0);   // 0 글자는 아무 일 없음
-    assert.equal(text(doc, p), '천상고등학교');
+    assert.equal(text(doc, p), '한결고등학교');
+});
+
+// 12-15 선생님 "표에서 화살표로 칸 이동이 안되": ←→ 는 칸 끝에서 옆 칸·표 밖으로, ↑ 는 표 첫 줄에서 표 위 글로 (한컴처럼)
+test('표 칸 화살표: 옆 칸·표 밖으로 넘어가기', { skip: !dir && 'RHWP_DIR 없음' }, async () => {
+    const { default: init, HwpDocument } = await import(path.join(dir, 'rhwp.js'));
+    globalThis.measureTextWidth = (f, t) => 10 * t.length;
+    await init({ module_or_path: fs.readFileSync(path.join(dir, 'rhwp_bg.wasm')) });
+    const py = "import sys; from desk import docwrite; sys.stdout.buffer.write(docwrite.hwpx_bytes('', title='새 문서'))";
+    const doc = new HwpDocument(new Uint8Array(execFileSync('python', ['-c', py], { cwd: path.resolve(import.meta.dirname, '..') })));
+    let p = { sec: 0, para: 0, off: 0, cell: null };
+    p = C.insert(doc, p, '김가온'); p = C.split(doc, p);
+    const r = JSON.parse(doc.createTable(0, p.para, 0, 3, 3));   // 1번 문단에 3×3 표, 그 뒤 빈 문단
+    const T = r.paraIdx, after = T + 1;
+    const at = (i, off = 0) => ({ sec: 0, para: T, off, cell: { pp: T, path: [{ controlIndex: r.controlIdx, cellIndex: i, cellParaIndex: 0 }] } });
+    const idx = q => q.cell?.path[0].cellIndex;
+    let c = C.insert(doc, at(4), '이하늘');
+    assert.equal(c.off, 3);
+    assert.equal(idx(C.moveH(doc, c, 1)), 5, '칸 끝에서 → = 오른쪽 칸 처음');
+    assert.equal(C.moveH(doc, c, 1).off, 0);
+    assert.equal(idx(C.moveH(doc, at(4), -1)), 3, '칸 처음에서 ← = 왼쪽 칸 끝');
+    assert.deepEqual(C.moveH(doc, at(5), -1), { ...at(4), off: 3 }, '← 로 들어간 칸은 글 끝에');
+    assert.deepEqual(C.moveH(doc, at(0), -1), { sec: 0, para: 0, off: 3, cell: null }, '첫 칸에서 ← = 표 앞 글 끝');
+    assert.deepEqual(C.moveH(doc, at(8), 1), { sec: 0, para: after, off: 0, cell: null }, '끝 칸에서 → = 표 뒤 글');
+    assert.deepEqual(C.moveH(doc, c, 1, false), c, 'Shift 고르기(cross=false)는 칸 안에서 멈춤');
+    assert.deepEqual(C.moveH(doc, { sec: 0, para: 0, off: 3, cell: null }, 1), at(0), '표 앞 글 끝에서 → = 첫 칸');
+    assert.equal(idx(C.moveH(doc, { sec: 0, para: after, off: 0, cell: null }, -1)), 8, '표 뒤 글 처음에서 ← = 끝 칸');
+    // ↑ 표 첫 줄 → 표 위 글 (표만 든 빈 문단에 멈추지 않음), ↓ 끝 줄 → 표 아래 글
+    for (const i of [0, 1, 2]) assert.equal(C.moveV(doc, at(i), -1).pos.para, 0, `${i}번 칸 ↑`);
+    assert.equal(idx(C.moveV(doc, at(1), 1).pos), 4, '↓ = 아래 칸');
+    assert.equal(C.moveV(doc, at(7), 1).pos.para, after, '끝 줄 ↓ = 표 아래 글');
+    assert.ok(C.moveV(doc, { sec: 0, para: after, off: 0, cell: null }, -1).pos.cell, '표 아래 글 ↑ = 표 끝 줄');
+});
+
+// 12-15 선생님 "표에서 여러셀을 선택한 경우 Alt+Shift+N은 자간 줄이기, Alt+Shift+W 가 작동하지 않아": 칸 블록이면 글자·문단 모양을 고른 칸 모두에
+test('칸 블록 글자·문단 모양은 고른 칸 모두에 (blockSlot)', { skip: !dir && 'RHWP_DIR 없음' }, async () => {
+    const { default: init, HwpDocument } = await import(path.join(dir, 'rhwp.js'));
+    const CB = await import('../web/js/hwp/cellblock.js');
+    const { applyChar, applyPara, charProps } = await import('../web/js/hwp/core.js');
+    globalThis.measureTextWidth = (f, t) => 10 * t.length;
+    await init({ module_or_path: fs.readFileSync(path.join(dir, 'rhwp_bg.wasm')) });
+    const py = "import sys; from desk import docwrite; sys.stdout.buffer.write(docwrite.hwpx_bytes('', title='새 문서'))";
+    const doc = new HwpDocument(new Uint8Array(execFileSync('python', ['-c', py], { cwd: path.resolve(import.meta.dirname, '..') })));
+    const r = JSON.parse(doc.createTable(0, 0, 0, 2, 3));
+    const at = i => ({ sec: 0, para: r.paraIdx, off: 0, cell: { pp: r.paraIdx, path: [{ controlIndex: r.controlIdx, cellIndex: i, cellParaIndex: 0 }] } });
+    for (const i of [0, 1, 2, 3, 4, 5]) C.insert(doc, at(i), '김가온');
+    const table = `0|${r.paraIdx}|${r.controlIdx}`;
+    const b = CB.span(doc, table, 0, 4);   // 왼쪽 위 2×2 (0·1·3·4번 칸)
+    const s = CB.blockSlot(doc, b, null);
+    assert.equal(s.cells.length, 4);
+    applyChar(doc, s, { spacings: [-3, -3, -3, -3, -3, -3, -3], bold: true });
+    applyPara(doc, s, { alignment: 'center' });
+    const cp = i => JSON.parse(doc.getCellCharPropertiesAtByPath(0, r.paraIdx, JSON.stringify(at(i).cell.path), 0));
+    const pp = i => JSON.parse(doc.getCellParaPropertiesAtByPath(0, r.paraIdx, JSON.stringify(at(i).cell.path)));
+    for (const i of [0, 1, 3, 4]) { assert.equal(cp(i).spacings[0], -3, `${i}번 칸 자간`); assert.equal(cp(i).bold, true); assert.equal(pp(i).alignment, 'center'); }
+    for (const i of [2, 5]) { assert.equal(cp(i).spacings[0], 0, `${i}번 칸은 그대로`); assert.notEqual(pp(i).alignment, 'center'); }
+    assert.equal(charProps(doc, s).bold, true, '모양 읽기는 블록 첫 칸');
+});
+
+// 12-15 선생님 "백스페이스를 누르면 빈페이지가 삭제되지 않고 유지되": 표 바로 뒤 빈 문단은 Backspace 로 지움
+test('표 뒤 빈 문단 Backspace — 다음 쪽 빈 문단은 지워 빈 쪽이 사라짐 (엔진)', { skip: !dir && 'RHWP_DIR 없음' }, async () => {
+    const { default: init, HwpDocument } = await import(path.join(dir, 'rhwp.js'));
+    globalThis.measureTextWidth = (f, t) => 10 * t.length;
+    await init({ module_or_path: fs.readFileSync(path.join(dir, 'rhwp_bg.wasm')) });
+    const make = rows => { const d = HwpDocument.createEmpty(); d.createBlankDocument(); d.insertText(0, 0, 0, '표'); return { d, t: JSON.parse(d.createTable(0, 0, 1, rows, 2)) }; };
+    const end = d => ({ sec: 0, para: d.getParagraphCount(0) - 1, off: 0, cell: null });
+    // 표가 첫 쪽을 꽉 채워 표 뒤 빈 문단들이 둘째 쪽에 있음 (가짜 표 49줄)
+    const { d, t } = make(49);
+    assert.equal(d.pageCount(), 2);
+    let p = C.backspace(d, { sec: 0, para: t.paraIdx + 1, off: 0, cell: null });
+    assert.equal(p.cell?.pp, t.paraIdx, '커서는 표 끝 칸으로');
+    assert.equal(p.cell.path[0].cellIndex, 97);
+    p = C.backspace(d, end(d));
+    assert.ok(p, '문서 끝 빈 문단도 빈 쪽이면 지움');
+    assert.equal(d.getParagraphCount(0), t.paraIdx + 1);
+    assert.equal(d.pageCount(), 1, '빈 쪽이 사라짐');
+    // 표와 같은 쪽의 문서 끝 빈 문단은 그대로 (표 아래 글 쓸 자리)
+    const s = make(3);
+    assert.ok(C.backspace(s.d, { sec: 0, para: s.t.paraIdx + 1, off: 0, cell: null }), '끝이 아닌 빈 문단은 지움');
+    assert.equal(C.backspace(s.d, end(s.d)), null);
+    assert.equal(s.d.getParagraphCount(0), s.t.paraIdx + 2);
+    // 글이 있는 문단은 그대로
+    s.d.insertText(0, s.t.paraIdx + 1, 0, '김가온');
+    assert.equal(C.backspace(s.d, { sec: 0, para: s.t.paraIdx + 1, off: 0, cell: null }), null);
 });

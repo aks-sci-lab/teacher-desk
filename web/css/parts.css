@@ -16,8 +16,8 @@
 
 /* 앱 확인 창: 작은 팝업 */
 .modal.small { width: min(440px, 100%); }
-/* 큰 판(12-09 학사 [시간표]·[달력]): 화면 거의 다 덮고 아래에서 올라옴. 안쪽 표가 길면 판 안에서 굴림 */
-.modal.big { width: min(1480px, calc(100% - var(--sp-6) * 2)); height: calc(100vh - var(--sp-6)); max-height: none; }
+/* 큰 판(12-09 학사 [시간표]·[달력]): 화면 거의 다 덮는 가운데 팝업. 안쪽 표가 길면 판 안에서 굴림 */
+.modal.big { width: min(1480px, calc(100% - var(--sp-6) * 2)); height: calc(100vh - var(--sp-6) * 2); max-height: none; }   /* 가운데: 위아래 같은 여백 */
 .modal.big > .modal-body { flex: 1; min-height: 0; overflow: auto; }
 .modal.big .popup-pane { padding: var(--sp-2) var(--sp-4) var(--sp-4); }
 .confirm-body p { margin: 0 0 var(--sp-2); line-height: 1.55; }
@@ -95,21 +95,57 @@ body:has(.cl-cast) .modal-back { z-index: 1001; }
    - 누르면 바로 반응: 단추를 누르는 동안 살짝 작아짐(.97). */
 .btn { transition: scale var(--dur-press) var(--ease-out); }
 .btn:active:not(:disabled) { scale: .97; }   /* transform 대신 scale: 끌어 옮기는 창의 translate 와 부딪히지 않게 */
+.icon-btn { transition: scale var(--dur-press) var(--ease-out); }
+.icon-btn:active:not(:disabled) { scale: .97; }   /* 아이콘 단추도 같은 누름 모양 (디자인 개편 P1) */
 .modal-back { animation: motion-fade var(--dur-modal) var(--ease-out); }
 @keyframes motion-fade { from { opacity: 0; } }
-/* 가운데 팝업 = 아래에서 올라오는 판 (12-08 선생님 고른 One UI 섞은 안): 화면 아래 가운데에 붙고 위 모서리만 둥글게, 위에 손잡이.
-   끌어 옮기는 창(ui.js translate3d)과 겹치지 않게 transform 대신 translate 속성으로 올라옴 */
-.modal-back { place-items: end center; padding-bottom: 0; }
-.modal-back > .modal { border-radius: var(--r-lg) var(--r-lg) 0 0; animation: motion-sheet var(--dur-drawer) var(--ease-drawer); }
-.modal-back > .modal::before { content: ''; flex: none; display: block; width: 40px; height: 5px; margin: var(--sp-2) auto 0; border-radius: var(--r-pill); background: var(--line-strong); }
-.modal-back > .modal > .modal-foot { border-radius: 0; }
-@keyframes motion-sheet { from { opacity: 0; translate: 0 40px; } }
+/* 가운데 팝업 (선생님 12-16 "아래에서 위로 올라오는 팝업 모두 제거, 화면 가운데에 띄우고 이동 및 크기 변경 가능하게"):
+   화면 가운데에 네 모서리 둥근 창으로 뜸(.96 에서 커지며 나타남). 머리를 끌어 옮기고(ui.js makeDraggable),
+   오른쪽·왼쪽·아래 가장자리와 아래 두 모서리를 끌어 크기를 바꿈(winsize.js makeResizable). 머리 두 번 누르면 처음 자리·크기.
+   끌어 옮기는 창(translate3d)과 겹치지 않게 transform 대신 scale 속성으로 나타남 */
+.modal-back > .modal { position: relative; animation: motion-pop var(--dur-modal) var(--ease-out); }
+@keyframes motion-pop { from { opacity: 0; scale: .96; } }
+/* 깊이 (디자인 개편 P2, DESIGN.md '높낮이' — One UI 깊이 원칙, 값은 우리 것):
+   '다른 일'(가운데 팝업·확인 창·업데이트·다른 창 안내)은 뒤 화면을 밝은 막 + 흐림으로 덮고 창에는 그림자 없음.
+   '이어지는 것'(떠 있는 문서·폴더·쪽지 창, 작은 메뉴, 알림)은 그림자 하나(--shadow-float)만, 막 없음. 둘을 같이 쓰지 않음 */
+.modal-back, .update-overlay { background: var(--scrim); }
+.modal-back, .update-overlay, .single-overlay { -webkit-backdrop-filter: blur(var(--scrim-blur)); backdrop-filter: blur(var(--scrim-blur)); }
+.modal, .update-box, .single-box { box-shadow: none; }
+/* 흐림을 못 쓰거나 투명 효과를 끈 PC(윈도우 설정 › 접근성 › 시각 효과): 흐림 없이 진한 밝은 막 */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+    .modal-back, .update-overlay { background: color-mix(in srgb, var(--bg) 88%, transparent); }
+}
+@media (prefers-reduced-transparency: reduce) {
+    .modal-back, .update-overlay, .single-overlay { -webkit-backdrop-filter: none; backdrop-filter: none; }
+    .modal-back, .update-overlay { background: color-mix(in srgb, var(--bg) 88%, transparent); }
+}
+/* 층은 두 겹까지: 창 위에 다른 창이 열리면 아래 창은 그대로 두고 숨김(ui.js restack), 위 창 머리 [‹ 아래 창]으로 돌아감 */
+.modal-back.under { visibility: hidden; }
+.modal-up { flex: none; max-width: 40%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.modal-up[hidden] { display: none; }
+/* 크기 바꾸기 손잡이: 보이지 않는 가장자리 띠 + 오른쪽 아래 모서리에만 작은 꺾쇠 */
+.win-grip { position: absolute; z-index: 3; touch-action: none; }
+.win-grip-e { top: 44px; right: -3px; bottom: 16px; width: 8px; cursor: ew-resize; }
+.win-grip-w { top: 44px; left: -3px; bottom: 16px; width: 8px; cursor: ew-resize; }
+.win-grip-s { left: 16px; right: 16px; bottom: -3px; height: 8px; cursor: ns-resize; }
+.win-grip-se { right: -3px; bottom: -3px; width: 18px; height: 18px; cursor: nwse-resize; }
+.win-grip-sw { left: -3px; bottom: -3px; width: 18px; height: 18px; cursor: nesw-resize; }
+.win-grip-se::after { content: ''; position: absolute; right: 10px; bottom: 10px; width: 7px; height: 7px;
+    border-right: 2px solid var(--line-strong); border-bottom: 2px solid var(--line-strong); border-bottom-right-radius: 2px; }
+.modal.sized > .modal-body { flex: 1; min-height: 0; }   /* 크기를 바꾼 창: 몸통이 남는 높이를 채우고 안에서 굴림, 아래 단추 줄은 그대로 */
+.modal.resizing, .modal.resizing * { user-select: none; }
+.modal.resizing iframe { pointer-events: none; }   /* 끄는 동안 PDF 보기 등이 마우스를 가로채지 않게 */
+@media (max-width: 760px) { .win-grip { display: none; } }   /* 휴대폰: 팝업이 전체 화면 */
+/* 한글 문서 편집기는 글자 너비를 직접 재서 그리므로(web/js/hwp) 몸통의 숫자 같은 폭을 쓰지 않음 (디자인 개편 P1) */
+.hwp-wrap, .hwp-page, .hwp-compose { font-variant-numeric: normal; }
+/* 선 아이콘이 든 칸 바꾸기·글자 단추 (디자인 개편 P3): 글자 줄에 맞춰 앉힘 (.btn 은 이미 가로 정렬) */
+.seg button .ic, .fx-link .ic { width: 1.1em; height: 1.1em; vertical-align: -0.2em; margin-right: 4px; }
 /* 단추는 알약 모양 */
 .btn { border-radius: var(--r-pill); }
 /* 동작 줄이기를 켠 PC: 움직임은 빼고 나타나기(흐려졌다 또렷해지기)만 남김 */
 @media (prefers-reduced-motion: reduce) {
-    .btn, .btn:active:not(:disabled) { transition: none; scale: none; }
-    .modal-back > .modal { animation: motion-fade var(--dur-modal) var(--ease-out); }   /* 올라오는 움직임 빼고 나타나기만 */
+    .btn, .btn:active:not(:disabled), .icon-btn, .icon-btn:active:not(:disabled) { transition: none; scale: none; }
+    .modal-back > .modal { animation: motion-fade var(--dur-modal) var(--ease-out); }   /* 커지는 움직임 빼고 나타나기만 */
 }
 
 /* 12-09 같이 비는 시간 '모임' (시간표 → 같이 비는 시간) */

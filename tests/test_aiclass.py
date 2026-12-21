@@ -1,5 +1,6 @@
 """자동 AI 요약은 내 수업 시간에만 (0.5.98): 가짜 시간·시간표로 수업 중/아님/시간표 없음/주말·공휴일·학사일정."""
 import time
+import json
 import unittest
 from datetime import datetime
 from unittest.mock import patch
@@ -46,11 +47,14 @@ class WindowTests(unittest.TestCase):
 
     def test_open_eval_defers_auto_summary(self):
         """12-10 가상 교사 정-바: 학생 평가가 열려 있으면 수업 중이어도 자동 요약을 미룸, 마감 시각이 지나면 다시."""
-        def put(eid, status, closes):
+        ai = json.dumps({"pages": [{"acts": [{"items": [{"id": "a1", "kind": "ai"}]}]}]})
+
+        def put(eid, status, closes, sheet=ai):
             self.db.execute("INSERT INTO eval_cloud (eval_id, title, sheet, status, closes_at, created_at) VALUES (?,?,?,?,?,?)",
-                            (eid, "평가", "{}", status, closes, "2026-12-10 09:00:00"))
+                            (eid, "평가", sheet, status, closes, "2026-12-10 09:00:00"))
         put("e-closed", "closed", None)
         put("e-past", "open", "2000-01-01 00:00:00")
+        put("e-survey", "open", "2999-01-01 00:00:00", "{}")   # AI 블록 없는 설문은 7일 열어도 요약을 미루지 않음(2026-12-16)
         self.assertTrue(self.win(MON(9, 0))["allowed"])
         put("e-open", "open", "2999-01-01 00:00:00")
         w = self.win(MON(9, 0))

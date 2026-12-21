@@ -142,6 +142,16 @@ class AsksTest(unittest.TestCase):
             self.assertNotRegex(c["text"], r"#\d|0\.6\.\d|원격", f"PC-CHECKS '{c['title']}' 에 PR·판 번호·원격 기록")
         self.assertEqual([c["order"] for c in cs], list(range(1, len(cs) + 1)))
 
+    def test_docs_only_pr_runs_the_real_docs_check(self):
+        """.md 만 바꾼 PR 은 큰 시험이 안 돌아, 위 시험(진짜 문서 읽기)을 문서 지킴이(docs.yml)가 같이 돌려야 함."""
+        from pathlib import Path
+        wf_path = Path(__file__).resolve().parent.parent / ".github" / "workflows" / "docs.yml"
+        if not wf_path.is_file():
+            self.skipTest("윈도우 ZIP 안에는 .github 가 없음 (저장소 시험에서 확인)")
+        wf = wf_path.read_text(encoding="utf-8")
+        self.assertIn("'**.md'", wf)
+        self.assertRegex(wf, r"run: python -m unittest [^\n]*\btests\.test_asks\b")
+
     def test_steps(self):
         st = asks.steps("① [평가] → [+ 과목] → 카드가 되면 됨 ② 확장 ↻ 다시 로드 → [세특] 탭 ③ 걸린 시간 → 메모에")
         self.assertEqual(st[0], {"do": "[평가] → [+ 과목]", "see": "카드가 되면 됨"})

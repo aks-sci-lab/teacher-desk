@@ -193,13 +193,19 @@ def app_command(exe, url, profile):
             "--no-default-browser-check", *LIGHT_FLAGS, "--window-size=1380,880"]
 
 
+WEB_MARK = "desk-link-gate"       # web/js/boot.js 안에 늘 있는 낱말 (지킴이 tests/test_window.py)
+
+
 def web_ready(timeout=WEB_CHECK_SECONDS, urlopen=urllib.request.urlopen):
-    """공식 웹 주소에 이 판 화면이 올라가 있고 인터넷이 되는지 (학생 정보 없이 화면 파일 하나만 물어봄)."""
+    """공식 웹 주소에 이 판 화면이 올라가 있고 인터넷이 되는지 (학생 정보 없이 화면 파일 하나만 물어봄).
+    받은 내용에 우리 화면의 표식이 있어야 함 — 학교 망 차단 안내 페이지도 '200 정상'으로 오므로 번호만 보면 빈 화면이 뜸."""
     url = f"{webhost.OFFICIAL_ORIGIN}{webhost.hosted_path()}js/boot.js"
-    req = urllib.request.Request(url, method="HEAD", headers={"User-Agent": "teacher-desk"})
+    req = urllib.request.Request(url, headers={"User-Agent": "teacher-desk"})
     try:
         with urlopen(req, timeout=timeout) as r:
-            return 200 <= getattr(r, "status", 200) < 300
+            if not 200 <= getattr(r, "status", 200) < 300:
+                return False
+            return WEB_MARK in r.read(200_000).decode("utf-8", "ignore")
     except (OSError, ValueError):
         return False
 

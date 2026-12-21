@@ -13,6 +13,7 @@
 // - [💻 내 PC 에서 고르기] 는 원래 파일 고르기 창을 엽니다. 업무 폴더가 없으면 이 창 없이 바로 원래 창.
 import { api } from './api.js';
 import { el, clear, toast } from './ui.js';
+import { icon } from './icons.js';
 import { openPopover, closePopover, replacePopover } from './popover.js';
 import { fileIcon } from './fileicon.js';
 import { folderOn } from './store.js';
@@ -62,9 +63,9 @@ const dirLabel = d => (d ? d.replace(/\//g, ' › ') : '업무 폴더');
 
 export function openUploadPick(anchor, input, kind) {
     const accept = input.accept || '';
-    const title = input.dataset.suggestTitle || '📎 어떤 파일을 올릴까요?';
+    const title = input.dataset.suggestTitle || '어떤 파일을 올릴까요?';
     const item = input.dataset.suggestItem || '';   // 답장하는 쪽지 번호 (msgcompose.js)
-    const verb = ['msg', 'ai'].includes(kind) ? '붙이기' : '올리기';   // 쪽지·AI 첨부는 '관련 자료'처럼 [📎 붙이기]
+    const verb = ['msg', 'ai'].includes(kind) ? '첨부' : '올리기';   // 쪽지·AI 첨부는 '관련 자료'처럼 [📎 첨부]
     const list = el('div.upk-list', el('p.small.muted.fp-none', '업무 폴더에서 찾는 중…'));
     const search = el('input.fp-find', { type: 'search', placeholder: '업무 폴더에서 찾기 (파일 이름)', 'aria-label': '업무 폴더에서 파일 이름으로 찾기' });
     // 오른쪽 원본 미리 보기 (한 번에 하나)
@@ -95,8 +96,8 @@ export function openUploadPick(anchor, input, kind) {
             document.getElementById('dw-layer')?.classList.add('dw-front');
             if (tab) {
                 tab.winAction = () => el('div.dw-act-in', { style: 'display: contents' },
-                    el('span.dw-act-text', `👀 ${verb === '붙이기' ? '붙일' : '올릴'} 파일 미리 보기`),
-                    el('button.btn.small.primary', { type: 'button', title: '이 파일을 원래 올리기 칸에 넣습니다', onclick: () => pick(f) }, `📎 이 파일 ${verb}`));
+                    el('span.dw-act-text', `👀 ${verb === '첨부' ? '첨부할' : '올릴'} 파일 미리 보기`),
+                    el('button.btn.small.primary', { type: 'button', title: '이 파일을 원래 올리기 칸에 넣습니다', onclick: () => pick(f) }, icon('clip'), `이 파일 ${verb}`));
                 tab.win?.setAction(tab.winAction());
                 sideStep(tab.win?.box);
             }
@@ -147,7 +148,7 @@ export function openUploadPick(anchor, input, kind) {
                 el('span.upk-main',
                     el('b.upk-name', f.name),
                     el('span.small.muted.upk-sub', [...why, dirLabel(f.dir), dateOf(f.mtime)].filter(Boolean).join(' · ')))),
-            el('button.btn.small.upk-pick', { type: 'button', title: `이 파일을 ${verb === '붙이기' ? '붙입' : '올립'}니다`, onclick: () => pick(f) }, `📎 ${verb}`));
+            el('button.btn.small.upk-pick', { type: 'button', title: `이 파일을 ${verb === '첨부' ? '첨부합' : '올립'}니다`, onclick: () => pick(f) }, icon('clip'), verb));
         const others = f.others || [];
         if (!others.length) return line;
         const more = el('div.upk-more', { hidden: true }, others.map(o => row({ ...o, why: [] })));
@@ -218,7 +219,7 @@ export function openUploadPick(anchor, input, kind) {
         list,
         search,
         el('div.upk-foot',
-            el('button.btn.small', { type: 'button', onclick: fromPc }, '💻 내 PC 에서 고르기')));
+            el('button.btn.small', { type: 'button', onclick: fromPc }, icon('pc'), '내 PC 에서 고르기')));
     openPopover(anchor, { title, body, width: 440, keepIn: ['#dw-layer'], onClose: endPreview });
     load('');
 }

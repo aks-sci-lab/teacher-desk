@@ -40,7 +40,7 @@ class AuditFixTests(unittest.TestCase):
     def test_attendance_empty_has_roster_button(self):
         js = read("js/views/attregister.js")
         self.assertNotIn("위 오른쪽 [학생 명단] 단추", js)
-        self.assertIn("'👥 학생 명단 넣기'", js)
+        self.assertIn("icon('users'), '학생 명단 넣기'", js)   # 디자인 개편 P3: 이모지 대신 선 아이콘
         self.assertIn("openRoster", js)
 
     def test_hangul_engine_preloads_when_idle(self):

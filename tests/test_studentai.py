@@ -66,6 +66,18 @@ class AnswererTests(unittest.TestCase):
         for f in self.ans.run_once():
             f.result(timeout=10)
 
+    def test_open_survey_without_ai_is_not_polled(self):
+        """AI 블록 없는 설문은 7일 열어 두어도 4초마다 읽지 않음(2026-12-16 선생님 '7일까지') — 무료 읽기 한도 지키기."""
+        self.cloud.sign_in("t@school.kr", "pw-123456", create=True)
+        plain = {"v": 1, "title": "설문", "pages": [{"acts": [{"items": [{"id": "s1", "kind": "lines", "ask": "소감"}]}]}]}
+        eid = self.cloud.publish("설문", plain, count=1)["eval_id"]
+        self.cloud.set_status(eid, "open", 24 * 7)
+        before = self.fake.queries
+        self.assertEqual(self.ans.open_evals(), [])
+        self.assertEqual(self.ans.run_once(), [])
+        self.assertEqual(self.fake.queries, before)
+        self.assertTrue(studentai.has_ai(json.dumps(SHEET)))
+
     def test_answers_pending_questions_of_open_evals_only(self):
         self.assertEqual(self.ans.run_once(), [])                    # 연결 전엔 아무것도 안 함
         self.cloud.sign_in("t@school.kr", "pw-123456", create=True)
@@ -99,6 +111,7 @@ class AnswererTests(unittest.TestCase):
         self.assertEqual(len(self.prompts), n)                       # 대기 중인 것이 없으면 AI 를 부르지 않음
         st = self.ans.status()
         self.assertEqual((st["answered"], st["failed"], st["open"]), (2, 1, 1))
+        self.assertIn("ai_on", st)                                   # 데스크 AI 꺼짐을 화면이 미리 알리도록 (12-16)
         # 닫으면 더 살피지 않음
         self.cloud.set_status(eid, "closed")
         self.question(eid, a, 3, "a1", "닫힌 뒤 질문")

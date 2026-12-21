@@ -8,7 +8,7 @@
 - 0.6.145 받은 쪽지의 첨부를 끌어 업무 폴더의 폴더에 놓으면 /api/messenger/save-attach 가 그 폴더에 저장
   (받아 둔 첨부는 옮기고, 아직이면 쿨메신저가 받게 한 뒤 — 학교 PC).
 - 0.6.146 받은 쪽지의 첨부를 누르면 /api/messenger/open-attach 가 업무 폴더에 둔 그 파일 경로를 줌(아직이면 쿨메신저가 받아
-  자동 분류 자리로, 색인에도 바로) → 화면이 떠 있는 문서 창으로 열고 창 머리 [↩ 답장에 붙이기] (D-a 에서 이름 바꿈) (선생님 "첨부한 상태로 답장").
+  자동 분류 자리로, 색인에도 바로) → 화면이 떠 있는 문서 창으로 열고 창 머리 [↩ 답장에 첨부] (D-a 에서 이름 바꿈) (선생님 "첨부한 상태로 답장").
 - 쪽지 목록은 /api/items?source=cool(받은)·cool_sent(보낸) 를 그대로 씀. 공문·직접 넣은 자료는 '받은 일'.
 """
 
@@ -191,7 +191,7 @@ def messenger_show(app, q, body):
 
 OUTBOX = "cool_outbox"       # 보낼 파일을 잠깐 두는 곳 (data/cool_outbox/<번호>/<이름>), 하루 지나면 지움
 OUTBOX_KEEP_HOURS = 24
-WORK_FILE_MAX = 190 * 1024 * 1024   # 업무 폴더 파일 붙이기 한도 (화면 업로드 한도와 같게)
+WORK_FILE_MAX = 190 * 1024 * 1024   # 업무 폴더 파일 첨부 한도 (화면 업로드 한도와 같게)
 P_UPLOAD_ID = re.compile(r"^[0-9a-f]{12}/[^/\\]{1,140}$")
 SENT_CHECK = None   # 시험에서 가짜 보낸 쪽지 확인을 끼움 (replyneed.SentCheck 와 같은 before()/after())
 

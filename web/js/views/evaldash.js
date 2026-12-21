@@ -1,6 +1,7 @@
-// 평가 첫 화면 = 한눈에 보기 (선생님 2026-12-09 "평가 메인 화면은 대시보드처럼 맡은 과목 평가 정보, 선택하면 그 평가로",
-// "중간·기말은 공통이니 필요 없어, 수행평가 진행 상황과 결시자 체크만", 12-11 시안 D4 확정).
-// - 이번 학기 내 수행평가 줄마다 칸 하나가 화면을 나눠 씀. 칸 안에는 반마다 한 줄: 반 · 상태 · 진행 막대 · 결시자 칩 · 큰 숫자
+// 평가 첫 화면 = 평가 브리핑 (선생님 2026-12-09 "평가 메인 화면은 대시보드처럼 맡은 과목 평가 정보, 선택하면 그 평가로",
+// "중간·기말은 공통이니 필요 없어, 수행평가 진행 상황과 결시자 체크만", 12-15 "브리핑 화면처럼 평가 전반에 대한 브리핑" → 시안 2 확정).
+// - 위: 숫자 넷(채점 남은 반 · 결시 확인 · 이번 주 시행 · 자기 평가서) — 누르면 그 일로
+// - 아래: 과목마다 한 줄, 그 과목 수행평가가 나란히, 평가 안에는 반마다 칸 하나(반 · 상태 · 진행 숫자 · 결시자 칩)
 // - 글자 크기는 화면 크기를 따라감(evaldash.css), 색은 차분하게(굵은 색 띠·진한 강조 없음)
 // - 칸을 누르면 그 평가로: 채점 앱 평가가 이어져 있으면 채점 앱, 아니면 평가 작업대, 평가가 없으면 새로 만들기
 // - 결시자 칩을 누르면 작은 창에서 인정·미인정·재응시(+날짜)
@@ -10,30 +11,29 @@ import { el, clear, toast, guarded, errorState, loadingState, emptyState, stepNa
 import { openPopover, closePopover } from '../popover.js';
 import { askMode } from './evalwb-mode.js';
 import { editSubject } from './evalplan-edit.js';
+import { openSeteuk } from './evalseteuk.js';
 
-const SHOW_ABS = 3;   // 한 줄에 결시자 칩을 이만큼까지, 넘으면 '+N'
-const KPI = [['grading', '채점 남은 반'], ['week', '이번 주 시행'], ['absent', '결시 확인'], ['empty', '날짜 빈 반']];
+const SHOW_ABS = 2;   // 반 칸 하나에 결시자 칩을 이만큼까지, 넘으면 '+N'
 const ST_CLASS = { done: 'done', now: 'now', open: 'now', soon: 'soon', plan: 'plan', none: 'plan' };
 
-// 칸 배치: 3개까지는 한 줄, 4~6개는 위 3칸 + 아래 나눔, 그 넘으면 세 칸씩. 줄 높이는 그 줄 반 수에 비례
-function layout(cards) {
-    const n = cards.length;
-    const lines = n <= 3 ? [cards] : n <= 6 ? [cards.slice(0, 3), cards.slice(3)] : [];
-    if (n > 6) for (let i = 0; i < n; i += 3) lines.push(cards.slice(i, i + 3));
-    const spans = [];
-    const weights = lines.map(line => {
-        line.forEach(() => spans.push(6 / line.length));
-        return Math.max(1, ...line.map(c => c.rows.length));
-    });
-    return { spans, rows: weights.map(w => `minmax(${(3 + w * 1.9).toFixed(1)}em, ${w}fr)`).join(' ') };
+// 과목마다 한 묶음(같은 과목·학년), 계획서 차례 그대로
+function bySubject(cards) {
+    const m = new Map();
+    for (const c of cards) {
+        const k = `${c.subject}|${c.grade}`;
+        if (!m.has(k)) m.set(k, { subject: c.subject, grade: c.grade, cards: [] });
+        m.get(k).cards.push(c);
+    }
+    return [...m.values()];
 }
 
 export function createDash({ openEval, openWs, openPlan }) {
     const st = { year: 0, term: 0, data: null };
     const node = el('div.ed');
     const head = el('div.ed-head');
-    const board = el('div.ed-board');
-    node.append(head, board);
+    const strip = el('div.eb-strip');
+    const board = el('div.eb-board');
+    node.append(head, strip, board);
 
     const load = guarded(async () => {
         if (!st.data) clear(board, loadingState('평가 불러오는 중…'));
@@ -65,7 +65,9 @@ export function createDash({ openEval, openWs, openPlan }) {
     function openCard(c) {
         closePopover();
         if (c.ws) return openWs(c.ws);
-        if (c.draft_id) return openEval(c.draft_id);
+        // 학생에게 열려 있거나 답을 받는 중이면 바로 ② 진행(받은 답)으로 (2026-12-16 설문 시뮬레이션: 브리핑에서 누르면 만들기 화면이 열렸음)
+        const live = (c.rows || []).some(r => r.state === 'open' || (c.kind === 'self' && (r.state === 'now' || r.state === 'done')));
+        if (c.draft_id) return openEval(c.draft_id, live ? 'run' : undefined);
         if (c.kind === 'perf') return newEval(c);
         return null;
     }
@@ -133,35 +135,98 @@ export function createDash({ openEval, openWs, openPlan }) {
             } }, `+${more}`)];
     }
 
-    function row(c, r) {
-        const pct = r.total ? Math.min(100, Math.round((r.count || 0) / r.total * 100)) : 0;
-        return el('div.ed-row',
-            el('b.ed-cls', r.cls),
-            el(`span.ed-st.${ST_CLASS[r.state] || 'plan'}`, r.label + (r.period && r.state !== 'done' ? ` ${r.period}교시` : '')),
-            el('div.ed-mid',
-                r.count != null ? el('div.ed-bar', el(`i${r.state === 'done' ? '.ok' : ''}`, { style: `width:${pct}%` })) : null,
-                r.absent.length ? el('div.ed-abs-line', absents(c, r)) : null),
-            el('span.ed-n', r.count != null ? [el('b', String(r.count)), el('small', `/${r.total ?? '?'}`)] : el('small', '–')));
+    // 반 칸 하나: 반 이름 크게 · 상태 · 진행 숫자 · 결시자 칩 — 누르면 그 평가로
+    function clsTile(c, r) {
+        const n = r.count != null ? [el('b', String(r.count)), el('small', `/${r.total ?? '?'}`)] : null;
+        const st = r.label + (r.period && r.state !== 'done' ? ` ${r.period}교시` : '');
+        return el(`div.eb-cls.${ST_CLASS[r.state] || 'plan'}`, { title: `${r.cls} ${st}` + (r.from_plan ? ' · 계획서 시기(반 날짜는 계획서에서 바꿔요)' : '') },
+            el('b.eb-cls-name', r.cls),
+            n ? el('span.eb-cls-n', n) : null,
+            el('span.eb-cls-st', st),
+            r.absent.length ? el('div.ed-abs-line', absents(c, r)) : null);
     }
 
-    function card(c, span) {
-        const sub = [c.subject, c.grade, c.kind === 'self' ? '학기에 하나' : c.label].filter(Boolean).join(' · ');
+    // 한 과목 반 칸이 많으면(8칸 넘게) 평가마다 두 줄로 접어 칸이 너무 좁아지지 않게
+    const lines = g => (g.cards.reduce((n, c) => n + c.rows.length, 0) > 8 ? 2 : 1);
+    const colsOf = (c, line) => Math.min(6, Math.max(1, Math.ceil(c.rows.length / line)));
+    const depth = g => Math.max(1, ...g.cards.map(c => Math.ceil(c.rows.length / colsOf(c, lines(g))) || 1));   // 그 과목에서 가장 많은 반 칸 줄 수
+    // depth: 같은 과목 평가들의 반 칸 줄 수 — 반이 적은 평가도 칸 높이를 옆 평가와 같게(한 칸이 세로로 길게 늘지 않게, 12-16)
+    function evBlock(c, line = 1, depthN = 1) {
         const hint = c.ws ? '채점 앱에서 열기' : c.draft_id ? '평가 열기' : '평가 만들기';
-        return el(`article.ed-card${c.kind === 'self' ? '.self' : ''}`, {
-            style: `grid-column: span ${span}`, tabIndex: 0, title: hint,
+        const cols = colsOf(c, line);
+        return el(`article.eb-ev${c.kind === 'self' ? '.self' : ''}`, {
+            style: `flex-grow:${Math.max(c.kind === 'self' ? 3 : 2, cols)}`, tabIndex: 0, title: `${c.title} · ${hint}`,
             onclick: () => openCard(c),
             onkeydown: e => { if (e.key === 'Enter' && e.target === e.currentTarget) openCard(c); },
         },
         el('div.ed-top',
             el('b.ed-title', c.title),
+            c.ws ? el('span.chip.ac.eb-link', '채점 이어짐') : null,
             el('span.grow'),
             el(`span.chip${c.tone ? `.${c.tone}` : ''}`, c.head),
             c.kind === 'perf' ? el('button.icon-btn.ed-more', { type: 'button', title: '채점 평가 잇기·끊기', 'aria-label': '더 보기',
                 onclick: e => { e.stopPropagation(); linkMenu(e.currentTarget, c); } }, '⋯') : null),
-        el('div.ed-sub', el('span', sub), c.ws ? el('span.chip.ac', '채점 이어짐') : null,
-            !c.draft_id && !c.ws && c.kind === 'perf' ? el('span.chip', '+ 평가 만들기') : null),
-        c.rows.length ? el('div.ed-rows', c.rows.map(r => row(c, r)))
-            : el('p.ed-none', c.kind === 'self' ? '아직 학생에게 올리지 않았어요.' : '계획서에 내 반이 없어요. 계획서에서 반을 정해 주세요.'));
+        c.rows.length ? el('div.eb-grid', { style: `grid-template-columns:repeat(${cols}, minmax(0, 1fr)); grid-template-rows:repeat(${depthN}, minmax(2.6em, 1fr))` }, c.rows.map(r => clsTile(c, r)))
+            : el('p.ed-none', c.kind === 'self' ? '아직 학생에게 올리지 않았어요.'
+                : !c.draft_id && !c.ws ? '계획서에 내 반이 없어요. 눌러서 평가를 만들거나 계획서에서 반을 정해 주세요.'
+                    : '계획서에 내 반이 없어요. 계획서에서 반을 정해 주세요.'));
+    }
+
+    // 과목 줄 하나: 왼쪽 과목 이름(+ 그 학기 세특 한 번에 쓰기), 오른쪽에 그 과목 평가들이 나란히
+    function subjectRow(g) {
+        const classes = [...new Set(g.cards.flatMap(c => c.rows.map(r => r.cls)))];
+        const sid = g.cards[0]?.subject_id;
+        return el('section.eb-sub',
+            el('div.eb-sub-name', el('b', g.subject), el('span', [g.grade, classes.length ? `${classes.length}반` : ''].filter(Boolean).join(' · ')),
+                sid ? el('button.btn.small.eb-sk', { type: 'button', title: '이 학기 수행평가 모두와 학생 자기 평가서를 근거로 학생마다 세특 한 편 쓰기',
+                    onclick: () => openSeteuk({ subject: { id: sid, name: g.subject }, year: st.year, term: st.term }) }, '세특 쓰기') : null),
+            el('div.eb-sub-evs', g.cards.map(c => evBlock(c, lines(g), depth(g)))));
+    }
+
+    // ---------------------------------------------------------------- 숫자 넷(누르면 그 일로)
+    function weekEnd() {
+        const d = new Date();
+        d.setDate(d.getDate() + (7 - (d.getDay() || 7)));
+        return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    }
+    function today() {
+        const d = new Date();
+        return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    }
+    const join = (list, n = 3) => list.length > n ? `${list.slice(0, n).join(' · ')} 외 ${list.length - n}` : list.join(' · ');
+    function tiles() {
+        const cards = st.data.cards;
+        const perf = cards.filter(c => c.kind === 'perf');
+        const pairs = kind => perf.flatMap(c => c.rows.filter(r => r.state === kind).map(r => [c, r]));
+        const grading = pairs('now');
+        const t0 = today(), t1 = weekEnd();
+        const week = cards.flatMap(c => c.rows.filter(r => r.planned && r.planned >= t0 && r.planned <= t1).map(r => [c, r]));
+        const absent = cards.flatMap(c => c.rows.flatMap(r => r.absent.filter(a => !a.status).map(a => [c, r, a])));
+        const self = cards.filter(c => c.kind === 'self' && c.rows.length);
+        const sDone = self.reduce((n, c) => n + c.rows.reduce((m, r) => m + (r.count || 0), 0), 0);
+        const sTotal = self.reduce((n, c) => n + c.rows.reduce((m, r) => m + (r.total || 0), 0), 0);
+        const byEval = list => {   // '탐구 보고서 4·5반'
+            const m = new Map();
+            for (const [c, r] of list) m.set(c, [...(m.get(c) || []), r.cls]);
+            return join([...m].map(([c, cls]) => `${c.title} ${cls.join('·')}`), 2);
+        };
+        const absPop = e => openPopover(e.currentTarget, {
+            title: `결시 확인 ${absent.length}명`, width: 380,
+            body: el('div.eb-abs-all', absent.map(([c, r, a]) => el('div.eb-abs-row',
+                el('span', `${r.cls} · ${c.title}`), absentChip(c, r, a)))),
+        });
+        const tile = (key, label, num, detail, onClick, extra = null) => el(`button.eb-tile${num ? '' : '.zero'}`, {
+            type: 'button', 'data-k': key, disabled: !num && !extra, onclick: e => onClick(e),
+        }, el('span.eb-tile-k', label), el('b.eb-tile-n', String(num), extra), el('span.eb-tile-s', detail));
+        const out = [
+            tile('grading', '채점 남은 반', grading.length, grading.length ? byEval(grading) : '모두 채점했어요', () => grading[0] && openCard(grading[0][0])),
+            tile('absent', '결시 확인', absent.length, absent.length ? join(absent.map(([, r, a]) => a.name || `${r.cls} ${a.no}번`)) : '확인할 결시자 없음', absPop),
+            tile('week', '이번 주 시행', week.length, week.length ? byEval(week) : '이번 주 수행평가 없음', () => week[0] && openCard(week[0][0])),
+        ];
+        out.push(self.length
+            ? tile('self', '자기 평가서', sDone, `안 낸 학생 ${Math.max(0, sTotal - sDone)}명`, () => openCard(self[0]), el('small', ` /${sTotal}`))
+            : tile('empty', '날짜 빈 반', st.data.counts.empty || 0, st.data.counts.empty ? '계획서에서 시행 날짜를 정해 주세요' : '모든 반 날짜가 있어요', () => openPlan()));
+        return out;
     }
 
     // ---------------------------------------------------------------- 위 한 줄
@@ -175,7 +240,7 @@ export function createDash({ openEval, openWs, openPlan }) {
                 el('button.btn.small', { type: 'button', onclick: () => { closePopover(); newLoose(); } }, '계획서에 없는 평가 만들기')),
         });
     };
-    const addSubject = () => editSubject(null, () => openPlan());
+    const addSubject = () => editSubject(null, s => openPlan(s?.id));
     function header() {
         const d = st.data;
         const [y0, t0] = d.now;
@@ -188,12 +253,11 @@ export function createDash({ openEval, openWs, openPlan }) {
             load();
         };
         clear(head,
-            el('h1.ed-h1', '평가'),
+            el('h1.ed-h1', '평가 브리핑'),
             stepNav({ label: `${st.year} ${st.term}학기`, onStep: step, atToday: st.year === y0 && st.term === t0,
                 onToday: () => { st.year = y0; st.term = t0; load(); }, todayLabel: '이번 학기', prevTitle: '앞 학기', nextTitle: '다음 학기' }),
-            el('div.ed-kpi', KPI.map(([k, label]) => el(`span${d.counts[k] ? '' : '.zero'}`, el('b', String(d.counts[k] || 0)), label))),
             el('span.grow'),
-            el('button.btn.small', { type: 'button', title: '과목별 평가계획서 보기·고치기', onclick: () => openPlan() }, '계획서'),
+            el('button.btn.small', { type: 'button', title: '과목별 평가계획서·평가 목록 보기·고치기', onclick: () => openPlan() }, '과목별 평가 ›'),
             el('button.btn.small', { type: 'button', onclick: addMenu }, '+ 평가'),
             el('button.btn.small', { type: 'button', onclick: addSubject }, '+ 과목'));
     }
@@ -204,14 +268,21 @@ export function createDash({ openEval, openWs, openPlan }) {
         header();
         const cards = st.data.cards;
         if (!cards.length) {
+            clear(strip);
             clear(board, emptyState(`${st.year}학년도 ${st.term}학기 계획서에 내가 맡은 수행평가가 없어요.`, {
                 label: '계획서 열기', onClick: () => openPlan(), hint: '과목을 더하고 평가계획서에 내 담당 수행평가 줄을 넣으면 여기에 반별로 보여요.' }));
             board.style.gridTemplateRows = '';
             return;
         }
-        const { spans, rows } = layout(cards);
-        board.style.gridTemplateRows = rows;
-        clear(board, cards.map((c, i) => card(c, spans[i])));
+        clear(strip, tiles());
+        const groups = bySubject(cards);
+        // 줄 높이는 그 과목에서 가장 많은 반 수(여섯 반마다 한 줄 더)에 맞춰 나눔.
+        // 위 끝은 반 칸 한 줄에 약 7em 까지 — 과목이 하나뿐일 때 반 칸이 화면 끝까지 세로로 길게 늘어나지 않게 (선생님 12-16 사진)
+        board.style.gridTemplateRows = groups.map(g => {
+            const w = depth(g);
+            return `minmax(${(4.6 + w * 3.4).toFixed(1)}em, ${(2.8 + w * 7.4).toFixed(1)}em)`;
+        }).join(' ');
+        clear(board, groups.map(subjectRow));
     }
 
     return { node, refresh: () => load() };

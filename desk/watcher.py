@@ -25,7 +25,7 @@ def _stat(p):
 
 
 def _folder(folder):
-    """os.walk 와 같은 차례·같은 건너뛰기로, 파일마다 os.stat 대신 폴더 목록의 정보(DirEntry.stat)를 씀 (15초마다라 가볍게)."""
+    """os.walk 와 같은 차례·같은 건너뛰기로, 파일마다 os.stat 대신 폴더 목록의 정보(DirEntry.stat)를 씀 (20초마다라 가볍게)."""
     out = []
 
     def walk(top):
@@ -86,7 +86,7 @@ class Watcher:
     def __init__(self, db, config, collector, interval=None, hold=None):
         self.db, self.config, self.collector = db, config, collector
         self.hold = hold      # 0.6.39 참이면 쉼: 파일 정리가 파일을 옮기는 중 (반쯤 옮긴 모습을 수집하지 않게)
-        self.interval = interval or max(5, int(config.get("watch_interval", 15) or 15))
+        self.interval = interval or max(5, int(config.get("watch_interval", 20) or 20))   # 기본값은 config.py 와 같게
         self.stop_event = threading.Event()
         self.thread = None
         self.last = None      # 마지막으로 수집한 때의 모습

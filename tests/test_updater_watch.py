@@ -42,7 +42,7 @@ class UpdaterTests(unittest.TestCase):
         self.assertIn("@('https://a/x.zip', 'https://b/y.zip')", s)
         self.assertIn("/XD data /XF config.json", s)                          # 자료·설정은 그대로
         self.assertIn("--no-update-check", s)                                  # 다시 켤 때 또 확인하지 않음
-        self.assertNotIn("Start-Process", updater.build_script("C:\\x", 1, ["u"], relaunch=False))
+        self.assertNotIn("start-desk.bat", updater.build_script("C:\\x", 1, ["u"], relaunch=False))
         with tempfile.TemporaryDirectory() as tmp:
             self.assertFalse(updater.is_portable(tmp))
             (Path(tmp) / "python").mkdir()

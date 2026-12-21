@@ -20,7 +20,7 @@ def _int(v):
 @api("GET", "/api/evaldash")
 def evaldash_board(app, q, body):
     """?year=&term= → 이번 학기 수행평가 칸(반마다 진행·결시자) + 위 숫자."""
-    return _run(evaldash.board, app.db, _int(q.get("year")) or None, _int(q.get("term")) or None)
+    return _run(evaldash.board, app.db, _int(q.get("year")) or None, _int(q.get("term")) or None, config=app.config)
 
 
 @api("PUT", "/api/evaldash/absence")

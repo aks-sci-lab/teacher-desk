@@ -7,6 +7,7 @@
 import { api } from '../api.js';
 import { el, toast, guarded, modal, askConfirm, emptyState } from '../ui.js';
 import { openUploadPick } from '../uploadpick.js';
+import { josa } from '../josa.js';
 
 const KIND = { written: '지필', perf: '수행' };
 const ACCEPT = '.hwp,.hwpx,.docx,.pdf,.txt,.md';
@@ -42,7 +43,7 @@ export async function sendSrc(file, ctx, { side = true } = {}) {
     }
     if (ctx.plan.src_name && ctx.plan.src_name !== file.name) {
         const ok = await askConfirm({ title: '넣은 파일 바꾸기', ok: '바꾸기',
-            message: `이미 넣은 '${ctx.plan.src_name}' 을(를) '${file.name}' 으로 바꿀까요?\n표에 넣은 줄은 그대로 있어요.` });
+            message: `이미 넣은 ${josa(`'${ctx.plan.src_name}'`, '을')} '${file.name}' 파일로 바꿀까요?\n표에 넣은 줄은 그대로 있어요.` });
         if (!ok) return;
     }
     const bytes = new Uint8Array(await file.arrayBuffer());
@@ -66,7 +67,7 @@ export const rereadSrc = ctx => guarded(async () => {
 
 export const dropSrc = ctx => guarded(async () => {
     const ok = await askConfirm({ title: '넣은 파일 떼기', ok: '떼기',
-        message: `'${ctx.plan.src_name}' 을(를) 이 계획서에서 뗄까요?\n표의 줄은 그대로 두고 '파일에서' 표시만 지워요.` });
+        message: `${josa(`'${ctx.plan.src_name}'`, '을')} 이 계획서에서 뗄까요?\n표의 줄은 그대로 두고 '파일에서' 표시만 지워요.` });
     if (!ok) return;
     await api.del(`/api/evalplan/plan/${ctx.plan.id}/source`);
     toast('넣은 파일을 뗐어요.');
