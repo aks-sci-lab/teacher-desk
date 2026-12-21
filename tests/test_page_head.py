@@ -21,9 +21,17 @@ class PageHeadTests(unittest.TestCase):
         self.assertRegex(self.css, r"\.page-head\.page-head-collapsed h1 \{ font-size: var\(--t-lg\)")
 
     def test_screens_use_one_head(self):
-        for name in ("classhome.js", "settings.js", "evaldash.js", "attendance.js"):
+        for name in ("classhome.js", "settings.js", "evaldash.js", "attendance.js", "edufine.js"):
             code = (WEB / "js" / "views" / name).read_text(encoding="utf-8")
             self.assertIn(".page-head'", code, name)
+
+    def test_embedded_app_head_is_quiet(self):
+        # 교육과정·채점 앱 머리 줄(.cur-bar): 안쪽 앱 자리가 좁아 36px 대신 ④, 줄 없이 바탕색
+        frame = (WEB / "css" / "frame.css").read_text(encoding="utf-8")
+        bar = re.search(r"\.cur-bar \{([^}]*)\}", frame).group(1)
+        self.assertIn("var(--bg)", bar)
+        self.assertNotIn("border-bottom", bar)
+        self.assertRegex(frame, r"\.cur-bar-left b \{[^}]*var\(--t-xl\)")
 
     def test_motion_only_transform_opacity_and_respects_reduce(self):
         rise = re.search(r"@keyframes motion-rise \{([^}]*)\}", self.css).group(1)
