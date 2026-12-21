@@ -34,12 +34,12 @@ def _kv(db, dbn, key):
 
 
 def list_evals(db):
-    """채점 앱 평가 목록(WS) — [{id, kind, title, subj, year, sem, term, round}]."""
+    """채점 앱 평가 목록(WS) — [{id, kind, title, subj, year, sem, term, round, draft, area}] (draft·area = 태블릿 답을 넘겨받은 평가, M4-2)."""
     ws = _kv(db, "essay-grader", "WS") or {}
     out = []
     for w in ws.get("list") or []:
         if isinstance(w, dict) and w.get("id"):
-            out.append({k: w.get(k) for k in ("id", "kind", "title", "subj", "year", "sem", "term", "round")})
+            out.append({k: w.get(k) for k in ("id", "kind", "title", "subj", "year", "sem", "term", "round", "draft", "area")})
     return out
 
 

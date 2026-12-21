@@ -118,6 +118,24 @@ class BoardTests(unittest.TestCase):
         self.assertEqual((rows["1-1"]["label"], rows["1-1"]["count"], rows["1-1"]["total"]), ("채점 전", 1, 2))
         self.assertEqual([a["name"] for a in rows["1-1"]["absent"]], ["이하늘"])   # 마감한 반만 결시
         self.assertEqual((rows["1-2"]["label"], rows["1-2"]["absent"]), ("진행 중", []))
+        # 들어왔지만 안 낸 학생(uid 있음)은 결시 후보가 아님(미제출) — 선생님 12-10
+        self.db.execute("UPDATE eval_seat SET uid = 'u1' WHERE eval_id = 'e1' AND label = '이하늘'")
+        rows = {r["cls"]: r for r in self.board()["cards"][0]["rows"]}
+        self.assertEqual(rows["1-1"]["absent"], [])
+
+    def test_tablet_grading_links_itself(self):
+        """태블릿 답을 넘겨받은 채점 평가(목록에 draft·area)는 ⋯ 로 잇지 않아도 칸에 이어짐."""
+        did = self.db.execute("INSERT INTO eval_draft (title, sheet, updated_at, area_id) VALUES ('탐구', '{}', ?, ?)", (NOW, self.area))
+        examstore.apply(self.db, self.dir, "essay-grader", "k", [{"op": "put", "key": "WS", "value": {"list": [
+            {"id": "t1", "kind": "perf", "title": "탐구", "draft": did, "area": self.area}], "last": ""}}])
+        pages = [{"cls": "1학년 1반", "stu": {"name": "김가온"}, "res": {"e1": {"score": 3}}},
+                 {"cls": "1학년 1반", "stu": {"name": "이하늘"}, "absent": True, "res": {}}]
+        examstore.apply(self.db, self.dir, "essay-grader-ws", "k",
+                        [{"op": "put", "key": "S:t1", "value": {"qs": [{"id": "e1"}], "pages": pages}}])
+        c = self.board()["cards"][0]
+        self.assertEqual(c["ws"], "t1")
+        r = {r["cls"]: r for r in c["rows"]}["1-1"]
+        self.assertEqual((r["count"], r["total"], [a["name"] for a in r["absent"]]), (2, 2, ["이하늘"]))
 
     def test_self_card_rows_sorted_and_not_open_label(self):
         """자기 평가서 칸: 반은 1-1·1-2·1-3 차례로, 올렸지만 안 연 반은 '열기 전'(옛 '올림'은 뜻이 헷갈림) — 12-16 시뮬레이션."""
