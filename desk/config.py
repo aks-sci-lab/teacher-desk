@@ -39,6 +39,9 @@ DEFAULTS = {
     "app_window": True,
     # 웹 게시 H4: 화면을 공식 웹 주소에서 받아 열기 (학생 기록은 그대로 이 PC). 웹에 이 판 화면이 없거나 인터넷이 안 되면 PC 화면
     "ui_web": True,
+    # 수업 진도표 R2: 드라이브에서 자료 고르기(구글 고르기 창). 비우면 desk/lessondrive.py 의 기본값(선생님 구글 프로젝트)
+    "lesson_drive_client_id": "",
+    "lesson_drive_api_key": "",
     # 켤 때 새 버전 확인·자동 업데이트 (윈도우용 ZIP 설치본만)
     "auto_update": True,
     # 하루 수집 시각
