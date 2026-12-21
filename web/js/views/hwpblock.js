@@ -1,10 +1,11 @@
 // 한글 편집기 표 칸 블록 화면 (0.6.117, 한글 F5 셀 블록과 같게) — 엔진 일은 ../hwp/cellblock.js
 // F5 한 번: 지금 칸 · 두 번: 방향키로 넓히기 · 세 번: 표 전체 · 칸을 끌거나 Shift+누르기로도 블록.
-// 표 일 단추는 왼쪽 [표] 묶음과 오른쪽 클릭에만 (칸 위 작은 막대는 12-15 뺌). 블록에서: M 합치기 · S 나누기 · W 너비 같게 · H 높이 같게 · C 배경색 · Delete 지우기 창(줄·칸·글만·표, 선생님 12-11 "그냥 del 키로") · Backspace 글만 지우기 ·
+// 표 일 단추는 왼쪽 [표] 묶음과 오른쪽 클릭에만 (칸 위 작은 막대는 12-15 뺌). 블록에서: M 합치기 · S 나누기 · W 너비 같게 · H 높이 같게 · C 배경색 · L·P 표/셀 속성 창(K4b) · Delete 지우기 창(줄·칸·글만·표, 선생님 12-11 "그냥 del 키로") · Backspace 글만 지우기 ·
 //           Ctrl+방향키 칸 크기(표도 커짐) · Alt+방향키 칸 크기(표 크기 그대로) · Esc 풀기
 import { el, toast, guarded } from '../ui.js';
 import * as B from '../hwp/cellblock.js';
 import * as COL from '../edkit/colors.js';
+import { recalc } from '../hwp/tableprops.js';
 
 const STEP = 4;   // 칸 크기 한 번에 4px (약 1mm)
 
@@ -90,7 +91,8 @@ export function draw(ed) {
 // 블록에 한 일 = 되돌리기 한 번 (Editor.change), 끝나면 블록을 새 격자에 맞춰 다시 그림
 export function act(ed, fn) {
     if (!ed.cellBlock) return;
-    guarded(() => ed.change(() => fn(ed.doc, ed.cellBlock.b)))();
+    const t = ed.cellBlock.b.table;
+    guarded(() => ed.change(() => { const r = fn(ed.doc, ed.cellBlock.b); if (r !== null) recalc(ed.doc, t); return r; }))();   // K4b: 글을 지우면 계산식 다시
     draw(ed);
     ed.refreshTools();
 }
@@ -138,6 +140,8 @@ export function key(ed, e, go) {
         KeyW: () => act(ed, (doc, b) => B.equalize(doc, b, 'width')),
         KeyH: () => act(ed, (doc, b) => B.equalize(doc, b, 'height')),
         KeyC: () => fillMenu(ed),
+        KeyL: () => import('./hwptable.js').then(m => m.open(ed, 'border')),   // 한컴 L 셀 테두리/배경 · P 표/셀 속성 (K4b, 창 하나)
+        KeyP: () => import('./hwptable.js').then(m => m.open(ed, 'table')),
         Delete: () => import('./hwprowcol.js').then(m => m.dialog(ed)),
         Backspace: () => act(ed, (doc, b) => B.clearText(doc, b)),
     }[c];

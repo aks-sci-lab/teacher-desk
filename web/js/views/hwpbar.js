@@ -5,6 +5,7 @@ import { barBtn, row, group, fileHead, quickBox, keysList, setFold, panel, barFo
 import * as CB from '../hwp/cellblock.js';
 import * as BL from './hwpblock.js';
 import * as RCV from './hwprowcol.js';
+import * as TV from './hwptable.js';
 import * as TT from './hwptext.js';
 import * as MEMO from './hwpmemo.js';
 import * as SYM from './hwpsymbol.js';
@@ -132,6 +133,8 @@ export function buildBar(ed) {
                     tile(ico, `세로 ${n}`, '', () => (ed.cellBlock ? BL.act(ed, (d, b) => CB.vAlign(d, b, v)) : ed.tool(s => TABLE.setVAlign(ed.doc, s, v))),
                         { need: needCell, tip: `고른 칸(블록) 안 글을 칸의 ${n}쪽에 (세로 정렬)`, on: (s, ctx) => ctx.va === v }))));
         tableGrp.head.append(ed.blockCount = el('span.hwp-bcount'));   // 칸 블록이면 'N칸 고름' (hwpblock.js draw)
+        // K4b 표/셀 속성 창은 묶음 이름 줄 끝 작은 단추(오피스 묶음의 '자세히' 단추처럼) — 단추 줄이 세 줄로 늘지 않게
+        tableGrp.head.append(tile('tprops', '표/셀 속성', 'L · P · Ctrl+N,K', () => TV.open(ed, 'border'), { kind: 'q', cls: '.hwp-grp-more', need: needCell, tip: '표/셀 속성 — 셀 테두리(선을 눌러 고르기)·배경·안 여백·제목 줄 반복·쪽 경계' }));
         ed.menuTabs = { inTable: on => tableGrp.head.classList.toggle('ctx', !!on) };   // hwpedit.js refreshTools 가 부름
 
         // ③ 글자·문단 · 입력 · 편집 (한글 메뉴 이름 그대로, 묶음마다 작은 단추 한 줄)

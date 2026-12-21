@@ -12,6 +12,7 @@ import * as TT from './hwptext.js';
 import * as MEMO from './hwpmemo.js';
 import * as CLIP from './hwpclip.js';
 import * as PG from './hwppage.js';
+import * as TV from './hwptable.js';
 import * as TX from '../hwp/textops.js';
 import { TABLE, PIC } from '../hwp/core.js';
 
@@ -79,6 +80,7 @@ export function contextMenu(ed, e) {
         ed.cellBlock && n > 1 && { label: '셀 너비를 같게', keys: 'W', need: () => ed.cellBlock.b.c1 !== ed.cellBlock.b.c2 || '가로로 두 칸 넘게 고르세요', fn: () => BL.act(ed, (d, b) => CB.equalize(d, b, 'width')) },
         ed.cellBlock && n > 1 && { label: '셀 높이를 같게', keys: 'H', need: () => ed.cellBlock.b.r1 !== ed.cellBlock.b.r2 || '세로로 두 줄 넘게 고르세요', fn: () => BL.act(ed, (d, b) => CB.equalize(d, b, 'height')) },
         inCell && { label: '칸 배경색…', keys: 'C', fn: blockDo(() => BL.fillMenu(ed)) },
+        inCell && { label: '표/셀 속성…', keys: ed.cellBlock ? 'L · P' : 'Ctrl+N,K', fn: () => TV.open(ed, 'border'), tip: '셀 테두리(선을 눌러 고르기)·배경·안 여백·제목 줄 반복·쪽 경계' },
         ...(inCell ? [[0, '위'], [1, '가운데'], [2, '아래']].map(([v, nm]) => ({ label: `세로 ${nm} 정렬`, on: va === v,
             fn: () => (ed.cellBlock ? BL.act(ed, (d, b) => CB.vAlign(d, b, v)) : ed.tool(x => TABLE.setVAlign(ed.doc, x, v))) })) : []),
         '-',
@@ -86,6 +88,8 @@ export function contextMenu(ed, e) {
         inCell && { label: '줄/칸 추가하기…', keys: 'Alt+Insert', fn: () => RCV.addDialog(ed), tip: '위·아래에 줄, 왼쪽·오른쪽에 칸을 몇 개든 (합친 칸 표도 돼요)' },
         inCell && { label: ed.cellBlock ? '고른 줄·칸 지우기…' : '줄·칸 지우기…', keys: ed.cellBlock ? 'Delete' : 'Alt+Delete', fn: () => RCV.dialog(ed), tip: '줄·칸·글만·표 통째로 중에서 골라 지우기 (합친 칸 표도 돼요)' },
         ed.cellBlock && { label: '고른 칸 글 지우기', keys: 'Backspace', fn: () => BL.act(ed, (d, b) => CB.clearText(d, b)) },
+        ...(ed.cellBlock && n > 1 ? [['SUM', '합계', 'S'], ['AVG', '평균', 'A'], ['PRODUCT', '곱', 'P']].map(([k, nm, key]) => ({ label: `블록 ${nm}`, keys: `Ctrl+Shift+${key}`, fn: () => TV.calc(ed, k),
+            tip: '블록 맨 아래 빈 줄·맨 오른쪽 빈 칸에 계산식 (숫자를 고치면 다시 계산)' })) : []),
         inCell && !ed.cellBlock && { label: '표 나누기', keys: 'Ctrl+N,A', fn: () => RCV.splitTable(ed), tip: '이 줄부터 아래를 새 표로' },
         inCell && !ed.cellBlock && { label: '표 붙이기', keys: 'Ctrl+N,Z', fn: () => RCV.joinTable(ed), tip: '바로 아래 표를 이 표에 이어 붙이기' },
         !inCell && s?.kind === 'para' && { label: '표 만들기…', keys: 'Ctrl+N,T', fn: () => ed.tableDialog() },
