@@ -1,14 +1,10 @@
-// 엑셀 편집기 수식 계산기 (CSP 안전: eval·Function 미사용)
-// 계산할 수 있는 수식은 { ok: true, value } 로, 모르는 함수(VLOOKUP·SUMIF·& 등)는 { ok: false } 로 돌려줍니다.
-// 화면은 { ok: false } 일 때 파일에 저장된 캐시 값(<v>)을 대신 보여 줍니다.
+// 엑셀 편집기 셈 도우미 — 수식 계산(읽기·셈은 xlsxeval.js, 함수는 xlsxfuncs.js), 범위 글, 저장할 차이
+// 계산할 수 있는 수식은 { ok: true, value } 로, 못 하는 수식은 { ok: false } 로 돌려줍니다.
+// 화면은 { ok: false } 일 때 파일에 저장된 값(<v>)을 대신 보여 줍니다.
 
-import { EXTRA_FUNCS } from './xlsxfuncs.js';
+import { Book, Eval, parseFormula, safeEval, dateToSerial, colNum, keepsText } from './xlsxeval.js';
 
-const MAX_DEPTH = 12;
-const SUPPORTED_FUNCS = new Set([
-    'SUM', 'AVERAGE', 'AVG', 'COUNT', 'COUNTA', 'MIN', 'MAX',
-    'ROUND', 'ROUNDUP', 'ROUNDDOWN', 'INT', 'ABS', 'IF',
-]);
+export { Book, keepsText };
 
 export function colLetter(idx) {
     let n = idx + 1;
@@ -24,327 +20,19 @@ export function colLetter(idx) {
 export function parseRef(ref) {
     const m = /^\$?([A-Z]+)\$?(\d+)$/i.exec(String(ref || '').trim());
     if (!m) return null;
-    let c = 0;
-    const letters = m[1].toUpperCase();
-    for (let i = 0; i < letters.length; i++) c = c * 26 + (letters.charCodeAt(i) - 64);
-    return { r: parseInt(m[2], 10) - 1, c: c - 1 };
+    return { r: parseInt(m[2], 10) - 1, c: colNum(m[1]) };
 }
 
-function fmtNum(n) {
-    if (!Number.isFinite(n)) return '#ERR';
-    const r = Math.round(n * 1e10) / 1e10;
-    return String(r);
-}
-
-function toNum(v) {
-    if (typeof v === 'number') return Number.isFinite(v) ? v : null;
-    const s = String(v ?? '').trim();
-    if (!s) return null;
-    const n = Number(s.replace(/,/g, ''));
-    return Number.isFinite(n) ? n : null;
-}
-
-function findSheetRows(sheetName, allSheets) {
-    if (!allSheets) return null;
-    const clean = sheetName.replace(/^'|'$/g, '').replace(/''/g, "'");
-    const found = allSheets.find(s => s.name === clean);
-    return found ? found.rows : null;
-}
-
-function cellVal(rows, r, c, depth, allSheets) {
-    const raw = (rows[r] && rows[r][c] != null) ? String(rows[r][c]) : '';
-    if (!raw.startsWith('=')) return { ok: true, value: raw };
-    return evalFormula(raw, rows, depth + 1, allSheets);
-}
-
-function collectRange(rangeExpr, rows, depth, allSheets) {
-    let targetRows = rows;
-    let body = rangeExpr.trim();
-    const bang = body.lastIndexOf('!');
-    if (bang >= 0) {
-        targetRows = findSheetRows(body.slice(0, bang).trim(), allSheets);
-        if (!targetRows) return null;
-        body = body.slice(bang + 1).trim();
-    }
-    const parts = body.split(':');
-    if (parts.length !== 2) return null;
-    const a = parseRef(parts[0]);
-    const b = parseRef(parts[1]);
-    if (!a || !b) return null;
-    const r1 = Math.min(a.r, b.r), r2 = Math.max(a.r, b.r);
-    const c1 = Math.min(a.c, b.c), c2 = Math.max(a.c, b.c);
-    if ((r2 - r1 + 1) * (c2 - c1 + 1) > 10000) return null;
-    const vals = [];
-    for (let r = r1; r <= r2; r++) {
-        for (let c = c1; c <= c2; c++) {
-            const res = cellVal(targetRows, r, c, depth, allSheets);
-            if (!res.ok) return null;
-            vals.push(res.value);
-        }
-    }
-    vals.w = c2 - c1 + 1;   // 열 수 (VLOOKUP·INDEX 가 씀)
-    return vals;
-}
-
-function splitArgs(s) {
-    const args = [];
-    let cur = '', depth = 0, inStr = false;
-    for (let i = 0; i < s.length; i++) {
-        const ch = s[i];
-        if (ch === '"') {
-            inStr = !inStr;
-            cur += ch;
-        } else if (!inStr && ch === '(') {
-            depth++;
-            cur += ch;
-        } else if (!inStr && ch === ')') {
-            depth--;
-            cur += ch;
-        } else if (!inStr && depth === 0 && ch === ',') {
-            args.push(cur.trim());
-            cur = '';
-        } else {
-            cur += ch;
-        }
-    }
-    if (cur.trim() !== '' || args.length) args.push(cur.trim());
-    return args;
-}
-
-// 순수 재귀 하강 사칙연산 파서 (CSP 안전)
-function evalArith(expr) {
-    const s = String(expr || '').trim();
-    if (!s) return null;
-    let i = 0;
-    const skip = () => { while (i < s.length && /\s/.test(s[i])) i++; };
-    const parseExpr = () => {
-        let v = parseTerm();
-        if (v === null) return null;
-        while (true) {
-            skip();
-            const op = s[i];
-            if (op !== '+' && op !== '-') break;
-            i++;
-            const r = parseTerm();
-            if (r === null) return null;
-            v = op === '+' ? v + r : v - r;
-        }
-        return v;
-    };
-    const parseTerm = () => {
-        let v = parsePow();
-        if (v === null) return null;
-        while (true) {
-            skip();
-            const op = s[i];
-            if (op !== '*' && op !== '/') break;
-            i++;
-            const r = parsePow();
-            if (r === null) return null;
-            if (op === '/' && r === 0) return null;
-            v = op === '*' ? v * r : v / r;
-        }
-        return v;
-    };
-    const parsePow = () => {
-        let v = parseUnary();
-        if (v === null) return null;
-        skip();
-        if (s[i] === '^') {
-            i++;
-            const r = parsePow();
-            if (r === null) return null;
-            v = Math.pow(v, r);
-        }
-        return v;
-    };
-    const parseUnary = () => {
-        skip();
-        if (s[i] === '+') { i++; return parseUnary(); }
-        if (s[i] === '-') { i++; const v = parseUnary(); return v === null ? null : -v; }
-        return parsePrimary();
-    };
-    const parsePrimary = () => {
-        skip();
-        if (s[i] === '(') {
-            i++;
-            const v = parseExpr();
-            skip();
-            if (v === null || s[i] !== ')') return null;
-            i++;
-            return v;
-        }
-        const m = /^(?:\d+(?:\.\d+)?|\.\d+)(?:e[+-]?\d+)?/i.exec(s.slice(i));
-        if (!m) return null;
-        i += m[0].length;
-        return Number(m[0]);
-    };
-    const res = parseExpr();
-    skip();
-    if (res === null || i !== s.length || !Number.isFinite(res)) return null;
-    return res;
-}
-
-function evalCond(condExpr, rows, depth, allSheets) {
-    const ops = ['>=', '<=', '<>', '!=', '=', '>', '<'];
-    let depthP = 0, inStr = false;
-    for (let idx = 0; idx < condExpr.length; idx++) {
-        const ch = condExpr[idx];
-        if (ch === '"') { inStr = !inStr; continue; }
-        if (inStr) continue;
-        if (ch === '(') { depthP++; continue; }
-        if (ch === ')') { depthP--; continue; }
-        if (depthP !== 0) continue;
-        for (const op of ops) {
-            if (condExpr.startsWith(op, idx)) {
-                const l = evalExpr(condExpr.slice(0, idx), rows, depth, allSheets);
-                const r = evalExpr(condExpr.slice(idx + op.length), rows, depth, allSheets);
-                if (!l.ok || !r.ok) return null;
-                const ln = toNum(l.value), rn = toNum(r.value);
-                const useNum = ln !== null && rn !== null;
-                const lv = useNum ? ln : String(l.value), rv = useNum ? rn : String(r.value);
-                if (op === '>=') return lv >= rv;
-                if (op === '<=') return lv <= rv;
-                if (op === '<>' || op === '!=') return lv !== rv;
-                if (op === '=') return lv === rv;
-                if (op === '>') return lv > rv;
-                if (op === '<') return lv < rv;
-            }
-        }
-    }
-    const single = evalExpr(condExpr, rows, depth, allSheets);
-    if (!single.ok) return null;
-    if (/^(TRUE|FALSE)$/i.test(String(single.value).trim())) return /^TRUE$/i.test(String(single.value).trim());
-    const n = toNum(single.value);
-    return n !== null ? n !== 0 : Boolean(single.value);
-}
-
-function evalFunc(name, argsStr, rows, depth, allSheets) {
-    const fn = name.toUpperCase();
-    if (!SUPPORTED_FUNCS.has(fn)) {   // X5b: COUNTIF·SUMIF·VLOOKUP·RANK 등은 xlsxfuncs.js
-        const f = EXTRA_FUNCS[fn];
-        if (!f) return { ok: false };
-        return f({
-            evalExpr: a => evalExpr(a, rows, depth, allSheets), range: a => collectRange(a, rows, depth, allSheets),
-            cond: a => evalCond(a, rows, depth, allSheets), toNum, fmtNum,
-        }, splitArgs(argsStr));
-    }
-    const args = splitArgs(argsStr);
-
-    if (fn === 'IF') {
-        if (args.length < 2 || args.length > 3) return { ok: false };
-        const cond = evalCond(args[0], rows, depth, allSheets);
-        if (cond === null) return { ok: false };
-        const branch = cond ? args[1] : (args[2] ?? '""');
-        return evalExpr(branch, rows, depth, allSheets);
-    }
-
-    if (fn === 'ROUND' || fn === 'ROUNDUP' || fn === 'ROUNDDOWN') {
-        if (args.length < 1 || args.length > 2) return { ok: false };
-        const a0 = evalExpr(args[0], rows, depth, allSheets);
-        const a1 = args.length === 2 ? evalExpr(args[1], rows, depth, allSheets) : { ok: true, value: '0' };
-        if (!a0.ok || !a1.ok) return { ok: false };
-        const x = toNum(a0.value), d = toNum(a1.value);
-        if (x === null || d === null) return { ok: false };
-        const p = Math.pow(10, Math.trunc(d));
-        let v;
-        if (fn === 'ROUND') v = Math.round(x * p) / p;
-        else if (fn === 'ROUNDUP') v = (x >= 0 ? Math.ceil(x * p) : Math.floor(x * p)) / p;
-        else v = Math.trunc(x * p) / p;
-        return { ok: true, value: fmtNum(v) };
-    }
-
-    if (fn === 'INT' || fn === 'ABS') {
-        if (args.length !== 1) return { ok: false };
-        const a0 = evalExpr(args[0], rows, depth, allSheets);
-        if (!a0.ok) return { ok: false };
-        const x = toNum(a0.value);
-        if (x === null) return { ok: false };
-        return { ok: true, value: fmtNum(fn === 'INT' ? Math.floor(x) : Math.abs(x)) };
-    }
-
-    const rawVals = [];
-    for (const a of args) {
-        if (!a) continue;
-        if (a.includes(':')) {
-            const list = collectRange(a, rows, depth, allSheets);
-            if (!list) return { ok: false };
-            rawVals.push(...list);
-        } else {
-            const v = evalExpr(a, rows, depth, allSheets);
-            if (!v.ok) return { ok: false };
-            rawVals.push(v.value);
-        }
-    }
-    if (fn === 'COUNTA') return { ok: true, value: String(rawVals.filter(v => String(v).trim() !== '').length) };
-    const nums = rawVals.map(toNum).filter(n => n !== null);
-    if (fn === 'COUNT') return { ok: true, value: String(nums.length) };
-    if (fn === 'SUM') return { ok: true, value: fmtNum(nums.reduce((a, b) => a + b, 0)) };
-    if (fn === 'AVERAGE' || fn === 'AVG') return { ok: true, value: nums.length ? fmtNum(nums.reduce((a, b) => a + b, 0) / nums.length) : '0' };
-    if (fn === 'MIN') return { ok: true, value: nums.length ? fmtNum(Math.min(...nums)) : '0' };
-    if (fn === 'MAX') return { ok: true, value: nums.length ? fmtNum(Math.max(...nums)) : '0' };
-    return { ok: false };
-}
-
-function evalExpr(expr, rows, depth, allSheets) {
-    if (depth > MAX_DEPTH) return { ok: false };
-    const s = String(expr || '').trim();
-    if (!s) return { ok: true, value: '' };
-    if (s.length >= 2 && s.startsWith('"') && s.endsWith('"') && !s.slice(1, -1).includes('"')) {
-        return { ok: true, value: s.slice(1, -1) };
-    }
-    if (s.includes('&')) return { ok: false };
-
-    // 가장 안쪽 함수 호출부터 차례로 계산
-    let cur = s;
-    const fnCallRx = /([A-Z][A-Z0-9_.]*)\(([^()]*)\)/i;
-    for (let guard = 0; guard < 40; guard++) {
-        const m = fnCallRx.exec(cur);
-        if (!m) break;
-        const res = evalFunc(m[1], m[2], rows, depth + 1, allSheets);
-        if (!res.ok) return { ok: false };
-        const rep = toNum(res.value) !== null ? res.value : `"${res.value}"`;
-        cur = cur.slice(0, m.index) + rep + cur.slice(m.index + m[0].length);
-    }
-    if (/[A-Z][A-Z0-9_.]*\(/i.test(cur)) return { ok: false };
-
-    if (cur.length >= 2 && cur.startsWith('"') && cur.endsWith('"') && !cur.slice(1, -1).includes('"')) {
-        return { ok: true, value: cur.slice(1, -1) };
-    }
-
-    // 시트 참조 + 셀 주소 치환 ('시트명'!B2, Sheet2!$A$1, B2)
-    let failed = false;
-    cur = cur.replace(/(?:(?:'(?:[^']|'')+'|[A-Za-z0-9_가-힣]+)!)?\$?[A-Z]+\$?\d+/g, tok => {
-        let targetRows = rows;
-        let refPart = tok;
-        const bang = tok.lastIndexOf('!');
-        if (bang >= 0) {
-            targetRows = findSheetRows(tok.slice(0, bang), allSheets);
-            if (!targetRows) { failed = true; return '0'; }
-            refPart = tok.slice(bang + 1);
-        }
-        const pos = parseRef(refPart);
-        if (!pos) { failed = true; return '0'; }
-        const res = cellVal(targetRows, pos.r, pos.c, depth + 1, allSheets);
-        if (!res.ok) { failed = true; return '0'; }
-        const n = toNum(res.value);
-        return n !== null ? String(n) : (res.value === '' ? '0' : `"${res.value}"`);
-    });
-    if (failed) return { ok: false };
-
-    if (cur.length >= 2 && cur.startsWith('"') && cur.endsWith('"') && !cur.slice(1, -1).includes('"')) {
-        return { ok: true, value: cur.slice(1, -1) };
-    }
-    const num = evalArith(cur);
-    if (num === null) return { ok: false };
-    return { ok: true, value: fmtNum(num) };
-}
-
-export function evalFormula(raw, rows, depth = 0, allSheets = null) {
+// 수식 글 하나 계산 (칸 자리를 모름 — 같은 줄 값 찾기는 못 함)
+export function evalFormula(raw, rows, allSheets = null) {
     const s = String(raw ?? '');
     if (!s.startsWith('=')) return { ok: true, value: s };
-    return evalExpr(s.slice(1), rows, depth, allSheets);
+    const sh = allSheets?.find(x => x.rows === rows) || { name: '', rows };
+    return safeEval(() => new Eval(new Book(allSheets || [sh]), sh, null, null).result(parseFormula(s)));
 }
+
+// 칸 하나 계산. book(new Book(sheets))을 같이 쓰면 이미 셈한 칸을 다시 셈하지 않음 — 값이 바뀌면 새 book
+export function evalCell(book, sh, r, c) { return safeEval(() => book.cell(sh, r, c)); }
 
 export const XLSX_LIMITS = { DEFAULT_ROWS: 50, DEFAULT_COLS: 16, MAX_ROWS: 2000, MAX_COLS: 60 };
 
@@ -405,14 +93,6 @@ export function isNumericText(s) {
     return /^-?\d+(?:\.\d+)?$/.test(String(s ?? '').trim());
 }
 
-// 칸이 '글자'로 보여야 하나: 파일에 글자로 적힌 '03'·'2026-03-02' 를 안 고쳤거나, 저장 때 글자로 들어갈 '03'(앞 0)
-// → 표시 형식을 안 따르고 수식 칸과 같은 글 그대로·왼쪽 (12-21 선생님 "셀에 표시되는것과 수식창에 표시되는게 달라")
-export function keepsText(sh, r, c) {
-    const raw = sh.rows[r]?.[c];
-    if (typeof raw !== 'string' || raw === '' || raw.startsWith('=')) return false;
-    return sh.texts?.[`${r},${c}`] === raw || /^0\d/.test(raw);
-}
-
 export function normalizeSheet(sh, idx) {
     const { DEFAULT_ROWS, DEFAULT_COLS, MAX_ROWS, MAX_COLS } = XLSX_LIMITS;
     const rawRows = Array.isArray(sh.rows) && sh.rows.length ? sh.rows : [['']];
@@ -442,7 +122,7 @@ export function normalizeSheet(sh, idx) {
         texts: { ...(sh.texts || {}) },   // 숫자처럼 보이는 글자 칸 — 안 고쳤으면 글 그대로·왼쪽 (12-21)
         lockedSet: new Set(sh.locked || []),
         colWidths,
-        truncated: !!sh.truncated,
+        truncated: !!sh.truncated, readRows: rawRows.length, readCols: Math.max(...rawRows.map(r => r?.length || 0)),   // 다 못 읽은 시트는 읽은 데까지만 셈
         // X2: 칸·줄·열 서식 번호, 바꾼 서식, 숨긴 줄·열, 줄 높이(px)
         xf: { ...(sh.xf || {}) }, rowXf: { ...(sh.rowXf || {}) }, colXf: { ...(sh.colXf || {}) }, fmt: {},
         hiddenRows: new Set(sh.hiddenRows || []), hiddenCols: new Set(sh.hiddenCols || []), rowHt: { ...(sh.rowHt || {}) },
@@ -489,22 +169,26 @@ export function collectDiffs(sheets, origSnap) {
 }
 
 // X5 검토 7: 값을 고친 저장이면, 화면이 계산할 수 있는 수식 칸의 값(cv)도 같이 보냄 — 엑셀이 다시 계산하기 전에
-// 다른 프로그램(미리보기·휴대폰)이 옛 합계를 보여 주지 않게. 날짜·글로 저장된 옛 값은 건드리지 않음.
+// 다른 프로그램(미리보기·휴대폰)이 옛 합계를 보여 주지 않게. 바뀐 칸만. 배열 수식 칸은 그대로.
 export function addCachedValues(sheets, diffs) {
     if (!diffs.some(d => 'v' in d)) return diffs;
     const byKey = new Map(diffs.filter(d => 'v' in d).map(d => [`${d.part}|${d.r},${d.c}`, d]));
-    const same = (a, b) => (isNumericText(a) && isNumericText(b) ? Math.abs(Number(a) - Number(b)) < 1e-9 : a === b);
+    const same = (a, b) => {
+        if (a === b) return true;
+        const x = isNumericText(a) ? Number(a) : dateToSerial(a);   // 날짜 칸의 옛 값은 '2026-03-02' 로 옴
+        return x !== null && isNumericText(b) && Math.abs(x - Number(b)) < 1e-9;
+    };
+    const book = new Book(sheets);
     for (const sh of sheets) {
         for (let r = 0; r < sh.rows.length; r++) {
             for (let c = 0; c < sh.rows[r].length; c++) {
-                const raw = sh.rows[r][c];
-                if (!raw?.startsWith('=')) continue;
-                const res = evalFormula(raw, sh.rows, 0, sheets);
-                if (!res.ok || String(res.value).startsWith('#')) continue;
-                const val = String(res.value), d = byKey.get(`${sh.part}|${r},${c}`);
+                if (!sh.rows[r][c]?.startsWith('=') || sh.lockedSet?.has(`${r},${c}`)) continue;
+                const res = evalCell(book, sh, r, c);
+                if (!res.ok) continue;
+                const val = res.value, d = byKey.get(`${sh.part}|${r},${c}`);
                 if (d) { d.cv = val; continue; }
                 const old = sh.cached[`${r},${c}`];
-                if (old != null && (same(old, val) || !isNumericText(old))) continue;
+                if (old != null && same(old, val)) continue;
                 diffs.push({ part: sh.part, r, c, cv: val });
             }
         }

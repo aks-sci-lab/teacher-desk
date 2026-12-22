@@ -37,15 +37,17 @@ test('cross-sheet references', () => {
         { name: '요약', rows: [['=SUM(성적표!B2:B3)', "='성적표'!C2"]] },
         { name: '성적표', rows: sampleRows },
     ];
-    assert.deepEqual(evalFormula('=SUM(성적표!B2:B3)', sheets[0].rows, 0, sheets), { ok: true, value: '168' });
-    assert.deepEqual(evalFormula("='성적표'!C2", sheets[0].rows, 0, sheets), { ok: true, value: '85' });
+    assert.deepEqual(evalFormula('=SUM(성적표!B2:B3)', sheets[0].rows, sheets), { ok: true, value: '168' });
+    assert.deepEqual(evalFormula("='성적표'!C2", sheets[0].rows, sheets), { ok: true, value: '85' });
 });
 
 test('unknown functions and unsupported ops return ok:false so UI uses cached value', () => {
     // VLOOKUP·SUMIF 는 X5b 부터 계산함 (tests/xlsxfuncs.test.mjs)
     assert.equal(evalFormula('=SPARKLE(A2)', sampleRows).ok, false);
-    assert.equal(evalFormula('=TEXT(A2,"0")', sampleRows).ok, false);
-    assert.equal(evalFormula('=A2&" 학생"', sampleRows).ok, false);
+    assert.equal(evalFormula('=[1]성적!A2', sampleRows).ok, false);        // 바깥 파일
+    assert.equal(evalFormula('=SUM(우리반)', sampleRows).ok, false);        // 이름 정의
+    assert.equal(evalFormula('=없는시트!A1', sampleRows).ok, false);
+    assert.equal(evalFormula('=IF(B2>0,"참",SPARKLE(1))', sampleRows).value, '참');   // 안 쓰는 쪽은 몰라도 됨
 });
 
 test('multi-cell range helpers: ref, stats, tsv', () => {

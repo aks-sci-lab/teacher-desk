@@ -1,12 +1,14 @@
 // 📊 엑셀 편집기 X2 — 칸 서식(굵게·색·테두리·맞춤·표시 형식) 모델·그리기·입력 해석 (화면 없는 계산은 node 시험 가능)
 // 칸 서식 = 서버가 읽은 서식 표(xfs)의 바탕 번호 + 화면에서 바꾼 것(sh.fmt). 저장은 바꾼 것만 보내고 번호는 서버가 정함.
 
+import { serialToDate } from './xlsxeval.js';
+
 const DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
 const WEEK = ['일', '월', '화', '수', '목', '금', '토'];
 
 export function isDateCode(nf) {
     const s = String(nf || '').replace(/"[^"]*"|\[[^\]]*\]|\\./g, '').toLowerCase();
-    return /[yd]/.test(s) || (/m/.test(s) && !/[hs0#]/.test(s));
+    return /[yd]|aaa/.test(s) || (/m/.test(s) && !/[hs0#]/.test(s));
 }
 
 function fmtDate(raw, nf) {
@@ -29,36 +31,66 @@ function fmtDate(raw, nf) {
     return out;
 }
 
+// 전화번호(000-0000-0000)처럼 숫자 자리 사이에 글이 낀 형식: 오른쪽부터 채움
+function fillMask(body, n) {
+    const digits = [...String(Math.round(n))];
+    let out = '', first = body.search(/[0#?]/);
+    for (let i = body.length - 1; i >= first; i--) {
+        if (!/[0#?]/.test(body[i])) { out = body[i] + out; continue; }
+        out = (digits.pop() ?? (body[i] === '0' ? '0' : '')) + out;
+    }
+    return body.slice(0, first) + digits.join('') + out;
+}
+
 function fmtNumber(n, nf) {
     const sections = String(nf).split(';');
     let sec = sections[0];
+    if (/\[[<>=]/.test(nf) || /General/i.test(nf)) return null;   // 조건 붙은 형식은 값 그대로
     if (n < 0 && sections[1]) { sec = sections[1]; n = -n; }
     else if (n === 0 && sections[2]) sec = sections[2];
     const lits = [];
-    const body = sec.replace(/\[[^\]]*\]/g, '').replace(/"([^"]*)"|\\(.)/g, (m, a, b) => { lits.push(a ?? b); return `\u0001${lits.length - 1}\u0001`; });
+    const body = sec.replace(/\[[^\]]*\]/g, '').replace(/"([^"]*)"|\\(.)/g, (m, a, b) => { lits.push(a ?? b); return `\u0001${String.fromCharCode(0xE000 + lits.length - 1)}\u0001`; });
+    const back = s => s.replace(/\u0001([\uE000-\uF8FF])\u0001/g, (m, k) => lits[k.charCodeAt(0) - 0xE000]);
     const numPart = /[0#?][0#?,]*(?:\.[0#?]+)?%?|\.[0#?]+%?/.exec(body);
     if (!numPart) return null;
-    const pat = numPart[0];
+    const pat = numPart[0], after = body.slice(numPart.index + pat.length);
+    if (/[eE][-+]|\//.test(after)) return null;   // 지수·분수
+    if (/[0#?]/.test(after)) return pat.includes('.') || /[.,%]/.test(after) || n < 0 ? null : back(fillMask(body, n));
     const pct = pat.includes('%') || body.includes('%');
-    const dec = (pat.split('.')[1] || '').replace(/[^0#?]/g, '').length;
-    const comma = pat.includes(',');
-    let v = pct ? n * 100 : n;
-    let txt = v.toFixed(dec);
-    if (comma) { const [a, b] = txt.split('.'); txt = a.replace(/\B(?=(\d{3})+(?!\d))/g, ',') + (b ? `.${b}` : ''); }
-    const out = body.slice(0, numPart.index) + txt + (pat.endsWith('%') ? '%' : '') + body.slice(numPart.index + pat.length);
-    return out.replace(/\u0001(\d+)\u0001/g, (m, k) => lits[+k]).replace(/[_*]./g, '');
+    const [intPat, decPat = ''] = pat.replace('%', '').split('.');
+    const comma = /,[0#?]/.test(intPat);
+    if (/,$/.test(intPat)) return null;   // 천 단위로 줄여 보이기
+    const v = pct ? n * 100 : n, dec = decPat.length, abs = Math.abs(v);
+    // 0.5 는 0 에서 먼 쪽으로 (1.005 → 1.01, 엑셀과 같게)
+    const rounded = abs < 1e12 ? Math.floor(Number((abs * 10 ** dec).toPrecision(15)) + 0.5) / 10 ** dec : abs;
+    let [a, b = ''] = rounded.toFixed(dec).split('.');
+    const must = (intPat.match(/0/g) || []).length, keep = decPat.lastIndexOf('0') + 1;
+    while (b.length > keep && b.endsWith('0')) b = b.slice(0, -1);
+    if (!must && a === '0') a = '';
+    a = a.padStart(must, '0');
+    if (comma) a = a.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+    const txt = (v < 0 && rounded ? '-' : '') + a + (dec ? (b || decPat ? `.${b}` : '') : '');
+    const head = body.slice(0, numPart.index);
+    const out = head + txt + (pat.endsWith('%') ? '%' : '') + after;
+    return back(out.replace(/[_*]./g, ''));
 }
 
-// 저장된 값(raw) → 화면 글자. 모르는 형식이면 값 그대로.
-export function formatValue(raw, nf) {
+// 저장된 값(raw) → 화면 글자. 모르는 형식이면 값 그대로 (strict 면 null — TEXT 함수가 씀).
+export function formatValue(raw, nf, strict = false) {
     const s = String(raw ?? '');
     if (!nf || nf === 'General' || nf === '@' || s === '' || s.startsWith('=')) return s;
     try {
         if (DATE_RE.test(s)) return isDateCode(nf) ? fmtDate(s, nf) : s;
         if (!/^-?\d+(?:\.\d+)?(?:[eE][-+]?\d+)?$/.test(s) || isDateCode(nf)) return s;
-        return fmtNumber(Number(s), nf) ?? s;
-    } catch { return s; }
+        return fmtNumber(Number(s), nf) ?? (strict ? null : s);
+    } catch { return strict ? null : s; }
 }
+
+// 수식이 낸 날짜 일련번호를 날짜 형식 칸에서는 '2026-03-02' 글로 (서버가 저장된 값을 주는 모양과 같게)
+export function asDateText(val, nf) {
+    return nf && isDateCode(nf) && isNumeric(val) ? serialToDate(Number(val)) ?? val : val;
+}
+const isNumeric = s => /^\d+(?:\.\d+)?$/.test(s);
 
 // 입력을 엑셀처럼 읽기: 15% → 0.15(0%), 1,000 → 1000(#,##0), 2026.3.2·2026/3/2·3/2·3월 2일 → 날짜.
 // 돌려주는 nf 는 그 칸이 아직 '일반' 형식일 때만 같이 붙임.

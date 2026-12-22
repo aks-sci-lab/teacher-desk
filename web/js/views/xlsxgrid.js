@@ -104,7 +104,9 @@ function spacer(ncols, px) {
     return el('tr.xlsx-spacer', el('td', { colSpan: ncols + 1, style: `height:${px}px;padding:0;border:0` }));
 }
 
-export function renderBody(ed, force = false) {
+export function renderBody(ed, force = false) { ed.withCalc(() => drawBody(ed, force)); }
+
+function drawBody(ed, force) {
     const sh = ed.sheet();
     if (!sh || !ed.tbody) return;
     const w = wantedWindow(ed);
