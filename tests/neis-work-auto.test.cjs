@@ -340,7 +340,7 @@ test('요청 세기(에듀파인 품의 E0): 시작한 뒤 보낸 요청 수와 
 test('팝업 틀(12-09 시안 A): 스크립트가 찾는 칸이 모두 있고, 분석 도구는 톱니 칸 안에', () => {
     const html = read('popup.html');
     const ids = new Set([...html.matchAll(/id="([^"]+)"/g)].map((m) => m[1]));
-    for (const f of ['popup.js', 'popup-generic.js', 'popup-seteuk.js', 'popup-mock.js', 'popup-shell.js', 'popup-shop.js']) {
+    for (const f of ['popup-work.js', 'popup.js', 'popup-generic.js', 'popup-seteuk.js', 'popup-mock.js', 'popup-shell.js', 'popup-shop.js']) {
         const src = read(f);
         for (const m of src.matchAll(/(?:\$|el|getElementById)\('([A-Za-z][\w-]*)'\)/g)) {
             assert.ok(ids.has(m[1]), `${f} 가 찾는 #${m[1]} 이 popup.html 에 없음`);
