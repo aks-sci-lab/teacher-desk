@@ -9,11 +9,11 @@ import { aiStatusLine } from './evalwb-studentai.js';
 import { rosterCard, seatBoard } from './evalwb-seats.js';
 import { classChips, classPicker, liveInfo, liveConfirm } from './evalwb-classes.js';
 import { openConnectPopup } from './evalcloud.js';
+import { askPeriod, periodText, when } from './evalwb-period.js';
 
 const aiState = () => api.get('/api/evalcloud/studentai');
 
 const STATUS = { draft: '준비 중 (학생은 아직 못 들어와요)', open: '열림', closed: '닫힘' };
-const clock = utc => new Date(`${utc.replace(' ', 'T')}Z`).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
 const copy = guarded(async (text, msg) => { await navigator.clipboard.writeText(text); toast(msg); });
 
 // 연결은 이 화면 위 팝업에서(설정 화면으로 옮겨 가면 평가로 돌아오는 길이 없었음, 12-16 시뮬레이션). 연결되면 작업대를 다시 그림
@@ -37,27 +37,6 @@ function askCount(title, def, run, picker = null, common = false) {
         el('p.hint', common ? '학생은 공통 QR 을 찍고 자기 학번·이름을 써요. 이름은 학교 전체 명렬과 이 PC 에서만 맞춰 봐요.' : '인증코드는 학생 한 명에 하나예요. 모자라면 나중에 더 만들 수 있어요.'),
         el('div.wb-foot', el('span.grow'), el('button.btn.primary', { type: 'button', onclick: guarded(async () => { m.close(); await run(common ? 0 : Number(n.value) || 0, picker ? picker.names() : []); }) }, picker ? '올리기' : '만들기'))) });   // 12-10 점검 어-14: 제목과 같은 말
     if (!common) n.select();
-}
-
-// classes: 이 평가의 반들 — 두 반 이상이면 열 반을 골라 한 번에(지금 반은 골라 둠, 2026-12-16). run(시간, [eval_id])
-function askHours(classes, cur, run) {
-    const shut = classes.filter(c => c.status !== 'open');
-    const boxes = shut.length > 1 ? shut.map(c => el('input', { type: 'checkbox', value: c.eval_id, checked: !!c.current })) : [];
-    const all = el('input', { type: 'checkbox', onchange: () => boxes.forEach(b => { b.checked = all.checked; }) });
-    const pick = boxes.length ? el('div.wb-picker',
-        el('label.wb-pick.all', all, el('span', '모든 반 같이 열기')),
-        el('div.wb-picks', shut.map((c, i) => el('label.wb-pick', boxes[i], el('span', c.name || '이 반'))))) : null;
-    const ids = () => (boxes.length ? boxes.filter(b => b.checked).map(b => b.value) : [cur]);
-    const m = modal({ title: '얼마 동안 열어 둘까요?', body: el('div.wb-form',
-        pick ? el('p.small', '열 반을 고르세요.') : null,
-        pick,
-        el('p.small', '정한 시간이 지나면 학생은 더 쓸 수 없어요(나중에 다시 열 수 있어요).'),
-        el('div.row', [1, 2, 3, 24, 72, 168].map(h => el('button.btn.primary', { type: 'button', onclick: guarded(async () => {
-            const chosen = ids();
-            if (!chosen.length) { toast('열 반을 하나 이상 골라 주세요.'); return; }
-            m.close();
-            await run(h, chosen);
-        }) }, h >= 24 ? (h === 24 ? '하루' : `${h / 24}일`) : `${h}시간`)))) });   // 7일까지(2026-12-16 선생님)
 }
 
 // 진행 위쪽: 올리기·열기. wb: { cur, reload(), sheet() }
@@ -92,21 +71,36 @@ export function openStep(wb) {
             warnBox,
             el('button.btn.primary', { type: 'button', onclick: () => askCount('평가 올리기', 30, publish, classPicker(d.stages?.class_names || []), common) }, '☁ 평가 올리기'));
     }
-    const until = e.status === 'open' && e.closes_at ? ` · ${clock(e.closes_at)}까지` : '';
+    // 2026-12-21 선생님 "화면 배치가 비효율적, 고친 문항 다시 올리기 부분의 빈공간을 없애": 위쪽 칸을 한 줄 막대로, QR·명렬 칸은 아래 전체 폭
+    const period = (opens, closes, ids) => guarded(async () => {
+        let r = null;
+        try {
+            for (const id of ids) r = await api.post('/api/evalcloud', { action: 'open', eval_id: id, opens_at: opens, closes_at: closes });
+        } finally { await wb.reload(); }
+        const n = ids.length > 1 ? `반 ${ids.length}개를 ` : '';
+        toast(r?.opens_at ? `${n}${when(opens)}에 저절로 열게 예약했어요.` : `${n}${when(closes)}까지 열었어요.`, 'info', 5000);
+    })();
+    const unsched = guarded(async () => {   // 이 평가의 예약된 반 모두
+        const ids = (d.classes || []).filter(c => c.opens_at).map(c => c.eval_id);
+        try { for (const id of ids.length ? ids : [e.eval_id]) await api.post('/api/evalcloud', { action: 'unsched', eval_id: id }); } finally { await wb.reload(); }
+        toast('예약을 지웠어요.');
+    });
+    const open = e.status === 'open';
+    const pText = periodText(e);
     return el('div.wb-open',
         classChips(wb),
-        el('div.wb-card-box',
-            // 12-10 점검 고-4·어-15: 열려 있는 동안 상태·숫자·[■ 마감]은 아래 자리표 한 곳에서(30초마다 새로 고침) — 위에는 열기 전 상태만
-            e.status === 'open' ? null : el('div.wb-st', el('span.ecl-st', { dataset: { st: e.status } }, STATUS[e.status] || e.status), el('span.small.muted', `입장 ${e.entered}/${e.seats} · 제출 ${e.submitted}${until}`)),
-            el('div.row',
-                e.status === 'open' ? null
-                    : el('button.btn.primary', { type: 'button', onclick: () => askHours(d.classes || [], e.eval_id, async (h, ids) => { try { for (const id of ids) await api.post('/api/evalcloud', { action: 'open', eval_id: id, hours: h }); } finally { await wb.reload(); } toast(ids.length > 1 ? `반 ${ids.length}개를 ${h}시간 동안 열었어요.` : `${h}시간 동안 열었어요.`); }) }, '▶ 학생에게 열기'),
-                common ? null : el('button.btn', { type: 'button', onclick: () => copy(e.url, '학생 주소를 복사했어요.') }, '🔗 학생 주소 복사'),   // 설문은 아래 QR 카드에 하나만
-                el('button.btn', { type: 'button', title: '블록을 고쳤으면 다시 올려야 학생 화면에 나와요(모든 반에 같이)', onclick: () => publish(0) }, '⟳ 고친 문항 다시 올리기'),
-                common ? null : el('button.btn', { type: 'button', onclick: () => askCount('인증코드 더 만들기', 5, publish) }, '+ 인증코드 더')),
-            warnBox,
-            aiStatusLine(wb.sheet(), e.status, aiState),
-            common ? null : el('p.hint', `학생 주소: ${e.url}`)),
+        el('div.wb-bar',
+            open || e.opens_at ? null : el('span.ecl-st', { dataset: { st: e.status } }, STATUS[e.status] || e.status),
+            pText ? el('span.wb-bar-t', pText) : null,
+            el('button.btn', { className: `btn${open || e.opens_at ? '' : ' primary'}`, type: 'button', title: '언제부터 언제까지 학생이 쓸 수 있는지 정해요(나중 시작은 예약)',
+                onclick: () => askPeriod(d.classes || [], e.eval_id, e, period) }, open ? '🗓 응답 기간 바꾸기' : e.opens_at ? '🗓 예약 바꾸기' : '▶ 학생에게 열기'),
+            e.opens_at ? el('button.btn', { type: 'button', title: '이 평가의 예약된 반 모두', onclick: unsched }, '예약 지우기') : null,
+            el('span.grow'),
+            common ? null : el('button.btn', { type: 'button', onclick: () => copy(e.url, '학생 주소를 복사했어요.') }, '🔗 학생 주소 복사'),   // 설문은 아래 QR 카드에 하나만
+            common ? null : el('button.btn', { type: 'button', onclick: () => askCount('인증코드 더 만들기', 5, publish) }, '+ 인증코드 더'),
+            el('button.btn', { type: 'button', title: '블록을 고쳤으면 다시 올려야 학생 화면에 나와요(모든 반에 같이)', onclick: () => publish(0) }, '⟳ 고친 문항 다시 올리기')),
+        warnBox,
+        aiStatusLine(wb.sheet(), e.status, aiState),
         rosterCard(wb));
 }
 

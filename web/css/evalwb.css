@@ -87,7 +87,7 @@ button.wb-el[aria-pressed="true"] { background: var(--ok-soft); color: var(--ok)
 .wb-pick-row[aria-current="true"] { border-color: var(--accent); background: var(--accent-soft); }
 
 /* ③ 열기 · ④ 응시 */
-.wb-open { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; align-items: start; }
+.wb-open { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; align-items: start; }   /* 2026-12-21: 위 칸을 한 줄 막대(.wb-bar)로, 아래 QR·명렬 칸은 전체 폭 */
 .wb-open .row, .wb-card-box .row { display: flex; gap: 8px; flex-wrap: wrap; margin: 8px 0; }
 .wb-st { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
 .wb-warns { background: #fff8eb; border: 1px solid #f6d8a8; border-radius: 10px; padding: 8px 12px; margin: 8px 0; font-size: var(--t-sm, 13px); }
@@ -271,3 +271,12 @@ button.wb-el[aria-pressed="true"] { background: var(--ok-soft); color: var(--ok)
 .wb-qrtext { display: flex; flex-direction: column; gap: 6px; flex: 1; min-width: 0; }
 .wb-qrtext p { margin: 0; }
 .wb-code[data-st="in"], .wb-code[data-st="writing"] { background: var(--accent-soft); color: var(--accent); }
+/* 진행 위쪽 한 줄 막대(2026-12-21): 상태·응답 기간·단추를 한 줄에 — 예전 왼쪽 칸의 큰 빈칸 없앰 */
+.wb-bar { display: flex; align-items: center; gap: var(--sp-2); flex-wrap: wrap; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-lg); padding: 8px 12px; }
+.wb-bar-t { font-weight: 600; }
+/* 응답 기간 팝업 */
+.wb-period { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 10px 14px; align-items: start; color: var(--ink); }
+.wb-period > b { padding-top: 6px; }
+.wb-period input[type="datetime-local"] { font: inherit; padding: 4px 8px; border: 1px solid var(--line-strong); border-radius: var(--r-sm); }
+.wb-period .wb-picks + .wb-picks { margin-top: 6px; }
+.wb-period .wb-class[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }

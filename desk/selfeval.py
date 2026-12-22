@@ -29,12 +29,14 @@ def classes(db, draft_id, cur_eval_id=None):
         rows.insert(0, {"eval_id": cur_eval_id, "name": ""})
     out = []
     for r in rows:
-        c = db.one("SELECT status FROM eval_cloud WHERE eval_id = ?", (r["eval_id"],))
+        c = db.one("SELECT status, closes_at FROM eval_cloud WHERE eval_id = ?", (r["eval_id"],))
         if not c or c["status"] == "deleted":
             continue
         n = db.one("SELECT COUNT(*) AS n, SUM(uid IS NOT NULL AND uid != '') AS e, SUM(status = 'submitted') AS s, COUNT(label) AS l "
                    "FROM eval_seat WHERE eval_id = ?", (r["eval_id"],))
+        sched = db.one("SELECT opens_at, closes_at FROM eval_sched WHERE eval_id = ?", (r["eval_id"],))   # 응답 기간 예약(evalsched)
         out.append({"eval_id": r["eval_id"], "name": r["name"], "key": evalroster.norm(r["name"]), "status": c["status"], "seats": n["n"] or 0,
+                    "closes_at": c["closes_at"], "opens_at": sched["opens_at"] if sched else "", "sched_closes_at": sched["closes_at"] if sched else "",
                     "entered": n["e"] or 0, "submitted": n["s"] or 0, "named": n["l"] or 0, "current": r["eval_id"] == cur_eval_id})
     return out
 
