@@ -280,7 +280,7 @@ export function renderTidy(box, opts = {}) {
                     el('div.fx-body', el('div.fx-fname', r.dst.split('/').pop(), ' ',
                         undone ? el('span.td-old', '되돌림') : el('span.td-how', r.how === 'AI' ? '🤖 AI 가 고름' : r.how === '비슷한 파일' ? '🔎 비슷한 파일' : r.how)),
                         el('div.fx-meta', undone ? `${where(r.src)} 로 되돌림` : `${where(r.src)} → ${where(r.dst)} · ${whenLabel(r.at)}`)),
-                    !undone && el('div.fx-acts', openBtn(r.dst), sel,
+                    !undone && el('div.fx-acts', openBtn(r.dst), openBtn(r.dst, true), sel,
                         el('button.btn.small', { onclick: guarded(async () => {
                             await api.post('/api/tidy/auto/undo', { id: r.id });
                             toast('제자리로 돌렸습니다. 이 파일은 다시 자동으로 옮기지 않습니다.');

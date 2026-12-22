@@ -6,7 +6,7 @@ import time
 from datetime import datetime
 from pathlib import Path
 
-from . import cloudsync, fileorg, tidycool
+from . import cloudsync, fileorg, recentlinks, tidycool
 from .config import tidy_on
 from .tidybase import (
     AUTO_BATCH, AUTO_KEEP_DAYS, AUTO_META_DIRS, AUTO_META_SINCE, AUTO_SCAN, AUTO_SETTLE, INBOX_DIR, TidyError,
@@ -406,6 +406,11 @@ class AutoTidy(TidyFileOps):
                 self.scan()
             except Exception as e:
                 self.db.log(f"새 파일 자동 정리 오류: {type(e).__name__}", "warn")
+            try:   # 12-16 저절로 옮긴 파일 바로 가기 폴더 (바뀐 것이 있을 때만 만듦)
+                recentlinks.refresh(self.db, self.config, _root(self.org))
+            except Exception as e:  # noqa: BLE001 — 업무 폴더 없음 등
+                if not isinstance(e, fileorg.OrgError):
+                    self.db.log(f"최근 정리된 파일 바로 가기 오류: {type(e).__name__}", "warn")
 
     def start(self):
         try:
