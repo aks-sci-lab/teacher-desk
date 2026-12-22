@@ -35,6 +35,12 @@ class HancomKeysTests(unittest.TestCase):
         self.assertIn("replayKey(this);", read("js/views/hwpedit.js"))
         self.assertIn("this.history.at(-1)?.tag === tag", read("js/views/hwpedit.js"))   # 같은 글쇠 잇달아 = 되돌리기 한 번
 
+    def test_control_codes_key(self):   # 12-22 선생님 "ctrl gc 버튼으로 조판부호 보게 하는것도 추가"
+        keys = read("js/views/hwpkeys.js")
+        self.assertIn("if (c === 'KeyC') return CODES.toggle(ed);", keys)
+        self.assertIn("ed.desk.focus({ preventScroll: true });", keys)   # 한글 입력 상태에서도 다음 글쇠를 받게
+        self.assertIn("CODES.apply(this);", read("js/views/hwpedit.js"))   # 판 되돌리기 뒤에도 켜진 그대로
+
 
 if __name__ == "__main__":
     unittest.main()

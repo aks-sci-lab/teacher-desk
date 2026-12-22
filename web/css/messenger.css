@@ -155,7 +155,7 @@ body.desk-file-dragging #mdock-rail { position: relative; z-index: 36; }
 #mpop .mc.tall { flex: none; border-top: 0; }
 #mpop .mc.tall .mc-body { flex: none; min-height: 150px; }
 @keyframes mpop-in { from { scale: .96; opacity: 0; } }   /* 12-16 아래에서 올라오지 않고 제자리에서 나타남 */
-body:has(#mpop:not([hidden])) #mnotify { visibility: hidden; }
+body:has(> #mpop:not([hidden])) #mnotify { visibility: hidden; }
 .msgr .md-file.open { white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; text-align: left; cursor: pointer; color: var(--ink); font: inherit; font-size: var(--t-sm); }
 .msgr .md-file.open:hover { border-color: var(--accent); background: var(--accent-soft); }
 .msgr .md-files-tip { margin: 6px 0 0; }
@@ -174,7 +174,7 @@ body:has(#mpop:not([hidden])) #mnotify { visibility: hidden; }
 #mnotify { position: fixed; left: calc(var(--rail-w) + 12px); bottom: 14px; z-index: 50; display: flex; flex-direction: column; gap: 8px;
     width: min(340px, calc(100vw - 60px)); pointer-events: none; }
 #mnotify > * { pointer-events: auto; }
-body:has(#mdock.slid) #mnotify { left: calc(var(--mdock-w) + 12px); }
+body:has(> #app.mdock-slid) #mnotify { left: calc(var(--mdock-w) + 12px); }
 .mn-card { background: var(--surface); border: 1px solid var(--line-strong, var(--line)); border-radius: var(--r-lg);
     box-shadow: var(--shadow-float); padding: 8px 10px 10px 12px; cursor: pointer; animation: mn-in .2s ease-out; }
 .mn-card:hover { border-color: var(--accent); }
