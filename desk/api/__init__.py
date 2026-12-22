@@ -19,6 +19,7 @@ MODULES = (
     "asks",
     "attendance",
     "capture",
+    "cooltest",
     "coursecloud",
     "curriculum",
     "docsource",
