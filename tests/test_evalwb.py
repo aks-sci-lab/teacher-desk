@@ -283,6 +283,8 @@ if __name__ == "__main__":
         self.assertEqual(self.req("POST", "/api/evalwb", {"area_id": 99999})[0], 400)
         h = self.req("GET", f"/api/evalhome?subject={s['id']}&year=2027&term=1")[1]
         self.assertEqual(h["areas"][0]["drafts"][0]["id"], d["id"])
+        self.assertIn(s["id"], h["in_term"])   # 계획서에 줄이 있으면 그 학기 과목(과목 칩, 12-22 학기 구분)
+        self.assertNotIn(s["id"], self.req("GET", f"/api/evalhome?subject={s['id']}&year=2030&term=2")[1]["in_term"])
         st, d2 = self.req("POST", "/api/evalwb", {"title": "옛 평가"})
         self.assertEqual(self.req("PUT", f"/api/evalwb/{d2['id']}/link", {"area_id": a["id"]})[0], 200)
         self.assertEqual(self.req("PUT", f"/api/evalplan/area/{a['id']}", {"ratio": 100})[1]["ratio"], 100)
