@@ -9,8 +9,11 @@
 """
 
 import json
+import os
 import re
 import threading
+import time
+from datetime import datetime
 from pathlib import Path
 
 from . import ai, evalplan
@@ -104,49 +107,125 @@ def src_text(data_dir, pid, name=""):
 
 # ---------------------------------------------------------------- 작년 계획서 찾기 (선생님 12-08 "작년 계획서가 자동으로 표시되게")
 PLAN_WORDS = ("평가계획", "평가 계획", "수행평가계획", "평가 운영 계획")
-FIND_LIMIT = 3
+FIND_LIMIT = 3            # 내용 있는 것·'내용 없음' 각각 이만큼까지
+OPEN_CHECKS = 12          # 이름만 있는 파일로 의심될 때 실제로 열어 보는 수
+WALK_SECONDS = 5          # 색인에 아직 없는 새 파일을 이름으로 찾는 시간 한도
+NAME_YEAR = re.compile(r"(20\d\d)\s*학년도")
+NAME_TERM = re.compile(r"([12])\s*학기")
+VERSION_WORDS = (("최종", 3), ("제출", 2), ("수정", 1))
+
+
+def _flat(s):
+    return re.sub(r"\s+", "", s or "").lower()
 
 
 def _subject_keys(name):
     """'통합과학1' → ['통합과학1', '통합과학'] (뒤 숫자·Ⅰ·Ⅱ 는 빼고도 찾음)."""
-    n = re.sub(r"\s+", "", name or "").lower()
+    n = _flat(name)
     base = re.sub(r"[0-9ⅠⅡⅢ]+$", "", n)
     return [k for k in dict.fromkeys((n, base)) if len(k) >= 2]
 
 
+def _match(rel, keys):
+    """평가계획서이고 과목이 맞으면 얼마나 맞는지(4 이름에 그 과목 … 1 폴더에만), 아니면 0."""
+    path = Path(rel)
+    if path.suffix.lower() not in SRC_EXTS or path.name.startswith("~$"):
+        return 0
+    name, where = _flat(path.name), _flat(str(path.parent))
+    if not any(_flat(w) in name or _flat(w) in where for w in PLAN_WORDS):
+        return 0
+    if keys and keys[0] in name:
+        return 4
+    base = keys[-1] if keys else ""
+    spaced = r"\s*".join(map(re.escape, base))   # 띄어쓰기를 살려야 '물리학' 과 '고급물리학' 이 나뉨
+    if base and re.search(rf"(?<![가-힣]){spaced}", path.name.lower()):
+        return 3        # 물리학1 → 물리학 실험
+    if base and base in name:
+        return 2        # 물리학1 → 고급물리학 (다른 과목일 수 있음)
+    return 1 if any(k in where for k in keys) else 0
+
+
+def _add_new_files(db, folder, keys):
+    """색인을 만든 뒤 새로 생긴 계획서도 빠지지 않게: 참고 폴더(하위 폴더까지)를 이름으로만 훑어 색인에 이름을 올림.
+    크기를 0 으로 적어 두므로 다음 색인 때 내용까지 읽음."""
+    from . import examlock, fileorg, folderdoc
+    root = Path(folder)
+    if not root.is_dir():
+        return
+    have = {r["path"] for r in db.query("SELECT path FROM folder_files")}
+    locked, end = examlock.lock_dir(db), time.monotonic() + WALK_SECONDS
+    for d, dirs, files in os.walk(root):
+        if time.monotonic() > end:
+            return
+        dirs[:] = [x for x in dirs if x not in fileorg.EXCLUDED_DIRS and not x.startswith(".")]
+        for n in files:
+            p = Path(d) / n
+            rel = p.relative_to(root).as_posix()
+            if rel in have or not _match(rel, keys) or examlock.is_locked_rel(rel, locked):
+                continue
+            try:
+                mtime = p.stat().st_mtime
+            except OSError:
+                continue
+            db.execute("INSERT OR IGNORE INTO folder_files(path, folder, size, mtime, hash, text, summary, error, chars, indexed_at) "
+                       "VALUES(?,?,0,?,NULL,'',NULL,NULL,0,?)",
+                       (rel, folderdoc.index_key(folder), mtime, datetime.now().strftime("%Y-%m-%d %H:%M")))
+
+
+def _no_content(path, error, checks):
+    """이름만 있고 내용이 이 PC 에 없는 파일인지. 의심될 때(색인이 못 열었거나 동기화 파일)만 첫 글자를 읽어 봄."""
+    from .collect import cloud_only
+    failed = (error or "").startswith("열지 못함")
+    try:
+        if not failed and not cloud_only(path.stat()):
+            return False
+    except OSError:
+        return failed
+    if checks[0] <= 0:
+        return True
+    checks[0] -= 1
+    try:
+        with path.open("rb") as f:
+            f.read(1)
+        return False
+    except OSError:
+        return True
+
+
 def find_last_year(db, folder, subject, year):
-    """업무 폴더 색인에서 이 과목의 작년(year-1) 평가계획서 후보 1~3개. 파일은 열지 않고 이름·폴더·요약·학년도만 봄.
+    """참고 폴더(업무 폴더)에서 이 과목 평가계획서 후보. 비슷한 것 가운데 최신을 먼저(선생님 12-22 "비슷한 파일중 가장 최신을 우선 추천"):
+    과목이 맞는 정도 → 학년도 → 학기 → 고친 날 → '최종·제출·수정'. 이름만 있는 파일은 empty=True 로 맨 뒤에.
     과목 이름이 맞는 것만(아니면 엉뚱한 과목 계획서가 뜸). 2년 넘은 '오래된 문서' 폴더 안 파일은 뺌."""
     from . import folderdoc, foldersearch
     if not folder:
         return []
     folderdoc.ensure_schema(db)   # 색인을 한 번도 안 만든 PC
     keys = _subject_keys(subject.get("name", ""))
-    grade = re.sub(r"\s+", "", subject.get("grade", "") or "")
-    rows = db.query("SELECT path, mtime, summary FROM folder_files WHERE folder = ?", (folderdoc.index_key(folder),))
+    _add_new_files(db, folder, keys)
+    rows = db.query("SELECT path, mtime, summary, error FROM folder_files WHERE folder = ?", (folderdoc.index_key(folder),))
     out = []
     for r in rows:
+        fit = _match(r["path"], keys)
+        if not fit:
+            continue
         path = Path(r["path"])
-        if path.suffix.lower() not in SRC_EXTS or path.name.startswith("~$"):
-            continue
-        name, where = path.name.replace(" ", "").lower(), str(path.parent).replace(" ", "").lower()
-        summ = (r["summary"] or "").replace(" ", "").lower()
-        plan_hit = any(w.replace(" ", "") in name for w in PLAN_WORDS) or any(w.replace(" ", "") in where for w in PLAN_WORDS)
-        sub_hit = next((k for k in keys if k in name or k in where), None)
-        if not (plan_hit and sub_hit):
-            continue
-        y, _how = foldersearch.file_year(r["path"], r["mtime"], "", r["summary"] or "")
+        named = NAME_YEAR.search(path.name)   # 이름에 적힌 학년도를 폴더·고친 날보다 믿음
+        y = int(named.group(1)) if named else foldersearch.file_year(r["path"], r["mtime"], "", r["summary"] or "")[0]
         if y and y < year - 1 or any(foldersearch.OLD_DIR.match(x) for x in path.parts[:-1]):
             continue
-        score = (50 if sub_hit in name else 20) + (10 if sub_hit == keys[0] else 0) + (30 if y == year - 1 else 10 if y == year else 0)
-        if grade and (grade in name or grade in where or grade in summ):
-            score += 5
+        term = NAME_TERM.search(path.name)
+        ver = max([n for w, n in VERSION_WORDS if w in path.name], default=0)
         out.append({"path": r["path"], "name": path.name, "dir": str(path.parent).replace("\\", "/") if str(path.parent) != "." else "",
-                    "year": y, "_s": (score, r["mtime"] or 0)})
+                    "year": y, "_s": (fit, y or 0, int(term.group(1)) if term else 0, r["mtime"] or 0, ver), "_e": r["error"]})
     out.sort(key=lambda f: f["_s"], reverse=True)
+    good, gone, checks = [], [], [OPEN_CHECKS]
     for f in out:
         f.pop("_s")
-    return out[:FIND_LIMIT]
+        f["empty"] = _no_content(Path(folder) / f["path"], f.pop("_e"), checks)
+        (gone if f["empty"] else good).append(f)
+        if len(good) >= FIND_LIMIT and len(gone) >= FIND_LIMIT:
+            break
+    return good[:FIND_LIMIT] + gone[:FIND_LIMIT]
 
 
 # ---------------------------------------------------------------- 규칙으로 읽기

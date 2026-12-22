@@ -254,7 +254,8 @@ def get_xlsxedit_file(app, q, body):
 
     rel = text_field(q.get("path"), "파일", 500, required=True)
     p = _folder_xlsx(app, rel)
-    data = p.read_bytes()
+    from ..cloudfs import read_bytes
+    data = read_bytes(p)
     try:
         sheets = xlsxedit.read_editable(data)
     except xlsx.XlsxError as e:

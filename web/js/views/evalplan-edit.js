@@ -202,7 +202,7 @@ export function planSheet(data, { reload }) {
                 // 12-07 시안: 다 쓰면 오른쪽 위 하나로 학교 양식 한글을 만듦 (evalplan-form.js)
                 areas.length ? el('button.btn.primary', { type: 'button', onclick: e => fillForm(e, ctx),
                     title: '이 표의 영역·비율·시기·방법으로 학교 한글 양식을 채워 결재용 문서를 만들어요(원본은 그대로, 올해 이름의 사본)' }, '학교 양식으로 내보내기') : null),
-            // 빈 계획서: 큰 끌어 놓기 칸 + [처음부터 쓰기] (12-06 '평가 처음' 시안, evalplan-guide.js)
+            // 빈 계획서: 큰 끌어 놓기 칸 + [빈 양식으로 시작] (12-06 '평가 처음' 시안, evalplan-guide.js)
             areas.length ? null : emptyPlan({ pick: e => pickSrc(e, ctx), starter, found: lastYearList(ctx) }),
             srcLine(ctx),
             areas.length

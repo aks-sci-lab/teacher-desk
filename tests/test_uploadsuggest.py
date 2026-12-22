@@ -113,6 +113,29 @@ class UploadPickApiTests(ApiBase):
         self.assertIn("국어".encode(), data)
         self.assertTrue(self.env.db.one("SELECT 1 FROM file_opened WHERE path = ?", ("2026학년도/교무/시간표.txt",)))
 
+    def test_unreadable_file_says_why(self):
+        """12-22 이름만 남은 동기화 파일: 'OSError' 가 아니라 까닭과 할 일을, '연 파일' 기록은 안 남김."""
+        import json
+        from unittest.mock import patch
+        path = "/api/uploadpick/file?kind=eval-plan&path=" + quote("2026학년도/교무/시간표.txt")
+        for err, words in ((OSError(22, "Invalid argument"), "내용이 이 PC 에 없어요"), (PermissionError(13, "x"), "다른 프로그램이 쓰고 있거나"),
+                           (OSError(5, "x"), "파일을 읽지 못했어요")):
+            with patch.object(Path, "read_bytes", side_effect=err):
+                st, _t, _d, data = self.raw(path)
+            msg = json.loads(data)["error"]
+            self.assertEqual(st, 409)
+            self.assertIn(words, msg)
+            self.assertNotIn("Error", msg)
+        self.assertFalse(self.env.db.one("SELECT 1 FROM sqlite_master WHERE name = 'file_opened'"))   # 표는 처음 적을 때 생김
+
+    def test_other_file_error_has_no_english_name(self):
+        import json
+        from unittest.mock import patch
+        with patch("desk.uploadsuggest.suggest", side_effect=OSError(28, "No space left")):
+            st, _t, _d, data = self.raw("/api/uploadpick/suggest?kind=timetable")
+        self.assertEqual(st, 500)
+        self.assertNotIn("OSError", json.loads(data)["error"])
+
     def test_file_only_inside_index(self):
         self.assertEqual(self.raw("/api/uploadpick/file?path=" + quote("../밖.txt"))[0], 400)
         self.assertEqual(self.raw("/api/uploadpick/file?path=" + quote("없음.xlsx"))[0], 400)

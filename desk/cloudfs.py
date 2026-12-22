@@ -39,3 +39,32 @@ def needs_download(st, stream):
     """이 파일을 열면 내려받기가 일어날 수 있는지: 클라우드 파일 특성이 있거나 스트리밍 드라이브 안."""
     from .collect import cloud_only
     return stream or cloud_only(st)
+
+
+class UnreadableFile(OSError):
+    """업무 폴더 파일을 읽지 못함. 글(str)은 까닭과 할 일 → desk/webguard.py 가 화면에 그대로 보냄."""
+
+
+def read_bytes(path):
+    """업무 폴더 파일 읽기. 못 읽으면 'OSError' 대신 까닭과 할 일을 담은 UnreadableFile
+    (12-22 작년 계획서 [이걸로 시작]: 지운 Synology 가 남긴 이름만 있는 파일 → 윈도우가 'Invalid argument')."""
+    try:
+        return path.read_bytes()
+    except OSError as e:
+        raise UnreadableFile(why_unreadable(path, e)) from e
+
+
+def why_unreadable(path, err):
+    from .collect import cloud_only
+    try:
+        cloud = cloud_only(path.stat())
+    except OSError:
+        cloud = False
+    if cloud or err.errno == 22:   # 파이썬은 윈도우 클라우드 파일 오류를 모두 22(Invalid argument)로 알려 줌
+        return (f"'{path.name}' 파일은 이름만 있고 내용이 이 PC 에 없어요. 예전 동기화 프로그램이 남긴 빈 파일일 수 있어요. "
+                "원본을 다시 받아 업무 폴더에 넣거나 그 파일을 바로 끌어 놓아 주세요.")
+    if isinstance(err, FileNotFoundError):
+        return f"'{path.name}' 파일이 그 자리에 없어요. 옮겼거나 이름을 바꿨는지 봐 주세요."
+    if isinstance(err, PermissionError):
+        return f"'{path.name}' 파일을 다른 프로그램이 쓰고 있거나 잠겨 있어 읽지 못했어요. 그 프로그램에서 닫고 다시 해 주세요."
+    return f"'{path.name}' 파일을 읽지 못했어요. 파일 탐색기에서 열리는지 먼저 봐 주세요."

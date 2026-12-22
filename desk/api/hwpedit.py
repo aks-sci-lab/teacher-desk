@@ -68,7 +68,8 @@ def _folder_file(app, rel):
 
 def _send(p):
     ctype = "application/x-hwp" if p.suffix.lower() == ".hwp" else "application/hwp+zip"
-    return (200, p.read_bytes(), ctype, {"Cache-Control": "no-store"})
+    from ..cloudfs import read_bytes
+    return (200, read_bytes(p), ctype, {"Cache-Control": "no-store"})
 
 
 def _send_bytes(data):
@@ -88,8 +89,9 @@ def get_hwpedit_file(app, q, body):
     rel = text_field(q.get("path"), "파일", 500, required=True)
     p = _folder_file(app, rel)
     from .. import fileopened
-    fileopened.record(app.db, rel, "app")
-    return _send(p)
+    out = _send(p)
+    fileopened.record(app.db, rel, "app")   # 읽힌 파일만 '연 파일'로
+    return out
 
 
 RECENT_LIMIT = 300

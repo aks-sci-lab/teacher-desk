@@ -42,7 +42,12 @@ export function clear(node, ...children) {
 
 // toast(글, 'info'|'error', 보이는 시간, { action: { label: '되돌리기', onClick } }) — 되돌릴 수 있는 일은 묻지 않고 하고 여기에 [되돌리기](UI 규칙 13)
 export function toast(message, type = 'info', ms = 3500, { action = null } = {}) {
+    const box = document.getElementById('toasts');
+    if (!action?.label) {   // 같은 알림이 떠 있으면 쌓지 않고 새것 하나만 (12-22 같은 오류 다섯 개가 쌓임)
+        [...box.children].filter(x => x.toastKey === `${type}|${message}`).forEach(x => x.remove());
+    }
     const t = el('div.toast', message);
+    if (!action?.label) t.toastKey = `${type}|${message}`;
     if (action?.label) {
         t.classList.add('has-action');
         t.append(el('button.toast-act', { type: 'button', onclick: () => { t.remove(); action.onClick?.(); } }, action.label));
@@ -52,7 +57,7 @@ export function toast(message, type = 'info', ms = 3500, { action = null } = {})
         t.classList.add('error');
         logUse('toast', message);   // 사용 기록: 화면에 뜬 오류 알림 (이름은 서버가 가림)
     }
-    document.getElementById('toasts').append(t);
+    box.append(t);
     setTimeout(() => t.remove(), ms);
 }
 
