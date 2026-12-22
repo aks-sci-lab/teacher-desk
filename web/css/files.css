@@ -95,10 +95,12 @@ body.attach-dragging #mdock { opacity: .12; }
 .td-hhead { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; margin: 0 6px 4px; }
 .td-hhead h4 { margin: 0; }
 .td-hhead .muted { font-size: var(--t-sm); }
+.td-hhead .td-hrecent { margin-left: auto; }
 /* F5 되돌리기 기록 한 줄: 아이콘 · 이름(+어떤 정리) · 언제·어디서 어디로 · 되돌릴 수 없는 까닭 | 단추 */
 .td-hrow { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 6px; border-radius: var(--r-sm); }
 .td-hrow:hover { background: var(--surface-2); }
 .td-hrow.dim { opacity: .6; }
+.td-hacts { display: flex; align-items: center; gap: 6px; }
 .td-hicon { width: 20px; text-align: center; }
 .td-hbody { min-width: 0; }
 .td-htitle { display: flex; align-items: center; gap: 8px; min-width: 0; }

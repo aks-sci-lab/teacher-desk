@@ -58,7 +58,8 @@ BAD_NAME = re.compile(r'[\\/:*?"<>|\x00-\x1f]')
 #   TRASH_DIR 는 0.6.93~0.6.106 에 쓰던 옛 휴지통 폴더: 격리 폴더를 열 때 안의 파일을 격리 폴더로 옮겨 합침.
 QUARANTINE_DIR = "_중복격리"
 TRASH_DIR = "_정리휴지통"
-EXCLUDED_DIRS = (QUARANTINE_DIR, TRASH_DIR)
+RECENT_DIR = "_최근 정리된 파일"   # 12-16 저절로 정리한 파일의 바로 가기(.lnk)만 두는 곳 (desk/recentlinks.py)
+EXCLUDED_DIRS = (QUARANTINE_DIR, TRASH_DIR, RECENT_DIR)
 RULES_META = "fileorg_rules"
 EXAMPLE_RULES = "협의회: 협의회, 회의록\n출결: 출결, 결석, 조퇴\n평가: 평가, 수행, 채점, 고사\n가정통신문: 가정통신문, 안내문"
 
