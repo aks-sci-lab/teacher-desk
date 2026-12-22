@@ -68,6 +68,29 @@ class SuggestTests(unittest.TestCase):
         self.assertEqual(r["files"][0]["path"], "2025학년도/교육과정/교사 시수표.xlsx")
         self.assertIn("2025학년도 자료", r["files"][0]["why"])
 
+    def test_curriculum_plan_by_entry_year(self):
+        """12-22 편제표: 그 입학생 편제표가 먼저, 종류를 적어 주고, 폴더만 '교육과정'인 다른 엑셀은 안 올림."""
+        index(self.db, [
+            ("2026학년도/교육과정/2026학년도 입학생 편제표.xlsx", NOW - 40 * DAY),
+            ("2026학년도/교육과정/2027학년도 신입생 편제표.xlsx", NOW - 5 * DAY),
+            ("2026학년도/교육과정/2026학년도 전학년 편제표.xlsx", NOW - 3 * DAY),
+            ("2023학년도/교육과정/2023학년도 입학생 편제표.xlsx", NOW - 1100 * DAY),
+        ])
+        r = self.ask(kind="cur-plan", accept=".xlsx,.xlsb", year=2026)
+        self.assertEqual([f["label"] for f in r["files"]], ["2026학년도 입학생", "2026학년도 전학년", "2027학년도 입학생"])
+        self.assertEqual(r["files"][0]["why"][0], "입학생이 맞음")
+        r = self.ask(kind="cur-plan", accept=".xlsx,.xlsb", year=2027)
+        self.assertEqual(r["files"][0]["label"], "2027학년도 입학생")
+
+    def test_curriculum_shows_only_fitting_files(self):
+        """12-22 교육과정 자리: 맞는 파일이 없으면 엉뚱한 최근 파일 대신 빈 목록. 찾기는 그대로."""
+        r = self.ask(kind="cur-roster", accept=".xlsx")
+        self.assertEqual((r["matched"], r["files"]), (False, []))
+        self.assertTrue(self.ask(kind="cur-roster", accept=".xlsx", q="상담")["files"])
+        index(self.db, [("2026학년도/교육과정/1차 수강신청 결과.xlsx", NOW - DAY), ("2026학년도/교육과정/1학년 명렬.xlsx", NOW - DAY)])
+        self.assertEqual([f["name"] for f in self.ask(kind="cur-result", accept=".xlsx")["files"]], ["1차 수강신청 결과.xlsx"])
+        self.assertEqual([f["name"] for f in self.ask(kind="cur-roster", accept=".xlsx")["files"]], ["1학년 명렬.xlsx"])
+
     def test_no_words_uses_recent_opened(self):
         fileopened.record(self.db, "2026학년도/평가/1학기 수행평가 계획.hwpx", "app", now=NOW - DAY)
         r = self.ask(kind="msg")

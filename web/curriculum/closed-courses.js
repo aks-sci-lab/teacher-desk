@@ -279,7 +279,8 @@ function renderClosed() {
   const same = JSON.stringify(possible.map(closedKey).sort()) === JSON.stringify(items.filter((item) => item.removed).map(closedKey).sort());
   const list = (status, title, help) => {
     const rows = items.filter((item) => item.status === status).map(closedRowHtml);
-    return rows.length ? `<section class="cm-section"><h3>${title} <span>${help}</span></h3><ul>${rows.join("")}</ul></section>` : "";
+    const all = status === "ask" && rows.length > 1 ? ` <button class="button button-quiet" type="button" data-cc-all>${items.some((item) => item.status === "ask" && !item.picked) ? "모두 체크" : "모두 풀기"}</button>` : "";
+    return rows.length ? `<section class="cm-section"><h3>${title} <span>${help}</span>${all}</h3><ul>${rows.join("")}</ul></section>` : "";
   };
   const lines = (title, texts) => texts.length ? `<p class="is-warn">${title}</p><ul>${texts.map((text) => `<li>${escapeHtml(text)}</li>`).join("")}</ul>` : "";
   const waiting = items.filter((item) => item.picked && item.status === "closed" && item.enrollment && String(item.round) === round);
@@ -305,7 +306,12 @@ function closedClick(event) {
   const at = (selector) => event.target.closest(selector);
   if (at("[data-cc-close]")) document.getElementById("closedDialog").close();
   else if (at("[data-cc-apply]")) { applyClosed(); renderClosed(); }
-  else if (at("[data-cc-show]")) {
+  else if (at("[data-cc-all]")) {
+    const asks = closedView.items.filter((item) => item.status === "ask");
+    const picked = asks.some((item) => !item.picked);
+    for (const item of asks) item.picked = picked;
+    renderClosed();
+  } else if (at("[data-cc-show]")) {
     const { year } = closedView;
     document.getElementById("closedDialog").close();
     switchWorkflowStep(1);

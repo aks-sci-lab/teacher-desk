@@ -117,7 +117,8 @@ class ReplyPickScreenTests(unittest.TestCase):
         sort = (ROOT / "web" / "js" / "recsort.js").read_text(encoding="utf-8")   # 12-22 줄 세우기는 추천 목록 공통
         for name in ("'관련도 순'", "'최신 순'", "'이름순'"):
             self.assertIn(name, sort)
-        self.assertIn("item })", js)
+        self.assertIn("item: input.dataset.suggestItem", js)
+        self.assertIn("kind, accept, q, item, year })", js)
         self.assertIn("다른 판", js)
         self.assertNotIn("아직 없어요", js)
         mc = (ROOT / "web" / "js" / "views" / "msgcompose.js").read_text(encoding="utf-8")

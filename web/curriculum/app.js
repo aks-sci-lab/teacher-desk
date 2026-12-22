@@ -424,7 +424,7 @@
 
     function syncActiveRound() {
       if (!state.rounds || typeof state.rounds !== "object") state.rounds = { "1": null };
-      if (state.students.length || state.fileName.startsWith("온라인 자동 연동")) {
+      if (roundHasResults(state) || state.fileName.startsWith("온라인 자동 연동")) {
         const current = state.rounds[state.currentRound];
         if (current && current.fileName === state.fileName && current.students === state.students &&
             current.courses === state.courses && current.classOverrides === state.classOverrides &&
@@ -917,8 +917,7 @@
       renderBackupStatus();
     }
     function workspaceHasWork() {
-      return !!state.curriculumImportedLayout || state.students.length > 0 ||
-        Object.values(state.rounds || {}).some((data) => data?.students?.length);
+      return !!state.curriculumImportedLayout || roundHasResults(state) || Object.values(state.rounds || {}).some(roundHasResults);
     }
     function backupAgeLabel(time) {
       if (!time) return "백업 없음";
@@ -1242,7 +1241,7 @@
       if (activeTab?.classList.contains("hidden")) openApplicationWorkspaceTab("groups");
       // 아직 결과가 하나도 없으면(처음 준비할 때) 방식 선택(웹/외부)이 접힌 안내 속에 숨지 않게 한 번 펼친다. 접으면 다시 펴지 않는다.
       const settings = $("#applicationModeSettings");
-      const hasResults = (state.students || []).length > 0 || Object.values(state.rounds || {}).some((round) => round?.students?.length);
+      const hasResults = roundHasResults(state) || Object.values(state.rounds || {}).some(roundHasResults);
       if (settings && !hasResults && !renderApplicationMode.autoOpened) {
         renderApplicationMode.autoOpened = true;
         renderApplicationMode.openedByApp = true;
@@ -1265,7 +1264,7 @@
 
     function workflowStepStates() {
       const hasPlan = !!state.curriculumImportedLayout || !!state.curriculumPlan.length;
-      const hasResult = state.students.length > 0;
+      const hasResult = roundHasResults(state), hasStudents = state.students.length > 0;
       const preparation = typeof getApplicationPreparationStatus === "function" ? getApplicationPreparationStatus() : null;
       const prepIssue = !preparation || preparation.storageIssue || !preparation.subjects || preparation.unassigned ||
         preparation.invalidGroups || !preparation.hasSelections;
@@ -1282,12 +1281,12 @@
       return {
         1: hasPlan ? ["done", "완료"] : ["todo", "필요"],
         2: hasResult ? ["done", "반영됨"] : hasPlan && prepIssue ? ["todo", "확인"] : ["wait", "대기"],
-        3: hasResult ? ["done", "가능"] : ["wait", "대기"],
+        3: hasStudents ? ["done", "가능"] : ["wait", "대기"],
         4: roundState === "confirmed" ? ["done", "확정"] : roundState === "review" ? ["todo", "검토 중"]
           : hasResult ? ["todo", "확정 필요"] : ["wait", "대기"],
         7: roundState !== "confirmed" ? ["wait", "대기"] : missingCohorts >= 3 ? ["todo", "편제표 필요"]
           : missingCohorts ? ["todo", "일부 편제표 없음"] : ["done", "가능"],
-        8: !hasResult ? ["wait", "대기"] : roundState === "confirmed" ? ["done", "편성 가능"] : ["wait", "시안 가능"]
+        8: !hasStudents ? ["wait", "대기"] : roundState === "confirmed" ? ["done", "편성 가능"] : ["wait", "시안 가능"]
       };
     }
 
@@ -1490,9 +1489,10 @@
             : "두 학년 결과를 함께 사용합니다.";
         message.textContent = state.students.length
           ? `${state.currentRound}차 학생 ${state.students.length}명 · ${uses}`
+          : roundHasResults(state) ? `${state.currentRound}차는 과목별 인원 표로 올렸습니다. ${step === 4 ? "개설·폐강을 확인하고 확정하세요." : "학생 이름이 필요한 확인서·분반은 학생별 결과를 올려야 쓸 수 있습니다."}`
           : `${state.currentRound}차 결과가 없습니다. 2단계에서 외부 프로그램 결과 엑셀을 업로드하세요.`;
-        action.textContent = state.students.length && step !== 4 ? "집계·개설/폐강 검토" : "결과 업로드로";
-        action.dataset.nextStep = state.students.length && step !== 4 ? "4" : "2";
+        action.textContent = roundHasResults(state) && step !== 4 ? "집계·개설/폐강 검토" : "결과 업로드로";
+        action.dataset.nextStep = roundHasResults(state) && step !== 4 ? "4" : "2";
       }
     }
 
@@ -1513,14 +1513,14 @@
       const source = state.rounds?.[previous];
       state.rounds[next] = null;
       state.roundClosures[next] = {};
-      if (source?.students?.length && typeof roundCopyClone === "function") {
+      if (roundHasResults(source) && typeof roundCopyClone === "function") {
         const plain = (value) => JSON.parse(JSON.stringify(value ?? null, typeof stateJsonReplacer === "function" ? stateJsonReplacer : undefined));
         const data = plain(source);
         const closures = plain(state.roundClosures?.[previous] || {});
         data.gradeSources = {};
         data.gradeFiles = {};
         for (const grade of ["1", "2"]) {
-          if (!data.students.some((student) => String(student.grade) === grade)) continue;
+          if (!data.students.some((student) => String(student.grade) === grade) && !roundGradeTally(data, grade)) continue;
           data.gradeSources[grade] = { kind: "copy", round: previous, at: new Date().toISOString(),
             from: { round: previous, signature: roundGradeSignature(data, closures, grade) } };
           data.gradeFiles[grade] = `${previous}차에서 복사`;
@@ -1571,7 +1571,7 @@
       if (!source || typeof roundGradeSlice !== "function") return false;
       const closures = state.roundClosures?.[String(from)] || {};
       const slice = roundGradeSlice(source, closures, grade);
-      if (!slice.students.length) return false;
+      if (!roundHasResults(slice)) return false;
       writeRoundGrade(round, grade, slice, { kind: "copy", round: String(from), at: new Date().toISOString(),
         from: { round: String(from), signature: roundGradeSignature(source, closures, grade) }, ...extra });
       return true;
@@ -4146,7 +4146,8 @@
       classBases = {},
       closures = {}
     ) {
-      const grades = [...new Set(students.map((student) => student.grade))];
+      // 과목별 인원 표로 올린 학년(result-summary.js)은 학생이 없고 과목에 인원(tally)이 적혀 있다.
+      const grades = [...new Set([...students.map((student) => student.grade), ...courses.filter((course) => course.tally).map((course) => course.applicationCurrentGrade)])];
       // 그룹 설정은 읽는 데 시간이 걸리므로 과목마다 다시 읽지 않고 한 번만 읽어 넘긴다.
       const groupSettings = typeof getApplicationGroupSettings === "function" ? getApplicationGroupSettings() : null;
       const reports = grades.map((grade) => {
@@ -4158,19 +4159,21 @@
           ? collectApplicationSubjects({ includeExcluded: true, currentGrade: String(grade) })
           : null;
         // 내년도 학급 수를 입력했으면 그 값을, 없으면 명단의 반 수를 학급당 기준 인원 계산에 쓴다.
-        const rosterClasses = new Set(gradeStudents.map((student) => student.classroom)).size;
+        const tally = gradeStudents.length ? null : gradeCourses.find((course) => course.tally)?.tally;
+        const studentCount = tally ? tally.students : gradeStudents.length;
+        const rosterClasses = tally ? tally.classes : new Set(gradeStudents.map((student) => student.classroom)).size;
         const plannedClasses = Number(classBases?.[String(Number(grade) + 1)]);
         const classSource = Number.isInteger(plannedClasses) && plannedClasses > 0 ? "planned" : "roster";
         const classes = classSource === "planned" ? plannedClasses : rosterClasses;
         const summary = {
           grade,
-          students: gradeStudents.length,
+          students: studentCount,
           classes,
           rosterClasses,
           classSource,
-          averageClassSize: classes ? gradeStudents.length / classes : 0,
-          openingLimit: classes ? (gradeStudents.length / classes) * openingPercent / 100 : 0,
-          divisionLimit: classes ? (gradeStudents.length / classes) * divisionPercent / 100 : 0
+          averageClassSize: classes ? studentCount / classes : 0,
+          openingLimit: classes ? (studentCount / classes) * openingPercent / 100 : 0,
+          divisionLimit: classes ? (studentCount / classes) * divisionPercent / 100 : 0
         };
         const semesters = [];
         for (const course of gradeCourses) {
@@ -4212,16 +4215,16 @@
               .map(Number).find((value) => Number.isInteger(value) && value > 0);
             if (count) group.choiceCount = count;
           }
-          const enrollment = gradeStudents.filter((student) =>
+          const enrollment = tally ? course.tally?.enrollment || 0 : gradeStudents.filter((student) =>
             student.selections.some((selection) => selection.column === course.column)).length;
           // 부동소수 오차(예: 3.0000000000000004)로 올림·비교가 어긋나지 않도록 정수로 계산한다.
           //   신청 인원 ÷ (학생/학급 × 분반%/100) = 신청 인원 × 학급 × 100 ÷ (학생 × 분반%)
-          const divisionDenominator = gradeStudents.length * divisionPercent;
+          const divisionDenominator = studentCount * divisionPercent;
           const scaledEnrollment = enrollment * summary.classes * 100;
           const recommendedClasses = summary.classes && divisionDenominator > 0 && enrollment > 0
             ? Math.floor((scaledEnrollment + divisionDenominator - 1) / divisionDenominator)
             : 0;
-          const atRisk = summary.classes > 0 && scaledEnrollment < gradeStudents.length * openingPercent;
+          const atRisk = summary.classes > 0 && scaledEnrollment < studentCount * openingPercent;
           const overrideKey = `${grade}:${course.column}`;
           // 교사가 폐강으로 정한 과목은 개설 학급수 0으로 취급한다(확정 스냅샷·시수 통계와 같은 기준).
           const closed = closures?.[overrideKey] === "closed";
@@ -4733,7 +4736,7 @@
     // 4단계 집계표와 같은 계산(aggregateRecords)으로 그 과목을 찾아 신청 인원·그룹 목표·개설 학급수·개설/폐강/미정을 보여 주고,
     // 값은 4단계 칸과 같은 곳(state.classOverrides, setAggregateClosure)에 쓴다. 못 찾으면 예전처럼 4단계로 간다.
     function aggregateQuickCourse(currentGrade, semester, subject) {
-      if (!state.students?.length || !state.courses?.length) return null;
+      if (!roundHasResults(state) || !state.courses?.length) return null;
       let thresholds;
       try { thresholds = aggregateThresholds(); } catch (error) { return null; }
       const key = (text) => typeof normalizeResultCourseName === "function" ? normalizeResultCourseName(text) : String(text || "").replace(/\s+/g, "");
@@ -5071,7 +5074,7 @@
       const gradeBar = $("#aggregateGradeBar");
       const settingsSummary = $("#aggregateSettingsSummary");
       const maxClassSize = aggregateMaxClassSize();
-      if (!state.students.length || !state.courses.length) {
+      if (!roundHasResults(state) || !state.courses.length) {
         $("#aggregateDescription").textContent = "학생별 신청 명단에서 과목별 인원을 계산했습니다.";
         $("#aggregateContent").innerHTML = '<div class="aggregate-empty">학생별 신청 명단을 불러오면 집계표가 표시됩니다.</div>';
         if (gradeBar) gradeBar.innerHTML = "";
@@ -5392,10 +5395,10 @@
       list.innerHTML = applicationRoundNumbers().map((round) => {
         const data = state.rounds?.[round];
         const grade = state.applicationMenuGrade || "1";
-        const students = data?.students.filter((student) => String(student.grade) === grade) || [];
+        const students = data?.students.filter((student) => String(student.grade) === grade) || [], tally = roundGradeTally(data, grade);
         const gradeFile = data?.gradeFiles?.[grade] || (Object.keys(data?.gradeFiles || {}).length ? "" : data?.fileName);
         const info = data
-          ? `현 ${grade}학년(${Number(grade) + 1}학년 과목 신청): ${gradeFile || students.length ? `${escapeHtml(gradeFile || "이전 파일")} · ${students.length}명` : "업로드 없음"}`
+          ? `현 ${grade}학년(${Number(grade) + 1}학년 과목 신청): ${gradeFile || students.length ? `${escapeHtml(gradeFile || "이전 파일")} · ${tally ? `과목별 인원 표(${tally.students}명)` : `${students.length}명`}` : "업로드 없음"}`
           : `현 ${grade}학년(${Number(grade) + 1}학년 과목 신청): 업로드 없음`;
         const current = round === state.currentRound ? " · 현재 보기" : "";
         const roundState = statusLabel(round) ? ` · ${escapeHtml(statusLabel(round))}` : "";
@@ -7833,11 +7836,6 @@
         status.textContent = "현재는 .xlsx 형식만 지원합니다.";
         return;
       }
-      if (typeof isRoundLocked === "function" && isRoundLocked(state.currentRound)) {
-        status.style.color = "#a44939";
-        status.textContent = `${state.currentRound}차는 확정된 차수입니다. 4단계에서 확정을 해제한 뒤 결과를 교체하세요.`;
-        return;
-      }
       const uploadRound = state.currentRound;
       const uploadGrade = state.applicationMenuGrade || "1";
       const importRevision = state.applicationImportRevision;
@@ -7850,6 +7848,9 @@
           if (state.currentRound !== uploadRound) throw new Error("파일을 읽는 중 차수가 바뀌었습니다. 해당 차수에서 다시 업로드하세요.");
           if ((state.applicationMenuGrade || "1") !== uploadGrade) throw new Error("파일을 읽는 중 학년 메뉴가 바뀌었습니다. 해당 학년에서 다시 업로드하세요.");
           if (state.applicationImportRevision !== importRevision) throw new Error("파일을 읽는 중 데이터가 삭제되었습니다. 다시 업로드하세요.");
+          // 학생별 결과가 아니라 과목별 인원 표면 그 확인 창으로(차수를 파일에서 읽으므로 지금 차수가 확정됐어도 된다).
+          if (typeof openResultSummary === "function" && openResultSummary(sheets, file.name)) return;
+          if (typeof isRoundLocked === "function" && isRoundLocked(uploadRound)) throw new Error(`${uploadRound}차는 확정된 차수입니다. 4단계에서 확정을 해제한 뒤 결과를 교체하세요.`);
           const preview = buildResultImportPreview(sheets, {
             ...resultImportOptions(uploadGrade),
             fileName: file.name, round: uploadRound, grade: uploadGrade, revision: importRevision
@@ -8220,7 +8221,7 @@
       const changed = [...newMap.keys()].filter((name) => oldMap.has(name) && oldMap.get(name).signature !== newMap.get(name).signature).length;
       const rounds = typeof applicationRoundNumbers === "function" ? applicationRoundNumbers() : [];
       const locked = rounds.filter((round) => typeof isRoundLocked === "function" && isRoundLocked(round));
-      const withResults = rounds.filter((round) => state.rounds?.[round]?.students?.length);
+      const withResults = rounds.filter((round) => roundHasResults(state.rounds?.[round]));
       const groups = typeof getApplicationGroupSettings === "function" ? getApplicationGroupSettings() : [];
       const removedKeys = new Set(removed.map(key));
       const touchedGroups = groups.filter((group) => (group.courses || []).some((name) => removedKeys.has(key(name)))).length;

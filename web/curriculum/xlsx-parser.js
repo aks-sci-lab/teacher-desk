@@ -292,6 +292,7 @@ const NS_PACKAGE_REL = "http://schemas.openxmlformats.org/package/2006/relations
         sheets.push({
           name: sheetNode.getAttribute("name"),
           rows,
+          ...(/hidden/i.test(sheetNode.getAttribute("state") || "") ? { hidden: true } : {}),
           ...(includeLayout ? { layout: { mergedRanges, columnWidths, rowHeights, hiddenRows, cellFills, formulas, sheetPath, ...sheetFormat } } : {})
         });
       }

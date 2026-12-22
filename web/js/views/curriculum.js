@@ -5,25 +5,45 @@
 import { el, clear } from '../ui.js';
 import { IS_WEB, helperPage } from '../desk-link.js';
 import { registerView, openTab, closeTab, showView } from '../shell.js';
-import { hookUploads } from '../uploadpick.js';
+import { api } from '../api.js';
+import { bridgeUploads } from '../uploadframe.js';
 
-// 교육과정 화면의 '파일 올리기' 칸 id → [추천 종류, 창 제목] (선생님 2026-12-07 "교육과정 관리…업로드할 파일 자동 추천").
-// 교육과정 앱 파일(web/curriculum)은 이 화면 연결과 따로 고치는 앱이라, 여기서는 칸 id 로만 붙입니다.
-// 백업 되살리기·코드 파일 칸은 뺌.
-const CUR_UPLOADS = [
+// 교육과정 화면의 '파일 올리기' 칸 id → [추천 종류, 창 제목] (선생님 2026-12-07 "교육과정 관리…업로드할 파일 자동 추천",
+// 12-22 "교육과정 전체에서 마찬가지"). 칸은 다른 창(iframe) 안에 있어 web/curriculum/upload-pick.js 가 눌린 칸을 알려 주면
+// 여기서 추천 창을 띄움(uploadframe.js). 새 올리기 칸을 만들면 이 표에 한 줄 — tests/curriculum-uploads.test.mjs 가 빠진 칸을 찾음.
+export const CUR_UPLOADS = [
     [/^curriculumPlanInput$/, 'cur-plan', '어떤 편제표를 올릴까요?'],
     [/^curriculumMinutesInput$/, 'cur-minutes', '어떤 협의록을 올릴까요?'],
+    [/^rosterInput$/, 'cur-result', '어떤 수강신청 결과를 올릴까요?'],
+    [/^(cloudRosterInput|cloudRosterLocalInput|classSectionsRosterInput)$/, 'cur-roster', '어떤 명렬을 올릴까요?'],
+    [/^courseCheckPriorInput$/, 'cur-prior', '어떤 이전 학년 이수 결과를 올릴까요?'],
     [/^hoursPreviousUploadInput/, 'cur-hours', '어떤 교사 시수표를 올릴까요? (작년 것 먼저)'],
-    [/^(classSectionsAssignImport|classSectionsClassMap)$/, 'cur-sections', '어떤 반 배정표를 올릴까요?'],
+    [/^classSectionsAssignImport$/, 'cur-assign', '어떤 배정 결과를 올릴까요?'],
+    [/^classSectionsClassMap$/, 'cur-sections', '어떤 반 배정표를 올릴까요?'],
     [/^classSectionsTeacherImport$/, 'cur-teachers', '어떤 교사 명단을 올릴까요?'],
-    [/^(rosterInput|cloudRosterInput|cloudRosterLocalInput|classSectionsRosterInput)$/, 'cur-roster', '어떤 명렬을 올릴까요?'],
-    [/^courseCheckPriorInput$/, 'cur-prior', '어떤 수강 신청 자료를 올릴까요?'],
+    [/^yearfileInput$/, 'cur-yearfile', '올해 쓰던 엑셀을 고르세요 (여러 개 가능)'],
+    [/^restoreWorkspaceBackup$/, 'cur-backup', '어느 백업으로 되살릴까요?'],
 ];
-export function curUploadKind(inp) {
-    const hit = CUR_UPLOADS.find(([re]) => re.test(inp.id || ''));
-    if (!hit) return '';
-    inp.dataset.suggestTitle = hit[2];
-    return hit[1];
+
+// 눌린 칸 { id, year } → 추천 창에 줄 것 (표에 없으면 null → 원래 고르기 창)
+export function curUploadSlot({ id = '', year = '' }) {
+    const hit = CUR_UPLOADS.find(([re]) => re.test(id));
+    if (!hit) return null;
+    const [, kind, title] = hit;
+    if (kind === 'cur-plan' && /^20\d\d$/.test(year)) return { kind, year, title: `${year}학년도 입학생 편제표로 어떤 파일을 올릴까요?` };
+    if (kind !== 'cur-backup') return { kind, title };
+    // 되살리기: 업무 폴더에는 백업이 없으므로 이 PC 가 날마다 남긴 교육과정 백업(최근 7일)을 보여 줌
+    return {
+        kind, title, act: '되살리기',
+        async source() {
+            const { backups = [] } = await api.get('/api/curriculum/backups');
+            return {
+                indexed: true, head: '이 PC 에 저절로 남은 백업', none: '저절로 남은 백업이 아직 없어요. 내려받아 둔 백업 파일을 내 PC 에서 골라 주세요.',
+                files: backups.map(b => ({ path: b.name, name: b.name.replace(/\.json\.gz$/, ''), mtime: Date.parse(b.at) / 1000 || 0, why: [String(b.at).replace('T', ' ').slice(0, 16), `학생 ${b.students}명`] })),
+            };
+        },
+        choose: f => openCurriculumRestore(f.path),
+    };
 }
 
 
@@ -80,8 +100,8 @@ export function openCurriculum() {
                 title: '교육과정 관리',
                 // 웹 화면: 이 칸이 이 PC 도우미(127.0.0.1)에 닿도록 크롬 '로컬 네트워크 접근' 허락을 넘겨줌(옛·새 이름 둘 다)
                 allow: 'local-network-access; loopback-network',
-                onload: () => { try { hookUploads(frame.contentDocument, curUploadKind); } catch { /* 다른 주소면 건너뜀 */ } },
             });
+            bridgeUploads(frame, new URL(curUrl(), location.href).origin, curUploadSlot);
             frame.aiText = curriculumAiText(frame);
             const bar = el('div.cur-bar',
                 el('div.cur-bar-left',

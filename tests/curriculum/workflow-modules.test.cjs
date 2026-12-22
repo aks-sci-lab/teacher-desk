@@ -3,6 +3,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
 const { test } = require("node:test");
+const roundHelpers = require("./helpers/round-helpers.cjs");
 
 const root = path.join(__dirname, "..", "..", "web", "curriculum");
 const app = fs.readFileSync(path.join(root, "app.js"), "utf8");
@@ -435,6 +436,7 @@ test("application mode toggles the matching workflow tab and persists without de
     openApplicationWorkspaceTab: (tab) => { selectedTab = tab; activeTabId = tab === "results" ? "applicationResultsTab" : `${tab === "groups" ? "applicationGroupsTab" : "applicationOnlineTab"}`; },
     persistState: () => { persisted++; }
   });
+  vm.runInContext(roundHelpers, ctx);
   vm.runInContext(functionSource(app, "function renderApplicationMode(", "function renderWorkflowLayout("), ctx);
   ctx.renderApplicationMode();
   assert.equal(elements.get("#applicationModeExternal").attributes["aria-pressed"], "true");
@@ -559,6 +561,7 @@ test("backup status flags missing or old backups and nudges at most once per ten
     showAppToast: (message) => toasts.push(message),
     Date
   });
+  vm.runInContext(roundHelpers, ctx);
   vm.runInContext(functionSource(app, "const BACKUP_TIME_KEY", "async function downloadWorkspaceBackup("), ctx);
   ctx.renderBackupStatus();
   assert.equal(label.classList.on, false, "nothing to protect yet");
@@ -583,6 +586,7 @@ test("workflow menu badges reflect plan, result and confirmation progress", () =
     getApplicationPreparationStatus: () => ({ subjects: 3, unassigned: 1, invalidGroups: 0, hasSelections: true }),
     roundStatus: () => roundState.value
   });
+  vm.runInContext(roundHelpers, ctx);
   vm.runInContext(functionSource(app, "function workflowStepStates(", "function renderWorkflowStepStates("), ctx);
   let states = plain(ctx.workflowStepStates());
   assert.deepEqual(states[1], ["todo", "필요"]);
@@ -658,6 +662,7 @@ test("the statistics badge says which cohort plans are missing: some (partial) o
     annualSourceCohorts: () => cohorts,
     $: () => ({ value: "2026" })
   });
+  vm.runInContext(roundHelpers, ctx);
   vm.runInContext(functionSource(app, "function workflowStepStates(", "function renderWorkflowStepStates("), ctx);
   assert.deepEqual(plain(ctx.workflowStepStates())[7], ["todo", "일부 편제표 없음"], "2025 입학생 편제표만 없으면 나머지 학년은 계산된다");
   cohorts["2025"] = { plan: [{}] };
@@ -1013,6 +1018,7 @@ test("confirming a round lists class-plan issues and asks before confirming with
     syncActiveRound() {}, persistState() {}, renderAggregate() {}, renderRoundStatus() {}, renderWorkflowLayout() {},
     status: { style: {}, textContent: "" }
   });
+  vm.runInContext(roundHelpers, ctx);
   vm.runInContext(roundStatus, ctx);
   assert.equal(ctx.confirmCurrentRound(), false);
   assert.match(questions[0], /협의회 확정 전 조정이 필요합니다\.\n- 3-1 택5\(현2학년\): 총 57학급 \/ 목표 55 \(\+2\)/);
@@ -1039,6 +1045,7 @@ test("confirming a round uses the app dialog (#roundConfirmDialog) instead of th
     aggregateClassPlanIssues: () => [], syncActiveRound() {}, persistState() {}, renderAggregate() {}, renderRoundStatus() {}, renderWorkflowLayout() {},
     status: { style: {}, textContent: "" }
   });
+  vm.runInContext(roundHelpers, ctx);
   vm.runInContext(roundStatus, ctx);
   assert.equal(ctx.confirmCurrentRound(), "pending");
   assert.equal(dialog.opened, true);
@@ -1223,6 +1230,7 @@ test("the shared guidance banner says the shortfall note only on step 4 and give
   });
   ctx.locked = false;
   const start = app.indexOf("    function renderWorkspaceContext(");
+  vm.runInContext(roundHelpers, ctx);
   vm.runInContext(app.slice(start, app.indexOf("\n    function applicationRoundNumbers(", start)), ctx);
   const banner = (step) => { ctx.state.workflowStep = step; ctx.renderWorkspaceContext(); return el("#workflowReadinessMessage").textContent; };
   assert.match(banner(4), /기준 미달은 폐강 확정이 아닙니다/);
@@ -1287,6 +1295,7 @@ test("5단계: 확정 전 차수를 4단계 기준 비율이 잘못돼 읽지 �
     columnName: (index) => String.fromCharCode(65 + index),
     escapeHtml: String
   });
+  vm.runInContext(roundHelpers, ctx);
   vm.runInContext(hoursStats, ctx);
   // 근거 2차(확정)는 읽고, 앞 차수 1차(확정 전)의 폐강 정보만 건너뛴다.
   const stats = ctx.computeHoursStats("2027");
@@ -1334,6 +1343,7 @@ test("1단계 원본 교체: 신청·확정에 쓰는 편제표면 바뀌는 과
     applicationRoundNumbers: () => ["1", "2"], isRoundLocked: (round) => round === "1",
     getApplicationGroupSettings: () => [{ name: "2-2 택3", courses: ["물리학", "화학", "지구과학"] }]
   });
+  vm.runInContext(roundHelpers, ctx);
   vm.runInContext(functionSource(app, "function curriculumReplaceImpact(", "function handleCurriculumPlanWorkbook("), ctx);
   const before = layout([subject("물리학", { sem21: 3 }), subject("화학", { sem21: 3 }), subject("지구과학", { sem22: 3 })]);
   const after = layout([subject("물리학", { sem21: 4 }), subject("화학", { sem21: 3 }), subject("생명과학", { sem22: 3 })]);

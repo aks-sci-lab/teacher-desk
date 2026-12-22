@@ -244,6 +244,7 @@ function appFixture({ local = new Map(), idb = fakeIndexedDB() } = {}) {
     vm.runInContext(functionNamed(name), context);
   }
   vm.runInContext(app.slice(app.indexOf("    function readWorkspaceRecord("), app.indexOf("    const BACKUP_TIME_KEY")), context);
+  vm.runInContext(require("./helpers/round-helpers.cjs"), context);
   vm.runInContext("statePersistenceReady = true;", context);
   const settle = async () => { for (let turn = 0; turn < 30; turn++) await new Promise((resolve) => setTimeout(resolve, 0)); };
   return { context, local, idb, element, toasts, settle, fileSaves: () => fileSaves };

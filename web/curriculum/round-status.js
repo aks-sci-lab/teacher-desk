@@ -16,7 +16,7 @@ function isRoundLocked(round) {
 
 function roundStatusData(round) {
   round = String(round);
-  if (round === String(state.currentRound) && state.students.length) {
+  if (round === String(state.currentRound) && roundHasResults(state)) {
     return {
       students: state.students, courses: state.courses, classOverrides: state.classOverrides,
       semesterAssignments: state.semesterAssignments, groupAssignments: state.groupAssignments
@@ -36,7 +36,7 @@ function setRoundStatus(round, status, snapshot = null) {
 function buildRoundSnapshot(round) {
   round = String(round);
   const data = roundStatusData(round);
-  if (!data?.students?.length) return null;
+  if (!roundHasResults(data)) return null;
   const { openingPercent, divisionPercent } = aggregateThresholds();
   const classBases = typeof nextYearClassBases === "function" ? nextYearClassBases() : {};
   // 이 차수의 개설/폐강 결정(앞 차수 결정은 새 차수를 만들 때 복사돼 이미 이 안에 있다).
@@ -98,9 +98,9 @@ function roundBasisParts(round = state.currentRound) {
   const sources = state.rounds?.[round]?.gradeSources || {};
   const confirmed = isRoundLocked(round);
   return ["1", "2"].map((grade) => {
-    const has = (data?.students || []).some((student) => String(student.grade) === grade);
+    const has = (data?.students || []).some((student) => String(student.grade) === grade) || Boolean(roundGradeTally(data, grade));
     const source = sources[grade] || null;
-    let text = !has ? "결과 없음" : source?.kind === "copy" ? `${source.round}차에서 복사` : source?.kind === "online" ? `${round}차 웹 신청` : `${round}차 결과`;
+    let text = !has ? "결과 없음" : source?.kind === "copy" ? `${source.round}차에서 복사` : source?.kind === "online" ? `${round}차 웹 신청` : source?.kind === "tally" ? `${round}차 과목별 인원 표` : `${round}차 결과`;
     if (has && source?.kind === "partial") text += "(재신청 학생만 바꿈)";
     let changed = "";
     if (has && source?.kind === "copy" && source.from?.round && typeof roundGradeSignature === "function") {
@@ -228,7 +228,7 @@ function renderRoundStatusControls() {
   if (!label) return;
   const round = String(state.currentRound);
   const status = roundStatus(round);
-  const hasData = !!roundStatusData(round)?.students?.length;
+  const hasData = roundHasResults(roundStatusData(round));
   const review = document.getElementById("roundMarkReview");
   const confirm = document.getElementById("roundConfirm");
   const unlock = document.getElementById("roundUnlock");
@@ -278,7 +278,7 @@ function refreshAfterRoundStatusChange(message) {
 function roundClassPlanIssues(round) {
   round = String(round);
   const data = roundStatusData(round);
-  if (!data?.students?.length || typeof aggregateClassPlanIssues !== "function") return [];
+  if (!roundHasResults(data) || typeof aggregateClassPlanIssues !== "function") return [];
   const { openingPercent, divisionPercent } = aggregateThresholds();
   const aggregate = aggregateRecords(
     data.students, data.courses, openingPercent, divisionPercent,
@@ -371,7 +371,7 @@ function initRoundStatusControls() {
 }
 
 function buildRoundCompare() {
-  const rounds = applicationRoundNumbers().filter((round) => roundStatusData(round)?.students?.length);
+  const rounds = applicationRoundNumbers().filter((round) => roundHasResults(roundStatusData(round)));
   const grades = new Map();
   for (const round of rounds) {
     const data = roundStatusData(round);
@@ -417,6 +417,7 @@ function roundCompareSourceNote(round, grade) {
   const source = state.rounds?.[String(round)]?.gradeSources?.[String(grade)];
   if (source?.kind === "copy" && source.round) return `${source.round}차에서 복사`;
   if (source?.kind === "partial") return "재신청 학생만 바꿈";
+  if (source?.kind === "tally") return "과목별 인원 표";
   return "";
 }
 

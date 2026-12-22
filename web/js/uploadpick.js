@@ -5,8 +5,9 @@
 // - 파일 이름을 누르면 오른쪽에 원본이 떠 있는 문서 창으로 뜸(선생님 2026-12-07 "첨부하기전에 열어볼 수 있도록",
 //   "누르면 오른쪽에 원본이 팝업으로"). 다른 줄을 누르면 미리 보기만 바뀌고, 창 머리 아래 [📎 이 파일로 올리기]로도 고름.
 //   추천 창은 미리 보기 왼쪽으로 비켜 가리지 않게 하고, 추천 창을 닫으면 미리 보기도 닫힘(원래 열려 있던 창은 그대로).
-// - 쓰는 곳: 칸에 suggestUpload(input, 'timetable', '제목') 으로 표시 (data-suggest). 교육과정(같은 주소의 iframe)은
-//   hookUploads(그 문서, 칸 → 종류) 로 칸 id 를 보고 붙입니다.
+// - 쓰는 곳: 칸에 suggestUpload(input, 'timetable', '제목') 으로 표시 (data-suggest). 교육과정은 다른 창(iframe)이고 웹 화면에서는
+//   주소도 달라 그 안의 칸을 못 만지므로, 창끼리 말로 주고받는 uploadframe.js 가 이 추천 창을 띄웁니다 (12-22).
+// - 여러 개 올리는 칸(multiple)은 [고르기]로 여럿 고른 뒤 [N개 올리기]. 추천에 없으면 [내 PC 에서 고르기]나 이 창에 끌어 놓기.
 // - 쪽지 답장 칸(data-suggest-item=쪽지 번호)은 그 쪽지에 맞는 파일(쪽지 창 '자료' 탭과 같은 목록)을 맨 위에. 쪽지가 적은 해
 //   파일이 없으면 가장 가까운 해 것이 위로, 안내 줄은 없음 (선생님 12-08 "답장 관련 파일 보내는게 많이 미흡", "멘트도 필요 없어").
 //   같은 파일·여러 판은 서버가 한 줄로 묶고, 다른 판은 [다른 판 N개 ▸] 로 접어 둠.
@@ -18,9 +19,12 @@ import { openPopover, closePopover, replacePopover } from './popover.js';
 import { fileIcon } from './fileicon.js';
 import { sortTabs } from './recsort.js';
 import { folderOn } from './store.js';
+import { acceptExts, hasFileDrag, matchesAccept, readDraggedFiles } from './filedrag.js';
 
 let bypass = null;          // [내 PC 에서 고르기] 로 원래 창을 열 때는 가로채지 않음
 let noIndexUntil = 0;       // 업무 폴더 색인이 없으면 잠시 이 창을 건너뜀
+
+export const suggestReady = () => Date.now() >= noIndexUntil && folderOn();   // 추천 창을 띄울 수 있는지
 
 export function suggestUpload(input, kind, title = '') {
     input.dataset.suggest = kind;
@@ -28,34 +32,40 @@ export function suggestUpload(input, kind, title = '') {
     return input;
 }
 
-// doc 안의 '파일 올리기' 칸을 누르면 추천 창 (kindOf(칸) → 종류, 없으면 원래대로)
-export function hookUploads(doc = document, kindOf = inp => inp.dataset.suggest || '') {
-    if (!doc || doc.__tdUploadHook) return;
-    doc.__tdUploadHook = true;
+// 이 화면의 표시된 '파일 올리기' 칸을 누르면 추천 창 (표시가 없으면 원래대로)
+function hookUploads() {
+    const doc = document;
     let pointer = null;
     doc.addEventListener('pointerdown', e => { pointer = e.target; }, true);
     doc.addEventListener('click', e => {
         const inp = e.target;
         if (inp?.tagName !== 'INPUT' || inp.type !== 'file' || inp.disabled) return;
         if (bypass === inp) { bypass = null; return; }
-        const kind = kindOf(inp);
-        if (!kind || Date.now() < noIndexUntil || !folderOn()) return;   // F4 업무 폴더 쓰기를 끄면 원래 고르기 창 그대로
+        const kind = inp.dataset.suggest || '';
+        if (!kind || !suggestReady()) return;   // F4 업무 폴더 쓰기를 끄면 원래 고르기 창 그대로
         e.preventDefault();
-        openUploadPick(anchorOf(doc, pointer, inp), inp, kind);
+        openUploadPick(anchorOf(pointer, inp), inp, kind);
     }, true);
 }
 
-function anchorOf(doc, pointer, inp) {
-    const target = [pointer, inp].find(n => n?.isConnected && n.getBoundingClientRect().width > 0);
-    if (!target) return null;
-    const frame = doc.defaultView?.frameElement;
-    if (!frame) return target;
-    // 교육과정 iframe 안 단추: 바깥 화면 좌표로 옮김
-    const f = frame.getBoundingClientRect(), r = target.getBoundingClientRect();
+const anchorOf = (pointer, inp) => [pointer, inp].find(n => n?.isConnected && n.getBoundingClientRect().width > 0) || null;
+
+// 올리기 칸 하나(slot). 이 화면의 칸이면 아래 inputSlot, 다른 창(iframe)의 칸이면 uploadframe.js 가 같은 모양으로 만듦.
+// give(파일들) 고른 파일 넣기 · pc() 내 PC 에서 고르기 · cancel() 고르지 않고 닫음 · source() 업무 폴더 대신 보여 줄 목록 · choose(줄) 그 목록에서 고름
+function inputSlot(input) {
     return {
-        getBoundingClientRect: () => ({ left: f.left + r.left, right: f.left + r.right, top: f.top + r.top, bottom: f.top + r.bottom }),
-        contains: () => false,
-        focus: () => target.focus?.(),
+        accept: input.accept || '',
+        multiple: !!input.multiple,
+        title: input.dataset.suggestTitle || '',
+        item: input.dataset.suggestItem || '',   // 답장하는 쪽지 번호 (msgcompose.js)
+        give(files) {
+            const dt = new DataTransfer();
+            files.forEach(f => dt.items.add(f));
+            input.files = dt.files;
+            input.dispatchEvent(new Event('input', { bubbles: true }));
+            input.dispatchEvent(new Event('change', { bubbles: true }));
+        },
+        pc() { bypass = input; input.click(); },
     };
 }
 
@@ -63,9 +73,11 @@ const dateOf = t => { if (!t) return ''; const d = new Date(t * 1000); return `$
 const dirLabel = d => (d ? d.replace(/\//g, ' › ') : '업무 폴더');
 
 export function openUploadPick(anchor, input, kind) {
-    const accept = input.accept || '';
-    const title = input.dataset.suggestTitle || '어떤 파일을 올릴까요?';
-    const item = input.dataset.suggestItem || '';   // 답장하는 쪽지 번호 (msgcompose.js)
+    const slot = input instanceof HTMLInputElement ? inputSlot(input) : input;
+    const { accept, item = '', year = '' } = slot;
+    const title = slot.title || '어떤 파일을 올릴까요?';
+    const chosen = new Map();   // 여러 개 올리는 칸에서 고른 것 (path → 파일)
+    let sent = false;           // 골라 넣었거나 내 PC 로 넘어감 (아니면 닫힐 때 cancel)
     const verb = ['msg', 'ai'].includes(kind) ? '첨부' : '올리기';   // 쪽지·AI 첨부는 '관련 자료'처럼 [📎 첨부]
     const list = el('div.upk-list', el('p.small.muted.fp-none', '업무 폴더에서 찾는 중…'));
     const search = el('input.fp-find', { type: 'search', placeholder: '업무 폴더에서 찾기 (파일 이름)', 'aria-label': '업무 폴더에서 파일 이름으로 찾기' });
@@ -98,7 +110,7 @@ export function openUploadPick(anchor, input, kind) {
             if (tab) {
                 tab.winAction = () => el('div.dw-act-in', { style: 'display: contents' },
                     el('span.dw-act-text', `👀 ${verb === '첨부' ? '첨부할' : '올릴'} 파일 미리 보기`),
-                    el('button.btn.small.primary', { type: 'button', title: '이 파일을 원래 올리기 칸에 넣습니다', onclick: () => pick(f) }, icon('clip'), `이 파일 ${verb}`));
+                    el('button.btn.small.primary', { type: 'button', title: '이 파일을 원래 올리기 칸에 넣습니다', onclick: () => pick(f) }, icon('clip'), `이 파일 ${slot.multiple ? '고르기' : verb}`));
                 tab.win?.setAction(tab.winAction());
                 sideStep(tab.win?.box);
             }
@@ -117,39 +129,68 @@ export function openUploadPick(anchor, input, kind) {
         if (left >= 8) card.style.left = `${Math.round(left)}px`;
     };
     const fromPc = () => {
+        sent = true;
         closePopover();
-        bypass = input;
-        input.click();
+        slot.pc();
     };
-    const pick = async f => {
-        clear(list, el('p.small.muted.fp-none', `${f.name} 가져오는 중…`));
+    const give = files => {
+        sent = true;
+        closePopover();
+        slot.give(files);
+    };
+    const fetchFile = async f => {
+        const res = await api.get(`/api/uploadpick/file?${new URLSearchParams({ path: f.path, kind: kind || '' })}`);   // kind: 고른 것을 배우기에 적음
+        return new File([await res.blob()], f.name, { lastModified: Math.round((f.mtime || 0) * 1000) || Date.now() });
+    };
+    const take = async files => {
+        clear(list, el('p.small.muted.fp-none', `${files.length > 1 ? `${files.length}개 파일` : files[0].name} 가져오는 중…`));
         try {
-            const res = await api.get(`/api/uploadpick/file?${new URLSearchParams({ path: f.path, kind: kind || '' })}`);   // kind: 고른 것을 배우기에 적음
-            const blob = await res.blob();
-            const W = input.ownerDocument.defaultView || window;   // iframe 칸이면 그 창의 File 로
-            const file = new W.File([blob], f.name, { lastModified: Math.round((f.mtime || 0) * 1000) || Date.now() });
-            const dt = new W.DataTransfer();
-            dt.items.add(file);
-            input.files = dt.files;
-            closePopover();
-            input.dispatchEvent(new W.Event('input', { bubbles: true }));
-            input.dispatchEvent(new W.Event('change', { bubbles: true }));
+            const got = [];
+            for (const f of files) got.push(await fetchFile(f));
+            if (box.isConnected) give(got);   // 가져오는 사이에 창을 닫았으면 넣지 않음
         } catch (e) {
             toast(e.message || '파일을 가져오지 못했습니다', 'error');
             load('');
         }
     };
+    const paintMany = () => {
+        many.hidden = !chosen.size;
+        many.textContent = `${chosen.size}개 올리기`;
+    };
+    const pick = f => {
+        if (slot.choose) { sent = true; closePopover(); slot.choose(f); return; }
+        if (!slot.multiple) { take([f]); return; }
+        if (chosen.has(f.path)) chosen.delete(f.path); else chosen.set(f.path, f);
+        paintMany();
+        body.querySelectorAll('.upk-pick').forEach(b => b.paintPick?.());
+    };
+    const pickBtn = f => {
+        const b = el('button.btn.small.upk-pick', { type: 'button', disabled: !!f.empty, onclick: () => pick(f) });
+        b.paintPick = () => {
+            const on = chosen.has(f.path);
+            b.classList.toggle('primary', on);
+            if (slot.multiple) b.setAttribute('aria-pressed', String(on));
+            b.title = slot.multiple ? '여러 개를 고른 뒤 아래 단추로 한꺼번에 올립니다' : `이 파일을 ${verb === '첨부' ? '첨부합' : '올립'}니다`;
+            clear(b, icon('clip'), slot.act || (slot.multiple ? (on ? '골랐음' : '고르기') : verb));
+        };
+        b.paintPick();
+        return b;
+    };
     // 한 줄. 같은 문서의 다른 판(f.others, 서버 desk/filegroup.py)은 [다른 판 N개 ▸] 로 접어 둠 (12-08)
     const row = f => {
         const line = el('div.upk-row');
         const why = Array.isArray(f.why) ? f.why : (f.why ? [f.why] : []);
+        if (slot.source) {   // 업무 폴더 파일이 아니라 미리 보기가 없음
+            line.append(el('span.upk-open.is-plain', el('span.upk-main', el('b.upk-name', f.name), el('span.small.muted.upk-sub', why.join(' · ')))), pickBtn(f));
+            return line;
+        }
         line.append(
             el('button.upk-open', { type: 'button', title: `${dirLabel(f.dir)} › ${f.name}\n누르면 오른쪽에 원본을 띄워 봅니다`, onclick: () => showPreview(f, line) },
                 fileIcon(f.name),
                 el('span.upk-main',
                     el('b.upk-name', f.name),
-                    el('span.small.muted.upk-sub', [...why, dirLabel(f.dir), dateOf(f.mtime)].filter(Boolean).join(' · ')))),
-            el('button.btn.small.upk-pick', { type: 'button', title: `이 파일을 ${verb === '첨부' ? '첨부합' : '올립'}니다`, onclick: () => pick(f) }, icon('clip'), verb));
+                    el('span.small.muted.upk-sub', f.label ? el('span.upk-label', f.label) : null, [...why, dirLabel(f.dir), dateOf(f.mtime)].filter(Boolean).join(' · ')))),
+            pickBtn(f));
         const others = f.others || [];
         if (!others.length) return line;
         const more = el('div.upk-more', { hidden: true }, others.map(o => row({ ...o, why: [] })));
@@ -181,15 +222,15 @@ export function openUploadPick(anchor, input, kind) {
         const my = ++seq;
         let data;
         try {
-            data = await api.get(`/api/uploadpick/suggest?${new URLSearchParams({ kind, accept, q, item })}`);
+            data = slot.source ? await slot.source() : await api.get(`/api/uploadpick/suggest?${new URLSearchParams({ kind, accept, q, item, year })}`);
         } catch (e) {
             if (my === seq) clear(list, el('p.small.muted.fp-none', e.message));
             return;
         }
         if (my !== seq) return;
         paintMemo(data.memo);
-        head.textContent = q ? `'${q}' 찾은 파일` : data.matched ? '업무 폴더 추천'
-            : data.words ? '이름이 맞는 파일이 없어 최근·올해 파일을 보여 드려요' : '최근 연 파일 · 올해 파일';
+        head.textContent = data.head || (q ? `'${q}' 찾은 파일` : data.matched ? '업무 폴더 추천'
+            : data.words ? '이름이 맞는 파일이 없어 최근·올해 파일을 보여 드려요' : '최근 연 파일 · 올해 파일');
         if (!data.indexed) {
             noIndexUntil = Date.now() + 60_000;
             clear(list, el('p.small.muted.fp-none', '업무 폴더를 아직 정하지 않아 추천할 파일이 없어요. 내 PC 에서 골라 주세요.'));
@@ -199,22 +240,38 @@ export function openUploadPick(anchor, input, kind) {
         chips.hidden = shown.length < 2;
         clear(list, shown.length
             ? tabs.sort(shown).map(row)
-            : el('p.small.muted.fp-none', q ? `'${q}' 가 든 파일이 없어요.` : '맞는 파일을 못 찾았어요. 아래 칸에 이름으로 찾아 보세요.'));
+            : el('p.small.muted.fp-none', q ? `'${q}' 가 든 파일이 없어요.` : data.none || '이 자리에 맞는 파일을 못 찾았어요. 아래 칸에 이름으로 찾거나, 내 PC 에서 고르거나 여기에 끌어 놓으세요.'));
         if (!q) replacePopover();
     };
     let timer = 0;
     search.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(() => load(search.value.trim()), 250); });
     const head = el('span', '업무 폴더 추천');
+    const many = el('button.btn.small.primary', { type: 'button', hidden: true, onclick: () => take([...chosen.values()]) });
     const body = el('div.fp-body',
         memoBox,
         el('div.fp-sec.small.muted.upk-head', head, chips),
         list,
-        search,
+        slot.source ? null : search,
         el('div.upk-foot',
-            el('button.btn.small', { type: 'button', onclick: fromPc }, icon('pc'), '내 PC 에서 고르기')));
-    openPopover(anchor, { title, body, width: 440, keepIn: ['#dw-layer'], onClose: endPreview });
+            el('span.small.muted.upk-drop-note', '여기에 끌어 놓아도 돼요'),
+            el('button.btn.small', { type: 'button', onclick: fromPc }, icon('pc'), '내 PC 에서 고르기'), many));
+    const onClose = () => { endPreview(); if (!sent) slot.cancel?.(); };
+    const { box } = openPopover(anchor, { title, body, width: 440, keepIn: ['#dw-layer'], onClose });
+    // 이 창에 끌어 놓기: 윈도우 탐색기 파일, 앱 안 업무 폴더 창의 파일
+    box.addEventListener('dragover', e => { if (hasFileDrag(e)) { e.preventDefault(); box.classList.add('upk-over'); } });
+    box.addEventListener('dragleave', e => { if (!box.contains(e.relatedTarget)) box.classList.remove('upk-over'); });
+    box.addEventListener('drop', e => {
+        if (!hasFileDrag(e)) return;
+        e.preventDefault();
+        e.stopPropagation();
+        box.classList.remove('upk-over');
+        const desk = slot.source ? [] : readDraggedFiles(e).deskFiles;
+        const all = desk.length ? desk : [...(e.dataTransfer?.files || [])];
+        const fit = all.filter(f => matchesAccept(f.name, accept)).slice(0, slot.multiple ? 20 : 1);
+        if (!fit.length) { toast(`이 자리에는 ${acceptExts(accept).join(', ')} 파일만 올릴 수 있어요`, 'error'); return; }
+        if (desk.length) take(fit); else give(fit);
+    });
     load('');
 }
 
-// 데스크 화면의 표시된 칸 (교육과정 iframe 은 views/curriculum.js 가 따로 붙임)
-hookUploads(document);
+hookUploads();
