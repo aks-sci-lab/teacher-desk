@@ -225,8 +225,7 @@ function build() {
             return true;
         }
         if (r.answer) {
-            const m = bubble('ai', r.answer);
-            m.node.append(el('div.dock-note', 'AI 없이 이 PC 의 자료로 바로 답했어요'));
+            bubble('ai', r.answer).node.append(el('div.dock-note', 'AI 없이 이 PC 의 자료로 바로 답했어요'));
             turns.push({ q: text, a: r.answer, screen: true });   // 이 PC 자료라 업무자료 AI 질문에만 이어 붙임
             saveTurn(text, r.answer, { kind: 'answer' });
             return true;
