@@ -66,6 +66,7 @@ def version(folder):
 
 
 def alike(a, b):
+    filecmp.clear_cache()   # 크기·시각이 같으면 앞서 견준 결과를 다시 내므로, 늘 내용을 새로 읽게 비움
     try:
         return filecmp.cmp(a, b, shallow=False)   # 시각이 아니라 내용으로 (배포마다 파일 시각은 다 바뀜)
     except OSError:
