@@ -1,7 +1,7 @@
 // 한글 편집기 드래그 선택 범위 (0.6.67, 선생님 "드래그 기능도 없어"):
 // 두 자리(anchor, caret) 사이의 선택 사각형·글자 읽기·범위 지우기·범위 글자 모양 바꾸기·단어/문단/전체 선택.
 // DOM 없이 rhwp 문서(doc)만 다뤄 Node 에서도 바로 시험할 수 있음 (tests/hwp_caret.test.mjs).
-import { paraLen, rect as caretRect } from './caret.js';
+import { paraLen, toView, rect as caretRect } from './caret.js';
 
 const J = JSON.stringify;
 
@@ -86,14 +86,14 @@ function runRects(doc, start, end) {
     const p0 = caretRect(doc, start)?.pageIndex, p1 = caretRect(doc, end)?.pageIndex;
     if (p0 == null || p1 == null) return [];
     const si = no(start), ei = no(end);
-    const endOff = end.off < paraLen(doc, end) ? end.off : Infinity;   // 문단 끝까지면 그 문단 조각 모두 (글자 겹침이 있으면 글자 수가 조각보다 적음)
+    const startOff = toView(doc, start), endOff = end.off < paraLen(doc, end) ? toView(doc, end) : Infinity;   // 문단 끝까지면 그 문단 조각 모두
     const out = [];
     for (let page = p0; page <= p1; page++) {
         let line = null, linePara = -1;
         for (const r of JSON.parse(doc.getPageTextLayout(page)).runs) {
             const i = runPara(r, start);
             if (i < si || i > ei) continue;
-            const from = Math.max(0, (i === si ? start.off : 0) - r.charStart), to = (i === ei ? endOff : Infinity) - r.charStart;
+            const from = Math.max(0, (i === si ? startOff : 0) - r.charStart), to = (i === ei ? endOff : Infinity) - r.charStart;
             const n = r.charX.length - 1;
             let x, w;
             if (n > 0) {
