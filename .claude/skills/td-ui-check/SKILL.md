@@ -100,3 +100,7 @@ await p.getByRole('tab', { name: '🧹 정리 도우미' }).click();
 - 아래 상태 줄(수집 시각·확인할 것 수)은 두 앱의 자료가 달라 늘 조금 다르게 나온다(0.2~0.3%). 그 밖의 차이만 사진으로 본다.
 - 한 포트가 '쓸 수 없습니다' 로 안 켜지면 다른 숫자를 쓴다(이 세션에서 8842 가 막혀 있었음).
 
+
+# 덧붙임: 화면 모듈을 node 시험에서 실제로 움직이기 (2026-12-22)
+- `tests/fake_dom.mjs` 의 `installDom(api)` 로 가짜 화면을 깔고 `await import('../web/js/aidock.js')` 하면 진짜 모듈이 node 에서 돎(예: `tests/aidock-examples.test.mjs`). 문법 시험은 '정의 안 된 이름'을 못 잡으니, 말없이 멈춘 고장은 이 방식으로 시험을 남긴다.
+- 정의 안 된 이름을 한꺼번에 찾기: `/opt/node-tools/node_modules/.bin/eslint --no-config-lookup -c <스크래치 설정> web/js` (규칙 `no-undef` 하나, 설정은 스크래치에만).

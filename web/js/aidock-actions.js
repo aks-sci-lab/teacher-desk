@@ -74,7 +74,7 @@ function undoButton(label, fn, status, ctx) {
     b.onclick = runner(status, ctx)(b, async () => {
         await fn();
         b.remove();
-        status.prepend(el('div', '↩ 되돌렸습니다.'));
+        clear(status, el('div', '↩ 되돌렸습니다.'));   // '처리 중…' 이 남지 않게
         ctx.done('↩ 되돌렸습니다.');
     });
     return b;
