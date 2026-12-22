@@ -155,7 +155,8 @@ export function editorKey(ed, e) {
     const ime = e.target === ed.ime;
     const typing = !ime && e.target.closest('textarea, input, select');
     const go = (fn) => { e.preventDefault(); e.stopPropagation(); guarded(fn)(); };
-    if (ed.viewing && !typing && !viewKeyOk(e) && ed.chord?.kind !== 'KeyG') return viewHint(e);   // 미리보기: 고르기·복사·찾기·쪽 넘기기만
+    if (ed.viewing && !typing && ed.chord?.kind === 'KeyG' && !MOD.test(c || '')) return go(() => { endChord(ed); CHORDS.KeyG.run(ed, c); });   // 미리보기에서도 조판 부호
+    if (ed.viewing && !typing && !viewKeyOk(e)) return viewHint(e);   // 미리보기: 고르기·복사·찾기·쪽 넘기기만
     if (ime && (e.isComposing || e.keyCode === 229)) {   // 한글 조합 중인 글쇠는 입력기에 맡김 — 단축키는 조합이 끝난 뒤 한 번
         if ((ctrl || alt) && !MOD.test(c || '')) ed.afterCompose = { at: Date.now(), ev: fakeKey(ed, e) };
         return;
