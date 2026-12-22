@@ -85,19 +85,31 @@ class WinAttachUI(WinUI):
 
     def restore_manager(self, manager, behind=False):
         """화면 밖으로 옮겨 둔 관리함을 제자리로. 옮긴 적 없으면 아무것도 안 함.
-        behind: 닫기 직전처럼 선생님이 볼 일이 없으면 다른 창들 뒤로 (0.6.179 선생님 "쿨메신저 창도 앞으로 표시되고")."""
+        behind: 닫기 직전처럼 선생님이 볼 일이 없으면 다른 창들 뒤로 (0.6.179 선생님 "쿨메신저 창도 앞으로 표시되고") —
+        12-22 모니터 두 대: 제자리가 쓰던 창에 안 가려지면 쓰던 창 뒤 자리로 (coolspot.Spots.leave_spot)."""
         home, self._home = self._home, None
         if home and home[0] == manager:
             try:
-                (winui.move_behind if behind else winui.move_to)(manager, home[1], home[2])
+                if behind:
+                    winui.move_behind(manager, *self.leave_spot(manager, home[1:], "관리함"))
+                else:
+                    winui.move_to(manager, home[1], home[2])
             except Exception:
                 pass
 
     def close_manager(self, manager):
         """빈 목록으로 열린 메시지관리함을 닫음 (쓰는 글이 없는 창이라 닫아도 잃는 것 없음). 닫혔으면 True."""
+        home = self._home
         self.restore_manager(manager, behind=True)
         winui.close_window(manager)
-        return self._wait_gone(manager, 3)
+        if self._wait_gone(manager, 3):
+            return True
+        if home and home[0] == manager:   # 12-22 안 닫힌 창은 쓰던 창 뒤에 숨겨 두지 않고 예전처럼 제자리(다른 창들 뒤)에
+            try:
+                winui.move_behind(manager, home[1], home[2])
+            except Exception:
+                pass
+        return False
 
     def show_inbox(self, manager):
         if not winui.post_button(manager, winui.item(manager, self.ids["inbox"])):

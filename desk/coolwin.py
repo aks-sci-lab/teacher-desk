@@ -35,7 +35,7 @@ import re
 import threading
 import time
 
-from . import coolprofile, winui, winweb
+from . import coolprofile, coolspot, winui, winweb
 
 EXE = coolprofile.EXE
 # 젠투 5.75.80.2 번호 (학교 PC 확인). 실제로 누를 때는 WinUI.ids (버전별 표 coolprofile.KNOWN) 를 씀 — 0.6.106
@@ -49,7 +49,7 @@ ID_MANAGER_OPEN = _BASE["manager_open"]    # 메인 창: 메시지관리함 열�
 ID_LIST, ID_INBOX, ID_SAVE_ALL = _BASE["list"], _BASE["inbox"], _BASE["save_all"]   # 관리함: 목록 3195, 받은메시지 4337, 모든파일 저장 3320
 BODY_CLASS = coolprofile.KNOWN[coolprofile.BASELINE]["body_class"]
 OPEN_WAIT, CLOSE_WAIT, BODY_WAIT = 6.0, 10.0, 4.0
-HIDE_COMPOSE = {"on": True}   # 0.6.179 쓰기 창을 화면 밖에서 채우기 (화면 밖에서 본문이 안 들어가면 앱을 다시 켤 때까지 끔)
+HIDE_COMPOSE = coolspot.HIDE_COMPOSE   # 0.6.179 쓰기 창을 화면 밖에서 채우기 (화면 밖에서 본문이 안 들어가면 앱을 다시 켤 때까지 끔)
 FOCUS_GUARD_POLL = 0.03   # 12-10 쪽지 채우는 동안 쿨메신저 창이 입력 자리를 가져갔는지 보는 간격(초)
 NEW_WINDOW_POLL = 0.02  # 새로 뜬 쿨메신저 창을 이 간격(초)으로 찾아 곧바로 화면 밖으로 (0.1 → 0.02, 선생님 12-09 "계속 앞으로 나와")
 BODY_FIND_WAIT = 4.0     # 쓰기 창 본문 칸이 그려질 때까지 기다리는 시간(초) — 학교 PC 12-09: 한 번만 찾다가 "본문 칸을 찾지 못해" 멈춤
@@ -146,8 +146,8 @@ def reply_title(title):
     return (REPLY_PREFIX + title)[:TITLE_LIMIT] if title else REPLY_PREFIX.strip()
 
 
-class WinUI:
-    """실제 윈도우 조작. 시험에서는 같은 메서드를 가진 가짜로 바꿔 끼움.
+class WinUI(coolspot.Spots):
+    """실제 윈도우 조작. 시험에서는 같은 메서드를 가진 가짜로 바꿔 끼움. (닫기 직전 창 둘 자리는 coolspot.Spots)
     profile: coolprofile.Profile (안 주면 처음 쓸 때 켜진 쿨메신저의 버전을 읽어 정함, 읽기만)."""
 
     def __init__(self, profile=None, local_path=None):
@@ -339,7 +339,7 @@ class WinUI:
 
     # 0.6.179 선생님 "여전히 느려 쿨메신저 창도 앞으로 표시되고": 이 앱이 연 쓰기 창도 관리함처럼 화면 밖에서 채움
     # (제목·받는 사람·첨부·[보내기]는 창 신호라 자리와 상관없음). 본문이 화면 밖에서 안 들어가면 제자리로 되돌려 한 번 더 하고,
-    # 앱을 다시 켤 때까지는 숨기지 않음(HIDE_COMPOSE). 쿨메신저가 창 자리를 기억할 수 있어 [보내기]·닫기 전엔 제자리(다른 창 뒤)로.
+    # 앱을 다시 켤 때까지는 숨기지 않음(HIDE_COMPOSE). 쿨메신저가 창 자리를 기억할 수 있어 [보내기]·닫기 전엔 화면 안(쓰던 창 뒤)으로.
     _compose_home = None
 
     def hide_compose(self, compose, before_focus=None):
@@ -427,15 +427,20 @@ class WinUI:
     def compose_hidden(self, compose):
         return bool(self._compose_home and self._compose_home[0] == compose)
 
-    def restore_compose(self, compose, behind=False):
-        """화면 밖 쓰기 창을 제자리로. behind 면 다른 창들 뒤로(보내기·닫기 직전), 아니면 맨 위에 보이게(선생님이 볼 창).
-        옮긴 적 없으면 아무것도 안 함."""
+    _left_home = None   # leaving 으로 쓰던 창 뒤에 둔 창의 제자리 — 그러고도 창이 남으면(안 닫힘) 선생님께 제자리에서 보여 줌
+
+    def restore_compose(self, compose, behind=False, leaving=False):
+        """화면 밖 쓰기 창을 제자리로. behind 면 다른 창들 뒤로, 아니면 맨 위에 보이게(선생님이 볼 창). 옮긴 적 없으면 아무것도
+        안 함. leaving(보내기·닫기 직전, 곧 사라질 창)이면 선생님이 쓰던 창에 가려지는 자리로 (12-22 모니터 두 대, coolspot)."""
         home, self._compose_home = self._compose_home, None
+        if not home and (leaving or not behind):   # 이미 쓰던 창 뒤에 둔 창 → 그 제자리를 씀 (닫기를 한 번 더·선생님께 보여 주기)
+            home = self._left_home
+        self._left_home = home if leaving else None
         if not home or home[0] != compose:
             return False
         try:
             if behind:
-                winui.move_behind(compose, home[1], home[2])
+                winui.move_behind(compose, *(self.leave_spot(compose, home[1:], "쓰기 창") if leaving else home[1:]))
             else:
                 winui.move_to(compose, home[1], home[2])
                 winui.show_on_top(compose)
@@ -528,7 +533,7 @@ class WinUI:
         while time.monotonic() < end:
             if not winui.is_window(window) or not winui.is_visible(window):
                 return True
-            time.sleep(0.2)
+            time.sleep(0.05)   # 12-22 0.2 → 0.05 (닫힌 것을 더 빨리 알아챔 — 첨부 파일마다·보낼 때마다 기다리는 곳)
         return False
 
     def _press(self, window, cid):
@@ -553,7 +558,7 @@ class WinUI:
         누르기 바로 전에 진짜 쓰기 창인지 다시 봄(아니면 누르지 않음). 확인 창이 떠도 그 글이 '닫으시겠'일 때만 [확인]."""
         if not self.is_compose(compose) or self.compose_busy(compose):
             return False
-        self.restore_compose(compose, behind=True)   # 0.6.179 화면 밖 자리를 쿨메신저가 기억하지 않게 (다른 창 뒤로)
+        self.restore_compose(compose, behind=True, leaving=True)   # 화면 밖 자리를 쿨메신저가 기억하지 않게 화면 안, 쓰던 창 뒤로
         before = set(winui.top_windows(EXE))
         if not self._press(compose, self.ids["close"]):
             return False
@@ -571,8 +576,8 @@ class WinUI:
     send_wait = CLOSE_WAIT   # [보내기] 뒤 창이 닫히길 기다리는 시간 — 첨부가 많으면 fill 이 늘려 줌 (12-14, 파일 올리는 동안 창이 남음)
 
     def press_send(self, compose):
-        """[보내기] 눌림 신호 → 창이 닫히면 보낸 것. 0.6.179 화면 밖에 둔 창은 누르기 전 제자리(다른 창 뒤)로."""
-        self.restore_compose(compose, behind=True)
+        """[보내기] 눌림 신호 → 창이 닫히면 보낸 것. 0.6.179 화면 밖에 둔 창은 누르기 전 화면 안(쓰던 창 뒤)으로."""
+        self.restore_compose(compose, behind=True, leaving=True)
         return self._press(compose, self.ids["send"]) and self._wait_gone(compose, max(CLOSE_WAIT, self.send_wait))
 
 

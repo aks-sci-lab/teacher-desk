@@ -35,6 +35,8 @@ DIALOG_CLASS = "#32770"
 ADD_POPUP_WAIT, ADD_WAIT, ATTACH_WAIT = 1.0, 4.0, 6.0
 ATTACH_SEEN_WAIT = 3.0   # 파일을 넣은 뒤 첨부 줄이 보일 때까지 기다리는 시간(초)
 ATTACH_SEEN_MORE = 2.0   # 셋째 파일부터 더 기다리는 시간(초) — 칸이 늘어 줄을 다시 그림 (12-14)
+NOTICE_WAIT = 1.0   # 파일을 넣은 뒤 쿨메신저 안내 창이 뜨는지 보는 시간(초) — 뒤에 파일이 더 있으면 다 기다리지 않음 (12-22)
+NOTICE_TEXT = "쿨메신저가 안내 창을 띄워 첨부를 멈췄습니다 (파일 크기 제한일 수 있음). PC 의 쪽지 창을 확인해 주세요."
 SEND_WAIT_PER_FILE, SEND_WAIT_MAX = 8.0, 60.0   # 첨부 하나마다 [보내기] 뒤 창이 닫히길 더 기다리는 시간·최대(초)
 CHIP_WAIT = 1.0   # 받는 사람 칩이 다 그려질 때까지 기다리는 시간(초) — 시험은 짧게 바꿔 씀
 NAME_LIMIT = 120
@@ -140,14 +142,17 @@ class ComposeUI(WinAttachUI):
         self.extra_button(window, name, left_open)
         return self._press(window, self.profile().extra[name])
 
-    def _new_window(self, before, want, seconds, poll=0.15):
-        """before 에 없던 쿨메신저 최상위 창 중 want(h) 가 참인 것을 seconds 동안 기다림."""
+    def _new_window(self, before, want, seconds, poll=0.15, until=None):
+        """before 에 없던 쿨메신저 최상위 창 중 want(h) 가 참인 것을 seconds 동안 기다림.
+        until() 이 참이 되면(더 기다릴 까닭이 없어짐) 한 번만 더 보고 그만 기다림."""
         end = time.monotonic() + seconds
         while time.monotonic() < end:
             time.sleep(poll)   # 0.3 → 0.15 (새 창을 더 빨리 알아챔), 곧바로 숨길 창은 더 촘촘히
             for h in winui.top_windows(EXE):
                 if h not in before and want(h):
                     return h
+            if until and until():
+                until, end = None, min(end, time.monotonic() + poll)
         return None
 
     # 받는 사람 더하기
@@ -175,29 +180,21 @@ class ComposeUI(WinAttachUI):
         winui.set_text(box, "")   # 넣다 만 이름은 지움
         return False
 
-    # 파일 첨부
-    def _tuck(self, window, focus):
-        """막 뜬 창(파일 고르는 창)을 화면 밖으로 옮기고 입력 자리를 쓰던 창(focus)에 돌려줌. 제자리 (x, y), 안 옮겼으면 None.
-        선생님 12-09 "전송할 때 계속 메신저가 앞으로 나와, 그때 움직이면 전송 실패": 쓰기 창은 화면 밖인데 이 창만 앞에 떴음."""
-        if not coolwin.HIDE_COMPOSE["on"]:
-            return None
-        try:
-            left, top, _, _ = winui.rect(window)
-            if not winui.move_to(window, *winui.off_screen_spot(window)):
-                return None
-            if focus:
-                winui.give_focus_back(focus, window)
-            return left, top
-        except Exception:   # 못 옮겨도 하던 일은 그대로 (창이 보일 뿐)
-            return None
+    # 파일 첨부 (파일 고르는 창을 화면 밖에 두었다 되돌리는 _tuck·_untuck 은 coolspot.Spots)
+    attach_more = False   # 뒤에 넣을 파일이 더 있는지 (_attach_all 이 알려 줌) — 있으면 안내 창을 끝까지 기다리지 않음
+    _attach_known = None   # {쓰기 창: 첨부를 넣기 전부터 있던 쿨메신저 창들 + 이 앱이 연 파일 고르는 창} — 그 밖의 새 대화상자는 안내 창
 
-    def _untuck(self, window, home):
-        """화면 밖으로 옮긴 창을 닫기 전에 제자리(다른 창들 뒤)로 — 윈도우가 화면 밖 자리를 기억하지 않게."""
-        if home:
-            try:
-                winui.move_behind(window, *home)
-            except Exception:
-                pass
+    def late_notice(self, compose, tops):
+        """이 쪽지에 첨부를 넣기 시작한 뒤 새로 뜬 쿨메신저 대화상자(안내 창)가 tops 에 있는지 — 다음 파일을 넣기 전에 봄."""
+        known = (self._attach_known or {}).get(compose)
+        return known is not None and any(h not in known and winui.class_name(h) == DIALOG_CLASS for h in tops)
+
+    def _file_counts(self, compose):
+        """첨부 칸 수 (보이는 것, 숨은 것까지) — 넣기 전보다 늘었는지만 봄. 못 읽으면 (0, 0)."""
+        try:
+            return len(self.attached_names(compose) or []), len(self.attached_names_all(compose) or [])
+        except Exception:
+            return 0, 0
 
     def _file_box(self, dlg):
         for cid in (ID_FILE_BOX, ID_FILE_BOX_OLD):
@@ -215,6 +212,10 @@ class ComposeUI(WinAttachUI):
         """[파일첨부] → '열기' 창 파일 이름 칸에 전체 경로 → [열기]. '열기' 창이 닫히면 True.
         닫히지 않으면 [취소]로 닫고 SendError (쓰기 창은 열어 둠). 쿨메신저 안내 창(크기 제한 등)이 뜨면 그대로 두고 멈춤."""
         before = set(winui.top_windows(EXE))
+        if self.late_notice(compose, before):   # 앞 파일을 넣은 뒤 늦게 뜬 안내 창 → 더 넣지 않음
+            raise SendError(NOTICE_TEXT, left_open=True)
+        known = (self._attach_known or {}).get(compose) or set(before)
+        self._attach_known, had = {compose: known}, self._file_counts(compose) if self.attach_more else None
         focus = self.foreground()
         if not focus or focus == compose:
             focus = self.focus_before
@@ -225,6 +226,7 @@ class ComposeUI(WinAttachUI):
                                    poll=coolwin.NEW_WINDOW_POLL)
             if not dlg:
                 raise SendError("파일 고르는 창이 열리지 않았습니다.", left_open=True)
+            known.add(dlg)
             home = self._tuck(dlg, focus)   # 뜨자마자 화면 밖으로 (경로 넣기·[열기]는 창 신호라 자리와 상관없음)
         box = self._file_box(dlg)
         if not winui.set_text(box, str(Path(path))):
@@ -241,10 +243,13 @@ class ComposeUI(WinAttachUI):
                 self.attach_method = ""
                 winui.post_button(dlg, winui.item(dlg, IDCANCEL))
                 raise SendError("파일 고르는 창이 닫히지 않아 [취소]로 닫았습니다.", left_open=True)
-        notice = self._new_window(before | {dlg}, lambda h: winui.class_name(h) == DIALOG_CLASS, 1.0)
+        # 12-22 선생님 "첨부파일을 보낼때는 보내는 시간이 좀 지연": 파일마다 꼬박 1초씩 안내 창을 기다렸음 → 뒤에 파일이 더 있으면
+        # 첨부 줄이 는 것(잘 들어감)을 보고 바로 다음 파일로 (늦게 뜬 안내 창은 다음 파일 앞에서 late_notice 가 봄). 마지막 파일 뒤는
+        # 예전처럼 다 기다림 — [보내기]를 누르기까지의 시간은 그대로 (더 줄여도 되는지는 학교 PC 에서 재 본 뒤).
+        more = (lambda: any(a > b for a, b in zip(self._file_counts(compose), had))) if had is not None else None
+        notice = self._new_window(before | {dlg}, lambda h: winui.class_name(h) == DIALOG_CLASS, NOTICE_WAIT, 0.1, more)
         if notice:   # 크기 제한 등 쿨메신저 안내 창 (글은 기록하지 않음, 창은 선생님이 봄)
-            raise SendError("쿨메신저가 안내 창을 띄워 첨부를 멈췄습니다 (파일 크기 제한일 수 있음). PC 의 쪽지 창을 확인해 주세요.",
-                            left_open=True)
+            raise SendError(NOTICE_TEXT, left_open=True)
         return True
 
     def attached_names(self, compose):
@@ -393,7 +398,7 @@ def _fill_once(draft, ui, send, log, via, full, again):
         mark("준비")
         focus = getattr(ui, "foreground", lambda: None)()   # 쓰기 창이 입력 자리를 가져가면 돌려줄 창
         try:
-            ui.focus_before = focus   # 창이 열리자마자 숨길 때 씀
+            ui.focus_before, ui.spot_notes = focus, []   # 창이 열리자마자 숨길 때 씀 · 닫기 직전 창을 둔 자리 기록(coolspot)
         except Exception:
             pass
         stop_guard = getattr(ui, "guard_focus", lambda f: (lambda: None))(focus)
@@ -481,6 +486,8 @@ def _fill_once(draft, ui, send, log, via, full, again):
         back = getattr(ui, "focus_returns", 0)
         if isinstance(back, int) and back:
             marks.append(f"입력 자리 되찾음 {back}번")
+        spots = getattr(ui, "spot_summary", lambda: "")()   # 12-22 닫기 직전 창을 어디 두었는지 (모니터 두 대 번쩍임 확인용)
+        marks += [spots] if spots and isinstance(spots, str) else []
         if log:
             log(f"쿨메신저 쪽지를 보냈습니다 ({via}에서 확인함, 받는 사람 {len(names)}명·첨부 {attached}개, "
                 f"걸린 초: {', '.join(marks)})")
@@ -566,6 +573,7 @@ def _attach_all(ui, compose, files, notes):
     for k, f in enumerate(files, 1):
         name = Path(f).name
         before = len(shown) if shown is not None else None
+        ui.attach_more = k < len(files)   # 12-22 뒤에 파일이 더 있으면 안내 창을 끝까지 기다리지 않음 (ComposeUI.attach_file)
         ui.attach_file(compose, f)
         end = time.monotonic() + ATTACH_SEEN_WAIT + (ATTACH_SEEN_MORE if k >= 3 else 0)
         while True:   # 첨부 줄이 그려질 때까지 잠깐
