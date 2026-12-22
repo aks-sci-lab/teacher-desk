@@ -8,6 +8,7 @@ import { showMenu } from '../ctxmenu.js';
 import { colLetter, isNumericText } from './xlsxcalc.js';
 import { buildFmtBar, openFormatDialog, toggleProp, setProp } from './xlsxfmtui.js';
 import { openFind } from './xlsxfind.js';
+import { saveAsXlsx } from './saveas.js';
 import { quickSort, openSort, openFilter } from './xlsxsort.js';
 import { toggleMerge, toggleFreeze, hideSel, unhideSel, sizeDialog, headMenuItems } from './xlsxlayout.js';
 import { insertSel, deleteSel, structMenuItems } from './xlsxstruct.js';
@@ -23,6 +24,7 @@ const XLSX_KEYS = [
         ['Ctrl+Enter', '선택 칸 모두에 같은 값'], ['Ctrl+; / Ctrl+Shift+;', '오늘 날짜 · 지금 시각'], ['Delete', '선택 칸 지우기'],
         ['오른쪽 아래 네모', '끌어서 채우기 (1·2·3, 1반·2반, 날짜, 요일)']]],
     ['서식', [['Ctrl+B / I / U', '굵게 · 기울임 · 밑줄'], ['Ctrl+1', '셀 서식 창'], ['Ctrl+Shift+1 / 3 / 5', '숫자 1,234.00 · 날짜 · 백분율']]],
+    ['파일', [['Ctrl+S', '저장'], ['F12', '다른 이름으로 저장 (폴더·이름 고르기, 원래 파일은 그대로)']]],
     ['수식·찾기', [['Alt+=', '자동 합계'], ['Ctrl+F / Ctrl+H', '찾기 · 바꾸기']]],
     ['줄·열', [['Ctrl+9 / Ctrl+0', '줄 · 열 숨기기 (Shift 같이 누르면 취소)'], ['Ctrl++ / Ctrl+-', '줄 · 열 넣기 · 지우기']]],
 ];
@@ -37,8 +39,9 @@ export function buildPanel(ed) {
         : ed.source === 'output' ? '만든 문서'
         : ed.source === 'local' ? '내 PC 파일 · 저장하면 만든 문서에'
         : '새 문서 — 저장하면 만든 문서에';
+    ed.whereEl = el('span.hwp-file-where', whereText);
     ed.stateEl = el('span.hwp-state', '불러오는 중…');
-    const head = fileHead(el('div.hwp-file-ico.xlsx-ico', 'XLSX'), [ed.titleInp, el('span.hwp-file-where', whereText), ed.stateEl], () => setFold(ed.wrap, true));
+    const head = fileHead(el('div.hwp-file-ico.xlsx-ico', 'XLSX'), [ed.titleInp, ed.whereEl, ed.stateEl], () => setFold(ed.wrap, true));
 
     // 빠른 줄: 한글 편집기와 같은 차례·이름 (단축키는 엑셀 그대로 — 다시 실행 Ctrl+Y)
     ed.saveBtn = toolBtn('save', '저장', 'Ctrl+S', () => ed.save(), { kind: 'big', cls: '.main' });
@@ -56,9 +59,10 @@ export function buildPanel(ed) {
         if (f) await (await import('./xlsxedit.js')).openLocalXlsxFile(f);
     }) });
     const fileGrp = group('파일', null, row(
+        ed.saveAsBtn = toolBtn('saveAs', '다른 폴더에', 'F12', () => saveAsXlsx(ed), { kind: 'named', tip: '다른 폴더에 저장 — 폴더와 이름을 골라 새 파일로. 원래 파일은 그대로 둬요' }),
         ed.exportBtn = toolBtn('download', '받기', '', () => ed.exportFile(), { tip: '지금 모양 그대로 내 PC 로 받기' }),
         toolBtn('folder', '불러오기', '', () => localIn.click(), { tip: '내 PC 의 다른 엑셀 파일 열기' }), localIn,
-        Object.assign(toolBtn('history', '판 기록', '', () => openVersions(ed),   // 옛 판은 업무 폴더 파일만 남음 → 다른 파일은 흐리게(까닭 풍선)
+        ed.verBtn = Object.assign(toolBtn('history', '판 기록', '', () => openVersions(ed),   // 옛 판은 업무 폴더 파일만 남음 → 다른 파일은 흐리게(까닭 풍선)
             { tip: inPlace(ed) ? '저장하기 전 옛 판 보기·되돌리기' : '판 기록은 업무 폴더에서 연 엑셀 파일에만 남아요' }), { disabled: !inPlace(ed) })),
         placeLine(ed));
     // 묶음: 탭 없이 모두 펼쳐 둠 (선생님 12-11 "카드 형태로 하지 말고 다 풀어놔") — 묶음마다 작은 단추 줄
@@ -175,6 +179,18 @@ export function promptRenameSheet(ed, idx) {
 // 12-10 점검 부장 어-7·정할 것 라: 업무 폴더 엑셀은 그 파일에 바로 저장('양식'·'서식' 폴더만 _고침 사본), 옛 판은 판 기록에서 되돌리기
 export function inPlace(ed) {
     return ed.source === 'folder' && !String(ed.src.path || '').split('/').slice(0, -1).some(d => d === '양식' || d === '서식');
+}
+
+// '다른 폴더에 저장' 한 뒤 막대 머리·판 기록을 새 파일 것으로
+export function syncHead(ed, path) {
+    const dir = path.split('/').slice(0, -1);
+    const form = dir.some(d => d === '양식' || d === '서식');
+    ed.titleInp.value = path.split('/').pop().replace(/\.xlsx$/i, '');
+    ed.titleInp.readOnly = true;   // 이름은 이제 그 파일 이름 (바꾸려면 다시 [다른 폴더에])
+    ed.titleInp.title = '저장하면 이 파일에 바로 저장돼요';
+    ed.whereEl.textContent = `업무 폴더${dir.length ? ` › ${dir.join(' › ')}` : ''} · 이 파일에 바로 저장`;
+    ed.verBtn.disabled = form;
+    if (!form) ed.verBtn.title = ed.verBtn.dataset.tip = '저장하기 전 옛 판 보기·되돌리기';
 }
 
 async function openVersions(ed) {

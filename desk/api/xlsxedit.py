@@ -284,12 +284,9 @@ def post_xlsxedit_open(app, q, body):
     return {"tmp_id": tmp_id, "name": name, "source": "local", "editable_existing": True, "sheets": sheets, "sha": _sha(raw), "xfs": xlsxedit.read_xfs_bytes(raw)}
 
 
-@api("POST", "/api/xlsxedit/save")
-def post_xlsxedit_save(app, q, body):
-    """저장: 기존 파일은 원본+diffs 패치, 새 파일은 write_blank. 편집기가 만든 파일만 덮어씁니다."""
+def out_bytes(app, body):
+    """화면이 보낸 고침(diffs) 또는 새 시트(sheets) → 저장할 .xlsx 내용 (저장·다른 폴더에 저장 saveas.py 가 같이 씀)."""
     source = text_field(body.get("source"), "원본 종류", 20, required=False) or "blank"
-    name = text_field(body.get("name"), "파일 이름", 200, required=False) or "새 엑셀.xlsx"
-
     if source in ("folder", "output", "local"):
         diffs = body.get("diffs")
         need(isinstance(diffs, list), "바뀐 칸 목록이 필요합니다")
@@ -299,15 +296,21 @@ def post_xlsxedit_save(app, q, body):
         if base_sha and base_sha != _sha(orig_bytes) and not body.get("as_copy"):
             raise ApiError(409, "그 사이 파일이 바뀌었어요(엑셀에서 고쳤거나 옛 판으로 되돌림). [다시 열기]나 [사본으로 저장]을 골라 주세요.")
         try:
-            out_bytes = xlsxpatch.patch(orig_bytes, diffs, _layouts(body), _ops(body))
+            return xlsxpatch.patch(orig_bytes, diffs, _layouts(body), _ops(body))
         except xlsx.XlsxError as e:
             raise ApiError(400, str(e))
-    elif source == "blank":
-        sheets = body.get("sheets")
-        need(isinstance(sheets, list) and len(sheets) > 0, "저장할 시트가 없습니다")
-        out_bytes = _blank_with_fmts(sheets, body.get("fmts"), _layouts(body))
-    else:
-        raise ApiError(400, "알 수 없는 저장 방식입니다")
+    need(source == "blank", "알 수 없는 저장 방식입니다")
+    sheets = body.get("sheets")
+    need(isinstance(sheets, list) and len(sheets) > 0, "저장할 시트가 없습니다")
+    return _blank_with_fmts(sheets, body.get("fmts"), _layouts(body))
+
+
+@api("POST", "/api/xlsxedit/save")
+def post_xlsxedit_save(app, q, body):
+    """저장: 기존 파일은 원본+diffs 패치, 새 파일은 write_blank. 편집기가 만든 파일만 덮어씁니다."""
+    source = text_field(body.get("source"), "원본 종류", 20, required=False) or "blank"
+    name = text_field(body.get("name"), "파일 이름", 200, required=False) or "새 엑셀.xlsx"
+    data = out_bytes(app, body)
 
     with _SAVE_LOCK:
         if source == "folder":
@@ -317,16 +320,24 @@ def post_xlsxedit_save(app, q, body):
             target_rel = text_field(body.get("target_path"), "저장 경로", 500, required=False) or ""
             as_copy = bool(body.get("as_copy"))
             if not as_copy and not hwpedit_api.is_form_rel(rel) and not (target_rel and target_rel != rel):   # 그 파일에 바로 (옛 판은 판 기록)
-                _write_in_place(app, rel, orig_p, out_bytes)
-                return {"ok": True, "where": "folder", "saved_as": orig_p.name, "path": rel, "target_path": rel, "in_place": True, "sha": _sha(out_bytes)}
+                _write_in_place(app, rel, orig_p, data)
+                return {"ok": True, "where": "folder", "saved_as": orig_p.name, "path": rel, "target_path": rel, "in_place": True, "sha": _sha(data)}
             if not as_copy and target_rel and _is_created(app, "folder", target_rel):
                 _, target = _resolve_in_folder(app, target_rel)
             else:
                 target = _unique_path(orig_p.parent, _clean_stem(orig_p.name), "_고침")
                 target_rel = target.resolve().relative_to(root).as_posix()
-            _atomic_write(target, out_bytes)
+            _atomic_write(target, data)
             _record_created(app, "folder", target_rel)
-            return {"ok": True, "where": "folder", "saved_as": target.name, "path": target_rel, "target_path": target_rel, "sha": _sha(out_bytes)}
+            return {"ok": True, "where": "folder", "saved_as": target.name, "path": target_rel, "target_path": target_rel, "sha": _sha(data)}
+
+        rel = text_field(body.get("target_path"), "저장 경로", 500, required=False) or ""
+        if source == "blank" and rel and not body.get("as_copy") and _is_created(app, "folder", rel):   # 새 엑셀을 '다른 폴더에' 저장한 뒤: 그 파일에 이어서
+            target = _folder_xlsx(app, rel)
+            if str(body.get("base_sha") or "") != _sha(target.read_bytes()):
+                raise ApiError(409, "그 사이 파일이 바뀌었어요(엑셀에서 고쳤거나 옛 판으로 되돌림). [다시 열기]나 [사본으로 저장]을 골라 주세요.")
+            _write_in_place(app, rel, target, data)
+            return {"ok": True, "where": "folder", "saved_as": target.name, "path": rel, "target_path": rel, "in_place": True, "sha": _sha(data)}
 
         out_dir = Path(_folderdoc_dir(app))
         out_dir.mkdir(parents=True, exist_ok=True)
@@ -336,9 +347,9 @@ def post_xlsxedit_save(app, q, body):
         else:
             suffix_tag = "_고침" if source == "output" else ""
             target = _unique_path(out_dir, _clean_stem(name), suffix_tag)
-        _atomic_write(target, out_bytes)
+        _atomic_write(target, data)
         _record_created(app, "output", target.name)
-        return {"ok": True, "where": "output", "saved_as": target.name, "output": target.name, "target_output": target.name, "sha": _sha(out_bytes)}
+        return {"ok": True, "where": "output", "saved_as": target.name, "output": target.name, "target_output": target.name, "sha": _sha(data)}
 
 
 @api("POST", "/api/xlsxedit/shiftcheck")

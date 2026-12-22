@@ -11,6 +11,7 @@ import * as CLIP from './hwpclip.js';
 import * as SYM from './hwpsymbol.js';
 import * as PG from './hwppage.js';
 import * as TV from './hwptable.js';
+import { saveAsHwp } from './saveas.js';
 import * as CODES from './hwpcodes.js';
 import * as TX from '../hwp/textops.js';
 import * as HO from '../hwp/hanops.js';
@@ -24,7 +25,7 @@ import { pickLocal } from './hwpedit.js';
 // 막대 아래 '⌨ 한글 단축키' 목록 (한컴 기본 단축키 표와 한 줄씩 맞춤)
 const APP = '(앱 전용 창에서)';   // 크롬 보통 탭에서는 브라우저가 먼저 가져가는 글쇠
 export const KEYS = [
-    ['파일', [['Alt+S · Ctrl+S', '저장 (원본은 그대로, _고침 새 파일)'], ['Alt+V', '다른 이름으로 저장 (내 PC 로 받기)'], ['Alt+O', '내 PC 에서 불러오기']]],
+    ['파일', [['Alt+S · Ctrl+S', '저장 (원본은 그대로, _고침 새 파일)'], ['Alt+V', '다른 이름으로 저장 (폴더·이름 고르기, 원래 파일은 그대로)'], ['Alt+O', '내 PC 에서 불러오기']]],
     ['편집', [['드래그 · Shift+방향키', '글자 범위 고르기 (두 번 누르면 낱말, 세 번 누르면 문단)'], ['F3', '블록 설정 — 방향키로 넓히기 (두 번 낱말, 세 번 문단, 네 번 전체)'],
         ['Ctrl+C · X · V', '고른 글 복사 · 잘라내기 · 붙여넣기'], ['Ctrl+A', '칸(또는 본문) 전체 고르기'], ['Ctrl+Z', '되돌리기'], ['Ctrl+Shift+Z', '다시 실행'],
         ['Ctrl+Y', '한 줄 지우기'], ['Alt+Y', '줄 뒤 지우기'], ['Ctrl+Delete · Ctrl+T', `낱말 지우기 · Ctrl+T 는 ${APP}`], ['Ctrl+Backspace', '앞 낱말 지우기 (표 칸에서는 줄 지우기)'],
@@ -175,7 +176,7 @@ export function editorKey(ed, e) {
     const ch = endChord(ed);
     if (ch && Date.now() - ch.at < CHORD_MS && !alt) return go(() => CHORDS[ch.kind].run(ed, c));
     if (alt && !ctrl && !shift) {
-        const m = { KeyV: () => ed.downloadCopy(), KeyO: () => pickLocal(), KeyL: () => ed.charDialog(), KeyT: () => ed.paraDialog(), KeyC: () => TT.formatCopy(ed),
+        const m = { KeyV: () => saveAsHwp(ed), KeyO: () => pickLocal(), KeyL: () => ed.charDialog(), KeyT: () => ed.paraDialog(), KeyC: () => TT.formatCopy(ed),
             KeyY: () => cut(ed, 'rest'), Insert: () => rowColDialog(ed, true), Delete: () => rowColDialog(ed, false) }[c];
         if (m) return go(m);
     }

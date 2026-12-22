@@ -11,6 +11,7 @@ import { fmtUndo } from './xlsxfmt.js';
 import { layoutUndo, hideSel } from './xlsxlayout.js';
 import { openFind } from './xlsxfind.js';
 import { structUndo, structKey } from './xlsxstruct.js';
+import { saveAsXlsx } from './saveas.js';
 
 const { MAX_ROWS, MAX_COLS } = XLSX_LIMITS;
 const PAGE_ROWS = 20;
@@ -373,6 +374,7 @@ export function onGridKey(ed, e) {
     const edit = fn => { e.preventDefault(); if (ed.viewing) return ed.viewHint(); fn(); };
 
     if (mod && k === 's') { e.preventDefault(); ed.save(); return; }
+    if (e.key === 'F12' && !mod && !e.altKey) { e.preventDefault(); saveAsXlsx(ed); return; }   // 엑셀: F12 다른 이름으로 저장
     if (mod && (k === 'y' || (k === 'z' && e.shiftKey))) return edit(() => historyStep(ed, true));
     if (mod && k === 'z') return edit(() => historyStep(ed, false));
     if (mod && k === 'c') { e.preventDefault(); copyRange(ed); return; }

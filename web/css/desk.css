@@ -2245,6 +2245,11 @@ body.desk-file-dragging #app.dock-float #dock-rail .dock-rail-tab { background: 
 .fp-find { width: 100%; box-sizing: border-box; padding: var(--sp-2); border: 1px solid var(--line); border-radius: var(--r-sm); font: inherit; font-size: var(--t-sm); }
 .fp-newbtn { margin-top: var(--sp-2); padding: var(--sp-2); border: 0; border-radius: var(--r-sm); background: none; color: var(--accent); font: inherit; font-size: var(--t-sm); text-align: left; cursor: pointer; }
 .fp-newbtn:hover { background: var(--accent-soft); }
+.fp-name-row { display: flex; align-items: center; gap: var(--sp-1); }   /* 편집기 '다른 폴더에 저장': 이름 칸 + .hwpx */
+.fp-name-row > span { flex: none; }
+.fp-hint { margin: var(--sp-1) 0 0; }
+.fp-warn { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); margin-top: var(--sp-1); padding: var(--sp-2); border-radius: var(--r-sm); background: var(--warn-soft); font-size: var(--t-sm); }
+.fp-warn[hidden] { display: none; }
 .fp-new { display: flex; gap: var(--sp-2); align-items: center; margin-top: var(--sp-1); }
 .st-files { margin: 0 0 var(--sp-1); }
 .st-people { display: flex; flex-wrap: wrap; gap: var(--sp-1); margin-bottom: var(--sp-2); }
