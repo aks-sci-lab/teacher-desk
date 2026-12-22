@@ -32,18 +32,19 @@ def get_uploadpick_suggest(app, q, body):
 def get_uploadpick_file(app, q, body):
     from urllib.parse import quote
 
-    from .. import fileopened, filetags
+    from .. import cloudfs, fileopened, filetags
     rel = text_field(q.get("path"), "파일", 500, required=True)
     try:
         p = filetags.file_path(app.db, app.config["folderdoc_folder"], rel)
     except filetags.TagError as e:
         raise ApiError(400, str(e))
     need(p.stat().st_size <= FILE_MAX, "파일이 너무 큽니다 (50MB 초과)", 413)
+    data = cloudfs.read_bytes(p)   # 먼저 읽고, 읽힌 파일만 '연 파일'·배우기에 적음
     fileopened.record(app.db, rel, "upload")
     kind = text_field(q.get("kind"), "종류", 30) or ""
     if kind:   # 12-08 배우기: 이 올리는 곳에서 고른 파일은 다음 추천에서 앞으로 (이 PC 에만 기록)
         from .. import filefeedback, uploadsuggest
         filefeedback.record(app.db, rel, True, "upload", uploadsuggest.feedback_terms(kind), how="pick")
-    return 200, p.read_bytes(), "application/octet-stream", {
+    return 200, data, "application/octet-stream", {
         "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff",
         "Content-Disposition": "attachment; filename*=UTF-8''" + quote(p.name)}

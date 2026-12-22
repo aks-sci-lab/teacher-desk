@@ -198,7 +198,43 @@ class StoreTests(unittest.TestCase):
         got = evalplan_src.find_last_year(self.db, "/work", {"name": "통합과학1", "grade": "1학년"}, 2027)
         self.assertEqual([f["name"] for f in got], ["2026 통합과학1 평가계획서.hwpx", "통합과학 수행평가 계획.hwp"])
         self.assertEqual(got[0]["year"], 2026)
+        self.assertEqual([f["empty"] for f in got], [False, False])
+        # 12-22 이름만 있고 내용이 이 PC 에 없는 파일은 뒤로, 표시
+        self.db.execute("UPDATE folder_files SET error = '열지 못함 (Invalid argument)' WHERE path = ?", (rows[0][0],))
+        got = evalplan_src.find_last_year(self.db, "/work", {"name": "통합과학1", "grade": "1학년"}, 2027)
+        self.assertEqual([(f["name"], f["empty"]) for f in got], [("통합과학 수행평가 계획.hwp", False), ("2026 통합과학1 평가계획서.hwpx", True)])
         self.assertEqual(evalplan_src.find_last_year(self.db, "", {"name": "통합과학1"}, 2027), [])
+
+    def test_find_newest_similar_first(self):
+        """12-22 선생님 "비슷한 파일중 가장 최신을 우선 추천" — 진짜 폴더(하위 폴더·색인에 없는 파일 포함)."""
+        import os
+        root = self.dir / "work"
+        def put(rel, mtime):
+            p = root / rel
+            p.parent.mkdir(parents=True, exist_ok=True)
+            p.write_text("x", encoding="utf-8")
+            os.utime(p, (mtime, mtime))
+        put("2025학년도/협의회/2025학년도 1학기 물리학1 평가계획서(최종수정).hwp", 1.744e9)
+        put("2025학년도/협의회/2025학년도 1학기 물리학1 평가계획서(수정).hwp", 1.748e9)
+        put("2025학년도/평가/2025학년도 2학기 물리학1 평가계획서.hwp", 1.740e9)   # 고친 날은 앞이어도 학기가 뒤
+        put("2026학년도/평가/2026학년도 2학기 물리학 실험 평가계획서.hwp", 1.78e9)
+        put("2027/2027학년도 고급물리학 평가계획서.hwp", 1.79e9)                # 이름이 겹칠 뿐인 과목은 뒤로
+        put("_중복격리/2026학년도 물리학1 평가계획서.hwp", 1.79e9)
+        names = lambda: [(f["name"], f["empty"]) for f in evalplan_src.find_last_year(self.db, str(root), {"name": "물리학1"}, 2026)]   # noqa: E731
+        self.assertEqual(names(), [("2025학년도 2학기 물리학1 평가계획서.hwp", False), ("2025학년도 1학기 물리학1 평가계획서(수정).hwp", False),
+                                   ("2025학년도 1학기 물리학1 평가계획서(최종수정).hwp", False)])
+        self.assertEqual(self.db.one("SELECT COUNT(*) AS n FROM folder_files")["n"], 5)   # 새로 찾은 것도 열 수 있게 색인에 (격리 폴더 빼고)
+        # 물리학1 이 모두 이름만 있으면 내용 있는 비슷한 과목이 먼저, 이름만 있는 것은 뒤에
+        self.db.execute("UPDATE folder_files SET error = '열지 못함 (Invalid argument)' WHERE path LIKE '%물리학1%'")
+        self.assertFalse(names()[0][1])   # 지금 열리면 예전 오류 기록은 믿지 않음
+        real = Path.open
+        def broken(p, *a, **k):
+            if "물리학1" in p.name:
+                raise OSError(22, "Invalid argument")
+            return real(p, *a, **k)
+        with patch.object(Path, "open", broken):
+            self.assertEqual([n for n, e in names() if not e], ["2026학년도 2학기 물리학 실험 평가계획서.hwp", "2027학년도 고급물리학 평가계획서.hwp"])
+            self.assertEqual([e for _, e in names()], [False, False, True, True, True])
 
     def test_old_db_gets_columns(self):
         import sqlite3

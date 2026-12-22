@@ -79,3 +79,15 @@ test('B3 화면 파일은 브라우저 확인 상자 대신 앱 확인 창 (평�
     walk(WEB);
     assert.deepEqual(left, []);
 });
+
+test('같은 알림은 쌓이지 않고 하나만, 다른 알림·단추 있는 알림은 그대로 (12-22)', () => {
+    const ctx = loadUi('2026-12-22T13:00:00');
+    const box = makeEl('div');
+    box.append = k => { box.children.push(k); k.remove = () => { box.children = box.children.filter(x => x !== k); }; };
+    ctx.document.getElementById = () => box;
+    ctx.setTimeout = () => 0;
+    const n = src => { vm.runInContext(src, ctx); return box.children.length; };
+    assert.equal(n("toast('못 읽음', 'error'); toast('못 읽음', 'error'); toast('못 읽음', 'error')"), 1);
+    assert.equal(n("toast('다른 알림')"), 2);
+    assert.equal(n("toast('지움', 'info', 1, { action: { label: '되돌리기' } }); toast('지움', 'info', 1, { action: { label: '되돌리기' } })"), 4);
+});

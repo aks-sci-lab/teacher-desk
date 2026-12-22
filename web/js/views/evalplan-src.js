@@ -5,7 +5,7 @@
 // - 넣은 줄은 표에서 왼쪽 파란 띠 + '파일에서'·'AI' 표시. 선생님이 줄을 고치면 표시가 없어짐(서버 desk/evalplan_src.py).
 // - 기준은 계획서 표. 표의 값으로 학교 양식 빈칸을 채워 결재용 파일 만들기는 다음 PR(문서 작성 [🪄 빈칸 모두 채우기]).
 import { api } from '../api.js';
-import { el, toast, guarded, modal, askConfirm, emptyState } from '../ui.js';
+import { el, toast, guarded, oneAtATime, modal, askConfirm, emptyState } from '../ui.js';
 import { openUploadPick } from '../uploadpick.js';
 import { josa } from '../josa.js';
 
@@ -158,12 +158,19 @@ export function srcLine(ctx) {
 export function lastYearList(ctx) {
     const box = el('div.gd-found', { hidden: true });
     api.get(`/api/evalplan/plan/${ctx.plan.id}/lastyear`).then(r => {
+        if (!r.files?.some(f => !f.empty)) box.dispatchEvent(new Event('found-none'));   // 빈 양식 단추를 눈에 띄게
         if (!r.files?.length) return;
         const peeked = new Set();
-        const start = f => guarded(async () => {
-            const res = await api.get(`/api/uploadpick/file?${new URLSearchParams({ path: f.path, kind: 'eval-plan' })}`);
+        const start = f => oneAtATime(guarded(async () => {
+            let res;
+            try {
+                res = await api.get(`/api/uploadpick/file?${new URLSearchParams({ path: f.path, kind: 'eval-plan' })}`);
+            } catch (e) {
+                box.dispatchEvent(new Event('found-none'));   // 못 읽으면 막히지 않게 빈 양식 단추를 눈에 띄게
+                throw e;
+            }
             await sendSrc(new File([await res.arrayBuffer()], f.name), ctx, { side: !peeked.has(f.path) });
-        });
+        }));
         // 미리 보기 창 머리 아래에도 [이걸로 시작] (노트북에서는 창이 목록을 덮음)
         const peek = f => guarded(async () => {
             const tab = await (await import('./fileview.js')).openDocument({ path: f.path, name: f.name, ext: (f.name.match(/\.[^.]+$/) || [''])[0] }, { winMode: 'right' });
@@ -174,13 +181,17 @@ export function lastYearList(ctx) {
                 el('button.btn.small.primary', { type: 'button', onclick: start(f) }, '이걸로 시작'));
             tab.win?.setAction(tab.winAction());
         });
-        box.append(el('b.gd-found-h', '작년 계획서를 찾았어요'),
-            ...r.files.map((f, i) => el('div.gd-found-row',
+        // empty: 이름만 있고 내용이 이 PC 에 없는 파일(12-22) — 단추 대신 까닭, 원본을 끌어 놓게 안내
+        const gone = r.files.filter(f => f.empty).length;
+        box.append(el('b.gd-found-h', gone === r.files.length ? '계획서 이름은 찾았지만 내용이 이 PC 에 없어요' : '업무 폴더에서 비슷한 계획서를 찾았어요 (최신 먼저)'),
+            ...r.files.map((f, i) => el(`div.gd-found-row${f.empty ? '.gone' : ''}`,
                 el('button.gd-found-name', { type: 'button', onclick: peek(f), title: `${f.dir ? `${f.dir}/` : ''}${f.name} · 누르면 오른쪽에 미리 보기` },
                     `📄 ${f.name}`, f.year ? el('small', ` ${f.year}학년도`) : null),
-                el(`button.btn.small${i === 0 ? '.primary' : ''}`, { type: 'button', onclick: start(f) }, '이걸로 시작'))));
+                f.empty ? el('span.gd-found-gone', '내용 없음')
+                    : el(`button.btn.small${i === 0 ? '.primary' : ''}`, { type: 'button', onclick: start(f) }, '이걸로 시작'))),
+            gone ? el('p.gd-found-hint', "'내용 없음' 파일은 이름만 남아 있어요. 원본을 업무 폴더에 다시 넣거나 이 칸에 끌어 놓아 주세요. 없으면 [빈 양식으로 시작]을 누르세요.") : '');
         box.hidden = false;
-    }).catch(() => { /* 못 찾으면 끌어 놓기 칸만 */ });
+    }).catch(() => box.dispatchEvent(new Event('found-none')));   // 못 찾으면 끌어 놓기 칸과 빈 양식 단추만
     return box;
 }
 

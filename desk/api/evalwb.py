@@ -326,7 +326,7 @@ def evalplan_source_get(app, q, body, pid):
 
 @api("GET", r"/api/evalplan/plan/(\d+)/lastyear")
 def evalplan_lastyear(app, q, body, pid):
-    """빈 계획서 화면에 보일 이 과목의 작년 평가계획서 후보(업무 폴더 색인만 읽음, 파일은 열지 않음)."""
+    """빈 계획서 화면에 보일 이 과목 평가계획서 후보(업무 폴더에서 이름으로 찾음, 최신 먼저)."""
     plan = _plan(evalplan._plan_row, app.db, _id(pid))
     sub = _plan(evalplan.get_subject, app.db, plan["subject_id"])
     return {"files": evalplan_src.find_last_year(app.db, app.config["folderdoc_folder"], sub, plan["year"])}

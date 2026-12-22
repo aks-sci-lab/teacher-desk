@@ -18,7 +18,7 @@ import time
 from http.server import BaseHTTPRequestHandler
 from urllib.parse import parse_qs, unquote, urlparse
 
-from . import applog, capture as capture_mod, cloudsync, examgate, gdrive, neisfill, visits, webhost, window as window_mod
+from . import applog, capture as capture_mod, cloudfs, cloudsync, examgate, gdrive, neisfill, visits, webhost, window as window_mod
 from .config import APP_DIR
 
 mimetypes.add_type("text/javascript", ".mjs")   # 0.6.120 pdf.js (윈도우 레지스트리가 모를 수 있음)
@@ -327,11 +327,18 @@ def make_handler(app):
             except (ConnectionAbortedError, BrokenPipeError, ConnectionResetError) as e:
                 # 답을 쓰기 전에 브라우저(확장 프로그램) 탭이 닫힘: 오류가 아니므로 한 줄만 남기고 조용히 끝냄
                 applog.event("server", f"연결이 먼저 끊김 {log_path(urlparse(self.path).path)}", "info", error=type(e).__name__)
+            except cloudfs.UnreadableFile as e:   # 업무 폴더 파일을 못 읽음: 까닭과 할 일을 우리말로 (기록엔 파일 이름 없이 오류만)
+                applog.event("server", f"파일을 읽지 못함 {log_path(urlparse(self.path).path)}", "warn", error=type(e.__cause__).__name__,
+                             errno=e.__cause__.errno, winerror=getattr(e.__cause__, "winerror", None))
+                self.send_json(409, {"error": str(e)})
             except Exception as e:  # 예상 못 한 오류도 화면에 알림
                 applog.exception("server", f"서버 오류 {log_path(urlparse(self.path).path)}", e)
                 app.db.log(f"서버 오류: {type(e).__name__}: {e}", "error")
                 try:
-                    self.send_json(500, {"error": f"서버 오류: {type(e).__name__}"})
+                    # 파일 오류는 영어 이름 대신 할 일을 (주소·연결 오류도 OSError 라 파일 것만)
+                    file_err = type(e) in (OSError, PermissionError, FileNotFoundError)
+                    self.send_json(500, {"error": "파일을 읽거나 저장하지 못했어요. 다른 프로그램에서 열어 둔 파일이면 닫고 다시 해 주세요."
+                                         if file_err else f"서버 오류: {type(e).__name__}"})
                 except (ConnectionAbortedError, BrokenPipeError, ConnectionResetError):
                     pass   # 알려 줄 상대가 이미 없음
 
