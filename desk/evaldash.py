@@ -14,7 +14,7 @@ import json
 import re
 from datetime import date, datetime, timedelta
 
-from . import evalexport, evalplan, evalrun, evalselfseat
+from . import evalexport, evalplan, evalrun, evalselfseat, evalterm
 
 STATUSES = ("", "인정", "미인정", "재응시")
 
@@ -185,13 +185,14 @@ def _headline(rows, kind):
 
 
 def board(db, year=None, term=None, today=None, config=None):
-    """→ {year, term, now, cards:[...], counts:{grading, week, absent, empty}, todo:[이 학기 칸이 없는 과목]}."""
+    """→ {year, term, now, cards:[...], counts:{grading, week, absent, empty}, todo:[이 학기 칸이 없는 과목], others:[다른 학기 과목], terms:{과목: 학기 수}}."""
     y0, t0 = evalplan.current_term()
     year, term = int(year or y0), int(term or t0)
     today = today or date.today()
     cards = []
     exams = evalexport.list_evals(db)
-    for sub in evalplan.list_subjects(db):
+    subjects = evalterm.subjects_in(db, year, term)   # 고른 학기에 가르치는 과목만(12-22 "학기 구분도 필요해")
+    for sub in subjects:
         plan = db.one("SELECT * FROM eval_plan WHERE subject_id = ? AND year = ? AND term = ?", (sub["id"], year, term))
         if not plan:
             continue
@@ -248,8 +249,10 @@ def board(db, year=None, term=None, today=None, config=None):
     }
     # 이 학기 계획서에 내 수행평가 줄이 아직 없는 과목 → 브리핑에 '평가계획서 쓰기' 줄로(12-22 "과목 생성하고 평가 계획서 작성부터 순서대로")
     has = {c["subject_id"] for c in cards if c.get("subject_id")}
-    todo = [{"id": s["id"], "name": s["name"], "grade": s["grade"]} for s in evalplan.list_subjects(db) if s["id"] not in has]
-    return {"year": year, "term": term, "now": [y0, t0], "cards": cards, "counts": counts, "todo": todo}
+    todo = [{"id": s["id"], "name": s["name"], "grade": s["grade"]} for s in subjects if s["id"] not in has]
+    return {"year": year, "term": term, "now": [y0, t0], "cards": cards, "counts": counts, "todo": todo,
+            "others": evalterm.others(db, year, term),
+            "terms": {s["id"]: len(evalterm.terms_of(db, s["id"])) for s in subjects}}
 
 
 def set_absence(db, area_id, cls, no, status, retake=""):

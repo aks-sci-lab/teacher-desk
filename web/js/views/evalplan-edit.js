@@ -37,15 +37,15 @@ function segPick(options, value, onPick) {
     return { node: el('div.seg.ep-seg', btns), get value() { return cur; } };
 }
 
-// 과목 더하기·고치기 팝업. onDeleted 가 있으면 [과목 지우기]
-export function editSubject(s, onSaved, onDeleted) {
+// 과목 더하기·고치기 팝업. onDeleted 가 있으면 [과목 지우기](30일 보관함 → 알림 [되돌리기]). term = 새 과목을 넣을 학기 {year, term}
+export function editSubject(s, onSaved, onDeleted, term = null) {
     const name = text(s?.name, { maxLength: 40, placeholder: '예) 통합과학1' });
     const grade = text(s?.grade, { maxLength: 20, placeholder: '예) 1학년' });
     const classes = text(s?.classes, { maxLength: 60, placeholder: '예) 1~10반' });
     const teachers = text(s?.teachers, { maxLength: 100, placeholder: '없으면 비워 두기 · 여럿이면 쉼표' });
     const save = guarded(async () => {
         if (!name.value.trim()) { name.focus(); toast('과목 이름을 써 주세요.', 'error'); return; }
-        const body = { name: name.value, grade: grade.value, classes: classes.value, teachers: teachers.value };
+        const body = { name: name.value, grade: grade.value, classes: classes.value, teachers: teachers.value, ...(s ? {} : term || {}) };
         const r = s ? await api.put(`/api/evalplan/subject/${s.id}`, body) : await api.post('/api/evalplan/subject', body);
         m.close();
         toast(s ? '과목 정보를 고쳤어요.' : `${josa(`'${r.name}'`, '을')} 더했어요. 이 학기 평가계획서를 써 보세요.`);
@@ -53,11 +53,15 @@ export function editSubject(s, onSaved, onDeleted) {
     });
     const remove = guarded(async () => {
         const ok = await askConfirm({ title: '과목 지우기', ok: '과목 지우기', danger: true,
-            message: `'${s.name}' 과목과 학기마다의 계획서·영역 줄을 지울까요?\n만든 평가(블록·답)는 지우지 않고 '계획서에 안 붙은 평가' 로 옮겨요.` });
+            message: `'${s.name}' 과목과 학기마다의 계획서·영역 줄을 지울까요?\n만든 평가(블록·답)는 지우지 않고 '계획서에 안 붙은 평가' 로 옮겨요.\n30일 안에는 되돌릴 수 있어요.` });
         if (!ok) return;
-        await api.del(`/api/evalplan/subject/${s.id}`);
+        const r = await api.del(`/api/evalplan/subject/${s.id}`);
         m.close();
-        toast('과목을 지웠어요. 평가는 남겨 두었어요.');
+        toast('과목을 지웠어요. 평가는 남겨 두었어요.', 'info', 9000, { action: { label: '되돌리기', onClick: guarded(async () => {
+            await api.post('/api/evalterm/restore', { id: r.trash_id });
+            toast('되돌렸어요.');
+            await onSaved?.(s);
+        }) } });
         await onDeleted?.();
     });
     const m = modal({

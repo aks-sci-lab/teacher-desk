@@ -157,3 +157,13 @@
 .eb-todo .eb-sub-name { padding-top: .3em; padding-bottom: .3em; }
 /* 반 칸이 낮을 때 결시 칩이 있으면 상태 글은 빼고(색으로 보임) 칩이 글을 덮지 않게 */
 @media (max-height: 1200px) { .eb-cls:has(.ed-abs-line) .eb-cls-st { display: none; } }
+/* 과목 메뉴 ⋯ (12-22 과목 지우기·학기 구분): 이름 옆 옅은 단추, 이름 칸 오른쪽 클릭도 같은 창 */
+.eb-sub-title { display: flex; align-items: flex-start; gap: .2em; min-width: 0; }
+.eb-sub-title b { flex: 1 1 auto; min-width: 0; }
+.eb-more { flex: none; border: 0; background: none; font: inherit; font-size: 1em; line-height: 1; padding: .05em .25em; border-radius: var(--r-sm);
+    color: var(--muted); cursor: pointer; transition: background-color .15s ease, color .15s ease; }
+.eb-more:hover, .eb-more:focus-visible { background: var(--surface-2); color: var(--ink); outline: none; }
+.ed-pop-item.danger b { color: var(--danger); }
+.eb-others { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: .3em .4em; max-width: 40em; font-size: max(var(--t-min), .85em); }
+.eb-others > span { color: var(--muted); margin-right: .2em; }
+.eb-others .chip small { color: var(--muted); font-size: max(var(--t-min), .85em); }

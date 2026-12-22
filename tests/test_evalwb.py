@@ -289,9 +289,15 @@ if __name__ == "__main__":
         self.assertEqual(self.req("POST", f"/api/evalplan/plan/{pid}/order", {"ids": [a["id"]]})[0], 200)
         self.assertEqual(self.req("POST", f"/api/evalplan/plan/{pid}/order", {"ids": [1, 2, 3]})[0], 400)
         self.assertEqual(self.req("DELETE", f"/api/evalplan/area/{a['id']}")[0], 200)
-        self.assertEqual(self.req("DELETE", f"/api/evalplan/subject/{s['id']}")[0], 200)
+        st, u = self.req("GET", f"/api/evalterm/usage?subject={s['id']}")
+        self.assertEqual((st, u["drafts"], u["open"]), (200, 2, []))
+        st, gone = self.req("DELETE", f"/api/evalplan/subject/{s['id']}")
+        self.assertEqual(st, 200)
         loose = {x["id"] for x in self.req("GET", "/api/evalhome")[1]["loose"]}
         self.assertTrue({d["id"], d2["id"]} <= loose)              # 평가는 지우지 않음
+        self.assertEqual(self.req("POST", "/api/evalterm/restore", {"id": gone["trash_id"]})[0], 200)   # 30일 안엔 되돌리기
+        self.assertEqual(self.req("GET", "/api/evalhome")[1]["subjects"][0]["name"], "물리학")
+        self.assertEqual(self.req("POST", "/api/evalterm/leave", {"subject": s["id"]})[0], 400)   # 학기 없이 빼기 안 됨
         self.assertEqual(self.req("GET", "/api/evalhome?subject=x")[0], 400)
 
 
