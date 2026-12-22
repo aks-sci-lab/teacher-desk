@@ -120,24 +120,37 @@ def _select_lines(text, question, budget):
     return head + "\n…(중간 생략, 질문과 관련된 줄)\n" + "\n".join(picked)
 
 
-def attach_context(attachments, question="", budget=ATTACH_CHARS):
-    """채팅창에 첨부한 파일 목록 → AI 프롬프트에 붙일 글."""
+def _shares(sizes, budget):
+    """예산 나누기: 짧은 것은 통째로, 남은 자리는 긴 것끼리 고르게."""
+    out, left = [0] * len(sizes), budget
+    for n, i in enumerate(sorted(range(len(sizes)), key=lambda i: sizes[i])):
+        out[i] = min(sizes[i], max(0, left) // (len(sizes) - n))
+        left -= out[i]
+    return out
+
+
+def _fit(text, question, budget):
+    """예산에 맞춰 추림. 시트가 여럿인 엑셀은 시트마다 자리를 나눔 (앞 시트만 가고 뒤 시트가 통째로 빠지지 않게, 2026-12-22)."""
+    sheets = [s for s in re.split(r"(?m)^(?=\[시트: )", text) if s.strip()]
+    if len(text) <= budget or len(sheets) < 2:
+        return _select_lines(text, question, budget)
+    return "\n".join(_select_lines(s, question, n) for s, n in zip(sheets, _shares([len(s) for s in sheets], budget)))
+
+
+def attach_blocks(attachments, question="", budget=ATTACH_CHARS):
+    """채팅창에 첨부한 파일 목록 → (AI 프롬프트에 붙일 글, [{"name", "chars": 읽은 글자, "sent": 보낸 글자}])."""
     valid = [a for a in (attachments or []) if isinstance(a, dict) and isinstance(a.get("text"), str) and a["text"].strip()]
     valid = valid[:ATTACH_MAX_FILES]
-    if not valid:
-        return ""
-    each = max(800, budget // len(valid))
-    blocks = []
-    used = 0
+    heads = []
     for a in valid:
-        name = _clip(a.get("name") or "첨부파일", 80)
         kind = _clip(a.get("kind") or "", 16)
-        remain = budget - used
-        if remain < 200:
-            break
-        allow = min(each, remain)
-        body = _select_lines(a["text"], question, allow)
-        head = f"=== 첨부 파일: {name}" + (f" ({kind})" if kind else "") + " ==="
-        blocks.append(f"{head}\n{body}")
-        used += len(head) + len(body) + 3
-    return "\n\n".join(blocks)
+        heads.append(f"=== 첨부 파일: {_clip(a.get('name') or '첨부파일', 80)}" + (f" ({kind})" if kind else "") + " ===")
+    texts = [a["text"].strip() for a in valid]
+    shares = _shares([len(t) for t in texts], budget - sum(len(h) + 3 for h in heads))
+    bodies = [_fit(t, question, n) for t, n in zip(texts, shares)]
+    return ("\n\n".join(f"{h}\n{b}" for h, b in zip(heads, bodies)),
+            [{"name": a.get("name") or "첨부파일", "chars": len(t), "sent": min(len(t), len(b))} for a, t, b in zip(valid, texts, bodies)])
+
+
+def attach_context(attachments, question="", budget=ATTACH_CHARS):
+    return attach_blocks(attachments, question, budget)[0]

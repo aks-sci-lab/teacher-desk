@@ -65,3 +65,13 @@ def ai_docput(app, q, body):
         return docput.plan(app.db, app.config, doc, question, answer, cells, ids, mode=mode, doc_text=doc_text, tables=tables)
     except docput.DocPutError as e:
         raise ApiError(400, str(e)) from e
+
+
+# ---------------- 2026-12-22 참고 파일 고르기 (공통 부품, desk/refpick.py · web/js/refpick.js) ----------------
+@api("POST", "/api/ai/refs")
+def ai_refs(app, q, body):
+    """질문 → 자료가 필요한지와 업무 폴더 추천 파일. AI 를 부르지 않고 색인만 봄."""
+    from .. import refpick
+    question = text_field(body.get("question"), "질문", 2000, True)
+    menu = body.get("menu") if isinstance(body.get("menu"), str) else ""
+    return refpick.suggest(app.db, app.config["folderdoc_folder"], question, menu, names=[s["name"] for s in app.db.students()])
