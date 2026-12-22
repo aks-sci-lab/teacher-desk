@@ -73,7 +73,10 @@ class MixedReleaseTests(unittest.TestCase):
         self.assertLess(files, s.index("-eq 40"))
 
     def test_release_uploads_a_versioned_zip_before_telling_the_app(self):
-        yml = (ROOT / ".github/workflows/desk-portable.yml").read_text(encoding="utf-8")
+        wf_path = ROOT / ".github" / "workflows" / "desk-portable.yml"
+        if not wf_path.is_file():
+            self.skipTest("윈도우 ZIP 안에는 .github 가 없음 (저장소 시험에서 확인)")
+        yml = wf_path.read_text(encoding="utf-8")
         order = [yml.index(x) for x in ('"zip": "%s.zip"', 'upload desk-latest "dist/$name.zip"', 'upload desk-latest "dist/$name.json.sig"',
                                         "upload desk-latest dist/latest.json --clobber")]
         self.assertEqual(order, sorted(order))
