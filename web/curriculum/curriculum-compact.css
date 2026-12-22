@@ -182,16 +182,16 @@
 .cm-section + .cm-section { margin-top: 16px; }
 .cm-list ul { margin: 6px 0 0; padding: 0; list-style: none; }
 .cm-row { padding: 8px 4px; border-top: 1px solid #e0e6f2; }
-.cm-main { display: grid; grid-template-columns: auto 76px minmax(0, 1fr); align-items: baseline; gap: 8px; cursor: pointer; }
-.cm-row.is-plain .cm-main { grid-template-columns: 76px minmax(0, 1fr); cursor: default; }
+.cm-main { display: grid; grid-template-columns: auto 88px minmax(0, 1fr); align-items: baseline; gap: 8px; cursor: pointer; }
+.cm-row.is-plain .cm-main { grid-template-columns: 88px minmax(0, 1fr); cursor: default; }
 .cm-main input { width: 18px; height: 18px; margin: 0; align-self: center; }
 .cm-kind { padding: 1px 6px; border-radius: 999px; background: #f1f4fa; color: #3c4a66; text-align: center; white-space: nowrap; }
 .cm-what strong { font-size: 15px; }
 .cm-what > span { color: #52617f; }
 .cm-what .cm-change { margin-left: 6px; font-size: 14px; }
 .cm-change b { color: #1550a8; }
-.cm-reason, .cm-quote, .cm-selects { margin: 4px 0 0 110px; }
-.cm-row.is-plain :is(.cm-reason, .cm-quote) { margin-left: 84px; }
+.cm-reason, .cm-quote, .cm-selects { margin: 4px 0 0 122px; }
+.cm-row.is-plain :is(.cm-reason, .cm-quote) { margin-left: 96px; }
 .cm-list > .ph-done { margin-bottom: 12px; }
 .cm-reason { color: #6f4300; }
 .cm-quote { color: #52617f; }

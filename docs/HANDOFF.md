@@ -29,7 +29,7 @@
 - 주의: `pass/`·Firebase 규칙이 바뀌면 따로 머지 + 선생님 규칙 다시 게시, 평가가 열린 시간엔 머지 안 함. 스킬 `td-exam-app`.
 
 ## 교육과정
-- 지금: 원본이 `web/curriculum`, 자료 원본은 PC(C2-5), 수강신청 Firebase. 학급 편성 계산 `homeroom-assign.js`·6단계 [올해 파일 올리기] `yearfile-*.js`, 편제표 [변경 이력] `plan-history.js`·[협의록 반영] `minutes-*.js`.
+- 지금: 원본이 `web/curriculum`, 자료 원본은 PC(C2-5), 수강신청 Firebase. 학급 편성 `homeroom-assign.js`·6단계 [올해 파일 올리기] `yearfile-*.js`, 편제표 [변경 이력] `plan-history.js`·[협의록 반영] `minutes-*.js`·[폐강 과목 빼기] `closed-courses.js`.
 - 다음: G2 학급 편성 팝업 `homeroom-view.js`(개발자 모드) 학교 PC 확인 → 쓰는 화면으로. G4 보고서. 성적·분리 묶음은 `store.homeroom` 에만(이름 없음).
 - 주의: 학교 PC 에서 '규칙 다시 게시' 경고가 없는지 확인 남음. Supabase 프로젝트 멈춤·curriculum-planner 보관은 선생님 승인 뒤. 스킬 `td-curriculum`.
 

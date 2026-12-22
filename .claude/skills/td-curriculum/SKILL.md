@@ -57,7 +57,11 @@ python -m unittest tests.test_curriculum_names -v   # 자료 이름 지킴이
 ## 교과 협의록 반영 (2026-12-22)
 - AI 읽기 `desk/curminutes.py`(동작 이름 `ACTIONS`) ↔ 맞춰 보기 `minutes-plan.js`(`MINUTES_KINDS`) 는 이름이 같아야 한다. 동작을 더하면 둘 다 + 지시문 `RULES`.
 - `MinutesAsk` = 선생님이 정하면 되는 것. `need` 가 `year`·`group` 이면 그 줄에 고르기 칸이 생긴다.
-- 시험용 가짜 편제표는 `tests/curriculum/minutes-plan.test.cjs`. 눌러 볼 때는 `ai.ask` 를 바꿔치기한 뒤 `desk.py` 를 `runpy` 로 켜면 진짜 AI 없이 된다. Playwright `setInputFiles` 는 한글 파일 이름 길이면 조용히 안 될 수 있으니 `{name, mimeType, buffer}` 로 넣는다.
+- 시험용 가짜 편제표는 `tests/curriculum/helpers/plan-context.cjs`. 눌러 볼 때는 `ai.ask` 를 바꿔치기한 뒤 `desk.py` 를 `runpy` 로 켜면 진짜 AI 없이 된다. Playwright `setInputFiles` 는 한글 파일 이름 길이면 조용히 안 될 수 있으니 `{name, mimeType, buffer}` 로 넣는다.
+
+## 폐강 과목 빼기 (2026-12-22)
+- `closed-courses.js`: `annualClosedCohorts` 가 `buildAnnualPlan`(app.js) 안에 낀다. 전학년 표를 만드는 새 길을 더하면 여기도 거쳐야 폐강 과목이 되살아나지 않는다.
+- `buildAnnualCurriculumDataLayout` 은 같은 과목의 둘째 행을 `과목@2` 로 구분한다.
 
 ## 웹 수강신청 Firebase (C2, 2026-12-08~)
 - 교사 쪽 일은 데스크 서버 `desk/coursecloud.py`(평가 클라우드 `EvalCloud` 연결·REST 도우미를 빌려 씀), 길 `/api/coursecloud`(action: create·open·close·pull·results·codes·release·reissue·select·next_round·usage·delete). 교육과정 창은 데스크 API 만 부름 — 브라우저에 클라우드 열쇠 없음.

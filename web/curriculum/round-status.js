@@ -241,6 +241,7 @@ function renderRoundStatusControls() {
   confirm.classList.toggle("hidden", status === "confirmed");
   confirm.disabled = !hasData;
   unlock.classList.toggle("hidden", status !== "confirmed");
+  if (typeof renderClosedButtons === "function") renderClosedButtons();
   // 확정된 차수는 화면 집계가 확정 시점과 달라지지 않도록 기준 비율 입력도 잠근다.
   for (const id of ["openingPercent", "divisionPercent", "maxClassSize"]) {
     const input = document.getElementById(id);

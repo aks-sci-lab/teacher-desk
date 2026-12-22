@@ -334,7 +334,7 @@ test("next-year annual plan is built from next year's three cohorts and can be o
     CURRICULUM_COHORT_GRADES: ["0", "1", "2", "3"], CURRICULUM_SEMESTER_FIELDS: ["sem11", "sem12", "sem21", "sem22", "sem31", "sem32"],
     window: { confirm: () => true },
     buildAnnualCurriculumLayout: (cohorts, year) => { built.push(year); return { derived: true, year, rows: [] }; },
-    curriculumPlanFromLayout: () => [{ subject: "전학년 과목" }], normalizeCurriculumPlanRow: (value) => value,
+    annualClosedCohorts: (cohorts) => cohorts, curriculumPlanFromLayout: () => [{ subject: "전학년 과목" }], normalizeCurriculumPlanRow: (value) => value,
     renderCurriculumStep() {}, renderApplicationSubjects() {}, renderWorkspaceContext() {}, persistState() {},
   });
   const annual = fs.readFileSync(path.join(__dirname, "..", "..", "web", "curriculum", "curriculum-annual.js"), "utf8").replace(/function buildAnnualCurriculumLayout\(/, "function unusedBuildAnnualCurriculumLayout(");
