@@ -258,6 +258,15 @@ class FillTests(unittest.TestCase):
         got = self.fill(FakeComposeUI(), people=[GAON])
         self.assertFalse(got["sent"])
 
+    def test_fill_returns_steps(self):
+        """개발 중 '쿨메신저 보내기 시험'이 보여 줄 단계별 걸린 초 (res['steps'])."""
+        got = self.fill(FakeComposeUI(), people=[GAON], title="t", body="내용")
+        self.assertIsInstance(got["steps"], list)
+        self.assertTrue(got["steps"])   # 준비·창 열기·받는 사람·본문·첨부 가 적힘
+        sent = self.fill(FakeComposeUI(), people=[GAON], title="t", body="내용", send=True)
+        self.assertTrue(sent["sent"])
+        self.assertTrue(sent["steps"])
+
     def test_send_only_one_person_no_files(self):
         for kw in ({"people": [GAON, HANUL]}, {"people": [GAON], "files": [self.file]},
                    {"people": [GAON], "reply_to": MEMO}):

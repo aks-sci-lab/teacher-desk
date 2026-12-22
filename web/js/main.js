@@ -14,6 +14,7 @@ import './views/today.js';
 import './views/week.js';
 import './views/neisfill.js';
 import './views/examlock.js';
+import './views/cooltest.js';
 import './views/hwpcheck.js';   // E1 한컴 확인용 파일 (개발 중 기능)
 import { initQuickSearch, focusQuickSearch } from './views/search.js';
 import './views/documents.js';
