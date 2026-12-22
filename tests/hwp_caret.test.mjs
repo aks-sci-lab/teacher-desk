@@ -210,6 +210,41 @@ test('한글 조합 중 글자를 가운데에 끼워 바꾸면 뒤 글자가 �
     assert.equal(text(doc, p), '한결고등학교');
 });
 
+// 2026-12-22 조합 글자 바꾸기는 쪽 나누기 한 번(replaceRange): 지우기+넣기와 문서·화면·커서가 똑같고 엔진 기록이 안 쌓임
+test('조합 글자 바꾸기 replaceRange 는 지우기+넣기와 같은 결과 (2026-12-22)', { skip: !dir && 'RHWP_DIR 없음' }, async () => {
+    const { default: init, HwpDocument } = await import(path.join(dir, 'rhwp.js'));
+    globalThis.measureTextWidth = (f, t) => 10 * t.length;
+    await init({ module_or_path: fs.readFileSync(path.join(dir, 'rhwp_bg.wasm')) });
+    const lines = Array.from({ length: 60 }, (_, i) => `${i + 1}번째 줄 가나다라`).join('\\n');
+    const py = `import sys; from desk import docwrite; sys.stdout.buffer.write(docwrite.hwpx_bytes('${lines}', title='회의록'))`;
+    const bytes = new Uint8Array(execFileSync('python', ['-c', py], { cwd: path.resolve(import.meta.dirname, '..') }));
+    const a = new HwpDocument(bytes), b = new HwpDocument(bytes);
+    let p = { sec: 0, para: 10, off: 3, cell: null }, q = p, len = 0;
+    for (let i = 0; i < 90; i++) {   // 줄이 넘어가 아래 글이 밀릴 만큼
+        for (const t of ['ㄱ', '가', '각']) {
+            const base = { ...p, off: p.off - len };
+            C.delRange(a, base, len); p = C.insert(a, base, t);
+            q = C.replaceRange(b, { ...q, off: q.off - len }, len, t);
+            len = t.length;
+        }
+        len = 0;
+    }
+    assert.deepEqual(q, p);
+    assert.deepEqual(C.rect(b, q), C.rect(a, p));
+    assert.equal(b.pageCount(), a.pageCount());
+    for (let i = 0; i < a.pageCount(); i++) assert.equal(b.renderPageSvg(i), a.renderPageSvg(i));
+    assert.deepEqual(b.exportHwpx(), a.exportHwpx());
+    assert.ok(b.getEventLog().length < 200, '엔진 기록이 쌓이지 않음');
+    assert.equal(C.replaceRange(b, { ...q, off: q.off - 1 }, 1, '').off, q.off - 1);   // 조합 취소 = 지우기만
+});
+
+test('replaceRange 는 엔진이 던져도 묶음을 닫음 (엔진 없이)', () => {
+    const calls = [];
+    const doc = { beginBatch: () => calls.push('시작'), endBatch: () => calls.push('끝'), deleteText: () => '{"ok":true}', insertText: () => { throw new Error('거절'); } };
+    assert.throws(() => C.replaceRange(doc, { sec: 0, para: 0, off: 1, cell: null }, 1, '가'), /거절/);
+    assert.deepEqual(calls, ['시작', '끝']);
+});
+
 // 12-15 선생님 "표에서 화살표로 칸 이동이 안되": ←→ 는 칸 끝에서 옆 칸·표 밖으로, ↑ 는 표 첫 줄에서 표 위 글로 (한컴처럼)
 test('표 칸 화살표: 옆 칸·표 밖으로 넘어가기', { skip: !dir && 'RHWP_DIR 없음' }, async () => {
     const { default: init, HwpDocument } = await import(path.join(dir, 'rhwp.js'));
