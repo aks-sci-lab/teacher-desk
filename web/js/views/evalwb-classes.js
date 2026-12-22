@@ -2,6 +2,7 @@
 // 문항은 하나, 반마다 명렬·인증코드·열기·답이 따로(클라우드 평가 하나씩). 칩을 누르면 그 반으로 바뀌고
 // ② 열기·③ 받은 답(④ 자리표)이 모두 그 반 것을 보여 줌. [+ 반 더하기] 팝업 = 반 여럿 고르기(classPicker) + 학생 수.
 // 서버는 desk/api/selfeval.py, 동작은 desk/selfeval.py.
+import { wantFresh } from './evalwb-pull.js';
 import { api } from '../api.js';
 import { el, toast, guarded, modal, askConfirm } from '../ui.js';
 import { josa } from '../josa.js';
@@ -72,8 +73,8 @@ export function classChips(wb) {
     };
     const chip = c => el('span.wb-class-item',
         el('button.wb-class', { type: 'button', ariaPressed: String(!!c.current), dataset: { st: c.status },
-            title: c.current ? '지금 보는 반 · 두 번 누르면 이름 바꾸기 · 오른쪽 클릭으로 지우기' : '이 반으로 바꾸기 · 오른쪽 클릭으로 지우기',
-            onclick: () => (c.current ? null : call({ action: 'pick', eval_id: c.eval_id })),
+            title: c.current ? '누르면 이 반 답을 새로 받아 와요 · 두 번 누르면 이름 바꾸기 · 오른쪽 클릭으로 지우기' : '이 반으로 바꾸고 답을 새로 받아 와요 · 오른쪽 클릭으로 지우기',
+            onclick: () => { wantFresh(c.eval_id); return c.current ? wb.reload() : call({ action: 'pick', eval_id: c.eval_id }); },   // 누르면 그 반 답을 새로 받음(2026-12-22)
             ondblclick: () => askName('반 이름 바꾸기', c.name, name => call({ action: 'rename', eval_id: c.eval_id, name }, '반 이름을 바꿨어요.')),
             oncontextmenu: e => { e.preventDefault(); remove(c); } },
         el('b', c.name || '이 반'), el('span', `${c.opens_at && c.status !== 'open' ? '예약' : ST[c.status] || c.status} · ${c.submitted}/${(d.sheet?.mode === 'self' && c.expected) || c.named || c.seats}`)),
