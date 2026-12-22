@@ -5,9 +5,11 @@ import { el, clear, modal } from './ui.js';
 import { on, showView, getLayout, setLayout, activeTabInfo } from './shell.js';
 import { store, saveSettings, folderUse, folderOn, tidyOn } from './store.js';
 import { actionCard } from './aidock-actions.js';
-import { fitsOpenDoc } from './aidock-docact.js';
 import { createDocScope } from './aidock-docs.js';
-import { createChatFiles, fileRow } from './aidock-files.js';
+import { EXAMPLES } from './aidock-examples.js';
+import { createChatFiles } from './aidock-files.js';
+import { createFind } from './aidock-find.js';
+import { createGuard } from './aidock-guard.js';
 import { createMemory } from './aidock-memo.js';
 import { createRefs } from './aidock-refs.js';
 import { createChatForm } from './aidock-form.js';
@@ -107,9 +109,7 @@ function build() {
         el('p.small.muted', '대화는 메뉴마다 따로 남아요. 다른 메뉴에서 나눈 대화는 질문과 관계있을 때만 AI 가 골라 참고해요.'),
         el('p.small.muted', "'지금 화면 같이 보내기' 를 켜 두면 보고 있는 화면(브리핑·수신함 자료·시간표 등)을 함께 읽고 답합니다."),
         el('p.small.muted', '일정·할 일 넣기, 쿨메신저 쪽지·답장, 결석계·조퇴증, 파일 정리, 문서 초안도 시킬 수 있어요. 실행 전에 꼭 확인 단추가 나옵니다.'),
-        el('div.dock-examples', ['이 화면 세 줄로 요약해 줘', '이 공문에서 내가 할 일은?', '협의회 회의록 양식 찾아줘', '내일 3시 학년 협의회 일정 넣어 줘',
-            '김철수 선생님께 "회의 자료 보냈습니다" 쪽지 보내 줘', '7번 병결 결석계 써 줘 12/1', '업무 폴더 파일 정리해 줘']
-            .map(t => el('button.btn.small', { type: 'button', 'data-hr': /결석계/.test(t) ? '' : null, onclick: () => { question.value = t; question.focus(); } }, t))));
+        el('div.dock-examples', EXAMPLES.map(({ text: t }) => el('button.btn.small', { type: 'button', 'data-hr': /결석계/.test(t) ? '' : null, onclick: () => { question.value = t; question.focus(); } }, t))));
     const withScreen = el('input', { type: 'checkbox' });
     const screenLabel = el('label.check.dock-opt', withScreen, el('span', '지금 화면 같이 보내기'));
     const withDoc = el('input', { type: 'checkbox', checked: remembered(DOC_KEY) !== false });
@@ -196,33 +196,13 @@ function build() {
         return { node, body };
     };
 
-    // "○○ 양식 찾아줘": AI 없이 업무 폴더에서 바로 (파일 찾기 말이 아니면 false)
-    const tryFind = async text => {
-        let r;
-        try { r = await api.post('/api/filetags/find', { question: text }); } catch { return false; }
-        if (!r.match || (docOpen && !fitsOpenDoc(r))) return false;   // 문서가 열려 있으면 문서와 상관없는 일만 (12-15 고-1)
-        bubble('me', text);
-        question.value = '';
-        const what = [r.year ? `${r.year}학년도` : '', r.form ? '양식' : ''].filter(Boolean).join(' · ');
-        const head = r.files.length
-            ? `업무 폴더에서 찾은 파일 ${r.files.length}개${what ? ` (${what})` : ''}`
-            : !r.indexed ? '업무 폴더 파일을 아직 읽지 않았습니다. 왼쪽 아래 📂 업무 폴더에서 [업무 폴더 읽기 시작]을 눌러 주세요.'
-                : `업무 폴더에서 맞는 파일을 못 찾았습니다${what ? ` (${what})` : ''}. 다른 낱말로 적어 보거나 왼쪽 아래 📂 업무 폴더에서 찾아 보세요.`;
-        const m = bubble('ai', head);
-        if (r.files.length) {
-            m.node.append(el('ul.dock-files', r.files.map(f => fileRow(f, r.can_open))));
-            srcs.remember(r.files);
-            m.node.append(el('div.dock-note', el('span', 'AI 없이 이 PC 에서 읽어 둔 업무 폴더로 찾았어요 · '),   // 12-09 옛 낱말 '태그' 뺌
-                el('button.dock-copy', { type: 'button', onclick: async () => (await import('./views/files.js')).openFolderWin() }, '📂 업무 폴더 창')));
-        }
-        turns.push({ q: text, a: head, screen: true });   // 업무 폴더 파일 이름이라 업무자료 AI 질문에만 이어 붙임
-        saveTurn(text, head + (r.files.length ? '\n' + r.files.map(f => `- ${f.name || f.path}`).join('\n') : ''), { kind: 'find' });
-        log.scrollTop = log.scrollHeight;
-        return true;
-    };
+    const guard = createGuard({ bubble, question });   // 오류가 나도 말없이 멈추지 않게 채팅창에 알림
+    // "○○ 양식 찾아줘": AI 없이 업무 폴더에서 바로. 업무 폴더 파일 이름이라 업무자료 AI 질문에만 이어 붙임
+    const tryFind = createFind({ bubble, question, remember: srcs.remember, scroll: () => { log.scrollTop = log.scrollHeight; },
+        done: (q, a, saved) => { turns.push({ q, a, screen: true }); saveTurn(q, saved, { kind: 'find' }); } });
 
     // 일 시키기·읽기 명령: AI 없이 규칙으로 (0.6.38). 알아들으면 카드·답을 보여 주고 true
-    const tryAction = async (text, docOpen = false) => {
+    const tryAction = async text => {
         let r;
         const tab = activeTabInfo();
         try {
@@ -272,7 +252,7 @@ function build() {
     };
 
     // 편집기 칸 도움: 고른 칸 + 문서 칸 목록을 화면 글로 보내고, 답 아래 [칸에 넣기]
-    const askHelper = async kind => {
+    const askHelper = guard(async kind => {
         const h = helper;
         if (!h || busy) return;
         const [label, prompt] = HELP[kind];
@@ -307,7 +287,7 @@ function build() {
             log.scrollTop = pending.node.offsetHeight > log.clientHeight - 16 ? log.scrollTop + pending.node.getBoundingClientRect().top - log.getBoundingClientRect().top - 8 : log.scrollHeight;   // 긴 답은 첫 줄부터 (12-15 어색 2)
             menuScope.flush();   // 답을 기다리는 동안 메뉴를 바꿨으면 이제 그 메뉴 대화로
         }
-    };
+    });
     // 0.6.144 화면의 일(수행평가 작업대 등): 그 화면 단추 + '지금 화면 같이 보내기' 켠 질문은 그 화면이 받음
     const taskDeps = {
         bubble, busy: () => busy, setBusy: v => { busy = v; send.disabled = v; if (!v) menuScope.flush(); },
@@ -315,14 +295,14 @@ function build() {
         done: (q, a, model) => { turns.push({ q, a, screen: true }); saveTurn(q, a, { screen: true, note: model }); },
         scroll: () => { log.scrollTop = log.scrollHeight; }, status: msg => { status.textContent = msg; },
     };
-    runTaskImpl = spec => runTask(spec, taskDeps);
+    runTaskImpl = guard(spec => runTask(spec, taskDeps));
     // 🪄 빈칸 모두 채우기·📝 자료로 새 문서 쓰기 (aidock-docjobs.js)
     const jobDeps = { ...taskDeps, helper: () => helper, saveTurn,
         takeQuestion: () => { const v = question.value.trim(); question.value = ''; return v; },
         chatExtra: () => ({ menu: menuScope.current().menu, conv }) };
-    const askFill = () => fillJob(jobDeps);
-    writeDocImpl = opts => writeDocJob(jobDeps, opts);
-    putTableImpl = opts => putTableJob(jobDeps, opts);
+    const askFill = guard(() => fillJob(jobDeps));
+    writeDocImpl = guard(opts => writeDocJob(jobDeps, opts));
+    putTableImpl = guard(opts => putTableJob(jobDeps, opts));
     let lastSig = '', lastTask = null;
     helperRender = () => {
         const task = getDockTask();
@@ -345,7 +325,7 @@ function build() {
             el('div.hwp-row', Object.entries(HELP).map(([k, [label]]) => el('button.btn.small', { type: 'button', onclick: () => askHelper(k) }, label)), fillBtn));
     };
 
-    const ask = async () => {
+    const ask = guard(async () => {
         const text = question.value.trim();
         if (!text || busy) return;
         const wide = widen;
@@ -363,7 +343,7 @@ function build() {
         if (!attachments.length && !formMode && !wide) {   // 12-15 고-1: 문서가 열려 있어도 일정·쪽지 같은 '해 줘'는 카드 먼저
             busy = true;
             let found = false;
-            try { found = await tryAction(text, sendDoc) || (!sendDoc && await tryFind(text)); } finally { busy = false; }
+            try { found = await tryAction(text) || (!sendDoc && await tryFind(text)); } finally { busy = false; }
             if (found) return;
         }
         const screen = withScreen.checked || withFolder.checked || attachments.length > 0 || sendDoc || formMode;
@@ -461,7 +441,7 @@ function build() {
             log.scrollTop = pending.node.offsetHeight > log.clientHeight - 16 ? log.scrollTop + pending.node.getBoundingClientRect().top - log.getBoundingClientRect().top - 8 : log.scrollHeight;   // 긴 답은 첫 줄부터 (12-15 어색 2)
             menuScope.flush();   // 답을 기다리는 동안 메뉴를 바꿨으면 이제 그 메뉴 대화로
         }
-    };
+    });
     send.onclick = ask;
     question.addEventListener('keydown', e => {
         if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); ask(); }

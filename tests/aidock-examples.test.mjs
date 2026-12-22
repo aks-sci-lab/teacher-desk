@@ -1,0 +1,90 @@
+// AI 채팅창 예시 문장을 진짜 채팅창 코드(web/js/aidock.js)에 하나씩 보내 봄 (2026-12-22).
+// "협의회 회의록 양식 찾아줘"가 정의 안 된 이름 하나 때문에 아무 반응 없이 멈췄는데, 문법 시험(node --check)은 못 잡았음.
+// 서버 답은 예시의 to 대로 흉내 냄 — 서버가 정말 그렇게 알아듣는지는 tests/test_aidock_examples.py
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { installDom } from './fake_dom.mjs';
+import { EXAMPLES } from '../web/js/aidock-examples.js';
+
+const PLANS = {
+    event: { kind: 'event', date: '2026-12-23', time: '15:00', event_kind: 'event', category: '회의', text: '학년 협의회', warn: [] },
+    cool: { kind: 'cool', to: '김가온', title: '회의', body: '회의 자료 보냈습니다', reply_to: null, warn: [] },
+    absence: { kind: 'absence', student_number: 7, student_name: '이하늘', absence_type: '질병', reason: '질병(병결)', start_date: '2026-12-01', end_date: '2026-12-01', days: 1, warn: [] },
+    open: { kind: 'open', view: 'tidy', label: '🧹 정리' },
+};
+const FOUND = { match: true, form: true, year: null, indexed: 1, can_open: true,
+    files: [{ path: '협의회/회의록 양식.hwpx', name: '회의록 양식.hwpx', dir: '협의회', year: 2026, summary: '회의록' }] };
+
+let to = 'ai';          // 지금 보내는 문장을 서버가 어떻게 알아들었다고 할지
+let found = FOUND;
+const errors = [];      // 사용 기록으로 간 화면 오류
+const dom = installDom((method, path, body) => {
+    if (path === '/api/ai/chat/plan') return PLANS[to] ? { match: true, plan: PLANS[to], cool_ready: false } : { match: false };
+    if (path === '/api/filetags/find') return to === 'find' ? found : { match: false };
+    if (path === '/api/ai/chat' || path === '/api/ai/question') return { text: '가짜 AI 답', model: 'fake', sources: [] };
+    if (path === '/api/log/client') errors.push(...body.events.filter(e => e.kind === 'error'));
+    return {};
+});
+const { store } = await import('../web/js/store.js');
+store.settings = { ai_enabled: true, ai_external_ok: true, ai_work_provider: 'claude_cli' };
+await import('../web/js/aidock.js');
+const dock = dom.byId('dock');
+const wait = ms => new Promise(r => setTimeout(r, ms));
+
+async function sendText(text) {
+    const box = dock.querySelector('.dock-input').querySelector('textarea');
+    box.value = text;
+    const log = dock.querySelector('.dock-log');
+    const before = log.querySelectorAll('.dock-msg').length;
+    errors.length = 0;
+    dock.querySelector('.dock-send').querySelectorAll('button').find(b => b.textContent === '보내기').click();
+    let msgs = [];
+    for (let i = 0; i < 150; i++) {   // 답(또는 카드)이 나올 때까지, 길어도 3초
+        await wait(20);
+        msgs = log.querySelectorAll('.dock-msg');
+        if (msgs.length > before && msgs.at(-1).classList.contains('ai') && !msgs.at(-1).classList.contains('wait')) break;
+    }
+    return { added: msgs.length - before, last: msgs.at(-1), box };
+}
+
+test('빈 채팅창에 예시 문장이 모두 단추로 보인다', () => {
+    const shown = dock.querySelector('.dock-examples').querySelectorAll('button').map(b => b.textContent);
+    assert.deepEqual(shown, EXAMPLES.map(e => e.text));
+});
+
+for (const ex of EXAMPLES) {
+    test(`예시 "${ex.text}" 를 보내면 답이 나온다`, async () => {
+        to = ex.to;
+        const { added, last } = await sendText(ex.text);
+        assert.ok(added > 0, '채팅창에 아무것도 안 나옴');
+        assert.deepEqual(errors, []);
+        assert.ok(!last.classList.contains('err'), last.textContent);
+        if (ex.to === 'ai') assert.match(last.textContent, /가짜 AI 답/);
+        else if (ex.to === 'find') assert.equal(last.querySelectorAll('.dock-file').length, 1);
+        else if (ex.to === 'open') assert.match(last.textContent, /열었습니다/);
+        else assert.ok(last.querySelector('.dock-card'), '카드가 없음');
+    });
+}
+
+test('"찾아줘" 는 맞는 파일이 없거나 업무 폴더를 안 읽었어도 까닭을 말한다', async () => {
+    to = 'find';
+    found = { ...FOUND, files: [] };
+    assert.match((await sendText('없는 문서 찾아줘')).last.textContent, /못 찾았습니다/);
+    found = { ...FOUND, files: [], indexed: 0 };
+    assert.match((await sendText('없는 문서 찾아줘')).last.textContent, /아직 읽지 않았습니다/);
+    found = FOUND;
+});
+
+test('처리하다 오류가 나면 우리말로 알리고, 쓴 글을 돌려놓고, 기록에 남긴다', async () => {
+    to = 'find';
+    found = { match: true };   // files 가 없는 답 → 화면 코드 안에서 오류
+    const { last, box } = await sendText('회의록 양식 찾아줘');
+    found = FOUND;
+    assert.ok(last.classList.contains('err'));
+    assert.match(last.textContent, /멈췄어요/);
+    assert.doesNotMatch(last.textContent, /undefined/);
+    assert.equal(box.value, '회의록 양식 찾아줘');
+    assert.equal(errors.length, 1);
+    to = 'ai';
+    assert.match((await sendText('다시 물어봄')).last.textContent, /가짜 AI 답/);   // 그 뒤에도 채팅은 됨
+});
