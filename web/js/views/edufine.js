@@ -8,6 +8,7 @@
 import { api } from '../api.js';
 import { el, clear, toast, guarded } from '../ui.js';
 import { icon } from '../icons.js';
+import { askText } from '../appdialog.js';
 import { registerView, openTab } from '../shell.js';
 import { mountPumui, reloadPumui, newPumui, pastePumui, selectPumui } from './pumui.js';
 
@@ -52,6 +53,13 @@ function section(name, count, addLabel, addTitle, onAdd, rows, empty) {
         rows.length ? el('ul.ef-items', ...rows) : el('p.ef-empty', empty));
 }
 
+// 고1: 예전에는 채팅 칸에 '기안문 만들어 줘' 글만 넣어 두었음 → 한 줄 묻고 바로 씀
+async function writeGian() {
+    const what = await askText({ title: 'AI 로 기안문', label: '무엇에 대한 기안문인가요?', ok: '쓰기', maxLength: 200 });
+    if (!what) return;
+    await (await import('../docmake.js')).writeDoc({ task: /기안/.test(what) ? what : `${what} 기안문`, label: `기안문 쓰기: ${what}` });
+}
+
 function drawList() {
     if (!parts || !board) return;
     const p = board.pumui.map(pumuiRow);
@@ -59,8 +67,8 @@ function drawList() {
     clear(parts.list,
         section('품의', p.length, [icon('plus'), '새 품의'], '지금 품의는 목록에 그대로 두고 빈 품의로 시작',
             async () => { await newPumui(); await loadBoard(); }, p, '진행 중인 품의가 없어요'),
-        section('공문 기안', board.gian.length, [icon('spark'), 'AI 로 기안문'], "오른쪽 AI 채팅에 '기안문 만들어 줘'로 시작 — 한글 문서로 만들어 줘요",
-            async () => (await import('../aidock.js')).startFormChat({ prompt: '기안문 만들어 줘' }), [],
+        section('공문 기안', board.gian.length, [icon('spark'), 'AI 로 기안문'], "무엇에 대한 기안문인지 한 줄 적으면 AI 가 한글 문서로 써서 열어요 (에듀파인에 옮기는 일은 선생님이)",
+            writeGian, [],
             '진행 중인 기안이 없어요. 기안 칸은 곧 여기서 한글 편집기로 써요'),
         nDone ? el('section.ef-done',
             el('button.ef-done-btn', { type: 'button', 'aria-expanded': String(showDone),

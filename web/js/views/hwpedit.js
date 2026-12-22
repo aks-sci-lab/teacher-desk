@@ -163,6 +163,9 @@ export async function openHwpEditor(src) {
 // 빈 문서 (제목·내용 한 줄씩, 한글 글꼴이 든 hwpx — 저장은 만든 문서로)
 export function openBlank() { return openHwpEditor({ blank: true, name: '새 문서.hwpx' }); }
 
+// 손대지 않은 빈 새 문서 탭이면 닫음 (AI 가 쓴 문서를 그 자리에 열 때, docmake.js)
+export function closeIfBlank(id) { const ed = editors.get(id); if (ed?.src.blank && !ed.dirty && !ed.savedName) closeTab(id); }
+
 // 0.6.149 문서 작성 메뉴에 들어가면: 이번에 처음이면 새 문서(손대지 않은 새 문서 탭이 있으면 그것), 그 뒤로는 보던 문서 탭
 let startedNew = false;
 export function openDocHome() {
@@ -591,7 +594,7 @@ class Editor {
         this.drawCaret();
         BL.draw(this);
         if (this.pageCache.some(c => c.unrendered)) this.pumpPages();
-        else syncDock();   // 다 그렸으면 AI 채팅창에도 알림 (열자마자 [🪄 빈칸 모두 채우기]·문서 같이 보내기)
+        else syncDock();   // 다 그렸으면 AI 채팅창에도 알림 (열자마자 [🪄 양식 채우기]·문서 같이 보내기)
     }
 
     // 한 쪽 그리기: SVG 만 갈아끼우고, skipHits 면 칸 자리는 손을 멈춘 뒤 한 번에

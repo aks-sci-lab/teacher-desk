@@ -7,6 +7,11 @@
 from ..server import *  # noqa: F401,F403  공통 도우미(need·api·ApiError 등)
 
 
+def _out_dir(app):
+    from pathlib import Path
+    return Path(app.config.data_dir) / "documents"
+
+
 @api("POST", "/api/docmake/source")
 def docmake_source(app, q, body):
     from .. import docsource
@@ -16,4 +21,22 @@ def docmake_source(app, q, body):
             return docsource.file_source(app.db, folder, text_field(body.get("path"), "파일", 500, required=True))
         return docsource.folder_source(app.db, folder, text_field(body.get("dir"), "폴더", 500) or "")
     except docsource.SourceError as e:
+        raise ApiError(400, str(e)) from e
+
+
+@api("POST", "/api/docmake/write")
+def docmake_write(app, q, body):
+    """누르면 바로 쓰기 (고1·고2): {task, src?, files?, attachments?} → 학교 문서 모양 한글 파일 {file, title, text, refs, model} (desk/docdraft.py)."""
+    from .. import docdraft
+    from .aichat import attachment_list, path_list
+    raw = body.get("src")
+    src = None
+    if isinstance(raw, dict):
+        src = {"kind": text_field(raw.get("kind"), "자료 종류", 20), "title": text_field(raw.get("title"), "자료 제목", 500),
+               "from": text_field(raw.get("from"), "보낸 분", 100), "body": text_field(raw.get("body"), "자료 글", 20000),
+               "id": raw.get("id") if type(raw.get("id")) is int else None}
+    try:
+        return docdraft.write(app.db, app.config, _out_dir(app), text_field(body.get("task"), "무엇을 쓸지", 1000, required=True),
+                              src=src, files=path_list(body.get("files")), attachments=attachment_list(body.get("attachments")))
+    except docdraft.DraftError as e:
         raise ApiError(400, str(e)) from e

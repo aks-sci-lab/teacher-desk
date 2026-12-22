@@ -2,11 +2,11 @@
 // 문서 작성 메뉴는 바로 새 문서(빈 편집 화면)로 열리고, 예전 첫 화면 카드 세 개(직접 쓰기·AI 로 양식 채우기·만든 문서)는
 // 쪽 오른쪽 빈 자리의 이 칸 하나로 모음. 자리가 넉넉하면(24인치) 늘 펼쳐 두고, 좁으면(노트북) 오른쪽 위 작은 단추 → 밀려나오는 칸.
 import { api } from '../api.js';
-import { el, clear, guarded, toast, download } from '../ui.js';
+import { el, clear, guarded, toast, download, modal } from '../ui.js';
 import { icon } from '../icons.js';
 import { on } from '../shell.js';
 import { bindDropZone } from '../filedrag.js';
-import { startFormChat } from '../aidock.js';
+import { writeDoc, fillForm, fillOpen } from '../docmake.js';
 import { openHwpEditor, openBlank, pickForm } from './hwpedit.js';
 import { shelfDocked } from '../hwp/shelfmode.js';
 
@@ -27,6 +27,19 @@ on('outputs-changed', () => { for (const f of loaders) f(); });
 async function outputBytes(name) {
     const res = await api.get(`/api/folderdoc/output?name=${encodeURIComponent(name)}`);
     return res.blob();
+}
+
+// 글이 있는 문서를 보다가 [초안 쓰기]: 어디에 쓸지 한 번만 고름
+function askWhere(name) {
+    return new Promise(resolve => {
+        let answer = null;
+        const pick = v => { answer = v; m.close(); };
+        const m = modal({ title: '어디에 쓸까요?', size: 'small', onClose: () => resolve(answer),
+            body: el('div.modal-pad', el('p', `지금 '${name}' 이 열려 있어요.`)),
+            foot: [el('button.btn', { type: 'button', onclick: () => pick('here') }, '이 문서에 채우기'),
+                el('button.btn.primary', { type: 'button', onclick: () => pick('new') }, '새 문서로 쓰기')] });
+        setTimeout(() => m.box.querySelector('.btn.primary')?.focus(), 30);
+    });
 }
 
 // 편집기(ed) 하나에 붙는 칸. ed.wrap 은 [막대 | 문서 | 이 칸] 격자
@@ -84,32 +97,37 @@ export function mountShelf(ed) {
             localInput),
         ed.wrap.classList.contains('xlsx-wrap') ? null : el('p.hwp-shelf-hint', '⬇ 한글 파일(.hwp · .hwpx)을 문서 위에 끌어 놓아도 열려요'));   // 엑셀 편집기에도 같은 칸(12-21)
 
-    // ② AI 로 쓰기: 할 일을 적으면 오른쪽 AI 채팅창이 초안을 / 양식을 끌어 놓으면 물어보고 원본 모양 그대로 채움
+    // ② AI 로 쓰기: 할 일을 적고 [초안 쓰기] → 바로 써서 문서로 엶 / 양식을 끌어 놓으면 복사본을 열어 바로 채움 (12-22 고1·고6, docmake.js)
     const ask = el('textarea.hwp-shelf-ask', { rows: 2, placeholder: '무엇을 쓸까요?\n예) 12월 학부모 상담 주간 가정통신문' });
-    const goAsk = () => {
-        const t = ask.value.trim();
-        if (!t) { ask.focus(); return toast('쓸 내용을 한 줄 적어 주세요.'); }
-        ask.value = '';
-        startFormChat({ prompt: t });
+    const takeAsk = () => { const t = ask.value.trim(); ask.value = ''; return t; };
+    const goAsk = guarded(async () => {
+        if (!ask.value.trim()) { ask.focus(); return toast('쓸 내용을 한 줄 적어 주세요.'); }
+        const xlsx = ed.wrap.classList.contains('xlsx-wrap');
+        const blank = !xlsx && !ed.dirty && !(ed.slots || []).some(s => String(s.text || '').trim());
+        const where = xlsx || blank ? 'new' : await askWhere(ed.src?.name || '열린 문서');
+        if (!where) return;
+        const task = takeAsk();
         done();
-    };
+        await (where === 'here' ? fillOpen(ed.src.id, task) : writeDoc({ task, blankTab: blank ? ed.tab : null }));
+    });
     ask.addEventListener('keydown', e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); goAsk(); } });
+    const fill = guarded(async form => { done(); await fillForm({ ...form, request: takeAsk() }); });
     const formInput = el('input', { type: 'file', accept: '.hwp,.hwpx,.docx', hidden: true,
-        onchange: guarded(async e => { const f = e.target.files[0]; e.target.value = ''; if (f) { await startFormChat({ file: f }); done(); } }) });
+        onchange: e => { const f = e.target.files[0]; e.target.value = ''; if (f) fill({ file: f }); } });
     const fillDrop = el('div.hwp-shelf-drop', { role: 'button', tabIndex: 0, title: '양식 파일을 끌어 놓거나 눌러서 고르기',
-        onclick: guarded(e => pickForm(e.currentTarget, { title: 'AI 로 채울 양식 고르기 (원본은 그대로)', onPick: f => { startFormChat({ path: f.path }); done(); } })) },
-        el('b', '📎 양식을 여기에 끌어 놓기'), el('span', 'AI 가 필요한 것을 물어보고 원본 모양 그대로 채워요 (.hwp · .hwpx · .docx)'));
+        onclick: guarded(e => pickForm(e.currentTarget, { title: 'AI 로 채울 양식 고르기 (원본은 그대로)', onPick: f => fill({ path: f.path, name: f.name }) })) },
+        el('b', '📎 양식을 여기에 끌어 놓기'), el('span', '복사본을 열어 빈칸·예시 글을 바로 채워요. 원본은 그대로 (.hwp · .hwpx · .docx)'));
     bindDropZone(fillDrop, {
         accept: '.hwp,.hwpx,.docx', acceptDesk: true,
-        onOsFiles: guarded(async ([file]) => { await startFormChat({ file }); done(); }),
-        onDeskFile: guarded(async f => { await startFormChat({ path: f.path }); done(); }),
+        onOsFiles: ([file]) => fill({ file }),
+        onDeskFile: f => fill({ path: f.path, name: f.name }),
         onReject: msg => toast(msg, 'error'),
     });
     const aiSec = el('section.hwp-shelf-sec',
         el('h4', 'AI 로 쓰기'),
         ask,
         el('div.hwp-shelf-row',
-            el('button.btn.small.primary', { type: 'button', title: '오른쪽 AI 채팅창에서 초안을 써요 (Ctrl+Enter)', onclick: goAsk }, icon('spark'), '초안 쓰기'),
+            el('button.btn.small.primary', { type: 'button', title: 'AI 가 바로 써서 한글 문서로 열어요 (Ctrl+Enter)', onclick: goAsk }, icon('spark'), '초안 쓰기'),
             el('button.btn.small', { type: 'button', title: '내 PC 의 양식 파일을 골라 AI 로 채우기', onclick: () => formInput.click() }, icon('pc'), '양식 올리기'),
             formInput),
         el('div', { style: 'position: relative' }, fillDrop));

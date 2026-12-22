@@ -33,7 +33,7 @@ class ParseTests(unittest.TestCase):
                 patch.object(docput.ai, "model_label", return_value="Claude"), \
                 patch.object(docput.ai, "ask", return_value=ans) as ask:
             r = docput.plan(None, cfg, "연수 계획.hwp", "물리 칸에 넣어 줘", "**연수주제**\n과학실험 솔루션", CELLS, [1, 5, 6])
-        self.assertEqual(r, {"items": [{"id": 5, "text": "과학실험 솔루션"}], "ops": [], "note": "", "model": "Claude"})
+        self.assertEqual(r, {"items": [{"id": 5, "text": "과학실험 솔루션"}], "ops": [], "note": "", "model": "Claude", "refs": [], "cut": False})
         prompt = ask.call_args.args[2]
         self.assertIn("#5 (줄: 물리(이하늘)", prompt)
         self.assertIn("과학실험 솔루션", prompt)
@@ -74,11 +74,9 @@ class TablePlanTests(unittest.TestCase):
     def test_fill_with_request_even_without_blanks(self):
         cfg = {"ai_enabled": True, "ai_base": "http://127.0.0.1:1"}
         cells = "[표 T1] 1줄 × 1칸\n  1줄: #1 이름"
-        with self.assertRaises(DocPutError):
-            docput.plan(None, cfg, "a", "", "", cells, [1], mode="fill")
         with patch.object(docput.ai, "work_provider", return_value="claude_cli"), \
                 patch.object(docput.ai, "pick_model", return_value="m"), patch.object(docput.ai, "model_label", return_value="M"), \
-                patch.object(docput, "related_materials", return_value=""), \
+                patch.object(docput, "_materials", return_value=([], "")), \
                 patch.object(docput.ai, "ask", return_value='{"items": [], "ops": [{"table": "T1", "op": "add_rows", "count": 3}]}'):
             r = docput.plan(None, cfg, "a", "줄 3개 더", "", cells, [1], mode="fill", tables=["T1"])
         self.assertEqual(r["ops"], [{"table": "T1", "op": "add_rows", "count": 3}])
@@ -119,20 +117,41 @@ class FillTests(unittest.TestCase):
             r = docput.plan(None, cfg, "계획.hwp", "", "", CELLS, [1, 5, 6], mode="fill", doc_text="2027 연수 계획(가짜)")
             self.assertEqual(r["items"], [{"id": 5, "text": "(확인 필요)"}])
             prompt = ask.call_args.args[2]
-            self.assertIn("처음부터 끝까지 읽고", prompt)
+            self.assertIn("'바꿀 곳'에 넣을 글", prompt)
             self.assertIn("2027 연수 계획(가짜)", prompt)
-            with self.assertRaises(DocPutError):   # 빈칸이 없으면 AI 에 보내지 않음
-                docput.plan(None, cfg, "a", "", "", "#1 = 가득", [1], mode="fill")
-            self.assertEqual(ask.call_count, 1)
 
+    def test_example_marks_and_removal(self):
+        """12-22 고3: 빈칸뿐 아니라 예시 글·자리 표시·지울 글. 빈 글은 '지움'일 때만."""
+        text = json.dumps({"items": [{"id": 1, "kind": "sample", "text": "과학탐구반"}, {"id": 2, "kind": "remove", "text": ""},
+                                     {"id": 3, "kind": "blank", "text": ""}, {"id": 4, "kind": "이상한 것", "text": "가"}], "note": ""})
+        items, _ = docput.parse_answer(text, {1, 2, 3, 4})
+        self.assertEqual(items, [{"id": 1, "text": "과학탐구반", "kind": "sample"}, {"id": 2, "text": "", "kind": "remove"}, {"id": 4, "text": "가"}])
+        p = docput.build_fill_prompt("양식.hwp", "", "", "#1 = ○○고등학교 (예시)")
+        for word in ("sample", "mark", "remove", "○○"):
+            self.assertIn(word, p)
 
+    def test_cut_answer_keeps_whole_items(self):
+        """12-22 고5: 답이 길어 끝이 잘려도 온전한 칸은 살리고, 잘렸다고 알림."""
+        raw = '```json\n{"items": [{"id": 1, "text": "가"}, {"id": 2, "text": "나"}, {"id": 3, "text": "다가 끊'
+        items, ops, _ = docput.parse_plan(raw, {1, 2, 3})
+        self.assertEqual([i["id"] for i in items], [1, 2])
+        self.assertEqual(ops, [])
+        with patch.object(docput.ai, "work_provider", return_value="claude_cli"), patch.object(docput.ai, "pick_model", return_value="m"), \
+                patch.object(docput.ai, "model_label", return_value="M"), patch.object(docput, "_materials", return_value=([], "")), \
+                patch.object(docput.ai, "ask", return_value=raw) as ask:
+            r = docput.plan(None, {"ai_enabled": True, "ai_base": "x"}, "a", "", "", CELLS, [1, 2, 3], mode="fill",
+                            part={"n": [2, 3], "title": "세부 계획"}, sofar="목적: 탐구")
+        self.assertTrue(r["cut"])
+        prompt = ask.call_args.args[2]
+        self.assertIn("이번은 2번째 「세부 계획」", prompt)
+        self.assertIn("목적: 탐구", prompt)
 
     def test_fill_gets_my_info_related_files_and_label_only_cells(self):
         """12-10 점검 담임 정할 것 바: 빈칸 채우기에 내 정보(오늘·학교·이름·담임 반)와 업무 폴더 관련 자료를 같이 줌.
         '학년 반:'처럼 이름 뒤 값이 빈 칸도 빈칸으로 봄."""
         from datetime import date
         from pathlib import Path
-        from desk import folderdoc
+        from desk import docmaterials, folderdoc
         from tests.test_collect import Env
         from tests.test_folderdoc import FAKE, make_folder
         env = Env()
@@ -142,14 +161,14 @@ class FillTests(unittest.TestCase):
         root.mkdir()
         make_folder(root)
         folderdoc.index_folder(env.db, root)
-        env.config.values.update(ai_enabled=True, school_name="가짜고", teacher_name="정한결", grade="2", class_no="3")
+        env.config.values.update(ai_enabled=True, folderdoc_folder=str(root), school_name="가짜고", teacher_name="정한결", grade="2", class_no="3")
         me = docput.my_info(env.config, date(2026, 12, 10))
         self.assertIn("2026-12-10(목) · 2026학년도", me)
         self.assertIn("담임: 2학년 3반", me)
         self.assertIn("학교: 가짜고", me)
         self.assertIn("2026학년도", docput.my_info(env.config, date(2027, 2, 1)))   # 3월 전은 지난 학년도
         self.assertIn("담임 아님", docput.my_info({"grade": "", "class_no": ""}))
-        mats = docput.related_materials(env.db, "과학과 협의회 회의록", "")
+        mats = docmaterials.text(env.db, env.config, docmaterials.pick(env.db, env.config, "과학과 협의회 회의록"), "과학과 협의회 회의록")
         self.assertIn("협의회", mats)
         self.assertNotIn("가짜하나", mats)                                    # 학생 이름은 가림
         cells = "#1 (이름: 학년 반) = 학년 반: (빈칸: 이름 뒤 값 없음)"
