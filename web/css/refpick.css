@@ -1,0 +1,19 @@
+/* 📎 AI 참고 파일 고르기 (web/js/refpick.js, 2026-12-22). 줄 세우기 단추는 파일 올리기 추천과 같은 .upk-sort */
+.rfp-card { display: flex; flex-direction: column; gap: var(--sp-1); padding: var(--sp-2) var(--sp-3) var(--sp-3); background: var(--surface); border: 1px solid var(--line); }
+.rfp-title { font-size: var(--t-md); }
+.rfp-head { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); }
+.rfp-list { display: flex; flex-direction: column; margin-bottom: var(--sp-2); }
+.rfp-row { display: flex; align-items: center; gap: var(--sp-1); border-radius: var(--r-sm); }
+.rfp-row:hover { background: var(--accent-soft); }
+.rfp-row.empty { opacity: .55; }
+.rfp-pick { flex: 1; min-width: 0; display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-1) var(--sp-1); cursor: pointer; }
+.rfp-pick input { flex: none; width: 18px; height: 18px; margin: 0; }
+.rfp-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.rfp-name { font-size: var(--t-sm); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.rfp-sub { font-size: var(--t-sm); color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rfp-open { flex: none; align-self: stretch; min-width: 40px; font-size: var(--t-sm); }
+.rfp-more { margin: var(--sp-1) 0 0 var(--sp-1); align-self: flex-start; }
+.rfp-note { margin: var(--sp-1) 0 0; }
+.rfp-foot { margin-top: var(--sp-1); display: flex; flex-wrap: wrap; gap: var(--sp-2); }
+.rfp-used { display: flex; flex-wrap: wrap; gap: 2px var(--sp-2); }
+.rfp-used .dock-copy { text-align: left; overflow-wrap: anywhere; }

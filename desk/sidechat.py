@@ -17,7 +17,7 @@ from datetime import date, datetime, timedelta
 
 from . import ai, chatctx, chatinbox, chatmem, chatrelay, chatsum
 from .chatattach import (  # noqa: F401  (2026-12-09 나눔, api/ai.py·evalwb·evalplan_src 가 sidechat.extract_attachment 로 씀)
-    ATTACH_CHARS, ATTACH_IMAGE_EXTS, ATTACH_KIND, ATTACH_MAX_EXTRACT, ATTACH_MAX_FILES, _clip, _select_lines, attach_context,
+    ATTACH_CHARS, ATTACH_IMAGE_EXTS, ATTACH_KIND, ATTACH_MAX_EXTRACT, ATTACH_MAX_FILES, _clip, _select_lines, attach_blocks, attach_context,
     extract_attachment)
 from .chatform import extract_form_fill, form_context  # noqa: F401  (api/ai.py 가 sidechat.extract_form_fill 로 씀)
 
@@ -34,7 +34,7 @@ LISTED_CHARS = 2500     # 0.6.176 지금 화면·앞 답의 파일 목록
 SHARED_CHARS = 1500     # 태그가 겹치는 문서에서 공유해 온 대화 참고량 (LM Studio 기준)
 # CLI(Claude Code·Gemini·Codex)는 긴 글도 빨리 읽으므로 더 많이. 그래도 상한을 둬 이용 한도·시간을 아낌
 CLI_LIMITS = {"screen": 12000, "turns": 10, "turn_chars": 1200, "files": 8,
-              "folder_chars": 6000, "table_chars": 14000, "shared_chars": 3500, "attach_chars": 16000,
+              "folder_chars": 6000, "table_chars": 14000, "shared_chars": 3500, "attach_chars": 40000,   # 12-22 선생님이 고른 파일로 분석: 1.6만 → 4만 자
               "history_chars": 7000, "cross_chars": 3000, "memory_chars": chatmem.BUDGET_CLI,
               "summary_chars": chatsum.SUM_CLI, "news_chars": chatsum.NEWS_CLI, "relay_chars": 2000}
 HISTORY_CHARS = 2400    # 0.6.142 앞 대화 전체 글자 예산 (LM Studio 기준, chatctx.compact_history)
@@ -199,7 +199,9 @@ def ask(db, config, question, screen="", view="", history=(), today=None, use_fo
         got = []
     inbox = chatinbox.context(got, chatinbox.CHARS_LOCAL if ai.work_provider(config) == "local" else chatinbox.CHARS_CLI)
     shared = shared_context(db, shared_convs, lim.get("shared_chars", SHARED_CHARS)) if shared_convs else ""
-    attached = attach_context(attachments, question, lim.get("attach_chars", ATTACH_CHARS)) if attachments else ""
+    attached, sent = attach_blocks(attachments, question, lim.get("attach_chars", ATTACH_CHARS)) if attachments else ("", [])
+    if info is not None and sent:   # 12-22 답 아래 '참고한 파일'에 얼마나 보냈는지
+        info["attached"] = sent
     cross, used, summary, news, n_news, relay, n_relay = "", [], None, "", 0, "", 0
     auto = bool(config.get("ai_chat_save", True))   # 대화 저장을 끄면 AI 가 저절로 기억하지도, 앞 대화를 접지도 않음
     if menu is not None:

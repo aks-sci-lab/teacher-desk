@@ -21,6 +21,7 @@ import { setAnswer, copyAnswer, mdPlain, plainOf } from './aidock-md.js';
 import { docPutButton, bodyPutButton } from './aidock-docput.js';
 import { fillJob, writeDocJob, putTableJob } from './aidock-docjobs.js';
 import { createSources } from './aidock-sources.js';
+import { createRefGate } from './refpick.js';
 import { screenText, SCREEN_LIMIT } from './aidock-screen.js';
 export { screenText };
 
@@ -118,7 +119,7 @@ function build() {
     const docLabel = el('label.check.dock-opt', { hidden: true, title: '열려 있는 한글 문서 전체 본문을 AI 에 함께 보내 묻습니다 (학생 이름 가림)' },
         withDoc, docSpan);
     const withFolder = el('input', { type: 'checkbox' });
-    const folderLabel = el('label.check.dock-opt', { title: '읽어 둔 업무 폴더 파일 중 질문과 관계있는 것을 함께 읽고 답합니다' },
+    const folderLabel = el('label.check.dock-opt', { title: '읽어 둔 업무 폴더 파일 중 질문과 관계있는 것을 함께 읽고 답합니다. 참고할 파일을 직접 고르면 그 파일만 봅니다' },
         withFolder, el('span', '업무 폴더도 참고'));
     // F4: ⚙ 설정 › 📂 업무 폴더 '업무 폴더 쓰기'를 끄면 '업무 폴더도 참고'를 숨기고 끔 (다시 켜면 전에 고른 대로)
     const syncFolderOpt = () => {
@@ -138,6 +139,8 @@ function build() {
         headOf: () => dock.querySelector('.dock-head') });
     const refs = createRefs({ headOf: () => dock.querySelector('.dock-head') });   // 0.6.154 참고 칩·같이 보낸 것 팝업
     const srcs = createSources();   // 0.6.176 답에 쓴 업무 폴더 파일·학년도·고른 까닭, 화면·앞 답 파일 목록
+    let again = null;   // 참고 파일 카드에서 고른 뒤 다시 보내는 질문 (refpick.js)
+    let picked = false;   // 카드에서 고른 파일로 묻는 중: 업무 폴더를 따로 뒤지지 않음
     let widen = null;   // [지난 학년도도 같이]·[학생 자료도 찾기] 로 다시 물을 때 한 번만
 
     const generalProvider = () => store.settings.ai_work_provider || store.settings.ai_provider || 'claude_cli';
@@ -330,12 +333,19 @@ function build() {
             el('div.hwp-row', Object.entries(HELP).map(([k, [label]]) => el('button.btn.small', { type: 'button', onclick: () => askHelper(k) }, label)), fillBtn));
     };
 
+    // 자료가 필요한 질문이면 참고할 파일을 먼저 고르게 (선생님 12-22 공통 규칙). 고른 파일은 첨부 칩으로 붙음
+    const gate = createRefGate({ bubble, question, busy: () => busy, files: chatFiles, menu: () => menuScope.current().menu, scroll: () => { log.scrollTop = log.scrollHeight; },
+        resend: text => { again = text; ask(); } });
+    const askRefs = async text => !!store.settings.ai_enabled && folderOn() && gate.ask(text);
     const ask = guard(async () => {
-        const text = question.value.trim();
-        if (!text || busy) return;
+        const redo = again;
+        again = null;
+        const text = redo || question.value.trim();
+        if (busy) return;
+        if (!text) { gate.enter(); return; }
         const wide = widen;
         widen = null;
-        if (chatFiles.loading()) { status.textContent = '첨부한 파일을 아직 읽는 중입니다. 잠시만 기다려 주세요.'; return; }
+        if (chatFiles.loading()) { if (redo) question.value = redo; status.textContent = '첨부한 파일을 아직 읽는 중입니다. 잠시만 기다려 주세요.'; return; }
         const attachments = chatFiles.payload();
         const sendDoc = hasActiveDoc() && withDoc.checked;
         const formMode = chatForm.isActive();
@@ -345,13 +355,16 @@ function build() {
             await runTaskImpl({ me: text, note: `🧱 ${task.title} 함께 보냄`, run: history => task.ask(text, history) });
             return;
         }
-        if (!attachments.length && !formMode && !wide) {   // 12-15 고-1: 문서가 열려 있어도 일정·쪽지 같은 '해 줘'는 카드 먼저
+        if (!formMode && !wide && !redo && (!attachments.length || picked)) {   // 12-15 고-1: 문서가 열려 있어도 일정·쪽지 같은 '해 줘'는 카드 먼저
             busy = true;
             let found = false;
-            try { found = await tryAction(text) || (!sendDoc && await tryFind(text)); } finally { busy = false; }
+            try { found = (!attachments.length && (await tryAction(text) || (!sendDoc && await tryFind(text)))) || await askRefs(text); } finally { busy = false; }
             if (found) return;
         }
-        const screen = withScreen.checked || withFolder.checked || attachments.length > 0 || sendDoc || formMode;
+        gate.close();
+        if (redo) picked = attachments.length > 0; else if (!attachments.length) picked = false;
+        const useFolder = withFolder.checked && !redo && !picked;
+        const screen = withScreen.checked || useFolder || attachments.length > 0 || sendDoc || formMode;
         const g = generalProvider();
         // 0.6.161 일반 질문을 외부 AI 로 보내는 동의는 처음 한 번만 (설정 → AI 에서 되돌림)
         if (!screen && EXTERNAL.has(g) && !store.settings.ai_external_ok && !(await askExternalConsent())) {
@@ -369,14 +382,15 @@ function build() {
             docBody ? `📝 ${helper.docName} 함께 보냄 (${docBody.length.toLocaleString()}자)` : '',
             shot ? `📄 ${shot.title || '지금 화면'} 함께 보냄 (${shot.text.length.toLocaleString()}자${shot.full > shot.text.length ? ', 앞부분만' : ''})` : '',
             attachments.length ? `📎 ${attachments.map(a => a.name).join(', ')}` : '',
-            withFolder.checked ? `📁 업무 폴더 참고${wide?.all_years ? ' (다른 학년도 포함)' : ''}${wide?.personal ? ' (학생 자료 포함)' : ''}` : '',
+            useFolder ? `📁 업무 폴더 참고${wide?.all_years ? ' (다른 학년도 포함)' : ''}${wide?.personal ? ' (학생 자료 포함)' : ''}` : '',
             sharedConvs.length ? `🔗 관련 문서 대화 ${sharedConvs.length}개 참고` : ''].filter(Boolean).join(' · ');
         bubble('me', text, notes || null);
-        question.value = '';
+        if (!redo) question.value = '';
         const confirmed = !!store.settings.ai_external_ok;
         const target = screen && helper?.label ? helper : null;
         const docHelper = docBody ? helper : null;
         const blankHelper = !docBody && helper?.isEmpty?.() ? helper : null;   // 글 없는 새 문서: 답을 통째로 (어-8)   // 0.6.171 [📝 문서에 넣기] 는 보낼 때 문서로   // 보낼 때의 칸 — 답 기다리는 동안 다른 칸으로 옮겨도 이 칸에 넣음 (리뷰 반영)
+        const usedFiles = chatFiles.used();
         const pending = bubble('ai', '답을 만드는 중…');
         pending.node.classList.add('wait');
         busy = true;
@@ -389,7 +403,7 @@ function build() {
                 // 앞 대화는 지금 메뉴 것만. 서버가 글자 예산에 맞춰 줄이고, 다른 메뉴 대화는 관계있을 때만 골라 붙임 (0.6.142)
                 const history = turns.filter(t => t.screen).slice(-12).map(({ q, a }) => ({ q, a }));
                 const r = await api.post('/api/ai/chat', { question: text, screen: combinedScreen, view: (docBody ? helper.docName : (shot ? shot.title : '')),
-                    history, folder: withFolder.checked || !!wide, shared_convs: sharedConvs, attachments, form_mode: formMode,
+                    history, folder: useFolder || !!wide, shared_convs: sharedConvs, attachments, form_mode: formMode,
                     menu: menuScope.current().menu, conv, listed: srcs.listed(withScreen.checked), ...(wide || {}) });
                 folderResult = r;
                 answer = r.text;
@@ -427,6 +441,7 @@ function build() {
             if (blankHelper) pending.node.append(bodyPutButton({ helper: blankHelper, answer, scroll: () => { log.scrollTop = log.scrollHeight; } }) || '');
             if (docHelper) pending.node.append(docPutButton({ helper: docHelper, question: text, answer, scroll: () => { log.scrollTop = log.scrollHeight; } }) || '');
             pending.node.append(...[refs.chips(refList)].filter(Boolean), ...memory.answerNotes(0, remembered), ...extras);
+            if (screen || redo) pending.node.append(gate.used(attachments.length ? usedFiles : [], folderResult?.attached, !!redo) || '');
             if (folderResult) {
                 pending.node.append(...srcs.nodes(folderResult, opts => { widen = opts; question.value = text; ask(); }));
                 srcs.remember(sources);
@@ -470,6 +485,7 @@ function build() {
         showTurns([]);
         menuScope?.setFold(null);
         chatFiles.clear();
+        gate.reset();
         status.textContent = '';
     } }, '⟲');
     // 0.6.66 문서 단위 저장 + 겹치는 태그 대화 공유
