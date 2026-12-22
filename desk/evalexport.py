@@ -107,11 +107,11 @@ def _self_answers(db, plan):
             continue
         items = [it for it in v["items"] if it["kind"] == "lines"]
         for it in items:
-            if it["ask"] not in asks:
-                asks.append(it["ask"])
+            if it["label"] not in asks:   # 물음이 빈 칸도 카드 제목·'N번 문항'으로 따로(빈 물음끼리 겹쳐 답이 덮였음, 2026-12-22)
+                asks.append(it["label"])
         cls = evalrun.norm_class(c["name"])
         for s in v["students"]:
-            got = {it["ask"]: str(s["answers"].get(it["id"]) or "").strip() for it in items}
+            got = {it["label"]: str(s["answers"].get(it["id"]) or "").strip() for it in items}
             if s.get("serial") and any(got.values()):
                 out[(cls, int(s["serial"]))] = got
     return out, asks

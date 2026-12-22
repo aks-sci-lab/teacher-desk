@@ -212,7 +212,7 @@ class Seats:
     def seat_log(self, eval_id, code):
         code = self._seat(eval_id, code)
         sheet = json.loads(self._row(eval_id)["sheet"] or "{}")
-        names = {it.get("id"): (it.get("ask") or it.get("id") or "")[:40] for it in studentai._items(sheet)}
+        names = {k: v[:40] for k, v in studentai.item_names(sheet).items()}
         qs = [{"n": q["n"], "item": names.get(q["item"], ""), "text": q["text"] or "", "st": q["st"] or "",
                "answer": q["answer"] or "", "at": q["at"] or ""}
               for q in self.db.query("SELECT n, item, text, st, answer, at FROM eval_question WHERE eval_id = ? AND code = ? "
@@ -232,7 +232,8 @@ class Seats:
         sheet = json.loads(row["sheet"] or "{}")
         items = [it for it in studentai._items(sheet) if it.get("kind") in ("lines", "choice", "scale", "table", "sort", "photo", "draw", "ai")
                  and not (it.get("kind") == "ai" and it.get("off"))]
-        heads = ["일련번호", "학생", "인증코드", "상태", "제출 시각"] + [f"{i + 1}. {(it.get('ask') or it.get('id'))[:30]}" for i, it in enumerate(items)] + ["AI 질문 수", "확인할 것"]
+        names = studentai.item_names(sheet)
+        heads = ["일련번호", "학생", "인증코드", "상태", "제출 시각"] + [f"{i + 1}. {names.get(it.get('id'), '')[:30]}" for i, it in enumerate(items)] + ["AI 질문 수", "확인할 것"]
         ans = {}
         for a in self.db.query("SELECT code, item, t FROM eval_answer WHERE eval_id = ?", (eval_id,)):
             ans.setdefault(a["code"], {})[a["item"]] = a["t"]

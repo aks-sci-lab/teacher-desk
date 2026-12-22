@@ -221,3 +221,39 @@ class ApiTests(test_server.ServerTests):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class LabelTests(unittest.TestCase):
+    """2026-12-22 선생님 "설문 이름이 이상하게 표시돼": 물음(ask)이 빈 칸은 안쪽 번호 대신 카드 제목, 없으면 'N번 문항'."""
+    def test_empty_ask_uses_card_title_and_keeps_all_answers(self):
+        import tempfile
+        from pathlib import Path
+        from desk import evalexport, studentai
+        from desk.db import DB
+        sheet = {"pages": [{"acts": [
+            {"t": "1. 새로 알게 된 내용", "items": [{"id": "s1", "kind": "lines", "ask": "무엇을 알게 되었나요?"}]},
+            {"t": "2. 두 번째 영역 배운 것", "items": [{"id": "bmxa1", "kind": "lines", "ask": ""}]},
+            {"t": "", "items": [{"id": "bmxa2", "kind": "lines"}]},
+            {"t": "", "items": [{"id": "bmxa3", "kind": "lines"}]}]}]}
+        with tempfile.TemporaryDirectory() as d:
+            db = DB(Path(d) / "desk.db")
+            try:
+                db.execute("INSERT INTO eval_cloud (eval_id, title, sheet, status, created_at) VALUES ('e1','t',?,'open','x')", (json.dumps(sheet),))
+                db.execute("INSERT INTO eval_seat (eval_id, code, status, label, serial) VALUES ('e1','A','submitted','1 김가온',1)")
+                for item, t in (("s1", "가"), ("bmxa1", "나"), ("bmxa2", "다"), ("bmxa3", "라")):
+                    db.execute("INSERT INTO eval_answer (eval_id, code, item, t) VALUES ('e1','A',?,?)", (item, json.dumps(t)))
+                v = selfeval.view(db, "e1")
+                labels = [it["label"] for it in v["items"]]
+                self.assertEqual(labels, ["무엇을 알게 되었나요?", "두 번째 영역 배운 것", "3번 문항", "4번 문항"])
+                self.assertFalse(any("bmx" in x for x in labels))
+                n, prompt = selfeval.summary_prompt("t", "", v)
+                self.assertIn("- 두 번째 영역 배운 것: 나", prompt)
+                self.assertNotIn("bmx", prompt)
+                self.assertEqual(list(studentai.item_names(sheet).values()), ["무엇을 알게 되었나요?", "두 번째 영역 배운 것", "3번 문항", "4번 문항"])
+                db.execute("INSERT INTO eval_draft (id, title, sheet, plan_name, updated_at) VALUES (9, 't', ?, '', 'x')", (json.dumps(sheet),))
+                db.execute("INSERT INTO eval_class (draft_id, eval_id, name) VALUES (9, 'e1', '1-1')")
+                out, asks = evalexport._self_answers(db, {"self_id": 9})
+                self.assertEqual(len(asks), 4)                        # 빈 물음끼리 겹쳐 답이 덮이지 않음
+                self.assertEqual(sorted(next(iter(out.values())).values()), ["가", "나", "다", "라"])
+            finally:
+                db.close()

@@ -81,9 +81,15 @@ def view(db, eval_id, common=False):
         sheet = json.loads(row["sheet"] or "{}")
     except ValueError:
         sheet = {}
-    items = []
-    for it, head in _items(sheet, with_head=True):
-        o = {"id": it["id"], "kind": it["kind"], "ask": it.get("ask") or "", "head": head[:40]}
+    items, seen = [], set()
+    for n, (it, head) in enumerate(_items(sheet, with_head=True), 1):
+        # label: 화면·엑셀·AI 요약·세특 참고에 쓰는 문항 이름. 물음(ask)을 비우고 카드 제목에만 적은 칸은 제목으로,
+        # 둘 다 없으면 'N번 문항' — 안쪽 번호(bmxp…)가 보이거나 이름이 겹쳐 답이 덮이지 않게(2026-12-22 선생님 "설문 이름이 이상하게 표시돼")
+        label = (it.get("ask") or "").strip() or head or f"{n}번 문항"
+        while label in seen:
+            label += " "
+        seen.add(label)
+        o = {"id": it["id"], "kind": it["kind"], "ask": it.get("ask") or "", "head": head[:40], "label": label}
         for k in ("rows", "lv", "opts"):
             if k in it:
                 o[k] = it[k]
@@ -131,7 +137,7 @@ def summary_prompt(title, class_name, data):
         for it in data["items"]:
             t = _answer_line(it, s["answers"].get(it["id"]))
             if t:
-                lines.append(f"- {it['ask'] or it['id']}: {t}")
+                lines.append(f"- {it.get('label') or it['ask'] or it['id']}: {t}")
         if not lines:
             continue
         n += 1
