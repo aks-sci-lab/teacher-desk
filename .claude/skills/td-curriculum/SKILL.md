@@ -54,6 +54,11 @@ python -m unittest tests.test_curriculum_names -v   # 자료 이름 지킴이
 - 편제표에 새 칸을 더하면 `PLAN_HISTORY_LAYOUT_KEYS` 에 넣어야 그 칸만 고친 것도 버전으로 남는다. 화면용 칸은 `PLAN_HISTORY_SKIP`.
 - 시험 `tests/curriculum/plan-history.test.cjs`. 눌러 볼 때 `await planHistoryCheck()` 를 부르면 몇 초 안 기다려도 된다.
 
+## 교과 협의록 반영 (2026-12-22)
+- AI 읽기 `desk/curminutes.py`(동작 이름 `ACTIONS`) ↔ 맞춰 보기 `minutes-plan.js`(`MINUTES_KINDS`) 는 이름이 같아야 한다. 동작을 더하면 둘 다 + 지시문 `RULES`.
+- `MinutesAsk` = 선생님이 정하면 되는 것. `need` 가 `year`·`group` 이면 그 줄에 고르기 칸이 생긴다.
+- 시험용 가짜 편제표는 `tests/curriculum/minutes-plan.test.cjs`. 눌러 볼 때는 `ai.ask` 를 바꿔치기한 뒤 `desk.py` 를 `runpy` 로 켜면 진짜 AI 없이 된다. Playwright `setInputFiles` 는 한글 파일 이름 길이면 조용히 안 될 수 있으니 `{name, mimeType, buffer}` 로 넣는다.
+
 ## 웹 수강신청 Firebase (C2, 2026-12-08~)
 - 교사 쪽 일은 데스크 서버 `desk/coursecloud.py`(평가 클라우드 `EvalCloud` 연결·REST 도우미를 빌려 씀), 길 `/api/coursecloud`(action: create·open·close·pull·results·codes·release·reissue·select·next_round·usage·delete). 교육과정 창은 데스크 API 만 부름 — 브라우저에 클라우드 열쇠 없음.
 - 클라우드 자리에는 학년·반·번호·과목만. **이름·학번 칸이 오면 거절**(시험 `tests/test_coursecloud.py`). 이름은 창이 명렬로 붙임.

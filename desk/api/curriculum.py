@@ -5,7 +5,7 @@
 """
 
 from ..server import *  # noqa: F401,F403  공통 도우미(need·api 등)
-from .. import curbackup
+from .. import ai, curbackup, curminutes
 
 
 
@@ -59,3 +59,23 @@ def curriculum_original_get(app, q, body):
         raise _err(e)
     ctype = "application/json; charset=utf-8" if kind == "json" else "application/octet-stream"
     return (200, raw, ctype, {"Cache-Control": "no-store", "X-Desk-Kind": kind})
+
+
+_MINUTES_LOCK = threading.Lock()
+
+
+@api("POST", "/api/curriculum/minutes")
+def curriculum_minutes(app, q, body):
+    """교과 협의록 한 토막에서 바꿀 내용 찾기 (2026-12-22, desk/curminutes.py). 편제표는 여기서 바꾸지 않음. 협의록 글은 남기지 않음."""
+    text, plans = body.get("text"), body.get("plans")
+    need(isinstance(text, str) and text.strip(), "협의록 글이 비어 있습니다.")
+    need(isinstance(plans, str), "편제표 글이 없습니다.")
+    offset = body.get("offset") or 0
+    need(isinstance(offset, int) and not isinstance(offset, bool), "읽을 자리가 숫자가 아닙니다.")
+    need(_MINUTES_LOCK.acquire(blocking=False), "다른 협의록을 읽는 중입니다. 끝나면 다시 해 주세요.", 409)
+    try:
+        return curminutes.read(app.db, app.config, text_field(body.get("name"), "파일 이름", 200), text, plans, offset)
+    except (ai.AIError, curminutes.MinutesError) as e:
+        raise _err(e) from e
+    finally:
+        _MINUTES_LOCK.release()

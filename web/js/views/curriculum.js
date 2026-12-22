@@ -12,6 +12,7 @@ import { hookUploads } from '../uploadpick.js';
 // 백업 되살리기·코드 파일 칸은 뺌.
 const CUR_UPLOADS = [
     [/^curriculumPlanInput$/, 'cur-plan', '어떤 편제표를 올릴까요?'],
+    [/^curriculumMinutesInput$/, 'cur-minutes', '어떤 협의록을 올릴까요?'],
     [/^hoursPreviousUploadInput/, 'cur-hours', '어떤 교사 시수표를 올릴까요? (작년 것 먼저)'],
     [/^(classSectionsAssignImport|classSectionsClassMap)$/, 'cur-sections', '어떤 반 배정표를 올릴까요?'],
     [/^classSectionsTeacherImport$/, 'cur-teachers', '어떤 교사 명단을 올릴까요?'],
