@@ -117,24 +117,40 @@ function cssOf(st) {
     const bd = st.bd || {};
     if (BD[bd.r]) out.push(`border-right:${BD[bd.r]} var(--ink)`);
     if (BD[bd.b]) out.push(`border-bottom:${BD[bd.b]} var(--ink)`);
-    const sh = [];
-    if (BD[bd.l]) sh.push(`inset ${parseInt(BD[bd.l], 10)}px 0 0 var(--ink)`);
-    if (BD[bd.t]) sh.push(`inset 0 ${parseInt(BD[bd.t], 10)}px 0 var(--ink)`);
-    if (sh.length) out.push(`box-shadow:${sh.join(',')}`);
+    return out.join(';');
+}
+
+// 왼쪽·위 테두리는 칸 바깥(왼쪽·위 칸의 오른쪽·아래 선 자리)에 겹쳐 그림 — 칸 안에 그리면
+// 맞닿은 두 선이 나란히 놓여 안쪽만 두 배로 두꺼워 보임. 엑셀처럼 한 선.
+function edgeOf(st) {
+    const bd = st.bd || {}, l = BD[bd.l], t = BD[bd.t];
+    if (!l && !t) return '';
+    const out = [`top:${t ? -parseInt(t, 10) : 0}px`, `left:${l ? -parseInt(l, 10) : 0}px`];
+    if (l) out.push(`border-left:${l} var(--ink)`);
+    if (t) out.push(`border-top:${t} var(--ink)`);
     return out.join(';');
 }
 
 // 같은 모양은 같은 CSS 클래스 하나 (칸마다 style 을 쓰지 않음 — 검토 3)
 export function styleClass(ed, st) {
-    const css = cssOf(st);
-    if (!css) return '';
+    const css = cssOf(st), edge = edgeOf(st);
+    if (!css && !edge) return '';
     ed.fmtCss = ed.fmtCss || new Map();
-    let cls = ed.fmtCss.get(css);
+    const key = `${css}|${edge}`;
+    let cls = ed.fmtCss.get(key);
     if (!cls) {
         cls = `xs${ed.id.replace(/\W/g, '')}-${ed.fmtCss.size}`;
-        ed.fmtCss.set(css, cls);
+        ed.fmtCss.set(key, cls);
         if (!ed.fmtStyleEl) { ed.fmtStyleEl = document.createElement('style'); document.head.append(ed.fmtStyleEl); }
-        ed.fmtStyleEl.sheet.insertRule(`.xlsx-tbl td.${cls}{${css}}`, ed.fmtStyleEl.sheet.cssRules.length);
+        const add = (sel, body) => ed.fmtStyleEl.sheet.insertRule(`${sel}{${body}}`, ed.fmtStyleEl.sheet.cssRules.length);
+        const td = `.xlsx-tbl td.${cls}`;
+        add(td, css);
+        if (edge) {
+            add(`${td}::before`, `content:'';position:absolute;right:0;bottom:0;pointer-events:none;${edge}`);
+            // 첫 열·첫 줄은 바깥이 줄 번호·열 머리에 가려지므로 칸 안에
+            add(`${td}[data-c="0"]::before`, 'left:0');
+            add(`${td}[data-r="0"]::before`, 'top:0');
+        }
     }
     return cls;
 }

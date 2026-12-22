@@ -7,7 +7,7 @@ import {
     snapshotOrig, collectDiffs, addCachedValues, rangeBounds, rangeRefText, rangeStats,
 } from './xlsxcalc.js';
 import { viewButton, drawViewButton } from '../hwp/viewmode.js';
-import { buildPanel, promptRenameSheet } from './xlsxtools.js';
+import { buildPanel, promptRenameSheet, syncHead } from './xlsxtools.js';
 import { barFolded, barPlace, setPlace } from '../edkit/bar.js';
 import { statusBar } from '../edkit/status.js';
 import { rebaseAfterSave, askOnConflict } from './xlsxsave.js';
@@ -125,6 +125,7 @@ class XlsxEditor {
     async load() {
         try {
             let res = null;
+            if (this.source === 'blank' && this.targetPath) { this.source = 'folder'; this.existing = true; this.src.path = this.targetPath; }   // 새 엑셀을 업무 폴더에 저장한 뒤 다시 열기
             if (this.source === 'blank') this.sheets = [normalizeSheet({ name: 'Sheet1', rows: [['']] }, 0)];
             else if (this.source === 'local') { res = this.src.localData; this.sheets = (res.sheets || []).map(normalizeSheet); }
             else if (this.source === 'output') { res = await api.get(`/api/xlsxedit/file?output=${encodeURIComponent(this.src.output)}`); this.sheets = (res.sheets || []).map(normalizeSheet); }
@@ -379,7 +380,7 @@ class XlsxEditor {
             };
         }
         return {
-            source: 'blank', name: this.name, target_output: this.targetOutput,
+            source: 'blank', name: this.name, target_output: this.targetOutput, target_path: this.targetPath, base_sha: this.baseSha || '', as_copy: !!this.asCopy,
             sheets: this.sheets.map(s => {
                 const cols = {};
                 for (const [k, px] of Object.entries(s.colWidths || {})) cols[k] = Math.max(4, Math.round(((px - 14) / 8) * 10) / 10);
@@ -398,20 +399,7 @@ class XlsxEditor {
         try {
             const payload = this.payload();
             const res = await api.post('/api/xlsxedit/save', payload);
-            this.asCopy = false;
-            if (payload.ops?.length) {   // 줄·열을 바꾼 채 저장 → 저장 기준이 새 파일이라 그 전 기록은 못 되돌림
-                this.structOps = []; this.undoStack.length = 0; this.redoStack.length = 0;
-                this.undoBtn.disabled = true; this.redoBtn.disabled = true;
-            }
-            if (this.existing) rebaseAfterSave(this, res);
-            snapshotFmt(this.sheets); snapshotLayout(this.sheets);
-            if (res.target_path) { this.targetPath = res.target_path; this.tab.spec.file = { path: res.target_path, name: res.saved_as, ext: '.xlsx' }; }
-            if (res.target_output) this.targetOutput = res.target_output;
-            this.savedName = res.saved_as;
-            const now = new Date();
-            this.setState(`✓ 저장됨 ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`, false);   // 한글과 같은 말, 파일 이름은 풍선말 (D4)
-            this.stateEl.title = `저장한 파일: ${res.saved_as}`;
-            emit('outputs-changed');
+            this.afterSave(res, payload);
             toast(res.in_place ? `${res.saved_as} 에 바로 저장했어요. 저장 전 내용은 [판 기록]에서 되돌릴 수 있어요.` : `저장했습니다: ${res.saved_as}`);
             return true;
         } catch (err) {
@@ -425,11 +413,47 @@ class XlsxEditor {
         }
     }
 
+    // 저장한 뒤: 저장 기준·이름·상태를 방금 저장한 파일로
+    afterSave(res, payload) {
+        this.asCopy = false;
+        if (payload.ops?.length) {   // 줄·열을 바꾼 채 저장 → 저장 기준이 새 파일이라 그 전 기록은 못 되돌림
+            this.structOps = []; this.undoStack.length = 0; this.redoStack.length = 0;
+            this.undoBtn.disabled = true; this.redoBtn.disabled = true;
+        }
+        if (this.existing) rebaseAfterSave(this, res);
+        else this.baseSha = res.sha || '';
+        snapshotFmt(this.sheets); snapshotLayout(this.sheets);
+        if (res.target_path) { this.targetPath = res.target_path; this.tab.spec.file = { path: res.target_path, name: res.saved_as, ext: '.xlsx' }; }
+        if (res.target_output) { this.targetOutput = res.target_output; this.targetPath = ''; }
+        this.savedName = res.saved_as;
+        const now = new Date();
+        this.setState(`✓ 저장됨 ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`, false);   // 한글과 같은 말, 파일 이름은 풍선말 (D4)
+        this.stateEl.title = `저장한 파일: ${res.saved_as}`;
+        emit('outputs-changed');
+    }
+
+    // 다른 폴더에 저장 (saveas.js): 새 파일로 쓰고, 이 탭은 그 파일을 이어서 고침
+    async writeAs(choice) {
+        if (this.saving) return { ok: false };
+        this.saving = true; this.saveBtn.disabled = true;
+        try {
+            const payload = this.payload();
+            const res = await api.post('/api/xlsxedit/saveas', { ...payload, saveas: choice });
+            if (!res.ok) return res;
+            this.afterSave(res, payload);
+            this.src.path = res.path;
+            this.rekey(res.path, res.name);
+            this.tab.setFile?.(this.tab.spec.file);   // 쪽지로 보낼 때 새 파일이 가게
+            syncHead(this, res.path);
+            return res;
+        } finally { this.saving = false; this.saveBtn.disabled = false; }
+    }
+
+    exportBytes() { return api.post('/api/xlsxedit/export', this.payload()); }
     async exportFile() {
         if (!this.loaded) return;
         if (this.editing) this.finishEdit(true);
-        const res = await api.post('/api/xlsxedit/export', this.payload());
-        download(await res.blob(), this.savedName || this.name);
+        download(await (await this.exportBytes()).blob(), this.savedName || this.name);
     }
 
     dispose() {
@@ -440,7 +464,7 @@ class XlsxEditor {
 
 export function openXlsxEditor(src = {}) {
     const name = src.name || (src.path || src.output || '새 엑셀.xlsx').split('/').pop();
-    const key = srcKeyOf(src);
+    let key = srcKeyOf(src);
     const id = (key && openIds.get(key)) || `xlsxedit-${++seq}`;
     if (key) openIds.set(key, id);
     const doc = src.path ? { key: src.path, path: src.path, title: name }
@@ -474,7 +498,15 @@ export function openXlsxEditor(src = {}) {
         render(pane, tab) {
             pane.classList.add('xlsx-pane');
             if (editors.has(id)) return;
-            editors.set(id, new XlsxEditor(pane, tab, { ...src, name, id }));
+            const ed = new XlsxEditor(pane, tab, { ...src, name, id });
+            // 다른 폴더에 저장하면 이 탭은 새 파일 것 → 원래 파일을 다시 누르면 새 탭으로 열리게
+            ed.rekey = (path, title) => {
+                if (key && openIds.get(key) === id) openIds.delete(key);
+                key = srcKeyOf({ path });
+                openIds.set(key, id);
+                tab.setTitle?.(`📊 ${title}`);
+            };
+            editors.set(id, ed);
         },
     });
     if (!src.view && editors.get(id)?.viewing) editors.get(id).setViewing(false);   // 미리보기로 열어 둔 파일을 고치려고 다시 열면

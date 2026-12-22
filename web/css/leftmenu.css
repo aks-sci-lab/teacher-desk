@@ -86,11 +86,11 @@
 #lm-msg .mdock-badge { margin-left: auto; min-width: 20px; line-height: 20px; padding: 0 var(--sp-1); }
 #lm-msg #mdock-rail:hover .dock-rail-tab { background: var(--surface-2); color: var(--ink); }
 #lm-msg #mdock-rail.drop-hint .dock-rail-tab, #lm-msg #mdock-rail.drop-active .dock-rail-tab { background: var(--accent-soft); outline: 2px dashed var(--accent); outline-offset: -2px; }
-body:has(#mdock.slid) #lm-msg .dock-rail-tab { background: var(--accent-soft); color: var(--accent); font-weight: 700; }
+body:has(> #app.mdock-slid) #lm-msg .dock-rail-tab { background: var(--accent-soft); color: var(--accent); font-weight: 700; }
 /* 보낸 사람 책갈피(msgdock.js): 이름 앞 두 글자 가로 동그라미 3개까지 + 나머지 '+N', 누르면 그 쪽지만 작은 창으로
    (디자인 F4: 예전 세로 글씨 책갈피는 없앰. 메신저 칸이 펼쳐져 있으면 숨김) */
 #mdock-marks { display: flex; flex-direction: row; flex-wrap: wrap; gap: var(--sp-1); padding: 0 var(--sp-1) var(--sp-1) 36px; }
-#mdock-marks:empty, body:has(#mdock.slid) #mdock-marks { display: none; }
+#mdock-marks:empty, body:has(> #app.mdock-slid) #mdock-marks { display: none; }
 .mdock-mark {
     position: relative; width: 32px; height: 32px; padding: 0;
     display: grid; place-items: center; border: 1.5px solid var(--accent); border-radius: var(--r-pill);
@@ -110,7 +110,7 @@ body:has(#mdock.slid) #lm-msg .dock-rail-tab { background: var(--accent-soft); c
 @media (min-width: 1400px) { #app.mdock-slid { padding-left: var(--mdock-w); } }
 #mpop.msgr { left: calc(var(--lm-w) + var(--mdock-w) + 10px); }
 #mnotify { left: calc(var(--lm-w) + 12px); }
-body:has(#mdock.slid) #mnotify { left: calc(var(--lm-w) + var(--mdock-w) + 12px); }
+body:has(> #app.mdock-slid) #mnotify { left: calc(var(--lm-w) + var(--mdock-w) + 12px); }
 
 /* ---------- 상태 · 설정 · 접기 ---------- */
 #topbar-right { flex: none; display: flex; flex-direction: column; gap: var(--sp-1); margin: 0; padding-top: var(--sp-2); border-top: 1px solid var(--line); }

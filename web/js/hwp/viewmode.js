@@ -3,13 +3,13 @@
 // 글자 넣기·지우기·붙여 넣기·그림 옮기기는 막고 고르기·복사·찾기·쪽 넘기기만. 고치려면 창 머리 [✎ 고치기] 또는 문서를 두 번 누름.
 import { el, toast } from '../ui.js';
 
-// 보기 상태에서도 되는 글쇠: 방향·쪽 넘기기(Shift 로 고르기)·Ctrl+C·Ctrl+A·찾기(F2·Ctrl+F)·다시 찾기(Ctrl+L)·블록(F3)·Esc
+// 보기 상태에서도 되는 글쇠: 방향·쪽 넘기기(Shift 로 고르기)·Ctrl+C·Ctrl+A·찾기(F2·Ctrl+F)·조판 부호(Ctrl+G,C)·다시 찾기(Ctrl+L)·블록(F3)·Esc
 const MOVE = new Set(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End', 'PageUp', 'PageDown', 'Escape']);
 export function viewKeyOk(e) {
     const ctrl = e.ctrlKey || e.metaKey;
     if (MOVE.has(e.key)) return !e.altKey;
     if ((e.code === 'F2' || e.code === 'F3') && !ctrl && !e.altKey && !e.shiftKey) return true;
-    return ctrl && !e.altKey && !e.shiftKey && ['KeyC', 'KeyA', 'KeyF', 'KeyL'].includes(e.code);
+    return ctrl && !e.altKey && !e.shiftKey && ['KeyC', 'KeyA', 'KeyF', 'KeyL', 'KeyG'].includes(e.code);
 }
 
 // 막은 글쇠를 누르면 한 번씩만 알려 줌 (5초 안 되풀이는 말 없이)

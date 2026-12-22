@@ -8,12 +8,14 @@ import * as RCV from './hwprowcol.js';
 import * as TV from './hwptable.js';
 import * as TT from './hwptext.js';
 import * as MEMO from './hwpmemo.js';
+import * as CODES from './hwpcodes.js';
 import * as SYM from './hwpsymbol.js';
 import * as PG from './hwppage.js';
 import * as TX from '../hwp/textops.js';
 import { applyPara, indentProps, TABLE } from '../hwp/core.js';
 import { SHRINK_SIDE } from '../hwp/shrink.js';
 import { placeButton } from './hwpplace.js';
+import { saveAsHwp } from './saveas.js';
 import { KEYS } from './hwpkeys.js';
 import { pickLocal } from './hwpedit.js';
 
@@ -90,7 +92,8 @@ export function buildBar(ed) {
 
         // ① 파일 — 받기·불러오기·판 기록을 파일 이름 바로 아래 맨 위에 (선생님 12-15 "파일도 제일 위로 올려줘")
         const fileGrp = group('파일', null, row(
-            tile('download', '받기', 'Alt+V', () => ed.downloadCopy(), { tip: '지금 모양 그대로 내 PC 로 받기' }),
+            ed.saveAsBtn = tile('saveAs', '다른 폴더에', 'Alt+V', () => saveAsHwp(ed), { kind: 'named', tip: '다른 폴더에 저장 — 폴더와 이름을 골라 새 파일로. 원래 파일은 그대로 둬요' }),
+            tile('download', '받기', '', () => ed.downloadCopy(), { tip: '지금 모양 그대로 내 PC 로 받기' }),
             tile('folder', '불러오기', 'Alt+O', () => pickLocal(), { tip: '내 PC 의 다른 한글 파일 열기' }),
             ed.verBtn = tile('history', '판 기록', '', () => ed.versionsPop(ed.verBtn), { tip: '저장할 때마다 남은 판 보기·되돌리기' }),
             tile('archive', '양식으로', '', () => ed.saveForm(), { tip: "지금 문서를 업무 폴더 '양식' 폴더에 보관 — 다음부터 [양식에서 시작] 맨 위에 나와요" }),
@@ -158,6 +161,7 @@ export function buildBar(ed) {
                 tile('replace', '찾아 바꾸기', 'Ctrl+F2 · Ctrl+H', () => TT.findPanel(ed, true), { tip: '문서 전체에서 찾기·바꾸기 (표 칸 안도)' }),
                 tile('brush', '모양 복사', 'Alt+C', () => TT.formatCopy(ed), { need: () => !!ed.caret || '글자를 먼저 누르세요', on: () => !!ed.fmtClip,
                     tip: '고른 것 없이 누르면 커서 자리 모양을 기억, 글을 고르고 누르면 그 모양을 입힘' }),
+                tile('codes', '조판 부호', 'Ctrl+G,C', () => CODES.toggle(ed), { on: () => !!ed.codes, tip: '줄 끝 ↵·띄어쓰기 ∨·표 자리 같은 부호를 화면에만 보이기 (다시 누르면 숨김)' }),
                 tile('spark', 'AI 도움', '', () => document.querySelector('#dock .dock-helper button')?.focus(), { need: needSlot, tip: '오른쪽 AI 채팅창에서 이 칸 다듬기·채우기' }))),
         ];
     const bar = panel('', () => setFold(ed.wrap, false), ed.fileHead, fileGrp, quick, tableGrp, ...parts, keysList('⌨ 한글 단축키', KEYS));
