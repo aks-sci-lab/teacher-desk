@@ -1,5 +1,5 @@
 "use strict";
-var curriculumVersionView = null;
+// 편제표 버전(이름 붙인 버전·올린 파일·되돌린 버전)을 남기고 견주는 계산. 저절로 남는 버전과 이력 팝업은 plan-history.js.
 
 function curriculumCellNumber(value) {
   const text = String(value ?? "").replace(/\s+/g, "");
@@ -250,6 +250,8 @@ function recordCurriculumVersion(year, layout, { reason = "", basis = "", fileNa
     active ? state.curriculumTemplateRows || [] : data?.templateRows || []);
   if (auto && latest?.snapshot && JSON.stringify(latest.snapshot) === JSON.stringify(snapshot)) return null;
   const now = new Date();
+  // 2단계 선택 그룹 설정도 같이 남긴다: 편제표만 되돌리면 빠진 과목이 그룹에서도 지워지기 때문(plan-history.js)
+  const groups = typeof planHistoryGroupsRead === "function" ? planHistoryGroupsRead(year) : null;
   const version = {
     id: `${now.getTime().toString(36)}-${Math.random().toString(36).slice(2, 7)}`,
     savedAt: now.toISOString(),
@@ -257,8 +259,10 @@ function recordCurriculumVersion(year, layout, { reason = "", basis = "", fileNa
     basis: String(basis).trim().slice(0, 200),
     fileName: String(fileName || "").slice(0, 200),
     auto: Boolean(auto),
-    plan, snapshot, ...(rollbackOf ? { rollbackOf } : {}), ...(reconvert ? { reconvert: true } : {})
+    plan, snapshot, ...(groups ? { groups } : {}), ...(rollbackOf ? { rollbackOf } : {}), ...(reconvert ? { reconvert: true } : {})
   };
+  // 방금 저절로 남은 버전과 같은 모습이면 그 자리를 이름 붙인 버전이 대신한다
+  if (latest?.draft && !rollbackOf && typeof planHistorySignature === "function" && planHistorySignature(snapshot) === latest.sig) versions.pop();
   versions.push(version);
   state.curriculumVersions[year] = versions;
   return version;
@@ -266,7 +270,7 @@ function recordCurriculumVersion(year, layout, { reason = "", basis = "", fileNa
 
 function saveCurriculumDraftVersion({ reason, basis = "" }) {
   if (typeof isWorkspaceStorageProtected === "function" && isWorkspaceStorageProtected()) throw new Error("저장 원본을 먼저 복원하세요.");
-  if (!String(reason || "").trim()) throw new Error("변경 사유를 입력하세요.");
+  if (!String(reason || "").trim()) throw new Error("버전 이름을 적어 주세요.");
   const year = activeCurriculumVersionKey();
   const layout = state.curriculumImportedLayout;
   if (!layout) throw new Error("저장할 편제표가 없습니다.");
@@ -279,34 +283,36 @@ function saveCurriculumDraftVersion({ reason, basis = "" }) {
     state.curriculumVersions[year] = versions;
     if (before) layout.changeBaseline = before;
     else delete layout.changeBaseline;
-    throw new Error("새 시점을 저장하지 못했습니다. 초안은 유지됩니다. 저장 경고를 확인하고 다시 시도하세요.");
+    throw new Error("버전을 저장하지 못했습니다. 지금 편제표는 그대로입니다. 저장 경고를 확인하고 다시 시도하세요.");
   }
   return version;
 }
 
-function rollbackCurriculumVersion(id) {
+// snapshot: 저절로 남은 버전(압축해 둠)은 plan-history.js 가 풀어서 넘긴다
+function rollbackCurriculumVersion(id, snapshot = null) {
   if (typeof isWorkspaceStorageProtected === "function" && isWorkspaceStorageProtected()) throw new Error("저장 원본을 먼저 복원하세요.");
   const year = activeCurriculumVersionKey();
   const versions = [...(state.curriculumVersions?.[year] || [])];
   const source = versions.find((version) => version.id === id);
-  if (!source?.snapshot?.layout?.rows) throw new Error("이전 요약 이력에는 전체 편제표가 없어 롤백할 수 없습니다.");
+  const saved = snapshot || source?.snapshot;
+  if (!source || !saved?.layout?.rows) throw new Error("예전 요약 이력에는 전체 편제표가 없어 되돌릴 수 없습니다.");
   const before = {
     layout: state.curriculumImportedLayout, plan: state.curriculumPlan,
     templateRows: state.curriculumTemplateRows, fileName: state.curriculumPlanFileName
   };
-  const restored = JSON.parse(JSON.stringify(source.snapshot));
+  const restored = JSON.parse(JSON.stringify(saved));
   state.curriculumImportedLayout = restored.layout;
   state.curriculumPlan = restored.plan;
   state.curriculumTemplateRows = restored.templateRows || JSON.parse(JSON.stringify(restored.plan));
   state.curriculumPlanFileName = restored.fileName;
   try {
     const version = recordCurriculumVersion(year, restored.layout, {
-      reason: `${curriculumVersionLabel(source)} 시점으로 롤백`,
+      reason: `${curriculumVersionLabel(source, null)}${source.draft || !source.reason ? "" : ` '${source.reason}'`} 버전으로 되돌림`,
       fileName: restored.fileName, rollbackOf: source.id
     });
-    if (!version) throw new Error("롤백할 편제표를 읽지 못했습니다.");
+    if (!version) throw new Error("되돌릴 편제표를 읽지 못했습니다.");
     restored.layout.changeBaseline = curriculumSavedBaseline(version.snapshot, version.id, version.savedAt);
-    if (!persistState()) throw new Error("롤백 시점을 저장하지 못했습니다. 기존 초안과 확정본을 유지합니다.");
+    if (!persistState()) throw new Error("되돌린 편제표를 저장하지 못했습니다. 지금 편제표를 그대로 둡니다.");
     state.curriculumMutationRevision += 1;
     state.curriculumUndoStack = [];
     return version;
@@ -393,173 +399,58 @@ function curriculumDiffRows(diff) {
   ];
 }
 
-function curriculumVersionLabel(version) {
-  const date = new Date(version.savedAt);
-  return Number.isNaN(date.getTime()) ? "저장 시각 미상" : date.toLocaleString("ko-KR", { dateStyle: "short", timeStyle: "short" });
-}
-
-function resolveCurriculumComparison(year) {
-  if (!curriculumVersionView || curriculumVersionView.year !== year) return null;
-  const versions = state.curriculumVersions?.[year] || [];
-  const index = versions.findIndex((version) => version.id === curriculumVersionView.id);
-  if (index < 0) return null;
-  const version = versions[index];
-  if (curriculumVersionView.mode === "previous") {
-    const previous = versions[index - 1];
-    if (!previous) return null;
-    return { title: `${curriculumVersionLabel(previous)} 이력 → ${curriculumVersionLabel(version)} 이력`, diff: diffCurriculumPlans(previous.plan, version.plan) };
-  }
-  const layout = curriculumCohortLayout(year);
-  if (!layout) return null;
-  return { title: `${curriculumVersionLabel(version)} 이력 → 현재 편제표`,
-    diff: diffCurriculumPlans(version.plan, compactCurriculumEntries(layout, curriculumVersionPlanRows(year))) };
-}
-
-function renderCurriculumVersions() {
-  const list = document.getElementById("curriculumVersionsList");
-  if (!list) return;
-  const year = activeCurriculumVersionKey();
-  const versions = Array.isArray(state.curriculumVersions?.[year]) ? state.curriculumVersions[year] : [];
-  const scopeLabel = curriculumVersionScopeLabel(year);
-  document.getElementById("curriculumVersionsCount").textContent = versions.length
-    ? `${scopeLabel} · ${versions.length}개`
-    : `${scopeLabel} · 저장된 이력 없음`;
-  document.getElementById("saveCurriculumVersion").disabled = !state.curriculumImportedLayout;
-  list.innerHTML = versions.length
-    ? `<div class="aggregate-sheet-wrap"><table class="closure-table curriculum-versions-table"><thead><tr><th scope="col">저장 시각</th><th scope="col">변경 사유</th><th scope="col">근거</th><th scope="col">파일</th><th scope="col">과목 항목</th><th scope="col">비교</th></tr></thead><tbody>${
-      versions.map((version, index) => ({ version, index })).reverse().map(({ version, index }) => `<tr>
-        <td>${escapeHtml(curriculumVersionLabel(version))}</td>
-        <td class="closure-subject">${escapeHtml(version.reason || "-")}${version.auto ? ' <span class="count-pill">자동</span>' : ""}</td>
-        <td class="closure-subject">${escapeHtml(version.basis || "-")}</td>
-        <td class="closure-subject">${escapeHtml(version.fileName || "-")}</td>
-        <td>${version.plan.length}</td>
-        <td class="curriculum-version-actions"><button class="button button-quiet" type="button" data-version-compare="${escapeHtml(version.id)}" data-version-mode="current">현재와 비교</button>${
-          index > 0 ? `<button class="button button-quiet" type="button" data-version-compare="${escapeHtml(version.id)}" data-version-mode="previous">직전 이력과 비교</button>` : ""
-        }${version.snapshot?.layout ? `<button class="button button-quiet" type="button" data-version-rollback="${escapeHtml(version.id)}">이 시점으로 롤백</button>` : '<span class="note">이전 요약 이력 · 롤백 불가</span>'}</td>
-      </tr>`).join("")
-    }</tbody></table></div>`
-    : '<p class="note">아직 저장된 이력이 없습니다. 편제표를 업로드하면 자동으로 저장됩니다.</p>';
-  const diffPanel = document.getElementById("curriculumVersionsDiff");
-  const comparison = resolveCurriculumComparison(year);
-  if (!comparison) {
-    diffPanel.innerHTML = "";
-    return;
-  }
-  const { diff } = comparison;
-  const rows = curriculumDiffRows(diff);
-  const impact = curriculumChangeImpact(year, diff);
-  const impactText = !impact
-    ? ""
-    : impact.count
-      ? `<p class="storage-warning">현 ${impact.currentGrade}학년 ${impact.round}차 신청 결과 중 삭제·학기 이동 과목을 신청한 학생이 ${impact.count}명 있습니다. 재신청 또는 변경 안내가 필요한지 확인하세요.</p>`
-      : impact.subjects.length && !impact.round
-        ? `<p class="note">현 ${impact.currentGrade}학년 신청 결과가 없어 학생 영향은 계산하지 않았습니다.</p>`
-        : "";
-  diffPanel.innerHTML = `<div class="curriculum-diff-head"><h5>${escapeHtml(comparison.title)}</h5>
-      <span>추가 ${diff.added.length} · 삭제 ${diff.removed.length} · 학기 이동 ${diff.moved.length} · 변경 ${diff.changed.length}</span>
-      <button class="button" type="button" data-version-export="1"${rows.length ? "" : " disabled"}>변경 내역 엑셀</button></div>
-    ${impactText}
-    ${rows.length
-      ? `<div class="aggregate-sheet-wrap"><table class="closure-table"><thead><tr><th scope="col">구분</th><th scope="col">학년·학기</th><th scope="col">과목</th><th scope="col">내용</th></tr></thead><tbody>${
-        rows.map((row) => `<tr class="curriculum-diff-${row[0] === "추가" ? "added" : row[0] === "삭제" ? "removed" : "changed"}">${
-          row.map((cell, index) => `<td${index === 2 ? ' class="closure-subject"' : ""}>${escapeHtml(cell)}</td>`).join("")}</tr>`).join("")
-      }</tbody></table></div>`
-      : '<p class="note">과목·학기·학점 변경이 없습니다.</p>'}`;
-}
-
-function exportCurriculumVersionDiff() {
-  const year = activeCurriculumVersionKey();
-  const scopeLabel = curriculumVersionScopeLabel(year);
-  const comparison = resolveCurriculumComparison(year);
-  if (!comparison) return;
-  const rows = curriculumDiffRows(comparison.diff);
-  downloadBlob(createWorkbookBlob([{
-    name: "변경 내역",
-    widths: [12, 22, 34, 30],
-    merges: ["A1:D1", "A2:D2"],
-    rows: [
-      [{ v: `${scopeLabel} 변경 내역`, s: 1 }],
-      [{ v: comparison.title, s: 8 }],
-      [{ v: "구분", s: 2 }, { v: "학년·학기", s: 2 }, { v: "과목", s: 2 }, { v: "내용", s: 2 }],
-      ...rows.map((row) => row.map((value, index) => ({ v: value, s: index === 2 || index === 3 ? 3 : 4 })))
-    ]
-  }]), `${year.replace(":", "-")}_편제표_변경내역.xlsx`);
+// 시각 글: 오늘·어제, 올해는 '12/4(금) 09:12', 다른 해는 '2025. 12. 4.'(docs/UI-RULES.md 9번). now 가 null 이면 늘 날짜로(글로 남길 때)
+function curriculumVersionLabel(version, now = new Date()) {
+  const date = new Date(version?.savedAt || "");
+  if (Number.isNaN(date.getTime())) return "저장 시각 모름";
+  const pad = (value) => String(value).padStart(2, "0");
+  const time = `${pad(date.getHours())}:${pad(date.getMinutes())}`;
+  const days = !now ? 2 : Math.round((new Date(now).setHours(0, 0, 0, 0) - new Date(date).setHours(0, 0, 0, 0)) / 86400000);
+  if (days === 0) return `오늘 ${time}`;
+  if (days === 1) return `어제 ${time}`;
+  if (now && date.getFullYear() !== now.getFullYear()) return `${date.getFullYear()}. ${date.getMonth() + 1}. ${date.getDate()}. ${time}`;
+  return `${date.getMonth() + 1}/${date.getDate()}(${"일월화수목금토"[date.getDay()]}) ${time}`;
 }
 
 function initCurriculumVersions() {
-  const panel = document.getElementById("curriculumVersionsPanel");
-  if (!panel) return;
+  const dialog = document.getElementById("curriculumVersionDialog");
+  const openButton = document.getElementById("openCurriculumVersionSave");
+  if (!dialog || !openButton) return;
   document.getElementById("saveCurriculumVersion").addEventListener("click", () => {
     const reasonInput = document.getElementById("curriculumVersionReason");
     const basisInput = document.getElementById("curriculumVersionBasis");
-    const year = activeCurriculumVersionKey();
-    const scopeLabel = curriculumVersionScopeLabel(year);
     if (!state.curriculumImportedLayout) return;
     if (!reasonInput.value.trim()) {
       status.style.color = "#a44939";
-      status.textContent = "변경 사유를 입력한 뒤 이력에 저장하세요.";
+      status.textContent = "버전 이름을 적은 뒤 저장하세요.";
       reasonInput.focus();
       return;
     }
     try {
       saveCurriculumDraftVersion({ reason: reasonInput.value, basis: basisInput.value });
+      if (typeof planHistoryCheck === "function") planHistoryCheck();   // 고치자마자 저장해도 고치기 전 모습이 남고, 지금 모습을 본 것으로 기억
     } catch (error) {
       status.style.color = "#a44939";
-      status.textContent = `시점 저장 실패: ${error.message}`;
+      status.textContent = `버전 저장 실패: ${error.message}`;
       return;
     }
     reasonInput.value = "";
     basisInput.value = "";
-    document.getElementById("curriculumVersionDialog")?.close?.();
+    dialog.close?.();
     renderCurriculumStep();
     status.style.color = "#287956";
-    status.textContent = `${scopeLabel}의 새 시점을 저장했습니다. 이전 확정본은 보존되며 비교 기준이 마지막 저장본으로 바뀌었습니다.`;
+    status.textContent = `${curriculumVersionScopeLabel(activeCurriculumVersionKey())}의 지금 모습을 이름 붙여 저장했습니다. 변경 표시는 이제 이 버전과 견줍니다.`;
   });
-  panel.addEventListener("click", async (event) => {
-    const compare = event.target.closest("[data-version-compare]");
-    if (compare) {
-      curriculumVersionView = { year: activeCurriculumVersionKey(), id: compare.dataset.versionCompare, mode: compare.dataset.versionMode };
-      renderCurriculumVersions();
-      return;
-    }
-    if (event.target.closest("[data-version-export]")) {
-      exportCurriculumVersionDiff();
-      return;
-    }
-    const rollback = event.target.closest("[data-version-rollback]");
-    if (rollback) {
-      const text = "이 시점의 편제표를 복사해 새로운 최신 확정본으로 저장할까요? 현재 초안은 교체되며, 기존 확정본들은 모두 보존됩니다.";
-      const ok = typeof appConfirm === "function"
-        ? await appConfirm(text, { title: "이 시점으로 되돌리기", ok: "새 확정본으로 저장" })
-        : window.confirm(text); // native-dialog-ok: 앱 확인 창이 없는 시험·옛 화면의 대체 길
-      if (!ok) return;
-      try {
-        rollbackCurriculumVersion(rollback.dataset.versionRollback);
-        renderCurriculumStep();
-        renderWorkspaceContext();
-        status.style.color = "#287956";
-        status.textContent = "과거 편제표를 복사해 새 롤백 시점으로 저장했습니다. 기존 시점은 모두 보존됩니다.";
-      } catch (error) {
-        status.style.color = "#a44939";
-        status.textContent = `롤백 실패: ${error.message}`;
-      }
-    }
-  });
-  // 새 시점 저장은 팝업으로 연다. 화면 위쪽을 펼치지 않아도 되고 이력 영역이 공간을 차지하지 않는다.
-  const dialog = document.getElementById("curriculumVersionDialog");
-  const openDialog = () => {
-    if (!state.curriculumImportedLayout || !dialog) return;
+  openButton.addEventListener("click", () => {
+    if (!state.curriculumImportedLayout) return;
     document.getElementById("curriculumVersionDialogScope").textContent = `${curriculumVersionScopeLabel(activeCurriculumVersionKey())}에 저장합니다.`;
     if (typeof dialog.showModal === "function") dialog.showModal(); else dialog.setAttribute("open", "");
     document.getElementById("curriculumVersionReason").focus();
-  };
-  document.getElementById("openCurriculumVersionSave").addEventListener("click", openDialog);
-  document.getElementById("openCurriculumVersionDialog")?.addEventListener("click", openDialog);
+  });
   document.getElementById("cancelCurriculumVersion")?.addEventListener("click", () => dialog.close());
   document.getElementById("curriculumVersionReason")?.addEventListener("keydown", (event) => {
     if (event.key === "Enter") { event.preventDefault(); document.getElementById("saveCurriculumVersion").click(); }
   });
-  renderCurriculumVersions();
 }
 
 if (typeof document !== "undefined" && document.getElementById) initCurriculumVersions();

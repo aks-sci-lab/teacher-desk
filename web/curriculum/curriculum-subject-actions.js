@@ -599,7 +599,7 @@ function initCurriculumSubjectActions() {
       }
       renderCurriculumStep();
       const saved = persistState();
-      renderCurriculumVersions();
+      renderPlanHistoryButton();
       dialog.close();
       const movedButton = [...document.querySelectorAll("#curriculumPlanWrap [data-curriculum-subject]")]
         .find((button) => curriculumSubjectKey(button.dataset.curriculumSubject) === curriculumSubjectKey(request.subject));

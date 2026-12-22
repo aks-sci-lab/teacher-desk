@@ -49,6 +49,11 @@ python -m unittest tests.test_curriculum_names -v   # 자료 이름 지킴이
 - 앱 전역 함수(`buildWorkspaceBackup`·`workspaceBackupGzip`·`restoreWorkspaceBackup(file, afterWrite, {confirmed})`·`workspaceHasWork`·`workspaceStartupReady`)를 그대로 부름 → **이 이름을 바꾸면 백업이 조용히 멈춤**. 고치면 아래 Playwright 확인을 다시.
 - 확인 요령: 가짜 설정으로 앱을 켜고(td-ui-check) 창 A 에서 `state.students.push({id,name:'김가온',grade:'1',selections:[]}); persistState(); await deskCurriculumBackup.sendBackup({force:true})` → 새 브라우저 창 B 에서 열면 '되살릴까요?' → [되살리기] 뒤 `state.students.length`·원본 보관소 열쇠 확인.
 
+## 편제표 변경 이력 (2026-12-22)
+- `plan-history.js`(저절로 남기기·팝업) + `curriculum-versions.js`(이름 붙인 버전·비교 계산). 둘 다 `state.curriculumVersions[입학년도]` 한 목록. `draft` 버전은 `snapshot` 이 없고 `packed` 만 → 편제표가 필요하면 `planHistorySnapshot(version)`(비동기).
+- 편제표에 새 칸을 더하면 `PLAN_HISTORY_LAYOUT_KEYS` 에 넣어야 그 칸만 고친 것도 버전으로 남는다. 화면용 칸은 `PLAN_HISTORY_SKIP`.
+- 시험 `tests/curriculum/plan-history.test.cjs`. 눌러 볼 때 `await planHistoryCheck()` 를 부르면 몇 초 안 기다려도 된다.
+
 ## 웹 수강신청 Firebase (C2, 2026-12-08~)
 - 교사 쪽 일은 데스크 서버 `desk/coursecloud.py`(평가 클라우드 `EvalCloud` 연결·REST 도우미를 빌려 씀), 길 `/api/coursecloud`(action: create·open·close·pull·results·codes·release·reissue·select·next_round·usage·delete). 교육과정 창은 데스크 API 만 부름 — 브라우저에 클라우드 열쇠 없음.
 - 클라우드 자리에는 학년·반·번호·과목만. **이름·학번 칸이 오면 거절**(시험 `tests/test_coursecloud.py`). 이름은 창이 명렬로 붙임.

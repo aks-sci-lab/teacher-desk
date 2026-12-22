@@ -3973,7 +3973,7 @@
       const baseline = layout.changeBaseline;
       if (layout.derived) {
         box.textContent = "전학년 편제표는 3개년 편제표에서 자동으로 만들어 변경 비교를 하지 않습니다";
-        box.title = "전학년 편제표는 직접 고치거나 시점으로 저장하지 않습니다. 바뀐 곳은 각 입학생 편제표의 변경 표시·변경 이력에서 확인하세요.";
+        box.title = "전학년 편제표는 직접 고치거나 버전으로 저장하지 않습니다. 바뀐 곳은 각 입학생 편제표의 변경 표시·변경 이력에서 확인하세요.";
         return;
       }
       if (baseline?.version !== 2) {
@@ -3985,8 +3985,8 @@
       const changed = changes.size - removed;
       const label = typeof curriculumBaselineLabel === "function" ? curriculumBaselineLabel(baseline) : { time: "", name: "" };
       const detail = [label.time, label.name ? `'${label.name}'` : ""].filter(Boolean).join(", ");
-      const point = baseline.source === "saved" ? `마지막 저장 시점${detail ? `(${detail})` : ""}`
-        : baseline.source === "original" ? "최초 업로드(저장한 시점 없음)" : "처음 연 시점(저장한 시점 없음)";
+      const point = baseline.source === "saved" ? `마지막 저장 버전${detail ? `(${detail})` : ""}`
+        : baseline.source === "original" ? "최초 업로드(이름 붙인 버전 없음)" : "처음 연 시점(이름 붙인 버전 없음)";
       const parts = [];
       if (changed) parts.push(`바뀐 과목 ${changed}개`, "바뀐 과목명은 음영");
       if (removed) parts.push(`삭제 ${removed}개`);
@@ -3994,11 +3994,11 @@
       const history = parts.length && baseline.source === "saved" && baseline.versionId
         ? ` <button class="button button-quiet curriculum-change-history" type="button" data-change-history="${escapeHtml(baseline.versionId)}">이력 확인</button>` : "";
       box.innerHTML = `<span>${escapeHtml(text)}</span>${history}`;
-      box.title = `비교 기준: ${baseline.source === "saved" ? `마지막으로 '새 시점으로 저장'한 시점${detail ? `(${detail})` : ""}` : point}. ` +
+      box.title = `비교 기준: ${baseline.source === "saved" ? `마지막으로 '이름 붙여 저장'한 버전${detail ? `(${detail})` : ""}` : point}. ` +
         "그 뒤 학점·학기·선택과목군·교과(군)·과목 종류 등 편성이 바뀐 과목 수입니다. 표에서 바뀐 과목명은 노란 음영으로 표시합니다. " +
         "서식·공식 과목명 자동 수정·원본 다시 읽기(변환기 갱신)는 바뀐 것으로 세지 않습니다." +
         (removed ? " 삭제된 과목은 표에 없으므로 '이력 확인'에서 봅니다." : "") +
-        " 새 시점으로 저장하면 그 시점이 새 비교 기준이 됩니다.";
+        " 이름 붙여 저장하면 그 버전이 새 비교 기준이 됩니다.";
     }
 
     // 1단계 위쪽(학교·학년도 설정·편제표 카드·변경 이력)과 편제표 표 사이 경계선 가운데의 접기 손잡이.
@@ -4051,12 +4051,12 @@
       $("#curriculumAddSubject").disabled = !state.curriculumImportedLayout;
       if (isDerivedAnnualPlan()) {
         for (const id of ["curriculumMergeToggle", "curriculumSplitMerged", "curriculumAddSubject", "addCurriculumPlanRow",
-          "openCurriculumVersionSave", "openCurriculumVersionDialog", "clearCurriculumPlan"]) $(`#${id}`).disabled = true;
+          "openCurriculumVersionSave", "clearCurriculumPlan"]) $(`#${id}`).disabled = true;
         $("#curriculumMergeControls").classList.add("hidden");
       }
       if (typeof syncCurriculumDataControls === "function") syncCurriculumDataControls(state.curriculumImportedLayout);
       renderCurriculumCohortUploads();
-      if (typeof renderCurriculumVersions === "function") renderCurriculumVersions();
+      if (typeof renderPlanHistoryButton === "function") renderPlanHistoryButton();
       if (typeof ensureCurriculumHiddenRows === "function") ensureCurriculumHiddenRows();
       $("#undoCurriculumEdit").disabled = !state.curriculumUndoStack.length;
       $("#clearCurriculumPlan").disabled = (!state.curriculumImportedLayout && !state.curriculumPlan.length) || isDerivedAnnualPlan();
@@ -8702,15 +8702,11 @@
       persistState();
       scheduleCurriculumTableSize();
     });
-    // 변경 상태 문구의 '이력 확인': 위쪽을 펼치고 변경 이력에서 비교 기준 시점 → 현재 편제표 비교를 연다(삭제된 과목도 보인다).
+    // 변경 상태 문구의 '이력 확인': 변경 이력 팝업에서 비교 기준 버전과 지금 편제표를 견준다(삭제된 과목도 보인다).
     $("#curriculumChangeSummary").addEventListener("click", (event) => {
       const button = event.target.closest("[data-change-history]");
       if (!button) return;
-      if (state.curriculumTopCollapsed) $("#curriculumTopToggle").click();
-      const panel = $("#curriculumVersionsPanel");
-      panel.open = true;
-      panel.querySelector(`[data-version-compare="${CSS.escape(button.dataset.changeHistory)}"][data-version-mode="current"]`)?.click();
-      panel.scrollIntoView({ block: "start", behavior: "smooth" });
+      if (typeof openPlanHistory === "function") openPlanHistory(button.dataset.changeHistory);
     });
     // 손잡이뿐 아니라 경계선 어디를 눌러도 접고 펼친다(Enter·Space는 손잡이 단추가 받는다).
     $("#curriculumTopDivider")?.addEventListener("click", (event) => {
@@ -9006,7 +9002,7 @@
       const planLabel = state.curriculumPlanType === "annual"
         ? `${state.curriculumCohortYear}학년도 전학년 편제표`
         : `${state.curriculumCohortYear}학년도 신입생 3개년 편제표`;
-      if (!await appConfirm(`${planLabel}를 초기화할까요? 다른 편제표와 신청 결과는 유지됩니다. 실행취소로 되돌릴 수 있습니다.`, { title: "편제표 초기화", ok: "초기화", danger: true })) return;
+      if (!await appConfirm(`${planLabel}를 초기화할까요? 다른 편제표와 신청 결과는 유지됩니다. 실행취소나 변경 이력으로 되돌릴 수 있습니다.`, { title: "편제표 초기화", ok: "초기화", danger: true })) return;
       if (state.curriculumImportedLayout || state.curriculumPlan.length) recordCurriculumUndo();
       state.curriculumPlan = [];
       state.curriculumTemplateRows = [];
