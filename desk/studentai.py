@@ -14,6 +14,7 @@ qs 에서 st == 'pending' 인 것만 찾아(runQuery, 결과 없으면 읽기 1�
 
 import json
 import math
+import re
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -66,6 +67,19 @@ def _items(sheet):
             for it in _list(a, "items"):
                 if isinstance(it, dict):
                     yield it
+
+
+def item_names(sheet):
+    """{블록 id: 이름} — 물음(ask), 없으면 카드 제목(앞 번호 뺌), 없으면 'N번 문항'. 안쪽 번호가 화면·엑셀에 보이지 않게(2026-12-22)."""
+    out, n = {}, 0
+    for p in _list(sheet, "pages"):
+        for a in _list(p, "acts"):
+            its = [it for it in _list(a, "items") if isinstance(it, dict)]
+            t = re.sub(r"^\s*\d+\s*[.)]\s*", "", str(a.get("t") or "")).strip() if len(its) == 1 else ""
+            for it in its:
+                n += 1
+                out[it.get("id")] = str(it.get("ask") or "").strip() or t or f"{n}번 문항"
+    return out
 
 
 def settings(sheet):

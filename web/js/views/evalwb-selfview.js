@@ -125,7 +125,7 @@ export function selfView(wb) {
             return p.length && p.reduce((a, b) => a + b, 0) / p.length <= (it.lv.length + 1) / 2 - 0.5;
         });
         const table = el('table.sv-table',
-            el('thead', el('tr', el('th', '번호'), el('th', '이름'), scales.map(it => el('th', { title: it.ask }, it.head || it.ask || '척도')), texts.map(it => el('th', { title: it.ask }, it.head || it.ask || it.id)), el('th', ''))),
+            el('thead', el('tr', el('th', '번호'), el('th', '이름'), scales.map(it => el('th', { title: it.ask }, it.head || it.ask || '척도')), texts.map(it => el('th', { title: it.ask || it.label }, it.head || it.label || it.ask)), el('th', ''))),
             el('tbody', v.students.map(s => el('tr', { tabIndex: 0, onclick: () => studentPopup(v, s), onkeydown: e => { if (e.key === 'Enter') studentPopup(v, s); } },
                 el('td.sv-no', s.serial ?? ''), el('td.sv-name', nameOf(s)),
                 scales.map(it => el('td.sv-pts', (s.answers[it.id] || []).map(i => {
@@ -139,10 +139,10 @@ export function selfView(wb) {
     }
     function studentPopup(v, s) {
         // 세특 쓸 때 참고: 그 학생 글 전체를 한 번에 복사(문항 이름 + 답)
-        const plain = v.items.map(it => `[${it.ask || it.id}]\n${answerText(it, s.answers[it.id]) || '(안 씀)'}`).join('\n\n');
+        const plain = v.items.map(it => `[${it.label || it.ask}]\n${answerText(it, s.answers[it.id]) || '(안 씀)'}`).join('\n\n');
         const copy = guarded(async () => { await navigator.clipboard.writeText(plain); toast('세특 참고용으로 복사했어요.'); });
         modal({ title: `${s.serial ? `${s.serial}번 ` : ''}${nameOf(s)}`, wide: true, body: el('div.sv-pop',
-            v.items.map(it => el('section', el('b', it.ask || it.id), el('p', answerText(it, s.answers[it.id]) || '(안 씀)'))),
+            v.items.map(it => el('section', el('b', it.head || it.label || it.ask), it.head && it.ask && it.ask !== it.head ? el('p.small.muted', it.ask) : null, el('p', answerText(it, s.answers[it.id]) || '(안 씀)'))),
             el('div.row', el('span.small.muted', `${LABEL[s.status] || s.status} · 인증코드 ${s.code}`), el('span.grow'),
                 el('button.btn.small', { type: 'button', title: '생활기록부(세특) 쓸 때 참고하도록 이 학생 글 전체를 복사', onclick: copy }, '📋 세특 참고로 복사'))) });
     }
