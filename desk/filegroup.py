@@ -3,14 +3,16 @@
 
 - 같은 파일: 색인의 지문(folder_files.hash)이 같으면 한 줄. 쿨메신저 받은 폴더보다 정리된 폴더 쪽을 보여 줌.
 - 여러 판: 이름에서 판 표시(괄호 안 글·최종·수정·배부·N차·날짜 숫자)를 떼고 학년도·학기·확장자가 같으면 같은 문서.
-  (이름에 해가 없어도 파일 학년도가 다르면 다른 문서.) 대표는 전에 골랐던 판(learned), 그다음 이름에
-  '최종'이 든 것, 없으면 가장 최근에 고친 것. 나머지는 대표의 others 에 (화면은 '다른 판 N개 ▸' 로 접음).
+  (이름에 해가 없어도 파일 학년도가 다르면 다른 문서.) 대표는 전에 골랐던 판(learned), 그다음
+  가장 최근에 고친 것(선생님 12-22 "가장 최신을 우선"), 고친 날이 같을 때만 '최종'이 든 것(desk/newest.py). 나머지는 대표의 others 에 (화면은 '다른 판 N개 ▸' 로 접음).
 - 목록 순서는 들어온 순서(점수 순)를 그대로 지키고, 묶음 자리는 그 묶음에서 가장 앞에 있던 줄 자리.
 파일을 새로 열지 않고 색인만 읽음.
 """
 
 import re
 from pathlib import PurePosixPath
+
+from . import newest
 
 KEEP = re.compile(r"20\d\d\s*학년도|20\d\d|\d\s*학기|\d\s*학년")
 BRACKETS = re.compile(r"[\(\[\{（【][^\)\]\}）】]*[\)\]\}）】]")
@@ -29,10 +31,6 @@ def version_key(path):
     stem = re.sub(r"\d+", " ", stem)                      # 날짜·판 번호 숫자 (학년도·학기는 위에서 지켜 둠)
     stem = re.sub("[\ue000-\ue0ff]", lambda m: keep[ord(m.group(0)) - 0xE000], stem)
     return NOISE.sub("", stem) + p.suffix.lower()
-
-
-def is_final(name):
-    return "최종" in (name or "")
 
 
 def in_inbox(path):
@@ -92,7 +90,8 @@ def collapse(db, files):
     out = []
     for k in gorder:
         g = groups[k]
-        best = max(g, key=lambda f: (bool(f.get("learned")), is_final(f["name"]), not in_inbox(f["path"]), f.get("mtime") or 0, f["name"]))
+        best = max(g, key=lambda f: (not f.get("empty"), bool(f.get("learned")), newest.key(f["path"], f.get("year"), f.get("mtime"))[:4],
+                                        not in_inbox(f["path"]), f.get("mtime") or 0, f["name"]))
         rest = [f for f in g if f is not best]
         rep = dict(best)
         rep.pop("learned", None)

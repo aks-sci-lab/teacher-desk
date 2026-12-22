@@ -16,7 +16,7 @@
 import re
 from pathlib import Path
 
-from . import filefeedback, filegroup, folderdoc, foldersearch
+from . import filefeedback, filegroup, folderdoc, foldersearch, newest
 
 LIMIT = 3
 POOL = 40                 # BM25 로 먼저 고를 후보 수
@@ -143,6 +143,9 @@ def related(db, folder, title, body, attach_names=(), sender="", this_year=None,
         picked.append(({"path": p, "name": path.name, "dir": "" if d == "." else d, "ext": path.suffix.lower(),
                         "year": year, "mtime": r["mtime"], "learned": fb >= 1, "why": " · ".join(why)}, (score, r["mtime"] or 0)))
     picked.sort(key=lambda x: x[1], reverse=True)
-    # 12-08 같은 파일(지문)은 한 줄, 같은 문서의 여러 판은 '최종'·최신 하나로 (desk/filegroup.py)
-    files = filegroup.collapse(db, [x[0] for x in picked])
+    # 12-22 같은 문서면 최신이 먼저 (쪽지가 해를 적었으면 그 해 순서 그대로, desk/newest.py)
+    files = newest.order([x[0] for x in picked], lambda f: f["path"], lambda f: f["year"], lambda f: f["mtime"],
+                         keep_year=bool(years) or newest.asks_year(memo, this_year), text=memo, fixed=lambda f: f["learned"])
+    # 12-08 같은 파일(지문)은 한 줄, 같은 문서의 여러 판은 최신 하나로 (desk/filegroup.py)
+    files = filegroup.collapse(db, files)
     return {"files": files[:limit]}
