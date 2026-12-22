@@ -7,7 +7,7 @@
 // - 결시자 칩을 누르면 작은 창에서 인정·미인정·재응시(+날짜)
 // 자료: GET /api/evaldash (desk/evaldash.py)
 import { api } from '../api.js';
-import { el, clear, toast, guarded, errorState, loadingState, stepNav } from '../ui.js';
+import { el, clear, toast, guarded, errorState, loadingState, stepNav, askConfirm } from '../ui.js';
 import { openPopover, closePopover } from '../popover.js';
 import { askMode } from './evalwb-mode.js';
 import { editSubject } from './evalplan-edit.js';
@@ -173,11 +173,81 @@ export function createDash({ openEval, openWs, openPlan }) {
     }
 
     // 과목 줄 하나: 왼쪽 과목 이름(+ 그 학기 세특 한 번에 쓰기), 오른쪽에 그 과목 평가들이 나란히
+    // ---------------------------------------------------------------- 과목 메뉴 (12-22 "평가에서 과목 삭제 기능도", "학기 구분도 필요해")
+    // 과목 이름 옆 ⋯ 또는 이름 칸 오른쪽 클릭 → 작은 창: 계획서 열기 · 과목 정보 고치기 · 이 학기에서 빼기(두 학기 이상일 때만) · 과목 지우기.
+    // 지운 것은 30일 보관함에 두었다가 알림의 [되돌리기]로 그대로 돌림. 학생 답·평가는 지우지 않음. 열린 평가가 있으면 먼저 닫게 함
+    const termName = () => `${st.year} ${st.term}학기`;
+    const undoToast = (msg, id) => toast(msg, 'info', 9000, { action: { label: '되돌리기', onClick: guarded(async () => {
+        await api.post('/api/evalterm/restore', { id });
+        toast('되돌렸어요.');
+        await load();
+    }) } });
+    const keepLine = u => [u.plans && `계획서 ${u.plans}개`, u.areas && `평가 줄 ${u.areas}개`, u.seteuk && `세특 ${u.seteuk}명`].filter(Boolean).join(' · ');
+    const kept = u => u.drafts ? `만든 평가 ${u.drafts}개${u.answers ? `(학생 답 ${u.answers}명 몫)` : ''}는 지우지 않고 '계획서에 안 붙은 평가'로 남겨요.` : '';
+    async function usageOf(sid, whole) {
+        const u = await api.get(`/api/evalterm/usage?subject=${sid}${whole ? '' : `&year=${st.year}&term=${st.term}`}`);
+        if (u.open?.length) {
+            const go = await askConfirm({ title: '먼저 평가를 닫아 주세요', ok: '그 평가 열기', cancel: '나중에',
+                message: `학생이 답하는 중인 평가가 있어요: ${u.open.join(' · ')}\n그 평가를 닫은 뒤 다시 해 주세요.` });
+            if (go && u.open_drafts?.[0]) openEval(u.open_drafts[0], 'run');
+            return null;
+        }
+        return u;
+    }
+    const leaveTerm = guarded(async (sid, name) => {
+        const u = await usageOf(sid, false);
+        if (!u) return;
+        if (!u.empty) {
+            const what = keepLine(u);
+            const ok = await askConfirm({ title: `${termName()}에서 빼기`, ok: '이 학기에서 빼기', danger: true,
+                message: [`'${name}' 과목을 ${termName()}에서만 뺄까요? 다른 학기(${u.terms.filter(t => t !== termName()).join(' · ')})는 그대로예요.`,
+                    what && `함께 보관함으로: ${what}`, kept(u), '30일 안에는 되돌릴 수 있어요.'].filter(Boolean).join('\n') });
+            if (!ok) return;
+        }
+        const r = await api.post('/api/evalterm/leave', { subject: sid, year: st.year, term: st.term });
+        undoToast(`'${name}' 과목을 ${termName()}에서 뺐어요.`, r.trash_id);
+        await load();
+    });
+    const dropSubject = guarded(async (sid, name) => {
+        const u = await usageOf(sid, true);
+        if (!u) return;
+        if (!u.empty) {
+            const what = keepLine(u);
+            const ok = await askConfirm({ title: '과목 지우기', ok: '과목 지우기', danger: true,
+                message: [`'${name}' 과목을 모든 학기(${u.terms.join(' · ') || termName()})에서 지울까요?`,
+                    what && `함께 보관함으로: ${what}`, kept(u), '30일 안에는 되돌릴 수 있어요. 채점 자료·학생 답은 지우지 않아요.'].filter(Boolean).join('\n') });
+            if (!ok) return;
+        }
+        const r = await api.post('/api/evalterm/delete', { subject: sid });
+        undoToast(`'${name}' 과목을 지웠어요.`, r.trash_id);
+        await load();
+    });
+    const fixSubject = guarded(async sid => {
+        const u = await api.get(`/api/evalterm/usage?subject=${sid}`);
+        editSubject(u.subject, () => load());
+    });
+    function subMenu(anchor, sid, name) {
+        const many = (st.data.terms?.[sid] || 1) > 1;
+        const item = (label, note, fn, danger = false) => el(`button.ed-pop-item${danger ? '.danger' : ''}`, { type: 'button',
+            onclick: () => { closePopover(); fn(); } }, el('b', label), note ? el('span.small.muted', note) : null);
+        openPopover(anchor, { title: name, width: 300, body: el('div.ed-pop-list',
+            item('계획서 열기', `${termName()} 평가계획서`, () => openPlan(sid)),
+            item('과목 정보 고치기', '이름·학년·반·공동 교사', () => fixSubject(sid)),
+            many ? item(`${termName()}에서 빼기`, '다른 학기 계획서는 그대로', () => leaveTerm(sid, name)) : null,
+            item('과목 지우기', many ? '모든 학기에서 · 30일 안 되돌리기' : '30일 안 되돌리기', () => dropSubject(sid, name), true)) });
+    }
+    function nameBox(sid, name, sub, ...extra) {
+        const more = el('button.eb-more', { type: 'button', title: '과목 메뉴 — 고치기 · 이 학기에서 빼기 · 지우기', 'aria-label': `${name} 과목 메뉴`,
+            onclick: e => { e.stopPropagation(); subMenu(more, sid, name); } }, '⋯');
+        return el('div.eb-sub-name', { oncontextmenu: e => { e.preventDefault(); subMenu(more, sid, name); } },
+            el('div.eb-sub-title', el('b', name), sid ? more : null), el('span', sub), ...extra);
+    }
+
     function subjectRow(g) {
         const classes = [...new Set(g.cards.flatMap(c => c.rows.map(r => r.cls)))];
         const sid = g.cards[0]?.subject_id;
         return el('section.eb-sub',
-            el('div.eb-sub-name', el('b', g.subject), el('span', [g.grade, classes.length ? `${classes.length}반` : ''].filter(Boolean).join(' · ')),
+            nameBox(sid, g.subject, [g.grade, classes.length ? `${classes.length}반` : ''].filter(Boolean).join(' · '),
                 sid ? el('button.btn.small.eb-sk', { type: 'button', title: '이 학기 수행평가 모두와 학생 자기 평가서를 근거로 학생마다 세특 한 편 쓰기',
                     onclick: () => openSeteuk({ subject: { id: sid, name: g.subject }, year: st.year, term: st.term }) }, '세특 쓰기') : null),
             el('div.eb-sub-evs', g.cards.map(c => evBlock(c, lines(g), depth(g))),
@@ -188,7 +258,7 @@ export function createDash({ openEval, openWs, openPlan }) {
     // 이 학기 칸이 아직 없는 과목: 다음 차례(평가계획서 쓰기)로 바로 가는 줄
     function todoRow(t) {
         return el('section.eb-sub.eb-todo',
-            el('div.eb-sub-name', el('b', t.name), el('span', t.grade || '')),
+            nameBox(t.id, t.name, t.grade || ''),
             el('div.eb-sub-evs', el('button.eb-add-ev.wide', { type: 'button', onclick: () => openPlan(t.id) },
                 el('b', `${st.term}학기 평가계획서 쓰기 ›`),
                 el('span', '계획서에 내 수행평가 줄을 넣으면 여기에 반별 진행이 보여요'))));
@@ -196,12 +266,21 @@ export function createDash({ openEval, openWs, openPlan }) {
 
     // 맨 아래 빈 곳 = 과목 추가하기 칸 (선생님 12-22 "오른쪽 위의 평가, 과목이 너무 눈에 띄지 않아 — 아래쪽 빈칸에 과목 추가하기 칸,
     // 거기서 과목 만들고 평가계획서 작성부터 순서대로"). 누르면 과목 더하기 → 저장하면 그 과목 계획서가 바로 열림
+    const joinTerm = guarded(async o => {
+        await api.post('/api/evalterm/join', { subject: o.id, year: st.year, term: st.term });
+        toast(`'${o.name}' 과목을 ${termName()}에 넣었어요. 이 학기 평가계획서를 써 보세요.`);
+        await load();
+    });
     function addCard(empty) {
+        const others = st.data.others || [];
         return el('section.eb-add',
             el('button.eb-add-main', { type: 'button', onclick: addSubject },
                 el('b', '+ 과목 추가하기'),
                 el('span.eb-steps', ['과목 만들기', '평가계획서 쓰기', '평가 만들기', '채점'].map((t, i) => el('span', `${i + 1} ${t}`)))),
             empty ? el('p.eb-add-note', `${st.year}학년도 ${st.term}학기 계획서에 내가 맡은 수행평가가 아직 없어요.`) : null,
+            others.length ? el('div.eb-others', el('span', '다른 학기 과목 이어 쓰기'),
+                others.map(o => el('button.chip', { type: 'button', title: `${o.name}을(를) ${termName()}에도 가르쳐요 — 계획서는 새로 써요`,
+                    onclick: () => joinTerm(o) }, o.name, o.last ? el('small', ` ${o.last}`) : null))) : null,
             el('button.linkbtn.small', { type: 'button', onclick: () => newLoose() }, '계획서 없이 평가 하나 만들기'));
     }
 
@@ -252,7 +331,7 @@ export function createDash({ openEval, openWs, openPlan }) {
     }
 
     // ---------------------------------------------------------------- 위 한 줄
-    const addSubject = () => editSubject(null, s => openPlan(s?.id));
+    const addSubject = () => editSubject(null, s => openPlan(s?.id), null, { year: st.year, term: st.term });   // 보고 있는 학기의 과목으로
     function header() {
         const d = st.data;
         const [y0, t0] = d.now;

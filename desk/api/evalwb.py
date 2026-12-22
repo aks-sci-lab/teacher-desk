@@ -5,7 +5,7 @@ desk/api/__init__.py 의 MODULES 목록으로 불러 길(@api)을 등록합니�
 """
 
 from ..server import *  # noqa: F401,F403  공통 도우미(need·api 등)
-from .. import evalcloud, evalplan, evalplan_src, evalroster, evalsched, evalselfseat, evalwb, selfeval
+from .. import evalcloud, evalplan, evalplan_src, evalroster, evalsched, evalselfseat, evalterm, evalwb, selfeval
 from . import selfeval as apiself
 
 
@@ -214,6 +214,12 @@ def evalhome(app, q, body):
 @api("POST", "/api/evalplan/subject")
 def evalplan_subject_add(app, q, body):
     r = _plan(evalplan.save_subject, app.db, None, body)
+    y0, t0 = evalplan.current_term()   # 고른 학기(없으면 지금 학기)에 가르치는 과목으로 (12-22 학기 구분)
+    try:
+        y, t = int(body.get("year") or y0), int(body.get("term") or t0)
+        evalterm.join(app.db, r["id"], y, t)
+    except (ValueError, TypeError, evalterm.TermError):
+        evalterm.join(app.db, r["id"], y0, t0)
     app.db.log("평가 홈: 과목 더함")
     return r
 
@@ -225,15 +231,13 @@ def evalplan_subject_save(app, q, body, sid):
 
 @api("DELETE", r"/api/evalplan/subject/(\d+)")
 def evalplan_subject_delete(app, q, body, sid):
-    pids = [r["id"] for r in app.db.query("SELECT id FROM eval_plan WHERE subject_id = ?", (_id(sid),))]
-    _plan(evalplan.delete_subject, app.db, _id(sid))
-    for pid in pids:   # 넣어 둔 작년 계획서·양식 파일도 지움
-        try:
-            evalplan_src.drop_src(app.config.data_dir, pid)
-        except OSError:
-            pass
-    app.db.log("평가 홈: 과목 지움(평가는 남김)")
-    return {"ok": True}
+    """과목 전체 지우기 → 30일 보관함(desk/evalterm.py, 12-22). 평가(블록·답)는 남김, 넣어 둔 계획서 파일도 보관함으로."""
+    try:
+        r = evalterm.delete_subject(app.db, _id(sid), app.config.data_dir)
+    except (evalterm.TermError, evalplan.PlanError) as e:
+        raise ApiError(400, str(e)) from e
+    app.db.log("평가 홈: 과목 지움(30일 보관, 평가는 남김)")
+    return r
 
 
 @api("PUT", r"/api/evalplan/plan/(\d+)")

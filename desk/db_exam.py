@@ -102,4 +102,25 @@ CREATE TABLE IF NOT EXISTS eval_sched (
     closes_at TEXT NOT NULL,          -- 마감 시각 (ISO, UTC)
     created_at TEXT NOT NULL
 );
+
+-- 학기마다 과목(2026-12-22 선생님 "학기 구분도 필요해", desk/evalterm.py): 이 과목을 그 학기에 가르침. 브리핑은 고른 학기 과목만 보여 줌
+CREATE TABLE IF NOT EXISTS eval_term_subject (
+    subject_id INTEGER NOT NULL,      -- eval_subject.id
+    year INTEGER NOT NULL,            -- 학년도
+    term INTEGER NOT NULL,            -- 학기 1·2
+    created_at TEXT NOT NULL,
+    PRIMARY KEY (subject_id, year, term)
+);
+
+-- 지운 과목·학기 계획서 보관(2026-12-22 "과목 삭제 기능"): 지운 줄을 JSON 으로 30일 두었다가 되돌리기. 학생 답·평가는 여기 오지 않음(안 지움)
+CREATE TABLE IF NOT EXISTS eval_trash (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    kind TEXT NOT NULL,               -- subject(과목 전체) · term(이 학기에서 뺌)
+    subject_id INTEGER NOT NULL,
+    year INTEGER NOT NULL DEFAULT 0,
+    term INTEGER NOT NULL DEFAULT 0,
+    label TEXT NOT NULL DEFAULT '',   -- 화면에 보일 이름(과목 이름·학기)
+    data TEXT NOT NULL,               -- {표 이름: [줄...]} JSON
+    deleted_at TEXT NOT NULL
+);
 """

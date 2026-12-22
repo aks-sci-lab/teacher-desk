@@ -29,6 +29,7 @@ MODULES = (
     "evalrun",
     "evalseats",
     "evalseteuk",
+    "evalterm",
     "evalwb",
     "examlock",
     "files",

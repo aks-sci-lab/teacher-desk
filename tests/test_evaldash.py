@@ -5,7 +5,7 @@ import unittest
 from datetime import date
 from pathlib import Path
 
-from desk import evaldash, evalplan, evalrun, examstore
+from desk import evaldash, evalplan, evalrun, evalterm, examstore
 from desk.db import DB
 
 NOW = "2026-12-10T09:00:00"
@@ -47,10 +47,13 @@ class BoardTests(unittest.TestCase):
     def test_subject_without_cards_is_todo(self):
         # 과목만 만들고 이 학기 계획서(내 수행평가 줄)가 없으면 브리핑에 '평가계획서 쓰기' 줄로 (12-22)
         new = evalplan.save_subject(self.db, None, {"name": "지구과학", "grade": "2학년", "classes": "1~2반"})
+        evalterm.join(self.db, new["id"], 2026, 2)   # 과목 더하기 API 가 고른 학기에 넣음
         b = self.board()
         self.assertEqual([t["name"] for t in b["todo"]], ["지구과학"])
         self.assertEqual(b["todo"][0]["id"], new["id"])
-        self.assertEqual(evaldash.board(self.db, 2027, 1, today=date(2027, 3, 2))["todo"][0]["name"], "통합과학")   # 다른 학기는 둘 다
+        nxt = evaldash.board(self.db, 2027, 1, today=date(2027, 3, 2))   # 다른 학기엔 없고 '이어 쓰기' 칩으로 (12-22 학기 구분)
+        self.assertEqual((nxt["todo"], [o["name"] for o in nxt["others"]]), ([], ["통합과학", "지구과학"]))
+        self.assertEqual(nxt["others"][0]["last"], "2026 2학기")
 
     def test_plan_when_fills_class_without_date(self):
         """12-15 전체 점검 고-4: 계획서 시기 '12/11' 은 반 날짜가 빈 반의 예정으로, 반 날짜가 있으면 그것이 이김."""
