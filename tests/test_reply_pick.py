@@ -4,7 +4,7 @@
 - 같은 문서의 여러 판(0202·0204(배부)·3차 수정·최종)은 최신 하나 + 다른 판(others)
 - 쪽지에 2027 이 적혀 있으면 2027 이 아닌 '올해(2026)' 파일에 해 점수를 주지 않고, 한 해 차이가 그다음
 - 답장 칸 API 에 쪽지 번호(item)를 주면 그 쪽지 관련 자료가 맨 위(memo), 아래 목록에서는 빠짐
-- 화면: 정렬 칩(추천순·최신순·이름순), '아직 없어요' 같은 안내 줄은 없음 (선생님 "멘트도 필요 없어")
+- 화면: 정렬 칩(관련도 순·최신 순·이름순), '아직 없어요' 같은 안내 줄은 없음 (선생님 "멘트도 필요 없어")
 이름은 가짜(김가온).
 """
 
@@ -113,9 +113,10 @@ class ReplyPickApiTests(ApiBase):
 class ReplyPickScreenTests(unittest.TestCase):
     def test_screen(self):
         js = (ROOT / "web" / "js" / "uploadpick.js").read_text(encoding="utf-8")
-        self.assertIn("'추천순'", js)
-        self.assertIn("'최신순'", js)
-        self.assertIn("'이름순'", js)
+        self.assertIn("['rel', 'new', 'name']", js)
+        sort = (ROOT / "web" / "js" / "recsort.js").read_text(encoding="utf-8")   # 12-22 줄 세우기는 추천 목록 공통
+        for name in ("'관련도 순'", "'최신 순'", "'이름순'"):
+            self.assertIn(name, sort)
         self.assertIn("item })", js)
         self.assertIn("다른 판", js)
         self.assertNotIn("아직 없어요", js)

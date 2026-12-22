@@ -98,6 +98,17 @@ class ApplyTests(Base):
         self.assertEqual((info["replaced"], info["created"]), ([], []))
         self.assertEqual(tree(self.work("previous")), kept)
 
+    def test_compares_contents_again_even_if_size_and_time_match(self):
+        """filecmp 는 크기·고친 시각이 그대로면 앞서 견준 결과를 다시 냄 → 내용이 바뀐 것을 놓침(12-22 windows-zip 이 가끔 실패)."""
+        a, b = self.new / "desk/a.py", self.app / "desk/a.py"
+        for before, after, want in (("old a", "new a", True), ("new a", "old a", False)):
+            a.write_text("new a", encoding="utf-8")
+            for text, expect in ((before, not want), (after, want)):
+                b.write_text(text, encoding="utf-8")
+                for f in (a, b):
+                    os.utime(f, (1_000_000_000, 1_000_000_000))
+                self.assertEqual(updapply.alike(a, b), expect, (before, after, text))
+
     def test_busy_file_changes_nothing(self):
         with patch.object(updapply, "writable", side_effect=lambda p, *a: not str(p).endswith("z.js")):
             with self.assertRaises(updapply.Unchanged) as cm:

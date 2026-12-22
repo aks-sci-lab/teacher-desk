@@ -183,7 +183,7 @@ export function createChatFiles({ dock, question, onChange, onStatus, onAttach, 
             });
         }
         await addWithLoader(name, () => api.post('/api/ai/chat/extract-path', { path: file.path }),
-            FORM_EXT.test(name) ? { deskPath: file.path } : {}, async () => {
+            { path: file.path, ...(FORM_EXT.test(name) ? { deskPath: file.path } : {}) }, async () => {
                 const res = await api.get(`/api/filetags/raw?from=chat&path=${encodeURIComponent(file.path)}`);
                 return new Uint8Array(await res.arrayBuffer());
             });
@@ -243,6 +243,8 @@ export function createChatFiles({ dock, question, onChange, onStatus, onAttach, 
         loading: () => items.some(x => x.loading),
         names: () => items.filter(x => !x.loading).map(x => x.name),
         payload: () => items.filter(x => !x.loading).map(({ name, kind, text }) => ({ name, kind, text })),
+        used: () => items.filter(x => !x.loading).map(({ name, path, chars }) => ({ name, path, chars })),   // 답 아래 '참고한 파일'
+        drop: paths => items.filter(x => x.path && paths.includes(x.path)).forEach(x => remove(x.id)),
         clear: clearAll,
     };
 }

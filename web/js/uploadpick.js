@@ -16,6 +16,7 @@ import { el, clear, toast } from './ui.js';
 import { icon } from './icons.js';
 import { openPopover, closePopover, replacePopover } from './popover.js';
 import { fileIcon } from './fileicon.js';
+import { sortTabs } from './recsort.js';
 import { folderOn } from './store.js';
 
 let bypass = null;          // [내 PC 에서 고르기] 로 원래 창을 열 때는 가로채지 않음
@@ -171,19 +172,10 @@ export function openUploadPick(anchor, input, kind) {
             el('div.fp-sec.small.upk-memo-head', '이 쪽지에 맞는 파일'),
             el('div.upk-list', files.map(row)));
     };
-    // 목록 정렬 (선생님 12-08 "검색한 파일 정렬할 수 있게"): 추천순(서버 점수) · 최신순(고친 날) · 이름순. 목록 위 작은 칩 셋
-    const SORTS = [['rec', '추천순'], ['new', '최신순'], ['name', '이름순']];
-    let sortBy = 'rec', shown = [];
-    const sorted = files => sortBy === 'new' ? [...files].sort((a, b) => (b.mtime || 0) - (a.mtime || 0))
-        : sortBy === 'name' ? [...files].sort((a, b) => a.name.localeCompare(b.name, 'ko', { numeric: true }))
-        : files;
-    const chips = el('span.upk-sort', { role: 'group', 'aria-label': '정렬' }, SORTS.map(([k, label]) =>
-        el(`button.upk-sort-b${k === sortBy ? '.on' : ''}`, { type: 'button', dataset: { k }, 'aria-pressed': String(k === sortBy),
-            onclick: () => {
-                sortBy = k;
-                chips.querySelectorAll('button').forEach(b => { b.classList.toggle('on', b.dataset.k === k); b.setAttribute('aria-pressed', String(b.dataset.k === k)); });
-                if (shown.length) clear(list, sorted(shown).map(row));
-            } }, label)));
+    // 목록 정렬 (선생님 12-08 "검색한 파일 정렬할 수 있게", 12-22 관련도 순·최신 순은 추천 목록 공통 recsort.js)
+    let shown = [];
+    const tabs = sortTabs(() => { if (shown.length) clear(list, tabs.sort(shown).map(row)); }, ['rel', 'new', 'name']);
+    const chips = tabs.node;
     let seq = 0;
     const load = async q => {
         const my = ++seq;
@@ -206,7 +198,7 @@ export function openUploadPick(anchor, input, kind) {
         shown = data.files;
         chips.hidden = shown.length < 2;
         clear(list, shown.length
-            ? sorted(shown).map(row)
+            ? tabs.sort(shown).map(row)
             : el('p.small.muted.fp-none', q ? `'${q}' 가 든 파일이 없어요.` : '맞는 파일을 못 찾았어요. 아래 칸에 이름으로 찾아 보세요.'));
         if (!q) replacePopover();
     };
