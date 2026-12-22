@@ -36,6 +36,9 @@ export function screenText(docText = null) {
     let text = visibleText(pane);
     const doc = pane?.querySelector('.hwp-page') && docText ? String(docText() || '').trim() : '';
     if (doc) text += '\n[열린 문서 글]\n' + doc;
+    // 다른 창(iframe)으로 든 화면은 글을 읽을 수 없어 그 화면이 건네는 글을 씀 (교육과정: 열어 둔 편제표 + 점검표 결과)
+    const framed = [...(pane?.querySelectorAll('iframe') || [])].map(f => f.aiText?.() || '').filter(Boolean).join('\n');
+    if (framed) text = framed;
     if (pane) {
         // 입력 칸에 쓴 글(문서 작성 등)도 함께. 비밀번호·숨은 칸은 뺌
         const typed = [...pane.querySelectorAll('textarea, input[type=text], input[type=search]')]
