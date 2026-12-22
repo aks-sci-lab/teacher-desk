@@ -25,7 +25,7 @@ import { mountShelf } from './hwpstart.js';
 import { syncPlace } from './hwpplace.js';
 import { viewButton, drawViewButton } from '../hwp/viewmode.js';
 import { buildBar, barPlace, barFolded, setPlace, autoOn, shrinkOn } from './hwpbar.js';   // K0: 막대·단축키·작은 창은 따로 파일
-import { editorKey, replayKey, saveKeyAnywhere } from './hwpkeys.js'; import * as DL from './hwpdlg.js'; import { editDialog } from '../edkit/dialog.js';
+import { editorKey, replayKey, saveKeyAnywhere } from './hwpkeys.js'; import { printHwp, printKeyAnywhere } from './docprint.js'; import * as DL from './hwpdlg.js'; import { editDialog } from '../edkit/dialog.js';
 import { mountStatus } from './hwpstatus.js';
 import { exportChecked, lossText, lossFields } from '../hwp/exportcheck.js';
 
@@ -333,7 +333,7 @@ class Editor {
         this.desk.addEventListener('scroll', () => {
             if (!spyQueued) { spyQueued = true; requestAnimationFrame(() => { spyQueued = false; this.ensureVisiblePages(); this.spy(); }); }
         }, { passive: true });
-        this.pane.addEventListener('keydown', e => this.key(e)); saveKeyAnywhere(this);   // 칸 밖 Ctrl+S (12-15 고-8)
+        this.pane.addEventListener('keydown', e => this.key(e)); saveKeyAnywhere(this); printKeyAnywhere(this, () => printHwp(this), { waitIme: true });   // 칸 밖 Ctrl+S (12-15 고-8)
         // 0.6.118 오른쪽 클릭 빠른 메뉴 · 사진 파일 끌어 놓기 (한글처럼)
         this.desk.addEventListener('contextmenu', e => { if (!this.viewing) MN.contextMenu(this, e); });
         this.desk.addEventListener('dblclick', e => { if (this.viewing && e.target.closest('.hwp-page')) this.setViewing(false); });

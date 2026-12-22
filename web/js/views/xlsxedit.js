@@ -17,6 +17,9 @@ import { attachFormulaHelp, formulaKeys, clearRefMarks } from './xlsxfx.js';
 import { layoutSnap, snapshotLayout, layoutDiffs, afterResize } from './xlsxlayout.js';
 import { onGridKey, onPaste, copyRange, historyStep, setupGridExtras, placeGridExtras, editKeys, resetKeyIn, arrowAfterIme } from './xlsxkeys.js';
 
+import { printKeyAnywhere } from './docprint.js';
+import { openXlsxPrint } from './xlsxprint.js';
+
 const MAX_UNDO = 40;
 
 let seq = 0;
@@ -60,6 +63,7 @@ class XlsxEditor {
         this._onDocUp = () => { this.dragMode = null; };
         document.addEventListener('mouseup', this._onDocUp);
         this.buildShell();
+        printKeyAnywhere(this, () => openXlsxPrint(this));
         this.load();
     }
 

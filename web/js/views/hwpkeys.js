@@ -12,6 +12,7 @@ import * as SYM from './hwpsymbol.js';
 import * as PG from './hwppage.js';
 import * as TV from './hwptable.js';
 import { saveAsHwp } from './saveas.js';
+import { printHwp, isPrintKey } from './docprint.js';
 import * as CODES from './hwpcodes.js';
 import * as TX from '../hwp/textops.js';
 import * as HO from '../hwp/hanops.js';
@@ -25,7 +26,7 @@ import { pickLocal } from './hwpedit.js';
 // 막대 아래 '⌨ 한글 단축키' 목록 (한컴 기본 단축키 표와 한 줄씩 맞춤)
 const APP = '(앱 전용 창에서)';   // 크롬 보통 탭에서는 브라우저가 먼저 가져가는 글쇠
 export const KEYS = [
-    ['파일', [['Alt+S · Ctrl+S', '저장 (원본은 그대로, _고침 새 파일)'], ['Alt+V', '다른 이름으로 저장 (폴더·이름 고르기, 원래 파일은 그대로)'], ['Alt+O', '내 PC 에서 불러오기']]],
+    ['파일', [['Alt+S · Ctrl+S', '저장 (원본은 그대로, _고침 새 파일)'], ['Alt+V', '다른 이름으로 저장 (폴더·이름 고르기, 원래 파일은 그대로)'], ['Alt+O', '내 PC 에서 불러오기'], ['Ctrl+P', '인쇄']]],
     ['편집', [['드래그 · Shift+방향키', '글자 범위 고르기 (두 번 누르면 낱말, 세 번 누르면 문단)'], ['F3', '블록 설정 — 방향키로 넓히기 (두 번 낱말, 세 번 문단, 네 번 전체)'],
         ['Ctrl+C · X · V', '고른 글 복사 · 잘라내기 · 붙여넣기'], ['Ctrl+A', '칸(또는 본문) 전체 고르기'], ['Ctrl+Z', '되돌리기'], ['Ctrl+Shift+Z', '다시 실행'],
         ['Ctrl+Y', '한 줄 지우기'], ['Alt+Y', '줄 뒤 지우기'], ['Ctrl+Delete · Ctrl+T', `낱말 지우기 · Ctrl+T 는 ${APP}`], ['Ctrl+Backspace', '앞 낱말 지우기 (표 칸에서는 줄 지우기)'],
@@ -162,6 +163,7 @@ export function editorKey(ed, e) {
         if ((ctrl || alt) && !MOD.test(c || '')) ed.afterCompose = { at: Date.now(), ev: fakeKey(ed, e) };
         return;
     }
+    if (e.replayed && isPrintKey(e)) return go(() => printHwp(ed));   // 조합 중에 누른 Ctrl+P (그 밖에는 docprint.js printKeyAnywhere)
     if (MOD.test(c || '')) return;   // Ctrl·Alt·Shift 만 누른 것 (두 글쇠 단축키를 기다리는 중에도 그대로)
     if (ed.pendingText && !(e.key?.length === 1 && !ctrl && !alt)) ed.flushText();   // 지우기·방향키·단축키 전에 모아 둔 글자 먼저
     // F3 블록: 블록 중 방향키·Home·End 는 Shift 를 누른 것처럼 넓힘

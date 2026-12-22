@@ -52,6 +52,21 @@ export function moveFreeze(freeze, axis, at, n) {
     return f;
 }
 
+// 인쇄 영역·제목 줄·쪽 나눔·원래 크기도 같이 (안 옮기면 저장 전 인쇄에서 한 줄씩 어긋남)
+export function movePrint(p, axis, at, n) {
+    if (!p) return p;
+    const L = limitOf(axis), row = axis === 'row', out = { ...p };
+    out.area = (p.area || []).map(([r1, c1, r2, c2]) => {
+        const sp = row ? moveSpan(r1, r2, at, n, L) : moveSpan(c1, c2, at, n, L);
+        return sp && (row ? [sp[0], c1, sp[1], c2] : [r1, sp[0], r2, sp[1]]);
+    }).filter(Boolean);
+    const title = row ? 'titleRows' : 'titleCols', brk = row ? 'rowBreaks' : 'colBreaks', size = row ? 'rowPt' : 'colW';
+    if (p[title]) out[title] = moveSpan(p[title][0], p[title][1], at, n, L);
+    out[brk] = [...moveSet(p[brk] || [], at, n, L)];
+    out[size] = moveIndex(p[size], at, n, L);
+    return out;
+}
+
 function moveLayout(s, axis, at, n) {
     const L = limitOf(axis), row = axis === 'row';
     return {
@@ -124,6 +139,7 @@ export function shiftModel(sheets, idx, axis, at, n, origSnap) {
     else { sh.colXf = moveIndex(sh.colXf, at, n, L); sh.colWidths = moveIndex(sh.colWidths, at, n, L); sh.hiddenCols = moveSet(sh.hiddenCols, at, n, L); }
     sh.merges = moveMerges(sh.merges, axis, at, n);
     sh.freeze = moveFreeze(sh.freeze, axis, at, n);
+    sh.print = movePrint(sh.print, axis, at, n);
     if (sh.layoutSaved) sh.layoutSaved = moveLayout(sh.layoutSaved, axis, at, n);
     inherit(sh, axis, at, n);
 }

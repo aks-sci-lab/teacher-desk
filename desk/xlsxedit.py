@@ -11,7 +11,7 @@ import zipfile
 import xml.etree.ElementTree as ET
 from xml.sax.saxutils import escape
 
-from . import safezip, xlsx, xlsxformula, xlsxlayout, xlsxstyle
+from . import safezip, xlsx, xlsxformula, xlsxlayout, xlsxprint, xlsxstyle
 from .xlsx import NS, XlsxError, _text, col_index
 
 MAX_EDIT_ROWS = 2000
@@ -159,6 +159,7 @@ def read_editable(data):
     """편집용 시트 목록 반환. 각 시트는 part·rows·merges·fills·styles·cols·cached·locked·dateCells·truncated 포함."""
     z, names, shared, wb, rels = xlsx.open_book(data)
     xf_styles = _read_styles(z, names)
+    print_names = xlsxprint.read_names(wb)
 
     sheets, total_cells = [], 0
     for i, sh in enumerate(wb.findall("m:sheets/m:sheet", NS)):
@@ -296,6 +297,8 @@ def read_editable(data):
             "xf": xf_ids,                                                    # 칸 서식 번호 (X2)
             **xlsxstyle.read_sheet_layout(root, MAX_EDIT_ROWS, MAX_EDIT_COLS),   # 숨긴 줄·열, 줄 높이, 줄·열 서식
             "freeze": xlsxlayout.read_freeze(root),                         # 틀 고정 [줄, 열] (X3)
+            "print": xlsxprint.read_print(root, print_names.get(i, {}), MAX_EDIT_ROWS, MAX_EDIT_COLS),   # 인쇄 설정 (12-22)
+            "hidden": (sh.get("state") or "visible") != "visible",
         })
     return sheets
 

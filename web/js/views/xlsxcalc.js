@@ -127,6 +127,8 @@ export function normalizeSheet(sh, idx) {
         xf: { ...(sh.xf || {}) }, rowXf: { ...(sh.rowXf || {}) }, colXf: { ...(sh.colXf || {}) }, fmt: {},
         hiddenRows: new Set(sh.hiddenRows || []), hiddenCols: new Set(sh.hiddenCols || []), rowHt: { ...(sh.rowHt || {}) },
         freeze: Array.isArray(sh.freeze) ? sh.freeze.map(Number) : [0, 0],   // X3 틀 고정 [줄, 열]
+        // 인쇄 설정(desk/xlsxprint.py)과 종이에 쓸 원래 열 너비 — 화면용 colWidths 는 56~360px 로 줄이고 늘린 값
+        print: { ...(sh.print || {}), colW: { ...(sh.cols || {}) } }, sheetHidden: !!sh.hidden,
     };
 }
 
