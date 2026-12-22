@@ -101,6 +101,7 @@ function populateSclf(lclfVal, selectedSclf = '') {
   const { list, value } = NeisWork.sclfChoices(work, lclfVal, selectedSclf);
   fillSelect($('sclf'), list, value);
   updateAnnualReasonVisibility();
+  if (lclfVal === 'W08') $('destination').closest('details').open = true; // 연수는 나이스에 목적지 칸이 나옴
 }
 
 // 목록을 바꾸되 고르던 값은 그대로 둠
@@ -379,7 +380,12 @@ document.addEventListener('DOMContentLoaded', async () => {
   const { workSittn } = await chrome.storage.local.get(['workSittn']);
   if (workSittn?.lclf?.length && workSittn.sclf) setWork(workSittn); // 지난번 신청 창에서 읽어 둔 목록
   $('lclf').addEventListener('change', (e) => populateSclf(e.target.value));
-  $('sclf').addEventListener('change', () => updateAnnualReasonVisibility());
+  $('sclf').addEventListener('change', () => {
+    updateAnnualReasonVisibility();
+    // 육아시간·모성보호시간을 골랐는데 시각이 처음 값(하루 종일)이면 끝 2시간으로
+    const day = ['startHour', 'startMin', 'endHour', 'endMin'].map((id) => $(id).value).join('') === '08301630';
+    if (NeisWork.isTwoHour($('sclf').value) && day) $('startHour').value = '14';
+  });
 
   // 일반복 / 요일반복 상호 배타 토글
   $('dailyRepeat').addEventListener('change', (e) => {
@@ -426,7 +432,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     setLog('나이스에 자동 입력 중...');
     const res = await sendToActiveTab('FILL_ENTRIES', { entries: [entry], autoOpen: true });
     if (res?.ok) {
-      if (!entry.sclf) res.warnings = [...(res.warnings || []), '소분류는 나이스 창에서 골라 주세요'];
+      res.warnings = [...(res.warnings || []), ...NeisWork.workNotes(entry)];
       const warn = res.warnings?.length ? `\n확인할 것: ${res.warnings.join(' / ')}` : '';
       setLog(`입력 완료! 화면 내용을 확인한 뒤 직접 [승인요청]을 눌러주세요.${warn}`, 'ok');
       refreshStatus();
@@ -446,6 +452,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     setLog(`총 ${entries.length}건 일괄 입력 중...`);
     const res = await sendToActiveTab('FILL_ENTRIES', { entries, autoOpen: true });
     if (res?.ok) {
+      entries.forEach((en, i) => NeisWork.workNotes(en).forEach((n) => (res.warnings ||= []).push(`[${i + 1}행] ${n}`)));
       const warn = res.warnings?.length ? `\n확인할 것:\n${res.warnings.join('\n')}` : '';
       setLog(`총 ${res.count}건 입력 완료! 확인 후 직접 [승인요청]을 눌러주세요.${warn}`, 'ok');
       refreshStatus();

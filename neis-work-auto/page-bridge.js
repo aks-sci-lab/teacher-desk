@@ -165,9 +165,10 @@
    */
   function setWorkCombo(app, controlId, what, target) {
     const items = getComboItems(app.lookup(controlId));
-    const t = String(target).trim();
-    const part = items.filter((it) => it.label.includes(t));
-    const hit = items.find((it) => it.value === t) || items.find((it) => it.label.trim() === t) || (part.length === 1 ? part[0] : null);
+    const key = (v) => String(v).replace(/\s+/g, ''); // '41조 연수' = '교육공무원법제41조연수' 의 일부
+    const t = key(target);
+    const part = items.filter((it) => key(it.label).includes(t));
+    const hit = items.find((it) => it.value === t) || items.find((it) => key(it.label) === t) || (part.length === 1 ? part[0] : null);
     if (hit) return setComboValue(app, controlId, hit.value);
     if (/출장/.test(t)) return { ok: false, reason: `${what} '${t}': 출장은 근무상황 목록에 없어요. 나이스 출장 화면에서 따로 신청해 주세요` };
     const why = part.length > 1 ? `맞는 것이 여러 개예요(${part.map((it) => it.label).join('·')})` : '나이스 목록에 없어요';
@@ -431,6 +432,16 @@
       const r = setWorkCombo(popupApp, 'cmbWorkSittnSclfCd', '소분류', entry.sclf);
       if (r.ok === false) warnings.push(r.reason);
       await sleep(250);
+    }
+
+    // 2-1. 자녀명(육아시간 등에서 나옴): 자녀가 한 명뿐일 때만 고르고, 여럿이면 선생님이. 이름은 확장 밖으로 내보내지 않음
+    if (/육아시간|가족돌봄|W0401|W041[12]/.test(entry.sclf || '') && (await waitForControlEnabled(popupApp, 'cmbChld', 1000))) {
+      const child = popupApp.lookup('cmbChld');
+      const kids = () => getComboItems(child).filter((it) => it.value && !/선택/.test(it.label));
+      for (let i = 0; i < 12 && !kids().length; i++) await sleep(80);
+      if (!child.value && kids().length === 1) setComboValue(popupApp, 'cmbChld', kids()[0].value);
+      if (!child.value) warnings.push('자녀명은 나이스 창에서 골라 주세요');
+      await sleep(150);
     }
 
     // 3. 연가종류 (연가 계열일 때만 표시됨)
