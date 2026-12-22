@@ -1,30 +1,5 @@
-// 대분류별 대표 소분류 목록 (나이스 실제 코드 기반)
-const SCLF_MAP = {
-  W01: [
-    { value: 'W0101', label: '연가' },
-    { value: 'W0102', label: '반일연가' },
-    { value: 'W0103', label: '지각' },
-    { value: 'W0104', label: '조퇴' },
-    { value: 'W0105', label: '외출' }
-  ],
-  W02: [
-    { value: 'W0201', label: '병가' },
-    { value: 'W0202', label: '공무상병가' },
-    { value: 'W0203', label: '반일병가' },
-    { value: 'W0204', label: '병지각' },
-    { value: 'W0205', label: '병조퇴' },
-    { value: 'W0206', label: '병외출' }
-  ],
-  W03: [{ value: '공가', label: '공가' }],
-  W04: [
-    { value: '경조사', label: '경조사' },
-    { value: '가족돌봄휴가', label: '가족돌봄휴가' },
-    { value: '장기재직휴가', label: '장기재직휴가' }
-  ],
-  W05: [{ value: '대체휴무', label: '대체휴무' }],
-  W08: [{ value: '연수', label: '연수' }],
-  W99: [{ value: '기타', label: '기타' }]
-};
+// 근무상황 대분류·소분류 목록은 popup-work.js (신청 창이 열리면 나이스 목록으로 바꿔 채움)
+let work = NeisWork.DEFAULT_WORK;
 
 const DEFAULT_PRESETS = [
   {
@@ -117,14 +92,26 @@ function updateAnnualReasonVisibility() {
   $('avRsnWrap').style.display = isAnnualLclf && isAnnualSclf ? 'flex' : 'none';
 }
 
+function fillSelect(el, list, value) {
+  el.replaceChildren(...list.map((it) => new Option(it.label, it.value)));
+  el.value = value;
+}
+
 function populateSclf(lclfVal, selectedSclf = '') {
-  const list = SCLF_MAP[lclfVal] || [];
-  const el = $('sclf');
-  el.innerHTML = list.map((it) => `<option value="${it.value}">${it.label}</option>`).join('');
-  if (selectedSclf && list.some((it) => it.value === selectedSclf)) {
-    el.value = selectedSclf;
-  }
+  const { list, value } = NeisWork.sclfChoices(work, lclfVal, selectedSclf);
+  fillSelect($('sclf'), list, value);
   updateAnnualReasonVisibility();
+  if (lclfVal === 'W08') $('destination').closest('details').open = true; // 연수는 나이스에 목적지 칸이 나옴
+}
+
+// 목록을 바꾸되 고르던 값은 그대로 둠
+function setWork(next) {
+  if (JSON.stringify(next) === JSON.stringify(work)) return;
+  const [lclf, sclf] = [$('lclf').value, $('sclf').value];
+  work = next;
+  const same = work.lclf.some((it) => it.value === lclf);
+  fillSelect($('lclf'), work.lclf, same ? lclf : work.lclf[0].value);
+  populateSclf($('lclf').value, same ? sclf : '');
 }
 
 // 진짜 나이스 + 이 PC 의 모의 나이스(시험용, 데스크 도우미 /neis-mock/)
@@ -192,6 +179,8 @@ async function refreshStatus() {
     msg.textContent = '근무상황 신청 창';
     hint.textContent = '신청 창이 열려 있어요';
     show('single');
+    setWork(NeisWork.mergeWork(work, res.options));
+    chrome.storage.local.set({ workSittn: work });
     // 실제 나이스 신청 팝업의 연가사유 목록으로 실시간 동기화
     if (Array.isArray(res.options?.avRsn) && res.options.avRsn.length > 0) {
       const prev = $('avRsn').value;
@@ -386,9 +375,17 @@ document.addEventListener('DOMContentLoaded', async () => {
   });
 
   populateTimeSelects();
+  fillSelect($('lclf'), work.lclf, 'W01');
   populateSclf('W01', 'W0101');
+  const { workSittn } = await chrome.storage.local.get(['workSittn']);
+  if (workSittn?.lclf?.length && workSittn.sclf) setWork(workSittn); // 지난번 신청 창에서 읽어 둔 목록
   $('lclf').addEventListener('change', (e) => populateSclf(e.target.value));
-  $('sclf').addEventListener('change', () => updateAnnualReasonVisibility());
+  $('sclf').addEventListener('change', () => {
+    updateAnnualReasonVisibility();
+    // 육아시간·모성보호시간을 골랐는데 시각이 처음 값(하루 종일)이면 끝 2시간으로
+    const day = ['startHour', 'startMin', 'endHour', 'endMin'].map((id) => $(id).value).join('') === '08301630';
+    if (NeisWork.isTwoHour($('sclf').value) && day) $('startHour').value = '14';
+  });
 
   // 일반복 / 요일반복 상호 배타 토글
   $('dailyRepeat').addEventListener('change', (e) => {
@@ -435,7 +432,8 @@ document.addEventListener('DOMContentLoaded', async () => {
     setLog('나이스에 자동 입력 중...');
     const res = await sendToActiveTab('FILL_ENTRIES', { entries: [entry], autoOpen: true });
     if (res?.ok) {
-      const warn = res.warnings?.length ? `\n참고: ${res.warnings.join(' / ')}` : '';
+      res.warnings = [...(res.warnings || []), ...NeisWork.workNotes(entry)];
+      const warn = res.warnings?.length ? `\n확인할 것: ${res.warnings.join(' / ')}` : '';
       setLog(`입력 완료! 화면 내용을 확인한 뒤 직접 [승인요청]을 눌러주세요.${warn}`, 'ok');
       refreshStatus();
     } else {
@@ -454,7 +452,8 @@ document.addEventListener('DOMContentLoaded', async () => {
     setLog(`총 ${entries.length}건 일괄 입력 중...`);
     const res = await sendToActiveTab('FILL_ENTRIES', { entries, autoOpen: true });
     if (res?.ok) {
-      const warn = res.warnings?.length ? `\n참고:\n${res.warnings.join('\n')}` : '';
+      entries.forEach((en, i) => NeisWork.workNotes(en).forEach((n) => (res.warnings ||= []).push(`[${i + 1}행] ${n}`)));
+      const warn = res.warnings?.length ? `\n확인할 것:\n${res.warnings.join('\n')}` : '';
       setLog(`총 ${res.count}건 입력 완료! 확인 후 직접 [승인요청]을 눌러주세요.${warn}`, 'ok');
       refreshStatus();
     } else {

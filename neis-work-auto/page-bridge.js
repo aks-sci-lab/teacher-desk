@@ -153,6 +153,28 @@
     return false;
   }
 
+  // 신청 창 줄 표 안 '근무상황' 칸(cmb1)은 대분류와 상관없이 모든 소분류를 담고 있음(실제 화면 기록 66개) — 읽기만
+  function getAllWorkItems(popupApp) {
+    const inGrid = () => (popupApp.getContainer?.()?.getAllRecursiveChildren?.() || []).find((c) => c?.id === 'cmb1');
+    return getComboItems(popupApp.lookup('cmb1') || inGrid());
+  }
+
+  /**
+   * 근무상황 대분류·소분류: 코드나 글자가 똑같은 것, 없으면 그 글자가 든 항목이 '하나뿐일 때만' 고름.
+   * 여러 개면(예: '공무상') 아무거나 고르지 않고 선생님께 알림
+   */
+  function setWorkCombo(app, controlId, what, target) {
+    const items = getComboItems(app.lookup(controlId));
+    const key = (v) => String(v).replace(/\s+/g, ''); // '41조 연수' = '교육공무원법제41조연수' 의 일부
+    const t = key(target);
+    const part = items.filter((it) => key(it.label).includes(t));
+    const hit = items.find((it) => it.value === t) || items.find((it) => key(it.label) === t) || (part.length === 1 ? part[0] : null);
+    if (hit) return setComboValue(app, controlId, hit.value);
+    if (/출장/.test(t)) return { ok: false, reason: `${what} '${t}': 출장은 근무상황 목록에 없어요. 나이스 출장 화면에서 따로 신청해 주세요` };
+    const why = part.length > 1 ? `맞는 것이 여러 개예요(${part.map((it) => it.label).join('·')})` : '나이스 목록에 없어요';
+    return { ok: false, reason: `${what} '${t}': ${why}. 나이스 창에서 직접 골라 주세요` };
+  }
+
   /**
    * 현재 화면 상태 및 신청 팝업 콤보박스 옵션 조회
    */
@@ -169,6 +191,7 @@
       options = {
         lclf: getComboItems(popupApp.lookup('cmbWorkSittnLclfCd')),
         sclf: getComboItems(popupApp.lookup('cmbWorkSittnSclfCd')),
+        sclfAll: getAllWorkItems(popupApp),
         avAplySc: getComboItems(popupApp.lookup('cmbAvAplyScCd')),
         avRsn: getComboItems(popupApp.lookup('cmbAvRsnCd'))
       };
@@ -398,17 +421,27 @@
 
     // 1. 근무상황 대분류
     if (entry.lclf) {
-      const r = setComboValue(popupApp, 'cmbWorkSittnLclfCd', entry.lclf);
-      if (r.ok === false) warnings.push(r.reason);
+      const r = setWorkCombo(popupApp, 'cmbWorkSittnLclfCd', '대분류', entry.lclf);
+      if (r.ok === false) { warnings.push(r.reason); entry = { ...entry, sclf: '', avAplySc: '', avRsn: '' }; } // 엉뚱한 대분류 밑에서 고르지 않음
       await sleep(250);
     }
 
     // 2. 근무상황 소분류 (대분류 변경 후 동적 로드 대기)
     if (entry.sclf) {
       await waitForComboOption(popupApp, 'cmbWorkSittnSclfCd', entry.sclf, 1500);
-      const r = setComboValue(popupApp, 'cmbWorkSittnSclfCd', entry.sclf);
+      const r = setWorkCombo(popupApp, 'cmbWorkSittnSclfCd', '소분류', entry.sclf);
       if (r.ok === false) warnings.push(r.reason);
       await sleep(250);
+    }
+
+    // 2-1. 자녀명(육아시간 등에서 나옴): 자녀가 한 명뿐일 때만 고르고, 여럿이면 선생님이. 이름은 확장 밖으로 내보내지 않음
+    if (/육아시간|가족돌봄|W0401|W041[12]/.test(entry.sclf || '') && (await waitForControlEnabled(popupApp, 'cmbChld', 1000))) {
+      const child = popupApp.lookup('cmbChld');
+      const kids = () => getComboItems(child).filter((it) => it.value && !/선택/.test(it.label));
+      for (let i = 0; i < 12 && !kids().length; i++) await sleep(80);
+      if (!child.value && kids().length === 1) setComboValue(popupApp, 'cmbChld', kids()[0].value);
+      if (!child.value) warnings.push('자녀명은 나이스 창에서 골라 주세요');
+      await sleep(150);
     }
 
     // 3. 연가종류 (연가 계열일 때만 표시됨)
@@ -963,7 +996,7 @@
             itemObj.itemsMasked = true;
             itemObj.itemCount = items.length;
           } else {
-            itemObj.items = items.slice(0, 20);
+            itemObj.items = items.slice(0, 100);
             itemObj.itemCount = items.length;
           }
         }
