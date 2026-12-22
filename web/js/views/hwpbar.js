@@ -16,6 +16,7 @@ import { applyPara, indentProps, TABLE } from '../hwp/core.js';
 import { SHRINK_SIDE } from '../hwp/shrink.js';
 import { placeButton } from './hwpplace.js';
 import { saveAsHwp } from './saveas.js';
+import { printHwp } from './docprint.js';
 import { KEYS } from './hwpkeys.js';
 import { pickLocal } from './hwpedit.js';
 
@@ -93,13 +94,11 @@ export function buildBar(ed) {
         // ① 파일 — 받기·불러오기·판 기록을 파일 이름 바로 아래 맨 위에 (선생님 12-15 "파일도 제일 위로 올려줘")
         const fileGrp = group('파일', null, row(
             ed.saveAsBtn = tile('saveAs', '다른 폴더에', 'Alt+V', () => saveAsHwp(ed), { tip: '다른 폴더에 저장 — 폴더와 이름을 골라 새 파일로. 원래 파일은 그대로 둬요' }),
+            tile('print', '인쇄', 'Ctrl+P', () => printHwp(ed), { tip: '문서 쪽만 용지 크기 그대로 인쇄 — 저장하지 않은 고침도 나와요' }),
             tile('download', '받기', '', () => ed.downloadCopy(), { tip: '지금 모양 그대로 내 PC 로 받기' }),
             tile('folder', '불러오기', 'Alt+O', () => pickLocal(), { tip: '내 PC 의 다른 한글 파일 열기' }),
             ed.verBtn = tile('history', '판 기록', '', () => ed.versionsPop(ed.verBtn), { tip: '저장할 때마다 남은 판 보기·되돌리기' }),
-            tile('archive', '양식으로', '', () => ed.saveForm(), { tip: "지금 문서를 업무 폴더 '양식' 폴더에 보관 — 다음부터 [양식에서 시작] 맨 위에 나와요" }),
-            // 0.6.147(D3b) 지금 모양 그대로 [평가] 로 — 방식(태블릿·종이) 고르면 AI 가 문항을 블록·채점 기준표로
-            tile('exam', '수행평가로', '', async () => { const { sendDocToEval } = await import('./exam.js'); sendDocToEval({ name: ed.src.name, bytes: ed.bytes() }); },
-                { tip: '이 문서를 수행평가로 보내기 — [평가] 에 새 평가가 열리고, AI 가 문항을 블록과 채점 기준표로 바꿔 오른쪽 AI 채팅창에 보여 줘요' })),
+            tile('archive', '양식으로', '', () => ed.saveForm(), { tip: "지금 문서를 업무 폴더 '양식' 폴더에 보관 — 다음부터 [양식에서 시작] 맨 위에 나와요" })),
             el('div.hwp-line.hwp-opts',   // 두 상자를 한 줄에 (파일 묶음이 맨 위라 높이를 줄임)
                 el('label.hwp-line.hwp-auto', { title: '고치고 손을 멈추면 10초 뒤(계속 쳐도 1분마다) 저장 — 원본은 그대로' },
                     el('input', { type: 'checkbox', checked: autoOn(), onchange: e => {
@@ -113,6 +112,10 @@ export function buildBar(ed) {
                         try { localStorage.setItem(SHRINK_KEY, e.target.checked ? 'on' : 'off'); } catch { /* 기억 못 해도 됨 */ }
                     } }), '그림 줄여서 저장')),
             placeLine(ed));
+        // 0.6.147(D3b) 지금 모양 그대로 [평가] 로 — 방식(태블릿·종이) 고르면 AI 가 문항을 블록·채점 기준표로.
+        // [인쇄] 가 들어오면서 단추 줄이 두 줄로 넘쳐, 파일 다루기가 아닌 이 단추를 묶음 이름 옆으로 (12-22)
+        fileGrp.head.append(tile('exam', '수행평가로', '', async () => { const { sendDocToEval } = await import('./exam.js'); sendDocToEval({ name: ed.src.name, bytes: ed.bytes() }); },
+            { kind: 'q', cls: '.hwp-grp-more', tip: '이 문서를 수행평가로 보내기 — [평가] 에 새 평가가 열리고, AI 가 문항을 블록과 채점 기준표로 바꿔 오른쪽 AI 채팅창에 보여 줘요' }));
 
         // ② 표 — 학교 서식 일은 거의 표라 서식 도구 상자 바로 아래(검토 4). 표 칸 안이면 묶음 이름이 주황색 (막대를 굴리지 않음)
         const tableGrp = group('표', null,

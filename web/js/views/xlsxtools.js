@@ -9,6 +9,7 @@ import { colLetter, isNumericText } from './xlsxcalc.js';
 import { buildFmtBar, openFormatDialog, toggleProp, setProp } from './xlsxfmtui.js';
 import { openFind } from './xlsxfind.js';
 import { saveAsXlsx } from './saveas.js';
+import { openXlsxPrint } from './xlsxprint.js';
 import { quickSort, openSort, openFilter } from './xlsxsort.js';
 import { toggleMerge, toggleFreeze, hideSel, unhideSel, sizeDialog, headMenuItems } from './xlsxlayout.js';
 import { insertSel, deleteSel, structMenuItems } from './xlsxstruct.js';
@@ -24,7 +25,7 @@ const XLSX_KEYS = [
         ['Ctrl+Enter', '선택 칸 모두에 같은 값'], ['Ctrl+; / Ctrl+Shift+;', '오늘 날짜 · 지금 시각'], ['Delete', '선택 칸 지우기'],
         ['오른쪽 아래 네모', '끌어서 채우기 (1·2·3, 1반·2반, 날짜, 요일)']]],
     ['서식', [['Ctrl+B / I / U', '굵게 · 기울임 · 밑줄'], ['Ctrl+1', '셀 서식 창'], ['Ctrl+Shift+1 / 3 / 5', '숫자 1,234.00 · 날짜 · 백분율']]],
-    ['파일', [['Ctrl+S', '저장'], ['F12', '다른 이름으로 저장 (폴더·이름 고르기, 원래 파일은 그대로)']]],
+    ['파일', [['Ctrl+S', '저장'], ['F12', '다른 이름으로 저장 (폴더·이름 고르기, 원래 파일은 그대로)'], ['Ctrl+P', '인쇄']]],
     ['수식·찾기', [['Alt+=', '자동 합계'], ['Ctrl+F / Ctrl+H', '찾기 · 바꾸기']]],
     ['줄·열', [['Ctrl+9 / Ctrl+0', '줄 · 열 숨기기 (Shift 같이 누르면 취소)'], ['Ctrl++ / Ctrl+-', '줄 · 열 넣기 · 지우기']]],
 ];
@@ -60,6 +61,7 @@ export function buildPanel(ed) {
     }) });
     const fileGrp = group('파일', null, row(
         ed.saveAsBtn = toolBtn('saveAs', '다른 폴더에', 'F12', () => saveAsXlsx(ed), { tip: '다른 폴더에 저장 — 폴더와 이름을 골라 새 파일로. 원래 파일은 그대로 둬요' }),
+        toolBtn('print', '인쇄', 'Ctrl+P', () => openXlsxPrint(ed), { tip: '용지·방향·크기를 보고 인쇄 — 저장하지 않은 고침도 나와요' }),
         ed.exportBtn = toolBtn('download', '받기', '', () => ed.exportFile(), { tip: '지금 모양 그대로 내 PC 로 받기' }),
         toolBtn('folder', '불러오기', '', () => localIn.click(), { tip: '내 PC 의 다른 엑셀 파일 열기' }), localIn,
         ed.verBtn = Object.assign(toolBtn('history', '판 기록', '', () => openVersions(ed),   // 옛 판은 업무 폴더 파일만 남음 → 다른 파일은 흐리게(까닭 풍선)
