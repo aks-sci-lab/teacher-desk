@@ -302,7 +302,9 @@ jobs:
           version="$VERSION"
           # sha256: 업데이트 창이 받은 ZIP 이 이 배포의 것인지 확인하는 값 (0.6.29)
           sha=$(sha256sum dist/teacher-desk-windows.zip | cut -d' ' -f1)
-          printf '{"version": "%s", "commit": "%s", "sha256": "%s"}\n' "$version" "${GITHUB_SHA::7}" "$sha" > dist/latest.json
+          # zip: 판마다 이름이 다른 ZIP (12-22). 덮어쓰지 않으므로 새 판이 올라가는 순간에도 앱이 읽은 배포 정보와 늘 짝이 맞음
+          name="teacher-desk-windows-$version"
+          printf '{"version": "%s", "commit": "%s", "sha256": "%s", "zip": "%s.zip"}\n' "$version" "${GITHUB_SHA::7}" "$sha" "$name" > dist/latest.json
           # 0.6.158: 배포 정보에 서명(latest.json.sig). 앱이 서명을 확인하는데 열쇠가 없으면 여기서 멈춤(서명 없는 배포가 나가면 업데이트가 끊김)
           pip install cryptography==50.0.1
           python tools/sign_latest.py dist/latest.json
@@ -310,6 +312,10 @@ jobs:
           if ! gh release view desk-latest > /dev/null 2>&1; then
             gh release create desk-latest --title "교사 업무 데스크 (윈도우용)" --notes "$notes" --target "$GITHUB_SHA"
           fi
+          # 이 판의 ZIP·서명을 먼저 올림 (앱은 이것을 받음). 아래 고정 이름은 처음 받는 분·옛 앱용이라 덮어씀
+          cp dist/teacher-desk-windows.zip "dist/$name.zip"
+          gh release upload desk-latest "dist/$name.zip" --clobber
+          if [ -f dist/latest.json.sig ]; then cp dist/latest.json.sig "dist/$name.json.sig"; gh release upload desk-latest "dist/$name.json.sig" --clobber; fi
           # ZIP 을 먼저 올린 뒤 latest.json (켤 때 확인하는 버전 번호) 을 올림 → 새 버전을 알리는 순간 ZIP 이 이미 있음
           gh release upload desk-latest dist/teacher-desk-windows.zip --clobber
           if [ -f dist/latest.json.sig ]; then gh release upload desk-latest dist/latest.json.sig --clobber; fi   # 서명을 먼저 올림
@@ -318,6 +324,17 @@ jobs:
           # 배포한 커밋 표시 (웹 /v/<판>/ 을 이 커밋으로 만듦, tools/build_web.py)
           gh api -X POST "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$TAG" -f sha="$GITHUB_SHA" > /dev/null \
             && echo "표시 $TAG → $GITHUB_SHA" || echo "표시 $TAG 를 남기지 못함 (다음 배포 때 채움)"
+
+      - name: 오래된 판의 ZIP 치우기 (최근 10판만 남김, 못 치워도 배포는 그대로)
+        if: steps.gate.outputs.release == 'true'
+        continue-on-error: true
+        run: |
+          gh release view desk-latest --json assets --jq '.assets[].name' \
+            | grep -E '^teacher-desk-windows-[0-9.]+\.zip$' | sort -V | head -n -10 \
+            | while read -r f; do
+                gh release delete-asset desk-latest "$f" --yes
+                gh release delete-asset desk-latest "${f%.zip}.json.sig" --yes || true
+              done
 
       - name: 웹 화면도 이 판으로 올리기 (web.yml 부르기)
         if: steps.gate.outputs.release == 'true'

@@ -53,6 +53,40 @@ class WindowScriptTests(unittest.TestCase):
 
 
 
+class MixedReleaseTests(unittest.TestCase):
+    """학교 PC 12-22: 새 판이 올라가는 순간 ZIP 이 없거나(404) 배포 정보와 다른 판이 받아져 업데이트가 멈춤."""
+
+    def test_window_retries_but_never_skips_the_check(self):
+        s = updater.build_script("C:/d", 1, ["u1", "u2"], want_sha="a" * 64)
+        loop = s[s.index("foreach ($try in 1..3)"):s.index("ExtractToDirectory")]
+        self.assertIn("foreach ($url in @('u1', 'u2'))", loop)
+        self.assertLess(loop.index("$have -ne $want"), loop.index("$got = $true"), "확인값이 맞아야만 받은 것으로 침")
+        self.assertIn("continue }", next(l for l in loop.splitlines() if "$have -ne $want" in l))
+        self.assertIn("if (-not $got) { throw", loop)
+
+    def test_advice_fits_the_failure(self):
+        s = updater.build_script("C:/d", 1, ["u"], want_sha="a" * 64)
+        self.assertIn("다시 켰습니다. " + '" + $hint', s)
+        wait, files = s.index("$hint = '새 버전이 올라가는 중"), s.index("$hint = '위 파일을 쓰는 프로그램")
+        self.assertLess(wait, s.index("Invoke-WebRequest"))
+        self.assertLess(s.index("확인값이 배포 정보와 달라"), files, "내려받기 실패엔 '위 파일을 닫고' 라고 하지 않음")
+        self.assertLess(files, s.index("-eq 40"))
+
+    def test_release_uploads_a_versioned_zip_before_telling_the_app(self):
+        yml = (ROOT / ".github/workflows/desk-portable.yml").read_text(encoding="utf-8")
+        order = [yml.index(x) for x in ('"zip": "%s.zip"', 'upload desk-latest "dist/$name.zip"', 'upload desk-latest "dist/$name.json.sig"',
+                                        "upload desk-latest dist/latest.json --clobber")]
+        self.assertEqual(order, sorted(order))
+        self.assertIn('name="teacher-desk-windows-$version"', yml)
+
+    def test_bat_reads_release_info_before_the_zip(self):
+        ps = make_bats.UPDATE_PS
+        self.assertLess(ps.index("'latest.json')"), ps.index("'desk.zip')"))
+        self.assertIn("$urls = @($b + '.zip') + $urls", ps)
+        self.assertIn("-not $want -or $have -ne $want", ps)
+        self.assertIn("if ($sigrc -ne 0) { throw", ps)
+
+
 class HiddenWindowTests(unittest.TestCase):
     """선생님 12-16 "업데이트시 커맨드 창 안나오게": 명령 창은 숨기고 작은 진행 창, 실패하면 다시 켠 뒤 팝업."""
 

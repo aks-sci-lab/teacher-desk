@@ -23,6 +23,9 @@ LATEST_JSON = "https://github.com/aks-sci-lab/teacher-desk/releases/download/des
 ZIP_URLS = [
     "https://github.com/aks-sci-lab/teacher-desk/releases/download/desk-latest/teacher-desk-windows.zip",
 ]
+# 12-22: 판마다 이름이 다른 ZIP(배포 정보의 "zip"). 한 번 올라가면 바뀌지 않아, 새 판이 올라가는 순간에도 배포 정보와 늘 짝이 맞음.
+# 위의 고정 주소는 새 판이 나올 때마다 덮어써서 잠깐 없거나(404) 다른 판이 받아짐 → 예비로만 씀.
+ZIP_NAME = re.compile(r"teacher-desk-windows-\d+(?:\.\d+){1,3}\.zip")
 EXIT_UPDATING = 20  # start-desk.bat 은 이 값이면 '오류' 안내 없이 창을 닫음
 
 
@@ -37,6 +40,37 @@ def is_portable(app_dir):
     return (Path(app_dir) / "python" / "python.exe").is_file()
 
 
+def zip_name(info):
+    """배포 정보가 알려 주는 판별 ZIP 이름. 없거나(옛 배포) 정해진 모양이 아니면 None."""
+    name = info.get("zip") if isinstance(info, dict) else None
+    return name if isinstance(name, str) and ZIP_NAME.fullmatch(name) else None
+
+
+def _beside(url, name):
+    """url 과 같은 자리(같은 배포)의 다른 파일 주소."""
+    return url.rsplit("/", 1)[0] + "/" + name
+
+
+def _signed(raw, url, timeout):
+    """배포 정보 raw 의 서명을 확인(안 맞으면 SignatureError). 판별 서명을 먼저 보고, 없으면 latest.json.sig.
+    (서명 확인 전에 읽는 "zip" 이름은 어느 서명 파일을 받을지에만 씀)"""
+    try:
+        name = zip_name(json.loads(raw.decode("utf-8")))
+    except ValueError:
+        name = None
+    got = False
+    for u in ([_beside(url, name[:-4] + ".json.sig")] if name else []) + [url + ".sig"]:
+        try:
+            with urllib.request.urlopen(u, timeout=timeout) as r:
+                sig = r.read(4096).decode("ascii", "ignore")
+        except Exception:
+            continue
+        got = True
+        if updsig.verify(raw, sig):
+            return
+    raise updsig.SignatureError("배포 정보의 서명이 맞지 않습니다" if got else "배포 정보의 서명을 받지 못했습니다")
+
+
 def fetch_latest(url=None, timeout=4):
     """배포된 최신 정보 {'version', ...}. 인터넷이 안 되거나 형식이 다르면 예외.
     믿는 공개 키가 있으면(0.6.158) latest.json.sig 서명이 맞을 때만 돌려줌(아니면 SignatureError)."""
@@ -44,13 +78,7 @@ def fetch_latest(url=None, timeout=4):
     with urllib.request.urlopen(url, timeout=timeout) as r:
         raw = r.read()
     if updsig.enforced():
-        try:
-            with urllib.request.urlopen(url + ".sig", timeout=timeout) as r:
-                sig = r.read(4096).decode("ascii", "ignore")
-        except Exception:
-            raise updsig.SignatureError("배포 정보의 서명을 받지 못했습니다") from None
-        if not updsig.verify(raw, sig):
-            raise updsig.SignatureError("배포 정보의 서명이 맞지 않습니다")
+        _signed(raw, url, timeout)
     info = json.loads(raw.decode("utf-8"))
     if not isinstance(info, dict) or "version" not in info:
         raise ValueError("latest.json 형식이 다릅니다")
@@ -186,18 +214,22 @@ def build_script(app_dir, pid, zip_urls, relaunch=True, open_browser=True, sha_u
     if want_sha and not re.fullmatch(r"[0-9a-fA-F]{64}", str(want_sha)):
         raise ValueError("확인값(sha256) 형식이 다릅니다")
     if want_sha:
-        get_want = f"\n  $want = {_q(want_sha)}"
+        get_want = f"\n    $want = {_q(want_sha)}"
     else:
         get_want = f"""
-  Invoke-WebRequest -UseBasicParsing -Uri {_q(sha_url)} -OutFile (Join-Path $tmp 'latest.json')
-  $want = ''
-  if ([IO.File]::ReadAllText((Join-Path $tmp 'latest.json')) -match '"sha256"\\s*:\\s*"([0-9a-fA-F]{{64}})"') {{ $want = $Matches[1] }}"""
-    verify = ("" if not (sha_url or want_sha) else f"""{get_want}
-  if (-not $want) {{ throw '배포 정보에 확인값(sha256)이 없어 설치하지 않았습니다' }}
-  $fs = [IO.File]::OpenRead((Join-Path $tmp 'desk.zip'))
-  try {{ $have = [BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash($fs)).Replace('-', '') }} finally {{ $fs.Close() }}
-  if ($have -ne $want) {{ throw '받은 파일의 확인값이 배포 정보와 달라 설치하지 않았습니다 (잠시 뒤 다시 해 보세요)' }}
-  Log '받은 파일 확인값이 맞습니다.'""")
+    Invoke-WebRequest -UseBasicParsing -Uri {_q(sha_url)} -OutFile (Join-Path $tmp 'latest.json')
+    $want = ''
+    if ([IO.File]::ReadAllText((Join-Path $tmp 'latest.json')) -match '"sha256"\\s*:\\s*"([0-9a-fA-F]{{64}})"') {{ $want = $Matches[1] }}"""
+    if not (sha_url or want_sha):
+        get_want = verify = ""
+    else:
+        get_want += """
+    if (-not $want) { throw '배포 정보에 확인값(sha256)이 없어 설치하지 않았습니다' }"""
+        verify = """
+      $fs = [IO.File]::OpenRead((Join-Path $tmp 'desk.zip'))
+      try { $have = [BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash($fs)).Replace('-', '') } finally { $fs.Close() }
+      if ($have -ne $want) { $bad = $true; Log '받은 파일의 확인값이 배포 정보와 다릅니다.'; continue }
+      Log '받은 파일 확인값이 맞습니다.'"""
     urls = ", ".join(_q(u) for u in zip_urls)
     args = "--no-update-check" + ("" if open_browser else " --no-browser")   # 화면에서 업데이트하면 열려 있던 화면이 스스로 새로 고침
     # 다시 켜는 명령 창은 작업 표시줄에 작게(숨기면 켜지지 않았을 때 안내가 안 보임)
@@ -214,7 +246,7 @@ if ($fail) {
   try {
     Add-Type -AssemblyName System.Windows.Forms
     $o = New-Object Windows.Forms.Form; $o.TopMost = $true
-    [void][Windows.Forms.MessageBox]::Show($o, ($fail + "`n`n지금 버전으로 다시 켰습니다. 위 파일을 쓰는 프로그램을 닫고 다시 업데이트하거나, PC 를 다시 시작한 뒤 업무 데스크를 켜지 말고 update-desk.bat 을 실행해 주세요."), '업데이트하지 못했습니다', 'OK', 'Warning')
+    [void][Windows.Forms.MessageBox]::Show($o, ($fail + "`n`n지금 버전으로 다시 켰습니다. " + $hint), '업데이트하지 못했습니다', 'OK', 'Warning')
   } catch {}
 }""")
     return f"""$ErrorActionPreference = 'Stop'
@@ -226,6 +258,7 @@ $root = Split-Path $dir -Parent
 $log = Join-Path $dir 'data\\update.log'
 $stat = Join-Path $env:TEMP ('desk-update-' + [guid]::NewGuid() + '.txt')
 $fail = ''
+$hint = '잠시 뒤 다시 업데이트해 주세요. 또 안 되면 PC 를 다시 시작한 뒤 해 보세요.'
 function Tail {{ try {{ $a = [IO.File]::ReadAllLines($log); if ($a.Count) {{ return ($a[-1] -replace '^\\S+ \\S+ ', '') }} }} catch {{}}; return '' }}
 function Log($m) {{ Write-Host (' ' + $m); try {{ if (Test-Path -LiteralPath $stat) {{ [IO.File]::WriteAllText($stat, $m) }} }} catch {{}}; try {{ Add-Content -LiteralPath $log -Value ((Get-Date -Format 'yyyy-MM-dd HH:mm:ss') + ' ' + $m) -Encoding UTF8 }} catch {{}} }}
 Write-Host ''
@@ -242,14 +275,24 @@ New-Item -ItemType Directory -Path $tmp | Out-Null
 try {{
   if (Get-Process -Id {int(pid)} -ErrorAction SilentlyContinue) {{ throw '업무 데스크가 꺼지지 않아 이번에는 바꾸지 않았습니다 (다음에 켤 때 다시 바꿉니다)' }}
   Log '새 버전을 내려받는 중입니다.'
-  $got = $false
-  foreach ($url in @({urls})) {{ try {{ Invoke-WebRequest -UseBasicParsing -Uri $url -OutFile (Join-Path $tmp 'desk.zip'); $got = $true; break }} catch {{ Log ('받지 못함: ' + $url) }} }}
-  if (-not $got) {{ throw '새 버전을 내려받지 못했습니다' }}{verify}
+  $hint = '새 버전이 올라가는 중이거나 인터넷이 잠깐 끊겼을 수 있습니다. 5분쯤 뒤에 다시 업데이트해 주세요. 자료와 설정은 그대로입니다.'
+  $got = $false; $bad = $false
+  foreach ($try in 1..3) {{{get_want}
+    foreach ($url in @({urls})) {{
+      try {{ Invoke-WebRequest -UseBasicParsing -Uri $url -OutFile (Join-Path $tmp 'desk.zip') }} catch {{ Log ('받지 못함: ' + $url); continue }}{verify}
+      $got = $true; break
+    }}
+    if ($got) {{ break }}
+    if ($try -lt 3) {{ Log ('잠시 뒤 다시 받아 봅니다. (' + $try + '/3)'); Start-Sleep -Seconds 10 }}
+  }}
+  if (-not $got -and $bad) {{ throw '받은 파일의 확인값이 배포 정보와 달라 설치하지 않았습니다' }}
+  if (-not $got) {{ throw '새 버전을 내려받지 못했습니다' }}
   Add-Type -AssemblyName System.IO.Compression.FileSystem   # Expand-Archive 는 PowerShell 7 모듈이 섞이면 실패 (0.6.14)
   [IO.Compression.ZipFile]::ExtractToDirectory((Join-Path $tmp 'desk.zip'), $tmp)
   $new = Join-Path $tmp 'TeacherDesk'
   $src = Join-Path $new 'teacher-desk'
   if (-not (Test-Path (Join-Path $src 'desk.py'))) {{ throw '받은 파일이 업무 데스크가 아닙니다' }}
+  $hint = '위 파일을 쓰는 프로그램을 닫고 다시 업데이트하거나, PC 를 다시 시작한 뒤 업무 데스크를 켜지 말고 update-desk.bat 을 실행해 주세요.'
   Log '프로그램 파일을 바꾸는 중입니다. 자료와 설정은 그대로 둡니다.'
   $rc = -1
   $py = Join-Path $src 'python\\python.exe'
@@ -298,6 +341,8 @@ def start_update(app_dir, pid=None, zip_urls=None, open_browser=True, current=No
             raise updsig.SignatureError("배포 정보에 확인값(sha256)이 없습니다")
         if parse_version(info.get("version")) <= parse_version(current or VERSION):   # 확인한 뒤 배포 정보가 옛것으로 바뀐 경우
             raise updsig.SignatureError("배포 정보의 버전이 지금 버전보다 높지 않습니다")
+        if zip_urls is None and zip_name(info):   # 이 판의 ZIP 을 먼저, 고정 주소는 예비
+            zip_urls = [_beside(sha_url, zip_name(info))] + ZIP_URLS
         sha_url = None
     script = build_script(app_dir, pid or os.getpid(), zip_urls or ZIP_URLS,
                           relaunch=not os.environ.get("DESK_NO_RELAUNCH"), open_browser=open_browser,

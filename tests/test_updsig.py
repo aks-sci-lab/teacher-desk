@@ -115,6 +115,43 @@ class SignedLatestTests(unittest.TestCase):
         popen.assert_called_once()
         os.unlink(path)
 
+    def put_versioned(self, version="0.9.0", **extra):
+        """판마다 이름이 다른 ZIP·서명(12-22). latest.json.sig 는 쓰지 않음 → 부르는 쪽이 정함."""
+        name = f"teacher-desk-windows-{version}"
+        raw = json.dumps({"version": version, "sha256": "b" * 64, "zip": name + ".zip", **extra}).encode("utf-8")
+        (self.dir / "latest.json").write_bytes(raw)
+        (self.dir / f"{name}.json.sig").write_text(base64.b64encode(self.key.sign(raw)).decode())
+        return (self.dir / "latest.json").as_uri()
+
+    def test_versioned_signature_survives_a_release_in_progress(self):
+        """새 판을 올리는 중이라 latest.json.sig 가 이미 다음 판 것이어도, 읽은 판의 서명으로 확인됨."""
+        url = self.put_versioned()
+        (self.dir / "latest.json.sig").write_text(base64.b64encode(self.key.sign(b"next")).decode())
+        self.assertEqual(updater.fetch_latest(url)["version"], "0.9.0")
+
+    def test_versioned_signature_must_match_too(self):
+        url = self.put_versioned()
+        path = self.dir / "latest.json"
+        path.write_bytes(path.read_bytes().replace(b"b" * 64, b"c" * 64))   # 확인값 바꿔치기
+        with self.assertRaises(updsig.SignatureError):
+            updater.fetch_latest(url)
+
+    def test_start_update_takes_this_versions_zip_first(self):
+        url = self.put_versioned()
+        env = {"DESK_UPDATE_JSON": url, "DESK_UPDATE_URL": "", "DESK_NO_RELAUNCH": "1"}
+        with patch.dict(os.environ, env), patch("desk.updater.subprocess.Popen"):
+            path = updater.start_update(str(self.dir), pid=1, current="0.1.0")
+        script = Path(path).read_text(encoding="utf-8-sig")
+        os.unlink(path)
+        mine = url.replace("latest.json", "teacher-desk-windows-0.9.0.zip")
+        self.assertIn(f"@('{mine}', '{updater.ZIP_URLS[0]}')", script)   # 고정 주소는 예비
+        self.assertIn("$want = '" + "b" * 64 + "'", script)
+
+    def test_odd_zip_names_are_ignored(self):
+        for bad in ("../x.zip", "https://evil/x.zip", "teacher-desk-windows.zip", "teacher-desk-windows-1.2.zip?x", 3, None):
+            self.assertIsNone(updater.zip_name({"zip": bad}), bad)
+        self.assertEqual(updater.zip_name({"zip": "teacher-desk-windows-0.6.298.zip"}), "teacher-desk-windows-0.6.298.zip")
+
     def test_start_update_refuses_unsigned(self):
         url = self.put({"version": "0.9.0", "sha256": "b" * 64}, sign=False)
         with patch.dict(os.environ, {"DESK_UPDATE_JSON": url}), patch("desk.updater.subprocess.Popen") as popen:
