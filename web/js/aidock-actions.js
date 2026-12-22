@@ -4,12 +4,11 @@
 // - 파일 정리: [미리보기] → 옮길 목록 → [옮기기] → [되돌리기]
 // - 결석계·조퇴·외출증: 공식 기록이라 채운 '증 쓰기' 칸을 열고 선생님이 [저장] (12-09 흐름 검토 공통 규칙 9)
 import { api } from './api.js';
-import { el, clear, download } from './ui.js';
-import { showView, emit } from './shell.js';
+import { el, clear } from './ui.js';
+import { showView, emit, findTab } from './shell.js';
 import { openEventForm } from './views/calendar.js';
 import { openForm as openPassForm } from './views/passes.js';
 import { openAbsenceForm } from './views/absence.js';
-import { openDocuments } from './views/documents.js';
 import { openFiles } from './lazyviews.js';   // 업무 폴더 화면은 처음 열 때 받음 (12-11)
 import { rulesPanel } from './views/tidyrules-ui.js';
 import { josa } from './josa.js';
@@ -311,42 +310,33 @@ function tidyrulesCard(plan, ctx) {
 }
 
 // ---------------------------------------------------------------- 📄 문서 작성
+// 12-22: 누르면 바로 쓰고 문서 창으로 엶(docmake.js). 문서가 열려 있으면 '그 문서에 쓸지' 도 고름 —
+// 말만으로는 새 문서인지 열린 문서인지 알 수 없어 카드에서 정함. 빈 새 문서면 그 자리에.
 function docCard(plan, ctx) {
     const task = input(plan.task, { maxLength: 300 });
     const boxes = plan.files.map((f, i) => el('label.check', el('input', { type: 'checkbox', value: f.path, checked: i < 3 }), el('span', { title: f.path }, f.name)));
-    const go = el('button.btn.primary.small', { type: 'button', disabled: !plan.files.length }, '문서 만들기');
-    const c = card('📄 문서 초안 만들기', warnList(plan), field('할 작업', task),
-        boxes.length ? el('div.dock-card-files', el('span.small.muted', '참고할 업무 폴더 파일 (최대 8개)'), boxes) : null,
-        el('div.dock-card-btns', go, el('button.btn.small', { type: 'button', onclick: () => openDocuments({ task: task.value }) }, '문서 작성 화면에서')));
+    const open = ctx.openDoc?.();
+    const blank = !!open?.isEmpty?.();
+    const go = el('button.btn.primary.small', { type: 'button' }, '새 문서로 만들기');
+    const here = open?.applyPlan && !blank ? el('button.btn.small', { type: 'button', title: `지금 열린 '${open.docName}' 의 알맞은 자리에 쓸 글을 골라 미리 보여 줘요` }, '열린 문서에 쓰기') : null;
+    const c = card('📄 문서 만들기', boxes.length ? warnList(plan) : null, field('무엇을 쓸까요', task),
+        boxes.length ? el('div.dock-card-files', el('span.small.muted', '참고할 업무 폴더 파일'), boxes)
+            : el('p.small.muted', '참고할 업무 폴더 파일을 찾지 못했어요. 자료가 있으면 이 채팅창에 끌어 놓고 누르세요.'),
+        el('div.dock-card-btns', go, here));
+    const said = () => { const t = task.value.trim(); if (!t) throw new Error('무엇을 쓸지 적어 주세요.'); return t; };
     go.onclick = runner(c.status, ctx)(go, async () => {
+        const { writeDoc } = await import('./docmake.js');
         const files = boxes.map(b => b.querySelector('input')).filter(x => x.checked).map(x => x.value).slice(0, 8);
-        if (!task.value.trim()) throw new Error('할 작업을 적어 주세요.');
-        if (!files.length) throw new Error('참고할 파일을 하나 이상 체크해 주세요.');
-        const before = (await api.get('/api/folderdoc')).job?.started;   // 예전에 만든 결과와 헷갈리지 않게
-        await api.post('/api/folderdoc/draft', { task: task.value.trim(), files });
-        for (let i = 0; i < 300; i++) {   // 최대 10분
-            await new Promise(r => setTimeout(r, 2000));
-            const s = await api.get('/api/folderdoc');
-            const j = s.job || {};
-            if (j.running || j.started === before) { c.status.textContent = '문서를 만드는 중… (AI 가 쓰는 중, 1~3분)'; continue; }
-            if (j.error && j.failed === 'draft') throw new Error(j.error);
-            const r = j.result;
-            if (r && r.kind === 'draft' && r.file) {
-                // 실제 업무 점검(12-09): 받기만 있어 고치려면 내려받아 따로 열어야 했음 → 한글 문서면 편집기로 바로
-                const isHwp = /\.hwpx?$/i.test(r.file);
-                const edit = isHwp ? el('button.btn.primary.small', { type: 'button',
-                    onclick: async () => (await import('./views/hwpedit.js')).openHwpEditor({ output: r.file }) }, '✎ 편집기로 열기') : null;
-                const get = el(isHwp ? 'button.btn.small' : 'button.btn.primary.small', { type: 'button', onclick: async () => {
-                    const res = await api.get(`/api/folderdoc/output?name=${encodeURIComponent(r.file)}`);
-                    download(await res.blob(), r.file);
-                } }, '💾 받기');
-                const refs = (r.refs || []).map(x => String(x).split(/[\\/]/).pop()).join(', ');   // 12-10 어-8: 참고 목록은 문서 밖, 여기에
-                done(c.status, ctx, `✅ AI 초안을 만들었습니다: ${r.file} (날짜·숫자·이름은 원본과 꼭 맞춰 보세요)${refs ? ` · 참고한 파일: ${refs}` : ''}`, edit, get);
-                return;
-            }
-            throw new Error('문서를 만들지 못했습니다. 문서 작성 화면에서 확인해 주세요.');
-        }
-        throw new Error('시간이 오래 걸려 기다리기를 멈췄습니다. 문서 작성 화면에서 확인해 주세요.');
+        const made = await writeDoc({ task: said(), files, quiet: true, label: `새 문서: ${said()}`,
+            blankTab: blank ? findTab(open.tabId) : null });
+        c.status.textContent = made ? `✅ ${made.file}` : '';
+        return 'enable';
+    });
+    if (here) here.onclick = runner(c.status, ctx)(here, async () => {
+        const { fillOpen } = await import('./docmake.js');
+        c.status.textContent = '';
+        await fillOpen(open.tabId, said());
+        return 'enable';
     });
     return c.node;
 }

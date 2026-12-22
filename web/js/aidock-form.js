@@ -1,4 +1,4 @@
-// 오른쪽 AI 채팅창 — 대화형 학교 서식(.hwp·.hwpx·.docx) 채우기 (0.6.83)
+// 오른쪽 AI 채팅창 — 대화형 학교 서식 채우기 (0.6.83). 12-22 부터 워드(.docx)만 — 한글은 복사본을 편집기로 열어 바로 채움(docmake.js fillForm)
 // 양식을 올리면 채울 칸 목록을 AI 와 공유해 부족한 정보만 물어보고,
 // 확인·수정한 내용으로 원본 글꼴·표·색 그대로 채운 파일을 바로 만듭니다.
 import { api } from './api.js';
@@ -102,7 +102,7 @@ export function createChatForm({ onChange, onStatus, onReady }) {
     async function loadExisting() {
         try {
             const r = await api.get('/api/folderdoc/form');
-            if (r && r.form && Array.isArray(r.form.fields)) {
+            if (r && r.form && Array.isArray(r.form.fields) && /\.docx$/i.test(r.form.name || '')) {   // 한글 양식은 이제 편집기에서 채움 (고6)
                 form = r.form;
                 renderBar();
                 onChange?.();

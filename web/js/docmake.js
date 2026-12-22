@@ -1,51 +1,91 @@
-// '여기 있는 내용으로 문서 만들기' 공통 부품 (선생님 12-08: 쪽지 내용으로 새 문서, 다음엔 업무 폴더 등 다른 자리에서도).
-// 새 한글 문서를 열고 그 탭에 자료를 붙인 뒤, AI 채팅창이 자료를 읽고 쓴 글을 빈 문서에 바로 넣음(되돌리기 한 번).
-// 지금은 한글(hwpx)만. 엑셀은 칸 채우기를 이은 뒤 같은 자리에서 넓힘.
+// 문서를 만드는 모든 입구가 부르는 곳 (선생님 2026-12-22 '문서 만들기 창 하나로' 첫 단계, 앞서 12-08 쪽지·파일·폴더로 문서 만들기).
+// - writeDoc: 새 문서 — 누르면 바로 AI 가 쓰고(desk/docdraft.py, 학교 문서 모양) 다 되면 오른쪽 문서 창으로 열림
+// - fillForm: 양식 — 복사본을 편집기로 열고 바꿀 곳을 바로 채움(카드에서 보고 [넣기]). 원본은 그대로. 워드(.docx)만 예전 채팅 방식
+// 화면(쪽지·공문·업무 폴더·문서 작성·에듀파인·채팅)은 이 함수들만 부름 → 둘째 단계의 '문서 만들기 창'이 이 자리에 들어옴.
 import { setTabSource } from './memoctx.js';
 import { offerBack } from './docback.js';
-import { writeDocFrom } from './aidock.js';
+import { writeDocFrom, fillDocFrom, startFormChat } from './aidock.js';
+import { KINDS, guessKind } from './dockind.js';
 import { api } from './api.js';
 import { el, guarded, modal, toast } from './ui.js';
 
-const safeName = t => (String(t || '').replace(/[\\/:*?"<>|]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 40) || '새 문서');
+// 한글 편집기는 쓸 때 받음 — 켤 때 받는 화면 코드를 줄임(12-11 '켤 때 화면 나눠 받기')
+const editor = () => import('./views/hwpedit.js');
 
-// src: { kind, title, from, body }, task: AI 에게 시킬 일(예: '회신 문서'), name: 새 파일 이름(없으면 제목으로)
-export async function makeDocFrom(src, { task = '', name = '' } = {}) {
-    const fileName = `${safeName(name || src.title)}.hwpx`;
-    // 한글 편집기는 쓸 때 받음 — 켤 때 받는 화면 코드를 줄임(12-11 '켤 때 화면 나눠 받기')
-    const tab = await import('./views/hwpedit.js').then(m => m.openHwpEditor({ blank: true, name: fileName, float: true, winMode: 'right' }));
-    if (tab?.id) setTabSource(tab.id, src);
-    offerBack(tab, src);   // D-a 쪽지·공문에서 만들었으면 창 위 [↩ 쪽지로]·[↩ 답장에 첨부]
-    return writeDocFrom({ tabId: tab?.id, name: fileName, src, task });
+// task: 무엇을 쓸지, src: 쪽지·공문·파일·폴더 { kind, title, from, body, id }, files: 참고할 업무 폴더 파일 경로(없으면 저절로 고름)
+// blankTab: 손대지 않은 빈 새 문서 탭 — 그 자리에 열고 빈 탭은 닫음. label: 채팅에 남길 이름, quiet: 채팅 카드에서 눌러 이미 말이 있음
+export function writeDoc({ task, src = null, files, blankTab = null, label = '', quiet = false }) {
+    return writeDocFrom({ task, src, files, label, quiet, open: async made => {
+        const { openHwpEditor, closeIfBlank } = await editor();
+        const here = blankTab && !blankTab.float;
+        const tab = await openHwpEditor({ output: made.file, name: made.file, ...(here ? {} : { float: true, winMode: 'right' }) });
+        if (blankTab) closeIfBlank(blankTab.id);
+        if (tab?.id && src) setTabSource(tab.id, src);
+        offerBack(tab, src);   // 쪽지·공문에서 만들었으면 창 위 [↩ 쪽지로]·[↩ 답장에 첨부]
+        return tab;
+    } });
+}
+
+const isDocx = name => /\.docx$/i.test(name || '');
+const isHwp = name => /\.hwpx?$/i.test(name || '');
+
+// file: 내 PC 파일(File) 또는 path+name: 업무 폴더 파일. request: '무엇을 쓸까요' 에 적은 글
+export async function fillForm({ file = null, path = '', name = '', request = '', src = null }) {
+    const title = file?.name || name || path.split('/').pop();
+    if (isDocx(title)) return startFormChat({ file, path, prompt: request });   // 워드는 편집기가 없어 예전 방식(칸 이름을 물어보고 파일로)
+    if (!isHwp(title)) { toast('양식은 .hwp · .hwpx · .docx 파일만 채울 수 있어요', 'error'); return null; }
+    const { openHwpEditor } = await editor();
+    const inDocs = document.getElementById('app')?.dataset.view === 'documents';   // 문서 작성 화면이면 그 자리 탭, 아니면 오른쪽 창
+    const tab = await openHwpEditor({ ...(file ? { name: title, bytes: new Uint8Array(await file.arrayBuffer()) } : { path, name: title, copy: true }),
+        ...(inDocs ? {} : { float: true, winMode: 'right' }) });
+    if (tab?.id && src) setTabSource(tab.id, src);
+    return fillDocFrom({ tabId: tab?.id, request });
+}
+
+// 열린 문서(탭)를 바로 채우기
+export const fillOpen = (tabId, request = '') => fillDocFrom({ tabId, request });
+
+// ---------- 쪽지·공문에서 ----------
+// src: memoctx.js 모양(id 있음), due: ' (기한: …)'. 종류가 분명하면 바로, 아니면 한 번 고름(짐작이 맨 앞)
+export async function makeDocFromItem(src, { due = '', before } = {}) {
+    const g = guessKind(src.title, src.body);
+    const kind = g.sure ? g.kind : await askKind({ title: '어떤 문서를 만들까요?', first: g.kind,
+        hint: `${src.kind} 「${src.title.slice(0, 40)}」 내용으로 써요. 누르면 바로 시작해요.` });
+    if (!kind) return null;
+    before?.();
+    return writeDoc({ src, task: `「${src.title}」 ${kind} 작성${due}`.slice(0, 300), label: `${src.kind}${src.kind === '공문' ? '으로' : '로'} ${kind} 만들기: ${src.title}` });
+}
+
+function askKind({ title, first = '', hint = '', example = '' }) {
+    return new Promise(resolve => {
+        let m = null, answer = null;
+        const input = el('input', { type: 'text', placeholder: example || '직접 쓰기 — 예: 실험실 안전 점검 회신', maxlength: 80, 'aria-label': '직접 쓰기', style: 'width:100%' });
+        const pick = v => { if (!v) { input.focus(); return; } answer = v; m.close(); };
+        input.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); pick(input.value.trim()); } });
+        const list = first ? [first, ...KINDS.filter(k => k !== first)] : KINDS;
+        m = modal({ title, size: 'small', onClose: () => resolve(answer),
+            body: el('div.modal-pad', { style: 'display:grid;gap:10px' }, hint ? el('p.small.muted', hint) : null,
+                el('div', { style: 'display:flex;flex-wrap:wrap;gap:6px' }, list.map(k => el(k === first ? 'button.btn.primary' : 'button.btn', { type: 'button', onclick: () => pick(k) }, k))), input),
+            foot: [el(first ? 'button.btn' : 'button.btn.primary', { type: 'button', onclick: () => pick(input.value.trim()) }, '적은 대로 만들기')] });
+        setTimeout(() => m.box.querySelector('.modal-pad button')?.focus(), 30);   // Enter 한 번이면 짐작한 종류로
+    });
 }
 
 // ---------- 업무 폴더에서 (선생님 12-08 '파일·폴더 둘 다') ----------
 // 파일: [이 파일처럼 새로 만들기] — 그 파일의 짜임(제목·항목 순서)을 본떠 새 한글 문서. 결과는 늘 한글(hwpx).
 export async function makeDocLikeFile(f) {
     const src = await api.post('/api/docmake/source', { path: f.path });
-    return makeDocFrom(src, { name: `새 ${src.title}`,
+    return writeDoc({ src, label: `이 파일처럼 새로 만들기: ${src.title}`,
         task: `「${src.title}」와 같은 짜임(제목·항목 순서·표 칸 이름)으로 올해 쓸 새 문서. 옛 날짜·숫자·이름은 그대로 옮기지 말고 (확인 필요)로 남겨` });
 }
 
 // 폴더: [이 폴더 자료로 문서 만들기] — 무엇을 만들지 한 번 묻고(예시 단추 + 직접 쓰기) 그 폴더 최근 자료로 씀.
-const KINDS = ['결과 보고서', '운영 계획서', '안내문(가정통신문)', '회의록', '한 장 요약'];
-export function makeDocFromFolder(dir) {
+export const makeDocFromFolder = guarded(async dir => {
     const name = dir ? dir.split('/').pop() : '업무 폴더';
-    const input = el('input', { type: 'text', placeholder: '예: 2학기 과학실 운영 결과 보고서', maxlength: 80, style: 'width:100%' });
-    const go = guarded(async kind => {
-        const what = (kind || input.value).trim() || '결과 보고서';
-        m.close();
-        const src = await api.post('/api/docmake/source', { dir });
-        toast(`📂 ${name} 폴더 문서 ${src.files.length}개를 읽고 써요${src.skipped ? ` (오래된·학생 개인 자료 ${src.skipped}개 뺌)` : ''}`);
-        await makeDocFrom(src, { name: `${name} ${what}`, task: `이 폴더 자료로 만든 ${what}` });
-    });
-    input.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing) go(); });
-    const m = modal({ title: `'${name}' 폴더 자료로 문서 만들기`,
-        body: el('div.modal-pad', { style: 'display:grid;gap:10px' },
-            el('p.small.muted', '이 폴더(아래 폴더 포함)의 최근 문서 몇 개를 AI 가 읽고 새 한글 문서에 써 넣어요. 오래된 문서·학생 개인 자료는 빼요.'),
-            el('div', { style: 'display:flex;flex-wrap:wrap;gap:6px' }, KINDS.map(k => el('button.btn', { type: 'button', onclick: () => go(k) }, k))),
-            input),
-        actions: [el('button.btn.primary', { type: 'button', onclick: () => go() }, '만들기')] });
-    setTimeout(() => input.focus(), 30);
-    return m;
-}
+    const what = await askKind({ title: `'${name}' 폴더 자료로 문서 만들기`, example: '직접 쓰기 — 예: 2학기 과학실 운영 결과 보고서',
+        hint: '이 폴더(아래 폴더 포함)의 최근 문서 몇 개를 AI 가 읽고 새 한글 문서로 써요. 오래된 문서·학생 개인 자료는 빼요.' });
+    if (!what) return;
+    const src = await api.post('/api/docmake/source', { dir });
+    toast(`📂 ${name} 폴더 문서 ${src.files.length}개를 읽고 써요${src.skipped ? ` (오래된·학생 개인 자료 ${src.skipped}개 뺌)` : ''}`);
+    await writeDoc({ src, label: `${name} 폴더 자료로 ${what} 만들기`, task: `「${name}」 폴더 자료로 만든 ${what}` });
+});

@@ -628,11 +628,25 @@ body:has(> #app.dock-float.dock-slid) { --toast-dock: var(--dock-slide-w); }
 .dock-put-head label.check { margin: 0; min-width: 0; flex: 1; display: flex; align-items: center; gap: 6px; flex-wrap: nowrap; }
 .dock-put-head .dock-copy { white-space: nowrap; flex: none; }
 .dock-put-old { font-size: var(--t-sm); color: var(--muted); margin: 2px 0 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.dock-put-text { width: 100%; box-sizing: border-box; resize: vertical; font: inherit; line-height: 1.5; min-height: 2.6em; }
+.dock-put-text { width: 100%; box-sizing: border-box; resize: vertical; font: inherit; line-height: 1.5; min-height: 2.2em; }
 .dock-put-done { margin-top: var(--sp-2); }
 /* AI 표 고치기 미리보기 (2026-12-15): 고친 뒤 표를 작게 */
 .dock-put-ops { margin-bottom: var(--sp-2); }
 .dock-put-old.err { color: var(--danger); white-space: normal; }
+/* 12-22 바꿀 곳 카드: 종류 표시·접은 줄·쓴 자료 칩·아래에 붙는 [넣기] 줄 */
+.dock-put-kind { flex: none; padding: 0 8px; border-radius: var(--r-pill); background: var(--surface-2); color: var(--muted); font-size: var(--t-sm); line-height: 1.6; white-space: nowrap; }
+.dock-put-kind.remove { background: var(--danger-soft); color: var(--danger); }
+.dock-put-peek { display: block; width: 100%; padding: 2px 0; border: 0; background: none; font: inherit; text-align: left; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: text; }
+.dock-put-more[hidden] { display: none; }
+.dock-put-refs, .dock-put-left, .dock-put-wait { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-bottom: var(--sp-2); }
+.dock-put-ref { display: inline-flex; align-items: center; max-width: 100%; padding: 0 4px 0 10px; border: 1px solid var(--line); border-radius: var(--r-pill); background: var(--surface); font-size: var(--t-sm); }
+.dock-put-ref span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 2px 6px 2px 0; }
+.dock-put-ref button { flex: none; width: 24px; height: 24px; border: 0; border-radius: var(--r-pill); background: none; color: var(--muted); font: inherit; cursor: pointer; }
+.dock-put-ref button:hover { background: var(--surface-2); color: var(--ink); }
+.dock-put-refs { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+.dock-put-refs > :not(:only-child) { flex: none; max-width: 200px; }
+.dock-put-go { position: sticky; bottom: -12px; padding: 6px 0 12px; background: var(--surface-2); }
+.dock-put-left { padding: 6px 10px; border-radius: var(--r-sm); background: var(--warn-soft); }
 .dock-grids { display: flex; flex-direction: column; gap: var(--sp-2); }
 .dock-grid { overflow-x: auto; }
 .dock-grid table { border-collapse: collapse; font-size: var(--t-sm); background: var(--surface); margin-top: 2px; }
@@ -641,7 +655,7 @@ body:has(> #app.dock-float.dock-slid) { --toast-dock: var(--dock-slide-w); }
 .dock-copy { border: 0; background: none; padding: 0; color: var(--accent); cursor: pointer; font-size: inherit; }
 .dock-input { border-top: 1px solid var(--line); padding: 8px var(--pad) 10px; display: flex; flex-direction: column; gap: 6px; }
 .dock-opts { display: flex; flex-direction: column; gap: 2px; }
-.dock-opts label.check { margin: 0; font-size: var(--t-sm); }
+.dock-opts label.check { margin: 0; flex-wrap: nowrap; font-size: var(--t-sm); }
 .dock-opts label.check.flash { color: var(--danger); font-weight: 700; }
 .dock-where { margin: 0; font-size: var(--t-xs); color: var(--muted); }
 .dock-where.warn { color: var(--danger); }

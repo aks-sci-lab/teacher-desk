@@ -9,7 +9,6 @@ import { writeSlot } from './core.js';
 
 const J = JSON.stringify;
 const HU_PER_MM = 7200 / 25.4;
-const MAX_OPS = 60;
 export const OPS = ['add_rows', 'delete_rows', 'add_cols', 'delete_cols', 'merge', 'split', 'width', 'height', 'fill', 'border', 'write'];
 const LINE = { none: 0, solid: 1, dash: 2, dot: 3, double: 8 };
 const THICK = { thin: 1, normal: 3, thick: 6 };   // 0.12 · 0.2 · 0.4 mm
@@ -129,27 +128,33 @@ export function whereOf(e) {
 }
 
 // AI 에게 보낼 지도 글: 본문 줄은 '#3 = 글', 표는 줄마다 '#번호 글 | #번호 글' (합친 칸·안쪽 표 표시)
-export function mapText(map, limit = 16000) {
-    const out = [];
+export const mapText = (map, limit = 16000) => {
     let n = 0;
-    const push = line => { n += line.length + 1; if (n <= limit) out.push(line); };
+    return mapLines(map).filter(l => (n += l.text.length + 1) <= limit).map(l => l.text).join('\n');
+};
+
+// 지도 글을 줄마다: { text, ids: [그 줄의 #번호], blanks: 빈칸 수, table?: 표 이름, head?: 표 첫머리 줄, raw?: 본문 글 } — 긴 문서 나누기(docparts.js)
+export function mapLines(map, cellMax = 120) {
+    const out = [];
+    let blanks = 0;
     const val = t => {
         const s = String(t || '').trim();
-        if (!s) return '(빈칸)';
-        if (/^[^:：\n]{1,20}[:：]$/.test(s)) return `${s} (빈칸: 이름 뒤 값 없음)`;   // '학년 반:' (12-10 점검 담임 어)
-        return short(s.replace(/\n/g, ' ⏎ '), 120);
+        if (!s) { blanks++; return '(빈칸)'; }
+        if (/^[^:：\n]{1,20}[:：]$/.test(s)) { blanks++; return `${s} (빈칸: 이름 뒤 값 없음)`; }   // '학년 반:' (12-10 점검 담임 어)
+        return short(s.replace(/\n/g, ' ⏎ '), cellMax);
     };
+    const push = (text, more) => { out.push({ text, ids: [], ...more, blanks }); blanks = 0; };
     const tableOf = new Map(map.tables.map(t => [t.name, t]));
     const shown = new Set();
     for (const e of map.entries) {
-        if (!e.table) { push(`#${e.id} = ${val(e.text)}`); continue; }
+        if (!e.table) { push(`#${e.id} = ${val(e.text)}`, { ids: [e.id], raw: e.text }); continue; }
         if (shown.has(e.table)) continue;
         shown.add(e.table);
         const t = tableOf.get(e.table);
         const tag = t.parent ? ` · 표 ${t.parent.name} 의 ${t.parent.row + 1}줄 ${t.parent.col + 1}칸 안에 든 표` : '';
-        push(`[표 ${t.name}] ${t.rows}줄 × ${t.cols}칸${tag}`);
+        push(`[표 ${t.name}] ${t.rows}줄 × ${t.cols}칸${tag}`, { table: t.name, head: true });
         for (let r = 0; r < t.rows; r++) {
-            const parts = [];
+            const parts = [], ids = [];
             for (let c = 0; c < t.cols; c++) {
                 const k = covering(t.cells, r, c);
                 if (!k) { parts.push('(없음)'); continue; }
@@ -157,15 +162,16 @@ export function mapText(map, limit = 16000) {
                 if (k.row !== r || k.col !== c) continue;                       // 왼쪽 칸과 합침 (그 칸에 적음)
                 const span = [k.colSpan > 1 && `가로 ${k.colSpan}칸`, k.rowSpan > 1 && `세로 ${k.rowSpan}줄`].filter(Boolean).join('·');
                 const sp = span ? `[${span} 합침] ` : '';
+                ids.push(...(k.inner ? k.ids || [] : [k.id]));
                 if (k.inner) {
                     const own = (k.ids || []).map(id => `#${id} ${val(map.entries[id - 1].text)}`).join(' ');
                     parts.push(`${sp}[표 ${[...k.inner.values()].join('·')} 들어 있음]${own ? ` ${own}` : ''}`);
                 } else parts.push(`${sp}#${k.id} ${val(k.text)}`);
             }
-            push(`  ${r + 1}줄: ${parts.join(' | ')}`);
+            push(`  ${r + 1}줄: ${parts.join(' | ')}`, { table: t.name, ids });
         }
     }
-    return out.join('\n');
+    return out;
 }
 
 // ---- 계획 하기 ----
@@ -300,13 +306,19 @@ function hasInnerTable(doc, t, cellIdx, p) {
 
 function tableOps(map, plan) {   // 안쪽 표 고치기부터 (바깥 표 칸 번호가 바뀌어도 안쪽 표 주소가 그대로), 같은 표 안 차례는 그대로
     const byName = new Map(map.tables.map(t => [t.name, t]));
-    return (plan.ops || []).slice(0, MAX_OPS).map((op, i) => ({ op, i, t: byName.get(op.table) }))
+    return (plan.ops || []).map((op, i) => ({ op, i, t: byName.get(op.table) }))
         .sort((a, b) => (b.t?.prefix.length ?? 0) - (a.t?.prefix.length ?? 0) || a.i - b.i);
 }
 
 // 계획 하기: ① #번호 칸 글(표 칸) ② 표 고치기(안쪽 표부터) ③ 본문 줄 글(아래부터 — 줄이 늘어도 위 번호가 안 밀림).
 // plan = { items: [{ id, text }], ops: [{ table, op, … , on }] }. 고치기 하나라도 안 되면 오류 → Editor.change 가 통째로 되돌림.
-export function runPlan(doc, map, plan, { onOp } = {}) {
+// 묶어 하기(batch): 글 하나 넣을 때마다 문서 전체 쪽을 다시 나누던 것을 끝에 한 번만 — 글 450곳 22초 → 0.2초 (12-22 재 봄, 글은 같음)
+export function runPlan(doc, map, plan, opt = {}) {
+    doc.beginBatch();
+    try { return doPlan(doc, map, plan, opt); } finally { doc.endBatch(); }
+}
+
+function doPlan(doc, map, plan, { onOp } = {}) {
     const items = (plan.items || []).map(it => ({ it, e: map.entries[it.id - 1] })).filter(x => x.e && typeof x.it.text === 'string');
     const done = [];
     for (const { it, e } of items) {

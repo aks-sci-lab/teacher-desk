@@ -47,6 +47,28 @@ def ai_chat_relay_delete(app, q, body):
     return {"ok": True}
 
 
+def path_list(v):
+    """업무 폴더 파일 경로 목록 (없으면 None = 저절로 고르기)."""
+    if v is None:
+        return None
+    need(isinstance(v, list) and len(v) <= 8 and all(isinstance(x, str) and len(x) <= 500 for x in v), "참고 파일은 8개까지예요")
+    return v
+
+
+def attachment_list(v):
+    """채팅창에 붙인 파일 [{name, kind, text}] — /api/ai/chat 과 같은 모양·한도."""
+    from .. import chatattach
+    rows = v if isinstance(v, list) else []
+    need(len(rows) <= chatattach.ATTACH_MAX_FILES, f"첨부 파일은 한 번에 최대 {chatattach.ATTACH_MAX_FILES}개까지 보낼 수 있습니다.")
+    out = []
+    for a in rows:
+        if isinstance(a, dict) and isinstance(a.get("text"), str) and a["text"].strip():
+            need(len(a["text"]) <= chatattach.ATTACH_MAX_EXTRACT + 100, "첨부 파일 글자가 너무 깁니다.")
+            out.append({"name": text_field(a.get("name"), "첨부 파일 이름", 200) or "첨부파일", "text": a["text"],
+                        "kind": text_field(a.get("kind"), "파일 종류", 20)})
+    return out
+
+
 # ---------------- 0.6.171 AI 답 → 문서 칸에 바로 넣기 ----------------
 @api("POST", "/api/ai/docput")
 def ai_docput(app, q, body):
@@ -61,8 +83,16 @@ def ai_docput(app, q, body):
     need(ids, "문서 칸 번호가 없습니다")
     raw_tables = body.get("tables") if isinstance(body.get("tables"), list) else []   # 표 이름 T1·T2 (표 고치기 ops 가 고를 수 있는 표)
     tables = [t for t in raw_tables if isinstance(t, str) and re.fullmatch(r"T\d{1,3}", t)][:300]
+    kw = {}
+    if mode == "fill":   # 참고 자료: 화면이 정한 것(files)이 있으면 그것만, 없으면 저절로 고름. 채팅창에 붙인 파일이 먼저
+        kw = {"files": path_list(body.get("files")), "attachments": attachment_list(body.get("attachments")),
+              "item_id": body.get("item_id") if type(body.get("item_id")) is int else None,
+              "sofar": text_field(body.get("sofar"), "앞에서 채운 것", 6000)}
+    part = body.get("part")   # 긴 문서를 구역으로 나눠 부를 때 {n: [지금, 모두], title}
+    if isinstance(part, dict) and isinstance(part.get("n"), list) and len(part["n"]) == 2 and all(type(x) is int and 0 < x < 200 for x in part["n"]):
+        kw["part"] = {"n": part["n"], "title": text_field(part.get("title"), "부분 제목", 200)}
     try:
-        return docput.plan(app.db, app.config, doc, question, answer, cells, ids, mode=mode, doc_text=doc_text, tables=tables)
+        return docput.plan(app.db, app.config, doc, question, answer, cells, ids, mode=mode, doc_text=doc_text, tables=tables, **kw)
     except docput.DocPutError as e:
         raise ApiError(400, str(e)) from e
 

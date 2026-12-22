@@ -43,6 +43,7 @@ let attachDeskFileImpl = null;
 let startFormChatImpl = null;
 let runTaskImpl = null;
 let writeDocImpl = null;
+let fillDocImpl = null;
 let putTableImpl = null;
 export function setDockHelper(h) { helper = h; helperRender?.(); }
 
@@ -178,8 +179,10 @@ function build() {
         onStatus: msg => { status.textContent = msg; },
         onAttach: () => openDock({ hover: false, focus: false }),
         onUseAsForm: async ({ rawFile, deskPath }) => {
-            if (rawFile) await chatForm.setFromOsFile(rawFile);
-            else if (deskPath) await chatForm.setFromDeskPath(deskPath);
+            // 고6: 한글 양식은 복사본을 편집기로 열어 바로 채움(적어 둔 글은 부탁으로), 워드만 예전 방식 (docmake.js)
+            const request = question.value.trim();
+            question.value = '';
+            await (await import('./docmake.js')).fillForm({ file: rawFile, path: deskPath, request });
         },
     });
     attachDeskFileImpl = f => chatFiles.addDeskFile(f);
@@ -222,8 +225,7 @@ function build() {
             return true;
         }
         if (r.answer) {
-            const m = bubble('ai', r.answer);
-            m.node.append(el('div.dock-note', 'AI 없이 이 PC 의 자료로 바로 답했어요'));
+            bubble('ai', r.answer).node.append(el('div.dock-note', 'AI 없이 이 PC 의 자료로 바로 답했어요'));
             turns.push({ q: text, a: r.answer, screen: true });   // 이 PC 자료라 업무자료 AI 질문에만 이어 붙임
             saveTurn(text, r.answer, { kind: 'answer' });
             return true;
@@ -245,6 +247,7 @@ function build() {
         empty.hidden = true;
         let saved = false;
         const node = actionCard(plan, {
+            openDoc: () => helper,   // 문서가 열려 있으면 '문서 만들기' 카드가 그 문서에 쓸지도 고르게
             scroll: () => { log.scrollTop = log.scrollHeight; },
             done: msg => { saveTurn(saved ? '' : text, msg, { kind: 'act' }); saved = true; },
         });
@@ -299,11 +302,12 @@ function build() {
         scroll: () => { log.scrollTop = log.scrollHeight; }, status: msg => { status.textContent = msg; },
     };
     runTaskImpl = guard(spec => runTask(spec, taskDeps));
-    // 🪄 빈칸 모두 채우기·📝 자료로 새 문서 쓰기 (aidock-docjobs.js)
+    // 🪄 양식 채우기·📝 새 문서 바로 쓰기 (aidock-docjobs.js)
     const jobDeps = { ...taskDeps, helper: () => helper, saveTurn,
         takeQuestion: () => { const v = question.value.trim(); question.value = ''; return v; },
-        chatExtra: () => ({ menu: menuScope.current().menu, conv }) };
+        attachments: () => chatFiles.payload() };
     const askFill = guard(() => fillJob(jobDeps));
+    fillDocImpl = guard(opts => fillJob(jobDeps, opts));
     writeDocImpl = guard(opts => writeDocJob(jobDeps, opts));
     putTableImpl = guard(opts => putTableJob(jobDeps, opts));
     let lastSig = '', lastTask = null;
@@ -322,7 +326,7 @@ function build() {
                 el('div.hwp-row', (task.buttons || []).map(b => el('button.btn.small', { type: 'button', title: b.title || '', onclick: () => b.run() }, b.label))));
             return;
         }
-        const fillBtn = canFill && el('button.btn.small', { type: 'button', title: '문서 전체를 읽고 비어 있는 칸을 알맞게 채워 미리 보여 줘요 (입력 칸에 쓴 글은 요청으로 같이 보냄)', onclick: askFill }, helper.source ? `🪄 ${helper.source.kind} 내용으로 빈칸 채우기` : '🪄 빈칸 모두 채우기');
+        const fillBtn = canFill && el('button.btn.small', { type: 'button', title: '문서 전체를 읽고 빈칸·예시 글·○○ 을 우리 내용으로 바꿔 미리 보여 줘요 (입력 칸에 쓴 글은 부탁으로, 붙인 파일은 자료로 같이 보냄)', onclick: askFill }, helper.source ? `🪄 ${helper.source.kind} 내용으로 채우기` : '🪄 양식 채우기');
         if (!hasSlot) { if (canFill) clear(helperBox, el('div', '📝 ', el('b', helper.docName)), el('div.hwp-row', fillBtn)); return; }
         clear(helperBox, el('div', '✎ 고른 칸: ', el('b', helper.label)),
             el('div.hwp-row', Object.entries(HELP).map(([k, [label]]) => el('button.btn.small', { type: 'button', onclick: () => askHelper(k) }, label)), fillBtn));
@@ -550,8 +554,7 @@ function build() {
             el('div.dock-input', helperBox, chatForm.bar, chatFiles.bar, el('div.dock-opts', docLabel, screenLabel, folderLabel), where, question, chatFiles.input,
                 el('div.dock-send', chatFiles.pickBtn, status, send))));
 
-    startFormChatImpl = async ({ file, path, prompt, useScreen } = {}) => {
-        if (useScreen) { withScreen.checked = true; remember(true); }
+    startFormChatImpl = async ({ file, path, prompt } = {}) => {   // 워드(.docx) 양식만 (한글은 docmake.js fillForm)
         if (folderOn()) { withFolder.checked = true; remember(true, FOLDER_KEY); }
         refresh();
         if (file) await chatForm.setFromOsFile(file);
@@ -592,5 +595,6 @@ export function attachDeskFile(file) { slide.open({ hover: false, focus: true })
 export function startFormChat(opts = {}) { slide.open({ hover: false, focus: true }); return startFormChatImpl?.(opts); }
 // 0.6.144 화면(수행평가 작업대)이 채팅창에 일을 맡김: 계획서 끌어 놓기 → 초안 카드 등
 export function writeDocFrom(opts) { slide.open({ hover: false }); return writeDocImpl?.(opts); }
+export function fillDocFrom(opts) { slide.open({ hover: false }); return fillDocImpl?.(opts); }
 export function putTableInto(opts) { slide.open({ hover: false }); return putTableImpl?.(opts); }   // 평가계획서 표 → 학교 양식 (evalplan-form.js)
 export function runDockTask(spec) { slide.open({ hover: false }); return runTaskImpl?.(spec); }
