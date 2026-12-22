@@ -4,6 +4,7 @@ const path = require("node:path");
 const vm = require("node:vm");
 const { test } = require("node:test");
 const { randomUUID } = require("node:crypto");
+const roundHelpers = require("./helpers/round-helpers.cjs");
 
 const html = fs.readFileSync(path.join(__dirname, "..", "..", "web", "curriculum", "index.html"), "utf8");
 const scripts = [...html.matchAll(/<script[^>]*>([\s\S]*?)<\/script>/g)].map((m) => m[1]).filter((source) => source.trim());
@@ -997,6 +998,7 @@ test("round deletion retains curriculum, other rounds and their classification s
   const ctx=vm.createContext({state,$:(id)=>{if(!elements.has(id))elements.set(id,{});return elements.get(id);},
     applyClassFilterOptions(){},renderRoster(){},renderPreview(){},renderSemesterClassifier(){},
     renderAggregate(){},renderRoundStatus(){},renderWorkflowLayout(){},persistState(){saves++;}});
+  vm.runInContext(roundHelpers,ctx);
   vm.runInContext(functionSource("function syncActiveRound(", "function persistState("),ctx);
   vm.runInContext(functionSource("function switchRound(", "function resetWorkspace("),ctx);
   ctx.clearApplicationRound();
@@ -1032,9 +1034,15 @@ test("result Excel upload opens a validated preview and never replaces data whil
   ctx.handleWorkbook({name:"results.csv"});
   assert.match(status.textContent,/xlsx/);
   locked = true;
-  ctx.handleWorkbook({name:"results.xlsx"});
+  ctx.handleWorkbook({name:"results.xlsx"}); await completion;
   assert.match(status.textContent,/확정된 차수/);
-  assert.equal(completion,undefined, "a confirmed round must not even read the file");
+  assert.equal(built,null, "a confirmed round is never previewed as student results");
+  ctx.openResultSummary=()=>true;   // 과목별 인원 표는 파일에 적힌 차수로 올리므로 지금 차수가 확정됐어도 확인 창을 연다
+  status.textContent="";
+  ctx.handleWorkbook({name:"summary.xlsx"}); await completion;
+  assert.equal(status.textContent,"");
+  assert.equal(built,null);
+  delete ctx.openResultSummary;
   locked = false;
   ctx.handleWorkbook({name:"results.xlsx"}); await completion;
   assert.equal(built.round,"2");
@@ -1082,6 +1090,7 @@ test("uploading into an empty round does not inherit an earlier round's settings
     applicationRoundNumbers:()=>Object.keys(state.rounds).sort((a,b)=>Number(a)-Number(b)),
     persistState(){ctx.syncActiveRound();},
   });
+  vm.runInContext(roundHelpers,ctx);
   vm.runInContext(functionSource("function syncActiveRound(", "function persistState("),ctx);
   vm.runInContext(functionSource("function storeGradeResults(", "async function handleApplicationFiles("),ctx);
   state.roundClosures["1"]={"1:result-1-0":"closed"};
@@ -1108,6 +1117,7 @@ test("grade results replace only the chosen grade and carry settings to re-impor
     applicationRoundNumbers:()=>Object.keys(state.rounds).sort((a,b)=>Number(a)-Number(b)),
     persistState(){ctx.syncActiveRound();},
   });
+  vm.runInContext(roundHelpers,ctx);
   vm.runInContext(functionSource("function syncActiveRound(", "function persistState("),ctx);
   vm.runInContext(functionSource("function storeGradeResults(", "async function handleApplicationFiles("),ctx);
   const defaultCourses=[{column:4,name:"공통 이름",credits:3,semesterKey:"1"},{column:5,name:"미신청 과목",credits:3,semesterKey:"2"}];
@@ -1219,6 +1229,7 @@ test("workflow menus reveal their matching panels without changing the selected 
 test("application rounds start at one and can be added sequentially beyond three", () => {
   const state={rounds:{"1":null,"3":{students:[{id:"preserved"}]}},roundClosures:{"1":{}},currentRound:"1"};
   const ctx=vm.createContext({state,switchRound:(round)=>{state.currentRound=round;}});
+  vm.runInContext(roundHelpers, ctx);
   vm.runInContext(functionSource("function applicationRoundNumbers(", "function switchRound("),ctx);
   assert.deepEqual(Array.from(ctx.applicationRoundNumbers()),["1","3"]);
   ctx.addApplicationRound();

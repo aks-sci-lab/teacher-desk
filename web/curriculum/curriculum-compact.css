@@ -206,4 +206,15 @@
 .cm-side .is-good { color: #1f5f3a; font-weight: 700; }
 .cm-acts { position: sticky; bottom: 0; display: flex; gap: 8px; margin-top: auto; padding-top: 8px; background: #fff; }
 .cm-acts .button-primary { flex: 1; }
+/* 2단계 과목별 인원 표 확인 팝업(result-summary.js): 왼쪽 학년마다 읽은 과목 · 오른쪽 못 읽은 것과 반영 단추 */
+.cm-section h4 { margin: 10px 0 0; font-size: 14px; }
+.cm-section h4 span { color: #52617f; font-size: 13px; font-weight: 400; }
+.cm-list .rs-courses { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 4px 8px; }
+.rs-courses li { padding: 4px 8px; border-radius: 8px; background: #f4f7fd; }
+.rs-courses .is-unknown { background: #fdf3e1; }
+.rs-note { margin: 6px 0 0; color: #3c4a66; }
+.rs-note.is-stop { color: #a12d22; }
+.rs-name { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: center; gap: 12px; }
+.rs-name select, .rs-round select { min-height: 32px; font-size: 14px; }
+.rs-round { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 14px; font-weight: 700; }
 @media (max-width: 900px) { .cm-body { grid-template-columns: minmax(0, 1fr) 240px; } }

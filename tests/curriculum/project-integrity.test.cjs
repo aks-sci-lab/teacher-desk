@@ -33,7 +33,7 @@ test("all shipped scripts, styles and local download links exist", () => {
 test("static UI bindings refer to unique shipped or dynamically generated IDs", () => {
   const ids = [...html.matchAll(/\bid="([^"]+)"/g)].map((match) => match[1]);
   assert.equal(new Set(ids).size, ids.length, "HTML IDs must be unique");
-  const filenames = ["app.js", "course-groups.js", "result-import.js", "round-status.js",
+  const filenames = ["app.js", "course-groups.js", "result-import.js", "result-summary.js", "round-status.js",
     "curriculum-versions.js", "plan-history.js", "ai-text.js", "minutes-plan.js", "minutes-view.js", "closed-courses.js", "upload-pick.js", "hours-stats.js", "curriculum-subject-actions.js", "curriculum-choice-blocks.js", "curriculum-data.js", "curriculum-data-view.js",
     "curriculum-subject-list.js", "curriculum-annual.js", "workspace-file.js", "app-version.js", "course-checks.js", "curriculum-compliance.js",
     "workspace-store.js", "view-keep.js", "workspace-header.js", "neis-enrollment.js", "curriculum-reconvert.js", "curriculum-office-format.js", "course-semester-picks.js", "round-copy.js",

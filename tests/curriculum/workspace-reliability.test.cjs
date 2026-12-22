@@ -75,6 +75,7 @@ function fixture(saved) {
     "loadCurriculumPlanData", "restorePersistedState", "workspaceBackupCompact", "workspaceBackupExpand", "readWorkspaceBackupText", "workspaceBackupGzip",
     "buildWorkspaceBackup", "workspaceBackupFileName", "downloadWorkspaceBackup", "restoreWorkspaceBackup",
   ]) vm.runInContext(source(name), context);
+  vm.runInContext(require("./helpers/round-helpers.cjs"), context);
   vm.runInContext("var WORKSPACE_BACKUP_VERSION = 2, APP_VERSION = 'test'; function markWorkspaceBackup() {}", context);
   const groups = fs.readFileSync(path.join(root, "course-groups.js"), "utf8");
   vm.runInContext(groups.slice(groups.indexOf("function validateApplicationGroupData("), groups.indexOf("(() => {")), context);

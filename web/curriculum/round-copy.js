@@ -7,6 +7,16 @@
 // 이 파일 위쪽은 순수 계산(state·DOM 없음, app.js보다 먼저 로드). 자료 모양: data = rounds[r] = { students, courses, classOverrides,
 // semesterAssignments, groupAssignments, … }, closures = roundClosures[r] = { "현학년:열": "open"|"closed"|"" }.
 
+// 과목별 인원 표(result-summary.js)로 올린 학년의 자료({ enrollment, students, classes }). 학생별 결과가 아니면 null.
+function roundGradeTally(data, grade) {
+  return (data?.courses || []).find((course) => course.tally && (!grade || String(course.applicationCurrentGrade) === String(grade)))?.tally || null;
+}
+
+// 차수에 결과가 있는가(학생별 결과든 과목별 인원 표든).
+function roundHasResults(data) {
+  return Boolean(data?.students?.length || roundGradeTally(data));
+}
+
 function roundCopyClone(value) {
   return value === undefined || value === null ? value : JSON.parse(JSON.stringify(value));
 }
@@ -59,9 +69,10 @@ function roundGradeSlice(data, closures, grade) {
 // 학년 몫의 서명(앞 차수가 복사 뒤 바뀌었는지 비교용): 학생 자리·선택 과목 이름·학기 + 개설 결정 + 학급수 입력.
 function roundGradeSignature(data, closures, grade) {
   const slice = roundGradeSlice(data, closures, grade);
-  const nameOf = new Map(slice.courses.map((course) => [String(course.column), `${course.name}|${course.semesterKey || ""}`]));
+  const nameOf = new Map(slice.courses.map((course) => [String(course.column), `${course.name}|${course.semesterKey || ""}${course.tally ? `|${course.tally.enrollment}/${course.tally.students}` : ""}`]));
   const parts = [
     ...slice.students.map((student) => `${roundCopySeat(student)}=${(student.selections || []).map((selection) => nameOf.get(String(selection.column)) || selection.name).sort().join(",")}`).sort(),
+    ...slice.courses.filter((course) => course.tally).map((course) => `t${nameOf.get(String(course.column))}`).sort(),
     ...Object.entries(slice.closures).map(([key, value]) => `c${nameOf.get(roundCopyGradeKey(key).column)}=${value}`).sort(),
     ...Object.entries(slice.classOverrides).map(([key, value]) => `o${nameOf.get(roundCopyGradeKey(key).column)}=${value}`).sort()
   ];
@@ -184,7 +195,7 @@ function roundMigrationPlan(rounds, locked) {
     if (locked(round)) continue;
     const data = rounds[round], previous = rounds[from];
     for (const grade of ["1", "2"]) {
-      if (data?.gradeSources?.[grade]?.decided) continue;
+      if (data?.gradeSources?.[grade]?.decided || roundGradeTally(data, grade)) continue;
       const mine = (data?.students || []).filter((student) => String(student.grade) === grade);
       const before = (previous?.students || []).filter((student) => String(student.grade) === grade);
       if (!before.length) continue;

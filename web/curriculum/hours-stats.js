@@ -201,7 +201,7 @@ function hoursEarlierClosed(currentGrade, round, failed = null) {
   const closed = new Map();
   for (const earlier of applicationRoundNumbers()) {
     if (!(Number(earlier) < Number(round))) continue;
-    const snapshot = (isRoundLocked(earlier) && state.roundStatuses?.[earlier]?.snapshot) || roundStatusData(earlier)?.students?.length
+    const snapshot = (isRoundLocked(earlier) && state.roundStatuses?.[earlier]?.snapshot) || roundHasResults(roundStatusData(earlier))
       ? hoursRoundSnapshot(earlier, failed) : null;
     for (const row of snapshot?.rows || []) {
       if (row.grade !== currentGrade || row.decision !== "closed") continue;

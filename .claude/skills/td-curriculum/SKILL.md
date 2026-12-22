@@ -63,6 +63,11 @@ python -m unittest tests.test_curriculum_names -v   # 자료 이름 지킴이
 - `closed-courses.js`: `annualClosedCohorts` 가 `buildAnnualPlan`(app.js) 안에 낀다. 전학년 표를 만드는 새 길을 더하면 여기도 거쳐야 폐강 과목이 되살아나지 않는다.
 - `buildAnnualCurriculumDataLayout` 은 같은 과목의 둘째 행을 `과목@2` 로 구분한다.
 
+## 과목별 인원 표·파일 추천 (2026-12-22)
+- 결과가 있는지는 `state.students.length` 로 보지 말고 `roundHasResults(data)`. 과목별 인원 표(`result-summary.js`)로 올린 학년은 학생이 0명이고 과목에 `tally` 가 있다. app.js 일부만 올리는 시험은 `helpers/round-helpers.cjs` 를 같이 올린다.
+- 새 파일 칸(`<input type=file>`)을 만들면 `web/js/views/curriculum.js` 의 `CUR_UPLOADS` 표와 `desk/uploadsuggest.py` 의 종류에 한 줄씩. 웹 화면(주소가 다른 창)까지 확인할 것.
+- 눌러 보기 전에 앞 실행의 자료가 PC 자동 백업으로 되살아날 수 있다 → 차수·확정·전학년 표를 먼저 비운다.
+
 ## 웹 수강신청 Firebase (C2, 2026-12-08~)
 - 교사 쪽 일은 데스크 서버 `desk/coursecloud.py`(평가 클라우드 `EvalCloud` 연결·REST 도우미를 빌려 씀), 길 `/api/coursecloud`(action: create·open·close·pull·results·codes·release·reissue·select·next_round·usage·delete). 교육과정 창은 데스크 API 만 부름 — 브라우저에 클라우드 열쇠 없음.
 - 클라우드 자리에는 학년·반·번호·과목만. **이름·학번 칸이 오면 거절**(시험 `tests/test_coursecloud.py`). 이름은 창이 명렬로 붙임.
