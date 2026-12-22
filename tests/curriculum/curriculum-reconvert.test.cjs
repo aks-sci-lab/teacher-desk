@@ -609,7 +609,7 @@ test("변경 표시: 전학년 편제표(자동 생성)는 예전 전학년 이�
   assert.equal(derived.changeBaseline, undefined);
   assert.equal(ctx.curriculumTableChanges(derived).size, 0);
   const summary = appFunction("renderCurriculumChangeSummary");
-  assert.match(summary, /마지막 저장 시점\$\{detail \? `\(\$\{detail\}\)` : ""\}/);
+  assert.match(summary, /마지막 저장 버전\$\{detail \? `\(\$\{detail\}\)` : ""\}/);
   assert.match(summary, /과 같습니다/);
   assert.match(summary, /바뀐 과목 \$\{changed\}개/);
   assert.match(summary, /바뀐 과목명은 음영/);

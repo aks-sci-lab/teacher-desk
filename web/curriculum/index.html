@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#f4f6fb">
   <title>교육과정 관리</title>
-  <link rel="stylesheet" href="styles.css?v=20261120-autosections">
+  <link rel="stylesheet" href="styles.css?v=20261222-planhistory">
   <link rel="stylesheet" href="curriculum-compact.css?v=c2-4">
   <meta name="desk-token" content="__DESK_TOKEN__">
 </head>
@@ -110,17 +110,7 @@
         <div class="curriculum-cohort-uploads" id="curriculumCohortUploads" aria-label="신입생 3개년 편제표와 올해 전학년 편제표"></div>
         <div class="curriculum-meta-row" id="curriculumMetaRow">
         <div class="curriculum-filename" id="curriculumTemplateFileName">편제표를 불러오지 않았습니다.</div>
-        <details class="curriculum-versions" id="curriculumVersionsPanel">
-          <summary><span>편제표 변경 이력</span> <span class="curriculum-versions-count" id="curriculumVersionsCount">저장된 이력 없음</span></summary>
-          <div class="curriculum-versions-body">
-            <div class="curriculum-versions-actions">
-              <button class="button button-primary" id="openCurriculumVersionDialog" type="button">새 시점으로 저장</button>
-              <span class="note">비교 기준은 마지막으로 저장한 시점입니다.</span>
-            </div>
-            <div class="curriculum-versions-list" id="curriculumVersionsList"></div>
-            <div class="curriculum-versions-diff" id="curriculumVersionsDiff" aria-live="polite"></div>
-          </div>
-        </details>
+        <button class="button plan-history-open" id="openPlanHistory" type="button" title="언제 무엇이 바뀌었는지 보고 예전 버전으로 되돌립니다.">변경 이력 <span class="plan-history-count" id="planHistoryCount"></span></button>
         </div>
         <div class="collapse-divider" id="curriculumTopDivider" data-collapse-divider="curriculumTopToggle" title="눌러서 학교·학년도 설정과 편제표 카드(입학생별 업로드·변경 이력)를 펼치거나 접습니다.">
           <button class="collapse-handle" id="curriculumTopToggle" type="button" aria-expanded="false" aria-controls="curriculumCohortUploads curriculumMetaRow" aria-label="학교·학년도·편제표 카드 펼치기 (상단 펼치기)"><span class="collapse-handle-arrow" aria-hidden="true">▼</span><span class="collapse-handle-text">학교·학년도·편제표 카드 펼치기</span></button>
@@ -159,7 +149,7 @@
               <span class="curriculum-row-help">학점·학기 등 편집은 자동 저장됩니다. 과목명은 2022 개정 교육과정 과목 목록으로 검증하며, 목록과 다르면 빨간 점선으로 표시됩니다.</span>
               <div class="curriculum-action-buttons">
                 <button class="button" id="curriculumSplitMerged" type="button" title="병합된 셀을 선택해 원래의 개별 셀로 나눕니다. 병합 전 값·수식은 유지됩니다.">병합 셀 분리</button>
-                <button class="button button-primary" id="openCurriculumVersionSave" type="button">새 시점으로 저장</button>
+                <button class="button button-primary" id="openCurriculumVersionSave" type="button" title="지금 편제표에 이름을 붙여 변경 이력에 남깁니다. 이름 붙인 버전은 지워지지 않습니다.">이름 붙여 저장</button>
                 <button class="button" id="curriculumAddSubject" type="button">과목 추가</button>
                 <button class="button hidden" id="curriculumEmptyRowsToggle" type="button" aria-pressed="false">빈 과목 행 표시</button>
                 <button class="button button-secondary" id="undoCurriculumEdit" type="button" disabled aria-keyshortcuts="Control+Z" title="편제표의 직전 변경을 되돌립니다(Ctrl+Z). 칸에 글자를 입력하는 중에는 Ctrl+Z가 그 글자만 되돌립니다.">실행취소 <kbd class="curriculum-shortcut">Ctrl+Z</kbd></button>
@@ -827,12 +817,12 @@ function courseClient_() {
   </dialog>
   <dialog class="curriculum-subject-dialog curriculum-version-dialog" id="curriculumVersionDialog" aria-labelledby="curriculumVersionDialogTitle">
     <form method="dialog" id="curriculumVersionForm">
-      <h2 id="curriculumVersionDialogTitle">새 시점으로 저장</h2>
+      <h2 id="curriculumVersionDialogTitle">이름 붙여 저장</h2>
       <p class="note" id="curriculumVersionDialogScope"></p>
-      <p class="note">지금 편제표 전체(학점·수식·병합·그룹)를 새 확정본으로 보존합니다. 이전 확정본은 바뀌거나 지워지지 않고, 이후 변경 표시는 이 시점과 비교합니다.</p>
+      <p class="note">고친 것은 저절로 이력에 남습니다. 이름을 붙인 버전은 지워지지 않고, 변경 표시는 이 버전과 견줍니다.</p>
       <div class="curriculum-versions-form">
-        <label for="curriculumVersionReason">변경 사유 (필수)<input id="curriculumVersionReason" type="text" maxlength="200" placeholder="예: 2학년 2학기 선택과목 추가"></label>
-        <label for="curriculumVersionBasis">근거<input id="curriculumVersionBasis" type="text" maxlength="200" placeholder="예: 2026.10.20 교육과정위원회"></label>
+        <label for="curriculumVersionReason">버전 이름 (필수)<input id="curriculumVersionReason" type="text" maxlength="200" placeholder="예: 교육과정위원회 확정안"></label>
+        <label for="curriculumVersionBasis">근거 (안 적어도 됨)<input id="curriculumVersionBasis" type="text" maxlength="200" placeholder="예: 2026.10.20 교육과정위원회"></label>
       </div>
       <div class="curriculum-version-dialog-actions">
         <button class="button" id="cancelCurriculumVersion" type="button">취소</button>
@@ -965,46 +955,47 @@ function courseClient_() {
       </div>
     </form>
   </dialog>
-  <script src="view-keep.js?v=20261120-autosections" defer></script>
-  <script src="curriculum-subject-list.js?v=20261120-autosections" defer></script>
-  <script src="curriculum-choice-blocks.js?v=20261120-autosections" defer></script>
-  <script src="curriculum-data.js?v=20261120-autosections" defer></script>
-  <script src="curriculum-data-view.js?v=20261120-autosections" defer></script>
-  <script src="app-version.js?v=20261120-autosections" defer></script>
-  <script src="curriculum-annual.js?v=20261120-autosections" defer></script>
-  <script src="neis-enrollment.js?v=20261120-autosections" defer></script>
-  <script src="course-checks.js?v=20261120-autosections" defer></script>
-  <script src="curriculum-compliance.js?v=20261120-autosections" defer></script>
-  <script src="workspace-store.js?v=20261120-autosections" defer></script>
-  <script src="class-sections.js?v=20261120-autosections" defer></script>
-  <script src="timetable.js?v=20261120-autosections" defer></script>
-  <script src="timetable-solve.js?v=20261120-autosections" defer></script>
-  <script src="round-copy.js?v=20261120-autosections" defer></script>
-  <script defer src="app.js?v=20261120-autosections"></script>
-  <script src="xlsx-parser.js?v=20261120-autosections" defer></script>
-  <script src="course-groups.js?v=20261120-autosections" defer></script>
-  <script src="curriculum-workbook.js?v=20261120-autosections" defer></script>
-  <script src="curriculum-data-export.js?v=20261120-autosections" defer></script>
-  <script src="curriculum-office-format.js?v=20261120-autosections" defer></script>
-  <script src="result-import.js?v=20261120-autosections" defer></script>
-  <script src="course-semester-picks.js?v=20261120-autosections" defer></script>
-  <script src="round-status.js?v=20261120-autosections" defer></script>
-  <script src="curriculum-versions.js?v=20261120-autosections" defer></script>
-  <script src="curriculum-reconvert.js?v=20261120-autosections" defer></script>
-  <script src="hours-stats.js?v=20261120-autosections" defer></script>
-  <script src="class-sections-view.js?v=20261120-autosections" defer></script>
-  <script src="class-sections-edit.js?v=20261120-autosections" defer></script>
-  <script src="class-sections-teachers.js?v=20261120-autosections" defer></script>
-  <script src="class-sections-print.js?v=20261120-autosections" defer></script>
+  <script src="view-keep.js?v=20261222-planhistory" defer></script>
+  <script src="curriculum-subject-list.js?v=20261222-planhistory" defer></script>
+  <script src="curriculum-choice-blocks.js?v=20261222-planhistory" defer></script>
+  <script src="curriculum-data.js?v=20261222-planhistory" defer></script>
+  <script src="curriculum-data-view.js?v=20261222-planhistory" defer></script>
+  <script src="app-version.js?v=20261222-planhistory" defer></script>
+  <script src="curriculum-annual.js?v=20261222-planhistory" defer></script>
+  <script src="neis-enrollment.js?v=20261222-planhistory" defer></script>
+  <script src="course-checks.js?v=20261222-planhistory" defer></script>
+  <script src="curriculum-compliance.js?v=20261222-planhistory" defer></script>
+  <script src="workspace-store.js?v=20261222-planhistory" defer></script>
+  <script src="class-sections.js?v=20261222-planhistory" defer></script>
+  <script src="timetable.js?v=20261222-planhistory" defer></script>
+  <script src="timetable-solve.js?v=20261222-planhistory" defer></script>
+  <script src="round-copy.js?v=20261222-planhistory" defer></script>
+  <script defer src="app.js?v=20261222-planhistory"></script>
+  <script src="xlsx-parser.js?v=20261222-planhistory" defer></script>
+  <script src="course-groups.js?v=20261222-planhistory" defer></script>
+  <script src="curriculum-workbook.js?v=20261222-planhistory" defer></script>
+  <script src="curriculum-data-export.js?v=20261222-planhistory" defer></script>
+  <script src="curriculum-office-format.js?v=20261222-planhistory" defer></script>
+  <script src="result-import.js?v=20261222-planhistory" defer></script>
+  <script src="course-semester-picks.js?v=20261222-planhistory" defer></script>
+  <script src="round-status.js?v=20261222-planhistory" defer></script>
+  <script src="curriculum-versions.js?v=20261222-planhistory" defer></script>
+  <script src="plan-history.js?v=20261222-planhistory" defer></script>
+  <script src="curriculum-reconvert.js?v=20261222-planhistory" defer></script>
+  <script src="hours-stats.js?v=20261222-planhistory" defer></script>
+  <script src="class-sections-view.js?v=20261222-planhistory" defer></script>
+  <script src="class-sections-edit.js?v=20261222-planhistory" defer></script>
+  <script src="class-sections-teachers.js?v=20261222-planhistory" defer></script>
+  <script src="class-sections-print.js?v=20261222-planhistory" defer></script>
   <script src="yearfile-import.js" defer></script>
   <script src="yearfile-view.js" defer></script>
   <script src="homeroom-assign.js" defer></script>
   <script src="homeroom-view.js" defer></script>
-  <script src="timetable-view.js?v=20261120-autosections" defer></script>
-  <script src="curriculum-subject-actions.js?v=20261120-autosections" defer></script>
-  <script src="workspace-file.js?v=20261120-autosections" defer></script>
-  <script src="workspace-header.js?v=20261120-autosections" defer></script>
-  <script src="desk-backup.js?v=20261120-autosections" defer></script>
+  <script src="timetable-view.js?v=20261222-planhistory" defer></script>
+  <script src="curriculum-subject-actions.js?v=20261222-planhistory" defer></script>
+  <script src="workspace-file.js?v=20261222-planhistory" defer></script>
+  <script src="workspace-header.js?v=20261222-planhistory" defer></script>
+  <script src="desk-backup.js?v=20261222-planhistory" defer></script>
   <script src="vendor/qrcode.js" defer></script>
   <script src="desk-course.js" defer></script>
   <div id="appToast" class="app-toast" role="status" aria-live="polite"></div>

@@ -121,3 +121,50 @@
 .teacher-header,.app-sidebar>.sidebar-brand{display:none!important}
 /* 왼쪽 단계 고른 줄의 한쪽 굵은 파란 띠 빼기(UI-RULES: 둥근 칸 한쪽 굵은 띠 금지) — 옅은 바탕·글자색만 */
 .workflow-step-button[aria-current=step]:before{content:none}
+/* 1단계 [변경 이력] 팝업(plan-history.js): 왼쪽 버전 목록 · 오른쪽 그 버전의 편제표(학기 여섯 칸) */
+.plan-history-open { min-height: 28px; padding: 2px 10px; font-size: 13px; }
+.plan-history-count:empty { display: none; }
+.plan-history-count { margin-left: 4px; color: #52617f; font-weight: 700; }
+.ph-dialog { width: min(1240px, 100vw - 24px); height: min(860px, 100vh - 24px); max-width: none; max-height: none; padding: 12px 16px 16px; border: 0; border-radius: 18px; color: var(--ink); background: #fff; }
+.ph-dialog[open] { display: flex; flex-direction: column; gap: 8px; }
+.ph-head { display: flex; align-items: center; gap: 12px; font-size: 13px; color: #52617f; }
+.ph-head h2 { margin: 0; font-size: 17px; color: var(--ink); }
+.ph-head .button { margin-left: auto; }
+.ph-body { display: grid; grid-template-columns: 256px minmax(0, 1fr); gap: 12px; flex: 1; min-height: 0; }
+.ph-list { margin: 0; padding: 0 8px 0 0; list-style: none; overflow: auto; border-right: 1px solid #e0e6f2; }
+.ph-item { display: flex; flex-direction: column; gap: 1px; width: 100%; padding: 7px 10px; border: 0; border-radius: 8px; background: none; color: inherit; font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
+.ph-item:hover { background: #f4f7fd; }
+.ph-item[aria-current="true"] { background: #e7effd; }
+.ph-item b { font-size: 14px; overflow-wrap: anywhere; }
+.ph-when { font-variant-numeric: tabular-nums; }
+.ph-item.is-named .ph-when, .ph-what { color: #52617f; }
+.ph-tag { padding: 0 6px; border-radius: 999px; background: #e4f3ea; color: #1f5f3a; font-style: normal; }
+.ph-main { display: flex; flex-direction: column; gap: 8px; min-width: 0; min-height: 0; font-size: 13px; }
+.ph-bar { display: flex; align-items: center; gap: 8px; }
+.ph-bar > div { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.ph-bar strong { font-size: 15px; overflow-wrap: anywhere; }
+.ph-bar span, .ph-compare span { color: #52617f; }
+.ph-bar .button { flex: none; min-height: 34px; font-size: 13px; }
+.ph-warn { padding: 8px 12px; border-radius: 8px; background: #fff6e3; color: #6f4300; max-height: 30%; overflow: auto; }
+.ph-warn ul { margin: 2px 0 0; padding-left: 18px; }
+.ph-done { display: flex; align-items: center; gap: 10px; margin: 0; padding: 6px 12px; border-radius: 8px; background: #eef6f0; color: #1f5f3a; }
+.ph-done .button { min-height: 30px; font-size: 13px; }
+.ph-compare { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.ph-compare > button[data-ph-mode] { min-height: 28px; padding: 0 12px; border: 1px solid #d4dced; border-radius: 999px; background: #fff; color: inherit; font: inherit; cursor: pointer; }
+.ph-compare > button[aria-pressed="true"] { border-color: #1767db; background: #e7effd; color: #1550a8; font-weight: 700; }
+.ph-compare > button:disabled { opacity: .45; cursor: default; }
+.ph-compare .button { margin-left: auto; min-height: 28px; font-size: 13px; }
+.ph-board { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px; flex: 1; min-height: 0; overflow: auto; align-content: start; }
+.ph-term h4 { position: sticky; top: 0; margin: 0; padding: 4px 6px; background: #f1f4fa; border-radius: 8px; font-size: 13px; }
+.ph-term h5 { margin: 6px 6px 0; color: #52617f; font-size: 13px; font-weight: 600; }
+.ph-term ul { margin: 0; padding: 0; list-style: none; }
+.ph-term li { display: flex; flex-wrap: wrap; justify-content: space-between; column-gap: 6px; padding: 1px 6px; border-radius: 6px; line-height: 1.5; }
+.ph-term li span { flex: 1; min-width: 0; word-break: keep-all; overflow-wrap: anywhere; }
+.ph-term li i { font-style: normal; font-variant-numeric: tabular-nums; color: #52617f; }
+.ph-term li small { flex-basis: 100%; font-size: 13px; font-weight: 700; }
+.ph-term li.is-in { background: #e4f3ea; color: #1f5f3a; }
+.ph-term li.is-change { background: #fff1cf; color: #6f4300; }
+.ph-term li.is-out { background: #fdecea; color: #a12d22; }
+.ph-term li.is-out span { text-decoration: line-through; }
+.ph-empty { margin: 0; padding: 8px 6px; color: #52617f; font-size: 13px; }
+@media (max-width: 900px) { .ph-body { grid-template-columns: 200px minmax(0, 1fr); } .ph-board { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
