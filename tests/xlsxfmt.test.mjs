@@ -1,7 +1,7 @@
 // 엑셀 편집기 X2 표시 형식·입력 해석 시험
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { formatValue, parseInput, stepDecimals, isDateCode, borderProps } from '../web/js/views/xlsxfmt.js';
+import { styleClass, formatValue, parseInput, stepDecimals, isDateCode, borderProps } from '../web/js/views/xlsxfmt.js';
 
 test('formatValue draws common school number/date formats', () => {
     assert.equal(formatValue('1234567', '#,##0'), '1,234,567');
@@ -43,4 +43,21 @@ test('stepDecimals and date code', () => {
     assert.equal(isDateCode('yyyy"년"'), true);
     assert.equal(isDateCode('#,##0"원"'), false);
     assert.deepEqual(borderProps('outer', { r1: 0, c1: 0, r2: 1, c2: 1 }, 0, 1), { bd: { t: 'thin', r: 'thin' } });
+});
+
+test('왼쪽·위 테두리는 이웃 칸의 선 자리에 겹쳐 그림 (안쪽 선이 두 배로 보이지 않게)', () => {
+    const rules = [];
+    const old = globalThis.document;
+    globalThis.document = {
+        createElement: () => ({ sheet: { cssRules: rules, insertRule: (r, i) => rules.splice(i, 0, r) } }),
+        head: { append: () => {} },
+    };
+    try {
+        styleClass({ id: 'x1' }, { bd: { l: 'thin', r: 'thin', t: 'medium', b: 'thin' } });
+    } finally { globalThis.document = old; }
+    const [cell, edge, firstCol, firstRow] = rules;
+    assert.ok(!cell.includes('box-shadow'), '칸 안쪽에 선을 더 그리지 않음');
+    assert.match(edge, /::before\{.*top:-2px;left:-1px;border-left:1px solid var\(--ink\);border-top:2px solid/);
+    assert.match(firstCol, /\[data-c="0"\]::before\{left:0\}/);   // 줄 번호에 가리지 않게
+    assert.match(firstRow, /\[data-r="0"\]::before\{top:0\}/);
 });
