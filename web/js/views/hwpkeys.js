@@ -12,6 +12,7 @@ import * as SYM from './hwpsymbol.js';
 import * as PG from './hwppage.js';
 import * as TV from './hwptable.js';
 import { saveAsHwp } from './saveas.js';
+import * as CODES from './hwpcodes.js';
 import * as TX from '../hwp/textops.js';
 import * as HO from '../hwp/hanops.js';
 import * as S from '../hwp/selection.js';
@@ -43,11 +44,12 @@ export const KEYS = [
         ['F5', '칸 블록 (두 번: 방향키로 넓히기, 세 번: 표 전체) · 칸을 끌어도 블록'], ['블록 → M · S', '셀 합치기 · 셀 나누기'], ['블록 → W · H', '셀 너비 · 높이를 같게'],
         ['블록 → C', '칸 배경색'], ['블록 → L · P', '셀 테두리/배경 · 표/셀 속성 (창 하나 — 선을 눌러 고르기, 제목 줄 반복, 쪽 경계)'],
         ['블록 → Ctrl+Shift+S · A · P', '블록 합계 · 평균 · 곱 (블록 맨 아래 빈 줄·맨 오른쪽 빈 칸에, 숫자를 고치면 다시 계산)'], ['블록 → Delete', '지우기 창 (줄·칸·글만·표)'], ['블록 → Backspace', '고른 칸 글 지우기'], ['블록 → Ctrl+방향키', '칸 크기 (표도 커짐)'], ['블록 → Alt+방향키', '칸 크기 (표 크기 그대로)']]],
+    ['보기', [['Ctrl+G → C', '조판 부호 보이기·숨기기 (화면에만)']]],
     ['빠른 메뉴', [['마우스 오른쪽', '누른 곳(글·표 칸·칸 블록·사진)에 맞는 메뉴 — 형광펜·표 만들기도 여기와 왼쪽 단추에']]],
     ['사진 (누른 뒤)', [['두 번 누르기 · Enter', '개체 속성 (크기·배치·자리·여백)'], ['사진 파일 끌어 놓기', '놓은 자리에 넣기'], ['끌기', '놓은 자리로 (다른 쪽으로도)'], ['방향키 · Shift+방향키', '조금씩 옮기기'], ['PageDown · PageUp', '다음·앞 쪽 같은 자리로'], ['Delete', '지우기'], ['Esc', '끄는 중 취소 · 고르기 풀기']]],
 ];
 
-// 두 글쇠 단축키 (한컴: Ctrl+N 다음 글쇠 = 입력, Ctrl+M 다음 글쇠 = 글자 색). 기다리는 동안 알림으로 다음 글쇠를 보여 줌
+// 두 글쇠 단축키 (한컴: Ctrl+N 다음 글쇠 = 입력, Ctrl+M 다음 글쇠 = 글자 색, Ctrl+G 다음 글쇠 = 보기). 기다리는 동안 알림으로 다음 글쇠를 보여 줌
 const CHORD_MS = 2000;
 const LATER = { KeyN: '각주' };
 const CHORDS = {
@@ -63,6 +65,13 @@ const CHORDS = {
             return toast('Ctrl+N 다음에는 T(표)·I(그림)·P(쪽 번호)·H(머리말)·A(표 나누기)·Z(표 붙이기)·K(표/셀 속성)를 누르세요.');
         },
     },
+    KeyG: {
+        hint: 'Ctrl+G 다음 글쇠 — C 조판 부호 보이기·숨기기',
+        run(ed, c) {
+            if (c === 'KeyC') return CODES.toggle(ed);
+            toast('Ctrl+G 다음에는 C(조판 부호)를 누르세요.');
+        },
+    },
     KeyM: {
         hint: 'Ctrl+M 다음 글쇠 — 글자 색 K 검정 · R 빨강 · B 파랑 · D 자주 · G 초록 · Y 노랑 · C 청록 · W 흰색',
         run(ed, c) {
@@ -72,6 +81,20 @@ const CHORDS = {
         },
     },
 };
+// 다음 글쇠를 기다리는 동안 초점을 입력 칸에서 문서로 옮김: 한글 입력 상태면 다음 글쇠(C 등)를 입력기가 먼저 가져가 'ㅊ' 이 쳐지고 단축키가 안 됨
+function startChord(ed, kind) {
+    const at = Date.now(), back = document.activeElement === ed.ime;
+    ed.chord = { kind, at, back };
+    if (back) ed.desk.focus({ preventScroll: true });
+    setTimeout(() => { if (ed.chord?.at === at) endChord(ed); }, CHORD_MS);
+    toast(CHORDS[kind].hint, 'info', CHORD_MS);
+}
+function endChord(ed) {
+    const ch = ed.chord;
+    ed.chord = null;
+    if (ch?.back && document.activeElement === ed.desk) ed.ime.focus({ preventScroll: true });
+    return ch;
+}
 const MOD = /^(Shift|Control|Alt|Meta|OS)/;
 
 // 한글 조합 중에 누른 단축키는 조합이 끝난 뒤 한 번 다시 (hwpedit.js compositionend 가 부름)
@@ -133,6 +156,7 @@ export function editorKey(ed, e) {
     const ime = e.target === ed.ime;
     const typing = !ime && e.target.closest('textarea, input, select');
     const go = (fn) => { e.preventDefault(); e.stopPropagation(); guarded(fn)(); };
+    if (ed.viewing && !typing && ed.chord?.kind === 'KeyG' && !MOD.test(c || '')) return go(() => { endChord(ed); CHORDS.KeyG.run(ed, c); });   // 미리보기에서도 조판 부호
     if (ed.viewing && !typing && !viewKeyOk(e)) return viewHint(e);   // 미리보기: 고르기·복사·찾기·쪽 넘기기만
     if (ime && (e.isComposing || e.keyCode === 229)) {   // 한글 조합 중인 글쇠는 입력기에 맡김 — 단축키는 조합이 끝난 뒤 한 번
         if ((ctrl || alt) && !MOD.test(c || '')) ed.afterCompose = { at: Date.now(), ev: fakeKey(ed, e) };
@@ -149,8 +173,7 @@ export function editorKey(ed, e) {
     if ((ctrl && !alt && c === 'KeyS' && !(shift && ed.cellBlock)) || (alt && !ctrl && !shift && c === 'KeyS')) return go(() => ed.save());   // 칸 블록 Ctrl+Shift+S = 블록 합계
     if (typing) return;
     if (ed.cellBlock && BL.key(ed, e, go)) return;   // 0.6.117 칸 블록 글쇠 (M·S·W·H·C·Delete 지우기 창·Backspace 글 지우기·방향키·Ctrl/Alt+방향키·F5·Esc)
-    const ch = ed.chord;
-    ed.chord = null;
+    const ch = endChord(ed);
     if (ch && Date.now() - ch.at < CHORD_MS && !alt) return go(() => CHORDS[ch.kind].run(ed, c));
     if (alt && !ctrl && !shift) {
         const m = { KeyV: () => saveAsHwp(ed), KeyO: () => pickLocal(), KeyL: () => ed.charDialog(), KeyT: () => ed.paraDialog(), KeyC: () => TT.formatCopy(ed),
@@ -177,7 +200,7 @@ export function editorKey(ed, e) {
         if ((c === 'KeyC' || c === 'KeyX') && !shift && (ed.hasSel() || ed.cellBlock)) return go(() => CLIP.copy(ed, c === 'KeyX'));   // K2: 글+HTML(표 그대로)
         if (c === 'F10' && !shift) return go(() => SYM.open(ed));   // 한컴: Ctrl+F10 문자표
         if (c === 'KeyZ') return go(() => (shift ? ed.redo() : ed.undo()));
-        if (CHORDS[c] && !shift) { e.preventDefault(); ed.chord = { kind: c, at: Date.now() }; toast(CHORDS[c].hint, 'info', CHORD_MS); return; }
+        if (CHORDS[c] && !shift) { e.preventDefault(); e.stopPropagation(); return startChord(ed, c); }
         if ((c === 'KeyF' || c === 'KeyH' || c === 'F2') && !shift) return go(() => TT.findPanel(ed, c !== 'KeyF'));   // 한컴: Ctrl+F 찾기, Ctrl+F2·Ctrl+H 찾아 바꾸기
         if (c === 'KeyL' && !shift) return go(() => TT.findAgain(ed));
         if (c === 'KeyY' && !shift) return go(() => cut(ed, 'line'));

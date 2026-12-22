@@ -1,7 +1,7 @@
 // 한글 편집기 드래그 선택 범위 (0.6.67, 선생님 "드래그 기능도 없어"):
 // 두 자리(anchor, caret) 사이의 선택 사각형·글자 읽기·범위 지우기·범위 글자 모양 바꾸기·단어/문단/전체 선택.
 // DOM 없이 rhwp 문서(doc)만 다뤄 Node 에서도 바로 시험할 수 있음 (tests/hwp_caret.test.mjs).
-import { paraLen } from './caret.js';
+import { paraLen, toView, rect as caretRect } from './caret.js';
 
 const J = JSON.stringify;
 
@@ -46,11 +46,17 @@ export function normalize(a, b) {
 }
 
 // 화면에 파랗게 칠할 줄별 사각형 [{ pageIndex, x, y, width, height }]
+// 표 칸 안과 글자 겹침(☑ 등)·그림이 든 본문 문단은 그려진 글 조각 자리로 셈: 엔진 getSelectionRects… 는 글자 겹침을 8글자로 세어
+// 둘째 줄부터 밀리고, Shift+Enter 줄은 오른쪽 끝을 다음 줄 시작으로 잡아 조각남 (2026-12-22 선생님 "세번 클릭해서 전체 선택하려고 하는데 이렇게 선택되")
 export function rects(doc, a, b) {
     const rng = normalize(a, b);
     if (!rng) return [];
     const { start, end } = rng;
     try {
+        if (start.cell || (start.para === end.para && hasControl(doc, start))) {
+            const r = runRects(doc, start, end);
+            if (r.length) return r;
+        }
         if (start.cell) {
             return JSON.parse(doc.getSelectionRectsInCellByPath(
                 start.sec, start.cell.pp, J(start.cell.path),
@@ -58,6 +64,58 @@ export function rects(doc, a, b) {
         }
         return JSON.parse(doc.getSelectionRects(start.sec, start.para, start.off, end.para, end.off));
     } catch { return []; }
+}
+
+function hasControl(doc, pos) {
+    try { return JSON.parse(doc.getControlTextPositions(pos.sec, pos.para)).length > 0; } catch { return false; }
+}
+
+// 이 글 조각이 pos 와 같은 칸(또는 본문)이면 그 문단 번호, 아니면 -1
+function runPara(r, pos) {
+    if (r.charStart == null || r.secIdx !== pos.sec) return -1;   // charStart 없음 = 글머리표 같은 표시용 글자
+    if (!pos.cell) return r.cellPath ? -1 : r.paraIdx;
+    const p = pos.cell.path, q = r.cellPath, n = p.length - 1;
+    if (!q || q.length !== p.length || r.parentParaIdx !== pos.cell.pp) return -1;
+    const same = p.every((c, i) => c.controlIndex === q[i].controlIndex && c.cellIndex === q[i].cellIndex && (i === n || c.cellParaIndex === q[i].cellParaIndex));
+    return same ? q[n].cellParaIndex : -1;
+}
+
+const EMPTY_W = 4;   // 고른 범위 안 빈 줄에 보일 너비(px)
+function runRects(doc, start, end) {
+    const no = pos => (pos.cell ? last(pos).cellParaIndex : pos.para);
+    const p0 = caretRect(doc, start)?.pageIndex, p1 = caretRect(doc, end)?.pageIndex;
+    if (p0 == null || p1 == null) return [];
+    const si = no(start), ei = no(end);
+    const startOff = toView(doc, start), endOff = end.off < paraLen(doc, end) ? toView(doc, end) : Infinity;   // 문단 끝까지면 그 문단 조각 모두
+    const out = [];
+    for (let page = p0; page <= p1; page++) {
+        let line = null, linePara = -1;
+        for (const r of JSON.parse(doc.getPageTextLayout(page)).runs) {
+            const i = runPara(r, start);
+            if (i < si || i > ei) continue;
+            const from = Math.max(0, (i === si ? startOff : 0) - r.charStart), to = (i === ei ? endOff : Infinity) - r.charStart;
+            const n = r.charX.length - 1;
+            let x, w;
+            if (n > 0) {
+                const e = Math.min(n, to);
+                if (from >= e) continue;
+                x = r.x + r.charX[from]; w = r.charX[e] - r.charX[from];
+            } else {
+                if (from > 0 || to <= 0) continue;
+                x = r.x; w = EMPTY_W;
+            }
+            // 같은 줄의 조각(글자 모양이 바뀐 곳)은 한 칸으로
+            if (line && linePara === i && Math.min(line.y + line.height, r.y + r.h) - Math.max(line.y, r.y) > Math.min(line.height, r.h) / 2) {
+                const x2 = Math.max(line.x + line.width, x + w), y2 = Math.max(line.y + line.height, r.y + r.h);
+                line.x = Math.min(line.x, x); line.y = Math.min(line.y, r.y);
+                line.width = x2 - line.x; line.height = y2 - line.y;
+            } else {
+                out.push(line = { pageIndex: page, x, y: r.y, width: w, height: r.h });
+                linePara = i;
+            }
+        }
+    }
+    return out;
 }
 
 export function readPara(doc, pos) {   // 문단(또는 칸 문단) 글 전체 — hanops.js 낱말 지우기도 씀
