@@ -336,6 +336,7 @@ export function composeStyleCss({ left = '0px', top = '0px', height = 14, cp = n
     ].filter(Boolean).join(';');
 }
 
+const CODE_MARK = /^(#0066FF [↵↓∨→]|#CC3333 \[.*\])$/;   // 조판 부호 표시(Ctrl+G,C)는 글자 모양 본보기에서 뺌
 export function sampleNearestSvgStyle(pageInner, x, y, h) {
     if (!pageInner || typeof pageInner.querySelectorAll !== 'function') return null;
     const svg = pageInner.querySelector('svg');
@@ -350,7 +351,7 @@ export function sampleNearestSvgStyle(pageInner, x, y, h) {
         // 글자 기준선(y)이 커서 줄에서 먼 것은 getBBox(배치 계산) 없이 건너뜀 — 쪽에 글자가 수천 개라 자모마다 재면 느림
         const ay = parseFloat(node.getAttribute('y'));
         if (Number.isFinite(ay) && (ay < cy - yTol - hh * 2 || ay > cy + yTol + hh * 2)) continue;
-        if (!(node.textContent || '').trim()) continue;
+        if (!(node.textContent || '').trim() || CODE_MARK.test(`${node.getAttribute('fill')} ${node.textContent}`)) continue;
         let bx, by, bw, bh;
         try {
             const b = node.getBBox();

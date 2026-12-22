@@ -12,7 +12,8 @@ import * as C from '../hwp/caret.js';
 import * as S from '../hwp/selection.js';
 import * as CB from '../hwp/cellblock.js';
 import * as BL from './hwpblock.js';
-import * as MN from './hwpmenu.js'; import * as MEMO from './hwpmemo.js'; import * as CLIP from './hwpclip.js';   // 12-15 메모, K2 붙이기
+import * as MN from './hwpmenu.js'; import * as MEMO from './hwpmemo.js';
+import * as CODES from './hwpcodes.js'; import * as CLIP from './hwpclip.js';   // 12-15 메모, K2 붙이기
 import * as RD from '../hwp/rowdel.js'; import * as G from '../hwp/grips.js'; import { recalcAt } from '../hwp/tableprops.js';   // K4b 계산식 다시
 import { shrinkHwpx } from '../hwp/shrink.js';
 import { loadRhwp, scopeSvgIds, pageSlots, writeSlot, slotLabel, charProps, paraProps, rulerMarks, rulerProps, pxToPt, applyChar, applyPara, TABLE, PIC, HU_PER_CM } from '../hwp/core.js';
@@ -1456,6 +1457,7 @@ class Editor {
         for (const h of [...this.history, ...this.future]) try { this.doc.discardSnapshot(h.snap); } catch { /* 이미 닫힘 */ }
         this.doc.free?.();
         this.doc = doc;
+        CODES.apply(this);
         this.history = []; this.future = [];
         this.caret = null; this.cur = null;
         this.rev = ++this.revSeq;

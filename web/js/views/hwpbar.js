@@ -8,6 +8,7 @@ import * as RCV from './hwprowcol.js';
 import * as TV from './hwptable.js';
 import * as TT from './hwptext.js';
 import * as MEMO from './hwpmemo.js';
+import * as CODES from './hwpcodes.js';
 import * as SYM from './hwpsymbol.js';
 import * as PG from './hwppage.js';
 import * as TX from '../hwp/textops.js';
@@ -158,6 +159,7 @@ export function buildBar(ed) {
                 tile('replace', '찾아 바꾸기', 'Ctrl+F2 · Ctrl+H', () => TT.findPanel(ed, true), { tip: '문서 전체에서 찾기·바꾸기 (표 칸 안도)' }),
                 tile('brush', '모양 복사', 'Alt+C', () => TT.formatCopy(ed), { need: () => !!ed.caret || '글자를 먼저 누르세요', on: () => !!ed.fmtClip,
                     tip: '고른 것 없이 누르면 커서 자리 모양을 기억, 글을 고르고 누르면 그 모양을 입힘' }),
+                tile('codes', '조판 부호', 'Ctrl+G,C', () => CODES.toggle(ed), { on: () => !!ed.codes, tip: '줄 끝 ↵·띄어쓰기 ∨·표 자리 같은 부호를 화면에만 보이기 (다시 누르면 숨김)' }),
                 tile('spark', 'AI 도움', '', () => document.querySelector('#dock .dock-helper button')?.focus(), { need: needSlot, tip: '오른쪽 AI 채팅창에서 이 칸 다듬기·채우기' }))),
         ];
     const bar = panel('', () => setFold(ed.wrap, false), ed.fileHead, fileGrp, quick, tableGrp, ...parts, keysList('⌨ 한글 단축키', KEYS));
