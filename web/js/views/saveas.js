@@ -5,6 +5,7 @@
 // - 업무 폴더 밖(바탕화면·USB)은 맨 아래 [내 PC 의 다른 곳에…] — 브라우저 저장 창으로 사본만 남김.
 import { api } from '../api.js';
 import { el, clear, toast, guarded, download } from '../ui.js';
+import { icon } from '../icons.js';
 import { closePopover } from '../popover.js';
 import { pickFolder } from '../folderpick.js';
 import { folderOn } from '../store.js';
@@ -41,7 +42,7 @@ export const openSaveAs = guarded(async (ed, btn, how) => {
         head: [el('label.fp-sec.small.muted', '이름'), el('div.fp-name-row', name, el('span.small.muted', how.ext)), warn,
             el('p.small.muted.fp-hint', '폴더를 누르면 바로 저장돼요.')],
         foot: el('button.fp-newbtn', { type: 'button', title: '업무 폴더 밖(바탕화면·USB 등)에 사본을 저장해요. 이 편집기는 지금 파일에 이어서 저장해요',
-            onclick: () => { const n = name.value.trim() || how.name(); closePopover(); toPc(how, n); } }, '내 PC 의 다른 곳에 사본 저장…'),
+            onclick: () => { const n = name.value.trim() || how.name(); closePopover(); toPc(how, n); } }, icon('pc'), '내 PC 의 다른 곳에 사본 저장…'),
     });
     name.select();
 });

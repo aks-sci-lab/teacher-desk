@@ -92,7 +92,7 @@ export function buildBar(ed) {
 
         // ① 파일 — 받기·불러오기·판 기록을 파일 이름 바로 아래 맨 위에 (선생님 12-15 "파일도 제일 위로 올려줘")
         const fileGrp = group('파일', null, row(
-            ed.saveAsBtn = tile('saveAs', '다른 폴더에', 'Alt+V', () => saveAsHwp(ed), { kind: 'named', tip: '다른 폴더에 저장 — 폴더와 이름을 골라 새 파일로. 원래 파일은 그대로 둬요' }),
+            ed.saveAsBtn = tile('saveAs', '다른 폴더에', 'Alt+V', () => saveAsHwp(ed), { tip: '다른 폴더에 저장 — 폴더와 이름을 골라 새 파일로. 원래 파일은 그대로 둬요' }),
             tile('download', '받기', '', () => ed.downloadCopy(), { tip: '지금 모양 그대로 내 PC 로 받기' }),
             tile('folder', '불러오기', 'Alt+O', () => pickLocal(), { tip: '내 PC 의 다른 한글 파일 열기' }),
             ed.verBtn = tile('history', '판 기록', '', () => ed.versionsPop(ed.verBtn), { tip: '저장할 때마다 남은 판 보기·되돌리기' }),
