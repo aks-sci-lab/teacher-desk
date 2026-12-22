@@ -24,8 +24,29 @@ export function fromHit(r) {
     return { sec: r.sectionIndex, para: r.parentParaIndex, off: r.charOffset || 0, cell: { pp: r.parentParaIndex, path } };
 }
 
+// 글자 겹침(네모 속 ✔ 등): 엔진이 화면 자리(hitTest·커서 좌표·위아래 옮기기)에서는 한 글자로 세고 글(넣기·지우기·읽기)에서는 안 셈.
+// 우리 자리의 off 는 늘 '글' 번호 → 화면 쪽 함수에 넘길 때 toView, 받을 때 fromView (2026-12-22: 커서보다 한 글자 뒤에 글이 들어가던 것)
+const OVERLAP = J(['글자 겹치기']);
+function overlaps(doc, pos) {
+    if (typeof doc.getControlCodes !== 'function') return [];
+    try {
+        const path = pos.cell?.path || [], para = pos.cell ? pos.cell.pp : pos.para;
+        return JSON.parse(doc.getControlCodes(OVERLAP)).filter(c => c.section === pos.sec && c.para === para && c.path.length === path.length
+            && c.path.every((s, i) => s.controlIndex === path[i].controlIndex && s.cellIndex === path[i].cellIndex && s.cellParaIndex === path[i].cellParaIndex))
+            .map(c => c.offset).sort((a, b) => a - b);
+    } catch { return []; }
+}
+export function toView(doc, pos) {
+    return pos.off + overlaps(doc, pos).filter(o => o < pos.off).length;   // 겹침 바로 앞뒤는 같은 글 번호 — 글은 그 앞에 들어가므로 커서도 앞에
+}
+function fromView(doc, pos) {
+    if (!pos?.off) return pos;
+    const n = overlaps(doc, pos).filter((o, i) => o + i < pos.off).length;
+    return n ? { ...pos, off: pos.off - n } : pos;
+}
+
 export function hit(doc, page, x, y) {
-    try { return fromHit(JSON.parse(doc.hitTest(page, x, y))); } catch { return null; }
+    try { return fromView(doc, fromHit(JSON.parse(doc.hitTest(page, x, y)))); } catch { return null; }
 }
 
 export function paraLen(doc, pos) {
@@ -39,8 +60,9 @@ function cellParaCount(doc, pos) {
 // 화면 자리 { pageIndex, x, y, height } (쪽 px)
 export function rect(doc, pos) {
     try {
-        return JSON.parse(pos.cell ? doc.getCursorRectByPath(pos.sec, pos.cell.pp, J(pos.cell.path), pos.off)
-            : doc.getCursorRect(pos.sec, pos.para, pos.off));
+        const off = toView(doc, pos);
+        return JSON.parse(pos.cell ? doc.getCursorRectByPath(pos.sec, pos.cell.pp, J(pos.cell.path), off)
+            : doc.getCursorRect(pos.sec, pos.para, off));
     } catch { return null; }
 }
 
@@ -268,18 +290,18 @@ function intoInner(doc, p, d, x = null) {
 // ↑ ↓: 한 줄 위·아래 (줄·문단·표 칸 경계는 엔진이 처리). prefX 는 위아래로 계속 갈 때 처음 가로 자리
 // 표 속 표 칸이면 경로판(moveVerticalByPath)으로 — 평면판은 마지막 단계만 봐서 바깥 표 칸으로 튐 (12-15)
 export function moveV(doc, pos, d, prefX = -1) {
-    const c = pos.cell ? last(pos) : null;
+    const c = pos.cell ? last(pos) : null, off = toView(doc, pos);
     try {
         const r = JSON.parse(pos.cell && pos.cell.path.length > 1
-            ? doc.moveVerticalByPath(pos.sec, pos.cell.pp, J(pos.cell.path), pos.off, d, prefX)
-            : doc.moveVertical(pos.sec, pos.cell ? 0 : pos.para, pos.off, d, prefX,
+            ? doc.moveVerticalByPath(pos.sec, pos.cell.pp, J(pos.cell.path), off, d, prefX)
+            : doc.moveVertical(pos.sec, pos.cell ? 0 : pos.para, off, d, prefX,
                 c ? pos.cell.pp : NONE, c ? c.controlIndex : NONE, c ? c.cellIndex : NONE, c ? c.cellParaIndex : NONE));
-        let p = fromHit(r);
+        let p = fromView(doc, fromHit(r));
         if (p?.cell) p = intoInner(doc, p, d, r.preferredX ?? r.x ?? null) || p;   // 표 속 표가 든 칸 문단에 닿으면 그 표 안으로
         // 표 첫 줄에서 ↑ 하면 엔진이 표를 품은 문단(글 없는 자리)을 줌 → 그 자리에서 한 번 더 옮겨 표 너머 본문으로 (한글처럼)
         if (p && !p.cell && (pos.cell || p.para !== pos.para) && holdsTable(doc, p.sec, p.para)) {
             let q = null;
-            try { q = fromHit(JSON.parse(doc.moveVertical(p.sec, p.para, 0, d, r.preferredX ?? prefX, NONE, NONE, NONE, NONE))); } catch { /* 엔진이 못 함 */ }
+            try { q = fromView(doc, fromHit(JSON.parse(doc.moveVertical(p.sec, p.para, 0, d, r.preferredX ?? prefX, NONE, NONE, NONE, NONE)))); } catch { /* 엔진이 못 함 */ }
             p = q && (q.cell || !holdsTable(doc, q.sec, q.para)) ? q : bodyStep(doc, p.sec, p.para, d < 0 ? -1 : 1);
         }
         return p ? { pos: p, prefX: r.preferredX ?? prefX } : { pos, prefX };
@@ -343,6 +365,7 @@ export function composeStyleCss({ left = '0px', top = '0px', height = 14, cp = n
     ].filter(Boolean).join(';');
 }
 
+const CODE_MARK = /^(#0066FF [↵↓∨→]|#CC3333 \[.*\])$/;   // 조판 부호 표시(Ctrl+G,C)는 글자 모양 본보기에서 뺌
 export function sampleNearestSvgStyle(pageInner, x, y, h) {
     if (!pageInner || typeof pageInner.querySelectorAll !== 'function') return null;
     const svg = pageInner.querySelector('svg');
@@ -357,7 +380,7 @@ export function sampleNearestSvgStyle(pageInner, x, y, h) {
         // 글자 기준선(y)이 커서 줄에서 먼 것은 getBBox(배치 계산) 없이 건너뜀 — 쪽에 글자가 수천 개라 자모마다 재면 느림
         const ay = parseFloat(node.getAttribute('y'));
         if (Number.isFinite(ay) && (ay < cy - yTol - hh * 2 || ay > cy + yTol + hh * 2)) continue;
-        if (!(node.textContent || '').trim()) continue;
+        if (!(node.textContent || '').trim() || CODE_MARK.test(`${node.getAttribute('fill')} ${node.textContent}`)) continue;
         let bx, by, bw, bh;
         try {
             const b = node.getBBox();
