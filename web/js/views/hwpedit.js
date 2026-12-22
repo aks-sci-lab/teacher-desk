@@ -1345,6 +1345,10 @@ class Editor {
         toast(`저장은 했지만 한글 엔진이 이 파일에 옮기지 못한 것이 있어요: ${lost}. 원본 파일은 그대로예요 — 한컴 한글에서 원본과 견주어 봐 주세요.`, 'error', 12000);
     }
 
+    lossNote() { return lossFields(this.lastLoss); }
+    // 지금 내용 그대로 파일로 ('그림 줄여서 저장'을 켰으면 줄여서) — 다른 폴더에 저장(saveas.js)
+    async fileBytes() { const d = this.bytes(); return shrinkOn() && this.ext === 'hwpx' ? (await shrinkHwpx(d)).bytes : d; }
+
     // 저장: 처음엔 새 파일(원본은 그대로), 그 뒤로는 그 파일에 이어 저장하고 판을 하나씩 남김 (0.6.57)
     async save(auto = false, note) {
         if (this.saving) { if (!auto) this.saveAgain = true; return this.saving; }
@@ -1356,7 +1360,7 @@ class Editor {
         // 0.6.60 파일 그대로 보냄 (예전 base64 JSON 은 15MB 까지만 됐음). '그림 줄여서 저장'을 켰으면 큰 그림만 줄여서
         this.saving = (async () => {
             let data = this.bytes();
-            Object.assign(fields, lossFields(this.lastLoss));   // 기록엔 빠진 것의 종류·개수만
+            Object.assign(fields, this.lossNote());   // 기록엔 빠진 것의 종류·개수만
             if (shrinkOn() && this.ext === 'hwpx') {
                 shrunk = await shrinkHwpx(data);
                 data = shrunk.bytes;

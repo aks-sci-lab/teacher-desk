@@ -44,9 +44,10 @@ export function dirChips(suggest, onPick, { max = 3, verb = '저장', now = '' }
     });
 }
 
-// anchor 옆에 폴더 고르기 창. info = { suggest: [{dir, why}], recent: [dir], dirs: [dir] }
-export function pickFolder(anchor, info, onPick, { title = '어디에 저장할까요?' } = {}) {
-    const choose = choice => { closePopover(); onPick(typeof choice === 'string' ? { dir: choice } : choice); };
+// anchor 옆에 폴더 고르기 창. info = { suggest: [{dir, why}], recent: [dir], dirs: [dir], here?: 지금 있는 폴더 }
+// head·foot = 창 위·아래에 더 넣을 것, keep = 골라도 창을 닫지 않음(받는 쪽이 닫음) — 편집기 '다른 폴더에 저장'(views/saveas.js)이 씀
+export function pickFolder(anchor, info, onPick, { title = '어디에 저장할까요?', head = null, foot = null, keep = false } = {}) {
+    const choose = choice => { if (!keep) closePopover(); onPick(typeof choice === 'string' ? { dir: choice } : choice); };
     // make: 아직 없는 추천 폴더(칩의 '+ 새 폴더')는 고르면 서버가 만들어 저장
     const row = (dir, why, make = false) => el('button.fp-row', { type: 'button',
         title: `📁 ${label(dir)}${make ? ' (새로 만들어요)' : ''}${why ? `\n${why}` : ''}`, onclick: () => choose(make ? { dir, make } : dir) },
@@ -57,7 +58,7 @@ export function pickFolder(anchor, info, onPick, { title = '어디에 저장할�
     const search = el('input.fp-find', { type: 'search', placeholder: '폴더 이름으로 찾기 (예: 교무)', 'aria-label': '폴더 이름으로 찾기' });
     const draw = () => {
         const q = search.value.trim().toLowerCase();
-        const shown = new Set([...(info.suggest || []).map(s => s.dir), ...(q ? [] : info.recent || [])]);
+        const shown = new Set([...(q || info.here == null ? [] : [info.here]), ...(info.suggest || []).map(s => s.dir), ...(q ? [] : info.recent || [])]);
         const list = (info.dirs || []).filter(d => (q ? d.toLowerCase().includes(q) : !shown.has(d)));
         clear(found, list.length
             ? list.slice(0, MAX_LIST).map(d => row(d, ''))
@@ -75,13 +76,16 @@ export function pickFolder(anchor, info, onPick, { title = '어디에 저장할�
     newName.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); if (newName.value.trim()) choose({ newName: newName.value.trim() }); } });
 
     const body = el('div.fp-body',
+        ...(head || []),
         info.suggest?.length ? el('div.fp-sec.small.muted', '추천') : null,
         ...(info.suggest || []).map(s => row(s.dir, s.why, !!s.new)),
         info.recent?.length ? el('div.fp-sec.small.muted', '최근 저장한 곳') : null,
         ...(info.recent || []).filter(d => !(info.suggest || []).some(s => s.dir === d)).map(d => row(d, '')),
+        info.here != null ? el('div.fp-sec.small.muted', '지금 있는 폴더 (이름만 바꿔 저장)') : null,
+        info.here != null ? row(info.here, '') : null,
         el('div.fp-sec.small.muted', '다른 폴더'),
         search, found,
         el('button.fp-newbtn', { type: 'button', onclick: () => { newBox.hidden = false; newName.focus(); } }, '＋ 새 폴더 만들어 저장'),
-        newBox);
+        newBox, foot);
     return openPopover(anchor, { title, body, width: 360 });
 }

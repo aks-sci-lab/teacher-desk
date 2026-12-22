@@ -238,12 +238,8 @@ def _new_name(folder, stem, ext):
     raise ApiError(400, "같은 이름의 고친 파일이 너무 많습니다")
 
 
-@api("POST", "/api/hwpedit/save", raw=True)
-def post_hwpedit_save(app, q, body):
-    """{name, data(base64), path?: 업무 폴더에서 연 원본}. 원본 옆(또는 만든 문서 폴더)에 새 파일로만 저장."""
-    name = text_field(body.get("name"), "파일 이름", 200, required=True)
-    ext = Path(name).suffix.lower()
-    need(ext in EDIT_EXTS, "한글 파일(.hwp · .hwpx)로만 저장합니다")
+def hwp_data(body, ext):
+    """화면이 보낸 한글 파일 (저장·다른 폴더에 저장 saveas.py 가 같이 씀): 크기와 파일 모양을 봄."""
     raw = body.get(RAW_KEY)
     if isinstance(raw, bytes):   # 0.6.60 파일 그대로 보낸 것 (server.read_body)
         data = raw
@@ -254,6 +250,16 @@ def post_hwpedit_save(app, q, body):
             raise ApiError(400, "저장할 내용을 읽을 수 없습니다")
     need(0 < len(data) <= MAX_EDIT_BYTES, f"저장할 파일이 비었거나 너무 큽니다 ({MAX_EDIT_BYTES // (1024 * 1024)}MB 초과)")
     need(data[:8] == HWP_MAGIC if ext == ".hwp" else data[:4] == ZIP_MAGIC, "한글 파일 모양이 아닙니다")
+    return data
+
+
+@api("POST", "/api/hwpedit/save", raw=True)
+def post_hwpedit_save(app, q, body):
+    """{name, data(base64), path?: 업무 폴더에서 연 원본}. 원본 옆(또는 만든 문서 폴더)에 새 파일로만 저장."""
+    name = text_field(body.get("name"), "파일 이름", 200, required=True)
+    ext = Path(name).suffix.lower()
+    need(ext in EDIT_EXTS, "한글 파일(.hwp · .hwpx)로만 저장합니다")
+    data = hwp_data(body, ext)
     with _SAVE_LOCK:   # 이름 고르기~파일 쓰기를 한 번에 하나씩 (연달아 저장해도 같은 이름·임시 파일이 겹치지 않게, 리뷰 반영)
         if body.get("doc") and not body.get("as_form"):
             return _save_doc(app, body, name, ext, data)
