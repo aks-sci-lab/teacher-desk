@@ -40,12 +40,19 @@ export function createHome({ openEval, openEvalAi, onDash = null }) {
         }
         st.year = st.data.year;
         st.term = st.data.term;
+        const inTerm = st.data.in_term || [];
+        if (st.pickInTerm && inTerm.length && !inTerm.includes(st.data.subject?.id)) {   // 학기를 바꾸면 그 학기 과목으로
+            st.pickInTerm = false;
+            st.subject = inTerm[0];
+            return load();
+        }
+        st.pickInTerm = false;
         if (st.data.subject) { st.subject = st.data.subject.id; remember(SUB_KEY, String(st.subject)); }
         render();
     });
 
     // ---------------------------------------------------------------- 위 한 줄
-    const addSubject = () => editSubject(null, async s => { st.subject = s.id; st.view = 'plan'; remember(VIEW_KEY, 'plan'); await load(); });   // 새 과목은 바로 계획서 보기(작년 계획서 넣기부터)
+    const addSubject = () => editSubject(null, async s => { st.subject = s.id; st.view = 'plan'; remember(VIEW_KEY, 'plan'); await load(); }, null, { year: st.year, term: st.term });   // 새 과목은 바로 계획서 보기(작년 계획서 넣기부터)
     function header() {
         const d = st.data;
         const [y0, t0] = d.now;
@@ -55,14 +62,17 @@ export function createHome({ openEval, openEvalAi, onDash = null }) {
             if (t < 1) { t = 2; y -= 1; } else if (t > 2) { t = 1; y += 1; }
             st.year = y;
             st.term = t;
+            st.pickInTerm = true;
             load();
         };
         clear(head,
             onDash ? el('button.btn.small', { type: 'button', title: '평가 브리핑으로', onclick: onDash }, '← 평가 브리핑') : null,   // 12-15 첫 화면 = 평가 브리핑(evaldash.js)
             el('h1.eh-title', '평가'),
-            el('div.eh-subjects', { role: 'tablist', 'aria-label': '과목' }, d.subjects.map(s => el('button.eh-subj', {
+            // 과목 칩 = 이 학기 과목만(12-22 "학기 구분도 필요해"). 고른 과목이 이 학기 과목이 아니면 옅게 하나 더 — 계획서를 쓰면 이 학기에 들어감
+            el('div.eh-subjects', { role: 'tablist', 'aria-label': '과목' }, d.subjects.filter(s => !d.in_term || d.in_term.includes(s.id) || s.id === d.subject?.id).map(s => el(`button.eh-subj${d.in_term && !d.in_term.includes(s.id) ? '.off-term' : ''}`, {
                 type: 'button', role: 'tab', ariaSelected: String(s.id === d.subject?.id),
-                title: s.id === d.subject?.id ? '한 번 더 누르면 과목 정보 고치기' : `${s.name} 평가 보기`,
+                title: d.in_term && !d.in_term.includes(s.id) ? `${st.year} ${st.term}학기 과목이 아니에요 — 이 학기 계획서를 쓰면 이 학기 과목이 돼요`
+                    : s.id === d.subject?.id ? '한 번 더 누르면 과목 정보 고치기' : `${s.name} 평가 보기`,
                 onclick: () => {
                     if (s.id === d.subject?.id) { editSubject(s, async () => { await load(); }, async () => { st.subject = null; await load(); }); return; }
                     st.subject = s.id;
@@ -72,7 +82,7 @@ export function createHome({ openEval, openEvalAi, onDash = null }) {
             el('button.btn.small.eh-addsub', { type: 'button', onclick: addSubject }, '+ 과목'),
             el('span.grow'),
             d.subject ? stepNav({ label: `${st.year} ${st.term}학기`, onStep: step, atToday: st.year === y0 && st.term === t0,
-                onToday: () => { st.year = y0; st.term = t0; load(); }, todayLabel: '이번 학기', prevTitle: '앞 학기', nextTitle: '다음 학기' }) : null,
+                onToday: () => { st.year = y0; st.term = t0; st.pickInTerm = true; load(); }, todayLabel: '이번 학기', prevTitle: '앞 학기', nextTitle: '다음 학기' }) : null,
             d.subject ? el('div.seg.eh-view', { role: 'group', 'aria-label': '보기' }, [['eval', '평가'], ['plan', '계획서']].map(([k, label]) => el('button', {
                 type: 'button', className: st.view === k ? 'on' : '', ariaPressed: String(st.view === k),
                 onclick: () => { st.view = k; remember(VIEW_KEY, k); render(); },
@@ -272,6 +282,7 @@ export function createHome({ openEval, openEvalAi, onDash = null }) {
     }
 
     // 평가 브리핑 [+ 과목]으로 더한 과목을 바로 보여 줌 (2026-12-16 설문 시뮬레이션: 더한 뒤에도 앞 과목이 보였음)
-    const select = id => { st.subject = id; st.view = 'plan'; remember(SUB_KEY, String(id)); remember(VIEW_KEY, 'plan'); };
+    const select = (id, y, t) => { st.subject = id; if (y && t) { st.year = y; st.term = t; }   // 브리핑에서 보던 학기 그대로
+        st.view = 'plan'; remember(SUB_KEY, String(id)); remember(VIEW_KEY, 'plan'); };
     return { node, refresh: () => load(), select };
 }

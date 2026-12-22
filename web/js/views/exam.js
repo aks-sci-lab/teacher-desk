@@ -147,7 +147,7 @@ function openExamTab() {
             };
             const openEval = (id, st) => wb.openDraft(id, st);
             const home = createHome({ openEval, openEvalAi, onDash: () => showHome('dash') });
-            const dash = createDash({ openEval, openWs: ws => openEvalAi(ws), openPlan: sid => { if (sid) home.select(sid); showHome('plan'); } });
+            const dash = createDash({ openEval, openWs: ws => openEvalAi(ws), openPlan: (sid, y, t) => { if (sid) home.select(sid, y, t); showHome('plan'); } });
             clear(pane, dash.node, home.node, wb.node);
             wb.node.hidden = true;
             showHome();

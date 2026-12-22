@@ -208,7 +208,9 @@ def _qint(q, key):
 @api("GET", "/api/evalhome")
 def evalhome(app, q, body):
     """평가 홈: 과목 칩·고른 과목의 학기 계획서·영역 줄(붙은 평가의 4단계)·빈 곳 점검·계획서에 안 붙은 평가."""
-    return _plan(evalplan.home, app.db, _qint(q, "subject"), _qint(q, "year"), _qint(q, "term"))
+    r = _plan(evalplan.home, app.db, _qint(q, "subject"), _qint(q, "year"), _qint(q, "term"))
+    r["in_term"] = [s["id"] for s in evalterm.subjects_in(app.db, r["year"], r["term"])]   # 과목 칩은 이 학기 과목만(12-22 학기 구분)
+    return r
 
 
 @api("POST", "/api/evalplan/subject")

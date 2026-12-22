@@ -231,7 +231,7 @@ export function createDash({ openEval, openWs, openPlan }) {
         const item = (label, note, fn, danger = false) => el(`button.ed-pop-item${danger ? '.danger' : ''}`, { type: 'button',
             onclick: () => { closePopover(); fn(); } }, el('b', label), note ? el('span.small.muted', note) : null);
         openPopover(anchor, { title: name, width: 300, body: el('div.ed-pop-list',
-            item('계획서 열기', `${termName()} 평가계획서`, () => openPlan(sid)),
+            item('계획서 열기', `${termName()} 평가계획서`, () => openPlan(sid, st.year, st.term)),
             item('과목 정보 고치기', '이름·학년·반·공동 교사', () => fixSubject(sid)),
             many ? item(`${termName()}에서 빼기`, '다른 학기 계획서는 그대로', () => leaveTerm(sid, name)) : null,
             item('과목 지우기', many ? '모든 학기에서 · 30일 안 되돌리기' : '30일 안 되돌리기', () => dropSubject(sid, name), true)) });
@@ -252,14 +252,14 @@ export function createDash({ openEval, openWs, openPlan }) {
                     onclick: () => openSeteuk({ subject: { id: sid, name: g.subject }, year: st.year, term: st.term }) }, '세특 쓰기') : null),
             el('div.eb-sub-evs', g.cards.map(c => evBlock(c, lines(g), depth(g))),
                 sid ? el('button.eb-add-ev', { type: 'button', title: '이 과목 평가계획서에 수행평가 줄을 더하면 여기에 칸이 생겨요',
-                    onclick: () => openPlan(sid) }, el('b', '+'), el('span', '평가 추가')) : null));
+                    onclick: () => openPlan(sid, st.year, st.term) }, el('b', '+'), el('span', '평가 추가')) : null));
     }
 
     // 이 학기 칸이 아직 없는 과목: 다음 차례(평가계획서 쓰기)로 바로 가는 줄
     function todoRow(t) {
         return el('section.eb-sub.eb-todo',
             nameBox(t.id, t.name, t.grade || ''),
-            el('div.eb-sub-evs', el('button.eb-add-ev.wide', { type: 'button', onclick: () => openPlan(t.id) },
+            el('div.eb-sub-evs', el('button.eb-add-ev.wide', { type: 'button', onclick: () => openPlan(t.id, st.year, st.term) },
                 el('b', `${st.term}학기 평가계획서 쓰기 ›`),
                 el('span', '계획서에 내 수행평가 줄을 넣으면 여기에 반별 진행이 보여요'))));
     }
@@ -331,7 +331,7 @@ export function createDash({ openEval, openWs, openPlan }) {
     }
 
     // ---------------------------------------------------------------- 위 한 줄
-    const addSubject = () => editSubject(null, s => openPlan(s?.id), null, { year: st.year, term: st.term });   // 보고 있는 학기의 과목으로
+    const addSubject = () => editSubject(null, s => openPlan(s?.id, st.year, st.term), null, { year: st.year, term: st.term });   // 보고 있는 학기의 과목으로
     function header() {
         const d = st.data;
         const [y0, t0] = d.now;
