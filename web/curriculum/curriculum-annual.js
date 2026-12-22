@@ -324,10 +324,16 @@ function buildAnnualCurriculumDataLayout(cohorts, schoolYear) {
   // 양식(머리글·소계) 서식 번호는 Y 서식 표를 그대로 앞에 둔다.
   for (const descriptor of base.template.format?.styleTable || []) formats.add(descriptor);
   const keyed = (source) => {
+    // 같은 과목이 두 행(예: 3-1 택5와 3-2 택5의 '심화 영어')이면 둘째 행은 '과목@2' → 전학년 편제표에서도 두 행이 남는다.
     const map = new Map();
+    source.keys = new Map();
     for (const subject of planDataSubjects(source.data)) {
-      const key = annualRowKey(subject);
-      if (key && !map.has(key)) map.set(key, subject);
+      const name = annualRowKey(subject);
+      if (!name) continue;
+      let key = name;
+      for (let count = 2; map.has(key); count++) key = `${name}@${count}`;
+      map.set(key, subject);
+      source.keys.set(subject.id, key);
     }
     return map;
   };
@@ -338,7 +344,7 @@ function buildAnnualCurriculumDataLayout(cohorts, schoolYear) {
   const slotByKey = new Map();
   const addSlot = (slot, index = slots.length) => { slots.splice(index, 0, slot); slotByKey.set(slot.key, slot); };
   for (const subject of planDataSubjects(base.data)) {
-    const key = annualRowKey(subject);
+    const key = base.keys.get(subject.id);
     if (!key || slotByKey.has(key)) continue;
     const fields = new Set([1, 2, 3].flatMap((grade) => annualGradeContent(base.data, subject, grade)));
     addSlot({ key, y: subject, fields, division: planDataDivision(subject.category), area: planDataKey(subject.area), category: planDataKey(subject.category) });
@@ -351,7 +357,7 @@ function buildAnnualCurriculumDataLayout(cohorts, schoolYear) {
     for (const subject of planDataSubjects(source.data)) {
       const content = annualGradeContent(source.data, subject, grade);
       if (!content.length) continue;
-      const sourceKey = annualRowKey(subject);
+      const sourceKey = source.keys.get(subject.id);
       const division = planDataDivision(subject.category), area = planDataKey(subject.area), category = planDataKey(subject.category);
       const existing = slotByKey.get(sourceKey);
       const conflicts = existing && existing.division && division && existing.division !== division;
@@ -364,7 +370,7 @@ function buildAnnualCurriculumDataLayout(cohorts, schoolYear) {
       const group = (source.data.groups || []).find((item) => item.members.includes(subject.id) && item.fields.some((field) => content.includes(field)));
       if (group) {
         const placed = group.members.map((id) => source.data.subjects.find((item) => item.id === id)).filter(Boolean)
-          .map((member) => slots.findIndex((slot) => slot.key === annualRowKey(member))).filter((index) => index >= 0);
+          .map((member) => slots.findIndex((slot) => slot.key === source.keys.get(member.id))).filter((index) => index >= 0);
         if (placed.length) after = Math.max(...placed);
       }
       const field = content.find((item) => item !== "note");

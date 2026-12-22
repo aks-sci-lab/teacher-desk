@@ -12,6 +12,7 @@ import { hookUploads } from '../uploadpick.js';
 // 백업 되살리기·코드 파일 칸은 뺌.
 const CUR_UPLOADS = [
     [/^curriculumPlanInput$/, 'cur-plan', '어떤 편제표를 올릴까요?'],
+    [/^curriculumMinutesInput$/, 'cur-minutes', '어떤 협의록을 올릴까요?'],
     [/^hoursPreviousUploadInput/, 'cur-hours', '어떤 교사 시수표를 올릴까요? (작년 것 먼저)'],
     [/^(classSectionsAssignImport|classSectionsClassMap)$/, 'cur-sections', '어떤 반 배정표를 올릴까요?'],
     [/^classSectionsTeacherImport$/, 'cur-teachers', '어떤 교사 명단을 올릴까요?'],
@@ -40,6 +41,23 @@ export function openCurriculumRestore(name) {
     showView('curriculum');
 }
 
+// AI 채팅 '지금 화면 같이 보내기'가 읽을 글(열어 둔 편제표 + 점검표 결과, web/curriculum/ai-text.js).
+// 같은 주소면 그때 바로 부르고, 웹 화면은 다른 주소라 창이 미리 보내 준 글을 씀.
+function curriculumAiText(frame) {
+    let cached = '';
+    if (IS_WEB) {
+        const origin = new URL(curUrl(), location.href).origin;
+        const onMessage = e => {
+            if (!frame.isConnected) { removeEventListener('message', onMessage); return; }   // 닫힌 칸
+            if (e.source === frame.contentWindow && e.origin === origin && e.data?.type === 'curriculum-ai-text') cached = String(e.data.text || '');
+        };
+        addEventListener('message', onMessage);
+        frame.addEventListener('load', () => { cached = ''; frame.contentWindow?.postMessage({ type: 'curriculum-ai-text?' }, origin); });
+        return () => cached;
+    }
+    return () => { try { return frame.contentWindow.curriculumAiText?.() || ''; } catch { return ''; } };
+}
+
 export function openCurriculum() {
     let hostPane = null;
     return openTab({
@@ -64,6 +82,7 @@ export function openCurriculum() {
                 allow: 'local-network-access; loopback-network',
                 onload: () => { try { hookUploads(frame.contentDocument, curUploadKind); } catch { /* 다른 주소면 건너뜀 */ } },
             });
+            frame.aiText = curriculumAiText(frame);
             const bar = el('div.cur-bar',
                 el('div.cur-bar-left',
                     el('b', '교육과정 관리'),

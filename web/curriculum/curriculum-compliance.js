@@ -1022,6 +1022,24 @@ function planComplianceAppRules() {
   return undefined;
 }
 
+// 전학년 편제표 점검: 어느 입학생 편제표에서 왔는지와 2022 개정 학년만 보도록 하는 칸
+function planComplianceAnnualContext(annualYear) {
+  const sources = [1, 2, 3].map((grade) => {
+    const year = String(Number(annualYear) - grade + 1);
+    const source = planCompliancePlan(`cohort:${year}`);
+    return { grade: String(grade), year, key: `cohort:${year}`, layout: source?.layout || null,
+      available: Boolean(source?.layout?.planData), revision: source?.layout ? planComplianceRevision(source.layout, year).revision : Number(year) >= 2025 ? "2022" : "2015" };
+  });
+  const annual = { grades: sources.filter((source) => source.revision === "2022").map((source) => source.grade) };
+  const sections = {};
+  for (const source of sources) {
+    for (const subject of source.layout?.planData?.subjects || []) {
+      if (subject?.planSectionManual) sections[planComplianceRowKey(subject.name)] = subject.planSection;
+    }
+  }
+  return { annual, sections, sources };
+}
+
 const planComplianceCache = new WeakMap();
 // 편제표별 점검 결과(편제표 데이터·기준값·위계 규칙이 같으면 다시 계산하지 않는다). fresh: 캐시를 버리고 지금 데이터로 다시 계산(다시 점검·내보내기).
 function planComplianceFor(key, { fresh = false } = {}) {
@@ -1031,21 +1049,7 @@ function planComplianceFor(key, { fresh = false } = {}) {
   const settings = planComplianceCurrentSettings();
   const rules = planComplianceAppRules();
   let annual = null, sections = null, sources = null;
-  if (plan.type === "annual") {
-    sources = [1, 2, 3].map((grade) => {
-      const year = String(Number(plan.year) - grade + 1);
-      const source = planCompliancePlan(`cohort:${year}`);
-      return { grade: String(grade), year, key: `cohort:${year}`, layout: source?.layout || null,
-        available: Boolean(source?.layout?.planData), revision: source?.layout ? planComplianceRevision(source.layout, year).revision : Number(year) >= 2025 ? "2022" : "2015" };
-    });
-    annual = { grades: sources.filter((source) => source.revision === "2022").map((source) => source.grade) };
-    sections = {};
-    for (const source of sources) {
-      for (const subject of source.layout?.planData?.subjects || []) {
-        if (subject?.planSectionManual) sections[planComplianceRowKey(subject.name)] = subject.planSection;
-      }
-    }
-  }
+  if (plan.type === "annual") ({ annual, sections, sources } = planComplianceAnnualContext(plan.year));
   const signature = JSON.stringify([settings, rules, annual, sections, plan.year, plan.type]);
   const cached = planComplianceCache.get(plan.layout.planData);
   let report;

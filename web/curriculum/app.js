@@ -4057,6 +4057,7 @@
       if (typeof syncCurriculumDataControls === "function") syncCurriculumDataControls(state.curriculumImportedLayout);
       renderCurriculumCohortUploads();
       if (typeof renderPlanHistoryButton === "function") renderPlanHistoryButton();
+      if (typeof renderClosedButtons === "function") renderClosedButtons();
       if (typeof ensureCurriculumHiddenRows === "function") ensureCurriculumHiddenRows();
       $("#undoCurriculumEdit").disabled = !state.curriculumUndoStack.length;
       $("#clearCurriculumPlan").disabled = (!state.curriculumImportedLayout && !state.curriculumPlan.length) || isDerivedAnnualPlan();
@@ -5750,7 +5751,7 @@
     }
 
     // 그 학년도 1·2·3학년 입학생의 3개년 편제표에서 학년별 열을 가져와 전학년 편제표를 만든다.
-    function buildAnnualPlan(year, { confirmed = false } = {}) {
+    function buildAnnualPlan(year, { confirmed = false, closed = state.curriculumAnnualPlans?.[year]?.importedLayout?.closedCourses || [] } = {}) {
       const normalized = String(year || "").trim();
       if (!/^\d{4}$/.test(normalized) || !annualPlanYears().includes(normalized)) {
         status.style.color = "#a44939";
@@ -5772,7 +5773,9 @@
           .then((ok) => { if (ok) switchCurriculumAnnualPlan(normalized, true, { confirmed: true }); });
         return false;
       }
-      const layout = buildAnnualCurriculumLayout(cohorts, normalized);
+      // 폐강 과목(closed-courses.js)은 다시 만들어도 뺀 채로 둔다.
+      const layout = buildAnnualCurriculumLayout(annualClosedCohorts(cohorts, normalized, closed), normalized);
+      if (closed.length) layout.closedCourses = closed;
       if (typeof ensureCurriculumPlanData === "function") ensureCurriculumPlanData(layout);
       if (typeof curriculumDataApplyCrossSplits === "function") curriculumDataApplyCrossSplits(layout);
       const plan = curriculumPlanFromLayout(layout, `${normalized} 전학년 편제표`, []);
