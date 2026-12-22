@@ -3,6 +3,7 @@
 // - 추천 · 최근 저장한 곳 · 이름으로 찾기 · 새 폴더 만들기 순서. 고르면 onPick({ dir }) 또는 onPick({ newName }) 을 부르고 닫힙니다.
 // - dirChips: 추천 폴더를 작은 칩으로 (F2 12-08). 쪽지 첨부 저장·한글 편집기 '업무 폴더로'가 같이 씀 (모양은 desk.css .dirchip)
 import { el, clear } from './ui.js';
+import { icon } from './icons.js';
 import { openPopover, closePopover } from './popover.js';
 
 const label = d => (d ? d.replace(/\//g, ' › ') : '업무 폴더 맨 위');
@@ -51,7 +52,7 @@ export function pickFolder(anchor, info, onPick, { title = '어디에 저장할�
     // make: 아직 없는 추천 폴더(칩의 '+ 새 폴더')는 고르면 서버가 만들어 저장
     const row = (dir, why, make = false) => el('button.fp-row', { type: 'button',
         title: `📁 ${label(dir)}${make ? ' (새로 만들어요)' : ''}${why ? `\n${why}` : ''}`, onclick: () => choose(make ? { dir, make } : dir) },
-        el('span.fp-name', make ? '＋ ' : '📁 ', el('b', label(dir)), make ? el('span.small.muted', ' 새 폴더') : null),
+        el('span.fp-name', icon(make ? 'plus' : 'folder'), el('b', label(dir)), make ? el('span.small.muted', ' 새 폴더') : null),
         why ? el('span.fp-why.small.muted', why) : null);
 
     const found = el('div.fp-list');
@@ -85,7 +86,7 @@ export function pickFolder(anchor, info, onPick, { title = '어디에 저장할�
         info.here != null ? row(info.here, '') : null,
         el('div.fp-sec.small.muted', '다른 폴더'),
         search, found,
-        el('button.fp-newbtn', { type: 'button', onclick: () => { newBox.hidden = false; newName.focus(); } }, '＋ 새 폴더 만들어 저장'),
+        el('button.fp-newbtn', { type: 'button', onclick: () => { newBox.hidden = false; newName.focus(); } }, icon('plus'), '새 폴더 만들어 저장'),
         newBox, foot);
     return openPopover(anchor, { title, body, width: 360 });
 }

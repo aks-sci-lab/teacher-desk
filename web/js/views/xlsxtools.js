@@ -59,7 +59,7 @@ export function buildPanel(ed) {
         if (f) await (await import('./xlsxedit.js')).openLocalXlsxFile(f);
     }) });
     const fileGrp = group('파일', null, row(
-        ed.saveAsBtn = toolBtn('saveAs', '다른 폴더에', 'F12', () => saveAsXlsx(ed), { kind: 'named', tip: '다른 폴더에 저장 — 폴더와 이름을 골라 새 파일로. 원래 파일은 그대로 둬요' }),
+        ed.saveAsBtn = toolBtn('saveAs', '다른 폴더에', 'F12', () => saveAsXlsx(ed), { tip: '다른 폴더에 저장 — 폴더와 이름을 골라 새 파일로. 원래 파일은 그대로 둬요' }),
         ed.exportBtn = toolBtn('download', '받기', '', () => ed.exportFile(), { tip: '지금 모양 그대로 내 PC 로 받기' }),
         toolBtn('folder', '불러오기', '', () => localIn.click(), { tip: '내 PC 의 다른 엑셀 파일 열기' }), localIn,
         ed.verBtn = Object.assign(toolBtn('history', '판 기록', '', () => openVersions(ed),   // 옛 판은 업무 폴더 파일만 남음 → 다른 파일은 흐리게(까닭 풍선)
