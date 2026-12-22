@@ -11,8 +11,8 @@ import { api } from '../api.js';
 import { el, clear, toast, guarded, dayLabel, ddayInfo, debounce, whenLabel } from '../ui.js';
 import { composer, fileMark, newDraft, PERSON_TYPE, personKey } from './msgcompose.js';
 import { on } from '../shell.js';
-import { reportTask } from './inbox.js';
-import { makeDocFrom } from '../docmake.js';
+import { dueText } from './inbox.js';
+import { makeDocFromItem } from '../docmake.js';
 import { memoSource } from '../memoctx.js';
 import { bindDropZone } from '../filedrag.js';
 import { setPicked } from '../picks.js';
@@ -325,8 +325,8 @@ async function renderDetail(box) {
                     onclick: () => startWrite([who[0]]),
                 }, '✉ 새 쪽지') : null,
                 // 선생님 12-08 "메신저에서 메신저 내용으로 이 기능": 새 한글 문서를 열고 AI 가 이 쪽지 내용으로 쓴 글을 바로 넣음 (docmake.js)
-                el('button.btn', { title: '새 한글 문서를 열고, AI 가 이 쪽지 내용으로 쓴 회신·보고 글을 바로 넣어요 (넣은 뒤 [↩ 되돌리기] 됨). 첨부 양식이 있으면 양식을 열어 [🪄 쪽지 내용으로 빈칸 채우기]',
-                    onclick: guarded(async () => { pop.classList.add('behind'); await makeDocFrom(memoSource(it), { task: reportTask(it) }); }) },
+                el('button.btn', { title: 'AI 가 이 쪽지(와 붙임)를 읽고 회신·보고서·계획서 등을 한글 문서로 써서 열어요. 첨부 양식이 있으면 양식을 열어 [🪄 쪽지 내용으로 채우기]',
+                    onclick: guarded(() => makeDocFromItem(memoSource(it), { due: dueText(it), before: () => pop.classList.add('behind') })) },
                 '📝 쪽지로 문서 만들기'),
                 it.status === 'done'
                     ? el('button.btn', { onclick: guarded(async () => { await api.patch(`/api/items/${id}`, { status: 'read' }); await loadMemos(); render(); }) }, '↺ 다시 할 일로')

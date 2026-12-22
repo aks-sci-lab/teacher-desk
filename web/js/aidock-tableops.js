@@ -3,6 +3,7 @@
 // 안 되는 고치기(표 모양이 틀어짐·없는 줄)는 까닭을 적고 체크를 꺼 둠. 계획은 web/js/hwp/tableplan.js, 카드는 aidock-docput.js.
 import { el, clear } from './ui.js';
 import { describe } from './hwp/tableplan.js';
+import { tableTitle } from './hwp/docparts.js';
 
 const MAX_ROWS = 14, MAX_COLS = 8;
 
@@ -31,7 +32,7 @@ export function opsSection(helper, map, ops, { getPlan, onCount }) {
         status.set(i, { why, chk, item: null });
         const area = op.op === 'write' ? el('textarea.dock-put-text', { rows: 1, value: op.text, oninput: () => { op.text = area.value; fit(area); later(); } }) : null;
         if (area) requestAnimationFrame(() => fit(area));
-        const item = el('div.dock-put-item', el('div.dock-put-head', el('label.check', chk, el('b', `표 ${op.table} · ${describe(op)}`))), why, area);
+        const item = el('div.dock-put-item', el('div.dock-put-head', el('label.check', chk, el('b', `${tableTitle(map, op.table)} · ${describe(op)}`))), why, area);
         status.get(i).item = item;
         return item;
     });
@@ -47,7 +48,7 @@ export function opsSection(helper, map, ops, { getPlan, onCount }) {
             s.why.classList.toggle('err', !!s.why.textContent);
             if (err && op.on !== false) { op.on = false; s.chk.checked = false; s.item.classList.add('off'); onCount(); }
         });
-        clear(grids, ...pv.tables.map(miniTable));
+        clear(grids, ...pv.tables.filter(t => ops.some(o => o.table === t.name)).map(t => miniTable({ ...t, name: tableTitle(map, t.name) })));   // 글만 바뀌는 표는 위 목록으로 충분
     };
     function later() { clearTimeout(timer); timer = setTimeout(refresh, 250); }
     const node = el('div.dock-put-ops',

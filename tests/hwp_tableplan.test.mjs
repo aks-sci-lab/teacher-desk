@@ -100,3 +100,16 @@ test('고치기 쉬운 말 (엔진 없이)', () => {
     assert.equal(TP.describe({ op: 'merge', row: 1, col: 1, row2: 1, col2: 3 }), '1줄 1칸~1줄 3칸 합치기');
     assert.equal(TP.describe({ op: 'split', row: 2, col: 2, rows: 1, cols: 2 }), '2줄 2칸 1줄 × 2칸으로 나누기');
 });
+
+test('표 고치기가 60개를 넘어도 빠지지 않고, 빈 글이면 칸·줄을 비움 (12-22)', { skip: !dir && 'RHWP_DIR 없음' }, async () => {
+    const doc = await open(false);
+    const map = TP.docMap(doc, slotsOf(doc));
+    const cell = map.entries.find(e => e.text === 'AI 실험'), last = map.entries.find(e => e.text === '끝 줄');
+    const ops = Array.from({ length: 70 }, (_, i) => ({ table: 'T1', op: 'write', row: 3, col: 2, text: `글 ${i + 1}` }));
+    TP.runPlan(doc, map, { items: [{ id: cell.id, text: '' }, { id: last.id, text: '' }], ops });
+    const now = TP.docMap(doc, slotsOf(doc));
+    const at = (r, c) => now.entries.find(e => e.table === 'T1' && e.row === r && e.col === c).text;
+    assert.equal(at(2, 1), '글 70');
+    assert.equal(at(1, 1), '');
+    assert.ok(!now.entries.some(e => e.text === '끝 줄'));
+});

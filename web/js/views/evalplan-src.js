@@ -3,7 +3,7 @@
 //   표에서 영역·비율을 규칙으로 읽어 줌. 한글 파일은 화면을 바꾸지 않고 오른쪽 떠 있는 문서 창에서 열림.
 // - 미리 보기 팝업에서 넣을 줄만 체크 → [n줄 넣기](빈 표) / [아래에 더하기]·[지금 줄 바꾸기](줄이 있을 때). 못 읽으면 [AI 로 읽기].
 // - 넣은 줄은 표에서 왼쪽 파란 띠 + '파일에서'·'AI' 표시. 선생님이 줄을 고치면 표시가 없어짐(서버 desk/evalplan_src.py).
-// - 기준은 계획서 표. 표의 값으로 학교 양식 빈칸을 채워 결재용 파일 만들기는 다음 PR(문서 작성 [🪄 빈칸 모두 채우기]).
+// - 기준은 계획서 표. 표의 값으로 학교 양식 빈칸을 채워 결재용 파일 만들기는 다음 PR(문서 작성 [🪄 양식 채우기]).
 import { api } from '../api.js';
 import { el, toast, guarded, oneAtATime, modal, askConfirm, emptyState } from '../ui.js';
 import { openUploadPick } from '../uploadpick.js';

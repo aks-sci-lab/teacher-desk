@@ -8,6 +8,9 @@
 2026-12-15 선생님 "좌표에만 의존하는 것 같아 … 양식과 첨부 내용의 표가 일치하지 않아도 분석해서 채워넣을 수 있도록해",
 "AI가 표 양식도 수정할 수 있게해": 칸 지도가 표 모양 그대로(표 T1·줄마다 #번호, 합친 칸·표 안의 표 — web/js/hwp/tableplan.js)
 오고, AI 는 머리글 뜻으로 칸을 맞추며, 표 고치기(ops: 줄·칸 넣기/지우기·합치기·나누기·너비·높이·배경·테두리·새 칸 글)도 낼 수 있음.
+2026-12-22 '문서 만들기 창 하나로' 첫 단계: ① 빈칸만이 아니라 '바꿀 곳'(빈칸·예시 글·○○ 같은 자리 표시·지울 표시, kind)
+② 참고 자료는 docmaterials 가 고르고(양식 자신·사본 뺌) 쓴 자료를 화면에 돌려줌 ③ 긴 문서는 화면이 구역으로 나눠 차례로 부름
+(part — 앞에서 채운 것 sofar 를 같이 받아 날짜·이름이 어긋나지 않게).
 """
 
 import json
@@ -15,11 +18,15 @@ import re
 import threading
 from datetime import date
 
-from . import ai
+from . import ai, docmaterials
 
 MAX_ITEMS = 60
 MAX_OPS = 40
 MAX_TEXT = 4000
+MAX_TOKENS = 6000
+CELLS_MAX = 16000        # 화면이 이보다 짧게 나눠 보냄(web/js/hwp/docparts.js). 넘으면 자른 것을 알림
+DOC_MAX = 20000          # 나눠 불러도 문서 글은 통째로(외부 AI). 이 PC 의 작은 AI 에는 화면이 짧은 개요를 보냄
+KINDS = {"blank", "sample", "mark", "remove", "edit"}   # 빈칸 · 예시 글 · 자리 표시 · 지움 · 부탁한 고침
 OPS = {"add_rows", "delete_rows", "add_cols", "delete_cols", "merge", "split", "width", "height", "fill", "border", "write"}
 _OP_NUMS = ("after", "count", "from", "to", "row", "col", "row2", "col2", "rows", "cols")
 _OP_WORDS = {"line": {"solid", "dash", "dot", "double", "none"}, "thick": {"thin", "normal", "thick"},
@@ -27,7 +34,7 @@ _OP_WORDS = {"line": {"solid", "dash", "dot", "double", "none"}, "thick": {"thin
 _LOCK = threading.Lock()
 
 SYSTEM = (
-    "너는 학교 문서(한글 hwp) 작성 도우미다. 앞서 한 답을 문서의 알맞은 칸에 나눠 넣을 계획만 JSON 으로 낸다. "
+    "너는 학교 문서(한글 hwp) 작성 도우미다. 문서의 알맞은 칸에 넣을 글의 계획만 JSON 으로 낸다. "
     "설명·인사·코드 울타리 없이 JSON 하나만 답한다."
 )
 
@@ -63,7 +70,7 @@ PROMPT = """[할 일]
 {rules}
 [답 모양] {{"items": [{{"id": 12, "text": "넣을 글"}}], "ops": [], "note": "확인할 점(없으면 빈 글)"}}
 
-[문서] {doc}
+[문서] {doc}{part}
 [선생님 질문]
 {question}
 
@@ -75,27 +82,34 @@ PROMPT = """[할 일]
 """
 
 FILL_PROMPT = """[할 일]
-이 한글 문서(양식)를 처음부터 끝까지 읽고 무엇을 쓰는 문서인지 파악한 뒤, 비어 있는 칸을 알맞게 채울 계획을 낸다.
-- '문서 칸 지도'에서 (빈칸)인 칸 가운데 채워야 할 칸만 #번호로 고른다. '학년 반:'처럼 이름 뒤 값이 빈 칸도 빈칸이다(그 칸 전체 글을 '학년 반: 2학년 3반'처럼). 머리 칸·장식 칸·일부러 비워 둔 칸(서명·도장 자리)은 고르지 않는다.
-- 문서의 다른 칸·문장·선생님 요청·[내 정보]·[관련 자료](업무 폴더의 작년 문서 등)에서 알 수 있는 내용으로 쓴다. 날짜·학년도는 [내 정보]의 오늘을 기준으로. 자료에 없는 날짜·이름·숫자는 지어내지 말고 '(확인 필요)'라고 쓴다.
+이 한글 문서(양식)를 읽고 무엇을 쓰는 문서인지 파악한 뒤, 우리 학교 문서로 완성하려면 '바꿀 곳'에 넣을 글을 낸다.
+- 바꿀 곳은 '문서 칸 지도'에서 #번호로 고르고 kind 를 붙인다.
+  · blank: (빈칸). '학년 반:'처럼 이름 뒤 값이 빈 칸도 빈칸이다(그 칸 전체 글을 '학년 반: 2학년 3반'처럼).
+  · sample: 양식을 만든 곳이 보기로 넣어 둔 예시 글·예시 숫자('(예시)'·'[작성예시]' 표시가 있거나, 그 표의 다른 칸이 예시인 것). 우리 내용으로 바꾼다.
+  · mark: ○○·◯◯·OO·XX·'20  .  .  .' 같은 자리 표시가 든 글. 표시만 바꾸고 나머지 글은 그대로 둔 칸 전체 글을 쓴다.
+  · remove: 다 쓴 문서에 남으면 안 되는 '(예시)'·'[작성예시]'·작성 요령 글. 표시만 지울 때는 나머지 글을 text 에, 통째로 지울 때는 text 를 "" 로.
+  · edit: 선생님이 고쳐 달라고 한 곳.
+- 머리 칸(열 이름·줄 이름)·장식 칸·일부러 비워 둔 칸(서명·도장·결재 자리), 이미 우리 학교 실제 내용으로 보이는 글, 모든 학교에 똑같은 규정·안내 글은 고르지 않는다.
+- 문서의 다른 칸·선생님 요청·[내 정보]·[관련 자료]에서 알 수 있는 내용으로 쓴다. 날짜·학년도는 [내 정보]의 오늘을 기준으로.
+- 자료에 없는 날짜·이름·숫자는 지어내지 말고 '(확인 필요)'라고 쓴다. 예시 숫자도 근거가 없으면 '(확인 필요)'로 바꾼다. 예시 값을 우리 값인 것처럼 남기지 않는다.
+- 해당하는지 알 수 없는 ✔ 표시·사진 자리는 고르지 말고 note 에 무엇이 필요한지 적는다.
 - 마크다운 기호(**, #, `, - 목록 표시)는 쓰지 않는다. 줄을 나눌 곳은 \\n 으로.
-- 같은 열 다른 칸의 모양을 그대로 따른다(글머리 기호 ∘·◦·-·○, 줄 나눔, 끝맺음 말투).
-- 이미 글이 든 칸은 고르지 않는다. 채울 곳이 확실하지 않으면 빼고 note 에 적는다.
+- 같은 열 다른 칸의 모양을 그대로 따른다(글머리 기호 ∘·◦·-·○, 줄 나눔, 끝맺음 말투). 채울 곳이 확실하지 않으면 빼고 note 에 적는다.
 - 선생님 요청이 표 모양 고치기를 말하면 ops 로 낸다.
 
 {rules}
-[답 모양] {{"items": [{{"id": 12, "text": "넣을 글"}}], "ops": [], "note": "확인할 점(없으면 빈 글)"}}
+[답 모양] {{"items": [{{"id": 12, "kind": "blank", "text": "넣을 글"}}], "ops": [], "note": "확인할 점·더 필요한 자료(없으면 빈 글)"}}
 
-[문서] {doc}
+[문서] {doc}{part}
 [선생님 요청]
 {question}
 
 [내 정보]
 {me}
 
-[관련 자료] (업무 폴더에서 이 문서와 비슷한 파일의 관계있는 줄)
+[관련 자료] (선생님이 붙인 파일·쪽지 붙임·업무 폴더의 비슷한 문서에서 관계있는 줄. 다른 해 자료의 날짜·숫자는 그대로 옮기지 않는다)
 {materials}
-
+{sofar}
 [문서 전체 글]
 {doc_text}
 
@@ -125,9 +139,19 @@ def strip_md(text):
     return "\n".join(out).strip("\n")
 
 
-def build_prompt(doc, question, answer, cells):
+def part_line(part):
+    """긴 문서를 나눠 부를 때: 지금 몇째 부분인지 (n = [지금, 모두], title = 그 부분 제목)."""
+    if not part:
+        return ""
+    now, total = part["n"]
+    title = f" 「{part['title']}」" if part.get("title") else ""
+    return (f"\n[지금 볼 부분] 긴 문서라 {total}부분으로 나눠 차례로 본다. 이번은 {now}번째{title}이다. 아래 칸 지도에 있는 #번호만 고르고, "
+            "이 부분에 넣을 것이 없으면 items 를 빈 목록으로 낸다. '(이어서)' 표는 앞부분에 이어지는 같은 표이고 줄 번호도 그대로다.")
+
+
+def build_prompt(doc, question, answer, cells, part=None):
     return PROMPT.format(rules=TABLE_RULES.format(), doc=doc or "(이름 없음)", question=(question or "").strip()[:2000] or "(없음)",
-                         answer=(answer or "").strip()[:8000], cells=cells.strip()[:16000])
+                         part=part_line(part), answer=(answer or "").strip()[:20000], cells=cells.strip()[:CELLS_MAX])
 
 
 def my_info(config, today=None):
@@ -144,29 +168,38 @@ def my_info(config, today=None):
     return "\n".join(rows)
 
 
-def related_materials(db, doc, question, limit=3):
-    """업무 폴더 색인에서 이 문서(이름·요청)와 비슷한 파일의 관계있는 줄. 색인이 없으면 빈 글."""
-    from . import folderdoc
-    task = f"{doc or ''} {question or ''}".strip()
-    try:
-        files = [f["path"] for f in folderdoc.search(db, task, limit=limit, one_copy=True)]
-        if not files:
-            return ""
-        return folderdoc.compact_materials(db, files, task, [s["name"] for s in db.students()])
-    except Exception:   # noqa: BLE001 — 자료가 없어도 빈칸 채우기는 그대로
-        return ""
+def build_fill_prompt(doc, question, doc_text, cells, me="", materials="", part=None, sofar=""):
+    sofar = f"\n[앞부분에서 이미 정한 것] (날짜·이름·숫자를 이것과 맞춘다)\n{sofar.strip()[:3000]}\n" if (sofar or "").strip() else ""
+    return FILL_PROMPT.format(rules=TABLE_RULES.format(), doc=doc or "(이름 없음)",
+                              question=(question or "").strip()[:4000] or "(없음 — 이 양식을 알맞게 채워 줘)",
+                              part=part_line(part), sofar=sofar, me=me or "(없음)", materials=(materials or "").strip() or "(없음)",
+                              doc_text=(doc_text or "").strip()[:DOC_MAX] or "(칸 지도와 같음)", cells=cells.strip()[:CELLS_MAX])
 
 
-def build_fill_prompt(doc, question, doc_text, cells, me="", materials=""):
-    return FILL_PROMPT.format(rules=TABLE_RULES.format(), doc=doc or "(이름 없음)", question=(question or "").strip()[:2000] or "(없음 — 빈칸을 알맞게 채워 줘)",
-                              me=me or "(없음)", materials=(materials or "").strip()[:3000] or "(없음)",
-                              doc_text=(doc_text or "").strip()[:12000] or "(칸 지도와 같음)", cells=cells.strip()[:16000])
+def _salvage(raw):
+    """끝이 잘린 JSON 에서 온전히 온 items 만 → {items, cut: True} 또는 None."""
+    m = re.search(r'"items"\s*:\s*\[', raw)
+    if not m:
+        return None
+    at, items, dec = m.end(), [], json.JSONDecoder()
+    while True:
+        gap = re.match(r"[\s,]*", raw[at:]).end()
+        try:
+            one, n = dec.raw_decode(raw[at + gap:])
+        except ValueError:
+            break
+        items.append(one)
+        at += gap + n
+    return {"items": items, "cut": True} if items else None
 
 
 def _load(text):
     raw = str(text or "")
     m = re.search(r"\{[\s\S]*\}", raw)
     if not m:
+        data = _salvage(raw)
+        if data:
+            return data
         raise DocPutError("AI 답에서 넣을 칸을 찾지 못했어요. 한 번 더 눌러 보세요.")
     try:
         data = json.loads(m.group(0))
@@ -175,7 +208,9 @@ def _load(text):
         try:
             data, _ = json.JSONDecoder().raw_decode(raw[m.start():])
         except ValueError as e:
-            raise DocPutError("AI 답 모양이 잘못돼 넣을 칸을 읽지 못했어요. 한 번 더 눌러 보세요.") from e
+            data = _salvage(raw)   # 답이 길어 끝이 잘린 경우: 온전한 칸까지만
+            if not data:
+                raise DocPutError("AI 답 모양이 잘못돼 넣을 칸을 읽지 못했어요. 한 번 더 눌러 보세요.") from e
     if isinstance(data, list):
         data = {"items": data}
     if not isinstance(data, dict):
@@ -196,10 +231,11 @@ def _items(data, ids):
         if cid not in ids or cid in seen or not isinstance(txt, str):
             continue
         txt = strip_md(txt.replace("\\n", "\n"))[:MAX_TEXT]
-        if not txt.strip():
+        kind = it.get("kind") if it.get("kind") in KINDS else ""   # 종류 없는 답도 그대로 받음
+        if not txt.strip() and kind != "remove":   # 빈 글은 '지움'일 때만
             continue
         seen.add(cid)
-        items.append({"id": cid, "text": txt})
+        items.append({"id": cid, "text": txt, **({"kind": kind} if kind else {})})
         if len(items) >= MAX_ITEMS:
             break
     return items
@@ -258,30 +294,45 @@ def parse_answer(text, ids):
     return items, note
 
 
-def plan(db, config, doc, question, answer, cells, ids, mode="answer", doc_text="", tables=()):
-    """데스크 AI 설정 하나로 '어느 칸에 무슨 글' → {items, note, model}.
-    mode="fill"(선생님 12-08 "문서가 있어도 전체 내용을 파악한 다음 빈칸을 적절히 채우는 것"): 앞선 답 없이 문서 전체를 읽고 빈칸 채우기."""
+def plan(db, config, doc, question, answer, cells, ids, mode="answer", doc_text="", tables=(), files=None, attachments=(),
+         item_id=None, part=None, sofar=""):
+    """데스크 AI 설정 하나로 '어느 칸에 무슨 글' → {items, ops, note, model, refs, cut}.
+    mode="fill"(선생님 12-08 "문서가 있어도 전체 내용을 파악한 다음 빈칸을 적절히 채우는 것"): 앞선 답 없이 문서를 읽고 바꿀 곳 채우기.
+    files=None 이면 참고 자료를 저절로 고르고 [] 이면 안 씀. refs 는 실제로 쓴 자료(화면이 보여 주고 뺄 수 있게)."""
     if not config["ai_enabled"]:
         raise DocPutError("AI 가 꺼져 있어요. ⚙ 설정 → AI 에서 'AI 쓰기'를 켜 주세요.")
     if not cells.strip() or (mode != "fill" and not (answer or "").strip()):
         raise DocPutError("넣을 답이나 문서 칸이 비어 있어요.")
-    if mode == "fill" and "(빈칸" not in cells and not (question or "").strip():
-        raise DocPutError("이 문서에는 비어 있는 칸이 없어요.")
-    prompt = (build_fill_prompt(doc, question, doc_text, cells, my_info(config), related_materials(db, doc, question))
-              if mode == "fill" else build_prompt(doc, question, answer, cells))
     if not _LOCK.acquire(blocking=False):
         raise DocPutError("앞의 '문서에 넣기'를 아직 처리하는 중이에요. 끝나면 다시 눌러 주세요.")
+    refs = []
     try:
+        if mode == "fill":
+            refs, materials = _materials(db, config, doc, question, doc_text or cells, files, attachments, item_id, part)
+            prompt = build_fill_prompt(doc, question, doc_text, cells, my_info(config), materials, part, sofar)
+        else:
+            prompt = build_prompt(doc, question, answer, cells, part)
         if ai.work_provider(config) == "local":
             ai.check_local(config["ai_base"])
         model = ai.pick_model(config)
         text = ai.ask(config["ai_base"], model, prompt,
-                      timeout=300, system=SYSTEM, max_tokens=4000, db=db)
+                      timeout=300, system=SYSTEM, max_tokens=MAX_TOKENS, db=db)
     except ai.AIError as e:
         raise DocPutError(str(e)) from e
     finally:
         _LOCK.release()
     items, ops, note = parse_plan(text, set(ids), tables)
-    if not items and not ops and not note:
+    if not items and not ops and not note and not part:
         note = "넣을 곳을 찾지 못했어요."
-    return {"items": items, "ops": ops, "note": note, "model": ai.model_label(model)}
+    cut = len(cells.strip()) > CELLS_MAX or len(items) >= MAX_ITEMS or bool(_load(text).get("cut"))
+    return {"items": items, "ops": ops, "note": note, "model": ai.model_label(model), "refs": docmaterials.view(refs), "cut": cut}
+
+
+def _materials(db, config, doc, question, doc_text, files, attachments, item_id, part):
+    """참고 자료 → (경로들, 글). 자료를 못 읽어도 채우기는 그대로."""
+    task = " ".join(x for x in (re.sub(r"\.(?:hwpx?|docx)$", "", doc or "", flags=re.I), (part or {}).get("title") or "", (question or "")[:600]) if x)
+    try:
+        paths = docmaterials.known(db, files) if files is not None else docmaterials.pick(db, config, task, doc, doc_text, item_id)
+        return paths, docmaterials.text(db, config, paths, task, attachments)
+    except Exception:   # noqa: BLE001
+        return [], ""

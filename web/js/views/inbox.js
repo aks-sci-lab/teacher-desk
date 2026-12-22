@@ -4,8 +4,8 @@ import { el, clear, toast, guarded, dayLabel, debounce, catBadge, srcBadge, toda
 import { icon } from '../icons.js';
 import { registerView, openTab, pinTab, refreshSide, findTab, setBadge, emit, on, openPopup, showTabWhere } from '../shell.js';
 import { loadState, store } from '../store.js';
-import { startFormChat } from '../aidock.js';
-import { screenText, holdScreen } from '../aidock-screen.js';
+import { makeDocFromItem } from '../docmake.js';
+import { memoSource } from '../memoctx.js';
 import { itemReader, aiSummary, openItemFile } from '../readable.js';
 import { openOriginal, openFile, imageGrid } from './inbox-original.js';
 import { openPopover, closePopover } from '../popover.js';
@@ -261,8 +261,8 @@ function openItemTab(id, first) {
     return openTab(spec);
 }
 
-// 보고서 초안의 할 작업: 「제목」 보고서 작성 (기한: AI 요약의 마감, 없으면 일정의 마감 날짜)
-export function reportTask(it) {
+// 문서 만들기에 같이 줄 기한: AI 요약의 마감, 없으면 일정의 마감 날짜
+export function dueText(it) {
     const text = (it.ai && it.ai.text) || '';
     const m = text.match(/(?:마감\s*기한|날짜·기한)\s*[:：]\s*(.+)/);
     let due = m && !/^(없음|모름|-)\.?$/.test(m[1].trim()) ? m[1].trim() : '';
@@ -270,7 +270,7 @@ export function reportTask(it) {
         const d = (it.events || []).find(e => e.kind === 'deadline' && !e.done);
         if (d) due = d.date;
     }
-    return `「${it.title}」 보고서 작성${due ? ` (기한: ${due})` : ''}`.slice(0, 300);
+    return due ? ` (기한: ${due})`.slice(0, 120) : '';
 }
 
 function closeItemTabs(id) {
@@ -348,9 +348,10 @@ function renderItem(pane, tab, it) {
                 undoToast(finishedText(it.source === 'edufine' ? '공문을' : '자료를', r), r.undo, () => tab.rerender());
             }) }, '✓ 끝냄')
             : el('button.btn', { onclick: () => patch({ status: 'read' }) }, '↺ 다시 할 일로'),
-        // 0.6.83 공문으로 보고서 초안: 공문을 본 채로 오른쪽 AI 채팅창을 열어 바로 작성·양식 채우기
-        ['edufine', 'cool', 'paste'].includes(it.source) && el('button.btn', { title: '이 공문을 보면서 오른쪽 AI 채팅창에서 보고서 초안을 쓰거나 양식을 채웁니다',
-            onclick: () => { if (tab.popup) { holdScreen(screenText()); tab.close(); } startFormChat({ useScreen: true, prompt: `${reportTask(it)} — 지금 보고 있는 공문을 참고해서 작성해 줘. 양식이 필요하면 끌어다 놓을게.` }); } }, '📝 보고서 초안'),   // 12-10 점검 부장 고-7: 팝업이면 닫고(채팅창을 가림) 공문 글은 붙들어 다음 질문에
+        // 12-22 고1: 채팅 칸에 글만 넣던 '보고서 초안' → 누르면 바로 씀. 팝업이면 닫아(채팅창을 가림) 문서 창 위 [↩ 공문으로]로 돌아옴
+        ['edufine', 'cool', 'paste'].includes(it.source) && el('button.btn', { title: 'AI 가 이 글(과 붙임)을 읽고 보고서·계획서·회신 등을 한글 문서로 써서 열어요',
+            onclick: guarded(() => makeDocFromItem(it.source === 'cool' ? memoSource(it) : { ...memoSource(it), kind: '공문' },
+                { due: dueText(it), before: () => { if (tab.popup) tab.close(); } })) }, '📝 문서 만들기'),
         el('button.icon-btn', { type: 'button', title: '숨기기·지우기', 'aria-label': '더 보기', onclick: e => moreMenu(e, it, tab) }, '⋯'));
 
     const head = el('header.item-head',
