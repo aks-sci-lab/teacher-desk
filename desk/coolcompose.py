@@ -462,7 +462,7 @@ def _fill_once(draft, ui, send, log, via, full, again):
             if log:
                 log(f"쿨메신저 쪽지 창을 채웠습니다 ({via}, 받는 사람 {len(names)}명·첨부 {attached}개, [보내기]는 선생님이)")
             return {"window": compose, "sent": False, "attached": attached, "people": len(names), "notes": notes,
-                    "message": "📝 쿨메신저 쪽지 창을 채워 두었습니다. 확인하고 [보내기]를 눌러 주세요."}
+                    "steps": list(marks), "message": "📝 쿨메신저 쪽지 창을 채워 두었습니다. 확인하고 [보내기]를 눌러 주세요."}
         if prof.needs_confirm:   # 처음 보는 버전: [보내기] 직전에 멈추고 선생님이 눈으로 확인 (중계기화 6장 5번)
             raise NeedsConfirm(f"{prof.describe()}. 새 버전에서는 처음 한 번 직접 확인이 필요해 [보내기] 직전에 멈췄습니다. "
                                "PC 의 쪽지 창에서 받는 사람·제목·내용이 맞으면 [보내기]를 직접 눌러 주세요. "
@@ -485,7 +485,7 @@ def _fill_once(draft, ui, send, log, via, full, again):
             log(f"쿨메신저 쪽지를 보냈습니다 ({via}에서 확인함, 받는 사람 {len(names)}명·첨부 {attached}개, "
                 f"걸린 초: {', '.join(marks)})")
         return {"window": None, "sent": True, "attached": attached, "people": len(names), "notes": notes,
-                "message": "✅ 쿨메신저로 보냈습니다."}
+                "steps": list(marks), "message": "✅ 쿨메신저로 보냈습니다."}
     except SendError as e:
         stop_guard()   # 멈춘 창을 선생님께 보여 줄 수 있으니 먼저 끔
         if manager is not None:
