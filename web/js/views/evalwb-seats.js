@@ -1,8 +1,9 @@
 // 수행평가 ③ 열기·④ 응시의 명렬·자리표 (0.6.158, D4).
 // ③: 명렬 넣기 팝업(엑셀 붙여넣기·우리 반 명단) → 학생마다 인증코드 짝, 코드 쪽지 인쇄(이름·코드·QR), 📽 큰 QR(교실 화면).
 // ④: 자리표 — 학생 카드마다 입장·쓰는 중·제출, 진행, AI 질문 수, '확인할 것'(참고 표시, 감점 근거 아님).
-//     카드를 누르면 팝업 [기기 바꾸기][제출 다시 열기][질문 +2], 위쪽 줄 [⏱ 시간 늘리기][■ 마감][질문 더 주기(모두)][⬇ 답 받아 오기][📊 엑셀로 받기].
+//     카드를 누르면 팝업 [기기 바꾸기][제출 다시 열기][질문 +2], 위쪽 줄 [⏱ 시간 늘리기][■ 마감][질문 더 주기(모두)]·답 받은 때(반 칩을 누르면 새로 받음, evalwb-pull.js)[📊 엑셀로 받기].
 // 학생 이름은 이 PC 에만(desk.db) — 클라우드·쪽지 QR 에는 인증코드만 들어감. 서버는 desk/api/evalseats.py.
+import { pullLine } from './evalwb-pull.js';
 import { api } from '../api.js';
 import { el, clear, toast, guarded, modal, download, askConfirm } from '../ui.js';
 import { qrDataUrl } from './passes.js';
@@ -34,7 +35,7 @@ export function rosterCard(wb) {
 }
 
 // 설문(공통 QR, 2026-12-16 선생님 "일련번호 없애고 큐알코드 하나만으로 하고 자신의 이름과 학번을 입력하도록"):
-// 인증코드·쪽지 없이 QR 하나. 들어온 학생은 [답 받아 오기]·자리표 새로 고침 때 학교 전체 명렬과 맞춰 이름이 붙음(이 PC 에서만).
+// 인증코드·쪽지 없이 QR 하나. 들어온 학생은 답 새로 받기·자리표 새로 고침 때 학교 전체 명렬과 맞춰 이름이 붙음(이 PC 에서만).
 function commonCard(wb) {
     const url = wb.cur.common_url || wb.cur.cloud_eval.url;   // 모든 반이 같은 QR·주소(학번으로 반을 정함)
     const cur = (wb.cur.classes || []).find(c => c.current) || {};
@@ -147,6 +148,13 @@ export function seatBoard(wb) {
         if (path === 'class' && ['close', 'extend'].includes(body.action)) { await wb.reload(); return; }
         paint();
     });
+    // 답 새로 받기: 자리표를 그리면 뒤에서 받고, 반 칩을 누르면 다시 (evalwb-pull.js). 칸은 한 번 만들어 paint 마다 다시 붙임
+    const pullNode = pullLine(wb.cur.eval_id, wb.cur.cloud_eval?.pulled_at, async () => {
+        const r = await api.post(`/api/evalwb/${id}/class`, { action: 'pull' });
+        data = r;
+        paint();
+        return r.pulled;
+    });
     async function load(refresh = true) {
         try { data = await api.get(`/api/evalwb/${id}/seatmap${refresh ? '' : '?refresh=0'}`); } catch (e) { if (!data) throw e; return; }
         paint();
@@ -180,7 +188,7 @@ export function seatBoard(wb) {
                     data.has_ai ? el('button.btn', { type: 'button', onclick: () => askMore('모두에게 AI 질문 더 주기', k => call('class', { action: 'more', k }, `모두에게 질문을 ${k}번 더 줬어요. 학생이 [🔄 질문 더 받았으면] 단추를 누르면 늘어나요.`)) }, '🤖 질문 더 주기(모두)') : null,
                     el('span.grow'),
                     el('button.btn', { type: 'button', title: '자리표를 지금 새로 고침', onclick: guarded(() => load()) }, '⟳'),
-                    el('button.btn.primary', { type: 'button', onclick: guarded(async () => { await call('class', { action: 'pull' }); const p = data.pulled; if (p) toast(`새 답 ${p.answers}개·AI 질문 ${p.questions}개를 받아 왔어요. 이 PC 에 답이 모인 학생 ${p.students_with_answers ?? 0}명.`); }) }, '⬇ 답 받아 오기'),
+                    pullNode,
                     ...csvButtons(id, wb.cur, wb.cur.title))),
             el('div.ev-seats', s.map(x => seatCard(x, data))),
             el('p.hint', '카드를 누르면 기기 바꾸기·제출 다시 열기·질문 더 주기. ⚑ 확인할 것은 참고 표시일 뿐 감점 근거가 아니에요.' +
@@ -223,7 +231,7 @@ export function seatBoard(wb) {
                         el('p.ev-log-a', q.answer || (q.st === 'failed' ? '(답 못 함)' : '(답 기다리는 중)'))))
                         : el('p.small.muted', '아직 물은 것이 없어요.')) : null,
                 el('div.ev-log', el('b', '쓴 답'), r.answers.length ? r.answers.map(a => el('p', el('small', a.item), ` ${a.text}`))
-                    : el('p.small.muted', '받아 온 답이 없어요. [⬇ 답 받아 오기]를 누르면 보여요.')));
+                    : el('p.small.muted', '받아 온 답이 없어요. 반 칩을 누르면 새로 받아 와요.')));
         } catch (e) { clear(box, el('p.small.muted', e.message || String(e))); }
     }
     load(true).catch(e => clear(root, el('div.wb-card-box', el('h3', '자리표를 불러오지 못했어요'), el('p.small', e.message || String(e)))));
@@ -243,7 +251,7 @@ function askMore(title, run) {
         el('div.row', [1, 2, 3, 5].map(k => el('button.btn.primary', { type: 'button', onclick: () => { m.close(); run(k); } }, `+${k}번`)))) });
 }
 
-// 엑셀로 받기: 받아 온 답을 CSV(엑셀이 한글을 바로 읽게 BOM)로. 답은 [⬇ 답 받아 오기] 한 것만.
+// 엑셀로 받기: 받아 온 답을 CSV(엑셀이 한글을 바로 읽게 BOM)로. 답은 받아 온 것만(반 칩을 누르면 새로 받음).
 // 반이 둘 이상이면 [📊 이 반 엑셀] + [📊 모든 반 엑셀](선생님 2026-12-16 "반별 내보내기 말고 전체 내보내기도")
 export function csvButtons(id, d, title) {
     const many = (d.classes || []).length > 1;
@@ -267,5 +275,5 @@ export async function saveCsv(id, title) {
     const cell = v => { const s = String(v ?? ''); return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
     const csv = [t.heads, ...t.rows].map(r => r.map(cell).join(',')).join('\r\n');
     download(new Blob(['﻿' + csv], { type: 'text/csv;charset=utf-8' }), `${(title || t.title || '수행평가').replace(/[\\/:*?"<>|]/g, '_')}_답.csv`);
-    if (!t.pulled_at) toast('아직 받아 온 답이 없어요. [⬇ 답 받아 오기]를 먼저 눌러 주세요.', 'warn');
+    if (!t.pulled_at) toast('아직 받아 온 답이 없어요. 위 반 칩을 눌러 새로 받아 주세요.', 'warn');
 }

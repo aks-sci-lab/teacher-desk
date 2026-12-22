@@ -1,11 +1,12 @@
 // 학생 자기 평가서 ③ 받은 답 — 모아 보기 (0.6.170).
-// (반 칩·열기 단추는 위쪽 openStep 한 곳에) 입장·제출 수와 [■ 마감][⬇ 답 받아 오기][📊 엑셀로 받기][🤖 이 반 AI 요약]
+// (반 칩·열기 단추는 위쪽 openStep 한 곳에) 입장·제출 수와 [■ 마감]·답 받은 때(반 칩을 누르면 새로 받음)·[📊 엑셀로 받기][🤖 이 반 AI 요약]
 // → 척도 문항마다 문장별 막대(분포·평균) → 학생 표(척도 점·글 첫머리). 줄을 누르면 그 학생 글 전체 팝업.
 // AI 요약은 오른쪽 AI 채팅창 카드(데스크 AI 설정 하나, 학생 이름 없이 번호만). 학생 이름은 이 PC 화면에만.
 import { api } from '../api.js';
 import { el, clear, toast, guarded, modal, askConfirm } from '../ui.js';
 import { runDockTask } from '../aidock.js';
 import { csvButtons } from './evalwb-seats.js';
+import { pullLine } from './evalwb-pull.js';
 
 // 명렬 짝 이름은 '번호 이름' 모양 → 번호 칸이 따로 있으니 이름만
 const nameOf = s => (s.label || '').replace(/^\d+\s+/, '') || s.code;
@@ -52,11 +53,11 @@ export function selfView(wb) {
     const root = el('div.sv');
     const body = el('div.sv-body', el('p.small.muted', '받은 답을 불러오는 중…'));
     const cls = (d.classes || []).find(c => c.current) || {};
-    const pull = guarded(async () => {
+    // 답 새로 받기: 화면을 그리면 뒤에서 받고(먼저 받은 답은 그대로 보임), 반 칩을 누르면 다시 (evalwb-pull.js)
+    const pullNode = pullLine(d.eval_id, d.cloud_eval.pulled_at, async () => {
         const r = await api.post(`/api/evalwb/${d.id}/class`, { action: 'pull' });
-        if (r.pulled) toast(`새 답 ${r.pulled.answers}개를 받아 왔어요. 이 PC 에 답이 모인 학생 ${r.pulled.students_with_answers ?? 0}명.`);
         await load();
-        await wb.reload();
+        return r.pulled;
     });
     const summary = () => runDockTask({
         me: `🤖 ${cls.name || '이 반'} 자기 평가 요약해 줘`, note: '📝 받은 답 같이 보냄 · 학생 이름은 빼고 번호만',
@@ -94,7 +95,7 @@ export function selfView(wb) {
                 counts,
                 open ? el('button.btn.small', { type: 'button', onclick: close }, '■ 마감') : null,
                 el('span.grow'),
-                el('button.btn.primary', { type: 'button', onclick: pull }, '⬇ 답 받아 오기'),
+                pullNode,
                 ...csvButtons(d.id, d, `${d.title}${cls.name ? `_${cls.name}` : ''}`),
                 el('button.btn', { type: 'button', title: '오른쪽 AI 채팅창에 요약 — 데스크 AI 설정 그대로, 학생 이름은 보내지 않아요', onclick: summary }, '🤖 이 반 AI 요약'))),
         body);
@@ -106,7 +107,7 @@ export function selfView(wb) {
         const got = v.students.filter(s => Object.keys(s.answers).length);
         if (!got.length) {
             clear(body, el('div.wb-card-box', el('h3', '아직 받아 온 답이 없어요'),
-                el('p.small', '학생이 제출하면 [⬇ 답 받아 오기]를 눌러 주세요. 받은 답은 이 PC 에만 저장돼요.')));
+                el('p.small', '반 칩을 누르면 학생 답을 새로 받아 와요. 받은 답은 이 PC 에만 저장돼요.')));
             return;
         }
         const scales = v.items.filter(it => it.kind === 'scale');
