@@ -252,6 +252,7 @@ STREAM_MAX_BYTES = docs.FILE_MAX_BYTES  # 동기화 폴더에서 이보다 큰 �
 STREAM_PAUSE = 0.2                   # 동기화 폴더 파일을 읽을 때마다 잠깐 쉼
 EMPTY_ERROR = "글자가 없음"
 ERROR_FILES_SHOWN = 20   # 0.6.49 색인 결과에 읽지 못한 파일 이름을 이만큼 보여 줌
+NEWEST_POOL = 60   # 찾기 위쪽 이만큼에서만 최신 순으로 자리 바꿈
 RESUMMARY_MAX = 100   # 0.6.35 예전 모양 요약을 새 모양으로 다시 만드는 것은 한 번에 이만큼 (PC 부담)
 SUMMARY_FAIL_STOP = 3  # 색인 AI 요약이 이만큼 잇달아 실패하면 멈추고 까닭을 보임 (CLI 로그인 풀림·API 키 틀림 등)
 FATAL_STOP = 2         # 0.6.99 잔액 부족·키 오류·모델 이름 틀림처럼 다시 해도 안 되는 같은 오류가 이만큼 잇달아 나면 바로 멈춤
@@ -779,6 +780,11 @@ def search(db, task, limit=8, detail=False, skip_old=True, this_year=None, stats
     if category:
         scored = sorted(((s * (SAME_CATEGORY_BOOST if category_of(r["path"]) == category else 1), r) for s, r in scored),
                         key=lambda x: -x[0])
+    if skip_old and scored:   # 12-22 같은 문서면 최신이 먼저 (점수는 자리를 따라감, desk/newest.py). 못 연 파일은 색인 찾기에 원래 안 나옴
+        from . import newest
+        rows = newest.order([r for _, r in scored[:NEWEST_POOL]], lambda r: r["path"], lambda r: year_of(r["path"], r["mtime"]),
+                            lambda r: r["mtime"], keep_year=newest.asks_year(task, this_year or school_year()), text=task)
+        scored = [(s, r) for (s, _), r in zip(scored, rows)] + scored[NEWEST_POOL:]
     top = scored[0][0] if scored else 1
     shown = [r["path"] for _, r in scored[:limit]]
     texts = {}

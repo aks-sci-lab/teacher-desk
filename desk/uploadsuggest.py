@@ -9,13 +9,14 @@
 - 12-08 배우기(desk/filefeedback.py): 이 올리는 곳에서 전에 고른 파일·비슷한 쪽지에서 맞았던 파일은 앞으로, '관련 없음'이 쌓인 파일은 뒤로.
 - 12-08 "답장 관련 파일 보내는게 많이 미흡": 답장 칸(kind msg)은 그 쪽지의 관련 자료를 맨 위 칸(memo)으로,
   같은 파일·같은 문서의 여러 판은 한 줄로(desk/filegroup.py).
-- 파일을 새로 열지 않고 색인(folder_files)에 있는 이름·폴더·요약·고친 날만 씀. AI 안 씀.
+- 12-22 "비슷한 파일중 가장 최신을 우선 추천": 같은 문서의 다른 해·학기는 최신이 먼저, 이름만 남은 빈 파일은 맨 뒤(desk/newest.py).
+- 빈 파일인지 의심될 때 말고는 파일을 새로 열지 않고 색인(folder_files)에 있는 이름·폴더·요약·고친 날만 씀. AI 안 씀.
 """
 
 import time
 from pathlib import Path
 
-from . import filefeedback, filegroup, fileopened, folderdoc, foldersearch
+from . import filefeedback, filegroup, fileopened, folderdoc, foldersearch, newest
 
 # kind → (찾을 낱말, 학년도 차이: -1 이면 작년 자료를 먼저)
 KINDS = {
@@ -72,7 +73,7 @@ def suggest(db, folder, kind="", accept="", q="", this_year=None, now=None, memo
     exts = _exts(accept)
     fileopened.ensure_schema(db)
     rows = db.query(
-        "SELECT f.path, f.mtime, f.summary, o.opened_at FROM folder_files f "
+        "SELECT f.path, f.mtime, f.summary, f.error, o.opened_at FROM folder_files f "
         "LEFT JOIN file_opened o ON o.path = f.path WHERE f.folder = ?", (folderdoc.index_key(folder),))
     if not rows:
         return {"indexed": False, "files": []}
@@ -118,7 +119,7 @@ def suggest(db, folder, kind="", accept="", q="", this_year=None, now=None, memo
         if opened and now - opened < RECENT_DAYS * 86400:
             score += 15; why.append("최근 연 파일")
         out.append({"path": r["path"], "name": name, "dir": str(p.parent).replace("\\", "/") if str(p.parent) != "." else "",
-                    "mtime": r["mtime"], "year": year, "why": why[:2], "score": score, "_hit": hit, "learned": fb >= 1,
+                    "mtime": r["mtime"], "year": year, "why": why[:2], "score": score, "_hit": hit, "learned": fb >= 1, "_err": r["error"],
                     "_sort": (score, opened, r["mtime"] or 0)})
     out.sort(key=lambda f: f["_sort"], reverse=True)
     top = None
@@ -130,9 +131,18 @@ def suggest(db, folder, kind="", accept="", q="", this_year=None, now=None, memo
     if matched:
         # 낱말이 맞는 파일이 있으면 그것만 (올해 자료라는 까닭만으로 엉뚱한 파일을 올리지 않게)
         out = [f for f in out if f["_hit"]]
+    # 작년 자료를 찾는 자리(offset)나 찾을 말에 해가 있으면 다른 해끼리는 안 바꿈. 전에 고른 파일은 제자리
+    out = newest.order(out, lambda f: f["path"], lambda f: f["year"], lambda f: f["mtime"],
+                       keep_year=bool(offset) or newest.asks_year(q, this_year), text=q, fixed=lambda f: f["learned"])
+    good, gone, checks = [], [], [newest.OPEN_CHECKS]
     for f in out:
         f.pop("_sort"); f.pop("_hit")
-    # 12-08 같은 파일(지문)은 한 줄, 같은 문서의 여러 판은 '최종'·최신 하나 + others (desk/filegroup.py)
+        err = f.pop("_err")
+        if (err or "").startswith("열지 못함") and newest.no_content(Path(folder) / f["path"], err, checks):
+            f["empty"], f["why"] = True, ["내용이 이 PC 에 없음"]
+        (gone if f.get("empty") else good).append(f)
+    out = good + gone
+    # 12-08 같은 파일(지문)은 한 줄, 같은 문서의 여러 판은 최신 하나 + others (desk/filegroup.py)
     out = filegroup.collapse(db, out)
     # matched: 이름·폴더가 맞는 추천인지(아니면 최근·올해 파일을 보여 줌 → 화면 제목이 달라짐)
     res = {"indexed": True, "matched": matched, "words": bool(words), "files": out[:SEARCH_LIMIT if qn else LIMIT]}
