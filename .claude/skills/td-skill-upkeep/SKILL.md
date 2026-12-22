@@ -43,6 +43,7 @@ description: 작업을 하나 마칠 때마다 쓰기. 이번 작업 방법이 �
 - `td-coolmsg-analyze` — 쿨메신저 새 버전이 나오면 설치 파일을 읽기만 해서 창·단추 번호·버전을 비교(보고서 `docs/COOLMSG-ANALYSIS-*.md`)
 - `td-ui-check` — 가짜 자료로 앱을 켜고 Playwright 로 화면을 눌러 보고 스크린샷 (예전 `td-ui-playwright-check` 합침)
 - `td-coolmsg-verify` — 쿨메신저가 켜진 학교 PC 에서 중계 기능 검증(받는사람 직접 입력·여러 명 한 통·보내기 키·첨부·관리함, 계획서 `docs/COOLMSG-VERIFY-PLAN.md`, 도구 `cool_verify.py`)
+- `td-coolmsg-windows` — 쿨메신저 창이 보임·번쩍임·느림 고치기: 창 숨기기·되돌리기 지도, 학교 PC 기록(걸린 초·창 자리) 읽기, 가짜 창 시험
 - `td-curriculum` — 교육과정 앱(`web/curriculum`) 고치기·시험
 - `td-exam-app` — 평가 채점 앱(`web/exam`) 고치기: 파일 지도·함정·시험
 - `td-embed-app` — 다른 저장소 웹앱을 데스크 안에 새로 들여오기
