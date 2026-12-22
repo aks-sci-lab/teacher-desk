@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { evalFormula } from '../web/js/views/xlsxcalc.js';
-import { matchCrit, FUNC_HELP, EXTRA_FUNCS } from '../web/js/views/xlsxfuncs.js';
+import { criterion, FUNC_HELP, FUNCS, LAZY } from '../web/js/views/xlsxfuncs.js';
 
 const rows = [['이름', '점수', '반'], ['김가온', '90', '1반'], ['이하늘', '55', '2반'], ['박나래', '75', '1반'], ['', '', '']];
 const ev = f => evalFormula(f, rows);
@@ -29,17 +29,17 @@ test('그 밖의 함수와 AND·OR·NOT 이 IF 안에서', () => {
     assert.deepEqual(ev('=SUMPRODUCT(B2:B4,B2:B4)'), { ok: true, value: '16750' });
     assert.deepEqual(ev('=IF(AND(B2>60,C2="1반"),"합격","불합격")'), { ok: true, value: '합격' });
     assert.deepEqual(ev('=IF(OR(B3>60,C3="1반"),"합격","불합격")'), { ok: true, value: '불합격' });
-    assert.deepEqual(ev('=LEFT(A2,1)&"*"'), { ok: false });   // & 는 아직 계산 안 함 → 옛 값
+    assert.deepEqual(ev('=LEFT(A2,1)&"*"'), { ok: true, value: '김*' });
     assert.deepEqual(ev('=MEDIAN(B2:B4)'), { ok: true, value: '75' });
     assert.deepEqual(ev('=MOD(7,3)'), { ok: true, value: '1' });
     assert.deepEqual(ev('=SPARKLE(1)'), { ok: false });      // 모르는 함수
 });
 
 test('조건 맞추기와 도움말 목록', () => {
-    const toNum = v => (String(v).trim() !== '' && Number.isFinite(Number(v)) ? Number(v) : null);
-    assert.equal(matchCrit('김가온', '김*', toNum), true);
-    assert.equal(matchCrit('3반', '?반', toNum), true);
-    assert.equal(matchCrit('', '', toNum), true);
-    assert.equal(matchCrit('60', '<>60', toNum), false);
-    for (const [name] of FUNC_HELP) assert.ok(EXTRA_FUNCS[name] || ['SUM', 'AVERAGE', 'COUNT', 'COUNTA', 'IF', 'ROUND', 'ROUNDUP', 'ROUNDDOWN', 'MAX', 'MIN', 'INT', 'ABS'].includes(name), name);
+    assert.equal(criterion('김*')('김가온'), true);
+    assert.equal(criterion('?반')('3반'), true);
+    assert.equal(criterion('')(null), true);
+    assert.equal(criterion('<>60')(60), false);
+    assert.equal(criterion('>=60')('결시'), false);
+    for (const [name] of FUNC_HELP) assert.ok(FUNCS[name] || LAZY[name], name);
 });

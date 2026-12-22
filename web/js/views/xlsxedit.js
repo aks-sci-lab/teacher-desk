@@ -3,7 +3,7 @@ import { api } from '../api.js';
 import { el, clear, guarded, toast, download, modal } from '../ui.js';
 import { openTab, closeTab, emit } from '../shell.js';
 import {
-    evalFormula, isNumericText, keepsText, normalizeSheet,
+    Book, evalCell, isNumericText, keepsText, normalizeSheet,
     snapshotOrig, collectDiffs, addCachedValues, rangeBounds, rangeRefText, rangeStats,
 } from './xlsxcalc.js';
 import { viewButton, drawViewButton } from '../hwp/viewmode.js';
@@ -12,7 +12,7 @@ import { barFolded, barPlace, setPlace } from '../edkit/bar.js';
 import { statusBar } from '../edkit/status.js';
 import { rebaseAfterSave, askOnConflict } from './xlsxsave.js';
 import { renderGrid, renderBody, scrollToCell, watchColumnSnap } from './xlsxgrid.js';
-import { effStyle, formatValue, styleClass, fmtDiffs, snapshotFmt, parseInput, applyFmt } from './xlsxfmt.js';
+import { effStyle, formatValue, asDateText, styleClass, fmtDiffs, snapshotFmt, parseInput, applyFmt } from './xlsxfmt.js';
 import { attachFormulaHelp, formulaKeys, clearRefMarks } from './xlsxfx.js';
 import { layoutSnap, snapshotLayout, layoutDiffs, afterResize } from './xlsxlayout.js';
 import { onGridKey, onPaste, copyRange, historyStep, setupGridExtras, placeGridExtras, editKeys, resetKeyIn, arrowAfterIme } from './xlsxkeys.js';
@@ -167,14 +167,22 @@ class XlsxEditor {
     redo() { historyStep(this, true); }
     focusGrid() { (this.keyIn || this.gridWrap).focus({ preventScroll: true }); }
 
+    // 여러 칸을 한꺼번에 그리는 동안은 셈한 값을 같이 씀 (칸마다 처음부터 셈하지 않게)
+    withCalc(fn) {
+        if (this.book) return fn();
+        this.book = new Book(this.sheets);
+        try { return fn(); } finally { this.book = null; }
+    }
+
     displayValue(sh, r, c) {
         const raw = sh.rows[r]?.[c] ?? '';
         if (!raw.startsWith('=')) return raw;
-        const res = evalFormula(raw, sh.rows, 0, this.sheets);
-        if (res.ok) return res.value;
+        const res = evalCell(this.book || new Book(this.sheets), sh, r, c);
+        if (res.ok) return asDateText(res.value, effStyle(this, sh, r, c).nf);
         const key = `${r},${c}`;
-        // 화면이 계산 못 하는 함수(VLOOKUP 등): 파일에 저장된 옛 값. 값을 고친 뒤면 흐리게(엑셀에서 열면 다시 계산됨)
+        // 화면이 계산 못 하는 수식(바깥 파일·배열 수식 등): 파일에 저장된 값. 값을 고친 뒤면 흐리게(엑셀에서 열면 다시 계산됨)
         if (sh.cached[key] != null && this.origSnap.get(sh.part)?.get(key) === raw) { this.staleShown = !!this.valuesTouched; return sh.cached[key]; }
+        this.uncalc = true;
         return raw;
     }
 
@@ -183,17 +191,17 @@ class XlsxEditor {
     applyCellLook(sh, td, txt, r, c) {
         const key = `${r},${c}`;
         const st = effStyle(this, sh, r, c);
-        this.staleShown = false;
+        this.staleShown = false; this.uncalc = false;
         const asText = keepsText(sh, r, c);   // 글자로 적힌 '03' 은 형식 안 따르고 그대로·왼쪽
-        const disp = asText ? sh.rows[r][c] : formatValue(this.displayValue(sh, r, c), st.nf);
+        const val = asText ? sh.rows[r][c] : this.displayValue(sh, r, c), disp = asText ? val : formatValue(val, st.nf);
         td.classList.toggle('stale', this.staleShown);
         txt.textContent = disp;
         const locked = sh.lockedSet.has(key);
         const cls = styleClass(this, st);
         if (td._xs !== cls) { if (td._xs) td.classList.remove(td._xs); if (cls) td.classList.add(cls); td._xs = cls; }
-        td.classList.toggle('num', !st.h && !asText && isNumericText(this.displayValue(sh, r, c)));
+        td.classList.toggle('num', !st.h && !asText && isNumericText(val));
         td.classList.toggle('locked', locked);
-        td.title = locked ? '배열 수식 칸은 엑셀에서 고쳐 주세요' : this.staleShown ? `${sh.rows[r][c]} (엑셀에서 열면 다시 계산돼요)` : (sh.rows[r][c]?.startsWith('=') ? sh.rows[r][c] : '');
+        td.title = locked ? '배열 수식 칸은 엑셀에서 고쳐 주세요' : this.staleShown ? `${sh.rows[r][c]} (엑셀에서 열면 다시 계산돼요)` : this.uncalc ? `${sh.rows[r][c]} (앱이 계산하지 못하는 수식이에요. 엑셀에서 열면 계산돼요)` : (sh.rows[r][c]?.startsWith('=') ? sh.rows[r][c] : '');
     }
 
     startResize(e, colIdx, th) {
@@ -221,7 +229,7 @@ class XlsxEditor {
         }
         for (let c = b.c1; c <= b.c2; c++) this.tbl.querySelector(`thead th[data-c="${c}"]`)?.classList.add('on');
         placeGridExtras(this);
-        this.statsEl.textContent = rangeStats(sh, b, (s, r, c) => this.displayValue(s, r, c));
+        this.statsEl.textContent = this.withCalc(() => rangeStats(sh, b, (s, r, c) => this.displayValue(s, r, c)));
         this.syncFmtBar?.();
     }
 
@@ -342,10 +350,12 @@ class XlsxEditor {
 
     refreshFormulaCells() {   // 그려 둔 칸 가운데 수식 칸만 다시 계산
         const sh = this.sheet();
-        for (const key of this.cellMap.keys()) {
-            const [r, c] = key.split(',').map(Number);
-            if (sh.rows[r]?.[c]?.startsWith('=')) this.refreshCell(r, c);
-        }
+        this.withCalc(() => {
+            for (const key of this.cellMap.keys()) {
+                const [r, c] = key.split(',').map(Number);
+                if (sh.rows[r]?.[c]?.startsWith('=')) this.refreshCell(r, c);
+            }
+        });
     }
 
 

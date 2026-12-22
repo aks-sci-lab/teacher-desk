@@ -41,13 +41,18 @@ def _extract_style_id(cell_open_tag):
     return int(m.group(1)) if m else None
 
 
+_ERRORS = {"#DIV/0!", "#N/A", "#VALUE!", "#REF!", "#NUM!", "#NAME?", "#NULL!"}
+
+
 def _cached_parts(cv):
-    """화면이 계산한 수식 값 → (t 속성, <v> 글). 숫자는 그대로, 글은 t="str", 모르면 None (X5 검토 7)."""
+    """화면이 계산한 수식 값 → (t 속성, <v> 글). 숫자는 그대로, 글(빈 글도)은 t="str", 모르면 None (X5 검토 7)."""
     if cv is None:
         return None
     s = str(cv)
-    if s == "" or s.startswith("#"):
-        return None
+    if s in _ERRORS:
+        return (' t="e"', s)
+    if s in ("TRUE", "FALSE"):
+        return (' t="b"', "1" if s == "TRUE" else "0")
     if _NUM_RE.match(s):
         return ("", s)
     return (' t="str"', escape(s))
@@ -84,6 +89,8 @@ def _build_cell_xml(prefix, ref, val, style_id, is_date, cv=None):
         serial = serial_from_date(s)
         if serial is not None:
             return f'<{p}c r="{ref}"{s_attr}><{p}v>{serial}</{p}v></{p}c>'
+    if s in ("TRUE", "FALSE"):
+        return f'<{p}c r="{ref}"{s_attr} t="b"><{p}v>{int(s == "TRUE")}</{p}v></{p}c>'
     if _NUM_RE.match(s) and not (len(s) > 1 and s.startswith("0") and not s.startswith("0.")):
         return f'<{p}c r="{ref}"{s_attr}><{p}v>{s}</{p}v></{p}c>'
     return f'<{p}c r="{ref}"{s_attr} t="inlineStr"><{p}is><{p}t xml:space="preserve">{escape(s)}</{p}t></{p}is></{p}c>'

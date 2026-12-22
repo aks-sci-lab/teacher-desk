@@ -250,6 +250,32 @@ class XlsxEditAndPatchTests(unittest.TestCase):
         self.assertIn('<c r="D2" t="str"><f t="shared" ref="D2:D3" si="0">B2+10</f><v>글</v></c>', xml)
         self.assertNotIn('r="J10"', xml)                                          # 없는 칸은 안 만듦
 
+    def test_blank_bool_error_results_of_formulas(self):
+        """12-22 선생님 "수식 계산이 안되": 결과가 빈칸인 IF 수식의 저장 값("")을 빠뜨려 칸에 수식 글이 보였음."""
+        from tests.xlsx_fixture import build_xlsx
+        src = zipfile.ZipFile(io.BytesIO(build_xlsx([("반", [[1]], [])])))
+        cells = ('<c r="A1"><v>1</v></c><c r="B1" t="str"><f>IF(A1=1,"",A1)</f><v></v></c><c r="C1" t="str"><f>IF(A1=1,"")</f></c>'
+                 '<c r="D1"><f>A1+1</f><v></v></c><c r="E1" t="b"><f>A1=1</f><v>1</v></c><c r="F1" t="b"><v>0</v></c>'
+                 '<c r="G1"><f>1/A1</f><v>1</v></c>')
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w") as z:
+            for n in src.namelist():
+                x = src.read(n)
+                if n == "xl/worksheets/sheet1.xml":
+                    x = x.decode().replace('<c r="A1"><v>1</v></c>', cells).encode()
+                z.writestr(n, x)
+        sh = xlsxedit.read_editable(buf.getvalue())[0]
+        self.assertEqual(sh["cached"], {"0,1": "", "0,2": "", "0,4": "TRUE", "0,6": "1"})   # D1 은 아직 셈 안 한 칸
+        self.assertEqual(sh["rows"][0][5], "FALSE")
+        part = sh["part"]
+        out = xlsxpatch.patch(buf.getvalue(), [{"part": part, "r": 0, "c": 6, "cv": "#DIV/0!"}, {"part": part, "r": 0, "c": 4, "cv": "FALSE"},
+                                               {"part": part, "r": 0, "c": 3, "cv": ""}])
+        xml = zipfile.ZipFile(io.BytesIO(out)).read(part).decode()
+        self.assertIn('<c r="G1" t="e"><f>1/A1</f><v>#DIV/0!</v></c>', xml)
+        self.assertIn('<c r="E1" t="b"><f>A1=1</f><v>0</v></c>', xml)
+        self.assertIn('<c r="D1" t="str"><f>A1+1</f><v></v></c>', xml)
+        self.assertIn('<c r="B1" t="str"><f>IF(A1=1,"",A1)</f><v></v></c>', xml)   # 안 고친 수식은 그대로
+
     def test_read_editable_marks_number_like_text(self):
         # 12-21 선생님 "셀에 표시되는것과 수식창에 표시되는게 달라": 글자로 적힌 '03'·날짜 모양 글은 texts 로 알려 화면이 그대로 보임
         from tests.xlsx_fixture import build_xlsx

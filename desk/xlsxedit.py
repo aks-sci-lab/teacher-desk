@@ -121,6 +121,7 @@ def _read_styles(z, names):
     return out
 
 
+_BOOL = {"1": "TRUE", "0": "FALSE"}
 _LOOKS_NUM = re.compile(r"\s*-?\d+(?:\.\d+)?(?:[eE][-+]?\d+)?\s*$|\d{4}-\d{2}-\d{2}$")   # 화면이 숫자·날짜로 바꿔 보일 글
 
 
@@ -222,12 +223,13 @@ def read_editable(data):
                 cval = ""
                 if v_el is not None and v_el.text is not None:
                     if t in ("str", "e", "b"):
-                        cval = v_el.text
+                        cval = _BOOL.get(v_el.text, v_el.text) if t == "b" else v_el.text
                     elif is_date:
                         cval = date_from_serial(v_el.text) or _fmt_num(v_el.text)
                     else:
                         cval = _fmt_num(v_el.text)
-                if cval != "":
+                # 결과가 빈 글("")인 수식(t="str" 에 빈 <v>)도 '계산된 빈칸' — 빠뜨리면 화면에 수식 글이 그대로 보임 (12-22)
+                if cval != "" or t == "str":
                     cached[key] = cval
                 ftxt = (f_el.text or "").strip()
                 if ftxt:
@@ -249,6 +251,8 @@ def read_editable(data):
                     val = _text(c.find("m:is", NS))
                 elif t in ("str", "e", "b"):
                     val = v_el.text if v_el is not None and v_el.text is not None else ""
+                    if t == "b":
+                        val = _BOOL.get(val, val)
                 elif v_el is not None and v_el.text is not None and v_el.text != "":
                     val = (date_from_serial(v_el.text) or _fmt_num(v_el.text)) if is_date else _fmt_num(v_el.text)
                 else:
