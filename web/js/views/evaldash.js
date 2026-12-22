@@ -7,7 +7,7 @@
 // - 결시자 칩을 누르면 작은 창에서 인정·미인정·재응시(+날짜)
 // 자료: GET /api/evaldash (desk/evaldash.py)
 import { api } from '../api.js';
-import { el, clear, toast, guarded, errorState, loadingState, emptyState, stepNav } from '../ui.js';
+import { el, clear, toast, guarded, errorState, loadingState, stepNav } from '../ui.js';
 import { openPopover, closePopover } from '../popover.js';
 import { askMode } from './evalwb-mode.js';
 import { editSubject } from './evalplan-edit.js';
@@ -180,7 +180,29 @@ export function createDash({ openEval, openWs, openPlan }) {
             el('div.eb-sub-name', el('b', g.subject), el('span', [g.grade, classes.length ? `${classes.length}반` : ''].filter(Boolean).join(' · ')),
                 sid ? el('button.btn.small.eb-sk', { type: 'button', title: '이 학기 수행평가 모두와 학생 자기 평가서를 근거로 학생마다 세특 한 편 쓰기',
                     onclick: () => openSeteuk({ subject: { id: sid, name: g.subject }, year: st.year, term: st.term }) }, '세특 쓰기') : null),
-            el('div.eb-sub-evs', g.cards.map(c => evBlock(c, lines(g), depth(g)))));
+            el('div.eb-sub-evs', g.cards.map(c => evBlock(c, lines(g), depth(g))),
+                sid ? el('button.eb-add-ev', { type: 'button', title: '이 과목 평가계획서에 수행평가 줄을 더하면 여기에 칸이 생겨요',
+                    onclick: () => openPlan(sid) }, el('b', '+'), el('span', '평가 추가')) : null));
+    }
+
+    // 이 학기 칸이 아직 없는 과목: 다음 차례(평가계획서 쓰기)로 바로 가는 줄
+    function todoRow(t) {
+        return el('section.eb-sub.eb-todo',
+            el('div.eb-sub-name', el('b', t.name), el('span', t.grade || '')),
+            el('div.eb-sub-evs', el('button.eb-add-ev.wide', { type: 'button', onclick: () => openPlan(t.id) },
+                el('b', `${st.term}학기 평가계획서 쓰기 ›`),
+                el('span', '계획서에 내 수행평가 줄을 넣으면 여기에 반별 진행이 보여요'))));
+    }
+
+    // 맨 아래 빈 곳 = 과목 추가하기 칸 (선생님 12-22 "오른쪽 위의 평가, 과목이 너무 눈에 띄지 않아 — 아래쪽 빈칸에 과목 추가하기 칸,
+    // 거기서 과목 만들고 평가계획서 작성부터 순서대로"). 누르면 과목 더하기 → 저장하면 그 과목 계획서가 바로 열림
+    function addCard(empty) {
+        return el('section.eb-add',
+            el('button.eb-add-main', { type: 'button', onclick: addSubject },
+                el('b', '+ 과목 추가하기'),
+                el('span.eb-steps', ['과목 만들기', '평가계획서 쓰기', '평가 만들기', '채점'].map((t, i) => el('span', `${i + 1} ${t}`)))),
+            empty ? el('p.eb-add-note', `${st.year}학년도 ${st.term}학기 계획서에 내가 맡은 수행평가가 아직 없어요.`) : null,
+            el('button.linkbtn.small', { type: 'button', onclick: () => newLoose() }, '계획서 없이 평가 하나 만들기'));
     }
 
     // ---------------------------------------------------------------- 숫자 넷(누르면 그 일로)
@@ -230,16 +252,6 @@ export function createDash({ openEval, openWs, openPlan }) {
     }
 
     // ---------------------------------------------------------------- 위 한 줄
-    const addMenu = e => {
-        const empty = (st.data?.cards || []).filter(c => c.kind === 'perf' && !c.draft_id && !c.ws);
-        openPopover(e.currentTarget, {
-            title: '새 평가', width: 340,
-            body: el('div.ed-pop',
-                empty.length ? el('div.ed-pop-list', empty.map(c => el('button.ed-pop-item', { type: 'button', onclick: () => { closePopover(); newEval(c); } },
-                    el('b', c.title), el('span.small.muted', `${c.subject} · ${c.label}`)))) : null,
-                el('button.btn.small', { type: 'button', onclick: () => { closePopover(); newLoose(); } }, '계획서에 없는 평가 만들기')),
-        });
-    };
     const addSubject = () => editSubject(null, s => openPlan(s?.id));
     function header() {
         const d = st.data;
@@ -257,9 +269,7 @@ export function createDash({ openEval, openWs, openPlan }) {
             stepNav({ label: `${st.year} ${st.term}학기`, onStep: step, atToday: st.year === y0 && st.term === t0,
                 onToday: () => { st.year = y0; st.term = t0; load(); }, todayLabel: '이번 학기', prevTitle: '앞 학기', nextTitle: '다음 학기' }),
             el('span.grow'),
-            el('button.btn.small', { type: 'button', title: '과목별 평가계획서·평가 목록 보기·고치기', onclick: () => openPlan() }, '과목별 평가 ›'),
-            el('button.btn.small', { type: 'button', onclick: addMenu }, '+ 평가'),
-            el('button.btn.small', { type: 'button', onclick: addSubject }, '+ 과목'));
+            el('button.btn.small', { type: 'button', title: '과목별 평가계획서·평가 목록 보기·고치기', onclick: () => openPlan() }, '과목별 평가 ›'));
     }
 
     function render() {
@@ -267,11 +277,12 @@ export function createDash({ openEval, openWs, openPlan }) {
         closePopover();
         header();
         const cards = st.data.cards;
+        const todo = st.data.todo || [];
+        const todoRows = todo.map(() => 'minmax(3.4em, 4.4em)').join(' ');
         if (!cards.length) {
             clear(strip);
-            clear(board, emptyState(`${st.year}학년도 ${st.term}학기 계획서에 내가 맡은 수행평가가 없어요.`, {
-                label: '계획서 열기', onClick: () => openPlan(), hint: '과목을 더하고 평가계획서에 내 담당 수행평가 줄을 넣으면 여기에 반별로 보여요.' }));
-            board.style.gridTemplateRows = '';
+            board.style.gridTemplateRows = `${todoRows} minmax(10em, 1fr)`.trim();
+            clear(board, [...todo.map(todoRow), addCard(!todo.length)]);
             return;
         }
         clear(strip, tiles());
@@ -280,9 +291,9 @@ export function createDash({ openEval, openWs, openPlan }) {
         // 위 끝은 반 칸 한 줄에 약 7em 까지 — 과목이 하나뿐일 때 반 칸이 화면 끝까지 세로로 길게 늘어나지 않게 (선생님 12-16 사진)
         board.style.gridTemplateRows = groups.map(g => {
             const w = depth(g);
-            return `minmax(${(4.6 + w * 3.4).toFixed(1)}em, ${(2.8 + w * 7.4).toFixed(1)}em)`;
-        }).join(' ');
-        clear(board, groups.map(subjectRow));
+            return `minmax(${(4.6 + w * 4.8).toFixed(1)}em, ${(2.8 + w * 7.4).toFixed(1)}em)`;
+        }).join(' ') + ` ${todoRows} minmax(5.5em, 1fr)`;   // 맨 아래 남는 곳은 과목 추가하기 칸이 채움
+        clear(board, [...groups.map(subjectRow), ...todo.map(todoRow), addCard(false)]);
     }
 
     return { node, refresh: () => load() };
