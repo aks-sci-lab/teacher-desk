@@ -168,6 +168,16 @@ class RuleKeeperTests(unittest.TestCase):
             self.assertLessEqual(n, RATCHET_SIDE_STRIPE.get(p.name, 0),
                                  f"{p.name}: 카드 한쪽 굵은 색 띠 대신 옅은 바탕(var(--accent-soft) 등)·글자색")
 
+    def test_body_has_only_looks_at_direct_children(self):
+        """body:has(안쪽 깊은 곳)은 글자 하나 칠 때마다 화면 전체를 훑음 → 문서를 여러 개 열수록 입력이 느려짐(2026-12-22). 바로 아래(>)만."""
+        bad = []
+        for p in sorted(CSS_DIR.glob("*.css")):
+            for m in re.finditer(r"(?:body|html|:root|#app|#main|#editor)\b[^\s,{]*:has\(\s*([^{]*)", strip_comments(p.read_text(encoding="utf-8"))):
+                arg = m.group(1).split("))")[0]
+                if not arg.startswith(">") or re.search(r"[\w\])]\s+[#.\w\[]", arg.split(") ")[0]):
+                    bad.append(f"{p.name}: {m.group(0).strip()}")
+        self.assertEqual(bad, [], "body:has(> 바로 아래) 로 쓰거나, 열고 닫을 때 #app 에 클래스를 붙임")
+
     def test_z_index_no_new_numbers(self):
         """겹침 순서 숫자는 지금 쓰는 것 중에서 고름(새 숫자가 늘면 창끼리 겹치는 차례가 또 헝클어짐)."""
         pat = re.compile(r"z-index\s*:\s*['\"]?(-?\d+)|zIndex\s*[:=]\s*['\"]?(-?\d+)")

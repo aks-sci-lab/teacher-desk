@@ -1714,6 +1714,7 @@ class Editor {
         this.lastRect = null;
         if (!this.caret || !this.doc) return;
         const r = last?.caret === this.caret ? last.r : C.rect(this.doc, this.caret);
+        this.known = { caret: this.caret, rev: this.rev, r };
         const cEntry = r && this.pageCache?.[r.pageIndex];
         const inner = cEntry?.inner;
         if (!inner) return;
@@ -1732,12 +1733,12 @@ class Editor {
     // 한글 조합 중 글자를 문서에 바로 넣고 조합마다 바꿈 (2026-12-10 "겹쳐서 보여": 끼워 칠 때 미리 보기가 뒤 글자에 겹쳤음)
     applyCompose(t) {
         if (this.viewing || !this.caret || !this.doc) return this.showCompose(t);
-        const live = this.live ||= { pos: this.caret, len: 0 }; if (live.len === 0 && !t) return;
+        const live = this.live ||= { pos: this.caret, len: 0 }; if (live.text === t || (!live.len && !t)) return;   // 조합 끝은 마지막 글자가 한 번 더 옴
         const keep = this.caret !== live.pos ? this.caret : null;   // 조합 중 커서를 딴 곳으로 옮겼으면 그대로 둠
         this.caret = live.pos;
         this.caretEdit(p => {
-            const base = { ...p, off: p.off - live.len }; C.delRange(this.doc, base, live.len);
-            live.len = t.length; return t ? C.insert(this.doc, base, t) : base;
+            const n = live.len; live.len = t.length; live.text = t;
+            return C.replaceRange(this.doc, { ...p, off: p.off - n }, n, t);
         }, true, true);
         live.pos = this.caret; if (keep) this.caret = keep;
     }
@@ -1761,10 +1762,13 @@ class Editor {
         c.parentElement.append(el('span.hwp-compose', { style: st }, t));
     }
 
+    // 커서 자리: 그린 뒤 문서가 그대로면 엔진에 다시 묻지 않음
+    caretRect() { const k = this.known; return k && k.caret === this.caret && k.rev === this.rev ? k.r : C.rect(this.doc, this.caret); }
+
     caretEdit(fn, typing = false, fast = typing) {
         this.editAt = Date.now();
         let hint;
-        try { hint = { page: C.rect(this.doc, this.caret)?.pageIndex ?? 0, sec: this.caret.sec, paras: this.doc.getParagraphCount(this.caret.sec) }; } catch { hint = undefined; }
+        try { hint = { page: this.caretRect()?.pageIndex ?? 0, sec: this.caret.sec, paras: this.doc.getParagraphCount(this.caret.sec) }; } catch { hint = undefined; }
         guarded(() => this.change(() => {
             const p = fn(this.caret);
             if (!p) return null;

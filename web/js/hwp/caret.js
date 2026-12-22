@@ -95,6 +95,13 @@ export function delRange(doc, pos, n) {
         : doc.deleteText(pos.sec, pos.para, pos.off, n));
 }
 
+// 한글 조합 글자 바꾸기: n 글자 지우고 text 넣기를 쪽 나누기 한 번으로 (2026-12-22, 지우기·넣기마다 문서 전체를 다시 나누던 것).
+// endBatch 는 엔진이 고칠 때마다 쌓는 기록도 비움 → 오래 써도 안 쌓임
+export function replaceRange(doc, pos, n, text) {
+    doc.beginBatch();
+    try { delRange(doc, pos, n); return text ? insert(doc, pos, text) : pos; } finally { doc.endBatch(); }
+}
+
 // Enter: 그 자리에서 문단 나누기 → 다음 문단 맨 앞
 export function split(doc, pos) {
     if (pos.cell) {

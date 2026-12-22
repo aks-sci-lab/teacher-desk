@@ -93,4 +93,13 @@ CREATE TABLE IF NOT EXISTS eval_pulled (
     saved_at TEXT NOT NULL DEFAULT '',
     PRIMARY KEY (eval_id, code)
 );
+
+-- 응답 기간 예약(2026-12-21 선생님 "설문 응답 기간을 지정할 수 있도록", desk/evalsched.py): 시작이 나중이면 여기 두었다가
+-- 학생 AI 일꾼(studentai.loop, 30초마다)이 그 시각에 연다. 열거나 닫으면 지움
+CREATE TABLE IF NOT EXISTS eval_sched (
+    eval_id TEXT PRIMARY KEY,
+    opens_at TEXT NOT NULL,           -- 열 시각 (ISO, UTC)
+    closes_at TEXT NOT NULL,          -- 마감 시각 (ISO, UTC)
+    created_at TEXT NOT NULL
+);
 """

@@ -185,7 +185,7 @@ def _headline(rows, kind):
 
 
 def board(db, year=None, term=None, today=None, config=None):
-    """→ {year, term, now, cards:[...], counts:{grading, week, absent, empty}}."""
+    """→ {year, term, now, cards:[...], counts:{grading, week, absent, empty}, todo:[이 학기 칸이 없는 과목]}."""
     y0, t0 = evalplan.current_term()
     year, term = int(year or y0), int(term or t0)
     today = today or date.today()
@@ -246,7 +246,10 @@ def board(db, year=None, term=None, today=None, config=None):
         "absent": sum(1 for c in cards for r in c["rows"] for a in r["absent"] if not a["status"]),
         "empty": sum(1 for c in cards if c["kind"] == "perf" for r in c["rows"] if r["state"] == "none"),
     }
-    return {"year": year, "term": term, "now": [y0, t0], "cards": cards, "counts": counts}
+    # 이 학기 계획서에 내 수행평가 줄이 아직 없는 과목 → 브리핑에 '평가계획서 쓰기' 줄로(12-22 "과목 생성하고 평가 계획서 작성부터 순서대로")
+    has = {c["subject_id"] for c in cards if c.get("subject_id")}
+    todo = [{"id": s["id"], "name": s["name"], "grade": s["grade"]} for s in evalplan.list_subjects(db) if s["id"] not in has]
+    return {"year": year, "term": term, "now": [y0, t0], "cards": cards, "counts": counts, "todo": todo}
 
 
 def set_absence(db, area_id, cls, no, status, retake=""):

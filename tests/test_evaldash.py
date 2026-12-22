@@ -44,6 +44,14 @@ class BoardTests(unittest.TestCase):
         self.assertEqual(b["cards"][0]["head"], "1-1 12/11 2교시")
         self.assertEqual(b["counts"]["week"], 1)
 
+    def test_subject_without_cards_is_todo(self):
+        # 과목만 만들고 이 학기 계획서(내 수행평가 줄)가 없으면 브리핑에 '평가계획서 쓰기' 줄로 (12-22)
+        new = evalplan.save_subject(self.db, None, {"name": "지구과학", "grade": "2학년", "classes": "1~2반"})
+        b = self.board()
+        self.assertEqual([t["name"] for t in b["todo"]], ["지구과학"])
+        self.assertEqual(b["todo"][0]["id"], new["id"])
+        self.assertEqual(evaldash.board(self.db, 2027, 1, today=date(2027, 3, 2))["todo"][0]["name"], "통합과학")   # 다른 학기는 둘 다
+
     def test_plan_when_fills_class_without_date(self):
         """12-15 전체 점검 고-4: 계획서 시기 '12/11' 은 반 날짜가 빈 반의 예정으로, 반 날짜가 있으면 그것이 이김."""
         a = evalplan.get_area(self.db, self.area)

@@ -51,7 +51,7 @@
 .eb-ev .ed-title { font-size: 1.05em; }
 .eb-link { font-size: max(var(--t-min), .78em) !important; }
 .eb-grid { flex: 1 1 0; min-height: 0; display: grid; grid-auto-rows: minmax(2.6em, 1fr); gap: .3em; }
-.eb-cls { display: flex; flex-direction: column; justify-content: center; gap: .1em; min-width: 0; min-height: 0; padding: .25em .5em; border-radius: .5em;
+.eb-cls { display: flex; flex-direction: column; justify-content: safe center; gap: .1em; min-width: 0; min-height: 0; padding: .25em .5em; border-radius: .5em;
     background: var(--surface-2); color: var(--muted); overflow: hidden; }
 .eb-cls.done { background: var(--ok-soft); color: var(--ok); }
 .eb-cls.now { background: var(--accent-soft); color: var(--accent); }
@@ -134,3 +134,26 @@
     .sk-evbtn { display: none; }
 }
 @media (max-width: 900px) { .sk-main { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); } .sk-list { max-height: 30vh; } }
+
+/* 과목 줄 끝 '+ 평가 추가' 좁은 칸 · 맨 아래 '과목 추가하기' 칸 (12-22 선생님 "오른쪽 위 평가·과목이 눈에 띄지 않아")
+   점선 테두리 + 옅은 글자: 눈에 띄되 진한 강조는 아님 */
+.eb-add-ev { flex: none; width: 4.2em; margin-left: .45em; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .15em;
+    border: 1.5px dashed var(--line-strong); border-radius: .5em; background: none; font: inherit; color: var(--muted); cursor: pointer;
+    transition: border-color .15s ease, color .15s ease, background-color .15s ease; }
+.eb-add-ev b { font-size: 1.4em; line-height: 1; }
+.eb-add-ev span { font-size: max(var(--t-min), .8em); writing-mode: horizontal-tb; text-align: center; }
+.eb-add-ev:hover, .eb-add-ev:focus-visible, .eb-add-main:hover, .eb-add-main:focus-visible { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); outline: none; }
+.eb-add { min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .4em; padding: .5em; }
+.eb-add-main { width: min(100%, 34em); flex: 1 1 auto; max-height: 9em; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .35em;
+    border: 1.5px dashed var(--line-strong); border-radius: var(--r-lg); background: color-mix(in srgb, var(--surface) 55%, transparent);
+    font: inherit; color: var(--ink); cursor: pointer; transition: border-color .15s ease, color .15s ease, background-color .15s ease; }
+.eb-add-main b { font-size: 1.15em; }
+.eb-steps { display: flex; flex-wrap: wrap; justify-content: center; gap: .3em .9em; font-size: max(var(--t-min), .82em); color: var(--muted); }
+.eb-steps span + span::before { content: "→"; margin-right: .9em; color: var(--line-strong); }
+.eb-add-note { margin: 0; max-width: 40em; text-align: center; font-size: max(var(--t-min), .85em); color: var(--muted); }
+.eb-add .linkbtn { font-size: max(var(--t-min), .8em); }
+.eb-add-ev.wide { flex: 1 1 auto; width: auto; margin: 0; flex-direction: row; gap: .8em; }
+.eb-add-ev.wide b { font-size: 1em; }
+.eb-todo .eb-sub-name { padding-top: .3em; padding-bottom: .3em; }
+/* 반 칸이 낮을 때 결시 칩이 있으면 상태 글은 빼고(색으로 보임) 칩이 글을 덮지 않게 */
+@media (max-height: 1200px) { .eb-cls:has(.ed-abs-line) .eb-cls-st { display: none; } }

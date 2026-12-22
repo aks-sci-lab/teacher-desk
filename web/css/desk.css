@@ -584,9 +584,10 @@ ul.summary li { margin: 2px 0; }
 }
 @media (prefers-reduced-motion: reduce) { #app.dock-float #dock, #app.dock-float #main { transition: none; } }
 /* 알림이 펼친 AI 채팅창·띠를 가리지 않게: 가운데를 그만큼 왼쪽으로 */
-body:has(#app:not(.dock-float) #dock) { --toast-dock: min(var(--dock-w), 30vw); }
-body:has(#app.dock-float) { --toast-dock: calc(var(--fs) * 1.45); }
-body:has(#app.dock-float.dock-slid) { --toast-dock: var(--dock-slide-w); }
+/* body:has() 는 꼭 바로 아래(>)만: 안쪽까지 보면 글자 하나 칠 때마다 화면 전체를 훑어, 문서를 여러 개 열수록 입력이 느려짐 (2026-12-22, tests/test_ui_rules.py) */
+body:has(> #app:not(.dock-float)) { --toast-dock: min(var(--dock-w), 30vw); }
+body:has(> #app.dock-float) { --toast-dock: calc(var(--fs) * 1.45); }
+body:has(> #app.dock-float.dock-slid) { --toast-dock: var(--dock-slide-w); }
 .dock-pin { opacity: .45; filter: grayscale(1); }
 .dock-pin.on { opacity: 1; filter: none; background: var(--accent-soft); }
 .dock-inner { flex: 1; min-width: 0; display: flex; flex-direction: column; }

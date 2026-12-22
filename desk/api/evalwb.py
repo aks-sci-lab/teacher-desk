@@ -5,7 +5,7 @@ desk/api/__init__.py 의 MODULES 목록으로 불러 길(@api)을 등록합니�
 """
 
 from ..server import *  # noqa: F401,F403  공통 도우미(need·api 등)
-from .. import evalcloud, evalplan, evalplan_src, evalroster, evalselfseat, evalwb, selfeval
+from .. import evalcloud, evalplan, evalplan_src, evalroster, evalsched, evalselfseat, evalwb, selfeval
 from . import selfeval as apiself
 
 
@@ -26,7 +26,7 @@ def _cloud_row(app, eval_id):
         return None
     if not app.db.one("SELECT 1 FROM eval_cloud WHERE eval_id = ? AND status != 'deleted'", (eval_id,)):
         return None
-    return app.evalcloud.summary(eval_id)
+    return evalsched.summary(app.evalcloud, app.db, eval_id)   # + 응답 기간 예약(opens_at)
 
 
 @api("GET", "/api/evalwb")

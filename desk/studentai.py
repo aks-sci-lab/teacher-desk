@@ -19,7 +19,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 
-from . import ai
+from . import ai, evalsched
 
 AI_DEFAULTS = {"n": 5, "minAsk": 0, "qMin": 0, "qMax": 300, "guard": True}   # pass/eval/js/studentai/rules.js 와 같음
 POLL = 4            # 초: 열린 평가가 있을 때 새 질문 살피기
@@ -286,6 +286,10 @@ class Answerer:
                 self.purge_daily()
             except Exception as e:   # 인터넷이 끊겼으면 다음 날 다시
                 self.stats["last_error"] = str(e)[:200]
+            try:   # 응답 기간 예약: 시각이 되면 엶(2026-12-21, desk/evalsched.py)
+                evalsched.run_due(self.cloud, self.db, on_open=self._opened)
+            except Exception as e:
+                self.stats["last_error"] = str(e)[:200]
             try:
                 has_open = bool(self.open_evals()) and self.cloud.connected()
                 if has_open:
@@ -294,6 +298,11 @@ class Answerer:
                 self.stats["last_error"] = str(e)[:200]
             self.wake.wait(POLL if has_open else IDLE)
             self.wake.clear()
+
+    def _opened(self, eval_id):
+        self.db.log("평가 클라우드: 응답 기간 예약대로 엶")
+        from . import evalrun
+        evalrun.opened_eval(self.db, eval_id)
 
     def poke(self):
         """평가를 열었을 때 곧바로 살피게 깨움."""
