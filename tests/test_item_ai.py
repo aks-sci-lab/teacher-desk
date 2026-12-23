@@ -6,6 +6,9 @@ from tests.test_ai_register import FakeLMStudio
 from tests.test_collect import Env
 
 
+LONG = " 자세한 내용은 붙임을 참고해 주시기 바랍니다." * 4   # 짧은 쪽지는 요약하지 않음
+
+
 class ItemAiTests(unittest.TestCase):
     def setUp(self):
         self.env = Env()
@@ -14,7 +17,7 @@ class ItemAiTests(unittest.TestCase):
         self.env.config.values.update(ai_enabled=True, ai_base=self.lm.base)
         self.env.db.execute("INSERT INTO students(number, name) VALUES (7, '김민준')")
         self.job = ai.ItemJob(self.env.db, self.env.config)
-        self.item = add_text_item(self.env.db, "cool", "김민준 학생 협의록을 11월 3일까지 제출해 주세요", title="협의록")["id"]
+        self.item = add_text_item(self.env.db, "cool", "김민준 학생 협의록을 11월 3일까지 제출해 주세요" + LONG, title="협의록")["id"]
 
     def tearDown(self):
         self.lm.close()
@@ -75,7 +78,7 @@ class ItemAiApiTests(unittest.TestCase):
     req = test_server.ServerTests.req
 
     def test_api_requires_ai_on_and_hides_raw_columns(self):
-        it = add_text_item(self.env.db, "cool", "항목 AI 요약 API 시험 쪽지입니다", title="API")["id"]
+        it = add_text_item(self.env.db, "cool", "항목 AI 요약 API 시험 쪽지입니다" + LONG, title="API")["id"]
         self.env.config.values["ai_enabled"] = False
         self.assertEqual(self.req("POST", f"/api/items/{it}/ai-summary", {})[0], 400)
         st, body = self.req("GET", f"/api/items/{it}")

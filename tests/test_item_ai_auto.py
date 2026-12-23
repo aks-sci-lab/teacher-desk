@@ -22,7 +22,7 @@ def when(days_ago=0):
 
 
 def text(n):
-    return f"{n}번 안내: 학생 협의록을 11월 3일까지 담임에게 제출해 주시기 바랍니다. 자세한 내용은 붙임을 참고하세요."
+    return f"{n}번 안내: 학생 협의록을 11월 3일까지 담임에게 제출해 주시기 바랍니다. 자세한 내용은 붙임을 참고하세요." + " 늦지 않게 챙겨 주시기 바랍니다." * 4   # 짧은 쪽지(요약 안 함)가 되지 않게
 
 
 class AutoSummaryTests(unittest.TestCase):

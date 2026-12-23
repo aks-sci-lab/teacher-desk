@@ -3,6 +3,7 @@
 Bot 이 이 클래스를 물려받아 씁니다 (desk/telegram.py).
 """
 
+from .. import shortmemo
 from .common import *  # noqa: F401,F403  명령 낱말·한도·도우미 함수
 
 UPDATE_NOTE_LOCK = threading.Lock()   # 새 버전 알림을 두 곳에서 동시에 보내지 않게
@@ -317,10 +318,9 @@ class NotifyMixin:
         more = len(ids) - COOL_SUMMARY_LIMIT
         ids = ids[:COOL_SUMMARY_LIMIT]
         sent = 0
-        if self.config["telegram_cool_text"]:   # 짧은 쪽지는 AI 를 부르지 않고 원문 한 글로 (원문 전달을 켠 경우만: 원문 규칙)
-            for iid in [i for i in ids if self.short_memo(i)]:
-                ids.remove(iid)
-                sent += self._send_cool_short(iid)
+        for iid in [i for i in ids if self.short_memo(i)]:   # 짧은 쪽지는 AI 를 부르지 않음 (원문은 켠 경우만)
+            ids.remove(iid)
+            sent += self._send_cool_short(iid)
         for iid in reversed(ids):   # 대기열 맨 앞에 하나씩 세우므로 거꾸로 넣어야 최신 쪽지가 먼저
             try:
                 self.item_ai.start(iid)
@@ -355,8 +355,8 @@ class NotifyMixin:
         return body[:m.start()].strip(), (same.group(1) if same else name)
 
     def short_memo(self, item_id):
-        it = self.db.one("SELECT body FROM items WHERE id = ?", (item_id,))
-        return bool(it) and len(self.memo_text(it["body"])[0]) <= COOL_SHORT_MEMO
+        it = self.db.one("SELECT source, body, file_path FROM items WHERE id = ?", (item_id,))
+        return bool(it) and shortmemo.is_short(it["source"], it["body"], it["file_path"])
 
     def cool_buttons(self, item_id, body, original=True, files=False):
         """쪽지 글 아래 단추: [원문 보기] [↩ 답장 보내기] / [📄 첨부 PDF 로 보기] / [📅 일정 등록]."""
@@ -373,13 +373,17 @@ class NotifyMixin:
         return buttons or None
 
     def _send_cool_short(self, item_id):
-        """짧은 쪽지: 요약 대신 원문 한 글 (보낸 사람은 머리줄에 한 번만)."""
+        """짧은 쪽지: 요약 대신 원문 한 글 (보낸 사람은 머리줄에 한 번만).
+        원문 전달(telegram_cool_text)이 꺼져 있어도 보냄 (선생님 2026-12-23 "짧은 쪽지는 원문으로 보내도 되").
+        그때는 '학생 이름 가리기' 설정을 요약처럼 따름."""
         it = self.db.one("SELECT id, body FROM items WHERE id = ?", (item_id,))
         if not it:
             return 0
         text, sender = self.memo_text(it["body"])
         n = self.ref_number(item_id)
         head = f"📨 쿨메신저 쪽지{' ' + str(n) + '번' if isinstance(n, int) else ''}" + (f" · 👤 {sender}" if sender else "")
+        if not self.config["telegram_cool_text"]:
+            text = self.mask(text)
         self.send(f"{head}\n{text}", buttons=self.cool_buttons(item_id, it["body"], original=False,
                                                               files=bool(coolmsg.files_in_text(it["body"]))))
         return 1

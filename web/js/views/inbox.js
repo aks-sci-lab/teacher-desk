@@ -395,7 +395,7 @@ function renderItem(pane, tab, it) {
             el('button.btn.small', { onclick: () => openItemFile(it, openOriginal, toWin).catch(() => openOriginal(it)) }, icon('doc'), '원문 보기')),
         aiSummaryBox(it, tab),
         bodyText || it.file ? bodyBox : el('p.muted', '글자가 없습니다. 원문 보기로 확인하세요.'),
-        aiFirst || bodyText ? el('details.rule-sum', el('summary.small.muted', '기본 요약 (날짜·마감을 규칙으로 뽑은 줄) 보기'), rules) : rules);
+        a.short && bodyText ? null : aiFirst || bodyText ? el('details.rule-sum', el('summary.small.muted', '기본 요약 (날짜·마감을 규칙으로 뽑은 줄) 보기'), rules) : rules);
 
     // ---- 오른쪽: 원문·파일·문서번호·관련 항목·사진
     const f = it.file;
@@ -430,7 +430,7 @@ function renderItem(pane, tab, it) {
 // 자동 요약이 켜져 있으면 새 항목은 뒤에서 저절로 만들고, 연 항목은 맨 앞으로 끌어올림
 const askedAi = new Set();
 function aiSummaryBox(it, tab) {
-    if (!store.settings.ai_enabled) return null;
+    if (!store.settings.ai_enabled || it.ai?.short) return null;   // 짧은 쪽지는 원문만
     const a = it.ai || {};
     const auto = store.settings.ai_auto_item !== false;
     const again = () => { setTimeout(() => { if (tab.pane.isConnected) tab.rerender(); }, 3000); };   // 끝났는지 몇 초마다 확인

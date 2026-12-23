@@ -14,20 +14,22 @@ def get_today(app, q, body):
     # 마지막으로 닫은 이후 받은 자료 (AI 가 꺼져 있어도 보이게, 규칙만)
     v = visits.info(app.db)
     rows = app.db.query(
-        "SELECT id, source, title, category, received_at, ai_summary FROM items "
+        "SELECT id, source, title, category, received_at, ai_summary, body, file_path FROM items "
         "WHERE source IN ('cool', 'edufine', 'paste') AND status != 'archived' AND received_at >= ? "
         "ORDER BY received_at DESC LIMIT 40", (v["since"],))
     show_ai = bool(app.config["ai_enabled"])
     for r in rows:
         summary = r.pop("ai_summary")
-        r["ai_line"] = ai.summary_line(summary) if show_ai else ""
+        short = shortmemo.is_short(r["source"], r.pop("body"), r.pop("file_path"))   # 짧은 쪽지는 요약 안 보임
+        r["ai_line"] = ai.summary_line(summary) if show_ai and not short else ""
     s["since_visit"] = {**v, "items": rows}
     # 0.6.113 브리핑 '새로 받은 자료' 칸: 자료마다 AI 한 줄 (본문은 화면에 안 쓰므로 보내지 않음)
     for it in s["new_items"]:
         summary = it.pop("ai_summary", None)
         body = it.pop("body", None)
         it["sender"] = collect.sender_of(body) if it.get("source") == "cool" else ""   # 12-09 결정 가: 얼굴에 보낸 사람
-        it["ai_line"] = ai.summary_line(summary) if show_ai and summary else ""
+        short = shortmemo.is_short(it.get("source"), body, it.get("file_path"))
+        it["ai_line"] = ai.summary_line(summary) if show_ai and summary and not short else ""
     s["classroom"] = classroom.brief(app.db)   # 오늘 당번·이번 주 청소 (화면에만)
     return s
 

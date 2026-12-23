@@ -65,7 +65,10 @@ class TelegramCoolSummaryTests(unittest.TestCase):
         self.fake.close()
         self.env.close()
 
-    def item(self, body, title="체험학습 보고서", source="cool"):
+    def item(self, body, title="체험학습 보고서", source="cool", short=False):
+        if not short:   # 짧은 쪽지는 요약하지 않으므로 (2026-12-23) 기본은 긴 쪽지로
+            head, sep, tail = body.partition("\n\n(")
+            body = head + " 자세한 안내는 아래 내용을 참고해 주시기 바랍니다." * 4 + sep + tail
         it = add_text_item(self.env.db, source, body, title=title)
         return it["id"] if isinstance(it, dict) else it
 
@@ -148,8 +151,8 @@ class TelegramCoolSummaryTests(unittest.TestCase):
 
     def test_original_attached_when_summary_fails(self):
         self.env.config.values["telegram_cool_text"] = True
-        body = "회의 자료를 확인해 주세요." + " 안건은 붙임과 같습니다." * 8 + "\n\n(보낸 사람: 홍길동)"
-        a = self.item(body, title="회의 자료를 확인해 주세요.")
+        body = "회의 자료를 확인해 주세요." + " 안건은 붙임과 같습니다." * 12 + "\n\n(보낸 사람: 홍길동)"
+        a = self.item(body, title="회의 자료를 확인해 주세요.", short=True)   # 이미 긴 글 (덧붙이지 않음)
         self.lm.close()
         self.notify(a)
         texts = self.texts()
@@ -160,20 +163,24 @@ class TelegramCoolSummaryTests(unittest.TestCase):
     def test_short_memo_goes_as_one_original_without_ai(self):
         """0.6.16 (선생님 '요약 조건에 내용 중복 검토'): 짧은 쪽지는 요약해도 원문과 같으니 원문 한 글 (원문 전달을 켠 경우만)."""
         self.env.config.values["telegram_cool_text"] = True
-        a = self.item("핫도그가 1교무실에 왔습니다~\n\n(보낸 사람: 민서현(민서현))", title="핫도그가 1교무실에 왔습니다~")
+        a = self.item("핫도그가 1교무실에 왔습니다~\n\n(보낸 사람: 민서현(민서현))", title="핫도그가 1교무실에 왔습니다~", short=True)
         self.notify(a)
         texts = self.texts()
         self.assertEqual(texts, ["📨 쿨메신저 쪽지 1번 · 👤 민서현\n핫도그가 1교무실에 왔습니다~"])
         self.assertEqual(self.lm.requests, [])                                    # AI 를 부르지 않음
         self.assertIn(f"rp:{a}", str(self.fake.sent[0].get("reply_markup")))
 
-    def test_short_memo_still_summarized_when_original_forwarding_off(self):
-        a = self.item("핫도그가 1교무실에 왔습니다~\n\n(보낸 사람: 민서현)", title="핫도그")
+    def test_short_memo_goes_as_original_even_with_forwarding_off(self):
+        """선생님 2026-12-23 '짧은 쪽지는 원문으로 보내도 되'. 이름 가리기를 켰으면 가림."""
+        self.env.config.values["telegram_mask_names"] = True
+        a = self.item("최별빛 학생 핫도그 가져가세요~\n\n(보낸 사람: 민서현)", title="핫도그", short=True)
         self.notify(a)
         texts = self.texts()
         self.assertEqual(len(texts), 1)
-        self.assertTrue(texts[0].startswith("🤖 쿨메신저 쪽지 1번\n👤"))          # 머리줄에 제목을 되풀이하지 않음
-        self.assertNotIn("핫도그가 1교무실", texts[0])                              # 원문은 보내지 않음 (원문 규칙)
+        self.assertTrue(texts[0].startswith("📨 쿨메신저 쪽지 1번 · 👤 민서현\n"))
+        self.assertIn("핫도그 가져가세요~", texts[0])
+        self.assertNotIn("최별빛", texts[0])
+        self.assertEqual(self.lm.requests, [])
 
     def test_reply_target_reads_name_with_parentheses(self):
         a = self.item("확인 부탁드립니다.\n\n(보낸 사람: 민서현(민서현))", title="확인")

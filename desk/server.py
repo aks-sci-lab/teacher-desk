@@ -39,7 +39,7 @@ from . import (  # 첫 글자별 한 줄, abc 차례(뼈대 S2a: 새 모듈을 �
     picker, preview, printing, providers, pumui as pumui_mod,
     queries,
     register,
-    schoolcal, schoolshare,
+    schoolcal, schoolshare, shortmemo,
     timetable,
     updater,
     visits,
@@ -476,6 +476,7 @@ def body_preview(head, title, limit=70, who=None):
 ITEM_LIST_SQL = """
 SELECT i.id, i.source, i.title, i.received_at, i.category, i.status, i.registered, i.ai_summary,
        substr(i.body, 1, 300) AS body_head, substr(i.body, -400) AS body_tail, i.file_path,
+       CASE WHEN i.ai_summary IS NOT NULL THEN i.body END AS body_summed,
        (SELECT MIN(e.date) FROM events e WHERE e.item_id = i.id AND e.kind = 'deadline' AND e.done = 0
           AND e.date >= ?) AS next_deadline,
        (SELECT COUNT(*) FROM events e WHERE e.item_id = i.id) AS event_count,
@@ -505,7 +506,8 @@ def list_items(app, q, body):
     show_ai = bool(app.config["ai_enabled"])
     for r in rows:   # 목록에는 AI 가 만든 '한 줄 요약'만 (전체 요약은 항목을 열면), 없으면 원문 첫머리
         summary = r["ai_summary"]
-        r["ai_line"] = ai.summary_line(summary) if show_ai else ""
+        short = shortmemo.is_short(r["source"], r.pop("body_summed"), r["file_path"])   # 짧은 쪽지는 원문 첫머리만
+        r["ai_line"] = ai.summary_line(summary) if show_ai and not short else ""
         head, tail = r.pop("body_head"), r.pop("body_tail")
         # 0.6.52 보낸 사람(보낸 쪽지는 받는 사람)을 목록 맨 위 줄에 크게
         r["who"] = extract.sender_info(r["source"], head, r.pop("file_path"), tail=tail)
