@@ -77,7 +77,7 @@ function askKind({ title, first = '', hint = '', example = '', extra = null, rea
 // 파일: [이 파일처럼 새로 만들기] — 그 파일의 짜임(제목·항목 순서)을 본떠 새 한글 문서. 결과는 늘 한글(hwpx).
 export async function makeDocLikeFile(f) {
     const src = await api.post('/api/docmake/source', { path: f.path });
-    return writeDoc({ src, label: `이 파일처럼 새로 만들기: ${src.title}`,
+    return writeDoc({ src, files: [f.path], label: `이 파일처럼 새로 만들기: ${src.title}`,
         task: `「${src.title}」와 같은 짜임(제목·항목 순서·표 칸 이름)으로 올해 쓸 새 문서. 옛 날짜·숫자·이름은 그대로 옮기지 말고 (확인 필요)로 남겨` });
 }
 
@@ -95,5 +95,5 @@ export const makeDocFromFolder = guarded(async dir => {
         extra: el('div', list.node, left ? el('p.small', { style: 'margin:var(--sp-2) 0 0' }, left) : null) });
     if (!what) return;
     const src = await api.post('/api/docmake/source', { dir, files: list.picked().map(f => f.path) });
-    await writeDoc({ src, label: `${name} 폴더 자료로 ${what} 만들기`, task: `「${name}」 폴더 자료로 만든 ${what}` });
+    await writeDoc({ src, files: src.used.map(f => f.path), label: `${name} 폴더 자료로 ${what} 만들기`, task: `「${name}」 폴더 자료로 만든 ${what}` });
 });

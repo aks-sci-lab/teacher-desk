@@ -2,20 +2,21 @@
 
 예전에는 업무 폴더에서 이름이 비슷한 파일 셋을 그대로 붙여, 채우려는 양식 자신과 그 사본이 자료로 들어갔음.
 차례: ① 선생님이 채팅창에 붙인 파일(화면이 글을 보냄) ② 쪽지·공문에서 열었으면 그 쪽지·공문의 붙임
-③ 업무 폴더에서 비슷한 것(같은 문서면 최신 먼저 — folderdoc.search 가 desk/newest.py 로, 오래된 문서는 빠짐).
+③ 업무 폴더에서 정말 관계있는 것(docrelate.py: 확정본을 '안'보다, 올해 것을 먼저. 같은 문서면 최신 먼저 — desk/newest.py).
 열린 문서 자신·그 사본·글이 똑같은 빈 서식은 뺌. 찾기는 업무 폴더 색인만 봄(파일을 새로 열지 않음).
 """
 
 import re
 from pathlib import Path, PurePosixPath
 
-from . import ai, chatattach, filegroup, folderdoc, studentdoc
+from . import ai, chatattach, docfit, docrelate, filegroup, folderdoc, studentdoc
 
 LIMIT = 3
 MIN_SCORE = 0.5           # 남은 것 가운데 맨 위 점수의 절반은 넘어야 (sidechat.FOLDER_MIN 과 같음)
 FLOOR = 0.25              # 찾은 것이 양식 자신뿐이면(점수 1) 나머지가 이보다 낮을 때 안 씀
 CHARS_LOCAL = 3000        # 이 PC 의 LM Studio
-CHARS_CLI = 9000          # 외부 AI: 표가 든 집계 파일이 잘리지 않게
+CHARS_CLI = 24000         # 외부 AI: 협의록·계획서 한두 개는 통째로 (9,000자일 때 뒤쪽 결정 사항이 빠졌음, 2026-12-24)
+POOL = 40                 # 관계·판을 따지기 전 후보 수
 SAME_LINES = 0.95         # 줄의 95% 가 열린 문서에도 있으면 같은 서식의 빈 사본
 _MADE = re.compile(r"(?:_(?:채움|고침)(?:_[\d-]+)?|_\d{8}-\d{4,6}|\s*\(복사본\))+$")
 
@@ -79,36 +80,60 @@ def pick(db, config, task, doc="", doc_text="", item_id=None, limit=LIMIT, left=
     names = studentdoc.known_names(db, config)
     mine = doc_key(doc) if doc else ""
     own = item_paths(db, folder, item_id)
-    found = {f["path"]: f["score"] for f in folderdoc.search(db, task, limit=limit + 6, one_copy=True) if f["score"] >= FLOOR}
-    out, best = [], 0
+    keys = docrelate.words(task)
+    found = {f["path"]: f["score"] for f in folderdoc.search(db, task, limit=POOL, one_copy=True) if f["score"] >= FLOOR}
+    mine_too, good, drafts = [], [], []
     for p in dict.fromkeys([*own, *found]):
-        r = db.one("SELECT text, error FROM folder_files WHERE path = ?", (p,))
+        r = db.one("SELECT text, error, mtime, summary FROM folder_files WHERE path = ?", (p,))
         if not r or r["error"] or not (r["text"] or "").strip():
             continue
         if (mine and doc_key(p) == mine) or same_form(r["text"], doc_text):
             continue   # 열린 문서 자신·사본
-        if p not in own:
-            if studentdoc.has_students(p, r["text"], names):
-                if left is not None:
-                    left.append(p)
-                continue   # 학생 개인 자료는 저절로 고르지 않음(쪽지에 붙어 온 것·선생님이 고른 것만)
-            best = best or found[p]   # 양식 자신을 뺀 뒤의 맨 위 (양식 자신이 늘 1등이라 그것에 견주면 다 빠짐)
-            if found[p] < best * MIN_SCORE:
-                continue
-        out.append(p)
-        if len(out) >= max(limit, len(own)):
-            break
-    return out[:8]
+        if p in own:
+            mine_too.append(p)
+            continue
+        if not docrelate.related(p, r["text"], keys):
+            continue   # 1등이라도 관계없으면 안 씀 — 없으면 없다고 하는 게 나음
+        if studentdoc.has_students(p, r["text"], names):
+            if left is not None:
+                left.append(p)
+            continue   # 학생 개인 자료는 저절로 고르지 않음(쪽지에 붙어 온 것·선생님이 고른 것만)
+        year, want = docrelate.year_and_want(p, r, task)
+        (drafts if docrelate.stage(p) == "안" else good).append((found[p] * docrelate.weight(p, year, want), r["mtime"] or 0, p))
+    # 확정본이 있으면 '안' 은 뒤로 (점수가 높아도 자리가 남을 때만)
+    good.sort(key=lambda x: (-x[0], -x[1]))
+    drafts.sort(key=lambda x: (-x[0], -x[1]))
+    best = max((x[0] for x in good + drafts), default=0)
+    ranked = [p for w, _, p in good + drafts if w >= best * MIN_SCORE]
+    return [*mine_too, *ranked[:max(0, limit - len(mine_too))]][:8]
 
 
-def text(db, config, paths, task, attachments=()):
-    """고른 자료 → AI 에게 줄 글 (관계있는 줄만, 표 칸 값도 같이. 이름은 가림)."""
+def _head(i, r, sent, total):
+    """자료마다 붙이는 머리: 언제 것인지·확정본인지·일부만 보이는지."""
+    from datetime import datetime
+    bits = [f"{datetime.fromtimestamp(r['mtime']):%Y-%m-%d} 고친 파일"] if r["mtime"] else []
+    if docrelate.stage(r["path"]) == "안":
+        bits.append("확정 전 '안' — 확정된 자료와 다르면 확정된 자료를 따른다")
+    if sent < total:
+        bits.append(f"원문 {total:,}자 가운데 관계있는 {sent:,}자만 보임. '{docfit.GAP}' 자리에 내용이 더 있으니 없다고 단정하지 않는다")
+    return f"[자료 {i}] {PurePosixPath(r['path']).stem[:60]}" + (f" ({' · '.join(bits)})" if bits else "")
+
+
+def text(db, config, paths, task, attachments=(), info=None):
+    """고른 자료 → AI 에게 줄 글. 몫 안이면 통째로, 넘으면 관계있는 곳만(docfit). 이름은 가림.
+    info(사전)를 주면 파일마다 {경로: (보낸 글자, 모두 글자)} 를 담음 — 화면이 잘렸다고 알릴 수 있게."""
     room = budget(config)
     names = [s["name"] for s in db.students()]
     att = chatattach.attach_context(attachments, task, room) if attachments else ""
-    rest = max(1200, room - len(att)) if paths else 0
-    files = folderdoc.compact_materials(db, paths, task, names, budget=rest, cap=rest, cells=True) if paths else ""
-    return "\n\n".join(x for x in (ai.mask_names(att, names), files) if x)
+    rows = [r for r in (db.one("SELECT path, text, mtime FROM folder_files WHERE path = ?", (p,)) for p in paths) if r and (r["text"] or "").strip()]
+    shares = chatattach._shares([len(r["text"]) for r in rows], max(1200, room - len(att)))
+    out = []
+    for i, (r, share) in enumerate(zip(rows, shares), 1):
+        body, sent, total = docfit.fit(r["text"], task, share)
+        if info is not None:
+            info[r["path"]] = (sent, total)
+        out.append(f"{_head(i, r, sent, total)}\n{body}")
+    return "\n\n".join(ai.mask_names(x, names) for x in (att, *out) if x)
 
 
 def known(db, paths):
@@ -117,6 +142,10 @@ def known(db, paths):
     return [p for p in dict.fromkeys(paths) if db.one("SELECT 1 FROM folder_files WHERE path = ?", (p,))][:8]
 
 
-def view(paths):
-    """화면 칩 [{path, name}]"""
-    return [{"path": p, "name": PurePosixPath(p.replace("\\", "/")).name} for p in paths]
+def view(paths, info=None):
+    """화면 칩 [{path, name, sent?, total?}] — sent·total 은 일부만 보냈을 때만."""
+    out = []
+    for p in paths:
+        sent, total = (info or {}).get(p, (0, 0))
+        out.append({"path": p, "name": PurePosixPath(p.replace("\\", "/")).name, **({"sent": sent, "total": total} if sent < total else {})})
+    return out

@@ -18,7 +18,7 @@ import re
 import threading
 from datetime import date
 
-from . import ai, docmaterials
+from . import ai, docmaterials, docmeta
 
 MAX_ITEMS = 60
 MAX_OPS = 40
@@ -93,6 +93,7 @@ FILL_PROMPT = """[할 일]
 - 문서의 다른 칸·선생님 요청·[내 정보]·[관련 자료]에서 알 수 있는 내용으로 쓴다. 날짜·학년도는 [내 정보]의 오늘을 기준으로.
 - 자료에 없는 날짜·이름·숫자는 지어내지 말고 '(확인 필요)'라고 쓴다. 예시 숫자도 근거가 없으면 '(확인 필요)'로 바꾼다. 예시 값을 우리 값인 것처럼 남기지 않는다.
 - 해당하는지 알 수 없는 ✔ 표시·사진 자리는 고르지 말고 note 에 무엇이 필요한지 적는다.
+- '제공된 자료에는 없음'처럼 자료 사정을 말하는 글은 칸에 쓰지 않는다(note 에 적는다).
 - 마크다운 기호(**, #, `, - 목록 표시)는 쓰지 않는다. 줄을 나눌 곳은 \\n 으로.
 - 같은 열 다른 칸의 모양을 그대로 따른다(글머리 기호 ∘·◦·-·○, 줄 나눔, 끝맺음 말투). 채울 곳이 확실하지 않으면 빼고 note 에 적는다.
 - 선생님 요청이 표 모양 고치기를 말하면 ops 로 낸다.
@@ -305,10 +306,10 @@ def plan(db, config, doc, question, answer, cells, ids, mode="answer", doc_text=
         raise DocPutError("넣을 답이나 문서 칸이 비어 있어요.")
     if not _LOCK.acquire(blocking=False):
         raise DocPutError("앞의 '문서에 넣기'를 아직 처리하는 중이에요. 끝나면 다시 눌러 주세요.")
-    refs, left = [], []
+    refs, left, info = [], [], {}
     try:
         if mode == "fill":
-            refs, materials = _materials(db, config, doc, question, doc_text or cells, files, attachments, item_id, part, left)
+            refs, materials = _materials(db, config, doc, question, doc_text or cells, files, attachments, item_id, part, left, info)
             prompt = build_fill_prompt(doc, question, doc_text, cells, my_info(config), materials, part, sofar)
         else:
             prompt = build_prompt(doc, question, answer, cells, part)
@@ -322,17 +323,23 @@ def plan(db, config, doc, question, answer, cells, ids, mode="answer", doc_text=
     finally:
         _LOCK.release()
     items, ops, note = parse_plan(text, set(ids), tables)
+    said = []
+    for it in items:   # 칸에 남은 AI 말("제공된 자료에는 …")은 빼서 '확인할 점' 으로
+        it["text"], gone = docmeta.strip_cell(it["text"])
+        said += gone
+    if said:
+        note = " / ".join(x for x in (note, *dict.fromkeys(said)) if x)[:700]
     if not items and not ops and not note and not part:
         note = "넣을 곳을 찾지 못했어요."
     cut = len(cells.strip()) > CELLS_MAX or len(items) >= MAX_ITEMS or bool(_load(text).get("cut"))
-    return {"items": items, "ops": ops, "note": note, "model": ai.model_label(model), "refs": docmaterials.view(refs), "left": len(left), "cut": cut}
+    return {"items": items, "ops": ops, "note": note, "model": ai.model_label(model), "refs": docmaterials.view(refs, info), "left": len(left), "cut": cut}
 
 
-def _materials(db, config, doc, question, doc_text, files, attachments, item_id, part, left=None):
+def _materials(db, config, doc, question, doc_text, files, attachments, item_id, part, left=None, info=None):
     """참고 자료 → (경로들, 글). 자료를 못 읽어도 채우기는 그대로."""
     task = " ".join(x for x in (re.sub(r"\.(?:hwpx?|docx)$", "", doc or "", flags=re.I), (part or {}).get("title") or "", (question or "")[:600]) if x)
     try:
         paths = docmaterials.known(db, files) if files is not None else docmaterials.pick(db, config, task, doc, doc_text, item_id, left=left)
-        return paths, docmaterials.text(db, config, paths, task, attachments)
+        return paths, docmaterials.text(db, config, paths, task, attachments, info)
     except Exception:   # noqa: BLE001
         return [], ""

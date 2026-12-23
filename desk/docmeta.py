@@ -1,0 +1,61 @@
+"""문서 본문에 남은 AI 말 빼기 (2026-12-24 학교 PC 점검 6번: "제공된 참고 자료에는 … 없어" 같은 줄이 문서에 그대로 남음).
+
+글을 AI 에게 시킬 때도 쓰지 말라고 하지만 지키지 않을 때가 있어, 여기서 한 번 더 거름. 뺀 말은 버리지 않고 화면 알림으로 돌려줌
+(무엇이 모자란지 선생님이 아셔야 하므로). 학교 문서에도 나올 수 있는 말이라 '자료'와 '없다'가 한 문장에 같이 있을 때만 봄.
+"""
+
+import re
+
+CHECK = "(확인 필요)"
+META = re.compile(
+    r"(?:제공(?:된|해\s*주신)|주어진|첨부(?:된|해\s*주신)|보내\s*주신|전달받은|참고)\s*(?:업무\s*|참고\s*|관련\s*)*(?:자료|파일|문서)(?:들)?(?:에는?|에서는?|만으로는?|\s*상에?는?)[^.\n|]{0,60}?"
+    r"(?:없(?:어|음|습니다|다|으므로|는|기)|않(?:아|음|았|습니다|는)|못(?:함|했|해)|부족|확인되지|찾을\s*수)"
+    r"|(?:저는|제가)\s*(?:AI|인공지능)|요청하신\s*(?:문서|내용|대로)[^.\n|]{0,40}(?:작성|정리)(?:했|하였|해)|더\s*필요하(?:시면|신)|도와\s*드리"
+    r"|자료에\s*(?:없는|나오지\s*않은|명시되지\s*않은)[^.\n|]{0,30}(?:지어내|표시(?:했|하였)|비워|남겨)")
+
+
+def _cut(text):
+    """문장 단위로 AI 말만 뺌 → (남은 글, 뺀 문장들)."""
+    parts = re.split(r"(?<=[다요음함됨임])\.\s+|(?<=\.)\s+(?=[가-힣A-Z(])", text)
+    gone = [p for p in parts if META.search(p)]
+    if not gone:
+        return text, []
+    left = ". ".join(p.rstrip(". ") for p in parts if not META.search(p)).strip(" ,-·※•○◦")
+    return left, [re.sub(r"^[\s\-*•○◦※#]+", "", p).strip() for p in gone]
+
+
+def strip_doc(text):
+    """마크다운 문서 글 → (AI 말 뺀 글, 뺀 말들). 표 칸은 '(확인 필요)' 로, 그 바람에 빈 큰 제목 아래에도 한 줄."""
+    out, gone = [], []
+    for line in (text or "").split("\n"):
+        if not META.search(line):
+            out.append(line)
+            continue
+        if line.lstrip().startswith("|"):
+            cells = line.split("|")
+            for i, c in enumerate(cells):
+                left, g = _cut(c)
+                if g:
+                    cells[i] = f" {left or CHECK} "
+                    gone += g
+            out.append("|".join(cells))
+            continue
+        m = re.match(r"\s*(?:[-*•○◦]|※|#{1,3})?\s*", line)
+        left, g = _cut(line[m.end():])
+        gone += g
+        if left:
+            out.append(m.group(0) + left)
+        elif any(x.lstrip().startswith("#") for x in out[-1:]):
+            out.append(f"- {CHECK}")   # 제목만 남지 않게
+    return "\n".join(out), list(dict.fromkeys(x for x in gone if x))
+
+
+def strip_cell(text):
+    """양식 칸 글 → (글, 뺀 말들). 다 빠지면 '(확인 필요)'."""
+    out, gone = [], []
+    for line in (text or "").split("\n"):
+        left, g = _cut(line)
+        gone += g
+        if left or not g:
+            out.append(left)
+    return ("\n".join(out).strip("\n") or (CHECK if gone else text)), gone

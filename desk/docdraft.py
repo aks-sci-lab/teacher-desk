@@ -11,10 +11,10 @@ import threading
 from datetime import date
 from pathlib import Path
 
-from . import ai, docmaterials, docwrite, folderdoc, gongmun
+from . import ai, docmaterials, docmeta, docwrite, folderdoc, gongmun
 
 MAX_TOKENS = 4000
-SRC_LOCAL, SRC_CLI = 3000, 8000
+SRC_LOCAL, SRC_CLI = 3000, 16000
 _LOCK = threading.Lock()
 
 SHAPE = """[글 모양] 문서에 그대로 들어갈 글만 쓴다. "초안을 썼어요" 같은 앞말, 맺음말, 설명, 참고한 파일 목록, ``` 은 쓰지 않는다.
@@ -23,13 +23,15 @@ SHAPE = """[글 모양] 문서에 그대로 들어갈 글만 쓴다. "초안을 
 - 항목: 개조식 한 줄에 한 내용, 끝은 명사형('운영', '지원 예정')이나 '~함' / 아래 단계는 두 칸 들여 '  - 항목', 그 아래는 네 칸 '    - 항목' / 덧붙임은 '※ …'
 | 칸 | 칸 |  (일정·역할·예산·집계처럼 여러 줄이 같은 모양이면 표로. 첫 줄은 머리줄, 칸은 6개 이하)
 - 날짜 '2026. 12. 10.(목)', 시간 '14:00', 금액 '1,000원'. 자료의 표에 있는 달·시간·수는 빠뜨리지 말고 표로 옮긴다.
-- 자료에 없는 날짜·숫자·이름은 지어내지 말고 '(확인 필요)' 라고 쓴다. 같은 말을 되풀이하지 않는다."""
+- 자료에 없는 날짜·숫자·이름은 지어내지 말고 '(확인 필요)' 라고 쓴다. 통째로 모르는 항목·표는 만들지 않는다('(확인 필요)' 는 꼭 있어야 할 곳에만).
+- 안건·차시처럼 번호가 이어지는 내용은 자료에 있는 것을 빠뜨리지 않는다. 이 일과 관계없는 자료의 내용은 쓰지 않는다.
+- '제공된 자료에는 없음'처럼 자료 사정이나 쓰는 과정을 말하는 글은 문서에 쓰지 않는다. 같은 말을 되풀이하지 않는다."""
 
 # (이름, 알아보는 말, 짜임). 위에서부터 먼저 맞는 것
 KINDS = (
     ("회의록", re.compile(r"회의록|협의록"), "첫머리에 일시·장소·참석자·안건을 | 항목 | 내용 | 표로. 큰 제목: 협의 내용(안건마다 ### 로 나눔) · 결정 사항 · 할 일(담당·기한 표)."),
     ("가정통신문", re.compile(r"통신문|안내문"), "학부모께 드리는 글. 인사 한두 문장(높임말 문장으로) → 일시·장소·대상·방법을 표로 → 큰 제목 '안내 사항'·'협조 사항' → 끝에 날짜와 '○○학교장'. 어려운 말은 풀어 쓴다."),
-    ("한 장 요약", re.compile(r"요약"), "한 쪽을 넘기지 않게. 큰 제목 2~3개, 항목마다 한 줄, 날짜·담당·할 일은 표 하나로."),
+    ("한 장 요약", re.compile(r"요약"), "A4 한 쪽(표까지 모두 합쳐 700자 안쪽, 표는 6줄까지)을 절대 넘기지 않게. 큰 제목 2~3개, 항목마다 한 줄, 날짜·담당·할 일은 표 하나로."),
     ("회신", re.compile(r"회신"), "묻거나 부탁한 것에 차례대로 답하는 짧은 문서. 큰 제목 1~3개, 군더더기 없이 한 쪽 안쪽."),
     ("보고서", re.compile(r"보고"), "큰 제목: 개요(목적·기간·대상·장소를 표로) · 추진 내용 · 결과(수는 표로) · 평가 및 개선할 점. 자료가 짧으면 큰 제목을 줄인다."),
     ("계획서", re.compile(r"계획|운영안"), "큰 제목 3~5개: 추진 배경·목적(첫째에 목적·기간·대상·장소 표) · 운영 방침 · 세부 추진 계획(일정은 표) · 예산 · 기대 효과."),
@@ -53,6 +55,8 @@ def source_block(db, src, room):
     """무엇을 보고 쓰는지. 쪽지·공문은 화면이 잘라 보낸 글 대신 저장된 원문(과 AI 요약)을 씀."""
     if not src:
         return ""
+    if src.get("files"):   # 업무 폴더 파일·폴더: 글은 아래 자료로 따로 감
+        return f"[{src.get('kind') or '자료'}] {src.get('title') or ''} — 아래 자료가 선생님이 고른 파일"
     body, who = src.get("body") or "", src.get("from") or ""
     if src.get("id") and src.get("kind") in ("쪽지", "공문"):
         it = db.one("SELECT body, ai_summary FROM items WHERE id = ?", (int(src["id"]),))
@@ -104,12 +108,15 @@ def write(db, config, out_dir, task, src=None, files=None, attachments=(), today
         if files is not None:
             paths = docmaterials.known(db, files)
         elif src and src.get("kind") in ("파일", "폴더"):
-            paths = []   # 선생님이 고른 그 파일·그 폴더만 봄
+            paths = []   # (옛 화면) 선생님이 고른 그 파일·그 폴더만 봄
         else:
             paths = docmaterials.pick(db, config, ask_for, item_id=(src or {}).get("id"), left=left)
         names = [s["name"] for s in db.students()]
+        if src and src.get("kind") in ("파일", "폴더") and files:
+            src = {**src, "files": True}
         source = source_block(db, src, SRC_LOCAL if local else SRC_CLI)
-        extra = docmaterials.text(db, config, paths, ask_for, attachments)
+        info = {}
+        extra = docmaterials.text(db, config, paths, ask_for, attachments, info)
         materials = "\n\n".join(x for x in (source, extra) if x) or "(없음 — 아는 사실이 없으니 칸을 만들고 '(확인 필요)' 로 남긴다)"
         today = f"{today or date.today():%Y-%m-%d}"
         gian = gongmun.is_gian(re.sub(r"「[^」]*」", " ", task))
@@ -124,7 +131,7 @@ def write(db, config, out_dir, task, src=None, files=None, attachments=(), today
         raise DraftError(str(e)) from e
     finally:
         _LOCK.release()
-    text = clean(ai.unmask_names(text, names))
+    text, said = docmeta.strip_doc(clean(ai.unmask_names(text, names)))   # 본문에 남은 "제공된 자료에는 …" 은 빼서 화면 알림으로
     if not text:
         raise DraftError("AI 가 빈 답을 보냈어요. 한 번 더 눌러 주세요.")
     title, text = gongmun.gian_draft(text) if gian else (None, text)
@@ -134,4 +141,4 @@ def write(db, config, out_dir, task, src=None, files=None, attachments=(), today
     out_dir.mkdir(parents=True, exist_ok=True)
     p = file_name(out_dir, title)
     p.write_bytes(docwrite.hwpx_bytes(text, title=title))
-    return {"file": p.name, "title": title, "text": text, "refs": docmaterials.view(paths), "left": len(left), "model": ai.model_label(model)}
+    return {"file": p.name, "title": title, "text": text, "refs": docmaterials.view(paths, info), "said": said[:5], "left": len(left), "model": ai.model_label(model)}
