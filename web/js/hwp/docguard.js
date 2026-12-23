@@ -60,6 +60,12 @@ export function nameOf(map, e, picked = new Set()) {
     if (!e.table) { const t = flat(e.text); return t ? `본문 「${t.length > 18 ? `${t.slice(0, 18)}…` : t}」` : '본문'; }
     const ok = o => { const t = flat(o.text); return t && t.length <= 16 && !picked.has(o.id) && !/^[\d.,%()\s~\-/]+$/.test(t); };
     const same = map.entries.filter(o => o.table === e.table && o !== e);
+    // '성명 | 값 | 소속 | 값' 양식(첫 줄에 빈칸·바꿀 값이 있음)은 바로 왼쪽 이름으로 (12-24 C6: 전화번호 칸이 '성명'으로 나왔음)
+    const row1 = map.entries.filter(o => o.table === e.table && o.row === 0);
+    if (row1.length > 2 && row1.some(o => !flat(o.text) || picked.has(o.id))) {
+        const near = same.filter(o => o.row === e.row && o.col < e.col).sort((a, b) => b.col - a.col)[0];
+        if (near && near.col > 0 && ok(near)) return flat(near.text);
+    }
     const head = same.filter(o => o.col < e.col && o.row <= e.row && e.row < o.row + (o.rowSpan || 1) && ok(o)).sort((a, b) => a.col - b.col)[0];
     const top = same.filter(o => o.row < e.row && o.col <= e.col && e.col < o.col + (o.colSpan || 1) && ok(o)).sort((a, b) => a.row - b.row)[0];
     if (head && top && flat(head.text) !== flat(top.text)) return `${flat(head.text)} · ${flat(top.text)}`;
@@ -82,5 +88,20 @@ export function groupsOf(map, rows) {
     return out.length > 1 ? out : pack(x => (x.cell.table ? tableTitle(map, x.cell.table) : '본문'));
 }
 
-// AI 가 확인할 점에 적은 '#51' → 「평가 방법 · 배점」
-export const plainNote = (map, note, picked) => String(note || '').replace(/#(\d{1,5})(?:번)?/g, (all, id) => { const e = map.entries[id - 1]; return e ? `「${nameOf(map, e, picked).replace(/[「」]/g, '')}」` : all; });
+// 이름 칸을 바꿨는데 문서 다른 곳에 옛 이름이 그대로 남은 곳 (12-24 C2: 영역 이름이 앞 표만 바뀜) → [{ old, now, left: [칸…] }]
+export function oldNames(map, rows) {
+    const got = new Set(rows.map(x => x.id)), out = [];
+    for (const { cell, text } of rows) {
+        const old = flat(cell.text), now = flat(text);
+        if (!cell.table || old.length < 4 || old.length > 24 || !/[가-힣]{2}/.test(old) || now === old || now.length < 2 || now.length > 40 || /확인 필요/.test(now) || out.some(x => x.old === old)) continue;
+        const left = map.entries.filter(e => !got.has(e.id) && flat(e.text).includes(old) && !flat(e.text).includes(now));
+        if (left.length) out.push({ old, now, left });
+    }
+    return out;
+}
+
+// AI 가 확인할 점에 적은 '#51' → 「평가 방법 · 배점」, 'T3' → 그 표 제목, items·ops 같은 안쪽 말은 우리말로
+export const plainNote = (map, note, picked) => String(note || '')
+    .replace(/\bT(\d{1,3})\b(?:\s*표)?/g, (all, n) => (map.tables.some(t => t.name === `T${n}`) ? tableTitle(map, `T${n}`) : all))
+    .replace(/\bitems\b/gi, '넣을 글').replace(/\bops\b/gi, '표 고치기').replace(/\bJSON\b/g, '답')
+    .replace(/#(\d{1,5})(?:번)?/g, (all, id) => { const e = map.entries[id - 1]; return e ? `「${nameOf(map, e, picked).replace(/[「」]/g, '')}」` : all; });

@@ -139,12 +139,13 @@ class XlsxEditor {
             this.xfs = res?.xfs?.length ? res.xfs : [{}];
             snapshotFmt(this.sheets); snapshotLayout(this.sheets);
             this.undoStack.length = 0; this.redoStack.length = 0; this.valuesTouched = false; this.structOps = [];   // 다시 열면(판 되돌리기 포함) 되돌리기 기록은 새로
-            this.loaded = true;
+            this.loaded = true; this.failed = false;
             this.setState('고친 것 없음', false);   // 저장 상태 글은 한글 편집기와 같은 말 (D2)
             this.renderSheets();
             this.renderGrid();
             this.syncFx();
         } catch (err) {
+            this.failed = true;   // 같은 파일을 다시 누르면 그 탭에서 다시 엶
             this.setState('열기 실패', false);
             toast(err?.message || '엑셀 파일을 열지 못했습니다', 'error');
         }
@@ -523,6 +524,7 @@ export function openXlsxEditor(src = {}) {
             editors.set(id, ed);
         },
     });
+    if (editors.get(id)?.failed) editors.get(id).load();
     if (!src.view && editors.get(id)?.viewing) editors.get(id).setViewing(false);   // 미리보기로 열어 둔 파일을 고치려고 다시 열면
     return tab;
 }

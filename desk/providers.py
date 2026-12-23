@@ -81,7 +81,9 @@ def _send(opener, req, timeout):
         finally:
             e.close()
         raise http_error(e.code, body) from None
-    except (urllib.error.URLError, OSError):
+    except (urllib.error.URLError, OSError) as e:
+        if isinstance(e, TimeoutError) or isinstance(getattr(e, "reason", None), TimeoutError):
+            raise ai.AIError("외부 AI 의 답이 너무 오래 걸려 기다리기를 멈췄습니다. 잠시 뒤 다시 하거나, 글을 나눠 부탁하세요.") from None
         raise ai.AIError("외부 AI에 연결하지 못했습니다. 인터넷 연결과 서비스 상태를 확인하세요.") from None
     except (ValueError, UnicodeError):
         raise ai.AIError("외부 AI의 응답을 읽을 수 없습니다.") from None
@@ -90,12 +92,14 @@ def _send(opener, req, timeout):
 # ---------------- 0.6.99 외부 AI 오류 까닭을 쉬운 말로 ----------------
 # 예전에는 400 이면 늘 "서비스 상태와 모델 설정을 확인하세요" 라서, 크레딧(잔액)이 바닥나도 알 수 없었음 (로그 2026-12-03).
 # 오류 본문의 종류·코드·짧은 영문 설명(서비스가 만든 글)만 읽어 한국어로 바꿈. 보낸 질문·API 키는 화면·기록에 남기지 않음.
-EXPLAIN_CODES = {400, 401, 402, 403, 404, 413, 429}
+EXPLAIN_CODES = {400, 401, 402, 403, 404, 413, 429, 529}
 ERROR_BODY_MAX = 16 * 1024
 REASON_MAX = 120
-FATAL_KINDS = {"credit", "auth", "permission", "model"}   # 다시 보내도 똑같이 실패 → 일괄 작업은 바로 멈춤
+FATAL_KINDS = {"limit", "credit", "auth", "permission", "model"}   # 다시 보내도 똑같이 실패 → 일괄 작업은 바로 멈춤
 KIND_MESSAGES = {
     "credit": "API 크레딧(잔액)이 부족합니다. 그 AI 사이트에서 결제·충전을 확인하세요.",
+    "limit": "API 사용 한도를 다 썼습니다. 그 AI 사이트에서 한도를 올리거나, 한도가 풀리는 날까지 설정 → AI 에서 다른 AI 를 고르세요.",
+    "busy": "AI 서비스가 지금 붐벼 답하지 못했습니다. 잠시(1~2분) 뒤 다시 시도하세요.",
     "auth": "API 키가 맞지 않거나 만료되었습니다. 설정 → AI 에서 API 키를 다시 넣으세요.",
     "permission": "이 API 키로는 이 모델·기능을 쓸 권한이 없습니다. 그 AI 사이트의 키 권한·요금제를 확인하세요.",
     "model": "설정한 모델 이름을 찾을 수 없습니다. 설정 → AI 에서 모델을 다시 고르세요 (OpenAI 호환이면 주소도 확인).",
@@ -145,6 +149,10 @@ def short_reason(msg):
 def classify_error(status, codes, msg):
     """오류 종류: credit(잔액)·auth(키)·too_long(길이)·model(모델 이름)·permission(권한)·rate(너무 잦음)·other."""
     low = f"{codes} {msg}".lower()
+    if "usage limit" in low:   # Claude 400: You have reached your specified API usage limits
+        return "limit"
+    if status == 529 or "overloaded" in low:
+        return "busy"
     if "resource_exhausted" in low and not any(w in low for w in ("prepay", "depleted", "credit balance")):
         return "rate"   # Gemini 429: 분당 한도도 'quota·billing' 이라고 적어 와서 잔액 부족과 헷갈림
     if ("rate_limit" in low or "rate limit" in low or status == 429) and not any(w in low for w in (
@@ -169,7 +177,7 @@ def classify_error(status, codes, msg):
         return "model"
     if status == 403 or "permission_error" in low or "permission_denied" in low:
         return "permission"
-    if status == 429 or any(w in low for w in ("rate_limit", "rate limit", "resource_exhausted", "overloaded")):
+    if status == 429 or any(w in low for w in ("rate_limit", "rate limit", "resource_exhausted")):
         return "rate"
     return "other"
 

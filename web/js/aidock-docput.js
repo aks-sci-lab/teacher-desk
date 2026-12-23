@@ -6,7 +6,7 @@ import { api } from './api.js';
 import { el, clear } from './ui.js';
 import { store } from './store.js';
 import { splitParts, LIMITS, wholeText, outline, settled, joinPlans, tooLong, follow, leftovers } from './hwp/docparts.js';
-import { doubtful, deletedText, nameOf, plainNote } from './hwp/docguard.js';
+import { doubtful, deletedText, nameOf, plainNote, oldNames } from './hwp/docguard.js';
 import { checkColumns, isNumber } from './hwp/tablecols.js';
 import { opsSection } from './aidock-tableops.js';
 import { KIND, CHECK, inspect, putList, leftNode } from './aidock-putlist.js';
@@ -98,6 +98,7 @@ async function run(ctx) {
     const halt = parts.length > 1 ? el('button.btn.small', { type: 'button', title: '지금 읽는 부분까지만 하고 그때까지 고른 것을 보여 줘요', onclick: () => {
         stop = true; halt.disabled = true; halt.textContent = '이 부분까지 읽고 멈춰요';
     } }, '여기까지만') : null;
+    helperOf.set(box, helper);
     clear(box, el('div.dock-put-wait', step, halt));
     scroll?.();
     try {
@@ -121,12 +122,16 @@ async function run(ctx) {
         return { ...o, on: !text, ...(text ? { why: `글이 든 줄이라 지우지 않게 꺼 뒀어요: ${text.slice(0, 120)}` } : {}) };
     });
     const shifted = checkColumns(dm, rows, ops, r.note);
+    if (fill && !String(job.question || '').trim()) for (const x of rows) {   // 부탁이 없는데 '선생님이 고쳐 달라고 한 곳'이라며 바꾼 것 (12-24 C7)
+        if (x.said !== 'edit' || x.why) continue;
+        Object.assign(x, { on: false, unasked: true, why: '부탁하지 않은 고침이라 꺼 뒀어요. 바꿔도 되면 켜세요.' });
+    }
     const retry = left.length ? el('div.dock-put-left',
         el('span', left[0].r?.error ? `${parts.length}부분 가운데 ${left.length}부분을 못 읽었어요: ${left[0].r.error}` : `${parts.length}부분 가운데 ${left.length}부분은 아직 안 읽었어요.`),
         el('button.btn.small', { type: 'button', onclick: () => run(ctx) }, '남은 부분 마저 읽기')) : null;
     if (!rows.length && !ops.length) {
         clear(box, el('div.dock-note', fill ? '바꿀 곳을 찾지 못했어요. ' : '넣을 칸을 찾지 못했어요. ',
-            r.note || (fill ? '' : '문서에서 넣을 칸을 누른 뒤 [칸에 넣기]를 써 보세요.')), retry, el('div.hwp-row', btn));
+            r.note && r.note !== '넣을 곳을 찾지 못했어요.' ? noteText(plainNote(dm, r.note, new Set())) : (fill ? '' : '문서에서 넣을 칸을 누른 뒤 [칸에 넣기]를 써 보세요.')), retry, el('div.hwp-row', btn));
         scroll?.();
         return;
     }
@@ -146,6 +151,27 @@ export function refRow(files, onDrop, left = 0) {
     const notes = [part.length && el('div.dock-note', `자료가 길어 관계있는 곳만 읽었어요: ${part.map(f => `${f.name} (${f.total.toLocaleString()}자 가운데 ${f.sent.toLocaleString()}자)`).join(', ')}. 빠진 내용이 없는지 원본과 맞춰 보세요.`),
         left && el('div.dock-note', `학생 정보가 있을 수 있는 파일 ${left}개는 안 봤어요 · 쓰려면 채팅창에 끌어 놓으세요`)].filter(Boolean);
     return notes.length ? el('div', row, notes) : row;
+}
+
+// 확인할 점: 길면 앞부분만 보이고 펼치기 (12-24 C6: 22쪽 양식에서 2,300자)
+function noteText(text) {
+    if (text.length <= 160) return text;
+    const at = Math.max(text.lastIndexOf('. ', 150), text.lastIndexOf(' / ', 150), 80) + 1;
+    const rest = el('span', { hidden: true }, text.slice(at));
+    const more = el('button.dock-copy', { type: 'button', onclick: () => { rest.hidden = false; more.remove(); } }, '더 보기');
+    return el('span', text.slice(0, at), rest, more);
+}
+
+// 문서를 닫은 뒤 되살린 카드: 눌러도 안 되는 단추를 끄고 까닭을 적음 (12-24 C3)
+const helperOf = new WeakMap();
+export function retireCards(root) {
+    for (const box of root.querySelectorAll('.dock-put')) {
+        const h = helperOf.get(box);
+        if (!h?.alive || h.alive() || box.dataset.old) continue;
+        box.dataset.old = '1';
+        box.querySelectorAll('button, input, textarea').forEach(x => { x.disabled = true; });
+        box.prepend(el('div.dock-note.err', '지난 대화의 카드예요(그 문서를 닫았어요). 문서를 열고 아래 [🪄 양식 채우기]를 다시 눌러 주세요.'));
+    }
 }
 
 function showCard(ctx, rows, ops, { note, cut, model, retry, shifted }) {
@@ -171,8 +197,10 @@ function showCard(ctx, rows, ops, { note, cut, model, retry, shifted }) {
     const list = putList(helper, dm, rows, typing => { if (!typing) recount(); table?.refresh(); });
     const picked = new Set(rows.map(x => x.id));
     go.onclick = () => {
+        if (helper.alive && !helper.alive()) { retireCards(box.parentElement); return; }
         const { map, plan: p, lost } = current(planNow());
         const res = helper.applyPlan(map, p);
+        if (res.closed) { retireCards(box.parentElement); return; }
         if (!res.done) { count.textContent = res.error ? `넣지 못했어요: ${res.error}` : lost ? '그사이 고치신 칸뿐이라 넣지 않았어요. [다시 채우기]를 눌러 주세요.' : '바뀐 게 없어요.'; return; }
         ctx.results.forEach(x => { if (x && !x.error) x.put = true; });
         if (p.items[0]) helper.showCell(map.entries[p.items[0].id - 1].key);
@@ -197,7 +225,10 @@ function showCard(ctx, rows, ops, { note, cut, model, retry, shifted }) {
         shifted ? el('div.dock-note.err', `칸이 밀렸거나 이름 칸을 덮어쓸 것 같은 ${shifted}곳은 꺼 뒀어요. 맞는지 보고 켜거나 [다시 채우기]를 눌러 주세요.`) : null,
         rows.length ? list : null,
         table?.node,
-        note ? el('div.dock-note', `확인할 점: ${plainNote(dm, note, picked)}`) : null,
+        note ? el('div.dock-note', el('span', '확인할 점: ', noteText(plainNote(dm, note, picked)))) : null,
+        ...oldNames(dm, rows.filter(x => x.on)).slice(0, 3).map(o => el('div.dock-put-refs', el('span.small.muted', `옛 글 「${o.old}」이(가) ${o.left.length}곳에 남아 있어요`),
+            o.left.slice(0, 4).map(e => el('button.dock-ref-chip', { type: 'button', title: e.text.slice(0, 200), onclick: () => helper.showCell(e.key) }, nameOf(dm, e, picked))))),
+        rows.some(x => x.trimmed) ? el('div.dock-note.err', `글이 너무 길어 4,000자에서 자른 칸이 있어요: ${rows.filter(x => x.trimmed).map(x => x.name).join(', ')}`) : null,
         cut ? el('div.dock-note.err', "AI 답이 길어 끝이 잘렸을 수 있어요. 넣은 뒤 나오는 '남은 곳'에서 마저 채울 수 있어요.") : null,
         miss.length ? el('div.dock-put-refs', el('span.small.muted', `AI 가 안 고른 ○○·예시 표시 ${miss.length}곳`),
             miss.slice(0, 6).map(e => el('button.dock-ref-chip', { type: 'button', title: e.text.slice(0, 200), onclick: () => helper.showCell(e.key) }, nameOf(dm, e, picked)))) : null,
@@ -209,6 +240,7 @@ function showCard(ctx, rows, ops, { note, cut, model, retry, shifted }) {
 
 function undoButton(helper, rev, back) {
     const undo = el('button.btn.small', { type: 'button', onclick: () => {
+        if (helper.alive && !helper.alive()) { undo.disabled = true; undo.textContent = '문서를 닫아 되돌릴 수 없어요 (판 기록에서)'; return; }
         if (helper.undoPut(rev)) back();
         else { undo.disabled = true; undo.textContent = '그 뒤에 고친 게 있어 편집기에서 Ctrl+Z 로'; }
     } }, '↩ 되돌리기');

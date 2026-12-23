@@ -32,7 +32,7 @@ function itemNode(helper, x, folded, changed) {
         x.lost = x.risk ? x.lost : lostLines(x.cell.text, x.text);
         const { lines, codes } = x.lost;
         clear(warn,
-            x.why ? el('div.dock-put-old.err', `칸이 맞는지 보세요: ${x.why}`) : null,
+            x.why ? el('div.dock-put-old.err', x.unasked ? x.why : `칸이 맞는지 보세요: ${x.why}`) : null,
             x.risk ? el('div.dock-put-old.err', '예시 표시가 없는 글이라 지우지 않게 꺼 뒀어요. 지워도 되면 켜세요.') : null,
             lines.length ? el('div.dock-put-old.err', `양식에 있던 줄이 없어져요: ${lines.map(l => l.text.trim()).join(' / ')} `,
                 el('button.btn.small', { type: 'button', onclick: () => { x.text = restore(x.cell.text, x.text, lines); area.value = x.text; fit(area); look(); changed(true); } }, '빠진 줄 되살리기')) : null,

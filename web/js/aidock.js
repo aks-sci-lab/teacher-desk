@@ -18,7 +18,7 @@ import { openSettings } from './lazyviews.js';   // 설정 화면은 처음 열 
 import { createSlide } from './aidock-slide.js';
 import { getDockTask, onDockTask, runTask } from './aidock-task.js';
 import { setAnswer, copyAnswer, mdPlain, plainOf } from './aidock-md.js';
-import { docPutButton, bodyPutButton } from './aidock-docput.js';
+import { docPutButton, bodyPutButton, retireCards } from './aidock-docput.js';
 import { fillJob, writeDocJob, putTableJob } from './aidock-docjobs.js';
 import { createSources } from './aidock-sources.js';
 import { createRefGate } from './refpick.js';
@@ -48,11 +48,11 @@ let putTableImpl = null;
 export function setDockHelper(h) { helper = h; helperRender?.(); }
 
 // 편집기 칸 도움 질문 (업무자료 AI 로만 — 문서 글이라서). 답은 [칸에 넣기] 를 눌러야 문서에 들어감
-const HELP = {
-    polish: ['문장 다듬기', '[고른 칸]의 글을 학교 문서에 맞게 자연스럽게 다듬어 줘. 사실·날짜·숫자·이름은 바꾸지 마. 다듬은 글만 답해 (설명·따옴표 없이). 여러 줄이면 줄을 그대로 살려.'],
-    fill: ['빈칸 채우기', '[고른 칸]에 들어갈 글을 문서의 다른 칸과 참고 자료를 보고 써 줘. 자료에 없는 날짜·이름·숫자는 지어내지 말고 (확인 필요)라고 써. 칸에 넣을 글만 답해 (설명 없이).'],
-    short: ['짧게', '[고른 칸]의 글을 뜻은 그대로 두고 짧게 줄여 줘. 줄인 글만 답해 (설명 없이).'],
-    formal: ['공문체로', '[고른 칸]의 글을 개조식 공문체(~함, ~임, ~예정)로 바꿔 줘. 바꾼 글만 답해 (설명 없이).'],
+const KEEP_FACTS = '사실·날짜·숫자·이름은 바꾸거나 빼지 말고, 날짜 모양(12월 29일(화))도 칸에 있던 그대로 둬. 바뀌기 전·후 값이 있으면 둘 다 남겨.', HELP = {
+    polish: ['문장 다듬기', `[고른 칸]의 글을 학교 문서에 맞게 자연스럽게 다듬어 줘. ${KEEP_FACTS} 다듬은 글만 답해 (설명·따옴표 없이). 여러 줄이면 줄을 그대로 살려.`],
+    fill: ['빈칸 채우기', '[고른 칸]에 들어갈 글을 문서의 다른 칸과 참고 자료를 보고 써 줘. 자료에 없는 날짜·이름·숫자는 지어내지 말고 (확인 필요)라고 써. 날짜는 문서의 다른 칸과 같은 모양으로. 칸에 넣을 글만 답해 (설명 없이).'],
+    short: ['짧게', `[고른 칸]의 글을 뜻은 그대로 두고 짧게 줄여 줘. ${KEEP_FACTS} 줄인 글만 답해 (설명 없이).`],
+    formal: ['공문체로', `[고른 칸]의 글을 개조식 공문체(~함, ~임, ~예정)로 바꿔 줘. ${KEEP_FACTS} 같은 말을 되풀이하지 마. 바꾼 글만 답해 (설명 없이).`],
 };
 const cleanAnswer = t => mdPlain(t).trim().replace(/^```\w*\n?|```$/g, '').replace(/^(다듬은|줄인|바꾼|넣을)\s*글\s*[:：]\s*/, '')
     .replace(/^["'“”‘’「」]+|["'“”‘’「」]+$/g, '').trim();
@@ -421,7 +421,7 @@ function build() {
                 const history = turns.filter(t => !t.screen && t.provider === g).slice(-4).map(({ q, a }) => ({ q, a }));
                 answer = (await api.post('/api/ai/question', { provider: g, question: text, confirmed, history, menu: menuScope?.current().menu || 'general' })).text;
             }
-            turns.push({ q: text, a: answer, screen, provider: screen ? '' : g });
+            if (!String(answer || '').trim()) throw new Error('AI 가 빈 답을 보냈어요. 한 번 더 물어봐 주세요.'); turns.push({ q: text, a: answer, screen, provider: screen ? '' : g });
             saveTurn(text, answer, { screen, note: [model, notes].filter(Boolean).join(' · ') });
             pending.node.classList.remove('wait');
             setAnswer(pending.body, answer);
@@ -502,7 +502,7 @@ function build() {
         restore(snap) {
             setConv(snap.conv);
             turns = snap.turns;
-            clear(log, empty, ...snap.nodes);
+            clear(log, empty, ...snap.nodes); retireCards(log);
             empty.hidden = snap.nodes.length > 0;
             log.scrollTop = log.scrollHeight;
         },

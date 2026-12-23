@@ -23,6 +23,7 @@ from . import ai, cleantext, docmaterials, docmeta
 MAX_ITEMS = 200          # 예전 60: 81곳인 양식 뒤쪽이 말없이 빠졌음(12-24 점검 4번). 넘거나 답이 잘리면 more → 화면이 이어서 물음
 MAX_OPS = 40
 MAX_TEXT = 4000
+MAX_ADD = 50             # 줄·칸을 한 번에 이만큼까지 (web/js/hwp/tableplan.js 와 같음)
 MAX_TOKENS = 12000       # 이 PC 의 작은 AI 는 절반
 CELLS_MAX = 16000        # 화면이 이보다 짧게 나눠 보냄(web/js/hwp/docparts.js). 넘으면 자른 것을 알림
 DOC_MAX = 20000          # 나눠 불러도 문서 글은 통째로(외부 AI). 이 PC 의 작은 AI 에는 화면이 짧은 개요를 보냄
@@ -35,7 +36,7 @@ _LOCK = threading.Lock()
 
 SYSTEM = (
     "너는 학교 문서(한글 hwp) 작성 도우미다. 문서의 알맞은 칸에 넣을 글의 계획만 JSON 으로 낸다. "
-    "설명·인사·코드 울타리 없이 JSON 하나만 답한다."
+    "설명·인사·코드 울타리 없이 JSON 하나만 답한다. " + docmeta.HIDDEN
 )
 
 TABLE_RULES = """[표 맞추기 — 칸 번호(자리)가 아니라 뜻으로]
@@ -99,7 +100,7 @@ FILL_PROMPT = """[할 일]
 - 지도의 '(빈칸: 담당)'은 그 칸이 '담당' 열이라는 뜻이다. 그 열에 맞는 값만 넣는다. '1. (번호만 있음: '할 일' 값을 이 칸에)'는 이름 칸이 아니라
   값을 쓸 칸이다: 그 칸에 '1. 할 일 글'을 쓰고, 담당·기한은 그 줄의 담당 열·기한 열에 쓴다(한 칸씩 밀지 않는다). 새로 더한 줄도 같다.
 - 예시인 표·글 묶음은 일부만 바꾸지 말고 그 묶음의 예시를 모두 고른다(다른 과목 예시가 남지 않게).
-- note 에는 #번호 대신 '평가 방법 표의 배점 칸'처럼 선생님이 알아볼 이름을 쓴다.
+- note 는 선생님이 읽는 글이다. 세 줄 안으로 짧게, #번호·T1·items·ops·JSON 같은 말 대신 '평가 방법 표의 배점 칸'처럼 알아볼 이름을 쓴다.
 - 해당하는지 알 수 없는 ✔ 표시·사진 자리는 고르지 말고 note 에 무엇이 필요한지 적는다.
 - '제공된 자료에는 없음'처럼 자료 사정을 말하는 글은 칸에 쓰지 않는다(note 에 적는다).
 - 마크다운 기호(**, #, `, - 목록 표시)는 쓰지 않는다. 줄을 나눌 곳은 \\n 으로.
@@ -137,7 +138,8 @@ class DocPutError(Exception):
 def strip_md(text):
     """칸에 넣을 글에서 마크다운 기호를 지움 (AI 가 시킨 대로 안 했을 때 대비). 글머리 '∘' 등은 그대로."""
     out = []
-    for line in cleantext.clean(str(text or "").replace("\r", "")).split("\n"):
+    text = re.sub(r"[ \t]*⏎[ \t]*", "\n", str(text or "").replace("\r", ""))   # 칸 지도의 줄 나눔 표시를 따라 쓴 답
+    for line in cleantext.clean(text).split("\n"):
         if re.fullmatch(r"\s*```\w*\s*", line):
             continue
         line = _MD_LINE.sub("", line)
@@ -244,12 +246,14 @@ def _items(data, ids):
         txt = it.get("text")
         if cid not in ids or cid in seen or not isinstance(txt, str):
             continue
-        txt = strip_md(txt.replace("\\n", "\n"))[:MAX_TEXT]
+        txt = strip_md(txt.replace("\\n", "\n"))
+        long = len(txt) > MAX_TEXT
+        txt = txt[:MAX_TEXT]
         kind = it.get("kind") if it.get("kind") in KINDS else ""   # 종류 없는 답도 그대로 받음
         if not txt.strip() and kind != "remove":   # 빈 글은 '지움'일 때만
             continue
         seen.add(cid)
-        items.append({"id": cid, "text": txt, **({"kind": kind} if kind else {})})
+        items.append({"id": cid, "text": txt, **({"kind": kind} if kind else {}), **({"trimmed": True} if long else {})})
         if len(items) >= MAX_ITEMS:
             break
     return items
@@ -289,6 +293,10 @@ def parse_ops(data, tables):
             if not isinstance(txt, str):
                 continue
             out["text"] = strip_md(txt.replace("\\n", "\n"))[:MAX_TEXT]
+        if op["op"] in ("add_rows", "add_cols") and "count" in out:
+            if out["count"] < 1:   # 0개 넣기는 안 하는 것
+                continue
+            out["count"] = min(out["count"], MAX_ADD)
         ops.append(out)
         if len(ops) >= MAX_OPS:
             break
