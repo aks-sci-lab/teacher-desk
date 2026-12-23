@@ -28,12 +28,12 @@ export function createChatFiles({ dock, question, onChange, onStatus, onAttach, 
         clear(bar,
             ...items.map(it => el(`span.dock-attach-chip${it.loading ? '.loading' : ''}`, {
                 title: it.loading ? `${it.name} 읽는 중${it.progress ? ` (${it.progress})` : ''}`
-                    : `${it.name} (${it.kind} · ${it.chars.toLocaleString()}자${it.truncated ? ', 앞부분 40,000자까지 읽음' : ''}) — 질문할 때 함께 참고`,
+                    : `${it.name} (${it.kind} · ${it.chars.toLocaleString()}자${it.partial ? `, ${it.partial}` : it.truncated ? ', 앞부분 40,000자까지 읽음' : ''}) — 질문할 때 함께 참고`,
             },
                 el('span.dock-attach-ico', it.loading ? '⏳' : (ICON[it.kind] || '📎')),
                 el('span.dock-attach-name', it.name),
                 it.loading && it.progress && el('span.dock-attach-meta', it.progress),
-                !it.loading && el('span.dock-attach-meta', `${it.chars.toLocaleString()}자`),
+                !it.loading && el('span.dock-attach-meta', it.partial ? '⚠ 일부만 읽음' : `${it.chars.toLocaleString()}자`),
                 !it.loading && onUseAsForm && FORM_EXT.test(it.name) && (it.rawFile || it.deskPath) && el('button.dock-attach-form', {
                     type: 'button',
                     title: '이 파일의 원본 모양 그대로 AI 와 대화하며 칸 채우기',
@@ -105,15 +105,14 @@ export function createChatFiles({ dock, question, onChange, onStatus, onAttach, 
             if (r.scanned && getBytes) {
                 r = await readScan(id, r, getBytes);
                 if (!r) return;   // 읽는 중에 사용자가 뺐음
-                scanNote = `, 스캔 ${r.readPages}쪽 AI 로 읽음${r.failed ? ` · ${r.failed}쪽 못 읽음` : ''}`
-                    + `${r.skipped ? ` · 뒤 ${r.skipped}쪽은 건너뜀(한 번에 30쪽까지)` : ''}`;
+                scanNote = `, 스캔 ${r.readPages}쪽 AI 로 읽음${r.failed ? ` · ${r.failed}쪽 못 읽음` : ''}`;
             }
             const idx = items.findIndex(x => x.id === id);
             if (idx < 0) return;   // 읽는 중에 사용자가 뺐음
-            items[idx] = { id, name: r.name, kind: r.kind, chars: r.chars, truncated: !!r.truncated, text: r.text, loading: false, ...extra };
+            items[idx] = { id, name: r.name, kind: r.kind, chars: r.chars, truncated: !!r.truncated, partial: r.partial || '', text: r.text, loading: false, ...extra };
             render();
             onChange?.();
-            onStatus?.(`📎 ${r.name} (${r.kind}, ${r.chars.toLocaleString()}자${scanNote}) 준비됨`);
+            onStatus?.(`📎 ${r.name} (${r.kind}, ${r.chars.toLocaleString()}자${scanNote}) 준비됨${r.partial ? ` · ⚠ ${r.partial}` : ''}`);
         } catch (e) {
             const idx = items.findIndex(x => x.id === id);
             if (idx >= 0) items.splice(idx, 1);

@@ -339,7 +339,17 @@ def _hwpx_encrypted(z):
 
 
 # ---- PDF ----
-def pdf_text(path):
+PDF_PAGES = 200            # 한 번에 읽는 쪽 수 상한 (긴 교과서 때문에 앱이 멈춘 것처럼 느려지지 않게)
+
+
+def pdf_span(total, first=1, last=None):
+    """읽을 쪽 범위 (첫 쪽·끝 쪽, 1부터). 끝 쪽을 안 주면 끝까지, 어느 쪽이든 한 번에 PDF_PAGES 쪽까지."""
+    first = max(1, first)
+    return first, min(total, total if last is None else last, first - 1 + PDF_PAGES)
+
+
+def pdf_text(path, first=1, last=None):
+    """PDF 글. first~last 로 필요한 쪽만 읽을 수 있음. 색인에도 쓰는 본문이라 잘림 알림은 섞지 않음(채팅 첨부는 scanread)."""
     try:
         from pypdf import PdfReader
     except ImportError:
@@ -348,7 +358,8 @@ def pdf_text(path):
         reader = PdfReader(path if hasattr(path, "read") else str(path))
         if reader.is_encrypted:
             raise DocError("암호가 걸린 PDF 입니다")
-        return "\n".join((page.extract_text() or "") for page in reader.pages[:200])
+        start, end = pdf_span(len(reader.pages), first, last)
+        return "\n".join((page.extract_text() or "") for page in reader.pages[start - 1:end])
     except DocError:
         raise
     except Exception as e:  # pypdf 내부 오류는 종류가 많아 한 번에 처리

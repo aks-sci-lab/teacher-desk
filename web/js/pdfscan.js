@@ -73,16 +73,32 @@ export async function readScannedPdf(info, bytes, { onProgress, alive = () => tr
     }
     const texts = info.pages_text || [];
     const parts = [];
+    let length = 0, cutPage = 0;
     for (let n = 1; n <= texts.length; n++) {
         const body = (read[n] ?? texts[n - 1] ?? '').trim();
-        if (body && body !== '(글자 없음)') parts.push(`[${n}쪽]\n${body}`);
+        if (!body || body === '(글자 없음)') continue;
+        const part = `[${n}쪽]\n${body}`;
+        parts.push(part);
+        length += part.length + 2;
+        if (!cutPage && length - 2 > MAX_TEXT) cutPage = n;
     }
     const text = parts.join('\n\n');
+    const partial = partialNote(info, texts.length, cutPage);
     if (!text.trim()) throw new Error('스캔한 PDF 에서 글을 찾지 못했습니다.');
     return {
-        name: info.name, kind: 'PDF(스캔)', chars: text.length, truncated: text.length > MAX_TEXT || info.skipped_pages > 0,
-        text: text.slice(0, MAX_TEXT), model, readPages: pages.length, failed, skipped: info.skipped_pages || 0,
+        name: info.name, kind: 'PDF(스캔)', chars: text.length, truncated: !!partial, partial,
+        text: (partial ? `(${partial})\n${text}` : text).slice(0, MAX_TEXT), model, readPages: pages.length, failed,
     };
+}
+
+// 다 못 읽었을 때 선생님께 보일 한 줄. seen: 서버가 살핀 쪽 수, cutPage: 글자 수 상한에 걸린 쪽
+function partialNote(info, seen, cutPage) {
+    const total = info.pages || seen;
+    const pictures = (info.skipped_pages || 0) - Math.max(0, total - seen);   // 30쪽 넘어 건너뛴 그림 쪽
+    const head = cutPage ? `전체 ${total}쪽 중 ${cutPage}쪽 중간까지만 읽었어요`
+        : total > seen ? `전체 ${total}쪽 중 앞 ${seen}쪽만 읽었어요` : '';
+    const tail = pictures > 0 ? `그림 쪽 ${pictures}쪽은 건너뛰었어요(한 번에 30쪽까지)` : '';
+    return [head, tail].filter(Boolean).join(', ');
 }
 
 async function sendPage(n, jpeg) {
