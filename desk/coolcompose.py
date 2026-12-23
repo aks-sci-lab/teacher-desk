@@ -520,7 +520,7 @@ def _fill_once(draft, ui, send, log, via, full, again):
             except Exception:
                 pass
         if log:
-            log(f"쿨메신저 쪽지 {'보내기' if send else '창 채우기'} 멈춤: {e} (걸린 초: {', '.join(marks) or '0'})", "warn")
+            log(f"쿨메신저 쪽지 {'보내기' if send else '창 채우기'} 멈춤: {e}{getattr(e, 'detail', '')} (걸린 초: {', '.join(marks) or '0'})", "warn")
         raise
     except winui.Unsupported as e:
         raise SendError(str(e))
