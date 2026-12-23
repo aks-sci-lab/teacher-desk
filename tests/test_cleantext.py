@@ -8,7 +8,7 @@ import xml.etree.ElementTree as ET
 import zipfile
 from pathlib import Path
 
-from desk import cleantext, docput, docs, docwrite, xlsxedit
+from desk import cleantext, docput, docs, docwrite, xlsxedit, xlsxpatch
 from tests.test_hwpedit_api import HwpEditBase
 
 DESK = Path(__file__).resolve().parent.parent / "desk"
@@ -39,6 +39,20 @@ class CleanTests(unittest.TestCase):
                     ET.fromstring(z.read(n))
         self.assertIn("이하늘", ET.fromstring(f"<r>{xlsxedit._cell_xml_blank('A1', DIRTY)}</r>").find(".//t").text)
         self.assertEqual(docput.strip_md("가\x0b나"), "가\n나")
+
+    def test_xlsx_editor_save_opens(self):
+        """엑셀 편집기 저장(새 문서·원본에 고친 칸만)도 올바른 XML 로 (점검 1-2)."""
+        every = "X" + "".join(map(chr, [*range(32), 0x7f, 0x85, 0x2028, 0xfffe, 0xffff])) + "끝"
+        blank = xlsxedit.write_blank([{"name": "가\x0b\x01나", "rows": [[every, "1"], ["가", "=1+1"]]}])
+        saved = xlsxpatch.patch(blank, [{"part": "xl/worksheets/sheet1.xml", "r": 1, "c": 0, "v": every},
+                                        {"part": "xl/worksheets/sheet1.xml", "r": 1, "c": 1, "v": f'="{every}"', "cv": every}])
+        for data in (blank, saved):
+            z = zipfile.ZipFile(io.BytesIO(data))
+            for n in z.namelist():
+                ET.fromstring(z.read(n))
+        rows = xlsxedit.read_editable(saved)[0]["rows"]
+        for r in (0, 1):
+            self.assertTrue(rows[r][0].startswith("X") and rows[r][0].endswith("끝"))
 
     def test_xml_writers_use_our_escape(self):
         """XML 을 쓰는 곳이 거르지 않는 escape 를 다시 쓰지 않게."""
