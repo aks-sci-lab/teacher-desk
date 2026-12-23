@@ -5,6 +5,7 @@
 import { cleanText, guardText } from './cleantext.js';
 import { guardBoxes } from './cellboxes.js';
 import { letSplit } from './fitpages.js';
+import { groupLines, paraEdits, linesIn } from './paralines.js';
 
 const J = JSON.stringify;
 export const PX_TO_HWPUNIT = 75;   // 96dpi 화면 1px = 7200/96 HWPUNIT
@@ -164,44 +165,43 @@ const oneLine = t => t.replace(/\s*\n\s*/g, ' ');
 export function writeSlot(doc, s, text) {
     text = cleanText(text);
     if (s.kind === 'para') {
-        // 0.6.54 여러 줄이면 첫 줄은 이 문단, 나머지는 바로 아래 새 문단으로 (빈 문서에 글 쓰기, Shift+Enter)
-        const [first, ...more] = text.replace(/\r/g, '').split('\n');
-        const d = diff(readSlot(doc, s), first);
-        if (d.del) check(doc.deleteText(s.sec, s.para, d.off, d.del));
-        if (d.ins) check(doc.insertText(s.sec, s.para, d.off, d.ins));
+        // 0.6.54 여러 줄이면 첫 줄은 이 문단, 나머지는 바로 아래 새 문단으로 (빈 문서에 글 쓰기, Shift+Enter). 문단 안 줄 바꿈은 그대로(paralines.js)
+        const old = readSlot(doc, s), [first, ...more] = groupLines([old], text.replace(/\r/g, '').split('\n'));
+        for (const d of paraEdits(old, first, diff)) {
+            if (d.del) check(doc.deleteText(s.sec, s.para, d.off, d.del));
+            if (d.ins) check(doc.insertText(s.sec, s.para, d.off, d.ins));
+        }
         let p = s.para;
-        for (const line of more) {
+        for (const [line] of more) {
             check(doc.splitParagraph(s.sec, p, doc.getParagraphLength(s.sec, p)));
             p += 1;
             if (line) check(doc.insertText(s.sec, p, 0, line));
         }
         return;
     }
+    const at = i => J(cellParaPath(s, i));
+    const edit = (i, old, lines) => {
+        for (const d of paraEdits(old, lines, diff)) {
+            if (d.del) check(doc.deleteTextInCellByPath(s.sec, s.para, at(i), d.off, d.del));
+            if (d.ins) check(doc.insertTextInCellByPath(s.sec, s.para, at(i), d.off, d.ins));
+        }
+    };
     if (s.kind === 'cellpara') {
-        const d = diff(readSlot(doc, s), oneLine(text));
-        const path = J(cellParaPath(s, s.idx));
-        if (d.del) check(doc.deleteTextInCellByPath(s.sec, s.para, path, d.off, d.del));
-        if (d.ins) check(doc.insertTextInCellByPath(s.sec, s.para, path, d.off, d.ins));
+        const old = readSlot(doc, s), all = text.split('\n'), keep = linesIn(old) - 1;
+        edit(s.idx, old, all.length > keep ? [...all.slice(0, keep), oneLine(all.slice(keep).join('\n'))] : all);
         return;
     }
-    const lines = text.split('\n');
     let n = cellParaCount(doc, s);
-    while (n < lines.length) {   // 문단이 모자라면 마지막 문단 끝에서 나눔 (같은 문단 모양을 이어 씀)
-        const path = J(cellParaPath(s, n - 1));
-        check(doc.splitParagraphInCellByPath(s.sec, s.para, path, doc.getCellParagraphLengthByPath(s.sec, s.para, path)));
-        n++;
+    const olds = Array.from({ length: n }, (_, i) => readSlot(doc, { ...s, kind: 'cellpara', idx: i }));
+    const groups = groupLines(olds, text.split('\n'));
+    for (; n > groups.length; n--) {   // 남는 문단은 글을 지우고 앞 문단에 붙임
+        edit(n - 1, olds[n - 1], ['']);
+        check(doc.mergeParagraphInCellByPath(s.sec, s.para, at(n - 1)));
     }
-    while (n > lines.length) {   // 남으면 마지막 문단을 앞 문단에 붙임
-        check(doc.mergeParagraphInCellByPath(s.sec, s.para, J(cellParaPath(s, n - 1))));
-        n--;
+    for (; n < groups.length; n++) {   // 문단이 모자라면 마지막 문단 끝에서 나눔 (같은 문단 모양을 이어 씀)
+        check(doc.splitParagraphInCellByPath(s.sec, s.para, at(n - 1), doc.getCellParagraphLengthByPath(s.sec, s.para, at(n - 1))));
     }
-    const old = readSlot(doc, s).split('\n');
-    for (let i = 0; i < lines.length; i++) {
-        const d = diff(old[i] || '', lines[i]);
-        const path = J(cellParaPath(s, i));
-        if (d.del) check(doc.deleteTextInCellByPath(s.sec, s.para, path, d.off, d.del));
-        if (d.ins) check(doc.insertTextInCellByPath(s.sec, s.para, path, d.off, d.ins));
-    }
+    groups.forEach((g, i) => edit(i, olds[i] || '', g));
 }
 
 // ---- 자주 쓰는 편집: 고른 칸 전체에 ----

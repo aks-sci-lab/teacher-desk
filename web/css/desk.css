@@ -653,6 +653,10 @@ body:has(> #app.dock-float.dock-slid) { --toast-dock: var(--dock-slide-w); }
 .dock-put-refs { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
 .dock-put-refs > :not(:only-child) { flex: none; max-width: 200px; }
 .dock-put-go { position: sticky; bottom: -12px; padding: 6px 0 12px; background: var(--surface-2); }
+.dock-put-edges { margin: 6px 0; }
+.dock-put-edges label.check { display: flex; flex-wrap: nowrap; align-items: flex-start; gap: 6px; padding: 4px 0; margin: 0; font-size: var(--t-sm); }
+.dock-put-edges label.check > .small { flex: none; }
+.dock-put-edges label.check > :last-child { flex: 1; min-width: 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 .dock-put-left { padding: 6px 10px; border-radius: var(--r-sm); background: var(--warn-soft); }
 .dock-grids { display: flex; flex-direction: column; gap: var(--sp-2); }
 .dock-grid { overflow-x: auto; }

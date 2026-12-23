@@ -260,21 +260,35 @@ export function fillBlanks({ helper, question = '', node, scroll, attachments, i
 }
 
 // 글이 하나도 없는 새 문서: 칸 고르기 없이 답을 기호 없는 글로 통째로 (가상 교사 점검 어-8, 선생님 12-08 '정할 것 C')
-function putWhole(helper, answer, box, btn, scroll) {
-    const res = helper.putBody(answer);   // 마크다운 그대로 — 편집기가 제목·본문·표로 나눔 (hwp/bodyput.js)
+// 넣은 뒤 첫 줄·끝 줄·뺀 줄을 보여 주고, 체크를 바꾸면 그대로 다시 넣음 (12-24 3차 점검 A3: AI 가 선생님께 한 말이 첫 줄·파일 이름이 되거나 진짜 끝 줄이 빠졌음)
+function putWhole(helper, answer, box, btn, scroll, off = null) {
+    const res = helper.putBody(answer, off);   // 마크다운 그대로 — 편집기가 제목·본문·표로 나눔 (hwp/bodyput.js)
     if (!res.done) { clear(box, el('div.dock-note', res.error ? '넣지 못했어요.' : '넣을 본문 줄을 찾지 못했어요.'), el('div.hwp-row', btn)); return; }
     helper.showCell(res.key);
     const undo = undoButton(helper, res.rev, () => clear(box, el('span', '되돌렸어요.'), el('div.hwp-row', btn)));
+    const on = res.edges.filter(e => e.on), said = el('div.dock-note.err', { hidden: true }, '넣은 뒤에 문서를 고치셔서 여기서는 못 바꿔요. 문서에서 직접 고쳐 주세요.');
+    const line = e => {
+        const check = el('input', { type: 'checkbox', checked: e.on });
+        check.onchange = () => {
+            if ((helper.alive && !helper.alive()) || (e.on && on.length < 2) || !helper.undoPut(res.rev)) { check.checked = e.on; check.disabled = true; said.hidden = false; return; }
+            const next = new Set(res.off);
+            if (e.on) next.add(e.i); else next.delete(e.i);
+            putWhole(helper, answer, box, btn, scroll, next);
+        };
+        return el('label.check', { title: e.text }, check, el('span.small.muted', !e.on ? '뺀 줄' : e === on[0] ? '첫 줄' : '끝 줄'), el('span', e.text));
+    };
     clear(box, el('div.dock-put-done', el('span', '✅ 문서에 넣었어요. 제목·글자 모양은 편집기에서 다듬고 저장하세요.'),
         res.cut ? el('div.dock-note', '⚠ AI 답이 중간에 끊겨 뒷부분이 없어요. 문서 끝을 확인해 주세요.') : '',
-        res.said?.length ? el('div.dock-note', `AI 가 따로 남긴 말 (문서에는 안 넣음): ${res.said.join(' / ')}`) : '', el('div.hwp-row', undo)));
+        res.edges.length ? el('div.dock-put-edges', { role: 'group', 'aria-label': '문서에 넣을 앞뒤 줄' },
+            el('div.small.muted', 'AI 가 선생님께 한 말이면 체크를 끄세요. 체크한 줄만 문서에 들어가요.'), res.edges.map(line), said) : '',
+        el('div.hwp-row', undo)));
     scroll?.();
 }
 
 export function bodyPutButton({ helper, answer, scroll }) {
     if (!helper?.putBody) return null;
     const box = el('div.dock-put');
-    const btn = el('button.btn.small.primary', { type: 'button', title: `이 답의 제목·본문·표를 '${helper.docName}' 에 넣어요 (AI 인사말·참고 줄은 빼요)` }, '📝 빈 문서에 넣기');
+    const btn = el('button.btn.small.primary', { type: 'button', title: `이 답의 제목·본문·표를 '${helper.docName}' 에 넣어요 (AI 가 선생님께 한 말은 빼고, 뺀 줄을 보여 줘요)` }, '📝 빈 문서에 넣기');
     btn.onclick = () => putWhole(helper, answer, box, btn, scroll);
     box.append(el('div.hwp-row', btn));
     return box;

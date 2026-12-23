@@ -1265,14 +1265,14 @@ class Editor {
     }
 
     // 빈 새 문서에 AI 답을 통째로 (가상 교사 점검 어-8, 선생님 12-08 '정할 것 C'): 맨 앞 본문 줄부터, 줄마다 문단 하나(그 문단 모양 그대로)
-    putBody(text) {
+    putBody(text, off = null) {
         this.flushTyping();
         const s = (this.slots || []).filter(x => x.kind === 'para').sort((a, b) => a.sec - b.sec || a.para - b.para)[0];
-        const { blocks, said, cut } = answerToDoc(text);   // 12-10 점검 정할 것 마: 제목·본문만, 표는 진짜 표 (hwp/bodyput.js)
+        const { blocks, ...info } = answerToDoc(text, off);   // 12-10 점검 정할 것 마: 제목·본문만, 표는 진짜 표 (hwp/bodyput.js)
         if (!s || !blocks.length) return { done: 0, rev: null };
         try { this.change(() => writeBlocks(this.doc, s, blocks)); }
         catch (e) { toast(`넣지 못했습니다: ${e.message}`, 'error'); return { done: 0, rev: null, error: e.message }; }
-        this.flashAi([s.key]); return { done: 1, rev: this.rev, key: s.key, said, cut };
+        this.flashAi([s.key]); return { done: 1, rev: this.rev, key: s.key, ...info };
     }
 
     tool(fn, opt = {}) {   // opt.group: 같은 단축키 잇달아 누르기는 되돌리기 한 번 (K1). 칸 블록이면 글자·문단 모양은 고른 칸 모두에 (12-15)
@@ -1923,7 +1923,7 @@ class Editor {
             ...planHelper(this, slotLabel),   // 칸 지도(표 모양·표 안의 표)·미리보기·넣기·표 고치기 (2026-12-15)
             putMany: items => this.putMany(items),
             isEmpty: () => !!this.slots?.length && !this.slots.some(x => String(x.text || '').trim()),   // 글이 하나도 없는 새 문서
-            putBody: text => this.putBody(text),
+            putBody: (text, off) => this.putBody(text, off),
             tabId: this.src.id, source: tabSource(this.src.id),   // 쪽지 등에서 열었으면 그 자료 (memoctx.js)
             undoPut: rev => { if (this.rev !== rev || !this.history.length) return false; this.undo(); return true; },
             showCell: key => { if (this.slots.some(x => x.key === key)) { showTabWhere(t => editors.get(t.id) === this); this.select(key, true); } },

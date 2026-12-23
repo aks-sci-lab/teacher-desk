@@ -11,7 +11,7 @@ function bodyHeight(doc, page) {
 }
 
 // tables: docMap 의 표들(안쪽 표면 그것을 담은 바깥 표를 봄) → 쪽을 넘게 바꾼 표 수
-export function fitTables(doc, all, names) {
+export function fitTables(doc, all, names, near = NEAR) {
     const roots = new Set();
     for (const t of all.filter(x => names.has(x.name))) {
         const c = t.prefix[0]?.controlIndex;
@@ -29,7 +29,7 @@ export function fitTables(doc, all, names) {
                 const v = by.get(b.pageIndex) || [Infinity, 0];
                 by.set(b.pageIndex, [Math.min(v[0], b.y), Math.max(v[1], b.y + b.h)]);
             }
-            const max = bodyHeight(doc, boxes[0].pageIndex) * NEAR;
+            const max = bodyHeight(doc, boxes[0].pageIndex) * near;
             const tall = Math.max(...[...by.values()].map(([a, b]) => b - a)) > max;
             const stuck = p.treatAsChar || p.pageBreak === 0;
             if (!(stuck ? tall || by.size > 1 : p.pageBreak === 1 && boxes.some(b => b.h > max))) continue;
@@ -52,8 +52,9 @@ export function letSplit(doc, sec, para, ctrl) {
 }
 
 // 커서가 든 표(안쪽 표면 바깥 표) 하나만: 칸에 여러 줄·표를 붙여 넣은 뒤 (편집기 typeText·hwpclip.js fill)
-export function fitAt(doc, pos) {
+// 손으로 줄을 더했을 때(rowcol.js)는 near 1: 정말 한 쪽을 넘을 때만 (12-24 3차 점검 B3)
+export function fitAt(doc, pos, near = NEAR) {
     if (!pos?.cell) return 0;
     const t = { name: 'at', prefix: [], sec: pos.sec, para: pos.cell.pp, ctrl: pos.cell.path[0].controlIndex };
-    return fitTables(doc, [t], new Set(['at']));
+    return fitTables(doc, [t], new Set(['at']), near);
 }

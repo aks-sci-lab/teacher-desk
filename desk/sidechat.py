@@ -62,6 +62,9 @@ SYSTEM_CHAT = (
 )
 RULES = """오늘은 {today}이다.
 규칙: 첫 줄에 결론, 전체 15줄 안쪽, 인사말·맺음말 없이. 날짜는 '11/26(목)' 처럼 요일과 함께."""
+# 빈 한글 문서를 열어 두고 물을 때: 답을 [빈 문서에 넣기] 하므로 선생님께 하는 말이 첫 줄(=파일 이름)이 되지 않게 (12-24 3차 점검 A3, 화면은 hwp/bodyput.js)
+BLANK_DOC = ("\n\n교사가 빈 한글 문서를 열어 두었다. 문서를 써 달라는 부탁이면 '첫 줄에 결론' 대신 첫 줄에 '# 문서 제목' 을 쓰고 그 아래에는 문서에 들어갈 글만 쓴다. "
+             "교사에게 할 말(넣지 않은 것·정할 것)은 문서 글이 모두 끝난 뒤 '---' 줄 아래에 '선생님께: …' 로만 적는다. 문서를 써 달라는 부탁이 아니면 평소처럼 답한다.")
 DAYS = "월화수목금토일"
 
 
@@ -171,7 +174,7 @@ def build_prompt(question, screen="", view="", history=(), today=None, folder=""
 
 
 def ask(db, config, question, screen="", view="", history=(), today=None, use_folder=False, shared_convs=(), attachments=(), form_meta=None,
-        menu=None, conv="", info=None, listed=(), all_years=False, personal=False):
+        menu=None, conv="", info=None, listed=(), all_years=False, personal=False, blank_doc=False):
     """menu 를 주면(0.6.142, ''=일반 대화) 다른 메뉴 대화 중 관계있는 것을 골라 붙이고 info["cross"] 에 무엇을 붙였는지 적음.
     0.6.147 기억: 관계있는 기억을 붙이고(info["memory"] = 개수), 대화 저장이 켜져 있으면 답 끝 [기억할 것] 을 저절로 저장(info["remembered"]).
     화면 글(과 첨부 파일·업무 폴더 관련 파일·공유한 관련 문서 대화·채울 양식)을 곁들인 질문 → (답 글, 쓴 모델 이름, 참고한 파일 경로)."""
@@ -232,7 +235,7 @@ def ask(db, config, question, screen="", view="", history=(), today=None, use_fo
                                         form_meta=form_meta, cross=cross, memory=memory, summary=summary, news=news, relay=relay,
                                         listed=listed_text, inbox=inbox), names)
     model = ai.pick_model(config)
-    text = ai.ask(base, model, prompt, timeout=TIMEOUT, system=SYSTEM_CHAT + (chatmem.GUIDE if auto else ""),
+    text = ai.ask(base, model, prompt, timeout=TIMEOUT, system=SYSTEM_CHAT + (BLANK_DOC if blank_doc else "") + (chatmem.GUIDE if auto else ""),
                   max_tokens=1600 if form_meta else 1200, db=db)
     text, facts = chatmem.split_answer(ai.unmask_names(text, names))
     if info is not None and use_folder:   # 0.6.176 답에 쓴 파일만 추천 · 파일별 학년도·고른 까닭·일치 부분 · 뺀 것

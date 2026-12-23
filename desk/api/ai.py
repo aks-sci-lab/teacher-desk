@@ -252,7 +252,7 @@ def ai_chat(app, q, body):
             form_meta = meta
     need(_AI_CHAT_LOCK.acquire(blocking=False), "앞의 AI 답을 아직 만드는 중입니다. 끝나면 다시 보내 주세요.", 409)
     try:
-        kw = {"use_folder": body.get("folder") is True,
+        kw = {"use_folder": body.get("folder") is True, "blank_doc": body.get("blank_doc") is True,
               "all_years": body.get("all_years") is True, "personal": body.get("personal") is True}
         raw_listed = body.get("listed") if isinstance(body.get("listed"), list) else []   # 0.6.176 화면·앞 답의 파일 목록
         listed = [x for x in raw_listed[:60] if isinstance(x, (str, dict))]

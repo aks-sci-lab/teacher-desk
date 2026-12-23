@@ -112,7 +112,7 @@ def has_students(path, text, names=()):
         return True
     if names and sum(1 for n in names if n and len(n) >= 3 and n in text) >= 3:
         return True
-    if len({m.group(1) for m in COUNSEL.finditer(text)}) >= 2:
+    if len({m.group(1) for m in COUNSEL.finditer(text)}) >= 2 and not foldersearch.counsel_plan(path, text, names):
         return True
     titled = {m.group(1) for m in TITLED.finditer(text)}
     if sum(1 for n in titled if n[-1] not in VERB_END and privacynames._looks_name(n, False)) >= 3:

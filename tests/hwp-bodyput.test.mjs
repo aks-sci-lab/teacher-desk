@@ -44,11 +44,40 @@ test("'결론:' 첫 줄·'요청하신 …입니다'·끝의 '※ … 넣지 않
     const a = answerToDoc(`결론: 계획서 그대로 작성했습니다. 다만 신청 기한은 확인이 필요합니다.\n\n${body}\n\n※ 예산은 계획서에 없어 넣지 않았습니다.`);
     same(a);
     assert.equal(a.title, '겨울 과학 캠프 안내');
-    assert.deepEqual(a.said, ['계획서 그대로 작성했습니다. 다만 신청 기한은 확인이 필요합니다.', '예산은 계획서에 없어 넣지 않았습니다.']);
+assert.deepEqual(a.edges.map(e => [e.on, e.text.slice(0, 9)]), [[false, '결론: 계획서 그'], [true, '겨울 과학 캠프 '], [true, '※ 준비물은 학교'], [false, '※ 예산은 계획서']]);
     same(answerToDoc(`요청하신 가정통신문입니다.\n${body}`));
     const c = answerToDoc(`${body}\n\n(※ 답변이 길어 출력 한도에서 멈췄습니다. "이어서 써 줘"라고 입력하면 계속 작성합니다.)`);
     same(c);
     assert.ok(c.cut && !a.cut);
+});
+
+const LETTER = '**가온 과학탐구대회 안내**\n\n학부모님께 안내드립니다.\n\n**1. 대회 개요**\n- 일시: 12/9(수)\n\n원하시면 신청서를 알려 주세요.';
+const ends = s => { const d = answerToDoc(s), t = d.blocks.filter(b => b.text?.trim()); return [d.title, t.at(-1).text]; };
+
+test('제목이 굵은 글씨든 그냥 글이든 그 앞의 AI 말은 빠지고, 끝의 진짜 줄은 남음 (3차 점검 A3)', () => {
+    for (const hello of ['계획서 내용 그대로 썼지만, 대회일과 신청 기간은 시상 안내만 유효합니다.', '바뀐 것은 날짜뿐입니다.', '이대로 보내시면 됩니다.', '가정통신문 초안입니다.',
+        '네, 아래와 같이 써 봤어요.', '아래는 학부모 안내용 가정통신문입니다.', '가정통신문은 아래와 같습니다.', '가정통신문을 작성했습니다.', '결론: 그대로 썼습니다.']) {
+        for (const body of [LETTER, LETTER.replace(/\*\*/g, '')]) for (const bye of ['판단해', '정해', '봐']) {
+            assert.deepEqual(ends(`${hello}\n\n${body}\n\n※ 예산은 계획서와 달라 선생님이 ${bye} 주세요.`), ['가온 과학탐구대회 안내', '원하시면 신청서를 알려 주세요.'], hello);
+        }
+    }
+    assert.deepEqual(ends('# 안내\n본문\n\n---\n선생님께: 예산은 정해 주세요.\n- 날짜도'), ['안내', '본문']);
+});
+
+test('진짜 첫 줄·끝 줄은 그대로', () => {
+    assert.deepEqual(ends('작년 결과를 바탕으로 올해 계획을 수립하였습니다.\n\n1. 목적\n궁금한 점은 확인해 보세요.'), ['작년 결과를 바탕으로 올해 계획을 수립하였습니다.', '궁금한 점은 확인해 보세요.']);
+    assert.deepEqual(ends('안녕하십니까. 가온고등학교입니다.\n\n**1. 일정**\n우리 아이는 준비가 되었나요?'), ['안녕하십니까. 가온고등학교입니다.', '우리 아이는 준비가 되었나요?']);
+    assert.deepEqual(ends('결론: 실험은 성공하였다.\n근거는 다음과 같다.\n끝'), ['결론: 실험은 성공하였다.', '끝']);
+    assert.deepEqual(ends('가온고등학교\n**과학의 날 계획**\n본문이다.\n※ 신청서는 담임 선생님께 제출해 주세요.'), ['가온고등학교', '※ 신청서는 담임 선생님께 제출해 주세요.']);
+});
+
+test('카드에서 고른 대로 줄을 되살리거나 더 뺌', () => {
+    const src = `이대로 보내시면 됩니다.\n\n${LETTER}`, a = answerToDoc(src);
+    const back = new Set(a.off); back.delete(a.edges[0].i);
+    assert.equal(answerToDoc(src, back).title, '이대로 보내시면 됩니다.');
+    const less = new Set(a.off).add(a.edges.at(-1).i), b = answerToDoc(src, less);
+    assert.deepEqual(b.edges.map(e => e.on), [false, true, true, false]);
+    assert.equal(b.blocks.at(-1).text, '• 일시: 12/9(수)');
 });
 
 const dir = process.env.RHWP_DIR;

@@ -6,6 +6,7 @@
 // - 줄(칸)을 모두 지우려 하면 막고 '표 지우기'를 권함. 표 지우기는 표를 통째로 없앰.
 // 여기 함수들은 DOM 없이 rhwp 문서(doc)만 다뤄 Node 에서 시험함 (tests/hwp_rowcol.test.mjs). 돌려주는 값은 지운 뒤 커서 자리.
 import { tableCells, tableApi, cellPath } from './cellblock.js';
+import { fitAt } from './fitpages.js';
 import { fileEven, widthsEven, FILE_TOL, ADD_ERR } from './tablecheck.js';
 
 function check(r) {
@@ -113,7 +114,9 @@ export function insert(doc, b, where = 'below', n = 1) {
     const cells = tableCells(doc, b.table), now = gridSize(cells);
     const grew = axis === 'row' ? now.rows === size.rows + n && now.cols === size.cols : now.cols === size.cols + n && now.rows === size.rows;
     if (!grew || (wasSane && !sane(cells)) || (wasEven && !widthsEven(fileWidths(doc, b.table, cells).sum))) throw new Error(ADD_ERR);
-    return caretAt(doc, b.table, b.r1 + (axis === 'row' && !after ? n : 0), b.c1 + (axis === 'col' && !after ? n : 0));
+    const pos = caretAt(doc, b.table, b.r1 + (axis === 'row' && !after ? n : 0), b.c1 + (axis === 'col' && !after ? n : 0));
+    if (axis === 'row') fitAt(doc, pos, 1);   // 줄을 많이 더해 한 쪽을 넘으면 다음 쪽으로 나뉘게 (한컴에서 잘림, 12-24 3차 점검 B3)
+    return pos;
 }
 
 function keepWidth(doc, table, w0) {
