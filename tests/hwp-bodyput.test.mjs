@@ -71,6 +71,23 @@ test('진짜 첫 줄·끝 줄은 그대로', () => {
     assert.deepEqual(ends('가온고등학교\n**과학의 날 계획**\n본문이다.\n※ 신청서는 담임 선생님께 제출해 주세요.'), ['가온고등학교', '※ 신청서는 담임 선생님께 제출해 주세요.']);
 });
 
+test("'근거:'·'참고:' 줄은 글 가운데면 그대로, 맨 끝 파일 목록만 빼고 뺀 줄은 모두 보임 (4차 점검 2)", () => {
+    const texts = s => answerToDoc(s).blocks.map(b => b.text).filter(Boolean);
+    const offs = s => answerToDoc(s).edges.filter(e => !e.on).map(e => e.text);
+    for (const mid of ['- 근거: 학교 규정 제5조\n- 하나\n- 둘\n- 셋', '**근거**: 과학교육 진흥법', '## 참고 사항\n- 실내화\n- 물통', '참고: 비가 오면 실내에서 합니다.\n- 강당\n- 교실', '출처: 과학관 안내문.pdf']) {
+        const src = `# 현장 학습 계획\n${mid}\n마지막 줄`;
+        assert.equal(texts(src).length, src.split('\n').length, mid);
+        assert.deepEqual(offs(src), []);
+    }
+    assert.deepEqual(offs('# 계획\n본문\n\n참고: 비가 오면 실내에서 합니다.\n- 강당'), []);
+    assert.deepEqual(offs('# 계획\n본문\n\n- 근거: 학교 규정 제5조'), []);
+    for (const ref of ['참고: 작년 계획서.hwp\n- 학년부 쪽지(12/08)', '**참고한 파일**:\n- 작년 계획서\n- 예산표', '## 참고\n1. 작년 계획서.hwpx', '- 근거: 연간 계획.pdf', '출처: 과학관 누리집']) {
+        assert.deepEqual(texts(`# 계획\n본문\n- 항목\n\n${ref}\n\n더 필요하면 써 드릴게요.`), ['계획', '본문', '• 항목'], ref);
+        assert.equal(offs(`# 계획\n본문\n- 항목\n\n${ref}\n\n더 필요하면 써 드릴게요.`).length, ref.split('\n').length + 1, ref);
+    }
+    assert.deepEqual(offs('AI 로 만든 초안입니다. 확인하세요.\n본문'), ['AI 로 만든 초안입니다. 확인하세요.']);
+});
+
 test('카드에서 고른 대로 줄을 되살리거나 더 뺌', () => {
     const src = `이대로 보내시면 됩니다.\n\n${LETTER}`, a = answerToDoc(src);
     const back = new Set(a.off); back.delete(a.edges[0].i);

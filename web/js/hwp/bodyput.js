@@ -9,7 +9,9 @@ const INLINE = /(\*\*|__)(?=\S)([\s\S]*?\S)\1|`([^`\n]+)`/g;
 const plain = s => String(s || '').replace(INLINE, (m, a, b, c) => b ?? c ?? m).replace(/\*([^*\n]+)\*/g, '$1').trim();
 const row = line => /^\s*\|.*\|\s*$/.test(line) ? line.trim().slice(1, -1).split('|').map(c => plain(c)) : null;
 const sep = cells => cells.every(c => /^:?-{2,}:?$/.test(c));
-const REF = /^\s*[-*•]?\s*(\*\*)?\s*(참고|출처|참고한 (파일|자료)|근거)\s*(\*\*)?\s*[:：]/;
+// 답 맨 끝의 '참고한 파일' 목록 (4차 점검 2: 글 가운데의 '근거: …'·'참고: 비가 오면 …' 은 문서 글이라 자리와 파일 이름을 같이 봄)
+const REF = /^\s*(참고|출처|근거|참고한\s*(파일|자료))\s*(?:[:：]|$)/;
+const REF_FILE = /\.(hwpx?|pdf|docx?|xlsx?|pptx?|txt|csv)(?![A-Za-z])|쪽지|공문|^\s*(출처|참고한)/i;
 const AI_NOTE = /AI\s*(로|가)\s*만든\s*초안|AI 초안입니다/;
 const CUT_NOTE = /출력 한도에서 멈췄습니다/;
 // 문서 앞뒤에 붙은 'AI 가 선생님께 하는 말' 가려내기 (12-24 3차 점검 A3: 낱말만 보니 실제 AI 답 4번 모두 첫 줄·파일 이름으로 남고, 진짜 끝 줄은 빠졌음).
@@ -24,6 +26,7 @@ const LETTER = /^(안녕|학부모|존경|귀\s*(댁|가정))/;   // 가정통�
 const heading = l => /^\s{0,3}#{1,6}\s+\S/.test(l);
 const bold = l => /^\s*(\*\*|__)[^*_]+\1\s*$/.test(l);
 const sentence = t => /(다|요|죠|음|함)[.!]?$|[.!:：]$/.test(t);
+const item = l => text(l.replace(/^\s*[-*•]\s+/, ''));
 const text = l => plain(l.replace(/^\s{0,3}#{1,6}\s+/, ''));
 const titleLike = l => { const t = text(l); return !!t && t.length <= 40 && !row(l) && !SECTION.test(t) && !/^\s*[-*+]\s/.test(l) && !/[.!?？:：,]$/.test(t) && !/(니다|세요|어요|까)$/.test(t); };
 
@@ -31,33 +34,29 @@ const titleLike = l => { const t = text(l); return !!t && t.length <= 40 && !row
 function splitAnswer(answer) {
     const all = cleanMd(answer).split('\n'), lines = [], off = new Set();
     let cut = false;
-    for (let i = 0; i < all.length; i++) {   // '참고:' 줄과 그 아래 목록(참고한 파일 묶음)은 문서 밖
-        const l = all[i];
-        if (REF.test(l) || /^#{1,6}\s*참고/.test(l)) {
-            while (i + 1 < all.length && /^\s*([-*•]|\d+\.)\s+/.test(all[i + 1])) i++;
-        } else if (CUT_NOTE.test(l)) cut = true;
-        else if (!AI_NOTE.test(l)) lines.push(l);
-    }
+    for (const l of all) if (CUT_NOTE.test(l)) cut = true; else lines.push(l);
     const full = lines.map((l, i) => i).filter(i => lines[i].trim() && !/^\s*-{3,}\s*$/.test(lines[i]));
     // 앞: 제목 앞의 말
     const title = full.find((i, n) => !SECTION.test(text(lines[i])) && (heading(lines[i]) || (n < 5 && bold(lines[i]))));
     const front = full.filter(i => i < title);
     if (front.length && !front.some(i => row(lines[i]))) {
-        for (const i of front) if (!LETTER.test(text(lines[i])) && (heading(lines[title]) || sentence(text(lines[i])))) off.add(i);
+        for (const i of front) if (!LETTER.test(text(lines[i])) && (heading(lines[title]) || sentence(text(lines[i])) || AI_NOTE.test(lines[i]))) off.add(i);
     } else if (title == null) {
         for (let n = 0; n < 3 && n + 1 < full.length; n++) {
             const t = text(lines[full[n]]);
-            if (row(lines[full[n]]) || SECTION.test(t) || LETTER.test(t) || !(HELLO.test(t) || (sentence(t) && titleLike(lines[full[n + 1]])))) break;
+            if (row(lines[full[n]]) || SECTION.test(t) || LETTER.test(t) || !(HELLO.test(t) || AI_NOTE.test(t) || (sentence(t) && titleLike(lines[full[n + 1]])))) break;
             off.add(full[n]);
         }
     }
     // 뒤: '---' 아래 '선생님께: …' (빈 문서일 때 AI 에게 이렇게 쓰라고 함, desk/sidechat.py BLANK_DOC), 그 밖의 맺는 말
     const mark = lines.findLastIndex((l, i) => /^선생님께\s*[:：]/.test(text(l)) && i > (full[0] ?? 0) && /^\s*-{3,}\s*$/.test(lines.slice(0, i).findLast(x => x.trim()) || ''));
     if (mark > 0) for (const i of full) if (i >= mark) off.add(i);
-    for (const i of full.filter(i => !off.has(i)).slice(1).reverse()) {
-        if (row(lines[i]) || !BYE.test(text(lines[i]))) break;
-        off.add(i);
-    }
+    const left = () => full.filter(i => !off.has(i)).slice(1).reverse();
+    const bye = () => { for (const i of left()) { if (row(lines[i]) || !(BYE.test(text(lines[i])) || AI_NOTE.test(lines[i]))) break; off.add(i); } };
+    bye();
+    const tail = left(), at = tail.findIndex(i => !/^\s*([-*•]|\d+\.)\s+/.test(lines[i]) || REF.test(item(lines[i])));   // 끝 목록의 머리 줄
+    const refs = at < 0 ? [] : tail.slice(0, at + 1);
+    if (refs.length && REF.test(item(lines[tail[at]])) && refs.some(i => REF_FILE.test(item(lines[i])))) { refs.forEach(i => off.add(i)); bye(); }
     return { lines, off, cut };
 }
 
