@@ -7,7 +7,7 @@ privacy.Masker.rules 가 부르는 한 곳. 담임 명단 이름 → [학생N] �
    담임을 맡지 않아 '우리 반 명단'이 비어 있어도 수업 반 학생 이름을 가리려는 것. '김 가온' 처럼 띄어 써도,
    '가온이가'·'가온아'·'가온 학생' 처럼 이름만 써도 가림.
 3. 어느 명단에도 없는 학생은 글 모양으로: 학번·번호 바로 앞뒤, '3반'·'1-3' 바로 뒤, '이름:'·'성명:' 뒤, '○○○ 학생·군·양' 앞의 이름.
-   한 번 찾은 이름은 그 글 전체에서 가림.
+   번호 옆에 이름이 다섯 줄 넘게 이어지는 명단도(번호가 '1.0' 이어도). 한 번 찾은 이름은 그 글 전체에서 가림.
 
 못 잡는 것(설정 화면·DESIGN 에 그대로 적음): 명단에 없는 학생을 아무 표시 없이 이름만 쓴 글, 두 글자 이름(명단에 있어도
 글 모양으로만 — '정원'·'지원' 같은 낱말과 겹쳐서), 한글이 아닌 이름. 그런 글까지 잡으려면 '로컬 LLM 거치기'.
@@ -323,7 +323,8 @@ def mask(text, masker):
     def tok(n):
         return f"[학생{home[n]}]" if n in home else masker._token("이름", n)
     text = _mask_ids(text, masker, known_.ids)
-    names = set(known_.names) | _detect(text) | {n for n in home if len(n) >= 3}
+    from .studentdoc import roster_names   # 번호 옆에 이름이 줄줄이 나오는 명단 ('1.0 김가온' — 2026-12-24 점검)
+    names = set(known_.names) | _detect(text) | roster_names(text) | {n for n in home if len(n) >= 3}
     for n in sorted(names, key=lambda n: (-len(n), n)):
         if n in text:
             text = text.replace(n, tok(n))

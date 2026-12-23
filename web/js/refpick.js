@@ -15,7 +15,8 @@ const SHOWN = 4;
 const dateOf = t => { if (!t) return ''; const d = new Date(t * 1000); return `${d.getFullYear()}. ${d.getMonth() + 1}. ${d.getDate()}.`; };
 
 // files: 서버 추천 [{ path, name, dir, mtime, why[], preset, empty }] · max: 고를 수 있는 수 · onChange(고른 수)
-export function createRefList({ files, max = 5, onChange }) {
+// title: 목록 이름, sort: [관련도 순][최신 순] 탭을 둘지 (폴더 하나의 파일 목록처럼 이미 최신 순이면 끔)
+export function createRefList({ files, max = 5, onChange, title = '업무 폴더 추천', sort = true }) {
     const picked = new Map();   // path → 파일. 탭을 바꾸거나 찾아도 그대로 남음
     for (const f of files) if (f.preset && picked.size < max) picked.set(f.path, f);
     let found = null;           // 찾기 결과 (없으면 추천)
@@ -47,7 +48,7 @@ export function createRefList({ files, max = 5, onChange }) {
         // 접혀 있어도 고른 파일은 늘 보임
         const show = all || found ? sorted : sorted.filter((f, i) => i < SHOWN || picked.has(f.path));
         const extra = found ? [...picked.values()].filter(p => !src.some(f => f.path === p.path)) : [];
-        tabs.node.hidden = src.length < 2;
+        tabs.node.hidden = src.length < 2 || !(sort || found);
         clear(list, ...extra.map(row), ...show.map(row),
             show.length < sorted.length ? el('button.upk-ver.rfp-more', { type: 'button', onclick: () => { all = true; paint(); } }, `${sorted.length - show.length}개 더 보기`) : null,
             src.length ? null : el('p.small.muted', '맞는 파일을 못 찾았어요. 다른 낱말로 찾아 보세요.'));
@@ -72,7 +73,7 @@ export function createRefList({ files, max = 5, onChange }) {
         }, 250);
     });
     paint();
-    return { node: el('div.rfp', el('div.rfp-head', el('span.small.muted', '업무 폴더 추천'), tabs.node), list, find, note), picked: () => [...picked.values()], say };
+    return { node: el('div.rfp', el('div.rfp-head', el('span.small.muted', title), tabs.node), list, find, note), picked: () => [...picked.values()], say };
 }
 
 // d: { bubble, question, busy(), files(첨부 칩: used·addDeskFile·drop), menu(), resend(text), scroll() }

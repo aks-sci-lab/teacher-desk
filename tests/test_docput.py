@@ -33,7 +33,7 @@ class ParseTests(unittest.TestCase):
                 patch.object(docput.ai, "model_label", return_value="Claude"), \
                 patch.object(docput.ai, "ask", return_value=ans) as ask:
             r = docput.plan(None, cfg, "연수 계획.hwp", "물리 칸에 넣어 줘", "**연수주제**\n과학실험 솔루션", CELLS, [1, 5, 6])
-        self.assertEqual(r, {"items": [{"id": 5, "text": "과학실험 솔루션"}], "ops": [], "note": "", "model": "Claude", "refs": [], "cut": False})
+        self.assertEqual(r, {"items": [{"id": 5, "text": "과학실험 솔루션"}], "ops": [], "note": "", "model": "Claude", "refs": [], "left": 0, "cut": False})
         prompt = ask.call_args.args[2]
         self.assertIn("#5 (줄: 물리(이하늘)", prompt)
         self.assertIn("과학실험 솔루션", prompt)

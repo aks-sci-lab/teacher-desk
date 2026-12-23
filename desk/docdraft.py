@@ -100,12 +100,13 @@ def write(db, config, out_dir, task, src=None, files=None, attachments=(), today
         if local:
             ai.check_local(config["ai_base"])
         ask_for = f"{task} {(src or {}).get('title') or ''}"
+        left = []   # 학생 정보가 있어 저절로 안 본 파일
         if files is not None:
             paths = docmaterials.known(db, files)
         elif src and src.get("kind") in ("파일", "폴더"):
             paths = []   # 선생님이 고른 그 파일·그 폴더만 봄
         else:
-            paths = docmaterials.pick(db, config, ask_for, item_id=(src or {}).get("id"))
+            paths = docmaterials.pick(db, config, ask_for, item_id=(src or {}).get("id"), left=left)
         names = [s["name"] for s in db.students()]
         source = source_block(db, src, SRC_LOCAL if local else SRC_CLI)
         extra = docmaterials.text(db, config, paths, ask_for, attachments)
@@ -133,4 +134,4 @@ def write(db, config, out_dir, task, src=None, files=None, attachments=(), today
     out_dir.mkdir(parents=True, exist_ok=True)
     p = file_name(out_dir, title)
     p.write_bytes(docwrite.hwpx_bytes(text, title=title))
-    return {"file": p.name, "title": title, "text": text, "refs": docmaterials.view(paths), "model": ai.model_label(model)}
+    return {"file": p.name, "title": title, "text": text, "refs": docmaterials.view(paths), "left": len(left), "model": ai.model_label(model)}

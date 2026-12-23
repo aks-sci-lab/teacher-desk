@@ -1,6 +1,7 @@
 """서버 API: 업무 폴더에서 문서 만들기 (선생님 2026-12-08 '파일·폴더 둘 다').
 
-- POST /api/docmake/source {path} 또는 {dir}: 색인에 읽어 둔 글로 '자료' 를 만들어 줌 (desk/docsource.py).
+- POST /api/docmake/folder {dir}: 그 폴더에서 읽을 파일·뺀 파일(학생 정보, 오래된 문서) — 만들기 전에 보여 주고 고르게.
+- POST /api/docmake/source {path} 또는 {dir, files?}: 색인에 읽어 둔 글로 '자료' 를 만들어 줌 (desk/docsource.py).
   화면(web/js/docmake.js)이 이 자료로 새 한글 문서를 열고 AI 채팅창이 글을 써 넣음 — AI 로 보내는 건 /api/ai/chat(ai.ask 가림).
 """
 
@@ -12,14 +13,25 @@ def _out_dir(app):
     return Path(app.config.data_dir) / "documents"
 
 
+@api("POST", "/api/docmake/folder")
+def docmake_folder(app, q, body):
+    from .. import docsource
+    try:
+        return docsource.folder_choices(app.db, app.config.get("folderdoc_folder") or "", text_field(body.get("dir"), "폴더", 500) or "")
+    except docsource.SourceError as e:
+        raise ApiError(400, str(e)) from e
+
+
 @api("POST", "/api/docmake/source")
 def docmake_source(app, q, body):
     from .. import docsource
+    from .aichat import path_list
     folder = app.config.get("folderdoc_folder") or ""
     try:
         if body.get("path"):
             return docsource.file_source(app.db, folder, text_field(body.get("path"), "파일", 500, required=True))
-        return docsource.folder_source(app.db, folder, text_field(body.get("dir"), "폴더", 500) or "")
+        return docsource.folder_source(app.db, folder, text_field(body.get("dir"), "폴더", 500) or "",
+                                       files=path_list(body.get("files")))
     except docsource.SourceError as e:
         raise ApiError(400, str(e)) from e
 

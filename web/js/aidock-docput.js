@@ -49,7 +49,7 @@ async function askParts(helper, dm, parts, results, job, on) {
         try {
             const r = await api.post('/api/ai/docput', body);
             results[i] = r;
-            if (job.fill && !job.files) job.files = r.refs || [];   // 뒤 부분도 같은 자료로
+            if (job.fill && !job.files) { job.files = r.refs || []; job.left = r.left || 0; }   // 뒤 부분도 같은 자료로
         } catch (e) {
             results[i] = { error: e.message || String(e) };
             if (parts.length === 1) throw e;
@@ -106,14 +106,15 @@ async function run(ctx) {
 }
 
 // 쓴 자료 칩: 엉뚱한 자료면 ✕ 로 빼고 [다시 채우기]. (다른 파일은 채팅창에 끌어 놓으면 그것부터 봄)
-export function refRow(files, onDrop) {
+export function refRow(files, onDrop, left = 0) {
     if (!files) return null;
     const chips = files.map(f => {
         const chip = el('span.dock-put-ref', { title: f.path }, el('span', f.name), onDrop && el('button', { type: 'button', title: '이 자료 빼기', 'aria-label': `${f.name} 빼기`,
             onclick: () => { chip.remove(); onDrop(f); } }, '✕'));
         return chip;
     });
-    return el('div.dock-put-refs', el('span.small.muted', files.length ? '참고한 자료' : '업무 폴더에서 맞는 자료를 찾지 못했어요 · 파일을 채팅창에 끌어 놓으면 그 자료를 봐요'), chips);
+    const row = el('div.dock-put-refs', el('span.small.muted', files.length ? '참고한 자료' : '업무 폴더에서 맞는 자료를 찾지 못했어요 · 파일을 채팅창에 끌어 놓으면 그 자료를 봐요'), chips);
+    return left ? el('div', row, el('div.dock-note', `학생 정보가 있을 수 있는 파일 ${left}개는 안 봤어요 · 쓰려면 채팅창에 끌어 놓으세요`)) : row;
 }
 
 function itemNode(helper, dm, x, folded, changed) {
@@ -179,7 +180,7 @@ function showCard(ctx, rows, ops, { note, cut, model, retry }) {
     clear(box,
         rows.length ? el('div.dock-put-title', fill ? `🪄 바꿀 곳 ${rows.length}곳` : `📝 넣을 곳 ${rows.length}곳`,
             el('span.small.muted', ` · ${fill && kinds.length > 1 ? kinds.map(([k, n]) => `${KIND[k]} ${n}`).join(' · ') : '글을 고치거나 체크를 끄고 넣어도 돼요'}`)) : null,
-        fill ? refRow(job.files, f => { job.files = job.files.filter(x => x !== f); count.textContent = '뺐어요. [다시 채우기]를 누르면 그 자료 없이 채워요.'; }) : null,
+        fill ? refRow(job.files, f => { job.files = job.files.filter(x => x !== f); count.textContent = '뺐어요. [다시 채우기]를 누르면 그 자료 없이 채워요.'; }, job.left) : null,
         rows.length ? list : null,
         table?.node,
         note ? el('div.dock-note', `확인할 점: ${note}`) : null,

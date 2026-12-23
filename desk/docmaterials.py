@@ -9,7 +9,7 @@
 import re
 from pathlib import Path, PurePosixPath
 
-from . import ai, chatattach, filegroup, folderdoc, foldersearch
+from . import ai, chatattach, filegroup, folderdoc, studentdoc
 
 LIMIT = 3
 MIN_SCORE = 0.5           # 남은 것 가운데 맨 위 점수의 절반은 넘어야 (sidechat.FOLDER_MIN 과 같음)
@@ -69,14 +69,14 @@ def item_paths(db, folder, item_id):
     return list(dict.fromkeys(out))
 
 
-def pick(db, config, task, doc="", doc_text="", item_id=None, limit=LIMIT):
-    """참고할 파일 경로들. 색인이 없거나 업무 폴더 쓰기를 껐으면 []."""
+def pick(db, config, task, doc="", doc_text="", item_id=None, limit=LIMIT, left=None):
+    """참고할 파일 경로들. 색인이 없거나 업무 폴더 쓰기를 껐으면 []. left(목록)를 주면 학생 정보가 있어 뺀 파일을 담음."""
     from .config import folder_on
     folder = config.get("folderdoc_folder") or ""
     if not folder or not folder_on(config):
         return []
     folderdoc.ensure_schema(db)
-    names = [s["name"] for s in db.students()]
+    names = studentdoc.known_names(db, config)
     mine = doc_key(doc) if doc else ""
     own = item_paths(db, folder, item_id)
     found = {f["path"]: f["score"] for f in folderdoc.search(db, task, limit=limit + 6, one_copy=True) if f["score"] >= FLOOR}
@@ -88,7 +88,9 @@ def pick(db, config, task, doc="", doc_text="", item_id=None, limit=LIMIT):
         if (mine and doc_key(p) == mine) or same_form(r["text"], doc_text):
             continue   # 열린 문서 자신·사본
         if p not in own:
-            if foldersearch.is_personal(p, r["text"], names):
+            if studentdoc.has_students(p, r["text"], names):
+                if left is not None:
+                    left.append(p)
                 continue   # 학생 개인 자료는 저절로 고르지 않음(쪽지에 붙어 온 것·선생님이 고른 것만)
             best = best or found[p]   # 양식 자신을 뺀 뒤의 맨 위 (양식 자신이 늘 1등이라 그것에 견주면 다 빠짐)
             if found[p] < best * MIN_SCORE:
