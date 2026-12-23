@@ -6,6 +6,7 @@ import { setTabSource } from './memoctx.js';
 import { offerBack } from './docback.js';
 import { writeDocFrom, fillDocFrom, startFormChat } from './aidock.js';
 import { KINDS, guessKind } from './dockind.js';
+import { createRefList } from './refpick.js';
 import { api } from './api.js';
 import { el, guarded, modal, toast } from './ui.js';
 
@@ -56,18 +57,19 @@ export async function makeDocFromItem(src, { due = '', before } = {}) {
     return writeDoc({ src, task: `「${src.title}」 ${kind} 작성${due}`.slice(0, 300), label: `${src.kind}${src.kind === '공문' ? '으로' : '로'} ${kind} 만들기: ${src.title}` });
 }
 
-function askKind({ title, first = '', hint = '', example = '' }) {
+// extra: 고르는 단추 위에 더 보일 것, ready(): 거짓이면 아직 시작 안 함(그 까닭은 부르는 쪽이 보여 줌)
+function askKind({ title, first = '', hint = '', example = '', extra = null, ready = () => true }) {
     return new Promise(resolve => {
         let m = null, answer = null;
         const input = el('input', { type: 'text', placeholder: example || '직접 쓰기 — 예: 실험실 안전 점검 회신', maxlength: 80, 'aria-label': '직접 쓰기', style: 'width:100%' });
-        const pick = v => { if (!v) { input.focus(); return; } answer = v; m.close(); };
+        const pick = v => { if (!v) { input.focus(); return; } if (!ready()) return; answer = v; m.close(); };
         input.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); pick(input.value.trim()); } });
         const list = first ? [first, ...KINDS.filter(k => k !== first)] : KINDS;
         m = modal({ title, size: 'small', onClose: () => resolve(answer),
-            body: el('div.modal-pad', { style: 'display:grid;gap:10px' }, hint ? el('p.small.muted', hint) : null,
+            body: el('div.modal-pad', { style: 'display:grid;gap:10px' }, hint ? el('p.small.muted', hint) : null, extra,
                 el('div', { style: 'display:flex;flex-wrap:wrap;gap:6px' }, list.map(k => el(k === first ? 'button.btn.primary' : 'button.btn', { type: 'button', onclick: () => pick(k) }, k))), input),
             foot: [el(first ? 'button.btn' : 'button.btn.primary', { type: 'button', onclick: () => pick(input.value.trim()) }, '적은 대로 만들기')] });
-        setTimeout(() => m.box.querySelector('.modal-pad button')?.focus(), 30);   // Enter 한 번이면 짐작한 종류로
+        setTimeout(() => (first ? m.box.querySelector('.modal-pad button.primary') : extra ? input : m.box.querySelector('.modal-pad button'))?.focus(), 30);   // Enter 한 번이면 짐작한 종류로
     });
 }
 
@@ -80,12 +82,18 @@ export async function makeDocLikeFile(f) {
 }
 
 // 폴더: [이 폴더 자료로 문서 만들기] — 무엇을 만들지 한 번 묻고(예시 단추 + 직접 쓰기) 그 폴더 최근 자료로 씀.
+// 같은 창에서 읽을 파일을 보여 줌: 학생 정보가 있을 수 있는 파일은 체크를 꺼 두고, 쓰려면 선생님이 직접 켬 (2026-12-24 점검).
 export const makeDocFromFolder = guarded(async dir => {
     const name = dir ? dir.split('/').pop() : '업무 폴더';
+    const look = await api.post('/api/docmake/folder', { dir });
+    const list = createRefList({ files: look.files, max: 6, title: '읽을 문서', sort: false, onChange: n => { if (n) list.say(''); } });
+    const left = [look.student && `학생 정보가 있을 수 있는 파일 ${look.student}개는 뺐어요. 꼭 필요하면 직접 체크하세요.`,
+        look.old && `2년 넘은 문서 ${look.old}개도 뺐어요.`].filter(Boolean).join(' ');
     const what = await askKind({ title: `'${name}' 폴더 자료로 문서 만들기`, example: '직접 쓰기 — 예: 2학기 과학실 운영 결과 보고서',
-        hint: '이 폴더(아래 폴더 포함)의 최근 문서 몇 개를 AI 가 읽고 새 한글 문서로 써요. 오래된 문서·학생 개인 자료는 빼요.' });
+        hint: '체크한 문서를 AI 가 읽고 새 한글 문서로 써요. 무엇을 만들지 누르면 바로 시작해요.',
+        ready: () => { if (list.picked().length) return true; list.say('읽을 문서를 하나 이상 체크해 주세요.'); return false; },
+        extra: el('div', list.node, left ? el('p.small', { style: 'margin:var(--sp-2) 0 0' }, left) : null) });
     if (!what) return;
-    const src = await api.post('/api/docmake/source', { dir });
-    toast(`📂 ${name} 폴더 문서 ${src.files.length}개를 읽고 써요${src.skipped ? ` (오래된·학생 개인 자료 ${src.skipped}개 뺌)` : ''}`);
+    const src = await api.post('/api/docmake/source', { dir, files: list.picked().map(f => f.path) });
     await writeDoc({ src, label: `${name} 폴더 자료로 ${what} 만들기`, task: `「${name}」 폴더 자료로 만든 ${what}` });
 });

@@ -305,10 +305,10 @@ def plan(db, config, doc, question, answer, cells, ids, mode="answer", doc_text=
         raise DocPutError("넣을 답이나 문서 칸이 비어 있어요.")
     if not _LOCK.acquire(blocking=False):
         raise DocPutError("앞의 '문서에 넣기'를 아직 처리하는 중이에요. 끝나면 다시 눌러 주세요.")
-    refs = []
+    refs, left = [], []
     try:
         if mode == "fill":
-            refs, materials = _materials(db, config, doc, question, doc_text or cells, files, attachments, item_id, part)
+            refs, materials = _materials(db, config, doc, question, doc_text or cells, files, attachments, item_id, part, left)
             prompt = build_fill_prompt(doc, question, doc_text, cells, my_info(config), materials, part, sofar)
         else:
             prompt = build_prompt(doc, question, answer, cells, part)
@@ -325,14 +325,14 @@ def plan(db, config, doc, question, answer, cells, ids, mode="answer", doc_text=
     if not items and not ops and not note and not part:
         note = "넣을 곳을 찾지 못했어요."
     cut = len(cells.strip()) > CELLS_MAX or len(items) >= MAX_ITEMS or bool(_load(text).get("cut"))
-    return {"items": items, "ops": ops, "note": note, "model": ai.model_label(model), "refs": docmaterials.view(refs), "cut": cut}
+    return {"items": items, "ops": ops, "note": note, "model": ai.model_label(model), "refs": docmaterials.view(refs), "left": len(left), "cut": cut}
 
 
-def _materials(db, config, doc, question, doc_text, files, attachments, item_id, part):
+def _materials(db, config, doc, question, doc_text, files, attachments, item_id, part, left=None):
     """참고 자료 → (경로들, 글). 자료를 못 읽어도 채우기는 그대로."""
     task = " ".join(x for x in (re.sub(r"\.(?:hwpx?|docx)$", "", doc or "", flags=re.I), (part or {}).get("title") or "", (question or "")[:600]) if x)
     try:
-        paths = docmaterials.known(db, files) if files is not None else docmaterials.pick(db, config, task, doc, doc_text, item_id)
+        paths = docmaterials.known(db, files) if files is not None else docmaterials.pick(db, config, task, doc, doc_text, item_id, left=left)
         return paths, docmaterials.text(db, config, paths, task, attachments)
     except Exception:   # noqa: BLE001
         return [], ""

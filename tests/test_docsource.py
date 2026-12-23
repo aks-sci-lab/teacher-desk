@@ -57,6 +57,21 @@ class SourceTests(unittest.TestCase):
         self.assertNotIn("급식", s["body"])
         self.assertLessEqual(len(s["body"]), docsource.BODY_MAX)
 
+    def test_student_files_shown_and_picked_by_hand(self):
+        roster = "2026학년도/과학과/수행평가 1차.xlsx"
+        index(self.db, [(roster, NOW, "번호\t이름\n" + "\n".join(f"{i}.0\t{n}" for i, n in enumerate(
+            ("김가온", "이하늘", "박서준", "최유나", "정도윤", "강지우"), 1)))])
+        c = docsource.folder_choices(self.db, "/w", "2026학년도/과학과", this_year=2026)
+        self.assertEqual(c["student"], 2)
+        by = {f["path"]: f for f in c["files"]}
+        self.assertEqual((by[roster]["preset"], by[roster]["why"]), (False, ["학생 정보가 있을 수 있음"]))
+        self.assertNotIn("김가온", docsource.folder_source(self.db, "/w", "2026학년도/과학과", this_year=2026)["body"])
+        s = docsource.folder_source(self.db, "/w", "2026학년도/과학과", files=[roster])   # 직접 고르면 씀
+        self.assertEqual([u["path"] for u in s["used"]], [roster])
+        self.assertIn("김가온", s["body"])
+        with self.assertRaises(docsource.SourceError):
+            docsource.folder_source(self.db, "/w", "2026학년도/과학과", files=[])
+
     def test_folder_with_only_old_files(self):
         with self.assertRaises(docsource.SourceError) as c:
             docsource.folder_source(self.db, "/w", "2022학년도", this_year=2026)
@@ -80,6 +95,10 @@ class SourceApiTests(ApiBase):
         st, r = self.req("POST", "/api/docmake/source", {"dir": "2026학년도/과학과"})
         self.assertEqual(st, 200)
         self.assertEqual(r["files"], ["과학실 운영 계획.txt"])
+        st, r = self.req("POST", "/api/docmake/folder", {"dir": "2026학년도/과학과"})
+        self.assertEqual((st, [f["preset"] for f in r["files"]], r["student"], r["old"]), (200, [True], 0, 0))
+        st, r = self.req("POST", "/api/docmake/source", {"dir": "2026학년도/과학과", "files": [r["files"][0]["path"]]})
+        self.assertEqual((st, r["used"][0]["name"]), (200, "과학실 운영 계획.txt"))
         self.assertEqual(self.req("POST", "/api/docmake/source", {"path": "없음.txt"})[0], 400)
 
 

@@ -59,8 +59,8 @@ export async function writeDocJob(d, { task, src = null, files, label = '', quie
     }
     const check = (made.text.match(/\(확인 필요\)/g) || []).length;
     const text = `✅ 「${made.file}」 문서를 써서 열었어요.${check ? ` '(확인 필요)' ${check}곳은 직접 채워 주세요.` : ''} 날짜·숫자·이름은 꼭 맞춰 보세요.`;
-    const own = !made.refs.length && ['파일', '폴더'].includes(src?.kind);   // 고르신 그 파일·폴더만 봤으니 '못 찾았어요' 는 틀린 말
-    const foot = () => [own ? '' : refRow(made.refs), el('div.dock-note', `${made.model ? `${made.model} · ` : ''}고칠 때는 '두 번째 표에 줄 하나 더 넣어 줘'처럼 여기에 말해도 돼요`)];
+    const own = !made.refs.length && ['파일', '폴더'].includes(src?.kind) && !src.used;   // 고르신 그 파일·폴더만 봤으니 '못 찾았어요' 는 틀린 말
+    const foot = () => [own ? '' : refRow(src?.used || made.refs, null, made.left), el('div.dock-note', `${made.model ? `${made.model} · ` : ''}고칠 때는 '두 번째 표에 줄 하나 더 넣어 줘'처럼 여기에 말해도 돼요`)];
     pending.body.textContent = text;
     pending.node.append(...foot());
     d.saveTurn(quiet ? '' : say, text, { screen: true, kind: 'act', note: made.model || '' });
