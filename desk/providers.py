@@ -7,7 +7,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-from . import ai, aicache, applog, cliai, privacy
+from . import ai, aicache, applog, cliai, docmeta, privacy
 
 PROVIDERS = {"local": "로컬", "browser": "브라우저 내장", "openai": "OpenAI",
              "anthropic": "Claude", "gemini": "Gemini", "compat": "OpenAI 호환",
@@ -368,7 +368,8 @@ def api_chat(config, provider, model, system, prompt, max_tokens=1600, timeout=9
                 raise ValueError
         except (KeyError, IndexError, TypeError, ValueError):
             raise ai.AIError("외부 AI가 완성된 글 답변을 반환하지 않았습니다. 모델 설정을 확인하세요.") from None
-        return re.sub(r"(?is)<think>.*?(</think>|$)", "", text).strip()
+        text = re.sub(r"(?is)<think>.*?(</think>|$)", "", text).strip()
+        return f"{text}\n\n{docmeta.CUT_NOTE}" if data["choices"][0].get("finish_reason") == "length" else text
     if provider == "openai":
         payload = {"model": model, "instructions": sys_text, "input": messages if images else question,
                    "max_output_tokens": out_tokens, "store": False}
@@ -439,5 +440,5 @@ def api_chat(config, provider, model, system, prompt, max_tokens=1600, timeout=9
         tail_msg = f" (사유: {reason})" if reason else ""
         raise ai.AIError(f"외부 AI가 완성된 글 답변을 반환하지 않았습니다{tail_msg}. 안전 차단·출력 한도·모델 설정을 확인하세요.") from None
     if truncated:
-        return text + '\n\n(※ 답변이 길어 출력 한도에서 멈췄습니다. "이어서 써 줘"라고 입력하면 계속 작성합니다.)'
+        return f"{text}\n\n{docmeta.CUT_NOTE}"
     return text

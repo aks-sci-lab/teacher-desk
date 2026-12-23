@@ -233,7 +233,9 @@ function putWhole(helper, answer, box, btn, scroll) {
     if (!res.done) { clear(box, el('div.dock-note', res.error ? '넣지 못했어요.' : '넣을 본문 줄을 찾지 못했어요.'), el('div.hwp-row', btn)); return; }
     helper.showCell(res.key);
     const undo = undoButton(helper, res.rev, () => clear(box, el('span', '되돌렸어요.'), el('div.hwp-row', btn)));
-    clear(box, el('div.dock-put-done', el('span', '✅ 문서에 넣었어요. 제목·글자 모양은 편집기에서 다듬고 저장하세요.'), el('div.hwp-row', undo)));
+    clear(box, el('div.dock-put-done', el('span', '✅ 문서에 넣었어요. 제목·글자 모양은 편집기에서 다듬고 저장하세요.'),
+        res.cut ? el('div.dock-note', '⚠ AI 답이 중간에 끊겨 뒷부분이 없어요. 문서 끝을 확인해 주세요.') : '',
+        res.said?.length ? el('div.dock-note', `AI 가 따로 남긴 말 (문서에는 안 넣음): ${res.said.join(' / ')}`) : '', el('div.hwp-row', undo)));
     scroll?.();
 }
 

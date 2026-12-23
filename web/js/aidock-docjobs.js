@@ -58,7 +58,7 @@ export async function writeDocJob(d, { task, src = null, files, label = '', quie
         if (!made) d.setBusy(false);
     }
     const check = (made.text.match(/\(확인 필요\)/g) || []).length;
-    const text = `✅ 「${made.file}」 문서를 써서 열었어요.${check ? ` '(확인 필요)' ${check}곳은 직접 채워 주세요.` : ''} 날짜·숫자·이름은 꼭 맞춰 보세요.`;
+    const text = `✅ 「${made.file}」 문서를 써서 열었어요.${check ? ` '(확인 필요)' ${check}곳은 직접 채워 주세요.` : ''} 날짜·숫자·이름은 꼭 맞춰 보세요.${made.cut ? ' ⚠ AI 답이 중간에 끊겨 뒷부분이 없어요. 문서 끝을 보고 이어 쓰거나, 나눠서 다시 부탁해 주세요.' : ''}`;
     const foot = () => [refRow(made.refs, null, made.left), made.said?.length ? el('div.dock-note', `자료에서 못 찾은 것: ${made.said.join(' / ')}`) : '', el('div.dock-note', `${made.model ? `${made.model} · ` : ''}고칠 때는 '두 번째 표에 줄 하나 더 넣어 줘'처럼 여기에 말해도 돼요`)];
     pending.body.textContent = text;
     pending.node.append(...foot());

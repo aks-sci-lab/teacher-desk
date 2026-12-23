@@ -16,7 +16,7 @@ import zipfile
 import zlib
 import xml.parsers.expat
 
-from . import safezip
+from . import formspots, safezip
 from .cleantext import clean, escape
 from .cfb import CompoundFile, CFBError, ENDOFCHAIN, FREESECT
 
@@ -111,6 +111,7 @@ class ZipForm:
             self.zip = zipfile.ZipFile(io.BytesIO(data))
         except zipfile.BadZipFile:
             raise FormError("서식 파일을 열 수 없습니다")
+        self._spots = None
         self.parts = {}   # 이름 → [원본 바이트, 뿌리, 바꿀 곳 목록]
         for info in self.zip.infolist():
             if self.k["parts"].search(info.filename):
@@ -142,22 +143,21 @@ class ZipForm:
                 for tr in (c for c in tbl.children if c.tag == "tr"):
                     yield name, [c for c in tr.children if c.tag == "tc"]
 
+    def spots(self):
+        """채울 자리 [Spot…]: 표 칸·'작성자:' 줄(formspots.py) 다음에 {{자리표시}}."""
+        if self._spots is None:
+            self._spots = formspots.find(self, label_key, MAX_LABEL)
+            seen = {label_key(x.label) for x in self._spots}
+            for _, root, _ in self.parts.values():
+                for p in root.iter("p"):
+                    for m in PLACEHOLDER.finditer(self.para_text(p)):
+                        if label_key(m.group(1)) not in seen:
+                            seen.add(label_key(m.group(1)))
+                            self._spots.append(formspots.Spot(m.group(1), "mark", []))
+        return self._spots
+
     def fields(self):
-        """채울 자리 목록: 이름 칸(옆 칸이 비어 있음)과 {{자리표시}}."""
-        out, seen = [], set()
-        for _, cells in self.rows():
-            for a, b in zip(cells, cells[1:]):
-                name = self.cell_text(a)
-                if 0 < len(label_key(name)) <= MAX_LABEL and not self.cell_text(b) and label_key(name) not in seen:
-                    seen.add(label_key(name))
-                    out.append(name.strip())
-        for _, root, _ in self.parts.values():
-            for p in root.iter("p"):
-                for m in PLACEHOLDER.finditer(self.para_text(p)):
-                    if label_key(m.group(1)) not in seen:
-                        seen.add(label_key(m.group(1)))
-                        out.append(m.group(1))
-        return out
+        return [x.label for x in self.spots()]
 
     # ---- 글자 쓰기: 원본 문단 바이트를 틀로 새 문단 바이트를 만듦 ----
     def _para_bytes(self, data, p, text):
@@ -224,12 +224,21 @@ class ZipForm:
         """values: {칸 이름: 내용}. 채운 칸 이름 목록을 돌려줌."""
         want = {label_key(k): v for k, v in values.items() if v not in (None, "")}
         done = []
-        for part, cells in self.rows():
-            for a, b in zip(cells, cells[1:]):
-                key = label_key(self.cell_text(a))
-                if key in want and not self.cell_text(b):
-                    self._fill_cell(part, b, want[key])
-                    done.append(key)
+        for spot in self.spots():
+            v = want.get(label_key(spot.label))
+            if v is None or spot.kind == "mark":
+                continue
+            lead = spot.lead
+            v = str(v)
+            if lead and v.lstrip().startswith(lead.strip()):   # AI 가 '1. 글'·'작성자: 이름' 처럼 앞글까지 쓴 답
+                v = v.lstrip()[len(lead.strip()):].lstrip()
+            for part, node in spot.cells:
+                if spot.kind == "line":
+                    data, _, edits = self.parts[part]
+                    edits.append((node.s, node.e, self._para_bytes(data, node, lead + " ".join(clean(v).split()))))
+                else:
+                    self._fill_cell(part, node, lead + v)
+            done.append(label_key(spot.label))
         for part, (data, root, edits) in self.parts.items():
             for p in root.iter("p"):
                 joined = self.para_text(p)
@@ -824,7 +833,7 @@ FILL_INSTRUCTION = """[서식 채우기] 오늘은 {today}이다. 교사가 할 
 아래는 학교 서식의 채울 자리다. 지금 글이 있으면 작년 내용이며 길이·모양의 본보기다.
 참고 자료와 작업 내용에 있는 사실만으로, 바꿀 자리만 이 모양으로 써 줘 (앞뒤 인사말 없이, 한 자리 한 줄):
 자리번호: 새 글
-F 로 시작하는 자리는 여러 줄이 필요하면 다음 줄부터 '- ' 로 이어 쓴다. 그대로 둘 자리는 쓰지 않는다.
+F 로 시작하는 자리는 여러 줄이 필요하면 다음 줄부터 '- ' 로 이어 쓴다. '1. · 담당' 은 그 표 1번 줄의 담당 칸이다. 그대로 둘 자리는 쓰지 않는다.
 
 서식 자리:
 {slots}

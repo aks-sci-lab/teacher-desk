@@ -1268,11 +1268,11 @@ class Editor {
     putBody(text) {
         this.flushTyping();
         const s = (this.slots || []).filter(x => x.kind === 'para').sort((a, b) => a.sec - b.sec || a.para - b.para)[0];
-        const { blocks } = answerToDoc(text);   // 12-10 점검 정할 것 마: 제목·본문만, 표는 진짜 표 (hwp/bodyput.js)
+        const { blocks, said, cut } = answerToDoc(text);   // 12-10 점검 정할 것 마: 제목·본문만, 표는 진짜 표 (hwp/bodyput.js)
         if (!s || !blocks.length) return { done: 0, rev: null };
         try { this.change(() => writeBlocks(this.doc, s, blocks)); }
         catch (e) { toast(`넣지 못했습니다: ${e.message}`, 'error'); return { done: 0, rev: null, error: e.message }; }
-        this.flashAi([s.key]); return { done: 1, rev: this.rev, key: s.key };
+        this.flashAi([s.key]); return { done: 1, rev: this.rev, key: s.key, said, cut };
     }
 
     tool(fn, opt = {}) {   // opt.group: 같은 단축키 잇달아 누르기는 되돌리기 한 번 (K1). 칸 블록이면 글자·문단 모양은 고른 칸 모두에 (12-15)
@@ -1498,7 +1498,7 @@ class Editor {
     }
 
     // 빈 문서는 첫 줄 글을 파일 이름으로 (_고침 안 붙임). 서식을 채운 문서도 처음 저장할 때 첫 줄을 이름으로 (12-10 부장 어-7, 서버가 고름)
-    firstLine() { return (this.slots.find(x => x.kind === 'para' && x.text.trim())?.text.trim() || '').replace(/[\\/:*?"<>|]/g, ' ').trim().slice(0, 60); }
+    firstLine() { return (this.slots.find(x => x.kind === 'para' && x.text.trim())?.text.trim() || '').replace(/[\\/:*?"<>|]/g, ' ').trim().slice(0, 60).replace(/[\s.]+$/, ''); }
     saveName() {
         if (!this.src.blank) return this.src.name;
         return `${this.firstLine().slice(0, 40) || '새 문서'}.hwpx`;
