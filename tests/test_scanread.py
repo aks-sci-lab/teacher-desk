@@ -7,7 +7,7 @@ import subprocess
 import unittest
 from unittest.mock import patch
 
-from desk import ai, cliai, providers, scanread, sidechat
+from desk import ai, cliai, docs, providers, safezip, scanread, sidechat
 from tests import test_server as _ts
 from tests.test_collect import Env
 
@@ -63,6 +63,32 @@ class InspectTests(unittest.TestCase):
         got = sidechat.extract_attachment("긴스캔.pdf", make_pdf([""] * (scanread.MAX_SCAN_PAGES + 4)))
         self.assertEqual(len(got["scan_pages"]), scanread.MAX_SCAN_PAGES)
         self.assertEqual(got["skipped_pages"], 4)
+
+    def test_long_pdf_says_only_front_pages_were_read(self):
+        pages = [f"Page number {n} has enough words" for n in range(1, docs.PDF_PAGES + 6)]
+        got = sidechat.extract_attachment("교과서.pdf", make_pdf(pages))
+        self.assertEqual(got["partial"], "전체 205쪽 중 앞 200쪽만 읽었어요")
+        self.assertTrue(got["truncated"])
+        self.assertTrue(got["text"].startswith("(전체 205쪽 중 앞 200쪽만"))
+        self.assertNotIn("number 201 ", got["text"])
+
+    def test_character_limit_reports_the_page_it_stopped_at(self):
+        note = scanread.partial_note(["a" * 30, "b" * 30, "c" * 30], 3, 50)
+        self.assertEqual(note, "전체 3쪽 중 2쪽 중간까지만 읽었어요")
+        self.assertEqual(scanread.partial_note(["a" * 30], 1, 50), "")
+
+    def test_page_range(self):
+        data = make_pdf([f"Page number {n} has enough words" for n in range(1, 8)])
+        texts, total = scanread.pages_text(data, 3, 4)
+        self.assertEqual((len(texts), total), (2, 7))
+        self.assertIn("number 3 ", texts[0])
+        text = docs.pdf_text(safezip.as_file(data), 6, 99)
+        self.assertIn("number 7 ", text)
+        self.assertNotIn("number 5 ", text)
+
+    def test_pdf_text_keeps_the_body_clean(self):
+        data = make_pdf(["word"] * (docs.PDF_PAGES + 1))
+        self.assertEqual(docs.read_bytes("긴글.pdf", data).split(), ["word"] * docs.PDF_PAGES)
 
 
 class ReadPageTests(unittest.TestCase):

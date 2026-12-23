@@ -16,7 +16,6 @@ from . import ai, applog, docs, safezip
 
 SCAN_MIN_CHARS = 15        # 한 쪽에 글자가 이보다 적으면 '그림 쪽'
 MAX_SCAN_PAGES = 30        # 한 파일에서 AI 로 읽는 쪽 수 상한 (시간·이용 한도 아끼기)
-MAX_PAGES = 200            # 쪽별 글을 살피는 상한 (docs.pdf_text 와 같음)
 MAX_IMAGE = 8 * 1024 * 1024
 PAGE_TIMEOUT = 180
 
@@ -30,8 +29,8 @@ PHOTO_PROMPT = ("이 그림은 교사가 AI 채팅창에 붙인 사진 또는 �
                 "글이 없으면 보이는 것을 짧게 설명해 줘. 앞뒤 인사말 없이.")
 
 
-def pages_text(data):
-    """PDF 쪽마다 뽑은 글 (앞 MAX_PAGES 쪽) 과 전체 쪽 수. 암호·깨진 파일은 DocError."""
+def pages_text(data, first=1, last=None):
+    """PDF 쪽마다 뽑은 글 (first~last 쪽, 한 번에 docs.PDF_PAGES 쪽까지) 과 전체 쪽 수. 암호·깨진 파일은 DocError."""
     try:
         from pypdf import PdfReader
     except ImportError:
@@ -42,7 +41,8 @@ def pages_text(data):
             raise docs.DocError("암호가 걸린 PDF 입니다")
         total = len(reader.pages)
         out = []
-        for page in reader.pages[:MAX_PAGES]:
+        start, end = docs.pdf_span(total, first, last)
+        for page in reader.pages[start - 1:end]:
             try:
                 out.append(docs.tidy(page.extract_text() or ""))
             except Exception:  # 한 쪽이 깨져도 나머지는 읽음 (그 쪽은 그림으로 읽게 빈 글)
@@ -54,12 +54,25 @@ def pages_text(data):
         raise docs.DocError(f"PDF 를 읽을 수 없습니다 ({type(e).__name__})") from e
 
 
-def inspect(name, data):
-    """채팅창에 붙인 PDF → 스캔 PDF 면 화면이 쪽을 그림으로 읽을 정보(dict), 글자 PDF 면 (None, 글)."""
+def partial_note(texts, total, limit):
+    """글자 PDF 를 다 못 읽었을 때 선생님께 보일 한 줄. 다 읽었으면 ''. limit: 채팅창이 받는 글자 수."""
+    length = 0
+    for page, text in enumerate(texts, 1):
+        if not text:
+            continue
+        length += len(text) + (2 if length else 0)   # 쪽 사이 빈 줄
+        if length > limit:
+            return f"전체 {total}쪽 중 {page}쪽 중간까지만 읽었어요"
+    return f"전체 {total}쪽 중 앞 {len(texts)}쪽만 읽었어요" if total > len(texts) else ""
+
+
+def inspect(name, data, limit):
+    """채팅창에 붙인 PDF → 스캔 PDF 면 (화면이 쪽을 그림으로 읽을 정보, None, ''),
+    글자 PDF 면 (None, 글, 다 못 읽었다는 알림)."""
     texts, total = pages_text(data)
     empty = [i + 1 for i, t in enumerate(texts) if len(t.replace(" ", "").replace("\n", "")) < SCAN_MIN_CHARS]
     if not empty or len(empty) * 2 < len(texts):
-        return None, "\n\n".join(t for t in texts if t)
+        return None, "\n\n".join(t for t in texts if t), partial_note(texts, total, limit)
     return {
         "name": name, "ext": ".pdf", "kind": "PDF", "scanned": True,
         "pages": total,
@@ -69,7 +82,7 @@ def inspect(name, data):
         "chars": sum(len(t) for t in texts),
         "truncated": False,
         "text": "",
-    }, None
+    }, None, ""
 
 
 def check_image(data):

@@ -39,6 +39,7 @@ def extract_attachment(name, data):
         raise docs.DocError(f"지원하지 않는 파일 형식입니다({ext or '확장자 없음'}). "
                             "엑셀(.xlsx)·PDF·한글(.hwp/.hwpx)·워드(.docx)·CSV·텍스트(.txt)를 붙여 넣어 주세요.")
 
+    partial = ""   # PDF 를 다 못 읽었을 때의 알림
     if ext == ".xlsx":
         try:
             sheets = xlsx.read(data)
@@ -65,7 +66,7 @@ def extract_attachment(name, data):
         text = docs.tidy(docs.decode_text(data))
     elif ext == ".pdf":
         from . import scanread   # 0.6.120 스캔 PDF 면 화면이 쪽을 그림으로 바꿔 AI 로 읽음
-        scanned, text = scanread.inspect(clean_name, data)
+        scanned, text, partial = scanread.inspect(clean_name, data, ATTACH_MAX_EXTRACT)
         if scanned:
             return scanned
         text = docs.tidy(text)
@@ -78,13 +79,16 @@ def extract_attachment(name, data):
         raise docs.DocError("파일에서 읽을 수 있는 글자를 찾지 못했습니다.")
 
     full_chars = len(text)
-    truncated = full_chars > ATTACH_MAX_EXTRACT
+    truncated = full_chars > ATTACH_MAX_EXTRACT or bool(partial)
+    if partial:   # AI 도 일부만 받았다는 것을 알게 맨 앞에 (뒤에 붙이면 잘려 나감)
+        text = f"({partial})\n{text}"
     return {
         "name": clean_name,
         "ext": ext,
         "kind": ATTACH_KIND[ext],
         "chars": full_chars,
         "truncated": truncated,
+        "partial": partial,
         "text": text[:ATTACH_MAX_EXTRACT],
     }
 
