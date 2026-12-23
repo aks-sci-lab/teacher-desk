@@ -49,7 +49,8 @@ async function askParts(helper, dm, parts, results, job, on) {
         try {
             const r = await api.post('/api/ai/docput', body);
             results[i] = r;
-            if (job.fill && !job.files) { job.files = r.refs || []; job.left = r.left || 0; }   // 뒤 부분도 같은 자료로
+            if (job.fill && !job.files) { job.files = r.refs || []; job.left = r.left || 0; }
+            else if (job.fill) job.files = job.files.map(f => ({ ...f, ...((r.refs || []).find(x => x.path === f.path) || {}) }));   // 일부만 읽었는지   // 뒤 부분도 같은 자료로
         } catch (e) {
             results[i] = { error: e.message || String(e) };
             if (parts.length === 1) throw e;
@@ -108,13 +109,16 @@ async function run(ctx) {
 // 쓴 자료 칩: 엉뚱한 자료면 ✕ 로 빼고 [다시 채우기]. (다른 파일은 채팅창에 끌어 놓으면 그것부터 봄)
 export function refRow(files, onDrop, left = 0) {
     if (!files) return null;
+    const part = files.filter(f => f.total);   // 길어서 일부만 읽은 자료
     const chips = files.map(f => {
         const chip = el('span.dock-put-ref', { title: f.path }, el('span', f.name), onDrop && el('button', { type: 'button', title: '이 자료 빼기', 'aria-label': `${f.name} 빼기`,
             onclick: () => { chip.remove(); onDrop(f); } }, '✕'));
         return chip;
     });
     const row = el('div.dock-put-refs', el('span.small.muted', files.length ? '참고한 자료' : '업무 폴더에서 맞는 자료를 찾지 못했어요 · 파일을 채팅창에 끌어 놓으면 그 자료를 봐요'), chips);
-    return left ? el('div', row, el('div.dock-note', `학생 정보가 있을 수 있는 파일 ${left}개는 안 봤어요 · 쓰려면 채팅창에 끌어 놓으세요`)) : row;
+    const notes = [part.length && el('div.dock-note', `자료가 길어 관계있는 곳만 읽었어요: ${part.map(f => `${f.name} (${f.total.toLocaleString()}자 가운데 ${f.sent.toLocaleString()}자)`).join(', ')}. 빠진 내용이 없는지 원본과 맞춰 보세요.`),
+        left && el('div.dock-note', `학생 정보가 있을 수 있는 파일 ${left}개는 안 봤어요 · 쓰려면 채팅창에 끌어 놓으세요`)].filter(Boolean);
+    return notes.length ? el('div', row, notes) : row;
 }
 
 function itemNode(helper, dm, x, folded, changed) {
@@ -203,11 +207,11 @@ function undoButton(helper, rev, back) {
 
 // 문서 전체를 읽고 바꿀 곳 채우기 (선생님 12-08 "문서가 있어도 전체 내용을 파악한 다음 빈칸을 적절히 채우는 것도 해", 12-22 예시 글·○○ 까지):
 // 앞선 답 없이 바로 AI 에게 → 같은 미리보기 카드. node: 카드를 붙일 말풍선, attachments(): 채팅창에 붙인 파일, itemId: 온 쪽지·공문
-export function fillBlanks({ helper, question = '', node, scroll, attachments, itemId = null }) {
+export function fillBlanks({ helper, question = '', node, scroll, attachments, itemId = null, files = null }) {
     if (!helper?.cells || !helper?.applyPlan) return;
     const box = el('div.dock-put');
     const btn = el('button.btn.small', { type: 'button' }, '🪄 다시 채우기');
-    const job = { question, box, btn, scroll, fill: true, attachments, itemId, files: null };
+    const job = { question, box, btn, scroll, fill: true, attachments, itemId, files };
     btn.onclick = () => plan(helper, job);
     node.append(box);
     return plan(helper, job);

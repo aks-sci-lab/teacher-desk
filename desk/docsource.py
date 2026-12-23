@@ -38,7 +38,7 @@ def file_source(db, folder, path):
     if r["error"] or not text:
         raise SourceError("이 파일은 글을 읽지 못해서 본뜰 수 없어요")
     stem = PurePosixPath(path.replace("\\", "/")).stem
-    return {"kind": "파일", "title": stem, "from": "", "body": text[:BODY_MAX], "name": stem}
+    return {"kind": "파일", "title": stem, "from": "", "body": text[:BODY_MAX], "name": stem, "used": [{"path": path, "name": _name(path)}]}
 
 
 def _name(p):

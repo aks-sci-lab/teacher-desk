@@ -20,14 +20,14 @@ export async function fillJob(d, { tabId = '', request = '' } = {}) {
     if (d.busy()) { d.status(BUSY); return; }
     const req = request || d.takeQuestion();
     const src = h.source;
-    const ask = [src ? `아래 ${src.kind} 내용으로 이 양식을 채워 줘.\n${sourceText(src)}` : '', req].filter(Boolean).join('\n\n').slice(0, 3900);
+    const ask = [src ? (src.used ? `${src.kind} 「${src.title}」 자료로 이 양식을 채워 줘.` : `아래 ${src.kind} 내용으로 이 양식을 채워 줘.\n${sourceText(src)}`) : '', req].filter(Boolean).join('\n\n').slice(0, 3900);
     const label = `🪄 ${src ? `${src.kind} 내용으로 채우기` : '양식 채우기'}${req ? `: ${req}` : ''}`;
     const files = d.attachments();
     d.bubble('me', label, [`📝 ${h.docName} 전체를 읽고`, src && `${src.kind} '${src.title}'`, files.length && `📎 ${files.map(a => a.name).join(', ')}`].filter(Boolean).join(' · '));
     const pending = d.bubble('ai', '문서 전체를 읽고 바꿀 곳을 채우는 중이에요…');
     d.setBusy(true);
     try {
-        await fillBlanks({ helper: h, question: ask, node: pending.node, scroll: d.scroll, attachments: d.attachments, itemId: src?.id || null });
+        await fillBlanks({ helper: h, question: ask, node: pending.node, scroll: d.scroll, attachments: d.attachments, itemId: src?.id || null, files: src?.used || null });
         const ok = !!pending.node.querySelector('.dock-put-list, .dock-put-ops');
         pending.body.textContent = ok ? '바꿀 곳에 넣을 글을 골랐어요. 보고 고친 뒤 [넣기]를 누르세요.' : '채우지 못했어요.';
         d.saveTurn(label, ok ? pending.node.querySelector('.dock-put-title')?.innerText || '' : pending.body.textContent, { screen: true, kind: 'act' });
@@ -59,8 +59,7 @@ export async function writeDocJob(d, { task, src = null, files, label = '', quie
     }
     const check = (made.text.match(/\(확인 필요\)/g) || []).length;
     const text = `✅ 「${made.file}」 문서를 써서 열었어요.${check ? ` '(확인 필요)' ${check}곳은 직접 채워 주세요.` : ''} 날짜·숫자·이름은 꼭 맞춰 보세요.`;
-    const own = !made.refs.length && ['파일', '폴더'].includes(src?.kind) && !src.used;   // 고르신 그 파일·폴더만 봤으니 '못 찾았어요' 는 틀린 말
-    const foot = () => [own ? '' : refRow(src?.used || made.refs, null, made.left), el('div.dock-note', `${made.model ? `${made.model} · ` : ''}고칠 때는 '두 번째 표에 줄 하나 더 넣어 줘'처럼 여기에 말해도 돼요`)];
+    const foot = () => [refRow(made.refs, null, made.left), made.said?.length ? el('div.dock-note', `자료에서 못 찾은 것: ${made.said.join(' / ')}`) : '', el('div.dock-note', `${made.model ? `${made.model} · ` : ''}고칠 때는 '두 번째 표에 줄 하나 더 넣어 줘'처럼 여기에 말해도 돼요`)];
     pending.body.textContent = text;
     pending.node.append(...foot());
     d.saveTurn(quiet ? '' : say, text, { screen: true, kind: 'act', note: made.model || '' });
