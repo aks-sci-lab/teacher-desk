@@ -7,6 +7,7 @@ import { el, clear } from './ui.js';
 import { store } from './store.js';
 import { splitParts, LIMITS, wholeText, outline, settled, joinPlans, tooLong, follow, leftovers } from './hwp/docparts.js';
 import { doubtful, deletedText, nameOf, plainNote } from './hwp/docguard.js';
+import { checkColumns, isNumber } from './hwp/tablecols.js';
 import { opsSection } from './aidock-tableops.js';
 import { KIND, CHECK, inspect, putList, leftNode } from './aidock-putlist.js';
 
@@ -25,7 +26,11 @@ export function docPutButton({ helper, question, answer, scroll }) {
     return box;
 }
 
-const kindOf = (it, cell) => (KIND[it.kind] ? it.kind : cell.text.trim() ? 'edit' : 'blank');
+// 글이 있는 칸은 AI 가 '빈칸'이라 해도 '고칠 글'로 (12-24 2차 점검 B2). '학년 반:'처럼 이름만 있고 값이 빈 칸을 이름째 채운 것은 빈칸
+const kindOf = (it, cell) => {
+    const old = cell.text.trim(), full = !old || (/[:：]$/.test(old) && it.text.trim().startsWith(old.slice(0, -1))) || isNumber(old);
+    return KIND[it.kind] && it.kind !== 'blank' ? it.kind : full ? 'blank' : 'edit';
+};
 
 // 문서 지도를 부분으로 나눠(짧으면 하나) 차례로 묻고 모음. 돌려줌: 부분마다 답(못 읽은 부분은 { error }), 쓴 자료
 // job: { question, answer, fill, files, attachments, itemId } · on: { step(글), stopped() }
@@ -75,8 +80,9 @@ async function askMore(body, r, on, where) {
 async function plan(helper, job) {
     const { box, btn, scroll, fill } = job;
     let dm = null;
-    try { dm = helper.docMap ? helper.docMap() : null; } catch { dm = null; }
-    if (!dm?.entries.length) { clear(box, el('div.dock-note', '문서 칸을 아직 읽는 중이에요. 잠시 뒤 다시 눌러 주세요.'), el('div.hwp-row', btn)); return; }
+    let broken = false;
+    try { dm = helper.docMap ? helper.docMap() : null; } catch { broken = true; }
+    if (!dm?.entries.length) { clear(box, el('div.dock-note', broken ? '이 문서의 칸을 읽지 못했어요. 넣을 칸을 누르고 [칸에 넣기]를 써 주세요.' : '문서 칸을 아직 읽는 중이에요. 잠시 뒤 다시 눌러 주세요.'), el('div.hwp-row', btn)); return; }
     const rev = helper.rev?.();
     const parts = splitParts(dm, (store.settings.ai_work_provider || 'claude_cli') === 'local' ? LIMITS.local : LIMITS.cli)
         .map(p => (job.only ? { ...p, ids: p.ids.filter(id => job.only.has(dm.entries[id - 1].key)) } : p)).filter(p => p.ids.length);   // [남은 곳 마저 채우기] 는 그 칸만
@@ -107,13 +113,14 @@ async function run(ctx) {
     const left = parts.map((p, i) => ({ p, i, r: results[i] })).filter(x => !x.r || x.r.error);   // 못 읽었거나 멈춰서 안 읽은 부분
     const rows = inspect(dm, r.items.map(it => ({ ...it, cell: dm.entries[it.id - 1] })).filter(x => x.cell).map(x => {
         const long = tooLong(x.cell);
-        return { ...x, kind: kindOf(x, x.cell), long, on: !long };   // 뒤를 못 본 긴 칸은 꺼 둠 (통째로 바꾸면 뒷글이 사라짐)
+        return { ...x, said: x.kind, kind: kindOf(x, x.cell), long, on: !long };   // 뒤를 못 본 긴 칸은 꺼 둠 (통째로 바꾸면 뒷글이 사라짐)
     }));
     const asked = TABLE_ASK.test(String(job.question || ''));
     const ops = r.ops.map(o => {   // 부탁하지 않았는데 글이 든 줄을 지우려는 것은 꺼 둠
         const text = asked ? '' : deletedText(dm, o);
         return { ...o, on: !text, ...(text ? { why: `글이 든 줄이라 지우지 않게 꺼 뒀어요: ${text.slice(0, 120)}` } : {}) };
     });
+    const shifted = checkColumns(dm, rows, ops, r.note);
     const retry = left.length ? el('div.dock-put-left',
         el('span', left[0].r?.error ? `${parts.length}부분 가운데 ${left.length}부분을 못 읽었어요: ${left[0].r.error}` : `${parts.length}부분 가운데 ${left.length}부분은 아직 안 읽었어요.`),
         el('button.btn.small', { type: 'button', onclick: () => run(ctx) }, '남은 부분 마저 읽기')) : null;
@@ -123,7 +130,7 @@ async function run(ctx) {
         scroll?.();
         return;
     }
-    showCard(ctx, rows, ops, { note: r.note, cut: r.cut, model: results.find(x => x?.model)?.model, retry });
+    showCard(ctx, rows, ops, { note: r.note, cut: r.cut, model: results.find(x => x?.model)?.model, retry, shifted });
 }
 
 // 쓴 자료 칩: 엉뚱한 자료면 ✕ 로 빼고 [다시 채우기]. (다른 파일은 채팅창에 끌어 놓으면 그것부터 봄)
@@ -141,7 +148,7 @@ export function refRow(files, onDrop, left = 0) {
     return notes.length ? el('div', row, notes) : row;
 }
 
-function showCard(ctx, rows, ops, { note, cut, model, retry }) {
+function showCard(ctx, rows, ops, { note, cut, model, retry, shifted }) {
     const { helper, dm, rev, job, box, btn, scroll, fill } = ctx;
     const count = el('span', { role: 'status' });
     const go = el('button.btn.small.primary', { type: 'button' });
@@ -187,6 +194,7 @@ function showCard(ctx, rows, ops, { note, cut, model, retry }) {
         rows.length ? el('div.dock-put-title', fill ? `🪄 바꿀 곳 ${rows.length}곳` : `📝 넣을 곳 ${rows.length}곳`,
             el('span.small.muted', ` · ${fill && kinds.length > 1 ? kinds.map(([k, n]) => `${KIND[k]} ${n}`).join(' · ') : '글을 고치거나 체크를 끄고 넣어도 돼요'}`)) : null,
         fill ? refRow(job.files, f => { job.files = job.files.filter(x => x !== f); count.textContent = '뺐어요. [다시 채우기]를 누르면 그 자료 없이 채워요.'; }, job.left) : null,
+        shifted ? el('div.dock-note.err', `칸이 밀렸거나 이름 칸을 덮어쓸 것 같은 ${shifted}곳은 꺼 뒀어요. 맞는지 보고 켜거나 [다시 채우기]를 눌러 주세요.`) : null,
         rows.length ? list : null,
         table?.node,
         note ? el('div.dock-note', `확인할 점: ${plainNote(dm, note, picked)}`) : null,
