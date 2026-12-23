@@ -23,6 +23,7 @@ import { toSessionEntry, entryKey, entryToSrc, entryAfterSave, loadSession, save
 import { bindDropZone } from '../filedrag.js';
 import { mountShelf } from './hwpstart.js';
 import { syncPlace } from './hwpplace.js';
+import { fileSha, isConflict, askConflict, noteConflict } from './hwpconflict.js';
 import { viewButton, drawViewButton } from '../hwp/viewmode.js';
 import { buildBar, barPlace, barFolded, setPlace, autoOn, shrinkOn } from './hwpbar.js';   // K0: 막대·단축키·작은 창은 따로 파일
 import { editorKey, replayKey, saveKeyAnywhere } from './hwpkeys.js'; import { printHwp, printKeyAnywhere } from './docprint.js'; import * as DL from './hwpdlg.js'; import { editDialog } from '../edkit/dialog.js';
@@ -533,6 +534,7 @@ class Editor {
             if (this.src.path) emit('file-opened', this.src.path);
         }
         this.mod = mod;
+        this.baseSha = this.src.blank ? '' : await fileSha(bytes);   // 다른 창이 그 사이 고쳤는지 저장할 때 견줌 (hwpconflict.js)
         // 편집기가 전에 만든 파일이면 그 판 기록에 이어서 저장 (0.6.57)
         if ((this.src.path && !this.src.copy) || this.src.output) {
             const q = this.src.output ? `output=${encodeURIComponent(this.src.output)}` : `path=${encodeURIComponent(this.src.path)}`;
@@ -1361,8 +1363,9 @@ class Editor {
         if (this.saving) { if (!auto) this.saveAgain = true; return this.saving; }
         const rev = this.rev;   // 이 내용이 저장됨 — 응답 오기 전에 고친 것은 계속 '저장 전'
         const first = !this.docId;
+        let clash = null;
         let shrunk = null;
-        const fields = { name: this.saveName(), title: first ? this.firstLine() : undefined, new: this.src.blank || undefined, doc: this.docId || undefined,
+        const fields = { name: this.saveName(), title: first ? this.firstLine() : undefined, new: this.src.blank || undefined, doc: this.docId || undefined, base_sha: (this.docId && this.baseSha) || undefined,
             auto: auto || undefined, note: note || undefined, path: this.src.path && !this.src.copy ? this.src.path : undefined };
         // 0.6.60 파일 그대로 보냄 (예전 base64 JSON 은 15MB 까지만 됐음). '그림 줄여서 저장'을 켰으면 큰 그림만 줄여서
         this.saving = (async () => {
@@ -1378,6 +1381,7 @@ class Editor {
             const r = await this.saving;
             if (shrunk?.count && !auto) toast(`그림 ${shrunk.count}개를 줄여 ${mb(shrunk.before)} → ${mb(shrunk.after)} 로 저장했어요.`, 'ok', 6000);
             if (r.doc) this.docId = r.doc;
+            this.baseSha = r.sha || ''; this.conflict = false;
             this.applySaved(r, !auto);   // 사람이 누른 저장에서만 묻기 (자동 저장 중에 창이 끼어들지 않게)
             this.warnLoss(auto);
             this.savedRev = rev;
@@ -1389,13 +1393,26 @@ class Editor {
                     : `'${r.name}' 로 저장했어요. 문서 작성 → 만든 문서에서 받을 수 있어요.`, 'ok', 6000);
             }
         } catch (e) {
-            if (!auto) throw e;
+            if (!isConflict(e)) { if (!auto) throw e; } else if (auto) noteConflict(this); else clash = e;
             this.autoErr = e.message || String(e);
         } finally {
             this.saving = null;
             this.status();
         }
+        if (clash) {
+            this.saveAgain = false; this.conflict = true;
+            if (await askConflict(this, at => this.reopen(at))) return;
+            throw new Error('저장하지 않았어요. 다른 곳에서 고친 파일은 그대로 있어요.');   // 저장하지 않음 — 쪽지에 붙이기처럼 저장 뒤 이어지는 일도 멈추게
+        }
         if (this.saveAgain) { this.saveAgain = false; return this.save(); }
+    }
+
+    // 지금 고침을 버리고 디스크의 파일을 다시 엶
+    async reopen(at) {
+        const id = this.src.id;
+        this.forceClose = true;
+        closeTab(id);
+        return openHwpEditor({ ...at });
     }
 
     // 저장한 자리를 제목줄·탭에 (저장한 뒤, 또는 만든 문서를 업무 폴더로 옮긴 뒤 hwpplace.js 가 부름)
@@ -1422,7 +1439,7 @@ class Editor {
     // 자동 저장: 손을 멈추고 10초 뒤, 계속 치고 있어도 1분에 한 번은
     scheduleAuto() {
         clearTimeout(this.autoTimer);
-        if (!this.dirty || !autoOn() || !this.doc) { this.dirtySince = 0; return; }
+        if (!this.dirty || !autoOn() || !this.doc || this.conflict) { this.dirtySince = 0; return; }
         const now = Date.now();
         this.dirtySince ||= now;
         const wait = Math.max(1000, Math.min(10000, 60000 - (now - this.dirtySince)));
@@ -1463,7 +1480,7 @@ class Editor {
     }
 
     async restoreVersion(v, bytes) {
-        if (this.dirty) await this.save(true);   // 되돌리기 전 지금 내용도 판으로
+        if (this.dirty) await this.save();   // 되돌리기 전 지금 내용도 판으로 (다른 창이 고쳤으면 물음)
         const doc = new this.mod.HwpDocument(bytes);
         for (const h of [...this.history, ...this.future]) try { this.doc.discardSnapshot(h.snap); } catch { /* 이미 닫힘 */ }
         this.doc.free?.();
@@ -1476,6 +1493,7 @@ class Editor {
         this.renderList();
         this.status();
         await this.save(true, `${whenText(v.time)} 판으로 되돌림`);
+        if (this.conflict) return;   // 다른 창이 고쳐 저장을 멈춤 (알림은 이미 뜸)
         toast(`${whenText(v.time)} 판으로 되돌렸어요. 되돌리기 전 내용도 [판 기록]에 남아 있어요.`, 'ok', 7000);
     }
 

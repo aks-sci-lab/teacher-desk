@@ -226,6 +226,18 @@ class HwpEditVersionTests(HwpEditBase):
         st, f = self.req("GET", "/api/hwpedit/versions?path=" + quote(src))
         self.assertIsNone(f["doc"])   # 원본은 판 기록 없음 (덮어쓰지 않음)
 
+    def test_other_window_saved_first_is_not_overwritten(self):   # 2026-12-24 점검 C1
+        kw = {"name": "가짜 회의록.hwp"}
+        r = self.save(HWP + b"1", **kw)
+        self.assertEqual(r["sha"], self.save(HWP + b"1", **kw, doc=r["doc"], base_sha=r["sha"])["sha"])
+        b = self.save(HWP + b"B", **kw, doc=r["doc"], base_sha=r["sha"])   # 다른 창이 먼저 저장
+        st, e = self.req("POST", "/api/hwpedit/save", {"data": base64.b64encode(HWP + b"A").decode(), **kw, "doc": r["doc"], "base_sha": r["sha"]})
+        self.assertEqual((st, e["changed"]), (409, True))
+        self.assertTrue(self.save(HWP + b"B", **kw, doc=r["doc"], base_sha=r["sha"])["ok"])   # 내용이 같으면 그냥 저장
+        self.assertTrue(self.save(HWP + b"C", **kw, doc=r["doc"], base_sha=b["sha"])["ok"])
+        copy = self.save(HWP + b"A", **kw)   # [사본으로 저장] = 문서 번호 없이
+        self.assertNotEqual(copy["path"], r["path"])
+
     def test_new_doc_follows_first_line_name(self):
         r1 = self.save(docwrite.hwpx_bytes("가"), name="가.hwpx", new=True, auto=True)
         r2 = self.save(docwrite.hwpx_bytes("가을 체험학습"), name="가을 체험학습.hwpx", new=True, doc=r1["doc"], auto=True)
