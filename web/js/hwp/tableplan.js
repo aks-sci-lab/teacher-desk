@@ -7,6 +7,8 @@
 // 표 주소는 rhwp '경로' 함수(…ByPath)로 다뤄 표 안의 표도 같음. DOM 없이 doc 만 다뤄 Node 에서 시험 (tests/hwp_tableplan.test.mjs).
 import { writeKeep } from './writekeep.js';
 import { fitTables } from './fitpages.js';
+import { fixBoxes } from './cellboxes.js';
+import { heads, cellHint } from './tablecols.js';
 
 const J = JSON.stringify;
 const HU_PER_MM = 7200 / 25.4;
@@ -29,7 +31,7 @@ const keyOf = (t, cellIdx) => `c|${t.sec}|${t.para}|${J(cellPath(t, cellIdx, 0))
 // 표 칸 목록 (쪽마다 나뉜 칸은 하나로)
 export function gridCells(doc, t) {
     const by = new Map();
-    for (const k of JSON.parse(doc.getTableCellBboxesByPath(t.sec, t.para, tablePath(t)))) {
+    for (const k of JSON.parse(fixBoxes(doc.getTableCellBboxesByPath(t.sec, t.para, tablePath(t))))) {
         if (!by.has(k.cellIdx)) by.set(k.cellIdx, { cellIdx: k.cellIdx, row: k.row, col: k.col, rowSpan: k.rowSpan || 1, colSpan: k.colSpan || 1 });
     }
     return [...by.values()].sort((a, b) => a.row - b.row || a.col - b.col);
@@ -63,7 +65,7 @@ export function docMap(doc, slots, labelOf = () => '') {
     const bySlot = new Map(slots.map(s => [s.key, s]));
     const tables = [];
     for (const t of findTables(slots)) {
-        try { t.cells = gridCells(doc, t); } catch { continue; }   // 못 읽는 표는 빼고
+        try { t.cells = gridCells(doc, t); for (const k of t.cells) paraCount(doc, t, k.cellIdx); } catch { continue; }   // 못 읽는 표는 빼고 나머지는 살림
         if (!t.cells.length) continue;
         Object.assign(t, gridSize(t.cells));
         tables.push(t);
@@ -153,6 +155,7 @@ export function mapLines(map, cellMax = 120) {
         shown.add(e.table);
         const t = tableOf.get(e.table);
         const tag = t.parent ? ` · 표 ${t.parent.name} 의 ${t.parent.row + 1}줄 ${t.parent.col + 1}칸 안에 든 표` : '';
+        const names = heads(t);
         push(`[표 ${t.name}] ${t.rows}줄 × ${t.cols}칸${tag}`, { table: t.name, head: true });
         for (let r = 0; r < t.rows; r++) {
             const parts = [], ids = [];
@@ -167,7 +170,11 @@ export function mapLines(map, cellMax = 120) {
                 if (k.inner) {
                     const own = (k.ids || []).map(id => `#${id} ${val(map.entries[id - 1].text)}`).join(' ');
                     parts.push(`${sp}[표 ${[...k.inner.values()].join('·')} 들어 있음]${own ? ` ${own}` : ''}`);
-                } else parts.push(`${sp}#${k.id} ${val(k.text)}`);
+                } else {
+                    const hint = cellHint(names, k);
+                    if (hint) blanks++;
+                    parts.push(`${sp}#${k.id} ${hint || val(k.text)}`);
+                }
             }
             push(`  ${r + 1}줄: ${parts.join(' | ')}`, { table: t.name, ids });
         }

@@ -3,6 +3,7 @@
 // 화면(DOM)을 쓰지 않아 node 로도 시험합니다 (tests/hwpedit-core.test.mjs).
 
 import { cleanText, guardText } from './cleantext.js';
+import { guardBoxes } from './cellboxes.js';
 import { letSplit } from './fitpages.js';
 
 const J = JSON.stringify;
@@ -752,6 +753,7 @@ export function loadRhwp(progress = () => {}) {
         if (hash !== RHWP_WASM_SHA256) throw new Error('받은 한글 엔진 파일이 예상과 달라 쓰지 않았습니다 (지문 불일치).');
         progress('한글 엔진 준비 중…');
         await mod.default({ module_or_path: bytes });
+        guardBoxes(mod.HwpDocument);
         guardText(mod.HwpDocument);   // 안 보이는 글자가 hwp 를 망가뜨리지 않게 (cleantext.js)
         return mod;
     })();
