@@ -16,6 +16,7 @@ from datetime import datetime, timedelta
 from urllib.parse import urlparse
 
 from .db import now_str
+from .tsvtext import one_line_cells
 
 MAX_ITEMS = 200
 STAGE_NAMES = {"write": "쓰는 중", "inserted": "에듀파인에 넣음", "approval": "결재 올림", "inspect": "검수", "done": "끝"}   # edufine.STAGES 와 같게
@@ -328,7 +329,7 @@ def parse_table(text):
     """엑셀·한글 표를 복사해 붙인 글 → [{name, spec, unit, qty, price, ship, seller, url}].
     머리 줄(품명·규격·수량·단가…)이 있으면 그 차례로, 없으면 품명·규격·수량·단가 차례로 본다.
     합계·소계·배송비 줄과 품명이 빈 줄은 뺀다. 단가가 없고 금액만 있으면 금액 ÷ 수량."""
-    lines = [ln for ln in (text or "").replace("\r\n", "\n").split("\n") if ln.strip() and not re.fullmatch(r"[\s|:\-+]+", ln)]
+    lines = [ln for ln in one_line_cells(text).split("\n") if ln.strip() and not re.fullmatch(r"[\s|:\-+]+", ln)]
     if not lines:
         return []
     head, head_names = None, {}

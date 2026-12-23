@@ -143,7 +143,7 @@ var PF={
  okA(){const a=AG();a.ok={...(a.ok||{}),A:true};save();render();msg('이 평가 기준으로 채점합니다. 활동지 양식과 학생 활동지를 올리세요.')},
  /* ===== ① 평가계획서 ===== */
  async planUp(f){if(!f)return;msg(`평가계획서 읽는 중… (${f.name})`);let txt='';try{txt=await docText(f)}catch(e){throw e}
-  const has=txt.replace(/\s/g,'').length>150,c=[{type:'text',text:`학교 평가계획서(또는 수행평가 채점기준표)에서 수행평가 영역을 모두 찾아 JSON만 출력하세요.
+  const plain=/\.(txt|md)$/i.test(f.name),has=txt.replace(/\s/g,'').length>(plain?20:150),c=[{type:'text',text:`학교 평가계획서(또는 수행평가 채점기준표)에서 수행평가 영역을 모두 찾아 JSON만 출력하세요.
 {"areas":[{"name":"수행평가 영역명(평가 영역명·과제명)","pts":만점 숫자,"std":"관련 성취기준 코드(쉼표로)","how":"평가 방법 요약 120자 이내","elements":[{"name":"평가 요소","levels":[{"n":"수준 이름(A·B·C·상·중·하 등 표에 적힌 그대로)","pts":점수 숫자 또는 null,"d":"이 수준의 채점 기준 문장(표의 글 그대로)"}]}],"base":기본점수 숫자 또는 null,"none":미제출 점수 숫자 또는 null,"notes":"표 아래 유의사항·감점 규칙(없으면 빈 문자열)"}]}
 규칙:
 - 지필평가(정기시험)는 빼고 수행평가만. 영역마다 '세부 평가 기준' 표(평가요소 × 수행수준 × 배점)를 elements로 옮기세요.
@@ -151,7 +151,7 @@ var PF={
 - 수준 기준이 '필수 확인 항목 N개 포함·충족'처럼 표의 다른 칸에 적힌 체크리스트·필수 항목을 가리키면, 그 항목 목록을 평가 요소 이름이나 각 수준 설명(d)에 반드시 함께 옮기세요(예: "필수 확인 항목 5개 포함 — 생물의 이름, 분류학적 위치(문·강), 서식지, 특징 3가지, 사진·그림").
 - 성취수준(A~E) 설명 표는 채점 기준이 아니니 elements에 넣지 마세요.
 - 점수는 표에 적힌 숫자만. 없는 내용은 지어내지 마세요. 교사 이름 등 개인정보는 옮기지 마세요.${has?'\n\n[문서 글자 — 표는 한 줄이 한 행, 칸은 " | "]\n'+txt.slice(0,40000):''}`}];
-  if(!has){if(HWPT.isHwp(f))throw new Error('한글 파일에서 글자를 거의 찾지 못했습니다(그림으로 된 문서일 수 있음). PDF로 저장해 올려 주세요.');(await toImgs(f,1.6,12)).forEach(u=>c.push(img(u)))}
+  if(!has){if(HWPT.isHwp(f))throw new Error('한글 파일에서 글자를 거의 찾지 못했습니다(그림으로 된 문서일 수 있음). PDF로 저장해 올려 주세요.');if(plain)throw new Error('글 파일에 글자가 거의 없습니다. 평가계획서 내용이 들어 있는지 확인해 주세요.');(await toImgs(f,1.6,12)).forEach(u=>c.push(img(u)))}
   const d=await llm(c,has?'think':'ocr'),A=[].concat(d?.areas||[]).filter(a=>a&&(a.elements||[]).length);
   if(!A.length)throw new Error('평가계획서에서 수행평가 채점기준을 찾지 못했습니다. 채점기준 표가 있는 쪽인지 확인하거나 ✏ 루브릭 보기·고치기에서 📋 표 붙여넣기를 쓰세요.');
   const areas=A.map(a=>({name:String(a.name||'수행평가').trim(),pts:+a.pts||null,std:String(a.std||''),how:String(a.how||''),base:a.base??null,none:a.none??null,notes:String(a.notes||''),
@@ -417,7 +417,7 @@ JSON만: {"text":"전사(줄바꿈은 \\n)","unc":[{"i":1,"b":[0.1,0.2,0.15,0.03
   if(R.plan.length){await PF.planUp(R.plan[0]);if(stop)return;await PF.pickAI();const a=AG();a.ok={...(a.ok||{}),A:true};/* 확인 단추 없이 이 기준으로 채점(결과 카드에서 바꿀 수 있음) */
    const ar=S.plan.areas[S.plan.pick];if(WSCUR?.autoTitle&&ar){WSCUR.title=ar.name;delete WSCUR.autoTitle;await wsSaveIdx();$('#wsTitle').textContent=wsName(WSCUR)}
    if(S.plan.areas.length>1)PF.note(`평가계획서의 수행평가 ${S.plan.areas.length}개 중 "${ar.name}"을(를) 골랐습니다. 다르면 ① 카드의 목록에서 바꾸세요.`,'area');await save()}
-  else if(!S.qs.length){render();return appAlert('평가계획서를 찾지 못했습니다. 평가계획서(PDF·한글)를 함께 올려 주세요.')}
+  else if(!S.qs.length)throw new Error('평가계획서를 찾지 못했습니다. 평가계획서(PDF·한글)를 함께 올려 주세요.')
   else{const a=AG();a.ok={...(a.ok||{}),A:true}}
   if(R.stu.length)return PF.stuUp(R.stu,1);render()},
  /* 첫 화면: 파일을 고르면 새 수행평가를 만들고 바로 한 번에 올리기 */

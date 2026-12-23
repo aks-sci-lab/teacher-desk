@@ -67,9 +67,8 @@ export function rect(doc, pos) {
 }
 
 // 표가 들어 있는 본문 문단인지 (그런 문단과 합치면 표가 망가질 수 있어 건너뜀)
-function holdsTable(doc, sec, para) {
-    try { return JSON.parse(doc.getTableCellBboxes(sec, para, 0, 0)).length > 0; } catch { return false; }
-}
+// 문서 첫 문단은 구역·단 정의가 앞에 와서 표가 0번 컨트롤이 아님 → tableCtrl 로 찾음 (12-23, 표로 시작하는 문서에서 표 뒤 Backspace 가 커서를 맨 앞으로 보냈음)
+const holdsTable = (doc, sec, para) => tableCtrl(doc, sec, para) >= 0;
 
 export function flushPagination(doc) {
     if (typeof doc?.flushDeferredPagination !== 'function') return;

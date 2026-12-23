@@ -361,7 +361,7 @@ class Editor {
         this.ime.readOnly = this.viewing;
         if (this.viewing) this.selectPic(null);
         drawViewButton(this.tab.spec?.viewBtn, this.viewing);
-        if (!this.viewing && this.caret) this.ime.focus({ preventScroll: true });
+        if (!this.viewing && this.doc) (this.caret ? this.ime : this.desk).focus({ preventScroll: true });   // [고치기] 를 누르면 바로 단축키가 먹게
     }
 
     place(v, quiet) { setPlace(this, v, quiet); }   // 막대 자리 — 엑셀 편집기와 같은 함수·기억 (edkit/bar.js)
@@ -552,6 +552,7 @@ class Editor {
         this.status();
         // 빈 문서는 열자마자 첫 줄에 커서 (한글처럼 바로 치면 됨, 0.6.56)
         if (this.src.blank) this.setCaret({ sec: 0, para: 0, off: 0, cell: null });
+        else if (document.activeElement === document.body && this.desk.offsetParent) this.desk.focus({ preventScroll: true });   // 파일도 누르지 않고 바로 단축키가 먹게 (12-23)
     }
 
     curSlot() { return this.slots.find(x => x.key === this.cur); }

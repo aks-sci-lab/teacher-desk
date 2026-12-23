@@ -67,6 +67,16 @@
 .ch-pop-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; min-height: var(--btn-h-sm); }
 .ch-pop-row.foot { font-size: var(--t-sm); border-top: 1px solid var(--line); padding-top: var(--sp-2); }
 .ch-pop-k { width: 52px; flex: none; color: var(--muted); font-size: var(--t-sm); }
+/* 자리판이 좁을 때(노트북에서 AI 칸을 함께 열었을 때): 이름이 '2…' 로 잘리지 않게 번호를 이름 위 작은 줄로, 출결 표시는 번호 옆으로 */
+.ch-desks { container-type: inline-size; }
+@container (max-width: 640px) {
+    .ch-seat { position: relative; gap: 0; padding: 4px 6px; }
+    .ch-name { font-size: var(--t-md); line-height: 1.25; }
+    .ch-name i { display: block; margin: 0; font-size: var(--t-sm); }
+    .ch-chips { position: absolute; top: 4px; right: 4px; max-width: calc(100% - 28px); margin: 0; }
+    .ch-chips > * { padding: 0 6px; line-height: 1.25; }
+}
+
 .ch-pop-memo { display: flex; align-items: center; gap: 6px; }
 .ch-pop-memo input { flex: 1; min-width: 0; }
 .ch-pop .btn.on { background: var(--accent-soft); color: var(--accent); }

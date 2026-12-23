@@ -456,11 +456,11 @@ class DB:
             self.conn.executescript(SCHEMA)
             self._migrate()
             self.conn.commit()
+            dbread.forget_schemas(self)   # 기능별 표(진도표 등)는 다음에 쓸 때 다시 만들게
 
     def close(self):
         self.read.close()   # -wal 비우기
-        with self.lock:
-            self.conn.close()
+        with self.lock: self.conn.close()
 
     # ---- 기본 ----
     def query(self, sql, args=()):

@@ -252,7 +252,7 @@ details.xsub{display:block}details.xsub>*{margin-top:6px}
 .xa-ed,.xa-it{background:#fff;border:1px solid var(--line);border-radius:8px;padding:6px 8px;margin-top:6px;display:grid;gap:4px}
 .xa-e{display:grid;gap:2px;border-top:1px dashed var(--line);padding-top:4px}.xa-e del{color:#b91c1c;font-size:13px}.xa-e ins{color:#166534;text-decoration:none;font-size:13px}.xa-e.done,.xa-it.done{opacity:.6}.xa-e button{justify-self:end}
 .xa-pv{font-size:13px;max-height:260px;overflow:auto;border-top:1px dashed var(--line);padding-top:4px}
-.xa-tab{position:fixed;right:0;top:45%;z-index:6;writing-mode:vertical-rl;background:#6d28d9;color:#fff;border:0;border-radius:10px 0 0 10px;padding:12px 6px;cursor:pointer;font-weight:600}
+.xa-tab{position:fixed;right:0;top:45%;z-index:6;writing-mode:vertical-rl;background:#6d28d9;color:#fff;border:0;border-radius:10px 0 0 10px;padding:12px 6px;cursor:pointer;font-weight:600;white-space:nowrap;letter-spacing:0;text-orientation:upright;height:max-content}
 .xnav{display:flex;gap:6px;align-items:center;border-top:1px solid var(--line);padding-top:8px}
 @media (max-width:1150px){.xmain.chat{display:block}#xchat{position:fixed;right:8px;top:60px;bottom:8px;height:auto;width:min(400px,94vw);z-index:7;margin:0;box-shadow:0 10px 40px #0003}}
 .xa-fig{display:block;max-width:100%;background:#fff;border:1px solid var(--line);border-radius:6px;margin-top:4px}

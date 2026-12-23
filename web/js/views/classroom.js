@@ -504,9 +504,7 @@ function renderDuty(body) {
 
 function renderRoles(pane) {
     const body = el('div', el('p.muted', '불러오는 중…'));
-    pane.append(el('div.seg.cl-subtabs', ROLE_TABS.map(t => el('button', {
-        className: t.id === roleTab ? 'on' : '', onclick: () => { roleTab = t.id; refreshSide(); classTab()?.rerender(); },
-    }, t.label))), body);
+    pane.append(body);   // 1인 1역·청소 고르는 칩은 위 줄(sectionBar)에 하나만
     if (roleTab === 'duty') renderDuty(body);
     else renderRot(body, roleTab);
 }

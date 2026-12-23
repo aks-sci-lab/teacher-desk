@@ -14,6 +14,8 @@ import re
 from datetime import date
 from urllib.parse import urlparse, parse_qs
 
+from .tsvtext import one_line_cells
+
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS lesson_courses (
     id INTEGER PRIMARY KEY,
@@ -250,7 +252,7 @@ def parse_lines(text):
     - 앞의 '1.'·'3차시'·'- ' 같은 번호는 뺌"""
     _need(isinstance(text, str) and len(text) <= 20000, "붙여 넣은 글이 너무 깁니다")
     unit, out = "", []
-    for raw in text.splitlines():
+    for raw in one_line_cells(text).splitlines():
         line = raw.strip()
         if not line:
             continue
@@ -313,7 +315,7 @@ def next_step(steps, done):
 def skipped_steps(steps, done):
     """건너뛴 차시: 끝낸 마지막 차시보다 앞인데 안 한 것 (화면에 '건너뜀' 표시)."""
     last = max((i for i, s in enumerate(steps) if s["id"] in done), default=-1)
-    return [s["id"] for s in steps[:last] if s["id"] not in done]
+    return [s["id"] for s in steps[:max(last, 0)] if s["id"] not in done]
 
 
 def all_courses(db):

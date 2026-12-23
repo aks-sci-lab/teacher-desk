@@ -33,7 +33,7 @@ function evalAiPane() {
     const box = el('div.exam-evalai');
     const bar = el('div.cur-bar',
         el('div.cur-bar-left', back, el('b', '채점·출제'), el('span.small.muted', `업무 데스크 ${store.state?.version || ''}`),
-            el('span.small.muted.cur-note', '평가 자료는 이 PC 브라우저에만 저장 · 평가마다 ⋯ 관리 → 💾 백업 저장 권장')),
+            el('span.small.muted.cur-note', '평가 자료는 이 PC(업무 데스크)에 저장 · 평가마다 ⋯ 관리 → 💾 백업 저장 권장')),
         el('div.cur-bar-acts',
             el('button.btn.small', { type: 'button', title: '평가 화면만 다시 불러오기', hidden: IS_WEB, onclick: () => { if (frame) frame.src = url; } }, '↻ 새로고침'),
             el('button.btn.small', { type: 'button', title: '넓게 쓰고 싶을 때 새 창으로 (같은 자료 — 한 번에 한 창에서만 쓸 수 있음)', onclick: () => (IS_WEB ? openDataWindow(url, 'td-evalai', '채점') : window.open(url, '_blank')) }, '↗ 새 창에서 열기')));

@@ -343,7 +343,7 @@ function doneCell(c, s, k) {
             'aria-label': `${k} ${s.no}차시 ${at ? '함' : '안 함'}`,
             onclick: () => mark(c, k, s.id, 'upto'),
             oncontextmenu: e => { e.preventDefault(); mark(c, k, s.id, 'toggle'); } },
-            at ? [el('span.lp-ck', '✓'), el('small', md(at))] : next ? el('small', skipped ? '건너뜀 · 다음' : '다음') : skipped ? el('small', '건너뜀') : ''));
+            at ? [el('span.lp-ck', '✓'), el('small', md(at))] : next ? [skipped && el('small', '건너뜀'), el('small', '다음')] : skipped ? el('small', '건너뜀') : ''));
 }
 
 const mark = guarded(async (c, cls, step, mode) => {

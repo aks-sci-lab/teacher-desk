@@ -133,6 +133,11 @@ class PumuiLogicTests(unittest.TestCase):
                          ("자석", 3, 12000, "https://www.11st.co.kr/p/1"))
         self.assertEqual(pumui.parse_table("  \n"), [])
 
+    def test_parse_table_cell_with_line_break(self):
+        rows = pumui.parse_table('품명\t규격\t수량\t단가\n비커\t"500mL\n눈금 있음"\t2\t3000\n자석\t\t1\t500')
+        self.assertEqual([(r["name"], r["qty"]) for r in rows], [("비커", 2), ("자석", 1)])
+        self.assertEqual(rows[0]["spec"], "500mL 눈금 있음")
+
     def test_table_text(self):
         pumui.add(self.db, {"name": "비커", "spec": "500mL", "qty": 2, "price": 3000, "ship": 3000, "seller": "G마켓"})
         t = pumui.table_text(pumui.state(self.db)).split("\n")
@@ -239,6 +244,21 @@ class PumuiApiTests(ApiBase):
         self.assertEqual(r["items"], [])
         s, r = self.req("POST", "/api/pumui/reopen", {"id": r["undo"]})
         self.assertEqual(len(r["items"]), 3)
+
+    def test_memo_paste_opens_new_draft_when_already_sent(self):
+        # 쪽지 [품의로]: 이미 결재 올린 품의에 더하지 않고 새 품의로 (12-23 눌러 보기)
+        s, r = self.req("POST", "/api/pumui/items", {"name": "비커", "qty": 2, "price": 3000})
+        first = r["draft"]["id"]
+        s, r = self.req("POST", "/api/pumui/paste", {"text": PASTE, "fresh": True})
+        self.assertEqual((r["draft"]["id"], len(r["items"]), r["started"]), (first, 3, None))    # 쓰는 중이면 그대로 더함
+        with self.app.db.lock, self.app.db.conn:
+            self.app.db.conn.execute("UPDATE pumui_drafts SET stage = 'approval' WHERE id = ?", (first,))
+        s, r = self.req("POST", "/api/pumui/paste", {"text": PASTE, "fresh": True, "preview": True})
+        self.assertTrue(r["fresh"])
+        self.assertEqual(self.req("GET", "/api/pumui")[1]["draft"]["id"], first)                 # 미리 보기는 새로 열지 않음
+        s, r = self.req("POST", "/api/pumui/paste", {"text": PASTE, "fresh": True})
+        self.assertNotEqual(r["draft"]["id"], first)
+        self.assertEqual((len(r["items"]), r["started"]), (2, first))
 
     def test_edufine_xlsx(self):
         self.assertEqual(self.req("POST", "/api/pumui/edufine-xlsx", {})[0], 400)   # 빈 품의

@@ -180,6 +180,11 @@ def _int(v):
         return 0
 
 
+def _label_name(label, serial):
+    """'16 김서윤' → '김서윤' (번호는 따로 보여 주므로 두 번 나오지 않게)."""
+    return re.sub(rf"^0*{int(serial)}\s*번?(?=\s|$)\s*", "", str(label or "").strip())
+
+
 def _self_desk(db, draft_id, grade0):
     """데스크 학기 자기 평가서(반 칩마다 클라우드 평가) → {(반, 번호): {name, lines}}."""
     from . import selfeval
@@ -198,7 +203,7 @@ def _self_desk(db, draft_id, grade0):
                 if t:
                     lines.append(f"{it.get('head') or it.get('ask') or it['id']}: {_clip(t)}")
             if s.get("serial") and lines:
-                out[(cls, int(s["serial"]))] = {"name": s.get("label") or "", "lines": lines}
+                out[(cls, int(s["serial"]))] = {"name": _label_name(s.get("label"), s["serial"]), "lines": lines}
     return out
 
 

@@ -33,6 +33,7 @@ export const openSaveAs = guarded(async (ed, btn, how) => {
                 return;
             }
             closePopover();
+            how.back?.();   // 문서로 초점을 돌려 바로 이어 쓰고 단축키가 먹게
             toast(`📁 업무 폴더 ${r.path.replace(/\//g, ' › ')} 에 저장했어요. 이제부터 이 파일에 이어 저장되고, 원래 파일은 그대로예요.`, 'ok', 6000);
         } finally { busy = false; }
     });
@@ -69,6 +70,7 @@ export function saveAsHwp(ed) {
         ext,
         name: () => (ed.savedName || ed.saveName()).replace(/\.hwpx?$/i, ''),
         ref: () => { const p = ed.placeRef(); return p?.path ? { path: p.path } : p?.output ? { output: p.output } : {}; },
+        back: () => (ed.caret ? ed.ime : ed.desk).focus({ preventScroll: true }),
         bytes: async () => { const d = await ed.fileBytes(); ed.warnLoss(false); return d; },
         write: async choice => {
             if (ed.saving) await ed.saving.catch(() => {});   // 저장 중이면 끝난 뒤
@@ -105,6 +107,7 @@ export function saveAsXlsx(ed) {
         name: () => (ed.savedName || ed.name).replace(/\.xlsx$/i, ''),
         ref: () => (ed.targetPath || ed.source === 'folder' ? { path: ed.targetPath || ed.src.path }
             : ed.targetOutput || ed.source === 'output' ? { output: ed.targetOutput || ed.src.output } : {}),
+        back: () => ed.focusGrid(),
         bytes: async () => (await ed.exportBytes()).blob(),
         write: choice => ed.writeAs(choice),
     });

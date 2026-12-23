@@ -60,7 +60,7 @@ body:not(.dev) #bottom, body:not(.dev) #split-bottom { display: none !important;
 .icon-btn { border-radius: var(--r-sm); }
 .icon-btn:hover { background: var(--surface-2); }
 
-input[type=text], input[type=date], input[type=time], input[type=month], input[type=number], input[type=password], input[type=search], select, textarea {
+input[type=text], input[type=date], input[type=time], input[type=month], input[type=number], input[type=password], input[type=search], input[type=url], select, textarea {
     border-radius: var(--r-sm);
     border-color: var(--line-strong);
 }

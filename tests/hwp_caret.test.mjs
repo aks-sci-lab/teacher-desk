@@ -64,6 +64,26 @@ test('빈 문서에 커서로 쓰기·Enter·지우기·옮기기', { skip: !dir
     assert.ok(again.getTextRange(0, 0, 0, again.getParagraphLength(0, 0)).startsWith('가을 체험학습'));
 });
 
+test('첫 문단이 표인 문서: 표 뒤 문단 맨 앞에서 Backspace 해도 커서가 문서 맨 앞으로 가지 않음', { skip: !dir && 'RHWP_DIR 없음' }, async () => {
+    const { default: init, HwpDocument } = await import(path.join(dir, 'rhwp.js'));
+    globalThis.measureTextWidth = (f, t) => 10 * t.length;
+    await init({ module_or_path: fs.readFileSync(path.join(dir, 'rhwp_bg.wasm')) });
+    const py = "import sys; from desk import docwrite; sys.stdout.buffer.write(docwrite.hwpx_bytes('', title='새 문서'))";
+    const doc = new HwpDocument(new Uint8Array(execFileSync('python', ['-c', py], { cwd: path.resolve(import.meta.dirname, '..') })));
+    doc.createTable(0, 0, 0, 2, 2);
+    const hasTable = i => [0, 1, 2, 3].some(c => { try { return JSON.parse(doc.getTableCellBboxes(0, i, c, 0)).length > 0; } catch { return false; } });
+    let at = -1;
+    for (let i = 0; i < doc.getParagraphCount(0); i++) if (hasTable(i)) at = i;
+    assert.equal(at, 0, '표가 첫 문단에');
+    if (doc.getParagraphCount(0) < 2) C.split(doc, { sec: 0, para: 0, off: C.paraLen(doc, { sec: 0, para: 0 }), cell: null });
+    const n = doc.getParagraphCount(0);
+    const p = C.insert(doc, { sec: 0, para: 1, off: 0, cell: null }, '표 아래 글');
+    assert.equal(C.backspace(doc, { ...p, off: 0 }), null);   // 글이 있는 줄은 표에 합치지 않고 그대로
+    assert.equal(text(doc, p), '표 아래 글');
+    assert.equal(doc.getParagraphCount(0), n);
+    assert.ok(hasTable(0), '표는 그대로');
+});
+
 test('여러 쪽 SVG 의 자르기 틀 id 가 겹치지 않게 (표 칸 글 잘림)', { skip: !dir && 'RHWP_DIR 없음' }, async () => {
     const { default: init, HwpDocument } = await import(path.join(dir, 'rhwp.js'));
     const { scopeSvgIds } = await import('../web/js/hwp/core.js');

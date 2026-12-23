@@ -74,7 +74,7 @@ th.lp-c button { border: 0; background: none; font: inherit; font-weight: 700; c
 th.lp-c.on button { background: var(--accent); color: var(--accent-ink); }
 td.lp-c { text-align: center; }
 td.lp-c.on { background: var(--accent-soft); }
-.lp-d { display: inline-flex; flex-direction: column; align-items: center; justify-content: center; width: 52px; min-height: 34px;
+.lp-d { display: inline-flex; flex-direction: column; align-items: center; justify-content: center; width: 52px; min-height: 34px; padding: 0; white-space: nowrap;
     border: 1px solid transparent; border-radius: var(--r-sm); background: none; cursor: pointer; font: inherit; color: var(--muted); line-height: 1.1;
     transition: background-color var(--dur-press) var(--ease-out); }
 .lp-d:hover { border-color: var(--line-strong); background: var(--surface); }
@@ -82,6 +82,7 @@ td.lp-c.on { background: var(--accent-soft); }
 .lp-d.done { background: var(--ok-soft); color: var(--ok); }
 .lp-d.done .lp-ck { font-weight: 700; }
 .lp-d.next { border: 1px dashed var(--accent); color: var(--accent); }
+.lp-d:has(small + small) { min-height: 40px; }   /* 건너뜀 / 다음 두 줄 */
 .lp-d:active { scale: .97; }
 
 /* 끌어 놓기 */
@@ -107,7 +108,7 @@ td.lp-c.on { background: var(--accent-soft); }
 @media (max-width: 1400px) {
     .lp-unit { width: 14%; }
     .lp-res { width: 22%; }
-    .lp-d { width: 44px; }
+    .lp-d { width: 46px; }
 }
 
 /* R3 전자칠판 링크 */

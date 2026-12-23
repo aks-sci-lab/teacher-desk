@@ -14,7 +14,9 @@
 .ed-more { font-size: .9em; }
 .ed-none { margin: auto 0; color: var(--muted); font-size: max(var(--t-min), .85em); }
 .ed-abs-line { display: flex; gap: .25em; flex-wrap: wrap; min-width: 0; }
-.ed-abs { border: 0; font: inherit; font-size: .9em; color: var(--warn); background: var(--warn-soft); border-radius: .4em; padding: .05em .45em; white-space: nowrap; cursor: pointer; }
+.ed-abs { border: 0; font: inherit; font-size: .9em; color: var(--warn); background: var(--warn-soft); border-radius: .4em; padding: .05em .45em; white-space: nowrap; cursor: pointer;
+    display: inline-flex; gap: .25em; max-width: 100%; }
+.ed-abs-nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .ed-abs.done { color: var(--muted); background: var(--surface); }
 .ed-abs.more { color: var(--ink); background: var(--surface); }
 .ed-abs:hover { filter: brightness(.97); }
@@ -61,7 +63,8 @@
 .eb-cls-n b { font-size: 1.3em; line-height: 1.1; }
 .eb-cls-n small { opacity: .8; }
 .eb-cls-st { font-size: max(var(--t-min), .82em); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.eb-cls .ed-abs-line { margin-top: .1em; }
+.eb-cls .ed-abs-line { margin-top: .1em; container-type: inline-size; }
+@container (max-width: 110px) { .ed-abs-k { display: none; } }
 .eb-cls .ed-abs { font-size: max(var(--t-min), .8em); }
 @media (max-width: 1100px) { .eb-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); } .eb-sub { flex-direction: column; } .eb-sub-name { width: auto; flex-direction: row; align-items: baseline; } }
 

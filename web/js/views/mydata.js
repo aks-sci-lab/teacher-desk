@@ -57,7 +57,7 @@ function savedPopup() {
             el('button.btn.small', { type: 'button', onclick: guarded(async () => {
                 if (!await askConfirm({
                     title: '이 백업으로 되살릴까요?',
-                    message: `${shortAt(b.at)} ${b.kind} 백업으로 지금 자료를 통째로 바꿔요.\n지금 자료는 data/backups 에 먼저 남겨 둬요. 바꾼 뒤 화면이 새로 열려요.`,
+                    message: `${shortAt(b.at)} ${/백업$/.test(b.kind) ? b.kind : `${b.kind} 백업`}으로 지금 자료를 통째로 바꿔요.\n지금 자료는 data/backups 에 먼저 남겨 둬요. 바꾼 뒤 화면이 새로 열려요.`,
                     ok: '되살리기',
                 })) return;
                 afterRestore(await api.post('/api/mydata/restore-saved', { name: b.name }), '되살렸어요.');
