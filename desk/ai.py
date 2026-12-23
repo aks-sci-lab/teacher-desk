@@ -18,7 +18,7 @@ import hashlib
 import urllib.request
 from datetime import date, datetime, timedelta
 
-from . import applog, coolmsg, extract, visits
+from . import applog, coolmsg, extract, shortmemo, visits
 
 LOCAL_HOSTS = {"127.0.0.1", "localhost", "::1"}
 DAYS = 7
@@ -771,6 +771,8 @@ def body_hash(body):
 
 def item_ai(db, it, job=None):
     """항목 화면에 줄 AI 요약 상태: 글(원문은 그대로 두고 따로)·만든 때·원문이 바뀌었는지·진행 중·대기 순번·실패."""
+    if shortmemo.is_short(it.get("source"), it.get("body"), it.get("file_path")):   # 짧은 쪽지: 원문만 (예전 요약도 안 보임)
+        return {"short": True, "text": "", "stale": False, "running": False, "queued": 0, "error": None}
     fresh = bool(it.get("ai_summary")) and it.get("ai_summary_hash") == body_hash(it.get("body"))
     st = job.status(it["id"]) if job else {}
     return {"text": it.get("ai_summary") or "", "at": it.get("ai_summary_at"), "model": it.get("ai_summary_model"),
@@ -874,9 +876,12 @@ class ItemJob:
     # ---- 시키기
     def start(self, item_id, force=False):
         """눌렀거나 연 항목을 맨 앞에 세움. True: 새로 줄을 섬, False: 이미 최신이거나 만드는 중."""
-        it = self.db.one("SELECT id, title, body, source, ai_summary, ai_summary_hash FROM items WHERE id = ?", (item_id,))
+        it = self.db.one("SELECT id, title, body, source, file_path, ai_summary, ai_summary_hash FROM items WHERE id = ?",
+                         (item_id,))
         if not it:
             raise AIError("없는 항목입니다")
+        if shortmemo.is_short(it["source"], it["body"], it["file_path"]):
+            return False
         if not force and it["ai_summary"] and it["ai_summary_hash"] == body_hash(it["body"]):
             return False
         with self.lock:
@@ -907,7 +912,7 @@ class ItemJob:
         since = (date.today() - timedelta(days=AUTO_DAYS)).isoformat()
         marks = ",".join("?" * len(AUTO_SOURCES))
         rows = self.db.query(
-            f"SELECT id, body, ai_summary, ai_summary_hash FROM items WHERE source IN ({marks}) AND {NOT_COOL_FILE} "
+            f"SELECT id, source, file_path, body, ai_summary, ai_summary_hash FROM items WHERE source IN ({marks}) AND {NOT_COOL_FILE} "
             "AND status IN ('new', 'read') AND received_at >= ? ORDER BY received_at DESC, id DESC LIMIT 300",
             (*AUTO_SOURCES, since))
         with self.lock:
@@ -921,7 +926,7 @@ class ItemJob:
                     continue
                 if iid in self.failed and now - self.failed[iid] < RETRY_FAILED_SECONDS:
                     continue
-                if len((r["body"] or "").strip()) < AUTO_MIN_CHARS:
+                if len((r["body"] or "").strip()) < AUTO_MIN_CHARS or shortmemo.is_short(r["source"], r["body"], r["file_path"]):
                     continue
                 if r["ai_summary"] and r["ai_summary_hash"] == body_hash(r["body"]):
                     continue
@@ -960,9 +965,10 @@ class ItemJob:
         since = (date.today() - timedelta(days=AUTO_DAYS)).isoformat()
         marks = ",".join("?" * len(AUTO_SOURCES))
         rows = self.db.query(
-            f"SELECT body, ai_summary, ai_summary_hash FROM items WHERE source IN ({marks}) AND {NOT_COOL_FILE} "
+            f"SELECT source, file_path, body, ai_summary, ai_summary_hash FROM items WHERE source IN ({marks}) AND {NOT_COOL_FILE} "
             "AND status IN ('new', 'read') AND received_at >= ? LIMIT 300", (*AUTO_SOURCES, since))
         return sum(1 for r in rows if len((r["body"] or "").strip()) >= AUTO_MIN_CHARS
+                   and not shortmemo.is_short(r["source"], r["body"], r["file_path"])
                    and not (r["ai_summary"] and r["ai_summary_hash"] == body_hash(r["body"])))
 
     def _drop_auto(self):
