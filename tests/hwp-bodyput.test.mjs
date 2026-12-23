@@ -38,6 +38,19 @@ test('제목이 없는 답은 첫 말이 머리말일 때만 뺌', () => {
     assert.equal(answerToDoc('AI 로 만든 초안입니다. 확인하세요.\n본문').blocks.length, 1);
 });
 
+test("'결론:' 첫 줄·'요청하신 …입니다'·끝의 '※ … 넣지 않았습니다'·끊김 안내는 문서 밖 (2차 점검 B4·B5)", () => {
+    const body = '겨울 과학 캠프 안내\n학부모님께 안내드립니다.\n※ 준비물은 학교에서 제공합니다.';
+    const same = d => assert.deepEqual(d.blocks.map(b => b.text), body.split('\n'));
+    const a = answerToDoc(`결론: 계획서 그대로 작성했습니다. 다만 신청 기한은 확인이 필요합니다.\n\n${body}\n\n※ 예산은 계획서에 없어 넣지 않았습니다.`);
+    same(a);
+    assert.equal(a.title, '겨울 과학 캠프 안내');
+    assert.deepEqual(a.said, ['계획서 그대로 작성했습니다. 다만 신청 기한은 확인이 필요합니다.', '예산은 계획서에 없어 넣지 않았습니다.']);
+    same(answerToDoc(`요청하신 가정통신문입니다.\n${body}`));
+    const c = answerToDoc(`${body}\n\n(※ 답변이 길어 출력 한도에서 멈췄습니다. "이어서 써 줘"라고 입력하면 계속 작성합니다.)`);
+    same(c);
+    assert.ok(c.cut && !a.cut);
+});
+
 const dir = process.env.RHWP_DIR;
 test('빈 문서에 넣으면 표가 진짜 표 칸으로', { skip: !dir && 'RHWP_DIR 없음' }, async () => {
     const { default: init, HwpDocument } = await import(path.join(dir, 'rhwp.js'));

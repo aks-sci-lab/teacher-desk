@@ -13,7 +13,7 @@ from pathlib import Path
 
 from . import ai, docmaterials, docmeta, docwrite, folderdoc, gongmun
 
-MAX_TOKENS = 4000
+MAX_TOKENS = 8000        # 긴 계획서가 4,096 에서 끊겼음 (2026-12-24). 이 PC 의 작은 AI 는 절반
 SRC_LOCAL, SRC_CLI = 3000, 16000
 _LOCK = threading.Lock()
 
@@ -126,12 +126,16 @@ def write(db, config, out_dir, task, src=None, files=None, attachments=(), today
             prompt = "\n".join((f'[문서 쓰기] 오늘은 {today}이다. 교사가 할 일: "{task}"', SHAPE, shape_for(task), "", "참고 자료:", materials))
         model = ai.pick_model(config)
         text = ai.ask(config["ai_base"], model, ai.mask_names(prompt, names), timeout=300, system=folderdoc.DRAFT_SYSTEM,
-                      max_tokens=MAX_TOKENS, db=db)
+                      max_tokens=MAX_TOKENS // 2 if local else MAX_TOKENS, db=db)
     except ai.AIError as e:
         raise DraftError(str(e)) from e
     finally:
         _LOCK.release()
-    text, said = docmeta.strip_doc(clean(ai.unmask_names(text, names)))   # 본문에 남은 "제공된 자료에는 …" 은 빼서 화면 알림으로
+    text, cut = docmeta.split_cut(ai.unmask_names(text, names))
+    no = docmeta.refusal(text)
+    if no:   # 거절하는 말이 그대로 문서가 되지 않게
+        raise DraftError(f"AI 가 문서를 쓰지 않고 이렇게 답했어요: {no}")
+    text, said = docmeta.strip_doc(docmeta.strip_ends(clean(text)))   # 본문에 남은 "제공된 자료에는 …" 은 빼서 화면 알림으로
     if not text:
         raise DraftError("AI 가 빈 답을 보냈어요. 한 번 더 눌러 주세요.")
     title, text = gongmun.gian_draft(text) if gian else (None, text)
@@ -141,4 +145,4 @@ def write(db, config, out_dir, task, src=None, files=None, attachments=(), today
     out_dir.mkdir(parents=True, exist_ok=True)
     p = file_name(out_dir, title)
     p.write_bytes(docwrite.hwpx_bytes(text, title=title))
-    return {"file": p.name, "title": title, "text": text, "refs": docmaterials.view(paths, info), "said": said[:5], "left": len(left), "model": ai.model_label(model)}
+    return {"file": p.name, "title": title, "text": text, "refs": docmaterials.view(paths, info), "said": said[:5], "left": len(left), "cut": cut, "model": ai.model_label(model)}
