@@ -73,7 +73,7 @@ class TelegramCallLogTests(unittest.TestCase):
         self.assertEqual([d["message_id"] for d in self.fake.deleted], [77, 78])   # 파일 메시지를 지움
         p = calllog.pending_state(self.env.db)
         self.assertEqual(sorted(d["method"] for d in p["drafts"]), ["문자", "전화"])
-        self.assertNotIn("9999", str(p))                          # 맞지 않는 번호는 저장도 안 함
+        self.assertNotIn("9999", str([{k: v for k, v in d.items() if k != "import_key"} for d in p["drafts"]]))   # 맞지 않는 번호는 저장도 안 함(무작위 열쇠 글자는 빼고 봄)
         self.assertEqual(self.env.db.one("SELECT COUNT(*) AS n FROM class_counsel")["n"], 0)   # 바로 저장하지 않음
         logs = str(self.env.db.query("SELECT message FROM logs"))
         self.assertNotIn("가짜7", logs)
