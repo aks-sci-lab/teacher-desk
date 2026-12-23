@@ -163,3 +163,11 @@ test("되돌리면 어긋나는 신청 학생·분반·시간표를 미리 알�
   assert.equal(ctx.planHistoryImpact("2026", ctx.diffCurriculumPlans([entry("3", "화학")], [])).length, 0);
   assert.equal(ctx.planHistoryImpact("2027", ctx.diffCurriculumPlans([entry("2", "화학")], [])).length, 0);
 });
+
+test("운영학점만 고친 것도 무엇이 바뀌었는지 보인다", () => {
+  const { ctx } = setup();
+  ctx.normalizeResultCourseName = (name) => String(name || "").trim();
+  const plan = (opCredit) => ctx.compactCurriculumEntries(ctx.state.curriculumImportedLayout, [{ grade: "2", subject: "물리학", opCredit }]);
+  const { changed } = ctx.diffCurriculumPlans(plan(3), plan(2));
+  assert.deepEqual(Array.from(changed, (c) => [c.entry.n, Array.from(c.details).join()]), [["물리학", "운영학점 3 → 2"]]);
+});

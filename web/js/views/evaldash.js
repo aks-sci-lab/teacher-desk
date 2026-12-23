@@ -117,7 +117,9 @@ export function createDash({ openEval, openWs, openPlan }) {
     }
     function absentChip(c, r, a) {
         const md = a.retake ? `${Number(a.retake.slice(5, 7))}/${Number(a.retake.slice(8, 10))}` : '';
-        const text = a.status ? `${a.name || `${a.no}번`} ${a.status}${md ? ` ${md}` : ''}` : `결시 ${a.name || `${a.no}번`} ?`;
+        // 반 칸이 좁으면 '결시' 글자를 빼고 이름을 줄여, 끝의 '?'·처리 결과는 늘 보이게 (12-23)
+        const text = [a.status ? null : el('span.ed-abs-k', '결시'), el('span.ed-abs-nm', a.name || `${a.no}번`),
+            el('span', a.status ? `${a.status}${md ? ` ${md}` : ''}` : '?')];
         return el(`button.ed-abs${a.status ? '.done' : ''}`, {
             type: 'button', title: a.status ? '결시 처리 바꾸기' : '결시 확인하기 — 인정·미인정·재응시',
             onclick: e => { e.stopPropagation(); if (c.area_id) absentPop(e.currentTarget, c, r, a); },

@@ -335,7 +335,7 @@ function build() {
     // 자료가 필요한 질문이면 참고할 파일을 먼저 고르게 (선생님 12-22 공통 규칙). 고른 파일은 첨부 칩으로 붙음
     const gate = createRefGate({ bubble, question, busy: () => busy, files: chatFiles, menu: () => menuScope.current().menu, scroll: () => { log.scrollTop = log.scrollHeight; },
         resend: text => { again = text; ask(); } });
-    const askRefs = async text => !!store.settings.ai_enabled && folderOn() && gate.ask(text);
+    const askRefs = async text => !!store.settings.ai_enabled && folderOn() && !/\t[^\n]*\n[^\n]*\t/.test(text) && gate.ask(text);   // 표를 붙인 질문은 그 표가 자료(12-23)
     const ask = guard(async () => {
         const redo = again;
         again = null;

@@ -18,11 +18,15 @@ export function editDialog({ title, body, ok = null, okLabel = '확인', cancelL
     });
     m.box.classList.add('ed-dlg-box');
     if (peek) m.box.parentElement?.classList.add('ed-peek');
+    // 색·모양 단추를 마우스로 고른 뒤 Enter = 주 단추 (Tab·방향키로 간 단추의 Enter 는 그 단추를 누르는 것 그대로)
+    let picked = null;
+    form.addEventListener('click', e => { picked = e.detail > 0 ? e.target.closest('button') : null; });
     m.box.addEventListener('keydown', e => {
         if (keys?.(e)) return;
+        if (e.key === 'Tab' || e.key.startsWith('Arrow')) picked = null;
         if (e.key !== 'Enter' || e.isComposing || e.keyCode === 229 || e.shiftKey || e.altKey) return;
         const t = e.target;
-        if (!ok || t.tagName === 'TEXTAREA' || t.tagName === 'BUTTON' || t.tagName === 'A') return;
+        if (!ok || t.tagName === 'TEXTAREA' || t.tagName === 'A' || (t.tagName === 'BUTTON' && t !== picked)) return;
         e.preventDefault();
         run();
     });

@@ -155,9 +155,11 @@ function curriculumVersionPlanRows(year) {
 function compactCurriculumEntries(layout, planRows = []) {
   const semesterFields = ["sem11", "sem12", "sem21", "sem22", "sem31", "sem32"];
   const groupAssignments = new Map();
+  const opCredits = new Map();   // 운영학점만 고친 것도 이력에 보이게
   for (const row of planRows) {
     const subject = normalizeResultCourseName(row.subject);
     if (!subject) continue;
+    if (Number(row.opCredit)) opCredits.set(`${row.grade}|${subject}`, Number(row.opCredit));
     for (const [index, field] of semesterFields.entries()) {
       if (!String(row[field] || "").trim()) continue;
       const explicit = row.semesterGroups && Object.prototype.hasOwnProperty.call(row.semesterGroups, field);
@@ -174,6 +176,7 @@ function compactCurriculumEntries(layout, planRows = []) {
   }
   return curriculumPlanEntries(layout).entries.map((entry) => ({
     g: entry.grade, s: entry.semester, n: entry.subject, c: entry.credit, k: entry.kind, a: entry.area, t: entry.detail, crossed: entry.crossed,
+    ...(opCredits.has(`${entry.grade}|${normalizeResultCourseName(entry.subject)}`) ? { o: opCredits.get(`${entry.grade}|${normalizeResultCourseName(entry.subject)}`) } : {}),
     ...(groupAssignments.get(`${entry.grade}|${entry.semester}|${normalizeResultCourseName(entry.subject)}`) || {})
   }));
 }
@@ -345,6 +348,7 @@ function diffCurriculumPlans(before, after) {
     }
     const details = [];
     if (previous.c !== entry.c) details.push(`학점 ${previous.c} → ${entry.c}`);
+    if (previous.o !== undefined && entry.o !== undefined && previous.o !== entry.o) details.push(`운영학점 ${previous.o} → ${entry.o}`);
     if (previous.k !== entry.k) details.push(`${previous.k || "구분 없음"} → ${entry.k || "구분 없음"}`);
     if (previous.a !== entry.a) details.push(`교과군 ${previous.a || "미지정"} → ${entry.a || "미지정"}`);
     if (previous.t !== undefined && previous.t !== entry.t) details.push(`과목 종류 ${previous.t || "미지정"} → ${entry.t || "미지정"}`);

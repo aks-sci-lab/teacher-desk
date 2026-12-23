@@ -116,3 +116,10 @@ def backup_to(db, path):
     finally:
         out.close()
     return changes
+
+
+def forget_schemas(db):
+    """자료를 통째로 바꾼 뒤: 기능 파일들이 남긴 '표를 이미 만들었음' 표시(_lessons_schema 등)를 지움.
+    그 표가 생기기 전 자료로 바꿨으면 다음에 쓸 때 다시 만들어야 하므로 (12-23, 옛 백업 뒤 수업 화면 500)."""
+    for name in [k for k in vars(db) if k.startswith("_") and k.endswith("_schema")]:
+        delattr(db, name)

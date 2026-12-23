@@ -98,7 +98,7 @@ function askRemove(c) {
         let answered = false;
         const done = v => { if (answered) return; answered = true; m.close(); resolve(v); };
         const okBtn = el('button.btn.danger-fill', { type: 'button', disabled: true, onclick: () => done(true) }, '답까지 지우기');
-        const tick = el('input', { type: 'checkbox', onchange: () => { okBtn.disabled = !tick.checked; } });
+        const tick = el('input', { type: 'checkbox', 'data-autosave': '', onchange: () => { okBtn.disabled = !tick.checked; } });
         const who = [c.status === 'open' ? '지금 학생에게 열려 있어요.' : '',
             c.submitted ? `${c.submitted}명이 답을 냈어요.` : c.entered ? `${c.entered}명이 들어와 썼어요.` : ''].filter(Boolean).join(' ');
         const m = modal({ title: `${name} 지우기`, size: 'small', backdropClose: true,

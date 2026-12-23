@@ -104,6 +104,16 @@ body.wg-moving, body.wg-moving * { cursor: grabbing !important; user-select: non
 .wg-board > .card.wg.now-wide > div.tl-strip { overflow-x: auto; overflow-y: hidden; align-content: stretch; }   /* 위젯 칸 높이만큼 카드를 늘림 */
 .tl-card-t { display: none; max-width: 100%; color: var(--muted); font-size: var(--t-sm); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 @media (min-height: 800px) { .tl-card-t { display: block; } }
+/* 낮은 창(노트북 150%): 두 줄로 — 차시 칩을 교시 옆으로 올려 아래가 잘리지 않게. 카드가 좁으면 시각과 '다음' 글자를 뺌 (12-23) */
+@media (max-height: 720px) {
+    .tl-card { container-type: inline-size; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-content: center; align-items: center; gap: 0 var(--sp-1); }
+    .tl-card-p { grid-area: 1 / 1; white-space: nowrap; }
+    .tl-card-c { grid-area: 2 / 1; }
+    .tl-card-n { grid-area: 1 / 2; margin: 0; white-space: nowrap; }
+    .tl-card-note { grid-area: 2 / 2; white-space: nowrap; }
+}
+@container (max-width: 170px) { .tl-card-p small, .tl-card-nx { display: none; } .tl-card .tl-card-n { padding: 0 var(--sp-1); }
+    .tl-card:has(.tl-card-note) .tl-card-s { display: none; } }
 .tl-pop-kv { display: grid; grid-template-columns: auto 1fr; gap: var(--sp-1) var(--sp-3); margin: 0 0 var(--sp-3); font-size: var(--t-sm); }
 .tl-pop-kv dt { color: var(--muted); }
 .tl-pop-kv dd { margin: 0; display: flex; flex-wrap: wrap; gap: var(--sp-1); align-items: center; }

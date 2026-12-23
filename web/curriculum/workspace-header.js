@@ -94,6 +94,15 @@
         peek = false; apply();
       }, 500);
     });
+    // 자료 관리 메뉴: Esc, 그리고 이 화면 밖(데스크 메뉴·제목 줄)을 눌러 초점이 나가도 닫힘 (안쪽 바깥 누르기는 app.js)
+    const dataMenu = document.getElementById("workspaceDataMenu");
+    document.addEventListener("keydown", (event) => {
+      if (event.key !== "Escape" || !dataMenu?.open) return;
+      event.stopPropagation();
+      dataMenu.open = false;
+      dataMenu.querySelector("summary")?.focus();
+    });
+    window.addEventListener("blur", () => { if (dataMenu) dataMenu.open = false; });
     document.addEventListener("scroll", onScroll, { capture: true, passive: true });
     const observer = new MutationObserver(syncSaveState);
     for (const id of ["workspaceSaveStatus", "retryWorkspaceSave", "resumeWorkspaceSave", "workspaceStorageWarning"]) {

@@ -5,7 +5,7 @@ import unittest
 from datetime import date, datetime
 from pathlib import Path
 
-from desk import mydata
+from desk import lessons, mydata
 from desk.config import Config
 from desk.db import DB
 
@@ -78,6 +78,18 @@ class MyDataTests(unittest.TestCase):
         self.assertEqual((r["orphans"], r["hold"]), (0, True))
         mydata.restore_saved(db, self.env.config, kept)                         # 마음이 바뀌어 되살리기 전 자료로 돌아감
         self.assertEqual(read("later"), b"jpg-2")                               # 그 뒤에 넣은 그림이 그대로
+
+    def test_restore_backup_from_before_the_lesson_tables(self):
+        # 진도표가 생기기 전 백업으로 되살려도 앱을 껐다 켜지 않고 수업 화면이 열림 (12-23 눌러 보기)
+        self.env.add_student("김가온")
+        old = mydata.backup_bytes(self.env.db, self.env.config)[0]
+        self.assertFalse(self.env.db.query("SELECT 1 FROM sqlite_master WHERE name = 'lesson_courses'"))
+        lessons.add_course(self.env.db, "통합과학", ["2-1"])
+        mydata.restore(self.env.db, self.env.config, old)
+        self.assertEqual(self.env.names(), ["김가온"])
+        self.assertEqual(lessons.all_courses(self.env.db), [])
+        lessons.add_course(self.env.db, "통합과학", ["2-1"])
+        self.assertEqual(len(lessons.all_courses(self.env.db)), 1)
 
     def test_restore_rejects_wrong_files_and_changes_nothing(self):
         self.env.add_student("김가온")

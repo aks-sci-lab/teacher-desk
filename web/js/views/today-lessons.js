@@ -72,9 +72,9 @@ export function lessonStrip(r, s) {
                 title: `${l.p}교시 ${l.cls || ''} ${l.subj || ''} — 눌러서 진도·자료`,
                 onclick: e => { e.stopPropagation(); lessonPop(card, l, x, draw); } },
                 el('span.tl-card-p', `${l.p}교시`, el('small', x.cur ? '지금' : l.start || '')),
-                el('span.tl-card-c', el('b', l.cls || ''), ' ', l.subj || ''),
+                el('span.tl-card-c', el('b', l.cls || ''), el('span.tl-card-s', ` ${l.subj || ''}`)),
                 slot?.no != null && slot.title ? el('span.tl-card-t', slot.title) : null,   // 다음 차시 이름 (화면이 높을 때만, CSS)
-                chip ? el('span.tl-card-n', chip) : null,
+                chip ? el('span.tl-card-n', chip.startsWith('다음 ') ? [el('span.tl-card-nx', '다음 '), chip.slice(3)] : chip) : null,
                 l.note ? el('span', { className: `tl-card-note ${l.note.level}`, title: l.note.text }, l.note.level === 'off' ? '수업 없음' : '확인') : null);
             return card;
         }) : [el('p.wg-now-l.muted', '오늘 수업 없음')]));

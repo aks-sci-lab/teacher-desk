@@ -132,6 +132,7 @@ async function submitOnce(input, send, key) {
     } finally { sending.delete(key); }
 }
 export const holdFocus = key => { focusAfter = key; focusAt = Date.now(); };   // 브리핑이 1분마다 다시 그릴 때 빈 '할 일 쓰기' 칸의 커서를 지킴
+const openMemo = id => { openNotes.add(id); holdFocus(`note-${id}`); };   // [✎ 메모]: 칸을 펼치고 바로 쓸 수 있게 커서를 둠
 function refocus(input, key) {
     if (focusAfter !== key || Date.now() - focusAt > 10000) return;
     requestAnimationFrame(() => { if (input.isConnected && focusAfter === key) { focusAfter = null; input.focus(); } });
@@ -200,7 +201,7 @@ export function todoBox(r) {
             t.done ? null : dueChip(t.date, t.time),
             ORIGIN[t.origin] && el('span.todo-from', { title: `${ORIGIN[t.origin]}에서 옮겨 온 할 일` }, ORIGIN[t.origin]),
             el('button', { className: `todo-memo${(t.notes || []).length ? ' has' : ''}`, title: '메모 (이 PC 에만 저장)', onclick: () => {
-                openNotes.has(t.id) ? openNotes.delete(t.id) : openNotes.add(t.id);
+                openNotes.has(t.id) ? openNotes.delete(t.id) : openMemo(t.id);
                 rerender();
             } }, '✎ 메모', (t.notes || []).length ? ` ${t.notes.length}` : ''),
             !t.done && el('span.todo-move',
@@ -210,7 +211,7 @@ export function todoBox(r) {
             (openNotes.has(t.id) || (t.notes || []).length) && !t.done ? notesBox(t) : null);
         rowMenu(node, () => [
             copyItem(() => copyTodo(t), '같은 글·날짜로 바로 아래에 할 일을 하나 더 만들어요'),
-            !t.done && { label: '✎ 메모', onclick: () => { openNotes.add(t.id); rerender(); } },
+            !t.done && { label: '✎ 메모', onclick: () => { openMemo(t.id); rerender(); } },
             '-',
             { label: '지우기', danger: true, onclick: () => del(t) },
         ], { skip: e => e.target.matches('input[type=text]') });

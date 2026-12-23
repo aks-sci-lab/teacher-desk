@@ -53,6 +53,18 @@ class LessonsCore(unittest.TestCase):
         rows = lessons.parse_lines("단원\t차시\t수업 내용\nⅠ. 물질\t1\t원소의 생성\n\t2\t주기율표")
         self.assertEqual(rows, [("Ⅰ. 물질", "원소의 생성"), ("Ⅰ. 물질", "주기율표")])
 
+    def test_paste_cells_with_line_breaks(self):
+        # 엑셀에서 줄을 바꾼 칸은 따옴표로 감싸여 옴 → 한 차시로 (12-23 눌러 보기)
+        rows = lessons.parse_lines('Ⅰ. 물질\t1\t"원소의 생성\n(우주 초기)"\n\t2\t"""별""의 진화"\n\t3\t주기율표')
+        self.assertEqual(rows, [("Ⅰ. 물질", "원소의 생성 (우주 초기)"), ("Ⅰ. 물질", '"별"의 진화'), ("Ⅰ. 물질", "주기율표")])
+
+    def test_class_without_progress_has_no_skipped(self):
+        cid = lessons.add_course(self.db, "통합과학", ["2-1", "2-3"])
+        ids = lessons.add_steps(self.db, cid, [("1", "가"), ("1", "나"), ("2", "다")])
+        lessons.mark(self.db, cid, "2-1", ids[0], day="2026-12-08")
+        c = lessons.course(self.db, cid)
+        self.assertEqual([c["skipped"].get(k, []) for k in ("2-1", "2-3")], [[], []])   # 아직 안 한 반은 '건너뜀'이 아님
+
     def test_progress_upto_and_undo(self):
         cid = lessons.add_course(self.db, "통합과학", ["2-1", "2-3"])
         ids = lessons.add_steps(self.db, cid, [("1", "가"), ("1", "나"), ("2", "다"), ("2", "라")])

@@ -175,20 +175,23 @@ function addForm() {
 }
 
 // 엑셀·한글 표 붙여 넣기: 읽은 줄을 먼저 보여 주고 [N개 담기]
-async function openPaste(text = '') {
+// fresh: 쪽지 표에서 왔음 → 지금 품의가 이미 넣은·결재 올린 것이면 새 품의에 담음(서버가 정함)
+async function openPaste(text = '', { fresh = false } = {}) {
     const ta = el('textarea.pm-paste', { rows: 6, placeholder: '엑셀·한글·견적서 표를 복사해 여기에 붙여 넣으세요 (Ctrl+V)\n품명·규격·수량·단가 칸이 있으면 알아서 맞춰요', value: text });
     const prev = el('div.pm-prev');
     const okBtn = el('button.btn.primary', { type: 'button', disabled: true }, '담기');
-    let rows = [];
+    let rows = [], stage = '';
     const read = guarded(async () => {
         rows = [];
         if (!ta.value.trim()) { clear(prev); okBtn.disabled = true; okBtn.textContent = '담기'; return; }
         try {
-            rows = (await api.post('/api/pumui/paste', { text: ta.value, preview: true })).rows;
+            const r = await api.post('/api/pumui/paste', { text: ta.value, preview: true, fresh });
+            rows = r.rows;
+            stage = r.fresh;
         } catch (e) {
             clear(prev, el('p.muted', e.message)); okBtn.disabled = true; return;
         }
-        clear(prev, el('table.pm-prev-t',
+        clear(prev, stage ? el('p.hint', `지금 품의는 '${stage}' 단계라 새 품의에 담아요`) : null, el('table.pm-prev-t',
             el('thead', el('tr', ...['품명', '규격', '수량', '단가', '금액'].map(h => el('th', h)))),
             el('tbody', ...rows.map(r => el('tr', el('td', r.name), el('td', r.spec), el('td.n', String(r.qty)),
                 el('td.n', r.price ? won(r.price) : el('span.warn', '단가 없음')), el('td.n', won(r.qty * r.price)))))));
@@ -199,11 +202,11 @@ async function openPaste(text = '') {
     const m = modal({ title: '엑셀 표 붙여 넣기', body: el('div.pm-paste-box', ta, prev),
         foot: [el('button.btn', { type: 'button', onclick: () => m.close() }, '취소'), okBtn] });
     okBtn.onclick = guarded(async () => {
-        const r = await api.post('/api/pumui/paste', { text: ta.value });
+        const r = await api.post('/api/pumui/paste', { text: ta.value, fresh });
         setState(r);
         m.close();
         draw();
-        toast(`${r.added.length}개를 담았어요`);
+        toast(r.started ? `새 품의를 시작해 ${r.added.length}개를 담았어요. 앞 품의는 그대로 있어요` : `${r.added.length}개를 담았어요`);
     });
     if (text) read(); else setTimeout(() => ta.focus(), 50);
 }
@@ -380,7 +383,7 @@ export async function newPumui() {
     }) } });
 }
 
-export const pastePumui = text => openPaste(text);
+export const pastePumui = text => openPaste(text, { fresh: true });
 
 // 예전 여는 길(찾기·쪽지 표 [🧾 품의로]) → 에듀파인 화면으로
 export async function openPumui() {

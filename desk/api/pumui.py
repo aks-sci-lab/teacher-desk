@@ -4,7 +4,8 @@
 - PATCH  /api/pumui                 : 제목·예산·개요·언제까지 {title, budget, summary, due}
 - POST   /api/pumui/items           : 물건 하나 더하기 {name, spec, unit, qty, price, ship, seller, url}
 - PATCH  /api/pumui/items/<id>      : 칸 고치기·순서(sort)·지우기/되돌리기(deleted)
-- POST   /api/pumui/paste           : 엑셀·한글 표 붙여 넣기 {text, preview?} — preview 면 읽은 줄만 돌려주고 넣지 않음
+- POST   /api/pumui/paste           : 엑셀·한글 표 붙여 넣기 {text, preview?, fresh?} — preview 면 읽은 줄만 돌려주고 넣지 않음.
+                                      fresh(쪽지 [품의로])면 지금 품의가 이미 넣은·결재 올린 것일 때 새 품의를 열어 담음 {started: 앞 품의 번호}
 - POST   /api/pumui/new             : 지금 품의를 끝내 두고 새 품의 → {undo: 끝낸 품의 번호}
 - POST   /api/pumui/reopen          : [되돌리기] {id}
 - GET    /api/pumui/table           : 엑셀·산출기초조사서에 붙일 탭 표 글
@@ -60,8 +61,12 @@ def post_pumui_paste(app, q, body):
     text = text_field(body.get("text"), "붙여 넣은 표", 100000, required=True)
     rows = pumui.parse_table(text)
     need(rows, "표에서 품명을 찾지 못했어요. 엑셀에서 품명·규격·수량·단가 칸을 골라 복사해 주세요")
+    # 쪽지 표는 다른 일이므로, 이미 에듀파인에 넣었거나 결재 올린 품의에 더하지 않음 (12-23 눌러 보기)
+    stage = pumui.current(app.db)["stage"]
+    fresh = bool(body.get("fresh")) and stage != "write"
     if body.get("preview"):
-        return {"rows": rows}
+        return {"rows": rows, "fresh": pumui.STAGE_NAMES.get(stage, stage) if fresh else ""}
+    started = pumui.new_draft(app.db) if fresh else None
     added = []
     try:
         for r in rows:
@@ -69,7 +74,7 @@ def post_pumui_paste(app, q, body):
     except ValueError as e:
         if not added:
             raise ApiError(400, str(e))
-    return {"added": added, **pumui.state(app.db)}
+    return {"added": added, "started": started, **pumui.state(app.db)}
 
 
 @api("POST", "/api/pumui/new")

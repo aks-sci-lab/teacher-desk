@@ -90,7 +90,9 @@ body:has(> #app.mdock-slid) #lm-msg .dock-rail-tab { background: var(--accent-so
 /* 보낸 사람 책갈피(msgdock.js): 이름 앞 두 글자 가로 동그라미 3개까지 + 나머지 '+N', 누르면 그 쪽지만 작은 창으로
    (디자인 F4: 예전 세로 글씨 책갈피는 없앰. 메신저 칸이 펼쳐져 있으면 숨김) */
 #mdock-marks { display: flex; flex-direction: row; flex-wrap: wrap; gap: var(--sp-1); padding: 0 var(--sp-1) var(--sp-1) 36px; }
-#mdock-marks:empty, body:has(> #app.mdock-slid) #mdock-marks { display: none; }
+#mdock-marks:empty { display: none; }
+/* 칸이 펼쳐지면 감추되 자리는 남김: 자리까지 없애면 💬 줄이 아래로 내려가 끌어온 파일을 놓을 곳이 달아남 (12-23) */
+body:has(> #app.mdock-slid) #mdock-marks { visibility: hidden; }
 .mdock-mark {
     position: relative; width: 32px; height: 32px; padding: 0;
     display: grid; place-items: center; border: 1.5px solid var(--accent); border-radius: var(--r-pill);

@@ -140,6 +140,10 @@ class SeteukTests(unittest.TestCase):
             seteuk.write(self.db, {}, self.sub, 2026, 2, "1-2", 9, ask=self.ask(["x"]))
         self.assertEqual(self.sent, [])
 
+    def test_label_name_drops_number(self):
+        for label, want in (("1 김가온", "김가온"), ("01번 김가온", "김가온"), ("김가온", "김가온"), ("12 이하늘", "12 이하늘"), (None, "")):
+            self.assertEqual(seteuk._label_name(label, 1), want)
+
     def test_neis_bytes(self):
         self.assertEqual(seteuk.neis_bytes("가나 a1."), 10)
         self.assertEqual(seteuk.neis_bytes("가\n나"), 8)
