@@ -89,3 +89,5 @@
 - hwpx 저장은 rhwp 가 XML 을 새로 씀(더 많이 바뀜). hwp 저장은 바꾼 문단만 바뀜 + `RhwpLineSegTags` 스트림 하나 더함 (DESIGN, 학교 교과협의록 4칸 고침: 본문 306 기록 중 7개만 바뀜).
 - (K1 12-14) 문단 위·아래 간격은 1pt = 200 으로 씀(`applyParaFormat` `spacingBefore`). 읽을 땐 0.9.2 `spacingBeforePx` 가 맞는 px, `spacingBefore` 는 두 배로 나옴, 0.9.1 은 …Px 없음 → `hanops.paraSpacePt`. 자간·장평은 일곱 언어 배열 `spacings`·`ratios` 로만, 범위는 엔진이 안 자름. `superscript`·`subscript`·정렬 `'distribute'` 는 저장 뒤 남음.
 - (K1) `deleteParagraph(sec, para)` 는 다음 문단 모양을 지키며 문단 하나를 지움. `deleteRange` 로 **표가 든 문단 끝**에서 다음 문단 끝까지 지우면 표가 통째로 사라지고, 빈 문단을 다음 문단과 합치면 지운 문단 모양이 남음. `getControlTextPositions(sec, para)` 는 글만 있는 문단이면 `[]`(빈 문단 지우기 전 확인).
+- (0.9.2, 12-24) **'글자처럼 취급'(treatAsChar) 표와 pageBreak 0 표는 쪽을 못 넘김** — 한 쪽보다 길면 엔진에서도 칸 상자 y 가 종이 밖(한컴에선 잘려 안 보임). `setTablePropertiesByPath` 로 `treatAsChar:false, textWrap:'TopAndBottom', pageBreak:2` 면 나뉘고 hwp·hwpx 저장 뒤에도 남음(`hwp/fitpages.js`).
+- (0.9.2, 12-24) `insertText` 는 **바로 앞 글자의 모양**을 따라감. 빨간 낱말을 바꿔도 줄 첫머리면 뒤 글 모양이 됨 → `getCharShapeRuns(InCellByPath)` 로 읽어 두고 `setCharShapeId(InCellByPath)` 로 되돌림(`hwp/writekeep.js`).

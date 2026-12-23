@@ -33,6 +33,20 @@ class DocLayoutTests(unittest.TestCase):
         self.assertEqual(sum(w), 1000)
         self.assertLess(w[0], w[1])
 
+    def test_words_not_broken_in_narrow_column(self):
+        rows = [["단계", "할 일"], ["사전 준비", "실험실 안전 점검과 준비물 확인을 하고 모둠마다 역할을 나누어 맡는다"]]
+        self.assertGreaterEqual(docwrite._col_widths(rows, docwrite.BODY_WIDTH)[0], 3300)
+        narrow = [["사전준비단계", "내용", "비고"], ["1", "가" * 30, "나" * 30]]
+        self.assertGreaterEqual(docwrite._col_widths(narrow, docwrite.BODY_WIDTH)[0], 7300)   # 여섯 자 낱말이 한 줄에
+
+    def test_long_table_may_cross_pages_and_column_aligns_together(self):
+        sec = lambda md: zipfile.ZipFile(io.BytesIO(docwrite.hwpx_bytes(md, title="t"))).read("Contents/section0.xml").decode("utf-8")   # noqa: E731
+        head = "제목\n\n| 월 | 할 일 |\n|---|---|\n"
+        short = sec(head + "| 3 | 준비 |\n| 4 | 실험실 안전 점검과 준비 |")
+        self.assertIn('treatAsChar="1"', short)
+        self.assertEqual(short.count('paraPrIDRef="6"'), 2)                              # '준비'도 같은 열과 함께 왼쪽
+        self.assertIn('treatAsChar="0"', sec(head + "| 3 | 실험실 안전 점검과 준비물 확인 |\n" * 40))   # 한컴에서 아래가 안 잘리게
+
 
 if __name__ == "__main__":
     unittest.main()
