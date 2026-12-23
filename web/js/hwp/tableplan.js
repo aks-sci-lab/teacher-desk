@@ -187,7 +187,7 @@ const int = (v, lo, hi) => { const n = Math.round(Number(v)); return Number.isFi
 // 줄·칸 번호(1부터): 표 밖이면 오류 (엉뚱한 줄을 고치지 않게)
 const pos = (v, max, what) => {
     const n = Math.round(Number(v));
-    if (!Number.isFinite(n) || n < 1 || n > max) throw new Error(`${what} ${v ?? '?'} 은 표에 없어요 (1~${max})`);
+    if (!Number.isFinite(n) || n < 1 || n > max) throw new Error(`이 표에는 ${v ?? '?'}번째 ${what}이 없어요 (${what}은 1~${max})`);
     return n;
 };
 

@@ -15,9 +15,11 @@ export function planHelper(ed, labelOf) {
         cells: () => map().entries,
         docMap: map,
         rev: () => ed.rev,
-        previewPlan: (m, plan) => { ed.flushTyping(); return previewPlan(ed.doc, m, plan); },
+        alive: () => !!ed.doc,   // 탭을 닫은 뒤의 옛 카드인지
+        previewPlan: (m, plan) => { if (!ed.doc) throw new Error('문서를 닫았어요'); ed.flushTyping(); return previewPlan(ed.doc, m, plan); },
         // → { done, rev } 또는 { done: 0, error }. 하나라도 안 되면 통째로 안 함(Editor.change 가 스냅숏으로 되돌림)
         applyPlan: (m, plan) => {
+            if (!ed.doc) return { done: 0, closed: true };
             ed.flushTyping();
             let r = null;
             try { ed.change(() => { r = runPlan(ed.doc, m, plan); }); } catch (e) { return { done: 0, error: e.message || String(e) }; }

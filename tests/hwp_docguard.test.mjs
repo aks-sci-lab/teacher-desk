@@ -1,7 +1,7 @@
 // AI 가 양식을 채운 계획 살피기 (web/js/hwp/docguard.js, 2026-12-24 점검 4·5·7번) — 가짜 문서 지도만
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { lostLines, restore, risky, doubtful, deletedText, nameOf, groupsOf, plainNote } from '../web/js/hwp/docguard.js';
+import { lostLines, restore, risky, doubtful, deletedText, nameOf, groupsOf, plainNote, oldNames } from '../web/js/hwp/docguard.js';
 
 function docOf(spec) {   // 글 = 본문 줄, 배열 = 표
     const entries = [], tables = [];
@@ -59,4 +59,20 @@ test('제목별 묶음과, 예시 표에서 안 고른 칸', () => {
 test('줄 지우기: 글이 든 줄이면 그 글을 알려 줌', () => {
     assert.equal(deletedText(map, { table: 'T1', op: 'delete_rows', from: 3, to: 3 }), '역사 신문 / 신문 구성의 충실성');
     assert.equal(deletedText(map, { table: 'T1', op: 'add_rows', after: 3 }), '');
+});
+
+test('이름·값이 번갈아 있는 양식은 바로 왼쪽 이름으로 (2차 점검 C6)', () => {
+    const f = docOf([[['성명', '', '연락처', ''], ['소속', '', '담당 과목', '']]]);
+    assert.deepEqual([2, 4, 8].map(id => nameOf(f, f.entries[id - 1])), ['성명 · 2칸', '연락처', '담당 과목']);
+});
+
+test('확인할 점의 T3·items 같은 안쪽 말은 우리말로', () => {
+    assert.equal(plainNote(map, 'T1의 items 는 2곳, T9 는 없음'), '「1. 평가 계획」 표의 넣을 글 는 2곳, T9 는 없음');
+});
+
+test('바꾼 이름이 문서 다른 곳에 옛 이름으로 남으면 알려 줌 (2차 점검 C2)', () => {
+    const f = docOf([[['영역', '비율'], ['탐구 보고서', '30%']], [['영역', '기준'], ['탐구 보고서', '근거가 타당함'], ['에너지 탐구 보고서', '이미 바뀜']]]);
+    const got = oldNames(f, [{ id: 3, cell: f.entries[2], text: '에너지 탐구 보고서' }]);
+    assert.deepEqual(got.map(x => [x.old, x.left.map(e => e.id)]), [['탐구 보고서', [7]]]);
+    assert.deepEqual(oldNames(f, [{ id: 3, cell: f.entries[2], text: '(확인 필요)' }]), []);
 });

@@ -7,6 +7,7 @@ import { api } from '../api.js';
 import { el, toast, guarded, modal, askConfirm } from '../ui.js';
 import { openUploadPick } from '../uploadpick.js';
 import { setTabSource } from '../memoctx.js';
+import { store } from '../store.js';
 
 const KIND = { written: '지필', perf: '수행' };
 const OWNER = { me: '내가 다', split: '나눠서', other: '공동 교사만' };
@@ -14,8 +15,9 @@ const isHwp = name => /\.hwpx?$/i.test(name || '');
 
 // AI 에게 보낼 계획서 표 글 (학생 이름 없음)
 export function planText({ subject, plan, areas }) {
+    const me = String(store.settings?.teacher_name || '').trim();
     const head = `${subject.name} ${plan.year}학년도 ${plan.term}학기 평가계획`
-        + ` (${[subject.grade, subject.classes, subject.teachers ? `공동 교사 ${subject.teachers}` : ''].filter(Boolean).join(', ')})`;
+        + ` (${[subject.grade, subject.classes, me ? `담당 교사 ${me}` : '', subject.teachers ? `공동 교사 ${subject.teachers}` : ''].filter(Boolean).join(', ')})`;
     const total = Math.round(areas.reduce((n, a) => n + Number(a.ratio || 0), 0) * 10) / 10;
     const rows = areas.map(a => [`${a.label}${a.title ? ` ${a.title}` : ''}`, KIND[a.kind], `${a.ratio}%`, a.when_text || '(확인 필요)',
         a.method || '', a.owner === 'me' ? OWNER.me : a.owner === 'split' ? `나눠서(나 ${[a.my_classes, a.my_items].filter(Boolean).join(' · ') || '내 몫'}, ${a.teacher || '공동 교사'})` : `${a.teacher || '공동 교사'} 담당`].join(' | '));
@@ -24,7 +26,7 @@ export function planText({ subject, plan, areas }) {
 }
 
 const TASK = '이 평가계획 표로 학교 평가계획서 양식을 올해 것으로 만들어 줘. 평가 영역·반영 비율·시기·방법 칸이 비어 있으면 채우고, '
-    + '작년 값이 들어 있으면 올해 값으로 바꿔. 학년도·학기·과목도 맞춰. 표에서 비어 있는 값(방법 등)과 표에 없는 내용(성취기준·채점 기준 등)이 든 칸은 지금 글 그대로 두고 고르지 마.';
+    + '작년 값이 들어 있으면 올해 값으로 바꿔. 학년도·학기·과목·담당 교사도 맞춰. 평가 영역 이름이 바뀌면 문서의 다른 표·글에 있는 옛 이름도 모두 새 이름으로 바꿔. 표에서 비어 있는 값(방법 등)과 표에 없는 내용(성취기준·채점 기준 등)이 든 칸은 지금 글 그대로 두고 고르지 마.';
 
 async function openForm(name, bytes, data) {
     const { openHwpEditor } = await import('./hwpedit.js');

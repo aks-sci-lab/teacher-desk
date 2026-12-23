@@ -11,7 +11,7 @@ import threading
 from datetime import date
 from pathlib import Path
 
-from . import ai, docmaterials, docmeta, docwrite, folderdoc, gongmun
+from . import ai, docmaterials, docmeta, docput, docwrite, folderdoc, gongmun
 
 MAX_TOKENS = 8000        # 긴 계획서가 4,096 에서 끊겼음 (2026-12-24). 이 PC 의 작은 AI 는 절반
 SRC_LOCAL, SRC_CLI = 3000, 16000
@@ -25,12 +25,13 @@ SHAPE = """[글 모양] 문서에 그대로 들어갈 글만 쓴다. "초안을 
 - 날짜 '2026. 12. 10.(목)', 시간 '14:00', 금액 '1,000원'. 자료의 표에 있는 달·시간·수는 빠뜨리지 말고 표로 옮긴다.
 - 자료에 없는 날짜·숫자·이름은 지어내지 말고 '(확인 필요)' 라고 쓴다. 통째로 모르는 항목·표는 만들지 않는다('(확인 필요)' 는 꼭 있어야 할 곳에만).
 - 안건·차시처럼 번호가 이어지는 내용은 자료에 있는 것을 빠뜨리지 않는다. 이 일과 관계없는 자료의 내용은 쓰지 않는다.
-- '제공된 자료에는 없음'처럼 자료 사정이나 쓰는 과정을 말하는 글은 문서에 쓰지 않는다. 같은 말을 되풀이하지 않는다."""
+- '제공된 자료에는 없음'처럼 자료 사정이나 쓰는 과정을 말하는 글은 문서에 쓰지 않는다. 같은 말을 되풀이하지 않는다.
+- """ + docmeta.HIDDEN
 
 # (이름, 알아보는 말, 짜임). 위에서부터 먼저 맞는 것
 KINDS = (
     ("회의록", re.compile(r"회의록|협의록"), "첫머리에 일시·장소·참석자·안건을 | 항목 | 내용 | 표로. 큰 제목: 협의 내용(안건마다 ### 로 나눔) · 결정 사항 · 할 일(담당·기한 표)."),
-    ("가정통신문", re.compile(r"통신문|안내문"), "학부모께 드리는 글. 인사 한두 문장(높임말 문장으로) → 일시·장소·대상·방법을 표로 → 큰 제목 '안내 사항'·'협조 사항' → 끝에 날짜와 '○○학교장'. 어려운 말은 풀어 쓴다."),
+    ("가정통신문", re.compile(r"통신문|안내문"), "학부모께 드리는 글. 인사 한두 문장(높임말 문장으로) → 일시·장소·대상·방법을 표로 → 큰 제목 '안내 사항'·'협조 사항' → 끝에 날짜와 '[내 정보]의 학교 이름 + 장'(모르면 '○○학교장'). 어려운 말은 풀어 쓴다."),
     ("한 장 요약", re.compile(r"요약"), "A4 한 쪽(표까지 모두 합쳐 700자 안쪽, 표는 6줄까지)을 절대 넘기지 않게. 큰 제목 2~3개, 항목마다 한 줄, 날짜·담당·할 일은 표 하나로."),
     ("회신", re.compile(r"회신"), "묻거나 부탁한 것에 차례대로 답하는 짧은 문서. 큰 제목 1~3개, 군더더기 없이 한 쪽 안쪽."),
     ("보고서", re.compile(r"보고"), "큰 제목: 개요(목적·기간·대상·장소를 표로) · 추진 내용 · 결과(수는 표로) · 평가 및 개선할 점. 자료가 짧으면 큰 제목을 줄인다."),
@@ -118,12 +119,13 @@ def write(db, config, out_dir, task, src=None, files=None, attachments=(), today
         info = {}
         extra = docmaterials.text(db, config, paths, ask_for, attachments, info)
         materials = "\n\n".join(x for x in (source, extra) if x) or "(없음 — 아는 사실이 없으니 칸을 만들고 '(확인 필요)' 로 남긴다)"
-        today = f"{today or date.today():%Y-%m-%d}"
+        today_day = today or date.today()
+        today = f"{today_day:%Y-%m-%d}"
         gian = gongmun.is_gian(re.sub(r"「[^」]*」", " ", task))
         if gian:
             prompt = gongmun.GIAN_INSTRUCTION.format(today=today, task=task, materials=materials)
         else:
-            prompt = "\n".join((f'[문서 쓰기] 오늘은 {today}이다. 교사가 할 일: "{task}"', SHAPE, shape_for(task), "", "참고 자료:", materials))
+            prompt = "\n".join((f'[문서 쓰기] 오늘은 {today}이다. 교사가 할 일: "{task}"', SHAPE, shape_for(task), "", "[내 정보] (학교 이름·내 이름이 들어갈 자리에만 쓴다)", docput.my_info(config, today_day), "", "참고 자료:", materials))
         model = ai.pick_model(config)
         text = ai.ask(config["ai_base"], model, ai.mask_names(prompt, names), timeout=300, system=folderdoc.DRAFT_SYSTEM,
                       max_tokens=MAX_TOKENS // 2 if local else MAX_TOKENS, db=db)
