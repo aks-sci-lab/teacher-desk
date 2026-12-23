@@ -33,10 +33,13 @@ PEOPLE_ASK = re.compile(r"명단|누구|누가|교사|선생님|담당|몇\s*명
 PERSONAL_NAME = re.compile(r"자기\s*평가|상담|생활\s*기록|학생부|세특|세부\s*능력|행동\s*특성|성적|명렬|학생\s*명부|개인\s*정보|"
                            r"가정\s*환경|건강\s*(조사|기록)|학생\s*(정보|카드|명단)|출결")
 PERSONAL_ASK = re.compile(r"학생|자기\s*평가|상담|학번|성적|세특|생활\s*기록|학생부|명렬|개인\s*자료|출결")
-# '상담'이 들었어도 학생 정보가 아닌 문서: 학교 전체 계획·안내·결과 보고 (12-24 3차 점검 B2). 기록·명단이면 아님
-COUNSEL_PLAN = re.compile(r"상담.*(계획|안내|운영|결과\s*보고|보고서|연수|홍보|일정)")
-COUNSEL_RECORD = re.compile(r"기록|일지|명단|명부|대장|카드|신청|대상|내용|학생별|개인|사례|반별|현황|\d\s*번")
+# '상담'이 들었어도 학생 정보가 아닌 문서: 학교 전체 계획·안내만 (12-24 3차 점검 B2). 결과 보고·기록·명단은 학생 이야기가 있을 수 있어 아님 (4차 점검 1)
+COUNSEL_PLAN = re.compile(r"상담.*(계획|안내)")
+COUNSEL_RECORD = re.compile(r"결과|보고|요약|정리|후기|기록|일지|명단|명부|대장|카드|신청|대상|내용|학생별|개인|사례|반별|현황|\d\s*번")
 COUNSEL_FIELD = re.compile(r"상담\s*(학생|내용|기록)\s*[:：|\t\n]|학생\s*(성명|이름|명)|성\s*명|학번")   # 한 학생의 상담을 적은 글
+ONE_STUDENT = re.compile(r"([가-힣]{2,4})\s?(?:학생|군|양|어머니|아버지|어머님|아버님)(?![가-힣]{2})")
+HIDDEN_STUDENT = re.compile(r"[○◯〇●*]{1,3}\s?(?:학생|군|양)(?![가-힣]{2})")   # '김○○ 학생'
+STORY = re.compile(r"호소|힘들|갈등|다툼|따돌림|교우|우울|불안|자해|자살|가정\s*(?:형편|불화|폭력)|이혼|친구\s*(?:문제|관계)|진로\s*고민|성적\s*고민|상담(?:함|했|하였|받)")
 ALL_YEARS = re.compile(r"모든\s*(해|학년도)|전체\s*학년도|지난\s*(해|학년도)\s*(자료|것)?도|예전\s*(자료|것)|작년\s*(자료|것)?도|"
                        r"(해|학년도|연도)\s*(상관|관계)\s*없이")
 STUDENT_ID = re.compile(r"(?<!\d)[1-3]\d{4}(?!\d)")   # 학번 10101 ~ 31035 모양
@@ -142,11 +145,20 @@ def old_set(db, paths, this_year=None, years=None):
 
 # ---------------- 학생 개인 자료 ----------------
 def counsel_plan(path, text, names):
-    """'학부모 상담 주간 운영 계획' 처럼 이름의 '상담'만 걸리고 글에 학생이 없는 문서인지. 헷갈리면(못 읽은 글·아는 학생 이름·학번이 하나라도) 아님."""
+    """'학부모 상담 주간 운영 계획' 처럼 이름의 '상담'만 걸리고 글에 학생이 없는 문서인지. 헷갈리면(못 읽은 글·학생으로 보이는 이름이나 학번이 하나라도) 아님."""
     p, text = Path(path), text or ""
     return bool(COUNSEL_PLAN.search(p.stem) and not COUNSEL_RECORD.search(str(p)) and not PERSONAL_NAME.search(str(p).replace("상담", ""))
                 and text.strip() and names and not any(n and len(n) >= 2 and n in text for n in names)
-                and not STUDENT_ID.search(text) and not COUNSEL_FIELD.search(text))
+                and not STUDENT_ID.search(text) and not COUNSEL_FIELD.search(text)
+                and not _one_student(text))
+
+
+def _one_student(text):
+    """이 PC 가 모르는 학생이라도 '○○○ 학생'이 한 번이라도 있거나, 이름 같은 말과 상담 이야기가 한 줄에 있는지."""
+    from . import privacynames
+    if HIDDEN_STUDENT.search(text) or any(privacynames._looks_name(m.group(1), True) for m in ONE_STUDENT.finditer(text)):
+        return True
+    return any(STORY.search(line) and any(privacynames._split(w, False) for w in re.findall(r"[가-힣]{3,}", line)) for line in text.split("\n"))
 
 
 def is_personal(path, text, names=()):
