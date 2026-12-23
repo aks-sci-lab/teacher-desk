@@ -1596,8 +1596,7 @@ class Editor {
             const hit = this.pageAtClient(lastEv.clientX, lastEv.clientY);
             if (!hit) return;
             const pos = C.hit(this.doc, hit.page, hit.x, hit.y);
-            if (pos && BL.dragTo(this, this.anchor, pos)) return;   // 0.6.117 다른 칸으로 끌면 칸 블록 (한글처럼)
-            if (this.cellBlock) { this.cellBlock = null; BL.draw(this); }
+            if (BL.dragStep(this, this.anchor, pos, hit)) return;   // 0.6.117 다른 칸으로 끌면 칸 블록 (한글처럼), 표 밖으로 나가도 그대로
             if (!pos || !S.sameContainer(this.anchor, pos) || C.same(this.caret, pos)) return;
             this.caret = pos;
             this.drawSelection();

@@ -52,8 +52,31 @@ export const clear = ed => { if (ed.cellBlock) set(ed, null); };
 export function dragTo(ed, anchorPos, pos) {
     const a = cellOf(anchorPos), p = cellOf(pos);
     if (!a || !p || a.table !== p.table || a.idx === p.idx) return false;
-    const b = B.span(ed.doc, a.table, a.idx, p.idx);
+    return spanTo(ed, a, p.idx);
+}
+
+// 끌기 한 걸음 (12-23 선생님 "셀 선택 좀 더 자연스럽게"): 블록이 생긴 뒤엔 표 밖·칸 사이·표 속 표로 나가도 블록이 안 사라지고
+// 마우스에 가장 가까운 칸까지 (한컴처럼). 시작 칸으로 돌아오면 그 칸 글자 고르기로. 처리했으면 true
+export function dragStep(ed, anchorPos, pos, hit) {
+    if (pos && dragTo(ed, anchorPos, pos)) return true;
+    if (!ed.cellBlock) return false;
+    const a = cellOf(anchorPos), p = cellOf(pos);
+    if (!a || (p && p.table === a.table)) { ed.cellBlock = null; draw(ed); return false; }
+    let best = null, bd = Infinity;
+    for (const k of B.tableCells(ed.doc, a.table)) for (const r of k.boxes) {
+        if (r.page !== hit.page) continue;
+        const dx = Math.max(r.x - hit.x, 0, hit.x - r.x - r.w), dy = Math.max(r.y - hit.y, 0, hit.y - r.y - r.h);
+        if (dx * dx + dy * dy < bd) { bd = dx * dx + dy * dy; best = k; }
+    }
+    if (best) spanTo(ed, a, best.cellIdx);
+    return true;
+}
+
+function spanTo(ed, a, idx) {
+    const b = B.span(ed.doc, a.table, a.idx, idx);
     if (!b) return false;
+    const o = ed.cellBlock?.b;
+    if (o && o.table === b.table && o.r1 === b.r1 && o.r2 === b.r2 && o.c1 === b.c1 && o.c2 === b.c2) return Object.assign(o, { er: b.er, ec: b.ec }), true;   // 같은 블록이면 다시 안 그림 (빠르게 끌 때 깜빡임 없게)
     ed.cellBlock = { b, mode: 2 };
     ed.caret = null;
     ed.drawSelection(); ed.drawCaret();
@@ -70,7 +93,8 @@ function refit(ed) {
         const cells = B.tableCells(ed.doc, cb.b.table);
         if (!cells.length) throw new Error('표 없음');
         const { rows, cols } = B.size(ed.doc, cb.b);
-        const r = { ...cb.b, r1: Math.min(cb.b.r1, rows - 1), r2: Math.min(cb.b.r2, rows - 1), c1: Math.min(cb.b.c1, cols - 1), c2: Math.min(cb.b.c2, cols - 1) };
+        const r = { ...cb.b, r1: Math.min(cb.b.r1, rows - 1), r2: Math.min(cb.b.r2, rows - 1), c1: Math.min(cb.b.c1, cols - 1), c2: Math.min(cb.b.c2, cols - 1),
+            ar: Math.min(cb.b.ar, rows - 1), ac: Math.min(cb.b.ac, cols - 1), er: Math.min(cb.b.er ?? 0, rows - 1), ec: Math.min(cb.b.ec ?? 0, cols - 1) };
         cb.b = B.normalize(cells, r);
         return cb.b;
     } catch { ed.cellBlock = null; return null; }
@@ -79,12 +103,18 @@ function refit(ed) {
 export function draw(ed) {
     ed.pane?.querySelectorAll('.hwp-cblock').forEach(n => n.remove());
     const b = ed.cellBlock && ed.doc && ed.pageCache ? refit(ed) : null;
+    ed.wrap?.classList.toggle('cblocking', !!b);   // 블록 동안엔 글 칸 표시(마우스 올림·지금 칸 테두리)를 숨김
     // 고른 칸 수는 왼쪽 [표] 묶음 이름 옆에 (선생님 12-15 "메뉴 파편화" — 칸 위에 뜨던 작은 막대를 없애고 표 일은 [표] 묶음·오른쪽 클릭 두 곳만)
     if (ed.blockCount) ed.blockCount.textContent = b ? `${B.count(ed.doc, b)}칸 고름` : '';
     if (!b) { if (ed.fillPop?.box.isConnected) ed.fillPop.close(); return; }
+    // 12-23 선생님 "셀 선택 좀 더 자연스럽게": 칸마다 테두리를 따로 그리지 않고, 쪽마다 한 겹(.hwp-cblock, 투명도는 겹 전체에)에
+    // 칸 조각을 0.5px 씩 겹쳐 깔아 이음매 없는 옅은 한 덩어리로 — 겹친 곳도 진해지지 않고 표 선이 비쳐 보임 (엑셀 편집기 고른 범위와 같은 색)
+    const layers = new Map();
     for (const x of B.boxes(ed.doc, b)) {
         const inner = ed.pageCache[x.page]?.inner;
-        if (inner) inner.append(el('div.hwp-cblock', { style: `left:${x.x}px;top:${x.y}px;width:${x.w}px;height:${x.h}px` }));
+        if (!inner) continue;
+        if (!layers.has(x.page)) layers.set(x.page, inner.appendChild(el('div.hwp-cblock')));
+        layers.get(x.page).append(el('i', { style: `left:${x.x - 0.5}px;top:${x.y - 0.5}px;width:${x.w + 1}px;height:${x.h + 1}px` }));
     }
 }
 
@@ -114,7 +144,7 @@ export function fillMenu(ed, near) {
     const cur = now.fillType && now.fillType !== 'none' ? String(now.fillColor || '') : null;
     let at = near?.isConnected && near.offsetParent ? near : null;
     if (!at) {
-        const rs = [...ed.pane.querySelectorAll('.hwp-cblock')].map(n => n.getBoundingClientRect());
+        const rs = [...ed.pane.querySelectorAll('.hwp-cblock i')].map(n => n.getBoundingClientRect());
         at = rs.length ? { left: Math.min(...rs.map(r => r.left)), top: Math.min(...rs.map(r => r.top)), bottom: Math.max(...rs.map(r => r.bottom)) } : null;
     }
     ed.fillPop = COL.colorPop(at, { title: '칸 배경색', list: COL.FILL, none: '색 없음', current: cur, back: () => ed.desk,
