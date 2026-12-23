@@ -107,7 +107,8 @@ def lessons_step_del(app, q, body, sid):
 @api("POST", "/api/lessons/steps/restore")
 def lessons_step_restore(app, q, body):
     lessons.ensure_schema(app.db)
-    return {"id": _run(lessons.restore_step, app.db, body.get("saved"))}
+    sid, lost = _run(lessons.restore_step, app.db, body.get("saved"))
+    return {"id": sid, "lost": lost}
 
 
 @api("POST", r"/api/lessons/steps/(\d+)/move")

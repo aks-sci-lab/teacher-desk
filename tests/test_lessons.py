@@ -88,6 +88,27 @@ class LessonsCore(unittest.TestCase):
         self.assertEqual(st[1]["links"][0]["title"], "구글 슬라이드")
         self.assertIn(st[1]["id"], lessons.course(self.db, cid)["done"]["2-1"])
 
+    def test_restore_keeps_folder_file(self):
+        # 12-23 고침: 지웠다 되돌리면 업무 폴더 파일이 말없이 사라지던 것
+        cid = lessons.add_course(self.db, "물리", [])
+        (a,) = lessons.add_steps(self.db, cid, [("", "가")])
+        lessons.add_file(self.db, a, "수업/물리/1차시.hwp")
+        lessons.add_link(self.db, a, "https://youtu.be/xyz")
+        saved = lessons.delete_step(self.db, a)
+        sid, lost = lessons.restore_step(self.db, saved)
+        links = lessons.course(self.db, cid)["steps"][0]["links"]
+        self.assertEqual(([l["kind"] for l in links], [l["url"] for l in links][0], lost), (["file", "video"], "수업/물리/1차시.hwp", 0))
+        saved = lessons.delete_step(self.db, sid)
+        saved["links"].append({"kind": "file", "url": "../밖.hwp", "title": ""})   # 되살릴 수 없는 것은 세어 알려 줌
+        self.assertEqual(lessons.restore_step(self.db, saved)[1], 1)
+
+    def test_parse_lines_date_time_page_heads(self):
+        # 12-23 검토: '교과서 쪽'·'날짜, 시간' 머리줄과 날짜 칸이 차시·단원으로 읽히던 것
+        rows = lessons.parse_lines("단원\t교과서 쪽\t차시 내용\n1. 물질\t12~15\t원자 모형\n"
+                                   "날짜\t시간\t단원\t내용\n3/4\t2교시\t1. 물질\t분자\n3월 5일(수)\t9:00\t2. 힘\t뉴턴\n"
+                                   "2026-03-06\tp.20\t2. 힘\t가속도")
+        self.assertEqual(rows, [("1. 물질", "원자 모형"), ("1. 물질", "분자"), ("2. 힘", "뉴턴"), ("2. 힘", "가속도")])
+
     def test_links_only_http(self):
         cid = lessons.add_course(self.db, "물리", [])
         (sid,) = lessons.add_steps(self.db, cid, [("", "가")])
