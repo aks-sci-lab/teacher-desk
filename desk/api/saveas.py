@@ -77,7 +77,7 @@ def post_hwpedit_saveas(app, q, body):
     if not r["ok"]:
         return r
     applog.event("hwpedit", "다른 폴더에 저장", **hwp._loss_log(body), ext=ext, size=len(data))
-    return hwp._start_doc(app, {}, r, data, ext)
+    return {**hwp._start_doc(app, {}, r, data, ext), **hwp._broken(data, ext)}
 
 
 @api("POST", "/api/xlsxedit/saveas")

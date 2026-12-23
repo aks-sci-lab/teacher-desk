@@ -9,9 +9,9 @@ import io
 import re
 import zipfile
 import xml.etree.ElementTree as ET
-from xml.sax.saxutils import escape
 
 from . import safezip, xlsx, xlsxformula, xlsxlayout, xlsxprint, xlsxstyle
+from .cleantext import escape
 from .xlsx import NS, XlsxError, _text, col_index
 
 MAX_EDIT_ROWS = 2000

@@ -11,8 +11,8 @@
 
 import re
 import xml.etree.ElementTree as ET
-from xml.sax.saxutils import escape
 
+from .cleantext import escape
 from .xlsx import NS, THEME, _tint
 
 BUILTIN_FMTS = {0: "General", 1: "0", 2: "0.00", 3: "#,##0", 4: "#,##0.00", 9: "0%", 10: "0.00%", 11: "0.00E+00",

@@ -14,15 +14,15 @@ import io
 import re
 import zipfile
 import xml.etree.ElementTree as ET
-from xml.sax.saxutils import escape
 
-from . import safezip
+from . import cleantext, safezip
+from .cleantext import escape
 
 
 def parse_blocks(text):
     """초안 글 → [(종류, 내용)] 종류: h1 h2 h3 li li2 li3 note p table."""
     blocks, table = [], None
-    for raw in (text or "").splitlines():
+    for raw in cleantext.lines(text):
         line = raw.rstrip()
         s = line.strip()
         if s.startswith("|") and s.endswith("|") and len(s) > 1:

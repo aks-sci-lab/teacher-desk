@@ -6,8 +6,9 @@
 """
 
 import re
-from xml.sax.saxutils import escape, unescape
+from xml.sax.saxutils import unescape
 
+from .cleantext import escape
 from .xlsx import XlsxError, col_index
 from .xlsxrefshift import MAX_COL, MAX_ROW, col_letter, move, move_span, shift_formula, shift_sqref
 

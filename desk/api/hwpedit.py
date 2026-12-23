@@ -11,6 +11,7 @@
 from ..server import *  # noqa: F401,F403  공통 도우미(need·text_field·api 등)와 기능 모듈
 import threading
 
+from .. import cleantext
 from .files import _folderdoc_dir
 
 EDIT_EXTS = (".hwp", ".hwpx")
@@ -264,9 +265,17 @@ def post_hwpedit_save(app, q, body):
     data = hwp_data(body, ext)
     with _SAVE_LOCK:   # 이름 고르기~파일 쓰기를 한 번에 하나씩 (연달아 저장해도 같은 이름·임시 파일이 겹치지 않게, 리뷰 반영)
         if body.get("doc") and not body.get("as_form"):
-            return _save_doc(app, body, name, ext, data)
+            return {**_save_doc(app, body, name, ext, data), **_broken(data, ext)}
         r = _save_locked(app, body, name, ext, data)
-        return r if body.get("as_form") else _start_doc(app, body, r, data, ext)
+        return {**(r if body.get("as_form") else _start_doc(app, body, r, data, ext)), **_broken(data, ext)}
+
+
+def _broken(data, ext):
+    """2026-12-24 글자 묶음이 깨진 문단 수(한컴에서 안 열릴 수 있음) → 저장은 하고 화면이 알림, 기록엔 개수만."""
+    n = cleantext.hwp_broken(data) if ext == ".hwp" else 0
+    if n:
+        applog.event("hwpedit", "저장한 글에 깨진 문단", level="warn", count=n)
+    return {"broken": n} if n else {}
 
 
 LOSS_CODE = re.compile(r"^[A-Za-z]{1,40}$")

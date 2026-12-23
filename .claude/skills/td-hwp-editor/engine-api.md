@@ -91,3 +91,4 @@
 - (K1) `deleteParagraph(sec, para)` 는 다음 문단 모양을 지키며 문단 하나를 지움. `deleteRange` 로 **표가 든 문단 끝**에서 다음 문단 끝까지 지우면 표가 통째로 사라지고, 빈 문단을 다음 문단과 합치면 지운 문단 모양이 남음. `getControlTextPositions(sec, para)` 는 글만 있는 문단이면 `[]`(빈 문단 지우기 전 확인).
 - (0.9.2, 12-24) **'글자처럼 취급'(treatAsChar) 표와 pageBreak 0 표는 쪽을 못 넘김** — 한 쪽보다 길면 엔진에서도 칸 상자 y 가 종이 밖(한컴에선 잘려 안 보임). `setTablePropertiesByPath` 로 `treatAsChar:false, textWrap:'TopAndBottom', pageBreak:2` 면 나뉘고 hwp·hwpx 저장 뒤에도 남음(`hwp/fitpages.js`).
 - (0.9.2, 12-24) `insertText` 는 **바로 앞 글자의 모양**을 따라감. 빨간 낱말을 바꿔도 줄 첫머리면 뒤 글 모양이 됨 → `getCharShapeRuns(InCellByPath)` 로 읽어 두고 `setCharShapeId(InCellByPath)` 로 되돌림(`hwp/writekeep.js`).
+- (0.9.2, 12-24) **글 넣는 함수는 제어 글자를 그대로 받아 hwp 저장 때 깨짐**(1~8·11·12·14~23번은 뒤 7글자를 먹고 한컴에서 안 열림, hwpx 는 그 글자만 빠짐) → `loadRhwp` 가 `guardText` 로 감쌈. node 시험에서 엔진을 직접 부르면 안 감싸지니 `guardText(HwpDocument)` 를 먼저. `createTable` 기본은 pageBreak 0(쪽을 못 넘김) → 만든 뒤 `letSplit`.

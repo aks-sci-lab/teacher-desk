@@ -45,3 +45,15 @@ export function fitTables(doc, all, names) {
     }
     return n;
 }
+
+// 새로 만든 표는 처음부터 '쪽 경계에서 나눔'으로 (엔진 기본값은 '나누지 않음'이라 줄이 늘면 종이 밖으로 나감)
+export function letSplit(doc, sec, para, ctrl) {
+    try { doc.setTablePropertiesByPath(sec, para, pathOf({ prefix: [], ctrl }), J({ pageBreak: 2 })); } catch { /* 옛 엔진이면 그대로 */ }
+}
+
+// 커서가 든 표(안쪽 표면 바깥 표) 하나만: 칸에 여러 줄·표를 붙여 넣은 뒤 (편집기 typeText·hwpclip.js fill)
+export function fitAt(doc, pos) {
+    if (!pos?.cell) return 0;
+    const t = { name: 'at', prefix: [], sec: pos.sec, para: pos.cell.pp, ctrl: pos.cell.path[0].controlIndex };
+    return fitTables(doc, [t], new Set(['at']));
+}

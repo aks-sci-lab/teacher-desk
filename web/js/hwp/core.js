@@ -2,6 +2,9 @@
 // 칸 = 본문 문단 하나, 또는 표 칸 하나(칸 안 문단 여러 개). 안쪽에 표가 든 칸은 글 문단 하나씩.
 // 화면(DOM)을 쓰지 않아 node 로도 시험합니다 (tests/hwpedit-core.test.mjs).
 
+import { cleanText, guardText } from './cleantext.js';
+import { letSplit } from './fitpages.js';
+
 const J = JSON.stringify;
 export const PX_TO_HWPUNIT = 75;   // 96dpi 화면 1px = 7200/96 HWPUNIT
 
@@ -158,6 +161,7 @@ const oneLine = t => t.replace(/\s*\n\s*/g, ' ');
 
 // 칸 글을 새 글로. 본문 문단은 줄마다 새 문단(0.6.54), '문단 n' 은 한 줄(줄바꿈은 띄어쓰기로), 표 칸은 줄마다 문단
 export function writeSlot(doc, s, text) {
+    text = cleanText(text);
     if (s.kind === 'para') {
         // 0.6.54 여러 줄이면 첫 줄은 이 문단, 나머지는 바로 아래 새 문단으로 (빈 문서에 글 쓰기, Shift+Enter)
         const [first, ...more] = text.replace(/\r/g, '').split('\n');
@@ -319,7 +323,9 @@ export const TABLE = {
     },
     newTable(doc, s, rows = 3, cols = 3) {
         if (s.kind !== 'para') throw new Error('본문 줄을 누른 뒤 표를 넣으세요 (그 줄 끝에 생깁니다)');
-        return check(doc.createTable(s.sec, s.para, doc.getParagraphLength(s.sec, s.para), rows, cols));
+        const made = check(doc.createTable(s.sec, s.para, doc.getParagraphLength(s.sec, s.para), rows, cols));
+        letSplit(doc, s.sec, made.paraIdx, made.controlIdx);
+        return made;
     },
 };
 
@@ -746,6 +752,7 @@ export function loadRhwp(progress = () => {}) {
         if (hash !== RHWP_WASM_SHA256) throw new Error('받은 한글 엔진 파일이 예상과 달라 쓰지 않았습니다 (지문 불일치).');
         progress('한글 엔진 준비 중…');
         await mod.default({ module_or_path: bytes });
+        guardText(mod.HwpDocument);   // 안 보이는 글자가 hwp 를 망가뜨리지 않게 (cleantext.js)
         return mod;
     })();
     loading.catch(() => { loading = null; });

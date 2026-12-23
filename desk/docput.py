@@ -18,7 +18,7 @@ import re
 import threading
 from datetime import date
 
-from . import ai, docmaterials, docmeta
+from . import ai, cleantext, docmaterials, docmeta
 
 MAX_ITEMS = 200          # 예전 60: 81곳인 양식 뒤쪽이 말없이 빠졌음(12-24 점검 4번). 넘거나 답이 잘리면 more → 화면이 이어서 물음
 MAX_OPS = 40
@@ -135,7 +135,7 @@ class DocPutError(Exception):
 def strip_md(text):
     """칸에 넣을 글에서 마크다운 기호를 지움 (AI 가 시킨 대로 안 했을 때 대비). 글머리 '∘' 등은 그대로."""
     out = []
-    for line in str(text or "").replace("\r", "").split("\n"):
+    for line in cleantext.clean(str(text or "").replace("\r", "")).split("\n"):
         if re.fullmatch(r"\s*```\w*\s*", line):
             continue
         line = _MD_LINE.sub("", line)

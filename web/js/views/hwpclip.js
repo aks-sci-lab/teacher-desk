@@ -2,13 +2,15 @@
 // 엔진 일은 hwp/clip.js. 같은 문서면 엔진 안 복사(표·그림·서식 그대로), 다른 문서·한컴·엑셀은 HTML.
 import { el, toast, guarded } from '../ui.js';
 import { editDialog } from '../edkit/dialog.js';
+import { cleanText } from '../hwp/cleantext.js';
+import { fitAt } from '../hwp/fitpages.js';
 import * as K from '../hwp/clip.js';
 import * as S from '../hwp/selection.js';
 import * as CB from '../hwp/cellblock.js';
 import * as BL from './hwpblock.js';
 
 let lastCopy = null;   // 마지막으로 이 앱에서 복사한 것 { doc, text } — 같은 문서에 붙이면 엔진 안 복사로
-const norm = t => String(t ?? '').replace(/\r\n?/g, '\n').replace(/\n+$/, '');
+const norm = t => cleanText(t).replace(/\n+$/, '');
 
 // 고른 범위(또는 칸 블록) → { text, html }. 범위면 엔진 안 복사도 해 둠
 function grab(ed) {
@@ -110,7 +112,7 @@ function fill(ed, d) {
     const t = cellTarget(ed), rows = K.htmlRows(d.html) || (d.text ? norm(d.text).split('\n').map(l => l.split('\t')) : null);
     if (!t || !rows?.length) return paste(ed, d, 'text');
     let r = null;
-    try { ed.change(() => { r = K.fillCells(ed.doc, t.table, t.r0, t.c0, rows); return r.filled ? undefined : null; }); } catch (e) { return toast(e.message || String(e), 'error', 6000); }
+    try { ed.change(() => { r = K.fillCells(ed.doc, t.table, t.r0, t.c0, rows); if (r.filled) fitAt(ed.doc, r.pos); return r.filled ? undefined : null; }); } catch (e) { return toast(e.message || String(e), 'error', 6000); }
     if (!r?.filled) return toast('채울 칸이 없어요.');
     if (r.pos) { if (ed.cellBlock) BL.set(ed, null); ed.setCaret(r.pos); }
     toast(`칸 ${r.filled}개를 채웠어요.${r.skipped ? ` 표 밖으로 넘친 ${r.skipped}칸은 뺐어요.` : ''}`, 'ok', 5000, { action: { label: '되돌리기', onClick: () => ed.undo() } });

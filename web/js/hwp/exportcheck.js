@@ -38,6 +38,9 @@ export function lossText(loss) {
     return by.size ? [...by].map(([k, c]) => `${k} ${c}개`).join(', ') : `${n}개`;
 }
 
+// 서버가 저장본을 훑어 '글자 묶음이 깨진 문단'을 찾았으면 보일 글 (desk/cleantext.py hwp_broken, 12-24). 없으면 ''
+export const brokenText = r => (r?.broken ? `저장은 했지만 문단 ${r.broken}개에 이상한 글자가 있어 한컴에서 안 열릴 수 있어요. 최근에 붙여 넣은 곳의 글을 지우고 다시 쓴 뒤 저장해 주세요.` : '');
+
 // 서버 기록용 — 종류 이름과 개수만: { loss: 2, lost: 'binaryContentEmptied,controlOmitted' } (빠진 것 없으면 {})
 export function lossFields(loss) {
     const n = lossCount(loss);
