@@ -23,7 +23,7 @@ export function planHelper(ed, labelOf) {
             try { ed.change(() => { r = runPlan(ed.doc, m, plan); }); } catch (e) { return { done: 0, error: e.message || String(e) }; }
             if (!r) return { done: 0 };
             ed.flashAi(r.keys);
-            return { done: r.keys.length + (plan.ops || []).filter(o => o.on !== false).length, rev: ed.rev };
+            return { done: r.keys.length + (plan.ops || []).filter(o => o.on !== false).length, rev: ed.rev, fitted: r.fitted };
         },
     };
 }

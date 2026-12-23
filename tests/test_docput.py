@@ -41,6 +41,34 @@ class ParseTests(unittest.TestCase):
             docput.plan(None, {**cfg, "ai_enabled": False}, "a", "", "답", CELLS, [5])
 
 
+class LongFormTests(unittest.TestCase):
+    """12-24 점검 4번: 바꿀 곳이 60곳을 넘으면 뒤가 말없이 빠졌음 → 200곳까지, 넘거나 잘리면 이어서 물음."""
+
+    def ask(self, ans, ids, **kw):
+        cfg = {"ai_enabled": True, "ai_base": "http://127.0.0.1:1"}
+        with patch.object(docput.ai, "work_provider", return_value="claude_cli"), \
+                patch.object(docput.ai, "pick_model", return_value="cli:claude_cli:m"), \
+                patch.object(docput.ai, "model_label", return_value="Claude"), \
+                patch.object(docput.ai, "ask", return_value=ans) as ask:
+            r = docput.plan(None, cfg, "평가계획.hwp", "", "", "#1 = 가", ids, mode="fill", files=[], **kw)
+        return r, ask.call_args.args[2]
+
+    def test_eighty_places_at_once(self):
+        ids = list(range(1, 82))
+        r, prompt = self.ask(json.dumps({"items": [{"id": i, "kind": "sample", "text": f"글 {i}"} for i in ids]}), ids)
+        self.assertEqual((len(r["items"]), r["cut"], "more" in r), (81, False, False))
+        self.assertIn("기본점수·미제출", prompt)
+        self.assertNotIn("[이어서]", prompt)
+
+    def test_cut_answer_can_go_on(self):
+        ids = list(range(1, 10))
+        r, _ = self.ask('{"items": [{"id": 1, "text": "가"}, {"id": 2, "text": "나"}, {"id": 3, "te', ids)
+        self.assertEqual(([x["id"] for x in r["items"]], r["more"], r["cut"]), ([1, 2], True, True))
+        r, prompt = self.ask('{"items": [{"id": 2, "text": "또"}, {"id": 3, "text": "다"}]}', ids, after=2)
+        self.assertEqual([x["id"] for x in r["items"]], [3])   # 이미 고른 번호는 다시 안 받음
+        self.assertIn("[이어서] #2 까지는 이미 골랐다", prompt)
+
+
 class TablePlanTests(unittest.TestCase):
     """2026-12-15 선생님 "양식과 첨부 내용의 표가 일치하지 않아도 분석해서", "AI가 표 양식도 수정할 수 있게해"."""
 

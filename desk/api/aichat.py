@@ -91,6 +91,8 @@ def ai_docput(app, q, body):
     part = body.get("part")   # 긴 문서를 구역으로 나눠 부를 때 {n: [지금, 모두], title}
     if isinstance(part, dict) and isinstance(part.get("n"), list) and len(part["n"]) == 2 and all(type(x) is int and 0 < x < 200 for x in part["n"]):
         kw["part"] = {"n": part["n"], "title": text_field(part.get("title"), "부분 제목", 200)}
+    if type(body.get("after")) is int and 0 < body["after"] < 100000:   # 답이 잘려 이어 물을 때: 여기까지는 이미 고름
+        kw["after"] = body["after"]
     try:
         return docput.plan(app.db, app.config, doc, question, answer, cells, ids, mode=mode, doc_text=doc_text, tables=tables, **kw)
     except docput.DocPutError as e:

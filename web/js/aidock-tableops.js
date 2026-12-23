@@ -27,12 +27,12 @@ function miniTable(t) {
 export function opsSection(helper, map, ops, { getPlan, onCount }) {
     const status = new Map();   // 고치기 번호 → 안 되는 까닭 줄
     const rows = ops.map((op, i) => {
-        const chk = el('input', { type: 'checkbox', checked: true, onchange: () => { op.on = chk.checked; item.classList.toggle('off', !op.on); onCount(); later(); } });
-        const why = el('div.dock-put-old');
+        const chk = el('input', { type: 'checkbox', checked: op.on !== false, onchange: () => { op.on = chk.checked; item.classList.toggle('off', !op.on); onCount(); later(); } });
+        const why = el(`div.dock-put-old${op.why ? '.err' : ''}`, op.why || '');
         status.set(i, { why, chk, item: null });
         const area = op.op === 'write' ? el('textarea.dock-put-text', { rows: 1, value: op.text, oninput: () => { op.text = area.value; fit(area); later(); } }) : null;
         if (area) requestAnimationFrame(() => fit(area));
-        const item = el('div.dock-put-item', el('div.dock-put-head', el('label.check', chk, el('b', `${tableTitle(map, op.table)} · ${describe(op)}`))), why, area);
+        const item = el(`div.dock-put-item${op.on === false ? '.off' : ''}`, el('div.dock-put-head', el('label.check', chk, el('b', `${tableTitle(map, op.table)} · ${describe(op)}`))), why, area);
         status.get(i).item = item;
         return item;
     });

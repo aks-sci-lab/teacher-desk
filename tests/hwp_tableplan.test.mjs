@@ -113,3 +113,40 @@ test('표 고치기가 60개를 넘어도 빠지지 않고, 빈 글이면 칸·�
     assert.equal(at(1, 1), '');
     assert.ok(!now.entries.some(e => e.text === '끝 줄'));
 });
+
+async function fromMd(md) {
+    const { default: init, HwpDocument } = await import(path.join(dir, 'rhwp.js'));
+    globalThis.measureTextWidth = (f, t) => 10 * t.length;
+    await init({ module_or_path: fs.readFileSync(path.join(dir, 'rhwp_bg.wasm')) });
+    const py = 'import sys\nfrom desk import docwrite\nsys.stdout.buffer.write(docwrite.hwpx_bytes(sys.argv[1], title="t"))';
+    const doc = new HwpDocument(new Uint8Array(execFileSync('python3', ['-c', py, md], { cwd: root, env: { ...process.env, PYTHONPATH: root } })));
+    return { doc, reopen: b => new HwpDocument(b) };
+}
+const T0 = t => J([{ controlIndex: t.ctrl, cellIndex: 0, cellParaIndex: 0 }]);
+const props = (doc, t) => JSON.parse(doc.getTablePropertiesByPath(t.sec, t.para, T0(t)));
+
+test('채워서 한 쪽을 넘긴 표는 쪽을 넘어 나뉘게(한컴에서 아래가 안 잘림), 짧은 표는 그대로', { skip: !dir && 'RHWP_DIR 없음' }, async () => {
+    const { doc, reopen } = await fromMd('교과협의록\n\n| 구분 | 내용 |\n|---|---|\n| 1. 안건 |  |\n| 2. 협의 |  |\n| 비고 |  |\n\n사이 줄\n\n| 이름 | 확인 |\n|---|---|\n| 김가온 |  |');
+    const map = TP.docMap(doc, slotsOf(doc)), [t1, t2] = map.tables;
+    for (const t of [t1, t2]) doc.setTablePropertiesByPath(t.sec, t.para, T0(t), J({ treatAsChar: true, pageBreak: 0 }));
+    const r = TP.runPlan(doc, map, { items: map.entries.filter(e => e.table && e.row && e.col).map(e => ({ id: e.id, text: e.table === 'T1' ? '협의한 내용을 길게 적음 '.repeat(70) : '참석' })) });
+    assert.equal(r.fitted, 1);
+    assert.deepEqual([props(doc, t1).treatAsChar, props(doc, t1).pageBreak], [false, 2]);
+    assert.deepEqual([props(doc, t2).treatAsChar, props(doc, t2).pageBreak], [true, 0]);
+    const again = reopen(doc.exportHwp());
+    const boxes = JSON.parse(again.getTableCellBboxesByPath(t1.sec, t1.para, T0(t1)));
+    assert.ok(Math.max(...boxes.map(b => b.pageIndex)) > 0, '두 쪽에 걸침');
+    assert.ok(Math.max(...boxes.map(b => b.y + b.h)) < JSON.parse(again.getPageInfo(0)).height, '저장하고 다시 열어도 종이 밖으로 안 나감');
+});
+
+test('일부만 빨간 줄을 통째로 바꾸면 많이 쓰던 모양으로, 빨간 낱말만 바꾸면 빨강 그대로', { skip: !dir && 'RHWP_DIR 없음' }, async () => {
+    const { doc } = await fromMd('제목\n\n물리 과목은 역학을 배운다\n\n끝 줄');
+    const map = TP.docMap(doc, slotsOf(doc)), e = map.entries.find(x => x.text.startsWith('물리'));
+    const color = at => JSON.parse(doc.getCharPropertiesAt(e.sec, e.para, at)).textColor.toLowerCase();
+    const base = color(5);
+    doc.applyCharFormat(e.sec, e.para, 0, 2, J({ textColor: '#ff0000' }));
+    TP.runPlan(doc, map, { items: [{ id: e.id, text: '화학 과목은 역학을 배운다' }] });
+    assert.deepEqual([color(0), color(4)], ['#ff0000', base]);
+    TP.runPlan(doc, map, { items: [{ id: e.id, text: '우리 학교는 여러 물질을 다룬다' }] });
+    assert.deepEqual([0, 3, 9].map(color), [base, base, base]);
+});

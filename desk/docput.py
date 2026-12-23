@@ -20,10 +20,10 @@ from datetime import date
 
 from . import ai, docmaterials, docmeta
 
-MAX_ITEMS = 60
+MAX_ITEMS = 200          # 예전 60: 81곳인 양식 뒤쪽이 말없이 빠졌음(12-24 점검 4번). 넘거나 답이 잘리면 more → 화면이 이어서 물음
 MAX_OPS = 40
 MAX_TEXT = 4000
-MAX_TOKENS = 6000
+MAX_TOKENS = 12000       # 이 PC 의 작은 AI 는 절반
 CELLS_MAX = 16000        # 화면이 이보다 짧게 나눠 보냄(web/js/hwp/docparts.js). 넘으면 자른 것을 알림
 DOC_MAX = 20000          # 나눠 불러도 문서 글은 통째로(외부 AI). 이 PC 의 작은 AI 에는 화면이 짧은 개요를 보냄
 KINDS = {"blank", "sample", "mark", "remove", "edit"}   # 빈칸 · 예시 글 · 자리 표시 · 지움 · 부탁한 고침
@@ -88,10 +88,16 @@ FILL_PROMPT = """[할 일]
   · sample: 양식을 만든 곳이 보기로 넣어 둔 예시 글·예시 숫자('(예시)'·'[작성예시]' 표시가 있거나, 그 표의 다른 칸이 예시인 것). 우리 내용으로 바꾼다.
   · mark: ○○·◯◯·OO·XX·'20  .  .  .' 같은 자리 표시가 든 글. 표시만 바꾸고 나머지 글은 그대로 둔 칸 전체 글을 쓴다.
   · remove: 다 쓴 문서에 남으면 안 되는 '(예시)'·'[작성예시]'·작성 요령 글. 표시만 지울 때는 나머지 글을 text 에, 통째로 지울 때는 text 를 "" 로.
+    remove 는 그런 표시·작성 요령에만 쓴다. 우리 내용과 안 맞는 줄은 지우지 말고 sample 로 바꿔 쓴다.
   · edit: 선생님이 고쳐 달라고 한 곳.
 - 머리 칸(열 이름·줄 이름)·장식 칸·일부러 비워 둔 칸(서명·도장·결재 자리), 이미 우리 학교 실제 내용으로 보이는 글, 모든 학교에 똑같은 규정·안내 글은 고르지 않는다.
 - 문서의 다른 칸·선생님 요청·[내 정보]·[관련 자료]에서 알 수 있는 내용으로 쓴다. 날짜·학년도는 [내 정보]의 오늘을 기준으로.
 - 자료에 없는 날짜·이름·숫자는 지어내지 말고 '(확인 필요)'라고 쓴다. 예시 숫자도 근거가 없으면 '(확인 필요)'로 바꾼다. 예시 값을 우리 값인 것처럼 남기지 않는다.
+- 양식의 줄은 줄이지 않는다. 채점 기준·배점·기본점수·미제출·미응시·결시·성취기준·유의사항 줄은 과목이 달라도 모두 남기고, 그 자리에 우리 내용을 쓴다.
+  모르면 '(확인 필요)'. 여러 줄이 든 칸은 그런 줄을 하나도 빠뜨리지 않는다. 성취기준은 자료에 있는 것을 모두 적고 수를 줄이지 않는다.
+  delete_rows 는 선생님이 지우라고 했을 때만 쓴다.
+- 예시인 표·글 묶음은 일부만 바꾸지 말고 그 묶음의 예시를 모두 고른다(다른 과목 예시가 남지 않게).
+- note 에는 #번호 대신 '평가 방법 표의 배점 칸'처럼 선생님이 알아볼 이름을 쓴다.
 - 해당하는지 알 수 없는 ✔ 표시·사진 자리는 고르지 말고 note 에 무엇이 필요한지 적는다.
 - '제공된 자료에는 없음'처럼 자료 사정을 말하는 글은 칸에 쓰지 않는다(note 에 적는다).
 - 마크다운 기호(**, #, `, - 목록 표시)는 쓰지 않는다. 줄을 나눌 곳은 \\n 으로.
@@ -150,9 +156,14 @@ def part_line(part):
             "이 부분에 넣을 것이 없으면 items 를 빈 목록으로 낸다. '(이어서)' 표는 앞부분에 이어지는 같은 표이고 줄 번호도 그대로다.")
 
 
-def build_prompt(doc, question, answer, cells, part=None):
+def after_line(after):
+    """답이 길어 잘렸을 때 이어 묻기: 앞서 고른 곳 뒤부터."""
+    return (f"\n[이어서] #{after} 까지는 이미 골랐다. 그 뒤 번호에서만 고르고, 고를 곳이 더 없으면 items 를 빈 목록으로 낸다. ops 는 비운다." if after else "")
+
+
+def build_prompt(doc, question, answer, cells, part=None, after=0):
     return PROMPT.format(rules=TABLE_RULES.format(), doc=doc or "(이름 없음)", question=(question or "").strip()[:2000] or "(없음)",
-                         part=part_line(part), answer=(answer or "").strip()[:20000], cells=cells.strip()[:CELLS_MAX])
+                         part=part_line(part) + after_line(after), answer=(answer or "").strip()[:20000], cells=cells.strip()[:CELLS_MAX])
 
 
 def my_info(config, today=None):
@@ -169,11 +180,11 @@ def my_info(config, today=None):
     return "\n".join(rows)
 
 
-def build_fill_prompt(doc, question, doc_text, cells, me="", materials="", part=None, sofar=""):
+def build_fill_prompt(doc, question, doc_text, cells, me="", materials="", part=None, sofar="", after=0):
     sofar = f"\n[앞부분에서 이미 정한 것] (날짜·이름·숫자를 이것과 맞춘다)\n{sofar.strip()[:3000]}\n" if (sofar or "").strip() else ""
     return FILL_PROMPT.format(rules=TABLE_RULES.format(), doc=doc or "(이름 없음)",
                               question=(question or "").strip()[:4000] or "(없음 — 이 양식을 알맞게 채워 줘)",
-                              part=part_line(part), sofar=sofar, me=me or "(없음)", materials=(materials or "").strip() or "(없음)",
+                              part=part_line(part) + after_line(after), sofar=sofar, me=me or "(없음)", materials=(materials or "").strip() or "(없음)",
                               doc_text=(doc_text or "").strip()[:DOC_MAX] or "(칸 지도와 같음)", cells=cells.strip()[:CELLS_MAX])
 
 
@@ -296,7 +307,7 @@ def parse_answer(text, ids):
 
 
 def plan(db, config, doc, question, answer, cells, ids, mode="answer", doc_text="", tables=(), files=None, attachments=(),
-         item_id=None, part=None, sofar=""):
+         item_id=None, part=None, sofar="", after=0):
     """데스크 AI 설정 하나로 '어느 칸에 무슨 글' → {items, ops, note, model, refs, cut}.
     mode="fill"(선생님 12-08 "문서가 있어도 전체 내용을 파악한 다음 빈칸을 적절히 채우는 것"): 앞선 답 없이 문서를 읽고 바꿀 곳 채우기.
     files=None 이면 참고 자료를 저절로 고르고 [] 이면 안 씀. refs 는 실제로 쓴 자료(화면이 보여 주고 뺄 수 있게)."""
@@ -310,29 +321,31 @@ def plan(db, config, doc, question, answer, cells, ids, mode="answer", doc_text=
     try:
         if mode == "fill":
             refs, materials = _materials(db, config, doc, question, doc_text or cells, files, attachments, item_id, part, left, info)
-            prompt = build_fill_prompt(doc, question, doc_text, cells, my_info(config), materials, part, sofar)
+            prompt = build_fill_prompt(doc, question, doc_text, cells, my_info(config), materials, part, sofar, after)
         else:
-            prompt = build_prompt(doc, question, answer, cells, part)
-        if ai.work_provider(config) == "local":
+            prompt = build_prompt(doc, question, answer, cells, part, after)
+        local = ai.work_provider(config) == "local"
+        if local:
             ai.check_local(config["ai_base"])
         model = ai.pick_model(config)
         text = ai.ask(config["ai_base"], model, prompt,
-                      timeout=300, system=SYSTEM, max_tokens=MAX_TOKENS, db=db)
+                      timeout=300, system=SYSTEM, max_tokens=MAX_TOKENS // 2 if local else MAX_TOKENS, db=db)
     except ai.AIError as e:
         raise DocPutError(str(e)) from e
     finally:
         _LOCK.release()
-    items, ops, note = parse_plan(text, set(ids), tables)
+    items, ops, note = parse_plan(text, {i for i in ids if i > after}, tables)
+    more = len(items) >= MAX_ITEMS or bool(_load(text).get("cut"))
     said = []
     for it in items:   # 칸에 남은 AI 말("제공된 자료에는 …")은 빼서 '확인할 점' 으로
         it["text"], gone = docmeta.strip_cell(it["text"])
         said += gone
     if said:
         note = " / ".join(x for x in (note, *dict.fromkeys(said)) if x)[:700]
-    if not items and not ops and not note and not part:
+    if not items and not ops and not note and not part and not after:
         note = "넣을 곳을 찾지 못했어요."
-    cut = len(cells.strip()) > CELLS_MAX or len(items) >= MAX_ITEMS or bool(_load(text).get("cut"))
-    return {"items": items, "ops": ops, "note": note, "model": ai.model_label(model), "refs": docmaterials.view(refs, info), "left": len(left), "cut": cut}
+    cut = len(cells.strip()) > CELLS_MAX or more
+    return {**({"more": True} if more else {}), "items": items, "ops": ops, "note": note, "model": ai.model_label(model), "refs": docmaterials.view(refs, info), "left": len(left), "cut": cut}
 
 
 def _materials(db, config, doc, question, doc_text, files, attachments, item_id, part, left=None, info=None):

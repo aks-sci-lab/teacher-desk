@@ -446,6 +446,9 @@ test('0.6.104 rhwp 로 표 칸 그림을 다른 쪽 표 칸 안·본문으로, �
     // 3) 쪽 전체가 표인 서식 (2쪽에 큰 표만): 표가 든 문단이 그 쪽에서 시작하면 거기에 붙여 놓은 자리 그대로
     const rows = Array.from({ length: 120 }, (_, i) => `| 칸 ${i} | 내용 ${i} |`).join('\n');
     const { doc: form } = await rhwpDoc(`회의록\n1번째 줄\n${rows}\n마지막 줄`);
+    // 긴 새 표는 12-24 부터 쪽을 넘게 만들어짐 → 여기서 볼 '글자처럼 취급'해 다음 쪽으로 통째로 넘어간 표로 되돌려 둠
+    const tp = pageSlots(form, 0).find(s => s.kind === 'cell' && s.text.startsWith('칸 '));
+    form.setTableProperties(tp.sec, tp.para, tp.path[0].controlIndex, JSON.stringify({ treatAsChar: true }));
     assert.equal(pageSlots(form, 1).filter(s => s.kind === 'para').length, 0, '2쪽에는 본문 글 줄이 없음');
     const p1 = pageSlots(form, 0).find(s => s.kind === 'para' && s.text.startsWith('1번째'));
     PIC.insertAt(form, { sec: p1.sec, para: p1.para, off: 2, cell: null }, PNG10(), 'png', 10, 10, 2 * HU_PER_CM, '본문');

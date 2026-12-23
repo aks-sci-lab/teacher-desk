@@ -5,7 +5,8 @@
 // - runPlan: AI 계획(items: #번호에 넣을 글, ops: 표 고치기)을 엔진에 함. 편집기가 Editor.change 안에서 불러 되돌리기 한 번.
 // - previewPlan: 스냅숏 위에서 해 보고 되돌림 → 고치기마다 되는지·고친 뒤 표 모양(미리보기 카드).
 // 표 주소는 rhwp '경로' 함수(…ByPath)로 다뤄 표 안의 표도 같음. DOM 없이 doc 만 다뤄 Node 에서 시험 (tests/hwp_tableplan.test.mjs).
-import { writeSlot } from './core.js';
+import { writeKeep } from './writekeep.js';
+import { fitTables } from './fitpages.js';
 
 const J = JSON.stringify;
 const HU_PER_MM = 7200 / 25.4;
@@ -286,7 +287,7 @@ export function runOp(doc, t, op) {
         for (let p = 0; p < n; p++) {   // 안쪽 표가 든 칸은 통째로 못 씀
             if (hasInnerTable(doc, t, k.cellIdx, p)) throw new Error('표가 들어 있는 칸이라 글을 통째로 바꾸지 않았어요');
         }
-        return writeSlot(doc, { kind: 'cell', sec: t.sec, para: t.para, path: cellPath(t, k.cellIdx, 0) }, op.text);
+        return writeKeep(doc, { kind: 'cell', sec: t.sec, para: t.para, path: cellPath(t, k.cellIdx, 0) }, op.text);
     }
     default:
         throw new Error(`모르는 고치기: ${op.op}`);
@@ -314,16 +315,22 @@ function tableOps(map, plan) {   // 안쪽 표 고치기부터 (바깥 표 칸 �
 // plan = { items: [{ id, text }], ops: [{ table, op, … , on }] }. 고치기 하나라도 안 되면 오류 → Editor.change 가 통째로 되돌림.
 // 묶어 하기(batch): 글 하나 넣을 때마다 문서 전체 쪽을 다시 나누던 것을 끝에 한 번만 — 글 450곳 22초 → 0.2초 (12-22 재 봄, 글은 같음)
 export function runPlan(doc, map, plan, opt = {}) {
-    doc.beginBatch();
-    try { return doPlan(doc, map, plan, opt); } finally { doc.endBatch(); }
+    const batch = fn => { doc.beginBatch(); try { return fn(); } finally { doc.endBatch(); } };
+    const done = [];
+    batch(() => tablePart(doc, map, plan, opt, done));
+    // 길어진 표가 한컴에서 쪽 아래로 잘리지 않게 (fitpages.js). 본문 줄이 늘기 전이라 표 주소가 그대로임
+    const names = new Set([...(plan.items || []).map(it => map.entries[it.id - 1]?.table), ...(plan.ops || []).filter(o => o.on !== false).map(o => o.table)].filter(Boolean));
+    const fitted = opt.onOp || !names.size ? 0 : fitTables(doc, map.tables, names);
+    batch(() => paraPart(doc, map, plan, done));
+    return { keys: done, fitted };
 }
 
-function doPlan(doc, map, plan, { onOp } = {}) {
-    const items = (plan.items || []).map(it => ({ it, e: map.entries[it.id - 1] })).filter(x => x.e && typeof x.it.text === 'string');
-    const done = [];
-    for (const { it, e } of items) {
+const itemsOf = (map, plan) => (plan.items || []).map(it => ({ it, e: map.entries[it.id - 1] })).filter(x => x.e && typeof x.it.text === 'string');
+
+function tablePart(doc, map, plan, { onOp } = {}, done = []) {
+    for (const { it, e } of itemsOf(map, plan)) {
         if (e.kind === 'para') continue;
-        writeSlot(doc, e.kind === 'cellpara' ? { kind: 'cellpara', sec: e.sec, para: e.para, path: e.path, idx: e.idx } : { kind: 'cell', sec: e.sec, para: e.para, path: e.path }, it.text);
+        writeKeep(doc, e.kind === 'cellpara' ? { kind: 'cellpara', sec: e.sec, para: e.para, path: e.path, idx: e.idx } : { kind: 'cell', sec: e.sec, para: e.para, path: e.path }, it.text);
         done.push(e.key);
     }
     for (const { op, i, t } of tableOps(map, plan)) {
@@ -348,11 +355,13 @@ function doPlan(doc, map, plan, { onOp } = {}) {
             throw new Error(`${op.table || ''} ${describe(op)}: ${err.message || err}`);
         }
     }
-    for (const { it, e } of items.filter(x => x.e.kind === 'para').sort((a, b) => b.e.sec - a.e.sec || b.e.para - a.e.para)) {
-        writeSlot(doc, { kind: 'para', sec: e.sec, para: e.para }, it.text);
+}
+
+function paraPart(doc, map, plan, done) {
+    for (const { it, e } of itemsOf(map, plan).filter(x => x.e.kind === 'para').sort((a, b) => b.e.sec - a.e.sec || b.e.para - a.e.para)) {
+        writeKeep(doc, { kind: 'para', sec: e.sec, para: e.para }, it.text);
         done.push(e.key);
     }
-    return { keys: done };
 }
 
 // 미리보기: 스냅숏 위에서 해 보고 되돌림 → { errors: {고치기 번호: 까닭}, tables: [{ name, rows, cols, cells: [{row,col,rowSpan,colSpan,text}] }] }

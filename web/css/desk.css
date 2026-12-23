@@ -637,6 +637,13 @@ body:has(> #app.dock-float.dock-slid) { --toast-dock: var(--dock-slide-w); }
 .dock-put-kind { flex: none; padding: 0 8px; border-radius: var(--r-pill); background: var(--surface-2); color: var(--muted); font-size: var(--t-sm); line-height: 1.6; white-space: nowrap; }
 .dock-put-kind.remove { background: var(--danger-soft); color: var(--danger); }
 .dock-put-peek { display: block; width: 100%; padding: 2px 0; border: 0; background: none; font: inherit; text-align: left; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: text; }
+.dock-put-groups { display: flex; flex-direction: column; gap: 6px; margin-bottom: var(--sp-2); }
+.dock-put-group > summary { display: flex; align-items: center; gap: var(--sp-2); min-height: 32px; padding: 4px 10px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface); cursor: pointer; }
+.dock-put-group > summary b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dock-put-group > summary span { flex: none; }
+.dock-put-group.first > summary { background: var(--warn-soft); }
+.dock-put-group > .dock-put-list { margin: 6px 0 2px; }
+.dock-put-head label.check b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dock-put-more[hidden] { display: none; }
 .dock-put-refs, .dock-put-left, .dock-put-wait { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-bottom: var(--sp-2); }
 .dock-put-ref { display: inline-flex; align-items: center; max-width: 100%; padding: 0 4px 0 10px; border: 1px solid var(--line); border-radius: var(--r-pill); background: var(--surface); font-size: var(--t-sm); }

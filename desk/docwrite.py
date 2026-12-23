@@ -309,21 +309,35 @@ def _col_widths(rows, total):
     ncol = len(rows[0])
     weight = [min(max(max(len(r[c]) for r in rows), 3), 30) for c in range(ncol)]
     ws = [total * w // sum(weight) for w in weight]
+    # 낱말이 '사전 준/비'처럼 꺾이지 않게, 칸마다 가장 긴 낱말만큼은 (10pt 한글 한 자 = 1000, 칸 여백 1020)
+    need = [max((sum(1000 if ord(ch) > 0x2000 else 550 for ch in w[:10]) for r in rows for w in r[c].split()), default=0) + 1300 for c in range(ncol)]
+    if sum(need) <= total:
+        lack = sum(max(0, n - w) for n, w in zip(need, ws))
+        spare = sum(max(0, w - n) for n, w in zip(need, ws))
+        if lack:
+            ws = [n if w < n else w - (w - n) * lack // spare for n, w in zip(need, ws)]
     ws[-1] += total - sum(ws)
     return ws
+
+
+def _tall(rows, widths):
+    """표가 반 쪽을 넘게 길어 보이는지 — 글자처럼 취급하면 쪽을 못 넘겨 한컴에서 아래가 잘림."""
+    lines = sum(max(-(-len(v) * 1000 // max(widths[c] - 1020, 1000)) or 1 for c, v in enumerate(r)) for r in rows)
+    return lines * 1700 > 30000
 
 
 def _hp_table(ids, rows, box=False):
     """box: 제목 상자 (한 칸, 위아래 선만, 큰 굵은 글씨)."""
     nrow, ncol = len(rows), len(rows[0])
     widths = _col_widths(rows, BODY_WIDTH)
+    short = [all(len(r[c]) <= 6 for r in rows[1:]) for c in range(ncol)]   # 짧은 칸만 있는 열만 가운데 (한 열이 들쭉날쭉하지 않게)
     heights = [3000 if box else 1500] * nrow
     trs = []
     for r, row in enumerate(rows):
         tcs = []
         for c, val in enumerate(row):
             head = r == 0 and not box
-            inner = _hp_para(ids(), val, char=1 if box else 3 if head else 4, para=5 if box or head or len(val) <= 6 else 6)
+            inner = _hp_para(ids(), val, char=1 if box else 3 if head else 4, para=5 if box or head or short[c] else 6)
             tcs.append(f'<hp:tc name="" header="{1 if head else 0}" hasMargin="0" protect="0" editable="0" '
                        f'dirty="0" borderFillIDRef="{4 if box else 3 if head else 2}"><hp:subList id="" textDirection="HORIZONTAL" '
                        'lineWrap="BREAK" vertAlign="CENTER" linkListIDRef="0" linkListNextIDRef="0" textWidth="0" '
@@ -336,7 +350,7 @@ def _hp_table(ids, rows, box=False):
            f'lock="0" dropcapstyle="None" pageBreak="CELL" repeatHeader="1" rowCnt="{nrow}" colCnt="{ncol}" '
            'cellSpacing="0" borderFillIDRef="2" noAdjust="0">'
            f'<hp:sz width="{sum(widths)}" widthRelTo="ABSOLUTE" height="{sum(heights)}" heightRelTo="ABSOLUTE" protect="0"/>'
-           '<hp:pos treatAsChar="1" affectLSpacing="0" flowWithText="1" allowOverlap="0" holdAnchorAndSO="0" '
+           f'<hp:pos treatAsChar="{0 if not box and _tall(rows, widths) else 1}" affectLSpacing="0" flowWithText="1" allowOverlap="0" holdAnchorAndSO="0" '
            f'vertRelTo="PARA" horzRelTo="COLUMN" vertAlign="TOP" horzAlign="LEFT" vertOffset="0" horzOffset="0"/>'
            '<hp:outMargin left="0" right="0" top="0" bottom="0"/>'
            '<hp:inMargin left="510" right="510" top="141" bottom="141"/>' + "".join(trs) + "</hp:tbl>")

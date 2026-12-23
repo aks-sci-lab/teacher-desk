@@ -5,13 +5,13 @@
 import { api } from './api.js';
 import { el, clear } from './ui.js';
 import { store } from './store.js';
-import { splitParts, LIMITS, wholeText, outline, settled, joinPlans, placeOf, tooLong, follow, leftovers } from './hwp/docparts.js';
+import { splitParts, LIMITS, wholeText, outline, settled, joinPlans, tooLong, follow, leftovers } from './hwp/docparts.js';
+import { doubtful, deletedText, nameOf, plainNote } from './hwp/docguard.js';
 import { opsSection } from './aidock-tableops.js';
+import { KIND, CHECK, inspect, putList, leftNode } from './aidock-putlist.js';
 
 // 표 모양을 바꾸라는 말이면 답을 받자마자 미리보기 카드까지 (넣기는 선생님이 카드에서 누름) — 2026-12-15 "AI가 표 양식도 수정할 수 있게해"
 export const TABLE_ASK = /(줄|행|열)[^\n]{0,10}(넣|추가|늘|지우|삭제|없애)|(칸|셀)[^\n]{0,10}(추가|늘려|지우|삭제|없애|합치|합쳐|병합|나누|나눠|분할)|테두리|배경색|칸 너비|줄 높이|표 (모양|양식)/;
-
-function fit(area) { area.style.height = 'auto'; area.style.height = `${Math.min(area.scrollHeight + 2, 260)}px`; }
 
 // helper: 편집기(aidock setDockHelper) — cells()·putMany()·undoPut()·showCell() 가 있어야 함
 export function docPutButton({ helper, question, answer, scroll }) {
@@ -25,9 +25,7 @@ export function docPutButton({ helper, question, answer, scroll }) {
     return box;
 }
 
-const KIND = { blank: '빈칸', sample: '예시 글', mark: '자리 표시', remove: '지울 글', edit: '고칠 글' };
 const kindOf = (it, cell) => (KIND[it.kind] ? it.kind : cell.text.trim() ? 'edit' : 'blank');
-const CHECK = /\(확인 필요\)/;
 
 // 문서 지도를 부분으로 나눠(짧으면 하나) 차례로 묻고 모음. 돌려줌: 부분마다 답(못 읽은 부분은 { error }), 쓴 자료
 // job: { question, answer, fill, files, attachments, itemId } · on: { step(글), stopped() }
@@ -49,6 +47,7 @@ async function askParts(helper, dm, parts, results, job, on) {
         try {
             const r = await api.post('/api/ai/docput', body);
             results[i] = r;
+            await askMore(body, r, on, parts.length > 1 ? `${i + 1}번째 부분` : '이 문서');
             if (job.fill && !job.files) { job.files = r.refs || []; job.left = r.left || 0; }
             else if (job.fill) job.files = job.files.map(f => ({ ...f, ...((r.refs || []).find(x => x.path === f.path) || {}) }));   // 일부만 읽었는지   // 뒤 부분도 같은 자료로
         } catch (e) {
@@ -58,13 +57,30 @@ async function askParts(helper, dm, parts, results, job, on) {
     }
 }
 
+// 바꿀 곳이 많아 답이 끊기면 그 뒤 번호부터 이어서 물음 (12-24 점검 4번: 60곳에서 멈춰 뒤쪽 예시가 그대로 남았음)
+async function askMore(body, r, on, where) {
+    let last = r;
+    for (let n = 0; n < 3 && last.more && !on.stopped(); n++) {
+        const after = Math.max(0, ...r.items.map(x => x.id));
+        const ids = body.ids.filter(id => id > after);
+        if (!after || !ids.length) { r.cut = false; return; }
+        on.step(`${where}에 바꿀 곳이 많아 이어서 찾는 중 · 지금까지 ${r.items.length}곳`);
+        try { last = await api.post('/api/ai/docput', { ...body, after }); } catch { return; }   // 못 이으면 '끝이 잘림' 알림이 그대로 보임
+        r.items.push(...last.items);
+        if (last.note && !r.note.includes(last.note)) r.note = [r.note, last.note].filter(Boolean).join(' / ');
+        r.cut = last.cut;
+    }
+}
+
 async function plan(helper, job) {
     const { box, btn, scroll, fill } = job;
     let dm = null;
     try { dm = helper.docMap ? helper.docMap() : null; } catch { dm = null; }
     if (!dm?.entries.length) { clear(box, el('div.dock-note', '문서 칸을 아직 읽는 중이에요. 잠시 뒤 다시 눌러 주세요.'), el('div.hwp-row', btn)); return; }
     const rev = helper.rev?.();
-    const parts = splitParts(dm, (store.settings.ai_work_provider || 'claude_cli') === 'local' ? LIMITS.local : LIMITS.cli);
+    const parts = splitParts(dm, (store.settings.ai_work_provider || 'claude_cli') === 'local' ? LIMITS.local : LIMITS.cli)
+        .map(p => (job.only ? { ...p, ids: p.ids.filter(id => job.only.has(dm.entries[id - 1].key)) } : p)).filter(p => p.ids.length);   // [남은 곳 마저 채우기] 는 그 칸만
+    if (!parts.length) { job.only = null; return plan(helper, job); }
     return run({ helper, dm, rev, parts, results: [], job, box, btn, scroll, fill });
 }
 
@@ -89,11 +105,15 @@ async function run(ctx) {
     btn.textContent = again;
     const r = joinPlans(results.map(x => (x?.put ? { ...x, items: [], ops: [] } : x)));   // 이미 넣은 부분은 다시 안 넣음
     const left = parts.map((p, i) => ({ p, i, r: results[i] })).filter(x => !x.r || x.r.error);   // 못 읽었거나 멈춰서 안 읽은 부분
-    const rows = r.items.map(it => ({ ...it, cell: dm.entries[it.id - 1] })).filter(x => x.cell).map(x => {
+    const rows = inspect(dm, r.items.map(it => ({ ...it, cell: dm.entries[it.id - 1] })).filter(x => x.cell).map(x => {
         const long = tooLong(x.cell);
         return { ...x, kind: kindOf(x, x.cell), long, on: !long };   // 뒤를 못 본 긴 칸은 꺼 둠 (통째로 바꾸면 뒷글이 사라짐)
+    }));
+    const asked = TABLE_ASK.test(String(job.question || ''));
+    const ops = r.ops.map(o => {   // 부탁하지 않았는데 글이 든 줄을 지우려는 것은 꺼 둠
+        const text = asked ? '' : deletedText(dm, o);
+        return { ...o, on: !text, ...(text ? { why: `글이 든 줄이라 지우지 않게 꺼 뒀어요: ${text.slice(0, 120)}` } : {}) };
     });
-    const ops = r.ops.map(o => ({ ...o, on: true }));
     const retry = left.length ? el('div.dock-put-left',
         el('span', left[0].r?.error ? `${parts.length}부분 가운데 ${left.length}부분을 못 읽었어요: ${left[0].r.error}` : `${parts.length}부분 가운데 ${left.length}부분은 아직 안 읽었어요.`),
         el('button.btn.small', { type: 'button', onclick: () => run(ctx) }, '남은 부분 마저 읽기')) : null;
@@ -121,26 +141,6 @@ export function refRow(files, onDrop, left = 0) {
     return notes.length ? el('div', row, notes) : row;
 }
 
-function itemNode(helper, dm, x, folded, changed) {
-    const gone = x.kind === 'remove' && !x.text.trim();
-    const chk = el('input', { type: 'checkbox', checked: x.on, onchange: () => { x.on = chk.checked; item.classList.toggle('off', !x.on); changed(); } });
-    const area = gone ? null : el('textarea.dock-put-text', { rows: 1, value: x.text, oninput: () => { x.text = area.value; fit(area); changed(true); } });
-    const old = x.cell.text.trim();
-    const more = el('div.dock-put-more',
-        old ? el('div.dock-put-old', { title: x.cell.text }, gone ? '지울 글: ' : '지금: ', x.cell.text.replace(/\n/g, ' / ')) : null,
-        x.long ? el('div.dock-put-old.err', '글이 길어 AI 가 뒤쪽을 못 봤어요. 켜면 칸 글이 통째로 바뀌니 확인하고 켜세요.') : null, area);
-    const peek = folded ? el('button.dock-put-peek', { type: 'button', title: '눌러서 고치기', onclick: () => { peek.remove(); more.hidden = false; if (area) { fit(area); area.focus(); } } }, x.text.replace(/\n/g, ' / ')) : null;
-    more.hidden = folded;
-    const item = el(`div.dock-put-item${x.on ? '' : '.off'}`,
-        el('div.dock-put-head', el('label.check', chk, el('b', placeOf(dm, x.cell))), el(`span.dock-put-kind.${x.kind}`, KIND[x.kind]),
-            el('button.dock-copy', { type: 'button', title: '문서에서 이 칸 보기', onclick: () => helper.showCell(x.cell.key) }, '칸 보기')),
-        peek, more);
-    if (area && !folded) requestAnimationFrame(() => fit(area));
-    return item;
-}
-
-const FOLD_FROM = 10;   // 이보다 많으면 한 줄로 접고, 확인할 곳만 펼쳐 둠
-
 function showCard(ctx, rows, ops, { note, cut, model, retry }) {
     const { helper, dm, rev, job, box, btn, scroll, fill } = ctx;
     const count = el('span', { role: 'status' });
@@ -161,9 +161,8 @@ function showCard(ctx, rows, ops, { note, cut, model, retry }) {
         return { map, plan: { items, ops: moved }, lost: p.items.length - items.length + lostOps };
     };
     const table = ops.length ? opsSection({ previewPlan: (m, p) => { const c = current(p); return helper.previewPlan(c.map, c.plan); } }, dm, ops, { getPlan: planNow, onCount: recount }) : null;
-    const many = rows.length > FOLD_FROM;
-    const list = el('div.dock-put-list', rows.map(x => itemNode(helper, dm, x, many && x.on && !CHECK.test(x.text) && x.kind !== 'remove',
-        typing => { if (!typing) recount(); table?.refresh(); })));
+    const list = putList(helper, dm, rows, typing => { if (!typing) recount(); table?.refresh(); });
+    const picked = new Set(rows.map(x => x.id));
     go.onclick = () => {
         const { map, plan: p, lost } = current(planNow());
         const res = helper.applyPlan(map, p);
@@ -173,8 +172,11 @@ function showCard(ctx, rows, ops, { note, cut, model, retry }) {
         const undo = undoButton(helper, res.rev, () => clear(done, el('span', '되돌렸어요.'), el('div.hwp-row', btn)));
         const m = p.ops.filter(o => o.on !== false).length;
         const what = [p.items.length && `${p.items.length}곳에 넣고`, m && `표를 ${m}가지 고쳤어요`].filter(Boolean).join(' ').replace(/넣고$/, '넣었어요');
-        const check = p.items.filter(x => CHECK.test(x.text)).length;
-        const done = el('div.dock-put-done', el('span', `✅ ${what}.${lost ? ` 그사이 고치신 ${lost}곳은 그대로 뒀어요.` : ''}${check ? ` '(확인 필요)' ${check}곳은 직접 채워 주세요.` : ''} 저장은 편집기에서.`), el('div.hwp-row', undo, retry ? retry.querySelector('button') : null));
+        const check = fill ? 0 : p.items.filter(x => CHECK.test(x.text)).length;   // 양식 채우기는 아래 '남은 곳'에 자리까지
+        const done = el('div.dock-put-done', el('span', `✅ ${what}.${lost ? ` 그사이 고치신 ${lost}곳은 그대로 뒀어요.` : ''}${check ? ` '(확인 필요)' ${check}곳은 직접 채워 주세요.` : ''} 저장은 편집기에서.`),
+            res.fitted ? el('div.dock-note', `한 쪽보다 길어진 표 ${res.fitted}개는 한컴에서 아래가 잘리지 않게 다음 쪽으로 나뉘도록 바꿨어요.`) : null,
+            fill ? leftNode(helper, doubtful(dm, rows, rows.filter(x => x.on)), only => { job.only = only; plan(helper, job); }) : null,
+            el('div.hwp-row', undo, retry ? retry.querySelector('button') : null));
         clear(box, done);
         scroll?.();
     };
@@ -187,10 +189,10 @@ function showCard(ctx, rows, ops, { note, cut, model, retry }) {
         fill ? refRow(job.files, f => { job.files = job.files.filter(x => x !== f); count.textContent = '뺐어요. [다시 채우기]를 누르면 그 자료 없이 채워요.'; }, job.left) : null,
         rows.length ? list : null,
         table?.node,
-        note ? el('div.dock-note', `확인할 점: ${note}`) : null,
-        cut ? el('div.dock-note.err', 'AI 답이 길어 끝이 잘렸을 수 있어요. 넣은 뒤 [🪄 다시 채우기]를 한 번 더 누르면 남은 곳을 채워요.') : null,
+        note ? el('div.dock-note', `확인할 점: ${plainNote(dm, note, picked)}`) : null,
+        cut ? el('div.dock-note.err', "AI 답이 길어 끝이 잘렸을 수 있어요. 넣은 뒤 나오는 '남은 곳'에서 마저 채울 수 있어요.") : null,
         miss.length ? el('div.dock-put-refs', el('span.small.muted', `AI 가 안 고른 ○○·예시 표시 ${miss.length}곳`),
-            miss.slice(0, 6).map(e => el('button.dock-ref-chip', { type: 'button', title: e.text.slice(0, 200), onclick: () => helper.showCell(e.key) }, placeOf(dm, e)))) : null,
+            miss.slice(0, 6).map(e => el('button.dock-ref-chip', { type: 'button', title: e.text.slice(0, 200), onclick: () => helper.showCell(e.key) }, nameOf(dm, e, picked)))) : null,
         retry,
         el('div.hwp-row.dock-put-go', go, btn, count),
         el('div.dock-note', `${model ? `${model} · ` : ''}AI 답은 틀릴 수 있어요 · 글자 모양은 그 칸 그대로, [↩ 되돌리기] 한 번으로 모두 돌아가요`));
@@ -212,7 +214,7 @@ export function fillBlanks({ helper, question = '', node, scroll, attachments, i
     const box = el('div.dock-put');
     const btn = el('button.btn.small', { type: 'button' }, '🪄 다시 채우기');
     const job = { question, box, btn, scroll, fill: true, attachments, itemId, files };
-    btn.onclick = () => plan(helper, job);
+    btn.onclick = () => { job.only = null; plan(helper, job); };
     node.append(box);
     return plan(helper, job);
 }
