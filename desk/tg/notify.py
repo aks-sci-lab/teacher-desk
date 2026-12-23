@@ -374,18 +374,17 @@ class NotifyMixin:
 
     def _send_cool_short(self, item_id):
         """짧은 쪽지: 요약 대신 원문 한 글 (보낸 사람은 머리줄에 한 번만).
-        원문 전달(telegram_cool_text)이 꺼져 있으면 원문은 안 보내고 제목('개수만'이면 제목도 뺌)과 [원문 보기] 단추만."""
-        it = self.db.one("SELECT id, title, body FROM items WHERE id = ?", (item_id,))
+        원문 전달(telegram_cool_text)이 꺼져 있어도 보냄 (선생님 2026-12-23 "짧은 쪽지는 원문으로 보내도 되").
+        그때는 '학생 이름 가리기' 설정을 요약처럼 따름."""
+        it = self.db.one("SELECT id, body FROM items WHERE id = ?", (item_id,))
         if not it:
             return 0
         text, sender = self.memo_text(it["body"])
         n = self.ref_number(item_id)
         head = f"📨 쿨메신저 쪽지{' ' + str(n) + '번' if isinstance(n, int) else ''}" + (f" · 👤 {sender}" if sender else "")
-        full = bool(self.config["telegram_cool_text"] and text)
-        if not full:
-            title = "" if self.config["telegram_detail"] == "counts" else cut(self.mask(it["title"]), 40)
-            text = "\n".join(x for x in (title, "짧은 쪽지라 요약하지 않았습니다. 원문은 아래 단추로 보세요.") if x)
-        self.send(f"{head}\n{text}", buttons=self.cool_buttons(item_id, it["body"], original=not full,
+        if not self.config["telegram_cool_text"]:
+            text = self.mask(text)
+        self.send(f"{head}\n{text}", buttons=self.cool_buttons(item_id, it["body"], original=False,
                                                               files=bool(coolmsg.files_in_text(it["body"]))))
         return 1
 

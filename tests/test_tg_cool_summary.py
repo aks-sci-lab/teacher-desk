@@ -170,13 +170,17 @@ class TelegramCoolSummaryTests(unittest.TestCase):
         self.assertEqual(self.lm.requests, [])                                    # AI 를 부르지 않음
         self.assertIn(f"rp:{a}", str(self.fake.sent[0].get("reply_markup")))
 
-    def test_short_memo_without_original_forwarding_has_no_summary_and_no_body(self):
-        body = "핫도그가 1교무실에 왔습니다~ 45분까지 오셔서 하나씩 가져가시면 됩니다.\n\n(보낸 사람: 민서현)"
-        a = self.item(body, title="핫도그", short=True)
+    def test_short_memo_goes_as_original_even_with_forwarding_off(self):
+        """선생님 2026-12-23 '짧은 쪽지는 원문으로 보내도 되'. 이름 가리기를 켰으면 가림."""
+        self.env.config.values["telegram_mask_names"] = True
+        a = self.item("최별빛 학생 핫도그 가져가세요~\n\n(보낸 사람: 민서현)", title="핫도그", short=True)
         self.notify(a)
-        self.assertEqual(self.texts(), ["📨 쿨메신저 쪽지 1번 · 👤 민서현\n핫도그\n짧은 쪽지라 요약하지 않았습니다. 원문은 아래 단추로 보세요."])
+        texts = self.texts()
+        self.assertEqual(len(texts), 1)
+        self.assertTrue(texts[0].startswith("📨 쿨메신저 쪽지 1번 · 👤 민서현\n"))
+        self.assertIn("핫도그 가져가세요~", texts[0])
+        self.assertNotIn("최별빛", texts[0])
         self.assertEqual(self.lm.requests, [])
-        self.assertIn(f"o:{a}", str(self.fake.sent[0].get("reply_markup")))        # [원문 보기]
 
     def test_reply_target_reads_name_with_parentheses(self):
         a = self.item("확인 부탁드립니다.\n\n(보낸 사람: 민서현(민서현))", title="확인")
