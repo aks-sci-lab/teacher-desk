@@ -6,6 +6,7 @@
 //   표 칸 안에 표를 붙이면 칸에 나눠 채우기(fillCells — 한컴 '표 붙이기'의 내용만 덮어쓰기)
 // DOM 없이 rhwp 문서만 다뤄 Node 에서 시험 (tests/hwp_clip.test.mjs).
 import { normalize } from './selection.js';
+import { cleanText } from './cleantext.js';
 import { tableApi, tableCells, cellPath } from './cellblock.js';
 
 const J = JSON.stringify;
@@ -241,7 +242,7 @@ function setCellText(doc, r, idx, text) {
     if (n > 1) ok(doc.deleteRangeInCellByPath(sec, pp, p0, 0, 0, n - 1, endLen));
     else if (endLen) ok(doc.deleteTextInCellByPath(sec, pp, p0, 0, endLen));
     let i = 0, off = 0;
-    String(text).split('\n').forEach((line, k) => {
+    cleanText(text).split('\n').forEach((line, k) => {
         if (k) { ok(doc.splitParagraphInCellByPath(sec, pp, J(cellPath(r, idx, i)), off)); i++; off = 0; }
         if (line) { ok(doc.insertTextInCellByPath(sec, pp, J(cellPath(r, idx, i)), off, line)); off += line.length; }
     });

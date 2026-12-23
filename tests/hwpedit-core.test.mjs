@@ -414,7 +414,7 @@ test('0.6.104 rhwp 로 표 칸 그림을 다른 쪽 표 칸 안·본문으로, �
     const { HwpDocument, doc } = await rhwpDoc(`회의록\n${fakeLines(60)}`);
     const near = (a, b, msg) => assert.ok(Math.abs(a - b) <= 1, `${msg}: ${a} ≠ ${b}`);
     TABLE.newTable(doc, pageSlots(doc, 0).find(s => s.kind === 'para' && s.text.includes('회의록')), 2, 2);
-    TABLE.newTable(doc, pageSlots(doc, 1).find(s => s.kind === 'para' && s.text.startsWith('30번째')), 2, 2);   // 2쪽에 표
+    TABLE.newTable(doc, pageSlots(doc, 1).find(s => s.kind === 'para' && s.text.startsWith('27번째')), 2, 2);   // 2쪽에 표 (12-24 부터 새 표는 쪽 끝에 걸리면 다음 쪽으로 넘어가 아래 여백에 안 걸치므로 조금 위 줄에)
     const addCellPic = () => {
         const cell = pageSlots(doc, 0).find(s => s.kind === 'cell');
         PIC.insertAt(doc, { sec: cell.sec, para: cell.para, off: 0, cell: { pp: cell.para, path: cell.path } }, PNG10(), 'png', 10, 10, 1.5 * HU_PER_CM, '칸', cell.cellBox.w);

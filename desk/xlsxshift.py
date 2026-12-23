@@ -12,6 +12,7 @@ import re
 import zipfile
 
 from . import safezip, xlsxformula
+from .cleantext import escape
 from .xlsx import XlsxError, col_index
 from .xlsxrefshift import MAX_COL, MAX_ROW, has_3d, move, sheet_key, shift_formula
 from .xlsxshiftsheet import _get, map_formulas, shift_sheet
@@ -156,7 +157,7 @@ def _apply_one(files, op):
 
 
 def _map_text(xml, local, fn):
-    from xml.sax.saxutils import escape, unescape
+    from xml.sax.saxutils import unescape
     unesc = {"&quot;": '"', "&apos;": "'"}
 
     def one(m):

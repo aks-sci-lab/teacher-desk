@@ -2,6 +2,8 @@
 // 제목과 본문만 넣는다 — AI 의 머리말("…초안을 썼어요")·맺음말("필요하면 말씀해 주세요")·'참고:' 줄은 빼고,
 // 문서 이름은 제목 줄에서 따고(편집기가 첫 줄로 이름을 지음), 마크다운 표는 진짜 한글 표로.
 import { writeSlot } from './core.js';
+import { cleanMd } from './cleantext.js';
+import { letSplit } from './fitpages.js';
 
 const INLINE = /(\*\*|__)(?=\S)([\s\S]*?\S)\1|`([^`\n]+)`/g;
 const plain = s => String(s || '').replace(INLINE, (m, a, b, c) => b ?? c ?? m).replace(/\*([^*\n]+)\*/g, '$1').trim();
@@ -14,7 +16,7 @@ const PREAMBLE = /(초안|정리|만들|썼|작성했|바탕으로|참고해|살
 
 /** AI 답 → { title, blocks: [{ text } | { rows: [[칸…]…] }] } */
 export function answerToDoc(answer) {
-    let lines = String(answer || '').replace(/\r/g, '').split('\n');
+    let lines = cleanMd(answer).split('\n');
     // '참고:' 줄과 그 아래 목록(참고한 파일 묶음)은 문서 밖
     const out = [];
     for (let i = 0; i < lines.length; i++) {
@@ -77,6 +79,7 @@ export function writeBlocks(doc, s, blocks) {
         const cols = Math.max(...rows.map(r => r.length));
         const made = JSON.parse(doc.createTable(s.sec, s.para + i, 0, rows.length, cols));
         if (!made.ok) throw new Error('표를 만들지 못했어요');
+        letSplit(doc, s.sec, made.paraIdx, made.controlIdx);   // 한 쪽보다 긴 표가 한컴에서 잘리지 않게
         rows.forEach((r, ri) => r.forEach((text, ci) => {
             if (text) doc.insertTextInCellByPath(s.sec, made.paraIdx, JSON.stringify([{ controlIndex: made.controlIdx, cellIndex: ri * cols + ci, cellParaIndex: 0 }]), 0, text);
         }));

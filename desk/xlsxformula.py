@@ -7,8 +7,9 @@ styles.xml 은 건드리지 않습니다(서식은 desk/xlsxstyle.py).
 """
 
 import re
-from xml.sax.saxutils import escape, unescape
+from xml.sax.saxutils import unescape
 
+from .cleantext import escape
 from .xlsx import col_index
 
 _STR_RX = re.compile(r'("(?:[^"]|"")*")')

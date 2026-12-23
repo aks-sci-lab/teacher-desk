@@ -9,9 +9,9 @@
 import io
 import re
 import zipfile
-from xml.sax.saxutils import escape
 
 from . import safezip
+from .cleantext import escape
 from .xlsx import XlsxError, col_index
 from . import xlsxformula, xlsxlayout, xlsxshift, xlsxstyle
 from .xlsxedit import _NUM_RE, _read_styles, col_letter, serial_from_date

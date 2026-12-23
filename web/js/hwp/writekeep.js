@@ -2,6 +2,7 @@
 // writeSlot 은 앞뒤 같은 글자를 두고 가운데만 바꾸는데, 새 글은 바로 앞 글자 모양을 따라감 → 예시 낱말만 빨갛던 줄이면 새 문장이 모두 빨개짐.
 // 지운 글에 모양이 여럿 섞여 있었으면 새 글은 그 줄에서 가장 많이 쓰던 모양으로. 지운 글이 한 모양이면(빨간 낱말만 바꿈) 그 모양.
 import { writeSlot, diff } from './core.js';
+import { cleanText } from './cleantext.js';
 
 const J = JSON.stringify;
 const listOf = r => { const o = typeof r === 'string' ? JSON.parse(r) : r; return Array.isArray(o) ? o : o?.runs || []; };
@@ -28,6 +29,7 @@ export function mainShape(text, runs) {
 }
 
 export function writeKeep(doc, s, text) {
+    text = cleanText(text);
     let before = [];
     const api = paraApi(doc, s);
     try {
@@ -38,7 +40,7 @@ export function writeKeep(doc, s, text) {
     } catch { before = []; }   // 모양을 못 읽으면 글만 넣음
     const r = writeSlot(doc, s, text);
     if (!before.some(b => b.mixed)) return r;
-    const lines = s.kind === 'cellpara' ? [text] : String(text).replace(/\r/g, '').split('\n');
+    const lines = s.kind === 'cellpara' ? [text] : String(text).split('\n');
     try {
         for (let i = 0; i < lines.length; i++) {
             const old = before[Math.min(i, before.length - 1)];

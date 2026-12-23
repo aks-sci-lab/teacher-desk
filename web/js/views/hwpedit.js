@@ -27,7 +27,9 @@ import { viewButton, drawViewButton } from '../hwp/viewmode.js';
 import { buildBar, barPlace, barFolded, setPlace, autoOn, shrinkOn } from './hwpbar.js';   // K0: 막대·단축키·작은 창은 따로 파일
 import { editorKey, replayKey, saveKeyAnywhere } from './hwpkeys.js'; import { printHwp, printKeyAnywhere } from './docprint.js'; import * as DL from './hwpdlg.js'; import { editDialog } from '../edkit/dialog.js';
 import { mountStatus } from './hwpstatus.js';
-import { exportChecked, lossText, lossFields } from '../hwp/exportcheck.js';
+import { cleanText } from '../hwp/cleantext.js';
+import { fitAt } from '../hwp/fitpages.js';
+import { brokenText, exportChecked, lossText, lossFields } from '../hwp/exportcheck.js';
 
 const editors = new Map();   // 탭 id → 편집기 (AI 채팅창이 지금 탭의 고른 칸을 알게)
 let seq = 0;
@@ -1398,6 +1400,7 @@ class Editor {
 
     // 저장한 자리를 제목줄·탭에 (저장한 뒤, 또는 만든 문서를 업무 폴더로 옮긴 뒤 hwpplace.js 가 부름)
     applySaved(r, ask = false) {
+        if (r.broken) toast(brokenText(r), 'error', 12000);
         this.savedName = r.name;
         this.headName.textContent = r.name.replace(/\.hwpx?$/i, '');   // 제목줄·탭에 저장한 파일 이름
         this.tab.setTitle(`✎ ${r.name}`);
@@ -1808,7 +1811,7 @@ class Editor {
 
     typeText(t) {
         if (!this.caret || !this.doc) return;
-        const lines = t.replace(/\r\n?/g, '\n').split('\n');
+        const lines = cleanText(t).split('\n');
         const hadSel = this.hasSel();
         const a = this.anchor, b = this.caret;
         if (hadSel) { this.anchor = null; this.drawSelection(); }
@@ -1819,6 +1822,7 @@ class Editor {
                 if (i) p = C.split(this.doc, p);
                 if (line) p = C.insert(this.doc, p, line);
             });
+            if (!fast) fitAt(this.doc, p);   // 칸에 여러 줄을 붙여 표가 쪽보다 길어지면 나뉘게
             return p;
         }, !hadSel && lines.length === 1, fast);
     }

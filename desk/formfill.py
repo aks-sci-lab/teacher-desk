@@ -15,9 +15,9 @@ import struct
 import zipfile
 import zlib
 import xml.parsers.expat
-from xml.sax.saxutils import escape
 
 from . import safezip
+from .cleantext import clean, escape
 from .cfb import CompoundFile, CFBError, ENDOFCHAIN, FREESECT
 
 SUPPORTED = (".hwp", ".hwpx", ".docx")
@@ -211,7 +211,7 @@ class ZipForm:
         data, _, edits = self.parts[part]
         paras = self._cell_paras(tc)
         first = paras[0]
-        lines = str(value).splitlines() or [""]
+        lines = clean(value).splitlines() or [""]
         new = b""
         for i, line in enumerate(lines):
             b = self._para_bytes(data, first, line)
@@ -466,7 +466,7 @@ class HwpForm:
             raise FormError(f"P{slot_id} 는 표·그림이 든 문단이라 바꾸지 않습니다")
         if any(ch in text for ch in "\t\r\n"):
             raise FormError("문단 하나에는 한 줄만 넣습니다")
-        self.changes[slot_id] = text
+        self.changes[slot_id] = clean(text).replace("\n", " ")   # 안 보이는 글자가 끼면 한컴에서 안 열림
 
     def _new_para(self, recs, s, text):
         head = bytearray(recs[s.start][2])
