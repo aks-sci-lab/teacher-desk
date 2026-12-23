@@ -702,9 +702,11 @@ def post_click(hwnd, x, y, double=False):
     return all(user32.PostMessageW(hwnd, m, w, lp) for m, w in seq)
 
 
-def tree_item_point(tree, h):
-    """조직도 항목을 보이게(펼쳐 스크롤)한 뒤 그 글자 가운데 좌표 (조직도 창 기준). 숨은 창이어도 됨."""
-    user32.SendMessageW(tree, TVM_ENSUREVISIBLE, 0, h)
+def tree_item_point(tree, h, show=True):
+    """조직도 항목을 보이게(펼쳐 스크롤)한 뒤 그 글자 가운데 좌표 (조직도 창 기준). 숨은 창이어도 됨.
+    show=False 면 펼치거나 굴리지 않고 지금 자리만 읽음."""
+    if show:
+        user32.SendMessageW(tree, TVM_ENSUREVISIBLE, 0, h)
     with Remote(tree) as r:
         r.write(0, struct.pack("<I", h) + b"\x00" * 12)
         if not user32.SendMessageW(tree, TVM_GETITEMRECT, 1, r.base):
@@ -713,13 +715,19 @@ def tree_item_point(tree, h):
     return (left + right) // 2, (top + bottom) // 2
 
 
-def tree_hit_point(tree, pt, handle):
-    """조직도 창 기준 점 pt 가 바로 그 항목 위인지 (TVM_HITTEST)."""
+def tree_hit(tree, pt):
+    """조직도 창 기준 점 pt 에 무엇이 있는지 (TVM_HITTEST): (항목 핸들 — 없으면 0, 자리 값 TVHT_*)."""
     with Remote(tree) as r:
         r.write(0, struct.pack("<iiII", pt[0], pt[1], 0, 0))
         hit = user32.SendMessageW(tree, TVM_HITTEST, 0, r.base)
         flags, got = struct.unpack("<II", r.read(8, 8))
-    return bool(hit) and got == handle and bool(flags & TVHT_ONITEM)
+    return (got if hit else 0), flags
+
+
+def tree_hit_point(tree, pt, handle):
+    """조직도 창 기준 점 pt 가 바로 그 항목 위인지."""
+    got, flags = tree_hit(tree, pt)
+    return bool(got) and got == handle and bool(flags & TVHT_ONITEM)
 
 
 def list_item_point(lv, i):

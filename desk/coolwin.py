@@ -35,7 +35,7 @@ import re
 import threading
 import time
 
-from . import coolprofile, coolspot, winui, winweb
+from . import coolprofile, coolspot, cooltree, winui, winweb
 
 EXE = coolprofile.EXE
 # 젠투 5.75.80.2 번호 (학교 PC 확인). 실제로 누를 때는 WinUI.ids (버전별 표 coolprofile.KNOWN) 를 씀 — 0.6.106
@@ -65,11 +65,11 @@ _lock = threading.Lock()
 
 
 class SendError(Exception):
-    """보내지 못함. left_open 이면 쓰던 쪽지 창이 PC 에 열려 있음."""
+    """보내지 못함. left_open 이면 쓰던 쪽지 창이 PC 에 열려 있음. detail 은 기록에만 남기는 까닭(이름 없이, 선생님께는 안 보임)."""
 
-    def __init__(self, message, left_open=False):
+    def __init__(self, message, left_open=False, detail=""):
         super().__init__(message)
-        self.left_open = left_open
+        self.left_open, self.detail = left_open, detail
 
 
 LOCKED_TEXT = "PC 화면이 잠겨 있어 쪽지 본문을 넣지 못했습니다. 보낸 것은 없습니다. 잠금을 풀면 다시 보내 주세요."
@@ -275,8 +275,9 @@ class WinUI(coolspot.Spots):
         tree = winui.item(main, self.ids["tree"])
         before = set(self.compose_windows())
         pt = winui.tree_item_point(tree, handle)
-        if not pt or not winui.tree_hit_point(tree, pt, handle):
-            raise SendError("조직도에서 받는 사람 자리를 확인하지 못해 멈췄습니다.")
+        if not pt or not winui.tree_hit_point(tree, pt, handle):   # 누르지 않고 멈춤 — 까닭은 기록에 (12-23 학교 PC 두 번 멈춤)
+            text, detail = cooltree.why_lost(main, tree, handle, pt)
+            raise SendError(text, detail=detail)
         with self.cover():   # 쓰던 창이 잠깐 맨 위 → 새 쓰기 창은 그 아래에 깔려 뜸 (번쩍임 없이)
             winui.post_click(tree, *pt, double=True)
             end = time.monotonic() + OPEN_WAIT
