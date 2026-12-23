@@ -118,7 +118,9 @@
 .hwp-dlg-row2 .hwp-field { grid-template-columns: 5.5em 1fr; }
 .hwp-field input[type=text] { font: inherit; min-height: 30px; border: 1px solid var(--line-strong); border-radius: var(--r-sm); padding: 0 6px; background: var(--surface); }
 /* 0.6.117 칸 블록 (한글 F5) */
-.hwp-cblock { position: absolute; z-index: 4; pointer-events: none; background: rgba(23, 103, 219, .18); outline: 1.5px solid var(--accent); outline-offset: -1px; }
+/* 12-23 "셀 선택 좀 더 자연스럽게": 쪽마다 한 겹, 칸 조각은 진한 색 + 겹 전체 투명도 → 이음매·겹침 없이 옅은 한 덩어리 (엑셀 고른 범위 16% 와 같음) */
+.hwp-cblock { position: absolute; inset: 0; z-index: 4; pointer-events: none; opacity: .16; }
+.hwp-cblock i { position: absolute; background: var(--accent); }
 .hwp-picked b { color: var(--accent); }
 .hwp-picked-text { white-space: pre-wrap; max-height: 6.5em; overflow: auto; margin-top: 2px; }
 .hwp-panel details summary { cursor: pointer; padding: 6px 0; font-size: var(--t-sm); color: var(--muted); font-weight: 700; }
@@ -148,7 +150,7 @@
 @keyframes hwp-blink { 50% { opacity: 0; } }
 .hwp-compose { position: absolute; z-index: 4; white-space: pre; background: transparent; border-bottom: 1.5px solid currentColor; color: var(--ink); pointer-events: none; }
 .hwp-ime { position: fixed; left: 0; top: 0; width: 2px; height: 16px; padding: 0; border: 0; margin: 0; opacity: 0; resize: none; overflow: hidden; z-index: -1; caret-color: transparent; }
-.hwp-wrap.typing .hwp-hit:hover, .hwp-wrap.typing .hwp-hit.on { outline: 0; background: none; }
+.hwp-wrap.typing .hwp-hit:hover, .hwp-wrap.typing .hwp-hit.on, .hwp-wrap.cblocking .hwp-hit:hover, .hwp-wrap.cblocking .hwp-hit.on { outline: 0; background: none; }
 .hwp-wrap.typing .hwp-hit.changed { background: none; }
 .hwp-box { position: absolute; z-index: 5; background: var(--surface); border: 2px solid var(--accent); border-radius: var(--r-sm); box-shadow: 0 6px 20px rgba(0, 0, 0, .18); display: flex; flex-direction: column; font-size: 14px; }
 .hwp-box textarea { border: 0; outline: 0; resize: vertical; padding: 5px 7px; font: inherit; }

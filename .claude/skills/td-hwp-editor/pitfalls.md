@@ -80,6 +80,7 @@
 ## 0.6.117 칸 블록
 - `splitTableCellsInRange`·`equalizeTableCellSizes` 는 격자를 다시 나눠 블록 밖 칸이 합친 칸이 됨(3×3 가운데 1×2 나누기 → 9칸이 10칸). 시험 기대값을 칸 수로 쓸 때 주의.
 - 블록 겹그림(`.hwp-cblock`)은 `.hwp-inner` 에 직접 붙임 — `selWrap` 은 `drawSelection`, `hitWrap` 은 `fillHits` 가 비움. `render()` 끝에서 `BL.draw`.
+- 12-23: 블록은 쪽마다 겹 하나(`.hwp-cblock`, 투명도 .16 은 겹에) 안에 칸 조각 `<i>`(진한 색, 0.5px 씩 겹침) — 칸마다 투명 상자를 따로 그리면 이음매·겹친 곳이 진해짐. 블록 동안 `.hwp-wrap.cblocking` 이 글 칸 표시(`.hwp-hit` 올림·`.on`)를 숨김. 블록 자리 재는 곳은 `.hwp-cblock i`. Shift+방향키는 움직이는 끝 칸 `er·ec` 에서 이어 감(합친 칸 안에 머물면 한 칸 더).
 - Playwright 가짜 문서 1쪽 첫 칸에는 사진이 있어 누르면 사진이 골라짐 → 칸 시험은 빈 칸(세 번째)으로.
 
 ## 0.6.119 찾기·글꼴·쪽 나누기

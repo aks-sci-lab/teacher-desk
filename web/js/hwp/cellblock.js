@@ -93,7 +93,7 @@ export function tableCells(doc, table) {
 export function blockOf(doc, table, cellIdx) {
     const k = tableCells(doc, table).find(x => x.cellIdx === cellIdx);
     if (!k) return null;
-    return { table, r1: k.row, c1: k.col, r2: k.row + k.rowSpan - 1, c2: k.col + k.colSpan - 1, ar: k.row, ac: k.col };
+    return { table, r1: k.row, c1: k.col, r2: k.row + k.rowSpan - 1, c2: k.col + k.colSpan - 1, ar: k.row, ac: k.col, er: k.row, ec: k.col };
 }
 
 // 합친 칸이 걸치면 다 덮을 때까지 넓힘
@@ -120,7 +120,7 @@ export function span(doc, table, fromIdx, toIdx) {
     const f = cells.find(x => x.cellIdx === fromIdx), t = cells.find(x => x.cellIdx === toIdx);
     if (!f || !t) return null;
     return normalize(cells, {
-        table, ar: f.row, ac: f.col,
+        table, ar: f.row, ac: f.col, er: t.row, ec: t.col,   // er·ec = 움직이는 끝 칸 (Shift+방향키가 여기서 이어 감)
         r1: Math.min(f.row, t.row), c1: Math.min(f.col, t.col),
         r2: Math.max(f.row + f.rowSpan - 1, t.row + t.rowSpan - 1), c2: Math.max(f.col + f.colSpan - 1, t.col + t.colSpan - 1),
     });
@@ -152,16 +152,31 @@ export function moveBlock(doc, b, dr, dc, extend) {
     if (!extend) {
         const r = clamp((dr > 0 ? b.r2 : b.r1) + dr, rows), c = clamp((dc > 0 ? b.c2 : b.c1) + dc, cols);
         const k = cells.find(x => r >= x.row && r < x.row + x.rowSpan && c >= x.col && c < x.col + x.colSpan);
-        return k ? normalize(cells, { table: b.table, ar: k.row, ac: k.col, r1: k.row, c1: k.col, r2: k.row + k.rowSpan - 1, c2: k.col + k.colSpan - 1 }) : b;
+        return k ? normalize(cells, { table: b.table, ar: k.row, ac: k.col, er: k.row, ec: k.col, r1: k.row, c1: k.col, r2: k.row + k.rowSpan - 1, c2: k.col + k.colSpan - 1 }) : b;
     }
-    // 앵커 반대쪽 끝을 움직임
-    let er = b.ar === b.r1 ? b.r2 : b.r1, ec = b.ac === b.c1 ? b.c2 : b.c1;
-    er = clamp(er + dr, rows); ec = clamp(ec + dc, cols);
-    return normalize(cells, { ...b, r1: Math.min(b.ar, er), r2: Math.max(b.ar, er), c1: Math.min(b.ac, ec), c2: Math.max(b.ac, ec) });
+    // 앵커 칸은 그대로, 움직이는 끝 칸(er·ec)을 그 칸 끝에서 옮김. 합친 칸 안에 머물러 블록이 그대로면 바뀔 때까지 한 칸 더
+    // (12-23 선생님 "셀 선택 좀 더 자연스럽게": 세 줄 합친 칸에서 Shift+↑ 가 안 먹던 것)
+    const at = (r, c) => cells.find(x => r >= x.row && r < x.row + x.rowSpan && c >= x.col && c < x.col + x.colSpan);
+    const a = at(b.ar, b.ac);
+    let er = b.er ?? (b.ar === b.r1 ? b.r2 : b.r1), ec = b.ec ?? (b.ac === b.c1 ? b.c2 : b.c1);
+    for (let i = 0; a && i < rows + cols; i++) {
+        const k = at(er, ec);
+        if (!k) break;
+        const nr = clamp(dr > 0 ? k.row + k.rowSpan - 1 + dr : dr < 0 ? k.row + dr : er, rows);
+        const nc = clamp(dc > 0 ? k.col + k.colSpan - 1 + dc : dc < 0 ? k.col + dc : ec, cols);
+        const e = at(nr, nc);
+        if (!e || e === k) break;   // 표 끝
+        er = nr; ec = nc;
+        const nb = normalize(cells, { ...b, er, ec, r1: Math.min(a.row, e.row), c1: Math.min(a.col, e.col),
+            r2: Math.max(a.row + a.rowSpan, e.row + e.rowSpan) - 1, c2: Math.max(a.col + a.colSpan, e.col + e.colSpan) - 1 });
+        if (nb.r1 !== b.r1 || nb.r2 !== b.r2 || nb.c1 !== b.c1 || nb.c2 !== b.c2) return nb;
+        dr = Math.sign(dr); dc = Math.sign(dc);
+    }
+    return { ...b, er, ec };
 }
 export function whole(doc, b) {
     const { rows, cols } = size(doc, b);
-    return { ...b, r1: 0, c1: 0, r2: rows - 1, c2: cols - 1, ar: 0, ac: 0 };
+    return { ...b, r1: 0, c1: 0, r2: rows - 1, c2: cols - 1, ar: 0, ac: 0, er: rows - 1, ec: cols - 1 };
 }
 
 // ---- 블록에 하는 일 (모두 Editor.change 안에서 → Ctrl+Z 한 번) ----
