@@ -9,6 +9,7 @@
 """
 
 from ..server import *  # noqa: F401,F403  공통 도우미(need·text_field·api 등)와 기능 모듈
+import hashlib
 import threading
 
 from .. import cleantext
@@ -427,6 +428,20 @@ def _versions_reply(doc, meta):
             "versions": [{"n": v["n"], "time": v["time"], "size": v["size"], "auto": v.get("auto", False), "note": v.get("note", "")} for v in reversed(meta.get("versions", []))]}
 
 
+def _sha(data):
+    return hashlib.sha256(data).hexdigest()[:20]
+
+
+def _check_base(body, target, data):
+    """화면이 연(마지막으로 저장한) 뒤 다른 창·한컴이 이 파일을 고쳤으면 덮어쓰지 않고 물음 (2026-12-24 점검 C1)."""
+    base = str(body.get("base_sha") or "")
+    if not base or not target.is_file():
+        return
+    now = _sha(target.read_bytes())
+    if now not in (base, _sha(data)):
+        raise ApiError(409, "그 사이 다른 창이나 한컴에서 이 파일을 고쳤어요", {"changed": True})
+
+
 def _save_doc(app, body, name, ext, data):
     """문서 번호가 있으면 그 파일에 이어 저장. 새 문서(빈 문서)는 첫 줄 글이 바뀌면 파일 이름도 따라 바꿈."""
     doc = body.get("doc")
@@ -436,6 +451,7 @@ def _save_doc(app, body, name, ext, data):
     target = _meta_target(app, meta)
     need(target is not None, "저장하던 파일 자리를 찾을 수 없습니다", 404)
     need(target.suffix.lower() == ext, "처음 저장한 형식과 다릅니다")
+    _check_base(body, target, data)
     if meta.get("new") and meta.get("where") == "outputs" and Path(name).stem != meta.get("stem"):
         newp = _form_name(target.parent, Path(name).stem, ext)
         if target.exists():
@@ -448,7 +464,7 @@ def _save_doc(app, body, name, ext, data):
     v = _add_version(d, meta, data, ext, body.get("auto"), text_field(body.get("note"), "메모", 40) or "")
     _write_meta(d, meta)
     applog.event("hwpedit", "자동 저장" if body.get("auto") else "저장", **_loss_log(body), where=meta["where"], ext=ext, size=len(data))
-    return {"ok": True, "where": meta["where"], "name": target.name, "path": meta["rel"], "doc": doc, "version": v["n"]}
+    return {"ok": True, "where": meta["where"], "name": target.name, "path": meta["rel"], "doc": doc, "version": v["n"], "sha": _sha(data)}
 
 
 def _start_doc(app, body, result, data, ext):
@@ -462,7 +478,7 @@ def _start_doc(app, body, result, data, ext):
             "new": bool(body.get("new")), "stem": Path(body.get("name") or "").stem if body.get("new") else None, "versions": []}
     v = _add_version(d, meta, data, ext, body.get("auto"))
     _write_meta(d, meta)
-    return {**result, "doc": doc, "version": v["n"]}
+    return {**result, "doc": doc, "version": v["n"], "sha": _sha(data)}
 
 
 # ---- F2 만든 문서 → 업무 폴더 (선생님 2026-12-08 "문서 작성에서 저장하면 어디 저장되?", "외부에서 드래그 해서 가져온 문서야") ----
