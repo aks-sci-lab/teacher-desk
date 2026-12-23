@@ -398,7 +398,8 @@ const copyStep = guarded(async (c, s) => {
 const dropStep = guarded(async s => {
     const r = await api.del(`/api/lessons/steps/${s.id}`);
     toast(`${s.no}차시 '${s.title || '(내용 없음)'}' 를 지웠어요`, 'info', 3500, { action: { label: '되돌리기', onClick: guarded(async () => {
-        await api.post('/api/lessons/steps/restore', { saved: r.saved });
+        const back = await api.post('/api/lessons/steps/restore', { saved: r.saved });
+        if (back.lost) toast(`붙여 둔 자료 ${back.lost}개는 되살리지 못했어요. 다시 붙여 주세요`, 'warn', 6000);
         load();
     }) } });
     load();

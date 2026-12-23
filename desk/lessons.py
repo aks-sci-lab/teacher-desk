@@ -219,7 +219,20 @@ UNIT_PATTERNS = (
 
 
 HEAD_WORDS = {"단원", "대단원", "중단원", "소단원", "차시", "번호", "주", "주차", "시기", "월", "날짜", "수업 내용", "학습 내용", "내용", "주제",
-              "학습 주제", "차시 내용", "수업 주제", "성취기준", "비고", "평가", "학습 목표", "목표", "교과서", "쪽"}
+              "학습 주제", "차시 내용", "수업 주제", "성취기준", "비고", "평가", "학습 목표", "목표", "교과서", "쪽",
+              "교과서 쪽", "쪽수", "페이지", "시간", "교시", "요일", "일자", "수업일", "수업 날짜", "날짜·시간", "시수"}
+# 12-23 검토: 날짜·시간·교시·쪽 칸은 단원·차시가 아님(예: '3/4', '2026-03-04', '3월 4일(화)', '2교시', '9:00', 'p.12', '12~15쪽')
+NOT_TEXT_CELL = re.compile(
+    r"\d+(?:\s*차시)?|\d+\s*~\s*\d+\s*(?:쪽|p)?"
+    r"|\d{1,4}\s*[./-]\s*\d{1,2}(?:\s*[./-]\s*\d{1,2})?\.?(?:\s*\(?[월화수목금토일]\)?)?"
+    r"|\d{1,2}\s*월\s*\d{1,2}\s*일?(?:\s*\(?[월화수목금토일]\)?)?"
+    r"|\d+\s*교시|\d{1,2}\s*:\s*\d{2}(?:\s*~\s*\d{1,2}\s*:\s*\d{2})?"
+    r"|(?:p\.?|쪽)\s*\d+(?:\s*~\s*\d+)?|\d+(?:\s*~\s*\d+)?\s*(?:쪽|p)"
+    r"|\(?[월화수목금토일]\)?(?:요일)?", re.I)
+
+
+def _head_cell(c):
+    return re.sub(r"\s+", " ", c).strip() in HEAD_WORDS
 
 
 def _unit_of(line):
@@ -241,11 +254,11 @@ def parse_lines(text):
         line = raw.strip()
         if not line:
             continue
-        if "\t" in line and all(c.strip() in HEAD_WORDS for c in line.split("\t") if c.strip()):
+        if "\t" in line and all(_head_cell(c) for c in line.split("\t") if c.strip()):
             continue   # 12-10 점검 고-8: 표 머리줄(단원 | 차시 | 수업 내용)은 차시가 아님
         if "\t" in line:
             cells = [c.strip() for c in line.split("\t")]
-            cells = [c for c in cells if c and not re.fullmatch(r"\d+(?:\s*차시)?|\d+\s*~\s*\d+", c)]
+            cells = [c for c in cells if c and not NOT_TEXT_CELL.fullmatch(c)]
             if not cells:
                 continue
             if len(cells) >= 2:
@@ -418,7 +431,7 @@ def delete_step(db, sid):
 
 
 def restore_step(db, saved):
-    """delete_step 이 돌려준 것으로 같은 자리에 되살림."""
+    """delete_step 이 돌려준 것으로 같은 자리에 되살림. (새 차시 id, 되살리지 못한 자료 수)."""
     _need(isinstance(saved, dict), "되살릴 차시가 잘못되었습니다")
     cid = saved.get("course_id")
     _need(isinstance(cid, int), "되살릴 차시가 잘못되었습니다")
@@ -431,17 +444,23 @@ def restore_step(db, saved):
         _renumber(db, [sid] + ids)
     else:
         sid = add_steps(db, cid, [(str(saved.get("unit") or ""), str(saved.get("title") or ""))], after=after)[0]
+    lost = 0
     for l in (saved.get("links") or [])[:MAX_LINKS]:
-        try:
-            add_link(db, sid, l.get("url"), l.get("title") or "")
+        try:   # 12-23 고침: 업무 폴더 파일(kind 'file')은 add_link(http 만 받음)로 되살리면 말없이 사라졌음
+            if not isinstance(l, dict):
+                raise LessonError("자료가 잘못되었습니다")
+            if l.get("kind") == "file":
+                add_file(db, sid, l.get("url"), l.get("title") or "")
+            else:
+                add_link(db, sid, l.get("url"), l.get("title") or "")
         except LessonError:
-            pass
+            lost += 1
     classes = json.loads(_course_row(db, cid)["classes"] or "[]")
     for d in saved.get("done") or []:
         if isinstance(d, dict) and d.get("cls") in classes and re.fullmatch(r"\d{4}-\d{2}-\d{2}", str(d.get("done_on") or "")):
             db.execute("INSERT OR REPLACE INTO lesson_done(course_id, cls, step_id, done_on) VALUES(?, ?, ?, ?)",
                        (cid, d["cls"], sid, d["done_on"]))
-    return sid
+    return sid, lost
 
 
 def move_step(db, sid, before):
