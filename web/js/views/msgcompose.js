@@ -75,7 +75,7 @@ export function composer({ draft, people, reply = null, onSent = () => {}, tall 
     const add = el('input.mc-add', { type: 'search', placeholder: '＋ 이름으로 더하기', 'aria-label': '받는 사람 더하기' });
     const sug = el('div.mc-sug');
     const title = reply ? null : el('input.mc-title', {
-        type: 'text', maxLength: 120, value: draft.title, placeholder: '제목 (비워 두면 내용 첫머리가 제목)',
+        type: 'text', maxLength: 120, value: draft.title, placeholder: '비워 두면 내용 첫머리가 제목',
         oninput: e => { draft.title = e.target.value; },
     });
     const text = el('textarea.mc-body', {
@@ -251,8 +251,12 @@ export function composer({ draft, people, reply = null, onSent = () => {}, tall 
 
     // 12-09 새 쪽지(답장 아님)는 quick 이 null — DOM append 는 null 을 'null' 글자로 넣으므로 빈 칸은 빼고 넣음
     box.append(...[
-        el('div.mc-to', el('span.mc-label', '받는 사람'), el('div.mc-tobox', chips, sug)),
-        reply ? el('div.mc-re.small.muted', `제목: RE: ${reply.title}`) : title,
+        // 12-23 선생님 "받는 사람 보다 제목이 더 눈에 띄어": 휴대폰 메일 쓰기처럼 이름표가 왼쪽에 줄 맞춰 선 두 줄.
+        // 받는 사람은 옅은 파랑 알약, 제목은 상자 없이 조용한 줄 (모양은 messenger.css .mc-head)
+        el('div.mc-head',
+            el('div.mc-row.mc-to', el('span.mc-label', '받는 사람'), el('div.mc-tobox', chips, sug)),
+            reply ? el('div.mc-row', el('span.mc-label', '제목'), el('span.mc-re', { title: `RE: ${reply.title}` }, `RE: ${reply.title}`))
+                : el('label.mc-row', el('span.mc-label', '제목'), title)),
         quick, text, files,
         el('div.mc-foot',
             el('button.btn.small', { type: 'button', title: '업무 폴더 추천 파일이나 PC 의 파일을 첨부합니다 (끌어 놓아도 됩니다)', onclick: () => picker.click() }, '📎 파일 첨부'),

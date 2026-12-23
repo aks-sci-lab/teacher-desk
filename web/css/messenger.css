@@ -72,22 +72,33 @@
 /* 0.6.134 쪽지 쓰는 칸: 메신저처럼 아래에 붙음 (선생님 "메신저 웹앱 안에서 메신저 형태로"), 끌어 놓기 */
 .msgr .mc { flex: none; display: grid; gap: 6px; padding: 8px 10px 10px; border-top: 1px solid var(--line); background: var(--surface-2); max-height: 62%; overflow-y: auto; }
 .msgr .mc.drop { outline: 2px dashed var(--accent); outline-offset: -4px; background: var(--accent-soft); }
-.msgr .mc-to { display: flex; align-items: flex-start; gap: 6px; }
-.msgr .mc-label { flex: none; font-size: var(--t-sm); color: var(--muted); padding-top: 5px; }
-.msgr .mc-tobox { position: relative; flex: 1; min-width: 0; }
-.msgr .mc-chips { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
-.msgr .mc-chip { display: inline-flex; align-items: center; gap: 4px; padding: 2px 4px 2px 9px; border-radius: var(--r-pill); background: var(--surface); border: 1px solid var(--line-strong); font-size: var(--t-sm); font-weight: 600; }
-.msgr .mc-chip.fixed { padding-right: 9px; background: var(--accent-soft); border-color: transparent; color: var(--accent); }
-.msgr .mc-dept { font-weight: 400; color: var(--muted); }
+/* 12-23 선생님 "받는 사람 보다 제목이 더 눈에 띄어": 받는 사람·제목은 이름표가 왼쪽에 줄 맞춰 선 두 줄(휴대폰 메일 쓰기처럼).
+   받는 사람은 옅은 파랑 알약에 굵은 이름, 제목은 상자 없이 조용한 줄 — 눈이 받는 사람 → 내용 → [보내기] 차례로 감 */
+.msgr .mc-head { min-width: 0; }
+.msgr .mc-row { display: flex; align-items: center; gap: var(--sp-2); min-height: 32px; border-bottom: 1px solid var(--line); }
+.msgr .mc-row.mc-to { align-items: flex-start; }
+.msgr .mc-label { flex: none; min-width: 4.5em; font-size: var(--t-sm); color: var(--muted); }
+.msgr .mc-to .mc-label { line-height: 36px; }   /* 칩이 여러 줄이어도 이름표는 첫 줄 칩과 나란히 */
+.msgr .mc-tobox { position: relative; flex: 1; min-width: 0; padding: var(--sp-1) 0; }
+.msgr .mc-chips { display: flex; flex-wrap: wrap; gap: var(--sp-1); align-items: center; }
+.msgr .mc-chip { display: inline-flex; align-items: center; gap: var(--sp-1); min-height: 28px; padding: 0 2px 0 var(--sp-3); border-radius: var(--r-pill); background: var(--accent-soft); font-size: var(--t-md); font-weight: 700; }
+.msgr .mc-chip.fixed { padding-right: var(--sp-3); }
+.msgr .mc-dept { font-size: var(--t-sm); font-weight: 400; color: var(--accent); }
 .msgr .mc-x { border: 0; background: none; color: var(--muted); cursor: pointer; font-size: 15px; line-height: 1; padding: 0 3px; border-radius: 50%; }
-.msgr .mc-x:hover { background: var(--line); color: var(--text); }
+.msgr .mc-x:hover { background: var(--line); color: var(--ink); }
+.msgr .mc-chip .mc-x { display: inline-grid; place-items: center; width: var(--hit-min); height: var(--hit-min); padding: 0; color: var(--accent); }
+.msgr .mc-chip .mc-x:hover { background: var(--surface); color: var(--ink); }
 .msgr .mc-add { flex: 1; min-width: 110px; border: 0; background: none; font: inherit; font-size: var(--t-sm); padding: 4px 2px; outline: none; }
+.msgr .mc-add::placeholder { color: var(--accent); }   /* 받는 사람이 아직 없으면 '＋ 이름으로 더하기'가 제목 줄보다 먼저 보이게 */
+.msgr .mc-chips:has(.mc-chip) .mc-add::placeholder { color: var(--muted); }
 .msgr .mc-sug { position: absolute; left: 0; right: 0; top: 100%; z-index: 5; background: var(--surface); border-radius: var(--r-sm); box-shadow: 0 6px 18px rgba(16, 24, 40, .16); max-height: 240px; overflow-y: auto; }
 .msgr .mc-sug:empty { display: none; }
 .msgr .mc-sug-row { display: block; width: 100%; text-align: left; border: 0; background: none; font: inherit; padding: 6px 10px; cursor: pointer; }
 .msgr .mc-sug-row:hover { background: var(--accent-soft); }
-.msgr .mc-title, .msgr .mc-body { width: 100%; box-sizing: border-box; font: inherit; border: 1px solid var(--line); border-radius: var(--r-sm); padding: 6px 9px; background: var(--surface); }
-.msgr .mc-body { resize: none; line-height: 1.5; min-height: 64px; }
+.msgr .mc-title { flex: 1; min-width: 0; box-sizing: border-box; font: inherit; border: 0; border-radius: var(--r-sm); padding: var(--sp-1); background: none; }
+.msgr .mc-title::placeholder { font-size: var(--t-sm); color: var(--muted); }
+.msgr .mc-re { flex: 1; min-width: 0; font-size: var(--t-sm); color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.msgr .mc-body { width: 100%; box-sizing: border-box; font: inherit; border: 1px solid var(--line); border-radius: var(--r-sm); padding: 6px 9px; background: var(--surface); resize: none; line-height: 1.5; min-height: 64px; }
 .msgr .mc-title:focus, .msgr .mc-body:focus { outline: 2px solid var(--accent); outline-offset: -1px; border-color: transparent; }
 .msgr .mc-files { display: flex; flex-wrap: wrap; gap: 6px; }
 .msgr .mc-files:empty { display: none; }
