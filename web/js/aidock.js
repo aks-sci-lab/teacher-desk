@@ -402,7 +402,7 @@ function build() {
                 // 앞 대화는 지금 메뉴 것만. 서버가 글자 예산에 맞춰 줄이고, 다른 메뉴 대화는 관계있을 때만 골라 붙임 (0.6.142)
                 const history = turns.filter(t => t.screen).slice(-12).map(({ q, a }) => ({ q, a }));
                 const r = await api.post('/api/ai/chat', { question: text, screen: combinedScreen, view: (docBody ? helper.docName : (shot ? shot.title : '')),
-                    history, folder: useFolder || !!wide, shared_convs: sharedConvs, attachments, form_mode: formMode,
+                    history, folder: useFolder || !!wide, shared_convs: sharedConvs, attachments, form_mode: formMode, blank_doc: !!blankHelper,
                     menu: menuScope.current().menu, conv, listed: srcs.listed(withScreen.checked), ...(wide || {}) });
                 folderResult = r;
                 answer = r.text;

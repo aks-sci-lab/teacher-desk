@@ -7,7 +7,6 @@
 // 표 주소는 rhwp '경로' 함수(…ByPath)로 다뤄 표 안의 표도 같음. DOM 없이 doc 만 다뤄 Node 에서 시험 (tests/hwp_tableplan.test.mjs).
 import { writeKeep } from './writekeep.js';
 import { fitTables } from './fitpages.js';
-import { fixBoxes } from './cellboxes.js';
 import { heads, cellHint } from './tablecols.js';
 
 const J = JSON.stringify;
@@ -28,13 +27,14 @@ const tablePath = t => J([...t.prefix, { controlIndex: t.ctrl, cellIndex: 0, cel
 const cellPath = (t, cellIdx, p = 0) => [...t.prefix, { controlIndex: t.ctrl, cellIndex: cellIdx, cellParaIndex: p }];
 const keyOf = (t, cellIdx) => `c|${t.sec}|${t.para}|${J(cellPath(t, cellIdx, 0))}`;   // 편집기 칸 열쇠와 같음 (core.js pageSlots)
 
-// 표 칸 목록 (쪽마다 나뉜 칸은 하나로)
+// 표 칸 목록. 화면 상자가 아니라 표에 적힌 칸 차례대로 물어봄 — 상자는 다음 쪽으로 넘어간 칸의 번호가 틀림 (12-24 3차 점검 A2, cellboxes.js)
 export function gridCells(doc, t) {
-    const by = new Map();
-    for (const k of JSON.parse(fixBoxes(doc.getTableCellBboxesByPath(t.sec, t.para, tablePath(t))))) {
-        if (!by.has(k.cellIdx)) by.set(k.cellIdx, { cellIdx: k.cellIdx, row: k.row, col: k.col, rowSpan: k.rowSpan || 1, colSpan: k.colSpan || 1 });
+    const cells = [], n = JSON.parse(doc.getTableDimensionsByPath(t.sec, t.para, tablePath(t))).cellCount;
+    for (let i = 0; i < n; i++) {
+        const k = JSON.parse(doc.getCellInfoByPath(t.sec, t.para, J(cellPath(t, i))));
+        cells.push({ cellIdx: i, row: k.row, col: k.col, rowSpan: k.rowSpan || 1, colSpan: k.colSpan || 1 });
     }
-    return [...by.values()].sort((a, b) => a.row - b.row || a.col - b.col);
+    return cells.sort((a, b) => a.row - b.row || a.col - b.col);
 }
 export const gridSize = cells => ({ rows: Math.max(0, ...cells.map(k => k.row + k.rowSpan)), cols: Math.max(0, ...cells.map(k => k.col + k.colSpan)) });
 const covering = (cells, r, c) => cells.find(k => r >= k.row && r < k.row + k.rowSpan && c >= k.col && c < k.col + k.colSpan);

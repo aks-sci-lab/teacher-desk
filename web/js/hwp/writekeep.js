@@ -3,6 +3,7 @@
 // 지운 글에 모양이 여럿 섞여 있었으면 새 글은 그 줄에서 가장 많이 쓰던 모양으로. 지운 글이 한 모양이면(빨간 낱말만 바꿈) 그 모양.
 import { writeSlot, diff } from './core.js';
 import { cleanText } from './cleantext.js';
+import { groupLines } from './paralines.js';
 
 const J = JSON.stringify;
 const listOf = r => { const o = typeof r === 'string' ? JSON.parse(r) : r; return Array.isArray(o) ? o : o?.runs || []; };
@@ -40,9 +41,9 @@ export function writeKeep(doc, s, text) {
     } catch { before = []; }   // 모양을 못 읽으면 글만 넣음
     const r = writeSlot(doc, s, text);
     if (!before.some(b => b.mixed)) return r;
-    const lines = s.kind === 'cellpara' ? [text] : String(text).split('\n');
+    const n = s.kind === 'cellpara' ? 1 : groupLines(before.map(b => b.text), String(text).split('\n')).length;
     try {
-        for (let i = 0; i < lines.length; i++) {
+        for (let i = 0; i < n; i++) {
             const old = before[Math.min(i, before.length - 1)];
             if (!old.mixed) continue;
             const now = api.text(i);
