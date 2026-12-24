@@ -126,6 +126,15 @@ def clean_setup(setup):
             "courses": courses}
 
 
+def next_title(title, rnd):
+    """다음 차수 이름: 'N차'가 적힌 이름은 새 차수로 바꾸고, 없으면 뒤에 붙인다(선생님이 지은 나머지 글은 그대로)."""
+    marks = list(re.finditer(r"(?<!\d)(\d{1,2})(?=\s*차(?!시|원|량))", title))
+    same = [m for m in marks if int(m.group(1)) == rnd - 1]
+    mark = same[-1] if same else marks[0] if len(marks) == 1 else None      # 예전 판이 만든 2차는 이름이 '1차'인 채일 수 있음
+    made = f"{title[:mark.start()]}{rnd}{title[mark.end():]}" if mark else f"{title} {rnd}차"
+    return made if len(made) <= 80 else title
+
+
 def _has_student_rows(v):
     """학생 명단 모양(반·번호·이름이 같이 있는 칸)이 섞였나 — 편제 정보는 과목만."""
     if isinstance(v, dict):
@@ -402,7 +411,7 @@ class CourseCloud:
                "deleted": rec.get("deleted", False), "seats": len(rec["seats"]),
                "entered": sum(1 for s in seats if s["entered"]), "submitted": sum(1 for s in seats if s["submitted_at"]),
                "url": self.student_url(cid), "prev_id": rec.get("prev_id", ""),
-               "grades": sorted({s["grade"] for s in rec["seats"].values()}), "cancelled": rec.get("cancelled", []), "mode": rec.get("mode", "")}
+               "grades": sorted({s["grade"] for s in rec["seats"].values()}), "subjects": rec["subjects"], "cancelled": rec.get("cancelled", []), "mode": rec.get("mode", "")}
         if with_codes:
             out["codes"] = [{"code": c, "grade": s["grade"], "classroom": s["classroom"], "number": s["number"],
                              "url": self.student_url(cid, c)}
@@ -470,40 +479,44 @@ class CourseCloud:
     # ---- 다음 차수 ----
     def next_round(self, cid, cancelled, days=7, mode="affected"):
         """폐강 과목(cancelled)을 고른 학생(과 아직 안 낸 학생)만 다시 고르는 새 신청. 폐강 안 된 과목은 keep 으로 잠겨 못 바꿈(규칙 hasAll).
+        cancelled 는 학년별 {"2": [과목]} 또는 과목 목록(모든 학년에서 뺌). 이 신청의 과목 목록에 없는 것(다른 학년·앞 차수에서 이미 뺀 과목)은 뺀다.
         새 코드는 바꿀 수 있는 학생 것만 돌려줌(그 쪽지만 인쇄).
         mode="all"(전체 학생 재선택): 모두 다시 고름 — 폐강 안 된 과목은 미리 골라 두되 잠그지 않음."""
         if mode not in ("affected", "all"):
             raise _err("다시 고를 학생은 '폐강 과목 고른 학생만' 또는 '전체' 중 하나예요.")
         self.pull(cid, full=True)
         rec = self._load(cid)
-        cancelled = set(cancelled or [])
-        all_courses = {c for cs in rec["subjects"].values() for c in cs}
-        if not cancelled or not cancelled <= all_courses:
-            raise _err("폐강 과목을 과목 목록에서 골라 주세요.")
-        subjects = {g: [c for c in cs if c not in cancelled] for g, cs in rec["subjects"].items()}
-        groups = [{**g, "courses": [c for c in g["courses"] if c not in cancelled]} for g in rec["groups"]]
+        asked = cancelled if isinstance(cancelled, dict) else {g: cancelled or [] for g in rec["subjects"]}
+        gone = {g: {c for c in cs if c in (asked.get(g) or [])} for g, cs in rec["subjects"].items()}
+        if not any(gone.values()):
+            raise _err("이 신청의 과목 가운데 폐강으로 정한 것이 없어요. 4단계 집계에서 폐강할 과목을 먼저 정해 주세요.")
+        if any(not set(cs) - gone[g] for g, cs in rec["subjects"].items()):
+            raise _err("한 학년의 과목이 모두 폐강이라 다시 고를 과목이 없어요. 4단계 집계를 확인해 주세요.")
+        title = next_title(rec["title"], rec["round"] + 1)
+        subjects = {g: [c for c in cs if c not in gone[g]] for g, cs in rec["subjects"].items()}
+        groups = [{**g, "courses": [c for c in g["courses"] if c not in gone[g["grade"]]]} for g in rec["groups"]]
         groups = [{**g, "count": min(g["count"], len(g["courses"]))} for g in groups if g["courses"]]
-        courses = {g: [c for c in cs if c["subject"] not in cancelled] for g, cs in (rec.get("courses") or {}).items()}
+        courses = {g: [c for c in cs if c["subject"] not in gone.get(g, ())] for g, cs in (rec.get("courses") or {}).items()}
         nid = new_course_id()
         seats = sorted(rec["seats"].values(), key=lambda s: (s["grade"], s["classroom"], s["number"]))
         codes = new_codes(len(seats))
         closes = now_ms() + _int(days, "열어 둘 날 수", 1, 60) * 86400_000
-        meta = {"v": 1, "title": rec["title"], "year": rec["year"], "round": rec["round"] + 1, "status": "open",
+        meta = {"v": 1, "title": title, "year": rec["year"], "round": rec["round"] + 1, "status": "open",
                 "closesAt": Ts(closes), "subjects": subjects, "groups": groups, "courses": courses}
         writes = [make_write(self._name(self._rel(nid)), meta, create=True)]
         new_seats = {}
         for code, s in zip(codes, seats):
-            kept = [c for c in s["sel"] if c not in cancelled]
-            can = mode == "all" or any(c in cancelled for c in s["sel"]) or not s["submitted_at"]   # 폐강 과목을 골랐거나 아직 안 낸 학생만
+            kept = [c for c in s["sel"] if c not in gone[s["grade"]]]
+            can = mode == "all" or len(kept) < len(s["sel"]) or not s["submitted_at"]   # 폐강 과목을 골랐거나 아직 안 낸 학생만
             keep = [] if mode == "all" else kept
             writes.append(make_write(self._name(self._rel(nid, code)), seat_doc(s, kept, keep, can, 0 if can else s["submitted_at"]), create=True))
             new_seats[code] = {"grade": s["grade"], "classroom": s["classroom"], "number": s["number"], "sel": kept, "prev": [], "n": 0,
                                "by": "", "entered": False, "updated_at": 0, "submitted_at": 0 if can else s["submitted_at"],
                                "keep": keep, "can_change": can}
         self.cloud.commit(writes)
-        nrec = {"id": nid, "title": rec["title"], "year": rec["year"], "round": rec["round"] + 1, "status": "open", "closes_at": closes,
+        nrec = {"id": nid, "title": title, "year": rec["year"], "round": rec["round"] + 1, "status": "open", "closes_at": closes,
                 "created_at": now_ms(), "subjects": subjects, "groups": groups, "courses": courses, "local": rec.get("local") or {}, "seats": new_seats, "since": 0, "pulled_at": 0,
-                "deleted": False, "reads": 0, "prev_id": cid, "cancelled": sorted(cancelled), "mode": mode}
+                "deleted": False, "reads": 0, "prev_id": cid, "cancelled": sorted(set().union(*gone.values())), "mode": mode}
         with self._lock:
             self._save(nrec)
         return self.summary(nid, with_codes=True)
