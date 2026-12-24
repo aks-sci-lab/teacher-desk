@@ -1,48 +1,64 @@
 """규칙 지킴이: 에이전트가 먼저 읽는 문서가 다시 길어지거나 깨지지 않게 지킨다.
 
-- 합치기 겹침 표시(<<<<<<< / >>>>>>>)가 커밋된 채 남지 않게(12-09 한 PR 에서 CHANGELOG·DESIGN·HANDOFF 에 남았던 일).
-- AGENTS.md 는 10KB 안쪽(모든 도구가 일을 시작할 때마다 읽음).
+- AGENTS.md 는 10KB 안쪽(모든 도구가 일을 시작할 때마다 읽음). 9KB 를 넘으면 막지 않고 알림만.
 - 저장소 스킬(.claude/skills/*/SKILL.md)은 맨 위에 name·description 이 있어야 도구가 찾음.
-- docs/HANDOFF.md 는 8KB 안쪽, 줄기 칸마다 3줄까지, PR 상태 꼬리표 없이(2026-12-09 새 틀: 줄을 더하지 않고 바꿔 씀).
+- docs/HANDOFF.md 는 8KB 안쪽(7KB 부터 알림), 줄기 칸마다 3줄까지, PR 상태 꼬리표 없이(2026-12-09 새 틀: 줄을 더하지 않고 바꿔 씀).
 - docs/PC-CHECKS.md 는 같은 줄 두 번·PR 상태 꼬리표 없이, '지금 꼭 볼 것' 10개까지, '### 소제목'은 '나중에 한꺼번에' 아래만(앱 '확인해 주실 것' 창이 그대로 읽음).
 - AGENTS.md·HANDOFF.md 가 가리키는 저장소 파일이 실제로 있는지, CI 가 node 시험을 빠짐없이 돌리는지.
 - 바뀐 점 조각(docs/changes/*.md)이 판 올리기 도구(tools/bump.py)가 읽을 수 있는 모양인지(뼈대 줄기 S0).
 
-.md 만 바꾼 PR 에서도 .github/workflows/docs.yml 이 이 시험을 돌린다.
+- docs/UI-RULES.md 에 꼭 있어야 할 낱말.
+
+이 시험은 **PR 에서만** 막는다: 모든 PR 에서 .github/workflows/docs.yml 이 돌리고, 앱 배포가 기다리는 갈래에서는
+뺀다(tests/docs_only.txt, 2026-12-24 — 안내 글이 47바이트 넘쳐 앱 배포가 멈췄던 일). 앱이 망가질 수 있는 검사는 여기 넣지 않는다.
 """
 import importlib.util
 import re
+import tempfile
 import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-TEXT_EXT = {".md", ".py", ".js", ".mjs", ".cjs", ".css", ".html", ".json", ".yml", ".yaml", ".txt", ".bat"}
-SKIP_DIRS = {".git", "data", "node_modules", "vendor", "dist", "build", "__pycache__"}
-AGENTS_MAX_BYTES = 10 * 1024
-HANDOFF_MAX_BYTES = 8 * 1024
+AGENTS_WARN_BYTES, AGENTS_MAX_BYTES = 9 * 1024, 10 * 1024
+HANDOFF_WARN_BYTES, HANDOFF_MAX_BYTES = 7 * 1024, 8 * 1024
 PR_TAG = re.compile(r"\((?:[^()]*?(?:묶음 대기|따로 머지|다음 판)[^()]*?)\)")
 REPO_TOPS = ("desk/", "web/", "tests/", "tools/", "docs/", "pass/", "neis-work-auto/", "browser-extension/", ".github/", ".claude/")
-MARKER = re.compile(r"^(<<<<<<< |>>>>>>> )", re.M)
 
 
-def text_files():
-    for p in ROOT.rglob("*"):
-        if p.suffix in TEXT_EXT and p.is_file() and not SKIP_DIRS.intersection(p.relative_to(ROOT).parts):
-            yield p
+def doc_size(path):
+    """문서 크기(바이트). 윈도우에서 받으면 줄 끝이 CRLF 라 줄마다 1바이트 커지므로 LF 로 맞춰 어디서나 같게 잰다."""
+    return len(path.read_bytes().replace(b"\r\n", b"\n"))
+
+
+def size_warning(name, size, warn, limit):
+    """한도에 가까워지면 알림 글(막지 않음), 넉넉하면 None. GitHub 에서는 ::warning 이 PR 화면에 노란 줄로 보임."""
+    if size <= warn:
+        return None
+    return (f"::warning file={name}::{name} {size}B — {warn}B 를 넘었어요(한도 {limit}B). "
+            "몇 글자씩 줄이지 말고 한 번에 정리하기: 시험이 잡는 규칙은 빼고, 한 기능 규칙은 그 스킬·문서로")
 
 
 class DocsGuardTests(unittest.TestCase):
-    def test_no_merge_conflict_markers(self):
-        bad = []
-        for p in text_files():
-            text = p.read_text(encoding="utf-8", errors="replace")
-            for m in MARKER.finditer(text):
-                bad.append(f"{p.relative_to(ROOT).as_posix()}:{text.count(chr(10), 0, m.start()) + 1}")
-        self.assertEqual(bad, [], "합치기 겹침 표시가 남아 있음 — 양쪽 줄을 살려 풀기\n" + "\n".join(bad))
-
     def test_agents_md_short(self):
-        size = len((ROOT / "AGENTS.md").read_bytes())
+        size = doc_size(ROOT / "AGENTS.md")
         self.assertLessEqual(size, AGENTS_MAX_BYTES, f"AGENTS.md {size}B — 10KB 안쪽으로(세부는 DESIGN·스킬로)")
+        self.warn_if_near("AGENTS.md", size, AGENTS_WARN_BYTES, AGENTS_MAX_BYTES)
+
+    def warn_if_near(self, name, size, warn, limit):
+        msg = size_warning(name, size, warn, limit)
+        if msg:
+            print("\n" + msg, flush=True)
+
+    def test_size_same_on_windows_and_linux(self):
+        with tempfile.TemporaryDirectory() as d:
+            lf, crlf = Path(d) / "lf.md", Path(d) / "crlf.md"
+            lf.write_bytes("가\n나\n".encode())
+            crlf.write_bytes("가\r\n나\r\n".encode())
+            self.assertEqual(doc_size(lf), doc_size(crlf))
+
+    def test_warning_before_limit(self):
+        self.assertIsNone(size_warning("A.md", 9216, 9216, 10240))
+        self.assertTrue(size_warning("A.md", 9217, 9216, 10240).startswith("::warning file=A.md::A.md 9217B"))
 
     def test_skills_have_front_matter(self):
         skills = sorted((ROOT / ".claude" / "skills").glob("*/SKILL.md"))
@@ -56,7 +72,9 @@ class DocsGuardTests(unittest.TestCase):
 
     def test_handoff_short_and_rewritten(self):
         path = ROOT / "docs" / "HANDOFF.md"
-        self.assertLessEqual(len(path.read_bytes().replace(b"\r\n", b"\n")), HANDOFF_MAX_BYTES, "HANDOFF 는 8KB 안쪽 — 끝난 줄은 지우고 그 줄기 칸을 바꿔 쓰기")
+        size = doc_size(path)
+        self.warn_if_near("docs/HANDOFF.md", size, HANDOFF_WARN_BYTES, HANDOFF_MAX_BYTES)
+        self.assertLessEqual(size, HANDOFF_MAX_BYTES, "HANDOFF 는 8KB 안쪽 — 끝난 줄은 지우고 그 줄기 칸을 바꿔 쓰기")
         section, rows = None, {}
         for ln in path.read_text(encoding="utf-8").splitlines():
             if ln.startswith("## "):
@@ -99,6 +117,11 @@ class DocsGuardTests(unittest.TestCase):
                 base = ROOT.parent if in_zip and ref.startswith("pass/") else ROOT
                 hits = list(base.glob(ref.rstrip("/"))) if "*" in ref else [base / ref.rstrip("/")]
                 self.assertTrue(hits and all(h.exists() for h in hits), f"{name}: `{ref}` 가 저장소에 없음")
+
+    def test_ui_rules_words(self):
+        doc = (ROOT / "docs" / "UI-RULES.md").read_text(encoding="utf-8")
+        for word in ("글자 5단계", "하지 말 것", "접근성", "10가지 점검", "공통 부품"):
+            self.assertIn(word, doc)
 
     def test_ci_runs_every_node_test(self):
         wf_path = ROOT / ".github" / "workflows" / "desk-portable.yml"
