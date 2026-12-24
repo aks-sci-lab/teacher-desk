@@ -12,6 +12,7 @@
 import { api } from '../api.js';
 import { el, clear, toast, guarded } from '../ui.js';
 import { fileMark, setOpenDocs } from './msgcompose.js';
+import { holding } from './msgdraft.js';
 import { listTabs } from '../shell.js';
 import { offerBack } from '../docback.js';
 import { openDocument } from './fileview.js';
@@ -212,13 +213,13 @@ async function savedPlace(tab) {
 const attachPlace = p => api.post('/api/messenger/attach-work', p.output ? { output: p.output } : { path: p.path });
 
 // 열린 문서 하나를 쓰던 쪽지에 붙임 (같은 창에서 붙인 것은 바꿈). 붙였으면 true
-export async function attachDocTo(draft, tab) {
+export const attachDocTo = (draft, tab) => holding(draft, async () => {
     const got = await attachPlace(await savedPlace(tab));
     draft.files = draft.files.filter(x => x.tab !== tab && !(got.path && x.path === got.path));
     if (draft.files.length >= MAX_FILES) { toast(`쪽지 하나에 파일은 ${MAX_FILES}개까지 붙일 수 있어요`, 'error'); return false; }
     draft.files.push({ ...got, tab, note: DOC_NOTE });
     return true;
-}
+});
 
 // [↩ 답장에 첨부] (docback.js): 그 쪽지 답장 칸에 붙이고 쪽지 창을 앞으로
 export async function attachOpenDoc(tab, memo) {

@@ -41,7 +41,8 @@ export function clear(node, ...children) {
 }
 
 // toast(글, 'info'|'error', 보이는 시간, { action: { label: '되돌리기', onClick } }) — 되돌릴 수 있는 일은 묻지 않고 하고 여기에 [되돌리기](UI 규칙 13)
-export function toast(message, type = 'info', ms = 3500, { action = null } = {}) {
+// log: 사용 기록에 대신 남길 글 (알림에 이름이 들어 있을 때)
+export function toast(message, type = 'info', ms = 3500, { action = null, log = message } = {}) {
     const box = document.getElementById('toasts');
     if (!action?.label) {   // 같은 알림이 떠 있으면 쌓지 않고 새것 하나만 (12-22 같은 오류 다섯 개가 쌓임)
         [...box.children].filter(x => x.toastKey === `${type}|${message}`).forEach(x => x.remove());
@@ -55,7 +56,7 @@ export function toast(message, type = 'info', ms = 3500, { action = null } = {})
     }
     if (type === 'error') {
         t.classList.add('error');
-        logUse('toast', message);   // 사용 기록: 화면에 뜬 오류 알림 (이름은 서버가 가림)
+        logUse('toast', log);   // 사용 기록: 화면에 뜬 오류 알림 (이름은 서버가 가림)
     }
     box.append(t);
     setTimeout(() => t.remove(), ms);
