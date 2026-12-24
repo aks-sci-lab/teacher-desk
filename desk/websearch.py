@@ -4,8 +4,8 @@
 AI 가 쓴 글은 읽지 않고 버림. 검색 결과 칸의 주소·제목·날짜만 돌려줌 → 웹 글에 시키는 말이 숨어 있어도 새어 나갈 길이 없음.
 다른 모든 부름은 지금처럼 도구 0개(tests/test_websearch.py 가 지킴).
 
-**지금은 Claude API 연결만**(2026-12-24 검토): Claude Code 는 찾을 말 말고도 로그인한 메일 주소·폴더 경로(윈도우 계정 이름)를 함께 보내고
-이것은 옵션으로 못 끔. 열려면 실제로 찾은 말이 우리 말과 같은지 답에서 견주어 다르면 결과를 버리기까지 함께 넣을 것.
+**지금은 Claude API 연결만**(2026-12-24 검토): Claude Code 는 찾을 말 말고도 임시 폴더 경로(윈도우 계정 이름)·계정 번호를 함께 보내고,
+옛 판은 로그인 메일도 보냄(cliai.py CLAUDE_QUIET). 열려면 실제로 찾은 말이 우리 말과 같은지 답에서 견주어 다르면 결과를 버리기까지 함께 넣을 것.
 """
 
 import re
@@ -28,7 +28,7 @@ def why_not(config):
     if not config["ai_enabled"]:
         return ai.OFF_MSG
     if (now := ai.work_provider(config)) not in PROVIDERS:
-        why = "Claude Code 연결은 찾을 말 말고 메일 주소도 함께 나가서 아직 막아 뒀어요" if now == "claude_cli" else "지금 AI 연결로는 웹을 찾을 수 없어요"
+        why = "Claude Code 연결은 찾을 말 말고 컴퓨터 계정 이름도 함께 나가서 아직 막아 뒀어요" if now == "claude_cli" else "지금 AI 연결로는 웹을 찾을 수 없어요"
         return why + ". 설정 → AI 에서 업무자료 AI 를 Claude API 로 바꾸면 쓸 수 있어요"
     try:
         ai.pick_model(config)

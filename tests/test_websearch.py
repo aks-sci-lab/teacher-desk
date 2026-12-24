@@ -158,7 +158,7 @@ class ToolsStayOff(unittest.TestCase):
         for p in ("local", "gemini_cli", "openai", "claude_cli"):
             self.cfg.values["ai_work_provider"] = p
             self.assertIn("Claude API 로 바꾸면", websearch.why_not(self.cfg), p)
-        self.assertIn("메일 주소", websearch.why_not(self.cfg))
+        self.assertIn("컴퓨터 계정 이름", websearch.why_not(self.cfg))
         self.cfg.values["ai_work_provider"] = "anthropic"
         self.assertEqual(websearch.why_not(self.cfg), "")
         self.cfg.values["ai_enabled"] = False
