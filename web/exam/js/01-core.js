@@ -11,7 +11,7 @@ const TYPES=[['text','일반 서술'],['math','수식 포함'],['fig','그림·�
 /* 수행평가(v5): 기본 = 채점기준(루브릭) + 학생 활동지로 채점. 문제지(과제 안내)와 모범답안은 '문제지 있음'을 켰을 때만(q.hasQ, 문제지 = q.qtext, 모범답안 = q.ans)
    hasQ가 없는 예전 자료는 모범답안이 적혀 있으면 켜진 것으로 봄 */
 const rubHasQ=q=>!!(q&&(q.hasQ??!!String((q.ans||'')+(q.qtext||'')).trim())),rubQA=q=>isRub(q)&&rubHasQ(q)?[['문제지(과제 안내)',q.qtext]]:[],ansOf=q=>isRub(q)&&!rubHasQ(q)?'':q.ans;
-const isRub=q=>typeOf(q)=='rubric',rubElMax=el=>Math.max(0,...(el?.lv||[]).map(l=>+l.pts||0)),rubMax=q=>(q.rub||[]).reduce((a,el)=>a+rubElMax(el),0),rubNo=(el,k)=>`[${k+1}]`;
+const isRub=q=>typeOf(q)=='rubric',rubElMax=el=>Math.max(0,...(el?.lv||[]).map(l=>+l.pts||0)),rubMax=q=>r2((q.rub||[]).reduce((a,el)=>a+rubElMax(el),0)),rubNo=(el,k)=>`[${k+1}]`;
 const rubTxt=q=>(q.rub||[]).map((el,k)=>`${rubNo(el,k)} ${el.name||'평가 요소'} (최고 ${rubElMax(el)}점)\n`+(el.lv||[]).map(l=>` - ${l.n||'?'} ${+l.pts||0}점${String(l.d||'').trim()?': '+String(l.d).trim():''}`).join('\n')).join('\n');
 const rubSum=E=>E.map(e=>`${e.no}${e.lv?e.lv:''}(${e.got??'-'})`).join(' ')+((E.find(e=>e.why)||{}).why?' — '+E.filter(e=>e.why).map(e=>e.no+' '+e.why).join(' / ').slice(0,200):'');
 function rubNorm(a){return[].concat(a||[]).filter(e=>e&&typeof e=='object').map((e,k)=>({name:String(e.name??e['평가요소']??e['요소']??'평가 요소 '+(k+1)).trim(),lv:[].concat(e.lv??e.levels??e['수준']??[]).filter(l=>l&&typeof l=='object').map(l=>{const v=l.pts??l.score??l['점수'];return{n:String(l.n??l.name??l['수준']??'').trim(),pts:v==null||v===''||isNaN(+v)?'':+v,d:String(l.d??l.desc??l['기준']??'').trim()+(l.range?` (${l.range}점)`:'')}})})).filter(e=>e.lv.length)}
@@ -20,13 +20,13 @@ function rubFix(r,q){const R=q.rub||[],A=Array.isArray(r.elems)?r.elems:[];
  r.elems=R.map((el,k)=>{const a=A.find(x=>String(x.no).replace(/\D/g,'')==String(k+1))||A[k]||{},L=el.lv||[];let m=L.find(l=>a.lv&&l.n&&String(a.lv).trim()===l.n);
   if(!m&&L.length&&a.got!=null&&isFinite(+a.got))m=[...L].sort((x,y)=>Math.abs(+x.pts-a.got)-Math.abs(+y.pts-a.got)||+x.pts-+y.pts)[0];
   return m?{no:rubNo(el,k),max:rubElMax(el),got:+m.pts,lv:m.n,ai:+m.pts,why:String(a.why||'').slice(0,120),...(String(a.q??'').trim()?{q:String(a.q).trim().slice(0,60)}:{})}:{no:rubNo(el,k),max:rubElMax(el),got:null,lv:'',why:''}});
- r.score=Math.max(0,Math.min(q.pts,r.elems.reduce((s,e)=>s+(+e.got||0),0)));r.comment=rubSum(r.elems)}
+ r.score=Math.max(0,Math.min(q.pts,r2(r.elems.reduce((s,e)=>s+(+e.got||0),0))));r.comment=rubSum(r.elems)}
 function rubHtml(r,q,i){const R=q.rub||[];if(!R.length)return'<div class="err">루브릭이 비어 있습니다 — ✏ 채점기준 편집에서 평가 요소·수준을 입력하세요.</div>';const a=`${i},${ja(q.id)}`,E=r?.elems||[];
  return`<div class="elg rub">`+R.map((el,k)=>{const e=E[k],ed=e&&e.ai!=null&&e.got!=null&&e.ai!==e.got;return`<div class="el${ed?' te':''}"><b title="${esc(el.name)}">${esc(rubNo(el,k)+' '+(el.name||''))}</b><span class="ew">${e?.why?esc(e.why):''}${ed?` <small>(AI ${e.ai}점 → 교사 수정)</small>`:''}</span><span class="ep">${e?.got!=null?e.got:'-'}<small>/${rubElMax(el)}</small></span><span class="eb">${(el.lv||[]).map(l=>`<button class="${e?.got!=null&&+e.got===+l.pts&&(!e.lv||e.lv===l.n)?'on':''}" title="${esc(l.n)} ${+l.pts}점${l.d?' — '+esc(l.d):''}" onclick="rubPick(${a},${k},${+l.pts||0},${ja(l.n)})">${esc(l.n)} ${+l.pts||0}</button>`).join('')}</span></div>`}).join('')+'</div>'}
 /* 교사가 수준을 직접 고름: 모든 요소를 고르면 AI 없이도 채점 완료(전사하지 않은 답안은 전사 없이 완료 처리) */
 function rubPick(i,qid,k,v,n){const p=S.pages[i],q=S.qs.find(x=>x.id===qid);if(!q)return;const R=q.rub||[],r=p.res[qid]=p.res[qid]||{};
  if(!Array.isArray(r.elems)||r.elems.length!==R.length)r.elems=R.map((el,j)=>({no:rubNo(el,j),max:rubElMax(el),got:r.elems?.[j]?.got??null,lv:r.elems?.[j]?.lv||'',ai:r.elems?.[j]?.ai,why:r.elems?.[j]?.why||''}));
- const e=r.elems[k];e.got=v;e.lv=n;r.tEdit=true;r.checked=true;r.score=Math.max(0,Math.min(q.pts,r.elems.reduce((s,x)=>s+(+x.got||0),0)));r.comment=rubSum(r.elems);
+ const e=r.elems[k];e.got=v;e.lv=n;r.tEdit=true;r.checked=true;r.score=Math.max(0,Math.min(q.pts,r2(r.elems.reduce((s,x)=>s+(+x.got||0),0))));r.comment=rubSum(r.elems);
  if(r.elems.every(x=>x.got!=null)){if(!hasT(r)){r.ocr=true;r.manual=true;delete r.areaChanged}r.tok=true;r.rv=rv(q);r.gt=r.text||''}
  q.learn=(q.learn||[]).filter(c=>!(c.img===p.imgId&&c.idx===p.idx&&c.file===p.file&&c.no===e.no));
  if(e.ai!=null&&e.got!==e.ai)q.learn.push({img:p.imgId,file:p.file,idx:p.idx,no:e.no+' '+(R[k]?.name||''),max:e.max,ai:e.ai,t:e.got,why:e.why,note:r.tnote||'',text:String(r.text||'').slice(0,300),at:Date.now()});
@@ -45,6 +45,13 @@ function stuNo(i){const p=S.pages[i],c=clsOf(p);let n=0;for(let j=0;j<=i;j++){co
 const lab=i=>S.pages[i].skip?`${clsOf(S.pages[i])} 제외쪽`:`${clsOf(S.pages[i])} #${stuNo(i)}`;
 /* ===== 여러 쪽 답안지: 학생 한 명 = S.pages 항목 하나. 1쪽은 그 항목 자체(img·imgId·w·h·file·idx), 2쪽부터는 p.more 배열(예전 자료는 more가 없어 1쪽짜리로 그대로 동작)
    영역 상자: [x,y,w,h] = 1쪽(예전 형식 그대로) / [x,y,w,h,쪽, x,y,w,h,쪽 …] = 쪽 지정·다음 쪽으로 이어지는 칸(위에서부터 이어 붙여 한 답안으로 전사) */
+/* 점수가 하나도 없는 결시·미제출 학생: '결시'(태블릿 입장 안 함·보강 기다림) / '미제출'(쪽이 모두 📭) / ''(그 밖). 점수를 넣은 학생(인정점 등)은 점수대로 보임 */
+const hasSc=p=>S.qs.some(q=>{const v=p.res?.[q.id]?.score;return v!==''&&v!=null}),
+ offNote=p=>!pgsOf(p).every(g=>g.absent)||hasSc(p)?'':p.tk||p.absMode==='wait'?'결시':'미제출';
+/* 소수 점수 더하기의 끝자리(3.3000000000000003)만 다듬음 */
+const r2=v=>Math.round(v*100)/100;
+/* CSV 한 칸: 학생 글이 = + - @ 로 시작하면 엑셀이 수식으로 읽어 링크가 되기도 함 → 앞에 ' (숫자는 그대로). 데스크 web/js/csv.js 와 같은 규칙 */
+const csvQ=v=>{const s=String(v??'');return`"${(/^\s*[=+\-@]/.test(s)&&!/^[+-]?\d+(\.\d+)?$/.test(s)?"'"+s:s).replace(/"/g,'""')}"`};
 const pgsOf=p=>[p,...(p.more||[])],pgN=p=>1+(p.more?.length||0);
 const PGF=['img','imgId','w','h','file','idx','n','absent','hx'],pgRec=x=>Object.fromEntries(PGF.map(k=>[k,x[k]]));
 function setPgs(p,L){const R=L.map(pgRec);Object.assign(p,R[0]);if(R.length>1)p.more=R.slice(1);else delete p.more}

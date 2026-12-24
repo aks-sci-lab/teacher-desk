@@ -152,7 +152,9 @@ export function rows(list, roster = {}, areaFilter = '') {
     return out;
 }
 export function toCsv(head, body) {
-    const q = (v) => { const x = String(v ?? ''); return /[",\r\n]/.test(x) ? `"${x.replace(/"/g, '""')}"` : x; };
+    // 학생 글이 = + - @ 로 시작하면 엑셀이 수식으로 읽음 → 앞에 작은따옴표(데스크 web/js/csv.js 와 같은 규칙, 숫자는 그대로)
+    const safe = (x) => (/^\s*[=+\-@]/.test(x) && !/^[+-]?\d+(\.\d+)?$/.test(x) ? `'${x}` : x);
+    const q = (v) => { const x = safe(String(v ?? '')); return /[",\r\n]/.test(x) ? `"${x.replace(/"/g, '""')}"` : x; };
     return '﻿' + [head, ...body].map((r) => r.map(q).join(',')).join('\r\n');
 }
 

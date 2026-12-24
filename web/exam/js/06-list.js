@@ -93,7 +93,7 @@ function ambList(){const L=S.qs.map(q=>[q,ambAll(q.id),S.pages.filter(p=>!p.skip
    '같은 경우 모두 적용'이면 판정을 채점기준에 추가하고 같은 문항 다른 답안도 다시 채점할지 묻는다 */
 function ambDecide(i,qid,v){const p=S.pages[i],q=S.qs.find(x=>x.id===qid),r=p.res[qid];if(!r||!q)return;
  const L={ok:'인정',part:'부분 인정',no:'불인정'}[v],why=String(r.ambWhy||r.ambOrig?.why||r.pend?.why||'애매한 부분').trim(),all=document.getElementById(`ambAll_${i}_${S.qs.indexOf(q)}`)?.checked,tag=r.ambTag||r.ambOrig?.tag||r.pend?.tag;
- const rule=`${why} → ${L}`+(v=='part'?'(해당 요소 점수의 절반만 줌)':v=='ok'?'(해당 요소를 충족한 것으로 봄)':'(해당 요소를 충족하지 않은 것으로 봄)');
+ const rule=`${why} → ${L}`+(v=='part'?partTxt(q):v=='ok'?'(해당 요소를 충족한 것으로 봄)':'(해당 요소를 충족하지 않은 것으로 봄)');
  /* v40: 판정만 기록(바로 채점하지 않음) → 모호 처리를 다 마치면 ⚡ 일괄 채점으로 한 번에 */
  let mode='one';
  if(all&&tag){const pr=PJ.prevOf(q,tag);q.rules=q.rules||{};q.rules[tag]=rule;if(q.ruleV)delete q.ruleV[tag];PJ.tagMark(q,tag,pr);mode='tag'}/* 태그가 있으면 태그 규칙으로 */
@@ -115,9 +115,11 @@ function tagPanel(q){const M=[...tagsOf(q.id)].sort((a,b)=>b[1].open-a[1].open||
    <details class="menu sm"><summary class="btn ghost" title="더 보기">⋯</summary><div><button onclick="tagSuggest(${a},${k})">🔎 AI 규칙 제안 <small>점검 방향 반영</small></button><button onclick="tagSplit(${a})">✂ 태그 쪼개기 <small>섞인 쟁점을 하위 태그로</small></button>${rule?`<button onclick="tagUnrule(${a})">↺ 규칙 삭제 <small>AI 판단으로 되돌림</small></button>`:''}<button onclick="tagRen(${a})">✎ 이름 바꾸기·합치기</button><button class="danger" onclick="tagDel(${a})">🗑 태그 삭제</button></div></details></div></div>`}).join('')+'</div></details>'}
 /* 태그 전체 판정: 규칙 저장 → 그 태그 답안 전체 재채점(개별 교사 판정도 이 규칙으로 바뀜) → 판정 표시 */
 const TRULE={ok:'이 쟁점의 표현은 해당 요소를 충족한 것으로 인정',part:'이 쟁점의 표현은 해당 요소 점수의 절반만 인정',no:'이 쟁점의 표현은 해당 요소로 인정하지 않음'},TL={ok:'인정',part:'부분 인정',no:'불인정'};
+/* 루브릭은 수준마다 점수가 정해져 있어(5·3·1) '절반'(2.5)이 없음 → 한 단계 아래 수준으로 */
+const partTxt=q=>isRub(q)?'(해당 요소는 기준표에서 최고보다 한 단계 아래 수준으로 줌)':'(해당 요소 점수의 절반만 줌)',partRule=q=>isRub(q)?'이 쟁점의 표현은 해당 요소를 기준표에서 최고보다 한 단계 아래 수준으로 인정':TRULE.part;
 function tagDecide(qid,t,v){const q=S.qs.find(x=>x.id==qid);if(!q)return;const P=S.pages.filter(p=>!p.skip&&hasT(p.res[qid])&&(p.res[qid].tags||[]).includes(t));
  if(!P.length)return void appAlert('이 태그가 붙은 전사 답안이 없습니다.');const pr=PJ.prevOf(q,t);
- q.rules=q.rules||{};q.ruleV=q.ruleV||{};q.rules[t]=TRULE[v];q.ruleV[t]=v;qpKey='';PJ.tagMark(q,t,pr);
+ q.rules=q.rules||{};q.ruleV=q.ruleV||{};q.rules[t]=v=='part'?partRule(q):TRULE[v];q.ruleV[t]=v;qpKey='';PJ.tagMark(q,t,pr);
  /* v40: 바로 채점하지 않고 판정만 기록 → 모호 처리를 다 마치면 ⚡ 일괄 채점 */
  const n=PJ.markTag(q,t,v,`${TL[v]} (#${t} 태그 판정)`);save();render();if($('#inb')?.open)inbRender();msg(`#${t} ${P.length}건 → '${TL[v]}' 판정을 모아 두었습니다${n?` (모호 ${n}건 처리됨)`:''} — 모호 처리를 다 마치면 ⚡ 일괄 채점 (${PJ.n()}건)`)}
 async function tagUnrule(qid,t){const q=S.qs.find(x=>x.id==qid);if(!q)return;const n=S.pages.filter(p=>!p.skip&&hasT(p.res[qid])&&(p.res[qid].tags||[]).includes(t)).length;
@@ -127,13 +129,13 @@ async function tagUnrule(qid,t){const q=S.qs.find(x=>x.id==qid);if(!q)return;con
    적용할 때 다시 호출하지 않으므로 비용은 한 번뿐 */
 let PV=null;
 /* 요소 단위 재채점: 태그를 득점 요소 하나(q.tagElem[태그]='②')에 연결해 두면, 그 태그 재채점 때 그 요소 기준·태그 규칙·답안만 보내 그 요소 점수만 다시 매김.
-   감점식 기준·요소 점수 없음·채점 뒤 기준/전사 변경·그림 문항·모름/빈 답안은 기존 전체 재채점 */
+   감점식 기준·루브릭(수준 점수는 기준표에 있는 것만)·요소 점수 없음·채점 뒤 기준/전사 변경·그림 문항·모름/빈 답안은 기존 전체 재채점 */
 const CIRC='①②③④⑤⑥⑦⑧⑨⑩⑪⑫⑬⑭⑮⑯⑰⑱⑲⑳';
 const tagElemSug=t=>{const c=[...String(t||'').trim()][0]||'';return CIRC.includes(c)?c:''};/* AI 태그 앞의 요소 번호(예: "③ 자기장 생성 표현") */
 const tagElemOf=(q,t)=>{const v=(q.tagElem||{})[t];return v!=null?v:tagElemSug(t)};/* ''로 저장 = 연결 안 함 */
 const dedMode=q=>/감점/.test(String(q.crit||'').replace(/감점\s*(안|하지|없|않|제외|대상\s*아님)[^\n]*/g,''));
 const elemNos=qid=>{const o=new Set();for(const p of S.pages){for(const e of p.res[qid]?.elems||[])o.add(e.no)}return[...o].sort((a,b)=>CIRC.indexOf(a)-CIRC.indexOf(b))};
-function elemOk(r,q,t){const no=tagElemOf(q,t);return no&&!dedMode(q)&&typeOf(q)!='fig'&&hasT(r)&&!isIdk(r)&&!(r.blank&&!String(r.text||'').trim())&&r.rv===rv(q)&&!textChanged(r)&&(r.elems||[]).some(e=>e.no===no)?no:''}
+function elemOk(r,q,t){const no=tagElemOf(q,t);return no&&!dedMode(q)&&typeOf(q)!='fig'&&!isRub(q)&&hasT(r)&&!isIdk(r)&&!(r.blank&&!String(r.text||'').trim())&&r.rv===rv(q)&&!textChanged(r)&&(r.elems||[]).some(e=>e.no===no)?no:''}
 /* 요소 하나의 기준: 모범답안에서 그 번호 구간 + 유사답안·채점 기준에서 그 번호가 든 줄 */
 function elemCrit(q,no){const cut=a=>{a=String(a||'');const k=a.indexOf(no);if(k<0)return'';let j=a.length;for(const c of CIRC){const m=a.indexOf(c,k+1);if(m>k&&m<j)j=m}return a.slice(k,j).trim().replace(/[,，;·]$/,'')},C=miniOf(q),seg=cut(C.ans),
   ln=v=>String(v||'').split('\n').filter(x=>x.includes(no)).map(x=>x.trim().startsWith('※')?x.trim():cut(x)).join('\n');/* 한 줄에 여러 요소가 있으면 그 요소 부분만 */
@@ -156,21 +158,22 @@ ${stuT(r.text||'(빈 답안)')}`;
 const reEl=r=>(r?.elems||[]).filter(e=>e.re);
 const reElTxt=r=>{const L=reEl(r);return L.length?`${L.map(e=>e.no).join('')} 요소만 다시 채점(#${L[0].re})`:''};
 function tagElemSet(qid,t,v){const q=S.qs.find(x=>x.id==qid);if(!q)return;q.tagElem=q.tagElem||{};q.tagElem[t]=v;qpKey='';save();render();msg(v?`#${t} → ${v} 요소에 연결: 이 태그 재채점 때 ${v} 요소만 다시 채점합니다${dedMode(q)?' (단, 감점식 기준이라 지금은 전체 재채점)':''}.`:`#${t} 요소 연결 해제 — 이 태그 재채점은 답안 전체를 다시 채점합니다.`)}
-async function previewTag(qid,t,o={}){const q=S.qs.find(x=>x.id==qid),T=S.pages.map((p,i)=>[p,i]).filter(([p])=>p!==o.skip&&!p.skip&&hasT(p.res[qid])&&(p.res[qid].tags||[]).includes(t)&&!zeroLock(p.res[qid]));
- if(!T.length){msg('이 태그가 붙은 다른 답안이 없습니다.');render();return}
+async function previewTag(qid,t,o={}){const q=S.qs.find(x=>x.id==qid),A=S.pages.map((p,i)=>[p,i]).filter(([p])=>p!==o.skip&&!p.skip&&hasT(p.res[qid])&&(p.res[qid].tags||[]).includes(t)&&!zeroLock(p.res[qid])),T=A.filter(([p])=>!PJ.byHand(p.res[qid])),held=A.filter(([p])=>PJ.byHand(p.res[qid])).map(([p,i])=>({p,i,q,r:p.res[qid]}));
+ if(!T.length){msg(held.length?`이 태그가 붙은 다른 답안 ${held.length}건은 모두 선생님이 손으로 고친 점수라 그대로 둡니다.`:'이 태그가 붙은 다른 답안이 없습니다.');render();return}
  const items=T.map(([p,i])=>({p,i,r:p.res[qid],tmp:null}));let n=0;errSeq=0;
  await pool(items,conc(),async it=>{const tmp=clone(it.r);msg(`[미리보기] #${t} ${lab(it.i)} (${n+1}/${items.length}${conc()>1?` · 동시 ${conc()}건`:''})`);await step(tmp,()=>gradeElem({...it.p,res:{[qid]:tmp}},q,t));it.tmp=tmp;n++;setProg(n,items.length)});
- PV={qid,t,items,o};pvRender();$('#pvd').showModal();const ne=items.filter(x=>reEl(x.tmp).length).length;msg(`#${t} 미리보기 완료${ne?` (${tagElemOf(q,t)} 요소만 다시 채점 ${ne}건${ne<items.length?` · 전체 재채점 ${items.length-ne}건`:''})`:''} — 적용할 답안을 고르세요.`)}
+ PV={qid,t,items,held,o};pvRender();$('#pvd').showModal();const ne=items.filter(x=>reEl(x.tmp).length).length;msg(`#${t} 미리보기 완료${ne?` (${tagElemOf(q,t)} 요소만 다시 채점 ${ne}건${ne<items.length?` · 전체 재채점 ${items.length-ne}건`:''})`:''} — 적용할 답안을 고르세요.`)}
 function pvRender(){const q0=S.qs.find(x=>x.id==PV.qid),I=PV.items,QQ=x=>x.q||q0,ok=x=>x.tmp&&!x.tmp.err,ch=I.filter(x=>ok(x)&&x.tmp.score!==x.r.score),same=I.filter(x=>ok(x)&&x.tmp.score===x.r.score),bad=I.filter(x=>!ok(x));
- $('#pvt').textContent=PV.multi?'⚡ 모호 판정 일괄 채점 미리보기':`#${PV.t} 규칙 적용 미리보기`;$('#pvc1').hidden=$('#pvc2').hidden=!!PV.multi;$('#pvc3').hidden=!PV.multi;$('#pvs').textContent=`대상 ${I.length}건 · 점수 바뀜 ${ch.length}건 · 같음 ${same.length}건${bad.length?` · 오류·미완료 ${bad.length}건`:''}${PV.o.note?' · '+PV.o.note:''}`;
+ $('#pvt').textContent=PV.multi?'⚡ 모호 판정 일괄 채점 미리보기':`#${PV.t} 규칙 적용 미리보기`;$('#pvc1').hidden=$('#pvc2').hidden=!!PV.multi;$('#pvc3').hidden=!PV.multi;$('#pvs').textContent=`대상 ${I.length}건 · 점수 바뀜 ${ch.length}건 · 같음 ${same.length}건${bad.length?` · 오류·미완료 ${bad.length}건`:''}${PV.o.note?' · '+PV.o.note:''}${PV.held?.length?` · ✍ 손으로 고친 답안 ${PJ.heldTxt(PV.held)}은 건너뜀`:''}`;
  const row=(x,on)=>{const k=I.indexOf(x),dn=ok(x)&&+x.tmp.score<+x.r.score;return`<label class="pvr${dn?' down':''}"><input type="checkbox" class="pvc" data-k="${k}" ${on?'checked':''} ${ok(x)?'':'disabled'}><b>${esc(lab(x.i))}${PV.multi?` <small style="font-weight:400;color:var(--mut)">${esc(x.q.id)}번${x.pend?` · ${esc(x.pend.label||'')}`:x.t?` · #${esc(x.t)}`:''}</small>`:''}</b><span class="pvs">${x.r.score??'-'} → <b>${ok(x)?x.tmp.score:'—'}</b> / ${QQ(x).pts}</span><span class="pvx">${esc(String(x.r.text||'').replace(/\s+/g,' ').slice(0,110))}</span><small>${esc(ok(x)?x.tmp.comment||'':x.tmp?.err||'미완료')}${ok(x)&&reEl(x.tmp).length?' · ↻ '+esc(reElTxt(x.tmp)):''}${ok(x)&&x.tmp.amb?' · ⚠ 여전히 모호':''}${x.r.ruling&&!PV.multi?' · 기존 교사 판정 있음(적용하면 바뀜)':''}</small></label>`};
  $('#pvb').innerHTML=(ch.length?`<div class="pvh">점수가 바뀌는 답안 ${ch.length}건 <small style="font-weight:400;color:var(--mut)">(기본 선택 · 빨강 = 점수 내려감)</small></div>`+ch.map(x=>row(x,true)).join(''):'<p>점수가 바뀌는 답안이 없습니다.</p>')+
   (same.length?`<div class="pvh">점수가 같은 답안 ${same.length}건 <small style="font-weight:400;color:var(--mut)">(선택하면 근거·모호 표시만 갱신)</small></div>`+same.map(x=>row(x,false)).join(''):'')+
-  (bad.length?`<div class="pvh">오류·미완료 ${bad.length}건</div>`+bad.map(x=>row(x,false)).join(''):'')}
+  (bad.length?`<div class="pvh">오류·미완료 ${bad.length}건</div>`+bad.map(x=>row(x,false)).join(''):'')+
+  (PV.held?.length?`<div class="pvh">건너뛴 답안 ${PJ.heldTxt(PV.held)} <small style="font-weight:400;color:var(--mut)">(선생님이 손으로 고친 점수라 다시 채점하지 않고 그대로 둡니다)</small></div>`+PV.held.map(x=>`<div class="pvr"><span>✍</span><b>${esc(lab(x.i))} <small style="font-weight:400;color:var(--mut)">${esc(x.q.id)}번</small></b><span class="pvs"><b>${x.r.score??'-'}</b> / ${x.q.pts}</span><span class="pvx">${esc(String(x.r.text||'').replace(/\s+/g,' ').slice(0,110))}</span><small>${esc(x.r.tnote||'')}</small></div>`).join(''):'')}
 function pvAll(v){document.querySelectorAll('#pvb .pvc:not([disabled])').forEach(c=>c.checked=v)}
 function pvApply(){const sel=[...document.querySelectorAll('#pvb .pvc:checked')].map(c=>PV.items[+c.dataset.k]);
- PJ.snap(PV.multi?`⚡ 일괄 채점 적용 ${sel.length}건`:`#${PV.t} 규칙 적용 ${sel.length}건`,PV.multi?PV.items.map(x=>x.r):sel.map(x=>x.r),PV.multi?PV.tags:[]);
- if(PV.multi){const ch=sel.filter(x=>x.tmp.score!==x.r.score).length;for(const x of sel){const r=x.r,keep={crop:r.crop,cropId:r.cropId,key:r.key};for(const k of Object.keys(r))delete r[k];Object.assign(r,x.tmp,keep)}PJ.after(sel);$('#pvd').close();qpKey='';save();PG=0;render();msg(`⚡ 일괄 채점을 ${sel.length}건에 적용했습니다 (점수 바뀜 ${ch}건 · ↶ 되돌리기 가능).`);PV=null;return}
+ PJ.snap(PV.multi?`⚡ 일괄 채점 적용 ${sel.length}건`:`#${PV.t} 규칙 적용 ${sel.length}건`,PV.multi?PV.items.concat(PV.held||[]).map(x=>x.r):sel.map(x=>x.r),PV.multi?PV.tags:[]);
+ if(PV.multi){const ch=sel.filter(x=>x.tmp.score!==x.r.score).length;for(const x of sel){const r=x.r,keep={crop:r.crop,cropId:r.cropId,key:r.key};for(const k of Object.keys(r))delete r[k];Object.assign(r,x.tmp,keep)}PJ.after(sel);$('#pvd').close();qpKey='';save();PG=0;render();msg(`⚡ 일괄 채점을 ${sel.length}건에 적용했습니다 (점수 바뀜 ${ch}건${PV.held?.length?` · 손으로 고친 ${PJ.heldTxt(PV.held)}은 그대로`:''} · ↶ 되돌리기 가능).`);PV=null;return}
  for(const x of sel){const r=x.r,keep={crop:r.crop,cropId:r.cropId,key:r.key};for(const k of Object.keys(r))delete r[k];Object.assign(r,x.tmp,keep)}
  PV.o.after?.(sel);$('#pvd').close();qpKey='';save();$('#qf').value=PV.qid;S.cur='';PG=0;render();$('#tf').value=PV.qid+TSEP+PV.t;render();
  msg(`#${PV.t} 규칙을 ${sel.length}건에 적용했습니다 (점수 바뀜 ${sel.filter(x=>x.tmp.chg!=null).length}건).`);PV=null}
@@ -180,31 +183,38 @@ const ruleSnap=(q,t)=>{const r=(q.rules||{})[t],v=(q.ruleV||{})[t];return()=>{q.
 /* v40: 모호 판정은 모아 두었다가 한 번에 채점(PD). 답안 판정 = r.pend{v,rule,mode,why,tag,label,prev}, 태그 판정·규칙 = q.tagPend[태그]={r:이전 규칙,v:이전 판정}.
    판정하면 그 답안은 바로 '모호 처리됨'(모호 수에서 빠짐) · AI 호출은 ⚡ 일괄 채점 때 한 번에 → 미리보기에서 골라 적용 → ↶ 되돌리기 */
 var PJ={U:null,
- mark(r,o){o.prev=r.pend?r.pend.prev:{amb:!!r.amb,checked:!!r.checked,ambWhy:r.ambWhy||'',ambOrig:r.ambOrig||null,rulingV:r.rulingV??null,ruling:r.ruling??null};r.pend=o;
+ /* 선생님이 손으로 고친 점수인가: 판정(pend)을 모은 뒤 점수가 달라졌으면 그 뒤에 손으로 고친 것, 그 전에 고쳤어도 답안을 콕 집어 판정했으면 다시 채점 */
+ sig:r=>JSON.stringify([r.score??null,(r.elems||[]).map(e=>e.got)]),
+ byHand:r=>r.pend&&r.pend.sig!=null?r.pend.sig!==PJ.sig(r):!!r.tEdit,
+ heldTxt:H=>{const n=new Set(H.map(x=>x.p)).size;return`${n}명${H.length>n?`(${H.length}건)`:''}`},
+ mark(r,o){o.prev=r.pend?r.pend.prev:{amb:!!r.amb,checked:!!r.checked,ambWhy:r.ambWhy||'',ambOrig:r.ambOrig||null,rulingV:r.rulingV??null,ruling:r.ruling??null};o.sig=PJ.sig(r);r.pend=o;
   r.ambOrig={why:o.why||'',tag:o.tag||''};if(o.v)r.rulingV=o.v;else delete r.rulingV;r.ruling=o.label;r.amb=false;r.ambWhy='';r.checked=true},
  unmark(r){const P=r.pend?.prev;delete r.pend;if(!P)return;r.amb=P.amb;r.checked=P.checked;r.ambWhy=P.ambWhy;for(const k of['ambOrig','rulingV','ruling'])if(P[k]==null)delete r[k];else r[k]=P[k]},
  tagMark(q,t,pr){q.tagPend=q.tagPend||{};if(!(t in q.tagPend))q.tagPend[t]={r:pr.r??null,v:pr.v??null}},
  prevOf(q,t){return{r:(q.rules||{})[t]??null,v:(q.ruleV||{})[t]??null}},
  /* 같은 태그의 아직 모호한 답안을 '이 태그 판정으로 처리됨'으로 표시 */
- markTag(q,t,v,label){let n=0;for(const p of S.pages){const r=p.res[q.id];if(p.skip||!r||!(r.amb&&!r.checked)||!(r.ambTag===t||(r.tags||[]).includes(t)))continue;PJ.mark(r,{v:v||null,rule:'',mode:'tag',why:r.ambWhy||r.ambOrig?.why||'',tag:t,label});n++}return n},
+ markTag(q,t,v,label){let n=0;for(const p of S.pages){const r=p.res[q.id];if(p.skip||!r||r.tEdit||!(r.amb&&!r.checked)||!(r.ambTag===t||(r.tags||[]).includes(t)))continue;PJ.mark(r,{v:v||null,rule:'',mode:'tag',why:r.ambWhy||r.ambOrig?.why||'',tag:t,label});n++}return n},
  tags(){return S.qs.flatMap(q=>Object.keys(q.tagPend||{}).map(t=>[q,t]))},
  ans(){const L=[];S.pages.forEach((p,i)=>{if(p.skip)return;for(const q of S.qs){const r=p.res[q.id];if(r?.pend)L.push([i,q,r])}});return L},
- targets(){const M=new Map();
+ /* 다시 채점할 답안. held=true 면 반대로 '손으로 고쳐서 건너뛰는' 답안 */
+ targets(held=false){const M=new Map();
   for(const[q,t]of PJ.tags())S.pages.forEach((p,i)=>{const r=p.res[q.id];if(!p.skip&&hasT(r)&&(r.tags||[]).includes(t)&&(r.pend||!zeroLock(r))){const k=i+TSEP+q.id;if(!M.has(k))M.set(k,{p,i,q,r,t,pend:r.pend||null})}});
   for(const[i,q,r]of PJ.ans()){const k=i+TSEP+q.id;if(!M.has(k)&&hasT(r))M.set(k,{p:S.pages[i],i,q,r,t:'',pend:r.pend})}
-  return[...M.values()]},
+  return[...M.values()].filter(x=>PJ.byHand(x.r)===held)},
  n(){try{return PJ.targets().length}catch{return 0}},
- btn(){const n=PJ.n();return(n?`<button class="btn sm vio" onclick="PJ.run()" title="모아 둔 모호 판정(답안 ${PJ.ans().length}건 · 태그 ${PJ.tags().length}개)으로 대상 답안을 한 번에 다시 채점합니다 — 미리보기에서 고른 뒤 적용">⚡ 일괄 채점 ${n}건</button>`:'')+(PJ.U?`<button class="btn ghost sm" onclick="PJ.undo()" title="${esc(PJ.U.label)} — 적용 전으로 되돌립니다(새로 고침 전까지)">↶ 되돌리기</button>`:'')},
- async run(){const T=PJ.targets();if(!T.length)return msg('일괄 채점할 판정이 없습니다. 답안 카드나 태그 막대에서 ✔ ◐ ✘로 먼저 판정하세요.');
-  const nt=PJ.tags().length,na=PJ.ans().length;if(!await appConfirm(`모아 둔 모호 판정으로 ${T.length}건을 한 번에 다시 채점할까요?\n(답안 판정 ${na}건 · 태그 판정·규칙 ${nt}개)\n\n결과는 미리보기에서 확인하고 고른 답안에만 적용합니다.`))return;
+ btn(){const n=PJ.n();return(n||PJ.targets(true).length?`<button class="btn sm vio" onclick="PJ.run()" title="모아 둔 모호 판정(답안 ${PJ.ans().length}건 · 태그 ${PJ.tags().length}개)으로 대상 답안을 한 번에 다시 채점합니다 — 미리보기에서 고른 뒤 적용">⚡ 일괄 채점 ${n}건</button>`:'')+(PJ.U?`<button class="btn ghost sm" onclick="PJ.undo()" title="${esc(PJ.U.label)} — 적용 전으로 되돌립니다(새로 고침 전까지)">↶ 되돌리기</button>`:'')},
+ async run(){const T=PJ.targets(),held=PJ.targets(true);if(!T.length&&held.length){for(const x of held)delete x.r.pend;for(const[q,t]of PJ.tags())delete q.tagPend[t];qpKey='';save();render();return msg(`모아 둔 판정이 붙은 답안 ${PJ.heldTxt(held)}은 모두 선생님이 손으로 고친 점수라 그대로 두었습니다.`)}
+  if(!T.length)return msg('일괄 채점할 판정이 없습니다. 답안 카드나 태그 막대에서 ✔ ◐ ✘로 먼저 판정하세요.');
+  const nt=PJ.tags().length,na=PJ.ans().length;if(!await appConfirm(`모아 둔 모호 판정으로 ${T.length}건을 한 번에 다시 채점할까요?\n(답안 판정 ${na}건 · 태그 판정·규칙 ${nt}개)${held.length?`\n\n✍ 선생님이 손으로 고친 답안 ${PJ.heldTxt(held)}은 건너뛰고 점수를 그대로 둡니다.`:''}\n\n결과는 미리보기에서 확인하고 고른 답안에만 적용합니다.`))return;
   go(async()=>{let n=0;errSeq=0;const e0=errN;
    await pool(T,conc(),async it=>{if(stop)return;const tmp=clone(it.r);delete tmp.pend;const P={...it.p,res:{[it.q.id]:tmp}};msg(`[⚡ 일괄 채점] ${lab(it.i)} · ${it.q.id}번 (${n+1}/${T.length}${conc()>1?` · 동시 ${conc()}건`:''})`);
     await step(tmp,()=>it.t?gradeElem(P,it.q,it.t):grade(P,it.q,it.pend?.mode=='one'?it.pend.rule:'',true));it.tmp=tmp;n++;setProg(n,T.length)});setProg(0,0);
-   PV={multi:true,items:T,tags:PJ.tags().map(([q,t])=>[q,t]),o:{note:`답안 판정 ${na}건 · 태그 ${nt}개${errN>e0?` · 오류 ${errN-e0}건`:''}`}};pvRender();$('#pvd').showModal();msg(`⚡ 일괄 채점 미리보기 — ${T.length}건. 적용할 답안을 고르세요.`)})},
+   PV={multi:true,items:T,held,tags:PJ.tags().map(([q,t])=>[q,t]),o:{note:`답안 판정 ${na}건 · 태그 ${nt}개${errN>e0?` · 오류 ${errN-e0}건`:''}`}};pvRender();$('#pvd').showModal();msg(`⚡ 일괄 채점 미리보기 — ${T.length}건. 적용할 답안을 고르세요.`)})},
  /* 미리보기 적용 뒤: 판정 표시를 다시 붙이고 대기 표시를 지움 */
  after(sel){const S2=new Set(sel);for(const x of PV.items){const r=x.r;if(S2.has(x)){if(x.pend){const o=x.pend;r.ambOrig={why:o.why||'',tag:o.tag||''};if(o.v)r.rulingV=o.v;r.ruling=o.label;r.tEdit=o.mode=='one'||r.tEdit;r.amb=false;r.ambWhy='';r.checked=true}
     else if(x.t&&(x.q.ruleV||{})[x.t]){const v=x.q.ruleV[x.t];r.ambOrig={why:r.ambOrig?.why||'',tag:x.t};r.rulingV=v;r.ruling=`${TL[v]} (#${x.t} 태그 판정)`;r.amb=false;r.ambWhy='';r.checked=true}}
    delete r.pend}
+  for(const x of PV.held||[])delete x.r.pend;
   for(const[q,t]of PV.tags){if(q.tagPend)delete q.tagPend[t]}},
  cancel(i,qid){const r=S.pages[i]?.res[qid];if(!r?.pend)return;PJ.unmark(r);save();render();msg(`${lab(i)} ${qid}번 판정 대기를 취소했습니다(모호로 되돌림).`)},
  cancelTag(qid,t){const q=S.qs.find(x=>x.id==qid),o=q?.tagPend?.[t];if(!o)return;q.rules=q.rules||{};q.ruleV=q.ruleV||{};if(o.r==null)delete q.rules[t];else q.rules[t]=o.r;if(o.v==null)delete q.ruleV[t];else q.ruleV[t]=o.v;delete q.tagPend[t];

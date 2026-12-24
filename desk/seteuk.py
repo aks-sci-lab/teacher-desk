@@ -240,7 +240,7 @@ def collect(db, sid, year, term, config=None):
                     lines = _exam_lines(S, p, k)
                     name = str((p.get("stu") or {}).get("name") or "")
                     if lines:
-                        src["students"][(cls, no)] = {"name": name, "lines": lines}
+                        src["students"][(cls, no)] = {"name": name, "lines": lines, "absent": evalexport.is_absent(p)}
             sources.append(src)
         if plan.get("self_id"):
             d = db.one("SELECT id, title FROM eval_draft WHERE id = ?", (plan["self_id"],))
@@ -302,8 +302,13 @@ def evidence(ctx, cls, no, off=()):
         if s["key"] in off:
             continue
         blocks.append({"n": len(blocks) + 1, "key": s["key"], "title": s["title"], "kind": s["kind"],
-                       "ctx": s.get("ctx") or "", "lines": v["lines"]})
+                       "ctx": s.get("ctx") or "", "lines": v["lines"], "absent": bool(v.get("absent"))})
     return blocks, name
+
+
+def only_absent(blocks):
+    """켜 둔 근거가 '결시' 뿐인가 — 그러면 AI 가 하지 않은 활동을 지어낼 수 있어 쓰지 않음."""
+    return bool(blocks) and all(b["absent"] for b in blocks)
 
 
 def evidence_text(blocks, names):
@@ -368,7 +373,7 @@ def board(db, sid, year, term, config=None):
         ev_sig = sig_of(evidence_text(blocks, names), r["memo"] if r else "")
         has = [s["key"] for s in ctx["sources"] if (cls, no) in s["students"]]
         students.append({"cls": cls, "no": no, "name": name, "has": has, "held": held.get((cls, no), []),
-                         "put": put.get((cls, no), []), **_out(r, ev_sig, titles)})
+                         "put": put.get((cls, no), []), "absent": only_absent(blocks), **_out(r, ev_sig, titles)})
     sources = [{k: s.get(k) for k in ("key", "kind", "id", "title", "sub", "ok", "note", "at")}
                | {"count": len(s["students"]), "held": len(s.get("held") or []), "on": s["key"] not in opts["off"]} for s in ctx["sources"]]
     sub = ctx["subject"]
@@ -468,6 +473,8 @@ def write(db, config, sid, year, term, cls, no, ask=None):
     memo = (r["memo"] if r else "").strip()
     if not blocks and not memo:
         raise SeteukError("이 학생은 쓸 근거 자료가 없어요. 위 자료를 켜거나 관찰 메모를 적어 주세요.")
+    if only_absent(blocks) and not memo:
+        raise SeteukError("이 학생은 켜 둔 근거의 평가를 모두 결시해서 AI 로 쓰지 않아요. 다른 자료를 켜거나 관찰 메모를 적어 주세요.")
     ev_text = evidence_text(blocks, names)
     ask = ask or _ask_fn(db, config)
     if not _LOCK.acquire(blocking=False):
