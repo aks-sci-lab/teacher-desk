@@ -59,12 +59,20 @@ def create_event(app, q, body):
 
 @api("PATCH", r"/api/events/(\d+)")
 def update_event(app, q, body, eid):
-    need(app.db.one("SELECT id FROM events WHERE id = ?", (eid,)), "없는 일정입니다", 404)
+    before = app.db.one("SELECT * FROM events WHERE id = ?", (eid,))
+    need(before, "없는 일정입니다", 404)
     f = event_fields(body, partial=True)
+    # 날짜 하나만 보내도 저장된 다른 쪽과 견줌: 시작이 끝보다 늦으면 달력에서 사라지고 마감은 옛 끝 날짜로 남았음 (12-24)
+    end = f.get("end_date", before["end_date"])
+    need(not end or end >= f.get("date", before["date"]), "끝 날짜가 시작보다 빠릅니다")
     note = text_field(body.get("note"), "고친 이유", 200)
     school = schoolcal.is_school_event(app.db, eid)   # 학사일정이면 고친 것을 기록하고 다시 가져와도 유지
     if f:
         app.db.execute(f"UPDATE events SET {', '.join(k + ' = ?' for k in f)} WHERE id = ?", (*f.values(), eid))
+        # 브리핑 '할 일'로 옮긴 일정: 같은 날짜·시각이던 할 일도 따라 바꿈 (할 일에 옛 마감이 남던 것, 12-24)
+        for k in ("date", "time"):
+            if k in f and f[k] != before[k]:
+                app.db.execute(f"UPDATE todos SET {k} = ? WHERE event_id = ? AND done = 0 AND {k} IS ?", (f[k], eid, before[k]))
         app.gcal.poke()
     after = app.db.one("SELECT * FROM events WHERE id = ?", (eid,))
     if school and any(school[k] != after[k] for k in schoolcal.EDIT_FIELDS):

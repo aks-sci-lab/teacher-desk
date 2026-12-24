@@ -9,7 +9,7 @@ import { aiStatusLine } from './evalwb-studentai.js';
 import { rosterCard, seatBoard } from './evalwb-seats.js';
 import { classChips, classPicker, liveInfo, liveConfirm } from './evalwb-classes.js';
 import { openConnectPopup } from './evalcloud.js';
-import { askPeriod, periodText, when } from './evalwb-period.js';
+import { askPeriod, periodTarget, periodText, until, when } from './evalwb-period.js';
 
 const aiState = () => api.get('/api/evalcloud/studentai');
 
@@ -72,13 +72,17 @@ export function openStep(wb) {
             el('button.btn.primary', { type: 'button', onclick: () => askCount('평가 올리기', 30, publish, classPicker(d.stages?.class_names || []), common) }, '☁ 평가 올리기'));
     }
     // 2026-12-21 선생님 "화면 배치가 비효율적, 고친 문항 다시 올리기 부분의 빈공간을 없애": 위쪽 칸을 한 줄 막대로, QR·명렬 칸은 아래 전체 폭
-    const period = (opens, closes, ids) => guarded(async () => {
+    // also: 알림의 [나머지도 같이] 로 온 것 → 이제 모든 반이 같음
+    const period = (opens, closes, ids, also = false) => guarded(async () => {
         let r = null;
         try {
             for (const id of ids) r = await api.post('/api/evalcloud', { action: 'open', eval_id: id, opens_at: opens, closes_at: closes });
         } finally { await wb.reload(); }
-        const n = ids.length > 1 ? `반 ${ids.length}개를 ` : '';
-        toast(r?.opens_at ? `${n}${when(opens)}에 저절로 열게 예약했어요.` : `${n}${when(closes)}까지 열었어요.`, 'info', 5000);
+        const { who, rest } = periodTarget(d.classes || [], also ? (d.classes || []).map(c => c.eval_id) : ids);
+        const left = rest ? (d.classes || []).filter(c => !ids.includes(c.eval_id)).map(c => c.eval_id) : [];
+        const n = who ? `${who} ` : '';
+        toast(`${n}${r?.opens_at ? `${when(opens)}에 저절로 열게 예약했어요.` : `${until(closes)}까지 열었어요.`}${rest ? ` 나머지 ${rest}개 반은 그대로예요.` : ''}`, 'info', rest ? 10000 : 5000,
+            rest ? { action: { label: '나머지도 같이', onClick: () => period(opens, closes, left, true) } } : {});
     })();
     const unsched = guarded(async () => {   // 이 평가의 예약된 반 모두
         const ids = (d.classes || []).filter(c => c.opens_at).map(c => c.eval_id);

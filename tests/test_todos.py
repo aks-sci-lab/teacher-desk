@@ -112,6 +112,29 @@ class TodoApiTests(unittest.TestCase):
         self.assertEqual(self.env.db.one("SELECT COUNT(*) AS n FROM todo_notes")["n"], 0)
 
 
+    def test_changed_event_date_moves_linked_todo(self):
+        """12-24: 일정 날짜를 바꾸면 그 일정에서 옮긴 할 일도 따라감. 따로 고친 할 일·끝낸 할 일은 그대로."""
+        ev = self.req("POST", "/api/events", {"date": "2026-11-04", "time": "15:30", "kind": "deadline", "text": "계획서 제출"})[1]
+        body = {"text": "계획서 제출", "event_id": ev["id"], "origin": "event", "date": "2026-11-04", "time": "15:30"}
+        t = self.req("POST", "/api/todos", body)[1]
+        self.assertEqual(self.req("PATCH", f"/api/events/{ev['id']}", {"date": "2026-11-20", "time": None})[0], 200)
+        got = lambda: self.env.db.one("SELECT date, time FROM todos WHERE id = ?", (t["id"],))
+        self.assertEqual(got(), {"date": "2026-11-20", "time": None})
+        self.req("PATCH", f"/api/todos/{t['id']}", {"date": "2026-11-10"})
+        self.req("PATCH", f"/api/events/{ev['id']}", {"date": "2026-11-25"})
+        self.assertEqual(got()["date"], "2026-11-10")
+        self.req("DELETE", f"/api/todos/{t['id']}")
+
+    def test_period_event_dates_stay_in_order(self):
+        """12-24: 기간 일정의 시작만 끝보다 뒤로 보내면 달력에서 사라지던 것."""
+        ev = self.req("POST", "/api/events", {"date": "2026-11-02", "end_date": "2026-11-13", "kind": "deadline", "text": "신청 기간"})[1]
+        url = f"/api/events/{ev['id']}"
+        self.assertEqual(self.req("PATCH", url, {"date": "2026-11-20"})[0], 400)
+        self.assertEqual(self.req("PATCH", url, {"end_date": "2026-11-01"})[0], 400)
+        r = self.req("PATCH", url, {"date": "2026-11-20", "end_date": "2026-11-27"})
+        self.assertEqual((r[0], r[1]["date"], r[1]["end_date"]), (200, "2026-11-20", "2026-11-27"))
+        self.assertEqual(self.req("PATCH", url, {"date": "2026-12-01", "end_date": None})[1]["end_date"], None)
+
     def test_undo_delete(self):
         """12-08 사용성 점검 ②: 묻지 않고 지운 뒤 [되돌리기] — 같은 번호·메모·AI 요약 숨김까지 그대로."""
         db = self.env.db

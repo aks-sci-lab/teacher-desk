@@ -10,10 +10,10 @@ import { qrDataUrl } from './passes.js';
 import { openWholeRoster } from './roster.js';
 import { openSettings } from '../lazyviews.js';
 import { showView } from '../shell.js';
+import { until as untilText, utcMs } from './evalwb-period.js';
 
 const REFRESH_MS = 30000;   // 열려 있는 동안 자리표를 저절로 새로 고치는 간격(서버는 20초보다 자주 클라우드를 읽지 않음)
 const LABEL = { new: '입장 전', in: '입장', writing: '쓰는 중', submitted: '제출' };
-const clock = utc => new Date(`${utc.replace(' ', 'T')}Z`).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' });
 const qrUrl = (url, code) => `${url}&c=${encodeURIComponent(code)}`;
 
 // ---------------------------------------------------------------- ③ 명렬·쪽지
@@ -173,7 +173,7 @@ export function seatBoard(wb) {
         // 12-10 점검 고-4: 위쪽 반 칩의 '열림 · 제출 수'도 자리표를 새로 고칠 때 같이
         const chip = document.querySelector('.wb-class[aria-pressed="true"] span');
         if (chip) chip.textContent = `${data.status === 'open' ? '열림' : data.status === 'closed' ? '닫힘' : '준비'} · ${n('submitted')}/${s.length}`;
-        const until = data.status === 'open' && data.closes_at ? ` · ${clock(data.closes_at)} 마감` : '';
+        const until = data.status === 'open' && data.closes_at ? ` · ${untilText(utcMs(data.closes_at))} 마감` : '';
         const ai = data.ai || {};
         clear(root,
             el('div.wb-card-box.ev-top',
