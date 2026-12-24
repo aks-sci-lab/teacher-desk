@@ -90,6 +90,23 @@ class ClassHomeScreenTests(unittest.TestCase):
         self.assertIn("/api/attendance/register", js)
         self.assertNotIn("modal(", js)
 
+    def test_student_without_seat_is_still_reachable(self):
+        """12-25 점검 21: 자리를 정한 뒤 전입한 학생이 첫 화면에 없어 출결·상담을 못 쓰던 것."""
+        js = self.read("views/classhome.js")
+        self.assertIn("자리 없는 학생", js)
+        self.assertRegex(js, r"ch-noseat[\s\S]{0,600}openStudent\(d, n, nameOf\(n\)")
+
+    def test_list_popup_stays_open_while_searching(self):
+        """12-25 점검 27: 상담 목록에서 이름 찾기를 누르면 목록이 닫히던 것 (줄·단추를 고를 때만 닫음)."""
+        js = self.read("views/classnav.js")
+        self.assertIn("closest('ul.list > li, button')", js)
+        self.assertNotIn("addEventListener('click', () => setTimeout(closePopover", js)
+
+    def test_saving_does_not_blank_the_popup(self):
+        """12-25 점검 24·28: 저장한 뒤에는 redraw(보던 자리·쓰던 칸 그대로)로만 다시 그림."""
+        self.assertNotIn("classTab()", self.read("views/classroom.js"))
+        self.assertIn("redraw();", self.read("views/classrecords.js").split("async function mark(")[1][:500])
+
     def test_css_linked_and_calm(self):
         html = (ROOT / "web" / "index.html").read_text(encoding="utf-8")
         self.assertIn('href="css/classhome.css"', html)

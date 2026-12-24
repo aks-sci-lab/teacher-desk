@@ -3,12 +3,13 @@
 import { api } from '../api.js';
 import { icon } from '../icons.js';
 import { el, clear, guarded, toast, longDate, todayIso, askConfirm, whenLabel } from '../ui.js';
-import { openTab, openPopup, findPopup, refreshSide, findTab, on, showView, syncSide } from '../shell.js';
+import { openTab, openPopup, findPopup, findTab, on, showView, syncSide } from '../shell.js';
 import { store } from '../store.js';
 import { renderVotes, renderVoteSide } from './classvote.js';
 import { renderTasks, renderTaskSide, renderCounsel, renderCounselSide } from './classrecords.js';
 import { renderClassHome, resetClassHome } from './classhome.js';
-import { sectionBar, classTab, SEC_POPUP } from './classnav.js';
+import { sectionBar, redraw, drawn, refreshList as refreshSide, SEC_POPUP } from './classnav.js';
+import { inOrder } from './classredraw.js';
 
 const SECTIONS = [
     { id: 'home', label: '우리 반 오늘' },
@@ -109,14 +110,19 @@ let lastProblems = [];
 
 const cloneSeats = s => JSON.parse(JSON.stringify(s));
 
-async function saveSeats(next, opts = {}) {
-    if (!opts.noUndo) undo.push(cloneSeats(seatState));
-    if (undo.length > 50) undo.shift();
-    const r = await api.put('/api/class/seats', { seats: next, record: opts.record || null });
-    seatState = r.seats;
-    seatHistory = r.history;
-    setStudents(r.students);
-    classTab()?.rerender();
+// 바꿀 것만 받아 그때의 배치에 얹음(함수면 지금 배치로 셈). 화면을 다시 그리기 전에 다른 칸을 또 바꿔도 앞 것이 남게 (12-25)
+async function saveSeats(change, opts = {}) {
+    await inOrder(async () => {
+        const next = { ...seatState, ...(typeof change === 'function' ? change(seatState) : change) };
+        const before = cloneSeats(seatState);
+        const r = await api.put('/api/class/seats', { seats: next, record: opts.record || null });
+        if (!opts.noUndo) undo.push(before);
+        if (undo.length > 50) undo.shift();
+        seatState = r.seats;
+        seatHistory = r.history;
+        setStudents(r.students);
+    });
+    redraw();
     if (opts.record) refreshSide();
 }
 let seatHistory = [];
@@ -140,21 +146,21 @@ function seatCell(s, i) {
         onclick: guarded(async e => {
             if (e.target.closest('.lock')) return;
             if (offEdit) {
-                const offs = off ? s.off.filter(x => x !== i) : [...s.off, i];
-                const cells = s.cells.slice();
-                if (!off) cells[i] = null;
-                return saveSeats({ ...s, off: offs, cells, locked: s.locked.filter(x => x !== i) });
+                return saveSeats(now => ({
+                    off: off ? now.off.filter(x => x !== i) : [...now.off.filter(x => x !== i), i],
+                    cells: now.cells.map((x, k) => (k === i && !off ? null : x)), locked: now.locked.filter(x => x !== i),
+                }));
             }
             if (off) return;
             if (picked == null) {
                 if (n == null) return;
                 picked = i;
-                classTab()?.rerender();
+                redraw();
                 return;
             }
             const from = picked;
             picked = null;
-            if (from === i) { classTab()?.rerender(); return; }
+            if (from === i) { redraw(); return; }
             await moveSeat(from, i);
         }),
     });
@@ -166,7 +172,7 @@ function seatCell(s, i) {
     else cell.append(el('b.no', n), el('span.nm', names.get(n) || '(명단에 없음)'),
         el('button.lock', {
             type: 'button', title: locked ? '자리 고정 풀기' : '자리 고정 (무작위 배치 때 그대로)', 'aria-pressed': locked,
-            onclick: guarded(() => saveSeats({ ...s, locked: locked ? s.locked.filter(x => x !== i) : [...s.locked, i] })),
+            onclick: guarded(() => saveSeats(now => ({ locked: locked ? now.locked.filter(x => x !== i) : [...now.locked.filter(x => x !== i), i] }))),
         }, icon(locked ? 'lock' : 'unlock')));
     return dropTarget(cell, guarded(async d => {
         if (off) return;
@@ -182,14 +188,14 @@ async function moveSeat(from, to) {
     [cells[from], cells[to]] = [cells[to], cells[from]];
     // 고정 표시는 학생을 따라감
     const locked = s.locked.map(x => (x === from ? to : x === to ? from : x)).filter(x => cells[x] != null);
-    await saveSeats({ ...s, cells, locked });
+    await saveSeats({ cells, locked });
 }
 
 async function placeStudent(n, to) {
     const s = seatState;
     const cells = s.cells.map(x => (x === n ? null : x));
     cells[to] = n;
-    await saveSeats({ ...s, cells, locked: s.locked.filter(x => x !== to) });
+    await saveSeats({ cells, locked: s.locked.filter(x => x !== to) });
 }
 
 async function unseat(n) {
@@ -198,7 +204,7 @@ async function unseat(n) {
     if (i < 0) return;
     const cells = s.cells.slice();
     cells[i] = null;
-    await saveSeats({ ...s, cells, locked: s.locked.filter(x => x !== i) });
+    await saveSeats({ cells, locked: s.locked.filter(x => x !== i) });
 }
 
 function boardBar(s, print = false) {
@@ -225,9 +231,9 @@ function seatGrid(s, print = false) {
 }
 
 function renderSeats(pane) {
-    const body = el('div', el('p.muted', '불러오는 중…'));
+    const body = el('div', el('p.muted.cl-loading', '불러오는 중…'));
     pane.append(body);
-    guarded(async () => {
+    return guarded(async () => {
         if (!seatState) {
             const r = await api.get('/api/class/seats');
             seatState = r.seats;
@@ -240,11 +246,11 @@ function renderSeats(pane) {
         const seated = new Set(s.cells.filter(n => n != null));
         const unseated = [...names.keys()].filter(n => !seated.has(n));
         const freeSeats = s.rows * s.cols - s.off.length;
-        const setView = v => guarded(() => saveSeats({ ...s, view: v }, { noUndo: true }));
+        const setView = v => guarded(() => saveSeats({ view: v }, { noUndo: true }));
         const shuffle = guarded(async () => {
-            const r = await api.post('/api/class/seats/shuffle', { seats: s });
+            const r = await inOrder(() => api.post('/api/class/seats/shuffle', { seats: seatState }));   // 방금 쓴 조건까지 저장된 뒤에
             lastProblems = r.problems;
-            await saveSeats({ ...s, cells: r.cells }, { record: '무작위 배치 전' });
+            await saveSeats({ cells: r.cells }, { record: '무작위 배치 전' });
             if (r.unplaced.length) toast(`자리가 모자라 ${r.unplaced.length}명은 자리 없는 학생에 있습니다`, 'error', 6000);
             else toast(r.problems.length ? '무작위로 앉혔습니다. 맞추지 못한 조건은 아래에 있습니다' : '무작위로 앉혔습니다 (조건을 모두 맞춤)');
         });
@@ -265,7 +271,7 @@ function renderSeats(pane) {
                     refreshSide();
                     toast('지금 배치를 기록에 남겼습니다 (위 [자리 기록] 에서 불러올 수 있어요)');
                 }) }, '기록 남기기'),
-                el('button.btn', { className: `btn${offEdit ? ' ok' : ''}`, title: '눌러서 책상이 없는 칸(통로·빈 곳)을 끄고 켬', onclick: () => { offEdit = !offEdit; picked = null; classTab()?.rerender(); } },
+                el('button.btn', { className: `btn${offEdit ? ' ok' : ''}`, title: '눌러서 책상이 없는 칸(통로·빈 곳)을 끄고 켬', onclick: () => { offEdit = !offEdit; picked = null; redraw(); } },
                     offEdit ? '✔ 책상 없는 칸 고르기 끝' : '책상 없는 칸 고르기'),
                 el('span.spacer'),
                 el('button.btn', { onclick: () => printSeats('student') }, '인쇄 (학생용)'),
@@ -273,7 +279,7 @@ function renderSeats(pane) {
             offEdit && el('p.cl-note', '책상이 없는 칸을 누르면 꺼지고, 다시 누르면 켜집니다. 다 고르면 위의 단추를 누르세요.'),
             lastProblems.length > 0 && el('div.cl-warn', el('b', '맞추지 못한 조건: '), lastProblems.map(([k, nums]) =>
                 el('span', k === 'front' ? `앞자리 ${who(nums[0])}` : k === 'apart' ? `떼어 앉히기 ${nums.map(who).join('·')}` : `지난 짝 ${nums.map(who).join('·')}`)),
-                el('button.btn.small', { onclick: () => { lastProblems = []; classTab()?.rerender(); } }, '닫기')),
+                el('button.btn.small', { onclick: () => { lastProblems = []; redraw(); } }, '닫기')),
             seatGrid(s),
             dropTarget(el('div.cl-unseated',
                 el('span.muted.small', unseated.length ? '자리 없는 학생 (끌어서 자리에 놓기) · 자리의 학생을 여기로 끌면 자리에서 뺌' : '모든 학생이 자리에 있습니다 · 자리의 학생을 여기로 끌면 자리에서 뺌'),
@@ -284,32 +290,35 @@ function renderSeats(pane) {
 
 function seatSettings(s) {
     const num = (value, min, max, onchange, label) => el('input', { type: 'number', min, max, value, 'aria-label': label, className: 'cl-num', onchange });
-    const save = change => guarded(() => saveSeats({ ...s, ...change }));
-    const resize = (rows, cols) => {
-        rows = Math.max(1, Math.min(12, rows || s.rows));
-        cols = Math.max(1, Math.min(12, cols || s.cols));
-        // 줄·칸을 바꿔도 앉은 위치(줄, 칸)를 되도록 그대로
-        const cells = Array(rows * cols).fill(null);
-        const off = [], locked = [];
-        for (let i = 0; i < s.cells.length; i++) {
-            const r = Math.floor(i / s.cols), c = i % s.cols;
-            if (r < rows && c < cols) {
-                const j = r * cols + c;
-                cells[j] = s.cells[i];
-                if (s.off.includes(i)) off.push(j);
-                if (s.locked.includes(i)) locked.push(j);
+    const save = change => guarded(() => saveSeats(change));
+    const resize = guarded(async (rows, cols) => {
+        let lost = 0;
+        await saveSeats(now => {
+            rows = Math.max(1, Math.min(12, rows || now.rows));
+            cols = Math.max(1, Math.min(12, cols || now.cols));
+            // 줄·칸을 바꿔도 앉은 위치(줄, 칸)를 되도록 그대로
+            const cells = Array(rows * cols).fill(null);
+            const off = [], locked = [];
+            for (let i = 0; i < now.cells.length; i++) {
+                const r = Math.floor(i / now.cols), c = i % now.cols;
+                if (r < rows && c < cols) {
+                    const j = r * cols + c;
+                    cells[j] = now.cells[i];
+                    if (now.off.includes(i)) off.push(j);
+                    if (now.locked.includes(i)) locked.push(j);
+                }
             }
-        }
-        const lost = s.cells.filter(n => n != null).length - cells.filter(n => n != null).length;
+            lost = now.cells.filter(n => n != null).length - cells.filter(n => n != null).length;
+            return { rows, cols, cells, off, locked, front_rows: Math.min(now.front_rows, rows) };
+        });
         if (lost > 0) toast(`줄·칸이 줄어 ${lost}명이 자리 없는 학생으로 옮겨졌습니다`);
-        return save({ rows, cols, cells, off, locked, front_rows: Math.min(s.front_rows, rows) })();
-    };
+    });
     const listInput = (value, placeholder, onchange) => el('input', { type: 'text', value, placeholder, onchange, className: 'cl-list' });
     return foldBox('seat-set', !s.cells.some(n => n != null),
         el('summary', '교실 크기 · 무작위 배치 조건'),
         el('div.cl-set-grid',
-            el('label.field', el('span', '줄 수 (앞뒤)'), num(s.rows, 1, 12, e => resize(+e.target.value, s.cols), '줄 수')),
-            el('label.field', el('span', '칸 수 (옆으로)'), num(s.cols, 1, 12, e => resize(s.rows, +e.target.value), '칸 수')),
+            el('label.field', el('span', '줄 수 (앞뒤)'), num(s.rows, 1, 12, e => resize(+e.target.value, null), '줄 수')),
+            el('label.field', el('span', '칸 수 (옆으로)'), num(s.cols, 1, 12, e => resize(null, +e.target.value), '칸 수')),
             el('label.check', el('input', { type: 'checkbox', checked: s.pair, onchange: e => save({ pair: e.target.checked })() }),
                 '두 칸씩 붙여 짝으로 앉기 (분단)'),
             el('label.field', el('span', '앞자리에 앉힐 학생 번호'),
@@ -375,8 +384,8 @@ function rotTable(r, editable) {
         const next = {};
         for (const it of r.config.items) next[it.name] = (assign[it.name] || []).filter(n => n !== d.student);
         if (to) next[to] = [...next[to], d.student];
-        rotCache[r.kind] = await api.put(`/api/class/rot/${r.kind}/assign`, { assign: next });
-        classTab()?.rerender();
+        rotCache[r.kind] = await inOrder(() => api.put(`/api/class/rot/${r.kind}/assign`, { assign: next }));
+        redraw();
     });
     const rows = r.config.items.map(it => {
         const nums = assign[it.name] || [];
@@ -402,7 +411,7 @@ function parseItems(text) {
 }
 
 function renderRot(body, kind) {
-    guarded(async () => {
+    return guarded(async () => {
         const r = await loadRot(kind);
         clear(body);
         if (!names.size) { body.append(noRoster()); return; }
@@ -412,10 +421,11 @@ function renderRot(body, kind) {
         const saveCfg = guarded(async change => {
             const text = box.value;
             Object.assign(cfg, change, { items: parseItems(text) });
-            rotCache[kind] = await api.put(`/api/class/rot/${kind}/config`, cfg);
+            const saved = await inOrder(() => api.put(`/api/class/rot/${kind}/config`, cfg));
+            rotCache[kind] = saved;
             if (rotDraft[kind] === text) delete rotDraft[kind];
-            toast('저장했습니다');
-            classTab()?.rerender();
+            toast(saved.freed?.length ? `저장했습니다. 없앤 ${word}을 맡던 학생 ${saved.freed.length}명은 '맡지 않음'에 있습니다` : '저장했습니다', 'info', saved.freed?.length ? 6000 : 3500);
+            redraw();
         });
         const box = el('textarea', { rows: Math.max(5, cfg.items.length + 1), value: rotDraft[kind] ?? itemsText(cfg.items), oninput: e => { rotDraft[kind] = e.target.value; }, placeholder: kind === 'clean' ? '교실 바닥 4\n칠판 2\n복도 3' : '우유 당번 2\n칠판 지우기 1\n불 끄기 1' });
         clear(body,
@@ -425,8 +435,8 @@ function renderRot(body, kind) {
                 el('span.spacer'),
                 el('button.btn', { disabled: !cfg.items.length, title: `이번 기간을 다시 무작위로 (같은 ${word} 연속은 피함)`, onclick: guarded(async () => {
                     if (r.current && !(await askConfirm(`이번 기간(${r.label}) 배정을 새로 섞을까요?`, { title: '배정 새로 섞기', ok: '새로 섞기' }))) return;
-                    rotCache[kind] = await api.post(`/api/class/rot/${kind}/shuffle`, {});
-                    classTab()?.rerender();
+                    rotCache[kind] = await inOrder(() => api.post(`/api/class/rot/${kind}/shuffle`, {}));
+                    redraw();
                 }) }, icon('shuffle'), '다시 섞기'),
                 el('button.btn', { disabled: !r.current, onclick: () => printNode(el('div',
                     el('h1', `${classTitle()} ${kind === 'clean' ? '청소 구역' : '1인 1역'}`, el('small', ` ${r.label}`)), rotTable(r, false))) }, '인쇄')),
@@ -456,7 +466,7 @@ function renderRot(body, kind) {
 
 // ---------------------------------------------------------------- 역할: 주번·일일 당번 (번호 순서)
 function renderDuty(body) {
-    guarded(async () => {
+    return guarded(async () => {
         const r = await api.get('/api/class/duty');
         setStudents(r.students);
         clear(body);
@@ -464,8 +474,8 @@ function renderDuty(body) {
         const cfg = r.config;
         const save = guarded(async (mode, change) => {
             cfg[mode] = mode === 'exclude' ? change : { ...cfg[mode], ...change };   // 다시 그리기 전에 다른 칸을 또 바꿔도 앞 것이 남게
-            await api.put('/api/class/duty', cfg);
-            classTab()?.rerender();
+            await inOrder(() => api.put('/api/class/duty', cfg));
+            redraw();
         });
         const line = nums => nums.length ? nums.map(n => chip(n)) : el('span.muted.small', '-');
         const modeBox = (mode, title) => {
@@ -508,10 +518,9 @@ function renderDuty(body) {
 }
 
 function renderRoles(pane) {
-    const body = el('div', el('p.muted', '불러오는 중…'));
+    const body = el('div', el('p.muted.cl-loading', '불러오는 중…'));
     pane.append(body);   // 1인 1역·청소 고르는 칩은 위 줄(sectionBar)에 하나만
-    if (roleTab === 'duty') renderDuty(body);
-    else renderRot(body, roleTab);
+    return roleTab === 'duty' ? renderDuty(body) : renderRot(body, roleTab);
 }
 
 // ---------------------------------------------------------------- 모둠
@@ -519,9 +528,9 @@ let groupState = null;
 let groupProblems = [];
 
 function renderGroups(pane) {
-    const body = el('div', el('p.muted', '불러오는 중…'));
+    const body = el('div', el('p.muted.cl-loading', '불러오는 중…'));
     pane.append(body);
-    guarded(async () => {
+    return guarded(async () => {
         if (!groupState) {
             groupState = await api.get('/api/class/groups');
             setStudents(groupState.students);
@@ -532,22 +541,22 @@ function renderGroups(pane) {
         const cfgOf = () => ({ mode: g.mode, value: g.value, apart: g.apart, avoid_last: g.avoid_last, exclude: g.exclude });
         const saveCfg = guarded(async change => {
             Object.assign(g, change);      // 다시 그리기 전에 다른 칸을 또 바꿔도 앞 것이 남게
-            groupState = await api.put('/api/class/groups', { config: cfgOf() });
-            classTab()?.rerender();
+            groupState = await inOrder(() => api.put('/api/class/groups', { config: cfgOf() }));
+            redraw();
         });
         const make = guarded(async () => {
             if (g.groups.length && !(await askConfirm('새로 나눌까요? 지금 모둠은 기록으로 남아 다음에 덜 겹치게 하는 데 씁니다.', { title: '모둠 새로 나누기', ok: '새로 나누기' }))) return;
-            const r = await api.post('/api/class/groups/make', cfgOf());
+            const r = await inOrder(() => api.post('/api/class/groups/make', cfgOf()));   // 숫자를 쓰고 바로 눌러도 그 숫자로
             groupProblems = r.problems || [];
             groupState = r;
-            classTab()?.rerender();
+            redraw();
         });
         const move = guarded(async (d, to) => {
             if (d.student == null) return;
             const groups = g.groups.map(x => x.filter(n => n !== d.student));
             if (to != null) groups[to].push(d.student);
-            groupState = await api.put('/api/class/groups', { groups });
-            classTab()?.rerender();
+            groupState = await inOrder(() => api.put('/api/class/groups', { groups }));
+            redraw();
         });
         const inGroup = new Set(g.groups.flat());
         const rest = [...names.keys()].filter(n => !inGroup.has(n) && !g.exclude.includes(n));
@@ -594,16 +603,17 @@ function render(pane, tab) {
 }
 
 function renderSection(pane, tab) {
+    drawn(pane);
     const selected = SECTIONS.find(s => s.id === section);
     tab.setTitle(`학사 · ${selected?.label || ''}`);
     pane.append(sectionBar({ section, roleTabs: ROLE_TABS, roleTab, home: null,
         pickRole: id => openClassroom('roles', id), fillList: body => renderSide(body) }));
-    if (section === 'seats') renderSeats(pane);
-    else if (section === 'roles') renderRoles(pane);
-    else if (section === 'votes') renderVotes(pane);
-    else if (section === 'tasks') renderTasks(pane);
-    else if (section === 'counsel') renderCounsel(pane);
-    else renderGroups(pane);
+    if (section === 'seats') return renderSeats(pane);
+    if (section === 'roles') return renderRoles(pane);
+    if (section === 'votes') return renderVotes(pane);
+    if (section === 'tasks') return renderTasks(pane);
+    if (section === 'counsel') return renderCounsel(pane);
+    return renderGroups(pane);
 }
 
 export function openClassroom(sec, sub) {

@@ -38,6 +38,14 @@
 .ch-chips:empty { display: none; }
 .ch-miss { font-size: var(--t-sm); padding: 0 8px; border-radius: var(--r-pill); background: var(--surface-2); color: var(--muted);
     max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* 자리표에 없는 학생 (전입생 등): 자리표 아래 한 줄 */
+.ch-noseat { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); max-height: calc(2 * var(--btn-h-sm) + var(--sp-2)); overflow: auto; }
+@media (max-height: 800px) { .ch-room:has(.ch-noseat) .ch-seat { padding-block: 3px; } }   /* 노트북: 이 한 줄만큼 자리 안쪽 여백을 줄여 역할·안 낸 것 글이 잘리지 않게 */
+.ch-chip { display: inline-flex; align-items: center; gap: 6px; min-height: var(--btn-h-sm); padding: 0 var(--sp-3); border: 1px solid var(--line-strong);
+    border-radius: var(--r-pill); background: var(--surface); color: var(--ink); font: inherit; font-weight: 600; cursor: pointer; }
+.ch-chip i { font-style: normal; color: var(--muted); }
+.ch-chip:hover { border-color: var(--accent); }
+.ch-chip:focus-visible { outline: none; box-shadow: var(--focus-ring); }
 .pill.st-absent { background: var(--danger-soft); color: var(--danger); }
 .pill.st-early { background: var(--warn-soft); color: var(--warn); }
 .pill.st-out { background: var(--ok-soft); color: var(--ok); }

@@ -175,6 +175,25 @@ class DutyAndApiTests(ApiBase):
         self.assertEqual(r["current"]["assign"], {"우유": [1, 2], "칠판": []})
         self.assertEqual(self.req("PUT", "/api/class/rot/role/assign", {"assign": {"없는역할": [1]}})[0], 400)
 
+    def test_changing_area_list_keeps_students_in_sight(self):
+        """12-25 점검 22: 구역 이름을 바꾸거나 지우면 그 학생이 표에서 사라지고 첫 화면엔 옛 구역이 남던 것."""
+        put = lambda *items: self.req("PUT", "/api/class/rot/clean/config", {"items": [{"name": n, "count": 2} for n in items], "period": "week"})[1]
+        put("바닥", "복도", "창문")
+        self.req("PUT", "/api/class/rot/clean/assign", {"assign": {"바닥": [1], "복도": [2], "창문": [3]}})
+        r = put("바닥", "우리 복도", "창문")                       # 이름만 바꿈 → 학생이 따라감
+        self.assertEqual((r["current"]["assign"], r["freed"]), ({"바닥": [1], "우리 복도": [2], "창문": [3]}, []))
+        r = put("창문", "바닥")                                   # 지움 + 순서 바꿈 → 지운 곳 학생만 '맡지 않음'
+        self.assertEqual((r["current"]["assign"], r["freed"]), ({"바닥": [1], "창문": [3]}, [2]))
+        areas = [a["name"] for a in cr.brief(self.app.db)["clean"]["areas"]]
+        self.assertNotIn("우리 복도", areas)
+
+    def test_old_area_left_by_older_version_is_not_shown(self):
+        self.req("PUT", "/api/class/rot/clean/config", {"items": [{"name": "바닥", "count": 2}], "period": "week"})
+        store = cr.get(self.app.db, "rot_clean")
+        next(iter(store["periods"].values()))["assign"]["없앤 곳"] = [3]
+        cr.put(self.app.db, "rot_clean", store)
+        self.assertEqual(list(self.req("GET", "/api/class/rot/clean")[1]["current"]["assign"]), ["바닥"])
+
     def test_groups_api_and_brief(self):
         st, r = self.req("POST", "/api/class/groups/make", {"mode": "count", "value": 2, "apart": [[1, 2]]})
         self.assertEqual(st, 200)

@@ -7,6 +7,7 @@
 - 기록(로그)에는 학생 이름을 남기지 않습니다.
 """
 
+import difflib
 import json
 import math
 import random
@@ -421,11 +422,31 @@ def rot_state(db, kind, today=None, rng=None):
     keys = sorted(k for k in store["periods"] if k != key)
     valid = set(numbers_of(db))
     if cur:
-        cur = {**cur, "assign": {k: [n for n in v if n in valid] for k, v in cur["assign"].items()}}
+        # 목록에 없는 구역의 배정은 보이지 않게: 화면이 그 학생을 '맡지 않음'으로 셈 (예전 판에서 남은 것, 12-25)
+        listed = {it["name"] for it in cfg["items"]}
+        cur = {**cur, "assign": {k: [n for n in v if n in valid] for k, v in cur["assign"].items() if k in listed}}
     return {"kind": kind, "name": ROT_KINDS[kind], "config": cfg, "key": key, "label": period_label(cfg["period"], key),
             "current": cur,
             "past": [{"key": k, "label": period_label(cfg["period"], k) if _key_fits(cfg["period"], k) else k,
                       "assign": store["periods"][k]["assign"]} for k in reversed(keys)][:8]}
+
+
+def follow_items(assign, old, new):
+    """구역(역할) 목록을 고친 뒤 이번 기간 배정을 맞춤 → (새 배정, 맡은 곳이 없어진 학생들).
+    같은 자리에서 이름만 바뀐 줄이면 맡은 학생이 새 이름을 따라가고, 줄을 지웠으면 '맡지 않음'으로 돌아감."""
+    before, after = [it["name"] for it in old], [it["name"] for it in new]
+    renamed = {}
+    for tag, a1, a2, b1, b2 in difflib.SequenceMatcher(None, before, after, autojunk=False).get_opcodes():
+        if tag == "replace" and a2 - a1 == b2 - b1:
+            renamed.update((a, b) for a, b in zip(before[a1:a2], after[b1:b2]) if a not in after and b not in before)
+    out, freed = {}, []
+    for name, nums in assign.items():
+        name = renamed.get(name, name)
+        if name in after:
+            out[name] = nums
+        else:
+            freed += nums
+    return out, sorted(freed)
 
 
 def _key_fits(period, key):
@@ -722,12 +743,16 @@ def _api_rot_config(db, q, body, kind):
     cfg = clean_rot(body, set(numbers_of(db)))
     old = get(db, f"cfg_{kind}") or default_rot(kind)
     put(db, f"cfg_{kind}", cfg)
+    store, key, freed = _rot_store(db, kind), period_key(cfg["period"], date.today()), []
     if old.get("period") != cfg["period"]:   # 주기를 바꾸면 이번 기간을 새로 돌림
-        store = _rot_store(db, kind)
-        store["periods"].pop(period_key(cfg["period"], date.today()), None)
+        store["periods"].pop(key, None)
+        _rot_save(db, kind, store)
+    elif key in store["periods"] and old["items"] != cfg["items"]:
+        cur = store["periods"][key]
+        cur["assign"], freed = follow_items(cur["assign"], old["items"], cfg["items"])
         _rot_save(db, kind, store)
     db.log(f"학급 {ROT_KINDS[kind]} 목록 {len(cfg['items'])}개 저장")
-    return _api_rot_get(db, q, body, kind)
+    return {**_api_rot_get(db, q, body, kind), "freed": freed}
 
 
 def _api_rot_shuffle(db, q, body, kind):
