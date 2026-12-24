@@ -6,7 +6,7 @@ export function measure(sheet, kind) {
     if (!k) return null;   // 안 보이는 칸
     const conv = r => ({ l: (r.left - base.left) / k, t: (r.top - base.top) / k, r: (r.right - base.left) / k, b: (r.bottom - base.top) / k });
     const join = list => list.reduce((a, b) => ({ l: Math.min(a.l, b.l), t: Math.min(a.t, b.t), r: Math.max(a.r, b.r), b: Math.max(a.b, b.b) }));
-    const items = [], cols = [];
+    const items = [], cols = [], sizes = {};
     const inked = root => {   // 글 줄 + 상자·그림이 실제로 차지한 자리
         const out = [...root.querySelectorAll('.bx, .no, .bub, .pic, table, .tag')].map(n => conv(n.getBoundingClientRect()));
         if (root.classList.contains('card')) out.push(conv(root.getBoundingClientRect()));
@@ -20,11 +20,15 @@ export function measure(sheet, kind) {
         return out;
     };
     for (const n of sheet.querySelectorAll('.it')) {
+        const own = n.getBoundingClientRect();
+        if (!n.classList.contains('free')) sizes[n.dataset.id] = Math.round(own.height / k);
         const ink = inked(n);
         if (!ink.length) continue;
         const col = conv(n.parentElement.getBoundingClientRect());
         items.push({ id: n.dataset.id, t: n.classList[1], box: join(ink), col, free: n.classList.contains('free') });
     }
     for (const n of sheet.querySelectorAll('.col')) cols.push(conv(n.getBoundingClientRect()));
-    return judge({ kind, items, cols, bad: sheet.querySelectorAll('.raw').length });
+    const body = sheet.querySelector('.cols');
+    // sizes·room: 넘친 장을 나눌 때 쓰는 항목 높이와 단 높이(fit.js)
+    return { ...judge({ kind, items, cols, bad: sheet.querySelectorAll('.raw').length }), sizes, room: body ? Math.round(body.getBoundingClientRect().height / k) : 0 };
 }

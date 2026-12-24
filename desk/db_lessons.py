@@ -41,4 +41,11 @@ CREATE TABLE IF NOT EXISTS lesson_book_picks (
     book TEXT NOT NULL,
     pages TEXT NOT NULL
 );
+-- 차시의 AI 원고(desk/slidedraft.py). plan: 소단원마다 [자세히][빼기]·가린 문제 자리·나눈 곳, fit: 화면이 아직 재 보지 않은 장 {장 번호: 다시 물은 횟수}, said: 알릴 말
+CREATE TABLE IF NOT EXISTS lesson_slide_drafts (
+    step_id INTEGER PRIMARY KEY REFERENCES lesson_steps(id) ON DELETE CASCADE,
+    plan TEXT NOT NULL DEFAULT '{}',
+    fit TEXT NOT NULL DEFAULT '{}',
+    said TEXT NOT NULL DEFAULT '[]'
+);
 """

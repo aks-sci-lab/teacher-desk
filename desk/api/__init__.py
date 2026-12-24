@@ -47,6 +47,7 @@ MODULES = (
     "saveas",
     "school",
     "selfeval",
+    "slidedraft",
     "startnote",
     "tidyhist",
     "tidywait",
