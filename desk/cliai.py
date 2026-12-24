@@ -21,7 +21,7 @@ import tempfile
 import threading
 import time
 
-from . import ai, applog
+from . import ai, aihealth, applog
 
 TIMEOUT = 300
 # 0.6.32 과부하 막기: CLI 는 프로그램(Node)을 통째로 새로 띄워 무거움 → 앱 전체에서 한 번에 하나만,
@@ -272,7 +272,7 @@ _BENIGN_LINE = re.compile(
     r"^(?:Warning:\s*Basic terminal detected|Warning:\s*256-color support|Loaded cached credentials|\(node:\d+\)\s*\[|\(Use `node --trace-)",
     re.I,
 )
-_QUOTA_ERR = re.compile(r"\b(?:rate[\s_-]?limit|usage[\s_-]?limit|limit\s+exceeded|quota|429|resource_exhausted|too many requests)\b", re.I)
+_QUOTA_ERR = re.compile(r"\b(?:hit your (?:\w+[\s-]){0,2}limit|limit reached|rate[\s_-]?limit|usage[\s_-]?limit|limit\s+exceeded|quota|429|resource_exhausted|too many requests)\b", re.I)
 
 
 def _error_summary(err):
@@ -300,6 +300,7 @@ def old_cli(err, out=""):
     return bool(_OLD_CLI.search(err + "\n" + out))
 
 
+@aihealth.watched(0)
 def ask(provider, model, question, system, timeout=TIMEOUT, images=()):
     global _last_end
     path = need(provider)
@@ -360,7 +361,8 @@ def ask(provider, model, question, system, timeout=TIMEOUT, images=()):
         elif "set an auth method" in low or "not logged in" in low or "codex login" in low:
             hint = "아직 로그인이 안 됐습니다. 설정 → AI 의 [로그인 다시]를 눌러 로그인하세요."
         elif _QUOTA_ERR.search(low):
-            hint = "이용 한도를 확인하세요."
+            until = aihealth.cli_kind(low)[1]
+            hint = f"이용 한도를 다 썼습니다. {aihealth.when(until)} 에 풀립니다." if until else "이용 한도를 확인하세요."
         raise ai.AIError(f"{label} 가 답하지 못했습니다 (종료 코드 {r.returncode}). {hint}"
                          + (f"\nCLI 메시지: {summary}" if summary else ""), kind=kind, fatal=kind in ("model", "login"))
     return out

@@ -3,6 +3,7 @@ import { guarded, toast } from './ui.js';
 import { showView, setBadge, applyLayout, setLayout, getLayout, orderViews, on, emit } from './shell.js';
 import { statusItem, setStatus, pollLogs } from './statusbar.js';
 import { loadState, loadStudents } from './store.js';
+import { setupAiAlert, showAiAlert } from './aialert.js';
 import { stillActive, claim, watchWindow } from './singleton.js';
 import { initPasses, printPass } from './views/passes.js';
 import { initAbsences } from './views/absence.js';
@@ -51,6 +52,7 @@ on('memo-unread', n => setStatus('unread', n ? `받은 쪽지 ${n > 99 ? '99+' :
 // 0.6.42 위쪽 막대에는 연결·수집·업데이트만. 나머지(텔레그램·드라이브·새 자료·기록)는 개발자 모드에서만
 statusItem('telegram', { dev: true, title: '텔레그램 설정', onclick: () => { showView('settings'); openSettings('telegram'); } });
 statusItem('cloud', { dev: true, title: '드라이브 여러 PC 이어 쓰기', onclick: () => { showView('settings'); openSettings('cloud'); } });
+setupAiAlert(statusItem);
 statusItem('update', { title: '새 버전이 있습니다. 누르면 업데이트합니다', onclick: startUpdate });
 statusItem('new', { dev: true, title: '받은 자료 = 안 읽은 것 + 할 일이 남은 것', onclick: () => import('./views/search.js').then(m => m.searchItems()) });
 statusItem('log', { dev: true, title: '수집·오류 기록 보기/숨기기', onclick: () => setLayout({ bottomVisible: !getLayout().bottomVisible }) });
@@ -79,6 +81,7 @@ function updateStatus(s) {
         !coolSet ? '쿨메신저를 아직 고르지 않았어요 — 누르면 설정' : coolErr ? '지난 수집에서 쿨메신저 쪽지를 읽지 못했어요 — 누르면 설정' : '쿨메신저 쪽지를 읽고 있어요');
     statusClass('cool', coolSet && !coolErr ? 'ok' : 'off');
     setStatus('ai', st.ai_enabled ? `AI: ${AI_NAMES[st.ai_work_provider] || st.ai_work_provider}` : 'AI 꺼짐');
+    showAiAlert(s.ai_alert, setStatus);
     setStatus('version', s.version || '');
     setStatus('telegram', `텔레그램 ${s.telegram.linked ? '연결됨' : s.settings.telegram_token_set ? '연결 대기' : '꺼짐'}`, s.telegram.status);
     const up = s.update;   // 새 배포가 있으면 아래 막대에 알림 (누르면 업데이트)

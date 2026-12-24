@@ -26,7 +26,7 @@ import urllib.error
 import urllib.request
 
 from . import (  # 첫 글자별 한 줄, abc 차례(뼈대 S2a: 새 모듈을 더하는 두 PR 이 같은 줄을 고쳐 겹치지 않게)
-    VERSION, absence, ai, aiclass, applog, attcheck,
+    VERSION, absence, ai, aiclass, aihealth, applog, attcheck,
     bell,
     calllog, capture as capture_mod, classhome, classrecords, classroom, classvote, cliconnect, cloudcrypt, cloudsync, coolmsg,
     evalcloud, examgate, extlink, extract,
@@ -248,6 +248,7 @@ def get_state(app, q, body):
         "pdf_ready": pypdf_ready(),
         "watch": {"enabled": bool(cfg["watch_enabled"]), "running": bool(app.watcher), "interval": cfg["watch_interval"]},
         "cloud": app.cloud.status(),
+        "ai_alert": aihealth.alert(cfg),   # AI 가 계속 실패하면 상태 줄에 한 줄 (12-24)
     }
 
 
@@ -257,6 +258,8 @@ def put_settings(app, q, body):
         app.config.update(body)
     except ValueError as e:
         raise ApiError(400, str(e))
+    if any(k.startswith("ai_") for k in body):
+        aihealth.clear()
     if {"tidy_use", "folder_use", "folderdoc_folder"} & set(body):
         try:
             app.auto_tidy.sync()   # 0.6.43 새 파일 자동 정리: 켜면 그때 있던 파일을 바로 적어 둠, 끄면 지움 (F4 자료 정리·업무 폴더 쓰기)
