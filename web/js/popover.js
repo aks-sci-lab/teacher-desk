@@ -16,7 +16,7 @@ export function closePopover() {
     onClose?.();
 }
 const onAway = e => {
-    if (!current || current.box.contains(e.target) || current.anchor?.contains(e.target)) return;
+    if (!current || current.box.contains(e.target) || current.anchor?.contains?.(e.target)) return;
     if (current.keepIn?.some(sel => e.target.closest?.(sel))) return;   // 예: 옆에 띄운 미리 보기 문서 창 안을 눌러도 닫히지 않게
     closePopover();
 };
@@ -28,13 +28,25 @@ const onKey = e => {
     back?.focus?.();
 };
 
+const rectOf = anchor => {
+    const r = anchor?.isConnected === false ? null : anchor?.getBoundingClientRect?.();
+    return r && (r.width || r.height) ? { left: r.left, right: r.right, top: r.top, bottom: r.bottom, width: r.width, height: r.height } : null;
+};
+
+// 단추 자리를 기억해 둔 가짜 단추 — 화면을 다시 그려 단추가 바뀐 뒤에도 같은 자리에 다시 띄울 때
+export function anchorAt(anchor) {
+    const r = rectOf(anchor);
+    return r ? { getBoundingClientRect: () => r } : null;
+}
+
 export function openPopover(anchor, { title = '', body = null, width = 360, onClose, keepIn = null } = {}) {
+    const at = rectOf(anchor);   // 누른 단추가 지금 떠 있는 작은 창 안에 있으면 닫으면서 사라지므로 자리를 먼저 재 둠
     closePopover();
     const box = el('div.pop-card', { role: 'dialog', 'aria-label': title || '고르기', style: `width: ${width}px` },
         title ? el('h4.pop-title', title) : null, body);
     document.body.append(box);
-    current = { box, anchor, onClose, keepIn };
-    place(box, anchor);
+    current = { box, anchor, at, onClose, keepIn };
+    place(box, anchor, at);
     document.addEventListener('mousedown', onAway, true);
     document.addEventListener('keydown', onKey, true);
     window.addEventListener('resize', closePopover);
@@ -44,11 +56,11 @@ export function openPopover(anchor, { title = '', body = null, width = 360, onCl
 
 // 내용이 늦게 채워져 키가 바뀐 뒤 다시 자리 잡기
 export function replacePopover() {
-    if (current) place(current.box, current.anchor);
+    if (current) place(current.box, current.anchor, current.at);
 }
 
-function place(box, anchor) {
-    const a = anchor?.getBoundingClientRect?.() || { left: innerWidth / 2 - 180, right: innerWidth / 2 + 180, top: 80, bottom: 80 };
+function place(box, anchor, at) {
+    const a = rectOf(anchor) || at || { left: innerWidth / 2 - 180, right: innerWidth / 2 + 180, top: 80, bottom: 80 };
     const h = box.offsetHeight, w = box.offsetWidth;
     let top = a.bottom + 6;
     if (top + h > innerHeight - 8) top = a.top - h - 6;          // 아래가 좁으면 위로

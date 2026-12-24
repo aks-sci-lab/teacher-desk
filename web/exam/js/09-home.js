@@ -233,7 +233,7 @@ Object.assign(PF,{
  absStu(){if(!pfOn())return[];const U=S.sheet.use||[];return S.pages.map((p,i)=>[p,i]).filter(([p])=>!p.skip&&PF.absOf(p).some(k=>U.includes(k)))},
  absMode(i,m){const p=S.pages[i];if(!p)return;if(m)p.absMode=m;else delete p.absMode;save();render()},
  absAll(m){for(const[p]of PF.absStu())if(!p.absMode||m==='none'&&p.absMode!=='wait')p.absMode=m;save();render()},
- absNote(p){const A=PF.absOf(p).filter(k=>(S.sheet.use||[]).includes(k));return A.length?`${A.join('·')}쪽 ${p.absMode==='wait'?'결시·재응시(보강 기다림)':'미제출'}`:''},
+ absNote(p){if(!pfOn())return'';/* 태블릿 평가 등 활동지 양식이 없으면 '빠진 쪽'도 없음 */const A=PF.absOf(p).filter(k=>(S.sheet.use||[]).includes(k));return A.length?`${A.join('·')}쪽 ${p.absMode==='wait'?'결시·재응시(보강 기다림)':'미제출'}`:''},
  absHtml(){const L=PF.absStu();if(!L.length)return'';const und=L.filter(([p])=>!p.absMode).length;
   return`<div class="pfabs"><div class="h"><b>📭 쪽이 빠진 학생 ${L.length}명</b><small>활동지 ${S.sheet.pps}쪽 중 일부만 냈습니다. 학생마다 하나를 고르세요 — 📭 미제출: 그 쪽 요소를 최저 수준으로 확정 · ⏳ 보강: 지금은 미제출로 임시 채점하고, 나중에 그 쪽을 올리면 그 학생만 다시 채점</small>${und>1?`<button class="btn ghost sm" onclick="PF.absAll('none')">모두 📭 미제출</button>`:''}</div>
   ${L.map(([p,i])=>{const A=PF.absOf(p).filter(k=>(S.sheet.use||[]).includes(k)),m=p.absMode;return`<div class="r${m?' '+m:''}"><b>${esc(labN(i))}</b><span>${A.join('·')}쪽 없음</span>
