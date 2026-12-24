@@ -155,3 +155,15 @@ test('사진을 넣고 이어 치면 사진 뒤에, Enter 를 쳐도 사진은 �
         assert.deepEqual([view(doc, p0), view(doc, two)], ['사진▣', '설명'], site);
     }
 });
+
+test('긴 글 넣기: 여러 줄을 한 번에 넣어도 줄마다 쪽을 다시 나누지 않음 (400줄에 16초 걸리던 것)', { skip }, async () => {
+    const doc = await blank(), lines = Array.from({ length: 600 }, (_, i) => `${i + 1}번째 줄 안내 글입니다`);
+    const t0 = performance.now();
+    writeSlot(doc, { kind: 'para', sec: 0, para: 0 }, lines.join('\n'));
+    assert.ok(performance.now() - t0 < 5000, '600줄은 0.3초쯤');
+    assert.equal(doc.getParagraphCount(0), 600);
+    assert.equal(S.readPara(doc, { ...body(), para: 599 }), lines[599]);
+    assert.ok(doc.pageCount() > 10);   // 끝난 뒤 쪽은 제대로 나뉨
+    const src = fs.readFileSync(new URL('../web/js/views/hwpedit.js', import.meta.url), 'utf8');
+    assert.match(src, /batch\(this\.doc, put\)/);   // 편집기에 붙여 넣는 길도 같음
+});

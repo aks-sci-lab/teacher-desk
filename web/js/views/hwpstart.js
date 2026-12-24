@@ -29,6 +29,13 @@ async function outputBytes(name) {
     return res.blob();
 }
 
+// 만든 문서 열기: 한글·엑셀은 편집기로, 워드는 받기 (여기 목록과 찾기 Ctrl+K 가 같이 씀)
+export async function openOutput(name) {
+    if (/\.hwpx?$/i.test(name)) return openHwpEditor({ output: name });
+    if (/\.xlsx$/i.test(name)) return (await import('./xlsxedit.js')).openXlsxEditor({ output: name });
+    download(await outputBytes(name), name);
+}
+
 // 글이 있는 문서를 보다가 [초안 쓰기]: 어디에 쓸지 한 번만 고름
 function askWhere(name) {
     return new Promise(resolve => {
@@ -135,6 +142,7 @@ export function mountShelf(ed) {
     // ③ 문서 목록: [만든 문서 | 양식 | 최근 파일] 하나만 골라 보기 (휴대폰 앱의 위쪽 단추처럼)
     const LISTS = [['out', '만든 문서'], ['form', '양식'], ['recent', '최근 파일']];
     let which = LISTS.some(([k]) => k === get(LIST_KEY)) ? get(LIST_KEY) : 'out';
+    let allOut = false;   // 만든 문서는 [N개 더 보기]로 그 자리에서 다 펼침 (목록 칸이 스크롤)
     let data = { outputs: [], forms: [], recent: [], folder: false };
     const seg = el('div.hwp-shelf-seg', { role: 'tablist' });
     const list = el('div.hwp-shelf-list');
@@ -143,8 +151,6 @@ export function mountShelf(ed) {
             el('b', name), sub ? el('span', sub) : null),
         ...btns);
     const outRow = (o, sendEval) => {
-        const hwp = /\.hwpx?$/i.test(o.name);
-        const xlsx = /\.xlsx$/i.test(o.name);
         const take = el('button.hwp-shelf-mini', { type: 'button', title: '내 PC 로 받기', 'aria-label': '받기', onclick: guarded(async () => download(await outputBytes(o.name), o.name)) }, '⬇');
         // D-a 만든 문서를 쪽지에: 💬 칸 '✉ 새 쪽지'에 붙여 열림 (받는 사람·내용은 선생님이, 보내기도 선생님이)
         const mail = el('button.hwp-shelf-mini', { type: 'button', title: '이 문서를 붙여 새 쪽지 쓰기 (답장에 붙이려면 쪽지 창 쓰기 칸의 📎 열린 문서 첨부)', 'aria-label': '쪽지로',
@@ -153,10 +159,7 @@ export function mountShelf(ed) {
             ? el('button.hwp-shelf-mini', { type: 'button', title: '이 문서를 수행평가로 — [평가] 에 새 평가가 열려요', 'aria-label': '수행평가로 보내기',
                 onclick: guarded(async () => sendEval({ name: o.name, bytes: new Uint8Array(await (await outputBytes(o.name)).arrayBuffer()) })) }, '📤')
             : null;
-        const openFn = hwp ? () => openHwpEditor({ output: o.name })
-            : xlsx ? async () => (await xlsxMod()).openXlsxEditor({ output: o.name })
-            : async () => download(await outputBytes(o.name), o.name);
-        return row(o.name, o.at, openFn, toEval, mail, take);
+        return row(o.name, o.at, () => openOutput(o.name), toEval, mail, take);
     };
     const draw = async () => {
         clear(seg, ...LISTS.map(([k, n]) => el('button', { type: 'button', role: 'tab', 'aria-selected': String(k === which), class: k === which ? 'on' : '',
@@ -164,7 +167,7 @@ export function mountShelf(ed) {
         let rows = [], empty = '';
         if (which === 'out') {
             const sendEval = await evalSender();
-            rows = data.outputs.slice(0, LIST_MAX).map(o => outRow(o, sendEval));
+            rows = (allOut ? data.outputs : data.outputs.slice(0, LIST_MAX)).map(o => outRow(o, sendEval));
             empty = 'AI 로 채운 양식이나 편집기에서 저장한 문서가 여기에 모여요.';
         } else if (which === 'form') {
             rows = data.forms.slice(0, LIST_MAX).map(f => row(f.name, f.year ? `${f.year}학년도` : '', () => openHwpEditor({ path: f.path, name: f.name, copy: true })));
@@ -175,7 +178,8 @@ export function mountShelf(ed) {
         }
         const more = which === 'out' ? data.outputs.length : which === 'form' ? data.forms.length : data.recent.length;
         clear(list, ...(rows.length ? rows : [el('p.hwp-shelf-empty', empty)]),
-            more > LIST_MAX && which !== 'out' ? el('button.hwp-shelf-more', { type: 'button', onclick: e => pickForm(e.currentTarget) }, `${more - LIST_MAX}개 더 · 찾기 ›`) : null);
+            more > LIST_MAX && which !== 'out' ? el('button.hwp-shelf-more', { type: 'button', onclick: e => pickForm(e.currentTarget) }, `${more - LIST_MAX}개 더 · 찾기 ›`) : null,
+            more > LIST_MAX && which === 'out' ? el('button.hwp-shelf-more', { type: 'button', onclick: () => { allOut = !allOut; draw(); } }, allOut ? '접기' : `${more - LIST_MAX}개 더 보기`) : null);
     };
     const load = async () => {
         const [forms, docs] = await Promise.all([api.get('/api/hwpedit/forms').catch(() => null), api.get('/api/folderdoc').catch(() => null)]);

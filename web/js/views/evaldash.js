@@ -98,7 +98,7 @@ export function createDash({ openEval, openWs, openPlan }) {
     // 결시자 칩 → 인정·미인정·재응시
     function absentPop(anchor, c, r, a) {
         const save = guarded(async (status, retake = '') => {
-            await api.put('/api/evaldash/absence', { area_id: c.area_id, cls: r.cls, no: a.no, status, retake });
+            await api.put('/api/evaldash/absence', { area_id: c.area_id, who: a.who, cls: r.cls, no: a.no, status, retake });
             closePopover();
             load();
         });
@@ -125,7 +125,31 @@ export function createDash({ openEval, openWs, openPlan }) {
             onclick: e => { e.stopPropagation(); if (c.area_id) absentPop(e.currentTarget, c, r, a); },
         }, text);
     }
+    // 누구 것인지 모르는 결시 표시(예전에 차례로 묶던 것·답안지가 지워진 것) → 결시 학생 중에서 고르기 (12-24)
+    function lostPop(anchor, c, r) {
+        const settle = guarded(async (m, a) => {
+            await api.put('/api/evaldash/absence', { area_id: c.area_id, cls: r.cls, old: m.who ? { who: m.who } : { no: m.no },
+                who: a ? a.who : '', no: a ? a.no : 0 });
+            closePopover();
+            load();
+        });
+        openPopover(anchor, {
+            title: `${r.cls} 누구의 결시 표시인가요?`, width: 360,
+            body: el('div.ed-pop',
+                el('p.small.muted', '답안지를 빼거나 옮기면 다른 학생에게 밀릴 수 있어 따로 두었어요. 학생을 고르면 그 학생에게 붙어요.'),
+                r.lost.map(m => el('div.ed-pop-list',
+                    el('b', `${m.no}번 자리 · ${m.status}${m.retake ? ` ${m.retake.slice(5).replace('-', '/')}` : ''}`),
+                    el('div.ed-pop-acts', r.absent.filter(a => !a.status).map(a => el('button.btn', { type: 'button', onclick: () => settle(m, a) }, a.name || `${a.no}번`)),
+                        el('button.linkbtn.small', { type: 'button', onclick: () => settle(m, null) }, '이 표시 지우기'))))),
+        });
+    }
     function absents(c, r) {
+        const lost = (r.lost || []).length ? [el('button.ed-abs', {
+            type: 'button', title: '누구의 결시 표시인지 고르기', onclick: e => { e.stopPropagation(); lostPop(e.currentTarget, c, r); },
+        }, `예전 표시 ${r.lost.length}`)] : [];
+        return [...absentChips(c, r), ...lost];
+    }
+    function absentChips(c, r) {
         const list = [...r.absent].sort((x, y) => (x.status ? 1 : 0) - (y.status ? 1 : 0));
         if (list.length <= SHOW_ABS) return list.map(a => absentChip(c, r, a));
         const more = list.length - (SHOW_ABS - 1);
@@ -145,7 +169,7 @@ export function createDash({ openEval, openWs, openPlan }) {
             el('b.eb-cls-name', r.cls),
             n ? el('span.eb-cls-n', n) : null,
             el('span.eb-cls-st', st),
-            r.absent.length ? el('div.ed-abs-line', absents(c, r)) : null);
+            r.absent.length || (r.lost || []).length ? el('div.ed-abs-line', absents(c, r)) : null);
     }
 
     // 한 과목 반 칸이 많으면(8칸 넘게) 평가마다 두 줄로 접어 칸이 너무 좁아지지 않게

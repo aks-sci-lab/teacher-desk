@@ -25,7 +25,7 @@ let searchCtrl = null;   // 0.6.99 진행 중인 찾기 요청 (새로 찾으면
 
 // ⋯ [숨기기]한 받은 자료는 찾기에 안 나옴. 12-11 선생님 '숨긴 것 다시 보기는 필요 없는 기능' → 찾기의 '숨긴 것' 칸은 없앰
 // (숨기기는 알림 [되돌리기]로 되돌리고, 받은 자료 창 걸러 보기 '숨긴 것' 한 곳에만 남김)
-const KINDS = [['all', '전체'], ['items', '받은 자료'], ['events', '일정'], ['passes', '조퇴·외출'], ['students', '학생'], ['files', '폴더 파일']];
+const KINDS = [['all', '전체'], ['items', '받은 자료'], ['events', '일정'], ['passes', '조퇴·외출'], ['students', '학생'], ['files', '파일']];
 
 // 찾은 낱말을 노란 칠로 (글자 그대로 넣고 칠만 더함)
 function hl(text, words) {
@@ -151,13 +151,13 @@ function buildSearchPanel({ onNavigate = null, popup = false } = {}) {
         // 0.6.99 새로 찾으면 앞 찾기 요청은 취소 (느린 옛 답이 늦게 와서 새 결과를 덮지 않게)
         if (searchCtrl) searchCtrl.abort();
         const ctrl = searchCtrl = new AbortController();
-        let r, files;
+        let r, files, outs;
         try {
-            [r, files] = await Promise.all([
+            [r, { files = [], outputs: outs = [] }] = await Promise.all([
                 api.get(`/api/search?q=${encodeURIComponent(q)}`, { signal: ctrl.signal }),
-                api.get(`/api/folderdoc/search?q=${encodeURIComponent(q)}`, { signal: ctrl.signal }).then(x => x.files || [], e => {
+                api.get(`/api/folderdoc/search?q=${encodeURIComponent(q)}`, { signal: ctrl.signal }).catch(e => {
                     if (e && e.name === 'AbortError') throw e;
-                    return [];
+                    return {};
                 }),
             ]);
         } catch (e) {
@@ -173,7 +173,7 @@ function buildSearchPanel({ onNavigate = null, popup = false } = {}) {
             events: r.events.length,
             passes: r.passes.length,
             students: r.students.length,
-            files: files.length,
+            files: files.length + outs.length,
         };
         counts.all = counts.items + counts.events + counts.passes + counts.students + counts.files;
         setChipCounts(counts);
@@ -200,6 +200,9 @@ function buildSearchPanel({ onNavigate = null, popup = false } = {}) {
                 el('div.sr-group-links',
                     el('button.fx-link.small', { type: 'button', onclick: nav(() => openFolderWin()) }, icon('files'), '업무 폴더 ›'),
                     el('button.fx-link.small', { type: 'button', onclick: nav(() => openDocuments()) }, '문서 작성 ›'))),
+            want('files') && outs.length > 0 && group('만든 문서', outs.length,
+                el('ul.list.sr-list', outs.map(o => el('li.sr-row', { title: `${o.name} — 눌러서 열기`, onclick: nav(guarded(async () => (await import('./hwpstart.js')).openOutput(o.name))) },
+                    el('div.sr-row-top', el('span.ttl', hl(o.name, words)), el('span.sr-date', whenLabel(o.at.slice(0, 10)))))))),
             want('events') && r.events.length > 0 && group('일정', r.events.length, el('div',
                 r.events.map(e => eventLine(e, nav(ev => (ev.item_id ? openItem(ev.item_id) : openCalendar())))))),
             want('passes') && r.passes.length > 0 && group('조퇴·외출', r.passes.length, el('ul.list.sr-list', r.passes.map(p => el('li.sr-row', { onclick: nav(() => openPass(p)) },

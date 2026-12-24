@@ -10,6 +10,7 @@ from datetime import datetime
 from pathlib import Path
 
 from . import applog, docs, examlock, folderdoc
+from .config import folder_on
 
 
 def _rel(folder, p):
@@ -61,3 +62,20 @@ def add(db, folder, p):
                (rel, key, stat.st_size, stat.st_mtime, h, text, error, len(text),
                 datetime.now().strftime("%Y-%m-%d %H:%M")))
     return True
+
+
+def saved(db, config, rel):
+    """편집기가 업무 폴더에 저장한 파일을 바로 색인에 (2026-12-24: [다시 읽기]를 누르기 전엔 업무 폴더 창·최근 파일·찾기에 안 나왔음).
+    아직 한 번도 읽지 않은 폴더면 넣지 않음 — 한 줄이라도 있으면 '이미 읽은 폴더'로 보고 처음 읽기를 시작하지 않으므로(folderauto).
+    여기서 실패해도 저장은 된 것이라 오류를 내지 않음."""
+    folder = config["folderdoc_folder"]
+    if not folder or not folder_on(config):
+        return False
+    try:
+        folderdoc.ensure_schema(db)
+        if not db.one("SELECT 1 FROM folder_files WHERE folder = ? LIMIT 1", (folderdoc.index_key(folder),)):
+            return False
+        return add(db, folder, Path(folder) / rel)
+    except Exception as e:
+        applog.exception("folderdoc", "저장한 파일 색인", e)
+        return False

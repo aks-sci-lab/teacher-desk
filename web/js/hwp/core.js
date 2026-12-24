@@ -7,7 +7,7 @@ import { guardBoxes } from './cellboxes.js';
 import { letSplit } from './fitpages.js';
 import { groupLines, paraEdits, linesIn } from './paralines.js';
 import { split as splitAt, replaceRange, endOf } from './caret.js';
-import { past, atPoint, countAt, toView } from './inline.js';
+import { past, atPoint, countAt, toView, batch } from './inline.js';
 import { recount } from './formulas.js';
 
 const J = JSON.stringify;
@@ -173,7 +173,7 @@ function afterObject(doc, pos, d) {
 
 // 칸 글을 새 글로. 본문 문단은 줄마다 새 문단(0.6.54), '문단 n' 은 한 줄(줄바꿈은 띄어쓰기로), 표 칸은 줄마다 문단
 export function writeSlot(doc, s, text) {
-    writeText(doc, s, text);
+    batch(doc, () => writeText(doc, s, text));   // 여러 줄이어도 쪽 나누기는 한 번만
     if (s.kind !== 'para' && s.path?.length === 1) recount(doc, s.sec, s.para, s.path[0].controlIndex, s.path[0].cellIndex);
 }
 function writeText(doc, s, text) {

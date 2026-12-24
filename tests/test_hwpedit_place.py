@@ -107,3 +107,54 @@ class HwpPlaceTests(HwpEditBase):
         self.assertEqual((st, info["suggest"]), (200, []))
         st, e = self.req("POST", "/api/hwpedit/place", {"doc": r["doc"], "dir": "양식"})
         self.assertEqual(st, 400, e)
+
+
+class SavedFileFollowsTests(HwpEditBase):
+    """2026-12-24 점검: 저장한 문서가 [다시 읽기] 전에도 목록·찾기에 나오고, 열어 둔 채 옮기거나 이름을 바꿔도 새 자리에 이어 저장."""
+    SRC = "2026학년도/과학과·협의회/2학기 협의회 회의록.hwpx"
+
+    def save(self, text, **kw):
+        data = docwrite.hwpx_bytes(text, title="t")
+        st, r = self.req("POST", "/api/hwpedit/save", {"data": base64.b64encode(data).decode(), "name": "2학기 협의회 회의록.hwpx", **kw})
+        self.assertEqual(st, 200, r)
+        return r
+
+    def found(self, word):
+        st, r = self.req("GET", "/api/folderdoc/search?q=" + quote(word))
+        self.assertEqual(st, 200)
+        return [f["path"] for f in r["files"]]
+
+    def test_saved_file_is_listed_right_away(self):
+        r = self.save("무지개 탐구 결과", path=self.SRC)
+        self.assertIn(r["path"], self.found("무지개 탐구"))
+        st, forms = self.req("GET", "/api/hwpedit/forms")
+        self.assertIn(r["path"], [f["path"] for f in forms["recent"]])
+        self.save("소금쟁이 관찰", doc=r["doc"])             # 직접 저장하면 바뀐 글로도 찾음
+        self.assertIn(r["path"], self.found("소금쟁이 관찰"))
+
+    def test_never_read_folder_keeps_waiting_for_first_read(self):
+        from desk import folderauto
+        self.env.db.execute("DELETE FROM folder_files")
+        from desk import indexone
+        self.assertFalse(indexone.saved(self.env.db, self.env.config, self.SRC))
+        self.assertTrue(folderauto.needs_index(self.env.db, self.env.config))   # 한 줄만 넣어 처음 읽기를 막지 않음
+
+    def test_rename_and_move_while_open(self):
+        r = self.save("처음", path=self.SRC)
+        st, x = self.req("POST", "/api/tidy/rename", {"path": r["path"], "name": "새 이름.hwpx"})
+        self.assertEqual(st, 200, x)
+        two = self.save("두 번째", doc=r["doc"], base_sha=r["sha"])
+        self.assertEqual(two["path"], "2026학년도/과학과·협의회/새 이름.hwpx")
+        self.assertFalse((self.root / r["path"]).exists())      # 옛 이름 파일이 다시 생기지 않음
+        st, x = self.req("POST", "/api/tidy/move-file", {"path": two["path"], "dir": "2026학년도/양식"})
+        self.assertEqual(st, 200, x)
+        three = self.save("세 번째", doc=r["doc"], base_sha=two["sha"])
+        self.assertEqual(three["path"], "2026학년도/양식/새 이름.hwpx")
+        self.assertFalse((self.root / two["path"]).exists())
+        self.assertEqual(self.req("GET", "/api/hwpedit/versions?path=" + quote(three["path"]))[1]["doc"], r["doc"])
+
+    def test_deleted_file_is_not_followed_into_quarantine(self):
+        r = self.save("처음", path=self.SRC)
+        st, x = self.req("POST", "/api/tidy/trash", {"paths": [r["path"]]})
+        self.assertEqual(st, 200, x)
+        self.assertEqual(self.save("더 씀", doc=r["doc"])["path"], r["path"])

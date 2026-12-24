@@ -6,7 +6,8 @@
   ① 채점 앱 평가를 이어 두었으면(eval_link) 채점한 답안 수/전체, 결시(답안지의 '결시' 표시)
   ② 태블릿 평가면 낸 학생 수/전체(eval_seat), 마감 뒤 안 낸 학생 = 결시 후보
   ③ 둘 다 없으면 예정·시행 날짜(eval_run)만.
-- 결시자 처리(인정·미인정·재응시 날짜)는 eval_absence 에 반·번호로(이름은 이 PC 안에서만 보임).
+- 결시자 처리(인정·미인정·재응시 날짜)는 eval_absent 에 학생마다(차례가 아니라 답안지·자리의 변하지 않는 번호 who 로, 2026-12-24).
+  반 안 차례로 묶던 옛 표시(eval_absence)는 누구 것인지 알 수 없어 [예전 표시]로 보여 주고 선생님이 학생을 고름.
 학생 이름은 화면으로만 가고, 로그·밖으로는 보내지 않습니다.
 """
 
@@ -53,28 +54,38 @@ def _graded(p, qids):
 
 
 def _grading(db, ws, grade):
-    """채점 앱 평가 하나 → {반: {done, total, absent:[(번호, 이름)]}}."""
+    """채점 앱 평가 하나 → {반: {done, total, absent:[(who, 번호, 이름)], known:{반의 모든 who}}}."""
     S = _sheet(db, ws) or {}
     qids = [q.get("id") for q in S.get("qs") or [] if isinstance(q, dict) and q.get("id")]
-    out, pos = {}, {}
+    out, pos, skipped = {}, {}, {}
     for p in S.get("pages") or []:
-        if not isinstance(p, dict) or p.get("skip"):
+        if not isinstance(p, dict):
             continue
         c = evalrun.norm_class(_cls_of(p), grade) or _cls_of(p)
+        tk, key = p.get("tk") or {}, evalexport.page_key(p)
+        who = f"t:{tk['eval_id']}:{tk['code']}" if tk.get("eval_id") and tk.get("code") else f"p:{key}" if key else ""
+        if p.get("skip"):   # 뺀 답안지도 아는 학생(다시 넣으면 표시가 돌아옴)
+            skipped.setdefault(c, set()).add(who)
+            continue
         pos[c] = pos.get(c, 0) + 1
-        o = out.setdefault(c, {"done": 0, "total": 0, "absent": []})
+        o = out.setdefault(c, {"done": 0, "total": 0, "absent": [], "known": set()})
+        o["known"].add(who)
         o["total"] += 1
         if p.get("absent"):
-            o["absent"].append((pos[c], str((p.get("stu") or {}).get("name") or "")))
+            stu = p.get("stu") or {}
+            m = re.fullmatch(r"[1-3]\d\d(\d\d)", str(stu.get("id") or ""))
+            no = int(m[1]) if m else tk["serial"] if isinstance(tk.get("serial"), int) else pos[c]
+            o["absent"].append((who or f"o:{c}:{pos[c]}", no, str(stu.get("name") or "")))
         elif _graded(p, qids):
             o["done"] += 1
-    for o in out.values():   # 결시는 채점할 답안이 없으므로 끝난 것으로 셈
+    for c, o in out.items():   # 결시는 채점할 답안이 없으므로 끝난 것으로 셈
         o["done"] += len(o["absent"])
+        o["known"] |= skipped.get(c, set())
     return out
 
 
 def _tablet(db, draft_id, grade, config=None):
-    """태블릿 평가 → {반: {state, done(낸 수), total, absent:[(번호, 이름)]}} (마감한 반만, 입장 안 한 학생을 결시 후보로)."""
+    """태블릿 평가 → {반: {state, done(낸 수), total, absent:[(who, 번호, 이름)], known}} (마감한 반만, 입장 안 한 학생을 결시 후보로)."""
     out = {}
     d = db.one("SELECT sheet FROM eval_draft WHERE id = ?", (draft_id,))
     common = config is not None and d is not None and evalselfseat.is_common(dict(d))
@@ -86,22 +97,26 @@ def _tablet(db, draft_id, grade, config=None):
         if board:   # 공통 QR 설문: 그 반 명렬 학생이 전체(미리 만든 옛 인증코드 자리는 세지 않음, 2026-12-21 '0/1'·'/36' 고침)
             out[evalrun.norm_class(c["name"], grade) or c["name"]] = {
                 "state": cloud["status"], "done": sum(1 for b in board if b["status"] == "submitted"), "total": len(board),
-                "absent": [(b["no"], b["name"]) for b in board if b["status"] != "submitted"] if cloud["status"] == "closed" else []}
+                "known": {f"q:{c['eval_id']}:{b['key']}" for b in board},
+                "absent": [(f"q:{c['eval_id']}:{b['key']}", b["no"], b["name"]) for b in board if b["status"] != "submitted"] if cloud["status"] == "closed" else []}
             continue
-        seats = db.query("SELECT label, serial, status, uid FROM eval_seat WHERE eval_id = ? ORDER BY serial, code", (c["eval_id"],))
+        seats = db.query("SELECT code, label, serial, status, uid FROM eval_seat WHERE eval_id = ? ORDER BY serial, code", (c["eval_id"],))
         if any(s["label"] for s in seats):   # 명렬을 넣었으면 명렬 학생이 전체(남는 인증코드는 세지 않음, 2026-12-16 '/35' 고침)
             seats = [s for s in seats if s["label"] or s["status"] == "submitted"]
         done = sum(1 for s in seats if s["status"] == "submitted")
         absent = []
         if cloud["status"] == "closed":   # 결시 후보 = 이름 있는 자리 가운데 입장하지 않은 학생(들어와 안 낸 학생은 미제출, 결시 아님 — 선생님 12-10)
-            absent = [(s["serial"] or i + 1, s["label"] or "") for i, s in enumerate(seats) if s["label"] and not s["uid"] and s["status"] != "submitted"]
+            absent = [(f"t:{c['eval_id']}:{s['code']}", s["serial"] or i + 1, s["label"] or "") for i, s in enumerate(seats) if s["label"] and not s["uid"] and s["status"] != "submitted"]
         out[evalrun.norm_class(c["name"], grade) or c["name"]] = {
-            "state": cloud["status"], "done": done, "total": len(seats), "absent": absent}
+            "state": cloud["status"], "done": done, "total": len(seats), "absent": absent,
+            "known": {f"t:{c['eval_id']}:{s['code']}" for s in seats}}
     return out
 
 
 def _absence(db, area_id):
-    return {(r["cls"], r["no"]): r for r in db.query("SELECT * FROM eval_absence WHERE area_id = ?", (area_id,))}
+    """→ {"new": {who: 줄}, "old": [차례로 묶던 옛 줄]}"""
+    return {"new": {r["who"]: r for r in db.query("SELECT * FROM eval_absent WHERE area_id = ?", (area_id,))},
+            "old": db.query("SELECT * FROM eval_absence WHERE area_id = ? ORDER BY no", (area_id,))}
 
 
 def plan_day(when_text, year):
@@ -127,12 +142,17 @@ def _row(cls, run, g, t, today, marks, area_id, plan_when=("", "")):
     """반 한 줄: state = done(끝)·now(채점·받는 중)·open(열림)·soon(3일 안 시행)·plan(예정)·none(날짜 없음)."""
     src = g or t
     row = {"cls": cls, "planned": run.get("planned", ""), "done_at": run.get("done", ""), "period": run.get("period", ""),
-           "count": None, "total": None, "absent": []}
+           "count": None, "total": None, "absent": [], "lost": []}
     if src:
         row["count"], row["total"] = src["done"], src["total"]
-        for no, name in src["absent"]:
-            m = marks.get((cls, int(no))) or {}
-            row["absent"].append({"no": int(no), "name": name, "status": m.get("status", ""), "retake": m.get("retake", "")})
+        new = marks.get("new") or {}
+        for who, no, name in src["absent"]:
+            m = new.get(who) or {}
+            row["absent"].append({"who": who, "no": int(no or 0), "name": name, "status": m.get("status", ""), "retake": m.get("retake", "")})
+        # 누구 것인지 모르는 표시: 차례로 묶던 옛 표시 + 답안지가 지워진 학생의 표시 → 선생님이 고름(저절로 붙이지 않음)
+        row["lost"] = [{"no": m["no"], "status": m["status"], "retake": m["retake"]} for m in marks.get("old") or [] if m["cls"] == cls] + \
+                      [{"who": m["who"], "no": m["no"], "status": m["status"], "retake": m["retake"]}
+                       for m in new.values() if m["cls"] == cls and m["who"] not in src["known"]]
     if g and g["total"]:
         row["state"] = "done" if g["done"] >= g["total"] else "now"
         row["label"] = "✓ 끝" if row["state"] == "done" else "채점 중" if g["done"] else "채점 전"
@@ -255,11 +275,13 @@ def board(db, year=None, term=None, today=None, config=None):
             "terms": {s["id"]: len(evalterm.terms_of(db, s["id"])) for s in subjects}}
 
 
-def set_absence(db, area_id, cls, no, status, retake=""):
+def set_absence(db, area_id, who, cls, no, status, retake=""):
     evalplan.get_area(db, area_id)
     if status not in STATUSES:
         raise DashError("인정·미인정·재응시 중에서 골라 주세요.")
-    if not isinstance(cls, str) or not cls.strip() or not isinstance(no, int) or no < 1:
+    if not isinstance(who, str) or not 0 < len(who) <= 200:
+        raise DashError("어느 학생인지 알 수 없어요. 화면을 새로 고친 뒤 다시 해 주세요.")
+    if not isinstance(cls, str) or not cls.strip() or not isinstance(no, int) or no < 0:
         raise DashError("반·번호가 잘못되었어요.")
     retake = str(retake or "")[:10]
     if retake:
@@ -268,11 +290,29 @@ def set_absence(db, area_id, cls, no, status, retake=""):
         except ValueError as e:
             raise DashError("재응시 날짜가 맞지 않아요.") from e
     if not status:
-        db.execute("DELETE FROM eval_absence WHERE area_id = ? AND cls = ? AND no = ?", (area_id, cls, no))
+        db.execute("DELETE FROM eval_absent WHERE area_id = ? AND who = ?", (area_id, who))
         return {"ok": True}
-    db.execute("INSERT INTO eval_absence (area_id, cls, no, status, retake, updated_at) VALUES (?,?,?,?,?,?) "
-               "ON CONFLICT(area_id, cls, no) DO UPDATE SET status = excluded.status, retake = excluded.retake, "
-               "updated_at = excluded.updated_at", (area_id, cls.strip(), no, status, retake if status == "재응시" else "", _now()))
+    db.execute("INSERT INTO eval_absent (area_id, who, cls, no, status, retake, updated_at) VALUES (?,?,?,?,?,?,?) "
+               "ON CONFLICT(area_id, who) DO UPDATE SET cls = excluded.cls, no = excluded.no, status = excluded.status, "
+               "retake = excluded.retake, updated_at = excluded.updated_at",
+               (area_id, who, cls.strip(), no, status, retake if status == "재응시" else "", _now()))
+    return {"ok": True}
+
+
+def settle_absence(db, area_id, cls, old, who="", no=0):
+    """누구 것인지 모르는 결시 표시(old = {who} 또는 옛 차례 {no})를 고른 학생(who)에게 옮기거나, who 가 비면 지움."""
+    evalplan.get_area(db, area_id)
+    old = old if isinstance(old, dict) else {}
+    if old.get("who"):
+        where, args = "eval_absent WHERE area_id = ? AND who = ?", (area_id, str(old["who"]))
+    else:
+        where, args = "eval_absence WHERE area_id = ? AND cls = ? AND no = ?", (area_id, str(cls or ""), old.get("no"))
+    r = db.one(f"SELECT status, retake FROM {where}", args)
+    if not r:
+        raise DashError("이미 처리한 표시예요. 화면을 새로 고쳐 주세요.")
+    if who:
+        set_absence(db, area_id, who, cls, no, r["status"], r["retake"])
+    db.execute(f"DELETE FROM {where}", args)
     return {"ok": True}
 
 

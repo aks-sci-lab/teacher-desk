@@ -4,7 +4,7 @@
 // - 저장: 원본은 그대로. 업무 폴더 파일은 같은 폴더에 '이름_고침.hwp', 나머지는 '만든 문서' 에 (desk/api/hwpedit.py).
 // - 오른쪽 AI 채팅창: 고른 칸을 같이 보고 다듬기·빈칸 채우기 → [칸에 넣기] 를 눌러야 문서에 들어감 (aidock.js setDockHelper).
 import { api } from '../api.js';
-import { el, clear, toast, guarded, download, makeDraggable, errorState, askConfirm } from '../ui.js';
+import { el, clear, toast, guarded, download, makeDraggable, errorState } from '../ui.js';
 import { icon } from '../icons.js';
 import { openTab, closeTab, on, emit, activeTabInfo, showTabWhere } from '../shell.js';
 import { setDockHelper } from '../aidock.js';
@@ -23,6 +23,8 @@ import { toSessionEntry, entryKey, entryToSrc, entryAfterSave, loadSession, save
 import { bindDropZone } from '../filedrag.js';
 import { mountShelf } from './hwpstart.js';
 import { syncPlace } from './hwpplace.js';
+import { batch } from '../hwp/inline.js';
+import { askUnsaved } from '../edkit/closeask.js';
 import { fileSha, isConflict, askConflict, noteConflict } from './hwpconflict.js';
 import { viewButton, drawViewButton } from '../hwp/viewmode.js';
 import { buildBar, barPlace, barFolded, setPlace, autoOn, shrinkOn } from './hwpbar.js';   // K0: 막대·단축키·작은 창은 따로 파일
@@ -137,9 +139,7 @@ export async function openHwpEditor(src) {
         beforeClose: () => {
             const ed = editors.get(id);
             if (!ed || !(ed.dirty || ed.pendingApply) || ed.forceClose) return true;
-            askConfirm(`'${ed.savedName || name}' 에 저장하지 않은 고침이 있습니다.\n닫으면 고친 내용이 사라집니다.`,
-                { title: '저장하지 않은 고침이 있어요', ok: '저장 안 하고 닫기', cancel: '계속 고치기', danger: true })
-                .then(yes => { if (yes) { ed.forceClose = true; closeTab(id); } });
+            askUnsaved(ed.savedName || name, { save: () => ed.saveToClose(), shut: () => { ed.forceClose = true; closeTab(id); } });
             return false;
         },
         onClose: () => {
@@ -213,11 +213,11 @@ export async function pickForm(anchor, { onPick, title } = {}) {
         toast(x.opened ? "'양식' 폴더를 열었어요. 서식을 넣고 이 창을 다시 열면 맨 위에 나와요." : "업무 폴더에 '양식' 폴더를 만들었어요.", 'ok', 6000);
     }) }, r.can_open ? "📂 '양식' 폴더 열기" : "'양식' 폴더 만들기");
     const body = el('div.hwp-forms');
-    const find = el('input.hwp-find', { type: 'search', placeholder: '업무 폴더의 한글 파일 이름으로 찾기' });
+    const find = el('input.hwp-find', { type: 'search', placeholder: '한글 파일 이름으로 찾기' });
     const draw = () => {
         const q = find.value.trim();
         const hit = f => !q || `${f.name} ${f.dir || ''}`.includes(q);
-        const forms = r.forms.filter(hit), recent = r.recent.filter(hit);
+        const forms = r.forms.filter(hit), recent = r.recent.filter(hit), outs = onPick ? [] : r.outputs.filter(hit);
         const kids = [];
         if (!r.folder) kids.push(el('p.small.muted', '왼쪽 아래 📂 업무 폴더에서 업무 폴더를 정하면 그 안의 한글 파일도 여기서 바로 고를 수 있어요.'));
         else {
@@ -229,11 +229,12 @@ export async function pickForm(anchor, { onPick, title } = {}) {
                 kids.push(...recent.slice(0, q ? 50 : 12).map(f => item(f, [f.dir, f.year ? `${f.year}학년도` : ''].filter(Boolean).join(' · '))));
                 if (!q && r.recent.length > 12) kids.push(el('p.small.muted', `… ${r.recent.length - 12}개 더 — 위 찾기 칸에 이름을 적어 보세요`));
             } else if (!q) kids.push(el('p.small.muted', '업무 폴더에서 읽어 둔 한글 파일이 아직 없어요. 📂 업무 폴더에서 [업무 폴더 읽기 시작]을 누르면 나와요.'));
-            if (q && !forms.length && !recent.length) kids.push(el('p.small.muted', `'${q}' 이(가) 이름에 든 한글 파일이 없어요.`));
         }
-        if (r.outputs.length && !q && !onPick) {
-            kids.push(el('h4', '만든 문서'));
-            kids.push(...r.outputs.slice(0, 8).map(o => el('button.hwp-form', { type: 'button', onclick: () => open({ output: o.name }) }, el('b', o.name), el('span.small.muted', o.at))));
+        if (q && !forms.length && !recent.length && !outs.length) kids.push(el('p.small.muted', `'${q}' 이(가) 이름에 든 한글 파일이 없어요.`));
+        if (outs.length) {
+            kids.push(el('h4', q ? `만든 문서 — '${q}' ${outs.length}개` : `만든 문서 (${outs.length})`));
+            kids.push(...outs.slice(0, q ? 50 : 8).map(o => el('button.hwp-form', { type: 'button', onclick: () => open({ output: o.name }) }, el('b', o.name), el('span.small.muted', o.at))));
+            if (!q && outs.length > 8) kids.push(el('p.small.muted', `… ${outs.length - 8}개 더 — 위 찾기 칸에 이름을 적어 보세요`));
         }
         clear(body, ...kids);
     };
@@ -244,7 +245,7 @@ export async function pickForm(anchor, { onPick, title } = {}) {
         !onPick && el('div.hwp-start',
             el('button.btn.small.primary', { type: 'button', onclick: () => { close(); openBlank(); } }, icon('doc'), '빈 문서'),
             el('button.btn.small', { type: 'button', onclick: () => { close(); pickLocal(); } }, icon('pc'), '내 PC 파일')),
-        r.folder && (r.forms.length + r.recent.length) > 8 ? find : null, body);
+        (r.forms.length + r.recent.length + (onPick ? 0 : r.outputs.length)) > 8 ? find : null, body);
     makeDraggable(pop, popHead);
     draw();
     // 12-11 원격 확인: 새로 시작 칸 안에 붙이면 노트북(밀려나오는 칸)에선 칸이 닫히며 같이 숨고, 24인치(펼친 칸)에선 칸 밖이 잘렸음 → 화면에 바로 띄움
@@ -1382,7 +1383,7 @@ class Editor {
             if (shrunk?.count && !auto) toast(`그림 ${shrunk.count}개를 줄여 ${mb(shrunk.before)} → ${mb(shrunk.after)} 로 저장했어요.`, 'ok', 6000);
             if (r.doc) this.docId = r.doc;
             this.baseSha = r.sha || ''; this.conflict = false;
-            this.applySaved(r, !auto);   // 사람이 누른 저장에서만 묻기 (자동 저장 중에 창이 끼어들지 않게)
+            this.applySaved(r, !auto && !this.closing);   // 사람이 누른 저장에서만 묻기 (자동 저장 중에 창이 끼어들지 않게)
             this.warnLoss(auto);
             this.savedRev = rev;
             this.savedAt = { time: new Date(), auto };
@@ -1405,6 +1406,17 @@ class Editor {
             throw new Error('저장하지 않았어요. 다른 곳에서 고친 파일은 그대로 있어요.');   // 저장하지 않음 — 쪽지에 붙이기처럼 저장 뒤 이어지는 일도 멈추게
         }
         if (this.saveAgain) { this.saveAgain = false; return this.save(); }
+    }
+
+    // [저장하고 닫기]: 다 저장됐으면 true. 자동 저장이 도는 중이면 끝난 뒤, 그 사이 친 글까지 (closeask.js)
+    async saveToClose() {
+        this.closing = true;   // 닫힐 문서에 '업무 폴더에도 넣을까요?' 창이 뜨지 않게
+        try {
+            this.flushTyping();
+            await this.saving?.catch(() => {});
+            if (this.dirty) await this.save();
+            return !this.dirty && !this.forceClose;   // forceClose = '다시 열기'로 이미 닫힘
+        } finally { this.closing = false; }
     }
 
     // 지금 고침을 버리고 디스크의 파일을 다시 엶
@@ -1836,10 +1848,11 @@ class Editor {
         const fast = !hadSel && lines.length === 1;
         this.caretEdit(p => {
             if (hadSel) p = S.deleteSelection(this.doc, a, b) || p;
-            lines.forEach((line, i) => {
+            const put = () => lines.forEach((line, i) => {
                 if (i) p = C.split(this.doc, p);
                 if (line) p = C.insert(this.doc, p, line);
             });
+            if (fast) put(); else batch(this.doc, put);   // 쪽 나누기는 다 넣고 한 번만 — 긴 글 붙이기가 멈춘 듯 느리지 않게
             if (!fast) fitAt(this.doc, p);   // 칸에 여러 줄을 붙여 표가 쪽보다 길어지면 나뉘게
             return p;
         }, !hadSel && lines.length === 1, fast);

@@ -155,7 +155,7 @@ def apply(db, config, eval_id, seats):
 
 def class_board(db, config, eval_id, name):
     """설문 반의 명렬 학생마다 들어왔는지(전체 명렬에서 바로, 2026-12-16 선생님 "설문에서도 학급 명렬 바로 불러오는 기능").
-    → [{no, name, status: none·in·writing·submitted}] — 이름은 이 PC 화면에만(클라우드로 안 감)."""
+    → [{no, name, key(학생을 가리키는 표), status: none·in·writing·submitted}] — 이름은 이 PC 화면에만(클라우드로 안 감)."""
     rows = evalroster.for_class(db, config, name)
     if not rows:
         return []
@@ -170,5 +170,5 @@ def class_board(db, config, eval_id, name):
     for r in rows:
         sid = f"{g}{int(ban):02d}{(r['no'] or 0):02d}"
         sts = got.get((sid, name_hash(eval_id, sid, r["name"])), [])
-        out.append({"no": r["no"], "name": r["name"], "status": max(sts, key=lambda x: rank.get(x, 0)) if sts else "none"})
+        out.append({"no": r["no"], "name": r["name"], "key": name_hash(eval_id, sid, r["name"]), "status": max(sts, key=lambda x: rank.get(x, 0)) if sts else "none"})
     return out

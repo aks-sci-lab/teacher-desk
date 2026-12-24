@@ -25,10 +25,13 @@ def evaldash_board(app, q, body):
 
 @api("PUT", "/api/evaldash/absence")
 def evaldash_absence(app, q, body):
-    """{area_id, cls, no, status: 인정|미인정|재응시|'', retake}"""
+    """{area_id, who(학생), cls, no, status: 인정|미인정|재응시|'', retake}. old({who} 또는 {no})가 있으면 그 표시를 who 에게 옮김(who 비면 지움)."""
     need(isinstance(body.get("area_id"), int) and body["area_id"] > 0, "평가를 골라 주세요")
-    r = _run(evaldash.set_absence, app.db, body["area_id"], body.get("cls"), body.get("no"),
-             body.get("status") or "", body.get("retake") or "")
+    if body.get("old"):
+        r = _run(evaldash.settle_absence, app.db, body["area_id"], body.get("cls"), body["old"], body.get("who") or "", body.get("no") or 0)
+    else:
+        r = _run(evaldash.set_absence, app.db, body["area_id"], body.get("who"), body.get("cls"), body.get("no"),
+                 body.get("status") or "", body.get("retake") or "")
     app.db.log("결시자 처리 고침")
     return r
 

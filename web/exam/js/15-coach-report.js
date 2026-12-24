@@ -102,8 +102,8 @@ JSON만:
 
 /* ===== 📝 학생 활동 자기 보고서 받기 → 채점 근거 · 세특 초안(v15, 서술형·수행평가 평가 안) =====
    자료(같은 S 안, 백업에 포함): S.srep=[{id,cls,no,name,file,text,src,at,ai}] 보고서(한 학생 여러 개 가능)
-   S.sek={'학급#번호':{t,basis,at,ed}} 세특 초안 · S.srmemo={'학급#번호':교사 메모} · S.srq 보고서 양식 문항 · S.srOpt={len,ocr,useAns}
-   학생 짝: 보고서의 학급·번호 = 답안지 학생(학급, 학급 안 번호). 이름은 이 기기에만 두고 AI로 보낼 때는 '(학생)'으로 가립니다. */
+   S.sek={열쇠:{t,basis,at,ed}} 세특 초안 · S.srmemo={열쇠:교사 메모}(열쇠 = 답안지 번호 p.pid, 20-owner.js) · S.srq 보고서 양식 문항 · S.srOpt={len,ocr,useAns}
+   학생 짝: 보고서의 학급·번호 → 답안지(20-owner.js RK.bind). 이름은 이 기기에만 두고 AI로 보낼 때는 '(학생)'으로 가립니다. */
 const SR_Q=`1. 활동 주제와 내가 맡은 역할
 2. 활동 과정 (무엇을, 어떻게 했는지 — 자료·실험·토의 내용을 구체적으로)
 3. 활동으로 알게 된 점 (교과 개념과 연결해서)
@@ -111,14 +111,16 @@ const SR_Q=`1. 활동 주제와 내가 맡은 역할
 5. 더 알아보고 싶은 점 · 참고한 자료`;
 const SR={sel:'',
  key:(c,n)=>`${c}#${+n||0}`,
- o(){S.srep=S.srep||[];S.sek=S.sek||{};S.srmemo=S.srmemo||{};S.srOpt={len:500,ocr:true,...(S.srOpt||{})};return S},
+ o(){S.srep=S.srep||[];S.sek=S.sek||{};S.srmemo=S.srmemo||{};S.srOpt={len:500,ocr:true,...(S.srOpt||{})};RK.touch();return S},
  /* 답안지 학생 목록 */
- stus(){const o=new Map();(S.pages||[]).forEach((p,i)=>{if(p.skip)return;const k=SR.key(clsOf(p),stuNo(i));if(!o.has(k))o.set(k,{k,cls:clsOf(p),no:stuNo(i),i})});return o},
- reps(k){return(S.srep||[]).filter(r=>SR.key(r.cls,r.no)===k)},
- rows(){SR.o();const P=SR.stus(),M=new Map(P);for(const r of S.srep){const k=SR.key(r.cls,r.no);if(!M.has(k))M.set(k,{k,cls:r.cls,no:+r.no||0,i:-1})}
-  for(const k of Object.keys(S.sek))if(!M.has(k)){const[c,n]=k.split('#');M.set(k,{k,cls:c,no:+n,i:-1})}
+ stus(){const o=new Map();(S.pages||[]).forEach((p,i)=>{if(p.skip||!p.pid)return;o.set(p.pid,{k:p.pid,cls:clsOf(p),no:RK.num(p)??stuNo(i),i})});return o},
+ reps(k){return(S.srep||[]).filter(r=>RK.key(r)===k)},
+ rows(){SR.o();const P=SR.stus(),M=new Map(P);for(const r of S.srep){const k=RK.key(r);if(!M.has(k))M.set(k,{k,cls:r.cls,no:+r.no||0,i:-1})}
+  for(const k of Object.keys(S.sek))if(!M.has(k)&&k.includes('#')){const j=k.lastIndexOf('#');M.set(k,{k,cls:k.slice(0,j),no:+k.slice(j+1),i:-1})}
   return[...M.values()].sort((a,b)=>String(a.cls).localeCompare(String(b.cls),'ko',{numeric:true})||a.no-b.no)},
- nameOf(k){const r=SR.reps(k).find(r=>r.name);return r?r.name:''},
+ nameOf(k){const r=SR.reps(k).find(r=>r.name);return r?r.name:RK.page(k)?.stu?.name||''},
+ /* 화면에 쓰는 이름: '1-1 5번 김가온' */
+ lab(k){const s=SR.stus().get(k);return s?`${s.cls} ${s.no}번 ${SR.nameOf(k)}`.trim():String(k).replace('#',' ')+(String(k).includes('#')?'번':'')},
  bytes(t){/* 나이스 기준 어림: 한글 3바이트, 영문·숫자·기호 1바이트, 줄바꿈 2바이트 */let n=0;for(const c of String(t||''))n+=c==='\n'?2:c.charCodeAt(0)>127?3:1;return n},
  /* 파일 이름에서 학급·번호·이름 */
  who(fname){const s=String(fname).replace(/\.[^.]+$/,'');let ban=null,no=null,m;
@@ -161,7 +163,7 @@ const SR={sel:'',
  ctx(){const w=WSCUR||{};return[ctxTxt(),w.title?'평가: '+w.title:'',S.kind=='perf'?'수행평가':'서술형 평가'].filter(Boolean).join(' · ')},
  qsTxt(){return(S.qs||[]).map(q=>isRub(q)?`[${q.id}] ${q.text||'활동'} (루브릭, ${q.pts}점): ${(q.rub||[]).map((e,k)=>`[${k+1}]${e.name||''}`).join(' ')}`:`[${q.id}번] ${String(q.text||'').slice(0,160)} (${q.pts}점)`).join('\n')},
  stdAll(){const ids=new Set((S.qs||[]).flatMap(q=>q.std||[]));return(S.std||[]).filter(s=>ids.has(s.id)).map(s=>`${s.code||''} ${s.text||''}`.trim()).join('\n')},
- async sum1(r){const k=SR.key(r.cls,r.no);const d=await llm([{type:'text',text:`학생 활동 자기 보고서 정리 보조(교사용). ${SR.ctx()}
+ async sum1(r){const k=RK.key(r);const d=await llm([{type:'text',text:`학생 활동 자기 보고서 정리 보조(교사용). ${SR.ctx()}
 [평가 문항·요소]\n${SR.qsTxt()||'(없음)'}\n${SR.stdAll()?`[성취기준]\n${SR.stdAll()}\n`:''}
 [보고서 양식 문항]\n${S.srq||SR_Q}\n
 ${INJ}[학생 보고서]\n${stuT(SR.mask(r.text,k).slice(0,12000))}\n
@@ -191,16 +193,16 @@ JSON만: {"t":"세특 초안","basis":["어느 자료의 어떤 내용을 근거
   go(async()=>{let n=0,bad=0;for(const r of L){if(stop)break;msg(`보고서 정리 ${++n}/${L.length}`);setProg(n,L.length);try{await SR.sum1(r)}catch(e){bad++;r.aiErr=e.message}if(n%3==0)await save()}setProg(0,0);await save();SR.render();msg(`보고서 ${n-bad}개 정리${bad?` · 실패 ${bad}`:''}.`)})},
  async sekAll(only){const K=SR.rows().map(x=>x.k).filter(k=>(SR.reps(k).length||SR.scoreTxt(k)||String(S.srmemo[k]||'').trim())&&(!only||!S.sek[k]));if(!K.length)return appAlert(only?'세특 초안이 없는 학생이 없습니다.':'보고서나 채점 결과가 있는 학생이 없습니다.');
   if(!await appConfirm(`${K.length}명의 세특 초안을 만듭니다${only?'':' (이미 있는 초안은 새로 바뀜)'}. 보고서가 정리되지 않은 학생은 먼저 정리합니다.`))return;if(!await SR.okAI('세특 초안을 만들려고'))return;
-  go(async()=>{let n=0,bad=[];for(const k of K){if(stop)break;msg(`세특 초안 ${++n}/${K.length}: ${k}`);setProg(n,K.length);try{for(const r of SR.reps(k))if(!r.ai&&String(r.text||'').trim())await SR.sum1(r);await SR.sek1(k)}catch(e){bad.push(k+': '+e.message)}if(n%3==0)await save()}setProg(0,0);await save();SR.render();msg(`세특 초안 ${n-bad.length}명 완료${bad.length?` · 실패 ${bad.length}`:''} — 검토·수정한 뒤 쓰세요.`);if(bad.length)await appAlert('실패:\n'+bad.slice(0,20).join('\n'))})},
+  go(async()=>{let n=0,bad=[];for(const k of K){if(stop)break;msg(`세특 초안 ${++n}/${K.length}: ${SR.lab(k)}`);setProg(n,K.length);try{for(const r of SR.reps(k))if(!r.ai&&String(r.text||'').trim())await SR.sum1(r);await SR.sek1(k)}catch(e){bad.push(SR.lab(k)+': '+e.message)}if(n%3==0)await save()}setProg(0,0);await save();SR.render();msg(`세특 초안 ${n-bad.length}명 완료${bad.length?` · 실패 ${bad.length}`:''} — 검토·수정한 뒤 쓰세요.`);if(bad.length)await appAlert('실패:\n'+bad.slice(0,20).join('\n'))})},
  async one(k,what){if(!await SR.okAI(what==='sek'?'세특 초안을 만들려고':'보고서를 정리하려고'))return;go(async()=>{if(what==='sum'){for(const r of SR.reps(k))if(String(r.text||'').trim())await SR.sum1(r)}else{for(const r of SR.reps(k))if(!r.ai&&String(r.text||'').trim())await SR.sum1(r);await SR.sek1(k)}await save();SR.render();msg(what==='sek'?'세특 초안을 만들었습니다 — 검토·수정하세요.':'보고서를 정리했습니다.')})},
- set(id,f,v){const r=S.srep.find(x=>x.id===id);if(!r)return;const k0=SR.key(r.cls,r.no);r[f]=f==='no'?(+v||''):v;if(f==='cls'||f==='no'){const k1=SR.key(r.cls,r.no);if(SR.sel===k0)SR.sel=k1}save();if(f!=='text')SR.render()},
+ set(id,f,v){const r=S.srep.find(x=>x.id===id);if(!r)return;const k0=RK.key(r);r[f]=f==='no'?(+v||''):v;if(f==='cls'||f==='no'){delete r.pid;RK.touch();const k1=RK.key(r);if(SR.sel===k0)SR.sel=k1}save();if(f!=='text')SR.render()},
  async del(id){const r=S.srep.find(x=>x.id===id);if(!r||!await appConfirm(`보고서 "${r.file}"를 지울까요?`))return;S.srep=S.srep.filter(x=>x!==r);save();SR.render()},
  sekSet(k,v){S.sek[k]={...(S.sek[k]||{}),t:v,ed:true,at:S.sek[k]?.at||Date.now()};const b=$('#srby_'+CSS.escape(k));if(b)b.textContent=SR.bLab(v);save()},
  memo(k,v){S.srmemo[k]=v;save()},
  bLab(t){return`${[...String(t||'')].length}자 · ${SR.bytes(t)}바이트`},
  open(k){if(!WSCUR||S.kind==='exam')return;SR.o();SR._ok=false;if(k)SR.sel=k;SR.render();$('#srd').showModal()},
- view(i){const p=S.pages[i];SR.open(SR.key(clsOf(p),stuNo(i)))},
- has(i){const p=S.pages[i];if(!p||p.skip||!(S.srep||[]).length)return false;return SR.reps(SR.key(clsOf(p),stuNo(i))).length>0},
+ view(i){RK.touch();SR.open(S.pages[i].pid)},
+ has(i){const p=S.pages[i];if(!p||p.skip||!(S.srep||[]).length)return false;return!!p.pid&&SR.reps(p.pid).length>0},
  printForm(){const w=open('','_blank');if(!w)return void appAlert('팝업이 막혔습니다.');const Q=String(S.srq||SR_Q).split('\n').filter(l=>l.trim());const ti=esc((WSCUR?.title||ctxTxt()||'활동')+' 자기 보고서');
   w.document.write(`<!doctype html><html lang="ko"><meta charset="utf-8"><title>${ti}</title><style>body{font:14px/1.6 'Malgun Gothic',sans-serif;max-width:780px;margin:20px auto;padding:0 16px}h1{text-align:center;font-size:22px}table{width:100%;border-collapse:collapse}td{border:1px solid #444;padding:6px 8px;vertical-align:top}.q{background:#f3f4f6;font-weight:700}.a{height:120px}@media print{button{display:none}body{margin:0}}</style><h1>${ti}</h1><p>학번: ________ &nbsp; 이름: ____________ &nbsp; 제출일: ________</p><p style="font-size:12px;color:#555">※ 파일로 낼 때는 파일 이름을 "학번_이름"으로 저장하세요 (예: 20307_홍길동.hwpx). 자신이 직접 한 활동을 사실대로 쓰세요.</p><table>${Q.map(q=>`<tr><td class="q">${esc(q)}</td></tr><tr><td class="a"></td></tr>`).join('')}</table><p style="text-align:center"><button onclick="print()">🖨 인쇄</button></p></html>`);w.document.close()},
  copyForm(){const t=String(S.srq||SR_Q);try{navigator.clipboard.writeText(t).then(()=>msg('양식 문항을 복사했습니다 — 구글 설문 질문(장문형)으로 붙여넣고, 학번·이름 질문을 함께 넣으세요.'))}catch{appPrompt('복사하세요',t)}},
@@ -212,7 +214,7 @@ JSON만: {"t":"세특 초안","basis":["어느 자료의 어떤 내용을 근거
  render(){const b=$('#srb');if(!b)return;SR.o();const R=SR.rows(),C=classes(),o=S.srOpt,nRep=S.srep.length,nSum=S.srep.filter(r=>r.ai).length,nSek=R.filter(x=>S.sek[x.k]).length;
   const row=st=>{const P=SR.reps(st.k),z=S.sek[st.k],sel=SR.sel===st.k,p=st.i>=0?S.pages[st.i]:null,tot=p?S.qs.reduce((s,q)=>s+(+p.res[q.id]?.score||0),0):null,fl=P.flatMap(r=>r.ai?.flags||[]);
    return`<tr class="${sel?'on':''}" onclick="if(!event.target.closest('input,select,button,textarea'))SR.tog(${ja(st.k)})"><td>${esc(st.cls)}</td><td>${st.no||''}</td><td>${esc(SR.nameOf(st.k))}${new Set(P.map(r=>r.name).filter(Boolean)).size>1?` <span class="warnl" title="이 학급·번호에 이름이 다른 보고서가 있습니다: ${esc([...new Set(P.map(r=>r.name).filter(Boolean))].join(', '))} — 열어서 학급·번호를 고치세요">⚠ 이름 다름</span>`:''}</td><td>${p?`답안 ✓ <small>${Math.round(tot*100)/100}점</small>`:'<small class="hint">답안 없음</small>'}</td><td>${P.length?`${P.length}개${P.every(r=>r.ai)?' · 정리 ✓':''}${fl.length?` <span title="${esc(fl.join(' / '))}">⚠${fl.length}</span>`:''}`:'<small class="hint">없음</small>'}</td><td>${z?`✓ <small>${[...z.t].length}자${z.ed?' · 고침':''}</small>`:'-'}</td><td><button class="btn ghost sm">${sel?'접기':'열기'}</button></td></tr>${sel?`<tr class="srx"><td colspan="7">${SR.detail(st)}</td></tr>`:''}`};
-  b.innerHTML=`<div class="srtop"><div><b>① 보고서 받기</b> <small class="hint">파일 이름에 학번이나 반·번호가 있으면 답안지 학생과 자동으로 짝짓습니다 (예: 20307_홍길동.hwpx · 3반_07_홍길동.pdf). 구글 설문 응답(.xlsx·.csv)은 한 줄이 한 학생입니다.</small>
+  b.innerHTML=RK.html()+`<div class="srtop"><div><b>① 보고서 받기</b> <small class="hint">파일 이름에 학번이나 반·번호가 있으면 답안지 학생과 자동으로 짝짓습니다 (예: 20307_홍길동.hwpx · 3반_07_홍길동.pdf). 구글 설문 응답(.xlsx·.csv)은 한 줄이 한 학생입니다.</small>
    <div class="f">${fileBtn('📂 보고서 파일 올리기','vio','.txt,.md,.pdf,.docx,.hwp,.hwpx,.xlsx,.xls,.csv,image/*','SR.upload(this.files)',true)}<label><input type="checkbox" ${o.ocr?'checked':''} onchange="S.srOpt.ocr=this.checked;save()"> 스캔·손글씨는 AI로 글자 읽기</label>
    <details class="menu"><summary class="btn ghost sm">📄 보고서 양식 ▾</summary><div style="padding:8px;min-width:420px"><textarea rows="6" style="width:100%" onchange="S.srq=this.value;save()">${esc(S.srq||SR_Q)}</textarea><div class="f"><button class="btn ghost sm" onclick="SR.printForm()">🖨 양식 인쇄</button><button class="btn ghost sm" onclick="SR.copyForm()">📋 구글 설문용 복사</button></div></div></details></div></div>
    <div><b>② 정리 · 세특 초안</b> <small class="hint">보고서 ${nRep}개 · 정리 ${nSum}개 · 세특 ${nSek}명</small><div class="f"><button class="btn amb sm" onclick="SR.sumAll(true)" ${nRep?'':'disabled'}>✨ 보고서 정리 (새 것만)</button><button class="btn vio sm" onclick="SR.sekAll(true)">✨ 세특 초안 (없는 학생만)</button><button class="btn ghost sm" onclick="SR.sekAll(false)" title="이미 있는 초안도 새로 만듭니다">↻ 모두 다시</button>

@@ -148,11 +148,12 @@ def _exam_lines(S, p, k):
         lines.append(f"{q.get('id')}번 " + " · ".join(bits))
     if any_score and mx:
         lines.insert(0, f"점수 합 {_fmt(round(tot, 2))}/{_fmt(mx)}점 (수준 판단용 — 세특에 점수는 쓰지 않음)")
-    sek = (S.get("sek") or {}).get(k)
+    seks, memos, reps = evalexport.records(S)
+    sek = seks.get(k) if k else None
     if isinstance(sek, dict) and str(sek.get("t") or "").strip():
         lines.append("이 평가에서 쓴 세특 초안: " + _clip(sek["t"]))
-    for r in S.get("srep") or []:
-        if not isinstance(r, dict) or f"{r.get('cls')}#{_int(r.get('no'))}" != k:
+    for r in reps:
+        if not isinstance(r, dict) or not k or r.get("pid") != k:
             continue
         a = r.get("ai") if isinstance(r.get("ai"), dict) else None
         if a:
@@ -167,7 +168,7 @@ def _exam_lines(S, p, k):
             lines.append("학생 보고서 정리: " + _clip(" · ".join(bits)))
         elif str(r.get("text") or "").strip():
             lines.append("학생 보고서(원문 앞부분): " + _clip(r["text"], 1200))
-    memo = str((S.get("srmemo") or {}).get(k) or "").strip()
+    memo = str((memos.get(k) if k else "") or "").strip()
     if memo:
         lines.append("선생님 메모(이 평가): " + _clip(memo, 500))
     return lines
@@ -228,7 +229,7 @@ def collect(db, sid, year, term):
             elif not S.get("pages"):
                 src["note"] = "이은 채점 평가에 답안지가 없어요"
             else:
-                src["ok"] = True
+                src["ok"], src["note"] = True, evalexport.unsure(S)
                 src["ctx"] = _exam_ctx(S, title)
                 for p, k, cls, no, _sid, _g in evalexport.student_pages(S, grade0):
                     lines = _exam_lines(S, p, k)

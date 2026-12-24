@@ -8,7 +8,7 @@ description: teacher-desk 의 평가 채점 앱(web/exam — 예전 EvalAI, 2026
 계획: 평가 앱 옮기기 M0~M6 (Claude Doc https://claude.ai/artifact/WGDbEQPGWgji4Y1xDcF9qV). M0 들여오기(#335), M1 나누기(이 스킬), M2 AI 를 데스크 설정 하나로(아래 '4. AI 연결').
 
 ## 1. 구조
-- `web/exam/index.html` 틀(머리·마크업·dialog 37개) + `css/app-1.css`·`app-2.css` + `js/00-pcstore.js` ~ `19-tablet.js`.
+- `web/exam/index.html` 틀(머리·마크업·dialog 37개) + `css/app-1.css`·`app-2.css` + `js/00-pcstore.js` ~ `20-owner.js`.
 - **모듈이 아님.** 평범한 `<script src>` 19개(00~18)를 body 끝(원래 인라인 스크립트 자리)에 번호 차례로. `defer`·`async`·`type=module` 금지(실행 차례가 바뀜). 모든 함수·`const`·`let` 은 파일 사이에서 함께 쓰는 전역(onclick 585곳이 이름으로 부름).
 - 열리는 곳: 두 번째 문 `desk/examgate.py`(데스크 포트+1, `/exam/` 정적 파일만, CSP 는 html 에만, 종류는 `TYPES` 로 직접). 데스크 문은 `/exam/` 을 안 줌. AI 는 같은 문의 `/v1/chat/completions` → `desk/examai.py`(가림 없음 — 선생님 결정, 동의 `exam_ai_ok`, 캐시 지점 `_split_grading`).
 
@@ -29,6 +29,7 @@ description: teacher-desk 의 평가 채점 앱(web/exam — 예전 EvalAI, 2026
 | 17-desk-open | 데스크가 주소 끝으로 보내는 신호 받기(`deskOpenWs`, 첫 `homeOpen` 뒤·hashchange): `#ws=번호` 그 평가 열기, `#take=작업대&n=수` 태블릿 답 받기 |
 | 19-tablet | 태블릿 답 받기 `TK`(M4-2): `/tablet/pack` → `TK.merge`(순수, 시험 `tests/exam-tablet.test.cjs`)·답 카드 그림·요약, 평가 목록 항목에 `draft`·`area`·`src:'tablet'`, 태블릿 평가면 `llm` 을 감싸 채점 글 머리 '손글씨 전사본'→'태블릿에 직접 쓴 글'(04-grade 는 글자 수 한도) |
 | 17-desk-open | 데스크 [평가] 한눈에 보기 칸 → 주소 끝 `#ws=번호` 로 그 평가 바로 열기(`deskOpenWs`, 첫 `homeOpen` 뒤·hashchange) |
+| 20-owner | 기록의 주인 `RK`: 세특·메모·보고서 열쇠 = 답안지의 안 바뀌는 번호 `p.pid`(저장할 때 `RK.touch`). **학생마다 붙는 새 기록은 `stuNo`(차례)로 묶지 말고 `pid` 로**, 파이썬은 `evalexport.page_key`. 옛 차례 기록은 `S.srold` 에서 물어봄. 시험 `tests/exam-owner.test.cjs` |
 | 18-ocr-test | 🎯 전사 정확도 시험 `OT`: 문맥 있음/없음·되풀이·심은 오답(과잉 교정)·묶음 비교(본 전사+대조 → 놓침·볼 낱말). 셈 시험 `tests/exam-ocrtest.test.cjs` |
 
 ## 2. 함정
