@@ -187,7 +187,7 @@ if (!FS || !AUTH) {
     });
 
     // 학생 페이지 코드(pass/course/js/course.js, C2-2)를 그대로 돌림
-    const pageOf = (cid, storage = newStorage()) => openCourse({ p: PROJECT, k: 'fake', e: cid }, { storage, hosts: config.hosts });
+    const pageOf = (cid, storage = newStorage(), env = {}) => openCourse({ p: PROJECT, k: 'fake', e: cid }, { storage, hosts: config.hosts, ...env });
 
     test('학생 페이지: 코드로 들어가 고르고 내고, 같은 기기는 다시 이어지고, 다른 기기는 같은 말로 막힌다', async () => {
         const cid = 'courseaaaa1111bbbb88';
@@ -216,5 +216,19 @@ if (!FS || !AUTH) {
         await teacher.commit([W(teacher, `courses/${cid}`, { status: 'closed' }, { merge: true })]);
         const q = pageOf(cid);
         await assert.rejects(q.enter('QQQQQQQQ'), (e) => e.kind === 'code');    // 마감 뒤 새로 들어가기 안 됨
+    });
+
+    test('학생 페이지: 기기 시계가 두 시간 틀려도 마감 전에는 내고, 마감이 지나면 까닭을 알려 준다', async () => {
+        const cid = 'courseaaaa1111bbbbaa';
+        await make(cid, {}, { RRRRRRRR: seat(5, 1), SSSSSSSS: seat(5, 2) });
+        for (const [code, skew] of [['RRRRRRRR', 2 * 3600_000], ['SSSSSSSS', -2 * 3600_000]]) {
+            const pg = pageOf(cid, newStorage(), { now: () => Date.now() + skew });
+            await pg.enter(code);
+            assert.ok(Math.abs(pg.now() - Date.now()) < 10_000, '서버 시각을 씀');
+            assert.deepEqual((await pg.submit(['물리학'])).sel, ['물리학']);
+            await teacher.commit([W(teacher, `courses/${cid}`, { closesAt: ts(Date.now() - 1000) }, { merge: true })]);
+            await assert.rejects(pg.submit(['화학']), (e) => e.kind === 'locked' && /마감 시각이 지났어요/.test(e.message));
+            await teacher.commit([W(teacher, `courses/${cid}`, { closesAt: ts(Date.now() + 3600_000) }, { merge: true })]);
+        }
     });
 }

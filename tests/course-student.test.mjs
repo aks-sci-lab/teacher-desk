@@ -3,6 +3,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { parseHash, hashWithoutCode, blocksFor, check, toggle, choiceData, lockReason, codeOk, normCode } from '../pass/course/js/pick.js';
+import { openCourse } from '../pass/course/js/course.js';
+import { decFields, enc, ts } from '../pass/eval/js/cloud/fs.js';
 
 const META = {
     status: 'open', closesAt: Date.now() + 3600_000,
@@ -60,11 +62,72 @@ test('내는 모양: prev = 옛 sel, n + 1, 처음만 submittedAt', () => {
 });
 
 test('잠김 까닭: 준비 중·마감·마감 시각·다시 고를 것 없음', () => {
-    assert.equal(lockReason(META, SEAT), '');
-    assert.match(lockReason({ ...META, status: 'draft' }, SEAT), /열리지 않았/);
-    assert.match(lockReason({ ...META, status: 'closed' }, SEAT), /마감/);
-    assert.match(lockReason({ ...META, closesAt: 1 }, SEAT), /지났/);
-    assert.match(lockReason(META, { ...SEAT, canChange: false }), /다시 고를 과목이 없/);
+    const now = META.closesAt - 1000;
+    assert.equal(lockReason(META, SEAT, now), '');
+    assert.match(lockReason({ ...META, status: 'draft' }, SEAT, now), /열리지 않았/);
+    assert.match(lockReason({ ...META, status: 'closed' }, SEAT, now), /마감/);
+    assert.match(lockReason(META, SEAT, META.closesAt), /지났/);
+    assert.match(lockReason(META, { ...SEAT, canChange: false }, now), /다시 고를 과목이 없/);
+});
+
+// 가짜 서버: 신청 하나·자리 하나. srv.now = 서버 시각, 마감이 지난 쓰기는 규칙처럼 막음(403)
+const H = { p: 'demo-td-eval', k: 'AIzaSyFAKEFAKEFAKE_12', e: 'abcdefghij0123456789', c: '' };
+function fakeCourse(srv) {
+    const root = `projects/${H.p}/databases/(default)/documents`;
+    const seat = { grade: '2', classroom: 1, number: 1, uid: '', sel: [], prev: [], n: 0, keep: [], canChange: true, submittedAt: null };
+    const fields = (o) => enc(o).mapValue.fields;
+    const metaDoc = () => ({ name: `${root}/courses/${H.e}`, fields: fields({ ...META, closesAt: ts(srv.closesAt), status: srv.status || 'open' }) });
+    const reply = (body, status = 200) => ({ ok: status < 300, status, json: async () => body });
+    srv.commits = 0;
+    return async (url, init) => {
+        const at = new Date(srv.now).toISOString();
+        if (url.includes('accounts:signUp')) return reply({ localId: 'u1', idToken: 't', refreshToken: 'r', expiresIn: '3600' });
+        if (url.includes('/token?')) return reply({ user_id: 'u1', id_token: 't', refresh_token: 'r', expires_in: '3600' });
+        if (url.endsWith(':batchGet')) return reply([{ found: metaDoc(), readTime: at }]);
+        if (url.endsWith(':commit')) {
+            if ((srv.status || 'open') !== 'open' || srv.now >= srv.closesAt) return reply({ error: { status: 'PERMISSION_DENIED' } }, 403);
+            const w = JSON.parse(init.body).writes[0];
+            Object.assign(seat, decFields(w.update.fields));
+            for (const t of w.updateTransforms || []) seat[t.fieldPath] = srv.now;
+            srv.commits += 1;
+            return reply({ commitTime: at });
+        }
+        if (url.includes('/seats/')) return reply({ name: `${root}/courses/${H.e}/seats/AB2C3DEF`, fields: fields(seat) });
+        if (url.endsWith(`/courses/${H.e}`)) return reply(metaDoc());
+        throw new Error(`모르는 주소 ${url}`);
+    };
+}
+const SERVER_NOW = Date.UTC(2026, 11, 24, 3);
+const open = (srv, device) => openCourse(H, { fetch: fakeCourse(srv), storage: null, now: () => device.wall, mono: () => device.mono });
+
+test('마감은 서버 시각으로: 기기 시계가 빠르거나 느려도 마감 전에는 내고, 지나면 못 냄', async () => {
+    for (const skew of [2 * 3600_000, -2 * 3600_000, 0]) {
+        const srv = { now: SERVER_NOW, closesAt: SERVER_NOW + 3600_000 };
+        const device = { wall: SERVER_NOW + skew, mono: 5000 };
+        const c = open(srv, device);
+        const { meta, seat } = await c.enter('AB2C3DEF');
+        assert.equal(lockReason(meta, seat, c.now()), '', `시계 ${skew}`);
+        assert.deepEqual((await c.submit(['물리학', '화학', '경제'])).sel, ['물리학', '화학', '경제']);
+        const n = srv.commits;
+        // 화면을 열어 둔 채 마감이 지남
+        srv.now += 3600_000; device.mono += 3600_000; device.wall += 3600_000;
+        assert.match(lockReason(meta, seat, c.now()), /지났/);
+        await assert.rejects(c.submit(['물리학', '화학', '정치와 법']), /마감 시각이 지났어요/);
+        assert.equal(srv.commits, n);
+    }
+});
+
+test('열어 둔 화면: 기기가 잠들어 시계가 멈췄거나 선생님이 마감을 바꿔도 낼 때 다시 봄', async () => {
+    const srv = { now: SERVER_NOW, closesAt: SERVER_NOW + 60_000 };
+    const device = { wall: SERVER_NOW, mono: 0 };
+    const c = open(srv, device);
+    await c.enter('AB2C3DEF');
+    srv.now += 120_000;   // 서버는 2분 지났는데 기기의 흐른 시간은 그대로(잠듦)
+    await assert.rejects(c.submit(['물리학', '화학', '경제']), /마감 시각이 지났어요/);
+    srv.closesAt += 3600_000;   // 선생님이 마감을 늦춤 → 새로 들어오지 않아도 낼 수 있음
+    assert.equal((await c.submit(['물리학', '화학', '경제'])).n, 1);
+    srv.status = 'closed';
+    await assert.rejects(c.submit(['물리학', '화학', '정치와 법']), /신청이 마감됐어요/);
 });
 
 // ---- 이수 점검: 교육과정 창(web/curriculum/course-checks.js)과 같은 답인지 ----
