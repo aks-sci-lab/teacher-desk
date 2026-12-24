@@ -54,6 +54,23 @@ class SeteukTests(unittest.TestCase):
                           seteuk_src.self_rows(SELF_SUBS, 1))
         self.sent = []
 
+    def test_tablet_grading_links_itself(self):
+        """태블릿 답을 넘겨받은 채점 평가는 ⋯ 로 잇지 않아도 근거로 나옴(12-25 전체 점검 53). 손으로 이은 것이 있으면 그것이 먼저."""
+        page = {"pid": "t1", "cls": "1학년 2반", "stu": {"id": "10203", "name": "박나래"}, "tk": {"eval_id": "e", "code": "C", "serial": 3}, "res": {}}
+        S = {"qs": [{"id": "e1", "pts": 5, "type": "rubric", "text": "발표", "rub": [{"name": "발표"}]}], "pages": [page], "srk": 2}
+        put = lambda dbn, key, v: examstore.apply(self.db, self.dir, dbn, "k", [{"op": "put", "key": key, "value": v}])   # noqa: E731
+        put("essay-grader", "WS", {"list": [{"id": "tk", "kind": "perf", "title": "발표", "draft": 77, "area": self.c}]})
+        put("essay-grader-ws", "S:tk", S)
+        src = lambda: seteuk.collect(self.db, self.sub, 2026, 2)["sources"][2]   # noqa: E731
+        self.assertEqual((src()["ok"], src()["note"], src()["students"]), (True, "아직 채점한 학생이 없어요", {}))
+        page["res"] = {"e1": {"score": 4, "comment": "차례를 지켜 말함"}}
+        put("essay-grader-ws", "S:tk", S)
+        got = src()
+        self.assertEqual((got["note"], list(got["students"])), ("", [("1-2", 3)]))
+        self.assertIn("차례를 지켜 말함", "\n".join(got["students"][("1-2", 3)]["lines"]))
+        evaldash.link(self.db, self.c, "wa")
+        self.assertEqual({k[0] for k in src()["students"]}, {"1-1"})
+
     def _lines(self, S):
         examstore.apply(self.db, self.dir, "essay-grader-ws", "k", [{"op": "put", "key": "S:wa", "value": S}])
         src = seteuk.collect(self.db, self.sub, 2026, 2)["sources"][0]
