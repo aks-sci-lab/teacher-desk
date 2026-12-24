@@ -17,7 +17,7 @@ import { makeDocFromItem } from '../docmake.js';
 import { memoSource } from '../memoctx.js';
 import { bindDropZone } from '../filedrag.js';
 import { setPicked } from '../picks.js';
-import { msgDock } from '../msgdock.js';
+import { msgDock } from '../msgdock.js'; import { showMenu } from '../ctxmenu.js';
 import { floatNote } from '../floatnote.js';
 import { memoTabs } from './msgrelated.js';
 import { memoView, viewToggle } from './msgchat.js';
@@ -285,7 +285,17 @@ function renderList(box) {
 // ---- 이 쪽지 ----
 function senderPeople(m) {
     const name = m?.who?.name;
-    return name ? state.people.filter(p => p.name === name) : [];
+    const same = name ? state.people.filter(p => p.name === name) : [];
+    const at = (m?.who?.detail || '').replace(/\s/g, '');   // 이름이 같은 분은 쪽지에 적힌 부서로 가림
+    const here = at ? same.filter(p => `${p.dept}${p.label}`.replace(/\s/g, '').includes(at)) : [];
+    return here.length ? here : same;
+}
+
+// [✉ 새 쪽지]: 이름이 같은 분이 둘이고 부서로도 모르면 고르게 함 (12-24 점검: 첫 번째 분께 갔음)
+function writeToSender(who, e) {
+    if (who.length < 2) return startWrite(who);
+    const r = e.target.getBoundingClientRect();
+    showMenu(r.left, r.bottom + 4, who.map(p => ({ label: `${p.name} · ${p.dept || '부서 없음'}`, tip: '이름이 같은 분이 있어요. 받는 분을 골라 주세요', fn: () => startWrite([p]) })));
 }
 
 async function renderDetail(box) {
@@ -334,7 +344,7 @@ async function renderDetail(box) {
             el('div.md-actions',
                 state.box === 'cool' && who.length ? el('button.btn', {
                     title: '보낸 분에게 새 쪽지를 씁니다 (원래 글 인용 없음)',
-                    onclick: () => startWrite([who[0]]),
+                    onclick: e => writeToSender(who, e),
                 }, '✉ 새 쪽지') : null,
                 // 선생님 12-08 "메신저에서 메신저 내용으로 이 기능": 새 한글 문서를 열고 AI 가 이 쪽지 내용으로 쓴 글을 바로 넣음 (docmake.js)
                 el('button.btn', { title: 'AI 가 이 쪽지(와 붙임)를 읽고 회신·보고서·계획서 등을 한글 문서로 써서 열어요. 첨부 양식이 있으면 양식을 열어 [🪄 쪽지 내용으로 채우기]',

@@ -1,0 +1,66 @@
+"""글 속 기간의 끝 날짜 (extract.find_dates 가 씀): '11/2 ~ 7일'·'12월 15일부터 17일까지'·'12/14~12/16'·'내일부터 금요일까지'.
+
+12-24 점검: '부터 … 까지' 와 빗금 날짜의 끝이 말없이 빠져 결석계가 하루만 써졌음 → 한 곳에서 붙임.
+"""
+
+import re
+from datetime import date, timedelta
+
+_DOW = r"(?:\s*\(\s*[월화수목금토일](?:요일)?\s*\))?"
+_END = (r"(?:(20\d{2})\s*(?:[.\-/]|년)\s*(\d{1,2})\s*(?:[.\-/]|월)\s*(\d{1,2})\s*(?:일|\.)?|"
+        r"(\d{1,2})\s*(?:월|\.)\s*(\d{1,2})\s*(?:일|\.)?|(\d{1,2})\s*(?:일(?!간|\s*동안)|\.))" + _DOW)
+# "~ 7일", "~ 7.(토)", "~ 11. 7.(토)", "~ 11월 7일", "~ 2026. 11. 7."
+P_TILDE_END = re.compile(r"\s*(?:부터\s*)?[~∼～\-–]\s*" + _END)
+P_FROM_END = re.compile(r"\s*(?:부터|에서)\s*" + _END + r"(?=[^\d]{0,12}까지|\s*\d{1,2}(?::\d{2}|\s*시)[^\d]{0,6}까지)")
+# '2026. 11. 2.(월) 8:30~11. 13.(금)' 처럼 시작 날짜와 '~' 사이의 시각
+P_TIME_GAP = re.compile(r"\s*(?:오전|오후)?\s*\d{1,2}(?::\d{2}|\s*시(?:\s*\d{1,2}\s*분|\s*반)?)")
+P_TILDE = re.compile(r"\s*(?:부터\s*)?[~∼～\-–]\s*")
+P_FROM = re.compile(r"\s*(?:부터|에서)\s*")
+P_UNTIL = re.compile(r"\s*(?:(?:오전|오후)?\s*\d{1,2}(?::\d{2}|\s*시(?:\s*반)?)\s*)?까지")
+P_BARE_WEEKDAY = re.compile(r"[월화수목금토일]요일$")
+
+
+def _day(y, m, d):
+    try:
+        return date(int(y), int(m), int(d))
+    except ValueError:
+        return None
+
+
+def _number_end(start, m):
+    """맞은 글의 끝 날짜. 해·달이 없으면 시작 날짜에서 이어 셈."""
+    if m.group(1):
+        return _day(*m.group(1, 2, 3))
+    if m.group(4):
+        end = _day(start.year, m.group(4), m.group(5))
+        return _day(start.year + 1, m.group(4), m.group(5)) if end and end < start else end
+    end = _day(start.year, start.month, m.group(6))
+    if end and end < start:  # 11.28 ~ 3일 → 다음 달
+        nm = start.replace(day=1) + timedelta(days=32)
+        end = _day(nm.year, nm.month, m.group(6))
+    return end
+
+
+def attach_ends(text, picked):
+    """picked: [[시작 자리, 끝 자리, date, end_date]] (앞에서부터, 안 겹침). 기간이면 끝 날짜와 끝 자리를 고침."""
+    for i, f in enumerate(picked):
+        gap = P_TIME_GAP.match(text, f[1])
+        spots = [f[1]] + ([gap.end()] if gap else [])
+        found = None
+        for at in spots:
+            m = P_TILDE_END.match(text, at) or P_FROM_END.match(text, at)
+            if m:
+                found = (_number_end(f[2], m), m.end())
+                break
+        if not found and i + 1 < len(picked):          # 뒤 날짜를 따로 찾은 것: 빗금 날짜·'내일부터 금요일까지'
+            g = picked[i + 1]
+            for at in spots:
+                tilde, since = P_TILDE.match(text, at), P_FROM.match(text, at)
+                if (tilde and tilde.end() == g[0]) or (since and since.end() == g[0] and P_UNTIL.match(text, g[1])):
+                    end = g[2]
+                    if end < f[2] and P_BARE_WEEKDAY.search(text[g[0]:g[1]]):   # 화요일에 말한 '월요일부터 수요일까지'
+                        end += timedelta(days=7)
+                    found = (end, g[1])
+                    break
+        if found and found[0] and found[0] > f[2] and (found[0] - f[2]).days <= 366:
+            f[3], f[1] = found

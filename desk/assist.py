@@ -8,7 +8,7 @@
 import re
 from datetime import date, timedelta
 
-from . import ai, queries
+from . import ai, passtext, queries
 
 SYSTEM_QA = (
     "너는 한국 중·고등학교 교사의 업무 비서다. 교사가 텔레그램으로 묻는 말에, 아래 주어진 쿨메신저 쪽지·업무포털 공문·"
@@ -71,8 +71,6 @@ def period(text, today):
 
 
 # ---- 명령으로 바로 알아듣는 말 ----
-P_PASS = re.compile(r"(?:(\d{1,3})\s*번\D{0,6}?(조퇴|외출)|(조퇴|외출)\S*\s*(\d{1,3})\s*번?)")
-P_TIMES = re.compile(r"(\d{1,2})\s*(?::|시)\s*(\d{2})?\s*분?")
 P_REF = re.compile(r"(?:(\d{1,3})\s*번?\s*(?:자료)?\s*(원문|파일)|(원문|파일)\s*(\d{1,3}))")
 
 
@@ -168,18 +166,11 @@ def timetable_intent(text):
 
 
 def intent(text):
-    """자연스러운 말 → (명령, 인자) 또는 None. 예) '7번 학생 조퇴 1시 30분' → ('early', ['7', '13:30'])."""
-    m = P_PASS.search(text)
-    if m:
-        number = m.group(1) or m.group(4)
-        kind = "early" if (m.group(2) or m.group(3)) == "조퇴" else "out"
-        times = []
-        for h, mi in P_TIMES.findall(text[m.end():] if m.group(1) else text[m.end():]):
-            h = int(h)
-            if h < 8 and "오전" not in text:
-                h += 12   # 학교 시간: '1시 30분' 은 오후
-            times.append(f"{h:02d}:{int(mi or 0):02d}")
-        return kind, [number, *times[:2]]
+    """자연스러운 말 → (명령, 인자) 또는 None. 예) '7번 학생 조퇴 1시 30분' → ('early', ['7', '13:30']).
+    조퇴·외출의 이름·날짜는 명단이 있어야 하므로 passtext.read 로 따로 읽음."""
+    req = passtext.read(text)
+    if req:
+        return req["kind"], [str(req["number"]), *req["times"]]
     m = P_REF.search(text)
     if m and len(text) <= 20:
         n = m.group(1) or m.group(4)
