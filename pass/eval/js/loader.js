@@ -17,7 +17,7 @@ export function makeCloud(evalId, code, env = {}) {
     return { client, session: createSession(client, evalId, code, env.session || {}) };
 }
 
-// → {sheet(원본 JSON), meta, closesAt, askAI(itemId, q, rec), checkAI(n), aiLimit(), submit(payload), cloud:{load, save}|null, demo:boolean}
+// → {sheet(원본 JSON), meta, closesAt, now()(서버 시각), askAI(itemId, q, rec), checkAI(n), aiLimit(), submit(payload), cloud:{load, save}|null, demo:boolean}
 export async function openEval(evalId, code, env = {}) {
     const c = normCode(code);
     if (c.length < 4) throw new OpenError('인증코드를 모두 써 주세요.', 'short');
@@ -25,6 +25,7 @@ export async function openEval(evalId, code, env = {}) {
         let n = 0;
         return {
             demo: true,
+            now: Date.now,
             cloud: null,
             sheet: evalId === 'demo' ? DEMO_SHEET : DEMO_BLOCKS,
             meta: `인증코드 ${c}`,
@@ -42,6 +43,7 @@ export async function openEval(evalId, code, env = {}) {
         meta: env.label || `인증코드 ${c}`, // 공통 QR 설문은 '학번 10305'(main.js)
         evalTitle: meta.title || sheet.title,
         closesAt: Number(meta.closesAt) || 0, // 마감 시각(ms) — 마감 5분 전부터 클라우드 저장을 자주(main.js)
+        now: session.now, // 마감까지 남은 시간은 기기 시계가 아니라 이 시각으로
         cloud: { load: () => session.load(sheet), save: (answers, trace, o) => session.save(sheet, answers, trace, o) },
         askAI: (itemId, q, rec) => session.askAI(itemId, q, rec),
         checkAI: (n) => session.checkAI(n),

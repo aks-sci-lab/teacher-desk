@@ -15,13 +15,19 @@ import threading
 from datetime import datetime, timedelta
 from urllib.parse import urlparse
 
+from . import pumuitable
 from .db import now_str
-from .tsvtext import one_line_cells
+from .pumuitable import to_int
 
 MAX_ITEMS = 200
 STAGE_NAMES = {"write": "쓰는 중", "inserted": "에듀파인에 넣음", "approval": "결재 올림", "inspect": "검수", "done": "끝"}   # edufine.STAGES 와 같게
 FIELDS = ("name", "spec", "unit", "qty", "price", "ship", "seller", "url", "note")
 OLD_DAYS = 7
+LOCKED = ("approval", "inspect", "done")   # 결재를 올린 뒤: 물건을 더하면 올린 금액과 달라짐
+
+
+class Locked(ValueError):
+    """결재 올린 품의에는 더하지 않음 (12-24 기능 검증: 묻지 않고 더해져 금액이 바뀜)."""
 
 # 링크 주소 → 판매처 이름 (계획: 읽는 곳 G마켓·옥션·11번가·예스24, 네이버는 그곳에 없을 때만, 학교장터는 공식 연계)
 SELLERS = [
@@ -30,21 +36,6 @@ SELLERS = [
     ("s2b.kr", "학교장터"), ("coupang.com", "쿠팡"),
 ]
 
-# 붙여 넣은 표 머리 → 칸 (엑셀·산출기초조사서·견적서에서 흔한 이름)
-HEADS = {
-    "name": ("품명", "품목", "물품명", "상품명", "품목명", "이름", "도서명", "책 이름", "책이름"),
-    "spec": ("규격", "옵션", "사양", "규격/사양", "모델"),
-    "unit": ("단위",),
-    "qty": ("수량", "개수", "수"),
-    "price": ("단가", "가격", "판매가", "금액(단가)"),
-    "amount": ("금액", "합계", "소계", "공급가액"),
-    "ship": ("배송비", "택배비"),
-    "seller": ("판매처", "구입처", "쇼핑몰", "업체"),
-    "url": ("링크", "주소", "url", "URL"),
-}
-# 규격 칸에 덧붙이는 칸(여럿 가능): 도서 목록의 출판사·저자 등이 말없이 빠지던 것(12-10 가상 부장 점검 어-20)
-EXTRA_HEADS = ("출판사", "출판사명", "저자", "지은이", "제조사", "브랜드", "색상", "크기")
-
 
 def seller_of(url):
     host = (urlparse(url or "").hostname or "").lower()
@@ -52,20 +43,6 @@ def seller_of(url):
         if host == dom or host.endswith("." + dom):
             return name
     return host.removeprefix("www.")[:30] if host else ""
-
-
-def to_int(v, default=0):
-    """'12,300원'·'1.2만'·12300.0 → 12300. 못 읽으면 default."""
-    if isinstance(v, bool):
-        return default
-    if isinstance(v, (int, float)):
-        return int(round(v))
-    s = str(v or "").strip().replace(",", "").replace(" ", "")
-    m = re.match(r"^(\d+(?:\.\d+)?)(만)?", s)
-    if not m:
-        return default
-    n = float(m.group(1)) * (10000 if m.group(2) else 1)
-    return int(round(n))
 
 
 def _clean(d):
@@ -209,6 +186,8 @@ def mark_inserted(db, fp):
 
 def add(db, data, source="직접"):
     d = current(db)
+    if d["stage"] in LOCKED:
+        raise Locked(f"이 품의는 '{STAGE_NAMES[d['stage']]}' 단계라 물건을 더하지 않아요. 새 품의에 담아 주세요")
     n = db.one("SELECT COUNT(*) AS n FROM pumui_items WHERE draft_id = ? AND deleted_at IS NULL", (d["id"],))["n"]
     if n >= MAX_ITEMS:
         raise ValueError(f"한 품의에 물건은 {MAX_ITEMS}개까지예요")
@@ -281,6 +260,17 @@ def new_draft(db):
     return d["id"]
 
 
+def fresh_draft(db):
+    """이미 에듀파인에 넣었거나 결재 올린 품의면 그대로 두고 새 품의를 엶 → 앞 품의 (안 열었으면 None)."""
+    d = current(db)
+    if d["stage"] == "write":
+        return None
+    if new_draft(db) is None:   # 물건도 제목도 없는 품의: 단계만 처음으로
+        db.execute("UPDATE pumui_drafts SET stage = 'write', stage_at = '' WHERE id = ?", (d["id"],))
+        return None
+    return d
+
+
 def reopen(db, did):
     row = db.one("SELECT * FROM pumui_drafts WHERE id = ?", (did,))
     if not row:
@@ -298,74 +288,16 @@ def _touch(db, did):
     db.execute("UPDATE pumui_drafts SET updated_at = ?, rev = rev + 1 WHERE id = ?", (now_str(), did))
 
 
-# ---------------------------------------------------------------- 엑셀 표 붙여 넣기
-def _split(line):
-    if "\t" in line:
-        return [c.strip() for c in line.split("\t")]
-    if "|" in line:
-        return [c.strip() for c in line.strip().strip("|").split("|")]
-    return [c.strip() for c in re.split(r"\s{2,}", line.strip())]
-
-
-def _head_map(cells):
-    m = {}
-    extra = []
-    for i, c in enumerate(cells):
-        key = re.sub(r"\s|\(.*?\)", "", c) or c
-        for f, names in HEADS.items():
-            if f not in m and (c in names or key in names):
-                m[f] = i
-                break
-        else:
-            if c in EXTRA_HEADS or key in EXTRA_HEADS:
-                extra.append(i)
-    if "name" not in m or len(m) + len(extra) < 2:
-        return None
-    m["_extra"] = extra
-    return m
+# ---------------------------------------------------------------- 엑셀 표 붙여 넣기 (읽기는 desk/pumuitable.py)
+def read_table(text, pick=None):
+    """붙인 표 → {rows, skipped, warn, ask, cols, map}. 글자·크기는 물건과 같은 규칙으로 다듬음."""
+    r = pumuitable.read(text, pick, MAX_ITEMS)
+    r["rows"] = [_clean(x) | {"check": x["check"]} for x in r["rows"]]
+    return r
 
 
 def parse_table(text):
-    """엑셀·한글 표를 복사해 붙인 글 → [{name, spec, unit, qty, price, ship, seller, url}].
-    머리 줄(품명·규격·수량·단가…)이 있으면 그 차례로, 없으면 품명·규격·수량·단가 차례로 본다.
-    합계·소계·배송비 줄과 품명이 빈 줄은 뺀다. 단가가 없고 금액만 있으면 금액 ÷ 수량."""
-    lines = [ln for ln in one_line_cells(text).split("\n") if ln.strip() and not re.fullmatch(r"[\s|:\-+]+", ln)]
-    if not lines:
-        return []
-    head, head_names = None, {}
-    for i, ln in enumerate(lines[:3]):
-        hm = _head_map(_split(ln))
-        if hm:
-            head_names = {"name": _split(ln)[hm["name"]]}
-            head, lines = hm, lines[i + 1:]
-            break
-    out = []
-    for ln in lines[:MAX_ITEMS]:
-        cells = _split(ln)
-        if head:
-            get = lambda f: cells[head[f]] if f in head and head[f] < len(cells) else ""  # noqa: E731
-        else:
-            # 머리 없음: 첫 칸이 번호면 건너뜀. 품명·규격·수량·단가 (칸이 셋이면 품명·수량·단가)
-            if cells and re.fullmatch(r"\d{1,3}\.?", cells[0]) and len(cells) > 2:
-                cells = cells[1:]
-            order = ["name", "spec", "qty", "price"] if len(cells) >= 4 else ["name", "qty", "price"]
-            pos = dict(zip(order, range(len(cells))))
-            get = lambda f: cells[pos[f]] if f in pos else ""  # noqa: E731
-        name = get("name")
-        if not name or re.fullmatch(r"(합\s*계|소\s*계|총\s*계|계|배송비|부가세|합계금액).*", name):
-            continue
-        qty = max(1, to_int(get("qty"), 1))
-        price = to_int(get("price"), 0)
-        if not price and get("amount"):
-            price = to_int(get("amount"), 0) // qty
-        spec = get("spec")
-        unit = get("unit") or ("권" if head and re.search(r"도서|책", head_names.get("name", "")) else "개")
-        if head and head["_extra"]:
-            spec = ", ".join(x for x in [spec] + [cells[i] for i in head["_extra"] if i < len(cells)] if x)
-        row = {"name": name, "spec": spec, "unit": unit, "qty": qty, "price": price,
-               "ship": to_int(get("ship"), 0), "seller": get("seller"), "url": get("url")}
-        out.append(_clean(row) | {"qty": qty})
-    return out
+    return read_table(text)["rows"]
 
 
 # ---------------------------------------------------------------- 표 복사

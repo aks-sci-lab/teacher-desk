@@ -23,7 +23,7 @@ from desk.bell import LessonBell
 from desk.scheduler import Scheduler
 from desk.power import KeepAwake
 from desk.coolpower import CoolPower, queue_busy, school_off
-from desk.server import App, apply_update, serve
+from desk.server import App, apply_update, read_item_image, serve
 from desk.telegram import Bot
 from desk.watcher import Watcher
 

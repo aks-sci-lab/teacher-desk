@@ -76,6 +76,7 @@ function memStorage() {
 }
 
 function mapError(status, body) {
+    if (Array.isArray(body)) body = body.find((x) => x && x.error) || null; // batchGet 은 오류도 목록에 담아 줌
     const st = body && body.error && body.error.status;
     const msg = (body && body.error && body.error.message) || '';
     if (status === 404 || st === 'NOT_FOUND') return new CloudError('없는 자료예요.', 'notfound');
@@ -88,7 +89,7 @@ function mapError(status, body) {
     return new CloudError(`요청이 맞지 않아요${msg ? ` (${msg.slice(0, 80)})` : ''}.`, 'bad');
 }
 
-// config: {apiKey, projectId, hosts?}  opts: {fetch, storage, now, authKey}
+// config: {apiKey, projectId, hosts?}  opts: {fetch, storage, now, mono, authKey}
 export function createClient(config, opts = {}) {
     const hosts = { ...DEFAULT_HOSTS, ...(config.hosts || {}) };
     const f = opts.fetch || ((...a) => fetch(...a));
@@ -96,6 +97,10 @@ export function createClient(config, opts = {}) {
     const now = opts.now || Date.now;
     const root = `projects/${config.projectId}/databases/(default)/documents`;
     let tok = null; // {uid, idToken, exp}
+    // 서버 시계: 서버가 알려 준 시각 + 그 뒤 흐른 시간(기기 시계를 고쳐도 안 흔들리는 performance.now). 태블릿 시계가 틀려도 마감·저장 차례를 바로 봄
+    const mono = opts.mono || (typeof performance !== 'undefined' ? () => performance.now() : now);
+    let srv = null; // {ms, at}
+    const syncClock = (ms) => { if (Number.isFinite(ms)) srv = { ms, at: mono() }; };
     // 로그인 열쇠를 둘 저장 이름(같은 주소의 다른 학생 페이지와 섞이지 않게 — 수강신청은 'td-course:auth:v1:<프로젝트>')
     const authKey = opts.authKey || AUTH_KEY;
 
@@ -174,6 +179,16 @@ export function createClient(config, opts = {}) {
                 throw e;
             }
         },
+        // get 과 같지만 서버 시각도 함께 받아 시계를 맞춤(문서 하나 읽기 GET 은 시각을 안 줌)
+        async getTimed(rel) {
+            const r = await call('POST', `${root}:batchGet`, { documents: [`${root}/${rel}`] });
+            const rows = Array.isArray(r) ? r : [];
+            syncClock(Date.parse((rows.find((x) => x && x.readTime) || {}).readTime));
+            const d = (rows.find((x) => x && x.found) || {}).found;
+            return d ? { id: d.name.split('/').pop(), ...decFields(d.fields), _updated: d.updateTime ? Date.parse(d.updateTime) : 0 } : null;
+        },
+        // 지금 서버 시각(ms). 아직 못 맞췄으면 기기 시각
+        serverNow: () => (srv ? srv.ms + (mono() - srv.at) : now()),
         // 컬렉션 안 문서 전부(쪽 나눠 읽기). 규칙의 list 가 막으면 denied
         async list(rel) {
             const out = [];
@@ -189,7 +204,9 @@ export function createClient(config, opts = {}) {
         // 쓰기 여러 개를 한 번에(전부 되거나 전부 안 됨). → {at: 서버 시각 ms}
         async commit(writes) {
             const r = await call('POST', `${root}:commit`, { writes });
-            return { at: r.commitTime ? Date.parse(r.commitTime) : now() };
+            const at = r.commitTime ? Date.parse(r.commitTime) : NaN;
+            syncClock(at);
+            return { at: Number.isFinite(at) ? at : now() };
         },
     };
 }

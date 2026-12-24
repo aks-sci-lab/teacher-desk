@@ -17,9 +17,9 @@ export function neisBytes(text) {
 }
 const comma = n => Number(n).toLocaleString('ko-KR');
 const clsSort = (a, b) => String(a).localeCompare(String(b), 'ko', { numeric: true });
-const ST_LABEL = { empty: '아직 없음', ai: 'AI 초안', edited: '고침', stale: '자료 바뀜', none: '근거 없음' };
+const ST_LABEL = { empty: '아직 없음', ai: 'AI 초안', edited: '고침', stale: '자료 바뀜', held: '이름 확인', none: '근거 없음' };
 function stateOf(s) {
-    if (!s.text) return s.has.length || s.memo ? 'empty' : 'none';
+    if (!s.text) return s.has.length || s.memo ? 'empty' : s.held.length ? 'held' : 'none';
     if (s.edited) return 'edited';
     return s.stale ? 'stale' : 'ai';
 }
@@ -108,11 +108,30 @@ export function openSeteuk({ subject, year, term }) {
             body: el('div.ed-pop',
                 el('p.small.muted', `${src.sub} · 학생 ${src.count}명${src.at ? ` · ${src.at.slice(5, 16).replace('T', ' ')} 불러옴` : ''}`),
                 src.note ? el('p.small', src.note) : null,
+                src.held ? el('p.small', `이름이 달라 넣지 않은 글 ${src.held}개 — 눌러서 정해 주세요`) : null,
+                src.held ? el('div.ed-pop-list', heldOf(src).map(({ s, h }) => el('button.ed-pop-item', { type: 'button', onclick: async () => {
+                    closePopover(); await flush(); st.cls = s.cls; st.pick = { cls: s.cls, no: s.no }; renderAll();
+                } }, el('b', `${s.cls} ${s.no}번 ${s.name}`.trim()), el('span.small.muted', `쓴 이름 ${h.name}`)))) : null,
                 src.ok ? el('button.btn', { type: 'button', onclick: () => toggle(src) }, src.on ? '근거에서 빼기(끄기)' : '근거로 쓰기(켜기)') : null,
                 src.kind === 'selfweb' ? el('button.btn', { type: 'button', onclick: refresh }, '다시 불러오기(새로 낸 글)') : null,
                 src.id ? el('button.linkbtn.small', { type: 'button', onclick: drop }, '이 자료 빼기') : null),
         });
     }
+    // ---- 이름이 다른 글(학번을 잘못 쓴 학생 등): 저절로 넣지 않고 선생님이 정함 (desk/seteuk_who.py)
+    const heldOf = src => st.data.students.flatMap(s => s.held.filter(h => h.src === src.key).map(h => ({ s, h })));
+    const putHeld = guarded(async (h, to) => {
+        await flush();
+        await api.put('/api/seteuk/opts', { ...where(), who: { [h.id]: to ? `${to.cls}|${to.no}` : '' } });
+        await load();
+        if (to) toast(`「${h.name}」 글을 ${to.cls} ${to.no}번 근거로 넣었어요.`, 'info', 8000, { action: { label: '되돌리기', onClick: () => putHeld(h, null) } });
+    });
+    const heldBox = (s, h) => el('div.sk-held',
+        el('p', el('b', `이름이 다른 글이라 넣지 않았어요 — 쓴 이름 「${h.name}」`),
+            el('span.small', ` ${h.title} · 학번은 ${s.no}번${s.name ? `(${s.name})` : ''}으로 냈어요`)),
+        el('div.sk-row',
+            el('button.btn.small', { type: 'button', onclick: e => openPopover(e.currentTarget, { title: `「${h.name}」로 쓴 글`, width: 480, body: el('pre.sk-evid', h.lines.join('\n\n')) }) }, '글 보기'),
+            h.to ? el('button.btn.small', { type: 'button', onclick: () => putHeld(h, h.to) }, `${h.to.cls} ${h.to.no}번 ${h.name}에게 넣기`) : null,
+            el('button.btn.small', { type: 'button', onclick: () => putHeld(h, { cls: s.cls, no: s.no }) }, `${s.no}번 학생 글이 맞아요`)));
     const addFile = guarded(async file => {
         if (!file) return;
         if (!/\.(xlsx|csv)$/i.test(file.name)) { toast('엑셀(.xlsx)이나 CSV 파일만 넣을 수 있어요.', 'warn'); return; }
@@ -160,7 +179,7 @@ export function openSeteuk({ subject, year, term }) {
             el('div.sk-srcs', d.sources.length ? d.sources.map(s => el(`button.sk-src${s.ok ? (s.on ? '.on' : '') : '.bad'}`, {
                 type: 'button', title: s.note || (s.on ? '근거로 씀 — 눌러서 끄기·자세히' : '꺼 둠 — 눌러서 켜기'),
                 onclick: e => srcPop(e.currentTarget, s),
-            }, s.ok ? (s.on ? '✓ ' : '') : '! ', el('span', s.title), el('small', s.ok ? `${s.count}명` : s.sub))) : el('span.small.muted', '이 학기 계획서에 내 수행평가가 없어요'),
+            }, s.ok ? (s.on ? '✓ ' : '') : '! ', el('span', s.title), el('small', s.ok ? `${s.count}명${s.held ? ` · 이름 확인 ${s.held}` : ''}` : s.sub))) : el('span.small.muted', '이 학기 계획서에 내 수행평가가 없어요'),
             el('button.btn.small', { type: 'button', onclick: addMenu }, '+ 자료 더하기')), picker);
         clear(opts, el('label.sk-opt', '글자 수', chars, '자'), note);
     }
@@ -249,7 +268,7 @@ export function openSeteuk({ subject, year, term }) {
     });
     let sideKey = '';
     const renderSide = async (s) => {
-        const k = s ? `${s.cls}|${s.no}|${s.has.join(',')}|${s.memo}|${st.data.opts.off.join(',')}` : '';
+        const k = s ? `${s.cls}|${s.no}|${s.has.join(',')}|${s.memo}|${s.put.map(h => h.id)}|${st.data.opts.off.join(',')}` : '';
         if (k === sideKey) return;
         sideKey = k;
         if (!s || getComputedStyle(side).display === 'none') { clear(side); sideKey = ''; return; }
@@ -288,6 +307,9 @@ export function openSeteuk({ subject, year, term }) {
                 el('span.grow'),
                 s.stale ? el('span.pill.warn', { title: '쓴 뒤에 근거 자료나 메모가 바뀌었어요' }, '자료 바뀜') : null,
                 s.edited ? el('span.pill.ok', '선생님이 고침') : null),
+            s.held.map(h => heldBox(s, h)),
+            s.put.map(h => el('div.sk-row', el('span.small.muted', `「${h.name}」 이름으로 쓴 글(${h.title})을 이 학생 근거로 넣었어요`),
+                el('button.linkbtn.small', { type: 'button', onclick: () => putHeld(h, null) }, '빼기'))),
             ta,
             el('div.sk-row', count, el('span.grow'),
                 s.model && s.text ? el('span.small.muted', `AI ${s.model}${s.at ? ` · ${s.at.slice(5, 16).replace('T', ' ')}` : ''}`) : null),

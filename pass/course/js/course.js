@@ -19,11 +19,11 @@ function friendly(e, fallback) {
 
 export const seatKey = (h) => `td-course:seat:${h.p}:${h.e}`;
 
-// h: parseHash 결과. env: {fetch, storage, now, hosts} — 시험에서 가짜를 넣는 자리
+// h: parseHash 결과. env: {fetch, storage, now, mono, hosts} — 시험에서 가짜를 넣는 자리
 export function openCourse(h, env = {}) {
     const storage = env.storage === undefined ? (typeof localStorage !== 'undefined' ? localStorage : null) : env.storage;
     const client = createClient({ apiKey: h.k, projectId: h.p, ...(env.hosts ? { hosts: env.hosts } : {}) },
-        { fetch: env.fetch, storage, now: env.now, authKey: `td-course:auth:v1:${h.p}` });
+        { fetch: env.fetch, storage, now: env.now, mono: env.mono, authKey: `td-course:auth:v1:${h.p}` });
     const rel = `courses/${h.e}`;
     let code = '';
     let meta = null;
@@ -36,6 +36,7 @@ export function openCourse(h, env = {}) {
         client,
         get code() { return code; },
         get meta() { return meta; },
+        now: () => client.serverNow(),   // 마감은 서버 시각으로 봄(기기 시계가 틀려도 막히거나 열리지 않게)
         savedCode() { try { return (storage && storage.getItem(seatKey(h))) || ''; } catch (e) { return ''; } },
         // → {meta, seat}
         async enter(c) {
@@ -43,7 +44,7 @@ export function openCourse(h, env = {}) {
             code = c;
             try {
                 await client.ensureAuth();
-                meta = await client.get(rel);
+                meta = await client.getTimed(rel);
                 if (!meta) throw new CourseError(ENTER_FAIL, 'notfound');
                 // 이 기기가 전에 들어간 코드면 바로 읽고, 처음이면 빈 자리를 이 기기 것으로 차지(규칙: 빈 자리·열린 신청만).
                 // 순서를 이렇게 해야 막힘(403)이 한 번도 안 남(브라우저 오류 줄 없이).
@@ -70,7 +71,8 @@ export function openCourse(h, env = {}) {
         async submit(sel) {
             try {
                 const old = await readSeat();
-                const why = lockReason(meta, old);
+                // 오래 열어 둔 화면일 수 있어 신청 상태·서버 시각을 다시 받아 봄(그사이 마감됐거나 마감을 늦췄을 수 있음)
+                const why = lockReason(await client.getTimed(rel) || meta, old, client.serverNow());
                 if (why) throw new CourseError(why, 'locked');
                 if (!check(meta, old.grade, sel).ok) throw new CourseError('그룹마다 고를 과목 수를 맞춰 주세요.', 'groups');
                 await client.commit([makeWrite(client.docName(`${rel}/seats/${code}`), choiceData(old, sel, SERVER), { merge: true })]);
@@ -80,7 +82,7 @@ export function openCourse(h, env = {}) {
             }
         },
         async refresh() {
-            meta = await client.get(rel);
+            meta = await client.getTimed(rel);
             return { meta, seat: await readSeat() };
         },
         // [끝내기]: 이 기기에서 로그인·코드를 지움(같은 기기를 다른 학생이 쓸 때). 낸 과목은 그대로.

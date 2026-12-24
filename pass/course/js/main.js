@@ -47,7 +47,7 @@ function show(meta, seat) {
     let sel = [...(seat.sel || [])];
     let saved = [...(seat.sel || [])];
     let busy = false;
-    const why = lockReason(meta, seat);
+    const why = lockReason(meta, seat, course.now());
     const keep = new Set(seat.keep || []);
     const groupsBox = h('div');
     const msg = h('p', { class: 'c-bar-msg', role: 'status', 'aria-live': 'polite' });

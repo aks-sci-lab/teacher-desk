@@ -167,6 +167,58 @@ class SeteukTests(unittest.TestCase):
         for label, want in (("1 김가온", "김가온"), ("01번 김가온", "김가온"), ("김가온", "김가온"), ("12 이하늘", "12 이하늘"), (None, "")):
             self.assertEqual(seteuk._label_name(label, 1), want)
 
+    # ---- 학번을 잘못 쓴 학생 글(12-25)
+    def _put(self, subs):
+        seteuk_src._store(self.db, self.sub, 2026, 2, "selfweb", "f1234567", "학기 자기 평가서", seteuk_src.self_rows(subs, 1))
+
+    def _st(self, no, cls="1-1"):
+        return seteuk.student(self.db, self.sub, 2026, 2, cls, no)
+
+    def _text(self, no):
+        return seteuk.preview(self.db, self.sub, 2026, 2, "1-1", no)["text"]
+
+    def test_wrong_number_is_held_not_mixed(self):
+        # 이하늘(2번)이 학번을 1번으로 잘못 쓰고 김가온보다 길게 다 냄 → 김가온 글은 남고 이하늘 글은 멈춤
+        wrong = {"cls": "1-1", "no": 1, "name": "이 하늘", "ar1": "화학", "fin": True, "a": {"a12": "잘못 붙을 뻔한 긴 글 " * 20}}
+        self._put([SELF_SUBS[0], wrong])
+        s = self._st(1)
+        self.assertEqual([h["name"] for h in s["held"]], ["이 하늘"])
+        self.assertEqual(s["held"][0]["to"], {"cls": "1-1", "no": 2})   # 채점 앱 답안지 이름으로 원래 번호를 찾음
+        self.assertIn("운동량 보존", self._text(1))
+        self.assertNotIn("잘못 붙을 뻔한", self._text(1))
+        src = seteuk.board(self.db, self.sub, 2026, 2)["sources"][-1]
+        self.assertEqual((src["count"], src["held"]), (1, 1))
+        # 선생님이 원래 학생에게 넣음 → 다시 불러와도 그대로 → 되돌리기
+        hid = s["held"][0]["id"]
+        seteuk.save_opts(self.db, self.sub, 2026, 2, {"who": {hid: "1-1|2"}})
+        self._put([SELF_SUBS[0], wrong])
+        self.assertIn("잘못 붙을 뻔한", self._text(2))
+        self.assertEqual((self._st(1)["held"], [p["name"] for p in self._st(2)["put"]]), ([], ["이 하늘"]))
+        self.assertNotIn("하늘", self._text(2))   # 넣은 글도 이름은 가림
+        seteuk.save_opts(self.db, self.sub, 2026, 2, {"who": {hid: ""}})
+        self.assertEqual(len(self._st(1)["held"]), 1)
+
+    def test_only_wrong_name_is_shown_and_can_be_accepted(self):
+        self._put([{"cls": "1-1", "no": 1, "name": "박나래", "a": {"a0": "박나래가 쓴 소감"}}])
+        s = self._st(1)
+        self.assertNotIn("박나래가 쓴 소감", self._text(1))
+        self.assertIsNone(s["held"][0]["to"])
+        seteuk.save_opts(self.db, self.sub, 2026, 2, {"who": {s["held"][0]["id"]: "1-1|1"}})
+        self.assertIn("쓴 소감", self._text(1))
+
+    def test_roster_name_wins_and_unknown_numbers(self):
+        rows = [{"id": "10109", "g": 1, "ban": 1, "no": 9, "name": "박나래"}]
+        examstore.apply(self.db, self.dir, "essay-grader", "k", [{"op": "put", "key": "ROSTER", "value": rows}])
+        sub = lambda no, name, t: {"cls": "1-1", "no": no, "name": name, "a": {"a0": t}}   # noqa: E731
+        self._put([sub(9, "김새별", "가"), sub(8, "정한결", "나"), sub(7, "한별", "다"), sub(7, "두별", "라"), sub(6, "", "마")])
+        self.assertEqual(self._st(9)["name"], "박나래")
+        self.assertEqual(len(self._st(9)["held"]), 1)          # 명렬과 다름
+        self.assertEqual(len(self._st(8)["has"]), 1)           # 견줄 이름이 없고 하나뿐 → 그대로
+        self.assertEqual((len(self._st(7)["held"]), self._st(7)["has"]), (2, []))   # 한 번호에 두 이름 → 모두 확인
+        self.assertEqual(len(self._st(6)["has"]), 1)           # 이름을 안 적은 글은 전처럼
+        with self.assertRaises(seteuk.SeteukError):
+            seteuk.write(self.db, {}, self.sub, 2026, 2, "1-1", 7, ask=self.ask(["x"]))
+
     def test_neis_bytes(self):
         self.assertEqual(seteuk.neis_bytes("가나 a1."), 10)
         self.assertEqual(seteuk.neis_bytes("가\n나"), 8)
@@ -239,6 +291,11 @@ class SrcTests(unittest.TestCase):
         self.assertEqual((a["cls"], a["no"], a["name"]), ("1-1", 1, "김가온"))
         self.assertEqual(a["lines"], [["영역", "물리"], ["새로 알게 된 내용", "운동량"], ["한 학기 수업 소감", "재미있었다"],
                                       ["영역", "화학"], ["새로 알게 된 내용", "산화 환원"]])
+
+    def test_csv_same_number_different_names_not_merged(self):
+        data = "반,번호,이름,소감\n1-1,1,김가온,가\n1-1,1,이하늘,나\n".encode("utf-8")
+        self.assertEqual([(r["name"], r["lines"]) for r in seteuk_src.parse_table("x.csv", data, 1)],
+                         [("김가온", [["소감", "가"]]), ("이하늘", [["소감", "나"]])])
 
     def test_cp949_csv_with_student_id(self):
         data = "학번,성명,관찰 기록,점수\n10315,김가온,토의를 정리함,18\n,,빈 줄,\n".encode("cp949")

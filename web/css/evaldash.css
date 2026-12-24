@@ -121,6 +121,9 @@
 .sk-has, .sk-basis { display: flex; flex-wrap: wrap; gap: var(--sp-1); align-items: baseline; }
 .sk-basis small { font-weight: 500; }
 .sk-text { width: 100%; min-height: 10em; resize: vertical; line-height: 1.65; font-size: var(--t-md); }
+.sk-held { display: flex; flex-direction: column; gap: var(--sp-1); background: var(--warn-soft); border-radius: var(--r-sm); padding: var(--sp-2) var(--sp-3); }
+.sk-held p { margin: 0; }
+.sk-stu.held small { color: var(--warn); }
 .sk-row { display: flex; align-items: center; gap: var(--sp-2); flex-wrap: wrap; }
 .sk-count { font-size: var(--t-sm); color: var(--muted); font-variant-numeric: tabular-nums; }
 .sk-count.over { color: var(--danger); font-weight: 700; }

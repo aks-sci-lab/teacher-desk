@@ -58,37 +58,24 @@ export const clsSort = (a, b) => { const x = a.split('-').map(Number), y = b.spl
 // 다음 영역 고르기: 이미 고른 첫 영역은 못 고름
 export const areaChoices = (d, i) => AREAS.filter((a) => i === 1 || a !== d.ar1);
 
-// ---- 붙여넣기 검사(선생님 12-09: 의심되면 경고하고 그 칸은 저장 안 함, 검사는 '단어(띄어쓰기) 단위') ----
-// 한 번의 입력으로 띄어쓰기를 사이에 둔 단어가 두 개 넘게 한꺼번에 들어오면 붙여넣기로 본다.
-// 자판으로 치는 글·한글 조합·자동 완성(한 단어 + 띄어쓰기)은 한 번에 한 단어라 걸리지 않는다.
-// 붙여넣기·끌어 놓기 자체는 화면에서 먼저 막고, 그래도 들어오면 여기서 센다.
-export function inserted(before, after) {
-    const a = String(before || ''), b = String(after || '');
-    let i = 0;
-    while (i < a.length && i < b.length && a[i] === b[i]) i++;
-    let j = 0;
-    while (j < a.length - i && j < b.length - i && a[a.length - 1 - j] === b[b.length - 1 - j]) j++;
-    return b.slice(i, b.length - j);
-}
-export const wordCount = (s) => String(s || '').split(/\s+/).filter(Boolean).length;
-
-export function newMeter() { return { bad: 0, words: 0, ms: 0, last: 0 }; }
-
-// 글이 바뀔 때마다 부름 → 이번 입력이 의심스러우면 true
-export function meterInput(m, now, before, after, inputType = '') {
-    if (m.last) m.ms += Math.min(Math.max(now - m.last, 0), 4000);   // 칸에 쓴 시간(손 놓은 시간은 4초까지만) — 선생님 참고용
+// ---- 붙여넣기 막기(선생님 12-09: 검사는 '단어(띄어쓰기) 단위') ----
+// 막고 되돌리는 일은 평가 학생 페이지와 같은 ../../eval/js/guard.js guardPaste 하나가 함: 붙인 글만 안 들어가고 앞에 손으로 쓴 글은 그대로.
+// (2026-12-25 전에는 한 번이라도 걸리면 [저장하고 다음]에서 칸을 통째로 지워, 막힌 뒤 손으로 쓴 글까지 사라졌음)
+// 여기서는 막힌 횟수(bad)와 칸에 쓴 시간(ms)만 셈 — 선생님 참고용.
+export function newMeter() { return { bad: 0, ms: 0, last: 0 }; }
+export function meterTick(m, now) {
+    if (m.last) m.ms += Math.min(Math.max(now - m.last, 0), 4000);   // 손 놓은 시간은 4초까지만
     m.last = now;
-    const chunk = inserted(before, after);
-    const n = wordCount(chunk);
-    m.words = Math.max(m.words, n);
-    const bad = /^insertFrom(Paste|Drop|PasteAsQuotation|YankRing)/.test(inputType) || n >= 2;
-    if (bad) m.bad += 1;
-    return bad;
 }
 
-// → 의심 까닭(글) 또는 ''
-export function suspicious(m) {
-    return m.bad ? `여러 단어가 한꺼번에 들어왔어요(붙여넣기로 보여요).` : '';
+// 저장한 칸을 [고치기]로 고치다 저장하지 않고 닫은 글(이 기기에만). base = 고치기 시작할 때 저장돼 있던 글 —
+// 그 뒤 다른 글이 저장됐으면(다른 기기 등) 옛 글이라 쓰지 않음(null)
+export const packFix = (base, text) => JSON.stringify({ base, text });
+export function readFix(raw, saved) {
+    try {
+        const d = JSON.parse(raw || 'null');
+        return d && typeof d.text === 'string' && d.base === saved && d.text !== saved ? d.text : null;
+    } catch (e) { return null; }
 }
 
 // 같은 학생(반·번호·이름)이 여러 번 냈으면 마지막 것만(n = 횟수). 같은 반·번호에 다른 이름이 있으면 dup = 이름 수(선생님 화면 표시)
