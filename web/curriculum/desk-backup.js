@@ -165,7 +165,9 @@
     const work = hasWork();
     const sync = readSync();
     if (!cur) { if (work) sendBackup({ force: true }); return; }
-    if (!work) {
+    // 빈 창: PC 자료를 받는다(이 창은 빈 자료를 보내지 않음). 단, PC 와 맞춘 뒤 이 창에서 고친 것이 있으면 일부러 비운 것이므로
+    // PC 의 옛 자료로 되살리지 않는다(지운 편제표는 몇 초 뒤 변경 이력에 남고, 그때 이력과 함께 PC 로 간다).
+    if (!work && !(sync && local > sync.local)) {
       if (!opening && !sync) return;
       await restoreFromPc(cur.name, { confirmed: true, version: cur.version, quiet: true });
       return;
