@@ -23,6 +23,7 @@ BOOK_ID = re.compile(r"[0-9a-f]{16}")
 SAVE_EVERY = 20
 MAX_PICK = 80          # 차시 하나에 고를 수 있는 쪽
 MAX_PAGES = 2000
+MAX_NO = 1500          # 책에 찍힌 번호로 볼 가장 큰 수(단원별로 나뉜 PDF 는 58쪽짜리가 68쪽부터 시작하기도 함)
 TOC_LOOK = 30          # 차례는 앞에서 이만큼만 찾음
 FIX_WEIGHT = 1000      # 선생님이 고친 쪽 번호는 앱이 찾은 것보다 늘 앞섬
 SHIFT_COST = 3         # 쪽 차이가 바뀌었다고 보려면 새 차이가 이보다 많이 맞아야 함
@@ -52,8 +53,8 @@ def labels(texts, total, fixes=None):
     """쪽마다 책에 찍힌 번호(모르면 None). texts: {쪽: 글}, fixes: {쪽: 선생님이 고친 번호}.
     한 쪽만 보면 식·문제 번호와 헷갈리므로 '쪽 - 번호' 차이가 이어지는 쪽끼리 같은 것을 고른다(별지가 끼면 차이가 바뀜)."""
     fixes = fixes or {}
-    seen = {p: {p - n for n in _edge_numbers(t)} for p, t in texts.items() if 1 <= p <= total}
-    votes = Counter(d for s in seen.values() for d in s if d > -total)
+    seen = {p: {p - n for n in _edge_numbers(t) if n <= MAX_NO} for p, t in texts.items() if 1 <= p <= total}
+    votes = Counter(d for s in seen.values() for d in s)
     states = [d for d, n in votes.most_common(12) if n >= 3]
     states += [d for d in dict.fromkeys(p - n for p, n in fixes.items()) if d not in states]
     if not states:
@@ -125,7 +126,7 @@ def toc(texts, total):
             unit, sub = title, ""
         elif mid and no is None:
             sub = title
-        if no and no <= total and len(title) > 1:
+        if no and no <= MAX_NO and len(title) > 1:
             out.append({"title": title, "unit": "" if big else unit, "sub": sub, "no": no})
     # 두 단으로 짠 차례는 글 순서가 뒤섞임 → 찍힌 번호 차례로
     return sorted(out, key=lambda x: x["no"]) if len(out) >= 3 else []
@@ -138,7 +139,7 @@ def sections(texts, total, nos, marks=()):
         if n:
             where.setdefault(n, p)
     rows = [{**r, "first": where[r["no"]]} for r in toc(texts, total) if r["no"] in where]
-    if len(rows) < 3:
+    if not rows or (len(rows) < 3 and marks):   # 나뉜 PDF 에는 차례의 소단원 가운데 한둘만 들어 있을 수 있음
         rows = [{"title": m["title"], "unit": m.get("unit", ""), "sub": "", "first": m["page"]} for m in marks]
     out = []
     for i, r in enumerate(rows):
