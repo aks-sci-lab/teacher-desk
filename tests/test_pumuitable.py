@@ -37,6 +37,22 @@ class ReadTableTests(unittest.TestCase):
         self.assertEqual(short(r["rows"]), [("자석", "개", 3, 900)])
         self.assertEqual(short(pumui.read_table("품명\t수량\t단가\n자석\t3\t₩1,200")["rows"]), [("자석", "개", 3, 1200)])
 
+    def test_tax_column_goes_into_price(self):
+        """세액이 따로 적힌 견적서: 세액이 빠진 금액으로 말없이 담기던 것 (12-25 검증)."""
+        r = pumui.read_table("품명\t규격\t수량\t공급가액\t세액\t합계\n비커\t250mL\t2\t10,000\t1,000\t11,000\n온도계\t알코올\t4\t20,000\t2,000\t22,000\n합계\t\t\t30,000\t3,000\t33,000")
+        self.assertEqual(short(r["rows"]), [("비커", "개", 2, 5500), ("온도계", "개", 4, 5500)])
+        self.assertEqual(len(r["warn"]), 1)
+        self.assertIn("세액 3,000원", r["warn"][0])
+        r = pumui.read_table("번호\t품명\t규격\t단위\t수량\t단가\t공급가액\t세액\n1\t비커\t250mL\t개\t2\t5,000\t10,000\t1,000\n합계\t\t\t\t\t\t10,000\t1,000")
+        self.assertEqual((short(r["rows"]), len(r["warn"]), r["ask"]), ([("비커", "개", 2, 5500)], 1, []))
+        r = pumui.read_table("품명\t수량\t단가\t금액\t세액\n비커\t3\t1,000\t3,000\t100")   # 나누어떨어지지 않으면 확인 표시
+        self.assertIn("3,100원", r["rows"][0]["check"])
+        r = pumui.read_table("품명\t수량\t단가\t세액\t합계\n비커\t2\t5,500\t1,000\t11,000")   # 단가가 이미 세금 포함
+        self.assertEqual((short(r["rows"]), r["warn"]), ([("비커", "개", 2, 5500)], []))
+        r = pumui.read_table("품명\t수량\t단가\t공급가액\t세액\n책\t2\t5,000\t10,000\t0")   # 면세
+        self.assertEqual((short(r["rows"]), r["warn"]), ([("책", "개", 2, 5000)], []))
+        self.assertIn("부가세", pumui.read_table("품명\t수량\t단가\n비커\t1\t1000\n부 가 세\t\t100")["rows"][1]["check"])
+
     def test_unknown_columns_are_asked_not_guessed(self):
         text = "품명\t수량\t정가\t할인가\n자석\t3\t1,000\t900"
         r = pumui.read_table(text)
