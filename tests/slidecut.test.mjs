@@ -1,7 +1,7 @@
 // 교과서 그림 잘라 넣기 (web/js/slides/cutmath.js): 쪽·이름표 찾기, 둘레 다듬기, 글자 크기. 글은 지어낸 것
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { pageFor, captionAt, twins, boxOf, pull, trim, letterSize, whiteOut } from '../web/js/slides/cutmath.js';
+import { pageFor, captionAt, twins, boxOf, pull, trim, letterSize, shave, whiteOut } from '../web/js/slides/cutmath.js';
 import { drawSlide } from '../web/js/slides/draw.js';
 import { Node } from './fake_dom.mjs';
 
@@ -41,6 +41,16 @@ test('둘레의 흰 자리만 다듬음', () => {
     assert.deepEqual(trim([0, 0, 0.5, 0.5], { data, width, height }), [0, 0, 0.5, 0.5]);
     for (let y = 40; y < 60; y++) for (let x = 20; x < 80; x++) data[(y * width + x) * 4] = 0;
     assert.deepEqual(trim([0, 0, 0.5, 0.5], { data, width, height }).map(n => +n.toFixed(3)), [0.09, 0.19, 0.41, 0.31]);
+});
+
+test('대강 끌어 함께 들어온 본문 줄은 빼고, 그림 속 글자와 설명 줄은 둠', () => {
+    const body = t => word('가'.repeat(60), 50, t), items = [body(100), body(115), word('문단 끝', 50, 130), word('물체', 100, 200, 7), word('그림 1-1 볼록 렌즈가 만드는 상이다'.repeat(2), 60, 300, 7), body(330), body(345)];
+    const page = { width: 500, height: 1000, items };
+    const got = shave([0.1, 0.105, 0.9, 0.35], page).map(n => Math.round(n * 1000));
+    assert.deepEqual(got, [100, 143, 900, 329]);
+    assert.deepEqual(shave([0.1, 0.15, 0.9, 0.32], page), [0.1, 0.15, 0.9, 0.32]);   // 본문이 안 걸림
+    assert.deepEqual(shave([0.1, 0.1, 0.9, 0.145], page), [0.1, 0.1, 0.9, 0.145]);   // 글만 고른 것은 끈 그대로
+    assert.deepEqual(shave([0, 0, 1, 1], { ...page, items: [] }), [0, 0, 1, 1]);
 });
 
 test('놓인 크기에서 글자가 몇 px 인지', () => {

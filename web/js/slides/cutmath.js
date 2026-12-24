@@ -12,10 +12,8 @@ export function pageFor(fig, picked, nos) {
     return picked.find(p => fig.page != null && nos[p - 1] === fig.page) ?? picked[0];
 }
 
-// 그림 설명 줄 찾기: 이름으로 시작하는 줄 가운데 글자가 가장 작은 것(본문 문장은 글자가 큼). items: pageItems. → [왼, 위, 오른, 아래](pt) 또는 null
-export function captionAt(items, ref) {
-    const want = noPart(bare(ref));
-    if (!/\d/.test(want)) return null;
+// 높이가 같고 가까운 글 조각을 한 줄로
+function linesOf(items) {
     const lines = [];
     for (const x of items) {
         if (!x.str.trim()) continue;
@@ -23,7 +21,14 @@ export function captionAt(items, ref) {
         if (!line) lines.push({ ...x });
         else Object.assign(line, { str: line.str + x.str, r: Math.max(line.r, x.r), t: Math.min(line.t, x.t) });
     }
-    const hit = lines.filter(n => { const s = bare(n.str); return s.startsWith(want) && !/^\d/.test(s.slice(want.length)); }).sort((a, b) => (a.b - a.t) - (b.b - b.t))[0];
+    return lines;
+}
+
+// 그림 설명 줄 찾기: 이름으로 시작하는 줄 가운데 글자가 가장 작은 것(본문 문장은 글자가 큼). items: pageItems. → [왼, 위, 오른, 아래](pt) 또는 null
+export function captionAt(items, ref) {
+    const want = noPart(bare(ref));
+    if (!/\d/.test(want)) return null;
+    const hit = linesOf(items).filter(n => { const s = bare(n.str); return s.startsWith(want) && !/^\d/.test(s.slice(want.length)); }).sort((a, b) => (a.b - a.t) - (b.b - b.t))[0];
     return hit ? [hit.l, hit.t, hit.r, hit.b] : null;
 }
 
@@ -40,6 +45,21 @@ export function boxOf([x, y], [u, v]) {
 export function pull(box, corner, [x, y]) {
     const [l, t, r, b] = box, min = 0.02;
     return [corner[0] === 'l' ? Math.min(x, r - min) : l, corner[1] === 't' ? Math.min(y, b - min) : t, corner[0] === 'r' ? Math.max(x, l + min) : r, corner[1] === 'b' ? Math.max(y, t + min) : b];
+}
+
+// 대강 끌면 위아래에 함께 들어오는 본문 줄을 뺌. 상자가 거의 사라지면 끈 그대로.
+// 본문: 그 쪽에서 가장 흔한 글자 크기이고 상자 너비의 40% 이상 걸친 줄, 그리고 그 줄과 붙어 같은 자리에서 시작하는 짧은 줄(문단의 끝줄)
+export function shave(box, { width, height, items }) {
+    const sizes = items.filter(x => x.str.trim()).flatMap(x => Array(x.str.length).fill(x.b - x.t)).sort((a, b) => a - b), body = sizes[sizes.length >> 1];
+    if (!body) return box;
+    const l = box[0] * width, r = box[2] * width, near = 1.5 * body, tail = 0.3 * body;   // tail: 글줄(b) 아래로 내려오는 획
+    const same = linesOf(items).filter(n => Math.abs(n.b - n.t - body) < body * 0.15).sort((x, y) => x.t - y.t);
+    const wide = same.filter(n => Math.min(n.r, r) - Math.max(n.l, l) >= (r - l) * 0.4);
+    const lines = same.filter(n => wide.some(w => w === n || (Math.abs(w.l - n.l) < 2 * body && Math.min(Math.abs(n.t - w.b), Math.abs(w.t - n.b)) < body)));
+    let t = box[1] * height, b = box[3] * height;
+    for (const n of lines) if (n.b + tail > t && n.t - t < near && n.t < b) t = n.b + tail;
+    for (const n of lines.reverse()) if (n.t < b && b - n.b < near && n.b > t) b = n.t - 1;
+    return b - t < 3 * body ? box : [box[0], t / height, box[2], b / height];
 }
 
 // 둘레의 흰 줄을 버리고 조금(1.5%)만 남긴 상자. px: 그 상자를 그린 { data, width, height }. 모두 희거나 바탕이 색이면 그대로

@@ -89,6 +89,37 @@ td.lp-c.on { background: var(--accent-soft); }
 .lp-d:has(small + small) { min-height: 40px; }   /* 건너뜀 / 다음 두 줄 */
 .lp-d:active { scale: .97; }
 
+/* 학기 지도 띠 (lessonmap.js): 가로 차시·평가, 세로 반 */
+.lp-map { flex: none; position: relative; overflow-x: auto; padding: var(--sp-2) var(--sp-3); border-radius: var(--r-lg); background: var(--surface); }
+.lp-map.off { padding: 0 var(--sp-3); }
+.lp-map-g { display: grid; gap: 3px; align-items: center; }
+.lp-map button { border: 0; background: none; font: inherit; color: inherit; cursor: pointer; padding: 0; }
+.lp-map button:focus-visible { outline: none; box-shadow: var(--focus-ring); border-radius: var(--r-sm); }
+.lp-map .lp-map-t { display: inline-flex; align-items: center; gap: 2px; min-height: var(--hit-min); padding-right: var(--sp-2); font-size: var(--t-sm); font-weight: 700; white-space: nowrap; }
+.lp-map-u { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: var(--t-sm); font-weight: 600; border-bottom: 1px solid var(--line); }
+.lp-map .lp-map-n { min-width: 0; height: 22px; justify-content: center; text-align: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border-radius: var(--r-sm); color: var(--muted); font-size: var(--t-sm); font-variant-numeric: tabular-nums; }
+.lp-map .lp-map-n:hover { background: var(--accent-soft); color: var(--accent); }
+.lp-map .lp-map-n.in { background: var(--surface-2); color: var(--ink); }
+.lp-map .lp-map-n.ev { background: var(--accent-soft); color: var(--accent); font-weight: 700; cursor: grab; }
+.lp-map .lp-map-n.lp-dragging { opacity: .45; }
+.lp-map .lp-map-n.lp-drop-before { box-shadow: -2px 0 0 var(--accent); }
+.lp-map .lp-map-n.lp-drop-after { box-shadow: 2px 0 0 var(--accent); }
+.lp-map .lp-map-k { height: 16px; text-align: left; font-size: var(--t-sm); line-height: 16px; color: var(--muted); }
+.lp-map button.lp-map-k.on { color: var(--accent); font-weight: 700; }
+.lp-map i { box-sizing: border-box; height: 12px; border-radius: 3px; background: var(--surface-2); cursor: pointer; font-style: normal; }
+.lp-map i.done { background: color-mix(in srgb, var(--ok) 45%, var(--surface)); }
+.lp-map i.next { background: var(--surface); border: 2px solid var(--accent); }
+.lp-map i.ev:not(:empty) { display: flex; align-items: center; justify-content: center; height: 16px; background: none; font-size: var(--t-sm); line-height: 1; color: var(--muted); overflow: hidden; }
+.lp-map i.ev.seen { color: var(--ok); font-weight: 700; }
+.lp-map i.ev:not(:empty).next { background: var(--surface); }
+@media (max-height: 720px) {   /* 노트북: 아래 진도표가 더 보이게 촘촘히 */
+    .lp-map { padding-block: var(--sp-1); }
+    .lp-map-g { row-gap: 1px; }
+    .lp-map .lp-map-k, .lp-map i.ev:not(:empty) { height: 14px; line-height: 14px; }
+    .lp-map i { height: 10px; }
+}
+.lp-table tr.lp-found td { background: var(--accent-soft); transition: background-color var(--dur-press) var(--ease-out); }
+
 /* 평가 줄 (평가계획서에서 온 지필·수행, lesson-evals.js): 차시 줄과 옅은 바탕으로 구분 */
 .lp-table tr.lp-ev td { background: var(--surface-2); }
 .lp-table tr.lp-ev td.lp-c.on { background: var(--accent-soft); }

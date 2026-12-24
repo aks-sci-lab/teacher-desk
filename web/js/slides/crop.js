@@ -5,7 +5,7 @@ import { icon } from '../icons.js';
 import { el, clear, toast, guarded, loadingState, errorState } from '../ui.js';
 import { openPdf, pageCanvas, pageRegion, pageItems } from '../pdfscan.js';
 import { openBook } from './book.js';
-import { boxOf, captionAt, isHole, letterSize, pageFor, pull, trim, twins, whiteOut } from './cutmath.js';
+import { boxOf, captionAt, isHole, letterSize, pageFor, pull, shave, trim, twins, whiteOut } from './cutmath.js';
 
 const LONG = 1600, SEEN = 1500, SMALL = 24;   // 자른 그림·보이는 쪽의 긴 변(px), 이보다 작게 보이는 글자는 알림
 const NEW = '\0new';                          // 아직 저장하지 않은 그림의 이름
@@ -85,7 +85,7 @@ export class Crop {
         const p = this.page, i = this.pages.indexOf(p), side = (n, label) => el('button.btn.small', { type: 'button', disabled: !this.pages[i + n], onclick: () => { this.page = this.pages[i + n]; this.cut = null; this.preview(); this.paint(); } }, label);
         this.face = el('div.cr-face');
         this.layer = el('div.cr-layer');
-        this.say = el('p.cr-say', '그림 둘레를 끌어 주세요. 둘레의 흰 자리는 앱이 다듬어요');
+        this.say = el('p.cr-say', '그림 둘레를 끌어 주세요. 둘레의 흰 자리와 본문 줄은 앱이 다듬어요');
         this.go = el('button.btn.primary', { type: 'button', disabled: true, onclick: guarded(() => this.put()) }, '넣기');
         this.paper = el('div.cr-paper', el('div.mk-paper', this.face, this.layer));
         clear(this.box, this.head(),
@@ -154,6 +154,7 @@ export class Crop {
     // 끈 자리를 크게 그려 가운데 장에 보임(아직 저장 전)
     async take(box, tidy) {
         const p = this.page, id = this.id, turn = this.turn = (this.turn || 0) + 1, cover = this.hidden(p);
+        if (tidy && this.texts.get(p)) box = shave(box, this.texts.get(p));
         this.frame(box);
         const draw = async b => whiteOut(await pageRegion(this.doc, p, b, LONG), cover, b);
         let canvas = await draw(box);
