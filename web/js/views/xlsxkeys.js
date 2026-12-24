@@ -50,6 +50,22 @@ export function xlsxSaveKey(ed) {
     document.addEventListener('keydown', onKey, true);
 }
 
+// 막대 단추·시트 탭·크기 고르기를 누른 뒤 글자와 방향키가 바로 표로 가게 (엑셀처럼, 12-25 기능 검증)
+// 창·색 판이 떴거나 다른 입력칸으로 갔으면 그대로. 글쇠(Tab·Enter)로 누른 단추는 자리를 지킴
+export function toGrid(ed) {
+    setTimeout(() => {
+        const at = document.activeElement;
+        if (ed.viewing || ed.editing || !ed.pane.isConnected || !ed.pane.offsetParent || document.querySelector('.modal')) return;
+        if (at === document.body || (at?.matches('button, select') && (ed.panel.contains(at) || ed.sheetBar.contains(at)))) ed.focusGrid();
+    }, 0);
+}
+export function backToGrid(ed) {
+    const back = e => {
+        if (e.type === 'click' ? e.detail && e.target.closest('button') : e.target.matches('select')) toGrid(ed);
+    };
+    for (const box of [ed.panel, ed.sheetBar]) for (const type of ['click', 'change']) box.addEventListener(type, back);
+}
+
 // 칸 여러 개 한꺼번에 쓰기 (되돌리기 한 번). list: [{r, c, v, nf?}] — nf 는 옮겨 온 날짜·시각 칸의 형식('일반' 칸에만 줌). 줄·열이 모자라면 늘림. 잠금 칸은 건너뜀.
 export function writeCells(ed, list, { select = true, visibleOnly = false } = {}) {
     if (ed.viewing) { ed.viewHint(); return 0; }

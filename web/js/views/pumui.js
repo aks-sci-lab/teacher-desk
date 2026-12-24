@@ -98,11 +98,21 @@ function sellerChip(it) {
 function itemRow(it, i) {
     const row = el('li.pm-item', { dataset: { id: it.id } });
     row.classList.toggle('old', !!it.old);
-    const qty = el('span.pm-qty-n', String(it.qty));
+    const qty = el('input.pm-qty-n', { type: 'text', inputMode: 'numeric', value: String(it.qty), 'aria-label': '수량', autocomplete: 'off' });
+    qty.addEventListener('focus', () => qty.select());
+    qty.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); qty.blur(); } });
+    qty.addEventListener('change', guarded(async () => {
+        const n = num(qty.value);
+        qty.value = String(n >= 1 ? n : it.qty);
+        if (n < 1) return toast('수량은 1부터 적어 주세요', 'error');
+        if (n === it.qty) return;
+        it.qty = n;
+        await patchItem(it.id, { qty: n }, row);
+    }));
     const step = d => guarded(async () => {
         const n = Math.max(1, it.qty + d);
         if (n === it.qty) return;
-        it.qty = n; qty.textContent = String(n);
+        it.qty = n; qty.value = String(n);
         await patchItem(it.id, { qty: n }, row);
     });
     const grip = el('span.pm-grip', { title: '끌어서 순서 바꾸기', draggable: 'true', 'aria-hidden': 'true' }, '⋮⋮');
@@ -147,10 +157,11 @@ function itemRow(it, i) {
                 field('pm-spec', it.spec, '규격·옵션', v => patchItem(it.id, { spec: v }, row)),
                 sellerChip(it),
                 it.old ? el('span.pm-oldtag', { title: '가격은 담은 때 기준이에요. 원래 페이지에서 다시 확인해 주세요' }, '가격 7일 지남') : null)),
-        el('div.pm-qty', { title: '수량' },
+        el('div.pm-qtys', el('div.pm-qty', { title: '수량' },
             el('button.pm-step', { type: 'button', 'aria-label': '하나 줄이기', onclick: step(-1) }, '−'),
             qty,
             el('button.pm-step', { type: 'button', 'aria-label': '하나 늘리기', onclick: step(1) }, '+')),
+            field('pm-unit', it.unit, '단위', v => patchItem(it.id, { unit: v }, row), { label: '단위 (개·박스·권)' })),
         el('label.pm-price', el('span', '단가'), field('pm-price-in', it.price, '0', v => patchItem(it.id, { price: v }, row), { numeric: true, label: '단가' })),
         el('label.pm-ship', el('span', '배송비'), field('pm-ship-in', it.ship, '0', v => patchItem(it.id, { ship: v }, row), { numeric: true, label: '배송비' })),
         el('span.pm-amt', won(it.amount)),
@@ -364,7 +375,7 @@ function build() {
         el('div.pm-top', title, budget, el('label.pm-due', { title: '에듀파인 완료요구일자' }, '언제까지', due)),
         el('div.pm-grid',
             el('section.pm-left', { 'aria-label': '물건' },
-                el('div.pm-head', { 'aria-hidden': 'true' }, el('span'), el('span'), el('span', '품명 · 규격 · 판매처'), el('span', '수량'),
+                el('div.pm-head', { 'aria-hidden': 'true' }, el('span'), el('span'), el('span', '품명 · 규격 · 판매처'), el('span', '수량 · 단위'),
                     el('span', '단가'), el('span', '배송비'), el('span', '금액'), el('span')),
                 list,
                 addForm(),

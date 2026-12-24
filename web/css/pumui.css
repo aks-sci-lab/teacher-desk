@@ -16,7 +16,7 @@
 .pm-summary { flex: 1; min-height: 150px; resize: vertical; line-height: 1.6; }
 
 .pm-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--sp-1); }
-.pm-item, .pm-head { display: grid; grid-template-columns: 14px 1.4em minmax(0, 1fr) 104px 6.5em 5em 6.5em 28px; align-items: center; gap: var(--sp-2);
+.pm-item, .pm-head { display: grid; grid-template-columns: 14px 1.4em minmax(0, 1fr) 162px 6.5em 5em 6.5em 28px; align-items: center; gap: var(--sp-2);
     padding: var(--sp-2); background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-sm); }
 .pm-item.old { background: var(--warn-soft); }
 .pm-item.dragging { opacity: .5; }
@@ -38,7 +38,11 @@ button.pm-src:hover { background: var(--accent-soft); color: var(--accent); }
 .pm-qty { display: inline-flex; align-items: center; border: 1px solid var(--line); border-radius: var(--r-pill); overflow: hidden; }
 .pm-step { border: 0; background: var(--surface-2); width: 28px; height: 28px; cursor: pointer; font-size: var(--t-md); color: var(--ink); }
 .pm-step:hover { background: var(--accent-soft); }
-.pm-qty-n { min-width: 2.2em; text-align: center; font-variant-numeric: tabular-nums; }
+.pm-qtys { display: inline-flex; align-items: center; gap: var(--sp-1); }
+.pm-qtys input { min-width: 0; padding: 2px var(--sp-1); text-align: center; }
+.pm-qty input.pm-qty-n { width: 3em; border: 0; border-radius: 0; background: transparent; font-variant-numeric: tabular-nums; }
+.pm-qtys input.pm-unit { width: 3.6em; border-color: transparent; background: transparent; }
+.pm-qtys input.pm-unit:hover, .pm-qtys input.pm-unit:focus { border-color: var(--line); background: var(--surface); }
 .pm-price, .pm-ship { display: inline-flex; flex-direction: column; font-size: var(--t-sm); color: var(--muted); }
 .pm-price > span, .pm-ship > span { display: none; }   /* 넓은 창: 이름은 위 머리 줄에 한 번 */
 .pm-head { padding: 0 var(--sp-2); font-size: var(--t-sm); color: var(--muted); }
@@ -105,7 +109,7 @@ button.pm-src:hover { background: var(--accent-soft); color: var(--accent); }
     .pm-no { display: none; }
     .pm-grip { grid-area: grip; }
     .pm-main { grid-area: main; }
-    .pm-qty { grid-area: qty; justify-self: start; }
+    .pm-qtys { grid-area: qty; justify-self: start; }
     .pm-price { grid-area: price; }
     .pm-ship { grid-area: ship; justify-self: start; }
     .pm-amt { grid-area: amt; }
