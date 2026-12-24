@@ -190,3 +190,28 @@ test('쓰는 칸을 떠난 뒤 실패하면 받는 분 이름과 [다시 쓰기]
     assert.equal(opened, 1);
     assert.equal(draft.body, 'A');
 });
+
+test('앞 쪽지를 보내는 중에 누른 다음 쪽지는 차례를 기다렸다 보냄 (앞 것이 실패해도, 두 번 눌러도 한 번만)', async () => {
+    reset();
+    const draft = newDraft();
+    draft.to.push(GA);
+    const c = open(draft);
+    type(c.text(), 'A');
+    const first = later();
+    answer = first.p;
+    c.go().click();
+    await settle();
+    c.addPerson(HA);
+    type(c.text(), 'B');
+    c.go().click();
+    c.go().click();
+    await settle();
+    assert.equal(calls.length, 1, 'B 는 아직 안 감');
+    assert.match(c.status(), /앞 쪽지를 보낸 뒤/);
+    answer = { text: '보냈습니다.' };
+    first.no(new Error('멈춤'));
+    await settle();
+    assert.deepEqual(calls.map(x => [x.body, x.people[0].label]), [['A', GA.label], ['B', HA.label]]);
+    assert.equal(c.text().value, 'A', '못 보낸 앞 쪽지는 빈 칸으로 돌아옴');
+    assert.match(c.chips(), /김가온/);
+});

@@ -64,18 +64,20 @@ def _stale(db):
 
 
 def recent_people(db, limit=8):
-    """최근에 쪽지를 주고받은 선생님 이름 (새 것부터, 0.6.181 [✉ 쪽지로] 작은 창의 첫 줄)."""
-    from .. import extract
+    """최근에 쪽지를 주고받은 선생님 이름 (새 것부터, 0.6.181 [✉ 쪽지로] 작은 창의 첫 줄).
+    조직도의 이름과 바로 맞게 이름만('김교사(김교사)'·'(김교사)1234' → '김교사'), 여러 명에게 보낸 쪽지는 한 분씩."""
+    from .. import coolsend, extract
     out = []
     for r in db.query("SELECT body FROM items WHERE source IN ('cool', 'cool_sent') ORDER BY received_at DESC LIMIT 120"):
         text = (r["body"] or "").rstrip()
-        m = extract.P_MEMO_FROM.search(text) or extract.P_MEMO_TO.search(text)
-        who = m.group(1).strip() if m else ""
-        if who and who not in out:
-            out.append(who)
+        came, sent = extract.P_MEMO_FROM.search(text), extract.P_MEMO_TO.search(text)
+        raw = [came.group(1)] if came else re.split(r"[,;]", re.sub(r"\s*외\s*\d+\s*명\s*$", "", sent.group(1))) if sent else []
+        for who in map(coolsend.clean_name, raw):
+            if who and who not in out:
+                out.append(who)
         if len(out) >= limit:
             break
-    return out
+    return out[:limit]
 
 
 @api("GET", "/api/messenger/people")
