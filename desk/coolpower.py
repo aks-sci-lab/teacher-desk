@@ -27,7 +27,7 @@
 기억은 data/cool-power.json (이 PC 에만, 드라이브 동기화 안 함): 오늘 켰는지·껐는지, 찾은 실행 파일 위치.
 학교 쉬는 날에는 안 함(cool_power_skip_off_days, 기본 켬, 선생님 2026-12-03 "학사일정상 주말엔 끄고 필요하면 켤 수 있게"):
 - 주말, 그리고 학사일정에 전교가 쉬는 날(휴업일·공휴일·방학 등 — 주간 계획·수업 알림과 같은 낱말 판정
-  `timetable.day_note`)에는 켜지도 끄지도 않습니다. 학사일정을 안 가져왔으면 주말만 쉽니다.
+  `timetable.day_note`)에는 켜지도 끄지도 않습니다. 학사일정을 안 가져왔으면 주말과 공휴일만 쉽니다.
 - 한 학년만 쉬는 행사(현장체험학습 등)·확인이 필요한 날('maybe': 체육대회·고사 등)은 학교가 여는 날로 봅니다
   (건너뛰면 학교 가는 날 쿨메신저가 꺼져 있게 되므로 안전한 쪽).
 - [오늘만 켜기·끄기] 를 누르면 쉬는 날이어도 오늘 하루는 정한 시각대로 합니다 (방학 중 출근 등).
@@ -82,7 +82,7 @@ def _at(day, hhmm):
 
 
 def school_off(db, day):
-    """학교 쉬는 날이면 까닭(글), 여는 날이면 None. 주말 + 학사일정의 전교 쉬는 날 (학사일정이 없으면 주말만).
+    """학교 쉬는 날이면 까닭(글), 여는 날이면 None. 주말 + 공휴일 날짜표 + 학사일정의 전교 쉬는 날.
     낱말 판정은 주간 계획·수업 알림과 같은 `timetable.day_note` 를 씀 — 학년 0(어느 학년도 아님)으로 물어
     '3학년 현장체험학습' 처럼 학년이 적힌 행사는 빼고 전교 행사만 봄. 'maybe'(행사·고사 등)는 여는 날."""
     if day.weekday() >= 5:
@@ -90,10 +90,7 @@ def school_off(db, day):
     if db is None:
         return None
     from . import queries, timetable
-    evs = queries.school_day_events(db, day, day)
-    # '방학식'은 학교 가는 날 (day_note 의 '방학' 낱말에 걸리지 않게 이 판정에서만 뺌)
-    evs = {k: [t.replace("방학식", "식") for t in v] for k, v in evs.items()}
-    note = timetable.day_note(evs, day, 0)
+    note = timetable.day_note(queries.school_day_events(db, day, day), day, 0)
     if note and note["level"] == "off":
         return note["text"].strip()[:40] or "학사일정 쉬는 날"
     return None

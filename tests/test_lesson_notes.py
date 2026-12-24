@@ -26,6 +26,21 @@ class DayNoteTests(unittest.TestCase):
         self.assertIsNone(T.day_note({}, MON, 2))
         self.assertEqual(T.block_reason(self.evs("체육대회"), MON, 2, MON), "체육대회")   # 수업 교체는 예전처럼 막음
 
+    def test_holiday_names_and_table(self):
+        """학사일정에 이름만 적힌 공휴일, 아예 안 적힌 공휴일도 수업 없음 (12-25 점검 3·4)."""
+        day = date(2026, 11, 4)
+        note = lambda *texts: (T.day_note({day.isoformat(): list(texts)}, day, 2) or {}).get("level")   # noqa: E731
+        for text in ("설날", "추석", "신정", "부처님오신날", "석가탄신일", "근로자의 날", "3·1절", "3.1절", "설 연휴", "대체공휴일", "개교 기념일", "제9회 전국동시지방선거"):
+            self.assertEqual(note(text), "off", text)
+        for text in ("겨울방학식", "학생회장 선거", "추석 맞이 행사", "크리스마스 행사"):
+            self.assertEqual(note(text), "maybe", text)
+        self.assertIsNone(note("서울신정고 방문"))
+        for d in (date(2026, 9, 24), date(2027, 3, 1), date(2027, 1, 1)):
+            self.assertEqual(T.day_note({}, d, 2)["level"], "off")
+            self.assertEqual(T.day_note({d.isoformat(): ["체육대회", "1학년 진단검사"]}, d, 2)["level"], "off")
+            self.assertTrue(T.block_reason({}, d, 2, date(2026, 1, 5)))
+        self.assertIsNone(T.block_reason({}, date(2027, 3, 3), 2, date(2026, 1, 5)))
+
 
 class LessonNoteOutputTests(unittest.TestCase):
     def setUp(self):

@@ -43,6 +43,23 @@ def sample_xlsx(extra_fill=None):
 
 
 class ParseTests(unittest.TestCase):
+    def test_class_written_other_ways(self):
+        """반을 '203'·'2학년 3반' 으로 적은 시간표도 '2-3' 으로 읽음 (12-25 점검 7)."""
+        head = ["이름"] + [x for d in DAYS for x in (d, "")]
+        per = [""] + [1, 2] * 5
+        def sheet(cells):   # noqa: E306
+            rows = [head, per]
+            for name, a, b in cells:
+                rows += [[name, a, "", b] + [""] * 7, ["", "국어", "", "국어"] + [""] * 7]
+            return {"rows": rows, "merges": [(2 + i * 2, 0, 3 + i * 2, 0) for i in range(len(cells))]}
+        got = lambda cells: [[(l["cls"], l["subj"]) for l in t["lessons"].values()] for t in T.parse_sheet(sheet(cells))["teachers"]]   # noqa: E731
+        self.assertEqual(got([("김국어", 203, "210"), ("박영어", 301, "102")]),
+                         [[("2-3", "국어"), ("2-10", "국어")], [("3-1", "국어"), ("1-2", "국어")]])
+        self.assertEqual(got([("김국어", "2학년 3반", "2-4반")]), [[("2-3", "국어"), ("2-4", "국어")]])
+        # '2-3' 처럼 적는 시트의 '203' 은 교실 번호
+        self.assertEqual(got([("김국어", "2-3", "203")]), [[("2-3", "국어"), ("", "203 국어")]])
+        self.assertEqual(got([("김국어", "200", "745")]), [[("", "200 국어"), ("", "745 국어")]])
+
     def test_reads_teachers_lessons_and_locks(self):
         tt, sheets = T.parse_file(sample_xlsx())
         self.assertEqual(sheets, ["2학기 시간표"])
