@@ -117,6 +117,12 @@ def remove(db, path=None):
         return cur.rowcount
 
 
+def opened_since(db, ts):
+    """ts 뒤에 연 파일들의 업무 폴더 상대 경로 (자동 정리가 쓰고 있는 파일을 치우지 않게)."""
+    ensure_schema(db)
+    return {r["path"] for r in db.query("SELECT path FROM file_opened WHERE opened_at >= ?", (ts,))}
+
+
 def rename_path(db, old, new):
     """파일이 옮겨졌을 때 열어본 기록도 새 경로로 따라감."""
     ensure_schema(db)

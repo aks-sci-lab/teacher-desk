@@ -6,10 +6,10 @@ import time
 from datetime import datetime
 from pathlib import Path
 
-from . import cloudsync, fileorg, recentlinks, tidycool
+from . import cloudsync, fileopened, fileorg, recentlinks, tidycool
 from .config import tidy_on
 from .tidybase import (
-    AUTO_BATCH, AUTO_KEEP_DAYS, AUTO_META_DIRS, AUTO_META_SINCE, AUTO_SCAN, AUTO_SETTLE, INBOX_DIR, TidyError,
+    AUTO_BATCH, AUTO_KEEP_DAYS, AUTO_META_DIRS, AUTO_META_SINCE, AUTO_SCAN, AUTO_SETTLE, INBOX_DIR, OPEN_KEEP, TidyError,
     _dir, _free, _name, _root, _summary_cache, ensure_schema, listing,
 )
 from .tidydecide import NEW_DIR, Decider, ask_new_dir, needs_ask
@@ -172,10 +172,11 @@ class AutoTidy(TidyFileOps):
         known = self._known(root)
         cool = self.cool_sub(root)
         done = tidycool.handled(self.db) if cool else set()
+        using = fileopened.opened_since(self.db, now - OPEN_KEEP)
         out, still = [], {}
         for sub in self._watch(root):
             for rel, size, mtime in listing(root, sub, recursive=False):
-                if rel in known or now - mtime < AUTO_SETTLE:
+                if rel in known or rel in using or now - mtime < AUTO_SETTLE:
                     continue
                 if sub == cool and (_name(rel), size, mtime) in done:   # 텔레그램 '첨부 n' 등으로 이미 다룬 첨부
                     continue
@@ -250,6 +251,7 @@ class AutoTidy(TidyFileOps):
         links = links or {}
         ask = self.ask_first()
         at = datetime.now().strftime("%Y-%m-%d %H:%M")
+        using = fileopened.opened_since(self.db, now - OPEN_KEEP)
         inbox = dec.target(INBOX_DIR, now)   # 앱이 받는 자리 '학년도/받은 파일' 은 없으면 만들어도 됨 (분류 폴더가 아님)
         for rel, size, mtime in todo:
             if not self.enabled():                  # AI 를 기다리는 사이 다른 PC 가 쓰기 시작했거나 껐음: 남은 것은 다음에
@@ -258,7 +260,7 @@ class AutoTidy(TidyFileOps):
                 st = (root / rel).stat()
             except OSError:
                 continue
-            if st.st_size != size or st.st_mtime != mtime or time.time() - st.st_mtime < AUTO_SETTLE:
+            if rel in using or st.st_size != size or st.st_mtime != mtime or time.time() - st.st_mtime < AUTO_SETTLE:
                 continue
             tgt, how = got.get(rel, (None, "모름"))
             if not tgt and "/" not in rel:          # 맨 위 파일은 모르면 '받은 파일' 로
