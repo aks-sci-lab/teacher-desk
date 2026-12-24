@@ -255,3 +255,15 @@ export function arrange(s, todos, ai, hidden, now, today) {
     return { must, timeline, allDay, nowAt, curLesson, nextLesson, todos, mine, soon, checks, upcoming, later, inbox, inboxMore, unread, old, seen,
              notes: restNotes, noteGroups, hiddenCount };
 }
+
+// ---- 할 일 날짜 바로 고치기 (12-24, 팝업은 tododue.js) ----
+// 오늘·내일·다음 월요일 (오늘이 일요일이면 내일이 월요일이라 두 개만)
+export function quickDays(today) {
+    const [y, m, d] = today.split('-').map(Number);
+    const plus = n => { const x = new Date(Date.UTC(y, m - 1, d + n)); return x.toISOString().slice(0, 10); };
+    const out = [['오늘', today], ['내일', plus(1)], ['다음 월요일', plus((8 - new Date(y, m - 1, d).getDay()) % 7 || 7)]];
+    return out[2][1] === out[1][1] ? out.slice(0, 2) : out;
+}
+
+// 달력의 마감 → 고칠 대상. 여러 날짜에 걸친 일정은 달력에서(끝 날짜까지 봐야 해서) → null
+export const evDue = e => (e.end_date && e.end_date !== e.date ? null : { id: e.id, date: e.date, time: e.time, ev: true });

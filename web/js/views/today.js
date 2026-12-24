@@ -13,8 +13,9 @@ import { openForm, openPass } from './passes.js';
 import { openCalendar } from './calendar.js';
 import { openTimetable } from './timetable.js';
 import { openClassroom } from '../lazyviews.js';   // 학사 화면은 처음 열 때 받음 (12-11)
-import { mergeAi, arrange } from './today-merge.js';
-import { card, movable, dropZone, todoBox, finishEvent, hideAi, evPayload, evTitle, aiPayload, dueChip, patchTodo, holdFocus } from './today-todo.js';
+import { mergeAi, arrange, evDue } from './today-merge.js';
+import { card, movable, dropZone, todoBox, finishEvent, hideAi, evPayload, evTitle, aiPayload, dueChip, patchTodo, holdFocus, rerender as redo } from './today-todo.js';
+import { dueButton } from './tododue.js';
 import { inboxCard } from './today-inbox.js';
 import { loadAi, aiBlocks, aiFooter } from './today-ai.js';
 import { defineWidget, widgetBoard, boardButton } from './today-widgets.js';
@@ -78,12 +79,13 @@ function mustRow(m) {
     const text = m.type === 'ev' ? evTitle(m.ev) : m.type === 'ai' ? m.ai.text : m.todo.text;
     const itemId = m.type === 'ev' ? m.ev.item_id : m.type === 'ai' ? m.ai.itemIds[0] : m.todo.item_id;
     const from = { ev: '달력의 마감', ai: 'AI 가 받은 자료에서 찾은 할 일', todo: '내 할 일' }[m.type];
+    const chip = m.over ? dueChip(m.date, m.time) : m.time ? el('span.due.today', m.time) : null;
     const open = ev => { ev.preventDefault(); if (itemId) openItem(itemId); else openCalendar(); };
     return el('li', { className: `must-row${m.over ? ' over' : ''}`, title: from },
         el('input', { type: 'checkbox', 'aria-label': '끝냄', onchange: done,
             title: m.type === 'ai' ? '끝냄 (요약에서 숨김)' : m.type === 'ev' ? '끝냄으로 표시 (달력에도)' : '끝냄으로 표시' }),
         el('span.must-txt', itemId || m.type !== 'todo' ? el('a', { href: '#', onclick: open }, text) : text),
-        m.over ? dueChip(m.date, m.time) : m.time ? el('span.due.today', m.time) : null);   // 상자 이름이 '오늘까지'라 오늘 것은 시각만
+        m.type === 'ai' ? chip : dueButton(m.type === 'ev' ? evDue(m.ev) : m.todo, chip, redo, '날짜'));   // 상자 이름이 '오늘까지'라 오늘 것은 시각만
 }
 
 function mustBox(r) {
