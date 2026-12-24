@@ -52,13 +52,15 @@ function cellNode(entries) {
 }
 
 async function sendRegister(change) {
+    let r;
     try {
-        await api.post('/api/attendance/register', change);
+        r = await api.post('/api/attendance/register', change);
     } catch (e) {
         if (e.status !== 409) throw e;
         if (!(await askConfirm(`${e.message}\n계속할까요?`, { title: '확인해 주세요', ok: '계속' }))) return false;
-        await api.post('/api/attendance/register', { ...change, force: true });
+        r = await api.post('/api/attendance/register', { ...change, force: true });
     }
+    if (r.message) toast(r.message, 'info', 6000);     // 이어진 결석에서 누른 날만 떼었을 때
     emit('absences-changed');
     emit('passes-changed');
     return true;
@@ -120,7 +122,7 @@ function drawDetail(box, student, day, entries, row) {
             state.kind !== 'absent' && el('label.field', el('span', '메모 (선택)'),
                 el('input', { value: state.note, maxLength: 200, oninput: e => { state.note = e.target.value; } })),
             el('p.small.muted', state.kind === 'absent'
-                ? '결석으로 저장하면 결석계 초안이 생기거나 늘어납니다(이어진 날은 한 장).'
+                ? '결석으로 저장하면 결석계 초안이 생기거나 늘어납니다(종류가 같은 이어진 날은 한 장). 종류를 바꾸면 이 날만 바뀝니다.'
                 : (state.kind === 'early' && !earlyPass ? '조퇴증 없이 기록만 남깁니다.' : '')),
             el('div.row',
                 el('button.btn.primary', { onclick: guarded(async () => {
@@ -218,7 +220,7 @@ function openMenu(x, y, student, day, entries) {
     const absence = entries.find(e => e.src === 'absence');
     const hasMark = entries.some(e => e.src !== 'pass');
     const item = (label, fn, cls = '') => el(`button.att-menu-item${cls}`, { type: 'button', role: 'menuitem', onclick: () => { closeMenu(); fn(); } }, label);
-    const mark = kind => guarded(async () => { await sendRegister({ ...base, kind, type: '미정' }); toast(`${student.student_name} ${dayText(day)} ${KIND_NAME[kind]}으로 체크했습니다`); });
+    const mark = kind => guarded(async () => { if (await sendRegister({ ...base, kind, type: '미정' })) toast(`${student.student_name} ${dayText(day)} ${KIND_NAME[kind]}으로 체크했습니다`); });
     menuEl = el('div.att-menu', { role: 'menu' },
         el('div.att-menu-title', `${whoOf(student)} · ${dayText(day)}`),
         item('조퇴증 쓰기', () => passFor(student, day, 'early')),

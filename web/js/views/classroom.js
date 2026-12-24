@@ -334,7 +334,7 @@ function printSeats(view) {
 }
 
 function renderSeatSide(body) {
-    body.append(el('p.small.muted.cl-side-p', '기록 (무작위 배치·불러오기 전의 배치, 최근 30개)'));
+    body.append(el('p.small.muted.cl-side-p', '직접 남긴 기록과 날마다 처음 바꾸기 전 배치는 계속 남고, 그 밖의 무작위 배치·불러오기 전 배치는 최근 30개만 남습니다'));
     if (!seatHistory.length) { body.append(el('div.empty', '아직 기록이 없습니다')); return; }
     body.append(el('ul.list', seatHistory.map(h => el('li', { title: '누르면 이 배치를 불러옵니다 (지금 배치는 기록에 남김)',
         onclick: guarded(async () => {

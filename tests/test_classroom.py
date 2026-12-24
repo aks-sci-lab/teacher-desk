@@ -148,6 +148,24 @@ class DutyAndApiTests(ApiBase):
         self.assertEqual(h["data"]["cells"], cells)
         self.assertEqual(self.req("PUT", "/api/class/seats", {"seats": {"rows": 30}})[0], 400)
 
+    def test_kept_seats_survive_many_shuffles(self):
+        """[무작위 배치]를 거듭 눌러도 직접 남긴 기록과 지난달 자리는 안 밀려남 (12-24)."""
+        db = self.env.db
+        cr.history_add(db, "seats", "무작위 배치 전", {"cells": [7]}, cr.HISTORY_KEEP, cr.SEAT_AUTO)
+        db.execute("UPDATE class_history SET created_at = '2026-11-02 08:00:00'")       # 지난달에 쓰던 자리
+        cells = [1, 2] + [None] * 10
+        self.req("PUT", "/api/class/seats", {"seats": {"rows": 3, "cols": 4, "cells": cells}})
+        self.req("POST", "/api/class/seats/record", {"label": "직접 남긴 기록"})
+        for n in range(45):
+            st, r = self.req("PUT", "/api/class/seats", {"seats": {"rows": 3, "cols": 4, "cells": [n % 12 + 1] + [None] * 11},
+                                                         "record": "무작위 배치 전"})
+        labels = [h["label"] for h in r["history"]]
+        self.assertEqual(labels.count("직접 남긴 기록"), 1)
+        self.assertEqual(r["history"][-1]["created_at"], "2026-11-02 08:00:00")
+        self.assertEqual(len(labels), 1 + 1 + 1 + cr.HISTORY_KEEP)      # 직접 + 지난달 + 오늘 처음 + 임시 30
+        first_today = r["history"][-3]
+        self.assertEqual(self.req("GET", f"/api/class/seats/history/{first_today['id']}")[1]["data"]["cells"], cells)
+
     def test_rotation_api_auto_assigns_and_manual_edit(self):
         st, r = self.req("PUT", "/api/class/rot/role/config",
                          {"items": [{"name": "우유", "count": 2}, {"name": "칠판", "count": 1}], "period": "month"})
