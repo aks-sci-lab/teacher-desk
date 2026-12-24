@@ -58,8 +58,20 @@ class HaksaScreens(unittest.TestCase):
         self.assertIn("openPopover(", strip)          # 수업 작은 창 = 학생 팝업과 같은 부품
         self.assertNotIn("student", strip)            # 학생 정보 없음
 
+    def test_lessons_is_a_menu_for_everyone(self):
+        # 12-24 선생님 "학사에서 수업 메뉴 따로 빼서": 팝업·개발 중이 아니라 왼쪽 메뉴 화면, 옛 길은 모두 openLessons
+        src = read("web/js/views/lessons.js")
+        reg = re.search(r"registerView\(\{ id: 'lessons'.*\}\);", src).group(0)
+        self.assertNotIn("dev:", reg)
+        self.assertNotIn("popup", reg)
+        self.assertNotIn("modal(", src)
+        self.assertIn(".page-head'", src)
+        self.assertIn("showView('lessons')", read("web/js/views/search-actions.js"))
+        for name in ("timetable.js", "today-lessons.js"):
+            self.assertIn("openLessons(", read(f"web/js/views/{name}"))
+
     def test_lessons_menu_slot(self):
-        # [수업] 메뉴 자리(학사 바로 다음)와 아이콘 — 화면은 수업 계획 L2 가 registerView({ id: 'lessons' }) 로 붙임
+        # [수업] 메뉴 자리(학사 바로 다음)와 아이콘
         order = re.search(r"orderViews\(\[(.*?)\]\)", read("web/js/main.js")).group(1)
         ids = re.findall(r"'([\w-]+)'", order)
         self.assertEqual(ids[ids.index("classroom") + 1], "lessons")

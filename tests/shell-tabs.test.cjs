@@ -235,6 +235,17 @@ test('0.6.85 메뉴 편집(menuList · setMenuOn · setMenusHidden · moveMenuSt
     assert.equal(vm.runInContext("menuList().find(m => m.id === 'files').label", context), '파일 탐색기');
 });
 
+test('12-24 메뉴 순서를 저장해 둔 PC 에 새 메뉴가 생기면 맨 끝이 아니라 기본 순서의 앞 메뉴 바로 다음', () => {
+    const { context } = setup();
+    vm.runInContext(`
+        for (const id of ['today', 'classroom', 'lessons', 'documents', 'exam'])
+            registerView({ id, icon: '', label: id, noSide: true, renderSide() {}, open() {} });
+        orderViews(['today', 'classroom', 'lessons', 'documents', 'exam']);
+        applyLayout({ viewOrder: ['exam', 'today', 'classroom', 'documents'] }, false);
+    `, context);
+    assert.deepEqual(Array.from(vm.runInContext('menuList().map(m => m.id)', context)), ['exam', 'today', 'classroom', 'lessons', 'documents']);
+});
+
 test('0.6.145 noMenu 화면(💬 메신저 — 왼쪽 칸에서 엶)은 위쪽 메뉴·메뉴 편집 목록에 없음', () => {
     const { context } = setup();
     vm.runInContext(`

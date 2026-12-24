@@ -97,7 +97,7 @@ class TimetableMixin:
                     rows.append(f"• {cls} {c['title']}: " + ("모두 했어요" if c["steps"] else "차시를 아직 안 넣었어요"))
         if not rows:
             return (f"{want}{'' if '-' in want or not want else '반'} 진도표가 없습니다. " if want else "진도표가 없습니다. ") + \
-                "업무 데스크 → 시간표 → [✓ 진도표] 에서 만들 수 있습니다."
+                "업무 데스크 왼쪽 메뉴 [수업] 에서 만들 수 있습니다."
         return "📘 반별 수업 진도\n" + "\n".join(rows[:30])
 
     def period_span(self, p):

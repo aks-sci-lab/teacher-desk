@@ -1,7 +1,9 @@
-/* 수업 진도표 팝업 (R1, web/js/views/lessons.js). 기준값만 씀(tokens.css). 한쪽 색 띠 없음 — 상태는 옅은 바탕·글자색 */
+/* [수업] 메뉴 화면 = 수업 진도표 (R1, 12-24 팝업 → 메뉴, web/js/views/lessons.js). 기준값만 씀(tokens.css). 한쪽 색 띠 없음 — 상태는 옅은 바탕·글자색 */
 
-.modal.lp-modal { width: min(1240px, 100%); }
-.lp { display: flex; flex-direction: column; gap: var(--sp-3); padding: var(--sp-3) var(--sp-4) var(--sp-4); min-height: 0; }
+.pane.lp-pane.on { display: flex; flex-direction: column; padding: 0; max-width: none; height: 100%; overflow: hidden; }   /* 표만 굴러가게 화면 높이 꽉 */
+.lp { flex: 1; display: flex; flex-direction: column; gap: var(--sp-3); padding: 0 var(--sp-4) var(--sp-4); min-height: 0; }
+.lp .lp-courses { padding-top: var(--sp-3); }
+.lp-courses h1 { margin: 0 var(--sp-2) 0 0; }
 
 /* 과목 칩 */
 .lp-courses { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); }
@@ -13,18 +15,16 @@
 .lp-chip:focus-visible, .lp-cls:focus-visible, .lp-d:focus-visible, .lp-plus:focus-visible { outline: none; box-shadow: var(--focus-ring); }
 
 /* 고른 반: 다음 차시 한 줄 */
-.lp-focus { display: flex; flex-direction: column; gap: var(--sp-2); padding: var(--sp-2) var(--sp-3); border-radius: var(--r-sm); background: var(--surface-2); }
+.lp-focus { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-4); padding: var(--sp-2) var(--sp-3); border-radius: var(--r-sm); background: var(--surface); }
 .lp-pick { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); }
-.lp-focus.lp-pick { flex-direction: row; }
 .lp-cls { display: inline-flex; align-items: baseline; gap: var(--sp-1); min-height: var(--btn-h-sm); padding: 0 var(--sp-3);
     border: 1px solid var(--line-strong); border-radius: var(--r-pill); background: var(--surface); color: var(--ink); cursor: pointer; font: inherit; }
 .lp-cls span { font-size: var(--t-sm); color: var(--muted); }
 .lp-cls.on { border-color: var(--accent); background: var(--accent); color: var(--accent-ink); }
 .lp-cls.on span { color: var(--accent-ink); }
-.lp-now { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-3); font-size: var(--t-lg); }
-.lp-now-l { color: var(--muted); font-size: var(--t-md); }
-.lp-now-t { font-weight: 600; }
-.lp-now .btn.primary { font-size: var(--t-md); }
+.lp-now { flex: 1 1 400px; min-width: 0; display: flex; align-items: center; gap: var(--sp-2) var(--sp-3); }
+.lp-now b, .lp-now .btn { flex: none; white-space: nowrap; }
+.lp-now-t { font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* 자료 칩 */
 .lp-links { display: inline-flex; flex-wrap: wrap; gap: var(--sp-1); align-items: center; }
@@ -53,7 +53,7 @@
 .lp-tchip .lp-link { background: var(--surface); }
 
 /* 진도표 */
-.lp-wrap { overflow: auto; max-height: calc(100vh - 340px); min-height: 120px; border: 1px solid var(--line); border-radius: var(--r-sm); }
+.lp-wrap { position: relative; overflow: auto; flex: 0 1 auto; min-height: 120px; border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--surface); }
 .lp-table { border-collapse: collapse; width: 100%; font-size: var(--t-md); }
 .lp-table th { position: sticky; top: 0; z-index: 1; background: var(--surface-head); color: var(--muted); font-weight: 600; text-align: left;
     padding: var(--sp-1) var(--sp-2); font-size: var(--t-sm); white-space: nowrap; }
@@ -95,8 +95,9 @@ td.lp-c.on { background: var(--accent-soft); }
 .lp-table tr.lp-drop-link td { background: var(--accent-soft); }
 
 /* 차시 붙여 넣기 */
-.lp-addbox { display: flex; gap: var(--sp-2); align-items: flex-end; }
-.lp-paste { flex: 1; resize: vertical; font: inherit; padding: var(--sp-2); border: 1px solid var(--line-strong); border-radius: var(--r-sm); }
+.lp-addbox { display: flex; flex-direction: column; gap: var(--sp-2); align-items: flex-end; }
+.lp > .lp-addbox { max-width: var(--read-w); }
+.lp-paste { width: 100%; resize: vertical; font: inherit; padding: var(--sp-2); border: 1px solid var(--line-strong); border-radius: var(--r-sm); }
 .lp-paste:focus { outline: none; border-color: var(--accent); box-shadow: var(--focus-ring); }
 
 .lp-form { display: flex; flex-direction: column; gap: var(--sp-2); }

@@ -1,12 +1,15 @@
 // 수업 진도표 (R1, 선생님 12-07 '전자칠판 화면·진도까지', 12-09 "수업별 진도표") — desk/lessons.py
-// 한 팝업에 다 담음: 위 과목 칩 → (반을 고르면) 그 반 다음 차시·자료·[했어요] 한 줄 → 진도표(줄 = 차시, 칸 = 반).
+// 왼쪽 메뉴 [수업] 의 화면 하나에 다 담음(12-24 선생님 "학사에서 수업 메뉴 따로 빼서"): 머리 줄(과목 칩·차시 넣기·전자칠판)
+// → 반 칩과 그 반 다음 차시·자료·[했어요] 한 줄 → 진도표(줄 = 차시, 칸 = 반, 표만 굴러감).
+// 시간표 [진도표]·'다음 N차시' 칩·브리핑 수업 카드·찾기·AI 채팅도 모두 이 화면으로(openLessons).
 // - 칸 누르기 = 그 반이 '여기까지' 함(앞 차시도 ✓), 마지막 ✓ 를 다시 누르면 한 칸 되돌림. 오른쪽 클릭 = 그 칸만 켜고 끄기
 // - 차시는 여러 줄 붙여 넣기(엑셀 표도), 줄 ⠿ 를 끌어 순서 바꾸기, 자료는 주소·업무 폴더 파일(R5, 자리만)을 끌어 놓거나 [+ 자료]
 // - 차시 줄 오른쪽 클릭 = 복사(바로 아래에)·자료·지우기 (12-16)
 // - 지우기·체크는 묻지 않고 하고 알림의 [되돌리기] (UI 규칙 13). 학생 정보는 없음
 import { api } from '../api.js';
 import { icon } from '../icons.js';
-import { el, clear, toast, guarded, modal, askConfirm } from '../ui.js';
+import { el, clear, toast, guarded, askConfirm, closeModals, emptyState, errorState, loadingState } from '../ui.js';
+import { registerView, openTab, showView, on } from '../shell.js';
 import { openPopover, closePopover } from '../popover.js';
 import { qrDataUrl } from './passes.js';
 import { DESK_FILE_MIME, currentDeskDrag, clearDeskFileDrag } from '../filedrag.js';
@@ -23,36 +26,51 @@ export function classKey(v) {
 }
 
 // 시간표 칸 안 '다음 N차시' 칩. slot = /api/lessons/slots 의 한 칸
-export function nextChip(slot, subj, cls, onClose) {
+export function nextChip(slot, subj, cls) {
     if (!slot || !slot.total) return null;
     const end = slot.no == null;
     return el('button', { type: 'button', className: `lp-next${end ? ' end' : ''}`,
         title: end ? `${cls} ${subj} 진도 끝` : `다음 ${slot.no}차시 ${slot.title} — 눌러서 자료 열기·진도 체크`,
-        onclick: e => { e.stopPropagation(); openLessons({ subj, cls: classKey(cls), onClose }); } },
+        onclick: e => { e.stopPropagation(); openLessons({ subj, cls: classKey(cls) }); } },
         end ? '진도 끝' : `다음 ${slot.no}차시`);
 }
 
 export const KIND_ICON = { doc: '📄', sheet: '📊', slide: '📽', form: '📝', drive: '📁', video: '▶', web: '🔗', file: '🗂' };
 const md = iso => { const [, m, d] = iso.split('-'); return `${Number(m)}/${Number(d)}`; };
 
-let state = null;   // { courses, cid, cls, box, body }
+let state = null;   // 화면이 그려져 있는 동안 { courses, cid, cls, body, want, need, ready, draft }
+let last = { cid: null, cls: '' };   // 다른 메뉴에 갔다 와도 보던 과목·반 그대로
 
-// 바깥에서 부르는 곳: 시간표 칸의 '다음 N차시' 칩, 시간표 머리 [진도표]
-export function openLessons({ subj = '', cls = '', onClose = null } = {}) {
-    closePopover();
+function renderPane(pane) {
+    pane.classList.add('lp-pane');
     const body = el('div.lp');
-    const m = modal({ title: '수업 진도표', body, onClose: () => { state = null; onClose?.(); } });
-    m.box.classList.add('lp-modal');
-    state = { courses: [], cid: null, cls: cls || '', body, want: subj, m };
+    state = { courses: [], cid: last.cid, cls: last.cls, body, want: '', ready: false, draft: '' };
+    clear(pane, body);
+    clear(body, head(null), loadingState());
+}
+
+// 메뉴 [수업], 시간표의 '다음 N차시' 칩·[진도표], 브리핑 수업 카드가 모두 여기로. subj·cls 를 주면 그 과목·반을 골라 둠
+export function openLessons({ subj = '', cls = '' } = {}) {
+    closePopover();
+    closeModals();   // 이 메뉴 위에 시간표 팝업이 떠 있었으면 닫고 보여 줌
+    openTab({ id: 'lessons', title: '수업', menu: true, wide: true, render: renderPane,
+        onClose() { state?.body.parentElement?.classList.remove('lp-pane'); state = null; } });   // 메뉴 칸은 다음 메뉴가 다시 씀
+    if (subj) Object.assign(state, { want: subj, cls });
     load();
 }
 
 const load = guarded(async () => {
-    if (!state) return;
-    const r = await api.get('/api/lessons');
-    if (!state) return;
+    const st = state;
+    if (!st) return;
+    let r;
+    try { r = await api.get('/api/lessons'); } catch (e) {
+        if (st !== state) return;
+        if (st.ready) throw e;   // 이미 보이는 표는 그대로 두고 알림만
+        return clear(st.body, head(null), errorState(e.message, load));
+    }
+    if (st !== state) return;
     state.courses = r.courses;
-    state.hasTimetable = r.timetable;
+    state.need = r.need;
     state.drive = r.drive;
     if (state.want) {
         state.cid = (r.courses.find(c => c.subj === state.want) || {}).id ?? state.cid;
@@ -69,30 +87,47 @@ const cur = () => state?.courses.find(c => c.id === state.cid) || null;
 function render() {
     const { body } = state;
     const c = cur();
-    clear(body, courseChips(), c ? [focusBar(c), tray(c), table(c), addBox(c)] : noCourse());
+    const same = state.ready && last.cid === state.cid;
+    const at = same ? body.querySelector('.lp-wrap')?.scrollTop : null;   // 체크할 때마다 표가 맨 위로 튀지 않게
+    last = { cid: state.cid, cls: state.cls };
+    state.ready = true;
+    clear(body, head(c), c ? [focusBar(c), tray(c), table(c) || addBox(c)] : noCourse());
+    const wrap = body.querySelector('.lp-wrap');
+    if (!wrap) return;
+    if (at != null) { wrap.scrollTop = at; return; }
+    // 처음 열 때: 다음에 할 차시(고른 반, 없으면 가장 앞선 반)가 보이게
+    const nexts = c.steps.filter(s => (state.cls ? [state.cls] : c.classes).some(k => c.next[k] === s.id));
+    const row = nexts.length && wrap.querySelector(`tr[data-id="${nexts.at(-1).id}"]`);
+    if (row) wrap.scrollTop = Math.max(0, row.offsetTop - wrap.clientHeight / 2);
 }
 
-// ---------------------------------------------------------------- 과목 칩
-function courseChips() {
-    return el('div.lp-courses', state.courses.map(c => el('button.lp-chip', {
+// ---------------------------------------------------------------- 머리 줄: 제목·과목 칩·단추
+function head(c) {
+    return el('div.lp-courses.page-head', el('h1', '수업'), state.courses.map(c => el('button.lp-chip', {
         type: 'button', className: `lp-chip${c.id === state.cid ? ' on' : ''}`,
         onclick: () => { state.cid = c.id; state.cls = ''; render(); } },
         el('b', c.title), el('span', c.classes.length ? `${c.classes.length}개 반` : '반 없음'))),
-        el('button.btn.small.lp-add', { type: 'button', onclick: e => courseForm(e.currentTarget) }, icon('plus'), '과목'),
+        c && el('button.icon-btn.lp-more', { type: 'button', title: '과목 이름·반 바꾸기, 지우기', 'aria-label': '과목 설정',
+            onclick: e => courseForm(e.currentTarget, cur()) }, icon('edit')),
+        c && el('button.btn.small.lp-add', { type: 'button', onclick: e => courseForm(e.currentTarget) }, icon('plus'), '과목'),
         el('span.spacer'),
+        c?.steps.length ? el('button.btn.small', { type: 'button', title: '진도 계획을 붙여 넣어 차시 더하기', onclick: e => addPop(e.currentTarget, cur()) },
+            icon('plus'), '차시 넣기') : null,
         el('button.btn.small', { type: 'button', title: '전자칠판에서 지금 반 자료를 열고 진도를 체크하는 화면', onclick: e => boardPop(e.currentTarget) },
-            icon('school'), '전자칠판'),
-        cur() && el('button.btn.small.dev-only', { type: 'button', title: '구글 드라이브에서 여러 파일을 한 번에 골라 차시에 넣기 (개발 중)', onclick: () => openPick(cur().id) },
-            icon('cloud'), '드라이브에서 고르기'),
-        cur() && el('button.icon-btn.lp-more', { type: 'button', title: '과목 이름·반 바꾸기, 지우기', 'aria-label': '과목 설정',
-            onclick: e => courseForm(e.currentTarget, cur()) }, icon('edit')));
+            icon('lessons'), '전자칠판'),
+        c && el('button.btn.small.dev-only', { type: 'button', title: '구글 드라이브에서 여러 파일을 한 번에 골라 차시에 넣기 (개발 중)', onclick: () => openPick(cur().id) },
+            icon('cloud'), '드라이브에서 고르기'));
 }
 
 function noCourse() {
-    return el('div.empty-state',
-        el('p', state.hasTimetable ? '진도표를 만들 과목이 없어요' : '시간표를 불러오면 내 과목·반으로 진도표가 저절로 생겨요'),
-        el('p.empty-hint', '시간표 없이 쓰려면 과목과 반을 직접 적으세요.'),
-        el('button.btn', { type: 'button', onclick: e => courseForm(e.currentTarget) }, '+ 과목 만들기'));
+    const make = e => courseForm(e.currentTarget);
+    if (!state.need) return emptyState('진도표를 만들 과목이 없어요. 과목과 반을 적으면 시작돼요', { label: '+ 과목 만들기', onClick: make });
+    const file = state.need === 'file';
+    const box = emptyState(file ? '학교 시간표 엑셀을 불러오면 내 과목과 반으로 진도표가 저절로 생겨요' : '시간표에서 내 이름을 고르면 내 과목과 반으로 진도표가 저절로 생겨요',
+        { label: file ? '시간표 불러오기' : '내 이름 고르기', onClick: () => showView('timetable') });
+    box.querySelector('.btn').classList.add('primary');
+    box.append(el('button.btn.ghost', { type: 'button', onclick: make }, '시간표 없이 과목 만들기'));
+    return box;
 }
 
 function courseForm(anchor, c = null) {
@@ -104,7 +139,7 @@ function courseForm(anchor, c = null) {
         if (c) await api.put(`/api/lessons/courses/${c.id}`, { title: title.value, classes: list });
         else {
             const r = await api.post('/api/lessons/courses', { subj: subj.value, title: title.value, classes: list });
-            state.cid = r.id;
+            if (state) state.cid = r.id;
         }
         closePopover();
         load();
@@ -114,7 +149,7 @@ function courseForm(anchor, c = null) {
         if (!(await askConfirm(`'${c.title}' 진도표를 지울까요?\n차시 ${c.steps.length}개와 반별 진도·자료 주소가 모두 지워져요.`,
             { title: '과목 지우기', ok: '지우기', danger: true }))) return;
         await api.del(`/api/lessons/courses/${c.id}`);
-        state.cid = null;
+        if (state) state.cid = null;
         load();
     }) }, '과목 지우기');
     const form = el('form.lp-form', { onsubmit: e => { e.preventDefault(); save(); } },
@@ -129,19 +164,19 @@ function courseForm(anchor, c = null) {
 function focusBar(c) {
     const cls = state.cls;
     if (!c.classes.length) return el('div.lp-focus.muted', '반이 없어요. 위 연필 단추에서 반을 적어 주세요.');
-    if (!cls) return el('div.lp-focus.lp-pick', el('span.muted', '반을 고르면 다음 차시와 자료가 여기 나와요'),
-        c.classes.map(k => classChip(c, k)));
+    if (!cls) return el('div.lp-focus',
+        el('div.lp-pick', c.classes.map(k => classChip(c, k))), el('span.muted', c.steps.length ? '반을 누르면 다음 차시와 자료가 여기 나와요' : '아래에 진도 계획을 붙여 넣으면 반마다 진도를 체크할 수 있어요'));
     const sid = c.next[cls];
     const s = c.steps.find(x => x.id === sid);
     const doneN = Object.keys(c.done[cls] || {}).length;
     return el('div.lp-focus',
         el('div.lp-pick', c.classes.map(k => classChip(c, k))),
         s ? el('div.lp-now',
-            el('span.lp-now-l', `${cls} 다음`), el('b', `${s.no}차시`), el('span.lp-now-t', s.title || '(내용 없음)'),
+            el('b', `${s.no}차시`), el('span.lp-now-t', { title: s.title }, s.title || '(내용 없음)'),
             el('span.lp-links', s.links.map(linkChip)),
             el('span.spacer'),
             el('button.btn.primary', { type: 'button', onclick: () => mark(c, cls, s.id, 'upto') }, icon('check'), `${s.no}차시 했어요`))
-          : el('div.lp-now', el('span.lp-now-l', cls),
+          : el('div.lp-now',
             el('b', c.steps.length ? `${c.steps.length}차시 모두 했어요` : '차시를 먼저 넣어 주세요'),
             el('span.muted', c.steps.length ? ` · ${doneN}개 ✓` : '')));
 }
@@ -411,19 +446,28 @@ const dropStep = guarded(async s => {
     load();
 });
 
-// ---------------------------------------------------------------- 차시 붙여 넣기
+// ---------------------------------------------------------------- 차시 붙여 넣기 (차시가 없으면 화면 가운데, 있으면 [차시 넣기] 작은 창)
+function addPop(anchor, c) {
+    openPopover(anchor, { title: '차시 넣기', body: addBox(c), width: 460 }).box.querySelector('textarea').focus();
+}
+
 function addBox(c) {
-    const ta = el('textarea.lp-paste', { rows: c.steps.length ? 2 : 6,
+    const ta = el('textarea.lp-paste', { rows: 7, value: state.draft, oninput: () => { if (state) state.draft = ta.value; },
         placeholder: c.steps.length
-            ? '차시 더 넣기: 한 줄에 하나 (엑셀·한글 진도 계획표를 그대로 붙여 넣어도 돼요)'
+            ? '한 줄에 차시 하나. 엑셀·한글 진도 계획표를 그대로 붙여 넣어도 돼요. 맨 아래에 이어서 들어가요.'
             : '진도 계획을 붙여 넣으세요. 한 줄에 차시 하나, 단원은 "# 단원 이름" 이나 "Ⅰ. 단원" 줄로.\n엑셀에서 [단원 | 차시 내용] 두 칸을 복사해 붙여 넣어도 돼요.' });
     const go = guarded(async () => {
         if (!ta.value.trim()) return ta.focus();
         const r = await api.post(`/api/lessons/courses/${c.id}/steps`, { text: ta.value });
+        if (state) state.draft = '';
+        closePopover();
         toast(`차시 ${r.ids.length}개를 넣었어요`);
         load();
     });
     ta.addEventListener('keydown', e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); go(); } });
-    return el('div.lp-addbox', ta, el('button.btn.small', { type: 'button', onclick: go, title: 'Ctrl+Enter' }, icon('plus'), '차시 넣기'));
+    return el('div.lp-addbox', ta, el('button.btn.primary', { type: 'button', onclick: go, title: 'Ctrl+Enter' }, icon('plus'), '차시 넣기'));
 }
 
+on('timetable-changed', () => { if (state) load(); });   // 시간표를 불러오면 과목·반이 저절로 생김
+
+registerView({ id: 'lessons', icon: '수업', label: '수업', noSide: true, renderSide() {}, open: () => openLessons() });

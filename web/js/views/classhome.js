@@ -226,7 +226,7 @@ export function renderClassHome(pane, openSection) {
             el('div.ch-head.page-head',
                 el('h1', classTitle(), el('small', ` ${longDate(d.date)} · 출석 ${d.counts.present} / ${d.students.length}`)),
                 // 12-09 학사: 전체 시간표·달력은 메뉴 대신 여기서 큰 판 팝업으로
-                el('button.btn', { type: 'button', title: '내 시간표·학급별·같이 비는 시간·진도표', onclick: () => showView('timetable') }, icon('timetable'), '시간표'),
+                el('button.btn', { type: 'button', title: '내 시간표·학급별·같이 비는 시간', onclick: () => showView('timetable') }, icon('timetable'), '시간표'),
                 el('button.btn', { type: 'button', title: '한 달·한 주 달력, 일정 넣기', onclick: () => showView('calendar') }, icon('calendar'), '달력'),
                 el('span.ch-sep', { 'aria-hidden': 'true' }),
                 el('button.btn', { type: 'button', onclick: () => openForm({ kind: 'early' }) }, '+ 조퇴증'),

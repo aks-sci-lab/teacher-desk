@@ -140,6 +140,16 @@ class LessonsCore(unittest.TestCase):
 
 
 class LessonsApi(ApiBase):
+    def test_need_tells_what_to_do_first(self):
+        # [수업] 화면이 비었을 때 할 일: 시간표 파일 → 내 이름 → (없음)
+        need = lambda: self.req("GET", "/api/lessons")[1]["need"]
+        self.assertEqual(need(), "file")
+        fake_timetable(self.env.db)
+        self.env.db.set_meta("timetable_me", None)
+        self.assertEqual(need(), "me")
+        self.env.db.set_meta("timetable_me", 0)
+        self.assertEqual(need(), "")
+
     def test_flow(self):
         fake_timetable(self.env.db)
         s, r = self.req("GET", "/api/lessons")
