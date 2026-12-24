@@ -446,19 +446,24 @@ var updateRetakeReadiness = () => {};
   }
 
   // ---- 다음 차수(폐강 과목 고른 학생만 / 전체 다시 고르기) ----
+  // 폐강 확정 과목을 이 신청의 학년별로: { "3": ["과목"] }. 집계표에는 다른 학년과 앞 차수에서 이미 뺀 과목의 폐강도 있어,
+  // 이 신청의 과목 목록에 있는 것만 보낸다(결정 열쇠는 '현 학년:열', 신청 학년은 그다음 학년).
   function closedSubjects(source) {
     const data = state.rounds?.[String(source.round)];
-    const out = [];
+    const out = {};
     for (const [key, verdict] of Object.entries(state.roundClosures?.[String(source.round)] || {})) {
       if (verdict !== "closed") continue;
       const sep = key.indexOf(":");
       const course = data?.courses.find((item) => String(item.column) === key.slice(sep + 1));
       if (!course) continue;
       const subject = course.applicationSubject?.subject || course.name.replace(/\([23]학년\)$/, "").trim();
-      out.push(subject);
+      const grade = String(Number(key.slice(0, sep)) + 1);
+      if (!source.subjects?.[grade]?.includes(subject)) continue;
+      if (!out[grade]?.includes(subject)) (out[grade] ||= []).push(subject);
     }
-    return [...new Set(out)];
+    return out;
   }
+  let retakeProblem = "";   // 만들지 못한 까닭. 알림 줄은 화면 위쪽이라 안 보일 수 있어 단추 바로 위에도 적는다.
   function updateRetakeReadiness() {
     const select = byId("cloudRetakeSource");
     const previous = select.value;
@@ -467,8 +472,8 @@ var updateRetakeReadiness = () => {};
     select.value = [...select.options].some((o) => o.value === previous) ? previous : select.options[0]?.value || "";
     const source = status.courses.find((c) => c.id === select.value);
     const data = source ? state.rounds?.[String(source.round)] : null;
-    const closed = data ? closedSubjects(source) : [];
-    const lines = [];
+    const closed = data ? Object.values(closedSubjects(source)).flat() : [];
+    const lines = retakeProblem ? [retakeProblem] : [];
     if (!source) lines.push("이 학년·학년도의 이전 신청이 없어요.");
     else {
       lines.push(`${source.round}차 · ${source.status === "open" ? "접수 중 — 먼저 마감하세요." : "마감 완료"}`);
@@ -480,7 +485,7 @@ var updateRetakeReadiness = () => {};
     byId("cloudReviewRetake").disabled = !data;
     byId("cloudCreateRetake").disabled = busy || !ready() || !data || source.status === "open" || !closed.length;
   }
-  byId("cloudRetakeSource").addEventListener("change", updateRetakeReadiness);
+  byId("cloudRetakeSource").addEventListener("change", () => { retakeProblem = ""; updateRetakeReadiness(); });
   byId("cloudRetakeMode").addEventListener("change", updateRetakeReadiness);
   byId("cloudReviewRetake").addEventListener("click", () => {
     const source = status.courses.find((c) => c.id === byId("cloudRetakeSource").value);
@@ -489,12 +494,16 @@ var updateRetakeReadiness = () => {};
     switchWorkflowStep(4);
   });
   byId("cloudCreateRetake").addEventListener("click", () => act(async () => {
+    retakeProblem = "";
+    try { await createRetake(); } catch (error) { retakeProblem = `다음 차수를 만들지 못했어요. ${error.message}`; throw error; }
+  }));
+  async function createRetake() {
     const source = status.courses.find((c) => c.id === byId("cloudRetakeSource").value);
     if (!source) throw new Error("이전 차수 신청을 고르세요.");
     if (source.status === "open") throw new Error("이전 차수 신청을 먼저 마감하세요.");
     if (typeof syncActiveRound === "function") syncActiveRound();
     const closed = closedSubjects(source);
-    if (!closed.length) throw new Error("집계표에서 폐강 과목을 먼저 확정하세요.");
+    if (!Object.keys(closed).length) throw new Error("집계표에서 폐강 과목을 먼저 확정하세요.");
     const mode = byId("cloudRetakeMode").value === "all" ? "all" : "affected";
     const made = await api("next_round", { id: source.id, cancelled: closed, mode, days: 7 });
     latestCodes = withNames(made, source);
@@ -503,7 +512,7 @@ var updateRetakeReadiness = () => {};
     await refresh();
     say(`${made.round}차 신청을 열었어요 · 다시 고를 학생 ${made.codes.length}명. 그 학생들 쪽지만 인쇄하면 돼요.`);
     if (made.codes.length) openCodes(latestCodes);
-  }));
+  }
 
   // ---- 앱 다른 곳이 부르는 이름(옛 supabase-client.js 와 같은 이름) ----
   requireTeacherLogin = () => {

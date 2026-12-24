@@ -182,6 +182,37 @@ class CloudTests(unittest.TestCase):
         with self.assertRaises(EvalCloudError):
             self.cc.next_round(cid, ["화학"], mode="몰라")
 
+    def test_next_round_ignores_other_grade_and_already_removed(self):
+        """두 학년을 함께 받거나 3차를 만들 때: 목록에 없는 폐강은 빼고 만듦. 같은 이름은 폐강한 학년에서만 뺌(12-24 점검 133)."""
+        setup = json.loads(json.dumps(SETUP))
+        setup["title"] = "2027 선택과목 1차 신청"
+        setup["subjects"]["3"] = ["화학", "기하", "경제수학"]
+        setup["seats"].append({"grade": 3, "classroom": 1, "number": 1})
+        r = self.cc.create(setup, "open")
+        cid, codes = r["id"], [c["code"] for c in r["codes"]]
+        self.student(cid, codes[0], ["물리학", "화학", "경제"])
+        self.student(cid, codes[1], ["생명과학", "지구과학", "경제"])
+        self.student(cid, codes[2], ["생명과학", "지구과학", "경제"])
+        self.student(cid, codes[3], ["화학", "기하"])
+        n = self.cc.next_round(cid, {"2": ["화학", "사회와 문화"], "3": ["없는과목"]})
+        self.assertEqual([(c["grade"], c["number"]) for c in n["codes"]], [("2", 1)])          # 3학년 화학은 그대로
+        self.assertEqual((n["title"], n["round"], n["cancelled"]), ("2027 선택과목 2차 신청", 2, ["화학"]))
+        self.assertIn("화학", n["subjects"]["3"])
+        self.assertNotIn("화학", n["subjects"]["2"])
+        third = self.cc.next_round(n["id"], {"2": ["화학", "경제"]})                            # 화학은 2차에 이미 없음
+        self.assertEqual((third["title"], third["round"], third["cancelled"]), ("2027 선택과목 3차 신청", 3, ["경제"]))
+        before = len(self.fake.docs)
+        for none in ({"2": ["화학"]}, {}, [], {"3": ["화학", "기하", "경제수학"]}):
+            with self.assertRaises(EvalCloudError):
+                self.cc.next_round(third["id"], none)
+        self.assertEqual(len(self.fake.docs), before)                                         # 못 만들면 아무것도 안 올림
+
+    def test_next_title(self):
+        for title, rnd, want in (("2027 2학년 선택과목", 2, "2027 2학년 선택과목 2차"), ("제1차 수강신청", 2, "제2차 수강신청"),
+                                 ("수강신청 (1 차)", 2, "수강신청 (2 차)"), ("수강신청 1차", 3, "수강신청 3차"), ("11차시 특강 1차", 2, "11차시 특강 2차"),
+                                 ("1차 조사 뒤 2차 신청", 3, "1차 조사 뒤 3차 신청"), ("가" * 79, 2, "가" * 79)):
+            self.assertEqual(cc.next_title(title, rnd), want)
+
     def test_delete_saves_results_first(self):
         r = self.cc.create(SETUP, "open")
         cid, code = r["id"], r["codes"][0]["code"]
