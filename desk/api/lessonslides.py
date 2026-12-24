@@ -1,0 +1,84 @@
+"""서버 API: 차시 슬라이드 (PR 1, desk/slidestore.py·desk/lessonslides.py). 개발 중 — 화면은 개발자 모드에서만 단추가 보임.
+
+- GET    /api/lesson-slides?step=            : 그 차시 원고(없으면 null)와 '차시 없는 슬라이드' 목록
+- POST   /api/lesson-slides/open  (파일 그대로): 원고 묶음(ZIP)·원고.json 열기 {step, rev?} → 원고 + 고친 것·버린 것(said)
+- POST   /api/lesson-slides/image (파일 그대로): 그림 자리에 그림 넣기 {id, item, rev}
+- GET    /api/lesson-slides/<id>/bundle      : 원고 묶음 ZIP
+- GET    /api/lesson-slides/<id>/img/<이름>  : 걸러 둔 그림
+- GET    /api/lesson-slides/<id>/revs        : 지난 판 목록
+- POST   /api/lesson-slides/<id>/revert      : {to, rev} 그 판으로 새 판
+- POST   /api/lesson-slides/<id>/attach      : {step} 차시 없는 슬라이드를 차시에
+- DELETE /api/lesson-slides/<id>             : 지우기(되돌리기 표 undo, 30일)
+"""
+
+from ..server import *  # noqa: F401,F403  공통 도우미(need·api·ApiError 등)
+from .. import slidestore
+
+
+def _run(fn, *a, **k):
+    try:
+        return fn(*a, **k)
+    except slidestore.SlideConflict as e:
+        raise ApiError(409, str(e))
+    except slidestore.SlideError as e:
+        raise ApiError(400, str(e))
+
+
+def _int(v, name):
+    need(isinstance(v, int) and not isinstance(v, bool), f"{name}이(가) 잘못되었습니다")
+    return v
+
+
+@api("GET", "/api/lesson-slides")
+def slides_get(app, q, body):
+    need(q.get("step", "").isdigit(), "차시가 잘못되었습니다")
+    return {"slides": slidestore.for_step(app.db, int(q["step"])), "orphans": slidestore.orphans(app.db)}
+
+
+@api("POST", "/api/lesson-slides/open", raw=True)
+def slides_open(app, q, body):
+    raw = body.get(RAW_KEY)
+    need(isinstance(raw, bytes), "원고 파일을 보내 주세요")
+    got, said = _run(slidestore.open_bundle, app.db, app.config.data_dir, _int(body.get("step"), "차시"), raw, body.get("rev"))
+    app.db.log(f"차시 슬라이드 원고 열기 ({len(got['doc']['slides'])}장)")
+    return {"slides": got, "said": said}
+
+
+@api("POST", "/api/lesson-slides/image", raw=True)
+def slides_image_put(app, q, body):
+    raw = body.get(RAW_KEY)
+    need(isinstance(raw, bytes), "그림 파일을 보내 주세요")
+    return {"slides": _run(slidestore.put_image, app.db, app.config.data_dir, _int(body.get("id"), "슬라이드"), body.get("item"), raw, body.get("rev"))}
+
+
+@api("GET", r"/api/lesson-slides/(\d+)/bundle")
+def slides_bundle(app, q, body, sid):
+    return (200, _run(slidestore.bundle, app.db, app.config.data_dir, sid), "application/zip", {"Cache-Control": "no-store"})
+
+
+@api("GET", r"/api/lesson-slides/(\d+)/img/([0-9a-z.]+)")
+def slides_image(app, q, body, sid, name):
+    raw, ctype = _run(slidestore.image, app.db, app.config.data_dir, sid, name)
+    return (200, raw, ctype, {"Cache-Control": "no-store", "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'"})
+
+
+@api("GET", r"/api/lesson-slides/(\d+)/revs")
+def slides_revs(app, q, body, sid):
+    return {"revs": _run(slidestore.revs, app.db, sid)}
+
+
+@api("POST", r"/api/lesson-slides/(\d+)/revert")
+def slides_revert(app, q, body, sid):
+    return {"slides": _run(slidestore.revert, app.db, app.config.data_dir, sid, _int(body.get("to"), "판"), body.get("rev"))}
+
+
+@api("POST", r"/api/lesson-slides/(\d+)/attach")
+def slides_attach(app, q, body, sid):
+    return {"slides": _run(slidestore.attach, app.db, sid, _int(body.get("step"), "차시"))}
+
+
+@api("DELETE", r"/api/lesson-slides/(\d+)")
+def slides_delete(app, q, body, sid):
+    token = _run(slidestore.delete, app.db, app.config.data_dir, sid)
+    app.db.log("차시 슬라이드 지움")
+    return {"undo": token}

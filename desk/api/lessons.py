@@ -23,7 +23,7 @@
 """
 
 from ..server import *  # noqa: F401,F403  공통 도우미(need·api·ApiError 등)
-from .. import lessons, lessonboard, lessondrive, evalcloud
+from .. import lessons, lessonboard, lessondrive, evalcloud, slidestore
 
 
 def _int(v, name):
@@ -41,8 +41,11 @@ def _run(fn, *a, **k):
 @api("GET", "/api/lessons")
 def lessons_all(app, q, body):
     courses = _run(lessons.all_courses, app.db)
+    slides = slidestore.counts(app.db)
     for c in courses:
         c["inbox"] = lessondrive.inbox(app.db, c["id"])
+        for s in c["steps"]:
+            s["slides"] = slides.get(s["id"], 0)   # 차시 슬라이드 장 수
     return {"courses": courses, "timetable": bool(lessons.my_subjects(app.db)), "drive": lessondrive.ready(app.config)}
 
 

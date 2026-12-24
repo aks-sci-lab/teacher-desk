@@ -1,0 +1,305 @@
+"""차시 슬라이드 원고 검사 (PR 1, 2026-12-24 선생님 "앱에 통합하는 작업") — 원고 모양 v1.
+
+원고는 글과 식(LaTeX)만 든 JSON 하나이고, 글자 크기·자리·색은 화면 틀(web/js/slides/)이 맡습니다. HTML·스크립트는 받지 않음.
+고칠 수 있는 것(빈 단, 모르는 칸, 겹친 번호, 건너뛴 누르는 차례)은 고치고 한 줄로 알리고, 못 고치는 것만 거절합니다.
+원고 보관·그림·지난 판은 desk/slidestore.py. 학생 정보는 다루지 않음.
+"""
+
+import json
+import re
+
+VERSION = 1
+KINDS = ("cover", "ask", "goal", "explain", "derive", "example", "check", "summary")
+MAX_SLIDES, MAX_ITEMS, MAX_COLS = 300, 60, 3
+MAX_TEXT, MAX_NOTE = 4000, 20000
+IMG_NAME = re.compile(r"[^/\\:*?\"<>|\x00-\x1f]{1,120}")
+
+DECK_KEYS = {"v", "title", "rules", "source", "symbols", "skip", "slides"}
+SLIDE_KEYS = {"id", "sec", "kind", "eye", "title", "cols", "note"}
+COMMON = {"id", "t", "step", "extra"}
+ITEM_KEYS = {
+    "text": {"text"}, "label": {"text"}, "list": {"items"}, "card": {"head", "text"},
+    "eq": {"tex", "no", "page", "of", "hl", "again", "answer", "calc", "unit", "bubble"},
+    "fig": {"page", "ref", "say", "src", "alt", "at"},
+    "table": {"head", "rows"},
+}
+FLAGS = ("extra", "hl", "again", "answer")
+SUB = re.compile(r"(?<![\\A-Za-z])((?:Δ)?[A-Za-z]_(?:\{[^}]*\}|[A-Za-z0-9]))")
+
+
+class SlideError(Exception):
+    pass
+
+
+def lhs(tex):
+    """맨 바깥 첫 '=' 앞의 글. 괄호 {}·\\left…\\right·\\begin…\\end 안의 '=' 는 건너뜀. 없으면 None. (화면의 split.js lhs 와 같음)"""
+    depth = pair = i = 0
+    while i < len(tex):
+        c = tex[i]
+        if c == "\\":
+            m = re.match(r"\\([A-Za-z]+|.)", tex[i:], re.S)
+            if not m:
+                return None
+            pair += {"left": 1, "begin": 1, "right": -1, "end": -1}.get(m[1], 0)
+            i += len(m[0])
+            continue
+        depth += {"{": 1, "}": -1}.get(c, 0)
+        if c == "=" and not depth and not pair:
+            return tex[:i].strip()
+        i += 1
+    return None
+
+
+def groups(slide):
+    """이어지는 식 묶기: '=' 로 시작하거나 묶음 첫 줄과 왼쪽 변이 같으면 같은 묶음, 식 번호가 나오면 묶음을 닫음."""
+    out, cur = [], None
+    for item in (x for col in slide["cols"] for x in col if x["t"] == "eq"):
+        left = lhs(item["tex"])
+        if cur and (left == "" or (left is not None and left == lhs(cur[0]["tex"]))):
+            cur.append(item)
+        else:
+            cur = [item]
+            out.append(cur)
+        if item.get("no"):
+            cur = None
+    return out
+
+
+def _str(v, limit=MAX_TEXT):
+    if isinstance(v, bool) or not isinstance(v, (str, int, float)):
+        return ""
+    return str(v).replace("\x00", "").strip()[:limit]
+
+
+def _int(v):
+    if isinstance(v, bool):
+        return None
+    if isinstance(v, str) and re.fullmatch(r"\d{1,5}", v.strip()):
+        return int(v)
+    return v if isinstance(v, int) and 0 <= v < 100000 else None
+
+
+class _Check:
+    def __init__(self):
+        self.ids, self.used, self.n = set(), 0, {}
+        self.unknown = set()
+
+    def count(self, what, k=1):
+        self.n[what] = self.n.get(what, 0) + k
+
+    def drop_unknown(self, d, known):
+        for k in set(d) - known:
+            self.count("key")
+            self.unknown.add(str(k)[:20])
+        return {k: v for k, v in d.items() if k in known}
+
+    def new_id(self, raw, prefix):
+        """덱에서 하나뿐인 번호. 비었거나 겹치면 새로 매김."""
+        v = _str(raw, 40)
+        if re.fullmatch(r"[A-Za-z0-9_-]+", v) and v not in self.ids:
+            self.ids.add(v)
+            return v
+        if v:
+            self.count("id")
+        while True:
+            self.used += 1
+            v = f"{prefix}{self.used}"
+            if v not in self.ids:
+                self.ids.add(v)
+                return v
+
+    # ---- 항목 하나 ----
+    def item(self, raw, kind):
+        if not isinstance(raw, dict) or raw.get("t") not in ITEM_KEYS:
+            self.count("item")
+            return None
+        t = raw["t"]
+        d = self.drop_unknown(raw, COMMON | ITEM_KEYS[t])
+        out = {"id": "", "t": t}
+        for k in ("text", "head", "no", "of", "calc", "unit", "ref", "say", "alt"):
+            if k in d and not (t == "table" and k == "head"):
+                v = _str(d[k])
+                if v:
+                    out[k] = v
+        if t == "eq":
+            out["tex"] = _str(d.get("tex")).strip("$").strip()
+            b = d.get("bubble")
+            if isinstance(b, dict):
+                b = self.drop_unknown(b, {"text", "at"})
+                if _str(b.get("text")):
+                    out["bubble"] = {"text": _str(b["text"], 300)}
+                    if self.at(b.get("at")):
+                        out["bubble"]["at"] = self.at(b["at"])
+            elif _str(b):
+                out["bubble"] = {"text": _str(b, 300)}
+        if t == "list":
+            out["items"] = [x for x in (_str(v) for v in (d.get("items") if isinstance(d.get("items"), list) else [])) if x][:30]
+        if t == "table":
+            row = lambda r: [_str(c, 1000) for c in r][:12] if isinstance(r, list) else []
+            out["head"], out["rows"] = row(d.get("head")), [r for r in map(row, d.get("rows") if isinstance(d.get("rows"), list) else []) if any(r)][:40]
+        if t in ("eq", "fig") and _int(d.get("page")) is not None:
+            out["page"] = _int(d["page"])
+        if t == "fig":
+            src = d.get("src")
+            if isinstance(src, str) and src.startswith("img:") and IMG_NAME.fullmatch(src[4:]) and ".." not in src:
+                out["src"] = src
+            elif src:
+                self.count("src")
+            if self.at(d.get("at")):
+                out["at"] = self.at(d["at"])
+        for k in FLAGS:
+            if d.get(k) is True:
+                out[k] = True
+        if kind in ("example", "check"):
+            out.pop("extra", None)   # 문제 풀이는 원래 교과서에 없는 말 → '보충' 표시를 달지 않음(알리지 않음)
+        full = {"text": "text", "label": "text", "card": "text", "eq": "tex", "list": "items", "table": "rows"}.get(t)
+        if (full and not out.get(full) and not (t == "card" and out.get("head"))) or \
+                (t == "fig" and not any(out.get(k) for k in ("src", "page", "ref", "say"))):
+            self.count("empty")
+            return None
+        step = d.get("step", 0)
+        out["step"] = step if isinstance(step, int) and not isinstance(step, bool) else 0
+        out["id"] = self.new_id(d.get("id"), "i")
+        return out
+
+    @staticmethod
+    def at(v):
+        """손으로 옮긴 자리 {x, y, w} (1920×1080 화면의 px)."""
+        if not isinstance(v, dict):
+            return None
+        out = {k: round(v[k]) for k in ("x", "y", "w")
+               if isinstance(v.get(k), (int, float)) and not isinstance(v.get(k), bool) and 0 <= v[k] <= 1920}
+        return out if len(out) == 3 and out["w"] >= 20 else None
+
+    # ---- 한 장 ----
+    def slide(self, raw):
+        if not isinstance(raw, dict):
+            self.count("item")
+            return None
+        d = self.drop_unknown(raw, SLIDE_KEYS)
+        kind = d.get("kind")
+        if kind not in KINDS:
+            self.count("kind")
+            kind = "explain"
+        out = {"id": self.new_id(d.get("id"), "s"), "kind": kind}
+        for k, limit in (("sec", 200), ("eye", 200), ("title", 300), ("note", MAX_NOTE)):
+            out[k] = _str(d.get(k), limit)
+        cols = []
+        for col in d.get("cols") if isinstance(d.get("cols"), list) else []:
+            if isinstance(col, dict):   # 단 하나를 [ ] 없이 적은 것
+                col = [col]
+            items = [x for x in (self.item(i, kind) for i in (col if isinstance(col, list) else [])[:MAX_ITEMS]) if x]
+            if items:
+                cols.append(items)
+            else:
+                self.count("col")
+        if len(cols) > MAX_COLS:
+            self.count("cols")
+            cols[MAX_COLS - 1:] = [[x for col in cols[MAX_COLS - 1:] for x in col]]
+        out["cols"] = cols
+        if not cols and not out["title"]:
+            self.count("slide")
+            return None
+        steps = sorted({x["step"] for col in cols for x in col})
+        order = {s: n for n, s in enumerate(steps)}
+        if steps and steps != list(range(len(steps))):
+            self.count("step")
+        for col in cols:
+            for x in col:
+                x["step"] = order[x["step"]]
+        for g in groups(out):   # 번호 붙은 여러 줄 식: 줄마다 of 에 그 번호(이미 적혀 있으면 그대로)
+            if len(g) > 1 and g[-1].get("no"):
+                for x in g:
+                    x.setdefault("of", g[-1]["no"])
+        return out
+
+    def said(self):
+        """선생님께 알릴 한 줄들 (고친 것·버린 것)."""
+        words = {"col": "빈 단 {}개를 뺐어요", "item": "쓸 수 없는 항목 {}개를 뺐어요", "empty": "내용이 없는 항목 {}개를 뺐어요",
+                 "slide": "빈 장 {}개를 뺐어요", "cols": "단이 셋을 넘는 장 {}개는 셋으로 모았어요", "id": "겹치거나 잘못된 번호 {}개를 새로 매겼어요",
+                 "kind": "모르는 장 종류 {}개는 '설명'으로 두었어요", "step": "{}장의 누르는 차례를 0부터 다시 매겼어요",
+                 "src": "쓸 수 없는 그림 주소 {}개를 비웠어요"}
+        out = [t.format(self.n[k]) for k, t in words.items() if self.n.get(k)]
+        if self.n.get("key"):
+            out.append(f"모르는 칸 {self.n['key']}개를 버렸어요 ({', '.join(sorted(self.unknown)[:4])})")
+        return out
+
+
+def parse(raw):
+    """바이트 → JSON. 왜 못 읽는지 쉬운 말로."""
+    try:
+        text = raw.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        raise SlideError("원고 파일의 글자를 읽지 못했어요. 원고.json 이 맞는지 확인해 주세요")
+    if text.lstrip().startswith("<"):
+        raise SlideError("화면 코드(HTML)로 된 슬라이드는 열 수 없어요. 원고 묶음(ZIP)이나 원고.json 을 넣어 주세요")
+    try:
+        return json.loads(text)
+    except (json.JSONDecodeError, RecursionError):
+        raise SlideError("원고 파일이 중간에 끊겼거나 모양이 달라서 읽지 못했어요")
+
+
+def check(doc):
+    """원고 → (다듬은 원고, 알릴 말 목록). 받을 수 없으면 SlideError."""
+    if not isinstance(doc, dict) or not isinstance(doc.get("slides"), list):
+        raise SlideError("슬라이드 원고가 아니에요. 장 목록(slides)이 없어요")
+    if doc.get("v", VERSION) != VERSION:
+        raise SlideError("이 앱보다 새로운 모양의 원고예요. 업무 데스크를 업데이트한 뒤 다시 열어 주세요")
+    if len(doc["slides"]) > MAX_SLIDES:
+        raise SlideError(f"한 차시에 {MAX_SLIDES}장까지 넣을 수 있어요")
+    c = _Check()
+    d = c.drop_unknown(doc, DECK_KEYS)
+    out = {"v": VERSION, "title": _str(d.get("title"), 300)}
+    lst = lambda k: d[k] if isinstance(d.get(k), list) else []
+    out["rules"] = [x for x in (_str(r, 40) for r in lst("rules")) if x][:20]
+    src = d.get("source") if isinstance(d.get("source"), dict) else {}
+    pages = src.get("pages") if isinstance(src.get("pages"), list) else []
+    out["source"] = {"pages": list(dict.fromkeys(p for p in map(_int, pages) if p is not None))[:500]}
+    if _int(src.get("book")) is not None:
+        out["source"]["book"] = _int(src["book"])
+    out["symbols"] = [{"tex": _str(s.get("tex"), 200), "mean": _str(s.get("mean"), 300), "unit": _str(s.get("unit"), 60), "page": _int(s.get("page"))}
+                      for s in lst("symbols") if isinstance(s, dict) and _str(s.get("tex"))][:300]
+    out["skip"] = [{"page": _int(s.get("page")), "no": _str(s.get("no"), 40)} for s in lst("skip") if isinstance(s, dict)][:300]
+    out["slides"] = [s for s in map(c.slide, d["slides"]) if s]
+    if not out["slides"]:
+        raise SlideError("원고에 그릴 장이 하나도 없어요")
+    return out, c.said()
+
+
+def images(doc):
+    """원고가 쓰는 그림 이름들."""
+    return {x["src"][4:] for s in doc["slides"] for col in s["cols"] for x in col if x.get("src")}
+
+
+def _texts(x):
+    yield from (x[k] for k in ("text", "say") if x.get(k))
+    if isinstance(x.get("head"), str):
+        yield x["head"]
+    yield from x.get("items") or []
+    if x["t"] == "table":
+        yield from (c for r in [x["head"], *x["rows"]] for c in r)
+    if x.get("bubble"):
+        yield x["bubble"]["text"]
+
+
+def marks(doc):
+    """선생님이 볼 곳(고치지 않고 표시만): [{slide, item, text}]. 넘침·겹침은 화면이 그려 보고 잼."""
+    out, seen = [], {}
+    for s in doc["slides"]:
+        add = lambda item, text: out.append({"slide": s["id"], "item": item, "text": text})
+        items = [x for col in s["cols"] for x in col]
+        concl = [x["step"] for x in items if x.get("hl")] if s["kind"] == "derive" else []
+        for x in items:
+            for t in _texts(x):
+                outside = "".join(re.split(r"\$[^$]*\$", t))
+                if "$" in outside.replace("\\$", ""):
+                    add(x["id"], "식을 여닫는 $ 의 짝이 안 맞아요")
+                elif SUB.search(outside):
+                    add(x["id"], f"식으로 감싸지 않은 기호가 있어요: {SUB.search(outside)[1]}")
+            if x.get("no") and not x.get("again"):
+                if x["no"] in seen and seen[x["no"]] != x["tex"]:
+                    add(x["id"], f"식 번호 {x['no']} 이(가) 모양이 다른 식에 또 붙었어요")
+                seen.setdefault(x["no"], x["tex"])
+            if x["t"] == "card" and concl and x["step"] < min(concl):
+                add(x["id"], "결론 식보다 먼저 나오는 카드예요. 답을 미리 말하는지 봐 주세요")
+    return out

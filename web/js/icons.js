@@ -30,6 +30,8 @@ const PATHS = {
     trash: 'M5 7h14 M10 7V4h4v3 M7 7l1 13h8l1-13',
     archive: 'M4 5h16v4H4z M5 9v10h14V9 M10 13h4',
     spark: 'M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z M19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8z',
+    play: 'M7 4.5l12 7.5-12 7.5z',
+    slides: 'M3 4h18v12H3z M8 20l2-4 M16 20l-2-4 M10 7.5v5l4-2.5z',   // 차시 슬라이드(PR 1)
     clock: 'M12 4a8 8 0 1 0 0 16a8 8 0 1 0 0-16z M12 8v4l3 2',
     printer: 'M7 9V4h10v5 M5 9h14v7h-3 M8 16H5V9 M8 13h8v7H8z',
     copy: 'M9 9h11v11H9z M5 15H4V4h11v1',

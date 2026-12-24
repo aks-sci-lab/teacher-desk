@@ -1,0 +1,97 @@
+// 차시 슬라이드의 모양(크기·색·간격) 한 곳. 목록 작은 그림·보기·발표·교실용 파일·메모 인쇄가 모두 이 글을 그대로 씀.
+// web/css 가 아니라 여기 두는 까닭: 저장한 파일에도 똑같이 넣어야 하고, 앱 화면 모양(tokens.css)과 섞이면 안 됨(화면에서는 따로 막힌 칸 안에 그림).
+// 값은 '수업 슬라이드 작성 규칙(모든 과목용)' 1장·6장. 화면은 늘 1920×1080 으로 그리고 통째로 줄여 보임.
+export const FONT = 'Noto Sans KR';
+
+export const SHEET_CSS = `
+.sheet {
+    --paper: #EEF1F5; --card: #F7F6F1; --ink: #14213D; --soft: #4A5568; --blue: #2B6CB0; --line: #C9D2DE; --warm: #B5651D;
+    --bub: #FFF7EA; --bub-line: #E6CBA3; --bub-ink: #6B4A1F; --dash: #D9A867; --hl: #E1EBF7;
+    --title: 60px; --key: 40px; --eq: 40px; --body: 34px; --small: 28px;
+    --gap: 24px; --gap-max: 60px;
+    position: relative; box-sizing: border-box; width: 1920px; height: 1080px; overflow: hidden; background: var(--paper); color: var(--ink);
+    font: 400 var(--body)/1.45 '${FONT}', 'Malgun Gothic', 'Apple SD Gothic Neo', sans-serif; letter-spacing: normal; text-align: left;
+    word-break: keep-all; overflow-wrap: anywhere; white-space: normal;
+}
+.sheet *, .sheet *::before { box-sizing: border-box; }
+.sheet p, .sheet ul, .sheet h2 { margin: 0; padding: 0; font: inherit; }
+.sheet .w7 { font-weight: 700; }
+.in { position: absolute; left: 128px; top: 128px; width: 1664px; height: 824px; display: flex; flex-direction: column; }
+.hd { flex: none; margin-bottom: 28px; }
+.hd .eye { font-size: var(--small); line-height: 1.4; color: var(--blue); margin-bottom: 6px; }
+.hd .tt { font-size: var(--title); line-height: 1.18; }
+.cols { flex: 1; min-height: 0; display: flex; gap: 64px; }
+.col { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; }
+.figl > .col:first-child, .figr > .col:last-child { flex-grow: 45; }
+.figl > .col:last-child, .figr > .col:first-child { flex-grow: 55; }
+/* 항목 사이: 남으면 60px 까지 벌어지고, 모자라면 14px 까지 좁아짐(줄 많은 단). .near 는 이름표와 바로 아래 식, .edge 는 옆에 테두리 있는 식 */
+.sp { flex: 1 1 var(--gap); min-height: 14px; max-height: var(--gap-max); }
+.sp.edge { min-height: 26px; }
+.derive .sp { flex-basis: 28px; }
+.sp.near { flex: 1 0 8px; min-height: 0; max-height: 16px; }
+.sp.near.edge { flex-basis: 18px; max-height: 24px; }
+.it { flex: none; min-width: 0; }
+.it.off { visibility: hidden; }
+.it.free { position: absolute; z-index: 1; }
+.m svg, .ln svg { display: inline-block; overflow: visible; }
+.m { white-space: nowrap; font-size: 1.06em; line-height: 0; }
+/* 글 속 분수는 위아래 글자가 작아지므로 조금 키움 */
+.m.fr { font-size: 1.2em; }
+.nb { white-space: nowrap; }
+.raw { font-family: Consolas, monospace; color: #B3261E; font-size: .8em; }
+.text, .list { white-space: pre-line; }
+.label { font-size: var(--small); line-height: 1.4; color: var(--blue); }
+.list ul { list-style: none; }
+.list li { position: relative; padding-left: 36px; }
+.list li + li { margin-top: 12px; }
+.list li::before { content: ''; position: absolute; left: 8px; top: .62em; width: 10px; height: 10px; border-radius: 50%; background: var(--blue); }
+.card { background: var(--card); border: 2px solid var(--line); border-radius: 18px; padding: 24px 32px; }
+.card .ch { font-size: var(--small); line-height: 1.4; color: var(--blue); }
+.card .ch + p { margin-top: 6px; }
+.card p { white-space: pre-line; }
+.goal .it, .check .it, .summary .it, .ask .it { font-size: var(--key); }
+.goal .label, .check .label, .summary .label, .ask .label { font-size: var(--small); }
+.ln { display: inline-flex; align-items: center; font-size: var(--eq); line-height: 1; white-space: nowrap; }
+.ln .l { display: inline-block; text-align: right; }
+.ln .no { margin-left: 48px; font-size: var(--small); line-height: 1.4; color: var(--soft); }
+.ln .bx { display: inline-flex; align-items: baseline; border-radius: 12px; }
+.ln .bx > * { flex: none; }
+.hl .bx { background: var(--hl); outline: 10px solid var(--hl); }
+.pt .bx { border: 3px dashed var(--dash); padding: 8px 14px; margin: -11px -17px; }
+.again { opacity: .5; }
+.key svg g { stroke-width: 26; }
+.bub { display: block; width: fit-content; max-width: 100%; margin-top: 22px; padding: 6px 18px; border: 2px solid var(--bub-line); border-radius: 14px;
+    background: var(--bub); color: var(--bub-ink); font-size: var(--small); line-height: 1.4; }
+.tag { display: inline-block; vertical-align: middle; margin-right: 12px; padding: 0 12px; border-radius: 10px; background: var(--bub); color: var(--bub-ink);
+    font-size: 24px; line-height: 34px; }
+.eq > .tag { margin-bottom: 8px; }
+.fig { flex: 30 1 260px; max-height: 620px; min-height: 180px; display: flex; flex-direction: column; gap: 10px; }
+.fig .pic { flex: 1 1 0; min-height: 0; display: flex; align-items: center; justify-content: center; }
+.fig .pic > img, .fig .pic > svg { width: 100%; height: 100%; object-fit: contain; display: block; }
+.fig.free { max-height: none; min-height: 0; height: auto; }
+.fig.free .pic { flex: none; }
+.fig.free .pic > img, .fig.free .pic > svg { height: auto; }
+.fig .say { flex: none; font-size: var(--small); line-height: 1.4; color: var(--soft); text-align: center; }
+.fig .hole { flex-direction: column; gap: 8px; padding: 20px 32px; border: 3px dashed var(--line); border-radius: 18px; color: var(--soft); text-align: center; }
+.fig .hole .say { color: var(--ink); }
+.table table { width: 100%; border-collapse: collapse; }
+.table th, .table td { padding: 10px 20px; border-bottom: 2px solid var(--line); text-align: left; vertical-align: middle; line-height: 1.35; }
+.table th { color: var(--blue); font-weight: 700; border-bottom-color: var(--blue); }
+.cover .in, .ask .in { justify-content: center; }
+.cover .cols, .ask .cols { flex: 0 1 auto; }
+.cover .tt { font-size: 84px; }
+.ask .card { padding: 36px 44px; }
+`;
+
+// 넘겨 보는 화면(발표·교실용 파일): 한 장만 보이고 화면에 맞춰 통째로 커짐
+export const PLAY_CSS = `
+.stage { position: fixed; inset: 0; overflow: hidden; background: #EEF1F5; cursor: default; user-select: none; -webkit-user-select: none; }
+.stage .sheet { position: absolute; left: 0; top: 0; transform-origin: 0 0; display: none; }
+.stage .sheet.on { display: block; }
+.nav { position: absolute; right: 12px; bottom: 10px; display: flex; align-items: center; gap: 2px; padding: 2px 6px; border-radius: 999px;
+    background: rgba(255, 255, 255, .7); color: #14213D; font: 400 18px/1 'Malgun Gothic', 'Apple SD Gothic Neo', sans-serif; opacity: .45; }
+.nav:hover, .nav:focus-within { opacity: 1; }
+.nav button { min-width: 40px; height: 40px; padding: 0 10px; border: 0; border-radius: 999px; background: none; color: inherit; font: inherit; cursor: pointer; white-space: nowrap; }
+.nav button:hover { background: rgba(20, 33, 61, .08); }
+.nav .no { min-width: 64px; text-align: center; }
+`;
