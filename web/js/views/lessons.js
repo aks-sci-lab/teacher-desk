@@ -1,6 +1,6 @@
 // 수업 진도표 (R1, 선생님 12-07 '전자칠판 화면·진도까지', 12-09 "수업별 진도표") — desk/lessons.py
 // 왼쪽 메뉴 [수업] 의 화면 하나에 다 담음(12-24 선생님 "학사에서 수업 메뉴 따로 빼서"): 머리 줄(과목 칩·차시 넣기·전자칠판)
-// → 반 칩과 그 반 다음 차시·자료·[했어요] 한 줄 → 진도표(줄 = 차시, 칸 = 반, 표만 굴러감).
+// → 반 칩과 그 반 다음 차시·자료·[했어요] 한 줄 → 학기 지도 띠(lessonmap.js) → 진도표(줄 = 차시, 칸 = 반, 표만 굴러감).
 // 시간표 [진도표]·'다음 N차시' 칩·브리핑 수업 카드·찾기·AI 채팅도 모두 이 화면으로(openLessons).
 // - 칸 누르기 = 그 반이 '여기까지' 함(앞 차시도 ✓), 마지막 ✓ 를 다시 누르면 한 칸 되돌림. 오른쪽 클릭 = 그 칸만 켜고 끄기
 // - 차시는 여러 줄 붙여 넣기(엑셀 표도), 줄 ⠿ 를 끌어 순서 바꾸기, 자료는 주소·업무 폴더 파일(R5, 자리만)을 끌어 놓거나 [+ 자료]
@@ -18,6 +18,7 @@ import { rowMenu, copyItem } from '../ctxmenu.js';
 import { BASE } from '../desk-link.js';
 import { rowsOf, dropSpot } from '../lesson-order.js';
 import { evalRow, evalName, planButton, markSeen } from './lesson-evals.js';
+import { lessonMap, followTable, showRow } from './lessonmap.js';
 
 // 시간표 칸의 반 글('2-3'·'2학년 3반'·'203')을 진도표 반 이름으로 (desk/lessons.py class_key 와 같게)
 export function classKey(v) {
@@ -96,14 +97,28 @@ function render() {
     const at = same ? body.querySelector('.lp-wrap')?.scrollTop : null;   // 체크할 때마다 표가 맨 위로 튀지 않게
     last = { cid: state.cid, cls: state.cls };
     state.ready = true;
-    clear(body, head(c), c ? [focusBar(c), tray(c), table(c) || addBox(c)] : noCourse());
+    clear(body, head(c), c ? [focusBar(c), map(c), tray(c), table(c) || addBox(c)] : noCourse());
     const wrap = body.querySelector('.lp-wrap');
     if (!wrap) return;
-    if (at != null) { wrap.scrollTop = at; return; }
+    if (at != null) { wrap.scrollTop = at; return followTable(body); }
     // 처음 열 때: 다음에 할 차시(고른 반, 없으면 가장 앞선 반)가 보이게
     const nexts = c.steps.filter(s => (state.cls ? [state.cls] : c.classes).some(k => c.next[k] === s.id));
     const row = nexts.length && wrap.querySelector(`tr[data-id="${nexts.at(-1).id}"]`);
     if (row) wrap.scrollTop = Math.max(0, row.offsetTop - wrap.clientHeight / 2);
+    followTable(body);
+}
+
+const pickClass = k => {
+    state.cls = state.cls === k ? '' : k;
+    render();
+    if (!state.cls) return;   // 고른 반의 다음 줄이 안 보이면 거기로
+    const c = cur(), me = c.due[k] ? ['eval', c.due[k]] : c.next[k] ? ['step', c.next[k]] : null;
+    const tr = me && state.body.querySelector(`.lp-wrap tr[data-key="${me.join('-')}"]`), wrap = tr?.closest('.lp-wrap');
+    if (tr && (tr.offsetTop - tr.offsetHeight < wrap.scrollTop || tr.offsetTop + tr.offsetHeight > wrap.scrollTop + wrap.clientHeight)) showRow(...me);
+};
+function map(c) {
+    const order = rowsOf(c);
+    return lessonMap(c, order, { cls: state.cls, pick: pickClass, redraw: render, drag: (n, me) => dragRow(n, c, order, me, null, true) });
 }
 
 // ---------------------------------------------------------------- 머리 줄: 제목·과목 칩·단추
@@ -197,7 +212,7 @@ function classChip(c, k) {
     const s = c.steps.find(x => x.id === sid);
     const ev = c.evals.find(e => e.area_id === c.due[k]);
     return el('button', { type: 'button', className: `lp-cls${state.cls === k ? ' on' : ''}`,
-        onclick: () => { state.cls = state.cls === k ? '' : k; render(); } },
+        onclick: () => pickClass(k) },
         el('b', k), el('span', ev ? `다음 ${ev.name}` : s ? `다음 ${s.no}` : c.steps.length ? '끝' : '—'));
 }
 
@@ -284,7 +299,7 @@ function table(c) {
     if (!c.steps.length) return null;
     const head = el('tr', el('th.lp-h'), el('th.lp-no', '차시'), el('th.lp-unit', '단원'), el('th', '내용'), el('th.lp-res', '자료'),
         c.classes.map(k => el('th', { className: `lp-c${state.cls === k ? ' on' : ''}` },
-            el('button', { type: 'button', title: `${k} 고르기`, onclick: () => { state.cls = state.cls === k ? '' : k; render(); } }, k))),
+            el('button', { type: 'button', title: `${k} 고르기`, onclick: () => pickClass(k) }, k))),
         el('th.lp-x'));
     let prevUnit = null;
     const order = rowsOf(c);
@@ -334,21 +349,23 @@ function stepRow(c, s, sameUnit) {
 
 // 순서 바꾸기(⠿ 끌기, 차시·평가 줄 모두) + 차시 줄(s)에는 주소·파일 끌어 놓기
 const ROW_DRAG = { step: 'text/x-lesson-step', eval: 'text/x-lesson-eval' };
-function dragRow(tr, c, order, me, s = null) {
+// across = 학기 지도의 칸(옆으로 늘어섬)
+function dragRow(tr, c, order, me, s = null, across = false) {
+    tr.dataset.key = `${me.kind}-${me.id}`;
     const isRow = t => Object.values(ROW_DRAG).some(x => t.includes(x));
     tr.addEventListener('dragstart', e => {
         e.dataTransfer.setData(ROW_DRAG[me.kind], String(me.id));
         e.dataTransfer.effectAllowed = 'move';
         tr.classList.add('lp-dragging');
     });
-    tr.addEventListener('dragend', () => { tr.draggable = false; tr.classList.remove('lp-dragging'); clearDrop(); });
+    tr.addEventListener('dragend', () => { if (!across) tr.draggable = false; tr.classList.remove('lp-dragging'); clearDrop(); });
     tr.addEventListener('dragover', e => {
         const t = e.dataTransfer.types;
         if (!isRow(t) && !s) return;
         if (!isRow(t) && !t.includes('text/x-lesson-inbox') && !t.includes(DESK_FILE_MIME) && !t.includes('text/uri-list') && !t.includes('text/plain')) return;
         e.preventDefault();
         clearDrop();
-        tr.classList.add(isRow(t) ? (lowerHalf(e, tr) ? 'lp-drop-after' : 'lp-drop-before') : 'lp-drop-link');
+        tr.classList.add(isRow(t) ? (lowerHalf(e, tr, across) ? 'lp-drop-after' : 'lp-drop-before') : 'lp-drop-link');
     });
     tr.addEventListener('dragleave', e => { if (!tr.contains(e.relatedTarget)) tr.classList.remove('lp-drop-before', 'lp-drop-after', 'lp-drop-link'); });
     tr.addEventListener('drop', guarded(async e => {
@@ -357,7 +374,7 @@ function dragRow(tr, c, order, me, s = null) {
         for (const kind of Object.keys(ROW_DRAG)) {
             const id = Number(e.dataTransfer.getData(ROW_DRAG[kind]));
             if (!id) continue;
-            const spot = dropSpot(order, { kind, id }, me, lowerHalf(e, tr));
+            const spot = dropSpot(order, { kind, id }, me, lowerHalf(e, tr, across));
             if (!spot) return;
             if (kind === 'step') await api.post(`/api/lessons/steps/${id}/move`, spot);
             else await api.put(`/api/lessons/courses/${c.id}/evals/${id}`, spot);
@@ -389,7 +406,7 @@ function dragRow(tr, c, order, me, s = null) {
     return tr;
 }
 
-const lowerHalf = (e, tr) => { const r = tr.getBoundingClientRect(); return e.clientY > r.top + r.height / 2; };
+const lowerHalf = (e, tr, across) => { const r = tr.getBoundingClientRect(); return across ? e.clientX > r.left + r.width / 2 : e.clientY > r.top + r.height / 2; };
 const clearDrop = () => state?.body.querySelectorAll('.lp-drop-before, .lp-drop-after, .lp-drop-link')
     .forEach(n => n.classList.remove('lp-drop-before', 'lp-drop-after', 'lp-drop-link'));
 
