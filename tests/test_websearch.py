@@ -3,6 +3,7 @@
 가장 중요한 것: 검색 도구가 켜지는 부름은 ai.web_search 하나이고 거기에는 찾을 말뿐, **다른 모든 부름은 도구 0개**.
 """
 import email.message
+import faulthandler
 import http.client
 import gzip
 import io
@@ -10,6 +11,7 @@ import json
 import re
 import socket
 import subprocess
+import sys
 import threading
 import time
 import unittest
@@ -206,10 +208,25 @@ class Check(unittest.TestCase):
         self.assertEqual(webcheck.check("물은 반대로 돌며 빠진다", [0], page)[1], "바로 뒤에서 뒤집는 문장")
 
     def test_broken_page_ends_soon(self):
-        for h in ("<div></b><span></i>" * 40000, "<b>" * 100000, "<a " * 90000, "가<b>나</b>" * 60000):
+        """깨진 쪽 하나가 앱을 멈추지 않게. 2026-12-24 윈도우 ZIP 의 파이썬 3.12 에서 '<a <a …' 에 30분 넘게 멈춤."""
+        faulthandler.dump_traceback_later(120, exit=True, file=sys.__stderr__)   # 다시 멈추면 2분 만에 멈춘 줄을 적고 끝냄
+        self.addCleanup(faulthandler.cancel_dump_traceback_later)
+        for h in ("<div></b><span></i>", "<b>", "<a ", "가<b>나</b>", '<a b="', "<!--", "<!", "</a ", "<title>", "<script>", "<a =", "<", "&#9", "a<sup>1</sup>", '"<a x='):
             began = time.monotonic()
-            webcheck.read(h.encode())
-            self.assertLess(time.monotonic() - began, 5, h[:20])   # 고치기 전에는 280KB 에 49초
+            webcheck.read((h * (600_000 // len(h))).encode())
+            self.assertLess(time.monotonic() - began, 10, h)
+
+    def test_odd_tags(self):
+        """태그를 직접 읽음(파이썬 HTMLParser 를 안 씀): 따옴표 안의 '>', 주석, 스크립트, 끝나지 않은 태그."""
+        seen = lambda h: webcheck.read(h.encode())["sents"]
+        one, two = "빛은 렌즈를 지나면서 꺾이고 한 점에 모인다.", "렌즈가 두꺼울수록 초점 거리가 짧아진다고 한다."
+        for h in (f"<P Title='a>b' data-x=\"<p>\">{one}</P><p>{two}</p>", f"<!-- <p>가짜</p> > --><p>{one}<!DOCTYPE x><p>{two}", f"<script>if (a<b) '<p>'</script ><p>{one}</p><STYLE>p>a{{}}</STYLE><p>{two}",
+                  f"<p>{one}</p><div/><br/><p>{two}</p><a href=", f"<p>{one}</p></><title><p>{two}</p>", f"<p>{one}</p><p>{two}</p><script>끝이 없음 <p>{one}거짓이다.</p>",
+                  f"<p>{one}</p><p>{two}</p>&#{'9' * 5000};", f"<p>{one}</p><div style=display:none><p>{one}숨김이다.</p></div><p>{two}</p>"):
+            self.assertEqual(seen(h), [one, two], h[:60])
+        self.assertEqual(seen("<p>물의 온도가 3 < 5 이면 얼음이 a&lt;b 처럼 남아 있게 된다.</p>"), ["물의 온도가 3 < 5 이면 얼음이 a<b 처럼 남아 있게 된다."])
+        page = webcheck.read(b'<title>A &amp; B</title><META property=og:site_name content="C &quot;D&quot;"><meta name=date content=2023-02-07>')
+        self.assertEqual((page["title"], page["site"], page["date"]), ("A & B", 'C "D"', "2023-02-07"))
 
     def test_bad_pages_and_dates(self):
         self.assertIn("시키는 말", webcheck.bad_page(webcheck.read(PAGE.replace("display:none", "color:red").encode())))
