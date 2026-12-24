@@ -213,6 +213,13 @@ class SuggestApiTests(unittest.TestCase):
         self.assertEqual(messenger.recent_people(self.env.db), ["이하람", "김가온"])
         self.assertEqual(messenger.messenger_people(self.app, {}, {})["recent"], ["이하람", "김가온"])
 
+    def test_recent_people_are_plain_names(self):
+        """12-24 '최근 쪽지를 주고받은 분'을 누르면 조직도와 이름이 안 맞아 안 보내지던 고장."""
+        for i, tail in enumerate(["(받는 사람: 이하람(이하람); 서마루(교무부) 외 3명)", "(보낸 사람: (윤가람)1234(2-1, 담임))"]):
+            add_text_item(self.env.db, "cool_sent" if i == 0 else "cool", f"글{i}\n\n{tail}", title=f"글{i}",
+                          received_at=f"2026-12-0{6 + i} 10:00:00", file_path=f"C:\\가짜.udb#x:{i}")
+        self.assertEqual(messenger.recent_people(self.env.db)[:3], ["윤가람", "이하람", "서마루"])
+
 
 if __name__ == "__main__":
     unittest.main()
