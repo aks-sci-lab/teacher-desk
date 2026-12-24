@@ -3,6 +3,7 @@
 Bot 이 이 클래스를 물려받아 씁니다 (desk/telegram.py).
 """
 
+from .. import refpick
 from .common import *  # noqa: F401,F403  명령 낱말·한도·도우미 함수
 
 
@@ -55,10 +56,14 @@ class DocsMixin:
         elif not folderdoc.counts(self.db)["files"]:
             note = "아직 폴더 색인이 없습니다 ('/색인' 을 보내면 지금 만듭니다, 파일 수에 따라 몇 분)."
         else:
-            found = folderdoc.search(self.db, task, limit=DOC_CANDIDATES, one_copy=True)
+            names = [s["name"] for s in self.db.students()]   # 앱 AI 채팅과 같은 추천 부품: 학생 자료·관계없는 파일은 미리 체크하지 않음 (12-24)
+            found = refpick.suggest(self.db, self.config["folderdoc_folder"], task, names=names, make=True)["files"]
+            found = [f for f in found if not f.get("empty")][:DOC_CANDIDATES]
+            for f in found:
+                f["summary"] = (self.db.one("SELECT summary FROM folder_files WHERE path = ?", (f["path"],)) or {"summary": ""})["summary"]
             if not found:
                 note = f"'{cut(task, 30)}' 와 관계있는 파일을 찾지 못했습니다 (낱말을 바꿔 보내거나 '/색인' 으로 색인을 새로)."
-        sel = ([i for i, f in enumerate(found[:DOC_PICK]) if f["score"] >= DOC_MIN_SCORE] or [0]) if found else []
+        sel = [i for i, f in enumerate(found) if f["preset"]]
         self.dialog = {"id": secrets.token_hex(6), "kind": "doc", "step": "pick", "task": task, "found": found,
                        "sel": set(sel), "refs": refs, "note": note, "expires": time.monotonic() + DIALOG_TTL}
         return self.show(cid, None, *self.doc_view(self.dialog))
@@ -70,9 +75,9 @@ class DocsMixin:
         if dialog.get("note"):
             lines.append(dialog["note"])
         if dialog["found"]:
-            lines.append("관련 파일 (✅ 표시한 파일을 참고해 만듭니다)")
+            lines.append("관련 파일 (✅ 표시한 파일을 참고해 만듭니다)" if sel else "관련 파일 (참고할 파일을 번호 단추로 골라 주세요)")
         for i, f in enumerate(dialog["found"]):
-            lines.append(f"{'✅' if i in sel else '▫️'} {i + 1}. {cut(self.mask_always(f['path']), 60)}")
+            lines.append(f"{'✅' if i in sel else '▫️'} {i + 1}. {cut(self.mask_always(f['path']), 60)}" + (" · 학생 자료" if "학생 자료" in f["why"] else ""))
             if f.get("summary") and not counts:
                 lines.append(f"     {cut(self.mask_always(f['summary']), 50)}")
         refs = dialog.get("refs") or []

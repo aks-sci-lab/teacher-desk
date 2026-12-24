@@ -154,3 +154,12 @@ test('12-10 점검: 쪽지를 일정에 넣어도 그 쪽지의 AI 할 일은 �
     assert.ok(alike('겨울방학 계획서 제출', '겨울방학 생활 계획서 학년부 제출'));
     assert.ok(!alike('기말고사 감독', '기말 성적 확인'));
 });
+
+test('12-24 검증 B2: 날짜 없는 할 일은 그 자료의 마감을 가리지 않고, 할 일보다 이른 마감도 남는다', () => {
+    const s = { ...fake(), overdue: [], due_today: [], week_deadlines: [ev(6, '2026-12-07', '생활지도 자료 제출', { kind: 'deadline', item_id: 13 })] };
+    const shown = date => arrange(s, [{ id: 1, text: '옮긴 쪽지', date, item_id: 13, origin: 'item', done: 0 }], null, [], '12:10', TODAY)
+        .soon.filter(u => u.type === 'ev').length;
+    assert.equal(shown(null), 1);
+    assert.equal(shown('2026-12-09'), 1);
+    assert.equal(shown('2026-12-07'), 0);   // 같은 날이면 할 일 한 줄만
+});

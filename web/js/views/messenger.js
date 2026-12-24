@@ -299,8 +299,9 @@ function writeToSender(who, e) {
 }
 
 async function renderDetail(box) {
-    if (state.writing) return renderWrite(box);
+    if (state.writing) { box.dataset.item = ''; return renderWrite(box); }
     const id = state.pick;
+    box.dataset.item = id || '';   // AI 채팅창이 '이 쪽지'를 알게 (aidock-screen.js frontMemo)
     if (!id) {
         clear(box, el('div.empty.md-empty', '왼쪽 목록에서 쪽지를 누르면 여기에 보입니다.',
             el('br'), '사람을 두 번 누르면 여기서 새 쪽지를 씁니다.'));
@@ -317,6 +318,7 @@ async function renderDetail(box) {
     const who = senderPeople(m);
     const files = memoAttachList(it);   // 쪽지에 적힌 첨부 + 받아 둔 기록 (날짜 붙은 사본은 한 칸으로, 12-21)
     const body = (it.body || '').replace(/\n*\((?:보낸|받는) 사람:[^\n]*\)\s*$/, '').replace(/\n*\(첨부 파일:[^\n]*\)[ \t]*/, '');
+    box.aiText = () => [`${it.source === 'cool_sent' ? '받는 사람' : '보낸 사람'}: ${it.who?.name || ''} · ${whenLabel(it.received_at)}`, `제목: ${it.title || ''}`, body, files.length ? `첨부: ${files.map(f => f.name).join(', ')}` : ''].filter(Boolean).join('\n');   // AI 채팅창 '지금 화면'
     const canReply = state.box === 'cool' && it.source === 'cool' && m.who?.name;
     // 메신저 모양: 위는 받은 쪽지, 아래는 바로 답장 쓰는 칸 (선생님 2026-12-04 "메신저 웹앱 안에서 메신저 형태로")
     const write = canReply ? composer({

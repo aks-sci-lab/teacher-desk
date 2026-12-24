@@ -296,6 +296,7 @@ class CoolMixin:
                  "tries": 1 if away else 0, "retry_at": time.monotonic() + (COOL_AWAY_RETRY if away else 0)}
             self.cool_queue.append(q)
             n = len(self.cool_queue)
+        self.cool_keep()   # 앱이 다시 켜져도 사라지지 않게 (coolkeep.py)
         self.db.log("쿨메신저 쪽지를 보낼 대기로 두었습니다 (" + ("창을 앞으로 못 올림" if away else "PC 화면 잠금") + ")")
         if away:
             text = ("🕒 PC 의 쿨메신저 창을 앞으로 가져오지 못해(모니터가 꺼졌거나 다른 창이 막는 중일 수 있음) 아직 보내지 않고 "
@@ -313,6 +314,7 @@ class CoolMixin:
             q = next((q for q in self.cool_queue if q["id"] == qid), None)
             if q and not q["sending"]:
                 self.cool_queue.remove(q)
+        self.cool_keep()
         if not q:
             return self.show(cid, message_id, "이미 보냈거나 버린 대기 쪽지입니다.", [])
         if q["sending"]:
@@ -340,6 +342,12 @@ class CoolMixin:
                     return
 
     def flush_cool_queue(self):
+        try:
+            return self._flush_cool_queue()
+        finally:
+            self.cool_keep()
+
+    def _flush_cool_queue(self):
         """보낼 수 있으면(잠금 풀림·선생님 손이 쉼) 대기 쪽지 한 통을 보냄. 오늘이 지난 대기는 버리고 알림. 남은 통수."""
         today = date.today().isoformat()
         with self.cool_queue_lock:
@@ -364,6 +372,7 @@ class CoolMixin:
             if not q:
                 return len(self.cool_queue)
             q["sending"] = True
+        self.cool_keep()   # 보내는 중에 꺼진 것을 알 수 있게
         who = self.mask(q["person"]["name"])
         try:
             coolsend.send(q["person"], q["title"], q["body"], ui=self.cool_ui, log=self.db.log)
