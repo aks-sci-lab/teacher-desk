@@ -14,7 +14,7 @@ import time
 import urllib.parse
 
 from ..server import *  # noqa: F401,F403
-from .. import movedpaths, xlsx, xlsxbase, xlsxedit, xlsxpatch, xlsxshift
+from .. import indexone, movedpaths, xlsx, xlsxbase, xlsxedit, xlsxpatch, xlsxshift
 from .files import _folderdoc_dir
 from . import hwpedit as hwpedit_api
 
@@ -66,6 +66,7 @@ def _write_in_place(app, rel, target, data):
         if any(k in str(e) for k in ("Permission", "denied", "WinError 32", "WinError 5")):
             raise ApiError(409, "엑셀 프로그램에서 이 파일이 열려 있으면 저장할 수 없어요. 엑셀에서 닫은 뒤 다시 저장해 주세요")
         raise
+    indexone.saved(app.db, app.config, rel)   # 바뀐 글로 바로 찾게
 
 
 def _data_dir(app):
@@ -387,6 +388,7 @@ def post_xlsxedit_save(app, q, body):
                 target_rel = target.resolve().relative_to(root).as_posix()
             _atomic_write(target, data)
             _record_created(app, "folder", target_rel)
+            indexone.saved(app.db, app.config, target_rel)   # [다시 읽기] 전에도 목록·찾기에 (한글 편집기와 같게)
             xlsxbase.put(_data_dir(app), _sha(data), data)
             return {"ok": True, "where": "folder", "saved_as": target.name, "path": target_rel, "target_path": target_rel, "sha": _sha(data)}
 

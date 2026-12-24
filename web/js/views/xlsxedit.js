@@ -1,6 +1,7 @@
 // 📊 엑셀(.xlsx) 편집기 — 기존 파일은 원본 서식 보존 패치, 새 엑셀은 서식·병합·범위 편집 지원
 import { api } from '../api.js';
-import { el, clear, guarded, toast, download, modal } from '../ui.js';
+import { el, clear, guarded, toast, download } from '../ui.js';
+import { askUnsaved } from '../edkit/closeask.js';
 import { openTab, closeTab, emit } from '../shell.js';
 import {
     Book, evalCell, isNumericText, keepsText, normalizeSheet,
@@ -516,15 +517,7 @@ export function openXlsxEditor(src = {}) {
         beforeClose: () => {
             const ed = editors.get(id);
             if (!ed || !ed.dirty || ed.forceClose) return true;
-            const { close } = modal({
-                title: '저장하지 않은 내용이 있어요',
-                body: el('p', { style: 'padding: 12px 22px 16px; margin: 0' }, `'${ed.savedName || name}' 에 저장하지 않은 고침이 있습니다. 어떻게 할까요?`),
-                foot: [
-                    el('button.btn.small', { type: 'button', onclick: () => close() }, '계속 고치기'),
-                    el('button.btn.small', { type: 'button', onclick: () => { close(); ed.forceClose = true; closeTab(id); } }, '저장 안 하고 닫기'),
-                    el('button.btn.small.primary', { type: 'button', onclick: guarded(async () => { close(); if (await ed.save()) { ed.forceClose = true; closeTab(id); } }) }, '저장하고 닫기'),
-                ],
-            });
+            askUnsaved(ed.savedName || name, { save: () => ed.save(), shut: () => { ed.forceClose = true; closeTab(id); } });
             return false;
         },
         onClose: () => { editors.get(id)?.dispose(); editors.delete(id); if (key && openIds.get(key) === id) openIds.delete(key); },

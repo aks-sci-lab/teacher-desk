@@ -87,7 +87,7 @@ export function saveAsHwp(ed) {
                 ed.docId = r.doc; ed.baseSha = r.sha || ''; ed.conflict = false;
                 ed.applySaved(r);
                 ed.warnLoss(false);
-                Object.assign(ed, { savedRev: rev, savedAt: { time: new Date(), auto: false }, autoErr: null, dirtySince: 0 });
+                Object.assign(ed, { savedRev: rev, savedAt: { time: new Date(), auto: false }, autoErr: null, dirtySince: 0, fails: 0, retryAt: 0 });
                 return r;
             } finally {
                 ed.saving = null;
