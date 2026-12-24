@@ -1,10 +1,11 @@
 // 학기 자기 평가서 — 학생 페이지. 주소 …/self/#f=서식번호 (선생님 페이지의 링크·QR)
 // ① 개인 QR(반·번호가 들어 있음) → '○반 ○번 맞나요?' → ② 첫 영역 고르기 → 네 칸 → 두 번째 영역 → 네 칸 → 소감(선생님 12-09 예시 차례).
 // 칸마다 [저장하고 다음](또는 [빈칸으로 넘기기])을 눌러야 다음으로 가고, 누를 때마다 클라우드에 저장돼 새로고침·화면 꺼짐에도 이어 씀.
-// 붙여넣기·끌어 놓기는 막고, 여러 단어가 한꺼번에 들어오면 경고하고 그 칸은 저장하지 않는다(선생님 12-09).
+// 붙여넣기·끌어 놓기는 막고, 여러 단어가 한꺼번에 들어오면 경고하고 그 글만 넣지 않는다(선생님 12-09). 손으로 쓴 글은 지우지 않는다(12-25).
 import { h, clear, toast, ask, popup } from './ui.js';
-import { ITEMS, FEEL, FEEL_KEY, STEPS, MAX_LEN, stepKey, parseHash, clsLabel, areaChoices, newMeter, meterInput, suspicious, parseHakbun, cleanName, cleanSecret, secretProblem, studentId } from './core.js';
+import { ITEMS, FEEL, FEEL_KEY, STEPS, MAX_LEN, stepKey, parseHash, clsLabel, areaChoices, newMeter, meterTick, packFix, readFix, parseHakbun, cleanName, cleanSecret, secretProblem, studentId } from './core.js';
 import { getForm, getMine, saveMine } from './cloud.js';
+import { guardPaste } from '../../eval/js/guard.js';
 
 const app = document.getElementById('app');
 const { f: fid, k: qrKey } = parseHash(location.hash);
@@ -116,49 +117,28 @@ function confirmMe(form, mine) {
             h('br'), '칸마다 [저장하고 다음]을 눌러야 넘어가요. 쓸 말이 없으면 [빈칸으로 넘기기]. 붙여넣기는 할 수 없어요. 내 QR 은 다른 사람에게 보여 주지 마세요.'));
 }
 
-// 글 칸 하나(붙여넣기 막기·단어 단위 검사·이 기기 임시 저장). → {el, ta, value(), check()}
-function textBox(dk, startText, label, hint, onWarn) {
+// 글 칸 하나(붙여넣기 막기·이 기기 임시 저장 keep(글)). → {ta, cnt, warn, secs(), bad()}
+// 붙인 글은 처음부터 칸에 안 들어가므로(guardPaste), 칸에 보이는 글은 언제나 그대로 저장해도 됨 — 여기서 글을 지우는 일은 없음
+function textBox(startText, label, keep) {
     const ta = h('textarea', { maxlength: MAX_LEN, autocomplete: 'off', spellcheck: 'false', 'aria-label': label, placeholder: '여기에 직접 써 주세요.' });
     ta.value = startText;
     const cnt = h('span', { class: 'cnt' });
     const warn = h('div', { class: 'warnbox', hidden: true });
-    let meter = newMeter();
-    let prev = ta.value;
+    const meter = newMeter();
     const upd = () => { cnt.textContent = `${ta.value.length}/${MAX_LEN}자`; };
     upd();
-    const blocked = (why) => { meter.bad += 1; toast(why, true); };
-    ta.addEventListener('paste', (e) => { e.preventDefault(); blocked('붙여넣기는 할 수 없어요. 직접 써 주세요.'); });
-    ta.addEventListener('drop', (e) => { e.preventDefault(); blocked('끌어 놓기는 할 수 없어요. 직접 써 주세요.'); });
-    ta.addEventListener('beforeinput', (e) => {
-        if (/^insertFrom(Paste|Drop|PasteAsQuotation|YankRing)/.test(e.inputType)) { e.preventDefault(); blocked('붙여넣기는 할 수 없어요. 직접 써 주세요.'); }
-    });
-    ta.addEventListener('input', (e) => {
-        if (meterInput(meter, Date.now(), prev, ta.value, e.inputType)) {
+    const blocked = () => { meter.bad += 1; };
+    guardPaste(ta, {
+        onPaste: blocked,
+        onBig: blocked,
+        notice: () => {
+            toast('붙여넣기는 할 수 없어요. 직접 써 주세요.', true);
             warn.hidden = false;
-            warn.textContent = '⚠ 여러 단어가 한꺼번에 들어왔어요. 붙여넣은 글은 저장되지 않아요 — 한 단어씩 직접 써 주세요.';
-        }
-        prev = ta.value;
-        ls.set(dk, ta.value);
-        upd();
-    });
-    return {
-        ta, cnt, warn,
-        secs: () => Math.round(meter.ms / 1000),
-        // 저장해도 되면 '' — 아니면 칸을 되돌리고 까닭을 보여 줌(막힌 횟수 반환)
-        check(resetTo) {
-            const why = suspicious(meter);
-            if (!why) return 0;
-            const bad = meter.bad;
-            ta.value = resetTo; prev = ta.value; ls.del(dk); upd();
-            meter = newMeter();
-            warn.hidden = false;
-            warn.textContent = `⚠ 저장하지 않았어요: ${why} 이 칸은 지웠어요. 직접 다시 써 주세요.`;
-            toast('붙여넣은 글은 저장할 수 없어요.', true);
-            if (onWarn) onWarn(bad);
-            ta.focus();
-            return bad || 1;
+            warn.textContent = '⚠ 붙여넣은 글은 들어가지 않았어요. 직접 쓴 글은 그대로 있어요 — 한 단어씩 이어서 써 주세요.';
         },
-    };
+    });
+    ta.addEventListener('input', () => { meterTick(meter, Date.now()); keep(ta.value); upd(); });
+    return { ta, cnt, warn, secs: () => Math.round(meter.ms / 1000), bad: () => meter.bad };
 }
 
 // ② 단계마다 쓰고 저장
@@ -176,7 +156,6 @@ function writing(form, sid, mine, readOnly) {
             return false;
         }
     }
-    const notePaste = (bad) => { data.pc += bad; saveMine(fid, sid, data, false).catch(() => {}); };   // 막힌 횟수만 선생님께
 
     function render() {
         clear(app);
@@ -249,7 +228,7 @@ function writing(form, sid, mine, readOnly) {
         const name = s.t === 'feel' ? FEEL.name : s.it.name;
         const hint = s.t === 'feel' ? FEEL.hint : s.it.hint;
         const dk = draftKey(sid, k);
-        const tb = textBox(dk, ls.get(dk) ?? (data.a[k] || ''), label(s), hint, notePaste);
+        const tb = textBox(ls.get(dk) ?? (data.a[k] || ''), label(s), (t) => ls.set(dk, t));
         const next = h('button', { class: 'btn primary', type: 'button' }, s.t === 'feel' ? '저장하고 끝내기' : '저장하고 다음');
         const skip = h('button', { class: 'btn', type: 'button' }, '빈칸으로 넘기기');
         const finish = async (text) => {
@@ -257,6 +236,7 @@ function writing(form, sid, mine, readOnly) {
             const ok = await store(() => {
                 if (text) data.a[k] = text; else delete data.a[k];
                 data.tm[k] = (data.tm[k] || 0) + tb.secs();
+                data.pc += tb.bad();   // 막힌 횟수만 선생님께
                 data.st += 1;
             });
             if (!ok) { next.disabled = skip.disabled = false; return; }
@@ -267,7 +247,6 @@ function writing(form, sid, mine, readOnly) {
         next.addEventListener('click', () => {
             const text = tb.ta.value.trim();
             if (!text) { toast('글이 비어 있어요. 쓸 말이 없으면 [빈칸으로 넘기기]를 눌러 주세요.', true); return; }
-            if (tb.check('')) return;
             finish(text);
         });
         skip.addEventListener('click', async () => {
@@ -281,19 +260,25 @@ function writing(form, sid, mine, readOnly) {
             h('div', { class: 'cell-f' }, tb.cnt, skip, next));
     }
 
-    // 저장한 칸 고치기(팝업)
+    // 저장한 칸 고치기(팝업). 저장하지 않고 닫아도(바깥 누르기·새로 고침) 고치던 글은 이 기기에 남아, 다시 열면 이어서 씀
     function fixPop(s) {
         const k = stepKey(s);
-        const dk = draftKey(sid, `fix-${k}`);
-        const tb = textBox(dk, data.a[k] || '', label(s), s.t === 'feel' ? FEEL.hint : s.it.hint, notePaste);
+        const dk = draftKey(sid, `fix2-${k}`);
+        const saved = data.a[k] || '';
+        const left = readFix(ls.get(dk), saved);
+        const tb = textBox(left ?? saved, label(s), (t) => { if (t === saved) ls.del(dk); else ls.set(dk, packFix(saved, t)); });
+        if (left !== null) { tb.warn.hidden = false; tb.warn.textContent = '저장하지 않고 닫은 글이에요. 이어서 고치고 [저장]을 눌러 주세요.'; }
         tb.ta.style.width = '100%'; tb.ta.style.minHeight = '180px';
         const save = h('button', { class: 'btn primary', type: 'button' }, '저장');
-        const p = popup({ title: `고치기 — ${label(s)}`, body: h('div', { class: 'cell', style: { border: 0, padding: 0 } }, tb.ta, tb.warn, h('div', { class: 'cell-f' }, tb.cnt)), foot: [save], onClose: () => ls.del(dk) });
+        let done = false;
+        const p = popup({ title: `고치기 — ${label(s)}`, body: h('div', { class: 'cell', style: { border: 0, padding: 0 } }, tb.ta, tb.warn, h('div', { class: 'cell-f' }, tb.cnt)), foot: [save],
+            onClose: () => { if (!done && tb.ta.value !== saved) toast('아직 저장하지 않았어요. [고치기]를 다시 누르면 고치던 글이 그대로 있어요.', true); } });
         save.addEventListener('click', async () => {
             const text = tb.ta.value.trim();
-            if (tb.check(data.a[k] || '')) return;
             save.disabled = true;
-            if (await store(() => { if (text) data.a[k] = text; else delete data.a[k]; data.tm[k] = (data.tm[k] || 0) + tb.secs(); })) { p.close(); toast('고쳤어요.'); render(); } else save.disabled = false;
+            if (await store(() => { if (text) data.a[k] = text; else delete data.a[k]; data.tm[k] = (data.tm[k] || 0) + tb.secs(); data.pc += tb.bad(); })) {
+                done = true; ls.del(dk); p.close(); toast('고쳤어요.'); render();
+            } else save.disabled = false;
         });
         tb.ta.focus();
     }

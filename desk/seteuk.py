@@ -6,6 +6,7 @@
 ② 데스크 학기 자기 평가서(계획서 self_id)의 받아 온 답
 ③ 더한 자료(eval_seteuk_src): 자기 평가서 웹앱에서 불러온 글·엑셀/CSV 표 — desk/seteuk_src.py
 학생은 (맞춘 반, 번호)로 맞춥니다(evalrun.norm_class, 채점 앱은 evalexport.student_pages).
+③ 은 학생이 쓴 이름도 맞춰 보고, 다르면 넣지 않고 보여 줍니다(desk/seteuk_who.py).
 AI 에는 이름·학번을 보내지 않고(근거 글 속 이름도 '(학생)'), 데스크 AI 설정 하나(ai.ask, 외부면 privacy 가 한 번 더 가림)로 씁니다.
 글은 이 PC desk.db(eval_seteuk)에만 둡니다.
 """
@@ -16,7 +17,7 @@ import re
 import threading
 from datetime import datetime
 
-from . import ai, evalexport, evalplan, evalrun
+from . import ai, evalexport, evalplan, evalrun, seteuk_who
 
 DEF_CHARS = 500           # 나이스 과목 세특 한도(공백 포함 500자 = 1,500바이트)
 MAX_CHARS = 1500
@@ -75,7 +76,8 @@ def _mkey(sid, year, term):
 def get_opts(db, sid, year, term):
     o = db.get_meta(_mkey(sid, year, term), {}) or {}
     return {"chars": int(o.get("chars") or DEF_CHARS), "note": str(o.get("note") or ""),
-            "off": [str(k) for k in o.get("off") or []]}
+            "off": [str(k) for k in o.get("off") or []],
+            "who": o.get("who") if isinstance(o.get("who"), dict) else {}}
 
 
 def save_opts(db, sid, year, term, body):
@@ -92,6 +94,8 @@ def save_opts(db, sid, year, term, body):
         o["note"] = str(body.get("note") or "").strip()[:NOTE_MAX]
     if "off" in body:
         o["off"] = [str(k)[:40] for k in (body.get("off") or [])][:50]
+    if isinstance(body.get("who"), dict):   # 이름이 다른 글을 누구에게 넣을지(seteuk_who)
+        o["who"] = seteuk_who.merge_opts(o["who"], body["who"])
     db.set_meta(_mkey(sid, year, term), o)
     return o
 
@@ -208,8 +212,9 @@ def _self_desk(db, draft_id, grade0):
     return out
 
 
-def collect(db, sid, year, term):
-    """→ {subject, plan, grade, sources: [{key, kind, title, sub, ok, note, ctx, students: {(반, 번호): {name, lines}}}]}"""
+def collect(db, sid, year, term, config=None):
+    """→ {subject, plan, grade, refs: {(반, 번호): 이름}, sources: [{key, kind, title, sub, ok, note, ctx, students: {(반, 번호): {name, lines}}}]}
+    더한 자료에는 held(이름이 달라 안 넣은 글)도 있음 — seteuk_who.settle"""
     sub = evalplan.get_subject(db, sid)
     year, term = int(year), int(term)
     plan = db.one("SELECT * FROM eval_plan WHERE subject_id = ? AND year = ? AND term = ?", (sid, year, term))
@@ -257,17 +262,20 @@ def collect(db, sid, year, term):
                 continue
             lines = [f"{h}: {_clip(t)}" if h else _clip(t) for h, t in x.get("lines") or [] if str(t).strip()]
             if lines:
-                st[k] = {"name": str(x.get("name") or ""), "lines": lines}
+                st.setdefault(k, []).append({"name": str(x.get("name") or ""), "lines": lines})
         kind = r["kind"]
         sources.append({"key": f"src:{r['id']}", "kind": kind, "id": r["id"], "title": r["title"] or r["ref"],
                         "sub": "자기 평가서 웹앱" if kind == "selfweb" else "표 파일", "ok": bool(st),
                         "note": "" if st else "학생 줄이 없어요", "at": r["updated_at"],
-                        "ctx": "학생이 스스로 쓴 글" if kind == "selfweb" else "선생님이 넣은 표", "students": st})
-    return {"subject": sub, "plan": plan, "grade": grade0, "year": year, "term": term, "sources": sources}
+                        "ctx": "학생이 스스로 쓴 글" if kind == "selfweb" else "선생님이 넣은 표", "students": {}, "cands": st})
+    refs = seteuk_who.refs(db, config, sources)
+    seteuk_who.settle(sources, refs, get_opts(db, sid, year, term)["who"])
+    return {"subject": sub, "refs": refs, "plan": plan, "grade": grade0, "year": year, "term": term, "sources": sources}
 
 
 def _names(ctx):
     names = {v["name"].replace(" ", "") for s in ctx["sources"] for v in s["students"].values() if v.get("name")}
+    names |= {r["name"].replace(" ", "") for s in ctx["sources"] for rows in s.get("cands", {}).values() for r in rows}
     return sorted((n for n in names if 2 <= len(n) <= 5 and re.fullmatch(r"[가-힣]+", n)), key=len, reverse=True)
 
 
@@ -285,7 +293,7 @@ def mask(text, names):
 
 def evidence(ctx, cls, no, off=()):
     """학생 한 명 근거 → (블록 [{n, key, title, kind, lines}], 이름). 꺼 둔 자료·이 학생 줄이 없는 자료는 뺌."""
-    blocks, name = [], ""
+    blocks, name = [], ctx["refs"].get((cls, no), "")
     for s in ctx["sources"]:
         v = s["students"].get((cls, no))
         if not v:
@@ -335,15 +343,19 @@ def _out(r, ev_sig, titles):
                       for b in basis if isinstance(b, dict)]}
 
 
-def board(db, sid, year, term):
+def board(db, sid, year, term, config=None):
     """팝업 한 번에: 과목·설정·근거 자료 목록·학생마다 근거 칩과 쓴 글."""
-    ctx = collect(db, sid, year, term)
+    ctx = collect(db, sid, year, term, config)
     opts = get_opts(db, sid, year, term)
     names = _names(ctx)
-    keys = {}
+    keys, held, put = {}, {}, {}
     for s in ctx["sources"]:
         for k in s["students"]:
             keys.setdefault(k, None)
+            put.setdefault(k, []).extend(s["students"][k].get("put") or [])
+        for h in s.get("held") or []:   # 이름이 다른 글만 있는 번호도 목록에 보이게
+            keys.setdefault((h["cls"], h["no"]), None)
+            held.setdefault((h["cls"], h["no"]), []).append(h)
     saved = {(r["cls"], r["no"]): r for r in db.query(
         "SELECT * FROM eval_seteuk WHERE subject_id = ? AND year = ? AND term = ?", (sid, ctx["year"], ctx["term"]))}
     for k in saved:
@@ -355,26 +367,27 @@ def board(db, sid, year, term):
         r = saved.get((cls, no))
         ev_sig = sig_of(evidence_text(blocks, names), r["memo"] if r else "")
         has = [s["key"] for s in ctx["sources"] if (cls, no) in s["students"]]
-        students.append({"cls": cls, "no": no, "name": name, "has": has, **_out(r, ev_sig, titles)})
+        students.append({"cls": cls, "no": no, "name": name, "has": has, "held": held.get((cls, no), []),
+                         "put": put.get((cls, no), []), **_out(r, ev_sig, titles)})
     sources = [{k: s.get(k) for k in ("key", "kind", "id", "title", "sub", "ok", "note", "at")}
-               | {"count": len(s["students"]), "on": s["key"] not in opts["off"]} for s in ctx["sources"]]
+               | {"count": len(s["students"]), "held": len(s.get("held") or []), "on": s["key"] not in opts["off"]} for s in ctx["sources"]]
     sub = ctx["subject"]
     return {"subject": {"id": sub["id"], "name": sub["name"], "grade": sub["grade"]}, "year": ctx["year"],
-            "term": ctx["term"], "has_plan": bool(ctx["plan"]), "opts": opts, "sources": sources, "students": students}
+            "term": ctx["term"], "has_plan": bool(ctx["plan"]), "opts": {k: v for k, v in opts.items() if k != "who"}, "sources": sources, "students": students}
 
 
-def student(db, sid, year, term, cls, no):
+def student(db, sid, year, term, cls, no, config=None):
     """학생 한 명 줄(board 의 students 한 칸과 같은 모양)."""
-    b = board(db, sid, year, term)
+    b = board(db, sid, year, term, config)
     for s in b["students"]:
         if s["cls"] == cls and s["no"] == no:
             return s
     raise SeteukError("그 학생을 찾지 못했어요.")
 
 
-def preview(db, sid, year, term, cls, no):
+def preview(db, sid, year, term, cls, no, config=None):
     """[보낼 근거 보기]: AI 에 갈 근거 글 그대로(이름 가림)."""
-    ctx = collect(db, sid, year, term)
+    ctx = collect(db, sid, year, term, config)
     blocks, _ = evidence(ctx, cls, no, get_opts(db, sid, year, term)["off"])
     r = _row(db, sid, int(year), int(term), cls, no)
     memo = (r["memo"] if r else "").strip()
@@ -447,7 +460,7 @@ def write(db, config, sid, year, term, cls, no, ask=None):
     """학생 한 명 세특을 AI 로 쓰고 저장(전에 있던 글은 덮음 — 되돌리기는 화면이 옛 글을 들고 있다가 save_text).
     ask(prompt) → (답, 모델 이름) 는 시험에서 바꿔 끼움."""
     year, term = int(year), int(term)
-    ctx = collect(db, sid, year, term)
+    ctx = collect(db, sid, year, term, config)
     opts = get_opts(db, sid, year, term)
     names = _names(ctx)
     blocks, _ = evidence(ctx, cls, no, opts["off"])
@@ -484,7 +497,7 @@ def write(db, config, sid, year, term, cls, no, ask=None):
         if src:
             keep.append({"src": src["key"], "title": src["title"], "note": _clip(b.get("note"), 200)})
     _save(db, sid, year, term, cls, no, text=text, basis=keep, edited=0, sig=sig_of(ev_text, memo), model=model)
-    return student(db, sid, year, term, cls, no)
+    return student(db, sid, year, term, cls, no, config)
 
 
 def _save(db, sid, year, term, cls, no, **v):
@@ -502,7 +515,7 @@ def _save(db, sid, year, term, cls, no, **v):
                 cur["model"], _now()))
 
 
-def save_text(db, sid, year, term, cls, no, text=None, memo=None, edited=None, basis=None):
+def save_text(db, sid, year, term, cls, no, text=None, memo=None, edited=None, basis=None, config=None):
     """선생님이 고친 글·관찰 메모 저장. 글이 바뀌면 '고침'(edited) — 되돌리기는 edited·basis 를 옛 값으로 같이 보냄."""
     year, term = int(year), int(term)
     evalplan.get_subject(db, sid)
@@ -520,4 +533,4 @@ def save_text(db, sid, year, term, cls, no, text=None, memo=None, edited=None, b
         v["memo"] = str(memo).strip()[:MEMO_MAX]
     if v:
         _save(db, sid, year, term, cls, no, **v)
-    return student(db, sid, year, term, cls, no)
+    return student(db, sid, year, term, cls, no, config)

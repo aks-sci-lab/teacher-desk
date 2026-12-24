@@ -3,33 +3,22 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { inserted, wordCount, newMeter, meterInput, suspicious, latest, parseRoster, rows, toCsv, CSV_HEAD, STEPS, stepKey, ITEMS, FEEL_KEY, AREAS, areaChoices, parseHash, randomId, studentHash, seatsToMake, parseHakbun, cleanName, studentId, cleanSecret, secretProblem } from '../pass/self/js/core.js';
+import { newMeter, meterTick, packFix, readFix, latest, parseRoster, rows, toCsv, CSV_HEAD, STEPS, stepKey, ITEMS, FEEL_KEY, AREAS, areaChoices, parseHash, randomId, studentHash, seatsToMake, parseHakbun, cleanName, studentId, cleanSecret, secretProblem } from '../pass/self/js/core.js';
 
-test('넣은 글 찾기·단어 수', () => {
-    assert.equal(inserted('abc', 'abXYc'), 'XY');
-    assert.equal(inserted('나는 ', '나는 과학을 '), '과학을 ');
-    assert.equal(wordCount(' 과학을 '), 1);
-    assert.equal(wordCount('과학을 좋아 한다'), 3);
+test('쓴 시간: 손 놓은 시간은 4초까지만', () => {
+    const m = newMeter();
+    for (const t of [1000, 2000, 60000]) meterTick(m, t);
+    assert.equal(m.ms, 1000 + 4000);
+    assert.equal(m.bad, 0);
 });
 
-test('한 단어씩 치면 걸리지 않음(한글 조합·자동 완성·띄어쓰기)', () => {
-    const m = newMeter();
-    let s = '';
-    for (const ch of '에너지 보존 법칙을 배웠다') {
-        const b = s; s += ch;
-        assert.equal(meterInput(m, 0, b, s, ch === ' ' ? 'insertText' : 'insertCompositionText'), false);
-    }
-    assert.equal(meterInput(m, 0, s, s + ' 그래프를 ', 'insertReplacementText'), false);   // 자동 완성: 한 단어 + 띄어쓰기
-    assert.equal(suspicious(m), '');
-});
-
-test('여러 단어가 한꺼번에 들어오면 의심·붙여넣기 종류도', () => {
-    const m = newMeter();
-    assert.equal(meterInput(m, 0, '나는 ', '나는 위치 에너지가 운동 에너지로', 'insertText'), true);
-    assert.match(suspicious(m), /여러 단어/);
-    const m2 = newMeter();
-    assert.equal(meterInput(m2, 0, '', '한단어', 'insertFromPaste'), true);
-    assert.notEqual(suspicious(m2), '');
+test('고치다 닫은 글: 저장된 글이 그대로일 때만 이어 씀', () => {
+    const raw = packFix('저장한 글', '저장한 글을 고침');
+    assert.equal(readFix(raw, '저장한 글'), '저장한 글을 고침');
+    assert.equal(readFix(raw, '다른 기기에서 새로 저장한 글'), null);
+    assert.equal(readFix(packFix('가', '가'), '가'), null);
+    assert.equal(readFix('{깨짐', '가'), null);
+    assert.equal(readFix(null, ''), null);
 });
 
 test('공통 QR: 학번 읽기·이름 다듬기·문서 이름(같은 학번·이름이면 같음)', async () => {

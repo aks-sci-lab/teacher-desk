@@ -15,6 +15,7 @@ import re
 from datetime import datetime
 
 from . import evalplan, evalrun, xlsx
+from .seteuk_who import name_key
 
 MAX_ROWS = 2000
 MAX_BYTES = 5_000_000
@@ -34,10 +35,10 @@ def _now():
 
 
 def _merge(rows):
-    """같은 (반, 번호) 줄을 합치고, 같은 '칸: 글'은 한 번만."""
+    """같은 (반, 번호, 이름) 줄을 합치고, 같은 '칸: 글'은 한 번만. 이름이 다르면 따로 둠(누구 글인지는 seteuk_who 가 봄)."""
     out = {}
     for r in rows:
-        k = (r["cls"], r["no"])
+        k = (r["cls"], r["no"], name_key(r.get("name")))
         o = out.setdefault(k, {"cls": r["cls"], "no": r["no"], "name": r.get("name") or "", "lines": []})
         o["name"] = o["name"] or r.get("name") or ""
         for ln in r["lines"]:
@@ -137,7 +138,7 @@ def add_file(db, sid, year, term, name, data):
 
 # ---------------------------------------------------------------- 자기 평가서 웹앱
 def self_rows(subs, grade=None):
-    """selfs/{서식}/subs 문서들 → 근거 줄. 같은 반·번호 문서가 여럿이면 다 낸 것·글이 많은 것 하나."""
+    """selfs/{서식}/subs 문서들 → 근거 줄. 같은 반·번호·이름 문서가 여럿이면 다 낸 것·글이 많은 것 하나(이름이 다르면 따로)."""
     best = {}
     for s in subs:
         cls = evalrun.norm_class(s.get("cls"), grade)
@@ -159,8 +160,9 @@ def self_rows(subs, grade=None):
         if not cls or not no or not lines:
             continue
         score = (1 if s.get("fin") else 0, sum(len(t) for _, t in lines))
-        if (cls, no) not in best or score > best[(cls, no)][0]:
-            best[(cls, no)] = (score, {"cls": cls, "no": no, "name": str(s.get("name") or ""), "lines": lines})
+        k = (cls, no, name_key(s.get("name")))
+        if k not in best or score > best[k][0]:
+            best[k] = (score, {"cls": cls, "no": no, "name": str(s.get("name") or ""), "lines": lines})
     return [v for _, v in best.values()]
 
 

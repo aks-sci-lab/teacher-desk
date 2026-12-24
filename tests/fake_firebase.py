@@ -108,6 +108,13 @@ class FakeFirebase:
                     fake.docs.clear()
                     fake.docs.update(staged)
                     return self._send(200, {"commitTime": now, "writeResults": [{} for _ in writes]})
+                if rel == prefix + ":batchGet" and method == "POST":      # 문서 읽기 + 서버 시각(학생 페이지 fs.js getTimed)
+                    now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
+                    rows = []
+                    for name in json.loads(raw)["documents"]:
+                        doc = fake.docs.get(name[len(prefix) + 1:])
+                        rows.append({"readTime": now, **({"found": {"name": name, "fields": doc, "updateTime": now}} if doc is not None else {"missing": name})})
+                    return self._send(200, rows)
                 if rel.endswith(":runQuery") and method == "POST" and rel.startswith(prefix):
                     # 바로 아래 컬렉션에서 fieldFilter 하나(EQUAL — desk/evalcloud.py query, GREATER_THAN_OR_EQUAL 시각 —
                     # desk/coursecloud.py 바뀐 자리만) 또는 조건 없음
