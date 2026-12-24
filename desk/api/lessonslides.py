@@ -13,7 +13,7 @@
 """
 
 from ..server import *  # noqa: F401,F403  공통 도우미(need·api·ApiError 등)
-from .. import slideedit, slidestore
+from .. import slideedit, slidenotes, slidestore
 
 
 def _run(fn, *a, **k):
@@ -66,7 +66,7 @@ def slides_edit(app, q, body, sid):
 
 @api("GET", r"/api/lesson-slides/(\d+)/bundle")
 def slides_bundle(app, q, body, sid):
-    return (200, _run(slidestore.bundle, app.db, app.config.data_dir, sid, q.get("plain") == "1"), "application/zip", {"Cache-Control": "no-store"})
+    return (200, _run(slidestore.bundle, app.db, app.config.data_dir, sid, q.get("plain") == "1", "" if q.get("plain") == "1" else slidenotes.wish(app.db, sid)), "application/zip", {"Cache-Control": "no-store"})
 
 
 @api("GET", r"/api/lesson-slides/(\d+)/img/([0-9a-z.]+)")

@@ -242,6 +242,17 @@ def set_plan(db, step, levels, covers, cuts, link=None):
 
 
 # ---------------------------------------------------------------- 어떤 AI 로
+def ask(db, config, prompt, system, images=()):
+    """원고·의견 답 부르기. 한 글자도 못 쓰고 끊긴 것은 중간에 끊긴 것과 같이 다룸."""
+    try:
+        return ai.ask(config["ai_base"], ai.pick_model(config), prompt, timeout=TIMEOUT, system=system,
+                      max_tokens=MAX_TOKENS, db=db, images=images, effort=EFFORT)
+    except ai.AIError as e:
+        if e.kind == "cut":
+            raise DraftCut(CUT) from None
+        raise
+
+
 def who(config):
     """{label, why}: 원고를 쓸 AI 이름, 쓸 수 없으면 까닭."""
     provider = ai.work_provider(config)
@@ -350,13 +361,7 @@ class Writer:
             self.tasks = [t for t in self.tasks if t["step"] != step]
 
     def _ask(self, prompt, system, images=()):
-        try:
-            return ai.ask(self.config["ai_base"], ai.pick_model(self.config), prompt, timeout=TIMEOUT, system=system,
-                          max_tokens=MAX_TOKENS, db=self.db, images=images, effort=EFFORT)
-        except ai.AIError as e:
-            if e.kind == "cut":   # 글을 한 자도 못 쓰고 끊김 → 중간에 끊긴 것과 같이 [둘로 나눠 다시 쓰기]
-                raise DraftCut(CUT) from None
-            raise
+        return ask(self.db, self.config, prompt, system, images)
 
     def _unit(self, task):
         db, step, pages = self.db, task["step"], task["pages"]

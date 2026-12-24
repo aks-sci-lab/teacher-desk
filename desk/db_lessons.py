@@ -71,6 +71,26 @@ CREATE TABLE IF NOT EXISTS lesson_book_picks (
     book TEXT NOT NULL,
     pages TEXT NOT NULL
 );
+-- 슬라이드에 단 의견(desk/slidenotes.py). state: open(AI 에게 물을 것)·list(그림: Claude 에게 부탁할 목록). 끝난 의견은 지움
+CREATE TABLE IF NOT EXISTS lesson_slide_notes (
+    id INTEGER PRIMARY KEY,
+    slide_id INTEGER NOT NULL REFERENCES lesson_slides(id) ON DELETE CASCADE,
+    page TEXT NOT NULL,                 -- 장 번호
+    item TEXT NOT NULL DEFAULT '',      -- 항목 번호('' 이면 장 전체)
+    text TEXT NOT NULL,
+    state TEXT NOT NULL DEFAULT 'open'
+);
+-- 의견의 답: 아직 [적용] 하지 않은 고침. base: 물을 때의 그 장(그 뒤 바뀌었으면 다시 물음)
+CREATE TABLE IF NOT EXISTS lesson_slide_answers (
+    slide_id INTEGER NOT NULL REFERENCES lesson_slides(id) ON DELETE CASCADE,
+    page TEXT NOT NULL,
+    base TEXT NOT NULL,
+    notes TEXT NOT NULL,                -- 물은 의견 번호들(JSON)
+    reply TEXT NOT NULL,
+    ops TEXT NOT NULL,
+    PRIMARY KEY (slide_id, page)
+);
+
 -- 차시의 AI 원고(desk/slidedraft.py). plan: 소단원마다 [자세히][빼기]·가린 문제 자리·나눈 곳, fit: 화면이 아직 재 보지 않은 장 {장 번호: 다시 물은 횟수}, said: 알릴 말
 CREATE TABLE IF NOT EXISTS lesson_slide_drafts (
     step_id INTEGER PRIMARY KEY REFERENCES lesson_steps(id) ON DELETE CASCADE,
