@@ -15,7 +15,7 @@ import threading
 import time
 from datetime import date
 
-from . import ai, bookread, lessons, slidebeyondask as asks, slidedraft, slidestore, webcheck, webget, websearch
+from . import ai, bookread, lessons, slidebeyondask as asks, slidedraft, slideplan, slidestore, webcheck, webget, websearch
 from .lessonslides import BEYOND_KINDS, MINUTES, SlideError
 
 MAX_OPEN, MAX_SENTS, MAX_CARDS, MAX_BOOK = 12, 30, 8, 30000
@@ -173,7 +173,7 @@ class Finder:
         fallback = base["nos"][0]
         rows = [{"kind": w["kind"], "words": w["words"], "page": w["page"] if w.get("page") in base["nos"] else fallback}
                 for w in got if isinstance(w.get("words"), str)]
-        words = websearch.clean([re.sub(r"\s+", " ", r["words"]).strip() for r in rows], cfg, db, texts, [*topics, *base["sections"]])
+        words = websearch.clean([re.sub(r"\s+", " ", r["words"]).strip() for r in rows], cfg, db, [*texts, base["area"]], [*topics, *base["sections"]])
         rows = [next(r for r in rows if re.sub(r"\s+", " ", r["words"]).strip() == w) for w in words]
         if not words:
             raise BeyondError("웹에 내보내도 되는 찾을 말을 만들지 못했어요. 주제 낱말을 더해 주세요")
@@ -250,7 +250,8 @@ def context(db, config, step):
         texts.append((no or f"PDF {p}", t[:left]))
         left -= len(texts[-1][1])
     return {"course": v["course"], "title": v["title"], "sections": list(dict.fromkeys(u["title"] for u in units if u["title"])),
-            "nos": [n for u in units for n in u["nos"]], "texts": texts, "skip": [c["say"] for c in v["covers"]]}
+            "nos": [n for u in units for n in u["nos"]], "texts": texts, "skip": [c["say"] for c in v["covers"]],
+            "area": (slideplan.tell(v["link"]) or {}).get("area", "")}
 
 
 def view(db, config, step):

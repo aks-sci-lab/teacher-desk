@@ -68,8 +68,8 @@ def rules(course):
     return RULES + (PHYSICS if "물리" in (course or "") else "")
 
 
-def lesson(*, course, lesson, title, sections, level, hidden, dropped, size, first, last, eqs, symbols, pages):
-    """이 차시 글. pages: [(찍힌 번호나 None, 글)], hidden: 가린 문제 ['36쪽 2번'], dropped: 뺀 소단원 이름들."""
+def lesson(*, course, lesson, title, sections, level, hidden, dropped, size, first, last, eqs, symbols, pages, link=None):
+    """이 차시 글. pages: [(찍힌 번호나 None, 글)], hidden: 가린 문제 ['36쪽 2번'], dropped: 뺀 소단원 이름들, link: 이어지는 평가(desk/slideplan.py tell)."""
     name = lambda no: f"{no}쪽" if no else "번호를 모르는 쪽"
     place = ["표지(cover)와 생각 열기, 학습 목표 장으로 시작한다." if first else "표지와 학습 목표 없이 바로 내용으로 시작한다.",
              "마지막에 개념 확인(check)과 정리(summary) 장을 둔다." if last else "정리 장은 두지 않는다. 뒤에 다른 소단원이 이어진다."]
@@ -77,6 +77,14 @@ def lesson(*, course, lesson, title, sections, level, hidden, dropped, size, fir
            f"이 차시에서 함께 배우는 소단원: {', '.join(sections)}", f"지금 쓸 것: {title}. {LEVELS[level]}", " ".join(place),
            f"분량: {size}장 안팎.", "", "[다루지 않는 것]",
            "\n".join([*(f"문제: {x}" for x in hidden), *(f"소단원: {x}" for x in dropped)]) or "없음", ""]
+    if link:
+        out += ["[이 차시와 이어지는 평가]"]
+        out += [f"수행평가 영역: {link['area']}" + (f" (방법: {link['method']})" if link["method"] else "")] if link["area"] else []
+        out += [f"성취기준 [{s['code']}]" + (f" {s['text']}" if s["text"] else "") for s in link["std"]]
+        out += [f"선생님이 적은 목표: {link['goal']}"] if link["goal"] else []
+        out += ["학습 목표 장은 위의 성취기준과 목표에 맞춘다. 준 교과서 쪽에서 다루지 않는 부분은 목표에 넣지 않는다.",
+                "성취기준 번호는 앱이 붙이므로 쓰지 않는다. 성취기준 문장을 화면에 옮기면 한 글자도 바꾸지 않는다.",
+                *(["평가 이름은 note 에만 적는다. 평가 과제의 문제, 답, 채점 기준은 짐작해 쓰지 않는다."] if link["area"] else []), ""]
     if eqs:
         out += ["[앞에서 배운 식]", *(f"{no}: {tex}" for no, tex in eqs), ""]
     if symbols:

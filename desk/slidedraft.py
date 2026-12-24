@@ -14,7 +14,7 @@ import threading
 import time
 import unicodedata
 
-from . import ai, bookread, docmeta, lessons, lessonslides, slideprompt, slidestore
+from . import ai, bookread, docmeta, lessons, lessonslides, slideplan, slideprompt, slidestore
 from .lessonslides import SUB, SlideError
 
 MAX_UNIT = 5                    # 한 번에 묻는 쪽 수. 넘으면 나눔 (4~5쪽에 2~3분, 관문 0)
@@ -218,8 +218,8 @@ def _save(db, step, **k):
                    (step, *(json.dumps(s[x], ensure_ascii=False) for x in ("plan", "fit", "said"))))
 
 
-def set_plan(db, step, levels, covers, cuts):
-    """levels: {묶음 번호: more|same|skip}, covers: [{page, no, box: [왼, 위, 오른, 아래] 0~1}], cuts: [쪽]"""
+def set_plan(db, step, levels, covers, cuts, link=None):
+    """levels: {묶음 번호: more|same|skip}, covers: [{page, no, box: [왼, 위, 오른, 아래] 0~1}], cuts: [쪽], link: 이어지는 평가(없으면 전에 고른 것 그대로)"""
     page = lambda p: isinstance(p, int) and not isinstance(p, bool) and 0 < p <= bookread.MAX_PAGES
     ok = (isinstance(levels, dict) and all(v in LEVELS for v in levels.values()) and isinstance(cuts, list) and all(map(page, cuts))
           and isinstance(covers, list) and len(covers) <= 200)
@@ -233,7 +233,8 @@ def set_plan(db, step, levels, covers, cuts):
         clean.append({"page": c["page"], "no": no.strip()[:20] if isinstance(no, str) else "", "box": [round(v, 4) for v in box]})
     if not ok:
         raise DraftError("고른 것을 저장하지 못했어요. 창을 닫았다가 다시 열어 주세요")
-    _save(db, step, plan={"levels": {str(k)[:8]: v for k, v in list(levels.items())[:200]}, "covers": clean, "cuts": sorted(set(cuts))})
+    _save(db, step, plan={"levels": {str(k)[:8]: v for k, v in list(levels.items())[:200]}, "covers": clean, "cuts": sorted(set(cuts)),
+                         "link": slideplan.clean(link) if link is not None else _state(db, step)["plan"].get("link", {})})
 
 
 # ---------------------------------------------------------------- 어떤 AI 로
@@ -361,21 +362,24 @@ class Writer:
         others = [s for s in doc["slides"] if not _of(s["id"], pages)]
         eqs = list({x["no"]: x["tex"] for s in lessonslides.core({"slides": others})["slides"] for c in s["cols"] for x in c if x.get("no") and not x.get("again")}.items())
         name = lambda u: u["title"] or f"교과서 {', '.join(str(n) for n in u['nos'])}쪽"
+        link = slideplan.tell(v["link"])
         prompt = slideprompt.lesson(
             course=v["course"], lesson=v["title"], title=" ".join(x for x in (name(me), f"({me['part']})" if me["part"] else "") if x),
             sections=list(dict.fromkeys(map(name, on))), level=me["level"], size=min(14, max(4, round(len(pages) * (3 if me["level"] == "more" else 2.4)))),
             hidden=[f"{c['say']}" for c in v["covers"]], dropped=list(dict.fromkeys(name(u) for u in v["units"] if u["level"] == "skip")),
-            first=me["key"] == on[0]["key"], last=me["key"] == on[-1]["key"], eqs=eqs[-60:], symbols=doc["symbols"][-80:] if others else [], pages=texts)
+            link=link, first=me["key"] == on[0]["key"], last=me["key"] == on[-1]["key"], eqs=eqs[-60:], symbols=doc["symbols"][-80:] if others else [], pages=texts)
         got = loads(self._ask(prompt, slideprompt.rules(v["course"]), task["pics"]))
         slides, symbols, said = tidy(got, me["key"])
         for s in slides:
             s["sec"] = me["title"]
+            if link and s["kind"] == "goal":
+                s["eye"] = slideplan.eye(s.get("eye"), link["std"])
         with db.lock:
             deck = slidestore.for_step(db, step)   # 묻는 동안 그림을 넣었을 수 있음 → 지금 판에 이어 붙임
             doc = deck["doc"] if deck else doc
             said += merge(doc, slides, symbols, pages)
             nos = [n for u in on for n in u["nos"] if isinstance(n, int)]
-            doc.update(ai=True, source={"book": v["book"], "pages": nos}, skip=[{"page": c["no_page"], "no": c["no"]} for c in v["covers"]])
+            doc.update(ai=True, source={"book": v["book"], "pages": nos, **({"area": link["area"], "std": link["std"]} if link else {})}, skip=[{"page": c["no_page"], "no": c["no"]} for c in v["covers"]])
             slidestore.put(db, self.config.data_dir, step, doc, f"AI 원고: {task['title'] or '교과서 쪽'}"[:80])
             s = _state(db, step)
             fit = {k: n for k, n in s["fit"].items() if not _of(k, pages)}
@@ -509,6 +513,7 @@ def view(db, config, step):
         book = bookread.view(config.data_dir, pick["book"])
     except bookread.BookError:
         return {**out, "lost": True}   # 다른 PC 에서 고른 쪽 → 같은 PDF 를 놓으면 이어짐
+    out["link"] = slideplan.look(db, config.data_dir, step, plan.get("link", {}), [s["title"] for s in book["sections"] if any(s["first"] <= p <= s["last"] for p in pick["pages"])])
     deck = slidestore.for_step(db, step)
     levels, nos, out["cuts"] = plan.get("levels", {}), book["nos"], plan.get("cuts", [])
     for u in units(pick["pages"], book, out["cuts"]):
@@ -525,6 +530,6 @@ def restore_plan(db, step, raw):
     """지운 차시를 되살릴 때(desk/lessons.py) 고른 것도 되살림. 화면을 거쳐 온 글이라 다시 검사."""
     try:
         p = json.loads(raw)
-        set_plan(db, step, p.get("levels", {}), p.get("covers", []), p.get("cuts", []))
+        set_plan(db, step, p.get("levels", {}), p.get("covers", []), p.get("cuts", []), p.get("link", {}))
     except (ValueError, AttributeError, TypeError, DraftError):
         pass

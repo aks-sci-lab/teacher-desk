@@ -9,7 +9,7 @@ import json
 import re
 from datetime import date, timedelta
 
-from . import webcheck
+from . import standards, webcheck
 
 VERSION = 1
 KINDS = ("cover", "ask", "goal", "explain", "derive", "example", "check", "summary", "beyond")
@@ -336,6 +336,11 @@ def check(doc):
         out["source"]["book"] = src["book"]
     elif _int(src.get("book")) is not None:
         out["source"]["book"] = _int(src["book"])
+    if _str(src.get("area")):   # 이어진 평가(desk/slideplan.py)
+        out["source"]["area"] = _str(src["area"], 200)
+    std = [{"code": _str(s.get("code"), 30), "text": _str(s.get("text"), 400)} for s in (src.get("std") if isinstance(src.get("std"), list) else []) if isinstance(s, dict) and _str(s.get("code"))]
+    if std:
+        out["source"]["std"] = std[:20]
     out["symbols"] = [{"tex": _str(s.get("tex"), 200), "mean": _str(s.get("mean"), 300), "unit": _str(s.get("unit"), 60), "page": _int(s.get("page"))}
                       for s in lst("symbols") if isinstance(s, dict) and _str(s.get("tex"))][:300]
     out["skip"] = [{"page": _int(s.get("page")), "no": _str(s.get("no"), 40)} for s in lst("skip") if isinstance(s, dict)][:300]
@@ -387,12 +392,19 @@ def marks(doc):
     out, seen = [], {}
     skip = [(x, re.compile(rf"(?:문제|연습|예제|탐구)\s*0?{re.escape(x['no'])}(?![\d.])|(?<!\d)0?{re.escape(x['no'])}번"))
             for x in doc.get("skip") or [] if x.get("no")]
+    std = {s["code"]: s["text"] for s in (doc.get("source") or {}).get("std") or []}
     for s in doc["slides"]:
         add = lambda item, text: out.append({"slide": s["id"], "item": item, "text": text})
         if s.get("beyond") and (t := _source_mark(s["beyond"])):
             add("", t)
         items = [x for col in s["cols"] for x in col]
         words = "\n".join([s.get("eye") or "", s["title"], s.get("note") or "", *(t for x in items for t in _texts(x))])
+        for t in (s.get("eye") or "", s["title"], *(t for x in items for t in _texts(x))) if doc.get("ai") else ():
+            for r in standards.read(t):   # 성취기준은 AI 가 짓지 않음: 보낸 것과 글자로 견줌
+                if r["code"] not in std:
+                    add("", f"보내지 않은 성취기준 번호가 있어요: [{r['code']}]")
+                elif r["text"] and std[r["code"]] and standards.flat(r["text"]) != standards.flat(std[r["code"]]):
+                    add("", f"성취기준 [{r['code']}] 의 문장이 평가계획서와 달라요")
         for x, p in skip:
             if p.search(words):
                 add("", f"빼기로 한 문제({x['page'] or '?'}쪽 {x['no']}번)와 같은 번호가 나와요. 그 문제인지 봐 주세요")
