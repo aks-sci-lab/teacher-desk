@@ -1,8 +1,8 @@
 # 인수인계 — 줄기별 지금 상태
 
-규칙은 `AGENTS.md`, 학교 PC 확인은 `docs/PC-CHECKS.md`, 선생님께 여쭐 것은 `docs/ASKS.md`, 열린 PR 은 GitHub 라벨(`묶음 대기`·`따로 머지`·`선생님 판단`).
+규칙은 `AGENTS.md`, 학교 PC 확인은 `docs/PC-CHECKS.md`, 선생님께 여쭐 것은 `docs/ASKS.md`, 열린 PR 은 GitHub 라벨.
 
-**읽는 법**: 내 일의 줄기 칸만 읽는다. **고치는 법**: 그 칸의 줄을 바꿔 쓴다(더하지 않는다). 한 줄기는 '지금'·'다음'·'주의' 세 줄까지, 끝난 일은 지운다(기록은 `docs/CHANGELOG.md`). PR 상태(묶음 대기 등)는 여기 적지 않고 라벨로. 새 줄기는 맨 아래 '나중 과제' 위에 칸을 만든다. 머지 전용 스레드가 묶음 머지 때 기준 버전을 맞춘다. 길이·모양은 `tests/test_docs_guard.py` 가 지킨다.
+**읽는 법**: 내 일의 줄기 칸만. **고치는 법**: 그 칸의 '지금'·'다음'·'주의' 세 줄을 바꿔 쓴다(더하지 않음). 끝난 일은 지운다(기록은 `docs/CHANGELOG.md`). PR 상태는 라벨로. 새 줄기는 '나중 과제' 위에.
 
 ## 받은 자료(쪽지·공문) 한 바퀴
 - 지금: [✓ 끝냄] 하나·되돌리기 30일·숫자 하나. 쪽지 창 [메시지|자료] 탭·원문처럼(표·굵게·링크)·날짜 → 일정·관련 자료, 쪽지로 문서 만들기 → 만든 문서에서 쪽지로 돌아가기·답장에 붙이기(D-a).
@@ -29,7 +29,7 @@
 - 주의: `pass/`·Firebase 규칙이 바뀌면 따로 머지 + 선생님 규칙 다시 게시, 평가가 열린 시간엔 머지 안 함. 스킬 `td-exam-app`.
 
 ## 교육과정
-- 지금: 원본이 `web/curriculum`, 자료 원본은 PC(C2-5), 수강신청 Firebase. 학급 편성 `homeroom-assign.js`, 올해 파일 `yearfile-*.js`, 변경 이력 `plan-history.js`·협의록 `minutes-*.js`·폐강 `closed-courses.js`·과목별 인원 표 `result-summary.js`·파일 추천 `upload-pick.js`.
+- 지금: 원본이 `web/curriculum`, 자료 원본은 PC(C2-5), 수강신청 Firebase. 학급 편성 계산·올해 파일·변경 이력·협의록·폐강·과목별 인원 표·파일 추천까지(파일 자리는 스킬 `td-curriculum`·`docs/DESIGN.md`).
 - 다음: G2 학급 편성 팝업 `homeroom-view.js`(개발자 모드) 학교 PC 확인 → 쓰는 화면으로. G4 보고서. 성적·분리 묶음은 `store.homeroom` 에만(이름 없음).
 - 주의: 학교 PC 에서 '규칙 다시 게시' 경고가 없는지 확인 남음. Supabase 프로젝트 멈춤·curriculum-planner 보관은 선생님 승인 뒤. 스킬 `td-curriculum`.
 
@@ -41,11 +41,10 @@
 ## 텔레그램
 - 지금: 다가오는 일 알림(한 일은 한 줄만), 새 버전 알림 한 번, '3반 진도'.
 - 다음: 개편 T1 → T5·T3a → 실측 → T2(A1 뒤) → T3b(B5 뒤) → T6(A5 뒤) → T7, T4 따로.
-- 주의: 기능을 바꾸면 `desk/tg/common.py` `BOT_MENU`·`SUBMENUS`·`HELP` 도.
 
 ## 나이스·에듀파인
-- 지금: 확장 `neis-work-auto/`(개인근무상황·편제, 세특 넣기 첫 단계, 에듀파인 화면 분석·요청 세기, 데스크와 자동 연결, 화면 구조 자동 기록 → `data/structures/`), 모의 나이스 `web/neis-mock/`, 공문서 규칙 검사기 `desk/gongmun.py`·[에듀파인] 메뉴 화면(`edufine.js`, 품의 칸 `pumui.js`, 목록·단계 `desk/edufine.py`, EF0·EF1)·확장 품의에 담기(`shop-*.js`)·품의 넣기 카드(`page-edufine.js`, 시험 중).
-- 다음: 나이스 결시자 확인·점수 파일(N2·N3·D1~D4). 에듀파인 .xls 바로 올리기 확인 → E3-2 → EF3a 기안 → EF2 엑셀 → EF5 → EF3b → EF4 (계획 Claude Doc '에듀파인 연동 기능 따로 만들기 계획').
+- 지금: 확장 `neis-work-auto/`(개인근무상황·편제, 세특 넣기 첫 단계, 실제 화면 구조 기록 → 학교 PC `data/structures/`, 읽기만), 모의 나이스 `web/neis-mock/`, [에듀파인] 메뉴(EF0·EF1, `desk/edufine.py`)·품의에 담기·품의 넣기 카드(시험 중).
+- 다음: 나이스 결시자 확인·점수 파일(N2·N3·D1~D4). 에듀파인 .xls 바로 올리기 확인 → E3-2 → EF3a 기안 → EF2 엑셀 → EF5 → EF3b → EF4.
 - 주의: 실제 나이스 쓰기는 학교 PC 확인 전 한 명만·점수 올리기 끔(`verified.js`). 단추는 허용 목록만, 기안기는 건드리지 않음.
 
 ## 쿨메신저
@@ -63,13 +62,13 @@
 - 주의: 공유본은 다른 선생님 자료가 이쪽(Firebase·GitHub·이 PC)에 남지 않게.
 
 ## 빠른 배포(빌드 기다림 줄이기)
-- 지금: U0 판을 올린 머지만 배포(`tools/release_gate.py`, 태그 `desk-v<판>`), U1 시험을 나눠 동시에(`tools/test_shard.py`, 리눅스 3·윈도우 전체 5갈래는 main 만, PR 약 5분·main → Releases 약 10분).
+- 지금: 판을 올린 머지만 배포(U0), 시험을 나눠 동시에(U1, PR 약 5분·main → Releases 약 10분), 문서 모양 검사는 PR 에서만 막음(배포와 따로).
 - 다음: 서명 열쇠를 Environment `release` 로(선생님이 새 열쇠·비밀값 넣은 뒤) → U3b 안 켜지면 이전 판 → U2a·U2b 화면 빠른 길 → U3a.
-- 주의: 판 안 올린 머지에서 `release` 가 '내보내지 않음' 은 정상. 윈도우 전체는 PR 에서 안 돎(라벨 `full-windows` 면 돎). 이유는 `docs/DESIGN.md` '빠른 배포 U0'·'U1'.
+- 주의: 판 안 올린 머지에서 `release` 가 '내보내지 않음' 은 정상. 자세한 것은 `docs/DESIGN.md` '빠른 배포', 스킬 `td-pr-merge`.
 
 ## 일하는 틀(지침·시험·머지)
-- 지금: 규칙은 `AGENTS.md` 한 곳, 머지 라벨 셋, 지킴이 시험(`tests/test_docs_guard.py`·`tests/test_size_guard.py` 등). 바뀐 점은 `docs/changes/` 조각 → 판 올릴 때 `tools/bump.py`(DESIGN 차례도), 옛 계획·기록은 `docs/archive/`, 파일 지도는 `tools/filemap.py`.
-- 다음: 뼈대 줄기는 S5 머지로 이 칸 몫 끝. S3 은 A 줄기 A4, S4(겹침 층·창 부품·desk.css 나누기)는 디자인 줄기, S6 은 디자인·T, S7 은 따로.
+- 지금: 늘 필요한 규칙만 `AGENTS.md`, 한 기능 규칙은 스킬, 시험이 막는 것은 시험에만. 9KB(이 파일 7KB)부터 노란 알림.
+- 다음: 남은 뼈대 줄기는 다른 칸 몫 — S3 은 A 줄기 A4, S4(겹침 층·창 부품·desk.css 나누기)는 디자인 줄기, S6 은 디자인·T, S7 은 따로.
 - 주의: 머지는 머지 전용 스레드만(스킬 `td-bundle-merge`).
 
 ## 나중 과제
