@@ -10,7 +10,7 @@ import re
 from xml.sax.saxutils import unescape
 
 from .cleantext import escape
-from .xlsx import col_index
+from .xlsx import NS, col_index
 
 _STR_RX = re.compile(r'("(?:[^"]|"")*")')
 _REF_RX = re.compile(r"(?<![A-Za-z0-9_.])(\$?)([A-Z]{1,3})(\$?)(\d+)(?![A-Za-z0-9_(])")
@@ -110,3 +110,23 @@ def unshare(sheet_xml, prefix, targets):
         pos = e
     out.append(sheet_xml[pos:])
     return "".join(out)
+
+
+def defined_names(wb, sheet_idx):
+    """그 시트에서 쓸 수 있는 이름 정의 {소문자 이름: 수식 글}. 시트 것이 통합 문서 것보다 먼저. 인쇄 영역 같은 엑셀 것은 뺌."""
+    book, own = {}, {}
+    for d in wb.findall("m:definedNames/m:definedName", NS):
+        name, text, where = (d.get("name") or "").lower(), (d.text or "").strip(), d.get("localSheetId")
+        if not name or not text or name.startswith("_xl") or d.get("function") in ("1", "true"):
+            continue
+        if where is None:
+            book[name] = text
+        elif where == str(sheet_idx):
+            own[name] = text
+    return {**book, **own}
+
+
+def needs_recalc(wb):
+    """'열 때 모두 다시 계산' 표시가 있으면 파일에 적힌 수식 값이 옛 값일 수 있음(앱이 저장한 뒤 엑셀로 아직 안 연 파일)."""
+    cp = wb.find("m:calcPr", NS)
+    return cp is not None and cp.get("fullCalcOnLoad") in ("1", "true")

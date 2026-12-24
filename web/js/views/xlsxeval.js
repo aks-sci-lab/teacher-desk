@@ -1,7 +1,7 @@
 // 📊 엑셀 편집기 수식 읽기·계산 (CSP 안전: eval·Function 미사용, 화면 없음 → node 시험 가능)
 // 수식 글 → 나무(parseFormula) → 값. 값의 종류를 엑셀처럼 나눔: 숫자·글자·참/거짓·빈칸(null)·오류(XErr)·범위(Ref)·배열(Arr).
 // 종류를 나누는 까닭(12-22): 빈칸을 0 으로 바꿔 끼우던 옛 방식은 =IF(A1="","",…) 를 틀리게 계산했음.
-// 계산할 수 없는 것(모르는 함수·바깥 파일·이름 정의 등)은 Unsupported 를 던짐 → 화면은 파일에 저장된 값을 보여 줌. 어림한 값은 내지 않음.
+// 계산할 수 없는 것(모르는 함수·바깥 파일·표 이름 등)은 Unsupported 를 던짐 → 화면은 파일에 저장된 값을 보여 줌. 어림한 값은 내지 않음.
 
 import { FUNCS, LAZY } from './xlsxfuncs.js';
 
@@ -97,6 +97,7 @@ const RX = {
     cell: new RegExp(`(?:${SHEET})?${CELL}${END}`, 'uy'),
     func: /((?:_xlfn\.|_xlws\.)*)([\p{L}_][\p{L}\p{N}_.]*)\s*\(/uy,
     bool: /(TRUE|FALSE)(?![\p{L}\p{N}_(!.])/iuy,
+    name: new RegExp(`(?:${SHEET})?([\\p{L}_\\\\][\\p{L}\\p{N}_.?\\\\]*)(?![\\p{L}\\p{N}_(!.:\\[?])`, 'uy'),   // 이름 정의: 총액 · Sheet1!총액
     cmp: /<>|<=|>=|=|<|>/uy,
 };
 export function colNum(letters) {
@@ -110,6 +111,7 @@ function parse(src) {
     const take = rx => { rx.lastIndex = i; const m = rx.exec(src); if (m) i = rx.lastIndex; return m; };
     const ws = () => take(RX.ws);
     const ch = c => { ws(); if (src[i] !== c) return false; i++; return true; };
+    const abs = m => /^(?:\$[A-Za-z]+\$\d+(?:\s*:\s*\$[A-Za-z]+\$\d+)?|\$[A-Za-z]+:\$[A-Za-z]+|\$\d+:\$\d+)$/.test(m[0].slice(m[0].lastIndexOf('!') + 1));   // $ 로 못 박은 주소
     const sheetOf = m => (m[1] != null ? m[1].replace(/''/g, "'") : m[2] ?? null);
 
     const cmp = () => {
@@ -165,14 +167,15 @@ function parse(src) {
         if ((m = take(RX.str))) return { t: 'lit', v: m[1].replace(/""/g, '"') };
         if (take(RX.refErr)) return { t: 'lit', v: ERR.REF };
         if ((m = take(RX.err))) return { t: 'lit', v: ERR_BY_CODE.get(m[0]) };
-        if ((m = take(RX.range))) return { t: 'ref', s: sheetOf(m), a: [+m[4] - 1, colNum(m[3]), +m[6] - 1, colNum(m[5])] };
-        if ((m = take(RX.cols))) return { t: 'ref', s: sheetOf(m), a: [0, colNum(m[3]), 1048575, colNum(m[4])] };
-        if ((m = take(RX.rows))) return { t: 'ref', s: sheetOf(m), a: [+m[3] - 1, 0, +m[4] - 1, 16383] };
-        if ((m = take(RX.cell))) return { t: 'ref', s: sheetOf(m), a: [+m[4] - 1, colNum(m[3]), +m[4] - 1, colNum(m[3])] };
+        if ((m = take(RX.range))) return { t: 'ref', s: sheetOf(m), abs: abs(m), a: [+m[4] - 1, colNum(m[3]), +m[6] - 1, colNum(m[5])] };
+        if ((m = take(RX.cols))) return { t: 'ref', s: sheetOf(m), abs: abs(m), a: [0, colNum(m[3]), 1048575, colNum(m[4])] };
+        if ((m = take(RX.rows))) return { t: 'ref', s: sheetOf(m), abs: abs(m), a: [+m[3] - 1, 0, +m[4] - 1, 16383] };
+        if ((m = take(RX.cell))) return { t: 'ref', s: sheetOf(m), abs: abs(m), a: [+m[4] - 1, colNum(m[3]), +m[4] - 1, colNum(m[3])] };
         if ((m = take(RX.num))) return { t: 'lit', v: Number(m[0]) };
         if ((m = take(RX.bool))) return { t: 'lit', v: m[1].toUpperCase() === 'TRUE' };
         if ((m = take(RX.func))) return { t: 'fn', n: m[2].toUpperCase(), a: args() };
-        return no();   // 이름 정의·표 이름·바깥 파일 [1]… 등
+        if ((m = take(RX.name))) return { t: 'name', s: sheetOf(m), n: m[3].toLowerCase() };
+        return no();   // 표 이름 표1[열]·바깥 파일 [1]… 등
     };
     const tree = cmp();
     ws();
@@ -272,6 +275,12 @@ function binary(op, a, b) {
     return typeof v === 'number' && !Number.isFinite(v) ? ERR.NUM : v;
 }
 
+// 이름 속 주소가 모두 '시트!$A$1' 꼴인지
+function fixedRefs(n) {
+    if (n.t === 'ref') return n.abs && n.s !== null;
+    return [n.x, n.l, n.r, ...(Array.isArray(n.a) ? n.a : [])].every(k => !k?.t || fixedRefs(k));
+}
+
 // 칸 하나의 계산. multi: SUMPRODUCT 안처럼 범위를 칸마다 셈하는 자리
 export class Eval {
     constructor(book, sh, r, c) { Object.assign(this, { book, sh, r, c, multi: false }); }
@@ -287,6 +296,7 @@ export class Eval {
             case 'arr': return n.v;
             case 'none': return null;
             case 'ref': return this.ref(n);
+            case 'name': return this.name(n);
             case 'neg': return this.lift(([x]) => { const v = toNumber(x); return v instanceof XErr ? v : -v; }, [this.ev(n.x)]);
             case 'pct': return this.lift(([x]) => { const v = toNumber(x); return v instanceof XErr ? v : v / 100; }, [this.ev(n.x)]);
             case 'bin': return this.lift(([a, b]) => binary(n.op, a, b), [this.ev(n.l), this.ev(n.r)]);
@@ -300,6 +310,21 @@ export class Eval {
         if (!sh) no();
         const [r1, c1, r2, c2] = n.a;
         return new Ref(sh, Math.min(r1, r2), Math.min(c1, c2), Math.max(r1, r2), Math.max(c1, c2));
+    }
+
+    // 이름을 정의해 쓴 수식(=ROUND(총액*0.1,0)): 서버가 파일의 이름 목록을 시트마다 {이름: 글} 로 줌 (desk/xlsxformula.py defined_names)
+    name(n) {
+        const at = n.s === null ? this.sh : this.book.sheets?.find(s => s.name.toLowerCase() === n.s.toLowerCase());
+        const text = at?.names && Object.hasOwn(at.names, n.n) ? at.names[n.n] : no();
+        const tree = parseFormula('=' + text);
+        if (!fixedRefs(tree)) no();   // $ 없는 주소는 쓰는 칸에 따라 달라짐
+        if (++this.book.depth > MAX_DEPTH) { this.book.depth--; no(); }   // 이름이 제 이름을 부름
+        const was = this.multi;
+        this.multi = true;   // 이름 속 수식은 엑셀이 배열로 셈함
+        try {
+            const v = this.ev(tree);
+            return v instanceof Arr && v.v.length > 1 && !was && tree.t !== 'arr' ? no() : v;
+        } finally { this.multi = was; this.book.depth--; }
     }
 
     call(n) {

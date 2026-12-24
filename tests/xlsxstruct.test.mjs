@@ -42,6 +42,14 @@ test('줄 넣기: 수식·병합·틀 고정·숨김·줄 높이가 같이 밀�
     assert.equal(orig.get(other.part).get('0,0'), '=성적!D6');
 });
 
+test('이름 정의가 가리키는 칸도 같이 밀림 (안 밀면 줄을 넣은 뒤 엉뚱한 칸으로 셈함)', () => {
+    const names = { 총액: '성적!$D$5', 딴것: '요약!$A$1' }, g = { ...grades(), names }, other = sheet('요약', [['']], { names });
+    shiftModel([g, other], 0, 'row', 2, 1, null);
+    assert.deepEqual(g.names, { 총액: '성적!$D$6', 딴것: '요약!$A$1' });
+    assert.deepEqual(other.names, g.names);
+    assert.equal(names.총액, '성적!$D$5');   // 되돌리기가 기억한 것은 그대로
+});
+
 test('줄 지우기: 지운 칸을 가리키던 수식은 #REF!, 끝에 빈 줄을 붙여 크기 그대로', () => {
     const g = grades();
     shiftModel([g], 0, 'row', 2, -1, null);

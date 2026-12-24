@@ -5,7 +5,7 @@ import unittest
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
-from desk import xlsxedit, xlsxprint
+from desk import xlsxedit, xlsxformula, xlsxprint
 from desk.xlsx import NS
 from tests.fake_xlsx import school_form
 
@@ -44,6 +44,7 @@ class PrintSettings(unittest.TestCase):
         wb = ET.fromstring(f'<workbook xmlns="{M}"><definedNames><definedName name="_xlnm.Print_Area" localSheetId="1">표!$A$1</definedName>'
                            '<definedName name="명단">표!$A$1</definedName></definedNames></workbook>')
         self.assertEqual(xlsxprint.read_names(wb), {1: {"area": "표!$A$1"}})
+        self.assertEqual(xlsxformula.defined_names(wb, 0), {"명단": "표!$A$1"})   # 수식 셈에 쓰는 이름은 그 밖의 것
 
     def test_editor_gets_it(self):
         for sh in xlsxedit.read_editable(school_form()):

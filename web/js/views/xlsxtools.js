@@ -34,7 +34,7 @@ export function buildPanel(ed) {
     ed.titleInp = el('input.xlsx-title', {
         type: 'text', value: ed.name.replace(/\.xlsx$/i, ''), readOnly: ed.existing,
         title: ed.existing ? (inPlace(ed) ? '저장하면 이 파일에 바로 저장돼요 (옛 판은 [판 기록])' : '기존 파일은 원본 옆에 _고침 파일로 저장됩니다') : '파일 이름',
-        oninput: () => { if (!ed.existing) { ed.name = (ed.titleInp.value.trim() || '새 엑셀') + '.xlsx'; ed.markDirty(); } },
+        oninput: () => { if (!ed.existing) { ed.name = (ed.titleInp.value.trim() || '새 엑셀') + '.xlsx'; ed.markDirty({ other: true }); } },
     });
     const whereText = ed.source === 'folder' ? (inPlace(ed) ? '업무 폴더 · 이 파일에 바로 저장' : '서식 폴더 · 저장하면 _고침 파일')
         : ed.source === 'output' ? '만든 문서'
@@ -174,7 +174,7 @@ export function promptRenameSheet(ed, idx) {
     const inp = el('input', { type: 'text', value: ed.sheets[idx].name, style: 'width:100%' });
     // D3: 한글 편집기와 같은 공통 창 (아래 [취소][바꾸기], Enter 바꾸기)
     editDialog({ title: '시트 이름 바꾸기', okLabel: '바꾸기', back: () => ed.keyIn || ed.gridWrap, body: el('label.xlsx-dlg-row', el('span.xlsx-dlg-lbl', '시트 이름'), inp),
-        ok: () => { const v = inp.value.trim(); if (v) { ed.sheets[idx].name = v.slice(0, 31); ed.renderSheets(); ed.markDirty(); } } });
+        ok: () => { const v = inp.value.trim(); if (v) { ed.sheets[idx].name = v.slice(0, 31); ed.renderSheets(); ed.markDirty({ other: true }); } } });
 }
 
 

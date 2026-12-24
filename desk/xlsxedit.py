@@ -160,6 +160,7 @@ def read_editable(data):
     z, names, shared, wb, rels = xlsx.open_book(data)
     xf_styles = _read_styles(z, names)
     print_names = xlsxprint.read_names(wb)
+    recalc = xlsxformula.needs_recalc(wb)
 
     sheets, total_cells = [], 0
     for i, sh in enumerate(wb.findall("m:sheets/m:sheet", NS)):
@@ -294,6 +295,7 @@ def read_editable(data):
             "dateCells": sorted(set(date_cells)),
             "texts": texts,                                                  # 숫자·날짜처럼 보이는 글자 칸 {칸: 글}
             "truncated": truncated,
+            "names": xlsxformula.defined_names(wb, i), "recalc": recalc,     # 이름을 쓴 수식 셈, 저장된 수식 값이 옛 값일 수 있음
             "xf": xf_ids,                                                    # 칸 서식 번호 (X2)
             **xlsxstyle.read_sheet_layout(root, MAX_EDIT_ROWS, MAX_EDIT_COLS),   # 숨긴 줄·열, 줄 높이, 줄·열 서식
             "freeze": xlsxlayout.read_freeze(root),                         # 틀 고정 [줄, 열] (X3)

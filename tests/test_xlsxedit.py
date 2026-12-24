@@ -222,6 +222,9 @@ class XlsxEditAndPatchTests(unittest.TestCase):
             wb_xml = z.read("xl/workbook.xml").decode("utf-8")
             self.assertIn('<calcPr fullCalcOnLoad="1"/>', wb_xml)
             self.assertLess(wb_xml.index("<calcPr"), wb_xml.index("<extLst"))
+        # 저장한 뒤 다시 열면 '저장된 수식 값이 옛 값일 수 있음' (12-24 점검 D2: 표시 없이 옛 값이 보였음)
+        self.assertFalse(xlsxedit.read_editable(orig)[0]["recalc"])
+        self.assertTrue(xlsxedit.read_editable(patched)[0]["recalc"])
 
     def test_patch_unshares_shared_formula_group(self):
         """X5: 공유 수식 칸을 고치면 그 묶음을 낱개 수식으로 풀어 써서 다른 칸이 깨지지 않음."""

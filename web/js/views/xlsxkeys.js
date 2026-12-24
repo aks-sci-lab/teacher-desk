@@ -79,11 +79,11 @@ export function historyStep(ed, redo = false) {
     ed.active = Math.min(last.sheetIdx, ed.sheets.length - 1);
     const run = UNDO_KINDS[last.kind || 'cells'];
     if (!run) return;
-    to.push(run(ed, last));
-    ed.renderSheets(); ed.renderGrid(); ed.syncFx();
-    ed.undoBtn.disabled = !ed.undoStack.length;
-    if (ed.redoBtn) ed.redoBtn.disabled = !ed.redoStack.length;
+    to.push({ ...run(ed, last), no: last.no });   // 번호를 이어 줘야 '저장한 때'로 돌아왔는지 앎 (xlsxsave.js)
+    if (!['fmt', 'layout'].includes(last.kind)) ed.valuesTouched = true;   // 못 계산하는 수식의 옛 값은 흐리게
     ed.markDirty();
+    ed.renderSheets(); ed.renderGrid(); ed.syncFx();
+    if (ed.redoBtn) ed.redoBtn.disabled = !ed.redoStack.length;
 }
 
 // 복사: 시스템 클립보드에는 보이는 값, 앱 안에는 수식 그대로 기억(붙여넣을 때 주소를 옮기려고)

@@ -120,6 +120,7 @@ export function normalizeSheet(sh, idx) {
         styles: { ...(sh.styles || {}) },
         cached: { ...(sh.cached || {}) },
         texts: { ...(sh.texts || {}) },   // 숫자처럼 보이는 글자 칸 — 안 고쳤으면 글 그대로·왼쪽 (12-21)
+        names: { ...(sh.names || {}) }, recalc: !!sh.recalc,   // 이름 정의 {소문자 이름: 글}, 저장된 수식 값이 옛 값일 수 있음
         lockedSet: new Set(sh.locked || []),
         colWidths,
         truncated: !!sh.truncated, readRows: rawRows.length, readCols: Math.max(...rawRows.map(r => r?.length || 0)),   // 다 못 읽은 시트는 읽은 데까지만 셈

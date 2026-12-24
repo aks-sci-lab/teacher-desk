@@ -12,6 +12,17 @@ export function rebaseAfterSave(ed, res) {
     else if (res.where === 'output' && res.output) { ed.source = 'output'; ed.src.output = res.output; ed.tmpId = ''; }
 }
 
+// '저장하지 않은 고침' 표시: 되돌리기 기록마다 번호를 붙이고, 저장한(연) 때의 맨 위 번호와 견줌.
+// 되돌리기·다시 하기로 그 자리에 오면 고친 것이 없는 상태. 기록이 넘쳐 버린 것은 undoBase 로 이어짐.
+const topNo = ed => ed.undoStack.at(-1)?.no ?? ed.undoBase ?? 0;
+export function stampUndo(ed) { ed.undoStack.at(-1).no = ed.undoSeq = (ed.undoSeq || 0) + 1; }
+export function isUnsaved(ed) { return !!ed.otherEdits || topNo(ed) !== ed.savedNo; }
+export function markSaved(ed, text) {
+    if (!ed.undoStack.length) ed.undoBase = ed.undoSeq = (ed.undoSeq || 0) + 1;   // 기록을 비웠으면 여기가 새 바닥
+    ed.savedNo = topNo(ed); ed.otherEdits = false; ed.savedText = text; ed.savedTouched = ed.valuesTouched;
+    ed.setState(text, false);
+}
+
 export function askOnConflict(ed, message) {
     return new Promise(resolve => {
         const { close } = modal({
