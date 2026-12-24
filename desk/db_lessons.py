@@ -1,4 +1,4 @@
-"""DB 표: 수업 진도표 R2 드라이브에서 고른 자료 칸(lesson_inbox). db.py 의 SCHEMA 에 붙여 함께 만든다.
+"""DB 표: 수업 진도표 R2 드라이브에서 고른 자료 칸(lesson_inbox)·차시 슬라이드(lesson_slides). db.py 의 SCHEMA 에 붙여 함께 만든다.
 과목 표(lesson_courses 등)는 예전처럼 desk/lessons.py 가 처음 쓸 때 만든다."""
 
 LESSON_INBOX_SCHEMA = """
@@ -10,5 +10,29 @@ CREATE TABLE IF NOT EXISTS lesson_inbox (
     url TEXT NOT NULL,
     kind TEXT NOT NULL DEFAULT 'web',
     at TEXT NOT NULL DEFAULT ''
+);
+"""
+
+LESSON_SLIDES_SCHEMA = """
+-- 차시 슬라이드 원고(desk/slidestore.py). 학생 정보 없음. 차시를 지워도 원고는 남아 '차시 없는 슬라이드' 로 보임
+-- 번호를 다시 쓰지 않게 AUTOINCREMENT (지운 원고의 그림 폴더·되돌리기와 섞이지 않게)
+CREATE TABLE IF NOT EXISTS lesson_slides (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    step_id INTEGER REFERENCES lesson_steps(id) ON DELETE SET NULL,
+    title TEXT NOT NULL DEFAULT '',
+    doc TEXT NOT NULL,
+    rev INTEGER NOT NULL DEFAULT 1,
+    made_at TEXT NOT NULL DEFAULT '',
+    updated_at TEXT NOT NULL DEFAULT ''
+);
+CREATE UNIQUE INDEX IF NOT EXISTS lesson_slides_step ON lesson_slides(step_id) WHERE step_id IS NOT NULL;
+-- 판마다 원고 전체(지금 판 포함, 최근 30개)
+CREATE TABLE IF NOT EXISTS lesson_slide_revs (
+    slide_id INTEGER NOT NULL REFERENCES lesson_slides(id) ON DELETE CASCADE,
+    rev INTEGER NOT NULL,
+    doc TEXT NOT NULL,
+    why TEXT NOT NULL DEFAULT '',
+    at TEXT NOT NULL DEFAULT '',
+    PRIMARY KEY (slide_id, rev)
 );
 """

@@ -1,0 +1,293 @@
+// 차시 슬라이드 창 (PR 1, 2026-12-24): 진도표 차시의 [슬라이드] 를 누르면 뜨는 큰 팝업 하나.
+// 왼쪽 장 목록 · 가운데 큰 장 · 아래 볼 곳과 발표자 메모 · 위 [발표] [교실용 파일] [메모 인쇄] / 원고 열기·저장·지난 판.
+// 원고가 없으면 놓는 칸 하나. AI 로 원고 쓰기·화면에서 고치기는 다음 PR. 원고 검사와 보관은 desk/lessonslides.py·slidestore.py.
+import { api } from '../api.js';
+import { icon } from '../icons.js';
+import { el, clear, toast, guarded, oneAtATime, askConfirm, loadingState, errorState, download, whenLabel } from '../ui.js';
+import { openPopup } from '../shell.js';
+import { openPopover, closePopover } from '../popover.js';
+import { undoToast } from '../undo.js';
+import { josa } from '../josa.js';
+import { loadMath } from './math.js';
+import { loadFonts } from './fonts.js';
+import { drawSlide, rich } from './draw.js';
+import { measure } from './measure.js';
+import { SHEET_CSS } from './theme.js';
+import { isolated, present } from './present.js';
+
+const THUMB = 176;   // 목록 작은 그림 너비(px)
+const fileName = (s, ext) => `${String(s || '수업 슬라이드').replace(/[\\/:*?"<>|]/g, ' ').trim().slice(0, 80)}${ext}`;
+const bytesOf = async f => new Uint8Array(await f.arrayBuffer());
+
+// step: 진도표의 차시 { id, no, title }. onClose: 닫을 때(진도표의 장 수 새로 고치기)
+export function openSlides(step, { onClose = null } = {}) {
+    let w = null;
+    openPopup({
+        id: `lesson-slides-${step.id}`, size: 'big', title: `${step.no}차시 슬라이드${step.title ? ` · ${step.title}` : ''}`,
+        render(pane) { w = new SlideWin(pane, step); w.load(); },
+        onClose() { w?.close(); onClose?.(); },
+    });
+}
+
+class SlideWin {
+    constructor(pane, step) {
+        Object.assign(this, { pane, step, data: null, orphans: [], at: 0, pics: new Map(), thumbs: [], checks: [], turn: 0, closed: false });
+        pane.classList.add('sl');
+        this.busy = oneAtATime(fn => fn());   // 단추를 두 번 눌러도 한 번만
+        this.fileIn = el('input', { type: 'file', accept: '.zip,.json', hidden: true, 'data-autosave': '',
+            onchange: () => { const f = this.fileIn.files[0]; this.fileIn.value = ''; if (f) this.openFile(f); } });
+        pane.addEventListener('dragover', e => {
+            if (!e.dataTransfer.types.includes('Files')) return;
+            e.preventDefault();
+            this.lightHole(e);
+            pane.classList.add('sl-over');
+        });
+        pane.addEventListener('dragleave', e => { if (!pane.contains(e.relatedTarget)) { pane.classList.remove('sl-over'); this.lightHole(null); } });
+        pane.addEventListener('drop', e => this.drop(e));
+        this.sizer = new ResizeObserver(() => this.fit());
+    }
+
+    close() { this.closed = true; this.sizer.disconnect(); this.show?.quit(); closePopover(); }
+
+    load = async () => {
+        clear(this.pane, loadingState('슬라이드를 불러오는 중…'));
+        try {
+            const r = await api.get(`/api/lesson-slides?step=${this.step.id}`);
+            this.orphans = r.orphans;
+            await this.use(r.slides);
+        } catch (e) {
+            if (!this.closed) clear(this.pane, errorState(e.message || String(e), this.load));
+        }
+    };
+
+    // ---------------------------------------------------------------- 원고 → 화면
+    async use(data) {
+        const turn = ++this.turn;
+        this.data = data;
+        if (!data) return this.renderEmpty();
+        this.at = Math.min(this.at, data.doc.slides.length - 1);
+        clear(this.pane, loadingState('슬라이드를 그리는 중…'));
+        const [math] = await Promise.all([loadMath().then(() => '', e => e.message), this.loadPics()]);
+        if (this.closed || turn !== this.turn) return;
+        const sheets = data.doc.slides.map(s => drawSlide(s, { img: this.pic }));
+        const fonts = await loadFonts(sheets);
+        if (this.closed || turn !== this.turn) return;
+        this.render(sheets, math || (fonts ? '' : '슬라이드 글꼴을 받지 못해 컴퓨터 글꼴로 보여요. 인터넷에 연결한 뒤 다시 열면 바르게 보여요'));
+    }
+
+    pic = name => this.pics.get(name) || null;
+
+    async loadPics() {   // 그림은 이름이 곧 내용 지문이라 한 번만 받음
+        const names = [...new Set(this.data.doc.slides.flatMap(s => s.cols.flat()).filter(x => x.src).map(x => x.src.slice(4)))];
+        await Promise.all(names.filter(n => !this.pics.has(n)).map(async n => {
+            try {
+                const res = await api.get(`/api/lesson-slides/${this.data.id}/img/${n}`);
+                if (n.endsWith('.svg')) return this.pics.set(n, { svg: await res.text() });
+                const blob = await res.blob();
+                this.pics.set(n, { data: await new Promise((ok, no) => {
+                    const r = new FileReader();
+                    r.onload = () => ok(r.result);
+                    r.onerror = no;
+                    r.readAsDataURL(blob);
+                }) });
+            } catch (e) { /* 다른 PC 에서 이어 쓰면 그림이 없을 수 있음 → 빈 그림 자리로 보임 */ }
+        }));
+    }
+
+    renderEmpty() {
+        this.sizer.disconnect();
+        clear(this.pane, this.fileIn, el('div.sl-empty',
+            el('div.sl-drop', { role: 'button', tabIndex: 0, onclick: () => this.fileIn.click(), onkeydown: e => { if (e.key === 'Enter') this.fileIn.click(); } },
+                icon('slides'), el('b', '원고 묶음(ZIP)이나 원고.json 을 여기 놓으세요'), el('span', '눌러서 파일을 골라도 돼요')),
+            this.orphans.length ? el('button.btn', { type: 'button', onclick: e => this.orphanPop(e.currentTarget) }, `차시 없는 슬라이드 ${this.orphans.length}`) : null));
+    }
+
+    render(sheets, warn) {
+        const { doc } = this.data;
+        const btn = (cls, name, label, title, run) => el(`button.btn.small${cls}`, { type: 'button', title, onclick: e => run(e.currentTarget) }, icon(name), label);
+        this.thumbs = sheets.map((sheet, i) => {
+            const host = el('div.sl-thumb');
+            sheet.style.cssText = `transform: scale(${THUMB / 1920}); transform-origin: 0 0;`;
+            isolated(host, SHEET_CSS).append(sheet);
+            return el('button.sl-item', { type: 'button', onclick: () => this.go(i), 'aria-label': `${i + 1}장 ${doc.slides[i].title}` },
+                host, el('span.sl-cap', el('b', i + 1), el('span.sl-flag')));
+        });
+        this.sheets = sheets;
+        this.big = el('div.sl-big');
+        this.bigRoot = isolated(this.big, SHEET_CSS);
+        this.stage = el('div.sl-stage', this.big);
+        this.look = el('div.sl-look');
+        this.note = el('div.sl-note');
+        this.count = el('div.sl-count');
+        this.list = el('div.sl-list', { onkeydown: e => {
+            const d = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key];
+            if (d) { e.preventDefault(); this.go(this.at + d, true); }
+        } }, this.thumbs);
+        clear(this.pane, this.fileIn,
+            el('div.sl-bar',
+                btn('.primary', 'play', '발표', '이 장부터 전체 화면으로 (Esc 로 끝)', () => this.present()),
+                btn('', 'download', '교실용 파일', '교실 PC·전자칠판에서 인터넷 없이 여는 파일 하나', guarded(() => this.busy(() => this.export()))),
+                btn('', 'printer', '메모 인쇄', '작은 그림과 발표자 메모', guarded(() => this.busy(async () => (await import('./print.js')).printNotes(doc, this.pic)))),
+                el('span.spacer'),
+                btn('', 'folder', '원고 열기', '원고 묶음(ZIP)·원고.json 을 새 판으로 (이 창에 끌어 놓아도 돼요)', () => this.fileIn.click()),
+                btn('', 'save', '원고 저장', '원고와 그림을 ZIP 하나로', guarded(() => this.busy(() => this.saveBundle()))),
+                btn('', 'history', '지난 판', '전에 열었던 판으로 되돌리기', guarded(a => this.revPop(a))),
+                this.orphans.length ? btn('', 'slides', `차시 없는 슬라이드 ${this.orphans.length}`, '차시가 지워져 남은 슬라이드', a => this.orphanPop(a)) : null,
+                btn('', 'trash', '지우기', '이 차시의 슬라이드 지우기 (되돌릴 수 있어요)', guarded(() => this.busy(() => this.remove())))),
+            warn ? el('div.sl-warn', warn) : null,
+            el('div.sl-body', el('div.sl-side', this.count, this.list), el('div.sl-main', this.stage, el('div.sl-under', this.look, this.note))));
+        this.checks = sheets.map((s, i) => measure(s, doc.slides[i].kind));
+        this.flags();
+        this.sizer.disconnect();
+        this.sizer.observe(this.stage);
+        this.go(this.at);
+    }
+
+    // 장마다 볼 곳: 그려서 잰 것(넘침·겹침·식 오류) + 원고에서 찾은 것(서버 marks) + 빈 곳
+    looks(i) {
+        const s = this.data.doc.slides[i], c = this.checks[i];
+        const holes = s.cols.flat().filter(x => x.t === 'fig' && !(x.src && this.pic(x.src.slice(4)))).length;
+        return { bad: c?.say || [], see: [...this.data.marks.filter(m => m.slide === s.id).map(m => m.text),
+            ...(holes ? [`그림 자리 ${holes}곳이 비어 있어요. 그림 파일을 그 칸에 끌어 놓으세요`] : []),
+            ...(c?.sparse && !c.say.length ? [`내용 자리의 ${Math.round(c.fill * 100)}%만 찼어요. 앞뒤 장과 합칠지 봐 주세요`] : [])] };
+    }
+
+    flags() {
+        let over = 0, see = 0;
+        this.thumbs.forEach((t, i) => {
+            const l = this.looks(i), f = t.querySelector('.sl-flag');
+            if (l.bad.length) over++; else if (l.see.length) see++;
+            f.className = `sl-flag${l.bad.length ? ' bad' : l.see.length ? ' see' : ''}`;
+            f.textContent = l.bad.length ? '고칠 곳' : l.see.length ? '볼 곳' : '';
+            t.title = [...l.bad, ...l.see].join('\n');
+        });
+        clear(this.count, el('b', `${this.thumbs.length}장`), over ? el('span.bad', `고칠 곳 ${over}장`) : null, see ? el('span', `볼 곳 ${see}장`) : null);
+    }
+
+    go(i, focus = false) {
+        const { doc } = this.data;
+        this.at = Math.min(Math.max(i, 0), doc.slides.length - 1);
+        this.thumbs.forEach((t, k) => { t.classList.toggle('on', k === this.at); t.tabIndex = k === this.at ? 0 : -1; });
+        this.thumbs[this.at].scrollIntoView({ block: 'nearest' });
+        if (focus) this.thumbs[this.at].focus({ preventScroll: true });
+        this.bigRoot.querySelector('.sheet')?.remove();
+        this.bigSheet = this.sheets[this.at].cloneNode(true);
+        this.bigRoot.append(this.bigSheet);
+        this.fit();
+        const l = this.looks(this.at), s = doc.slides[this.at];
+        clear(this.look, l.bad.map(t => el('span.bad', t)), l.see.map(t => el('span', t)));
+        clear(this.note, el('b', '메모'), el('p', s.note ? rich(s.note) : '적어 둔 메모가 없어요'));
+    }
+
+    fit() {
+        if (!this.bigSheet) return;
+        const k = Math.min(this.stage.clientWidth / 1920, this.stage.clientHeight / 1080);
+        if (!k) return;
+        Object.assign(this.big.style, { width: `${1920 * k}px`, height: `${1080 * k}px` });
+        this.bigSheet.style.cssText = `transform: scale(${k}); transform-origin: 0 0;`;
+    }
+
+    // ---------------------------------------------------------------- 끌어 놓기
+    holeAt(e) { return e?.composedPath().find(n => n.classList?.contains('fig') && n.dataset.id) || null; }
+
+    lightHole(e) {
+        const n = this.holeAt(e);
+        if (n === this.lit) return;
+        if (this.lit) this.lit.style.outline = '';
+        if (n) n.style.outline = '8px solid #2B6CB0';
+        this.lit = n;
+    }
+
+    drop(e) {
+        if (!e.dataTransfer.types.includes('Files')) return;
+        e.preventDefault();
+        e.stopPropagation();
+        const hole = this.holeAt(e), f = e.dataTransfer.files[0];
+        this.lightHole(null);
+        this.pane.classList.remove('sl-over');
+        if (!f) return;
+        const pic = /^image\//.test(f.type) || /\.(png|jpe?g|gif|webp|svg)$/i.test(f.name);
+        if (!pic) return this.openFile(f);
+        if (!hole) return toast(this.data ? '그림은 가운데 큰 장의 그림 자리에 놓아 주세요' : '원고 묶음(ZIP)이나 원고.json 을 먼저 놓아 주세요', 'error');
+        this.putImage(f, hole.dataset.id);
+    }
+
+    // ---------------------------------------------------------------- 저장이 일어나는 일
+    // 판이 어긋나면(409) 새로 불러옴
+    async write(run) {
+        try {
+            return await run();
+        } catch (e) {
+            if (e.status === 409) await this.load();
+            throw e;
+        }
+    }
+
+    openFile = guarded(f => this.busy(async () => {
+        const r = await this.write(async () => api.postBytes('/api/lesson-slides/open', { step: this.step.id, rev: this.data?.rev ?? null }, await bytesOf(f)));
+        this.at = 0;
+        await this.use(r.slides);
+        toast([`슬라이드 ${r.slides.doc.slides.length}장을 열었어요`, ...r.said].join('. '), 'info', r.said.length ? 9000 : 3500);
+    }));
+
+    putImage = guarded((f, item) => this.busy(async () => {
+        const r = await this.write(async () => api.postBytes('/api/lesson-slides/image', { id: this.data.id, item, rev: this.data.rev }, await bytesOf(f)));
+        const before = r.slides.rev - 1;
+        await this.use(r.slides);
+        toast('그림을 넣었어요', 'info', 5000, { action: { label: '되돌리기', onClick: guarded(() => this.revert(before)) } });
+    }));
+
+    async revert(to) {
+        const r = await this.write(() => api.post(`/api/lesson-slides/${this.data.id}/revert`, { to, rev: this.data.rev }));
+        await this.use(r.slides);
+        toast('그 판으로 되돌렸어요');
+    }
+
+    async remove() {
+        const r = await api.del(`/api/lesson-slides/${this.data.id}`);
+        this.at = 0;
+        await this.use(null);
+        undoToast('슬라이드를 지웠어요', r.undo, () => (this.closed ? null : this.load()));
+    }
+
+    revPop = async anchor => {
+        const { revs } = await api.get(`/api/lesson-slides/${this.data.id}/revs`);
+        const rows = revs.map(r => el('div.sl-rev', el('b', `${r.rev}번째`), el('span', `${whenLabel(r.at)} · ${r.why} · ${r.n}장`),
+            r.rev === this.data.rev ? el('span.muted', '지금 판')
+                : el('button.btn.small', { type: 'button', onclick: guarded(() => this.busy(async () => { closePopover(); await this.revert(r.rev); })) }, '되돌리기')));
+        openPopover(anchor, { title: '지난 판', body: el('div.sl-revs', rows), width: 400 });
+    };
+
+    orphanPop(anchor) {
+        const rows = this.orphans.map(o => el('div.sl-rev', el('b', o.title || '이름 없음'), el('span', `${whenLabel(o.updated_at)} · ${o.n}장`),
+            el('button.btn.small', { type: 'button', disabled: !!this.data, title: this.data ? '이 차시에는 이미 슬라이드가 있어요' : '이 차시의 슬라이드로 씀',
+                onclick: guarded(() => this.busy(async () => { closePopover(); await api.post(`/api/lesson-slides/${o.id}/attach`, { step: this.step.id }); await this.load(); })) }, '이 차시에 붙이기'),
+            el('button.btn.small', { type: 'button', onclick: guarded(() => this.busy(async () => {
+                closePopover();
+                const r = await api.del(`/api/lesson-slides/${o.id}`);
+                await this.load();
+                undoToast(`${josa(`'${o.title || '이름 없음'}'`, '을')} 지웠어요`, r.undo, () => (this.closed ? null : this.load()));
+            })) }, '지우기')));
+        openPopover(anchor, { title: '차시 없는 슬라이드', body: el('div.sl-revs', rows), width: 460 });
+    }
+
+    // ---------------------------------------------------------------- 발표·파일
+    present() {
+        const sheets = this.data.doc.slides.map(s => drawSlide(s, { img: this.pic, ids: false }));
+        this.show = present(sheets, { at: this.at, onEnd: last => { this.show = null; if (!this.closed) this.go(last, true); } });
+    }
+
+    async export() {
+        const holes = this.data.doc.slides.flatMap(s => s.cols.flat()).filter(x => x.t === 'fig' && !(x.src && this.pic(x.src.slice(4)))).length;
+        if (holes && !await askConfirm(`그림 자리 ${holes}곳이 비어 있어요. 빈 칸 그대로 저장할까요?`, { title: '교실용 파일', ok: '그대로 저장' })) return;
+        const { exportDeck } = await import('./export.js');
+        const r = await exportDeck(this.data.doc, this.pic);
+        download(r.blob, fileName(this.data.title || this.step.title, '.html'));
+        toast(`교실 PC 용입니다. 누르면 나오는 답이 들어 있으니 학생에게 주지 마세요.${r.fonts ? '' : ' 글꼴을 받지 못해 글꼴 없이 저장했어요.'}`, 'info', 9000);
+    }
+
+    async saveBundle() {
+        const res = await api.get(`/api/lesson-slides/${this.data.id}/bundle`);
+        download(await res.blob(), fileName(this.data.title || this.step.title, ' 원고.zip'));
+    }
+}

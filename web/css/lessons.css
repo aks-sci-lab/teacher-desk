@@ -40,6 +40,9 @@
 .lp-plus { border: 1px dashed var(--line-strong); background: none; color: var(--muted); border-radius: var(--r-pill); padding: 1px var(--sp-2);
     font-size: var(--t-sm); cursor: pointer; opacity: 0; }
 .lp-table tr:hover .lp-plus, .lp-plus:focus-visible, .lp-plus.show { opacity: 1; }
+.lp-slides { display: inline-flex; align-items: center; gap: var(--sp-1); }
+.lp-slides svg { width: 16px; height: 16px; }
+.lp-slides.has { border: 1px solid transparent; background: var(--accent-soft); color: var(--accent); }
 .lp-plus:hover { color: var(--accent); border-color: var(--accent); }
 
 /* R2 고른 자료 칸 (드라이브에서 고른 것, 차시 줄로 끌어 놓기) */

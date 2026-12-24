@@ -1,0 +1,63 @@
+/* 차시 슬라이드 창 (PR 1, web/js/slides/window.js). 슬라이드 자체의 모양은 web/js/slides/theme.js (저장한 파일에도 같이 들어가므로) */
+
+.popup-pane.sl { display: flex; flex-direction: column; gap: var(--sp-2); height: 100%; box-sizing: border-box; min-height: 0; }
+.popup-pane.sl.sl-over { background: var(--accent-soft); }
+.sl-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); }
+.sl-warn { padding: var(--sp-2) var(--sp-3); border-radius: var(--r-sm); background: var(--warn-soft); color: var(--warn); font-size: var(--t-sm); }
+.sl-body { flex: 1; min-height: 0; display: flex; gap: var(--sp-3); }
+
+/* 왼쪽 장 목록 */
+.sl-side { flex: none; width: 212px; display: flex; flex-direction: column; min-height: 0; gap: var(--sp-1); }
+.sl-count { display: flex; gap: var(--sp-2); align-items: baseline; padding: 0 var(--sp-1); color: var(--muted); font-size: var(--t-sm); }
+.sl-count b { color: var(--ink); font-size: var(--t-md); }
+.sl-list { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: var(--sp-1); }
+.sl-item { flex: none; display: flex; flex-direction: column; gap: 2px; padding: var(--sp-1) var(--sp-2); border: 0; border-radius: var(--r-sm); background: none;
+    color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+.sl-item:hover { background: var(--surface-2); }
+.sl-item.on { background: var(--accent-soft); }
+.sl-item:focus-visible { outline: none; box-shadow: inset var(--focus-ring); }
+.sl-thumb { width: 176px; height: 99px; overflow: hidden; border-radius: 5px; border: 1px solid var(--line-strong); }
+.sl-cap { display: flex; justify-content: space-between; font-size: var(--t-sm); color: var(--muted); }
+.sl-item.on .sl-cap b { color: var(--accent); }
+.sl-flag.bad, .sl-count .bad { color: var(--danger); }
+.sl-flag.see { color: var(--warn); }
+
+/* 가운데 큰 장 + 아래 볼 곳·메모 */
+.sl-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: var(--sp-2); }
+.sl-stage { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+.sl-big { flex: none; overflow: hidden; border-radius: 5px; box-shadow: 0 0 0 1px var(--line-strong); }
+.sl-under { flex: none; max-height: 24%; overflow-y: auto; display: flex; flex-direction: column; gap: var(--sp-1); }
+.sl-look { display: flex; flex-wrap: wrap; gap: var(--sp-1); }
+.sl-look:empty { display: none; }
+.sl-look span { padding: 2px var(--sp-3); border-radius: var(--r-sm); background: var(--warn-soft); color: var(--warn); font-size: var(--t-sm); }
+.sl-look .bad { background: var(--danger-soft); color: var(--danger); }
+.sl-note { display: flex; gap: var(--sp-3); padding: var(--sp-2) var(--sp-3); border-radius: var(--r-sm); background: var(--surface-2); }
+.sl-note b { flex: none; color: var(--muted); font-weight: 600; }
+.sl-note p { margin: 0; white-space: pre-line; }
+.sl-note .nb, .sl-pnote .nb { white-space: nowrap; }
+
+/* 원고가 없을 때: 놓는 칸 하나 */
+.sl-empty { flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; gap: var(--sp-3); }
+.sl-drop { flex: 1; align-self: stretch; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--sp-2);
+    border: 2px dashed var(--line-strong); border-radius: var(--r-md); color: var(--muted); cursor: pointer; }
+.sl-drop svg { width: 40px; height: 40px; }
+.sl-drop b { color: var(--ink); font-size: var(--t-lg); }
+.sl-drop:hover, .sl-over .sl-drop { border-color: var(--accent); background: var(--accent-soft); }
+.sl-drop:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+
+/* 지난 판·차시 없는 슬라이드 작은 창 */
+.sl-revs { display: flex; flex-direction: column; max-height: 50vh; overflow-y: auto; }
+.sl-rev { display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-2) 0; border-top: 1px solid var(--line); }
+.sl-rev:first-child { border-top: 0; }
+.sl-rev span { flex: 1; color: var(--muted); font-size: var(--t-sm); }
+.sl-rev span.muted { flex: none; }
+
+/* 발표: 화면을 통째로 덮음 */
+.sl-present { position: fixed; inset: 0; z-index: 10000; }
+
+/* 메모 인쇄 */
+.sl-print h1 { margin: 0 0 4mm; font-size: 14pt; }
+.sl-prow { display: flex; gap: 5mm; padding: 3mm 0; border-top: 1px solid var(--line-strong); break-inside: avoid; }
+.sl-pic { flex: none; width: 300px; height: 169px; box-sizing: border-box; border: 1px solid var(--line-strong); overflow: hidden; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+.sl-pnote { flex: 1; font-size: 10pt; line-height: 1.5; }
+.sl-pnote p { margin: 1mm 0 0; white-space: pre-line; }

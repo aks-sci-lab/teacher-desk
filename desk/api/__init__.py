@@ -36,6 +36,7 @@ MODULES = (
     "hwpedit",
     "itemraw",
     "lessons",
+    "lessonslides",
     "messenger",
     "msgdates",
     "msgrelated",

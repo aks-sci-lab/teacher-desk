@@ -266,7 +266,9 @@ function stepRow(c, s, sameUnit) {
         el('td.lp-res', el('div.lp-links', s.links.map(l => el('span.lp-lw', linkChip(l),
             el('button.lp-lx', { type: 'button', title: '자료 빼기', 'aria-label': `${l.title} 빼기`, onclick: () => dropLink(l) }, '×'))),
             el('button', { type: 'button', className: `lp-plus${s.links.length ? '' : ' show'}`, title: '자료 주소 붙이기 (주소를 이 줄에 끌어 놓아도 돼요)',
-                onclick: e => linkForm(e.currentTarget, s) }, '+ 자료'))),
+                onclick: e => linkForm(e.currentTarget, s) }, '+ 자료'),
+            el('button', { type: 'button', className: `lp-plus lp-slides dev-only${s.slides ? ' show has' : ''}`, title: '이 차시 슬라이드 보기·발표 (개발 중)',
+                onclick: () => showSlides(s) }, icon('slides'), s.slides ? `슬라이드 ${s.slides}` : '슬라이드'))),
         c.classes.map(k => doneCell(c, s, k)),
         el('td.lp-x', el('button.lp-del', { type: 'button', title: '이 차시 지우기', 'aria-label': `${s.no}차시 지우기`,
             onclick: () => dropStep(s) }, '×')));
@@ -274,6 +276,7 @@ function stepRow(c, s, sameUnit) {
     rowMenu(tr, () => [
         copyItem(() => copyStep(c, s), '단원·내용·자료를 그대로 바로 아래 차시로 하나 더 만들어요'),
         { label: '+ 자료', onclick: () => linkForm(tr.querySelector('.lp-plus'), s) },
+        document.body.classList.contains('dev') && { label: '슬라이드', onclick: () => showSlides(s) },
         '-',
         { label: '이 차시 지우기', danger: true, onclick: () => dropStep(s) },
     ], { skip: e => !!e.target.closest('.lp-d') || (e.target.matches('input') && e.target === document.activeElement) });
@@ -373,6 +376,9 @@ function linkForm(anchor, s) {
     url.focus();
 }
 
+// 차시 슬라이드 창(web/js/slides/)은 처음 열 때만 받음
+const showSlides = guarded(async s => (await import('../slides/window.js')).openSlides(s, { onClose: load }));
+
 const dropLink = guarded(async l => {
     const r = await api.del(`/api/lessons/links/${l.id}`);
     toast(`'${l.title}' 자료를 뺐어요`, 'info', 3500, { action: { label: '되돌리기', onClick: guarded(async () => {
@@ -388,7 +394,7 @@ const copyStep = guarded(async (c, s) => {
     const r = await api.post(`/api/lessons/courses/${c.id}/steps`, { unit: s.unit || '', title: s.title || '', after: s.id });
     const id = r.ids[0];
     for (const l of s.links) await api.post(`/api/lessons/steps/${id}/links`, l.kind === 'file' ? { path: l.url, title: l.title } : { url: l.url, title: l.title });
-    toast(`${s.no}차시를 바로 아래에 복사했어요`, 'info', 3500, { action: { label: '되돌리기', onClick: guarded(async () => {
+    toast(`${s.no}차시를 바로 아래에 복사했어요${s.slides ? ' (슬라이드는 빼고)' : ''}`, 'info', 3500, { action: { label: '되돌리기', onClick: guarded(async () => {
         await api.del(`/api/lessons/steps/${id}`);
         load();
     }) } });

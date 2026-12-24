@@ -1,0 +1,99 @@
+// 차시 슬라이드 (web/js/slides/): 화면 없이 되는 계산과, 교실용 파일에 들어가면 안 되는 것. 원고는 지어낸 것
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { richParts, eqAt, halves, eqGroups, judge } from '../web/js/slides/split.js';
+import { parseFaces, inRange } from '../web/js/slides/fonts.js';
+import { buildHtml, playScript } from '../web/js/slides/export.js';
+import { drawSlide } from '../web/js/slides/draw.js';
+import { player } from '../web/js/slides/player.js';
+import { Node } from './fake_dom.mjs';
+
+test('글 속 $식$ 나누기: 달러 글자와 짝 없는 $ 는 글자로', () => {
+    assert.deepEqual(richParts('속력 $v$ 는 $\\frac{1}{2}$'), [{ text: '속력 ' }, { tex: 'v' }, { text: ' 는 ' }, { tex: '\\frac{1}{2}' }]);
+    assert.deepEqual(richParts('값 \\$5 와 $x'), [{ text: '값 $5 와 $x' }]);
+    assert.deepEqual(richParts(''), []);
+});
+
+test("맨 바깥 첫 '=' 에서 나누기", () => {
+    assert.equal(eqAt('U=k'), 1);
+    assert.equal(eqAt('\\sum_{i=1}^{n} x_i=3'), 18);
+    assert.equal(eqAt('\\left(a=b\\right)'), -1);
+    assert.equal(eqAt('\\begin{matrix}a=b\\end{matrix}'), -1);
+    assert.deepEqual(halves('U=k'), ['U{}', '{}=k']);
+    assert.deepEqual(halves('=k'), ['', '{}=k']);
+    assert.equal(halves('a+b'), null);
+});
+
+test("'=' 맞춤 묶음: 이어지는 줄끼리, 번호가 나오면 닫힘", () => {
+    const eq = (id, tex, more = {}) => ({ id, t: 'eq', tex, ...more });
+    const ids = list => eqGroups(list).map(g => g.map(x => x.id).join(''));
+    assert.deepEqual(ids([eq('a', 'U=1'), { t: 'label' }, eq('b', '=2'), eq('c', '=3', { no: '(1)' }), eq('d', '=4')]), ['abc', 'd']);
+    assert.deepEqual(ids([eq('a', 'U=1'), eq('b', 'K=2'), eq('c', 'K=3')]), ['a', 'bc']);
+    assert.deepEqual(ids([eq('a', 'U=1', { of: '(1)' }), eq('b', 'K=2', { of: '(1)' }), eq('c', '=3', { of: '(2)' })]), ['ab', 'c']);
+});
+
+const item = (id, l, t, r, b, more = {}) => ({ id, t: 'text', box: { l, t, r, b }, col: { l: 128, r: 928 }, ...more });
+
+test('재기: 넘침·단보다 넓은 식·겹침·못 그린 식', () => {
+    const cols = [{ l: 128, r: 928 }, { l: 992, r: 1792 }];
+    const got = judge({ cols, bad: 1, items: [item('a', 128, 300, 928, 1000), item('b', 128, 990, 500, 1040), item('c', 128, 500, 1900, 560, { t: 'eq' })] });
+    assert.deepEqual(got.over, { down: 88, right: 108 });
+    assert.deepEqual(got.wide, ['c']);
+    assert.deepEqual(got.clash, [['a', 'b'], ['a', 'c']]);
+    assert.equal(got.say.length, 5);
+    const free = [item('a', 128, 300, 700, 800, { free: true }), item('b', 128, 300, 700, 800, { free: true })];
+    assert.deepEqual(judge({ cols, items: free }).clash, []);   // 밑그림 위에 일부러 겹친 그림
+});
+
+test('재기: 채움은 단마다 맨 아래 항목까지, 여는 질문·확인 장은 안 봄', () => {
+    const cols = [{ l: 128, r: 928 }, { l: 992, r: 1792 }];
+    const items = [item('a', 128, 300, 900, 952), item('b', 992, 300, 1500, 540, { col: { l: 992, r: 1792 } })];
+    const got = judge({ cols, items });
+    assert.equal(got.fill, 0.75);
+    assert.equal(got.sparse, false);
+    const low = [item('a', 128, 300, 900, 400)];
+    assert.equal(judge({ cols, items: low }).sparse, true);
+    assert.equal(judge({ kind: 'ask', cols, items: low }).sparse, false);
+    assert.deepEqual(judge({ cols: [], items: [] }).say, []);
+});
+
+test('글꼴 조각 고르기', () => {
+    const [f] = parseFaces("@font-face { font-family: 'Noto Sans KR'; src: url(./files/a-0-400-normal.woff2) format('woff2'), url(./files/a.woff) format('woff'); unicode-range: U+AC00-AC10,U+41; }");
+    assert.equal(f.file, 'files/a-0-400-normal.woff2');
+    assert.equal(inRange(f.range, 0xAC05), true);
+    assert.equal(inRange(f.range, 0x41), true);
+    assert.equal(inRange(f.range, 0x42), false);
+});
+
+// 가짜 화면의 칸 → 글(속성까지)
+const dump = n => n.nodeType === 3 ? n.data : `<${n.tagName} class="${n.className}" ${[...n.attrs].map(a => a.join('=')).join(' ')}>${n.childNodes.map(dump).join('')}</>`;
+
+test('교실용 파일에는 메모·계산식·답 표시·항목 번호가 없음', () => {
+    globalThis.document = { createElement: t => new Node(t) };
+    globalThis.window = {};
+    const slide = { id: 'sX', kind: 'derive', eye: '머리', title: '제목', note: '메모비밀', cols: [[
+        { id: 'itemX', t: 'eq', tex: 'a=b', step: 0, answer: true, calc: '계산비밀', unit: '단위비밀', of: '묶음비밀' },
+        { id: 'itemY', t: 'text', text: '보이는 글', step: 1 }]] };
+    const html = buildHtml({ title: '<가짜>', sheets: [dump(drawSlide(slide, { ids: false }))], fonts: '', script: playScript(), hash: 'H' });
+    assert.match(html, /보이는 글/);
+    assert.match(html, /<title>&lt;가짜&gt;<\/title>/);
+    assert.match(html, /script-src 'sha256-H'/);
+    for (const bad of ['비밀', 'itemX', 'sX', 'data-id', 'answer', 'https:', '<link']) assert.ok(!html.includes(bad), bad);
+    delete globalThis.document;
+    delete globalThis.window;
+});
+
+test('넘기는 함수는 바깥 이름을 부르지 않음 (글로 옮겨 넣어도 그대로 돌아야 함)', () => {
+    const alone = new Function(`return (${player.toString()});`)();
+    const win = { addEventListener() {}, removeEventListener() {} };
+    const doc = { defaultView: win, documentElement: {}, createElement: t => new Node(t) };
+    const sheet = new Node('div');
+    sheet.querySelectorAll = () => [];
+    const stage = Object.assign(new Node('div'), { ownerDocument: doc, clientWidth: 1920, clientHeight: 1080 });
+    stage.querySelectorAll = () => [sheet, sheet];
+    const play = alone(stage);
+    play.next();
+    assert.equal(play.at(), 1);
+    play.prev();
+    assert.equal(play.at(), 0);
+});
