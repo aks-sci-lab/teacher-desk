@@ -1,4 +1,5 @@
 // 📥 업무 수신함: 쿨메신저·에듀파인·직접 입력 → 날짜·마감 추출 → 분류 → 일정
+import { dueText } from '../memodue.js';
 import { api } from '../api.js';
 import { el, clear, toast, guarded, dayLabel, debounce, catBadge, srcBadge, todayIso, parseIso, ddayInfo, markDates, modal, WD, CATEGORIES, SOURCE_NAMES, askConfirm, whenLabel } from '../ui.js';
 import { icon } from '../icons.js';
@@ -259,18 +260,6 @@ function openItemTab(id, first) {
         },
     };
     return openTab(spec);
-}
-
-// 문서 만들기에 같이 줄 기한: AI 요약의 마감, 없으면 일정의 마감 날짜
-export function dueText(it) {
-    const text = (it.ai && it.ai.text) || '';
-    const m = text.match(/(?:마감\s*기한|날짜·기한)\s*[:：]\s*(.+)/);
-    let due = m && !/^(없음|모름|-)\.?$/.test(m[1].trim()) ? m[1].trim() : '';
-    if (!due) {
-        const d = (it.events || []).find(e => e.kind === 'deadline' && !e.done);
-        if (d) due = d.date;
-    }
-    return due ? ` (기한: ${due})`.slice(0, 120) : '';
 }
 
 function closeItemTabs(id) {

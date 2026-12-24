@@ -42,12 +42,13 @@ export function splitParts(map, { chars, blanks } = LIMITS.cli) {
         cur.push(u); size += u.size; gaps += u.blanks;
     }
     if (cur.length) parts.push(cur);
-    let last = '';
+    let last = '', n = 1;
     return parts.map(p => {
         const own = p.find(u => u.title)?.title || '';
         const title = own || last;
+        n = title && title === last ? n + 1 : 1;   // 같은 제목이 이어지면 '…' 이어서 2 (12-24 D1: 여러 부분이 같은 이름으로 보임)
         last = p.filter(u => u.title).pop()?.title || last;
-        return { title: title.slice(0, 60), cells: p.map(u => u.text).join('\n'), ids: p.flatMap(u => u.ids), tables: [...new Set(p.map(u => u.table).filter(Boolean))] };
+        return { title: title.slice(0, 60), label: title.slice(0, 60) + (n > 1 ? ` 이어서 ${n}` : ''), cells: p.map(u => u.text).join('\n'), ids: p.flatMap(u => u.ids), tables: [...new Set(p.map(u => u.table).filter(Boolean))] };
     });
 }
 

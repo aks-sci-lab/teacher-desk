@@ -11,7 +11,7 @@ import { api } from '../api.js';
 import { el, clear, toast, guarded, dayLabel, ddayInfo, debounce, whenLabel } from '../ui.js';
 import { composer, fileMark, newDraft, PERSON_TYPE, personKey } from './msgcompose.js';
 import { on } from '../shell.js';
-import { dueText } from './inbox.js';
+import { dueText } from '../memodue.js';
 import { makeDocFromItem } from '../docmake.js';
 import { memoSource } from '../memoctx.js';
 import { bindDropZone } from '../filedrag.js';

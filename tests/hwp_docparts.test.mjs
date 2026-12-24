@@ -45,6 +45,7 @@ test('큰 표는 줄로 나누고 머리글 줄을 다시, 줄 번호는 그대�
     assert.match(parts[1].cells, /\n {2}17줄: /);
     assert.deepEqual(parts.flatMap(p => p.ids), map.entries.map(e => e.id));
     assert.equal(parts[2].title, '1. 차시 계획', '제목 없는 부분은 앞 제목을 이어 씀');
+    assert.deepEqual(parts.map(p => p.label), ['1. 차시 계획', '1. 차시 계획 이어서 2', '1. 차시 계획 이어서 3']);
 });
 
 test('자리 이름은 머리글·가까운 제목으로', () => {
