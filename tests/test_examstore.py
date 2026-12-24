@@ -233,11 +233,11 @@ class RunAndExportTests(unittest.TestCase):
         examstore.apply(self.db, self.dir, "essay-grader", "k", [{"op": "put", "key": "WS", "value": {"list": [
             {"id": "w1", "kind": "perf", "title": "탐구 보고서", "year": 2027, "sem": 1}]}}])
         S = {"qs": [{"id": "1", "pts": 10}, {"id": "2", "pts": 5.5}],
-             "pages": [{"cls": "1반", "file": "1반.pdf", "stu": {"id": "10101", "name": "김가온"},
+             "pages": [{"cls": "1반", "file": "1반.pdf", "pid": "g1", "stu": {"id": "10101", "name": "김가온"},
                         "res": {"1": {"score": 8}, "2": {"score": 4.5}}},
                        {"cls": "1반", "file": "1반.pdf", "skip": True, "res": {}},
                        {"cls": "1반", "file": "1반.pdf", "stu": {"id": "10102", "name": "이하늘"}, "absent": True, "res": {}}],
-             "sek": {"1반#1": {"t": "탐구를 끝까지 함", "at": "2027-05-02T10:00"}}}
+             "srk": 2, "sek": {"g1": {"t": "탐구를 끝까지 함", "at": "2027-05-02T10:00"}}}
         examstore.apply(self.db, self.dir, "essay-grader-ws", "k", [{"op": "put", "key": "S:w1", "value": S}])
         evalrun.set_run(self.db, self.area["id"], "1-1", done="2027-04-28")
         out = evalexport.export(self.db, "w1", self.area["id"])
@@ -251,6 +251,21 @@ class RunAndExportTests(unittest.TestCase):
         self.assertEqual(evalexport.list_evals(self.db)[0]["title"], "탐구 보고서")
         with self.assertRaises(evalexport.ExportError):
             evalexport.export(self.db, "없음")
+
+    def test_export_seteuk_stays_when_earlier_page_is_skipped(self):
+        """나이스로 넘기는 자료: 앞 답안지를 빼도 세특이 다음 학생에게 안 감, 옛 차례 열쇠는 안 넘김(12-24)."""
+        examstore.apply(self.db, self.dir, "essay-grader", "k", [{"op": "put", "key": "WS", "value": {"list": [{"id": "w1", "kind": "perf"}]}}])
+        pages = [{"pid": f"p{n}", "cls": "1반", "stu": {"id": f"1010{n}"}, "res": {}} for n in (1, 2, 3)]
+        S = {"qs": [], "pages": [{**pages[0], "skip": True}, *pages[1:]], "srk": 2, "sek": {"p2": {"t": "둘째 글"}}}
+
+        def got(sheet):
+            examstore.apply(self.db, self.dir, "essay-grader-ws", "k", [{"op": "put", "key": "S:w1", "value": sheet}])
+            out = evalexport.export(self.db, "w1", self.area["id"])
+            return [(s["no"], (s["seteuk"] or {}).get("text")) for s in out["students"]], out["unsure"]
+        self.assertEqual(got(S), ([(2, "둘째 글"), (3, None)], ""))
+        rows, note = got({**S, "srk": None, "sek": {"1반#2": {"t": "옛 글"}}})
+        self.assertEqual(rows, [(2, None), (3, None)])
+        self.assertIn("한 번 열면", note)
 
 
 if __name__ == "__main__":

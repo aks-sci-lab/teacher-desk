@@ -10,7 +10,7 @@ export(db, wsid, area_id=None) →
  "questions": [{id, pts}], "max": 만점, "decimals": 점수 소수 자리(배점·점수 중 가장 긴 것),
  "students": [{cls, grade, no, sid(학번), name, scores: {문항: 점수}, total, absent, seteuk: {text, at} | None,
                self_eval: {물음: 글} | None}],
- "self_eval_items": [물음, …]}
+ "self_eval_items": [물음, …], "unsure": 주인을 확인할 기록 안내}
 """
 
 import json
@@ -53,24 +53,50 @@ def _cls_of(p):
     return p.get("cls") or re.sub(r"\.[^.]+$", "", str(p.get("file") or ""))
 
 
+def page_key(p):
+    """답안지의 변하지 않는 번호(쪽을 빼거나 옮겨도 그대로) — 채점 앱 RK.pids 와 같은 규칙."""
+    return str(p.get("pid") or p.get("imgId") or "")
+
+
+def records(S):
+    """새 열쇠로 저장된 (세특 초안, 메모, 보고서). 옛 차례 열쇠면 비움 — 틀린 학생에게 붙이지 않게."""
+    if not isinstance(S, dict) or S.get("srk") != 2:
+        return {}, {}, []
+    return S.get("sek") or {}, S.get("srmemo") or {}, S.get("srep") or []
+
+
+def unsure(S):
+    """주인을 확인해야 해서 안 넘기는 기록이 있으면 안내 글, 없으면 ''."""
+    S = S or {}
+    if S.get("srk") != 2:
+        n = len({*(S.get("sek") or {}), *(S.get("srmemo") or {})}) + len(S.get("srep") or [])
+        return "예전에 쓴 세특·메모·보고서가 있어요. 채점 앱에서 이 평가를 한 번 열면 학생과 맞춰요" if n else ""
+    n = len(S.get("srold") or [])
+    return f"누구 것인지 확인할 기록이 {n}건 있어요(채점 앱의 '자기 보고서·세특')" if n else ""
+
+
 def student_pages(S, grade0=None):
-    """채점 앱 답안지를 학생마다 → (답안지, 채점 앱 열쇠 '학급#번호', 맞춘 반, 번호, 학번, 학년).
-    열쇠는 채점 앱의 '학급 안 번호'(stuNo, 건너뛴 답안지는 안 셈)로 세특 초안(sek)·보고서(srep)·메모(srmemo)가 씀.
-    학번(10315)이 있으면 반·번호는 학번에서. 세특 한 번에 쓰기(desk/seteuk.py)도 같이 씀."""
+    """채점 앱 답안지를 학생마다 → (답안지, 열쇠, 맞춘 반, 번호, 학번, 학년).
+    열쇠 = 답안지의 변하지 않는 번호(page_key) — 세특 초안(sek)·보고서(srep.pid)·메모(srmemo)가 씀. 예전 '학급#차례' 열쇠는
+    앞 답안지를 빼면 뒤 학생 기록이 밀려서 안 읽음(채점 앱이 평가를 열 때 새 열쇠로 옮김, 2026-12-24 web/exam/js/20-owner.js).
+    번호는 학번(10315) → 태블릿 명렬 번호 → 그 반에서 몇 번째 답안지인지. 세특 한 번에 쓰기(desk/seteuk.py)도 같이 씀."""
     seen = {}
     for p in (S or {}).get("pages") or []:
         if not isinstance(p, dict) or p.get("skip"):
             continue
         raw_cls = _cls_of(p)
         seen[raw_cls] = seen.get(raw_cls, 0) + 1
-        pos = no = seen[raw_cls]
+        no = seen[raw_cls]
+        serial = (p.get("tk") or {}).get("serial")
+        if isinstance(serial, int) and serial > 0:
+            no = serial
         sid = str((p.get("stu") or {}).get("id") or "")
         has_sid = re.fullmatch(r"[1-3]\d{4}", sid)
         grade = int(sid[0]) if has_sid else grade0
         cls = evalrun.norm_class(f"{sid[0]}-{int(sid[1:3])}" if has_sid else raw_cls, grade)
         if has_sid:
             no = int(sid[3:])
-        yield p, f"{raw_cls}#{pos}", cls, no, sid, grade
+        yield p, page_key(p), cls, no, sid, grade
 
 
 def is_absent(p):
@@ -136,7 +162,7 @@ def export(db, wsid, area_id=None):
         runs = [{k: r[k] for k in ("cls", "planned", "done", "period")} for r in evalrun.runs(db, area_id)["classes"]]
     grade0 = evalrun.grade_of(sub["grade"]) if sub else None
     selfmap, self_items = _self_answers(db, plan)
-    sek = S.get("sek") or {}
+    sek = records(S)[0]
     students = []
     all_scores = []
     for p, k, cls, no, sid, grade in student_pages(S, grade0):
@@ -145,7 +171,7 @@ def export(db, wsid, area_id=None):
         scores = {q["id"]: (res.get(q["id"]) or {}).get("score", "") for q in qs}
         all_scores += [v for v in scores.values() if v not in ("", None)]
         total = sum(_num(v) or 0 for v in scores.values())
-        s = sek.get(k)
+        s = sek.get(k) if k else None
         students.append({"cls": cls, "grade": grade, "no": no, "sid": sid, "name": str(stu.get("name") or ""),
                          "scores": scores, "total": round(total, 4),
                          "absent": is_absent(p),
@@ -159,4 +185,4 @@ def export(db, wsid, area_id=None):
           "term": (meta or {}).get("term"), "round": (meta or {}).get("round")}
     return {"eval": ev, "area": area, "runs": runs, "questions": qs, "max": round(mx, 4),
             "decimals": _decimals([q["pts"] for q in qs] + all_scores), "students": students,
-            "self_eval_items": self_items}
+            "self_eval_items": self_items, "unsure": unsure(S)}

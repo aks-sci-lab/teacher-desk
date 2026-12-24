@@ -1,0 +1,115 @@
+// 세특·메모·보고서의 주인(20-owner.js): 답안지를 빼거나 옮겨도 다음 학생에게 밀리지 않고, 옛 차례 기록은 짐작해서 붙이지 않음 — 가짜 이름만
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+
+const src = n => fs.readFileSync(path.join(__dirname, '..', 'web', 'exam', 'js', n), 'utf8');
+const core = src('01-core.js');
+const line = re => core.match(re)[0];
+const pg = (n, more = {}) => ({ imgId: `img${n}`, file: '1-1.pdf', idx: n, n: 9, cls: '1-1', res: { q1: { score: n } },
+    stu: { id: `1010${n}`, name: ['', '김가온', '이하늘', '박나래', '최다온', '정이든', '한소라'][n] }, ...more });
+const noId = (n, more) => pg(n, { stu: undefined, ...more });
+
+function app(S) {
+    const ctx = vm.createContext({ console });
+    vm.runInContext(`var S,WSCUR={id:'w'},$=()=>null,esc=s=>String(s),ja=s=>JSON.stringify(s),msg=()=>{},CSS={escape:s=>s},ID=0,uid=()=>'u'+(++ID),ASK=true;
+        var save=async()=>{},appConfirm=async()=>ASK;
+        ${line(/const clsOf=.*?classes=/s).replace(/,classes=$/, ';')} const classes=()=>[...new Set(S.pages.map(clsOf))];
+        ${line(/^function stuNo\(.*$/m)}`, ctx);
+    vm.runInContext(`${src('15-coach-report.js').match(/^const SR_Q=[\s\S]*$/m)[0].replace('const SR=', 'var SR=')}\n${src('20-owner.js')}\nSR.render=()=>{};`, ctx);
+    ctx.S = { qs: [{ id: 'q1', pts: 9 }], ...S };
+    return ctx;
+}
+const sekOf = c => Object.fromEntries(c.SR.rows().filter(r => c.S.sek[r.k]).map(r => [r.no, c.S.sek[r.k].t]));
+
+test('앞 답안지를 빼도 세특·메모·보고서가 그 학생에게 남고, 다시 넣으면 돌아옴', () => {
+    const c = app({ pages: [1, 2, 3, 4, 5].map(n => pg(n)) });
+    c.SR.o();
+    c.SR.sekSet(c.S.pages[4].pid, '다섯째 글');
+    c.SR.sekSet(c.S.pages[2].pid, '셋째 글');
+    c.SR.memo(c.S.pages[3].pid, '넷째 메모');
+    c.S.srep.push({ id: 'r', cls: '1-1', no: 5, name: '정이든', text: '보고서' });
+    c.SR.o();
+    c.S.pages[2].skip = true;
+    c.SR.o();
+    assert.deepEqual(sekOf(c), { 5: '다섯째 글' });
+    assert.equal(c.SR.has(4), true);
+    assert.equal(c.S.srmemo[c.S.pages[3].pid], '넷째 메모');
+    assert.deepEqual([...c.RK.loose()].map(x => [x.why, x.no, x.name]), [['skip', 3, '박나래']]);
+    c.S.pages[2].skip = false;
+    c.S.pages.reverse();
+    c.SR.o();
+    assert.deepEqual(sekOf(c), { 3: '셋째 글', 5: '다섯째 글' });
+    assert.equal(c.RK.loose().length, 0);
+});
+
+test('학번을 모르는 답안: 보고서는 처음 짝지은 답안지에 남음', () => {
+    const c = app({ pages: [1, 2, 3].map(n => noId(n)), srep: [{ id: 'r', cls: '1-1', no: 3, name: '', text: '글' }] });
+    c.SR.o();
+    c.S.pages[0].skip = true;
+    c.SR.o();
+    assert.equal(c.SR.has(2), true);
+    assert.equal(c.SR.has(1), false);
+    c.S.pages.splice(2, 1);   // 지운 답안의 보고서를 다른 학생에게 붙이지 않음
+    c.SR.o();
+    assert.equal(c.S.srep[0].pid, '');
+});
+
+test('보고서 번호는 차례가 아니라 학번으로 맞춤', () => {
+    const c = app({ pages: [pg(1), pg(3), pg(4)], srep: [{ id: 'r', cls: '1-1', no: 3, name: '박나래', text: '글' }] });
+    c.SR.o();
+    assert.equal(c.S.srep[0].pid, 'img3');
+    c.SR.set('r', 'no', 4);   // 이름이 다른 답안지에는 안 붙임
+    assert.notEqual(c.S.srep[0].pid, 'img4');
+});
+
+test('옛 차례 기록: 이름이 맞는 것만 옮기고 나머지는 물어봄', async () => {
+    const old = { sek: { '1-1#1': { t: '하나' }, '1-1#2': { t: '둘' }, '1-1#9': { t: '아홉' } }, srmemo: { '1-1#2': '메모' },
+        srep: [{ id: 'r', cls: '1-1', no: 1, name: '김가온', text: '글' }] };
+    const c = app({ pages: [pg(1), pg(3, { skip: true }), pg(2), pg(4)], ...old });
+    c.SR.o();
+    assert.deepEqual(sekOf(c), { 1: '하나' });
+    assert.deepEqual([...c.S.srold].map(o => [o.no, o.sek.t, o.memo]), [[2, '둘', '메모'], [9, '아홉', '']]);
+    assert.match(c.RK.html(), /누구의 기록인지/);
+    c.SR.o();
+    assert.equal(c.S.srold.length, 2);   // 다시 열어도 늘지 않음
+    c.SR.sekSet('img4', '원래 글');
+    await c.RK.pick(c.S.srold[0].id, 'img4');
+    assert.deepEqual([c.S.sek.img4.t, c.S.srmemo.img4], ['원래 글\n둘', '메모']);   // 있던 글은 지우지 않음
+    await c.RK.del(c.S.srold[0].id);
+    assert.equal(c.S.srold, undefined);
+});
+
+test('옛 기록 한 반 모두 지금 차례대로 / 태블릿 답안은 저절로', async () => {
+    const c = app({ pages: [1, 2].map(n => pg(n)), sek: { '1-1#1': { t: '하나' }, '1-1#2': { t: '둘' } }, srmemo: {} });
+    c.SR.o();
+    assert.deepEqual(sekOf(c), {});
+    await c.RK.all('1-1');
+    assert.deepEqual(sekOf(c), { 1: '하나', 2: '둘' });
+    const t = app({ pages: [1, 2].map(n => pg(n, { file: `1-1 ${n}`, tk: { eval_id: 'e', code: `c${n}`, serial: n } })), sek: { '1-1#2': { t: '둘' } } });
+    t.SR.o();
+    assert.deepEqual(sekOf(t), { 2: '둘' });
+});
+
+test('답안 없는 학생의 세특은 답안지가 오면 따라가고, 반 이름을 바꿔도 남음', () => {
+    const c = app({ pages: [pg(1)], srep: [{ id: 'r', cls: '1-1', no: 2, name: '이하늘', text: '글' }] });
+    c.SR.o();
+    c.SR.sekSet('1-1#2', '둘');
+    c.S.pages.forEach(p => { p.cls = '1학년 1반'; });
+    c.RK.rename('1-1', '1학년 1반');
+    c.S.pages.push(pg(2, { cls: '1학년 1반' }));
+    c.SR.o();
+    assert.equal(c.S.sek.img2.t, '둘');
+    assert.deepEqual(Object.keys(c.S.sek), ['img2']);
+});
+
+test('쪽이 겹쳐도 답안지 번호는 하나씩', () => {
+    const c = app({ pages: [pg(1), pg(2)] });
+    c.SR.o();
+    c.S.pages.push(pg(1, { stu: undefined }));   // 첫 쪽 그림이 옛 답안지 번호와 같은 새 답안지
+    c.SR.o();
+    assert.equal(new Set(c.S.pages.map(p => p.pid)).size, 3);
+    assert.equal(c.S.pages[0].pid, 'img1');
+});

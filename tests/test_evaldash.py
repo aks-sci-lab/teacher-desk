@@ -93,7 +93,7 @@ class BoardTests(unittest.TestCase):
 
     def test_grading_progress_and_absent_from_exam_app(self):
         pages = [{"cls": "1반", "stu": {"name": "김가온"}, "res": {"q1": {"score": 3}}},
-                 {"cls": "1반", "stu": {"name": "이하늘"}, "absent": True},
+                 {"pid": "h", "cls": "1반", "stu": {"name": "이하늘"}, "absent": True},
                  {"cls": "1반", "stu": {"name": "박나래"}, "res": {}},
                  {"cls": "2반", "stu": {"name": "최다온"}, "res": {"q1": {"score": 2}}},
                  {"cls": "2반", "skip": True}]
@@ -102,19 +102,54 @@ class BoardTests(unittest.TestCase):
         evaldash.link(self.db, self.area, "w1")
         rows = {r["cls"]: r for r in self.board()["cards"][0]["rows"]}
         self.assertEqual((rows["1-1"]["count"], rows["1-1"]["total"], rows["1-1"]["state"]), (2, 3, "now"))
-        self.assertEqual(rows["1-1"]["absent"], [{"no": 2, "name": "이하늘", "status": "", "retake": ""}])
+        self.assertEqual(rows["1-1"]["absent"], [{"who": "p:h", "no": 2, "name": "이하늘", "status": "", "retake": ""}])
         self.assertEqual((rows["1-2"]["count"], rows["1-2"]["total"], rows["1-2"]["label"]), (1, 1, "✓ 끝"))
         self.assertEqual(self.board()["counts"]["absent"], 1)
-        evaldash.set_absence(self.db, self.area, "1-1", 2, "재응시", "2026-12-16")
+        evaldash.set_absence(self.db, self.area, "p:h", "1-1", 2, "재응시", "2026-12-16")
         a = {r["cls"]: r for r in self.board()["cards"][0]["rows"]}["1-1"]["absent"][0]
         self.assertEqual((a["status"], a["retake"]), ("재응시", "2026-12-16"))
         self.assertEqual(self.board()["counts"]["absent"], 0)
-        evaldash.set_absence(self.db, self.area, "1-1", 2, "")
+        evaldash.set_absence(self.db, self.area, "p:h", "1-1", 2, "")
         self.assertEqual(self.board()["counts"]["absent"], 1)
         with self.assertRaises(evaldash.DashError):
-            evaldash.set_absence(self.db, self.area, "1-1", 2, "몰라")
+            evaldash.set_absence(self.db, self.area, "p:h", "1-1", 2, "몰라")
         with self.assertRaises(evaldash.DashError):
             evaldash.link(self.db, self.area, "../x")
+
+    def _put(self, pages):
+        examstore.apply(self.db, self.dir, "essay-grader-ws", "k",
+                        [{"op": "put", "key": "S:w1", "value": {"qs": [{"id": "q1"}], "pages": pages}}])
+        return {r["cls"]: r for r in self.board()["cards"][0]["rows"]}["1-1"]
+
+    def test_absence_stays_with_student_when_earlier_page_is_skipped(self):
+        """앞 답안지를 빼도 결시 '인정'이 다음 학생에게 가지 않음(12-24)."""
+        pages = [{"pid": "a", "cls": "1반", "stu": {"name": "김가온"}, "res": {}},
+                 {"pid": "b", "cls": "1반", "stu": {"name": "이하늘"}, "absent": True},
+                 {"pid": "c", "cls": "1반", "stu": {"name": "박나래"}, "absent": True}]
+        evaldash.link(self.db, self.area, "w1")
+        self._put(pages)
+        evaldash.set_absence(self.db, self.area, "p:b", "1-1", 2, "인정")
+        row = self._put([{**pages[0], "skip": True}, *pages[1:]])
+        self.assertEqual([(a["name"], a["status"]) for a in row["absent"]], [("이하늘", "인정"), ("박나래", "")])
+        self.assertEqual(row["lost"], [])
+        self.assertEqual(self._put([pages[0], {**pages[1], "skip": True}, pages[2]])["lost"], [])   # 뺀 학생의 표시는 남아 있음
+        self.assertEqual(self._put(pages)["absent"][0]["status"], "인정")
+        row = self._put([pages[0], pages[2]])   # 답안지를 지움 → 다른 학생에게 안 붙고 물어봄
+        self.assertEqual((row["absent"][0]["status"], [m["who"] for m in row["lost"]]), ("", ["p:b"]))
+
+    def test_old_order_marks_are_asked_not_guessed(self):
+        self.db.execute("INSERT INTO eval_absence (area_id, cls, no, status, retake, updated_at) VALUES (?, '1-1', 2, '재응시', '2026-12-16', 'x')", (self.area,))
+        evaldash.link(self.db, self.area, "w1")
+        pages = [{"pid": "a", "cls": "1반", "stu": {"id": "10104", "name": "김가온"}, "res": {}},
+                 {"pid": "b", "cls": "1반", "stu": {"id": "10105", "name": "이하늘"}, "absent": True}]
+        row = self._put(pages)
+        self.assertEqual((row["absent"][0]["no"], row["absent"][0]["status"]), (5, ""))   # 번호는 학번에서
+        self.assertEqual(row["lost"], [{"no": 2, "status": "재응시", "retake": "2026-12-16"}])
+        evaldash.settle_absence(self.db, self.area, "1-1", {"no": 2}, "p:b", 5)
+        row = self._put(pages)
+        self.assertEqual((row["absent"][0]["status"], row["absent"][0]["retake"], row["lost"]), ("재응시", "2026-12-16", []))
+        with self.assertRaises(evaldash.DashError):
+            evaldash.settle_absence(self.db, self.area, "1-1", {"no": 2}, "p:b", 5)
 
     def test_tablet_submissions_and_absent_after_close(self):
         did = self.db.execute("INSERT INTO eval_draft (title, sheet, updated_at, area_id) VALUES ('탐구', '{}', ?, ?)", (NOW, self.area))
