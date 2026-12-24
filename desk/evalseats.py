@@ -15,7 +15,7 @@ import re
 import time
 from datetime import datetime, timezone
 
-from . import evalselfseat, studentai
+from . import evalseatmatch, evalselfseat, studentai
 from .evalcloud import EvalCloudError, SERVER, Ts, analyze_sheet, iso, make_write
 
 REFRESH_GAP = 20          # 초: 자리표가 클라우드 자리 목록을 다시 읽는 가장 짧은 간격
@@ -37,7 +37,7 @@ def parse_roster(text):
         no = next((c for c in cells if re.fullmatch(r"\d{1,5}", c)), None)
         name = next((c for c in cells if not re.fullmatch(r"\d{1,5}", c)), "")
         name = re.sub(r"\s+", " ", name)[:30]
-        if not name or (no, name) in seen:
+        if not name or (no and (no, name) in seen):   # 번호 없이 같은 이름 둘은 서로 다른 학생
             continue
         seen.add((no, name))
         out.append({"no": int(no) if no else None, "name": name})
@@ -59,30 +59,50 @@ class Seats:
         return row
 
     # ---- 명렬 → 인증코드 짝 ----
-    def set_roster(self, eval_id, rows, publish):
-        """rows 순서대로 자리에 이름을 붙인다. 자리가 모자라면 publish(모자란 수) 로 인증코드를 더 만든다.
-        이미 이름이 붙은 자리는 같은 이름이면 그대로 둔다(다시 넣어도 코드가 바뀌지 않게)."""
-        self._row(eval_id)
+    def set_roster(self, eval_id, rows, publish, picks=None):
+        """rows 순서대로 자리에 이름을 붙인다(맞추는 법은 evalseatmatch). 자리가 모자라면 publish(모자란 수) 로 인증코드를 더 만든다.
+        이미 들어온 학생의 답이 누구 것인지 알 수 없으면 아무것도 바꾸지 않고 {"ask": [자리…], "rows": [고를 학생…]} 를 돌려줌
+        → 선생님이 고른 picks({code: 줄 번째 | None}) 와 함께 다시 부름."""
+        row = self._row(eval_id)
         rows = [r for r in rows if isinstance(r, dict) and str(r.get("name") or "").strip()][:120]
         if not rows:
             raise EvalCloudError("명렬에서 이름을 찾지 못했어요. 한 줄에 한 명씩 '번호 이름' 으로 넣어 주세요.")
-        seats = self.db.query("SELECT code, label FROM eval_seat WHERE eval_id = ? ORDER BY rowid", (eval_id,))
-        labels = [label_of({"no": r.get("no"), "name": str(r["name"]).strip()[:30]}) for r in rows]
-        by_label = {s["label"]: s["code"] for s in seats if s["label"]}
-        free = [s["code"] for s in seats if not s["label"] or s["label"] not in labels]
-        need = sum(1 for lb in labels if lb not in by_label) - len(free)
+        if row["status"] != "draft":   # 방금 들어온 학생을 빈 자리로 보지 않게 먼저 새로 읽음(못 읽으면 여기서 멈춤)
+            self.refresh(eval_id, force=True)
+        rows = [{"no": r.get("no"), "name": re.sub(r"\s+", " ", str(r["name"])).strip()[:30]} for r in rows]
+        labels = [label_of(r) for r in rows]
+        got = evalseatmatch.match(self._match_seats(eval_id), [evalseatmatch.split_label(lb) for lb in labels], picks)
+        if got["ask"]:
+            return {"ask": self._ask_info(eval_id, got["ask"]), "rows": [{"i": i, "label": labels[i]} for i in got["open"]]}
+        pair, free = got["pair"], got["free"]
+        need = len(got["new"]) - len(free)
         if need > 0:
+            have = {s["code"] for s in self._match_seats(eval_id)}
             publish(need)
-            have = {s["code"] for s in seats}
-            free += [s["code"] for s in self.db.query("SELECT code FROM eval_seat WHERE eval_id = ? ORDER BY rowid", (eval_id,))
-                     if s["code"] not in have]
+            free += [s["code"] for s in self._match_seats(eval_id) if s["code"] not in have]
+        pair.update(zip(got["new"], free))   # noqa: B905  남는 자리는 이름 없이
         with self.db.lock:
+            gone = [(evalseatmatch.gone_label(s["label"]) if s["label"] else None, eval_id, s["code"])
+                    for s in self._match_seats(eval_id) if s["code"] in got["gone"]]
             self.db.execute("UPDATE eval_seat SET label = NULL, serial = NULL WHERE eval_id = ? AND label IS NOT NULL", (eval_id,))
-            for i, lb in enumerate(labels, 1):
-                code = by_label.get(lb) or free.pop(0)
-                self.db.execute("UPDATE eval_seat SET label = ?, serial = ? WHERE eval_id = ? AND code = ?", (lb, i, eval_id, code))
+            for i, code in pair.items():
+                self.db.execute("UPDATE eval_seat SET label = ?, serial = ? WHERE eval_id = ? AND code = ?", (labels[i], i + 1, eval_id, code))
+            self.db.conn.executemany("UPDATE eval_seat SET label = ? WHERE eval_id = ? AND code = ?", gone)
             self.db.conn.commit()
-        return self.seat_map(eval_id, refresh=False)
+        return {**self.seat_map(eval_id, refresh=False), "named": len(rows), "gone": len(gone)}
+
+    def _match_seats(self, eval_id):
+        return [{"code": s["code"], "label": s["label"] or "", "used": bool(s["uid"]) or (s["status"] or "new") != "new"}
+                for s in self.db.query("SELECT code, label, uid, status FROM eval_seat WHERE eval_id = ? ORDER BY rowid", (eval_id,))]
+
+    def _ask_info(self, eval_id, asks):
+        """물을 자리마다 알아볼 거리: 예전 이름·상태·제출 시각·받아 온 답 앞부분(이 PC 화면에만)."""
+        out = []
+        for a in asks:
+            s = self.db.one("SELECT label, status, submitted_at FROM eval_seat WHERE eval_id = ? AND code = ?", (eval_id, a["code"]))
+            said = next((x["text"] for x in self.seat_log(eval_id, a["code"])["answers"]), "")
+            out.append({**a, "label": s["label"] or "", "status": s["status"] or "new", "submitted_at": s["submitted_at"] or "", "text": said[:120]})
+        return out
 
     def clear_roster(self, eval_id):
         with self.db.lock:

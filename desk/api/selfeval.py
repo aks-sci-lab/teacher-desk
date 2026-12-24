@@ -33,9 +33,9 @@ def fill_roster(app, draft, eval_id, name):
     if not rows:
         return 0
     sheet = evalwb.student_sheet(draft["sheet"], draft["title"])
-    evalseats.Seats(app.db, app.evalcloud).set_roster(
+    r = evalseats.Seats(app.db, app.evalcloud).set_roster(
         eval_id, rows, lambda more: app.evalcloud.publish(draft["title"], sheet, count=more, eval_id=eval_id))
-    return len(rows)
+    return 0 if r.get("ask") else len(rows)   # 누구 답인지 물어야 하면 저절로는 안 바꿈
 
 
 def trim_spare(app, eval_id):
