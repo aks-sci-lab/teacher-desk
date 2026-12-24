@@ -7,6 +7,7 @@ from datetime import datetime
 
 from . import applog, dbread
 from .db_exam import EXAM_SCHEMA
+from .db_moved import MOVED_SCHEMA
 from .db_pumui import PUMUI_SCHEMA, migrate_pumui
 from .db_lessons import LESSON_EVALS_SCHEMA, LESSON_INBOX_SCHEMA, LESSON_SLIDES_SCHEMA
 
@@ -376,8 +377,7 @@ CREATE TABLE IF NOT EXISTS eval_question (
 
 
 SCHEMA += LESSON_INBOX_SCHEMA + LESSON_EVALS_SCHEMA + LESSON_SLIDES_SCHEMA   # 📘 진도표 드라이브 고른 자료·차시 슬라이드 표는 db_lessons.py
-SCHEMA += PUMUI_SCHEMA   # 🧾 품의 바구니 표는 db_pumui.py (이 파일이 600줄을 넘지 않게)
-SCHEMA += EXAM_SCHEMA    # 채점 자료·반별 시행 날짜 표는 db_exam.py (평가 앱 옮기기 M3-1)
+SCHEMA += PUMUI_SCHEMA + EXAM_SCHEMA + MOVED_SCHEMA   # 품의 바구니·채점 자료와 반별 시행 날짜·옮긴 파일의 지금 자리: db_pumui·db_exam·db_moved.py (이 파일이 600줄을 넘지 않게)
 
 
 def now_str():
