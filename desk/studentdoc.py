@@ -64,12 +64,12 @@ def rows(text):
         nxt = next((x for x in toks[i + 1:i + 3] if x not in SKIP), "")
         if not re.match(r"[가-힣]", nxt):
             continue
-        if re.fullmatch(r"[가-힣]{2,4}", nxt) and privacynames._looks_name(nxt, True):
+        if re.fullmatch(r"[가-힣]{2,4}", nxt) and (privacynames._looks_name(nxt, True) or privacynames._rare_name(nxt)):
             got[kind].add(nxt)
         else:
             words += 1
     hangul = [t for t in toks if re.fullmatch(r"[가-힣]{2,}", t)]
-    three = {t for t in hangul if len(t) == 3 and privacynames._looks_name(t, False)}
+    three = {t for t in hangul if len(t) == 3 and (privacynames._looks_name(t, False) or privacynames._rare_name(t))}
     got.update(words=words, names=three, grid=sum(t in three for t in hangul) / len(hangul) if hangul else 0)
     return got
 
