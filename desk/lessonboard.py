@@ -146,7 +146,7 @@ def pair(db, cloud, now=None):
     return pair_info(db, now)
 
 
-def _slots(db, today=None):
+def week_slots(db, today=None):
     """내 시간표 이번 주 칸(교체 반영): [{d, p, subj, cls}] — 잠긴 칸(창체 등)은 뺌."""
     tt, me = db.get_meta("timetable"), db.get_meta("timetable_me")
     if not tt or me is None or not (0 <= me < len(tt.get("teachers") or [])):
@@ -175,7 +175,7 @@ def snapshot(db, today=None):
             "done": {cls: {str(k): v for k, v in d.items()} for cls, d in c["done"].items()},
         })
     from . import bell
-    return {"v": 1, "courses": courses, "slots": _slots(db, today),
+    return {"v": 1, "courses": courses, "slots": week_slots(db, today),
             "periods": db.get_meta("timetable_periods") or bell.DEFAULT_PERIODS}
 
 

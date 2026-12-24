@@ -29,6 +29,12 @@ CREATE TABLE IF NOT EXISTS lesson_evals (
     hidden INTEGER NOT NULL DEFAULT 0,
     PRIMARY KEY (course_id, area_id)
 );
+-- 차시 수업 카드(desk/lessoncard.py): 목표·성취기준, 수업 흐름. 학생 정보 없음
+CREATE TABLE IF NOT EXISTS lesson_cards (
+    step_id INTEGER PRIMARY KEY REFERENCES lesson_steps(id) ON DELETE CASCADE,
+    goal TEXT NOT NULL DEFAULT '',
+    flow TEXT NOT NULL DEFAULT ''
+);
 """
 
 LESSON_SLIDES_SCHEMA = """

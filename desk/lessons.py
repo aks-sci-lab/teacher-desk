@@ -429,12 +429,13 @@ def delete_step(db, sid):
     book = db.one("SELECT book, pages FROM lesson_book_picks WHERE step_id = ?", (sid,))   # 고른 교과서 쪽
     plan = db.one("SELECT plan FROM lesson_slide_drafts WHERE step_id = ?", (sid,))   # AI 원고에서 고른 것(가린 문제 등)
     ids = [s["id"] for s in db.query("SELECT id FROM lesson_steps WHERE course_id = ? ORDER BY ord, id", (r["course_id"],))]
-    from . import lessonevals   # 저쪽이 이 파일을 씀
+    from . import lessoncard, lessonevals   # 저쪽이 이 파일을 씀
+    card = lessoncard.get(db, sid)
     evals = lessonevals.shift(db, r["course_id"], sid, next(iter(ids[ids.index(sid) + 1:]), None))   # 이 차시 앞의 평가 줄은 다음 차시 앞으로
     db.execute("DELETE FROM lesson_steps WHERE id = ?", (sid,))
     _renumber(db, [i for i in ids if i != sid])
     return {"course_id": r["course_id"], "pos": ids.index(sid), "unit": r["unit"], "title": r["title"],
-            "links": links, "done": done, "slides": slides["id"] if slides else None, "book": dict(book) if book else None, "evals": evals, "plan": plan["plan"] if plan else None}
+            "links": links, "done": done, "slides": slides["id"] if slides else None, "book": dict(book) if book else None, "evals": evals, "card": card, "plan": plan["plan"] if plan else None}
 
 
 def restore_step(db, saved):
@@ -451,8 +452,10 @@ def restore_step(db, saved):
         _renumber(db, [sid] + ids)
     else:
         sid = add_steps(db, cid, [(str(saved.get("unit") or ""), str(saved.get("title") or ""))], after=after)[0]
-    from . import lessonevals
+    from . import lessoncard, lessonevals
     lessonevals.anchor(db, cid, sid, saved.get("evals"))
+    if isinstance(saved.get("card"), dict):
+        lessoncard.save(db, sid, saved["card"])
     lost = 0
     for l in (saved.get("links") or [])[:MAX_LINKS]:
         try:   # 12-23 고침: 업무 폴더 파일(kind 'file')은 add_link(http 만 받음)로 되살리면 말없이 사라졌음

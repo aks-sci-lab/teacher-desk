@@ -10,7 +10,7 @@
 import re
 from datetime import date
 
-from . import evalplan, evalrun, lessons
+from . import evalplan, evalrun, lessoncard, lessons
 
 
 def _key(name):
@@ -124,15 +124,17 @@ def attach_slots(db, slots, courses):
 
 
 def context(db, step_id):
-    """차시 하나 → 이어진 평가 과목·학년도·학기와 그 차시 뒤에 처음 나오는 평가 줄(AI 원고가 읽음). 날짜·점수는 주지 않음."""
+    """차시 하나 → 이어진 평가 과목·학년도·학기와 그 차시 뒤에 처음 나오는 평가 줄(AI 원고가 읽음). 날짜·점수는 주지 않음.
+    goal: 수업 카드에 적은 목표·성취기준(없으면 빈 글)."""
     lessons.ensure_schema(db)
     c = lessons.course(db, lessons._step_row(db, step_id)["course_id"])
     p = plan_of(db, c)
+    goal = lessoncard.get(db, step_id)["goal"]
     if not p:
-        return {"plan_id": None, "subject_id": None, "subject": "", "year": None, "term": None, "area_id": None}
+        return {"goal": goal, "plan_id": None, "subject_id": None, "subject": "", "year": None, "term": None, "area_id": None}
     pos = {s["id"]: i for i, s in enumerate(c["steps"])}
     after = next((e for e in evals(db, c, p)[0] if pos.get(e["before"], len(pos)) > pos[step_id]), None)
-    return {"plan_id": p["id"], "subject_id": p["subject_id"], "subject": p["name"], "year": p["year"], "term": p["term"],
+    return {"goal": goal, "plan_id": p["id"], "subject_id": p["subject_id"], "subject": p["name"], "year": p["year"], "term": p["term"],
             "area_id": after["area_id"] if after else None}
 
 

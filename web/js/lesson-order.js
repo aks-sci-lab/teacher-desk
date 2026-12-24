@@ -1,4 +1,4 @@
-// 진도표 줄 차례 (차시 + 평가 줄). 화면 없이 셈만 — tests/lesson-order.test.mjs
+// 진도표 줄 차례 (차시 + 평가 줄)와 그 반의 다음 수업 때. 화면 없이 셈만 — tests/lesson-order.test.mjs
 // 평가 줄은 차시가 아니라 '어느 차시 앞(before)' 에 걸려 있음(desk/lessonevals.py). before 가 null 이면 맨 끝
 export function rowsOf(c) {
     const at = id => (c.evals || []).filter(e => (e.before ?? null) === id).map(e => ({ kind: 'eval', id: e.area_id, row: e }));
@@ -20,4 +20,16 @@ export function dropSpot(rows, moving, target, after) {
     const evals = [];   // 놓은 자리 바로 위 평가들은 옮긴 차시 앞에
     for (let k = i - 1; k >= 0 && rest[k].kind === 'eval'; k--) evals.unshift(rest[k].id);
     return { before, evals };
+}
+
+const DAYS = '월화수목금토일';
+
+// 그 반의 다음 수업 때: '오늘 3교시'·'내일 2교시'·'금 2교시'. 이번 주에 없으면 '다음 주', 시간표가 없으면 ''
+export function nextWhen(week, subj, cls, dates, today) {
+    const mine = week.filter(s => s.subj === subj && s.cls === cls);
+    if (!mine.length) return '';
+    const now = (new Date(`${today}T12:00:00`).getDay() + 6) % 7;
+    const s = mine.find(x => (dates.includes(today) ? x.d > now : x.d >= now));
+    if (!s) return '다음 주';
+    return `${s.d === now ? '오늘' : s.d === now + 1 ? '내일' : DAYS[s.d]} ${s.p}교시`;
 }
