@@ -8,6 +8,7 @@ import { el, toast, guarded, modal, askConfirm } from '../ui.js';
 import { srcLine, dropZone, pickSrc, lastYearList } from './evalplan-src.js';
 import { fillForm } from './evalplan-form.js';
 import { emptyPlan } from './evalplan-guide.js';
+import { undoToast } from './evaltrash.js';
 import { josa } from '../josa.js';
 import { rowMenu, copyItem } from '../ctxmenu.js';
 
@@ -57,11 +58,7 @@ export function editSubject(s, onSaved, onDeleted, term = null) {
         if (!ok) return;
         const r = await api.del(`/api/evalplan/subject/${s.id}`);
         m.close();
-        toast('과목을 지웠어요. 평가는 남겨 두었어요.', 'info', 9000, { action: { label: '되돌리기', onClick: guarded(async () => {
-            await api.post('/api/evalterm/restore', { id: r.trash_id });
-            toast('되돌렸어요.');
-            await onSaved?.(s);
-        }) } });
+        undoToast('과목을 지웠어요. 평가는 남겨 두었어요.', r.trash_id, () => onSaved?.(s));
         await onDeleted?.();
     });
     const m = modal({

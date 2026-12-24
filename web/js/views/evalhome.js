@@ -11,6 +11,7 @@ import { askMode, MODES } from './evalwb-mode.js';
 import { miniBar } from './evalwb-steps.js';
 import { editSubject, planSheet, ownerText } from './evalplan-edit.js';
 import { firstCard } from './evalplan-guide.js';
+import { undoToast, trashButton } from './evaltrash.js';
 import { josa } from '../josa.js';
 
 const SUB_KEY = 'desk.evalhome.subject';
@@ -80,7 +81,7 @@ export function createHome({ openEval, openEvalAi, onDash = null }) {
                 },
             }, el('b', s.name), el('span', [s.grade, s.teachers ? '공동' : ''].filter(Boolean).join(' · ') || ' ')))),
             el('button.btn.small.eh-addsub', { type: 'button', onclick: addSubject }, '+ 과목'),
-            el('span.grow'),
+            el('span.grow'), trashButton(d.trash, () => load()),
             d.subject ? stepNav({ label: `${st.year} ${st.term}학기`, onStep: step, atToday: st.year === y0 && st.term === t0,
                 onToday: () => { st.year = y0; st.term = t0; st.pickInTerm = true; load(); }, todayLabel: '이번 학기', prevTitle: '앞 학기', nextTitle: '다음 학기' }) : null,
             d.subject ? el('div.seg.eh-view', { role: 'group', 'aria-label': '보기' }, [['eval', '평가'], ['plan', '계획서']].map(([k, label]) => el('button', {
@@ -128,11 +129,18 @@ export function createHome({ openEval, openEvalAi, onDash = null }) {
         await load();
     });
     const removeDraft = guarded(async c => {
+        const u = await api.get(`/api/evalwb/${c.id}/usage`);
+        if (u.open) {
+            const go = await askConfirm({ title: '먼저 평가를 닫아 주세요', ok: '그 평가 열기', cancel: '나중에',
+                message: `${josa(`'${c.title}'`, '은')} 학생이 답하는 중이거나 열기로 예약한 평가예요.\n평가를 닫은 뒤 다시 지워 주세요.` });
+            if (go) openEval(c.id, 'run');
+            return;
+        }
         const ok = await askConfirm({ title: '평가 지우기', ok: '지우기', danger: true,
-            message: `${josa(`'${c.title}'`, '을')} 지울까요?\n이 PC 의 블록·채점 기준표가 지워지고 되돌릴 수 없어요. 이미 올린 평가와 받아 온 답은 ⚙ 설정 → 평가 클라우드에 남아요.` });
+            message: `${josa(`'${c.title}'`, '을')} 지울까요?\n30일 안에는 위의 [지운 것]에서 되돌릴 수 있어요.${u.answers ? ` 받아 온 답(${u.answers}명 몫)은 지우지 않아요.` : ''}` });
         if (!ok) return;
-        await api.del(`/api/evalwb/${c.id}`);
-        toast('평가를 지웠어요.');
+        const r = await api.del(`/api/evalwb/${c.id}`);
+        undoToast('평가를 지웠어요.', r.trash_id, () => load());
         await load();
     });
 

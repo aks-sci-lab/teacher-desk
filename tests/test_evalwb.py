@@ -3,7 +3,7 @@ import json
 import unittest
 from unittest.mock import patch
 
-from desk import evalwb
+from desk import evalterm, evalwb
 from desk.evalwb import WbError
 from tests import test_server
 from tests.fake_firebase import FakeFirebase
@@ -363,7 +363,7 @@ class PlanTests(unittest.TestCase):
         h2 = evalplan.home(self.db, s["id"], 2027, 2)
         self.assertIsNone(h2["self"])
         self.assertEqual(h2["extra"], [])                    # 1학기 것은 2학기에 안 보임
-        evalwb.delete_draft(self.db, d["id"])
+        evalterm.delete_draft(self.db, d["id"])
         self.assertIsNone(evalplan.home(self.db, s["id"], 2027, 1)["self"])
         self.assertNotEqual(evalplan.make_self(self.db, h["plan"]["id"])["id"], d["id"])
 

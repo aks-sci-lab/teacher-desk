@@ -5,6 +5,7 @@
 - 이 학기에서 빼기: 그 학기 계획서·영역 줄·반별 날짜·결시 처리·세특을 보관함으로 옮김. 붙은 평가는 '계획서에 안 붙은 평가'로.
 - 과목 전체 지우기: 모든 학기 계획서 + 과목 줄을 보관함으로. 평가(블록·학생 답·클라우드 답)는 지우지 않음.
 - 보관함(eval_trash)은 30일 뒤 저절로 비움. 되돌리기는 같은 번호로 다시 넣음(AUTOINCREMENT 라 번호가 겹치지 않음).
+- 평가 하나 지우기(2026-12-24): 블록·채점 기준·반 칩·원본 문서도 같은 보관함으로(delete_draft). 클라우드 평가와 받은 답은 그대로.
 - 평가·설문이 열려 있거나 예약돼 있으면 지우지 않음(먼저 닫기).
 """
 
@@ -13,7 +14,7 @@ import shutil
 from datetime import datetime, timedelta
 from pathlib import Path
 
-from . import evalplan
+from . import evalplan, evalwb
 
 KEEP_DAYS = 30
 
@@ -127,6 +128,14 @@ def _drafts(db, sid, area_ids, whole):
     return sorted(ids)
 
 
+def _open_ids(db, eids):
+    """학생에게 열려 있거나 열기로 예약한 클라우드 평가 번호."""
+    if not eids:
+        return set()
+    return {r["eval_id"] for r in db.query(f"SELECT eval_id FROM eval_cloud WHERE status = 'open' AND eval_id IN ({_qs(eids)})", eids)} | \
+           {r["eval_id"] for r in db.query(f"SELECT eval_id FROM eval_sched WHERE eval_id IN ({_qs(eids)})", eids)}
+
+
 def usage(db, sid, year=None, term=None):
     """지우기 전에 보여 줄 수: 계획서·평가 줄·붙은 평가·학생 답·세특, 열린 평가 이름(있으면 지우지 않음)."""
     sub = evalplan.get_subject(db, sid)
@@ -142,10 +151,7 @@ def usage(db, sid, year=None, term=None):
     evs = db.query(f"SELECT eval_id, draft_id FROM eval_class WHERE draft_id IN ({_qs(dids)})", dids) if dids else []
     eids = [e["eval_id"] for e in evs]
     answers = db.one(f"SELECT COUNT(DISTINCT eval_id || '|' || code) AS n FROM eval_answer WHERE eval_id IN ({_qs(eids)})", eids)["n"] if eids else 0
-    open_ids = set()
-    if eids:
-        open_ids |= {r["eval_id"] for r in db.query(f"SELECT eval_id FROM eval_cloud WHERE status = 'open' AND eval_id IN ({_qs(eids)})", eids)}
-        open_ids |= {r["eval_id"] for r in db.query(f"SELECT eval_id FROM eval_sched WHERE eval_id IN ({_qs(eids)})", eids)}
+    open_ids = _open_ids(db, eids)
     open_drafts = sorted({e["draft_id"] for e in evs if e["eval_id"] in open_ids})
     titles = [r["title"] or "이름 없는 평가" for r in db.query(
         f"SELECT title FROM eval_draft WHERE id IN ({_qs(open_drafts)}) ORDER BY id", open_drafts)] if open_drafts else []
@@ -246,6 +252,67 @@ def delete_subject(db, sid, data_dir=None):
     return {"ok": True, "trash_id": tid}
 
 
+def draft_usage(db, did):
+    """평가 하나를 지우기 전에: 열려 있는지·받은 학생 답 수."""
+    d = evalwb.get_draft(db, did)
+    eids = sorted({r["eval_id"] for r in db.query("SELECT eval_id FROM eval_class WHERE draft_id = ?", (did,))} | ({d["eval_id"]} if d.get("eval_id") else set()))
+    n = db.one(f"SELECT COUNT(DISTINCT eval_id || '|' || code) AS n FROM eval_answer WHERE eval_id IN ({_qs(eids)})", eids)["n"] if eids else 0
+    return {"title": d["title"], "open": bool(_open_ids(db, eids)), "answers": n}
+
+
+def _move_draft_src(data_dir, did, to_trash):
+    """붙여 둔 원본 문서도 함께(eval_src ↔ eval_src/.trash)."""
+    if not data_dir:
+        return
+    src = evalwb.src_dir(data_dir)
+    a, b = (src, src / ".trash") if to_trash else (src / ".trash", src)
+    for f in a.glob(f"{int(did)}.*") if a.is_dir() else []:
+        b.mkdir(parents=True, exist_ok=True)
+        shutil.move(str(f), str(b / f.name))
+
+
+def delete_draft(db, did, data_dir=None):
+    """평가 하나 지우기 → 보관함 번호. 열려 있거나 예약된 평가는 막음. 클라우드 평가·받은 답은 그대로."""
+    u = draft_usage(db, did)
+    if u["open"]:
+        raise TermError("학생이 답하는 중이거나 열기로 예약한 평가예요. 평가를 먼저 닫은 뒤 지워 주세요.")
+    out = {}
+    with db.lock, db.conn:
+        out["self_plans"] = [r[0] for r in db.conn.execute("SELECT id FROM eval_plan WHERE self_id = ?", (did,)).fetchall()]
+        db.conn.execute("UPDATE eval_plan SET self_id = NULL WHERE self_id = ?", (did,))   # 학기 자기 평가서였으면
+        _take(db.conn, out, "eval_draft", "id = ?", (did,))
+        _take(db.conn, out, "eval_class", "draft_id = ?", (did,))
+        tid = db.conn.execute("INSERT INTO eval_trash (kind, subject_id, year, term, label, data, deleted_at) VALUES (?,?,?,?,?,?,?)",
+                              ("draft", 0, 0, 0, u["title"], json.dumps(out, ensure_ascii=False), _now())).lastrowid
+    _move_draft_src(data_dir, did, True)
+    return {"ok": True, "trash_id": tid}
+
+
+def _restore_draft(db, r, data, data_dir):
+    """평가를 같은 번호로 되돌림. 그 사이 과목·계획서 줄이 없어졌으면 '계획서에 안 붙은 평가'로."""
+    note = ""
+    with db.lock, db.conn:
+        has = lambda table, i: i and db.conn.execute(f"SELECT 1 FROM {table} WHERE id = ?", (i,)).fetchone()   # noqa: E731
+        for d in data.get("eval_draft", []):
+            if d.get("area_id") and not has("eval_area", d["area_id"]):
+                d["area_id"], note = None, "되돌렸어요. 붙어 있던 계획서 줄이 없어 '계획서에 안 붙은 평가'에 두었어요."
+            if d.get("subject_id") and not has("eval_subject", d["subject_id"]):
+                d["subject_id"], note = None, "되돌렸어요. 과목이 없어 '계획서에 안 붙은 평가'에 두었어요."
+        for table in ("eval_draft", "eval_class"):
+            for row in data.get(table, []):
+                cols = list(row)
+                db.conn.execute(f"INSERT OR REPLACE INTO {table} ({','.join(cols)}) VALUES ({_qs(cols)})", [row[c] for c in cols])
+        for d in data.get("eval_draft", []):
+            for pid in data.get("self_plans", []):
+                cur = db.conn.execute("UPDATE eval_plan SET self_id = ? WHERE id = ? AND self_id IS NULL", (d["id"], pid))
+                if not cur.rowcount and not note:
+                    note = "되돌렸어요. 이 학기 자기 평가서가 이미 새로 있어(또는 계획서가 없어) 평가만 되돌렸어요."
+        db.conn.execute("DELETE FROM eval_trash WHERE id = ?", (r["id"],))
+    for d in data.get("eval_draft", []):
+        _move_draft_src(data_dir, d["id"], False)
+    return {"ok": True, "kind": "draft", "note": note}
+
+
 ORDER = ("eval_subject", "eval_plan", "eval_area", "eval_run", "eval_link", "eval_absence", "eval_absent",
          "eval_seteuk", "eval_seteuk_src", "eval_term_subject")
 
@@ -256,6 +323,8 @@ def restore(db, trash_id, data_dir=None):
     if not r:
         raise TermError("보관함에 없어요(30일이 지나 비워졌을 수 있어요).")
     data = json.loads(r["data"])
+    if r["kind"] == "draft":
+        return _restore_draft(db, r, data, data_dir)
     with db.lock, db.conn:
         if r["kind"] == "term" and not db.conn.execute("SELECT 1 FROM eval_subject WHERE id = ?", (r["subject_id"],)).fetchone():
             raise TermError("과목이 지워져 있어요. 과목을 먼저 되돌려 주세요.")
@@ -270,6 +339,8 @@ def restore(db, trash_id, data_dir=None):
             for row in data.get(table, []):
                 cols = list(row)
                 db.conn.execute(f"INSERT OR REPLACE INTO {table} ({','.join(cols)}) VALUES ({_qs(cols)})", [row[c] for c in cols])
+        for p in data.get("eval_plan", []):   # 그 사이 지운 자기 평가서를 가리키지 않게
+            db.conn.execute("UPDATE eval_plan SET self_id = NULL WHERE id = ? AND self_id NOT IN (SELECT id FROM eval_draft)", (p["id"],))
         for did in data.get("draft_subject", []):
             db.conn.execute("UPDATE eval_draft SET subject_id = ? WHERE id = ? AND subject_id IS NULL", (r["subject_id"], did))
         for did, aid in data.get("draft_area", []):
@@ -281,19 +352,27 @@ def restore(db, trash_id, data_dir=None):
 
 def trash(db, data_dir=None):
     purge(db, data_dir)
-    return [{"id": r["id"], "kind": r["kind"], "label": r["label"], "deleted_at": r["deleted_at"]}
+    today = datetime.now()
+    left = lambda s: max(1, KEEP_DAYS - (today - datetime.strptime(s, "%Y-%m-%d %H:%M:%S")).days)   # noqa: E731
+    return [{"id": r["id"], "kind": r["kind"], "label": r["label"], "deleted_at": r["deleted_at"], "left": left(r["deleted_at"])}
             for r in db.query("SELECT id, kind, label, deleted_at FROM eval_trash ORDER BY id DESC")]
 
 
+def trash_count(db):
+    cut = (datetime.now() - timedelta(days=KEEP_DAYS)).strftime("%Y-%m-%d %H:%M:%S")
+    return db.one("SELECT COUNT(*) AS n FROM eval_trash WHERE deleted_at >= ?", (cut,))["n"]
+
+
 def purge(db, data_dir=None, now=None):
-    """30일 지난 보관함 비우기(넣어 둔 계획서 파일도)."""
+    """30일 지난 보관함 비우기(계획서 파일·평가 원본 문서도)."""
     cut = ((now or datetime.now()) - timedelta(days=KEEP_DAYS)).strftime("%Y-%m-%d %H:%M:%S")
     old = db.query("SELECT id, data FROM eval_trash WHERE deleted_at < ?", (cut,))
     for r in old:
         if data_dir:
-            bin_ = Path(data_dir) / "eval_plan_src" / ".trash"
-            for p in json.loads(r["data"]).get("eval_plan", []):
-                for f in bin_.glob(f"{int(p['id'])}.*") if bin_.is_dir() else []:
-                    f.unlink()
+            data = json.loads(r["data"])
+            for bin_, rows in ((Path(data_dir) / "eval_plan_src" / ".trash", data.get("eval_plan", [])), (evalwb.src_dir(data_dir) / ".trash", data.get("eval_draft", []))):
+                for p in rows:
+                    for f in bin_.glob(f"{int(p['id'])}.*") if bin_.is_dir() else []:
+                        f.unlink()
         db.execute("DELETE FROM eval_trash WHERE id = ?", (r["id"],))
     return len(old)
