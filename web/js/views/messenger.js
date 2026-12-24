@@ -9,7 +9,8 @@
 // 12-11 선생님 "메신저도 안읽은 메세지만 볼 수 있도록": 받은 쪽지 목록 머리의 [● 안 읽음 N] 칩 한 번으로 켜고 끔.
 import { api } from '../api.js';
 import { el, clear, toast, guarded, dayLabel, ddayInfo, debounce, whenLabel } from '../ui.js';
-import { composer, fileMark, newDraft, PERSON_TYPE, personKey } from './msgcompose.js';
+import { composer, fileMark, PERSON_TYPE, personKey } from './msgcompose.js';
+import { newDraft, isBlank, holding, waitingOf } from './msgdraft.js';
 import { on } from '../shell.js';
 import { dueText } from '../memodue.js';
 import { makeDocFromItem } from '../docmake.js';
@@ -68,7 +69,7 @@ function startWrite(people) {
 
 // 0.6.136 업무 폴더 파일을 쓰던 쪽지에 붙임 (문서 창 위 아이콘·파일 탐색기 파일을 끌어 놓기, 아래 줄 [✉ 쪽지로 보내기]).
 // 서버가 보낼 파일 꾸러미(data/cool_outbox)에 복사해 [📎 파일 첨부]로 올린 파일과 똑같이 [보내기]에 실림. 붙인 파일은 ✓ 체크를 풂.
-async function attachWorkFiles(draft, files) {
+const attachWorkFiles = (draft, files) => holding(draft, async () => {
     let added = 0;
     for (const f of files || []) {
         if (!f?.path && !f?.output) continue;   // output: 문서 작성 '만든 문서' (D-a)
@@ -84,7 +85,7 @@ async function attachWorkFiles(draft, files) {
     }
     if (added) toast(`📎 파일 ${added}개를 쪽지에 첨부했어요`, 'ok', 3000);
     if (detailEl()) redrawDetail();
-}
+});
 
 // 파일을 메신저(왼쪽 💬 띠·끄는 동안 뜨는 [✉ 쪽지로 보내기]·사람 이름)에 놓으면: 💬 칸을 열고 '✉ 새 쪽지'에 붙여 둠.
 // 사람 이름에 놓았으면 그분이 받는 사람. 내용을 쓰고 [보내기]는 선생님이 (선생님 2026-12-04 "드래그해서 메신저에 갖다 두면 메시지 보내기 창").
@@ -301,7 +302,8 @@ async function renderDetail(box) {
     const write = canReply ? composer({
         draft: draftFor(`reply:${id}`), people: state.people,
         reply: { id, title: it.title, sender: m.who.name }, prepare: prepareFiles,
-        onSent: guarded(async () => { state.replied.add(id); await loadMemos(); render(); }),
+        open: guarded(() => openReply({ id, status: it.status })),
+        onSent: guarded(async () => { state.replied.add(id); await loadMemos(); afterSent(write, draftFor(`reply:${id}`)); }),
     }) : null;
     if (write) bindDropZone(write.node, { acceptDesk: true, acceptOs: false, multiple: true, onDeskFiles: files => attachWorkFiles(draftFor(`reply:${id}`), files) });
     clear(box,
@@ -359,7 +361,12 @@ function renderWrite(box) {
     const draft = draftFor('new');
     const write = composer({
         draft, people: state.people, tall: true,
-        onSent: guarded(async () => { state.writing = false; await loadMemos(); render(); }),
+        open: () => { startWrite([]); showHere(); },
+        onSent: guarded(async () => {
+            await loadMemos();
+            if (state.writing && write.node.isConnected && isBlank(draft) && !waitingOf(draft).length) state.writing = false;   // 다음 쪽지를 쓰거나 남겨 둔 쪽지가 있으면 닫지 않음
+            afterSent(write, draft);
+        }),
     });
     bindDropZone(write.node, { acceptDesk: true, acceptOs: false, multiple: true, onDeskFiles: files => attachWorkFiles(draft, files) });
     clear(box,
@@ -545,6 +552,16 @@ msgDock.setHandlers({
     newMemo() { startWrite([]); showHere(); },
 });
 
+// 보낸 뒤: 보낸 칸이 빈 채로 그대로면 화면 전체를 새로, 다른 쪽지를 쓰는 중이면 쓰는 칸은 두고 목록만
+function afterSent(write, draft) {
+    if (write.node.isConnected && isBlank(draft)) render(); else renderKeepingWrite();
+}
+function renderKeepingWrite() {
+    if (!document.activeElement?.closest?.('.msgr .mc')) return render();
+    const list = root.querySelector('.mcol-list');
+    if (list) renderList(list);
+}
+
 function render(keepFocus = false) {
     if (!root.isConnected) return;
     if (!state.loaded) { clear(root, el('p.muted.mload', '불러오는 중…')); return; }
@@ -601,10 +618,5 @@ on('data-changed', guarded(async () => {
     if (!state.loaded) return;
     await loadMemos();
     if (!root.isConnected) return;
-    if (document.activeElement?.closest?.('.msgr .mc')) {
-        const list = root.querySelector('.mcol-list');
-        if (list) renderList(list);
-        return;
-    }
-    render();
+    renderKeepingWrite();
 }));

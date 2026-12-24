@@ -75,6 +75,13 @@
 /* 12-23 선생님 "받는 사람 보다 제목이 더 눈에 띄어": 받는 사람·제목은 이름표가 왼쪽에 줄 맞춰 선 두 줄(휴대폰 메일 쓰기처럼).
    받는 사람은 옅은 파랑 알약에 굵은 이름, 제목은 상자 없이 조용한 줄 — 눈이 받는 사람 → 내용 → [보내기] 차례로 감 */
 .msgr .mc-head { min-width: 0; }
+/* 12-24 따로 남긴 쪽지(못 보낸 것·비켜 둔 것): 쓰는 칸 맨 위 한 줄씩, [다시 쓰기]로 엶 */
+.msgr .mc-wait { display: grid; gap: var(--sp-1); }
+.msgr .mc-wait:empty { display: none; }
+.msgr .mc-wait-row { display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-1) var(--sp-2); border-radius: var(--r-sm); background: var(--danger-soft); font-size: var(--t-sm); }
+.msgr .mc-wait-txt { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.msgr .mc-wait-why { display: block; color: var(--muted); white-space: normal; }
+.msgr .mc-wait-row .btn { flex: none; }
 .msgr .mc-row { display: flex; align-items: center; gap: var(--sp-2); min-height: 32px; border-bottom: 1px solid var(--line); }
 .msgr .mc-row.mc-to { align-items: flex-start; }
 .msgr .mc-label { flex: none; min-width: 4.5em; font-size: var(--t-sm); color: var(--muted); }
