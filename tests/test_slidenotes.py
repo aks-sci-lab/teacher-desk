@@ -142,6 +142,24 @@ class Flow(ApiBase):
         logs = " ".join(r["message"] for r in self.db.query("SELECT message FROM logs"))
         self.assertNotIn("더 짧게", logs)
 
+    def test_other_slides_keep_their_numbers(self):
+        """한 장에 글을 넣어도 다른 장의 답을 쓸 수 있고, 지운 항목의 번호를 새 항목이 받지 않음."""
+        doc = json.loads(json.dumps(DECK))
+        for x in (x for s in doc["slides"] for c in s["cols"] for x in c):
+            x["id"] = ""   # 앱이 번호를 매기는 원고
+        with self.db.lock:
+            slidestore.put(self.db, self.config.data_dir, self.step, doc, "시험")
+        deck = self.deck()
+        last = deck["doc"]["slides"][2]
+        self.send((last["cols"][0][0]["id"], "짧게"), page="s3", reply={"reply": "$x<0$", "ops": [{"op": "set", "id": last["cols"][0][0]["id"], "value": {"text": "짧은 글"}}]})
+        edit = lambda *ops: self.req("POST", f"/api/lesson-slides/{deck['id']}/edit", {"ops": list(ops), "rev": self.deck()["rev"]})
+        self.assertEqual(edit({"op": "add", "slide": "s1", "col": 0, "value": {"t": "text", "text": "새 글"}})[0], 200)
+        self.assertEqual(self.deck()["doc"]["slides"][2], last)
+        self.assertFalse(self.view()["answers"]["s3"]["old"])
+        self.assertEqual(edit({"op": "add", "slide": "s3", "col": 0, "value": {"t": "text", "text": "남길 글"}}, {"op": "del", "slide": "s3", "id": last["cols"][0][0]["id"]})[0], 200)
+        edit({"op": "add", "slide": "s3", "col": 0, "value": {"t": "text", "text": "또 새 글"}})
+        self.assertNotIn(last["cols"][0][0]["id"], [x["id"] for x in self.deck()["doc"]["slides"][2]["cols"][0]])
+
     def test_question_needs_no_change(self):
         v = self.send(("a2", "왜 음수예요?"), reply={"reply": "힘이 늘어난 쪽과 반대라서요.", "ops": []})
         self.assertEqual((v["answers"]["s2"]["changes"], v["errors"]), ([], {}))

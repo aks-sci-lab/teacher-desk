@@ -93,6 +93,46 @@ class Ops(unittest.TestCase):
                 done(bad, deck=deck)
 
 
+class Numbers(unittest.TestCase):
+    """항목 번호는 한 번 정해지면 안 바뀜. 2026-12-24 실제 AI 시험: 한 장에 글을 넣자 앱이 매긴 뒤 번호(i42, i43 …)가 뒤 장까지 하나씩 밀려
+    안 바뀐 장의 답이 '이 장이 바뀌었어요' 가 되고, 의견이 옆 항목에 붙었음."""
+    TEXT = staticmethod(lambda t, **k: {"t": "text", "text": t, **k})
+
+    def deck(self):   # 번호 없이 온 원고 → 처음 열 때 앱이 매김
+        return lessonslides.check({"v": 1, "title": "가", "slides": [{"id": f"s{n}", "kind": "explain", "title": f"{n}장", "cols": [[self.TEXT(f"{n}-{k}", step=k) for k in range(3)]]} for n in "abcd"]})[0]
+
+    def names(self, doc):
+        return {x["text"]: x["id"] for s in doc["slides"] for c in s["cols"] for x in c}
+
+    def test_ids_stay_once_given(self):
+        doc = self.deck()
+        self.assertEqual(lessonslides.check(copy.deepcopy(doc))[0], doc)
+        self.assertEqual(self.deck(), doc)
+
+    def test_nothing_else_moves(self):
+        doc, new = self.deck(), {"op": "add", "slide": "sa", "col": 0, "value": self.TEXT("새 글")}
+        first = doc["slides"][0]["cols"][0][0]["id"]
+        for ops in ([new], [new, new], [{**new, "before": first}], [{"op": "del", "slide": "sa", "id": first}, new], [{"op": "addSlide"}, new], [{"op": "copySlide", "slide": "sa"}],
+                    [{"op": "merge", "slide": "sb"}, new], [{"op": "moveSlide", "slide": "sd", "before": "sa"}, new]):
+            with self.subTest(ops=[o["op"] for o in ops]):
+                got = done(*ops, deck=copy.deepcopy(doc))
+                every = [x["id"] for s in got["slides"] for c in s["cols"] for x in c] + [s["id"] for s in got["slides"]]
+                self.assertEqual(len(set(every)), len(every))
+                for s in got["slides"]:
+                    if s["id"] in ("sc", "sd"):
+                        self.assertEqual(s, slide(doc, s["id"]))
+        self.assertNotIn(self.names(done(new, deck=copy.deepcopy(doc)))["새 글"], self.names(doc).values())
+
+    def test_new_slides_give_way(self):
+        """새로 끼우는 장의 번호가 뒤 장과 같아도 뒤 장이 그대로 남음."""
+        doc = self.deck()
+        a, b = slide(doc, "sa")["cols"][0], slide(doc, "sb")["cols"][0]
+        pair = [{"title": "앞", "cols": [a]}, {"title": "뒤", "cols": [[{**self.TEXT("다시 적은 식"), "id": b[0]["id"], "step": 0}]]}]
+        got = done({"op": "split", "slide": "sa", "pair": pair}, deck=copy.deepcopy(doc))
+        self.assertEqual([slide(got, k) for k in ("sb", "sc", "sd")], doc["slides"][1:])
+        self.assertEqual(ids(slide(got, "sa")), [[x["id"] for x in a]])
+
+
 class Save(unittest.TestCase):
     def setUp(self):
         self.env = Env()

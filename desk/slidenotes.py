@@ -174,9 +174,9 @@ def _ranks(s):
         x["step"] = rank[num(x)]
 
 
-def applied(doc, page, ops):
-    """고른 고침을 적용한 원고와, 그 장에서 나온 장 수(새 장까지)."""
-    doc, n = copy.deepcopy(doc), 1
+def applied(doc, page, ops, avoid=()):
+    """고른 고침을 적용한 원고와, 그 장에서 나온 장 수(새 장까지). avoid: 새 항목이 받지 않을 번호."""
+    avoid, doc, n = lessonslides.ids(doc["slides"]) | set(avoid), copy.deepcopy(doc), 1
     i = slideedit._index(doc, page)
     for op in sorted(ops, key=lambda o: o["op"] in ("del", "newSlide")):   # 지우거나 옮겨 갈 항목 앞에 넣는 것부터
         if op["op"] == "newSlide":
@@ -186,7 +186,7 @@ def applied(doc, page, ops):
             slideedit.apply(doc, [op])
     for s in doc["slides"][i:i + n]:
         _ranks(s)
-    return lessonslides.check(doc)[0], n
+    return lessonslides.check(doc, avoid)[0], n
 
 
 # ---------------------------------------------------------------- 답
@@ -222,7 +222,7 @@ def use(db, data_dir, sid, page, pick, rev):
         slidestore._check_rev(row, rev)
         doc = json.loads(row["doc"])
         a, ops = _picked(db, doc, sid, page, pick)
-        new = applied(doc, page, ops)[0]
+        new = applied(doc, page, ops, slidestore.noted(db, sid))[0]
         got = slidestore.save(db, data_dir, row, new, "의견대로 고치기") if new != doc else slidestore.view(row)
         close(db, sid, page, a["notes"])
         return got
