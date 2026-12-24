@@ -9,6 +9,9 @@ privacy.Masker.rules 가 부르는 한 곳. 담임 명단 이름 → [학생N] �
 3. 어느 명단에도 없는 학생은 글 모양으로: 학번·번호 바로 앞뒤, '3반'·'1-3' 바로 뒤, '이름:'·'성명:' 뒤, '○○○ 학생·군·양' 앞의 이름.
    번호 옆에 이름이 다섯 줄 넘게 이어지는 명단도(번호가 '1.0' 이어도). 한 번 찾은 이름은 그 글 전체에서 가림.
 
+교과 글(2026-12-24): '그림 1-3 전기장'·단원 번호·낱말 번호 목록·'31536 s' 는 그대로 보냄. 이런 애매한 자리에서만 이름다운 글자인지
+(looks_given) 한 번 더 보고, 이름다우면 가림. 'A·C' 단위는 '=' 뒤에서만(성적 등급과 같아서).
+
 못 잡는 것(설정 화면·DESIGN 에 그대로 적음): 명단에 없는 학생을 아무 표시 없이 이름만 쓴 글, 두 글자 이름(명단에 있어도
 글 모양으로만 — '정원'·'지원' 같은 낱말과 겹쳐서), 한글이 아닌 이름. 그런 글까지 잡으려면 '로컬 LLM 거치기'.
 잘못 가린 낱말(예: 사람 이름이 아닌데 '○○○ 학생' 모양)은 답에서 원래 글자로 그대로 돌아오므로, 헷갈리면 가리는 쪽으로.
@@ -39,6 +42,20 @@ NOT_NAMES = frozenset("""
 조용한 성실한 정직한 유능한 신중한 소중한 진지한 유명한 연약한 민감한 예민한 차분한 강인한 심각한 위험한 주요한 우울한 유사한
 유일한 선량한 온순한 원만한 명랑한 성공한 여러분 모범적 소극적 주도적 자주적 이기적 어려운 고마운 반가운
 """.split())
+# 성씨 글자로 시작하는 교과 낱말. NOT_NAMES 와 달리 '1-3' 뒤와 '이름보다 낱말이 많은 번호 목록' 에서만 씀(명단 알아보기는 그대로)
+SUBJECT = frozenset("전기장 자기장 전자기 전동기 유전자 부도체 방정식 이차원 주기율 주인공 서술자 배경 이온 성운 우상향 기본권 민주주".split())
+# 이름에 흔히 쓰는 글자(성 다음 글자 / 끝 글자). 교과 글에도 나오는 자리(번호 목록·'그림 1-3' 뒤)에서 이름과 낱말을 가르는 데만 씀.
+# 넉넉히 넣음: 낱말이 이름으로 잡히는 것보다 이름을 놓치는 것이 나쁨
+GIVEN_FIRST = frozenset("가강건겸경계고공광교구국규균근금기길나남노누다단달대덕도동두라란래량려련로루류륜름리린마만명모무문미민바범별병보본봄봉빈빛"
+                        "사산상새샘서석선설섭성세소솔송수숙순슬승시신아안애양여연열영예오온완요용우욱운웅원월위유윤율은을의이익인일임자재"
+                        "정제조종주준중지진차찬창채천철청초춘충치태택하학한해향혁현형혜호홍화환효후훈휘흥희")
+GIVEN_LAST = frozenset("가강건결겸경관광교국권규균근금기길나남늘다단달담덕도동두라람란랑래련령로록루룬름롬리린림마명모미민바범별병복봄봉비빈빛"
+                       "산상새샘서석선설섭성세소솔솜송수숙순슬승식신아안애언연열엽영예오옥온완용우욱운웅원월유윤율은을이익인일임재"
+                       "정제조종주준중지진찬창채천철춘탁태택하학한해향혁현형혜호홍화환후훈휘희")
+GIVEN_ONE = frozenset("가건겸결경광규근단담란란린민별빈빛산샘석선설섭솔송슬승신연엽영온완용우욱운웅원윤율은익인일준진찬창채철탁택필한혁현형혜호홍환훈휘희")
+# '1-3' 이 반이 아니라 그림·단원 번호임을 알리는 말(바로 앞). '좌석표 1-3' 처럼 다른 낱말에 붙은 것은 아님
+P_FIG_LABEL = re.compile(r"(?<![가-힣])(?:그림|표|식|수식|사진|자료|단원|소단원|대단원|예제|문제|유제|연습|보기|실험|탐구|활동|부록|장|절|쪽)"
+                         r"[ \t]?[(\[<]?[ \t]?$")
 # 이름이면서 흔한 낱말 — 이름만 쓴 글에서는 '하늘이가'·'하늘아' 처럼 사람에게만 쓰는 모양일 때만 가림('하늘이 맑다' 는 그대로)
 COMMON = frozenset("""
 하늘 사랑 보람 지원 수정 정원 수영 지연 재원 인성 지성 기준 준수 영재 재현 시연 주연 조연 연주 미연 승리 유지 수지 지수 민주
@@ -51,11 +68,18 @@ COMMON = frozenset("""
 P_NUM = re.compile(r"(?<!\d)(?<!\d[.,:/\-])\d{4,8}(?!\d)(?![.,:/\-]\d)")
 P_ID5 = re.compile(r"[1-3](?:0[1-9]|1\d|20)(?:0[1-9]|[1-3]\d|4[0-5])")   # 학년 1~3, 반 01~20, 번호 01~45
 P_UNIT = re.compile(r"(?:천|만|억)?(?:원|명|개|건|회|년|호|쪽|권|부|매|장|점|kg|km|cm|mm|ml|g|m|L|%)(?![가-힣A-Za-z])")
+# 한 칸 띄어 쓴 단위('10325 kg'·'31536 s'). 표 칸('10315\tN')은 아님. A·C 는 성적 등급과 같아 '=' 뒤에 온 값일 때만(P_EQUALS),
+# 사람 성과 같은 원·명·장·권·부는 띄어 쓰면 안 봄('10315 장 서윤')
+_UNIT = (r"(?:[kMGmµμn]?(?:Hz|Pa|eV|[JNWVΩ])|(?:[kmcn]|µ|μ)?m|[km]?g|mg|[mk]?L|[mµμn]?s|kcal|cal|mol|rad|min|[mkµμ]A|[mµμn]C|K|℃|°C?|%)")
+P_UNIT_SP = re.compile(rf" ?{_UNIT}(?![A-Za-z])| (?:개|건|회|년|쪽|점)(?![가-힣A-Za-z])")
+P_UNIT_AC = re.compile(r" ?[AC](?![A-Za-z])")
+P_EQUALS = re.compile(r"(?<!학번)(?<!학번 )(?<!번호)(?<!번호 )[=≈≒×] ?$")
 P_CLASS_NO = re.compile(r"(?<!\d)(\d{1,2}[ \t]?반[ \t]{0,2})(\d{1,2}[ \t]?번)"      # '3반 2번 문항'·'15번째' 는 학생 번호가 아님
                         r"(?!째|[ \t]?(?:문항|문제|보기|선지|답안|질문|과제|모둠))")
 P_AFTER_ID = re.compile(r"\[학번\d+\]\)?[ \t]{0,2}([가-힣]{2,8})")
 # '3반 김가온'·'1-3 김가온'·'1-3-15 김가온' 처럼 반 표시 바로 뒤(세 글자 이름만 — '3반 정보'·'3반 지각' 같은 낱말과 겹쳐서)
 P_AFTER_CLASS = re.compile(r"(?:(?<!\d)\d{1,2}[ \t]?반|(?<![\d\-])[1-3]-\d{1,2}(?:-\d{1,2})?(?![\d\-]))[ \t]{1,2}([가-힣]{3,8})")
+P_AFTER_DASH = re.compile(r"(?<![\d\-])[1-3]-\d{1,2}(?:-\d{1,2})?(?![\d\-])[ \t]{1,2}([가-힣]{2,})")
 P_BEFORE_ID = re.compile(r"(?<![가-힣])([가-힣]{2,4})[ \t]?\(?\[학번\d+\]")
 # '이름:' 은 앞에 다른 낱말이 붙으면('파일 이름:'·'과목 이름:') 사람 이름 칸이 아님. '성명:'·'학생명:'·'학생 이름:' 은 늘 봄
 P_LABEL = re.compile(r"(?:성[ \t]?명|학생[ \t]?명|학생[ \t]?이[ \t]?름|(?<![가-힣])(?<![가-힣] )이[ \t]?름)[ \t]*[:：][ \t]*"
@@ -218,6 +242,21 @@ def _looks_name(c, two_ok):
     return len(c) == 2 and two_ok and c[0] in SURNAMES
 
 
+def looks_given(name):
+    """성 다음 글자들이 이름에 흔한 글자인가 — '박서준'·'최솔' 은 참, '전기장'·'전류' 는 거짓. _looks_name 을 지난 낱말에만 물음."""
+    if name[:2] in SURNAMES2 and name[2:] in GIVEN_ONE:   # '남궁솔'
+        return True
+    g = name[2:] if len(name) > 3 else name[1:]
+    return g in GIVEN_ONE if len(g) == 1 else g[:1] in GIVEN_FIRST and g[-1:] in GIVEN_LAST
+
+
+def _is_quantity(text, start, end):
+    """text[start:end] 의 다섯 자리 숫자가 학번이 아니라 단위가 붙은 값인가."""
+    if P_UNIT.match(text, end) or P_UNIT_SP.match(text, end):
+        return True
+    return bool(P_UNIT_AC.match(text, end) and P_EQUALS.search(text, max(0, start - 6), start))
+
+
 def _split(run, two_ok):
     """'김가온은'·'김가온학생이' 같은 한글 덩어리의 앞머리 이름. 없으면 ''."""
     for k in (3, 4, 2):
@@ -238,11 +277,18 @@ def _given(name):
 def _mask_ids(text, masker, ids):
     def num(m):
         v = m.group(0)
-        if v in ids or (P_ID5.fullmatch(v) and not P_UNIT.match(text, m.end())):   # '10315원'·'10315명' 은 학번이 아님
+        if v in ids or (P_ID5.fullmatch(v) and not _is_quantity(text, m.start(), m.end())):   # '10315원'·'10325 kg' 은 학번이 아님
             return masker._token("학번", v)
         return v
     out = P_NUM.sub(num, text)
     return P_CLASS_NO.sub(lambda m: m.group(1) + masker._token("학번", m.group(2)), out)
+
+
+def _is_sections(text):
+    """'1-2-1 민주주의 / 1-2-2 시장경제 …' 처럼 '1-3' 모양이 반이 아니라 단원 번호로 쓰인 글인가 — 셋 이상이고 뒤에 이름이 드물 때."""
+    after = [m.group(1) for m in P_AFTER_DASH.finditer(text)]
+    named = sum(1 for w in after if looks_given(_split(w, True) or "-"))
+    return len(after) >= 3 and named < 0.4 * len(after)
 
 
 def _detect(text):
@@ -250,8 +296,12 @@ def _detect(text):
     found = set()
     for m in P_AFTER_ID.finditer(text):
         found.add(_split(m.group(1), True))
+    sections = _is_sections(text)
     for m in P_AFTER_CLASS.finditer(text):
-        found.add(_split(m.group(1), False))
+        n = _split(m.group(1), False)
+        doubtful = "-" in text[m.start():m.start(1)] and (sections or P_FIG_LABEL.search(text, max(0, m.start() - 8), m.start()))
+        if n and n not in SUBJECT and (looks_given(n) or not doubtful):   # '그림 1-3 전기장' 은 이름이 아님
+            found.add(n)
     for m in P_LABEL.finditer(text):
         run = re.sub(r"[ \t]", "", m.group(1))
         found.add(_split(run, True) if run == m.group(1) else (run if _looks_name(run, False) else ""))

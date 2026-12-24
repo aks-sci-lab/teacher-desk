@@ -18,6 +18,7 @@ from . import foldersearch, privacynames
 TEXT_MAX = 60_000         # 한 파일에서 보는 글자 수
 ROWS = 5                  # 명단으로 볼 '번호 + 이름' 줄 수
 ROWS_NAMED = 3            # 파일 이름도 명단 같으면 이만큼만
+NAMELY = 0.4              # 가릴 명단으로 볼 '이름다운 이름' 비율(진짜 명단은 거의 1, 교과 낱말 목록은 0~0.2)
 GRID = 15                 # 번호 없이 이름만 늘어놓은 표
 NAME_STRONG = re.compile(
     r"명단|명부|출석부|좌석표|자리\s*배치|자기\s*소개서|(?:반|학급)\s*편성\s*(?:결과|자료|안|표|명)|분반\s*(?:결과|자료|표|명)|"
@@ -94,10 +95,13 @@ def roster(text, named=False):
 
 
 def roster_names(text):
-    """AI 로 보내는 글에서 명단 모양인 덩어리(빈 줄로 나뉜)의 이름 — 번호가 '1.0' 인 엑셀 명단도 가리게 (privacynames.mask)."""
+    """AI 로 보내는 글에서 명단 모양인 덩어리(빈 줄로 나뉜)의 이름 — 번호가 '1.0' 인 엑셀 명단도 가리게 (privacynames.mask).
+    '1. 전류 2. 전압 …' 같은 교과 낱말 목록도 같은 모양이라, 이름다운 글자로 된 것이 적으면(NAMELY 미만) 그것만 돌려줌."""
     out = set()
     for block in re.split(r"\n\s*\n", text or ""):
-        out |= roster(block)
+        found = roster(block)
+        real = {n for n in found if privacynames.looks_given(n)}
+        out |= found if len(real) >= NAMELY * len(found) else real - privacynames.SUBJECT
     return out
 
 
