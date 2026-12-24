@@ -3,7 +3,7 @@
 - GET  /api/lessons                      : 과목마다 반·차시·자료·반별 진도 (내 시간표 과목은 저절로 생김)
 - GET  /api/lessons/slots                : 시간표 칸에 띄울 '다음 차시' {'과목|반': …}
 - POST /api/lessons/courses              : 과목 더하기 {subj, classes, title}
-- PUT  /api/lessons/courses/<id>         : 이름·반 바꾸기 {title?, classes?}
+- PUT  /api/lessons/courses/<id>         : 이름·반 바꾸기 {title?, classes?} → {gone, back} 뺀 반·돌아온 반의 진도 체크 수
 - DELETE /api/lessons/courses/<id>
 - POST /api/lessons/courses/<id>/steps   : 차시 붙여 넣기 {text, after?} 또는 한 줄 {unit, title, after?}
 - PUT  /api/lessons/steps/<id>           : {unit?, title?}
@@ -74,8 +74,7 @@ def lessons_course_add(app, q, body):
 @api("PUT", r"/api/lessons/courses/(\d+)")
 def lessons_course_put(app, q, body, cid):
     lessons.ensure_schema(app.db)
-    _run(lessons.update_course, app.db, int(cid), title=body.get("title"), classes=body.get("classes"))
-    return {"ok": True}
+    return {"ok": True, **_run(lessons.update_course, app.db, int(cid), title=body.get("title"), classes=body.get("classes"))}
 
 
 @api("DELETE", r"/api/lessons/courses/(\d+)")

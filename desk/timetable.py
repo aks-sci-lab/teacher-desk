@@ -216,6 +216,8 @@ def week_state(tt, mon, swaps=()):
     lessons = {l["id"]: l for t in tt["teachers"] for l in t["lessons"].values()}
     end = mon + timedelta(days=6)
     for sw in swaps:
+        if sw.get("off"):   # 지금 시간표와 안 맞아 기록만 남긴 교체 (ttswaps.py)
+            continue
         moves = [m for m in sw["moves"] if mon.isoformat() <= m["from_date"] <= end.isoformat()]
         for m in moves:
             if cur.get(m["tid"], {}).get(m["from"], {}).get("id") == m["lesson"]:

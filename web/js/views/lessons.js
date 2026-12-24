@@ -203,7 +203,10 @@ function courseForm(anchor, c = null) {
     const classes = el('input', { value: (c?.classes || []).join(', '), placeholder: '반 (예: 2-1, 2-3)' });
     const save = guarded(async () => {
         const list = classes.value.split(/[,\s]+/).map(s => s.trim()).filter(Boolean);
-        if (c) await api.put(`/api/lessons/courses/${c.id}`, { title: title.value, classes: list });
+        if (c) {
+            const r = await api.put(`/api/lessons/courses/${c.id}`, { title: title.value, classes: list });
+            classToast(c, r);
+        }
         else {
             const r = await api.post('/api/lessons/courses', { subj: subj.value, title: title.value, classes: list });
             if (state) state.cid = r.id;
@@ -225,6 +228,18 @@ function courseForm(anchor, c = null) {
         el('div.row', del, el('span.spacer'), el('button.btn.small.primary', { type: 'submit' }, c ? '저장' : '만들기')));
     openPopover(anchor, { title: c ? '과목 바꾸기' : '과목 더하기', body: form, width: 340 });
     (c ? title : subj).focus();
+}
+
+// 반을 빼도 진도 체크는 서버에 남음(2026-12-24, desk/lessons.py update_course) — 뺀 것과 돌아온 것을 알려 줌
+function classToast(c, { gone, back }) {
+    const names = Object.keys(gone), left = names.filter(k => gone[k]), again = Object.keys(back);
+    const say = [names.length && `${names.join(', ')} 반을 뺐어요.${left.length ? ' 진도 체크는 남겨 두어서 반을 다시 적으면 돌아와요.' : ''}`,
+        again.length && `${again.join(', ')} 반의 진도 체크가 돌아왔어요.`].filter(Boolean).join(' ');
+    if (!say) return;
+    toast(say, 'info', 7000, names.length ? { action: { label: '되돌리기', onClick: guarded(async () => {
+        await api.put(`/api/lessons/courses/${c.id}`, { classes: c.classes });
+        load();
+    }) } } : {});
 }
 
 // ---------------------------------------------------------------- 고른 반: 다음 차시 한 줄

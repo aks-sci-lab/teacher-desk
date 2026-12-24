@@ -4,7 +4,7 @@ desk/api/__init__.py 의 MODULES 목록으로 불러 길(@api)을 등록합니�
 """
 
 from ..server import *  # noqa: F401,F403  공통 도우미(need·check_date·api 등)와 기능 모듈
-from .. import ttgroups
+from .. import ttgroups, ttswaps
 
 # ---- 내 시간표·수업 교체 ----
 def _tt(app):
@@ -22,7 +22,8 @@ def _tid(tt, value):
 
 @api("POST", "/api/timetable")
 def timetable_import(app, q, body):
-    """학교 시간표 엑셀(base64) 읽어 저장. 교체 기록은 새 시간표와 맞지 않을 수 있어 비움."""
+    """학교 시간표 엑셀(base64) 읽어 저장. 적어 둔 교체는 지우지 않고 새 시간표로 옮김(ttswaps.py).
+    답의 swap_check: 앞으로의 교체 가운데 그대로 옮긴 수(kept)와 안 맞는 것(off, 까닭과 함께)."""
     name = text_field(body.get("filename"), "파일 이름", 200, True)
     try:
         data = base64.b64decode(body.get("data") or "", validate=True)
@@ -38,20 +39,12 @@ def timetable_import(app, q, body):
     except timetable.TimetableError as e:
         raise ApiError(400, str(e))
     tt.update(file=name, sheets=sheets, at=now_str(), lock_words=words if words is not None else timetable.LOCK_WORDS)
-    app.db.set_meta("timetable", tt)
-    for sw in app.db.get_meta("timetable_swaps") or []:
-        for eid in sw.get("event_ids") or []:
-            app.db.execute("DELETE FROM events WHERE id = ?", (eid,))
-    app.db.set_meta("timetable_swaps", [])
-    me = timetable.find_teacher(tt, app.config["teacher_name"])
-    if me is not None:
-        app.db.set_meta("timetable_me", me)
-    else:
-        app.db.set_meta("timetable_me", None)
+    check = ttswaps.replace(app.db, app.config, tt)
     lessons = sum(len(t["lessons"]) for t in tt["teachers"])
     locked = sum(1 for t in tt["teachers"] for l in t["lessons"].values() if l["locked"])
-    app.db.log(f"시간표 불러옴: 교사 {len(tt['teachers'])}명, 수업 {lessons}개 (잠금 {locked}개)")
-    return timetable_get(app, q, {})
+    app.db.log(f"시간표 불러옴: 교사 {len(tt['teachers'])}명, 수업 {lessons}개 (잠금 {locked}개)"
+               + (f", 교체 {check['kept']}건 그대로·{len(check['off'])}건 안 맞음" if check["kept"] or check["off"] else ""))
+    return {**timetable_get(app, q, {}), "swap_check": check}
 
 
 def teacher_brief(t):
@@ -246,6 +239,7 @@ def timetable_swap_add(app, q, body):
     need(isinstance(moves, list) and 2 <= len(moves) <= 4, "교체 내용이 잘못되었습니다")
     swaps = app.db.get_meta("timetable_swaps") or []
     keys = {s["key"] for s in tt["slots"]}
+    base = ttswaps.bases(tt)
     clean = []
     for m in moves:
         need(isinstance(m, dict) and m.get("from") in keys and m.get("to") in keys, "교체 내용이 잘못되었습니다")
@@ -256,7 +250,7 @@ def timetable_swap_add(app, q, body):
         cur = timetable.week_state(tt, mon, swaps)[tid]
         need((cur.get(m["from"]) or {}).get("id") == m.get("lesson"), "시간표가 바뀌어 이 교체를 적용할 수 없습니다. 후보를 다시 찾아 주세요")
         l = cur[m["from"]]
-        clean.append({"tid": tid, "name": tt["teachers"][tid]["name"], "cls": l["cls"], "subj": l["subj"], "lesson": l["id"],
+        clean.append({"tid": tid, "name": tt["teachers"][tid]["name"], "cls": l["cls"], "subj": l["subj"], "lesson": l["id"], "base": base[l["id"]],
                       "from": m["from"], "to": m["to"], "from_date": fd, "to_date": td,
                       "from_label": timetable.slot_label(tt, m["from"], mon), "to_label": timetable.slot_label(tt, m["to"], mon)})
     me = app.db.get_meta("timetable_me")

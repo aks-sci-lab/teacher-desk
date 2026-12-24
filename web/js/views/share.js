@@ -5,6 +5,8 @@ import { api } from '../api.js';
 import { el, clear, toast, guarded, modal, download } from '../ui.js';
 import { loadState } from '../store.js';
 import { emit } from '../shell.js';
+import { askOldSwaps, keptText } from '../ttswaps.js';
+import { swapsChanged } from './timetable.js';
 import { createFileDropZone } from '../filedrag.js';
 
 const MAX_BYTES = 5 * 1024 * 1024;
@@ -83,11 +85,13 @@ export function openShareImport(onDone) {
                         await loadState();
                         emit('data-changed');
                         const label = k => pv.items.find(it => it.key === k)?.label || k;
-                        toast(res.applied.length
+                        toast((res.applied.length
                             ? `불러왔습니다: ${res.applied.map(label).join(', ')}` + (res.skipped.length ? ` (그대로 둔 것: ${res.skipped.map(label).join(', ')})` : '')
-                            : '바뀐 것이 없습니다 (이미 있는 값은 그대로 두었습니다)', 'info', 8000);
+                            : '바뀐 것이 없습니다 (이미 있는 값은 그대로 두었습니다)') + keptText(res.swap_check), 'info', 8000);
                         m.close();
+                        if (res.applied.includes('timetable')) await swapsChanged();   // 열어 둔 시간표도 새것으로
                         onDone?.(res);
+                        askOldSwaps(res.swap_check, swapsChanged);
                     } finally {
                         ev.target.disabled = false;
                     }
