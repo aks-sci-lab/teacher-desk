@@ -53,3 +53,8 @@ export function inside({ x, y, w }) {
     const width = Math.min(Math.max(w, 80), 1920);
     return { x: Math.round(Math.min(Math.max(x, 0), 1920 - width)), y: Math.round(Math.min(Math.max(y, 0), 1040)), w: Math.round(width) };
 }
+
+const flat = s => String(s || '').replace(/[\s{}$\\]/g, '');
+const wordsOf = s => [s.title, s.eye, s.note, ...s.cols.flat().flatMap(x => [x.text, x.tex, x.say, x.ref, x.no, x.bubble?.text, ...(x.items || []), ...[x.head].flat(), ...(x.rows || []).flat()])].filter(Boolean).map(flat).join('\n');
+// 낱말이나 기호가 든 장들(교과서 밖 장은 빼고)
+export const pagesWith = (slides, word) => (flat(word) ? slides.filter(s => !s.beyond && wordsOf(s).includes(flat(word))).map(s => s.id) : []);

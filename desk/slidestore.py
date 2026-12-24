@@ -24,6 +24,7 @@ UNDO_KIND = "slides"
 PUT_IMAGE, EDIT = "그림 넣기", "고치기"
 MAX_FILES, MAX_JSON, MAX_IMG, MAX_TOTAL = 300, 5 * 1024 * 1024, 20 * 1024 * 1024, 150 * 1024 * 1024
 DOC_NAME = "원고.json"
+ASK_NAME = "부탁.md"           # 그림에 단 의견(desk/slidenotes.py). Claude 에게 묶음째 주고 부탁함
 TYPES = {"png": "image/png", "jpg": "image/jpeg", "gif": "image/gif", "webp": "image/webp", "svg": "image/svg+xml"}
 STORED = re.compile(r"[0-9a-f]{16}\.(png|jpg|gif|webp|svg)")
 
@@ -289,7 +290,7 @@ def delete(db, data_dir, sid):
     with db.lock:
         row = _row(db, sid)
         old = db.query("SELECT * FROM lesson_slide_revs WHERE slide_id = ? ORDER BY rev", (row["id"],))
-        token = undo.stash(db, UNDO_KIND, {"slides": row, "revs": old})
+        token = undo.stash(db, UNDO_KIND, {"slides": row, "revs": old, "notes": db.query("SELECT * FROM lesson_slide_notes WHERE slide_id = ?", (row["id"],))})
         db.execute("DELETE FROM lesson_slides WHERE id = ?", (row["id"],))
         # 되돌리기 기간이 지난 원고의 그림 폴더 치우기
         alive = {str(r["id"]) for r in db.query("SELECT id FROM lesson_slides")}
@@ -310,7 +311,7 @@ def undelete(db, data):
     if step is not None and (not db.one("SELECT id FROM lesson_steps WHERE id = ?", (step,))
                              or db.one("SELECT id FROM lesson_slides WHERE step_id = ?", (step,))):
         row["step_id"] = None   # 그사이 차시가 없어졌거나 새 원고가 붙음 → '차시 없는 슬라이드' 로
-    for table, rows in (("lesson_slides", [row]), ("lesson_slide_revs", data["revs"])):
+    for table, rows in (("lesson_slides", [row]), ("lesson_slide_revs", data["revs"]), ("lesson_slide_notes", [{k: v for k, v in r.items() if k != "id"} for r in data.get("notes") or []])):
         for r in rows:
             db.execute(f"INSERT INTO {table}({', '.join(r)}) VALUES({', '.join('?' * len(r))})", list(r.values()))
 
@@ -364,7 +365,7 @@ def read_bundle(raw):
             short = n[len(prefix):] if n.startswith(prefix) else None
             if short in want:
                 files[short] = safezip.read(z, i, SlideError, MAX_IMG)
-            elif n != docs[0]:
+            elif n != docs[0] and n.split("/")[-1] != ASK_NAME:
                 files.setdefault(None, []).append(n)
     except (zipfile.BadZipFile, NotImplementedError, RuntimeError, OSError, EOFError, zlib.error):
         raise SlideError("ZIP 파일을 풀지 못했어요. 암호가 걸렸거나 깨져 있어요")
@@ -374,8 +375,8 @@ def read_bundle(raw):
     return doc, files, said
 
 
-def bundle(db, data_dir, sid, plain=False):
-    """원고.json + img/ 를 넣은 ZIP 바이트. plain: 교과서에서 자른 그림은 빼고(다른 선생님께 줄 때). 자른 자리(cut)는 남아 같은 교과서로 다시 자를 수 있음."""
+def bundle(db, data_dir, sid, plain=False, ask=""):
+    """원고.json + img/ 를 넣은 ZIP 바이트. plain: 교과서에서 자른 그림은 빼고(다른 선생님께 줄 때). 자른 자리(cut)는 남아 같은 교과서로 다시 자를 수 있음. ask: 부탁.md 에 적을 글."""
     row = _row(db, sid)
     doc = named(view(row), data_dir)["doc"]
     for x in (x for s in doc["slides"] for col in s["cols"] for x in col if plain and x.get("cut")):
@@ -383,6 +384,8 @@ def bundle(db, data_dir, sid, plain=False):
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
         z.writestr(DOC_NAME, json.dumps(doc, ensure_ascii=False, indent=1))
+        if ask:
+            z.writestr(ASK_NAME, ask)
         for name in sorted(lessonslides.images(doc)):
             p = _dir(data_dir, row["id"]) / name
             if p.is_file():

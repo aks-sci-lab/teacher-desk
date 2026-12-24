@@ -1,0 +1,344 @@
+"""슬라이드에 의견 달아 고치기 (PR 4, 2026-12-24 선생님 "웹앱에서도 슬라이드에 의견을 붙이면서 수정하게 할 수 있어?").
+
+의견을 달고 [AI 에게 보내기] → 한 장의 의견을 한 번에 물음 → 답과 고침 목록 → 화면에서 전과 후를 보고 [적용].
+- 저절로 바꾸지 않음. 답은 표 lesson_slide_answers 에 두고 선생님이 고른 고침만 새 판으로(desk/slideedit.py 의 ops, ↶ 로 되돌림).
+- 누른 곳을 고친 것과 새로 넣은 것은 켜 두고, 같은 장의 다른 곳을 고친 것은 꺼 둠. AI 가 '안 고치면 틀린다'고 까닭을 댄 것만 켜 둠.
+- 다른 장은 못 바꿈(newSlide 로 바로 뒤에 새 장만). 교과서 밖 장은 출처와 맞춰 둔 글이라 AI 가 고치지 않음.
+- 그림에 단 의견은 AI 에 묻지 않고(앱의 AI 는 그림을 못 그림) 부탁 목록에 담아 원고 묶음의 부탁.md 로 나감.
+- 그사이 그 장이 바뀌었으면 답을 쓰지 않고 다시 묻게 함. 의견과 답은 기록(log)에 남기지 않음.
+"""
+import copy
+import json
+import logging
+import re
+import threading
+import time
+
+from . import ai, bookread, lessonslides, slidedraft, slideedit, slideprompt, slidestore
+from .lessonslides import SlideError
+
+MAX_TEXT, MAX_NOTES, MAX_BOOK = 1000, 200, 20000
+NAMES = {"text": "글", "label": "작은 설명", "list": "목록", "card": "카드", "eq": "식", "fig": "그림", "table": "표"}
+FIELDS = {"title": "제목", "eye": "머리줄", "note": "메모"}
+AS_IS = {"id", "t", "kind", "tex", "no", "of", "calc", "unit", "ref", "op", "before", "why"}   # 글이 아닌 칸: $ 로 감싸지 않음
+CUT = "답이 길어서 중간에 끊겼어요. 의견을 나눠 다시 보내 주세요"
+OLD = "의견을 보낸 뒤에 이 장이 바뀌었어요. 다시 보내 주세요"
+
+
+def _doc(db, sid):
+    return json.loads(slidestore._row(db, sid)["doc"])
+
+
+def _items(s):
+    return [x for c in s["cols"] for x in c]
+
+
+# ---------------------------------------------------------------- 의견
+def add(db, sid, pages, item, text):
+    """pages: 의견을 달 장들. 여러 장이면 장 전체에 단 의견으로(항목 번호는 한 장의 것)."""
+    text = text.strip()[:MAX_TEXT] if isinstance(text, str) else ""
+    if not text:
+        raise SlideError("의견을 적어 주세요")
+    if not pages or not isinstance(pages, list) or not all(isinstance(p, str) for p in pages):
+        raise SlideError("의견을 달 장을 골라 주세요")
+    doc, item, rows = _doc(db, sid), item if len(pages) == 1 else "", []
+    for page in dict.fromkeys(pages):
+        s = doc["slides"][slideedit._index(doc, page)]
+        if s.get("beyond"):
+            raise SlideError("교과서 밖 추천 장은 출처와 맞춰 둔 글이라 AI 가 고치지 않아요. 직접 눌러 고쳐 주세요")
+        x = next((x for x in _items(s) if x["id"] == item), None)
+        if item and not x:
+            raise SlideError("그 항목이 없어졌어요. 창을 다시 열어 주세요")
+        rows.append((sid, page, item or "", text, "list" if x and x["t"] == "fig" else "open"))
+    if db.one("SELECT COUNT(*) n FROM lesson_slide_notes WHERE slide_id = ?", (sid,))["n"] + len(rows) > MAX_NOTES:
+        raise SlideError(f"의견은 {MAX_NOTES}개까지 달 수 있어요")
+    with db.lock:
+        for r in rows:
+            db.execute("INSERT INTO lesson_slide_notes(slide_id, page, item, text, state) VALUES(?, ?, ?, ?, ?)", r)
+
+
+def drop(db, sid, note):
+    db.execute("DELETE FROM lesson_slide_notes WHERE id = ? AND slide_id = ?", (note, sid))
+
+
+def wish(db, sid):
+    """그림에 단 의견 → 부탁.md 의 글. 없으면 ''."""
+    doc, out = _doc(db, sid), []
+    rows = db.query("SELECT * FROM lesson_slide_notes WHERE slide_id = ? AND state = 'list' ORDER BY id", (sid,))
+    for i, s in enumerate(doc["slides"], 1):
+        for r in (r for r in rows if r["page"] == s["id"]):
+            x = next((x for x in _items(s) if x["id"] == r["item"]), {})
+            out.append(f"- {i}장 '{s['title']}', {' '.join(t for t in (x.get('ref'), x.get('say')) if t) or '그림'} (장 {s['id']}, 항목 {r['item']}): {r['text']}")
+    return "\n".join(["# 그림 부탁", "", "이 묶음의 원고.json 에서 아래 그림을 만들거나 고쳐, 같은 모양의 묶음으로 돌려주세요.", "", *out, ""]) if out else ""
+
+
+# ---------------------------------------------------------------- AI 의 고침 → 원고
+def _neat(v, key=""):
+    if isinstance(v, str):
+        return v if key in AS_IS else slidedraft._wrap(v)[0]
+    if isinstance(v, list):
+        return [_neat(x, key) for x in v]
+    return {k: _neat(x, k) for k, x in v.items()} if isinstance(v, dict) else v
+
+
+def _item(v):
+    """AI 가 쓴 새 항목에서 받을 칸만."""
+    if not isinstance(v, dict) or v.get("t") not in lessonslides.ITEM_KEYS:
+        return None
+    return {k: x for k, x in v.items() if k == "t" or k in slideedit._fields(v["t"]) - {"at"}}
+
+
+def read_ops(raw, s):
+    """AI 의 ops → 이 장에 쓸 수 있는 것만 다듬어서. 못 쓰는 것은 버림(없는 항목, 모르는 칸, 다른 장)."""
+    have, out, gone = {x["id"]: x for x in _items(s)}, [], set()   # gone: 지우거나 새 장으로 옮긴 항목(두 번은 못 함)
+    for op in raw[:40]:
+        op = _neat(op)
+        if not isinstance(op, dict):
+            continue
+        kind, v, iid = op.get("op"), op.get("value"), op.get("id") or ""
+        if iid and iid not in have or op.get("before") and op["before"] not in have:
+            continue
+        got = {"op": kind, "slide": s["id"], "need": op.get("need") is True and bool(op.get("why")), "why": str(op.get("why") or "")[:200]}
+        if kind == "set" and isinstance(v, dict):
+            allow = slideedit._fields(have[iid]["t"]) - {"at"} if iid else set(FIELDS)
+            v = {k: x for k, x in v.items() if k in allow and (have[iid] if iid else s).get(k) != x}
+            if have.get(iid, {}).get("bubble", {}).get("at") and isinstance(v.get("bubble"), dict):
+                v["bubble"] = {**v["bubble"], "at": have[iid]["bubble"]["at"]}   # 손으로 놓은 말풍선 자리는 그대로
+            if v:
+                out.append({**got, "id": iid, "value": v})
+        elif kind == "del" and iid and iid not in gone:
+            gone.add(iid)
+            out.append({**got, "id": iid})
+        elif kind == "move" and iid and type(op.get("col")) is int:
+            out.append({**got, "id": iid, "col": op["col"], "before": op.get("before")})
+        elif kind == "add" and type(op.get("col")) is int and _item(v):
+            out.append({**got, "col": op["col"], "before": op.get("before"), "value": _item(v)})
+        elif kind == "newSlide" and isinstance(v, dict) and isinstance(v.get("cols"), list):
+            cols = [[x if set(x) == {"id"} and x["id"] in have and x["id"] not in gone else _item(x) for x in c if isinstance(x, dict)] for c in v["cols"] if isinstance(c, list)]
+            cols = [c for c in ([x for x in c if x] for c in cols) if c]
+            moved = [x["id"] for c in cols for x in c if set(x) == {"id"}]
+            if cols and len(moved) == len(set(moved)):
+                gone.update(moved)
+                out.append({**got, "value": {**{k: v[k] for k in ("title", "eye", "note", "kind") if isinstance(v.get(k), str)}, "cols": cols}})
+    return out
+
+
+def _is_on(op, asked):
+    """처음에 켜 둘지. asked: 의견을 단 항목 번호들('' 이면 장 전체)."""
+    return op["need"] or op["op"] in ("add", "newSlide") or "" in asked or op.get("id") in asked
+
+
+def _say(op, s):
+    x = next((x for x in _items(s) if x["id"] == op.get("id")), None)
+    name = NAMES[x["t"]] if x else ""
+    if op["op"] == "set":
+        return f"{name} 고치기" if x else f"{'·'.join(FIELDS[k] for k in op['value'])} 고치기"
+    return {"del": f"{name} 지우기", "move": f"{name} 옮기기", "add": f"{NAMES.get(op.get('value', {}).get('t'), '')} 넣기", "newSlide": "뒤에 새 장 만들기"}[op["op"]]
+
+
+def _new_slide(doc, page, at, v):
+    s = doc["slides"][slideedit._index(doc, page)]
+    cols = []
+    for c in v["cols"]:
+        cols.append([])
+        for x in c:
+            if set(x) == {"id"}:
+                col, i = slideedit._find(s, x["id"])
+                cols[-1].append(col.pop(i))
+            else:
+                cols[-1].append({"step": 0, **x, "id": ""})
+    doc["slides"].insert(at, {"id": "", "kind": "explain", "title": "", "eye": s.get("eye") or "", "note": "", "sec": s.get("sec") or "", **{k: x for k, x in v.items() if k != "cols"}, "cols": cols})
+
+
+def _ranks(s):
+    """1.5 처럼 사이에 넣은 차례를 0, 1, 2 … 로."""
+    num = lambda x: x["step"] if type(x.get("step")) in (int, float) else 0
+    rank = {n: i for i, n in enumerate(sorted({num(x) for x in _items(s)}))}
+    for x in _items(s):
+        x["step"] = rank[num(x)]
+
+
+def applied(doc, page, ops):
+    """고른 고침을 적용한 원고와, 그 장에서 나온 장 수(새 장까지)."""
+    doc, n = copy.deepcopy(doc), 1
+    i = slideedit._index(doc, page)
+    for op in sorted(ops, key=lambda o: o["op"] in ("del", "newSlide")):   # 지우거나 옮겨 갈 항목 앞에 넣는 것부터
+        if op["op"] == "newSlide":
+            _new_slide(doc, page, i + n, op["value"])
+            n += 1
+        else:
+            slideedit.apply(doc, [op])
+    for s in doc["slides"][i:i + n]:
+        _ranks(s)
+    return lessonslides.check(doc)[0], n
+
+
+# ---------------------------------------------------------------- 답
+def _answer(db, sid, page):
+    r = db.one("SELECT * FROM lesson_slide_answers WHERE slide_id = ? AND page = ?", (sid, page))
+    if not r:
+        raise SlideError("그 답이 없어졌어요. 의견을 다시 보내 주세요")
+    return {**r, "base": json.loads(r["base"]), "ops": json.loads(r["ops"]), "notes": json.loads(r["notes"])}
+
+
+def _picked(db, doc, sid, page, pick):
+    a = _answer(db, sid, page)
+    if doc["slides"][slideedit._index(doc, page)] != a["base"]:
+        raise SlideError(OLD)
+    if not (isinstance(pick, list) and all(type(i) is int and 0 <= i < len(a["ops"]) for i in pick)):
+        raise SlideError("고친 것 고르기가 잘못되었어요")
+    return a, [op for i, op in enumerate(a["ops"]) if i in pick]
+
+
+def look(db, sid, page, pick):
+    """저장하지 않은 '후' 모습 → 그 장(과 새 장)들."""
+    doc = _doc(db, sid)
+    _, ops = _picked(db, doc, sid, page, pick)
+    i = slideedit._index(doc, page)
+    out, n = applied(doc, page, ops)
+    return out["slides"][i:i + n]
+
+
+def use(db, data_dir, sid, page, pick, rev):
+    """고른 고침을 새 판으로 하고, 물었던 의견은 끝난 것으로."""
+    with db.lock:
+        row = slidestore._row(db, sid)
+        slidestore._check_rev(row, rev)
+        doc = json.loads(row["doc"])
+        a, ops = _picked(db, doc, sid, page, pick)
+        new = applied(doc, page, ops)[0]
+        got = slidestore.save(db, data_dir, row, new, "의견대로 고치기") if new != doc else slidestore.view(row)
+        close(db, sid, page, a["notes"])
+        return got
+
+
+def close(db, sid, page, notes=None):
+    """답을 거둠. notes: 끝난 의견(주지 않으면 의견은 남음)."""
+    with db.lock:
+        db.execute("DELETE FROM lesson_slide_answers WHERE slide_id = ? AND page = ?", (sid, page))
+        for n in notes or []:
+            drop(db, sid, n)
+
+
+def seen(db, sid, page):
+    """고칠 것이 없는 답을 읽음."""
+    close(db, sid, page, _answer(db, sid, page)["notes"])
+
+
+def view(db, config, sid):
+    doc = _doc(db, sid)
+    pages = {s["id"]: s for s in doc["slides"]}
+    notes = [r for r in db.query("SELECT id, page, item, text, state FROM lesson_slide_notes WHERE slide_id = ? ORDER BY id", (sid,)) if r["page"] in pages]
+    item = {r["id"]: r["item"] for r in notes}
+    answers = {}
+    for r in db.query("SELECT page FROM lesson_slide_answers WHERE slide_id = ?", (sid,)):
+        if r["page"] in pages:
+            a = _answer(db, sid, r["page"])
+            asked = {item[n] for n in a["notes"] if n in item}
+            answers[r["page"]] = {"reply": a["reply"], "old": pages[r["page"]] != a["base"], "notes": a["notes"],
+                                  "changes": [{"say": _say(op, a["base"]), "why": op["why"], "on": _is_on(op, asked)} for op in a["ops"]]}
+    return {"notes": notes, "answers": answers, "ai": slidedraft.who(config), **asker(db, config).status(sid)}
+
+
+# ---------------------------------------------------------------- 묻기 (뒤에서 하나씩)
+def _book(db, config, step, s):
+    """이 장이 쓴 교과서 쪽의 글 [(찍힌 번호, 글)]. 문제를 가린 쪽은 보내지 않음."""
+    try:
+        v = slidedraft.view(db, config, step) if step else {}
+        if not v.get("book"):
+            return []
+        hid = {c["page"] for c in v["covers"]}
+        nums = {x["page"] for x in _items(s) if x.get("page") is not None}
+        for a, b in re.findall(r"(\d+)(?:\s*[~∼–-]\s*(\d+))?\s*쪽", s.get("eye") or ""):
+            nums |= set(range(int(a), min(int(b or a), int(a) + 9) + 1))
+        want = [(p, no) for u in v["units"] if u["level"] != "skip" for p, no in zip(u["pages"], u["nos"]) if p not in hid]
+        pages = [p for p, no in want if no in nums] or [p for p, _ in want if slidedraft._of(s["id"], [p])]
+        out, left = [], MAX_BOOK
+        for p, no, text in bookread.page_texts(config.data_dir, v["book"], pages[:6]):
+            out.append((no or f"PDF {p}", text[:left]))
+            left -= len(out[-1][1])
+        return out
+    except (SlideError, bookread.BookError):   # 교과서가 없어도 원고만으로 물음
+        return []
+
+
+class Asker:
+    """앱마다 하나. 물을 장들을 차례로."""
+
+    def __init__(self, db, config):
+        self.db, self.config, self.lock = db, config, threading.Lock()
+        self.wait, self.now, self.thread, self.errors = [], None, None, {}
+
+    def put(self, sid, page):
+        why = slidedraft.who(self.config)["why"]
+        if why:
+            raise SlideError(why)
+        slideedit._index(_doc(self.db, sid), page)
+        if not self.db.one("SELECT id FROM lesson_slide_notes WHERE slide_id = ? AND page = ? AND state = 'open'", (sid, page)):
+            raise SlideError("보낼 의견이 없어요")
+        with self.lock:
+            self.errors.pop((sid, page), None)
+            if (sid, page) not in self.wait and (not self.now or self.now[:2] != (sid, page)):
+                self.wait.append((sid, page))
+            if not self.thread:
+                self.thread = threading.Thread(target=self._run, name="slide-notes", daemon=True)
+                self.thread.start()
+
+    def status(self, sid):
+        with self.lock:
+            now = self.now if self.now and self.now[0] == sid else None
+            return {"asking": {**({now[1]: int(time.monotonic() - now[2])} if now else {}), **{p: -1 for s, p in self.wait if s == sid}},   # 초. -1 은 차례를 기다림
+                    "errors": {p: t for (s, p), t in self.errors.items() if s == sid}}
+
+    def _run(self):
+        while True:
+            with self.lock:
+                if not self.wait:
+                    self.now = self.thread = None
+                    return
+                sid, page = self.wait.pop(0)
+                self.now = (sid, page, time.monotonic())
+            try:
+                self._one(sid, page)
+            except Exception as e:   # noqa: BLE001 — 한 장이 안 돼도 앱은 계속, 까닭은 화면에
+                known = isinstance(e, (ai.AIError, SlideError))
+                if not known:
+                    logging.getLogger(__name__).exception("의견 묻기 오류")
+                with self.lock:
+                    self.errors[(sid, page)] = CUT if isinstance(e, slidedraft.DraftCut) else str(e) if known else "답을 받다가 문제가 생겼어요. 다시 보내 주세요"
+
+    def _one(self, sid, page):
+        db, row = self.db, slidestore._row(self.db, sid)
+        doc = json.loads(row["doc"])
+        s = doc["slides"][slideedit._index(doc, page)]
+        notes = db.query("SELECT id, item, text FROM lesson_slide_notes WHERE slide_id = ? AND page = ? AND state = 'open' ORDER BY id", (sid, page))
+        if not notes:
+            return
+        core = lessonslides.core(doc)["slides"]   # 교과서 밖 장은 제목도 보내지 않음
+        i = next(i for i, x in enumerate(core) if x["id"] == page)
+        near = lambda k: core[k]["title"] if 0 <= k < len(core) else ""
+        lean = {**s, "cols": [[{k: v for k, v in x.items() if k not in ("src", "cut", "alt", "at")} for x in c] for c in s["cols"]]}
+        step = db.one("SELECT s.title, COALESCE(NULLIF(c.title, ''), c.subj) course FROM lesson_steps s JOIN lesson_courses c ON c.id = s.course_id WHERE s.id = ?", (row["step_id"],)) or {}
+        prompt = slideprompt.notes(
+            course=step.get("course"), lesson=step.get("title") or doc["title"], before=near(i - 1), after=near(i + 1), slide_json=json.dumps(lean, ensure_ascii=False),
+            said=[(n["item"], n["text"]) for n in notes], symbols=doc["symbols"][-80:], rules=doc["rules"],
+            skip=[f"{x['page'] or '?'}쪽 {x['no']}번" for x in doc["skip"] if x["no"]], pages=_book(db, self.config, row["step_id"], s))
+        got = slidedraft.loads(slidedraft.ask(db, self.config, prompt, slideprompt.rules(step.get("course"))), "ops")
+        ops, reply = read_ops(got["ops"], s), str(got.get("reply") or "")[:1500]
+        if got["ops"] and not ops:
+            raise SlideError("AI 의 답을 이 장에 쓸 수 없어요. 의견을 조금 더 자세히 적어 다시 보내 주세요")
+        with db.lock:
+            slidestore._row(db, sid)
+            db.execute("INSERT OR REPLACE INTO lesson_slide_answers(slide_id, page, base, notes, reply, ops) VALUES(?, ?, ?, ?, ?, ?)",
+                       (sid, page, json.dumps(s, ensure_ascii=False), json.dumps([n["id"] for n in notes]), reply, json.dumps(ops, ensure_ascii=False)))
+
+
+_ASKERS, _LOCK = {}, threading.Lock()
+
+
+def asker(db, config):
+    with _LOCK:
+        got = _ASKERS.get(str(config.data_dir))
+        if not got or got.db is not db:
+            got = _ASKERS[str(config.data_dir)] = Asker(db, config)
+        return got

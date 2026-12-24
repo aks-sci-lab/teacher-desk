@@ -11,7 +11,7 @@ import { isHole } from './cutmath.js';
 
 const NEW = 'new', KEEP = 60, SLIDE = 'text/x-td-slide';
 const KINDS = [['text', '글'], ['label', '작은 설명'], ['eq', '식'], ['card', '카드'], ['list', '목록'], ['table', '표'], ['fig', '그림 자리']];
-const NAME = Object.fromEntries(KINDS);
+export const NAME = Object.fromEntries(KINDS);
 const BLANK = { text: { text: '' }, label: { text: '' }, eq: { tex: '' }, card: { head: '', text: '' }, list: { items: [] }, table: { head: ['', ''], rows: [['', ''], ['', '']] }, fig: { say: '그림' } };
 const FAR = ['text', 'label', 'list', 'card'];   // 교과서 밖 장은 글만 (desk/lessonslides.py BEYOND_ITEMS)
 const TEX = [['분수', '\\frac{', '}{}'], ['위 첨자', '^{', '}'], ['아래 첨자', '_{', '}'], ['√', '\\sqrt{', '}'], ['×', '\\times ', ''], ['·', '\\cdot ', ''], ['Δ', '\\Delta ', ''], ['π', '\\pi ', '']];
@@ -170,7 +170,7 @@ export class Edit {
         if (!d || !d.id) return;
         const dx = e.clientX - d.x, dy = e.clientY - d.y;
         if (!d.on) {
-            if (Math.hypot(dx, dy) < 6 || this.win.crop.open) return;
+            if (Math.hypot(dx, dy) < 6 || this.win.crop.open || this.win.notes.look) return;
             const x = this.find(d.id), n = this.node(d.id);
             if (!x || !n) return;
             closePopover();
@@ -215,6 +215,7 @@ export class Edit {
         await this.wait;   // 앞에서 고친 것이 저장된 뒤의 모습에서 엶
         if (win.closed || !win.data) return;
         const x = d.id && this.find(d.id);
+        if (win.notes.open) return win.notes.pick(x?.id);   // 의견 칸이 열려 있으면 누른 것이 의견 달 곳
         if (x?.t === 'fig' && (win.crop.open || isHole(x, win.pic))) return win.fill(x.id);
         if (win.crop.open) return;
         if (x) return this.openItem(x);
@@ -294,6 +295,7 @@ export class Edit {
                 at < slide.cols.length - 1 || (slide.cols.length < MAX_COLS && slide.cols[at].length > 1) ? tool('chev-right', at < slide.cols.length - 1 ? '오른쪽 단' : '새 단으로', () => act([...ops(), { op: 'move', slide: slide.id, id, col: at + 1 }])) : null,
                 tool('plus', '아래에 넣기', () => { closePopover(); this.wait.then(() => { const c = this.slide().cols[at] || [], i = c.findIndex(n => n.id === id); this.kindMenu(this.node(id), { col: at, before: c[i + 1]?.id || null }); }); }),
                 !far && pair() ? tool('split', '여기부터 새 장', () => act([{ op: 'split', slide: slide.id, pair: pair() }]), '이 항목과 그 뒤에 나오는 것을 다음 장으로') : null,
+                far ? null : tool('ai', 'AI 에게 의견', () => { const list = ops(); act(list.length ? list : null); this.wait.then(() => this.win.notes.show(id)); }, '이 항목에 의견을 달아 AI 가 고치게'),
                 tool('trash', '지우기', () => { act([{ op: 'del', slide: slide.id, id }]); this.gone(`${NAME[x.t]} 하나를 지웠어요`); })));
         const anchor = () => this.node(id) || this.win.big;
         if (fresh) this.win.showBig(base());
@@ -413,6 +415,7 @@ export class Edit {
         const row = (name, label, ok, run) => el('button.btn', { type: 'button', disabled: !ok, onclick: () => { closePopover(); run(); } }, icon(name), label);
         openPopover(anchor, { title: `${i + 1}장`, width: 240, body: el('div.sl-pick',
             row('merge', '앞 장과 합치기', i > 0 && !s.beyond && !slides[i - 1].beyond, () => { this.save([{ op: 'merge', slide: id }], i - 1); this.gone('두 장을 합쳤어요'); }),
+            row('ai', '이 장에 의견', !s.beyond, () => { this.win.go(i); this.win.notes.show(); }),
             row('plus', '뒤에 빈 장 넣기', true, () => this.save([{ op: 'addSlide', after: id }], i + 1)),
             row('copy', '복제', true, () => this.save([{ op: 'copySlide', slide: id }], i + 1)),
             row('trash', '이 장 지우기', slides.length > 1, () => { this.save([{ op: 'delSlide', slide: id }], Math.max(0, this.win.at - (i < this.win.at ? 1 : 0))); this.gone(`${i + 1}장을 지웠어요`); })) });
