@@ -7,10 +7,10 @@ import { editDialog } from '../edkit/dialog.js';
 import { colLetter, keepsText } from './xlsxcalc.js';
 import { baseXf } from './xlsxfmt.js';
 import { shiftFormula } from './xlsxref.js';
-import { compareCells, sortOrder, currentRegion, looksLikeHeader, sortBlocker } from './xlsxsortcalc.js';
+import { compareCells, sortOrder, currentRegion, looksLikeHeader, sortBlocker, dropTail } from './xlsxsortcalc.js';
 
 // ── 정렬 하기 ───────────────────────────────────────────────────────────
-function sortRange(ed, b, keyCol, desc, header) {
+function sortRange(ed, b, keyCol, desc, header, tail = 0) {
     ed.focusGrid?.({ preventScroll: true });   // 왼쪽 막대에서 눌러도 바로 Ctrl+Z 가 되게
     const sh = ed.sheet(), why = sortBlocker(sh, b, (r, c) => ed.isLocked(r, c));
     if (why) return toast(why, 'error', 4000);
@@ -47,7 +47,7 @@ function sortRange(ed, b, keyCol, desc, header) {
     ed.pushUndo({ kind: 'multi', items: [{ kind: 'cells', entries: cells }, { kind: 'fmt', prev }] });
     ed.renderGrid(); ed.refreshFormulaCells(); ed.markDirty();
     ed.selectRange(b.r1, b.c1, b.r2, b.c2);
-    toast(`${colLetter(keyCol)}열 ${desc ? '내림차순' : '오름차순'}으로 ${order.length}줄을 정렬했어요 (Ctrl+Z 로 되돌리기)`);
+    toast(`${colLetter(keyCol)}열 ${desc ? '내림차순' : '오름차순'}으로 ${order.length}줄을 정렬했어요 (Ctrl+Z 로 되돌리기)${tail ? `. 아래 합계·평균 ${tail}줄은 그대로 두었어요` : ''}`);
 }
 
 // 범위: 여러 칸을 골랐으면 그대로, 한 칸이면 이어진 자료 덩어리. 덩어리 위쪽의 병합된 제목 줄('성적 일람표')은 뺌
@@ -63,13 +63,13 @@ function rangeFor(ed) {
 // 왼쪽 막대 [↑ 오름차순]·[↓ 내림차순]: 고른 칸의 열을 기준으로 이어진 자료 전체(머리글은 알아서)
 export function quickSort(ed, desc) {
     if (ed.viewing) return ed.viewHint();
-    const b = rangeFor(ed), sh = ed.sheet();
-    sortRange(ed, b, Math.min(Math.max(ed.sel.c, b.c1), b.c2), desc, looksLikeHeader(sh, b));
+    const sh = ed.sheet(), all = rangeFor(ed), b = dropTail(sh, all);
+    sortRange(ed, b, Math.min(Math.max(ed.sel.c, b.c1), b.c2), desc, looksLikeHeader(sh, b), all.r2 - b.r2);
 }
 
 export function openSort(ed) {
     if (ed.viewing) return ed.viewHint();
-    const sh = ed.sheet(), b = rangeFor(ed);
+    const sh = ed.sheet(), whole = rangeFor(ed), b = dropTail(sh, whole), tail = whole.r2 - b.r2;
     const head = el('input', { type: 'checkbox', checked: looksLikeHeader(sh, b) });
     const keySel = el('select');
     const fill = () => {
@@ -83,9 +83,9 @@ export function openSort(ed) {
     const row = (label, x) => el('label.xlsx-dlg-row', el('span.xlsx-dlg-lbl', label), x);
     // D3: 한글 편집기와 같은 공통 창 (아래 [취소][정렬하기])
     editDialog({ title: '정렬', okLabel: '정렬하기', back: () => ed.keyIn || ed.gridWrap, focus: keySel,
-        body: [el('p.small.muted', `범위 ${colLetter(b.c1)}${b.r1 + 1}:${colLetter(b.c2)}${b.r2 + 1} (${b.r2 - b.r1 + 1}줄) — 줄째로 옮겨요`),
+        body: [el('p.small.muted', `범위 ${colLetter(b.c1)}${b.r1 + 1}:${colLetter(b.c2)}${b.r2 + 1} (${b.r2 - b.r1 + 1}줄) — 줄째로 옮겨요${tail ? `. 아래 합계·평균 ${tail}줄은 그대로 둬요` : ''}`),
             row('기준', keySel), row('차례', desc), el('label', head, ' 첫 줄은 머리글 (정렬하지 않음)')],
-        ok: () => { sortRange(ed, b, Number(keySel.value), !!desc.value, head.checked); } });
+        ok: () => { sortRange(ed, b, Number(keySel.value), !!desc.value, head.checked, tail); } });
 }
 
 // ── 필터 (보기만, 저장 안 함) ───────────────────────────────────────────

@@ -17,7 +17,7 @@ import { renderGrid, renderBody, scrollToCell, watchColumnSnap, measureRows } fr
 import { effStyle, formatValue, asDateText, styleClass, fmtDiffs, snapshotFmt, parseInput, applyFmt, timeText, timeInput } from './xlsxfmt.js';
 import { attachFormulaHelp, formulaKeys, clearRefMarks } from './xlsxfx.js';
 import { layoutSnap, snapshotLayout, layoutDiffs, afterResize } from './xlsxlayout.js';
-import { onGridKey, onPaste, copyRange, cutRange, historyStep, setupGridExtras, placeGridExtras, editKeys, resetKeyIn, arrowAfterIme, growSheet, xlsxSaveKey } from './xlsxkeys.js';
+import { onGridKey, onPaste, copyRange, cutRange, historyStep, setupGridExtras, placeGridExtras, editKeys, resetKeyIn, arrowAfterIme, growSheet, xlsxSaveKey, backToGrid } from './xlsxkeys.js';
 
 import { printKeyAnywhere } from './docprint.js';
 import { openXlsxPrint } from './xlsxprint.js';
@@ -116,6 +116,7 @@ class XlsxEditor {
         this.wrap = el(`div.hwp-wrap.xlsx-wrap.${barPlace()}${barFolded() ? '.fold' : ''}`, panel, main);
         this.panel = panel;
         clear(this.pane, this.wrap);
+        backToGrid(this);
         this.place(barPlace(), true);
         import('./hwpstart.js').then(m => { if (this.wrap.isConnected && !this.gone) this.shelf = m.mountShelf(this); }).catch(() => { /* 칸 없이도 편집은 됨 */ });
         this.setViewing(this.viewing);

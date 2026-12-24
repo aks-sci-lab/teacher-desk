@@ -63,7 +63,7 @@ export function buildFmtBar(ed) {
             ...NUM_FMTS.map(([v, l]) => el('option', { value: v }, l)), el('option', { value: '', hidden: true }, '사용자 지정')),
     };
     const f = ed.fb;
-    const borderBtn = q('border', '테두리', '', e => menuAt(e.currentTarget, BORDERS.map(([k, l]) => ({ label: l, onclick: () => setBorder(ed, k) }))), '고른 칸 테두리 — 누르면 모양 고르기');
+    const borderBtn = q('border', '테두리', '', e => menuAt(e.currentTarget, BORDERS.map(([k, l]) => ({ label: l, onclick: () => { setBorder(ed, k); ed.focusGrid(); } }))), '고른 칸 테두리 — 누르면 모양 고르기');
     ed.syncFmtBar = () => {
         const st = effStyle(ed, ed.sheet(), ed.sel.r, ed.sel.c);
         for (const k of ['b', 'i', 'u', 'wrap']) f[k].classList.toggle('on', !!st[k]);
