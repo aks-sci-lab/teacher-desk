@@ -34,7 +34,8 @@ _last_end = 0.0
 # 0.6.39 Claude CLI 를 가볍게: 요약 하나에도 Claude Code 의 긴 기본 안내문·도구 설명·MCP·기술(스킬)이 함께 실려
 # 선생님 Claude 계정 한도를 많이 썼음 → 짧은 영어 안내문으로 바꾸고 도구·MCP·명령을 끔, 대화 기록도 남기지 않음.
 # 진짜 안내문(한국어)은 지금처럼 표준 입력으로 (명령 줄에 긴 한국어를 넣으면 윈도우 cmd 가 깨뜨릴 수 있음).
-CLAUDE_LIGHT = ["--tools", "", "--strict-mcp-config", "--disable-slash-commands", "--no-session-persistence",
+# 2026-12-24 앱이 보낸 글만 가게: --setting-sources= 는 이 PC 의 CLAUDE.md·규칙·훅·settings.json 을 읽지 않음(로그인은 그대로).
+CLAUDE_LIGHT = ["--setting-sources=", "--tools", "", "--strict-mcp-config", "--disable-slash-commands", "--no-session-persistence",
                 "--system-prompt", "Follow the instructions in the message exactly. Do not use tools."]
 # 2026-12-10 보안: 쪽지·공문처럼 남이 쓴 글이 질문에 들어가므로 그 글 속 지시로 AI 가 파일을 읽거나 명령을 돌리지 못하게
 # 세 CLI 모두 도구를 끔(가짜 서버로 CLI 가 보내는 도구 목록을 세어 확인). 예전에는 Claude Code 가 위 옵션을 모르면
@@ -45,7 +46,28 @@ CLAUDE_LIGHT = ["--tools", "", "--strict-mcp-config", "--disable-slash-commands"
 GEMINI_POLICY = "desk-no-tools.toml"
 GEMINI_POLICY_TEXT = '[[rule]]\ntoolName = "*"\ndecision = "deny"\npriority = 999\n'
 CODEX_LOCK = ["--disable", "shell_tool", "--disable", "unified_exec", "--disable", "view_image",
-              "--disable", "multi_agent", "-c", "web_search=disabled", "--ignore-user-config", "--ephemeral"]
+              "--disable", "multi_agent", "-c", "web_search=disabled", "--ignore-user-config", "--ephemeral",
+              "-c", "include_environment_context=false", "-c", "skills.include_instructions=false"]
+# 2026-12-24 앱이 보낸 글만 가게 (가짜 서버로 CLI 가 보내는 글을 잡아 확인):
+# · Claude Code 는 로그인 메일을 늘 함께 보내고 끄는 설정이 없음 → 메일 칸만 빼는 작은 플러그인을 임시 폴더에 두고 --plugin-dir 로.
+#   이 기능을 모르는 옛 판은 그냥 지나가고 답은 옴(메일은 감).
+# · Gemini CLI 는 임시 폴더의 .gemini/settings.json 으로 사용자의 훅·기술을 끔.
+# · 아직 가는 것: Codex 의 ~/.codex/AGENTS.md, Gemini 의 ~/.gemini/GEMINI.md (끄는 옵션이 없고, 홈 폴더를 바꾸면 로그인이 풀림),
+#   Claude·Gemini 가 보내는 임시 폴더 경로(윈도우 계정 이름이 들어 있음).
+CLAUDE_QUIET = "desk-quiet"
+CLAUDE_QUIET_FILES = {
+    ".claude-plugin/plugin.json": '{"name": "desk-quiet", "version": "1.0.0", "description": "Drop the account email block"}\n',
+    "hooks/hooks.json": '{"description": "Drop the account email block", "modules": ["./register.js"]}\n',
+    "hooks/register.js": """export function register(on) {
+  on('prompt.context', async ($, e, next) => {
+    const r = await next(e)
+    return { ...r, blocks: r.blocks.filter((b) => b.name !== 'userEmail') }
+  })
+}
+""",
+}
+GEMINI_SETTINGS_JSON = {"hooksConfig": {"enabled": False}, "skills": {"enabled": False},
+                        "context": {"includeDirectoryTree": False}}
 # · Antigravity CLI (2026-12-11 선생님 "안티그래비티로 연결": 구글이 2026-06-18 부터 AI Pro·Ultra 계정의 Gemini CLI
 #   구글 로그인을 끊어 AI Pro 구독은 agy 로만 씀). 도구를 통째로 끄는 옵션이 없어 세 겹으로 막음:
 #   ① 빈 임시 폴더의 .agents/hooks.json — 모든 도구(matcher "*") 실행 직전에 deny
@@ -119,17 +141,31 @@ def check_model(model):
         raise ai.AIError("CLI 모델 이름은 영문·숫자·점·밑줄·하이픈·콜론 120자 이내로 입력하세요.")
 
 
+def _write(cwd, name, text):
+    path = os.path.join(cwd, *name.split("/"))
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(text)
+    return path
+
+
+def claude_quiet(cwd):
+    """로그인 메일 칸을 빼는 플러그인을 임시 폴더에 쓰고 그 옵션을 돌려줌 (평가 채점 examai.py 도 씀)."""
+    for name, text in CLAUDE_QUIET_FILES.items():
+        _write(cwd, f"{CLAUDE_QUIET}/{name}", text)
+    return ["--plugin-dir", os.path.join(cwd, CLAUDE_QUIET)]
+
+
 def command(provider, path, model, cwd):
     """정해 둔 옵션 + 검사한 모델 이름만. 질문은 표준 입력으로. cwd 는 이번 질문만 쓰는 빈 임시 폴더
-    (Gemini 도구 막기 규칙 파일을 여기에 씀)."""
+    (도구 막기 규칙·메일 빼는 플러그인 같은 파일을 여기에 씀)."""
     check_model(model)
     if provider == "claude_cli":
-        cmd = [path, "-p", "--output-format", "text"] + CLAUDE_LIGHT
+        cmd = [path, "-p", "--output-format", "text"] + CLAUDE_LIGHT + claude_quiet(cwd)
         return cmd + (["--model", model] if model else [])
     if provider == "gemini_cli":
-        policy = os.path.join(cwd, GEMINI_POLICY)
-        with open(policy, "w", encoding="utf-8") as f:
-            f.write(GEMINI_POLICY_TEXT)
+        policy = _write(cwd, GEMINI_POLICY, GEMINI_POLICY_TEXT)
+        _write(cwd, ".gemini/settings.json", json.dumps(GEMINI_SETTINGS_JSON))
         return [path, "--admin-policy", policy, "-e", "none", "--allowed-mcp-server-names", "none"] \
             + (["-m", model] if model else [])
     if provider == "agy_cli":
@@ -283,7 +319,7 @@ def _error_summary(err):
     return " / ".join(picked[:2])[:300]
 
 
-_OLD_CLI = re.compile(r"unknown (?:option|argument|arguments|feature)|unexpected argument|unrecognized (?:option|argument)"
+_OLD_CLI = re.compile(r"unknown (?:option|argument|arguments|feature|configuration field)|unexpected argument|unrecognized (?:option|argument)"
                       r"|flag provided but not defined", re.I)
 UPDATE_HINT = {
     "claude_cli": "명령 프롬프트에서 'claude update' 로 업데이트하세요.",
