@@ -94,7 +94,8 @@ def _table(name, data):
                 continue
         else:
             raise SrcError("CSV 글자를 읽지 못했어요(UTF-8·CP949 가 아님).")
-        return [[c.strip() for c in r] for r in csv.reader(io.StringIO(text))]
+        # 우리가 내보낸 CSV 는 수식 막기로 = + - @ 앞에 ' 를 붙임(web/js/csv.js) → 읽을 때 뗌
+        return [[re.sub(r"^'(?=\s*[=+\-@])", "", c.strip()) for c in r] for r in csv.reader(io.StringIO(text))]
     raise SrcError("엑셀(.xlsx)이나 CSV 파일만 넣을 수 있어요. 예전 엑셀(.xls)은 .xlsx 로 다시 저장해 주세요.")
 
 

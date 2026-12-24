@@ -1,7 +1,7 @@
 // 엑셀 편집기 X4: 정렬 차례·자료 덩어리·머리글·막을 곳, 찾기·바꾸기 계산
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { compareCells, sortOrder, currentRegion, looksLikeHeader, sortBlocker, makeMatcher, cellText, replaceIn } from '../web/js/views/xlsxsortcalc.js';
+import { compareCells, sortOrder, currentRegion, looksLikeHeader, sortBlocker, dropTail, makeMatcher, cellText, replaceIn } from '../web/js/views/xlsxsortcalc.js';
 
 test('숫자 < 글, 한글 가나다, 빈칸은 늘 맨 뒤', () => {
     const vals = ['이하늘', '', '10', '김가온', '9', '2반', '10반'];
@@ -62,4 +62,16 @@ test('찾기·바꾸기: 대소문자 무시, 칸 전체, 수식은 고를 때�
 test('숨긴 줄에서는 자료 덩어리를 넓히지 않음', () => {
     const sh = { rows: [['이름'], ['김가온'], ['메모'], ['이하늘']], merges: [], hiddenRows: new Set([2]) };
     assert.deepEqual(currentRegion(sh, 1, 0), { r1: 0, c1: 0, r2: 1, c2: 0 });
+});
+
+test('맨 아래 합계·평균 줄은 정렬에서 빼고, 이름이 비슷한 자료 줄은 그대로', () => {
+    const cut = (...tail) => { const rows = [['번호', '이름', '점수'], ['1', '이하늘', '90'], ['2', '김가온', '80'], ...tail]; return rows.length - 1 - dropTail(sheet(rows), { r1: 0, c1: 0, r2: rows.length - 1, c2: 2 }).r2; };
+    assert.equal(cut(), 0);
+    assert.equal(cut(['', '평균', '=AVERAGE(C2:C3)']), 1);
+    assert.equal(cut(['합 계', '', '170'], ['학급 평균', '', '85']), 2);
+    assert.equal(cut(['표준편차(학급)', '', '5']), 1);
+    assert.equal(cut(['3', '평균', '70']), 0);          // 번호가 있으면 자료 줄
+    assert.equal(cut(['회계', '', '70']), 0);
+    assert.equal(cut(['평균', '', '']), 0);             // 값이 없으면 그냥 글
+    assert.equal(cut(['평균', '', '85'], ['4', '박나무', '70']), 0);   // 가운데 있는 것은 안 건드림
 });

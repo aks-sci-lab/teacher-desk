@@ -115,6 +115,25 @@ class SeteukTests(unittest.TestCase):
         absent = seteuk.preview(self.db, self.sub, 2026, 2, "1-1", 2)["text"]
         self.assertIn("결시", absent)
 
+    def test_only_absent_student_is_not_sent_to_ai(self):
+        """근거가 '결시' 한 줄뿐인 학생은 AI 에 보내지 않음(하지 않은 활동을 지어낼 수 있음, 점검 2026-12-24 의 55)."""
+        st = {s["no"]: s for s in seteuk.board(self.db, self.sub, 2026, 2)["students"]}
+        self.assertFalse(st[2]["absent"])   # 자기 평가서가 있으면 쓸 수 있음
+        off = [s["key"] for s in seteuk.board(self.db, self.sub, 2026, 2)["sources"] if s["key"] != f"perf:{self.a}"]
+        seteuk.save_opts(self.db, self.sub, 2026, 2, {"off": off})
+        st = {s["no"]: s for s in seteuk.board(self.db, self.sub, 2026, 2)["students"]}
+        self.assertEqual((st[1]["absent"], st[2]["absent"]), (False, True))
+        with self.assertRaisesRegex(seteuk.SeteukError, "결시"):
+            seteuk.write(self.db, None, self.sub, 2026, 2, "1-1", 2, ask=self.ask([]))
+        self.assertEqual(self.sent, [])
+        seteuk.save_text(self.db, self.sub, 2026, 2, "1-1", 2, memo="보강 때 실험을 다시 함")
+        seteuk.write(self.db, None, self.sub, 2026, 2, "1-1", 2, ask=self.ask(['{"t":"실험을 다시 수행함."}']))
+        self.assertEqual(len(self.sent), 1)
+
+    def test_csv_formula_guard_is_removed_when_read_back(self):
+        got = seteuk_src._table("답.csv", "학번,답\n10101,'=1+1\n10102,'그냥'\n".encode())
+        self.assertEqual([r[1] for r in got], ["답", "=1+1", "'그냥'"])
+
     def test_write_saves_one_paragraph_with_basis(self):
         ans = json.dumps({"t": "산과 염기 실험에서 변인을 통제하여\n실험을 설계함. 빛의 굴절을 세 번 재어 오차를 줄임.",
                           "basis": [{"src": 1, "note": "실험 설계"}, {"src": 3, "note": "소감"}]}, ensure_ascii=False)

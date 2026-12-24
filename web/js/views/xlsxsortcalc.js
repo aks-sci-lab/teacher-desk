@@ -39,6 +39,18 @@ export function currentRegion(sh, r, c) {
     return { r1, c1, r2, c2 };
 }
 
+// 맨 아래 '평균'·'합계' 줄은 정렬에서 뺌 (12-25 기능 검증: 평균 줄이 학생 사이로 섞이고 수식이 #REF! 로 깨짐). 엑셀은 이어진 줄이면 섞지만 여기서는 지킴
+const TAIL = /^(?:[가-힣\d]+\s+)?(?:합\s*계|총\s*계|소\s*계|누\s*계|총\s*합|총\s*합계|계|평\s*균|총\s*평균|총\s*점|최\s*고점?|최\s*저점?|최댓값|최솟값|표준\s*편차|중앙값)\s*(?:\(.*\))?$/;
+export function dropTail(sh, b) {
+    let r2 = b.r2;
+    while (r2 > b.r1 + 1) {
+        const cells = (sh.rows[r2] || []).slice(b.c1, b.c2 + 1).map(v => String(v ?? '').trim()), first = cells.findIndex(Boolean);
+        if (first < 0 || !TAIL.test(cells[first]) || !cells.slice(first + 1).some(v => v.startsWith('=') || isNumericText(v))) break;
+        r2--;
+    }
+    return { ...b, r2 };
+}
+
 // 첫 줄이 머리글처럼 보이는지: 첫 줄은 모두 글, 둘째 줄에 숫자가 하나라도 있으면
 export function looksLikeHeader(sh, b) {
     if (b.r2 <= b.r1) return false;

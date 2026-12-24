@@ -99,7 +99,7 @@ function logRender(){const L=logRows(),cur=$('#lpcur').value,hasP=['lp1i','lp1o'
   <p style="color:var(--mut);font-size:13px">* 표시는 API가 사용량을 알려 주지 않아 글자 수로 추정한 값(한글 약 1.6자 = 1토큰, 이미지 1장 ≈ 600토큰)입니다. 로그는 이 브라우저에만 저장되며 최근 20,000건까지 보관합니다.</p>`}
 function logCsv(){const L=logRows();if(!L.length)return void appAlert('기록이 없습니다.');const H=['시각','역할','모델','용도','문항','입력토큰','출력토큰','추론토큰','캐시토큰','답안수','추정','이미지수','이미지바이트','요청글자','응답글자','시간ms','재시도','HTTP','오류'];
  const rows=L.map(e=>[new Date(e.t).toLocaleString('ko-KR'),ROLEN[roleOf(e)],e.m,e.p,e.q,e.it,e.ot,e.th,e.ca||0,e.na||'',e.est?'추정':'',e.ni,e.ib,e.ic,e.oc,e.ms,e.tr,e.st,e.er]);
- const t='﻿'+[H,...rows].map(r=>r.map(v=>`"${String(v??'').replace(/"/g,'""')}"`).join(',')).join('\n');const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([t],{type:'text/csv'}));a.download='API사용로그.csv';a.click()}
+ const t='﻿'+[H,...rows].map(r=>r.map(csvQ).join(',')).join('\n');const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([t],{type:'text/csv'}));a.download='API사용로그.csv';a.click()}
 async function logClear(){if(!await appConfirm('API 사용 로그를 모두 지울까요? (채점 자료는 그대로)'))return;LOG=[];logSave();logRender()}
 /* 다시 보내도 소용없는 오류(결제·키·권한): 재시도하지 않고 즉시 전체 중지 */
 const FATAL={401:'API 키가 잘못되었습니다(HTTP 401) — 설정의 API 키를 확인하세요.',402:'결제·크레딧 문제입니다(HTTP 402) — Google AI Studio에서 결제 수단·선불 크레딧·지출 한도를 확인하세요.',403:'API 사용 권한이 없습니다(HTTP 403) — 키의 권한·결제 프로젝트를 확인하세요.'};

@@ -15,7 +15,7 @@ var TB={
  async setEl(qid,t,no,v){const q=S.qs.find(x=>x.id==qid);if(!q)return;const R=TB.rows(q,t).filter(([,r])=>r.elems?.some(e=>e.no===no));if(!R.length)return appAlert(`${no} 요소 점수가 있는 답안이 없습니다(채점 후 사용).`);
   const lv=(TB.opts(q,no).find(o=>o[0]===v)||[])[2]||'';if(!await appConfirm(`#${t} 태그 답안 ${R.length}건의 ${no} 요소를 ${lv?lv+' ':''}${v}점으로 바꿀까요?\nAI 호출 없이 바로 반영하고, ↶ 되돌리기로 되돌릴 수 있습니다.`))return;
   PJ.snap(`#${t} ${no} 요소 ${v}점 일괄`,R.map(x=>x[1]),[[q,t]]);
-  for(const[,r]of R){const e=r.elems.find(x=>x.no===no);if(e.ai==null)e.ai=e.got;e.got=v;if(lv)e.lv=lv;r.score=Math.max(0,Math.min(q.pts,half(r.elems.reduce((s2,x)=>s2+x.got,0))));r.tEdit=true;
+  for(const[,r]of R){const e=r.elems.find(x=>x.no===no);if(e.ai==null)e.ai=e.got;e.got=v;if(lv)e.lv=lv;r.score=Math.max(0,Math.min(q.pts,(isRub(q)?r2:half)(r.elems.reduce((s2,x)=>s2+x.got,0))));r.tEdit=true;
    if(r.pend)delete r.pend;if(r.amb&&!r.checked)r.ambOrig={why:r.ambWhy||'',tag:t};r.amb=false;r.ambWhy='';r.checked=true;r.ruling=`${no} ${lv?lv+' ':''}${v}점 (#${t} 일괄)`}
   if(q.tagPend)delete q.tagPend[t];qpKey='';save();render();msg(`#${t} ${R.length}건 ${no} 요소 → ${v}점 (↶ 되돌리기 가능)`)},
  ok(qid,t){const q=S.qs.find(x=>x.id==qid);if(!q)return;const R=TB.rows(q,t).filter(([,r])=>r.amb&&!r.checked);if(!R.length)return;PJ.snap(`#${t} 모호 ${R.length}건 확인`,R.map(x=>x[1]));
@@ -129,7 +129,7 @@ function cfRender(){const q=S.qs.find(x=>x.id==CFA.id),d=CFA.d,A=[...CFA.local,.
  CFA.RU=RU;$('#cff').hidden=!chg}
 function cfRule(k){const q=S.qs.find(x=>x.id==CFA.id),[t0,v]=CFA.RU[k],t=normTag(t0),pr=PJ.prevOf(q,t);q.rules=q.rules||{};q.rules[t]=String(v).trim();if(q.ruleV)delete q.ruleV[t];PJ.tagMark(q,t,pr);PJ.markTag(q,t,null,`#${t} 충돌 해소 규칙`);qpKey='';$('#cfd').close();save();render();msg(`#${t} 충돌 해소 규칙을 저장했습니다 — ⚡ 일괄 채점 (${PJ.n()}건) 때 반영`)}
 function cfFix(){const d=CFA.d;$('#cfd').close();RV={id:CFA.id,map:{},d:{...d,need:true,issues:[].concat(d.conflicts||[]).map(c=>({type:c.level||'충돌',detail:`${c.why||''}${c.fix?' → '+c.fix:''}`,students:[]}))},n:0,total:0,nAmb:0,rvm:'mid',conf:true};rvRender();$('#rvd').showModal()}
-function tagFill(k,v){const e=$('#trl_'+k);e.value=v=='인정'?'이 쟁점의 표현은 해당 요소를 충족한 것으로 인정':v=='부분 인정'?'이 쟁점의 표현은 해당 요소 점수의 절반만 인정':'이 쟁점의 표현은 해당 요소로 인정하지 않음';e.focus()}
+function tagFill(k,v){const e=$('#trl_'+k);e.value=v=='인정'?TRULE.ok:v=='부분 인정'?TRULE.part:TRULE.no;e.focus()}
 function tagSave(qid,t,k){const q=S.qs.find(x=>x.id==qid),pr=PJ.prevOf(q,t);q.rules=q.rules||{};const v=$('#trl_'+k).value.trim();if(v)q.rules[t]=v;else delete q.rules[t];if(q.ruleV)delete q.ruleV[t];/* 직접 쓴 규칙 */PJ.tagMark(q,t,pr);
  const n=v?PJ.markTag(q,t,null,`#${t} 규칙`):0;qpKey='';save();render();msg(`#${t} 규칙을 저장했습니다${n?` · 모호 ${n}건 처리됨`:''} — 모호 처리를 다 마치면 ⚡ 일괄 채점 (${PJ.n()}건)`)}
 async function regradeTag(qid,t,skip){const q=S.qs.find(x=>x.id==qid),T=S.pages.map((p,i)=>[p,i]).filter(([p])=>p!==skip&&!p.skip&&hasT(p.res[qid])&&(p.res[qid].tags||[]).includes(t)&&!zeroLock(p.res[qid]));
@@ -165,7 +165,7 @@ async function ambFlag(i,qid){const r=S.pages[i].res[qid];if(!r)return;const why
  r.amb=true;r.ambWhy=why.trim()+' (교사 표시)';r.ambTag=t;if(t)r.tags=[...new Set([...(r.tags||[]),t])];r.checked=false;delete r.ruling;delete r.rulingV;
  render();save();msg(`${lab(i)} ${qid}번을 모호로 표시했습니다. 아래 ✔ / ◐ / ✘ 버튼으로 판정하세요.`)}
 function elemSet(i,qid,k,v){const p=S.pages[i],q=S.qs.find(x=>x.id===qid),r=p.res[qid],e=r?.elems?.[k];if(!e||!q)return;
- if(e.ai==null)e.ai=e.got;e.got=v;if(isRub(q)){const m=(q.rub?.[k]?.lv||[]).find(l=>+l.pts===v);e.lv=m?.n||''}r.tEdit=true;r.score=Math.max(0,Math.min(q.pts,half(r.elems.reduce((s2,x)=>s2+x.got,0))));r.checked=true;
+ if(e.ai==null)e.ai=e.got;e.got=v;if(isRub(q)){const m=(q.rub?.[k]?.lv||[]).find(l=>+l.pts===v);e.lv=m?.n||''}r.tEdit=true;r.score=Math.max(0,Math.min(q.pts,(isRub(q)?r2:half)(r.elems.reduce((s2,x)=>s2+x.got,0))));r.checked=true;
  q.learn=(q.learn||[]).filter(c=>!(c.img===p.imgId&&c.idx===p.idx&&c.file===p.file&&c.no===e.no));
  if(e.got!==e.ai)q.learn.push({img:p.imgId,file:p.file,idx:p.idx,no:e.no,max:e.max,ai:e.ai,t:e.got,why:e.why,note:r.tnote||'',text:String(r.text||'').slice(0,300),at:Date.now()});
  qpKey='';render();noteFocus(i,qid);clearTimeout(tm);tm=setTimeout(save,300);msg(`${lab(i)} ${qid}번 ${e.no} ${v}점 → 총점 ${r.score}/${q.pts}${(q.learn||[]).length?` · 교사 수정 사례 ${q.learn.length}건(이후 채점에 참고)`:''}`)}
@@ -268,22 +268,26 @@ function applyView(){const r=document.documentElement.style;r.setProperty('--ct'
 
 /* 내보내기 */
 const done=()=>S.pages.map((p,i)=>[p,i]).filter(([p])=>!p.skip&&inCls(p));
-const total=p=>S.qs.reduce((s,q)=>s+(+p.res[q.id]?.score||0),0);
+const total=p=>r2(S.qs.reduce((s,q)=>s+(+p.res[q.id]?.score||0),0));
+/* 표의 합계 칸: 결시는 '결시', 아직 점수가 없으면 빈칸 — 0점은 정말 0점일 때만 */
+const totCell=p=>offNote(p)||(hasSc(p)?total(p):'');
+/* 문항 이름: 태블릿에서 넘긴 문항은 번호(e1) 대신 요소 이름 */
+const qHead=q=>q.src==='tablet'&&q.text?q.text:q.id+'번';
 const fname=ext=>`서술형_채점결과${S.cur?'_'+S.cur.replace(/[\\/:*?"<>|]/g,'_'):''}.${ext}`;
-const scoreHead=()=>['학급','번호',...nmHead(),'파일','쪽'].concat(S.qs.map(q=>`${q.id}번(${q.pts})`)).concat('합계');
-const scoreRow=([p,i])=>[clsOf(p),stuNo(i),...nmCols(p),p.file,p.idx].concat(S.qs.map(q=>p.res[q.id]?.score??'')).concat(total(p)).concat(pfOn()&&PF.absNote(p)?[PF.absNote(p)]:[]);
-function wide(){return[['학급','번호',...nmHead(),'파일','쪽'].concat(S.qs.flatMap(q=>[q.id+'번 전사',q.id+'번 점수',q.id+'번 의견'])).concat('합계'),
- ...done().map(([p,i])=>[clsOf(p),stuNo(i),...nmCols(p),p.file,p.idx].concat(S.qs.flatMap(q=>{const r=p.res[q.id]||{};return[r.text??'',r.score??'',r.comment??'']})).concat(total(p)))]}
-function csv(){if(!done().length)return void appAlert('내보낼 답안이 없습니다.');const t='﻿'+wide().map(r=>r.map(v=>`"${String(v??'').replace(/"/g,'""')}"`).join(',')).join('\n');
+const scoreHead=()=>['학급','번호',...nmHead(),'파일','쪽'].concat(S.qs.map(q=>`${qHead(q)}(${q.pts})`)).concat('합계');
+const scoreRow=([p,i])=>[clsOf(p),stuNo(i),...nmCols(p),p.file,p.idx].concat(S.qs.map(q=>p.res[q.id]?.score??'')).concat(totCell(p)).concat(pfOn()&&PF.absNote(p)?[PF.absNote(p)]:[]);
+function wide(){return[['학급','번호',...nmHead(),'파일','쪽'].concat(S.qs.flatMap(q=>[qHead(q)+' 전사',qHead(q)+' 점수',qHead(q)+' 의견'])).concat('합계'),
+ ...done().map(([p,i])=>[clsOf(p),stuNo(i),...nmCols(p),p.file,p.idx].concat(S.qs.flatMap(q=>{const r=p.res[q.id]||{};return[r.text??'',r.score??'',r.comment??'']})).concat(totCell(p)))]}
+function csv(){if(!done().length)return void appAlert('내보낼 답안이 없습니다.');const t='﻿'+wide().map(r=>r.map(csvQ).join(',')).join('\n');
  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([t],{type:'text/csv'}));a.download=fname('csv');a.click()}
 /* 엑셀: 학급마다 점수표 시트 + 학급별 평균 + 문항별 상세 + 전체(가로) */
 function xlsx(){const D=done();if(!D.length)return void appAlert('내보낼 답안이 없습니다.');if(!window.XLSX)return void appAlert('엑셀 라이브러리를 불러오지 못했습니다(인터넷 연결 확인). CSV로 저장하세요.');
  const wb=XLSX.utils.book_new(),used=new Set(),add=(rows,name)=>{let n=String(name).replace(/[\[\]:*?\/\\]/g,'_').slice(0,28)||'시트',m=n,k=2;while(used.has(m))m=n+'_'+k++;used.add(m);XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(rows),m)};
- const C=[...new Set(D.map(([p])=>clsOf(p)))],avg=a=>a.length?+(a.reduce((x,y)=>x+y,0)/a.length).toFixed(2):'';
+ const C=[...new Set(D.map(([p])=>clsOf(p)))].sort((a,b)=>String(a).localeCompare(String(b),'ko',{numeric:true})),avg=a=>a.length?+(a.reduce((x,y)=>x+y,0)/a.length).toFixed(2):'';
  C.forEach(c=>add([scoreHead(),...D.filter(([p])=>clsOf(p)===c).map(scoreRow)],C.length>1?c:'점수표'));
- add([['학급','인원'].concat(S.qs.map(q=>`${q.id}번 평균(${q.pts})`)).concat('합계 평균'),...C.map(c=>{const P=D.filter(([p])=>clsOf(p)===c).map(([p])=>p);
-  return[c,P.length].concat(S.qs.map(q=>avg(P.map(p=>p.res[q.id]?.score).filter(v=>v!==''&&v!=null).map(Number)))).concat(avg(P.filter(p=>S.qs.some(q=>{const v=p.res[q.id]?.score;return v!==""&&v!=null})).map(total)))})],'학급별 평균');
- add([['학급','번호',...nmHead(),'파일','쪽','문항','배점','점수','학생 답안(전사)','AI 채점 의견','모호','모호 이유','모호 태그','이전 점수','교사 확인','교사 수정 사유','채점기준'],...D.flatMap(([p,i])=>S.qs.map(q=>{const r=p.res[q.id]||{};return[clsOf(p),stuNo(i),...nmCols(p),p.file,p.idx,q.id,q.pts,r.score??'',r.text??'',r.comment??'',r.amb?'모호':'',r.ambWhy??'',(r.tags||[]).map(t=>'#'+t).join(' '),r.chg??'',r.ruling?'판정: '+r.ruling:r.checked?'확인':'',r.tnote??'',critTxt(q)]}))],'문항별 상세');
+ add([['학급','인원','결시·미제출','평균에 든 인원'].concat(S.qs.map(q=>`${qHead(q)} 평균(${q.pts})`)).concat('합계 평균'),...C.map(c=>{const P=D.filter(([p])=>clsOf(p)===c).map(([p])=>p);
+  return[c,P.length,P.filter(offNote).length,P.filter(hasSc).length].concat(S.qs.map(q=>avg(P.map(p=>p.res[q.id]?.score).filter(v=>v!==''&&v!=null).map(Number)))).concat(avg(P.filter(hasSc).map(total)))})],'학급별 평균');
+ add([['학급','번호',...nmHead(),'파일','쪽','문항','배점','점수','학생 답안(전사)','AI 채점 의견','모호','모호 이유','모호 태그','이전 점수','교사 확인','교사 수정 사유','채점기준'],...D.flatMap(([p,i])=>S.qs.map(q=>{const r=p.res[q.id]||{};return[clsOf(p),stuNo(i),...nmCols(p),p.file,p.idx,q.src==='tablet'?q.text:q.id,q.pts,offNote(p)||(r.score??''),r.text??'',r.comment??'',r.amb?'모호':'',r.ambWhy??'',(r.tags||[]).map(t=>'#'+t).join(' '),r.chg??'',r.ruling?'판정: '+r.ruling:r.checked?'확인':'',r.tnote??'',critTxt(q)]}))],'문항별 상세');
  add(wide(),'전체(가로)');
  add([['문항','배점','유형','성취기준 코드','성취기준','문제','출제 의도','평균'],...S.qs.map(q=>{const v=D.map(([p])=>p.res[q.id]?.score).filter(x=>x!==''&&x!=null).map(Number);return[q.id,q.pts,TYN(typeOf(q)),qStd(q).map(s=>s.code).join('\n'),qStd(q).map(s=>s.text).join('\n'),q.text||'',q.mk?.intent||'',avg(v)]})],'문항·성취기준');XLSX.writeFile(wb,fname('xlsx'))}
 function tsv(){if(!done().length)return void appAlert('복사할 답안이 없습니다.');const t=[scoreHead(),...done().map(scoreRow)].map(r=>r.join('\t')).join('\n');

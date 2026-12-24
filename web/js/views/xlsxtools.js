@@ -11,6 +11,7 @@ import { saveAsXlsx } from './saveas.js';
 import { openXlsxPrint } from './xlsxprint.js';
 import { quickSort, openSort, openFilter } from './xlsxsort.js';
 import { toggleMerge, toggleFreeze, hideSel, unhideSel, sizeDialog, headMenuItems } from './xlsxlayout.js';
+import { toGrid } from './xlsxkeys.js';
 import { insertSel, deleteSel, structMenuItems } from './xlsxstruct.js';
 
 // 단추 하나: 그림(앱 아이콘 한 벌) + 이름·단축키 풍선. kind 는 edkit/bar.js (big 빠른 줄 · sm 작은 단추)
@@ -134,6 +135,9 @@ export function autoFunc(ed, fnName = 'SUM') {
     }
 }
 
+// 오른쪽 클릭 메뉴에서 고른 뒤에도 바로 칠 수 있게 표로
+const thenGrid = (ed, items) => items.map(it => (it?.onclick ? { ...it, onclick: () => { toGrid(ed); return it.onclick(); } } : it));
+
 export function showCellMenu(ed, e, r, c) {
     e.preventDefault();
     const b = ed.bounds();
@@ -153,7 +157,7 @@ export function showCellMenu(ed, e, r, c) {
         { label: (ed.sheet().freeze || [0, 0]).some(Boolean) ? '틀 고정 풀기' : '여기서 틀 고정', on: (ed.sheet().freeze || [0, 0]).some(Boolean), onclick: () => toggleFreeze(ed) },
     ];
     items.push('-', ...structMenuItems(ed));
-    showMenu(e.clientX, e.clientY, items);
+    showMenu(e.clientX, e.clientY, thenGrid(ed, items));
 }
 
 // 줄 번호·열 머리 오른쪽 클릭: 숨기기·너비·틀 고정 (X3)
@@ -166,7 +170,7 @@ export function showHeadMenu(ed, e, axis, idx) {
         if (axis === 'row') ed.selectRange(idx, 0, idx, sh.rows[0].length - 1);
         else ed.selectRange(0, idx, sh.rows.length - 1, idx);
     }
-    showMenu(e.clientX, e.clientY, [...structMenuItems(ed, axis), '-', ...headMenuItems(ed, axis)]);
+    showMenu(e.clientX, e.clientY, thenGrid(ed, [...structMenuItems(ed, axis), '-', ...headMenuItems(ed, axis)]));
 }
 
 // 12-10 점검 부장 어-7·정할 것 라: 업무 폴더 엑셀은 그 파일에 바로 저장('양식'·'서식' 폴더만 _고침 사본), 옛 판은 판 기록에서 되돌리기
