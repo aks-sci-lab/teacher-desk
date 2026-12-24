@@ -15,7 +15,7 @@
 - PUT  /api/lessons/courses/<id>/evals/<영역> : 평가 줄 자리 {before, ahead} 또는 빼기·다시 넣기 {hidden}
 - POST /api/lessons/steps/<id>/links     : 자료 붙이기 {url, title?} 또는 업무 폴더 파일 {path, title?}(R5)
 - PUT/DELETE /api/lessons/links/<id>
-- POST /api/lessons/mark                 : 진도 체크 {course, cls, step, mode: upto|toggle} → 되돌리기용 이전 기록
+- POST /api/lessons/mark                 : 진도 체크 {course, cls, step, mode: done|upto|toggle} → 되돌리기용 이전 기록
 - POST /api/lessons/undo                 : {course, cls, done}
 - GET  /api/lessons/board                : R3 전자칠판 링크·연결 상태
 - POST /api/lessons/board/start|stop|sync : 링크 만들기(새로)·끄기·지금 맞추기
@@ -192,7 +192,7 @@ def lessons_mark(app, q, body):
     cls = body.get("cls")
     need(isinstance(cls, str) and cls, "반이 잘못되었습니다")
     mode = body.get("mode") or "upto"
-    need(mode in ("upto", "toggle"), "체크 방법이 잘못되었습니다")
+    need(mode in ("done", "upto", "toggle"), "체크 방법이 잘못되었습니다")
     before = _run(lessons.mark, app.db, _int(body.get("course"), "과목"), cls, _int(body.get("step"), "차시"), mode)
     return {"before": before}
 

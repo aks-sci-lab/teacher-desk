@@ -1,6 +1,8 @@
 """학급 투표: 1인 1표, 비밀(누가 무엇을 골랐는지 안 남김), 투표 중 결과 숨김, 직접 입력, 동점 결선·제비뽑기 (0.5.81)."""
 import json
 import random
+import unittest
+from pathlib import Path
 
 from desk import classvote
 from tests.test_classroom_api import ApiBase
@@ -83,3 +85,13 @@ class VoteTests(ApiBase):
         v["counts"] = [3, 1]
         r = classvote.result(v)
         self.assertEqual((r["winners"], r["rows"][0]["pct"]), (["a"], 75))
+
+
+class CastOverlayTests(unittest.TestCase):
+    def test_popup_opened_before_the_cast_stays_under_it(self):
+        """투표를 연 학급 팝업이 교실 투표 화면을 덮어 번호를 못 누르던 고장 (12-24): 덮개보다 나중에 뜬 창만 위로."""
+        web = Path(__file__).resolve().parent.parent / "web"
+        css = (web / "css" / "parts.css").read_text(encoding="utf-8")
+        self.assertIn(".cl-cast ~ .modal-back { z-index: 1001; }", css)
+        self.assertNotIn(":has(> .cl-cast)", css)
+        self.assertIn("querySelector('.cl-cast ~ .modal-back')", (web / "js" / "views" / "classvote.js").read_text(encoding="utf-8"))
