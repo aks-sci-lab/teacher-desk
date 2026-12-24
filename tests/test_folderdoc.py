@@ -1,5 +1,6 @@
 """문서 작성(desk/folderdoc.py) 시험: 폴더 색인(누를 때만)·관련 파일 찾기·참고 자료 줄이기·문서 만들기·API."""
 import base64
+import os
 import time
 import unittest
 import unittest.mock
@@ -297,6 +298,21 @@ class FolderDocApiTests(ApiBase):
         self.assertIn("행사: 체험", self.req("GET", "/api/fileorg")[1]["ai"]["folders"])
         self.assertEqual(self.req("POST", "/api/fileorg/ai-settings", {"folders": "   "})[0], 400)
         self.assertEqual(self.req("POST", "/api/fileorg/ai-settings", {"folders": 3})[0], 400)
+
+    def test_old_outputs_are_listed_and_searchable(self):
+        """만든 문서가 20개를 넘어도 목록·찾기(Ctrl+K)에 나옴 (2026-12-24: 그 앞 문서를 앱 어디서도 못 찾았음)."""
+        out = Path(self.env.config.data_dir) / "documents"
+        out.mkdir(parents=True, exist_ok=True)
+        for i in range(30):
+            p = out / f"가정통신문 {i:02d}.hwpx"
+            p.write_bytes(b"x")
+            os.utime(p, (1_700_000_000 + i, 1_700_000_000 + i))
+        self.assertEqual(len(self.req("GET", "/api/folderdoc")[1]["outputs"]), 30)
+        self.assertEqual(len(self.req("GET", "/api/hwpedit/forms")[1]["outputs"]), 30)
+        code, r = self.req("GET", "/api/folderdoc/search?q=" + quote("통신문 00"))   # 가장 오래된 것
+        self.assertEqual(code, 200)
+        self.assertEqual([o["name"] for o in r["outputs"]], ["가정통신문 00.hwpx"])
+        self.assertEqual(self.req("GET", "/api/folderdoc/search?q=" + quote("없는문서"))[1]["outputs"], [])
 
     def test_index_only_when_pressed_then_search_and_form(self):
         folder = Path(self.env.tmp.name) / "work"

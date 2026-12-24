@@ -429,7 +429,8 @@ export function modal({ title, body, actions = [], foot = null, wide = false, si
 }
 
 // 앱 확인 창 (B2, 2026-12-07) — 브라우저 기본 confirm 대신. await askConfirm({...}) → true(하기) / false(그만두기·Esc·✕)
-// ok: 하는 일 이름 그대로('지우기', '발급 취소'), danger: 되돌릴 수 없는 일이면 빨간 단추. Enter = ok 단추(처음 초점)
+// ok: 하는 일 이름 그대로('지우기', '발급 취소'), danger: 되돌릴 수 없는 일이면 빨간 단추.
+// 처음 초점(Enter): 보통은 ok 단추, danger 면 그만두는 단추 — 무심코 Enter 를 쳐서 지워지지 않게 (2026-12-24)
 // 짧게: await askConfirm('이 메모를 지울까요?', { title: '메모 지우기', ok: '지우기', danger: true }) (B3, 예전 브라우저 확인 상자 자리)
 export function askConfirm(opts = {}, more = {}) {
     if (typeof opts === 'string') opts = { ...more, message: opts };
@@ -444,14 +445,15 @@ export function askConfirm(opts = {}, more = {}) {
             resolve(v);
         };
         const okBtn = el(`button.btn.${danger ? 'danger-fill' : 'primary'}`, { type: 'button', onclick: () => done(true) }, ok);
+        const noBtn = el('button.btn', { type: 'button', onclick: () => done(false) }, cancel);
         const lines = String(message || '').split('\n').filter(Boolean);
         m = modal({
             title, size: 'small', backdropClose: true,
             body: lines.length ? el('div.modal-pad.confirm-body', lines.map(t => el('p', t))) : null,
-            foot: [el('button.btn', { type: 'button', onclick: () => done(false) }, cancel), okBtn],
+            foot: [noBtn, okBtn],
             onClose: () => { if (!answered) { answered = true; resolve(false); } },
         });
-        okBtn.focus();
+        (danger ? noBtn : okBtn).focus();
     });
 }
 

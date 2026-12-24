@@ -86,13 +86,15 @@ test('B2 askConfirm: 하는 일 이름 단추를 누르면 true, 취소·Esc 는
     assert.ok(box.classList.contains('small'));
     const okBtn = byText(box, '지우기');
     assert.ok(okBtn.classList.contains('danger-fill'));
-    assert.equal(okBtn._focused, true);                // Enter = 하는 일 단추
+    assert.ok(!okBtn._focused);                        // 위험한 일은 무심코 친 Enter 로 되지 않게
+    assert.equal(byText(box, '취소')._focused, true);
     okBtn.click();
     assert.equal(await p, true);
     assert.equal(live(ctx), 0);
 
     p = vm.runInContext(`askConfirm({ message: '할까요?' })`, ctx);
     box = documentObj.body.children.at(-1).children[0];
+    assert.equal(byText(box, '확인')._focused, true);   // 보통 확인은 Enter = 하는 일
     byText(box, '취소').click();
     assert.equal(await p, false);
 

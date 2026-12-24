@@ -196,9 +196,10 @@ def post_fileorg_undo(app, q, body):
 @api("GET", "/api/folderdoc/search")
 def get_folderdoc_search(app, q, body):
     task = text_field(q.get("q"), "작업 내용", 300)
+    outputs = folderdoc.find_outputs(_folderdoc_dir(app), task)   # 만든 문서는 업무 폴더를 안 써도 찾음
     if not folder_on(app.config):   # F4 업무 폴더 쓰기 끔: 색인은 남아 있어도 찾기(Ctrl+K)에 파일을 보이지 않음
-        return {"files": [], "category": "", "form_suggest": None}
-    return folderdoc.search(app.db, task, limit=10, detail=True, one_copy=True)   # 0.6.35 분류·서식 후보도
+        return {"files": [], "category": "", "form_suggest": None, "outputs": outputs}
+    return {**folderdoc.search(app.db, task, limit=10, detail=True, one_copy=True), "outputs": outputs}   # 0.6.35 분류·서식 후보도
 
 
 # ---------------- 🏷 파일 탐색기 (0.6.37): 태그로 업무 폴더 파일 찾기 ----------------

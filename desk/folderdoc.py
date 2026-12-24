@@ -990,7 +990,8 @@ def make_document(db, config, task, paths, form=None, fmt="hwpx", out_dir=None, 
     return res
 
 
-def list_outputs(out_dir, limit=20):
+def list_outputs(out_dir, limit=500):
+    """만든 문서를 최근 것부터. (2026-12-24: 예전엔 20개까지만 줘서 그 앞 문서를 앱 어디서도 못 찾았음)"""
     d = Path(out_dir)
     if not d.is_dir():
         return []
@@ -998,6 +999,12 @@ def list_outputs(out_dir, limit=20):
     files.sort(key=lambda p: p.stat().st_mtime, reverse=True)
     return [{"name": p.name, "size": p.stat().st_size,
              "at": datetime.fromtimestamp(p.stat().st_mtime).strftime("%Y-%m-%d %H:%M")} for p in files[:limit]]
+
+
+def find_outputs(out_dir, q, limit=10):
+    """만든 문서 가운데 이름에 찾는 낱말이 모두 든 것 (찾기 Ctrl+K)."""
+    words = norm(q).split()
+    return [o for o in list_outputs(out_dir) if all(w in norm(o["name"]) for w in words)][:limit] if words else []
 
 
 FORM_META = "folderdoc_form"   # 화면에서 올려 둔 서식 (이름·칸) — 파일은 documents/forms/current.<확장자>
