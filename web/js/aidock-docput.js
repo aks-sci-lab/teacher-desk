@@ -41,7 +41,7 @@ async function askParts(helper, dm, parts, results, job, on) {
         if (results[i] && !results[i].error) continue;   // [못 읽은 부분만 다시]
         if (on.stopped()) return;
         const p = parts[i];
-        if (parts.length > 1) on.step(`긴 문서라 ${parts.length}부분으로 나눠 읽어요 · ${i + 1}번째${p.title ? ` 「${p.title}」` : ''}`);
+        if (parts.length > 1) on.step(`긴 문서라 ${parts.length}부분으로 나눠 읽어요 · ${i + 1}번째${p.label ? ` 「${p.label}」` : ''}`);
         const body = { question: job.question, doc: helper.docName, cells: p.cells, ids: p.ids, tables: p.tables,
             ...(parts.length > 1 ? { part: { n: [i + 1, parts.length], title: p.title } } : {}) };
         if (job.fill) {

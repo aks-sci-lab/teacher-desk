@@ -6,7 +6,7 @@
 // - previewPlan: 스냅숏 위에서 해 보고 되돌림 → 고치기마다 되는지·고친 뒤 표 모양(미리보기 카드).
 // 표 주소는 rhwp '경로' 함수(…ByPath)로 다뤄 표 안의 표도 같음. DOM 없이 doc 만 다뤄 Node 에서 시험 (tests/hwp_tableplan.test.mjs).
 import { writeKeep } from './writekeep.js';
-import { fitTables } from './fitpages.js';
+import { fitTables, shifted } from './fitpages.js';
 import { heads, cellHint } from './tablecols.js';
 
 const J = JSON.stringify;
@@ -325,11 +325,14 @@ export function runPlan(doc, map, plan, opt = {}) {
     const batch = fn => { doc.beginBatch(); try { return fn(); } finally { doc.endBatch(); } };
     const done = [];
     batch(() => tablePart(doc, map, plan, opt, done));
-    // 길어진 표가 한컴에서 쪽 아래로 잘리지 않게 (fitpages.js). 본문 줄이 늘기 전이라 표 주소가 그대로임
+    // 길어진 표가 한컴에서 쪽 아래로 잘리지 않게 (fitpages.js). 본문 줄이 늘기 전이라 표 주소가 그대로임.
+    // 표 앞의 제목을 따로 문단으로 떼면(moved) 그 아래 본문 줄 번호와 '고친 곳' 열쇠를 민다
     const names = new Set([...(plan.items || []).map(it => map.entries[it.id - 1]?.table), ...(plan.ops || []).filter(o => o.on !== false).map(o => o.table)].filter(Boolean));
-    const fitted = opt.onOp || !names.size ? 0 : fitTables(doc, map.tables, names);
-    batch(() => paraPart(doc, map, plan, done));
-    return { keys: done, fitted };
+    const moved = [];
+    const fitted = opt.onOp || !names.size ? 0 : fitTables(doc, map.tables, names, undefined, moved);
+    const cellKeys = moved.length ? done.splice(0).map(k => k.replace(/^(\w+\|)(\d+)\|(\d+)\|/, (m, a, s, p) => `${a}${s}|${shifted(moved, +s, +p, true)}|`)) : done.splice(0);
+    batch(() => paraPart(doc, map, plan, done, moved));
+    return { keys: [...cellKeys, ...done], fitted };
 }
 
 const itemsOf = (map, plan) => (plan.items || []).map(it => ({ it, e: map.entries[it.id - 1] })).filter(x => x.e && typeof x.it.text === 'string');
@@ -364,10 +367,11 @@ function tablePart(doc, map, plan, { onOp } = {}, done = []) {
     }
 }
 
-function paraPart(doc, map, plan, done) {
+function paraPart(doc, map, plan, done, moved) {
     for (const { it, e } of itemsOf(map, plan).filter(x => x.e.kind === 'para').sort((a, b) => b.e.sec - a.e.sec || b.e.para - a.e.para)) {
-        writeKeep(doc, { kind: 'para', sec: e.sec, para: e.para }, it.text);
-        done.push(e.key);
+        const para = shifted(moved, e.sec, e.para);
+        writeKeep(doc, { kind: 'para', sec: e.sec, para }, it.text);
+        done.push(para === e.para ? e.key : `p|${e.sec}|${para}`);
     }
 }
 
