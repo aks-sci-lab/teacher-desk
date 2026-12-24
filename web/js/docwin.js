@@ -192,6 +192,7 @@ export function openWin(o) {
             w.apply();
             o.onMode?.(w.mode);
             changed();
+            o.onRestore?.();
         },
         requestClose() { if (o.onRequestClose) o.onRequestClose(); else w.destroy(); },
         destroy() {

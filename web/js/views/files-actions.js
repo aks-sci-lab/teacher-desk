@@ -8,28 +8,29 @@ import { josa } from '../josa.js';
 
 export function fileActions({ getTree, afterChange }) {
     const askRename = f => {
-        const input = el('input.rn-input', { type: 'text', value: f.name, maxlength: 150, 'aria-label': '새 파일 이름' });
-        const m = modal({ title: '파일 이름 바꾸기', body: el('div',
-            el('p.small.muted', '이름만 바뀌고 🧹 정리 › 되돌리기에서 되돌릴 수 있어요.'), input),
+        // 끝 글자(.hwp 등)는 고치지 않게 따로 보임: 지우면 못 여는 파일이 됨 (12-25 기능 검증 49)
+        const ext = /.\.[A-Za-z0-9]{1,8}$/.test(f.name) ? f.name.slice(f.name.lastIndexOf('.')) : '';
+        const input = el('input.rn-input', { type: 'text', value: ext ? f.name.slice(0, -ext.length) : f.name, maxlength: 150, 'aria-label': '새 파일 이름' });
+        const m = modal({ title: '파일 이름 바꾸기', body: el('div.modal-pad',
+            el('p.small.muted', '이름만 바뀌고 🧹 정리 › 되돌리기에서 되돌릴 수 있어요.'), el('div.rn-line', input, ext ? el('span.rn-ext', { title: '파일 종류를 나타내는 끝 글자는 그대로 둬요' }, ext) : null)),
             actions: [el('button.btn.primary', { type: 'button', onclick: guarded(async () => {
-                const name = input.value.trim();
+                const typed = input.value.trim(), name = typed && ext && !typed.toLowerCase().endsWith(ext.toLowerCase()) ? typed + ext : typed;
                 if (!name || name === f.name) { m.close(); return; }
                 const r = await api.post('/api/tidy/rename', { path: f.path, name });
                 m.close(); toast('이름을 바꿨습니다'); await afterChange();
                 if (r.suggest) askAfterRename(r);
             }) }, '바꾸기')] });
         input.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); m.box.querySelector('.btn.primary').click(); } });
-        const dot = f.name.lastIndexOf('.');
-        setTimeout(() => { input.focus(); input.setSelectionRange(0, dot > 0 ? dot : f.name.length); }, 0);
+        setTimeout(() => { input.focus(); input.select(); }, 0);
     };
     // 이름을 바꾼 뒤 정리 규칙이 다른 폴더를 가리키면, 그대로 둘지 옮길지 선생님이 고름
     const askAfterRename = r => {
         const where = r.suggest.replace(/\//g, ' › ');
-        const m = modal({ title: '이 파일을 옮길까요?', backdropClose: false, body: el('div',
+        const m = modal({ title: '이 파일을 옮길까요?', backdropClose: false, body: el('div.modal-pad',
             el('p', `'${r.name}' 은(는) 정리 규칙으로는 '${where}' 폴더에 들어갈 파일입니다.`),
             el('p.small.muted', '[그대로 두기] 를 누르면 지금 자리에 두고 자동 정리도 이 파일은 건드리지 않습니다.')),
             actions: [] });
-        m.box.querySelector('.modal-body').append(el('div.tr-btns',
+        m.box.querySelector('.modal-pad').append(el('div.tr-btns',
             el('button.btn.primary', { type: 'button', onclick: guarded(async () => {
                 await api.post('/api/tidy/move-file', { path: r.path, dir: r.suggest });
                 m.close(); toast('옮겼습니다'); await afterChange();
@@ -42,7 +43,7 @@ export function fileActions({ getTree, afterChange }) {
         walk(getTree()?.folders);
         const sel = el('select', { 'aria-label': '옮길 폴더', size: 10, style: 'width:100%' },
             dirs.map(d => el('option', { value: d, disabled: d === (f.dir || ''), selected: false }, d ? d.replace(/\//g, ' › ') : '(업무 폴더 맨 위)')));
-        const m = modal({ title: `'${f.name}' 옮기기`, body: el('div',
+        const m = modal({ title: `'${f.name}' 옮기기`, body: el('div.modal-pad',
             el('p.small.muted', '옮긴 뒤 알림의 [되돌리기]나 🧹 정리 › 되돌리기에서 되돌릴 수 있어요. 왼쪽 폴더 나무에 끌어 놓아도 옮겨져요.'), sel),
             actions: [el('button.btn.primary', { type: 'button', onclick: guarded(async () => {
                 if (sel.selectedIndex < 0) { toast('옮길 폴더를 고르세요'); return; }
@@ -53,7 +54,7 @@ export function fileActions({ getTree, afterChange }) {
     };
     // 0.6.107 선생님 2026-12-03 "격리된 폴더 내부에서만 삭제": 여기서는 격리 폴더로 옮기기만 (영구 삭제는 정리 도우미 › 격리 폴더에서만)
     const askTrash = f => {
-        const m = modal({ title: '격리 폴더로 보내기', body: el('div',
+        const m = modal({ title: '격리 폴더로 보내기', body: el('div.modal-pad',
             el('p', `${josa(`'${f.name}'`, '을')} 업무 폴더 안 격리 폴더('_중복격리')로 옮깁니다.`),
             el('p.small.muted', '지우지 않고 격리 폴더로 옮겨요. 🧹 정리 › 되돌리기 › 격리 폴더에서 되돌릴 수 있어요.')),
             actions: [el('button.btn.danger', { type: 'button', onclick: guarded(async () => {

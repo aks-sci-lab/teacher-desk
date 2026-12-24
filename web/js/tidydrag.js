@@ -65,7 +65,7 @@ export const moveTidy = guarded(async (info, dir) => {
     const d = dir || '';
     let ids = [];
     if (info.id) {
-        await api.post('/api/tidy/auto/move', { id: info.id, dir: d });
+        ids = [(await api.post('/api/tidy/auto/move', { id: info.id, dir: d })).undo];
     } else {
         const r = await api.post('/api/tidy/waiting/move', { moves: [{ path: info.path, dir: d }] });
         if (!r.moved) { toast(r.failed?.[0]?.why || '옮기지 못했어요', 'error'); return null; }

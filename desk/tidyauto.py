@@ -344,7 +344,7 @@ class AutoTidy(TidyFileOps):
         root = _root(self.org)
         at = datetime.now().strftime("%Y-%m-%d %H:%M")
         moved = skipped = 0
-        taken = set()
+        taken, undo = set(), []
         for rid in ids[:200]:
             r = self.db.one("SELECT * FROM auto_tidy WHERE id = ? AND state = 'pending'", (int(rid),))
             if not r or r["root"] != str(root):
@@ -375,8 +375,9 @@ class AutoTidy(TidyFileOps):
             done = {"비슷한 파일": "비슷한 파일(승인)", NEW_DIR: "새 폴더(승인)"}.get(r["how"], "AI(승인)")   # 새 폴더는 여기서 만듦
             self.db.execute("UPDATE auto_tidy SET state = 'moved', dst = ?, how = ?, at = ? WHERE id = ?", (new, done, at, r["id"]))
             moved += 1
+            undo.append(f"auto:{r['id']}")
         _summary_cache.clear()
-        return {"ok": True, "done": moved, "skipped": skipped}
+        return {"ok": True, "done": moved, "skipped": skipped, "undo": undo}
 
     def _trim(self):
         cut = datetime.fromtimestamp(time.time() - AUTO_KEEP_DAYS * 86400).strftime("%Y-%m-%d")

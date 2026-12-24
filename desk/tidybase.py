@@ -10,6 +10,9 @@ from . import examlock, fileorg
 
 PREV_DIR = "이전 판"
 INBOX_DIR = "받은 파일"
+# 쿨메신저 받은 파일 폴더 이름 ('쿨메신저 받은파일'·'쿨메신저 받은 파일'): 레지스트리로 자리를 못 읽어도 들어오는 자리로 봄
+# (가상 교사 점검 378-2: 첫 추천 칩이 그 파일이 이미 있는 '쿨메신저 받은 파일' 이었음)
+COOL_IN = re.compile(r"^\s*쿨\s*메신저.*받은")
 MAX_LIST = 20000                  # 폴더를 훑을 때 최대 파일 수 (이름·크기·시각만)
 SIM_CHARS = 20000                 # 내용 비교는 앞쪽 이만큼만
 SIM_PICK = 0.8                    # 이보다 비슷하면 기본으로 고름
@@ -76,6 +79,14 @@ def base_name(stem):
 def has_mark(stem):
     """'최종·수정·v2·날짜' 처럼 분명한 판 표시가 있는지 ('(1)' 만 있으면 다른 붙임일 수도 있어 약하게 봄)."""
     return bool(_STRONG.search(stem))
+
+
+def keep_order(rel, mtime):
+    """똑같은 파일 가운데 남길 차례 (작은 것을 남김): 제자리(맨 위·받은 파일·쿨메신저 받은 파일이 아닌 곳) → 원래 이름((1)·사본·최종 없음)
+    → 먼저 있던 것. '여러 판'과 '똑같은 파일' 칸이 같은 것을 남기게 한 곳에 둠 (12-25 기능 검증 57)."""
+    stem = _split(rel)[0]
+    incoming = "/" not in rel or any(p == INBOX_DIR or COOL_IN.match(p) for p in rel.split("/")[:-1])
+    return (incoming, base_name(stem) != re.sub(r"\s+", "", stem).lower(), mtime, rel)
 
 
 def _grams(text):

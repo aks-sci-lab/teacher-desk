@@ -168,7 +168,9 @@ class TrashAndDupTests(Base):
             self.auto.rename_file("공문.hwp", "a/b.hwp")          # 폴더 구분 글자 거절
         with self.assertRaises(tidy.TidyError):
             self.auto.rename_file("공문.hwp", "공문.hwp")         # 그대로
-        r = self.auto.rename_file("공문.hwp", "2학기 공문.hwp")
+        with self.assertRaises(tidy.TidyError):
+            self.auto.rename_file("공문.hwp", ".hwp")
+        r = self.auto.rename_file("공문.hwp", "2학기 공문")          # 끝 글자를 지워도 지킴 (49)
         self.assertEqual(r["path"], "2학기 공문.hwp")
         self.assertTrue((self.work / "2학기 공문.hwp").exists())
         self.put("다른.hwp")

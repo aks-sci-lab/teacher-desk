@@ -4,7 +4,7 @@ import os
 from pathlib import Path
 
 from .tidybase import (
-    INBOX_DIR, MAX_LIST, QUARANTINE_DIR, QUAR_LIST_MAX, TidyError, _DAY, _name, _split, has_mark, listing,
+    MAX_LIST, QUARANTINE_DIR, QUAR_LIST_MAX, TidyError, _DAY, _name, keep_order, listing,
 )
 
 
@@ -165,7 +165,7 @@ def find_duplicates(root, files=None, max_hash=DUP_MAX_HASH):
         for rels in by_hash.values():
             if len(rels) < 2:
                 continue
-            rels.sort(key=lambda x: ("/" not in x[0] or INBOX_DIR in x[0].split("/")[:-1], has_mark(_split(x[0])[0]), x[2]))
+            rels.sort(key=lambda x: keep_order(x[0], x[2]))
             keep = rels[0][0]
             groups.append({"keep": keep, "size": rels[0][1],
                            "files": [{"path": r, "name": _name(r), "size": s, "mtime": m, "keep": r == keep} for r, s, m in rels]})
