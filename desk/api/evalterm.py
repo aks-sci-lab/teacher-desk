@@ -55,7 +55,7 @@ def evalterm_delete(app, q, body):
 @api("POST", "/api/evalterm/restore")
 def evalterm_restore(app, q, body):
     r = _run(evalterm.restore, app.db, _int(body.get("id")), app.config.data_dir)
-    app.db.log("평가: 지운 과목 되돌림")
+    app.db.log("평가: 지운 과목·평가 되돌림")
     return r
 
 

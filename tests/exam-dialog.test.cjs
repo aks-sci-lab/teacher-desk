@@ -46,9 +46,10 @@ test('confirm: Enter = 확인(true), Esc = 취소(false), 초점은 전에 있�
     assert.ok(d.open);
     assert.equal(d.attrs.role, 'alertdialog');
     const [cancel, ok] = P.btns(d);
-    assert.equal(P.doc.activeElement, ok);                  // 확인 단추에 초점(기본 창처럼)
+    assert.equal(P.doc.activeElement, cancel);              // 위험한 물음은 [취소]에 초점 → 무심코 친 Enter 로 안 지워짐
     assert.match(ok.className, /\bred\b/);                  // 지우기를 묻는 글이면 빨간 단추
     assert.equal(cancel.textContent, '취소');
+    ok.focus();
     const ev = P.key(d, 'Enter');
     assert.ok(ev.defaultPrevented && ev.stopped);           // 뒤 화면 단축키로 번지지 않음
     assert.equal(await r, true);
@@ -126,4 +127,15 @@ test('기본 창처럼 하나씩 차례로 뜨고, 연 직후 남은 키보드 �
     P.key(d, 'Escape'); d.fire('cancel');
     await b;
     assert.deepEqual(seen, [['첫째', undefined], ['둘째']]);
+});
+
+test('위험한 물음에서 바로 친 Enter 는 취소, 보통 물음은 확인', async () => {
+    const P = fakePage();
+    for (const [q, want] of [['"1반" 평가를 지울까요?', false], ['옮기면 전사·점수도 지워집니다. 옮길까요?', false],
+        ['저장하지 않은 변경이 있습니다. 저장하지 않고 닫을까요?', false], ['다시 채점할까요?', true]]) {
+        const r = P.ctx.appConfirm(q);
+        await P.tick();
+        P.key(P.dialogs()[0], 'Enter');
+        assert.equal(await r, want, q);
+    }
 });

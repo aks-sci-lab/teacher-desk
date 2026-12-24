@@ -173,3 +173,5 @@
 .eb-others { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: .3em .4em; max-width: 40em; font-size: max(var(--t-min), .85em); }
 .eb-others > span { color: var(--muted); margin-right: .2em; }
 .eb-others .chip small { color: var(--muted); font-size: max(var(--t-min), .85em); }
+.ed-trash-row { display: flex; align-items: center; gap: .6em; padding: .35em 0; }
+.ed-trash-l { flex: 1; min-width: 0; display: flex; flex-direction: column; overflow-wrap: anywhere; }

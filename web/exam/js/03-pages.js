@@ -223,8 +223,11 @@ async function crop(p){const L=layout(p);if(!L)return;const PG=pgsOf(p),ys=num('
   const c=document.createElement('canvas');c.width=W;c.height=H;const cx=c.getContext('2d');if(parts.length>1){cx.fillStyle='#fff';cx.fillRect(0,0,W,H)}let oy=0;
   for(const a of parts){cx.drawImage(a.im,a.sx,a.sy,a.sw,a.sh,0,oy,a.sw,a.sh);oy+=a.sh+gap}if(parts.length>1){r.parts=parts.map(a=>a.sh);r.pgs=parts.map(a=>a.pg);r.gap=gap}else{delete r.parts;delete r.pgs;delete r.gap}/* 여러 쪽에 걸친 답은 위에서부터 이어 붙여 한 장으로 */
   const nb=await storeBlob(await toBlob(c),r.cropId);c.width=0;if(r.crop?.startsWith('blob:'))URL.revokeObjectURL(r.crop);r.crop=nb.url;r.cropId=nb.id}}
-function recropAll(){if(busy)return;go(async()=>{const P=S.pages.filter(p=>!p.skip&&layout(p));for(const [n,p] of P.entries()){setProg(n+1,P.length);await crop(p)}setProg(0,0);
- const c=S.pages.reduce((s,p)=>s+Object.values(p.res).filter(r=>r.areaChanged).length,0);msg('캡처 영역을 다시 잘랐습니다.'+(c?` 영역이 바뀐 답안 ${c}건은 ④ 실행 시 다시 전사합니다.`:''))})}
+/* 가림·영역이 바뀌면 이미 올린 답안도 다시 자름. recropRun 은 이미 도는 작업(go) 안에서 부르고, 밖에서는 recropAll(다른 작업 중이면 끝난 뒤 저절로) */
+let RECROP=false;
+async function recropRun(){const P=S.pages.filter(p=>!p.skip&&layout(p));for(const [n,p] of P.entries()){setProg(n+1,P.length);await crop(p)}setProg(0,0);await save();
+ return S.pages.reduce((s,p)=>s+Object.values(p.res).filter(r=>r.areaChanged).length,0)}
+function recropAll(){if(busy){RECROP=true;msg('지금 작업이 끝나면 답안 영역을 다시 자릅니다.');return}RECROP=false;go(async()=>{const c=await recropRun();msg('캡처 영역을 다시 잘랐습니다.'+(c?` 영역이 바뀐 답안 ${c}건은 ④ 실행 시 다시 전사합니다.`:''))})}
 
 /* 채점 */
 const CMT='요소별 판정(예: ①○ ②× ③○)과 감점 근거 한 줄';
@@ -265,39 +268,61 @@ const isGraded=(r,q)=>hasT(r)&&!onlyMode(q)&&(r.rv===rv(q)&&!textChanged(r)||zer
 const isDone=(r,q)=>onlyMode(q)?hasT(r):isGraded(r,q);
 const needGrade=(r,q)=>hasT(r)&&!onlyMode(q)&&!!r.rv&&(r.rv!==rv(q)||textChanged(r))&&!zeroLock(r);
 const zeroSkip=(r,q)=>hasT(r)&&!onlyMode(q)&&!!r.rv&&(r.rv!==rv(q)||textChanged(r))&&zeroLock(r);/* 바뀌었지만 0점이라 건너뛴 답안 */
-function resetRes(r){for(const k of['xd','xm','xerr','text','ocr','score','comment','rv','areaChanged','err','amb','ambWhy','chg','checked','tok','gt','blank','idk','tEdit','tnote','ruling','tags','ambTag','rulingV','ambOrig','elems'])delete r[k]}
+function resetRes(r){for(const k of['xd','xm','xerr','text','ocr','score','comment','rv','areaChanged','err','amb','ambWhy','chg','checked','tok','gt','blank','idk','tEdit','tnote','ruling','tags','ambTag','rulingV','ambOrig','elems','odd','autoBlank'])delete r[k]}
 /* 확인이 필요한 답안: 모호 표시 또는 기준 변경으로 점수가 바뀜(교사가 '확인 완료'하면 빠짐) */
 const needCheck=r=>!!r&&!r.checked&&(!!r.amb||r.chg!=null);
 const isAmb=v=>v===true||/^(true|예|yes|y|1|모호)$/i.test(String(v??'').trim());
 let ocrN=0,errN=0,errSeq=0;
-/* AI 전송용 전처리: 흑백·대비 보정 → 스캐너 세로 줄무늬·세로 테두리 제거 → 글씨 영역만 잘라내기 → 설정 크기로 맞춤.
-   반환: {url, blank(글씨가 거의 없음), ink(글씨 비율)} */
-async function prep(u){const im=await load(u),W=im.width,H=im.height,N=W*H,c=document.createElement('canvas');c.width=W;c.height=H;
- const x=c.getContext('2d');x.drawImage(im,0,0);const D=x.getImageData(0,0,W,H),d=D.data,L=new Float32Array(N),hist=new Uint32Array(256);
- for(let i=0;i<N;i++){const v=.299*d[i*4]+.587*d[i*4+1]+.114*d[i*4+2];L[i]=v;hist[v|0]++}
- const pct=p=>{let s=0;for(let v=0;v<256;v++){s+=hist[v];if(s>=p*N)return v}return 255},lo=pct(.01),hi=Math.max(lo+40,pct(.6));/* 바탕(대부분 종이)을 흰색으로 */
+/* 답 칸에서 글씨 찾기(2026-12-24 다시 만듦). L = 밝기(0 검정 ~ 255 흰 종이), 화면 없이 셈만 해서 tests/exam-ink.test.cjs 가 그대로 돌림.
+   예전에는 '칸 높이의 2%만큼 어두운 세로줄'만 글씨로 세어, 큰 칸에 짧게 쓴 답은 빈칸(0점)이 되고 긴 한 줄은 끝이 잘려 나갔음.
+   지금은 이어진 획 덩어리를 찾아 답 줄·표 테두리·먼지만 빼고, 남은 획을 모두 담음.
+   blank = 획이 하나도 없음(확실한 빈칸)일 때만. few = 획이 아주 적음(짧은 답이거나 얼룩) → AI 가 읽고, 못 읽으면 선생님이 확인 */
+function inkFind(L,W,H){
+ const N=W*H,s=Math.max(1,W/800),T=new Uint8Array(N),Q=new Int32Array(N);for(let i=0;i<N;i++)if(L[i]<140)T[i]=1;
+ /* 이어진 덩어리(8방향) 하나: from 표시를 to 로 바꾸며 크기와 자리를 잼. Q[0..n) = 그 덩어리의 점들 */
+ const blob=(at,from,to)=>{let n=1,x1=W,x2=0,y1=H,y2=0;Q[0]=at;T[at]=to;
+  for(let k=0;k<n;k++){const i=Q[k],x=i%W,y=(i-x)/W;if(x<x1)x1=x;if(x>x2)x2=x;if(y<y1)y1=y;if(y>y2)y2=y;
+   for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){const a=x+dx,b=y+dy;if(a<0||b<0||a>=W||b>=H)continue;const j=b*W+a;if(T[j]===from){T[j]=to;Q[n++]=j}}}
+  return{n,x1,x2,y1,y2,w:x2-x1+1,h:y2-y1+1}};
+ /* 답 줄·표 가로선: 가로로 곧게 이어진 점들만 모아(2), 칸 너비의 1/4 넘게 뻗으면 선으로 보고 지움. 짧으면 글씨 획(ㅡ)이라 되살림(3) */
+ const run=Math.max(40,W*.06);
+ for(let y=0;y<H;y++)for(let x=0;x<W;){if(T[y*W+x]!==1){x++;continue}let e=x;while(e<W&&T[y*W+e]===1)e++;if(e-x>=run)T.fill(2,y*W+x,y*W+e);x=e}
+ let ruled=0;for(let i=0;i<N;i++)if(T[i]===2){const b=blob(i,2,3);if(b.w>=W*.25&&b.h<=Math.max(8*s,b.w*.06)){for(let k=0;k<b.n;k++)T[Q[k]]=0;ruled=1}}
+ for(let i=0;i<N;i++)if(T[i]===3)T[i]=1;
+ let ink=0,parts=0,x1=W,x2=-1,y1=H,y2=-1;
+ for(let i=0;i<N;i++){if(T[i]!==1)continue;const b=blob(i,1,4);
+  if(Math.max(b.w,b.h)<5*s)continue;/* 먼지·잡티·마침표 */
+  if(ruled&&b.h<=3*s)continue;/* 지운 줄의 남은 부스러기 */
+  const side=b.x1<W*.04||b.x2>=W*.96,edge=b.y1<=2*s||b.y2>=H-1-2*s;
+  if(side&&b.w<=6*s&&b.h>=H*.5||edge&&b.h<=6*s&&b.w>=W*.1)continue;/* 칸 가장자리에 딸려 온 표 테두리 */
+  ink+=b.n;parts++;if(b.x1<x1)x1=b.x1;if(b.x2>x2)x2=b.x2;if(b.y1<y1)y1=b.y1;if(b.y2>y2)y2=b.y2}
+ return{blank:!parts,few:parts>0&&ink<N*.0015,ink:ink/N,parts,x1,x2,y1,y2}}
+/* 밝기 고르기: 종이를 흰색으로, 스캐너 세로 줄무늬·세로 테두리는 지움(L 을 그 자리에서 고침) */
+function inkLevel(L,W,H){const N=W*H,hist=new Uint32Array(256);for(let i=0;i<N;i++)hist[L[i]|0]++;
+ /* 종이 밝기를 기준으로 폄: 글씨가 아주 적은 칸에서 종이 바탕까지 어둡게 되지 않게 */
+ const pct=p=>{let s=0;for(let v=0;v<256;v++){s+=hist[v];if(s>=p*N)return v}return 255},hi=Math.max(40,pct(.6)),lo=Math.min(pct(.01),hi-40);
  for(let i=0;i<N;i++)L[i]=Math.min(255,Math.max(0,(L[i]-lo)*255/(hi-lo)));
- /* 열마다 밝기 중앙값: 손글씨는 듬성듬성해 중앙값에 안 걸리고, 위아래로 이어진 줄무늬만 어둡게 나옴 */
+ /* 열마다 밝기: 위에서 아래까지 거의(85%) 이어진 줄무늬만 고침. 낮은 칸에 크게 쓴 ㅣ·1 은 그대로 둠 */
  const med=new Float32Array(W),ch=new Uint32Array(64);
- for(let px=0;px<W;px++){ch.fill(0);for(let y=0;y<H;y++)ch[L[y*W+px]>>2]++;let s=0,b=0;while(b<64&&(s+=ch[b])<H/2)b++;med[px]=b*4+2}
+ for(let px=0;px<W;px++){ch.fill(0);for(let y=0;y<H;y++)ch[L[y*W+px]>>2]++;let s=0,b=0,m=-1;for(;b<64;b++){s+=ch[b];if(m<0&&s>=H/2)m=b*4+2;if(s>=H*.85)break}med[px]=b*4+2<235?m:255}
  const maxW=Math.max(4,W*.012);
  for(let a=0;a<W;){if(med[a]>=235){a++;continue}let b=a;while(b<W&&med[b]<235)b++;
   for(let px=Math.max(0,a-1);px<Math.min(W,b+1);px++){const m=Math.max(1,med[px]);
    for(let y=0;y<H;y++){const i=y*W+px;L[i]=m<110&&b-a<=maxW?255:Math.min(255,L[i]*255/m)}}/* 진한 세로선(테두리)은 지우고, 옅은 줄무늬는 바탕만 밝혀 글씨 획은 남김 */
   a=b}
- /* 글씨 찾기: 가로로 길게 이어진 줄(답안 줄·표 테두리)은 빼고 어두운 점을 셈 */
- const rowD=new Uint32Array(H),line=new Uint8Array(H);for(let y=0;y<H;y++){let n=0;for(let px=0;px<W;px++)if(L[y*W+px]<140)n++;rowD[y]=n;line[y]=n>W*.5?1:0}
- const rI=new Uint32Array(H),cI=new Uint32Array(W);let ink=0;
- for(let y=0;y<H;y++){if(line[y]||(y>0&&line[y-1])||(y<H-1&&line[y+1]))continue;for(let px=0;px<W;px++)if(L[y*W+px]<140){rI[y]++;cI[px]++;ink++}}
- const rMin=Math.max(2,W*.004),cMin=Math.max(2,H*.02);let y1=-1,y2=-1,x1=-1,x2=-1;
- for(let y=0;y<H;y++)if(rI[y]>=rMin){if(y1<0)y1=y;y2=y}for(let px=0;px<W;px++)if(cI[px]>=cMin){if(x1<0)x1=px;x2=px}
- const blank=y1<0||x1<0||ink<N*.0015;
+ return L}
+/* AI 전송용 전처리: 흑백·대비 보정 → 줄무늬 제거 → 글씨 영역만 잘라내기 → 설정 크기로 맞춤.
+   반환: {url, blank(획이 하나도 없음), few(획이 아주 적음), ink(글씨 비율), parts(획 덩어리 수)} */
+async function prep(u){const im=await load(u),W=im.width,H=im.height,N=W*H,c=document.createElement('canvas');c.width=W;c.height=H;
+ const x=c.getContext('2d');x.drawImage(im,0,0);const D=x.getImageData(0,0,W,H),d=D.data,L=new Float32Array(N);
+ for(let i=0;i<N;i++)L[i]=.299*d[i*4]+.587*d[i*4+1]+.114*d[i*4+2];
+ inkLevel(L,W,H);const F=inkFind(L,W,H);
  let bx=0,by=0,bw=W,bh=H;
- if(chk('trim')&&!blank){const py=Math.max(12,H*.04),pxp=Math.max(12,W*.03);bx=Math.max(0,Math.floor(x1-pxp));by=Math.max(0,Math.floor(y1-py));bw=Math.min(W,Math.ceil(x2+pxp))-bx;bh=Math.min(H,Math.ceil(y2+py))-by;if(bw*bh>N*.9){bx=0;by=0;bw=W;bh=H}}
+ if(chk('trim')&&!F.blank){const py=Math.max(12,H*.04),pxp=Math.max(12,W*.03);bx=Math.max(0,Math.floor(F.x1-pxp));by=Math.max(0,Math.floor(F.y1-py));bw=Math.min(W,Math.ceil(F.x2+pxp))-bx;bh=Math.min(H,Math.ceil(F.y2+py))-by;if(bw*bh>N*.9){bx=0;by=0;bw=W;bh=H}}
  let src=im;if(chk('clean')){for(let i=0;i<N;i++){d[i*4]=d[i*4+1]=d[i*4+2]=L[i];d[i*4+3]=255}x.putImageData(D,0,0);src=c}
  const k=Math.min(3,(+$('#imgw').value||1600)/bw),o=document.createElement('canvas');o.width=Math.max(1,Math.round(bw*k));o.height=Math.max(1,Math.round(bh*k));
  const ox=o.getContext('2d');ox.imageSmoothingQuality='high';ox.drawImage(src,bx,by,bw,bh,0,0,o.width,o.height);const url=o.toDataURL('image/jpeg',.92);c.width=o.width=0;
- return{url,blank,ink:ink/N}}
+ return{url,blank:F.blank,few:F.few,ink:F.ink,parts:F.parts}}
 const prepImg=async u=>(await prep(u)).url;
 const OCRLIT=`[있는 그대로 전사] 학생이 쓴 글자를 해석·번역·요약·교정하지 말고 보이는 글자 그대로 옮기세요. 맞춤법·띄어쓰기·오타·틀린 개념·틀린 용어·틀린 단위·어색한 문장·영어·한자·약어·기호도 쓰인 그대로 두세요(영어는 영어로, 번역 금지). 뜻이 통하게 고치거나 빠진 말·조사를 채우지 말고, 문제·활동 내용이나 예상 정답에 맞춰 글자를 바꿔 읽지 마세요.\n`;
 const ocrRule=`전사 규칙:
@@ -322,4 +347,7 @@ async function doOcr(r,q,force){if(isRub(q)&&r.parts?.length>1)return PF.ocr(r,q
  const intro=`한국 고등학교 서술형 답안지 판독 보조. 이미지는 문항 ${q.id}의 학생 손글씨 답안 칸입니다. 채점하지 말고 전사만 하세요.\n[문제 — 어느 문항인지 알려 주는 참고일 뿐, 이 내용에 맞춰 글자를 읽지 마세요] ${q.text||'(없음)'}\n${OCRLIT}${ocrRule}`;
  if(t=='text'){const C=[img(P.url),{type:'text',text:intro+'JSON만: {"text":"전사(줄바꿈은 \\n)"}'}];r.text=String((await llm(C,'ocr')).text||'');await XO.run(r,C)}
  else r.text=await llm([img(P.url),{type:'text',text:intro+(t=='math'?ocrMath:ocrFig)+'출력: 전사문만 그대로 쓰세요(설명·인사말·코드블록·JSON 없이).'}],'ocr',true);
+ ocrEmpty(r);if(!r.blank&&P.few&&String(r.text||'').replace(/\s/g,'').length>P.parts*2)r.odd=true;else delete r.odd;/* 획보다 글자가 훨씬 많으면 AI 가 지어냈을 수 있음 → 확인할 전사로(05 inbSus) */
  r.ocr=true}
+/* 글씨는 있는데 AI 가 못 읽었으면(빈 글) 0점으로 굳히지 않고 '빈칸 후보'로 선생님 확인을 받음 */
+function ocrEmpty(r){const s=String(r.text||'').trim();if(s&&!/^[(\[]\s*(빈\s*칸|빈\s*답안|(쓴\s*)?내용\s*없음|답\s*없음|글씨\s*없음)\s*[)\]]\.?$/.test(s))return;r.text='';r.blank=true;r.autoBlank=true;r.tok=false}

@@ -12,7 +12,7 @@ from ..server import *  # noqa: F401,F403  공통 도우미(need·text_field·ap
 import hashlib
 import threading
 
-from .. import cleantext
+from .. import cleantext, movedpaths
 from .files import _folderdoc_dir
 
 EDIT_EXTS = (".hwp", ".hwpx")
@@ -55,6 +55,7 @@ def _saved_doc_file(app, rel):
 
 def _folder_file(app, rel):
     from .. import examlock, filetags
+    rel = movedpaths.follow(app.db, app.config["folderdoc_folder"], rel) or rel   # 연 뒤에 옮기거나 이름을 바꿨으면 그 자리
     if examlock.is_locked(app.db, rel):
         raise ApiError(403, examlock.BLOCKED)
     try:
@@ -334,7 +335,8 @@ def _save_locked(app, body, name, ext, data):
         where, rel = "outputs", target.name   # 처음 저장하면 편집기가 넣을 업무 폴더를 한 번 물음 (F2 추천 폴더 칩)
     elif src:
         p = _folder_file(app, text_field(src, "파일", 500, required=True))
-        target = _new_name(p.parent, Path(name).stem, ext)
+        # 연 뒤에 원본 이름이 바뀌었으면 '바뀐 이름_고침'
+        target = _new_name(p.parent, Path(name).stem if p.name == Path(src).name else p.stem, ext)
         where = "folder"
         rel = target.relative_to(Path(app.config["folderdoc_folder"]).resolve()).as_posix()
     else:
@@ -386,6 +388,7 @@ def _meta_target(app, meta):
         root = _folderdoc_dir(app).resolve()
     elif meta.get("where") == "folder" and app.config["folderdoc_folder"]:
         root = Path(app.config["folderdoc_folder"]).resolve()
+        meta["rel"] = movedpaths.follow(app.db, root, meta.get("rel")) or meta.get("rel", "")   # 탐색기에서 옮긴 것을 색인이 알아본 때
     else:
         return None
     p = (root / meta.get("rel", "")).resolve()
@@ -543,9 +546,12 @@ def _find_doc(app, where, rel):
     root = _vers_root(app)
     if not root.is_dir():
         return None, None
+    rels = {rel}
+    if where == "folder" and app.config["folderdoc_folder"]:   # 탐색기에서 옮겨 판 기록엔 아직 옛 자리인 것도
+        rels |= {o for o in movedpaths.olds(app.db, rel) if not (Path(app.config["folderdoc_folder"]) / o).exists()}
     for d in root.iterdir():
         meta = _read_meta(d) if d.is_dir() and DOC_ID.match(d.name) else None
-        if meta and meta.get("where") == where and meta.get("rel") == rel:
+        if meta and meta.get("where") == where and meta.get("rel") in rels:
             return d.name, meta
     return None, None
 

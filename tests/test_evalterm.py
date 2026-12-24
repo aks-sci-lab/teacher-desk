@@ -57,6 +57,42 @@ class TermTests(unittest.TestCase):
         self.assertEqual(self.names(2025, 1), ["화학"])
         self.assertNotIn("화학", self.names(2026, 2))
 
+    def test_delete_draft_and_restore(self):
+        """평가 하나 지우기: 열린 평가는 막고, 30일 안에는 블록·반 칩·원본 문서까지 그대로(12-24)."""
+        self.db.execute("UPDATE eval_cloud SET status = 'open'")
+        self.assertTrue(evalterm.draft_usage(self.db, self.draft)["open"])
+        with self.assertRaises(evalterm.TermError):
+            evalterm.delete_draft(self.db, self.draft, self.dir)
+        self.assertIsNotNone(self.db.one("SELECT 1 FROM eval_draft"))
+        self.db.execute("UPDATE eval_cloud SET status = 'closed'")
+        self.db.execute("INSERT INTO eval_sched (eval_id, opens_at, closes_at, created_at) VALUES ('ev1', 'x', 'x', 'x')")
+        with self.assertRaises(evalterm.TermError):   # 열기로 예약한 것도
+            evalterm.delete_draft(self.db, self.draft, self.dir)
+        self.db.execute("DELETE FROM eval_sched")
+        self.db.execute("UPDATE eval_plan SET self_id = ? WHERE id = ?", (self.draft, self.p1))
+        (self.dir / "eval_src").mkdir()
+        doc = self.dir / "eval_src" / f"{self.draft}.hwpx"
+        doc.write_bytes(b"x")
+        before = [self.db.query(f"SELECT * FROM {t}") for t in ("eval_draft", "eval_class", "eval_plan")]
+        r = evalterm.delete_draft(self.db, self.draft, self.dir)
+        self.assertEqual((self.db.query("SELECT 1 FROM eval_draft"), self.db.query("SELECT 1 FROM eval_class"), doc.exists()), ([], [], False))
+        self.assertEqual(self.db.one("SELECT COUNT(*) AS n FROM eval_answer")["n"], 1)
+        item = evalterm.trash(self.db, self.dir)[0]
+        self.assertEqual((item["kind"], item["label"], item["left"], evalterm.trash_count(self.db)), ("draft", "탐구 보고서", 30, 1))
+        evalterm.restore(self.db, r["trash_id"], self.dir)
+        self.assertEqual([self.db.query(f"SELECT * FROM {t}") for t in ("eval_draft", "eval_class", "eval_plan")], before)
+        self.assertTrue(doc.exists())
+        # 그 사이 과목이 지워졌으면 '안 붙은 평가'로, 30일이 지나면 문서까지 비움
+        r = evalterm.delete_draft(self.db, self.draft, self.dir)
+        s = evalterm.delete_subject(self.db, self.sid, self.dir)
+        self.assertIn("안 붙은", evalterm.restore(self.db, r["trash_id"], self.dir)["note"])
+        d = self.db.one("SELECT subject_id, area_id FROM eval_draft")
+        self.assertEqual((d["subject_id"], d["area_id"]), (None, None))
+        evalterm.delete_draft(self.db, self.draft, self.dir)
+        evalterm.restore(self.db, s["trash_id"], self.dir)
+        evalterm.purge(self.db, self.dir, datetime.now() + timedelta(days=31))
+        self.assertEqual(list((self.dir / "eval_src" / ".trash").iterdir()), [])
+
     def test_leave_term_and_restore(self):
         r = evalterm.leave_term(self.db, self.sid, 2026, 2, self.dir)
         self.assertEqual(self.names(2026, 2), [])

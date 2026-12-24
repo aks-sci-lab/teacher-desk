@@ -1,5 +1,6 @@
 """AI 채팅창 메뉴별 대화·다른 메뉴 대화 골라 붙이기·보내는 양 조절 (0.6.142). 이름은 가짜(김가온·이하늘)."""
 import sqlite3
+import threading
 import unittest
 from datetime import date, datetime
 from unittest.mock import patch
@@ -13,7 +14,9 @@ class MemDB:
     """sidechat 의 chat_log 만 쓰는 작은 가짜 DB."""
     def __init__(self):
         self.c = sqlite3.connect(":memory:")
+        self.lock = threading.RLock()
         self.c.row_factory = sqlite3.Row
+        self.c.execute("CREATE TABLE undo_log (token TEXT PRIMARY KEY, kind TEXT, data TEXT, created_at TEXT)")   # 대화 되돌리기
 
     def execute(self, sql, args=()):
         self.c.execute(sql, args)

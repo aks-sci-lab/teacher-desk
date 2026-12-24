@@ -270,7 +270,7 @@ def board(db, year=None, term=None, today=None, config=None):
     # 이 학기 계획서에 내 수행평가 줄이 아직 없는 과목 → 브리핑에 '평가계획서 쓰기' 줄로(12-22 "과목 생성하고 평가 계획서 작성부터 순서대로")
     has = {c["subject_id"] for c in cards if c.get("subject_id")}
     todo = [{"id": s["id"], "name": s["name"], "grade": s["grade"]} for s in subjects if s["id"] not in has]
-    return {"year": year, "term": term, "now": [y0, t0], "cards": cards, "counts": counts, "todo": todo,
+    return {"year": year, "term": term, "now": [y0, t0], "cards": cards, "counts": counts, "todo": todo, "trash": evalterm.trash_count(db),
             "others": evalterm.others(db, year, term),
             "terms": {s["id"]: len(evalterm.terms_of(db, s["id"])) for s in subjects}}
 

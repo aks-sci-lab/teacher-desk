@@ -24,6 +24,7 @@ import { bindDropZone } from '../filedrag.js';
 import { mountShelf } from './hwpstart.js';
 import { syncPlace } from './hwpplace.js';
 import { batch } from '../hwp/inline.js';
+import { autoWait, retryAfter } from '../hwp/autowait.js';
 import { askUnsaved } from '../edkit/closeask.js';
 import { fileSha, isConflict, askConflict, noteConflict } from './hwpconflict.js';
 import { viewButton, drawViewButton } from '../hwp/viewmode.js';
@@ -1387,7 +1388,7 @@ class Editor {
             this.warnLoss(auto);
             this.savedRev = rev;
             this.savedAt = { time: new Date(), auto };
-            this.autoErr = null;
+            this.autoErr = null; this.fails = this.retryAt = 0;
             this.dirtySince = 0;
             if (!auto || first) {
                 toast(r.where === 'folder' ? `업무 폴더에 '${r.name}' 로 저장했어요 (원본은 그대로). 이제부터 이 파일에 이어 저장돼요.` : first && this.src.path ? `서식은 그대로 두고 '${r.name}' 로 저장했어요. 넣을 폴더를 골라 주세요.`
@@ -1396,6 +1397,7 @@ class Editor {
         } catch (e) {
             if (!isConflict(e)) { if (!auto) throw e; } else if (auto) noteConflict(this); else clash = e;
             this.autoErr = e.message || String(e);
+            this.fails = (this.fails || 0) + 1; this.retryAt = Date.now() + retryAfter(this.fails);
         } finally {
             this.saving = null;
             this.status();
@@ -1454,8 +1456,7 @@ class Editor {
         if (!this.dirty || !autoOn() || !this.doc || this.conflict) { this.dirtySince = 0; return; }
         const now = Date.now();
         this.dirtySince ||= now;
-        const wait = Math.max(1000, Math.min(10000, 60000 - (now - this.dirtySince)));
-        this.autoTimer = setTimeout(() => { if (this.doc && this.dirty && autoOn()) this.save(true); }, wait);
+        this.autoTimer = setTimeout(() => { if (this.doc && this.dirty && autoOn()) this.save(true); }, autoWait(now, this.dirtySince, this.retryAt));
     }
 
     // [판 기록]: 저장할 때마다 남은 판 — 보기(새 탭)·이 판으로 되돌리기·받기

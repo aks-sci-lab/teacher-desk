@@ -146,6 +146,7 @@ def ai_question(app, q, body):
             raise ApiError(400, str(e)) from e
     if lines:
         question = ("[앞 대화]\n" + "\n".join(lines) + "\n\n[이번 질문]\n" + question)[-providers.MAX_QUESTION:]
+    from .. import chatsum
     memory = ""
     if _menu_param(body.get("menu")) is not None:   # 0.6.161 일반 질문에도 🧠 기억을 붙임 (메뉴와 상관없이 모든 대화)
         from .. import chatmem
@@ -154,7 +155,8 @@ def ai_question(app, q, body):
         text = providers.ask(app.db, app.config, question, provider=provider, confirmed=body.get("confirmed"), memory=memory)
     except ai.AIError as e:
         raise ApiError(400, str(e)) from e
-    return {"text": text, "provider": provider}
+    # 붙여 보낸 기억을 답 아래 '참고' 칩으로 보여 줌 (화면 안내 글과 같게)
+    return {"text": text, "provider": provider, "refs": chatsum.refs(memory, memory.count("\n") + 1, None, "", [], "", 0)}
 
 
 _AI_CHAT_LOCK = threading.Lock()
@@ -537,9 +539,9 @@ def ai_chat_log_clear(app, q, body):
     menu = _menu_param(q.get("menu")) if "menu" in q else None
     if menu is not None:
         doc_key = ""
-    sidechat.clear_log(app.db, conv=conv, doc_key=doc_key, menu=menu)
+    token = sidechat.clear_log(app.db, conv=conv, doc_key=doc_key, menu=menu)
     app.db.log("AI 채팅 기록 지움" + ("" if conv or has_doc or menu is not None else " (모두)"))
-    return {"ok": True}
+    return {"ok": True, "undo": token}
 
 
 _AI_SEARCH_LOCK = threading.Lock()
