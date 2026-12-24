@@ -23,6 +23,7 @@ import { liveInfo, liveConfirm } from './evalwb-classes.js';
 import { blockCount, cloneSheet, isEmptySheet, totalPoints } from './evalwb-sheet.js';
 import { MODES, TABLET_ONLY, askMode, modeOf, paperStep } from './evalwb-mode.js';
 import { josa } from '../josa.js';
+import { gradeStep, takeButton, takeOn } from './evalwb-take.js';
 
 const ORIENT_KEY = 'desk.evalwb.orient';
 const DEVICES = { phone: ['폰', 390], portrait: ['태블릿 세로', 820], landscape: ['태블릿 가로', 1180] };   // 미리보기 너비(폰 = 보통 스마트폰, 태블릿 = 아이패드 기준). 선생님 12-16 "폰으로 보는 화면도"
@@ -398,7 +399,9 @@ export function createWorkbench({ onStep, onMode, onBack, onOpen, side } = {}) {
         if (side) {
             if (grading && side.box.parentNode !== root) root.insertBefore(side.box, dropCover);   // 홈에서 따로 열었던 채점 앱 칸을 다시 데려옴
             side.box.hidden = !grading;
+            side.setTake?.(null);
         }
+        if (grading && side?.take && evalMode() === 'tablet' && takeOn()) { gradeStep(wb, side, body); syncTask(); return; }
         if (grading) {   // 이어 둔 채점 평가가 있으면 그 평가로 (12-15 어색 1)
             side?.load(wb.cur.ws || '');
             if (!wb.cur.ws && wb.cur.area_id && !wb.noWsTold) { wb.noWsTold = true; toast('이 평가에 이어 둔 채점 평가가 없어 채점 첫 화면을 열었어요. [평가] 첫 화면 칸의 ⋯ 에서 이으면 다음부터 바로 열려요.'); }
@@ -415,7 +418,7 @@ export function createWorkbench({ onStep, onMode, onBack, onOpen, side } = {}) {
         const d = wb.cur;
         if (evalMode() === 'paper') return paperStep({ go: id => goStep(id), hasSrc: !!d.src, srcName: d.plan_name });
         if (evalMode() === 'self' && d.cloud_eval) return el('div', openStep(wb), selfView(wb));   // 자기 평가서: 모아 보기
-        return el('div', openStep(wb), d.cloud && d.cloud_eval ? runBoard(wb) : null);
+        return el('div', openStep(wb), d.cloud && d.cloud_eval ? runBoard(wb, side?.take && takeOn() ? takeButton(wb, side) : null) : null);
     }
 
     // ---------------------------------------------------------------- 채팅창에 '이 화면의 일' 알리기
@@ -434,18 +437,21 @@ export function createWorkbench({ onStep, onMode, onBack, onOpen, side } = {}) {
         if (e.code === 'KeyZ' && !e.shiftKey) { e.preventDefault(); undo(); } else if (e.code === 'KeyY' || (e.code === 'KeyZ' && e.shiftKey)) { e.preventDefault(); redo(); }
     }, { signal: life.signal });
 
-    function show(step) {
+    function show(step, taking = false) {
         wb.step = step;
+        wb.taking = taking;   // 방금 태블릿 답을 넘긴 동안(evalwb-take.js)
         onStep?.(step);
         if (wb.loaded) render();
     }
     const goStep = id => show(id);
+    Object.assign(wb, { go: show, render, flush: async () => { if (saveTimer) await saveNow(); } });
     return {
         node: root,
         get cur() { return wb.cur; },
         // 평가 홈 카드에서: 그 평가를 그 단계로 열기
         openDraft: guarded(async (id, step) => {
             if (step) wb.step = step;
+            wb.taking = false;
             await load(id);
             onStep?.(wb.step);
         }),

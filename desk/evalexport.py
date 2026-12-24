@@ -43,6 +43,19 @@ def list_evals(db):
     return out
 
 
+def linked_ws(db, area_id=None, drafts=(), evals=None):
+    """이 평가의 채점 앱 평가 번호(없으면 ''). 규칙은 여기 한 곳(한눈에 보기·④ 채점·세특이 같이 씀):
+    선생님이 ⋯ 로 이어 둔 것(eval_link) → 이 작업대 평가의 태블릿 답을 넘겨받은 것(draft) → 같은 계획서 줄에서 넘겨받은 것(area)."""
+    if area_id:
+        r = db.one("SELECT ws FROM eval_link WHERE area_id = ?", (area_id,))
+        if r:
+            return r["ws"]
+    drafts = {int(d) for d in drafts}
+    evals = list_evals(db) if evals is None else evals
+    w = next((w for w in evals if w.get("draft") in drafts), None) or next((w for w in evals if area_id and w.get("area") == area_id), None)
+    return w["id"] if w else ""
+
+
 def _sheet(db, wsid):
     if wsid == "legacy":
         return _kv(db, "essay-grader", "S")
